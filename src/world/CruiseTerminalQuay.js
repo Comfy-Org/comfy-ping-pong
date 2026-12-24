@@ -9,8 +9,9 @@ import {beam} from './WaterfrontFixtures.js';
 // The aerial shows a narrower central roof between two recessed plant
 // courts, continuing into the north service wing. Stations follow the
 // terminal survey. Screen heights and equipment profiles are estimates.
+const serviceEave=13.10;
 function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
-  const left=9.32,right=19.1,cap=13.45;
+  const left=9.32,right=19.1,cap=serviceEave+.35;
   for(const [a,b] of [[37,40],[54,96],[110,117.8]]){
     box(panels,left,right,a,b,11.89,cap);
     box(membrane,left,right,a,b,cap,cap+.08);
@@ -36,35 +37,39 @@ function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
       }
     }
   }
-  // In the aerial the east edge of the service wing stays raised
-  // past the last pickup column, then turns across the lower roof.
-  // Fit the dogleg to the open court. Heights and widths are estimates.
-  const west=9.24,east=19.78,step=117.8,tip=161.6;
-  box(shade,west,east,step,tip,11.60,11.84);
-  box(membrane,west,east,step,tip,11.84,11.90);
-  for(const x of [west,east]){
-    box(dark,x-.09,x+.09,step,tip,11.43,11.72);
-    box(panels,x-.14,x+.14,step,tip,11.65,12.12);
-    box(trim,x-.20,x+.20,step,tip,12.12,12.22);
+  // The SFist aerial shows the narrow roof continuing at the same
+  // level after the second well. Only the duct run on its east side
+  // steps up. Keep the west eave above the end of the pickup canopy.
+  const step=117.8,tip=161.6,east=19.78;
+  box(shade,left,east,step,tip,cap-.37,cap);
+  box(membrane,left,east,step,tip,cap,cap+.08);
+  for(const x of [left,east]){
+    box(dark,x-.075,x+.075,step,tip,cap-.42,cap-.21);
+    box(panels,x-.14,x+.14,step,tip,cap-.24,cap+.12);
+    box(trim,x-.20,x+.20,step,tip,cap+.12,cap+.21);
   }
-  for(const d of [step,tip]){
-    box(panels,west,east,d-.14,d+.14,11.60,12.12);
-    box(trim,west-.20,east+.20,d-.20,d+.20,12.12,12.22);
+  box(panels,left,east,tip-.14,tip+.14,cap-.24,cap+.12);
+  box(trim,left-.20,east+.20,tip-.20,tip+.20,cap+.12,cap+.21);
+
+  // The raised strip turns west around the plant pad. A line of
+  // separate hoods breaks the skyline in the view from the parking
+  // court. The pitch and rise above the roof are visual estimates.
+  const base=cap+.08;
+  for(const [l,a,b] of [[15.63,117.8,135],[13.9,135,144]]){
+    box(dark,l,right,a,b,base,base+.14);
+    box(panels,l,right,a,b,base+.14,base+.48);
+    box(trim,l-.07,right+.07,a,b,base+.48,base+.56);
   }
-  // The raised run returns on itself around the square plant pad.
-  for(const [l,r,a,b] of [[15.63,19.10,step,135],[13.9,19.10,135,144]]){
-    box(dark,l,r,a,b,11.90,12.09);
-    box(panels,l,r,a,b,12.09,13.12);
-    box(membrane,l,r,a,b,13.12,13.21);
-    for(const x of [l,r])box(trim,x-.09,x+.09,a,b,13.03,13.32);
-  }
-  box(trim,13.81,19.19,143.91,144.09,13.03,13.32);
-  box(trim,13.81,15.63,134.91,135.09,13.03,13.32);
-  box(shade,14.5,17.5,135.7,142.9,13.21,13.32);
   for(const d of [136,139.55]){
-    box(metal,14.75,17.25,d,d+3,13.32,13.95);
-    box(trim,14.70,17.30,d-.05,d+3.05,13.95,14.04);
-    box(dark,15.03,16.97,d+.34,d+2.66,14.04,14.07);
+    box(metal,14.54,17.04,d,d+3,base+.56,base+1.09);
+    box(trim,14.49,17.09,d-.05,d+3.05,base+1.09,base+1.18);
+    box(dark,14.81,16.77,d+.34,d+2.66,base+1.18,base+1.21);
+  }
+  for(let i=0;i<13;i++){
+    const d=118.8+2*i;
+    box(metal,17.61,18.45,d-.33,d+.33,base+.56,base+1.84);
+    box(dark,17.55,18.51,d-.38,d+.38,base+1.84,base+2.11);
+    box(trim,17.37,18.69,d-.55,d+.55,base+2.11,base+2.26);
   }
 }
 
@@ -303,20 +308,34 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
   // the five existing door stations, but build real recesses and a
   // recessed plinth in place of the continuous solid west wall.
   serviceRoof(box,{panels,membrane,trim,shade,metal,dark});
-  const courses=passengerMetal(solid,1.06,11.60);
-  box(courses,10.05,19.68,passengerEnd,161.5,apron,11.60);
+  const courses=passengerMetal(solid,1.06,serviceEave);
+  courses.color.set('#b5cad8');
+  box(courses,10.05,19.68,passengerEnd,161.5,apron,serviceEave);
   box(sidingMetal,6.9,10.05,117.45,117.62,apron,11.87);
+  box(courses,9.32,10.05,passengerEnd,117.8,11.87,serviceEave);
   const west=local(9.32,161.5,9.32,117.62);
   const lintel=5.42;
-  west.box(courses,0,west.length,lintel,11.60,-.74,0);
-  // Match the deep shadow below the cap and divide the long
-  // elevation at the loading bay intervals.
-  west.box(dark,0,west.length,11.26,11.46,-.04,.085);
-  for(let x=8;x<west.length;x+=8){
-    west.box(shade,x-.056,x+.056,1.46,11.41,0,.046);
-    west.box(metal,x-.028,x+.028,1.46,11.41,.046,.079);
+  // Carry the end wall's punched lights into the loading elevation.
+  // Keep deep reveals in the upper courses behind the projecting cap.
+  const sill=8.68,head=9.55;
+  west.box(courses,0,west.length,lintel,sill,-.74,0);
+  west.box(courses,0,west.length,head,serviceEave,-.74,0);
+  let prior=0;
+  for(const center of [4,12,28,36]){
+    const a=center-1.64,b=center+1.64;
+    west.box(courses,prior,a,sill,head,-.74,0);
+    west.box(shade,a,b,sill,head,-.74,-.28);
+    west.panel(glass,a+.06,b-.06,sill+.055,head-.055,-.26);
+    west.box(metal,center-.038,center+.038,sill,head,-.27,-.14);
+    west.box(trim,a-.05,b+.05,sill-.08,sill,-.31,.09);
+    prior=b;
   }
-  for(const h of [5.58,8.64,11.41]){
+  west.box(courses,prior,west.length,sill,head,-.74,0);
+  for(let x=8;x<west.length;x+=8){
+    west.box(shade,x-.056,x+.056,1.46,serviceEave,0,.046);
+    west.box(metal,x-.028,x+.028,1.46,serviceEave,.046,.079);
+  }
+  for(const h of [5.58,8.44,11.41]){
     west.box(shade,0,west.length,h,h+.07,-.02,.04);
     west.box(metal,0,west.length,h+.07,h+.15,-.02,.09);
   }

@@ -3,6 +3,7 @@
 // The footprint follows the outer columns. The wall setback, canopy height,
 // post spacing and cladding modules are estimates from the curbside view.
 import * as THREE from 'three';
+import {turned} from './WaterfrontFixtures.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {parkingEdge,parkingEdgeHeight} from './CruiseParkingWalk.js';
 import {facadeLettering} from './FacadeLettering.js';
@@ -12,6 +13,11 @@ export const passengerEnd=117.55;
 // Fit the long daylight strip in the aerial to the existing glazing line.
 // Both roof skins, the soffit and the window bank share the same breaks.
 export const passengerSlot={outer:3.85,inner:wallX,start:62.5,end:95};
+// Three cisterns are visible in the SF Public Works pickup photograph
+// (SFPUC Non-potable Project Profiles, p. 9). Leave the through route
+// at x=3.52 clear and keep the wall recess inside the building.
+const tanks={x:6.18,first:98.8,pitch:6,radius:1.62,recess:1.18};
+const tankBays=[tanks.first,tanks.first+tanks.pitch,tanks.first+2*tanks.pitch];
 const posts=Array.from({length:15},(_,i)=>28.8+6*i);
 const northCrossing=[114,117.1];
 const bollards=Array.from({length:49},(_,i)=>29.55+1.78*i)
@@ -24,6 +30,7 @@ export function passengerZone(x,d){
 }
 export function allowPassengerWalk(extend,point,obstacle){
   for(const ring of [apron,walk])allowFootprint(ring.map(([x,d])=>point(x,d)),extend,.18,.31);
+  for(const d of tankBays)obstacle(tanks.x,d,tanks.radius,'Pier 27 rainwater cistern');
   for(const d of posts)obstacle(.15,d,.16,'Passenger canopy column');
   for(const d of bollards)obstacle(curb+.25,d,.12,'Passenger curb bollard');
 }
@@ -91,6 +98,7 @@ export function passengerMetal(solid,base,top){
 function canopyShade(mat,frame,canopy){
   mat.onBeforeCompile=shader=>{
     const {outer,start,end}=passengerSlot;
+    shader.uniforms.cisterns={value:new THREE.Vector4(tanks.x,tanks.first,tanks.pitch,tanks.radius)};
     shader.uniforms.pickupWall={value:new THREE.Vector2(wallX,canopy)};
     shader.uniforms.pickupFrame={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
     shader.uniforms.pickupSlot={value:new THREE.Vector4(outer,start,end,passengerEnd)};
@@ -100,7 +108,7 @@ function canopyShade(mat,frame,canopy){
         vec2 delta=position.xz-pickupFrame.xy;
         pickup=vec3(dot(delta,pickupFrame.zw),dot(delta,vec2(pickupFrame.w,-pickupFrame.z)),position.y);
       `);
-    shader.fragmentShader='uniform vec2 pickupWall; uniform vec4 pickupSlot; varying vec3 pickup;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader='uniform vec4 cisterns; uniform vec2 pickupWall; uniform vec4 pickupSlot; varying vec3 pickup;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
         float approach=smoothstep(27.3,28.8,pickup.y);
         float openEnd=smoothstep(pickupSlot.w-5.,pickupSlot.w,pickup.y);
@@ -133,6 +141,15 @@ function canopyShade(mat,frame,canopy){
         float contact=smoothstep(1.08,1.42,pickup.z)+smoothstep(0.,.46,abs(pickupWall.x-pickup.x));
         lit*=mix(.58,1.,min(1.,contact));
         outgoingLight*=mix(vec3(1.83,1.60,1.34)*ambient,mix(lit,vec3(1.),openEnd),approach);
+        // Ground the tank pads and carry the curve of the shadow up
+        // the recessed wall. Reuse the same centres as the colliders.
+        if(pickup.y>pickupSlot.z && pickup.z<6.){
+          vec2 q=pickup.xy-cisterns.xy;
+          q.y-=cisterns.z*clamp(floor(q.y/cisterns.z+.5),0.,2.);
+          float foot=1.-smoothstep(cisterns.w-.05,cisterns.w+.44,length(q));
+          float back=smoothstep(7.8,8.,pickup.x)*(1.-smoothstep(.6,2.,abs(q.y)));
+          outgoingLight*=1.-.65*foot*(1.-smoothstep(1.12,1.27,pickup.z))-.54*back*(1.-smoothstep(4.6,6.,pickup.z));
+        }
         #include <opaque_fragment>
       `);
   };
@@ -332,6 +349,79 @@ function pickupTurn(frame,point,deck,road,slabs,paint,trim,joint){
   return outer[count][1];
 }
 
+// The aerial shows a narrow planted divider beyond the waiting court,
+// with a break opposite the crossing and a rounded end at the merge.
+// This strip is on the closed side of the existing walk boundary.
+// Keep the court's high curb and slope the landing to the lane.
+function serviceDivider(frame,solid,deck,concrete,edge,driveEdgeX){
+  const turf=solid('#d7deb9',.96);
+  turf.map=new THREE.TextureLoader().load(new URL('./textures/bocce-lawn.webp',import.meta.url).href);
+  turf.map.colorSpace=THREE.SRGBColorSpace;
+  turf.map.wrapS=turf.map.wrapT=THREE.RepeatWrapping;
+  turf.map.repeat.setScalar(.52);
+  turf.map.anisotropy=4;
+  turf.userData.groundTiling=true;
+  const [a,b]=northCrossing;
+  const outer=-19.45;
+  const at=(x,d,h)=>frame.point(x,deck+h,-d);
+  let last;
+  for(const [d,left,h,grass] of [
+    [106.4,outer,.05],[107,outer,.14,true],[a-.65,outer,.14,true],
+    [a,outer,.004],[b,outer,.004],[b+.65,outer,.14,true],
+    [144,outer,.14,true],[149,-18.98,.14,true],[152,-18.10,.14,true],
+    [154,-17.14,.14,true],[155.36,-16.08,.14],[155.92,-15.24,.11],[156,-14.98,.11],
+  ]){
+    const right=d<=152?-15.45:driveEdgeX(d);
+    const crown=grass ? h-.035 : h;
+    // Return the back of the divider to the lower parking surface.
+    // The bank narrows to a retaining edge where the two curves meet.
+    const toe=left-3.05*THREE.MathUtils.clamp((152-d)/12,0,1);
+    const row=[at(toe,d,-1.10),at(toe,d,.155-deck),at(left,d,h),at(left+.16,d,h),
+      at(left+.16,d,crown),at(right-.16,d,crown),at(right-.16,d,h),
+      at(right,d,h),at(right,d,.004)];
+    if(last){
+      const bed=grass && last.grass;
+      const mats=[edge,bed?turf:concrete,concrete,edge,bed?turf:concrete,edge,concrete,edge];
+      mats.forEach((mat,i)=>frame.batch.quad(mat,last.row[i],row[i],row[i+1],last.row[i+1]));
+    }
+    last={row,grass};
+  }
+  const r=last.row;
+  frame.batch.quad(edge,r[0],r[2],r[7],r[8]);
+}
+
+// Estimated 3 m diameter and 3.75 m shell height. Use the wall UVs for
+// a filtered galvanized rib profile instead of stacking dozens of rings.
+function buildCisterns(frame,solid,base,{joint,trim,steel}){
+  const data=new Uint8Array(64*4);
+  for(let i=0;i<64;i++){
+    const t=i*Math.PI/32;
+    const v=Math.round(198+39*Math.cos(t)-11*Math.sin(2*t));
+    data.set([v,v,v,255],4*i);
+  }
+  const map=new THREE.DataTexture(data,1,64);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapT=THREE.RepeatWrapping;
+  map.repeat.y=12;
+  map.generateMipmaps=true;
+  map.minFilter=THREE.LinearMipmapLinearFilter;
+  map.magFilter=THREE.LinearFilter;
+  map.needsUpdate=true;
+  const shell=solid('#a8c2d6',.34);
+  shell.map=map;
+  shell.userData.wallTiling=true;
+  for(const d of tankBays){
+    const [x,,z]=frame.point(tanks.x,base,-d);
+    const spin=(m,profile)=>turned(frame.batch,m,x,z,profile.map(([h,r])=>[h+base,r]),40);
+    spin(joint,[[0,tanks.radius],[.08,tanks.radius]]);
+    spin(trim,[[.08,tanks.radius],[.18,tanks.radius],[.21,1.58],[.21,1.48]]);
+    spin(shell,[[.21,1.49],[3.96,1.49]]);
+    spin(steel,[[3.96,1.49],[3.99,1.51],[4.04,1.51],[4.11,0]]);
+    for(const h of [.26,1.49,2.74])spin(trim,[[h,1.50],[h+.055,1.50]]);
+    frame.box(steel,tanks.x,wallX+tanks.recess,base+3.44,base+3.63,-d-.11,-d+.11);
+  }
+}
+
 export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start,asphalt,arcade){
   const end=passengerEnd,base=deck+.05,canopy=11.56;
   const steel=solid('#77899e'),soffit=solid('#627489'),joint=solid('#586575'),trim=solid('#b9c2d0');
@@ -376,6 +466,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   // Split the drive at the start of the descent. The old level
   // pavement left a vertical face against the sloping service yard.
   const driveEdgeX=d=>-15.45+1.65*(d-152)/7.6;
+  serviceDivider(frame,solid,deck,yard,joint,driveEdgeX);
   const drive=[[-15.45,39],[-14.6,39],[curb,bendEnd],turn[0],[driveEdgeX(156),156],[-15.45,152]];
   floor(asphalt,drive,deck+.004);
   const grade=d=>deck+.004-(deck-.05)*THREE.MathUtils.clamp((d-156)/11,0,1);
@@ -391,6 +482,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   }
   // Sweep the raised edges through the grade change. The apron
   // and lane meet underneath, so the curved curb needs no skirt.
+  const yellow=solid('#e3b853');
   for(const path of [turn,driveEdge]){
     let last;
     for(let i=0;i<path.length;i++){
@@ -398,7 +490,10 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
       const dx=b[0]-a[0],dd=b[1]-a[1],len=Math.hypot(dx,dd);
       const row=[[-.09,0],[-.07,.11],[.07,.11],[.09,0]].map(([w,h])=>
         atGrade([x+w*dd/len,d-w*dx/len],h));
-      if(last)for(let j=1;j<row.length;j++)frame.batch.quad(trim,last[j-1],row[j-1],row[j],last[j]);
+      if(last)for(let j=1;j<row.length;j++){
+        const mat=path===turn && j===2 ? yellow : trim;
+        frame.batch.quad(mat,last[j-1],row[j-1],row[j],last[j]);
+      }
       last=row;
     }
   }
@@ -414,12 +509,11 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   // At the north crossing the yellow edge continues to the bend
   // beside the loading wing. Lay the haunch and shallow pan back
   // onto the drive, ending at the first point of the yard slope.
-  const yellow=solid('#e3b853');
   const section=[[-.55,.009],[-.14,.017,trim],[-.118,.103,yellow],
     [-.092,.132,yellow],[.084,.132,yellow],[.11,.098,trim],[.11,.004,joint]];
   const profile=(d,k)=>section.map(([x,h])=>apronPoint(curb+x,d,deck+.005+k*(h-.005)));
   let prev=profile(end,0);
-  for(const [d,k] of [[120,1],[155.85,1],[156,0]]){
+  for(const [d,k] of [[120,1],[155.85,1],[156,.85]]){
     const row=profile(d,k);
     for(let i=1;i<row.length;i++)frame.batch.quad(section[i][2],prev[i-1],row[i-1],row[i],prev[i]);
     prev=row;
@@ -484,6 +578,11 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const bend=new THREE.QuadraticBezierCurve(new THREE.Vector2(-10.645,156),
     new THREE.Vector2(-10.645,160.5),new THREE.Vector2(-15.5,161.7)).getPoints(10);
   for(let i=1;i<bend.length;i++)stripe(bend[i-1].toArray(),bend[i].toArray(),.11);
+  // The merge arrow follows the service lane toward the island nose.
+  const merge=local(-8.75,139,-9.92,144);
+  merge.box(paint,0,3.55,deck+.006,deck+.014,-.15,.15);
+  frame.batch.triangle(paint,merge.point(3.28,deck+.014,-.68),
+    merge.point(3.28,deck+.014,.68),merge.point(merge.length,deck+.014,0));
   const roadMark=local(0,0,1,0);
   for(const [word,x,d] of [['ONLY',-12.85,72],['MERGE',-12.85,52.6]]){
     const label=facadeLettering(parent,roadMark,word,x,deck+.023,-d,1.43,3.54,'#dfdfd9','Arial',{weight:800});
@@ -559,8 +658,15 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   face.box(trim,u(slotEnd),u(step),sill-.12,sill+.04,-.36,.17);
   face.box(steel,u(slotEnd),u(step),sill+.04,sill+.09,-.37,.12);
   face.box(soffit,u(slotStart),u(step),canopy-.15,canopy,-.37,0);
-  skin(slotEnd,end,sill,canopy);
-  skin(29.22,end,head,sill);
+  skin(29.22,slotEnd,head,sill);
+  // Full-height return beside the glazed slot. Only the lining moves
+  // inward, leaving the registered floor and walk limits unchanged.
+  const {recess}=tanks;
+  skin(slotEnd,end,deck,canopy,recess);
+  box(cladding,wallX,wallX+recess,slotEnd-.08,slotEnd,deck,canopy);
+  box(soffit,wallX,wallX+recess,slotEnd,end,canopy,11.80);
+  box(slabs,wallX,wallX+recess,slotEnd,end,deck,base);
+  buildCisterns(frame,solid,base,{joint,trim,steel});
   let last=29.22;
   for(const [near,far,depth,leaf] of openings){
     skin(last,near,deck,head);
@@ -590,8 +696,8 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   // returning to the recessed pane on all four sides. Lengths and the
   // 22 cm reveal are estimated from the SF Public Works pickup view.
   const bottom=deck+1.89,top=deck+2.46;
-  skin(last,end,deck,bottom);
-  skin(last,end,top,head);
+  skin(last,slotEnd,deck,bottom);
+  skin(last,slotEnd,top,head);
   for(const d of [52,63.5,78.3,88.6]){
     const far=d+5.95,a=u(far),b=u(d);
     skin(last,d,bottom,top);
@@ -606,13 +712,18 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
       face.box(sign,x-.024,x+.024,bottom,top,-.23,-.16);
     }
   }
-  skin(last,end,bottom,top);
+  skin(last,slotEnd,bottom,top);
+  const service=local(wallX+recess,end,wallX+recess,slotEnd);
+  // High strip above the last cistern in the Public Works view.
+  service.box(sign,u(114),u(109.8),7.10,7.98,0,.06);
+  service.panel(slot,u(113.91),u(109.89),7.18,7.90,.065);
+  service.box(steel,u(111.94),u(111.86),7.16,7.92,.06,.115);
   // Louver banks above the service entries and at the far end.
-  for(const [d,y] of [[34,5.56],[34,9.12],[97,8.65],[103,8.65]]){
-    const x=u(d);
-    face.box(trim,x-1.13,x+1.13,y,y+.61,0,.05);
-    face.panel(sign,x-1.08,x+1.08,y+.05,y+.56,.054);
-    for(let k=1;k<6;k++)face.panel(steel,x-1.08,x+1.08,y+k*.09,y+k*.09+.027,.062);
+  for(const [d,y] of [[34,5.56],[34,9.12],[97,8.65],[103,8.65],[109,8.65]]){
+    const x=u(d),w=d<slotEnd?face:service;
+    w.box(trim,x-1.13,x+1.13,y,y+.61,0,.05);
+    w.panel(sign,x-1.08,x+1.08,y+.05,y+.56,.054);
+    for(let k=1;k<6;k++)w.panel(steel,x-1.08,x+1.08,y+k*.09,y+k*.09+.027,.062);
   }
 
   // The whole window bank is recessed behind the fluted aluminum.
@@ -642,11 +753,11 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   marker.box(sign,-.08,.50,deck+2.40,deck+2.96,0,.046);
   for(const [line,y] of [['Pick-up',2.81],['Drop-off',2.54]])
     facadeLettering(parent,marker,line,.21,deck+y,.052,.54,.22,'#eff1f3','Arial');
-  for(const d of [95.4,108]){
+  for(const d of [95.4,114.2]){
     const a=u(d+1.18),b=u(d);
-    face.box(steel,a,b,base,base+2.27,.025,.058);
-    face.panel(soffit,a+.055,b-.055,base+.025,base+2.21,.064);
-    face.box(trim,b-.19,b-.15,base+.88,base+1.12,.068,.103);
+    service.box(steel,a,b,base,base+2.27,.025,.058);
+    service.panel(soffit,a+.055,b-.055,base+.025,base+2.21,.064);
+    service.box(trim,b-.19,b-.15,base+.88,base+1.12,.068,.103);
   }
   return tactile;
 }
