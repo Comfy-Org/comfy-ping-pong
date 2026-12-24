@@ -1,7 +1,7 @@
 import { buildBaysidePlaza } from './BaysidePlaza.js';
 import { buildEmbarcaderoRailing } from './EmbarcaderoRailing.js';
 import {warningPanel} from './CurbWarnings.js';
-import { rinconPodium } from './RinconPodium.js';
+import { rinconPodium, rinconTower } from './RinconPodium.js';
 import { buildPierSkyline } from './Pier14Skyline.js';
 import { buildSpearSkyline } from './SpearSkyline.js';
 import { courtPlazaPalms } from './BoccePlaza.js';
@@ -480,49 +480,7 @@ export class HowardFrontage {
 
   tower(ring, h) {
     const batch = new SurfaceBatch();
-    const cap = h - 6.1,
-      floors = 17,
-      step = (cap - PODIUM) / floors;
-    for (const w of walls(batch, ring)) {
-      const L = w.length,
-        curved = Math.abs(w.tx) > 0.3 && Math.abs(w.tz) > 0.3;
-      w.panel(this.blueGlass, 0, L, PODIUM, cap, -0.18);
-      const panes = Math.max(1, Math.round(L / 1.44));
-      for (let n = 0; n < panes; n++) {
-        const u = (n * L) / panes;
-        w.panel(this.frame, u, u + Math.min(0.074, L / panes), PODIUM, cap, -0.15);
-      }
-      for (let f = 0; f < floors; f++) {
-        const y = PODIUM + f * step;
-        w.box(curved ? this.frame : this.stone, 0, L, y, y + (curved ? 0.3 : 0.83), -0.2, 0.03);
-        if (curved) {
-          w.panel(this.frame, 0, L, y + step * 0.67, y + step * 0.67 + 0.045, -0.14);
-        } else if (L > 7) {
-          // Stacked projecting balconies bookend the rounded, faceted window bays.
-          const width = Math.min(4.65, L * 0.43),
-            a = L * 0.13,
-            b = a + width;
-          w.box(this.trim, a, b, y + 0.1, y + 0.36, -0.2, 1.23);
-          w.box(this.stone, a, b, y + 0.36, y + 1.12, 1.06, 1.23);
-          w.box(this.stone, a, a + 0.14, y + 0.36, y + 1.12, 0, 1.2);
-          w.box(this.stone, b - 0.14, b, y + 0.36, y + 1.12, 0, 1.2);
-          w.box(this.rail, a, b, y + 1.19, y + 1.24, 1.09, 1.16);
-        }
-      }
-    }
-    batch.floor(this.trim, ring, cap);
-    for (const [scale, low, high] of [
-      [0.88, cap, h - 2.65],
-      [0.65, h - 2.65, h],
-    ]) {
-      const crown = inset(ring, scale);
-      for (const w of walls(batch, crown)) {
-        w.panel(this.blueGlass, 0, w.length, low, high);
-        w.box(this.trim, 0, w.length, high - 0.32, high, -0.15, 0.1);
-        for (let u = 0; u < w.length - 0.1; u += 1.35) w.panel(this.frame, u, u + 0.09, low, high, 0.02);
-      }
-      batch.floor(this.trim, crown, high);
-    }
+    rinconTower(batch, ring, walls, solid, this, PODIUM, h);
     batch.finish(this.parent, 'Rincon residential tower');
   }
 
@@ -835,14 +793,6 @@ export class HowardFrontage {
     const blend = HOWARD_JOIN - 1.25;
     const grade = (x,z) => -.15 + .075 * (HOWARD_JOIN-z) / (HOWARD_JOIN-blend);
     this.ground.floor(roads, [[-35.2,HOWARD_JOIN],[-17.1,HOWARD_JOIN],[-17.1,blend],[-35.2,blend]], grade);
-    // Keep the lane paint attached to the short change in road grade.
-    batch.floor(green, [[-34.76,HOWARD_JOIN],[-32.88,HOWARD_JOIN],
-      [-32.8,blend],[-34.9,blend]], (x,z) => grade(x,z)+.006);
-    for (const dx of [-.11,.11]) {
-      const x = -22.8 + dx;
-      batch.floor(yellow, [[x-.06,HOWARD_JOIN],[x+.06,HOWARD_JOIN],
-        [x+.06,blend],[x-.06,blend]], (x,z) => grade(x,z)+.006);
-    }
     this.ground.floor(
       roads,
       [
@@ -854,22 +804,30 @@ export class HowardFrontage {
       ],
       -0.075,
     );
-    batch.strip(
-      green,
-      [
-        [-33.85, blend],
-        [-33.4, -81.2],
-      ],
-      2.1,
-      -0.062,
-    );
-    // Continue the north-side westbound bike lane through Steuart. Crossings
-    // use broken green paint and the midblock buffer carries flexible posts.
-    const bikeX = z => -33.85 + (HOWARD_JOIN - z) * 0.052;
+    // Share the paint edges at each grade change. An angled strip
+    // with a square end left an asphalt wedge across the cycle track.
+    const track = roads.clone();
+    track.map = roads.map.clone();
+    track.map.repeat.setScalar(.2);
+    track.color.set('#8bd3a1').multiplyScalar(3.5);
+    track.polygonOffset = true;
+    track.polygonOffsetUnits = -2;
+    const bikeX = z => -33.85 + (HOWARD_JOIN - z) * .052;
+    const paintY = (x,z) => (z > blend ? grade(x,z) : -.075) + .006;
+    const lane = (from,to,left,right,nextLeft=left,nextRight=right) =>
+      batch.floor(track,[[left,from],[right,from],[nextRight,to],[nextLeft,to]],paintY);
+    lane(HOWARD_JOIN,blend,-34.76,-32.88,bikeX(blend)-1.05,bikeX(blend)+1.05);
+    const bikeLane = (a,b) => lane(a,b,bikeX(a)-1.05,bikeX(a)+1.05,bikeX(b)-1.05,bikeX(b)+1.05);
+    bikeLane(blend,-81.2);
+    for (let z=-82; z>-92; z-=2.5) bikeLane(z,z-1.45);
+    bikeLane(-94,-129.5);
+    // Carry the gutter down to the lower intersection without
+    // extending the raised divider across the pedestrian approach.
+    const pan = solid('#8f8b82');
+    this.ground.floor(pan,[[-35.2,HOWARD_JOIN],[-34.76,HOWARD_JOIN],
+      [bikeX(blend)-1.05,blend],[-35.2,blend]], (x,z) => grade(x,z)+.004);
     const paint = (mat, offset, from, to, width, y) =>
       batch.strip(mat, [[bikeX(from) + offset, from], [bikeX(to) + offset, to]], width, y);
-    for (let z = -82; z > -92; z -= 2.5) paint(green, 0, z, z - 1.45, 2.1, -0.062);
-    paint(green, 0, -94, -129.5, 2.1, -0.062);
     for (const offset of [1.18, 2.05]) paint(white, offset, -94, -129.5, 0.12, -0.054);
     for (let z = -96; z > -129; z -= 4) {
       const x = bikeX(z);
@@ -880,33 +838,18 @@ export class HowardFrontage {
       post.box(this.joint, 0.035, 0.115, 0.55, 0.62, -0.04, 0.04);
       this.streetFurniture.push({ minX: x + 1.55, maxX: x + 1.70, minZ: z - 0.1, maxZ: z + 0.1, name: 'delineator' });
     }
-    for (const dx of [-0.11, 0.11]) {
-      for (const [a, b] of [
-        [blend, -81],
-        [-92, -132],
-      ]) {
-        batch.strip(
-          yellow,
-          [
-            [-22.8 + dx, a],
-            [-22.8 + dx, b],
-          ],
-          0.12,
-          -0.056,
-        );
+    // Stop the double yellow before the bars on either side of
+    // Steuart. Keep the last white bar off the detectable warning pad.
+    for (const x of [-22.9,-22.7]) {
+      for (const [a,b] of [[HOWARD_JOIN,blend],[blend,-79.35],[-93.82,-130.0]]) {
+        batch.floor(yellow,[[x-.055,a],[x+.055,a],[x+.055,b],[x-.055,b]],paintY);
       }
     }
     for (const z of [-80.8, -92.2, -131.6, -177.2]) {
-      for (let x = -30; x < (z === -80.8 ? -17.4 : -16); x += 1.03)
-        batch.strip(
-          white,
-          [
-            [x, z - 1.45],
-            [x, z + 1.45],
-          ],
-          0.45,
-          z === -80.8 ? -.069 : -.035,
-        );
+      const steuart = z > -100;
+      const limit = z === -80.8 ? -17.4 : steuart ? -16.9 : -16;
+      for (let x = steuart ? -31.7 : -30; x < limit; x += 1.03)
+        batch.strip(white, [[x,z-1.45],[x,z+1.45]],.45,steuart ? -.069 : -.035);
     }
     // Cross Howard at the corners or continue bayward across the two intersecting streets.
     for (const [start, end, x, y] of [[-90.7, -82.3, -15.0, -.094], [-176, -133, -14.4, -.029]]) {

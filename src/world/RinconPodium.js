@@ -1,10 +1,24 @@
 import * as THREE from 'three';
-import { beam } from './WaterfrontFixtures.js';
+import { beam, turned } from './WaterfrontFixtures.js';
 
 // Howard photo estimates in metres. Keep the projecting wings above the
 // sidewalk, with their arcade supports behind the existing walking boundary.
 const arcade = 7.35;
 const terrace = 16.76;
+
+let aggregate;
+function facadeStone(solid) {
+  if (!aggregate) {
+    aggregate = new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
+    aggregate.colorSpace = THREE.SRGBColorSpace;
+    aggregate.wrapS = aggregate.wrapT = THREE.RepeatWrapping;
+    aggregate.repeat.set(.24,.36);
+  }
+  const stone = solid('#e8e3d6');
+  stone.map = aggregate;
+  stone.userData.wallTiling = true;
+  return stone;
+}
 
 export function rinconPodium(batch, footprint, walls, solid, materials, roof, otherFace) {
   // Join the two shoulders across the mapped canopy and omit the near-collinear
@@ -21,13 +35,7 @@ export function rinconPodium(batch, footprint, walls, solid, materials, roof, ot
   const base = walls(batch, setBack(-40.08));
   const upperRing = setBack(-40.42);
   const upper = walls(batch, upperRing);
-  const stone = solid('#e8e3d6');
-  const map = new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp', import.meta.url).href);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(.24,.36);
-  stone.map = map;
-  stone.userData.wallTiling = true;
+  const stone = facadeStone(solid);
   const sash = materials.glass.clone();
   sash.color.set('#152129');
   sash.reflectivity = .07;
@@ -187,4 +195,153 @@ function canopy(w, m, mid) {
   }
   w.box(m.frame, mid - 5.37, mid + 5.37, low - .22, low + .03, depth - .14, depth + .05);
   w.box(m.dark, mid - 5.37, mid + 5.37, low - .26, low - .22, depth - .16, depth + .06);
+}
+
+// Silver sash, transoms and differently drawn blinds in the curved
+// glazing. Repeat a deterministic field of 16 lights by 12 floors.
+// Share the canvas between both towers and keep the street reflections.
+let residentialWindows;
+function towerGlass(source) {
+  const glass = source.clone();
+  glass.color.set('#e4effa');
+  glass.reflectivity = .22;
+  if (!residentialWindows) {
+    const sheet = document.createElement('canvas');
+    sheet.width = 1024;
+    sheet.height = 1536;
+    const ctx = sheet.getContext('2d');
+    const rect = (color, ...args) => {
+      ctx.fillStyle = color;
+      ctx.fillRect(...args);
+    };
+    for (let row = 0; row < 12; row++) {
+      for (let col = 0; col < 16; col++) {
+        const x = 64 * col, y = 128 * row;
+        const unit = Math.floor(col / 3) + 6 * row;
+        const tint = (unit * 17 + col % 3) % 5;
+        rect(['#435876','#53647b','#354962','#687990','#526985'][tint], x,y,64,128);
+        const blind = 82 * Math.max(0, Math.cos(4.36 * unit + .47 * col) - .22);
+        rect('#97a3ad', x,y,64,blind);
+        rect('#263a50', x,y+97,64,31);
+        rect('#8195a6', x,y+99,64,21);
+        rect('#b5c2ce', x,y+49,64,2);
+        rect('#edf1f4', x,y+95,64,3);
+        rect('#dbe4ea', x,y,3,128);
+        rect('#364255', x+3,y,1,128);
+      }
+    }
+    residentialWindows = new THREE.CanvasTexture(sheet);
+    residentialWindows.colorSpace = THREE.SRGBColorSpace;
+    residentialWindows.wrapS = residentialWindows.wrapT = THREE.RepeatWrapping;
+    residentialWindows.anisotropy = 8;
+  }
+  glass.map = residentialWindows;
+  return glass;
+}
+
+// OSM 944891683 and 944891684 share the same plan in different rotations.
+// The Howard/Spear view shows three bowed bays stepping above the balcony
+// wings. Curvature, floor breaks and mast heights are photo estimates.
+// The existing mapped height includes the mast.
+export function rinconTower(batch, ring, walls, solid, materials, base, height) {
+  const { trim, frame, dark } = materials;
+  const stone = facadeStone(solid);
+  const glass = towerGlass(materials.blueGlass);
+  const uv = [];
+  batch.surfaceUVs ??= new Map();
+  batch.surfaceUVs.set(glass, uv);
+  const step = (height - 5.4 - base) / 20;
+  const floor = i => base + i * step;
+  const glazing = (w, a, b, start, end, offset, column) => {
+    const panes = Math.max(1, Math.round((b-a)/1.32));
+    const l = column/16, r = (column+panes)/16, y = start/12, top = end/12;
+    w.panel(glass,a,b,floor(start),floor(end),offset);
+    uv.push(l,y,r,y,r,top,l,y,r,top,l,top);
+    return column + panes;
+  };
+
+  // Traverse the outer convex chain from the first balcony to the
+  // opposite wing. Subdivide each bow on the vertical mullion lines.
+  // In both source rings the chord from vertex 8 to 7 is the
+  // middle bow. Work in its frame, independent of tower orientation.
+  const [x0,z0] = ring[8], dx = ring[7][0]-x0, dz = ring[7][1]-z0;
+  const span = Math.hypot(dx,dz), tx = dx/span, tz = dz/span;
+  const xy = (u,d) => [x0+tx*u-tz*d,z0+tz*u+tx*d];
+  const bows = [9,8,7].map((i, index) => {
+    const [x,z] = ring[i], dx = ring[i-1][0]-x, dz = ring[i-1][1]-z;
+    const span = Math.hypot(dx,dz);
+    const n = Math.round(span/1.32);
+    const depth = index === 1 ? 1.06 : .57;
+    return Array.from({length:n+1}, (_,j) => {
+      const t = j/n, rise = depth*4*t*(1-t)/span;
+      return [x+dx*t-dz*rise,z+dz*t+dx*rise];
+    });
+  });
+  const front = [...bows[0], ...bows[1].slice(1), ...bows[2].slice(1)];
+  const station = ([x,z]) => (x-x0)*tx+(z-z0)*tz;
+  const shoulder = [xy(station(front.at(-1))-2,-15),xy(station(front[0])+2,-15)];
+  // Pull the shoulders in by three window lights before the final
+  // setback. The upper walls land on the same mullions below.
+  const upper = front.slice(3,-3);
+  const screen = [xy(station(upper.at(-1)),-12),xy(station(upper[0]),-12)];
+  const lantern = [xy(span,-9),xy(0,-9)];
+  let column = 0;
+  function tier(curve, rear, start, end) {
+    const plan = [...curve,...rear];
+    const faces = walls(batch,plan);
+    const bottom = floor(start), top = floor(end);
+    for (const [i,w] of faces.entries()) {
+      const L = w.length;
+      if (i < curve.length-1) {
+        column = glazing(w,0,L,start,end,0,column);
+        w.panel(trim,0,.091,bottom,top,.037);
+        if (curve[i] === front[0] || curve[i] === bows[0].at(-1) || curve[i] === bows[1].at(-1)) {
+          w.box(frame,0,.13,bottom,top,-.07,.12);
+        }
+        for (let j=start; j<end; j++) {
+          const y = floor(j);
+          w.panel(frame,0,L,y,y+.24,.018);
+          w.panel(trim,0,L,y+.24,y+.355,.023);
+        }
+        w.box(trim,0,L,top-.21,top+.04,-.12,.14);
+        continue;
+      }
+      const first = i === curve.length-1, last = i === faces.length-1;
+      // Recess window groups between solid end piers. The two stacks
+      // of balconies nearest the bows terminate at the lower terrace.
+      const pier = Math.min(.88,L*.14);
+      column = glazing(w,0,L,start,end,0,column);
+      for (const a of [0,L-pier]) w.box(stone,a,a+pier,bottom,top,-.04,.24);
+      const balcony = start === 0 && (first || last);
+      const a = first ? pier : L-pier-4.65, b = a+4.65;
+      if (balcony) w.box(stone,first?b:a-.55,first?b+.55:a,bottom,top,0,.41);
+      if (balcony) {
+        const solidWidth = L-2*pier-4.65;
+        const u = first ? b+solidWidth/2 : a-solidWidth/2;
+        w.box(stone,u-.33,u+.33,bottom,top,0,.24);
+      }
+      for (let j=start; j<end; j++) {
+        const y = floor(j);
+        w.box(stone,pier,L-pier,y,y+.78,-.04,.18);
+        w.panel(dark,pier,L-pier,y+.78,y+.89,.03);
+        if (!balcony) continue;
+        w.box(trim,a,b,y+.48,y+.74,0,1.23);
+        w.box(stone,a,b,y+.74,y+1.34,1.08,1.23);
+        for (const u of [a,b-.14]) w.box(stone,u,u+.14,y+.74,y+1.34,.12,1.23);
+        w.box(frame,a,b,y+1.53,y+1.62,1.11,1.23);
+        for (const u of [a+.03,b-.09]) w.panel(frame,u,u+.06,y+1.34,y+1.53,1.18);
+      }
+      w.box(trim,0,L,top-.30,top+.04,-.12,.31);
+    }
+    batch.floor(materials.travertineShade,plan,top);
+  }
+  tier(front,ring.slice(0,6).reverse(),0,13);
+  tier(front,shoulder,13,16);
+  tier(upper,screen,16,18);
+  tier(bows[1],lantern,18,20);
+  // The silver head and narrow finial are visible above the centre
+  // lights from the Spear crosswalk.
+  const [x,z] = xy(span/2,-2.04);
+  turned(batch,trim,x,z,[[floor(20),3.08],[floor(20)+.47,3.08],
+    [floor(20)+.82,2.43],[floor(20)+.82,.20],[height,.12],[height,0]],20);
 }
