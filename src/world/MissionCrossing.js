@@ -74,12 +74,23 @@ export function allowMissionCrossing(extend) {
   }
 }
 
+// Cap and battered nose shared by the two sides of the boulevard.
+// Keep the whole bevel inside the footway. Register its inclined faces
+// against the same diagonal used by the renderer.
+function pierCurb(ground,mat,[x,z,h],[u,v,k],side,road){
+  const profile=(x,z,y)=>[
+    [x,y,z+side*.29],[x,y,z+side*.032],
+    [x,y-.014,z+side*.008],[x,road,z],
+  ];
+  const a=profile(x,z,h),b=profile(u,v,k);
+  for(let i=1;i<a.length;i++) ground.quad(mat,a[i-1],b[i-1],b[i],a[i]);
+}
+
 // Between Mission and Howard the cycle track bends away from the
-// promenade. Close the variable-width gap with paving, a vertical curb
-// face and a shallow gutter. Keep the Mission crossing and flares clear.
+// promenade. Fill the variable-width gap up to the Mission ramp.
 function pierFrontage(batch,ground,{concrete,walk,white,roads}) {
-  const channel=roads.clone();
-  channel.color.set('#c3c7c8');
+  const channel=concrete.clone();
+  channel.color.set('#b4b5b6');
   const approach=BIKEWAY.slice(4);
   const cap=missionLandingY+.004,road=-.071;
   for(let i=1;i<approach.length;i++){
@@ -101,8 +112,7 @@ function pierFrontage(batch,ground,{concrete,walk,white,roads}) {
           [b,cap,zb-.29],[b,.031,back(b)]);
       }
     }
-    ground.floor(concrete,[[a,za-.29],[a,za],[b,zb],[b,zb-.29]],cap);
-    batch.quad(concrete,[a,cap,za],[b,cap,zb],[b,road,zb],[a,road,za]);
+    pierCurb(ground,concrete,[a,za,cap],[b,zb,cap],-1,road);
     ground.quad(channel,[a,road+.004,za],[a,road+.009,za+.22],
       [b,road+.009,zb+.22],[b,road+.004,zb]);
   }
@@ -110,9 +120,9 @@ function pierFrontage(batch,ground,{concrete,walk,white,roads}) {
   // retain both directions of the mapped cycleway. Leave the drainage
   // strip visible. The opening across Mission keeps its zebra markings.
   const track=roads.clone();
-  track.color.set('#92e8bb');
-  track.emissive.set('#305847');
-  track.emissiveIntensity=.52;
+  track.color.set('#a3ffcd');
+  track.emissive.set('#35614c');
+  track.emissiveIntensity=.56;
   const near=approach.map(([x,z])=>[x,z-1.36]);
   const far=approach.map(([x,z])=>[x,z+1.42]);
   for(let i=1;i<approach.length;i++){
@@ -128,8 +138,8 @@ function pierFrontage(batch,ground,{concrete,walk,white,roads}) {
 function pierShopfronts(batch,ground,{roads,concrete,joint}){
   const axis=[[-189,-163.22],[-174.1,-161.8],[-168.62,-161.49],[-104.67,-158.04]];
   const curb=axis.map(([x,z],i)=>[x,i===0?-157:z+5.33]);
-  const pan=roads.clone();
-  pan.color.set('#b7b4aa');
+  const pan=concrete.clone();
+  pan.color.set('#b4b5b6');
   for(let i=1;i<curb.length;i++){
     const [x,z]=curb[i-1],[u,v]=curb[i];
     const band=(a,b)=>[[x,z+a],[u,v+a],[u,v+b],[x,z+b]];
@@ -143,8 +153,7 @@ function pierShopfronts(batch,ground,{roads,concrete,joint}){
       const t=(px-x)/(u-x), edge=left[1]+t*(v-z);
       return height(px)-.035*(pz-edge)/(back-right[1]);
     });
-    ground.floor(concrete,band(0,.29),height);
-    batch.quad(joint,[x,-.17,z],[u,-.17,v],[u,.035,v],[x,h,z]);
+    pierCurb(ground,concrete,[x,z,h],[u,v,.035],1,-.074);
     ground.floor(pan,band(-.42,0),(px,pz)=>-.074+(pz-z-(v-z)*(px-x)/(u-x))*.007/.42);
     if(i===curb.length-1)
       batch.quad(joint,[u,-.17,v],[u,-.17,back],[u,0,back],[u,.035,v]);

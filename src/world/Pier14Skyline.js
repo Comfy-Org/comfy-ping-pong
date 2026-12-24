@@ -123,18 +123,134 @@ export function buildPierSkyline(batch, street, bay, project, solid) {
   }
   // Continuous recessed glazing behind the pale vertical piers on the
   // two ribbed shafts. Space the piers by facade length, including returns.
-  function fluted(ring,h,pitch=2.9) {
-    skin(ring,ring,0,h,ribs,3.75,pitch);
+  function fins(ring,h,pitch,mat,width,corner) {
     for(let i=0;i<ring.length;i++){
       const a=ring[i], b=ring[(i+1)%ring.length];
       const bays=Math.max(1,Math.round(span(a,b)/pitch));
       for(let j=0;j<bays;j++){
         const foot=a.map((n,k)=>THREE.MathUtils.lerp(n,b[k],j/bays));
-        beam(batch,stone,lift(foot,0),lift(foot,h),j===0?.88:.38);
+        beam(batch,mat,lift(foot,0),lift(foot,h),j===0?corner:width);
       }
     }
+  }
+  function fluted(ring,h,pitch=2.9) {
+    skin(ring,ring,0,h,ribs,3.75,pitch);
+    fins(ring,h,pitch,stone,.38,.88);
     belt(ring,h,h+.76,stone);
     return h+.76;
+  }
+
+  // The dark glass and pale structural fins behind the twin towers are
+  // outside the generic shell cutoff. Use the mapped chamfers and returns.
+  // Fin depths and rooftop screens are estimated from the bay elevation.
+  function california(b, pitch, width) {
+    const ring=footprint(b), cap=b.h-3.4;
+    skin(ring,ring,0,cap,green,4,1.45);
+    fins(ring,cap,pitch,steel,width,1.35);
+    belt(ring,cap,b.h,steel);
+    belt(inset(ring,.54),b.h,b.h+2.6,dark);
+  }
+
+  // The outline and individual parts share corners in bayview.json.
+  function buildingParts(b) {
+    const bounds=new THREE.Box2().setFromPoints(b.p.map(p=>new THREE.Vector2(...p)));
+    return bay.filter(part=>part.part && part.p.every(([x,y])=>
+      x>=bounds.min.x && x<=bounds.max.x && y>=bounds.min.y && y<=bounds.max.y));
+  }
+
+  // The hotel has two wings around a stepped triangular atrium.
+  // Estimate the balcony section and shear walls from the plaza view
+  // at qconsf.com/sf2016/sites/default/files/hyattoverview.png.
+  // Use the surveyed wing and terrace polygons in the same OSM extract.
+  // Model only exposed risers between adjacent strips of the atrium roof.
+  function atrium(b) {
+    modeled.add(b.p);
+    const precast=solid('#e8dfcd');
+    precast.emissive.set('#7b7469');
+    const base=7.8, pitch=3.4;
+    function podium(ring){
+      skin(ring,ring,0,base-2.1,green,5.7,2.2);
+      belt(ring,base-2.1,base,precast);
+    }
+    function balconies(ring,h){
+      const levels=Math.round((h-base)/pitch);
+      // The east corner is common to both faces. Set the glass back
+      // inside the footprint, keeping the outer edge on the survey.
+      const inner=k=>[ring[k][0]-(k<=2?1.18:0),ring[k][1]+(k>=2?1.18:0)];
+      for(const i of [1,2]){
+        const a=inner(i), c=inner(i+1), front=ring[i], end=ring[i+1];
+        const bays=Math.round(span(front,end)/3.7);
+        pane(lift(a,base),lift(c,base),lift(c,h),lift(a,h),bronze,bays,levels);
+        // The short return has uninterrupted horizontal bands.
+        for(let k=0;k<=bays;k+=i===1?1:bays){
+          if(i===2 && k===0) continue;
+          const post=front.map((v,j)=>THREE.MathUtils.lerp(v,end[j],k/bays));
+          beam(batch,precast,lift(post,base-.89),lift(post,h),(k===0||k===bays) ? .58 : .22);
+        }
+        for(let j=0;j<=levels;j++){
+          const y=base+(h-base)*j/levels;
+          batch.quad(precast,lift(front,y-.89),lift(end,y-.89),lift(end,y),lift(front,y));
+          batch.quad(precast,lift(a,y),lift(c,y),lift(end,y),lift(front,y));
+          batch.quad(dark,lift(a,y-.89),lift(c,y-.89),lift(end,y-.89),lift(front,y-.89));
+        }
+      }
+      for(const i of [1,3]){
+        const a=ring[i], c=inner(i);
+        batch.quad(precast,lift(a,base),lift(c,base),lift(c,h),lift(a,h));
+      }
+    }
+    for(const part of buildingParts(b)){
+      const ring=footprint(part), h=part.h;
+      if(h===b.h){
+        // Round glazed crown above the square service core.
+        const [cx,cz]=inset(ring,0)[0];
+        const drum=Array.from({length:32},(_,i)=>{
+          const angle=Math.PI*i/16;
+          return [cx+13.7*Math.cos(angle),cz+13.7*Math.sin(angle)];
+        });
+        podium(ring);
+        belt(ring,base,h-9,precast);
+        skin(drum,drum,h-9,h-2,green,7,1.5);
+        belt(drum,h-2,h,steel);
+      }else if(ring.length===6 && h<65.6){
+        // Each lower strip abuts the previous one on edges 3 and 4.
+        for(const i of [0,1,2,5]){
+          const a=ring[i], c=ring[(i+1)%6], y=i<2?h-pitch:0;
+          if(i===2){
+            // Vertical ribs follow the descending edge above the plaza.
+            beam(batch,precast,lift(a,0),lift(a,h),.83);
+            pane(lift(a,0),lift(c,0),lift(c,h),lift(a,h),silver,2,Math.round(h/pitch));
+          }else{
+            batch.quad(i===5?precast:dark,lift(a,y),lift(c,y),lift(c,h),lift(a,h));
+          }
+        }
+        batch.floor(stone,ring,h);
+      }else if(h<12){
+        belt(ring,0,h,precast);
+      }else{
+        podium(ring);
+        const levels=Math.round((h-base)/pitch);
+        const marketWing=ring.length===7;
+        if(marketWing) balconies(ring,h);
+        for(let i=0;i<ring.length;i++){
+          const a=ring[i], c=ring[(i+1)%ring.length];
+          if(marketWing && (i===1||i===2)) continue;
+          if(marketWing && i===3){
+            const left=inset([a,c],.17);
+            for(const [p,q] of [[a,left[0]],[left[1],c]]){
+              batch.quad(precast,lift(p,base),lift(q,base),lift(q,h),lift(p,h));
+            }
+            const [p,q]=left;
+            pane(lift(p,base),lift(q,base),lift(q,h),lift(p,h),silver,1,levels);
+          }else if(span(a,c)<14){
+            batch.quad(precast,lift(a,base),lift(c,base),lift(c,h),lift(a,h));
+          }else{
+            pane(lift(a,base),lift(c,base),lift(c,h),lift(a,h),silver,Math.round(span(a,c)/3.4),levels);
+          }
+        }
+        belt(ring,h,h+.84,precast);
+      }
+    }
   }
 
   for (const b of street) {
@@ -203,6 +319,17 @@ export function buildPierSkyline(batch, street, bay, project, solid) {
       continue;
     }
     switch (b.n) {
+      case 'Hyatt Regency San Francisco': atrium(b); break;
+      case 'One California Street Building': california(b,4.5,1.05); break;
+      case '50 California Street': {
+        // The shallow projection on the water side ends at podium height.
+        modeled.add(b.p);
+        for(const part of buildingParts(b)){
+          if(part.h===b.h) california(part,2.15,.38);
+          else belt(footprint(part),0,part.h,stone);
+        }
+        break;
+      }
       case 'The Spear': {
         const ring=block(b,granite,stone,5);
         const penthouse=inset(ring,.69);
