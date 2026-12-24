@@ -5,7 +5,7 @@ import { concrete, coping, granite, ribbed, bronze, landingBrick, landingStone, 
 import { cheekStones, parapet } from './PlazaStone.js';
 import { grandStair, grandLanding, stoneLanding, stairSlab, charlotteStair, charlotteWall } from './PlazaSteps.js';
 import { exhibition } from './ExhibitionCanopy.js';
-import { garageDrop, garagePortal } from './ScopeGarage.js';
+import { garageDrop, garagePortal, garageWall } from './ScopeGarage.js';
 import { northWall } from './NorthPlaza.js';
 import { Parts } from './parts.js';
 
@@ -221,6 +221,10 @@ export function buildPodium(plaza, paths, hall, shadows) {
     colliders.push(...strips(edge, { step: 0.8 }));
     if (a === plaza.ring[10]) {
       northWall(parts, point, len, turn, STREET, shadows, colliders, plaza);
+      continue;
+    }
+    if (a === plaza.ring[16]) {
+      garageWall(parts, turn, STREET);
       continue;
     }
     if (garage) {

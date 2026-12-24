@@ -3,7 +3,7 @@ import { concrete, foam, granite, planting, pool, spray, ripples, hedge, globe, 
 import { STREET } from './Podium.js';
 import { northGarden } from './NorthPlaza.js';
 import { exhibition } from './ExhibitionCanopy.js';
-import { garagePlanting } from './ScopeGarage.js';
+import { garageVerge } from './ScopeGarage.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
 import { Terrace, poolTerrace, terracePaving, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
@@ -185,12 +185,12 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const stone = new Parts(), dark = new Parts(), green = new Parts();
   const bands = new Flat();
   const shrubs = new Parts();
-  garagePlanting(shrubs, green);
   const colliders = [], trees = [];
   const barrier = (x, z, w, d, name) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, name });
   const terrace = new Terrace();
   const flagsZ = 84.4;
   const paving = terracePaving(x, z, w, d, flagsZ, shadows);
+  garageVerge(paving);
   // Frame the brick landing at each end of the exhibition canopy.
   // The return across the upper walk stops before the planter grid.
   for (const { t, width } of exhibition.stairs) {
