@@ -20,93 +20,164 @@ export function curtain({ band, panel }, l, r, base, top, cols, rows, depth) {
   }
 }
 
-// The long hotel walls have six floors of punched openings below two
-// glass levels. Stop the Brambleton elevation just inside the map edge.
-export function residenceInn(mass, bricks, { ring, top }) {
+// Recess the lights behind continuous mullions. The darker transoms
+// follow the floor slabs, even where the glazing turns a corner.
+function hotelGlass(glass, f, l, r, base, top, cols, floors, depth) {
+  const pitch = (r - l) / cols, rise = (top - base) / floors;
+  f.band(l, r, base, top, depth, slate, -0.06);
+  for (let i = 0; i < cols; i++) {
+    const a = l + pitch * i;
+    for (let j = 0; j < floors; j++) {
+      const y = base + j * rise;
+      glass.panel(f.point(a + 0.04), f.point(a + pitch - 0.04), y + 0.12, y + rise - 0.12,
+        FRONTAGE.lancet, depth + 0.025, officeGlass[(i + j) % 4]);
+    }
+    f.band(a, a + 0.068, base, top, depth + 0.13, bronze, depth);
+  }
+  for (let j = 0; j < floors; j++) {
+    const y = base + j * rise;
+    f.band(l, r, y, y + 0.17, depth + 0.16, slate, depth);
+    for (const t of [0.32, 0.76]) f.panel(l, r, y + rise * t, y + rise * t + 0.067, bronze, depth + 0.065);
+  }
+}
+
+// The paired windows sit between projecting brick piers. Recess the
+// vertical glass slots at the two penthouse floors as well as below.
+export function residenceInn(mass, bricks, { ring, top }, { glass, formwork }) {
   const front = face(mass, ring[0], ring[1]);
-  const lobby = 4.8, sill = top - 7.1;
-  const brick = masonry[0];
+  const lobby = 5.24, sill = top - 7.1;
   const wing = (f, from, to, entry) => {
     const { point, band, panel } = f;
     const pitch = (to - from) / 4;
-    band(from, to, 0, lobby, 0.035, slate);
+    band(from, to, 0, lobby, 0.012, slate);
     for (let j = 0; j < 4; j++) {
-      const l = from + j * pitch, r = l + pitch, bay = l + pitch * 0.34;
-      shopWindows(f, l + pitch / 2, pitch - 0.64, j === entry);
-      band(l, l + 0.6, 0, lobby, 0.15, brick);
-      // Glazing runs continuously behind the projecting masonry bays.
-      curtain(f, l, bay, lobby, sill, 3, 12, 0.1);
-      band(bay, r, lobby, sill, 0.69, brick, -0.12);
-      brickFace(bricks, point(bay, 0.69), point(r, 0.69), sill, brick, lobby);
+      const l = from + j * pitch, r = l + pitch, bay = l + pitch * 0.31;
+      const brick = masonry[j % 2];
+      // The York walk draws tight to the last bay before the bow.
+      // Keep the glazing flush all the way to the recessed lobby.
+      if (f !== front && j === 3) {
+        for (let i = 0; i < 9; i++) {
+          const a = l + i * pitch / 9;
+          glass.panel(point(a + 0.07), point(a + pitch / 9 - 0.07), 0.45, 3.74, recess, 0.031, sky);
+        }
+      } else {
+        shopWindows(f, l + pitch / 2, pitch - 0.64, j === entry);
+        band(l, l + 0.62, 0, lobby, 0.15, stone);
+      }
+      hotelGlass(glass, f, l, bay, lobby, sill, 3, 6, 0.13);
+      band(bay, r, lobby, sill, 0.63, brick, -0.12);
+      brickFace(bricks, point(bay, 0.63), point(r, 0.63), sill, brick, lobby);
       for (let k = 0; k < 6; k++) {
-        const y = lobby + (sill - lobby) * k / 6 + 0.71;
+        const y = lobby + (sill - lobby) * k / 6 + 0.73;
         for (const t of [0.27, 0.73]) {
-          const x = bay + (r - bay) * t, half = (r - bay) * 0.193;
-          panel(x - half, x + half, y, y + 1.92, bronze, 0.73);
+          const x = bay + (r - bay) * t, half = (r - bay) * 0.192;
+          panel(x - half, x + half, y, y + 1.97, bronze, 0.67);
           for (const side of [-1, 1]) {
             const a = x + side * half * 0.5;
-            panel(a - half * 0.44, a + half * 0.44, y + 0.085, y + 1.82,
-              recess, 0.751, FRONTAGE.hotelGlass[(j + k + side + 1) % 4]);
+            glass.panel(point(a - half * 0.44), point(a + half * 0.44), y + 0.085, y + 1.88,
+              recess, 0.697, (j + k + side) % 3 ? sky : FRONTAGE.hotelGlass[1]);
           }
-          panel(x - half, x + half, y + 0.57, y + 0.66, bronze, 0.77);
+          panel(x - half, x + half, y + 0.52, y + 0.6, bronze, 0.74);
+          band(x - half - 0.08, x + half + 0.08, y - 0.11, y, 0.92, precast, 0.61);
         }
       }
-      curtain(f, l, r, sill, top - 0.56, 6, 6, 0.74);
-      band(l, l + 0.28, sill, top - 0.43, 1.15, slate, 0.64);
+      for (const a of [bay, r - 0.32]) {
+        band(a, a + 0.32, lobby, sill, 0.94, brick, 0.61);
+      }
+      hotelGlass(glass, f, l, bay, sill, top - 0.62, 3, 2, 0.27);
+      hotelGlass(glass, f, bay, r, sill, top - 0.62, 6, 2, 1.02);
+      band(bay, r, sill - 0.18, sill, 1.22, bronze, 0.55);
     }
-    band(from, to, 3.86, 4.31, 0.32, bronze);
-    band(from, to, 4.31, lobby, 1.13, silver);
-    band(from, to, sill - 0.19, sill, 0.91, bronze);
-    band(from, to, top - 0.56, top - 0.38, 1.49, bronze, -0.32);
-    band(from, to, top - 0.38, top + 0.16, 1.55, lintel, -0.46);
-    band(from, to, top + 0.16, top + 0.29, 1.62, slate, -0.54);
+    band(from, to, 3.86, lobby, 0.38, bronze);
+    band(from, to, lobby - 0.72, lobby - 0.19, 1.26, precast);
+    band(from, to, lobby - 0.19, lobby, 1.31, silver);
+    band(from, to, top - 0.62, top - 0.38, 1.82, bronze, -0.32);
+    band(from, to, top - 0.38, top + 0.26, 1.95, lintel, -0.46);
+    band(from, to, top + 0.26, top + 0.41, 2.02, slate, -0.54);
   };
   const w = front.length;
-  wing(front, 4.6, w - 6.2, 3);
+  wing(front, 4.6, w - 8.5, 3);
   const york = face(mass, ring[8], ring[9]);
   wing(york, 0, york.length, 2);
 
-  // The broad brick blade and its narrow glazed slot stand above the
-  // main cornice. A curved canopy sweeps back to the lobby on the left.
-  front.band(w - 6.2, w, lobby, top + 2.18, 0.95, brick, -1.45);
-  front.band(w - 6.2, w, 0, lobby, 0.15, brick);
-  brickFace(bricks, front.point(w - 6.2, 0.95), front.point(w, 0.95), top + 2.18, brick, lobby);
-  curtain(front, w - 5.64, w - 4.1, lobby, top + 0.31, 2, 16, 1.01);
-  front.band(w - 6.32, w + 0.12, top + 2.18, top + 2.39, 1.07, bronze, -1.52);
-  const canopy = [[w - 17, 0]];
+  // The tall, warm stone frame bridges a recessed glazed slot. The
+  // thin east return runs down to the lower canopy over the doors.
+  const blade = (f, l, r, y, h, depth) => {
+    f.band(l, r, y, h, depth - 0.12, bronze, -0.14);
+    const joints = [y];
+    for (let j = 0; j < 9; j++) {
+      const level = lobby + (sill - lobby) * j / 6;
+      if (level > y && level < h) joints.push(level);
+    }
+    joints.push(h);
+    for (let i = 1; i < joints.length; i++) {
+      const lo = joints[i - 1] + 0.045, hi = joints[i];
+      f.band(l, r, lo, hi, depth, stone, depth - 0.14);
+      brickFace(formwork, f.point(l, depth), f.point(r, depth), hi, lintel, lo, { scale: 2.4 });
+    }
+  };
+  const cap = top + 2.61;
+  blade(front, w - 8.5, w - 7.62, 3.58, cap, 1.47);
+  blade(front, w - 5.41, w, 3.58, cap, 1.47);
+  blade(front, w - 7.62, w - 5.41, top - 0.46, cap, 1.47);
+  hotelGlass(glass, front, w - 7.62, w - 5.41, 3.58, top - 0.46, 2, 9, 0.32);
+  front.band(w - 8.64, w + 0.14, cap, cap + 0.16, 1.61, bronze, -0.38);
+  front.band(w - 8.5, w, 0, 3.58, 0.13, stone);
+  front.band(w - 5.82, w - 0.61, 0.67, 2.94, 0.18, bronze);
+  for (let i = 0; i < 4; i++) {
+    const a = w - 5.72 + i * 1.25;
+    front.panel(a, a + 1.16, 0.78, 2.85, recess, 0.21, FRONTAGE.shop);
+  }
+  // Set the two door leaves in a deeper portal under the bowed fascia.
+  const centre = w - 8.5 - (w - 13.1) / 8;
+  for (const side of [-1, 1]) {
+    const x = centre + side * 2.45;
+    front.band(x - 0.16, x + 0.16, 0, 3.4, 0.22, silver);
+    front.band(x - 0.32, x + 0.32, 2.84, 3.4, 0.43, bronze);
+  }
+  front.band(centre - 2.77, centre + 2.77, 2.82, 3.07, 0.48, silver);
+  const canopy = [[w - 18, 0]];
   for (let i = 0; i <= 20; i++) {
     const a = Math.PI * i / 20;
-    canopy.push([w - 10.8 - 6.2 * Math.cos(a), 0.56 + 3.18 * Math.sin(a)]);
+    canopy.push([w - 11.4 - 6.6 * Math.cos(a), 1.86 + 2.42 * Math.sin(a)]);
   }
-  canopy.push([w - 4.6, 0]);
-  for (const [base, high, tone] of [[3.72, 3.86, bronze], [3.86, 4.29, silver]]) {
+  canopy.push([w - 4.8, 0]);
+  for (const [base, high, tone] of [[3.4, 3.58, bronze], [3.58, 4.02, lintel], [4.02, 4.14, silver]]) {
     mass.block(canopy.map(([x, d]) => front.point(x, d)), { base, top: high, tone, soffit: true });
   }
 
-  // The stair core shields most of the short end. Return the two tall
-  // strips of glass around it and carry them up into the roof lantern.
-  for (let i = 1; i < 8; i++) {
-    const f = face(mass, ring[i], ring[i + 1]);
-    f.band(0, f.length, 0, top + 0.46, 0.06, i === 1 ? brick : precast, -0.54);
-    if (i === 5) {
-      f.band(0, f.length, 0, 0.59, 0.13, cornice);
-      for (let j = 1; j < 9; j++) {
-        const h = j * top / 9;
-        f.panel(0, f.length, h, h + 0.045, cornice, 0.083);
-      }
-    } else if (f.length > 2) {
-      curtain(f, 0.1, f.length - 0.1, 0.35, top + 0.32, 4, 18, 0.18);
-    }
-    f.band(-0.12, f.length + 0.12, top + 0.3, top + 0.59, 0.44, lintel, -0.62);
-  }
+  // Boush looks straight down the stair spine. Carry the glass around
+  // its folded shoulders, then step the lantern out under a deep cap.
   const end = face(mass, ring[5], ring[6]);
-  const tower = end.rect(-0.27, end.length + 0.27, 0.37, -7.36);
-  mass.block(tower, { base: top - 5.62, top: top + 3.25, tone: slate, soffit: true });
+  const base = sill - 1.84;
+  for (let i = 1; i < 8; i++) {
+    if (i === 5) continue;
+    const f = face(mass, ring[i], ring[i + 1]);
+    const short = i === 1 || i === 6;
+    f.band(0, f.length, 0, top + 0.32, 0.054, stone, -0.54);
+    hotelGlass(glass, f, 0, f.length, 0.69, top - 0.46, short ? 1 : 4, 9, 0.14);
+    f.band(-0.12, f.length + 0.12, top - 0.46, top + 0.41, 0.48, precast, -0.62);
+  }
+  end.band(0, end.length, 0, base, 0.12, bronze);
+  for (const l of [0.17, end.length / 2 + 0.042]) {
+    const r = l + end.length / 2 - 0.212;
+    end.band(l, r, 0, lobby, 0.18, stone);
+    brickFace(bricks, end.point(l, 0.18), end.point(r, 0.18), lobby, masonry[1], 0.42);
+    blade(end, l, r, lobby, base, 0.56);
+  }
+  end.band(0, end.length, lobby - 0.26, lobby, 0.69, precast);
+  end.band(0, end.length, 0, 0.42, 0.22, cornice);
+  const tower = end.rect(-0.21, end.length + 0.21, 0.94, -6.42);
+  mass.block(tower, { base, top: top + 3.82, tone: slate, soffit: true });
   around(mass, tower, (f) => {
-    curtain(f, 0.06, f.length - 0.06, top - 5.54, top + 3.23, 6, 7, 0.12);
+    hotelGlass(glass, f, 0, f.length, base, top + 3.82, 7, 4, 0.11);
+    for (let j = 0; j < 7; j += 2) {
+      const x = j * f.length / 7;
+      f.band(x, x + 0.105, base, top + 3.82, 0.39, bronze, 0.12);
+    }
   });
-  for (const [y, h, d, tone] of [[3.23, 3.48, 1.78, bronze], [3.48, 3.89, 2, lintel], [3.89, 4, 2.08, slate]]) {
-    end.band(-d, end.length + d, top + y, top + h, d, tone, -7 - d);
+  for (const [y, h, d, tone] of [[3.82, 4.04, 2.04, bronze], [4.04, 4.59, 2.34, lintel], [4.59, 4.74, 2.45, slate]]) {
+    end.band(-d, end.length + d, top + y, top + h, d + 0.94, tone, -6.42 - d);
   }
   roofHousings(front, top);
   yorkCrown(mass, bricks, ring, top);

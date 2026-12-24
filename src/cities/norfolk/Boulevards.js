@@ -3,7 +3,7 @@ import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection, stationBay } from './Median.js';
 import { arenaHalfWidth, brambletonSection } from './BrambletonStreet.js';
-import { flare, studioApproach, studioFront, wainwrightLoop } from './BoushStreet.js';
+import { flare, hotelSetback, studioApproach, studioFront, wainwrightLoop } from './BoushStreet.js';
 import { Flat } from './geometry.js';
 import { WALK } from './frame.js';
 import { within } from './plan.js';
@@ -56,6 +56,11 @@ function mark(seg, junctions, white, yellow) {
   const turnWidth = z => arena ? (arenaHalfWidth(road, z) - half) * 1.755 / 1.675 : approachWidth(z).turn;
   const boulevard = boulevardSection(road, seg.z);
   const line = (flat, left, width, dash = false, pocket = false, split = 0) => {
+    // The last short shoulder ends in the curved hotel landing.
+    if (road.id === 1055305017) {
+      if (seg.x > -375 && !dash && left < 0) return;
+      if (dash && seg.x < -375 && seg.x > -379) return;
+    }
     const edge = (t) => {
       if (starke) {
         const { halfWidth, turn } = approachWidth(seg.z + t * seg.v);
@@ -93,7 +98,7 @@ function mark(seg, junctions, white, yellow) {
         const [x, z] = edge(s);
         // The inner pair starts inside the open pocket so the lines
         // never cross or double back through the undivided stretch.
-        const closed = (split * left < 0 && turnWidth(z) < 0.29) ||
+        const closed = hotelSetback(road.id, x, z) || (split * left < 0 && turnWidth(z) < 0.29) ||
           (road.id === 1585467994 && left < 0 && stationBay(z) > 0);
         // Leave space for the setback stop bars at the avenue crossings.
         if (j === count || closed || junctions.some(r => {
@@ -569,6 +574,8 @@ export function boulevards(plan, plaza) {
   for (const { road, at, length, v } of crossings) {
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
     if (road.id === 1215394582) continue; // continuous walk across the two aprons at 440
+    // One continuous ladder over the Boush fork, laid with the hotel kerb.
+    if (road.id === 1493522574 || road.id === 1493522576) continue;
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
     if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v)) continue;
     const pts = [at(0, 0), at(length, 0)];

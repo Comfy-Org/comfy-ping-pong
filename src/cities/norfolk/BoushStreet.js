@@ -1,4 +1,5 @@
 import { edgeFrame } from './landmarks/Frontage.js';
+import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { building, MEWS, plan } from './plan.js';
 import { curb as roundedCurb, sidewalkCurb } from './PlazaApproach.js';
 import { STREET } from './landmarks/Podium.js';
@@ -78,6 +79,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows) {
     }
   }
   studioStreet(avenues, kerbs, asphalt, mass);
+  hotelApproach(avenues, kerbs, asphalt, mass, shadows);
   yorkBend(roads, { brick, grass, kerbs, asphalt, mass });
   buteFrontage(avenues, kerbs, asphalt, mass);
   exchangeGround(roads, avenues, kerbs, asphalt, mass);
@@ -505,6 +507,81 @@ function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) 
   grass.shape([[-394.9, 348.1], [-377, 348.1], [-376.3, 400], [-394.9, 400]]);
 }
 
+// The two mapped halves of the crossing change direction in the open
+// lane. Join their landings on one slope before the median starts.
+const westSill = [-366.73, 14.37], eastSill = [-348.67, 2.79];
+const crossing = edgeFrame(westSill, eastSill);
+
+export function hotelSetback(id, x, z) {
+  if (id !== 277422288 && id !== 555199920) return false;
+  // Allow for the last sample of a lane marking before the first bar.
+  const [u, v] = westSill, [a, b] = eastSill;
+  return ((a - u) * (z - v) - (b - v) * (x - u)) / crossing.length < 3.6;
+}
+
+function hotelApproach({ brick, grass, walks, bars }, kerbs, asphalt, mass, shadows) {
+  asphalt.shape([[-365, 5], [-354, 1], [-350, 13], [-358, 16.47], [-364.7, 14.6]]);
+  paintLadder(asphalt, bars, crossing.point, 3.2, 0, crossing.length);
+  const landing = (t, edge) => walks.shape([crossing.point(t, -1.6), crossing.point(t, 1.6), ...edge]);
+  landing(0, [[-372.7, 15.19], [-371.32, 18.29]]);
+  landing(crossing.length, [[-347.43, -0.1], [-345.57, 2.5]]);
+
+  // Ease the wider carriageway into the narrow approach. Use the same
+  // stations for the apron and the granite edge, dropping at the zebra.
+  const curb = line => {
+    const stations = line.map(([x, z], i) => {
+      const a = line[Math.max(0, i - 1)], b = line[Math.min(line.length - 1, i + 1)];
+      const dx = b[0] - a[0], dz = b[1] - a[1], k = 1 / Math.hypot(dx, dz);
+      return d => [x - k * dz * d, z + k * dx * d];
+    });
+    kerbs.ribbon(line, 0.72, false);
+    sidewalkCurb(mass, stations, 0.34);
+  };
+  const south = [...curve([-428, 34.78], [-416.73, 31.36], [-408, 27.72]), [-375.61, 14.03]];
+  asphalt.shape([...south, [-378, 6], [-428, 27]]);
+  curb(south);
+  // Keep both mouths of the turn flush across the pedestrian fans.
+  const bend = curve([-370.62, 11.91], [-366.94, 10.36], [-366.92, 12.52]);
+  // Cover the square kerb from the underlying road right up to
+  // the tangent points, including the outside of the old gutter.
+  asphalt.shape([[-367.42, 9.83], ...bend, [-366.36, 12.52], [-366.36, 9.83]]);
+  curb(bend);
+
+  // A flared, level entrance court connects the doors to the diagonal
+  // Brambleton walk. Carry the lawn around the folding glass corner
+  // and ease both ends back from the through walks.
+  const { ring } = building(407402930);
+  const { point: p } = edgeFrame(ring[0], ring[1]);
+  brick.shape([[-428, 34], [-367, 10], [-350, 47.8], [-414, 76], [-419, 67], [-369, 42],
+    [-386, 30.6], [-428, 52.2]]);
+  walks.shape([p(38.36, 0), p(44.76, 0),
+    ...curve(p(44.76, 3.94), p(44.76, 6.23), p(47.78, 7.6)),
+    ...curve(p(35.6, 8.27), p(38.36, 6.26), p(38.36, 3.72))]);
+  grass.shape([p(9.4, 1.28), p(9.4, 7.31),
+    ...curve(p(34.9, 6.14), p(37.1, 6.08), p(37.1, 3.53)), p(37.1, 1.28)]);
+  grass.shape([p(46.06, 1.3), ...curve(p(46.06, 3.12), p(46.06, 5.32), p(48.32, 5.2)),
+    ...curve(p(63.3, 4.42), p(66.8, 4.31), p(66.8, 0.91)),
+    ...curve(p(66.04, -17.7), p(66, -19.16), p(64.6, -19.16)),
+    p(63.22, -19.16), p(63.22, -5.41), p(58, -5.41), p(58, 1.3)]);
+
+  // Low clipped masses sit against the high blank returns of the stair.
+  // Leave the whole apron open from the canopy to the crosswalk.
+  for (const [a, b] of [[p(11, 2.9), p(35, 2.9)], [p(47.6, 2.78), p(56, 2.78)],
+    [p(64.72, -6.84), p(64.72, -17.66)]]) {
+    const { length, point } = edgeFrame(a, b);
+    const n = Math.ceil(length / 1.88);
+    for (let i = 0; i <= n; i++) {
+      const t = i * length / n, h = 0.94 + 0.14 * Math.cos(i * 2.7);
+      const crown = r => Array.from({ length: 10 }, (_, j) =>
+        point(t + 1.26 * r * Math.cos(j * Math.PI / 5), -r * Math.sin(j * Math.PI / 5)));
+      mass.loft(crown(0.78), crown(1), 0, h * 0.6, leafTints[4]);
+      mass.loft(crown(1), crown(0.66), h * 0.6, h, leafTints[2], { cap: true });
+      const [x, z] = point(t);
+      shadows.disc(x, STREET, z, 0.92, 0.65, 0.56);
+    }
+  }
+}
+
 // Two different lane transitions share the curve between York and Bute.
 // Sample the gutter and the asphalt on the same normals through both.
 function yorkBend(roads, { brick, grass, kerbs, asphalt, mass }) {
@@ -559,7 +636,6 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass }) {
     [[-297.43, 418], [-297.43, 423.95], [-290.5, 424.18]],
     [[-314.56, 318.5], [-314.56, 320.2], [-317.02, 320.23]],
     [[-314.55, 327], [-314.55, 324.8], [-317.01, 324.82]],
-    [[-366.8, 14], [-366.9, 10.38], [-372.3, 12.6]],
     [[-346.8, 7.2], [-348.97, 2.63], [-344.2, 0.55]],
     [[-353.9, 40.7], [-350.66, 47.41], [-357.3, 47.94]],
     [[-336.4, 28.9], [-331.96, 38.55], [-324.5, 35.6]],
@@ -579,13 +655,6 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass }) {
     }
   }
 
-  // The hotel forecourt between Brambleton and York. Break the long
-  // planted strip at the lobby canopy and return it around the stair.
-  brick.shape([[-428, 39.6], [-367, 10], [-350, 47.8], [-414, 76], [-419, 67], [-369, 42],
-    [-386, 30.6], [-428, 52.2]]);
-  grass.shape([[-428, 43], [-399.4, 30.6], [-397.5, 34.9], [-428, 50.1]]);
-  grass.shape([[-390.5, 26.7], [-375.3, 20.1], [-373, 25.1], [-386.5, 31.8], [-388, 31.6]]);
-  grass.shape([[-372.4, 26.6], [-366, 40.9], [-368.8, 42.2], [-376.1, 30], [-376, 28.4]]);
   // Brick shoulders frame the walk along the York shop windows.
   // Leave the service lane behind it open.
   brick.shape([[-349.1, 1.9], [-341, -1.7], [-335.2, 10.7], [-342.7, 14.1]]);

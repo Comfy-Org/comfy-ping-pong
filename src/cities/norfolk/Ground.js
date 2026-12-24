@@ -497,7 +497,7 @@ export class Ground {
         marketFront(mass, streetBrick, b);
         addFrontage(mass, b, granby, b.ring.length, 14);
       } else if (b.id === 407402930) {
-        residenceInn(mass, streetBrick, b);
+        residenceInn(mass, streetBrick, b, eastSurfaces);
         addFrontage(mass, b, granby, b.ring.length, 14);
       } else if (b.id === 407402658) {
         addFrontage(mass, b, granby, 21);
