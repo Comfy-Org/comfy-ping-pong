@@ -108,7 +108,10 @@ function mark(seg, junctions, white, yellow) {
         const [x, z] = edge(s);
         // The inner pair starts inside the open pocket so the lines
         // never cross or double back through the undivided stretch.
-        const closed = hotelSetback(road.id, x, z) || (split * left < 0 && turnWidth(z) < 0.29) ||
+        const closed = hotelSetback(road.id, x, z) ||
+          // Stop the exchange approach stripes before the skew Bute crossing.
+          (road.id === 1061019852 && z > 100.8 - (x + 305.5) * 0.445) ||
+          (split * left < 0 && turnWidth(z) < 0.29) ||
           (road.id === 1585467994 && left < 0 && stationBay(z) > 0);
         // Leave space for the setback stop bars at the avenue crossings.
         if (j === count || closed || junctions.some(r => {
@@ -310,7 +313,9 @@ function downtownWalks(paths) {
     // Boush at the studios, York and Bute.
     [400661301, 3, 5], [400661302, 0, 3], [400661303, 0, 3],
     [400665810, 1, 0], [400665837, 0, 1], [400685094, 0, 1], [400685093, 0, 2],
-    [400685106, 4, 3], [400685102, 2, 4],
+    [400685106, 4, 3],
+    // Carry the scored paving around both ends of the exchange.
+    [400685102, 0, 4], [400685101, 3, 2],
     // Wrap the garage up to the Bute drive.
     [400685103, 5, 0, true], [400685105, 2, 0, true], [400685104, 12, 10, true],
     // Both carriageways, stopping at the Freemason and College crossings.
@@ -662,7 +667,11 @@ export function boulevards(plan, plaza) {
           else {
             // The stair-side Bute landing in PlazaApproach fans to the
             // surveyed curb. A square-ended ribbon projects into the road.
-            if (road.id !== 1324738440 || i !== n) walks.ribbon(run, road.width, false);
+            // On the exchange block the mitred walks meet the York
+            // and Bute ramps at different offsets from the survey nodes.
+            const inset = start === 0 && road.id === 1304309778 ? 0.81
+              : start === 0 && road.id === 392769143 ? -1.16 : 0;
+            if (road.id !== 1324738440 || i !== n) walks.ribbon([at(start + inset, 0), run[1]], road.width, false);
             const span = i * length / n - start;
             if (eastCrossings.has(road.id)) eastRamps.push({ id: road.id, run, width: road.width, first: start === 0, last: i === n });
             if ((start === 0 || i === n) && span > 1.3 && span < length && downtownCrossings.has(road.id)) {
@@ -672,8 +681,8 @@ export function boulevards(plan, plaza) {
               const point = edge ? (t, d) => at(edge + span - t, -d) : at;
               // At 741 both crossing nodes sit on the centre of the
               // through walk. Butt the apron against its clay band.
-              const inset = road.id === 1304315915 ? 1.2 : 0;
-              landings.push({ at: (t, d) => point(t + inset, d), length: span - inset,
+              const trim = road.id === 1304315915 ? 1.2 : inset;
+              landings.push({ at: (t, d) => point(t + trim, d), length: span - trim,
                 width: road.width, crossing: road.id, granby: granbyCrossings.has(road.id) });
             }
           }

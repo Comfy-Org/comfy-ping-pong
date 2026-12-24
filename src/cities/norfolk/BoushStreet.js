@@ -745,16 +745,24 @@ function hotelApproach({ brick, grass, walks, bars }, kerbs, asphalt, mass, shad
 // Two different lane transitions share the curve between York and Bute.
 // Sample the gutter and the asphalt on the same normals through both.
 function yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders }) {
-  const banks = [[], []];
+  const banks = [[], []], exchange = [];
   for (const road of roads) {
     if (![277422288, 555199920, 1061019852, 1366371721, 1061019849, 1492961073].includes(road.id)) continue;
     const { left, right, sign } = carriagewayEdges(road);
     const bank = banks[sign > 0 ? 0 : 1];
     for (const at of left) bank.push(at(0.16));
+    // Collect the two halves of the exchange frontage in travel
+    // order. The pavement widens as the turn lanes taper away.
+    if (road.id === 277422288 || road.id === 1061019852) {
+      for (const at of right) {
+        const z = at(0)[1];
+        if (z >= 51.8 && z <= 100.5) exchange.push(at);
+      }
+    }
     // Keep the outer lip below the walk at both sets of crossings.
     const spans = sign > 0
       ? [[21, 41], [58, 109], [135, 161]]
-      : [[7, 12], [20, 30], [51, 97], [125, 155]];
+      : [[7, 12], [20, 30], [125, 155]];
     for (const [start, end] of spans) {
       const run = right.filter(at => at(0)[1] >= start && at(0)[1] <= end);
       if (run.length < 2) continue;
@@ -765,18 +773,24 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders }) {
       if (sign > 0 && start === 58) borders.push({ stations: run, width: 0.34 });
     }
   }
+  exchange.sort((a, b) => b(0)[1] - a(0)[1]);
+  // One shared normal at the way split. The two surveyed end
+  // normals lie a few centimetres apart.
+  const lip = exchange.filter((at, i) => !i || exchange[i - 1](0)[1] - at(0)[1] > 0.2);
+  sidewalkCurb(mass, lip, 0.34);
+  borders.push({ stations: lip, width: 0.34 });
   const section = medianSection(...banks);
-  const divider = medianIsland(16.6, 43.6, section, grass, kerbs, mass);
+  const dividers = [[16.6, 43.6], [55, 103.9]].map(([a, b]) =>
+    medianIsland(a, b, section, grass, kerbs, mass));
   // Carry the asphalt around the rounded ends of the narrow divider.
   // Fill only the space outside the gutter so the grass stays visible.
-  for (const [i, bank] of divider.entries()) {
+  for (const divider of dividers) for (const [i, bank] of divider.entries()) {
     const side = i ? 1 : -1;
     for (const tip of [bank.slice(0, 7), bank.slice(-7)]) {
       const outside = tip.map(([, z]) => [section(z, 1)[i][0] + side * 0.45, z]);
       asphalt.shape([...tip, ...outside.reverse()]);
     }
   }
-  medianIsland(55, 103.9, section, grass, kerbs, mass);
   // Pave the ends between the two carriageways through the crossings.
   for (const [start, end] of [[9, 16.6], [43.6, 55], [103.9, 129]]) {
     const a = [], b = [];
@@ -800,9 +814,9 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders }) {
     [[-346.8, 7.2], [-348.97, 2.63], [-344.2, 0.55]],
     [[-353.9, 40.7], [-350.66, 47.41], [-357.3, 47.94]],
     [[-336.4, 28.9], [-331.96, 38.55], [-324.5, 35.6]],
-    [[-326.3, 51.9], [-328.6, 45.08], [-322.5, 42.6]],
+    [[-327.65, 48.3], [-329.12, 44.6], [-325.58, 43.48]],
     [[-323.4, 109.3], [-321.55, 114.53], [-326.5, 116.9]],
-    [[-306.7, 100.5], [-304.33, 106.17], [-299.4, 103.8]],
+    [[-306.04, 102.06], [-304.49, 106.31], [-300.72, 104.46]],
     [[-317, 127.1], [-318.1, 121.1], [-323.3, 123.7]],
     [[-299.5, 120.3], [-301.23, 112.99], [-294.6, 110]],
   ]) {
@@ -824,7 +838,8 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders }) {
 
   // The exchange and the projecting corner of the apartments.
   brick.shape([[-328.9, 43.8], [-257, 15.8], [-257, 23.6], [-323.2, 48],
-    [-298.7, 98.4], [-250, 78.4], [-250, 98.9], [-301.6, 104.9]]);
+    [-298.7, 98.4], [-250, 78.4], [-250, 98.9], [-304.49, 106.31],
+    ...lip.map(at => at(-0.1))]);
   brick.shape([[-298, 110], [-275, 105.8], [-237, 105.4], [-237, 114.4], [-263, 113.8],
     [-283.5, 115.6], [-290.1, 119.5], [-289.5, 158.5], [-297.1, 158.5], [-297.5, 136], [-300.2, 115.8]]);
   brick.shape([[-335.8, 129], [-319.7, 121.6], [-314, 157], [-324.3, 157], [-325.5, 136.5], [-334.9, 141]]);

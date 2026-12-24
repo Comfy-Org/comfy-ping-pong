@@ -9,67 +9,93 @@ const { lintel, cornice, precast, silver, slate, tires, windows, exchangeStone, 
 // turn into much broader, almost closed blades on the two short ends.
 const lobby = 4.28;
 
-function tower(mass, glass, formwork, outline, base, top, decks) {
-  mass.block(base, { top: lobby, tone: tires });
+// The dark plinth steps back behind the concrete frame. Cut the
+// double entrance into the Bute end, under the wide eastern pier.
+function plinth(mass, glass, base) {
+  const ring = [];
   around(mass, base, (f, i) => {
+    const { point, band, length: w } = f;
+    ring.push(point(0));
     if (i === 1) return;
     const bays = i === 3 ? 10 : 5;
-    const pitch = f.length / bays;
+    const pitch = w / bays;
     for (let j = 0; j < bays; j++) {
       const l = j * pitch, r = l + pitch;
-      if (i === 2 && j === 2) shopWindows(f, l + pitch / 2, pitch - 0.18, true);
-      else {
-        for (let n = 0; n < 3; n++) {
-          const a = l + pitch * n / 3;
-          glass.panel(f.point(a + 0.06), f.point(a + pitch / 3 - 0.06), 0.55, 3.76, tires, 0.04, windows[0]);
-        }
+      if (i === 2 && j === 1) {
+        const a = point(l, -1.48), b = point(r, -1.48);
+        ring.push(point(l), a, b, point(r));
+        shopWindows(face(mass, a, b), pitch / 2, pitch - 0.18, true);
+        band(l, r, 3.91, lobby, 0.13, slate, -1.49);
+      } else {
+        lights(glass, f, l + 0.08, r - 0.08, 0.48, 3.16, 3, tires, j);
+        lights(glass, f, l + 0.08, r - 0.08, 3.18, 3.88, 3, tires, j);
+        band(l, r, 0, 0.46, 0.14, slate);
       }
-      f.band(l, l + 0.18, 0, lobby, 0.15, slate);
+      band(l, l + 0.16, 0, lobby, 0.2, slate);
     }
   });
+  mass.block(ring, { top: lobby, tone: tires });
+}
 
+// Three folded panels turn each corner on Boush. The exposed
+// aggregate continues round the splayed reveals into the dark slot.
+function cheek(mass, formwork, f, a, b, n, top) {
+  const { point, panel } = f;
+  const pitch = (b - a) / n;
+  for (let j = 0; j < n; j++) {
+    const l = a + j * pitch + (j ? 0.075 : 0);
+    const r = a + (j + 1) * pitch - (j < n - 1 ? 0.075 : 0);
+    const profile = [point(l), point(l + 0.14, 0.44), point(r - 0.14, 0.44), point(r), point(r, -0.06), point(l, -0.06)];
+    mass.block(profile, { base: lobby, top, tone: cornice, soffit: true, edges: false });
+    brickFace(formwork, profile[1], profile[2], top, exchangeStone, lobby, { scale: 1.76, offset: l });
+    if (j) panel(l - 0.15, l, lobby, top, slate, 0.02);
+    // Horizontal casting joints stagger across the vertical flutes.
+    for (let k = 1 + j % 2; k < 9; k += 2) {
+      const y = lobby + k * (top - lobby) / 9;
+      panel(l + 0.14, r - 0.14, y, y + 0.046, cornice, 0.466);
+    }
+  }
+}
+
+function tower(mass, glass, formwork, outline, base, top, decks) {
+  plinth(mass, glass, base);
   // Cut real re-entrant slots in the plan. The flared fins stop short
   // of the parapet, exposing a continuous shadowed ventilation gallery.
   const shell = [];
   around(mass, outline, (f, i) => {
     const { length: w, point, panel, band } = f;
     const side = i === 3 || i === 1;
-    // The Bute slot is offset towards the west corner. Carry the
-    // broad eastern cheek up past the lower four-stack wing.
-    const l = w * (side ? 0.227 : i === 2 ? 0.405 : 0.245);
-    const r = w * (side ? 0.773 : i === 2 ? 0.824 : 0.755);
+    const l = w * (side ? 0.206 : i === 2 ? 0.405 : 0.245);
+    const r = w * (side ? 0.794 : i === 2 ? 0.824 : 0.755);
     const count = side ? 9 : i === 2 ? 3 : 4;
     const pitch = (r - l) / count, head = top - 5.28;
-    const back = -1.65;
+    const back = -2.16;
     shell.push(point(0), point(l), point(l, back), point(r, back), point(r));
-    // Narrow open joints divide the blind corner piers into cast slabs.
-    for (const [a, b] of [[0, l], [r, w]]) {
-      const n = side ? 3 : 2;
-      for (let j = 0; j < n; j++) {
-        const x = a + (b - a) * j / n + (j ? 0.07 : 0);
-        const end = a + (b - a) * (j + 1) / n - (j === n - 1 ? 0 : 0.07);
-        band(x, end, lobby, top, 0.18, cornice);
-        brickFace(formwork, point(x, 0.18), point(end, 0.18), top, exchangeStone, lobby, { scale: 0.52 });
-        if (j) panel(x - 0.14, x, lobby, top, slate, 0.02);
-      }
-    }
+    cheek(mass, formwork, f, 0, l, side ? 3 : 2, top);
+    cheek(mass, formwork, f, r, w, side ? 3 : 2, top);
     panel(l, r, lobby, top - 0.39, tires, back + 0.02);
     for (let y = head + 0.35; y < top - 0.5; y += 0.39) {
       panel(l, r, y, y + 0.13, slate, back + 0.11);
     }
-    band(l, r, top - 0.4, top, 0, lintel, back);
+    band(l, r, top - 0.47, top, 0.22, lintel, back);
+    // Splayed noses and dark returns separate the narrow stacks
+    // even at grazing angles from the two crosswalks.
+    const gap = side ? 0.72 : 0.29;
+    const nose = side ? 0.31 : -0.14;
     for (let j = 0; j < count; j++) {
       const a = l + j * pitch, b = a + pitch;
-      const gap = side ? 0.71 : 0.18;
-      const blade = [point(a + gap), point(b - gap), point(b - gap + 0.14, back), point(a + gap - 0.14, back)];
+      const left = a + gap, right = b - gap;
+      const blade = [point(left, nose), point(right, nose), point(right + 0.17, nose - 0.32),
+        point(right + 0.17, back), point(left - 0.17, back), point(left - 0.17, nose - 0.32)];
       mass.block(blade, { base: lobby, top: head, tone: cornice, soffit: true, edges: false });
-      brickFace(formwork, blade[0], blade[1], head, exchangeStone, lobby, { scale: 0.52 });
+      brickFace(formwork, blade[0], blade[1], head, exchangeStone, lobby, { scale: 1.42 });
+      for (const k of side ? [2, 4] : [1, 2, 4, 5]) mass.panel(blade[k], blade[(k + 1) % blade.length], lobby, head, FRONTAGE.recess, 0.012);
       if (!side || !j) continue;
       const floor = (head - lobby) / 8;
       for (let k = 0; k < 8; k++) {
         const y = lobby + k * floor;
-        glass.panel(point(a - 0.52), point(a + 0.52), y + 0.46, y + floor, slate, -0.58, windows[k % 3]);
-        band(a - gap, a + gap, y, y + 0.46, -0.29, silver, back);
+        glass.panel(point(a - 0.53), point(a + 0.53), y + 0.58, y + floor, tires, -0.88, windows[k % 3]);
+        band(a - gap + 0.16, a + gap - 0.16, y, y + 0.58, -0.38, cornice, back);
       }
     }
   });
@@ -152,7 +178,7 @@ function exchange(mass, { ring, top }, glass, bricks, formwork, decks) {
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   const at = (u, v) => mix(mix(ring[3], ring[4], u), mix(ring[2], ring[1], u), v);
   const lot = (l, t, r, b) => [at(l, t), at(r, t), at(r, b), at(l, b)];
-  tower(mass, glass, formwork, lot(0, 0, 0.4, 1), lot(0.009, 0.012, 0.4, 0.988), top, decks);
+  tower(mass, glass, formwork, lot(0, 0, 0.4, 1), lot(0.019, 0.018, 0.4, 0.982), top, decks);
 
   // Screens run lengthwise inside the high rim. Keep the stepped
   // headhouses below the Boush parapet.
