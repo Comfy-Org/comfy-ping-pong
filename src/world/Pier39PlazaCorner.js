@@ -150,7 +150,8 @@ export function buildPlazaCorner(batch,wall,xy,solid,ring,environment,shell) {
   // the replacements below stay on or behind the original shop line.
   const lane=face(ring[50],ring[49]);
   const backing=offsetPath([ring[49],ring[50]],1.24);
-  shell([...ring.slice(0,45),...inset,...backing,...ring.slice(51)],6.85,cedar);
+  // The boardwalk bend has its own recessed, two-sided shopfronts.
+  shell([...ring.slice(0,45),...inset,...backing,...ring.slice(51)],6.85,cedar,[11,12,13,14,15]);
   aquariumWing(lane,face(ring[49],ring[48]),solid,glazing,ivory,shadow);
   const wood=new THREE.TextureLoader().load(new URL('./textures/ferry-seat-hardwood.webp',import.meta.url).href);
   wood.colorSpace=THREE.SRGBColorSpace;

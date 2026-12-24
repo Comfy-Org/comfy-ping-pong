@@ -77,7 +77,7 @@ export function buildDonutWindow(batch,parent,f,solid,glass){
     envMap:boardwalk,envMapIntensity:1.28,emissive:'#454b4d',side:THREE.DoubleSide});
   const postMetal=sconcePostMetal(nickel);
   const trim=solid('#ece7d9'),shadow=solid('#3d332c');
-  const cladding=solid('#423a37'),bucket=solid('#71b4c8'),light=solid('#f9d49a');
+  const bucket=solid('#71b4c8'),light=solid('#f9d49a');
   light.emissive.set('#ffe3a5');light.emissiveIntensity=1.00;
   const text=(str,u,y,d,w,h,color,font,options)=>{
     const {material}=facadeLettering(parent,f,str,u,y,d,w,h,color,font,options);
@@ -169,13 +169,6 @@ export function buildDonutWindow(batch,parent,f,solid,glass){
   poster.name='Trish’s counter poster';poster.rotation.y=-Math.atan2(f.tz,f.tx);
   poster.position.fromArray(f.point((5.71+span-.25)/2,1.68,.288));parent.add(poster);
   text('By the Bag!    By the Bucket!',(5.71+span-.25)/2,1.28,.288,.57,.10,'#47382a');
-  f.box(cladding,0,span,2.63,6.74,-.15,.01);
-  for(let y=3.49;y<6.7;y+=.20)f.panel(shadow,0,span,y,y+.014,.017);
-  for(const u of [1.27,2.0,3.72,4.45]){
-    f.box(trim,u,u+.71,4.20,5.73,.03,.11);
-    f.panel(glass,u+.055,u+.655,4.26,5.67,.119);
-    f.box(trim,u+.04,u+.67,5.23,5.26,.119,.14);
-  }
   f.box(red,-.055,span+.055,2.61,3.33,-.05,.55);
   f.box(trim,-.064,span+.064,2.77,3.27,.18,.58);
   for(const [a,b] of [[.10,3.83],[4.16,span-.08]]){

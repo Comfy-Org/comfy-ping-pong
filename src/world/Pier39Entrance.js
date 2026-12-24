@@ -16,6 +16,7 @@ import {buildCrepeCafe,cafeBoardwalk,cafeEntry} from './Pier39CrepeCafe.js';
 import {addMagicIsland,buildMagicShop,magicWalk} from './Pier39MagicShop.js';
 import {addLolaFixtures,buildLola,lolaWalk} from './Pier39Lola.js';
 import {buildApparelCorner} from './Pier39Apparel.js';
+import {buildBendShops} from './Pier39BendShops.js';
 import {buildDonutWindow} from './Pier39Donuts.js';
 import {buildPier39UpperWalk} from './Pier39UpperWalk.js';
 import {buildPierMarket,marketWalk,crabHouseApproach,crabHouseDining,swissGalleryWalk,addMarketFurniture} from './Pier39Market.js';
@@ -227,13 +228,13 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
   buildLola(batch,parent,ground,wall,xy,solid,glass,courtBoards);
   buildMagicShop(batch,parent,ground,wall,xy,solid,glass,courtBoards);
   buildCrepeCafe(batch,parent,wall,xy,solid,glass,ground,courtBoards);
-  shell(plan.buildingB,6.74,cedar,[9]);shell(plan.buildingP,7.52,paint);
+  shell(plan.buildingP,7.52,paint);
   slab([[-17,-69],[26,-69],[25,-87],[17,-112],[7,-135],[-17,-134],[-19,-102]],.052,weatheredBoards);
-  const trishWall=wall(xy(plan.buildingB[9]),xy(plan.buildingB[10]));
+  const trishWall=buildBendShops(batch,wall,xy,solid,plan.buildingB,plan.east,glass,cream);
   buildDonutWindow(batch,parent,trishWall,solid,glass);
   const pierRail=solid('#85735f'),pierBeam=solid('#715e51');
   finishPierTimber(w,pierRail,pierBeam);
-  for(const [ring,indices] of [[plan.buildingB,[3,4,5,6,7,8,11]],[plan.buildingP,[10,11,12,13,14,15,16,17,18]]]){
+  for(const [ring,indices] of [[plan.buildingB,[3,4,5,6,7,11]],[plan.buildingP,[10,11,12,13,14,15,16,17,18]]]){
     for(const i of indices){
       const a=xy(ring[i]),b=xy(ring[(i+1)%ring.length]);
       const f=wall(a,b);
