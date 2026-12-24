@@ -45,14 +45,14 @@ function shutterFinish(w, metal, left, width, portal) {
   // Reflected pavement light falls off towards the recessed head.
   // Keep each moving leaf continuous, with a darker fixed transom.
   const zinc=ctx.createLinearGradient(0,0,0,portal?6.05:height);
-  zinc.addColorStop(0,'#79756d');
-  zinc.addColorStop(.23,'#716c64');
-  zinc.addColorStop(.76,'#595753');
+  zinc.addColorStop(0,portal?'#817e79':'#79756d');
+  zinc.addColorStop(.23,portal?'#777572':'#716c64');
+  zinc.addColorStop(.76,portal?'#656464':'#595753');
   zinc.addColorStop(1,'#373536');
   ctx.fillStyle=zinc;
   ctx.fillRect(-width/2,0,width,height);
   if(portal){
-    ctx.fillStyle='#434349';
+    ctx.fillStyle='#505056';
     ctx.fillRect(-width/2,6.05,width,height-6.05);
   }
   // A broad vertical roll in each leaf, then the horizontal steel ribs.
@@ -190,7 +190,7 @@ export function pier29Facade(w,shared,truckStart,truckPitch){
   // The shoulders and the lower wings have different cornice heights.
   function plaster(source,stops){
     const paint=source.getContext('2d');
-    paint.putImageData(wash,0,0);
+    for(let x=0;x<source.width;x+=wash.width)paint.putImageData(wash,x,0);
     const shade=paint.createLinearGradient(0,source.height,0,0);
     for(const [y,t] of stops)shade.addColorStop(y/19.2,'rgba(45,40,44,'+t+')');
     paint.fillStyle=shade;
@@ -215,10 +215,40 @@ export function pier29Facade(w,shared,truckStart,truckPitch){
   // The lighter blocks on the arch retain their original mineral finish.
   const portalPlaster=stucco.clone();
   const face=canvas.cloneNode();
-  portalPlaster.map=portalPlaster.emissiveMap=plaster(face,[
+  face.width=2*canvas.width;
+  const portalMap=plaster(face,[
     [0,.42],[.38,.12],[.89,.14],[.96,.32],[1.08,.03],[1.42,.08],
     [1.67,.35],[1.78,.04],[3,0],[9,0],[12.3,.07],[14,.045],[16.5,0]
   ]);
+  // One 25.6 m field across the entire headhouse. Cast short shadows
+  // from the tapered piers and follow the raking cornice up to the ridge.
+  const paint=face.getContext('2d');
+  paint.setTransform(face.width/25.6,0,0,-face.height/19.2,face.width/2,face.height);
+  // Use the same station and height coordinates as the masonry.
+  function shadow(x,y,dx,dy,width,depth){
+    paint.save();
+    paint.transform(dx,dy,-dy,dx,x,y);
+    const falloff=paint.createLinearGradient(0,0,0,-depth);
+    falloff.addColorStop(0,'rgba(32,33,42,.48)');
+    falloff.addColorStop(.32,'rgba(32,33,42,.14)');
+    falloff.addColorStop(1,'rgba(32,33,42,0)');
+    paint.fillStyle=falloff;
+    paint.fillRect(0,-depth,width,depth);
+    paint.restore();
+  }
+  for(const side of [-1,1]){
+    paint.save();
+    paint.scale(side,1);
+    shadow(0,15.07,1,-2.92/7.89,8.08,.89);
+    shadow(8.08,12.35,1,0,4.47,.74);
+    shadow(7.96,10.80,1,0,4.59,.50);
+    shadow(8.16,10.78,-.02,-1,8.82,.54);
+    paint.restore();
+  }
+  portalMap.repeat.x=1/25.6;
+  portalMap.offset.x=.5-(w.origin[0]*w.tx+w.origin[1]*w.tz)/25.6;
+  portalPlaster.color.set('#dce0e6');
+  portalPlaster.map=portalPlaster.emissiveMap=portalMap;
   const sashReveal=shared.reveal.clone();
   sashReveal.color.set('#8d8b8c');
   const sash=shared.frame.clone();
@@ -261,28 +291,30 @@ function recessedPortal(w,m,radius) {
 
 export function buildPier29Stonework(batch,w,m,radius,rise,spring){
   archedBay(batch,w,m,0,radius,rise,spring,12.90,.14,0);
-  // A rounded lip, a broad splay and a second arch against the doors.
-  // Keep the existing clear width below the spring line.
+  // The CAST front view shows a single broad plaster return. The
+  // December oblique view puts the narrow steel reveal at the shutter,
+  // well behind the lip. Retain the original jamb clearance at grade.
   northPointArchStones(batch,w,m,{
-    count:29,keyWidth:1.34,keyHeight:1.68,
-    profile:[[.065,.16],[.028,.18],[-.036,.155],[-.078,.093],[-.09,.032],
-      [-.09,-.06],[-.057,-.08],[-.08,-.13],[-.12,-.18],[-.17,-.39],
-      [-.18,-.61],[-.24,-.68],[-.24,-.76],[-.20,-.83],[-.25,-1.27],
-      [-.29,-1.36],[-.48,-1.4],[-.57,-1.5],[-.60,-1.62],[-.60,-2.59]],
-    liningStops:[[0,'#efebe1'],[.13,'#d7d4ce'],[.5,'#787579'],[.57,'#d2ccc3'],[.78,'#615f65'],[1,'#27262d']],
+    count:29,keyWidth:1.34,keyHeight:1.83,
+    profile:[[.065,.16],[.024,.185],[-.042,.166],[-.088,.106],[-.10,.035],
+      [-.10,-.04],[-.135,-.08],[-.23,-.28],[-.39,-.80],[-.52,-1.41],
+      [-.60,-1.97],[-.60,-2.59]],
+    liningStops:[[0,'#f7f3ea'],[.16,'#ede8df'],[.58,'#d8d6d1'],[.85,'#aaaab0'],[1,'#535358']],
   });
-  // The oblique photograph shows a second, shaded arch enclosing the
-  // shutter. Return the steel collar into the vault above the transom.
+  // The curved steel head dies into the lintel, leaving a continuous
+  // light reveal from sill to crown. Close its return to the transom.
+  const inner=.73, back=-2.57;
   const rim=(t,inset,d)=>w.point((radius-inset)*Math.cos(t),spring+(rise-inset)*Math.sin(t),d);
-  const start=Math.asin((6.05-spring)/(rise-.92));
+  const start=Math.asin((6.05-spring)/(rise-inner));
   for(let i=0;i<40;i++){
     const a=start+i*(Math.PI-2*start)/40,b=start+(i+1)*(Math.PI-2*start)/40;
-    batch.quad(m.iron,rim(a,.58,-2.18),rim(b,.58,-2.18),rim(b,.92,-2.18),rim(a,.92,-2.18));
-    batch.quad(m.reveal,rim(a,.92,-2.18),rim(b,.92,-2.18),rim(b,.92,-2.57),rim(a,.92,-2.57));
+    batch.quad(m.frame,rim(a,.58,-2.37),rim(b,.58,-2.37),rim(b,inner,-2.37),rim(a,inner,-2.37));
+    batch.quad(m.reveal,rim(a,inner,-2.37),rim(b,inner,-2.37),rim(b,inner,back),rim(a,inner,back));
   }
   recessedPortal(w,m,radius);
+  const course=(spring-1.96)/4;
   for(const side of [-1,1]){
-    northPointEntrancePier(batch,w,m,side);
+    northPointEntrancePier(batch,w,m,side,course);
     const x=side*10.28;
     const ends=(a,b)=>side<0?[-b,-a]:[a,b];
     // Return the spandrel into the shoulder. The face carries past the
@@ -299,8 +331,8 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
     w.box(m.stone,...ends(8.08,12.65),12.13,12.24,-3.52,-.44);
     for(const [lo,hi,d] of [[.91,.96,.26],[1.58,1.64,.195],[1.735,1.78,.325]])
       w.panel(m.joint,...ends(radius,12.55),lo,hi,d);
-    for(let i=1;i<=4;i++){
-      const y=1.96+i*.69;
+    for(let i=1;i<4;i++){
+      const y=1.96+i*course;
       w.panel(m.joint,...ends(radius+.06,radius+1.56),y-.035,y,.03);
     }
     w.panel(m.streetGlass,x-.285,x+.285,2.20,4.04,-.17);

@@ -57,11 +57,10 @@ const platformWalk=[[-1160.3,-15.0],[-1157.2,-30.8],[-1156.9,-33.2],[-1148.1,-31
   [-1148.6,-29.15],[-1154.5,-30.29],[-1157.4,-14.8]];
 // Chestnut Street's turn island and the two legs of the marked crossing.
 // The island outline and pole are estimated against the aerial and street view.
-const turnIsland=[[-1172.45,-48.95],[-1173.38,-43.86],[-1183.62,-36.8],[-1183.41,-39.55],[-1177.08,-46.96],[-1174.16,-49.3]];
 const westCurb=path.map(([u,v])=>[u,v-40.95]);
 const westWalk=[...westCurb,...westCurb.toReversed().map(([u,v])=>[u,v-3.50])];
 const crossing=[[-1154.34,-30.76],[-1157.02,-31.33],[-1151.45,-58.85],[-1148.64,-58.36]];
-const turnPole=site(-5.25,-25.6);
+const turnPole=site(-3.38,-33.52);
 const northLanterns=[[-1077.3,-1.55],[-1090.6,-4.03]];
 const doorLantern=site(...entranceLantern);
 const pier31Lanterns=[site(-121.05-8.95,-6.9),site(-121.05+10.1,-6.9)];
@@ -608,6 +607,81 @@ function landingCurbPaint(parent,solid,points,batch,stone){
   curbStrip.receiveShadow=true;parent.add(curbStrip);
 }
 
+// Esri aerial at Chestnut. The diagonal hatching crosses the tramway
+// at grade. Only the signal refuge inland of the tracks has a raised lip.
+// Stations are relative to the arch, with positive distance inland.
+function chestnutTurn(batch,ground,concrete,white,yellow){
+  const ring=points=>points.map(([x,d])=>xy(site(x,-d)));
+  const stripe=(a,b)=>batch.strip(white,ring([a,b]),.155,-.069);
+  // Extend the concrete through the painted taper. Stay below the
+  // rail heads (-.050) and stop at the existing cobbled median.
+  ground.floor(concrete,ring([[-6.6,21.25],[-39.7,21.25],[-39.7,30.4],
+    [-28.6,31.9],[-25.5,34.9],[1.3,34.9],[.2,28.1]]),-.077);
+  stripe([-6.6,21.25],[-39.7,21.25]);
+  stripe([-6.6,21.25],[.2,28.1]);
+  stripe([.2,28.1],[1.3,34.9]);
+  stripe([1.3,34.9],[-25.5,34.9]);
+  for(let i=0;i<5;i++){
+    const x=-12.5-6*i;
+    stripe([x,21.25],[x+13.65,34.9]);
+  }
+  stripe([-39.7,24],[-32.4,31.3]);
+  // Rounded nose with a continuous yellow curb. Width, radii and
+  // height estimated from the frontal elevation and aerial image.
+  const refuge=[[.03,29.55],[-.17,29.39],[-.46,29.43],[-5.08,34.04],
+    [-5.12,34.33],[-4.89,34.51],[.49,34.51],[.74,34.26]];
+  const edge=ring(refuge);
+  const top=ring(refuge.map(([x,d])=>[x+.052*(-1.55-x),d+.077*(32.8-d)]));
+  ground.floor(concrete,top,.097);
+  const p=(path,k,h)=>[path[k][0],h,path[k][1]];
+  for(let i=0;i<edge.length;i++){
+    const j=(i+1)%edge.length;
+    batch.quad(yellow,p(edge,i,-.087),p(edge,j,-.087),p(edge,j,.073),p(edge,i,.073));
+    batch.quad(yellow,p(edge,i,.073),p(edge,j,.073),p(top,j,.097),p(top,i,.097));
+  }
+}
+
+// Opposite the station, notch the existing inland sidewalk where the
+// crossing centreline meets it. The flare and ramp lengths are estimates.
+function chestnutWest(batch,ground,concrete,ramp,white){
+  const index=westCurb.findIndex(([u])=>u===-1158.98);
+  const [a,b]=westCurb[index],[c,e]=westCurb[index-1];
+  const slope=(e-b)/(c-a);
+  const half=1.54, flare=1.12, run=1.82, high=.055, low=-.081;
+  const centre=(i,j)=>crossing[i].map((v,k)=>(v+crossing[j][k])/2);
+  const [x,z]=centre(0,1),[endX,endZ]=centre(2,3);
+  const skew=(endX-x)/(endZ-z);
+  const u0=x+(b+(x-a)*slope-z)*skew/(1-slope*skew);
+  const edge=u=>b+(u-a)*slope;
+  const at=(s,d=0)=>[u0+s,edge(u0+s)-d];
+  const lip=half+flare;
+  const walk=westWalk.slice();
+  walk.splice(index,0,at(lip),at(half,run),at(-half,run),at(-lip));
+  ground.floor(concrete,walk.map(xy),high);
+  const grade=(x,z)=>{
+    const [u,v]=pierCoordinates(x,z);
+    const climb=(edge(u)-v)/run+Math.max(0,Math.abs(u-u0)-half)/flare;
+    return low+(high-low)*THREE.MathUtils.clamp(climb,0,1);
+  };
+  ground.floor(ramp,[at(half),at(-half),at(-half,run),at(half,run)].map(xy),grade);
+  for(const side of [-1,1]){
+    ground.floor(concrete,[at(side*half),at(side*lip),at(side*half,run)].map(xy),grade);
+  }
+  // Close the exposed slab faces along both approaches to the cut.
+  const curb=[westCurb[index-2],westCurb[index-1],at(lip),at(half),at(-half),at(-lip),
+    westCurb[index],westCurb[index+1],westCurb[index+2]].map(xy);
+  const p=(i,y)=>[curb[i][0],y,curb[i][1]];
+  const top=i=>grade(...curb[i]);
+  for(let i=1;i<curb.length;i++){
+    batch.quad(concrete,p(i-1,-.09),p(i,-.09),p(i,top(i)),p(i-1,top(i-1)));
+  }
+  // Keep the bars on the crossing surface and within its projected edges.
+  for(let j=0;j<7;j++){
+    const v=-43.67-j*1.66,u=x+(v-z)*skew;
+    batch.strip(white,[xy([u-1.40,v-.29]),xy([u+1.40,v+.29])],.46,low+.016);
+  }
+}
+
 // Chestnut crossing at the bend in the surveyed curb. The 3.1 m mouth
 // follows the stripes. The 1.85 m run and flared returns are estimates.
 function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron, redCurb) {
@@ -993,7 +1067,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       beam(batch,m.frame,track.point(0,5.78,0),track.point(track.length,5.78,0),.016);
     }
   }
-  fill(westWalk,.055,concrete);
+  chestnutWest(batch,ground,concrete,ramp,m.trim);
   // Bridge the narrow render seam between the inset walking polygon and
   // the facade. Keep collision limits and all threshold elevations unchanged.
   batch.floor(concrete,[site(-83,-.85),site(38.17,-.85),site(38.17,.65),site(-83,.65)].map(xy),.045);
@@ -1001,17 +1075,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // the south corner. Neither infill extends the walkable polygon.
   batch.floor(paving,[site(38,-1),site(75,-1),site(75,1),site(38,1)].map(xy),.028);
   batch.floor(paving,[site(37.9,0),site(40,0),shed29[0],shed29[1],site(37.9,10.8)].map(xy),.032);
-  fill(crossing,-.081,roads);fill(turnIsland,.14,paving);
-  const trafficPaint=solid('#d5ad62');
-  for(let i=0;i<turnIsland.length;i++){
-    const f=wall(xy(turnIsland[i]),xy(turnIsland[(i+1)%turnIsland.length]));
-    f.box(trafficPaint,0,f.length,-.07,.14,-.06,.06);
-  }
-  for(let j=0;j<6;j++){
-    const v=-43.67-j*1.7,u=-1153.84+j*.36;
-    const f=wall(xy([u-1.55,v-.31]),xy([u+1.55,v+.31]));
-    f.box(m.trim,0,f.length,.019,.022,-.23,.23);
-  }
+  fill(crossing,-.081,street);
+  chestnutTurn(batch,ground,ramp,m.trim,solid('#e2b451'));
   // The cruise driveway leads past the small tile-roofed building. This
   // ground is outside the walking strip, as is the working yard behind it.
   fill([[-1055.5,8.1],[-1142.54,-7.53],[-1156.48,31.86],[-1189.45,199.11],[-1055.44,87.88],[-1055.5,41]],.035,paving);
