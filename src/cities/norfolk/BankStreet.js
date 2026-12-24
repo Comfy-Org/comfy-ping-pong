@@ -1,4 +1,4 @@
-import { curb } from './PlazaApproach.js';
+import { curb, sidewalkCurb } from './PlazaApproach.js';
 
 // Interpolate only on the short downtown reaches where the way is
 // monotone. Offsets are across Bank and along the fall of Freemason.
@@ -44,13 +44,7 @@ export function bankStreet(roads, { brick, grass, walks, yellow, white }, kerbs,
   curb([[54.77, 223.23], [72.65, 223.56]], kerbs, mass);
   curb([[52.56, 225.43], [52.65, 240.8]], kerbs, mass);
   turn((u, v) => [52.38 + u, 223.04 + v], 2.04);
-  brick.shape([[97.6, 216.13], [145, 216.13], [145, 225], [97.6, 225]]);
-  walks.ribbon([[91.6, 217.53], [140.8, 217.87], [146.4, 222.1]], 2.18, false);
-  walks.ribbon([[108.31, 217.43], [108.31, 216.53]], 3.7, false);
-  grass.shape([[127.9, 219.36], [142.4, 219.36], [145.22, 222.15], [145.22, 223.67], [127.9, 223.67]]);
-  curb([[97.3, 215.73], [105.9, 215.78]], kerbs, mass);
-  curb([[110.7, 215.81], [120.44, 215.85]], kerbs, mass);
-  curb([[127.9, 215.91], [141.3, 216]], kerbs, mass);
+  parishCourt(roads.find(r => r.id === 20587469), { brick, grass, walks }, kerbs, asphalt, mass, cross, lane);
 
   // The two service mouths are staggered. Round the asphalt into each
   // opening and stop the raised kerb before the pedestrian crossing.
@@ -73,9 +67,24 @@ export function bankStreet(roads, { brick, grass, walks, yellow, white }, kerbs,
   // flush stone gutter here and a raised edge on the opposite side.
   museumWalk(roads, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane);
   kerbs.ribbon([cross(94, -lane), cross(151, -lane)], 0.86, false);
+  // Across the bend the footways diverge from the kerb. Continue
+  // the brick shoulders and inset grass up to the next crossing.
+  const bend = [160.18, 175.04, 226.4];
+  for (const side of [-1, 1]) {
+    const at = (x, d) => cross(x, side * (lane + d));
+    const margin = (xs, near, far) => [...xs.map(x => at(x, near)), ...xs.map(x => at(x, far)).reverse()];
+    brick.shape(margin(bend, 0, side > 0 ? 7.4 : 5.06));
+    kerbs.ribbon(bend.map(x => at(x, 0.12)), 0.6, false);
+    sidewalkCurb(mass, bend.map(x => d => at(x, d)), 0.28);
+    if (side > 0) {
+      for (const [a, b] of [[160.8, 173.5], [176.4, 186.5], [189.9, 198.5], [205.2, 214.5], [217, 225.4]]) {
+        grass.shape(margin([a, b], 0.53, 1.84));
+      }
+    }
+  }
   for (const d of [-0.13, 0.13]) {
     for (const [a, b] of [[178, 205.5], [228, 265]]) yellow.ribbon([street(a, d), street(b, d)], 0.12, false);
-    yellow.ribbon([cross(95, d), cross(149, d)], 0.12, false);
+    yellow.ribbon([95, 155.2, 175.04, 226.4].map(x => cross(x, d)), 0.12, false);
   }
   white.ribbon([street(265.6, -half + 0.27), street(265.6, -0.28)], 0.4, false);
 
@@ -88,6 +97,72 @@ export function bankStreet(roads, { brick, grass, walks, yellow, white }, kerbs,
       layer.shape([at(-0.3, -0.3), ...arc]);
     }
   }
+}
+
+// Follow the service loop from Bank, past the covered entrance and
+// around the two parking rows to Freemason. Round each planting bed
+// on the same centres as the kerb so the grass meets the stone.
+function parishCourt(drive, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane) {
+  const [mouth, foot, corner] = drive.pts;
+  const radius = drive.width / 2;
+  const along = section(drive.pts.slice(2).reverse(), 0);
+  const aisle = section([corner, foot, mouth], 1);
+  const lip = x => along(x, radius)[1];
+  const line = (x, z, dx, dz) => d => [x + dx * d, z + dz * d];
+  const arc = (x, z, r, start, sweep) => Array.from({ length: 9 }, (_, i) => {
+    const a = (start + sweep * i / 8) * Math.PI / 2;
+    return d => [x + (r - d) * Math.cos(a), z + (r - d) * Math.sin(a)];
+  });
+  function edge(stations) {
+    kerbs.ribbon(stations.map(p => p(0.12)), 0.52, false);
+    sidewalkCurb(mass, stations, 0.28);
+  }
+
+  brick.shape([[97.6, 215.6], [147.2, 216], [147.2, 265.3], [144, 266], [144, 226], [97.6, 225]]);
+  walks.ribbon([[91.6, 217.53], [108.3, 217.64], [124.6, 217.78], [130, 219.86],
+    [141.45, 220.05], [146.25, 224.85], [146.29, 262.9], [148, 266.3], [148.16, 273]], 1.86, false);
+  walks.shape([[120.56, 215.7], [127.74, 215.74], [127.58, 221.4], [121.4, 221.4]]);
+  edge([97.3, 105.9].map(x => line(x, lip(x), 0, 1)));
+  edge([110.7, 120.44].map(x => line(x, lip(x), 0, 1)));
+  const garden = [...arc(130.45, lip(130.45) + 2.32, 2.32, 2, 1),
+    ...arc(143.74, lip(143.74) + 3.25, 3.25, -1, 1), line(146.99, 223.04, -1, 0)];
+  edge(garden);
+  grass.shape([...garden.map(p => p(0.24)), [142.1, 220.33], [130.4, 220.29]]);
+  grass.shape([[128.24, 220.2], [141.52, 220.24], [145.2, 223.94], [128.24, 223.94]]);
+
+  // Leave a break opposite the open court. The two short returns
+  // bound a paved landing, clear of both neighbouring parked cars.
+  for (const [a, b] of [[224.13, 240.47], [243.27, 262.69]]) {
+    edge([a, b].map(z => line(147.22, z, -1, 0)));
+  }
+  brick.shape([[126, 236], [145.6, 236], [145.6, 246.73], [126, 246.73]]);
+  walks.shape([[126, 240.14], [143.1, 240.32], [147.54, 240.47], [151.93, 240.47],
+    [151.93, 243.27], [147.54, 243.27], [143.1, 242.5], [126, 242.45]]);
+  for (const [a, b] of [[236.3, 239.83], [242.83, 246.46]]) {
+    grass.shape([[127.24, a], [140.5, a], [142.18, (a + b) / 2], [140.5, b], [127.24, b]]);
+  }
+
+  // Return the planted corners along the ends of the parking rows.
+  // Stop before the through walk and flare only the apron beyond it.
+  for (const side of [-1, 1]) {
+    const x = aisle(266, side * radius)[0];
+    const end = x + side * 2.4;
+    const turn = [...arc(end, 267.2, 2.4, -1, -side), line(x, 270.64, side, 0)];
+    const outer = side < 0 ? 144 : 176.7;
+    brick.shape([[x, 264.78], [outer, 264.78], [outer, 276], [x, 276]]);
+    const strip = side < 0 ? turn : [...arc(174.3, 267.2, 2.4, 0, -1), ...turn];
+    edge(strip);
+    const bed = strip.map(p => p(0.24));
+    if (side < 0) bed.push([outer, 270.64], [outer, 265.04]);
+    else bed.push([176.46, 268.58]);
+    grass.shape(bed);
+    const flare = (u, v) => cross(x + side * u, -lane - v);
+    for (const [layer, r] of [[kerbs, 1.47], [asphalt, 1.84]]) {
+      const curve = arc(1.84, 1.84, r, 2, 1).map(p => flare(...p(0)));
+      layer.shape([flare(-0.2, -0.2), flare(-0.2, 1.84), ...curve, flare(1.84, -0.2)]);
+    }
+  }
+  walks.ribbon([[144.6, 273], foot, [169.1, 271]], 2.42, false);
 }
 
 // At the north side of Freemason the two driveways meet the road

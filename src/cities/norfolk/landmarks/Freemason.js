@@ -1,8 +1,9 @@
+import { PlaneGeometry } from 'three';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, windowBay } from './StreetFront.js';
 
 const { stone, cornice, lintel, precast, slate, lancet, bronze, recess, windows } = FRONTAGE;
-const courses = { scale: 4.35 }; // scored stucco in large ashlar courses
+const courses = { scale: 3.3 }; // scored stucco in large ashlar courses
 const hall = 9.65, eaves = 14.3;
 const rect = (x, z, a, b) => [[x - a, z - b], [x + a, z - b], [x + a, z + b], [x - a, z + b]];
 const octagon = (x, z, r) => Array.from({ length: 8 }, (_, i) => {
@@ -41,9 +42,27 @@ function opening(mass, f, x, r, sill, spring, door = false) {
 
 // Slate ridges with masonry gables and a projecting verge at each end.
 // The local face points out, so the ridge runs back into the building.
-function gable(mass, f, x, half, base, peak, depth) {
+function gable(mass, shingles, f, x, half, base, peak, depth) {
   const strip = (r, out, back) => f.rect(x - r, x + r, out, back);
-  mass.loft(strip(half, 0.04, -depth), strip(0.07, 0.04, -depth), base, peak, slate, { cap: true });
+  // Each pitch runs to the ridge, including the valleys where the
+  // dormers cut into it. Keep the solid backing below the shingles.
+  if (depth > 0.5) {
+    mass.loft(strip(half, 0.04, -depth), strip(0.02, 0.04, -depth), base - 0.12, peak - 0.12, slate,
+      { cap: true, soffit: true });
+    for (const side of [-1, 1]) {
+      const roof = new PlaneGeometry();
+      const { position, uv } = roof.attributes;
+      for (let i = 0; i < 4; i++) {
+        const front = side > 0 ? i % 2 === 0 : i % 2 === 1;
+        const [u, v] = f.point(i < 2 ? x : x + side * half, front ? 0.06 : -depth);
+        position.setXYZ(i, u, i < 2 ? peak : base, v);
+        uv.setXY(i, uv.getX(i) * depth / 4, uv.getY(i) * Math.hypot(half, peak - base) / 2);
+      }
+      roof.setIndex([0, 1, 2, 2, 1, 3]);
+      roof.computeVertexNormals();
+      shingles.add(roof);
+    }
+  }
   mass.loft(strip(half, 0.1, -0.22), strip(0.05, 0.1, -0.22), base, peak, stone);
   for (const s of [-1, 1]) {
     const edge = u => f.rect(x + s * u - 0.14, x + s * u + 0.14, 0.25, -0.29);
@@ -63,7 +82,13 @@ function pinnacle(mass, x, z, base, r) {
   const foot = octagon(x, z, r);
   mass.block(foot, { base, top: base + 1.7 * r, tone: stone, edges: false });
   mass.loft(octagon(x, z, r * 1.16), octagon(x, z, r * 0.83), base + 1.7 * r, base + 2.18 * r, lintel, { cap: true });
-  mass.loft(octagon(x, z, r * 0.85), octagon(x, z, 0.04), base + 2.18 * r, base + 6.4 * r, slate, { cap: true });
+  const shoulder = octagon(x, z, r * 0.85);
+  mass.loft(shoulder, octagon(x, z, 0.04), base + 2.18 * r, base + 6.4 * r, slate, { cap: true });
+  for (const [i, [u, v]] of shoulder.entries()) {
+    if (i % 2) continue;
+    mass.loft(rect(u, v, r * 0.13, r * 0.13), rect(x, z, 0.035, 0.035),
+      base + 2.18 * r, base + 6.66 * r, cornice, { cap: true });
+  }
 }
 
 // Freemason Street entrance. Carry the tall corner piers up past
@@ -79,13 +104,32 @@ function steeple(mass, bricks, ring) {
       band(0, w, y - 0.21, y + 0.12, 0.35, precast, -0.32);
       band(0, w, y + 0.12, y + 0.28, 0.47, lintel, -0.38);
     }
-    opening(mass, f, w / 2, 1.71, base + 1.37, crown - 3.84);
+    // Tall, closely spaced louvres sit behind the piers of the belfry.
+    for (const s of [-1, 1]) {
+      const x = w / 2 + s * 0.93;
+      opening(mass, f, x, 0.69, base + 1, crown - 2.17);
+      for (let y = base + 1.15; y < crown - 2.17; y += 0.43) {
+        band(x - 0.66, x + 0.66, y, y + 0.12, 0.17, bronze, 0.08);
+      }
+      const u = w / 2 + s * 2.18;
+      band(u - 0.28, u + 0.28, base + 0.31, crown + 0.14, 0.48, stone, -0.16);
+      pinnacle(mass, ...point(u, 0.18), crown, 0.58);
+    }
     for (const u of [0.63, w - 0.63]) band(u - 0.51, u + 0.51, eaves, crown + 0.73, 0.41, stone, -0.62);
     if (side !== 2) return;
     const mid = w / 2;
     const door = face(mass, ring[78], ring[79]);
-    opening(mass, door, door.length / 2, 1.93, 0.04, 4.28, true);
-    opening(mass, f, mid, 1.6, 7.29, 12.58);
+    opening(mass, door, door.length / 2, 1.93, 0.04, 5.36, true);
+    // Narrow recessed lights under the diamond continue the arch
+    // upwards between the two stepped piers.
+    for (const dx of [-0.76, 0, 0.76]) {
+      const u = mid + dx;
+      opening(mass, f, u, 0.27, 8.65, 11.35 + Math.abs(dx));
+    }
+    for (const dx of [-1.56, -1.18, 1.18, 1.56]) {
+      const u = mid + dx;
+      band(u - 0.11, u + 0.11, 7.78, 14.19 - Math.abs(dx), 0.2, cornice);
+    }
     for (const s of [-1, 1]) {
       const u = mid + s * 3.03;
       band(u - 0.58, u + 0.58, 0, 10.15, 1.34, stone, -0.5);
@@ -93,7 +137,7 @@ function steeple(mass, bricks, ring) {
         10.15, 11.24, precast, { cap: true });
       band(u - 0.48, u + 0.48, 10.9, base, 0.38, stone);
     }
-    diamond(mass, f, mid, 14, [[1.83, 0.26, cornice], [1.54, 0.29, slate], [0.89, 0.32, lintel]]);
+    diamond(mass, f, mid, 14.37, [[2.16, 0.36, precast], [1.8, 0.42, slate], [1.24, 0.47, lancet], [0.65, 0.53, cornice]]);
   });
   for (const a of [-1, 1]) for (const b of [-1, 1]) {
     pinnacle(mass, x + 3.83 * a, z + 3.83 * b, crown, 0.97);
@@ -101,44 +145,77 @@ function steeple(mass, bricks, ring) {
   const section = r => octagon(x, z, r);
   mass.loft(section(4.68), section(3.91), crown, crown + 2.4, slate);
   mass.loft(section(3.91), section(0.1), crown + 2.4, 54.1, slate, { cap: true });
+  for (const [u, v] of section(3.91)) {
+    mass.loft(rect(u, v, 0.075, 0.075), rect(x, z, 0.06, 0.06), crown + 2.4, 54.32, cornice);
+  }
   mass.block(rect(x, z, 0.1, 0.1), { base: 54, top: 56.15, tone: lintel, edges: false });
   mass.block(rect(x, z, 0.75, 0.1), { base: 55.29, top: 55.47, tone: lintel, edges: false });
 }
 
-// The two lower classroom wings flank an open court. Return the
-// dormers towards the roof ridge and terminate both gables on the east.
-function parish(mass, bricks, ring) {
-  for (const [end, outside, peak] of [[50, 49, 15.22], [64, 67, 16.36]]) {
+// The stepped shoulders of the parish hall rise through the eaves.
+// Keep the feet close to the wall beside the parking aisle.
+function buttress(mass, f, x, height, depth) {
+  const section = (r, d) => f.rect(x - r, x + r, d, -0.26);
+  f.band(x - 0.39, x + 0.39, 0, height - 0.51, depth, stone, -0.22);
+  mass.loft(section(0.43, depth + 0.06), section(0.31, 0.18), height - 0.51, height, precast, { cap: true });
+}
+
+function parish(mass, bricks, ring, shingles) {
+  for (const [end, outside, peak] of [[50, 49, 15.53], [64, 67, 15.16]]) {
+    const north = end === 50;
     const g = face(mass, ring[end], ring[end + 1]);
     const mid = g.length / 2;
-    gable(mass, g, mid, mid + 0.2, hall, peak, 20.3);
+    gable(mass, shingles, g, mid, mid + 0.24, hall, peak, north ? 20.3 : 21.85);
     for (const k of [-1, 0, 1]) {
       const x = mid + k * g.length * 0.31;
-      opening(mass, g, x, 0.9, 5.08, 7.4);
-      windowBay(g, x, 1.57, 1.3, 2.06, k + 2);
+      opening(mass, g, x, 0.82, 5.08, 7.4);
+      windowBay(g, x, 1.48, 1.24, 2.05, k + 2);
     }
+    for (const s of [-1, 1]) {
+      buttress(mass, g, mid + s * g.length * 0.155, peak - 2.15, 0.44);
+      buttress(mass, g, mid + s * (mid - 0.45), hall, 0.38);
+    }
+    diamond(mass, g, mid, peak - 3.18, [[1.21, 0.17, lintel], [0.93, 0.2, bronze], [0.62, 0.24, lancet]]);
     const f = face(mass, ring[outside], ring[outside + 1]);
     const pitch = f.length / 5;
-    // Recessed diamond beneath the coping at the end of each wing.
-    diamond(mass, g, mid, 11.47, [[1.26, 0.17, precast], [0.94, 0.2, slate]]);
+
     for (let j = 0; j < 5; j++) {
       const x = (j + 0.5) * pitch;
+      const dormer = north ? j > 0 && j < 4 : j === 2;
+      if (!dormer) f.band(j * pitch, (j + 1) * pitch, hall - 0.35, hall, 0.37, slate, -0.32);
+      if (j) buttress(mass, f, j * pitch, hall + 0.24, 0.55);
+      if (!north) {
+        // A long, lower elevation to Freemason, with a single cross
+        // gable framing the middle bay instead of another dormer row.
+        opening(mass, f, x, 1.01, 3.24, 7.5);
+        if (dormer) {
+          f.band(x - 1.73, x + 1.73, hall - 0.42, hall, 0.46, stone, -0.43);
+          gable(mass, shingles, f, x, 1.87, hall, 12.21, 4.63);
+          diamond(mass, f, x, 10.4, [[0.66, 0.19, lintel], [0.48, 0.22, lancet]]);
+        }
+        continue;
+      }
       opening(mass, f, x, 0.83, 5.2, 7.26);
       windowBay(f, x, 1.57, 1.24, 2.1, j);
-      if (j) {
-        const t = j * pitch;
-        f.band(t - 0.26, t + 0.26, 0, hall, 0.19, stone);
-        f.band(t - 0.31, t + 0.31, hall - 0.36, hall, 0.28, precast);
-      }
-      if (j === 0 || j === 4) continue;
-      f.band(x - 1.33, x + 1.33, hall - 0.08, hall + 1.57, 0.06, stone, -3.2);
-      gable(mass, f, x, 1.49, hall + 1.56, hall + 3.49, 4.96);
-      opening(mass, f, x, 0.61, hall + 0.18, hall + 1.52);
+      if (!dormer) continue;
+      f.band(x - 1.33, x + 1.33, hall - 0.41, hall + 1.57, 0.09, stone, -3.2);
+      gable(mass, shingles, f, x, 1.49, hall + 1.56, hall + 3.49, 4.3);
+      opening(mass, f, x, 0.61, hall + 0.12, hall + 1.52);
     }
   }
   const entry = face(mass, ring[47], ring[48]);
-  opening(mass, entry, entry.length / 2, 1.28, 0.05, 3.54, true);
-  entry.band(0.3, entry.length - 0.3, 4.31, 4.58, 3.56, bronze);
+  opening(mass, entry, entry.length / 2, 1.28, 0.05, 3.35, true);
+  // A bracketed steel canopy reaches over the drop-off. No columns
+  // on the through walk or in the drive.
+  const w = entry.length;
+  entry.band(0.28, w - 0.28, 5.34, 5.57, 5.67, slate);
+  entry.band(0.18, w - 0.18, 5.57, 5.67, 5.78, recess);
+  for (const u of [0.52, w - 0.52]) {
+    const beam = d => entry.rect(u - 0.11, u + 0.11, d, d - 0.34);
+    mass.loft(beam(0.27), beam(2.68), 3.27, 5.06, bronze);
+    entry.band(u - 0.13, u + 0.13, 5.04, 5.34, 5.64, bronze);
+    mass.loft(beam(4.89), beam(0.26), 5.66, 7.6, slate);
+  }
   for (const [a, b] of [[51, 60], [61, 62]]) {
     const wall = face(mass, ring[a], ring[b]);
     for (let j = 0; j < 4; j++) {
@@ -152,6 +229,11 @@ function parish(mass, bricks, ring) {
     const w = f.length;
     brickFace(bricks, f.point(0), f.point(w), 16.2, stone, hall, courses);
     if (i !== 2) opening(mass, f, w / 2, 0.77, 10.74, 13.51);
+    for (const u of [0.58, w - 0.58]) {
+      buttress(mass, f, u, hall, 0.48);
+      f.band(u - 0.36, u + 0.36, hall - 0.07, 17.51, 0.32, stone, -0.54);
+      f.band(u - 0.45, u + 0.45, 17.51, 17.72, 0.39, precast, -0.6);
+    }
     f.band(0, w, 15.87, 16.35, 0.21, precast, -0.41);
     for (let j = 0; j <= 4; j++) {
       const x = (w - 0.6) * j / 4;
@@ -162,7 +244,7 @@ function parish(mass, bricks, ring) {
 
 // Follow the mapped buttresses along Bank. The rear hall shares the
 // base of the sanctuary, but stops well short of the nave roof.
-export function addFreemason(mass, bricks, { ring }) {
+export function addFreemason(mass, bricks, { ring }, shingles) {
   mass.block(ring, { top: hall, tone: stone, roof: slate, edges: false });
   const nave = [...ring.slice(0, 42), [116.8, 223.22], ring[70]];
   mass.block(nave, { base: hall, top: eaves, tone: stone, roof: slate, edges: false });
@@ -179,12 +261,12 @@ export function addFreemason(mass, bricks, { ring }) {
     if (i >= 41) brickFace(bricks, f.point(0), f.point(f.length), eaves, stone, hall, courses);
   });
   const north = face(mass, [98.14, 222.94], [117.04, 222.94]);
-  gable(mass, north, 9.45, 9.45, eaves, 20.34, 35.82);
+  gable(mass, shingles, north, 9.45, 9.45, eaves, 20.34, 35.82);
   const south = face(mass, [117.04, 258.74], [98.14, 258.74]);
-  gable(mass, south, 9.45, 9.45, eaves, 20.34, 0.44);
+  gable(mass, shingles, south, 9.45, 9.45, eaves, 20.34, 0.44);
   for (const f of [north, south]) f.band(0, f.length, eaves - 0.32, eaves, 0.14, precast, -0.64);
   const porch = face(mass, [ring[42][0], ring[43][1]], [ring[44][0], ring[43][1]]);
-  gable(mass, porch, porch.length / 2, porch.length / 2 + 0.23, hall, 13.15, 6.52);
+  gable(mass, shingles, porch, porch.length / 2, porch.length / 2 + 0.23, hall, 13.15, 6.52);
   // Both halves of the mapped porch rake back slightly from its centre.
   porch.band(2.88, porch.length - 2.88, 0.03, hall, 0.005, stone, -0.32);
   const threshold = face(mass, porch.point(0, -0.092), porch.point(porch.length, -0.092));
@@ -200,7 +282,8 @@ export function addFreemason(mass, bricks, { ring }) {
     opening(mass, f, f.length / 2, 0.78, 10.24, 12.19);
   }
   const aisle = face(mass, ring[68], ring[69]);
-  gable(mass, aisle, aisle.length / 2, aisle.length / 2 + 0.17, hall, 13.33, 16.89);
+  gable(mass, shingles, aisle, aisle.length / 2, aisle.length / 2 + 0.17, hall, 13.33, 16.89);
+  diamond(mass, aisle, aisle.length / 2, hall + 1.22, [[1.03, 0.17, precast], [0.74, 0.21, lancet]]);
   for (const i of [7, 11, 15, 19, 23, 27, 31, 35]) {
     const f = face(mass, ring[i], ring[i + 1]);
     opening(mass, f, f.length / 2, Math.min(1.05, f.length * 0.34), 3.48, 10.65);
@@ -213,6 +296,6 @@ export function addFreemason(mass, bricks, { ring }) {
     pinnacle(mass, u, v, eaves, 0.78);
   }
   opening(mass, face(mass, ring[0], ring[1]), 2.87, 0.89, 0.08, 3.17, true);
-  parish(mass, bricks, ring);
+  parish(mass, bricks, ring, shingles);
   steeple(mass, bricks, ring);
 }

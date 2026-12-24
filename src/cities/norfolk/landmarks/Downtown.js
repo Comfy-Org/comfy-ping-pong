@@ -170,7 +170,7 @@ function freemasonHouses(mass, bricks, { ring, id }, [rear, entrances, depth, to
 }
 
 export function addDowntown(mass, b, bricks, glass, decks, shingles) {
-  if (b.id === 407403299) addFreemason(mass, bricks, b);
+  if (b.id === 407403299) addFreemason(mass, bricks, b, shingles);
   else if (b.id === 407401982) myersHouse(mass, bricks, glass, b);
   else if (b.id === 407402042) rescueMuseum(mass, bricks, glass, b);
   else if (b.id === 407401707) assembly(mass, bricks, b, glass);
