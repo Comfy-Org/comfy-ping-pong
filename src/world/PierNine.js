@@ -10,7 +10,7 @@ import { allowFootprint } from './WalkableFootprint.js';
 import { beam, bikeHoop, turned } from './WaterfrontFixtures.js';
 import { buildFreightBulkhead } from './PierBulkhead.js';
 
-const center=-429.78,face=6.79;
+const center=-429.78,face=6.79,wingSetback=.38;
 const faceAt=u=>face-(u-center)*.0216;
 const curbAt=u=>-3.74-(u+374)*.02;
 const westAt=u=>-42.88-(u+358.73)*.0195;
@@ -81,8 +81,60 @@ function pierNineStreetLamp(batch,wall,solid) {
   }
 }
 
+// Register the score lines and the wall shadows to the concrete itself.
+// A separate layer of strips breaks up at shallow angles along the walk.
+function apronShade(at,half,run){
+  const canvas=document.createElement('canvas');
+  canvas.width=2048;canvas.height=512;
+  const ctx=canvas.getContext('2d'),width=-389-end,depth=24;
+  ctx.fillStyle='white';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.setTransform(canvas.width/width,0,0,-canvas.height/depth,
+    -end*canvas.width/width,canvas.height*(1-4/depth));
+  const line=(a,b,size,tone)=>{
+    ctx.strokeStyle=tone;
+    ctx.lineWidth=size;
+    ctx.beginPath();
+    ctx.moveTo(...a);
+    ctx.lineTo(...b);
+    ctx.stroke();
+  };
+  const joint=(a,b)=>{
+    line(a,b,.075,'rgba(40,33,28,.18)');
+    line(a,b,.026,'#747474');
+  };
+  for(const side of [-1,1]){
+    const limit=side>0?-389:end;
+    for(let i=0;i<=(Math.abs(limit-center)-half)/3.05;i++){
+      const u=center+side*(half+i*3.05);
+      joint(at(u,i===0?run:0),[u,faceAt(u)+wingSetback]);
+    }
+    const u=center+side*half/3;
+    joint(at(u,run),[u,faceAt(u)]);
+  }
+  for(const d of [run,run+3.05,run+6.1])joint(at(end,d),at(-389,d));
+
+  // The stepped plinth and each recessed wing have different shadow lines.
+  const front=(x,d)=>[center+x,faceAt(center+x)-d];
+  for(const side of [-1,1]){
+    for(const [span,tone] of [[1.55,'rgba(25,23,21,.12)'],[.69,'rgba(25,23,21,.23)'],[.27,'rgba(25,23,21,.48)']]){
+      line(front(side*4.7,.27),front(side*10.55,.27),span,tone);
+      line(front(side*10.55,.22-wingSetback),front(side*24.56,.22-wingSetback),span,tone);
+      line(front(side*24.56,.22-wingSetback),front(side*24.56,-10.53),span,tone);
+    }
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  // SurfaceBatch supplies (world X, -world Z). Undo the pier rotation.
+  const [x,z]=xy([end,-4]),[a,b]=xy([end+1,-4]),c=a-x,s=b-z;
+  map.matrixAutoUpdate=false;
+  map.matrix.set(c/width,-s/width,-(x*c+z*s)/width,
+    s/depth,c/depth,(z*c-x*s)/depth,0,0,1);
+  map.anisotropy=8;
+  return map;
+}
+
 export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buildings,project,paving){
-  buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center,face,faceAt,number:9,halfWidth:24.34,rollerDoor:false});
+  buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center,face,faceAt,wingSetback,number:9,halfWidth:24.34,rollerDoor:false});
   const iron=solid('#535f60',.4),edge=solid('#9b9990'),joint=solid('#8a8981');
   const strip=(material,a,b,width,y)=>batch.strip(material,[xy(a),xy(b)],width,y);
   // The driveway lines up with the freight arch. Its flare and 1.85 m
@@ -100,6 +152,13 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   const ramp=apron.clone();
   ramp.color.set('#d4d1c8');
   const at=(u,d=0)=>[u,curbAt(u)+d];
+  apron.aoMap=apronShade(at,half,run);
+  // As on Pier 7, attenuate direct sunlight outside the shadow camera.
+  apron.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
+      `#include <aomap_fragment>
+       reflectedLight.directDiffuse *= mix(vec3(.29,.34,.43),vec3(1.),ambientOcclusion);`);
+  };
   const cut=[center+half,center-half],lip=cut.map(u=>at(u));
   const corners=[at(cut[0]+flare),at(cut[1]-flare)];
   const landing=cut.map(u=>at(u,run));
@@ -182,12 +241,36 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
       [-401.76,-18.57],[-401.39,-18.43],[-401.25,-18.08],[-401.25,-16.28],
       [-401.39,-15.93],[-401.76,-15.77],[-421,-15.28],[-440,-14.01],[end,-13.73]]
   ];
+  // Rivera's street elevation shows a broad pale curb framing darker
+  // setts. Turn the whole section around the noses, leaving the rail
+  // clearances and the north join fixed. Widths estimated from the palms.
   for(const rim of rims){
-    ground.floor(setts,rim.map(xy),.085);
-    for(let i=1;i<rim.length;i++){
-      const side=wall(xy(rim[i-1]),xy(rim[i]));
-      side.panel(edge,0,side.length,-.09,.048);
-      side.panel(concrete,0,side.length,.048,.085);
+    const normals=rim.slice(1).map(([u,v],i)=>{
+      const dx=u-rim[i][0],dz=v-rim[i][1],len=Math.hypot(dx,dz);
+      return [-dz/len,dx/len];
+    });
+    const sections=rim.map(([u,v],i)=>{
+      const a=normals[i-1]??normals[0],b=normals[i]??normals.at(-1);
+      const div=1+a[0]*b[0]+a[1]*b[1];
+      const du=u===end?0:(a[0]+b[0])/div,dv=(a[1]+b[1])/div;
+      return (d,h)=>{
+        const [x,z]=xy([u+du*d,v+dv*d]);
+        return [x,h,z];
+      };
+    });
+    ground.floor(setts,sections.map(p=>{
+      const [x,,z]=p(.29,.085);
+      return [x,z];
+    }),.085);
+    const profile=[[0,-.09],[0,.035],[.035,.076],[.075,.085],[.266,.085],[.29,.085]];
+    const finish=[edge,edge,concrete,concrete,joint];
+    for(let i=1;i<sections.length;i++){
+      const a=sections[i-1],b=sections[i];
+      for(let j=0;j<finish.length;j++){
+        const lo=profile[j],hi=profile[j+1];
+        const surface=j===0 ? batch : ground;
+        surface.quad(finish[j],a(...lo),b(...lo),b(...hi),a(...hi));
+      }
     }
   }
   // Join the Pier 15 and Broadway sections with one continuous pour.
@@ -213,25 +296,8 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
     for(let j=0;j<finishes.length;j++)
       (j<3 ? ground : batch).quad(finishes[j],a[j],b[j],b[j+1],a[j+1]);
   }
-  // Tie the two saw cuts at the ramp head into the full-width slabs.
-  // End the transverse joints on the slight skew of the facade.
-  const jointEnd=u=>[u,faceAt(u)];
-  for(const side of [-1,1]){
-    const limit=side>0?-389:end;
-    for(let i=0;i<=(Math.abs(limit-center)-half)/3.05;i++){
-      const u=center+side*(half+i*3.05);
-      const start=i===0?run:0;
-      strip(joint,at(u,start),jointEnd(u),.023,.057);
-    }
-    const u=center+side*half/3;
-    strip(joint,at(u,run),jointEnd(u),.023,.057);
-  }
+  // The last few joints are over Broadway's separate concrete surface.
   for(let u=-376;u>-389;u-=3.05)strip(joint,at(u),[u,faceAt(u)],.018,.059);
-  strip(joint,...landing,.036,.057);
-  for(const d of [run,run+3.05,run+6.1]){
-    for(const [a,b] of d===run?[[end,cut[1]],[cut[0],-389]]:[[end,-389]])
-      strip(joint,at(a,d),at(b,d),.022,.057);
-  }
   // Continue the neighbouring cycle lane through the mapped road width.
   const green=roads.clone(),paint=solid('#dedfd7');
   green.color.set('#97e6c2').multiplyScalar(1.55);
@@ -242,7 +308,18 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
     lane(paint,end,-401,d,.08,-.068);
     for(let u=-401;u<-389;u+=3)lane(paint,u+1.5,u+3,d,.08,-.068);
   }
-  for(let u=end+2;u+3<-389;u+=12)lane(paint,u,u+3,7.45,.12,-.074);
+  // Continue the Green Street dash spacing and taper the inland lanes
+  // between the sidewalk and the outer palm island. Division estimated
+  // from the three lanes on the Broadway approach.
+  const divider=(u,k)=>{
+    const sidewalk=westAt(u)+2.15;
+    const island=THREE.MathUtils.lerp(-27.80,-29.88,(u-end)/64);
+    return [u,THREE.MathUtils.lerp(sidewalk,island,k/3)];
+  };
+  for(let u=-459;u+3<-389;u+=12){
+    lane(paint,u,u+3,7.45,.12,-.074);
+    for(const k of [1,2])strip(paint,divider(u,k),divider(u+3,k),.12,-.074);
+  }
   for(const [u,v] of racks){
     for(const delta of [-.44,.44]){
       const w=wall(xy([u+delta,v]),xy([u+delta,v+1]));
