@@ -23,10 +23,23 @@ function post(iron, brass, end) {
     [lathe([[0.068, 0.137], [0.07, 0.142], [0.07, 0.154], [0.068, 0.159]]), brass],
     [lathe([[0.064, 0.952], [0.067, 0.956], [0.067, 0.974], [0.064, 0.978]]), brass],
   ];
+  // Taper the ribs with the shaft and tuck both ends into its shoulders.
+  // Only the terminal castings carry the heavier fluting.
+  if (end) {
+    for (let i = 0; i < 8; i++) {
+      const rib = new THREE.CylinderGeometry(0.006, 0.008, 0.631, 5, 1, true);
+      parts.push([rib.rotateX(-0.0066).translate(0, 0.526, 0.05).rotateY(i * Math.PI / 4), iron]);
+    }
+    parts.push([lathe([[0.053, 0.208], [0.061, 0.216], [0.061, 0.236], [0.051, 0.25]]), iron],
+      [lathe([[0.048, 0.801], [0.057, 0.813], [0.057, 0.833], [0.052, 0.849]]), iron]);
+  }
   // Four hex heads on the flange, inside the existing shoe radius.
   for (let j = 0; j < 4; j++) {
-    const bolt = new THREE.CylinderGeometry(0.01, 0.011, 0.015, 6);
-    parts.push([bolt.translate(0, 0.048, 0.074).rotateY((j + 0.5) * Math.PI / 2), brass]);
+    const angle = (j + 0.5) * Math.PI / 2;
+    const washer = new THREE.CylinderGeometry(0.012, 0.014, 0.005, 8);
+    const bolt = new THREE.CylinderGeometry(0.009, 0.01, 0.013, 6);
+    parts.push([washer.translate(0, 0.044, 0.075).rotateY(angle), iron],
+      [bolt.translate(0, 0.053, 0.075).rotateY(angle), brass]);
   }
   if (end) {
     parts.push(
@@ -37,6 +50,26 @@ function post(iron, brass, end) {
     );
   }
   return casting(parts);
+}
+
+// The two scrolls grow out of the bottom corners. Return each one
+// around a small brass button, leaving the central eye open to the street.
+function scroll(parts, side, iron, brass) {
+  const point = (x, y) => new THREE.Vector3(side * x, y, 0);
+  const path = new THREE.CurvePath();
+  // Keep the tangents continuous as the bend tightens towards the pin.
+  const toe = point(0.942, 0.211), inner = point(0.382, 0.54);
+  const crest = point(0.55, 0.69), outer = point(0.715, 0.534);
+  const heel = point(0.6, 0.42), tip = point(0.527, 0.518);
+  path.add(new THREE.CubicBezierCurve3(toe, point(0.741, 0.25), point(0.382, 0.365), inner));
+  path.add(new THREE.CubicBezierCurve3(inner, point(0.382, 0.637), point(0.447, 0.69), crest));
+  path.add(new THREE.CubicBezierCurve3(crest, point(0.65, 0.69), point(0.715, 0.621), outer));
+  path.add(new THREE.CubicBezierCurve3(outer, point(0.715, 0.464), point(0.661, 0.42), heel));
+  path.add(new THREE.CubicBezierCurve3(heel, point(0.543, 0.42), point(0.512, 0.471), tip));
+  const button = lathe([[0, -0.029], [0.026, -0.023], [0.033, -0.012],
+    [0.033, 0.012], [0.026, 0.023], [0, 0.029]]).rotateX(Math.PI / 2);
+  parts.push([new THREE.TubeGeometry(path, 44, 0.0155, 6), iron],
+    [button.translate(tip.x, tip.y, 0), brass]);
 }
 
 // A hollow iron eye with a rolled brass lining, identical on both faces.
@@ -58,6 +91,14 @@ function panel(iron, brass) {
       [0.098, -0.026], [0.103, -0.036], [0.122, -0.036], [0.131, -0.028]]), brass],
   ];
   for (const x of [-1, 1]) {
+    scroll(parts, x, iron, brass);
+    // Cast shoes tie the two rail ends and bowed braces into each post.
+    for (const [h, direction] of [[sill, 1], [head, -1]]) {
+      const shoe = new THREE.BoxGeometry(0.128, 0.074, 0.066);
+      const band = new THREE.BoxGeometry(0.016, 0.08, 0.07);
+      parts.push([shoe.translate(x * (half - 0.077), h + direction * 0.011, 0), iron],
+        [band.translate(x * (half - 0.127), h + direction * 0.011, 0), brass]);
+    }
     // Turn the sockets towards the centre and roll the lip onto the grip.
     const socket = profile => lathe(profile, 12).rotateZ(x * Math.PI / 2).translate(x * half, GRIP, 0);
     parts.push(
@@ -71,7 +112,24 @@ function panel(iron, brass) {
       parts.push([new THREE.TubeGeometry(bow, 6, 0.021, 6), iron]);
     }
   }
+  // A short turned saddle above the eye carries the centre of the grip.
+  parts.push([lathe([[0.042, head + 0.016], [0.042, 0.91], [0.021, 0.931],
+    [0.021, 0.98], [0.039, 0.996], [0.039, GRIP]]), iron],
+    [lathe([[0.021, 0.943], [0.028, 0.948], [0.028, 0.96], [0.021, 0.965]]), brass]);
   return casting(parts);
+}
+
+// The sill sits above the brick. Give it a soft, shallow shadow that
+// narrows into the darker contact patches under the bolted feet.
+function sillShade(shadows, x, z, turn) {
+  const end = BAY / 2 - FOOT;
+  const contour = w => {
+    const neck = 0.47 * w, shoulder = end - 0.21;
+    return [[-end, -neck], [-shoulder, -w], [shoulder, -w], [end, -neck],
+      [end, neck], [shoulder, w], [-shoulder, w], [-end, neck]];
+  };
+  shadows.patch(x, STREET, z, turn, [[contour(0.029), 0.29], [contour(0.084), 0.15],
+    [contour(0.21), 0]], 0.002);
 }
 
 export function buildWatersideRailings(shadows) {
@@ -86,13 +144,13 @@ export function buildWatersideRailings(shadows) {
       const [px, pz] = at(t);
       const end = i === 0 || i === bays;
       (end ? ends : posts).push([px, pz, turn]);
-      // A tight dark seat on the brick, with a wider falloff under the
-      // heavier end castings. Let each low rail fade into its two feet.
-      shadows.disc(px, STREET, pz, FOOT, end ? 0.255 : 0.19, 0.81, 12);
+      // Seat the flange on the paving, with a wider penumbra at each end.
+      shadows.disc(px, STREET, pz, FOOT, 0.052, 0.79, 16, 0.003);
+      shadows.disc(px, STREET, pz, FOOT, end ? 0.235 : 0.18, 0.45, 16, 0.002);
       if (i < bays) {
         const [cx, cz] = at(t + BAY / 2);
         panels.push([cx, cz, turn]);
-        shadows.pad(cx, STREET, cz, BAY - FOOT * 2, 0.049, turn, 0.19, 0.32);
+        sillShade(shadows, cx, cz, turn);
       }
     }
     // The verges are nearly north-south. One box covers a whole run,
