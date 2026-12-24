@@ -1,107 +1,141 @@
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, face, windowBay } from './StreetFront.js';
+import { roofSheets } from './parts.js';
+import { around, brickFace, face, lights } from './StreetFront.js';
 
-const { masonry, lintel, slate, precast, cornice, patina, bronze, shop, silver, lancet } = FRONTAGE;
+const { masonry, cornice, tires, slate, bronze, roofs, silver, windows, sky } = FRONTAGE;
+const pitch = 3.23, deck = 4 * pitch + 0.12;
 
-// The three long blocks have the same plan, with shallow entrance
-// recesses at the street and two projecting wings facing the courts.
-function portico(mass, f, x, width, metal) {
-  const { band, panel, rect } = f;
-  const l = x - 1.08, r = x + 1.08;
-  band(l, r, 0, 2.91, 0.09, bronze);
-  for (const side of [-1, 1]) {
-    const u = x + side * 0.5;
-    panel(u - 0.43, u + 0.43, 0.16, 2.38, lancet, 0.115, shop);
-    const pull = x + side * 0.17;
-    panel(pull - 0.033, pull + 0.033, 0.78, 1.41, silver, 0.16);
-    const t = x + side * 1.18;
-    band(t - 0.12, t + 0.12, 0, 2.94, 0.21, lintel);
-    band(t - 0.16, t + 0.16, 0, 0.36, 0.23, cornice);
-  }
-  panel(l + 0.07, r - 0.07, 2.48, 2.85, shop, 0.117);
-  const half = width / 2 - 0.09;
-  band(x - half, x + half, 2.94, 3.16, 1.72, lintel);
-  mass.loft(rect(x - half, x + half, 1.76, 0), rect(x - half + 0.59, x + half - 0.59, 0.18, 0),
-    3.16, 3.73, metal, { cap: true });
-}
-
-// Cross gables run back into the hip. The bargeboards stand clear of
-// the triangular infill, with narrow horizontal louvres at the centre.
-function gable(mass, { length: w, rect, band }, top, metal) {
-  const h = 2.46, x = w / 2;
-  mass.loft(rect(0, w, 0.19, -6.1), rect(x - 0.06, x + 0.06, 0.19, -6.1),
-    top, top + h, precast, { cap: true });
-  for (const side of [-1, 1]) {
-    const strip = (t, depth, back, r) => rect(x + t * side - r, x + t * side + r, depth, back);
-    mass.loft(strip(x + 0.26, 0.45, -6.28, 0.18), strip(0, 0.45, -6.28, 0.18),
-      top - 0.05, top + h + 0.18, metal, { cap: true, soffit: true });
-    mass.loft(strip(x + 0.24, 0.5, 0.29, 0.12), strip(0, 0.5, 0.29, 0.12),
-      top - 0.1, top + h + 0.09, lintel, { cap: true, soffit: true });
-  }
-  band(x - 0.6, x + 0.6, top + 0.36, top + 1.21, 0.26, lintel);
-  for (let j = 0; j < 4; j++) {
-    const y = top + 0.5 + 0.17 * j;
-    band(x - 0.49, x + 0.49, y, y + 0.102, 0.29, slate, 0.26);
-  }
-}
-
-// The central pairs of windows sit in pale, three-sided bays, carried
-// above the ground floor on a short splayed transition.
-function oriel(mass, f, x, top, metal) {
-  const plan = (d) => [f.point(x - 1.71, -0.1), f.point(x - 1.1, d),
-    f.point(x + 1.1, d), f.point(x + 1.71, -0.1)];
-  mass.loft(plan(0.23), plan(1.01), 3.15, 3.67, cornice, { soffit: true });
-  const ring = plan(0.96);
-  mass.block(ring, { base: 3.67, top: top - 0.62, tone: lintel });
-  around(mass, ring, (wall, i) => {
-    if (i === 3) return;
-    const { length: w, band } = wall;
-    for (const y of [4.14, 7.22]) {
-      windowBay(wall, w / 2, w - 0.32, y, 2.03, i, 0, i === 1 ? 2 : 1);
-      band(0, w, y - 0.35, y - 0.17, 0.16, precast);
+// The top pair of windows on the projecting wings have semicircular
+// heads. Sweep the dark frame and the fanlight from the same spring.
+function arch(mass, { rect }, x, y, r, depth) {
+  for (const inset of [0, 0.074]) {
+    const radius = r - inset;
+    const section = a => {
+      const half = Math.max(0.006, radius * Math.cos(a));
+      return rect(x - half, x + half, depth + (inset ? 0.087 : 0.062), depth);
+    };
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 12, b = (i + 1) * Math.PI / 12;
+      mass.loft(section(a), section(b), y + radius * Math.sin(a), y + radius * Math.sin(b),
+        inset ? sky : tires);
     }
-  });
-  mass.loft(plan(1.18), plan(0.14), top - 0.62, top - 0.09, metal, { cap: true, soffit: true });
+  }
 }
 
-export function stPaulsCourt(mass, bricks, { ring, id }) {
-  const top = id === 407402136 ? 10.23 : 10.06;
-  const tone = id === 407402128 ? masonry[0] : masonry[2];
-  const metal = id === 407402105 ? patina : slate;
-  brickBlock(mass, bricks, ring, top, tone);
-  around(mass, ring, (f, i) => {
-    const { length: w, band } = f;
-    band(0, w, top - 0.34, top, 0.37, lintel, -0.16);
-    if (w < 1.5) return;
-    band(0, w, 0, 0.56, 0.13, precast);
-    band(0, w, 3.28, 3.46, 0.2, cornice);
-    const door = i === 3 || i === 7;
-    if (door) portico(mass, f, w / 2, w, metal);
-    const n = i === 5 ? 4 : Math.max(1, Math.round(w / 3.15));
-    const dx = w / n;
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * dx;
-      const bay = i === 5 && (j === 0 || j === n - 1);
-      if (bay) oriel(mass, f, x, top, metal);
-      for (let k = door ? 1 : 0; k < (bay ? 1 : 3); k++) {
-        const y = 0.92 + k * 3.09;
-        const b = Math.min(dx * 0.59, 1.87);
-        windowBay(f, x, b, y, 1.97, i * 3 + j + k, 0, b > 1.52 ? 2 : 1);
-        band(x - b / 2 - 0.13, x + b / 2 + 0.13, y + 1.97, y + 2.18, 0.17, precast);
-        if (i === 1 || i === 9 || i === 13 || i === 17) {
-          band(x - 0.14, x + 0.14, y + 1.91, y + 2.28, 0.21, lintel);
+function opening(mass, glass, f, x, floor, seed, round) {
+  const out = floor ? 0 : 0.074;
+  const sill = floor * pitch + 0.72;
+  const head = sill + (round ? 1.54 : 1.97);
+  const r = 0.57;
+  f.panel(x - r, x + r, sill, head, tires, out + 0.055);
+  for (const [a, b] of [[sill + 0.075, sill + 0.67], [sill + 0.73, head - 0.075]]) {
+    glass.panel(f.point(x - r + 0.067), f.point(x + r - 0.067), a, b,
+      windows[seed % 3], out + 0.079, a > sill + 0.5 ? sky : windows[3]);
+  }
+  if (round) arch(mass, f, x, head, r, out);
+  f.band(x - r - 0.07, x + r + 0.07, sill - 0.095, sill, out + 0.16, masonry[2]);
+}
+
+// Each recessed bay carries two independent stacks. The rails return
+// against the brick, leaving a narrow slot between adjacent decks.
+function galleries(mass, glass, f) {
+  const pitchX = f.length / 2;
+  for (let k = 0; k < 4; k++) {
+    const y = 0.19 + pitch * k;
+    for (let j = 0; j < 2; j++) {
+      const x = pitchX * (j + 0.5);
+      lights(glass, f, x - 1.02, x + 1.02, y, y + 2.48, 3, tires, j + k);
+      f.band(x - 1.08, x + 1.08, y + 2.48, y + 2.63, 0.115, masonry[2]);
+      if (!k) continue;
+      const l = x - pitchX * 0.46, r = x + pitchX * 0.46;
+      const depth = 1.56;
+      f.band(l - 0.04, r + 0.04, y - 0.24, y - 0.07, depth + 0.07, tires);
+      f.band(l, r, y - 0.07, y, depth + 0.03, cornice);
+      const rail = (a, b) => {
+        const { length: w, band, panel } = face(mass, a, b);
+        band(0, w, y + 0.99, y + 1.07, 0.042, tires, -0.042);
+        band(0, w, y + 0.09, y + 0.15, 0.03, slate, -0.03);
+        const n = Math.ceil(w / 0.14);
+        for (let i = 1; i < n; i++) {
+          const t = w * i / n;
+          panel(t - 0.018, t + 0.018, y + 0.15, y + 0.99, tires, 0);
         }
+      };
+      rail(f.point(l, depth), f.point(r, depth));
+      for (const u of [l, r]) {
+        f.band(u - 0.043, u + 0.043, y, y + 1.07, depth + 0.043, tires, depth - 0.043);
+        rail(f.point(u, 0), f.point(u, depth));
       }
     }
-    if (i === 1 || i === 9 || i === 13 || i === 17) gable(mass, f, top, metal);
+  }
+}
+
+// Continue the bond across the low roof wall. The taller parapets
+// turn the corners and step back to a common recessed membrane.
+function parapet(bricks, f, height, tone) {
+  const { length: w, band, point } = f;
+  band(0, w, deck, height, 0, tone, -0.36);
+  brickFace(bricks, point(0), point(w), height, tone, deck, { rise: deck });
+  band(-0.035, w + 0.035, height, height + 0.095, 0.074, slate, -0.39);
+}
+
+export function stPaulsCourt(mass, bricks, glass, decks, { ring, id }) {
+  const tone = id === 407402136 ? masonry[2] : masonry[0];
+  mass.block(ring, { top: deck, tone, roof: roofs[1], edges: false });
+  roofSheets(decks, ring, deck + 0.026, 5);
+  around(mass, ring, (f, i) => {
+    const { length: w, band, point } = f;
+    const wing = [1, 5, 9, 13, 17].includes(i);
+    const gallery = i === 3 || i === 7;
+    brickFace(bricks, point(0), point(w), deck, tone, 0, { scale: 1 });
+    parapet(bricks, f, deck + (wing ? 1.08 : 0.54), tone);
+    if (w < 1.4) return;
+    // The base is a warmer, channelled plinth. Keep it behind the
+    // low glazing and cut it off entirely at the balcony doors.
+    if (!gallery) {
+      for (let j = 0; j < 6; j++) {
+        const y = j * 0.53;
+        band(0, w, y, y + 0.505, 0.084, masonry[1]);
+      }
+    }
+    band(0, w, 3.17, 3.3, 0.126, masonry[2]);
+    if (gallery) {
+      galleries(mass, glass, f);
+      return;
+    }
+    if (wing) {
+      band(0, w, deck + 0.65, deck + 0.78, 0.092, masonry[2]);
+      band(0, w, deck + 0.78, deck + 0.89, 0.14, tone);
+    }
+    const entry = i === 5 || i === 15;
+    if (entry) {
+      const x = w / 2;
+      const porch = face(mass, point(x - 1.81, 0.107), point(x + 1.81, 0.107));
+      lights(glass, porch, 0, porch.length, 0.08, 2.82, 4, tires, i);
+      porch.band(0.9, 2.72, 0.09, 2.42, 0.09, bronze);
+      for (const u of [1.36, 2.26]) {
+        glass.panel(porch.point(u - 0.34), porch.point(u + 0.34), 0.54, 2.31, windows[2], 0.109, silver);
+      }
+      porch.band(1.78, 1.84, 0.09, 2.42, 0.115, tires);
+      porch.band(-0.27, 3.89, 2.82, 2.98, 1.38, tires);
+      const strip = (l, r) => porch.rect(l, r, 1.36, -0.12);
+      mass.loft(strip(-0.27, 3.89), strip(0.18, 3.44), 2.98, 3.2, slate, { cap: true });
+      mass.loft(strip(0.18, 3.44), strip(0.72, 2.9), 3.2, 3.29, slate, { cap: true });
+    }
+    const count = entry ? (i === 5 ? 6 : 8) : Math.max(1, Math.round(w / 2.69));
+    for (let j = 0; j < count; j++) {
+      const x = w * (j + 0.5) / count;
+      const start = entry && Math.abs(x - w / 2) < 2 ? 1 : 0;
+      for (let k = start; k < 4; k++) opening(mass, glass, f, x, k, i + j + k, wing && k === 3);
+    }
   });
-  const { rect, band, length: w } = face(mass, ring[1], ring[10]);
-  const eaves = rect(-0.42, w + 0.42, 0.43, -16.42);
-  mass.block(eaves, { base: top - 0.14, top, tone: lintel, soffit: true, edges: false });
-  mass.loft(eaves, rect(5.85, w - 5.85, -7.87, -8.14), top, top + 3.58, metal, { cap: true });
-  band(5.74, w - 5.74, top + 3.58, top + 3.72, -7.82, metal, -8.19);
-  for (const x of [9, w - 9]) {
-    band(x - 0.74, x + 0.74, top, top + 4.12, -6.06, tone, -7.23);
-    band(x - 0.86, x + 0.86, top + 4.12, top + 4.39, -5.95, cornice, -7.34);
+
+  // Set the stair heads behind the parapets, above the two return wings.
+  const front = face(mass, ring[1], ring[10]);
+  for (const x of [5.4, front.length - 5.4]) {
+    const stair = front.rect(x - 2.15, x + 2.15, -9.2, -13.38);
+    mass.block(stair, { base: deck, top: deck + 1.67, tone, edges: false });
+    around(mass, stair, f => brickFace(bricks, f.point(0), f.point(f.length), deck + 1.67, tone, deck));
+    front.band(x - 2.25, x + 2.25, deck + 1.67, deck + 1.81, -9.1, slate, -13.48);
   }
 }
