@@ -645,7 +645,9 @@ export function boulevards(plan, plaza) {
           const run = [at(start, 0), at(i * length / n, 0)];
           if (asphalt) bars.stripes(run, road.width);
           else {
-            walks.ribbon(run, road.width, false);
+            // The stair-side Bute landing in PlazaApproach fans to the
+            // surveyed curb. A square-ended ribbon projects into the road.
+            if (road.id !== 1324738440 || i !== n) walks.ribbon(run, road.width, false);
             const span = i * length / n - start;
             if (eastCrossings.has(road.id)) eastRamps.push({ id: road.id, run, width: road.width, first: start === 0, last: i === n });
             if ((start === 0 || i === n) && span > 1.3 && span < length && downtownCrossings.has(road.id)) {

@@ -68,6 +68,15 @@ export function sidewalkCurb(mass, stations, width, lowerStart = true, lowerEnd 
   }
 }
 
+// Monticello side of the plaza, in order from the arena to Charlotte.
+function terraceCurb(edge) {
+  return edge.map(([x, z], i) => {
+    const [a, b] = edge[Math.max(0, i - 1)], [u, v] = edge[Math.min(i + 1, edge.length - 1)];
+    const length = Math.hypot(u - a, v - b);
+    return d => [x + (b - v) * (0.15 - d) / length, z + (u - a) * (0.15 - d) / length];
+  });
+}
+
 function monticello({ brick, white, yellow, borders, walks }, kerbs, road, mass) {
   const west = [[-107.86, 69.42], [-105.2, 78], [-102.6, 90], [-101.55, 99],
     [-101.72, 101.3], [-102.5, 103.3], [-104.1, 105.1], [-106.94, 106.2]];
@@ -85,11 +94,7 @@ function monticello({ brick, white, yellow, borders, walks }, kerbs, road, mass)
   kerbs.ribbon(west, 0.66, false);
   kerbs.ribbon(east, 0.66, false);
   curb(west.slice(0, 3), kerbs, mass);
-  const stations = east.slice(0, 4).map(([x, z], i) => {
-    const [a, b] = east[Math.max(0, i - 1)], [u, v] = east[i + 1];
-    const length = Math.hypot(u - a, v - b);
-    return d => [x + (b - v) * (0.15 - d) / length, z + (u - a) * (0.15 - d) / length];
-  });
+  const stations = terraceCurb(east).slice(0, 4);
   sidewalkCurb(mass, stations, 0.3, false, true);
   borders.push({ stations, width: 0.3 });
   // Carry the paving out to the actual curve between the brick
@@ -130,9 +135,27 @@ function monticello({ brick, white, yellow, borders, walks }, kerbs, road, mass)
 
 // Bute meets the grand stair obliquely. Follow the fan of the
 // five-lane road, leaving both ends of the marked crossing flush.
-function buteLanding({ brick, walks }, kerbs, road, mass) {
-  curb([[-94.26, 45.43], [-93.8, 48], [-92.85, 53.31]], kerbs, mass);
-  curb([[-91.64, 60.8], [-90.68, 65.86]], kerbs, mass);
+function buteLanding({ brick, walks, borders, landings }, kerbs, road, mass) {
+  const approach = [[-94.26, 45.43], [-93.8, 48], [-92.85, 53.31], [-92.56, 55.08],
+    [-91.79, 59.91], [-91.64, 60.8], [-90.68, 65.86]];
+  const bank = terraceCurb(approach);
+  kerbs.ribbon(approach, 0.66, false);
+  // Drop both ends towards the zebra. Return the clay soldier courses
+  // along the backs of the new units, clear of the flush granite sill.
+  for (const [stations, before] of [[bank.slice(0, 4), true], [bank.slice(4), false]]) {
+    sidewalkCurb(mass, stations, 0.3, !before, before);
+    borders.push({ stations, width: 0.3 });
+  }
+  // Cut the first row at the bend in the through walk. Splay the outer
+  // row to the road so the flags stay inside the lowered opening.
+  const [x0, z0] = approach[3], [x1, z1] = approach[4];
+  const length = 3.48;
+  landings.push({ length, width: 3.6, at(t, d) {
+    const x = -88.68 + (d < 0 ? 0.174 : 0.234) * d;
+    const u = t / length;
+    const lip = (x0 + x1) / 2 + (x1 - x0) * d / (z1 - z0);
+    return [x + (lip - x) * u, 57.37 + ((z0 + z1) / 2 - 57.37) * u + d];
+  } });
   curb([[-109.53, 62.1], [-107.86, 69.42]], kerbs, mass);
   // The six-metre service aisle and Bute share a flared mouth. The
   // walk covers the inside edge at the brick return of 500 Granby.

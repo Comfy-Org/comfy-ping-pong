@@ -3,7 +3,7 @@ import { within, strips } from '../plan.js';
 import { Flat } from '../geometry.js';
 import { concrete, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, planterFinish, PAVER } from '../materials.js';
 import { cheekStones, parapet } from './PlazaStone.js';
-import { grandStair, grandLanding, stoneLanding, stairSlab, charlotteStair, charlotteWall } from './PlazaSteps.js';
+import { grandStair, entranceStep, footCourse, stoneLanding, stairSlab, charlotteStair, charlotteWall } from './PlazaSteps.js';
 import { exhibition } from './ExhibitionCanopy.js';
 import { garageDrop, garagePortal, garageWall } from './ScopeGarage.js';
 import { northWall } from './NorthPlaza.js';
@@ -58,8 +58,11 @@ function stairs(f, parts, shadows) {
     const back = start ? start - 0.024 : f.charlotte ? -1.45 : -0.25;
     const level = start ? y : 0.006;
     const front = landing ? end - run : back;
-    if (landing && (f.grand || f.charlotte)) grandLanding(f, parts, back, front, level);
-    else if (landing && f.north) stoneLanding(f, parts.flags, back, front, level);
+    if (f.grand || f.charlotte) {
+      entranceStep(f, parts, back, front, end, level, y, RISE);
+      continue;
+    }
+    if (landing && f.north) stoneLanding(f, parts.flags, back, front, level);
     else if (landing) {
       const depth = front - back;
       const border = PAVER;
@@ -148,6 +151,7 @@ export function buildPodium(plaza, paths, hall, shadows) {
   const rails = new Parts(), walls = new Parts(), cap = new Parts(), stair = new Parts();
   const brick = new Parts(), trim = new Parts(), stone = new Parts();
   const parts = { rails, walls, cap, stair, brick, trim, stone, flags: new Parts(), border: new Parts() };
+  const terraceWalk = paths.find(p => p.id === 400696218);
   const charlotteWidths = new Map([[400696221, 20], [400696222, 15], [400696223, 15]]);
   const onRim = (p) => plaza.ring.some(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 0.2);
   for (const path of paths) {
@@ -178,7 +182,8 @@ export function buildPodium(plaza, paths, hall, shadows) {
   for (const f of flights) {
     const { width } = f;
     stairs(f, parts, shadows);
-    if (f.charlotte) charlotteStair(f, parts, shadows, colliders, STREET);
+    if (f.grand || f.charlotte) footCourse(f, terraceWalk, parts.flags, STREET);
+    if (f.charlotte) charlotteStair(f, parts, shadows, colliders);
     if (f.grand) grandStair(f, parts, group, shadows, colliders, STREET);
     for (const side of [-1, 1]) {
       const offset = side * (width / 2 + 0.22);

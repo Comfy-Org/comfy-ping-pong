@@ -1,7 +1,6 @@
 import * as THREE from 'three';
-import { hedge, planterFinish, FRONTAGE, flagColors, leafTints, PAVER } from '../materials.js';
+import { hedge, planterFinish, FRONTAGE, flagColors, leafTints } from '../materials.js';
 import { tinted, tuft } from '../props/MonticelloPlanters.js';
-import { Flat } from '../geometry.js';
 import { strips } from '../plan.js';
 import { Parts, casting } from './parts.js';
 
@@ -48,42 +47,60 @@ export function stairSlab(back, end, level, y, rise, width, returns = false) {
 
 // Align the slab grid with the steps. The long joints continue across
 // every change in level and the expansion bands take the rail sockets.
-export function stoneLanding(f, flags, back, front, level) {
+export function stoneLanding(f, flags, back, front, level, width = f.width, axis = 0) {
   const depth = front - back;
-  const g = new THREE.PlaneGeometry(f.width, depth).rotateX(-Math.PI / 2);
+  const g = new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
   const { uv } = g.attributes;
   for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, f.width / 2.5 * uv.getX(i), Math.round(depth / 1.25) * 0.5 * uv.getY(i));
+    uv.setXY(i, Math.round(width / 1.25) * 0.5 * uv.getX(i), Math.round(depth / 1.25) * 0.5 * uv.getY(i));
   }
-  const [x, z] = f.at((front + back) / 2);
+  const [x, z] = f.at((front + back) / 2, axis);
   flags.add(g, x, level, z, f.turn);
 }
 
-// Three brick fields set flush into a stone frame. Carry the joints
-// under the rails to the bottom, then fan out towards the Bute walk.
-// Cut the paving out of the frame so the two surfaces meet edge to edge.
-export function grandLanding(f, { flags, brick }, back, front, level, flare = 0) {
-  const half = f.width / 2, rail = f.charlotte ? 5.18 : half / 2;
-  const outline = (l, r, inset, spread) => [
-    f.at(back + inset, l), f.at(back + inset, r),
-    f.at(front - inset, r + spread), f.at(front - inset, l - spread),
-  ];
-  const edge = f.charlotte ? 1.5 * PAVER : 2 * PAVER;
-  const fields = [
-    outline(-half + edge, -rail - edge, edge, 0),
-    outline(-rail + edge, rail - edge, edge, 0),
-    outline(rail + edge, half - edge, edge, 0),
-  ];
-  const pavers = new Flat();
-  for (const field of fields) pavers.shape(field);
-  brick.add(pavers.geometry(16 * PAVER), 0, level, 0);
-  const frame = new Flat().shape(outline(-half, half, 0, flare), fields).geometry();
-  const { position, uv } = frame.attributes;
-  for (let i = 0; i < position.count; i++) {
-    const dx = position.getX(i) - f.top[0], dz = position.getZ(i) - f.top[1];
-    uv.setXY(i, (dx * f.v - dz * f.u) / 2.5, (dx * f.u + dz * f.v - back) / 2.5);
+// Continue the granite rail beds over the nosings, through the level
+// terraces and down to the last riser. Cut the pale flags to whole
+// courses in each aisle, with the same joints as the folded treads.
+function railAxis(f) {
+  return f.charlotte ? 5.18 : f.width / 4;
+}
+
+export function entranceStep(f, parts, back, front, end, level, y, rise) {
+  const rail = railAxis(f), bed = f.charlotte ? 0.24 : 0.18;
+  const cuts = [-f.width / 2, -rail - bed, -rail + bed, rail - bed, rail + bed, f.width / 2];
+  for (let i = 1; i < cuts.length; i++) {
+    const width = cuts[i] - cuts[i - 1], axis = cuts[i] - width / 2;
+    const granite = i % 2 === 0;
+    const [x, z] = f.at(0, axis);
+    const slab = stairSlab(front, end, level, y, rise, width);
+    (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
+    if (front > back) stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
-  flags.add(frame, 0, level, 0);
+}
+
+// Cut one last course against the actual walk. Its edge changes bearing
+// partway across the stair, particularly at Bute. Work in stair coordinates
+// so each side joint runs square from the riser to the clay border.
+export function footCourse(f, walk, flags, street) {
+  const bank = (f.grand ? walk.pts.slice(5, 10) : walk.pts.slice(14, 22)).map(([x, z]) => {
+    const dx = x - f.top[0], dz = z - f.top[1];
+    return [dx * f.v - dz * f.u, dx * f.u + dz * f.v];
+  });
+  const width = f.width + 0.88, n = Math.round(width / 1.25);
+  const field = new THREE.PlaneGeometry(width, 1, n).rotateX(-Math.PI / 2);
+  const { position, uv } = field.attributes;
+  for (let i = 0; i <= n; i++) {
+    const x = position.getX(i);
+    const j = bank.findIndex(([u]) => u > x);
+    const [a, h] = bank[j - 1], [b, k] = bank[j];
+    const slope = (k - h) / (b - a);
+    const edge = h + (x - a) * slope - walk.width / 2 * Math.hypot(1, slope);
+    position.setZ(i, f.end - 0.024);
+    position.setZ(i + n + 1, edge);
+    uv.setXY(i, i / 2, 0.5);
+    uv.setXY(i + n + 1, i / 2, 0);
+  }
+  flags.add(field, f.top[0], street + 0.004, f.top[1], f.turn);
 }
 
 function barrier(f, colliders, name, a, b, offset, half) {
@@ -170,12 +187,12 @@ function planting(f, side, offset, a, b, rim, { garden, shrubs }, shadows) {
     for (const row of [-1, 1]) {
       const seed = a + j * 13.7 + row * 5 + side;
       const t = a + 0.62 + (j + 0.5) * pitch + 0.084 * row;
-      const [x, z] = f.at(t, offset + row * side * 0.53);
+      const [x, z] = f.at(t, offset + row * side * 0.36);
       const h = (row === 1 ? 0.57 : 0.345) + 0.065 * Math.cos(seed);
-      const mound = new THREE.IcosahedronGeometry(1, 1).scale(0.68, h, pitch * 0.71);
+      const mound = new THREE.IcosahedronGeometry(1, 1).scale(0.51, h, pitch * 0.71);
       shrubs.add(mound, x, y + h * 0.43, z, f.turn + Math.cos(seed) * 0.18);
       shadows.pad(x, y - 0.013, z, 0.89, pitch * 0.8, f.turn, 0.47, 0.58);
-      const [u, v] = f.at(t + pitch * 0.21, offset + row * side * 0.89);
+      const [u, v] = f.at(t + pitch * 0.21, offset + row * side * 0.62);
       const lobe = new THREE.IcosahedronGeometry(1, 0).scale(0.44, h * 0.68, 0.48);
       garden.add(tinted(lobe, leafTints[j % 3]), u, y + h * 0.58, v, seed);
     }
@@ -184,13 +201,13 @@ function planting(f, side, offset, a, b, rim, { garden, shrubs }, shadows) {
     const run = Math.round((len - 1.15) / 0.49);
     for (let j = 0; j < run; j++) {
       const t = a + 0.58 + (j + 0.5) * (len - 1.16) / run;
-      const [x, z] = f.at(t, offset + sign * 1.42);
+      const [x, z] = f.at(t, offset + sign * 0.99);
       shadows.disc(x, y, z, 0.09, 0.243, 0.51, 8, 0.011);
       const flower = j % 3 === 1 ? null : flagColors[j < run / 2 ? 4 : 3];
       tuft(garden, x, y, z, flower ? 0.276 : 0.36, t * 3.78, flower);
     }
     for (let j = -3; j <= 3; j++) {
-      const [x, z] = f.at(sign < 0 ? a + 0.59 : b - 0.59, offset + j * 0.41);
+      const [x, z] = f.at(sign < 0 ? a + 0.59 : b - 0.59, offset + j * 0.3);
       shadows.disc(x, y, z, 0.09, 0.24, 0.51, 8, 0.011);
       tuft(garden, x, y, z, j % 2 ? 0.31 : 0.35, j * 4.7 + a, j % 2 ? flagColors[3] : flagColors[4]);
     }
@@ -201,21 +218,34 @@ function planting(f, side, offset, a, b, rim, { garden, shrubs }, shadows) {
 // stair. Each return drops at the nose of the next terrace.
 function wing(f, side, parts, colliders, shadows, street) {
   const { trim, stone, cap, walls, garden } = parts;
-  const width = 4.1, offset = side * (f.width / 2 + 0.44 + width / 2);
+  const span = 4.1, width = 3.16;
+  const centre = side * (f.width / 2 + 0.44 + span / 2);
+  const offset = centre - side * 0.25;
   const levels = f.steps.filter(s => s.landing);
   const last = f.end - 0.86;
-  barrier(f, colliders, 'planter', 0.5, last, offset, width / 2);
+  barrier(f, colliders, 'planter', 0.5, last, centre, span / 2);
   levels.forEach(({ start, y }, i) => {
     const a = i ? start : 0.5, b = levels[i + 1]?.start ?? last;
     const [x, z] = f.at((a + b) / 2, offset);
     const len = b - a, rim = y + 0.54;
     const box = (batch, w, d, bottom, top) => batch.box(w, top - bottom, d, x, bottom, z, f.turn);
-    box(trim, width - 0.21, len - 0.14, street, street + 0.16);
-    box(stone, width - 0.076, len - 0.06, street + 0.16, street + 0.234);
-    // Batter the ribbed precast sides out towards the coping. Keep
-    // the foot and the entire overhang within the planted strip.
+    // A broad stepped stone base returns round the street end of
+    // each narrower trough. Set the trough back to expose the sill.
+    const [px, pz] = f.at((a + b) / 2, centre);
+    const sill = rim - 0.64;
+    const base = (batch, sections) => batch.add(casting(sections, 0.17), px, 0, pz, f.turn);
+    base(trim, [[street, span - 0.27, len - 0.25, 0, 0],
+      [street + 0.11, span - 0.27, len - 0.25, 0, 0]]);
+    base(stone, [[street + 0.11, span - 0.23, len - 0.21, 0, 0],
+      [sill - 0.14, span - 0.11, len - 0.1, 0, 0]]);
+    base(cap, [[sill - 0.14, span - 0.08, len - 0.08, 0, 0],
+      [sill - 0.11, span, len - 0.02, 0, 0],
+      [sill - 0.025, span, len - 0.02, 0, 0],
+      [sill, span - 0.05, len - 0.07, 0, 0]]);
+    // Splay each fluted face from a recessed granite foot.
+    box(trim, width - 0.49, len - 0.55, sill, sill + 0.065);
     const fascia = casting([
-      [street + 0.234, width - 0.52, len - 0.42, 0, 0, 0, 0.43],
+      [sill + 0.065, width - 0.46, len - 0.53, 0, 0, 0, 0.43],
       [rim - 0.32, width - 0.13, len - 0.09, 0, 0, 0, 0.19],
       [rim - 0.22, width - 0.13, len - 0.09, 0, 0, 0, 0.09],
     ]);
@@ -230,8 +260,8 @@ function wing(f, side, parts, colliders, shadows, street) {
     coping(cap, f, (a + b) / 2, offset, width, len, rim);
     const soil = new THREE.BoxGeometry(width - 0.56, 0.029, len - 0.56);
     garden.add(tinted(soil, FRONTAGE.bronze), x, rim - 0.0765, z, f.turn);
-    shadows.pad(x, street, z, width - 0.21, len - 0.14, f.turn, 0.16, 0.84);
-    shadows.pad(x, street, z, width - 0.09, len, f.turn, 0.72, 0.37);
+    shadows.pad(px, street, pz, span - 0.27, len - 0.25, f.turn, 0.16, 0.84);
+    shadows.pad(px, street, pz, span - 0.09, len, f.turn, 0.72, 0.37);
     planting(f, side, offset, a, b, rim, parts, shadows);
   });
 }
@@ -285,18 +315,14 @@ export function charlotteWall(parts, point, first, length, turn, street, shadows
 }
 
 export function grandStair(f, parts, group, shadows, colliders, street) {
-  grandLanding(f, parts, f.end - 0.024, f.end + 4.8, street + 0.006, 1.14);
   const garden = new Parts(), shrubs = new Parts();
   for (const side of [-1, 1]) {
-    divider(f, side * f.width / 4, parts, shadows, colliders);
+    divider(f, side * railAxis(f), parts, shadows, colliders);
     wing(f, side, { ...parts, garden, shrubs }, colliders, shadows, street);
   }
   group.add(garden.mesh(planterFinish(), 'Monticello planting borders'), shrubs.mesh(hedge(), 'Stepped entrance hedges'));
 }
 
-// Continue the three aisles to the street. The stone shoulders flare
-// across the flat walk and stop just inside the granite gutter.
-export function charlotteStair(f, parts, shadows, colliders, street) {
-  grandLanding(f, parts, f.end - 0.024, f.end + 4.14, street + 0.006, 1.36);
-  for (const side of [-1, 1]) divider(f, side * 5.18, parts, shadows, colliders);
+export function charlotteStair(f, parts, shadows, colliders) {
+  for (const side of [-1, 1]) divider(f, side * railAxis(f), parts, shadows, colliders);
 }

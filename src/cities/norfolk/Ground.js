@@ -613,7 +613,7 @@ export class Ground {
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);
     if (benches.length) this.group.add(buildChryslerBenches(benches, shadows));
     if (this.gardens) {
-      this._lay(this.gardens.lawns, surface.lawn(), 'Monticello lawns');
+      this._lay(this.gardens.lawns, surface.greenTurf(), 'Monticello lawns', 8);
       this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0);
       const { brick, slabs, seams } = this.gardens.paving;
       this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0);
