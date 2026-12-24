@@ -482,7 +482,7 @@ export class Ground {
         martin(mass, streetBrick, towerPanes, b, shadows);
         continue;
       }
-      const street = addBoush(mass, b, streetBrick, towerPanes, roofDecks) ||
+      const street = addBoush(mass, b, streetBrick, eastSurfaces) ||
         northEdge(mass, streetBrick, roofDecks, b) ||
         southEdge(mass, streetBrick, roofDecks, b, granby) ||
         addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks) ||
