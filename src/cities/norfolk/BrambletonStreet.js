@@ -329,13 +329,42 @@ function hotelCourt(roads, { grass, walks, brick }, kerbs, asphalt, mass) {
   const centre = arc(radius - 2.31, 0, 2 * Math.PI, 64).slice(0, -1);
   grass.shape(centre);
   curb([...centre, centre[0]], kerbs, mass);
-  const apron = arc(radius + 2.36, -0.18, 3.46, 40);
-  kerbs.ribbon(apron, 0.6, false);
+  const outer = radius + 2.06;
   asphalt.ribbon(arc(radius, 0, 2 * Math.PI, 64), 4.12);
-  const paving = arc(radius + 3.68, -1.08, 4.93, 48);
-  brick.shape([...paving, ...arc(radius + 2.3, -1.08, 4.93, 48).reverse()]);
-  grass.shape([...arc(radius + 3.68, 2.72, 1.95, 24), [-66, -304], [-70, -284]]);
-  grass.shape([...arc(radius + 3.68, -1.26, 1.9, 24), [-26, -289], [-30, -304], [-41, -311]]);
+  // Work in the frame of the paired service lanes. Each outside
+  // return touches both the straight lane and the circular drive.
+  const north = -Math.PI / 2 - 0.226;
+  const at = (t, d) => [cx + t * Math.cos(north) - d * Math.sin(north),
+    cz + t * Math.sin(north) + d * Math.cos(north)];
+  const half = 5.22, bend = 3.2;
+  const turn = Math.asin((half + bend) / (outer + bend));
+  const tangent = (outer + bend) * Math.cos(turn);
+  const end = 20.24;
+  for (const side of [-1, 1]) {
+    const bank = [d => at(end, side * (half + d))];
+    for (let k = 0; k <= 10; k++) {
+      const a = (Math.PI / 2 - turn) * k / 10;
+      bank.push(d => at(tangent - (bend - d) * Math.sin(a),
+        side * (half + bend - (bend - d) * Math.cos(a))));
+    }
+    asphalt.shape([at(end, side * 3.3), ...bank.map(f => f(0)), at(radius, side * 3.3)]);
+    // Follow the outer verge up to the level landing below the canopy.
+    const sweep = Math.PI - turn - 0.43;
+    for (let k = 1; k <= 30; k++) {
+      const a = turn + sweep * k / 30;
+      bank.push(d => at((outer + d) * Math.cos(a), side * (outer + d) * Math.sin(a)));
+    }
+    kerbs.ribbon(bank.map(f => f(0.14)), 0.42, false);
+    sidewalkCurb(mass, bank, 0.24);
+    brick.shape([...bank.map(f => f(0.24)), ...bank.map(f => f(1.64)).reverse()]);
+  }
+  const divider = round([[...at(outer + 0.17, -1.3), 1.28], [...at(outer + 0.17, 1.3), 1.28],
+    [...at(end, 1.3), 1.24], [...at(end, -1.3), 1.24]]);
+  grass.shape(divider);
+  curb([...divider, divider[0]], kerbs, mass);
+  const apron = arc(outer + 0.26, -0.18, 3.46, 40);
+  grass.shape([...arc(outer + 1.64, 2.72, 1.09, 20), [-66, -304], [-70, -284]]);
+  grass.shape([...arc(outer + 1.64, -1.08, 1.72, 24), [-26, -289], [-30, -304], [-41, -311]]);
   walks.shape([...apron, [-66, -276], [-51, -273], [-44.78, -273.26], [-40.09, -274.99], [-28, -283.64]]);
 }
 
@@ -358,17 +387,25 @@ function hotelDrives(roads, { grass, walks }, kerbs, asphalt, mass) {
       // Flare the apron just beyond the walk. At the aisle two
       // tangent quarter circles replace the square asphalt junction.
       const lip = side * half;
-      const arc = (inset) => Array.from({ length: 9 }, (_, j) => {
+      const arc = Array.from({ length: 9 }, (_, j) => inset => {
         const angle = j * Math.PI / 16, r = 2.3 - inset;
         return at(end - 2.3 + r * Math.sin(angle), lip + side * (2.3 - r * Math.cos(angle)));
       });
       for (const [layer, inset] of [[kerbs, 0.32], [asphalt, 0]]) {
-        layer.shape([at(3.04, 0), at(3.04, lip + side * inset), ...arc(inset),
+        layer.shape([at(3.04, 0), at(3.04, lip + side * inset), ...arc.map(f => f(inset)),
           at(length, lip + side * 2.3), at(length, 0)]);
       }
+      const bank = [
+        d => at(1.78 + d, lip + side * (1.26 + d)),
+        d => at(3.04 + d, lip + side * (0.16 + d)),
+        ...arc.map(f => d => f(0.16 + d)),
+      ];
       if (side === (i ? -1 : 1)) {
-        inner.push(inset => [at(1.78 + inset, lip + side * (1.26 + inset)),
-          at(3.04 + inset, lip + side * (0.16 + inset)), ...arc(0.16 + inset)]);
+        inner.push(bank);
+      } else {
+        // Return the outside kerb into the parking row, dropping
+        // its ends at the through walk and the first open bay.
+        sidewalkCurb(mass, bank, 0.22);
       }
     }
     const apron = d => [at(-1.2, -d), at(1.78, -d), at(3.04, -half),
@@ -379,11 +416,12 @@ function hotelDrives(roads, { grass, walks }, kerbs, asphalt, mass) {
 
   // Leave the island open to the lawn material. Loft only the kerb
   // itself, well behind the full width of the pedestrian crossing.
-  const loop = d => [...inner[0](d), ...inner[1](d).reverse()];
+  const stations = [...inner[0], ...inner[1].slice().reverse()];
+  const loop = d => stations.map(f => f(d));
   const outer = loop(0), inside = loop(0.22), top = loop(0.03), back = loop(0.19);
   // Bridge to the mapped aisle even where its centreline bends
   // away from the tangent between the two curb returns.
-  asphalt.shape([aisle[0], inner[0](0.16).at(-1), inner[1](0.16).at(-1), aisle[1]]);
+  asphalt.shape([aisle[0], inner[0].at(-1)(0.16), inner[1].at(-1)(0.16), aisle[1]]);
   grass.shape(outer);
   for (let i = 0; i < outer.length; i++) {
     const j = (i + 1) % outer.length;
