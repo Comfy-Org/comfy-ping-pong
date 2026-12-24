@@ -44,8 +44,20 @@ const path=[[-1055.4,3.69],[-1087.26,-1.64],[-1108.02,-4.69],[-1118.83,-6.3],
   [-1268.17,-37.22],[-1297.76,-43.01],[-1328.65,-49.29],
   [-1331.31,-49.84],[-1347.76,-54.15],[-1357.32,-57.22],[-1464.18,-97.03],
   [-1546.74,-129.46],[-1553.30,-134.67]];
-const landingCurb=[[-1337.05,-58.04],[-1342.4,-59.94],[-1343.53,-59.94],
-  [-1344.52,-59.76],[-1346.24,-59.31],[-1347.21,-59.19],[-1348.5,-59.44],[-1349.38,-59.76]];
+// The red curb bows away from the lane around the entrance.
+// Smooth just the two reversals visible from the bin, retaining
+// straight tangents on the long approach and beyond the painted run.
+const landingCurb=[[-1337.05,-58.04],[-1342.4,-59.94]];
+function curbReturn(control,end){
+  const start=landingCurb.at(-1);
+  const arc=new THREE.QuadraticBezierCurve(new THREE.Vector2(...start),
+    new THREE.Vector2(...control),new THREE.Vector2(...end));
+  for(const p of arc.getPoints(6).slice(1))landingCurb.push(p.toArray());
+}
+curbReturn([-1343.04,-60.17],[-1344.52,-59.76]);
+landingCurb.push([-1346.24,-59.31]);
+curbReturn([-1347.35,-59.02],[-1348.5,-59.44]);
+landingCurb.push([-1349.38,-59.76]);
 const curb=path.flatMap(([u,v],i)=>u===-1347.76?landingCurb:[[u,v-(i===0?2.9:3.75)]]);
 const platform=[[-1149.01,-32.02],[-1128.03,-27.78],[-1128.64,-24.72],[-1149.63,-28.98]];
 const inboundPlatform=[[-1148.67,-38.77],[-1116.38,-32.22],[-1115.78,-35.17],[-1148.08,-41.72]];

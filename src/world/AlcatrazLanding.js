@@ -23,6 +23,7 @@ const publicCourt=[[-1328.65,-50.2],[-1356.85,-57.4],plan.building[0],plan.build
 // Use the inland face of the float access as the end of the public walk.
 const quay=[[-1406.8,-14.3],[-1330.4,13.1]];
 const booth=plan.ticketBooth;
+const counterDepth=.18;
 const lantern=[-1347.41,-56.80],bin=[-1346.98,-58.01];
 const blend=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
 const tables=[[-1382.51,-40.29],[-1376.47,-38.15],[-1385.19,-41.33],[-1372.54,-36.84],
@@ -48,12 +49,16 @@ export function allowAlcatrazLanding(extend,colliders){
     colliders.push({name,minX:Math.min(x,endX)-r,maxX:Math.max(x,endX)+r,
       minZ:Math.min(z,endZ)-r,maxZ:Math.max(z,endZ)+r});
   }
-  function barrier(a,b){
+  function barrier(a,b,padding=.065){
     const count=Math.ceil(Math.hypot(a[0]-b[0],a[1]-b[1])/1.4);
-    for(let j=0;j<count;j++)block(blend(a,b,j/count),blend(a,b,(j+1)/count),.065,'Alcatraz Landing railing');
+    for(let j=0;j<count;j++)block(blend(a,b,j/count),blend(a,b,(j+1)/count),padding,'Alcatraz Landing railing');
   }
   for(const ring of [...plan.fences,quay])for(let j=1;j<ring.length;j++)barrier(ring[j-1],ring[j]);
-  for(let i=0;i<booth.length;i++)barrier(booth[i],booth[(i+1)%booth.length]);
+  // The two serving ledges project past the walls at torso height.
+  // Allow 2 cm at the angled corners where the axis-aligned boxes meet.
+  for(let i=0;i<booth.length;i++){
+    barrier(booth[i],booth[(i+1)%booth.length],i===1 || i===2 ? counterDepth+.02 : .07);
+  }
   for(const p of canopyColumns)block(p,p,.14,'Canopy column');
   for(const center of tables){
     // Short sections follow the angle of the bench ends beside the aisle.
@@ -287,7 +292,7 @@ function visitorQueue(batch,wall,parent,m){
 // NPS embarkation EIS photo 11 and the Chronicle's August 2020 end view.
 // Keep the mapped wall line. The overhang, pitch and glazing depths are
 // estimated from the counter and the width of the street-facing end.
-const eave=.78,soffit=2.48,fascia=2.96;
+const eave=.78,soffit=2.48,fascia=3.04;
 function ticketOffice(batch,wall,solid,parent){
   const w=wall(xy(booth[2]),xy(booth[1])),len=w.length;
   const width=Math.hypot(booth[3][0]-booth[2][0],booth[3][1]-booth[2][1]);
@@ -308,15 +313,22 @@ function ticketOffice(batch,wall,solid,parent){
   teal.userData={wallTiling:true,wallBasis:[w.tx-w.tz,w.tz+w.tx]};
   teal.color.set('#4b7377');
   sash.emissive.set('#451f16');sash.emissiveIntensity=.38;
+  // The Chronicle's end view shows a broad folded counter below
+  // a recessed display. Omit the temporary advertising across the glass.
+  const fasciaMetal=solid('#706765',.45);
+  fasciaMetal.emissive.set('#393638');
   const point=(x,d,h)=>w.point(x,h,d);
   const end=wall(xy(booth[3]),xy(booth[2]));
 
   // Four standing-seam planes. Clip the ribs to the hips, then cover
   // their ends with the same raised section as the short ridge.
   const left=-eave,right=len+eave,mid=-width/2,run=width/2+eave;
-  const a=left+run,b=right-run,peak=fascia+.61;
-  w.box(bronze,left,right,soffit+.032,fascia-.04,-width-eave,eave);
+  const a=left+run,b=right-run,peak=fascia+.78;
+  w.box(fasciaMetal,left,right,soffit+.032,fascia-.04,-width-eave,eave);
   w.box(dark,left-.02,right+.02,soffit,soffit+.036,-width-eave-.02,eave+.02);
+  // The recessed lining is visible over the counter from the queue.
+  w.panel(cap,left+.08,right-.08,soffit+.038,soffit+.076,eave+.006);
+  end.panel(cap,left+.08,width+eave-.08,soffit+.038,soffit+.076,eave+.006);
   w.box(cap,left-.025,right+.025,fascia-.052,fascia,-width-eave-.025,eave+.025);
   const ridgeL=point(a,mid,peak),ridgeR=point(b,mid,peak);
   beam(batch,bronze,ridgeL,ridgeR,.094);
@@ -339,7 +351,8 @@ function ticketOffice(batch,wall,solid,parent){
 
   // The body stops behind the glass. Two independent banks of sliding
   // lights sit under the fascia, separated by a full-height metal post.
-  w.box(teal,0,len,.06,soffit,-width,-.27);
+  w.box(teal,.24,len,.06,soffit,-width,-.27);
+  w.box(teal,0,.24,.06,.964,-width,-.27);
   w.box(teal,0,len,.06,.964,-.27,0);
   w.box(dark,0,len,.06,.18,-width-.012,.018);
   w.box(bronze,0,len,2.31,soffit,-.28,.015);
@@ -357,11 +370,10 @@ function ticketOffice(batch,wall,solid,parent){
     const l=i*len/2+(i===0 ? .128 : .064),r=(i+1)*len/2-(i===0 ? .064 : .128);
     w.panel(glass,l,r,1.01,2.32,-.19);
     for(let j=0;j<=12;j++){
-      const x=l+(r-l)*j/12,strong=j%2===0,half=strong ? .036 : .012;
+      const x=l+(r-l)*j/12,strong=j%2===0,half=strong ? .027 : .011;
       w.box(sash,x-half,x+half,1.01,2.32,-.215,strong?-.086:-.156);
     }
-    for(let j=0;j<=4;j++){
-      const y=1.036+j*.314;
+    for(const y of [1.036,1.58,2.20]){
       w.box(sash,l,r,y-.016,y+.016,-.20,-.142);
     }
     w.box(sash,l,r,2.266,2.338,-.23,-.052);
@@ -370,12 +382,33 @@ function ticketOffice(batch,wall,solid,parent){
     letters.material.emissiveMap=letters.material.map;
     letters.material.emissive.set('#87837d');
   }
-  // The side panel and the rear use the same painted sections as the
-  // plinth. The unseen rear panel spacing is an estimate.
-  for(const x of [0,len]){
-    w.box(bronze,x-.014,x+.014,1.015,soffit,-width+.045,-.088);
-    w.box(teal,x-.024,x+.024,1.09,2.37,-width+.13,-.17);
+  // Wrap the kiosk around the street end, within the existing
+  // barrier. The display depth and concealed mullion spacing are estimates.
+  end.box(dark,0,width,1.01,soffit,-.29,-.21);
+  end.box(bronze,0,width,2.28,soffit,-.23,.016);
+  // The approach faces the street at right angles to the long counter.
+  // Use its own in-game view so the reflection follows that sightline.
+  const street=new RoomReflectionProbe(new URL('./textures/landing-ticket-street.webp',import.meta.url).href,{
+    origin:end.origin,axis:[end.tx,end.tz],capture:[end.length/2,1.68,.35],
+    min:[-10,0,-.31],max:[17,11,23],
+  });
+  const display=street.apply(solid('#152229',.32),{strength:.45,normalWeight:.54,blur:.70});
+  end.panel(display,.14,width-.14,1.08,2.28,-.145);
+  for(const x of [0,width-.14])end.box(metal,x,x+.14,1.01,soffit,-.29,.03);
+  for(let i=1;i<4;i++){
+    const x=.14+(width-.28)*i/4;
+    end.box(bronze,x-.027,x+.027,1.08,2.28,-.16,-.067);
   }
+  end.box(edge,-.07,width+.155,.94,1.08,.012,.17);
+  end.box(metal,-.07,width+.155,1.08,1.10,-.20,counterDepth);
+  end.box(dark,0,width,.87,.94,-.02,.099);
+  for(let i=1;i<6;i++){
+    const x=i*width/6;
+    end.box(teal,x-.035,x+.035,.18,.87,0,.03);
+  }
+  // The far end remains enclosed by painted boards.
+  w.box(bronze,len-.014,len+.014,1.015,soffit,-width+.045,-.088);
+  w.box(teal,len-.024,len+.024,1.09,2.37,-width+.13,-.17);
   for(let j=0;j<=8;j++){
     const x=.045+j*(len-.09)/8;
     w.box(teal,x-.035,x+.035,.18,soffit,-width-.042,-width);
