@@ -40,6 +40,7 @@ import { buildWestBayBridge } from './WestBayBridge.js';
 import { buildEpicSteak, EPIC_ID } from './EpicSteak.js';
 import { allowParkWalk, buildRinconPark, PARK_PROMENADE_END } from './RinconPark.js';
 import * as THREE from 'three';
+import { approachPalms } from './EmbarcaderoApproach.js';
 import { allowMissionCrossing, buildMissionCrossing, MISSION_PALMS, PROMENADE_START, promenadeZ } from './MissionCrossing.js';
 import { buildAudiffred } from './AudiffredBuilding.js';
 import { HarborCourt } from './HarborCourt.js';
@@ -350,11 +351,11 @@ export class HowardFrontage {
     return modeled;
   }
 
-  static buildWaterfrontHotel(parent, buildings, project, reflections, brickMap) {
+  static buildWaterfrontHotel(parent, buildings, project, reflections) {
     const batch = new SurfaceBatch();
     const glass = reflections.glass('steuart', { color: '#415768', reflectivity: .24, side: THREE.DoubleSide });
     const modeled = buildOneHotel(buildings, project, batch, ring => walls(batch, ring),
-      (a,b) => new Wall(batch,a,b), solid, glass, brickMap);
+      (a,b) => new Wall(batch,a,b), solid, glass);
     if (modeled.size) batch.finish(parent, '1 Hotel San Francisco');
     return modeled;
   }
@@ -875,6 +876,7 @@ export class HowardFrontage {
       ['Pier 15 median palms', pierFifteenPalms, 1.42],
       ['Pier 9 median palms', pierNinePalms, 1.42],
       ['Mission median palms', MISSION_PALMS],
+      ['Ferry approach median palms',approachPalms,1.08,1.02,0,true],
       ['Harry Bridges Plaza palms', plazaPalms],
       ['Bocce plaza palms',courtPlazaPalms,1.04,1.04,0,true],
     ]);

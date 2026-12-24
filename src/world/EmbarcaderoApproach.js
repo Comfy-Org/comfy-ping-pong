@@ -1,8 +1,11 @@
 // Ferry Building approach. Local metres from OpenStreetMap contributors
 // (ODbL), cycle track 1435896595 / 913953321 and roadways 850162146–148.
 // Widths, curb heights and paint are estimates from the plaza aerials.
+import * as THREE from 'three';
+import {GroundSunMask} from './GroundSunMask.js';
 import { marketLanding, plazaLimits } from './HarryBridgesPlaza.js';
-import {missionBikeLink,missionLandingY} from './MissionCrossing.js';
+import {hotelTrees} from './SteuartStreetTrees.js';
+import {missionBikeLink,missionLandingY,offsetPath} from './MissionCrossing.js';
 import {warningPanel} from './CurbWarnings.js';
 
 const cycle=[
@@ -29,14 +32,11 @@ function pathZ(path,x){
   const [a,b]=path[i-1],[c,d]=path[i];
   return b+(d-b)*(x-a)/(c-a);
 }
-// Stop the generic track bed at the plaza to avoid two nearly
-// coplanar walking surfaces. Allow for the skew of the strip ends.
-export function outsidePlaza(path){
-  const north=plazaLimits[0]+.4,south=plazaLimits[1]-.4;
-  return [
-    [...path.filter(([x])=>x>south),[south,pathZ(path,south)]],
-    [[north,pathZ(path,north)],...path.filter(([x])=>x<north)],
-  ];
+// The continuous bed below covers the main tracks south of the plaza.
+// Resume the generic strips beyond the island, allowing for the skew.
+export function northTrackBed(path){
+  const north=plazaLimits[0]+.4;
+  return [[north,pathZ(path,north)],...path.filter(([x])=>x<north)];
 }
 const edge=x=>pathZ(cycle,x)-lip;
 // Return the protected lane to the Pier 1 apron at the next road vertex.
@@ -48,7 +48,92 @@ export const northApronEdge=cycle.filter(([x])=>x<=apronStart).reverse()
 export const southApronEdge=cycle.filter(([x])=>x>=-310).map(([x])=>[x,edge(x)-run]);
 southApronEdge.push([-310,edge(-310)-run]);
 
-export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks,{asphalt,concrete,paving,white}){
+// WETA Plaza looking inland. OSM palm nodes 13605369993–96 sit on
+// the road side of the tracks, between Mission and the Don Chee turn.
+export const approachPalms=[[-250.9,-182.8],[-264.3,-184.1],[-278.1,-185.2],[-291.6,-186.4]];
+const medianEnds=[-239,-243,-295,-299];
+function medianWidth(x){
+  const [a,b,c,d]=medianEnds;
+  return 2.35*Math.max(0,Math.min(1,(a-x)/(a-b),(x-d)/(c-d)));
+}
+
+// Shade the apron under the projecting street wall and dining canopy.
+// The mask stays on the pavement, independent of its scored concrete UVs.
+function hotelPaving(concrete){
+  const pavement=concrete.clone();
+  pavement.color.set('#d2d1d0');
+  pavement.map=concrete.map.clone();
+  pavement.map.repeat.setScalar(1/2.1);
+  pavement.map.rotation=.029;
+  const sheet=document.createElement('canvas');
+  sheet.width=1024;sheet.height=512;
+  const pen=sheet.getContext('2d');
+  pen.fillStyle='#000';
+  pen.fillRect(0,0,1024,512);
+  pen.setTransform(14,0,0,-14,14*300,512-14*166);
+  const shade=pen.createLinearGradient(-250,-151,-250.15,-146.3);
+  shade.addColorStop(0,'#000');
+  shade.addColorStop(.65,'#737373');
+  shade.addColorStop(1,'#ccc');
+  pen.fillStyle=shade;
+  pen.fillRect(-271.4,-152,36,7);
+  for(const [x,z] of hotelTrees){
+    const canopy=pen.createRadialGradient(x,z,0,x,z,3.8);
+    canopy.addColorStop(0,'#eee');
+    canopy.addColorStop(.35,'#757575');
+    canopy.addColorStop(1,'rgba(0,0,0,0)');
+    pen.fillStyle=canopy;
+    pen.fillRect(x-4,z-4,8,8);
+  }
+  const mask=new GroundSunMask(new THREE.CanvasTexture(sheet),{
+    origin:[-300,-166],axisU:[1,0],axisV:[0,1],size:[1024/14,512/14],
+    throwPerMetre:[0,0],referenceHeight:.016,shade:[.31,.37,.44],
+  });
+  return mask.apply(pavement,new THREE.Vector3(1,0,0));
+}
+
+// Carry the inland carriageway around the same bend as footway
+// 669627685. Estimated corner radii return to the Mission ramp and
+// the Don Chee platform. Leave the turning tracks outside the curb.
+function hotelFrontage(batch,ground,landward,{asphalt,concrete,white,stone,gutter}){
+  const inner=x=>landward(x)+5.4;
+  const lip=[[-229.2,-157],[-229.8,-159.2],[-231.4,-160.9],[-233.5,-162],
+    ...[-236,-252.2,-269.4,-285.4,-289.9].map(x=>[x,inner(x)]),
+    [-292.6,-163.47],[-294.55,-162.48],[-295.7,-160.7],[-296.2,-158.3],[-296.37,-153.2]];
+  const grade=.016;
+  // Join a continuous slab to the hotel base, following the hotel
+  // service recess. Only the existing footways grant player access.
+  ground.floor(hotelPaving(concrete),[...lip,[-292,-153.2],[-292.2,-145],[-282,-144],
+    [-277,-123],[-271,-122],[-270,-143],[-231,-142],[-229.2,-146]],grade);
+  const sections=[[0,grade],[.28,.022],[.31,.004],[.325,-.073],[.68,-.078]]
+    .map(([d,y])=>offsetPath(lip,d).map(([x,z])=>[x,y,z]));
+  for(let i=1;i<lip.length;i++){
+    const [x,z]=lip[i-1],[u,v]=lip[i];
+    for(let j=1;j<sections.length;j++){
+      const a=sections[j-1], b=sections[j];
+      ground.quad(j===4?gutter:stone,a[i-1],a[i],b[i],b[i-1]);
+    }
+    // Back the variable-width returns below the normal road surface.
+    ground.floor(asphalt,[[x,z],[u,v],[u,landward(u)],[x,landward(x)]],-.084);
+    if(x<=-236 && u>=-292.6)
+      batch.strip(white,[[x,z-2.27],[u,v-2.27]],.11,-.059);
+  }
+  // Cover the gap between Mission's perpendicular road end and the
+  // oblique Embarcadero strip, beneath the ramp and zebra crossing.
+  ground.floor(asphalt,[lip[0],[-229.2,-164],[-215,-163],[-215,-152],[-227.4,-152]],-.094);
+  // The planting strip marks the outer edge of the restaurant
+  // terrace. Leave the footway and the Mission corner at their old widths.
+  const bed=asphalt.clone();
+  bed.color.set('#a39078');
+  for(const [x,z] of hotelTrees){
+    batch.floor(bed,[[x-1.24,z-.86],[x+1.24,z-.86],[x+1.24,z+.86],[x-1.24,z+.86]],grade+.006);
+  }
+  for(let x=-240;x>-290;x-=9){
+    batch.strip(white,[[x,landward(x)-.6],[x-3,landward(x-3)-.6]],.125,-.058);
+  }
+}
+
+export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks,{asphalt,concrete,paving,white,roadbed}){
   const green=asphalt.clone(),gutter=solid('#928e84'),stone=solid('#b7b2a4');
   green.color.set('#a3ffcd');
   green.emissive.set('#35614c');
@@ -61,6 +146,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   const bike=x=>pathZ(cycle,x);
   const axis=x=>pathZ(road,x);
   const railEdge=x=>pathZ(tracks[0],x)-1.72;
+  const dividerEdge=x=>railEdge(x)-medianWidth(x);
   const clearance=x=>Math.min(...crossings.map(([c,w])=>Math.abs(x-c)-w));
   const curbHeight=x=>{
     const distance=clearance(x);
@@ -73,7 +159,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   const capWidth=.29, flushWidth=.095;
   const marketDistance=x=>Math.abs(x-market[0])-market[1];
   const stoneWidth=x=>flushWidth+(capWidth-flushWidth)*Math.min(1,Math.max(0,marketDistance(x)/1.35));
-  const stations=new Set([start,end,-310,...plazaLimits]);
+  const stations=new Set([start,end,-310,...plazaLimits,...medianEnds]);
   for(const line of [cycle,road,...tracks.slice(0,2)]){
     for(const [x] of line)if(x<start && x>end)stations.add(x);
   }
@@ -96,8 +182,27 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   for(let i=1;i<stops.length;i++){
     const a=stops[i-1],b=stops[i],mid=(a+b)/2;
     ground.floor(asphalt,ring(a,b,edge,railEdge),roadY);
-    if(mid<-235 && (mid<plazaLimits[0] || mid>plazaLimits[1])){
-      ground.floor(ballast,ring(a,b,railEdge,x=>pathZ(tracks[1],x)+1.66),mid<-519.8?-.064:-.073);
+    if(medianWidth(mid)>0){
+      // Taper both ends before the switches. Scale the curb width too,
+      // so the cap never crosses itself or overlaps the running rails.
+      const profile=x=>{
+        const z=railEdge(x), w=medianWidth(x);
+        return [[x,roadY,z],[x,.046,z-.012*w],[x,.046,z-.115*w],
+          [x,.034,z-.12*w],[x,.034,z-.88*w],[x,.046,z-.885*w],
+          [x,.046,z-.988*w],[x,roadY,z-w]];
+      };
+      const left=profile(a),right=profile(b);
+      for(let j=1;j<left.length;j++){
+        ground.quad(j===4?ballast:stone,left[j-1],right[j-1],right[j],left[j]);
+      }
+    }
+    if(mid<-235 && mid>plazaLimits[1]){
+      const back=x=>pathZ(tracks[1],x)+1.66;
+      ground.floor(roadbed,ring(a,b,railEdge,back),-.075);
+      // Back the widening inland shoulder below the curved rail turnout.
+      ground.floor(asphalt,ring(a,b,back,x=>landward(x)-4.6),-.084);
+    }else if(mid<plazaLimits[0]){
+      ground.floor(ballast,ring(a,b,railEdge,x=>pathZ(tracks[1],x)+1.66),-.064);
     }
     const h0=curbHeight(a),h1=curbHeight(b);
     const za=edge(a),zb=edge(b);
@@ -138,7 +243,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     // carriageway at crossings. Leave the gutter exposed along the curb.
     paint(green,a,b,x=>bike(x)-1.36,x=>bike(x)+1.42,-.069);
     for(const offset of [-1.36,1.42])line(a,b,bike,offset,.105,-.057);
-    line(a,b,railEdge,-.22,.12,-.057);
+    line(a,b,dividerEdge,-.22,.12,-.057);
   }
 
   // Join the tapered Pier 14 apron at Mission. Its edge cuts diagonally
@@ -226,8 +331,10 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   // Two through lanes, with a third lane at the main entrance. The solid
   // line along the parking pockets bends back toward the green track.
   for(let x=start-3;x>end+3;x-=9){
-    if(clearance(x-1.45)<3.4)continue;
-    const divider=u=>railEdge(u)-3.52;
+    if(x>-235 || clearance(x-1.45)<3.4)continue;
+    // Ease the divider onto the straight lanes well before the island
+    // tips, instead of following the sharp nose of the concrete cap.
+    const divider=u=>railEdge(u)-3.52-2.35*Math.max(0,Math.min(1,(-u-231)/13,(u+307)/13));
     line(x,x-2.9,divider,0,.135,-.055);
     if(x<-391 && x>-448)line(x,x-2.9,divider,-3.18,.135,-.055);
   }
@@ -249,6 +356,8 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
       batch.strip(white,[[x,drop(x)],[x-.42,bike(x)+1.52]],.105,-.057);
     }
   }
+
+  hotelFrontage(batch,ground,landward,{asphalt,concrete,white,stone,gutter});
 
   // Two lanes wrap the inland side of the island. Follow the mapped
   // curve and leave the Market and Don Chee crossings clear of paint.

@@ -32,36 +32,87 @@ function roundCorner(points) {
   return {points:[...points.slice(0,arcStart),...arc,...points.slice(arcEnd+1)],arc};
 }
 
-function glassBay(w, m, a, b, lo, hi, depth, bay) {
-  // Deep box windows on the wharf face, flush rooms on the terraces.
+// The WETA Plaza view and the 2024 Embarcadero elevation show paired
+// steel cases with glazed returns, a heavy sill and a narrow dark vent.
+function glassBay(w,m,a,b,lo,hi,depth,bay){
   const mid=(a+b)/2;
   w.box(m.frame,a,b,lo,hi,.006,depth);
-  const tones=m.glass;
-  let row=0;
-  for(let y=lo;y<hi-.4;y+=pitch,row++){
+  const reveal=depth>.4;
+  const glass=depth+.018;
+  for(let y=lo,row=0;y<hi-.4;y+=pitch,row++){
     const top=Math.min(hi,y+pitch);
-    for(const [i,left,right] of [[0,a+.10,mid-.21],[1,mid+.21,b-.10]]){
-      w.panel(tones[(bay+row*2+i)%tones.length],left,right,y+.14,top-.13,depth+.016);
+    for(const [i,left,right] of [[0,a+.12,mid-.23],[1,mid+.23,b-.12]]){
       const width=right-left;
-      if((bay+row*3+i)%4===0) {
-        w.panel(m.curtain,left,left+width*.26,y+.22,top-.19,depth+.019);
+      const pane=m.glass[(bay+row+i)%3];
+      w.panel(pane,left,right,y+.16,top-.14,glass);
+      const split=i?left+width*.27:right-width*.27;
+      if((bay+row*3+i)%4===0){
+        w.panel(m.curtain,i?left:split,i?split:right,y+.2,top-.21,glass+.014);
       }
-      w.panel(m.sash,left,right,y+.68,y+.74,depth+.03);
-      w.panel(m.sash,left+width*.68,left+width*.68+.047,y+.14,top-.13,depth+.03);
+      w.panel(m.sash,left,right,y+.64,y+.72,glass+.028);
+      w.panel(m.sash,left,right,top-.76,top-.69,glass+.028);
+      w.panel(m.frame,split-.036,split+.036,y+.16,top-.14,glass+.032);
+      if(reveal){
+        const at=(z,h)=>w.point(i?b+.012:a-.012,h,z);
+        w.batch.quad(pane,at(.09,y+.18),at(depth-.08,y+.18),
+          at(depth-.08,top-.16),at(.09,top-.16));
+      }
     }
-    w.panel(m.vent,mid-.16,mid+.16,y+.19,top-.22,depth+.025);
+    w.panel(m.vent,mid-.13,mid+.13,y+.17,top-.19,glass);
+    w.box(m.sash,a,b,y,y+.11,depth,depth+.09);
+    if(reveal && !row)w.box(m.frame,a,b,y-.28,y,0,depth+.08);
+  }
+  w.box(m.frame,a-.09,b+.09,hi,hi+.12,0,depth+.16);
+}
+
+// Actual openings in the two-storey plinth. The shallow arch is backed
+// by recessed transom glass, with two square lights in the floor above.
+function waterfrontBase(w,m,count){
+  const width=w.length/count;
+  const pier=(a,b,lo,hi)=>w.box(m.brick,a,b,lo,hi,-.26,0);
+  for(let j=0;j<count;j++){
+    const start=j*width, end=start+width, mid=start+width/2;
+    const half=.34*width,a=mid-half,b=mid+half;
+    const spring=2.91, crown=u=>spring+.51*(1-((u-mid)/half)**2);
+    pier(start,a,-.2,4);
+    pier(b,end,-.2,4);
+    w.panel(m.glass[0],a,b,-.2,spring,-.22);
+    for(let k=0;k<12;k++){
+      const l=a+(b-a)*k/12,r=a+(b-a)*(k+1)/12;
+      const edge=(x,d)=>w.point(x,crown(x),d);
+      w.batch.quad(m.brick,edge(l,0),edge(r,0),w.point(r,4,0),w.point(l,4,0));
+      w.batch.quad(m.frame,edge(l,0),edge(r,0),edge(r,-.22),edge(l,-.22));
+      w.batch.triangle(m.glass[1],w.point(mid,spring,-.22),edge(l,-.22),edge(r,-.22));
+    }
+    w.box(m.frame,a,b,2.28,2.4,-.22,-.09);
+    for(let k=1;k<5;k++){
+      const x=a+(b-a)*k/5;
+      w.box(m.sash,x-.043,x+.043,.01,crown(x),-.22,-.12);
+    }
+    pier(start,end,4,4.77);
+    pier(start,end,6.31,base);
+    for(const side of [-1,1]){
+      const x=mid+side*width*.205;
+      const l=side<0?start:mid,r=side<0?mid:end;
+      pier(l,x-.77,4.77,6.31);
+      pier(x+.77,r,4.77,6.31);
+      w.panel(m.frame,x-.77,x+.77,4.77,6.31,-.19);
+      w.panel(m.glass[(j+side+1)%3],x-.68,x+.68,4.86,6.22,-.17);
+    }
   }
 }
 
-function arch(w,m,a,b) {
-  const mid=(a+b)/2, half=(b-a)/2, spring=2.55;
-  w.panel(m.glass[0],a,b,.14,spring,.018);
-  for(let i=0;i<12;i++){
-    const curve=j=>w.point(mid+half*Math.cos(Math.PI*j/12),spring+.68*Math.sin(Math.PI*j/12),.018);
-    w.batch.triangle(m.glass[0],w.point(mid,spring,.018),curve(i),curve(i+1));
+// Low continuous terrace edges step down twice towards Don Chee Way.
+// Keep the open screen behind the coping on both exposed returns.
+function terrace(w,m,top){
+  const l=w.length;
+  w.box(m.cap,0,l,top-.11,top+.1,-.23,.08);
+  w.box(m.frame,0,l,top+.92,top+.99,-.35,-.27);
+  const n=Math.ceil(l/2.3);
+  for(let i=0;i<=n;i++){
+    const u=l*i/n;
+    w.panel(m.sash,u-.036,u+.036,top,top+.94,-.31);
   }
-  for(const u of [a+half*.64,b-half*.64])w.panel(m.sash,u-.045,u+.045,.14,spring+.54,.035);
-  w.panel(m.sash,a,b,2.24,2.31,.036);
 }
 
 // Don Chee Way, seen from the court steps. The 2017 and 2019 stop
@@ -233,25 +284,34 @@ function courtReturn(w,m,low,top){
 
 function elevation(w,m,low,top) {
   const l=w.length, brickCap=Math.min(top,brickTop);
-  if(low<brickCap)w.panel(m.brick,0,l,low,brickCap);
-  if(top>brickTop)w.panel(m.stone,0,l,Math.max(low,brickTop),top);
-  w.box(m.cap,0,l,top-.14,top,.002,.09);
-  if(l<3.9)return;
   const bayfront=w.tx<-.95 && w.origin[1]<-144;
   const count=Math.max(1,Math.round(l/(bayfront?8.5:4.0)));
+  const shops=bayfront && l>=3.9 && low<.01;
+  if(shops) waterfrontBase(w,m,count);
+  if(low<brickCap)w.panel(m.brick,0,l,shops?base:low,brickCap);
+  if(top>brickTop)w.panel(m.stone,0,l,Math.max(low,brickTop),top);
+  if(l>=3.9 && top>=brickTop && (bayfront || w.tz>.95)) terrace(w,m,top);
+  else w.box(m.cap,0,l,top-.14,top,.002,.09);
+  if(l<3.9)return;
+  // Continuous recessed-looking header courses across the brick piers.
+  for(let y=base;y<=brickCap+.01;y+=pitch){
+    if(y>low)w.panel(m.joint,0,l,y-.07,y,.014);
+  }
   for(let j=0;j<count;j++){
     const width=l/count, mid=width*(j+.5);
-    if(low<.01){
-      if(bayfront)arch(w,m,mid-width*.32,mid+width*.32);
-      else w.panel(m.glass[0],mid-width*.32,mid+width*.32,.22,2.90,.018);
+    if(low<.01 && !shops){
+      w.panel(m.glass[0],mid-width*.32,mid+width*.32,.22,2.90,.018);
+      w.panel(m.frame,mid-.055,mid+.055,.22,2.9,.061);
+      w.panel(m.sash,mid-width*.32,mid+width*.32,2.17,2.28,.062);
       for(const sign of [-1,1]){
         const u=mid+sign*width*.22;
-        w.panel(m.glass[0],u-width*.105,u+width*.105,4.5,6.28,.019);
+        w.panel(m.frame,u-width*.15,u+width*.15,4.57,6.31,.019);
+        w.panel(m.glass[0],u-width*.13,u+width*.13,4.66,6.22,.041);
       }
     }
     const start=Math.max(low,base);
     if(brickCap>start+.4) {
-      if(bayfront)glassBay(w,m,mid-width*.34,mid+width*.34,start,brickCap-.2,1.0,j);
+      if(bayfront)glassBay(w,m,mid-width*.35,mid+width*.35,start,brickCap-.2,1.05,j);
       else for(let y=start;y<brickCap-.6;y+=pitch){
         const left=mid-width*.31,right=mid+width*.31,head=Math.min(brickCap,y+pitch-.30);
         w.panel(m.glass[(j+Math.round(y/pitch))%m.glass.length],left,right,y+.32,head,.028);
@@ -260,31 +320,47 @@ function elevation(w,m,low,top) {
       }
     }
     const upper=Math.max(brickTop,low);
-    if(top>upper+.9)glassBay(w,m,mid-width*.33,mid+width*.33,upper+.05,top-.56,.08,j+2);
+    if(top>upper+.9)glassBay(w,m,mid-width*.35,mid+width*.35,upper+.05,top-.56,.08,j+2);
   }
 }
 
 function turret(w,m,index,top) {
   const l=w.length,slot=index%6;
+  const open=slot>=1 && slot<=4;
+  const pane=m.glass[Math.floor(index/6)%3];
+  // Paired floors between continuous brick bands. Set the upper two
+  // levels into a dark drum below the pale cylindrical roof fascia.
   w.panel(m.brick,0,l,-.2,brickTop);
-  w.panel(m.stone,0,l,brickTop,top);
+  w.panel(m.frame,0,l,brickTop,top-1.08);
+  for(const y of [4,base,base+2*pitch,brickTop]) w.panel(m.joint,0,l,y-.065,y,.016);
+  w.panel(m.stone,0,l,top-1.08,top);
   for(let y=base;y<top-.7;y+=pitch){
     const upper=y>=brickTop-.01, row=Math.round((y-base)/pitch);
-    if(upper || (slot>=1 && slot<=4)){
-      const sill=y+(row%2===0 && !upper ? .22 : 0), head=Math.min(y+pitch-(row%2===1 ? .20 : 0),top-.9);
-      w.panel(m.glass[(Math.floor(index/6)+row)%3],0,l,sill,head,.045);
-      w.panel(m.sash,0,l,y+.71,y+.79,.08);
-      if(slot===2 || (upper && slot===0))w.panel(m.sash,0,.065,sill,head,.08);
+    if(open){
+      const sill=y+(row%2===0 && !upper ? .29 : .04);
+      const head=Math.min(y+pitch-(row%2===1 ? .29 : .05),top-1.08);
+      w.panel(pane,0,l,sill,head,.045);
+      w.panel(m.sash,0,l,y+.71,y+.79,.085);
+      if(slot===2)w.panel(m.frame,0,.07,sill,head,.095);
     }
   }
-  if(slot>=1 && slot<=4) {
-    w.panel(m.glass[0],0,l,.32,2.9,.03);
-    w.panel(m.glass[1],0,l,4.55,6.16,.03);
+  if(open){
+    for(const [lo,hi] of [[.14,3.04],[4.68,6.21]]){
+      w.panel(m.frame,0,l,lo,hi,.026);
+      w.panel(pane,slot===1?.08:0,slot===4?l-.08:l,lo+.08,hi-.08,.048);
+    }
+    if(slot===2)w.panel(m.frame,0,.07,.14,3.04,.08);
+    w.panel(m.sash,0,l,2.32,2.41,.083);
   }
-  if(slot!==5)w.box(m.frame,0,l,top-1.11,top-.99,-.02,.65);
+  if(slot===0)w.box(m.frame,0,.14,brickTop,top-1.04,0,.21);
+  if(open){
+    const h=top-1.04;
+    w.batch.quad(m.vent,w.point(0,h,0),w.point(l,h,0),w.point(l,h+.19,1.07),w.point(0,h+.19,1.07));
+    w.panel(m.frame,0,l,h+.1,h+.21,1.07);
+  }
 }
 
-export function buildOneHotel(buildings,project,batch,walls,wall,solid,reflective,brickMap) {
+export function buildOneHotel(buildings,project,batch,walls,wall,solid,reflective) {
   const modeled=new Set(), outline=buildings.find(b=>b.n==='1 Hotel San Francisco');
   if(!outline)return modeled;
   const parts=buildings.filter(b=>{
@@ -294,17 +370,13 @@ export function buildOneHotel(buildings,project,batch,walls,wall,solid,reflectiv
   });
   const corner=parts.find(b=>b.p.length===19 && b.h===24.8);
   if(!corner || parts.length!==7)return modeled;
-  const brick=solid('#fae0de');
-  brick.map=brickMap.clone();
-  brick.map.repeat.set(.48,.48);
-  brick.userData.wallTiling=true;
-  brick.userData.wallBasis=[1,1];
-  brick.emissiveMap=brick.map;
-  brick.emissive.set('#b1a5a3');
+  const brick=masonry(solid,['#af776b','#a57064','#a87269','#a96e5f','#b5786f'],
+    '#caaca0',.236,.079);
+  brick.emissiveIntensity=.5;
   const m={brick,stone:solid('#d7c8a8'),cap:solid('#998d7c'),roof:solid('#827e6e'),
     frame:solid('#343a3d'),sash:solid('#39474e'),vent:solid('#526067'),curtain:solid('#82969d'),
-    glass:['#344c5c','#435f71','#536d79'].map(color=>{
-      const mat=reflective.clone();mat.color.set(color);mat.reflectivity=.085;mat.emissive.set(color);mat.emissiveIntensity=.7;
+    glass:['#25435c','#3c719d','#5387ae'].map(color=>{
+      const mat=reflective.clone();mat.color.set(color);mat.reflectivity=.135;mat.emissive.set(color);mat.emissiveIntensity=.83;
       mat.polygonOffset=true;mat.polygonOffsetFactor=-1;mat.polygonOffsetUnits=-2;return mat;
     })};
   for(const overlay of [m.sash,m.curtain,m.vent]){

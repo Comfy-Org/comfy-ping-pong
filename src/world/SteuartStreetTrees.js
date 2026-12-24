@@ -3,10 +3,15 @@ import * as THREE from 'three';
 // The two square wells framing the Griffon canopy share the trunk centres.
 export const griffonTrees = [[-131.1,-95.2,'ficus'], [-122.3,-95.0,'ficus']];
 
+// The waterfront restaurant frontage in the 2024 E. Rosen photograph.
+// Estimated centres inside the dining apron, behind OSM footway 669627685.
+export const hotelTrees=[[-242,-154.2],[-253,-154.6],[-265,-154.8],[-273.8,-154.9]];
+
 // SF Public Works street tree inventory (tkzw-k3nq), projected into game metres.
 // Curb positions are surveyed. Crown dimensions are estimates from the SFMTA
 // photograph looking southeast through the Steuart and Mission intersection.
 export const steuartStreetTrees = [
+  ...hotelTrees.map(([x,z])=>[x,z,'pohutukawa']),
   // 100 Steuart, trees 1–17, and the near corners at 70 and 99 Steuart.
   ...[[-193.6,-80.7],[-183.9,-80.9],[-174.3,-80.6],[-165.5,-80.5],
     [-155.3,-80.1],[-147.2,-80.5],[-138.5,-80.1],[-129.4,-79.8],
