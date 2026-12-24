@@ -42,6 +42,7 @@ import { addExchangeBlock } from './landmarks/Exchange.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { westEdge } from './landmarks/WestEdge.js';
+import { northEdge } from './landmarks/NorthEdge.js';
 import { westWalks } from './props/WestWalks.js';
 import { academyId, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
@@ -454,6 +455,7 @@ export class Ground {
         continue;
       }
       const street = addBoush(mass, b, streetBrick, towerPanes, roofDecks) ||
+        northEdge(mass, streetBrick, roofDecks, b) ||
         addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks) ||
         addCharlotte(mass, b, streetBrick, eastSurfaces) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks, brambleton.shingles) ||
         addExchangeBlock(mass, b, towerPanes, streetBrick, granby.formwork, roofDecks) ||
