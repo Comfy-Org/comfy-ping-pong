@@ -211,27 +211,40 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
 // The September 2025 NorCal Aerial Vision view shows a pair of dark
 // screens between the parked timber leaves. Wire pitch, hardware and the
 // thickness of the two landing plates are estimates.
+const plateEnd=side=>side<0 ? 1.16 : 1.34;
+
 function freightGate(w,solid,x,gap,trim,iron,dark) {
+  const zinc=solid('#c7d3da',.48);
+  zinc.emissive.set('#424e59');
+  function stud(u,y,d,r=.012){
+    const p=i=>w.point(u+r*Math.cos(i*Math.PI/3),y+r*Math.sin(i*Math.PI/3),d);
+    for(let i=0;i<6;i++)w.batch.triangle(zinc,p(i),p(i+1),w.point(u,y,d+.007));
+  }
   // Filter the fine weave into a dark screen as it recedes down the apron.
   const tile=document.createElement('canvas');
   tile.width=tile.height=128;
   const ctx=tile.getContext('2d');
-  ctx.fillStyle='rgba(32,49,65,.64)';
+  ctx.fillStyle='rgba(38,57,78,.76)';
   ctx.fillRect(0,0,128,128);
-  for(const [width,color] of [[10,'#192733'],[5,'#8598a6']]){
-    ctx.lineWidth=width;
+  // Each wire hooks around its neighbour at the points of the diamond.
+  // Offset highlights separate the bends without a mesh per link.
+  ctx.lineJoin='round';
+  for(const [width,color,dy] of [[13,'#101d29',3],[8,'#667989',0],[3,'#bed0db',-2]]){
     ctx.strokeStyle=color;
-    ctx.beginPath();
-    for(const k of [-128,0,128]){
-      ctx.moveTo(k,0);ctx.lineTo(k+128,128);
-      ctx.moveTo(k+128,0);ctx.lineTo(k,128);
+    ctx.lineWidth=width;
+    for(const origin of [0,64,128]){
+      ctx.beginPath();
+      for(let i=-2;i<=3;i++){
+        const y=i*64+dy, k=origin+((i+origin/64)%2 ? 30 : -30);
+        ctx.lineTo(k,y-5);ctx.lineTo(k,y+5);
+      }
+      ctx.stroke();
     }
-    ctx.stroke();
   }
   const screen=solid('#dfebf5');
   screen.map=new THREE.CanvasTexture(tile);
   screen.map.wrapS=screen.map.wrapT=THREE.RepeatWrapping;
-  screen.map.repeat.set(15,15);
+  screen.map.repeat.set(13,12);
   screen.map.anisotropy=4;
   screen.map.colorSpace=THREE.SRGBColorSpace;
   screen.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
@@ -247,6 +260,7 @@ function freightGate(w,solid,x,gap,trim,iron,dark) {
     const post=x+side*gap,hinge=post-side*.073;
     const l=side<0?hinge:x+.012, r=side<0?x-.012:hinge;
     w.box(iron,post-.045,post+.045,.063,2.33,-.224,-.105);
+    w.box(trim,post-.051,post+.051,2.33,2.35,-.229,-.10);
     w.box(trim,post-.08,post+.08,.066,.102,-.26,-.036);
     w.panel(screen,l+.028,r-.028,.158,2.215,-.175);
     for(const edge of [l+.021,r-.021]){
@@ -257,23 +271,60 @@ function freightGate(w,solid,x,gap,trim,iron,dark) {
       w.box(trim,l,r,y,y+.052,-.205,-.135);
       w.box(iron,l,r,y+.006,y+.029,-.135,-.129);
     }
-    for(const y of [.37,1.06,2.02]){
-      const [u,,v]=w.point(hinge,y,-.115);
-      w.box(iron,hinge-.095,hinge+.095,y-.032,y+.032,-.16,-.108);
-      turned(w.batch,trim,u,v,[[y-.064,0],[y-.064,.025],[y+.064,.025],[y+.064,0]],10);
+    // Tension strips and folded clips capture the mesh inside the frame.
+    for(const [edge,dir] of [[l,1],[r,-1]]){
+      const bar=edge+dir*.058;
+      w.box(trim,bar-.006,bar+.006,.166,2.21,-.178,-.153);
+      for(let i=0;i<7;i++){
+        const y=.258+i*.309, center=edge+dir*.04;
+        w.box(zinc,center-.027,center+.027,y-.009,y+.009,-.154,-.128);
+      }
     }
-    const mid=x+side*gap/2;
-    w.box(plate,mid-gap/2+.006,mid+gap/2-.006,.055,.068,.085,1.16);
+    for(const y of [.37,1.06,2.02]){
+      const [u,,v]=w.point(hinge,y,-.102);
+      w.box(iron,hinge-.095,hinge+.095,y-.032,y+.032,-.16,-.108);
+      turned(w.batch,trim,u,v,[[y-.066,.026],[y+.066,.026],[y+.066,0]],10);
+      for(const h of [y-.05,y+.032])
+        turned(w.batch,zinc,u,v,[[h,.031],[h+.018,.031],[h+.018,.025]],10);
+      stud(post,y,-.105);
+    }
+    const center=(l+r)/2;
+    for(let i=-3;i<=3;i++){
+      const u=center+i*.186;
+      w.box(zinc,u-.008,u+.008,2.206,2.267,-.18,-.124);
+    }
+
+    // Separate flush-edged plates with a shallow bevel down to the walk.
+    const end=plateEnd(side), mid=x+side*gap/2;
+    const a=mid-gap/2+.006, b=mid+gap/2-.006;
+    w.box(plate,a,b,.055,.068,.10,end-.025);
+    const toe=u=>w.point(u,.055,end), lip=u=>w.point(u,.068,end-.025);
+    w.batch.quad(plate,lip(a),lip(b),toe(b),toe(a));
+    for(const u of [a,b])w.batch.triangle(plate,lip(u),toe(u),w.point(u,.055,end-.025));
     for(const offset of [-.69,0,.69]){
-      const [u,,v]=w.point(mid+offset,.068,1.07);
-      turned(w.batch,iron,u,v,[[.068,.021],[.072,.014],[.072,0]],8);
+      const [u,,v]=w.point(mid+offset,.068,end-.09);
+      turned(w.batch,iron,u,v,[[.068,.028],[.071,.024],[.071,.013]],10);
+      turned(w.batch,trim,u,v,[[.068,.014],[.074,.012],[.074,0]],6);
     }
   }
-  w.box(iron,x-.118,x+.105,1.01,1.13,-.147,-.094);
-  w.box(trim,x-.14,x+.137,1.044,1.077,-.094,-.065);
-  w.box(trim,x+.064,x+.095,.97,1.064,-.076,-.041);
-  w.box(dark,x-.075,x+.075,.065,.098,-.215,-.054);
-  w.box(iron,x-.047,x-.018,.095,.49,-.14,-.102);
+  w.box(dark,x-.006,x+.006,.055,.060,.10,plateEnd(-1));
+
+  // Sliding bolt, keeper and dropped handle on the meeting stiles.
+  for(const side of [-1,1]){
+    const u=x+side*.069;
+    w.box(iron,u-.058,u+.058,.987,1.146,-.162,-.117);
+    w.box(trim,u-.027,u+.027,1.033,1.094,-.117,-.061);
+    for(const y of [1.008,1.124])stud(u,y,-.117);
+  }
+  w.box(zinc,x-.144,x+.168,1.048,1.08,-.108,-.076);
+  const [u,,v]=w.point(x+.148,0,-.081);
+  turned(w.batch,zinc,u,v,[[.927,.018],[.942,.021],[1.05,.016]],10);
+  turned(w.batch,iron,u,v,[[.917,.025],[.97,.025],[.974,.018]],10);
+  w.box(dark,x-.075,x+.075,.065,.084,-.215,-.054);
+  const [bx,,bz]=w.point(x-.034,0,-.10);
+  turned(w.batch,trim,bx,bz,[[.084,.016],[.497,.016],[.497,0]],10);
+  for(const y of [.153,.395])w.box(iron,x-.061,x-.007,y,y+.035,-.142,-.075);
+  w.box(zinc,x-.112,x-.02,.466,.49,-.116,-.086);
 }
 
 // Return gate on the short wall facing the lower wing. Close the exposed
@@ -298,6 +349,7 @@ function returnShutter(w,solid,l,r,metal,trim,dark) {
     w.box(metal,x-.048,x+.048,.068,3.59,-.11,.028);
     w.box(trim,x-.055,x+.055,.058,.28,-.15,.048);
   }
+  w.box(dark,l,r,.056,.103,-.19,-.124);
   w.box(metal,l,r,.094,.20,-.2,-.118);
   w.box(trim,l,r,.164,.19,-.118,-.095);
   w.box(metal,l-.08,r+.08,3.54,3.76,-.04,.14);
@@ -308,7 +360,8 @@ function returnShutter(w,solid,l,r,metal,trim,dark) {
 function gateShadows(parent,front,gap,step,radius) {
   const positions=[],colors=[];
   function strip(w,l,r,d,reach,y,strength=1) {
-    const xs=[l-.13,l,l+.15,r-.15,r,r+.13];
+    const fade=Math.min(.13,(r-l)*.25);
+    const xs=[l-fade,l,l+fade,r-fade,r,r+fade];
     const rows=[[0,.83],[.12,.59],[.38,.25],[1,0]];
     function vertex(i,j){
       const [t,alpha]=rows[j];
@@ -322,12 +375,20 @@ function gateShadows(parent,front,gap,step,radius) {
   }
   const x=front.length/2,s=step.length/2;
   strip(front,x-gap,x+gap,-.17,.86,.071);
-  strip(front,x-gap,x+gap,1.16,.085,.057,.54);
+  strip(front,x-.075,x+.075,-.055,.18,.071);
+  strip(front,x-gap,x+gap,.10,.29,.070,.32);
   for(const side of [-1,1]){
     const center=x+side*(gap+1.5);
-    strip(front,center-1.5,center+1.5,.11,.50,.071);
+    const post=x+side*gap;
+    strip(front,post-.09,post+.09,-.04,.34,.071);
+    strip(front,post-.063,post+.063,.10,.47,.070,.56);
+    strip(front,center-1.5,center+1.5,.10,.50,.058);
+    strip(front,center-1.5,center+1.5,.14,.115,.059,.68);
+    strip(front,Math.min(x,post),Math.max(x,post),plateEnd(side),.083,.057,.76);
   }
   strip(step,s-radius,s+radius,-.15,.64,.059);
+  for(const jamb of [s-radius,s+radius])
+    strip(step,jamb-.063,jamb+.063,.043,.22,.059);
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
@@ -368,6 +429,12 @@ function freightGable(batch,w,solid,parent,gap) {
   const inset=paintedBoards(w,solid,'#a3b3b7');
   inset.map.rotation=Math.PI*.5;
   const leaf=solid('#b8c4c4');
+  // Galvanized kick sheets across the lower part of each parked door.
+  const kick=solid('#8294b8',.65);
+  kick.map=surfaceMap(new URL('./textures/pier-19-steel-plates.webp',import.meta.url).href);
+  kick.map.repeat.set(.37,.76);
+  kick.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  kick.emissive.set('#41495a');
   const rust=solid('#9b6950'), iron=solid('#414a4b'), dark=solid('#212928');
   const a=half-3.00, b=half+3.00, head=5.25;
   w.box(boards,0,a,.045,eave,-.24,0);
@@ -390,7 +457,14 @@ function freightGable(batch,w,solid,parent,gap) {
       w.box(leaf,l,r,y-.075,y+.075,.106,.17);
     // Broad lower kick panels with a narrow steel perimeter. Keep the
     // straps within the existing thickness of the timber waist rail.
-    w.box(inset,l+.05,r-.05,.21,1.48,.107,.13);
+    w.box(kick,l+.05,r-.05,.20,1.48,.105,.13);
+    for(const y of [.225,1.45]){
+      w.box(trim,l+.119,r-.119,y-.019,y+.019,.13,.149);
+      for(let i=0;i<8;i++){
+        const u=l+.22+i*(r-l-.44)/7;
+        w.box(iron,u-.009,u+.009,y-.009,y+.009,.149,.155);
+      }
+    }
     for(const x of [l+.07,r-.07]){
       w.box(trim,x-.048,x+.048,.21,1.48,.13,.161);
       for(const y of [.34,.75,1.16,1.55,3.31]){
