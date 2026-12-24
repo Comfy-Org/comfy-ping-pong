@@ -2630,7 +2630,9 @@ export class Lobby {
       const own = bbox(street.own.p.map(toGame));
       const list = street.buildings.map((b) => ({ ...b, ring: b.p.map(toGame) })).map((b) => ({ ...b, box: bbox(b.ring) }));
       const parts = list.filter((b) => b.part);
-      const skyline = HowardFrontage.buildSpearSkyline(this.group, list, looks.masonry.tex);
+      const skyline = HowardFrontage.buildSpearSkyline(this.group, list, looks.masonry.tex, {
+        base: PODIUM_H, brick: this._spearBrick,
+      });
       for (const b of list) {
         if (pierSkyline.has(b.p) || skyline.has(b.id) || HowardFrontage.models(b.id)) continue;
         // 201 Spear itself: its parts, from the ground floor's top up.
@@ -2720,9 +2722,11 @@ export class Lobby {
     // Paint: collected as [x, z, w, d] and drawn as one instanced mesh per colour.
     const white = [];
     const yellow = [];
-    const notZ = (z0, z1) => z1 < SPEAR.near || z0 > SPEAR.far;
     // Spear's centreline, bike lane and parking lines.
-    for (const [x0, x1] of [[-Z, HOWARD.far - 4.2], [HOWARD.near + 4, Z]]) {
+    // End the green lane and the dividers at the stop bars. The old
+    // fixed offsets carried them through the outer crosswalk stripes.
+    const stops = LANES.filter(lane => lane.axis === 'x').map(lane => lane.stop);
+    for (const [x0, x1] of [[-Z, Math.min(...stops)], [Math.max(...stops), Z]]) {
       for (const z of [20.9, 21.1]) yellow.push([(x0 + x1) / 2, z, x1 - x0, 0.11]);
       for (const z of [17.4, 24.6, 26.4, 27.6]) white.push([(x0 + x1) / 2, z, x1 - x0, 0.12]);
       // Carry the aggregate through the painted strip between the lane lines.
@@ -2735,14 +2739,20 @@ export class Lobby {
       for (const x of [-19.0, -29.6]) white.push([x, (z0 + z1) / 2, 0.12, z1 - z0]);
       this._howardCycleTrack(z0, z1);
     }
-    for (let z = HOWARD_JOIN; z < Z; z += 9) if (notZ(z, z + 3)) white.push([-26.3, z + 1.5, 0.12, 3]);
-    // Crosswalks on all four legs (continental stripes), and stop lines before them.
+    for (let z = HOWARD_JOIN; z < Z; z += 9) {
+      if (z + 3 < HOWARD_ISLAND.to || z > HOWARD_ISLAND.resume) white.push([-26.3, z + 1.5, 0.12, 3]);
+    }
+    // Centre the continental stripes between the two concrete gutters.
+    // Leave the same clearance at both ramp toes on each crossing.
     for (const [ax, c, , a0, a1] of RAMPS) {
+      const acrossSpear = ax === 'x';
+      if (c !== (acrossSpear ? SPEAR.near : HOWARD.far)) continue;
       const mid = (a0 + a1) / 2;
-      if (ax === 'x' && c === SPEAR.near) {
-        for (let z = c + .75; z < SPEAR.far; z++) white.push([mid, z, 3.4, .5]);
-      } else if (ax === 'z' && c === HOWARD.far) {
-        for (let x = c + .75; x < HOWARD.near; x++) white.push([x, mid, .5, 3.4]);
+      const span = (acrossSpear ? SPEAR.far : HOWARD.near) - c;
+      const count = Math.round(span) - 1;
+      for (let i = 0; i < count; i++) {
+        const u = c + (span - count + 1) / 2 + i;
+        white.push(acrossSpear ? [mid, u, 3.4, .5] : [u, mid, .5, 3.4]);
       }
     }
     for (const lane of LANES.filter(lane => lane.axis === 'x')) white.push([lane.stop, lane.c, 0.4, 3.6]);

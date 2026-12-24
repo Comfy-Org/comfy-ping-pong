@@ -2,6 +2,8 @@ import { buildMira } from './MiraTower.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { reflectionBox } from './PierOne.js';
 
+const SPEAR_HIGH = 1550628438;
+const SPEAR_LOW = 1550628439;
 const MIRA = 939499092;
 const TOWER = 693630796;
 const PODIUM = 693630795;
@@ -18,13 +20,13 @@ const FOLSOM_PARTS = [FOLSOM, OFFICE, LANTERN, CAP];
 
 // Replace only complete sets of mapped shells. The surrounding block, including
 // the sawtooth corner and the warehouse, supplies the dark returns in the glass.
-export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap) {
+export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap, podium) {
   const byId = new Map(list.map(b => [b.id, b]));
   const modeled = new Set();
   const main = byId.get(MAIN);
   const folsom = byId.get(FOLSOM);
   const reflectors = [
-    MAIN, OFFICE, 192305907, 1550628438, 1550628439, TOWER,
+    MAIN, OFFICE, 192305907, SPEAR_HIGH, SPEAR_LOW, TOWER,
     944891683, 944891685, MAIN_GLASS, // Rincon tower, podium and the block across Howard
   ]
     .filter(id => byId.has(id)).map(id => {
@@ -43,6 +45,10 @@ export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap) {
   m.brick.map.repeat.set(.43, .43);
   m.brick.userData = { wallTiling: true, wallBasis: [1, 1] };
 
+  if (podium && byId.has(SPEAR_HIGH) && byId.has(SPEAR_LOW)) {
+    foldedTower(byId.get(SPEAR_HIGH), byId.get(SPEAR_LOW), podium, batch, walls, m);
+    modeled.add(SPEAR_HIGH).add(SPEAR_LOW);
+  }
   if (byId.has(TOWER) && byId.has(PODIUM)) {
     buildMira(byId.get(TOWER), byId.get(PODIUM), batch, walls, solid);
     modeled.add(MIRA).add(TOWER).add(PODIUM);
@@ -69,6 +75,128 @@ export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap) {
   }
   glass.finish(parent, 'Spear ribbon and warehouse glazing');
   return modeled;
+}
+
+// The Spear corner photo and Strada's courtyard view (201Spear0264) show
+// continuous brick returns and twelve rows above the three-storey garden wing.
+// Fit the teeth between surveyed corners. Short edges in the raw ring include
+// survey splits through windows, so their lengths alone cannot identify glass.
+function foldedTower(main, wing, { base, brick }, batch, walls, m) {
+  const a = main.ring, b = wing.ring;
+  // Clockwise from one projecting tip to the next. The glazed leg follows
+  // the short brick return. Fold depths and the floor pitch are estimates.
+  const glazedLegs = new Set();
+  function run(start, end, count, depth, fraction) {
+    const dx = (end[0]-start[0])/count, dz = (end[1]-start[1])/count;
+    const scale = depth / Math.hypot(dx, dz);
+    const result = [];
+    for (let i=0; i<count; i++) {
+      const x = start[0]+i*dx, z = start[1]+i*dz;
+      const valley = [x+dx*fraction+dz*scale, z+dz*fraction-dx*scale];
+      glazedLegs.add(valley);
+      result.push(i === 0 ? start : [x,z], valley);
+    }
+    return result;
+  }
+  const exterior = [
+    ...run(a[22],a[47],12,1.28,.27), a[47], a[48],
+    ...run(a[49],a[67],9,1.34,.29), a[67], a[68],
+    ...run(a[69],a[0],13,1.27,.25),
+  ];
+  // The low wing meets the tower at the first valley. Only build the
+  // dividing elevation above its roof, avoiding coincident internal walls.
+  const divider = [a[0], a[2], ...run(a[3],a[20],8,1.32,.34), a[20]];
+  const low = [a[2], ...run(b[2],b[6],2,1.27,.25), b[6],
+    ...run(b[8],b[24],8,1.34,.29), b[24], ...run(b[25],b[30],2,1.22,.27), b[30]];
+  const highRing = [...exterior, ...divider];
+  const lowRing = [...low, ...divider.slice(2).reverse()];
+  const clay = brick.clone();
+  clay.side = m.brick.side;
+  clay.color.set('#efedf4');
+  clay.map = brick.map.clone();
+  clay.map.repeat.set(.39,.39);
+  clay.userData = { wallTiling: true, wallBasis: [1.36,-.32] };
+  clay.emissiveMap = clay.map;
+  clay.emissive.set('#907f7a');
+
+  const pitch = 4.65, recess = -.24;
+  let column = 0;
+  function elevation(path, startRow, endRow, cap) {
+    const bottom = startRow ? wing.h : base;
+    for (let i=1; i<path.length; i++) {
+      const [w] = walls([path[i-1],path[i]]);
+      const L = w.length;
+      // The short wing starts halfway through a tooth, on its glass leg.
+      if (!glazedLegs.has(path[i-1]) && path[i] !== b[2]) {
+        w.panel(clay,0,L,bottom,cap);
+        continue;
+      }
+      const left = .24, right = L-.21;
+      w.panel(clay,0,left,bottom,cap);
+      w.panel(clay,right,L,bottom,cap);
+      const p = (x,y,d) => w.point(x,y,d);
+      let prev = bottom;
+      for (let row=startRow; row<endRow; row++) {
+        const sill = base + row*pitch + 1.14, head = sill + 2.97;
+        w.panel(clay,left,right,prev,sill);
+        for (const x of [left,right]) batch.quad(m.reveal,
+          p(x,sill,0),p(x,head,0),p(x,head,recess),p(x,sill,recess));
+        for (const y of [sill,head]) batch.quad(y===head ? m.reveal : clay,
+          p(left,y,0),p(right,y,0),p(right,y,recess),p(left,y,recess));
+        // The upper Spear panes clear the street wall opposite in the
+        // corner view. Let more of the reflected sky through on that face.
+        const sky = w.tx > .7 ? Math.max(0, Math.min(1, (row-4)/4)) : 0;
+        m.glass.addPanel(w,[left,right],[sill,head],{
+          depth: recess, columns:[column,column+1], rows:[row,row+1],
+          filter:[1.14+.67*sky,.89+.56*sky,.69+.45*sky],
+        });
+        prev = head;
+      }
+      w.panel(clay,left,right,prev,cap);
+      column++;
+    }
+  }
+  const highCap = main.h-1.6;
+  elevation([...exterior,a[0],a[2]],0,15,highCap);
+  elevation([...low,a[20]],0,11,wing.h);
+  elevation(divider.slice(1),11,15,highCap);
+  elevation([a[20],a[22]],0,15,highCap);
+  batch.floor(m.reveal,[...exterior,a[0],...low,a[20]],base);
+  // Lower the roof planes behind the folded brick parapets. Miter the
+  // coping at each valley so the sawtooth stays open against the sky.
+  function roof(ring, cap) {
+    const faces = walls(ring);
+    const inside = faces.map((w,i) => {
+      const prev = faces.at(i-1);
+      const d = .24 / (1 + w.tx*prev.tx + w.tz*prev.tz);
+      return [w.origin[0]+d*(w.tz+prev.tz), w.origin[1]-d*(w.tx+prev.tx)];
+    });
+    const point = ([x,z],y) => [x,y,z];
+    for (let i=0; i<ring.length; i++) {
+      const j = (i+1)%ring.length;
+      batch.quad(clay,point(ring[i],cap),point(ring[j],cap),point(inside[j],cap),point(inside[i],cap));
+      batch.quad(m.reveal,point(inside[i],cap),point(inside[j],cap),
+        point(inside[j],cap-.69),point(inside[i],cap-.69));
+    }
+    batch.floor(m.roof,inside,cap-.69);
+  }
+  roof(lowRing,wing.h);
+  roof(highRing,highCap);
+  // Stepped equipment screen visible from the garden. Keep the highest
+  // section at the mapped height, set in from both street elevations.
+  const screen = [[3,-12],[3,-5],[7,-5],[7,-2],[17,-2],[17,-12]];
+  for (const w of walls(screen)) {
+    w.panel(m.sash,0,w.length,highCap-.69,main.h);
+    for (let y=highCap; y<main.h-.1; y+=.32)
+      w.panel(m.reveal,0,w.length,y,y+.12,.04);
+  }
+  batch.floor(m.reveal,screen,main.h);
+  const lower = [[17,-10],[17,-4],[21,-4],[21,-10]];
+  for (const w of walls(lower)) {
+    if (w.origin[0] === 17 && w.tx === 0) continue; // shared face
+    w.panel(m.reveal,0,w.length,highCap-.69,main.h-.88);
+  }
+  batch.floor(m.sash,lower,main.h-.88);
 }
 
 // A shared recessed window plane behind the projecting floor edges. Keep the

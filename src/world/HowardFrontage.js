@@ -335,9 +335,9 @@ export class HowardFrontage {
     return replaced;
   }
 
-  static buildSpearSkyline(parent, list, brickMap) {
+  static buildSpearSkyline(parent, list, brickMap, podium) {
     const batch = new SurfaceBatch();
-    const modeled = buildSpearSkyline(parent, list, batch, ring => walls(batch, ring), solid, brickMap);
+    const modeled = buildSpearSkyline(parent, list, batch, ring => walls(batch, ring), solid, brickMap, podium);
     if (modeled.size) batch.finish(parent, 'Spear Street skyline');
     return modeled;
   }
