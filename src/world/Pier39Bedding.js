@@ -7,13 +7,16 @@ export function pierBedding(p,soilY){
   const sprigs=[],sprigUV=[],sprigTint=[];
   // Root each bent stem at soil level. The broad leaves and small florets
   // are alpha-cut silhouettes and retain their shape when seen edge on in groups.
-  function sprig(x,d,angle,spread,height,width,flower,green){
+  function sprig(x,d,angle,spread,height,width,flower,green,drop=0,base=soilY){
     const cs=Math.cos(angle),sn=Math.sin(angle);
     const ends=flower?[.503,.997]:[.003,.497];
-    const bands=flower?[0,.60,.86,1]:[0,.50,1];
+    const bands=drop?[0,.35,.6,.82,1]:flower?[0,.60,.86,1]:[0,.50,1];
     const vertex=(side,t)=>{
-      const dx=spread*t*t;
-      sprigs.push(...p(x+dx*cs-side*width*sn,soilY+height*t,d+dx*sn+side*width*cs));
+      // Trailing plants clear the lip before turning down the outside.
+      const dx=spread*(drop ? t*(1.45-.45*t) : t*t);
+      const arch=drop ? .37*t*(1-t) : 0;
+      const y=base+height*t+arch-drop*t*t*t;
+      sprigs.push(...p(x+dx*cs-side*width*sn,y,d+dx*sn+side*width*cs));
       sprigUV.push(ends[side<0?0:1],t);
       const tint=t>=.60 && flower?flower:green;
       sprigTint.push(tint.r,tint.g,tint.b);
