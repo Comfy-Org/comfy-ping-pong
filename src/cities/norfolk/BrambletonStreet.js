@@ -430,18 +430,48 @@ export function hotelTerrace(walks, flags, shrubs, shadows, street) {
   return new Flat().shape(outline);
 }
 
-// Round the ends of the parking island and keep the gutter tangent
-// to the service aisle. Each corner has its own setback along the kerb.
-function hotelCourt(roads, { grass, walks, brick, white }, kerbs, asphalt, mass) {
+// Cut the paving off at the angle bisector of each bend. Both runs
+// share the same edge, including the two narrow brick courses.
+function gardenWalk({ walks, landings }, path, width, start = 0, end = 0) {
+  walks.ribbon(path, width, false);
+  const runs = path.slice(1).map((p, i) => edgeFrame(path[i], p));
+  const joints = path.map(([x, z], i) => {
+    const prev = runs[Math.max(0, i - 1)], next = runs[Math.min(i, runs.length - 1)];
+    const [a, b] = prev.point(prev.length, 1), [c, d] = next.point(0, 1);
+    const u = a + c - 2 * x, v = b + d - 2 * z;
+    const scale = 2 / (u * u + v * v);
+    return offset => [x + offset * u * scale, z + offset * v * scale];
+  });
+  runs.forEach(({ length }, i) => {
+    const skip = i ? 0 : start, stop = i === runs.length - 1 ? end : 0;
+    landings.push({ length: length - skip - stop, width, at: (t, d) => {
+      const [x, z] = joints[i](d), [u, v] = joints[i + 1](d);
+      const k = (t + skip) / length;
+      return [x + k * (u - x), z + k * (v - z)];
+    } });
+  });
+}
+
+function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
+  const { grass, walks, brick, white, borders } = avenues;
   // Close the two squared-off junctions with flared, paved throats.
   // The turning radius tightens at the west end of the parking row.
   const aisle = roads.find(r => r.id === 407837868).pts;
   const loop = roads.find(r => r.id === 407837853).pts;
   const { point, length } = edgeFrame(aisle[2], aisle[3]);
+  // The middle row is two banks of head-in spaces. Only the end
+  // islands have a raised kerb. Leave both long sides open to cars.
   const island = round([[...point(2.6, -3.03), 1.6], [...point(length - 2.6, -3.03), 1.94],
     [6.95, -165.82, 1.87], [-19.8, -161.21, 1.6], [-41.08, -154.15, 1.81]]);
   asphalt.shape([...aisle, ...loop.slice(21, 24).reverse()], [island]);
-  curb([...island, island[0]], kerbs, mass);
+  // Leave the interior clear for surfaceLots to fit the stripes,
+  // wheel stops and vehicles against the two mapped aisles.
+  for (const x of [4.22, length - 4.22]) {
+    const bed = round([[...point(x - 0.89, -3.53), 0.85], [...point(x + 0.89, -3.53), 0.85],
+      [...point(x + 0.89, -13.63), 0.85], [...point(x - 0.89, -13.63), 0.85]]);
+    turf.shape(bed);
+    curb([...bed, bed[0]], kerbs, mass);
+  }
   // Leave a flush opening where each garden walk crosses the aisle.
   // Place the back of the row a full bay behind the running lane.
   // The two returns and the walk share the same tangent, so even
@@ -459,19 +489,27 @@ function hotelCourt(roads, { grass, walks, brick, white }, kerbs, asphalt, mass)
     });
     kerbs.ribbon(run, 0.52, false);
     sidewalkCurb(mass, stations, 0.24);
+    borders.push({ stations, width: 0.24 });
   }
   // Tie the two garden paths to the hotel-side parking row. Carry
   // their flush aprons across the drive, clear of the occupied bays.
-  const backWalk = [[-63, -181], point(0, 9.8), point(length, 9.8), [17, -192]];
-  walks.ribbon(backWalk, 2.44);
-  for (const [a, b] of [[[-67.4, -131.5], [-69, -148]], [[38, -157], [32, -173]]]) {
+  const left = [[-69, -148], [-63, -181], [-59, -206], [-57.7, -231.4]];
+  const right = [[32, -173], [17, -192], [2, -213], [-11.8, -242.7]];
+  for (const path of [left, right]) gardenWalk(avenues, path, 1.95);
+  gardenWalk(avenues, [left[1], point(0, 9.8), point(length, 9.8), right[1]], 2.44, 1.65, 1.65);
+  // Stop at the flagstone surround. The underlying concrete closes
+  // the skew joints at the branches without doubling the paving.
+  gardenWalk(avenues, [left[2], [-43, -209]], 2.1, 1.2, 3.2);
+  gardenWalk(avenues, [right[2], [-13, -210]], 2.1, 1.25, 2.8);
+  walks.ribbon([left[3], [-34, -225], right[3]], 3.2, false);
+  for (const [a, b] of [[[-67.4, -131.5], left[0]], [[38, -157], right[0]]]) {
     const { length: span, point: at } = edgeFrame(a, b);
-    walks.ribbon([a, b], 2.18, false);
+    gardenWalk(avenues, [a, b], 2.18, 4.4, 0.5);
     for (const side of [-1, 1]) {
       white.ribbon([at(4.4, side * 1.26), at(span - 1, side * 1.26)], 0.15, false);
     }
   }
-  grass.shape([...south, ...east, [9, -226], [-69.2, -217], [-71.1, -204], ...west]);
+  turf.shape([...south, ...east, [9, -226], [-69.2, -217], [-71.1, -204], ...west]);
 
   // On the far side of the tower the mapped loop has nineteen chords.
   // Carry a continuous arc through the drop-off, with a stone apron to
@@ -528,7 +566,7 @@ function hotelCourt(roads, { grass, walks, brick, white }, kerbs, asphalt, mass)
 // Twin drives opposite the north forks of Scope. Each way has a
 // node at the through walk. Use those nodes as the apron datum and
 // measure back to the parking aisle along each actual drive.
-function hotelDrives(roads, { grass, walks }, kerbs, asphalt, mass) {
+function hotelDrives(roads, { walks, borders }, kerbs, asphalt, mass, turf) {
   const drives = [407837866, 407837867].map(id => roads.find(r => r.id === id));
   const [[x, z], [u, v]] = drives.map(r => r.pts[1]);
   const span = Math.hypot(u - x, v - z);
@@ -563,6 +601,7 @@ function hotelDrives(roads, { grass, walks }, kerbs, asphalt, mass) {
         // Return the outside kerb into the parking row, dropping
         // its ends at the through walk and the first open bay.
         sidewalkCurb(mass, bank, 0.22);
+        borders.push({ stations: bank, width: 0.22 });
       }
     }
     // Fan the concrete out to the gutter between the dropped kerb
@@ -582,15 +621,18 @@ function hotelDrives(roads, { grass, walks }, kerbs, asphalt, mass) {
     walks.shape(apron(0));
   }
 
-  // Leave the island open to the lawn material. Loft only the kerb
-  // itself, well behind the full width of the pedestrian crossing.
+  // Round the two flared corners against the through walk. Keep
+  // the back edge tangent to the existing quarter-circle returns.
   const stations = [...inner[0], ...inner[1].slice().reverse()];
-  const loop = d => stations.map(f => f(d));
+  const loop = d => round(stations.map((f, i) => {
+    const p = f(d);
+    return i === 0 || i === stations.length - 1 ? [...p, 0.86 - d] : p;
+  }));
   const outer = loop(0), inside = loop(0.22), top = loop(0.03), back = loop(0.19);
   // Bridge to the mapped aisle even where its centreline bends
   // away from the tangent between the two curb returns.
   asphalt.shape([aisle[0], inner[0].at(-1)(0.16), inner[1].at(-1)(0.16), aisle[1]]);
-  grass.shape(outer);
+  turf.shape(outer);
   for (let i = 0; i < outer.length; i++) {
     const j = (i + 1) % outer.length;
     const strip = (a, b) => [a[i], a[j], b[j], b[i]];
@@ -1406,8 +1448,8 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
   buteCourt(roads, avenues, kerbs, asphalt, mass);
   terminalCourt(roads, avenues, kerbs, asphalt, mass);
   terminalShelter(mass, walks, asphalt, gardens);
-  hotelDrives(roads, avenues, kerbs, asphalt, mass);
-  hotelCourt(roads, avenues, kerbs, asphalt, mass);
+  hotelDrives(roads, avenues, kerbs, asphalt, mass, gardens.turf);
+  hotelCourt(roads, avenues, kerbs, asphalt, mass, gardens.turf);
   churchCourt(roads, avenues, kerbs, asphalt, mass);
   for (const road of roads) {
     if (road.id === northCourt) arenaCourt(road, avenues, kerbs, asphalt, mass);
