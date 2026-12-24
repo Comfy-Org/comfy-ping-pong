@@ -4,7 +4,7 @@ import { Flat } from '../geometry.js';
 import { concrete, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, planterFinish, PAVER } from '../materials.js';
 import { cheekStones, parapet } from './PlazaStone.js';
 import { grandStair, entranceStep, footCourse, stoneLanding, stairSlab, charlotteStair, charlotteWall } from './PlazaSteps.js';
-import { exhibition } from './ExhibitionCanopy.js';
+import { exhibition, exhibitionSupports, exhibitionWall } from './ExhibitionCanopy.js';
 import { garageDrop, garagePortal, garageWall } from './ScopeGarage.js';
 import { northWall } from './NorthPlaza.js';
 import { Parts } from './parts.js';
@@ -47,7 +47,8 @@ function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand 
 
 // Fold one sheet over each tread. World-space depth and the height returned
 // to the walker come from the same two edges, even at the long landings.
-function stairs(f, parts, shadows) {
+function stairs(f, parts, shadows, onTerrace) {
+  const upperLanding = onTerrace ? -exhibition.landing : f.charlotte ? -1.45 : -0.25;
   const { width, run, turn } = f;
   const [bx, bz] = f.at(f.end);
   shadows.pad(bx, STREET, bz, width, 0.08, turn, 0.9, 0.48);
@@ -55,14 +56,14 @@ function stairs(f, parts, shadows) {
     const [x, z] = f.at(start);
     if (start) shadows.pad(x, y, z, width, 0.04, turn, 0.24, 0.36);
     // Square the threshold across the slightly oblique edge of the plaza.
-    const back = start ? start - 0.024 : f.charlotte ? -1.45 : -0.25;
+    const back = start ? start - 0.024 : upperLanding;
     const level = start ? y : 0.006;
     const front = landing ? end - run : back;
     if (f.grand || f.charlotte) {
       entranceStep(f, parts, back, front, end, level, y, RISE);
       continue;
     }
-    if (landing && f.north) stoneLanding(f, parts.flags, back, front, level);
+    if (landing && (f.north || onTerrace)) stoneLanding(f, parts.flags, back, front, level);
     else if (landing) {
       const depth = front - back;
       const border = PAVER;
@@ -151,6 +152,7 @@ export function buildPodium(plaza, paths, hall, shadows) {
   const rails = new Parts(), walls = new Parts(), cap = new Parts(), stair = new Parts();
   const brick = new Parts(), trim = new Parts(), stone = new Parts();
   const parts = { rails, walls, cap, stair, brick, trim, stone, flags: new Parts(), border: new Parts() };
+  exhibitionSupports(parts, STREET);
   const terraceWalk = paths.find(p => p.id === 400696218);
   const charlotteWidths = new Map([[400696221, 20], [400696222, 15], [400696223, 15]]);
   const onRim = (p) => plaza.ring.some(([x, z]) => Math.hypot(x - p[0], z - p[1]) < 0.2);
@@ -181,7 +183,8 @@ export function buildPodium(plaza, paths, hall, shadows) {
   for (const { bottom, top, width } of exhibition.stairs) flights.push(flight(bottom, top, width, { clearance: 0 }));
   for (const f of flights) {
     const { width } = f;
-    stairs(f, parts, shadows);
+    const onTerrace = f.top === north.top || f.top === south.top;
+    stairs(f, parts, shadows, onTerrace);
     if (f.grand || f.charlotte) footCourse(f, terraceWalk, parts.flags, STREET);
     if (f.charlotte) charlotteStair(f, parts, shadows, colliders);
     if (f.grand) grandStair(f, parts, group, shadows, colliders, STREET);
@@ -243,6 +246,10 @@ export function buildPodium(plaza, paths, hall, shadows) {
     const first = left > 0 ? left + 0.04 : left;
     const last = right < len ? right - 0.04 : right;
     if (last <= first) continue;
+    if (b === north.top || a === south.top) {
+      exhibitionWall(parts, point, first, last - first, turn, STREET, shadows);
+      continue;
+    }
     parapet(parts, point, first, last - first, turn, STREET);
     // Follow only the south rim between the three mapped openings.
     if (a === plaza.ring[22] || a === plaza.ring[23] || a === plaza.ring[24]) {

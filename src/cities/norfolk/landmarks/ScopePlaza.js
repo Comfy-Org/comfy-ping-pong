@@ -172,6 +172,26 @@ function flags(group, poles, shadows, barrier, x, z) {
   };
 }
 
+function exhibitionApron(paving) {
+  // Carry the octagonal clay apron between the two stone landings.
+  // Joint the border in line with the stair cheeks and entrance bays.
+  const { stairs, start, end, point: edge, landing } = exhibition;
+  const border = 0.42, back = -landing - border / 2;
+  const [first, last] = stairs;
+  const a = first.t - first.width / 2 - border / 2, b = last.t + last.width / 2 + border / 2;
+  paving.brick.shape([edge(a), edge(b), edge(b, back), edge(a, back)]);
+  const frame = [edge(a), edge(a, back), edge(b, back), edge(b)];
+  paving.slabs.ribbon(frame, border, false);
+  paving.seams.ribbon(frame, 0.032, false);
+  for (const t of [start - border / 2, end + border / 2]) {
+    paving.slabs.ribbon([edge(t), edge(t, back)], border, false);
+  }
+  for (let i = 0; i <= 16; i++) {
+    const t = start + (end - start) * i / 16;
+    paving.seams.ribbon([edge(t, back - border / 2), edge(t, i % 4 ? -landing : -0.22)], 0.026, false);
+  }
+}
+
 /** Fit the pool to the rectangular opening in the OSM paving. The other
  * opening is the arena. Leave the walks between the pool and both venues free. */
 export function buildScopePlaza(plaza, arena, shadows, benches) {
@@ -191,15 +211,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const flagsZ = 84.4;
   const paving = terracePaving(x, z, w, d, flagsZ, shadows);
   garageVerge(paving);
-  // Frame the brick landing at each end of the exhibition canopy.
-  // The return across the upper walk stops before the planter grid.
-  for (const { t, width } of exhibition.stairs) {
-    const edge = width / 2 + 0.21;
-    const frame = [[-edge, 0], [-edge, -3.72], [edge, -3.72], [edge, 0]]
-      .map(([dx, d]) => exhibition.point(t + dx, d));
-    paving.slabs.ribbon(frame, 0.42, false);
-    paving.seams.ribbon(frame, 0.037, false);
-  }
+  exhibitionApron(paving);
   // Flush sawn stone follows the toes of the arena. Six stones to
   // each bay with a narrow aggregate border outside the last joint.
   if (arena) {
@@ -238,10 +250,17 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     trees.push({ id: -1 - trees.length, at: [px, pz], size, clearance, spreading: true });
   };
   const planter = (px, pz) => {
-    shadows.disc(px, 0, pz, 1.57, 1.7, 0.54, 20);
+    // Cut an octagonal clay surround into the field, flush with the aisles.
+    const ring = Array.from({ length: 8 }, (_, i) => {
+      const angle = TAU * (i + 0.5) / 8;
+      return [px + 2.26 * Math.cos(angle), pz + 2.26 * Math.sin(angle)];
+    });
+    paving.brick.shape(ring);
+    paving.seams.ribbon([...ring, ring[0]], 0.026, false);
+    shadows.disc(px, 0, pz, 1.63, 1.76, 0.54, 20);
     treeWell({ planters, dark, stone: terrace.stone, green }, px, pz);
     barrier(px, pz, 3.25, 3.25, 'planter');
-    tree(px, pz, 0.67);
+    tree(px, pz, 0.67 + 0.09 * Math.sin(px * 1.7 + pz * 0.86));
   };
   // Low, stepped planting beds along Charlotte. Gaps line up with the
   // mapped stairs from the sidewalk and the central approach to the water.

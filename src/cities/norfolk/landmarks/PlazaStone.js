@@ -138,15 +138,22 @@ export function treeWell({ planters, dark, stone, green }, x, z) {
   const lathe = (batch, section, repeats = 1) => {
     const g = new THREE.LatheGeometry(section.map(([r, y]) => new THREE.Vector2(r, y)), 24);
     const { uv } = g.attributes;
-    for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * repeats);
+    // The fluting texture clamps at its edges. Mirror the two halves
+    // around the drum, keeping the coping on its own repeating grid.
+    for (let i = 0; i < uv.count; i++) {
+      const u = uv.getX(i);
+      uv.setX(i, batch === planters ? Math.abs(2 * u - 1) : u * repeats);
+    }
     const folded = g.toNonIndexed();
     folded.computeVertexNormals();
     batch.add(folded, x, 0, z);
   };
-  lathe(dark, [[1.37, 0], [1.45, 0.17]]);
-  lathe(planters, [[1.43, 0.16], [1.54, 0.21], [1.7, 0.695]]);
-  lathe(dark, [[1.7, 0.695], [1.6, 0.73], [1.6, 0.775]]);
-  lathe(stone, [[1.56, 0.76], [1.79, 0.806], [1.79, 0.902],
-    [1.758, 0.934], [1.355, 0.934], [1.33, 0.819]], 12);
+  // A broad foot meets the brick. Recess only the joint under the cap
+  // so the drums keep their weight when seen in a row across the walk.
+  lathe(dark, [[1.54, 0], [1.54, 0.072], [1.47, 0.11]]);
+  lathe(planters, [[1.47, 0.11], [1.49, 0.18], [1.56, 0.742]]);
+  lathe(dark, [[1.56, 0.742], [1.51, 0.752], [1.51, 0.785]]);
+  lathe(stone, [[1.51, 0.785], [1.62, 0.808], [1.62, 0.917],
+    [1.594, 0.943], [1.355, 0.943], [1.33, 0.819]], 12);
   green.add(new THREE.CircleGeometry(1.36, 24).rotateX(-Math.PI / 2), x, 0.831, z);
 }
