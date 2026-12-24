@@ -24,6 +24,10 @@ function grade(x,d){
   if(d<36.45)return lerp(.93,walk,(d-34.25)/2.20);
   return lerp(walk,.112,(d-40.45)/8.0);
 }
+// The pickup return meets this edge outside the marked walkway.
+export const parkingEdge=-24.35;
+export const parkingEdgeHeight=d=>grade(parkingEdge,d);
+
 export function parkingWalkZone(x,d){
   const onStripe=x>=nearEnd-1 && x<=farEnd+1 && Math.abs(d-centre(x))<width+.18;
   return onStripe || (x>=-28.05 && x<=-24.35 && d>=37.05 && d<=45.2) ? zone : null;
@@ -87,7 +91,7 @@ function parkingLamp(batch,w,m,base){
   }
 }
 
-export function buildParkingWalk(batch,ground,frame,local,point,solid,asphalt,tactile){
+export function buildParkingWalk(batch,ground,frame,local,point,solid,asphalt,tactile,drive){
   const white=solid('#e4e6e1'),yellow=solid('#c9aa64');
   const silver=solid('#949f9e'),dark=solid('#606b6a'),concrete=solid('#b1b1a4');
   const lens=solid('#e4debd'),signBack=solid('#b4bcb9'),signBlue=solid('#406584');
@@ -139,12 +143,16 @@ export function buildParkingWalk(batch,ground,frame,local,point,solid,asphalt,ta
     const dx=x-start[0],dz=z-start[1];
     return grade(dx*(unitX[0]-start[0])+dz*(unitX[1]-start[1]),dx*(unitD[0]-start[0])+dz*(unitD[1]-start[1]));
   }
-  const xs=[-84.0,-80.48,-75,-69,-63,-57,-51,-45,-39,-33,-28.05,farEnd,-24.35];
+  const xs=[-84.0,-80.48,-75,-69,-63,-57,-51,-45,-39,-33,-28.05,farEnd,parkingEdge];
   const ds=[32.20,34.25,35.35,36.45,40.45,42.45,44.45,46.45,48.45];
   for(let i=1;i<xs.length;i++)for(let j=1;j<ds.length;j++){
     const a=xs[i-1],b=xs[i],lo=ds[j-1],hi=ds[j];
     const surface=lo===36.45 || (a>=-28.05 && lo>=40.45 && lo<45.2) ? ground : batch;
-    surface.floor(asphalt,worldRing([[a,lo],[b,lo],[b,hi],[a,hi]]),heightAt);
+    // The near shoulder overlaps the garden drive. Continue its dark
+    // wearing course up to the grade break, ending at the pickup pan.
+    const road=lo===ds[0] && a>=-57;
+    const start=x=>road ? lerp(lo,33.50,(x+57)/12) : lo;
+    surface.floor(road ? drive : asphalt,worldRing([[a,start(a)],[b,start(b)],[b,hi],[a,hi]]),heightAt);
   }
   // The long bands of diagonal paint break at the unhatched tactile islands.
   for(const [lo,hi] of [[-81.4,-75.5],[-67.4,-63.5],[-55.6,-26.4]]){

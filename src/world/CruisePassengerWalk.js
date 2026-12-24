@@ -4,6 +4,7 @@
 // post spacing and cladding modules are estimates from the curbside view.
 import * as THREE from 'three';
 import {allowFootprint} from './WalkableFootprint.js';
+import {parkingEdge,parkingEdgeHeight} from './CruiseParkingWalk.js';
 import {facadeLettering} from './FacadeLettering.js';
 
 const curb=-2.15,wallX=6.9;
@@ -209,7 +210,7 @@ export function pickupAsphalt(road){
 // The aerial shows a broad turn around the garden, tightening on the
 // waiting-court side. Both edges meet the existing sidewalks. Radii and
 // the rise from the garden drive to the crossing are photo estimates.
-function pickupTurn(frame,local,point,deck,road,slabs,paint,trim,joint){
+function pickupTurn(frame,point,deck,road,slabs,paint,trim,joint){
   const batch=frame.batch, start=-19.45, count=24;
   const low=deck-.15,high=deck+.004;
   const outer=[],inner=[];
@@ -220,7 +221,6 @@ function pickupTurn(frame,local,point,deck,road,slabs,paint,trim,joint){
   }
   const at=(p,y)=>frame.point(p[0],y,-p[1]);
   const level=i=>low+(high-low)*Math.min(1,i/8);
-  const edge=(a,b)=>local(...a,...b);
   const sidewalk=slabs.clone();
   sidewalk.color.set('#c6c4bd');
   for(let i=1;i<=count;i++){
@@ -299,13 +299,40 @@ function pickupTurn(frame,local,point,deck,road,slabs,paint,trim,joint){
     const u=(x-frame.origin[0])*frame.tx+(z-frame.origin[1])*frame.tz;
     return deck+.018+.018*THREE.MathUtils.clamp((u-start)/span,0,1);
   });
-  // Return the raised sidewalk to the lower parking court.
-  edge([start,34.02],[start,39]).panel(trim,0,4.98,.10,deck+.05);
+  // The aerial shows a splayed end to the waiting court. Follow the
+  // parking slope down to the lower landing instead of exposing the
+  // full slab depth along the drive. This wedge is outside both routes.
+  const nose=-21.75,back=-22.50,top=deck+.05;
+  const cheek=d=>THREE.MathUtils.lerp(nose,back,(d-34.02)/4.98);
+  const section=x=>profile((r,h)=>at([x,34.02-r],h),top+.002,low);
+  connect(section(start),section(nose));
+  batch.quad(sidewalk,at([nose,34.02],top),at([start,34.02],top),
+    at([start,39],top),at([back,39],top));
+  // Fan the channel into the asphalt at the end of the lip.
+  const toe=at([nose,34.02],parkingEdgeHeight(34.02));
+  const end=at([nose,34.02],top);
+  const pan=at([back,33.50],low);
+  connect(section(nose),[end,end,end,toe,pan,pan,pan]);
+  batch.quad(gutter,at([parkingEdge,33.50],parkingEdgeHeight(33.50)),pan,
+    toe,at([parkingEdge,34.02],parkingEdgeHeight(34.02)));
+  const retaining=gutter.clone();
+  retaining.color.set('#989c95');
+  retaining.userData={wallTiling:true,wallBasis:[frame.tz,-frame.tx]};
+  const breaks=[34.02,34.25,35.35,36.45,39,40.45,42.9];
+  for(let i=1;i<breaks.length;i++){
+    const a=breaks[i-1],b=breaks[i],ya=parkingEdgeHeight(a),yb=parkingEdgeHeight(b);
+    const x=a<39?cheek(a):back, u=b<39?cheek(b):back;
+    const left=at([x,a],ya),right=at([u,b],yb);
+    batch.quad(sidewalk,at([parkingEdge,a],ya),left,right,at([parkingEdge,b],yb));
+    if(b<=39){
+      batch.quad(retaining,right,left,at([x,a],top),at([u,b],top));
+    }
+  }
 
   return outer[count][1];
 }
 
-export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start,road,arcade){
+export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start,asphalt,arcade){
   const end=passengerEnd,base=deck+.05,canopy=11.56;
   const steel=solid('#77899e'),soffit=solid('#627489'),joint=solid('#586575'),trim=solid('#b9c2d0');
   soffit.emissive.set('#252e39');
@@ -345,8 +372,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const turn=new THREE.QuadraticBezierCurve(
     new THREE.Vector2(curb,156),new THREE.Vector2(-5.6,164.2),new THREE.Vector2(-9.5,167)
   ).getPoints(12).map(p=>p.toArray());
-  const asphalt=pickupAsphalt(road);
-  const bendEnd=pickupTurn(frame,local,point,deck,asphalt,slabs,paint,trim,joint);
+  const bendEnd=pickupTurn(frame,point,deck,asphalt,slabs,paint,trim,joint);
   // Split the drive at the start of the descent. The old level
   // pavement left a vertical face against the sloping service yard.
   const driveEdgeX=d=>-15.45+1.65*(d-152)/7.6;
