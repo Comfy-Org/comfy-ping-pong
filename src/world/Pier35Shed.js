@@ -125,6 +125,19 @@ export function buildPier35Shed(batch,wall,parent,solid,near,far) {
     }
   }
   const endBoards=boardFinish(end,'#ccc8ba',boards), endRoll=boardFinish(end,'#929587',corrugation);
+  // Close each gable above the street building. Its back wall covers
+  // the eaves below the parapet, including the skewed outer slopes.
+  const parapet=11.12;
+  for(let i=1;i<eaves.length;i++){
+    const [a,h]=eaves[i-1],[b,k]=eaves[i];
+    if(a===b || Math.max(h,k)<=parapet) continue;
+    const join=a+(b-a)*(parapet-h)/(k-h);
+    const base=t=>roofPoint(t,1,parapet);
+    if(h<=parapet) batch.triangle(endBoards,base(join),base(b),roofPoint(b,1,k));
+    else if(k<=parapet) batch.triangle(endBoards,base(a),base(join),roofPoint(a,1,h));
+    else batch.quad(endBoards,base(a),base(b),roofPoint(b,1,k),roofPoint(a,1,h));
+  }
+
   // Rear elevation, looking toward the city: a raised middle gable between
   // two roll-up bays, with an inset sign above the timber centre doors.
   for(let i=1;i<eaves.length;i++){

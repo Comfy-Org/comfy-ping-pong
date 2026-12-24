@@ -150,7 +150,9 @@ function passengerDoors(w,m,footShade,outerLeft,outerRight){
 // by a steel beam, sheet-metal transom, wood lights and a former rail gate.
 // Profiles, slat pitch and shading are estimates from the 2015 Morales
 // photograph and the March 2026 streetcar shelter view.
-export function buildPier35Gates(w,parent,m,glass,concrete,solid,north,south){
+export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half,north,south){
+  // The centre and wing gates share a mesh but have different wall origins.
+  let w=portico;
   const steel=solid('#979994',.48), dark=solid('#363c40',.64);
   const iron=m.iron;
   const sheet=[],tints=[],folds=[],indices=[],shade=[],opacity=[];
@@ -357,6 +359,28 @@ export function buildPier35Gates(w,parent,m,glass,concrete,solid,north,south){
     }
   }
 
+  // Fade under the projecting cornice and into the inner returns,
+  // which stay in shade even when the sidewalk is in direct sun.
+  function wash(side,x0,x1,lo,hi,d,alpha){
+    const p=(x,y,a)=>{
+      shade.push(...wing.point(side*x,y,d));
+      opacity.push(.022,.019,.017,a);
+    };
+    const [a,b,c,e]=alpha;
+    p(x0,lo,a);p(x1,lo,b);p(x1,hi,c);
+    p(x0,lo,a);p(x1,hi,c);p(x0,hi,e);
+  }
+  for(const side of [-1,1]){
+    wash(side,12.55,half,9.11,9.57,.007,[0,0,.48,.48]);
+    wash(side,12.55,half,10.66,10.94,.007,[0,0,.25,.25]);
+    wash(side,12.55,13.16,.08,8.68,.148,[.43,0,0,.43]);
+    wash(side,12.55,13.16,8.68,11.12,.008,[.34,0,0,.34]);
+    for(const [a,b] of [[12.55,29.65],[37.7,half]]){
+      wash(side,a,b,.056,.50,.038,[.27,.27,0,0]);
+    }
+  }
+
+  w=wing;
   const [a,b]=north;
   curtain(a+.08,b-.08,7.34,-.42,90);
   for(const x of [a+.085,b-.085])track(x,-.42,7.36);

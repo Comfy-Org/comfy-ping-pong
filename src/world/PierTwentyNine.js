@@ -201,7 +201,7 @@ function terminalCourse(w,path,profile){
 // Morales' 2015 elevation and the March 2026 Bay stop photo. The stone
 // projections and the depth of the recessed vault are visual estimates.
 function pier35Stonework(batch,w,m,radius,rise,spring){
-  const shoulder=12.88;
+  const shoulder=12.88, back=-4.65;
   archedBay(batch,w,m,0,radius,rise,spring,shoulder,.14,0);
   const rim=(t,r,d)=>w.point((radius+r)*Math.cos(t),spring+(rise+r)*Math.sin(t),d);
   // Follow the inner lip through the deep reveal to the existing gate.
@@ -237,10 +237,10 @@ function pier35Stonework(batch,w,m,radius,rise,spring){
   }
   for(const side of [-1,1]){
     const span=(a,b)=>[Math.min(side*a,side*b),Math.max(side*a,side*b)];
-    w.box(m.stucco,...span(radius,12.55),.055,shoulder,-3.3,0);
+    w.box(m.stucco,...span(radius,12.55),.055,shoulder,back,0);
     for(let y=.22;y<spring;y+=.67)w.box(m.trim,...span(radius+.09,radius+1.57),y,Math.min(y+.626,spring),0,.14);
     for(const [y,h,d] of [[.06,.29,.33],[.32,.88,.23],[.97,1.18,.26],[1.77,1.93,.22],[10.68,10.82,.19]])
-      w.box(m.trim,...span(8.22,12.55),y,h,-.016,d);
+      w.box(m.trim,...span(radius+1.57,12.55),y,h,-.016,d);
     w.panel(m.iron,...span(9.95,10.72),2.13,4.07,.013);
     w.panel(m.glass,...span(10.03,10.64),2.21,3.98,.020);
 
@@ -254,13 +254,13 @@ function pier35Stonework(batch,w,m,radius,rise,spring){
     const [a,h]=crest[j-1],[b,k]=crest[j];
     if(a!==b){
       batch.quad(m.stucco,w.point(a,shoulder,0),w.point(b,shoulder,0),w.point(b,k,0),w.point(a,h,0));
-      batch.quad(m.stucco,w.point(b,shoulder,-3.3),w.point(a,shoulder,-3.3),w.point(a,h,-3.3),w.point(b,k,-3.3));
+      batch.quad(m.stucco,w.point(b,shoulder,back),w.point(a,shoulder,back),w.point(a,h,back),w.point(b,k,back));
     }
-    batch.quad(m.roof,w.point(a,h,0),w.point(b,k,0),w.point(b,k,-3.3),w.point(a,h,-3.3));
+    batch.quad(m.roof,w.point(a,h,0),w.point(b,k,0),w.point(b,k,back),w.point(a,h,back));
   }
-  w.panel(m.stucco,-radius,radius,10.96,shoulder,-3.3);
-  const returns=(top,edge)=>[[-12.55,top,-3.3,-1,0],[-12.55,top,0,-1,1],
-    ...edge,[12.55,top,0,1,1],[12.55,top,-3.3,1,0]];
+  w.panel(m.stucco,-radius,radius,10.96,shoulder,back);
+  const returns=(top,edge)=>[[-12.55,top,back,-1,0],[-12.55,top,0,-1,1],
+    ...edge,[12.55,top,0,1,1],[12.55,top,back,1,0]];
   terminalCourse(w,returns(14.04,crest.slice(1,-1)),[
     [-.19,-.01],[-.16,.12,m.lip],[-.035,.12,m.trim],[0,0,m.trim]]);
   const gable=returns(13.12,[[-8.05,13.12],[-7.96,12.88],[0,16.01],[7.96,12.88],[8.05,13.12]]);
@@ -270,7 +270,7 @@ function pier35Stonework(batch,w,m,radius,rise,spring){
     [.10,.26,m.trim],[.29,.12,m.lip],[.68,0,m.stucco]]);
   for(const side of [-1,1]){
     const pt=(y,d)=>w.point(side*12.55,y,d);
-    batch.quad(m.lip,pt(shoulder,-3.3),pt(shoulder,0),pt(14.04,0),pt(14.04,-3.3));
+    batch.quad(m.lip,pt(shoulder,back),pt(shoulder,0),pt(14.04,0),pt(14.04,back));
   }
   for(let i=1;i<gable.length;i++){
     const [a,h,d=0]=gable[i-1],[b,k,e=0]=gable[i],n=Math.round(Math.hypot(b-a,e-d)/.32);
@@ -304,11 +304,11 @@ function pavilion(batch,w,parent,m,number){
 function windowWing(w,m,glass,left,right,count,finishSash=null){
   const width=(right-left)/count;
   w.box(m.stucco,left,right,.055,11.12,-.45,-.34);
-  function sashRow(a,b,bottom,top,n,aperture,bay,lower){
-    const pitch=(b-a)/n;
+  function sashRow(a,b,bottom,top,n,aperture,bay,lower,margin){
+    const pitch=(b-a-2*margin)/n;
     let previous=a;
     for(let j=0;j<n;j++){
-      const x=a+(j+.5)*pitch;
+      const x=a+margin+(j+.5)*pitch;
       const l=x-aperture/2,r=x+aperture/2;
       w.box(m.stucco,previous,l,bottom,top,-.34,0);
       if(finishSash){
@@ -331,8 +331,10 @@ function windowWing(w,m,glass,left,right,count,finishSash=null){
     const a=left+i*width,b=a+width;
     for(const [lo,hi] of [[.055,1.0],[4.68,6.55],[8.69,11.1]])w.box(m.stucco,a,b,lo,hi,-.34,0);
     const narrow=b-a<5.4;
-    sashRow(a,b,1,4.68,narrow?1:2,1.82,i,true);
-    sashRow(a,b,6.55,8.69,narrow?2:4,1.02,i,false);
+    // Leave the full channelled pilasters clear at the terminal bays.
+    const margin=finishSash ? (narrow ? .46 : .67) : 0;
+    sashRow(a,b,1,4.68,narrow?1:2,finishSash ? 1.95 : 1.82,i,true,margin);
+    sashRow(a,b,6.55,8.69,narrow?2:4,finishSash ? 1.18 : 1.02,i,false,margin);
     if(finishSash)continue;
     for(let y=1.35;y<8.61;y+=.69){
       w.box(m.trim,a-.31,a+.31,y,Math.min(y+.64,8.67),-.006,.06);
@@ -443,26 +445,46 @@ function pier35Sash(w,m,glass,left,right,bottom,top,lower){
   w.box(m.lip,a,b,bottom-.079,bottom-.033,-.01,.056);
 }
 
+// Esri aerial, Bay Street. A low longitudinal ridge meets the three
+// much steeper shed roofs behind the parapet. Rise and flashing estimated.
+function terminalRoof35(batch,w,m,half,rear){
+  const ridge=-(rear+.45)/2;
+  const roof=(x,d,y)=>w.point(x,y,d);
+  for(const end of [-.45,-rear+.15]){
+    const mat=end>ridge ? m.frame : m.iron;
+    batch.quad(mat,roof(-half,end,10.98),roof(half,end,10.98),
+      roof(half,ridge,11.69),roof(-half,ridge,11.69));
+  }
+  for(const s of [-half,half]){
+    batch.triangle(m.lip,roof(s,-.45,10.98),roof(s,.15-rear,10.98),roof(s,ridge,11.69));
+  }
+  w.box(m.roof,-half,half,11.65,11.75,ridge-.14,ridge+.14);
+}
+
 function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
   const at=(s,d)=>xy(site35(s,d));
-  const face=wall(at(0,0),at(1,0));
+  // The two wings sit behind the projecting headhouse in the Bay
+  // Street elevation. Keep the portico and its walking limit fixed.
+  const setback=.62;
+  const arch=wall(at(0,0),at(1,0));
+  const face=wall(at(0,-setback),at(1,-setback));
   const stucco=m.stucco.clone();
   const plaster=new THREE.TextureLoader().load(new URL('./textures/pier-35-wing-plaster.webp',import.meta.url).href);
   plaster.colorSpace=THREE.SRGBColorSpace;plaster.wrapS=plaster.wrapT=THREE.RepeatWrapping;
   plaster.repeat.set(1/11.5,1/11.4);plaster.anisotropy=8;
   stucco.map=plaster;stucco.userData={wallTiling:true,wallBasis:[face.tx,face.tz]};
-  stucco.color.set('#e6e5e0');
+  stucco.color.set('#e0ded7');stucco.emissiveIntensity=.19;
   const sash=m.frame.clone();sash.color.set('#8c8b78');sash.roughness=.61;
   const infill=m.iron.clone();infill.color.set('#706e64');
   const trim=m.trim.clone();
   trim.color.set('#e3e1db');trim.emissiveIntensity=.14;
   const wing={...m,stucco,sash,infill,trim};
   const render=stucco.clone();
-  render.color.set('#d4d2ce');render.emissiveIntensity=.14;
-  pavilion(batch,face,parent,{...wing,stucco:render},35);
+  render.color.set('#d9d6ce');render.emissiveIntensity=.17;
+  pavilion(batch,arch,parent,{...wing,stucco:render},35);
 
   for(const [s,d,scale] of pier35Lamps)curbLantern(batch,at(s,d),m.enamel,m.lamp,scale);
-  const flagPoint=(s,y)=>face.point(s,y-.11*s,-1.03+Math.sin(s*5)*.14);
+  const flagPoint=(s,y)=>arch.point(s,y-.11*s,-1.03+Math.sin(s*5)*.14);
   for(let stripe=0;stripe<13;stripe++){
     const top=23.3-stripe*.065;
     for(let panel=0;panel<8;panel++){
@@ -482,9 +504,10 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
     }
     openings.push(terminalOpening(face,wing,parent,...span(29.0,38.35),sign>0));
   }
-  buildPier35Gates(face,parent,m,glass,concrete,solid,...openings);
+  buildPier35Gates(arch,face,parent,m,glass,concrete,solid,width35/2,...openings);
   const half=width35/2;
-  batch.floor(m.roof,[at(-half,-.35),at(half,-.35),at(half,-10.05),at(-half,-10.05)],10.96);
+  const rear=10.05-setback;
+  terminalRoof35(batch,face,m,half,rear);
   // Continuous entablature over each rail opening, turning down the
   // short end wall. Use the return's own texture axis for the plaster.
   const end=stucco.clone();
@@ -494,14 +517,15 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
     // Channelled pilasters flank both portals and terminate at the corners.
     for(const [a,b] of [[12.55,13.18],[16.97,18.03],[28.35,29.65],[37.70,39],[half-.66,half]]){
       const [l,r]=side>0?[a,b]:[-b,-a];
-      face.panel(m.lip,l,r,.98,8.71,.012);
+      face.box(trim,l,r,.055,1,.012,.107);
+      face.panel(m.reveal,l,r,.98,8.71,.036);
       for(let j=0;j<11;j++){
         const y=1+j*.70;
-        face.box(trim,l,r,y,y+.65,.01,.089);
+        face.box(trim,l,r,y,y+.655,.01,.145);
       }
     }
-    face.box(end,Math.min(s,s-side*.14),Math.max(s,s-side*.14),.055,11.12,-10.05,-.45);
-    const path=[[side*12.55,0],[s,0,0,side,1],[s,0,-10.05,side,0]];
+    face.box(end,Math.min(s,s-side*.14),Math.max(s,s-side*.14),.055,11.12,-rear,-.45);
+    const path=[[side*12.55,0],[s,0,0,side,1],[s,0,-rear,side,0]];
     terminalCourse(face,path,[
       [8.86,0],[8.91,.12,m.lip],[9.02,.12,trim],[9.06,0,trim]]);
     terminalCourse(face,path,[
@@ -510,7 +534,11 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
     terminalCourse(face,path,[
       [10.92,0],[10.98,.16,m.lip],[11.17,.16,trim],[11.17,-.44,trim],[11.12,-.44,m.lip]]);
   }
-  face.box(m.stucco,-half,half,.055,11.12,-10.05,-9.9);
+  // Continue the pavement under the inset bays, behind the walk polygon.
+  for(const [a,b] of [[-half,-12.55],[12.55,half]]){
+    batch.floor(concrete,[at(a,0),at(b,0),at(b,-setback),at(a,-setback)],.055);
+  }
+  face.box(m.stucco,-half,half,.055,11.12,-rear,.15-rear);
   // The mapped sidewalk stops 12 cm short of the building in pier coordinates.
   // Carry the same concrete to the wall foot, including below the recessed sills.
   const apron=[north35,south35,[south35[0],south35[1]-.12],[north35[0],north35[1]-.12]];
@@ -520,10 +548,12 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
   const [tip,join]=marinaPlan.publicApron;
   batch.floor(concrete,[xy(tip),xy(join),at(-half,-6.84),at(-half,0),xy(apron[3])],.056);
   for(const s of [-half,half]){
-    face.box(m.reveal,s-.015,s+.015,-2.25,.055,-10.05,0);
+    face.box(m.reveal,s-.015,s+.015,-2.25,.055,-rear,0);
   }
   ground.floor(concrete,portico35.map(xy),.057);
-  buildPier35Shed(batch,wall,parent,solid,[pier35Ring[9],pier35Ring[3]].map(xy),
+  // Meet the rear wall exactly, retaining the surveyed shed stations.
+  const near=[9,3].map(i=>at(relative35(...pier35Ring[i])[0],-10.05));
+  buildPier35Shed(batch,wall,parent,solid,near,
     [pier35Ring[1],pier35Ring[2]].map(xy));
 }
 
@@ -665,6 +695,41 @@ function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron, r
   };
 }
 
+// Loading zones and painted cycle buffers from the Bay Street aerial.
+// Follow the terminal curb from the marina bend to the zebra crossing.
+// All markings are flush scenery on the existing asphalt.
+function terminalLanes35(batch,paint){
+  const run=(s,d)=>point35(s,d-.01*s);
+  const line=(a,b)=>batch.strip(paint,[run(...a),run(...b)],.125,-.068);
+  const path=points=>{
+    for(let i=1;i<points.length;i++)line(points[i-1],points[i]);
+  };
+  for(let s=-43;s<36;s+=7.5)line([s,21.52],[s+2.8,21.52]);
+  // Two rounded end islands leave a broad opening in front of the arch.
+  for(const sign of [-1,1]){
+    const start=sign*7.8;
+    const mark=(s,d)=>[start+sign*s,d];
+    const nose=[[0,11.45],[0,16.88],[.21,17.64],[.73,18.15],[1.62,18.33],
+      [2.41,18.12],[2.97,17.5],[3.18,16.62],[3.52,15.67],[4.18,15.21],[5.2,15.09]];
+    path(nose.map(([s,d])=>mark(s,d)));
+    if(sign<0){
+      path([mark(5.2,15.09),[-30,15.09],[-36,15.52],[-44.7,17.03]]);
+      path([mark(0,11.45),[-30,11.45],[-36,11.91],[-44.7,13.76]]);
+    }else{
+      line(mark(0,11.45),[40.98,11.45]);
+      line(mark(5.2,15.09),[40.42,15.09]);
+    }
+  }
+  // The northern buffer tapers with the bend. Both sets of chevrons
+  // point south and finish before the pedestrian crossing.
+  for(let s=8.9;s<39;s+=4.48) path([[s,11.48],[s+1.75,13.28],[s,15.06]]);
+  path([[-25.6,11.45],[-25.6,18.38],[-22.1,18.38],[-22.1,15.09]]);
+  path([[-25.6,17.74],[-22.1,15.09]]);
+  path([[-41.6,13.13],[-39.4,14.34],[-41.1,16.37]]);
+  path([[-36.4,11.99],[-34.3,13.65],[-36.1,15.53]]);
+  path([[-30.9,11.56],[-29.1,13.31],[-30.8,15.15]]);
+}
+
 function landingMedian(fill,bed,ramp,start,bend,stop){
   // The track bed runs straight past the landing's curb returns. Continue
   // the two stone margins of the North Point palm median to Bay Street.
@@ -765,6 +830,9 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   landingStone.map.offset.y=.09/.154;
   landingStone.map.anisotropy=8;
   landingStone.userData={wallTiling:true,wallBasis:[curbFace.tx,curbFace.tz]};
+  const bayStone=landingStone.clone();
+  const terminalAxis=wall(point35(0,0),point35(1,0));
+  bayStone.userData.wallBasis=[terminalAxis.tx,terminalAxis.tz];
   const chestnutStone=landingStone.clone();
   chestnutStone.userData.wallBasis=[basis.tx,basis.tz];
   const curbLip=chestnutRamp(ground,wall,batch,frontageWalk,chestnutStone,m.reveal,ramp,redCurb);
@@ -777,6 +845,9 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   landingRoad.map.repeat.setScalar(.095);
   landingRoad.map.anisotropy=8;
   landingRoad.color.set('#dddcd9');
+  baySurface.road.map=landingRoad.map;
+  baySurface.road.color.set('#c4c3be');
+  terminalLanes35(batch,m.trim);
   const street=landingRoad.clone();
   street.color.set('#c5c3c0');
   // Blend into the straight traffic stripe at each end. The outer
@@ -836,8 +907,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
         for(const j of [0,3])line[j]=line[j].map((v,k)=>v+.022*(b[k]-a[k]));
         fill(line,-.082,m.trim);
       }
-      fill(band(-.51,-.46),-.081,m.iron);
-      fill(band(-.46,0),-.079,channel);
+      course(-.54,-.09,-.46,-.075,m.iron);
+      course(-.46,-.075,0,-.054,channel);
     }else{
       const lane=oppositeArch?street:cycleway;
       if(alongLanding)fill(band(-1.65,-.38),-.077,landingLane);
@@ -885,7 +956,16 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       course(-.38,-.077,-.21,-.071,channel);
       course(-.21,-.071,0,-.055,channel);
     }else if(besidePier35){
-      f.box(curbstone,0,f.length,-.09,.057,-.07,.24);
+      // Break the curb at the Bay Street ramp. Keep the visible lip
+      // continuous with the scored concrete where the road bends.
+      const from=relative35(...a)[0],to=relative35(...b)[0];
+      const distance=s=>f.length*THREE.MathUtils.clamp((s-from)/(to-from),0,1);
+      const left=distance(45.58),right=distance(41.78);
+      for(const [lo,hi] of [[0,left],[right,f.length]]){
+        if(hi<=lo)continue;
+        f.box(bayStone,lo,hi,-.09,.056,-.06,.21);
+        f.box(curbstone,lo,hi,.056,.063,-.06,.21);
+      }
     }else if(i<first || i>last)f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
   }
   landingCurbPaint(parent,solid,curb.slice(first-3,last+2),batch,landingStone);
