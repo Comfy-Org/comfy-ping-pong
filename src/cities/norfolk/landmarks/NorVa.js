@@ -1,3 +1,4 @@
+import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, canopy, face, lights } from './StreetFront.js';
 
@@ -116,8 +117,13 @@ function alley(mass, bricks, glass, a, b) {
   const { length: w, point, band, panel } = wall;
   brickFace(bricks, a, b, 13.75, masonry[2]);
   band(0, w, 0, 0.56, 0.12, bronze);
-  band(0, w, 13.75, 14.13, 0.15, masonry[2], -0.36);
-  band(0, w, 14.13, 14.29, 0.23, cornice, -0.47);
+  // Step back up to the street wall at the last two bays. The
+  // opposite end is capped with the stage house below.
+  for (const [l, r, h] of [[7.88, w - 6.48, 14.32], [w - 6.48, w - 3.12, 15.46], [w - 3.12, w, 17.08]]) {
+    band(l, r, 13.75, h, 0.15, masonry[2], -0.36);
+    brickFace(bricks, point(l, 0.15), point(r, 0.15), h, brick[2], 13.75, { offset: l, rise: 13.75 });
+    band(l, r, h, h + 0.18, 0.31, cornice, -0.47);
+  }
   const pitch = (w - 0.84) / 5;
   for (let i = 0; i <= 5; i++) {
     const t = 0.42 + i * pitch;
@@ -135,12 +141,38 @@ function alley(mass, bricks, glass, a, b) {
   }
 }
 
-export function norva(mass, bricks, { ring }, glass) {
+// Transverse ventilators over the auditorium. Set the louvres
+// inside the steel uprights, under the hips of the folded roof.
+function monitor(mass, { rect, length: w, band }, d) {
+  const curb = rect(0.84, w - 0.84, -d, -d - 4.48);
+  const eave = 16.86, ridge = eave + 0.92;
+  mass.block(curb, { base: 13.75, top: eave, tone: recess });
+  around(mass, curb, ({ length, band }) => {
+    band(0, length, 13.75, 14.57, 0.12, slate);
+    band(-0.17, length + 0.17, 14.57, 14.76, 0.17, silver);
+    for (let i = 0; i < 7; i++) {
+      const y = 14.79 + i * 0.28;
+      band(0, length, y, y + 0.13, 0.09, cornice);
+    }
+    const n = Math.round(length / 2.44);
+    for (let i = 0; i <= n; i++) {
+      const u = i * length / n;
+      band(u - 0.09, u + 0.09, 14.76, eave, 0.16, silver, -0.09);
+    }
+  });
+  const skirt = rect(0.39, w - 0.39, -d + 0.4, -d - 4.88);
+  mass.block(skirt, { base: eave - 0.19, top: eave, tone: slate, soffit: true });
+  mass.loft(skirt, rect(2.34, w - 2.34, -d - 2.14, -d - 2.34), eave, ridge, silver, { cap: true });
+  band(2.25, w - 2.25, ridge, ridge + 0.12, -d - 2.09, cornice, -d - 2.39);
+}
+
+export function norva(mass, bricks, { ring }, glass, decks) {
   const front = face(mass, ring[2], ring[3]);
   const { rect, length: w, point } = front;
   entrance(mass, bricks, glass, front);
   const head = rect(0, w, 0, -6);
   mass.block(head, { base: 3.52, top: 18.74, tone: brick[2], roof: roofs[1], soffit: true });
+  roofSheets(decks, head, 18.78, 0, 0.94);
   facade(bricks, front);
   around(mass, head, (f, i) => {
     if (!i) return;
@@ -152,6 +184,7 @@ export function norva(mass, bricks, { ring }, glass) {
   // end blocks. Follow the survey at the party walls on Granby.
   const body = [ring[1], point(0, -6), point(w, -6), ...ring.slice(4), ring[0]];
   mass.block(body, { top: 13.75, tone: masonry[2], roof: roofs[0] });
+  roofSheets(decks, body, 13.79, 1, 0.83);
   alley(mass, bricks, glass, body[0], body[1]);
   brickFace(bricks, body[2], body[3], 13.75, masonry[2]);
   // The low Granby lobby exposes the back of the stage house above
@@ -160,17 +193,11 @@ export function norva(mass, bricks, { ring }, glass) {
   brickFace(bricks, ring[0], ring[1], 13.75, masonry[2], 7.53);
   const rear = [ring[1], point(0, -29), point(w, -29), ring[5], ring[0]];
   mass.block(rear, { base: 13.75, top: 15.84, tone: brick[2], roof: roofs[1] });
-  around(mass, rear, (f) => {
-    brickFace(bricks, f.point(0), f.point(f.length), 15.84, masonry[2], 13.75);
-    f.band(0, f.length, 15.84, 16.02, 0.12, cornice, -0.34);
+  roofSheets(decks, rear, 15.88, 1, 0.94);
+  around(mass, rear, ({ length, band, point }) => {
+    band(0, length, 15.84, 16.36, 0, brick[2], -0.41);
+    brickFace(bricks, point(0), point(length), 16.36, masonry[2], 13.75, { rise: 13.75 });
+    band(-0.1, length + 0.1, 16.36, 16.55, 0.13, cornice, -0.51);
   });
-  for (const d of [9, 23]) {
-    const monitor = rect(2.3, w - 2.3, -d, -d - 3.7);
-    mass.block(monitor, { base: 13.75, top: 15.58, tone: cornice });
-    around(mass, monitor, f => {
-      for (let y = 14.14; y < 15.4; y += 0.24) f.panel(0, f.length, y, y + 0.12, slate, 0.04);
-    });
-    mass.loft(rect(2.08, w - 2.08, -d + 0.23, -d - 3.93), rect(2.08, w - 2.08, -d - 1.72, -d - 1.98),
-      15.58, 16.03, silver, { cap: true, soffit: true });
-  }
+  for (const d of [9, 23]) monitor(mass, front, d);
 }

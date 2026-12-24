@@ -796,7 +796,7 @@ function loftCourts(roads, { brick, walks, stalls }, kerbs, asphalt, mass) {
 // The east gutter eases out along the theatre block and returns to
 // Granby's usual width below the marquee. Fit the widened shoulder
 // inside the line of existing lanterns. Keep the corner landing flush.
-function theatreWalk({ brick, walks, borders }, kerbs, asphalt, mass) {
+function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass) {
   const north = [-164.48, 284], south = [-164.15, 351];
   const edge = [north, ...curve([-164.46, 288], [-164.46, 289.5], [-164.17, 291.2]),
     ...curve([-163.96, 292.5], [-163.86, 293.18], [-163.85, 294.4]),
@@ -806,24 +806,32 @@ function theatreWalk({ brick, walks, borders }, kerbs, asphalt, mass) {
   asphalt.shape([[-166, 284], ...edge, [-166, 351]]);
   // Ease the gutter back out between the lanterns below the old
   // NorVa entrance. Return to the mapped kerb before the campus walk.
-  const flare = (z, sign) => Array.from({ length: 11 }, (_, i) => {
+  const flare = (z, sign) => Array.from({ length: 15 }, (_, i) => {
     const t = z + i;
-    return [-164.15 + (t - 351) * 0.00461 + 0.33 * (1 - sign * Math.cos(Math.PI * i / 10)), t];
+    return [south[0] + (t - south[1]) * 0.00461 + 0.27 * (1 - sign * Math.cos(Math.PI * i / 14)), t];
   });
-  const shoulder = [...flare(351, 1), ...flare(377, -1)];
-  asphalt.shape([[-165, 351], ...shoulder, [-165, 387]]);
-  // Carry the same curb through both flares to the College landing.
-  const lip = [...curve([-164.09, 396.1], [-164.06, 399.2], [-164.22, 404.34]), [-164.22, 406.12]];
+  const shoulder = [...flare(351, 1), ...flare(373, -1)];
+  // Use the same tangent at the return for the road bed, gutter and
+  // granite. Carry all three to the diagonal College landing.
+  const lip = [...curve(shoulder.at(-1), [-163.95, 394.4], [-164.22, 404.34]).slice(1), [-164.22, 406.12]];
+  asphalt.shape([[-165, 351], ...shoulder, ...lip, [-165, 406.12]]);
   const bank = [...edge, ...shoulder.slice(1), ...lip];
   const stations = bank.map(([x, z], i) => d => [x + d, i === bank.length - 1 ? z - 0.31 * d : z]);
   const line = d => stations.map(at => at(d));
   kerbs.shape([...line(0), ...line(0.45).reverse()]);
-  // Fill beneath the projecting lip where it leaves the asphalt edge.
-  walks.shape([...lip, [-163.95, 406.02], [-163.95, 396.1]]);
   sidewalkCurb(mass, stations, 0.32);
   borders.push({ stations, width: 0.32 });
   brick.shape([[-164.47, 351], [-157, 351], [-157, 390], [-164.3, 390]]);
-  walks.shape([[-157.92, 365.99], [-159.85, 365.99], [-159.8, 371.86], [-157.83, 371.86]]);
+  // Splay the granite from the surveyed east edge of the scored
+  // walk to the narrower recessed Granby doors. Leave the clay
+  // uninterrupted along the trees and lamp row.
+  const length = 0.77;
+  landings.push({ length, width: 5.24, at(t, d) {
+    const u = t / length, z = 368.93 - d * (1.25 - 0.25 * u);
+    const walk = -158.368 + (381.72 - z) * 0.00547;
+    const door = -157.703 + (z - 358) * 0.01304;
+    return [walk + (door - walk) * u, z];
+  } });
   // Stop each pier band under the through-walk, without leaving
   // loose ends in the brick between the railings and the tree wells.
   for (const z of [342.45, 350.44, 358, 379.86]) {
