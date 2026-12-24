@@ -15,7 +15,8 @@ const cycle=[
 ];
 const roadY=-.079, walkY=.031;
 export const northRoadJoin=cycle.at(-1)[0];
-const crossings=[[-315.9,2.05],[-418,11.9],[-519.8,2.1]];
+const market=[-418,11.9];
+const crossings=[[-315.9,2.05],market,[-519.8,2.1]];
 const lip=1.58, run=1.62;
 
 // All survey lines run north (decreasing x). Intersect each at the same
@@ -57,17 +58,22 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     if(distance>1.349)return walkY;
     return roadY+(walkY-roadY)*distance/1.35;
   };
-  const capWidth=.29;
+  // A flush stone edge continues across the Market landing. Taper it
+  // before the tactile panels and follow the same grade as the walk.
+  const capWidth=.29, flushWidth=.095;
+  const marketDistance=x=>Math.abs(x-market[0])-market[1];
+  const stoneWidth=x=>flushWidth+(capWidth-flushWidth)*Math.min(1,Math.max(0,marketDistance(x)/1.35));
   const stations=new Set([start,end,-310]);
   for(const line of [cycle,road,...tracks.slice(0,2)]){
     for(const [x] of line)if(x<start && x>end)stations.add(x);
   }
-  for(const [c,w] of crossings){
-    for(const s of [-1,1])for(const d of [0,1.35])stations.add(c+s*(w+d));
-  }
-  // Break the back of the cap where each flare meets level pavement.
-  for(const [center,half] of crossings){
-    for(const sign of [-1,1])stations.add(center+sign*(half+1.35*(1-capWidth/run)));
+  for(const crossing of crossings){
+    const [c,w]=crossing;
+    // Split where the inner stone edge meets level pavement. On the
+    // Market flares it widens linearly as the ramp narrows to zero.
+    const toe=crossing===market ? flushWidth : capWidth;
+    const join=1.35*(run-toe)/(run+capWidth-toe);
+    for(const sign of [-1,1])for(const d of [0,join,1.35])stations.add(c+sign*(w+d));
   }
   const stops=[...stations].sort((a,b)=>b-a);
   const ring=(a,b,lo,hi)=>[[a,lo(a)],[b,lo(b)],[b,hi(b)],[a,hi(a)]];
@@ -104,15 +110,17 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     ground.floor(paving,ring(a,b,back,top),walkY);
     if(h0>roadY || h1>roadY){
       batch.quad(stone,[a,roadY,edge(a)],[b,roadY,edge(b)],[b,h1,edge(b)],[a,h0,edge(a)]);
+    }
+    if(h0>roadY || h1>roadY || marketDistance(mid)<=0){
       paint(gutter,a,b,edge,x=>edge(x)+.17,roadY+.004);
       // Follow the loading pockets south of Don Chee Way as well.
       // Carry the cap down the flares to each flush crossing.
       const cap=(x,z)=>[x,grade(x,z)+.004,z];
       // Align the quad diagonal with the triangular end of the flare.
       if(h1===walkY && h0<walkY){
-        batch.quad(stone,cap(b,zb),cap(b,zb-capWidth),cap(a,za-capWidth),cap(a,za));
+        batch.quad(stone,cap(b,zb),cap(b,zb-stoneWidth(b)),cap(a,za-stoneWidth(a)),cap(a,za));
       } else {
-        batch.quad(stone,cap(a,za),cap(b,zb),cap(b,zb-capWidth),cap(a,za-capWidth));
+        batch.quad(stone,cap(a,za),cap(b,zb),cap(b,zb-stoneWidth(b)),cap(a,za-stoneWidth(a)));
       }
     }
     if(clearance(mid)<=0)continue;
@@ -158,6 +166,11 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     }
   }
   // Keep stripe ends on the tapered road and stop the bars before the rails.
+  // Offset the paint in depth so it sits close to the asphalt at eye level.
+  const stripe=white.clone();
+  stripe.polygonOffset=true;
+  stripe.polygonOffsetFactor=-1;
+  stripe.polygonOffsetUnits=-1;
   for(const [c,w] of crossings){
     const left=c+w,right=c-w;
     paint(white,left+1.1,left+.77,x=>bike(x)+1.61,x=>railEdge(x)-.19,-.054);
@@ -166,7 +179,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     const split=[left,...stops.filter(x=>x<left && x>right),right];
     for(let i=1;i<split.length;i++){
       const a=split[i-1],b=split[i];
-      for(let j=0;j<n;j++)paint(white,a,b,at((j+.23)/n),at((j+.68)/n),-.048);
+      for(let j=0;j<n;j++)paint(stripe,a,b,at((j+.23)/n),at((j+.68)/n),roadY+.003);
     }
   }
   // Two through lanes, with a third lane at the main entrance. The solid
