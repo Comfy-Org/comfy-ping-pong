@@ -8,6 +8,8 @@ const CROSSING = [[-203.7,-152.8],[-203.5,-164.6],[-203.4,-171.8],[-203.3,-175.6
 const PROMENADE = [[-209,-195.6],[-203,-194.8],[-195.5,-193.9],[-156.1,-189.9],[-34.8,-184.1],[-22.8,-183.4]];
 const BIKEWAY = [[-228,-191.3],[-215.2,-189.8],[-208.4,-189.1],[-203.1,-188.5],[-199.2,-188.3],
   [-185.8,-187.5],[-163.1,-185.5],[-129.8,-183.9],[-94.7,-182.6],[-57.4,-180.9],[-40.8,-179.3]];
+// The northern leg meets the protected Ferry Building lane.
+export const missionBikeLink=BIKEWAY.slice(0,3);
 const TRACKS = [
   [[-235,-174.7],[-216.2,-172.9],[-203.4,-171.8],[-174.3,-168.2],[-135.1,-165.8],[-80.4,-164.7],[-64.8,-163.5],[-48,-160],[-22.4,-151.4]],
   [[-235,-178.6],[-228.1,-178],[-215.9,-176.7],[-203.3,-175.6],[-159.9,-171.1],[-84.3,-168.2],[-59.3,-167.1],[-44.3,-165.5],[-22.3,-160.8]],
@@ -152,8 +154,9 @@ export function buildMissionCrossing(batch, ground, shore, mats) {
   ground.strip(roads,BIKEWAY,3.2,-.071);
   pierFrontage(batch,ground,mats);
   pierShopfronts(batch,ground,mats);
-  batch.strip(white,offsetPath(BIKEWAY,1.56),.10,-.059);
-  batch.strip(white,offsetPath(BIKEWAY,-1.56),.08,-.059);
+  const approach=BIKEWAY.slice(missionBikeLink.length-1);
+  batch.strip(white,offsetPath(approach,1.56),.10,-.059);
+  batch.strip(white,offsetPath(approach,-1.56),.08,-.059);
   const median = TRACKS.slice(0,2);
   for(const path of median)ground.strip(concrete,path,3.7,-.079);
 
@@ -188,7 +191,7 @@ export function buildMissionCrossing(batch, ground, shore, mats) {
   }
   for(const x of [-212,-195]) {
     const z=x< -203?-189.5:-188;
-    batch.strip(green,[[x-.86,z],[x+.86,z+.16]],2.9,-.062);
+    if(x>-203)batch.strip(green,[[x-.86,z],[x+.86,z+.16]],2.9,-.062);
     batch.strip(white,[[x,z-.52],[x+.52,z],[x-.06,z+.46]],.095,-.054);
   }
   // Embedded standard-gauge streetcar rails and their flangeways.

@@ -2,10 +2,11 @@
 // (ODbL), cycle track 1435896595 / 913953321 and roadways 850162146–148.
 // Widths, curb heights and paint are estimates from the plaza aerials.
 import { marketLanding } from './HarryBridgesPlaza.js';
+import {missionBikeLink,missionLandingY} from './MissionCrossing.js';
 import {warningPanel} from './CurbWarnings.js';
 
 const cycle=[
-  [-228,-191.3],[-233.9,-192.1],[-246.3,-196.7],[-259.9,-197.9],
+  missionBikeLink[0],[-233.9,-192.1],[-246.3,-196.7],[-259.9,-197.9],
   [-293.7,-201],[-301.2,-199.8],[-307.1,-198.9],[-311.6,-199.4],
   [-315.9,-199.9],[-320.8,-200.5],[-332.1,-205.1],[-348.7,-206.9],
   [-353.7,-207.5],[-368.1,-209.3],[-384.7,-212.6],[-398.7,-211.7],
@@ -129,6 +130,37 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     paint(green,a,b,x=>bike(x)-1.36,x=>bike(x)+1.42,-.069);
     for(const offset of [-1.36,1.42])line(a,b,bike,offset,.105,-.057);
     line(a,b,railEdge,-.22,.12,-.057);
+  }
+
+  // Join the tapered Pier 14 apron at Mission. Its edge cuts diagonally
+  // from the back of the Ferry curb to the bike lane at the ramp flare.
+  // Split at the surveyed bend and keep both ends at the adjacent grades.
+  const [x0,z0]=southApronEdge[0];
+  const [x1,z1]=missionBikeLink.at(-1);
+  const backZ=x=>z0+(z1-1.60-z0)*(x-x0)/(x1-x0);
+  const section=([x,z])=>{
+    const t=(x-x0)/(x1-x0), curb=z-lip-.02*t;
+    const h=x===x0?walkY:missionLandingY;
+    return {
+      back:[x,missionLandingY,backZ(x)], edge:[x,h,curb],
+      cap:[x,h+.004,curb-.29], surface:[x,h+.004,curb],
+      bottom:[x,-.085,curb], drain:[x,-.064,curb], pan:[x,-.064,curb+.17],
+      near:z-1.36-.20*t,far:z+1.42+.14*t,
+    };
+  };
+  for(let i=1;i<missionBikeLink.length;i++){
+    const a=section(missionBikeLink[i-1]),b=section(missionBikeLink[i]);
+    if(i===missionBikeLink.length-1){
+      ground.floor(paving,[a.back,a.edge,b.edge].map(([x,,z])=>[x,z]),missionLandingY);
+    }else ground.quad(paving,a.back,a.edge,b.edge,b.back);
+    batch.quad(stone,a.bottom,b.bottom,b.edge,a.edge);
+    batch.quad(stone,a.cap,a.surface,b.surface,b.cap);
+    batch.quad(gutter,a.drain,a.pan,b.pan,b.drain);
+    const x=a.edge[0],u=b.edge[0];
+    batch.floor(green,[[x,a.near],[x,a.far],[u,b.far],[u,b.near]],-.061);
+    for(const side of ['near','far']){
+      batch.strip(white,[[x,a[side]],[u,b[side]]],.10,-.055);
+    }
   }
 
   // The adjoining road strip starts perpendicular to its centreline.

@@ -2,6 +2,7 @@
 // stair flights 979811988–991, Herb Caen Way 162324916. Riser heights and
 // furniture dimensions are estimated from the Port and ROMA completion photos.
 import * as THREE from 'three';
+import { postalQuayEdge } from './AgricultureBuilding.js';
 import { addGraniteBenchCollisions, buildGraniteBenches, shadeGraniteBenches } from './GranitePlazaBenches.js';
 import { turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -83,9 +84,16 @@ export function buildGranitePlaza(batch,ground,wall,solid,paving,parent){
   const stripe=plazaStone(solid),granite=solid('#999a99'),vertical=solid('#63686a');
   const metal=solid('#979c99',.38),soil=solid('#76756a');
   const greens=['#658144','#788e47','#57795c','#829a62'].map(c=>solid(c));
-  ground.floor(paving,[[-291.2,-266.6],[-294.8,-256],[-294.8,-217.7],[-254,-215.8],[-246.3,-258.2]],.039);
+  // Meet the Pier 14 apron at the actual corner of the postal building quay.
+  ground.floor(paving,[[-291.2,-266.6],[-294.8,-256],[-294.8,-217.7],[-254,-215.8],...postalQuayEdge,[-246.3,-258.2]],.039);
   for(const [i,apron] of aprons.entries())ground.floor(paving,apron,streetHeight-.004*i);
   ground.strip(paving,sidewalk,4.7,streetHeight+.004);
+  // NoeHill's view north shows twin pale courses around a darker inset.
+  // Keep the inlay on the mapped Herb Caen Way centreline. Widths estimated.
+  const edgeStone=paving.clone();
+  edgeStone.color.setRGB(1.53,1.51,1.37);
+  batch.strip(edgeStone,sidewalk,.96,streetHeight+.009);
+  batch.strip(granite,sidewalk,.18,streetHeight+.013);
   ground.floor(stripe,upper,PLAZA_HEIGHT);
   for(let i=13;i<survey.length;i++){
     const w=wall(survey[i],survey[(i+1)%survey.length]);
