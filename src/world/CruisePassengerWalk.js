@@ -243,7 +243,7 @@ export function pickupAsphalt(road){
 // The aerial shows a broad turn around the garden, tightening on the
 // waiting-court side. Both edges meet the existing sidewalks. Radii and
 // the rise from the garden drive to the crossing are photo estimates.
-function pickupTurn(frame,point,deck,road,parking,slabs,paint,trim,joint){
+function pickupTurn(frame,deck,road,parking,slabs,paint,trim,joint){
   const batch=frame.batch, start=-19.45, count=24;
   const low=deck-.15,high=deck+.004;
   const outer=[],inner=[];
@@ -253,7 +253,11 @@ function pickupTurn(frame,point,deck,road,parking,slabs,paint,trim,joint){
     inner.push([start+4.85*s,39-4.98*c]);
   }
   const at=(p,y)=>frame.point(p[0],y,-p[1]);
-  const level=i=>low+(high-low)*Math.min(1,i/8);
+  // Raise the road and the adjacent sidewalk together. Tangency at
+  // both ends keeps the garden threshold and pickup crossing level.
+  const rise=i=>THREE.MathUtils.smoothstep(i,0,8);
+  const level=i=>THREE.MathUtils.lerp(low,high,rise(i));
+  const walkLevel=i=>deck+THREE.MathUtils.lerp(.018,.05,rise(i));
   const sidewalk=slabs.clone();
   sidewalk.color.set('#c6cbc6');
   sidewalk.emissive.set('#32383b');
@@ -283,7 +287,7 @@ function pickupTurn(frame,point,deck,road,parking,slabs,paint,trim,joint){
       const [x,d]=points[i],y=level(i);
       const offset=(r,h)=>at([x+nx*r*scale,d+nd*r*scale],h);
       // Blend the lower garden curb up to the raised passenger walk.
-      const lip=side>0 ? THREE.MathUtils.lerp(deck+.018,top,Math.min(1,i/8)) : top;
+      const lip=side>0 ? walkLevel(i)+.002 : top;
       const row=profile(offset,lip,y);
       if(last){
         if(side>0)connect(last,row);
@@ -323,16 +327,13 @@ function pickupTurn(frame,point,deck,road,parking,slabs,paint,trim,joint){
     batch.quad(paint,mark(count,0),at([exit,stop],high+.012),
       at([exit-.105,stop],high+.012),mark(count,1));
   }
-  // Fill only the wedge outside the traffic lane. The covered walk,
-  // accessible throat and public walking polygons keep their old grades.
-  const path=[...outer,[curb,23.50],[start,23.50]];
-  // Meet the straight garden paving at its actual level. Stay below
-  // the rolled lip through the bend and under the covered walk.
-  const span=outer[8][0]-start;
-  batch.floor(sidewalk,path.map(p=>point(...p)),(x,z)=>{
-    const u=(x-frame.origin[0])*frame.tx+(z-frame.origin[1])*frame.tz;
-    return deck+.018+.018*THREE.MathUtils.clamp((u-start)/span,0,1);
-  });
+  // Fan the approach paving from the inside corner to the curb.
+  // Each section follows the road mesh at the lip. The shared fan
+  // origin sits against the level arcade, outside the turn.
+  const apex=at([curb,23.50],deck+.036);
+  batch.triangle(sidewalk,apex,at([start,23.50],walkLevel(0)),at(outer[0],walkLevel(0)));
+  for(let i=1;i<=count;i++)
+    batch.triangle(sidewalk,apex,at(outer[i-1],walkLevel(i-1)),at(outer[i],walkLevel(i)));
   // The aerial shows a splayed end to the waiting court. Follow the
   // parking slope down to the lower landing instead of exposing the
   // full slab depth along the drive. This wedge is outside both routes.
@@ -365,10 +366,16 @@ function pickupTurn(frame,point,deck,road,parking,slabs,paint,trim,joint){
     outerEdge=edge;
   }
   let toe=at([back,39],parkingEdgeHeight(39));
-  // Close the exposed end against the straight wall below the court.
-  const head=at([back,39],top);
-  batch.quad(retaining,toe,prev[3],prev[2],head);
-  batch.triangle(trim,head,prev[2],prev[1]);
+  // Turn the curb cap onto the straight retaining wall at the lower
+  // court. Meet the first stair landing without crossing its footprint.
+  const end=43.07;
+  const endLevel=parkingEdgeHeight(end);
+  const straight=profile((r,h)=>at([back-r,end],h),top+.002,endLevel,0);
+  for(let i=0;i<3;i++)
+    batch.quad(i===2?retaining:trim,prev[i],straight[i],straight[i+1],prev[i+1]);
+  const head=at([back,end],top);
+  batch.quad(retaining,at([back,end],endLevel),straight[3],straight[2],head);
+  batch.triangle(trim,head,straight[2],straight[1]);
   for(const d of [40.45,42.9]){
     const edge=at([parkingEdge,d],parkingEdgeHeight(d));
     const foot=at([back,d],parkingEdgeHeight(d));
@@ -493,7 +500,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const turn=new THREE.QuadraticBezierCurve(
     new THREE.Vector2(curb,156),new THREE.Vector2(-5.6,164.2),new THREE.Vector2(-9.5,167)
   ).getPoints(12).map(p=>p.toArray());
-  const bendEnd=pickupTurn(frame,point,deck,asphalt,parking,slabs,paint,trim,joint);
+  const bendEnd=pickupTurn(frame,deck,asphalt,parking,slabs,paint,trim,joint);
   // Split the drive at the start of the descent. The old level
   // pavement left a vertical face against the sloping service yard.
   const driveEdgeX=d=>-15.45+1.65*(d-152)/7.6;
