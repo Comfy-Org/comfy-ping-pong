@@ -18,13 +18,31 @@ function roundel({ brick, walks }, paving) {
   paving.roundel(point);
 }
 
-export function greenPaths(paths, avenues) {
+export function greenPaths(paths, avenues, shadows) {
+  // Measure the two openings along the inside edge of the same
+  // sidewalk. Positive distance runs west, toward Monticello.
+  const { pts: [east, west], width } = paths.find(p => p.id === 834254656);
+  const dx = west[0] - east[0], dz = west[1] - east[1];
+  const length = Math.hypot(dx, dz);
+  const mouth = offset => (d, inset) => {
+    const t = offset + d * 2;
+    const depth = width / 2 + inset;
+    return [east[0] + (t * dx + dz * depth) / length, east[1] + (t * dz - dx * depth) / length];
+  };
   const { walks } = avenues, paving = new GreenPaving();
   for (const { id, pts } of paths) {
     if (!spokes.has(id)) continue;
     const approach = id === 407973523 || id === 407973528 ? pts.slice().reverse() : pts.slice();
     if (id === 1055784497) approach.push([-55, 349.9]);
-    if (id === 407973525) approach.push([4.8, 280.4]);
+    // Stop the straight paving at the first fan joint. The eastern
+    // path already has a node here. Trim only the western drawing.
+    if (id === 407973523) {
+      const [x, z] = approach.at(-1), [u, v] = approach.at(-2);
+      const t = 7.4 / Math.hypot(u - x, v - z);
+      approach[approach.length - 1] = [x + (u - x) * t, z + (v - z) * t];
+      paving.entrance(approach, mouth(length - 2.18), shadows);
+    }
+    if (id === 407973525) paving.entrance(approach, mouth(5.14), shadows);
     walks.ribbon(approach, 2 * HALF_WALK, false);
     paving.ribbon(approach, 2 * HALF_FIELD, false);
     // The two eastern approaches almost touch. Tighten the facing

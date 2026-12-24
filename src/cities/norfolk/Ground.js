@@ -332,7 +332,7 @@ export class Ground {
     charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows);
     const tracks = plazaApproach(avenues, kerbs, roadway, mass);
     greenPaving(avenues);
-    const paths = greenPaths(plan.paths, avenues);
+    const paths = greenPaths(plan.paths, avenues, shadows);
     for (const [x, z] of greenLampSites()) paths.lampCollar(x, z);
     const terrace = greenTerrace(avenues, paths, shadows);
     greenStreets(avenues, kerbs, roadway, mass);

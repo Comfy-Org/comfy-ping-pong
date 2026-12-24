@@ -308,6 +308,61 @@ export class GreenPaving extends Flat {
     }
   }
 
+  // Rotate the last course from the diagonal walk into the straight
+  // Freemason sidewalk. Interpolate the two ends independently so the
+  // stones share edges on the short and long sides of the fan.
+  entrance(pts, mouth, shadows) {
+    const [x, z] = pts.at(-1), [u, v] = pts.at(-2);
+    const length = Math.hypot(x - u, z - v);
+    const sill = 0.54, span = HALF_FIELD - 0.065;
+    const point = (t, d) => {
+      const [a, b] = mouth(d, sill);
+      const s = x + (z - v) * d / length, h = z - (x - u) * d / length;
+      return [s + (a - s) * t, h + (b - h) * t];
+    };
+    const shade = ([a, b], [c, d], width, strength) =>
+      shadows.pad((a + c) / 2, STREET, (b + d) / 2, Math.hypot(c - a, d - b), width,
+        Math.atan2(b - d, c - a), 0.095, strength);
+    const course = (near, far) => (l, r, color, light, bevel = 0.015) =>
+      this.stone([near(l), far(l), far(r), near(r)], color, light, bevel);
+    const border = set => {
+      set(-HALF_WALK, -HALF_FIELD, coping, 1.1);
+      set(HALF_FIELD, HALF_WALK, coping, 1.1);
+      set(-HALF_FIELD, -span, slate, 1.16, 0.009);
+      set(span, HALF_FIELD, slate, 1.16, 0.009);
+    };
+    const rows = 7;
+    for (let i = 0; i < rows; i++) {
+      const set = course(d => point(i / rows, d), d => point((i + 1) / rows, d));
+      border(set);
+      const cut = j => span * (2 * j / 6 - 1);
+      for (let j = i % 2 ? -0.5 : 0; j < 6; j++) {
+        set(cut(Math.max(0, j)), cut(Math.min(6, j + 1)),
+          i === 0 ? band : coping, 0.94 + 0.07 * Math.sin(i * 2.4 + j * 3));
+      }
+    }
+    for (const d of [-HALF_WALK, HALF_WALK]) shade(point(0, d), point(1, d), 0.025, 0.18);
+
+    // Square the last course to the sidewalk so the drain keeps a
+    // constant width. Each panel lines up with one granite header.
+    const line = inset => d => mouth(d, inset);
+    const grate = course(line(sill), line(0.32));
+    const rib = course(line(0.51), line(0.35));
+    const header = course(line(0.32), line(0));
+    border(course(line(sill), line(0)));
+    grate(-span, span, slate, 0.54);
+    shade(mouth(-span, 0.43), mouth(span, 0.43), 0.17, 0.3);
+    const panels = 8, pitch = 2 * span / panels;
+    for (let j = 0; j < panels; j++) {
+      const l = -span + j * pitch;
+      header(l, l + pitch, pale, 0.83 + 0.04 * (j % 2));
+      for (let k = 0; k < 9; k++) {
+        const r = l + pitch * (k + 0.34) / 9;
+        rib(r, r + pitch * 0.54 / 9, reveal, 0.95, 0.006);
+      }
+    }
+  }
+
   walk(pts, start) {
     // Start clear of both fillets. At bends, share the same mitre between
     // runs. Sharp returns are concealed by the granite terrace landings.
@@ -342,13 +397,24 @@ export class GreenPaving extends Flat {
           slab(s, t, -HALF_WALK, -HALF_FIELD, coping, tone, 0.032);
           slab(s, t, HALF_FIELD, HALF_WALK, coping, tone, 0.032);
         }
-        for (let k = -2; k < 2; k++) slab(a, a + 0.2, k * HALF_FIELD / 2, (k + 1) * HALF_FIELD / 2, band, 0.93, 0.027);
-        const size = (step - 0.2) / count;
+        // Short warm setts with a light key at each third, aligned
+        // with the three runs of flags. Slate isolates each cut edge.
+        const joint = 0.32;
+        for (const t of [a, a + joint - 0.05]) {
+          slab(t, t + 0.05, -HALF_FIELD, HALF_FIELD, slate, 1.13, 0.009);
+        }
+        const pitch = 2 * HALF_FIELD / 12;
+        for (let k = 0; k < 12; k++) {
+          const l = -HALF_FIELD + k * pitch;
+          slab(a + 0.05, a + joint - 0.05, l, l + pitch,
+            k % 4 === 0 || k % 4 === 3 ? band : coping, 0.92 + 0.08 * Math.sin(k * 4), 0.014);
+        }
+        const size = (step - joint) / count;
         for (let row = -1; row <= 1; row++) {
           const width = 2 * HALF_FIELD / 3, l = (row - 0.5) * width;
           for (let k = row ? 0 : -0.5; k < count; k++) {
-            const s = a + 0.2 + k * size;
-            slab(Math.max(s, a + 0.2), Math.min(s + size, b), l, l + width,
+            const s = a + joint + k * size;
+            slab(Math.max(s, a + joint), Math.min(s + size, b), l, l + width,
               field, 1.05 + 0.07 * Math.sin(k * 2.3 + row * 3.7 + j), 0.022);
           }
         }
