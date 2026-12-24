@@ -29,6 +29,9 @@ const drive=[[-655.44,8.1],[-654.4,5.62],[-652.3,5.73],[-651.7,5.98],[-649.1,6.2
   [-629.5,7.51],[-626.4,8.03],[-612.1,8]];
 const crossing=[-646.8,-634.1],splay=1.52,rampRun=1.86;
 const shoulders=[crossing[0]-splay,crossing[1]+splay].map(u=>[u,curb(u)]);
+// Shallow receiving platform under the rack in the July view. Estimated
+// height above the apron and extents in the west wall's local frame.
+const apronY=.056, deckY=.19;
 const boardRack=[-624.25,20.65];
 const bins=[[-651.9,9.45],[-651.45,11.47]];
 // Galvanized guard in Prieur's July 2022 view. Estimate its setback from
@@ -118,6 +121,12 @@ function apronFinish(roads,w){
       daylight*=mix(.73,1.39,loadingStrip)*(1.-.62*tar);
       diffuseColor.rgb*=daylight*(max(.3,1.+4.1*(apronWear.r-.52)+.48*wear+.52*wheel));
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.43,.42,.39),apronWear.b);
+      // Worn pale guides either side of the rolling shutter and along
+      // the loading strip in the street photograph.
+      float lead=abs(abs(offset)-3.76+chip*.7);
+      float aa=min(.10,fwidth(lead));
+      float stripe=(1.-smoothstep(.022-aa,.043+aa,lead))*(1.-smoothstep(9.,13.,apron.y));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.52,.50,.43),stripe*clamp(.48+chip*7.,0.,.88));
     `);
   };
   return m;
@@ -128,7 +137,7 @@ function apronFinish(roads,w){
 // vertical centre panel. Frame sections and fixing sizes are estimated.
 function slidingLeaf(batch,w,a,b,map,half,solid,iron) {
   const lo=.18, hi=4.87, width=b-a;
-  const timber=solid('#f6f1eb',.91);
+  const timber=solid('#e2d9d2',.91);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=8;
   map.repeat.set(.5/width,1/(hi-lo));
@@ -138,6 +147,7 @@ function slidingLeaf(batch,w,a,b,map,half,solid,iron) {
   timber.bumpScale=.009;
   timber.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
   w.box(timber,a,b,lo,hi,-.10,.042);
+  // The recessed fields are framed by deep upright boards and rails.
   const stiles=[a+.064,a+width/3,a+2*width/3,b-.064];
   for(const x of stiles)
     w.box(timber,x-.063,x+.063,lo,hi,.039,.084);
@@ -151,7 +161,7 @@ function slidingLeaf(batch,w,a,b,map,half,solid,iron) {
   }
 }
 
-// The three enamel lamps project from the wall on bent metal stems.
+// The enamel lamps project from the wall on bent metal stems.
 function freightLamp(batch,w,at,iron,enamel,lens) {
   const y=5.83;
   w.box(iron,at-.06,at+.06,y-.018,y+.14,-.015,.064);
@@ -166,18 +176,43 @@ function freightLamp(batch,w,at,iron,enamel,lens) {
   turned(batch,lens,x,z,[[y-.215,0],[y-.209,.094],[y-.197,.198]],20);
 }
 
+// The raised strip starts beyond the freight surround and falls back to
+// the asphalt before the low wing's door. Use the exact same sloped end
+// panels for drawing and foot placement. No extension of the walk polygon.
+function receivingDeck(batch,ground,w,concrete,frame,left){
+  const paving=promenadePaving(concrete,w).walk;
+  paving.color.set('#c1c0bc');
+  const depth=3.48, bevel=.075, end=37.28;
+  const p=(x,y,d)=>w.point(x,y,d);
+  const lip=h=>Math.max(apronY,h-.024);
+  const levels=[[left,deckY],[end-1.64,deckY],[end,apronY]];
+  for(let i=1;i<levels.length;i++){
+    const [a,h]=levels[i-1],[b,k]=levels[i];
+    ground.quad(paving,p(a,h,0),p(b,k,0),p(b,k,depth-bevel),p(a,h,depth-bevel));
+    ground.quad(paving,p(a,h,depth-bevel),p(b,k,depth-bevel),p(b,lip(k),depth),p(a,lip(h),depth));
+    const l=p(a,apronY,depth),r=p(b,apronY,depth),top=p(a,lip(h),depth);
+    batch.triangle(frame,l,r,top);
+    if(k>apronY)batch.triangle(frame,top,r,p(b,lip(k),depth));
+  }
+  const side=(y,d)=>p(left,y,d);
+  batch.quad(frame,side(apronY,0),side(deckY,0),side(deckY,depth-bevel),side(apronY,depth-bevel));
+  batch.quad(frame,side(apronY,depth-bevel),side(deckY,depth-bevel),
+    side(lip(deckY),depth),side(apronY,depth));
+}
+
 // The photograph shows a rolling rack of stacked blue, yellow and green
 // paddleboards outside the low wing. Each hull narrows and rises at the nose.
 function boardStorage(batch,wall,solid,m){
   const [u,v]=boardRack,w=wall(xy([u,v]),xy([u+1,v]));
+  const base=deckY;
   const hues=['#59a3a3','#d9bd63','#80aa5b','#448aa9','#55a9bd','#478dbe','#7aaebd'].map(c=>solid(c));
   for(const t of [-1.24,1.24]){
-    for(const d of [-.49,.49])w.box(m.sash,t-.030,t+.030,.13,2.42,d-.03,d+.03);
-    w.box(m.sash,t-.1,t+.1,.07,.22,-.47,.47);
+    for(const d of [-.49,.49])w.box(m.sash,t-.030,t+.030,base+.06,base+2.35,d-.03,d+.03);
+    w.box(m.sash,t-.1,t+.1,base,base+.15,-.47,.47);
   }
-  w.box(m.iron,-1.35,1.35,.21,.29,-.52,.52);
+  w.box(m.iron,-1.35,1.35,base+.14,base+.22,-.52,.52);
   for(let k=0;k<hues.length;k++){
-    const level=.32+k*.255;
+    const level=base+.25+k*.255;
     const stations=[[-1.87,.06,.075],[-1.62,.28,.026],[-1.13,.37,0],[.67,.43,0],[1.30,.34,.03],[1.73,.14,.11],[1.84,.025,.145]];
     const section=([a,r,lift])=>[[-r*.80,0],[-r,.055],[-r*.88,.147],[r*.88,.147],[r,.055],[r*.80,0]]
       .map(([d,h])=>w.point(a+(k%3)*.042,level+lift+h,d));
@@ -207,7 +242,7 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
   const end=w.length,first=gable+1.19,split=first+5.73,last=end-.77;
   const wing=plaster.clone();
   wing.emissiveMap=null;
-  wing.color.set('#959194');wing.emissive.set('#494c54');
+  wing.color.set('#868386');wing.emissive.set('#494c54');
   // The render darkens below the cap and over the long window head.
   // Use one projected wash to carry the shading across the sloped wall.
   wing.map=surfaceMap(512,random=>(u,v)=>{
@@ -278,7 +313,7 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
   corniceMoulding(batch,w,edge,[[-.07,.035],[.025,.035],[.025,back-.04],[-.06,back-.04]],
     [flashing,metal,flashing,wing]);
   // A continuous drip over the clerestory separates the dark parapet from the glass.
-  w.box(metal,gable,end,5.065,5.16,-.03,.07);
+  w.box(metal,gable,end,5.065,5.16,-.03,.095);
 }
 
 const trackNorth=-666, trackSouth=-572.18;
@@ -310,7 +345,8 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     [-581,inbound(-581)-1.65],[south,inbound(south)-1.65]];
   const quay=[[north,outbound(north)+4.3],[-585,outbound(-585)+4.3],
     [-581,outbound(-581)+1.4],[south,outbound(south)+1.4]];
-  const a=-668.06;
+  // Share the Pier 19 boundary exactly, including the lane and pan.
+  const a=-668;
   fill(roads,[[a,-41],[south,-42],...inland.slice().reverse(),[a,outbound(a)-7.95]],-.09);
   // The walk flares out beside the cycle lane before Green Street.
   // Fit the curb outside the existing walkable polygon.
@@ -371,9 +407,11 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   for(const [u,v] of approach){
     const width=pan(u), flush=crossing.includes(u);
     const profile=section.map(([d,h])=>{
-      const offset=d<=.115 ? d : .115+(d-.115)*(width-.115)/(.36-.115);
+      // Start at the actual grade break. Extending a level cap back over
+      // the flares produced an overlapping lip at the lowered driveway.
+      const offset=d<0 ? 0 : d<=.115 ? d : .115+(d-.115)*(width-.115)/(.36-.115);
       const [x,z]=xy([u,v-offset]);
-      const top=d===.36 && u===south ? -.084 : h;
+      const top=d<0 ? apronY : d===.36 && u===south ? -.084 : h;
       return [x,flush ? -.077 : top,z];
     });
     if(previous)for(let i=1;i<profile.length;i++){
@@ -525,20 +563,40 @@ function monitorLights(batch,solid) {
   };
 }
 
+// Rivera's frontal photograph shows a short return canopy and a narrow
+// high light in the otherwise plain north bay. Keep the leaf closed.
+// The opening, recess and projection are scaled from the gable width.
+function northServiceBay(w,plaster,frame,edge,white,metal,limit,eave){
+  const a=.84,b=1.91,head=2.66;
+  w.box(plaster,0,a,apronY,head,-.35,0);
+  w.box(plaster,b,limit,apronY,head,-.35,0);
+  w.box(plaster,0,limit,head,eave,-.35,0);
+  w.box(frame,a,b,apronY,head,-.39,-.28);
+  w.box(edge,a+.045,b-.045,.086,2.18,-.29,-.215);
+  w.box(metal,a+.05,b-.05,.065,.19,-.22,-.2);
+  w.box(metal,a,b,2.17,2.23,-.28,-.17);
+  w.box(metal,a,b,apronY,.083,-.29,.015);
+  // The projecting fascia reaches the end of the shed. Its underside is
+  // higher than the service door all the way to the edge of the apron.
+  w.box(frame,0,3.15,3.19,3.28,-.045,.99);
+  w.box(white,0,3.19,3.27,3.53,-.06,1.04);
+  w.box(edge,0,3.22,3.52,3.57,-.08,1.07);
+}
+
 function freightPortal(batch,w,solid,opening,header,mid,frame,jamb,edge,white){
   const p=(s,y,d)=>w.point(s,y,d);
-  const shutter=solid('#817f70',.73);
+  const shutter=solid('#777566',.73);
   // In the two street views the boarded leaves are flush with the outer
   // track. The steel door is behind a second, narrower masonry opening.
   // Depths estimated from the exposed return in Ultré's oblique view.
-  const halfRoll=2.49,deep=-.74,cheek=-.34;
+  const halfRoll=2.58,deep=-.88,cheek=-.43;
   const a=mid-halfRoll,b=mid+halfRoll;
   const lining=solid('#363930'), steelLip=solid('#79796c',.74);
-  const finish=surfaceMap(256,random=>(u,v)=>{
+  const finish=surfaceMap(512,random=>(u,v)=>{
     const h=(1-v)*4.86;
-    const shadow=112*Math.exp(-Math.abs(4.83-h)*2.3)+66*Math.exp(-Math.min(u,1-u)*18);
+    const shadow=156*Math.exp(-Math.abs(4.83-h)*2.65)+49*Math.exp(-Math.min(u,1-u)*21);
     const field=2*Math.sin(51*u)+3*Math.sin(25*u+v)+4*Math.sin(h*19);
-    return 232+field-shadow-34*Math.exp(-h*3)+13*(random()-.5);
+    return 237+field-shadow-29*Math.exp(-h*3)+13*(random()-.5);
   });
   finish.wrapS=finish.wrapT=THREE.ClampToEdgeWrapping;
   finish.repeat.set(1/(b-a),1/4.86);
@@ -564,7 +622,14 @@ function freightPortal(batch,w,solid,opening,header,mid,frame,jamb,edge,white){
     w.box(returns,l,r,.076,4.89,deep-.08,cheek);
     w.box(lining,guide-.045,guide+.045,.076,4.85,deep-.02,cheek+.012);
     w.box(edge,guide-.019,guide+.019,.09,4.79,cheek+.012,cheek+.04);
-    w.box(frame,l,r,2.11,2.14,cheek,cheek+.015);
+    // Infill on each side has a flush lower door below the narrow
+    // continuation of the corrugated curtain.
+    w.panel(returns,l+.055,r-.055,2.20,4.74,cheek+.01);
+    for(let y=2.28;y<4.74;y+=.095)
+      w.panel(steelLip,l+.055,r-.055,y,y+.018,cheek+.022);
+    w.box(steelLip,l,r,2.12,2.20,cheek,cheek+.052);
+    w.box(frame,l+.04,r-.04,.14,2.11,cheek,cheek+.018);
+    w.panel(returns,l+.078,r-.078,.18,2.075,cheek+.024);
     w.box(frame,outer-.035,outer+.035,.076,4.88,cheek-.04,.012);
   }
   w.box(frame,a,b,.076,.16,deep-.03,deep+.09);
@@ -575,13 +640,13 @@ function freightPortal(batch,w,solid,opening,header,mid,frame,jamb,edge,white){
   // corners below the head so the outer and inner skins never coincide.
   for(const at of opening)w.box(white,at-.20,at+.20,.08,header-.37,-.11,.26);
   w.box(white,opening[0]-.20,opening[1]+.20,header-.37,header,-.20,.32);
-  w.box(white,opening[0]+.20,opening[1]-.20,4.91,5.16,-.22,.24);
+  w.box(white,opening[0]+.20,opening[1]-.20,4.91,5.27,-.22,.26);
 }
 
 export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads){
   const w=wall(xy(left),xy(right));
   const asphalt=apronFinish(roads,w);
-  ground.floor(asphalt,[...drive,[-611.7,20.75],right,left].map(xy),.056);
+  ground.floor(asphalt,[...drive,[-611.7,20.75],right,left].map(xy),apronY);
   // Meet the actual angled edge of the Pier 19 lot at both ends.
   // Its guardrail finishes 30 cm north of the sidewalk joint. The
   // previous square return exposed a wedge of water through the asphalt.
@@ -592,24 +657,26 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   ground.floor(roads,[drive[0],left,[-661.78,23.80],turn].map(xy),.056);
   frontageRoad(batch,ground,wall,m,concrete,roads);
 
-  // Estimate the crest and freight head from Prieur's ridge-to-sill
-  // proportion. The gable still clears the first raised roof section.
-  const gable=29.74,peak=11.68,eave=6.65,mid=gable/2;
+  // Fit the rise to Rivera's frontal elevation and the freight head to
+  // Prieur's closer view. Keep the first truss behind the street gable.
+  const gable=29.74,peak=12.24,eave=6.65,mid=gable/2;
   const p=(s,y,d)=>w.point(s,y,d);
   const plaster=solid('#e2e2df'),edge=solid('#c7c6be'),white=solid('#f2f5f7'),frame=solid('#454742');
   plaster.emissive.set('#acb1b4');plaster.emissiveIntensity=.24;
   // A single wash follows the west elevation across the jambs and above
   // the lintel. Keep the roof drip and the darker wall foot in metre space.
-  const opening=[mid-7.45,mid+7.45],header=7.53;
-  const render=surfaceMap(512,random=>(u,v)=>{
+  const opening=[mid-7.58,mid+7.58],header=7.68;
+  const render=surfaceMap(768,random=>(u,v)=>{
     const mottling=1.1*Math.cos(6.28*u)+1.5*Math.sin(12.57*v+1.9*Math.cos(6.28*u));
-    const x=u*gable,h=(1-v)*peak,below=peak-Math.abs(x-mid)*(peak-eave)/mid-h;
+    const x=u*gable,h=(1-v)*peak,below=peak-Math.abs(x-mid)*(peak-(x<mid?eave:6.75))/mid-h;
     const runoff=3*Math.sin(79*u+v)+2*Math.sin(157*u)+2*Math.sin(274*u+v);
     const damp=42*Math.exp(-h/.56)+(38+runoff*2)*Math.exp(-Math.abs(below)/.35);
     const inset=Math.min(x-opening[0],opening[1]-x);
-    const recess=inset>0 && h>5 && h<header-.37
-      ? 74*Math.exp((h-header+.37)*5)+41*Math.exp(-inset*8) : 0;
-    return 245+mottling+runoff*.60-damp-recess+21*(random()-.5);
+    const recess=inset>.2 && h>5 && h<header-.37
+      ? 92*Math.exp((h-header+.37)*4)+49*Math.exp((.2-inset)*6) : 0;
+    const shade=x<3.2 && h<3.2 ? 65*Math.exp((h-3.2)*2.4) : 0;
+    const plasterTone=4*Math.sin(23*u+9*v)+2*Math.sin(87*u-5*v);
+    return 241+mottling+plasterTone+runoff*.75-damp-recess-shade+13*(random()-.5);
   });
   render.wrapS=render.wrapT=THREE.ClampToEdgeWrapping;
   render.repeat.set(1/gable,1/peak);
@@ -619,7 +686,7 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   const timber=new THREE.TextureLoader().load(new URL('./textures/pier-seventeen-freight-timber.webp',import.meta.url).href);
   const jamb=solid('#77766a',.80);
   // Exposed wood freight leaves frame the later recessed rolling shutter.
-  w.box(plaster,0,opening[0],.05,eave,-.21,0);
+  northServiceBay(w,plaster,frame,edge,white,jamb,opening[0],eave);
   // Split the plaster around the receiving windows and doors, including
   // the opening above the freight leaves, so their jambs have real depth.
   const officeL=opening[1]+.83,officeR=officeL+4.55;
@@ -647,7 +714,9 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     [.025,.116],[.061,.06],[.061,-.38],[-.055,-.38]],
     [frame,edge,white,white,edge,edge,edge]);
   const end=wall(xy(pier17EndCorners[3]),xy(pier17EndCorners[2]));
-  const setback=7.2, shoulder=9.71,monitorEave=12.13,ridge=12.92;
+  // The dark monitor stands clear of the sloping parapet in Ultré's
+  // south view. Keep its first truss in line with the north siding.
+  const setback=7.2, shoulder=9.71,monitorEave=12.68,ridge=13.53;
   const roof=pier17EndRoof, membrane=pier17RoofFinish(solid,w,gable,setback,monitorBays);
   const dock=wall(xy(right),xy(pier17EndCorners[0]));
   const stepWall=wall(xy(pier17EndCorners[1]),xy(pier17EndCorners[2]));
@@ -800,9 +869,9 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
 
   freightPortal(batch,w,solid,opening,header,mid,frame,jamb,edge,white);
   const lens=solid('#dddccf',.49);
-  for(const at of [mid-3.2,mid+3.35,gable-1.2])
+  for(const at of [3.16,mid-3.2,mid+3.35,gable-1.2])
     freightLamp(batch,w,at,frame,white,lens);
-  w.box(frame,mid-1.63,mid+1.63,9.34,10.17,.015,.095);
+  w.box(frame,mid-1.63,mid+1.63,9.34,10.17,-.02,.095);
   w.panel(white,mid-1.55,mid+1.55,9.42,10.09,.104);
   facadeLettering(parent,w,'✦ PIER 17 ✦',mid,9.75,.12,3.07,.77,'#242624');
   beam(batch,m.trim,p(mid,peak,.0),p(mid,peak+4.05,0),.062);
@@ -834,7 +903,7 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   });
   const pane=probe.apply(new THREE.MeshStandardMaterial({
     color:'#141a21',roughness:.23,transparent:true,opacity:.82,side:THREE.DoubleSide,depthWrite:false,
-  }),{strength:.48,normalWeight:.58,blur:.52});
+  }),{strength:.38,normalWeight:.48,blur:.49});
   pane.forceSinglePass=true;
   const interior=solid('#1e252d');
   w.box(interior,officeL,officeR,3.17,5.22,-1.26,-1.22);
@@ -859,23 +928,29 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   for(const [a,b] of entries){
     const counter=a===officeL;
     const sill=counter ? .91 : .10;
-    w.box(edge,a,b,.03,.10,-.96,.03);
+    w.box(edge,a,b,.03,deckY,-.96,.03);
     w.box(interior,a,b,.09,2.51,-.98,-.95);
     for(const x of [a,b-.085])w.box(reveal,x,x+.085,.10,2.51,-.96,-.02);
     w.box(frame,a,b,2.42,2.51,-.96,-.02);
-    westWindow(w,edge,counter ? interior : pane,a+.085,b-.085,sill,2.42,1,counter ? -.81 : -.49);
+    westWindow(w,edge,pane,a+.085,b-.085,sill,2.42,1,counter ? -.69 : -.49);
     if(counter){
+      // The north side of the opening catches the warm light reflected
+      // in Prieur's view. Keep the frame and counter behind the return.
+      w.panel(jamb,a+.13,a+.68,.94,2.31,-.88);
+      w.box(frame,a+.64,a+.70,.94,2.31,-.91,-.74);
       w.box(frame,a+.085,b-.085,.10,.86,-.93,-.43);
       w.panel(jamb,a+.13,b-.13,.23,.70,-.42);
       w.box(edge,a+.085,b-.085,2.27,2.42,-.95,-.18);
       w.box(edge,a+.035,b-.035,.84,.93,-.82,.08);
     }else{
-      w.box(frame,a+.085,b-.085,.10,.32,-.55,-.47);
+      w.box(edge,a+.085,b-.085,2.01,2.07,-.54,-.43);
+      w.box(frame,a+.085,b-.085,deckY,.36,-.55,-.47);
       w.box(edge,a+.14,a+.185,.88,1.23,-.51,-.40);
     }
   }
   facadeLettering(parent,w,'RECEIVING',(entries[0][0]+entries[0][1])/2,2.83,.02,1.53,.24,'#363e38','Arial, sans-serif');
   officeWing(batch,w,solid,plaster,pane,frame,gable);
+  receivingDeck(batch,ground,w,concrete,frame,opening[1]+.29);
   boardStorage(batch,wall,solid,m);
   const binBody=solid('#848982'),lid=solid('#42624d');
   const [gx,gz]=guard;
@@ -886,8 +961,12 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   turned(batch,zinc,gx,gz,[[.124,.127],[.158,.127],[.168,.094],[.912,.094],
     [.918,.101],[.939,.101],[.955,.083],[.955,0]],16);
   turned(batch,solid('#e8bb46'),gx,gz,[[.821,.096],[.898,.096]],16);
+  const [rackX,rackZ]=xy(boardRack);
+  const rackShade=contactPatches([[rackX,rackZ,2.03,.83]]);
+  rackShade.position.y=deckY;
+  parent.add(rackShade);
   const shade=contactPatches([[gx,gz,.43,.43],...bins.map(site=>[...xy(site),1.49,1.03])]);
-  shade.position.y=.056;
+  shade.position.y=apronY;
   parent.add(shade);
   for(const [u,v] of bins){
     const side=wall(xy([u,v]),xy([u+1,v]));
