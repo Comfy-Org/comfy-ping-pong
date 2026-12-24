@@ -11,15 +11,20 @@ const lathe = (outline, sides = 10) => new THREE.LatheGeometry(
 
 // A ball finial marks each end of a run. Keep the intermediate posts
 // low so the grip reads as one continuous line between the openings.
-function post(iron, brass, end) {
+function post({ iron, brass, edge }, end) {
   const neck = end ? 0.052 : 0.039;
   const cap = end ? [] : [[0, 1.122]];
   const parts = [
-    [lathe([[FOOT, 0], [FOOT, 0.032], [0.084, 0.042], [0.063, 0.042],
+    // Flats face down the walk. Set the octagon by its apothem so
+    // neither side of the mounting plate projects past the verge.
+    [new THREE.CylinderGeometry((FOOT - 0.005) / Math.cos(Math.PI / 8), FOOT / Math.cos(Math.PI / 8),
+      0.023, 8, 1, false, Math.PI / 8).translate(0, 0.0115, 0), edge],
+    [lathe([[0.086, 0.023], [0.086, 0.032], [0.082, 0.042], [0.063, 0.042],
       [0.061, 0.116], [0.068, 0.137], [0.068, 0.159], [0.055, 0.193],
       [neck, 0.224], [neck - 0.004, 0.828], [0.054, 0.866], [0.054, 0.927],
       [0.064, 0.952], [0.064, 0.978], [0.059, 0.99], [0.059, 1.068],
       [0.074, 1.079], [0.074, 1.101], [0.051, 1.118], ...cap]), iron],
+    [lathe([[0.061, 0.081], [0.068, 0.092], [0.068, 0.105], [0.061, 0.115]]), edge],
     [lathe([[0.068, 0.137], [0.07, 0.142], [0.07, 0.154], [0.068, 0.159]]), brass],
     [lathe([[0.064, 0.952], [0.067, 0.956], [0.067, 0.974], [0.064, 0.978]]), brass],
   ];
@@ -28,7 +33,7 @@ function post(iron, brass, end) {
   if (end) {
     for (let i = 0; i < 8; i++) {
       const rib = new THREE.CylinderGeometry(0.006, 0.008, 0.631, 5, 1, true);
-      parts.push([rib.rotateX(-0.0066).translate(0, 0.526, 0.05).rotateY(i * Math.PI / 4), iron]);
+      parts.push([rib.rotateX(-0.0066).translate(0, 0.526, 0.05).rotateY(i * Math.PI / 4), edge]);
     }
     parts.push([lathe([[0.053, 0.208], [0.061, 0.216], [0.061, 0.236], [0.051, 0.25]]), iron],
       [lathe([[0.048, 0.801], [0.057, 0.813], [0.057, 0.833], [0.052, 0.849]]), iron]);
@@ -36,10 +41,10 @@ function post(iron, brass, end) {
   // Four hex heads on the flange, inside the existing shoe radius.
   for (let j = 0; j < 4; j++) {
     const angle = (j + 0.5) * Math.PI / 2;
-    const washer = new THREE.CylinderGeometry(0.012, 0.014, 0.005, 8);
+    const washer = new THREE.CylinderGeometry(0.011, 0.013, 0.005, 8);
     const bolt = new THREE.CylinderGeometry(0.009, 0.01, 0.013, 6);
-    parts.push([washer.translate(0, 0.044, 0.075).rotateY(angle), iron],
-      [bolt.translate(0, 0.053, 0.075).rotateY(angle), brass]);
+    parts.push([washer.translate(0, 0.044, 0.073).rotateY(angle), edge],
+      [bolt.translate(0, 0.053, 0.073).rotateY(angle), brass]);
   }
   if (end) {
     parts.push(
@@ -54,7 +59,7 @@ function post(iron, brass, end) {
 
 // The two scrolls grow out of the bottom corners. Return each one
 // around a small brass button, leaving the central eye open to the street.
-function scroll(parts, side, iron, brass) {
+function scroll(parts, side, { iron, brass, edge }) {
   const point = (x, y) => new THREE.Vector3(side * x, y, 0);
   const path = new THREE.CurvePath();
   // Keep the tangents continuous as the bend tightens towards the pin.
@@ -66,15 +71,19 @@ function scroll(parts, side, iron, brass) {
   path.add(new THREE.CubicBezierCurve3(crest, point(0.65, 0.69), point(0.715, 0.621), outer));
   path.add(new THREE.CubicBezierCurve3(outer, point(0.715, 0.464), point(0.661, 0.42), heel));
   path.add(new THREE.CubicBezierCurve3(heel, point(0.543, 0.42), point(0.512, 0.471), tip));
-  const button = lathe([[0, -0.029], [0.026, -0.023], [0.033, -0.012],
-    [0.033, 0.012], [0.026, 0.023], [0, 0.029]]).rotateX(Math.PI / 2);
-  parts.push([new THREE.TubeGeometry(path, 44, 0.0155, 6), iron],
-    [button.translate(tip.x, tip.y, 0), brass]);
+  // The scroll is pinned from both sides. The raised boss casts a
+  // narrow dark rim inside the brass ferrule.
+  const boss = profile => lathe(profile, 8).rotateX(Math.PI / 2).translate(tip.x, tip.y, 0);
+  parts.push([new THREE.TubeGeometry(path, 34, 0.017, 6), iron],
+    [boss([[0.022, -0.025], [0.037, -0.021], [0.041, -0.011],
+      [0.041, 0.011], [0.037, 0.021], [0.022, 0.025]]), brass],
+    [boss([[0, -0.036], [0.023, -0.029], [0.023, 0.029], [0, 0.036]]), edge]);
 }
 
 // A hollow iron eye with a rolled brass lining, identical on both faces.
 // The four bows meet the outside of its rim without crossing the opening.
-function panel(iron, brass) {
+function panel(metal) {
+  const { iron, brass, edge } = metal;
   const half = BAY / 2, sill = 0.175, head = 0.881;
   const mid = (head + sill) / 2, rise = (head - sill) / 2;
   const eye = profile => lathe(profile, 20).rotateX(Math.PI / 2).translate(0, mid, 0);
@@ -83,7 +92,8 @@ function panel(iron, brass) {
     first * Math.PI / 6, count * Math.PI / 6).rotateZ(Math.PI / 2).translate(0, GRIP, 0);
   const parts = [
     [arc(2, 2), brass],
-    [arc(4, 10), iron],
+    [arc(1, 1), edge], [arc(4, 1), edge],
+    [arc(5, 8), iron],
     [new THREE.BoxGeometry(BAY, 0.049, 0.049).translate(0, sill, 0), iron],
     [new THREE.BoxGeometry(BAY, 0.036, 0.045).translate(0, head, 0), iron],
     [eye([[0.131, -0.028], [0.148, -0.026], [0.148, 0.026], [0.131, 0.028]]), iron],
@@ -91,7 +101,13 @@ function panel(iron, brass) {
       [0.098, -0.026], [0.103, -0.036], [0.122, -0.036], [0.131, -0.028]]), brass],
   ];
   for (const x of [-1, 1]) {
-    scroll(parts, x, iron, brass);
+    scroll(parts, x, metal);
+    // Pair the grip supports with the scroll crests below. The
+    // turned shoulder meets the underside of the round rail.
+    const support = profile => lathe(profile, 8).translate(x * 0.55, 0, 0);
+    parts.push([support([[0.04, head], [0.04, 0.91], [0.019, 0.932],
+      [0.019, 0.977], [0.035, 0.994], [0.035, GRIP]]), edge],
+      [support([[0.019, 0.94], [0.025, 0.945], [0.025, 0.964], [0.019, 0.969]]), brass]);
     // Cast shoes tie the two rail ends and bowed braces into each post.
     for (const [h, direction] of [[sill, 1], [head, -1]]) {
       const shoe = new THREE.BoxGeometry(0.128, 0.074, 0.066);
@@ -107,11 +123,20 @@ function panel(iron, brass) {
     );
     for (const y of [-1, 1]) {
       const point = (u, v) => new THREE.Vector3(x * u, mid + y * v, 0);
+      // Spring two short, flared braces from the eye to each rail.
+      // The central opening stays clear on both sides of the casting.
+      const fork = new THREE.CubicBezierCurve3(point(0.037, 0.134),
+        point(0.065, 0.247), point(0.13, 0.304), point(0.295, rise - 0.01));
+      parts.push([new THREE.TubeGeometry(fork, 7, 0.016, 6), edge]);
       const bow = new THREE.QuadraticBezierCurve3(
         point(half - 0.022, rise - 0.019), point(0.49, 0.277), point(0.085, 0.102));
       parts.push([new THREE.TubeGeometry(bow, 6, 0.021, 6), iron]);
     }
   }
+  // Raised lips catch the light on the head and the weathered edge
+  // of the sill. Keep the bright strip under the handrail very thin.
+  parts.push([new THREE.BoxGeometry(BAY - 0.25, 0.011, 0.06).translate(0, sill + 0.025, 0), edge],
+    [new THREE.BoxGeometry(BAY - 0.25, 0.009, 0.054).translate(0, head + 0.018, 0), edge]);
   // A short turned saddle above the eye carries the centre of the grip.
   parts.push([lathe([[0.042, head + 0.016], [0.042, 0.91], [0.021, 0.931],
     [0.021, 0.98], [0.039, 0.996], [0.039, GRIP]]), iron],
@@ -122,14 +147,26 @@ function panel(iron, brass) {
 // The sill sits above the brick. Give it a soft, shallow shadow that
 // narrows into the darker contact patches under the bolted feet.
 function sillShade(shadows, x, z, turn) {
-  const end = BAY / 2 - FOOT;
+  const end = BAY / 2 - FOOT * 0.86;
   const contour = w => {
     const neck = 0.47 * w, shoulder = end - 0.21;
     return [[-end, -neck], [-shoulder, -w], [shoulder, -w], [end, -neck],
       [end, neck], [shoulder, w], [-shoulder, w], [-end, neck]];
   };
-  shadows.patch(x, STREET, z, turn, [[contour(0.029), 0.29], [contour(0.084), 0.15],
-    [contour(0.21), 0]], 0.002);
+  shadows.patch(x, STREET, z, turn, [[contour(0.032), 0.34], [contour(0.1), 0.18],
+    [contour(0.235), 0]], 0.002);
+}
+
+// Match the tight contact to the eight flats of the footplate.
+// Let the wider shadow merge into the sill without a hard ring.
+function footShade(shadows, x, z, turn, end) {
+  const octagon = r => {
+    const c = r * Math.tan(Math.PI / 8);
+    return [[-c, -r], [c, -r], [r, -c], [r, c], [c, r], [-c, r], [-r, c], [-r, -c]];
+  };
+  shadows.patch(x, STREET, z, turn, [[octagon(FOOT), 0.84],
+    [octagon(FOOT + 0.017), 0.53], [octagon(FOOT + 0.066), 0]], 0.003);
+  shadows.disc(x, STREET, z, FOOT, end ? 0.25 : 0.19, 0.44, 16, 0.002);
 }
 
 export function buildWatersideRailings(shadows) {
@@ -145,8 +182,7 @@ export function buildWatersideRailings(shadows) {
       const end = i === 0 || i === bays;
       (end ? ends : posts).push([px, pz, turn]);
       // Seat the flange on the paving, with a wider penumbra at each end.
-      shadows.disc(px, STREET, pz, FOOT, 0.052, 0.79, 16, 0.003);
-      shadows.disc(px, STREET, pz, FOOT, end ? 0.235 : 0.18, 0.45, 16, 0.002);
+      footShade(shadows, px, pz, turn, end);
       if (i < bays) {
         const [cx, cz] = at(t + BAY / 2);
         panels.push([cx, cz, turn]);
@@ -176,11 +212,13 @@ export function buildWatersideRailings(shadows) {
   }
 
   const iron = lampIron().color, brass = lampBrass().color;
+  // Bake a lighter rubbed edge into the same instanced metal batch.
+  const metal = { iron, brass, edge: iron.clone().lerp(brass, 0.13) };
   const matrix = new THREE.Matrix4();
   for (const [geometry, points, name] of [
-    [post(iron, brass, true), ends, 'Waterside railing finials'],
-    [post(iron, brass, false), posts, 'Turned railing posts'],
-    [panel(iron, brass), panels, 'Bowed braces and round handrails'],
+    [post(metal, true), ends, 'Waterside railing finials'],
+    [post(metal, false), posts, 'Turned railing posts'],
+    [panel(metal), panels, 'Bowed braces and round handrails'],
   ]) {
     const mesh = new THREE.InstancedMesh(geometry, walkMetal(), points.length);
     mesh.name = name;
