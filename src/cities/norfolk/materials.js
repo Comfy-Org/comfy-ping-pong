@@ -1205,6 +1205,30 @@ export const granbyBrick = () => standard({ map: brickMap(), vertexColors: true,
 // window panels in long, oblique views down the street.
 export const streetBrick = () => standard({ map: brickMap(), vertexColors: true, roughness: 0.94,
   polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+// Dressed courthouse limestone. Use a fine bed joint and quieter
+// colour variation than the clay courses on the rest of the avenue.
+let limestone;
+export function courtLimestone() {
+  if (!limestone) {
+    limestone = canvasMap(1024, 512, (g, w, h) => {
+      g.fillStyle = FRONTAGE.cornice;
+      g.fillRect(0, 0, w, h);
+      for (let row = 0; row < 8; row++) {
+        for (let col = -1; col < 8; col++) {
+          const x = col * 128 + (row % 2) * 64, y = row * 64;
+          const tone = 238 + ((col + 8) * (row * 7 + 3) + row * 5) % 16;
+          g.fillStyle = 'rgb(' + [tone, tone, tone].join(',') + ')';
+          g.fillRect(x, y, 127, 63);
+        }
+      }
+      grain(g, w, h, 14);
+    });
+    limestone.wrapS = limestone.wrapT = THREE.RepeatWrapping;
+  }
+  return standard({ map: limestone, vertexColors: true, roughness: 0.89,
+    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+}
+
 // Whitewash over the warehouse's red running bond. Let the clay show
 // through in broad fields and on individual stretchers. Six by twelve
 // repeats of the base bond keep the wash independent of the window grid.

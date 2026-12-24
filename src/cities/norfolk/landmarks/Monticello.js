@@ -51,9 +51,9 @@ function station(mass, bricks, { ring }, glass, decks) {
   });
 }
 
-export function addMonticello(mass, building, bricks, glass, washed, decks) {
+export function addMonticello(mass, building, bricks, glass, washed, decks, limestone) {
   switch (building.id) {
-    case 407402277: courthouse(mass, bricks, glass, building); break;
+    case 407402277: courthouse(mass, bricks, glass, building, decks, limestone); break;
     case 6108879:
       if (building.box.minX < 0) station(mass, bricks, building, glass, decks);
       else bankWing(mass, bricks, building, glass, decks);

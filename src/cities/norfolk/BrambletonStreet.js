@@ -1055,8 +1055,45 @@ function arenaVerge({ walks, landings }, north, south) {
     [-84.02, -79.81], [-89.38, -80.27], [-91.97, -80.09], [-93.12, south[1]], south]);
 }
 
+// Across from Scope the sidewalk and the building are slightly skewed.
+// Fan the scored granite from the two door bays into the through walk.
+// The grass follows the narrowing roadway, leaving a brick header on
+// both sides and a full break at each apron.
+function courtWalk({ landings, grass }, court) {
+  const { ring } = building(407402277);
+  const front = edgeFrame(ring[4], ring[6]);
+  const { pts, width } = plan.paths.find(p => p.id === 392769146);
+  const walk = edgeFrame(pts[1], pts[2]);
+  const edge = z => walk.point((z - pts[1][1]) * walk.length / (pts[2][1] - pts[1][1]), -width / 2);
+  const centres = [1.5, 13.5].map(i => front.point(front.length * i / 15));
+  for (const [x, z] of centres) {
+    const length = edge(z)[0] - x - 0.2;
+    landings.push({ length, width: 3.12, at(t, d) {
+      const u = t / length, v = z + d * (1.64 - 0.64 * u);
+      const [a, b] = edge(v);
+      return [a + u * (x + 0.2 - a), b + u * (v - b)];
+    } });
+  }
+  const curb = z => {
+    const i = court.findIndex(p => p[1] >= z);
+    const [x, a] = court[i - 1], [u, b] = court[i];
+    return x + (u - x) * (z - a) / (b - a);
+  };
+  for (const [a, b] of [[-78.84, centres[0][1] - 3.32], [centres[0][1] + 3.32, centres[1][1] - 3.32]]) {
+    const line = [a, ...court.map(p => p[1]).filter(z => z > a && z < b), b];
+    const side = z => edge(z)[0] + width + 0.28;
+    const tip = (z, sign) => Array.from({ length: 13 }, (_, i) => {
+      const t = Math.PI * i / 12, v = z - sign * 0.93 * Math.sin(t);
+      const left = side(v), right = curb(v) - 0.55;
+      return [(left + right + sign * (left - right) * Math.cos(t)) / 2, v];
+    });
+    grass.shape([...tip(a, 1), ...line.slice(1, -1).map(z => [curb(z) - 0.55, z]),
+      ...tip(b, -1), ...line.slice(1, -1).reverse().map(z => [side(z), z])]);
+  }
+}
+
 function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
-  const { brick, walks, grass } = avenues;
+  const { brick, walks } = avenues;
   const north = [-95.17, -85.22], south = [-95.17, -81.04];
   arenaVerge(avenues, north, south);
   const street = roads.find(r => r.id === 1379124914);
@@ -1108,13 +1145,7 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   brick.shape([...court, [-117.7, 40], [-116.08, 26], [-116.43, -87.18]]);
   brick.shape([[-119.8, -69.89], [-116.37, -70], [-116.08, 26],
     [-119.3, 36.4], [-124.7, 36.72], [-124.8, 28.31], [-120.3, 27.31]]);
-  // Narrow planting beds break at the two recessed entrances.
-  for (const [z, end] of [[-57.15, 14.49], [-78.84, -64.12]]) {
-    grass.shape([[-114.86, z], [-113.06, z], [-113.04, end], [-114.78, end]]);
-  }
-  for (const z of [-60.17, 17.59]) {
-    walks.ribbon([[-120.23, z], [-116.03, z]], 5.42, false);
-  }
+  courtWalk(avenues, court);
   const turn = Array.from({ length: 13 }, (_, i) => {
     const t = i / 12;
     return [-112.74 - 4.61 * t * t, -93.61 + 4.91 * (1 - t) ** 2 + 1.31 * t * t];
@@ -1123,12 +1154,14 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   kerbs.ribbon(turn, 0.69, false);
   // Dished stone gutter with a shallow valley and a rolled outside
   // edge. Stop both lips at the flush apron, short of the stair.
-  for (const run of [before, after]) {
-    kerbs.ribbon(run, 0.88, false);
-    for (let i = 1; i < run.length && run[i - 1][1] < east[0][1]; i++) {
+  for (const run of [before, after]) kerbs.ribbon(run, 0.88, false);
+  // Reverse the west bank so the lip always faces the traffic.
+  const stair = after.slice(0, after.indexOf(east[0]) + 1);
+  for (const run of [before, stair, court.slice().reverse()]) {
+    for (let i = 1; i < run.length; i++) {
       const [x, z] = run[i - 1], [u, v] = run[i];
       const count = Math.max(1, Math.round(Math.hypot(u - x, v - z) / 2.4));
-      const at = (t, d) => [x + (u - x) * t / count - d, z + (v - z) * t / count];
+      const at = (t, d) => [x + (u - x) * t / count - Math.sign(v - z) * d, z + (v - z) * t / count];
       for (let j = 0; j < count; j++) {
         const strip = (l, r) => [at(j + 0.003, r), at(j + 0.003, l),
           at(j + 0.997, l), at(j + 0.997, r)];

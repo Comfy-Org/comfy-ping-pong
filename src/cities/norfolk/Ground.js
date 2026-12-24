@@ -433,7 +433,7 @@ export class Ground {
   /** Every footprint but the two landmarks', drawn up to its height: one mesh, and its outlines over it. */
   _buildings(shadows, mass) {
     const granby = new Granby(mass);
-    const streetBrick = new Parts(), washedBrick = new Parts();
+    const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();
     const towerPanes = new Massing();
     const brambleton = new Brambleton(mass);
@@ -491,7 +491,7 @@ export class Ground {
       const street = addBoush(mass, b, streetBrick, eastSurfaces) ||
         northEdge(mass, streetBrick, roofDecks, b, towerPanes) ||
         southEdge(mass, streetBrick, roofDecks, b, towerPanes) ||
-        addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks) ||
+        addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks, limestone) ||
         addCharlotte(mass, b, streetBrick, eastSurfaces) || addDowntown(mass, b, streetBrick, eastSurfaces) ||
         addExchangeBlock(mass, b, towerPanes, streetBrick, granby.formwork, roofDecks) ||
         addGranbyApproach(granby, b, towerPanes, roofDecks) ||
@@ -558,6 +558,11 @@ export class Ground {
       const brick = streetBrick.mesh(surface.streetBrick(), 'Downtown street masonry');
       brick.position.y = STREET;
       this.group.add(brick);
+    }
+    if (!limestone.empty) {
+      const stone = limestone.mesh(surface.courtLimestone(), 'Monticello limestone');
+      stone.position.y = STREET;
+      this.group.add(stone);
     }
     if (!washedBrick.empty) {
       const warehouse = washedBrick.mesh(surface.limewash(), 'Monticello warehouse masonry');
