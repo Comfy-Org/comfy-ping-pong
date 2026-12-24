@@ -20,7 +20,7 @@ function hotelApron(batch, w, solid, harbor, parent, shade) {
   for (const u of [door-.90, door+.90]) {
     w.box(rubber, u-.008, u+.008, .014, .016, -.31, 2.21);
   }
-  shade(w.point(door, 0, .4), 3.65, 2.05, .50);
+  shade(w.point(door, 0, .56), 4.1, 2.62, .69);
   const sites = [];
   for (const u of [door-2.40, door+2.40, 16.38, 9.72, 6.48, .68]) {
     const tall = u > 17;
@@ -91,13 +91,30 @@ function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete){
   };
   const joints=solid('#696965'),lip=solid('#aaa799'),paint=solid('#d4d1c5');
   const grade=-.088;
-  const section=[[0,12.32],[55,12.04],[87,11.90],[92,11.18],[100,11.18],[105,11.84],[132,11.7]];
-  // Ease the narrowing road into Howard at the end of the Bayside
-  // block. Hold both end widths and the straight Steuart building line.
-  for(let i=1;i<=8;i++){
-    const t=i/8;
-    section.push([132+(L-132)*t,11.70-1.54*t*t*(3-2*t)]);
+  // Hold the surveyed street section and tree line. Ease the opposite
+  // curb into the narrower stretch at the hotel. Taper radii and the
+  // resurfacing limits are estimates between the existing width samples.
+  const section=[[0,12.32],[55,12.04],[87,11.90]];
+  function taper(end,width,n){
+    const [u,w]=section.at(-1);
+    for(let i=1;i<=n;i++){
+      const t=i/n;
+      section.push([u+(end-u)*t,w+(width-w)*t*t*(3-2*t)]);
+    }
   }
+  taper(92,11.18,6);
+  section.push([100,11.18]);
+  taper(105,11.84,6);
+  section.push([115,11.8],[132,11.7]);
+  taper(L,10.16,8);
+  const overlay=asphalt.clone();
+  overlay.map=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
+  overlay.map.wrapS=overlay.map.wrapT=THREE.RepeatWrapping;
+  overlay.map.colorSpace=THREE.SRGBColorSpace;
+  overlay.map.repeat.set(.095,.095);
+  overlay.map.rotation=.32;
+  overlay.map.anisotropy=4;
+  overlay.color.set('#aaa9ad');
   const channel=solid('#888881');
   function farEdge(u,width){
     const at=(inset,y)=>curb.point(u,y,width-inset);
@@ -107,13 +124,13 @@ function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete){
   for(let i=1;i<section.length;i++){
     const [a,wa]=section[i-1],[b,wb]=section[i];
     const start=point(a,wa),end=point(b,wb);
-    ground.floor(asphalt,[point(a,0),point(b,0),end,start],grade);
+    ground.floor(a>=87 && a<115?overlay:asphalt,[point(a,0),point(b,0),end,start],grade);
     // Tie into the existing Annex slab at the north edge of the terrain.
     const far=p=>[p[0],-78];
     if(start[1]<-78 && end[1]<-78){
       ground.floor(concrete,[start,end,far(end),far(start)],0);
     }
-    if(a>=132){
+    if(a>=87){
       // Shared vertices keep the gutter closed through the bend.
       const near=farEdge(a,wa),farSide=farEdge(b,wb);
       [lip,lip,lip,channel,joints,joints].forEach((mat,j)=>
@@ -251,6 +268,10 @@ export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site)
     [east,curbZ(east)],[west,curbZ(west)]], 0);
 
   const stone = solid('#ada99f'), bevel = solid('#c4bfb4'), joint = solid('#635e56');
+  // Resolve the loading paint in curb metres, including the transition
+  // to bare concrete at the hotel. Split the face at the same stations.
+  const shopStart=harbor?(harbor.front.origin[0]-west)/curbLine.tx:Infinity;
+  const shopEnd=shopStart+17/curbLine.tx;
   const yellow = solid('#dbaa49');
   curbLine.panel(joint,0,curbLine.length,-.17,0,-.007);
   // SFMTA two-way plan, east curb measured south from Mission. Keep
@@ -260,20 +281,18 @@ export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site)
   const white=solid('#dddcd5'), red=solid('#9a4137');
   for (let i=0; i<count; i++) {
     const start=i*pitch+.009, end=(i+1)*pitch-.009;
-    const [x] = curbLine.point((start+end)/2,0,0);
-    const painted = harbor && x>harbor.front.origin[0] && x<harbor.front.origin[0]+17;
     curbLine.box(stone,start,end,-.17,-.018,-.22,0);
     curbLine.box(stone,start,end,-.018,.008,-.22,-.024);
-    const cuts=[start,...[loading,hydrant,resume].filter(u=>u>start && u<end),end];
+    const cuts=[start,...[loading,hydrant,resume,shopStart,shopEnd].filter(u=>u>start && u<end).sort((a,b)=>a-b),end];
     for(let k=1;k<cuts.length;k++){
       const a=cuts[k-1],b=cuts[k],u=(a+b)/2;
-      const color=u>=loading && u<resume ? (u<hydrant?white:red) : (painted?yellow:null);
+      const color=u>=loading && u<resume ? (u<hydrant?white:red) : (u>=shopStart && u<shopEnd?yellow:null);
       batch.quad(color||bevel,curbLine.point(a,-.018,0),curbLine.point(b,-.018,0),
         curbLine.point(b,.008,-.024),curbLine.point(a,.008,-.024));
       if(color){
         batch.quad(color,curbLine.point(a,.01,-.135),curbLine.point(b,.01,-.135),
           curbLine.point(b,.01,-.024),curbLine.point(a,.01,-.024));
-        if(!painted)curbLine.panel(color,a,b,-.079,-.018,.002);
+        curbLine.panel(color,a,b,color===yellow?-.036:-.079,-.018,.002);
       }
     }
   }

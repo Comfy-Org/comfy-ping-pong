@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RobataRoom } from './RobataRoom.js';
-import { facadeLettering } from './FacadeLettering.js';
+import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 
 const LOUNGE = { id: 'ozumo', name: 'Ozumo · Sake Lounge' };
 const ENTRY = [7.1, 9.1];
@@ -40,8 +40,9 @@ export class HarborCourt {
     }
     w.batch.floor(this.shared.joint, ring, height);
     this.robata.cutPartyWalls(w.batch);
-    this.upperFloors(height);
-    this.streetEntrance();
+    const facade=this.streetMaterials(height);
+    this.upperFloors(height,facade);
+    this.streetEntrance(facade);
     this.sakeLounge();
     this.loungeFinishes();
     this.robata.build();
@@ -52,76 +53,173 @@ export class HarborCourt {
     parent.add(this.group);
   }
 
-  upperFloors(height) {
-    const w = this.front, pitch = (height - 4.35) / 7;
-    w.panel(this.cream, 0, w.length, 4.33, height);
-    for (let i = 0; i < 7; i++) {
-      const mid = (i + .5) * w.length / 7;
-      for (let row = 0; row < 7; row++) {
-        const y = 4.48 + row * pitch, top = y + pitch - .42;
-        // Angled side lights on the projecting bays catch the street at different angles.
-        const faces = [[-1.1, .02], [-.7, .54], [.7, .54], [1.1, .02]];
-        for (let j = 1; j < faces.length; j++) {
-          const [u, d] = faces[j-1], [v, e] = faces[j];
-          const pane = (material, lo, hi, offset = 0) => w.batch.quad(material, w.point(mid+u, lo, d+offset),
-            w.point(mid+v, lo, e+offset), w.point(mid+v, hi, e+offset), w.point(mid+u, hi, d+offset));
-          pane(this.cream, y, y+.18);
-          pane(this.shared.clearGlass, y+.18, top);
-          pane(this.cream, top, top+.16);
-          for (let k=1; k<4; k++) {
-            const rail = y+.18+(top-y-.18)*k/4;
-            pane(this.shared.frame, rail, rail+.035, .008);
+  streetMaterials(height) {
+    const w=this.front;
+    const plaster=finish('#eee9df',.91);
+    const map=new THREE.TextureLoader().load(new URL('./textures/pier-35-wing-plaster.webp',import.meta.url).href);
+    map.colorSpace=THREE.SRGBColorSpace;
+    map.wrapS=map.wrapT=THREE.RepeatWrapping;
+    map.repeat.set(1/w.length,1/height);
+    map.anisotropy=4;
+    plaster.map=map;
+    plaster.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+    // Use the Steuart row's street capture for the oblique panes as well
+    // as the front lights. Each face reflects its own part of the street.
+    const probe=new RoomReflectionProbe(new URL('./textures/steuart-row-probe.webp',import.meta.url).href,{
+      origin:[-152,-101.81],axis:[1,0],min:[-72,-.08,-2.5],max:[72,44,24],capture:[0,3.3,-2.35],
+    });
+    const glazing=(color,strength)=>probe.apply(finish(color,.31),{strength,blur:.54,normalWeight:.55});
+    const facade={plaster,sash:finish('#393937',.52),glass:glazing('#182526',.68),
+      blind:glazing('#88847b',.35),timber:finish('#593323',.53),stone:finish('#bfab91',.85)};
+    facade.display=probe.apply(finish('#3a3936',.32),{strength:.84,normalWeight:.77,blur:.55,backOpacity:.25});
+    facade.display.transparent=true;
+    facade.display.opacity=.57;
+    facade.display.depthWrite=false;
+    facade.display.forceSinglePass=true;
+    return facade;
+  }
+
+  // Steuart side only. Fit the pale, canted hotel bays to the mapped
+  // frontage. Projections, frame widths and blind positions are estimates
+  // from the two exterior entrance views.
+  upperFloors(height, m) {
+    const w=this.front, L=w.length, base=4.34, cap=height-.63;
+    const width=L/7, pitch=(cap-base)/7;
+    w.panel(m.plaster,0,L,base,height);
+    for(let i=0;i<7;i++){
+      const mid=(i+.5)*width;
+      // The two narrow cheeks turn back into a shallow vertical reveal.
+      const faces=[[-1.09,.045],[-.62,.65],[.62,.65],[1.09,.045]];
+      for(const sign of [-1,1]){
+        const u=mid+sign*1.14;
+        w.box(m.plaster,u-.068,u+.068,base,cap,-.015,.091);
+        w.panel(this.shared.joint,u-.016,u+.016,base,cap,.094);
+      }
+      for(let row=0;row<7;row++){
+        const y=base+row*pitch+.14, sill=y+.34, head=y+pitch-.34;
+        const shade=(row*11+i*7+row*i+i*i*3)%17;
+        const drop=shade<4?5:shade<7?2:shade<10?3:0;
+        // The stone sill and top flashing span the entire faceted plan,
+        // including the horizontal closures against the backing wall.
+        for(const [h,mat] of [[y,this.shared.joint],[head+.13,this.shared.frame]]){
+          w.batch.quad(mat,...faces.map(([u,d])=>w.point(mid+u,h,d)));
+          w.batch.quad(mat,w.point(mid-1.09,h,0),w.point(mid-1.09,h,.045),
+            w.point(mid+1.09,h,.045),w.point(mid+1.09,h,0));
+        }
+        for(let j=1;j<faces.length;j++){
+          const [a,d]=faces[j-1],[b,e]=faces[j];
+          const band=(mat,lo,hi,push=0)=>w.batch.quad(mat,
+            w.point(mid+a,lo,d+push),w.point(mid+b,lo,e+push),
+            w.point(mid+b,hi,e+push),w.point(mid+a,hi,d+push));
+          band(m.plaster,y,sill);
+          band(this.shared.trim,head,head+.13);
+          const pane=(head-sill)/5;
+          if(drop<5)band(m.glass,sill,head-drop*pane);
+          if(drop)band(m.blind,head-drop*pane,head);
+          for(let k=0;k<=5;k++){
+            const rail=sill+k*pane;
+            band(m.sash,rail-.024,rail+.024,.012);
           }
-          w.box(this.shared.trim, mid+u-.023, mid+u+.023, y+.18, top, d-.02, d+.035);
-          w.batch.quad(this.cream, w.point(mid+u,y,d), w.point(mid+v,y,e),
-            w.point(mid+v,y,0), w.point(mid+u,y,0));
+        }
+        for(const [u,d] of faces){
+          w.box(m.sash,mid+u-.047,mid+u+.047,sill-.026,head+.024,d-.044,d+.043);
+          w.panel(this.shared.trim,mid+u-.024,mid+u+.024,sill-.026,head+.024,d+.047);
         }
       }
     }
-    w.box(this.shared.trim, 0, w.length, height-.22, height, 0, .19);
+    w.box(this.shared.joint,0,L,cap,cap+.08,-.015,.14);
+    w.box(m.plaster,0,L,cap+.08,height-.12,-.015,.17);
+    w.box(this.shared.trim,0,L,height-.12,height,-.23,.25);
   }
 
-  streetEntrance() {
-    const w = this.front, end = w.length, shop = ROOM_WIDTH+.16;
-    const hotel = shop + 3.15, door = hotel + 2.1;
-    // Steuart has a pale bay-window elevation, separate from the red-brick waterfront wing.
-    for (const [left,right] of [[shop,hotel],[hotel+4.2,end]]) {
-      w.box(this.cream,left,right,-.12,4.34,-.46,.015);
-      for (let y=.55; y<4.3; y+=.58) w.panel(this.shared.joint,left,right,y,y+.012,.022);
+  streetEntrance(m) {
+    const w=this.front, shop=ROOM_WIDTH+.16, door=22.21;
+    // Recess the paired wood doors behind a projecting stone portal.
+    // Keep the existing sill, mat and planter coordinates on the walk.
+    const blocks=finish('#ffedd8',.86);
+    blocks.map=new THREE.TextureLoader().load(new URL('./textures/ferry-west-stone.webp',import.meta.url).href);
+    blocks.map.colorSpace=THREE.SRGBColorSpace;
+    blocks.map.wrapS=blocks.map.wrapT=THREE.RepeatWrapping;
+    blocks.map.repeat.set(1/5.85,1/3.24);
+    blocks.map.anisotropy=4;
+    blocks.userData=m.plaster.userData;
+    // Continue the stone courses through the shade of the canopy.
+    const shaded=blocks.clone();
+    shaded.color.set('#b8ab96');
+    for(const [a,b] of [[shop,door-2.04],[door+2.04,w.length]]){
+      w.box(blocks,a,b,-.12,4.34,-.45,.015);
+      w.box(this.shared.joint,a,b,0,.19,0,.044);
     }
-    w.box(this.wood,hotel,hotel+4.2,-.05,3.15,-.52,-.43);
-    for (const u of [door-.84,door+.84]) {
-      w.panel(this.shared.glass,u-.77,u+.77,.23,2.79,-.419);
-      w.box(this.shared.trim,u-.03,u+.03,1.0,1.3,-.42,-.32);
+    w.box(shaded,door-2.04,door+2.04,2.84,3.11,-.46,.015);
+    w.box(blocks,door-2.04,door+2.04,3.11,4.34,-.46,.015);
+    // Sloped inner returns catch light on the street edge of the portal.
+    const opening=(half,top,d)=>[[-half,0],[-half,top],[half,top],[half,0]]
+      .map(([u,y])=>w.point(door+u,y,d));
+    const reveal=opening(.955,2.83,.155),inset=opening(.89,2.74,.036);
+    for(let j=0;j<3;j++)w.batch.quad(m.stone,reveal[j],reveal[j+1],inset[j+1],inset[j]);
+    w.box(m.timber,door-2.04,door+2.04,-.05,2.84,-.53,-.425);
+    for(const side of [-1,1]){
+      const jamb=door+side*1.12, light=door+side*1.66;
+      w.box(m.stone,jamb-.165,jamb+.165,0,2.83,.036,.155);
+      w.box(m.timber,door+side*1.09-.20,door+side*1.09+.20,0,2.74,-.425,.036);
+      for(let y=.54;y<2.83;y+=.54)w.panel(this.shared.joint,jamb-.165,jamb+.165,y,y+.01,.157);
+      w.box(m.timber,light-.375,light+.375,.015,2.84,-.43,-.025);
+      w.panel(m.glass,light-.32,light+.32,.19,2.76,-.02);
+      const u=door+side*.48;
+      w.panel(m.glass,u-.405,u+.405,.22,2.65,-.419);
+      w.box(m.timber,u-.48,u+.48,1.04,1.16,-.42,-.38);
+      w.box(this.copper,u-.395,u+.395,1.08,1.115,-.38,-.36);
+      const pull=door+side*.088;
+      w.box(this.copper,pull-.017,pull+.017,.91,1.37,-.415,-.34);
     }
-    w.box(this.cream,hotel,hotel+4.2,3.13,4.34,-.53,0);
-    w.box(this.black,hotel-.75,hotel+4.95,3.0,3.86,-.03,1.54);
-    for (const y of [3.01,3.81]) w.box(this.shared.trim,hotel-.78,hotel+4.98,y,y+.045,0,1.58);
-    const crest=new THREE.Mesh(new THREE.CylinderGeometry(.33,.33,.09,32),this.black);
-    crest.rotation.x=Math.PI/2;
-    crest.position.set(door,3.94,1.56);
-    this.group.add(crest);
-    for (let i=-4;i<=4;i++) {
-      const u=door+i*.038, half=.19-.012*Math.abs(i)-.035*(Math.abs(i)%2);
-      w.box(this.shared.trim,u-.008,u+.008,3.94-half,3.94+half,1.61,1.62);
-    }
-    facadeLettering(this.shared.parent,w,'HARBOR COURT',door,3.53,1.553,4.44,.44,'#faf7ea');
-    facadeLettering(this.shared.parent,w,'SAN FRANCISCO',door,3.19,1.553,2.4,.18,'#faf7ea');
-    w.panel(this.black,0,shop,2.72,4.34);
-    for (let y=2.76; y<4.34; y+=.12) w.box(this.shared.dark,0,shop,y,y+.037,0,.055);
-    for (const [left,right] of [[0,ENTRY[0]], [ENTRY[1],shop]]) {
-      w.box(this.black,left,right,0,.30,-.15,.06);
-      w.panel(this.shared.storefrontGlass,left,right,.3,2.72,-.06);
-      const bays = Math.ceil((right-left)/2.5);
-      for (let i=0;i<=bays;i++) {
-        const u=left+(right-left)*i/bays;
-        w.box(this.black,u-.045,u+.045,.30,2.74,-.13,.07);
+    w.box(m.stone,door-1.285,door+1.285,2.83,3.04,.036,.155);
+    w.box(m.timber,door-1.29,door+1.29,2.74,2.84,-.425,.036);
+    // Banded canopy with a recessed underside, clear of the sidewalk.
+    w.box(this.black,door-2.85,door+2.85,3.08,4.01,-.03,1.96);
+    for(const y of [3.04,3.16,3.96])
+      w.box(this.shared.trim,door-2.89,door+2.89,y,y+.067,0,2);
+    const soffit=finish('#a38669',.69,'#4a372b');
+    for(let i=0;i<6;i++){
+      const u=door-2.77+i*.925;
+      w.box(soffit,u,u+.908,3.02,3.08,.16,1.9);
+      if(i===1 || i===4){
+        const corner=(x,d)=>w.point(u+x,3.016,d);
+        w.batch.quad(this.glow,corner(.37,1.12),corner(.54,1.12),corner(.54,1.29),corner(.37,1.29));
       }
     }
-    const mid = (ENTRY[0]+ENTRY[1])/2;
-    w.box(this.black,mid-1.83,mid+1.83,2.75,3.54,-.12,.43);
-    facadeLettering(this.shared.parent,w,'Ozumo',mid,3.23,.44,2.1,.47,'#fff7eb');
-    facadeLettering(this.shared.parent,w,'SAKE LOUNGE',mid,2.91,.44,2.0,.19,'#fff7eb');
+
+    // Charcoal siding wraps the piers between the display windows. The
+    // doorway spans the same two metres as the interior walk rectangle.
+    w.panel(this.black,0,shop,2.65,4.34,.001);
+    w.box(m.sash,0,shop,4.18,4.34,-.01,.19);
+    const slats=(a,b,lo,hi)=>{
+      for(let y=lo;y<hi-.065;y+=.113)w.box(this.shared.dark,a,b,y,y+.064,-.004,.087);
+    };
+    slats(0,shop,2.65,4.16);
+    for(const [left,right] of [[0,ENTRY[0]],[ENTRY[1],shop]]){
+      w.box(this.black,left,right,0,.22,-.15,.06);
+      w.panel(m.display,left+.42,right-.42,.22,2.65,-.06);
+      const bays=Math.ceil((right-left)/2.5);
+      for(let i=1;i<bays;i++){
+        const u=left+(right-left)*i/bays;
+        w.box(this.black,u-.052,u+.052,.22,2.65,-.13,.07);
+      }
+      for(const [a,b] of [[left,left+.42],[right-.42,right]]){
+        w.box(this.black,a,b,.22,2.65,-.135,0);
+        slats(a,b,.24,2.65);
+      }
+    }
+    const mid=(ENTRY[0]+ENTRY[1])/2;
+    w.box(this.black,mid-1.62,mid+1.62,2.68,2.86,-.12,.67);
+    // Suspended outriggers tie the two existing lantern runs back to
+    // the slatted face above the glass. No supports in the entrance aisle.
+    for(const u of [.64,4.52,8.32,12.16]){
+      w.box(this.black,u-.04,u+.04,3.35,3.42,0,2.18);
+      for(const a of [u-.018,u+.018]){
+        const anchor=(h,d)=>w.point(a,h,d);
+        w.batch.quad(this.black,anchor(4.1,.08),anchor(4.14,.08),anchor(3.45,2.12),anchor(3.41,2.12));
+      }
+    }
     this.lanterns();
   }
 
