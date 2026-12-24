@@ -68,6 +68,7 @@ import { buildChryslerHall } from './landmarks/ChryslerHall.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { garagePlanting } from './landmarks/ScopeGarage.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
+import { surfaceLots } from './props/SurfaceLots.js';
 import { parkInLots } from './props/Parking.js';
 import { buildSignals } from './props/Signals.js';
 import { buildChryslerBenches } from './props/ChryslerBenches.js';
@@ -378,6 +379,7 @@ export class Ground {
     granbyStreet(plan, avenues, kerbs, roadway, mass);
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);
+    surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, colliders: this.colliders, kerbs, roadway });
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');
@@ -573,7 +575,7 @@ export class Ground {
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
     this.group.add(shops.group, brambleton.build(STREET));
-    parkInLots(mass, this._parkingBays, shadows, this.colliders);
+    this.group.add(parkInLots(mass, this._parkingBays, shadows, this.colliders));
     this._massed = n;
     if (mass.empty) return;
     const blocks = (this.massing = new THREE.Mesh(mass.geometry(), surface.massing()));
