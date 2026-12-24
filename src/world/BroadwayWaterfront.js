@@ -441,7 +441,7 @@ function sidewalk(batch,ground,wall,solid,concrete){
   // Carry the rolled curb and concrete pan through the full pier mouth.
   // Match the apron endpoints between the Broadway and Pier 5 curb lines.
   run(-263,-235,u=>-5.52-(u+263)*.13/28,[],null,.054,1);
-  for(const [a,b] of [[-316,-265],[-352,-337],[-388,-364]]){
+  for(const [a,b] of [[-352,-337],[-388,-364]]){
     const lane=wall(xy([a,curb(a)-6.2]),xy([b,curb(b)-6.2]));
     for(let x=0;x+3<lane.length;x+=9)lane.box(lip,x,x+3,-.089,-.078,-.057,.057);
   }
@@ -901,8 +901,11 @@ function broadwayTracks(batch,ground,wall,solid,concrete,warning){
 // original aggregate map and grade. The lighter running lanes and seams
 // are fitted to the Broadway street photograph, fading at both joins.
 function broadwayAsphalt(roads){
+  // Continue the wheel bands across the graded Pier 7 section. Bring
+  // the aggregate up to the lighter Pier 5 mix over the last few metres.
+  const length=389-235;
   const canvas=document.createElement('canvas');
-  canvas.width=1024;canvas.height=512;
+  canvas.width=length*8;canvas.height=512;
   const ctx=canvas.getContext('2d');
   ctx.setTransform(8,0,0,-8,389*8,0);
   const shade=ctx.createLinearGradient(0,-49,0,-4);
@@ -912,11 +915,11 @@ function broadwayAsphalt(roads){
       shade.addColorStop((y+d+49)/45,color);
   }
   shade.addColorStop(1,'#000');
-  ctx.fillStyle=shade;ctx.fillRect(-389,-56,128,56);
-  const fade=ctx.createLinearGradient(-389,0,-261,0);
+  ctx.fillStyle=shade;ctx.fillRect(-389,-56,length,56);
+  const fade=ctx.createLinearGradient(-389,0,-235,0);
   fade.addColorStop(0,'#000');fade.addColorStop(.16,'#0000');
-  fade.addColorStop(.82,'#0000');fade.addColorStop(1,'#000');
-  ctx.fillStyle=fade;ctx.fillRect(-389,-56,128,56);
+  fade.addColorStop(.93,'#0000');fade.addColorStop(1,'#403b34');
+  ctx.fillStyle=fade;ctx.fillRect(-389,-56,length,56);
   // Break up the continuous wheel bands with fine, deterministic grain.
   const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
   let state=196831110;
@@ -931,7 +934,7 @@ function broadwayAsphalt(roads){
   const [x,z]=xy([-389,-64]),[a,b]=xy([-388,-64]);
   const c=a-x,s=b-z;
   map.matrixAutoUpdate=false;
-  map.matrix.set(c/128,-s/128,-(x*c+z*s)/128,
+  map.matrix.set(c/length,-s/length,-(x*c+z*s)/length,
     s/64,c/64,(z*c-x*s)/64,0,0,1);
   const mat=roads.clone();
   mat.emissive.set('#ffffff');mat.emissiveMap=map;
@@ -941,12 +944,14 @@ function broadwayAsphalt(roads){
 
 function crossing(batch,ground,wall,solid,concrete,roads){
   const white=solid('#dbd9cb'),warning=solid('#c5ab5d');
-  ground.floor(broadwayAsphalt(roads),rect(-389,-261,-56,-3.30).map(xy),-.09);
+  const asphalt=broadwayAsphalt(roads);
+  ground.floor(asphalt,rect(-389,-261,-56,-3.30).map(xy),-.09);
   // Close the 26 m gap where the former terrain cut met the end of
   // Pier 5. The tracks above interpolate between the two existing pairs
   // of rail heads. Leave the road outside the walking polygons.
-  const grade=(x,z)=>-.09+.016*(pierCoordinates(x,z)[0]+261)/26;
-  ground.floor(roads,rect(-261,-235,-42.7,-5.55).map(xy),grade);
+  const roadHeight=u=>-.09+.016*THREE.MathUtils.clamp((u+261)/26,0,1);
+  const grade=(x,z)=>roadHeight(pierCoordinates(x,z)[0]);
+  ground.floor(asphalt,rect(-261,-235,-42.7,-5.55).map(xy),grade);
   const border=solid('#98958a');
   // Carry the inland gutter from the Broadway walk to the start of
   // the Pier 5 curb. Match the graded asphalt along its whole length.
@@ -969,6 +974,21 @@ function crossing(batch,ground,wall,solid,concrete,roads){
       batch.quad(white,lane.point(0,y+.012,-.055),lane.point(lane.length,h+.012,-.055),
         lane.point(lane.length,h+.012,.055),lane.point(0,y+.012,.055));
     }
+  }
+  // OSM 913953321 follows the bend from the Broadway stop line to
+  // Pier 5. Match its buffer there and split at the change in road grade.
+  // Width and hatch spacing are estimates shared with the adjacent lane.
+  const cycle=[[-327.37,-7.55],[-303.48,-7.8],[-261,-8.465],[-235,-8.87]];
+  for(let i=1;i<cycle.length;i++){
+    const [a,v]=cycle[i-1],[b,z]=cycle[i];
+    const mark=(u,d)=>{
+      const [x,depth]=xy([u,v+(z-v)*(u-a)/(b-a)+d]);
+      return [x,roadHeight(u)+.016,depth];
+    };
+    for(const d of [-2.07,-.98,.98])
+      batch.quad(white,mark(a,d-.055),mark(a,d+.055),mark(b,d+.055),mark(b,d-.055));
+    for(let u=b-3.2;u>a;u-=3.2)
+      batch.quad(white,mark(u,-2.07),mark(u+.2,-2.07),mark(u+1.58,-.98),mark(u+1.38,-.98));
   }
   sidewalk(batch,ground,wall,solid,concrete);
   for(const path of [southCross,northCross]){

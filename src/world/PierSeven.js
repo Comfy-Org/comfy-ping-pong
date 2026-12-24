@@ -367,6 +367,22 @@ function supportingFrame(batch,wall,solid,grain){
         diffuseColor.rgb*=tint;
         totalEmissiveRadiance*=tint;`);
   };
+  // Close the quay under the existing apron between Broadway and Pier 5.
+  // The visible pile pitch and beam depths follow the neighbouring wharves.
+  // Face the water, keeping the entire bearing section behind the edge.
+  const shade=solid('#282928'),bearing=solid('#756b5e');
+  const quay=[[-235,21.86],apron[5],apron[4],apron[3],apron[2],[-263,14.65]];
+  for(let i=1;i<quay.length;i++){
+    const w=wall(xy(quay[i-1]),xy(quay[i])),n=Math.max(1,Math.round(w.length/3.1));
+    w.box(concrete,0,w.length,-.43,.048,-.64,0);
+    w.box(bearing,0,w.length,-.75,-.43,-.82,-.15);
+    w.panel(shade,0,w.length,-3.1,-.4,-1.4);
+    for(let j=0;j<n;j++){
+      const u=(j+.5)*w.length/n;
+      w.box(bearing,u-.49,u+.49,-1.02,-.74,-1.42,-.2);
+      w.box(concrete,u-.29,u+.29,-3.1,-1.02,-1.12,-.54);
+    }
+  }
   const girders=[-252.85,-250.22,-247.55];
   for(const u of girders){
     const w=wall(xy([u,20]),xy([u,271.83]));
@@ -397,12 +413,13 @@ function supportingFrame(batch,wall,solid,grain){
     // over a pale cap and a shorter, narrower bearing. Keep all three
     // courses inside the original surveyed beam ends.
     layer(concrete,.20,-1.13,-.97);
-    layer(concrete,.075,-.97,-.54);
+    layer(concrete,.075,-.97,-.61);
+    layer(shade,.094,-.61,-.54);
     layer(wood,0,-.54,-.079);
     const count=Math.max(2,Math.ceil((b-a-2)/5)+1);
     for(let i=0;i<count;i++){
       const [x,,z]=w.point(a+1.01+i*(b-a-2.02)/(count-1),0,0);
-      turned(batch,concrete,x,z,[[-3.1,.42],[-1.13,.42]],16);
+      turned(batch,concrete,x,z,[[-3.1,.42],[-1.42,.42],[-1.19,.51],[-1.13,.51]],16);
     }
   }
   return wood;
@@ -480,7 +497,10 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
        reflectedLight.directSpecular *= ambientOcclusion;`);
   };
   timber.userData.groundTiling=true;
-  ground.floor(concrete,apron.map(xy),.054);
+  // Stop the concrete at the actual curb crown on the skewed street.
+  // Keep the surveyed walk seam overlapping Pier 5 for collision continuity.
+  const paving=[[-233,-5.655],[-235,-5.65],[-263,-5.52],...apron.slice(2)];
+  ground.floor(concrete,paving.map(xy),.054);
   ground.floor(timber,deck.map(xy),.083);
   const edgeTimber=supportingFrame(batch,wall,solid,seatGrain);
   batch.floor(edgeTimber,deck.map(xy),-.076);

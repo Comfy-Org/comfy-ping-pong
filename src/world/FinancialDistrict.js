@@ -59,9 +59,54 @@ function shell(batch, ring, upper, lo, hi, facade, roof) {
   if (roof) batch.floor(roof, upper, hi);
 }
 
-// Fit whole window modules to each face rather than projecting the
-// world grid through the tapered walls. Share the tile with the two
-// pale, stepped silhouettes just to the right in the Pier 7 photograph.
+// One atlas for the two inland landmarks. Project the Pyramid onto a
+// trapezoid so the bands remain horizontal and each pane keeps its width
+// as the walls converge. The two widths of Maritime share the same bays.
+function towerElevations(batch) {
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=1024;
+  const ctx=canvas.getContext('2d');
+  const panes=['#273647','#3f4955','#273645','#333d49','#384653'];
+  const rect=(colour,x,y,w,h)=>{
+    ctx.fillStyle=colour;
+    ctx.fillRect(x,y,w,h);
+  };
+  rect('#d0d0cc',0,0,384,1024);
+  rect('#78818a',384,0,640,1024);
+  for(let row=0;row<44;row++){
+    const y=28+22*row;
+    rect('#525969',0,y,384,2);
+    rect('#faf9ef',0,y+13,384,1);
+    // Let the sloping edges trim the outermost pane of each row.
+    for(let j=0;j<26;j++)rect(panes[(j*3+row)%5],11+j*14,y+2,12,11);
+  }
+  for(let row=0;row<25;row++){
+    for(let j=0;j<36;j++)rect(panes[(j+row*3+(j^row))%5],400+j*17,15+row*40,15,35);
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=4;
+  const face=finish('#ffffff'),uv=[];
+  face.map=face.emissiveMap=map;
+  batch.surfaceUVs.set(face,uv);
+  return (ring,upper,lo,hi)=>{
+    for(let i=0;i<ring.length;i++){
+      const j=(i+1)%ring.length;
+      const [x,z]=ring[i],[u,v]=ring[j],[a,b]=upper[j],[c,d]=upper[i];
+      const width=Math.hypot(u-x,v-z);
+      let left=399,right=left+(width>48?36:18)*17,topLeft=left,topRight=right,pad=12;
+      if(width>Math.hypot(a-c,b-d)+1){
+        left=10; right=374; pad=28;
+        const half=182*Math.hypot(a-c,b-d)/width;
+        topLeft=192-half; topRight=192+half;
+      }
+      batch.quad(face,[x,lo,z],[u,lo,v],[a,hi,b],[c,hi,d]);
+      for(const [s,t] of [[left,pad],[right,pad],[topRight,1024-pad],
+        [left,pad],[topRight,1024-pad],[topLeft,1024-pad]])uv.push(s/1024,t/1024);
+    }
+  };
+}
+
 function pierSevenWindows(batch) {
   const material=windowFinish('#f1eee6',['#49515d','#606673','#424b59','#657180'],1,1,4,10);
   material.emissive.set('#a8adb5');
@@ -87,33 +132,29 @@ function pyramid(batch, ring, base, height, m, inset, windows) {
   const lower = square(44.2), top = base + height, shoulder = top - 64.6;
   const quartz=m.sunlit, seam=finish('#66707c');
   shell(batch, square(34), lower, base, base+19, quartz);
-  const pitch=(shoulder-base-19)/44;
-  const level=i=>square(44.2-(44.2-12.6)*i/44);
-  // Refit the texture at four-storey intervals as the tower narrows.
-  for(let i=0;i<44;i+=4){
-    const y=base+19+i*pitch;
-    windows(level(i),level(i+4),y,y+4*pitch,4,1.72);
-  }
+  const band=finish('#d0d0cc');
+  windows(lower,square(12.6),base+19,shoulder);
 
-  const crown=square(12.6),neck=square(12.15),tip=square(.65);
-  shell(batch,crown,neck,shoulder,shoulder+2.2,quartz);
-  shell(batch,neck,square(11.8),shoulder+2.2,shoulder+4.1,m.steel);
+  // The metal cap reads as a folded, darker continuation of the tower.
+  // Keep the surveyed tip and recess the observation band between collars.
+  const crown=square(12.6),neck=square(11.8),tip=square(.65);
+  shell(batch,crown,square(12.45),shoulder,shoulder+.8,band);
+  shell(batch,square(12.45),neck,shoulder+.8,shoulder+4.1,m.steel);
   const start=shoulder+4.1;
-  const section=(i,t,y)=>{
-    const row=square(THREE.MathUtils.lerp(11.8,.65,(y-start)/(top-start)));
-    const [x,z]=row[i],[u,v]=row[(i+1)%4];
-    return [x+t*(u-x),y,z+t*(v-z)];
-  };
-  // Narrow folds catch the light on the shaded face of the spire.
+  const dark=finish('#56606b'),light=finish('#a4aab1');
   for(let i=0;i<4;i++){
-    const strip=(a,b,y,h,mat)=>batch.quad(mat,section(i,a,y),section(i,b,y),
-      section(i,b,h),section(i,a,h));
-    strip(0,.09,start,top,quartz);
-    strip(.91,1,start,top,quartz);
-    strip(.09,.91,start,top,i%2?quartz:m.aluminum);
+    const fold=(row,t,y,depth)=>{
+      const [x,z]=row[i],[u,v]=row[(i+1)%4],len=Math.hypot(u-x,v-z);
+      return [x+t*(u-x)+depth*(z-v)/len,y,z+t*(v-z)+depth*(u-x)/len];
+    };
+    const ribs=7;
+    const foot=j=>fold(neck,j/(2*ribs),start,j%2*.29);
+    const apex=j=>fold(tip,j/(2*ribs),top,j%2*.016);
+    for(let k=0;k<ribs*2;k++){
+      batch.quad(k%2 ? light : dark,foot(k),foot(k+1),apex(k+1),apex(k));
+    }
   }
   batch.floor(m.aluminum,tip,top);
-
   const [cx, cz] = centroid(ring);
   const dx = ring[2][0]-ring[1][0], dz = ring[2][1]-ring[1][1];
   const length = Math.hypot(dx,dz), ux = dx/length, uz = dz/length;
@@ -121,7 +162,7 @@ function pyramid(batch, ring, base, height, m, inset, windows) {
     const wing = [[5,-3.6],[13.8,-3.6],[13.8,3.6],[5,3.6]].map(([u,v]) =>
       [cx + side*u*ux - v*uz, cz + side*u*uz + v*ux]);
     const ledge=shoulder-1.7;
-    shell(batch, wing, wing, base+112, ledge, quartz);
+    shell(batch, wing, wing, base+102, ledge, band);
     shell(batch, wing, wing, ledge, ledge+.58, seam);
     shell(batch, wing, wing, ledge+.58, shoulder-.4, quartz, m.aluminum);
   }
@@ -273,26 +314,44 @@ function gatewayTower(batch,ring,base,height,wall,inset,ivory,face,slab){
   }
 }
 
-function maritime(batch, ring, base, height, m, wall, inset) {
-  const top = base + height;
-  shell(batch, ring, ring, base, top - 2.6, m.curtain, m.steel);
-  const penthouse = inset(ring, .81);
-  shell(batch, penthouse, penthouse, top-2.6, top, m.steel, m.steel);
-  // The exposed steel stands proud of the glass. Use the outward-facing ring.
-  if (THREE.ShapeUtils.area(ring.map(([x,z]) => new THREE.Vector2(x,z))) > 0) ring = ring.slice().reverse();
-  for (let i = 0; i < ring.length; i++) {
-    const w = wall(ring[i],ring[(i+1)%ring.length]);
-    const bays = w.length > 45 ? 3 : 2;
-    for (let row = 0; row < 5; row++) {
-      const h = (height-2.6)/5, y = base + row*h;
-      w.box(m.steel,0,w.length,y,y+.72,-.15,.65);
-      for (let col = 0; col < bays; col++) {
-        const a = col*w.length/bays, b = (col+1)*w.length/bays;
-        for (const [lo,hi] of [[a,b],[b,a]]) {
-          batch.quad(m.steel,w.point(lo,y,.62),w.point(hi,y+h-1.20,.62),
-            w.point(hi,y+h,.62),w.point(lo,y+1.20,.62));
+// From the outer deck the upper truss stands clear of the glazed
+// floors. Estimate bay count and the screen height from the Pier 7 view.
+function maritime(batch,ring,base,height,m,wall,inset,windows){
+  const top=base+height,cap=top-1.35,head=cap-8.5;
+  const upright=finish('#bbb9af'),web=finish('#646c73'),screen=finish('#383f46');
+  const core=inset(ring,.96);
+  windows(core,core,base,head);
+  const crown=inset(ring,.99);
+  shell(batch,core,crown,head-.3,head,web);
+  shell(batch,crown,crown,head,cap,screen,m.roof);
+  const plant=inset(ring,.68);
+  shell(batch,plant,plant,cap,top,m.steel,m.roof);
+  if(THREE.ShapeUtils.area(ring.map(([x,z])=>new THREE.Vector2(x,z)))>0)ring=ring.slice().reverse();
+  for(let i=0;i<ring.length;i++){
+    const w=wall(ring[i],ring[(i+1)%ring.length]);
+    const bays=Math.round(w.length/16),pitch=w.length/bays;
+    // Set the louvred roof band behind the outer frame.
+    for(let k=1;k<6;k++)w.panel(web,0,w.length,head+k*1.35,head+k*1.35+.19,-.11);
+    w.panel(upright,0,w.length,cap-.58,cap,.24);
+    for(let j=0;j<=bays;j++){
+      const x=j*pitch;
+      w.panel(web,x-.47,x+.47,base,cap,.26);
+      w.panel(upright,x-.46,x+.04,base,cap,.28);
+      if(j<bays)w.panel(web,x+pitch*.5-.18,x+pitch*.5+.18,head,cap,.02);
+    }
+    for(let row=0;row<5;row++){
+      const h=(head-base)/5,y=base+row*h;
+      w.panel(web,0,w.length,y+h-1,y+h,.22);
+      w.panel(upright,0,w.length,y+h-.33,y+h,.24);
+      for(let j=0;j<bays;j++){
+        const a=j*pitch+.45,b=(j+1)*pitch-.45;
+        for(const [l,r] of [[a,b],[b,a]]){
+          const brace=(mat,lo,hi,d)=>batch.quad(mat,w.point(l,y+lo,d),w.point(r,y+h-2.75+lo,d),
+            w.point(r,y+h-2.75+hi,d),w.point(l,y+hi,d));
+          const depth=l<r?.05:-.06;
+          brace(web,0,1.75,depth);
+          brace(upright,.66,1.75,depth+.015);
         }
-        w.box(m.steel,a,a+.55,y,y+h,-.12,.67);
       }
     }
   }
@@ -349,7 +408,6 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
     sunlit: finish('#fff5e8'),
     quartz: finish('#c8c9c8'), aluminum: finish('#f3f2eb'), steel: finish('#43515c'),
     roof: finish('#868b92'),
-    curtain: windowFinish('#384759',['#293b50','#2e4056','#2c3e52'],1.8,4.3,1,3),
     housing: windowFinish('#b4bec9',['#576a7c','#6e8597','#7e8e99','#5b7084'],3.2,3.15,5,8),
   };
   // The upper concrete catches the warm light seen above the shaded
@@ -379,6 +437,7 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
   }
   batch.surfaceUVs = new Map();
   const gatewayFace=gatewayAtlas(batch),pierWindows=pierSevenWindows(batch);
+  const towerWindows=towerElevations(batch);
   const broadway = broadwayBlocks(batch,wall,finish,shell,inset);
   const buildCenter=centerTowers(batch,wall,project,finish,m.roof);
   for (const building of buildings) {
@@ -402,12 +461,12 @@ export function buildFinancialDistrict(batch, buildings, project, wall, inset, t
     const base=terrainAt(e,n),h=building.h;
     if (broadway(name,points[0],ring,base,h)) continue;
     if (name === 'Coit Tower') buildCoitTower(batch,project,m.quartz,m.steel,m.roof);
-    else if (name === 'Transamerica Pyramid') pyramid(batch, ring, base,h,m,inset,pierWindows);
+    else if (name === 'Transamerica Pyramid') pyramid(batch, ring, base,h,m,inset,towerWindows);
     else if (name==='Hilton San Francisco Financial District' ||
         (!name && points[0][0]===-1044.8 && points[0][1]===458.7)) {
       pierSevenBackdrop(batch,ring,base,h,!!name,m,inset,pierWindows);
     }
-    else if (name === 'One Maritime Plaza') maritime(batch,ring,base,h,m,wall,inset);
+    else if (name === 'One Maritime Plaza') maritime(batch,ring,base,h,m,wall,inset,towerWindows);
     else if (embarcadero) {
       const id=Number(name.at(-1));
       buildCenter(id,id===4 ? 0 : base,id===4 ? 173.7 : h);
