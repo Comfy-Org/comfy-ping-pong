@@ -9,8 +9,8 @@ const { masonry, lintel, cornice, slate, recess, bronze, roofs, sky, patina } = 
 const terrace = new Set([407246908, 407247073, 407247039, 407247014, 407247111, 407246951,
   407246926, 407246953]);
 
-// Only the Olney ends of the next five blocks are in the walk. Retain
-// their full mass and the distant windows beyond the last complete bay.
+// Only the Olney ends of the next five blocks are in the walk. Carry
+// the brick and roof back over the distant windows past the last bay.
 // Counts follow the original ten equal bays along each long elevation.
 const olney = new Map([[407247216, 8], [407247192, 7], [407247132, 7], [407247116, 6], [407247174, 5]]);
 
@@ -22,7 +22,7 @@ function olneyEnd({ ring, id }) {
 
 export function olneyFront(mass, bricks, b) {
   if (!olney.has(b.id)) return;
-  youngTerrace(mass, bricks, olneyEnd(b), b.id, b.top);
+  youngTerrace(mass, bricks, olneyEnd(b), b.id, b.top, b.ring);
   const n = olney.get(b.id);
   return (i, j) => i === 0 || (i === 1 && j < n) || (i === 3 && j >= 10 - n);
 }
@@ -43,12 +43,12 @@ function hood(mass, { rect, band, panel }, x, y) {
 
 // Two-storey red brick, paired metal sashes and low continuous gables.
 // The projecting hoods follow the same spacing as the front walks.
-function youngTerrace(mass, bricks, ring, id, eaves = 6.41) {
+function youngTerrace(mass, bricks, ring, id, eaves = 6.41, full = ring) {
   const tone = masonry[id % 2 ? 0 : 2], partial = olney.has(id);
   if (!partial) brickBlock(mass, bricks, ring, eaves, tone);
   around(mass, ring, (f, i) => {
+    if (partial) brickFace(bricks, full[i], full[(i + 1) % 4], eaves, tone);
     if (partial && i === 2) return;
-    if (partial) brickFace(bricks, ring[i], ring[(i + 1) % 4], eaves, tone);
     const { band, panel, length: w, rect } = f;
     const sash = (x, y, half) => {
       panel(x - half, x + half, y, y + 1.33, lintel, 0.053);
@@ -83,7 +83,7 @@ function youngTerrace(mass, bricks, ring, id, eaves = 6.41) {
       panel(w / 2 - 0.35, w / 2 + 0.35, eaves - 0.14, eaves + 0.43, bronze, 0.07);
     }
   });
-  const [a, b, c, d] = ring;
+  const [a, b, c, d] = full;
   const { rect, length: w } = face(mass, a, b);
   const length = (edgeFrame(a, d).length + edgeFrame(b, c).length) / 2;
   if (partial) {

@@ -15,7 +15,7 @@ export function panels(runs, points, width) {
 
 // A pair of banks along each uninterrupted run. Intersect the two
 // offsets at a bend so the concrete and the lip share their end cuts.
-export function banks(mass, borders, points, width, sides = [-1, 1]) {
+export function banks(mass, borders, points, width, sides = [-1, 1], raised = true) {
   const angles = points.slice(1).map(([x, z], i) => Math.atan2(z - points[i][1], x - points[i][0]));
   for (const side of sides) {
     const stations = points.map(([x, z], i) => {
@@ -24,7 +24,7 @@ export function banks(mass, borders, points, width, sides = [-1, 1]) {
       const nx = (Math.sin(a) + Math.sin(b)) * scale, nz = -(Math.cos(a) + Math.cos(b)) * scale;
       return d => [x + (width / 2 + d) * nx, z + (width / 2 + d) * nz];
     });
-    sidewalkCurb(mass, stations, 0.31);
-    borders.push({ stations, width: 0.31 });
+    if (raised) sidewalkCurb(mass, stations, 0.31);
+    borders.push({ stations, width: raised ? 0.31 : 0 });
   }
 }
