@@ -107,12 +107,12 @@ function steuartDoorway(parent, w, m, glazing, left, right, height) {
   w.box(m.entryLining, left, right, canopy, canopy + .12, back - 2, back);
   w.box(m.roof, left, right, .01, .026, back - 2, back);
   w.panel(m.doorGlass, jambs[0], jambs.at(-1), .04, canopy, back);
-  glazing.addPanel(w, [jambs[0], jambs.at(-1)], [canopy, height - .68], {
+  glazing.addPanel(w, [jambs[0], jambs.at(-1)], [canopy, height], {
     columns: [4, 8], rows: [1, 2], depth: back, filter: [.43, .56, .59],
   });
   for (const j of jambs) w.box(m.sash, j - .036, j + .036, .04, head, back - .04, back + .04);
-  for (const y of [head, canopy, 5.4]) w.box(m.sash, jambs[0], jambs.at(-1), y, y + .075, back - .04, back + .05);
-  for (const j of [mid - 1.04, mid + 1.04]) w.panel(m.sash, j - .035, j + .035, head, height - .68, back + .04);
+  for (const y of [head, canopy]) w.box(m.sash, jambs[0], jambs.at(-1), y, y + .075, back - .04, back + .05);
+  for (const j of [mid - 1.04, mid + 1.04]) w.panel(m.sash, j - .035, j + .035, head, height, back + .04);
   for (const side of [-1, 1]) {
     const grip = mid + side * .16;
     w.box(m.trim, grip - .019, grip + .019, .79, 1.54, back + .09, back + .125);
@@ -238,19 +238,21 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
   for (let bay = 0; bay < 5; bay++) {
     const left = bay * width, right = left + width;
     const recessed = bay === 0;
-    const depth = recessed ? -1.65 : -.18;
+    const depth = recessed ? -1.65 : -.36;
     for (let row = 0; row < 4; row++) {
       const sill = entryHeight + row * floorPitch;
       const head = sill + floorPitch;
       const lo = sill + .22, hi = head - 1.02;
       const span = [left+.51,right-.51];
-      let filter = [1,1,1];
-      if (recessed) filter = [.23,.31,.37];
-      else if (row === 2 && bay >= 3) filter = [.7,1.20,.98];
+      // The Don Chee view shows a pale reflected wall broken by partly
+      // lowered blinds. Keep the depth and sky reflections in the glass.
+      const filter = recessed ? [.46,.48,.43] : [2.08,1.40,1.02];
+      const drop = [.12,.65,.04,.31,.08][(bay*3+row*2)%5];
       glazing.addPanel(w,span,[lo,hi],{
         columns:[bay*5,(bay+1)*5], rows:[row,row+1], depth, filter,
-        interiorGlow: row === 0 && bay === 3 ? .74 : 0,
+        blindDrop: recessed ? -1 : drop,
       });
+      w.box(m.reveal,span[0],span[1],hi-.09,hi,depth-.01,.028);
       for (let i=1; i<5; i++) {
         const u = span[0]+i*(span[1]-span[0])/5;
         w.panel(m.sash,u-.033,u+.033,lo,hi,depth+.035);
@@ -265,47 +267,70 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
       w.panel(m.podiumJoint,joint-.009,joint+.009,sill,lo,.064);
     }
     // Glazed double-height street bays are set back behind the stone piers.
-    const setback = -2.32;
-    if (bay === 1) {
-      steuartDoorway(parent, w, m, glazing, left, right, entryHeight);
-    } else if (bay === 4) {
-      steuartEndBay(w,m,left,right,setback);
-      steuartPottedTree(parent,w,m,left+1.50,setback+.52);
-      glazing.addPanel(w,[left,right],[4.51,entryHeight],{
-        columns:[bay*4,(bay+1)*4],rows:[0,2],depth:setback,filter:[.31,.44,.47]
-      });
-      for(let j=1;j<4;j++){
-        const x=left+j*width/4;
-        w.box(m.sash,x-.043,x+.043,4.51,entryHeight,setback-.03,setback+.05);
-      }
-    } else {
-      glazing.addPanel(w,[left,right],[bay===2 ? 3.46 : .14,entryHeight],{
-        columns:[bay*4,(bay+1)*4], rows:[0,2], depth:setback, filter:[.31,.44,.47],
+    const setback = -steuartThreshold.recess;
+    const a=left+.51, b=right-.51;
+    // Bottom of each projecting bay, at the existing shop or canopy head.
+    const base=[4.51,4.06,3.46,4.35,4.51][bay];
+    if (bay === 0) {
+      glazing.addPanel(w,[a,b],[.14,base],{
+        columns:[0,4], rows:[0,1], depth:setback, filter:[.68,.54,.42],
       });
       for (let i=1; i<4; i++) {
-        const u = left+i*width/4;
-        w.box(m.sash,u-.045,u+.045,bay===2 ? 3.46 : .14,entryHeight,setback-.03,setback+.05);
+        const u = a+i*(b-a)/4;
+        w.box(m.sash,u-.045,u+.045,.14,base,setback-.03,setback+.05);
       }
-      for (const y of (bay===2 ? [4.35] : [2.48,4.35])) w.panel(m.sash,left,right,y,y+.12,setback+.05);
-      if (bay === 2) steuartShopfront(w,m,left,right,setback);
-      if (bay === 3) {
-        w.box(m.shopPaving,left+.51,right-.51,.014,.076,setback,.10);
-        // Opaque gray panels and a dark base between the two glazed bays.
-        const lo=left+.51,hi=right-.51,front=setback+.14,mid=(lo+hi)/2;
-        w.box(m.podiumBase,lo,hi,.035,.29,setback,front+.014);
-        w.box(m.entryLining,lo,hi,.29,1.57,setback,front);
-        w.box(m.podiumJoint,lo,hi,1.57,1.60,setback,front+.008);
-        w.box(m.servicePanel,lo,hi,1.60,3.69,setback,front);
-        w.box(m.podiumJoint,lo,hi,3.69,3.87,setback,front+.009);
-        w.panel(m.shopBacking,lo,hi,3.87,4.35,front);
-        w.panel(m.podiumJoint,mid-.010,mid+.010,.29,1.57,front+.004);
-        // Only the outline and colors of this small plaque resolve in the photo.
-        const plaque=lo+.57*(hi-lo);
-        w.box(m.markerRim,plaque-.104,plaque+.104,2.19,2.355,front,front+.026);
-        w.panel(m.entryLining,plaque-.057,plaque+.057,2.235,2.304,front+.027);
-      }
+      w.panel(m.sash,a,b,2.48,2.6,setback+.05);
+    } else if (bay === 1) {
+      steuartDoorway(parent, w, m, glazing, left, right, base);
+    } else if (bay === 2) {
+      steuartShopfront(w,m,left,right,setback);
+    } else if (bay === 3) {
+      w.box(m.shopPaving,left+.51,right-.51,.014,.076,setback,.10);
+      // Opaque gray panels and a dark base between the two glazed bays.
+      const lo=left+.51,hi=right-.51,front=setback+.14,mid=(lo+hi)/2;
+      w.box(m.podiumBase,lo,hi,.035,.29,setback,front+.014);
+      w.box(m.entryLining,lo,hi,.29,1.57,setback,front);
+      w.box(m.podiumJoint,lo,hi,1.57,1.60,setback,front+.008);
+      w.box(m.servicePanel,lo,hi,1.60,3.69,setback,front);
+      w.box(m.podiumJoint,lo,hi,3.69,3.87,setback,front+.009);
+      w.panel(m.shopBacking,lo,hi,3.87,4.35,front);
+      w.panel(m.podiumJoint,mid-.010,mid+.010,.29,1.57,front+.004);
+      // Only the outline and colors of this small plaque resolve in the photo.
+      const plaque=lo+.57*(hi-lo);
+      w.box(m.markerRim,plaque-.104,plaque+.104,2.19,2.355,front,front+.026);
+      w.panel(m.entryLining,plaque-.057,plaque+.057,2.235,2.304,front+.027);
+    } else {
+      steuartEndBay(w,m,left,right,setback);
+      steuartPottedTree(parent,w,m,left+1.50,setback+.52);
     }
-    w.box(m.podiumStone,left,right,entryHeight-.68,entryHeight,setback-.05,.06);
+    // The recessed service opening has a full-width grille under the
+    // spandrel. Its neighbours step forward above the storefront heads.
+    const service=bay===3;
+    const soffit=entryHeight-.88;
+    const face=service ? -1.16 : -.43;
+    w.box(m.podiumStone,a,b,soffit,entryHeight,setback,.06);
+    w.box(m.reveal,a,b,soffit-.095,soffit,setback,.015);
+    w.box(m.podiumStone,a,b,base,base+.57,setback,face+.12);
+    w.box(m.sash,a,b,base+.57,base+.67,setback,face+.13);
+    if(service){
+      w.panel(m.shopBacking,a,b,base+.67,soffit-.09,face);
+      for(let j=0;j<=6;j++){
+        const u=a+.08+(b-a-.16)*j/6;
+        w.box(m.trim,u-.055,u+.055,base+.67,soffit-.09,face,face+.45);
+      }
+    }else{
+      const lo=base+.67,hi=soffit-.095;
+      glazing.addPanel(w,[a,b],[lo,hi],{
+        columns:[bay*4,bay*4+4],rows:[0,1],depth:face,
+        filter:[1.66,1.23,1.04],blindDrop:bay===1 ? .54 : .12,
+        interiorGlow:bay===2 ? .13 : 0,
+      });
+      for(let i=1;i<4;i++){
+        const u=a+(b-a)*i/4;
+        w.box(m.trim,u-.042,u+.042,lo,hi,face,face+.10);
+      }
+      w.box(m.trim,a,b,hi-.38,hi-.32,face,face+.095);
+    }
   }
   for (let i=0; i<=5; i++) {
     const u=i*width, left=Math.max(0,u-.51),right=Math.min(w.length,u+.51);
@@ -314,6 +339,7 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
     const foot = i >= 4 ? .55 : .285;
     w.box(i >= 4 ? m.pierFoot : m.podiumBase,left,right,.02,foot,-2.36,.10);
     w.box(m.lowerPier,left,right,foot,entryHeight,-2.36,.09);
+    w.panel(m.pierStone,left,right,foot,entryHeight,.092);
     w.box(m.podiumStone,left,right,entryHeight,podiumHeight,i<=1?-1.70:-.35,.09);
     for(let course=0;course<=4;course++){
       const y=entryHeight+course*floorPitch-.20;
@@ -755,8 +781,10 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
     stone.userData.wallBasis=[1,1];
     stone.userData.wallTiling=true;
     stone.emissive.set('#353e41');
-    stone.emissiveIntensity=.22;
+    stone.emissiveIntensity=.52;
   }
+  materials.pierStone = materials.lowerPier.clone();
+  materials.pierStone.emissive.set('#85888a');
   materials.shopPane = glass.clone();
   materials.shopPane.name='Steuart storefront panes';
   materials.shopPane.color.set('#485c5b');
@@ -817,9 +845,12 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.clay = solid('#b48c71',.86);
   materials.soil = solid('#44392b');
   materials.bark = solid('#695840');
-  materials.podiumStone = solid('#e0e5e7');
-  materials.podiumStone.emissive.set('#b0c4d7');
-  materials.podiumStone.emissiveIntensity = .82;
+  materials.podiumStone = solid('#e5e0da');
+  materials.podiumStone.emissive.set('#bdbbb6');
+  materials.podiumStone.emissiveIntensity = .72;
+  materials.podiumStone.map=grain;
+  materials.podiumStone.userData.wallBasis=[1,1];
+  materials.podiumStone.userData.wallTiling=true;
   modeled.add(outline);
   modeled.add(podium);
   // Reflect the two towers and their nearest distinctive office blocks in the same

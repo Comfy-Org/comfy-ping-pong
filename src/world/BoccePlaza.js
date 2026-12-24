@@ -248,12 +248,41 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   }
 
   // Match the existing Steuart junction and the opposite loading curb.
-  const near=[[east,low],[-395.3,-100.36],[-360,-99.58],[-331.2,-98.4]];
-  const far=[[east,high],[-395.3,-89.29],[-360,-88.51],[-331.2,-88.4]];
-  ground.floor(road,[...near,...far.toReversed()],roadY);
-  ground.floor(surround,[...near,[-331.2,-103.15],[-391.9,-103.2],[east,-103.7]],walkY);
-  ground.floor(surround,[...far,[-331.2,-84.48],[east,-85.91]],walkY);
+  const near=[[east,low],[-395.3,-100.36],[-360,-99.58],[-331.2,-98.95],
+    [-316,-98.61],[-314,-98.75],[-312.5,-99.22],[-311.25,-100.02],[-309.9,-101.85]];
+  // Continue the paired curbs past the tram stop to the west leg of
+  // the Mission crossing. The last returns stop short of its ramp lips.
+  const far=[[east,high],[-395.3,-89.29],[-360,-88.51],[-331.2,-87.88],[-310.9,-87.44],[-288.2,-87.01],
+    [-236,-85.53],[-233.6,-85.2],[-232.35,-84.56],[-231.4,-83.46],[-230.95,-82.35]];
+  // Sweep the curb into both ramp shoulders. Keep the opening between
+  // them at street grade and carry the court asphalt up to the tram fork.
+  const returnCurb=[[-295.1,-101.55],[-294.42,-100],[-293.2,-98.76],[-291.7,-97.94],[-288.2,-97.8],
+    [-235.9,-96.84],[-233.65,-97.08],[-232.2,-97.79],[-231.3,-98.98],[-230.65,-100.24]];
+  ground.floor(road,[...near,[-309.9,-105.6],[-295.1,-105.25],...returnCurb,...far.toReversed()],roadY);
+  ground.floor(surround,[...returnCurb,[-230.65,-101.4],[-295.1,-102.24]],walkY);
+  curb(returnCurb,-1);
+  ground.floor(surround,[...near,[-309.9,-102.8],[-331.2,-103.15],[-391.9,-103.2],[east,-103.7]],walkY);
+  ground.floor(surround,[...far,[-230.95,-82.16],[-331.2,-84.48],[east,-85.91]],walkY);
   curb(near,-1);curb(far,1);
+
+  // Don Chee junction photographs show a continuous concrete apron
+  // around the switchwork. Estimated saw cuts and outer radii follow
+  // the two running curves, below the grooves and both crossing ramps.
+  const slab=concrete.clone();
+  slab.color.set('#bcb9b2');
+  const throat=[[-324.8,-96.92],[-319,-96.85],[-315,-97.29],[-311.98,-98.39],
+    [-309.65,-100.1],[-307.9,-102.13],[-306.11,-105.6],[-297.52,-105.6],
+    [-297.88,-102],[-298.48,-99.4],[-299.33,-97.9],[-297.5,-95.26],
+    [-294.68,-93.31],[-290.44,-91.37],[-290.51,-88.23],[-316.6,-88.79],
+    [-319.53,-89.37],[-322.49,-91.39],[-324.8,-93.49]];
+  ground.floor(slab,throat,-.067);
+  const joint=solid('#75736d');
+  for(const cut of [[throat[1],throat[16]],[throat[2],throat[15]],
+      [throat[3],[-311.8,-88.69]],[throat[4],[-307.1,-88.59]],
+      [throat[10],[-299.5,-88.43]],[throat[12],[-294.8,-88.33]],
+      [throat[5],throat[9]]]){
+    batch.strip(joint,cut,.044,-.061);
+  }
   batch.strip(white,[[-396.4,-99.72],[-396.4,-89.73]],.32,-.059);
 }
 

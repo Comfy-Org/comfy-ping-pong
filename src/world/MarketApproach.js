@@ -67,10 +67,9 @@ const roads = [
   [[-236,-168],[-252.2,-169.9],[-269.4,-170.4],[-285.4,-170.0],[-289.9,-169.6],[-294.3,-169.2],
    [-298.3,-168.8],[-300.6,-168.6],[-301.6,-168.5],[-303.9,-168.1],[-314.1,-166.8],[-320.6,-166.0],
    [-344.0,-163.5],[-374.7,-160.1],[-387.9,-160.1],[-401.3,-160.7],[-413.6,-161.7],[-422.2,-162.9],[-428.1,-163.7],[-442.4,-166.6],[-453.8,-169.7],[-465.4,-173.4],[-498,-186.9],[-510.3,-190.9],[-523.7,-195.7],[-539.6,-200.2],[-628.1,-218.9],[-649.3,-223.5],[-694,-233.75]],
-  [[-413.8,-88.2],[-412.0,-90.5],[-409.9,-92.2],[-406.4,-93.9],[-400.4,-94.9],[-399.6,-95.1],
-   [-395.3,-94.8],[-331.2,-93.4],[-319.2,-93.1],[-310.9,-92.9],[-307.2,-92.8],[-301.3,-92.5],
-   [-296.3,-92.4],[-295.1,-92.4],[-288.2,-92.3],[-234.9,-91.6],[-228.8,-91.5]],
-  [[-301.3,-92.5],[-301.2,-96.9],[-301.2,-98.6],[-301.1,-103.5],[-301.0,-121.6],[-300.9,-132.1],
+  // The court curb profiles own Steuart through the junction. Restart
+  // the Don Chee strip under the stone bed beyond the crossing.
+  [[-301.1,-103.5],[-301.0,-121.6],[-300.9,-132.1],
    [-300.8,-152.4],[-300.7,-158.1],[-300.6,-168.6]],
 ];
 const tracks = [
@@ -317,10 +316,8 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   batch.cutPlanes(basinTerrainCut);
   buildEmbarcaderoApproach(batch,ground,solid,roads,tracks,{asphalt,concrete,paving,white});
   for(const [i,path] of roads.entries()){
-    // The court frontage now has two independent curb lines up to Don Chee.
-    const segment=i===0?path.filter(([x])=>x<=northRoadJoin)
-      :i===2?path.filter(([x])=>x>=-331.2):path;
-    ground.strip(asphalt,segment,i<2?10.8:i===2?10:8.4,-.081);
+    const segment=i===0 ? path.filter(([x])=>x<=northRoadJoin) : path;
+    ground.strip(asphalt,segment,i<2 ? 10.8 : 8.4,-.081);
   }
   for(const path of [...tracks,...junctionTracks]) {
     ground.strip(roadbed,path,3.15,-.075);
