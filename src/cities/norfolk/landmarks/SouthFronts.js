@@ -1,0 +1,234 @@
+import { FRONTAGE } from '../materials.js';
+import { distantFront, edgeFrame } from './Frontage.js';
+import { canopy, face, lights, sash, windowBay } from './StreetFront.js';
+import { rowDoors } from './YoungTerrace.js';
+
+const { bronze, slate, stone, cornice, lintel, precast, masonry, recess, patina, windows, sky } = FRONTAGE;
+
+// Some retained OSM outlines extend past the survey circle. Fit the
+// bays between its intersections with each wall, allowing for the trim.
+function interval(a, b) {
+  const { length, point } = edgeFrame(a, b);
+  if (length < 0.38) return;
+  const mid = (a[0] * (a[0] - b[0]) + a[1] * (a[1] - b[1])) / length;
+  const reach = Math.sqrt(Math.max(0, 619.45 ** 2 - Math.hypot(...point(mid)) ** 2));
+  const start = Math.max(0, mid - reach), end = Math.min(length, mid + reach);
+  if (end - start < 0.38) return;
+  return { start, end, length, point };
+}
+
+function span(mass, a, b) {
+  const run = interval(a, b);
+  if (!run) return;
+  const { point, start, end } = run;
+  return { ...run, wall: face(mass, point(start), point(end)) };
+}
+
+// Both halves of each pair open onto the same branch off the court
+// walk. The hoods span the landing without columns in the walking line.
+function pair(mass, f, x, seed) {
+  const { panel, band, rect } = f;
+  band(x - 1.49, x + 1.49, 0, 0.065, 0.44, cornice);
+  for (const sign of [-1, 1]) {
+    const t = x + sign * 0.69;
+    panel(t - 0.58, t + 0.58, 0.05, 2.55, lintel, 0.065);
+    panel(t - 0.5, t + 0.5, 0.06, 2.46, seed % 3 ? bronze : slate, 0.083);
+    panel(t - 0.38, t + 0.38, 1.06, 2.29, recess, 0.105, windows[1]);
+    panel(t - 0.38, t + 0.38, 1.65, 1.71, bronze, 0.12);
+  }
+  band(x - 1.65, x + 1.65, 2.66, 2.81, 1.13, lintel);
+  mass.loft(rect(x - 1.69, x + 1.69, 1.17, 0), rect(x - 0.83, x + 0.83, 0.14, 0),
+    2.81, 3.38, slate, { cap: true });
+}
+
+function rowWall(mass, glass, detail, i, top, seed) {
+  const { wall: f, start, end, length } = detail;
+  const { length: w, band, panel, rect } = f;
+  const light = (t, y, width, h) => {
+    const x = t - start, half = width / 2;
+    if (x < half + 0.15 || x > w - half - 0.15) return;
+    sash(glass, f, x, width, y, y + h, seed + Math.floor(t));
+    panel(x - half - 0.1, x + half + 0.1, y + h + 0.07, y + h + 0.24, masonry[2], 0.085);
+    band(x - half - 0.12, x + half + 0.12, y - 0.17, y - 0.045, 0.18, cornice);
+  };
+  panel(0, w, 0.32, 0.43, stone, 0.045);
+  if (i % 2) {
+    band(0, w, top - 0.28, top - 0.1, 0.24, lintel);
+    band(0, w, top - 0.1, top + 0.04, 0.33, bronze, -0.15);
+    const doors = rowDoors(length), pitch = length / doors.length;
+    for (const [j, t] of doors.entries()) {
+      const x = t - start;
+      if (x > 1.7 && x < w - 1.7 && [-1.7, 1.7].every(d => Math.hypot(...f.point(x + d, 1.2)) < 620)) {
+        pair(mass, f, x, seed + j);
+      }
+      for (const side of [-1, 1]) {
+        light(t + side * pitch * 0.32, 0.99, 1.88, 1.63);
+        light(t + side * pitch * 0.32, 4.26, 1.64, 1.65);
+        light(t + side * 0.89, 4.37, 0.97, 1.48);
+      }
+    }
+  } else {
+    for (const u of [0.245, 0.755]) {
+      light(length * u, 1.03, 1.68, 1.56);
+      light(length * u, 4.23, 1.68, 1.56);
+    }
+    if (start || end < length) return;
+    const x = w / 2;
+    for (const side of [-1, 1]) {
+      const rake = t => rect(x + side * t - 0.16, x + side * t + 0.16, 0.26, -0.06);
+      mass.loft(rake(x), rake(0), top - 0.1, top + 1.82, cornice, { soffit: true, cap: true });
+    }
+    panel(x - 0.54, x + 0.54, top - 0.24, top + 0.64, lintel, 0.073);
+    for (let k = 0; k < 5; k++) {
+      const y = top - 0.14 + k * 0.15;
+      panel(x - 0.44, x + 0.44, y, y + 0.1, bronze, 0.1);
+    }
+  }
+}
+
+// Entrance wall first, then the shop returns. Service doors face the
+// parking courts and the short, stepped workshop ends.
+const shopFronts = new Map([
+  [407401841, [9, 10]], [407401734, [16, 3, 7]], [407402634, [0, 3]],
+  [407402631, [10, 1, 5, 9]], [407402789, [6, 5]], [407401767, [5, 6]],
+  [407403058, [2]], [407402639, [2, 3]], [407403049, [0]],
+  [407247287, [1]], [407246516, [0, 3]],
+]);
+const loading = new Map([
+  [407401841, [2, 6, 11]], [407402634, [4]], [407402631, [11]],
+  [407403164, [1, 2]], [407401767, [2]], [407403049, [2, 3]],
+]);
+
+const shopCount = width => Math.max(1, Math.round(width / 4.7));
+
+// Paving uses the same centre bay, including the cut return at Salter.
+export function shopEntry({ ring, id }) {
+  const i = shopFronts.get(id)[0];
+  const { point, start, end } = interval(ring[i], ring[(i + 1) % ring.length]);
+  const n = shopCount(end - start);
+  return { point, start, end, x: start + (Math.floor(n / 2) + 0.5) * (end - start) / n };
+}
+
+function storefront(mass, glass, f, top, id, main) {
+  const { length: w, band } = f;
+  const n = shopCount(w), pitch = w / n;
+  const frame = id % 2 ? slate : bronze;
+  const high = Math.min(3.54, top - 0.86);
+  const rounded = id === 407401734;
+  for (let j = 0; j < n; j++) {
+    const x = (j + 0.5) * pitch, entry = main && j === Math.floor(n / 2);
+    const l = x - pitch / 2 + 0.26, r = x + pitch / 2 - 0.26;
+    const panes = Math.max(2, Math.round((r - l) / 1.26));
+    if (entry) {
+      const half = Math.min(0.97, (r - l) / 2);
+      lights(glass, f, x - half, x + half, 0.055, high - 0.63, 2, frame, id);
+      f.panel(x - 0.055, x + 0.055, 0.055, high - 0.63, frame, 0.105);
+      if (x - half - l > 0.2) {
+        lights(glass, f, l, x - half, 0.48, high - 0.63, 1, frame, id + 1);
+        lights(glass, f, x + half, r, 0.48, high - 0.63, 1, frame, id + 1);
+      }
+    } else lights(glass, f, l, r, 0.52, high - 0.63, panes, frame, id + j);
+    lights(glass, f, l, r, high - 0.63, high, panes, frame, id + j + 2);
+    band(l, r, high - 0.69, high - 0.56, 0.13, frame);
+    if (entry) {
+      band(l, r, 0, 0.085, 0.22, precast);
+      if (!rounded && Math.hypot(...f.point(x, 0)) < 617) {
+        canopy(mass, f, l - 0.16, r + 0.16, high - 0.29, high + 0.36, 1.23, id % 3 ? patina : slate);
+      }
+    } else band(l - 0.08, r + 0.08, 0.38, 0.54, 0.19, lintel);
+    if (j) band(l - 0.45, l - 0.07, 0, high + 0.12, 0.16, rounded ? precast : masonry[2]);
+  }
+  band(0, w, high + 0.02, high + 0.21, 0.23, cornice);
+  if (top > 7) {
+    const bays = Math.round(w / 3.14);
+    for (let j = 0; j < bays; j++) windowBay(f, (j + 0.5) * w / bays, w / bays * 0.69, 4.74, top - 5.86, j, 0, 3);
+  }
+}
+
+function workshop(f, top, doors) {
+  const { length: w, band, panel } = f;
+  const n = Math.max(1, Math.round(w / (doors ? 5.4 : 4.15))), pitch = w / n;
+  for (let j = 0; j < n; j++) {
+    const x = (j + 0.5) * pitch;
+    if (doors && pitch > 3.32) {
+      const h = Math.min(top - 0.63, 3.84), half = Math.min(1.96, pitch * 0.42);
+      panel(x - half, x + half, 0.03, h, bronze, 0.06);
+      panel(x - half + 0.12, x + half - 0.12, 0.06, h - 0.12, cornice, 0.08);
+      for (let y = 0.59; y < h - 0.29; y += 0.53) panel(x - half + 0.12, x + half - 0.12, y, y + 0.04, slate, 0.1);
+      for (const sign of [-1, 1]) {
+        const c = x + sign * half * 0.43;
+        panel(c - half * 0.36, c + half * 0.36, 1.21, 1.57, recess, 0.11, windows[1]);
+      }
+      band(x - half - 0.14, x + half + 0.14, h, h + 0.21, 0.2, precast);
+    } else {
+      const y = Math.min(1.64, top * 0.38);
+      windowBay(f, x, pitch * 0.68, y, Math.min(1.76, top - y - 0.89), j, 0, 3);
+      if (top > 7) windowBay(f, x, pitch * 0.68, 4.78, top - 5.76, j + 1, 0, 3);
+    }
+    if (j) band(j * pitch - 0.14, j * pitch + 0.14, 0.16, top - 0.35, 0.15, masonry[2]);
+  }
+}
+
+function chapel(f, i) {
+  const { length: w, band, panel } = f;
+  if (i === 8) {
+    panel(0.58, w - 0.58, 0.04, 3.26, lintel, 0.085);
+    panel(0.75, w - 0.75, 0.05, 3.08, bronze, 0.11);
+    panel(w / 2 - 0.04, w / 2 + 0.04, 0.05, 3.08, cornice, 0.14);
+    band(0.28, w - 0.28, 3.23, 3.51, 0.48, precast);
+    return;
+  }
+  const n = Math.max(1, Math.round(w / 3.42));
+  for (let j = 0; j < n; j++) {
+    const x = w / n * (j + 0.5), r = Math.min(w / n * 0.27, 0.81);
+    panel(x - r, x + r, 0.88, 4.51, lintel, 0.07);
+    panel(x - r + 0.1, x + r - 0.1, 1.01, 4.37, recess, 0.1, sky);
+    for (const y of [2.01, 3.26]) panel(x - r, x + r, y, y + 0.065, lintel, 0.13);
+    panel(x - 0.038, x + 0.038, 1, 4.4, lintel, 0.15);
+    band(x - r - 0.1, x + r + 0.1, 0.73, 0.91, 0.21, precast);
+  }
+}
+
+export function southFronts(mass, glass, ring, id, top, row) {
+  const runs = ring.map((p, i) => span(mass, p, ring[(i + 1) % ring.length]));
+  runs.forEach((detail, i) => {
+    if (!detail) return;
+    if (row) return rowWall(mass, glass, detail, i, top, id + i);
+    const { wall: f } = detail, { length: w, band } = f;
+    if (id === 407401734) {
+      // Continuous contrasting courses wrap the curved shop corners.
+      f.panel(0, w, 0.39, 0.54, precast, 0.044);
+      band(0, w, 3.77, 4.04, 0.34, patina);
+    }
+    band(0, w, top - 0.44, top - 0.18, 0.18, cornice);
+    band(0, w, top - 0.17, top + 0.09, 0.28, lintel, -0.21);
+    if (w < 2.45) return;
+    const fronts = shopFronts.get(id);
+    if (id === 407246519) chapel(f, i);
+    else if (fronts?.includes(i)) storefront(mass, glass, f, top, id, fronts[0] === i);
+    else workshop(f, top, loading.get(id)?.includes(i));
+  });
+  // Keep the distant treatment only on the outer portions of cut faces.
+  if (runs.some(s => !s || s.start || s.end < s.length)) {
+    distantFront(mass, { ring, id, top }, 0, (i, j) => {
+      const s = runs[i];
+      if (!s) return false;
+      const bay = s.length / Math.round(s.length / 5.5);
+      return (j + 1) * bay > s.start && j * bay < s.end;
+    });
+  }
+}
+
+export function upperLights(mass, ring, base, top) {
+  ring.forEach((p, i) => {
+    const f = span(mass, p, ring[(i + 1) % ring.length])?.wall;
+    if (!f) return;
+    const { length: w, band } = f;
+    band(0, w, top - 0.26, top, 0.22, lintel, -0.14);
+    band(0, w, top, top + 0.15, 0.28, slate, -0.18);
+    if (w < 2.4) return;
+    const n = Math.max(1, Math.round(w / 3.89));
+    for (let j = 0; j < n; j++) windowBay(f, (j + 0.5) * w / n, w / n - 0.56,
+      base + 0.34, top - base - 0.86, j, 0.02, 3);
+  });
+}

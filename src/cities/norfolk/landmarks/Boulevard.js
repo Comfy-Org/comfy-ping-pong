@@ -9,22 +9,14 @@ const { masonry, lintel, cornice, slate, recess, bronze, roofs, sky, patina } = 
 const terrace = new Set([407246908, 407247073, 407247039, 407247014, 407247111, 407246951,
   407246926, 407246953]);
 
-// Only the Olney ends of the next five blocks are in the walk. Carry
-// the brick and roof back over the distant windows past the last bay.
-// Counts follow the original ten equal bays along each long elevation.
-const olney = new Map([[407247216, 8], [407247192, 7], [407247132, 7], [407247116, 6], [407247174, 5]]);
-
-function olneyEnd({ ring, id }) {
-  const [a, b, c, d] = ring;
-  const end = (p, q) => p.map((x, i) => x + (q[i] - x) * olney.get(id) / 10);
-  return [a, b, end(b, c), end(a, d)];
-}
+// These five Olney rows already have a backing block. Continue their
+// brick, entrance rhythm and court paths through the far gables.
+const olney = new Set([407247216, 407247192, 407247132, 407247116, 407247174]);
 
 export function olneyFront(mass, bricks, b) {
   if (!olney.has(b.id)) return;
-  youngTerrace(mass, bricks, olneyEnd(b), b.id, b.top, b.ring);
-  const n = olney.get(b.id);
-  return (i, j) => i === 0 || (i === 1 && j < n) || (i === 3 && j >= 10 - n);
+  youngTerrace(mass, bricks, b.ring, b.id, b.top);
+  return () => true;
 }
 
 function entrances(w) {
@@ -43,12 +35,11 @@ function hood(mass, { rect, band, panel }, x, y) {
 
 // Two-storey red brick, paired metal sashes and low continuous gables.
 // The projecting hoods follow the same spacing as the front walks.
-function youngTerrace(mass, bricks, ring, id, eaves = 6.41, full = ring) {
-  const tone = masonry[id % 2 ? 0 : 2], partial = olney.has(id);
-  if (!partial) brickBlock(mass, bricks, ring, eaves, tone);
+function youngTerrace(mass, bricks, ring, id, eaves = 6.41) {
+  const tone = masonry[id % 2 ? 0 : 2], backed = olney.has(id);
+  if (!backed) brickBlock(mass, bricks, ring, eaves, tone);
   around(mass, ring, (f, i) => {
-    if (partial) brickFace(bricks, full[i], full[(i + 1) % 4], eaves, tone);
-    if (partial && i === 2) return;
+    if (backed) brickFace(bricks, ring[i], ring[(i + 1) % 4], eaves, tone);
     const { band, panel, length: w, rect } = f;
     const sash = (x, y, half) => {
       panel(x - half, x + half, y, y + 1.33, lintel, 0.053);
@@ -62,7 +53,7 @@ function youngTerrace(mass, bricks, ring, id, eaves = 6.41, full = ring) {
     band(0, w, 0, 0.32, 0.08, cornice);
     if (i % 2) {
       band(0, w, eaves - 0.22, eaves, 0.32, bronze);
-      if (partial) band(0, w, 3.59, 3.79, 0.15, cornice);
+      if (backed) band(0, w, 3.59, 3.79, 0.15, cornice);
       const doors = entrances(w);
       for (const x of doors) {
         hood(mass, f, x, 0.13);
@@ -83,10 +74,10 @@ function youngTerrace(mass, bricks, ring, id, eaves = 6.41, full = ring) {
       panel(w / 2 - 0.35, w / 2 + 0.35, eaves - 0.14, eaves + 0.43, bronze, 0.07);
     }
   });
-  const [a, b, c, d] = full;
+  const [a, b, c, d] = ring;
   const { rect, length: w } = face(mass, a, b);
   const length = (edgeFrame(a, d).length + edgeFrame(b, c).length) / 2;
-  if (partial) {
+  if (backed) {
     mass.loft(rect(-0.38, w + 0.38, 0.36, -length), rect(w / 2 - 0.12, w / 2 + 0.12, 0.36, 4 - length),
       eaves, eaves + 1.75, slate, { cap: true, soffit: true });
     return;
@@ -124,14 +115,12 @@ export function addBoulevard(mass, b, bricks) {
 
 export function terraceLawns(buildings, { grass, walks }) {
   for (const b of buildings) {
-    const partial = olney.has(b.id);
-    if (!terrace.has(b.id) && !partial) continue;
-    const ring = partial ? olneyEnd(b) : b.ring;
+    if (!terrace.has(b.id) && !olney.has(b.id)) continue;
+    const { ring } = b;
     ring.forEach((a, i) => {
-      if (partial && i === 2) return;
       const { point, length: w } = edgeFrame(a, ring[(i + 1) % 4]);
       const d = i % 2 ? 6.1 : 4.8;
-      const start = partial && i === 3 ? 0 : -d, end = partial && i === 1 ? w : w + d;
+      const start = -d, end = w + d;
       grass.shape([point(start), point(end), point(end, d), point(start, d)]);
       if (!(i % 2)) return;
       walks.ribbon([point(0, 5.1), point(w, 5.1)], 1.42);
