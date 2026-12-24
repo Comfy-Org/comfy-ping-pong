@@ -408,7 +408,7 @@ export class Ground {
     const { brambleton, saintPauls } = avenues;
     const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners, ...brambleton.aprons,
       ...saintPauls.runs, ...crossings.aprons, ...avenues.downtown], saintPauls.margins, brambleton.plates,
-      { corners: brambleton.corners, shadows });
+      { corners: brambleton.corners, shadows, boulevard: saintPauls });
     for (const border of avenues.borders) slabs.curbBorder(border);
     for (const landing of avenues.landings) slabs.landing(landing);
     for (const plate of granby.plates) slabs.threshold(...plate);

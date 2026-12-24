@@ -78,6 +78,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows) {
       trees.push({ id: -1000 - trees.length, at, clearance: 4.1, size: 0.94 });
     }
   }
+  clockCorner(roads, avenues, kerbs, asphalt, mass);
   studioStreet(avenues, kerbs, asphalt, mass);
   hotelApproach(avenues, kerbs, asphalt, mass, shadows);
   yorkBend(roads, { brick, grass, kerbs, asphalt, mass });
@@ -102,6 +103,46 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows) {
   freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass });
 
   brick.shape([[-276.4, 278.7], [-235.7, 278.4], [-235.4, 281.3], [-276.4, 282.1]]);
+}
+
+// Between the studio drive and Brambleton the eastern walk cuts
+// across the nominal road width. Use its edge for the granite lip,
+// then swing away from the last slab before the diagonal landing.
+export const clockApproach = 1378300055;
+function clockCorner(roads, { brick, borders, white }, kerbs, asphalt, mass) {
+  const { pts, width } = plan.paths.find(path => path.id === 400665837);
+  const { point, length } = edgeFrame(pts[0], pts[1]);
+  const rim = (stations) => {
+    kerbs.ribbon(stations.map(at => at(0.16)), 0.58, false);
+    sidewalkCurb(mass, stations, 0.31);
+    borders.push({ stations, width: 0.31 });
+  };
+  const edge = (t, d) => point(t, d - width / 2 - 0.52);
+  const east = [3.12, length - 2, length, length + 1.7, length + 3.36].map(t =>
+    d => edge(t, d + 0.041 * Math.max(0, t - length) ** 2));
+  rim(east);
+  white.ribbon(east.map(at => at(-0.31)), 0.14, false);
+
+  // Behind the scored concrete a brick apron widens around the bowed
+  // walls and meets the portico steps. End it at the Voss sidewalk.
+  const { ring } = building(407403093);
+  brick.shape([point(2.52), ...pts.slice(1), [-330.4, -38.2], ring[10],
+    ring[0], ring[2], ring[5], ring[7], ring[8], point(2.52, 4.84)]);
+
+  // The opposing edge opens out towards the crossing. Round out
+  // the asphalt with the same stations, leaving the landing flush.
+  const road = roads.find(r => r.id === clockApproach);
+  const { left } = carriagewayEdges(road);
+  const start = left.findIndex(at => at(0)[1] < -21.8);
+  const end = left.findIndex(at => at(0)[1] < -48.6);
+  const west = left.slice(start, end).map(at => {
+    const widening = 0.18 + 0.72 * Math.max(0, (at(0)[1] + 33) / 12) ** 2;
+    return d => at(widening + d);
+  });
+  const shoulder = [left[start - 1](-0.08), ...west.map(at => at(0)), left[end](-0.08)];
+  asphalt.shape([...shoulder, ...west.map(at => at(-1.35)).reverse()]);
+  rim(west);
+  white.ribbon(west.map(at => at(-0.31)), 0.14, false);
 }
 
 // Boush loses a lane in front of the broadcast studios. The default

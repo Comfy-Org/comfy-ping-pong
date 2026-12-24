@@ -22,6 +22,13 @@ export function litterBasket() {
       [0.265, 0.999], [0.19, 1.024], [0.09, 1.036], [0, 1.04]]), iron],
     [turn([[0.322, 0.938], [0.322, 0.95]]), windows[1]],
   ];
+  // Rolled hoops hold the staves proud of the liner. The lower
+  // cast shoe turns out into the stone pad, with four anchor lugs.
+  for (const h of [0.198, 0.625]) {
+    parts.push([turn([[0.292, h - 0.025], [0.31, h - 0.018],
+      [0.31, h + 0.018], [0.292, h + 0.025]]), windows[2]]);
+    parts.push([turn([[0.311, h - 0.004], [0.311, h + 0.004]]), brass]);
+  }
   for (let i = 0; i < 24; i++) {
     const angle = i * Math.PI / 12;
     const bar = (w, h, d, y, r, color) => {
@@ -29,6 +36,9 @@ export function litterBasket() {
     };
     bar(0.049, 0.54, 0.024, 0.412, 0.283, i % 3 ? iron : windows[2]);
     if (i % 6 === 0) {
+      bar(0.098, 0.028, 0.082, 0.014, 0.276, iron);
+      parts.push([new THREE.CylinderGeometry(0.017, 0.019, 0.018, 6)
+        .translate(0, 0.037, 0.296).rotateY(angle), windows[1]]);
       bar(0.048, 0.19, 0.036, 0.837, 0.267, slate);
       bar(0.064, 0.023, 0.05, 0.76, 0.267, windows[2]);
       parts.push([new THREE.SphereGeometry(0.012, 8, 5).translate(0, 0.889, 0.284).rotateY(angle), brass]);
@@ -62,12 +72,20 @@ export function cycleStand() {
   path.add(bend(1));
   line(foot, shoulder, foot, 0.04);
   const parts = [[new THREE.TubeGeometry(path, 48, 0.035, 12, false), iron]];
+  // Bow the lower locking rail under the crown. Both ends enter
+  // the sleeves, keeping the clear opening above the rail usable.
+  const brace = new THREE.CubicBezierCurve3(
+    new THREE.Vector3(-foot, 0.48, 0), new THREE.Vector3(-0.17, 0.29, 0),
+    new THREE.Vector3(0.17, 0.29, 0), new THREE.Vector3(foot, 0.48, 0));
+  parts.push([new THREE.TubeGeometry(brace, 20, 0.026, 10, false), iron]);
   for (const side of [-1, 1]) {
     const x = side * foot;
     parts.push([turn([[0.116, 0], [0.116, 0.022], [0.106, 0.03], [0.061, 0.03],
       [0.052, 0.043], [0.052, 0.085], [0.039, 0.099], [0.033, 0.099]], 16).translate(x, 0, 0), iron]);
-    for (const z of [-0.084, 0.084]) {
-      parts.push([new THREE.CylinderGeometry(0.014, 0.014, 0.014, 6).translate(x, 0.037, z), FRONTAGE.silver]);
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2;
+      parts.push([new THREE.CylinderGeometry(0.014, 0.014, 0.014, 6)
+        .translate(x + 0.084 * Math.cos(a), 0.037, 0.084 * Math.sin(a)), FRONTAGE.silver]);
     }
     parts.push([turn([[0.035, 0.385], [0.04, 0.391], [0.04, 0.58], [0.035, 0.586]], 12)
       .translate(x, 0, 0), FRONTAGE.windows[1]]);
@@ -81,33 +99,39 @@ export function cycleStand() {
 
 // Number the panels from one in the direction of the carriageway.
 // The bank normals point into the sidewalk on either carriageway.
+export function marginSites({ bank, bins = [], racks = [] }) {
+  // Mount each fitting and its paving surround on the same chord,
+  // even where the bank curves between adjacent panels.
+  const middle = (i, offset) => {
+    const [x, z] = bank[i - 1](offset), [u, v] = bank[i](offset);
+    return [(x + u) / 2, (z + v) / 2, Math.atan2(z - v, u - x)];
+  };
+  return { middle, baskets: bins.map(i => middle(i, 0.87)), stands: racks.map(i => middle(i, 0.88)) };
+}
+
 export function boulevardWalk({ runs, margins }, shadows) {
   const baskets = [], racks = [], drains = [], colliders = [];
-  for (const { bank, bins = [], racks: stands = [] } of margins) {
-    // Use the midpoints of whole slabs. Both shoe plates land on
-    // the same pour even where the curb changes direction.
-    const middle = (i, offset) => {
-      const [x, z] = bank[i - 1](offset), [u, v] = bank[i](offset);
-      return [(x + u) / 2, (z + v) / 2, Math.atan2(z - v, u - x)];
-    };
+  for (const margin of margins) {
+    const { bank } = margin;
+    const { middle, baskets: bins, stands } = marginSites(margin);
     // About one inlet every 24 m, centred between curb joints.
     const count = Math.round((bank.length - 1) / 12);
     for (let i = 0; i < count; i++) {
       const panel = Math.ceil((i + 0.5) * (bank.length - 1) / count);
       drains.push(middle(panel, -0.415));
     }
-    for (const panel of bins) {
-      const [x, z, angle] = middle(panel, 0.87);
+    for (const [x, z, angle] of bins) {
       baskets.push([x, z, angle]);
       shadows.disc(x, STREET, z, 0.271, 0.112, 0.83, 24, 0.002);
       shadows.disc(x, STREET, z, 0.286, 0.41, 0.4, 24, 0.001);
       colliders.push({ name: 'basket', minX: x - 0.3, maxX: x + 0.3, minZ: z - 0.3, maxZ: z + 0.3 });
     }
-    for (const panel of stands) {
-      const [x, z, angle] = middle(panel, 0.88);
+    for (const [x, z, angle] of stands) {
       racks.push([x, z, angle]);
       const dx = foot * Math.cos(angle), dz = -foot * Math.sin(angle);
-      shadows.pad(x, STREET, z, 2 * foot, 0.052, angle, 0.25, 0.22);
+      // Keep the broad falloff just above the paving, below the
+      // mounting plates. Pool the tighter shade at each ferrule.
+      shadows.pad(x, STREET, z, 2 * foot, 0.081, angle, 0.31, 0.26);
       for (const sign of [-1, 1]) {
         const a = x + sign * dx, b = z + sign * dz;
         shadows.disc(a, STREET, b, 0.114, 0.073, 0.84, 16, 0.002);
