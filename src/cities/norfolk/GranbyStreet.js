@@ -25,7 +25,19 @@ function campusWalk(avenues, kerbs, asphalt, mass) {
   curb(returnArc(3.86).slice(0, 13), kerbs, mass);
   curb([[-179.36, 423.75], [-205, 423.83]], kerbs, mass);
   walks.shape([[-171.7, 408.27], [-171.72, 412.52], [-175.3, 413.6], [-175.33, 409.62]]);
-  walks.shape([[-164.03, 405.93], [-163.99, 410.08], [-159.2, 408.58], [-159.19, 404.52]]);
+  // Granby meets the court obliquely. Fan the flush landing into the
+  // north-south walk and ease the far gutter back to the mapped lane.
+  const shoulder = [...curve([-163.5, 409.85], [-163.55, 414.4], [-163.87, 416.41]),
+    ...curve([-163.87, 416.41], [-164.22, 418.42], [-164.24, 426.45]).slice(1), [-164.21, 429.84]];
+  asphalt.shape([[-165, 409.43], [-163.5, 409.43], ...shoulder, [-165, 429.84]]);
+  kerbs.shape([...shoulder, ...shoulder.map(([x, z]) => [x + 0.42, z]).reverse()]);
+  const stations = shoulder.map(([x, z], i) => d => [x + d, i ? z : z - 0.31 * d]);
+  sidewalkCurb(mass, stations, 0.32, true, false);
+  avenues.borders.push({ stations, width: 0.32 });
+  walks.shape([[-164.22, 406.12], [-164.52, 406.47], [-163.57, 409.53], [-163.5, 409.85],
+    [-160.72, 408.99], [-159.52, 408.21], [-159.52, 405.02], [-160.72, 405.04]]);
+  // Carry the stone courses from the lamp walk up to the brick piers.
+  for (const z of [383.61, 387.36, 391.12]) walks.ribbon([[-160.54, z], [-156.53, z]], 0.34, false);
   // Follow the curved glass with two concentric arcs, flush with the court.
   const arc = r => Array.from({ length: 25 }, (_, i) => {
     const a = i * 0.91 / 24;
@@ -727,10 +739,13 @@ function theatreWalk({ brick, walks, borders }, kerbs, asphalt, mass) {
   const shoulder = [...flare(351, 1), ...flare(377, -1)];
   asphalt.shape([[-165, 351], ...shoulder, [-165, 387]]);
   // Carry the same curb through both flares to the College landing.
-  const bank = [...edge, ...shoulder.slice(1), [-164.06, 405.72]];
-  const line = d => bank.map(([x, z]) => [x + d, z]);
+  const lip = [...curve([-164.09, 396.1], [-164.06, 399.2], [-164.22, 404.34]), [-164.22, 406.12]];
+  const bank = [...edge, ...shoulder.slice(1), ...lip];
+  const stations = bank.map(([x, z], i) => d => [x + d, i === bank.length - 1 ? z - 0.31 * d : z]);
+  const line = d => stations.map(at => at(d));
   kerbs.shape([...line(0), ...line(0.45).reverse()]);
-  const stations = bank.map(([x, z]) => d => [x + d, z]);
+  // Fill beneath the projecting lip where it leaves the asphalt edge.
+  walks.shape([...lip, [-163.95, 406.02], [-163.95, 396.1]]);
   sidewalkCurb(mass, stations, 0.32);
   borders.push({ stations, width: 0.32 });
   brick.shape([[-164.47, 351], [-157, 351], [-157, 390], [-164.3, 390]]);
@@ -1006,7 +1021,7 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
     const stations = [station(a), station(b)];
     sidewalkCurb(mass, stations, 0.31, lowerStart, lowerEnd);
     const arts = a[1] >= -269 && b[1] <= -104;
-    if (arts || (a[1] >= 284 && (side < 0 || a[1] >= 410.28))) avenues.borders.push({ stations, width: 0.31 });
+    if (arts || (a[1] >= 284 && side < 0)) avenues.borders.push({ stations, width: 0.31 });
   }
   eastWilson(roads.find(r => r.id === eastWilsonId), avenues, kerbs, asphalt, mass);
   wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
@@ -1044,7 +1059,7 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
   for (const side of [-1, 1]) {
     const runs = side < 0
       ? [[71.9, 93.1], [98.84, 102.18], [117, 144.75], [236, 262], [284, 311.9], [412.6, 419.94]]
-      : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262], [410.28, 429.84]];
+      : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262]];
     curbRuns(granby, runs, side, edge);
   }
   // Both Freemason ways are seven metres across. Leave the south

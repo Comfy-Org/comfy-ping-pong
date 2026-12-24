@@ -163,9 +163,9 @@ function gallery(mass, glass, ring) {
       pane(6.12, 10.24, FRONTAGE.officeGlass[0], FRONTAGE.sky);
       for (const y of [6.12, 7.21, 8.64]) rail(y);
     }
-    pane(10.24, 11.54, FRONTAGE.lancet, FRONTAGE.patina);
+    pane(10.24, 11.54, FRONTAGE.patina, FRONTAGE.sky);
     pane(11.54, 16.69, FRONTAGE.officeGlass[0], FRONTAGE.sky);
-    pane(16.69, 18.08, FRONTAGE.lancet, FRONTAGE.officeGlass[1]);
+    pane(16.69, 18.08, FRONTAGE.lancet, FRONTAGE.sky);
     for (const y of [10.24, 11.54, 12.81, 14.13, 15.42, 16.69]) rail(y);
     band(-0.041, 0.041, bottom, 18.09, 0.147, silver, -0.04);
   }
@@ -189,6 +189,11 @@ function gallery(mass, glass, ring) {
   curtain(at(0, -1.48), at(0), true);
   curtain(at(split), at(split, -2.2), true);
   curtain(at(bays), at(bays, -1.65), false);
+
+  // One brick bay spans three curtain lights. Set the top storey back
+  // from the glass and carry its tangent all the way to the west pier.
+  const inset = 23.44 - Math.hypot(ring[2][0] + 125.7, 420.6 - ring[2][1]);
+  return Array.from({ length: bend / 3 }, (_, i) => at((i + 1) * 3, inset));
 }
 
 // Set the two-storey vestibule back into the brick wing. Its outer
@@ -301,23 +306,86 @@ function studentFront(mass, bricks, glass, decks, wall, top, tone) {
   }
 }
 
+// The Granby wing has tall steel sash just below the belt course
+// and shorter lights above. Return the brick into the openings and
+// keep the running bond in register through the piers and spandrels.
+function studentBays(bricks, glass, wall, tone, base, top, rows) {
+  const { length, point, band, panel } = wall;
+  const count = Math.round(length / 4.05), pitch = length / count;
+  const margin = (pitch - Math.min(2.31, pitch * 0.58)) / 2;
+  const bond = (l, r, y, h) => {
+    band(l, r, y, h, 0.24, tone);
+    brickFace(bricks, point(l, 0.24), point(r, 0.24), h, tone, y, { offset: l, rise: y });
+  };
+  let last = base;
+  for (const [low, high, divisions] of rows) {
+    bond(0, length, last, low);
+    for (let j = 0; j < count; j++) {
+      const a = j * pitch + margin, b = (j + 1) * pitch - margin;
+      bond(j ? a - margin * 2 : 0, a, low, high);
+      lights(glass, wall, a, b, low, high, 3, silver, j);
+      for (let i = 1; i < divisions; i++) {
+        const y = low + i * (high - low) / divisions;
+        panel(a, b, y - 0.036, y + 0.036, silver, 0.093);
+      }
+      band(a - 0.06, b + 0.06, low - 0.09, low, 0.31, precast);
+    }
+    bond(length - margin, length, low, high);
+    last = high;
+  }
+  bond(0, length, last, top);
+}
+
+// Join both edges of the limestone courses at the bisector of each
+// turn. The coping follows the bow without overlapping rectangular caps.
+function courtCornice(mass, front, top, tone) {
+  const normals = front.slice(1).map(([x, z], i) => {
+    const [u, v] = front[i], w = Math.hypot(x - u, z - v);
+    return [(z - v) / w, (u - x) / w];
+  });
+  const line = depth => front.map(([x, z], i) => {
+    const [a, b] = normals[Math.max(0, i - 1)], [c, d] = normals[i] || normals.at(-1);
+    const k = depth / (1 + a * c + b * d);
+    return [x + k * (a + c), z + k * (b + d)];
+  });
+  const course = (base, high, out, material, back = -0.35) => {
+    mass.block([...line(out), ...line(back).reverse()], { base, top: high, tone: material, soffit: true, edges: false });
+  };
+  course(17.81, 18.19, 0.39, lintel);
+  course(top - 0.74, top - 0.58, 0.34, cornice);
+  course(top - 0.58, top + 0.32, 0.45, lintel);
+  course(top + 0.32, top + 0.48, 0.56, precast, -0.46);
+  // Close the projecting brickwork at convex corners.
+  const outer = line(0.24);
+  for (let i = 1; i < front.length - 1; i++) {
+    const [x, z] = front[i], [a, b] = normals[i - 1], [c, d] = normals[i];
+    if (a * d <= b * c) continue;
+    const corner = [front[i], [x + a * 0.24, z + b * 0.24], outer[i], [x + c * 0.24, z + d * 0.24]];
+    mass.block(corner, { base: 4.72, top: top - 0.74, tone, edges: false });
+  }
+}
+
 export function studentCenter(mass, bricks, { ring }, glass, decks) {
-  const top = 22.1, low = 12.27, tone = masonry[1];
-  const upper = [...ring.slice(0, 10), [-148.83, 380.1], ...ring.slice(13)];
+  const top = 22.1, tone = masonry[0];
   const courtWall = face(mass, ring[8], ring[9]);
   const lower = [...ring.slice(0, 9), courtWall.point(10), courtWall.point(10, -1.12),
     courtWall.point(20.4, -1.12), courtWall.point(20.4), ...ring.slice(9)];
-  mass.block(lower, { top: low, tone, roof: roofs[1], edges: false });
-  mass.block(upper, { base: low, top, tone, roof: roofs[0], edges: false });
+  const bow = gallery(mass, glass, ring);
+  const front = [ring[1], ring[2], ...bow, ...ring.slice(9, 13)];
+  const upper = [ring[0], ...front, ...ring.slice(13)];
+  mass.block(lower, { top: 18.08, tone, edges: false });
+  mass.block(upper, { base: 18.08, top, tone, roof: roofs[0], edges: false, soffit: true });
   roofSheets(decks, upper, top + 0.036, 0);
-  roofSheets(decks, [...ring.slice(9, 13), upper[10]], low + 0.036, 1);
   lobby(mass, glass, courtWall);
-  gallery(mass, glass, ring);
+  courtCornice(mass, front, top, tone);
+  for (let j = 1; j < front.length; j++) {
+    const wall = face(mass, front[j - 1], front[j]);
+    studentBays(bricks, glass, wall, tone, 18.19, top - 0.74, [[18.78, 20.96, 2]]);
+  }
   around(mass, ring, (wall, i) => {
     const { length: w, point, band } = wall;
     if (i === 0) return studentFront(mass, bricks, glass, decks, wall, top, tone);
     if (w < 1.2) return;
-    const h = i <= 8 || i >= 13 ? top : low;
     const arc = i >= 2 && i <= 6;
     const entry = i === 8;
     if (arc) {
@@ -343,47 +411,58 @@ export function studentCenter(mass, bricks, { ring }, glass, decks) {
       band(0, w, 0, 4.51, 0.045, precast);
       band(0, w, 4.51, 4.78, 0.24, lintel);
     }
-    brickFace(bricks, point(0), point(w), h, tone, arc || entry ? 18.34 : 4.72);
-    const n = Math.max(1, Math.round(w / 4.17)), dx = w / n;
+    if (arc || entry) return;
+    const n = Math.max(1, Math.round(w / 4.05)), dx = w / n;
     for (let j = 0; j < n; j++) {
       const x = dx * (j + 0.5);
-      if (!arc && !entry && dx > 2.3) {
-        if (h === low) {
-          const a = x - dx * 0.35, b = x + dx * 0.35;
-          lights(glass, wall, a, b, 0.47, 4.18, 3, bronze, j);
-          for (const y of [2.92, 3.53]) band(a, b, y, y + 0.07, 0.12, silver);
-          band(a - 0.09, b + 0.09, 0.33, 0.47, 0.21, lintel);
-          band(x - dx / 2, a - 0.09, 0, 4.51, 0.18, precast);
-        } else {
-          shopWindows(wall, x, dx - 0.65, false);
+      if (i >= 9 && i <= 11) {
+        const a = x - dx * 0.35, b = x + dx * 0.35;
+        lights(glass, wall, a, b, 0.47, 4.18, 3, bronze, j);
+        for (const y of [2.92, 3.53]) band(a, b, y, y + 0.07, 0.12, silver);
+        band(a - 0.09, b + 0.09, 0.33, 0.47, 0.21, lintel);
+        band(x - dx / 2, a - 0.09, 0, 4.51, 0.18, precast);
+      } else {
+        shopWindows(wall, x, dx - 0.65, false);
+      }
+    }
+    if (i <= 11) {
+      studentBays(bricks, glass, wall, tone, 4.78, 17.81,
+        [[5.54, 8.16, 2], [9.93, 12.18, 2], [13.25, 17.18, 4]]);
+      return;
+    }
+    brickFace(bricks, point(0), point(w), top, tone, 4.78);
+    for (let j = 0; j < n; j++) {
+      const x = dx * (j + 0.5);
+      for (let k = 0; k < 3; k++) windowBay(wall, x, 2.28, 5.52 + k * 4.08, 2.6, k + j);
+      windowBay(wall, x, 2.29, 18.42, 2.39, j);
+    }
+    band(0, w, top - 0.53, top + 0.38, 0.19, cornice, -0.34);
+    band(-0.09, w + 0.09, top + 0.38, top + 0.51, 0.27, precast, -0.41);
+    band(0, w, 17.81, 18.19, 0.21, lintel);
+  });
+  const east = face(mass, ring[0], ring[1]);
+  // The silver screen steps up at the end of the curve. Clip its
+  // court corner along the bow, leaving a strip of roof at the eave.
+  const plant = east.rect(2.1, 10.5, -10.12, -25);
+  const tower = [east.point(10.5, -10.12), east.point(18.13, -10.12),
+    east.point(18.13, -12.6), east.point(14.32, -18.4), east.point(10.5, -18.4)];
+  for (const [foot, height] of [[plant, 2.46], [tower, 4.75]]) {
+    const cap = top + height;
+    mass.block(foot, { base: top, top: cap, tone: slate, roof: roofs[1], edges: false });
+    roofSheets(decks, foot, cap + 0.035, 1);
+    around(mass, foot, ({ panel, length, band }) => {
+      if (foot === plant) {
+        for (let i = 0; i < 8; i++) {
+          const y = top + 0.16 + 0.27 * i;
+          panel(0, length, y, y + 0.21, silver, 0.04);
         }
-        for (let k = 0; k < (h === top ? 3 : 2); k++) {
-          windowBay(wall, x, Math.min(2.28, dx - 0.6), 5.52 + k * 4.08, 2.6, k + j);
+      } else {
+        const n = Math.round(length / 0.57);
+        for (let i = 0; i < n; i++) {
+          panel(i * length / n, (i + 1) * length / n - 0.026, top + 0.15, cap - 0.12, cornice, 0.052, silver);
         }
       }
-      if (h === top) windowBay(wall, x, Math.min(2.29, dx - 0.52), 18.42, 2.39, j);
-    }
-    band(0, w, h - 0.53, h + 0.38, 0.19, cornice, -0.34);
-    band(-0.09, w + 0.09, h + 0.38, h + 0.51, 0.27, precast, -0.41);
-    if (h === top && !arc && !entry) band(0, w, 17.81, 18.19, 0.21, lintel);
-  });
-  // The end wall looks over the lower Granby roof.
-  for (const i of [9, 10]) {
-    const wall = face(mass, upper[i], upper[i + 1]);
-    const { length, point, band } = wall;
-    brickFace(bricks, point(0), point(length), top, tone, low);
-    band(0, length, top - 0.31, top + 0.21, 0.49, silver, -0.52);
-    for (let j = 0; j < 3; j++) {
-      for (const y of [13.68, 18.42]) windowBay(wall, (j + 0.5) * length / 3, 2.24, y, 2.39, j);
-    }
-  }
-  const east = face(mass, ring[0], ring[1]);
-  east.band(2.1, 11.8, top, top + 2.21, -8.9, cornice, -25);
-  east.band(1.9, 12, top + 2.21, top + 2.46, -8.7, slate, -25.2);
-  roofSheets(decks, east.rect(1.9, 12, -8.7, -25.2), top + 2.49, 1);
-  for (let j = 0; j < 7; j++) {
-    const y = top + 0.22 + 0.27 * j;
-    east.band(2, 12, y, y + 0.19, -24.96, silver, -25.11);
-    east.band(11.98, 12.11, y, y + 0.19, -9.2, silver, -25.11);
+      band(-0.07, length + 0.07, cap - 0.14, cap + 0.09, 0.12, silver, -0.22);
+    });
   }
 }
