@@ -420,13 +420,11 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   // Share the Pier 19 boundary exactly, including the lane and pan.
   const a=-668;
   fill(roads,[[a,-41],[south,-42],...inland.slice().reverse(),[a,outbound(a)-7.95]],-.09);
-  // The walk flares out beside the cycle lane before Green Street.
-  // Fit the curb outside the existing walkable polygon.
-  // Ease the lane around the widening shown in the aerial. Round
-  // both tangencies without moving the walkable boundary at Green.
+  // Ease the bike lane around the apron on a longer tangent. Keep
+  // the same full-width landing and leave the crossing at Green clear.
   const flare=[];
   for(let i=0;i<=10;i++){
-    const t=i/10,u=-605+5*t;
+    const t=i/10,u=-610+10*t;
     flare.push([u,curb(u)-1.91*t*t*(3-2*t)]);
   }
   flare.push([-579,curb(-579)-1.91],[south,greenStreetCurb(south)]);
@@ -506,9 +504,10 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     fill(green,[[u,v-pan(u)],[u,v-1.93],[x,y-1.93],[x,y-pan(x)]],-.077);
     line(m.white,[u,v-1.93],[x,y-1.93],.095,-.055);
   }
-  for(let u=-663;u<-581;u+=12){
-    line(m.white,[u,curb(u)-6.55],[u+3,curb(u+3)-6.55],.12,-.063);
-  }
+  // Start the divider's shift before the curb flares, keeping
+  // an estimated 3.3 m traffic lane beside the cycle lane at the throat.
+  const dash=u=>[u,curb(u)-6.55-.59*THREE.MathUtils.smoothstep(u,-616,-600)];
+  for(let u=-663;u<-581;u+=12)line(m.white,dash(u),dash(u+3),.12,-.063);
   const brick=palmMedianPaving(concrete,pier17MedianPalms,{left:north,right:south,near:-26,far:-7});
   fill(brick,[...inland,...quay.reverse()],-.081);
   for(const offset of islands){
@@ -808,33 +807,46 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   const end=wall(xy(pier17EndCorners[3]),xy(pier17EndCorners[2]));
   // The dark monitor stands clear of the sloping parapet in Ultré's
   // south view. Keep its first truss in line with the north siding.
-  const setback=7.2, shoulder=9.71,monitorEave=12.68,ridge=13.53;
-  const roof=pier17EndRoof, membrane=pier17RoofFinish(solid,w,gable,setback,monitorBays);
+  // The long truss line reads level in the bay oblique. Carry the
+  // east section back to the first truss. The setback and drip
+  // projection are estimates from the two views.
+  const setback=7.2;
+  const {halfMonitor,shoulder,monitorEave,ridge}=pier17EndRoof;
+  const membrane=pier17RoofFinish(solid,w,gable,setback,monitorBays);
   const dock=wall(xy(right),xy(pier17EndCorners[0]));
   const stepWall=wall(xy(pier17EndCorners[1]),xy(pier17EndCorners[2]));
   const wing=wingRoof(batch,w,dock,stepWall,gable,setback,monitorBays,membrane,m);
   const lights=monitorLights(batch,solid);
-  const monitorSkin=solid('#767a78',.72);
-  // Shallow corrugations with a deeper lap between metal panels.
-  const ribs=surfaceMap(128,random=>u=>{
-    const flute=Math.cos(2*Math.PI*8*u);
-    return 222+22*flute-48*Math.pow(1-u,22)+6*random();
-  });
-  ribs.repeat.set(1/1.21,.28);monitorSkin.map=monitorSkin.bumpMap=ribs;monitorSkin.bumpScale=.012;
+  const monitorSkin=solid('#737d82',.72);
+  // Nine overlapping galvanized sheets per repeat. Bake the broad
+  // shade of the head flashing and sill into the corrugations so they
+  // survive minification from the other side of the lagoon.
+  const ribs=surfaceMap(1024,random=>(u,v)=>{
+    const sheet=u*9,lap=sheet%1;
+    const flute=Math.cos(2*Math.PI*8*sheet);
+    const tone=213+12*Math.sin(4.7*Math.floor(sheet))+18*flute;
+    const shade=72*Math.exp(-v*11)+37*Math.pow(v,12);
+    return tone-shade-55*Math.pow(1-lap,18)+9*(random()-.5);
+  },128);
+  ribs.repeat.set(1/(9*1.21),1/(monitorEave-shoulder));
+  ribs.offset.y=-shoulder*ribs.repeat.y;
+  ribs.wrapT=THREE.ClampToEdgeWrapping;
+  monitorSkin.map=monitorSkin.bumpMap=ribs;monitorSkin.bumpScale=.012;
   monitorSkin.emissiveMap=ribs;monitorSkin.emissive.set('#a5afb0');monitorSkin.emissiveIntensity=.35;
   monitorSkin.userData={wallTiling:true,wallBasis:[-w.tz,w.tx]};
   const westReturn=monitorSkin.clone();
   westReturn.userData.wallBasis=[w.tx,w.tz];
   const infill=monitorSkin.clone();
-  infill.color.set('#cdd4d0');
+  infill.color.set('#bfcfd6');
   infill.emissive.set('#aab7bc');
   infill.name='Pier 17 lagoon monitor cladding';
   const seamMetal=solid('#919da4',.65);
-  // Join the two surveyed ends. The Embarcadero gable hides the start of the
-  // monitor; the taller bay gable exposes its full profile in elevation.
+  // The lower street gable conceals the first portion of the monitor.
+  // Project the upper sheet past the sash on a continuous folded eave.
+  const drip=.43,drop=(ridge-monitorEave)*drip/halfMonitor;
   for(const hand of [-1,1]) {
-    const outer=mid+hand*mid, inner=mid+hand*roof.halfMonitor;
-    const farOuter=end.length*(1+hand)/2, farInner=end.length/2+hand*roof.halfMonitor;
+    const outer=mid+hand*mid, inner=mid+hand*halfMonitor;
+    const farOuter=end.length*(1+hand)/2, farInner=end.length/2+hand*halfMonitor;
     // From the south approach a ribbed monitor rises behind the white gable.
     // Its setback and eave are fitted to the street photo, with the end gable setting the opposite roof section.
     const south=hand>0;
@@ -856,20 +868,22 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
       step(mid,ridge),step(mid,9.2));
     beam(batch,seamMetal,step(inner,oldPitch),step(inner,monitorEave),.15);
     beam(batch,frame,step(inner,monitorEave),step(mid,ridge),.15);
-    // Keep the seams on the sloped surface even though the two surveyed
-    // gables have different pitches. Each section spans one truss bay.
+    // Each roof section spans one truss bay between the two gables.
     const lerp=(a,b,t)=>a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],t));
-    const feet=p(inner,shoulder,-setback), farFeet=end.point(farInner,roof.shoulder,.04);
-    const eaves=p(inner,monitorEave,-setback), farEaves=end.point(farInner,roof.monitorEave,.04);
+    const feet=p(inner,shoulder,-setback), farFeet=end.point(farInner,shoulder,.04);
+    const eaves=p(inner,monitorEave,-setback), farEaves=end.point(farInner,monitorEave,.04);
     const light=(t,h)=>lerp(lerp(feet,farFeet,t),lerp(eaves,farEaves,t),h);
-    const lower=south ? wing.valley : t=>lerp(edgeBack,end.point(farOuter,roof.eave,.04),t);
-    const upper=t=>lerp(p(mid,ridge,-setback),end.point(end.length/2,roof.ridge,.04),t);
+    const lower=south ? wing.valley : t=>lerp(edgeBack,end.point(farOuter,pier17EndRoof.eave,.04),t);
+    const upper=t=>lerp(p(mid,ridge,-setback),end.point(end.length/2,ridge,.04),t);
     const edgeAt=(t,h,d)=>{
       const [x,y,z]=light(t,h);
       return [x+hand*d*w.tx,y,z+hand*d*w.tz];
     };
-    // Fold the ridge over the two long pitches. Follow the surveyed
-    // rise towards the bay instead of levelling the two gable ends.
+    const eaveAt=(t,d,h=0)=>{
+      const [x,y,z]=edgeAt(t,1,d);
+      return [x,y+h,z];
+    };
+    // Fold the ridge over the two long pitches.
     const cap=(t,width,height)=>{
       const [x,y,z]=upper(t);
       return [x+w.tx*hand*width,y+height,z+w.tz*hand*width];
@@ -907,17 +921,16 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
         pitch(mat,l,h);
         if(h<b)pitch(sheet,h,b);
       }else pitch(sheet,a,b);
-      batch.quad(membrane,edgeAt(a,1,.24),upper(a),upper(b),edgeAt(b,1,.24));
+      batch.quad(membrane,eaveAt(a,drip,-drop),upper(a),upper(b),eaveAt(b,drip,-drop));
       if(i===0)continue;
       const width=(!south && i===bays-1 ? .50 : .047)/run;
       const seam=t=>lerp(lower(t),light(t,0),.01);
       const lifted=([x,y,z])=>[x,y+.026,z];
       if(!band)batch.quad(i===bays-1 || dark ? m.shadow : edge,lifted(seam(a)),lifted(light(a,0)),
         lifted(light(a+width,0)),lifted(seam(a+width)));
-      // The thin seams continue over the upper pitch on the same
-      // truss centres. Keep them parallel to the changing roof slope.
-      batch.quad(edge,lifted(edgeAt(a,1,.24)),lifted(upper(a)),
-        lifted(upper(a+.036/run)),lifted(edgeAt(a+.036/run,1,.24)));
+      // Continue the seams over the upper pitch on the same truss centres.
+      batch.quad(edge,lifted(eaveAt(a,drip,-drop)),lifted(upper(a)),
+        lifted(upper(a+.036/run)),lifted(eaveAt(a+.036/run,drip,-drop)));
     }
     if(south){
       // Extract hoods and a standing seam interrupt the bay-facing pitch.
@@ -934,7 +947,7 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
         const rail=(side,h)=>{
           const u=t+side*.37/run;
           const foot=lerp(light(u,0),lower(u),.105);
-          return lerp(foot,edgeAt(u,1,.41),h);
+          return lerp(foot,edgeAt(u,1,drip+.19),h);
         };
         for(const side of [-1,1])beam(batch,frame,rail(side,-.02),rail(side,1.38),.078);
         for(let j=1;j<=8;j++)beam(batch,frame,rail(-1,j/8),rail(1,j/8),.052);
@@ -947,12 +960,21 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
       const a=i/bays,b=(i+1)/bays;
       batch.quad(seamMetal,edgeAt(a,.032,.04),skirt(a),skirt(b),edgeAt(b,.032,.04));
     }
-    // Rolled head flashing, recessed soffit and continuous sill.
-    for(const [lo,hi,d,e,mat] of [[.925,.977,.24,.24,frame],[.925,.925,0,.24,frame],
-      [.977,1,.24,.27,seamMetal],[1,1,.27,.24,edge],
-      [0,.052,.04,.04,m.trim],[.052,.052,0,.04,m.trim]]){
-      batch.quad(mat,edgeAt(0,lo,d),edgeAt(1,lo,d),edgeAt(1,hi,e),edgeAt(0,hi,e));
+    // Return the roof skin under the drip, across the dark soffit and
+    // up against the window heads. Close the profile at both gables.
+    const fold=[[drip,-drop],[drip+.035,-drop-.06],[drip+.035,-drop-.135],
+      [drip-.075,-drop-.135],[0,-.145],[0,0]];
+    const finishes=[edge,seamMetal,frame,m.shadow,frame];
+    for(let j=0;j<finishes.length;j++){
+      const a=fold[j],b=fold[j+1];
+      batch.quad(finishes[j],eaveAt(0,...a),eaveAt(1,...a),eaveAt(1,...b),eaveAt(0,...b));
+      for(const t of [0,1])
+        batch.triangle(seamMetal,eaveAt(t,.18,-.13),eaveAt(t,...a),eaveAt(t,...b));
     }
+    for(const t of [0,1])
+      batch.triangle(seamMetal,eaveAt(t,.18,-.13),eaveAt(t,0),eaveAt(t,drip,-drop));
+    batch.quad(m.trim,edgeAt(0,0,.04),edgeAt(1,0,.04),edgeAt(1,.052,.04),edgeAt(0,.052,.04));
+    batch.quad(m.trim,edgeAt(0,.052,0),edgeAt(1,.052,0),edgeAt(1,.052,.04),edgeAt(0,.052,.04));
   }
   w.box(frame,opening[0],mid-3.76,.07,5.09,-.43,-.32);
   w.box(frame,mid+3.76,opening[1],.07,5.09,-.43,-.32);

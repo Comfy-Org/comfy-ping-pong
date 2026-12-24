@@ -310,7 +310,7 @@ function dockShade(mat,w,pitch,freightBays) {
 // Bay spacing, canopy projection and tie heights are photographic estimates.
 function pier17LoadingDock(batch, w, solid, m, parent) {
   const frame = solid('#4a514e'), flashing = solid('#777966');
-  const soffit = solid('#867e65'), fascia = solid('#b8ad8c');
+  const soffit = solid('#817d71'), fascia = solid('#c9c9bb');
   const shutter = dockShutter(solid,w), rail = solid('#393932');
   const siding = solid('#c1c2b8'), base = solid('#b4a99c');
   const boards = new THREE.TextureLoader().load(new URL('./textures/pier-17-lagoon-siding.webp',import.meta.url).href);
@@ -347,11 +347,17 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
   for(const mat of [clapboard,foot])dockShade(mat,w,pitch,convertedStart);
   w.box(siding,0,coveredEnd,ribbonHead,6.65,-.22,0);
   w.box(siding,0,coveredEnd,3.72,ribbonSill,-.22,0);
-  // Folded top fascia and lower head beam frame the sash band.
-  w.box(fascia,0,coveredEnd,5.98,6.59,0,.085);
-  w.box(flashing,0,coveredEnd,6.56,6.76,-.18,.115);
+  // The pale lip of the lean-to sits forward of the ribbon. Return
+  // its folded edge to the roof plane at the 6.71 m wing datum.
+  const zinc=solid('#adb8ba');
+  zinc.emissive.set('#525c66');
+  fascia.emissive.set('#777973');
+  w.box(fascia,0,coveredEnd,5.98,6.55,0,.085);
+  w.box(frame,0,coveredEnd,6.45,6.56,.085,.14);
+  w.box(soffit,0,coveredEnd,6.55,6.687,0,.29);
+  w.box(zinc,0,coveredEnd,6.53,6.695,.265,.32);
+  w.box(fascia,0,coveredEnd,6.695,6.755,-.10,.34);
   w.box(frame,0,coveredEnd,3.72,3.94,-.23,.022);
-  fascia.emissive.set('#625943');
   w.box(frame,0,coveredEnd,ribbonSill-.07,ribbonSill,-.19,.055);
   w.box(frame,0,coveredEnd,ribbonHead,ribbonHead+.055,-.19,.055);
   for (let i=0; i<coveredBays; i++) {
@@ -440,20 +446,35 @@ function pier17LoadingDock(batch, w, solid, m, parent) {
   // with enough headroom for the Fog Bridge landing and the whole bay walk.
   const at=(x,y,d)=>w.point(x,y,d);
   const projection=3.62, wallHeight=4.54, edgeHeight=4.30;
-  batch.quad(m.roof,at(0,wallHeight,0),at(coveredEnd,wallHeight,0),
-    at(coveredEnd,edgeHeight,projection),at(0,edgeHeight,projection));
-  batch.quad(soffit,at(0,wallHeight-.14,0),at(coveredEnd,wallHeight-.14,0),
-    at(coveredEnd,edgeHeight-.14,projection),at(0,edgeHeight-.14,projection));
-  w.box(fascia,0,coveredEnd,edgeHeight-.28,edgeHeight+.04,projection-.13,projection+.04);
-  w.box(flashing,0,coveredEnd,edgeHeight+.04,edgeHeight+.075,projection-.15,projection+.07);
-  w.box(rail,0,coveredEnd,edgeHeight-.31,edgeHeight-.25,projection-.17,projection-.015);
-  // Close the exposed end of the suspended canopy over the last
-  // converted opening and carry the shadow line along its folded lip.
-  batch.quad(fascia,at(coveredEnd,wallHeight,0),at(coveredEnd,edgeHeight,projection),
-    at(coveredEnd,edgeHeight-.27,projection),at(coveredEnd,wallHeight-.27,0));
-  w.box(fascia,0,coveredEnd,edgeHeight-.23,edgeHeight-.16,projection+.04,projection+.09);
+  // The aerial shows a darker roof over the loading platform, with
+  // a pale outer fold. Repeat the finish at the hanger spacing.
+  const cover=solid('#828a8c');
+  const skin=new THREE.TextureLoader().load(new URL('./textures/pier-17-roof-finish.webp',import.meta.url).href);
+  skin.wrapS=skin.wrapT=THREE.RepeatWrapping;
+  skin.colorSpace=THREE.SRGBColorSpace;
+  skin.rotation=Math.atan2(-w.tz,w.tx);
+  skin.repeat.set(2/pitch,1/projection);
+  skin.anisotropy=8;
+  cover.map=skin;
+  cover.userData.groundTiling=true;
+  const heightAt=d=>wallHeight+(edgeHeight-wallHeight)*d/projection;
+  const slope=(x,d,h=0)=>at(x,heightAt(d)+h,d);
+  const course=(mat,a,b,h=0)=>batch.quad(mat,slope(0,a,h),slope(coveredEnd,a,h),
+    slope(coveredEnd,b,h),slope(0,b,h));
+  course(frame,0,.22);
+  course(cover,.22,projection-.16);
+  course(zinc,projection-.16,projection);
+  course(soffit,0,projection,-.14);
+  for(const x of [0,coveredEnd]){
+    batch.quad(fascia,slope(x,0),slope(x,projection),slope(x,projection,-.17),slope(x,0,-.17));
+  }
+  // Wide timber beam set back in shade under the folded gutter.
+  w.box(frame,0,coveredEnd,edgeHeight-.31,edgeHeight-.13,projection-.24,projection-.055);
+  w.box(fascia,0,coveredEnd,edgeHeight-.24,edgeHeight+.025,projection-.055,projection+.055);
+  w.box(zinc,0,coveredEnd,edgeHeight+.025,edgeHeight+.076,projection-.16,projection+.095);
+  w.box(rail,0,coveredEnd,edgeHeight-.27,edgeHeight-.24,projection-.055,projection+.035);
   for (const d of [1.18,2.43]) {
-    const y=wallHeight+(edgeHeight-wallHeight)*d/projection-.14;
+    const y=heightAt(d)-.14;
     w.box(soffit,0,coveredEnd,y-.09,y,d-.045,d+.045);
   }
   for (let i=0; i<=coveredBays*2; i++) {

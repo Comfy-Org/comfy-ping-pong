@@ -54,8 +54,6 @@ export function wingRoof(batch, front, dock, stepWall, gable, setback, bays, mem
     strip(m.sash,a,b,0,.026,.022);
     strip(lead,a,b,.026,.034,.065);
     batch.quad(lead,cross(a,.026),cross(b,.026),lift(cross(b,.026),.065),lift(cross(a,.026),.065));
-    for(const f of [.25,.50,.75])strip(m.reveal,a,b,f,f+.004,.014);
-    if(i%3===0)strip(m.reveal,a,a+.018/bays,.034,1,.017);
   }
   strip(lead,patch-.002,patch,.034,1,.028);
   beam(batch,lead,west,start,.24);

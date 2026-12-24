@@ -63,7 +63,7 @@ function pier17RidgeFrame(batch,end,iron,trim) {
 export function pier17RoofFinish(solid,w,gable,setback,bays) {
   const roof=solid('#eff4f6');
   roof.map=surfaceMap(new URL('./textures/pier-17-roof-finish.webp',import.meta.url).href);
-  roof.emissiveMap=roof.map; roof.emissive.set('#97a7b7'); roof.emissiveIntensity=.25;
+  roof.emissiveMap=roof.map; roof.emissive.set('#c4d4e4'); roof.emissiveIntensity=.34;
   roof.map.repeat.set(.135,.14);
   roof.map.rotation=Math.atan2(-w.tz,w.tx);
   // Weathering across the actual roof width. Project from the street
@@ -81,6 +81,12 @@ export function pier17RoofFinish(solid,w,gable,setback,bays) {
     if(x<w.length)wash.addColorStop(t+.024,'#fff');
   }
   ctx.fillStyle=wash;ctx.fillRect(0,0,256,1024);
+  // Keep the low wing's rolled courses in the filtered roof map.
+  // Separate coplanar strips broke into dashes across the lagoon.
+  const valley=gable/w.length*sheet.width;
+  const width=sheet.width-valley;
+  ctx.fillStyle='rgba(36,46,54,.65)';
+  for(let j=1;j<4;j++)ctx.fillRect(valley+j*width/4,0,1,sheet.height);
   const [u,v]=xy(pier17EndCorners[3]);
   const length=w.tz*(u-w.origin[0])-w.tx*(v-w.origin[1]);
   const pitch=(length-setback)/bays;
@@ -90,7 +96,11 @@ export function pier17RoofFinish(solid,w,gable,setback,bays) {
     ctx.fillStyle='rgba(35,40,45,'+tone+')';
     ctx.fillRect(0,y,sheet.width,pitch*sheet.height/length);
     ctx.fillStyle='rgba(44,48,52,.16)';
-    ctx.fillRect(0,y,256,1);
+    ctx.fillRect(0,y,valley,1);
+    if(i%3===0){
+      ctx.fillStyle='rgba(36,46,54,.52)';
+      ctx.fillRect(valley,y,width,1);
+    }
   }
   const ao=new THREE.CanvasTexture(sheet);
   const [x,z]=w.origin;
