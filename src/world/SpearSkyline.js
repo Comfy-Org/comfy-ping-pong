@@ -6,6 +6,8 @@ const MIRA = 939499092;
 const TOWER = 693630796;
 const PODIUM = 693630795;
 const SPEAR_CORNER = 192026937;
+const MAIN_GLASS = 154217696;
+const HOWARD = 192026934;
 const MAIN = 288714525;
 const FOLSOM = 93817368;
 const OFFICE = 944981401;
@@ -23,7 +25,7 @@ export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap) {
   const folsom = byId.get(FOLSOM);
   const reflectors = [
     MAIN, OFFICE, 192305907, 1550628438, 1550628439, TOWER,
-    944891683, 944891685, 154217696, // Rincon tower, podium and the block across Howard
+    944891683, 944891685, MAIN_GLASS, // Rincon tower, podium and the block across Howard
   ]
     .filter(id => byId.has(id)).map(id => {
       const b = byId.get(id);
@@ -49,6 +51,14 @@ export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap) {
     spearCorner(byId.get(SPEAR_CORNER), batch, walls, m, solid);
     modeled.add(SPEAR_CORNER);
   }
+  if (byId.has(MAIN_GLASS)) {
+    bronzeTower(byId.get(MAIN_GLASS), batch, walls, m, solid);
+    modeled.add(MAIN_GLASS);
+  }
+  if (byId.has(HOWARD)) {
+    howardTower(byId.get(HOWARD), batch, walls, m);
+    modeled.add(HOWARD);
+  }
   if (main) {
     mainStreet(main.ring, main.h, batch, walls, m);
     modeled.add(MAIN);
@@ -71,6 +81,107 @@ function glazing(w, m, lo, hi, rows, columns, depth, filter) {
     const x = w.length * j / columns;
     w.panel(m.sash, x - .045, x + .045, lo, hi, depth + .025);
   }
+}
+
+// Both roofs stop at the mapped height. Setbacks and floor divisions are
+// estimates from the Main and Howard exterior views across the intersection.
+function roofScreen(corners, scale, base, top, batch, walls, m) {
+  const x = corners.reduce((sum, a) => sum + a[0], 0) / corners.length;
+  const z = corners.reduce((sum, a) => sum + a[1], 0) / corners.length;
+  const screen = corners.map(([u,v]) => [x + (u-x)*scale, z + (v-z)*scale]);
+  for (const w of walls(screen)) {
+    w.panel(m.fascia, 0, w.length, base, top);
+    w.panel(m.reveal, 0, w.length, base + .2, base + .65, .02);
+  }
+  batch.floor(m.roof, screen, top);
+}
+
+// Main behind the warehouse. The survey describes seventeen storeys of
+// smoked glass and bronze aluminum. Thin fins run across the opaque bands.
+function bronzeTower({ring, h}, batch, walls, m, solid) {
+  // Skip the survey points along the two almost straight side walls.
+  const corners = [0, 2, 5, 7].map(i => ring[i]);
+  const bronze = solid('#796858', .28);
+  const fin = solid('#ac937f', .32);
+  const base = 5.6, roof = h - 1.9;
+  const pitch = (roof - base) / 16;
+  for (const w of walls(corners)) {
+    const L = w.length;
+    const panes = L > 45 ? 32 : 26;
+    glazing(w, m, 0, base, 1, panes, -.95, [.76,.64,.49]);
+    for (let j = 0; j <= panes; j += 4) {
+      const u = j * L / panes;
+      w.box(m.stone, Math.max(0,u-.52), Math.min(L,u+.52), 0, base, -1.1, -.09);
+    }
+    w.box(m.reveal, 0, L, base - .28, base, -1.12, -.08);
+    m.glass.addPanel(w, [0,L], [base,roof], {
+      columns: [0,panes], rows: [0,16], depth: -.19, filter: [1.55,.84,.45], blindDrop: 0,
+    });
+    for (let i = 0; i < 16; i++) {
+      const y = base + i * pitch;
+      w.box(bronze, 0, L, y, y + pitch * .37, -.23, -.11);
+      w.panel(fin, 0, L, y + pitch * .37, y + pitch * .37 + .06, -.12);
+    }
+    w.box(m.reveal, 0, L, roof - .98, roof, -.23, -.1);
+    for (let j = 0; j <= panes; j++) {
+      const u = j * L / panes, half = j === 0 || j === panes ? .25 : .047;
+      w.box(fin, Math.max(0,u-half), Math.min(L,u+half), base, roof, -.22, 0);
+    }
+    w.box(m.fascia, 0, L, roof, roof + .14, -.33, 0);
+  }
+  batch.floor(m.roof, corners, roof);
+  roofScreen(corners, .62, roof, h, batch, walls, m);
+}
+
+// Ridge Capital exterior view across Howard. Eight four-light bays between
+// brick piers with clipped corner returns under a continuous concrete cap.
+function howardTower({ring, h}, batch, walls, m) {
+  const corners = ring.slice(0, 4);
+  const outline = walls(corners).flatMap(w => [.46, w.length - .46].map(u => {
+    const [x,,z] = w.point(u, 0, 0);
+    return [x,z];
+  }));
+  const base = 5.3, roof = h - 2.6;
+  const pitch = (roof - base) / 12;
+  for (const w of walls(outline)) {
+    const L = w.length;
+    w.box(m.stone, 0, L, roof - 1.08, roof, -.85, 0);
+    w.box(m.reveal, 0, L, roof - 1.32, roof - 1.08, -.75, -.23);
+    if (L < 1) {
+      w.box(m.brick, 0, L, 0, roof - 1.08, -.32, 0);
+      continue;
+    }
+    const bay = (L - .88) / 8;
+    glazing(w, m, 0, base, 1, 32, -.94, [.27,.23,.17]);
+    w.box(m.sash, 0, L, 3.36, 3.54, -.98, -.78);
+    w.box(m.reveal, 0, L, 0, .32, -.99, -.74);
+    m.glass.addPanel(w, [.44,L-.44], [base,roof], {
+      columns: [0,32], rows: [0,12], depth: -.55, filter: [.53,.56,.65],
+    });
+    for (let i = 0; i < 12; i++) {
+      const y = base + i * pitch;
+      w.box(m.fascia, 0, L, y - .33, y + .98, -1, -.32);
+      w.panel(m.stone, 0, L, y + .83, y + .98, -.31);
+      w.panel(m.reveal, 0, L, y - .48, y - .33, -.49);
+    }
+    for (let j = 0; j <= 8; j++) {
+      const u = .44 + j * bay;
+      w.box(m.brick, Math.max(0,u-.52), Math.min(L,u+.52), 0, roof - 1.08, -1.04, -.06);
+      if (j === 8) break;
+      // Paired diagonal braces in front of the recessed Main storefronts.
+      if (w.tx > .9 && (j === 0 || j === 1 || j === 6 || j === 7)) {
+        const foot = u + (j % 2 ? bay - .6 : .6), head = 2*u + bay - foot;
+        const p = (x,y) => w.point(x,y,-.54);
+        batch.quad(m.sash, p(foot-.23,0), p(foot+.23,0), p(head+.23,base-.33), p(head-.23,base-.33));
+      }
+      for (let k = 1; k < 4; k++) {
+        const x = u + .52 + k * (bay - 1.04) / 4;
+        w.panel(m.fascia, x - .047, x + .047, base, roof - 1.08, -.5);
+      }
+    }
+  }
+  batch.floor(m.roof, outline, roof);
+  roofScreen(corners, .68, roof, h, batch, walls, m);
 }
 
 // 221main.com exterior gallery and the view across Spear. Three broad

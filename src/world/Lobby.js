@@ -179,6 +179,7 @@ const RETURNS = [HOWARD.near, HOWARD.far].flatMap(x => [SPEAR.near, SPEAR.far].m
   return { x, z, sx, sz, cx: x + sx * RETURN_RADIUS, cz: z + sz * RETURN_RADIUS };
 }));
 const RAMP_D = 1.2;
+const RAMP_FLARE = .32; // Estimated side return, clear of the rounded corner.
 // Curb ramps where the crosswalks meet the curbs, kept clear of each corner's flat landing:
 // [axis the curb runs along, curb line, the sidewalk's side (+1/−1), span along the curb].
 const RAMPS = [
@@ -326,7 +327,11 @@ export class Lobby {
     for (const [ax, c, side, a0, a1] of RAMPS) {
       const [u, v] = ax === 'x' ? [x, z] : [z, x];
       const t = ((v - c) * side) / RAMP_D;
-      if (u > a0 && u < a1 && t > 0 && t < 1) return ROAD_Y * (1 - t);
+      if (t >= 0 && t < 1) {
+        // The two side triangles rise diagonally to the flat landing.
+        const rise = t + Math.max(a0 - u, u - a1, 0) / RAMP_FLARE;
+        if (rise < 1) return ROAD_Y * (1 - rise);
+      }
     }
     const inSpear = z > SPEAR.near && z < SPEAR.far;
     const inHoward = x > HOWARD.far && x < HOWARD.near;
@@ -2715,8 +2720,14 @@ export class Lobby {
     }
     for (let z = HOWARD_JOIN; z < Z; z += 9) if (notZ(z, z + 3)) white.push([-26.3, z + 1.5, 0.12, 3]);
     // Crosswalks on all four legs (continental stripes), and stop lines before them.
-    for (const xc of [-14.7, -37.5]) for (let z = SPEAR.near + 0.5; z < SPEAR.far - 0.3; z += 1.0) white.push([xc, z + 0.25, 3.8, 0.5]);
-    for (const zc of [12.7, 32.3]) for (let x = HOWARD.far + 0.5; x < HOWARD.near - 0.3; x += 1.0) white.push([x + 0.25, zc, 0.5, 3.8]);
+    for (const [ax, c, , a0, a1] of RAMPS) {
+      const mid = (a0 + a1) / 2;
+      if (ax === 'x' && c === SPEAR.near) {
+        for (let z = c + .75; z < SPEAR.far; z++) white.push([mid, z, 3.4, .5]);
+      } else if (ax === 'z' && c === HOWARD.far) {
+        for (let x = c + .75; x < HOWARD.near; x++) white.push([x, mid, .5, 3.4]);
+      }
+    }
     for (const lane of LANES.filter(lane => lane.axis === 'x')) white.push([lane.stop, lane.c, 0.4, 3.6]);
     white.push([(HOWARD.yellow - 0.2 + -29.6) / 2, 10.1, HOWARD.yellow - 0.2 - -29.6, 0.4]);
     white.push([(-19.0 + HOWARD.yellow + 0.2) / 2, 34.9, -19.0 - (HOWARD.yellow + 0.2), 0.4]);
@@ -2758,8 +2769,9 @@ export class Lobby {
     pave.repeat.set(1 / 1.5, 1 / 1.5);
     const mat = new THREE.MeshStandardMaterial({ map: pave, roughness: 0.92 });
     const notches = RAMPS.map(([ax, c, side, a0, a1]) => {
-      const [v0, v1] = [c + side * CURB_W * 0, c + side * (RAMP_D + 0.001)].sort((a, b) => a - b);
-      return ax === 'x' ? [a0, a1, v0, v1] : [v0, v1, a0, a1];
+      const [v0, v1] = [c, c + side * RAMP_D].sort((a, b) => a - b);
+      const span = [a0 - RAMP_FLARE, a1 + RAMP_FLARE];
+      return ax === 'x' ? [...span, v0, v1] : [v0, v1, ...span];
     });
     for (const {x, z, cx, cz} of RETURNS) {
       notches.push([Math.min(x,cx), Math.max(x,cx), Math.min(z,cz), Math.max(z,cz)]);
@@ -2883,7 +2895,7 @@ export class Lobby {
     ];
     for (const [ax, c, side, a, b] of lines) {
       // Split around the ramps on this line.
-      const cuts = RAMPS.filter((r) => r[0] === ax && r[1] === c).map((r) => [r[3], r[4]]);
+      const cuts = RAMPS.filter((r) => r[0] === ax && r[1] === c).map((r) => [r[3] - RAMP_FLARE, r[4] + RAMP_FLARE]);
       let from = a;
       const spans = [];
       for (const [r0, r1] of cuts.sort((p, q) => p[0] - q[0])) if (r1 > a && r0 < b) (spans.push([from, r0]), (from = r1));
@@ -2937,7 +2949,12 @@ export class Lobby {
       const top = c + side * RAMP_D;
       const q = (arr, pts) => [0, 1, 2, 0, 2, 3].forEach((i) => arr.push(...pts[i]));
       q(pos, [P(ax, a0, ROAD_Y, c), P(ax, a1, ROAD_Y, c), P(ax, a1, 0, top), P(ax, a0, 0, top)]);
-      for (const u of [a0, a1]) pos.push(...P(ax, u, ROAD_Y, c), ...P(ax, u, 0, top), ...P(ax, u, 0, c));
+      for (const [u, end] of [[a0, a0 - RAMP_FLARE], [a1, a1 + RAMP_FLARE]]) {
+        const toe = P(ax, u, ROAD_Y, c), landing = P(ax, u, 0, top), lip = P(ax, end, 0, c);
+        pos.push(...toe, ...landing, ...lip);
+        pos.push(...lip, ...landing, ...P(ax, end, 0, top));
+        pos.push(...toe, ...lip, ...P(ax, end, ROAD_Y, c));
+      }
       // The pad: the lowest 0.6 m of the slope.
       const pv = c + side * 0.6;
       const py = ROAD_Y * (1 - 0.6 / RAMP_D);
@@ -3496,8 +3513,8 @@ export class Lobby {
     }
     // Red curbs (no stopping) either side of each crossing.
     const red = new THREE.MeshStandardMaterial({ color: '#b2382f', roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2 });
-    for (const [x0, x1, z] of [[-12.6, -9, SPEAR.near - 0.125], [-12.6, -9, SPEAR.far + 0.125], [-50, -39.6, SPEAR.near - 0.125], [-50, -39.6, SPEAR.far + 0.125]]) this._flat(x1 - x0, 0.26, red, (x0 + x1) / 2, z, 0.006);
-    for (const [z0, z1, x] of [[4, 10.6, HOWARD.near + 0.125], [34.4, 40, HOWARD.near + 0.125], [4, 10.6, HOWARD.far - 0.125], [34.4, 40, HOWARD.far - 0.125]]) this._flat(0.26, z1 - z0, red, x, (z0 + z1) / 2, 0.006);
+    for (const [x0, x1, z] of [[-12.4, -9, SPEAR.near - 0.125], [-12.4, -9, SPEAR.far + 0.125], [-50, -39.8, SPEAR.near - 0.125], [-50, -39.8, SPEAR.far + 0.125]]) this._flat(x1 - x0, 0.26, red, (x0 + x1) / 2, z, 0.006);
+    for (const [z0, z1, x] of [[4, 10.4, HOWARD.near + 0.125], [34.6, 40, HOWARD.near + 0.125], [4, 10.4, HOWARD.far - 0.125], [34.6, 40, HOWARD.far - 0.125]]) this._flat(0.26, z1 - z0, red, x, (z0 + z1) / 2, 0.006);
     // Pedestrian signals on the corner poles, facing across each crossing; push buttons below.
     this._peds = [];
     const pedHousing = new THREE.MeshStandardMaterial({ color: '#2d312c', roughness: 0.6 });
