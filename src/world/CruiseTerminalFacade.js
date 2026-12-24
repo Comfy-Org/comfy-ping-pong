@@ -111,7 +111,14 @@ function shadeCurtainWall(glass,frame){
             float skyBand=smoothstep(.0,.18,bounce.y)*(1.-cover);
             outgoingLight+=vec3(.033,.11,.15)*skyBand;
             outgoingLight*=mix(vec3(.88,1.09,1.),vec3(.42,.73,.57),reveal);
-            diffuseColor.a=mix(diffuseColor.a,.72,cover*.85);
+            // The west panes catch the bright pickup court below the
+            // reflected canopy. Keep the short north return clear so
+            // the stair and gallery remain visible from the arcade.
+            float west=abs(dot(surfaceNormal.xz,terminalAxis.zw));
+            float openSky=west*(1.-cover)*smoothstep(1.3,3.3,h);
+            outgoingLight+=vec3(.22,.23,.19)*openSky;
+            diffuseColor.a=mix(diffuseColor.a,mix(.41,.67,west),cover*.82);
+            diffuseColor.a*=mix(.76,1.,west);
           }
         }
         #include <opaque_fragment>
@@ -636,7 +643,9 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const lamp=solid('#d6d7cb');
   // The arcade soffit has a row of transverse steel beams, with a single
   // recessed downlight centred between successive webs.
-  frame.box(ceiling,-1.08,3.04,11.56,11.83,-westDepth,-.23);
+  const arcadeLiner=solid('#586675');
+  arcadeLiner.emissive.set('#29333e');
+  frame.box(arcadeLiner,-1.08,3.04,11.56,11.83,-westDepth,-.23);
   for (let i=1;i<12;i++) {
     const z=1.62-i*2.48;
     frame.box(shade,-1.06,3.04,11.33,11.56,z-.037,z+.037);

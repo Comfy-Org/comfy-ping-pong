@@ -10,13 +10,14 @@ import {facadeLettering} from './FacadeLettering.js';
 
 const curb=-2.15,wallX=6.9;
 export const passengerEnd=117.55;
-// Fit the long daylight strip in the aerial to the existing glazing line.
-// Both roof skins, the soffit and the window bank share the same breaks.
-export const passengerSlot={outer:3.85,inner:wallX,start:62.5,end:95};
 // Three cisterns are visible in the SF Public Works pickup photograph
 // (SFPUC Non-potable Project Profiles, p. 9). Leave the through route
 // at x=3.52 clear and keep the wall recess inside the building.
 const tanks={x:6.18,first:98.8,pitch:6,radius:1.62,recess:1.18};
+// Rectified aerial, roughly stations 58–95 m. The SF Public Works view
+// across the steps shows a low projecting wing below the reflective band.
+// Estimate the upper wall on the same line as the recessed service bays.
+export const passengerSlot={outer:3.85,inner:wallX+tanks.recess,start:58,end:95};
 const tankBays=[tanks.first,tanks.first+tanks.pitch,tanks.first+2*tanks.pitch];
 const posts=Array.from({length:15},(_,i)=>28.8+6*i);
 const northCrossing=[114,117.1];
@@ -113,7 +114,9 @@ function canopyShade(mat,frame,canopy){
         float approach=smoothstep(27.3,28.8,pickup.y);
         float openEnd=smoothstep(pickupSlot.w-5.,pickupSlot.w,pickup.y);
         float under=smoothstep(-1.6,5.7,pickup.x)*(1.-openEnd)*smoothstep(-1.5,3.,pickup.y);
-        float run=max(0.,pickupWall.y-pickup.z)/.84;
+        // Low side light reaches the flutes above the door heads. The
+        // taller return screens the recessed siding near the step.
+        float run=max(0.,pickupWall.y-pickup.z)/.60;
         vec2 roof=pickup.xy-run*vec2(1.,.31);
         float slot=smoothstep(pickupSlot.y-.12,pickupSlot.y+.12,roof.y)
                   *(1.-smoothstep(pickupSlot.z-.12,pickupSlot.z+.12,roof.y))
@@ -137,7 +140,11 @@ function canopyShade(mat,frame,canopy){
         float reveal=smoothstep(pickupWall.x+.04,pickupWall.x+.28,pickup.x);
         vec3 indirect=mix(vec3(.38,.45,.54),vec3(.14,.19,.24),sky);
         vec3 lit=mix(indirect,vec3(1.17,1.18,1.21),sun*(1.-post));
-        lit*=(1.-.42*corner*smoothstep(3.,6.9,pickup.x))*(1.-.20*reveal);
+        // Glazed return cuts a softer vertical band than the steel
+        // columns. The deeper shadow falls onto the recessed jamb.
+        float glass=smoothstep(-.12,.12,29.22+.31*max(0.,pickup.x-3.05)-pickup.y);
+        lit*=mix(vec3(1.),vec3(.32,.45,.51),glass*corner);
+        lit*=(1.-.35*corner*smoothstep(3.,6.9,pickup.x))*(1.-.25*reveal);
         float contact=smoothstep(1.08,1.42,pickup.z)+smoothstep(0.,.46,abs(pickupWall.x-pickup.x));
         lit*=mix(.58,1.,min(1.,contact));
         outgoingLight*=mix(vec3(1.83,1.60,1.34)*ambient,mix(lit,vec3(1.),openEnd),approach);
@@ -190,9 +197,18 @@ function pickupRibbon(probe,solid,frame,canopy){
         float distanceToPost=abs(mod(station-28.8+3.,6.)-3.);
         float post=(1.-smoothstep(.13,.18,distanceToPost))*step(28.5,station)*step(station,113.1)
           *step(bounce.y*travelToPost,rise)*step(1.11,vRoomWorld.y+bounce.y*travelToPost);
-        vec3 daylight=outgoingLight*vec3(.57,.86,.98);
-        vec3 steel=mix(vec3(.003,.009,.018),vec3(.12,.18,.23),max(beam,edge));
-        float soffit=max(cover,beam)*step(-1.24,x)*step(.001,bounce.y);
+        // Low panes reflect the shaded pickup court. The daylight slot
+        // cuts a much brighter strip across the upper panes.
+        float low=1.-smoothstep(4.74,6.38,rise);
+        float clerestory=1.-smoothstep(1.76,3.16,rise);
+        vec3 daylight=outgoingLight*mix(vec3(.49,.78,.86),vec3(.89,1.17,1.34),clerestory);
+        daylight*=.34+.66*low;
+        // Recessed head behind the upper light and the bright cap
+        // reflected in the foot of the window.
+        daylight*=.46+.54*smoothstep(.31,.73,rise);
+        daylight+=vec3(.05,.06,.064)*smoothstep(6.01,6.22,rise);
+        vec3 steel=mix(vec3(.001,.003,.007),vec3(.09,.15,.21),max(beam,edge));
+        float soffit=max(cover,beam)*step(-1.24,x)*smoothstep(0.,.015,bounce.y);
         // Reflected face of the folded outer fascia below the soffit.
         float rim=vRoomWorld.y+bounce.y*(travelToPost+1.23/west);
         soffit=max(soffit,smoothstep(pickupRoof.w-.34,pickupRoof.w-.28,rim)*step(0.,pickupRoof.w-rim));
@@ -443,7 +459,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   soffit.emissive.set('#252e39');
   const sign=solid('#374250'),slabs=solid('#78869a'),paint=solid('#dadad5');
   const windows=pickupRibbon(probe,solid,frame,canopy);
-  const slot=probe.apply(solid('#454c49',.26),{strength:.75,blur:.18,normalWeight:.39});
+  const slot=probe.apply(solid('#132124',.26),{strength:.52,blur:.18,normalWeight:.19});
   const floor=(mat,ring,h)=>ground.floor(mat,ring.map(([x,d])=>point(x,d)),h);
   const box=(mat,x1,x2,d1,d2,y1,y2)=>frame.box(mat,x1,x2,y1,y2,-d2,-d1);
   // Mipmapped grain and patch-to-patch changes keep the scored pavement
@@ -562,6 +578,9 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
         apronPoint(curb,rampEdge[inner][1],deck+.004));
     }
   }
+  // Continuous white edge of the pickup lane in the curbside view,
+  // parallel to the pan with a break at each pedestrian crossing.
+  box(paint,curb-.99,curb-.88,ramp.at(-1)[1],112,deck+.005,deck+.009);
   box(paint,-10.75,-10.645,46.6,112,deck+.005,deck+.009);
   for(let d=48;d<110;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
   for(let d=54.1;d<110;d+=6.1)box(paint,-13.75,-13.66,d,d+2.1,deck+.005,deck+.009);
@@ -613,10 +632,10 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
 
   // The Public Works view across the steps shows a continuous high
   // soffit. Only the window bank has an open strip between roof and wall.
-  const {start:slotStart,end:slotEnd,outer}=passengerSlot;
+  const {start:slotStart,end:slotEnd,outer,inner}=passengerSlot;
   box(soffit,-1.08,outer,start,end,canopy,11.81);
   for(const [a,b] of [[start,slotStart],[slotEnd,end]])
-    box(soffit,outer,wallX,a,b,canopy,11.86);
+    box(soffit,outer,inner,a,b,canopy,11.86);
   // Deep channel along the slot and a bright folded edge at the drive.
   box(joint,outer-.12,outer,slotStart,slotEnd,canopy-.31,12.07);
   box(trim,outer-.24,outer+.045,slotStart,slotEnd,canopy-.35,canopy-.31);
@@ -625,21 +644,21 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   box(sign,-1.08,-.84,start,end,canopy-.29,canopy);
   box(trim,-1.14,-.81,start,end,canopy-.32,canopy-.28);
   box(trim,-1.17,-1.07,start,end,canopy-.13,11.81);
-  box(steel,wallX,wallX+.12,start,end,11.59,11.87);
+  box(steel,inner,inner+.12,start,end,11.59,11.87);
   // Fold the roof skin down to meet the recessed glazing on the
   // inboard edge of the daylight slot.
-  box(joint,wallX+.12,wallX+.46,slotStart,slotEnd,11.52,12.10);
-  box(trim,wallX-.04,wallX+.46,slotStart,slotEnd,12.08,12.14);
-  for(const d of [slotStart,slotEnd])box(joint,outer,wallX,d-.06,d+.06,canopy,12.09);
+  box(joint,inner+.12,inner+.46,slotStart,slotEnd,11.52,12.10);
+  box(trim,inner-.04,inner+.46,slotStart,slotEnd,12.08,12.14);
+  for(const d of [slotStart,slotEnd])box(joint,outer,inner,d-.06,d+.06,canopy,12.09);
   for(let d=start+.45;d<end-.12;d+=1.48){
-    const span=d>slotStart && d<slotEnd?outer-.02:wallX;
+    const span=d>slotStart && d<slotEnd?outer-.02:inner;
     box(steel,-1.06,span,d-.035,d+.035,canopy-.14,canopy);
   }
   const lamp=solid('#efe5c9');
   for(const d of posts){
     box(steel,.01,.29,d-.15,d+.15,base,canopy);
-    box(joint,-1.06,wallX,d-.052,d+.052,canopy-.31,canopy+.035);
-    box(steel,-1.06,wallX,d-.13,d+.13,canopy-.35,canopy-.30);
+    box(joint,-1.06,inner,d-.052,d+.052,canopy-.31,canopy+.035);
+    box(steel,-1.06,inner,d-.13,d+.13,canopy-.35,canopy-.30);
     box(joint,1.45,1.65,d+1.72,d+1.94,canopy-.16,canopy);
     box(lamp,1.46,1.64,d+1.73,d+1.93,canopy-.18,canopy-.16);
   }
@@ -665,21 +684,24 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   // The low fluted volume in the pickup photograph carries past the end
   // of the glass to the wide service doors. Set the upper siding back to
   // the glazing plane and fold a continuous parapet over the lower wall.
-  const step=openings.at(-1)[1], setback=.30; // estimated from the shadow at the sill
+  const step=openings.at(-1)[1], setback=inner-wallX;
   skin(29.22,step,sill,canopy);
   skin(step,slotStart,sill,canopy,setback);
   face.box(cladding,u(step)-.03,u(step),sill,canopy,-setback,0);
-  face.box(joint,u(slotEnd),u(step),sill-.22,sill-.12,-.34,.065);
-  face.box(trim,u(slotEnd),u(step),sill-.12,sill+.04,-.36,.17);
-  face.box(steel,u(slotEnd),u(step),sill+.04,sill+.09,-.37,.12);
-  face.box(soffit,u(slotStart),u(step),canopy-.15,canopy,-.37,0);
+  // Cap the full projection and turn the lip up in front of the glass.
+  // Keep the canopy shadow off the sunlit ribbed face below.
+  const cap=u(slotEnd),endCap=u(step);
+  face.box(joint,cap,endCap,sill-.22,sill-.12,-setback,.065);
+  face.box(trim,cap,endCap,sill-.12,sill+.04,-setback,.17);
+  face.box(steel,cap,endCap,sill+.04,sill+.09,-setback,.12);
+  face.box(sign,cap,endCap,sill+.09,sill+.20,-setback-.06,-setback+.13);
+  face.box(soffit,u(slotStart),endCap,canopy-.15,canopy,-setback,0);
   skin(29.22,slotEnd,head,sill);
-  // Full-height return beside the glazed slot. Only the lining moves
-  // inward, leaving the registered floor and walk limits unchanged.
+  // The lower wing ends at the tanks. Above the cap, glazing and
+  // service wall share the rear plane. Leave the floor limits intact.
   const {recess}=tanks;
   skin(slotEnd,end,deck,canopy,recess);
-  box(cladding,wallX,wallX+recess,slotEnd-.08,slotEnd,deck,canopy);
-  box(soffit,wallX,wallX+recess,slotEnd,end,canopy,11.80);
+  box(cladding,wallX,inner,slotEnd-.08,slotEnd,deck,sill-.22);
   box(slabs,wallX,wallX+recess,slotEnd,end,deck,base);
   buildCisterns(frame,solid,base,{joint,trim,steel});
   let last=29.22;
@@ -713,7 +735,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const bottom=deck+1.89,top=deck+2.46;
   skin(last,slotEnd,deck,bottom);
   skin(last,slotEnd,top,head);
-  for(const d of [52,63.5,78.3,88.6]){
+  for(const d of [56.4,66.9,78.3,88.6]){
     const far=d+5.95,a=u(far),b=u(d);
     skin(last,d,bottom,top);
     last=far;
@@ -744,8 +766,8 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   // The whole window bank is recessed behind the fluted aluminum.
   // Fold the jambs back to the ends of the glass.
   const left=u(slotEnd),right=u(slotStart);
-  face.box(sign,left,right,canopy-.32,canopy,-.44,.06);
-  for(const x of [left,right])face.box(trim,x-.07,x+.07,sill,canopy,-.44,.05);
+  face.box(sign,left,right,canopy-.32,canopy,-setback-.14,-setback+.22);
+  for(const x of [left,right])face.box(trim,x-.07,x+.07,sill,canopy,-setback-.14,-setback+.12);
   // Narrow butt joints and a single horizontal pressure cap in the
   // Public Works photograph. Slight pane rotations break up reflected
   // edges at the joints without moving the frame or the floor below.
@@ -755,10 +777,10 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     const a=left+pitch*i,b=a+pitch,tilt=.009*Math.sin(13.17*i);
     const point=(x,y)=>face.point(x,y,-setback+(x===a?-tilt:tilt));
     face.batch.quad(windows,point(a,sill),point(b,sill),point(b,canopy-.31),point(a,canopy-.31));
-    if(i)face.box(sign,a-.021,a+.021,sill,canopy-.30,-.33,-.246);
+    if(i)face.box(sign,a-.021,a+.021,sill,canopy-.30,-setback-.03,-setback+.054);
   }
-  face.box(sign,left,right,transom-.054,transom+.054,-.32,-.176);
-  face.box(trim,left,right,transom-.016,transom+.025,-.18,-.15);
+  face.box(sign,left,right,transom-.054,transom+.054,-setback-.02,-setback+.124);
+  face.box(trim,left,right,transom-.016,transom+.025,-setback+.12,-setback+.15);
   for(let i=0;i<posts.length;i+=2){
     const d=posts[i],w=local(-.01,d+.18,-.01,d-.18);
     w.box(sign,-.02,.38,deck+1.98,deck+2.29,0,.045);
