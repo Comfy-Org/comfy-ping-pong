@@ -102,10 +102,10 @@ export function tuft(batch, x, y, z, size, seed, bloom) {
       }
     }
   }
-  batch.add(plantGeometry(points, colors), x, y, z);
+  batch.add(coloredGeometry(points, colors), x, y, z);
 }
 
-function plantGeometry(points, colors) {
+function coloredGeometry(points, colors) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -114,42 +114,89 @@ function plantGeometry(points, colors) {
   return g;
 }
 
-// Short runners spill onto alternate stones. Keep both sides of the
-// folded leaves above the lip and the tips inside the edge of the pot.
+// Clip a soldier course into the brick verge. The eight groups of
+// tapered pavers follow the cap joints, with narrow stone keys between
+// them. Only the bevel rises above the surrounding walk.
+function settingBed() {
+  const points = [], colors = [];
+  const joint = new THREE.Color(bronze), stone = new THREE.Color(cornice);
+  const brick = FRONTAGE.brick.map(tone => new THREE.Color(tone));
+  const pitch = TAU / 64;
+  for (let i = 0; i < 64; i++) {
+    const tone = i % 8 === 0 ? stone : brick[(i * 5 + Math.floor(i / 8)) % 3];
+    const face = (cut, y, color) => {
+      const point = (r, a) => [Math.sin(a) * r, y, Math.cos(a) * r, color];
+      const a = (i - 0.5) * pitch + cut, b = (i + 0.5) * pitch - cut;
+      return [point(0.84 + cut, a), point(1.17 - cut, a), point(1.17 - cut, b), point(0.84 + cut, b)];
+    };
+    const triangle = (...vertices) => {
+      for (const [x, y, z, c] of vertices) {
+        points.push(x, y, z);
+        colors.push(c.r, c.g, c.b);
+      }
+    };
+    const bed = face(0, 0.001, joint), top = face(0.006, 0.005, tone);
+    triangle(top[0], top[1], top[2]);
+    triangle(top[0], top[2], top[3]);
+    for (let j = 0; j < 4; j++) {
+      const k = (j + 1) % 4;
+      triangle(bed[j], bed[k], top[k]);
+      triangle(bed[j], top[k], top[j]);
+    }
+  }
+  return coloredGeometry(points, colors);
+}
+
+// Three stems pass over each diagonal joint. The longer middle stem
+// turns down the face, leaving the walk-facing stones and flutes visible.
 function runners(pieces, shadows, x, y, z, phase) {
   const points = [], colors = [];
   for (let j = 0; j < 4; j++) {
-    const t = (phase + 2 * j + 0.5) * TAU / 8;
-    const u = Math.cos(t), v = Math.sin(t);
+    const t = (j + 0.5) * TAU / 4, u = Math.cos(t), v = Math.sin(t);
     const vertex = (r, h, offset, tint, light) => {
       points.push(u * r - v * offset, h, v * r + u * offset);
       colors.push(tint.r * light, tint.g * light, tint.b * light);
     };
-    const stem = [[0.56, 0.532], [0.68, 0.729], [0.78, 0.719], [0.87, 0.662]];
-    for (let i = 1; i < stem.length; i++) {
-      const [a, lo] = stem[i - 1], [b, hi] = stem[i];
-      for (const side of [-1, 1]) {
-        vertex(a, lo, -0.008, greens[4], 0.8);
-        vertex(b, hi, 0.008, greens[4], 1.1);
-        if (side > 0) vertex(a, lo, 0.008, greens[4], 0.8);
-        else vertex(b, hi, -0.008, greens[4], 1.1);
-        const tint = greens[(j + i + side) % greens.length];
-        const length = (0.165 - i * 0.022) * (1 + side * 0.1);
-        const leaf = (along, across, lift, shade) =>
-          vertex(b + across * length, hi + lift * length, side * along * length, tint, shade);
-        for (const edge of [-1, 1]) {
-          leaf(0, 0, 0, 0.56);
-          leaf(0.41, 0.09 + edge * 0.43, 0.07, 1.26);
-          leaf(0.52, 0.14, 0.33, 1.78);
-          leaf(0.52, 0.14, 0.33, 1.78);
-          leaf(0.41, 0.09 + edge * 0.43, 0.07, 1.26);
-          leaf(1, 0.31, -0.16, 1.09);
+    for (const strand of [-1, 0, 1]) {
+      const seed = phase * 2 + j * 3 + strand * 2.3;
+      const drop = 0.062 * Math.sin(seed), bend = Math.cos(seed);
+      const stem = [[0.55, 0.532], [0.67, 0.728 + drop], [0.79, 0.68 + drop * 0.55],
+        [0.903, 0.648 + bend * 0.014], [0.962, 0.58 + drop * 0.33], [0.956, 0.488 + drop * 0.86]];
+      if (!strand) stem.push([0.941, 0.407 + drop], [0.926, 0.327 + drop]);
+      else if (drop < 0) stem.push([0.924, 0.409 + drop]);
+      const offset = i => strand * (0.05 + 0.015 * i) + 0.034 * Math.sin(i * 1.21 + seed);
+      for (let i = 1; i < stem.length; i++) {
+        const [a, lo] = stem[i - 1], [b, hi] = stem[i];
+        const axis = offset(i);
+        const stalk = (k, w) => vertex(...stem[k], offset(k) + w, greens[4], 0.78);
+        stalk(i - 1, -0.006); stalk(i, -0.006); stalk(i, 0.006);
+        stalk(i - 1, -0.006); stalk(i, 0.006); stalk(i - 1, 0.006);
+
+        // Rotate the leaves with the stem as it rounds the coping.
+        const length = Math.hypot(b - a, hi - lo);
+        const dr = (b - a) / length, dh = (hi - lo) / length;
+        for (const side of [-1, 1]) {
+          const tint = greens[(j + i + strand + side + greens.length) % greens.length];
+          const size = (0.143 - i * 0.008) * (1 + 0.19 * Math.sin(seed + side * i));
+          const reach = 0.73 + 0.31 * Math.cos(seed + side * i * 1.6);
+          const leaf = (along, across, lift, shade) => vertex(
+            b + size * (dr * along - dh * lift), hi + size * (dh * along + dr * lift),
+            axis + side * size * across, tint, shade);
+          for (const edge of [-1, 1]) {
+            const shoulder = () => leaf(0.21 + edge * 0.31, 0.42 - edge * 0.14, 0.14, 0.98);
+            const fold = () => leaf(0.32, 0.46, 0.36, 1.68);
+            const edgePoint = () => leaf(reach * 0.67 + edge * 0.22, 0.66 - edge * 0.21, 0.19, 1.19);
+            leaf(0, 0, 0, 0.47); shoulder(); fold();
+            fold(); shoulder(); edgePoint();
+            fold(); edgePoint(); leaf(reach, 0.88, 0.13, 1.36);
+          }
         }
       }
+      const at = offset(3);
+      shadows.disc(x + u * 0.83 - v * at, y + 0.62, z + v * 0.83 + u * at, 0.032, 0.064, 0.38, 12, 0.004);
     }
-    shadows.disc(x + u * 0.83, y + 0.62, z + v * 0.83, 0.03, 0.05, 0.46, 12, 0.004);
   }
-  pieces.add(plantGeometry(points, colors), x, y, z);
+  pieces.add(coloredGeometry(points, colors), x, y, z);
 }
 
 // Four round-bottomed flutes per capstone. The recess tapers out
@@ -178,7 +225,7 @@ function bowl() {
 }
 
 export function monticelloWells(sites, groundAt, shadows) {
-  const pieces = new Parts(), casting = bowl();
+  const pieces = new Parts(), casting = bowl(), bed = settingBed();
   for (const [index, { at: [x, z], id, guardRadius: r }] of sites.entries()) {
     const base = groundAt(x, z), soil = base + 0.536;
     const ring = (section, tint, start = 0, span = TAU, n = 48) => {
@@ -187,6 +234,7 @@ export function monticelloWells(sites, groundAt, shadows) {
       lathe.computeVertexNormals();
       pieces.add(tinted(lathe, tint), x, base, z);
     };
+    pieces.add(bed.clone(), x, base, z);
     // A recessed foot, a bevel at the toe and a narrow shadow line
     // under the coping echo the courses on the Monticello stairs.
     ring([[0.853, 0], [0.853, 0.035], [0.826, 0.044]], slate);
@@ -212,20 +260,21 @@ export function monticelloWells(sites, groundAt, shadows) {
     // A tight contact line at the plinth falls off into the softer
     // shade of the overhanging cap. Match the 48-sided foot exactly.
     const contour = r => Array.from({ length: 48 }, (_, i) => [r * Math.cos(i * TAU / 48), r * Math.sin(i * TAU / 48)]);
-    shadows.patch(x, base, z, 0, [[contour(0.853), 0.92], [contour(0.88), 0.62],
-      [contour(0.967), 0.27], [contour(1.27), 0]], 0.009);
+    shadows.patch(x, base, z, 0, [[contour(0.853), 0.94], [contour(0.883), 0.74],
+      [contour(0.946), 0.34], [contour(1.07), 0.12], [contour(1.23), 0]], 0.008);
     shadows.disc(x, soil, z, 0.27, 0.45, 0.73, 18, 0.009);
 
     // Stagger low pairs of flowers around an inner ring of taller
     // foliage. Shift the colour groups from tree to tree along the walk.
-    runners(pieces, shadows, x, base, z, index % 2);
+    runners(pieces, shadows, x, base, z, index);
     for (let j = 0; j < 20; j++) {
       const t = j * TAU / 20 + index * TAU / 8, inner = j % 2 === 1;
       const radius = inner ? 0.367 : 0.536;
       const px = x + Math.cos(t) * radius, pz = z + Math.sin(t) * radius;
-      const size = (inner ? 0.383 : 0.289) + 0.033 * Math.cos(3 * t);
+      const wave = Math.cos(4 * t + index * Math.PI);
+      const size = inner ? 0.434 + 0.064 * wave : 0.296 + 0.048 * wave;
       shadows.disc(px, soil, pz, 0.081, 0.152, 0.49, 8, 0.011);
-      const flower = flagColors[3 + (Math.floor(j / 5) + index) % 2];
+      const flower = flagColors[3 + (Math.floor((j + 2) / 5) + index) % 2];
       tuft(pieces, px, soil - 0.002, pz, size, id + 3.7 * j, inner ? null : flower);
     }
   }
