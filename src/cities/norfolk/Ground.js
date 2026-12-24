@@ -43,9 +43,11 @@ import { addSkyline } from './landmarks/Skyline.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { westEdge } from './landmarks/WestEdge.js';
 import { northEdge } from './landmarks/NorthEdge.js';
+import { southEdge } from './landmarks/SouthEdge.js';
 import { macArthurMemorial } from './landmarks/MacArthurMemorial.js';
 import { westWalks } from './props/WestWalks.js';
 import { northWalks } from './props/NorthWalks.js';
+import { southWalks } from './props/SouthWalks.js';
 import { academyId, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
@@ -363,6 +365,7 @@ export class Ground {
     kindredStreet(avenues, kerbs, roadway, mass);
     westWalks(plan, avenues, mass);
     northWalks(plan, avenues, mass);
+    southWalks(plan, avenues, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows);
     granbyStreet(plan, avenues, kerbs, roadway, mass);
     const granby = granbyWalk(plan.roads, avenues, shadows);
@@ -467,6 +470,7 @@ export class Ground {
       }
       const street = addBoush(mass, b, streetBrick, towerPanes, roofDecks) ||
         northEdge(mass, streetBrick, roofDecks, b) ||
+        southEdge(mass, streetBrick, roofDecks, b, granby) ||
         addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks) ||
         addCharlotte(mass, b, streetBrick, eastSurfaces) || addDowntown(mass, b, streetBrick, towerPanes, roofDecks, brambleton.shingles) ||
         addExchangeBlock(mass, b, towerPanes, streetBrick, granby.formwork, roofDecks) ||
