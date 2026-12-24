@@ -789,10 +789,14 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         float gallery = smoothstep(3.4, 4.0, origin.y);
         // One continuous smoked surface across the high rail. The
         // lower tier stays clear enough to see the stairs behind it.
-        float mirror = mix(0.29, 0.56, sky) + 0.28 * grazing + gallery * 0.14;
-        vec3 bronze = mix(vec3(0.96, 0.78, 0.59), vec3(0.84, 0.87, 0.91), sky);
-        outgoingLight *= bronze * mirror;
-        diffuseColor.a = mix(0.53, 0.79, gallery) + 0.16 * grazing;
+        // Keep the warm plaza reflection at the sill and fade into
+        // neutral smoke toward the head. The break follows the reflected
+        // horizon as the viewer moves under the forks.
+        float shade = smoothstep(5.0, cone.y, origin.y);
+        float mirror = mix(0.32, 0.5, sky) + 0.25 * grazing + gallery * 0.095;
+        vec3 bronze = mix(vec3(1.05, 0.82, 0.58), vec3(0.88, 0.84, 0.78), sky);
+        outgoingLight *= bronze * mirror * (1.0 - 0.26 * shade);
+        diffuseColor.a = min(0.97, mix(0.61, 0.84, gallery) + 0.115 * grazing + 0.05 * shade);
         // A dark rear plane and a narrow lit return follow the taper
         // of each reflected blade all the way down to the bearing.
         vec3 underside = vec3(0.013, 0.012, 0.015) * (1.0 - 0.48 * h);

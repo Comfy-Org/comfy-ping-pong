@@ -19,9 +19,9 @@ function blade(side, radius, bearing, slope) {
     // Start with the exact inclined pin section. Spread the two
     // arrises out to a deep, nearly horizontal seat at the collector.
     const cut = mix(0.055, 0.088, t);
-    const back = mix(bearing.depth, 0.96, t);
-    const front = mix(bearing.depth, 0.75, t);
-    const point = (u, v) => [x + u * cos + v * sin, y + mix(slope, 0.31, t) * v, z + v * cos - u * sin];
+    const back = mix(bearing.depth, 0.84, t);
+    const front = mix(bearing.depth, 0.69, t);
+    const point = (u, v) => [x + u * cos + v * sin, y + mix(slope, 0.23, t) * v, z + v * cos - u * sin];
     // Two planes meet along a diagonal running from the cleft of
     // the shoe to the outside of the head. Recess the inner edge
     // more steeply, keeping the outside silhouette almost straight.
@@ -35,10 +35,10 @@ function blade(side, radius, bearing, slope) {
   // Start at the pin with a narrow spine. Unfold it into a broad
   // triangular front plane, nearly flat where it meets the fascia.
   // The back remains deep enough to bear against the inner soffit.
-  const stations = [[0, -0.94, 0, 0.68], [0.04, -0.91, 0.08, 0.89],
-    [0.19, -0.69, 0.25, 1], [0.43, -0.25, 0.34, 1],
-    [0.71, 0.34, 0.23, 1], [0.92, 0.81, 0.07, 0.97],
-    [0.985, 0.93, 0.012, 0.85], [1, 0.94, 0, 0.58]];
+  const stations = [[0, -0.94, 0, 0.61], [0.035, -0.88, 0.047, 0.86],
+    [0.19, -0.56, 0.18, 0.99], [0.43, -0.09, 0.27, 1],
+    [0.71, 0.43, 0.19, 0.97], [0.91, 0.81, 0.081, 0.87],
+    [0.973, 0.92, 0.026, 0.67], [1, 0.94, 0, 0.46]];
   const loops = stations.map(args => section(...args));
   // Share normals along each ruled face, keeping a sharp crease where
   // adjacent faces meet. The foot matches the bevel on the pin.
@@ -49,9 +49,14 @@ function blade(side, radius, bearing, slope) {
       vertices.push(...a, ...b);
       const [t, , , value] = stations[row];
       const span = Math.hypot(...a.map((v, j) => v - b[j])) / 8;
-      uv.push(-span, length * t / 8, span, length * t / 8);
+      // Keep the form boards aligned across the moving fold. A separate
+      // centred UV on each facet would fan the grain from both edges.
+      const centre = side * mix(root, tip, t);
+      if (i === 4 || i === 5) uv.push((a[0] - centre) / 4, length * t / 8,
+        (b[0] - centre) / 4, length * t / 8);
+      else uv.push(-span, length * t / 8, span, length * t / 8);
       const inside = side > 0 ? 5 : 4;
-      const light = value * (i === 0 ? 0.51 : i === 2 || i === 7 ? 0.74 : i === inside ? 0.8 : 1);
+      const light = value * (i === 0 ? 0.51 : i === 2 || i === 7 ? 0.74 : i === inside ? 0.7 : 1);
       colors.push(light, light, light, light, light, light);
       if (row) triangles.push(k - 2, k, k + 1, k - 2, k + 1, k - 1);
     }
@@ -97,9 +102,9 @@ function shoe(pin) {
   // The side wings stop short, leaving a long diagonal arris on
   // each side of the ramp instead of one pyramidal base.
   const sole = level(0.075, 1), shoulder = level(0.27, 1);
-  const knee = mirror([[0.49, 1.14, -2.57], [0.94, 1.16, -2.28],
-    [0.94, 1.21, -1.13], [0.87, 1.28, -0.97], [0.59, 1.39, -0.82],
-    [0.45, 1.44, 0.54], [0.36, 1.48, 0.6]]);
+  const knee = mirror([[0.52, 1.06, -2.62], [0.92, 1.14, -2.33],
+    [0.92, 1.25, -1.18], [0.82, 1.31, -1.04], [0.51, 1.43, -0.89],
+    [0.41, 1.54, 0.32], [0.32, 1.57, 0.39]]);
   course(level(0, 0.96), sole, 0.21, 0.38);
   course(sole, shoulder, 0.51, 0.75);
   course(shoulder, knee, 0.89, 1);
@@ -115,13 +120,13 @@ function shoe(pin) {
 export function buttress(radius, seat, soffit, step) {
   // The inclined joint sits high on the swept foot. Its outward tip
   // stays on the original plinth, leaving the clear plaza arc intact.
-  const heel = [2.38, 1.14, 1.32, 0, -1.32, 0.89, 0.055];
-  const neck = [2.44, 1.14, 1.32, 0, -1.38, 0.89, 0.055];
+  const heel = [2.67, 1.06, 1.28, 0, -1.47, 0.89, 0.055];
+  const neck = [2.72, 1.06, 1.28, 0, -1.52, 0.89, 0.055];
   const stone = [shoe(heel)];
   const joints = [casting([heel, neck], 0.055)];
   // Reuse the pin and head dimensions in the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.52, inner: seat, outer: radius + neck[4],
-    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4), halfWidth: 1.82, waist: 0.34, step };
+    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4), halfWidth: 1.46, waist: 0.21, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -134,10 +139,12 @@ export function rimPanel(radius, soffit, rim, span) {
   const h = rim - soffit;
   // A recessed joint separates the landing for the fork from the
   // tall outward-canted fascia. Close the section behind the gutter.
-  const outline = [[0.24, 0], [1.62, 0], [2.23, 0.16], [2.4, 0.26],
-    [2.4, 0.32], [2.31, 0.35], [2.31, 0.41], [2.47, 0.41],
-    [2.59, 0.53], [2.72, 0.8], [2.91, 1.12], [3.12, h - 0.11],
-    [3.12, h + 0.04], [2.93, h + 0.04], [2.59, h - 0.31], [0.24, 0.65]];
+  // The broad sloping collector turns into a thin, projected lip.
+  // Let the blade heads die into the soffit behind the lower arris.
+  const outline = [[0.24, 0], [1.62, 0], [2.03, 0.1], [2.25, 0.22],
+    [2.25, 0.3], [2.16, 0.31], [2.16, 0.39], [2.34, 0.39],
+    [2.49, 0.49], [2.72, 0.83], [3.01, h - 0.19], [3.18, h - 0.1],
+    [3.18, h + 0.04], [2.93, h + 0.04], [2.59, h - 0.31], [0.24, 0.65]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (radius + 2.1) * span - 0.051;
   const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 6, bevelEnabled: false });
@@ -151,7 +158,7 @@ export function rimPanel(radius, soffit, rim, span) {
     // Unroll the underside as well as the sloping face.
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     const value = (Math.abs(u) > length / 2 - 0.01 ? 0.91 : 1) *
-      (y < 0.31 ? 0.6 : y < 0.41 ? 0.27 : 0.83 + 0.17 * y / h);
+      (y < 0.31 ? 0.51 : y <= 0.4 ? 0.22 : y > h - 0.12 ? 1 : 0.58 + 0.25 * y / h);
     tone.push(value, value, value);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));

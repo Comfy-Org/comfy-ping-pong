@@ -1,7 +1,7 @@
 import { IcosahedronGeometry } from 'three';
 import { FRONTAGE, hedge, planting } from './materials.js';
 import { Flat } from './geometry.js';
-import { building } from './plan.js';
+import { building, plan } from './plan.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { medianIsland } from './Median.js';
@@ -968,13 +968,27 @@ export function arenaGardens(grass, shrubs, mass, shadows, street) {
 }
 
 function arenaVerge({ walks, landings }, north, south) {
-  // The bands between beds open into sawn aprons off the through
-  // walk. Keep a brick margin against each of the curved returns.
-  for (const [x, z, wall] of [[-92, -66, -84.32], [-92.4, -39.4, -84.74], [-92, -20, -84.48]]) {
-    const throat = x + 2.62;
-    landings.push({ length: wall - x - 1.2, width: 1.88, at: (t, d) => [x + 1.2 + t, z - d] });
-    walks.shape([[x, z - 1.87], [x + 1.16, z - 1.87], [throat, z - 0.94],
-      [wall, z - 0.94], [wall, z + 0.94], [throat, z + 0.94], [x + 1.16, z + 1.87], [x, z + 1.87]]);
+  // Project the three openings between the lawns back to the sawn
+  // walk. Follow the change of direction opposite the middle bay.
+  const { pts, width: pathWidth } = plan.paths.find(path => path.id === 400696218);
+  const inside = [1, 2].map(i => {
+    const { point, length } = edgeFrame(pts[i], pts[i + 1]);
+    return [point(0, pathWidth / 2), point(length, pathWidth / 2)];
+  });
+  const walkEdge = z => {
+    const [[x, a], [u, b]] = z < pts[2][1] ? inside[0] : inside[1];
+    return x + (u - x) * (z - a) / (b - a);
+  };
+  for (const [z, wall] of [[-66, -84.32], [-39.4, -84.74], [-20, -84.48]]) {
+    const length = wall - walkEdge(z);
+    // Fan the first two courses around the lawn corners. The brick
+    // margin stays the same width right up to the through sidewalk.
+    const at = (t, d) => {
+      const station = z - d * (1 + 0.84 * Math.max(0, 1 - t / 2.84) ** 2);
+      const x = walkEdge(station);
+      return [x + (wall - x) * t / length, station];
+    };
+    landings.push({ length, width: 2.12, at });
   }
   // Widen the flush apron where the through walk crosses it, then
   // draw both brick edges back in to meet the foot of the stair.
@@ -1006,11 +1020,14 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   asphalt.shape([...east, ...west.slice().reverse()]);
   // The west edge opens out into Bute. Keep the entire Brambleton
   // crosswalk and the landing of the north stairs flush.
-  // Turn the two ends of the gutter back towards the stair apron.
-  // The small splays fit between the edge stripe and the through walk.
-  const before = [[-95.18, -90.6], [-95.17, -86.64], [-95.13, -85.96], [-95, -85.53], [-94.77, north[1]]];
-  const after = [[-94.77, south[1]], [-95, -80.72], [-95.13, -80.29], [-95.17, -79.61],
-    [-95.14, -49.93], [-95.14, -20.39], ...east];
+  // Tangent quarter turns from the long gutter into the two sides
+  // of the stair cut. Keep the full landing open at road level.
+  const cornerReturn = (z, sign) => Array.from({ length: 9 }, (_, i) => {
+    const a = Math.PI * i / 16;
+    return [-94.17 - Math.cos(a), z + sign * 1.33 * (1 - Math.sin(a))];
+  });
+  const before = [[-95.18, -90.6], ...cornerReturn(north[1], -1)];
+  const after = [...cornerReturn(south[1], 1).reverse(), [-95.14, -49.93], [-95.14, -20.39], ...east];
   const rim = [...before, ...after];
   // Follow the curb splays to both corners of the stair apron.
   // Extend the asphalt behind the channel to meet the road ribbon.
@@ -1024,7 +1041,12 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   // Use the same cut granite on both sidewalks down to the Bute
   // returns. Only the stair landing interrupts the raised edge.
   for (const [line, side] of [[court, -1], [before, 1], [after, 1]]) {
-    const stations = line.map(([x, z]) => d => [x + side * d, z]);
+    const stations = line.map(([x, z], i) => {
+      if (side < 0 || z > south[1] + 1.34) return d => [x + side * d, z];
+      const [a, b] = line[Math.max(0, i - 1)], [u, v] = line[Math.min(i + 1, line.length - 1)];
+      const span = Math.hypot(v - b, u - a);
+      return d => [x + side * d * (v - b) / span, z - side * d * (u - a) / span];
+    });
     sidewalkCurb(mass, stations, 0.32, line === after, line === before);
     avenues.borders.push({ stations, width: 0.32 });
   }

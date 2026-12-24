@@ -104,9 +104,9 @@ export function buildScopeArena(footprint, shadows) {
   // inside the panel profile so it only shows in the radial joints.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
   sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.55, SOFFIT + 0.04],
-    [R + 2.18, SOFFIT + 0.25], [R + 2.77, RIM_Y]]);
-  sweep(edges, [[R + 2.93, RIM_Y], [R + 3.19, RIM_Y + 0.02],
-    [R + 3.19, RIM_Y + 0.085], [R + 2.9, RIM_Y + 0.085], [R + 2.85, RIM_Y]]);
+    [R + 2.08, SOFFIT + 0.25], [R + 2.08, SOFFIT + 0.42], [R + 2.77, RIM_Y]]);
+  sweep(edges, [[R + 2.93, RIM_Y], [R + 3.28, RIM_Y + 0.02],
+    [R + 3.28, RIM_Y + 0.074], [R + 2.9, RIM_Y + 0.074], [R + 2.85, RIM_Y]]);
   // Carry the inner face of the lip into the shadowed gutter, then
   // under the last roll of the shell. Nothing bridges the channel.
   sweep(trim, [[R + 2.94, RIM_Y + 0.05], [R + 2.64, RIM_Y - 0.27],

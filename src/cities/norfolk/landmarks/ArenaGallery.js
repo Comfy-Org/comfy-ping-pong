@@ -56,19 +56,22 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
   course(decks, 4.58, GALLERY - 0.52, 0.52);
   // The drum is glazed in pairs. Return the deep jambs to the
   // bearing above, with the metal cover centred over each door post.
-  const recess = 0.55;
-  const transom = GALLERY + 0.64 * (height - GALLERY);
+  const recess = 0.41;
+  const transom = GALLERY + 0.555 * (height - GALLERY);
   const profile = (parts, section) => {
     const outline = section.map(([depth, y]) => new THREE.Vector2(radius - depth, y));
     parts.add(new THREE.LatheGeometry(outline, bays * PANES), cx, 0, cz);
   };
   // Flared head beam and shadow gap under the concrete collector.
   profile(fins, [[1.04, height - 0.46], [0.34, height - 0.46],
-    [-0.19, height - 0.23], [-0.19, height], [1.04, height]]);
+    [-0.21, height - 0.27], [-0.45, height - 0.21],
+    [-0.45, height - 0.13], [-0.22, height], [1.04, height]]);
   // Keep the high rail in the glazing pocket. The projecting
   // covers of the vertical mullions run unbroken past the joint.
-  profile(fins, [[0.68, transom - 0.064], [0.32, transom - 0.064],
-    [0.32, transom + 0.064], [0.68, transom + 0.064]]);
+  profile(fins, [[0.56, transom - 0.043], [0.305, transom - 0.043],
+    [0.305, transom + 0.043], [0.56, transom + 0.043]]);
+  profile(frames, [[0.304, transom + 0.011], [0.291, transom + 0.038],
+    [0.4, transom + 0.052]]);
 
   // Fold the gallery edge back to the pane on both storeys. The
   // recessed spandrel runs between separate projecting cover plates.
@@ -81,11 +84,29 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
   course(fins, -0.075, GALLERY - 0.44, 0.33, true);
   profile(frames, [[-0.255, GALLERY - 0.08], [-0.31, GALLERY - 0.048],
     [-0.31, GALLERY + 0.016], [-0.21, GALLERY + 0.05]]);
+  // Fold the bronze face of the sill back under the upper glass. The
+  // two narrow lips catch the sky above the recessed shadow band.
+  profile(frames, [[-0.08, GALLERY - 0.46], [-0.135, GALLERY - 0.39],
+    [-0.135, GALLERY - 0.14], [-0.08, GALLERY - 0.09]]);
   // Handrail, floor trim and indirect lighting behind the glazing.
   course(metal, 1.18, GALLERY + 1.07, 0.08, true);
   course(frames, 1.18, GALLERY + 0.18, 0.08, true);
   course(light, 1.63, GALLERY - 0.54, 0.075, true);
   course(light, 9.14, spring - 0.1, 0.09, true);
+
+  // Deep blade mullions with a narrow folded nose. The short blades sit
+  // between the paired lights and finish inside the gallery sill.
+  const bladeHead = height - 0.17;
+  function blade(width, reach, bottom) {
+    const w = width / 2;
+    const section = [[-w, -0.54], [w, -0.54], [w, reach - 0.12],
+      [w * 0.47, reach], [-w * 0.47, reach], [-w, reach - 0.12]];
+    const outline = new THREE.Shape(section.map(([x, z]) => new THREE.Vector2(x, -z)));
+    return new THREE.ExtrudeGeometry(outline, { depth: bladeHead - bottom, bevelEnabled: false })
+      .rotateX(-Math.PI / 2).translate(0, bottom, 0);
+  }
+  const major = blade(0.136, 0.36, GALLERY - 0.62);
+  const minor = blade(0.082, -0.025, GALLERY);
 
   const floor = [[4.61, -0.52], [1.66, -0.52], [1.66, 0], [4.61, 0]]
     .map(([depth, dy]) => new THREE.Vector2(radius - depth, GALLERY + dy));
@@ -93,41 +114,48 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     const axis = i * step, turn = Math.PI / 2 - axis;
     const entry = i % 6 === 4;
     const start = axis - step / 2;
+    // A flush stone sill follows the glazing all the way between entry
+    // fans. Align the radial joints with the actual mullion positions.
+    if (!entry) {
+      const edge = (j, d) => {
+        const [x, , z] = at(start + j * arc, -d, 0);
+        return [x, z];
+      };
+      const run = d => Array.from({ length: PANES + 1 }, (_, j) => edge(j, d));
+      apron.shape([...run(0), ...run(0.63).reverse()]);
+      joints.ribbon(run(0.57), 0.04, false);
+      for (let j = 0; j < PANES; j++) {
+        joints.ribbon([edge(j, 0.14), edge(j, 0.63)], 0.022, false);
+      }
+    }
     // Set the lower wall behind the slab edge, bringing the last
     // light back out to each entrance. Keep the gallery continuous.
     const jamb = j => {
       const atDoor = (i % 6 === 3 && j === PANES) || (i % 6 === 5 && j === 0);
-      return atDoor ? 0.29 : 0.92;
+      return atDoor ? 0.29 : 0.74;
     };
     for (let j = 0; j < PANES; j++) {
       const a = start + j * arc;
-      const tint = 0.98 + 0.06 * Math.cos(13 * i + 5 * j);
+      const tint = 0.94 + 0.052 * Math.cos(13 * i + 5 * j);
       const primary = j % 2 === 0;
       // Two flat lights meet at a narrow intermediate bar. Use the
       // same endpoints on either side of the joint around the curve.
-      const left = primary ? recess : recess - 0.026;
-      const right = primary ? recess - 0.026 : recess;
+      const left = primary ? recess : recess - 0.018;
+      const right = primary ? recess - 0.018 : recess;
       pane(a, left, right, GALLERY, transom, tint);
       pane(a, left, right, transom, height - 0.4, tint);
+      const [x, , z] = at(a, 0, 0);
+      fins.add((primary ? major : minor).clone(), x, 0, z, Math.PI / 2 - a);
       if (primary) {
-        const [x, , z] = at(a, 0, 0);
-        const yaw = Math.PI / 2 - a;
-        fins.pier(x, z, yaw, [
-          [GALLERY - 0.62, 0.174, 0.98, 0, -0.18],
-          [GALLERY, 0.174, 0.98, 0, -0.18],
-          [height - 0.52, 0.14, 0.98, 0, -0.18],
-          [height, 0.16, 0.68, 0, -0.25],
-        ]);
-        // Narrow bronze caps stand off the deep paired jambs.
-        // Return them under the flared head at the top of the drum.
-        box(metal, a, -0.32, GALLERY - 0.62, 0.115, height - GALLERY + 0.1, 0.046);
+        box(frames, a, -0.365, GALLERY - 0.62, 0.073, bladeHead - (GALLERY - 0.62), 0.024);
+        box(metal, a, -0.384, GALLERY - 0.61, 0.063, 0.66, 0.02);
       } else {
-        box(fins, a, left, GALLERY, 0.058, height - GALLERY - 0.4, 0.22);
+        box(frames, a, 0.018, GALLERY, 0.042, bladeHead - GALLERY, 0.017);
       }
       box(frames, a, 1.18, GALLERY, 0.075, 1.07, 0.075);
       if (!entry) {
         pane(a, jamb(j), jamb(j + 1), 0.2, GALLERY - 0.59, tint * 0.68, true);
-        const depth = primary ? 0.43 : 0.21;
+        const depth = primary ? 0.56 : 0.32;
         box(fins, a, jamb(j), 0, primary ? 0.16 : 0.078, GALLERY - 0.6, depth);
         if (primary) box(frames, a, jamb(j) - depth / 2, 0.04, 0.098, GALLERY - 0.66, 0.046);
       }
