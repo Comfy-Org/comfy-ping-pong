@@ -16,10 +16,12 @@ export const saintPaulsCuts = new Map([
   [1477357006, [7.43, 15.05]],
 ]);
 
+const sillFront = -0.208, sillHalf = 1.58;
+
 // Two ramps share each of the tight corners flanking the south
 // boulevard crossing. Both run from the kerb towards the shared joint.
-// Intersect their axes, then cut both brick borders on the bisector.
-function joinRamps(a, b) {
+// Order them with the left edge of a facing the right edge of b.
+function joinRamps(a, b, roadway, mass, shadows) {
   if (!a || !b) return;
   const [x, z] = a.at(0, 0), [u, v] = b.at(0, 0);
   const angle = b.turn - a.turn;
@@ -28,6 +30,30 @@ function joinRamps(a, b) {
   b.length = project(a.turn);
   a.endCut = 1 / Math.tan(angle / 2);
   b.endCut = -a.endCut;
+
+  // From the end of one sill to the next, turn a fan of flush stones
+  // around the mitre of the brick walks. Trim the square gutter and
+  // grass beyond the curve, without extending the paint over the turn.
+  const edge = sillHalf;
+  const pivot = a.at(a.length + edge * a.endCut, edge);
+  const left = a.at(sillFront, edge), right = b.at(sillFront, -edge);
+  roadway.shape([a.at(0, edge), a.at(-2.5, edge), b.at(-2.5, -edge), b.at(0, -edge)]);
+  const count = Math.round(Math.hypot(left[0] - right[0], left[1] - right[1]) / 0.38);
+  // A quadratic arc with its control point opposite the pivot.
+  const point = (t, depth) => pivot.map((p, i) => p + (1 - depth) *
+    ((1 - t * t) * (left[i] - p) + t * (2 - t) * (right[i] - p)));
+  const arc = depth => Array.from({ length: count + 1 }, (_, i) => point(i / count, depth));
+  mass.block([...arc(0), pivot], { top: 0.003, tone: FRONTAGE.recess, roof: FRONTAGE.recess, edges: false });
+  mass.block([...arc(0.25), pivot], { base: 0.003, top: 0.007, tone: FRONTAGE.cornice,
+    roof: FRONTAGE.roofs[2], edges: false });
+  for (let i = 0; i < count; i++) {
+    const stone = d => {
+      const l = (i + 2 * d) / count, r = (i + 1 - 2 * d) / count;
+      return [point(l, d), point(r, d), point(r, 0.25 - d), point(l, 0.25 - d)];
+    };
+    mass.loft(stone(0.005), stone(0.014), 0.003, 0.007, FRONTAGE.precast, { cap: true });
+    stoneShade(shadows, stone, 0.065, 0.44);
+  }
 }
 
 // Terminate both rails at the outer faces of the first and last
@@ -120,11 +146,29 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
       plates.push([...inset(0.44, 0), turn]);
       mass.block(frame(0.093, 0.787, 1.059), { holes: [frame(0.13, 0.75, 1.02).reverse()],
         top: 0.008, tone: FRONTAGE.bronze, roof: FRONTAGE.recess, edges: false });
-      // Five flush gutter stones, with the middle three keyed to the
-      // joints in the warning panels. Leave a strip of bare asphalt
-      // between the bevel and the first painted bar.
-      function header(front, back, tone, wings = false) {
-        const edge = wings ? 1.58 : 1.059;
+      // Slot the two end stones along the gutter. Recess the casting
+      // inside a continuous stone rim, with the dark bed visible between
+      // the ribs. Even the high edges stay level with the sill.
+      function weep(front, back, half, centre) {
+        const seat = d => frame(front + 0.033 + d, back - 0.033 - d, 0.216 - d, centre);
+        mass.block(frame(front + 0.009, back - 0.009, half - 0.009, centre), {
+          holes: [seat(0).reverse()], base: 0.003, top: 0.007,
+          tone: FRONTAGE.roofs[1], roof: FRONTAGE.cornice, edges: false });
+        mass.block(seat(0.004), { holes: [seat(0.024).reverse()], base: 0.003, top: 0.007,
+          tone: FRONTAGE.tires, roof: FRONTAGE.slate, edges: false });
+        shadows.patch(0, STREET, 0, 0, [[seat(0.043), 0.35], [seat(0.024), 0.82],
+          [seat(0), 0]], 0.004);
+        for (let i = -4; i <= 4; i++) {
+          const rib = w => frame(front + 0.057, back - 0.057, w, centre + i * 0.04);
+          mass.loft(rib(0.015), rib(0.012), 0.003, 0.007, FRONTAGE.windows[1], { cap: true });
+        }
+      }
+
+      // Key the three centre stones to the joints in the warning panels.
+      // Along the heel, cut two continuous grooves across all three,
+      // with the same recessed bed under the cuts and the end joints.
+      function header(front, back, tone, { wings = false, courses = 1 } = {}) {
+        const edge = wings ? sillHalf : 1.059;
         const bed = d => frame(front + d, back - d, edge - d);
         mass.block(bed(0), { top: 0.003, tone: FRONTAGE.recess, roof: FRONTAGE.recess, edges: false });
         stoneShade(shadows, bed, 0.051, 0.44);
@@ -132,14 +176,22 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
           [-edge, -0.3385, 0.3385, edge];
         for (let j = 1; j < joints.length; j++) {
           const left = joints[j - 1], right = joints[j];
-          const stone = d => frame(front + d, back - d, (right - left) / 2 - d, (left + right) / 2);
-          mass.loft(stone(0.004), stone(0.014), 0.003, 0.007,
-            wings && (j === 1 || j === joints.length - 1) ? FRONTAGE.cornice : tone, { cap: true });
+          const centre = (left + right) / 2, half = (right - left) / 2;
+          if (wings && (j === 1 || j === joints.length - 1)) {
+            weep(front, back, half, centre);
+            continue;
+          }
+          const pitch = (back - front) / courses;
+          for (let k = 0; k < courses; k++) {
+            const stone = d => frame(front + k * pitch + (k ? d / 2 : d),
+              front + (k + 1) * pitch - (k + 1 < courses ? d / 2 : d), half - d, centre);
+            mass.loft(stone(0.004), stone(0.014), 0.003, 0.007, tone, { cap: true });
+          }
         }
       }
-      header(-0.208, 0.015, FRONTAGE.roofs[2], true);
+      header(sillFront, 0.015, FRONTAGE.roofs[2], { wings: true });
       header(0.022, 0.092, FRONTAGE.lintel);
-      header(0.795, 1.002, FRONTAGE.precast);
+      header(0.795, 1.002, FRONTAGE.precast, { courses: 3 });
 
       // A mitred heel turns each cheek into the brick border. Drop the
       // heel towards the walk and keep both pieces flush on shared corners.
@@ -229,8 +281,8 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     inletSeat(drains.at(-1), roadway, mass, shadows);
   }
   const south = ramps.get(1324742398);
-  joinRamps(ramps.get(1478676483)?.last, south?.first);
-  joinRamps(ramps.get(1324742400)?.last, south?.last);
+  joinRamps(ramps.get(1478676483)?.last, south?.first, roadway, mass, shadows);
+  joinRamps(south?.last, ramps.get(1324742400)?.last, roadway, mass, shadows);
   for (const { first, last, landing, start, end } of ramps.values()) {
     landing(start, 1, -Math.sign(first.endCut || 0));
     landing(end, -1, Math.sign(last.endCut || 0));
