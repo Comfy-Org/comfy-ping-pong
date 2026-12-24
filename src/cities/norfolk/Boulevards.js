@@ -418,7 +418,9 @@ export function boulevards(plan, plaza) {
         x > WALK.minX + 8 && x < WALK.maxX - 8 && z > WALK.minZ + 8 && z < WALK.maxZ - 8) {
       const fits = radius => !paths.some(p => near(p, x, z, radius + 0.04));
       const radius = fits(0.94) ? 0.94 : fits(0.57) ? 0.57 : 0.34;
-      tree.boulevard = { turn: Math.atan2(-segment.v, segment.u), radius };
+      // A clipped brick course fits only in the broad verges. Its
+      // farthest corner stays inside the existing road clearance.
+      tree.boulevard = { turn: Math.atan2(-segment.v, segment.u), radius, apron: radius > 0.6 && fits(1.34) };
       tree.clearance = 3.92;
       if (radius > 0.34) tree.guardRadius = 0.33;
     }

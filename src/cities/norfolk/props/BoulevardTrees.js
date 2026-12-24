@@ -7,14 +7,26 @@ import { treeRow } from './TreeRow.js';
 // laterals up the stem so the sky shows through between the forks.
 function boulevardTree(limb, cluster, underBranch) {
   limb(14, [[0, 0, 0, 0.183], [0, 0.11, 0, 0.175], [-0.009, 0.32, 0.014, 0.148], [0.014, 0.56, 0, 0.142],
-    [-0.012, 1.26, 0.021, 0.139], [0.026, 2.16, 0, 0.128], [0, 2.92, 0, 0.124], [0, 3.18, 0, 0.146],
+    [-0.012, 1.26, 0.021, 0.139], [-0.022, 1.54, 0.025, 0.153], [0.008, 1.77, 0.012, 0.135],
+    [0.026, 2.16, 0, 0.128], [0.009, 2.38, -0.016, 0.142], [0.031, 2.65, -0.016, 0.123],
+    [0, 2.92, 0, 0.124], [0, 3.18, 0, 0.146],
     [0, 4.12, 0, 0.112], [-0.21, 5.24, 0.15, 0.068], [0.32, 6.86, 0.04, 0.028]]);
   // Follow the flutes into staggered root shoulders. The toes die
   // into the dark bed inside even the small crossing collars.
   for (let i = 0; i < 5; i++) {
     const height = 0.44 + 0.15 * Math.cos(i * 2.4);
-    limb(5, [[0.189, 0.003, 0, 0.012], [0.154, 0.15, 0, 0.041],
-      [0.11, height, 0.024, 0.032]], i * Math.PI * 0.4);
+    limb(5, [[0.15, -0.026, 0, 0.031], [0.146, 0.085, 0, 0.038],
+      [0.133, 0.21, 0.009, 0.042], [0.092, height, 0.024, 0.032]], i * Math.PI * 0.4);
+  }
+  // Raised lips of old pruning cuts taper back into the leader. The
+  // instance rotation puts them on different sides along the walk.
+  for (const [x, y, side] of [[-0.022, 1.54, -1], [0.009, 2.38, 1]]) {
+    for (const sign of [-1, 1]) {
+      const point = (r, h, w, size) => [x + side * r, y + h, sign * w - 0.022 * side, size];
+      limb(6, [point(0.07, -0.32, 0, 0.032), point(0.136, -0.12, 0.028, 0.044),
+        point(0.134, 0.024, 0.052, 0.026), point(0.143, 0.138, 0.032, 0.026),
+        point(0.045, 0.23, 0, 0.019)]);
+    }
   }
   for (let i = 0; i < 5; i++) {
     const a = i * 2.4, y = 3.18 + i * 0.21;
@@ -45,6 +57,14 @@ function boulevardTree(limb, cluster, underBranch) {
       cluster(...outer, 0.47, 0.34, a, true);
       underBranch(a, low[0], low[2], outer[0], outer[2]);
     }
+    // Stagger fine drooping tips in the gaps below the outer sprays.
+    // Their lowest leaves stay above the original underside of the crown.
+    const shoot = [reach - 0.32, h - 0.24, 0.11];
+    const tail = [reach + 0.19, h - 0.39, -0.32];
+    limb(4, [[...fork, 0.024], [...shoot, 0.018], [...tail, 0.008]], a);
+    limb(3, [[...shoot, 0.016], [reach - 0.16, h - 0.36, -0.46, 0.008]], a);
+    cluster(...tail, 0.32, 0.18, a, true);
+    cluster(reach - 0.16, h - 0.34, -0.42, 0.29, 0.21, a, true);
     cluster(r, h + 0.83, 0.18, 1.27, 1.28, a);
     cluster(1.42, y + 2.39, -0.76, 1.19, 1.16, a);
     cluster(1.84, y + 2.02, -1.53, 0.89, 0.73, a, true);
@@ -131,6 +151,14 @@ function treeWell(radius) {
     profile([[0.239, 0.105], [0.239, 0.01]], slate);
     for (let i = 0; i < 8; i++) {
       const a = i * Math.PI / 4;
+      // A tapered shoe seats each upright in the sill, with the outer
+      // face and fixing both inside the existing guard clearance.
+      parts.push([new THREE.CylinderGeometry(0.047, 0.066, 0.064, 8, 1, true)
+        .translate(0, 0.133, 0.258).rotateY(a), windows[3]]);
+      parts.push([new THREE.CylinderGeometry(0.046, 0.052, 0.018, 8)
+        .translate(0, 0.166, 0.258).rotateY(a), brass]);
+      parts.push([new THREE.CylinderGeometry(0.016, 0.021, 0.018, 6).rotateX(Math.PI / 2)
+        .translate(0, 0.129, 0.314).rotateY(a), bronze]);
       const g = new THREE.BoxGeometry(1, 1, 0.038, 1, 3, 1);
       const p = g.attributes.position;
       for (let j = 0; j < p.count; j++) {
@@ -178,7 +206,8 @@ function treeWell(radius) {
     for (const y of [0.26, 0.76]) {
       profile([[0.28, y], [0.28, y + 0.035], [0.265, y + 0.048], [0.23, y + 0.048], [0.23, y]], slate);
     }
-    profile([[0.29, 0.945], [0.319, 0.979], [0.319, 1.026]], slate);
+    // Close the underside of the rolled rail over the flared posts.
+    profile([[0.239, 0.945], [0.29, 0.945], [0.319, 0.979], [0.319, 1.026]], slate);
     profile([[0.32, 0.993], [0.32, 1.013]], brass);
     profile([[0.319, 1.026], [0.298, 1.048], [0.251, 1.048]], windows[3]);
     profile([[0.251, 1.048], [0.239, 1.022], [0.239, 0.945]], slate);
@@ -203,21 +232,77 @@ const guardShade = [
   [contour(0.309, 0), 0.69], [contour(0.348, 0.047), 0.32], [contour(0.425, 0.064), 0],
 ];
 
+// Clipped square header course around the large round wells. Project
+// each joint onto the circle so the keys line up with the iron ribs.
+function apronEdge(angle) {
+  const x = Math.cos(angle), z = Math.sin(angle);
+  const a = Math.abs(x), b = Math.abs(z);
+  const r = Math.min(1.1 / Math.max(a, b), 1.8 / (a + b));
+  return [x * r, z * r];
+}
+
+const corner = Math.atan2(0.7, 1.1);
+const outline = Array.from({ length: 8 }, (_, i) =>
+  apronEdge(Math.floor(i / 2) * Math.PI / 2 + (i % 2 ? corner : -corner)));
+const edge = scale => outline.map(([u, v]) => [u * scale, v * scale]);
+const apronShade = [[edge(0.98), 0.27], [outline, 0.23], [edge(1.055), 0]];
+
+function brickApron() {
+  // One shallow bed shows through the joints beneath all the headers.
+  const bed = new THREE.ShapeGeometry(new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x, -z))));
+  const parts = [[bed.rotateX(-Math.PI / 2).translate(0, 0.004, 0), slate]];
+  // Split each quadrant at the actual chamfer corners, then fill the
+  // long and short sides with tapered headers and a pale centre key.
+  for (let i = 0; i < 8; i++) {
+    const half = i % 2 ? Math.PI / 4 - corner : corner;
+    const count = i % 2 ? 5 : 11;
+    const start = i * Math.PI / 4 - half, step = 2 * half / count;
+    for (let j = 0; j < count; j++) {
+      const key = j === (count - 1) / 2;
+      const tone = key ? (i % 2 ? precast : FRONTAGE.lintel) : FRONTAGE.brick[(j + i) % 3];
+      const a = start + step * j, gap = 0.005;
+      const g = new THREE.PlaneGeometry(1, 1, 1, 2);
+      const p = g.attributes.position;
+      for (const [side, angle] of [[0, a + step - gap], [1, a + gap]]) {
+        const [x, z] = apronEdge(angle);
+        const r = Math.hypot(x, z);
+        p.setXYZ(side, x * 0.938 / r, 0.013, z * 0.938 / r);
+        p.setXYZ(side + 2, x * (1 - 0.021 / r), 0.013, z * (1 - 0.021 / r));
+        p.setXYZ(side + 4, x, 0.004, z);
+      }
+      g.computeVertexNormals();
+      parts.push([g, tone]);
+    }
+  }
+  return casting(parts);
+}
+
 export function boulevardTrees(sites, groundAt, shadows) {
   const meshes = treeRow(sites, groundAt, shadows, 'Saint Pauls', boulevardTree);
-  const batches = new Map();
-  for (const { at: [x, z], boulevard: { turn, radius } } of sites) {
+  const batches = new Map(), aprons = [];
+  for (const { at: [x, z], boulevard: { turn, radius, apron } } of sites) {
     const y = groundAt(x, z);
     if (!batches.has(radius)) batches.set(radius, []);
-    batches.get(radius).push(new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z));
+    const matrix = new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z);
+    batches.get(radius).push(matrix);
+    if (apron) {
+      aprons.push(matrix);
+      shadows.patch(x, y, z, turn, apronShade, 0.006);
+    }
     // Keep the grate visible through the canopy shadow. A narrow
     // contact line follows the rim and fades onto the paving.
-    shadows.disc(x, y, z, radius - 0.014, 0.095, 0.46, 32, 0.01);
+    shadows.disc(x, y, z, radius - 0.014, 0.095, 0.46, 32, apron ? 0.015 : 0.01);
     if (radius > 0.34) {
       shadows.patch(x, y, z, turn, guardShade, 0.031);
       // The guard cuts more light on the east side of the well.
       shadows.disc(x + 0.154, y, z + 0.041, 0.184, 0.31, 0.24, 16, 0.032);
     } else shadows.disc(x, y, z, 0.19, 0.085, 0.55, 16, 0.031);
+  }
+  if (aprons.length) {
+    const mesh = new THREE.InstancedMesh(brickApron(), walkMetal(), aprons.length);
+    aprons.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
+    mesh.name = 'Saint Pauls tree well borders';
+    meshes.push(mesh);
   }
   for (const [radius, matrices] of batches) {
     const mesh = new THREE.InstancedMesh(treeWell(radius), walkMetal(), matrices.length);
