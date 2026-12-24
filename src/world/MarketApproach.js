@@ -1,5 +1,5 @@
 import { buildCourtPlaza, buildPlayingSurfaces } from './BoccePlaza.js';
-import { buildEmbarcaderoApproach, northRoadJoin } from './EmbarcaderoApproach.js';
+import { buildEmbarcaderoApproach, northRoadJoin, outsidePlaza } from './EmbarcaderoApproach.js';
 import { allowBasinPlaza, basinTerrainCut, buildBasinPlaza, inBasinPlaza } from './EmbarcaderoBasin.js';
 import { postalLobbyZone } from './RinconPostalLobby.js';
 import { allowAnnexLandings, buildAnnexLandings } from './RinconAnnex.js';
@@ -314,13 +314,14 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   ground.floor(concrete,[[-310,-218.8],[-416.1,-237.4],[-522.6,-255.8],[-540,-258.8],[-540,-100],[-435,-80],[-435,8],[-310,8]],-.18);
   ground.floor(concrete,[[-530,-256],[-695,-282.5],[-701,-230],[-535,-191]],-.17);
   batch.cutPlanes(basinTerrainCut);
-  buildEmbarcaderoApproach(batch,ground,solid,roads,tracks,{asphalt,concrete,paving,white});
+  const plazaEdge=buildEmbarcaderoApproach(batch,ground,solid,roads,tracks,{asphalt,concrete,paving,white});
   for(const [i,path] of roads.entries()){
     const segment=i===0 ? path.filter(([x])=>x<=northRoadJoin) : path;
     ground.strip(asphalt,segment,i<2 ? 10.8 : 8.4,-.081);
   }
   for(const path of [...tracks,...junctionTracks]) {
-    ground.strip(roadbed,path,3.15,-.075);
+    const beds=path===tracks[0] || path===tracks[1] ? outsidePlaza(path) : [path];
+    for(const bed of beds)ground.strip(roadbed,bed,3.15,-.075);
     for(const side of [-.7175,.7175]) {
       const center=offsetPath(path,side);
       batch.strip(groove,center,.14,-.05);
@@ -365,7 +366,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   buildSteuartJunction(batch,wall,solid,parent,[tracks[2].slice(-7),tracks[3].slice(-6),...junctionTracks]);
   paintCrossing(batch,white,crossing.at(-3),[-311.5,-158.4]);
   buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass);
-  buildHarryBridgesPlaza(batch,ground,wall,solid,parent);
+  buildHarryBridgesPlaza(batch,ground,wall,solid,parent,plazaEdge);
   buildBocceTerrace(parent,ground,wall,solid,lawn,courts,courtWalkway);
   const brick=buildBasinPlaza(batch,ground,wall,solid,parent);
   buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white},tracks[2],tracks[3]);

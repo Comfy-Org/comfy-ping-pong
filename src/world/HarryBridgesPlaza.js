@@ -75,9 +75,26 @@ const origin=[-418.74,-180.19],angle=.174;
 const cs=Math.cos(angle),sn=Math.sin(angle);
 const station=([x,z])=>(x-origin[0])*cs+(z-origin[1])*sn;
 const across=([x,z])=>(z-origin[1])*cs-(x-origin[0])*sn;
-const posts=[1,7,13,19];
-// Shared section for the shelter roof and its projection on the paving.
-const shelterArc=(t,r)=>[2.61+(.83+r)*Math.cos(t),(1.27+r)*Math.sin(t)];
+// The fifth survey vertex is on a short end. Centre both roofs on
+// the four corners, with the high eave facing the tracks on each side.
+const shelters=platforms.map((ring,i)=>({
+  centre:center([ring[0],ring[1],ring[2],ring[4]]), facing:i ? 1 : -1,
+}));
+const posts=[-9,-6,-3,0,3,6,9];
+const halfRoof=11.1, slices=20;
+const bays=Array.from({length:22},(_,i)=>halfRoof*(2*i/21-1));
+// Both shelters narrow at the crossing. In the view from Steuart Tower
+// the rear edge sweeps towards the track over the last three panels.
+// Roof length, rise and overhang estimated against the platform outlines.
+const taper=(u,facing)=>THREE.MathUtils.smoothstep(u*facing,5.3,8.3);
+const columnOffset=(u,facing)=>-.38+1.05*taper(u,facing);
+function canopy(u,t,facing){
+  const s=Math.sin(t),c=Math.cos(t);
+  const narrow=taper(u,facing)*(1-s)*.5;
+  const tip=Math.max(0,Math.abs(u)-9)/(halfRoof-9);
+  return [u-Math.sign(u)*tip*1.54*(1-c),
+    3.21+.91*c+.47*s+.76*narrow,facing*(.34+1.96*s+1.90*narrow)];
+}
 
 // BrokenSphere, Embarcadero from Steuart Tower 1, shows three bench
 // pairs south of the shelter. Fit the row to the granite bands and the
@@ -347,30 +364,30 @@ function pavingShade(){
     ctx.fillRect(-8.6-1.82,10.9-1.82,3.64,3.64);
     ctx.restore();
   }
-  for(const ring of platforms){
-    const p=center(ring);
+  for(const {centre,facing} of shelters){
     ctx.save();
-    ctx.translate((station(p)+56)*scale,(17-across(p))*scale);
+    ctx.translate((station(centre)+56)*scale,(17-across(centre))*scale);
     ctx.scale(scale,scale);
-    // Project the curved shelter from the actual eaves and crown.
-    // The high point throws a longer shadow than the ends of the ribs.
     ctx.fillStyle='#999900';
     ctx.beginPath();
-    for(const end of [-10,10]){
-      for(let i=0;i<=16;i++){
-        const t=end/10*(i/16-.5)*Math.PI;
-        const [y,d]=shelterArc(t,.08),h=y-.15;
-        ctx.lineTo(end-.52*h,.66*h-d);
-      }
+    const project=(x,t)=>{
+      const [u,y,d]=canopy(x,t,facing),h=y-.15;
+      ctx.lineTo(u-.52*h,.66*h-d);
+    };
+    for(const end of [-1,1]){
+      for(let i=0;i<=slices;i++)project(end*halfRoof,end*(i/slices-.5)*Math.PI);
+      for(const u of bays)project(-end*u,end*Math.PI/2);
     }
     ctx.closePath();ctx.fill();
     for(const u of posts){
-      ctx.beginPath();ctx.moveTo(u-10,0);ctx.lineTo(u-11.6,2);
-      ctx.lineWidth=.15;ctx.strokeStyle='#999900';ctx.stroke();
-      const contact=ctx.createRadialGradient(u-10,0,.08,u-10,0,.46);
+      ctx.save();
+      ctx.translate(0,-facing*columnOffset(u,facing));
+      ctx.beginPath();ctx.moveTo(u,0);ctx.lineTo(u-1.8,2.3);
+      ctx.lineWidth=.25;ctx.strokeStyle='#999900';ctx.stroke();
+      const contact=ctx.createRadialGradient(u,0,.17,u,0,.55);
       contact.addColorStop(0,'#ffff00');contact.addColorStop(1,'#000');
-      ctx.fillStyle=contact;ctx.fillRect(u-10.5,-.5,1,1);
-      ctx.fillStyle='#ffff00';ctx.fillRect(u-10.09,-.105,.18,.21);
+      ctx.fillStyle=contact;ctx.fillRect(u-.55,-.55,1.1,1.1);
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -437,7 +454,7 @@ function curbCourses(batch,wall,m){
       const u=stops[j-1],v=stops[j];
       const [x,,z]=f.point((u+v)/2,0,0);
       if(ramps.some(([l,r,lo,hi])=>x>=l && x<=r && z>=lo && z<=hi))continue;
-      if(x>=-403.7 && x<=-366.6 && z< -179.7)continue;
+      if(i===2 || i===3)continue;
       f.panel(m.joint,u,v,-.17,.05,.003);
       const start=u===0 ? mitres[i] : 0;
       const end=v===f.length ? -mitres[(i+1)%edges.length] : 0;
@@ -641,37 +658,98 @@ function platformCourses(batch,wall,ring,rim,joint){
   }
 }
 
-// Alternating bays above the platforms. The pale soffit follows the ribs,
-// while the thin folded eaves hide the ends of the darker outer sheets.
-function shelter(batch,w,m) {
-  const arc=(u,t,r)=>w.point(u,...shelterArc(t,r));
-  const span=(mat,u,v,r,s,a,b)=>batch.quad(mat,arc(u,a,r),arc(v,a,s),arc(v,b,s),arc(u,b,r));
-  for(let j=0;j<16;j++) {
-    const a=(j/16-.5)*Math.PI, b=a+Math.PI/16;
-    span(m.soffit,0,20,0,0,a,b);
-    for(let i=0;i<10;i++)span(i%2?m.flute:m.metal,i*2,i*2+2,.08,.08,a,b);
-    // The structural ribs land on the posts. Intermediate ribs subdivide
-    // the three main spans, and the two end ribs close the roof section.
-    for(const station of [0,1,3,5,7,9,11,13,15,17,19,20]) {
-      const half=posts.includes(station) ? .085 : .046;
-      const u=Math.max(0,station-half),v=Math.min(20,station+half);
-      span(m.flute,u,v,-.102,-.102,a,b);
-      span(m.flute,u,u,-.102,u===0 ? .08 : 0,a,b);
-      span(m.flute,v,v,-.102,v===20 ? .08 : 0,a,b);
+// A pair of mirrored shells. The ends curl around in plan, while the
+// intermediate ribs run straight across the underside at fixed stations.
+function shelter(batch,w,m,facing){
+  const point=(u,t,h)=>{
+    const [x,y,d]=canopy(u,t,facing);
+    return w.point(x,y+h,d);
+  };
+  for(let j=0;j<slices;j++){
+    const a=(j/slices-.5)*Math.PI,b=((j+1)/slices-.5)*Math.PI;
+    for(let i=1;i<bays.length;i++){
+      const l=bays[i-1],r=bays[i];
+      for(const h of [0,.09]){
+        const mat=h===0?m.soffit:i%2?m.bronze:m.flute;
+        batch.quad(mat,point(l,a,h),point(r,a,h),point(r,b,h),point(l,b,h));
+      }
+    }
+    for(const u of [-halfRoof,halfRoof]){
+      batch.quad(m.rim,point(u,a,0),point(u,a,.09),point(u,b,.09),point(u,b,0));
+    }
+    // Deepen the primary ribs into the column heads.
+    for(let u=-9;u<=9;u+=1.5){
+      const primary=posts.includes(u),half=primary ? .083 : .043;
+      const bottom=t=>{
+        const depth=primary ? .085+.24*Math.max(0,1-Math.abs(Math.sin(t)+.37)) : .064;
+        return -depth*Math.min(1,Math.cos(t)*3);
+      };
+      const l=u-half,r=u+half;
+      batch.quad(m.flute,point(l,a,bottom(a)),point(r,a,bottom(a)),point(r,b,bottom(b)),point(l,b,bottom(b)));
+      for(const x of [l,r])batch.quad(m.metal,point(x,a,0),point(x,b,0),point(x,b,bottom(b)),point(x,a,bottom(a)));
     }
   }
-  for(const sign of [-1,1]) {
-    const edge=sign*1.26;
-    w.box(m.rim,0,20,2.58,2.70,edge-.10,edge+.10);
+  for(const t of [-Math.PI/2,Math.PI/2]){
+    for(let i=1;i<bays.length;i++){
+      const l=bays[i-1],r=bays[i];
+      batch.quad(m.rim,point(l,t,0),point(r,t,0),point(r,t,.09),point(l,t,.09));
+    }
   }
-  w.box(m.flute,0,20,3.19,3.45,-.092,.092);
-  for(const u of posts) {
-    w.box(m.flute,u-.06,u+.06,.15,3.22,-.08,.08);
-    w.box(m.metal,u-.11,u+.11,3.08,3.22,-.14,.14);
+  for(const u of posts){
+    const [x,,z]=w.point(u,0,facing*columnOffset(u,facing));
+    const head=3.67+.46*taper(u,facing);
+    turned(batch,m.flute,x,z,[[.15,.181],[.44,.181],[.49,.145]],12);
+    turned(batch,m.metal,x,z,[[.49,.145],[head-.39,.132],[head-.23,.175],[head,.185]],12);
   }
 }
 
-export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent) {
+// Continue the granite band spacing through the warm concrete track
+// panels in the Steuart Tower aerial. Match the toe of the stone ramp.
+export const plazaLimits=[island[0][0],island[9][0]];
+function trackApron(ground,solid,shade,roadEdge){
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#716559';ctx.fillRect(0,0,1024,512);
+  for(let col=0;col<8;col++)for(let row=0;row<4;row++){
+    const x=col*128,y=row*128;
+    const dark=(col%4<2)!==(row===1 && col%2===0);
+    ctx.fillStyle=dark?'#9c8272':'#bfa387';
+    ctx.fillRect(x+1,y+1,127,127);
+    ctx.fillStyle='rgba(255,246,218,.32)';
+    ctx.fillRect(x+1,y+1,126,1);
+    ctx.fillRect(x+1,y+1,1,126);
+  }
+  const pixels=ctx.getImageData(0,0,1024,512);
+  let seed=196670575;
+  for(let i=0;i<pixels.data.length;i+=4){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const grit=((seed>>>24)-128)*.099;
+    for(let c=0;c<3;c++)pixels.data[i+c]+=grit;
+  }
+  ctx.putImageData(pixels,0,0);
+  const tile=new THREE.CanvasTexture(canvas);
+  tile.colorSpace=THREE.SRGBColorSpace;tile.anisotropy=8;
+  tile.wrapS=tile.wrapT=THREE.RepeatWrapping;
+  tile.matrixAutoUpdate=false;
+  const span=2*period,depth=4*rowPitch;
+  tile.matrix.set(cs/span,-sn/span,.125+station([0,0])/span,
+    -sn/depth,-cs/depth,(across([0,0])+rowOffset)/depth,0,0,1);
+  const mat=solid('#ffffff',.92);
+  mat.map=tile;mat.userData.groundTiling=true;
+  shade.apply(mat,new THREE.Vector3(0,1,0));
+  // Follow the toe of the crossing and the recessed platform so the apron
+  // covers the full notch beyond the end of the canopy.
+  const curb=[island[0]];
+  const {left,right,sections,run}=trackLanding;
+  curb.push([left,sections[0].rim(left)],[left,sections[0].rim(left)+run]);
+  for(const {b,rim} of sections)curb.push([b,rim(b)+run]);
+  curb.push([right,sections.at(-1).rim(right)]);
+  curb.push(...island.slice(2,10));
+  ground.floor(mat,[...curb,...roadEdge],-.073);
+}
+
+export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent,roadEdge) {
   const grain=new THREE.TextureLoader().load(new URL('./textures/bocce-terrace-stone.webp',import.meta.url).href);
   grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
   grain.colorSpace=THREE.SRGBColorSpace;
@@ -692,12 +770,27 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent) {
     step:granite('#77746f'),light:granite('#c7c3ba'),inlay:granite('#494846'),
     base:granite('#686562',true),stone:granite('#ada9a2',true),rimStone:solid('#89867d'),
     joint:solid('#373837'),metal:solid('#b2b0a5',.40),flute:solid('#777974',.46),
-    soffit:solid('#c7c5bb'),rim:solid('#d7d7cd',.36),
+    bronze:solid('#b2a596',.48),soffit:solid('#e0cfb0'),rim:solid('#d7d7cd',.36),
   };
   m.stone.emissive.set('#7e7c75');m.stone.emissiveIntensity=.42;
   m.flute.emissive.set('#555c57');m.flute.emissiveIntensity=.35;
   m.metal.emissive.set('#605e54');m.metal.emissiveIntensity=.30;
+  // Long folded soffit sheets, aligned to the shelter axes. Filter the
+  // grooves into a continuous warm underside from across the tracks.
+  const sheet=document.createElement('canvas');
+  sheet.width=1;sheet.height=64;
+  const ctx=sheet.getContext('2d'),fold=ctx.createLinearGradient(0,0,0,64);
+  for(const [t,color] of [[0,'#786c65'],[.14,'#998c80'],[.24,'#fffdf0'],[.46,'#e8e5de'],[.96,'#dfdcd2'],[1,'#867b74']])
+    fold.addColorStop(t,color);
+  ctx.fillStyle=fold;ctx.fillRect(0,0,1,64);
+  const map=new THREE.CanvasTexture(sheet);
+  map.wrapT=THREE.RepeatWrapping;map.anisotropy=8;map.colorSpace=THREE.SRGBColorSpace;
+  map.matrixAutoUpdate=false;
+  map.matrix.set(0,0,.5,-sn/.088,-cs/.088,0,0,0,1);
+  m.soffit.map=map;m.soffit.userData.groundTiling=true;
+  m.soffit.emissive.set('#655543');m.soffit.emissiveIntensity=.42;
   const shade=pavingShade();
+  trackApron(ground,solid,shade,roadEdge);
   const benchShade=buildPlazaBenches(batch,parent,solid,benches,angle);
   plazaPavement(batch,ground,solid,shade,benchShade);
   crossingCover(batch,solid,m);
@@ -711,7 +804,6 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent) {
   for(const ring of towers) lightTower(batch,ground,wall,ring,landing);
   const curb=shade.apply(granite('#a9a69c'),new THREE.Vector3(0,1,0));
   for(const ring of platforms) {
-    const [x,z]=center(ring);
     ground.floor(platform,ring,.15);
     platformCourses(batch,wall,ring,curb,m.joint);
     for(let i=0;i<ring.length;i++){
@@ -719,7 +811,8 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent) {
       f.panel(m.base,0,f.length,-.10,.137);
       f.panel(m.rimStone,0,f.length,.137,.15);
     }
-    const frame=wall([x-10*cs,z-10*sn],[x+10*cs,z+10*sn]);
-    shelter(batch,frame,m);
+  }
+  for(const {centre:[x,z],facing} of shelters){
+    shelter(batch,wall([x,z],[x+cs,z+sn]),m,facing);
   }
 }

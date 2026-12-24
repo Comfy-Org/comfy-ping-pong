@@ -1,7 +1,7 @@
 // Ferry Building approach. Local metres from OpenStreetMap contributors
 // (ODbL), cycle track 1435896595 / 913953321 and roadways 850162146–148.
 // Widths, curb heights and paint are estimates from the plaza aerials.
-import { marketLanding } from './HarryBridgesPlaza.js';
+import { marketLanding, plazaLimits } from './HarryBridgesPlaza.js';
 import {missionBikeLink,missionLandingY} from './MissionCrossing.js';
 import {warningPanel} from './CurbWarnings.js';
 
@@ -28,6 +28,15 @@ function pathZ(path,x){
   if(!i)return path[0][1];
   const [a,b]=path[i-1],[c,d]=path[i];
   return b+(d-b)*(x-a)/(c-a);
+}
+// Stop the generic track bed at the plaza to avoid two nearly
+// coplanar walking surfaces. Allow for the skew of the strip ends.
+export function outsidePlaza(path){
+  const north=plazaLimits[0]+.4,south=plazaLimits[1]-.4;
+  return [
+    [...path.filter(([x])=>x>south),[south,pathZ(path,south)]],
+    [[north,pathZ(path,north)],...path.filter(([x])=>x<north)],
+  ];
 }
 const edge=x=>pathZ(cycle,x)-lip;
 // Return the protected lane to the Pier 1 apron at the next road vertex.
@@ -64,7 +73,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   const capWidth=.29, flushWidth=.095;
   const marketDistance=x=>Math.abs(x-market[0])-market[1];
   const stoneWidth=x=>flushWidth+(capWidth-flushWidth)*Math.min(1,Math.max(0,marketDistance(x)/1.35));
-  const stations=new Set([start,end,-310]);
+  const stations=new Set([start,end,-310,...plazaLimits]);
   for(const line of [cycle,road,...tracks.slice(0,2)]){
     for(const [x] of line)if(x<start && x>end)stations.add(x);
   }
@@ -87,7 +96,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   for(let i=1;i<stops.length;i++){
     const a=stops[i-1],b=stops[i],mid=(a+b)/2;
     ground.floor(asphalt,ring(a,b,edge,railEdge),roadY);
-    if(mid<-235){
+    if(mid<-235 && (mid<plazaLimits[0] || mid>plazaLimits[1])){
       ground.floor(ballast,ring(a,b,railEdge,x=>pathZ(tracks[1],x)+1.66),mid<-519.8?-.064:-.073);
     }
     const h0=curbHeight(a),h1=curbHeight(b);
@@ -274,4 +283,6 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
       paint(white,a,b,at(i+.25),at(i+.68),-.053);
     }
   }
+  // The station paving meets the same surveyed roadway as the cycle lane.
+  return stops.filter(x=>x>=plazaLimits[0] && x<=plazaLimits[1]).map(x=>[x,railEdge(x)]);
 }
