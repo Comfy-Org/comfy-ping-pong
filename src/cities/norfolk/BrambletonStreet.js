@@ -89,7 +89,7 @@ export function arenaHalfWidth(road, z) {
 const westDrive = 1018874673;
 export const scopeDrives = new Set([westDrive, 1018874672]);
 
-export function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
+export function podiumDrive(road, { brick, walks, landings }, kerbs, asphalt, mass) {
   const points = road.id === westDrive ? road.pts.slice().reverse() : road.pts;
   const [x, z] = points.at(-2), [u, v] = points.at(-1);
   const length = Math.hypot(u - x, v - z), half = road.width / 2;
@@ -103,6 +103,7 @@ export function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
   // Ease away from the sidewalk before the raised kerbs begin. Leave
   // the approach and the entire concrete apron flush for pedestrians.
   const shift = 1.06, end = length - 7.4, taperWidth = 0.22;
+  const run = 2.65, nose = end - run;
   asphalt.ribbon(points.slice(0, -1), road.width);
   // Ease the loading lane away from the through walk and flare the
   // podium side into the junction. Keep both ends flush at the walks.
@@ -111,33 +112,29 @@ export function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
   // Ease both gutters towards the unloading apron, leaving a
   // continuous brick margin along the wall and the through walk.
   const stations = [...Array.from({ length: 11 }, (_, i) => i),
-    ...Array.from({ length: 9 }, (_, i) => end - 10 + 1.25 * i)];
+    ...Array.from({ length: 9 }, (_, i) => nose - 10 + 1.25 * i), end];
   const edge = (t, side, lip = 0) => {
     const f = Math.min(t / 10, 1);
     const flare = side > 0 ? 1.56 * Math.max(0, 1 - t / start) ** 2 : 0;
-    const u = Math.max(0, 1 - (end - t) / 10);
+    const u = Math.min(1, Math.max(0, 1 - (nose - t) / 10));
     const taper = taperWidth * u * u * (3 - 2 * u);
     return at(t, shift * f * f * (3 - 2 * f) + side * (half + lip - taper) + flare);
   };
   // Taper the asphalt inside the kerbs, exposing the concrete
   // drainage channel as the drive leaves the sidewalk crossing.
-  const run = 2.12;
-  const gutter = 0.21;
-  const bank = side => stations.filter(t => t < end - run).map(t =>
+  const gutter = 0.24;
+  const bank = side => stations.filter(t => t < nose).map(t =>
     edge(t, side, -gutter * Math.min(1, Math.max(0, (t - 6) / 5))));
   // Join both gutters tangentially with a single elliptical paving
   // joint. Use the same curve for the lip and the inset apron.
   const joint = inset => Array.from({ length: 17 }, (_, i) => {
-    const a = i * Math.PI / 16, t = end - run + run * Math.sin(a);
+    const a = i * Math.PI / 16, t = nose + (run - inset) * Math.sin(a);
     const width = half - taperWidth - inset;
     return at(t, shift - width * Math.cos(a));
   });
   asphalt.shape([...bank(-1), ...joint(gutter), ...bank(1).reverse()]);
   brick.shape(strip(2, length + 2, -1.55, 3.8));
   for (const side of [-1, 1]) {
-    const reach = side > 0 ? start : 10;
-    const line = stations.filter(t => t >= reach).map(t => edge(t, side, 0.16));
-    curb(line, kerbs, mass);
     kerbs.ribbon(stations.map(t => edge(t, side)), 0.58, false);
   }
   if (west) {
@@ -154,10 +151,10 @@ export function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
 
   // Follow the same easing as the last asphalt section. Both shoulders
   // open into a round end, tucked between the wall and through walk.
-  const shoulder = (side, lip) => Array.from({ length: 9 }, (_, i) => {
+  const shoulder = side => Array.from({ length: 9 }, (_, i) => {
     const t = i / 8;
     const spread = (taperWidth + 0.29) * t * t * (3 - 2 * t);
-    return at(end + 3.6 * t, shift + side * (half - taperWidth + spread + lip));
+    return lip => at(end + 4.42 * t, shift + side * (half - taperWidth + spread + lip));
   });
   const apron = inset => {
     const r = half + 0.29 - inset;
@@ -165,19 +162,35 @@ export function podiumDrive(road, { brick, walks }, kerbs, asphalt, mass) {
       const a = i * Math.PI / 16;
       return at(length - 0.68 + r * Math.sin(a), shift + r * Math.cos(a));
     });
-    const lip = side => edge(end - run / 2, side, -inset);
-    return [...joint(inset), lip(1), ...shoulder(1, -inset), ...bend,
-      ...shoulder(-1, -inset).reverse(), lip(-1)];
+    const side = dir => shoulder(dir).map(p => p(-inset));
+    // The paved field meets the outside of the gutter. Bring the
+    // shoulders in only after clearing the full width of the nose.
+    return [...joint(0), ...side(1), ...bend, ...side(-1).reverse()];
   };
   kerbs.shape(apron(0));
   walks.shape(apron(0.24));
-  // A broad concrete gutter joins the return to the straight kerb.
-  // Keep the crossing at the mouth free of raised geometry.
+  // Carry the gutter all the way around the asphalt. The apron
+  // meets its outer edge flush at the foot of each stair landing.
+  kerbs.ribbon(joint(gutter / 2), gutter + 0.04, false);
   for (const side of [-1, 1]) {
-    const line = shoulder(side, 0.16);
-    line.push(at(length - 1.12, shift + side * (half + 0.45)));
-    curb(line, kerbs, mass);
+    const reach = side > 0 ? start : 10;
+    const line = stations.filter(t => t >= reach).map(t => d => edge(t, side, d));
+    line.push(...shoulder(side).slice(1));
+    line.push(d => at(length - 1.12, shift + side * (half + 0.29 + d)));
+    kerbs.ribbon(line.map(p => p(0.16)), 0.52, false);
+    sidewalkCurb(mass, line, 0.32);
   }
+  // Centre a jointed flag path on each loading lane. Stop it at
+  // the round return to leave the brick through-walk uninterrupted.
+  const span = length - end - 0.68;
+  landings.push({ length: span, width: 2.74, at: (t, d) => {
+    // Splay the outer flags from the oval nose to the wider landing.
+    // Use the same easing as the kerb and rake the last joint back.
+    const u = Math.min(1, t / 4.42);
+    const flare = u * u * (3 - 2 * u);
+    const cut = (0.39 - 0.21 * flare) * d * d;
+    return at(end + t - cut, shift - sign * d * (1 + 0.36 * flare));
+  } });
   if (!west) {
     // Extend the brick into the wide landing below the northeast
     // stairs. The mapped walk and the drive both cross it flush.

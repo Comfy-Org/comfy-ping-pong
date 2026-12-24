@@ -428,8 +428,8 @@ export function domeSkin() {
       const finish = g.createLinearGradient(0, 0, 0, h);
       finish.addColorStop(0, '#beb4a7');
       finish.addColorStop(0.04, '#d5c9bb');
-      finish.addColorStop(0.57, '#c2b3a5');
-      finish.addColorStop(0.96, '#bcad9c');
+      finish.addColorStop(0.57, '#bcad9c');
+      finish.addColorStop(0.96, '#afa294');
       finish.addColorStop(1, '#8a7e71');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
@@ -486,43 +486,48 @@ export function domeSkin() {
         }
       }
       g.globalAlpha = 1;
-      // Wider lifts near the crown reflect the light in short,
-      // staggered sectors. Keep their edges soft across the slope.
-      for (let i = 0; i < 108; i++) {
-        const y = h * (0.09 + 0.61 * ((i * 0.618) % 1));
-        const x = w * ((i * 0.3827 + 0.2 * Math.sin(i * 1.7) + 1) % 1);
-        const half = 27 + 16 * Math.cos(i * 1.9);
-        const pass = g.createLinearGradient(0, y - half, 0, y + half);
-        pass.addColorStop(0, '#ffefd500');
-        pass.addColorStop(0.25, '#ffefd519');
-        pass.addColorStop(0.76, '#ffefd516');
-        pass.addColorStop(1, '#ffefd500');
-        g.fillStyle = pass;
-        const width = 54 / (0.6 + y / h);
-        g.fillRect(x, y - half, width, 2 * half);
-        if (x + width > w) g.fillRect(x - w, y - half, width, 2 * half);
+      // Wider application lanes run down the roof. Use the same
+      // meridians across lifts, but feather their ends independently.
+      // The fields narrow towards the lantern on the actual surface.
+      const lanes = 48, pitch = w / lanes;
+      for (let i = 0; i <= lanes; i++) {
+        const phase = (i % lanes) * 4.71;
+        const u = i * pitch;
+        const drift = Math.sin(phase * 0.37);
+        const band = g.createLinearGradient(u - pitch / 2, 0, u + pitch / 2, 0);
+        const tint = drift > 0 ? '#fff3df' : '#695b51';
+        band.addColorStop(0, tint + '00');
+        band.addColorStop(0.09, tint);
+        band.addColorStop(0.78, tint);
+        band.addColorStop(1, tint + '00');
+        g.fillStyle = band;
+        for (let j = 0; j < 9; j++) {
+          g.globalAlpha = 0.065 * Math.abs(drift) * (0.66 + 0.34 * Math.cos(phase + j));
+          g.fillRect(u - pitch / 2, h * j / 9, pitch, h / 9);
+        }
       }
-      // Overlapping swaths on two scales. Repeat the first sample at
-      // the last meridian and feather the edges across adjacent passes.
-      const swath = (y, depth, frequency, strength) => {
-        const stripe = g.createLinearGradient(0, 0, w, 0);
-        const n = frequency * 4;
-        for (let i = 0; i <= n; i++) {
-          const a = (i % n) * 2 * Math.PI / n;
-          const k = Math.sin(a * frequency + y * 0.13) * 0.48 + Math.sin(y * 1.17 + 5 * a) * 0.23 +
-            Math.cos(7 * a - y * 0.023) * 0.34 + Math.sin(13 * a + y * 0.006) * 0.4;
-          const rgb = k > 0 ? '255,243,219,' : '97,64,41,';
-          stripe.addColorStop(i / n, 'rgba(' + rgb + strength * Math.abs(k) + ')');
+      // Broad, broken arcs of lighter coating on the upper slope.
+      // Ramp each edge over a few texels to keep it soft at street level.
+      for (let j = 0; j < 37; j++) {
+        const y = (j + 0.5 + 0.22 * Math.sin(j * 3.8)) * h / 37;
+        const n = 10 + j;
+        for (let i = 0; i < n; i++) {
+          const phase = i * 31.78 + j * 7.53 + Math.sin(i * 3.63 + j);
+          const level = Math.cos(phase * 3.1) * Math.sin(phase * 0.86);
+          const width = w / n * (0.82 + 0.15 * Math.sin(phase));
+          const x = w / n * (i + 0.5 + 0.12 * Math.cos(phase));
+          const half = 13 + 5 * Math.sin(phase * 1.4);
+          const pass = g.createLinearGradient(0, y - half, 0, y + half);
+          const tint = level > 0 ? '#ffefd5' : '#695b51';
+          pass.addColorStop(0, tint + '00');
+          pass.addColorStop(0.18, tint);
+          pass.addColorStop(0.84, tint);
+          pass.addColorStop(1, tint + '00');
+          g.fillStyle = pass;
+          g.globalAlpha = (level > 0 ? 0.145 : 0.078) * Math.abs(level);
+          g.fillRect(x - width / 2, y - half, width, half * 2);
         }
-        g.fillStyle = stripe;
-        for (let j = -2; j <= 2; j++) {
-          g.globalAlpha = 1 - Math.abs(j) / 3;
-          g.fillRect(0, y + j * depth / 2, w, depth / 2);
-        }
-        g.globalAlpha = 1;
-      };
-      for (let y = 0; y <= h; y += 32) swath(y, 32, 13, 0.022);
-      for (let y = 0; y <= h; y += 8) swath(y, 8, 33, 0.051);
+      }
       // Follow the circumference with uneven overlaps in the roof
       // coating. Close each pass at its starting height across the
       // longitude seam and let it fade into the next one.
@@ -547,7 +552,7 @@ export function domeSkin() {
     shell.wrapS = THREE.RepeatWrapping;
     shell.anisotropy = 8;
   }
-  return standard({ map: shell, bumpMap: shell, bumpScale: 0.009, roughness: 0.78 });
+  return standard({ map: shell, bumpMap: shell, bumpScale: 0.012, roughness: 0.86, vertexColors: true });
 }
 /** Buff fluted fascia on the retaining walls and planter faces. */
 let flutes;
@@ -761,10 +766,12 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         // Direct views through the bronze plate reveal the sloping
         // bowl. Save the brighter sky and strong fork silhouettes for
         // oblique views down the arcade.
-        float mirror = mix(0.25, 0.48, sky) + 0.46 * grazing;
+        float mirror = mix(0.25, 0.48, sky) + 0.46 * grazing + gallery * 0.15;
         vec3 bronze = mix(vec3(0.92, 0.70, 0.51), vec3(0.74, 0.79, 0.84), sky);
-        outgoingLight *= bronze * mirror;
-        diffuseColor.a = mix(0.53, 0.68, gallery) + 0.23 * grazing;
+        // Cool reflected daylight across the upper two tiers. Keep the
+        // warmer entrance level transparent under the sweeping slab.
+        outgoingLight *= mix(bronze, vec3(0.61, 0.81, 0.94), gallery) * mirror;
+        diffuseColor.a = mix(0.53, 0.77, gallery) + 0.2 * grazing;
         vec3 underside = vec3(0.026, 0.022, 0.018) * (0.88 - 0.45 * h);
         underside *= 1.0 + 1.35 * smoothstep(-0.24, 0.0, edge);
         outgoingLight = mix(outgoingLight, underside, (0.58 + 0.33 * grazing) * mask);

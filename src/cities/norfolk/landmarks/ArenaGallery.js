@@ -55,9 +55,9 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
   // returns to the glazing only between the stair flights.
   course(decks, 4.58, GALLERY - 0.52, 0.52);
   // The drum is glazed in pairs. Return the deep jambs to the
-  // bearing above, with the bronze cover centred over each door post.
+  // bearing above, with the metal cover centred over each door post.
   const recess = 0.48;
-  const transom = GALLERY + 0.64 * (height - GALLERY);
+  const transom = GALLERY + 0.53 * (height - GALLERY);
   const profile = (parts, section) => {
     const outline = section.map(([depth, y]) => new THREE.Vector2(radius - depth, y));
     parts.add(new THREE.LatheGeometry(outline, bays * PANES), cx, 0, cz);
@@ -65,8 +65,12 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
   // Flared head beam and shadow gap under the concrete collector.
   profile(fins, [[1.04, height - 0.46], [0.34, height - 0.46],
     [-0.19, height - 0.23], [-0.19, height], [1.04, height]]);
-  profile(frames, [[0.58, transom - 0.05], [0.28, transom - 0.05],
-    [0.28, transom + 0.05], [0.58, transom + 0.05]]);
+  // The two tiers of upper glass meet at a recessed rail with a
+  // folded cover. Keep its face behind the full-height vertical fins.
+  profile(fins, [[0.62, transom - 0.11], [0.2, transom - 0.11],
+    [0.2, transom + 0.11], [0.62, transom + 0.11]]);
+  profile(metal, [[0.21, transom - 0.065], [0.145, transom - 0.04],
+    [0.145, transom + 0.046], [0.21, transom + 0.072]]);
 
   // Fold the gallery edge back to the pane on both storeys. The
   // recessed spandrel runs between separate projecting cover plates.
@@ -77,7 +81,8 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     [-0.06, GALLERY - 0.47], [-0.06, GALLERY - 0.08],
     [-0.27, GALLERY - 0.08], [-0.27, GALLERY], [0.62, GALLERY + 0.09]]);
   course(frames, -0.075, GALLERY - 0.44, 0.33, true);
-  course(metal, -0.28, GALLERY - 0.056, 0.034, true);
+  profile(metal, [[-0.255, GALLERY - 0.08], [-0.31, GALLERY - 0.048],
+    [-0.31, GALLERY + 0.016], [-0.21, GALLERY + 0.05]]);
   // Handrail, floor trim and indirect lighting behind the glazing.
   course(metal, 1.18, GALLERY + 1.07, 0.08, true);
   course(frames, 1.18, GALLERY + 0.18, 0.08, true);
@@ -115,7 +120,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
           [height - 0.52, 0.16, 0.96, 0, -0.11],
           [height, 0.16, 0.68, 0, -0.25],
         ]);
-        box(frames, a, -0.39, GALLERY - 0.62, 0.113, height - GALLERY + 0.1, 0.06);
+        box(metal, a, -0.39, GALLERY - 0.62, 0.128, height - GALLERY + 0.1, 0.06);
       } else {
         box(fins, a, left, GALLERY, 0.074, height - GALLERY - 0.4, 0.28);
       }

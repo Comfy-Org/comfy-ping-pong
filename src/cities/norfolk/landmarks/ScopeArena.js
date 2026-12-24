@@ -10,9 +10,9 @@ import { buildGallery } from './ArenaGallery.js';
 const BUTTRESSES = 24;
 // Adapt the section in Segal & Adriaenssens (2013), fig. 13, to
 // the mapped gallery radius and the existing plaza datum.
-const RIM_Y = 14.26;
+const RIM_Y = 14.56;
 const FOOT_R = 67;
-const SOFFIT = 12.58;
+const SOFFIT = 13.24;
 
 /** The middle of a ring of points, and how far out they are. */
 function circle(ring) {
@@ -83,7 +83,8 @@ export function buildScopeArena(footprint, shadows) {
   group.name = 'Scope Arena';
   // The glass follows the mapped drum. The bearing line is just
   // outside it and the folded lip projects beyond the head of each V.
-  const seatR = R + 1.59;
+  const seatR = R + 1.78;
+  const springR = R + 2.22;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
@@ -105,12 +106,14 @@ export function buildScopeArena(footprint, shadows) {
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
   // Back the panel joints with a continuous shadow. Leave the
   // outer face clear of the metal coping down to the lower drip.
-  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.42, SOFFIT + 0.04],
-    [R + 2.49, SOFFIT + 0.34], [R + 3.14, RIM_Y]]);
-  sweep(edges, [[R + 3.37, RIM_Y], [R + 3.58, RIM_Y + 0.035],
-    [R + 3.58, RIM_Y + 0.125], [R + 3.15, RIM_Y + 0.125], [R + 3.12, RIM_Y]]);
-  sweep(trim, [[R + 3.18, RIM_Y + 0.035], [R + 2.39, RIM_Y - 0.29],
-    [R + 2.13, RIM_Y - 0.31], [seatR + 0.22, RIM_Y - 0.27]]);
+  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.46, SOFFIT + 0.04],
+    [R + 2.49, SOFFIT + 0.28], [R + 3.18, RIM_Y]]);
+  sweep(edges, [[R + 3.36, RIM_Y], [R + 3.57, RIM_Y + 0.025],
+    [R + 3.57, RIM_Y + 0.105], [R + 3.26, RIM_Y + 0.105], [R + 3.21, RIM_Y]]);
+  // Return the coping into a shallow trough. Both the concrete and
+  // the folded metal finish under the rolled edge of the coating.
+  sweep(trim, [[R + 3.3, RIM_Y + 0.04], [R + 3.14, RIM_Y - 0.18],
+    [springR + 0.62, RIM_Y - 0.18], [springR + 0.41, RIM_Y - 0.13]]);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
@@ -151,7 +154,7 @@ export function buildScopeArena(footprint, shadows) {
       const yaw = Math.PI / 2 - seat;
       solid.add(panel.clone(), cx, 0, cz, yaw);
       // A tilted round floodlight above each bearing.
-      trim.box(0.12, 0.28, 0.13, ...around(R + 3.33, seat, RIM_Y + 0.13), yaw);
+      trim.box(0.12, 0.28, 0.13, ...around(R + 3.33, seat, RIM_Y + 0.1), yaw);
       trim.add(lamp.clone(), ...around(R + 3.29, seat, RIM_Y + 0.45), yaw);
     }
     const rx = 1.48 * Math.abs(Math.cos(turn)) + 2.62 * Math.abs(Math.sin(turn));
@@ -159,7 +162,7 @@ export function buildScopeArena(footprint, shadows) {
     colliders.push({ minX: bx - rx, maxX: bx + rx, minZ: bz - rz, maxZ: bz + rz, name: 'wall' });
   }
 
-  const { mesh, top } = arenaDome(cx, cz, R + 1.02, RIM_Y, { sweep, trim, edges });
+  const { mesh, top } = arenaDome(cx, cz, springR, RIM_Y, { sweep, trim, edges });
   group.add(beds.mesh(ribbed(), 'Gallery planting walls'), leaves.mesh(galleryShrubs(), 'Gallery gardens'),
     mesh, edges.mesh(coping(), 'Rim and gallery coping'),
     solid.mesh(castStone(), 'Scope Arena structure'), shade.mesh(concreteDeep(), 'Bearing pads and soffit'),
