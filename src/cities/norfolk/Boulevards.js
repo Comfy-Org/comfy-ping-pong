@@ -3,7 +3,7 @@ import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection, stationBay } from './Median.js';
 import { arenaHalfWidth, brambletonSection } from './BrambletonStreet.js';
-import { flare, hotelSetback, studioApproach, studioFront, wainwrightLoop } from './BoushStreet.js';
+import { clockApproach, flare, hotelSetback, studioApproach, studioFront, wainwrightLoop } from './BoushStreet.js';
 import { Flat } from './geometry.js';
 import { WALK } from './frame.js';
 import { within } from './plan.js';
@@ -124,7 +124,8 @@ function mark(seg, junctions, white, yellow) {
   };
   // The west edge beside the Green follows the sidewalk cutbacks.
   // From Bute to the Granby theatre the granite gutter is the lane edge.
-  if (road.id !== 1217201552 || seg.z > 227.1) {
+  // At the clock tower both edge lines follow the fitted curbs.
+  if (road.id !== clockApproach && (road.id !== 1217201552 || seg.z > 227.1)) {
     // The east gutter at MacArthur Green follows the event terrace.
     const terrace = road.id === 81975317 && seg.z > 400 && seg.z < 430;
     if (road.id !== 1585467992 && !terrace) line(white, -half + 0.32, 0.14);

@@ -1,6 +1,6 @@
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
+import { around, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
 
 const { masonry, stone, precast, lintel, cornice, bronze, slate, silver, officeGlass, recess, sky, roofs, patina } = FRONTAGE;
 
@@ -266,7 +266,7 @@ function clockTower(mass, { point, rect }) {
     return point(14 + r * Math.cos(a), -17 - r * Math.sin(a));
   });
   const tower = square(1.93);
-  mass.block(tower, { base: 11, top: 18.67, tone: lintel });
+  mass.block(tower, { base: 10.4, top: 18.67, tone: lintel });
   for (const y of [13.36, 15.72, 18.49]) {
     mass.block(square(2.17), { base: y, top: y + 0.24, tone: precast, soffit: true });
   }
@@ -296,43 +296,129 @@ function clockTower(mass, { point, rect }) {
   mass.block(square(0.089), { base: 22.87, top: 23.74, tone: bronze });
 }
 
-// The law building turns to face the fork, with an angled entrance
-// beneath a pale pediment. Pilasters sit inside the wall clearance.
-export function lawBuilding(mass, bricks, { ring }) {
-  const top = 8.92;
-  brickBlock(mass, bricks, ring, top, masonry[2]);
-  around(mass, ring, (f, i) => {
-    const { length: w, band } = f;
-    band(0, w, 0, 0.73, 0.14, cornice);
-    band(0, w, top - 0.56, top - 0.23, 0.32, precast);
-    band(-0.18, w + 0.18, top - 0.23, top, 0.58, lintel, -0.28);
-    if (w < 3.2 || i === 3) return;
-    const n = Math.round(w / 3.82), dx = w / n;
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * dx;
-      for (const y of [1.02, 4.97]) {
-        windowBay(f, x, 1.98, y, 2.62, i + j);
-        band(x - 1.13, x + 1.13, y + 2.62, y + 2.84, 0.17, precast);
+// At the fork the old bank has one tall order of lights around the
+// bowed front. Only the long straight returns have two rows of sashes.
+function bankLight(glass, f, x, width, sill, head, door = false) {
+  const { band, point, panel } = f;
+  const l = x - width / 2, r = x + width / 2;
+  band(l - 0.1, r + 0.1, sill, head, 0.105, precast);
+  glass.panel(point(l), point(r), sill + 0.07, head - 0.07, recess, 0.12, officeGlass[2]);
+  for (const t of [l, r]) band(t - 0.046, t + 0.046, sill, head, 0.18, lintel);
+  if (!door) band(l - 0.13, r + 0.13, sill - 0.12, sill, 0.22, lintel);
+  const rows = Math.round((head - sill) / 0.44);
+  for (let j = 1; j < rows; j++) {
+    const y = sill + j * (head - sill) / rows;
+    const h = j === Math.ceil(rows / 2) ? 0.045 : 0.016;
+    panel(l, r, y - h, y + h, lintel, 0.14);
+  }
+  for (let j = 1; j < 4; j++) {
+    const t = l + j * width / 4, d = door && j === 2 ? 0.046 : 0.016;
+    panel(t - d, t + d, sill, head, lintel, 0.146);
+  }
+}
+
+// Four freestanding shafts carry the flat canopy. The landing, column
+// bases and stair all fit between the recessed doors and the mapped lip.
+function portico(mass, glass, front, back) {
+  const { point, band, length: w } = front;
+  const end = 0.57, pitch = (w - 2 * end) / 3;
+  for (let i = 0; i < 3; i++) {
+    const d = i * 0.31;
+    band(0.04 + d * 0.25, w - 0.04 - d * 0.25, i * 0.16, (i + 1) * 0.16, -0.04 - d, precast, -3.24);
+    const x = end + (i + 0.5) * pitch;
+    bankLight(glass, back, x, 1.48, 0.48, 3.05, true);
+    bankLight(glass, back, x, 1.48, 3.32, 5.74);
+    back.band(x - 0.84, x + 0.84, 3.05, 3.32, 0.135, lintel);
+    back.band(x - 0.74, x + 0.74, 0.48, 0.76, 0.16, lintel);
+    for (const t of [x - 0.13, x + 0.13]) back.band(t - 0.027, t + 0.027, 1.26, 1.78, 0.21, bronze);
+  }
+  const circle = (x, d, r, n) => Array.from({ length: n }, (_, j) => {
+    const a = j * 2 * Math.PI / n;
+    return point(x + r * Math.cos(a), d - r * Math.sin(a));
+  });
+  for (let j = 0; j <= 3; j++) {
+    const x = end + pitch * j;
+    const shaft = r => circle(x, -1.05, r, 16);
+    band(x - 0.36, x + 0.36, 0.48, 0.71, -0.69, lintel, -1.41);
+    mass.loft(shaft(0.345), shaft(0.26), 0.71, 0.89, precast, { cap: true });
+    mass.loft(shaft(0.26), shaft(0.19), 0.89, 6.22, lintel);
+    mass.loft(shaft(0.195), shaft(0.32), 6.22, 6.57, lintel);
+    band(x - 0.35, x + 0.35, 6.57, 6.72, -0.7, lintel, -1.4);
+    back.band(x - 0.16, x + 0.16, 0.48, 6.72, 0.22, lintel);
+  }
+
+  band(0, w, 6.72, 6.91, -0.54, lintel, -3.79);
+  band(0.08, w - 0.08, 6.91, 7.64, -0.64, precast, -4.15);
+  band(-0.22, w + 0.22, 7.64, 7.88, -0.28, lintel, -4.25);
+  // Open groups of turned balusters between the solid parapet sections.
+  band(0, w, 7.88, 8.07, -0.49, lintel, -0.98);
+  for (let j = 0; j <= 3; j++) {
+    const x = end + pitch * j;
+    band(Math.max(0, x - 0.78), Math.min(w, x + 0.78), 8.07, 8.59, -0.53, lintel, -0.94);
+    if (j === 3) break;
+    for (let k = 1; k <= 4; k++) {
+      const turn = r => circle(x + 0.78 + (pitch - 1.56) * k / 5, -0.73, r, 8);
+      mass.loft(turn(0.095), turn(0.054), 8.07, 8.41, lintel);
+      mass.loft(turn(0.054), turn(0.103), 8.41, 8.59, lintel);
+    }
+  }
+  band(-0.05, w + 0.05, 8.59, 8.73, -0.46, lintel, -1.02);
+}
+
+export function lawBuilding(mass, bricks, glass, { ring }) {
+  const front = face(mass, ring[3], ring[4]);
+  const back = face(mass, ring[2], ring[5]);
+  const bow = (a, control, b) => Array.from({ length: 4 }, (_, j) => {
+    const t = j / 3;
+    return a.map((v, i) => (1 - t) ** 2 * v + 2 * t * (1 - t) * control[i] + t * t * b[i]);
+  });
+  const shell = [...bow(ring[0], front.point(-4.12, -4.14), ring[2]),
+    ...bow(ring[5], front.point(13.73, -4.01), ring[7]), ...ring.slice(8)];
+  const eave = 7.34;
+  mass.block(shell, { top: eave, tone: masonry[2] });
+  around(mass, shell, (f, i) => {
+    const { length: w, band, point } = f;
+    brickFace(bricks, point(0), point(w), 6.37, masonry[0]);
+    if (i === 3) return;
+    band(0, w, 0, 0.48, 0.09, cornice);
+    if (i < 7) {
+      bankLight(glass, f, w / 2, 1.43, 0.87, 5.74);
+      const x = i < 3 ? w - 0.08 : 0.08;
+      band(x - 0.125, x + 0.125, 0.48, 6.34, 0.18, lintel);
+      band(x - 0.18, x + 0.18, 6.02, 6.34, 0.24, precast);
+    } else {
+      const n = Math.round(w / 3.72);
+      for (let j = 0; j < n; j++) {
+        const x = (j + 0.5) * w / n;
+        bankLight(glass, f, x, 1.49, 0.94, 2.98);
+        bankLight(glass, f, x, 1.49, 3.93, 5.95);
       }
     }
   });
-  const front = face(mass, ring[3], ring[4]);
-  const { band, rect, length: w } = front;
-  shopWindows(front, w / 2, 5.14, true);
-  windowBay(front, w / 2, 5.18, 4.28, 2.97, 3, 0, 5);
-  for (const x of [0.47, 1.62, w - 1.62, w - 0.47]) {
-    band(x - 0.23, x + 0.23, 0, 7.66, 0.22, lintel);
-    band(x - 0.34, x + 0.34, 7.36, 7.71, 0.36, precast);
+  // Miter the planks of the cornice at each change of direction.
+  const outline = d => shell.map(([x, z], i) => {
+    const normal = ([a, b]) => {
+      const len = Math.hypot(a - x, b - z);
+      return [(b - z) / len, (x - a) / len];
+    };
+    const [u, v] = normal(shell.at(i - 1)), [a, b] = normal(shell[(i + 1) % shell.length]);
+    const scale = d / (1 - u * a - v * b);
+    return [x + (a - u) * scale, z + (b - v) * scale];
+  });
+  for (const [y, top, d, tone] of [[6.32, 6.51, 0.27, lintel], [6.51, 7.01, 0.18, precast],
+    [7.01, 7.18, 0.34, cornice], [7.18, eave, 0.54, lintel]]) {
+    mass.block(outline(d), { base: y, top, tone, soffit: true, edges: false });
   }
-  band(-0.23, w + 0.23, 7.71, 8.81, 0.64, lintel);
-  band(-0.42, w + 0.42, 8.81, 9.11, 0.91, cornice, -0.66);
-  mass.loft(rect(-0.38, w + 0.38, 0.73, -6.73), rect(w / 2 - 0.06, w / 2 + 0.06, 0.73, -6.73),
-    9.11, 11.35, lintel, { cap: true });
+  portico(mass, glass, front, back);
+
   const side = face(mass, ring[8], ring[9]);
-  // Carry the hip around the clipped south corner up to the ridge.
-  const eaves = [8, 9, 10, 0, 2, 5, 6].map(i => ring[i]);
-  const ridge = [[13.7, 10], [14.3, 10], [14.3, 23], [14, 23.2], [13.7, 23], [13.7, 19], [13.7, 14]];
-  mass.loft(eaves, ridge.map(([x, d]) => side.point(x, -d)), top, 13.4, slate, { cap: true });
+  // Fan the front hips into a rounded ridge under the clock base.
+  const crest = shell.slice(0, -3).map((_, i) => {
+    const a = Math.PI * i / (shell.length - 4);
+    return side.point(14 + 0.4 * Math.cos(a), -22 - 0.4 * Math.sin(a));
+  });
+  crest.push(side.point(13.6, -11), side.point(14.4, -11), side.point(14.4, -20));
+  mass.loft(outline(0.47), crest, eave, 11.68, slate, { cap: true });
   clockTower(mass, side);
 }
 
