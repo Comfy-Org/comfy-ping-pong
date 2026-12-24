@@ -7,7 +7,7 @@ import {promenadePaving} from './PromenadePaving.js';
 import {pierPoint as xy, pierCoordinates, reflectionBox} from './PierOne.js';
 import {pier19NorthCorner} from './PierNineteen.js';
 import {quayCurbSection} from './PierSeventeen.js';
-import {buildPier23Shed} from './PierTransitSheds.js';
+import {buildPier23Shed,pier23LoadingSpan} from './PierTransitSheds.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {promenadeLanterns,platformFeet} from './EmbarcaderoLamps.js';
 import {buildFreightBulkhead, streetLamp} from './PierBulkhead.js';
@@ -620,7 +620,13 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   const joint=solid('#756e63');
   // Align the driveway with the 9.32 m arch. The second cut flares
   // to the south jamb of the connector, short of the north lamp base.
-  const cuts=[[-857.1,-854], [arch-4.66,arch+4.66], [-812.30,-804.74]];
+  const link=wall(xy(pier19NorthCorner),xy([arch+halfWidth,face(arch+halfWidth)]));
+  const [south,north]=pier23LoadingSpan(link).map(u=>{
+    const [x,,z]=link.point(u,0,0);
+    return pierCoordinates(x,z);
+  });
+  const loading=[-812.30,south[0]];
+  const cuts=[[-857.1,-854], [arch-4.66,arch+4.66], loading];
   const drive=finish.walk.clone();
   drive.color.multiplyScalar(.81);
   const edgePoints=[];
@@ -656,7 +662,17 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   }
   // Only the movement rectangles overlap Pier 19. Butt the rendered pours
   // at the survey joint to avoid a metre of coplanar scoring.
-  fill(finish.walk,[[join,curb(join)],...edgePoints.reverse(),...sidewalk.slice(1,-1),[join,face(join)]],top);
+  // Fan the loading apron from the existing curb cut to the full
+  // opening. Split the sidewalk at these edges so there is only one
+  // walking surface under the promenade ribbon, level at both joins.
+  const [left,backLeft,backRight,right]=edgePoints.splice(-4);
+  fill(finish.walk,[backLeft,left,...edgePoints.reverse(),...sidewalk.slice(1,-1),north],top);
+  fill(drive,[backLeft,backRight,south,north],top);
+  fill(finish.walk,[[join,curb(join)],right,backRight,south,[join,face(join)]],top);
+  for(const t of [0,1/3,2/3,1]){
+    const across=(a,b)=>xy(a.map((v,i)=>v+(b[i]-v)*t));
+    batch.strip(joint,[across(backLeft,backRight),across(north,south)],.024,top+.002);
+  }
   fill(concrete,westSide,top);
   const track=u=>-11.72-(u-join)*.0173;
   fill(roads,quad(end,join,()=>-43,curb),-.088);
@@ -813,7 +829,6 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   promenadeLanterns(batch,parent,lanterns.map(xy),m.iron,m.globe);
   // The Coit Tower photograph shows a continuous panel wall and parapet
   // to Pier 19. The freight opening is stationed from the Pier 23 end.
-  const link=wall(xy(pier19NorthCorner),xy([arch+halfWidth,face(arch+halfWidth)]));
   buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center:arch,face:face(arch),faceAt:face,
     number:23,halfWidth,rollerDoor:true,gateDepth:2.55});
   const shed=[[-780,72.75],[-828.13,72.92],[-830.07,266.01],[-864.99,266.19],[-861.39,67.78],[-861.28,58.35],
