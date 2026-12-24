@@ -243,7 +243,7 @@ export function pickupAsphalt(road){
 // The aerial shows a broad turn around the garden, tightening on the
 // waiting-court side. Both edges meet the existing sidewalks. Radii and
 // the rise from the garden drive to the crossing are photo estimates.
-function pickupTurn(frame,deck,road,parking,slabs,paint,trim,joint){
+function pickupTurn(frame,deck,road,parking,slabs,paint,trim,joint,concrete){
   const batch=frame.batch, start=-19.45, count=24;
   const low=deck-.15,high=deck+.004;
   const outer=[],inner=[];
@@ -259,7 +259,7 @@ function pickupTurn(frame,deck,road,parking,slabs,paint,trim,joint){
   const level=i=>THREE.MathUtils.lerp(low,high,rise(i));
   const walkLevel=i=>deck+THREE.MathUtils.lerp(.018,.05,rise(i));
   const sidewalk=slabs.clone();
-  sidewalk.color.set('#c6cbc6');
+  sidewalk.color.set('#c8ccc8');
   sidewalk.emissive.set('#32383b');
   for(let i=1;i<=count;i++){
     const a=outer[i-1],b=outer[i],c=inner[i],d=inner[i-1];
@@ -288,7 +288,16 @@ function pickupTurn(frame,deck,road,parking,slabs,paint,trim,joint){
       const offset=(r,h)=>at([x+nx*r*scale,d+nd*r*scale],h);
       // Blend the lower garden curb up to the raised passenger walk.
       const lip=side>0 ? walkLevel(i)+.002 : top;
+      // Match the width of the square garden curb and gutter at the
+      // tangent, then ease the bevel in as the drive rises.
       const row=profile(offset,lip,y);
+      if(side>0 && i<8){
+        const t=rise(i),h=THREE.MathUtils.lerp(deck+.012,lip,t);
+        row[0]=offset(-.15+.06*t,h);
+        row[1]=offset(.14-.056*t,h);
+        row[2]=offset(.14-.02*t,h-.025*t);
+        row[3]=offset(.15-.03*t,y+.007);
+      }
       if(last){
         if(side>0)connect(last,row);
         else connect(row,last);
@@ -327,13 +336,29 @@ function pickupTurn(frame,deck,road,parking,slabs,paint,trim,joint){
     batch.quad(paint,mark(count,0),at([exit,stop],high+.012),
       at([exit-.105,stop],high+.012),mark(count,1));
   }
-  // Fan the approach paving from the inside corner to the curb.
-  // Each section follows the road mesh at the lip. The shared fan
-  // origin sits against the level arcade, outside the turn.
-  const apex=at([curb,23.50],deck+.036);
-  batch.triangle(sidewalk,apex,at([start,23.50],walkLevel(0)),at(outer[0],walkLevel(0)));
-  for(let i=1;i<=count;i++)
-    batch.triangle(sidewalk,apex,at(outer[i-1],walkLevel(i-1)),at(outer[i],walkLevel(i)));
+  // Continue the garden concrete to the arcade. Split the return
+  // into pours running from the curved curb back to the straight apron.
+  // The rising part is outside the walk. Keep the landing level where
+  // it touches the passenger path, just below the existing walk surface.
+  const gardenBack=outer[0][1]-2.35;
+  const rear=outer.map(([x],i)=>{
+    const t=(x-start)/(curb-start);
+    return at([x,THREE.MathUtils.lerp(gardenBack,walk[0][1],t*t)],walkLevel(i)-.002*rise(i));
+  });
+  for(let i=1;i<=count;i++){
+    const a=at(outer[i-1],walkLevel(i-1)),b=at(outer[i],walkLevel(i));
+    batch.quad(concrete,rear[i-1],a,b,rear[i]);
+    if(i%2===0 && i<=16){
+      const cut=(p,x)=>[p[0]+frame.tx*x,p[1]+.002,p[2]+frame.tz*x];
+      batch.quad(joint,cut(b,-.009),cut(b,.009),cut(rear[i],.009),cut(rear[i],-.009));
+    }
+  }
+  // Turn the joint direction across the narrower end of the pour.
+  // Intersect each cut with the same chord used by the gutter.
+  for(let i=17;i<count;i+=2){
+    const [x,d]=outer[i],y=walkLevel(i)+.002;
+    batch.quad(joint,at([x,d],y),at([curb,d],y),at([curb,d+.018],y),at([x,d+.018],y));
+  }
   // The aerial shows a splayed end to the waiting court. Follow the
   // parking slope down to the lower landing instead of exposing the
   // full slab depth along the drive. This wedge is outside both routes.
@@ -460,7 +485,7 @@ function buildCisterns(frame,solid,base,{joint,trim,steel}){
   }
 }
 
-export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start,{asphalt,parking},arcade){
+export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start,{asphalt,parking,concrete},arcade){
   const end=passengerEnd,base=deck+.05,canopy=11.56;
   const steel=solid('#77899e'),soffit=solid('#627489'),joint=solid('#586575'),trim=solid('#b9c2d0');
   soffit.emissive.set('#252e39');
@@ -500,7 +525,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const turn=new THREE.QuadraticBezierCurve(
     new THREE.Vector2(curb,156),new THREE.Vector2(-5.6,164.2),new THREE.Vector2(-9.5,167)
   ).getPoints(12).map(p=>p.toArray());
-  const bendEnd=pickupTurn(frame,deck,asphalt,parking,slabs,paint,trim,joint);
+  const bendEnd=pickupTurn(frame,deck,asphalt,parking,slabs,paint,trim,joint,concrete);
   // Split the drive at the start of the descent. The old level
   // pavement left a vertical face against the sloping service yard.
   const driveEdgeX=d=>-15.45+1.65*(d-152)/7.6;
