@@ -11,6 +11,7 @@ import { LiftIdentification } from './LiftIdentification.js';
 import { liftTerminal } from './LiftTerminal.js';
 import { addParkedScooters } from './ParkedScooters.js';
 import { spearPierLining } from './SpearPierLining.js';
+import { gardenWing, spearApproach } from './SpearApproach.js';
 import { spearCurbPost } from './SpearCurbPost.js';
 import { dressCanopy, fitCanopyAddress } from './SpearCanopy.js';
 import { addBicycleParking } from './BicycleParking.js';
@@ -364,6 +365,7 @@ export class Lobby {
     this._merged(() => this._lobbyShell());
     this.reflections = new StreetReflections(street, toGame, {
       traffic: { position: { x: HOWARD.near - 1, y: ROAD_Y + 1, z: -17 } },
+      spearCourt: { position: { x: EAST_X+1, y: 7, z: -6 }, exclude: [288645263, 1550628438, 1550628439, gardenWing.id] },
       spearTraffic: { position: { x: 5.2, y: ROAD_Y + 1, z: SPEAR.near + 1.2 } },
       spear: { position: { x: DOOR_MID, y: 8, z: FRONT_Z + 1 }, exclude: [288645263, 1550628438, 1550628439, 1550628440] },
       ferryEast: { position: { x: -405.0, y: 7, z: -286.5 } },
@@ -992,6 +994,12 @@ export class Lobby {
     street.wrapS=THREE.RepeatWrapping;
     const capture=new THREE.Vector3(12.95,2.12,8.99);
     const displayGlass=opacity=>this.reflections.displayGlass('spear',street,capture,14.1,opacity);
+    // The shop bays run beyond the useful range of the entrance tree
+    // projection. Use the same street image at infinity on this stretch.
+    this._shopGlass = this.reflections.clearGlass('spear', {
+      color: '#65717a', opacity: .5, reflectivity: .83,
+    });
+    this._shopGlass.envMap = street;
     const steel = this._doorSteel = new THREE.MeshPhysicalMaterial({
       color: '#ddcdaa', emissive: '#312b20', metalness: .84, roughness: .105, envMapIntensity: 1.75,
       anisotropy: .34, anisotropyRotation: Math.PI / 2,
@@ -2385,7 +2393,9 @@ export class Lobby {
     const xMid = (EAST_X + CORNER_X) / 2, zMid = (FRONT_Z + BACK_Z) / 2;
     const width = EAST_X - CORNER_X, depth = FRONT_Z - BACK_Z;
     stone(width, PODIUM_H, 0.18, xMid, 0, BACK_Z);
-    stone(0.18, PODIUM_H, depth, EAST_X, 0, zMid);
+    this._courtBrick = spearApproach({ group: this.group, box, stone, brick, brickTile: BRICK_TILE, display: this._shopGlass,
+      reflections: this.reflections, piers: SPEAR_PIERS.slice(4),
+      front: FRONT_Z, east: EAST_X, back: BACK_Z, height: PODIUM_H, dark, soffit });
     box(width + 0.7, 0.14, depth + 0.7, soffit, xMid, PODIUM_H - 0.14, zMid);
     // The corner pier is shared by the two streets. The other piers extend to
     // the soffit and stand proud of both levels of glass.
@@ -2412,7 +2422,7 @@ export class Lobby {
     piers([-20.8, -13.6, -7.55, -0.15, 7.25], false);
 
     // The actual lobby and café are visible through their ground-floor glass.
-    // The remaining shop bays use the existing interior-mapped glass.
+    // The short Howard return still uses interior-mapped glass.
     const shop = (span, x, z, ry) => {
       const t = glazingTexture();
       const n = Math.max(1, Math.round(span / 4));
@@ -2423,7 +2433,6 @@ export class Lobby {
       m.rotation.y = ry; m.position.set(x, LOBBY.h / 2, z);
       m.receiveShadow = true; this.group.add(m);
     };
-    shop(EAST_X - VEST.maxX, (VEST.maxX + EAST_X) / 2, FRONT_Z + 0.01, 0);
     shop(CAFE.minZ - BACK_Z, CORNER_X - 0.01, (BACK_Z + CAFE.minZ) / 2, -Math.PI / 2);
     const sillY = 5.92;
     const ribbon = (alongSpear, from, to) => {
@@ -2604,6 +2613,7 @@ export class Lobby {
     const roofs = [];
     const soffits = [];
     const tower = { brick: walls.spear, glass: [] };
+    const garden = { brick: [], glass: [], parapet: gardenWing.parapet, rows: 3 };
     const bbox = (ring) => {
       const xs = ring.map((p) => p[0]);
       const zs = ring.map((p) => p[1]);
@@ -2625,7 +2635,10 @@ export class Lobby {
         if (pierSkyline.has(b.p) || skyline.has(b.id) || HowardFrontage.models(b.id)) continue;
         // 201 Spear itself: its parts, from the ground floor's top up.
         if (inside({ ...own, minX: own.minX - 0.5, maxX: own.maxX + 0.5, minZ: own.minZ - 0.5, maxZ: own.maxZ + 0.5 }, b.box.cx, b.box.cz)) {
-          if (b.part) add('spear', b.ring, PODIUM_H, b.h, true);
+          if (b.id === gardenWing.id) {
+            extrude(b.ring, PODIUM_H, gardenWing.height, looks.spear.w, looks.spear.h,
+              walls.spear, roofs, soffits, garden);
+          } else if (b.part) add('spear', b.ring, PODIUM_H, b.h, true);
           continue;
         }
         // An outline drawn over by its own parts: just the parts.
@@ -2680,6 +2693,10 @@ export class Lobby {
       this._facadeMesh(arr, looks[k].win ? withInteriors(mat, looks[k].win) : mat);
     }
     this._facadeMesh(tower.glass, this._solarGlass);
+    if (garden.brick.length) {
+      this._facadeMesh(garden.brick, this._courtBrick);
+      this._facadeMesh(garden.glass, this.reflections.glass('spearCourt', { color: '#191617', reflectivity: .18 }));
+    }
     this._facadeMesh(roofs, new THREE.MeshStandardMaterial({ color: '#6f6c68', roughness: 0.95 }));
     this._facadeMesh(soffits, new THREE.MeshStandardMaterial({ color: '#c7bca9', roughness: 0.9 }), false);
   }
@@ -2789,7 +2806,7 @@ export class Lobby {
       // Cut the block into a grid at every notch edge; keep the cells outside the notches.
       const xs = [x0, x1];
       const zs = [z0, z1];
-      for (const x of [CORNER_X, EAST_X]) if (x > x0 && x < x1) xs.push(x);
+      for (const x of [CORNER_X, EAST_X, WALK.east]) if (x > x0 && x < x1) xs.push(x);
       for (const z of [BACK_Z, FRONT_Z]) if (z > z0 && z < z1) zs.push(z);
       for (const [a, b, c, d] of notches) {
         for (const x of [a, b]) if (x > x0 && x < x1) xs.push(x);
@@ -2805,12 +2822,15 @@ export class Lobby {
           if (b - a < 1e-6 || d - c < 1e-6) continue;
           if (notches.some(([n0, n1, n2, n3]) => mx > n0 && mx < n1 && mz > n2 && mz < n3)) continue;
           const frontage = mx > HOWARD.near && mx < EAST_X && mz > BACK_Z && mz < SPEAR.near && (mx < CORNER_X || mz > FRONT_Z);
-          const { pos, uv } = frontage ? granite : concrete;
+          // Carry the straight granite field into the courtyard shown in
+          // The East Cut photo. Keep the sidewalk and curb on the same grade.
+          const court = mx > EAST_X && mx < WALK.east && mz > BACK_Z && mz < SPEAR.near;
+          const { pos, uv } = frontage || court ? granite : concrete;
           for (const [x, z] of [[a, c], [a, d], [b, d], [a, c], [b, d], [b, c]]) {
             pos.push(x, -0.003, z); // a hair below the floors laid at 0 (lobby, café)
             // The long axes of the setts run down each sidewalk, then turn the corner.
             if (frontage && mz < FRONT_Z) uv.push(z, x);
-            else if (frontage) {
+            else if (frontage || court) {
               // Start a full row at the header. The map contains six setts
               // across and twelve staggered rows per 1.2 m repeat.
               uv.push((x-SPEAR_PIERS[1])*.2/settWidth, fieldStart-z);
@@ -2908,7 +2928,23 @@ export class Lobby {
         band(returns, ax, u0, u1, c, -.025, lip, 0);
         band(returns, ax, u0, u1, lip, 0, c + side * CURB_W, 0);
       }
-      band(gutters, ax, a, b, c, ROAD_Y + .004, c - side * .44, ROAD_Y + .009);
+      if (ax === 'x' && a > HOWARD.near && c === SPEAR.near) {
+        // Carry the shallow fall from the curb into a beveled asphalt
+        // seam. Ease the lip back to the original profile at both ends.
+        const start = SPEAR_PIERS[4], end = WALK.east;
+        for (const [l,h] of [[a,start],[end,b]])
+          band(gutters, ax, l, h, c, ROAD_Y+.004, c+.44, ROAD_Y+.009);
+        const section = (x, t) => [[x,ROAD_Y+.004,c],
+          [x,ROAD_Y+.008+.005*t,c+.35],[x,ROAD_Y+.009-.006*t,c+.44]];
+        let prev = section(start,0);
+        for (const next of [section(start+.8,1),section(end-.8,1),section(end,0)]) {
+          for (let j=0;j<2;j++) gutters.push(...prev[j],...prev[j+1],...next[j+1],
+            ...prev[j],...next[j+1],...next[j]);
+          prev = next;
+        }
+      } else {
+        band(gutters, ax, a, b, c, ROAD_Y+.004, c-side*.44, ROAD_Y+.009);
+      }
     }
     // Ramps: a slope from the sidewalk down to the road, closed at the sides, a yellow tactile
     // pad at the bottom.
@@ -4597,10 +4633,14 @@ function spearTowerFace(left, right, nx, nz, bottom, top, surfaces) {
     panel(0, length, bottom, top, 0);
     return;
   }
-  const floors = Math.max(1, Math.round((top - bottom) / 4.46));
+  if (surfaces.parapet) {
+    panel(0, length, top - surfaces.parapet, top, 0);
+    top -= surfaces.parapet;
+  }
+  const floors = surfaces.rows ?? Math.max(1, Math.round((top - bottom) / 4.46));
   const pitch = (top - bottom) / floors;
   const bays = Math.max(1, Math.round(length / 2.9)), bayW = length / bays;
-  const depth = 0.18;
+  const depth = surfaces.parapet ? .265 : .18;
   for (let b = 0; b < bays; b++) {
     const a = b * bayW, end = a + bayW, x0 = a + 0.20, x1 = end - 0.16;
     panel(a, x0, bottom, top, 0);
@@ -5397,6 +5437,9 @@ function frontageGranite(header = false) {
        float openSky=smoothstep(9.8,13.2,settPosition.y);
        float frontage=smoothstep(-7.,-4.,settPosition.x)*(1.-smoothstep(13.,16.,settPosition.x));
        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.94,1.29,1.68)*frontage*openSky;
+       // Reflected sky across the plaza and contact shade along the return.
+       float court = smoothstep(42.5,43.8,settPosition.x)*(1.-smoothstep(56.,58.,settPosition.x));
+       reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.37,.40,.43)*court;
        // A tight contact line and a wider soft falloff outside the stone
        // collars and smaller iron grates. Keep the shade circular across joints.
        vec2 dx=abs(settPosition.x-vec2(${entranceWells.join(',')}));
