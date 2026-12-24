@@ -1,5 +1,40 @@
+import * as THREE from 'three';
 import { freightQuay } from './PierFreightShed.js';
 import { archedBay } from './PierOne.js';
+
+// Keep the aggregate on the diffuse channel. Modulate the courtyard
+// bounce with courses of board-formed concrete and shade below the coping.
+function courtFinish(height){
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=512;
+  const ctx=tile.getContext('2d');
+  ctx.fillStyle='#ddd';
+  ctx.fillRect(0,0,512,512);
+  for(let i=0;i<48;i++){
+    const y=Math.round(i*512/48);
+    for(let j=-1;j<4;j++){
+      const value=Math.round(216+10*Math.sin(i*32+j*7));
+      ctx.fillStyle=`rgb(${value},${value},${value})`;
+      const x=j*128+(i%3)*43;
+      ctx.fillRect(x,y,128,11);
+      ctx.fillStyle='rgba(38,32,27,.18)';
+      ctx.fillRect(x,y,1,11);
+    }
+    ctx.fillStyle=i%8===0?'#878178':'#bcb7af';
+    ctx.fillRect(0,y,512,1);
+  }
+  const shade=ctx.createLinearGradient(0,0,0,52);
+  shade.addColorStop(0,'rgba(31,27,24,.85)');
+  shade.addColorStop(1,'rgba(31,27,24,0)');
+  ctx.fillStyle=shade;
+  ctx.fillRect(0,0,512,52);
+  const finish=new THREE.CanvasTexture(tile);
+  finish.wrapS=THREE.RepeatWrapping;
+  finish.repeat.set(1/9,1/height);
+  finish.colorSpace=THREE.SRGBColorSpace;
+  finish.anisotropy=4;
+  return finish;
+}
 
 // Port historic district survey, section 7, pp. 101–102 and 106–107.
 // The sheds flanking the landing share the eight square roof monitors,
@@ -74,7 +109,75 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
       lights(w,center+.24,b-margin,low,high,10*i+5);
     }
   }
-  side(south);side(north,!pier33);
+  // NPS visitor court view, looking past the white tensile roof. The
+  // sash pairs straddle solid piers between freight openings. Pitch, door
+  // depths and the extent of the painted dado are photo estimates.
+  function courtWall(w){
+    const recess=shade.clone();
+    recess.color.set('#252427');
+    const cast=concrete.clone(), paint=concrete.clone(), pale=shutter.clone();
+    cast.color.set('#a49780');
+    cast.emissive.set('#978871');
+    cast.emissiveIntensity=.41;
+    cast.emissiveMap=paint.emissiveMap=courtFinish(eave);
+    paint.color.set('#fffefa');
+    paint.emissive.set('#d6d9df');
+    paint.emissiveIntensity=.53;
+    pale.color.set('#e8e7e1');
+    pale.emissive.set('#c4c3bf');
+    for(const mat of [cast,paint,pale])mat.userData.wallBasis=[w.tx,w.tz];
+    const bays=18, pitch=w.length/bays, head=4.52, low=5.11, high=7.31;
+    w.box(cast,0,w.length,head,low,-.62,0);
+    w.box(cast,0,w.length,high,eave,-.28,0);
+    w.panel(shade,0,w.length,eave-.37,eave-.17,.01);
+    w.box(sill,0,w.length,eave-.17,eave-.06,-.24,.19);
+    w.box(cap,0,w.length,eave-.06,eave+.08,-.28,.31);
+    let jamb=0,pier=0;
+    function infill(a,b){
+      w.box(cast,a,b,.04,head,-.62,0);
+      w.box(sill,a,b,.05,.34,-.07,.06);
+      const from=Math.max(28.5,a), to=Math.min(72,b);
+      if(to>from)w.panel(paint,from,to,.34,3.14,.012);
+      w.panel(sill,a,b,3.68,3.72,.01);
+    }
+    for(let i=0;i<bays;i++){
+      const center=(i+.81)*pitch;
+      const half=i===1 ? 2.70 : i===bays-1 ? 1.78 : 2.22;
+      const left=center-half,right=center+half;
+      infill(jamb,left);
+      jamb=right;
+      // A partially raised shutter reveals an unlit loading recess.
+      // Close its back inside the existing solid shed footprint.
+      const bottom=i===1?1.94:.13;
+      if(i===1)w.panel(recess,left,right,.12,bottom,-.61);
+      w.box(shade,left,right,.04,.13,-.62,.01);
+      w.panel(i===2?pale:i%3===0?shutter:finish.darkDoor,left,right,bottom,head,-.46);
+      w.box(recess,left,right,bottom,bottom+.09,-.48,-.36);
+      w.box(recess,left,right,head-.28,head,-.49,-.16);
+      w.panel(recess,left,right,head-.69,head-.27,-.45);
+      for(const [x,dx] of [[left,.36],[right,-.36]]){
+        batch.triangle(cast,w.point(x,head,0),w.point(x,head-.36,0),w.point(x+dx,head,0));
+        batch.quad(shade,w.point(x,head-.36,0),w.point(x+dx,head,0),
+          w.point(x+dx,head,-.46),w.point(x,head-.36,-.46));
+        w.box(shade,x-.055,x+.055,.13,head,-.49,-.14);
+      }
+      for(const offset of [-4.15,4.15]){
+        const a=center+offset-1.16,b=a+2.32;
+        if(b>=w.length)continue;
+        w.box(cast,pier,a,low,high,-.28,0);
+        lights(w,a,b,low,high,i*10+(offset>0?5:0));
+        w.box(shade,a,b,high-.09,high,-.17,.025);
+        w.panel(shade,a-.05,b+.05,low-.25,low-.10,.012);
+        w.box(sill,a-.07,b+.07,low-.10,low,-.21,.16);
+        pier=b;
+      }
+    }
+    infill(jamb,w.length);
+    w.box(cast,pier,w.length,low,high,-.28,0);
+  }
+  if(pier33)courtWall(south);
+  else side(south);
+  side(north,!pier33);
   if(connector){
     // The last freight bay turns at the surveyed dogleg. Step up from
     // the shed at the return, below the white wing's parapet. Heights
@@ -113,18 +216,29 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
   const length=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
   const first=length(ridge[0],ridge[1]), last=pier33?length(ridge[1],ridge[2]):0;
   for(let i=0;i<8;i++){
-    const station=(i+.5)*(first+last)/8;
+    // The first monitor appears over the white band in the NPS view.
+    // Allow a full bay of plain roof at each end of Pier 33.
+    const station=pier33 ? 31+i*(first+last-2*31)/7 : (i+.5)*first/8;
     const p=station<first ? mix(ridge[0],ridge[1],station/first)
       : mix(ridge[1],ridge[2],(station-first)/last);
     const axis=wall(p,[p[0]+south.tx,p[1]+south.tz]);
-    const half=4.65, top=crown+1.26;
+    const half=4.65, top=crown+(pier33?3.02:1.26);
+    const base=top-1.04, lip=pier33 ? .34 : .12;
     const corners=[[-half,half],[half,half],[half,-half],[-half,-half]].map(([x,d])=>at(axis,x,d));
     for(let j=0;j<4;j++){
       const w=wall(corners[j],corners[(j+1)%4]);
-      w.box(shade,0,w.length,crown-.32,crown+.22,-.12,0);
-      lights(w,.12,w.length-.12,crown+.22,top-.1,5*j);
-      for(const x of [.09,w.length/2,w.length-.09])w.box(cap,x-.09,x+.09,crown+.18,top,-.19,.015);
-      w.box(cap,-.12,w.length+.12,top-.13,top,-.18,.12);
+      w.box(pier33?concrete:shade,0,w.length,crown-.32,base,-.12,0);
+      if(pier33){
+        w.box(sill,0,w.length,base-.13,base,-.19,.13);
+        w.box(shade,0,w.length,top-.26,top-.13,-.17,.20);
+      }
+      lights(w,.12,w.length-.12,base,top-.1,5*j);
+      const divisions=pier33?4:2;
+      for(let k=0;k<=divisions;k++){
+        const x=.09+(w.length-.18)*k/divisions;
+        w.box(cap,x-.09,x+.09,base-.04,top,-.19,.015);
+      }
+      w.box(cap,-lip,w.length+lip,top-.13,top,-.18,lip);
     }
     batch.floor(roof,corners,top);
   }

@@ -665,6 +665,54 @@ function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron, r
   };
 }
 
+function landingMedian(fill,bed,ramp,start,bend,stop){
+  // The track bed runs straight past the landing's curb returns. Continue
+  // the two stone margins of the North Point palm median to Bay Street.
+  // Taper to the platform approaches. Widths estimated from the aerial.
+  const [inland,bay]=surveyedTracks(curb.at(-1)[0],start)
+    .map(line=>line.map(p=>pierCoordinates(...p)));
+  bed.map=new THREE.TextureLoader().load(new URL('./textures/pier-31-setts.webp',import.meta.url).href);
+  bed.map.colorSpace=THREE.SRGBColorSpace;
+  bed.map.wrapS=bed.map.wrapT=THREE.RepeatWrapping;
+  bed.map.repeat.setScalar(.5);
+  bed.map.rotation=-.37;
+  bed.map.anisotropy=8;
+  const edge=ramp.clone();
+  edge.color.set('#c5b49c');
+  const sections=bay.map(([u,v],i)=>{
+    const inner=inland[i][1];
+    const taper=THREE.MathUtils.smoothstep(u,stop,bend);
+    const cityEdge=inner-2.15-taper*2.8, waterEdge=v+2.15+taper*4.25;
+    // Align the butt joint exactly with the ends of the planting strips.
+    const a=i===bay.length-1?-80.63:cityEdge,b=i===bay.length-1?-64.21:waterEdge;
+    return [a,a+.25,inner-1.45,v+1.45,b-.25,b].map(d=>[u,d]);
+  });
+  const bands=[ramp,edge,bed,edge,ramp];
+  for(let i=1;i<sections.length;i++){
+    const a=sections[i-1],b=sections[i];
+    // Leave the crossing and the boarding pads above the track bed.
+    bands.forEach((mat,j)=>{
+      fill([a[j],b[j],b[j+1],a[j+1]],-.083,mat);
+    });
+  }
+}
+
+function landingDivider(batch,trim,start,outside,stop){
+  // Keep a continuous dash cadence through the bend, independent of the
+  // number of chords in the cycle lane. Match the Chestnut lane spacing.
+  const divider=[start,...outside.map(([u,v])=>[u,v+1.72]),stop]
+    .map(([u,v])=>new THREE.Vector2(u,v-5.17));
+  let distance=0;
+  for(let i=1;i<divider.length;i++){
+    const a=divider[i-1],b=divider[i],length=a.distanceTo(b);
+    const along=d=>xy(a.clone().lerp(b,d/length).toArray());
+    for(let d=-(distance%9);d<length;d+=9){
+      if(d+3>0)batch.strip(trim,[along(Math.max(d,0)),along(Math.min(d+3,length))],.14,-.066);
+    }
+    distance+=length;
+  }
+}
+
 export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concrete,paving,sea}){
   const m={entryShade:solid('#20272a'),stucco:solid('#e1e4e9'),trim:solid('#eff0f0'),lip:solid('#ced1d6'),reveal:solid('#696d74'),vault:solid('#cacbd0'),
     flagRed:solid('#966368'),shutter:solid('#6e706c'),iron:solid('#444642'),frame:solid('#535950'),glass:solid('#758078'),
@@ -752,6 +800,9 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const inside=curb.slice(first-1,last+1).reverse().map(([u,v])=>[u,v-.32]);
   fill([...outside,...inside],-.077,landingLane);
   fill([...outside,...outside.toReversed().map(([u,v])=>[u,v-.13])],-.073,m.trim);
+  const palmEnd=first-2, bayJoint=last+1;
+  landingMedian(fill,baySurface.median,ramp,curb[palmEnd][0],curb[last][0],curb[bayJoint][0]);
+  landingDivider(batch,m.trim,curb[palmEnd],outside,curb[bayJoint]);
   for(let i=1;i<curb.length;i++){
     const a=curb[i-1],b=curb[i];
     const band=(lo,hi)=>[[a[0],a[1]+lo],[b[0],b[1]+lo],[b[0],b[1]+hi],[a[0],a[1]+hi]];
@@ -769,7 +820,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     const alongLanding=i===last+1 || (i>=first-2 && i<first);
     const road=oppositeArch ? street : (i>=first-2 && i<=last+1) ? landingRoad : roads;
     fill(band(-48,0),-.09,besidePier35?baySurface.road:road);
-    fill(band(-23,-10.9),-.08,besidePier35?baySurface.median:paving);
+    if(i<=palmEnd)fill(band(-23,-10.9),-.08,paving);
     // December 2024 view toward Chestnut. A continuous white line follows
     // the plain asphalt cycle lane across the station approach.
     if(i>=first && i<=last){
@@ -858,7 +909,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   for(const line of surveyedTracks(curb.at(-1)[0],curb[0][0])){
     for(let i=1;i<line.length;i++){
       const track=wall(line[i-1],line[i]);
-      for(const s of [-.7175,.7175])track.box(m.iron,0,track.length,-.079,-.050,s-.035,s+.035);
+      for(const s of [-.7175,.7175])track.box(m.iron,0,track.length,-.084,-.050,s-.035,s+.035);
       beam(batch,m.frame,track.point(0,5.78,0),track.point(track.length,5.78,0),.016);
     }
   }
