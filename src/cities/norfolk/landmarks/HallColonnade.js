@@ -5,31 +5,69 @@ import { casting } from './parts.js';
 export const PIER_H = 17;
 export const ROOF = PIER_H + 2.55;
 
-// The piers change section twice. The narrow foot flares into the
-// balcony, then the long upper shaft tapers back to an almost round
-// bearing. The broad diagonal faces turn into small flats at the head.
+// At the slab the columns have four broad faces with a recessed
+// vertical joint. Above it the corners widen into nearly round heads.
+// Carry each form board straight through the changes in section.
 function shaft(floor, waist, shoulder, head) {
-  const sections = [], tones = [];
-  const add = (y, w, depth, cut, tone) => {
-    sections.push([y, w, depth, 0, 0, 0, cut]);
-    tones.push(tone);
-  };
-  // The flare continues across the face of the gallery. Set the
-  // horizontal pour joint at its waist, in line with the stone wings.
-  add(floor, 0.61, 0.71, 0.15, 0.32);
-  add(floor + 0.18, 0.65, 0.76, 0.16, 0.61);
-  add(waist - 0.04, ...shoulder, 0.62);
+  const rows = [];
+  const add = (y, section, tint, reveal = 0) => rows.push({ y, section, tint, reveal });
+  add(floor, [0.73, 0.81, 0.14], 0.31);
+  add(floor + 0.16, [0.755, 0.84, 0.14], 0.59);
+  add(waist - 0.7, [1.32, 1.48, 0.21], 0.73);
   for (let i = 0; i < 3; i++) {
     const t = i / 3, y = waist + t * (PIER_H - waist);
-    const [w, d, cut] = shoulder.map((v, j) => THREE.MathUtils.lerp(v, head[j], t));
-    if (i) add(y - 0.018, w, d, cut, 0.66);
-    add(y, w - 0.036, d - 0.036, cut, 0.34);
-    add(y + 0.018, w, d, cut, i ? 0.72 : 0.69);
+    const section = shoulder.map((v, j) => THREE.MathUtils.lerp(v, head[j], t));
+    add(y - 0.016, section, 0.72);
+    add(y, section, 0.4, 0.016);
+    add(y + 0.016, section, 0.75);
   }
-  add(PIER_H - 0.46, ...head, 0.52);
-  add(PIER_H - 0.19, head[0] - 0.04, head[1] - 0.04, head[2], 0.38);
-  add(PIER_H, 0.52, 0.57, 0.16, 0.28);
-  return casting(sections, 0, tones);
+  add(PIER_H - 0.37, head, 0.54);
+  add(PIER_H - 0.09, head, 0.39);
+  add(PIER_H, [0.71, 0.75, 0.35], 0.26);
+
+  const sides = 32;
+  const g = new THREE.PlaneGeometry(1, 1, sides, rows.length - 1);
+  const { position, uv } = g.attributes;
+  const colors = [];
+  // One quarter from the middle of the front face to the right.
+  // Duplicate it by reflection so the two axes can taper independently.
+  for (const { y, section: [w, d, radius], tint, reveal } of rows.reverse()) {
+    const a = w / 2 - reveal, b = d / 2 - reveal;
+    const r = Math.min(radius, a - 0.026, b - 0.026);
+    const quarter = [[0, b - 0.012], [0.014, b]];
+    for (let i = 0; i <= 4; i++) {
+      const angle = Math.PI * i / 8;
+      quarter.push([a - r + r * Math.sin(angle), b - r + r * Math.cos(angle)]);
+    }
+    quarter.push([a, 0.014], [a - 0.012, 0]);
+    // Centre the board grain on each face to keep it vertical
+    // even as the girth changes between the waist and the bearing.
+    const run = [0];
+    for (let i = 1; i < quarter.length; i++) {
+      const [x, z] = quarter[i], [u, v] = quarter[i - 1];
+      run.push(run[i - 1] + Math.hypot(x - u, z - v));
+    }
+    for (let i = 0; i <= sides; i++) {
+      const index = 8 - Math.abs(i % 16 - 8);
+      const [px, pz] = quarter[index];
+      const x = i > 16 ? -px : px, z = i > 8 && i < 24 ? -pz : pz;
+      const u = (i % 16 > 8 ? 2 * run[8] - run[index] : run[index]) + Math.floor(i / 16) * 2 * run[8];
+      const k = colors.length / 3;
+      position.setXYZ(k, x, y, z);
+      uv.setXY(k, u / (4 * run[8]), y / 8);
+      const tone = i % 8 ? tint : 0.79 * tint;
+      colors.push(tone, tone, tone);
+    }
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
+  // The UV seam runs down the centre of the outward face.
+  const normal = g.attributes.normal, seam = new THREE.Vector3();
+  for (let i = 0; i < normal.count; i += sides + 1) {
+    seam.fromBufferAttribute(normal, i).setX(0).normalize();
+    for (const j of [i, i + sides]) normal.setXYZ(j, 0, seam.y, seam.z);
+  }
+  return g;
 }
 
 // Both the long colonnades and the retaining wall below them
@@ -43,7 +81,7 @@ export function pierOffset(i, bays, pitch) {
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }) {
   const level = gallery - 1.26, waist = gallery - 0.55;
-  const shoulder = [1.59, 1.84, 0.29], head = [0.65, 0.72, 0.16];
+  const shoulder = [1.41, 1.59, 0.22], head = [0.82, 0.88, 0.395];
   const column = shaft(floor, waist, shoulder, head);
   const lamp = new THREE.BoxGeometry(0.44, 0.12, 0.84).rotateX(-0.57);
   const railInset = rail - (x - w / 2);
@@ -71,7 +109,8 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // precast fascia around each corner over a narrower lower course.
     const half = length / 2;
     const capLength = bays === 7 ? length + 0.32 : length - 1.2;
-    const corner = bays === 7 ? 0.14 : -0.36;
+    // Butt each long run against the inner face of the end panel.
+    const corner = bays === 7 ? 0.16 : -0.375;
     box(trim, 0, -0.19, ROOF - 0.18, capLength, 0.18, 0.82);
     // Return the cap over the back of the parapet, and recess the
     // underside between the lintel and the two rows of soffit slabs.
@@ -101,6 +140,9 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       // Recess the narrower lintel under the drip. Only the slot
       // between it and the projecting upper course reads as granite.
       box(stone, mid, -0.29, PIER_H - 0.105, panel, 0.51, 0.53);
+      // A recessed line under the cap separates the beam from the
+      // board-formed overhang, all the way around the end bays.
+      box(trim, mid, -0.018, PIER_H + 0.405, panel, 0.075, 0.15);
       // Carry the short faces through the corners, stopping the long
       // panels where they meet. Dark gaps expose the support above.
       const end = bays === 7 ? 0.46 : 4.96;
@@ -111,29 +153,43 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         // A darker backing shows in the deep transverse panel joints.
         const span = stop - start;
         box(trim, u, -2.71, PIER_H + 0.014, span, 0.06, 4.5);
-        const n = Math.max(1, Math.round(span / 2.52)), step = span / n;
+        const n = Math.max(1, Math.round(span / 3.4)), step = span / n;
         for (const [a, b] of [[0.46, line - 0.043], [line + 0.043, 4.96]]) {
           for (let j = 0; j < n; j++) {
             const centre = start + step * (j + 0.5);
-            box(shade, centre, -(a + b) / 2, PIER_H - 0.056, step - 0.052, 0.08, b - a);
-            if (step > 1.6) box(trim, centre, -(a + b) / 2, PIER_H - 0.069, 0.26, 0.017, 0.27);
+            const v = -(a + b) / 2, [sx, sz] = at(centre, v);
+            const slab = new THREE.BoxGeometry(step - 0.044, 0.096, b - a);
+            const { position, uv } = slab.attributes;
+            const colors = [];
+            for (let k = 0; k < position.count; k++) {
+              uv.setXY(k, (position.getX(k) + centre) / 4, (position.getZ(k) + v) / 8);
+              const tone = a < 1 ? 0.6 : 0.39;
+              colors.push(tone, tone, tone);
+            }
+            slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            concrete.add(slab, sx, PIER_H - 0.012, sz, turn);
+            // Twin rows of recessed circular downlights.
+            if (step > 1.6) {
+              trim.add(new THREE.CylinderGeometry(0.11, 0.135, 0.026, 12), sx, PIER_H - 0.069, sz);
+            }
           }
         }
       }
     }
     for (let i = 0; i <= bays; i++) {
       const u = bearing(i), [px, pz] = at(u, -line);
-      shadows.pad(px, floor, pz, 0.62, 0.72, turn, 1.18);
+      shadows.pad(px, floor, pz, 0.73, 0.81, turn, 1.18);
+      shadows.pad(px, floor, pz, 0.67, 0.77, turn, 0.32, 0.66);
       concrete.add(column.clone(), px, 0, pz, turn);
       // The vertical returns stand proud of the upper fascia only.
       // Carry the lower course and its reveal straight past the column.
       const [bx, bz] = at(u, 0.32);
       concrete.add(casting([
-        [PIER_H + 0.38, 0.74, 0.59, 0, -0.075],
-        [PIER_H + 0.48, 0.81, 0.76, 0, 0],
-        [ROOF, 0.81, 0.76, 0, 0],
+        [PIER_H + 0.38, 0.56, 0.51, 0, -0.075],
+        [PIER_H + 0.48, 0.64, 0.64, 0, 0],
+        [ROOF, 0.64, 0.64, 0, 0],
       ], 0.04, [0.29, 0.67, 0.71]), bx, 0, bz, turn);
-      box(trim, u, 0.32, ROOF, 0.86, 0.085, 0.81);
+      box(trim, u, 0.32, ROOF, 0.69, 0.085, 0.69);
       box(trim, u, 0.39, ROOF - 0.05, 0.16, 0.33, 0.17);
       const [lx, lz] = at(u, 0.62);
       trim.add(lamp.clone(), lx, ROOF + 0.39, lz, turn);
@@ -150,12 +206,12 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // The deck bears on the flared shoulders. Pull the underside in
     // from the edge so daylight picks out the chamfer along each bay.
     box(shade, 0, (face + back) / 2, level + 0.22, stop - start, gallery - level - 0.22, face - back);
-    box(trim, 0, (face + back - 0.31) / 2, level + 0.08, stop - start, 0.15, face - back - 0.31);
+    box(trim, 0, (face + back - 0.26) / 2, level + 0.014, stop - start, 0.22, face - back - 0.26);
     // Recess the soffit between the beams. Stop at the door
     // heads on the glazed sides and run back to the fly loft on
     // the east where the masonry sits deeper than the curtain wall.
     const inner = turn === Math.PI / 2 ? -5.92 : -4.96;
-    const lip = face - 0.41;
+    const lip = face - 0.35;
     for (let i = 0; i <= bays; i++) {
       const u = bearing(i);
       box(stone, u, (lip + inner) / 2, level - 0.15, 0.58, 0.3, lip - inner);
@@ -164,7 +220,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const n = Math.ceil(clear / 2.4), step = clear / n;
       for (let k = 0; k < n; k++) {
         const centre = u + 0.29 + (k + 0.5) * step;
-        box(shade, centre, (lip + inner) / 2, level - 0.018, step - 0.06, 0.11, lip - inner - 0.1);
+        box(shade, centre, (lip + inner) / 2, level - 0.018, step - 0.038, 0.11, lip - inner);
       }
     }
     // Return the facing over the ends of the short slabs at the corners.
@@ -175,12 +231,16 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const lo = j ? bearing(j - 1) : left, hi = j > bays ? right : bearing(j);
       const width = hi - lo;
       const [px, pz] = at((lo + hi) / 2, face);
-      concrete.add(casting([
+      const fascia = casting([
         [level, width - 0.07, 0.36, 0, -0.23],
         [level + 0.16, width - 0.034, 0.57, 0, -0.16],
         [gallery - 0.14, width - 0.034, 0.57, 0, -0.16],
         [gallery - 0.075, width - 0.042, 0.41, 0, -0.11],
-      ], 0.016, [0.26, 0.58, 0.7, 0.35]), px, 0, pz, turn);
+      ], 0.016, [0.26, 0.58, 0.7, 0.35]);
+      // Match the horizontal pours along the roof beam.
+      const uv = fascia.attributes.uv;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 2, uv.getX(k) / 2);
+      concrete.add(fascia, px, 0, pz, turn);
     }
   }
   elevation(0, w, d, 9);

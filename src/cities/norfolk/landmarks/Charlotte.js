@@ -159,12 +159,27 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
   // Brick fills the spaces between them, including the verge beside
   // the crossing. Turn the stone kerb down before the brick crossing.
   brick.shape([[-72, 95.88], [138, 94.75], [138, 104.42], [-72, 104.25]]);
-  const edge = [[77.92, 104.39], [83.1, 104.32], [118.38, 104.38], [139.99, 104.43]];
+  // Continue the granite and the brick header beyond the stair.
+  // Swing both courses along the pavement to the Little Hall drive.
+  const edge = [[78.15, 104.39], [83.1, 104.32], [118.38, 104.38], [139.99, 104.43]];
+  const stations = edge.map(([x, z]) => d => [x, z + 0.15 - d]);
   kerbs.ribbon(edge, 0.68, false);
-  sidewalkCurb(mass, edge.map(([x, z]) => d => [x, z + 0.15 - d]), 0.3, false, true);
-  asphalt.shape([...edge, [139.99, 105.13], [77.92, 105.23]]);
-  for (const [x, sign] of [[71, 1], [77.92, -1]]) taper(x, 104.39, sign, 1.18, mass);
-  walks.shape([[70.97, 103.72], [77.93, 103.72], [76.74, 104.47], [72.18, 104.47]]);
+  sidewalkCurb(mass, stations, 0.3, false, true);
+  avenues.borders.push({ stations, width: 0.3 });
+  asphalt.shape([...edge, [139.99, 105.13], [78.15, 105.23]]);
+
+  // Drop both ends of the curb outside the paint. Fan the scored
+  // apron from the through walk out to the width of the brick table.
+  taper(71, 104.39, 1, 1.24, mass);
+  taper(78.15, 104.39, -1, 1.24, mass);
+  const width = 4.28, length = 1.98;
+  const at = (t, d) => {
+    const f = t / length, x = 74.54 + 0.04 * f + d * (1.34 - 0.34 * f);
+    return [x, 102.49 + t + Math.max(0, x - 74.54) * 0.01 * (1 - f)];
+  };
+  avenues.landings.push({ at, width, length });
+  walks.shape([[71, 104.39], [71, 102.5], [78.15, 102.53], [78.15, 104.39],
+    at(length, width / 2), at(length, -width / 2)]);
   brick.ribbon([[-66.8, 122.7], [10.6, 122.7]], 3.88, false);
   brick.ribbon([[65.7, 126], [65.7, 160]], 6.86, false);
   brick.ribbon([[90.15, 125], [89.7, 163.7]], 4.12, false);

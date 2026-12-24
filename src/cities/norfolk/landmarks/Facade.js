@@ -13,7 +13,7 @@ export class Facade {
 
   // Chrysler Hall's tall panes start at the gallery beam. The street
   // doors use clear glass and sit behind the fixed side lights.
-  run(x, base, z, turn, width, height, bays, gallery, opening) {
+  run(x, base, z, turn, width, height, bays, gallery, opening, projection = 0) {
     const bay = width / bays, pane = bay / 3;
     const c = Math.cos(turn), s = Math.sin(turn);
     const box = (parts, u, y, offset, w, h, d) =>
@@ -21,30 +21,33 @@ export class Facade {
     const clear = (u, offset, w, h, bottom = 0) => this.doors.add(new THREE.PlaneGeometry(w, h),
       x + u * c + offset * s, base + bottom + h / 2, z - u * s + offset * c, turn);
     const upper = height - gallery;
-    box(this.bands, 0, gallery - 0.35, 0, width, 0.36, 0.58);
-    box(this.bands, 0, height - 0.38, 0, width, 0.38, 0.52);
-    // Two transoms divide the tall lights. A deeper bronze head
-    // closes the space between the glass and the soffit.
-    box(this.frames, 0, height - 1.28, 0.014, width, 0.9, 0.16);
+    // Above the recessed side entrances the glass comes forward
+    // to the stone returns. On the pool front it stays behind the
+    // full-depth gallery. Keep both grids on the same pier centres.
+    const upperBox = (parts, u, y, depth, w, h, d) => box(parts, u, y, projection + depth, w, h, d);
+    upperBox(this.bands, 0, gallery - 0.35, -projection / 2, width, 0.36, projection + 0.58);
+    upperBox(this.bands, 0, height - 0.38, 0, width, 0.38, 0.52);
+    upperBox(this.bands, 0, height - 1.28, 0.014, width, 0.9, 0.16);
     for (const t of [0.254, 0.615]) {
-      box(this.frames, 0, gallery + t * upper, 0.043, width, 0.084, 0.241);
+      upperBox(this.frames, 0, gallery + t * upper, 0.043, width, 0.084, 0.241);
     }
     for (let i = 0; i <= bays; i++) {
       const left = -width / 2 + i * bay, mid = left + bay / 2;
-      box(this.bands, left, 0, 0.1, 0.18, height, 0.42);
+      box(this.bands, left, 0, 0.1, 0.18, gallery, 0.42);
+      upperBox(this.bands, left, gallery, 0.1, 0.18, upper, 0.42);
       if (i === bays) break;
       for (let j = 0; j < 3; j++) {
-        // Align the tint changes with the bronze glazing bars. A small
-        // rebate at each structural pier breaks the reflected skyline.
-        const u = left + j * pane, depth = j === 1 ? 0 : -0.068;
+        // Recess the outer panes into bronze-lined jambs. The deeper
+        // vertical caps run in front of both horizontal transoms.
+        const u = left + j * pane, depth = projection - (j === 1 ? 0 : 0.104);
         const plate = new THREE.PlaneGeometry(pane, upper);
         const uv = plate.attributes.uv;
         for (let k = 0; k < uv.count; k++) uv.setX(k, (3 * i + j + uv.getX(k)) / 8);
         this.glass.add(plate, x + (u + pane / 2) * c + depth * s, base + gallery + upper / 2,
           z - (u + pane / 2) * s + depth * c, turn);
         if (j) {
-          box(this.bands, u, gallery, 0.035, 0.123, upper, 0.31);
-          box(this.frames, u, gallery, 0.211, 0.082, upper, 0.054);
+          upperBox(this.bands, u, gallery, 0.01, 0.14, upper, 0.36);
+          upperBox(this.frames, u, gallery, 0.211, 0.087, upper, 0.054);
         }
       }
       // Doors onto the dress circle sit in the centre light of

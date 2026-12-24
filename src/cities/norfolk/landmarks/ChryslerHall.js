@@ -104,14 +104,19 @@ function foyer(group, facade, shade, x, z, w, d, bay) {
 function stoneScreen(panels, trim, x, z, turn, width) {
   const columns = Math.ceil(width / 1.52), pitch = width / columns;
   const c = Math.cos(turn), s = Math.sin(turn);
-  trim.box(width, PIER_H - FLOOR, 0.48, x, FLOOR, z, turn);
-  const levels = [FLOOR, GALLERY - 0.55, PIER_H];
+  // Stop the backing short of the ends: only stone should be seen
+  // where the flanks butt into the plaza return.
+  trim.box(width - 0.42, PIER_H - FLOOR, 0.48, x, FLOOR, z, turn);
+  // Separate the lower ashlar from the tall vein-cut panels, with
+  // the upper joint hidden behind the gallery. Set the base back.
+  const levels = [FLOOR + 0.19, GALLERY - 0.55, PIER_H];
   for (let i = 0; i < columns; i++) {
     const u = (i + 0.5) * pitch - width / 2;
     for (let j = 1; j < levels.length; j++) {
       const h = levels[j] - levels[j - 1];
-      const slab = new THREE.BoxGeometry(pitch - 0.021, h - 0.026, 0.14, 1, j === 1 ? 3 : 8, 1);
-      panels.add(slab, x + u * c + 0.29 * s, levels[j - 1] + h / 2, z - u * s + 0.29 * c, turn);
+      const slab = new THREE.BoxGeometry(pitch - 0.016, h - 0.026, 0.14, 1, j === 1 ? 4 : 12, 1);
+      const out = j === 1 ? 0.25 : 0.29;
+      panels.add(slab, x + u * c + out * s, levels[j - 1] + h / 2, z - u * s + out * c, turn);
     }
   }
 }
@@ -462,14 +467,15 @@ export function buildChryslerHall(footprint, shadows, benches) {
   ticketOffice(structure, facade, west, z, -Math.PI / 2, span / 5);
   const wing = x0 + shoulder;
   for (const side of [-1, 1]) {
-    // Carry the west slabs over the ends of the north and south screens.
-    const wrap = endWidth + 0.36;
+    // The leading edge covers the butt joint at each corner. Keep
+    // the perpendicular slab ends behind it at both cladding depths.
+    const wrap = endWidth + 0.39;
     stoneScreen(panels, trim, wing, z + side * (span + wrap) / 2, -Math.PI / 2, wrap);
     panels.box(setback - shoulder, height, 0.34, (west + wing) / 2, FLOOR, z + side * (span / 2 + 0.17));
     const pz = z + side * (d / 2 - setback);
     const outer = z + side * (d / 2 - shoulder);
     for (const dir of [-1, 1]) {
-      const width = cheek + (dir < 0 ? 0.22 : 0.44);
+      const width = cheek + (dir < 0 ? 0.27 : 0.36);
       stoneScreen(panels, trim, x + dir * (sideSpan + width) / 2, outer, side < 0 ? Math.PI : 0, width);
       panels.box(0.34, height, setback - shoulder, x + dir * (sideSpan / 2 + 0.17), FLOOR, (pz + outer) / 2);
     }
@@ -477,7 +483,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
     facade.run(x, FLOOR, pz, turn, sideSpan, height, 7, GALLERY - FLOOR, i => {
       if (side > 0 && i === 3) return 'counter';
       return Math.abs(i - 3) === 1 ? 'entry' : 'window';
-    });
+    }, setback - shoulder);
     if (side > 0) ticketOffice(structure, facade, x, pz, turn, sideSpan / 7);
   }
   group.add(cladding(panels));

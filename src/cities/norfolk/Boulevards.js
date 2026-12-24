@@ -112,6 +112,9 @@ function mark(seg, junctions, white, yellow) {
           (road.id === 1585467994 && left < 0 && stationBay(z) > 0);
         // Leave space for the setback stop bars at the avenue crossings.
         if (j === count || closed || junctions.some(r => {
+          // Keep the short paint fragments at Bank off the wider
+          // brick crossing and the dropped curb at Chrysler Hall.
+          if (r.road.id === 1478676484) return near(r, x, z, 2.5);
           const stop = dash && (saintPaulsCuts.has(r.road.id) || crossesBrambleton(r.road.id, r.v));
           return near(r, x, z, stop ? 3.4 : 1);
         })) {
