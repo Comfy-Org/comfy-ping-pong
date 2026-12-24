@@ -44,31 +44,44 @@ function monticello(granby, { ring, top }, glass, decks) {
   campusFront(granby, glass, f, top, true);
   // Set the stage house back behind the low street parapet. Keep
   // the tall blind bays distinct from the lower brick auditorium.
-  const tower = rect(2.3, w - 2.3, -6.7, -22.5);
-  const eaves = 22.6;
-  mass.block(tower, { base: top, top: eaves, tone: precast, roof: roofs[1] });
+  // The white fly house sits behind a lower transverse roof. Leave
+  // an open strip of roof between it and the pitched Granby range.
+  const eaves = 20.36, front = -15.6, back = -33.4;
+  const tower = rect(3.4, w - 3.4, front, back);
+  mass.block(tower, { base: top, top: eaves, tone: lintel, roof: roofs[1] });
   around(mass, tower, ({ length, band, point }, i) => {
-    const n = i % 2 ? 3 : 6;
-    brickFace(formwork, point(0), point(length), eaves, lintel, top);
-    band(0, length, top, top + 0.68, 0.18, brick[1]);
-    for (let j = 0; j <= n; j++) {
-      const t = length * j / n;
-      band(t - 0.21, t + 0.21, top, eaves - 0.46, 0.24, precast);
+    const count = i % 2 ? 4 : 6;
+    const pitch = length / count;
+    band(0, length, top, top + 0.56, 0.14, slate);
+    for (let j = 0; j < count; j++) {
+      const a = j * pitch, b = a + pitch;
+      band(a, b, top + 0.56, eaves - 0.34, 0.07, cornice);
+      brickFace(formwork, point(a + 0.036, 0.07), point(b - 0.036, 0.07),
+        eaves - 0.34, FRONTAGE.exchangeStone, top + 0.56, { scale: 2.6 });
     }
-    band(-0.24, length + 0.24, eaves - 0.46, eaves - 0.27, 0.24, cornice);
-    band(-0.34, length + 0.34, eaves - 0.27, eaves, 0.34, lintel);
+    band(-0.18, length + 0.18, eaves - 0.34, eaves, 0.21, lintel);
+    band(-0.26, length + 0.26, eaves, eaves + 0.13, 0.26, silver, -0.21);
   });
   roofSheets(decks, tower, eaves + 0.035, 0);
-  // A recessed monitor above the rigging, with continuous dark
-  // louvres below the shallow hipped cap.
-  const monitor = rect(4.5, w - 4.5, -9.4, -19.8);
-  mass.block(monitor, { base: eaves, top: 23.9, tone: slate });
+  // A shallow lean-to ties the stage wall to the auditorium. Stop
+  // short of the street parapet so its shadow line remains visible.
+  const shed = (a, b) => rect(1.1, w - 1.1, a, b);
+  mass.loft(shed(-4.4, front), shed(front + 0.08, front), top + 0.08, top + 2.24,
+    roofs[1], { cap: true });
+  for (let i = 0; i <= 10; i++) {
+    const t = 1.1 + (w - 2.2) * i / 10;
+    const seam = d => rect(t - 0.05, t + 0.05, d, d - 0.13);
+    mass.loft(seam(-4.4), seam(front), top + 0.16, top + 2.32, silver, { cap: true });
+  }
+  const monitor = rect(6.3, w - 6.3, front - 4, back + 4);
+  mass.block(monitor, { base: eaves, top: eaves + 1.21, tone: slate });
   around(mass, monitor, ({ length, band }) => {
-    for (const y of [22.96, 23.26, 23.56]) band(0, length, y, y + 0.08, 0.09, roofs[1]);
-    band(-0.22, length + 0.22, 23.81, 23.94, 0.22, silver);
+    for (const y of [0.26, 0.54, 0.82]) band(0, length, eaves + y, eaves + y + 0.08, 0.09, roofs[1]);
+    band(-0.2, length + 0.2, eaves + 1.1, eaves + 1.24, 0.22, silver);
   });
-  mass.loft(rect(4.28, w - 4.28, -9.18, -20.02), rect(8, w - 8, -14.4, -14.8),
-    23.94, 24.82, roofs[1], { cap: true });
+  const ridge = (front + back) / 2;
+  mass.loft(rect(6.1, w - 6.1, front - 3.8, back + 3.8), rect(10, w - 10, ridge + 0.15, ridge - 0.15),
+    eaves + 1.24, eaves + 2.04, roofs[1], { cap: true });
 }
 
 // Shallow segmental faces on all three public sides of the canopy.

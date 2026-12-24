@@ -56,7 +56,35 @@ export function greenPaths(paths, avenues, shadows) {
   for (const { id, pts } of paths) {
     if (!spokes.has(id)) continue;
     const approach = id === 407973523 || id === 407973528 ? pts.slice().reverse() : pts.slice();
-    if (id === 1055784497) approach.push([-55, 349.9]);
+    if (id === 1055784497) {
+      // End the diagonal on the event floor's granite border.
+      approach.splice(2, 1, [-50.45, 346.7]);
+    }
+    // Turn the south spoke gently towards the porch. End each cut
+    // stone run at its landing instead of laying a second walk across
+    // the doors. Keep a continuous bed under the splayed joints.
+    if (id === 407973528) {
+      const [start, bend, door] = approach;
+      // Return to the mapped tangent before the paired bench bays.
+      const axis = edgeFrame(bend, door);
+      const end = axis.point(6.4);
+      const sweep = Array.from({ length: 5 }, (_, i) => {
+        const t = (i + 1) / 6, u = 1 - t;
+        return start.map((v, k) => u * u * v + 2 * t * u * bend[k] + t * t * end[k]);
+      });
+      approach.splice(1, 3, ...sweep, end, axis.point(axis.length - 3.84));
+    }
+    if (id === 407973530) {
+      // Split the sharp turn at the garage into two walks meeting
+      // the same fan. Clip the diagonal against the two apron edges.
+      const [lobby, porch] = approach.splice(2);
+      const link = edgeFrame(lobby, porch);
+      const path = [link.point(7.42), link.point(link.length - 4.17)];
+      walks.ribbon([lobby, porch], 2 * HALF_WALK, false);
+      paving.ribbon(path, 2 * HALF_FIELD, false);
+      paving.walk(path, 0, shadows);
+      approach.push(edgeFrame(lobby, approach[1]).point(8.2));
+    }
     // Stop the straight paving at the first fan joint. The eastern
     // path already has a node here. Trim only the western drawing.
     if (id === 407973523) {
@@ -106,12 +134,16 @@ export function greenTerrace({ brick, walks }, paving, shadows) {
       [-67.69, b], [-69.94, b], walkEdge(b - 1.3)];
     flags.shape(paving.frame(landing));
   }
-  // Continue the strip of granite along the wall to the main doors.
-  flags.shape([[-50.45, 368.35], [-38.6, 368.35], [-38.6, 370.65], [-50.45, 370.65]]);
+  // A flush granite walk links the event floor, cinema and garage
+  // across the brick apron. Share a diagonal joint at the inside corner.
+  const corner = [[5.38, 368.19], [7.68, 370.49]];
+  paving.gallery([[-50.45, 368.48], [-50.45, 370.78]], [[-38.6, 368.4], [-38.6, 370.7]]);
+  paving.gallery([[-17.4, 368.33], [-17.4, 370.63]], corner);
+  paving.gallery(corner, [[4.99, 339.52], [7.29, 339.52]]);
   // Both splayed landings run from the narrow path mouth (points 2–3)
   // out to the door line (5–0). Lay them over the diagonal path ends.
   for (const apron of [
-    [[-38.6, 371.25], [-38.6, 368.4], [-31.66, 361], [-24.86, 361], [-17.4, 368], [-17.4, 371.17]],
+    [[-38.6, 371.25], [-38.6, 368.4], [-31.66, 361], [-26.42, 361], [-17.4, 368], [-17.4, 371.17]],
     [[8.23, 339.52], [4.04, 339.52], [-0.18, 334.25], [-0.18, 327.92], [3.73, 325.2], [8.15, 325.2]],
   ]) {
     walks.ribbon(apron, 0.66, false);
@@ -221,10 +253,27 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
   const lower = [verge(355.3), ...taper(382, -1), [-74.91, 404.3]];
   const lip = [...upper, ...lower];
   roadway.shape([...lip, ...lip.map(([x, z]) => [x - 1.15, z]).reverse()]);
-  walks.shape([upper.at(-1), [-71.84, 348.67], [-71.71, 355.93], lower[0]]);
+  // Turn the granite into each side of the event apron. The curb
+  // falls to pavement level before the pedestrian strip begins.
+  const returns = [349.3, 355.3].map((z, i) => {
+    const [x] = verge(z), side = i ? -1 : 1;
+    const radius = 0.91;
+    const stations = Array.from({ length: 9 }, (_, k) => d => {
+      const a = k * Math.PI / 16;
+      return [x + radius - (radius - d) * Math.cos(a), z + side * (radius - d) * Math.sin(a)];
+    });
+    const lip = stations.map(at => at(0));
+    kerbs.ribbon(lip, 0.52, false);
+    sidewalkCurb(mass, stations, 0.3, false, true);
+    avenues.borders.push({ stations, width: 0.3 });
+    return lip;
+  });
+  walks.shape([...returns[0], [-72.86, 350.21], [-72.74, 354.39], ...returns[1].reverse()]);
+  avenues.landings.push({ length: 1.48, width: 4.18,
+    at: (t, d) => [verge(352.3 - d)[0] + t, 352.3 - d] });
   for (const line of [upper, lower]) {
     const stations = line.map(([x, z]) => d => [x + d, z]);
-    sidewalkCurb(mass, stations, 0.3, true, line === upper);
+    sidewalkCurb(mass, stations, 0.3, line === upper, false);
     avenues.borders.push({ stations, width: 0.3 });
     white.ribbon(stations.map(at => at(-0.32)), 0.14, false);
   }

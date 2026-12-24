@@ -315,6 +315,25 @@ export class GreenPaving extends Flat {
     }
   }
 
+  // Align two files of granite with the skew walls. Interpolating
+  // the entire joint keeps both borders on the same corner mitre.
+  gallery([a, b], [c, d]) {
+    const n = Math.round(Math.hypot(c[0] - a[0], c[1] - a[1]) / 1.44);
+    const row = j => {
+      const l = a.map((v, i) => v + (c[i] - v) * j / n);
+      const r = b.map((v, i) => v + (d[i] - v) * j / n);
+      return t => l.map((v, i) => v + (r[i] - v) * t);
+    };
+    for (let j = 0; j < n; j++) {
+      const near = row(j), far = row(j + 1);
+      const slab = (l, r, color, tone) => this.stone([near(l), near(r), far(r), far(l)], color, tone);
+      slab(0, 0.08, slate, 1);
+      slab(0.08, 0.5, coping, 1.02);
+      slab(0.5, 0.92, coping, 0.96);
+      slab(0.92, 1, slate, 1);
+    }
+  }
+
   // The lantern footing sits on a dark socket surrounded by eight
   // flush wedge stones. Leave the iron's contact shade over both courses.
   lampCollar(x, z) {

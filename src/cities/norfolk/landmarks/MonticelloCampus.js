@@ -16,7 +16,7 @@ export function campusCore(mass, ring, i) {
 export function campusFront({ mass, brick: bricks, formwork }, glass, f, top, theatre) {
   const { band, point, length: w } = f;
   const pitch = w / 5;
-  const tone = theatre ? brick[1] : masonry[1];
+  const tone = masonry[1];
   const base = theatre ? 5.42 : 4.55;
   const cap = theatre ? 9.51 : top;
   const sill = theatre ? 6.23 : 6.79;
@@ -79,7 +79,7 @@ export function campusFront({ mass, brick: bricks, formwork }, glass, f, top, th
     }
 
     // Brick spandrels and returns around grouped upper lights.
-    const half = theatre ? 2.5 : 1.53;
+    const half = theatre ? 2.62 : 1.53;
     course(a, x - half, sill, head);
     course(x + half, b, sill, head);
     if (!theatre) course(x - 0.13, x + 0.13, sill, head);
@@ -106,7 +106,7 @@ export function campusFront({ mass, brick: bricks, formwork }, glass, f, top, th
       const end = j === 0 || j === 4;
       const d = end ? 0.12 : -0.32;
       const high = top + (end ? 0.4 : 0.08);
-      const l = a + 1.2, r = b - 1.2;
+      const l = a + 1.36, r = b - 1.36;
       const panel = (u, v, y, h) => {
         band(u, v, y, h, d, lintel, -0.96);
         brickFace(formwork, point(u, d), point(v, d), h, FRONTAGE.exchangeStone, y, { offset: u, rise: y, scale: 2.6 });
@@ -115,11 +115,17 @@ export function campusFront({ mass, brick: bricks, formwork }, glass, f, top, th
       panel(a, l, 10.94, 13.51);
       panel(r, b, 10.94, 13.51);
       panel(a, b, 13.51, high);
-      const upper = reveal(l, r, d - 0.39);
-      lights(glass, upper, 0, r - l, 10.94, 13.51, 4, slate, j + 3);
+      // Three tall lights in each limestone bay, separated by
+      // projecting stone mullions on the upper floor.
+      const upper = reveal(l, r, d - 0.47);
+      lights(glass, upper, 0, r - l, 10.94, 13.51, 3, bronze, j + 3);
+      for (const t of [l + (r - l) / 3, r - (r - l) / 3]) {
+        band(t - 0.105, t + 0.105, 10.94, 13.51, d + 0.03, lintel, d - 0.47);
+      }
       upper.band(0, r - l, 12.61, 12.7, 0.12, silver);
       band(l - 0.13, r + 0.13, 10.8, 10.94, d + 0.13, precast, d - 0.44);
-      band(a, b, high, high + 0.24, d + 0.25, cornice, -1.2);
+      band(a, b, high - 0.19, high, d + 0.08, cornice, -0.96);
+      band(a, b, high, high + 0.24, d + 0.25, lintel, -1.2);
     }
   } else {
     // Continue the terracotta belt around the Freemason corner.

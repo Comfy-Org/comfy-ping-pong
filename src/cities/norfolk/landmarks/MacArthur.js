@@ -317,10 +317,10 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
     band(l, r, y, h, 0.048, masonry[2]);
     for (let i = 0; i < count; i++) {
       const start = l + i * pitch, end = start + pitch - 0.052;
-      band(start, end, y, h, 0.098, masonry[0]);
-      brickFace(bricks, point(start, 0.098), point(end, 0.098), h, masonry[0], y, { offset: start, rise: y });
+      band(start, end, y, h, 0.13, masonry[1]);
+      brickFace(bricks, point(start, 0.13), point(end, 0.13), h, masonry[1], y, { offset: start, rise: y });
     }
-    band(l, r, h - 0.21, h, 0.14, masonry[0]);
+    band(l, r, h - 0.21, h, 0.14, masonry[1]);
     band(l, r, h, h + 0.13, 0.26, cornice);
     band(l, r, h + 0.13, h + 0.3, 0.33, lintel);
   }
@@ -331,7 +331,7 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
   // Set the panel joint over the centre of the porch. A dark drip
   // recess separates the continuous upper screen from the brick base.
   band(l, r, 13.38, 13.64, 0.23, slate);
-  slabs(0, w, 13.64, top - 0.68, 0.38);
+  slabs(0, w, 13.64, top - 0.68, 0.31);
   band(0, w, top - 0.68, top - 0.46, 0.35, cornice);
   band(0, w, top - 0.46, top + 0.27, 0.52, lintel, -0.61);
   band(0, w, top + 0.27, top + 0.42, 0.61, slate, -0.68);
@@ -343,7 +343,7 @@ function greenEntry({ mass, glass: panes }, bricks, f, top) {
   const { band, point, rect } = f;
   const [x, z] = point(0), [u, v] = point(1);
   const turn = Math.atan2(v - z, x - u);
-  const front = 3.26;
+  const front = 3.86;
   const screen = (width, base, head, depth, count, transom) => {
     const [px, pz] = point(0, depth);
     panes.add(new PlaneGeometry(width, head - base), px, (base + head) / 2, pz, turn);
@@ -362,31 +362,41 @@ function greenEntry({ mass, glass: panes }, bricks, f, top) {
     const c = s * 4.58;
     const pier = [point(s * JAMB, 0.22), point(s * 5.44, 0.22),
       point(s * 5.44, -PORCH), point(s * 3.39, -PORCH)];
-    mass.block(s > 0 ? pier : pier.reverse(), { top: 4.02, tone: masonry[2], edges: false });
+    mass.block(s > 0 ? pier : pier.slice().reverse(), { top: 4.02, tone: masonry[2], edges: false });
     brickFace(bricks, point(c - 0.82, 0.22), point(c + 0.82, 0.22), 4.02, masonry[0], 0.56, {});
     band(c - 0.84, c + 0.84, 0, 0.56, 0.25, cornice);
     const knee = d => rect(c - 0.84, c + 0.84, d, -0.12);
     mass.loft(knee(0.25), knee(front), 2.81, 4.02, masonry[2], { cap: true });
+    // Splay the jambs back to the glass, with a stone head under
+    // the cantilever. The full-width doorway stays at pavement level.
+    brickFace(bricks, s > 0 ? pier[3] : pier[0], s > 0 ? pier[0] : pier[3], 3.94, masonry[0], 0.56, {});
     // Return the bond to the wall and into the deep window reveal.
-    band(c - 0.86, c + 0.86, 4.24, 12.2, front, masonry[0], -0.05);
+    band(c - 0.86, c + 0.86, 4.24, 13.14, front, masonry[0], -0.05);
     const left = point(c - 0.86, front), right = point(c + 0.86, front);
     for (const [a, b] of [[point(c - 0.86), left], [left, right], [right, point(c + 0.86)]])
-      brickFace(bricks, a, b, 12.2, masonry[0], 4.24, { rise: 4.24 });
-    for (const y of [5.23, 10.97])
+      brickFace(bricks, a, b, 13.14, masonry[0], 4.24, { rise: 4.24 });
+    for (const y of [5.63, 12.06])
       band(c - 0.93, c + 0.93, y, y + 0.42, front + 0.12, lintel, -0.06);
   }
   // Wrap the soffit back to the doors, with a recessed stone spandrel
   // and a projecting sill below the shaded upper lights.
   band(-5.56, 5.56, 4.02, 4.27, front + 0.2, slate, -PORCH);
-  band(-3.73, 3.73, 4.27, 7.31, front - 0.48, precast);
+  band(-3.73, 3.73, 4.27, 7.85, front - 0.48, precast);
+  // Recess the stone field inside the projecting surround.
+  for (const s of [-1, 1]) {
+    const c = s * 3.48;
+    band(c - 0.25, c + 0.25, 4.59, 7.85, front - 0.08, lintel);
+  }
   band(-3.79, 3.79, 4.27, 4.59, front, lintel);
-  band(-3.79, 3.79, 7.06, 7.42, front + 0.09, lintel);
-  screen(7.46, 7.42, 10.99, 1.57, 8, 9.93);
-  band(-3.73, 3.73, 10.99, 12.2, front - 0.14, lintel);
-  pediment(mass, f, 0, 5.54, 12.66, front + 0.09, -0.34, 0.48);
+  band(-3.79, 3.79, 7.67, 8.03, front + 0.09, lintel);
+  screen(7.46, 8.03, 12.08, front - 1.08, 6, 11.05);
+  // Return the pale springing course over the shaded window head.
+  band(-3.73, 3.73, 11.8, 12.08, front - 0.52, slate);
+  band(-3.73, 3.73, 12.08, 13.14, front - 0.14, lintel);
+  pediment(mass, f, 0, 5.54, 13.6, front + 0.09, -0.34, 0.48);
   for (const s of [-1, 1]) {
     const cap = r => rect(s * r - 0.28, s * r + 0.28, front + 0.64, -0.12);
-    mass.loft(cap(5.97), cap(0), 12.96, 15.89, slate, { cap: true, soffit: true });
+    mass.loft(cap(5.97), cap(0), 13.9, 16.83, slate, { cap: true, soffit: true });
   }
 }
 
@@ -491,9 +501,23 @@ export function greenFront(batch, bricks, { ring, top }, decks, shadows) {
     shadows.pad(x, STREET, z, length, 0.42, Math.atan2(a[1] - b[1], b[0] - a[0]), 1.08, 0.43);
   }
   shadows.pad(ring[27][0], STREET, ring[27][1], 9.8, 2.8, 0, 1.64, 0.38);
-  lawnWall(batch, bricks, ring[26], ring[27], top, true);
-  lawnWall(batch, bricks, ring[27], ring[0], top, false);
+  // The high auditorium is a full-depth volume behind the lawn
+  // parapet. Step back down before the first glazed atrium bay.
   const entry = face(mass, ring[27], ring[0]);
+  const left = face(mass, ring[26], ring[27]);
+  const parapet = top + 3.24;
+  const hall = [ring[26], ring[27], ring[0], entry.point(entry.length, -13.4),
+    left.point(0.09, -13.4)];
+  mass.block(hall, { base: top, top: parapet, tone: lintel, roof: roofs[1] });
+  roofSheets(decks, hall, parapet + 0.034, 0);
+  around(mass, hall, ({ length, point, band }, i) => {
+    if (i < 2) return;
+    brickFace(batch.formwork, point(0), point(length), parapet, lintel, top, { scale: 2.4 });
+    band(0, length, parapet - 0.46, parapet + 0.27, 0.32, lintel, -0.42);
+    band(0, length, parapet + 0.27, parapet + 0.42, 0.41, slate, -0.46);
+  });
+  lawnWall(batch, bricks, ring[26], ring[27], parapet, true);
+  lawnWall(batch, bricks, ring[27], ring[0], parapet, false);
   greenEntry(batch, bricks, entry, top);
   // Stop the membrane at the transverse roof joint inside the map.
   const south = [[189.86, 426.7], [-67.1, 426.7]];
