@@ -22,7 +22,7 @@ function reflectingPool(w, d, a, b) {
   for (let i = 0; i < position.count; i++) {
     const u = Math.abs(position.getX(i)), v = Math.abs(position.getY(i));
     const edge = Math.min(w * 0.5 - u, d * 0.5 - v);
-    const wake = Math.max(u - a, v - b) + 1.32;
+    const wake = Math.max(u - a, v - b) + 0.94;
     const scatter = Math.exp(-wake * wake / 2.7);
     const light = THREE.MathUtils.smoothstep(edge, 0.67, 2.8);
     // Shade under the lip and a broad, lighter aquamarine return
@@ -42,36 +42,55 @@ function reflectingPool(w, d, a, b) {
 function fountain(group, x, z, w, d) {
   const streams = new Parts(), nozzles = new Parts(), froth = new Parts();
   const jets = [], splash = [];
-  const a = w * 0.318, b = d * 0.286;
+  const a = w * 0.355, b = d * 0.34;
   const surface = reflectingPool(w, d, a, b);
   surface.position.set(x, LEVEL, z);
   group.add(surface);
-  for (const side of [-1, 1]) for (const alongX of [false, true]) {
-    const half = (alongX ? a : b) - 0.57;
-    const count = Math.round(half * 2 / 1.14) + 1;
-    const dx = alongX ? 0 : side, dz = alongX ? side : 0;
-    for (let i = 0; i < count; i++) {
-      const u = 2 * i / (count - 1) - 1;
-      const cx = x + (alongX ? half * u : side * a);
-      const cz = z + (alongX ? side * b : half * u);
-      // Low corners, a rising shoulder and a wider crest opposite
-      // the hall. Give neighbouring streams slightly different throws.
-      const crown = (1 - u * u) ** 2;
-      const height = 0.81 + (alongX ? 1.62 : 2.31) * crown + 0.09 * Math.sin(i * 2.31);
-      const range = -0.59 - 1.53 * crown;
-      const rise = 0.18;
-      jets.push({ cx, cz, dx, dz, height, range, rise, duration: Math.sqrt(8 * height / 9.81) });
-      nozzles.add(new THREE.CylinderGeometry(0.049, 0.075, rise, 8), cx, LEVEL + rise / 2, cz);
-      const start = new THREE.Vector3(cx, LEVEL + rise, cz);
-      const end = new THREE.Vector3(cx + dx * range, LEVEL, cz + dz * range);
-      const control = start.clone().lerp(end, 0.5).setY(LEVEL + rise / 2 + 2 * height);
-      const curve = new THREE.QuadraticBezierCurve3(start, control, end);
-      streams.add(new THREE.TubeGeometry(curve, 16, 0.031, 5));
-      const size = 0.45 + 0.19 * crown;
-      splash.push([end.x, end.z, size]);
-      froth.add(new THREE.PlaneGeometry(size * 3.9, size * 5.1).rotateX(-Math.PI / 2),
-        end.x, LEVEL + 0.011, end.z, alongX ? 0 : Math.PI / 2);
-      streams.add(new THREE.SphereGeometry(size * 0.51, 7, 4).scale(1, 0.41, 1), end.x, LEVEL, end.z);
+  // Give the solid core and the spray the same ballistic path, including
+  // the drop from the nozzle to the waterline. The streams open into
+  // plumes near the crest and break up on the way down.
+  function jet(cx, cz, dx, dz, peak, range) {
+    const rise = 0.18;
+    const duration = Math.sqrt(2 * peak / 9.81) + Math.sqrt(2 * (peak + rise) / 9.81);
+    const height = 9.81 * duration ** 2 / 8;
+    jets.push({ cx, cz, dx, dz, height, range, rise, duration });
+    nozzles.add(new THREE.CylinderGeometry(0.052, 0.075, rise, 8), cx, LEVEL + rise / 2, cz);
+    const start = new THREE.Vector3(cx, LEVEL + rise, cz);
+    const end = new THREE.Vector3(cx + dx * range, LEVEL, cz + dz * range);
+    const control = start.clone().lerp(end, 0.5).setY(LEVEL + rise / 2 + 2 * height);
+    const curve = new THREE.QuadraticBezierCurve3(start, control, end);
+    const tube = new THREE.TubeGeometry(curve, 16, 0.045, 5);
+    const { position, normal } = tube.attributes;
+    const offset = new THREE.Vector3();
+    for (let i = 0; i < position.count; i++) {
+      const h = (position.getY(i) - LEVEL) / height;
+      offset.fromBufferAttribute(normal, i).multiplyScalar(0.065 * h ** 3);
+      position.setXYZ(i, position.getX(i) + offset.x, position.getY(i) + offset.y, position.getZ(i) + offset.z);
+    }
+    streams.add(tube);
+    const size = 0.45 + 0.06 * peak;
+    splash.push([end.x, end.z, size]);
+    froth.add(new THREE.PlaneGeometry(size * 3.9, size * 5.1).rotateX(-Math.PI / 2),
+      end.x, LEVEL + 0.011, end.z, Math.atan2(dx, dz));
+    streams.add(new THREE.SphereGeometry(size * 0.51, 7, 4).scale(1, 0.41, 1), end.x, LEVEL, end.z);
+  }
+  // Near-vertical perimeter curtains frame a taller central bank. Turn
+  // the throws inwards to leave a calm apron along the coping.
+  for (const side of [-1, 1]) {
+    for (const alongX of [false, true]) {
+      const half = (alongX ? a : b) - 0.52;
+      const count = Math.round(half * 2 / 1.04) + 1;
+      for (let i = 0; i < count; i++) {
+        const u = 2 * i / (count - 1) - 1;
+        const cx = x + (alongX ? half * u : side * a);
+        const cz = z + (alongX ? side * b : half * u);
+        const crest = 1 - u * u;
+        const peak = 1.96 + 1.2 * crest + 0.24 * Math.sin(i * 2.31 + side);
+        jet(cx, cz, alongX ? 0 : -side, alongX ? -side : 0, peak, 0.72 + 0.4 * crest);
+      }
+    }
+    for (let i = -6; i <= 6; i++) {
+      jet(x + i * 1.03, z + side * 1.32, 0, -side, 4.58 - 0.042 * i * i, 0.87);
     }
   }
   group.add(nozzles.mesh(granite(), 'Pool nozzles'));
@@ -80,7 +99,7 @@ function fountain(group, x, z, w, d) {
   const churn = froth.mesh(aeration(), 'White water');
   churn.castShadow = false;
   group.add(churn);
-  const count = 84 * jets.length;
+  const count = 56 * jets.length;
   const geom = new THREE.BufferGeometry();
   const pos = new THREE.BufferAttribute(new Float32Array(3 * count), 3).setUsage(THREE.DynamicDrawUsage);
   geom.setAttribute('position', pos);
@@ -111,7 +130,7 @@ function fountain(group, x, z, w, d) {
       const j = jets[i % jets.length], seed = seeds[i];
       const t = (time / j.duration + seed.phase) % 1;
       const r = t * j.range;
-      const drift = t * (0.25 + 0.14 * j.height);
+      const drift = t * (0.24 + 0.092 * j.height);
       pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + (j.rise + 4 * j.height * seed.rise * t) * (1 - t), j.cz + j.dz * r + drift * seed.dz);
     }
     pos.needsUpdate = true;

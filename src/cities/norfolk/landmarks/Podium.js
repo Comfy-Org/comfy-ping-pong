@@ -250,7 +250,9 @@ export function buildPodium(plaza, paths, hall, shadows) {
       exhibitionWall(parts, point, first, last - first, turn, STREET, shadows);
       continue;
     }
-    parapet(parts, point, first, last - first, turn, STREET);
+    // The long lawn fronts flank the west stair.
+    const lawn = a === plaza.ring[26] || a === plaza.ring[1];
+    parapet(parts, point, first, last - first, turn, STREET, lawn);
     // Follow only the south rim between the three mapped openings.
     if (a === plaza.ring[22] || a === plaza.ring[23] || a === plaza.ring[24]) {
       charlotteWall(parts, point, first, last - first, turn, STREET, shadows);

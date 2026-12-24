@@ -77,7 +77,7 @@ function terraceCurb(edge) {
   });
 }
 
-function monticello({ brick, white, yellow, borders, walks }, kerbs, road, mass) {
+function monticello({ brick, white, yellow, borders, walks, landings }, kerbs, road, mass) {
   const west = [[-107.86, 69.42], [-105.2, 78], [-102.6, 90], [-101.55, 99],
     [-101.72, 101.3], [-102.5, 103.3], [-104.1, 105.1], [-106.94, 106.2]];
   // Turn the terrace-side gutter gradually into Charlotte. Fit the
@@ -94,13 +94,28 @@ function monticello({ brick, white, yellow, borders, walks }, kerbs, road, mass)
   kerbs.ribbon(west, 0.66, false);
   kerbs.ribbon(east, 0.66, false);
   curb(west.slice(0, 3), kerbs, mass);
-  const stations = terraceCurb(east).slice(0, 4);
-  sidewalkCurb(mass, stations, 0.3, false, true);
-  borders.push({ stations, width: 0.3 });
-  // Carry the paving out to the actual curve between the brick
-  // verges. The raised lip resumes east of the Charlotte crossing.
-  walks.shape([[-80.36, 94.75], [-77.74, 94.09], [-75.18, 98.94], [-73.47, 100.24],
-    [-73.47, 102.64], [-71.27, 104.32], ...bend.slice().reverse(), [-82.36, 94.51]]);
+  const bank = terraceCurb(east);
+  sidewalkCurb(mass, bank.slice(0, 4), 0.3, false, true);
+  // Keep the clay border continuous around the fan, but lift only the
+  // nose between the two zebra heads. Splay each apron to its own curb.
+  sidewalkCurb(mass, bank.slice(5, 17), 0.3);
+  borders.push({ stations: bank, width: 0.3 });
+  // Start on the outside mitres of the mapped walk. The west apron
+  // straddles a turn, the south one fills a single diagonal panel.
+  const westRun = 2.5, southRun = 2;
+  landings.push({ length: westRun, width: 3.2, at(t, d) {
+    const u = t / westRun;
+    const walk = -79.173 + (d < 0 ? 0.414 : 0.624) * d;
+    const lip = -81.22 + (96.8 + d - 98.4) * 1.32 / 4.6;
+    return [walk + (lip - walk) * u, 97.088 + d - 0.288 * u];
+  } });
+  landings.push({ length: southRun, width: 3.2, at(t, d) {
+    const u = t / southRun;
+    const x = -74.861 + 0.761 * d, z = 102.286 + 0.221 * d;
+    const lip = -74.56 + d;
+    const depth = 104.32 - 0.05 * Math.min(0, lip + 73.37) ** 2;
+    return [x + (lip - x) * u, z + (depth - z) * u];
+  } });
   brick.shape([[-94.39, 45.44], [-88.7, 42], [-83.2, 68], [-76.2, 95.9],
     [-69.4, 95.9], [-69.4, 104.47], ...east.slice().reverse()]);
   // The station lane flares towards the junction. Turn its tangent

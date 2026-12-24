@@ -368,9 +368,9 @@ function precastMap() {
   return precast;
 }
 export const terraceStone = () => standard({ map: precastMap(), roughness: 0.87 });
-/** Warm painted aggregate on the outside face of the reflecting pool. */
+/** Warm stone aggregate on the outside face of the reflecting pool. */
 export function poolFascia() {
-  return standard({ color: '#eab852', map: precastMap(), roughness: 0.87 });
+  return standard({ color: FRONTAGE.stone, map: precastMap(), roughness: 0.87 });
 }
 /** Raised stair landings share the plaza brick but take a normal depth test. */
 export const landingBrick = () => standard({ map: plazaBrick(), roughness: 1 });

@@ -46,12 +46,39 @@ export function cheekStones({ cap, trim, stone }, f, offset, a, b, y, slope, bas
   }
 }
 
+// The Monticello lawn walls fold back under the coping. Each precast
+// unit has a broad inclined face, two splays and a recessed granite
+// joint. Local -Z faces the street. Keep the toes inside the plinth.
+function lawnBay({ stone, walls }, at, t, span, turn, base) {
+  const pitch = (span - 0.54) / 3;
+  for (let j = -1; j <= 1; j++) {
+    const [x, z] = at(t + j * pitch);
+    walls.pier(x, z, turn, [
+      [base + 0.31, pitch - 0.032, 0.24, 0, -0.083],
+      [base + 0.48, pitch - 0.032, 0.24, 0, -0.083],
+      [0.12, pitch - 0.16, 0.24, 0, -0.015],
+    ]);
+    for (const side of [-1, 1]) {
+      stone.pier(x, z, turn, [
+        [base + 0.31, 0.095, 0.18, side * (pitch / 2 - 0.065), -0.14],
+        [-0.4, 0.075, 0.16, side * (pitch / 2 - 0.09), -0.115],
+        [0.12, 0.22, 0.21, side * (pitch / 2 - 0.145), -0.11],
+      ]);
+    }
+  }
+  const [x, z] = at(t);
+  cast(stone, x, 0, z, turn, [
+    [0.105, span - 0.024, 0.35], [0.195, span - 0.024, 0.46],
+    [0.265, span - 0.024, 0.46],
+  ]);
+}
+
 // A parapet is seen from two levels. At the street, fluted panels
 // sit back between splayed piers. At the upper walk the same piers
 // carry an open bronze rail over a continuous, chamfered stone sill.
-export function parapet(parts, point, first, length, turn, base) {
+export function parapet(parts, point, first, length, turn, base, lawn = false) {
   const { rails, walls, cap, trim, stone } = parts;
-  const count = Math.max(1, Math.round(length / 4.6)), span = length / count;
+  const count = Math.max(1, Math.round(length / (lawn ? 3.85 : 4.6))), span = length / count;
   const at = (t) => point(first + t);
   const box = (batch, t, y, w, h, d) => {
     const [x, z] = at(t);
@@ -71,7 +98,8 @@ export function parapet(parts, point, first, length, turn, base) {
   for (let i = 0; i < count; i++) {
     const t = (i + 0.5) * span;
     // Leave a dark reveal above and below each panel.
-    box(walls, t, base + 0.355, span - 0.36, 0.21 - (base + 0.355), 0.328);
+    if (lawn) lawnBay(parts, at, t, span, turn, base);
+    else box(walls, t, base + 0.355, span - 0.36, 0.21 - (base + 0.355), 0.328);
     const [x, z] = at(t);
     cast(cap, x, 0, z, turn, [
       [0.434, span - 0.022, 0.45], [0.472, span - 0.022, 0.57],
@@ -89,7 +117,7 @@ export function parapet(parts, point, first, length, turn, base) {
     const end = i === 0 || i === count;
     // Square returns close the corners between adjoining wall runs.
     const w = end ? 0.32 : 0.42;
-    const waist = end ? w : w * 0.66;
+    const waist = end || lawn ? w : w * 0.66;
     const t = Math.min(length - w / 2, Math.max(w / 2, i * span));
     const [x, z] = at(t);
     // Widen only across the face. The front edge stays inside the

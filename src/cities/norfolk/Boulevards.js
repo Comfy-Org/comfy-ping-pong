@@ -305,9 +305,8 @@ function downtownWalks(paths) {
     [400661297, 1, 4], [1493522573, 1, 0], [400685107, 1, 2],
     // The station walk turns onto Charlotte at the corner of 440.
     [407973514, 2, 5],
-    // Both terrace walks stop at the flush landing shared by the
-    // two Monticello crossings. Resume at the foot of the south steps.
-    [400696218, 5, 10, true], [400696218, 14, 20, true],
+    // Keep the through walk jointed around the Monticello–Charlotte fan.
+    [400696218, 5, 20, true],
     // Chrysler Hall, from the Charlotte steps around the Little Hall drive.
     [400696218, 20, 21], [400696218, 21, 24], [400696218, 35, 36], [400696220, 0, 1],
     // Boush at the studios, York and Bute.
@@ -666,13 +665,15 @@ export function boulevards(plan, plaza) {
           const run = [at(start, 0), at(i * length / n, 0)];
           if (asphalt) bars.stripes(run, road.width);
           else {
-            // The stair-side Bute landing in PlazaApproach fans to the
+            // The Bute and Charlotte landings in PlazaApproach fan to the
             // surveyed curb. A square-ended ribbon projects into the road.
             // On the exchange block the mitred walks meet the York
             // and Bute ramps at different offsets from the survey nodes.
             const inset = start === 0 && road.id === 1304309778 ? 0.81
               : start === 0 && road.id === 392769143 ? -1.16 : 0;
-            if (road.id !== 1324738440 || i !== n) walks.ribbon([at(start + inset, 0), run[1]], road.width, false);
+            const plazaApron = (road.id === 1324738440 && i === n) || road.id === 1492972451 ||
+              (road.id === 1324737886 && run[1][1] < 105);
+            if (!plazaApron) walks.ribbon([at(start + inset, 0), run[1]], road.width, false);
             const span = i * length / n - start;
             if (eastCrossings.has(road.id)) eastRamps.push({ id: road.id, run, width: road.width, first: start === 0, last: i === n });
             if ((start === 0 || i === n) && span > 1.3 && span < length && downtownCrossings.has(road.id)) {
