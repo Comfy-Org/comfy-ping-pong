@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cycleStand, litterBasket } from './BoulevardWalk.js';
+import { cycleStand, litterBasket, marginSites } from './BoulevardWalk.js';
 import { treeGrate, planterBed, bollard } from './GranbyWalk.js';
 import { casting } from './Casting.js';
 import { Flat } from '../geometry.js';
@@ -39,8 +39,28 @@ function inletSites({ at, half, side, kerbs, turn }, place) {
   }
 }
 
+// Share the actual ironwork stations with the cut stones below.
+// Carry the interval around bends and clear the brick headers.
+function lidSites({ runs, occupied }, framed, place) {
+  let next = 5, wide = true;
+  for (const { at, length, turn, half, side } of runs) {
+    const bays = bayCount(length), pitch = length / bays;
+    for (let j = 1; j < bays - 1; j++) {
+      const t = (j + 0.5) * pitch;
+      if (t < next || j % 4 === 0) continue;
+      const inset = (wide ? 0.33 : 0.26) + (framed ? 0.11 : 0);
+      const [x, z] = at(t, side * (half * (1 - 2 * BORDER) - inset));
+      if (occupied?.(x, z)) continue;
+      place(x, z, turn, wide);
+      next = t + 12;
+      wide = !wide;
+    }
+    next -= length;
+  }
+}
+
 export class AvenueSlabs extends Flat {
-  constructor(runs, margins = [], plates = [], { corners = [], shadows } = {}) {
+  constructor(runs, margins = [], plates = [], { corners = [], shadows, boulevard } = {}) {
     super();
     this.uv = [];
     this.tones = [];
@@ -62,6 +82,7 @@ export class AvenueSlabs extends Flat {
     const matches = ([x, z], [u, v]) => Math.hypot(u - x, v - z) < 0.001;
     for (const run of runs) {
       const { at, half, length, turn, endCut, kerbs, promenade } = run;
+      const keyed = kerbs || promenade || boulevard?.runs.includes(run);
       const first = at(0, 0), last = at(length, 0);
       const prev = runs.find(r => matches(first, r.at(r.length, 0)));
       const next = runs.find(r => matches(last, r.at(0, 0)));
@@ -81,10 +102,10 @@ export class AvenueSlabs extends Flat {
         const [x, z] = at(t + offset * cut, offset);
         return [x, y, z, u, v, tone];
       };
-      // Turn the granite and clay together on the two lamp walks.
+      // Turn the granite and clay together on the long walks.
       // Short bends and crossing ramps elsewhere keep a plain course.
       for (const side of [-1, 1]) {
-        if (kerbs || promenade) {
+        if (keyed) {
           this.edging(point, inner, half, side, n, step);
           continue;
         }
@@ -101,7 +122,7 @@ export class AvenueSlabs extends Flat {
       for (let i = 0; i < n; i++) {
         let start = i * step, end = (i + 1) * step;
         const joint = header(i, n);
-        if (joint && (kerbs || promenade)) {
+        if (joint && keyed) {
           // Mark each fourth pour on the avenue with a pair of stone
           // keys. Leave the shorter ramp and corner panels uninterrupted.
           this.keyedJoint(point, start, inner);
@@ -135,6 +156,7 @@ export class AvenueSlabs extends Flat {
       }
       if (kerbs) inletSites(run, (...site) => this.inletApron(...site));
     }
+    if (boulevard) this.boulevardSeats(boulevard, shadows);
     for (const plate of plates) this.threshold(...plate);
   }
 
@@ -315,6 +337,43 @@ export class AvenueSlabs extends Flat {
       };
       this.bevel(brick(0, 0.46, -0.006), brick(0.008, 1, 0));
     }
+  }
+
+  // Clip the corners of the furniture pads inside the verge slab.
+  // A dark stone border returns to a lighter bed at paving level.
+  boulevardSeats(boulevard, shadows) {
+    const frame = (x, z, angle) => {
+      const c = Math.cos(angle), s = Math.sin(angle);
+      return (t, d, u, v, light, y) => [x + c * t - s * d, y, z - s * t - c * d, u, v, light];
+    };
+    const pad = (x, z, angle, w, d, cut) => {
+      const point = frame(x, z, angle);
+      const border = (r, tone, y) => sill(w - r, d - r, cut - r * 0.56).map(([t, v]) =>
+        point(t, -v, 0.5 + t * 0.55, 0.5 + v * 0.74, tone, y));
+      const contours = [border(0, 0.17, -0.006), border(0.014, 0.51, 0),
+        border(0.082, 0.44, 0), border(0.09, 0.21, -0.005), border(0.1, 0.79, 0)];
+      for (let k = 1; k < contours.length; k++) {
+        const a = contours[k - 1], b = contours[k];
+        for (let i = 0; i < 8; i++) {
+          const j = (i + 1) % 8;
+          this.quad(a[i], a[j], b[j], b[i]);
+        }
+      }
+      // Fan the remaining octagon into three flush quads.
+      const bed = contours.at(-1);
+      for (let i = 1; i < 7; i += 2) this.quad(bed[0], bed[i], bed[i + 1], bed[i + 2]);
+      shadows.patch(x, STREET, z, angle, [[sill(w - 0.02, d - 0.02, cut), 0],
+        [sill(w, d, cut), 0.35], [sill(w + 0.035, d + 0.035, cut + 0.02), 0]], 0.001);
+    };
+    for (const margin of boulevard.margins) {
+      const { stands, baskets } = marginSites(margin);
+      for (const site of stands) pad(...site, 0.68, 0.29, 0.13);
+      for (const site of baskets) pad(...site, 0.49, 0.4, 0.16);
+    }
+    lidSites(boulevard, true, (x, z, angle, wide) => {
+      if (wide) pad(x, z, angle, 0.55, 0.375, 0.123);
+      else this.socket(frame(x, z, angle), 0, 0);
+    });
   }
 
   // Eight wedge-shaped stones turn a round iron seat into a clipped
@@ -710,34 +769,20 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, plates }, cro
   group.name = 'Downtown sidewalk fittings';
   group.position.y = STREET;
   const stones = [], ramps = [], valves = [], covers = [], drains = [];
-  // Centre each lid in a single pour beside the border. Carry the
-  // spacing through bends and skip the transverse brick courses.
-  function lids(runs, occupied) {
-    let next = 5, wide = true;
-    for (const { at, length, turn, half, side } of runs) {
-      const bays = bayCount(length), pitch = length / bays;
-      for (let j = 1; j < bays - 1; j++) {
-        const t = (j + 0.5) * pitch;
-        if (t < next || j % 4 === 0) continue;
-        const inset = wide ? 0.33 : 0.26;
-        const [x, z] = at(t, side * (half * (1 - 2 * BORDER) - inset));
-        if (occupied?.(x, z)) continue;
-        next = t + 12;
-        if (wide) {
-          covers.push([x, z, turn]);
-          shadows.patch(x, STREET, z, turn, [[sill(0.421, 0.246, 0.04), 0.69],
-            [sill(0.449, 0.274, 0.055), 0.24], [sill(0.495, 0.32, 0.08), 0]], 0.001);
-        } else {
-          valves.push([x, z, turn]);
-          shadows.disc(x, STREET, z, 0.19, 0.047, 0.48, 24, 0.001);
-        }
-        wide = !wide;
+  function lids(walk, framed) {
+    lidSites(walk, framed, (x, z, turn, wide) => {
+      if (wide) {
+        covers.push([x, z, turn]);
+        shadows.patch(x, STREET, z, turn, [[sill(0.421, 0.246, 0.04), 0.69],
+          [sill(0.449, 0.274, 0.055), 0.24], [sill(0.495, 0.32, 0.08), 0]], 0.001);
+      } else {
+        valves.push([x, z, turn]);
+        shadows.disc(x, STREET, z, 0.19, 0.047, 0.48, 24, 0.001);
       }
-      next -= length;
-    }
+    });
   }
-  lids(boulevard.runs);
-  lids(granby.runs, granby.occupied);
+  lids(boulevard, true);
+  lids(granby, false);
   for (const run of runs) {
     const { at, side, half, turn, kerbs } = run;
     valveSites(run, (t, d) => {
