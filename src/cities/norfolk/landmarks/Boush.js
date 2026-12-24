@@ -113,7 +113,7 @@ export function addBoush(mass, b, bricks, { glass, decks, shingles }) {
     case 408624616: boushLofts(mass, bricks, glass, decks, b); break;
     case 407403020: wainwright(mass, bricks, glass, b); break;
     case 408722027: yorkTower(mass, bricks, glass, decks, b); break;
-    case 335844961: yorkGarage(mass, bricks, b); break;
+    case 335844961: yorkGarage(mass, bricks, glass, b); break;
     case 407401868: freemasonHarbour(mass, bricks, b, glass); break;
     case 407401893: westOffices(mass, bricks, b); break;
     case 407401900: taylorWhittle(mass, bricks, b); break;

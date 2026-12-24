@@ -307,7 +307,9 @@ function downtownWalks(paths) {
     // Boush at the studios, York and Bute.
     [400661301, 3, 5], [400661302, 0, 3], [400661303, 0, 3],
     [400665810, 1, 0], [400665837, 0, 1], [400685094, 0, 1], [400685093, 0, 2],
-    [400685106, 4, 3], [400685102, 2, 4], [400685103, 1, 0],
+    [400685106, 4, 3], [400685102, 2, 4],
+    // Wrap the garage up to the Bute drive.
+    [400685103, 5, 0, true], [400685105, 2, 0, true], [400685104, 12, 10, true],
     // Both carriageways, stopping at the Freemason and College crossings.
     [400685138, 3, 0], [400685154, 1, 0], [400685159, 2, 0], [400685158, 2, 0],
     [1492978531, 2, 0, true], [625191252, 5, 10],
@@ -492,6 +494,12 @@ export function boulevards(plan, plaza) {
   // The mapped sidewalk crosses the mouth of Posey Lane as one way.
   // End the paving and the soldier courses at the two curb ramps.
   const paved = plan.paths.flatMap(p => {
+    // Give the arched frontage a full-width through walk. The original
+    // straight link clips the brick piers towards the Bute crossing.
+    if (p.id === 400685103) {
+      const [bute, york, bend, ...rest] = p.pts;
+      return [{ ...p, pts: [bute, [-328.45, 107.18], [-350.08, 63.55], york, bend, [-401.34, 83.52], ...rest] }];
+    }
     // The straight links from the zebra cut through the Starke
     // gutters. Keep the paving parallel to the road past both lawns
     // before resuming the mapped walk towards 741 Monticello.
