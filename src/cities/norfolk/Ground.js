@@ -7,7 +7,7 @@ import { plan, MEWS, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER
 import { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
 import { arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
-  pressAisle, scopeAvenue, scopeDrives, stationDrive } from './BrambletonStreet.js';
+  pressAisle, hotelAvenue, scopeAvenue, scopeDrives, stationDrive } from './BrambletonStreet.js';
 import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
@@ -324,7 +324,7 @@ export class Ground {
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
-      if (r.id === scopeAvenue) {
+      if (r.id === scopeAvenue || r.id === hotelAvenue) {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }

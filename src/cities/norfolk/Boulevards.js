@@ -2,7 +2,7 @@ import { olneyFork, starkeRoad, approachWidth } from './MonticelloNorth.js';
 import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection, stationBay } from './Median.js';
-import { arenaHalfWidth, brambletonSection } from './BrambletonStreet.js';
+import { arenaHalfWidth, brambletonSection, hotelAvenue } from './BrambletonStreet.js';
 import { clockApproach, flare, hotelSetback, studioApproach, studioFront } from './BoushStreet.js';
 import { Flat } from './geometry.js';
 import { WALK } from './frame.js';
@@ -87,9 +87,15 @@ function mark(seg, junctions, white, yellow) {
       }
       return at(t, left);
     };
+    // The two central nodes on the hotel frontage are drive
+    // mouths. Stop the shoulder stripe level with each dropped kerb.
+    const atDrive = x => road.id === hotelAvenue && !dash && left < 0 &&
+      (Math.abs(x - road.pts[2][0]) < 0.01 || Math.abs(x - road.pts[3][0]) < 0.01);
+    const from = atDrive(seg.x) ? 3.8 : 0;
+    const to = atDrive(seg.x + length * seg.u) ? length - 3.8 : length;
     const interval = dash ? 9 : length;
     for (let t = dash ? -(travelled % interval) : 0; t < length; t += interval) {
-      const start = Math.max(0, t), end = Math.min(length, t + (dash ? 3 : length));
+      const start = Math.max(from, t), end = Math.min(to, t + (dash ? 3 : length));
       // Start the additional dividers once both pockets have room.
       if (starke && dash && approachWidth(seg.z + start * seg.v).halfWidth < 6.8) continue;
       if (end <= start || (pocket && seg.x + start * seg.u > 191)) continue;

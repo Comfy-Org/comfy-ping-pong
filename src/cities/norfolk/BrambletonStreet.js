@@ -6,9 +6,9 @@ import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { medianIsland } from './Median.js';
 
-// The eastbound carriageway follows the jointed kerb at Scope. Offsets
+// Fit both carriageways to the jointed kerbs opposite Scope. Offsets
 // are from the mapped road centre to the outside of the 2.4 m walk.
-export const scopeAvenue = 1070277181;
+export const scopeAvenue = 1070277181, hotelAvenue = 20599529;
 function flare(a, b, from, to) {
   return Array.from({ length: 5 }, (_, i) => {
     const t = i / 4;
@@ -17,13 +17,18 @@ function flare(a, b, from, to) {
 }
 const arenaEdge = [...flare(-90.68, -84.45, 5.425, 4.28), [-24.05, 4.60], ...flare(54.83, 60.93, 4.34, 5.425)];
 
+// The kerb on the hotel side bends in at the two drive crossings.
+const hotelEdge = [...flare(-89.66, -83.65, 5.425, 4.86), [-21.6, 3.98], [-8.1, 3.85],
+  ...flare(53.14, 60.4, 4.76, 5.425)];
+
 // The westbound roadway gains two approach lanes at St Paul's.
 // Use the same cross-section for the turn lanes, gutter and median.
 const start = 216, join = 170.78;
 export function brambletonSection(id, x) {
-  if (id === scopeAvenue) {
-    for (let i = 1; i < arenaEdge.length; i++) {
-      const [a, from] = arenaEdge[i - 1], [b, to] = arenaEdge[i];
+  if (id === scopeAvenue || id === hotelAvenue) {
+    const edge = id === scopeAvenue ? arenaEdge : hotelEdge;
+    for (let i = 1; i < edge.length; i++) {
+      const [a, from] = edge[i - 1], [b, to] = edge[i];
       if (x < a || x > b) continue;
       const t = (x - a) / (b - a);
       return [from + (to - from) * t, 5.425];
@@ -39,24 +44,27 @@ export function brambletonSection(id, x) {
 
 // Carry all three lanes along the arena without burying the edge
 // stripe under the sidewalk. The median continues on its old line.
-export function arenaRoad({ pts }, kerbs, asphalt, mass) {
+export function arenaRoad({ id, pts }, kerbs, asphalt, mass) {
+  const profile = id === hotelAvenue ? hotelEdge.slice().reverse() : arenaEdge;
   const outer = [], inner = [];
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i];
     const { point, length } = edgeFrame(a, b);
-    // Only the two short flares need intermediate samples.
+    // Insert section changes in travel order on each side of the median.
     const stations = i === 1 ? [a[0]] : [];
-    for (const [x] of arenaEdge) if (x > a[0] + 0.01 && x < b[0] - 0.01) stations.push(x);
+    const lo = Math.min(a[0], b[0]), hi = Math.max(a[0], b[0]);
+    for (const [x] of profile) if (x > lo + 0.01 && x < hi - 0.01) stations.push(x);
     for (const x of [...stations, b[0]]) {
       const t = (x - a[0]) / (b[0] - a[0]);
-      const [south, north] = brambletonSection(scopeAvenue, x);
-      outer.push(point(t * length, -south));
-      if (x === a[0] || x === b[0]) inner.push(point(t * length, north));
+      const [outside, inside] = brambletonSection(id, x);
+      outer.push(point(t * length, -outside));
+      if (x === a[0] || x === b[0]) inner.push(point(t * length, inside));
     }
   }
   asphalt.shape([...outer, ...inner.reverse()]);
   kerbs.ribbon(outer, 0.58, false);
   kerbs.ribbon(inner, 0.56, false);
+  if (id === hotelAvenue) return;
 
   // The service lane opens immediately beside the junction. Round
   // the narrow splitter back into the drive, then flare the other
@@ -481,10 +489,21 @@ function hotelDrives(roads, { grass, walks }, kerbs, asphalt, mass) {
         sidewalkCurb(mass, bank, 0.22);
       }
     }
-    const apron = d => [at(-1.2, -d), at(1.78, -d), at(3.04, -half),
-      at(3.04, half), at(1.78, d), at(-1.2, d)];
-    kerbs.shape(apron(half + 1.25));
-    walks.shape(apron(half + 1));
+    // Fan the concrete out to the gutter between the dropped kerb
+    // ends. Keep the whole crossing flush with the through walk.
+    const apron = inset => {
+      const bank = side => {
+        const r = 0.8 - inset;
+        const arc = Array.from({ length: 7 }, (_, j) => {
+          const angle = j * Math.PI / 12;
+          return at(-0.64 - r * Math.cos(angle), side * (half + 0.8 - r * Math.sin(angle)));
+        });
+        return [...arc, at(1.78, side * (half + 1.26 + inset)), at(3.04, side * (half + inset))];
+      };
+      return [...bank(-1), ...bank(1).reverse()];
+    };
+    kerbs.shape(apron(0.22));
+    walks.shape(apron(0));
   }
 
   // Leave the island open to the lawn material. Loft only the kerb
