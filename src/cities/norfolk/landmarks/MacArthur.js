@@ -256,6 +256,25 @@ function gallery({ mass, glass: panes }, bricks, f, top, shadows) {
     glass(f, l + 0.56, r - 0.56, 12.11, 17.68, 5, 3, 0.28);
     for (const t of [l, r - 0.58]) band(t, t + 0.58, 11.26, 18.28, 0.93, lintel);
     band(l, r, 11.26, 12.11, 0.91, lintel);
+    if (j === bays - 1) {
+      // At the Green the last bay turns the tall auditorium corner.
+      // Spring a blind arch from the two window piers and carry the
+      // gallery entablature around the return to the lawn parapet.
+      band(l, r, 17.68, top + 3.42, 0.61, precast, -0.38);
+      band(l, r, 17.68, 18.28, 1.11, cornice);
+      band(l, r, 18.28, 18.64, 1.24, lintel);
+      for (const t of [l, r - 0.58]) band(t, t + 0.58, 18.64, 19.52, 0.95, lintel);
+      for (const side of [-1, 1]) {
+        const jamb = x + side * (pitch / 2 - 0.45);
+        band(jamb - 0.35, jamb + 0.35, 19.22, 19.52, 1.07, cornice, 0.58);
+      }
+      arch(mass, f, x, pitch / 2 - 0.58, 19.52, 2.73, 0.96, 0.58);
+      mass.loft(rect(x - 0.22, x + 0.22, 1.04, 0.56), rect(x - 0.36, x + 0.36, 1.14, 0.56),
+        21.94, 22.81, precast, { cap: true, soffit: true });
+      band(l, r, 22.57, top + 3.42, 0.96, lintel, -0.45);
+      band(l - 0.18, r + 0.68, top + 3.42, top + 3.66, 1.14, slate, -0.64);
+      continue;
+    }
     band(l, r, 17.68, 18.28, 1.13, cornice);
     band(l, r, 18.28, 18.69, 1.46, lintel);
     mass.loft(rect(l, r, 1.38, 0), rect(l, r, 0.29, 0), 18.69, 19.74, patina, { cap: true });
@@ -282,9 +301,10 @@ function gallery({ mass, glass: panes }, bricks, f, top, shadows) {
   }
   // The corner pier turns back onto the north wall.
   band(w - 0.83, w + 0.21, 0, 5.24, 0.24, lintel, back);
-  band(w - 0.98, w + 0.62, 5.24, 10.88, 0.59, precast, back);
-  band(w - 0.83, w + 0.43, 10.88, top + 0.35, 0.77, lintel, back);
-  band(w - 1.12, w + 0.68, top + 0.35, top + 0.58, 0.94, silver, back);
+  for (const [base, high, depth, tone] of [
+    [5.24, 6.47, 0.68, lintel], [6.47, 10.88, 0.59, masonry[0]],
+    [10.88, 12.11, 0.67, lintel], [12.11, top + 3.42, 0.62, precast],
+  ]) band(w - 0.68, w + depth, base, high, 1.01, tone, -1.18);
 }
 
 // Keep the two broad brick courses continuous to either side of the porch.
@@ -313,25 +333,21 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
   // The upper wall sits over a sloping stone water table, leaving a
   // continuous shadow beneath the panels along the two lawn approaches.
   const count = Math.round((r - l) / 5.46), pitch = (r - l) / count;
-  for (const [y, h] of [[1.05, 5.12], [7.18, 12.59]]) {
+  for (const [y, h] of [[1.05, 4.86], [7.18, 11.42]]) {
     band(l, r, y, h, 0.048, masonry[2]);
     for (let i = 0; i < count; i++) {
-      const start = l + i * pitch, end = start + pitch - 0.052;
-      band(start, end, y, h, 0.13, masonry[1]);
-      brickFace(bricks, point(start, 0.13), point(end, 0.13), h, masonry[1], y, { offset: start, rise: y });
+      const start = l + i * pitch, end = start + pitch - 0.048;
+      band(start, end, y, h, 0.13, masonry[0]);
+      brickFace(bricks, point(start, 0.13), point(end, 0.13), h, masonry[0], y, { offset: start, rise: y });
     }
-    band(l, r, h - 0.21, h, 0.14, masonry[1]);
     band(l, r, h, h + 0.13, 0.26, cornice);
     band(l, r, h + 0.13, h + 0.3, 0.33, lintel);
   }
-  slabs(l, r, 5.42, 7.18, 0.16);
-  band(l, r, 12.89, 13.41, 0.12, masonry[2]);
+  slabs(l, r, 5.16, 7.18, 0.16);
   const ledge = d => [point(l, d), point(r, d), point(r), point(l)];
-  mass.loft(ledge(0.14), ledge(0.58), 13.04, 13.38, cornice, { cap: true });
-  // Set the panel joint over the centre of the porch. A dark drip
-  // recess separates the continuous upper screen from the brick base.
-  band(l, r, 13.38, 13.64, 0.23, slate);
-  slabs(0, w, 13.64, top - 0.68, 0.31);
+  mass.loft(ledge(0.28), ledge(0.58), 11.72, 12.06, cornice, { cap: true });
+  band(l, r, 12.06, 12.23, 0.23, slate);
+  slabs(0, w, 12.23, top - 0.68, 0.31);
   band(0, w, top - 0.68, top - 0.46, 0.35, cornice);
   band(0, w, top - 0.46, top + 0.27, 0.52, lintel, -0.61);
   band(0, w, top + 0.27, top + 0.42, 0.61, slate, -0.68);
@@ -339,7 +355,7 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
 
 // A two-storey porch on the axis of the paved fan. Cut the vestibule
 // back into the cinema and keep the entire projection above the walk.
-function greenEntry({ mass, glass: panes }, bricks, f, top) {
+function greenEntry({ mass, glass: panes, formwork }, bricks, f, top) {
   const { band, point, rect } = f;
   const [x, z] = point(0), [u, v] = point(1);
   const turn = Math.atan2(v - z, x - u);
@@ -381,7 +397,12 @@ function greenEntry({ mass, glass: panes }, bricks, f, top) {
   // Wrap the soffit back to the doors, with a recessed stone spandrel
   // and a projecting sill below the shaded upper lights.
   band(-5.56, 5.56, 4.02, 4.27, front + 0.2, slate, -PORCH);
-  band(-3.73, 3.73, 4.27, 7.85, front - 0.48, precast);
+  band(-3.73, 3.73, 4.27, 7.85, front - 0.22, lintel);
+  for (let i = -1; i <= 1; i++) {
+    const c = i * 2.16;
+    brickFace(formwork, point(c - 1.065, front - 0.22), point(c + 1.065, front - 0.22),
+      7.67, lintel, 4.59, { scale: 1.6 });
+  }
   // Recess the stone field inside the projecting surround.
   for (const s of [-1, 1]) {
     const c = s * 3.48;
@@ -389,10 +410,19 @@ function greenEntry({ mass, glass: panes }, bricks, f, top) {
   }
   band(-3.79, 3.79, 4.27, 4.59, front, lintel);
   band(-3.79, 3.79, 7.67, 8.03, front + 0.09, lintel);
-  screen(7.46, 8.03, 12.08, front - 1.08, 6, 11.05);
+  // Four tall lights behind a deep cast hood. Return the lintel to
+  // the brick piers so there is no slit above the recessed glass.
+  screen(7.46, 8.03, 12.08, front - 0.84, 4, 10.72);
+  for (const c of [-1.865, 0, 1.865])
+    band(c - 0.109, c + 0.109, 8.03, 11.8, front - 0.34, bronze, front - 0.84);
   // Return the pale springing course over the shaded window head.
   band(-3.73, 3.73, 11.8, 12.08, front - 0.52, slate);
   band(-3.73, 3.73, 12.08, 13.14, front - 0.14, lintel);
+  band(-5.56, 5.56, 12.75, 13.14, front + 0.18, lintel, -0.34);
+  for (const s of [-1, 1]) {
+    const r = s * 4.39;
+    band(r - 0.82, r + 0.82, 11.64, 12.75, front + 0.22, precast, front - 1.12);
+  }
   pediment(mass, f, 0, 5.54, 13.6, front + 0.09, -0.34, 0.48);
   for (const s of [-1, 1]) {
     const cap = r => rect(s * r - 0.28, s * r + 0.28, front + 0.64, -0.12);
@@ -400,10 +430,43 @@ function greenEntry({ mass, glass: panes }, bricks, f, top) {
   }
 }
 
+// Rows of sloping roof lights above the auditorium and beside the
+// atrium. Carry the dark metal backs down to a common gutter, with
+// each north light sitting on a continuous upstand above the membrane.
+function roofLights(mass, panes, f, deck, l, r, front, rise) {
+  const { point, rect, band } = f;
+  const [x, z] = point(0), [u, v] = point(1);
+  const turn = Math.atan2(v - z, x - u);
+  const sill = deck + 0.61, ridge = sill + rise;
+  const run = 4.78, back = front - 8.2;
+  const pitch = Math.atan2(run, rise);
+  band(l, r, deck, sill, front, slate, back);
+  mass.loft(rect(l, r, front, back), rect(l, r, front - run, front - run - 0.34),
+    sill, ridge, lancet, { cap: true });
+  // Stand the reflective skin just clear of the closed triangular ends.
+  const [px, pz] = point((l + r) / 2, front - run / 2 + 0.07);
+  panes.add(new PlaneGeometry(r - l, Math.hypot(run, rise)).rotateX(-pitch),
+    px, (sill + ridge) / 2, pz, turn);
+  const n = Math.round((r - l) / 1.68);
+  for (let j = 0; j <= n; j++) {
+    const t = l + (r - l) * j / n;
+    const edge = !j || j === n;
+    const width = edge ? 0.17 : 0.054;
+    const rib = d => rect(t - width, t + width, d + 0.22, d - 0.08);
+    mass.loft(rib(front), rib(front - run), sill, ridge, edge ? lintel : silver, { cap: true });
+    if (edge || j % 2 === 0) {
+      mass.loft(rib(back), rib(front - run - 0.43), sill, ridge, slate, { cap: true });
+    }
+  }
+  band(l - 0.19, r + 0.19, ridge, ridge + 0.2, front - run + 0.32, silver, front - run - 0.64);
+  band(l - 0.19, r + 0.19, sill - 0.17, sill + 0.04, front + 0.29, cornice, front - 0.17);
+}
+
 // The atrium runs back from the lawn in stepped sections. Each section
 // has a shallow metal skirt, two strips of sloped lights and a ridge cap.
 // End the last section just inside the south edge of the walkable map.
-function cinemaRoof(mass, { band, rect, point }, top) {
+function cinemaRoof({ mass, glass: panes }, f, top, parapet) {
+  const { band, rect } = f;
   const half = 9.76;
   // Keep the low lantern well behind the straight lawn parapet.
   // Shorten each bay to retain the southern end of the existing roof.
@@ -445,22 +508,11 @@ function cinemaRoof(mass, { band, rect, point }, top) {
     }
   }
 
-  // Separate radial lanterns sit over the two flanking roof fields.
-  for (const x of [-23, 23]) {
-    for (const z of [-13, -32]) {
-      const octagon = r => Array.from({ length: 8 }, (_, j) => {
-        const t = j * Math.PI / 4;
-        return point(x + r * Math.cos(t), z - r * Math.sin(t));
-      });
-      mass.block(octagon(3.96), { base: top, top: top + 0.51, tone: precast, edges: false });
-      const base = octagon(3.84), crown = octagon(0.57);
-      mass.loft(base, crown, top + 0.51, top + 2.48, lancet, { cap: true });
-      for (let j = 0; j < 8; j++) {
-        const rib = ([u, v]) => [[u - 0.1, v - 0.1], [u + 0.1, v - 0.1], [u + 0.1, v + 0.1], [u - 0.1, v + 0.1]];
-        mass.loft(rib(base[j]), rib(crown[j]), top + 0.62, top + 2.59, silver);
-      }
-      mass.block(octagon(0.7), { base: top + 2.47, top: top + 2.7, tone: silver, edges: false });
-    }
+  // Step up onto the hall roof at the Green, then split the lower
+  // runs around the central gabled spine.
+  for (const x of [-31, -10, 11]) roofLights(mass, panes, f, parapet, x, x + 19.2, -2.36, 3.64);
+  for (const x of [-26.48, 11.46]) {
+    for (let i = 0; i < 4; i++) roofLights(mass, panes, f, top, x, x + 15.02, -15.6 - 9.8 * i, 3.06);
   }
 }
 
@@ -504,10 +556,12 @@ export function greenFront(batch, bricks, { ring, top }, decks, shadows) {
   // The high auditorium is a full-depth volume behind the lawn
   // parapet. Step back down before the first glazed atrium bay.
   const entry = face(mass, ring[27], ring[0]);
-  const left = face(mass, ring[26], ring[27]);
+  // Follow the gallery setback above the last copper skirt. Taking
+  // the parapet straight across here leaves it hanging over the loggia.
+  const galleryEdge = galleryLine(west);
   const parapet = top + 3.24;
   const hall = [ring[26], ring[27], ring[0], entry.point(entry.length, -13.4),
-    left.point(0.09, -13.4)];
+    west.point(west.length - 13.4, -LOGGIA), galleryEdge[3], galleryEdge[4], galleryEdge[5]];
   mass.block(hall, { base: top, top: parapet, tone: lintel, roof: roofs[1] });
   roofSheets(decks, hall, parapet + 0.034, 0);
   around(mass, hall, ({ length, point, band }, i) => {
@@ -521,11 +575,11 @@ export function greenFront(batch, bricks, { ring, top }, decks, shadows) {
   greenEntry(batch, bricks, entry, top);
   // Stop the membrane at the transverse roof joint inside the map.
   const south = [[189.86, 426.7], [-67.1, 426.7]];
-  const roof = [...ring.slice(23, 26), ...galleryLine(west), ...ring.slice(26), ...ring.slice(0, 8), ...south];
+  const roof = [...ring.slice(23, 26), ...galleryEdge, ...ring.slice(26), ...ring.slice(0, 8), ...south];
   roofSheets(decks, roof, top + 0.052, 3);
   const joint = face(mass, ...south);
   joint.band(0, joint.length, top, top + 0.24, 0, cornice, -0.39);
-  cinemaRoof(mass, entry, top);
+  cinemaRoof(batch, entry, top, parapet);
   plantRoof(mass, face(mass, ring[0], ring[2]), top);
   plantRoof(mass, face(mass, ring[5], ring[7]), top);
 }

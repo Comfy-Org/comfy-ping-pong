@@ -301,18 +301,41 @@ export class GreenPaving extends Flat {
     return corners.map(at => at(inner));
   }
 
-  // Broad pours in the event apron with saw cuts running through
-  // from the west walk. Keep the whole floor in the path batch.
-  eventFloor(outline) {
+  // Three courts correspond to the openings in the Monticello tree
+  // row. Run the clay and limestone keys across the floor at the wells,
+  // then stagger the aggregate flags between them. All cuts stay flush.
+  eventFloor(outline, wells) {
     const [[x, z], [u], [, v]] = this.frame(outline);
-    const cols = 5, rows = 12;
-    const corner = (i, j) => [x + (u - x) * i / cols, z + (v - z) * j / rows];
-    for (let j = 0; j < rows; j++) {
-      for (let i = 0; i < cols; i++) {
-        this.stone([corner(i, j), corner(i, j + 1), corner(i + 1, j + 1), corner(i + 1, j)],
-          field, 0.84 + 0.06 * Math.sin(i * 1.9 + j * 3.2), 0.022);
+    const width = u - x, cols = 7;
+    const slab = (a, b, start, end, color, light) =>
+      this.stone([[a, start], [a, end], [b, end], [b, start]], color, light);
+    const pairs = Math.round(width / 0.32);
+    const court = (start, end) => {
+      const rows = Math.round((end - start) / 1.24);
+      const step = (end - start) / rows;
+      for (let j = 0; j < rows; j++) {
+        const offset = (j % 2) * 0.5;
+        for (let i = 0; i < cols + offset; i++) {
+          const a = x + Math.max(0, i - offset) * width / cols;
+          const b = x + Math.min(cols, i + 1 - offset) * width / cols;
+          slab(a, b, start + j * step, start + (j + 1) * step,
+            coping, 0.91 + 0.075 * Math.sin(i * 1.9 + j * 3.2));
+        }
       }
+    };
+    let start = z;
+    for (const axis of wells) {
+      const end = axis - 0.48;
+      court(start, end);
+      this.basket((i, j) => [x + i * width / pairs, axis - 0.32 + j * 0.32], pairs, 2);
+      for (let i = 0; i < cols; i++) {
+        const a = x + i * width / cols, b = a + width / cols;
+        slab(a, b, end, axis - 0.32, pale, 0.88);
+        slab(a, b, axis + 0.32, axis + 0.48, pale, 0.88);
+      }
+      start = axis + 0.48;
     }
+    court(start, v);
   }
 
   // Align two files of granite with the skew walls. Interpolating

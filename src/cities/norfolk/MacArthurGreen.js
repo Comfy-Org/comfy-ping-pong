@@ -121,15 +121,17 @@ export function greenTerrace({ brick, walks }, paving, shadows) {
   walks.ribbon(edge.slice(5, 8), 0.32, false);
   const floor = [[-67.69, 333.08], [-52.48, 333.08], [-50.45, 335.11],
     [-50.45, 370.65], [-67.69, 370.65]];
-  // Retain the outside stone border around the staggered granite and
-  // key a darker panel field into it, parallel to the tracks.
+  // Share the two tree axes between the floor keys and west landings.
+  const wells = [344.8, 359.8];
   const field = [[-66.18, 335.38], [-51.96, 335.38], [-51.96, 368.35], [-66.18, 368.35]];
   flags.shape(paving.frame(floor), [field]);
-  paving.eventFloor(field);
+  paving.eventFloor(field, wells);
   // Fan the three stone landings out from the mapped sidewalk. The
   // clipped corners leave brick around both square tree wells.
   const walkEdge = z => [-72.956 + (z - 335.78) * (z < 335.78 ? -0.01784 : 0.02825) + 1.2, z];
-  for (const [a, b] of [[333.08, 343.13], [346.47, 358.13], [361.47, 370.65]]) {
+  for (const [a, b] of [
+    [333.08, wells[0] - 1.67], [wells[0] + 1.67, wells[1] - 1.67], [wells[1] + 1.67, 370.65],
+  ]) {
     const landing = [walkEdge(a + 1.3), [-69.94, a], [-67.69, a],
       [-67.69, b], [-69.94, b], walkEdge(b - 1.3)];
     flags.shape(paving.frame(landing));
@@ -239,25 +241,23 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
   brick.shape([[-73, 277], [13, 278], [13, 318], [9, 318], [8.3, 288], [-3, 289.4],
     lawnEast, lawnWest, [-71, 289]]);
   walks.shape([[-3.03, 289.28], [-0.5, 285.34], [11.49, 284.06], [11.51, 289.26], [-3.03, 290.48]]);
-  // Ease the gutter out past the event floor. The stripe, asphalt and
-  // bevel share one curve from the north tree to the service entrance.
-  const taper = (start, sign) => Array.from({ length: 11 }, (_, i) => {
-    const z = start + i;
-    const edge = -75.38 + (z - 329.38) * 0.00628;
-    return [edge + 0.44 * (1 - sign * Math.cos(Math.PI * i / 10)), z];
-  });
-  const verge = z => [-75.38 + (z - 329.38) * 0.00628 + 0.88, z];
-  // Carry the tapered gutter, brick and paint down from Freemason.
-  // Leave a flush apron between the two terrace trees.
-  const upper = [[-73.7, 282.36], [-73.7, 284.3], [-75.38, 329.38], ...taper(338, 1), verge(349.3)];
-  const lower = [verge(355.3), ...taper(382, -1), [-74.91, 404.3]];
+  // Follow the track tangent into the event court. Widen the verge
+  // beside the trees so the two curb returns finish before the walk.
+  const verge = z => {
+    const t = Math.min(1, Math.max(0, (z - 328) / 16), Math.max(0, (392 - z) / 16));
+    return [-75.38 + (z - 329.38) * 0.00628 + 0.32 * (1 - Math.cos(Math.PI * t)), z];
+  };
+  const taper = start => Array.from({ length: 9 }, (_, i) => verge(start + 2 * i));
+  const upper = [[-73.7, 282.36], [-73.7, 284.3], ...taper(328), verge(349.3)];
+  const lower = [verge(355.3), ...taper(376), verge(404.3)];
   const lip = [...upper, ...lower];
   roadway.shape([...lip, ...lip.map(([x, z]) => [x - 1.15, z]).reverse()]);
-  // Turn the granite into each side of the event apron. The curb
-  // falls to pavement level before the pedestrian strip begins.
-  const returns = [349.3, 355.3].map((z, i) => {
-    const [x] = verge(z), side = i ? -1 : 1;
-    const radius = 0.91;
+  // Quarter circles turn away from the carriageway and ease down to
+  // the two sides of a stone sill. Its inner cut follows the footway.
+  const radius = 0.72, half = 3 - radius, apronZ = 352.3;
+  const walk = z => -72.956 + (z - 335.78) * 0.02825 - 1.2;
+  const returns = [upper.at(-1), lower[0]].map(([x, z], i) => {
+    const side = i ? -1 : 1;
     const stations = Array.from({ length: 9 }, (_, k) => d => {
       const a = k * Math.PI / 16;
       return [x + radius - (radius - d) * Math.cos(a), z + side * (radius - d) * Math.sin(a)];
@@ -268,13 +268,18 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
     avenues.borders.push({ stations, width: 0.3 });
     return lip;
   });
-  walks.shape([...returns[0], [-72.86, 350.21], [-72.74, 354.39], ...returns[1].reverse()]);
-  avenues.landings.push({ length: 1.48, width: 4.18,
-    at: (t, d) => [verge(352.3 - d)[0] + t, 352.3 - d] });
+  walks.shape([...returns[0], [walk(apronZ - half), apronZ - half],
+    [walk(apronZ + half), apronZ + half], ...returns[1].reverse()]);
+  const length = walk(apronZ) - verge(apronZ)[0];
+  avenues.landings.push({ length, width: 2 * half, at(t, d) {
+    const z = apronZ + d, x = walk(z);
+    return [x + (verge(z)[0] - x) * t / length, z];
+  } });
   for (const line of [upper, lower]) {
     const stations = line.map(([x, z]) => d => [x + d, z]);
     sidewalkCurb(mass, stations, 0.3, line === upper, false);
     avenues.borders.push({ stations, width: 0.3 });
+    kerbs.ribbon(line, 0.54, false);
     white.ribbon(stations.map(at => at(-0.32)), 0.14, false);
   }
   // From Freemason the mapped lane flares away from the track.
