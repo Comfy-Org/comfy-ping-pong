@@ -6,16 +6,24 @@ import { treeRow } from './TreeRow.js';
 function avenueTree(limb, cluster, underBranch) {
   // The root flare fits inside the cast collar. The first lateral
   // shoots start well above the sidewalk, even on the shortest trees.
-  limb(18, [[0, 0, 0, 0.184], [0, 0.13, 0, 0.174], [0.018, 0.42, 0.01, 0.15],
-    [0.014, 1, 0, 0.149], [-0.03, 2.12, 0.02, 0.135], [-0.018, 2.65, 0.01, 0.128],
+  limb(18, [[0, 0, 0, 0.178], [0, 0.13, 0, 0.155], [0.018, 0.42, 0.01, 0.145],
+    [0.014, 1, 0, 0.149], [-0.034, 1.56, 0.018, 0.143], [-0.046, 1.81, 0.015, 0.137],
+    [-0.028, 2.12, -0.016, 0.13], [0.058, 2.51, -0.042, 0.14], [0.05, 2.74, -0.02, 0.152],
     [0, 2.94, 0, 0.162], [0.04, 3.41, 0, 0.134], [0.04, 3.84, 0, 0.1],
     [-0.18, 4.68, 0.09, 0.073], [0.12, 6.46, 0, 0.032]]);
-  // Short exposed buttress roots taper into the mulch inside the
-  // collar. Keep their toes within its bore on the broadest trunks.
+  // Run alternating tall and short root ridges into the stem. Bury
+  // both ends so there are no open tube ends visible at the grate.
   for (let i = 0; i < 5; i++) {
-    limb(5, [[0.169, 0, 0, 0.03], [0.15, 0.145, 0.004, 0.04],
-      [0.13, 0.32 + 0.08 * Math.cos(i), 0.016, 0.024]], i * Math.PI * 0.4);
+    const h = 0.54 + 0.23 * Math.cos(i * 2.4);
+    limb(6, [[0.156, -0.018, 0, 0.036], [0.145, 0.106, 0.005, 0.043],
+      [0.127, h * 0.61, 0.024, 0.036], [0.09, h, 0.037, 0.024]], i * Math.PI * 0.4);
   }
+  // Old branch collars on opposite sides of the clear stem. The
+  // instance rotation staggers their profiles down the avenue.
+  limb(9, [[-0.056, 1.44, 0, 0.074], [-0.124, 1.67, 0.028, 0.068],
+    [-0.13, 1.76, 0.024, 0.061], [-0.08, 1.86, 0.02, 0.038]]);
+  limb(9, [[0.016, 1.96, 0, 0.065], [0.097, 2.17, -0.043, 0.072],
+    [0.125, 2.25, -0.049, 0.055], [0.091, 2.36, -0.024, 0.031]]);
   for (let j = 0; j < 5; j++) {
     const a = j * 2.4, y = 2.94 + 0.22 * j;
     const r = 2.14 + 0.27 * Math.cos(2 * a);
@@ -43,7 +51,21 @@ function avenueTree(limb, cluster, underBranch) {
     limb(3, [[...fan, 0.026], [2.4, y + 1.2, 0.51, 0.009]], a);
     cluster(...tip, 0.58, 0.43, a, true);
     cluster(2.4, y + 1.2, 0.51, 0.46, 0.36, a, true);
-    cluster(r, y + 2.12, 0, 1.29, 1.1, a);
+    // Let a few lower laterals sweep out into the light between
+    // scaffolds. The fork and its two sprays stay above the walk.
+    if (j % 2 === 0) {
+      const fork = [1.46, y + 0.72, 1.23];
+      const outer = [1.72, y + 0.92 + 0.21 * Math.cos(a), 2.1];
+      const inner = [1.09, y + 0.53, 1.76];
+      limb(5, [[...elbow, 0.042], [1.28, y + 0.88, 0.68, 0.032],
+        [...fork, 0.023], [1.69, y + 0.61, 1.73, 0.016], [...outer, 0.008]], a);
+      limb(4, [[...fork, 0.018], [...inner, 0.008]], a);
+      cluster(...outer, 0.52, 0.33, a, true);
+      cluster(...inner, 0.37, 0.28, a, true);
+      cluster(1.58, y + 0.66, 1.65, 0.32, 0.29, a, true);
+      underBranch(a, fork[0], fork[2], outer[0], outer[2]);
+    }
+    cluster(r, y + 2.12, 0, 1.16, 1.04, a);
     cluster(1.45, y + 2.36, 1.04, 1.22, 1.28, a);
     cluster(reach - 0.23, rise + 0.14, -0.68, 0.85, 0.65, a, true);
     cluster(...end, 0.49, 0.34, a, true);

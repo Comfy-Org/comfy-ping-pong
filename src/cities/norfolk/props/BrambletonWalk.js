@@ -502,6 +502,14 @@ function guard(radius, upright = true) {
   const ring = (a, b, h, color) => {
     parts.push([new THREE.RingGeometry(a, b, facets).rotateX(-Math.PI / 2).translate(0, h, 0), color]);
   };
+  // Seat a recessed fastener on every main rib. On the open
+  // grilles these stay level with the outer hoop.
+  const fastener = (angle, r, h) => {
+    for (const [size, y, color] of [[0.021, h, tires], [0.013, h + 0.001, brass]]) {
+      parts.push([new THREE.CircleGeometry(size, 6).rotateX(-Math.PI / 2)
+        .translate(0, y, r).rotateY(angle), color]);
+    }
+  };
   // The eight main ribs align with the feet of the cage. Chamfer
   // their edges down to the dark slot bed so the gaps read at eye level.
   ring(0.065, 0.249, 0.007, FRONTAGE.bronze);
@@ -530,13 +538,14 @@ function guard(radius, upright = true) {
     spokes(0.249, lip, 32);
     collar([[0.268, 0.01], [0.263, 0.026], [0.235, 0.026], [0.224, 0.007]], slate, facets);
     ring(0.237, 0.248, 0.027, brass);
-    ring(0.366, 0.388, 0.027, windows[2]);
+    collar([[0.405, 0.01], [0.397, 0.028], [0.351, 0.028], [0.343, 0.01]], windows[1], facets);
+    for (let i = 0; i < 8; i++) fastener(i * Math.PI / 4, 0.374, 0.029);
     return casting(parts);
   }
   if (compact) spokes(0.3, lip, 24);
   else {
     spokes(0.3, 0.489, 24);
-    ring(0.483, 0.518, 0.026, slate);
+    ring(0.483, 0.518, 0.027, slate);
     spokes(0.513, lip, 48);
     ring(rim - 0.034, rim - 0.024, 0.024, windows[1]);
     // Seat the full grates in eight radial stone cuts. A recessed
@@ -580,8 +589,15 @@ function guard(radius, upright = true) {
       p.setZ(j, p.getZ(j) + [0.279, 0.256, 0.274, 0.294][k]);
     }
     stave.computeVertexNormals();
-    parts.push([new THREE.CylinderGeometry(0.031, 0.047, 0.104, 4, 1, true)
-      .rotateY(Math.PI / 4).translate(0, 0.121, 0.272).rotateY(angle), windows[2]]);
+    // Only the full grates have room for an external anchor pad.
+    if (!compact) {
+      const pad = new THREE.CylinderGeometry(0.058, 0.068, 0.03, 6)
+        .scale(0.81, 1, 1.12).translate(0, 0.039, 0.312);
+      parts.push([pad.rotateY(angle), windows[2]]);
+      fastener(angle, 0.348, 0.055);
+    }
+    parts.push([new THREE.CylinderGeometry(0.028, 0.055, 0.16, 4, 1, true)
+      .rotateY(Math.PI / 4).translate(0, 0.132, 0.271).rotateY(angle), windows[1]]);
     parts.push([stave.rotateY(angle), slate]);
     parts.push([bow.clone().rotateY(angle + Math.PI / 8), windows[2]]);
     parts.push([arch.clone().rotateY(angle + Math.PI / 8), windows[2]]);
@@ -589,7 +605,10 @@ function guard(radius, upright = true) {
       .translate(0, 0.688, 0.285).rotateY(angle), brass]);
   }
   for (const [y, r] of [[0.205, 0.284], [0.845, 0.308]]) {
-    collar([[r, y], [r, y + 0.052], [r - 0.048, y + 0.052], [r - 0.048, y]], slate, 12);
+    collar([[r - 0.048, y], [r + 0.009, y], [r + 0.009, y + 0.016],
+      [r, y + 0.024]], windows[1], 12);
+    collar([[r, y + 0.024], [r, y + 0.052], [r - 0.048, y + 0.052],
+      [r - 0.048, y]], slate, 12);
   }
   collar([[0.301, 0.897], [0.307, 0.919], [0.28, 0.919]], brass);
   collar([[0.266, 0.965], [0.308, 0.965], [0.319, 1.023]], slate);
@@ -774,10 +793,14 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, plates }, cro
   const reveal = [[feet(ironRadius - 0.023, 0), 0], [feet(ironRadius, 0), 0.62],
     [feet(ironRadius + 0.053, 0), 0]];
   for (const [sites, radius] of [[wells, fullRadius], [narrow, narrowRadius], [flush, flushRadius]]) {
-    const shade = [[feet(0.292, 0.011), 0.66], [feet(0.316, 0.044), 0.33],
-      [feet(0.368, radius === narrowRadius ? 0.02 : 0.09), 0]];
+    // Carry the shadow past the end of each bolted toe. The open
+    // grilles have just the short reveal around their root ring.
+    const toe = sites === wells ? 0.084 : 0.018;
+    const shade = sites === flush
+      ? [[feet(0.25, 0), 0], [feet(0.264, 0), 0.57], [feet(0.306, 0), 0]]
+      : [[feet(0.294, toe), 0.68], [feet(0.317, toe), 0.33], [feet(0.368, toe), 0]];
     for (const [x, z, turn] of sites) {
-      if (sites !== flush) shadows.patch(x, STREET, z, turn, shade, 0.03);
+      shadows.patch(x, STREET, z, turn, shade, 0.03);
       if (sites === wells) shadows.patch(x, STREET, z, turn, reveal, 0.025);
       // Hard contact at the iron rim, then a wider penumbra. Keep
       // both below the grate and darken only the mulch at the stem.
