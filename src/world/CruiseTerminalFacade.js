@@ -202,60 +202,78 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
   frame.box(shade,glassLine-.06,glassLine+.09,deck,sill,-corner,-.25);
 }
 
-// Public Works' lawn view shows a folded cap, dark reveal and a second
-// projecting lip on both roofs. Follow each roof pitch around the corners.
-function roofEdge(batch, frame, bounds, {metal,dark,trim,membrane,web}, opening) {
-  const [a,b,back,front,y,rise,folded] = bounds;
-  // Only the registration end lifts above the pickup roof. Keep the
-  // break over the glass return, clear of the long daylight slot.
-  const spring=-29.22;
-  const lift=d=>opening ? .76*Math.max(0,(d-spring)/(front-spring)) : 0;
-  const corners = [[a,back],[b,back],[b,front],[a,front]];
-  const point = (i,h,inset=0) => {
-    const [x,d] = corners[i];
-    const z=d+(d===front?-inset:inset);
-    return frame.point(x+(x===b?-inset:inset),y+rise*(x-a)/(b-a)+h+lift(z),z);
-  };
-  // Each point gives height, inset and the finish of the strip leading to it.
-  const section = folded ? [
-    // The Port view shows two bright folded flanges separated by a
-    // deep blue-grey web. Recess it behind both lips on every face.
+// Terminal coordinates, in metres. The Port lawn photo gives the two
+// overhangs. The aerial fixes the long light and the start of the plant
+// spine. The rise and depth of the folded edges are visual estimates.
+const lightWell={left:14.06,right:19.09,front:-12,back:-37};
+const spring=-29.22,westFront=2.05;
+const westLift=z=>.76*Math.max(0,(z-spring)/(westFront-spring));
+
+function roofEdge(batch,frame,bounds,{metal,dark,trim,membrane,web},west=false){
+  const [a,b,back,front,y,rise]=bounds;
+  const point=(x,z,h)=>frame.point(x,y+rise*(x-a)/(b-a)+h+(west?westLift(z):0),z);
+  // One section around the exposed perimeter. Stop the inner fold at
+  // the light well so neither its coping nor its deck runs through glass.
+  const section=[
     [0,.17],[-.12,.17,dark],[-.12,0,metal],[-.035,0,trim],[-.035,.082,metal],
     [.31,.082,web],[.31,.14,dark],[.41,.14,dark],[.41,0,metal],
     [.49,0,trim],[.49,.26,metal],[.24,.26,metal],
-  ] : [[0,0],[.24,0,metal]];
-  const ring = section.map(([h,inset])=>corners.map((_,i)=>point(i,h,inset)));
-  // Split both skins around the daylight slot so no solid polygon
-  // crosses the opening. Keep the continuous folded outer edge.
-  function skin(mat,index){
-    if(!opening){
-      const face=ring[index];
-      batch.quad(mat,...(index===0 ? face : face.toReversed()));
-      return;
-    }
-    const [h,inset]=section[index], [left,right,far,near]=opening;
-    const p=(x,d)=>frame.point(x,y+rise*(x-a-inset)/(b-a-2*inset)+h+lift(d),d);
-    const strip=(l,r,f,n)=>batch.quad(mat,p(l,f),p(r,f),p(r,n),p(l,n));
-    strip(a+inset,b-inset,back+inset,far);
-    strip(a+inset,b-inset,near,spring);
-    strip(a+inset,b-inset,spring,front-inset);
-    strip(a+inset,left,far,near);
-    strip(right,b-inset,far,near);
+  ];
+  const spine=9.32;
+  const profiles=section.map(([h,inset])=>{
+    const l=a+inset,r=b-inset,f=front-inset,k=back+inset;
+    if(west)return [point(spine,k,h),point(l,k,h),point(l,spring,h),
+      point(l,f,h),point(r,f,h),point(r,lightWell.front,h)];
+    return [point(r,k,h),point(l,k,h),point(l,f,h),point(r,f,h),point(r,k,h)];
+  });
+  for(let j=1;j<section.length;j++){
+    const prev=profiles[j-1],curr=profiles[j];
+    for(let i=1;i<curr.length;i++)
+      batch.quad(section[j][2],prev[i-1],prev[i],curr[i],curr[i-1]);
   }
-  skin(dark,0);
-  skin(membrane,ring.length-1);
-  for (let j=1; j<ring.length; j++) {
-    const prev = ring[j-1], curr = ring[j];
-    for (let i=0; i<corners.length; i++) {
-      const next = (i+1)%corners.length;
-      const mat=section[j][2];
-      if(opening && (i===1 || i===3)){
-        const atBreak=([h,inset])=>frame.point(i===1?b-inset:a+inset,y+h+(i===1?rise:0),spring);
-        const p=atBreak(section[j-1]),q=atBreak(section[j]);
-        batch.quad(mat,prev[next],p,q,curr[next]);
-        batch.quad(mat,p,prev[i],curr[i],q);
-      }else batch.quad(mat,prev[next],prev[i],curr[i],curr[next]);
+  function skin(mat,[h,inset]){
+    const l=a+inset,r=b-inset;
+    function strip(x0,x1,z0,z1){
+      const face=[point(x0,z0,h),point(x1,z0,h),point(x1,z1,h),point(x0,z1,h)];
+      batch.quad(mat,...(h===0?face:face.reverse()));
     }
+    if(!west)return strip(l,r,back+inset,front-inset);
+    const {outer,inner,start,end}=passengerSlot;
+    strip(l,spine,back+inset,-end);
+    strip(l,outer,-end,-start);
+    strip(inner,spine,-end,-start);
+    strip(l,spine,-start,lightWell.back);
+    strip(l,lightWell.left,lightWell.back,spring);
+    strip(l,lightWell.left,spring,lightWell.front);
+    strip(l,r,lightWell.front,front-inset);
+  }
+  skin(dark,section[0]);
+  skin(membrane,section.at(-1));
+}
+
+// The long blue strip sits between the rising registration roof and
+// the higher hall. Pitch the glazing back to the low sheet, landing the
+// ends on the recessed link and the first raised equipment enclosure.
+function rooflight(batch,frame,plaza,solid,{metal,trim,shade}){
+  const {left,right,front,back}=lightWell;
+  const glass=plaza.apply(solid('#497d85',.23),{strength:.49,blur:.32});
+  const sill=x=>12.66+.085*(x-left);
+  const p=(x,z,h=0)=>frame.point(x,sill(x)+h,z);
+  const foot=(x,z)=>frame.point(x,11.89,z);
+  for(const z of [back,front])
+    batch.quad(shade,foot(left,z),foot(right,z),p(right,z),p(left,z));
+  for(const x of [left,right]){
+    batch.quad(shade,foot(x,back),foot(x,front),p(x,front),p(x,back));
+    frame.box(trim,x-.07,x+.07,sill(x)-.11,sill(x)+.07,back,front);
+  }
+  const strip=(material,z0,z1,h)=>batch.quad(material,
+    p(left,z1,h),p(right,z1,h),p(right,z0,h),p(left,z0,h));
+  strip(glass,back,front,0);
+  for(let i=0;i<=12;i++){
+    const z=back+.06+(front-back-.12)*i/12;
+    strip(i===0||i===12?trim:metal,z-.055,z+.055,.04);
+    for(const edge of [z-.055,z+.055])
+      batch.quad(shade,p(left,edge),p(right,edge),p(right,edge,.04),p(left,edge,.04));
   }
 }
 
@@ -453,7 +471,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   ribs.wrapS=ribs.wrapT=THREE.RepeatWrapping;ribs.repeat.set(1,13.4);
   ribs.generateMipmaps=true;ribs.minFilter=THREE.LinearMipmapLinearFilter;ribs.magFilter=THREE.LinearFilter;ribs.needsUpdate=true;
   const sidingMetal=solid('#c3cdd0',.48);sidingMetal.map=ribs;sidingMetal.userData.wallTiling=true;
-  const membrane=solid('#a3aca1',.9);
+  const membrane=solid('#a9b4af',.9);
   const map=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
   map.colorSpace=THREE.SRGBColorSpace;
   map.wrapS=map.wrapT=THREE.RepeatWrapping;
@@ -467,7 +485,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const quayWindows=w=>glassWall(w,{...materials,glass:sideGlazing},{...upperHall,pitch:1.71});
   buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,trim,sidingMetal,plaza,concrete,membrane},quayWindows);
   const driveSurface=pickupAsphalt(apronAsphalt);
-  const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth,driveSurface,arcade.map(xy));
+  const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth,{asphalt:driveSurface,parking:apronAsphalt},arcade.map(xy));
   const registrationGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#235754',roughness:.19,
     transparent:true,opacity:.51,side:THREE.DoubleSide,depthWrite:false}),
     {strength:.68,blur:.25,normalWeight:.35,backOpacity:.36});
@@ -490,7 +508,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     frame.box(shade,3.65,14.97,11.08,11.50,-d-.08,-d+.08);
     frame.box(metal,3.65,14.97,11.05,11.10,-d-.17,-d+.17);
   }
-  const roofStep=15.7,rooflightStart=12,hallLeft=18.04,hallRight=40.7,hallFront=1.58;
+  const roofStep=15.7,rooflightStart=-lightWell.front,hallLeft=18.04,hallRight=40.7,hallFront=1.58;
   // The link sits back between the two curtain walls, behind the low screen.
   // The west roof shades the recessed metal link above the screen.
   const link=sidingMetal.clone();
@@ -567,73 +585,59 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   // in the Public Works view across the pickup drive.
   const web=solid('#90a1ac',.47);
   web.emissive.set('#394750');
+  // The hall roof is the darker of the two broad planes in the aerial.
+  const hallSkin=membrane.clone();
+  hallSkin.color.set('#929f9c');
   const cap={metal,dark,trim:coping,membrane,web};
-  roofEdge(batch,frame,[-1.25,roofStep,-117.8,2.05,11.78,.14,true],cap,
-    [passengerSlot.outer,passengerSlot.inner,-passengerSlot.end,-passengerSlot.start]);
-  roofEdge(batch,frame,[roofStep,19.1,-117.8,-2.9,11.9,.24],cap);
-  // Match the straight west edge of the high cap to the long hall.
-  // The estimated 2.34 m gap above the connector stays open to the sky.
-  roofEdge(batch,frame,[hallLeft,hallRight,-133.2,hallFront,13.96,.12,true],cap);
-  // The blue-green rooflight in the aerial runs from behind the
-  // recessed entry up to the raised service spine. Its curb straddles
-  // the two low roof sheets. Glazing height and spacing are estimates.
-  const rooflight=plaza.apply(solid('#55898f',.23),{strength:.49,blur:.32});
-  frame.box(shade,14.06,19.09,12.04,12.45,-37,-rooflightStart);
-  frame.box(rooflight,14.16,18.99,12.45,12.54,-37,-rooflightStart);
-  for(const x of [14.12,19.03])frame.box(trim,x-.085,x+.085,12.4,12.63,-37,-rooflightStart);
-  for(let i=0;i<=12;i++){
-    const z=-rooflightStart-(37-rooflightStart)*i/12;
-    frame.box(i===0||i===12?trim:metal,14.14,19.01,12.53,12.6,z-.055,z+.055);
+  roofEdge(batch,frame,[-1.25,roofStep,-117.8,westFront,11.78,.14],cap,true);
+  roofEdge(batch,frame,[hallLeft,hallRight,-133.2,hallFront,13.96,.12],{...cap,membrane:hallSkin});
+  frame.box(hallSkin,roofStep,19.1,12.14,12.20,lightWell.front,-2.93);
+  rooflight(batch,frame,plaza,solid,{metal,trim,shade});
+
+  // The front eaves read as thin dark returns from the lawn. Recess
+  // the beams behind the outer flange and bear them on a continuous
+  // header at each glass line, including the return at the link.
+  function overhang(left,right,wall,edge,soffit,first,pitch,count){
+    frame.box(ceiling,left,right,soffit,soffit+.25,wall,edge);
+    frame.box(dark,left,right,soffit-.21,soffit+.29,edge-.30,edge);
+    frame.box(shade,left-.03,right+.03,soffit-.24,soffit-.19,edge-.36,edge+.04);
+    frame.box(dark,left,right,soffit-.24,soffit,wall-.04,wall+.16);
+    for(let i=0;i<count;i++){
+      const x=first+i*pitch;
+      frame.box(dark,x-.05,x+.05,soffit-.17,soffit,wall+.16,edge-.30);
+      frame.box(ceiling,x-.10,x+.10,soffit-.21,soffit-.17,wall+.16,edge-.30);
+    }
   }
-  // Deepen the registration header into a tapered steel web. Side
-  // plates close the space between the level soffit and the rising cap.
-  for(const x of [-1.08,15.52]){
-    const h=x<0?11.78:11.92;
-    batch.quad(dark,frame.point(x,11.55,-29.22),frame.point(x,h,-29.22),
-      frame.point(x,h+.75,1.79),frame.point(x,11.55,1.79));
-  }
-  for(const z of [1.35,1.79]){
-    batch.quad(dark,frame.point(-1.08,11.91,z),frame.point(15.52,11.91,z),
-      frame.point(15.52,12.68,z),frame.point(-1.08,12.54,z));
-  }
-  frame.box(fascia,-1.12,15.57,11.87,11.94,1.28,1.82);
-  // Carry the recessed perimeter beam down both sides of the high cap.
   const l=hallLeft+.18,r=hallRight-.18,face=hallFront-.22;
-  frame.box(ceiling,l,r,13.68,13.92,-1.09,face);
-  frame.box(dark,l,r,13.53,13.97,face-.37,face);
-  frame.box(fascia,l-.03,r+.03,13.51,13.59,face-.41,face+.04);
+  overhang(l,r,-1.09,face,13.73,19.34,2.42,9);
   for(const [a,b,end] of [[l,19.11,70.5],[38.98,r,132]]){
     frame.box(ceiling,a,b,13.68,13.91,-end,-1.09);
     const x=a===l ? a+.12 : b-.12;
-    frame.box(dark,x-.12,x+.12,13.53,13.97,-end,face-.37);
-    frame.box(fascia,x-.15,x+.15,13.51,13.59,-end,face-.41);
+    frame.box(dark,x-.12,x+.12,13.53,13.97,-end,face-.30);
+    frame.box(shade,x-.15,x+.15,13.49,13.54,-end,face-.36);
   }
-  for(let i=0;i<=8;i++){
-    const x=19.34+2.42*i;
-    frame.box(shade,x-.055,x+.055,13.50,13.68,-1.06,face-.41);
-    frame.box(fascia,x-.105,x+.105,13.46,13.50,-1.06,face-.41);
-  }
-  frame.box(ceiling,3.04,15.53,11.99,12.25,-.23,1.34);
-  // The entrance canopy turns the corner from the column line onto
-  // the front glazing. Carry its structural rhythm across that face.
-  for(let i=1;i<=5;i++){
-    const x=3.04+i*2.39;
-    frame.box(shade,x-.045,x+.045,11.76,11.99,-.19,1.33);
-    frame.box(fascia,x-.09,x+.09,11.73,11.77,-.19,1.33);
-  }
+  overhang(-1.08,15.53,-.23,1.79,12.29,.13,2.48,7);
+  // Close the raised west cap above the level arcade. Taper the
+  // inboard return only as far as the rooflight curb.
+  const side=(x,z0,z1,bottom,top)=>batch.quad(dark,
+    frame.point(x,bottom,z0),frame.point(x,top+westLift(z0),z0),
+    frame.point(x,top+westLift(z1),z1),frame.point(x,bottom,z1));
+  side(-1.08,spring,-.23,11.55,11.78);
+  side(-1.08,-.23,1.79,12.04,11.78);
+  side(15.53,lightWell.front,1.79,12.04,11.92);
+  frame.box(dark,-1.08,3.04,11.55,12.52,-.55,-.23);
   // Close the clerestory heads under the pitched overhangs.
   frame.box(shade,3.00,15.09,11.94,12.55,-.42,-.19);
   frame.box(shade,2.94,3.17,11.51,12.0,-11.8,-.19);
-  frame.box(shade,2.94,3.17,11.51,11.78,-29.22,-11.8);
-  frame.box(ceiling,-1.08,3.04,11.54,12.06,1.28,1.39);
+  frame.box(shade,2.94,3.17,11.51,11.78,spring,-11.8);
   frame.box(shade,19.04,39.09,13.84,14.10,-1.19,-.99);
   frame.box(shade,19.04,19.19,13.84,14.10,-3.42,-1.18);
   frame.box(shade,38.93,39.08,13.84,14.10,-70.5,-1.18);
   const lamp=solid('#d6d7cb');
   // The arcade soffit has a row of transverse steel beams, with a single
   // recessed downlight centred between successive webs.
-  frame.box(ceiling,-1.08,3.04,11.56,11.83,-westDepth,1.87);
-  for (let i=0;i<12;i++) {
+  frame.box(ceiling,-1.08,3.04,11.56,11.83,-westDepth,-.23);
+  for (let i=1;i<12;i++) {
     const z=1.62-i*2.48;
     frame.box(shade,-1.06,3.04,11.33,11.56,z-.037,z+.037);
     frame.box(fascia,-1.06,3.04,11.305,11.34,z-.091,z+.091);

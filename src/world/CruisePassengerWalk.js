@@ -227,7 +227,7 @@ export function pickupAsphalt(road){
 // The aerial shows a broad turn around the garden, tightening on the
 // waiting-court side. Both edges meet the existing sidewalks. Radii and
 // the rise from the garden drive to the crossing are photo estimates.
-function pickupTurn(frame,point,deck,road,slabs,paint,trim,joint){
+function pickupTurn(frame,point,deck,road,parking,slabs,paint,trim,joint){
   const batch=frame.batch, start=-19.45, count=24;
   const low=deck-.15,high=deck+.004;
   const outer=[],inner=[];
@@ -239,7 +239,8 @@ function pickupTurn(frame,point,deck,road,slabs,paint,trim,joint){
   const at=(p,y)=>frame.point(p[0],y,-p[1]);
   const level=i=>low+(high-low)*Math.min(1,i/8);
   const sidewalk=slabs.clone();
-  sidewalk.color.set('#c6c4bd');
+  sidewalk.color.set('#c6cbc6');
+  sidewalk.emissive.set('#32383b');
   for(let i=1;i<=count;i++){
     const a=outer[i-1],b=outer[i],c=inner[i],d=inner[i-1];
     const y=level(i-1),z=level(i);
@@ -254,9 +255,9 @@ function pickupTurn(frame,point,deck,road,slabs,paint,trim,joint){
   function connect(a,b){
     finishes.forEach((mat,k)=>batch.quad(mat,a[k],b[k],b[k+1],a[k+1]));
   }
-  function profile(offset,lip,y){
+  function profile(offset,lip,y,fall=1){
     return [offset(-.09,lip),offset(.084,lip),offset(.12,lip-.025),
-      offset(.12,y+.007),offset(.49,y+.016),offset(.52,y+.006),offset(.52,y)];
+      offset(.12,y+.007*fall),offset(.49,y+.016*fall),offset(.52,y+.006*fall),offset(.52,y)];
   }
   function sweep(points,rx,rd,side,top){
     let last;
@@ -320,30 +321,44 @@ function pickupTurn(frame,point,deck,road,slabs,paint,trim,joint){
   // parking slope down to the lower landing instead of exposing the
   // full slab depth along the drive. This wedge is outside both routes.
   const nose=-21.75,back=-22.50,top=deck+.05;
-  const cheek=d=>THREE.MathUtils.lerp(nose,back,(d-34.02)/4.98);
-  const section=x=>profile((r,h)=>at([x,34.02-r],h),top+.002,low);
-  connect(section(start),section(nose));
+  const slope=(nose-back)/4.98;
+  const cheek=d=>nose-slope*(d-34.02);
+  // Wrap the concrete lip around the exposed retaining face. Intersect
+  // the two offset lines at the nose so the gutter turns with the curb.
+  const miter=Math.hypot(1,slope)-slope;
+  const first=profile((r,h)=>at([start,34.02-r],h),top+.002,low);
+  const turn=profile((r,h)=>at([nose-miter*r,34.02-r],h),top+.002,low);
+  connect(first,turn);
   batch.quad(sidewalk,at([nose,34.02],top),at([start,34.02],top),
     at([start,39],top),at([back,39],top));
-  // Fan the channel into the asphalt at the end of the lip.
-  const toe=at([nose,34.02],parkingEdgeHeight(34.02));
-  const end=at([nose,34.02],top);
-  const pan=at([back,33.50],low);
-  connect(section(nose),[end,end,end,toe,pan,pan,pan]);
-  batch.quad(gutter,at([parkingEdge,33.50],parkingEdgeHeight(33.50)),pan,
-    toe,at([parkingEdge,34.02],parkingEdgeHeight(34.02)));
   const retaining=gutter.clone();
-  retaining.color.set('#989c95');
+  retaining.color.set('#858984');
   retaining.userData={wallTiling:true,wallBasis:[frame.tz,-frame.tx]};
-  const breaks=[34.02,34.25,35.35,36.45,39,40.45,42.9];
-  for(let i=1;i<breaks.length;i++){
-    const a=breaks[i-1],b=breaks[i],ya=parkingEdgeHeight(a),yb=parkingEdgeHeight(b);
-    const x=a<39?cheek(a):back, u=b<39?cheek(b):back;
-    const left=at([x,a],ya),right=at([u,b],yb);
-    batch.quad(sidewalk,at([parkingEdge,a],ya),left,right,at([parkingEdge,b],yb));
-    if(b<=39){
-      batch.quad(retaining,right,left,at([x,a],top),at([u,b],top));
-    }
+  // The channel dies into the lower apron at the bottom of the
+  // parking slope. Match its grade breaks and keep the landing level.
+  let prev=turn,outerEdge=at([parkingEdge,33.50],parkingEdgeHeight(33.50));
+  for(const d of [34.25,35.35,36.45,39]){
+    const x=cheek(d),y=parkingEdgeHeight(d);
+    const fall=THREE.MathUtils.clamp((36.45-d)/2.43,0,1);
+    const row=profile((r,h)=>at([x-r,d],h),top+.002,y,fall);
+    const edge=at([parkingEdge,d],y);
+    batch.quad(d===34.25?road:parking,outerEdge,prev[6],row[6],edge);
+    for(let i=0;i<6;i++)
+      batch.quad(i===2?retaining:finishes[i],prev[i],row[i],row[i+1],prev[i+1]);
+    prev=row;
+    outerEdge=edge;
+  }
+  let toe=at([back,39],parkingEdgeHeight(39));
+  // Close the exposed end against the straight wall below the court.
+  const head=at([back,39],top);
+  batch.quad(retaining,toe,prev[3],prev[2],head);
+  batch.triangle(trim,head,prev[2],prev[1]);
+  for(const d of [40.45,42.9]){
+    const edge=at([parkingEdge,d],parkingEdgeHeight(d));
+    const foot=at([back,d],parkingEdgeHeight(d));
+    batch.quad(sidewalk,outerEdge,toe,foot,edge);
+    toe=foot;
+    outerEdge=edge;
   }
 
   return outer[count][1];
@@ -422,7 +437,7 @@ function buildCisterns(frame,solid,base,{joint,trim,steel}){
   }
 }
 
-export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start,asphalt,arcade){
+export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start,{asphalt,parking},arcade){
   const end=passengerEnd,base=deck+.05,canopy=11.56;
   const steel=solid('#77899e'),soffit=solid('#627489'),joint=solid('#586575'),trim=solid('#b9c2d0');
   soffit.emissive.set('#252e39');
@@ -462,7 +477,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const turn=new THREE.QuadraticBezierCurve(
     new THREE.Vector2(curb,156),new THREE.Vector2(-5.6,164.2),new THREE.Vector2(-9.5,167)
   ).getPoints(12).map(p=>p.toArray());
-  const bendEnd=pickupTurn(frame,point,deck,asphalt,slabs,paint,trim,joint);
+  const bendEnd=pickupTurn(frame,point,deck,asphalt,parking,slabs,paint,trim,joint);
   // Split the drive at the start of the descent. The old level
   // pavement left a vertical face against the sloping service yard.
   const driveEdgeX=d=>-15.45+1.65*(d-152)/7.6;
