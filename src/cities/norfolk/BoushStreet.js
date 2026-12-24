@@ -87,6 +87,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows) {
   wainwrightCourt(roads, avenues, kerbs, asphalt, mass);
   yorkBlock(avenues, kerbs, asphalt, mass);
   harbourCourt(avenues, kerbs, asphalt);
+  harbourWalk(roads, avenues, kerbs, asphalt, mass);
   greensCourt(avenues, kerbs, asphalt, mass);
   mewsApproach(roads, avenues, kerbs, asphalt, mass);
   island(129, 155);
@@ -394,11 +395,94 @@ function harbourCourt({ brick, grass, walks, white }, kerbs, asphalt) {
     }
     white.ribbon([stripe(0), stripe(13)], 0.1, false);
   }
-  // The pedestrian entrance faces the verge across a short brick walk.
-  brick.shape([[-325.4, 339], [-315.1, 339], [-315, 423.8], [-375.5, 425], [-375.5, 416], [-325, 416]]);
-  grass.shape([[-344.1, 326.1], [-321, 325.6], [-321, 337.77], [-340, 338.3],
-    [-340, 343.4], [-344.1, 341.51]]);
   walks.ribbon([[-365, 372.06], [-351, 371.93]], 2.24, false);
+}
+
+// The service lane below the Abbey opens into the parking court on
+// the west. Stop both raised returns before the through sidewalk.
+export const harbourDrive = 20593313;
+function harbourWalk(roads, { brick, walks, grass, white, borders }, kerbs, asphalt, mass) {
+  const { pts: [court, walk, [x, z]], width } = roads.find(r => r.id === harbourDrive);
+  const half = width / 2, radius = 2.64;
+  const avenue = roads.find(r => r.id === 1492961064);
+  const lip = x - avenue.width / 2;
+  const stone = (stations, start = true, end = true) => {
+    sidewalkCurb(mass, stations, 0.31, start, end);
+    borders.push({ stations, width: 0.31 });
+  };
+  const sides = [-1, 1].map(sign => {
+    const turn = Array.from({ length: 11 }, (_, j) => {
+      const a = j * Math.PI / 20;
+      return d => [lip - radius + (radius - d) * Math.cos(a),
+        z + sign * (half + radius - (radius - d) * Math.sin(a))];
+    });
+    const lane = [d => [walk[0] - 1.56, walk[1] + sign * (half + d)],
+      d => [court[0] + 3.2, court[1] + sign * (half + d)]];
+    stone(turn, false, true);
+    stone(lane);
+    const line = [...turn, ...lane].map(at => at(0));
+    line.push(...curve(line.at(-1), [court[0], court[1] + sign * half],
+      [court[0], court[1] + sign * (half + 2.84)]).slice(1));
+    kerbs.ribbon(line, 0.7, false);
+    return [[x, line[0][1]], ...line];
+  });
+  asphalt.shape([...sides[0], ...sides[1].reverse()]);
+  // Single-loaded parking aisle behind the Abbey. Round the turning
+  // head and keep a brick path between the aisle and the rear doors.
+  const [u, v] = court;
+  const rim = [
+    [u, v - half - 2.84], ...curve([u, 286], [u, 283.4], [u - 2.6, 283.4]),
+    ...curve([-353.16, 283.4], [-355.46, 283.4], [-355.46, 285.7]),
+    ...curve([-355.46, 332.6], [-355.46, 335.4], [-352.66, 335.4]),
+    ...curve([u - 2.6, 335.4], [u, 335.4], [u, 332.8]), [u, v + half + 2.84],
+  ];
+  kerbs.ribbon(rim, 0.68, false);
+  asphalt.shape(rim);
+  brick.shape([[-355.57, 280.98], [-329, 280.98], [-329, 321.1], [u + 0.3, 321.1],
+    [u + 0.3, 337.88], [-355.57, 337.88]]);
+  for (let i = 0; i <= 16; i++) {
+    const t = 286.6 + i * 2.84;
+    white.ribbon([[-355.09, t], [-350.1, t]], 0.09, false);
+  }
+  white.ribbon([[-350.1, 286.6], [-350.1, 332.04]], 0.09, false);
+  walks.ribbon([[-342.65, 280], [-342.65, 313.47], [-331.27, 313.47]], 1.42, false);
+  brick.shape([[-344, 319], [-314.5, 318], [-314.4, 423.8], [-375.5, 425],
+    [-375.5, 416], [-326.2, 416], [-326.2, 340], [-344, 340]]);
+  grass.shape([...curve([-341.6, 328.3], [-341.6, 325.96], [-339.27, 325.96]),
+    ...curve([-323.8, 325.65], [-321.28, 325.65], [-321.28, 328.17]),
+    ...curve([-321.28, 335.64], [-321.28, 337.77], [-323.44, 337.77]),
+    [-339.8, 338.1], [-341.6, 336.3]]);
+
+  // Two recessed parking bays share one tapered gutter. Leave the
+  // brick forecourt at full width between the two door canopies.
+  const [a, b] = avenue.pts.slice(2, 4);
+  const edge = t => a[0] + (b[0] - a[0]) * (t - a[1]) / (b[1] - a[1]) - avenue.width / 2;
+  const stations = [];
+  const section = (t, out) => stations.push(d => [edge(t) - out - d, t]);
+  section(z + half + radius, 0);
+  for (const [first, count] of [[342, 3], [377, 4]]) {
+    const last = first + count * 6.3;
+    for (let i = 0; i <= 10; i++) section(first - 4 + 0.4 * i, 1.14 * (1 - Math.cos(Math.PI * i / 10)));
+    for (let i = 0; i <= 10; i++) section(last + 0.4 * i, 1.14 * (1 + Math.cos(Math.PI * i / 10)));
+    for (let i = 0; i <= count; i++) {
+      const t = first + i * 6.3, u = edge(t);
+      white.ribbon([[u - 2.09, t], [u - 0.12, t]], 0.09, false);
+    }
+  }
+  section(416.5, 0);
+  const line = stations.map(at => at(0));
+  asphalt.shape([[x, line[0][1]], ...line, [-312, 416.5]]);
+  kerbs.ribbon(line, 0.72, false);
+  stone(stations, false);
+  // Paired concrete aprons across the brick, flush with the lobby.
+  for (const t of [365.22, 370.83]) {
+    walks.shape([[-325.82, t - 1.6], [-320.13, t - 1.93], [-320.13, t + 1.93], [-325.82, t + 1.6]]);
+  }
+  // Arc into College Place between the two marked crossing heads.
+  const arc = curve([-314.49, 419.22], [-314.49, 423.25], [-318.52, 423.25]);
+  kerbs.shape([[-314.04, 423.8], ...arc.map(([u, v]) => [u - 0.29, v - 0.29])]);
+  asphalt.shape([[-314.04, 423.8], ...arc]);
+  stone([-321.3, -322.35, -374.75].map(u => d => [u, 423.21 - (u + 322.35) * 0.0238 - d]));
 }
 
 // Ease the east gutter out through the school frontage. The painted
@@ -467,8 +551,7 @@ function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) 
     grass.shape([...curve([-318.84, a + 1.04], [-318.84, a], [-317.8, a]),
       [-316.62, a], [-316.74, b], ...curve([-317.8, b], [-318.84, b], [-318.84, b - 1.04])]);
   }
-  curb(-1, 281, 318.5, 2.58);
-  curb(-1, 327, 416, 2.58);
+  curb(-1, 281, 317.55, 2.58);
   curb(1, 165, 198, 2.4);
   schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass });
   curb(1, 236, 264.9, 2.4);

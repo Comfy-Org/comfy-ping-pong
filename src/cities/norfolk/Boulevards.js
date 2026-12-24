@@ -292,7 +292,8 @@ function downtownWalks(paths) {
     [400685106, 4, 3], [400685102, 2, 4], [400685103, 1, 0],
     // Both carriageways, stopping at the Freemason and College crossings.
     [400685138, 3, 0], [400685154, 1, 0], [400685159, 2, 0], [400685158, 2, 0],
-    [1492978531, 2, 0], [625191252, 5, 10],
+    [1492978531, 2, 0, true], [625191252, 5, 10],
+    [1317014267, 2, 3, true], // College Place return at Freemason Harbour
     // Follow the Rotunda bend. Break the east walk at the access road.
     [392769158, 1, 7], [392769158, 10, 13],
     [1324830701, 16, 18], [1324830702, 0, 1], [1324826944, 2, 0], [1324826943, 3, 0],
