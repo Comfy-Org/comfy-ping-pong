@@ -291,7 +291,7 @@ export const plaza = () => ground('#ffffff', { map: plazaBrick() });
 export const terraceBrick = () => ground('#d6b9a4', { map: plazaBrick() });
 /** Honed precast sections, with one recessed joint per slab. */
 let precast;
-export function terraceStone() {
+function precastMap() {
   precast ??= canvasMap(512, 256, (g, w, h) => {
     g.fillStyle = '#e3d3bb';
     g.fillRect(0, 0, w, h);
@@ -303,7 +303,12 @@ export function terraceStone() {
   });
   precast.wrapS = THREE.RepeatWrapping;
   precast.anisotropy = 8;
-  return standard({ map: precast, roughness: 0.87 });
+  return precast;
+}
+export const terraceStone = () => standard({ map: precastMap(), roughness: 0.87 });
+/** Warm painted aggregate on the outside face of the reflecting pool. */
+export function poolFascia() {
+  return standard({ color: '#eab852', map: precastMap(), roughness: 0.87 });
 }
 /** Raised stair landings share the plaza brick but take a normal depth test. */
 export const landingBrick = () => standard({ map: plazaBrick(), roughness: 1 });
@@ -959,7 +964,7 @@ export function pool(envMap = null) {
     waves.generateMipmaps = true;
     waves.needsUpdate = true;
   }
-  return phong({ color: FRONTAGE.lancet, specular: '#b7eeff', shininess: 168, normalMap: waves, normalScale: new THREE.Vector2(0.054, 0.054), envMap, combine: THREE.MixOperation, reflectivity: 0.36 });
+  return phong({ color: FRONTAGE.lancet, vertexColors: true, specular: '#b7eeff', shininess: 168, normalMap: waves, normalScale: new THREE.Vector2(0.071, 0.071), envMap, combine: THREE.MixOperation, reflectivity: 0.36 });
 }
 
 /** Vertex colours on the blocks facing the plaza. */

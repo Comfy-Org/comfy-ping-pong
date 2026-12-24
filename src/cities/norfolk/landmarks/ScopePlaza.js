@@ -13,35 +13,65 @@ import { Flat } from '../geometry.js';
 const TAU = Math.PI * 2;
 const LEVEL = 0.33;
 
-// Four inward fans leave an uninterrupted mirror along the perimeter.
-// Space the heads on straight runs, stopping short of each corner.
+// The outer rectangle of risers encloses a second, smaller rectangle
+// of white water. Keep the broad reflecting apron clear on all sides.
+function reflectingPool(w, d, a, b) {
+  const g = new THREE.PlaneGeometry(w - 1.4, d - 1.4, 48, 32);
+  const { position, uv } = g.attributes;
+  const colors = [];
+  for (let i = 0; i < position.count; i++) {
+    const u = Math.abs(position.getX(i)), v = Math.abs(position.getY(i));
+    const edge = Math.min(w * 0.5 - u, d * 0.5 - v);
+    const wake = Math.max(u - a, v - b) + 1.32;
+    const scatter = Math.exp(-wake * wake / 2.7);
+    const light = THREE.MathUtils.smoothstep(edge, 0.67, 2.8);
+    // Shade under the lip and a broad, lighter aquamarine return
+    // below the aerated water. Only the normal field moves over it.
+    colors.push(0.41 + 0.38 * light + scatter, 0.47 + 0.62 * light + 1.3 * scatter,
+      0.54 + 0.71 * light + 0.97 * scatter);
+    uv.setXY(i, position.getX(i) / 8, position.getY(i) / 8);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  const surface = new THREE.Mesh(g, pool());
+  surface.name = 'Reflecting pool';
+  surface.rotation.x = -Math.PI / 2;
+  surface.receiveShadow = true;
+  return surface;
+}
+
 function fountain(group, x, z, w, d) {
   const streams = new Parts(), nozzles = new Parts(), froth = new Parts();
   const jets = [], splash = [];
-  const a = w * 0.264, b = d * 0.244;
+  const a = w * 0.318, b = d * 0.286;
+  const surface = reflectingPool(w, d, a, b);
+  surface.position.set(x, LEVEL, z);
+  group.add(surface);
   for (const side of [-1, 1]) for (const alongX of [false, true]) {
-    const half = (alongX ? a : b) - 0.65;
-    const count = Math.round(half * 2 / 1.28) + 1;
+    const half = (alongX ? a : b) - 0.57;
+    const count = Math.round(half * 2 / 1.14) + 1;
     const dx = alongX ? 0 : side, dz = alongX ? side : 0;
     for (let i = 0; i < count; i++) {
       const u = 2 * i / (count - 1) - 1;
       const cx = x + (alongX ? half * u : side * a);
       const cz = z + (alongX ? side * b : half * u);
-      // Graduate each bank towards a high central plume. Leave low
-      // shoulders at the corners so the reflected colonnade reads through.
-      const crown = (1 - u * u) ** 3;
-      const height = 0.51 + (alongX ? 1.32 : 1.86) * crown;
-      const range = -0.36 - 0.83 * crown;
-      jets.push({ cx, cz, dx, dz, height, range, duration: Math.sqrt(8 * height / 9.81) });
-      nozzles.add(new THREE.CylinderGeometry(0.042, 0.067, 0.14, 6), cx, LEVEL + 0.07, cz);
-      const start = new THREE.Vector3(cx, LEVEL + 0.13, cz);
+      // Low corners, a rising shoulder and a wider crest opposite
+      // the hall. Give neighbouring streams slightly different throws.
+      const crown = (1 - u * u) ** 2;
+      const height = 0.81 + (alongX ? 1.62 : 2.31) * crown + 0.09 * Math.sin(i * 2.31);
+      const range = -0.59 - 1.53 * crown;
+      const rise = 0.18;
+      jets.push({ cx, cz, dx, dz, height, range, rise, duration: Math.sqrt(8 * height / 9.81) });
+      nozzles.add(new THREE.CylinderGeometry(0.049, 0.075, rise, 8), cx, LEVEL + rise / 2, cz);
+      const start = new THREE.Vector3(cx, LEVEL + rise, cz);
       const end = new THREE.Vector3(cx + dx * range, LEVEL, cz + dz * range);
-      const control = start.clone().lerp(end, 0.5).setY(LEVEL + 2 * height);
+      const control = start.clone().lerp(end, 0.5).setY(LEVEL + rise / 2 + 2 * height);
       const curve = new THREE.QuadraticBezierCurve3(start, control, end);
-      streams.add(new THREE.TubeGeometry(curve, 12, 0.018, 5));
-      splash.push([end.x, end.z, 0.52]);
-      froth.add(new THREE.PlaneGeometry(1.9, 1.45).rotateX(-Math.PI / 2), end.x, LEVEL + 0.011, end.z, alongX ? 0 : Math.PI / 2);
-      streams.add(new THREE.SphereGeometry(0.2, 7, 4).scale(1, 0.41, 1), end.x, LEVEL, end.z);
+      streams.add(new THREE.TubeGeometry(curve, 16, 0.031, 5));
+      const size = 0.45 + 0.19 * crown;
+      splash.push([end.x, end.z, size]);
+      froth.add(new THREE.PlaneGeometry(size * 3.9, size * 5.1).rotateX(-Math.PI / 2),
+        end.x, LEVEL + 0.011, end.z, alongX ? 0 : Math.PI / 2);
+      streams.add(new THREE.SphereGeometry(size * 0.51, 7, 4).scale(1, 0.41, 1), end.x, LEVEL, end.z);
     }
   }
   group.add(nozzles.mesh(granite(), 'Pool nozzles'));
@@ -50,7 +80,7 @@ function fountain(group, x, z, w, d) {
   const churn = froth.mesh(aeration(), 'White water');
   churn.castShadow = false;
   group.add(churn);
-  const count = 88 * jets.length;
+  const count = 84 * jets.length;
   const geom = new THREE.BufferGeometry();
   const pos = new THREE.BufferAttribute(new Float32Array(3 * count), 3).setUsage(THREE.DynamicDrawUsage);
   geom.setAttribute('position', pos);
@@ -70,13 +100,19 @@ function fountain(group, x, z, w, d) {
   const seeds = Array.from({ length: count }, (_, i) => ({
     phase: (i * 0.618034) % 1, dx: Math.sin(i * 27.1), dz: Math.cos(i * 43.7), rise: 0.85 + 0.3 * ((i * 0.371) % 1),
   }));
-  return (time) => {
+  const { uv } = surface.geometry.attributes;
+  uv.setUsage(THREE.DynamicDrawUsage);
+  const still = uv.array.slice();
+  function update(time) {
+    const du = (time * 0.021) % 1, dv = (time * 0.034) % 1;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, still[2 * i] + du, still[2 * i + 1] + dv);
+    uv.needsUpdate = true;
     for (let i = 0; i < count; i++) {
       const j = jets[i % jets.length], seed = seeds[i];
       const t = (time / j.duration + seed.phase) % 1;
       const r = t * j.range;
-      const drift = t * (0.31 + 0.22 * j.height);
-      pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + (0.13 + 4 * j.height * seed.rise * t) * (1 - t), j.cz + j.dz * r + drift * seed.dz);
+      const drift = t * (0.25 + 0.14 * j.height);
+      pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + (j.rise + 4 * j.height * seed.rise * t) * (1 - t), j.cz + j.dz * r + drift * seed.dz);
     }
     pos.needsUpdate = true;
     for (let i = 0; i < rings.count; i++) {
@@ -86,7 +122,8 @@ function fountain(group, x, z, w, d) {
       rings.setMatrixAt(i, m.makeScale(r, 1, r).setPosition(px, LEVEL + 0.016, pz));
     }
     rings.instanceMatrix.needsUpdate = true;
-  };
+  }
+  return { surface, update };
 }
 
 // A shared grid for the row of cloth flags. Pin each hoist to its staff,
@@ -181,26 +218,17 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
       paving.seams.ribbon([point(i, 1.91), point(i, 2.42)], i % 3 ? 0.023 : 0.048, false);
     }
   }
-  poolTerrace(x, z, w, d, terrace.stone, dark, shadows);
+  poolTerrace(x, z, w, d, terrace, dark, shadows);
   barrier(x, z, w - 0.3, d - 0.3, 'pool');
   const groundAt = (px, pz) => {
     const outside = Math.max(Math.abs(px - x) - w / 2, Math.abs(pz - z) - d / 2);
     return outside <= POOL_APRON ? POOL_STEP : 0;
   };
-  const surface = new THREE.Mesh(new THREE.PlaneGeometry(w - 1.4, d - 1.4), pool());
-  surface.name = 'Reflecting pool';
-  surface.rotation.x = -Math.PI / 2;
-  surface.position.set(x, LEVEL, z);
-  surface.receiveShadow = true;
-  group.add(surface);
-  const jets = fountain(group, x, z, w, d);
+  const basin = fountain(group, x, z, w, d);
   const poles = new Parts(), lamps = new Parts();
   const wave = flags(group, poles, shadows, barrier, x, flagsZ);
-  const uv = surface.geometry.attributes.uv;
   const update = (time) => {
-    for (let i = 0; i < 4; i++) uv.setXY(i, (i % 2) * 4 + (time * 0.021) % 1, (i < 2 ? 3 : 0) + (time * 0.034) % 1);
-    uv.needsUpdate = true;
-    jets(time);
+    basin.update(time);
     wave(time);
   };
   update(0);
@@ -293,5 +321,5 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   terrace.build(group);
   group.add(shrubs.mesh(hedge(), 'Plaza hedges'), stone.mesh(concrete(), 'Plaza light standards'),
     dark.mesh(granite(), 'Basin and seat walls'), green.mesh(planting(), 'Garden beds'));
-  return { group, colliders, trees, bands, lawns, paving, groundAt, update, surface };
+  return { group, colliders, trees, bands, lawns, paving, groundAt, update, surface: basin.surface };
 }

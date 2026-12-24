@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Flat } from '../geometry.js';
 import { poolCoping } from './PlazaStone.js';
 import { Parts } from './parts.js';
-import { terraceStone, walnut } from '../materials.js';
+import { terraceStone, poolFascia, walnut } from '../materials.js';
 
 const SLAB = 1.55;
 // The poles stand on the centres of the stone panels.
@@ -38,18 +38,20 @@ function course(batch, x, z, w, d, cut, profile) {
   batch.add(folded, x, 0, z);
 }
 
-// One wide, low landing all around the mirror. The recessed granite
-// bed carries the coping without a second flight projecting into the walk.
-export const POOL_STEP = 0.075, POOL_APRON = 0.75;
-export function poolTerrace(x, z, w, d, stone, dark, shadows) {
+// A single pale coping over an ochre face, with a shallow foot
+// between the wall and the drain. Both sit inside the old apron.
+export const POOL_STEP = 0.035, POOL_APRON = 0.44;
+export function poolTerrace(x, z, w, d, { stone, fascia }, dark, shadows) {
   const width = w + 2 * POOL_APRON, depth = d + 2 * POOL_APRON;
   shadows.pad(x, 0, z, width, depth, 0, 0.48);
   course(stone, x, z, width, depth, 0, [
-    [0.024, 0], [0.024, 0.028], [0, 0.04], [0, 0.06],
-    [0.015, POOL_STEP], [POOL_APRON + 0.25, POOL_STEP],
+    [0, 0], [0, 0.015], [0.022, POOL_STEP], [POOL_APRON + 0.25, POOL_STEP],
   ]);
   shadows.pad(x, POOL_STEP, z, w - 0.46, d - 0.46, 0, 0.45);
-  dark.box(w - 0.42, 0.18, d - 0.42, x, POOL_STEP, z);
+  dark.box(w - 0.42, 0.26, d - 0.42, x, POOL_STEP, z);
+  course(fascia, x, z, w - 0.34, d - 0.34, 0, [
+    [0.04, 0.051], [0, 0.074], [0, 0.304], [0.035, 0.331],
+  ]);
   poolCoping(stone, x, z, w - 0.3, d - 0.3, SLAB);
 }
 
@@ -69,7 +71,7 @@ function poolDrain(x, z, a, b, slabs, seams, shadows) {
     for (let i = 0; i < bays; i++) {
       const u = i * bay - half;
       const [px, pz] = at(u, 0);
-      if (i) slabs.ribbon([at(u, 0.19), at(u, 0.81)], 0.18, false);
+      if (i) seams.ribbon([at(u, 0.19), at(u, 0.59)], 0.023, false);
       for (let j = 1; j < 4; j++) {
         const joint = u + j * bay / 4;
         seams.ribbon([at(joint, -0.19), at(joint, 0.19)], 0.016, false);
@@ -94,8 +96,8 @@ export function terracePaving(x, z, w, d, flagsZ, shadows) {
     const a = w / 2 + extra, b = d / 2 + extra;
     return [[x - a, z - b], [x + a, z - b], [x + a, z + b], [x - a, z + b]];
   };
-  const apron = 1.52;
-  brick.shape(rect(apron), [rect(0.66)]);
+  const apron = POOL_APRON + 0.59;
+  brick.shape(rect(apron), [rect(POOL_APRON - 0.03)]);
   poolDrain(x, z, w / 2 + apron, d / 2 + apron, slabs, seams, shadows);
   const line = (flat, a, b, width) => flat.ribbon([a, b], width, false);
   for (const [a, b] of [[[-68.17, z - 8.5], [-64.53, z + 8.5]], [[48.35, z - 8.5], [48.35, z + 8.5]]]) {
@@ -122,6 +124,7 @@ export function terracePaving(x, z, w, d, flagsZ, shadows) {
 
 export class Terrace {
   stone = new Parts();
+  fascia = new Parts();
   timber = new Parts();
 
   // Step the planting back to make a continuous seat wall. Even the
@@ -171,6 +174,7 @@ export class Terrace {
 
   build(group) {
     group.add(this.stone.mesh(terraceStone(), 'Terrace coping and treads'),
+      this.fascia.mesh(poolFascia(), 'Pool facing'),
       this.timber.mesh(walnut(), 'Terrace seating'));
   }
 }

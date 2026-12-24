@@ -9,7 +9,7 @@ const { bronze, lintel, precast, cornice, slate, silver, tires, masonry, roofs, 
 // The long view down the Scope steps ends on the short east wing
 // across Monticello. A white stair tower divides the steel sashes.
 // The dark openings at grade turn the brick service wing along Bute.
-function loftReturn({ mass, brick, formwork }, glass, lower, upper, base, top) {
+function loftReturn({ mass, brick, formwork }, glass, decks, lower, upper, base, top) {
   const lane = face(mass, lower[5], lower[0]);
   const { length: w, band, panel } = lane;
   brickFace(brick, lower[5], lower[0], base, masonry[1]);
@@ -26,30 +26,54 @@ function loftReturn({ mass, brick, formwork }, glass, lower, upper, base, top) {
   band(8.04, 13.48, 4.09, 4.2, 1.31, silver);
 
   const end = face(mass, upper.at(-1), upper[0]);
-  brickFace(formwork, upper.at(-1), upper[0], top, FRONTAGE.exchangeStone, base, { scale: 0.63 });
-  for (const [l, r] of [[0.64, 7.73], [11.74, end.length - 0.58]]) {
-    const pitch = (r - l) / 2;
-    for (let j = 0; j < 2; j++) {
-      const x = l + pitch * (0.5 + j);
-      for (let i = 0; i < 4; i++) {
-        const y = base + 0.71 + 3.49 * i;
-        lights(glass, end, x - 1.21, x + 1.21, y, y + 2.01, 3, slate, i + j);
-        end.panel(x - 1.21, x + 1.21, y + 1.36, y + 1.43, silver, 0.09);
-        end.band(x - 1.3, x + 1.3, y - 0.14, y, 0.19, lintel);
-      }
+  // From the reflecting terrace the stair divides a shallow north
+  // return from the wider ribbon windows overlooking the court.
+  // Carry the spandrels out past the glazing to expose real reveals.
+  const pitch = (top - base) / 4;
+  for (const [left, right, out] of [[0, 7.73, 0.34], [11.74, end.length, 0.83]]) {
+    const l = left + 0.58, r = right - 0.58;
+    const stone = (a, b, low, high) => {
+      end.band(a, b, low, high, out, precast);
+      brickFace(formwork, end.point(a, out), end.point(b, out), high,
+        FRONTAGE.exchangeStone, low, { scale: 1.4 });
+    };
+    stone(left, l, base, top);
+    stone(r, right, base, top);
+    let bottom = base;
+    for (let i = 0; i < 4; i++) {
+      const y = base + i * pitch + 0.61, head = y + 2.14;
+      stone(l, r, bottom, y);
+      lights(glass, end, l, r, y, head, 6, slate, i);
+      end.panel(l, r, head - 0.68, head - 0.61, silver, 0.09);
+      end.band(l, r, y - 0.1, y, out + 0.08, cornice);
+      end.band(l, r, head, head + 0.12, out + 0.04, slate);
+      end.band((l + r) / 2 - 0.06, (l + r) / 2 + 0.06, y, head, 0.24, silver);
+      bottom = head + 0.12;
     }
-    end.band(l - 0.4, r + 0.4, top - 0.36, top + 0.16, 0.21, lintel, -0.4);
+    const parapet = top + (left ? 0.18 : 0.67);
+    stone(l, r, bottom, top);
+    end.band(left, right, top, parapet, out, lintel, -0.38);
+    end.band(left, right, parapet, parapet + 0.13, out + 0.08, silver, -0.46);
   }
-  // A recessed vertical slot continues past the roof into the
-  // headhouse. Keep the low roof behind it inside the L-shaped plan.
+  // The narrow glass slot rises to a lower roof between two unequal
+  // blades. Turn the textured stair walls back over the service roof.
   end.band(7.73, 11.74, base, top + 1.92, 0.18, slate, -4.6);
-  for (const [l, r] of [[7.73, 8.56], [9.61, 11.74]]) {
-    end.band(l, r, base, top + 2.4, 1.21, lintel, -4.67);
-    end.band(l - 0.06, r + 0.06, top + 2.4, top + 2.58, 1.32, silver, -4.78);
-  }
+  const stair = face(mass, end.point(8.56, 0.18), end.point(9.61, 0.18));
   for (let i = 0; i < 4; i++) {
-    const y = base + i * 3.49;
-    end.panel(8.56, 9.61, y + 0.36, y + 3.36, windows[2], 0.23, sky);
+    const y = base + i * pitch;
+    lights(glass, stair, 0, stair.length, y + 0.23, y + pitch, 1, slate, i);
+  }
+  lights(glass, stair, 0, stair.length, top + 0.23, top + 1.83, 1, slate);
+  for (const [l, r, rise, out] of [[7.73, 8.56, 2.32, 1.12], [9.61, 11.74, 3.14, 1.66]]) {
+    const head = top + rise, box = end.rect(l, r, out, -4.67);
+    mass.block(box, { base, top: head, tone: precast, roof: roofs[1] });
+    around(mass, box, (wall, i) => {
+      const start = i === 2 ? top : base;
+      brickFace(formwork, wall.point(0), wall.point(wall.length), head,
+        FRONTAGE.exchangeStone, start, { scale: 1.4 });
+    });
+    end.band(l - 0.06, r + 0.06, head, head + 0.15, out + 0.11, silver, -4.78);
+    roofSheets(decks, box, head + 0.17, 0);
   }
 }
 
@@ -214,13 +238,13 @@ function lofts(granby, { ring, top }, glass, decks) {
   mass.block([...lower.slice(0, 5), ...notch, lower[5]], { top: 4.18, tone: lintel, edges: false });
   mass.block(podium, { base: 4.18, top: base, tone: lintel, roof: roofs[2], soffit: true });
   // Set the east wall back behind the brick parapet at pavement level.
-  const upper = [face(mass, ring[0], ring[1]).point(1.38), ...ring.slice(1, 4), split,
+  const upper = [face(mass, ring[0], ring[1]).point(2.21), ...ring.slice(1, 4), split,
     front.point(w, -13.1), front.point(w + 5.38, -13.1), front.point(w + 5.38, -25),
-    front.point(w + 9.8, -25), face(mass, ring[5], ring[4]).point(1.44)];
+    front.point(w + 9.8, -25), face(mass, ring[5], ring[4]).point(2.24)];
   mass.block(upper, { base, top, tone: lintel, roof: roofs[1] });
   roofSheets(decks, podium, base + 0.024, 4);
   roofSheets(decks, upper, top + 0.024, 2);
-  loftReturn(granby, glass, lower, upper, base, top);
+  loftReturn(granby, glass, decks, lower, upper, base, top);
   around(mass, upper, (f, i) => {
     const { length: span, band } = f;
     if (i === upper.length - 1) return;

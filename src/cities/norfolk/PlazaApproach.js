@@ -68,18 +68,34 @@ export function sidewalkCurb(mass, stations, width, lowerStart = true, lowerEnd 
   }
 }
 
-function monticello({ brick, white, yellow }, kerbs, road, mass) {
+function monticello({ brick, white, yellow, borders, walks }, kerbs, road, mass) {
   const west = [[-107.86, 69.42], [-105.2, 78], [-102.6, 90], [-101.55, 99],
     [-101.72, 101.3], [-102.5, 103.3], [-104.1, 105.1], [-106.94, 106.2]];
-  const east = [[-90.68, 65.86], [-88.52, 74], [-84.51, 87], [-81.22, 98.4],
-    [-80.17, 100.74], [-78.65, 102.57], [-76.82, 103.69], [-73.37, 104.47]];
+  // Turn the terrace-side gutter gradually into Charlotte. Fit the
+  // curve to the last straight on Monticello and the first lane on
+  // Charlotte, keeping both crosswalk heads on the low part of the fan.
+  const bend = Array.from({ length: 17 }, (_, i) => {
+    const t = i / 16, s = 1 - t;
+    return [-81.22 * s * s - 2 * 79.51 * s * t - 73.37 * t * t, 104.32 - 5.92 * s * s];
+  });
+  const east = [[-90.68, 65.86], [-88.52, 74], [-84.51, 87], [-82.54, 93.8], ...bend, [-70, 104.32]];
   road.shape([...west, [-107, 111.18], [-103, 112.6], [-100.51, 114.1],
     [-98.68, 117], [-97.35, 126], [-76, 125.25], [-75.6, 123.31],
-    [-74.2, 121.42], [-71.1, 120.02], [-68, 120], [-68, 104.47], ...east.slice().reverse()]);
+    [-74.2, 121.42], [-71.1, 120.02], [-68, 120], [-68, 104.32], ...east.slice().reverse()]);
   kerbs.ribbon(west, 0.66, false);
   kerbs.ribbon(east, 0.66, false);
   curb(west.slice(0, 3), kerbs, mass);
-  curb(east.slice(0, 3), kerbs, mass);
+  const stations = east.slice(0, 4).map(([x, z], i) => {
+    const [a, b] = east[Math.max(0, i - 1)], [u, v] = east[i + 1];
+    const length = Math.hypot(u - a, v - b);
+    return d => [x + (b - v) * (0.15 - d) / length, z + (u - a) * (0.15 - d) / length];
+  });
+  sidewalkCurb(mass, stations, 0.3, false, true);
+  borders.push({ stations, width: 0.3 });
+  // Carry the paving out to the actual curve between the brick
+  // verges. The raised lip resumes east of the Charlotte crossing.
+  walks.shape([[-80.36, 94.75], [-77.74, 94.09], [-75.18, 98.94], [-73.47, 100.24],
+    [-73.47, 102.64], [-71.27, 104.32], ...bend.slice().reverse(), [-82.36, 94.51]]);
   brick.shape([[-94.39, 45.44], [-88.7, 42], [-83.2, 68], [-76.2, 95.9],
     [-69.4, 95.9], [-69.4, 104.47], ...east.slice().reverse()]);
   brick.shape([[-76, 125.25], [-73.8, 121.7], [-70.2, 119.62], [12, 120.6],
@@ -215,13 +231,16 @@ export function plazaApproach(avenues, kerbs, road, mass) {
   rim[0][0] = -70;
   rim[rim.length - 1][0] = 71;
   kerbs.ribbon(rim, 0.72, false);
-  sidewalkCurb(mass, rim.map(([x, z]) => d => [x, z + 0.15 - d]), 0.3, true, false);
+  const terrace = rim.map(([x, z]) => d => [x, z + 0.15 - d]);
+  sidewalkCurb(mass, terrace, 0.3, true, false);
+  avenues.borders.push({ stations: terrace, width: 0.3 });
   avenues.brick.shape([[-71, 102.2], [71, 102.2], ...rim.slice().reverse()]);
   // Follow the south carriageway to the loading apron at 440. Keep the
   // two crossing heads flush and drop the last stone at the driveway.
   const bank = [-67, -32, -14.7].map(x => d => [x, level(south, x) + 3.75 + d]);
   kerbs.ribbon(bank.map(at => at(0.15)), 0.7, false);
   sidewalkCurb(mass, bank, 0.3);
+  avenues.borders.push({ stations: bank, width: 0.3 });
   // The brick crossing follows the slight skew between the two
   // surveyed carriageway nodes. Carry the same flush paving as the
   // track bed over the gap in the median, framed by two white lines.

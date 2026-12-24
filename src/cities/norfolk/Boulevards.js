@@ -284,6 +284,9 @@ function downtownWalks(paths) {
     [400661297, 1, 4], [1493522573, 1, 0], [400685107, 1, 2],
     // The station walk turns onto Charlotte at the corner of 440.
     [407973514, 2, 5],
+    // Both terrace walks stop at the flush landing shared by the
+    // two Monticello crossings. Resume at the foot of the south steps.
+    [400696218, 5, 10, true], [400696218, 14, 20, true],
     // Chrysler Hall, from the Charlotte steps around the Little Hall drive.
     [400696218, 20, 21], [400696218, 21, 24], [400696218, 35, 36], [400696220, 0, 1],
     // Boush at the studios, York and Bute.
