@@ -80,27 +80,52 @@ export function allowMissionCrossing(extend) {
 function pierFrontage(batch,ground,{concrete,walk,white,roads}) {
   const channel=roads.clone();
   channel.color.set('#c3c7c8');
-  const approach=BIKEWAY.slice(5);
-  const cap=.043,road=-.071;
+  const approach=BIKEWAY.slice(4);
+  const cap=missionLandingY+.004,road=-.071;
   for(let i=1;i<approach.length;i++){
     const [a,az]=approach[i-1], [b,bz]=approach[i];
     const za=az-1.60,zb=bz-1.60;
+    // Follow the apron edge from the ramp to the end of the plaza.
+    // Grade the strip outside the plaza down to the promenade level.
     const back=x=>promenadeZ(x)+1.82;
-    ground.floor(walk,[[a,back(a)],[a,za-.29],[b,zb-.29],[b,back(b)]],.031);
+    const apron=x=>-189.1+1.1*(x+185.8)/47.3;
+    if(a>=-185.8){
+      const split=a< -138.5 ? Math.min(b,-138.5) : a;
+      const seam=za+(zb-za)*(split-a)/(b-a);
+      if(a<split){
+        ground.quad(concrete,[a,missionLandingY,apron(a)],[a,cap,za-.29],
+          [split,cap,seam-.29],[split,missionLandingY,apron(split)]);
+      }
+      if(split<b){
+        ground.quad(walk,[split,.031,back(split)],[split,cap,seam-.29],
+          [b,cap,zb-.29],[b,.031,back(b)]);
+      }
+    }
     ground.floor(concrete,[[a,za-.29],[a,za],[b,zb],[b,zb-.29]],cap);
     batch.quad(concrete,[a,cap,za],[b,cap,zb],[b,road,zb],[a,road,za]);
-    batch.quad(channel,[a,road+.004,za],[a,road+.009,za+.27],
-      [b,road+.009,zb+.27],[b,road+.004,zb]);
+    ground.quad(channel,[a,road+.004,za],[a,road+.009,za+.22],
+      [b,road+.009,zb+.22],[b,road+.004,zb]);
   }
-  // The two-lane waterfront road (OSM 8922263) was missing its
-  // divider up to the start of the Mission approach.
-  laneDashes(batch,white,[[-181,-181.5],[-55.93,-175.22],[-35.58,-174.02]]);
+  // Follow the green surfacing in the SFMTA Howard photograph but
+  // retain both directions of the mapped cycleway. Leave the drainage
+  // strip visible. The opening across Mission keeps its zebra markings.
+  const track=roads.clone();
+  track.color.set('#92e8bb');
+  track.emissive.set('#305847');
+  track.emissiveIntensity=.52;
+  const near=approach.map(([x,z])=>[x,z-1.36]);
+  const far=approach.map(([x,z])=>[x,z+1.42]);
+  for(let i=1;i<approach.length;i++){
+    batch.floor(track,[near[i-1],near[i],far[i],far[i-1]],road+.01);
+  }
+  batch.strip(white,near,.10,road+.016);
+  batch.strip(white,far,.10,road+.016);
 }
 
 // Landward edge seen across the tracks from Pier 14. Follow the edge
 // of the 10.8 m carriageway back to the existing Mission corner. The
 // concrete cap, crossfall and drainage pan dimensions are estimates.
-function pierShopfronts(batch,ground,{roads,concrete,white,joint}){
+function pierShopfronts(batch,ground,{roads,concrete,joint}){
   const axis=[[-189,-163.22],[-174.1,-161.8],[-168.62,-161.49],[-104.67,-158.04]];
   const curb=axis.map(([x,z],i)=>[x,i===0?-157:z+5.33]);
   const pan=roads.clone();
@@ -126,18 +151,23 @@ function pierShopfronts(batch,ground,{roads,concrete,white,joint}){
     // Bridge the wedge between the surveyed corner and the road strip.
     if(i===1)ground.floor(roads,band(-1.15,0),-.084);
   }
-  laneDashes(batch,white,axis.slice(2));
 }
 
 export function buildMissionCrossing(batch, ground, shore, mats) {
-  const {roads, concrete, walk, white, green, dark, frame, joint} = mats;
-  // Join the carriageways exactly where the smaller street map stops.
-  const lanes = [
-    [[-168.6,-161.5],[-174.1,-161.8],[-203.5,-164.6],[-216.6,-165.7],[-236,-168.0]],
-    [[-181,-181.5],[-197.5,-183],[-203.2,-183.8],[-215.2,-184.5],[-235,-186.8]],
+  const {roads, concrete, walk, white, dark, frame, joint} = mats;
+  // Paths run from the street.json carriageways toward Mission. The
+  // indexed vertex is the last one already paved by HowardFrontage.
+  const joins = [
+    [1,[[-104.673,-158.036],[-168.615,-161.486],[-174.1,-161.8],[-203.5,-164.6],[-216.6,-165.7],[-236,-168.0]]],
+    [2,[[-35.582,-174.016],[-55.929,-175.22],[-180.996,-181.504],[-197.5,-183],[-203.2,-183.8],[-215.2,-184.5],[-235,-186.8]]],
   ];
-  for(const path of lanes) {
-    ground.strip(roads,path,10.8,-.085);
+  for(const [i,path] of joins) {
+    ground.strip(roads,path.slice(i),10.8,-.085);
+    // Each road stops perpendicular to its own heading. Back the seam
+    // just below both strips so no concrete shows through the bend.
+    const [x,z]=path[i];
+    const inset=([u,v])=>[x+(u-x)*.05,z+(v-z)*.05];
+    ground.strip(roads,[inset(path[i-1]),path[i],inset(path[i+1])],10.8,-.086);
     laneDashes(batch,white,path);
   }
   ground.strip(roads,[[-213.1,-149],[-215.3,-155.2],[-216.6,-165.7],[-215.2,-184.5]],11,-.095);
@@ -154,9 +184,13 @@ export function buildMissionCrossing(batch, ground, shore, mats) {
   ground.strip(roads,BIKEWAY,3.2,-.071);
   pierFrontage(batch,ground,mats);
   pierShopfronts(batch,ground,mats);
-  const approach=BIKEWAY.slice(missionBikeLink.length-1);
-  batch.strip(white,offsetPath(approach,1.56),.10,-.059);
-  batch.strip(white,offsetPath(approach,-1.56),.08,-.059);
+  const crossing=BIKEWAY.slice(missionBikeLink.length-1,5);
+  for(const offset of [1.42,-1.36]){
+    const stripe=offsetPath(crossing,Math.sign(offset)*1.56);
+    const [x,z]=crossing.at(-1);
+    stripe[stripe.length-1]=[x,z+offset];
+    batch.strip(white,stripe,.10,-.059);
+  }
   const median = TRACKS.slice(0,2);
   for(const path of median)ground.strip(concrete,path,3.7,-.079);
 
@@ -191,7 +225,6 @@ export function buildMissionCrossing(batch, ground, shore, mats) {
   }
   for(const x of [-212,-195]) {
     const z=x< -203?-189.5:-188;
-    if(x>-203)batch.strip(green,[[x-.86,z],[x+.86,z+.16]],2.9,-.062);
     batch.strip(white,[[x,z-.52],[x+.52,z],[x-.06,z+.46]],.095,-.054);
   }
   // Embedded standard-gauge streetcar rails and their flangeways.
