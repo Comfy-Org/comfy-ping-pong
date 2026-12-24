@@ -1,4 +1,5 @@
 import { FRONTAGE } from '../materials.js';
+import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
 import { around, brickFace, face } from './StreetFront.js';
 
@@ -32,11 +33,17 @@ function curtain(glass, f, base, top, rows, columns) {
 function offices(glass, stone, f, base, top, floors, bays) {
   const { length: w, band, panel, point } = f;
   const pier = 1.18, pitch = (w - pier) / bays, dy = (top - base) / floors;
+  // A darker stone base spans four pairs of floors. Wrap the outside
+  // corners with solid quoins so there is no notch between elevations.
+  const split = floors > 8 ? base + 8 * dy : base;
   for (let j = 0; j <= bays; j++) {
     const x = j * pitch;
-    band(x, x + pier, base, top, 0.53, precast);
-    brickFace(stone, point(x + 0.045, 0.53), point(x + pier - 0.045, 0.53),
-      top, FRONTAGE.exchangeStone, base, { scale: 2.5 });
+    const left = j === 0 ? -0.52 : x, right = j === bays ? w + 0.52 : x + pier;
+    band(left, right, base, top, 0.53, precast, -0.08);
+    for (const [lo, hi, tint] of [[base, split, silver], [split, top, FRONTAGE.exchangeStone]]) {
+      if (hi > lo) brickFace(stone, point(left, 0.53), point(right, 0.53), hi,
+        tint, lo, { scale: 2.5, rise: lo, offset: left });
+    }
     if (j === bays) break;
     const a = x + pier, b = x + pitch;
     for (let k = 0; k < floors; k++) {
@@ -44,12 +51,12 @@ function offices(glass, stone, f, base, top, floors, bays) {
       const seed = (j * 17 + k * 7) % 23;
       const upper = k % 2 === 1, paired = !upper && k + 1 < floors;
       const sill = y + (upper ? 0.41 : 0.76), end = head - (paired ? 0.41 : 0.51);
-      const tint = seed % 6 ? officeGlass[seed % 4] : sky;
+      const tint = head <= split + 0.01 ? windows[3] : seed % 6 ? officeGlass[seed % 4] : sky;
       pane(glass, f, a, b, sill, paired ? end - 0.79 : end, seed % 5 ? windows[2] : slate, tint, 0.09);
       if (paired) {
         // The bronze spandrel spans both floors. The amber transom
         // sits in the lower sash, behind the individual mullions.
-        panel(a, b, end, head + 0.41, bronze, 0.15, FRONTAGE.stone);
+        panel(a, b, end, head + 0.41, bronze, 0.15, slate);
         panel(a, b, end - 0.78, end - 0.04, shop, 0.12, precast);
         panel(a, b, end - 0.83, end - 0.75, slate, 0.16);
       }
@@ -63,15 +70,19 @@ function offices(glass, stone, f, base, top, floors, bays) {
   // piers. Leave one single row of windows below the roof lantern.
   for (let j = 0; j <= floors; j += 2) {
     const y = base + dy * j;
-    band(0, w, y - 0.51, y + 0.76, 0.64, lintel);
-    panel(0, w, y - 0.19, y - 0.144, cornice, 0.69);
+    band(-0.61, w + 0.61, y - 0.51, y + 0.76, 0.64, y < split ? FRONTAGE.paint[0] : lintel, -0.1);
+    panel(-0.61, w + 0.61, y - 0.19, y - 0.144, cornice, 0.69);
+    if (j === 2 && floors > 8) {
+      band(-1.06, w + 1.06, y - 0.65, y - 0.48, 1.08, cornice, -0.12);
+      band(-1.31, w + 1.31, y - 0.48, y - 0.22, 1.33, lintel, -0.12);
+    }
   }
   if (floors % 2) band(-0.15, w + 0.15, top - 0.51, top + 0.54, 0.58, lintel, -0.21);
 }
 
 // Recess the shop fronts behind full-height piers. Keep the column
 // toes and the dark floor within the mapped walls at walking height.
-function colonnade(glass, f, bays, door = -1) {
+function colonnade(glass, f, bays) {
   const { length: w, band } = f;
   const pier = 0.96, pitch = (w - pier) / bays;
   band(0, w, 0, 0.043, 0.09, slate, -2.14);
@@ -85,15 +96,115 @@ function colonnade(glass, f, bays, door = -1) {
     const a = x + pier, b = x + pitch;
     for (let i = 0; i < 4; i++) {
       const l = a + i * (b - a) / 4, r = l + (b - a) / 4;
-      const entry = j === door && (i === 1 || i === 2);
-      pane(glass, f, l, r, entry ? 0.1 : 0.52, 3.26, recess, entry ? shop : officeGlass[1], -1.85);
+      pane(glass, f, l, r, 0.52, 3.26, recess, officeGlass[1], -1.85);
       pane(glass, f, l, r, 3.38, 5.16, windows[2], sky, -1.85);
       band(l, l + 0.067, 0.07, 5.19, -1.75, silver, -1.95);
     }
     band(a, b, 3.26, 3.38, -1.77, silver, -1.98);
-    if (door === j) {
-      band(a - 0.49, b + 0.49, 3.72, 4.13, 2.13, slate, -2);
-      band(a - 0.54, b + 0.54, 4.13, 4.24, 2.16, silver, -2);
+  }
+}
+
+// The avenue entrance sits in the blue slot between the tall stone
+// corner and the lower station wing. Use the same grid for the slabs
+// across the brick apron, the recessed doors and the upper windows.
+const seam = 0.547, returnLine = 0.677;
+function avenueGrid(w) {
+  const south = w * (1 - returnLine), north = w * (1 - seam);
+  return [[0, south, 3, 1], [south, north, 1, 0], [north, w, 4, 2]];
+}
+
+export function towerEntries(ring) {
+  const { length, point } = edgeFrame(ring[2], ring[3]);
+  return avenueGrid(length).map(([l, r, count, door]) => ({
+    at: point(l + (door + 0.5) * (r - l) / count), width: count === 1 ? 3.6 : 2.6,
+  }));
+}
+
+// Stone surrounds come forward to the lot line. Fold the sidelights
+// in to the door pairs and span the full height with a single transom.
+function avenueArcade(mass, stone, glass, f) {
+  const { band, panel, point, length: w } = f;
+  const dark = FRONTAGE.tires;
+  for (const [l, r, count, door] of avenueGrid(w)) {
+    const slot = count === 1, pitch = (r - l) / count;
+    const faceDepth = slot ? -1.24 : -0.43;
+    const head = slot ? arcade : 4.52;
+    band(l, r, 0, 0.038, 0, slate, -2.16);
+    if (slot) {
+      band(l, r, head - 0.15, head, 0.03, slate, -2.16);
+    } else {
+      band(l, r, head, arcade, 0, precast, -2.16);
+      brickFace(stone, point(l), point(r), arcade, FRONTAGE.exchangeStone, head, { scale: 2.5, offset: l });
+      band(l, r, 5.47, 5.64, 0.51, cornice, -0.06);
+      band(l, r, 5.64, arcade, 0.85, lintel, -0.1);
+    }
+    for (let j = 0; j < count; j++) {
+      const x = l + pitch * j, centre = x + pitch / 2;
+      const a = x + (j === 0 ? 0.91 : 0.38);
+      const b = x + pitch - (j === count - 1 ? 0.91 : 0.38);
+      const entry = j === door;
+      const sill = entry ? 0.05 : 0.5;
+      const trim = slot ? slate : bronze;
+      const inset = -1.81;
+      if (!slot) {
+        const piers = [[j ? x - 0.38 : l, a]];
+        if (j === count - 1) piers.push([b, r]);
+        for (const [p, q] of piers) {
+          band(p, q, 0, 0.48, 0.05, slate, -2.14);
+          band(p, q, 0.48, head, 0, precast, -2.14);
+          brickFace(stone, point(p), point(q), head, FRONTAGE.exchangeStone, 0.48, { scale: 2.5, offset: p });
+          for (const y of [1.51, 2.54, 3.57]) panel(p, q, y, y + 0.024, cornice, 0.034);
+        }
+      } else {
+        for (const [p, q] of [[l, a], [b, r]]) {
+          band(p, q, 0, head, -0.14, slate, -2.16);
+          for (let i = 0; i < 6; i++) {
+            const t = p + i * (q - p) / 6;
+            band(t, t + 0.066, 0.1, head, 0.09, bronze, -0.16);
+          }
+        }
+      }
+      const half = slot ? 1.19 : 0.99;
+      const cuts = entry ? [a, centre - half, centre, centre + half, b] :
+        [a, a + (b - a) / 3, b - (b - a) / 3, b];
+      const rail = slot ? 2.87 : 2.64;
+      for (let k = 1; k < cuts.length; k++) {
+        const p = cuts[k - 1], q = cuts[k];
+        const leaf = entry && (k === 2 || k === 3);
+        const d = leaf ? inset : faceDepth;
+        band(p, q, 0.038, rail, d, dark, -2.14);
+        pane(glass, f, p, q, sill, rail, recess, leaf ? shop : officeGlass[2], d + 0.025);
+        band(p, p + 0.086, 0.038, rail, d + 0.13, trim, d);
+        if (leaf) band(p, q, 0.038, 0.2, d + 0.07, trim, d);
+        if (!leaf && entry) {
+          const t = k === 1 ? q : p;
+          band(t - 0.068, t + 0.068, 0.04, rail, d + 0.14, trim, inset);
+        }
+        pane(glass, f, p, q, rail + 0.15, head, windows[2], sky, faceDepth + 0.04);
+        band(p, p + 0.084, rail, head, faceDepth + 0.16, trim, faceDepth);
+      }
+      band(a, b, rail, rail + 0.15, faceDepth + 0.18, trim, -2.15);
+      band(b - 0.086, b, 0.04, head, faceDepth + 0.15, trim, -2.13);
+      if (!entry) {
+        band(a, b, 0.04, sill, -0.13, slate, -0.49);
+        band(a, b, sill - 0.1, sill, 0.04, cornice, -0.44);
+        continue;
+      }
+      for (const t of [centre - 0.14, centre + 0.14]) {
+        band(t - 0.026, t + 0.026, 0.79, 1.61, inset + 0.21, silver, inset);
+      }
+      // The long central canopy is suspended above the public walk.
+      const reach = slot ? 2.68 : 1.55, y = slot ? 4.26 : 3.12;
+      const end = slot ? pitch / 2 + 0.52 : 1.94;
+      band(centre - end, centre + end, y, y + 0.25, reach, slate, faceDepth);
+      band(centre - end + 0.11, centre + end - 0.11, y - 0.035, y, reach - 0.13, cornice, faceDepth);
+      band(centre - end, centre + end, y + 0.25, y + 0.33, reach + 0.08, silver, faceDepth);
+      if (slot) {
+        for (const t of [l + 0.45, r - 0.45]) {
+          mass.loft(f.rect(t - 0.05, t + 0.05, reach - 0.3, reach - 0.41),
+            f.rect(t - 0.05, t + 0.05, 0.01, -0.16), y + 0.32, head, silver);
+        }
+      }
     }
   }
 }
@@ -175,18 +286,20 @@ function garage(f, pitch) {
 // Three blue lights and a narrow warm transom share each recessed bay.
 function stationBays(glass, stone, f, top, floors, bays) {
   const { length: w, point, panel, band } = f;
-  const pier = 0.86, pitch = (w - pier) / bays, rise = (top - arcade) / floors;
+  const pier = 0.74, pitch = (w - pier) / bays, rise = (top - arcade) / floors;
   for (let j = 0; j <= bays; j++) {
     const x = pitch * j;
-    band(x, x + pier, arcade, top, 0.56, lintel, -0.18);
-    brickFace(stone, point(x, 0.56), point(x + pier, 0.56), top,
+    const left = j ? x : -0.54, right = j === bays ? w + 0.54 : x + pier;
+    band(left, right, arcade, top, 0.56, lintel, -0.18);
+    brickFace(stone, point(left, 0.56), point(right, 0.56), top,
       FRONTAGE.exchangeStone, arcade, { scale: 2.5 });
     if (j === bays) break;
     const a = x + pier, b = x + pitch;
     for (let k = 0; k < floors; k++) {
       const y = arcade + k * rise;
-      const tone = (j + k) % 5 ? officeGlass[2] : sky;
-      panel(a, b, y, y + 0.89, bronze, 0.12, FRONTAGE.stone);
+      const tone = k < 5 ? windows[3] : (j + k) % 5 ? officeGlass[2] : sky;
+      panel(a, b, y, y + 0.89, bronze, 0.12, slate);
+      for (const h of [0.22, 0.46, 0.7]) panel(a, b, y + h, y + h + 0.045, cornice, 0.16);
       panel(a, b, y + 0.9, y + 1.42, shop, 0.12, precast);
       pane(glass, f, a, b, y + 1.48, y + rise - 0.08, windows[2], tone, 0.09);
       panel(a, b, y + 1.42, y + 1.49, slate, 0.18);
@@ -257,7 +370,7 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
   const at = (u, v) => mix(mix(nw, ne, u), mix(sw, se, u), v);
   const plan = (l, t, r, b) => [at(l, t), at(r, t), at(r, b), at(l, b)];
-  const west = 0.287, east = 0.402, seam = 0.547, slot = 0.064;
+  const west = 0.287, east = 0.402, slot = 0.064;
   const south = (l, r, v) => face(mass, at(r, v), at(l, v));
   const front = (l, r) => face(mass, at(l, 0), at(r, 0));
   const side = (l, r, u = 0) => face(mass, at(u, l), at(u, r));
@@ -274,8 +387,7 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   lobby(glass, front(west, east));
   colonnade(glass, front(east, split), 4);
   garage(serviceFront, pitch);
-  colonnade(glass, side(seam, 0), 4, 1);
-  colonnade(glass, side(1, seam), 3);
+  avenueArcade(mass, stone, glass, side(1, 0));
   const service = face(mass, ne, at(1, 0.41));
   service.band(0, service.length, 0, arcade, 0.09, precast, -0.51);
   for (let y = 0.53; y < arcade; y += 1.13) service.panel(0, service.length, y, y + 0.045, cornice, 0.12);
@@ -287,6 +399,9 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   const storey = (head - arcade) / 17;
   const terrace = arcade + 11 * storey;
   const shoulder = head - storey;
+  // Offset the glass crown behind the end bays. The stone return,
+  // screen and its recessed roof must meet on the same grid line.
+  const setback = 0.086;
   function frontWing(l, r, bays) {
     const outline = plan(l, 0, r, seam);
     mass.block(outline, { base: arcade, top: head, tone: slate, roof: roofs[0], soffit: true, edges: false });
@@ -300,7 +415,7 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
       }
       if (i === 2) {
         // The rear penthouse stops short of both end walls.
-        const reveal = l === 0 ? 0.115 : 0.082;
+        const reveal = l === 0 ? setback : 0.082;
         const start = l === 0 ? reveal : 1;
         offices(glass, stone, south(start - reveal, start, seam), terrace, shoulder, 5, l === 0 ? 2 : 1);
         return;
@@ -317,9 +432,9 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
 
   // The station elevation has two narrow end towers and a longer
   // eight-bay centre. Recess the blue links behind all three volumes.
-  const belt = terrace - storey, returnLine = seam + 0.105;
-  const groups = [[0.019, 0.161, 2], [0.219, 0.787, 8], [0.845, 0.987, 2]];
-  const back = plan(0.042, seam, 0.964, 0.946);
+  const belt = terrace - storey;
+  const groups = [[0.006, 0.161, 2], [0.219, 0.787, 8], [0.845, 0.987, 2]];
+  const back = plan(0.025, seam, 0.964, 0.946);
   mass.block(back, { base: arcade, top: terrace, tone: slate, edges: false });
   roofSheets(decks, back, terrace + 0.025, 0);
   for (const [i, [l, r, bays]] of groups.entries()) {
@@ -331,7 +446,7 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
       if ((end && i === 0) || (!end && i === 2)) {
         const wall = end ? side(1, returnLine, u) : side(returnLine, 1, u);
         stationBays(glass, stone, wall, belt, 10, 3);
-        const inset = end ? 0.042 : 0.964;
+        const inset = end ? 0.025 : 0.964;
         const link = end ? side(returnLine, seam, inset) : side(seam, returnLine, inset);
         blueWall(glass, link, arcade, terrace, 11);
         const jamb = face(mass, at(end ? u : inset, returnLine), at(end ? inset : u, returnLine));
@@ -354,15 +469,18 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
       const wall = !cheek ? f : edge === 1 ? face(mass, at(r - 0.004, 0.946), cap[2])
         : face(mass, cap[3], at(l + 0.004, 0.946));
       blueWall(glass, wall, belt + 0.49, terrace - 0.32, 1);
-      f.band(-0.65, f.length + 0.65, terrace - 0.38, terrace - 0.17, 1.07, precast, -0.29);
-      f.band(-0.69, f.length + 0.69, terrace - 0.17, terrace, 1.14, lintel, -0.31);
+      const eave = i === 1 ? 1.12 : 1.94;
+      mass.loft(f.rect(-0.42, f.length + 0.42, 0.42, -0.3),
+        f.rect(-eave, f.length + eave, eave, -0.3), terrace - 0.52, terrace - 0.2, precast,
+        { soffit: true });
+      f.band(-eave, f.length + eave, terrace - 0.2, terrace, eave, lintel, -0.31);
     });
     roofSheets(decks, cap, terrace + 0.04, 0);
   }
 
   // The continuous glass upper block projects over the centre bays.
   // Set the final row back under a separate, lighter roof blade.
-  const upper = plan(0.115, seam, 0.918, 0.969);
+  const upper = plan(setback, seam, 0.918, 0.982);
   mass.block(upper, { base: terrace, top: shoulder, tone: slate, edges: false });
   around(mass, upper, (f, i) => {
     if (!i) return;
@@ -370,8 +488,8 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
     f.band(-0.35, f.length + 0.35, shoulder - 0.36, shoulder + 0.16, 0.45, lintel, -0.27);
   });
   roofSheets(decks, upper, shoulder + 0.04, 0);
-  lantern(mass, glass, decks, plan(0.128, seam + 0.037, 0.905, 0.951), shoulder, head + 0.44);
-  for (const [l, r] of [[0, 0.128], [0.905, 1]]) {
+  lantern(mass, glass, decks, plan(setback + 0.013, seam + 0.037, 0.905, 0.96), shoulder, head + 0.44);
+  for (const [l, r] of [[0, setback + 0.013], [0.905, 1]]) {
     const wall = south(l, r, seam);
     curtain(glass, wall, shoulder + 0.54, head, 1, Math.round(wall.length / 1.67));
   }

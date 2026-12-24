@@ -1,4 +1,5 @@
 import { plan } from './plan.js';
+import { towerEntries } from './landmarks/PlazaTower.js';
 import { stationEntries } from './landmarks/MonticelloApartments.js';
 import { panels } from './props/WalkRuns.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
@@ -276,9 +277,16 @@ function shopWalks(roads, { brick, walks, white, downtown, borders }, kerbs, roa
   brick.shape([[-76.3, 135], [-63.8, 135], [-63.8, 259.3], [-61, 264.5], [-40, 264], [-40, 269.5], [-74.8, 270]]);
   // Resume the scored sidewalk at the last Charlotte panel. End it
   // at the Freemason landing, leaving both zebra crossings unobstructed.
-  const [crossing, bend, start] = plan.paths.find(p => p.id === 407973514).pts;
+  const [crossing, bend, start, corner] = plan.paths.find(p => p.id === 407973514).pts;
   const xAt = z => bend[0] + (crossing[0] - bend[0]) * (z - bend[1]) / (crossing[1] - bend[1]);
   panels(downtown, [[xAt(265.42), 265.42], bend, start], 2.4);
+  // Bridge the brick strip to the recessed doors. Follow the slight
+  // skew in the long station walk rather than using a fixed setback.
+  const tower = plan.buildings.find(b => b.id === 833942976);
+  for (const { at: [x, z], width } of towerEntries(tower.ring)) {
+    const walk = start[0] + (corner[0] - start[0]) * (z - start[1]) / (corner[1] - start[1]);
+    panels(downtown, [[walk + 1.2, z], [x, z]], width);
+  }
   // The station and Bank Street wing share a relation ID.
   const station = plan.buildings.find(b => b.id === 6108879 && b.box.minX < 0);
   for (const { at: [x, z], width } of stationEntries(station.ring)) {

@@ -103,16 +103,24 @@ function monticello({ brick, white, yellow, borders, walks }, kerbs, road, mass)
     [-73.47, 102.64], [-71.27, 104.32], ...bend.slice().reverse(), [-82.36, 94.51]]);
   brick.shape([[-94.39, 45.44], [-88.7, 42], [-83.2, 68], [-76.2, 95.9],
     [-69.4, 95.9], [-69.4, 104.47], ...east.slice().reverse()]);
-  brick.shape([[-76, 125.25], [-73.8, 121.7], [-70.2, 119.62], [12, 120.6],
-    [12, 125], [-67.04, 125.07], [-67.5, 163.91], [-74.12, 164], [-74.7, 133]]);
-  // Turn the stone gutter onto Charlotte at grade. The raised
-  // station kerb starts beyond the zebra on the carriageway edge.
-  const corner = Array.from({ length: 13 }, (_, i) => {
-    const a = i * Math.PI / 24;
-    return [-70.21 - 5.64 * Math.cos(a), 125.66 - 5.63 * Math.sin(a)];
+  // The station lane flares towards the junction. Turn its tangent
+  // onto Charlotte, sharing one bank between road, stone and paving.
+  // Keep both zebra heads flush, with raised granite only on the nose.
+  const corner = Array.from({ length: 25 }, (_, i) => {
+    const t = i / 24, s = 1 - t;
+    const x = -75.44 * s * s - 2 * 76.76 * s * t - 67.38 * t * t;
+    const z = 128.09 * s * s + 2 * 120.05 * s * t + 120.13 * t * t;
+    const dx = -1.32 * s + 9.38 * t, dz = -8.04 * s + 0.08 * t;
+    const scale = 1 / Math.hypot(dx, dz);
+    return d => [x - dz * scale * d, z + dx * scale * d];
   });
-  road.shape([[-77.24, 125.66], ...corner, [-68, 120.03], [-68, 118.74], [-77.24, 118.74]]);
-  kerbs.ribbon([[-75.32, 128.46], ...corner, [-67, 120.27]], 0.72, false);
+  brick.shape([...corner.map(p => p(0.26)), [12, 120.6], [12, 125],
+    [-67.04, 125.07], [-67.5, 163.91], [-74.12, 164], [-74.7, 133]]);
+  road.shape([[-78.4, 128.09], ...corner.map(p => p(0)), [-67.38, 118.74], [-78.4, 118.74]]);
+  kerbs.ribbon(corner.map(p => p(0)), 0.72, false);
+  sidewalkCurb(mass, corner.slice(9, 19), 0.29);
+  borders.push({ stations: corner, width: 0.29 });
+  walks.shape([corner[2](0.3), corner[8](0.3), [-70.93, 123.52], [-70.93, 126.28]]);
 
   // The turning pocket tapers out before the zebra crossing.
   white.ribbon([[-107.55, 69.35], [-104.88, 78], [-102.26, 90], [-101.7, 95]], 0.14, false);
