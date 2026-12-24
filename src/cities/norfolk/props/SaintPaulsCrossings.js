@@ -81,6 +81,97 @@ function stoneShade(shadows, outline, fade, strength) {
     [outline(-fade * 0.27), strength * 0.36], [outline(-fade), 0]], 0.001);
 }
 
+// Continue the clay border from the ramp cheeks to the transverse
+// joint. At shared corners leave the short side to the mitred fan.
+function apronEdging(mass, shadows, { at, half, length, endCut }, island = false) {
+  const start = 1.23, end = length - (island ? start : 0.22);
+  const count = Math.round((end - start) / 0.15);
+  if (count < 2) return;
+  const pitch = (end - start) / count;
+  for (const side of [-1, 1]) {
+    if (endCut && side * endCut < 0) continue;
+    const strip = (a, b, d) => {
+      const inner = side * (0.75 * half + d), outer = side * (half - d);
+      const ring = [at(a + d, inner), at(b - d, inner), at(b - d, outer), at(a + d, outer)];
+      return side > 0 ? ring.reverse() : ring;
+    };
+    const bed = d => strip(start, end, d);
+    mass.block(bed(0), { top: 0.003, tone: FRONTAGE.slate, roof: FRONTAGE.roofs[1], edges: false });
+    stoneShade(shadows, bed, 0.043, 0.38);
+    for (let j = 0; j < count; j++) {
+      const key = j === 0 || j === count - 1;
+      const tone = key ? FRONTAGE.precast : FRONTAGE.masonry[(j + count) % 3];
+      const block = d => strip(start + j * pitch, start + (j + 1) * pitch, d);
+      mass.loft(block(0.004), block(0.009), 0.003, 0.007, tone, { cap: true });
+    }
+  }
+}
+
+// Wrap the back of each refuge kerb in a shallow half ellipse. Its
+// width follows the median, while the projection along traffic stays
+// short on both the paved dividers and the open Freemason junction.
+function refugeEnd(mass, shadows, at, start, end, edge, side) {
+  const { cornice, precast, lintel, masonry, roofs } = FRONTAGE;
+  const mid = (start + end) / 2, radius = (end - start) / 2 - 0.18;
+  const depth = 1.38;
+  const point = (x, d) => at(mid + side * x, side * (edge + 0.18 + d));
+  const arc = (t, inset) => point((radius - inset) * Math.cos(t * Math.PI),
+    (depth - inset) * Math.sin(t * Math.PI));
+  const count = 2 * Math.round(Math.PI * (radius + depth) / (4 * 0.46));
+  const bed = d => Array.from({ length: count + 1 }, (_, i) => arc(i / count, d));
+  mass.block(bed(0), { top: 0.076, tone: cornice, roof: roofs[1], edges: false });
+  stoneShade(shadows, bed, 0.2, 0.73);
+  mass.block(bed(0.49), { base: 0.076, top: 0.089, tone: cornice, roof: precast, edges: false });
+
+  // Fit three clay soldiers to each granite block. Use chords of the
+  // same polygon so the brick heads never cut into the bevelled kerb.
+  for (let i = 0; i < count; i++) {
+    const along = (t, d) => {
+      const a = arc(i / count, d), b = arc((i + 1) / count, d);
+      return a.map((v, j) => v + (b[j] - v) * t);
+    };
+    const unit = (l, r, outer, inner) => [along(l, outer), along(r, outer), along(r, inner), along(l, inner)];
+    mass.loft(unit(0.01, 0.99, 0, 0.28), unit(0.04, 0.96, 0.023, 0.266),
+      0.076, 0.106, i % 3 ? lintel : precast, { cap: true });
+    for (let k = 0; k < 3; k++) {
+      const brick = unit((k + 0.043) / 3, (k + 0.957) / 3, 0.29, 0.484);
+      const tone = masonry[(i + k * 2) % 3];
+      mass.block(brick, { base: 0.076, top: 0.088, tone, roof: tone, edges: false });
+    }
+  }
+  const [x, z] = point(0, 0.53);
+  flexMarker(mass, shadows, x, z, 0.089);
+}
+
+// Flexible guide post on the island, well behind the cut-through.
+// The broad mounting flange and twin reflective sleeves share the
+// vertex-colour batch with the stone, including the recessed foot.
+function flexMarker(mass, shadows, x, z, base) {
+  const { tires, slate, theatreBlock, lintel, silver } = FRONTAGE;
+  const ring = (r, cx = x, cz = z, n = 12) => Array.from({ length: n }, (_, i) => {
+    const a = 2 * Math.PI * i / n;
+    return [cx + r * Math.cos(a), cz + r * Math.sin(a)];
+  });
+  let y = base, lower = ring(0.202);
+  for (const [height, radius, tone, cap = false] of [
+    [0.032, 0.202, tires], [0.046, 0.185, slate], [0.069, 0.118, slate],
+    [0.118, 0.094, tires], [0.15, 0.082, slate], [0.48, 0.07, slate],
+    [0.565, 0.07, theatreBlock], [0.603, 0.07, slate], [0.688, 0.07, lintel],
+    [0.742, 0.07, slate], [0.759, 0.055, tires, true],
+  ]) {
+    const upper = ring(radius);
+    mass.loft(lower, upper, y, base + height, tone, { cap });
+    lower = upper;
+    y = base + height;
+  }
+  for (let i = 0; i < 4; i++) {
+    const bolt = ring(0.017, x + 0.15 * Math.cos(i * Math.PI / 2), z + 0.15 * Math.sin(i * Math.PI / 2), 6);
+    mass.loft(bolt, bolt, base + 0.05, base + 0.068, silver, { cap: true });
+  }
+  shadows.disc(x, STREET, z, 0.19, 0.088, 0.8, 16, base + 0.002);
+  shadows.disc(x, STREET, z, 0.205, 0.25, 0.29, 16, base + 0.001);
+}
+
 // The long side of the inlet follows the gutter. Use the same frame
 // as the iron grating instance, with depth measured across the lane.
 export function inletSeat([x, z, turn], roadway, mass, shadows) {
@@ -223,11 +314,12 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     // any width from the through-walk. Clip the exposed corners of
     // the two end blocks, keeping them back from the traffic lanes.
     function refuge(a, b) {
-      apron(a, b);
+      apronEdging(mass, shadows, apron(a, b), true);
       const start = a + 0.27, end = b - 0.27;
       const n = Math.round((end - start) / 1.12), step = (end - start) / n;
       for (const s of [-1, 1]) {
         const edge = width / 2 + 0.24;
+        refugeEnd(mass, shadows, at, start, end, edge, s);
         for (let j = 0; j < n; j++) {
           const l = start + step * j + 0.009, r = l + step - 0.018;
           const block = d => {
@@ -284,6 +376,8 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
   joinRamps(ramps.get(1478676483)?.last, south?.first, roadway, mass, shadows);
   joinRamps(south?.last, ramps.get(1324742400)?.last, roadway, mass, shadows);
   for (const { first, last, landing, start, end } of ramps.values()) {
+    apronEdging(mass, shadows, first);
+    apronEdging(mass, shadows, last);
     landing(start, 1, -Math.sign(first.endCut || 0));
     landing(end, -1, Math.sign(last.endCut || 0));
   }
