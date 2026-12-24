@@ -854,6 +854,69 @@ function eastCourts({ buildings, roads }, { brick, walks, grass, borders }, kerb
   curb([...turn, motor(46.38, 7.69)], kerbs, mass);
 }
 
+// Behind the corner store the south aisle joins the station drive.
+// Fit the parking row to the shallow mapped lot and keep the loading
+// apron opposite it open, including the step in the brick return.
+function storeCourt({ pts, width }, { brick, walks, grass, stalls, borders }, kerbs, asphalt, mass) {
+  const [[x, z], [u, v], [end, last]] = pts;
+  const at = (t, d) => [t, d + (t <= u ? z + (v - z) * (t - x) / (u - x)
+    : v + (last - v) * (t - u) / (end - u))];
+  const half = width / 2;
+  // Roll the north gutter away from the crossing and around the bay
+  // ends. The aisle fans out to meet the turning apron at its far end.
+  const nose = curve(at(-159.8, -half), at(-157.68, -half), at(-157.68, -5.13));
+  const bank = [...nose, ...curve(at(-157.68, -6.34), at(-157.68, -7.72), at(-156.21, -7.72)),
+    at(-131.84, -7.72), ...curve(at(-130.79, -7.72), at(-129.5, -7.72), at(-128.51, -8.76))];
+  const tail = curve(at(-134.6, -half), at(-130.08, -half), [-124.9, 222.28]);
+  asphalt.shape([...tail, [-120.2, 222.91], [-124.16, 225.06], at(-134.6, 0)]);
+  kerbs.ribbon(tail, 0.45, false);
+  // Lap the station apron along its diagonal, up to the last stall.
+  brick.shape([at(-162.31, -half), ...bank, [-120.84, 210.41], [-117.84, 208.14],
+    [-117.84, 206.48], [-121.73, 206.48], [-121.73, 208.06], [-161, 208.06]]);
+  kerbs.ribbon(bank.slice(0, 4), 0.47, false);
+  curb(bank.slice(3, -4), kerbs, mass);
+  kerbs.ribbon(bank.slice(-5), 0.47, false);
+  for (let i = 0; i <= 9; i++) {
+    const a = -156.18 + i * 2.8;
+    stalls.ribbon([at(a, -3.17), at(a, -7.46)], 0.1, false);
+  }
+
+  // Keep a paved shortcut between the two parking aisles. The two
+  // planting beds share a straight edge with the walk behind the bays.
+  for (const [l, r] of [[-157.55, -145.65], [-142.48, -130.14]]) {
+    const bed = [...curve([l, 212.45], [l, 210.82], [l + 1.62, 210.82]),
+      ...curve([r - 1.62, 210.82], [r, 210.82], [r, 212.45]),
+      ...curve(at(r, -12.15), at(r, -10.86), at(r - 1.32, -10.86)),
+      ...curve(at(l + 1.32, -10.86), at(l, -10.86), at(l, -12.15))];
+    grass.shape(bed);
+    kerbs.ribbon([...bed, bed[0]], 0.28, false);
+  }
+  walks.ribbon([at(-160.52, -9.37), at(-130.11, -9.37)], 1.96, false);
+  walks.ribbon([[-144.08, 208.08], at(-144.08, -9.33)], 2.04, false);
+
+  const lip = [at(-159.66, half), at(-150.12, half), at(-143.12, half), at(u, half), at(end, half)];
+  const stations = lip.map(([a, b]) => d => [a, b + d]);
+  kerbs.ribbon(lip, 0.55, false);
+  for (const run of [stations.slice(0, 2), stations.slice(2)]) {
+    sidewalkCurb(mass, run, 0.31);
+    borders.push({ stations: run, width: 0.31 });
+  }
+  brick.shape([at(-164.61, half), ...lip, [-130.5, 233.61], [-138.13, 233.61],
+    [-138.13, 235.31], [-160.12, 235.31], [-160, 239], [-164.51, 239]]);
+  walks.shape([at(-149.79, half), at(-143.29, half), [-144.23, 235.19], [-148.85, 235.19]]);
+  walks.ribbon([[-162.27, 237.48], [-162.22, 233.59], [-158.2, 232.46], [-138, 232.32]], 1.49);
+  // Shift the through walk toward Granby to align with the narrower
+  // arcade walk. Both lips stay flush across the flared driveway.
+  walks.shape([at(-162.12, -3.88), at(-159.14, -3.88), at(-159.67, -2.41),
+    at(-160.73, 2.41), at(-160.68, 3.88), [-161.08, 237.49], [-163.46, 237.49],
+    at(-163.68, 3.88), at(-163.13, 2.41), at(-162.07, -2.41)]);
+  // Extend the entrance paving under the two deep canopies.
+  walks.shape([[-162.27, 247.91], [-160.73, 248.52], [-158.16, 248.52],
+    [-158.16, 253.25], [-160.73, 253.25], [-162.27, 253.86]]);
+  walks.shape([[-153.61, 268.35], [-153.21, 266.66], [-153.21, 264.48],
+    [-148.24, 264.48], [-148.24, 266.66], [-147.84, 268.35]]);
+}
+
 // The carriageway widens gently outside the theatre and the lofts.
 // Follow the bend in Granby, leaving the trees in the brick verge.
 function theatreBlock(granby, { walks, brick }, kerbs, asphalt, mass) {
@@ -939,7 +1002,9 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
   const drives = [408624613, 408722006, 408722016, 408722019];
   const radius = 1.72;
   for (const id of drives) {
-    const { pts, width } = roads.find(r => r.id === id);
+    const drive = roads.find(r => r.id === id);
+    const { pts, width } = drive;
+    if (id === 408722019) storeCourt(drive, avenues, kerbs, asphalt, mass);
     const startsHere = granby.pts.some(([x, z]) => x === pts[0][0] && z === pts[0][1]);
     const [[x, z], [u, v]] = startsHere ? pts : pts.slice(-2).reverse();
     const side = Math.sign(u - x);
@@ -1001,7 +1066,6 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
   const { brick, walks } = avenues;
   brick.shape([[-220, 264], [-95, 265.9], [-95, 281.2], [-220, 281.1]]);
   walks.ribbon([[-145.2, 266.2], [-145.2, 270.2]], 4.2, false);
-  brick.shape([[-164.9, 230], [-141.1, 230], [-138.2, 233.6], [-138.2, 236.3], [-164.9, 236.3]]);
 }
 
 // Tie the two narrower Charlotte lanes into Granby. The gutters follow
