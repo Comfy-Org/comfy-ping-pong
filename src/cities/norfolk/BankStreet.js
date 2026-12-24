@@ -12,7 +12,7 @@ function section(pts, axis) {
   };
 }
 
-export function bankStreet(roads, { brick, grass, walks, yellow, white }, kerbs, asphalt, mass) {
+export function bankStreet(roads, { brick, grass, walks, yellow, white, landings, borders }, kerbs, asphalt, mass) {
   stationAprons(roads, brick, kerbs, asphalt, mass);
   const bank = roads.find(r => r.id === 20587031);
   const east = roads.find(r => r.id === 1492972459);
@@ -25,6 +25,19 @@ export function bankStreet(roads, { brick, grass, walks, yellow, white }, kerbs,
   brick.shape([[68, 163], [91, 163], [99, 176], [99, 221], [102, 259],
     [149, 262], [149, 278], [34, 276], [34, 263], [68, 263]]);
   brick.shape([[54, 214], [73, 214], [73, 256], [54, 256]]);
+  // Brick plaza in the notch between the two apartment wings. The
+  // flags meet the doorways without carrying across the through walk.
+  brick.shape([[50, 189.9], [68.7, 189.9], [68.7, 202.2], [50, 202.2]]);
+  for (const [x, z, length, width] of [[66.25, 175.87, 7.6, 3.62], [50.11, 196, 24.34, 3.65]]) {
+    landings.push({ at: (t, d) => [x + t, z - d], length, width });
+  }
+  walks.ribbon([[59.02, 190], [59.35, 202.1]], 2.95, false);
+  for (const sign of [-1, 1]) {
+    const plot = [[62, 2.29], [71.6, 2.29], [72.4, 3.09], [72.4, 4.16],
+      [71.6, 4.96], [62, 4.96], [61.26, 4.22], [61.26, 3.03]].map(([x, d]) => [x, 196 + sign * d]);
+    grass.shape(plot);
+    kerbs.ribbon([...plot, plot[0]], 0.22, false);
+  }
   brick.shape([[77, 279], [159, 279], [160, 291], [105, 292], [86, 308], [77, 305]]);
   walks.ribbon([[90.63, 184.27], [91.5, 204], [91.72, 221], [92.19, 269.24]], 2.46, false);
   walks.ribbon([[71, 235.23], [77.23, 235.23]], 3.92, false);
@@ -46,12 +59,39 @@ export function bankStreet(roads, { brick, grass, walks, yellow, white }, kerbs,
   turn((u, v) => [52.38 + u, 223.04 + v], 2.04);
   parishCourt(roads.find(r => r.id === 20587469), { brick, grass, walks }, kerbs, asphalt, mass, cross, lane);
 
+  // Flare the garage drive at both ends. The outer returns stop in
+  // the brick margin, leaving the crossing and portal apron level.
+  const garage = roads.find(r => r.id === 407973493);
+  const [, [walkX, walkZ], [gateX, gateZ]] = garage.pts;
+  const radius = 2.53, throat = garage.width / 2;
+  const apron = (side, pad) => [[gateX - 0.1, gateZ + side * (2.35 + pad)],
+    [walkX - 2.3, walkZ + side * (throat + pad)]];
+  for (const [layer, pad] of [[kerbs, 0.32], [asphalt, 0]]) {
+    layer.shape([...apron(-1, pad), ...apron(1, pad).reverse()]);
+  }
+  for (const side of [-1, 1]) {
+    const z = garage.pts[0][1] + side * throat;
+    const local = (u, v) => street(z + side * v, -half - u);
+    turn(local, radius);
+    const curve = Array.from({ length: 9 }, (_, i) => {
+      const angle = i * Math.PI / 16;
+      return d => local(radius - (radius - d) * Math.cos(angle), radius - (radius - d) * Math.sin(angle));
+    });
+    const end = side < 0 ? 163.7 : 214;
+    const stations = [d => street(end, -half - d), ...curve];
+    kerbs.shape([...stations.map(at => at(0)), ...stations.map(at => at(0.39)).reverse()]);
+    sidewalkCurb(mass, stations, 0.29);
+    borders.push({ stations, width: 0.29 });
+  }
+
   // The two service mouths are staggered. Round the asphalt into each
   // opening and stop the raised kerb before the pedestrian crossing.
   for (const side of [-1, 1]) {
     const drive = roads.find(r => r.id === (side < 0 ? 20593380 : 20587469));
     const station = drive.pts.at(-1)[1];
-    for (const [lo, hi] of [[178, station - 6.7], [station + 6.7, 265.5]]) {
+    const runs = [[station + 6.7, 265.5]];
+    if (side > 0) runs.push([178, station - 6.7]);
+    for (const [lo, hi] of runs) {
       const at = z => street(z, side * (half + 0.16));
       curb([at(lo), ...bank.pts.filter(p => p[1] > lo && p[1] < hi).map(p => at(p[1])), at(hi)], kerbs, mass);
     }

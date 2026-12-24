@@ -2,23 +2,18 @@ import { norva } from './NorVa.js';
 import { courthouse } from './Courthouse.js';
 import { humanServices, starkeOffices, cornerShop } from './Starke.js';
 import { warehouse, officeRow } from './MonticelloRow.js';
-import { stationFront, stationBase } from './MonticelloApartments.js';
+import { stationFront, stationBase, bankWing } from './MonticelloApartments.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, windowBay, storefront, balcony } from './StreetFront.js';
+import { around, windowBay, storefront, balcony } from './StreetFront.js';
 
-const { lintel, cornice, precast, masonry, slate, roofs } = FRONTAGE;
+const { lintel, cornice, precast, slate } = FRONTAGE;
 
-function station(mass, bricks, { ring, box }, glass) {
-  const main = box.minX < 0;
-  if (main) stationBase(mass, bricks, ring);
-  else {
-    brickBlock(mass, bricks, ring, 17.08, masonry[2]);
-    mass.block(ring, { base: 17.08, top: 21.43, tone: precast, roof: roofs[1] });
-  }
+function station(mass, bricks, { ring }, glass) {
+  stationBase(mass, bricks, ring);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
-    const street = main ? i >= 12 : i <= 2;
-    if (main && i >= 12 && i <= 15) {
+    const street = i >= 12;
+    if (i >= 12 && i <= 15) {
       stationFront(mass, glass, f, i);
       return;
     }
@@ -59,7 +54,10 @@ function station(mass, bricks, { ring, box }, glass) {
 export function addMonticello(mass, building, bricks, glass, washed, decks) {
   switch (building.id) {
     case 407402277: courthouse(mass, bricks, glass, building); break;
-    case 6108879: station(mass, bricks, building, glass); break;
+    case 6108879:
+      if (building.box.minX < 0) station(mass, bricks, building, glass);
+      else bankWing(mass, bricks, building, glass, decks);
+      break;
     case 408721998: norva(mass, bricks, building, glass); break;
     case 407402655: humanServices(mass, bricks, building, glass, decks); break;
     case 407402669: starkeOffices(mass, bricks, building); break;

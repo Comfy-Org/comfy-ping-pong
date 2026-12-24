@@ -1,3 +1,4 @@
+import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face } from './StreetFront.js';
 
@@ -46,7 +47,7 @@ function lantern(mass, glass, f) {
 
 // Low parapet, deep lintels and four tiers of open galleries. Paired
 // balconies share a central pier and a continuous projecting cornice.
-function gallery(f, glass, x, width, count) {
+function gallery(f, glass, x, width, count, attic = f) {
   const { band, panel } = f;
   const l = x - width / 2, r = x + width / 2;
   const pitch = width / count;
@@ -62,7 +63,7 @@ function gallery(f, glass, x, width, count) {
     if (row === 3) band(l - 0.49, r + 0.49, y - 0.21, y, depth + 0.21, cornice);
     for (let j = 0; j < count; j++) {
       const a = l + j * pitch, b = a + pitch;
-      panes(glass, f, a + 0.69, b - 0.69, y + 0.29, y + 3.1, 3, row + j);
+      panes(glass, row === 3 ? attic : f, a + 0.69, b - 0.69, y + 0.29, y + 3.1, 3, row + j);
       const inset = row === 3 ? 0 : 0.31;
       band(a + inset, b - inset, y + 1.29, y + 1.36, depth, lintel, depth - 0.09);
       panel(a + inset, b - inset, y + 0.39, y + 0.45, silver, depth);
@@ -281,4 +282,192 @@ export function stationFront(mass, glass, f, edge) {
   band(left, right, eaves + 0.15, eaves + 0.34, 0.44, cornice, -0.46);
   // Set the stair overruns behind the parapet, inside the two wings.
   overruns(band, edge === 14 ? [24] : [w / 2]);
+}
+
+// Bank Street. The drive terminates at the joint in the surveyed
+// facade. Cut the opening and the neighbouring vestibule into the
+// plinth so their side walls and ceilings read from the sidewalk.
+function bankEntrance(mass, glass, f, centre) {
+  const { point, band, panel, rect } = f;
+  const left = centre - 2.48, right = centre + 2.48;
+  const depth = 8.6, door = right + 1.12, end = door + 3.94;
+  const mouth = (a, b, d) => [point(a), point(a, -d), point(b, -d), point(b)];
+  const outline = [...mouth(left, right, depth), ...mouth(door, end, 1.48)];
+  band(left, right, 0, soffit, -depth + 0.04, FRONTAGE.tires, -depth);
+  band(left, right, 0, 0.025, 0, slate, -depth);
+  for (const x of [left, right]) {
+    band(x - 0.09, x + 0.09, 0, soffit, -0.47, recess, -depth);
+    band(x - 0.11, x + 0.11, 0, 0.45, -0.22, cornice, -depth);
+    band(x - 0.32, x + 0.32, 0, base - 0.36, 0.08, precast, -0.46);
+  }
+  for (const d of [-1.4, -4.2, -7]) band(left, right, 3.51, soffit, d, bronze, d - 0.4);
+  band(left, right, 3.45, soffit, -0.24, FRONTAGE.lancet, -1.41);
+  // A shallow segmental arch under a row of dark transom lights.
+  panel(left, right, soffit, 5.56, FRONTAGE.lancet, 0.09, sky);
+  for (let j = 0; j <= 12; j++) {
+    const x = left + (right - left) * j / 12;
+    band(x - 0.04, x + 0.04, soffit, 5.56, 0.19, lintel);
+  }
+  const arch = t => rect(left + (centre - left) * t, right - (right - centre) * t, 0.26, -0.3);
+  for (let j = 0; j < 10; j++) {
+    const t = j / 10, u = (j + 1) / 10;
+    const rise = v => 4.24 + 0.65 * v * (2 - v);
+    mass.loft(arch(t), arch(u), rise(t), rise(u), precast);
+  }
+  band(left, right, 3.96, 4.24, 0.26, lintel, -0.36);
+  band(left, right, 5.56, 5.73, 0.27, lintel);
+
+  const lobby = face(mass, point(door, -1.48), point(end, -1.48));
+  panes(glass, lobby, 0, end - door, 0.08, 4.19, 4, 2);
+  lobby.band(0, end - door, 2.71, 2.83, 0.17, bronze);
+  band(door - 0.7, end + 0.7, 3.79, 4.08, 2.26, slate, -1.49);
+  band(door - 0.76, end + 0.76, 4.08, 4.17, 2.32, silver);
+  for (const x of [door, end]) band(x - 0.12, x + 0.12, 0, 3.79, 0.13, lintel, -1.48);
+  return outline;
+}
+
+// The blue stair window rises past the two cream rooflines. Wrap its
+// deep stone cheeks and oversailing roof around the top landing.
+function bankStair(mass, glass, decks, f, x, cap) {
+  const footprint = d => f.rect(x - 2.67 - d, x + 2.67 + d, 0.87 + d, -5.4 - d);
+  const shaft = footprint(0);
+  mass.block(shaft, { base: soffit, top: cap, tone: precast, soffit: true });
+  around(mass, shaft, (wall, i) => {
+    const { length: w, band, panel } = wall;
+    if (!i) {
+      for (let row = 0; row < 5; row++) {
+        const y = soffit + row * 3.68;
+        panes(glass, wall, 0.94, w - 0.94, y, y + 3.23, 2, row);
+        panel(0.94, w - 0.94, y + 3.23, y + 3.68, FRONTAGE.lancet, 0.09, silver);
+      }
+    } else {
+      panes(glass, wall, 1.25, w - 1.25, eaves + 0.33, cap - 0.81, 3, i);
+    }
+    for (let y = base; y < cap - 0.7; y += 1.84) panel(0, w, y, y + 0.041, cornice, 0.038);
+    band(-0.44, w + 0.44, cap - 0.58, cap - 0.2, 0.44, cornice, -0.16);
+  });
+  mass.block(footprint(0.85), { base: cap - 0.2, top: cap, tone: lintel, soffit: true });
+  roofSheets(decks, footprint(0.54), cap + 0.024, 0);
+}
+
+function bankGallery(mass, glass, f, attic, x, width, canopy) {
+  const { band, point } = f;
+  gallery(f, glass, x, width, 1, attic);
+  // Return the top balcony into the setback. A separate stepped
+  // roof covers the outer stacks, leaving the others open.
+  const l = x - width / 2, r = x + width / 2;
+  for (const t of [l, r]) {
+    if (canopy) band(t - 0.3, t + 0.3, shoulder + 0.28, eaves + 0.5, 1.89, precast, -1.06);
+    else {
+      const rail = face(mass, point(t, attic === f ? 0 : -1), point(t, 2.02));
+      rail.band(0, rail.length, shoulder + 1.29, shoulder + 1.36, 0.04, lintel, -0.04);
+      for (let a = 0.13; a < rail.length; a += 0.19) {
+        rail.band(a - 0.022, a + 0.022, shoulder + 0.28, shoulder + 1.29, 0.02, silver, -0.02);
+      }
+    }
+  }
+  if (canopy) {
+    band(l - 0.32, r + 0.32, eaves - 0.69, eaves + 0.37, 1.96, precast, -2.42);
+    band(l - 0.52, r + 0.52, eaves + 0.37, eaves + 0.59, 2.19, cornice, -2.47);
+    band(l - 0.72, r + 0.72, eaves + 0.59, eaves + 0.83, 2.43, lintel, -2.56);
+  }
+}
+
+// The second station footprint wraps a courtyard on Bank. Recess the
+// upper floors above the terrace and pull the window walls back
+// behind the projecting galleries, leaving the surveyed corners at grade.
+export function bankWing(mass, bricks, { ring }, glass, decks) {
+  const front = face(mass, ring[1], ring[3]);
+  const drive = face(mass, ring[1], ring[2]).length;
+  const cuts = bankEntrance(mass, glass, front, drive);
+  const outline = [ring[0], ring[1], ...ring.slice(3)];
+  mass.block([ring[0], ring[1], ...cuts, ...ring.slice(3)], { top: soffit, tone: precast });
+  mass.block(outline, { base: soffit, top: base, tone: precast, soffit: true });
+  // Set the top storey back a metre behind the brick piers.
+  const north = face(mass, ring[3], ring[4]), south = face(mass, ring[5], ring[6]);
+  const back = face(mass, ring[7], ring[8]);
+  const upper = [ring[0], front.point(0, -0.64), north.point(0.64), ring[4],
+    ring[5], south.point(south.length - 0.64), back.point(0.64), ring[8]];
+  const party = face(mass, ring[0], ring[8]);
+  const high = [ring[0], front.point(0, -1.64), north.point(1.64), party.point(25.8),
+    party.point(37.68), south.point(south.length - 1.64), back.point(1.64), ring[8]];
+  mass.block(upper, { base, top: shoulder, tone: FRONTAGE.stationBrick, roof: roofs[0] });
+  // Drop the bridge one storey: the two wings frame a roof terrace
+  // instead of reading as a single continuous horizontal band.
+  for (const wing of [high.slice(0, 4), high.slice(4)]) {
+    mass.block(wing, { base: shoulder, top: eaves, tone: precast, roof: roofs[1] });
+    roofSheets(decks, wing, eaves + 0.025, 0);
+  }
+  roofSheets(decks, [high[3], ring[4], ring[5], high[4]], shoulder + 0.025, 0);
+
+  // Stone storefronts on the green, high sills inside the court.
+  around(mass, outline, (f, i) => {
+    if (i === 7) return; // shared wall with the parking decks
+    const { length: w, band } = f;
+    if (i === 1) {
+      panes(glass, f, 0.48, drive - 3.03, 0.75, 4.02, 2, i);
+      for (const a of [14.65, 20.25]) panes(glass, f, a, a + 5.07, 0.72, 4.06, 4, i);
+    } else {
+      const count = Math.round(w / 5.7);
+      for (let j = 0; j < count; j++) {
+        const l = w * j / count + 0.57, r = w * (j + 1) / count - 0.57;
+        const entry = (i === 2 || i === 4 || i === 5) && j === 1;
+        panes(glass, f, l, r, entry ? 0.08 : 0.76, 4.04, 3, j);
+        if (entry) band(l - 0.28, r + 0.28, 3.04, 3.31, 1.83, slate);
+        else band(l - 0.08, r + 0.08, 0.59, 0.76, 0.17, cornice);
+      }
+    }
+    band(-0.31, w + 0.31, base - 0.34, base - 0.09, 0.32, cornice);
+    band(-0.48, w + 0.48, base - 0.09, base, 0.48, lintel);
+  });
+
+  around(mass, upper, (f, i) => {
+    if (i === 7) return;
+    const { length: w, band, point } = f;
+    brickFace(bricks, point(0), point(w), shoulder, FRONTAGE.stationBrick, base);
+    if (i === 3) {
+      for (let row = 0; row < 3; row++) {
+        const y = base + row * (shoulder - base) / 3;
+        panes(glass, f, 1.47, w - 1.47, y + 0.37, y + 3.43, 6, row);
+        band(1.47, w - 1.47, y, y + 0.37, 0.12, FRONTAGE.lancet);
+      }
+      for (const a of [0, w - 1.47]) band(a, a + 1.47, base, shoulder, 0.34, precast);
+      band(0, w, shoulder - 0.23, shoulder + 0.97, 0.26, precast, -0.26);
+      band(0, w, shoulder + 0.97, shoulder + 1.12, 0.39, lintel, -0.34);
+      return;
+    }
+    const attic = face(mass, high[i], high[i + 1]);
+    const centres = i === 1 ? [1.62, drive, drive + 5.57, 17.21, 22.8] : null;
+    const n = centres ? centres.length : Math.round(w / 5.1);
+    for (let j = 0; j < n; j++) {
+      if (i === 1 && j === 2) continue; // glazed stair
+      const x = centres ? centres[j] : (j + 0.5) * w / n;
+      const open = (i === 1 && (j === 1 || j === 3)) || (i === 5 && j === 1) ||
+        ((i === 0 || i === 6) && (j === 1 || j === n - 2));
+      if (open) {
+        const setback = i === 1 || i === 5;
+        const canopy = i === 5 || (i === 1 && j === 3);
+        bankGallery(mass, glass, f, setback ? attic : f, x, w / n - 0.72, canopy);
+        continue;
+      }
+      for (let k = 0; k < 3; k++) {
+        const y = base + k * (shoulder - base) / 3 + 0.67;
+        panes(glass, f, x - 1.22, x + 1.22, y, y + 2.4, 2, k + j);
+        band(x - 1.34, x + 1.34, y - 0.15, y, 0.2, lintel);
+      }
+    }
+    // The two inner attic walls continue all the way to the parking deck.
+    const count = centres ? centres.length : Math.round(attic.length / 5.1);
+    for (let j = 0; j < count; j++) {
+      if ((i === 0 || i === 6) && (j === 1 || j === count - 2)) continue;
+      if ((i === 1 && j > 0 && j < 4) || (i === 5 && j === 1)) continue;
+      const centre = centres ? centres[j] : (j + 0.5) * attic.length / count;
+      panes(glass, attic, centre - 1.12, centre + 1.12, shoulder + 0.79, eaves - 0.88, 2, j);
+    }
+    band(0, w, shoulder - 0.28, shoulder, 0.26, lintel, -0.24);
+    attic.band(-0.37, attic.length + 0.37, eaves - 0.49, eaves - 0.23, 0.37, cornice, -0.31);
+    attic.band(-0.72, attic.length + 0.72, eaves - 0.23, eaves + 0.06, 0.72, lintel, -0.3);
+  });
+  bankStair(mass, glass, decks, front, drive + 5.57, 23.93);
+  overruns(back.band, [back.length - 8.5]);
 }

@@ -256,6 +256,8 @@ function downtownWalks(paths) {
     // The station forecourt and the second boarding island on Saint Pauls.
     [1324830693, 0, 2], [1324830694, 0, 2], [1324830695, 0, 1], [1324830696, 0, 1],
     [1324830697, 0, 1], [1324830709, 0, 1], [1324830706, 2, 0], [1324740273, 0, 1],
+    // Bank Street between the station garage and the service court.
+    [407973518, 0, 1, true],
     // The diagonal Monticello walks and the return along the showroom.
     [1272229019, 2, 0], [1304313770, 0, 1], [1304458823, 0, 1],
     [1304313771, 0, 1], [1272229018, 3, 0],

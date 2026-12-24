@@ -126,13 +126,21 @@ export function bankGarage(mass, glass, formwork, { ring, top }) {
     f.band(0, w, top + 1, top + 1.17, 0.12, lintel, -0.4);
     brickFace(formwork, f.point(0, 0.01), f.point(w, 0.01), top + 1, precast, top - rise, { scale: 0.52 });
   });
-  for (let j = 0; j < 14; j++) {
-    const x = south.length * (j + 0.5) / 14;
-    const y = top - 2.82;
-    lights(glass, south, x - 1.26, x + 1.26, y, top - 0.7, 3, slate, j);
-    south.panel(x - 1.26, x + 1.26, y + 1.32, y + 1.4, silver, 0.11);
-    south.band(x - 1.36, x + 1.36, y - 0.12, y, 0.2, lintel);
+  // Continue the top deck lights over the Bank Street roof terrace.
+  // Leave the glazed stair and the lower party wall uninterrupted.
+  const court = face(mass, ring[6], ring[7]);
+  function deckLights(wall, start, count) {
+    const pitch = (wall.length - start) / count;
+    for (let j = 0; j < count; j++) {
+      const x = start + pitch * (j + 0.5);
+      const y = top - 2.82;
+      lights(glass, wall, x - 1.26, x + 1.26, y, top - 0.7, 3, slate, j);
+      wall.panel(x - 1.26, x + 1.26, y + 1.32, y + 1.4, silver, 0.11);
+      wall.band(x - 1.36, x + 1.36, y - 0.12, y, 0.2, lintel);
+    }
   }
+  deckLights(south, 0, 14);
+  deckLights(court, 8.1, 9);
   const west = face(mass, ring[2], ring[3]);
   west.band(8, 19, top, top + 2.58, -0.37, precast, -5.4);
   west.band(7.8, 19.2, top + 2.58, top + 2.81, -0.17, lintel, -5.6);
