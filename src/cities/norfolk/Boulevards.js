@@ -581,12 +581,15 @@ export function boulevards(plan, plaza) {
     1492972455, 1492972456, 1492972457, 392769147, // Bute at Granby
     625191256, 392769150, 1492978521, 1492978522, 1492978523, // College and Freemason
   ]);
+  // Retained crossings beyond the walk square still need their paint
+  // cut at each carriageway, including both sides of City Hall Avenue.
+  const outerCrossings = new Set([...eastCrossings, 611704396, 1493526846, 1493526847, 1493526848]);
   const downtownCrossings = new Set([
     1304456984, 1304456986, 1304456988, 1304456989, 1304456990, // Olney and Whitaker
     392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
     392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
     1304315911, 1304315915, // Starke and the entrance at 741 Monticello
-    ...granbyCrossings, ...eastCrossings,
+    ...granbyCrossings, ...outerCrossings,
   ]);
   const splitCrossings = new Set([
     ...crossingDrives.keys(),
@@ -616,7 +619,7 @@ export function boulevards(plan, plaza) {
     const mid = at(length / 2, 0);
     // A long crossing can have its midpoint on the median or sidewalk.
     // Split at the actual road edges to keep the islands and ramps clear.
-    if ((pts.every(insideBorder) || eastCrossings.has(road.id)) && (splitCrossings.has(road.id) || avenue.some((r) => near(r, ...mid, 12)))) {
+    if ((pts.every(insideBorder) || outerCrossings.has(road.id)) && (splitCrossings.has(road.id) || avenue.some((r) => near(r, ...mid, 12)))) {
       const drive = crossingDrives.get(road.id);
       const local = roads.filter((r) => (r.road.kind !== 'service' || r.road.id === drive) && near(r, ...mid, length / 2 + 1));
       const n = Math.ceil(length / 0.2);

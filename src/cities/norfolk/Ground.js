@@ -465,7 +465,7 @@ export class Ground {
         continue;
       }
       if (b.id === 407402659) {
-        macArthurMemorial(mass, b.ring, shadows);
+        macArthurMemorial(mass, b.ring, shadows, towerPanes);
         continue;
       }
       // Martin straddles the map edge. Use its cut walls for the
