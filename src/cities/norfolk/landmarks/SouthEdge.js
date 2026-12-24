@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
-import { addFrontage, distantFront, edgeFrame } from './Frontage.js';
+import { edgeFrame } from './Frontage.js';
+import { southFronts, upperLights } from './SouthFronts.js';
 import { brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
@@ -45,7 +46,7 @@ function gable(mass, ring, base, rise, tone) {
   }
 }
 
-export function southEdge(mass, bricks, decks, b, shops) {
+export function southEdge(mass, bricks, decks, b, glass) {
   const { id, ring } = b;
   const row = southRows.has(id);
   const spec = blocks.get(id);
@@ -58,12 +59,10 @@ export function southEdge(mass, bricks, decks, b, shops) {
     mass.panel(a, end, 0, 0.38, bronze, 0.034, stone);
     mass.panel(a, end, top - (row ? 0.19 : 0.34), top, cornice, 0.034, row ? bronze : lintel);
   });
-  // Keep the existing street frontage where the workshop straddles
-  // the detailed zone. Elsewhere retain the city's distant openings.
-  if (id === 407401841) addFrontage(mass, { ...b, top }, shops, ring.length);
-  else if (b.area > 75) distantFront(mass, { ring, id, top });
+  const outline = row ? rowPlan(ring) : ring;
+  southFronts(mass, glass, outline, id, top, row);
   if (row) {
-    gable(mass, rowPlan(ring), top, 1.78, tone);
+    gable(mass, outline, top, 1.78, tone);
     return true;
   }
   if (b.area > 180) roofSheets(decks, ring, top + 0.024, 0, 0.94);
@@ -78,6 +77,7 @@ export function southEdge(mass, bricks, decks, b, shops) {
       if (finish !== precast) brickFace(bricks, p, q, high, finish, top);
       mass.panel(p, q, high - 0.24, high, cornice, 0.035, lintel);
     });
+    upperLights(mass, outline, top, high);
     roofSheets(decks, outline, high + 0.024, 0);
   };
   switch (id) {

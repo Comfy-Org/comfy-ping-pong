@@ -1,3 +1,5 @@
+import { rowDoors } from '../landmarks/YoungTerrace.js';
+import { southCorners } from './SouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { rowPlan, southRows } from '../landmarks/SouthEdge.js';
@@ -18,15 +20,19 @@ function courts(buildings, grass, walks) {
       while (z > a && !inside(z)) z -= 0.5;
       if (z - a < 2) continue;
       grass.shape([point(a), point(z), point(z, 8), point(a, 8)]);
-      const start = Math.max(a, -3), end = Math.min(z, length + 3);
+      // At the survey rim the narrower walk can reach one more door
+      // than the full lawn. Check its outer edge independently.
+      let start = -3, end = length + 3;
+      while (start < end && Math.hypot(...point(start, 5.1)) > 619) start += 0.5;
+      while (end > start && Math.hypot(...point(end, 5.1)) > 619) end -= 0.5;
       const front = i === 1 ? start : end;
       if (front < 0 || front > length) entry.push(point(front, 4.3));
       if (end - start < 4) continue;
       walks.ribbon([point(start, 4.3), point(end, 4.3)], 1.45, false);
-      const n = Math.round(length / 13.7);
-      for (let j = 0; j < n; j++) {
-        const t = (j + 0.5) * length / n;
-        if (t > start + 1 && t < end - 1) walks.ribbon([point(t, 0.03), point(t, 4.3)], 1.4, false);
+      for (const t of rowDoors(length)) {
+        if (t <= start + 1 || t >= end - 1) continue;
+        walks.ribbon([point(t, 0.03), point(t, 4.3)], 1.4, false);
+        walks.shape([point(t - 1.52), point(t + 1.52), point(t + 1.52, 1.54), point(t - 1.52, 1.54)]);
       }
     }
     if (entry.length === 2) ends.set(b.id, entry);
@@ -46,12 +52,13 @@ function courts(buildings, grass, walks) {
   link([407247165, 407247078, 407247126, 407247181, 407247113, 407247082, 407247157]);
   link([407247154], [413.42, -434.64]);
   grass.shape([[-137, -469], [-76, -511], [-17, -451], [-48, -397], [-89, -426]]);
+  grass.shape([[-9, -434], [9, -376], [123, -394], [118, -457], [69, -452], [14, -441]]);
   grass.shape([[1, -453], [-1, -522], [105, -536], [121, -469]]);
   grass.shape([[131, -469], [121, -537], [287, -539], [340, -480], [338, -473]]);
   grass.shape([[2, -572], [103, -598], [115, -553], [12, -537]]);
 }
 
-export function southWalks(plan, { downtown, borders, landings, bars, walks, brick, grass, crossingBed }, mass) {
+export function southWalks(plan, { downtown, borders, landings, trees, walks, brick, grass, crossingBed }, mass) {
   const roads = new Map(plan.roads.map(r => [r.id, r]));
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
   const path = id => paths.get(id);
@@ -114,10 +121,8 @@ export function southWalks(plan, { downtown, borders, landings, bars, walks, bri
   curb(1107313689, [fork[0], [-527, -293.17]], 1);
   curb(690905428, [[-531, -305.2], [-545, -298.53]], 1);
   curb(690905428, [[-531, -305.2], [-537, -302.34]], -1, false);
-  // The centre link of the mapped crossing is painted as a walk
-  // between the lanes. Carry its stripes over the restored asphalt.
+  // Restore the asphalt under the split crossing at the fork.
   drive(1107313689, fork);
-  bars.stripes(path(1304305175).slice(1, 3), 3.2);
   drive(690905428, [island[0], island[1], [-537, -302.34]]);
 
   // Short Llewellyn return above the crossing and the two existing
@@ -230,4 +235,5 @@ export function southWalks(plan, { downtown, borders, landings, bars, walks, bri
   pave(path(407836641));
   grass.shape([[143, -394], [146, -435], [169, -458], [217, -460], [227, -405]]);
   brick.shape([[140, -393], [146, -389], [220, -401], [224, -416], [156, -407]]);
+  southCorners(plan, { trees, grass, brick, roads, path, pave, curb, drive });
 }
