@@ -1005,6 +1005,47 @@ function storeCourt({ pts, width }, { brick, walks, grass, stalls, borders }, ke
     [-148.24, 264.48], [-148.24, 266.66], [-147.84, 268.35]]);
 }
 
+// The lane between the two brick corners crosses the west walk on
+// a skew. Join both gutters to the road, keeping the entire ladder
+// flush. Begin the raised edge behind the shop jamb on either side.
+function diningLane({ pts, width }, { walks, brick, borders, landings }, kerbs, asphalt, mass) {
+  const [rear, mid, street] = pts;
+  const centre = x => {
+    const [a, b] = x < mid[0] ? [rear, mid] : [mid, street];
+    return a[1] + (x - a[0]) * (b[1] - a[1]) / (b[0] - a[0]);
+  };
+  const half = width / 2;
+  for (const dir of [-1, 1]) {
+    const at = (x, d) => [x, centre(x) + dir * (half + d)];
+    const start = dir < 0 ? 144.75 : 154.3;
+    const mouth = d => curve([-172.76 - d, start], [-172.76 - d, at(-172.76, d)[1]], at(-174.39, d));
+    const arc = mouth(0);
+    asphalt.shape([[-172.22, centre(-172.22)], ...arc, [-174.39, centre(-174.39)]]);
+    kerbs.shape([...mouth(0.43), ...arc.reverse()]);
+    // Concrete sills flare from the two existing scored walks to the
+    // full paint width. End each landing square to its own gutter.
+    const x = dir < 0 ? -175.81 : -176.12, z = dir < 0 ? 144.69 : 155.97;
+    const length = Math.abs(z - at(mid[0], 0)[1]);
+    landings.push({ width: 3.2, length, granby: true, at(t, d) {
+      const u = t / length;
+      const a = x + (mid[0] - x) * u - dir * d * (0.75 + 0.25 * u);
+      return [a, z + (at(a, 0)[1] - z) * u];
+    } });
+
+    // The two brick margins taper independently against the long
+    // walls. Keep the lowered ends ahead of the rear delivery bays.
+    const back = dir < 0 ? -203.86 : -203.95;
+    const run = [-177.64, -179.42, -193.6, back].map(x => d => at(x, d));
+    const line = run.map(f => f(0));
+    brick.shape([...line, [back, dir < 0 ? 145.38 : 154.67], [-177.64, dir < 0 ? 145.32 : 154.74]]);
+    kerbs.ribbon(run.map(f => f(0.1)), 0.52, false);
+    sidewalkCurb(mass, run, 0.22);
+    borders.push({ stations: run, width: 0.22 });
+    walks.shape([at(back, 0), at(back - 3.4, 0), [back - 3.4, dir < 0 ? 145.68 : 154.04],
+      [back, dir < 0 ? 145.69 : 154.08]]);
+  }
+}
+
 // Granby runs north in the data. Join the kerb in walking order so
 // it never doubles back at a bend or crosses the brick tree verge.
 function theatreBlock(granby, { walks, brick, borders, landings }, kerbs, asphalt, mass) {
@@ -1102,7 +1143,8 @@ export function granbyStreet({ roads, buildings }, avenues, kerbs, asphalt, mass
   const granby = roads.find(r => r.id === 1217201552);
   // Four service drives interrupt the theatre block. Follow the mapped
   // centre line at each mouth, easing the asphalt into the side lanes.
-  const drives = [408624613, 408722006, 408722016, 408722019];
+  diningLane(roads.find(r => r.id === 408624613), avenues, kerbs, asphalt, mass);
+  const drives = [408722006, 408722016, 408722019];
   const radius = 1.72;
   for (const id of drives) {
     const drive = roads.find(r => r.id === id);
