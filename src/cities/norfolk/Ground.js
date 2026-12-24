@@ -28,7 +28,8 @@ import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
 import { addDowntown } from './landmarks/Downtown.js';
-import { cinemaFootprint, greenFront, greenPaving, marketFront } from './landmarks/MacArthur.js';
+import { marketDrives, marketStreet } from './MarketStreet.js';
+import { cinemaFootprint, greenFront, greenPaving, marketFootprint, marketFront } from './landmarks/MacArthur.js';
 import { isKindred, kindred, kindredFootprint } from './landmarks/Kindred.js';
 import { broadcastBlock, westOffice } from './landmarks/BroadcastBlock.js';
 import { hotelFootprint, residenceInn } from './landmarks/BoushGateway.js';
@@ -314,7 +315,7 @@ export class Ground {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
       }
-      if (r.id === harbourDrive || r.id === granbyDrive || r.id === studioApproach || r.id === yorkAisle || r.id === yorkLoadingLane ||
+      if (marketDrives.has(r.id) || r.id === harbourDrive || r.id === granbyDrive || r.id === studioApproach || r.id === yorkAisle || r.id === yorkLoadingLane ||
           bankLanes.has(r.id) || exchangeLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) ||
           r.id === madisonId || r.id === wilsonId || r.id === eastWilsonId ||
           r.id === poseyLane || r.id === assemblyDrive || r.id === warehouseDrive || r.id === garageLane) continue; // shaped with the sidewalks
@@ -332,6 +333,7 @@ export class Ground {
     charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows);
     const tracks = plazaApproach(avenues, kerbs, roadway, mass);
     greenPaving(avenues);
+    marketStreet(plan.roads, avenues, kerbs, roadway, mass);
     const paths = greenPaths(plan.paths, avenues, shadows);
     for (const [x, z] of greenLampSites()) paths.lampCollar(x, z);
     const terrace = greenTerrace(avenues, paths, shadows);
@@ -484,7 +486,8 @@ export class Ground {
       const tone = pick(nearby ? wallTones(b, tones) : tones, b.id);
       const distant = !nearby && b.area > 110 && b.top >= 5 && !base && b.kind !== 'roof';
       const roof = nearby || distant ? pick(surface.FRONTAGE.roofs, b.id) : null;
-      const outline = b.id === 407402658 ? cinemaFootprint(b.ring) :
+      const outline = b.id === 722606829 ? marketFootprint(b.ring) :
+        b.id === 407402658 ? cinemaFootprint(b.ring) :
         b.id === 407402930 ? hotelFootprint(b.ring) : b.ring;
       mass.block(outline, { holes: b.holes, base, top: b.top, tone, roof, soffit: b.kind === 'roof' });
       if (b.id === 407401930) {
@@ -492,11 +495,11 @@ export class Ground {
         distantFront(mass, b, 2);
       } else if (distant) {
         const covered = olneyFront(mass, streetBrick, b);
-        distantFront(mass, b, 0, covered);
+        distantFront(mass, b, b.id === 722606829 ? 15 : 0, covered);
       }
       if (b.id === 722606829) {
-        marketFront(mass, streetBrick, b);
-        addFrontage(mass, b, granby, b.ring.length, 14);
+        marketFront(mass, streetBrick, b, roofDecks, towerPanes);
+        addFrontage(mass, b, granby, b.ring.length, 15);
       } else if (b.id === 407402930) {
         residenceInn(mass, streetBrick, b, eastSurfaces);
         addFrontage(mass, b, granby, b.ring.length, 14);
