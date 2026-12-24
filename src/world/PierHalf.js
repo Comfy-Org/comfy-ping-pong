@@ -9,6 +9,7 @@ import { allowFootprint } from './WalkableFootprint.js';
 import { beam, turned } from './WaterfrontFixtures.js';
 import * as THREE from 'three';
 
+export const southPassage={axis:-67.43,half:1.92};
 const quay=[[-61.28,54.19],[-50.14,54.89],[-39.30,54.42],[-39.57,48.90],[-36.64,48.99],
   [-36.80,22.18],[-34.53,19.02],[-31.33,15.20],[-68.60,15.38],[-63.43,22.46],
   [-63.62,48.92],[-61.27,48.81]];
@@ -244,7 +245,8 @@ export function buildPierHalf(batch,ground,wall,solid,parent,reflection,concrete
   m.glass.color.set('#46545b');
   m.white.emissive.set('#b5c1ca');m.white.emissiveIntensity=.25;
   m.alloy.emissive.set('#778896');m.alloy.emissiveIntensity=.20;
-  ground.floor(concrete,[[-72,-8],[-27,-8],[-27,17.9],[-34.53,19.02],[-68.6,15.38],[-72,15.2]].map(xy),.048);
+  // The Pier 3 curb and passage paving own the street edge of this slab.
+  ground.floor(concrete,[[-72,-6.18],[-27,-6.18],[-27,17.9],[-34.53,19.02],[-68.6,15.38],[-72,15.2]].map(xy),.048);
   ground.floor(concrete,quay.map(xy),.052);
   const brass=solid('#b89564',.40),sealPoses=[];
   brass.metalness=.30;
@@ -280,33 +282,15 @@ export function buildPierHalf(batch,ground,wall,solid,parent,reflection,concrete
   terrace(batch,wall,m);
   dock(batch,wall,m);
 
-  const front=wall(xy([0,.7]),xy([1,.7])),passage=-67.43,half=1.92;
+  // PierThree carries the continuous street wall and roof across the
+  // passage. Keep its original throat and the lounge footprint behind it.
+  const front=wall(xy([0,.7]),xy([1,.7])),{axis:passage,half}=southPassage;
   const [lobbyLeft,barRight]=laMarFront;
-  for(const [a,b] of [[-73,passage-half],[passage+half,lobbyLeft],[lobbyLeft,barRight],[barRight,-29.73]]){
-    const aboveRestaurant=a===lobbyLeft;
-    front.box(m.stone,a,b,5.32,9.20,-12.6,.01);
-    if(!aboveRestaurant){
-      const meetsLounge=b===lobbyLeft;
-      front.box(m.stone,a,b,.05,5.32,meetsLounge ? -8.70 : -12.6,.01);
-      if(meetsLounge)front.box(m.stone,a,breezewayFront[0],.05,5.32,-12.6,-8.70);
-    }
-    for(let u=a+1.3;u<b-.6;u+=2.28){
-      front.panel(m.glass,u-.54,u+.54,5.62,7.44,.028);
-      front.panel(m.iron,u-.026,u+.026,5.62,7.44,.043);
-      front.box(m.trim,u-.65,u+.65,5.50,5.61,.01,.11);
-      if(!aboveRestaurant && u+1.8<b)front.panel(m.glass,u-.73,u+.73,.58,3.76,.028);
-    }
-  }
+  front.box(m.stone,-73,passage-half,.05,5.32,-12.6,-1.02);
+  front.box(m.stone,passage+half,lobbyLeft,.05,5.32,-8.70,-1.02);
+  front.box(m.stone,passage+half,breezewayFront[0],.05,5.32,-12.6,-8.70);
+  front.box(m.stone,barRight,-29.73,.05,5.32,-12.6,-.32);
   buildLaMar(batch,ground,wall,solid,parent,m,xy);
-  const rise=.60,spring=3.74;
-  for(let i=0;i<20;i++){
-    const x=i/10-1,next=(i+1)/10-1;
-    const pos=(x,d)=>front.point(passage+half*x,spring+rise*(1-x*x),d);
-    batch.quad(m.stone,pos(x,0),pos(next,0),front.point(passage+half*next,9.2,0),front.point(passage+half*x,9.2,0));
-    batch.quad(m.trim,pos(x,0),pos(next,0),pos(next,-12.6),pos(x,-12.6));
-  }
-  front.box(m.trim,-73,-29.73,8.96,9.4,-12.6,.21);
-  for(const x of [passage-half,passage+half])front.box(m.stone,x-.035,x+.035,.05,spring,-12.6,0);
   // The National Register plaque is mounted inside the public passage.
   const plaque=wall(xy([passage+half,2.85]),xy([passage+half,1.85]));
   // Estimated 90 × 70 cm casting. The inscription follows Benoît Prieur's July 2022 photo.
