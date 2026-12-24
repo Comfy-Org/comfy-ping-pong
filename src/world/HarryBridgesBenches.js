@@ -13,29 +13,51 @@ const slats=[
   [-.221,.648,-1.37],[-.235,.717,-1.37],[-.249,.786,-1.37],[-.263,.855,-1.37],
 ];
 
-// Sweep the flat faces of the iron plates and supports.
-function section(batch,mat,a,b,profile){
-  const from=profile.map(([d,y])=>[a,y,d]),to=profile.map(([d,y])=>[b,y,d]);
-  for(let i=0;i<profile.length;i++){
-    const j=(i+1)%profile.length;
-    batch.quad(mat,from[i],from[j],to[j],to[i]);
-  }
-  const end=profile.map(([d,y])=>new THREE.Vector2(d,y));
-  for(const [i,j,k] of THREE.ShapeUtils.triangulateShape(end,[])){
-    batch.triangle(mat,from[i],from[j],from[k]);
-    batch.triangle(mat,to[k],to[j],to[i]);
+// Trace the backs of the boards so the casting bears on every slat,
+// including the rolled nose. Estimated flange and web dimensions.
+// The deeper web under the seat joins the leg sockets and stretcher.
+function cradle(batch,iron,x){
+  const depths=[.024,.036,.055,.065,.068,.067,.057,.038,.035,.033,.033,.033,.033,.033];
+  let previous;
+  for(let i=0;i<slats.length;i++){
+    const [d,y,angle]=slats[i],s=Math.sin(angle),c=Math.cos(angle);
+    const depth=depths[i];
+    const side=[[.033,0],[.033,.006],[.019,.011],[.019,depth-.010],
+      [.029,depth-.006],[.029,depth-.002],[.026,depth]];
+    const profile=[...side,...side.slice().reverse().map(([u,h])=>[-u,h])];
+    const station=t=>{
+      const rim=profile.map(([u,h])=>[x+u,y+s*t-c*(.015+h),d+c*t+s*(.015+h)]);
+      if(previous)for(let j=0;j<rim.length;j++){
+        const k=(j+1)%rim.length;
+        batch.quad(iron,previous[j],previous[k],rim[k],rim[j]);
+      }
+      previous=rim;
+      if(t){
+        const outline=profile.map(([u,h])=>new THREE.Vector2(u,h));
+        for(const [a,b,k] of THREE.ShapeUtils.triangulateShape(outline,[])){
+          batch.triangle(iron,rim[a],rim[b],rim[k]);
+        }
+      }
+    };
+    if(!i)station(.017);
+    station(0);
+    if(i===slats.length-1)station(-.018);
   }
 }
 
 // Estimated cast sections. Sweep the broad face and rolled shoulders
 // continuously around each bend, including the flare above the shoe.
 // Both ends terminate inside the adjoining plate or seat frame.
-function casting(batch,mat,x,path){
+const castSection=[[.78,1],[1,.62],[1,-.62],[.78,-1],[-.78,-1],[-1,-.62],[-1,.62],[-.78,1]];
+// Broader crown on the grip, with a small return along both edges.
+const gripSection=[[0,1.18],[.69,1],[.94,.72],[1,.21],[.91,-.55],[.62,-.88],
+  [-.62,-.88],[-.91,-.55],[-1,.21],[-.94,.72],[-.69,1]];
+function casting(batch,mat,x,path,profile=castSection){
   let previous;
   for(const [i,[d,y,a,b]] of path.entries()){
     const [z0,y0]=path[Math.max(0,i-1)],[z1,y1]=path[Math.min(path.length-1,i+1)];
     const length=Math.hypot(y1-y0,z1-z0),nz=(y1-y0)/length,ny=(z0-z1)/length;
-    const rim=[[.78,1],[1,.62],[1,-.62],[.78,-1],[-.78,-1],[-1,-.62],[-1,.62],[-.78,1]]
+    const rim=profile
       .map(([u,v])=>[x+a*u,y+ny*b*v,d+nz*b*v]);
     if(previous)for(let j=0;j<rim.length;j++){
       const k=(j+1)%rim.length;
@@ -79,7 +101,7 @@ function armrest(batch,mat,stud,x){
   path.push([.041,.634,.029,.016],[-.045,.638,.03,.016],[-.119,.639,.026,.015],
     [-.148,.636,.025,.016],[-.162,.631,.026,.017],[-.176,.620,.029,.02],
     [-.182,.616,.034,.023],[-.196,.613,.034,.023]);
-  casting(batch,mat,x,path);
+  casting(batch,mat,x,path,gripSection);
   saddle(batch,mat,stud,x,.222,.472,-.14);
   saddle(batch,mat,stud,x,-.197,.613,-1.37);
 }
@@ -143,13 +165,14 @@ function footPlate(batch,iron,polished,x,d){
   const outline=[[-.051,-.05],[.051,-.05],[.064,-.037],[.064,.037],
     [.051,.05],[-.051,.05],[-.064,.037],[-.064,-.037]];
   const ring=(y,k)=>outline.map(([u,v])=>[x+u*k,y,d+v*k]);
-  const base=ring(0,1),lip=ring(.012,1),top=ring(.021,.90);
+  const sole=ring(0,.92),base=ring(.004,1),lip=ring(.012,1),top=ring(.021,.90);
   for(let i=0;i<base.length;i++){
     const j=(i+1)%base.length;
+    batch.quad(iron,sole[i],base[i],base[j],sole[j]);
     batch.quad(iron,base[i],lip[i],lip[j],base[j]);
     batch.quad(iron,lip[i],top[i],top[j],lip[j]);
     batch.triangle(iron,[x,.021,d],top[j],top[i]);
-    batch.triangle(iron,[x,0,d],base[i],base[j]);
+    batch.triangle(iron,[x,0,d],sole[i],sole[j]);
   }
   for(const u of [-.046,.046]){
     turned(batch,iron,x+u,d,[[.021,.012],[.024,.012],[.024,.008]],10);
@@ -171,38 +194,25 @@ function bench(batch,w,wood,iron,polished){
       const side=Math.sign(d);
       // Low bevelled foot plates and wide, splayed mounting sockets.
       footPlate(batch,iron,polished,x,d);
-      const leg=[[d,.019,.036,.041],[d,.033,.033,.036],
-        [d-side*.005,.066,.025,.026],[d-side*.018,.156,.023,.024],
-        [d-side*.036,.23,.023,.023],[d-side*.057,.29,.026,.024],
-        [side*.096,.324,.029,.026],[side*.075,.38,.031,.032]];
+      // One continuous flare at the floor and one collared socket
+      // at the cradle. The raised rib dies into each shoulder.
+      const leg=[[d,.019,.036,.041],[d,.029,.036,.039],
+        [d-side*.002,.036,.032,.035],[d-side*.008,.064,.026,.027],
+        [d-side*.018,.12,.023,.024],[d-side*.032,.196,.022,.023],
+        [d-side*.047,.25,.023,.023],[side*.118,.279,.025,.024],
+        [side*.115,.284,.033,.030],[side*.111,.295,.033,.030],
+        [side*.108,.30,.029,.027],[side*.083,.35,.032,.031],
+        [side*.075,.372,.028,.029]];
       casting(batch,iron,x,leg);
-      // Follow the same splay with a raised rib on the outer face.
-      const web=leg.slice(1,-1).map(([z,y,a,b])=>[z,y,a*.26,b*.43]);
-      casting(batch,iron,x+Math.sign(x)*.023,web);
-      // Flared socket under the seat at the joint with the splayed leg.
-      casting(batch,iron,x,[[d-side*.057,.29,.021,.019],
-        [side*.109,.299,.035,.031],[side*.095,.324,.035,.032],
-        [side*.071,.38,.029,.035]]);
+      const web=leg.slice(2,9).map(([z,y,a,b])=>[z,y,a*.29,b*.40]);
+      casting(batch,iron,x+Math.sign(x)*.024,web);
     }
-    section(batch,iron,x-.032,x+.032,[
-      [-.306,.863],[-.301,.876],[-.278,.88],[-.194,.474],[-.147,.435],[-.039,.416],
-      [.212,.445],[.276,.411],[.24,.384],[-.021,.344],[-.173,.362],
-      [-.202,.373],[-.22,.397],[-.229,.432],
-    ]);
-    // Roll the flange under the seat into the rear spine. The rib
-    // stays within the existing rear limit and meets the slat bolts.
-    casting(batch,iron,x,[
-      [.245,.394,.017,.009],[.216,.382,.022,.011],[.116,.365,.023,.01],
-      [-.021,.345,.023,.01],[-.165,.362,.022,.011],[-.195,.374,.022,.011],
-      [-.214,.397,.022,.012],[-.226,.432,.021,.011],[-.296,.837,.021,.010],
-      [-.291,.866,.017,.006],
-    ]);
+    cradle(batch,iron,x);
   }
-  // Three through-fixings sit on the sloping back rib of each support.
-  // Match the rib angle to keep the rims flush with the casting.
-  const rake=.070/.405;
-  for(const y of [.511,.648,.786]){
-    fixings(batch,iron,polished,-.306+(.837-y)*rake,y,Math.atan2(1,-rake),0);
+  // Seat the rear heads on the outer face of the sloped flange.
+  for(const i of [9,11,13]){
+    const [d,y,angle]=slats[i];
+    fixings(batch,iron,polished,d,y,angle+Math.PI,.048);
   }
   // The lighter centre strap and darker end loops read separately from
   // the timber even when the row is viewed lengthwise from the shelter.
@@ -227,10 +237,14 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
   wood.onBeforeCompile=shader=>{
     shader.uniforms.benchThrow={value:new THREE.Vector2(...throwPerMetre)};
     // Contact at the saddles and soft shade beneath the three arms.
-    const varying='varying vec3 vSeatPosition, vFinish;\n';
+    const varying='varying vec3 vSeatPosition, vFinish; varying vec2 vCut;\n';
     shader.vertexShader=varying+shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
       vSeatPosition=position;
+      // The cut faces use board-local UVs, independent of the long
+      // edges. Reconstruct their cross section for the growth rings.
+      float end = step(.939,abs(position.x)) * (1.-step(.10,abs(uv.x)));
+      vCut = end*vec2(uv.x,fract(uv.y)-.5-.45*uv.x);
       float slat=floor(uv.y);
       vec2 offset=vec2(0.);
       #ifdef USE_INSTANCING
@@ -260,17 +274,39 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
       float arm = (1.0 - smoothstep(.01,.114,lateral)) * (1.0 - smoothstep(.51,.66,seat.y));
       // Compare in a common projection at rail height. Trace the
       // rounded nose down to the saddle, including the short return.
-      vec2 p = seat.xz + benchThrow*(.635-seat.y);
+      // Project both the timber and the rail to the ground using
+      // the same signed displacement as the pavement shadow.
+      vec2 p = seat.xz + benchThrow*(seat.y-.635);
       p.x -= ${feet[1]}*clamp(round(p.x/${feet[1]}),-1.,1.);
       vec2 nose = vec2(0.,.118);
-      vec2 bend = vec2(0.,.192)+benchThrow*(.635-.598);
-      vec2 shoe = vec2(0.,.222)+benchThrow*(.635-.47);
+      vec2 bend = vec2(0.,.192)+benchThrow*(.598-.635);
+      vec2 shoe = vec2(0.,.222)+benchThrow*(.47-.635);
       float rail = railDistance(p,vec2(0.,-.16),nose);
       rail = min(rail,min(railDistance(p,nose,bend),railDistance(p,bend,shoe)));
       float armShade = (1.-smoothstep(.013,.041,rail))*(1.-smoothstep(.47,.58,seat.y));
       float edge = smoothstep(.930,.94,abs(seat.x));
-      diffuseColor.rgb *= vFinish*(1.-.55*contact-.19*arm)*(1.-.46*armShade)*(1.-.26*edge);
+      // Vary the ring centre from board to board. Fade the grain
+      // before it reaches pixel scale along the length of the row.
+      float radius=length(vCut+vec2(.26,.09-.13*vFinish.g));
+      float rings=sin(380.*radius)*(1.-smoothstep(.003,.012,fwidth(radius)));
+      diffuseColor.rgb *= 1.+edge*.17*rings;
+      diffuseColor.rgb *= vFinish*(1.-.55*contact-.19*arm)*(1.-.55*armShade)*(1.-.26*edge);
     `);
+  };
+  // The baseplates and the underside of the casting receive less
+  // sky light. Fade into the contact shade on the plaza surface.
+  iron.onBeforeCompile=shader=>{
+    const varying='varying float vCastLight;\n';
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float y=position.y;
+      float foot=mix(.35,1.,smoothstep(0.,.055,y));
+      float seat=1.-.27*smoothstep(.24,.38,y)*(1.-smoothstep(.4,.46,y));
+      vCastLight=foot*seat;
+    `);
+    shader.fragmentShader=varying+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight*=vCastLight;
+      #include <opaque_fragment>`);
   };
   iron.metalness=.27;
   polished.metalness=.36;
@@ -287,8 +323,8 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
 // the straight row. All six benches share one heading and one sun angle.
 function benchShade(batch,sites,throwPerMetre){
   const {x,z,yaw}=sites[0],s=Math.sin(yaw),c=Math.cos(yaw);
-  const scale=144,shade=[.19,.22,.28];
-  const layers=Array.from(batch.parts.values(),vertices=>[vertices,'#a90000']);
+  const scale=144,shade=[.10,.13,.18];
+  const layers=Array.from(batch.parts.values(),vertices=>[vertices,'#990000']);
   const tile=GroundSunMask.fromTriangles(layers,{
     origin:[-1.5,-1.25],axisU:[1,0],axisV:[0,1],size:[3,2],
     throwPerMetre,referenceHeight:0,shade,
@@ -314,10 +350,16 @@ function benchShade(batch,sites,throwPerMetre){
   // Ambient shade follows the long seat pan even on the sunward side.
   // Stamp the plate footprint into the same tile, with a tight contact
   // core and progressively softer falloff across the surrounding stone.
-  pool(0,-.025,1.31,.55,.34);
-  for(const u of feet)pool(u,0,.38,.49,.38);
+  pool(0,-.025,1.25,.50,.43);
+  for(const u of feet)pool(u,0,.34,.45,.45);
   for(const u of feet)for(const v of pads){
-    pool(u,v,.265,.215,.59);
+    // The foot blocks ambient light directly underneath. Its leg
+    // leaves a tapering penumbra in the direction of the sun projection.
+    pool(u,v,.193,.156,.72);
+    for(const h of [.05,.11,.18]){
+      pool(u+throwPerMetre[0]*h,v+(throwPerMetre[1]-.20*Math.sign(v))*h,
+        .064+.32*h,.055+.28*h,.37-h);
+    }
     for(const [spread,alpha] of [[.042,.14],[.023,.24],[.012,.42],[.005,.88]]){
       ctx.fillStyle=`rgba(255,0,0,${alpha})`;
       ctx.beginPath();
