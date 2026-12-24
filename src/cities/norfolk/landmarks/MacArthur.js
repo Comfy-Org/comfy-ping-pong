@@ -58,14 +58,14 @@ function pediment(mass, f, x, w, y, out, back, pitch = 0.19) {
 
 // Inset both public faces in the render mesh only. Keep the walk limit
 // on the surveyed line, including the narrow return at the service bay.
-const JAMB = 3.32, SETBACK = 1.85, ARCADE = 1.72, LOGGIA = 5.12;
+const JAMB = 3.76, PORCH = 2.62, SETBACK = 1.85, ARCADE = 1.72, LOGGIA = 5.12;
 export function cinemaFootprint(ring) {
   const west = edgeFrame(ring[25], ring[26]);
   const { point } = edgeFrame(ring[27], ring[0]);
   const drive = edgeFrame(ring[21], ring[23]);
   return [...ring.slice(0, 22), drive.point(0, -SETBACK), drive.point(drive.length, -SETBACK),
     ...ring.slice(23, 26), ...galleryLine(west),
-    point(-JAMB), point(-JAMB, -SETBACK), point(JAMB, -SETBACK), point(JAMB)];
+    point(-JAMB), point(-JAMB, -PORCH), point(JAMB, -PORCH), point(JAMB)];
 }
 
 // The diagonal drive ends inside a deep masonry opening, under a
@@ -291,7 +291,7 @@ function gallery({ mass, glass: panes }, bricks, f, top, shadows) {
 // Above them the blank cinema wall is a bank of tall, chamfered cast slabs.
 function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
   const { length: w, point, band } = face(mass, a, b);
-  const l = west ? 0 : 4.92, r = west ? w - 4.92 : w;
+  const l = west ? 0 : 5.43, r = west ? w - 5.43 : w;
   const turn = Math.atan2(b[1] - a[1], a[0] - b[0]);
   function slabs(start, end, base, high, depth) {
     const count = Math.round((end - start) / 3.86), pitch = (end - start) / count;
@@ -299,89 +299,94 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
     for (let i = 0; i < count; i++) {
       const [x, z] = point(start + (i + 0.5) * pitch);
       const section = (y, out) => [y, pitch - 0.06, depth * 2, 0, out];
-      const light = [1.17, 1.14, 1.2, 1.16][i % 4];
+      const light = [1.41, 1.37, 1.44, 1.39][i % 4];
       formwork.add(casting([section(base, 0), section(base + 0.21, 0.11),
         section(high - 0.25, 0.11), section(high, 0)], 0.076, [0.94, light, light, 0.81]), x, 0, z, turn);
     }
   }
-  band(l, r, 0, 0.43, 0.17, slate);
-  // The lower brick course meets the gallery lintel at the corner.
+  // The deep green plinth turns down into a dark stone foot.
+  band(l, r, 0, 0.22, 0.17, slate);
+  band(l, r, 0.22, 0.94, 0.15, patina);
+  brickFace(bricks, point(l, 0.15), point(r, 0.15), 0.94, patina, 0.22);
+  band(l, r, 0.94, 1.05, 0.19, bronze);
+  // Carry the red bond across the control joints in both storeys.
   // The upper wall sits over a sloping stone water table, leaving a
   // continuous shadow beneath the panels along the two lawn approaches.
   const count = Math.round((r - l) / 5.46), pitch = (r - l) / count;
-  for (const [y, h] of [[0.43, 4.78], [6.47, 12.59]]) {
+  for (const [y, h] of [[1.05, 5.12], [7.18, 12.59]]) {
     band(l, r, y, h, 0.048, masonry[2]);
     for (let i = 0; i < count; i++) {
       const start = l + i * pitch, end = start + pitch - 0.052;
-      const tone = i % 3 === 1 ? brick[0] : masonry[1];
-      band(start, end, y, h, 0.098, tone);
-      brickFace(bricks, point(start, 0.098), point(end, 0.098), h, tone, y, { offset: start, rise: y });
+      band(start, end, y, h, 0.098, masonry[0]);
+      brickFace(bricks, point(start, 0.098), point(end, 0.098), h, masonry[0], y, { offset: start, rise: y });
     }
     band(l, r, h - 0.21, h, 0.14, masonry[0]);
     band(l, r, h, h + 0.13, 0.26, cornice);
     band(l, r, h + 0.13, h + 0.3, 0.33, lintel);
   }
-  slabs(l, r, 5.08, 6.47, 0.16);
+  slabs(l, r, 5.42, 7.18, 0.16);
   band(l, r, 12.89, 13.41, 0.12, masonry[2]);
   const ledge = d => [point(l, d), point(r, d), point(r), point(l)];
   mass.loft(ledge(0.14), ledge(0.58), 13.04, 13.38, cornice, { cap: true });
-  slabs(0, w, 13.38, top - 0.68, 0.38);
+  // Set the panel joint over the centre of the porch. A dark drip
+  // recess separates the continuous upper screen from the brick base.
+  band(l, r, 13.38, 13.64, 0.23, slate);
+  slabs(0, w, 13.64, top - 0.68, 0.38);
   band(0, w, top - 0.68, top - 0.46, 0.35, cornice);
   band(0, w, top - 0.46, top + 0.27, 0.52, lintel, -0.61);
   band(0, w, top + 0.27, top + 0.42, 0.61, slate, -0.68);
 }
 
+// A two-storey porch on the axis of the paved fan. Cut the vestibule
+// back into the cinema and keep the entire projection above the walk.
 function greenEntry({ mass, glass: panes }, bricks, f, top) {
   const { band, point, rect } = f;
-  // Close the notch above the doors and bring a stone floor right up to
-  // the paired leaves. The glass and transoms sit behind splayed jambs.
-  band(-JAMB, JAMB, 4.16, top, 0, precast, -SETBACK);
-  band(-JAMB, JAMB, 0, 0.026, 0.1, cornice, -SETBACK);
-  const [x, z] = point(0, -SETBACK + 0.05);
-  const [u, v] = point(1, -SETBACK + 0.05);
-  panes.add(new PlaneGeometry(6, 3.8), x, 1.94, z, Math.atan2(v - z, x - u));
-  const frame = (l, r, base, high) => band(l, r, base, high, 0.16 - SETBACK, bronze, -SETBACK);
-  for (let j = -3; j <= 3; j++) frame(j - 0.05, j + 0.05, 0.03, 3.86);
-  frame(-3, 3, 0.03, 0.21);
-  frame(-3, 3, 2.57, 2.74);
-  frame(-3, 3, 3.71, 3.86);
+  const [x, z] = point(0), [u, v] = point(1);
+  const turn = Math.atan2(v - z, x - u);
+  const front = 3.26;
+  const screen = (width, base, head, depth, count, transom) => {
+    const [px, pz] = point(0, depth);
+    panes.add(new PlaneGeometry(width, head - base), px, (base + head) / 2, pz, turn);
+    for (let j = 0; j <= count; j++) {
+      const c = width * (j / count - 0.5);
+      band(c - 0.058, c + 0.058, base, head, depth + 0.15, bronze, depth - 0.06);
+    }
+    for (const y of [base, transom, head - 0.16])
+      band(-width / 2, width / 2, y, y + 0.16, depth + 0.17, bronze, depth);
+  };
+  band(-JAMB, JAMB, 0, 0.026, 0.1, cornice, -PORCH);
+  screen(6.8, 0.026, 4.02, 0.09 - PORCH, 6, 2.64);
+  band(-JAMB, JAMB, 4.02, top, 0.12, recess, -PORCH);
+
   for (const s of [-1, 1]) {
-    const c = s * 4.1;
-    const pier = [point(s * JAMB, 0.22), point(s * 4.94, 0.22),
-      point(s * 4.94, -SETBACK), point(s * 2.96, -SETBACK)];
-    mass.block(s > 0 ? pier : pier.reverse(), { top: 3.86, tone: masonry[2], edges: false });
-    brickFace(bricks, point(c - 0.78, 0.22), point(c + 0.78, 0.22), 3.86, masonry[0], 0.52, {});
-    band(c - 0.81, c + 0.81, 0, 0.52, 0.25, cornice);
-    const bracket = d => rect(c - 0.81, c + 0.81, d, -0.12);
-    mass.loft(bracket(0.25), bracket(2.57), 2.79, 3.86, precast, { cap: true });
-    // Project the porch above the approach. Turn the running bond
-    // down both sides of the piers all the way to the cinema wall.
-    band(c - 0.84, c + 0.84, 4.16, 11.88, 2.54, masonry[0], -0.05);
-    const left = point(c - 0.84, 2.54), right = point(c + 0.84, 2.54);
-    for (const [a, b] of [[point(c - 0.84), left], [left, right], [right, point(c + 0.84)]])
-      brickFace(bricks, a, b, 11.88, masonry[1], 4.16, { rise: 4.16 });
-    band(c - 0.9, c + 0.9, 11.33, 11.89, 2.69, lintel, -0.06);
+    const c = s * 4.58;
+    const pier = [point(s * JAMB, 0.22), point(s * 5.44, 0.22),
+      point(s * 5.44, -PORCH), point(s * 3.39, -PORCH)];
+    mass.block(s > 0 ? pier : pier.reverse(), { top: 4.02, tone: masonry[2], edges: false });
+    brickFace(bricks, point(c - 0.82, 0.22), point(c + 0.82, 0.22), 4.02, masonry[0], 0.56, {});
+    band(c - 0.84, c + 0.84, 0, 0.56, 0.25, cornice);
+    const knee = d => rect(c - 0.84, c + 0.84, d, -0.12);
+    mass.loft(knee(0.25), knee(front), 2.81, 4.02, masonry[2], { cap: true });
+    // Return the bond to the wall and into the deep window reveal.
+    band(c - 0.86, c + 0.86, 4.24, 12.2, front, masonry[0], -0.05);
+    const left = point(c - 0.86, front), right = point(c + 0.86, front);
+    for (const [a, b] of [[point(c - 0.86), left], [left, right], [right, point(c + 0.86)]])
+      brickFace(bricks, a, b, 12.2, masonry[0], 4.24, { rise: 4.24 });
+    for (const y of [5.23, 10.97])
+      band(c - 0.93, c + 0.93, y, y + 0.42, front + 0.12, lintel, -0.06);
   }
-  band(-5.04, 5.04, 3.86, 4.16, 2.74, slate, -SETBACK);
-  band(-3.28, 3.28, 4.16, 7.27, 2.31, precast);
-  band(-3.41, 3.41, 4.16, 4.46, 2.62, lintel);
-  band(-3.41, 3.41, 6.98, 7.27, 2.69, lintel);
-  // A single high transom above a bank of upright lights. Continue the
-  // recessed glass behind the columns so the outside panes have returns.
-  const [gx, gz] = point(0, 1.46);
-  panes.add(new PlaneGeometry(6.54, 3.68), gx, 9.11, gz, Math.atan2(v - z, x - u));
-  for (let i = -3; i <= 3; i++) {
-    const t = i * 1.07;
-    band(t - 0.06, t + 0.06, 7.27, 10.95, 1.59, bronze, 1.39);
-  }
-  band(-3.26, 3.26, 9.96, 10.09, 1.57, bronze, 1.39);
-  band(-3.26, 3.26, 10.95, 11.89, 2.43, lintel);
-  // The standing-seam hood covers the full return, with a pale
-  // recessed tympanum between the rakes and a thin dark folded edge.
-  pediment(mass, f, 0, 5.12, 12.36, 2.69, -0.34, 0.43);
+  // Wrap the soffit back to the doors, with a recessed stone spandrel
+  // and a projecting sill below the shaded upper lights.
+  band(-5.56, 5.56, 4.02, 4.27, front + 0.2, slate, -PORCH);
+  band(-3.73, 3.73, 4.27, 7.31, front - 0.48, precast);
+  band(-3.79, 3.79, 4.27, 4.59, front, lintel);
+  band(-3.79, 3.79, 7.06, 7.42, front + 0.09, lintel);
+  screen(7.46, 7.42, 10.99, 1.57, 8, 9.93);
+  band(-3.73, 3.73, 10.99, 12.2, front - 0.14, lintel);
+  pediment(mass, f, 0, 5.54, 12.66, front + 0.09, -0.34, 0.48);
   for (const s of [-1, 1]) {
-    const cap = r => rect(s * r - 0.27, s * r + 0.27, 3.16, -0.12);
-    mass.loft(cap(5.53), cap(0), 12.64, 15.09, slate, { cap: true, soffit: true });
+    const cap = r => rect(s * r - 0.28, s * r + 0.28, front + 0.64, -0.12);
+    mass.loft(cap(5.97), cap(0), 12.96, 15.89, slate, { cap: true, soffit: true });
   }
 }
 
@@ -390,14 +395,14 @@ function greenEntry({ mass, glass: panes }, bricks, f, top) {
 // End the last section just inside the south edge of the walkable map.
 function cinemaRoof(mass, { band, rect, point }, top) {
   const half = 9.76;
-  // The high blind gable stands just behind the lawn parapet. From
-  // the terrace its ridge should clear the lower porch pediment.
-  const start = -0.92, bay = 11.08;
+  // Keep the low lantern well behind the straight lawn parapet.
+  // Shorten each bay to retain the southern end of the existing roof.
+  const start = -14.72, bay = 8.32;
   band(-half, half, top, top + 1.08, start, masonry[2], start - 5 * bay);
   for (let i = 0; i < 5; i++) {
     const a = start - i * bay, b = a - bay - 0.04;
     const eave = top + 1.02 + [0, 0.61, 1.39, 0.61, 0][i];
-    const ridge = eave + 7.34;
+    const ridge = eave + 3.26;
     const gable = r => rect(-r, r, a, b);
     if (i > 0 && i < 4) band(-half, half, top + 1.05, eave, a, masonry[0], b);
     mass.loft(gable(half), gable(0.11), eave, ridge, i ? patina : slate, { cap: true });

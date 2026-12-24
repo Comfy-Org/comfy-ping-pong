@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Flat } from '../geometry.js';
 import { STREET } from '../landmarks/Podium.js';
-import { FRONTAGE, GREEN_STONE } from '../materials.js';
+import { FRONTAGE, GREEN_STONE, flagColors, leafTints } from '../materials.js';
 
 export const HALF_FIELD = 1.37, HALF_WALK = 1.54;
 const RING = 6.08;
@@ -73,26 +73,9 @@ export class GreenPaving extends Flat {
       }
     }
 
-    // Each petal is a single pale stone with a darker inset. Cut the
-    // centre from the same radial bearings so no sidewalk seams show.
-    for (let i = 0; i < 16; i++) {
-      const a = i * Math.PI / 8;
-      const kite = (root, shoulder, tip, angle) => [point(root, a), point(shoulder, a + angle),
-        point(tip, a), point(shoulder, a - angle)];
-      this.stone(kite(0.44, 1.68, 2.69, 0.18), pale, 0.9, 0.023);
-      this.stone(kite(1.02, 1.84, 2.51, 0.098), i % 2 ? field : slate, 1.07, 0.023);
-    }
-    for (let i = 0; i < 16; i++) {
-      const a = i * Math.PI / 8, b = a + Math.PI / 8;
-      const arc = (lo, hi) => [point(lo, a), point(lo, b), point(hi, b), point(hi, a)];
-      this.stone(arc(0.37, 0.55), coping, i % 2 ? 1 : 1.12);
-      this.stone(arc(0.29, 0.37), slate, 0.89, 0.014);
-    }
-    const disc = Array.from({ length: 16 }, (_, i) => point(0.29, i * Math.PI / 8));
-    this.shape(disc);
-
-    // Three cuts per petal. Use the same angles through every course
-    // so their chords meet exactly, even at the narrow dark reveal.
+    // The planting sits in the centre of the mapped loop. Keep a
+    // flush stone rim and the full walking width around it.
+    this.flowerCarpet(point);
     for (let i = 0; i < 48; i++) {
       const a = i * Math.PI / 24, b = (i + 1) * Math.PI / 24;
       const course = (inner, outer, color, light, bevel) =>
@@ -104,6 +87,59 @@ export class GreenPaving extends Flat {
       course(3.22, 4.55, field, 1.1);
       course(4.55, 5.92, field, 1);
       course(5.92, RING, band, 0.91, 0.026);
+    }
+  }
+
+  // Low, closely spaced annuals in concentric drifts. Draw the
+  // shaded leaf canopy first, then the cupped blooms. All vertices
+  // share the path buffer. Keep the stone surround at walk level.
+  flowerCarpet(point) {
+    const greens = leafTints.map(tint);
+    const [gold, red, cream] = flagColors.slice(2).map(tint);
+    const vertex = (x, z, h, color, light) => {
+      this.at.push(x, h, z);
+      this.tones.push(color[0] * light, color[1] * light, color[2] * light);
+    };
+    let seed = 1971;
+    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const bloom = [];
+    // Close the soil all the way to the chords of the slate rim.
+    const centre = this.at.length / 3;
+    vertex(...point(0, 0), 0, greens[4], 0.39);
+    for (let i = 0; i < 48; i++) {
+      vertex(...point(2.72, i * Math.PI / 24), 0, greens[4], 0.24);
+      this.indices.push(centre, centre + 1 + (i + 1) % 48, centre + 1 + i);
+    }
+    for (let row = 0; row < 15; row++) {
+      const count = Math.max(1, Math.round(2 * Math.PI * row));
+      for (let i = 0; i < count; i++) {
+        const angle = (i + random() * 0.48) * Math.PI * 2 / count;
+        const [x, z] = point(row * 0.18 + random() * 0.055, angle);
+        const start = this.at.length / 3;
+        const leaf = greens[Math.floor(random() * greens.length)];
+        vertex(x, z, 0.021, leaf, 1.25);
+        for (let k = 0; k < 8; k++) {
+          const a = angle + k * Math.PI / 4;
+          const r = k % 2 ? 0.088 : 0.144;
+          vertex(x + r * Math.cos(a), z + r * Math.sin(a), 0, leaf, k % 2 ? 0.35 : 0.83);
+          this.indices.push(start, start + 1 + (k + 1) % 8, start + 1 + k);
+        }
+        if (row === 14 || row === 9 || random() < 0.13) continue;
+        const color = row >= 12 || row < 3 ? gold : row === 10 ? cream : red;
+        bloom.push([x, z, color, angle]);
+      }
+    }
+    for (const [x, z, color, angle] of bloom) {
+      const start = this.at.length / 3;
+      const radius = 0.074 + random() * 0.038;
+      vertex(x, z, 0.022, gold, 1.32);
+      for (let k = 0; k < 10; k++) {
+        const a = angle + k * Math.PI / 5;
+        const r = k % 2 ? radius * 0.67 : radius;
+        vertex(x + r * Math.cos(a), z + r * Math.sin(a), k % 2 ? 0.025 : 0.036,
+          color, k % 2 ? 0.91 : 1.57 + random() * 0.52);
+        this.indices.push(start, start + 1 + (k + 1) % 10, start + 1 + k);
+      }
     }
   }
 

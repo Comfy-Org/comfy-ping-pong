@@ -8,8 +8,8 @@ export const CIRCLE = 407973521;
 const CX = -33.1, CZ = 326.17;
 const spokes = new Set([407973523, 407973525, 407973528, 407973530, 1055784497]);
 
-// The mapped loop surrounds the flower bed. Set its colours into the paving
-// so a walker cutting straight across the circle still has a level surface.
+// The mapped loop surrounds the flower bed. Keep the edge flush so
+// walkers can still cross the circle from any of the five approaches.
 function roundel({ brick, walks }, paving) {
   const point = (r, a) => [CX + r * Math.cos(a), CZ + r * Math.sin(a)];
   const ring = r => Array.from({ length: 80 }, (_, i) => point(r, i * Math.PI / 40));
@@ -24,11 +24,12 @@ export function greenPaths(paths, avenues, shadows) {
   const { pts: [east, west], width } = paths.find(p => p.id === 834254656);
   const dx = west[0] - east[0], dz = west[1] - east[1];
   const length = Math.hypot(dx, dz);
-  const mouth = offset => (d, inset) => {
-    const t = offset + d * 2;
-    const depth = width / 2 + inset;
-    return [east[0] + (t * dx + dz * depth) / length, east[1] + (t * dz - dx * depth) / length];
-  };
+  const at = (t, depth) => [east[0] + (t * dx + dz * depth) / length,
+    east[1] + (t * dz - dx * depth) / length];
+  // Use the same edge for the scored through-walk and both stone fans.
+  // Stop the paving at the crossing nodes, leaving the ramps at grade.
+  avenues.downtown.push({ at, length, half: width / 2, turn: Math.atan2(-dz, dx), promenade: true });
+  const mouth = offset => (d, inset) => at(offset + d * 2, width / 2 + inset);
   const { walks } = avenues, paving = new GreenPaving();
   for (const { id, pts } of paths) {
     if (!spokes.has(id)) continue;
@@ -116,10 +117,40 @@ function theatreDrive(avenues, kerbs, roadway, mass) {
     [-99, 370.35], [-99, 360.18]]);
 }
 
+// The two crossings share a lowered corner. Cut the rectangular road
+// and sidewalk ribbons back to the same radius as the fan of granite.
+// Keep the whole arc flush between the two upright curb ends.
+function greenCorner({ walks, crossingBed }, mass) {
+  const turn = Array.from({ length: 7 }, (_, i) => {
+    const a = i * Math.PI / 12;
+    return d => [-71.3 - (2.4 - d) * Math.cos(a), 278.85 - (2.4 - d) * Math.sin(a)];
+  });
+  const sill = [d => [-73.7 + d, 282.36], ...turn, d => [-65.2, 276.45 + d]];
+  const edge = sill.map(at => at(0));
+  walks.shape([...edge, [-65.2, 277.92], [-67.25, 277.92], [-67.25, 280.34],
+    [-70.54, 280.51], [-71.16, 282.36]]);
+  crossingBed.shape([...edge, [-65.2, 275.88], [-74.27, 275.88], [-74.27, 282.36]]);
+  for (let i = 1; i < sill.length; i++) {
+    const a = sill[i - 1], b = sill[i];
+    const [x, z] = a(0), [u, v] = b(0);
+    const count = Math.max(1, Math.round(Math.hypot(x - u, z - v) / 1.2));
+    const point = (t, d) => {
+      const [l, m] = a(d), [r, n] = b(d);
+      return [l + (r - l) * t / count, m + (n - m) * t / count];
+    };
+    for (let j = 0; j < count; j++) {
+      const block = gap => [point(j + gap, gap), point(j + 1 - gap, gap),
+        point(j + 1 - gap, 0.3 - gap), point(j + gap, 0.3 - gap)];
+      mass.loft(block(0.003), block(0.016), 0, 0.009, FRONTAGE.cornice, { cap: true });
+    }
+  }
+}
+
 // Rounded returns at Freemason, with brick bordering the mapped sidewalks.
 // Keep the crosswalks, service entrances and tracks at grade.
 export function greenStreets(avenues, kerbs, roadway, mass) {
   const { brick, walks, white, yellow } = avenues;
+  greenCorner(avenues, mass);
   garageApproach(avenues, kerbs, roadway, mass);
   serviceLane(avenues, kerbs, roadway, mass);
   brick.shape([[-94, 278], [-69.6, 278], [-69.9, 336], [-69.2, 371], [-66, 371],
@@ -137,7 +168,7 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
     mass.block(side > 0 ? strip(0.32, 0) : strip(0, 0.32), { top: 0.105, tone: cornice, roof: lintel, edges: false });
     roadway.shape(strip(-0.72, 0));
   }
-  curb([[-73.7, 284.3], [-75.38, 329.38]], 1);
+
   // Ease the gutter out past the event floor. The stripe, asphalt and
   // bevel share one curve from the north tree to the service entrance.
   const taper = (start, sign) => Array.from({ length: 11 }, (_, i) => {
@@ -145,17 +176,17 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
     const edge = -75.38 + (z - 329.38) * 0.00628;
     return [edge + 0.44 * (1 - sign * Math.cos(Math.PI * i / 10)), z];
   });
-  // Ease a flush loading apron into the gap between the two terrace
-  // trees. Use the same survey line for the margin, paint and kerb.
   const verge = z => [-75.38 + (z - 329.38) * 0.00628 + 0.88, z];
-  const upper = [[-75.38, 329.38], ...taper(338, 1), verge(349.3)];
+  // Carry the tapered gutter, brick and paint down from Freemason.
+  // Leave a flush apron between the two terrace trees.
+  const upper = [[-73.7, 282.36], [-73.7, 284.3], [-75.38, 329.38], ...taper(338, 1), verge(349.3)];
   const lower = [verge(355.3), ...taper(382, -1), [-74.91, 404.3]];
   const lip = [...upper, ...lower];
   roadway.shape([...lip, ...lip.map(([x, z]) => [x - 1.15, z]).reverse()]);
   walks.shape([upper.at(-1), [-71.84, 348.67], [-71.71, 355.93], lower[0]]);
   for (const line of [upper, lower]) {
     const stations = line.map(([x, z]) => d => [x + d, z]);
-    sidewalkCurb(mass, stations, 0.3, line === lower, line === upper);
+    sidewalkCurb(mass, stations, 0.3, true, line === upper);
     avenues.borders.push({ stations, width: 0.3 });
     white.ribbon(stations.map(at => at(-0.32)), 0.14, false);
   }
@@ -212,11 +243,14 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
   const centre = [[-65.2, 272.7], [-10.05, 272.59], [-5.98, 272.75], [-2.82, 273.06],
     [0.4, 273.7], [4.6, 274.4], [8.1, 274.8]];
   const edge = (line, d) => line.map(([x, z]) => [x, z + d]);
-  for (const line of [centre, [[33.2, 275.02], [74.7, 275.38]]]) {
-    mass.block([...edge(line, 3.75), ...edge(line, 4.04).reverse()],
-      { top: 0.105, tone: cornice, roof: lintel, edges: false });
-    white.ribbon(edge(line, 3.43), 0.14, false);
-  }
+  const stations = centre.map(([x, z]) => d => [x, z + 3.75 + d]);
+  sidewalkCurb(mass, stations, 0.29);
+  avenues.borders.push({ stations, width: 0.29 });
+  white.ribbon(edge(centre, 3.43), 0.14, false);
+  const bank = [[33.2, 275.02], [74.7, 275.38]];
+  mass.block([...edge(bank, 3.75), ...edge(bank, 4.04).reverse()],
+    { top: 0.105, tone: cornice, roof: lintel, edges: false });
+  white.ribbon(edge(bank, 3.43), 0.14, false);
   white.ribbon([[-65.2, 269.27], [-10, 269.16], [-3, 269.63]], 0.14, false);
   white.ribbon([[4.55, 270.96], [8.1, 271.37], [12.5, 271.57], [27.7, 271.57]], 0.14, false);
   white.ribbon([[35, 271.6], [74.7, 271.95]], 0.14, false);

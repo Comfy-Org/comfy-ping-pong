@@ -176,30 +176,41 @@ function grain(g, w, h, amplitude) {
   g.putImageData(pixels, 0, 0);
 }
 
-// Mowing passes and broad patches of warmer grass on the event lawn.
+// Short grass interspersed with warm, dry patches. Interpolate
+// wrapped samples so neither the large washes nor the fine tufts
+// leave a straight seam across the Green.
 let turf;
 export function greenTurf() {
-  turf ??= canvasMap(512, 512, (g, w, h) => {
-    g.fillStyle = '#8da462';
-    g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(55,85,41,0.09)';
-    for (let i = 0; i < 5; i++) g.fillRect(w * i / 5, 0, w / 10, h);
-    for (let i = 0; i < 98; i++) {
-      const x = (i * 167) % w, y = (i * i * 37 + 59 * i) % h;
-      const r = 28 + (i * 53) % 106;
-      for (const u of [x, x < w / 2 ? x + w : x - w]) {
-        for (const v of [y, y < h / 2 ? y + h : y - h]) {
-          if (u + r < 0 || v + r < 0 || u - r > w || v - r > h) continue;
-          const patch = g.createRadialGradient(u, v, 0, u, v, r);
-          patch.addColorStop(0, i % 3 ? 'rgba(208,181,100,0.11)' : 'rgba(57,96,49,0.11)');
-          patch.addColorStop(1, 'transparent');
-          g.fillStyle = patch;
-          g.fillRect(u - r, v - r, 2 * r, 2 * r);
+  turf ??= canvasMap(1024, 1024, (g, w, h) => {
+    let seed = 1971;
+    const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+    const field = new Float32Array(w * h);
+    for (const [n, strength] of [[4, 0.52], [8, 0.29], [32, 0.18], [128, 0.14], [512, 0.17]]) {
+      const samples = Float32Array.from({ length: n * n }, random);
+      const step = w / n;
+      for (let y = 0; y < h; y++) {
+        const row = Math.floor(y / step) * n, next = (row + n) % samples.length;
+        const v = (y % step) / step;
+        for (let x = 0; x < w; x++) {
+          const i = Math.floor(x / step), j = (i + 1) % n, u = (x % step) / step;
+          field[y * w + x] += strength * ((samples[row + i] * (1 - u) + samples[row + j] * u) * (1 - v)
+            + (samples[next + i] * (1 - u) + samples[next + j] * u) * v - 0.5);
         }
       }
     }
-    grain(g, w, h, 34);
+    const pixels = g.createImageData(w, h);
+    for (let i = 0; i < field.length; i++) {
+      const light = (random() - 0.5) * 48;
+      pixels.data[i * 4] = 145 + field[i] * 122 + light;
+      pixels.data[i * 4 + 1] = 170 + field[i] * 71 + light;
+      pixels.data[i * 4 + 2] = 85 + field[i] * 34 + light;
+      pixels.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(pixels, 0, 0);
   });
+  // A single field spans the lawn; keep the large patches from
+  // repeating between the two diagonal paths.
+  turf.repeat.setScalar(1 / 3);
   turf.wrapS = turf.wrapT = THREE.RepeatWrapping;
   return ground('#ffffff', { map: turf });
 }
