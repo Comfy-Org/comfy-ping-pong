@@ -45,6 +45,7 @@ import { westEdge } from './landmarks/WestEdge.js';
 import { northEdge } from './landmarks/NorthEdge.js';
 import { macArthurMemorial } from './landmarks/MacArthurMemorial.js';
 import { westWalks } from './props/WestWalks.js';
+import { northWalks } from './props/NorthWalks.js';
 import { academyId, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
@@ -361,6 +362,7 @@ export class Ground {
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
     kindredStreet(avenues, kerbs, roadway, mass);
     westWalks(plan, avenues, mass);
+    northWalks(plan, avenues, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows);
     granbyStreet(plan, avenues, kerbs, roadway, mass);
     const granby = granbyWalk(plan.roads, avenues, shadows);
