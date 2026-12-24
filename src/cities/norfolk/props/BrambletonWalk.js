@@ -40,7 +40,7 @@ function inletSites({ at, half, side, kerbs, turn }, place) {
 }
 
 export class AvenueSlabs extends Flat {
-  constructor(runs, margins = [], plates = []) {
+  constructor(runs, margins = [], plates = [], { corners = [], shadows } = {}) {
     super();
     this.uv = [];
     this.tones = [];
@@ -70,6 +70,12 @@ export class AvenueSlabs extends Flat {
       const cutB = endCut ?? (next ? Math.tan((turn - next.turn) / 2) : 0);
       const n = bayCount(length), step = length / n;
       const inner = half * (1 - 2 * BORDER);
+      // The Monticello and Saint Pauls returns on either side of Scope.
+      // Leave the straight driveway link and the crossing aprons flush.
+      if (corners.includes(run) && first[0] > -100 && last[0] < 120) {
+        this.cornerPaving(run, inner, cutA, cutB, !!prev?.kerbs, !!next?.kerbs, shadows);
+        continue;
+      }
       const point = (t, offset, u, v, tone = 1, y = 0) => {
         const cut = cutA * Math.max(0, 1 - t / step) + cutB * Math.max(0, 1 - (length - t) / step);
         const [x, z] = at(t + offset * cut, offset);
@@ -109,7 +115,7 @@ export class AvenueSlabs extends Flat {
           end -= 0.22;
         }
         if (kerbs) {
-          this.brambletonPanel(point, start, end, inner, i, valves.get(i));
+          this.brambletonPanel(point, start, end, inner, i, { valve: valves.get(i) });
           continue;
         }
         if (promenade) {
@@ -142,9 +148,9 @@ export class AvenueSlabs extends Flat {
 
   // Two files of nearly square flags between the brick headers. Keep a
   // full-length flag under each valve so no score runs through its seat.
-  brambletonPanel(point, start, end, inner, index, valve) {
+  brambletonPanel(point, start, end, inner, index, { valve, divisions = 2 }) {
     for (const side of [-1, 1]) {
-      const count = valve && valve[1] * side > 0 ? 1 : 2;
+      const count = valve && valve[1] * side > 0 ? 1 : divisions;
       const pitch = (end - start) / count;
       const left = side > 0 ? inner : 0, right = left - inner;
       for (let i = 0; i < count; i++) {
@@ -160,6 +166,58 @@ export class AvenueSlabs extends Flat {
       }
     }
     if (valve) this.socket(point, ...valve);
+  }
+
+  // Fan each row between the two mitres. The outer edge of the bend
+  // takes more bricks than the inner one, without stretching the bond.
+  cornerPaving({ at, length, half }, inner, cutA, cutB, startKey, endKey, shadows) {
+    const plan = (t, d) => at(t + d * (cutA + (cutB - cutA) * t / length), d);
+    const point = (t, d, u, v, tone = 1, y = 0) => {
+      const [x, z] = plan(t, d);
+      return [x, y, z, u, v, tone];
+    };
+    // Turn the transverse clay course into the granite edging where
+    // the bend meets a long walk. Keep every walking face at grade.
+    const a = startKey ? 0.36 : 0, b = length - (endKey ? 0.36 : 0);
+    if (startKey) this.keyedJoint(point, 0, inner);
+    if (endKey) this.keyedJoint(point, b, inner);
+    const flags = Math.max(1, Math.round((b - a) / 1.02));
+    this.brambletonPanel(point, a, b, inner, flags, { divisions: flags });
+
+    for (const side of [-1, 1]) {
+      const strip = inner + 0.074;
+      const stone = (from, to, width, light) => {
+        const l = side > 0 ? width : -inner, r = side > 0 ? inner : -width;
+        const outline = s => [[from + s, l - s], [to - s, l - s], [to - s, r + s], [from + s, r + s]];
+        const edge = (s, tone, y) => outline(s).map(([t, d]) =>
+          point(t, d, 0.5 + (t - (from + to) / 2) * 0.35, 0.5 + d - side * inner, tone, y));
+        this.bevel(edge(0, 0.2, -0.006), edge(0.008, light, 0));
+        // Centre the falloff on the recessed joint, not on the stone.
+        const seat = s => outline(s).map(([t, d]) => plan(t, d));
+        shadows.patch(0, STREET, 0, 0, [[seat(0.015), 0], [seat(0), 0.36], [seat(-0.035), 0]], 0.001);
+      };
+      if (startKey) stone(0, a, half, 0.75);
+      if (endKey) stone(b, length, half, 0.75);
+      for (let i = 0; i < flags; i++) {
+        stone(a + (b - a) * i / flags, a + (b - a) * (i + 1) / flags, strip, i % 2 ? 0.59 : 0.52);
+      }
+
+      const mid = side * (half + strip) / 2;
+      const [x, z] = plan(a, mid), [u, v] = plan(b, mid);
+      const count = Math.round(Math.hypot(u - x, v - z) / 0.105);
+      const pitch = (b - a) / count;
+      const l = side > 0 ? half : -strip, r = side > 0 ? strip : -half;
+      for (let i = 0; i < count; i++) {
+        // Sample just the clay in the texture. The cut sides provide
+        // the mortar line, including the tapered ends of the course.
+        const brick = (s, tone, y) => {
+          const corner = (j, k) => point(a + (i + j) * pitch + (1 - 2 * j) * s,
+            k ? r + s : l - s, (i + 0.08 + j * 0.84) / 20, (0.16 + k * 0.68) * BORDER, tone, y);
+          return [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+        };
+        this.bevel(brick(0, 0.31, -0.006), brick(0.005, 1, 0));
+      }
+    }
   }
 
   // Four flush, mitred stones meet the iron frame. Draw the dark bed

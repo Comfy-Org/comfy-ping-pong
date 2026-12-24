@@ -602,6 +602,18 @@ export function boulevards(plan, plaza) {
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
     if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v)) continue;
     const pts = [at(0, 0), at(length, 0)];
+    // On the north side of Brambleton the last crossing link starts
+    // on the offset Saint Pauls centreline, not midway across the lanes.
+    if (road.id === 1018874677 && pts[0][0] === road.pts.at(-2)[0]) {
+      const carriageway = roads.find(r => r.road.id === 1355600007).road;
+      const [edge] = boulevardSection(carriageway, pts[0][1]);
+      bars.stripes([pts[0], at(edge, 0)], road.width);
+      // Fan the flags from the angled brick border to a square sill.
+      const span = length - edge - 1.2;
+      landings.push({ width: road.width, length: span,
+        at: (t, d) => at(edge + (span - 0.56 * d) * (1 - t / span), -d) });
+      continue;
+    }
     // Bute and College Place are paved between the two carriageways.
     // Each of these middle links runs from one road centre to the other.
     if ((road.id === 392769143 && length > 10) || (road.id === 1312125744 && length > 11) ||
