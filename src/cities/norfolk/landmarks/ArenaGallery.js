@@ -118,7 +118,9 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
           [height - 0.52, 0.14, 0.98, 0, -0.18],
           [height, 0.16, 0.68, 0, -0.25],
         ]);
-        box(frames, a, -0.32, GALLERY - 0.62, 0.084, height - GALLERY + 0.1, 0.046);
+        // Narrow bronze caps stand off the deep paired jambs.
+        // Return them under the flared head at the top of the drum.
+        box(metal, a, -0.32, GALLERY - 0.62, 0.115, height - GALLERY + 0.1, 0.046);
       } else {
         box(fins, a, left, GALLERY, 0.058, height - GALLERY - 0.4, 0.22);
       }

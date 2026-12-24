@@ -5,7 +5,7 @@ import { Parts } from './parts.js';
 // Scale the section from Segal & Adriaenssens (2013), Table 2,
 // to the larger mapped bearing circle, preserving the edge slope.
 const RISE_PER_RADIUS = (29.7 - 12.6) / (99.5 / 2);
-const VENT = 4.83;
+const VENT = 5.48;
 
 // Revolve a spherical cap between two radii. Distribute the coating
 // uniformly along the slope, with a single continuous normal at the seam.
@@ -79,7 +79,7 @@ export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   collar([[-0.07, 0.86], [0.77, 0.73], [1, 0.82], [1, 0.94]]);
   sweep(edges, [[VENT + 0.92, curb + 0.82], [VENT + 1.06, curb + 0.86],
     [VENT + 1.06, curb + 0.96], [VENT + 0.9, curb + 0.99]], 96);
-  const lid = cap(VENT, 0.51, curb + 1.29, 0, 12, 96, [
+  const lid = cap(VENT, 0.34, curb + 1.29, 0, 12, 96, [
     [VENT + 1.04, curb + 0.95], [VENT + 0.97, curb + 1.08],
     [VENT + 0.76, curb + 1.18], [VENT + 0.37, curb + 1.25],
   ]);

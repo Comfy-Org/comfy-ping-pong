@@ -12,7 +12,7 @@ const BUTTRESSES = 24;
 // the mapped gallery radius and the existing plaza datum.
 const RIM_Y = 14.56;
 const FOOT_R = 67;
-const SOFFIT = 13.24;
+const SOFFIT = 13.51;
 
 /** The middle of a ring of points, and how far out they are. */
 function circle(ring) {
@@ -83,8 +83,8 @@ export function buildScopeArena(footprint, shadows) {
   group.name = 'Scope Arena';
   // The glass follows the mapped drum. The bearing line is just
   // outside it and the folded lip projects beyond the head of each V.
-  const seatR = R + 1.78;
-  const springR = R + 2.22;
+  const seatR = R + 2.48;
+  const springR = R + 2.54;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
@@ -107,12 +107,12 @@ export function buildScopeArena(footprint, shadows) {
   // Back the panel joints with a continuous shadow. Leave the
   // outer face clear of the metal coping down to the lower drip.
   sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.46, SOFFIT + 0.04],
-    [R + 2.49, SOFFIT + 0.28], [R + 3.18, RIM_Y]]);
-  sweep(edges, [[R + 3.36, RIM_Y], [R + 3.57, RIM_Y + 0.025],
-    [R + 3.57, RIM_Y + 0.105], [R + 3.26, RIM_Y + 0.105], [R + 3.21, RIM_Y]]);
+    [R + 2.87, SOFFIT + 0.21], [R + 3.52, RIM_Y]]);
+  sweep(edges, [[R + 3.69, RIM_Y], [R + 3.9, RIM_Y + 0.025],
+    [R + 3.9, RIM_Y + 0.105], [R + 3.59, RIM_Y + 0.105], [R + 3.54, RIM_Y]]);
   // Return the coping into a shallow trough. Both the concrete and
   // the folded metal finish under the rolled edge of the coating.
-  sweep(trim, [[R + 3.3, RIM_Y + 0.04], [R + 3.14, RIM_Y - 0.18],
+  sweep(trim, [[R + 3.63, RIM_Y + 0.04], [R + 3.47, RIM_Y - 0.18],
     [springR + 0.62, RIM_Y - 0.18], [springR + 0.41, RIM_Y - 0.13]]);
   const width = 2 * R * Math.sin(step / 2);
 
@@ -152,8 +152,8 @@ export function buildScopeArena(footprint, shadows) {
       const yaw = Math.PI / 2 - seat;
       solid.add(panel.clone(), cx, 0, cz, yaw);
       // A tilted round floodlight above each bearing.
-      trim.box(0.12, 0.28, 0.13, ...around(R + 3.33, seat, RIM_Y + 0.1), yaw);
-      trim.add(lamp.clone(), ...around(R + 3.29, seat, RIM_Y + 0.45), yaw);
+      trim.box(0.12, 0.28, 0.13, ...around(R + 3.66, seat, RIM_Y + 0.1), yaw);
+      trim.add(lamp.clone(), ...around(R + 3.62, seat, RIM_Y + 0.45), yaw);
     }
     const rx = 1.48 * Math.abs(Math.cos(turn)) + 2.62 * Math.abs(Math.sin(turn));
     const rz = 1.48 * Math.abs(Math.sin(turn)) + 2.62 * Math.abs(Math.cos(turn));

@@ -519,7 +519,7 @@ export function domeSkin() {
           const coat = g.createRadialGradient(0, 0, 0.26, 0, 0, 1);
           coat.addColorStop(0, tint);
           coat.addColorStop(1, tint + '00');
-          g.globalAlpha = 0.124 * Math.abs(level);
+          g.globalAlpha = 0.08 * Math.abs(level);
           g.fillStyle = coat;
           g.fillRect(-1, -1, 2, 2);
           g.restore();
@@ -569,7 +569,7 @@ export function domeSkin() {
         band.addColorStop(1, tint + '00');
         g.fillStyle = band;
         for (let j = 0; j < 9; j++) {
-          g.globalAlpha = 0.065 * Math.abs(drift) * (0.66 + 0.34 * Math.cos(phase + j));
+          g.globalAlpha = 0.087 * Math.abs(drift) * (0.66 + 0.34 * Math.cos(phase + j));
           g.fillRect(u - pitch / 2, h * j / 9, pitch, h / 9);
         }
       }
@@ -583,7 +583,7 @@ export function domeSkin() {
           const level = Math.cos(phase * 3.1) * Math.sin(phase * 0.86);
           const width = w / n * (0.82 + 0.15 * Math.sin(phase));
           const x = w / n * (i + 0.5 + 0.12 * Math.cos(phase));
-          const half = 13 + 5 * Math.sin(phase * 1.4);
+          const half = 9 + 4 * Math.sin(phase * 1.4);
           const pass = g.createLinearGradient(0, y - half, 0, y + half);
           const tint = level > 0 ? '#ffefd5' : '#695b51';
           pass.addColorStop(0, tint + '00');
@@ -591,8 +591,24 @@ export function domeSkin() {
           pass.addColorStop(0.84, tint);
           pass.addColorStop(1, tint + '00');
           g.fillStyle = pass;
-          g.globalAlpha = (level > 0 ? 0.145 : 0.078) * Math.abs(level);
+          g.globalAlpha = (level > 0 ? 0.19 : 0.103) * Math.abs(level);
           g.fillRect(x - width / 2, y - half, width, half * 2);
+        }
+      }
+      // Fan the coating up from the bearings. A pair of narrow
+      // overlaps brackets each broad run at the lower shoulder.
+      for (let i = 0; i <= lanes; i++) {
+        const x = i * pitch;
+        const y = h * (0.43 + 0.12 * Math.cos((i % lanes) * 2.17));
+        for (const side of [-1, 1]) {
+          const overlap = g.createLinearGradient(0, y, 0, h);
+          const tint = side > 0 ? '#fff3df' : '#695b51';
+          overlap.addColorStop(0, tint + '00');
+          overlap.addColorStop(0.52, tint);
+          overlap.addColorStop(1, tint + '88');
+          g.globalAlpha = 0.103;
+          g.fillStyle = overlap;
+          g.fillRect(x, y, side * 2.3, h - y);
         }
       }
       // Follow the circumference with uneven overlaps in the roof
@@ -820,7 +836,8 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         float width = mix(fork.x, fork.z, h) - forkWaist * h * (1.0 - h);
         float edge = abs(offset - mix(fork.x, fork.y, h)) - width;
         // Continue the reflection over the splayed base below the pin.
-        edge -= 0.78 * clamp(1.0 - hit.y / cone.x, 0.0, 1.0);
+        float shoe = clamp(1.0 - hit.y / cone.x, 0.0, 1.0);
+        edge -= 0.78 * shoe;
         float blur = clamp(fwidth(edge), 0.04, 0.32);
         float mask = 1.0 - smoothstep(-blur, blur, edge);
         mask *= smoothstep(0.0, 0.12, hit.y) * step(hit.y, cone.y) * step(0.0, det);
@@ -832,20 +849,20 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         float gallery = smoothstep(3.4, 4.0, origin.y);
         // One continuous smoked surface across the high rail. The
         // lower tier stays clear enough to see the stairs behind it.
-        float mirror = mix(0.23, 0.44, sky) + 0.42 * grazing + gallery * 0.12;
-        vec3 bronze = mix(vec3(0.96, 0.73, 0.55), vec3(0.77, 0.82, 0.91), sky);
+        float mirror = mix(0.29, 0.56, sky) + 0.28 * grazing + gallery * 0.14;
+        vec3 bronze = mix(vec3(0.96, 0.78, 0.59), vec3(0.84, 0.87, 0.91), sky);
         outgoingLight *= bronze * mirror;
-        diffuseColor.a = mix(0.56, 0.87, gallery) + 0.12 * grazing;
+        diffuseColor.a = mix(0.53, 0.79, gallery) + 0.16 * grazing;
         // A dark rear plane and a narrow lit return follow the taper
         // of each reflected blade all the way down to the bearing.
         vec3 underside = vec3(0.013, 0.012, 0.015) * (1.0 - 0.48 * h);
-        float reveal = smoothstep(-0.36, -0.08, edge);
-        underside += vec3(0.046, 0.038, 0.027) * reveal * (1.0 - h);
+        float reveal = smoothstep(-min(0.44, width * 0.73), -0.065, edge);
+        underside += vec3(0.046, 0.038, 0.027) * reveal * (1.0 - h) * (1.0 - 0.64 * shoe);
         outgoingLight = mix(outgoingLight, underside, (0.85 + 0.13 * grazing) * mask);
         // The projecting soffit blocks the sky in the heads of the panes.
         float ceiling = (cone.y - origin.y) / max(ray.y, 0.001);
         float eave = length(origin.xz + ray.xz * ceiling);
-        outgoingLight *= 0.32 + 0.68 * smoothstep(cone.z + 2.03, cone.z + 2.72, eave);
+        outgoingLight *= 0.32 + 0.68 * smoothstep(cone.z + 1.42, cone.z + 2.08, eave);
       #endif
     `);
   };

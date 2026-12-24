@@ -366,7 +366,8 @@ export class Ground {
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
     rotundaApproach(plan, avenues, roadway, kerbs, mass);
-    brambletonStreet(plan.roads, avenues, kerbs, roadway, mass);
+    const turf = new Flat(), shrubs = new Parts();
+    brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
     kindredStreet(avenues, kerbs, roadway, mass);
     const west = westWalks(plan, avenues, mass);
     northWalks(plan, avenues, mass);
@@ -383,7 +384,6 @@ export class Ground {
     this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92);
     this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE);
     this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
-    const turf = new Flat(), shrubs = new Parts();
     arenaGardens(turf, shrubs, mass, shadows, STREET);
     const mosaic = hotelTerrace(avenues.walks, terrace, shrubs, shadows, STREET);
     garagePlanting(shrubs);

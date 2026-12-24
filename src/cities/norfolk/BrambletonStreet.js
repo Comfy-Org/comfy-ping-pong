@@ -1163,6 +1163,53 @@ function avenueCorners(roads, kerbs, asphalt) {
 
 // Low clipped groups sit entirely on the planted strip. Leave the
 // noses clear for crossing sight lines and the longer views down the bend.
+// The two carriageways diverge slightly in front of Scope. Wrap
+// both ends of the divider with asphalt right up to the rounded
+// kerb, and keep the channel inside the yellow edge lines.
+function arenaDivider(left, right, asphalt, walks, mass, { shrubs, shadows, street }) {
+  for (const end of [false, true]) {
+    const nose = line => end ? line.slice(-7) : line.slice(0, 7).reverse();
+    const a = nose(left), b = nose(right);
+    const [x, z] = a.at(-1);
+    for (const [arc, side] of [[a, -1], [b, 1]]) {
+      asphalt.shape([...arc, [x, z + side * 2.6], [arc[0][0], arc[0][1] + side * 2.6]]);
+    }
+    // Sawn concrete caps stop short of the crossing on both sides.
+    const bank = line => end ? line.slice(-9) : line.slice(0, 9).reverse();
+    walks.shape([...bank(left), ...bank(right).slice(0, -1).reverse()]);
+  }
+
+  for (const [line, side] of [[left, -1], [right, 1]]) {
+    // Two planes fall towards the gutter invert. Each pour follows
+    // the same station on the boundary of the grass and the road.
+    for (let i = 6; i < line.length - 7; i++) {
+      const [x, z] = line[i], [u, v] = line[i + 1];
+      const at = (t, d) => [x + (u - x) * t, z + (v - z) * t + side * d];
+      const slab = (a, b) => {
+        const ring = [at(0.003, a), at(0.997, a), at(0.997, b), at(0.003, b)];
+        return side > 0 ? ring : ring.reverse();
+      };
+      mass.loft(slab(0.11, 0.36), slab(0.11, 0.34), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
+      mass.loft(slab(0.11, 0.28), slab(0.11, 0.15), 0.012, 0.065, FRONTAGE.cornice, { cap: true });
+    }
+  }
+
+  // Keep the planting centred in the existing groups, low enough
+  // to see the feet of the forks from the opposite carriageway.
+  const centre = n => (left[n][1] + right[n][1]) / 2;
+  for (let i = 11; i < left.length - 10; i += 16) {
+    for (let j = -4; j <= 4; j++) {
+      const k = i + Math.floor(j / 2), t = j % 2 ? 0.5 : 0;
+      const x = left[k][0] + t * (left[k + 1][0] - left[k][0]);
+      const z = centre(k) + t * (centre(k + 1) - centre(k)) + 0.23 * Math.cos(j * 2.6);
+      const h = 0.43 - 0.042 * Math.abs(j);
+      const crown = new IcosahedronGeometry(1, 1).rotateY(i + j).scale(0.87, h, 0.71);
+      shrubs.add(crown, x, street + h * 0.68, z);
+      shadows.pad(x, street, z, 1.18, 0.96, 0.24, 0.49, 0.52);
+    }
+  }
+}
+
 function medianBeds(mass, left, right) {
   const shade = planting().color, leaves = hedge().color;
   for (let i = 11; i < left.length - 10; i += 16) {
@@ -1236,7 +1283,7 @@ function treeVerge({ grass, brick, brambleton: { narrow } }, kerbs, mass) {
   });
 }
 
-export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
+export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) {
   const { grass, walks, brick } = avenues;
   scopeCorner(roads, avenues, kerbs, asphalt, mass);
   buteCourt(roads, avenues, kerbs, asphalt, mass);
@@ -1288,12 +1335,13 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
   // as well as the mouth of Posey Lane on East Brambleton.
   const islands = [[-347, -221], [-190, -123], [-86, 57], [104, 274], [288, 420]];
   for (const [from, to] of islands) {
+    const scope = from === -86;
     const [left, right] = medianIsland(from, to, (x, scale) => {
       const edges = runs.filter((r) => x >= r.start && x < r.end).map((r) => r.edge(x));
       if (edges.length !== 2) return;
       const mid = (edges[0] + edges[1]) / 2, half = Math.abs(edges[1] - edges[0]) * scale / 2;
       return [[x, mid - half], [x, mid + half]];
-    }, grass, kerbs, mass);
+    }, scope ? gardens.turf : grass, kerbs, mass);
     // At Posey the lane between carriageways is narrower than the
     // median break. Fill the shoulders right up to both rounded tips.
     if (to === 274 || from === 288) {
@@ -1307,7 +1355,8 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass) {
       }
     }
     if (from < 0) {
-      medianBeds(mass, left, right);
+      if (scope) arenaDivider(left, right, asphalt, walks, mass, gardens);
+      else medianBeds(mass, left, right);
       // Join the two asphalt ribbons at the flat crossing apron. End
       // each pour at the nose so it cannot cover the planted interior.
       for (const [x, z] of [left[0], left.at(-1)]) {
