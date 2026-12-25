@@ -262,7 +262,7 @@ export function eastCorner(mass, bricks, { glass, decks }, ring, shadows) {
 
 export function addEastBrambleton(mass, b, bricks, surfaces) {
   if (b.id === 407247331) murrayCenter(mass, bricks, b.ring, surfaces);
-  else if (b.id === 407246527) firstBaptist(mass, bricks, b.ring);
+  else if (b.id === 407246527) firstBaptist(mass, bricks, b.ring, surfaces);
   else if (b.id === 407246552) poseyOffices(mass, bricks, b, surfaces);
   else if (halls.has(b.id)) tulipHall(mass, bricks, b, halls.get(b.id));
   else if (b.id === 407246542) poseyShop(mass, bricks, b.ring, surfaces);

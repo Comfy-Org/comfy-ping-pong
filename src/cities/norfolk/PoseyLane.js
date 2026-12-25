@@ -25,11 +25,64 @@ function junction(road, kerbs, mass, borders, center, arms, raised = []) {
   });
 }
 
-export function poseyCourts(plan, { downtown, borders, walks }, kerbs, road, mass, turf, shrubs, shadows, street) {
+// Follow the public walk from the two crossing ramps on Saint Pauls
+// to the Bute arcade. Stop the verges and stone lips at both drives.
+function buteWalk(bute, path, { downtown, borders, walks, brick, saintPauls }, road, mass, turf) {
+  const corner = path(400696230);
+  const church = path(400696243);
+  const turn = saintPauls.runs.find(r => Math.hypot(...r.at(0, 0).map((v, i) => v - corner[7][i])) < 0.01);
+  const start = turn.at(turn.length, 0);
+  panels(downtown, [start, ...corner.slice(0, 6).reverse(), ...church.slice(1)], 2.4);
+  const west = edgeFrame(bute[2], bute[3]);
+  const east = edgeFrame(bute[6], bute[7]);
+  const exit = edgeFrame(bute[3], bute[4]);
+  // Use the same tangent for the edge of the asphalt and the granite.
+  // The return ends before it can cross the concrete through walk.
+  const join = (axis, t, sign) => {
+    const radius = 2.2;
+    const bend = Array.from({ length: 11 }, (_, i) => {
+      const a = i * Math.PI / 20;
+      return axis.point(t + sign * radius * Math.sin(a), 3.75 + radius * (1 - Math.cos(a)));
+    });
+    road.shape([axis.point(t, 3.7), axis.point(t + sign * 4, 3.7),
+      axis.point(t + sign * 4, 6.1), ...bend.slice().reverse()]);
+    return sign > 0 ? bend : bend.reverse();
+  };
+  const first = [west.point(1.2, 3.75), ...join(west, west.length - 5.4, 1)];
+  const second = [...join(exit, 5.35, -1), exit.point(exit.length, 3.75),
+    edgeFrame(bute[5], bute[6]).point(0, 3.75), east.point(0, 3.75), ...join(east, east.length - 5.5, 1)];
+  for (const line of [first, second]) banks(mass, borders, line, 0, [1]);
+  // Two narrow lawn strips lie between the parking entrance and the
+  // crosswalks. The brick surface continues under the dropped ends.
+  brick.shape([[151, -14], [159, -18], [191, -38.25], [197, -30],
+    [159, -6], [155, -6]]);
+  turf.shape([west.point(2, 4.36), west.point(west.length - 6.1, 4.36),
+    west.point(west.length - 7.4, 7.1), west.point(3.4, 7.1)]);
+  brick.shape([[199, -40.3], [218, -49.7], [247, -57.18], [249, -49.7], [203, -30]]);
+  turf.shape([exit.point(6.1, 4.36), exit.point(exit.length, 4.36), [212.1, -42.08],
+    east.point(0, 4.36), east.point(east.length - 6.2, 4.36), east.point(east.length - 7, 5.52),
+    east.point(0, 6.62), [211.2, -44.05], exit.point(7.1, 7.14)]);
+
+  // Bring a strip of flags round the west wall to the rear wing.
+  // The forecourt is flush all the way from the side aisle to Bute.
+  const [a, b] = church.slice(1);
+  const entry = edgeFrame(a, b);
+  const aisle = [[208.88, -80.25], [213.06, -67.65], [220.67, -69.62], entry.point(6.99, 1.2)];
+  brick.shape([[208.03, -81.14], [215.37, -82.96], [221.14, -85.44], [227.1, -54.48],
+    [246.9, -58.38], [247.26, -54.83], a, [212, -68]]);
+  walks.ribbon(aisle, 2.16);
+  panels(downtown, aisle, 2.16);
+  const l = entry.length * 0.56;
+  walks.shape([entry.point(l - 5, 1.18), entry.point(l + 5, 1.18), [242.22, -56.67], [231.6, -54.09]]);
+}
+
+export function poseyCourts(plan, avenues, kerbs, road, mass, turf, shrubs, shadows, street) {
+  const { downtown, borders, walks } = avenues;
   const path = id => plan.paths.find(p => p.id === id).pts;
   const route = id => plan.roads.find(r => r.id === id).pts;
   const bute = route(20599141), lane = route(776894240), court = route(776894241);
   const wood = route(20608391);
+  buteWalk(bute, path, avenues, road, mass, turf);
   const verge = (pts, width, sides) => banks(mass, borders, pts, width, sides);
 
   junction(road, kerbs, mass, borders, lane[0], [
