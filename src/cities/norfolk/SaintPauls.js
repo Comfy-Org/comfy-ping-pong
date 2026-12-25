@@ -1,4 +1,5 @@
 import { edgeFrame } from './landmarks/Frontage.js';
+import { banks, panels } from './props/WalkRuns.js';
 import { inletPanels } from './props/BoulevardWalk.js';
 import { STREET } from './landmarks/Podium.js';
 import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js';
@@ -138,7 +139,7 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
 // The apartment walk bends around both ends of the block. The
 // northbound gutter follows the tapered lane through to Wood Street.
 // Leave the two diagonal crossings and the clubhouse ramp at grade.
-function apartmentWalk(bank, { brick, walks, grass, saintPauls }, kerbs, mass, shadows) {
+function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtown }, kerbs, mass, shadows) {
   const run = bank.filter(at => {
     const [, z] = at(0.15);
     return z > 20 && z < 59;
@@ -146,15 +147,36 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls }, kerbs, mass, s
   sidewalkKerb(run.map(at => at(0.15)), kerbs, mass, shadows, 0.16, 0.68, inletPanels(run));
   saintPauls.margins.push({ bank: run, start: 0.29, end: 2.15 });
 
+  // Join the narrow lane to the full-width turn. The lane offset
+  // resets at the road split, so ease the lip across that joint.
+  const end = run[0](0.15);
+  const lip = [end, bank[1](0.15), bank[0](0.15), [196.13, 63.33],
+    [197.24, 64.91], [198.35, 66.49], [199.46, 68.07], [200.32, 69.27]];
+  sidewalkKerb(lip, kerbs, mass, shadows);
+  banks(mass, borders, lip, 0.32, [1], false);
+  walks.shape([...lip, [202.2, 67.76], [196.9, 59.18], run[0](2.15)]);
+
   // South edge of Bute and north edge of Wood. Roll the kerb back
   // from the narrow part of the sidewalk beside the eastern porches.
   const bute = [[164.5, -3.14], [189.2, -19.0], [201.4, -26.99], [209.96, -31.65],
     [215.38, -34.59], [223.8, -38.44], [230.4, -40.49], [240.2, -43.26], [253.4, -47.0]];
-  const wood = [[213.6, 67.4], [227.4, 55.2], [238.55, 45.71], [246.99, 39.45],
+  const wood = [[209.96, 70.87], [210.83, 69.72], [212.32, 68.46], [213.6, 67.4], [227.4, 55.2], [238.55, 45.71], [246.99, 39.45],
     [253.08, 36.13], [258.76, 33.35], [264.8, 31.18]];
   for (const edge of [bute, wood]) {
-    curb(edge, kerbs, mass);
     const sign = edge === bute ? 1 : -1;
+    if (edge === bute) curb(edge, kerbs, mass);
+    else {
+      // Follow the north gutter towards the Wood crossing. The raised
+      // run ends outside the tactile landing, with a flush turn beyond.
+      const stones = [edge[0]];
+      for (let i = 1; i < edge.length; i++) {
+        const { point, length } = edgeFrame(edge[i - 1], edge[i]);
+        const n = Math.ceil(length / 2.1);
+        for (let j = 1; j <= n; j++) stones.push(point(length * j / n));
+      }
+      sidewalkKerb(stones, kerbs, mass, shadows);
+      banks(mass, borders, edge, 0.32, [1], false);
+    }
     walks.shape([...edge.map(([x, z]) => [x, z + sign * 0.16]),
       ...edge.map(([x, z]) => [x, z + sign * 2.68]).reverse()]);
   }
@@ -172,10 +194,16 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls }, kerbs, mass, s
     [200.28, 63.36], [169.92, 19.31]]);
   grass.shape([[205.28, 56.7], [219, 45], [249, 24.8], [257, 28.6],
     [242.57, 38.6], [221.2, 55.4], [208.9, 65.08], [205.63, 65.71]]);
-  walks.ribbon([[183.34, 40.45], [187.1, 37.8]], 2.26, false);
-  walks.ribbon([[170.99, 22.89], [174.75, 20.24]], 2.26, false);
-  walks.shape([[199.53, 67.53], [200.9, 63.9], [201.18, 55.28], [206.7, 56.29],
-    [205.35, 64.7], [206.21, 68.34]]);
+  // Bring the two porch walks up to the inner edge of the through
+  // panels. Their final flags sit between the white porch supports.
+  for (const [a, b] of [[[183.34, 40.45], [187.1, 37.8]], [[170.99, 22.89], [174.75, 20.24]]]) {
+    const { point, length } = edgeFrame(a, b);
+    const path = [point(1.2), point(length + 0.35)];
+    walks.ribbon([a, path[1]], 2.26, false);
+    panels(downtown, path, 2.26);
+  }
+  walks.shape([[201.98, 65.29], [202.04, 55.43], [205.75, 56.13],
+    [205.04, 64.65], [206.21, 68.34]]);
 }
 
 export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt) {

@@ -40,6 +40,83 @@ function opening(glass, { panel, point, band }, x, w, y, h, panes, seed, out = 0
   if (y > 0.15) band(l - 0.09, r + 0.09, y - 0.105, y, out + 0.124, cornice, out);
 }
 
+// The boulevard row is straight on the map. Pull the red brick back
+// between the two stacked porches and the wider buff centre bays. Keep
+// both entrances on the mapped wall, opposite their short garden paths.
+function boulevardRow(mass, bricks, glass, decks, { ring, top }) {
+  const { point, length } = edgeFrame(ring[19], ring[0]);
+  const centre = length / 2;
+  const bays = [[0, 1.1], [4.37, 8.49], [centre - 3.92, centre + 3.92],
+    [25.84, 29.96], [length - 1.1, length]];
+  const front = [];
+  for (const [a, b] of bays) {
+    if (a) front.push(point(a, -0.72));
+    front.push(point(a), point(b));
+    if (b < length) front.push(point(b, -0.72));
+  }
+  const outline = [...ring.slice(0, 19), ...front.slice(0, -1)];
+  roofSheets(decks, outline, top - 0.46, 19);
+  mass.block(outline, { top: top - 0.51, tone: masonry[2], roof: roofs[1] });
+  around(mass, front, (f, i) => {
+    if (i === front.length - 1) return;
+    const { length: w, point, band } = f;
+    const door = i === 4 || i === 12, gold = i >= 7 && i <= 9;
+    const tone = gold ? masonry[3] : masonry[0];
+    const x = w / 2;
+    band(0, w, top - 0.56, top - 0.13, 0.009, tone, -0.32);
+    brickFace(bricks, point(0), point(w), top - 0.13, tone, 0, { scale: 0.98 });
+    band(0, w, 0, 0.49, 0.055, masonry[2], -0.05);
+    band(0, w, top - 0.77, top - 0.6, 0.084, gold ? masonry[1] : masonry[3], -0.06);
+    band(-0.035, w + 0.035, top - 0.13, top, 0.105, cornice, -0.32);
+    if (w < 2) return;
+    if (door || gold) {
+      crown(mass, f, x, x, top, tone, door, bricks);
+      for (const l of [0, w - 0.33]) {
+        band(l, l + 0.33, 0.49, top - 0.77, 0.098, tone);
+        brickFace(bricks, point(l, 0.098), point(l + 0.33, 0.098), top - 0.77, tone, 0.49,
+          { scale: 0.98, rise: 0.49 });
+      }
+    }
+    for (let k = 0; k < 3; k++) {
+      const y = k * pitch;
+      if (door) {
+        opening(glass, f, x, 1.94, y + 0.06, 2.59, 2, i + k);
+        if (k) porch(f, x, 2.94, y + 0.06, true);
+        continue;
+      }
+      // Tall upper lights behind shallow white guards on the end bays.
+      const guard = k && (i === 2 || i === 14);
+      for (const u of gold ? [x / 2, 1.5 * x] : [x]) {
+        opening(glass, f, u, guard ? 2.03 : 2.57, y + (guard ? 0.2 : 0.83),
+          guard ? 2.45 : 1.82, guard ? 2 : 3, i + k);
+      }
+      if (guard) {
+        for (const h of [0.16, 1.05]) band(x - 1.14, x + 1.14, y + h, y + h + 0.07, 0.32, lintel, 0.22);
+        for (let j = -7; j <= 7; j++) {
+          const u = x + j * 0.155;
+          band(u - 0.022, u + 0.022, y + 0.2, y + 1.06, 0.29, lintel, 0.24);
+        }
+        for (const u of [x - 1.1, x + 1.1]) band(u - 0.04, u + 0.04, y + 0.16, y + 1.12, 0.32, lintel);
+      }
+    }
+  });
+}
+
+// Thin suspended metal trays wrap the chamfer. Keep the diagonal
+// tie rods entirely above the clear height of the entrance.
+function awning(mass, { length: w, band, rect }, front) {
+  const reach = front ? 2.16 : 1.53, bays = front ? 1 : 4;
+  band(0.38, w - 0.38, 3.65, 3.76, reach, slate);
+  band(0.36, w - 0.36, 3.64, 3.84, reach + 0.03, silver, reach - 0.1);
+  for (let i = 0; i <= bays * 4; i++) {
+    const x = 0.46 + (w - 0.92) * i / (bays * 4);
+    band(x - 0.043, x + 0.043, 3.56, 3.66, reach, silver);
+    if (i % 4) continue;
+    const section = d => rect(x - 0.027, x + 0.027, d + 0.05, d - 0.05);
+    mass.loft(section(reach - 0.18), section(0.06), 3.76, 4.79, silver, { cap: true });
+  }
+}
+
 // The chamfer belongs to the low community building. Its two long
 // canopies stop at the taller wings on either side of the glazed entry.
 function clubhouse(mass, bricks, glass, { ring, top }) {
@@ -53,7 +130,14 @@ function clubhouse(mass, bricks, glass, { ring, top }) {
     if (w < 3) return;
     const front = i === 5, count = Math.max(1, Math.round(w / 3.82)), dx = w / count;
     if (front) {
-      opening(glass, f, w / 2, 3.88, 0.04, 3.49, 4, i, 0.04);
+      // A double door set between fixed sidelights and a single transom.
+      const x = w / 2;
+      for (const [u, width] of [[x - 1.48, 0.98], [x, 1.98], [x + 1.48, 0.98]]) {
+        opening(glass, f, u, width, 0.02, 2.64, width > 1 ? 2 : 1, i, 0.04);
+      }
+      opening(glass, f, x, 3.94, 2.66, 0.84, 4, i, 0.04);
+      band(x - 0.99, x + 0.99, 0, 0.18, 0.145, silver);
+      for (const u of [x - 0.96, x, x + 0.96]) band(u - 0.052, u + 0.052, 0, 2.66, 0.15, silver);
       opening(glass, f, w / 2, 3.88, 5.02, 0.99, 8, i, 0.04);
     } else {
       for (let j = 0; j < count; j++) {
@@ -63,9 +147,9 @@ function clubhouse(mass, bricks, glass, { ring, top }) {
       }
     }
     if (i < 4) return;
-    const reach = front ? 2.16 : 1.53;
-    band(0.38, w - 0.38, 3.62, 3.77, reach, slate);
-    band(0.36, w - 0.36, 3.77, 3.87, reach + 0.03, silver);
+    awning(mass, f, front);
+    band(0, w, top - 0.49, top - 0.37, 0.088, masonry[2]);
+    if (!front) band(0, w, 0, 0.57, 0.09, masonry[2]);
     for (const side of [0, w - 0.51]) {
       for (let j = 0; j < 11; j++) band(side, side + 0.51, 0.42 + j * 0.57, 0.67 + j * 0.57, 0.089, masonry[3]);
     }
@@ -113,23 +197,25 @@ function porch({ band, panel }, x, w, y, supported) {
 // off Bute and Wood. Keep the walks level right through the porches.
 const doors = {
   893883326: { 9: [2.1], 13: [2.24], 17: [2.4], 19: [8.4], 21: [3.1] },
-  893883327: { 19: [6.43, 27.9] },
+  893883327: {},
   893883328: { 25: [2.9, 10.6], 27: [6.6, 17.32] },
 };
 
 export function stPaulsApartments(mass, bricks, glass, b, decks) {
   const { ring, id, top } = b;
   const axis = id === 893883329 ? 6 : id === 893883328 ? 27 : 19;
-  roofSheets(decks, ring, top - (id === 893883329 ? 0.31 : 0.46), axis);
+  if (id === 893883327) boulevardRow(mass, bricks, glass, decks, b);
+  else roofSheets(decks, ring, top - (id === 893883329 ? 0.31 : 0.46), axis);
   if (id === 893883329) return clubhouse(mass, bricks, glass, b);
-  mass.block(ring, { top: top - 0.51, tone: masonry[2], roof: roofs[1] });
+  if (id !== 893883327) mass.block(ring, { top: top - 0.51, tone: masonry[2], roof: roofs[1] });
   around(mass, ring, (f, i) => {
     const { length: w, band, point } = f;
     const shared = (id === 893883327 && i === 17) || (id === 893883328 && i === 1);
     const boulevard = id === 893883327 && i === 19;
-    if (i === axis) {
-      serviceBank(f, w / 2, top - 0.46);
-      if (boulevard) serviceBank(f, 6.43, top - 0.46);
+    if (i === axis) serviceBank(f, w / 2, top - 0.46);
+    if (boulevard) {
+      serviceBank(f, 6.43, top - 0.46);
+      return;
     }
     const entries = doors[id][i] || [];
     const buff = (id === 893883326 && [13, 19, 33].includes(i)) || (id === 893883328 && i === 25);
@@ -149,24 +235,22 @@ export function stPaulsApartments(mass, bricks, glass, b, decks) {
       const lo = left === undefined ? j * dx : left + dx * 0.46;
       const hi = right === undefined ? (j + 1) * dx : right - dx * 0.46;
       const x = door ?? (lo + hi) / 2;
-      const bay = boulevard && (j === 3 || j === 4);
-      const accent = door !== undefined || bay;
+      const accent = door !== undefined;
       const half = Math.min(door ? dx * 0.445 : (hi - lo) * 0.49, x - 0.03, w - x - 0.03);
       const depth = accent ? 0.11 : 0.02;
       if (accent) {
-        const tone = bay || i === 17 ? masonry[1] : wall;
+        const tone = i === 17 ? masonry[1] : wall;
         band(x - half, x + half, 0, top - 0.13, depth, tone);
         brickFace(bricks, point(x - half, depth), point(x + half, depth), top - 0.13, tone, 0, { scale: 0.98 });
         crown(mass, f, x, half, top, tone, !!door && half > 1.36);
         band(x - half, x + half, top - 0.73, top - 0.58, depth + 0.061, precast, depth);
       }
       const width = Math.min(door ? 1.74 : 2.62, half * 1.47);
-      if (bay) band(x - width / 2 - 0.09, x + width / 2 + 0.09, 0.64, top - 1.06, 0.145, lintel);
       for (let k = 0; k < 3; k++) {
         const y = k * pitch;
         opening(glass, f, x, width, y + (door ? 0.11 : 0.86), door ? 2.52 : 1.77,
-          door || width < 2.3 ? 2 : 3, i + j + k, bay ? 0.148 : depth);
-        if (door && k) porch(f, x, Math.min(2.6, half * 1.8), y + 0.11, boulevard || k > 1);
+          door || width < 2.3 ? 2 : 3, i + j + k, depth);
+        if (door && k) porch(f, x, Math.min(2.6, half * 1.8), y + 0.11, k > 1);
       }
     }
   });

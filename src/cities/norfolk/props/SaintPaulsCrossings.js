@@ -21,7 +21,7 @@ const sillFront = -0.208, sillHalf = 1.58;
 // Two ramps share each of the tight corners flanking the south
 // boulevard crossing. Both run from the kerb towards the shared joint.
 // Order them with the left edge of a facing the right edge of b.
-function joinRamps(a, b, roadway, mass, shadows) {
+function joinRamps(a, b, roadway, mass, shadows, clearance = 2.5) {
   if (!a || !b) return;
   const [x, z] = a.at(0, 0), [u, v] = b.at(0, 0);
   const angle = b.turn - a.turn;
@@ -37,7 +37,7 @@ function joinRamps(a, b, roadway, mass, shadows) {
   const edge = sillHalf;
   const pivot = a.at(a.length + edge * a.endCut, edge);
   const left = a.at(sillFront, edge), right = b.at(sillFront, -edge);
-  roadway.shape([a.at(0, edge), a.at(-2.5, edge), b.at(-2.5, -edge), b.at(0, -edge)]);
+  roadway.shape([a.at(0, edge), a.at(-clearance, edge), b.at(-clearance, -edge), b.at(0, -edge)]);
   const count = Math.round(Math.hypot(left[0] - right[0], left[1] - right[1]) / 0.38);
   // A quadratic arc with its control point opposite the pivot.
   const point = (t, depth) => pivot.map((p, i) => p + (1 - depth) *
@@ -372,6 +372,8 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     drains.push([...at(station, offset), turn]);
     inletSeat(drains.at(-1), roadway, mass, shadows);
   }
+  // The north pair share a landing outside the chamfered entrance.
+  joinRamps(ramps.get(1324742400)?.first, ramps.get(1324742399)?.last, roadway, mass, shadows, 6.3);
   const south = ramps.get(1324742398);
   joinRamps(ramps.get(1478676483)?.last, south?.first, roadway, mass, shadows);
   joinRamps(south?.last, ramps.get(1324742400)?.last, roadway, mass, shadows);

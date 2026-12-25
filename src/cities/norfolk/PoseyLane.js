@@ -70,6 +70,14 @@ export function poseyCourts(plan, { downtown, borders, walks }, kerbs, road, mas
   pave([...side.slice(1, 3).reverse(), ...main.slice(1, 9)]);
   pave(path(400696244));
   pave(path(1324744801).slice(1));
+  // Carry the boulevard paving around Wood and up to the angled
+  // entrance. The public walk stops short of both crossing aprons.
+  const corner = main[22];
+  pave([along(corner, main[21], 11), corner]);
+  pave([along(main[23], main[24], 1.87), ...main.slice(24, 31)]);
+  const entry = path(1324742416), ramp = path(1324742417);
+  pave([along(corner, entry[1], 1.2), entry[1], entry[2]], 3.52);
+  pave([along(ramp[0], ramp[1], 1.76), ramp[1], ramp[2], along(ramp[3], ramp[2], 1.35)]);
   pave(main.slice(30, 38));
   pave(main.slice(38, 41));
   pave(path(1324742402).slice(4));
@@ -116,9 +124,20 @@ export function poseyCourts(plan, { downtown, borders, walks }, kerbs, road, mas
     gardenPath(point(length / 2, 4.25), point(length / 2, 0.5));
   }
 
+  // Cut the front garden under the recessed apartment bays. The two
+  // entrance walks are laid over the grass, as on the rear court.
+  const row = plan.buildings.find(b => b.id === 893883327).ring;
+  const front = edgeFrame(row[19], row[0]);
+  turf.shape([front.point(0, -0.84), front.point(front.length, -0.84),
+    front.point(front.length, 2.82), front.point(0, 2.82)]);
+
   // Low planting against the window walls, broken at the door paths.
   // Vary the crowns within each bed without changing the public route.
   for (const [a, b] of [
+    [front.point(0.65, 0.5), front.point(4.38, 0.5)],
+    [front.point(8.5, 0.5), front.point(25.8, 0.5)],
+    [front.point(30, 0.5), front.point(33.7, 0.5)],
+    [[193.2, 45.2], [199.35, 54.0]], [[207.35, 56.8], [217.3, 49.76]],
     [[274, 20.8], [280.2, 19.1]], [[284.9, 17.6], [287.6, 16.9]],
     [[292.1, 15.6], [298, 14]], [[303, 12.5], [305.3, 11.9]], [[310, 10.4], [315.2, 9]],
     [[249, -40.2], [257.7, -42.7]], [[263, -43.1], [269, -44.8]],
