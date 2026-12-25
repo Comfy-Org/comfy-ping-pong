@@ -3,7 +3,8 @@ import { breathe } from '../../render/Backstage.js'; // (the build stops for bre
 import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
 import { Traffic } from '../../vehicles/Traffic.js';
-import { norfolkRoutes } from './Traffic.js';
+import { makeCar } from '../../vehicles/Cars.js';
+import { junctionPhase, norfolkRoutes } from './Traffic.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
@@ -431,6 +432,10 @@ export class Ground {
     this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE);
     this._lay(avenues.bars, surface.paint(), 'crossings');
     const signals = buildSignals(shadows);
+    this.showSignals = signals.show;
+    this.trafficTime = 0;
+    this.trafficSignals = junctionPhase(0);
+    this.showSignals(this.trafficSignals);
     signals.group.position.y = STREET;
     this.group.add(signals.group);
     this.colliders.push(...signals.colliders);
@@ -749,9 +754,13 @@ export class Ground {
     this.group.visible = true;
     this._reflections();
     // Keep moving cars out of the static reflection probes. Reuse the fleet on re-entry.
-    this.traffic ??= new Traffic(this.group, norfolkRoutes, {
-      enabled: ex.trafficEnabled ?? (new URLSearchParams(location.search).get('traffic') !== '0'),
-    });
+    if (!this.traffic) {
+      const finishes = surface.trafficFinishes(this._streetProbe.texture);
+      this.traffic = new Traffic(this.group, norfolkRoutes, {
+        enabled: ex.trafficEnabled ?? (new URLSearchParams(location.search).get('traffic') !== '0'),
+        makeVehicle: (i, model) => makeCar(i, { ...model, finishes }),
+      });
+    }
     this._far = g.camera.far;
     g.camera.far = Math.max(this._far, 5200);
     g.camera.updateProjectionMatrix();
@@ -807,9 +816,14 @@ export class Ground {
     const g = this.game;
     const w = g.players[g.localSide].walk;
     this._skyMesh.position.copy(g.camera.position);
-    // Explore takes over this tick in builds with the shared traffic controls.
-    if (!this.explore._updateTraffic) {
-      this.traffic.update(dt, { pedestrians: g.players.map((p) => p.walk?.pos) });
+    if (this.traffic.enabled) {
+      this.trafficTime += Math.min(dt, .25);
+      this.trafficSignals = junctionPhase(this.trafficTime);
+      this.showSignals(this.trafficSignals);
+      // Explore takes over this tick in builds with the shared traffic controls.
+      if (!this.explore._updateTraffic) {
+        this.traffic.update(dt, { signals: this.trafficSignals, pedestrians: g.players.map((p) => p.walk?.pos) });
+      }
     }
     if (this.gardens && !this._photo) {
       this._time = (this._time ?? 0) + dt;
@@ -845,6 +859,7 @@ export class Ground {
       if (!was) return false;
       this._photo = this._focus = null;
       this.traffic.setEnabled(was.traffic);
+      this.showSignals(this.trafficSignals);
       if (ex.cinematic === was.hold) ex.cinematic = null;
       Object.assign(cam, { fov: was.fov, near: was.near });
       cam.updateProjectionMatrix();
@@ -875,6 +890,7 @@ export class Ground {
       traffic: was?.traffic ?? this.traffic.enabled,
     };
     this.traffic.setEnabled(false);
+    this.showSignals(junctionPhase(0));
     ex.cinematic = hold;
     // (A long lens from far off: nothing's nearer than a few metres, and the depth is better spent further out.)
     Object.assign(cam, { fov, near: Math.max(0.05, Math.min(4, look.distanceTo(new THREE.Vector3(...from)) / 120)) });

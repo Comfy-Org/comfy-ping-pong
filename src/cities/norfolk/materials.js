@@ -171,9 +171,18 @@ export const avenueKerb = () => standard({ color: '#cfc9bb', roughness: 0.9 }, '
 /** Dark cast iron with machined edges and bronze collars along Brambleton. */
 export const walkMetal = () => standard({ vertexColors: true, roughness: 0.51, metalness: 0.22 }, 'instanced');
 
-/** Red and green lenses on the mast arms across the main approaches. */
+/** Signal lenses on the mast arms across the main approaches. */
 export const stopLens = () => basic({ color: '#ff4938' });
+export const amberLens = () => basic({ color: '#ffb33b' });
 export const goLens = () => basic({ color: '#42efae' });
+
+/** Street-probe reflections on clear cabin glass and the bus's smoked window band. */
+export function trafficFinishes(envMap) {
+  const glass = phong({ color: '#52616a', transparent: true, opacity: 0.58, depthWrite: false,
+    envMap, combine: THREE.MixOperation, reflectivity: 0.43, shininess: 96 });
+  const busGlass = phong({ color: '#26343d', envMap, combine: THREE.MixOperation, reflectivity: 0.38 });
+  return { envMap, paints: new Map(), glass, tintedGlass: glass, busGlass };
+}
 /** White pedestrian silhouette in the hooded signal head. */
 export const walkLens = () => basic({ color: '#fffaf0' });
 /** The bars of a crossing. */

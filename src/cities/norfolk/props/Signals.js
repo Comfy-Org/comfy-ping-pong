@@ -2,17 +2,17 @@ import * as THREE from 'three';
 import { Parts } from '../landmarks/parts.js';
 import { STREET } from '../landmarks/Podium.js';
 import { casting } from './Casting.js';
-import { granite, stopLens, goLens, walkLens, walkMetal, FRONTAGE } from '../materials.js';
+import { granite, stopLens, amberLens, goLens, walkLens, walkMetal, FRONTAGE } from '../materials.js';
 
 // Major junctions around Scope. Mast positions estimated from the curb
 // returns in the map. Azimuth faces oncoming traffic, measured from +Z.
-// [x, z, degrees, lane count, through movement, optional pedestrian target]
+// [x, z, degrees, lane count, through movement, optional pedestrian target, signal circuit]
 const brambletonMasts = [
   // Brambleton at Monticello and at St. Paul's
   [-122, -118.5, 106, 3, true], [-86, -94, -76, 3, true],
   [-93, -132, 0, 2, false], [-115, -87, 180, 2, false],
-  [54, -162, 104, 3, true], [105, -145, -76, 3, true],
-  [92, -177, 21, 2, false], [69, -125, 195, 3, false],
+  [54, -162, 104, 3, true, null, 'brambleton'], [105, -145, -76, 3, true, null, 'brambleton'],
+  [92, -177, 21, 2, false, null, 'saintPauls'], [69, -125, 195, 3, false, null, 'saintPauls'],
 ];
 const masts = [
   ...brambletonMasts,
@@ -100,6 +100,7 @@ function symbol(walk) {
 export function buildSignals(shadows) {
   const group = new THREE.Group(), colliders = [];
   const steel = new Parts(), stop = new Parts(), go = new Parts();
+  const circuits = new Map();
   const walk = new Parts();
   const heads = new THREE.InstancedMesh(pedestrianHead(), walkMetal(), masts.filter(m => m[5]).length);
   heads.name = 'Saint Pauls pedestrian signals';
@@ -107,7 +108,8 @@ export function buildSignals(shadows) {
   // Seat the flared feet against the jointed pavement at the eight corners.
   for (const [x, z] of brambletonMasts) shadows.disc(x, STREET, z, 0.34, 0.38, 0.71, 16);
   let index = 0;
-  for (const [x, z, degrees, lanes, through, target] of masts) {
+  for (const [x, z, degrees, lanes, through, target, circuit] of masts) {
+    if (circuit && !circuits.has(circuit)) circuits.set(circuit, new Parts());
     if (target) {
       const [tx, tz, lit] = target;
       const angle = Math.atan2(tx - x, tz - z);
@@ -133,12 +135,30 @@ export function buildSignals(shadows) {
       for (const slot of [-1, 0, 1]) {
         const y = 6.08 + slot * 0.43;
         steel.box(0.42, 0.07, 0.32, ...at(t, y + 0.18, 0.28), yaw);
-        const lens = slot === (through ? -1 : 1) ? (through ? go : stop) : steel;
+        if (circuit && slot === 0) {
+          circuits.get(circuit).add(new THREE.CircleGeometry(0.152, 12), ...at(t, y, 0.18), yaw);
+        }
+        const lens = !circuit && slot === (through ? -1 : 1) ? (through ? go : stop) : steel;
         lens.add(new THREE.CircleGeometry(0.152, 10), ...at(t, y, 0.17), yaw);
       }
     }
   }
   group.add(heads, walk.mesh(walkLens(), 'Pedestrian walk signals'));
   group.add(steel.mesh(granite(), 'Traffic signal spans'), stop.mesh(stopLens(), 'Stop signals'), go.mesh(goLens(), 'Through signals'));
-  return { group, colliders };
+  // All heads on a circuit change together. Move just the lit discs over
+  // the fixed dark sockets, one draw per direction for all three phases.
+  const lenses = { r: stopLens(), y: amberLens(), g: goLens() };
+  const headsByRoad = Array.from(circuits, ([road, parts]) => {
+    const mesh = parts.mesh(lenses.r, road + ' signals');
+    group.add(mesh);
+    return { road, mesh };
+  });
+  function show(phase) {
+    for (const { road, mesh } of headsByRoad) {
+      const light = phase[road];
+      mesh.material = lenses[light];
+      mesh.position.y = light === 'r' ? 0.43 : light === 'g' ? -0.43 : 0;
+    }
+  }
+  return { group, colliders, show };
 }
