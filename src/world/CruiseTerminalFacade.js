@@ -51,14 +51,14 @@ export function allowTerminalArcade(extend,colliders){
 // The Port's lawn view shows the two overhangs cutting across the glass.
 // Use the terminal axes for the shade so it stays put as the camera moves.
 // Fade the tint on the inside to keep the registration sightline clear.
-function shadeCurtainWall(glass,frame,hallFront){
+function shadeCurtainWall(glass,frame){
   const probe=glass.onBeforeCompile;
   glass.customProgramCacheKey=()=>'pier27-plaza-glass';
   glass.onBeforeCompile=shader=>{
     probe(shader);
-    shader.uniforms.hallFront={value:hallFront};
+    shader.uniforms.hallRoof={value:new THREE.Vector3(hallLeft+.18,hallRight-.18,hallFront-.22)};
     shader.uniforms.terminalAxis={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
-    shader.fragmentShader='uniform float hallFront; uniform vec4 terminalAxis;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader='uniform vec3 hallRoof; uniform vec4 terminalAxis;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
         vec2 delta=vRoomWorld.xz-terminalAxis.xy;
         float x=dot(delta,terminalAxis.zw);
@@ -92,8 +92,8 @@ function shadeCurtainWall(glass,frame,hallFront){
           // Across the lawn the opaque sill reads through the outer
           // sheet. Above it, reveal the bright side lights between fins.
           float sill=stair ? 0. : 1.-smoothstep(8.20,8.28,h);
-          float opacity=stair ? .79 : mix(.84,.31,quay);
-          float frontAlpha=mix(opacity,.51,exposed);
+          float opacity=stair ? .85 : mix(.84,.24,quay);
+          float frontAlpha=mix(opacity,stair ? .66 : .51,exposed);
           if(stair){
             // The fence approach sees the open side of the arcade in
             // the lower glass, below the reflection of the west eave.
@@ -105,19 +105,24 @@ function shadeCurtainWall(glass,frame,hallFront){
             // The high roof cuts off the reflected sky. Trace to its
             // outer edge so the dark band rises as the viewer steps back.
             vec3 ray=reflect(eyeRay,surfaceNormal);
-            float edge=d-dot(ray.xz,vec2(terminalAxis.w,-terminalAxis.z))
-                         *(13.73-h)/max(.001,ray.y);
-            float overhang=smoothstep(-.20,.20,edge+hallFront-.22)*step(.001,ray.y);
+            float travel=max(0.,13.73-h)/max(.001,ray.y);
+            vec2 hit=vec2(x,d)+travel*vec2(dot(ray.xz,terminalAxis.zw),
+                dot(ray.xz,vec2(terminalAxis.w,-terminalAxis.z)));
+            // Only the actual roof occludes the sky. Expose daylight
+            // past the ends, especially over the recessed connector.
+            float rim=min(hit.x-hallRoof.x,hallRoof.y-hit.x);
+            float overhang=smoothstep(-.20,.20,min(rim,hit.y+hallRoof.z))*step(.001,ray.y);
             vec3 baySky=vec3(.023,.060,.103)*(.45+.55*horizon);
             outgoingLight+=plazaFace*baySky*(1.-overhang)*(.65+bow*6.);
             float cover=overhang*plazaFace*(1.-sill);
             outgoingLight=mix(outgoingLight,vec3(.006,.014,.027)+.18*outgoingLight,cover);
-            frontAlpha=mix(frontAlpha,mix(.87,.60,quay),cover);
+            frontAlpha=mix(frontAlpha,mix(.89,.46,quay),cover);
             // The light backing is visible from the fence. Looking
             // straight on, the long reflected eave darkens the sill too.
             float across=abs(dot(eyeRay.xz,terminalAxis.zw));
-            float darkSill=(1.-smoothstep(.12,.62,across))*(1.-exposed);
-            frontAlpha=mix(frontAlpha,.24+.47*darkSill,sill);
+            float darkSill=(1.-smoothstep(.19,.76,across))*(.57+.43*shade);
+            outgoingLight*=1.-sill*darkSill*.45;
+            frontAlpha=mix(frontAlpha,.24+.56*darkSill,sill);
           }
           diffuseColor.a=mix(diffuseColor.a,frontAlpha,plazaFace);
           diffuseColor.a=min(.97,diffuseColor.a*(1.+.26*grazing*grazing));
@@ -287,7 +292,39 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
 // spine. The rise and depth of the folded edges are visual estimates.
 const lightWell={left:14.06,right:19.09,front:-12,back:-37};
 const spring=-29.22,westFront=2.05;
+// Shared limits for the roof mesh and its reflection in the plaza glass.
+const hallLeft=18.42,hallRight=40.7,hallFront=2.30;
 const westLift=z=>.76*Math.max(0,(z-spring)/(westFront-spring));
+
+// The Port's lawn photograph shows a blue-grey web set between silver
+// flanges. Map it in bays along each edge so the lip shades the full run,
+// including the sloping returns. Filter the seams at promenade distance.
+function fasciaWeb(batch,solid){
+  const width=256,height=64,pixels=new Uint8Array(width*height*4);
+  for(let j=0;j<height;j++){
+    const v=(j+.5)/height;
+    const lip=1-.47*Math.exp((v-1)*7)-.20*Math.exp(-v*17);
+    for(let i=0;i<width;i++){
+      const joint=i===0 || i===width-1 ? .47 : i===1 ? 1.09 : 1;
+      const value=Math.round(235*lip*joint);
+      pixels.set([value,value,value,255],4*(j*width+i));
+    }
+  }
+  const map=new THREE.DataTexture(pixels,width,height);
+  map.wrapS=THREE.RepeatWrapping;
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.generateMipmaps=true;
+  map.minFilter=THREE.LinearMipmapLinearFilter;
+  map.magFilter=THREE.LinearFilter;
+  map.anisotropy=4;
+  map.needsUpdate=true;
+  const web=solid('#9db1bf',.49);
+  web.map=web.emissiveMap=map;
+  web.emissive.set('#516471');
+  batch.surfaceUVs??=new Map();
+  batch.surfaceUVs.set(web,[]);
+  return web;
+}
 
 function roofEdge(batch,frame,bounds,{metal,dark,trim,membrane,web},west=false){
   const [a,b,back,front,y,rise]=bounds;
@@ -295,9 +332,9 @@ function roofEdge(batch,frame,bounds,{metal,dark,trim,membrane,web},west=false){
   // One section around the exposed perimeter. Stop the inner fold at
   // the light well so neither its coping nor its deck runs through glass.
   const section=[
-    [0,.17],[-.12,.17,dark],[-.12,0,metal],[-.035,0,trim],[-.035,.082,metal],
-    [.35,.082,web],[.35,.14,dark],[.44,.14,dark],[.44,0,metal],
-    [.49,0,trim],[.49,.26,metal],[.24,.26,metal],
+    [0,.17],[-.16,.17,dark],[-.16,0,metal],[-.07,0,trim],[-.07,.145,metal],
+    [.36,.145,web],[.36,.19,dark],[.43,.19,dark],[.43,0,metal],
+    [.51,0,trim],[.51,.26,metal],[.24,.26,metal],
   ];
   const spine=9.32;
   const profiles=section.map(([h,inset])=>{
@@ -308,8 +345,19 @@ function roofEdge(batch,frame,bounds,{metal,dark,trim,membrane,web},west=false){
   });
   for(let j=1;j<section.length;j++){
     const prev=profiles[j-1],curr=profiles[j];
-    for(let i=1;i<curr.length;i++)
+    // Keep the bay phase continuous through the change of pitch on
+    // the west drive. The transverse edges have full panels at both ends.
+    let u=0;
+    for(let i=1;i<curr.length;i++){
+      if(section[j][2]===web){
+        const [x,,z]=curr[i-1], [nextX,,nextZ]=curr[i];
+        const run=Math.hypot(nextX-x,nextZ-z);
+        const end=u+(west && (i===2 || i===3) ? run/3 : Math.max(1,Math.round(run/2.9)));
+        batch.surfaceUVs.get(web).push(u,0,end,0,end,1,u,0,end,1,u,1);
+        u=west && i===2 ? end : 0;
+      }
       batch.quad(section[j][2],prev[i-1],prev[i],curr[i],curr[i-1]);
+    }
   }
   function skin(mat,[h,inset]){
     const l=a+inset,r=b-inset;
@@ -516,8 +564,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const glazing=plaza.apply(new THREE.MeshStandardMaterial({color:'#184553',roughness:.21,transparent:true,
     opacity:.67,side:THREE.DoubleSide,depthWrite:false}),{strength:.56,blur:.52,normalWeight:.19,backOpacity:.27});
   glazing.forceSinglePass=true;
-  const hallLeft=17.14,hallRight=40.7,hallFront=2.30;
-  shadeCurtainWall(glazing,frame,hallFront);
+  shadeCurtainWall(glazing,frame);
   const sideGlazing=plaza.apply(new THREE.MeshStandardMaterial({color:'#487573',roughness:.23,
     transparent:true,opacity:.38,depthWrite:false,side:THREE.DoubleSide}),{strength:.51,blur:.32,normalWeight:.028,backOpacity:.45});
   sideGlazing.forceSinglePass=true;
@@ -600,7 +647,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     transparent:true,opacity:.51,side:THREE.DoubleSide,depthWrite:false}),
     {strength:.68,blur:.25,normalWeight:.35,backOpacity:.36});
   registrationGlass.forceSinglePass=true;
-  shadeCurtainWall(registrationGlass,frame,hallFront);
+  shadeCurtainWall(registrationGlass,frame);
   const westMaterials={...materials,glass:registrationGlass,blade:solid('#407569'),edge:solid('#a9c5b9')};
   registrationCorner(local,frame,deck,westMaterials,metal,shade);
   buildParkingWalk(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,apronAsphalt,tactile,driveSurface);
@@ -618,9 +665,10 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     frame.box(shade,3.65,14.97,11.08,11.50,-d-.08,-d+.08);
     frame.box(metal,3.65,14.97,11.05,11.10,-d-.17,-d+.17);
   }
-  // In the Public Works fence view the two caps overlap in projection.
-  // Extend the low roof over the link only, stopping at the skylight.
-  const roofStep=17.86;
+  // In the Public Works fence view the lower eave stops just beyond
+  // the stair glass. Its short return overlaps the hall in oblique views.
+  // Keep the high roof proud of the glass but expose the link in between.
+  const roofStep=15.62;
   // The link sits back between the two curtain walls, behind the low screen.
   // The west roof shades the recessed metal link above the screen.
   const link=sidingMetal.clone();
@@ -642,8 +690,10 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
         #include <opaque_fragment>
       `);
   };
-  // Recess the fluted link under the registration roof. The exposed
-  // end rakes up into the high hall instead of leaving a notch of sky.
+  // The hall roof is the darker of the two broad planes in the aerial.
+  const hallSkin=membrane.clone();
+  hallSkin.color.set('#929f9c');
+  // The fluted link rises from the stair roof to the high hall.
   // Rise and overlap estimated from the Port and Public Works lawn views.
   const linkHead=12.57,highHead=13.69;
   frame.box(link,15.04,19.10,5.82,linkHead,-3.5,-2.92);
@@ -651,14 +701,28 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   for(let y=5.8;y<linkHead;y+=.84)frame.panel(clamp,15.04,19.08,y,y+.028,-2.91);
   frame.box(shade,14.98,15.08,deck,linkHead,-2.94,-.22);
   const lowEnd=roofStep-.20;
-  // Stop just in front of the rooflight end plate.
-  const rear=lightWell.front+.04;
+  // Tuck the back edge into the rooflight end plate.
+  const rear=lightWell.front-.015;
   const wedge=(x,y,z)=>frame.point(x,y,z);
+  // Inclined metal roof between the two independent eaves. Return the
+  // exposed face of the folded head down onto the siding over the plaza.
   for(const z of [-2.92,rear]){
     batch.triangle(link,wedge(lowEnd,linkHead,z),wedge(19.1,linkHead,z),wedge(19.1,highHead,z));
   }
-  batch.quad(metal,wedge(lowEnd,linkHead,rear),wedge(19.1,highHead,rear),
-    wedge(19.1,highHead,-2.92),wedge(lowEnd,linkHead,-2.92));
+  const rake=(z,lift)=>[wedge(lowEnd,linkHead+lift,z),wedge(19.1,highHead+lift,z)];
+  const fold=(mat,a,b)=>{
+    const [p,q]=a,[s,t]=b;
+    batch.quad(mat,p,q,t,s);
+  };
+  fold(hallSkin,rake(rear,.07),rake(-2.77,.07));
+  fold(trim,rake(-2.77,.07),rake(-2.77,-.08));
+  fold(shade,rake(-2.77,-.08),rake(-2.94,-.08));
+  fold(metal,rake(rear,0),rake(rear,.07));
+  // Close the two ends up to the underside of the adjacent roofs.
+  for(const [x,y] of [[lowEnd,linkHead],[19.1,highHead]]){
+    batch.quad(shade,wedge(x,y,rear),wedge(x,y,-2.77),
+      wedge(x,y+.07,-2.77),wedge(x,y+.07,rear));
+  }
   frame.box(dark,15.05,lowEnd,12.34,linkHead,-2.96,-2.78);
   frame.box(shade,lightWell.left,19.10,11.68,12.14,rear,-3.5);
   frame.box(shade,19.10,19.27,11.95,14.08,-70.5,-11.98);
@@ -711,11 +775,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   coping.emissive.set('#73808b');
   // The west cap reads as one pale metal band over a deep reveal
   // in the Public Works view across the pickup drive.
-  const web=solid('#d1d7da',.42);
-  web.emissive.set('#868e93');
-  // The hall roof is the darker of the two broad planes in the aerial.
-  const hallSkin=membrane.clone();
-  hallSkin.color.set('#929f9c');
+  const web=fasciaWeb(batch,solid);
   const cap={metal,dark,trim:coping,membrane,web};
   roofEdge(batch,frame,[-1.25,roofStep,-117.8,westFront,11.78,.14],cap,true);
   roofEdge(batch,frame,[hallLeft,hallRight,-133.2,hallFront,13.96,.12],{...cap,membrane:hallSkin});
@@ -737,8 +797,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
       frame.box(ceiling,x-.10,x+.10,soffit-.21,soffit-.17,wall+.16,edge-.30);
     }
   }
-  // In the Port lawn view the high eave nearly meets the lower one.
-  // Carry the wider cantilever on the first projecting rafter.
+  // Both cantilevers bear on the last rafter inside their folded edges.
   const l=hallLeft+.18,r=hallRight-.18,face=hallFront-.22;
   frame.box(dark,l+.22,19.1,13.53,13.68,-1.23,-1.07);
   overhang(l,r,-1.09,face,13.73,19.34,2.42,9);
@@ -748,16 +807,19 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     frame.box(dark,x-.12,x+.12,13.53,13.97,-end,face-.30);
     frame.box(shade,x-.15,x+.15,13.49,13.54,-end,face-.36);
   }
-  overhang(-1.08,roofStep-.17,-.23,1.79,12.29,.13,2.48,8);
+  overhang(-1.08,roofStep-.17,-.23,1.79,12.29,.13,2.48,7);
   // Close the raised west cap above the level arcade. Taper the
   // inboard return only as far as the rooflight curb.
   const side=(x,z0,z1,bottom,top)=>batch.quad(dark,
     frame.point(x,bottom,z0),frame.point(x,top+westLift(z0),z0),
     frame.point(x,top+westLift(z1),z1),frame.point(x,bottom,z1));
-  side(-1.08,spring,-.23,11.55,11.78);
-  side(-1.08,-.23,1.79,12.04,11.78);
+  // The liner's vertical edge already closes the lower 27 cm.
+  // Stop the sloping cheek just inside that edge to avoid coplanar
+  // faces flashing along the entire colonnade from the pickup drive.
+  side(-1.075,spring,-.23,11.77,11.78);
+  side(-1.075,-.23,1.79,12.04,11.78);
   side(roofStep-.17,lightWell.front,1.79,12.04,11.92);
-  frame.box(dark,-1.08,3.04,11.55,12.52,-.55,-.23);
+  frame.box(dark,-1.07,3.04,11.55,12.52,-.55,-.23);
   // Close the clerestory heads under the pitched overhangs.
   frame.box(shade,3.00,15.09,11.94,12.55,-.42,-.19);
   frame.box(shade,2.94,3.17,11.51,12.0,-11.8,-.19);
