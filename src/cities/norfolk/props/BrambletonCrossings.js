@@ -28,11 +28,10 @@ const crossings = [
   { from: 'north', stop: 10.3, points: [[94.09, -169.53], [99.4, -145.67]] },
 ];
 
-export function crossesBrambleton(id, dz) {
-  // The Monticello way goes around all four sides. Keep the two
-  // east-west links on the ordinary cross-street paint pass.
+export function crossesBrambleton(id, dz, z) {
+  // Only the southern leg of the Monticello loop uses generic paint.
   return id === 392769138 || id === 1304315917 || id === 1304315918 ||
-    id === 1304315922 || (id === 392769149 && Math.abs(dz) > 0.8) ||
+    id === 1304315922 || (id === 392769149 && (Math.abs(dz) > 0.8 || z < -120)) ||
     id === 1304460573 || id === 1018874675 || id === 1018874676;
 }
 
@@ -103,6 +102,55 @@ function landing(point, { plates, aprons }, mass, shadows, fan) {
   }
 }
 
+// The north crossing of Monticello runs obliquely between the
+// terminal and the turn towards Scope. Keep the paving on the two
+// banks and carry the lane markings only as far as the ladder.
+function arenaCorner({ bars, white, borders, landings, walks, crossingBed }, mass) {
+  const { point, length } = edgeFrame([-112.58, -123.01], [-94.96, -127.62]);
+  paintLadder(crossingBed, bars, point, 2 * half, 0, length);
+  white.ribbon([point(1.24, 3.29), point(11.31, 3.29)], 0.38, false);
+  // Fan out from the through walks to the skew sills. Cut both
+  // outer rows to the avenue line so no flag projects into the road.
+  for (const [end, sign, span] of [[0, -1, 3.18], [length, 1, 3.46]]) {
+    const [x, z] = point(end);
+    const at = (t, d) => {
+      const u = 1 - t / span;
+      const offset = sign * d;
+      return [x + u * sign * span - 0.02 * offset, z + offset * (1 - 0.27 * u) - sign * u * 1.08];
+    };
+    landings.push({ length: span, width: 3.2, at });
+    walks.shape([at(0, half), at(span, half), at(span, -half), at(0, -half)]);
+  }
+  // A small radius connects the two lowered ramps. The larger
+  // straight run follows the flare along the hotel side of Monticello.
+  const tip = Array.from({ length: 13 }, (_, i) => {
+    const a = i / 12 * 1.81;
+    return d => [-93.36 - (1.62 - d) * Math.cos(a), -125.96 + (1.62 - d) * Math.sin(a)];
+  });
+  tip.push(d => [-91.54 - 0.24 * d, -124.74 - 0.97 * d]);
+  const curve = tip.map(at => at(0));
+  crossingBed.shape([[-95.55, -125.96], ...curve, [-91.54, -122.6], [-95.55, -122.6]]);
+  walks.shape([...curve, [-91.76, -126.02]]);
+  const side = [-155.1, -150, -139, -129.46].map(z => d => [-94.98 - (z + 125.33) * 0.019 + d, z]);
+  for (const stations of [side, tip]) {
+    sidewalkCurb(mass, stations, 0.29);
+    borders.push({ stations, width: 0.29 });
+  }
+  // Carry the scored Monticello slabs to the mitre behind the ramp.
+  landings.push({ length: 4.55, width: 2.4, at(t, d) {
+    const u = t / 4.55;
+    return [-91.19 + 1.66 * u + d * (1 - 0.12 * u), -134.44 + t - d * 0.39 * u];
+  } });
+  // Fill the triangular setback between the walks with two courses
+  // of flared flags. Keep their outside edges behind the tree wells.
+  landings.push({ length: 8.85, width: 5.4, at(t, d) {
+    const u = t / 8.85;
+    const x = -89.83 + 1.54 * Math.max(0, (t - 5.6) / 3.25);
+    const across = 0.5 + d / 5.4;
+    return [x + (0.96 + 6.9 * u) * across, -140.04 + t + u * across * (1.39 - 1.91 * across)];
+  } });
+}
+
 // The kerbs opposite the arena turn with Saint Pauls. Round off
 // the old square throat at Brambleton and leave the skew crossing
 // open all the way between the two carriageways.
@@ -132,6 +180,7 @@ export function brambletonCrossings(avenues, road, mass, shadows) {
   // Tie them back to the footway across the asphalt corner returns.
   walks.shape([[-92.86, -97.72], [-89.65, -97.47], [-90.27, -94.06], [-92.66, -94.06]]);
   walks.shape([[-90.7, -127.47], [-87.51, -127.25], [-87.71, -129.21], [-90.12, -129.21]]);
+  arenaCorner(avenues, mass);
   scopeMedian(avenues, mass);
   brambleton.plates = [];
   brambleton.aprons = [];

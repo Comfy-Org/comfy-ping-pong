@@ -103,15 +103,16 @@ export function buildScopeArena(footprint, shadows) {
   // The concrete flares out beyond the fork heads. Keep the backing
   // inside the panel profile so it only shows in the radial joints.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
+  // Close the radial seams behind the curved panels with the dark
+  // continuous ring. Return the pale edge over the collector channel.
   sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.96, SOFFIT + 0.04],
-    [R + 2.5, SOFFIT + 0.34], [R + 3.48, RIM_Y - 0.065]]);
-  sweep(edges, [[R + 3.56, RIM_Y - 0.07], [R + 3.81, RIM_Y + 0.008],
-    [R + 3.81, RIM_Y + 0.065], [R + 3.74, RIM_Y + 0.088],
-    [R + 3.39, RIM_Y + 0.07], [R + 3.35, RIM_Y]]);
-  // The inside of the folded edge drains back towards the shell.
-  // Recess the channel below the toe of the dome coating.
-  sweep(trim, [[R + 3.39, RIM_Y + 0.055], [R + 3.22, RIM_Y - 0.17],
-    [springR + 1.28, RIM_Y - 0.17], [springR + 1.22, RIM_Y - 0.075]]);
+    [R + 2.43, SOFFIT + 0.19], [R + 2.87, SOFFIT + 0.45],
+    [R + 3.25, SOFFIT + 0.66], [R + 3.91, RIM_Y - 0.053]]);
+  sweep(edges, [[R + 3.9, RIM_Y - 0.07], [R + 4.05, RIM_Y - 0.025],
+    [R + 4.05, RIM_Y + 0.058], [R + 3.95, RIM_Y + 0.093],
+    [R + 3.61, RIM_Y + 0.067], [R + 3.56, RIM_Y]]);
+  sweep(trim, [[R + 3.61, RIM_Y + 0.055], [R + 3.32, RIM_Y - 0.175],
+    [springR + 1.28, RIM_Y - 0.175], [springR + 1.22, RIM_Y - 0.075]]);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
@@ -149,8 +150,8 @@ export function buildScopeArena(footprint, shadows) {
       solid.add(panel.clone(), cx, 0, cz, turn + side * step / 4);
     }
     // One low fitting over each fork on the upturned lip.
-    trim.box(0.095, 0.18, 0.13, ...around(R + 3.51, axis, RIM_Y + 0.07), turn);
-    trim.add(lamp.clone(), ...around(R + 3.6, axis, RIM_Y + 0.3), turn);
+    trim.box(0.095, 0.18, 0.13, ...around(R + 3.83, axis, RIM_Y + 0.07), turn);
+    trim.add(lamp.clone(), ...around(R + 3.92, axis, RIM_Y + 0.3), turn);
     const rx = 1.48 * Math.abs(Math.cos(turn)) + 2.62 * Math.abs(Math.sin(turn));
     const rz = 1.48 * Math.abs(Math.sin(turn)) + 2.62 * Math.abs(Math.cos(turn));
     colliders.push({ minX: bx - rx, maxX: bx + rx, minZ: bz - rz, maxZ: bz + rz, name: 'wall' });

@@ -120,7 +120,7 @@ function mark(seg, junctions, white, yellow) {
           // Keep the short paint fragments at Bank off the wider
           // brick crossing and the dropped curb at Chrysler Hall.
           if (r.road.id === 1478676484) return near(r, x, z, 2.5);
-          const stop = dash && (saintPaulsCuts.has(r.road.id) || crossesBrambleton(r.road.id, r.v));
+          const stop = dash && (saintPaulsCuts.has(r.road.id) || crossesBrambleton(r.road.id, r.v, r.z));
           return near(r, x, z, stop ? 3.4 : 1);
         })) {
           if (open !== null) {
@@ -633,7 +633,7 @@ export function boulevards(plan, plaza) {
     1324737886, 1324738440, 1478676485, 1492972451, 1492972452, // Scope Plaza
     ...downtownCrossings,
   ]);
-  for (const { road, at, length, v } of crossings) {
+  for (const { road, at, length, v, z } of crossings) {
     if (road.id === 400665838) continue; // continuous Bute crossing in PlazaApproach
     if (road.id === 392769157) continue; // four continuous crossings at the Baylor corner in BankStreet
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
@@ -646,7 +646,7 @@ export function boulevards(plan, plaza) {
     if (road.id === 1493522574 || road.id === 1493522576) continue;
     if (road.id === 1140671179) continue; // fitted to the Magazine Lane return in BrambletonStreet
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
-    if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v)) continue;
+    if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v, z)) continue;
     const pts = [at(0, 0), at(length, 0)];
     // On the north side of Brambleton the last crossing link starts
     // on the offset Saint Pauls centreline, not midway across the lanes.

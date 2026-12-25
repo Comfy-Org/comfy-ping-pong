@@ -5,7 +5,7 @@ import { Parts } from './parts.js';
 // Scale the section from Segal & Adriaenssens (2013), Table 2,
 // to the larger mapped bearing circle, preserving the edge slope.
 const RISE_PER_RADIUS = (29.7 - 12.6) / (99.5 / 2);
-const VENT = 5.94;
+const VENT = 5.08;
 
 // Revolve a spherical cap between two radii. Distribute the coating
 // uniformly along the slope, with a single continuous normal at the seam.
@@ -54,33 +54,36 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
 
 export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   const shell = new Parts();
-  // Keep the structural rise at the bearing circle. Spread the coating
-  // over the collector and roll the edge down to the channel floor.
-  const dome = cap(radius + 0.63, radius * RISE_PER_RADIUS, rim + 0.09, VENT, 72, 288, [
-    [radius + 1.38, rim - 0.24], [radius + 1.36, rim - 0.155],
-    [radius + 1.26, rim - 0.119], [radius + 0.99, rim - 0.086],
-    [radius + 0.81, rim - 0.023],
+  // The collector sits outside the bearing. Roll the last metre
+  // of the coating down into it instead of extending the sphere out
+  // to the gutter. The spring tangent meets the cove at the ring.
+  const dome = cap(radius, radius * RISE_PER_RADIUS, rim, VENT, 88, 288, [
+    [radius + 1.38, rim - 0.24], [radius + 1.35, rim - 0.15],
+    [radius + 1.23, rim - 0.115], [radius + 0.72, rim - 0.115],
+    [radius + 0.38, rim - 0.105], [radius + 0.15, rim - 0.077],
   ]);
   shell.add(dome.geometry, cx, 0, cz);
 
   // A low, rolled lens sits just clear of the high point of the
   // sphere. Sink the flashing into the coating at the outer edge.
   const curb = dome.top;
+  // The aerial silhouette has a dark cylindrical throat beneath a
+  // shallow dished lid. Set the throat back inside the drip edge.
   const collar = (parts, profile) => sweep(parts, profile.map(([r, y]) => [VENT + r, curb + y]), 96);
-  collar(trim, [[0.97, -0.09], [0.65, -0.012], [0.21, 0.039], [-0.02, 0.09], [-0.02, 0.51]]);
-  for (const h of [0.23, 0.36]) {
+  collar(trim, [[0.97, -0.09], [0.65, -0.012], [0.21, 0.039], [-0.02, 0.09], [-0.02, 0.73]]);
+  for (const h of [0.25, 0.43, 0.61]) {
     collar(trim, [[-0.03, h], [0.31, h - 0.09], [0.31, h - 0.05], [-0.03, h + 0.045]]);
   }
   for (let i = 0; i < 48; i++) {
     const a = i * Math.PI / 24;
-    trim.box(0.095, 0.4, 0.36, cx + Math.sin(a) * (VENT + 0.14), curb + 0.07,
+    trim.box(0.095, 0.63, 0.36, cx + Math.sin(a) * (VENT + 0.14), curb + 0.07,
       cz + Math.cos(a) * (VENT + 0.14), a);
   }
-  collar(trim, [[-0.07, 0.49], [0.71, 0.41], [0.91, 0.47], [0.91, 0.53]]);
-  collar(edges, [[0.85, 0.47], [0.98, 0.49], [0.98, 0.55], [0.88, 0.58]]);
-  const lid = cap(VENT, 0.19, curb + 0.76, 0, 12, 96, [
-    [VENT + 0.96, curb + 0.54], [VENT + 0.88, curb + 0.61],
-    [VENT + 0.64, curb + 0.69], [VENT + 0.32, curb + 0.74],
+  collar(trim, [[-0.07, 0.72], [0.6, 0.64], [0.91, 0.73], [0.91, 0.8]]);
+  collar(edges, [[0.85, 0.73], [0.98, 0.76], [0.98, 0.82], [0.88, 0.85]]);
+  const lid = cap(VENT, 0.13, curb + 0.98, 0, 12, 96, [
+    [VENT + 0.96, curb + 0.81], [VENT + 0.88, curb + 0.87],
+    [VENT + 0.64, curb + 0.93], [VENT + 0.32, curb + 0.969],
   ]);
   shell.add(lid.geometry, cx, 0, cz);
   return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: lid.top };
