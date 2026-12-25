@@ -1,3 +1,6 @@
+import { IcosahedronGeometry } from 'three';
+import { museumFronts } from './landmarks/FreemasonBend.js';
+import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 
 // Interpolate only on the short downtown reaches where the way is
@@ -12,7 +15,7 @@ function section(pts, axis) {
   };
 }
 
-export function bankStreet(roads, { brick, grass, walks, yellow, white, landings, borders }, kerbs, asphalt, mass) {
+export function bankStreet({ roads, paths, buildings }, { brick, grass, walks, yellow, white, landings, borders }, kerbs, asphalt, mass, garden) {
   stationAprons(roads, brick, kerbs, asphalt, mass);
   const bank = roads.find(r => r.id === 20587031);
   const east = roads.find(r => r.id === 1492972459);
@@ -106,22 +109,15 @@ export function bankStreet(roads, { brick, grass, walks, yellow, white, landings
   // The northern footway hugs the road east of the church. Use a
   // flush stone gutter here and a raised edge on the opposite side.
   museumWalk(roads, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane);
-  kerbs.ribbon([cross(94, -lane), cross(151, -lane)], 0.86, false);
-  // Across the bend the footways diverge from the kerb. Continue
-  // the brick shoulders and inset grass up to the next crossing.
-  const bend = [160.18, 175.04, 226.4];
-  for (const side of [-1, 1]) {
-    const at = (x, d) => cross(x, side * (lane + d));
-    const margin = (xs, near, far) => [...xs.map(x => at(x, near)), ...xs.map(x => at(x, far)).reverse()];
-    brick.shape(margin(bend, 0, side > 0 ? 7.4 : 5.06));
-    kerbs.ribbon(bend.map(x => at(x, 0.12)), 0.6, false);
-    sidewalkCurb(mass, bend.map(x => d => at(x, d)), 0.28);
-    if (side > 0) {
-      for (const [a, b] of [[160.8, 173.5], [176.4, 186.5], [189.9, 198.5], [205.2, 214.5], [217, 225.4]]) {
-        grass.shape(margin([a, b], 0.53, 1.84));
-      }
-    }
-  }
+  kerbs.ribbon([cross(94, -lane), cross(150.33, -lane)], 0.86, false);
+  museumRowWalk(buildings, paths, { brick, landings, borders }, kerbs, asphalt, mass, cross, lane, garden);
+  const bend = [151, 155.18, 160.18, 175.04, 226.4];
+  const north = (x, d) => cross(x, -lane - d);
+  brick.shape([...bend.map(x => north(x, 0)), ...bend.map(x => north(x, 5.06)).reverse()]);
+  const stations = bend.slice(2).map(x => d => north(x, d));
+  kerbs.ribbon(stations.map(at => at(0.12)), 0.6, false);
+  sidewalkCurb(mass, stations, 0.28, false);
+  borders.push({ stations, width: 0.28 });
   for (const d of [-0.13, 0.13]) {
     for (const [a, b] of [[178, 205.5], [228, 265]]) yellow.ribbon([street(a, d), street(b, d)], 0.12, false);
     yellow.ribbon([95, 155.2, 175.04, 226.4].map(x => cross(x, d)), 0.12, false);
@@ -197,9 +193,15 @@ function parishCourt(drive, { brick, grass, walks }, kerbs, asphalt, mass, cross
     else bed.push([176.46, 268.58]);
     grass.shape(bed);
     const flare = (u, v) => cross(x + side * u, -lane - v);
-    for (const [layer, r] of [[kerbs, 1.47], [asphalt, 1.84]]) {
-      const curve = arc(1.84, 1.84, r, 2, 1).map(p => flare(...p(0)));
-      layer.shape([flare(-0.2, -0.2), flare(-0.2, 1.84), ...curve, flare(1.84, -0.2)]);
+    // Turn the stone around the flare, dropping it to grade before
+    // the through walk. Leave the driveway itself open all the way.
+    const r = side < 0 ? 0.72 : 1.08;
+    const rim = arc(r, r, r, 2, 1).map(p => d => flare(...p(d)));
+    rim.push(d => cross(side < 0 ? 150.33 : 160.18, -lane - d));
+    sidewalkCurb(mass, rim, 0.28, true, side < 0);
+    for (const [layer, offset] of [[kerbs, 0.37], [asphalt, 0]]) {
+      const curve = rim.slice(0, -1).map(at => at(offset));
+      layer.shape([flare(-0.2, -0.2), flare(-0.2, r), ...curve, flare(r, -0.2)]);
     }
   }
   walks.ribbon([[144.6, 273], foot, [169.1, 271]], 2.42, false);
@@ -281,4 +283,59 @@ function museumWalk(roads, { brick, grass, walks }, kerbs, asphalt, mass, cross,
     [126.51, 303.83], [123.03, 303.81]]);
   walks.shape([[111.75, 285.63], [117.64, 285.67], [116.69, 288.17], [116.69, 290.86],
     [112.72, 290.86], [112.72, 288.17]]);
+}
+
+// The road bends before the walk does. Taper a shallow parking
+// shoulder into the tangent at each end, leaving the through flags
+// level. Follow the mapped walk independently along the house side.
+function museumRowWalk(buildings, paths, { brick, landings, borders }, kerbs, asphalt, mass, cross, lane, garden) {
+  const { turf, shrubs, street, shadows } = garden;
+  const { pts, width } = paths.find(p => p.id === 625191245);
+  const walk = section(pts.slice(2, 6).reverse(), 0);
+  const edge = (x, d) => cross(x, lane + d);
+  const shoulder = [[151, 0], [155.18, 0], [158, 0], [159.5, 0.18], [163, 1.02],
+    [164.5, 1.2], [175.03, 1.2], [190, 1.14], [207, 0.87], [211, 0.84],
+    [212.5, 0.7], [216, 0.12], [217.5, 0], [226.4, 0]];
+  const stations = shoulder.map(([x, offset]) => d => edge(x, d + offset));
+  const line = d => stations.map(at => at(d));
+  asphalt.shape([...line(0), ...line(-1.43).reverse()]);
+  kerbs.ribbon(line(0.14), 0.62, false);
+  sidewalkCurb(mass, stations, 0.29, false);
+  borders.push({ stations, width: 0.29 });
+
+  brick.shape([edge(128, -0.1), edge(155.18, -0.1), edge(175.03, -0.1),
+    edge(226.4, -0.1), [226.4, 294], [218, 294], [218, 305], [128, 305]]);
+  // Set each path square to the porch and trim its foot to the
+  // sloping edge of the public walk, including at the canted bays.
+  for (const { id, ring } of buildings) {
+    if (!museumFronts.has(id)) continue;
+    const [, entry] = museumFronts.get(id);
+    const { point, length: w } = edgeFrame(ring[entry], ring[entry + 1]);
+    const door = d => point(w / 2 + d, 1.79);
+    const foot = d => walk(door(d)[0], width / 2);
+    const length = door(0)[1] - foot(0)[1];
+    landings.push({ width: 1.63, length, at(t, d) {
+      const [x, z] = foot(d);
+      return [x, z + (door(d)[1] - z) * t / length];
+    } });
+    for (const side of [-1, 1]) {
+      const a = door(side * 1.29)[0], b = door(side * 11.91)[0];
+      const ends = [a, b].sort((x, y) => x - y);
+      const xs = [ends[0] + 0.47, ...[153.08, 177.67].filter(x => x > ends[0] + 0.47 && x < ends[1] - 0.47), ends[1] - 0.47];
+      const near = x => walk(x, width / 2 + 0.46);
+      const back = x => [x, ring[entry][1] - (id === 407402129 ? 2.42 : 1.36)];
+      turf.shape([...xs.map(near), walk(ends[1], width / 2 + 0.93), back(ends[1]),
+        back(ends[0]), walk(ends[0], width / 2 + 0.93)]);
+
+      // Low foundation planting stops short of the stairs and the
+      // open galleries. Step it out below the projecting windows.
+      for (let j = 0; j < 8; j++) {
+        const t = 2.54 + j * 0.74;
+        const [x, z] = point(w / 2 + side * t, (id === 407402129 ? 1.94 : 0.77) + 0.11 * Math.sin(j * 4));
+        const h = 0.41 + 0.09 * Math.cos(x);
+        shrubs.add(new IcosahedronGeometry(1, 1).scale(0.62, h, 0.51), x, street + h * 0.51, z, x);
+        shadows.disc(x, street, z, 0.38, 0.83, 0.53);
+      }
+    }
+  }
 }

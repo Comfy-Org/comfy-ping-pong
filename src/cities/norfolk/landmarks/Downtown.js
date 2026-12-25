@@ -5,7 +5,7 @@ import { collegeHall, gronerHouse } from './CollegePlace.js';
 import { assembly } from './Assembly.js';
 import { studentCenter } from './College.js';
 import { courtHomes, stPaulsApartments } from './StPaulsApartments.js';
-import { freemasonBend } from './FreemasonBend.js';
+import { freemasonBend, museumRow, museumFronts } from './FreemasonBend.js';
 import { stPaulsCourt } from './StPauls.js';
 import { transitCenter } from './TransitCenter.js';
 import { northGarage } from './MacArthur.js';
@@ -55,9 +55,6 @@ function cornerShops(mass, bricks, { ring }, [floors, front]) {
 const houses = new Map([
   // OSM way, rear edge, entrance faces, roof depth, eave height, brick tone
   [407402064, [8, [2], 11.56, 8.08, 2]], // stepped Bank Street frontage
-  [407402079, [0, [4], 13.52, 7.86, 0]],
-  [407402111, [7, [3], 13.68, 7.34, 1]],
-  [407402129, [19, [3, 15], 13.92, 7.63, 2]],
   [407402138, [0, [2], 13.59, 7.16, 0]],
   [407402137, [0, [4, 8], 13.59, 7.49, 1]],
   [407402149, [0, [6, 14], 13.92, 7.78, 0]],
@@ -138,6 +135,7 @@ export function addDowntown(mass, b, bricks, { glass, decks, shingles, formwork 
   else if (b.id === 407402838 || b.id === 408753399) yorkShops(mass, bricks, glass, b);
   else if (courtHomes(mass, bricks, glass, decks, b)) return true;
   else if (b.id === 407402217 || b.id === 407403147) freemasonBend(mass, bricks, glass, shingles, b);
+  else if (museumFronts.has(b.id)) museumRow(mass, bricks, glass, shingles, b);
   else if (houses.has(b.id)) freemasonHouses(mass, bricks, b, houses.get(b.id));
   else if (shops.has(b.id)) cornerShops(mass, bricks, b, shops.get(b.id));
   else return false;

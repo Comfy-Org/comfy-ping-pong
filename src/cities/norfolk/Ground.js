@@ -351,7 +351,8 @@ export class Ground {
     for (const [x, z] of greenLampSites()) paths.lampCollar(x, z);
     const terrace = greenTerrace(avenues, paths, shadows);
     greenStreets(avenues, kerbs, roadway, mass);
-    bankStreet(plan.roads, avenues, kerbs, roadway, mass);
+    const turf = new Flat(), shrubs = new Parts();
+    bankStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
     terraceLawns(plan.buildings, avenues);
     transitAprons(avenues, plan, roadway, kerbs, mass, shadows);
     const seats = buildGreenBenches(plan.paths, avenues, shadows, paths);
@@ -366,7 +367,6 @@ export class Ground {
     monticelloNorth(plan, avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
-    const turf = new Flat(), shrubs = new Parts();
     rotundaApproach(plan, avenues, roadway, kerbs, mass, turf);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
     kindredStreet(avenues, kerbs, roadway, mass);
