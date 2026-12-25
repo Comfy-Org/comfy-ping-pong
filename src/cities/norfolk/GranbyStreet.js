@@ -535,12 +535,13 @@ function olneyCourt({ pts, width }, { walks, brick, grass, white }, kerbs, aspha
 function artsWalks(roads, { brick, walks, borders }, kerbs, asphalt, edge, mass) {
   const granby = roads.find(r => r.id === 47973198);
   showroomYard(roads, walks, kerbs, asphalt);
-  const starkeEnds = {};
+  const starkeEnds = {}, laneEnds = {};
+  const loadingLane = 1490455833;
   const direction = ([x, z], [u, v]) => {
     const length = Math.hypot(u - x, v - z);
     return [(u - x) / length, (v - z) / length];
   };
-  const outlets = [20598812, 20613452, 20608291, 1490455833, 1557785496, 1140671177, 757256181, 757256180,
+  const outlets = [20598812, 20613452, 20608291, loadingLane, 1557785496, 1140671177, 757256181, 757256180,
     wilsonId, eastWilsonId, 20612268, 927060638];
   for (const id of outlets) {
     const drive = roads.find(r => r.id === id);
@@ -571,16 +572,18 @@ function artsWalks(roads, { brick, walks, borders }, kerbs, asphalt, edge, mass)
         layer.shape([at(-0.25, -0.25), ...arc]);
       }
       kerbs.ribbon([at(0, radius), at(0, reach)], 0.82, false);
-      if (id === 20608291) {
-        // Stop the raised granite before the zebra. Match the last
-        // station to Granby's normal, even on the slightly skew corner.
-        const stations = Array.from({ length: 6 }, (_, j) => {
-          const angle = (j + 4) * Math.PI / 20;
+      if (id === 20608291 || id === loadingLane) {
+        // The loading entry has less room before the through walk.
+        // Drop both returns before reaching the scored concrete.
+        const first = service ? 3 : 4;
+        const stations = Array.from({ length: 10 - first }, (_, j) => {
+          const angle = (j + first) * Math.PI / 20;
           return lip => at(radius - (radius - lip) * Math.cos(angle), radius - (radius - lip) * Math.sin(angle));
         });
         const end = at(radius, 0);
         stations.push(lip => [end[0] - dir * b * lip, end[1] + dir * a * lip]);
-        starkeEnds[dir > 0 ? 'north' : 'south'] = end[1] - dir * a * granby.width / 2;
+        const ends = service ? laneEnds : starkeEnds;
+        ends[dir > 0 ? 'north' : 'south'] = end[1] - dir * a * granby.width / 2;
         sidewalkCurb(mass, stations, 0.31, true, false);
         borders.push({ stations, width: 0.31 });
       }
@@ -600,9 +603,11 @@ function artsWalks(roads, { brick, walks, borders }, kerbs, asphalt, edge, mass)
   for (const side of [-1, 1]) {
     const runs = side < 0
       ? [[-416, -340], [-323, -297], [-269, -104]]
-      : [[-405, -363], [-345, -309], [-269, -253], [-242, starkeEnds.north], [starkeEnds.south, -182], [-173, -156], [-145, -141], [-130, -125], [-115, -104]];
+      : [[-405, -363], [-345, -309], [-269, laneEnds.north], [laneEnds.south, starkeEnds.north], [starkeEnds.south, -182], [-173, -156], [-145, -141], [-130, -125], [-115, -104]];
     curbRuns(granby, runs, side, (a, b, bank, half, start, end) => {
-      edge(a, b, bank, half, start && a[1] !== starkeEnds.south, end && b[1] !== starkeEnds.north);
+      const joinStart = a[1] === starkeEnds.south || a[1] === laneEnds.south;
+      const joinEnd = b[1] === starkeEnds.north || b[1] === laneEnds.north;
+      edge(a, b, bank, half, start && !joinStart, end && !joinEnd);
     });
   }
 }
