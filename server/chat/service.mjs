@@ -57,6 +57,8 @@ import { AUTO, BACKLOG, BUILT, EMOTE, FILES, FLOOD, MEANING, PATHS, QUEUE, RATE,
 import { classify, screen, brief as numbers } from './classify.mjs';
 import { ACKS, command } from './emotes.mjs';
 import { Board, present, ability, canon, fixtures, fixtureWhy } from './ideas.mjs';
+import { FutureBacklog, cityOf, landmarkIn } from './future.mjs';
+import { Replier } from './reply.mjs';
 import { ABILITIES } from './words.mjs';
 import { decide } from './jev.mjs';
 import { ballot, Rounds } from './vote.mjs';
@@ -202,6 +204,12 @@ export class Service {
     this.onRound = null;
     /** What's come from each platform since this started: { twitch: { heard, votes, ideas }, … }. Not kept, and not the page's. */
     this.from = {};
+    /** Requests for places outside the current map, kept for when the border reaches them (future.mjs). */
+    this.city = cityOf();
+    this.future = new FutureBacklog(path.join(this.dir, 'future-perimeter.jsonl'), this.city);
+    /** Drafts of replies, never sent (reply.mjs). */
+    this.replier = new Replier({ file: path.join(this.dir, 'reply-drafts.jsonl') });
+    this.counts.future = this.counts.future ?? 0;
   }
 
   _salt() {
@@ -289,7 +297,9 @@ export class Service {
     // Plainly asking for something that's been built ("teach him to dance", "can he dance?"): it isn't an idea any more.
     const was = this._builtAsk(said);
     if (was) return Promise.resolve(this._done({ outcome: 'built', why: `already built: !${was}`, cmd: was }, said, who, time, via));
-    if (screened.question) return Promise.resolve(this._done({ outcome: 'ignore', why: 'a question' }, said, who, time, via));
+    if (screened.question && !landmarkIn(said, this.city)) return Promise.resolve(this._done({ outcome: 'ignore', why: 'a question' }, said, who, time, via));
+    // A request for a known place outside the current map: saved for when the border reaches it, and not put to the model.
+    if (landmarkIn(said, this.city)) return Promise.resolve(this._done({ outcome: 'future', why: 'a place outside the current map' }, said, who, time, via));
     // The same words as a moment ago: what was made of them then.
     const before = this.known.get(key);
     if (before && Math.abs(time - before.at) < this.limits.remember * 1000) return Promise.resolve(this._done(before.verdict, said, who, time, via));
@@ -523,6 +533,30 @@ export class Service {
    * idea is counted, and what's on the board by now, is of the moment.)
    */
   _done(given, text, who, time, via = '') {
+    const outside = given.outcome === 'drop' ? null : landmarkIn(text, this.city);
+    if (outside) return this._future(outside, text, who, time, via);
+    const result = this._doneNow(given, text, who, time, via);
+    if (result.type === 'accept' && result.idea) {
+      this.replier.offer(result.merged ? 'backed' : 'queued', { who, platform: via, idea: result.idea.summary || result.idea.title, time });
+    }
+    return result;
+  }
+
+  /**
+   * A request for a known place outside the current border: counted on its line in
+   * future-perimeter.jsonl, logged, and a reply drafted (never sent). Not on the board, not for Matt.
+   */
+  _future(place, text, who, time, via = '') {
+    const { entry, added } = this.future.note(place, { who, platform: via, time, text });
+    this.counts.future = (this.counts.future ?? 0) + 1;
+    const why = `${place.name} is outside the current map: saved for when the border reaches it (asked ${entry.count}x)`;
+    this._decided({ time, who, text, outcome: 'future', why, place: place.name, ...(via ? { platform: via } : {}) });
+    this.replier.offer('future', { who, platform: via, place: place.name, time });
+    this.dirty = true;
+    return { type: 'future', why, place: place.name, added };
+  }
+
+  _doneNow(given, text, who, time, via = '') {
     let verdict = given;
     let { outcome, why } = verdict;
     let idea = null;

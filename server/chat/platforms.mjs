@@ -13,10 +13,12 @@
  */
 import { NotConfigured, Source, TwitchSource } from './sources.mjs';
 import { YouTubeSource } from './youtube.mjs';
+import { XChatSource } from './xchat.mjs';
 
 export const PLATFORMS = {
   twitch: { name: 'Twitch', as: 'twitch:channel', open: (target, options) => new TwitchSource({ channel: target, ...options }) },
   youtube: { name: 'YouTube', as: 'youtube:@handle', open: (target, options) => new YouTubeSource({ channel: target, ...options }) },
+  x: { name: 'X', as: 'x:sf or x:norfolk', open: (target, options) => new XChatSource({ city: target, ...options }) },
 };
 
 /**

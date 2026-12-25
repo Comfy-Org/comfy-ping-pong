@@ -7,7 +7,7 @@
   <array>
     <string>/opt/homebrew/bin/node</string>
     <string>/Users/mattmiller/Documents/Comfy/comfy-ping-pong-norfolk/scripts/stream-chat.mjs</string>
-    <string>--sources=youtube:@mattmiller_ai</string>
+    <string>--sources=youtube:@mattmiller_ai:norfolk</string>
     <string>--round-every=3600</string>
     <string>--round-length=3600</string>
   </array>

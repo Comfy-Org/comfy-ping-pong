@@ -66,7 +66,7 @@ export const YOUTUBE = {
 /** The one thing it ever posts: the question "what's been said since here?". Nothing that says anything. */
 const ASKS = /^\/youtubei\/v1\/live_chat\/get_live_chat$/;
 /** The pages it opens. */
-const PAGES = /^\/(?:@[\w.-]{3,30}|channel\/UC[\w-]{22})\/live$|^\/live_chat$/;
+const PAGES = /^\/(?:@[\w.-]{3,30}|channel\/UC[\w-]{22})\/(?:live|streams)$|^\/live_chat$|^\/watch$/;
 
 // ------------------------------------------------------------------ reading what YouTube sends
 
@@ -241,18 +241,52 @@ const seconds = (s) => (s < 10 ? s.toFixed(1) : String(Math.round(s)));
  * `fetch`, `now` and the times are the world's and YOUTUBE's unless given (the checks give a
  * YouTube of their own, and shorter times).
  */
+/**
+ * The channel's streams page: the live stream whose title names `city` ('sf' or 'norfolk').
+ * { video, live, wall }. Both streams are on one channel, and the channel's /live page is only one of them.
+ */
+export function liveForCity(html, city) {
+  const text = String(html ?? '');
+  const wall = /consent\.(?:youtube|google)\.com|google\.com\/sorry\//.test(text.slice(0, 20000)) && !/ytInitialData/.test(text);
+  const want = city === 'norfolk' ? /norfolk/i : /san francisco/i;
+  const other = city === 'norfolk' ? /san francisco/i : /norfolk/i;
+  for (const part of text.split('"lockupViewModel"').slice(1)) {
+    const vid = /i\.ytimg\.com\/vi\/([\w-]{11})\//.exec(part)?.[1];
+    if (!vid) continue;
+    const live = part.includes('THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE"');
+    const title = /"content":"([^"]{5,200})"/.exec(part)?.[1] ?? '';
+    if (live && want.test(title) && !other.test(title)) return { video: vid, live: true, wall };
+  }
+  return { video: '', live: false, wall };
+}
+
 export class YouTubeSource extends Source {
   constructor({ channel = '', fetch: fetcher = globalThis.fetch, log = () => {}, random = Math.random, now = Date.now, ...times } = {}) {
     super();
     /** Where its messages are from: everything it hears says so. */
     this.platform = 'youtube';
-    const given = String(channel ?? '').trim().replace(/^https?:\/\/(?:www\.|m\.)?youtube\.com\//i, '').replace(/^channel\//i, '').replace(/\/(?:live|streams|featured|videos)?\/?$/i, '');
+    let given = String(channel ?? '').trim().replace(/^https?:\/\/(?:www\.|m\.)?youtube\.com\//i, '').replace(/^channel\//i, '');
+    /**
+     * One video by its id (`video:ID`, or a watch address), or one city's live stream on a channel that
+     * has several (`@handle:norfolk`, `@handle:sf`: the live one on the channel's streams page whose
+     * title names that city, found again if it restarts as another video).
+     */
+    this.video_ = '';
+    this.city = '';
+    const watch = /^(?:watch\?v=|video:)([\w-]{11})$/.exec(given);
+    if (watch) this.video_ = watch[1];
+    const pick = /^(.*[^:]):(sf|norfolk)$/i.exec(given);
+    if (pick && !watch) {
+      given = pick[1];
+      this.city = pick[2].toLowerCase();
+    }
+    if (!this.video_) given = given.replace(/\/(?:live|streams|featured|videos)?\/?$/i, '');
     const id = /^UC[\w-]{22}$/.test(given) ? given : '';
-    const handle = id ? '' : `@${given.replace(/^@/, '')}`;
+    const handle = id || this.video_ ? '' : `@${given.replace(/^@/, '')}`;
     /** There's a channel to read, by a name that could be one. */
-    this.configured = !!id || /^@[\w.-]{3,30}$/.test(handle);
-    this.channel = id || (this.configured ? handle : '');
-    this.path = id ? `/channel/${id}/live` : `/${handle}/live`;
+    this.configured = !!this.video_ || !!id || /^@[\w.-]{3,30}$/.test(handle);
+    this.channel = this.video_ ? `video ${this.video_}` : id || (this.configured ? handle : '');
+    this.path = this.video_ ? '/watch' : this.city ? (id ? `/channel/${id}/streams` : `/${handle}/streams`) : id ? `/channel/${id}/live` : `/${handle}/live`;
     const t = { ...YOUTUBE, ...times };
     this.origin = String(t.origin).replace(/\/+$/, '');
     this.agent = t.agent;
@@ -368,11 +402,24 @@ export class YouTubeSource extends Source {
   /** Is the channel streaming, and what? */
   async _look() {
     this.counts.looks++;
+    if (this.video_) {
+      const page = readLivePage(await this._fetch('/watch', { query: { v: this.video_ } }));
+      if (page.wall) throw new Error("YouTube asked for a person's click instead of giving the page");
+      return { ...page, video: page.video || this.video_ };
+    }
+    if (this.city) {
+      const found = liveForCity(await this._fetch(this.path), this.city);
+      if (found.wall || !found.video) return { video: '', live: false, upcoming: false, wall: found.wall };
+      const page = readLivePage(await this._fetch('/watch', { query: { v: found.video } }));
+      if (page.wall) throw new Error("YouTube asked for a person's click instead of giving the page");
+      return { ...page, video: found.video, live: page.live || found.live };
+    }
     const page = readLivePage(await this._fetch(this.path));
     if (page.wall) throw new Error("YouTube asked for a person's click instead of giving the page");
     return page;
   }
 
+  
   /** The chat of this stream: where to begin reading it, and what to ask as. */
   async _open(video) {
     return readChatPage(await this._fetch('/live_chat', { query: { v: video, is_popout: 1 } }));

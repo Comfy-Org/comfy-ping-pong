@@ -1,3 +1,4 @@
+import { withoutLandmarks } from './future.mjs';
 /**
  * The words the chat service goes by. Three kinds:
  *
@@ -360,7 +361,8 @@ export function rude(text) {
  * Capitalised Words together that aren't a place on the map. '' if not.
  */
 export function named(text) {
-  const s = String(text ?? '');
+  // (Known places, such as "Lyon Street Steps", aren't names: future.mjs.)
+  const s = withoutLandmarks(String(text ?? ''));
   const listed = PEOPLE.exec(s)?.[0] ?? BRANDS.exec(s)?.[0];
   if (listed) return listed;
   let rest = s.replace(/\bSan Francisco\b|\bSF\b|\bNorfolk\b|\bVirginia\b/g, ' ');
