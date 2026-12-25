@@ -14,7 +14,10 @@ const crossings = [
   { from: 'north', stop: 9.2, points: [[-358.21, -24.13], [-353.38, -15.06], [-351.7, -11.32], [-347.67, -1.57]] },
   // Granby
   { from: 'south', stop: 9.27, points: [[-215.72, -88.2], [-215.57, -77.5], [-216.56, -73.63], [-212.78, -62.68]] },
-  { from: 'north', stop: 9.52, points: [[-198.3, -94.31], [-195.81, -83.96], [-195.12, -81], [-192.65, -70.82]] },
+  // The northeast landing ends short of the angled sidewalk. Pick up
+  // its two outside mitres and the joint between them, west to east.
+  { from: 'north', stop: 9.52, northFan: [[-201.771, -98.596], [-199.65, -97.935], [-197.557, -97.251]],
+    points: [[-198.3, -94.31], [-195.81, -83.96], [-195.12, -81], [-192.65, -70.82]] },
   // Monticello
   { from: 'south', stop: 9.08, points: [[-117.15, -118.16], [-119.14, -92.23]] },
   { from: 'north', stop: 9.31, points: [[-89.24, -125.65], [-91.13, -99.54]] },
@@ -74,12 +77,12 @@ function refuge([north, a, b, south], mass, shadows, aprons) {
 // Three sill stones lead from the warning panels to the first stripe.
 // The side returns flare back into the corner paving. Keep these and
 // the sill flush where two pedestrian routes meet.
-function landing(point, { plates, aprons }, mass, shadows) {
+function landing(point, { plates, aprons }, mass, shadows, fan) {
   const depth = 1.19;
   const [x, z] = point(0), [u, v] = point(1);
   const turn = Math.atan2(u - x, v - z);
   plates.push([...point(depth), turn]);
-  aprons.push({ at: point, length: depth + 0.83, half, turn: turn - Math.PI / 2 });
+  aprons.push({ at: point, length: depth + 0.83, half, turn: turn - Math.PI / 2, fan });
   for (const side of [-1, 1]) {
     stone(mass, shadows, d => {
       const edge = half + 0.01 + d;
@@ -132,7 +135,7 @@ export function brambletonCrossings(avenues, road, mass, shadows) {
   scopeMedian(avenues, mass);
   brambleton.plates = [];
   brambleton.aprons = [];
-  for (const { points, from, stop, scope } of crossings) {
+  for (const { points, from, stop, scope, northFan } of crossings) {
     // The mapped link between the arena ramps has a round path cap.
     // Trim it to the refuge with the last asphalt layer before paint.
     const bed = scope ? avenues.crossingBed : road;
@@ -143,9 +146,9 @@ export function brambletonCrossings(avenues, road, mass, shadows) {
     const approach = from === 'north' ? edgeFrame(points[0], points[1]) : edgeFrame(points.at(-1), points.at(-2));
     bars.ribbon([approach.point(1.05, 3.36), approach.point(stop, 3.36)], 0.38, false);
     if (points.length === 4) refuge(points, mass, shadows, brambleton.aprons);
-    for (const [a, b] of [[points[0], points[1]], [points.at(-1), points.at(-2)]]) {
+    for (const [a, b, fan] of [[points[0], points[1], northFan], [points.at(-1), points.at(-2)]]) {
       const f = edgeFrame(b, a);
-      landing((t, side) => f.point(f.length + t, side), brambleton, mass, shadows);
+      landing((t, side) => f.point(f.length + t, side), brambleton, mass, shadows, fan);
     }
   }
 }

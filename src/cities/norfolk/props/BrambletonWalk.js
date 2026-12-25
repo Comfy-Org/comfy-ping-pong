@@ -81,10 +81,15 @@ export class AvenueSlabs extends Flat {
       const cutB = endCut ?? (next ? Math.tan((turn - next.turn) / 2) : 0);
       const n = bayCount(length), step = length / n;
       const inner = half * (1 - 2 * BORDER);
-      // The Monticello and Saint Pauls returns on either side of Scope.
-      // Leave the straight driveway link and the crossing aprons flush.
-      if (corners.includes(run) && first[0] > -100 && last[0] < 120) {
-        this.cornerPaving(run, inner, cutA, cutB, !!prev?.kerbs, !!next?.kerbs, shadows);
+      // Continue the scored files through the western bends at Boush,
+      // Pilot and Granby. Leave the straight eastern driveway link plain.
+      if (corners.includes(run) && last[0] < 120) {
+        // On the west bends the last mitre runs under the tactile sill.
+        // Put the full transverse course at the clear end of that panel.
+        const west = last[0] < -100;
+        const atRamp = west && next?.kerbs && plates.some(([x, z]) => Math.hypot(last[0] - x, last[1] - z) < 2);
+        const startKey = !!prev?.kerbs || atRamp || (west && !prev);
+        this.cornerPaving(run, inner, cutA, cutB, startKey, !!next?.kerbs && !atRamp, shadows);
         continue;
       }
       const point = (t, offset, u, v, tone = 1, y = 0) => {
@@ -144,6 +149,7 @@ export class AvenueSlabs extends Flat {
         };
         this.bevel(loop(0, 0, 0.42, -0.006), loop(0.016, 0.007, tone, 0));
       }
+      if (run.fan) this.landingFan(run, shadows);
       if (run.hotelVerge) this.hotelPaving(run, shadows);
       if (kerbs) inletSites(run, (...site) => this.inletApron(...site));
     }
@@ -291,6 +297,23 @@ export class AvenueSlabs extends Flat {
     }
   }
 
+  // The ramp is square to the crossing, but the sidewalk turns away
+  // from it. Split the fan at the middle mitre so each file meets a
+  // straight edge. Keep the narrow end out of the warning plate seat.
+  landingFan({ at, half, length, fan }, shadows) {
+    const [x, z] = at(length, 0);
+    const depth = Math.hypot(fan[1][0] - x, fan[1][1] - z);
+    const plan = (t, d) => {
+      const edge = fan[d > 0 ? 0 : 2];
+      const start = at(length, d);
+      return start.map((a, i) => {
+        const end = fan[1][i] + (edge[i] - fan[1][i]) * Math.abs(d) / half;
+        return a + (end - a) * t / depth;
+      });
+    };
+    this.cornerPaving({ at: plan, length: depth, half }, half - 0.3, 0, 0, false, false, shadows);
+  }
+
   // Fan each row between the two mitres. The outer edge of the bend
   // takes more bricks than the inner one, without stretching the bond.
   cornerPaving({ at, length, half }, inner, cutA, cutB, startKey, endKey, shadows) {
@@ -302,8 +325,18 @@ export class AvenueSlabs extends Flat {
     // Turn the transverse clay course into the granite edging where
     // the bend meets a long walk. Keep every walking face at grade.
     const a = startKey ? 0.36 : 0, b = length - (endKey ? 0.36 : 0);
-    if (startKey) this.keyedJoint(point, 0, inner);
-    if (endKey) this.keyedJoint(point, b, inner);
+    const headerAt = t => {
+      this.keyedJoint(point, t, inner);
+      // Follow both skew joints around each granite key. Keep the
+      // centre clear so only the recessed bed catches the shade.
+      for (const side of [-1, 1]) {
+        const x = t + 0.18, d = side * (inner - 0.18);
+        const rim = r => [plan(x - r, d + r), plan(x + r, d + r), plan(x + r, d - r), plan(x - r, d - r)];
+        shadows.patch(0, STREET, 0, 0, [[rim(0.166), 0], [rim(0.18), 0.33], [rim(0.214), 0]], 0.001);
+      }
+    };
+    if (startKey) headerAt(0);
+    if (endKey) headerAt(b);
     const flags = Math.max(1, Math.round((b - a) / 1.02));
     this.brambletonPanel(point, a, b, inner, flags, { divisions: flags });
 
