@@ -109,17 +109,19 @@ export function marginSites({ bank, bins = [], racks = [] }) {
   return { middle, baskets: bins.map(i => middle(i, 0.87)), stands: racks.map(i => middle(i, 0.88)) };
 }
 
+// One-based curb joints shared by the gutter grates and the open
+// throats behind them. Space the pairs evenly along each bank.
+export function inletPanels(bank) {
+  const panels = bank.length - 1, count = Math.round(panels / 12);
+  return Array.from({ length: count }, (_, i) => Math.ceil((i + 0.5) * panels / count));
+}
+
 export function boulevardWalk({ runs, margins }, shadows) {
   const baskets = [], racks = [], drains = [], colliders = [];
   for (const margin of margins) {
     const { bank } = margin;
     const { middle, baskets: bins, stands } = marginSites(margin);
-    // About one inlet every 24 m, centred between curb joints.
-    const count = Math.round((bank.length - 1) / 12);
-    for (let i = 0; i < count; i++) {
-      const panel = Math.ceil((i + 0.5) * (bank.length - 1) / count);
-      drains.push(middle(panel, -0.415));
-    }
+    for (const i of inletPanels(bank)) drains.push(middle(i, -0.415));
     for (const [x, z, angle] of bins) {
       baskets.push([x, z, angle]);
       shadows.disc(x, STREET, z, 0.271, 0.112, 0.83, 24, 0.002);

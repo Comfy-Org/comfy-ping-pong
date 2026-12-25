@@ -66,17 +66,7 @@ export class AvenueSlabs extends Flat {
     this.tones = [];
     // Lay the outer flags first, using the same end faces as the
     // kerb. The brick course cuts them back to the walking line.
-    for (const { bank, start, end } of margins) {
-      const corner = (at, d, u, v) => {
-        const [x, z] = at(d);
-        return [x, 0, z, u, v, 0.88];
-      };
-      for (let i = 1; i < bank.length; i++) {
-        const a = bank[i - 1], b = bank[i];
-        this.quad(corner(a, start, 0, BORDER), corner(b, start, 1, BORDER),
-          corner(b, end, 1, 1 - BORDER), corner(a, end, 0, 1 - BORDER));
-      }
-    }
+    for (const margin of margins) this.boulevardMargin(margin);
     // Both sides of a bend cut their last slab on the same bisector.
     // An unmatched end gets a transverse return into the corner paving.
     const matches = ([x, z], [u, v]) => Math.hypot(u - x, v - z) < 0.001;
@@ -447,6 +437,39 @@ export class AvenueSlabs extends Flat {
           vertex(b - s, r + s, v + BORDER), vertex(a + s, r + s, v + BORDER)];
       };
       this.bevel(brick(0, 0.46, -0.006), brick(0.008, 1, 0));
+    }
+  }
+
+  // Saint Pauls has a separate strip for the street fittings. Return
+  // the curb-side granite into the brick keys every fourth stone and
+  // at the ends of each group of stands. Leave their pads uncut.
+  boulevardMargin({ bank, start, end, racks = [] }) {
+    const fillet = start + 0.094;
+    for (let i = 1; i < bank.length; i++) {
+      const a = bank[i - 1], b = bank[i];
+      const [x, z] = a(start), [u, v] = b(start);
+      const length = Math.hypot(u - x, v - z);
+      // Interpolate along each edge separately to share the mitres
+      // on the curved sections of the boulevard.
+      const panel = (lo, hi, left, right, light, brick = false) => {
+        const ring = (inset, tone, y) => {
+          const point = (t, d, s, r) => {
+            const [ax, az] = a(d), [bx, bz] = b(d);
+            const tex = brick ? [r * Math.round((right - left) / 0.105) / 20, s * BORDER]
+              : [s, BORDER + r * (1 - 2 * BORDER)];
+            return [ax + (bx - ax) * t / length, y, az + (bz - az) * t / length, ...tex, tone];
+          };
+          return [point(lo + inset, left + inset, 0, 0), point(hi - inset, left + inset, 1, 0),
+            point(hi - inset, right - inset, 1, 1), point(lo + inset, right - inset, 0, 1)];
+        };
+        this.bevel(ring(0, 0.23, -0.005), ring(0.009, light, 0));
+      };
+      const rack = racks.includes(i), prev = racks.includes(i - 1);
+      const key = rack !== prev || (!rack && (i - 1) % 4 === 0);
+      panel(0, length, start, fillet, i % 2 ? 0.58 : 0.65);
+      const headerWidth = key ? 0.18 : 0;
+      if (key) panel(0, headerWidth, fillet, end, 0.94, true);
+      panel(headerWidth, length, fillet, end, 0.88 + 0.045 * Math.cos(2.1 * i));
     }
   }
 

@@ -1,4 +1,5 @@
 import { edgeFrame } from './landmarks/Frontage.js';
+import { inletPanels } from './props/BoulevardWalk.js';
 import { STREET } from './landmarks/Podium.js';
 import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js';
 import { exhibition } from './landmarks/ExhibitionCanopy.js';
@@ -6,10 +7,39 @@ import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { FRONTAGE, leafTints } from './materials.js';
 import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
 
+// Stop the stone either side of the inlet. A bevelled bridge spans
+// the recessed throat, with three narrow iron webs over the opening.
+function inletKerb(a, b, half, mass) {
+  const [x, z] = a(0, 0), [u, v] = b(0, 0);
+  const length = Math.hypot(u - x, v - z);
+  const at = (t, r) => [(x + u) / 2 + ((u - x) * t + (v - z) * r) / length,
+    (z + v) / 2 + ((v - z) * t - (u - x) * r) / length];
+  const throat = 0.39;
+  const strip = (left, right, face, back) =>
+    [at(left, face), at(right, face), at(right, back), at(left, back)];
+  const jamb = (end, side, gap) => {
+    const r = half - gap, t = side * throat;
+    const pts = [end(-side * gap, r), at(t, r), at(t, -r), end(-side * gap, -r)];
+    return side < 0 ? pts : pts.reverse();
+  };
+  for (const side of [-1, 1]) {
+    const end = side < 0 ? a : b;
+    mass.loft(jamb(end, side, 0.008), jamb(end, side, 0.014), 0, 0.072, FRONTAGE.cornice);
+  }
+  const recess = strip(-throat, throat, half - 0.095, 0.014 - half);
+  mass.loft(recess, recess, 0, 0.072, FRONTAGE.tires);
+  for (const t of [-0.2, 0, 0.2]) {
+    const web = strip(t - 0.014, t + 0.014, half - 0.021, half - 0.096);
+    mass.loft(web, web, 0, 0.072, FRONTAGE.slate);
+  }
+  const cap = d => [a(d, half - d), b(-d, half - d), b(-d, d - half), a(d, d - half)];
+  mass.loft(cap(0.014), cap(0.026), 0.072, 0.106, FRONTAGE.precast, { cap: true, soffit: true });
+}
+
 // Joint the existing curb line at its sampled stations. Use the
 // bisector at each turn for both end faces so the 16 mm seams stay
 // parallel, even along the flares. Leave the ramps entirely flush.
-function sidewalkKerb(points, kerbs, mass, shadows, half = 0.16, gutter = 0.68) {
+function sidewalkKerb(points, kerbs, mass, shadows, half = 0.16, gutter = 0.68, inlets = []) {
   kerbs.ribbon(points, gutter, false);
   const ends = points.map(([x, z], i) => {
     const [a, b] = points[Math.max(0, i - 1)], [u, v] = points[Math.min(points.length - 1, i + 1)];
@@ -18,13 +48,22 @@ function sidewalkKerb(points, kerbs, mass, shadows, half = 0.16, gutter = 0.68) 
   });
   for (let i = 1; i < points.length; i++) {
     const a = ends[i - 1], b = ends[i];
-    const strip = (r, gap) => [a(gap, r), b(-gap, r), b(-gap, -r), a(gap, -r)];
-    mass.loft(strip(half, 0), strip(half - 0.01, 0), 0, 0.037, FRONTAGE.roofs[1], { cap: true });
-    mass.loft(strip(half - 0.01, 0.008), strip(half - 0.024, 0.018), 0.037, 0.106,
-      i % 4 ? FRONTAGE.cornice : FRONTAGE.precast, { cap: true });
+    if (inlets.includes(i)) {
+      inletKerb(a, b, half, mass);
+    } else {
+      const strip = (r, gap) => [a(gap, r), b(-gap, r), b(-gap, -r), a(gap, -r)];
+      mass.loft(strip(half, 0), strip(half - 0.01, 0), 0, 0.037, FRONTAGE.roofs[1], { cap: true });
+      mass.loft(strip(half - 0.01, 0.008), strip(half - 0.024, 0.018), 0.037, 0.106,
+        i % 4 ? FRONTAGE.cornice : FRONTAGE.precast, { cap: true });
+    }
     const [x, z] = points[i - 1], [u, v] = points[i];
-    shadows.pad((x + u) / 2, STREET, (z + v) / 2, Math.hypot(u - x, v - z) - 0.08,
-      half * 2 - 0.012, Math.atan2(z - v, u - x), 0.15, 0.58);
+    // Keep the contact strip at the foot of the stone. Feather it
+    // across the gutter without doubling the shade at every joint.
+    const w = Math.hypot(u - x, v - z) / 2;
+    const band = (r, gap) => [[gap - w, -r], [w - gap, -r], [w - gap, r], [gap - w, r]];
+    shadows.patch((x + u) / 2, STREET, (z + v) / 2, Math.atan2(z - v, u - x),
+      [[band(half - 0.01, 0.018), 0.67], [band(half + 0.034, 0.006), 0.29],
+        [band(half + 0.16, 0), 0]], 0.002);
   }
 }
 
@@ -38,7 +77,7 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
     return z > -117 && z < -21;
   });
   const rim = curb.map(at => at(0.15));
-  sidewalkKerb(rim, kerbs, mass, shadows, 0.16, 0.88);
+  sidewalkKerb(rim, kerbs, mass, shadows, 0.16, 0.88, inletPanels(curb));
   // One-based panel numbers in traffic order. Pair the stands on
   // either side of the entrance and leave the stair and door fans clear.
   saintPauls.margins.push({ bank: curb, start: 0.31, end: 1.28, bins: [4, 19, 34, 49], racks: [11, 12, 41, 42] });
@@ -104,7 +143,7 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls }, kerbs, mass, s
     const [, z] = at(0.15);
     return z > 20 && z < 59;
   });
-  sidewalkKerb(run.map(at => at(0.15)), kerbs, mass, shadows);
+  sidewalkKerb(run.map(at => at(0.15)), kerbs, mass, shadows, 0.16, 0.68, inletPanels(run));
   saintPauls.margins.push({ bank: run, start: 0.29, end: 2.15 });
 
   // South edge of Bute and north edge of Wood. Roll the kerb back
@@ -147,8 +186,10 @@ export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt) 
     const { left, right, sign } = carriagewayEdges(road);
     if (road.id === 47973203) {
       const bank = right.filter(at => at(0)[1] > -126 && at(0)[1] < -45);
-      // Only the wide end between the parking aisle and the bend.
-      avenues.saintPauls.margins.push({ bank, start: 0.05, end: 2.04, bins: [26, 37], racks: [32, 33] });
+      // The east curb stops short of the Brambleton corner and the
+      // Bute approach. Keep the stands and baskets on the wider end.
+      sidewalkKerb(bank.map(at => at(0.15)), kerbs, mass, shadows, 0.15, 0.68, inletPanels(bank));
+      avenues.saintPauls.margins.push({ bank, start: 0.30, end: 2.04, bins: [26, 37], racks: [32, 33] });
     }
     if (road.id === 1062816105) apartmentWalk(right, avenues, kerbs, mass, shadows);
     if (road.id === 47973225) exhibitionWalk(right, avenues, kerbs, mass, shadows);
@@ -247,7 +288,7 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     ...bank.map(at => at(outer)), ...bank.map(at => at(inner)).reverse(),
   ];
   asphalt.shape(strip(0.01, -0.52));
-  sidewalkKerb(bank.map(at => at(0.15)), kerbs, mass, shadows, 0.14, 0.88);
+  sidewalkKerb(bank.map(at => at(0.15)), kerbs, mass, shadows, 0.14, 0.88, inletPanels(bank));
   brick.shape(strip(0.26, 4.56));
   saintPauls.margins.push({ bank, start: 0.28, end: 1.96, bins: [26, 38], racks: [31, 32] });
   // Complete the short wedge between the two door approaches and
