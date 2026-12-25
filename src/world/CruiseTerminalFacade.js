@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import plan from './CruisePlazaPlan.json';
 import {pierPoint as xy} from './PierOne.js';
 import {registrationDoor, registrationZone, allowRegistration, buildRegistration} from './CruiseTerminalLobby.js';
-import {allowPassengerWalk,buildPassengerWalk,passengerZone,passengerSlot,pickupAsphalt} from './CruisePassengerWalk.js';
+import {allowPassengerWalk,buildPassengerWalk,passengerZone,passengerSlot,pickupAsphalt,
+  canopyCrest,canopyLift,canopyPanels,pitchedCanopy,canopyGLSL} from './CruisePassengerWalk.js';
 import {allowWaitingCourt,buildWaitingCourt,waitingCourtZone} from './CruiseWaitingCourt.js';
 import {allowParkingWalk,buildParkingWalk,parkingWalkZone} from './CruiseParkingWalk.js';
 import {buildTerminalQuay} from './CruiseTerminalQuay.js';
@@ -61,7 +62,7 @@ function shadeCurtainWall(glass,frame){
     probe(shader);
     shader.uniforms.hallRoof={value:new THREE.Vector3(hallLeft+.18,hallRight-.18,hallFront-.22)};
     shader.uniforms.terminalAxis={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
-    shader.fragmentShader='uniform vec3 hallRoof; uniform vec4 terminalAxis;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader=canopyGLSL+'uniform vec3 hallRoof; uniform vec4 terminalAxis;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
         vec2 delta=vRoomWorld.xz-terminalAxis.xy;
         float x=dot(delta,terminalAxis.zw);
@@ -141,6 +142,7 @@ function shadeCurtainWall(glass,frame){
             vec2 slope=vec2(dot(bounce.xz,terminalAxis.zw),
                             dot(bounce.xz,vec2(terminalAxis.w,-terminalAxis.z)));
             vec2 hit=vec2(x,d)+slope*(11.56-h)/max(.001,bounce.y);
+            hit+=slope*canopyLift(hit)/max(.001,bounce.y);
             float cover=smoothstep(-1.25,-1.08,hit.x)*step(.001,bounce.y)
                        *step(-1.87,hit.y)*step(hit.y,117.55);
             float beam=hit.y<28.3 ? abs(mod(hit.y+1.62+1.24,2.48)-1.24)
@@ -255,7 +257,7 @@ function glassWall(w, materials, {sill, head, pitch, rows, spandrel, baseLight})
 // separate, with its existing floor and collision geometry.
 function registrationCorner(local,frame,deck,materials,metal,shade) {
   const {seal,clamp,glass}=materials;
-  const corner=29.22;
+  const corner=canopyCrest;
   const sill=deck+.05,head=11.53,doorTop=sill+(head-sill)/4;
   const panel=(w,pitch)=>glassWall(w,materials,{sill,head,pitch,rows:8});
   function portal(w,count,lights=count){
@@ -292,7 +294,6 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
       if(i!==2)frame.box(clamp,x-.055,x+.055,y-.053,y+.053,-corner-.068,-corner-.025);
     }
   }
-  frame.box(shade,glassLine,6.9,head,11.8,-corner-.03,-corner+.12);
   frame.box(shade,glassLine,6.9,deck,sill,-29.26,-29.04);
   frame.box(metal,glassLine,6.9,sill-.045,sill,-29.28,-corner);
   frame.box(shade,glassLine-.06,glassLine+.09,deck,sill,-corner,-.25);
@@ -302,7 +303,7 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
 // overhangs. The aerial fixes the long light and the start of the plant
 // spine. The rise and depth of the folded edges are visual estimates.
 const lightWell={left:14.06,right:19.09,front:-12,back:-37};
-const spring=-29.22,westFront=2.05;
+const spring=-canopyCrest,westFront=2.05;
 // Shared limits for the roof mesh and its reflection in the plaza glass.
 const hallLeft=18.42,hallRight=40.7,hallFront=2.30;
 const westLift=z=>.76*Math.max(0,(z-spring)/(westFront-spring));
@@ -329,9 +330,9 @@ function fasciaWeb(batch,solid){
   map.magFilter=THREE.LinearFilter;
   map.anisotropy=4;
   map.needsUpdate=true;
-  const web=solid('#9db1bf',.49);
+  const web=solid('#b6c6ce',.45);
   web.map=web.emissiveMap=map;
-  web.emissive.set('#516471');
+  web.emissive.set('#687b88');
   batch.surfaceUVs??=new Map();
   batch.surfaceUVs.set(web,[]);
   return web;
@@ -339,7 +340,7 @@ function fasciaWeb(batch,solid){
 
 function roofEdge(batch,frame,bounds,{metal,dark,trim,membrane,web},west=false){
   const [a,b,back,front,y,rise]=bounds;
-  const point=(x,z,h)=>frame.point(x,y+rise*(x-a)/(b-a)+h+(west?westLift(z):0),z);
+  const point=(x,z,h)=>frame.point(x,y+rise*(x-a)/(b-a)+h+(west?westLift(z)+canopyLift(x,-z):0),z);
   // One section around the exposed perimeter. Stop the inner fold at
   // the light well so neither its coping nor its deck runs through glass.
   const section=[
@@ -350,7 +351,7 @@ function roofEdge(batch,frame,bounds,{metal,dark,trim,membrane,web},west=false){
   const spine=9.32;
   const profiles=section.map(([h,inset])=>{
     const l=a+inset,r=b-inset,f=front-inset,k=back+inset;
-    if(west)return [point(spine,k,h),point(l,k,h),point(l,spring,h),
+    if(west)return [point(spine,k,h),point(l,k,h),point(l,-passengerSlot.end,h),point(l,spring,h),point(l,-.23,h),
       point(l,f,h),point(r,f,h),point(r,lightWell.front+inset,h),point(lightWell.left,lightWell.front+inset,h)];
     return [point(r,k,h),point(l,k,h),point(l,f,h),point(r,f,h),point(r,k,h)];
   });
@@ -363,20 +364,22 @@ function roofEdge(batch,frame,bounds,{metal,dark,trim,membrane,web},west=false){
       if(section[j][2]===web){
         const [x,,z]=curr[i-1], [nextX,,nextZ]=curr[i];
         const run=Math.hypot(nextX-x,nextZ-z);
-        const end=u+(west && (i===2 || i===3) ? run/3 : Math.max(1,Math.round(run/2.9)));
+        const end=u+(west && i>=2 && i<=5 ? run/3 : Math.max(1,Math.round(run/2.9)));
         batch.surfaceUVs.get(web).push(u,0,end,0,end,1,u,0,end,1,u,1);
-        u=west && i===2 ? end : 0;
+        u=west && i>=2 && i<5 ? end : 0;
       }
       batch.quad(section[j][2],prev[i-1],prev[i],curr[i],curr[i-1]);
     }
   }
   function skin(mat,[h,inset]){
     const l=a+inset,r=b-inset;
-    function strip(x0,x1,z0,z1){
+    function faceStrip(x0,x1,z0,z1){
       const face=[point(x0,z0,h),point(x1,z0,h),point(x1,z1,h),point(x0,z1,h)];
       batch.quad(mat,...(h===0?face:face.reverse()));
     }
-    if(!west)return strip(l,r,back+inset,front-inset);
+    if(!west)return faceStrip(l,r,back+inset,front-inset);
+    const strip=(x0,x1,z0,z1)=>canopyPanels(x0,x1,-z1,-z0,
+      (a,b,near,far)=>faceStrip(a,b,-far,-near));
     const {outer,inner,start,end}=passengerSlot;
     strip(l,spine,back+inset,-end);
     strip(l,outer,-end,-start);
@@ -793,9 +796,10 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   frame.box(metal,18.95,39.24,6.32,6.39,-faceD,.30-faceD);
   for (const x of [fasciaStart,fasciaEnd-.09]) frame.box(folded,x,x+.09,5.92,6.32,-3.73,-faceD);
 
+  const roof=pitchedCanopy(frame);
   for (const d of posts) {
-    frame.box(fascia,-.06,.32,deck,11.64,-d-.18,-d+.18);
-    frame.box(shade,-.10,.36,11.55,11.81,-d-.21,-d+.21);
+    frame.box(fascia,-.06,.32,deck,11.64+canopyLift(.13,d),-d-.18,-d+.18);
+    roof.box(shade,-.10,.36,11.55,11.81,-d-.21,-d+.21);
   }
   // One west eave from the registration arcade to the last pickup
   // bay. The higher passenger hall runs beyond the drop-off to the quay.
@@ -836,11 +840,11 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     frame.box(shade,x-.15,x+.15,13.49,13.54,-end,face-.36);
   }
   overhang(-1.08,roofStep-.17,-.23,1.79,12.29,.13,2.48,7);
-  // Close the raised west cap above the level arcade. Taper the
+  // Close the raised west cap above the sloping arcade. Taper the
   // inboard return only as far as the rooflight curb.
   const side=(x,z0,z1,bottom,top)=>batch.quad(dark,
-    frame.point(x,bottom,z0),frame.point(x,top+westLift(z0),z0),
-    frame.point(x,top+westLift(z1),z1),frame.point(x,bottom,z1));
+    roof.point(x,bottom,z0),roof.point(x,top+westLift(z0),z0),
+    roof.point(x,top+westLift(z1),z1),roof.point(x,bottom,z1));
   // The liner's vertical edge already closes the lower 27 cm.
   // Stop the sloping cheek just inside that edge to avoid coplanar
   // faces flashing along the entire colonnade from the pickup drive.
@@ -850,8 +854,13 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   frame.box(dark,-1.07,3.04,11.55,12.52,-.55,-.23);
   // Close the clerestory heads under the pitched overhangs.
   frame.box(shade,3.00,15.09,11.94,12.55,-.42,-.19);
-  frame.box(shade,2.94,3.17,11.51,12.0,-11.8,-.19);
-  frame.box(shade,2.94,3.17,11.51,11.78,spring,-11.8);
+  // The glass stays level. Fold a spandrel across its head and back
+  // around the deep return to the pickup wall under the crest.
+  const head=(a,b,z,w)=>batch.quad(shade,frame.point(a,11.51,z),frame.point(b,11.51,w),
+    roof.point(b,11.63,w),roof.point(a,11.63,z));
+  head(3.04,3.04,-.23,spring);
+  head(3.04,passengerSlot.outer,spring,spring);
+  head(passengerSlot.outer,6.9,spring,spring);
   frame.box(shade,19.04,39.09,13.84,14.10,-faceD-.13,.07-faceD);
   frame.box(shade,19.04,19.19,13.84,14.10,-3.42,-faceD-.12);
   frame.box(shade,38.93,39.08,13.84,14.10,-70.5,-faceD-.12);
@@ -860,13 +869,13 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   // recessed downlight centred between successive webs.
   const arcadeLiner=solid('#586675');
   arcadeLiner.emissive.set('#29333e');
-  frame.box(arcadeLiner,-1.08,3.04,11.56,11.83,-westDepth,-.23);
+  roof.box(arcadeLiner,-1.08,3.04,11.56,11.83,-westDepth,-.23);
   for (let i=1;i<12;i++) {
     const z=1.62-i*2.48;
-    frame.box(shade,-1.06,3.04,11.33,11.56,z-.037,z+.037);
-    frame.box(fascia,-1.06,3.04,11.305,11.34,z-.091,z+.091);
-    frame.box(dark,1.22,1.47,11.43,11.56,z-1.35,z-1.13);
-    frame.box(lamp,1.26,1.43,11.41,11.43,z-1.315,z-1.165);
+    roof.box(shade,-1.06,3.04,11.33,11.56,z-.037,z+.037);
+    roof.box(fascia,-1.06,3.04,11.305,11.34,z-.091,z+.091);
+    roof.box(dark,1.22,1.47,11.43,11.56,z-1.35,z-1.13);
+    roof.box(lamp,1.26,1.43,11.41,11.43,z-1.315,z-1.165);
   }
   frame.box(inside,13.14,19.1,deck,11.94,-21.8,-21.6);
   frame.box(inside,19.1,31.8,deck,13.52,-21.8,-21.6);
