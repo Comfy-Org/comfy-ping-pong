@@ -1,4 +1,3 @@
-import { CORE } from './frame.js';
 import { FRONTAGE } from './materials.js';
 
 // Sample both kerbs at the same station. Ease the planting down to a
@@ -50,7 +49,10 @@ export const trackBedWidth = 3.04;
 export const tideAlignment = [
   [-86.4, 127.5, 1.95], [-85.6, 143, 2.06], [-85.12, 172, 3.42],
   [-84.8, 187, 3.56], [-83.82, 265, 3.56], [-83.8, 280, 3.45],
-  [-83.74, 315, 1.94], [-83.7, 330, 1.84], [-82.7, CORE.maxZ - 0.1, 1.84],
+  [-83.74, 315, 1.94], [-83.7, 330, 1.84], [-82.7, 429.9, 1.84],
+  // Past the cinema drop-off the two lanes swing east together.
+  [-82.34, 453, 1.84], [-82.09, 471, 1.84], [-81.62, 523, 1.84],
+  [-80.86, 583, 1.84], [-80.4, 626, 1.84],
 ];
 
 // Carry the lane all the way to the brick rail bed. Both the

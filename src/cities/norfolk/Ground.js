@@ -320,7 +320,7 @@ export class Ground {
     patch('grass', surface.lawn(), 'lawns');
     patch('park', surface.park(), 'parks');
     const green = plan.areas.find(a => a.id === GREEN);
-    this._lay(new Flat().shape(green.ring, green.holes), surface.greenTurf(), 'MacArthur Green', 32);
+    this._lay(new Flat().shape(green.ring, green.holes), surface.plazaTurf(), 'MacArthur Green', 96);
     patch('parking', surface.lot(), 'car parks');
   }
 
@@ -552,7 +552,7 @@ export class Ground {
         residenceInn(mass, streetBrick, b, eastSurfaces);
         addFrontage(mass, b, granby, b.ring.length, 14);
       } else if (b.id === 407402658) {
-        addFrontage(mass, b, granby, 21);
+        addFrontage(mass, b, granby, 14);
         greenFront(granby, streetBrick, b, roofDecks, shadows);
       } else if (nearby) addFrontage(mass, b, granby);
     }

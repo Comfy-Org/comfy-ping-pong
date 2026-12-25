@@ -208,6 +208,45 @@ function theatreDrive(avenues, kerbs, roadway, mass) {
   }
 }
 
+// Continue the Green walk around the cinema drop-off. The short
+// forecourt meets the crossing at grade. Beyond the angled drive the
+// setback widens into a brick and concrete promenade under the awnings.
+function arcadeWalk({ brick, walks, downtown, landings, white }, kerbs, roadway, mass) {
+  const apron = [[-74.34, 428], [-74.23, 433.2], [-74.1, 447.6]];
+  walks.shape([[-74.48, 423.2], ...apron, [-71.91, 446.81], [-72.42, 423.12]]);
+  panels(downtown, [[-73.51, 423.45], [-73.06, 446.66]], 1.66);
+  graniteCurb(apron.slice(0, 2), kerbs, mass);
+
+  const east = [[-74, 457], [-73.59, 505.8], [-73.46, 517.4]];
+  const west = [[-90.53, 446.8], [-89.86, 505.8], [-89.71, 517.4]];
+  const lip = [[-70.84, 453.2], [-72.55, 454.16], [-73.29, 454.74], [-73.8, 455.6]];
+  brick.shape([...lip, ...east, [-64.44, 517.4], [-64.18, 505.9],
+    [-64.97, 454.54], [-67.17, 454.48], [-67.18, 451.16]]);
+  graniteCurb([...lip, ...east], kerbs, mass);
+  graniteCurb(west, kerbs, mass);
+  for (const [line, d] of [[east, -1], [west, 1], [apron, -1]]) {
+    const offset = width => line.map(([x, z]) => [x + width * d, z]);
+    roadway.shape([...line, ...offset(1.1).reverse()]);
+    const stripe = offset(0.36);
+    white.ribbon(line === apron ? stripe.slice(0, 2) : stripe, 0.14, false);
+  }
+  const path = [[-69.61, 456.94], [-68.85, 505.84], [-68.73, 517.4]];
+  walks.ribbon(path, 3.86, false);
+  panels(downtown, path, 3.82);
+  for (let i = 0; i < 6; i++) {
+    const x = -65.08 + (i + 0.5) * 0.79 / 6, z = 454.61 + (i + 0.5) * 51.3 / 6;
+    const at = (t, d) => [x - 2.64 + t - 0.0154 * d, z + d - 0.0154 * t];
+    walks.shape([at(0, -1.96), at(2.7, -1.96), at(2.7, 1.96), at(0, 1.96)]);
+    landings.push({ at, width: 3.92, length: 2.64 });
+  }
+  // Leave the mouth opposite the arcade open between the two returns.
+  graniteCurb([[-90.68, 427.6], [-90.61, 432.11], [-90.82, 433.35],
+    [-91.46, 434.32], [-92.71, 435.05]], kerbs, mass);
+  const opposite = [[-92.27, 446.8], [-91.6, 505.8], [-91.45, 517.4]];
+  walks.ribbon(opposite, 2.82, false);
+  panels(downtown, opposite, 2.76);
+}
+
 // The two crossings share a lowered corner. Cut the rectangular road
 // and sidewalk ribbons back to the same radius as the fan of granite.
 // Keep the whole arc flush between the two upright curb ends.
@@ -326,6 +365,7 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
     white.ribbon(stations.map(at => at(-0.32)), 0.14, false);
   }
   theatreDrive(avenues, kerbs, roadway, mass);
+  arcadeWalk(avenues, kerbs, roadway, mass);
 
   // The arcade walk follows the facade, then splays toward the diagonal
   // service bay. Round both lips of the drive away from the track bed.

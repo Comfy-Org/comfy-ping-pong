@@ -250,7 +250,8 @@ export function freemasonStone() {
 // leave a straight seam across the Green.
 let turf;
 export function greenTurf() {
-  turf ??= canvasMap(1024, 1024, (g, w, h) => {
+  if (turf) return ground('#ffffff', { map: turf });
+  turf = canvasMap(1024, 1024, (g, w, h) => {
     let seed = 1971;
     const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
     const field = new Float32Array(w * h);
@@ -282,6 +283,37 @@ export function greenTurf() {
   turf.repeat.setScalar(1 / 3);
   turf.wrapS = turf.wrapT = THREE.RepeatWrapping;
   return ground('#ffffff', { map: turf });
+}
+
+// A single lawn-sized field at MacArthur. Sun-bleached areas
+// between the paths fade into a greener, cooler central grove.
+// Work on a separate canvas so the avenue verges retain their palette.
+let plazaGrass;
+export function plazaTurf() {
+  if (plazaGrass) return ground('#ffffff', { map: plazaGrass });
+  plazaGrass = canvasMap(1024, 1024, (g, w, h) => {
+    g.drawImage(greenTurf().map.image, 0, 0);
+    const pixels = g.getImageData(0, 0, w, h);
+    const data = pixels.data;
+    for (let j = 0; j < h; j++) {
+      const dz = (0.5 - j / h) * 96;
+      for (let i = 0; i < w; i++) {
+        const dx = (i / w - 0.5) * 96;
+        const n = 4 * (j * w + i);
+        const sun = Math.min(1, (dx * dx + dz * dz) / 1050);
+        const wash = sun * Math.max(0, Math.min(1, (data[n] - 90) / 98));
+        const stripe = Math.sin((dx + 0.24 * dz) * 1.52) * 3;
+        data[n] += wash * 44 + stripe;
+        data[n + 1] += wash * 10 + stripe;
+        data[n + 2] -= wash * 7;
+      }
+    }
+    g.putImageData(pixels, 0, 0);
+  });
+  // Centre the texture on the roundel, keeping the seam outside the grass.
+  plazaGrass.offset.set(0.5 + 33.1 / 96, 0.5 - 326.17 / 96);
+  plazaGrass.wrapS = plazaGrass.wrapT = THREE.RepeatWrapping;
+  return ground('#ffffff', { map: plazaGrass });
 }
 
 // Fine aggregate in the dark paths and paved event apron.
