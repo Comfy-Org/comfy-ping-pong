@@ -193,7 +193,7 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   const curbMats=[joint,pan,edge,edge,joint,pan,joint];
   for(let j=0;j<curbMats.length;j++){
     const [d,y]=curb[j],[e,h]=curb[j+1];
-    batch.quad(curbMats[j],west.point(0,y,d),west.point(west.length,y,d),
+    ground.quad(curbMats[j],west.point(0,y,d),west.point(west.length,y,d),
       west.point(west.length,h,e),west.point(0,h,e));
   }
   ground.floor(concrete,platformLink.map(xy),.122);
@@ -311,21 +311,26 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
     const [x,z]=xy(at(u,-d));
     return [x,h,z];
   });
-  const approach=(u,t)=>section(u,[[0,-.085+.139*t],[.106,-.085+.131*t],
-    [.14,-.085+.099*t],[.15,-.085+.01*t],[.19,-.085+.009*t],
-    [.68-.15*t,-.077],[.72-.15*t,-.089]]);
-  const north=section(end,[[0,.058],[.065,.058],[.104,.036],[.115,-.053],
+  // Drop the granite nose into the driveway pour. Hold the channel
+  // below the toe and pitch the concrete pan back from the asphalt.
+  const approach=(u,t)=>section(u,[[0,-.085+.139*t],[.126,-.085+.139*t],
+    [.16,-.085+.115*t],[.176,-.085+.023*t],[.21,-.087],
+    [.68-.15*t,-.078],[.72-.15*t,-.089]]);
+  const north=section(end,[[0,.055],[.065,.058],[.104,.036],[.115,-.053],
     [.155,-.079],[.53,-.087],[.57,-.084]]);
   const south=section(-374,[[0,.057],[.05,.062],[.086,.038],[.11,-.076],
     [.15,-.076],[.56,-.076],[.59,-.09]]);
   const profiles=[north,approach(end+5,1),approach(corners[1][0],1),
     approach(cut[1],0),approach(cut[0],0),approach(corners[0][0],1),
     approach(-389,1),south];
-  const finishes=[edge,edge,joint,joint,pan,joint];
+  const finishes=[concrete,concrete,edge,joint,pan,joint];
   for(let i=1;i<profiles.length;i++){
     const a=profiles[i-1],b=profiles[i];
-    for(let j=0;j<finishes.length;j++)
-      (j<3 ? ground : batch).quad(finishes[j],a[j],b[j],b[j+1],a[j+1]);
+    const drive=a[0][1]===-.085 && b[0][1]===-.085;
+    for(let j=0;j<finishes.length;j++){
+      const material=drive && j<4 ? pan : finishes[j];
+      ground.quad(material,a[j],b[j],b[j+1],a[j+1]);
+    }
   }
   // The last few joints are over Broadway's separate concrete surface.
   for(let u=-376;u>-389;u-=3.05)strip(joint,at(u),[u,faceAt(u)],.018,.059);

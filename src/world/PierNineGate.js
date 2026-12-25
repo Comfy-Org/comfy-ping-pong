@@ -322,10 +322,41 @@ function raisedShutter(batch,w,r,spring,rise,steel,iron,edge,rubber,slat){
   }
 }
 
+// The curved head shades the upper slats and the entire rear frame.
+// Project one mask in facade coordinates, with a brighter strip where
+// the boxed roll projects into the light in the street photograph.
+function barrelShade(w,r,spring,rise){
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  const top=spring+rise;
+  const shade=ctx.createRadialGradient(128,256*(1-spring/top),12,128,256*(1-spring/top),130);
+  shade.addColorStop(0,'#b6bacc');
+  shade.addColorStop(.75,'#797d94');
+  shade.addColorStop(1,'#454964');
+  ctx.fillStyle=shade;ctx.fillRect(0,0,256,256);
+  const bounce=ctx.createLinearGradient(0,256*(1-shutterBottom/top),0,256);
+  bounce.addColorStop(0,'rgba(255,255,255,0)');
+  bounce.addColorStop(1,'rgba(255,255,255,.42)');
+  ctx.fillStyle=bounce;ctx.fillRect(0,0,256,256);
+  ctx.fillStyle='rgba(255,255,255,.48)';
+  ctx.fillRect(0,256*(1-6.48/top),256,256*.36/top);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.repeat.set(1/(2*r),1/top);
+  map.offset.x=.5-(w.origin[0]*w.tx+w.origin[1]*w.tz)/(2*r);
+  return map;
+}
+
 export function buildPierNineGate(batch,w,solid,glass,r,spring,rise){
   const steel=solid('#20272a',.52),iron=solid('#333a3d',.56);
   const edge=solid('#818989',.44),rubber=solid('#171b1e',.86);
   const slat=solid('#44484e',.65);
+  const shade=barrelShade(w,r,spring,rise);
+  for(const mat of [steel,iron,edge,slat]){
+    mat.map=shade;
+    mat.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  }
   gateShade(batch,w,r,spring,rise);
   raisedShutter(batch,w,r,spring,rise,steel,iron,edge,rubber,slat);
   w.panel(steel,-r,r,5.16,5.61,gate-.02);
