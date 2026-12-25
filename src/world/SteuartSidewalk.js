@@ -83,7 +83,7 @@ function treeWells(shade, parent) {
 // SFMTA Steuart two-way drawing (sheet 6). Fit the section between the
 // existing walk and the tree wells across from it. Taper the west lane
 // at the junctions. This does not extend either walking boundary.
-function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete){
+function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete,walk){
   const L=curb.length;
   const point=(u,d)=>{
     const [x,,z]=curb.point(u,0,d);
@@ -124,13 +124,13 @@ function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete){
   for(let i=1;i<section.length;i++){
     const [a,wa]=section[i-1],[b,wb]=section[i];
     const start=point(a,wa),end=point(b,wb);
-    ground.floor(a>=87 && a<115?overlay:asphalt,[point(a,0),point(b,0),end,start],grade);
+    ground.floor(a<115?overlay:asphalt,[point(a,0),point(b,0),end,start],grade);
     // Tie into the existing Annex slab at the north edge of the terrain.
     const far=p=>[p[0],-78];
     if(start[1]<-78 && end[1]<-78){
       ground.floor(concrete,[start,end,far(end),far(start)],0);
     }
-    if(a>=87){
+    if(a<55 || a>=87){
       // Shared vertices keep the gutter closed through the bend.
       const near=farEdge(a,wa),farSide=farEdge(b,wb);
       [lip,lip,lip,channel,joints,joints].forEach((mat,j)=>
@@ -147,15 +147,24 @@ function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete){
   // curb steps out in the 55 ft break between the first parking rows.
   // Fit the 4 ft projection and estimated tapers inside the roadway.
   const start=88*.3048,end=143*.3048,out=4*.3048;
-  const bulb=[[start,0],[start+.67,.08],[start+2.16,out-.09],[start+2.77,out],
-    [end-2.77,out],[end-2.16,out-.09],[end-.67,.08],[end,0]];
-  ground.floor(concrete,bulb.map(([u,d])=>point(u,d)),0);
+  const bulb=[];
+  // Sample the two tapers once for the walk, stone nose and gutter.
+  // Use horizontal tangents at the original curb and the loading edge.
+  for(const side of [1,-1])for(let i=0;i<=8;i++){
+    const t=side===1 ? i/8 : 1-i/8;
+    bulb.push([(side===1 ? start : end)+side*2.77*t,out*t*t*(3-2*t)]);
+  }
+  ground.floor(walk,bulb.map(([u,d])=>point(u,d)),0);
   const edge=[[0,0],...bulb,[L,0]];
   for(let i=1;i<edge.length;i++){
     const [a,d]=edge[i-1],[b,e]=edge[i];
     if(d||e){
-      const face=wall(point(a,d),point(b,e));
-      face.panel(lip,0,face.length,grade,.001,0);
+      const profile=(u,v)=>[curb.point(u,.008,v-.22),curb.point(u,.008,v-.024),
+        curb.point(u,-.018,v),curb.point(u,grade+.004,v)];
+      const left=profile(a,d),right=profile(b,e);
+      for(let k=0;k<3;k++){
+        ground.quad(lip,left[k],right[k],right[k+1],left[k+1]);
+      }
     }
     // Hold the pan level along the curb and blend its outer
     // edge into the asphalt. Use the same slope for footsteps and mesh.
@@ -186,13 +195,13 @@ function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete){
     }
     batch.strip(centre,stripe.map(([u,d])=>point(u,d+offset)),.095,grade+.008);
   }
+  return [start,end];
 }
 
 export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site) {
   const {west,east,wallZ,curbZ,harbor,griffon,parent} = site;
   const length = east-west, slope = (curbZ(east)-curbZ(west))/length;
   const curbLine = wall([west,curbZ(west)], [east,curbZ(east)]);
-  steuartRoad(batch,ground,wall,solid,curbLine,site.asphalt,concrete);
   const count = Math.round(length/2.05), pitch = curbLine.length/count;
   const walk = concrete.clone();
   // The shared paving texture contains joints. Align its rows and columns
@@ -264,6 +273,7 @@ export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site)
     shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>',
       '#include <aomap_fragment>\nreflectedLight.directDiffuse *= ambientOcclusion;');
   };
+  const [bulbStart,bulbEnd]=steuartRoad(batch,ground,wall,solid,curbLine,site.asphalt,concrete,walk);
   ground.floor(walk, [[west,wallZ(west)-.35],[east,wallZ(east)-.35],
     [east,curbZ(east)],[west,curbZ(west)]], 0);
 
@@ -273,14 +283,19 @@ export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site)
   const shopStart=harbor?(harbor.front.origin[0]-west)/curbLine.tx:Infinity;
   const shopEnd=shopStart+17/curbLine.tx;
   const yellow = solid('#dbaa49');
-  curbLine.panel(joint,0,curbLine.length,-.17,0,-.007);
+  // Omit the old straight curb across the interior of the extension.
+  for(const [a,b] of [[0,bulbStart],[bulbEnd,curbLine.length]])
+    curbLine.panel(joint,a,b,-.17,0,-.007);
   // SFMTA two-way plan, east curb measured south from Mission. Keep
   // the three white loading stalls and the hydrant break on exact cuts
   // even where the paint changes partway across a precast curb block.
   const loading=227*.3048, hydrant=263*.3048, resume=282*.3048;
   const white=solid('#dddcd5'), red=solid('#9a4137');
   for (let i=0; i<count; i++) {
-    const start=i*pitch+.009, end=(i+1)*pitch-.009;
+    let start=i*pitch+.009, end=(i+1)*pitch-.009;
+    if(start<bulbStart)end=Math.min(end,bulbStart);
+    else start=Math.max(start,bulbEnd);
+    if(end<=start)continue;
     curbLine.box(stone,start,end,-.17,-.018,-.22,0);
     curbLine.box(stone,start,end,-.018,.008,-.22,-.024);
     const cuts=[start,...[loading,hydrant,resume,shopStart,shopEnd].filter(u=>u>start && u<end).sort((a,b)=>a-b),end];
