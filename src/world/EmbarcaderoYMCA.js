@@ -186,7 +186,7 @@ function upperWindows(w,m,x,i) {
   if(!central)curve(w,m.stone,x,26.18,1.36,1.30,1.02,.88,.19);
 }
 
-function roof(w,m,a,b,depth,eave,rise) {
+function wingRoof(w,m,a,b,depth,eave,rise) {
   const hip=Math.min(depth*.44,(b-a)*.23);
   const p=(u,h,d)=>w.point(u,h,d), back=-depth;
   const left=p(a+hip,eave+rise,back/2), right=p(b-hip,eave+rise,back/2);
@@ -230,28 +230,44 @@ function upperFacade(w,m,axes,height) {
   }
   balcony(w,m,mid,10.0,true);
   for(const [a,b] of [[0,axes[2]-2.90],[axes[6]+2.90,w.length]]){
-    roof(w,m,a,b,8.9,wingTop+.02,1.03);
+    wingRoof(w,m,a,b,5.65,wingTop+.02,2.48);
     for(let u=a+.42;u<b-.2;u+=.66){
       curve(w,m.stone,u,28.28,.30,.40,0,0,.10);
       curve(w,m.tile[Math.floor(u*3)%3],u,28.28,.16,.25,0,0,.12);
     }
   }
-  // The raised pavilion sits behind the three arched windows. Close all four
-  // returns so its roof reads correctly on the oblique approach from Howard.
-  const a=mid-6.55,b=mid+6.55,back=-8.65,face=-.27,eave=height-.98;
+  // The ResortPass Harbor Court photograph across the water shows a
+  // pyramidal roof, with eaves wider than the nine-light loggia. Estimate
+  // the rise from the 42 m frontage. The mapped 36 m falls within the hip.
+  const a=mid-6.55,b=mid+6.55,back=-11.8,face=-.27,eave=height-1.18;
   w.box(m.brick,a,b,wingTop-.02,eave,back,face);
-  const spacing=.99;
+  const spacing=1.15;
   for(let j=-4;j<=4;j++){
     const u=mid+j*spacing;
-    windowBay(w,m,u,31.68,.69,1.42,Math.abs(j),face+.015);
-    curve(w,m.glass[1],u,33.10,.345,.37,0,0,face+.11);
-    curve(w,m.gold,u,33.10,.445,.48,.345,.37,face+.14);
-    w.panel(m.sash,u-.025,u+.025,31.70,33.40,face+.15);
+    windowBay(w,m,u,31.24,.81,1.59,Math.abs(j),face+.015);
+    curve(w,m.glass[1],u,32.83,.405,.44,0,0,face+.11);
+    curve(w,m.gold,u,32.83,.525,.56,.405,.44,face+.14);
+    w.panel(m.sash,u-.025,u+.025,31.26,33.25,face+.15);
   }
-  w.box(m.stone,mid-4.61,mid+4.61,31.45,31.62,face,face+.24);
+  w.box(m.stone,mid-5.18,mid+5.18,31.04,31.19,face,face+.24);
   for(let u=a+.14;u<b-.12;u+=.45)
     w.box(m.eave,u-.08,u+.08,eave-.37,eave-.12,face,face+.34);
-  roof(w,m,a-.20,b+.20,-back,eave,height-eave);
+  w.box(m.reveal,a-.39,b+.39,eave-.38,eave-.17,back-.31,.23);
+  w.box(m.eave,a-.66,b+.66,eave-.17,eave,back-.6,.52);
+  const apexDepth=-4.68, apex=w.point(mid,eave+3.94,apexDepth);
+  const tip=w.point(mid,apex[1]+.11,apexDepth);
+  const corners=[[a-.66,.52],[b+.66,.52],[b+.66,back-.6],[a-.66,back-.6]];
+  for(const [i,[u,d]] of corners.entries()){
+    const [v,e]=corners[(i+1)%4];
+    const edge=w.point(u,eave,d);
+    w.batch.triangle(m.roof,edge,w.point(v,eave,e),apex);
+    // Raised hip tiles follow the intersection of the two slopes.
+    for(const sign of [-1,1]){
+      const foot=w.point(u+sign*.09,eave,d-sign*.09*Math.sign(u-mid)*Math.sign(d-apexDepth));
+      w.batch.quad(m.ridge,foot,w.point(u,eave+.11,d),tip,apex);
+    }
+  }
+  w.box(m.stone,mid-.27,mid+.27,apex[1]-.16,apex[1]+.44,apexDepth-.27,apexDepth+.27);
 }
 
 export function buildEmbarcaderoYMCA(batch,sides,ring,height,solid,glass) {
@@ -264,6 +280,9 @@ export function buildEmbarcaderoYMCA(batch,sides,ring,height,solid,glass) {
       const pane=glass.clone();pane.color.set(color);pane.reflectivity=.12;
       pane.emissive.set(color);pane.emissiveIntensity=.60;return pane;
     })};
+  m.ridge=solid('#b87651');
+  m.ridge.emissive.set('#6a3927');
+  m.roof.emissive.set('#f49c6e');
   for(const mat of [m.stone,m.sill,m.gold,m.sash,m.blind,...m.tile]){
     mat.emissive.copy(mat.color);mat.emissiveIntensity=.48;
   }

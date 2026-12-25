@@ -71,19 +71,21 @@ function fireEscape(w, mid, y, pitch, metal, last) {
 // SFMTA's view toward Howard shows segmental arches below a square-headed
 // top storey and a deep cornice. Fit those openings into the mapped 18 m
 // envelope. The 24 cm reveal and the widths of the courses are estimates.
-function steuartElevation(w, height, m) {
+function hotelElevation(w, height, m, baySide=false) {
   const {stucco, reveal, metal, stone, sash, pane, curtain} = m;
-  const L = w.length, bay = L / 5, pitch = (height - 5.35) / 4;
+  const rows=baySide ? 3 : 4;
+  const L = w.length, bay = L / 5, pitch = (height - 5.35) / rows;
   const head = height - 1.02;
   w.panel(stucco,0,L,4.15,4.57);
   for (const [y,h,d,mat] of [[4.15,.09,.16,metal],[4.24,.17,.10,stucco],
       [4.41,.08,.20,stone],[4.49,.08,.12,reveal]]) {
     w.box(mat,0,L,y,y+h,-.66,d);
   }
-  for (let row=0;row<4;row++) {
+  for (let row=0;row<rows;row++) {
+    const last=row===rows-1;
     const base=4.57+row*pitch, sill=base+.35, spring=sill+1.98;
-    const rise=row===3?0:.22, steps=rise?10:1;
-    const top=row===3?head:base+pitch;
+    const rise=last?0:.22, steps=rise?10:1;
+    const top=last?head:base+pitch;
     w.panel(stucco,0,L,base,sill);
     for (let i=0;i<5;i++) {
       const mid=bay*(i+.5), a=mid-.695, b=mid+.695;
@@ -119,7 +121,24 @@ function steuartElevation(w, height, m) {
         w.box(stone,mid-.087,mid+.087,y,y+.25,0,.056);
       }
     }
-    fireEscape(w,L*.575,sill-.07,pitch,metal,row===3);
+    fireEscape(w,L*(baySide ? .50 : .575),sill-.07,pitch,metal,last);
+  }
+  // Reel SF's Embarcadero photograph shows the escape centred over
+  // the entrance. The longer view across the basin shows two raised
+  // window banks behind a projecting cornice. Setbacks are estimates.
+  if(baySide){
+    w.box(reveal,0,L,height-.04,height+.29,-1.42,-.18);
+    w.panel(reveal,0,L,height,height+2.65,-.74);
+    for(const a of [.25,L*.61]){
+      const b=a+L*.39-.25;
+      w.box(stucco,a,b,height+.26,height+3.42,-4.8,-.48);
+      w.box(stone,a-.055,b+.055,height+3.42,height+3.61,-4.87,-.38);
+      for(let i=0;i<3;i++){
+        const x=(a+b)/2+(i-1)*1.12;
+        w.box(stone,x-.56,x+.56,height+.48,height+2.51,-.49,-.36);
+        w.panel(i%2 ? pane : curtain,x-.45,x+.45,height+.61,height+2.39,-.35);
+      }
+    }
   }
   // Project the cornice in steps, with a shadow under the bracket course.
   w.box(stucco,0,L,head,height,-.24,.02);
@@ -135,7 +154,7 @@ function steuartElevation(w, height, m) {
 }
 
 export function buildHotelGriffon(parent, batch, sides, ring, height, materials) {
-  const { stone, trim, glass, clearGlass, frame, dark, joint } = materials;
+  const { stone, trim, glass, dark, joint } = materials;
   const stucco = new THREE.MeshStandardMaterial({ color: '#a59e98', roughness: .92, side: THREE.DoubleSide });
   const metal = new THREE.MeshStandardMaterial({ color: '#625e58', roughness: .56, side: THREE.DoubleSide });
   const black = new THREE.MeshStandardMaterial({ color: '#252627', roughness: .85, side: THREE.DoubleSide });
@@ -167,7 +186,7 @@ export function buildHotelGriffon(parent, batch, sides, ring, height, materials)
   }
   const pane=glazing('#302c2b',.54), curtain=glazing('#99958e',.39);
   const display=glazing('#2c2422',.81,.65);
-  steuartElevation(front,height,{stucco:plaster,reveal,metal,stone,sash,pane,curtain});
+  hotelElevation(front,height,{stucco:plaster,reveal,metal,stone,sash,pane,curtain});
   const letteringGroup = new THREE.Group();
   for (const w of sides) {
     const L = w.length;
@@ -175,24 +194,17 @@ export function buildHotelGriffon(parent, batch, sides, ring, height, materials)
       w.panel(stucco,0,L,-.2,height);
       continue;
     }
-    if (w!==front) {
-      w.panel(stucco,0,L,4.15,height);
-      const pitch = (height-4.6)/4;
-      for (const y of [4.15,4.46,height-.52,height-.22]) w.box(stone,0,L,y,y+.11,0,.15);
-      for (let row=0;row<4;row++) {
-        const y = 4.63 + row*pitch;
-        for (let i=0; i<5; i++) {
-          const mid = (i+.5)*L/5, half = .64;
-          w.box(trim,mid-half-.10,mid+half+.10,y+.20,y+.31,0,.16);
-          w.panel(glass,mid-half,mid+half,y+.31,y+2.18,.025);
-          w.panel(frame,mid-half,mid+half,y+1.34,y+1.39,.04);
-          for(let j=0;j<10;j++){
-            const pt=(k,outer)=>{const angle=Math.PI*k/10;return w.point(mid+(half+outer)*Math.cos(angle),y+2.18+(.19+outer)*Math.sin(angle),.044)};
-            batch.triangle(glass,w.point(mid,y+2.18,.044),pt(j,0),pt(j+1,0));
-            batch.quad(trim,pt(j,0),pt(j,.065),pt(j+1,.065),pt(j+1,0));
-          }
-        }
-      }
+    if(w!==front){
+      const render=plaster.clone();
+      render.color.set('#a29d99');
+      render.emissive.set('#706b69');
+      render.emissiveMap=render.map;
+      const light=glass.clone(),blind=glass.clone();
+      light.color.set('#57707d');
+      light.emissive.set('#43515e');
+      blind.color.set('#969fa4');
+      blind.emissive.set('#8d9296');
+      hotelElevation(w,height-2.65,{stucco:render,reveal,metal,stone,sash,pane:light,curtain:blind},true);
     }
     // Both street faces have a restaurant frontage. The hotel canopy is on Steuart.
     const middle = L*.455;
@@ -253,10 +265,14 @@ export function buildHotelGriffon(parent, batch, sides, ring, height, materials)
       w.box(timber,a+.30,b-.30,1.92,1.99,-2.24,-2.15);
       for (const x of [a+.65,b-.65])w.box(timber,x-.032,x+.032,.16,2.42,-2.24,-2.15);
     } else {
-      w.panel(clearGlass,0,L,.13,4.15,-.64);
+      // Keep the dark shopfront in shadow behind the deep masonry opening.
+      w.panel(black,0,L,.01,4.15,-.67);
+      w.panel(glass,0,L,.13,3.17,-.64);
+      w.box(black,0,L,3.17,3.91,-.65,.29);
+      w.box(metal,0,L,3.91,4.15,-.65,.12);
     }
     for (const [a,b] of [[0,.52],[L*.275,L*.328],[L*.582,L*.635],[L-.44,L]]) {
-      w.box(w===front?plaster:stucco,a,b,-.17,w===front?3.29:4.15,-.66,.03);
+      w.box(w===front?plaster:stucco,a,b,-.17,w===front?3.29:3.17,-.66,.03);
     }
     if(w!==front) {
       for (const [a,b,n] of [[.52,L*.275,3],[L*.328,L*.582,2],[L*.635,L-.44,4]]) {

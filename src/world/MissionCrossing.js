@@ -135,8 +135,12 @@ function pierFrontage(batch,ground,{concrete,walk,white,roads}) {
 // Landward edge seen across the tracks from Pier 14. Follow the edge
 // of the 10.8 m carriageway back to the existing Mission corner. The
 // concrete cap, crossfall and drainage pan dimensions are estimates.
-function pierShopfronts(batch,ground,{roads,concrete,joint}){
-  const axis=[[-189,-163.22],[-174.1,-161.8],[-168.62,-161.49],[-104.67,-158.04]];
+function pierShopfronts(batch,ground,{roads,concrete}){
+  // Continue along the street.json centreline past the YMCA. The previous
+  // transverse end face cut through the entrance pavement. Follow the
+  // mapped bend before easing the section back to the existing street.
+  const axis=[[-189,-163.22],[-174.1,-161.8],[-168.62,-161.49],[-104.67,-158.04],
+    [-96.194,-157.606],[-89.481,-157.276],[-80.516,-156.342],[-66.475,-154.47]];
   const curb=axis.map(([x,z],i)=>[x,i===0?-157:z+5.33]);
   const pan=concrete.clone();
   pan.color.set('#b4b5b6');
@@ -155,10 +159,27 @@ function pierShopfronts(batch,ground,{roads,concrete,joint}){
     });
     pierCurb(ground,concrete,[x,z,h],[u,v,.035],1,-.074);
     ground.floor(pan,band(-.42,0),(px,pz)=>-.074+(pz-z-(v-z)*(px-x)/(u-x))*.007/.42);
-    if(i===curb.length-1)
-      batch.quad(joint,[u,-.17,v],[u,-.17,back],[u,0,back],[u,.035,v]);
+    // Join the lower base slab behind the line of the buildings.
+    if(x>=-104.67)ground.quad(concrete,[x,0,back],[u,0,back],[u,-.17,back+2],[x,-.17,back+2]);
     // Bridge the wedge between the surveyed corner and the road strip.
     if(i===1)ground.floor(roads,band(-1.15,0),-.084);
+  }
+  // Estimated transition lengths. Keep the gutter on the carriageway
+  // and run out the lip before grading down to the lower concrete slab.
+  const [end,z]=curb.at(-1);
+  const sections=[[end,z,.035,0,-.074],[end+5,z+1.20,-.085,-.085,-.085],
+    [end+10,z+2.4,-.17,-.17,-.17]];
+  function profile([x,edge,cap,back,road]){
+    const rise=cap-road;
+    return [[x,road-.007,edge-.42],[x,road,edge],
+      [x,cap-Math.min(.014,rise),edge+.008],[x,cap,edge+.032],
+      [x,cap,edge+.29],[x,back,-142.9],[x,-.17,-140.9]];
+  }
+  for(let i=1;i<sections.length;i++){
+    const a=profile(sections[i-1]),b=profile(sections[i]);
+    for(let j=0;j<a.length-1;j++){
+      ground.quad(j===0?pan:concrete,a[j],b[j],b[j+1],a[j+1]);
+    }
   }
 }
 
