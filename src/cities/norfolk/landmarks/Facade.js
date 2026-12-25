@@ -27,9 +27,9 @@ export class Facade {
     const upperBox = (parts, u, y, depth, w, h, d) => box(parts, u, y, projection + depth, w, h, d);
     upperBox(this.bands, 0, gallery - 0.35, -projection / 2, width, 0.36, projection + 0.58);
     upperBox(this.bands, 0, height - 0.38, 0, width, 0.38, 0.52);
-    upperBox(this.bands, 0, height - 1.28, 0.014, width, 0.9, 0.16);
-    for (const t of [0.254, 0.615]) {
-      upperBox(this.frames, 0, gallery + t * upper, 0.043, width, 0.084, 0.241);
+    upperBox(this.bands, 0, height - 1.01, 0.014, width, 0.63, 0.16);
+    for (const t of [0.254, 0.605, 0.907]) {
+      upperBox(this.frames, 0, gallery + t * upper, 0.043, width, 0.069, 0.241);
     }
     for (let i = 0; i <= bays; i++) {
       const left = -width / 2 + i * bay, mid = left + bay / 2;

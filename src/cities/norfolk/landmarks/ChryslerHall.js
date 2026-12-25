@@ -104,19 +104,31 @@ function foyer(group, facade, shade, x, z, w, d, bay) {
 function stoneScreen(panels, trim, x, z, turn, width) {
   const columns = Math.ceil(width / 1.52), pitch = width / columns;
   const c = Math.cos(turn), s = Math.sin(turn);
-  // Stop the backing short of the ends: only stone should be seen
-  // where the flanks butt into the plaza return.
+  // Draw the ground floor back beneath the gallery. The upper
+  // leaves sit on a continuous stone sill over a deep shadow joint.
+  const sill = GALLERY + 0.14;
   trim.box(width - 0.42, PIER_H - FLOOR, 0.48, x, FLOOR, z, turn);
-  // Separate the lower ashlar from the tall vein-cut panels, with
-  // the upper joint hidden behind the gallery. Set the base back.
-  const levels = [FLOOR + 0.19, GALLERY - 0.55, PIER_H];
+  const course = (bottom, top, depth, out) =>
+    panels.box(width - 0.025, top - bottom, depth, x + out * s, bottom, z + out * c, turn);
+  course(GALLERY - 0.19, GALLERY + 0.02, 0.55, 0.24);
+  const levels = [[FLOOR + 0.19, GALLERY - 0.55, 0.26], [sill, PIER_H, 0.48]];
   for (let i = 0; i < columns; i++) {
     const u = (i + 0.5) * pitch - width / 2;
-    for (let j = 1; j < levels.length; j++) {
-      const h = levels[j] - levels[j - 1];
-      const slab = new THREE.BoxGeometry(pitch - 0.016, h - 0.026, 0.14, 1, j === 1 ? 4 : 12, 1);
-      const out = j === 1 ? 0.25 : 0.29;
-      panels.add(slab, x + u * c + out * s, levels[j - 1] + h / 2, z - u * s + out * c, turn);
+    for (const [base, top, out] of levels) {
+      const h = top - base;
+      // Return both edges of each vein-cut panel into the bed.
+      // Keep the seam narrow even when seen obliquely down the arcade.
+      const slab = new THREE.BoxGeometry(pitch - 0.014, h, 0.32, 4, Math.ceil(h), 1);
+      const p = slab.attributes.position;
+      for (let j = 0; j < p.count; j++) {
+        const t = p.getX(j) / (pitch - 0.014);
+        if (Math.abs(t) > 0.4) {
+          p.setZ(j, p.getZ(j) - 0.036);
+        } else if (t) p.setX(j, Math.sign(t) * (pitch / 2 - 0.044));
+      }
+      slab.computeVertexNormals();
+      const v = out - 0.16;
+      panels.add(slab, x + u * c + v * s, base + h / 2, z - u * s + v * c, turn);
     }
   }
 }
@@ -139,7 +151,7 @@ function cladding(panels) {
         : 1 - THREE.MathUtils.smoothstep(PIER_H - y, 0, 2.6);
       const beam = 1 - THREE.MathUtils.smoothstep(Math.abs(y - GALLERY + 0.52), 0, 1.9);
       const exposure = color?.getX(k) ?? 1;
-      const tone = exposure * (0.92 + 0.08 * offset) * (1 - 0.43 * eave - 0.29 * beam);
+      const tone = exposure * (0.89 + 0.11 * offset) * (1 - 0.59 * eave - 0.4 * beam);
       tint.setXYZ(k, tone, tone, tone);
     }
     g.setAttribute('color', tint);
@@ -505,13 +517,13 @@ export function buildChryslerHall(footprint, shadows, benches) {
   for (const side of [-1, 1]) {
     // The leading edge covers the butt joint at each corner. Keep
     // the perpendicular slab ends behind it at both cladding depths.
-    const wrap = endWidth + 0.39;
+    const wrap = endWidth + 0.5;
     stoneScreen(panels, trim, wing, z + side * (span + wrap) / 2, -Math.PI / 2, wrap);
     panels.box(setback - shoulder, height, 0.34, (west + wing) / 2, FLOOR, z + side * (span / 2 + 0.17));
     const pz = z + side * (d / 2 - setback);
     const outer = z + side * (d / 2 - shoulder);
     for (const dir of [-1, 1]) {
-      const width = cheek + (dir < 0 ? 0.27 : 0.36);
+      const width = cheek + (dir < 0 ? 0.41 : 0.36);
       stoneScreen(panels, trim, x + dir * (sideSpan + width) / 2, outer, side < 0 ? Math.PI : 0, width);
       panels.box(0.34, height, setback - shoulder, x + dir * (sideSpan / 2 + 0.17), FLOOR, (pz + outer) / 2);
     }

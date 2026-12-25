@@ -5,25 +5,26 @@ import { casting } from './parts.js';
 export const PIER_H = 17;
 export const ROOF = PIER_H + 2.55;
 
-// At the slab the columns have four broad faces with a recessed
-// vertical joint. Above it the corners widen into nearly round heads.
-// Carry each form board straight through the changes in section.
-function shaft(floor, waist, shoulder, head) {
+// The two tapers meet a straight-sided bearing through the entire
+// depth of the gallery. Keep the base narrow at the arcade floor.
+function shaft(floor, level, gallery, shoulder, head) {
   const rows = [];
   const add = (y, section, tint, reveal = 0) => rows.push({ y, section, tint, reveal });
-  add(floor, [0.73, 0.81, 0.14], 0.31);
-  add(floor + 0.16, [0.755, 0.84, 0.14], 0.59);
-  add(waist - 0.7, [1.32, 1.48, 0.21], 0.73);
+  add(floor, [0.73, 0.81, 0.105], 0.31);
+  add(floor + 0.16, [0.765, 0.85, 0.11], 0.58);
+  add(level - 0.12, shoulder, 0.76);
+  add(level, shoulder, 0.37, 0.018);
+  add(level + 0.026, shoulder, 0.68);
   for (let i = 0; i < 3; i++) {
-    const t = i / 3, y = waist + t * (PIER_H - waist);
+    const t = i / 3, y = gallery + t * (PIER_H - gallery);
     const section = shoulder.map((v, j) => THREE.MathUtils.lerp(v, head[j], t));
-    add(y - 0.016, section, 0.72);
-    add(y, section, 0.4, 0.016);
-    add(y + 0.016, section, 0.75);
+    add(y - 0.022, section, 0.72);
+    add(y, section, 0.37, 0.016);
+    add(y + 0.022, section, 0.78);
   }
-  add(PIER_H - 0.37, head, 0.54);
-  add(PIER_H - 0.09, head, 0.39);
-  add(PIER_H, [0.71, 0.75, 0.35], 0.26);
+  add(PIER_H - 0.56, head, 0.56);
+  add(PIER_H - 0.15, head, 0.36);
+  add(PIER_H, [0.67, 0.71, 0.18], 0.26);
 
   const sides = 32;
   const g = new THREE.PlaneGeometry(1, 1, sides, rows.length - 1);
@@ -33,13 +34,12 @@ function shaft(floor, waist, shoulder, head) {
   // Duplicate it by reflection so the two axes can taper independently.
   for (const { y, section: [w, d, radius], tint, reveal } of rows.reverse()) {
     const a = w / 2 - reveal, b = d / 2 - reveal;
-    const r = Math.min(radius, a - 0.026, b - 0.026);
-    const quarter = [[0, b - 0.012], [0.014, b]];
-    for (let i = 0; i <= 4; i++) {
-      const angle = Math.PI * i / 8;
-      quarter.push([a - r + r * Math.sin(angle), b - r + r * Math.cos(angle)]);
-    }
-    quarter.push([a, 0.014], [a - 0.012, 0]);
+    // Two folded faces meet at the centre joint. Closely spaced
+    // vertices at the arrises keep the facets flat under grazing light.
+    const r = radius, fold = r * 0.31, cut = r * 0.91;
+    const quarter = [[0, b - 0.009], [0.016, b], [a - r - 0.014, b - fold],
+      [a - r, b - fold - 0.003], [a - cut, b - fold - 0.014],
+      [a - fold - 0.014, b - cut], [a - fold, b - r], [a, 0.016], [a - 0.009, 0]];
     // Centre the board grain on each face to keep it vertical
     // even as the girth changes between the waist and the bearing.
     const run = [0];
@@ -55,8 +55,8 @@ function shaft(floor, waist, shoulder, head) {
       const k = colors.length / 3;
       position.setXYZ(k, x, y, z);
       uv.setXY(k, u / (4 * run[8]), y / 8);
-      const tone = i % 8 ? tint : 0.79 * tint;
-      colors.push(tone, tone, tone);
+      const tone = tint * (index === 0 || index === 8 ? 0.72 : 1);
+      colors.push(tone, tone * 0.955, tone * 0.92);
     }
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -80,9 +80,9 @@ export function pierOffset(i, bays, pitch) {
 // On each elevation +Z points out of the building. Stop the two rows
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }) {
-  const level = gallery - 1.26, waist = gallery - 0.55;
-  const shoulder = [1.41, 1.59, 0.22], head = [0.82, 0.88, 0.395];
-  const column = shaft(floor, waist, shoulder, head);
+  const level = gallery - 1.49;
+  const shoulder = [1.69, 1.78, 0.255], head = [0.77, 0.82, 0.195];
+  const column = shaft(floor, level, gallery, shoulder, head);
   const lamp = new THREE.BoxGeometry(0.44, 0.12, 0.84).rotateX(-0.57);
   const railInset = rail - (x - w / 2);
   const westInset = railInset + 0.38;
@@ -132,14 +132,20 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         [PIER_H + 0.59, panel, 0.54, 0, 0],
         [ROOF - 0.25, panel, 0.54, 0, 0],
         [ROOF - 0.18, panel, 0.51, 0, 0],
-      ], 0.035, [0.28, 0.57, 0.68, 0.46]);
+      ], 0.035, [0.26, 0.49, 0.58, 0.43]);
       // The fascia was formed horizontally, across the grain of the shafts.
       const uv = face.attributes.uv;
       for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getY(j) * 2, uv.getX(j) / 2);
       concrete.add(face, px, 0, pz, turn);
       // Recess the narrower lintel under the drip. Only the slot
       // between it and the projecting upper course reads as granite.
-      box(stone, mid, -0.29, PIER_H - 0.105, panel, 0.51, 0.53);
+      const lintel = casting([
+        [PIER_H - 0.065, panel - 0.064, 0.44, 0, 0],
+        [PIER_H + 0.025, panel, 0.51, 0, 0.035],
+        [PIER_H + 0.39, panel, 0.51, 0, 0.035],
+      ], 0.022, [0.29, 0.56, 0.39]);
+      const [lx, lz] = at(mid, -0.335);
+      concrete.add(lintel, lx, 0, lz, turn);
       // A recessed line under the cap separates the beam from the
       // board-formed overhang, all the way around the end bays.
       box(trim, mid, -0.018, PIER_H + 0.405, panel, 0.075, 0.15);
@@ -236,10 +242,17 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         [level + 0.16, width - 0.034, 0.57, 0, -0.16],
         [gallery - 0.14, width - 0.034, 0.57, 0, -0.16],
         [gallery - 0.075, width - 0.042, 0.41, 0, -0.11],
-      ], 0.016, [0.26, 0.58, 0.7, 0.35]);
+      ], 0.016, [0.36, 0.77, 0.87, 0.46]);
       // Match the horizontal pours along the roof beam.
       const uv = fascia.attributes.uv;
       for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 2, uv.getX(k) / 2);
+      // The continuous balcony reads as pale aggregate between
+      // the warmer piers. Cool the shadow beneath its projecting lip.
+      const tint = fascia.attributes.color;
+      for (let k = 0; k < tint.count; k++) {
+        const t = tint.getX(k);
+        tint.setXYZ(k, t * 0.91, t, t * 1.14);
+      }
       concrete.add(fascia, px, 0, pz, turn);
     }
   }
@@ -251,6 +264,6 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
   shade.box(w - 0.84, 1.98, d - 0.84, x, PIER_H + 0.1, z);
 
   // The glazing uses these same bearings for the near reflections.
-  return { x, z, level: waist, top: PIER_H, shoulder, head,
+  return { x, z, level: gallery, top: PIER_H, shoulder, head,
     plazaPitch, west: [w / 2, westInset, plazaPitch], side: [d / 2, inset, sidePitch] };
 }
