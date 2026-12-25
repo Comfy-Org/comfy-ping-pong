@@ -6,7 +6,7 @@ import { exhibition } from './ExhibitionCanopy.js';
 import { garageVerge } from './ScopeGarage.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
-import { Terrace, poolTerrace, terracePaving, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
+import { Terrace, poolTerrace, seatApron, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 
@@ -297,8 +297,9 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     terrace.bed(32, pz + offset, 22, 7.2 - faces.length * BENCH_DEPTH,
       { dark, green, shrubs, shadows }, faces);
     barrier(32, pz, 22, 7.2, 'planter');
+    for (const face of faces) seatApron(32, pz + face * 3.6, face, paving, shadows);
     // Overlapping crowns form two continuous groves framing the hall.
-    for (const [px, clearance] of [[25, 5.15], [32, 4.84], [39, 4.57]]) {
+    for (const [px, clearance] of [[32 - SEAT_PITCH, 5.15], [32, 4.84], [32 + SEAT_PITCH, 4.57]]) {
       tree(px, pz, 1.29, clearance);
       for (const face of faces) {
         for (const dx of [-1.38, 1.38]) benches.push([px + dx, pz + face * 3.6, face]);

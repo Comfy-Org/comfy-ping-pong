@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 import { poolCoping } from './PlazaStone.js';
 import { Parts } from './parts.js';
@@ -55,6 +56,77 @@ export function poolTerrace(x, z, w, d, { stone, fascia }, dark, shadows) {
   poolCoping(stone, x, z, w - 0.3, d - 0.3, SLAB);
 }
 
+// Flush square iron frame with six openings between ribs.
+function inlet(x, z, turn, seams, shadows) {
+  const square = r => [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]];
+  seams.shape(square(0.146), [square(0.126)]);
+  const c = Math.cos(turn), s = Math.sin(turn);
+  for (let j = 0; j < 6; j++) {
+    const v = (j - 2.5) * 0.037;
+    const at = u => [x + c * u + s * v, z - s * u + c * v];
+    seams.ribbon([at(-0.106), at(0.106)], 0.021, false);
+  }
+  shadows.pad(x, 0, z, 0.292, 0.292, turn, 0.075, 0.48);
+}
+
+// The paired seats share a clay apron. Turn the stone around the clipped
+// ends and run a divider back to the planter in each gap between pairs.
+export const SEAT_PITCH = 7;
+export function seatApron(x, edge, side, { brick, slabs, seams }, shadows) {
+  const at = (u, v) => [x + u, edge + side * v];
+  const pitch = SEAT_PITCH, half = 1.5 * pitch;
+  const outline = inset => {
+    const end = half - inset, front = 1.54 - inset;
+    const cut = 0.48 - inset * (2 - Math.SQRT2);
+    return [at(-end, -BENCH_DEPTH), at(-end, front - cut), at(cut - end, front),
+      at(end - cut, front), at(end, front - cut), at(end, -BENCH_DEPTH)];
+  };
+  brick.shape(outline(-0.22));
+  const outer = outline(0), inner = outline(0.38);
+  slabs.shape([...outer, ...inner.slice().reverse()]);
+  for (let i = 1; i < outer.length - 1; i++) {
+    seams.ribbon([outer[i], inner[i]], 0.02, false);
+  }
+  for (const u of [-pitch / 2, pitch / 2]) {
+    slabs.ribbon([at(u, -BENCH_DEPTH), at(u, 1.16)], 0.18, false);
+    seams.ribbon([at(u, -BENCH_DEPTH), at(u, 1.54)], 0.024, false);
+  }
+  for (const u of [-pitch, 0, pitch]) {
+    for (const j of [-3, -1, 1, 3]) {
+      const joint = u + j * pitch / 10;
+      seams.ribbon([at(joint, 1.16), at(joint, 1.54)], 0.016, false);
+    }
+    inlet(x + u, edge + side * 1.35, 0, seams, shadows);
+  }
+}
+
+// A slot runs from the centre of one grille to the next. Keep the
+// overlap inside the frame and shade only the exposed length.
+function drainBay(at, u, pitch, count, turn, seams, shadows) {
+  for (let j = 1; j < count; j++) {
+    const joint = u + j * pitch / count;
+    seams.ribbon([at(joint, -0.19), at(joint, 0.19)], 0.016, false);
+  }
+  seams.ribbon([at(u + 0.14, 0), at(u + pitch - 0.14, 0)], 0.036, false);
+  const [mx, mz] = at(u + pitch / 2, 0);
+  shadows.pad(mx, 0, mz, pitch - 0.28, 0.036, turn, 0.055, 0.35);
+  inlet(...at(u, 0), turn, seams, shadows);
+}
+
+// At the foot of the hall steps, leave a course of clay between the
+// bottom riser and the slot. End the slot inside the two stair returns.
+function hallDrain({ brick, slabs, seams }, shadows) {
+  const x = 47.74, z = 62, pitch = SEAT_PITCH;
+  const at = (u, v = 0) => [x + v, z + u];
+  const half = 2.5 * pitch;
+  brick.ribbon([at(-half - 0.44), at(half + 0.44)], 0.82, false);
+  slabs.ribbon([at(-half - 0.19), at(half + 0.19)], 0.38, false);
+  for (let i = 0; i < 5; i++) {
+    drainBay(at, i * pitch - half, pitch, 5, -Math.PI / 2, seams, shadows);
+  }
+  inlet(x, z + half, -Math.PI / 2, seams, shadows);
+}
+
 // Flush slot drain in the stone edging. Each run owns its first corner,
 // so neither the grilles nor their contact shadows double up at a turn.
 function poolDrain(x, z, a, b, slabs, seams, shadows) {
@@ -63,27 +135,14 @@ function poolDrain(x, z, a, b, slabs, seams, shadows) {
     const c = Math.cos(turn), s = Math.sin(turn);
     const half = side % 2 ? b : a, radius = side % 2 ? a : b;
     const at = (u, v) => [x + c * u + s * (v - radius), z - s * u + c * (v - radius)];
-    const strip = (flat, u, v, end, depth) => flat.ribbon([at(u, v), at(end, v)], depth, false);
-    strip(slabs, -half - 0.19, 0, half - 0.19, 0.38);
+    slabs.ribbon([at(-half - 0.19, 0), at(half - 0.19, 0)], 0.38, false);
     // Four slabs between inlets. Divide the full side into equal bays
     // so the short and long runs both meet a full square at the corner.
     const bays = Math.round(2 * half / (4 * SLAB)), bay = 2 * half / bays;
     for (let i = 0; i < bays; i++) {
       const u = i * bay - half;
-      const [px, pz] = at(u, 0);
       if (i) seams.ribbon([at(u, 0.19), at(u, 0.59)], 0.023, false);
-      for (let j = 1; j < 4; j++) {
-        const joint = u + j * bay / 4;
-        seams.ribbon([at(joint, -0.19), at(joint, 0.19)], 0.016, false);
-      }
-      strip(seams, u + 0.14, 0, u + bay - 0.14, 0.036);
-      const [mx, mz] = at(u + bay / 2, 0);
-      shadows.pad(mx, 0, mz, bay - 0.28, 0.036, turn, 0.055, 0.35);
-      // A square rebated frame with six narrow openings between ribs.
-      const square = r => [at(u - r, -r), at(u + r, -r), at(u + r, r), at(u - r, r)];
-      seams.shape(square(0.146), [square(0.126)]);
-      for (let j = 0; j < 6; j++) strip(seams, u - 0.106, (j - 2.5) * 0.037, u + 0.106, 0.021);
-      shadows.pad(px, 0, pz, 0.292, 0.292, turn, 0.075, 0.48);
+      drainBay(at, u, bay, 4, turn, seams, shadows);
     }
   }
 }
@@ -100,10 +159,10 @@ export function terracePaving(x, z, w, d, flagsZ, shadows) {
   brick.shape(rect(apron), [rect(POOL_APRON - 0.03)]);
   poolDrain(x, z, w / 2 + apron, d / 2 + apron, slabs, seams, shadows);
   const line = (flat, a, b, width) => flat.ribbon([a, b], width, false);
-  for (const [a, b] of [[[-68.17, z - 8.5], [-64.53, z + 8.5]], [[48.35, z - 8.5], [48.35, z + 8.5]]]) {
-    line(slabs, a, b, 0.46);
-    line(seams, a, b, 0.052);
-  }
+  const a = [-68.17, z - 8.5], b = [-64.53, z + 8.5];
+  line(slabs, a, b, 0.46);
+  line(seams, a, b, 0.052);
+  hallDrain({ brick, slabs, seams }, shadows);
   const span = FLAG_COUNT * FLAG_SPACING;
   line(brick, [x - span / 2 - 0.22, flagsZ], [x + span / 2 + 0.22, flagsZ], 1.62);
   line(slabs, [x - span / 2, flagsZ], [x + span / 2, flagsZ], 1.18);
