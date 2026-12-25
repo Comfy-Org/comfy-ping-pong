@@ -567,6 +567,70 @@ function olneyCourt({ pts, width }, { walks, brick, grass, white }, kerbs, aspha
   curb([p(51.56, -22.82), p(64.2, -20.03), p(88, -13.66)], kerbs, mass);
 }
 
+// West Olney bends just after the crossing. Follow the long tangent
+// back to Magazine Lane. The two walks taper against different walls.
+function westOlney({ pts, width }, { landings, borders, brick, walks }, kerbs, mass) {
+  const { point: at } = edgeFrame(pts[1], pts[2]);
+  const half = width / 2;
+  const apron = (layer, a, b, left, right) =>
+    layer.shape([at(a, left), at(b, left), at(b, right), at(a, right)]);
+  apron(brick, -1, 32, -10.1, -half);
+  apron(brick, 1, 43, half, 9.45);
+  for (const side of [-1, 1]) {
+    // Leave a flush driveway at the sectional door and the service
+    // yard. Start the stone beyond the splayed crossing landings.
+    const runs = side < 0 ? [[2.2, 6.52], [12.54, 31.34]] : [[3.5, 39.8]];
+    for (const [a, b] of runs) {
+      const stations = [a, b].map(t => d => at(t, side * (half + d)));
+      kerbs.ribbon(stations.map(p => p(0)), 0.74, false);
+      sidewalkCurb(mass, stations, 0.31);
+      borders.push({ stations, width: 0.31 });
+    }
+    const end = side < 0 ? 41.85 : 42.6;
+    const start = side < 0 ? -1.84 : 1.65;
+    const length = end - start;
+    landings.push({ width: 3.24, length, at(t, d) {
+      const fraction = t / length;
+      const back = side < 0 ? 9.12 + 0.58 * fraction : 8.64 - 0.5 * fraction;
+      const inner = half + 0.53;
+      return at(start + t, side * (inner + back) / 2 + d * (back - inner) / 3.24);
+    } });
+  }
+  apron(walks, 6.52, 12.54, -9.74, -half);
+}
+
+// The four mapped crossings break at the centre of the road. Square
+// each ladder to its own carriageway and extend the flush landings to
+// the through walks. Keep the longer east return open beside The Plot.
+function olneyCrossings(paths, roads, { walks, bars, crossingBed }) {
+  const granby = roads.find(r => r.id === 47973198);
+  const west = roads.find(r => r.id === 20598812);
+  const east = roads.find(r => r.id === 20613452);
+  function crossing(id, road, left, right) {
+    const { pts, width } = paths.find(p => p.id === id);
+    const node = road.pts.findIndex(([x, z]) => Math.hypot(x - pts[1][0], z - pts[1][1]) < 0.1);
+    const along = edgeFrame(pts[1], road.pts[node + 1]).point;
+    const at = (t, d) => along(-d, t);
+    const half = road.width / 2;
+    // The north zebra is set back from the junction. End the lane
+    // markings there instead of leaving short tails inside the box.
+    if (id === 1272229008) {
+      crossingBed.shape([at(-half, width / 2), at(half, width / 2),
+        at(half, 5.6), at(-half, 5.6)]);
+    }
+    paintLadder(crossingBed, bars, at, width, -half, half);
+    for (const end of [-left, right]) {
+      walks.ribbon([at(Math.sign(end) * half, 0), at(end, 0)], width, false);
+    }
+  }
+  crossing(1272229009, west, 7.2, 7.4);
+  crossing(1272229011, east, 6.2, 11.8);
+  // Orient both Granby tangents northward, so positive offsets
+  // always run towards the historic row on the west bank.
+  crossing(1272229008, granby, 6.9, 5.9);
+  crossing(1272229010, granby, 5.5, 7.8);
+}
+
 // At the side streets Granby meets each road on a skew. Offset the two
 // actual centre lines to find each corner, then run a tangent arc
 // between the gutters. Keep the entire pedestrian landing at grade.
@@ -1266,6 +1330,8 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   eastWilson(roads.find(r => r.id === eastWilsonId), avenues, kerbs, asphalt, mass);
   wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
   artsWalks(roads, avenues, kerbs, asphalt, edge, mass);
+  westOlney(roads.find(r => r.id === 20598812), avenues, kerbs, mass);
+  olneyCrossings(paths, roads, avenues);
   const granby = roads.find(r => r.id === 1217201552);
   // Four service drives interrupt the theatre block. Follow the mapped
   // centre line at each mouth, easing the asphalt into the side lanes.

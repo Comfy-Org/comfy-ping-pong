@@ -628,7 +628,7 @@ export function boulevards(plan, plaza) {
   const splitCrossings = new Set([
     ...crossingDrives.keys(),
     1304312514, 1304312516, 1304312518, 1304312519, 1304312522, // Olney
-    1272229008, 1272229009, 1272229010, 1272229011, 1304315908, // Granby at Olney and Starke
+    1304315908, // Granby at Starke
     392769156, 1454030440, 1454030438, 1454030443, 407973508, 625191248, // Freemason
     1324737886, 1324738440, 1478676485, 1492972451, 1492972452, // Scope Plaza
     ...downtownCrossings,
@@ -644,6 +644,7 @@ export function boulevards(plan, plaza) {
     if (road.id === 1215394582) continue; // continuous walk across the two aprons at 440
     // One continuous ladder over the Boush fork, laid with the hotel kerb.
     if (road.id === 1493522574 || road.id === 1493522576) continue;
+    if (road.id >= 1272229008 && road.id <= 1272229011) continue; // four Olney ladders in GranbyStreet
     if (road.id === 1140671179) continue; // fitted to the Magazine Lane return in BrambletonStreet
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
     if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v, z)) continue;
