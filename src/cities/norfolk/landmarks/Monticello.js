@@ -60,8 +60,8 @@ export function addMonticello(mass, building, bricks, glass, washed, decks, lime
       break;
     case 408721998: norva(mass, bricks, building, glass, decks); break;
     case 407402655: humanServices(mass, bricks, building, glass, decks); break;
-    case 407402669: starkeOffices(mass, bricks, building); break;
-    case 407402517: cornerShop(mass, bricks, building, glass); break;
+    case 407402669: starkeOffices(mass, bricks, building, glass, decks); break;
+    case 407402517: cornerShop(mass, bricks, building, glass, decks); break;
     case 407402112: officeRow(mass, bricks, building, glass, decks); break;
     case 407402130: warehouse(mass, bricks, building, glass, washed, decks); break;
     default: return false;

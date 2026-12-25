@@ -1,6 +1,6 @@
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickFace, face, lights, shopWindows, windowBay } from './StreetFront.js';
+import { around, brickFace, face, lights, shopWindows } from './StreetFront.js';
 
 const { masonry, precast, cornice, lintel, bronze, officeGlass, windows, roofs, slate, recess, tires, sky } = FRONTAGE;
 
@@ -179,82 +179,132 @@ export function humanServices(mass, bricks, { ring, top }, glass, decks) {
   }
 }
 
-// The shallow Starke lot turns a chamfer towards the service lane.
-// Keep the long, low rear wing below the two-storey avenue frontage.
-export function starkeOffices(mass, bricks, { ring }) {
-  const base = 4.42, top = 8.16;
-  const side = face(mass, ring[0], ring[1]);
-  // The mapped east lot line overlaps the sidewalk. Recess the
-  // street-level wall and cantilever the upper floor over it.
-  const lower = ring.slice();
-  lower[1] = side.point(side.length - 0.97);
-  lower[2] = face(mass, ring[2], ring[3]).point(0.97);
-  const upper = [side.point(5.3), ring[1], ring[2], side.point(5.3, -6.63)];
-  mass.block(lower, { top: base, tone: masonry[2], roof: roofs[0] });
-  mass.block(upper, { base, top, tone: masonry[0], roof: roofs[1], soffit: true });
-  around(mass, lower, (f, i) => {
-    const { length: w, point, band } = f;
-    brickFace(bricks, point(0), point(w), base, masonry[2]);
-    band(0, w, 0, 0.54, 0.13, cornice);
-    band(0, w, base - 0.38, base, 0.29, precast, -0.32);
-    band(0, w, base, base + 0.13, 0.38, slate, -0.37);
-    const n = Math.max(1, Math.round(w / 4.45)), pitch = w / n;
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * pitch;
-      if ((i === 0 && j === n - 2) || (i === 2 && j === 2)) {
-        shopWindows(f, x, pitch - 0.57, true);
-        band(x - pitch / 2, x + pitch / 2, 3.27, 3.46, 1.27, bronze);
-      } else {
-        windowBay(f, x, Math.min(3.5, pitch - 0.84), 1.12, 2.32, j + i, 0, 3);
+// Cut the glazing into the floor plate. The side walls of each opening
+// are the returns of the brick piers, including on the diagonal faces.
+function pierFloor(mass, bricks, glass, ring, counts, base, head, tone, depth, sill, doors = []) {
+  const outline = [];
+  around(mass, ring, ({ length, point, band }, i) => {
+    const count = counts[i], pitch = length / (count || 1);
+    const pier = Math.min(0.69, pitch * 0.21);
+    const skin = (a, b) => brickFace(bricks, point(a), point(b), head, tone, base, { offset: a, rise: base });
+    outline.push(ring[i]);
+    let last = 0;
+    for (let j = 0; j < count; j++) {
+      const a = j * pitch + pier / 2, b = (j + 1) * pitch - pier / 2;
+      const door = doors.some(([side, bay]) => i === side && j === bay);
+      const inset = door ? depth + 0.36 : depth;
+      const left = point(a, -inset), right = point(b, -inset);
+      skin(last, a);
+      outline.push(point(a), left, right, point(b));
+      last = b;
+      const f = face(mass, left, right);
+      const panes = door ? 2 : Math.max(2, Math.round(f.length / 0.94));
+      const transom = head - 0.78;
+      if (!door) {
+        band(a, b, base, base + sill, -0.075, tone, -inset);
+        band(a - 0.045, b + 0.045, base + sill - 0.12, base + sill, 0.073, lintel, -inset);
       }
+      lights(glass, f, 0, f.length, door ? 0.02 : base + sill, transom, panes, bronze, i + j);
+      lights(glass, f, 0, f.length, transom, head, panes, bronze, i + j + 1);
+      if (door) f.band(f.length / 2 - 0.044, f.length / 2 + 0.044, 0, transom, 0.12, bronze);
     }
+    skin(last, length);
   });
-  around(mass, upper, (f, i) => {
-    const { length: w, point, band } = f;
-    brickFace(bricks, point(0), point(w), top, masonry[0], base);
-    const n = i % 2 ? 2 : 5;
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * w / n;
-      windowBay(f, x, 2.26, base + 0.72, 2.13, j + 2 * i);
-      band(x - 1.29, x + 1.29, top - 0.78, top - 0.57, 0.25, precast);
-    }
-    band(-0.23, w + 0.23, top - 0.25, top + 0.27, 0.27, masonry[2], -0.29);
-    band(-0.43, w + 0.43, top + 0.27, top + 0.46, 0.45, precast, -0.41);
+  mass.block(outline, { base, top: head, tone, edges: false });
+}
+
+function brickCourse(mass, bricks, ring, base, top, tone) {
+  mass.block(ring, { base, top, tone, roof: roofs[1], soffit: true, edges: false });
+  around(mass, ring, ({ length, point }) => {
+    brickFace(bricks, point(0), point(length), top, tone, base, { rise: base });
   });
 }
 
-// A recessed showroom below a solid brick return. Fold the roof back
-// behind the high street parapet, exposing its rake on the side walls.
-export function cornerShop(mass, bricks, { ring }, glass) {
-  const front = face(mass, ring[3], ring[0]);
-  const { length: w, point, band } = front;
-  const low = 5.24, high = 7.51;
-  const lower = [point(w, -0.44), ring[1], ring[2], point(0, -0.44)];
-  const plan = [...lower, point(1.18, -0.44), point(1.18, -0.91),
-    point(w - 2.02, -0.91), point(w - 2.02, -0.44)];
-  mass.block(plan, { top: low, tone: masonry[0], roof: roofs[1] });
-  around(mass, lower, (f, i) => {
-    if (i === 3) return;
-    const { length, point, band } = f;
-    brickFace(bricks, point(0), point(length), low, masonry[0]);
-    band(0, length, 0, 0.63, 0.16, masonry[2]);
-    band(0, length, low - 0.19, low + 0.1, 0.18, bronze, -0.24);
-    for (let j = 0; j < 3; j++) windowBay(f, (j + 0.5) * length / 3, 2.53, 1.08, 2.41, i + j, 0, 3);
+// Starke's long brick wing narrows into a pair of splayed entrances.
+// Keep the full sidewalk under the projecting head of the building.
+export function starkeOffices(mass, bricks, { ring }, glass, decks) {
+  const street = face(mass, ring[0], ring[1]), end = face(mass, ring[1], ring[2]);
+  const court = face(mass, ring[2], ring[3]);
+  const nose = (cut, setback, bevel) => [street.point(street.length - cut),
+    end.point(bevel, -setback), end.point(end.length - bevel, -setback), court.point(cut)];
+  const lower = [ring[0], ...nose(3.34, 1.14, 1.68), ...ring.slice(3)];
+  const upper = [street.point(6.4), ...nose(1.94, 0.12, 1.48), court.point(street.length - 6.4)];
+  pierFloor(mass, bricks, glass, lower, [5, 1, 1, 1, 6, 1, 1], 0, 3.48, masonry[2], 0.35, 0.64,
+    [[1, 0], [3, 0], [4, 3]]);
+  mass.block(lower, { base: 3.48, top: 4.23, tone: precast, roof: roofs[0], soffit: true });
+  roofSheets(decks, lower, 4.25, 0);
+  // Fold the metal sunshade around both diagonal returns in one piece.
+  const shade = [street.point(street.length - 7.1, 0.95), street.point(street.length - 2.72, 0.95),
+    end.point(1.23, 0.56), end.point(end.length - 1.23, 0.56), court.point(2.72, 0.95),
+    court.point(7.3, 0.95), court.point(7.3, -1), street.point(street.length - 7.1, -1)];
+  mass.block(shade, { base: 3.24, top: 3.45, tone: FRONTAGE.awnings[1], soffit: true });
+  mass.block(upper, { base: 3.53, top: 4.31, tone: precast, soffit: true });
+  pierFloor(mass, bricks, glass, upper, [4, 1, 1, 1, 4, 2], 4.31, 7.43, masonry[0], 0.29, 0.56);
+  brickCourse(mass, bricks, upper, 7.43, 8.16, masonry[0]);
+  // Raised parapet above the avenue bays. Return the coping along the
+  // two lower walls and expose the deck behind it.
+  const crown = [street.point(street.length - 5.4), ...upper.slice(1, 5), court.point(5.4)];
+  brickCourse(mass, bricks, crown, 8.16, 8.99, masonry[0]);
+  around(mass, upper, ({ length, band }, i) => {
+    band(-0.06, length + 0.06, 4.14, 4.31, 0.18, lintel, -0.13);
+    band(-0.08, length + 0.08, 7.65, 7.83, 0.21, cornice, -0.13);
+    if (i === 5) band(-0.17, length + 0.17, 8.16, 8.32, 0.17, precast, -0.25);
   });
-  const ridge = [point(0, -0.04), point(w, -0.04), point(w, -0.49), point(0, -0.49)];
-  mass.loft(front.rect(0, w, -0.04, -10.2), ridge, low, high, roofs[1], { cap: true });
-  for (const [l, r] of [[0, 1.18], [w - 2.02, w]]) brickFace(bricks, point(l, -0.44), point(r, -0.44), 3.62, masonry[0]);
-  const shop = face(mass, point(1.18, -0.91), point(w - 2.02, -0.91));
-  shopWindows(shop, shop.length * 0.81, shop.length * 0.38, true);
-  const pitch = shop.length * 0.62 / 4;
-  for (let i = 0; i < 4; i++) {
-    const a = i * pitch;
-    glass.panel(shop.point(a + 0.046), shop.point(a + pitch - 0.046), 0.51, 3.3, bronze, 0.069, sky);
-    shop.band(a, a + 0.078, 0, 3.33, 0.13, bronze);
-  }
-  band(1.18, w - 2.02, 3.37, 3.62, 1.45, slate, -0.97);
-  band(0, w, 3.62, high + 0.22, 0.12, masonry[0], -0.96);
-  brickFace(bricks, point(0, 0.12), point(w, 0.12), high + 0.22, masonry[0], 3.62);
-  windowBay(front, w / 2, w - 3.2, 4.59, 1.42, 3, 0.15, 7);
-  band(-0.24, w + 0.24, high + 0.22, high + 0.39, 0.32, precast, -1.03);
+  street.band(6.4, street.length - 5.4, 8.16, 8.32, 0.17, precast, -0.25);
+  court.band(5.4, street.length - 6.4, 8.16, 8.32, 0.17, precast, -0.25);
+  around(mass, crown, ({ length, band }) => {
+    band(-0.09, length + 0.09, 8.99, 9.17, 0.17, precast, -0.25);
+  });
+  roofSheets(decks, upper, 8.18, 0);
+  roofSheets(decks, crown, 9.01, 0);
+}
+
+// A deep display recess and a folded entry under a high brick portal.
+// Step the roof down in two spans towards the back of the lot.
+export function cornerShop(mass, bricks, { ring }, glass, decks) {
+  const front = face(mass, ring[3], ring[0]);
+  const { length: w, point, rect, band } = front;
+  const back = [point(w, -4.31), ring[1], ring[2], point(0, -4.31)];
+  pierFloor(mass, bricks, glass, back, [2, 3, 2, 0], 0, 4.04, masonry[1], 0.31, 1.22);
+  brickCourse(mass, bricks, back, 4.04, 4.82, masonry[1]);
+  roofSheets(decks, back, 4.85, 1);
+  around(mass, back, ({ band, length }, i) => {
+    if (i !== 3) band(0, length, 4.82, 4.99, 0.13, bronze, -0.19);
+  });
+
+  const display = [point(0, -0.62), point(1.06, -0.62), point(1.06, -1.17),
+    point(6.81, -1.17), point(7.94, -2.23), point(10.04, -2.23), point(w - 1.21, -1.17),
+    point(w - 1.21, -0.62), point(w, -0.62), back[0], back[3]];
+  mass.block(display, { top: 3.89, tone: masonry[2], edges: false });
+  around(mass, display, (f, i) => {
+    const { length, point, band } = f;
+    if (i >= 2 && i <= 5) {
+      lights(glass, f, 0, length, i === 4 ? 0.04 : 0.36, 2.84, [5, 1, 2, 1][i - 2], bronze, i);
+      lights(glass, f, 0, length, 2.84, 3.89, Math.max(1, Math.round(length / 1.12)), bronze, i + 1);
+      if (i !== 4) band(0, length, 0, 0.36, 0.11, cornice);
+    } else if (i === 8 || i === 10) {
+      // Return the display to the court and the lawn, below the clerestory.
+      const a = 0.54, b = length - 0.54;
+      for (const [l, r] of [[0, a], [b, length]]) {
+        brickFace(bricks, point(l), point(r), 3.89, masonry[2], 0, { offset: l });
+      }
+      lights(glass, f, a, b, 0.66, 2.84, 3, bronze, i);
+      lights(glass, f, a, b, 2.84, 3.89, 3, bronze, i + 1);
+      band(a, b, 0, 0.66, 0.13, cornice);
+      band(a, b, 3.71, 3.89, 0.24, bronze);
+    } else if (i !== 9) {
+      brickFace(bricks, point(0), point(length), 3.89, masonry[2], 0, { scale: 1 });
+    }
+  });
+  const hall = rect(0, w, -0.62, -4.31);
+  mass.block(hall, { base: 3.89, top: 4.37, tone: precast, soffit: true });
+  band(0.78, w - 0.78, 3.46, 3.71, 1.19, bronze, -2.29);
+  band(0.78, w - 0.78, 3.53, 3.71, 1.23, FRONTAGE.awnings[2], 1.18);
+  pierFloor(mass, bricks, glass, hall, [3, 1, 0, 1], 4.37, 6.29, masonry[2], 0.36, 0.28);
+  brickCourse(mass, bricks, hall, 6.29, 6.94, masonry[2]);
+  roofSheets(decks, hall, 6.96, 0);
+  const parapet = rect(2.88, w - 2.88, -0.62, -1.35);
+  brickCourse(mass, bricks, parapet, 6.94, 7.66, masonry[2]);
+  band(2.74, w - 2.74, 7.66, 7.84, -0.44, lintel, -1.51);
+  for (const a of [0, w - 2.88]) band(a, a + 2.88, 6.94, 7.09, -0.46, lintel, -0.91);
 }

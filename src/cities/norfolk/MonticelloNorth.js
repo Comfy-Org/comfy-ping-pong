@@ -105,34 +105,61 @@ function starkeApproach(roads, { grass, walks, brick, borders }, kerbs, road, ma
   walks.shape([[-119.95, -246.25], [-116.46, -246.58], [-115.96, -239.61], [-119.55, -239.29]]);
 }
 
-// The service lane off Starke turns behind the narrow offices.
-// Splay the blind end into a turnaround, leaving a continuous paved
-// connection from the court to the sidewalk and the recessed lobby.
-function serviceCourt(roads, { brick, grass, walks }, kerbs, road, mass) {
+// Widen the last straight of the service lane into a turning court.
+// The pavement, stone kerb and brick border share the same tangents.
+function serviceCourt(roads, { brick, grass, walks, borders, landings }, kerbs, road, mass) {
   const lane = roads.find(r => r.id === 946203301);
-  const [x, z] = lane.pts.at(-1);
-  const apron = inset => [
-    [x - 9, z - 2.3 + inset], [x - 6, z - 4.86 + inset], [x - 0.84, z - 4.86 + inset],
-    [x + 1.17 - inset, z - 2.75], [x + 1.17 - inset, z + 2.64],
-    [x - 0.84, z + 4.69 - inset], [x - 5.91, z + 4.69 - inset], [x - 9, z + 2.3 - inset],
-  ];
+  const { point, length } = edgeFrame(...lane.pts.slice(-2));
+  const at = (t, d) => point(length + t, d);
+  const half = lane.width / 2, radius = 2.3, wide = 4.57;
+  const bank = side => {
+    const straight = t => d => at(t, side * (wide + d));
+    const flare = Array.from({ length: 11 }, (_, i) => {
+      const u = i / 10;
+      const width = half + (wide - half) * u * u * (3 - 2 * u);
+      return d => at(-11 + 6 * u, side * (width + d));
+    });
+    const arc = Array.from({ length: 10 }, (_, i) => {
+      const a = Math.PI * i / 18;
+      return d => at((radius + d) * Math.sin(a), side * (wide - radius + (radius + d) * Math.cos(a)));
+    });
+    const approach = [d => at(-length, side * (half + d)), ...flare];
+    const stations = [...approach, ...arc];
+    const edge = run => {
+      sidewalkCurb(mass, run, 0.26);
+      borders.push({ stations: run, width: 0.26 });
+    };
+    if (side > 0) {
+      const throat = t => d => at(t, half + d);
+      edge([approach[0], throat(-14.54)]);
+      edge([throat(-11.86), ...flare, ...arc]);
+    } else {
+      // Leave a level opening through the stone to the showroom.
+      edge([...approach, straight(-3.9)]);
+      edge([straight(-1.5), ...arc]);
+    }
+    return stations;
+  };
+  const outline = [...bank(1), ...bank(-1).reverse()];
   kerbs.ribbon(lane.pts.slice(1, -1), lane.width + 0.58, false);
-  kerbs.shape(apron(0));
-  road.shape(apron(0.32));
-  walks.ribbon([[x + 1.14, z], [-115.49, z]], 3.36, false);
+  kerbs.shape(outline.map(section => section(0.26)));
+  road.shape(outline.map(section => section(0)));
+  const landing = (length, width, at) => {
+    walks.ribbon([at(0, 0), at(length, 0)], width, false);
+    landings.push({ length, width, at });
+  };
+  // The east tangent already meets the avenue's scored promenade.
+  // Only the two paths perpendicular to the lane need new flags.
+  landing(5.98, 2.4, (t, d) => at(-2.7 + d, -wide - t));
+  landing(2.15, 2.68, (t, d) => at(-13.2 - d, half + t));
   brick.shape([[-145, -199.92], [-116.13, -199.61], [-116, -195.6], [-144.1, -195.88]]);
   walks.ribbon([[-143.62, -197.64], [-115.66, -197.32]], 1.78, false);
   walks.ribbon([[-132.31, -200.04], [-132.31, -196.91]], 2.64, false);
-  walks.ribbon([[-121.82, -186.01], [-121.82, -180.17]], 2.16, false);
+
   brick.shape([[-128.57, -182.4], [-115.11, -182.4], [-115.05, -165.1], [-128.57, -165.1]]);
   grass.shape([[-139.42, -187.62], [-128.15, -187.62], [-125.35, -185.12],
     [-123.76, -185.12], [-123.76, -182.55], [-129.29, -182.55], [-129.29, -172.7],
     [-146.6, -172.7], [-146.6, -187.11], [-142.8, -187.11]]);
-  // Kerb only the two long stretches, stopping before both paths.
-  for (const [a, b, edge] of [[-140.4, -128.52, -192.91], [-139.23, -128.2, -187.72]]) {
-    const strip = d => [[a, edge - d], [b, edge - d], [b, edge + d], [a, edge + d]];
-    mass.loft(strip(0.13), strip(0.11), 0, 0.102, FRONTAGE.cornice, { cap: true });
-  }
 }
 
 // Measure the angle parking from the diagonal footway. Each pair of
