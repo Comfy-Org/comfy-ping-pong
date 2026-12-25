@@ -198,6 +198,101 @@ export function inletSeat([x, z, turn], roadway, mass, shadows) {
   }
 }
 
+// At Wood the divider is too narrow for a waiting area. Keep the ladder
+// continuous and round off both ends of the concrete outside its rails.
+// The carriageways skew across the walk by about 16 cm per metre.
+function woodDivider(mass, shadows, roadway, at, mid, half) {
+  const { cornice, lintel, masonry, precast, roofs, slate } = FRONTAGE;
+  for (const side of [-1, 1]) {
+    const point = (x, d) => at(mid + side * (x - 0.16 * d), side * d);
+    const start = half + 0.31, end = side < 0 ? 4.23 : 13.21;
+    const radius = 1.01, a = start + radius, b = end - radius;
+    // Cut back the square road shoulders, including the stripe stub
+    // beyond the short nose. Leave the approaching lane lines intact.
+    if (side < 0) {
+      roadway.shape([point(-1.69, half), point(1.69, half), point(1.69, 4.55), point(-1.69, 4.55)]);
+    } else {
+      // Follow the offset nose of the planted island across the gap.
+      roadway.shape([point(-1.19, half), point(1.19, half), point(1.19, 17.2),
+        point(0.96, 17.2), point(0.86, 16.36), point(0.7, 15.67), point(0.5, 15.07),
+        point(0.28, 14.59), point(0.04, 14.26), point(-0.21, 14.11), point(-0.45, 14.14),
+        point(-0.66, 14.34), point(-0.81, 14.72), point(-0.92, 15.23), point(-1.19, 15.52)]);
+    }
+
+    // Two half circles joined by equal lengths of straight kerb. Each
+    // station returns the same joint at any inset from the traffic face.
+    const stations = [];
+    const runs = Math.ceil((b - a) / 1.08);
+    for (const sign of [-1, 1]) {
+      const centre = sign < 0 ? a : b;
+      for (let i = 0; i < 8; i++) {
+        const angle = i * Math.PI / 8;
+        stations.push(d => point(sign * (radius - d) * Math.cos(angle),
+          centre + sign * (radius - d) * Math.sin(angle)));
+      }
+      for (let j = 0; j < runs; j++) {
+        stations.push(d => point(-sign * (radius - d), centre - sign * j * (b - a) / runs));
+      }
+    }
+    const outline = d => stations.map(station => station(d));
+    mass.block(outline(0), { top: 0.072, tone: roofs[1], roof: slate, edges: false });
+    stoneShade(shadows, outline, 0.21, 0.71);
+    mass.block(outline(0.47), { base: 0.072, top: 0.091, tone: cornice, roof: precast, edges: false });
+    for (let i = 0; i < stations.length; i++) {
+      const left = stations[i], right = stations[(i + 1) % stations.length];
+      const lerp = (t, d) => {
+        const [x, z] = left(d), [u, v] = right(d);
+        return [x + t * (u - x), z + t * (v - z)];
+      };
+      const tile = (l, r, front, back) => [lerp(l, front), lerp(r, front), lerp(r, back), lerp(l, back)];
+      const [x, z] = left(0), [u, v] = right(0);
+      const length = Math.hypot(u - x, v - z);
+      const kerb = d => tile(d / length, 1 - d / length, d, 0.264 - d);
+      mass.loft(kerb(0.005), kerb(0.024), 0.072, 0.109, i % 3 ? lintel : cornice, { cap: true });
+      const bricks = Math.round(length / 0.127);
+      for (let j = 0; j < bricks; j++) {
+        const unit = tile((j + 0.047) / bricks, (j + 0.953) / bricks, 0.269, 0.465);
+        const tone = masonry[(j + i) % 3];
+        mass.block(unit, { base: 0.072, top: 0.093, tone, roof: tone, edges: false });
+      }
+    }
+    for (let j = 1; j < runs; j++) {
+      const t = a + (b - a) * j / runs;
+      const joint = d => [point(-0.54, t + d), point(0.54, t + d)];
+      mass.block([...joint(-0.009), ...joint(0.009).reverse()],
+        { base: 0.091, top: 0.092, tone: roofs[1], roof: roofs[1], edges: false });
+    }
+    const [x, z] = point(0, a);
+    flexMarker(mass, shadows, x, z, 0.091);
+  }
+}
+
+// Return the station kerb behind the gutter grate. The last pair of
+// sections meet the splayed kerb on the fire station lawn. The first
+// stone drops to the height of the ramp cheek beside the warning strip.
+function woodInlet(mass, shadows, roadway, at, end) {
+  const p = (t, d) => at(end + t, d);
+  // Stop the skew white edge line square against the stop bar.
+  roadway.shape([p(-1.12, 1.6), p(0.12, 1.6), p(0.11, 3.07), p(-0.43, 3.29), p(-1.12, 3.29)]);
+  // Paired inner and outer joint ends, in the crossing frame.
+  const cuts = [
+    [0.026, 1.61, 0.32, 1.61], [0.026, 2.02, 0.32, 2.02],
+    [0.026, 2.52, 0.32, 2.52], [0.026, 2.93, 0.32, 3.08],
+    [-0.16, 3.08, -0.06, 3.37], [-0.59, 3.26, -0.28, 3.31],
+  ];
+  for (let i = 1; i < cuts.length; i++) {
+    const section = (t, d) => {
+      const [x, z, u, v] = cuts[i - 1].map((q, k) => q + (cuts[i][k] - q) * t);
+      return p(x + (u - x) * d, z + (v - z) * d);
+    };
+    const block = d => [section(d, d), section(d, 1 - d), section(1 - d, 1 - d), section(1 - d, d)];
+    const h = i === 1 ? 0.043 : 0.105;
+    mass.loft(block(0.012), block(0.034), 0, h - 0.019, FRONTAGE.cornice);
+    mass.loft(block(0.034), block(0.078), h - 0.019, h, FRONTAGE.precast, { cap: true });
+    stoneShade(shadows, block, 0.31, 0.66);
+  }
+}
+
 export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shadows) {
   const plates = [], drains = [], aprons = [];
   const ramps = new Map();
@@ -348,6 +443,7 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
       ladder(start, end);
       continue;
     }
+    const wood = id === 1324742398;
     const [, near, far] = cuts;
     if (far - near >= 3) {
       ladder(start, near);
@@ -359,11 +455,14 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     } else {
       roadway.ribbon(span(near - 1, far + 1), width + 0.54, false);
       ladder(start, end);
+      if (wood) {
+        woodDivider(mass, shadows, roadway, at, (near + far) / 2, width / 2);
+        woodInlet(mass, shadows, roadway, at, end);
+      }
     }
 
     // Inlets and setback stop bars only on the approaching lanes.
     // The south Freemason crossing was surveyed in reverse.
-    const wood = id === 1324742398;
     const side = wood ? 1 : -1;
     const a = wood ? far : start, b = wood ? end : near;
     bars.ribbon(span(a + 0.88, b - 0.88, side * 3.35), 0.38, false);
