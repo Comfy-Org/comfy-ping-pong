@@ -98,7 +98,21 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
     [.01,.027,finish.cap],[.026,-.056,finish.face],[.062,-.077,joint],[.46,-.085,gutter],[.48,-.097,joint]];
   // Keep the existing plaza slab. Continue its curb and lane through the
   // aquarium bend in the same frame, ending at the marina path.
-  const frontage=[...curb.map(toAquarium),streetEdge[1],streetEdge[0]];
+  // Ease the hard kink toward the marina seen from the aquarium deck.
+  // Keep the surveyed tangents. The 6 m run on either side of the
+  // corner is estimated from the aerial, outside the existing walk.
+  const approach=curb.map(toAquarium),corner=streetEdge[1];
+  const along=q=>{
+    const dx=q[0]-corner[0],dz=q[1]-corner[1],t=6/Math.hypot(dx,dz);
+    return [corner[0]+dx*t,corner[1]+dz*t];
+  };
+  const entry=along(approach.at(-1)),exit=along(streetEdge[0]);
+  const bendPoints=Array.from({length:9},(_,i)=>{
+    const t=i/8;
+    return entry.map((v,k)=>(1-t)**2*v+2*t*(1-t)*corner[k]+t*t*exit[k]);
+  });
+  const frontage=[...approach,...bendPoints,streetEdge[0]];
+  batch.floor(finish.walk,[corner,...bendPoints].map(point),.052);
   const courses=section.map(([offset,y])=>offsetPath(frontage,offset).map(q=>{
     const [x,z]=point(q);
     return [x,y,z];
@@ -107,17 +121,22 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
     const a=courses[i-1],b=courses[i];
     for(let j=1;j<frontage.length;j++)(i<=3?ground:batch).quad(section[i][2],a[j-1],b[j-1],b[j],a[j]);
   }
-  const lane=offsetPath(frontage,5.9).map(point);
-  let next=1;
+  // Use the same bend on both edges of the lane paint. Carry the dash
+  // distance across the short chords instead of restarting at each joint.
+  const lane=offsetPath(frontage,5.9),edges=[5.8425,5.9575].map(d=>offsetPath(frontage,d));
+  let distance=0;
   for(let i=1;i<lane.length;i++){
-    const [x,z]=lane[i-1],dx=lane[i][0]-x,dz=lane[i][1]-z,len=Math.hypot(dx,dz);
-    const at=t=>[x+dx*t/len,z+dz*t/len];
-    while(next<len){
-      batch.strip(cream,[at(Math.max(0,next)),at(Math.min(next+3,len))],.115,-.065);
-      if(next+3>len)break;
-      next+=9;
+    const [x,z]=lane[i-1],len=Math.hypot(lane[i][0]-x,lane[i][1]-z);
+    const at=(edge,d)=>{
+      const a=edge[i-1],b=edge[i],t=(d-distance)/len;
+      const [u,v]=point([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
+      return [u,-.077,v];
+    };
+    for(let dash=1+9*Math.floor((distance-1)/9);dash<distance+len;dash+=9){
+      const a=Math.max(distance,dash),b=Math.min(distance+len,dash+3);
+      if(b>a)batch.quad(cream,at(edges[0],a),at(edges[0],b),at(edges[1],b),at(edges[1],a));
     }
-    next-=len;
+    distance+=len;
   }
   ground.floor(pave,plaza.map(xy),.077);
   // Meet the back of the existing west curb and lap under the marina

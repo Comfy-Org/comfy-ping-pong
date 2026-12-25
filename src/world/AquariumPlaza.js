@@ -187,10 +187,17 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   for(const [index,ring] of approaches.entries())floor(ring,grade+index*.001,concrete);
 
   const stucco=solid('#f1eae9');
-  stucco.map=grain;
+  stucco.map=new THREE.TextureLoader().load(new URL('./textures/pier-35-wing-plaster.webp',import.meta.url).href);
+  stucco.map.wrapS=stucco.map.wrapT=THREE.RepeatWrapping;
+  stucco.map.colorSpace=THREE.SRGBColorSpace;
+  stucco.map.repeat.set(1/10.4,1/7.8);
+  stucco.map.anisotropy=8;
   stucco.userData.wallTiling=true;
   stucco.userData.wallBasis=[w.tx-w.tz,w.tz+w.tx];
-  stucco.emissive.set('#484445');
+  stucco.emissive.set('#474346');
+  const shadedWall=stucco.clone();
+  shadedWall.color.set('#b9b6b7');
+  shadedWall.emissive.set('#333336');
   // Ground-floor volumes and the set-back shed above the cantilevered deck.
   const ring=plan.footprint;
   for(let i=0;i<ring.length;i++){
@@ -201,14 +208,16 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
       frame.panel(stucco,0,frame.length,.38,balcony-.24);
       frame.panel(plinth,0,frame.length,grade,.38);
     }
-    frame.panel(ceiling,0,frame.length,balcony-.34,balcony);
+    if(i<25 || i>27)frame.panel(ceiling,0,frame.length,balcony-.34,balcony);
   }
-  const deck=ring.map(point);
+  // Span the two small wall jogs with a straight deck, beam and rail.
+  const streetDeck=[ring[28],ring[25]];
+  const deck=ring.filter((_,i)=>i!==26 && i!==27).map(point);
   batch.floor(ceiling,deck,balcony);
   batch.floor(ceiling,deck,balcony-.34);
   // Roof breaks follow the aerial over the existing deck. Pitches, heights
   // and eave projections are estimates from the stair and street photographs.
-  const metal=solid('#718cb2',.54),membrane=solid('#98958b');
+  const metal=solid('#708bb9',.47),membrane=solid('#98958b');
   metal.map=new THREE.TextureLoader().load(new URL('./textures/pier-17-roof-finish.webp',import.meta.url).href);
   metal.map.colorSpace=THREE.SRGBColorSpace;
   metal.map.wrapS=metal.map.wrapT=THREE.RepeatWrapping;
@@ -218,57 +227,78 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   membrane.map=grain;
   membrane.userData.groundTiling=true;
   const soffit=solid('#384657'),fascia=solid('#275483',.52);
-  const roofHeight=x=>12.73-.123*(x+3.3);
-  function roof(outline,height,finish=metal){
+  // The aperture in the aerial separates the L-shaped front from the
+  // two rear sheds. The street return has a much shallower rake than
+  // the stair elevation (BrokenSphere exterior views 1 and 3).
+  const cornerX=15.7;
+  const roofHeight=x=>9.38+(cornerX-x)*(x<cornerX ? .17 : .045);
+  function roof(outline,height,finish=metal,fold=null){
     // Extend the sheet past the wall. Join the folded blue edge and the
     // dark underside at the same corner so the rake closes on oblique faces.
     const lip=offsetPath([outline.at(-1),...outline,outline[0]],-.32).slice(1,-1);
-    batch.floor(finish,lip.map(point),(x,z)=>height((x-w.origin[0])*w.tx+(z-w.origin[1])*w.tz));
+    const sheet=pts=>batch.floor(finish,pts.map(point),(x,z)=>height((x-w.origin[0])*w.tx+(z-w.origin[1])*w.tz));
+    if(fold){
+      // Share the full crease so triangulation cannot flatten the fold.
+      const [a,b]=fold;
+      lip[a][0]=lip[b][0]=cornerX;
+      sheet(lip.slice(a,b+1));
+      sheet([...lip.slice(b),...lip.slice(0,a+1)]);
+    }else sheet(lip);
     const at=([x,d],drop)=>p(x,height(x)-drop,d);
     for(let i=0;i<outline.length;i++){
       const j=(i+1)%outline.length,a=outline[i],b=outline[j],u=lip[i],v=lip[j];
       batch.quad(stucco,p(a[0],balcony,a[1]),p(b[0],balcony,b[1]),at(b,.37),at(a,.37));
-      batch.quad(ceiling,at(a,.37),at(b,.37),at(b,.22),at(a,.22));
+      batch.quad(soffit,at(a,.37),at(b,.37),at(b,.22),at(a,.22));
       batch.quad(soffit,at(a,.22),at(b,.22),at(v,.22),at(u,.22));
       batch.quad(fascia,at(u,.22),at(v,.22),at(v,0),at(u,0));
     }
   }
   // Lower service roof connects the staggered blue volumes across the back.
   roof([[-44,-30],[-41,-42],[-4,-42],[9,-39],[21,-27],[13,-15],[-14,-15],[-29,-24]],()=>8.65,membrane);
-  roof([[-3.30,-11.85],[-3.30,-25.7],[12,-25.7],[15.8,-29.5],[23.85,-24.0],[15.7,-11.85]],roofHeight);
-  roof([[-7.5,-32],[1,-40.3],[9,-37.8],[14.9,-31.1],[9.3,-25.75],[-1,-25.75]],x=>10.67-.083*(x+7.5));
+  const frontRoof=[[-3.30,-11.85],[-3.30,-21.85],[5.1,-22.1],[10.2,-19.45],
+    [cornerX,-29.5],[23.85,-24.0],[cornerX,-11.85]];
+  roof(frontRoof,roofHeight,metal,[4,6]);
+  // Two steps in the rear roof and the recessed plant court between them
+  // and the high front. All equipment stays on the existing service roof.
+  roof([[-3.1,-23.7],[2.25,-32.3],[10.85,-27.13],[5.8,-21.08]],x=>10.5-.09*(x+3.1));
+  roof([[2.22,-32.65],[6.38,-39.82],[14.04,-35.05],[10.6,-27.65]],x=>10.36-.09*(x-2.22));
+  for(const [x,d,width,h] of [[7.2,-21.65,2.2,9.37],[10.28,-24.36,1.96,9.68],[11.97,-26.86,1.56,9.36]]){
+    w.box(soffit,x-width/2,x+width/2,8.65,h,d-.72,d+.72);
+    w.box(ceiling,x-width/2-.04,x+width/2+.04,h,h+.11,d-.76,d+.76);
+  }
   roof([[-43.76,-30.15],[-40.78,-41.76],[-34,-41.76],[-35,-25.1]],x=>9.78+.085*(x+35));
 
-  // Short gables show above the awning in the view from the plaza.
+  // Paired gables show above the awning in the view from the plaza.
   function gable(left,right,front,back,eaves,ridge){
     const mid=(left+right)/2;
     for(const [x,edge] of [[left,left-.26],[right,right+.26]]){
       for(const d of [front,back]){
-        batch.quad(stucco,p(x,8.65,d),p(mid,8.65,d),p(mid,ridge-.20,d),p(x,eaves-.20,d));
+        batch.quad(stucco,p(x,balcony,d),p(mid,balcony,d),p(mid,ridge-.20,d),p(x,eaves-.20,d));
         batch.quad(fascia,p(edge,eaves-.20,d),p(mid,ridge-.20,d),p(mid,ridge,d),p(edge,eaves,d));
       }
       const sheet=(mat,a,b,high,low)=>batch.quad(mat,p(a,high,front),p(a,high,back),p(b,low,back),p(b,low,front));
       sheet(metal,mid,edge,ridge,eaves);
       sheet(fascia,edge,edge,eaves,eaves-.20);
       sheet(soffit,edge,x,eaves-.20,eaves-.20);
-      sheet(stucco,x,x,eaves-.20,8.65);
+      sheet(stucco,x,x,eaves-.20,balcony);
     }
   }
-  gable(-16.2,-3.32,-16.4,-30.8,9.85,11.64);
-  gable(-28.7,-16.24,-23.85,-36.8,9.16,10.54);
+  gable(-16.2,-3.32,-14.35,-26.8,9.63,11.47);
+  gable(-28.7,-16.24,-20.30,-33.8,9.23,10.68);
 
   // The extractor rises above the high rake even from the foot of the stair.
   const [ventX,,ventZ]=p(1.6,0,-14.2),roofY=roofHeight(1.6);
   turned(batch,fascia,ventX,ventZ,[[roofY-.14,.63],[roofY+.86,.63],[roofY+.89,.69],
     [roofY+.96,.69],[roofY+1.00,.36],[roofY+1.36,.36],[roofY+1.39,.04]],20);
   for(const x of [1.15,5.94,10.72])w.panel(joint,x,x+.018,balcony,roofHeight(x)-.38,-11.834);
-  for(const y of [7.82,10.02])w.panel(joint,-3.3,15.7,y,y+.019,-11.834);
-  for(const [x,y] of [[-2.1,10.46],[-.65,8.34],[13.0,9.88]]){
+  for(const y of [7.82,10.02]){
+    const end=Math.min(cornerX,cornerX+(9.38-y-.4)/.17);
+    w.panel(joint,-3.3,end,y,y+.019,-11.834);
+  }
+  for(const [x,y] of [[-2.1,10.46],[-.65,8.34],[13.0,8.76]]){
     w.box(ceiling,x-.43,x+.43,y-.30,y+.30,-11.82,-11.75);
     for(let k=0;k<5;k++)w.box(trim,x-.35,x+.35,y-.20+k*.092,y-.17+k*.092,-11.74,-11.71);
   }
-  graphic(parent,w,new URL('./textures/aquarium-facade-sign.webp',import.meta.url).href,
-    .58,6.16,8.55,11.65,-11.68,true);
   for(const [a,b] of [[3.3,4.7],[6.8,8.25],[12.8,14.2],[-10.2,-8.5]]){
     const depth=a<0?-11.76:-11.71;
     w.box(trim,a,b,balcony,balcony+2.05,depth-.055,depth);
@@ -276,7 +306,7 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
     w.box(silver,(a+b)/2-.018,(a+b)/2+.018,balcony+.1,balcony+1.98,depth+.014,depth+.035);
   }
   const tile=solid('#214865'),darkGlass=solid('#294451',.30);
-  const shade=solid('#a5a6a3'),recess=solid('#868c8a');
+  const shade=shadedWall,recess=solid('#868c8a');
   w.box(shade,-14.25,-6.20,grade,balcony,-12.28,-11.82);
 
   const returnWall=wall(point([-23.55,-11.64]),point([-14.24,-11.85]));
@@ -302,26 +332,44 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
     {x:-20.4,d:-16.15,high:8.63},{x:-13.35,d:-11.87,high:9.07},
     {x:-3.32,d:-11.87,high:9.78},
   ];
+  // A single mitred hem follows the turn above the balcony. Two
+  // independent rectangular awnings left a visible wedge of sky here.
+  const hem=offsetPath(canopySections.map(({x,d})=>[x,d]),1.85);
   for(let i=1;i<canopySections.length;i++){
     const a=canopySections[i-1],b=canopySections[i];
     const span=wall(point([a.x,a.d]),point([b.x,b.d]));
-    const at=(t,drop,depth)=>span.point(t*span.length,a.high+(b.high-a.high)*t-drop,depth);
-    batch.quad(white,span.point(0,balcony,-.02),span.point(span.length,balcony,-.02),
-      at(1,-.06,-.02),at(0,-.06,-.02));
-    batch.quad(awning,at(0,.28,0),at(1,.28,0),at(1,1.04,1.62),at(0,1.04,1.62));
-    batch.quad(awning,at(0,1.04,1.62),at(1,1.04,1.62),at(1,1.27,1.62),at(0,1.27,1.62));
-    batch.quad(white,at(0,-.06,-.04),at(1,-.06,-.04),at(1,.28,0),at(0,.28,0));
-    beam(batch,trim,at(0,-.06,.02),at(1,-.06,.02),.075);
-    beam(batch,awningSeat,at(0,1.27,1.61),at(1,1.27,1.61),.035);
-    const bays=Math.ceil(span.length/2.15);
+    const at=(j,drop,out=false)=>{
+      const {x,d,high}=canopySections[j];
+      const [u,v]=out?hem[j]:[x,d];
+      return p(u,high-drop,v);
+    };
+    const fold=(mat,y0,y1,out0=false,out1=false)=>batch.quad(mat,
+      at(i-1,y0,out0),at(i,y0,out0),at(i,y1,out1),at(i-1,y1,out1));
+    batch.quad(white,span.point(0,balcony,0),span.point(span.length,balcony,0),
+      at(i,-.06),at(i-1,-.06));
+    fold(awning,.22,.94,false,true);
+    fold(awning,.94,1.32,true,true);
+    fold(ceiling,1.32,.38,true,false);
+    for(const j of [i-1,i]){
+      if(j===0 || j===canopySections.length-1)
+        batch.quad(awning,at(j,.22),at(j,.94,true),at(j,1.32,true),at(j,.38));
+    }
+    const rear=j=>{
+      const {x,d,high}=canopySections[j];
+      return p(x,high-.3,d-4.1);
+    };
+    batch.quad(metal,at(i-1,-.06),at(i,-.06),rear(i),rear(i-1));
+    beam(batch,trim,at(i-1,-.06),at(i,-.06),.09);
+    beam(batch,awningSeat,at(i-1,1.32,true),at(i,1.32,true),.045);
+    const bays=Math.ceil(span.length/2.15),left=at(i-1,1.32,true),right=at(i,1.32,true);
     for(let j=0;j<bays;j++){
-      const t=j/bays+.035;
-      beam(batch,bracket,at(t,1.80,0),at(t,1.08,1.60),.045);
-      beam(batch,bracket,at(t,.27,0),at(t,1.08,1.60),.042);
+      const t=(j+.5)/bays;
+      const end=left.map((v,k)=>v+(right[k]-v)*t);
+      beam(batch,bracket,span.point(t*span.length,a.high+(b.high-a.high)*t-1.91,0),end,.056);
     }
   }
   paint('Elevator',-9.35,7.91,-11.70,1.08,.20,'#445661');
-  for(const [x,depth] of [[-13.30,-11.85],[-5.55,-11.85]]){
+  for(const [x,depth] of [[-12.82,-11.85],[-5.55,-11.85]]){
     w.box(trim,x-.48,x+.48,balcony,balcony+2.03,depth-.03,depth+.06);
     w.panel(glass,x-.43,x+.43,balcony+.13,balcony+1.93,depth+.074);
   }
@@ -507,43 +555,79 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   for(const [x,d] of [[-12.5,-6.33],[-7.6,-6.4],[12.7,-9.12]]){
     const [a,,b]=p(x,grade,d);turned(batch,ceiling,a,b,[[grade,.22],[balcony-.26,.22]],14);
   }
-  // The surveyed jogs at 25–28 belong to the balcony edge. A continuous
-  // recessed storefront runs under them, with three bays and two clerestories.
-  const side=wall(point(ring[28]),point(ring[25])),span=side.length;
-  const back=-1.36,start=2.6;
+  const side=wall(...streetDeck.map(point)),span=side.length;
+  const back=-1.52,start=2.6;
+  // The concrete edge reads as one deep cantilever from the street.
+  side.box(ceiling,0,span,balcony-.54,balcony-.005,-.33,0);
+  side.box(ceiling,0,span,balcony-.49,balcony-.35,back,-.32);
+  side.panel(plinth,0,span,balcony-.07,balcony,.012);
+  side.box(soffit,0,span,balcony-.52,balcony-.49,-.39,-.32);
   const [cx,,cz]=side.point(start,grade,back);
   const corner=wall(point([12.5,-10.37]),[cx,cz]);
   corner.panel(shade,0,corner.length,grade,balcony-.34);
   corner.panel(soffit,0,corner.length,balcony-.55,balcony-.34,.01);
   for(let j=0;j<9;j++)corner.panel(trim,.61,corner.length-.61,.44+.13*j,.53+.13*j,.02);
-  side.box(stucco,start,span,grade,balcony-.34,back-.16,back);
+  // Build masonry around the five openings, leaving room for the
+  // recessed steel sash. The two upper lights stop short of the return.
+  const face=back+.18;
+  // Use wall height (the batch V coordinate) for a soft falloff below
+  // the cantilever. No light or shadow plane across the walk.
+  const underDeck=stucco.clone();
+  const levels=[210,250,255,255,255,255,255,255,249,229,198,174,162,149,129,86];
+  const occlusion=new THREE.DataTexture(Uint8Array.from(levels),1,levels.length,THREE.RedFormat);
+  occlusion.minFilter=occlusion.magFilter=THREE.LinearFilter;
+  occlusion.repeat.set(1,1/(balcony-.49));
+  occlusion.needsUpdate=true;
+  underDeck.aoMap=occlusion;
+  const pier=(a,b,lo,hi)=>side.box(underDeck,a,b,lo,hi,back-.08,face);
+  const storefront=glass.clone();
+  storefront.color.set('#142f50');
+  storefront.reflectivity=.34;
+  const pitch=(span-start-.80)/3;
+  const bay=i=>start+.32+i*pitch;
+  pier(start,bay(0),grade,balcony-.49);
+  pier(bay(0),span,grade,.18);
+  pier(bay(0),span,2.48,3.66);
+  pier(bay(0),span,4.64,balcony-.49);
+  for(let i=0;i<3;i++){
+    const a=bay(i),b=bay(i+1)-.49,end=i===2?span:bay(i+1);
+    pier(b,end,.18,2.48);
+    sash(side,a,b,.18,2.48,back,6,storefront,.24);
+    if(i<2){
+      pier(b,end,3.66,4.64);
+      sash(side,a,b,3.66,4.64,back,9,storefront,.24);
+    }else pier(a,end,3.66,4.64);
+  }
   side.box(stucco,span-.04,span+.04,grade,balcony-.34,back-.16,.01);
-  side.panel(soffit,start,span,balcony-.55,balcony-.34,back+.01);
+  side.panel(soffit,start,span,4.78,balcony-.49,face+.008);
   rail([13.7,balcony,-8.76],[ring[29][0],balcony,ring[29][1]]);
-  for(let i=29;i>25;i--){
-    const [x,d]=ring[i],[u,v]=ring[i-1];
+  const railLine=[ring[29],...streetDeck];
+  for(let i=1;i<railLine.length;i++){
+    const [x,d]=railLine[i-1],[u,v]=railLine[i];
     rail([x,balcony,d],[u,balcony,v]);
   }
-  function sash(f,a,b,lo,hi,depth,cols){
+  function sash(f,a,b,lo,hi,depth,cols,pane=glass,sill=.16){
     f.box(trim,a,b,lo,hi,depth,depth+.075);
-    f.panel(glass,a+.06,b-.06,lo+.06,hi-.06,depth+.081);
+    f.panel(pane,a+.06,b-.06,lo+.06,hi-.06,depth+.081);
     for(let j=1;j<cols;j++){
       const u=a+j*(b-a)/cols;
       f.box(blue,u-.024,u+.024,lo,hi,depth+.083,depth+.12);
     }
-    const bar=lo+(hi-lo)*.61;
-    f.box(blue,a,b,bar-.027,bar+.027,depth+.083,depth+.12);
-    f.box(ceiling,a-.04,b+.04,lo-.07,lo,depth,depth+.16);
+    const rows=hi-lo>2.2 ? 3 : 2;
+    for(let j=1;j<rows;j++){
+      const bar=lo+(hi-lo)*j/rows;
+      f.box(blue,a,b,bar-.027,bar+.027,depth+.083,depth+.12);
+    }
+    f.box(ceiling,a-.04,b+.04,lo-.07,lo,depth,depth+sill);
   }
-  const pitch=(span-start-.84)/3;
-  for(let i=0;i<3;i++){
-    const a=start+.42+i*pitch,b=a+pitch-.53;
-    sash(side,a,b,.18,2.59,back,7);
-    if(i<2)sash(side,a,b,3.72,4.86,back,9);
+  // Deep louvred openings in the blank end bay under the overhang.
+  for(const u of [bay(2)+.48,span-1.10]){
+    side.box(ceiling,u,u+.67,3.95,4.63,face,face+.04);
+    for(let i=0;i<6;i++)side.box(soffit,u+.05,u+.62,4+i*.098,4.068+i*.098,face+.04,face+.11);
   }
   // The street elevation continues above the deck on the long clipped hip.
   const gallery=wall(point([15.7,-11.85]),point([23.85,-24]));
-  for(const u of [1.1,5.6,10.1])sash(gallery,u,u+2.46,balcony+.58,balcony+2.03,0,4);
+  for(const u of [1.65,5.05,8.45])sash(gallery,u,u+1.92,balcony+.54,balcony+1.95,0,4);
   const lamp=solid('#305b70'),opal=solid('#e3ddbd',.55);
   const [lx,,lz]=p(4.38,grade,-4.3);
   turned(batch,lamp,lx,lz,[[grade,.135],[.33,.116],[.43,.082],[5.93,.059],[6.04,.13]],16);
