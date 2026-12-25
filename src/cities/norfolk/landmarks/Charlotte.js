@@ -176,28 +176,55 @@ function taper(x, z, sign, run, mass) {
   mass.loft(strip(run, 0.16), strip(0.06, 0.134), 0, 0.105, cornice, { cap: true });
 }
 
-function pavilionWalk(walks, kerbs, asphalt, mass) {
+function pavilionWalk({ walks, brick, landings, borders }, kerbs, asphalt, mass) {
   // Follow the public walk as it drifts away from the travel lane.
   // Ease back to the garage crossing and the radius at Bank Street.
   const edge = [[17.4, 120.08], [41, 120.25], [65.9, 120.46], [68.4, 120.73], [71, 120.73]];
   kerbs.ribbon(edge, 0.68, false);
-  sidewalkCurb(mass, edge.map(([x, z]) => d => [x, z - 0.15 + d]), 0.3, false, false);
+  const stations = edge.map(([x, z]) => d => [x, z - 0.15 + d]);
+  sidewalkCurb(mass, stations, 0.3, false, false);
+  borders.push({ stations, width: 0.3 });
+  // Fit two files of flags between the brick course and the lawn.
+  // Follow the kerb through the shallow bend into the Bank crossing.
+  const run = [[16.05, 120.08], ...edge];
+  const verge = x => {
+    const i = Math.max(1, run.findIndex(([u]) => u >= x));
+    const [a, b] = run[i - 1], [c, e] = run[i];
+    return b + (e - b) * (x - a) / (c - a) + 0.37;
+  };
+  const width = 2.58;
+  landings.push({ length: 68.4 - 16.05, width, at(t, d) {
+    const x = 16.05 + t;
+    return [x, verge(x) + width / 2 - d];
+  } });
   taper(17.4, 120.08, -1, 1.35, mass);
   taper(71, 120.73, 1, 1.37, mass);
   walks.shape([[68.4, 120.9], [71, 120.9], [72.37, 120.54], [77, 120.54],
-    [76.38, 123.04], [73.18, 124.22], [68.4, 122.35]]);
+    [76.38, 123.04], [73.18, 124.22], [68.4, 123.68]]);
   asphalt.shape([[16.05, 119.3], [71, 119.3], ...edge.slice().reverse(), [16.05, 120.08]]);
   walks.shape([[16.05, 120.25], [41, 120.42], [65.9, 120.63], [68.4, 120.9],
     [68.4, 122.35], [16.05, 122.12]]);
-  // Flare the two paved forecourts under the pavilion gables. Two
-  // level walks from Charlotte pass between the trees and the posts.
-  for (const [x, sign, end] of [[62, 1, 74.4], [20, -1, 14.4]]) {
-    walks.shape([[x, 138.9], [x + sign * 1.9, 138.9], [x + sign * 4.2, 141.26],
-      [end, 141.26], [end, 146.74], [x + sign * 4.2, 146.74], [x + sign * 1.9, 149.1], [x, 149.1]]);
+  // Brick aprons wrap the gable posts. Each flush path widens
+  // at the pavilion and runs back to the public walk, with the
+  // stone sill at the sheltered end. Keep the centre aisle open.
+  brick.shape([[12.2, 137.4], [18.4, 132.4], [66.4, 132.4], [70.8, 128],
+    [74.7, 128], [74.7, 160], [70.8, 160], [66.4, 155.6],
+    [18.4, 155.6], [12.2, 150.6]]);
+  for (const [x, sign, end] of [[62, 1, 73.27], [20, -1, 12.2]]) {
+    const length = Math.abs(end - x);
+    const apron = (t, d) => {
+      const f = Math.max(0, 1 - (length - t) / 4.2);
+      return [end - sign * t, 144 + sign * d * (1 + 0.81 * f * f * (3 - 2 * f))];
+    };
+    landings.push({ length, width: 5.36, at: apron });
   }
-  for (const x of [30.5, 44.5]) {
-    walks.shape([[x - 2.25, 122.36], [x + 2.25, 122.36], [x + 1.42, 124.5],
-      [x + 1.42, 130.82], [x + 2.8, 132.4], [x - 2.8, 132.4], [x - 1.42, 130.82], [x - 1.42, 124.5]]);
+  for (const centre of [30.5, 44.5]) {
+    const length = 132.4 - verge(centre) - width;
+    landings.push({ length, width: 2.84, at(t, d) {
+      const f = t / length;
+      const x = centre + d * (1 + 0.56 * (1 - f) ** 6 + 0.84 * f ** 5);
+      return [x, (verge(x) + width) * (1 - f) + 132.4 * f];
+    } });
   }
 }
 
@@ -238,7 +265,7 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
   brick.ribbon([[65.7, 126], [65.7, 160]], 6.86, false);
   brick.ribbon([[90.15, 125], [89.7, 163.7]], 4.12, false);
   brick.ribbon([[112, 127], [150, 127]], 7.3, false);
-  pavilionWalk(walks, kerbs, asphalt, mass);
+  pavilionWalk(avenues, kerbs, asphalt, mass);
   // West of Granby the street narrows beside the long triangular green.
   grass.shape([[-243, 98.74], [-178.94, 98.74], [-179.35, 104.92], [-237.6, 104.13], [-243, 102.84]]);
   brick.ribbon([[-240, 98.42], [-179, 98.42]], 1.07, false);
@@ -267,10 +294,34 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings 
       const loop = [edge(a, l), edge(b, l), edge(b, r), edge(a, r)];
       return side < 0 ? loop : loop.reverse();
     };
-    kerbs.shape(strip(126, 164, -0.12, 0.52));
-    sidewalkCurb(mass, [126, 164].map(t => d => edge(t, d)), 0.32);
-    brick.shape(strip(120.4, 166, 0, side < 0 ? 9.9 : 5.4));
-    grass.shape(strip(129.3, 162, 0.52, side < 0 ? 3.48 : 1.19));
+    // Ease the gutter out to the entrance and back into the original
+    // tangent. The two banks share the road centre but the openings
+    // line up with their respective doors. Drop the kerb at each sill.
+    const mid = side < 0 ? 144 : 146.7;
+    const half = side < 0 ? 2.68 : 3.74;
+    const returns = [-1, 1].map(dir => {
+      const joint = mid + dir * half;
+      const stations = [dir < 0 ? 126 : 164, ...Array.from({ length: 7 }, (_, i) =>
+        joint + dir * (6 - i) * 0.86)];
+      return stations.map((t, i) => {
+        const f = Math.max(0, (i - 1) / 6);
+        const sweep = 0.36 * f * f * (3 - 2 * f);
+        return d => edge(t, d - sweep);
+      });
+    });
+    const line = [...returns[0], ...returns[1].slice().reverse()];
+    kerbs.shape([...line.map(at => at(-0.12)), ...line.map(at => at(0.52)).reverse()]);
+    // The flush granite strip covers the old straight asphalt edge.
+    walks.shape([...line.map(at => at(0.02)), edge(164, 0.32), edge(126, 0.32)]);
+    for (const run of returns) sidewalkCurb(mass, run, 0.32);
+    brick.shape(strip(120.4, 166, 0, side < 0 ? 10.65 : 5.4));
+    // Break the verge for the fan in front of the festival entrance.
+    // Splay both ends away from the paving, leaving no raised edge.
+    const beds = side < 0 ? [[129.3, 140.7], [147.3, 162]] : [[129.3, 141.9], [151.35, 162]];
+    for (const [a, b] of beds) {
+      const back = side < 0 ? 3.48 : 1.19;
+      grass.shape([edge(a, 0.52), edge(b, 0.52), edge(b - 0.64, back), edge(a + 0.64, back)]);
+    }
     // On the west the return must fit beside the Hall crossing.
     // Bring both radii down to a flush sill across the zebra.
     const r = side < 0 ? 2.55 : 5.45, start = 120.54;
@@ -317,7 +368,20 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings 
   // the Charlotte gutter for a clear route along the whole frontage.
   walks.shape([[89.9, 121.63], [92.3, 120.86], [113.5, 120.86], [115.9, 121.55],
     [115.9, 123.04], [89.9, 123.04]]);
-  walks.shape([[87.8, 142.1], [89.6, 140.3], [92.2, 140.3], [92.1, 150.2], [89.4, 150.2], [87.8, 148.6]]);
+  // Pick up the skew of the shopfront and the through walk on Bank.
+  // The two short wings of the entrance fan sit outside the scored path.
+  const walkX = z => 90 - 0.28 * (z - 124.7) / 39.1;
+  for (const side of [-1, 1]) {
+    const length = side < 0 ? 0.96 : 0.89;
+    landings.push({ length, width: 7.48, at(t, d) {
+      const f = t / length;
+      const station = 146.7 - side * d * (1.08 - 0.08 * f);
+      const start = walkX(station) + side * 1.2;
+      const end = side < 0 ? x + (u - x) * (station - z) / (v - z) + bank.width / 2 + 0.33
+        : 91.7 + (163.8 - station) * 0.017;
+      return [start + (end - start) * f, station];
+    } });
+  }
   brick.shape([[86, 120.25], [145, 120.3], [145, 132], [111, 132], [111, 123.7], [86, 124.5]]);
   grass.shape([[117, 133.1], [142, 132.8], [142, 144.8], [117, 144.8]]);
   grass.shape([[117, 150], [138.5, 150], [141.3, 152.8], [141.3, 162.5], [117, 162.5]]);

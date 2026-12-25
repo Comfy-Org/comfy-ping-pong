@@ -6,13 +6,14 @@ import { STREET } from './Podium.js';
 // The festival lawn across Bank from the arts centre. The long ridge
 // runs east-west, leaving both ends and the full centre aisle open.
 const WEST = 20, EAST = 62, CENTRE = 144, HALF = 11.6;
-const EAVES = 4.65, RISE = 3.1, PEAK = 5.85, BAY = 7;
+const EAVES = 4.35, RISE = 3.38, PEAK = 6.32, BAY = 7;
 
 // The eaves cantilever past the end frames. The two scalloped returns
 // hang above the entrance, keeping the full width of the lawn open.
 function gable(frame, canvas, x, dir) {
-  const edge = (t, side) => [x + dir * (2.45 - 1.12 * t), EAVES + RISE * (1 - t) + 0.37 * (1 - t),
-    CENTRE + side * (HALF + 0.68) * t];
+  const edge = (t, side) => [x + dir * (3.05 - 1.42 * t),
+    EAVES + (RISE + 0.62) * (1 - t) - 0.19 * Math.sin(Math.PI * t),
+    CENTRE + side * (HALF + 0.92) * t];
   // Projecting triangular end frame, with a ridge beam back to
   // the truss and short outriggers along the slope.
   const beam = (a, b, r) => {
@@ -27,14 +28,25 @@ function gable(frame, canvas, x, dir) {
     canvas(24, 8, (u, v) => {
       const [px, py, pz] = edge(u, side);
       const sag = Math.sin(v * Math.PI) * Math.sin(4 * Math.PI * u) ** 2;
-      return [x + (px - x) * v, py - 0.37 * (1 - v) * (1 - u) - 0.135 * sag,
+      return [x + (px - x) * v, (EAVES + RISE * (1 - u)) * (1 - v) + py * v - 0.12 * sag,
         CENTRE + (pz - CENTRE) * v + side * HALF * u * (1 - v)];
     });
-    canvas(32, 4, (u, v) => {
-      const arch = 3.08 + 1.52 * Math.cos(Math.min(1, u * 1.56) * Math.PI / 2);
+    // The straight head of the opening runs under the pitched end
+    // cloth. Hang the blue-grey side returns above pedestrian height.
+    const header = 3.93, opening = 4.46;
+    canvas(32, 5, (u, v) => {
       const y = EAVES + RISE * (1 - u);
-      return [x + dir * 0.08 * Math.sin(8 * Math.PI * u) * v, y + (arch - y) * v, CENTRE + side * HALF * u, 0.69 + 0.35 * v];
+      return [x + dir * 0.06 * Math.sin(8 * Math.PI * u) * v, y + (header - y) * v,
+        CENTRE + side * HALF * u, 0.71 + 0.31 * v];
     });
+    canvas(32, 4, (u, v) => {
+      const fold = Math.sin(8 * Math.PI * u);
+      return [x + dir * v * (0.13 + 0.09 * fold), header - 1.26 * v,
+        CENTRE + side * (opening + (HALF - opening) * u), 0.86 + 0.12 * fold + 0.15 * v];
+    }, FRONTAGE.officeGlass[1]);
+    beam([x, header, CENTRE], [x, header, CENTRE + side * HALF], 0.09);
+    beam([x, header, CENTRE + side * opening], [x, EAVES + RISE * (1 - opening / HALF),
+      CENTRE + side * opening], 0.074);
     beam(edge(0, side), edge(1, side), 0.106);
     for (let i = side < 0 ? 0 : 1; i <= 4; i++) {
       const t = i / 4;
@@ -46,8 +58,8 @@ function gable(frame, canvas, x, dir) {
 
 export function buildPavilion(shadows) {
   const frame = new Parts(), membrane = new Parts(), colliders = [];
-  const cloth = new THREE.Color(FRONTAGE.lintel);
-  const canvas = (cols, rows, at) => {
+  const canvas = (cols, rows, at, tone = FRONTAGE.lintel) => {
+    const cloth = new THREE.Color(tone);
     const g = new THREE.PlaneGeometry(1, 1, cols, rows);
     const p = g.attributes.position, tint = [];
     for (let i = 0; i < p.count; i++) {
@@ -66,19 +78,21 @@ export function buildPavilion(shadows) {
   const length = Math.hypot(HALF, RISE);
   for (const side of [-1, 1]) {
     const z = CENTRE + side * HALF;
-    canvas(120, 32, (u, v) => {
+    canvas(120, 48, (u, v) => {
       const x = WEST + (EAST - WEST) * u;
       const a = (u % 0.5 - 0.25) * 4, b = (v - 0.5) * 2;
       // The pull of each mast runs out to the rectangular perimeter
       // of its bay. Flatten the crown where it meets the metal cap.
       const r = Math.sqrt(a * a + b * b - a * a * b * b);
       const tension = Math.min(1, (1 - r) / 0.96);
-      const lift = PEAK * tension ** 2;
+      // A taut shoulder rises gently at the eaves, then turns up
+      // into a narrow mast collar. Keep all four outside edges fixed.
+      const lift = PEAK * tension ** 2.65;
       // Reinforced seams fan out from each tension ring. The valleys
       // receive less light than the crown and the taut shoulders.
       const seam = Math.sin(6 * Math.atan2(a, b)) ** 2;
-      const fold = seam * 0.38 * r * tension;
-      const light = 0.83 + 0.38 * tension + 0.16 * seam - 0.11 * v;
+      const fold = seam * 0.51 * r * tension;
+      const light = 0.88 + 0.34 * tension + 0.095 * seam - 0.13 * v;
       return [x, EAVES + RISE * (1 - v) + lift - fold, CENTRE + side * v * HALF, light];
     });
     // Short king posts rise from overhead purlins, leaving the lawn
@@ -108,12 +122,25 @@ export function buildPavilion(shadows) {
       shadows.pad(x, STREET, z, 0.42, 0.42, 0, 0.74);
       colliders.push({ minX: x - 0.21, maxX: x + 0.21, minZ: z - 0.21, maxZ: z + 0.21, name: 'pavilion post' });
     }
-    // Tensioned valance above each open bay. Repeat the low points
-    // at the trusses rather than closing off the sides of the tent.
-    canvas(60, 2, (u, v) => {
+    // Carry the projecting rakes around the long elevations with a
+    // continuous sloping fly. Its end seams meet the gable corners.
+    canvas(72, 5, (u, v) => {
       const bow = Math.sin(u * Math.PI * 6) ** 2;
-      return [WEST + (EAST - WEST) * u, EAVES - v * (0.84 - bow * 0.48), z + side * (0.14 + 0.12 * bow * v), 0.8 + 0.25 * v];
+      return [WEST + (EAST - WEST) * u + (2 * u - 1) * 1.63 * v,
+        EAVES - 0.13 * v * bow, z + side * 0.92 * v, 0.95 - 0.08 * bow];
     });
+    canvas(72, 3, (u, v) => {
+      const bow = Math.sin(u * Math.PI * 6) ** 2;
+      return [WEST - 1.63 + (EAST - WEST + 3.26) * u,
+        EAVES - 0.13 * bow - v * (0.53 - 0.24 * bow), z + side * 0.92, 0.8 + 0.25 * v];
+    });
+    // Folded fabric headers span the trusses, clear of both paths.
+    canvas(144, 4, (u, v) => {
+      const bay = Math.sin(u * Math.PI * 6) ** 2;
+      const pleat = Math.sin(48 * Math.PI * u);
+      return [WEST + (EAST - WEST) * u, EAVES - v * (1.68 - 0.62 * bay),
+        z + side * v * (0.13 + 0.06 * pleat), 0.67 + 0.26 * v + 0.1 * pleat];
+    }, FRONTAGE.officeGlass[1]);
   }
   gable(frame, canvas, WEST, -1);
   gable(frame, canvas, EAST, 1);
