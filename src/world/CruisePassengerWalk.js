@@ -221,22 +221,38 @@ function pickupRibbon(probe,solid,frame,canopy){
 }
 
 // Share the wearing course on both sides of the garden tangent.
-export function pickupAsphalt(road){
+export function pickupAsphalt(road,frame){
   const asphalt=road.clone();
   asphalt.color.set('#b4c3d9');
   // Retain the apron aggregate at close range. Broader patches of wear
   // remain visible across the pickup lanes when the grain mipmaps out.
   asphalt.onBeforeCompile=shader=>{
+    if(frame)shader.uniforms.laneAxis={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
     shader.vertexShader='varying vec2 driveXZ;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\ndriveXZ=position.xz;');
-    shader.fragmentShader='varying vec2 driveXZ;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader='uniform vec4 laneAxis; varying vec2 driveXZ;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
         vec2 p=driveXZ*.008;
         float wear=texture2D(map,p).r+texture2D(map,p*2.7).r;
         outgoingLight*=.76+.48*wear;
+        ${frame ? `
+        // The wheel paths are slightly darker than the swept concrete
+        // edge. Follow the outer curb through the quarter turn and fade
+        // the wear into the adjoining straight at the garden tangent.
+        vec2 delta=driveXZ-laneAxis.xy;
+        vec2 pos=vec2(dot(delta,laneAxis.zw),dot(delta,vec2(laneAxis.w,-laneAxis.z)));
+        vec2 bend=(pos-vec2(-19.45,40.52))/vec2(17.30,14.70);
+        float offset=pos.y<40.52 ? (1.-length(bend))*17.30 : -2.15-pos.x;
+        float lane=abs(mod(offset-.94,3.79)-1.895);
+        float wheel=1.-smoothstep(.06,.60,abs(lane-.83));
+        float run=smoothstep(-19.45,-12.,pos.x)*(1.-smoothstep(108.,119.,pos.y));
+        float margin=1.-smoothstep(.48,.95,offset);
+        outgoingLight*=1.-run*(.20*margin+.095*wheel*(.39+wear));
+        ` : ''}
         #include <opaque_fragment>
       `);
   };
+  asphalt.customProgramCacheKey=()=>frame ? 'pier27-pickup-drive':'pier27-garden-drive';
   return asphalt;
 }
 
@@ -569,47 +585,49 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   }
   for(let d=120;d<156;d+=4)box(joint,curb,9.32,d,d+.025,deck+.004,deck+.008);
   for(const x of [1.66,5.48])box(joint,x,x+.025,120,156,deck+.004,deck+.008);
-  // At the north crossing the yellow edge continues to the bend
-  // beside the loading wing. Lay the haunch and shallow pan back
-  // onto the drive, ending at the first point of the yard slope.
-  const section=[[-.55,.009],[-.14,.017,trim],[-.118,.103,yellow],
-    [-.092,.132,yellow],[.084,.132,yellow],[.11,.098,trim],[.11,.004,joint]];
-  const profile=(d,k)=>section.map(([x,h])=>apronPoint(curb+x,d,deck+.005+k*(h-.005)));
-  let prev=profile(end,0);
-  for(const [d,k] of [[120,1],[155.85,1],[156,.85]]){
-    const row=profile(d,k);
-    for(let i=1;i<row.length;i++)frame.batch.quad(section[i][2],prev[i-1],row[i-1],row[i],prev[i]);
-    prev=row;
-  }
   box(joint,curb,9.32,end-.026,end,deck,base+.002);
-  // Continue the curved gutter profile down the straight. Return the lip
-  // and narrow the pan into each flare, ending flush at the ramp corners.
+  // Keep the concrete pan continuous from the garden bend to the
+  // loading wing. Drop only the curb at each crossing. The 45 cm flares
+  // use the same end points and heights as the walkable ramp triangles.
   const gutter=yard.clone();
-  gutter.color.set('#a4afbb');
-  for(const [a,b] of [[bendEnd,ramp[0][1]],[ramp.at(-1)[1],northRamp[0][1]]]){
-    const row=(d,t)=>{
-      const top=(x,h)=>apronPoint(curb+x*t,d,deck+h);
-      const pan=(x,h)=>top(x,.004+t*(h-.004));
-      return [top(.09,.052),top(-.084,.052),top(-.12,.027),pan(-.12,.011),pan(-.49,.020),pan(-.52,.010),pan(-.52,.004)];
-    };
-    const finishes=[trim,trim,joint,gutter,joint,joint];
-    let previous=row(a,a===bendEnd?1:0);
-    for(const [d,t] of [[a+.32,1],[b-.32,1],[b,0]]){
-      const next=row(d,t);
-      finishes.forEach((mat,i)=>frame.batch.quad(mat,previous[i],next[i],next[i+1],previous[i+1]));
-      previous=next;
+  gutter.color.set('#929da9');
+  const finishes=[trim,trim,joint,gutter,joint,joint];
+  const row=(d,t)=>{
+    const p=(x,h)=>apronPoint(curb+x,d,deck+.004+t*h);
+    return [p(.09*t,.048),p(-.084*t,.048),p(-.12*t,.023),
+      p(-.12*t,.007),p(-.49,.016),p(-.52,.006),p(-.52,0)];
+  };
+  let previous=row(bendEnd,1);
+  function continuePan(d,t){
+    const next=row(d,t);
+    finishes.forEach((mat,i)=>frame.batch.quad(mat,previous[i],next[i],next[i+1],previous[i+1]));
+    previous=next;
+  }
+  for(const [a,b,c,d] of [ramp,northRamp]){
+    continuePan(a[1],1);
+    continuePan(b[1],0);
+    // Close the vertical joint at the edge of each ramp triangle.
+    for(const [outer,inner] of [[a,b],[d,c]]){
+      frame.batch.triangle(joint,apronPoint(curb,outer[1],base),apronPoint(curb,outer[1],deck+.004),
+        apronPoint(curb,inner[1],deck+.004));
     }
+    // Leave the asphalt exposed between flares, flush with the ramp.
+    previous=row(c[1],0);
+    continuePan(d[1],1);
+  }
+  // Sweep the same cross section into the taller service curb. Two
+  // extra faces close its back as the yard falls away from the lip.
+  const section=[[.11,.004],[.11,.098],[.084,.132],[-.092,.132],
+    [-.118,.103],[-.14,.017],[-.49,.010],[-.55,.009],[-.55,.004]];
+  const loading=[joint,trim,yellow,yellow,yellow,gutter,joint,joint];
+  previous=[apronPoint(curb+.09,end,deck+.004),previous[0],...previous];
+  for(const [d,t] of [[120,1],[155.85,1],[156,.85]]){
+    const next=section.map(([x,h])=>apronPoint(curb+x,d,deck+.004+t*(h-.004)));
+    loading.forEach((mat,i)=>frame.batch.quad(mat,previous[i],next[i],next[i+1],previous[i+1]));
+    previous=next;
+  }
+  for(const [a,b] of [[bendEnd,ramp[0][1]],[ramp.at(-1)[1],northRamp[0][1]]])
     box(tactile,curb+.10,curb+.80,a+.3,b-.3,base,base+.009);
-  }
-  // The triangular flares meet asphalt 46 mm below the sidewalk.
-  // Close their exposed vertical edges without changing the ground sampler.
-  for(const rampEdge of [ramp,northRamp]){
-    for(const [outer,inner] of [[0,1],[3,2]]){
-      const d=rampEdge[outer][1];
-      frame.batch.triangle(joint,apronPoint(curb,d,base),apronPoint(curb,d,deck+.004),
-        apronPoint(curb,rampEdge[inner][1],deck+.004));
-    }
-  }
   // Continuous white edge of the pickup lane in the curbside view,
   // parallel to the pan with a break at each pedestrian crossing.
   box(paint,curb-.99,curb-.88,ramp.at(-1)[1],112,deck+.005,deck+.009);
