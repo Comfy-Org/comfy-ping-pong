@@ -115,23 +115,6 @@ function roofRoom(mass, ring, base, top, tone) {
   });
 }
 
-function annexWing(mass, bricks, ring, top) {
-  const tone = officeGlass[1];
-  mass.block(ring, { top, tone, roof: roofs[1] });
-  around(mass, ring, (f, i) => {
-    const { point, length: w, band } = f;
-    if (!i) return;
-    brickFace(bricks, point(0), point(w), top, tone);
-    band(0, w, top - 0.18, top + 0.05, 0.14, slate, -0.34);
-    if (w < 7) return;
-    const n = Math.floor(w / 3.54), pitch = (w - 1.6) / n;
-    for (let j = 0; j < n; j++) {
-      const t = 0.8 + (j + 0.5) * pitch;
-      windowBay(f, t, pitch * 0.49, 1.32, 2.12, j);
-    }
-  });
-}
-
 // The press side of Pilot Place. The blue stair and lift cores project
 // from a lower hall with two ranks of steel lights and a clerestory.
 function steelBays(glass, f, count, floors, top, broad) {
@@ -263,52 +246,105 @@ export function pilotPlace(mass, bricks, glass, decks, { ring: p }) {
   pressPlant(mass, bricks, glass, decks, p, f, west);
 }
 
-// Magazine Lane. The shallow display windows and splayed entrance
-// share a pale surround, with a lower roof behind the street parapet.
-export function pilotAnnex(mass, bricks, glass, decks, { ring: p }) {
+// Cut the jambs into the footprint, then close the wall under the sills.
+// Carry the bond through each spandrel without papering over the reveals.
+function annexWall(mass, bricks, outline, a, b, tone, scale, openings) {
+  const { point, length, band } = face(mass, a, b);
+  const skin = (l, r, low, high) => brickFace(bricks, point(l), point(r), high, tone, low,
+    { scale, offset: l, rise: low });
+  const head = 3.72;
+  let start = 0;
+  outline.push(a);
+  for (const [l, r, sill, depth, glaze, lintelHeight = head] of openings) {
+    skin(start, l, 0, head);
+    const left = point(l, -depth), right = point(r, -depth);
+    outline.push(point(l), left, right, point(r));
+    if (sill) {
+      band(l, r, 0, sill, 0, tone, -depth);
+      skin(l, r, 0, sill);
+      band(l - 0.05, r + 0.05, sill - 0.11, sill, 0.12, cornice, -depth);
+    }
+    if (lintelHeight < head) {
+      band(l, r, lintelHeight, head, 0, tone, -depth);
+      skin(l, r, lintelHeight, head);
+    }
+    glaze(face(mass, left, right), sill, lintelHeight);
+    start = r;
+  }
+  skin(start, length, 0, head);
+}
+
+// The Brambleton annex has a single display bay at the lane end,
+// a deep square doorway and two high picture windows towards the press.
+export function pilotAnnex(mass, bricks, limestone, glass, decks, { ring: p }) {
   const cut = mix(p[1], p[0], 0.6);
   const f = face(mass, p[1], p[2]);
   const { point, band, length: w } = f;
   const outline = [p[1], p[2], p[3], cut];
-  const entry = 12.42;
-  const left = point(entry - 1.27, -1.58), right = point(entry + 1.27, -1.58);
-  const lower = [p[1], point(1.08), point(1.08, -0.42), point(entry - 1.91, -0.42),
-    left, right, point(entry + 1.91, -0.42), point(w - 1.08, -0.42), point(w - 1.08), ...outline.slice(1)];
-  mass.block(lower, { top: 3.82, tone: recess, edges: false });
-  mass.block(outline, { base: 3.82, top: 4.69, tone: stone, soffit: true, roof: roofs[1] });
-  roofSheets(decks, outline, 4.72, 0);
-  const doors = face(mass, left, right);
-  lights(glass, doors, 0.04, 2.5, 0.03, 3.72, 2, silver, 1);
-  doors.panel(0, 2.54, 2.68, 2.81, silver, 0.105);
-  for (const [a, b, count] of [[1.08, entry - 1.91, 6], [entry + 1.91, w - 1.08, 4]]) {
-    const wall = face(mass, point(a, -0.42), point(b, -0.42));
-    lights(glass, wall, 0, b - a, 0.53, 3.77, count, silver, count);
-    wall.band(0, b - a, 2.71, 2.81, 0.16, silver);
-    band(a, b, 0, 0.51, 0, precast, -0.44);
-    band(a, b, 0.51, 0.59, 0.055, cornice, -0.45);
-  }
-  for (const t of [0, w - 1.08]) band(t, t + 1.08, 0, 3.82, 0.027, stone, -0.47);
-  band(0, w, 3.82, 5.18, 0.053, stone, -0.37);
-  band(0, w, 5.18, 5.29, 0.16, slate, -0.43);
-  band(entry - 2.1, entry + 2.1, 3.47, 3.69, 1.26, slate, -1.62);
-  band(entry - 2.1, entry + 2.1, 3.69, 3.82, 1.3, silver, -1.62);
-  // Step the coping down along the blue brick returns. Leave the
-  // lower wall solid beside the narrow lane and group high steel lights.
-  for (const [a, b] of [[cut, p[1]], [p[2], p[3]]]) {
-    const side = face(mass, a, b);
-    const n = 4, pitch = (side.length - 3.6) / n;
-    brickFace(bricks, a, b, 4.69, officeGlass[2]);
-    side.band(0, side.length, 4.69, 4.98, 0.04, officeGlass[1], -0.32);
-    side.band(0, side.length, 4.98, 5.09, 0.13, slate, -0.38);
-    for (let i = 0; i < n; i++) {
-      const x = 1.8 + (i + 0.5) * pitch;
-      lights(glass, side, x - 1.59, x + 1.59, 2.08, 3.77, 3, slate, i);
-      side.band(x - 1.69, x + 1.69, 1.96, 2.08, 0.16, cornice);
+  const lower = [];
+  const display = (bay, sill, head) => {
+    lights(glass, bay, 0, bay.length, sill, head, 6, lintel, 2);
+    bay.band(0, bay.length, 2.54, 2.63, 0.14, lintel);
+    for (let j = 1; j < 6; j++) {
+      const t = j * bay.length / 6;
+      bay.band(t - 0.044, t + 0.044, sill, head, 0.15, lintel);
     }
+  };
+  const door = (bay, sill, head) => {
+    lights(glass, bay, 0, bay.length, sill, head, 2, lintel, 1);
+    bay.band(0, bay.length, 0, 0.24, 0.08, silver);
+    bay.band(0, bay.length, 2.32, 2.41, 0.1, lintel);
+  };
+  const picture = (bay, sill, head) => lights(glass, bay, 0, bay.length, sill, head, 1, recess, 1);
+  annexWall(mass, limestone, lower, p[1], p[2], precast, 7, [
+    [1.76, 10.14, 0.44, 0.32, display], [11.83, 13.43, 0, 1.58, door, 2.97],
+    [15.1, 17.82, 1.76, 0.42, picture], [19.47, 21.96, 1.76, 0.42, picture],
+  ]);
+  for (const [a, b] of [[0, 11.83], [13.43, w]]) {
+    band(a, b, 0, 0.23, 0.046, slate);
+    band(a, b, 0.23, 0.29, 0.065, FRONTAGE.patina);
   }
+  // The high, narrow lights in the blue returns sit well back from
+  // the stone corners. The coping drops behind the level street front.
+  function blueWall(a, b, centres, west) {
+    const side = face(mass, a, b);
+    const holes = centres.map(t => [t - 0.56, t + 0.56, 2.05, 0.27, picture]);
+    annexWall(mass, bricks, lower, a, b, officeGlass[2], 1, holes);
+    brickFace(bricks, a, b, 4.96, officeGlass[2], 3.72, { rise: 3.72 });
+    // Stop the metal cap at the inside edge of the stone parapet.
+    const l = west ? 0.42 : 0, r = west ? side.length : side.length - 0.42;
+    side.band(l, r, 4.96, 5.19, 0, officeGlass[2], -0.29);
+    side.band(l, r, 5.19, 5.3, 0.08, slate, -0.31);
+    return side.point(west ? l : r);
+  }
+  const west = blueWall(p[2], p[3], [5, 10, 15, 20], true);
+  lower.push(p[3]);
+  const east = blueWall(cut, p[1], [3, 10, 17], false);
+  mass.block(lower, { top: 3.72, tone: recess, edges: false });
+  mass.block(outline, { base: 3.72, top: 4.96, tone: officeGlass[2], soffit: true, roof: roofs[1] });
+  roofSheets(decks, outline, 4.99, 0);
+  mass.block([p[1], p[2], west, east], { base: 4.96, top: 5.93, tone: precast, edges: false });
+  brickFace(limestone, point(0), point(w), 5.93, precast, 3.72, { scale: 7, rise: 3.72 });
+  band(0, w, 5.93, 6.04, 0.09, cornice, -0.44);
+
+  // Set the pale two-storey rear wing and louvred plant back from
+  // the blue workshop. Keep the long edge parallel to Magazine Lane.
   const rear = [cut, p[3], p[4], p[5], p[0]];
-  annexWing(mass, bricks, rear, 6.06);
-  brickFace(bricks, cut, p[3], 6.06, officeGlass[1], 4.69);
-  roofSheets(decks, rear, 6.09, 0);
-  roofRoom(mass, f.rect(2, 14, -28, -35.7), 6.06, 8.41, silver);
+  const top = 8.38;
+  mass.block(rear, { top, tone: stone, roof: roofs[1] });
+  around(mass, rear, (side, i) => {
+    const { length, point, band } = side;
+    const base = i === 0 ? 4.96 : 0;
+    brickFace(bricks, point(0), point(length), top, stone, base, { rise: base });
+    band(0, length, top - 0.22, top + 0.06, 0.12, slate, -0.34);
+    if (i === 0 || length < 5) return;
+    const n = Math.round(length / 4.2);
+    for (let j = 0; j < n; j++) {
+      const t = (j + 0.5) * length / n;
+      for (const y of [1.22, 5.1]) windowBay(side, t, 1.32, y, 2.24, j);
+    }
+  });
+  roofSheets(decks, rear, top + 0.03, 0);
+  const plant = face(mass, p[0], cut);
+  roofRoom(mass, plant.rect(4, 13, -3.2, -15.6), top, 11.35, silver);
 }

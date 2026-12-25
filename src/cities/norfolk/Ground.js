@@ -436,7 +436,7 @@ export class Ground {
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();
     const towerPanes = new Massing();
-    const brambleton = new Brambleton(mass);
+    const brambleton = new Brambleton(mass, limestone);
     const eastSurfaces = { glass: towerPanes, formwork: granby.formwork, shingles: brambleton.shingles, decks: roofDecks };
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];
     const T = surface.TONES;

@@ -1416,27 +1416,49 @@ function pressEntrance(roads, { walks, brick, grass, borders }, kerbs, asphalt, 
 // At the annex the west edge of Magazine Lane reaches the wall.
 // Return the concrete walk over the road bed, narrowing the one-way
 // approach gently and lowering the last curb before the crossing.
-function magazineWalk(roads, { walks, borders, bars }, mass) {
+function magazineWalk(roads, { walks, landings, bars, crossingBed }, mass) {
   const { pts } = roads.find(r => r.id === 20606803);
   const lane = edgeFrame(pts.at(-2), pts.at(-3)).point;
   // The mapped crossing has a node at the lane centre. Paint one
   // continuous run, square to the curb and clear of the two aprons.
   // Square off the round end of the eastern footpath before the paint.
   const crossing = edgeFrame(lane(0.39, -2.78), lane(-0.47, 4.08)).point;
-  walks.ribbon([crossing(-0.12), crossing(1.24)], 2.4, false);
-  bars.stripes([crossing(1.31), crossing(4.78)], 2.4, 0.46, 0.46);
-  const stations = [[1.58, 1.92], [8, 1.86], [24, 1.71], [39.88, 1.5],
-    [43.12, 1.69], [45.4, 2.28], [48.35, 3.37], [50.72, 3.72]]
-    .map(([t, d]) => offset => lane(t, d + offset));
-  walks.shape([lane(-1.62, 4.12), lane(-1.52, 2.47), lane(-1.14, 2.18), lane(0.34, 2.04),
-    ...stations.map(p => p(0)), lane(50.72, 4.22), lane(43.22, 4.22), lane(1.17, 3.86)]);
+  const paint = [crossing(1.23), crossing(4.82)];
+  walks.ribbon([crossing(-0.12), crossing(1.23)], 2.4, false);
+  landings.push({ length: 1.23, width: 2.4, at: crossing });
+  // Shorten the last flag on the road side to clear the rounded corner.
+  landings.push({ length: 1.94, width: 2.4, at(t, d) {
+    const trim = Math.max(0, -d - 0.68);
+    return crossing(6.92 - t * (1 - trim / 1.94), -d);
+  } });
+  crossingBed.ribbon(paint, 2.4, false);
+  bars.stripes(paint, 2.4, 0.46, 0.46);
+  const profile = [[1.58, 1.92], [8, 1.86], [24, 1.71], [39.88, 1.5],
+    [43.12, 1.69], [45.4, 2.28], [48.35, 3.37], [50.72, 3.72]];
+  const stations = profile.map(([t, d]) => offset => lane(t, d + offset));
+  walks.shape([lane(-1.62, 4.12), lane(-1.52, 2.76), lane(-1.42, 2.48), lane(-1.14, 2.18),
+    lane(-0.72, 2.04), lane(0.34, 1.96), ...stations.map(p => p(0)),
+    lane(50.72, 4.22), lane(43.22, 4.22), lane(1.17, 3.86)]);
   sidewalkCurb(mass, stations, 0.26);
-  borders.push({ stations: stations.slice(0, 5), width: 0.26 });
   const { ring } = building(407402895);
+  // Fit each file of slabs between the back of the kerb and the skew
+  // wall. End the brick course where the kerb flares into the next lot.
+  const wall = edgeFrame(ring[1], ring[0]);
+  for (let i = 1; i <= 4; i++) {
+    const start = profile[i - 1][0], length = profile[i][0] - start;
+    const a = stations[i - 1](0.26), b = stations[i](0.26);
+    landings.push({ length, width: 1.45, at(t, d) {
+      const back = wall.point(start + t - 1.16, -0.04);
+      return a.map((v, k) => {
+        const kerb = v + (b[k] - v) * t / length;
+        return kerb + (back[k] - kerb) * (0.5 + d / 1.45);
+      });
+    } });
+  }
   const front = edgeFrame(ring[1], ring[2]).point;
   walks.shape([front(0, -0.07), front(23.15, -0.07), front(24.38, 1.24), front(0.24, 1.64)]);
-  walks.shape([front(10.45, 0.77), front(10.45, -0.42), front(11.14, -1.61),
-    front(13.7, -1.61), front(14.39, -0.42), front(14.39, 0.77)]);
+  walks.shape([front(11.83, 0.77), front(11.83, -1.61), front(13.43, -1.61), front(13.43, 0.77)]);
+  landings.push({ length: 1.84, width: 1.6, at: (t, d) => front(12.63 - d, 0.26 - t) });
 }
 
 // Round the mouths of Voss, the former press drive, Magazine Lane,
