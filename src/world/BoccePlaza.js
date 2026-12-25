@@ -144,7 +144,7 @@ function arcadeShade(){
 
 // Resurface the existing slab beside the Market walk. Stop at the end
 // of the mapped arcade. These faces do not register any walking area.
-function arcadePaving(batch,curb,brick,concrete,asphalt,white,solid){
+function arcadePaving(batch,curb,brick,concrete,asphalt,white,solid,outerRamp,innerRamp){
   const clay=brick.clone();
   clay.map=brick.map.clone();
   clay.map.rotation=.0216;
@@ -153,9 +153,27 @@ function arcadePaving(batch,curb,brick,concrete,asphalt,white,solid){
   const line=x=>[[x,-80],[x-1.76,1.4]];
   const a=line(-422.1),b=line(-411.05);
   batch.floor(asphalt,[...a,...b.toReversed()],roadY);
-  curb(a,1);curb(b,-1);
-  batch.floor(concrete,[...a,[-435,1.4],[-435,-80]],walkY);
-  batch.floor(concrete,[...b,[-405,1.4],[-403.25,-80]],walkY);
+  curb([outerRamp.toe,a[1]],1);
+  curb([innerRamp.toe,b[1]],-1);
+  batch.floor(concrete,[a[1],[-429,1.4],[-427.3,-80],outerRamp.head,outerRamp.toe],walkY);
+  batch.floor(concrete,[b[1],[-405,1.4],[-403.25,-80],innerRamp.head,innerRamp.toe],walkY);
+  // Carry the red paving to the actual angled hotel wall and under
+  // its recessed glass. The old rectangular apron left a strip of sky.
+  const west=brick.clone();
+  west.color.set('#cbb9b4');
+  const shade=document.createElement('canvas');
+  shade.width=256;shade.height=16;
+  const ctx=shade.getContext('2d');
+  const falloff=ctx.createLinearGradient(0,0,256,0);
+  falloff.addColorStop(0,'#f00');falloff.addColorStop(.21,'#b00');
+  falloff.addColorStop(.36,'#400');falloff.addColorStop(1,'#000');
+  ctx.fillStyle=falloff;ctx.fillRect(0,0,256,16);
+  new GroundSunMask(new THREE.CanvasTexture(shade),{
+    origin:[-438.93,-84.49],axisU:[1,.0315],axisV:[-.0315,1],size:[10,87],
+    referenceHeight:walkY,throwPerMetre:[0,0],shade:[.28,.34,.41],
+  }).apply(west,new THREE.Vector3(1,0,0));
+  batch.floor(west,[[-427.3,-80],[-429,1.4],[-441.64,1.4],[-439.07,-80]],walkY);
+  batch.floor(west,[[-427.3,-80],[-439.07,-80],[-447,-82.8],[-447,-84.92],[-437.5,-84.5],[-427.2,-84.5]],walkY);
   // Muted red tiles turn onto Steuart beside the dark storefronts.
   batch.floor(clay,[[-405,1.4],[-403.25,-80],[-403.25,-86.03],
     [-338.55,-84.66],[-338.55,-79.51],[-396.5,-80.76],[-398.4,1.4]],.021);
@@ -212,11 +230,36 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
       previous=section;
     }
   };
-  arcadePaving(batch,curb,brick,surround,road,white,solid);
+  // The side crossing cuts both curbs near the start of the bend.
+  // Share the actual ellipse samples with the ramp fan and gutter,
+  // including the short flare on the straight side of the corner.
+  function crossingRamp(path,side,last){
+    const head=[path[0][0]+side*1.55,-80];
+    const toe=[path[0][0]-.032,-78.52];
+    const top=path.slice(0,last+1).map(([x,z])=>[x+side*1.55,z]);
+    const at=([x,z],y)=>[x,y,z];
+    const low=roadY+.012;
+    ground.floor(surround,[toe,head,path[0]],(x,z)=>{
+      const t=(z+80)/1.48;
+      return low+(walkY-low)*(t+(x-path[0][0]+.032*t)/(side*1.55));
+    });
+    batch.quad(lip,at(toe,walkY),at(toe,roadY),at(path[0],roadY),at(path[0],low));
+    let left=at(path[0],low),right=at(head,walkY);
+    for(let i=1;i<=last;i++){
+      const y=i===last ? walkY : roadY+.012;
+      const foot=at(path[i],y),crest=at(top[i],walkY);
+      ground.quad(surround,left,right,crest,foot);
+      batch.quad(gutter,at(path[i-1],roadY),left,foot,at(path[i],roadY));
+      left=foot;right=crest;
+    }
+    return {head,toe,edge:[...top,...path.slice(last)],curb:path.slice(last)};
+  }
+  const outside=crossingRamp(outer,-1,5),inside=crossingRamp(inner,1,11);
+  arcadePaving(batch,curb,brick,surround,road,white,solid,outside,inside);
   ground.floor(road,[...outer,...inner.toReversed()],roadY);
-  ground.floor(surround,[...outer,[-403.25,-103.7],[-437.5,-103.9],[-437.5,-84.5],[-435,-84.5],[-435,-80]],walkY);
-  ground.floor(surround,[...inner,[-403.25,-80]],walkY);
-  curb(outer,-1);curb(inner,1);
+  ground.floor(surround,[...outside.edge,[-403.25,-103.7],[-437.5,-103.9],[-437.5,-84.5],[-427.2,-84.5],[-427.3,-80]],walkY);
+  ground.floor(surround,[...inside.edge,[-403.25,-80]],walkY);
+  curb(outside.curb,-1);curb(inside.curb,1);
   // Two lighter poured bands follow the wheel paths through the bend.
   const poured=concrete.clone();
   poured.color.set('#bab9ad');
@@ -227,8 +270,8 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   }
   for(let i=0;i<8;i++){
     // The crossing bars stay straight even as both curbs turn away.
-    const x=-422.1+11.05*(i+.5)/8;
-    batch.strip(white,[[x,-80.12],[x+.58,-84.7]],.56,roadY+.021);
+    const t=(i+.5)/8;
+    batch.strip(white,[[-422.1+11.05*t,-80.12],[-421.58+11.56*t,-84.7]],.56,roadY+.021);
   }
 
   // Keep paint on the road. The original crossing ran up onto both

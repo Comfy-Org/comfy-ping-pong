@@ -84,6 +84,170 @@ function inset(ring, scale) {
 const lift = ([x,z],h) => [x,h,z];
 const span = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
 
+// Hotel elevation behind the court palms. The view along Market Street
+// (jutaku-sumai.jp, San Francisco photo 2) shows two unequal concrete
+// blades, a narrow shaft and a single stack of inset windows. The plaza
+// photographs establish the stepped balcony fronts. Heights above the
+// parapet, recesses and the division of the shaded podium are estimates.
+function courtHotel(batch,solid,base,pitch) {
+  const cast=solid('#fffaf1');
+  cast.map=new THREE.TextureLoader().load(new URL('./textures/pier-15-gallery-concrete.webp',import.meta.url).href);
+  cast.map.colorSpace=THREE.SRGBColorSpace;
+  cast.map.wrapS=cast.map.wrapT=THREE.RepeatWrapping;
+  cast.map.repeat.set(.112,1/(4*pitch));
+  cast.map.offset.y=-base/(4*pitch);
+  cast.map.anisotropy=4;
+  cast.userData.wallTiling=true;
+  cast.userData.wallBasis=[1,-1];
+  cast.emissive.set('#69655e');
+  cast.emissiveMap=cast.map;
+  const reveal=cast.clone();
+  reveal.color.set('#88827d');
+  reveal.emissive.set('#383736');
+
+  // Each horizontal strip holds eight variations of one opening. Keep
+  // the glass behind real slab edges so its reveal changes down the walk.
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  const rect=(color,x,y,w,h)=>{
+    ctx.fillStyle=color;
+    ctx.fillRect(x,512-y-h,w,h);
+  };
+  for(let row=0;row<4;row++)for(let col=0;col<8;col++){
+    const x=col*64,y=row*128;
+    const glass=ctx.createLinearGradient(0,512-y,0,384-y);
+    glass.addColorStop(0,'#1b262f');
+    glass.addColorStop(.52,['#526472','#435669','#354655','#536474'][col%4]);
+    glass.addColorStop(1,'#172331');
+    rect(glass,x,y,64,128);
+    if(row===0 || row===1){
+      // Sliding doors and the three lights in the fixed end windows.
+      const curtain=[5,17,3,10,24,7,2,13][col];
+      rect('#90918d',x+1,y+4,curtain,111);
+      for(let i=2;i<curtain;i+=3)rect('#74797a',x+i,y+4,1,111);
+      rect('#1b232d',x,y,3,128);
+      for(const u of row===0?[31]:[21,42])rect('#202833',x+u,y,2,128);
+      rect('#18202a',x,y+112,64,16);
+    }else if(row===2){
+      // Open rail above the solid kick plate on the receding terraces.
+      rect('#b5b3a7',x,y,64,12);
+      for(let u=0;u<64;u+=4)rect('#b5b3a7',x+u,y+12,1,34);
+      rect('#cbc7b9',x,y+46,64,3);
+      rect('#1b232d',x+30,y+49,3,79);
+    }else{
+      // Two tiers of recessed glazing below the concrete transfer beam.
+      rect('#273139',x,y,64,12);
+      rect('#26333c',x,y+70,64,16);
+      rect('#121c22',x,y+112,64,16);
+      for(const u of [0,21,42])rect('#182027',x+u,y,2,128);
+      rect('#667170',x+2,y+68,62,2);
+    }
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=THREE.RepeatWrapping;
+  map.anisotropy=4;
+  const mat=new THREE.MeshLambertMaterial({map,emissiveMap:map,emissive:'#898f98',side:THREE.DoubleSide});
+  const uv=[];
+  batch.surfaceUVs.set(mat,uv);
+  const between=(a,b,t)=>a.map((x,i)=>THREE.MathUtils.lerp(x,b[i],t));
+  const face=(m,a,b,lo,hi)=>batch.quad(m,lift(a,lo),lift(b,lo),lift(b,hi),lift(a,hi));
+  const glass=(a,b,lo,hi,row,count=1,start=0)=>{
+    face(mat,a,b,lo,hi);
+    const u=start/8,v=u+count/8,s=(row*128+1)/512,t=s+126/512;
+    uv.push(u,s,v,s,v,t,u,s,v,t,u,t);
+  };
+  const slab=(a,b,c,d,y,m=cast)=>batch.quad(m,lift(a,y),lift(b,y),lift(c,y),lift(d,y));
+  const box=(a,b,c,d,lo,hi,side=cast)=>{
+    face(cast,a,b,lo,hi);face(side,b,c,lo,hi);
+    face(cast,c,d,lo,hi);face(side,d,a,lo,hi);
+    slab(a,b,c,d,hi);slab(a,b,c,d,lo);
+  };
+  const recess=(a,b,depth)=>{
+    const k=depth/span(a,b);
+    return [a,b].map(([x,z])=>[x+(b[1]-a[1])*k,z-(b[0]-a[0])*k]);
+  };
+  function windows(a,b,h,row,depth,jambs){
+    const [p,q]=jambs ?? recess(a,b,depth);
+    if(!jambs){
+      face(reveal,a,p,base,h);
+      face(reveal,q,b,base,h);
+    }
+    for(let j=0;j<Math.round((h-base)/pitch);j++){
+      const y=base+pitch*j;
+      const sill=y+(row===1 ? .95 : 0),head=y+pitch-.24;
+      if(sill>y)face(cast,a,b,y,sill);
+      glass(p,q,sill,head,row,1,j*3);
+      slab(a,b,q,p,sill);slab(a,b,q,p,head,reveal);
+      face(cast,a,b,head,y+pitch);
+    }
+  }
+  function podium(a,b){
+    const [p,q]=recess(a,b,1.2);
+    const n=Math.max(1,Math.round(span(a,b)/7.8));
+    glass(p,q,-.22,5.8,3,n*2);
+    slab(a,b,q,p,5.8,reveal);
+    face(cast,a,b,5.8,base);
+    for(let i=0;i<=n;i++){
+      const half=.36/span(a,b),u=Math.max(0,i/n-half),v=Math.min(1,i/n+half);
+      box(between(a,b,u),between(a,b,v),between(p,q,v),between(p,q,u),-.22,5.8,reveal);
+    }
+  }
+  function marketWing(ring,h){
+    const [,a,b,c,d,e,f]=ring;
+    podium(a,b);
+    // Stop the balcony grid at the broad end wall. Its two solid fins
+    // rise independently above the level cap of the room wing.
+    const end=between(a,b,.965),n=24;
+    // Meet the side of the first blade at the final balcony reveal.
+    const back=between(c,d,.48);
+    const [p]=recess(a,end,1.5);
+    const q=between(end,back,1.5/span(end,back));
+    for(let j=0;j<Math.round((h-base)/pitch);j++){
+      const y=base+j*pitch;
+      glass(p,q,y,y+pitch,0,n,j*5);
+      face(cast,a,end,y,y+.99);
+      slab(a,end,q,p,y+.99);
+      slab(a,end,q,p,y+pitch,reveal);
+    }
+    for(let i=0;i<n;i++){
+      const t=i/n,v=t+.34/span(a,end);
+      box(between(a,end,t),between(a,end,v),between(p,q,v),between(p,q,t),base,h,reveal);
+    }
+    const l=between(b,c,.53),r=between(b,c,.65);
+    const leftBack=between(end,back,.53),rightBack=between(end,back,.65);
+    box(b,l,leftBack,end,base,h+5.2,reveal);
+    box(r,c,back,rightBack,base,h+8.4);
+    face(reveal,leftBack,rightBack,h,h+3.9);
+    slab(l,r,rightBack,leftBack,h+3.9);
+    windows(l,r,h,2,.45,[between(l,leftBack,.135),between(r,rightBack,.135)]);
+    podium(b,c);
+    face(cast,c,back,4.4,base);face(cast,back,d,4.4,h);
+    face(cast,d,e,4.4,base);
+    windows(d,e,h,1,.32);
+    const split=between(e,f,.59);
+    face(cast,e,split,4.4,h);
+    face(cast,split,f,4.4,base);
+    windows(split,f,h,2,.58);
+    // The low infill below the end windows closes the notch at grade.
+    glass(c,f,-.18,3.85,3,4);
+    face(cast,c,f,3.85,4.4);
+    batch.floor(cast,[c,d,e,f],4.4);
+    // Cap the wing without running a second fascia through the blades.
+    const roof=[ring[0],a,end,back,d,e,f];
+    for(let i=0;i<roof.length;i++)face(cast,roof[i],roof[(i+1)%roof.length],h,h+.84);
+    batch.floor(cast,roof,h+.84);
+  }
+  function terrace(a,b,h){
+    const edge=between(a,b,.11);
+    face(cast,a,b,-.18,base);
+    face(cast,a,edge,base,h);
+    windows(edge,b,h,2,.74);
+  }
+  return {marketWing,terrace};
+}
+
 export function buildPierSkyline(batch, street, bay, project, solid) {
   if (!street.length && !bay.length) return new Set();
   const pane = glazing(batch);
@@ -172,33 +336,7 @@ export function buildPierSkyline(batch, street, bay, project, solid) {
       skin(ring,ring,0,base-2.1,green,5.7,2.2);
       belt(ring,base-2.1,base,precast);
     }
-    function balconies(ring,h){
-      const levels=Math.round((h-base)/pitch);
-      // The east corner is common to both faces. Set the glass back
-      // inside the footprint, keeping the outer edge on the survey.
-      const inner=k=>[ring[k][0]-(k<=2?1.18:0),ring[k][1]+(k>=2?1.18:0)];
-      for(const i of [1,2]){
-        const a=inner(i), c=inner(i+1), front=ring[i], end=ring[i+1];
-        const bays=Math.round(span(front,end)/3.7);
-        pane(lift(a,base),lift(c,base),lift(c,h),lift(a,h),bronze,bays,levels);
-        // The short return has uninterrupted horizontal bands.
-        for(let k=0;k<=bays;k+=i===1?1:bays){
-          if(i===2 && k===0) continue;
-          const post=front.map((v,j)=>THREE.MathUtils.lerp(v,end[j],k/bays));
-          beam(batch,precast,lift(post,base-.89),lift(post,h),(k===0||k===bays) ? .58 : .22);
-        }
-        for(let j=0;j<=levels;j++){
-          const y=base+(h-base)*j/levels;
-          batch.quad(precast,lift(front,y-.89),lift(end,y-.89),lift(end,y),lift(front,y));
-          batch.quad(precast,lift(a,y),lift(c,y),lift(end,y),lift(front,y));
-          batch.quad(dark,lift(a,y-.89),lift(c,y-.89),lift(end,y-.89),lift(front,y-.89));
-        }
-      }
-      for(const i of [1,3]){
-        const a=ring[i], c=inner(i);
-        batch.quad(precast,lift(a,base),lift(c,base),lift(c,h),lift(a,h));
-      }
-    }
+    const hotel=courtHotel(batch,solid,base,pitch);
     for(const part of buildingParts(b)){
       const ring=footprint(part), h=part.h;
       if(h===b.h){
@@ -217,38 +355,31 @@ export function buildPierSkyline(batch, street, bay, project, solid) {
         for(const i of [0,1,2,5]){
           const a=ring[i], c=ring[(i+1)%6], y=i<2?h-pitch:0;
           if(i===2){
-            // Vertical ribs follow the descending edge above the plaza.
-            beam(batch,precast,lift(a,0),lift(a,h),.83);
-            pane(lift(a,0),lift(c,0),lift(c,h),lift(a,h),silver,2,Math.round(h/pitch));
+            hotel.terrace(a,c,h);
           }else{
             batch.quad(i===5?precast:dark,lift(a,y),lift(c,y),lift(c,h),lift(a,h));
           }
         }
         batch.floor(stone,ring,h);
       }else if(h<12){
-        belt(ring,0,h,precast);
+        // The plaza-facing infill shares the room wing's glazing.
+        if(h!==4.4) belt(ring,0,h,precast);
       }else{
-        podium(ring);
         const levels=Math.round((h-base)/pitch);
         const marketWing=ring.length===7;
-        if(marketWing) balconies(ring,h);
+        if(marketWing) hotel.marketWing(ring,h);
+        else podium(ring);
         for(let i=0;i<ring.length;i++){
           const a=ring[i], c=ring[(i+1)%ring.length];
-          if(marketWing && (i===1||i===2)) continue;
-          if(marketWing && i===3){
-            const left=inset([a,c],.17);
-            for(const [p,q] of [[a,left[0]],[left[1],c]]){
-              batch.quad(precast,lift(p,base),lift(q,base),lift(q,h),lift(p,h));
-            }
-            const [p,q]=left;
-            pane(lift(p,base),lift(q,base),lift(q,h),lift(p,h),silver,1,levels);
-          }else if(span(a,c)<14){
+          if(marketWing && i>=1 && i<=5) continue;
+          if(marketWing) batch.quad(precast,lift(a,0),lift(c,0),lift(c,base),lift(a,base));
+          if(span(a,c)<14){
             batch.quad(precast,lift(a,base),lift(c,base),lift(c,h),lift(a,h));
           }else{
             pane(lift(a,base),lift(c,base),lift(c,h),lift(a,h),silver,Math.round(span(a,c)/3.4),levels);
           }
         }
-        belt(ring,h,h+.84,precast);
+        if(!marketWing) belt(ring,h,h+.84,precast);
       }
     }
   }
