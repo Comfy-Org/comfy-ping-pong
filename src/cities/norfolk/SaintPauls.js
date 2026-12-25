@@ -609,13 +609,29 @@ function freemasonTurn({ roads, paths, buildings }, brick, grass, walks, asphalt
 // The concrete walk follows a different line from the gutter. Keep
 // the joints square to the footway through both changes of bearing,
 // and cut back the grass and kerb before the Freemason landing.
-function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown, landings, borders }, asphalt, kerbs, mass) {
+function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown, landings, borders, crossingBed }, asphalt, kerbs, mass) {
   const street = roads.find(r => r.id === 1064331019);
   const bank = carriagewayEdges(street).right.filter(at => at(0)[1] > 119 && at(0)[1] < 234.5);
   sidewalkCurb(mass, bank, 0.3);
   borders.push({ stations: bank, width: 0.3 });
   kerbs.ribbon(bank.map(at => at(0.1)), 0.62, false);
   grass.shape([...bank.map(at => at(0.48)), ...bank.map(at => at(2.31)).reverse()]);
+
+  // Join the boulevard to the first Freemason return. The square
+  // road bed previously ran straight through the corner. Fit the
+  // asphalt and the header course to the same tangent curve between
+  // the two tactile sills, leaving both landing widths open.
+  const bend = Array.from({ length: 17 }, (_, i) => {
+    const t = i / 16, s = 1 - t;
+    const x = 303.79 * s * s + 2 * 311.65 * s * t + 310.04 * t * t;
+    const z = 237.28 * s * s + 2 * 245.24 * s * t + 246.52 * t * t;
+    const dx = 7.86 * s - 1.61 * t, dz = 7.96 * s + 1.28 * t;
+    const length = Math.hypot(dx, dz);
+    return d => [x - dz * d / length, z + dx * d / length];
+  });
+  crossingBed.shape([...bend.map(at => at(0)), [313, 244.4], [306.6, 235.12]]);
+  sidewalkCurb(mass, bend, 0.29);
+  borders.push({ stations: bend, width: 0.29 });
 
   function pave(pts) {
     for (let i = 1; i < pts.length; i++) {
@@ -627,7 +643,24 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
   }
   const walk = paths.find(p => p.id === 407837870).pts.slice(9, 13);
   const branch = paths.find(p => p.id === 407837872).pts.slice(0, 5);
-  pave(walk);
+  // Continue the scored flags around the end wing. Sharing the
+  // mapped corner gives adjacent courses the same mitred cuts.
+  const curve = paths.find(p => p.id === 1477357007).pts;
+  pave([...walk, ...curve]);
+  brick.ribbon(curve, 3.78, false);
+  // Join the flared end of the crossing to the bend. The last
+  // 2.68 metres already belong to the dropped pedestrian apron.
+  const crossing = paths.find(p => p.id === 1477357006);
+  const ramp = edgeFrame(curve[0], crossing.pts.at(-1));
+  const returnWalk = edgeFrame(curve[0], curve[1]);
+  const linkLength = 3.35;
+  const fan = (t, d) => {
+    // Start on the outer mitre and cut the far end square with the sill.
+    const a = returnWalk.point(0.88 - d * 0.96, 1.2);
+    const b = ramp.point(7.43 - 2.68, d);
+    return a.map((u, i) => u + (b[i] - u) * t / linkLength);
+  };
+  landings.push({ at: fan, length: linkLength, width: crossing.width });
   // End the branch against the brick border of the through path.
   const start = edgeFrame(branch[0], branch[1]);
   const [x, z] = start.point(1);
@@ -684,7 +717,32 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
     const { point, length } = edgeFrame(ring[5], ring[6]);
     const x = length / 2;
     const at = (t, d) => point(x - d, t);
-    const span = id === 407402128 ? 3.31 : 3.16;
+    // Intersect each transverse joint with the inner edge of the
+    // mapped sidewalk. The two rows of buildings are slightly skewed.
+    const j = id === 407402128 ? 1 : 2;
+    const edge = edgeFrame(walk[j], walk[j + 1]);
+    const [ax, az] = edge.point(0, -1.2), [bx, bz] = edge.point(1, -1.2);
+    const distance = ([x, z]) => (x - ax) * (bz - az) - (z - az) * (bx - ax);
+    function link(origin, width) {
+      const lengthAt = d => {
+        const base = distance(origin(0, d));
+        return base / (base - distance(origin(1, d)));
+      };
+      const length = lengthAt(0);
+      const shear = lengthAt(1) - length;
+      landings.push({ at: (t, d) => origin(t + t / length * d * shear, d), width, length });
+      return length;
+    }
+    const span = link(at, 4.16);
+    // Stone courts below the cantilevered decks with a narrower
+    // central link to the public walk.
+    for (const i of [3, 7]) {
+      const wall = edgeFrame(ring[i], ring[i + 1]);
+      const centre = wall.length / 2, width = wall.length - 0.16;
+      const patio = (t, d) => wall.point(centre - d, t);
+      landings.push({ at: patio, width, length: 2.16 });
+      link((t, d) => patio(t + 2.16, d), 1.74);
+    }
     brick.shape([point(-11.5, -0.13), point(length + 11.5, -0.13),
       point(length + 11.5, 4.07), point(-11.5, 4.07)]);
     for (const side of [-1, 1]) {
@@ -693,7 +751,14 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
         p(2.56, 2.75), p(2.14, 2.33)]);
     }
     walks.shape([at(0, -2.08), at(0, 2.08), at(span + 0.38, 2.08), at(span + 0.38, -2.08)]);
-    landings.push({ at, length: span, width: 4.16 });
+    // Low foundation hedges stay beneath the sills. Break at each
+    // patio and leave the entire entry landing clear on both sides.
+    for (const [l, r] of [[0.26, x - 2.36], [x + 2.36, length - 0.26]]) {
+      const bed = (d) => [point(l + d, 0.97 - d), point(r - d, 0.97 - d),
+        point(r - d, 0.19 + d), point(l + d, 0.19 + d)];
+      mass.loft(bed(0.085), bed(0), 0, 0.37, leafTints[4]);
+      mass.loft(bed(0), bed(0.13), 0.37, 0.58, leafTints[2], { cap: true });
+    }
   }
 }
 
