@@ -2,6 +2,7 @@
 // 610-foot bulkhead. OSM 91913149 fixes its footprint, 659132373 the walk.
 // The entry elevations are estimated from Zach Bruce's CAST photograph
 // and the December/August 2024 street panoramas of the two pavilions.
+import {promenadePaving} from './PromenadePaving.js';
 import {warningPanel} from './CurbWarnings.js';
 import * as THREE from 'three';
 import {pierPoint as xy,pierCoordinates,archedBay,reflectionBox} from './PierOne.js';
@@ -731,7 +732,7 @@ function chestnutWest(batch,ground,concrete,ramp,white){
 
 // Chestnut crossing at the bend in the surveyed curb. The 3.1 m mouth
 // follows the stripes. The 1.85 m run and flared returns are estimates.
-function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron, redCurb) {
+function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb, paving) {
   const index=curb.findIndex(([u])=>u===-1158.98);
   const [u0,v0]=curb[index];
   const half=1.55, flare=1.12, run=1.85, low=-.063, high=.055;
@@ -755,7 +756,15 @@ function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron, r
   walk.splice(truck+1,0,cuts[0],at(south,depth),at(north,depth),cuts[3]);
   walk.splice(index,1,point(half+flare),point(half,run),point(0,run),
     point(-half,run),point(-half-flare));
-  ground.floor(concrete,walk.map(xy),high);
+  // Change finish only along the bulkhead. Split at the paired survey
+  // vertices so the Chestnut and truck ramp notches stay exactly in place.
+  const southEnd=curb[index-1],northEnd=curb[truck+1];
+  const southLip=walk.indexOf(southEnd),northLip=walk.indexOf(northEnd);
+  const northWall=walk.findLastIndex(([u])=>u===northEnd[0]);
+  const southWall=walk.findLastIndex(([u])=>u===southEnd[0]);
+  ground.floor(concrete,[...walk.slice(0,southLip+1),...walk.slice(southWall)].map(xy),high);
+  ground.floor(paving.walk,[...walk.slice(southLip,northLip+1),...walk.slice(northWall,southWall+1)].map(xy),high);
+  ground.floor(concrete,walk.slice(northLip,northWall+1).map(xy),high);
   const throat=-.041;
   const driveway=(x,z)=>{
     const [u,v]=pierCoordinates(x,z);
@@ -776,23 +785,27 @@ function chestnutRamp(ground, wall, batch, concrete, curbStone, reveal, apron, r
     // Split at the bend in the Chestnut curb so both halves follow grade.
     const endPad=width-side*.065;
     warningPanel(batch,[point(0,.14),point(endPad,.14),point(endPad,.74),point(0,.74)].map(xy),grade);
-    ground.floor(concrete,[point(width),point(end),point(width,run)].map(xy),grade);
+    ground.floor(paving.walk,[point(width),point(end),point(width,run)].map(xy),grade);
   }
   // Roll the curb into the gutter and lower the cap across each flare.
   // All segments run in decreasing station order, facing the sidewalk.
   function lip(a,b,ya,yb,painted=false){
-    const f=wall(xy(a),xy(b));
+    // Offset parallel to the gutter stations, so the bevels share
+    // vertices at each bend and meet the dropped pan at both ramps.
     // The curb rolls over into the pan. Fade the bevel at the bottom
     // of each flare so the surface meets the crossing without a step.
-    const section=(s,y)=>{
+    const section=([u,v],y)=>{
       const h=y-low;
-      return [f.point(s,y,0),f.point(s,y-.04*h,-.103),f.point(s,y-.105*h,-.124),
-        f.point(s,y-.22*h,-.135),f.point(s,low+.06*h,-.142),f.point(s,low,-.166)];
+      const at=(d,t)=>{
+        const [x,z]=xy([u,v-d]);
+        return [x,low+h*t,z];
+      };
+      return [at(0,1),at(.177,.98),at(.201,.9),at(.214,.75),at(.22,.08),at(.254,0)];
     };
-    const l=section(0,ya), r=section(f.length,yb);
+    const l=section(a,ya),r=section(b,yb);
     for(let i=0;i<l.length-1;i++){
-      const material=i===4?reveal:painted?redCurb:curbStone;
-      batch.quad(material,l[i],r[i],r[i+1],l[i+1]);
+      const material=i===4?reveal:painted?redCurb:i===0?paving.cap:curbStone;
+      ground.quad(material,l[i],r[i],r[i+1],l[i+1]);
     }
   }
   return (a,b)=>{
@@ -956,7 +969,9 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   bayStone.userData.wallBasis=[terminalAxis.tx,terminalAxis.tz];
   const chestnutStone=landingStone.clone();
   chestnutStone.userData.wallBasis=[basis.tx,basis.tz];
-  const curbLip=chestnutRamp(ground,wall,batch,frontageWalk,chestnutStone,m.reveal,ramp,redCurb);
+  const chestnutPaving=promenadePaving(concrete,basis);
+  chestnutPaving.walk.color.set('#d4c7bb');
+  const curbLip=chestnutRamp(ground,batch,frontageWalk,chestnutStone,m.reveal,ramp,redCurb,chestnutPaving);
   const channel=ramp.clone();
   channel.color.set('#9e9992');
   const landingRoad=roads.clone();
@@ -1067,8 +1082,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       crossingStripe(-1.96,-1.84,-.065);
       // Concrete drainage channel and asphalt seam along the bulkhead.
       course(-.50,-.077,-.45,-.074,m.iron);
-      course(-.45,-.074,-.17,-.063,channel);
-      fill(band(-.17,0),-.063,channel);
+      course(-.45,-.074,-.254,-.063,channel);
+      fill(band(-.254,0),-.063,channel);
       // The white lane divider breaks into dashes beyond Chestnut.
       if(a[0]===-1216.55){
         const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
@@ -1136,7 +1151,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   chestnutWest(batch,ground,concrete,ramp,m.trim);
   // Bridge the narrow render seam between the inset walking polygon and
   // the facade. Keep collision limits and all threshold elevations unchanged.
-  batch.floor(concrete,[site(-83,-.85),site(38.17,-.85),site(38.17,.65),site(-83,.65)].map(xy),.045);
+  batch.floor(chestnutPaving.walk,[site(-83,-.85),site(38.17,-.85),site(38.17,.65),site(-83,.65)].map(xy),.045);
   // Continue the existing service paving up to the freight shed behind
   // the south corner. Neither infill extends the walkable polygon.
   batch.floor(paving,[site(38,-1),site(75,-1),site(75,1),site(38,1)].map(xy),.028);
@@ -1240,11 +1255,28 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   streetCallBox(batch,facade,...pier31CallBox,solid('#aa4037'),m.iron,m.trim);
   sidewalkCovers(facade,solid);
   glass.finish(parent,'North Point bulkhead sash');
+  // The closed truck entrance has a darker concrete threshold. Project
+  // the falloff into its local coordinates, independent of camera angle.
+  const sill=ramp.clone();
+  const tones=new Uint8Array(64*16);
+  for(let j=0;j<16;j++)for(let i=0;i<64;i++){
+    const depth=j/15,edge=Math.abs(i/31.5-1);
+    tones[j*64+i]=255*(1-.69*depth**2-.27*edge**8);
+  }
+  const shade=new THREE.DataTexture(tones,64,16,THREE.RedFormat);
+  shade.minFilter=shade.magFilter=THREE.LinearFilter;
+  shade.matrixAutoUpdate=false;
+  const {tx,tz,origin:[x0,z0]}=facade;
+  shade.matrix.set(tx/11.7,-tz/11.7,.5-(x0*tx+z0*tz)/11.7,
+    tz/2.92,tx/2.92,(.42-x0*tz+z0*tx)/2.92,0,0,1);
+  shade.needsUpdate=true;
+  sill.aoMap=shade;
+  sill.color.set('#b4a99e');
   for(const {x,number} of portals){
     const portal=wall(xy(site(x,0)),xy(site(x+1,0)));
     if(number===31)buildPier31Pavilion(batch,portal,parent,pier31);
     else pavilion(batch,portal,parent,{...pier29,stucco:pier29.portalPlaster},number);
-    fill([[x-5.85,-.42],[x+5.85,-.42],[x+5.85,2.50],[x-5.85,2.50]].map(([u,d])=>site(u,d)),.057,concrete);
+    fill([[x-5.85,-.42],[x+5.85,-.42],[x+5.85,2.50],[x-5.85,2.50]].map(([u,d])=>site(u,d)),.057,number===29?sill:concrete);
   }
   // The south end of the Pier 33 bulkhead faces the landing. Its narrow
   // return and awning are visible from the entry as well as the street.
