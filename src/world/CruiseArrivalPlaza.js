@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import plan from './CruisePlazaPlan.json';
 import {pierPoint as xy,pierCoordinates} from './PierOne.js';
 import {facadeLettering} from './FacadeLettering.js';
+import {parkingSurface} from './CruiseParkingWalk.js';
 import {pickupAsphalt} from './CruisePassengerWalk.js';
 import {GroundSunMask} from './GroundSunMask.js';
 import {offsetPath} from './MissionCrossing.js';
@@ -249,11 +250,10 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
     const w=f(a,b),pitch=w.length/count;
     for(let i=0;i<count;i++)w.box(paint,(i+.13)*pitch,(i+.68)*pitch,roadY+.004,roadY+.012,-span/2,span/2);
   }
-  const bays=f([-1118.6,39.12],[-1080.65,78.74]);
   freightApron(batch,f(...freightEdge),asphalt,concrete,paint,edge);
   const parkingY=.10; // The parking stalls meet the lower waiting walk.
-  batch.floor(asphalt,[[-1165.05,163.13],[-1141.97,50.37],[-1125.07,35],[-1080.20,82.49],[-1103.78,104.94],[-1125.50,125.56],[-1146.97,145.96]].map(xy),parkingY);
-  for(let x=1.40;x<bays.length-2.7;x+=2.88)bays.box(paint,x,x+.08,parkingY+.003,parkingY+.008,-5.45,-.38);
+  const parking=parkingSurface(asphalt,f(plan.terminal[0],plan.terminal[1]));
+  batch.floor(parking,[[-1165.05,163.13],[-1141.97,50.37],[-1125.07,35],[-1080.20,82.49],[-1103.78,104.94],[-1125.50,125.56],[-1146.97,145.96]].map(xy),parkingY);
   const divider=f([-1114.3,34.47],[-1070.91,79.15]);
   for(let x=3.4;x<divider.length-3;x+=6)divider.box(paint,x,x+2.2,roadY+.002,roadY+.009,-.055,.055);
   const lane=f([-1104.28,41.33],[-1068.99,77.36]);
@@ -318,6 +318,6 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
       w.panel(cap,Math.min(a,b),Math.max(a,b),base+4.87,base+4.90,.118);
     }
   }
-  shadow.apply([pavement,sidewalk,asphalt,drive,gutter,edge]);
-  return asphalt;
+  shadow.apply([pavement,sidewalk,asphalt,parking,drive,gutter,edge]);
+  return parking;
 }

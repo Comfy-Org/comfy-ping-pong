@@ -17,6 +17,40 @@ const lerp=(a,b,t)=>a+(b-a)*Math.max(0,Math.min(1,t));
 const walkHeight=x=>lerp(1.06,.155,(x+80.48)/(farEnd+80.48));
 const centre=x=>38.2+.4*Math.max(0,Math.min(1,(-x-47.9)/29.3));
 
+// Aerial registration in the terminal frame. The stall rows are parallel
+// to the shelter, while the loading lane cuts diagonally across their ends.
+const rowPitch=14.55, firstRow=-43.45;
+export function parkingSurface(road,axis){
+  const lot=road.clone();
+  lot.customProgramCacheKey=()=>'pier27-parking';
+  lot.onBeforeCompile=shader=>{
+    shader.uniforms.parkingAxis={value:new THREE.Vector4(...axis.origin,axis.tx,axis.tz)};
+    shader.vertexShader='uniform vec4 parkingAxis; varying vec2 courtXZ;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 delta=position.xz-parkingAxis.xy;
+        courtXZ=vec2(dot(delta,vec2(-parkingAxis.w,parkingAxis.z)),dot(delta,parkingAxis.zw));
+      `);
+    shader.fragmentShader='varying vec2 courtXZ;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        // Use the same aggregate at three scales. Long paving runs and
+        // paired tire paths recede before the turn into the freight lane.
+        vec2 q=courtXZ;
+        float grain=texture2D(map,q*.031).r+texture2D(map,q*.008).r-.525;
+        float lane=abs(mod(q.x-(${firstRow}),${rowPitch})-${rowPitch/2.});
+        float track=1.-smoothstep(.08,.64,abs(lane-.87+.38*grain));
+        float aisle=1.-smoothstep(2.45,3.26,lane);
+        float across=q.y-1.38*q.x;
+        float straight=smoothstep(40.,48.,q.y)*(1.-smoothstep(170.,181.,across));
+        float wear=straight*(.12*track+.085*aisle);
+        float lot=smoothstep(-84.,-78.,q.x)*(1.-smoothstep(176.,186.,across));
+        outgoingLight*=mix(vec3(1.),vec3(.93,.966,1.)*(.98+.87*grain-wear),lot);
+        #include <opaque_fragment>
+      `);
+  };
+  return lot;
+}
+
 // The driveway stays at garden elevation. The lot meets the lower walk.
 // Each change of grade is also an edge in the rendered asphalt.
 function grade(x,d){
@@ -203,17 +237,40 @@ export function buildParkingWalk(batch,ground,frame,local,point,solid,asphalt,ta
       line(yellow,last,next,.09);last=next;
     }
   }
-  // Painted chevrons at the two drive mouths lead into the diagonal stalls.
-  // Row centres and the shorter rows against the pier shed follow the aerial.
-  for(const [x,start,end] of [[-72.35,42.8,65.5],[-58.15,43.7,94.2],[-43.5,49.6,114.5]]){
-    for(let d=start;d<end;d+=3.7){
-      for(const sign of [-1,1])line(white,[x,d],[x+sign*4.45,d+3.60],.085);
+  // Stagger the two banks by half a bay. Each painted line continues
+  // beyond the next one to form the zigzag at the shared nose. The
+  // 3.8 m pitch (2.69 m clear centres at 45 degrees) is estimated.
+  const pitch=3.8,half=pitch/2;
+  for(const [row,start,count] of [[0,46.6,17],[1,42.6,12],[2,42.6,6]]){
+    const x=firstRow-row*rowPitch;
+    for(let i=0;i<count;i++){
+      const d=start+i*pitch;
+      line(white,[x-half/2,d],[x+4.52,d+4.52+half/2],.126);
+      line(white,[x+half/2,d+half],[x-4.52,d+4.52+1.5*half],.126);
     }
+    line(white,[x-half/2,start],[x-4.52,start+4.52-half/2],.126);
   }
-  for(const [x,d] of [[-76.3,41.9],[-69.2,41.9],[-61.0,41.85],[-54.3,42.2]]){
-    line(white,[x,d],[x+1.02,d+4.06],.11);
-    line(white,[x+1.02,d+4.06],[x+6.25,d+4.06],.11);
+  // The short outer bank ends before the freight lane curves back.
+  for(let i=0;i<4;i++){
+    const d=43.2+i*pitch;
+    line(white,[-86.25,d],[-82.1,d+4.15],.126);
+    if(i)line(white,[-86.25,d],[-86.25+half,d-half],.126);
   }
+  // The shelter row is single-sided. Saw back to the gutter at the
+  // head of each stall, then step into the open end beyond the canopy.
+  const corner=-37.45,walkEdge=-27.75;
+  const end=40.45+walkEdge-corner;
+  const stripeEdge=walkEdge-.59,firstBay=end+.25;
+  line(white,[corner-.84,40.45],[stripeEdge,firstBay],.145);
+  for(let i=0;i<19;i++){
+    const d=firstBay+i*pitch;
+    // At the far end the kerb gives way to open asphalt. Extend the
+    // bay backs into that space, keeping the aisle edge straight.
+    const step=d>104?1.16:0;
+    line(white,[stripeEdge+step,d-step],[stripeEdge-4.16,d+4.16],.126);
+    if(i)line(white,[stripeEdge+step,d-step],[stripeEdge-half+step,d-half-step],.126);
+  }
+  shelterLanding(batch,frame,concrete,asphalt,dark,corner,walkEdge,end);
   const hatches=[
     [[-63.22,36.25],[-55.84,32.12]], [[-63.36,35.05],[-58.05,32.12]],
     [[-63.72,34.03],[-60.44,32.12]], [[-64.38,33.19],[-62.58,32.12]],
@@ -225,7 +282,11 @@ export function buildParkingWalk(batch,ground,frame,local,point,solid,asphalt,ta
     batch.quad(white,p(0,-.135),p(1.8,-.135),p(1.8,.135),p(0,.135));
     batch.triangle(white,p(1.7,-.45),p(2.81,0),p(1.7,.45));
   }
-  arrow(-67.65,34.67,-1,0);arrow(-65.52,44.63,0,-1);arrow(-46.1,46.10,0,1);
+  arrow(-67.65,34.67,-1,0);arrow(-65.52,44.63,0,-1);
+  arrow(-50.7,42.1,0,1);
+  for(const [x,d,dir] of [[-79.8,42,1],[-79.8,54,1],[-65.3,76,-1],[-50.7,90,1],[-36.2,110,-1],[-36.2,51,-1]]){
+    arrow(x,d,0,dir);
+  }
   const shadow=solid('#818689');
   for(const [x,d] of lamps){
     line(shadow,[x,d],[x-5.6,d+.45],.12,.018);
@@ -241,4 +302,35 @@ export function buildParkingWalk(batch,ground,frame,local,point,solid,asphalt,ta
   }
   const lampMaterials={silver,dark,concrete,lens};
   for(const [x,d] of lamps)parkingLamp(batch,local(x,d,x+1,d),lampMaterials,grade(x,d));
+}
+
+function shelterLanding(batch,frame,concrete,asphalt,dark,corner,walkEdge,end){
+  // Facing the steps the walk flares out to a diagonal concrete
+  // landing. Match the slope at the crossing and ease to the lower
+  // sidewalk level. Only the apron outside the walk is modelled here.
+  const landing=concrete.clone();
+  landing.userData={groundTiling:true};
+  const pan=asphalt.clone();
+  pan.color.set('#bac3c7');
+  const top=(x,d)=>frame.point(x,Math.max(.155,grade(x,d)+.009),-d);
+  const profile=(x,d,slope)=>{
+    const at=(r,h)=>frame.point(x-r,h,-d+r*slope);
+    const y=top(x,d)[1],base=d>48.45 ? .10 : grade(x,d);
+    return [top(x,d),at(.10,y),at(.14,Math.max(base+.003,y-.012)),at(.14,base+.002),at(.46,base+.009),at(.49,base+.002)];
+  };
+  const curbMaterials=[concrete,concrete,dark,concrete,pan];
+  let last;
+  for(const d of [40.45,42.45,44.45,46.45,48.45,end,104.65]){
+    const x=Math.min(walkEdge,corner+d-40.45);
+    const cur=profile(x,d,d===end ? Math.SQRT2-1 : d<end ? 1 : 0);
+    if(last){
+      if(d<=end){
+        const back=top(walkEdge,last.d);
+        if(d===end)batch.triangle(landing,last.row[0],back,cur[0]);
+        else batch.quad(landing,last.row[0],back,top(walkEdge,d),cur[0]);
+      }
+      curbMaterials.forEach((mat,i)=>batch.quad(mat,last.row[i],last.row[i+1],cur[i+1],cur[i]));
+    }
+    last={d,row:cur};
+  }
 }
