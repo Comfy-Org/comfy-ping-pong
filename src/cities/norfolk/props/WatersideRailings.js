@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { lampBrass, lampIron, walkMetal } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
+import { shore } from '../landmarks/WatersideWaterfront.js';
 import { casting } from './Casting.js';
 import { granbyLampRows } from './WatersideLamps.js';
 
@@ -54,7 +56,7 @@ function post({ iron, brass, edge }, end) {
       [lathe([[0.081, 1.234], [0.071, 1.263], [0.052, 1.285], [0.028, 1.299], [0, 1.304]]), iron],
     );
   }
-  return casting(parts);
+  return mergeVertices(casting(parts));
 }
 
 // The two scrolls grow out of the bottom corners. Return each one
@@ -80,9 +82,36 @@ function scroll(parts, side, { iron, brass, edge }) {
     [boss([[0, -0.036], [0.023, -0.029], [0.023, 0.029], [0, 0.036]]), edge]);
 }
 
+// A much lighter infill on the river. Two swept bars meet the rolled
+// eye at its shoulders. Cut the pickets to the curve so that the open
+// space under the grip frames the water between the main stanchions.
+function quayInfill(parts, side, { iron, edge, brass }, sill, head) {
+  const point = (x, y) => new THREE.Vector3(side * x, y, 0);
+  const mid = (head + sill) / 2;
+  const hanger = new THREE.QuadraticBezierCurve3(point(0.082, mid + 0.114),
+    point(0.115, head - 0.09), point(0.21, head));
+  parts.push([new THREE.TubeGeometry(hanger, 6, 0.016, 6), iron]);
+  const swell = new THREE.CubicBezierCurve3(point(0.1, mid + 0.099), point(0.36, 0.39),
+    point(0.64, 0.47), point(BAY / 2 - 0.06, head - 0.016));
+  parts.push([new THREE.TubeGeometry(swell, 15, 0.021, 6), iron]);
+  for (let j = 1; j < 7; j++) {
+    const { x, y } = swell.getPoint(j / 7);
+    const h = y - sill;
+    parts.push([new THREE.BoxGeometry(0.024, h, 0.03).translate(x, sill + h / 2, 0), edge]);
+  }
+  // Tie the outer picket back to the head. A short diagonal brace
+  // carries the lower rim of the eye down to the bottom channel.
+  const brace = new THREE.QuadraticBezierCurve3(point(0.083, mid - 0.113),
+    point(0.18, 0.218), point(0.39, sill + 0.012));
+  parts.push([new THREE.TubeGeometry(brace, 8, 0.017, 6), iron]);
+  const { x, y } = swell.getPoint(6 / 7);
+  parts.push([new THREE.BoxGeometry(0.024, head - y, 0.03).translate(x, (y + head) / 2, 0), edge],
+    [new THREE.CylinderGeometry(0.034, 0.034, 0.052, 10).rotateX(Math.PI / 2).translate(x, y, 0), brass]);
+}
+
 // A hollow iron eye with a rolled brass lining, identical on both faces.
 // The four bows meet the outside of its rim without crossing the opening.
-function panel(metal) {
+function panel(metal, quay = false) {
   const { iron, brass, edge } = metal;
   const half = BAY / 2, sill = 0.175, head = 0.881;
   const mid = (head + sill) / 2, rise = (head - sill) / 2;
@@ -101,7 +130,6 @@ function panel(metal) {
       [0.098, -0.026], [0.103, -0.036], [0.122, -0.036], [0.131, -0.028]]), brass],
   ];
   for (const x of [-1, 1]) {
-    scroll(parts, x, metal);
     // Pair the grip supports with the scroll crests below. The
     // turned shoulder meets the underside of the round rail.
     const support = profile => lathe(profile, 8).translate(x * 0.55, 0, 0);
@@ -121,6 +149,11 @@ function panel(metal) {
       [socket([[0.049, 0.021], [0.049, 0.105]]), iron],
       [socket([[0.049, 0.105], [0.05, 0.12], [0.036, 0.127]]), brass],
     );
+    if (quay) {
+      quayInfill(parts, x, metal, sill, head);
+      continue;
+    }
+    scroll(parts, x, metal);
     for (const y of [-1, 1]) {
       const point = (u, v) => new THREE.Vector3(x * u, mid + y * v, 0);
       // Spring two short, flared braces from the eye to each rail.
@@ -141,13 +174,13 @@ function panel(metal) {
   parts.push([lathe([[0.042, head + 0.016], [0.042, 0.91], [0.021, 0.931],
     [0.021, 0.98], [0.039, 0.996], [0.039, GRIP]]), iron],
     [lathe([[0.021, 0.943], [0.028, 0.948], [0.028, 0.96], [0.021, 0.965]]), brass]);
-  return casting(parts);
+  return mergeVertices(casting(parts));
 }
 
 // The sill sits above the brick. Give it a soft, shallow shadow that
 // narrows into the darker contact patches under the bolted feet.
-function sillShade(shadows, x, z, turn) {
-  const end = BAY / 2 - FOOT * 0.86;
+function sillShade(shadows, x, z, turn, pitch = BAY) {
+  const end = pitch / 2 - FOOT * 0.86;
   const contour = w => {
     const neck = 0.47 * w, shoulder = end - 0.21;
     return [[-end, -neck], [-shoulder, -w], [shoulder, -w], [end, -neck],
@@ -167,6 +200,68 @@ function footShade(shadows, x, z, turn, end) {
   shadows.patch(x, STREET, z, turn, [[octagon(FOOT), 0.84],
     [octagon(FOOT + 0.017), 0.53], [octagon(FOOT + 0.066), 0]], 0.003);
   shadows.disc(x, STREET, z, FOOT, end ? 0.25 : 0.19, 0.44, 16, 0.002);
+}
+
+// Keep the feet on the landward half of the existing quay stones.
+// Meet the two inset lines at one shared post even on the sharp
+// returns around the inlet. The bank runs west to east here.
+function quayCorner(i) {
+  const normal = j => {
+    const [x, z] = shore[j], [u, v] = shore[j + 1];
+    const len = Math.hypot(u - x, v - z);
+    return [(v - z) / len, (x - u) / len];
+  };
+  const [a, b] = normal(i - 1), [c, d] = normal(i);
+  const inset = 0.73 / (1 + a * c + b * d);
+  return [shore[i][0] + inset * (a + c), shore[i][1] + inset * (b + d)];
+}
+
+function quayRails(shadows, colliders) {
+  const posts = [], ends = [], panels = [];
+  // Distribute complete bays between turns. Heavier finials mark
+  // the ends and corners. Divide long runs into groups of about
+  // six panels so no short final group crowds the next corner.
+  function run(points) {
+    for (let j = 1; j < points.length; j++) {
+      const [x, z] = points[j - 1], [u, v] = points[j];
+      const dx = u - x, dz = v - z, turn = Math.atan2(-dz, dx);
+      const length = Math.hypot(dx, dz);
+      const bays = Math.max(1, Math.round(length / BAY)), pitch = length / bays;
+      const groups = Math.max(1, Math.round(bays / 6));
+      const at = t => [x + dx * t, z + dz * t];
+      const finials = new Set(Array.from({ length: groups + 1 }, (_, k) => Math.round(k * bays / groups)));
+      for (let i = j === 1 ? 0 : 1; i <= bays; i++) {
+        const [px, pz] = at(i / bays);
+        const end = finials.has(i);
+        (end ? ends : posts).push([px, pz, turn]);
+        footShade(shadows, px, pz, turn, end);
+        if (!i) continue;
+        const [cx, cz] = at((i - 0.5) / bays);
+        panels.push([cx, cz, turn, pitch / BAY]);
+        sillShade(shadows, cx, cz, turn, pitch);
+      }
+      // Short boxes around the diagonal returns leave the adjacent
+      // paving usable. Subdivide by drift across the dominant axis.
+      const steps = Math.max(1, Math.ceil(Math.min(Math.abs(dx), Math.abs(dz)) / 0.29));
+      for (let i = 0; i < steps; i++) {
+        const [a, b] = at(i / steps), [c, d] = at((i + 1) / steps);
+        colliders.push({ name: 'railing', minX: Math.min(a, c) - FOOT, maxX: Math.max(a, c) + FOOT,
+          minZ: Math.min(b, d) - FOOT, maxZ: Math.max(b, d) + FOOT });
+      }
+    }
+  }
+
+  // Turn around the garden inlet and break at the gangway. Keep
+  // both branches of the ferry landing clear of the last two runs.
+  const along = (i, distance) => {
+    const [x, z] = quayCorner(i), [u, v] = quayCorner(i + 1);
+    const f = distance / Math.hypot(u - x, v - z);
+    return [x + f * (u - x), z + f * (v - z)];
+  };
+  run([62, 63, 64, 65, 66].map(quayCorner));
+  run([along(66, 8), quayCorner(67), quayCorner(68), quayCorner(69), quayCorner(70), along(70, 51)]);
+  run([along(70, 70), quayCorner(71), quayCorner(72), along(72, 23)]);
+  return { posts, ends, panels };
 }
 
 export function buildWatersideRailings(shadows) {
@@ -215,15 +310,26 @@ export function buildWatersideRailings(shadows) {
   // Bake a lighter rubbed edge into the same instanced metal batch.
   const metal = { iron, brass, edge: iron.clone().lerp(brass, 0.13) };
   const matrix = new THREE.Matrix4();
+  // Cull the river and Granby runs separately. Both walks share
+  // the same indexed post castings.
+  const finial = post(metal, true), shaft = post(metal, false);
+  const quay = quayRails(shadows, colliders);
+  const scale = new THREE.Vector3();
   for (const [geometry, points, name] of [
-    [post(metal, true), ends, 'Waterside railing finials'],
-    [post(metal, false), posts, 'Turned railing posts'],
+    [finial, ends, 'Waterside railing finials'],
+    [shaft, posts, 'Turned railing posts'],
     [panel(metal), panels, 'Bowed braces and round handrails'],
+    [finial, quay.ends, 'Marina finials'],
+    [shaft, quay.posts, 'Quay stanchions'],
+    [panel(metal, true), quay.panels, 'Waterside wave railings'],
   ]) {
     const mesh = new THREE.InstancedMesh(geometry, walkMetal(), points.length);
     mesh.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
-    points.forEach(([x, z, turn], i) => mesh.setMatrixAt(i, matrix.makeRotationY(turn).setPosition(x, STREET, z)));
+    points.forEach(([x, z, turn, stretch = 1], i) => {
+      matrix.makeRotationY(turn).scale(scale.set(stretch, 1, 1)).setPosition(x, STREET, z);
+      mesh.setMatrixAt(i, matrix);
+    });
     group.add(mesh);
   }
   return { group, colliders };
