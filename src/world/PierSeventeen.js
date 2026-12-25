@@ -547,12 +547,13 @@ const monitorBays=72;
 const lagoonInfill=46;
 function monitorLights(batch,solid) {
   const sheet=document.createElement('canvas');
-  sheet.width=2048; sheet.height=96;
+  const tiles=17;
+  sheet.width=tiles*128; sheet.height=96;
   const ctx=sheet.getContext('2d');
   const fill=(colour,x,y,w,h)=>{ctx.fillStyle=colour;ctx.fillRect(x,y,w,h);};
   // The last three bays in the oblique have ribbed storm panels over
   // the lights. Keep the shadow of the steel grid visible behind them.
-  const vent=12,blank=13,screen=14;
+  const vent=12,blank=13,screen=14,louvre=16;
   const tones=['#32495b','#435969','#364d5b','#586e77','#4b6269','#354956'];
   for(let i=0;i<16;i++){
     const x=i*128;
@@ -583,6 +584,17 @@ function monitorLights(batch,solid) {
     }
     fill('#46555d',x,0,3,96);
   }
+  // Port historic district survey, section 7 p. 127. Along the north
+  // side every third monitor bay is a louvred vent. Keep the south
+  // sash sequence from the bay photograph and share the same atlas.
+  const x=louvre*128;
+  fill('#a7b5b6',x,0,128,96);
+  fill('#273137',x+4,4,120,88);
+  for(let y=6;y<91;y+=8){
+    fill('#68757b',x+4,y,120,4);
+    fill('#aeb8b5',x+4,y+4,120,1);
+  }
+  fill('#abb5b5',x+62,4,4,88);
   // Vertical streaks break up the reflected sky across successive panes.
   for(let x=0;x<sheet.width;x++){
     const alpha=.06+.06*Math.sin(x*4.76+Math.sin(x*.24)*12);
@@ -592,7 +604,7 @@ function monitorLights(batch,solid) {
   shade.addColorStop(0,'rgba(18,23,24,.65)');
   shade.addColorStop(.19,'rgba(18,23,24,.05)');
   shade.addColorStop(1,'rgba(210,222,218,.11)');
-  fill(shade,0,0,2048,96);
+  fill(shade,0,0,sheet.width,96);
   const mat=solid('#ffffff',.48),map=new THREE.CanvasTexture(sheet);
   map.wrapS=THREE.RepeatWrapping;
   map.colorSpace=THREE.SRGBColorSpace;
@@ -605,20 +617,28 @@ function monitorLights(batch,solid) {
   batch.surfaceUVs.set(mat,uv);
   // Count back from the bay gable. The infill and sash sequence near
   // the ladder follows NorCal 0496. Continue the rhythm inland by estimate.
-  return (edgeAt,first,trim,iron)=>{
+  return (edgeAt,first,trim,iron,south)=>{
     for(let i=first;i<monitorBays;i++){
       const bay=monitorBays-1-i;
-      const tile=bay<3 ? screen+bay%2 : bay%16===4 ? blank
+      const tile=!south ? (bay%3===2 ? louvre : (bay*7)%12)
+        : bay<3 ? screen+bay%2 : bay%16===4 ? blank
         : [7,10,14].includes(bay%16) ? vent : (bay*7)%12;
       const point=(x,h,d)=>edgeAt((i+x)/monitorBays,h,d);
       const panel=(material,l,r,lo,hi,d,e=d)=>batch.quad(material,
         point(l,lo,d),point(r,lo,d),point(r,hi,e),point(l,hi,e));
       // Seat the opening sash below its projecting head, with a deep
       // sill and folded cheeks. Keep the fixed lights behind the posts.
-      const bottom=tile===vent ? .19 : 0,top=tile===vent ? .065 : 0;
+      const setback=tile===louvre ? -.086 : 0;
+      const bottom=tile===vent ? .19 : setback,top=tile===vent ? .065 : setback;
       panel(mat,0,1,.042,.94,bottom,top);
-      const l=(tile+.015)/16,r=(tile+.985)/16;
+      const l=(tile+.015)/tiles,r=(tile+.985)/tiles;
       uv.push(l,0,r,0,r,1,l,0,r,1,l,1);
+      if(tile===louvre){
+        for(const x of [0,1])
+          batch.quad(iron,point(x,.042,0),point(x,.042,setback),point(x,.94,setback),point(x,.94,0));
+        for(const y of [.042,.94])
+          batch.quad(trim,point(0,y,0),point(1,y,0),point(1,y,setback),point(0,y,setback));
+      }
       if(tile===vent){
         for(const x of [0,1]){
           batch.quad(iron,point(x,.042,0),point(x,.042,bottom),point(x,.94,top),point(x,.94,0));
@@ -734,10 +754,28 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   // Its guardrail finishes 30 cm north of the sidewalk joint. The
   // previous square return exposed a wedge of water through the asphalt.
   const site=([u,v],y)=>{const [x,z]=xy([u,v]);return [x,y,z];};
-  const turn=[-661.78,23];
-  ground.quad(roads,site([-669.25,8.22],.052),site(drive[0],.056),
-    site(turn,.056),site([-669.55,22.82],.052));
-  ground.floor(roads,[drive[0],left,[-661.78,23.80],turn].map(xy),.056);
+  // Continue the Pier 19 drive to the head of the timber spur. The
+  // asphalt ends against a flush concrete header. Return the exposed
+  // seawall down to the water instead of leaving a single sheet over it.
+  const lot=roads.clone();
+  lot.map=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
+  lot.map.wrapS=lot.map.wrapT=THREE.RepeatWrapping;
+  lot.map.repeat.setScalar(.18);
+  lot.map.colorSpace=THREE.SRGBColorSpace;
+  lot.map.anisotropy=8;
+  lot.color.set('#d6d4d1');
+  const turn=[-661.78,23],corner=[-661.78,23.80],quay=[-669.55,22.82];
+  ground.quad(lot,site([-669.25,8.22],.052),site(drive[0],.056),
+    site(turn,.056),site(quay,.052));
+  const joint=turn.map((v,i)=>THREE.MathUtils.lerp(v,drive[0][i],.046));
+  const sill=left.map((v,i)=>THREE.MathUtils.lerp(v,drive[0][i],.095));
+  ground.floor(lot,[drive[0],sill,joint].map(xy),.056);
+  ground.floor(concrete,[joint,sill,left,corner,turn].map(xy),.056);
+  const face=wall(xy(quay),xy(turn));
+  face.box(m.shadow,0,face.length,-2.6,-.16,-.04,.24);
+  face.box(concrete,0,face.length,-.16,.048,0,.34);
+  const apron=wall(xy(turn),xy(corner));
+  apron.box(m.pile,0,apron.length,-.63,.052,-.03,.15);
   frontageRoad(batch,ground,wall,m,concrete,roads);
 
   // Fit the rise to Rivera's frontal elevation and the freight head to
@@ -903,7 +941,7 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
       const a=4/bays,b=closed/bays;
       batch.quad(infill,light(a,0),light(b,0),light(b,1),light(a,1));
     }
-    lights(edgeAt,closed,m.trim,seamMetal);
+    lights(edgeAt,closed,m.trim,seamMetal,south);
     // Cut the service strips into the sheets. The last bays twist as
     // the valley steps in, so a flat overlay would dip below the roof.
     const bands=south ? [[wing.patch,.30,m.trim],[51/bays,.105,m.iron],

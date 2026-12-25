@@ -129,63 +129,161 @@ function paintedBoards(w,solid,colour,weathered=false) {
   return material;
 }
 
+// The Port describes a timber deck with a flush rail spur (section 7,
+// p. 127). The rail seats, framing dimensions and spacing are estimates.
+// Keep the two concrete returns and the surveyed deck height at both ends.
+function northApron(batch,ground,w,m,concrete,width){
+  const length=w.length, top=.055;
+  const wood=surfaceMap(new URL('./textures/pier-seven-weathered-deck.webp',import.meta.url).href);
+  const {tx,tz,origin:[x,z]}=w;
+  // Ground UVs are (x,-z). Run the planks across the spur, with
+  // heads of the fasteners following the longitudinal stringers.
+  wood.matrixAutoUpdate=false;
+  wood.matrix.set(-tz/7.68,-tx/7.68,(tz*x-tx*z)/7.68,
+    tx/4.8,-tz/4.8,-(tx*x+tz*z)/4.8,0,0,1);
+  const deck=new THREE.MeshStandardMaterial({map:wood,roughness:.93,side:THREE.DoubleSide});
+  deck.userData.groundTiling=true;
+  deck.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float grey=dot(diffuseColor.rgb,vec3(.27,.62,.11));
+      float d=vMapUv.x*7.68;
+      float groove=abs(abs(d-3.2775)-.7175);
+      float edge=smoothstep(.08,.95,d)*smoothstep(.12,.48,${width}-d);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),.68)
+        *mix(.38,1.,edge)*mix(.48,1.,smoothstep(.06,.31,groove));
+    `);
+  };
+  // Cut the rail seats out of the wearing surface. No raised track
+  // boxes over the planks or the concrete headers at either end.
+  const strip=(mat,a,b,l,r)=>ground.slab(w,mat,a,b,-.17,top,l,r);
+  let from=-.05;
+  for(const d of [2.56,3.995,width]){
+    const to=d===width ? width : d-.13;
+    strip(concrete,0,1.10,from,to);
+    strip(deck,1.10,length-1.45,from,to);
+    strip(concrete,length-1.45,length,from,to);
+    if(d===width)break;
+    strip(m.sash,0,length,d-.13,d-.047);
+    strip(m.shadow,0,length,d-.047,d+.047);
+    strip(m.sash,0,length,d+.047,d+.13);
+    from=d+.13;
+  }
+  // A continuous edge timber bears on transverse caps. The old
+  // floating edge concealed the pile heads and the gaps between bents.
+  w.box(m.pile,0,length,-.49,.11,width-.17,width+.04);
+  w.box(m.sash,0,length,-.56,-.46,width-.44,width-.09);
+  w.box(m.pile,0,length,-.58,-.17,.12,.46);
+  for(let i=0;i<72;i++){
+    const s=(i+.5)*length/72;
+    w.box(m.pile,s-.17,s+.17,-.84,-.56,.09,width-.03);
+    for(const d of [.37,width-.55]){
+      const [x,,z]=w.point(s,0,d);
+      turned(batch,m.pile,x,z,[[-3,.24],[-.83,.26]],8);
+    }
+    if(i%2===0){
+      const [fx,,fz]=w.point(s,0,width+.21), h=i%6===0 ? 1.05 : .18;
+      turned(batch,m.pile,fx,fz,[[-3,.22],[h,.19],[h,0]],8);
+    }
+  }
+}
+
 // Port historic district nomination, section 7, pp. 127–128. The north wall
 // shares the bay gable's timber construction. Door locations and openings
 // are estimates on the monitor's four-light grid, measured from the bay.
 export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
   const length=w.length, pitch=(length-7.2)/18;
-  const boards=paintedBoards(w,solid,'#e4ecec'), panels=paintedBoards(w,solid,'#81949b');
-  // Continue the bay gable's painted courses along the slip. Fade
-  // the lap relief in the distance and carry the eave shade across
-  // the uninterrupted wall at the Embarcadero end of the shed.
+  // Use the exposed gable as the material reference, with less paint
+  // loss along the sheltered long wall. Offset the wear across the bays.
+  const boards=paintedBoards(w,solid,'#eff5f7',true);
+  boards.map.repeat.x=1/34.2;
+  boards.map.offset.x=-(w.tx*w.origin[0]+w.tz*w.origin[1])/34.2;
   boards.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float y=vMapUv.y*13.9;
+      float u=vMapUv.x*34.2;
+      float along=abs(mod(u,${pitch})-${pitch*.5});
+      float drip=1.-smoothstep(5.3,6.,along);
+      float under=smoothstep(4.61,5.12,y)*(1.-smoothstep(5.15,5.62,y));
+      float course=y/.173;
+      float lap=smoothstep(.0,.12,fract(course));
+      float relief=1.-smoothstep(.18,.97,fwidth(course));
+      float wash=.23+.15*cos(u*.29+y*.37)+.24*(1.-smoothstep(.3,1.6,y));
+      diffuseColor.rgb=mix(vec3(.76,.81,.82),diffuseColor.rgb,wash);
+      diffuseColor.rgb*=mix(1.,.54+.46*lap,relief)
+        *mix(.49,1.,smoothstep(.23,1.08,y)*smoothstep(0.,.9,6.36-y))
+        *(1.-.56*drip*under);
+    `);
+  };
+  const panels=paintedBoards(w,solid,'#899faa');
+  panels.map.rotation=Math.PI/2;
+  panels.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      float height=vMapUv.y/${boards.map.repeat.y};
-      float course=height/.173;
-      float relief=1.-smoothstep(.14,.92,fwidth(course));
-      float grain=fract(sin(floor(course)*31.7)*157.43);
-      float lap=smoothstep(.0,.115,fract(course));
-      float shade=smoothstep(.26,1.16,height)*smoothstep(0.,.9,6.36-height);
-      outgoingLight*=mix(.59,1.,shade)*mix(1.,.57+.37*lap+.14*grain,relief);
+      float y=vMapUv.x/.2;
+      float u=-vMapUv.y/.28;
+      float board=fract(sin(floor(u*5.6)*29.65)*537.49);
+      float cover=1.-smoothstep(4.32,5.14,y);
+      outgoingLight*=mix(.43,1.,cover)*(.78+.32*board);
       #include <opaque_fragment>
     `);
   };
-  panels.map.rotation=Math.PI/2;
-  const stile=solid('#aab9bb'), recess=solid('#232f35');
+  const kick=solid('#91a3b2',.67);
+  kick.map=surfaceMap(new URL('./textures/pier-19-steel-plates.webp',import.meta.url).href);
+  kick.map.repeat.set(.24,.67);
+  kick.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
+  kick.emissive.set('#38475a');
+  const stile=solid('#c3ced0'), recess=solid('#232f35');
   const head=5.15;
   const siding=(a,b)=>{
     w.panel(boards,a,b,.26,head);
     w.box(m.shadow,a,b,.045,.26,-.04,.065);
   };
-  // Leave the last truss group solid where the west gable returns.
+  // The Port records enlarged openings along the north wall.
+  // Project the sloped runner hoods beyond the leaves as at the east
+  // gate. The long wall retains one replacement steel curtain.
   let start=0;
   for(let i=0;i<17;i++){
     const center=(i+.5)*pitch, half=3.32, a=center-half, b=center+half;
     siding(start,a);
     start=b;
-    w.panel(recess,a,b,.055,head,-.55);
-    w.box(m.door,a,a+.12,.06,head,-.56,.02);
-    w.box(m.door,b-.12,b,.06,head,-.56,.02);
-    w.box(m.door,a,b,head-.09,head,-.56,.02);
-    w.box(m.shadow,a,b,0,.065,-.56,.01);
+    w.panel(recess,a,b,.055,head,-1.15);
+    for(const u of [a,b-.12])w.box(m.door,u,u+.12,.06,head,-1.16,.02);
+    w.box(m.door,a,b,head-.09,head,-1.16,.02);
+    w.box(m.shadow,a,b,0,.065,-1.16,.01);
     if(i===15){
-      // Single recessed replacement shutter.
-      w.panel(m.industrial,a,b,.07,head,-.25);
-      for(let h=.37;h<head;h+=.32)w.panel(m.door,a,b,h,h+.036,-.24);
-      w.box(m.sash,a-.12,b+.12,head-.08,head+.34,-.05,.35);
+      const curtain=solid('#818d8e',.55);
+      curtain.emissive.set('#363f43');
+      const step=(head-.16)/36;
+      for(let j=0;j<36;j++){
+        const y=.08+j*step;
+        batch.quad(curtain,w.point(a,y,-.39),w.point(b,y,-.39),
+          w.point(b,y+step-.016,-.37),w.point(a,y+step-.016,-.37));
+        batch.quad(recess,w.point(a,y+step-.016,-.37),w.point(b,y+step-.016,-.37),
+          w.point(b,y+step,-.39),w.point(a,y+step,-.39));
+      }
+      w.box(m.sash,a,b,.06,.15,-.43,-.27);
+      corniceMoulding(batch,w,[[a-.16,head],[b+.16,head]],
+        [[-.16,-.04],[-.16,.39],[.29,.39],[.43,-.04]],
+        [recess,m.door,stile,m.door]);
       continue;
     }
     const slide=[2,7,12,16].includes(i) ? 1.34 : .032;
     for(const l of [a-slide,center+slide]){
       const r=l+half;
       w.box(panels,l,r,.09,head,.03,.115);
+      // Heavy framing over a continuous metal lower panel, following
+      // the proportions of the parked leaves in the bay photograph.
       for(const x of [l+.08,l+half/3,r-half/3,r-.08])
-        w.box(stile,x-.075,x+.075,.12,head,.115,.185);
+        w.box(stile,x-.075,x+.075,1.53,head,.115,.20);
       for(const h of [.18,1.52,3.29,head-.1])
-        w.box(stile,l,r,h-.085,h+.085,.115,.20);
+        w.box(stile,l,r,h-.085,h+.085,.115,.22);
+      w.panel(kick,l,r,.25,1.45,.14);
+      for(const x of [l,r-.12])w.box(m.door,x,x+.12,.25,1.45,.115,.18);
     }
-    w.box(m.door,center-5.5,center+5.5,head,head+.19,.01,.39);
-    w.box(stile,center-5.54,center+5.54,head+.19,head+.27,0,.45);
+    corniceMoulding(batch,w,[[center-5.54,head],[center+5.54,head]],
+      [[0,-.035],[0,.51],[-.06,.51],[-.06,.70],[.13,.70],[.46,.025],[.46,-.035]],
+      [recess,recess,m.door,m.shadow,stile,m.door,m.door]);
   }
   siding(start,length);
   w.panel(boards,0,length,head,6.64);
@@ -203,20 +301,7 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
       batch.triangle(stile,w.point(s,6.59,.13),at(s,i),at(s,i+1));
   }
 
-  // The freight apron is scenery only. Tie its outer edge to the surveyed
-  // northeast corner and carry the flush rail spur back to the seawall.
-  ground.slab(w,concrete,0,length,-.63,.055,-.05,width);
-  for(const d of [2.56,3.995])w.box(m.iron,.45,length-.15,.052,.061,d-.055,d+.055);
-  w.box(m.pile,0,length,-.48,.11,width-.17,width+.04);
-  for(let i=0;i<72;i++){
-    const s=(i+.5)*length/72;
-    const [x,,z]=w.point(s,0,width-.55);
-    turned(batch,m.pile,x,z,[[-3,.24],[-.62,.26]],8);
-    if(i%2===0){
-      const [fx,,fz]=w.point(s,0,width+.21), top=i%6===0 ? 1.05 : .18;
-      turned(batch,m.pile,fx,fz,[[-3,.22],[top,.19],[top,0]],8);
-    }
-  }
+  northApron(batch,ground,w,m,concrete,width);
 }
 
 // The September 2025 NorCal Aerial Vision view shows a pair of dark
