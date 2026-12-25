@@ -273,8 +273,8 @@ export function plazaApproach(avenues, kerbs, road, mass) {
   for (const [l, r] of [[-68, -15.6], [-8, 2.25], [9.5, 71], [89.8, 142.8]]) {
     const banks = medianIsland(l, r, section, avenues.grass, kerbs, mass);
     // The street surface stops at the straight gutter. Carry asphalt
-    // into the wedges outside the rounded ends below the flag terrace.
-    if (l > 71) continue;
+    // into the wedges outside each rounded end. Stop at the tangents
+    // on the Hall side too, leaving the full island inside the kerb.
     for (const [i, bank] of banks.entries()) {
       for (const arc of [bank.slice(0, 7), bank.slice(-7)]) {
         const outer = arc.map(([x]) => [x, level(i ? south : north, x)]).reverse();
@@ -282,7 +282,7 @@ export function plazaApproach(avenues, kerbs, road, mass) {
       }
     }
   }
-  for (const [l, r] of [[-77, -68], [-15.6, -8], [2.25, 9.5], [71, 91.8], [140.8, 150.4]]) {
+  for (const [l, r] of [[-77, -68], [-15.6, -8], [2.25, 9.5], [71, 89.8], [142.8, 150.4]]) {
     road.ribbon([[l, 112.5], [r, 112.5]], 3.4, false);
   }
   rim[0][0] = -70;

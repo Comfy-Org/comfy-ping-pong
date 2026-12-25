@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { bronze, foyerLight, entranceGlass, glazing, granite } from '../materials.js';
+import { bronze, galleryMetal, foyerLight, entranceGlass, glazing, granite } from '../materials.js';
 import { Parts } from './parts.js';
 
 /** Shared curtain wall batches. Chrysler Hall uses straight runs facing
@@ -21,20 +21,19 @@ export class Facade {
     const clear = (u, offset, w, h, bottom = 0) => this.doors.add(new THREE.PlaneGeometry(w, h),
       x + u * c + offset * s, base + bottom + h / 2, z - u * s + offset * c, turn);
     const upper = height - gallery;
-    // Above the recessed side entrances the glass comes forward
-    // to the stone returns. On the pool front it stays behind the
-    // full-depth gallery. Keep both grids on the same pier centres.
+    // A dark recessed head and continuous sill tie the tall lights
+    // into the stone wings. The door pockets stay behind this line.
     const upperBox = (parts, u, y, depth, w, h, d) => box(parts, u, y, projection + depth, w, h, d);
     upperBox(this.bands, 0, gallery - 0.35, -projection / 2, width, 0.36, projection + 0.58);
-    upperBox(this.bands, 0, height - 0.38, 0, width, 0.38, 0.52);
-    upperBox(this.bands, 0, height - 1.01, 0.014, width, 0.63, 0.16);
-    for (const t of [0.254, 0.605, 0.907]) {
-      upperBox(this.frames, 0, gallery + t * upper, 0.043, width, 0.069, 0.241);
+    upperBox(this.frames, 0, height - 0.22, 0, width, 0.22, 0.52);
+    upperBox(this.bands, 0, height - 1.36, -0.29, width, 1.14, 0.26);
+    for (const t of [0.254, 0.605, 0.875]) {
+      upperBox(this.frames, 0, gallery + t * upper, 0.018, width, 0.082, 0.3);
     }
     for (let i = 0; i <= bays; i++) {
       const left = -width / 2 + i * bay, mid = left + bay / 2;
       box(this.bands, left, 0, 0.1, 0.18, gallery, 0.42);
-      upperBox(this.bands, left, gallery, 0.1, 0.18, upper, 0.42);
+      upperBox(this.frames, left, gallery, 0.1, 0.18, upper, 0.42);
       if (i === bays) break;
       for (let j = 0; j < 3; j++) {
         // Recess the outer panes into bronze-lined jambs. The deeper
@@ -46,20 +45,20 @@ export class Facade {
         this.glass.add(plate, x + (u + pane / 2) * c + depth * s, base + gallery + upper / 2,
           z - (u + pane / 2) * s + depth * c, turn);
         if (j) {
-          upperBox(this.bands, u, gallery, 0.01, 0.14, upper, 0.36);
-          upperBox(this.frames, u, gallery, 0.211, 0.087, upper, 0.054);
+          upperBox(this.frames, u, gallery, 0.01, 0.115, upper, 0.36);
+          upperBox(this.bands, u, gallery, 0.211, 0.064, upper, 0.054);
         }
       }
       // Doors onto the dress circle sit in the centre light of
       // each end bay on the five-bay elevation facing the pool.
       if (bays === 5 && (i === 0 || i === bays - 1)) {
         const h = 0.254 * upper;
-        box(this.bands, mid, gallery + h - 0.08, 0.122, pane, 0.18, 0.27);
+        upperBox(this.bands, mid, gallery + h - 0.08, 0.122, pane, 0.18, 0.27);
         for (const side of [-1, 1]) {
-          box(this.frames, mid + side * pane * 0.25, gallery, 0.08, pane / 2, 0.23, 0.16);
-          box(this.frames, mid + side * 0.14, gallery + 0.85, 0.154, 0.047, 0.7, 0.11);
+          upperBox(this.frames, mid + side * pane * 0.25, gallery, 0.08, pane / 2, 0.23, 0.16);
+          upperBox(this.frames, mid + side * 0.14, gallery + 0.85, 0.154, 0.047, 0.7, 0.11);
         }
-        box(this.bands, mid, gallery, 0.08, 0.095, h, 0.18);
+        upperBox(this.bands, mid, gallery, 0.08, 0.095, h, 0.18);
       }
       const entry = opening(i);
       // The box office occupies the central opening on two fronts.
@@ -85,19 +84,23 @@ export class Facade {
         box(this.frames, mid, head - 0.83, -recess, pane, 0.1, 0.14);
         continue;
       }
-      // The middle third of each entrance folds back into a glazed
+      // The central pair of doors folds back into a glazed
       // vestibule. Turn the fixed panes into the pocket, so the jambs
       // read in profile on the walk as well as head-on from the pool.
-      const jamb = pane / 2, door = jamb - 0.063, back = 1.04;
+      const jamb = pane * 0.62, door = jamb - 0.063, back = 1.32;
+      const flank = bay / 2 - jamb;
       const head = 2.62, soffit = gallery - 1.3;
-      box(this.bands, mid, soffit - 0.18, -0.33, bay, 0.18, 1.98);
+      box(this.frames, mid, soffit - 0.18, -0.44, bay, 0.18, 2.2);
+      box(this.frames, mid, head, -back, jamb * 2, 0.16, 0.27);
       box(this.frames, mid, soffit - 0.17, 0.66, bay, 0.093, 0.058);
       box(this.light, mid, soffit - 0.21, 0.36, pane + 0.3, 0.045, 0.09);
       for (const side of [-1, 1]) {
         const edge = mid + side * jamb;
         const leaf = mid + side * door / 2;
-        clear(mid + side * pane, 0, pane, soffit - 0.18);
-        box(this.frames, mid + side * pane, 0, 0, pane, 0.15, 0.17);
+        const fixed = edge + side * flank / 2;
+        clear(fixed, 0, flank, soffit - 0.18);
+        box(this.frames, fixed, head, 0, flank, 0.1, 0.17);
+        box(this.frames, fixed, 0, 0, flank, 0.15, 0.17);
         box(this.bands, edge, 0, 0, 0.135, soffit, 0.27);
         this.doors.add(new THREE.PlaneGeometry(back, soffit - 0.18),
           x + edge * c - back * s / 2, base + (soffit - 0.18) / 2,
@@ -108,9 +111,8 @@ export class Facade {
         box(this.frames, leaf, 0.04, -back, door, 0.22, 0.15);
         box(this.frames, mid + side * 0.17, 0.79, 0.13 - back, 0.053, 0.96, 0.115);
       }
-      clear(mid, -back, pane, soffit - head - 0.18, head);
+      clear(mid, -back, jamb * 2, soffit - head - 0.18, head);
       box(this.frames, mid, 0, -back, 0.115, head, 0.19);
-      box(this.frames, mid, head, -back, pane, 0.125, 0.19);
       box(this.bands, mid, soffit, -0.38, bay, gallery - soffit - 0.35, 0.34);
     }
   }
@@ -118,15 +120,15 @@ export class Facade {
   build(group, hall, bearing) {
     const glass = this.glass.mesh(glazing(hall), 'Foyer glazing');
     glass.castShadow = false;
-    group.add(glass, this.frames.mesh(bronze(), 'Window frames'), this.bands.mesh(granite(), 'Gallery and door hoods'), this.light.mesh(foyerLight(), 'Entry lights'));
-    const doors = this.doors.empty ? null : this.doors.mesh(entranceGlass(), 'Recessed lobby glazing');
+    group.add(glass, this.frames.mesh(hall ? galleryMetal() : bronze(), 'Window frames'), this.bands.mesh(granite(), 'Gallery and door hoods'), this.light.mesh(foyerLight(), 'Entry lights'));
+    const doors = this.doors.empty ? null : this.doors.mesh(entranceGlass(null, hall), 'Recessed lobby glazing');
     if (doors) {
       doors.castShadow = false;
       group.add(doors);
     }
     return (envMap) => {
       glass.material = glazing(hall, envMap, bearing);
-      if (doors) doors.material = entranceGlass(envMap);
+      if (doors) doors.material = entranceGlass(envMap, hall);
     };
   }
 }

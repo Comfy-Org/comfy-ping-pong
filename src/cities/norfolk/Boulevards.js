@@ -634,6 +634,7 @@ export function boulevards(plan, plaza) {
     if (road.id === 625191254 || road.id === 625191256) continue; // fitted to the campus gutters in GranbyStreet
     if (road.id === 1215394612) continue; // paired Yarmouth parking cuts in WestWalks
     if (road.id === 1478676484) continue; // brick crossing at the Scope steps in PlazaApproach
+    if (road.id === 1215394583 && at(0, 0)[0] > 74) continue; // one crossing between Bank's curved kerbs
     if (road.id === 1215394582) continue; // continuous walk across the two aprons at 440
     // One continuous ladder over the Boush fork, laid with the hotel kerb.
     if (road.id === 1493522574 || road.id === 1493522576) continue;

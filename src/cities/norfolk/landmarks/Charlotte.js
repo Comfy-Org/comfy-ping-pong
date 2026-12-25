@@ -214,9 +214,18 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
 // The east end of the terrace looks down Bank between the festival
 // lawn and the arts centre. Curve the gutters into the two corners,
 // leaving the entire crossing flush between the tangents.
-function bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass) {
+function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings }, kerbs, asphalt, mass) {
   const bank = roads.find(r => r.id === 20587031);
   const [[x, z], [u, v]] = bank.pts.slice(1, 3);
+  // The brick table from the Hall meets the west corner of Bank.
+  // Keep the same level as the two through walks and flare the
+  // concrete from the painted edges to the full footway width.
+  const table = (t, d) => {
+    const f = t / 3.98;
+    return [74.76 + f * 0.08 + d * (1 + 0.08 * f), 120.54 + t];
+  };
+  landings.push({ length: 3.98, width: 4.28, at: table });
+  const corners = [];
   let corner;
   for (const side of [-1, 1]) {
     const edge = (t, offset) => [x + (u - x) * (t - z) / (v - z) + side * (bank.width / 2 + offset), t];
@@ -228,7 +237,9 @@ function bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass) {
     sidewalkCurb(mass, [126, 164].map(t => d => edge(t, d)), 0.32);
     brick.shape(strip(120.4, 166, 0, side < 0 ? 9.9 : 5.4));
     grass.shape(strip(129.3, 162, 0.52, side < 0 ? 3.48 : 1.19));
-    const r = 5.45, start = 120.52;
+    // On the west the return must fit beside the Hall crossing.
+    // Bring both radii down to a flush sill across the zebra.
+    const r = side < 0 ? 2.55 : 5.45, start = 120.54;
     const arc = Array.from({ length: 13 }, (_, i) => {
       const angle = i * Math.PI / 24;
       return d => edge(start + r - (r - d) * Math.sin(angle), r - (r - d) * Math.cos(angle));
@@ -236,13 +247,36 @@ function bankJunction(roads, { brick, walks, grass }, kerbs, asphalt, mass) {
     for (const [layer, inset] of [[kerbs, 0.45], [asphalt, 0]]) {
       layer.shape([edge(start - 0.28, -0.3), ...arc.map(at => at(inset))]);
     }
-    // Pick up the raised course beyond the east landing. Share its
-    // last centre point with the straight run towards the Academy.
+    const bankEdge = z => {
+      const dz = Math.max(0, start + r - z);
+      return edge(z, r - Math.sqrt(Math.max(0, r * r - dz * dz)))[0];
+    };
+    const outline = [edge(126, 0), ...arc.map(at => at(0))];
+    corners.push(outline);
+    // Mirror the slab axes so the granite sill faces the road on
+    // both banks. The west slabs share the table's flared joint.
+    const joinAt = z => side < 0 ? table(z - start, 2.14)[0] : 91.42;
+    const near = 121.34, far = 124.54;
+    walks.shape([[joinAt(near), near], [bankEdge(near), near],
+      [bankEdge(far), far], [joinAt(far), far]]);
+    landings.push({ width: 3.2, length: 2.85, at(t, d) {
+      const z = 122.94 + side * d;
+      const lip = bankEdge(z) + side * 0.06;
+      const join = joinAt(z);
+      return [join + (lip - join) * t / 2.85, z];
+    } });
     if (side > 0) {
       sidewalkCurb(mass, arc.slice(9), 0.3, true, false);
       corner = arc[12](0.15);
+    } else {
+      sidewalkCurb(mass, [126, 124.62].map(z => d => edge(z, d)), 0.3, false, true);
+      sidewalkCurb(mass, arc.slice(7), 0.3);
     }
   }
+  // Trim the sidewalk ends along both curves before painting a
+  // single run across the road, independent of the centre node.
+  crossingBed.shape([...corners[0], ...corners[1].reverse()]);
+  bars.stripes([[79.62, 122.94], [87.14, 122.94]], 3.18, 0.58, 0.53);
   // Carry the Charlotte walk around the theatre and along the glazed
   // entry. Leave a broad paved forecourt on the axis of the canopy.
   // The mapped line hugs the stair tower. Widen the concrete out to

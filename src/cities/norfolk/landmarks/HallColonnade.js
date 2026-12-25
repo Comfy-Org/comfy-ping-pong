@@ -3,15 +3,15 @@ import { casting } from './parts.js';
 
 // The window heads meet the soffit. The roof edge also sets the deck elevations.
 export const PIER_H = 17;
-export const ROOF = PIER_H + 2.55;
+export const ROOF = PIER_H + 2.32;
 
 // The two tapers meet a straight-sided bearing through the entire
 // depth of the gallery. Keep the base narrow at the arcade floor.
 function shaft(floor, level, gallery, shoulder, head) {
   const rows = [];
   const add = (y, section, tint, reveal = 0) => rows.push({ y, section, tint, reveal });
-  add(floor, [0.73, 0.81, 0.105], 0.31);
-  add(floor + 0.16, [0.765, 0.85, 0.11], 0.58);
+  add(floor, [0.77, 0.81, 0.145], 0.31);
+  add(floor + 0.16, [0.795, 0.84, 0.15], 0.58);
   add(level - 0.12, shoulder, 0.76);
   add(level, shoulder, 0.37, 0.018);
   add(level + 0.026, shoulder, 0.68);
@@ -40,6 +40,15 @@ function shaft(floor, level, gallery, shoulder, head) {
     const quarter = [[0, b - 0.009], [0.016, b], [a - r - 0.014, b - fold],
       [a - r, b - fold - 0.003], [a - cut, b - fold - 0.014],
       [a - fold - 0.014, b - cut], [a - fold, b - r], [a, 0.016], [a - 0.009, 0]];
+    // Ease the folded castings into a round neck just below the
+    // soffit. Keep the centre seam on the same axis through the turn.
+    const round = THREE.MathUtils.smoothstep(y, gallery, PIER_H - 0.56);
+    for (let i = 0; i < quarter.length; i++) {
+      const t = i * Math.PI / 16;
+      const p = quarter[i];
+      p[0] += (a * Math.sin(t) - p[0]) * round;
+      p[1] += (b * Math.cos(t) - p[1]) * round;
+    }
     // Centre the board grain on each face to keep it vertical
     // even as the girth changes between the waist and the bearing.
     const run = [0];
@@ -56,7 +65,7 @@ function shaft(floor, level, gallery, shoulder, head) {
       position.setXYZ(k, x, y, z);
       uv.setXY(k, u / (4 * run[8]), y / 8);
       const tone = tint * (index === 0 || index === 8 ? 0.72 : 1);
-      colors.push(tone, tone * 0.955, tone * 0.92);
+      colors.push(tone, tone * 0.985, tone * 0.97);
     }
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -80,8 +89,8 @@ export function pierOffset(i, bays, pitch) {
 // On each elevation +Z points out of the building. Stop the two rows
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }) {
-  const level = gallery - 1.49;
-  const shoulder = [1.69, 1.78, 0.255], head = [0.77, 0.82, 0.195];
+  const level = gallery - 1.27;
+  const shoulder = [1.38, 1.56, 0.21], head = [0.82, 0.86, 0.195];
   const column = shaft(floor, level, gallery, shoulder, head);
   const lamp = new THREE.BoxGeometry(0.44, 0.12, 0.84).rotateX(-0.57);
   const railInset = rail - (x - w / 2);
@@ -118,7 +127,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // Set the bearing beam behind the projecting fascia. The recess
     // continues around the corner below the projecting vertical fins.
     box(trim, 0, -0.28, PIER_H + 0.22, length, 0.48, 0.37);
-    box(trim, 0, -0.32, PIER_H + 0.68, length, 1.74, 0.29);
+    box(trim, 0, -0.32, PIER_H + 0.68, length, ROOF - PIER_H - 0.81, 0.29);
     for (let i = 0; i <= bays + 1; i++) {
       const lo = i ? bearing(i - 1) : -half - corner;
       const hi = i > bays ? half + corner : bearing(i);
@@ -184,7 +193,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     }
     for (let i = 0; i <= bays; i++) {
       const u = bearing(i), [px, pz] = at(u, -line);
-      shadows.pad(px, floor, pz, 0.73, 0.81, turn, 1.18);
+      shadows.pad(px, floor, pz, 0.77, 0.81, turn, 1.18);
       shadows.pad(px, floor, pz, 0.67, 0.77, turn, 0.32, 0.66);
       concrete.add(column.clone(), px, 0, pz, turn);
       // The vertical returns stand proud of the upper fascia only.
@@ -261,7 +270,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
   elevation(-Math.PI / 2, d, w, 7);
   elevation(Math.PI / 2, d, w, 7);
   trim.box(w - 0.48, 0.26, d - 0.48, x, PIER_H + 0.045, z);
-  shade.box(w - 0.84, 1.98, d - 0.84, x, PIER_H + 0.1, z);
+  shade.box(w - 0.84, ROOF - PIER_H - 0.57, d - 0.84, x, PIER_H + 0.1, z);
 
   // The glazing uses these same bearings for the near reflections.
   return { x, z, level: gallery, top: PIER_H, shoulder, head,

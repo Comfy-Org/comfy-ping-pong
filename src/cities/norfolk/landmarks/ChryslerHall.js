@@ -503,15 +503,16 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // elevations. The central west bay has a ticket booth under the balcony.
   const west = x0 + setback, height = PIER_H - FLOOR;
   const span = 5 * bearings.plazaPitch;
-  // Fold the stone wings forward of the recessed curtain wall. The
-  // soffit and gallery hide the top and bottom joints of the returns.
-  const shoulder = setback - 1.16;
+  // A common upper glazing line on three sides leaves a deep
+  // shadow at the outside piers. Recess the doors under the gallery.
+  const projection = 0.62, shoulder = setback - projection;
   const endWidth = (d - 2 * shoulder - span) / 2;
   const cheek = (w - 2 * shoulder - sideSpan) / 2;
-  eastFront(structure, facade, x1, x1 - shoulder, z, d - 2 * shoulder, entryWidth / 3);
+  const stageInset = 4.14;
+  eastFront(structure, facade, x1, x1 - stageInset, z, d - 2 * stageInset, entryWidth / 3);
   hallRoof(structure, plan, shadows);
   group.add(structure.concrete.mesh(castStone(), 'Chrysler Hall piers and roof screens'));
-  facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR, i => i === 2 ? 'counter' : 'entry');
+  facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR, i => i === 2 ? 'counter' : 'entry', projection);
   ticketOffice(structure, facade, west, z, -Math.PI / 2, span / 5);
   const wing = x0 + shoulder;
   for (const side of [-1, 1]) {
@@ -519,19 +520,20 @@ export function buildChryslerHall(footprint, shadows, benches) {
     // the perpendicular slab ends behind it at both cladding depths.
     const wrap = endWidth + 0.5;
     stoneScreen(panels, trim, wing, z + side * (span + wrap) / 2, -Math.PI / 2, wrap);
-    panels.box(setback - shoulder, height, 0.34, (west + wing) / 2, FLOOR, z + side * (span / 2 + 0.17));
+    panels.box(projection, height, 0.34, (west + wing) / 2, FLOOR, z + side * (span / 2 + 0.17));
     const pz = z + side * (d / 2 - setback);
     const outer = z + side * (d / 2 - shoulder);
     for (const dir of [-1, 1]) {
-      const width = cheek + (dir < 0 ? 0.41 : 0.36);
-      stoneScreen(panels, trim, x + dir * (sideSpan + width) / 2, outer, side < 0 ? Math.PI : 0, width);
-      panels.box(0.34, height, setback - shoulder, x + dir * (sideSpan / 2 + 0.17), FLOOR, (pz + outer) / 2);
+      const width = cheek + (dir < 0 ? 0.41 : shoulder - stageInset + 0.36);
+      const edge = dir < 0 ? outer : z + side * (d / 2 - stageInset);
+      stoneScreen(panels, trim, x + dir * (sideSpan + width) / 2, edge, side < 0 ? Math.PI : 0, width);
+      panels.box(0.34, height, Math.abs(edge - pz), x + dir * (sideSpan / 2 + 0.17), FLOOR, (pz + edge) / 2);
     }
     const turn = side < 0 ? Math.PI : 0;
     facade.run(x, FLOOR, pz, turn, sideSpan, height, 7, GALLERY - FLOOR, i => {
       if (side > 0 && i === 3) return 'counter';
       return Math.abs(i - 3) === 1 ? 'entry' : 'window';
-    }, setback - shoulder);
+    }, projection);
     if (side > 0) ticketOffice(structure, facade, x, pz, turn, sideSpan / 7);
   }
   group.add(cladding(panels));
@@ -551,7 +553,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   }
 
   group.add(hallRailings(facade, shadows, {
-    x0, x1, z0, z1, inset, floor: FLOOR, gallery: GALLERY, rail, span, west,
+    x0, x1, z0, z1, inset, floor: FLOOR, gallery: GALLERY, rail, span, west: wing,
   }, {
     offset: wallOffset, first: treads[0].edge, last: treads.at(-1).edge, slope: RISE / TREAD,
   }));
@@ -559,6 +561,6 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const reflect = facade.build(group, true, bearings);
   group.add(stone.mesh(concrete(), 'Fascia and gallery beams'),
     shade.mesh(concreteDeep(), 'Podium and stage house'), trim.mesh(granite(), 'Recessed courses'), caps.mesh(coping(), 'Roof coping'));
-  const galleryView = new THREE.Vector3(west, GALLERY + 2.3, z);
+  const galleryView = new THREE.Vector3(wing, GALLERY + 2.3, z);
   return { group, galleryView, box: { minX: x0, maxX: x1, minZ: z0, maxZ: z1 }, top: STAGE_TOP, groundAt, reflect, colliders };
 }
