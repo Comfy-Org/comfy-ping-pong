@@ -645,9 +645,6 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
       warningPanel(batch,pad.map(xy),slope);
     }
     for(const [u,sign] of [[a,-1],[b,1]]){
-      // Close the exposed triangular curb face at each sloping return.
-      const [x,z]=xy(foot(u+sign*flare)),[tx,tz]=xy(foot(u));
-      batch.triangle(m.edge,[x,top,z],[x,street,z],[tx,street,tz]);
       fill(paving,[foot(u),back(u),foot(u+sign*flare)],(x,z)=>
         slope(x,z)+(top-street)*sign*(pierCoordinates(x,z)[0]-u)/flare);
     }
@@ -717,17 +714,29 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     const [x,z]=xy([u,curb(u)-d]);
     return [x,h,z];
   };
-  const profile=u=>section.map(([d,h])=>
-    point(u,d<=.115 ? d : .115+(d-.115)*.065/(.326-.115),h));
+  // Carry the curb nose down each flare to the ramp toe. The old
+  // triangular end caps left a square drop and no gutter across the cuts.
+  // Keep the pan inside the 18 cm margin of the green cycle lane.
+  const profile=(u,rise)=>section.map(([d,h])=>{
+    const offset=d<=.115 ? d : .115+(d-.115)*.065/(.326-.115);
+    const back=offset<0;
+    const toe=back ? street : street+.003;
+    return point(u,back ? 0 : offset,THREE.MathUtils.lerp(toe,back ? top : h,rise));
+  });
+  const curbBand=(lo,hi,pour)=>{
+    for(let i=1;i<section.length;i++)
+      ground.quad(pour ?? section[i][2],
+        lo[i-1],lo[i],hi[i],hi[i-1]);
+  };
   for(const [a,b] of pieces){
     bikeLane(a,b);
     stripe(paint,laneLine(a),laneLine(b),.11,-.065);
-    const lo=profile(a),hi=profile(b);
-    for(let i=1;i<section.length;i++){
-      (i<=3 ? ground : batch).quad(section[i][2],lo[i-1],lo[i],hi[i],hi[i-1]);
-      if(a!==end)batch.triangle(m.edge,point(a,0,street),lo[i-1],lo[i]);
-      if(b!==join)batch.triangle(m.edge,point(b,0,street),hi[i],hi[i-1]);
-    }
+    curbBand(profile(a,1),profile(b,1));
+  }
+  for(const [a,b] of cuts){
+    curbBand(profile(a-flare,1),profile(a,0));
+    curbBand(profile(b,0),profile(b+flare,1));
+    curbBand(profile(a,0),profile(b,0),concrete);
   }
   const wornSteel=solid('#bcbab2',.35);
   for(const off of [0,-3.68]){
