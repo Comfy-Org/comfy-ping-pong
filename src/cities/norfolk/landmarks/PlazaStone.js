@@ -143,7 +143,7 @@ export function parapet(parts, point, first, length, turn, base, lawn = false) {
 // The long sides run through the corners. Stop the two short returns
 // just inside them, leaving the granite bed visible between stones.
 export function poolCoping(batch, x, z, w, d, pitch) {
-  const depth = 0.72;
+  const depth = 1.06;
   for (const end of [false, true]) {
     const length = end ? d - 2 * depth : w;
     const offset = ((end ? w : d) - depth) / 2;

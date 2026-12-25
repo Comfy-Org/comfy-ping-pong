@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { concrete, foam, granite, planting, pool, spray, ripples, hedge, globe, aluminium, ribbed, flagColors, flagCloth, aeration } from '../materials.js';
+import { concrete, foam, granite, planting, pool, spray, ripples, galleryShrubs, globe, aluminium, ribbed, flagColors, flagCloth, aeration } from '../materials.js';
 import { STREET } from './Podium.js';
 import { northGarden } from './NorthPlaza.js';
 import { exhibition } from './ExhibitionCanopy.js';
@@ -265,8 +265,8 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   update(0);
 
   const planters = new Parts();
-  const tree = (px, pz, size = 1, clearance = 0) => {
-    trees.push({ id: -1 - trees.length, at: [px, pz], size, clearance, spreading: true });
+  const tree = (px, pz, size = 1, clearance = 0, grove = false) => {
+    trees.push({ id: -1 - trees.length, at: [px, pz], size, clearance, spreading: true, grove });
   };
   const planter = (px, pz) => {
     // Cut an octagonal clay surround into the field, flush with the aisles.
@@ -298,9 +298,10 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
       { dark, green, shrubs, shadows }, faces);
     barrier(32, pz, 22, 7.2, 'planter');
     for (const face of faces) seatApron(32, pz + face * 3.6, face, paving, shadows);
-    // Overlapping crowns form two continuous groves framing the hall.
-    for (const [px, clearance] of [[32 - SEAT_PITCH, 5.15], [32, 4.84], [32 + SEAT_PITCH, 4.57]]) {
-      tree(px, pz, 1.29, clearance);
+    // Low spreading, multi-stem trees make a single canopy over each
+    // seat wall. Keep the stems inside the bed and the centre aisle open.
+    for (const px of [32 - SEAT_PITCH, 32, 32 + SEAT_PITCH]) {
+      tree(px, pz, 0.87, 3.52, true);
       for (const face of faces) {
         for (const dx of [-1.38, 1.38]) benches.push([px + dx, pz + face * 3.6, face]);
       }
@@ -357,7 +358,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   group.add(planters.mesh(ribbed(), 'Fluted planters'),
     poles.mesh(aluminium(), 'Fountain flagpoles'), lamps.mesh(globe(), 'Podium globes'));
   terrace.build(group);
-  group.add(shrubs.mesh(hedge(), 'Plaza hedges'), stone.mesh(concrete(), 'Plaza light standards'),
+  group.add(shrubs.mesh(galleryShrubs(), 'Plaza hedges'), stone.mesh(concrete(), 'Plaza light standards'),
     dark.mesh(granite(), 'Basin and seat walls'), green.mesh(planting(), 'Garden beds'));
   return { group, colliders, trees, bands, lawns, paving, groundAt, update, surface: basin.surface };
 }

@@ -51,9 +51,12 @@ export function poolTerrace(x, z, w, d, { stone, fascia }, dark, shadows) {
     [0, 0], [0, 0.015], [0.022, POOL_STEP], [POOL_APRON + 0.25, POOL_STEP],
   ]);
   shadows.pad(x, POOL_STEP, z, w - 0.46, d - 0.46, 0, 0.45);
-  dark.box(w - 0.42, 0.26, d - 0.42, x, POOL_STEP, z);
-  course(fascia, x, z, w - 0.34, d - 0.34, 0, [
-    [0.04, 0.051], [0, 0.074], [0, 0.304], [0.035, 0.331],
+  // Recess the aggregate face under the wide cap. Carry the inner
+  // return down past the water so the rim reads in the reflection.
+  dark.box(w - 0.52, 0.26, d - 0.52, x, POOL_STEP, z);
+  course(fascia, x, z, w - 0.3, d - 0.3, 0, [
+    [0.08, POOL_STEP], [0.027, 0.071], [0.027, 0.11], [0.081, 0.127],
+    [0.081, 0.254], [0.106, 0.265], [0.106, 0.304],
   ]);
   poolCoping(stone, x, z, w - 0.3, d - 0.3, SLAB);
 }
@@ -189,8 +192,36 @@ function upperLanding(brick, slabs, seams) {
   }
 }
 
-// Keep the clay field continuous from Monticello to the hall. All
-// three layers share the elevation of the walk, including the grilles.
+// The broad clay field is laid in panels. Set the movement joints
+// out from the pool gutters and meet the seat bays at the hall. Keep
+// the banding flush so the promenade has no raised edges to catch on.
+function terraceFields(x, z, a, b, flagsZ, brick, seams) {
+  const line = (p, q) => {
+    brick.ribbon([p, q], 0.22, false);
+    seams.ribbon([p, q], 0.027, false);
+  };
+  const west = x - a - 0.19, east = x + a + 0.19;
+  const north = z - b - 0.19, south = z + b + 0.19;
+  for (let i = 0; i <= 5; i++) {
+    const t = north + (south - north) * i / 5;
+    // Meet the slanting edge of the Monticello landing when it
+    // crosses the field. Stop the two outer rows at the box corners.
+    const [[x0, z0], [x1, z1]] = podiumLights;
+    const start = t > z0 && t < z1 ? x0 + (x1 - x0) * (t - z0) / (z1 - z0) + 0.48 : -59;
+    line([start, t], [west, t]);
+    line([east, t], [i === 0 || i === 1 ? 20 : 47.33, t]);
+  }
+  for (const u of [-59, (west - 59) / 2, (east + 20) / 2, 20]) line([u, north], [u, south]);
+  for (const u of [32 - SEAT_PITCH / 2, 32 + SEAT_PITCH / 2]) {
+    line([u, 52.14], [u, 80.86]);
+  }
+  // Return the short panels into the line of flag sockets.
+  for (let i = 0; i <= 7; i++) {
+    const u = west + (east - west) * i / 7;
+    line([u, south], [u, flagsZ - 0.81]);
+  }
+}
+
 export function terracePaving(x, z, w, d, flagsZ, shadows) {
   const brick = new Flat(), slabs = new Flat(), seams = new Flat();
   const rect = extra => {
@@ -199,6 +230,7 @@ export function terracePaving(x, z, w, d, flagsZ, shadows) {
   };
   const apron = POOL_APRON + 0.59;
   brick.shape(rect(apron), [rect(POOL_APRON - 0.03)]);
+  terraceFields(x, z, w / 2 + apron, d / 2 + apron, flagsZ, brick, seams);
   poolDrain(x, z, w / 2 + apron, d / 2 + apron, slabs, seams, shadows);
   const line = (flat, a, b, width) => flat.ribbon([a, b], width, false);
   upperLanding(brick, slabs, seams);
@@ -261,13 +293,13 @@ export class Terrace {
       const [px, pz] = at(u, v);
       const h = 0.31 + k * 0.24 + (rows === 3 && row === 1 ? 0.2 : 0);
       const half = rows === 1 ? (depth - 1.9) / 2 : 1.13;
-      const crown = new THREE.IcosahedronGeometry(1, 1).scale(0.95, h, half);
+      const crown = new THREE.IcosahedronGeometry(1, 2).scale(1.06, h, half);
       shrubs.add(crown, px, 0.86 + h * 0.33, pz, (vertical ? Math.PI / 2 : 0) + k * 0.52);
-      // Smaller dark lobes break up the sunny top of the hedge.
+      // Offset the upper foliage to soften the outline along the seating.
       const side = i % 2 ? 1 : -1;
       const [sx, sz] = at(u + 0.34 * side, v - half * 0.36 * side);
-      const lobe = new THREE.IcosahedronGeometry(1, 0).scale(0.56, h * 0.79, 0.53);
-      green.add(lobe, sx, 0.87 + h * 0.66, sz, k * Math.PI);
+      const lobe = new THREE.IcosahedronGeometry(1, 1).scale(0.56, h * 0.79, 0.53);
+      shrubs.add(lobe, sx, 0.87 + h * 0.66, sz, k * Math.PI);
     }
   }
 

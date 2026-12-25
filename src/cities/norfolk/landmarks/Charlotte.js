@@ -52,23 +52,43 @@ export function addCharlotte(mass, b, bricks, surfaces) {
 
 // Charlotte ends of the two service courts. Keep the entire sidewalk
 // at grade across each apron and raise the kerbs only beyond the walk.
-function serviceCourts({ brick, walks, grass }, kerbs, asphalt, mass) {
+function serviceCourts({ brick, walks, grass, borders }, kerbs, asphalt, mass) {
   // Two loading doors and the three-lane garage at 440. Keep the
   // flares tangent to Charlotte and cut them back at the shared pier.
   const gutter = x => 120.7 + 0.009 * x;
   for (const [left, right, west, east] of [[-11.96, -1.52, 2.74, 0.43], [-0.56, 9.89, 0.43, 2.74]]) {
+    // Fit the two edges of each flush stone return to concentric
+    // ellipses. Narrow the inside stones to fit the shared pier.
     const arc = (x, side, radius) => {
       const lip = x + side * radius;
-      return Array.from({ length: 9 }, (_, i) => {
+      const width = radius < 1 ? 0.22 : 0.34;
+      const steps = Array.from({ length: 9 }, (_, i) => {
         const a = Math.PI * i / 16;
-        return [lip - side * radius * Math.sin(a), gutter(lip) + 2.65 * (1 - Math.cos(a))];
+        return d => [lip - side * (radius - d) * Math.sin(a),
+          gutter(lip) + 2.65 - (2.65 - d) * Math.cos(a)];
       });
+      steps.push(d => [x + side * d, 125]);
+      kerbs.ribbon(steps.map(at => at(width / 2)), width + 0.09, false);
+      for (let i = 1; i < steps.length; i++) {
+        const a = steps[i - 1], b = steps[i];
+        const slab = inset => {
+          const l = a(inset), r = b(inset), u = a(width - inset), v = b(width - inset);
+          return side < 0 ? [l, r, v, u] : [u, v, r, l];
+        };
+        mass.loft(slab(0), slab(0.013), 0, 0.007, i % 3 ? precast : cornice, { cap: true });
+      }
+      return steps.map(at => at(0));
     };
-    const l = [[left, 125.04], ...arc(left, -1, west).reverse()];
-    const r = [...arc(right, 1, east), [right, 125]];
-    asphalt.shape([...l, ...r]);
-    for (const edge of [l, r]) kerbs.ribbon(edge, 0.31, false);
+    asphalt.shape([...arc(left, -1, west).reverse(), ...arc(right, 1, east)]);
   }
+  // Connect the eastern flare to the pavilion walk. Both ends stay
+  // level where pedestrians cross the drive.
+  const bank = [[12.63, gutter(12.63)], [14.7, 120.69], [16.05, 120.08]];
+  asphalt.shape([[12.63, 119], [16.05, 119], ...bank.slice().reverse()]);
+  kerbs.ribbon(bank, 0.43, false);
+  const stations = bank.map(([x, z]) => d => [x, z + d]);
+  sidewalkCurb(mass, stations, 0.29);
+  borders.push({ stations, width: 0.29 });
   // Continue the stone across the narrow point of the island. The
   // mapped through walk crosses both drives above the flush returns.
   kerbs.ribbon([[-1.04, 120.72], [-1.04, 125]], 0.93, false);
@@ -152,7 +172,7 @@ function pavilionWalk(walks, kerbs, asphalt, mass) {
 export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
   const { brick, walks, grass } = avenues;
   stationGround(avenues, kerbs, asphalt, mass, shadows);
-  serviceCourts({ brick, walks, grass }, kerbs, asphalt, mass);
+  serviceCourts(avenues, kerbs, asphalt, mass);
   const corner = bankJunction(roads, avenues, kerbs, asphalt, mass);
   academyGround(avenues, kerbs, asphalt, mass, corner);
   // The stair aprons are cut to the actual flight widths in Podium.
