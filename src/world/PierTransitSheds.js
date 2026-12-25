@@ -189,23 +189,27 @@ export const pier9Ring=[[-450.96,17.24],[-405.83,16.79],[-410.26,27.19],
   [-444.76,43.68],[-450.86,43.75]];
 
 // The upper lights sit below a broad pale lintel in the Pier 7 view.
-// Keep the same eave shadow around the inshore returns, outside the
-// real-time shadow map. Panel joints are cut into the geometry below.
+// Keep the same sill, head and eave shadow around the inshore returns.
+const pier9Lights={sill:5.10,head:5.96};
 function pier9CastMap(top){
   return shedFinishMap(top,[
     [0,'#797973'],[.31,'#89867e'],[.72,'#d1ccc4'],[2.1,'#f7f4ee'],
-    [4.78,'#fffefa'],[5.15,'#d8d6d1'],[5.26,'#959799'],[5.34,'#fafaf8'],
-    [6.29,'#eeebe6'],[6.38,'#ffffff'],[top-.61,'#f4f2ef'],[top-.29,'#959ba3']]);
+    [4.78,'#fffefa'],[4.92,'#d8d6d1'],[5,'#85878a'],[5.10,'#fafaf8'],
+    [5.96,'#eeebe6'],[6.12,'#ffffff'],[top-.85,'#f4f2ef'],[top-.29,'#818590']]);
 }
 
 function pier9Elevation(w,m,south){
   const cast=wallSurface(w,m.cast,m.lowMap),shutter=wallSurface(w,m.door,m.doorMap);
+  const {sill,head:lintel}=pier9Lights;
+  const bottom=sill-.10,top=lintel+.12,rail=(sill+lintel)/2;
+  const glass=wallSurface(w,m.sash,m.ribbonMap);
+  const bays=wallSurface(w,m.sash,m.bayMap);
   const count=Math.round(w.length/doorPitch),pitch=w.length/count;
   const screened=[0,2,3,6,7,9,11,12,15];
   for(let j=0;j<count;j++){
     const start=j*pitch,end=j===count-1?w.length:(j+1)*pitch,x=(start+end)/2;
     const tall=south && (j===0 || j===7);
-    const half=tall?3.16:2.32,head=tall?6.45:4.78;
+    const half=tall?3.16:2.32,head=tall?top:4.78;
     const left=x-half,right=x+half;
     // Recess the joints between precast panels. Stop each joint at
     // the ribbon sill and carry the same module above the windows.
@@ -217,20 +221,20 @@ function pier9Elevation(w,m,south){
     };
     for(const [a,b] of [[start,left],[right,end]]){
       const mid=(a+b)/2;
-      panel(a,mid,.28,5.22);
-      panel(mid,b,.28,5.22);
+      panel(a,mid,.28,bottom);
+      panel(mid,b,.28,bottom);
     }
-    if(!tall)w.box(cast,left,right,head,5.22,-.29,0);
+    if(!tall)w.box(cast,left,right,head,bottom,-.29,0);
     // Keep the concrete lintels recessed below the continuous fascia.
-    panel(start,end,6.45,eave-.30);
+    panel(start,end,top,eave-.30);
     w.box(m.steel,left-.09,right+.09,head-.05,head+.10,-.30,.08);
     const glazed=south && screened.includes(j);
     if(glazed){
       // The Port's south view shows converted bays with a darker lower
       // register and divided transoms. Mullion spacing is estimated.
       const rail=head*.68;
-      w.panel(m.glass,left,right,.28,rail,-.26);
-      w.panel(m.shade,left,right,rail,head,-.26);
+      w.panel(bays,left,right,.28,rail,-.26);
+      w.panel(bays,left,right,rail,head,-.26);
       w.box(m.steel,left,right,rail-.06,rail+.06,-.26,-.08);
       const leaves=tall?6:4;
       for(let i=1;i<leaves;i++){
@@ -242,20 +246,20 @@ function pier9Elevation(w,m,south){
       const span=(b-a)/n;
       for(let k=0;k<n;k++){
         const l=a+k*span,r=l+span;
-        const jamb=.375;
-        w.box(cast,l,l+jamb,5.22,6.45,-.29,0);
-        w.box(cast,r-jamb,r,5.22,6.45,-.29,0);
-        w.box(cast,l+jamb,r-jamb,5.22,5.32,-.19,0);
-        w.box(cast,l+jamb,r-jamb,6.33,6.45,-.19,0);
-        w.panel((k+j)%4===0?m.shade:m.glass,l+jamb,r-jamb,5.32,6.33,-.15);
-        w.panel(m.steel,l+jamb,r-jamb,5.79,5.84,-.025);
+        const jamb=.315;
+        w.box(cast,l,l+jamb,sill,lintel,-.29,0);
+        w.box(cast,r-jamb,r,sill,lintel,-.29,0);
+        w.panel(glass,l+jamb,r-jamb,sill,lintel,-.18);
+        w.panel(m.steel,l+jamb,r-jamb,rail-.025,rail+.025,-.10);
         for(let h=1;h<4;h++){
           const bar=l+jamb+(span-2*jamb)*h/4;
-          w.panel(m.steel,bar-.024,bar+.024,5.32,6.33,-.025);
+          w.panel(m.steel,bar-.024,bar+.024,sill,lintel,-.10);
         }
       }
-      w.box(m.cap,a,b,5.22,5.32,-.17,.085);
-      w.box(m.cap,a,b,6.33,6.43,-.17,.085);
+      // Project one continuous sill and hood. Return both to
+      // the glass and stop each jamb between the two horizontal bands.
+      w.box(m.cap,a,b,bottom,sill,-.19,.085);
+      w.box(m.cap,a,b,lintel,top,-.19,.105);
     };
     if(tall){lights(start,left,2);lights(right,end,2);}
     else lights(start,end,6);
@@ -277,20 +281,24 @@ function pier9Monitor(w,m,face,lo,hi){
     face>0?back:-front,face>0?front:-back);
   for(let i=0;i<groups;i++){
     const a=i*pitch,b=(i+1)*pitch;
-    const jamb=i%3===0?.36:.23;
-    box(m.cap,a,a+jamb,lo,hi,-.06,.18);
-    w.panel(sash,a+jamb,b,lo+.09,hi-.125);
+    // Break the dark band into groups between the wider truss ends.
+    // The sill and head stay continuous across the joints. Keep the
+    // sash inboard of the pier faces on both sides of the roof.
+    const truss=i%3===0;
+    const left=a+(truss?.62:.30),right=i===groups-1?b-.31:b;
+    box(m.fascia,a,left,lo+.21,hi-.22,-.14,truss?.31:.18);
+    w.panel(sash,left,right,lo+.21,hi-.22,-.09*face);
+    box(m.sash,left,right,rail-.035,rail+.035,-.09,.042);
     for(let j=1;j<4;j++){
-      const x=a+jamb+j*(pitch-jamb)/4;
-      w.panel(m.sash,x-.037,x+.037,lo+.16,hi-.23,.06*face);
+      const x=left+j*(right-left)/4;
+      w.panel(m.sash,x-.041,x+.041,lo+.21,hi-.22,.045*face);
     }
   }
-  box(m.cap,w.length-.16,w.length,lo,hi,-.03,.14);
-  box(m.sash,0,w.length,rail-.038,rail+.038,0,.085);
-  box(m.jamb,0,w.length,lo,lo+.09,-.04,.17);
-  box(m.cap,0,w.length,lo+.09,lo+.16,-.04,.20);
-  box(m.jamb,0,w.length,hi-.23,hi-.125,-.04,.28);
-  box(m.fascia,0,w.length,hi-.125,hi+.075,-.27,.46);
+  box(m.fascia,w.length-.31,w.length,lo+.21,hi-.22,-.14,.31);
+  box(m.jamb,0,w.length,lo,lo+.075,-.16,.21);
+  box(m.fascia,0,w.length,lo+.075,lo+.21,-.16,.35);
+  box(m.jamb,0,w.length,hi-.22,hi-.13,-.14,.32);
+  box(m.fascia,0,w.length,hi-.13,hi+.075,-.27,.46);
   // A pale folded fascia separates the shaded sash and the solar bank.
   box(m.steel,0,w.length,hi+.075,hi+.105,-.27,.42);
 }
@@ -433,22 +441,23 @@ function pier9Roof(batch,m,solid){
 // finish. Sill heights and recesses are estimated from the long elevation.
 function pier9Shoulder(w,m,top){
   const cast=wallSurface(w,m.cast,top===eave?m.lowMap:m.highMap);
+  const glass=wallSurface(w,m.sash,m.ribbonMap);
   const n=Math.max(1,Math.round(w.length/2.9));
-  const pitch=w.length/n,sill=5.32,head=6.33;
+  const {sill,head}=pier9Lights,pitch=w.length/n;
   w.box(cast,0,w.length,.05,sill,-.28,0);
   w.box(cast,0,w.length,head,top,-.28,0);
   for(let j=0;j<n;j++){
     const a=j*pitch,b=a+pitch,l=a+.45,r=b-.45;
     w.box(cast,a,l,sill,head,-.28,0);
     w.box(cast,r,b,sill,head,-.28,0);
-    w.panel(m.glass,l,r,sill,head,-.18);
+    w.panel(glass,l,r,sill,head,-.18);
     w.box(m.cap,l-.07,r+.07,sill-.075,sill,-.19,.085);
     w.box(m.jamb,l,r,head-.08,head,-.18,-.015);
     for(let k=1;k<4;k++){
       const x=l+k*(r-l)/4;
       w.panel(m.steel,x-.03,x+.03,sill,head,-.11);
     }
-    w.panel(m.steel,l,r,sill+.46,sill+.51,-.10);
+    w.panel(m.steel,l,r,(sill+head)/2-.025,(sill+head)/2+.025,-.10);
     if(j)w.panel(m.steel,a-.016,a+.016,.35,top-.17,.014);
   }
   w.box(m.steel,0,w.length,.28,.46,-.04,.043);
@@ -462,15 +471,15 @@ function pier9Shoulder(w,m,top){
 export function buildPier9Shed(batch,wall,solid){
   const m=shedMaterials(solid);
   const ring=pier9Ring.map(xy),edge=(a,b)=>wall(ring[a],ring[b]);
-  m.cast.color.set('#efe5d3');
-  m.cast.emissive.set('#b39f88');
-  m.glass.color.set('#303d40');
-  m.glass.emissiveIntensity=.19;
-  m.shade=m.glass.clone();
-  m.shade.color.set('#596e78');
+  m.cast.color.set('#f1eadd');
+  m.cast.emissive.set('#b9aa95');
+  // The full-height converted bays catch a strip of pale sky above
+  // the doors and a dark reflection of the deck at the waterline.
+  m.bayMap=shedFinishMap(6.08,[[.28,'#18242b'],[.85,'#27333a'],[2.9,'#394651'],
+    [3.36,'#576470'],[4.53,'#2b3540'],[4.78,'#1e2630'],[5.12,'#505c62'],[6.08,'#273239']],12,true);
   m.sash=solid('#d0cfc2');
   m.fascia=solid('#f9f7ee');
-  m.fascia.emissive.set('#a6a8a8');
+  m.fascia.emissive.set('#b4b7bc');
   m.monitor=(w,face,lo,hi)=>pier9Monitor(w,m,face,lo,hi);
   m.bayEnd=(w,section)=>profiledBayEnd(batch,w,m,section);
   m.cap.color.set('#e0ded3');
@@ -492,6 +501,11 @@ export function buildPier9Shed(batch,wall,solid){
   m.endWall=wallSurface(far,m.cast,m.concreteMap);
   m.endDoor=wallSurface(far,m.door,m.doorMap);
   const northTop=8.34;
+  // A full bay of wire glass, with light from the slip below the
+  // transom and a deep reflected band under the projecting hood.
+  m.ribbonMap=shedFinishMap(pier9Lights.head,[
+    [5.10,'#34404a'],[5.24,'#596370'],[5.50,'#393f48'],
+    [5.56,'#7c8990'],[5.78,'#485563'],[5.96,'#1d2630']],24,true);
   m.lowMap=pier9CastMap(eave);
   m.highMap=pier9CastMap(northTop);
   pier9Elevation(edge(3,4),m,true);

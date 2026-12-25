@@ -337,15 +337,20 @@ export function streetLamp(batch,wall,m,u,v,height,acrossTracks=false){
 
 // The 2012 west elevation of Pier 9 shows a lower shoulder and a continuous
 // sloping ledge below the flagpole. Sections are estimated from the photograph.
-const pier9Cornice = [[-10.55,11.04],[-6.63,11.04],[-6.63,10.98],
-  [0,13.39],[6.63,10.98],[6.63,11.04],[10.55,11.04]];
+// Scale the rakes and the flagstaff block together from the existing
+// 9.32 m opening. The plaster above the shelf is wider than the fascia.
+const pier9Cornice = [[-10.55,10.77],[-6.65,10.77],[-6.46,10.65],
+  [0,13.08],[6.46,10.65],[6.65,10.77],[10.55,10.77]];
+const pier9Crest = [[-10.55,12.03],[-6.65,12.03],[-6.59,11.78],[-1.01,14.02],
+  [-.99,14.56],[.99,14.56],[1.01,14.02],[6.59,11.78],[6.65,12.03],[10.55,12.03]];
 
 // One fascia wraps the projecting entrance. Mitre the front and side
 // sections at their common corner so the soffit stays closed in profile.
 function pierNineShelf(batch,w,m,edge) {
   corniceMoulding(batch,w,edge,
-    [[.13,-.02],[.13,.58],[.07,.66],[-.18,.66],[-.22,.57],[-.26,.41],[-.36,.28],[-.36,-.02]],
-    [m.trim,m.trim,m.trim,m.reveal,m.reveal,m.trim,m.reveal,m.stucco]);
+    [[.18,-.02],[.18,.68],[.13,.76],[-.09,.76],[-.14,.68],[-.14,.56],
+      [-.22,.49],[-.28,.28],[-.28,-.02]],
+    [m.trim,m.trim,m.trim,m.reveal,m.reveal,m.trim,m.trim,m.reveal,m.stucco]);
 }
 const traditionalCornice = [[-10.65, 11.45], [-6.44, 11.45], [-6.44, 10.83],
   [0, 13.32], [6.44, 10.83], [6.44, 11.45], [10.65, 11.45]];
@@ -455,9 +460,12 @@ function freightStucco(w, halfWidth, cornice) {
       cast(edge,-.64,-drop,'#a4a6b4');
       cast(edge,-.56,-drop+.09,'#9093a4');
     }else if(cornice===pier9Cornice){
-      const scale=edge===cornice ? 1 : .67;
-      cast(edge,-.73*scale,-1.52*scale,'#b7b7c0');
-      cast(edge,-.52*scale,-1.18*scale,'#a6a6b1');
+      // The projecting rake shades the lettering and upper arch.
+      // Soften its lower edge independently of the shallow wing ledges.
+      const scale=edge===cornice ? 1 : .64;
+      cast(edge,-.67*scale,-1.67*scale,'#b8b9c8');
+      cast(edge,-.64*scale,-1.56*scale,'#9395a9');
+      cast(edge,-.19*scale,-.50*scale,'#7d7e89');
     }else{
       cast(edge, -.63, -1.24, '#a7a9b1');
       cast(edge, -.43, -.73, '#9fa2ac');
@@ -484,6 +492,8 @@ function freightStucco(w, halfWidth, cornice) {
     cast([[edge, 2.03], [edge, 10.87]], -.43, -.76, '#b5b6bd');
     if(cornice===pier9Cornice){
       cast([[side*6.65,9.48],[side*10.55,9.48]],-.24,-.39,'#92959d');
+      const u=side*8.595;
+      cast([[u-.225,9.48],[u+.225,9.48]],0,-7.22,'rgba(51,52,70,.19)');
     }
     for (const axis of [7.8, 9.53]) {
       const left = side * axis - .72;
@@ -711,7 +721,7 @@ function pierNineShoulder(batch,w,wing,m,interval,halfWidth){
   w.box(m.trim,...span,2.06,2.26,-.02,.35);
   const edge=span.map(x=>[x,9.48]);
   corniceMoulding(batch,w,edge,[[0,-.01],[0,.30],[.055,.39],[.15,.39],[.18,.27],
-    [.25,.26],[.32,.30],[1.08,.30],[1.14,.44],[1.22,.44],[1.27,.36],[1.27,-.01]],
+    [.25,.26],[.32,.30],[.83,.30],[.90,.44],[.98,.44],[1.04,.36],[1.04,-.01]],
     [m.reveal,m.trim,m.trim,m.reveal,m.reveal,m.trim,m.trim,m.trim,m.trim,m.reveal,m.trim,m.stucco]);
   // A continuous stop below each panel ties the courses into the dado.
   for(const [a,b] of [[15.08,16.40],[halfWidth-1.19,halfWidth+.14]]){
@@ -978,7 +988,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   m.trim.emissiveIntensity = .055;
   m.trim.color.set('#e0e1e3');
   if(number===9){
-    m.stucco.color.set('#d8d8d6');
+    m.stucco.color.set('#ced1d9');
     m.trim.color.set('#ececeb');
     m.reveal.color.set('#8d8d90');
   }
@@ -1191,8 +1201,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     ? [[-10.55,12.38],[-6.65,12.38],[-6.62,11.97],[-1.02,14.09],[-.98,14.58],
       [.98,14.58],[1.02,14.09],[6.62,11.97],[6.65,12.38],[10.55,12.38]]
     : number===9
-    ? [[-10.55,12.37],[-6.65,12.37],[-6.62,12.18],[-1.08,14.22],[-1.06,14.96],
-      [1.06,14.96],[1.08,14.22],[6.62,12.18],[6.65,12.37],[10.55,12.37]]
+    ? pier9Crest
     : [[-10.55,12.12],[-6.65,12.12],[-6.48,11.91],[-1.02,14.47],[-.93,14.76],
     [.93,14.76],[1.02,14.47],[6.48,11.91],[6.65,12.12],[10.55,12.12]];
   for(let i=1;i<crest.length;i++){
@@ -1280,7 +1289,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     }
   }
   const [fx,,fz]=w.point(0,0,-.65);
-  turned(batch,m.trim,fx,fz,[[number===19 ? 14.46 : 14.60,.09],[21.83,.042],[21.9,.067],[22.0,.018]],10);
+  turned(batch,m.trim,fx,fz,[[number===9 ? pier9Crest[4][1]-.12 : number===19 ? 14.46 : 14.60,.09],[21.83,.042],[21.9,.067],[22.0,.018]],10);
   const cloth=(u,v)=>w.point(u*1.22,21.68-u*.56-v*.77,-.65+u*.32+.12*Math.sin(u*10+v));
   for(let j=0;j<9;j++)batch.quad(m.trim,cloth(j/9,0),cloth((j+1)/9,0),cloth((j+1)/9,1),cloth(j/9,1));
   // Through the arch the old central aisle is several tones darker than the

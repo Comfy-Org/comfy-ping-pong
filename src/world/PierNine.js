@@ -224,6 +224,22 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
     return points;
   });
   const setts=palmMedianPaving(paving,pierNinePalms,{left:end,right:-389,near:-32,far:-12});
+  // In Rivera's west elevation the granite track bed is broken into
+  // cool grey and warm grey courses, much darker than the island curbs.
+  // Modulate the existing half-bond beneath the projected palm shadows.
+  const stone=setts.map.image.getContext('2d');
+  stone.save();
+  stone.globalCompositeOperation='multiply';
+  const tones=['#b4b8be','#bcbfc3','#efeae2','#d0cecb','#dddad6'];
+  let seed=9;
+  for(let row=0;row*4.5<stone.canvas.height;row++){
+    for(let x=-(row%2)*4.5;x<stone.canvas.width;x+=9){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      stone.fillStyle=tones[seed%tones.length];
+      stone.fillRect(x,row*4.5,9,4.5);
+    }
+  }
+  stone.restore();
   // Carry the setts through the rail curve. Match the Broadway bed
   // and its two concrete shoulders at the platform end.
   const [inland,bayside]=alignment;
@@ -274,13 +290,16 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
       const [x,,z]=p(.29,.085);
       return [x,z];
     }),.085);
-    const profile=[[0,-.09],[0,.035],[.035,.076],[.075,.085],[.266,.085],[.29,.085]];
-    const finish=[edge,edge,concrete,concrete,joint];
+    // A recessed course at the asphalt line supports the broad pale
+    // granite nose. Preserve the track clearances around both curves.
+    const profile=[[0,-.09],[0,-.047],[.012,-.036],[.012,.049],
+      [.034,.078],[.062,.085],[.266,.085],[.29,.085]];
+    const finish=[joint,edge,pan,concrete,concrete,concrete,joint];
     for(let i=1;i<sections.length;i++){
       const a=sections[i-1],b=sections[i];
       for(let j=0;j<finish.length;j++){
         const lo=profile[j],hi=profile[j+1];
-        const surface=j===0 ? batch : ground;
+        const surface=j<3 ? batch : ground;
         surface.quad(finish[j],a(...lo),b(...lo),b(...hi),a(...hi));
       }
     }
