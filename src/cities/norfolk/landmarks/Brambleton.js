@@ -55,7 +55,7 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
   // on the core and the solid ends of the ballroom.
   const pale = new THREE.Color(FRONTAGE.exchangeStone).multiplyScalar(1.65);
   const darkBronze = new THREE.Color(bronze).multiplyScalar(0.52);
-  const lobby = 10.8, shoulder = 16.45, eaves = top - 6.85;
+  const lobby = 10.8, shoulder = 15.24, eaves = top - 7.36;
   // Keep the surveyed plinth at grade. The curtain wall curves back
   // between the two end pavilions, leaving a stone terrace at its foot.
   const plinth = 3.14, crown = lobby + 1.62;
@@ -126,8 +126,13 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
       for (const [y, h] of [[base + 0.09, 5.52], [6.92, cap - 1.04]]) {
         panes.panel(a, b, y, h, door ? recess : FRONTAGE.lancet, 0.08, curved ? precast : silver);
       }
-      mass.panel(a, b, 5.6, 6.84, curved ? precast : hotelGlass[1], 0.09, curved ? hotelGlass[1] : precast);
-      mass.panel(a, b, cap - 0.96, cap - 0.12, hotelGlass[1], 0.09, precast);
+      if (curved) {
+        band(0, w, 5.6, 6.84, 0.16, precast, 0.05);
+        band(0, w, cap - 0.96, cap - 0.12, 0.16, precast, 0.05);
+      } else {
+        mass.panel(a, b, 5.6, 6.84, hotelGlass[1], 0.09, precast);
+        mass.panel(a, b, cap - 0.96, cap - 0.12, hotelGlass[1], 0.09, precast);
+      }
       const overDoor = base < 1 && Math.abs(x - w / 2) < 3.3;
       band(x - 0.065, x + 0.065, overDoor ? 3.56 : base, cap, 0.24, bronze);
     }
@@ -241,119 +246,131 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
     band(-0.05, w + 0.05, 4.98, 5.22, 0.28, lintel, -0.24);
   });
 
-  // Local coordinates across the two wings, measured back from the
-  // point of the lift shaft. Keep the vee parallel to the two long
-  // walls of the mapped podium, even on the set-back mechanical floor.
+  // The room wings sit just behind the folded face of the concrete
+  // core. Measure every setback normal to the same pair of facades.
   const at = (x, back) => [-35.6 + 0.97 * x - 0.243 * back, -238 - 0.243 * x - 0.97 * back];
-  const rake = 0.45;
+  const rake = 0.415, scale = Math.hypot(1, rake);
+  const vee = (x, d) => at(x, d + rake * Math.abs(x));
   const plate = (left, right, front, rear) => {
-    const p = (x, d) => at(x, d + rake * Math.abs(x));
-    // Cut each end square to its wing, leaving only a narrow
-    // overhang above the glazed end of the ballroom.
     const inset = (rear - front) * rake / (1 + rake ** 2);
-    return [p(inset - left, rear), p(0, rear), p(right - inset, rear),
-      p(right, front), p(0, front), p(-left, front)];
+    return [vee(inset - left, rear), vee(0, rear), vee(right - inset, rear),
+      vee(right, front), vee(0, front), vee(-left, front)];
   };
-  const wings = plate(35.2, 37.4, 10.3, 33.3);
-  const skirt = plate(36.3, 38.6, 9.1, 34.4);
-  mass.block(skirt, { base: lobby, top: shoulder, tone: bronze, roof: roofs[1], soffit: true });
-  mass.block(wings, { base: shoulder, top: eaves, tone: bronze, roof: roofs[0] });
-  roofSheets(decks, skirt, shoulder + 0.024, 0, 0.85);
-  roofSheets(decks, wings, eaves + 0.024, 0);
+  const shaft = 9.35, rooms = 8;
+  const wings = plate(34.85, 36.15, 10.8, 34.6);
+  const skirt = plate(36.1, 37.45, 9.52, 35.78);
+  // Cut the two membrane decks on the valley. Each half has seams
+  // parallel to its own eaves and a continuous folded coping.
+  function wingRoof(loop, y, light) {
+    for (const half of [[0, 1, 4, 5], [1, 2, 3, 4]]) {
+      roofSheets(decks, half.map(i => loop[i]), y + 0.024, 2, light);
+    }
+  }
 
-  // Split each wing at the lift tower. Seven room bays face Scope on
-  // each side, with a deeper frame at party walls than at sidelights.
-  const shaft = 9.55, cut = shaft * Math.hypot(1, rake), rooms = 8;
+  // Seven tripartite bays on either side of the central pier. Side
+  // lights continue past the dark centre vent. The pale opaque panels
+  // mask the slabs, while the deep bronze fins run past every floor.
   function curtain(loop, base, cap, floors) {
+    mass.block(loop, { base, top: cap, tone: darkBronze, roof: roofs[0], soffit: true });
+    wingRoof(loop, cap, 0.92);
+    const h = (cap - base) / floors;
     around(mass, loop, ({ w, point, panel, band }, i) => {
+      const cut = shaft * scale;
       const l = i === 4 ? cut : 0, r = i === 3 ? w - cut : w;
       const bays = i === 3 || i === 4 ? 7 : Math.round((r - l) / 3.95);
-      const pitch = (r - l) / bays, h = (cap - base) / floors;
-      // Run each floor rail across the full face behind the fins.
+      const pitch = (r - l) / bays, pane = pitch / 3;
       for (let k = 0; k < floors; k++) {
-        const y = base + k * h;
-        band(l, r, y, y + 0.095, 0.16, darkBronze);
-      }
-      for (let j = 0; j < bays; j++) {
-        const x = l + j * pitch, end = x + pitch, pane = pitch / 3;
-        // Three narrow lights per structural bay. Keep the middle
-        // vent in its own opening so the outer panes run sill to head.
-        for (let k = 0; k < floors; k++) {
-          const y = base + k * h, head = y + h - 0.045;
-          const sill = y + (floors === 1 ? 1.04 : 0.36);
-          panel(x, end, y + 0.045, sill, hotelGlass[1], 0.06, precast);
+        const y = base + k * h, head = y + h - 0.08;
+        const sill = y + (floors === 1 ? 1.08 : 0.52);
+        panel(l, r, y, sill, FRONTAGE.masonry[4], 0.082, precast);
+        panel(l, r, y, y + 0.065, darkBronze, 0.1);
+        for (let j = 0; j < bays; j++) {
+          const x = l + j * pitch;
           for (let p = 0; p < 3; p++) {
             const a = x + p * pane, b = a + pane;
             const tint = (7 * j + 3 * k + i + p) % 11;
             const hue = floors === 1 ? windows[2] : hotelGlass[tint < 2 ? 3 : tint < 5 ? 1 : 2];
             const vent = p === 1 && floors > 1;
-            panes.panel(point(a), point(b), vent ? y + 0.96 : sill + 0.055, head, hue, 0.075, precast);
+            panes.panel(point(a), point(b), vent ? y + 1.08 : sill + 0.06, head, hue, 0.075, silver);
             if (vent) {
-              panel(a, b, y + 0.32, y + 0.96, FRONTAGE.tires, 0.1, recess);
-              band(a, b, y + 0.85, y + 0.96, 0.26, darkBronze);
+              panel(a, b, sill, y + 1.08, FRONTAGE.tires, 0.1, recess);
+              band(a, b, y + 0.96, y + 1.08, 0.23, darkBronze);
             }
           }
         }
-        for (const t of [x + pane, end - pane]) band(t - 0.052, t + 0.052, base, cap, 0.24, darkBronze);
-        band(x - 0.085, x + 0.085, base, cap, 0.42, darkBronze);
       }
-      band(r - 0.085, r + 0.085, base, cap, 0.42, darkBronze);
-      band(l - 0.1, r + 0.1, cap - 0.25, cap + 0.09, 0.49, bronze, -0.22);
-      band(l - 0.1, r + 0.1, cap + 0.09, cap + 0.23, 0.53, cornice, -0.25);
+      for (let j = 0; j < bays; j++) {
+        const x = l + j * pitch;
+        for (const t of [x + pane, x + 2 * pane]) band(t - 0.048, t + 0.048, base, cap, 0.19, darkBronze);
+        band(x - 0.09, x + 0.09, base, cap, 0.39, darkBronze);
+      }
+      band(r - 0.09, r + 0.09, base, cap, 0.39, darkBronze);
+      band(l - 0.1, r + 0.1, cap - 0.18, cap + 0.13, 0.44, darkBronze, -0.29);
+      band(l - 0.12, r + 0.12, cap + 0.13, cap + 0.22, 0.48, bronze, -0.32);
     });
   }
   curtain(skirt, lobby, shoulder, 1);
   curtain(wings, shoulder, eaves, rooms);
 
-  const tip = -4.1, nose = shaft * rake + tip;
-  const core = [at(-shaft, 20), at(shaft, 20), at(shaft, nose), at(0, tip), at(-shaft, nose)];
-  mass.block(core, { base: crown, top, tone: lintel, roof: roofs[0] });
+  // Keep the point slightly proud of the lower curtain wall. The
+  // broad side returns of the shaft disappear inside the two wings.
+  const core = [at(-shaft, 25), at(shaft, 25), vee(shaft, 8.65), vee(0, 8.65), vee(-shaft, 8.65)];
+  mass.block(core, { base: lobby, top, tone: lintel, roof: roofs[0] });
   roofSheets(decks, core, top + 0.024, 0);
   around(mass, core, ({ w, band, panel, point }) => {
-    // Turn the board imprint through a quarter turn so horizontal
-    // concrete courses continue at the same height around the vee.
-    const skin = brickPanel(top - crown, w, pale, { scale: 0.72 }).rotateZ(Math.PI / 2);
+    const skin = brickPanel(top - lobby, w, pale, { scale: 0.72 }).rotateZ(Math.PI / 2);
     const [x, z] = point(w / 2, 0.017), [a, b] = point(0, 0.017);
-    formwork.add(skin, x, (top + crown) / 2, z, Math.atan2(z - b, a - x));
-    // Horizontal lift joints carry around the pointed core.
+    formwork.add(skin, x, (top + lobby) / 2, z, Math.atan2(z - b, a - x));
     for (let y = shoulder; y < top - 0.5; y += (eaves - shoulder) / rooms) {
-      panel(0, w, y - 0.03, y, cornice, 0.036);
+      panel(0, w, y - 0.042, y, cornice, 0.036);
     }
     band(-0.04, w + 0.04, top - 0.42, top - 0.21, 0.09, cornice);
     band(-0.07, w + 0.07, top - 0.21, top + 0.12, 0.24, lintel, -0.25);
   });
 
-  // Recessed plant screens behind the parapets, stepped down on the wings.
-  function screen(loop, base, cap) {
-    mass.block(loop, { base, top: cap, tone: slate, roof: roofs[1] });
-    roofSheets(decks, loop, cap + 0.024, 0, 0.8);
-    around(mass, loop, ({ w, band, panel }) => {
-      for (let y = base + 0.15; y < cap - 0.3; y += 0.29) panel(0, w, y, y + 0.12, roofs[1], 0.05);
-      band(-0.1, w + 0.1, cap - 0.28, cap, 0.18, lintel, -0.2);
-    });
-  }
-  // The pale penthouse steps down behind the lift shaft on both sides.
-  const house = plate(24.8, 25.8, 13.1, 28.6);
-  const ridge = top - 3.26;
-  mass.block(house, { base: eaves, top: ridge, tone: lintel, roof: roofs[1] });
-  roofSheets(decks, house, ridge + 0.024, 0, 0.88);
-  around(mass, house, ({ w, point, band, panel }, i) => {
-    brickFace(formwork, point(0), point(w), ridge, pale, eaves);
-    if (i < 3 || i === 5) {
-      const vents = Math.floor(w / 3.2);
-      for (let k = 0; k < vents; k++) {
-        const x = (k + 0.5) * w / vents;
-        panel(x - 1.34, x + 1.34, eaves + 0.68, ridge - 0.6, slate, 0.046, roofs[1]);
+  // Two set-back mechanical galleries flank the shaft. Their street
+  // faces stay pale and uninterrupted. Louvres face the arrival loop.
+  for (const side of [-1, 1]) {
+    const width = side < 0 ? 22.8 : 23.5;
+    const wing = plate(width, width, 14.3, 28.4);
+    const gallery = (side < 0 ? [0, 1, 4, 5] : [1, 2, 3, 4]).map(i => wing[i]);
+    const ridge = top - 3.92;
+    mass.block(gallery, { base: eaves, top: ridge, tone: lintel, roof: roofs[1] });
+    roofSheets(decks, gallery, ridge + 0.024, 2, 0.82);
+    around(mass, gallery, ({ w, point, band, panel }, i) => {
+      if (i === (side < 0 ? 1 : 3)) return;
+      brickFace(formwork, point(0), point(w), ridge, pale, eaves);
+      if (i !== 2) {
+        const vents = Math.floor(w / 3.3);
+        for (let j = 0; j < vents; j++) {
+          const x = (j + 0.5) * w / vents;
+          panel(x - 1.34, x + 1.34, eaves + 0.52, ridge - 0.46, slate, 0.05);
+          for (let y = eaves + 0.64; y < ridge - 0.62; y += 0.32) {
+            panel(x - 1.34, x + 1.34, y, y + 0.12, roofs[1], 0.078);
+          }
+        }
       }
-    }
-    band(0, w, eaves, eaves + 0.42, 0.08, bronze);
-    band(0, w, ridge - 0.23, ridge, 0.14, lintel);
-    band(-0.06, w + 0.06, ridge, ridge + 0.17, 0.26, cornice, -0.24);
-  });
-  for (const i of [2, 5]) {
+      band(-0.06, w + 0.06, ridge - 0.16, ridge + 0.08, 0.19, cornice, -0.24);
+    });
+
+    // Leave an open service well between the rooftop plant and the
+    // screen at each end. The wells step down towards the outer walls.
+    const i = side < 0 ? 5 : 2;
     const { point, length } = edgeFrame(wings[i], wings[(i + 1) % wings.length]);
-    screen([point(4, -2), point(length - 4, -2), point(length - 4, -6), point(4, -6)],
-      eaves, eaves + (i === 2 ? 1.62 : 1.36));
+    const box = (a, b, d, back) => [point(a, -d), point(b, -d), point(b, -back), point(a, -back)];
+    const bank = box(4.4, length - 4.4, 3.1, 8.4);
+    mass.block(bank, { base: eaves, top: eaves + 1.12, tone: slate });
+    for (const j of [0, 1, 2]) {
+      const t = 5.04 + j * (length - 9.44) / 3;
+      const unit = box(t, t + 3.28, 3.44, 7.82);
+      mass.block(unit, { base: eaves + 1.12, top: eaves + 1.85, tone: roofs[0], roof: slate });
+    }
+    const screen = box(3.98, length - 3.98, 2.42, 2.82);
+    mass.block(screen, { base: eaves, top: eaves + 1.54, tone: bronze, roof: cornice });
+    const outer = wall(mass, screen[0], screen[1]);
+    for (let y = eaves + 0.14; y < eaves + 1.48; y += 0.26) {
+      outer.panel(0, outer.w, y, y + 0.12, roofs[1], 0.056);
+    }
   }
 }
 

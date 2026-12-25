@@ -500,15 +500,22 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
   const south = round([[-66.82, -148.48], [-47.66, -152.21, 2.65],
     [...point(-1.75, 8.44), 2.9], [...point(length + 0.25, 8.44), 3.4],
     [18.28, -168.74, 2.6], [30.12, -171.7]]);
-  const west = round([[-71.02, -180.15], [-75.48, -160.32, 3.4], [-73.6, -148.24, 2.3], [-70.91, -148.16]]);
-  const east = round([[33.63, -172.64], [39.52, -174.13, 3.8], [40.71, -183.5, 2.2], [33.08, -200.55]]);
+  // Bring the lawn edges around the back of each parking rank.
+  // The inset by each ballroom door is a level path to the aisle.
+  // Give the first and last cars a full bay beyond the bend.
+  const west = round([[-66.85, -223.8], [-69.2, -217, 2.4], [-71.1, -204, 2.42],
+    [-71.02, -180.15, 2.4], [-75.48, -160.32, 3.4],
+    [-73.6, -148.24, 2.3], [-70.91, -148.16]]);
+  const east = round([[33.63, -172.64], [39.52, -174.13, 3.8], [40.71, -183.5, 2.2],
+    [33.08, -200.55, 3.2], [9, -226, 2.38], [4.22, -236.32]]);
   for (const run of [south, east, west]) {
     const stations = run.map(([x, z], i) => {
       const [u, v] = run[Math.max(0, i - 1)], [r, s] = run[Math.min(run.length - 1, i + 1)];
       const len = Math.hypot(r - u, s - v);
       return d => [x + (s - v) * d / len, z - (r - u) * d / len];
     });
-    kerbs.ribbon(run, 0.52, false);
+    // Keep the stone bed on the lawn side of the stall limits.
+    kerbs.ribbon(stations.map(f => f(0.14)), 0.28, false);
     sidewalkCurb(mass, stations, 0.24);
     borders.push({ stations, width: 0.24 });
   }
@@ -530,7 +537,15 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
       white.ribbon([at(4.4, side * 1.26), at(span - 1, side * 1.26)], 0.15, false);
     }
   }
-  turf.shape([...south, ...east, [9, -226], [-69.2, -217], [-71.1, -204], ...west]);
+  // Pave both shoulders up to the plinth and terminate the joints
+  // at the garden paths. Leave the flagstones free of crossing seams.
+  const hotel = building(407402442).ring;
+  walks.shape([hotel[8], [4.22, -236.32], [-10.2, -236.76], hotel[9]]);
+  walks.shape([hotel[11], hotel[12], [-66.85, -223.8], [-58.08, -223.68], left[3]]);
+  const westHead = [-58.08, -224.92], eastHead = [-9.66, -238.1];
+  gardenWalk(avenues, [[-67.68, -225.24], westHead], 2.48, 0, 1.12);
+  gardenWalk(avenues, [[4.2, -237.66], eastHead], 2.48, 0, 0.96);
+  turf.shape([...south, ...east, [-10.2, -236.76], [-19, -234.3], [-34.6, -222.94], [-49.3, -226.66], [-58.08, -223.68], ...west]);
 
   // On the far side of the tower the mapped loop has nineteen chords.
   // Carry a continuous arc through the drop-off, with a stone apron to
