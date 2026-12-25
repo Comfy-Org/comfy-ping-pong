@@ -354,7 +354,9 @@ const traditionalCornice = [[-10.65, 11.45], [-6.44, 11.45], [-6.44, 10.83],
 // The shoulders carry a metre of parapet above the projecting shelf.
 const pier19Cornice = [[-10.55,11.02],[-6.68,11.02],[-6.49,10.86],
   [0,13.42],[6.49,10.86],[6.68,11.02],[10.55,11.02]];
-const pier19Ring = 1.30;
+// Scale Rivera’s west elevation to the 9.32 m opening. The outer
+// archivolt spans about 12.4 m. Section depths are estimates.
+const pier19Ring = 1.54;
 
 // Sweep a closed moulding section along the elevation, including its underside
 // and end returns, so a pedestrian sees the projection when approaching obliquely.
@@ -379,6 +381,10 @@ export function mouldedArch(batch, wall, r, spring, rise, stone, bevel, reveal, 
     [.21, .16], [.73, .16], [.80, .22], [.90, .22], [.94, .12], [.94, -.01]];
   for(const row of section)row[0]*=breadth/.94;
   const finishes = [reveal, bevel, stone, reveal, stone, bevel, stone, bevel, reveal];
+  sweepArch(batch,wall,r,spring,rise,sill,section,finishes);
+}
+
+function sweepArch(batch,wall,r,spring,rise,sill,section,finishes){
   const foot = side => section.map(([offset, depth]) => wall.point(side * (r + offset), sill, depth));
   let previous = foot(1);
   function connect(next) {
@@ -393,6 +399,31 @@ export function mouldedArch(batch, wall, r, spring, rise, stone, bevel, reveal, 
       wall.point((r + offset) * Math.cos(a), spring + (rise + offset) * Math.sin(a), depth)));
   }
   connect(foot(-1));
+}
+
+// A broad recessed grey band lies between two pale projecting edges.
+// The outer edge returns to the spandrel before the paired pilasters.
+function pier19Portal(batch,w,m,r,spring,rise){
+  const pale=m.trim,grey=m.cast,shade=m.reveal;
+  const section=[[0,-.006],[0,.115],[.14,.235],[.31,.235],
+    [.36,.19],[.39,.12],[1.04,.12],[1.11,.23],[1.18,.31],
+    [1.37,.31],[1.43,.24],[pier19Ring,.24],[pier19Ring,-.012]];
+  sweepArch(batch,w,r,spring,rise,2.22,section,
+    [shade,grey,pale,grey,shade,grey,shade,pale,pale,grey,pale,shade]);
+
+  // Continuous granite foot, with a separate projecting pedestal beneath
+  // each pair of shafts. Keep the doorway and previous maximum projection.
+  for(const sign of [-1,1]){
+    for(const [a,b,step] of [[r,6.54,0],[6.54,10.55,.087]]){
+      const edge=sign>0 ? [[a,0],[b,0]] : [[-b,0],[-a,0]];
+      corniceMoulding(batch,w,edge,
+        [[.045,-.03],[.045,.35+step],[.82,.35+step],[.91,.29+step],
+          [.98,.29+step],[1.05,.37+step],[1.22,.37+step],[1.28,.28+step],
+          [1.69,.28+step],[1.75,.39+step],[1.91,.39+step],[1.97,.31+step],
+          [2.23,.31+step],[2.23,-.03]],
+        [shade,grey,pale,shade,shade,pale,grey,grey,shade,pale,pale,grey,pale,shade]);
+    }
+  }
 }
 
 function freightStucco(w, halfWidth, cornice) {
@@ -420,9 +451,9 @@ function freightStucco(w, halfWidth, cornice) {
   for (const edge of [cornice, [[-halfWidth, 7.78], [-10.55, 7.78]],
     [[10.55, 7.78], [halfWidth, 7.78]]]) {
     if(is19){
-      const drop=edge===cornice ? 1.35 : .89;
-      cast(edge,-.54,-drop,'#bcbeca');
-      cast(edge,-.44,-drop+.14,'#a1a5b0');
+      const drop=edge===cornice ? 1.65 : .94;
+      cast(edge,-.64,-drop,'#a4a6b4');
+      cast(edge,-.56,-drop+.09,'#9093a4');
     }else if(cornice===pier9Cornice){
       const scale=edge===cornice ? 1 : .67;
       cast(edge,-.73*scale,-1.52*scale,'#b7b7c0');
@@ -434,7 +465,9 @@ function freightStucco(w, halfWidth, cornice) {
   }
   for (const side of [-1, 1]) {
     if(is19){
-      cast([[side*6.56,2.04],[side*6.56,10.78]],-.25,-.44,'#c9cacf');
+      cast([[side*6.56,2.22],[side*6.56,10.78]],-.31,-.55,'rgba(45,48,66,.32)');
+      // Recess between the two shafts, with the neck casting across it.
+      cast([[side*8.55-.30,9.23],[side*8.55+.30,9.23]],0,-7.08,'rgba(36,39,53,.25)');
       // The lower sill and the end of each pilaster cast short bands
       // on the plaster. Keep the parking return clear of window shadows.
       if(side<0)cast([[-10.55,0],[-10.55,8.46]],-.77,-1.21,'rgba(35,37,53,.27)');
@@ -597,9 +630,12 @@ function screenedFreightEntry(batch,w,solid,r,gateDepth,number){
   const floor=solid('#383834'),shade=solid('#171c20'),light=solid('#e3ddc9');
   light.emissive.set('#c1b79e');light.emissiveIntensity=.58;
   const room=(a,b,lo,hi,back,front)=>w.box(shade,a,b,lo,hi,back,front);
-  w.box(floor,-r-.05,r+.05,.01,.052,depth-.04,.02);
+  w.box(floor,-r-.05,r+.05,.01,number===19 ? .028 : .052,depth-.04,.02);
   w.box(floor,-7.8,7.8,.01,.057,-35,depth);
-  w.box(solid(number===19 ? '#05060a' : '#101317'),-7.8,7.8,.05,8.2,-35.1,-35);
+  // The distant end receives almost no direct light through the arch.
+  const endWall=number===19 ? new THREE.MeshBasicMaterial({color:'#07090d',side:THREE.DoubleSide})
+    : solid('#101317');
+  w.box(endWall,-7.8,7.8,.05,8.2,-35.1,-35);
   for(const side of [-1,1]){
     const x=side*6.96;
     room(x-.12,x+.12,.06,7.8,-35,depth-.12);
@@ -838,6 +874,11 @@ function pier19Base(batch,w,m,plaster,a,b){
 
 function pier19Sash(batch,w,m,glass,iron,bronze,x,width,sill,head,door,recess){
   const a=x-width/2,b=x+width/2,d=-recess+.04;
+  // The sash sits within a second, lighter rebate visible from across
+  // the tracks. Turn the head down over both bevelled jambs.
+  for(const u of [a-.10,b+.10])w.box(m.cast,u-.054,u+.054,sill,head+.13,-.04,.043);
+  w.box(m.cast,a-.154,b+.154,head+.13,head+.24,-.03,.063);
+  w.box(m.reveal,a-.10,b+.10,head+.08,head+.13,-.07,.035);
   const bottom=door ? 2.34 : sill+.08;
   const left=a+.06,right=b-.06;
   w.box(iron,a-.10,b+.10,sill-.055,head+.09,-recess,d);
@@ -860,7 +901,7 @@ function pier19Sash(batch,w,m,glass,iron,bronze,x,width,sill,head,door,recess){
   const meeting=4.36;
   for(const [lo,hi,rows] of [[bottom,meeting-.07,door?4:5],[meeting+.07,head-.06,2]]){
     glass.addPanel(w,[left,right],[lo,hi],{columns:[0,5],rows:[0,rows],
-      depth:d+.01,filter:lo<meeting ? [.77,.72,.66] : [.30,.28,.26]});
+      depth:d+.01,filter:lo<meeting ? [.48,.44,.41] : [.26,.24,.23]});
     for(let i=1;i<5;i++){
       const u=left+(right-left)*i/5;
       w.box(iron,u-.014,u+.014,lo,hi,d+.012,d+.046);
@@ -942,8 +983,22 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     m.reveal.color.set('#8d8d90');
   }
   if(number===19){
-    m.stucco.color.set('#cacbd0');
-    m.trim.color.set('#e9e8e5');
+    m.stucco.color.set('#c0c3ce');
+    const grain=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
+    grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+    grain.repeat.set(.27,.31);
+    grain.colorSpace=THREE.SRGBColorSpace;
+    grain.anisotropy=8;
+    m.trim.map=grain;
+    m.trim.userData.wallTiling=true;
+    // A skewed projection keeps grain on the perpendicular returns too.
+    m.trim.userData.wallBasis=[w.tx-.73*w.tz,w.tz+.73*w.tx];
+    m.trim.color.set('#e3edff');
+    m.trim.emissiveIntensity=.145;
+    m.reveal.color.set('#9195a0');
+    m.cast=m.trim.clone();
+    m.cast.color.set('#c0c6d2');
+    m.cast.emissiveIntensity=.09;
   }
   const iron=solid(number===19 ? '#292c2e' : '#3c4647',.38),bronze=solid('#463f36');
   const glass=new CurtainWallGlazing(buildings.filter(b=>!b.part && b.p.length).filter(b=>{
@@ -1018,10 +1073,12 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     : undefined);
   archedBay(batch,w,{...m,reveal:lining},0,r,rise,spring,shoulder,4.59,0);
   // Three concentric mouldings share a smooth, recessed barrel vault.
-  const archStone=steppedRoof ? solid('#f1f1ee') : m.trim;
-  const archRecess=number===19 ? solid('#797d88') : m.reveal;
-  mouldedArch(batch,w,r,spring,rise,archStone,solid('#b7bbc3'),archRecess,2.04,
-    number===19 ? pier19Ring : number===9 ? 1.22 : .94);
+  if(number===19)pier19Portal(batch,w,m,r,spring,rise);
+  else{
+    const archStone=steppedRoof ? solid('#f1f1ee') : m.trim;
+    mouldedArch(batch,w,r,spring,rise,archStone,solid('#b7bbc3'),m.reveal,2.04,
+      number===9 ? 1.22 : .94);
+  }
   for(const side of [-1,1]){
     const interval=(a,b)=>[Math.min(side*a,side*b),Math.max(side*a,side*b)];
     if(steppedRoof)w.box(m.stucco,...interval(r,10.55),.045,8.46,-10.55,-4.59);
@@ -1051,16 +1108,14 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     else if(steppedRoof)freightEave(batch,wing,m,m.stucco,...interval(10.5,halfWidth));
     else for(const [lo,hi,d] of [[7.64,7.83,.25],[7.83,8.12,.36],[8.55,8.77,.23]])
       wingFace.box(m.trim,...interval(10.5,halfWidth+.15),lo,hi,-.14,d);
-    for(const [a,b,lo,hi,d] of [[r,10.55,.12,.56,.25],[r,10.55,.65,.89,.20],
+    if(number!==19)for(const [a,b,lo,hi,d] of [[r,10.55,.12,.56,.25],[r,10.55,.65,.89,.20],
       [r,10.55,1.35,1.5,.21]])w.box(m.trim,...interval(a,b),lo,hi,-.14,d);
     if(number===9){
       pierNineShoulder(batch,w,wingFace,m,interval,halfWidth);
     }else if(number===19){
       // Eleven short courses flank a continuous central fillet. The
       // necking above them lines up with the crown of the clear opening.
-      // Bed the first course behind the pedestal lip. The regular
-      // 65 cm pitch preserves the existing joint just below the spring.
-      const shaftBase=1.97,shaftTop=shaftBase+11*.65;
+      const shaftBase=2.23,shaftTop=9.12;
       w.box(m.stucco,...interval(6.56,10.54),shaftBase,shaftTop,-.015,.195);
       for(const [near,far] of [[6.60,8.28],[8.82,10.50]]){
         rusticatedPier(batch,w,m,...interval(near,far),shaftBase,shaftTop,11,.28);
@@ -1083,8 +1138,8 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     }
     // Rusticated bases stop at the side door. The plinth steps out below each pier.
     for(const [a,b] of [[r+.03,10.5],[10.56,11.67],[13.77,halfWidth]]){
-      if(number===19 && a>10.55){
-        pier19Base(batch,wing,m,m.stucco,...interval(a,b));
+      if(number===19){
+        if(a>10.55)pier19Base(batch,wing,m,m.stucco,...interval(a,b));
         continue;
       }
       if(number===9 && a>10.55){
@@ -1133,8 +1188,8 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   // The Port front view has a shallow rake nearly parallel to the
   // projecting cornice, with a short raised block at the flagstaff.
   const crest=number===19
-    ? [[-10.55,12.12],[-6.65,12.12],[-6.48,11.72],[-1.02,14.02],[-.98,14.58],
-      [.98,14.58],[1.02,14.02],[6.48,11.72],[6.65,12.12],[10.55,12.12]]
+    ? [[-10.55,12.38],[-6.65,12.38],[-6.62,11.97],[-1.02,14.09],[-.98,14.58],
+      [.98,14.58],[1.02,14.09],[6.62,11.97],[6.65,12.38],[10.55,12.38]]
     : number===9
     ? [[-10.55,12.37],[-6.65,12.37],[-6.62,12.18],[-1.08,14.22],[-1.06,14.96],
       [1.06,14.96],[1.08,14.22],[6.62,12.18],[6.65,12.37],[10.55,12.37]]
@@ -1201,7 +1256,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   if(number===19)w.box(m.trim,-.84,.84,10.96,11.19,.10,.96);
   else w.box(m.trim, -.75, .75, 10.96, 11.12, .10, .79);
 
-  for (const side of [-1, 1]) {
+  if(number!==19)for (const side of [-1, 1]) {
     const edge = [side * (r + .08), side * 10.58].sort((a,b) => a-b);
     for (const [lo, hi, depth, mat] of [[.82, .96, .40, m.reveal], [.96, 1.10, .46, m.trim],
       [1.10, 1.81, .32, m.stucco], [1.81, 1.92, .37, m.reveal], [1.92, 2.08, .48, m.trim]]) {

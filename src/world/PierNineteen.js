@@ -8,7 +8,7 @@ import {promenadePaving} from './PromenadePaving.js';
 import { quayCurbSection } from './PierSeventeen.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { promenadeLanterns } from './EmbarcaderoLamps.js';
-import { buildFreightBulkhead, streetLamp, vaultLining } from './PierBulkhead.js';
+import { buildFreightBulkhead, streetLamp } from './PierBulkhead.js';
 import { beam, turned, pierGuardrail, bikeHoop } from './WaterfrontFixtures.js';
 import { StreetReflections } from './StreetReflections.js';
 import { buildPier19Shed, pier19LinkEdge } from './PierTransitSheds.js';
@@ -100,6 +100,48 @@ function freightShed(batch,wall,m,solid,roads){
   }
 }
 
+// Outside the shadow camera, carry the shade of the arch across the
+// scored pavement. Depth is measured into the bay from the survey line.
+// The two stepped bases project farther than the recessed window walls.
+function frontageShade(batch,top){
+  const width=1024,height=128,reach=2.65;
+  const pixels=new Uint8Array(width*height*4);
+  const smooth=THREE.MathUtils.smoothstep;
+  for(let i=0;i<width;i++){
+    const x=Math.abs(2*(i+.5)/width-1)*halfWidth;
+    const wing=Math.max(0,10.55-x);
+    const jamb=Math.max(0,4.66-x);
+    const end=Math.max(0,6.54-x,x-10.55);
+    for(let j=0;j<height;j++){
+      const d=(gateDepth+reach)*(j+.5)/height-reach;
+      const contact=Math.min(
+        Math.hypot(jamb,Math.max(0,x-6.54),Math.max(0,-.35-d)),
+        Math.hypot(end,Math.max(0,-.437-d)),
+        Math.hypot(wing,Math.max(0,wingSetback-.11-d)));
+      const vault=(.65*smooth(d,-1.85,1.5)+.19*smooth(d,.5,gateDepth))*
+        (1-smooth(x,4.5,5.25));
+      const shade=1-(1-vault)*(1-.68*Math.exp(-contact*10))*(1-.38*Math.exp(-contact*2));
+      pixels[(j*width+i)*4+3]=Math.round(255*shade*(1-smooth(x,halfWidth-.11,halfWidth)));
+    }
+  }
+  const map=new THREE.DataTexture(pixels,width,height);
+  map.magFilter=THREE.LinearFilter;
+  map.minFilter=THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps=true;
+  map.needsUpdate=true;
+  const shade=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,
+    side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  shade.forceSinglePass=true;
+  const corner=(u,d)=>{
+    const [x,z]=xy([u,faceAt(u)+d]);
+    return [x,top+.003,z];
+  };
+  const a=center-halfWidth,b=center+halfWidth;
+  batch.surfaceUVs??=new Map();
+  batch.surfaceUVs.set(shade,[0,0,1,0,1,1,0,0,1,1,0,1]);
+  batch.quad(shade,corner(a,-reach),corner(b,-reach),corner(b,gateDepth),corner(a,gateDepth));
+}
+
 // The arch and parking entrance interrupt the cycle stripe. Use those
 // breaks for the crossing widths. Flare and run are estimated from the
 // south approach. The curb falls inside the sidewalk, clear of the lane.
@@ -112,7 +154,7 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
   };
   const paving=promenadePaving(concrete,wall(xy(foot(north)),xy(foot(south))));
   const crossing=paving.walk.clone();
-  crossing.color.set('#d1ccc4');
+  crossing.color.set('#e5e2de');
   for(const side of [-1,1]){
     const a=center+side*10.55,b=center+side*halfWidth;
     fill(crossing,[[a,faceAt(a)],[b,faceAt(b)],[b,faceAt(b)+wingSetback+.48],
@@ -182,22 +224,24 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
   // from the narrower curb cut to the full opening, then darkens inside.
   const [entry,near,far,exit]=ramp(arch);
   const [end,begin,corner,left,innerLeft,innerRight,right,...lot]=frontage;
-  fill(paving.walk,[begin,entry,near,left,corner],top);
+  // Estimate a short splay behind the curb cut. The long joints at the
+  // gate stay parallel to the jambs rather than radiating across the walk.
+  const flareEnd=([u])=>[u,curb(u)+run+2.7];
+  const flareLeft=flareEnd(left),flareRight=flareEnd(right);
+  fill(paving.walk,[begin,entry,near,flareLeft,left,corner],top);
   // The second driveway fans out to the two tangents of the parking
   // edge. Keep the public walk flush through both concrete pours.
   const [start,a,b,finish]=ramp(parking);
   const [corner19,knee,corner17]=lot;
   const atLot=(u,p,q)=>[u,p[1]+(u-p[0])*(q[1]-p[1])/(q[0]-p[0])];
   const first=atLot(-721.2,corner19,knee),last=atLot(-713.1,knee,corner17);
-  fill(paving.walk,[far,exit,start,a,first,corner19,right],top);
+  fill(paving.walk,[far,exit,start,a,first,corner19,right,flareRight],top);
   fill(crossing,[a,b,last,knee,first],top);
   fill(paving.walk,[b,finish,end,corner17,last],top);
-  fill(crossing,[near,far,right,left],top);
-  // The same depth axis as the barrel vault carries shade across the
-  // drive to the gate. Keep it on the walk surface, with no overlay.
-  const threshold=vaultLining(wall(xy(left),xy(right)),gateDepth,
-    [[0,'#79756e'],[.21,'#5f5c57'],[.68,'#383735'],[1,'#252528']]);
-  fill(threshold,[left,right,innerRight,innerLeft],top);
+  fill(crossing,[near,far,flareRight,flareLeft],top);
+  fill(crossing,[flareLeft,flareRight,right,left],top);
+  fill(crossing,[left,right,innerRight,innerLeft],top);
+  frontageShade(batch,top);
 }
 
 export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project){
