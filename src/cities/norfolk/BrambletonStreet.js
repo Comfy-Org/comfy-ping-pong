@@ -120,32 +120,56 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   // the approach and the entire concrete apron flush for pedestrians.
   const shift = 1.06, end = length - 7.4, taperWidth = 0.22;
   const run = 2.65, nose = end - run;
-  asphalt.ribbon(points.slice(0, -1), road.width);
+  asphalt.ribbon(points.slice(0, -1), road.width, false);
   // Ease the loading lane away from the through walk and flare the
   // podium side into the junction. Keep both ends flush at the walks.
   const west = road.id === westDrive;
   const start = west ? 4 : 6;
   // Ease both gutters towards the unloading apron, leaving a
   // continuous brick margin along the wall and the through walk.
-  const stations = [...Array.from({ length: 11 }, (_, i) => i),
+  const stations = [0, 0.25, 0.5, 0.75, ...Array.from({ length: 10 }, (_, i) => i + 1),
     ...Array.from({ length: 11 }, (_, i) => 10 + (nose - 20) * (i + 1) / 12),
     ...Array.from({ length: 9 }, (_, i) => nose - 10 + 1.25 * i), end];
-  const edge = (t, side, lip = 0) => {
+  const offset = (t, side, lip = 0) => {
     const f = Math.min(t / 10, 1);
-    const flare = side > 0 ? 1.56 * Math.max(0, 1 - t / start) ** 2 : 0;
+    const flare = side > 0 ? 1.56 * Math.max(0, 1 - t / start) ** 3 : 0;
     const u = Math.min(1, Math.max(0, 1 - (nose - t) / 10));
     const taper = taperWidth * u * u * (3 - 2 * u);
     // Widen the lay-by against the podium, holding both tangents
     // at the crossing and the final approach to the oval apron.
     const bay = t > 10 && t < nose - 10 ? Math.sin(Math.PI * (t - 10) / (nose - 20)) ** 2 : 0;
-    return at(t, shift * f * f * (3 - 2 * f) + side * (half + lip - taper) + flare +
-      (side > 0 ? 0.4 : 0.12) * bay);
+    return shift * f * f * (3 - 2 * f) + side * (half + lip - taper) + flare +
+      (side > 0 ? 0.4 : 0.12) * bay;
   };
-  // Taper the asphalt inside the kerbs, exposing the concrete
-  // drainage channel as the drive leaves the sidewalk crossing.
+  const edge = (t, side, lip) => at(t, offset(t, side, lip));
+
+  // A flush concrete fan bridges each diagonal walk and the drive.
+  // Skew the sill towards the street on the podium side so the
+  // outside corner of the walk clears the asphalt. Both files of
+  // flags follow the same section as the dropped granite edges.
+  // The through walk bends in successive chords. Fit the outside
+  // corners of the slabs to its brick border in drive coordinates.
+  const walkEdge = west
+    ? [[0.82, 0.88], [2.12, 0.01], [3.7, -0.68]]
+    : [[0.89, 0.81], [2.42, -0.42], [4.3, -1.31], [5.7, -1.52]];
+  // Continue the concrete under the clipped corner between the
+  // first flag and the return, leaving the brick edging on top.
+  walks.shape([at(-0.6, 1.66), at(...walkEdge[0]), edge(0, 1)]);
+  const mouth = (t, d) => {
+    const across = 0.5 - sign * d / road.width;
+    const u = Math.min(1, t / (start - 0.3)) * (walkEdge.length - 1);
+    const i = Math.min(Math.floor(u), walkEdge.length - 2);
+    const [a, b] = walkEdge[i], [c, e] = walkEdge[i + 1];
+    const outside = a + (c - a) * (u - i) + Math.max(0, t - start + 0.3);
+    const lo = b + (e - b) * (u - i);
+    const inside = t * 0.58;
+    return at(outside + across * (inside - outside), lo + across * (offset(inside, 1) - lo));
+  };
+  landings.push({ at: mouth, length: start, width: road.width });
+  // The concrete channel runs from the sill to the oval landing.
   const gutter = 0.24;
   const bank = side => stations.filter(t => t < nose).map(t =>
-    edge(t, side, -gutter * Math.min(1, Math.max(0, (t - 6) / 5))));
+    edge(t, side, -gutter * Math.min(1, t / (start * 0.58))));
   // Join both gutters tangentially with a single elliptical paving
   // joint. Use the same curve for the lip and the inset apron.
   const joint = inset => Array.from({ length: 17 }, (_, i) => {

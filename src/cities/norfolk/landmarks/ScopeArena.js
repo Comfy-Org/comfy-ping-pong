@@ -12,7 +12,7 @@ const BUTTRESSES = 24;
 // the mapped gallery radius and the existing plaza datum.
 const RIM_Y = 14.94;
 const FOOT_R = 67;
-const SOFFIT = 13.52;
+const SOFFIT = 13.75;
 
 /** The middle of a ring of points, and how far out they are. */
 function circle(ring) {

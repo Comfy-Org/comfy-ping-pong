@@ -36,8 +36,8 @@ function blade(side, radius, bearing, slope) {
   // The front reads as a broad wedge, with a narrow facet catching
   // the plaza light before it rolls into the shadow of the roof.
   const stations = [[0, -0.95, 0, 0.71], [0.044, -0.92, 0.045, 0.94],
-    [0.24, -0.72, 0.21, 1.1], [0.51, -0.48, 0.29, 1.15],
-    [0.76, -0.12, 0.22, 1.12], [0.91, 0.29, 0.116, 1.02],
+    [0.24, -0.65, 0.26, 1.1], [0.51, -0.3, 0.35, 1.15],
+    [0.76, 0.09, 0.26, 1.12], [0.91, 0.43, 0.116, 1.02],
     [0.971, 0.63, 0.023, 0.86], [1, 0.88, 0, 0.52]];
   const loops = stations.map(args => section(...args));
   // Share normals along each ruled face, keeping a sharp crease where
@@ -71,8 +71,8 @@ function blade(side, radius, bearing, slope) {
 }
 
 // One half in plan, from the gallery out to the plaza.
-const foot = [[0.57, -3.48], [1.24, -2.89], [1.24, -1.03],
-  [1.08, -0.82], [0.55, -0.57], [0.32, 1.54], [0.24, 1.61]];
+const foot = [[0.66, -3.42], [1.18, -2.92], [1.24, -1.06],
+  [1.2, -0.64], [1.04, -0.22], [0.63, 1.31], [0.47, 1.55]];
 const mirror = half => [...half, ...half.slice().reverse().map(([x, ...rest]) => [-x, ...rest])];
 const pad = mirror(foot);
 
@@ -98,17 +98,16 @@ function shoe(pin) {
       for (const t of [low, high, high, low, high, low]) colors.push(t, t, t);
     }
   }
-  // Carry the narrow central buttress all the way to the toe.
-  // The side wings stop short, leaving a long diagonal arris on
-  // each side of the ramp instead of one pyramidal base.
-  const sole = level(0.075, 1), shoulder = level(0.27, 1);
-  const knee = mirror([[0.53, 1.23, -2.91], [0.91, 1.28, -2.59],
-    [0.92, 1.38, -1.27], [0.81, 1.44, -1.13], [0.51, 1.52, -0.96],
-    [0.41, 1.46, 0.13], [0.32, 1.49, 0.19]]);
+  // A broad, dark plinth carries the sloping concrete cheek. Run
+  // the toe back in one plane and pinch the sides into the bearing.
+  const sole = level(0.055, 1), shoulder = level(0.46, 1);
+  const knee = mirror([[0.59, 1.09, -2.89], [0.94, 1.12, -2.58],
+    [0.98, 1.18, -1.3], [0.92, 1.23, -1.08], [0.77, 1.27, -0.9],
+    [0.56, 1.3, 0.33], [0.48, 1.3, 0.48]]);
   course(level(0, 0.96), sole, 0.21, 0.38);
-  course(sole, shoulder, 0.51, 0.75);
-  course(shoulder, knee, 0.89, 1);
-  course(knee, neck, 1, 0.78);
+  course(sole, shoulder, 0.34, 0.49);
+  course(shoulder, knee, 0.95, 1);
+  course(knee, neck, 1, 0.83);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -120,13 +119,13 @@ function shoe(pin) {
 export function buttress(radius, seat, soffit, step) {
   // The pin sits above the splayed knee. Offset the upper plate
   // along the joint normal, keeping the toe on its original pad.
-  const heel = [2.56, 1.08, 1.26, 0, -1.42, 0.78, 0.055];
-  const neck = [2.62, 1.08, 1.26, 0, -1.47, 0.78, 0.055];
+  const heel = [2.31, 1.18, 1.26, 0, -1.42, 0.64, 0.055];
+  const neck = [2.365, 1.18, 1.26, 0, -1.47, 0.64, 0.055];
   const stone = [shoe(heel)];
   const joints = [casting([heel, neck], 0.055)];
   // Reuse the pin and head dimensions in the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.52, inner: seat, outer: radius + neck[4],
-    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4), halfWidth: 1.71, waist: 0.34, step };
+    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4), halfWidth: 1.45, waist: 0.2, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -140,8 +139,8 @@ export function rimPanel(radius, soffit, rim, span) {
   // A deep bearing beam under the V turns into a thin, upswept
   // cantilever. Keep the drip behind the leading edge of the flare.
   const outline = [[0.24, 0], [2.1, 0], [2.32, 0.045], [2.46, 0.16],
-    [2.46, 0.26], [2.41, 0.28], [2.41, 0.35], [2.61, 0.35],
-    [2.76, 0.44], [3.52, h - 0.16], [3.67, h - 0.07],
+    [2.46, 0.26], [2.41, 0.28], [2.41, 0.35], [2.68, 0.35],
+    [2.86, 0.41], [3.56, h - 0.14], [3.67, h - 0.07],
     [3.67, h + 0.018], [3.44, h + 0.018], [3.09, h - 0.38], [0.24, 0.65]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (radius + 2.1) * span - 0.051;
@@ -167,8 +166,7 @@ export function rimPanel(radius, soffit, rim, span) {
 // A flush perimeter of sawn stone under each shoe. The shadow caulk
 // follows the clipped corners and meets the brick at plaza level.
 export function padStone({ apron, joints }, x, z, turn, shadows) {
-  // Follow the notched toe and leave the paving visible beside it.
-  // The first transparent contour skips the concave centre of the pad.
+  // Keep the contact shade tight to the splayed toe.
   const edge = d => pad.map(([u, v]) =>
     [u + Math.sign(u) * d, v + 0.95 + (v + 0.95) * d / 2]);
   shadows.patch(x, 0, z, turn, [[edge(-0.1), 0], [edge(-0.035), 0.81],
