@@ -9,11 +9,13 @@ const stiles=[-4.52,-2.33,-.97,0,.97,2.33,4.52];
 const rails=[.26,2.46,3.89,5.16];
 const casting={width:.16,halfLength:.37,center:-.20};
 const firstClip=.84,clipPitch=1.18;
+const guide=-.26, shutterBottom=5.30, hoodBack=guide-.49;
+const ribPitch=(hoodBack-gate)/4, soffit=5.56;
 const shoeHalfWidth=x=>x===0 ? .14 : .074;
 
 // The waterfront sits outside the dynamic shadow camera. One local mask
 // shades the original paving and its joints without changing foot height.
-function gateShade(batch,w,r){
+function gateShade(batch,w,r,spring,rise){
   const width=512,height=256,reach=1.25;
   const pixels=new Uint8Array(width*height*2*4);
   const clipY=firstClip+.0415;
@@ -33,6 +35,9 @@ function gateShade(batch,w,r){
       let transmission=1-.76*(1-light)*(1-THREE.MathUtils.smoothstep(-edge,0,.4));
       transmission*=1-.6*Math.exp(-jamb*5.5);
       transmission*=1-.86*Math.exp(-foot*17)-.12*Math.exp(-foot*3.4);
+      // Diffuse shade inside the raised shutter, feathered across the apron.
+      transmission*=1-.32*THREE.MathUtils.smoothstep(edge,-.14,.1)*
+        (1-THREE.MathUtils.smoothstep(d,guide-.86,guide+.58));
       if(sill<.95){
         const corner=Math.hypot(Math.max(0,edge-.14),Math.max(0,sill-.2));
         transmission*=1-.77*Math.exp(-corner*6);
@@ -51,22 +56,26 @@ function gateShade(batch,w,r){
   }
   // The second half of the same mask wraps onto both jambs. Use local
   // depth and height so the shadow stays behind each clip and casting.
-  const wallHeight=5;
+  const wallHeight=soffit+.035;
   for(let j=0;j<height;j++){
     const y=floor+(wallHeight-floor)*(j+.5)/height;
     const nearest=clipY+clipPitch*THREE.MathUtils.clamp(Math.round((y-clipY)/clipPitch),0,3);
-    const fade=1-THREE.MathUtils.smoothstep(y,4.83,wallHeight);
+    const head=THREE.MathUtils.smoothstep(y,3.9,shutterBottom);
+    const fade=1-THREE.MathUtils.smoothstep(y,soffit,wallHeight);
     const spread=casting.halfLength-.21*THREE.MathUtils.smoothstep(y,.1,.33);
     for(let i=0;i<width;i++){
       const d=gate*(1-(i+.5)/width);
       const foot=Math.hypot(Math.max(0,y-.57),Math.max(0,Math.abs(d-casting.center)-spread));
-      const post=Math.max(0,Math.abs(d+.255)-.075);
+      const post=Math.max(0,Math.abs(d-guide)-.075);
       const clip=Math.hypot(Math.max(0,Math.abs(d+.27)-.14),
         Math.max(0,Math.abs(y-nearest)-.042));
       const base=.64*Math.exp(-(y-floor)*8)+.38*Math.exp(-(d-gate)*6);
       const hardware=.76*Math.exp(-foot*13)+.46*Math.exp(-post*21)+.49*Math.exp(-clip*22);
+      const rib=hoodBack-ribPitch*Math.max(0,Math.round((hoodBack-d)/ribPitch));
+      const web=Math.hypot(Math.max(0,Math.abs(d-rib)-.086),Math.max(0,shutterBottom-y));
+      const hood=head*(.51*Math.exp(-Math.max(0,d-guide-.08)*7)+.36*Math.exp(-web*10));
       // Meet the clear pavement edge at the atlas seam, even in smaller mip levels.
-      pixels[4*((2*height-1-j)*width+i)+3]=Math.round(255*fade*Math.min(.9,base+hardware));
+      pixels[4*((2*height-1-j)*width+i)+3]=Math.round(255*fade*Math.min(.9,base+hardware+hood));
     }
   }
   const map=new THREE.DataTexture(pixels,width,height*2);
@@ -86,8 +95,22 @@ function gateShade(batch,w,r){
   const p=(x,d)=>w.point(x,floor+.006,d);
   quad(p(-r-.45,gate),p(-r-.45,reach),p(r+.45,reach),p(r+.45,gate),0,.5-.25/height);
   for(const side of [-1,1]){
-    const jamb=(d,y)=>w.point(side*(r-.021),y,d);
-    quad(jamb(gate,floor),jamb(gate,wallHeight),jamb(-.009,wallHeight),jamb(-.009,floor),1,.5+.25/height);
+    // Follow the first two facets of archedBay above the straight jamb.
+    const v=y=>1-(y-floor)/(wallHeight-floor)*(.5-.25/height);
+    const strip=(x,y,a,b)=>{
+      const at=(u,h,d)=>w.point(side*u,h,d);
+      quad(at(x,y,gate),at(a,b,gate),at(a,b,-.009),at(x,y,-.009),v(y),v(b));
+    };
+    strip(r-.021,floor,r-.021,spring);
+    const angle=Math.PI/24;
+    let x=r-.021,y=spring;
+    for(let i=1;i<=2;i++){
+      const h=spring+rise*Math.sin(i*angle),end=Math.min(h,wallHeight);
+      const next=THREE.MathUtils.lerp(x,r*Math.cos(i*angle)-.003,(end-y)/(h-y));
+      strip(x,y,next,end);
+      x=next;
+      y=end;
+    }
   }
 }
 
@@ -239,49 +262,73 @@ function guideBolt(batch,w,side,r,y,d,iron,edge){
   }
 }
 
+// The door rolls up just inside the arch, in the same plane as the
+// guides. The recessed glass is a separate closure at the back of the bay.
+function raisedShutter(batch,w,r,spring,rise,steel,iron,edge,rubber,slat){
+  // Extend the folded edges slightly into the faceted vault lining.
+  const spanAt=y=>r*Math.sqrt(Math.max(0,1-((y-spring)/rise)**2))+.012;
+  const fold=(mat,y,d,h,t)=>{
+    const a=spanAt(y),b=spanAt(h);
+    batch.quad(mat,w.point(-a,y,guide+d),w.point(a,y,guide+d),
+      w.point(b,h,guide+t),w.point(-b,h,guide+t));
+  };
+  const crown=spring+rise,back=hoodBack-guide;
+  // Inset upper courses, with a rolled lip and a dark seam between slats.
+  for(let y=6.48;y<crown;y+=.092){
+    const h=Math.min(y+.092,crown);
+    fold(steel,y,-.18,h,-.18);
+    if(h-y<.08)break;
+    fold(steel,y,-.12,y+.022,-.111);
+    fold(iron,y+.022,-.111,y+.08,-.12);
+  }
+  // A curved stop closes the cut ends of the slats against the plaster.
+  const stop=(t,inset)=>w.point((r-inset)*Math.cos(t),spring+(rise-inset)*Math.sin(t),guide-.094);
+  for(let i=3;i<21;i++){
+    const a=i*Math.PI/24,b=(i+1)*Math.PI/24;
+    batch.quad(steel,stop(a,-.01),stop(b,-.01),stop(b,.083),stop(a,.083));
+  }
+  // A boxed roll with a projecting cap and recessed bottom channel.
+  fold(steel,shutterBottom,-.10,6.48,-.10);
+  fold(steel,shutterBottom+.008,back,6.48,back);
+  fold(iron,6.48,back,6.48,.13);
+  fold(rubber,shutterBottom+.008,back,shutterBottom+.008,-.10);
+  for(let i=0;i<7;i++){
+    const y=5.5+i*.088;
+    fold(iron,y,.026,y+.065,.01);
+    fold(slat,y+.065,.01,y+.08,.027);
+  }
+  const section=[[6.48,.13],[6.45,.15],[6.42,.15],[6.41,.10],
+    [6.16,.10],[6.12,.06],[6.12,-.10]];
+  for(let i=1;i<section.length;i++){
+    fold(i===2?edge:slat,...section[i-1],...section[i]);
+  }
+  const bottom=shutterBottom;
+  w.box(steel,-.13,.13,6.37,6.49,guide+.10,guide+.17);
+  // Double hems catch light from below. The rubber blade sits between them.
+  const span=spanAt(5.42);
+  w.box(iron,-span,span,bottom,5.49,guide-.13,guide+.059);
+  w.box(edge,-span,span,5.47,5.49,guide+.059,guide+.071);
+  w.box(rubber,-span,span,bottom-.056,bottom,guide-.051,guide+.007);
+  for(const d of [-.13,.022]){
+    w.box(slat,-span,span,bottom-.028,bottom,guide+d,guide+d+.037);
+  }
+  // Carry the dark soffit back to the transom. Repeated flanged ribs
+  // remain visible behind the bottom rail from the public walk.
+  w.box(iron,-r,r,soffit,soffit+.05,gate,hoodBack);
+  for(let i=0;i<5;i++){
+    const d=hoodBack-i*ribPitch;
+    w.box(steel,-r,r,bottom+.04,soffit,d-.032,d+.032);
+    w.box(iron,-r,r,bottom,bottom+.04,d-.086,d+.086);
+  }
+}
+
 export function buildPierNineGate(batch,w,solid,glass,r,spring,rise){
   const steel=solid('#20272a',.52),iron=solid('#333a3d',.56);
   const edge=solid('#818989',.44),rubber=solid('#171b1e',.86);
   const slat=solid('#44484e',.65);
-  gateShade(batch,w,r);
-
-  // Folded shutter courses run into the vault. Each lip narrows with
-  // the arch, and the bottom channel projects ahead of the dark transom.
-  w.panel(steel,-r,r,5.16,9.48,gate-.02);
-  for(let y=6.48;y<spring+rise-.08;y+=.092){
-    const span=r*Math.sqrt(1-((y+.08-spring)/rise)**2);
-    w.panel(iron,-span,span,y,y+.078,gate+.04);
-    batch.quad(steel,w.point(-span,y,gate+.04),w.point(span,y,gate+.04),
-      w.point(span,y+.022,gate+.074),w.point(-span,y+.022,gate+.074));
-  }
-  w.box(steel,-r,r,5.37,6.48,gate-.02,gate+.28);
-  // Fold the projecting rail back under the raised shutter. Clip the
-  // ends to the curve of the lining so the folds die into both jambs.
-  const spanAt=height=>r*Math.sqrt(1-((height-spring)/rise)**2)+.01;
-  // The raised shutter continues down the face of the head box.
-  // Keep the rolled seams inside the arch on the outermost courses.
-  for(let i=0;i<7;i++){
-    const y=5.5+i*.088,a=spanAt(y),b=spanAt(y+.08);
-    const fold=(mat,h,d,k,t)=>batch.quad(mat,w.point(-a,h,gate+d),w.point(a,h,gate+d),
-      w.point(b,k,gate+t),w.point(-b,k,gate+t));
-    fold(iron,y,.303,y+.065,.287);
-    fold(slat,y+.065,.287,y+.08,.304);
-  }
-  const section=[[6.49,.28],[6.46,.38],[6.43,.38],[6.42,.35],
-    [6.16,.35],[6.12,.31],[6.12,.28]];
-  for(let i=1;i<section.length;i++){
-    const [h,d]=section[i-1],[y,t]=section[i];
-    const top=spanAt(h),bottom=spanAt(y);
-    batch.quad(i===2?edge:slat,w.point(-top,h,gate+d),w.point(top,h,gate+d),
-      w.point(bottom,y,gate+t),w.point(-bottom,y,gate+t));
-  }
-  w.box(iron,-r,r,5.37,5.49,gate+.25,gate+.34);
-  w.box(edge,-r,r,5.47,5.49,gate+.34,gate+.355);
-  w.box(rubber,-r,r,5.29,5.38,gate+.23,gate+.31);
-  // The underside is visible from directly beneath the beam.
-  w.box(iron,-r,r,5.285,5.33,gate+.052,gate+.224);
-  w.box(steel,-r,r,5.32,5.38,gate+.018,gate+.064);
-  w.box(steel,-.13,.13,6.37,6.49,gate+.35,gate+.4);
+  gateShade(batch,w,r,spring,rise);
+  raisedShutter(batch,w,r,spring,rise,steel,iron,edge,rubber,slat);
+  w.panel(steel,-r,r,5.16,5.61,gate-.02);
 
   // Set the glass back from the frame and keep the centre seam closed.
   w.panel(rubber,-r,r,floor,5.18,gate-.04);
@@ -322,11 +369,15 @@ export function buildPierNineGate(batch,w,solid,glass,r,spring,rise){
     }
     returnPull(batch,w,side,steel,iron,edge);
     // A slim shutter guide follows each jamb down to the flared casting.
-    w.box(steel,...span(r-.055,r),.55,4.88,-.33,-.19);
-    for(const d of [-.33,-.22]){
-      w.box(iron,...span(r-.084,r-.054),.55,4.85,d,d+.04);
-      w.box(edge,...span(r-.085,r-.079),.55,4.85,d+.035,d+.042);
+    w.box(steel,...span(r-.055,r),.55,shutterBottom,guide-.07,guide+.07);
+    for(const d of [guide-.07,guide+.04]){
+      w.box(iron,...span(r-.084,r-.054),.55,shutterBottom,d,d+.04);
+      w.box(edge,...span(r-.085,r-.079),.55,shutterBottom,d+.035,d+.042);
     }
+    // Flared sockets receive both ends of the bottom rail.
+    w.box(steel,...span(r-.12,r),5.10,5.48,guide-.19,guide+.09);
+    w.box(iron,...span(r-.14,r),5.10,5.16,guide-.21,guide+.10);
+    w.box(edge,...span(r-.14,r),5.15,5.16,guide+.10,guide+.11);
     for(let i=0;i<4;i++){
       const y=firstClip+i*clipPitch;
       for(const d of [-.37,-.165]){
