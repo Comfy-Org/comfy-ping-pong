@@ -63,7 +63,9 @@ function pierThreeFinishes(front,m){
     origin:front.origin,axis:[front.tx,front.tz],min:[-70,-.2,-42],max:[70,28,42],capture:[0,3,0],
   });
   // The shaded upper fanlight picks up much less sky than the wings.
-  m.fanGlass=street.apply(m.smoke.clone(),{strength:.18,normalWeight:.14,blur:.48});
+  m.fanGlass=street.apply(m.smoke.clone(),{strength:.26,normalWeight:.22,blur:.48});
+  m.fanLight=street.apply(m.smoke.clone(),{strength:.43,normalWeight:.36,blur:.43});
+  m.fanLight.emissive.set('#535b60');
   m.smoke=street.apply(m.smoke,{strength:.28,normalWeight:.22,blur:.55});
 }
 
@@ -144,7 +146,12 @@ function wingCornice(w,m,a,b,bridge=false){
     [[0,-.05],[0,.16],[.095,.20],[.16,.39],[.36,.39],[.395,.48],
       [.49,.48],[.52,.24],[.69,.10],[.92,.10],[.92,-.05]],
     [m.reveal,m.trim,m.reveal,m.trim,m.trim,m.trim,m.trim,m.trim,m.stucco,m.roof,m.roof]);
-  w.box(m.sash,a,b,11.04,11.12,-.36,.145);
+  // Raised perimeter hides the membrane and equipment bases from the
+  // promenade. Return a sloping wash from the projecting shelf to the cap.
+  corniceMoulding(w.batch,w,[[a,11.04],[b,11.04]],
+    [[-.04,-.36],[-.04,.10],[.13,.22],[.24,.22],[.33,.065],[.68,.065],[.68,-.36]],
+    [m.stucco,m.reveal,m.trim,m.trim,m.stucco,m.reveal,m.stucco]);
+  w.box(m.sash,a,b,11.72,11.81,-.39,.12);
 }
 
 function channelledPier(w,m,a,b){
@@ -287,25 +294,42 @@ function southWing(batch,wall,m){
   // Wrap the narrow return over the bay exit. Rear window positions
   // are inferred from the matching passage on the north side.
   const back=wall(xy([last,13.3]),xy([first,13.3]));
-  const a=last-stations[1],b=back.length;
-  back.box(skin,0,a,5.32,10.95,-.28,.04);
-  back.box(skin,a,b,5.32,6.52,-.28,.04);
-  back.box(skin,a,b,9.10,10.95,-.28,.04);
-  for(let i=0;i<4;i++){
-    const l=a+(b-a)*i/4,r=a+(b-a)*(i+1)/4;
-    back.box(skin,l,l+.58,6.52,9.10,-.28,.04);
-    back.box(skin,r-.58,r,6.52,9.10,-.28,.04);
-    wingWindow(back,m,(l+r)/2,(r-l)/2-.58,6.52,9.10,true);
+  // Carry the upper floor above the terrace as well as the passage.
+  // Bay breaks and the height of the back cornice follow the street side.
+  const rear=skin.clone();
+  rear.userData.wallBasis=[back.tx,back.tz];
+  const span=back.length;
+  back.box(rear,0,span,5.32,6.52,-.28,.04);
+  back.box(rear,0,span,9.10,11.04,-.28,.04);
+  for(let i=1;i<stations.length;i++){
+    const a=last-stations[i],b=last-stations[i-1];
+    for(let j=0;j<4;j++){
+      const l=a+(b-a)*j/4,r=a+(b-a)*(j+1)/4;
+      const margin=Math.min(.58,(r-l)*.22);
+      back.box(rear,l,l+margin,6.52,9.10,-.28,.04);
+      back.box(rear,r-margin,r,6.52,9.10,-.28,.04);
+      wingWindow(back,m,(l+r)/2,(r-l)/2-margin,6.52,9.10,true);
+    }
+    if(i>1)back.box(rear,b-.34,b+.34,5.32,10.12,-.16,.19);
   }
-  back.box(m.trim,a,b,6.37,6.52,-.22,.15);
-  back.box(m.trim,0,b,9.10,9.25,-.22,.14);
-  back.box(m.sash,0,b,10.95,11.06,-.32,.11);
+  back.box(m.trim,0,span,6.37,6.52,-.22,.15);
+  wingCornice(back,{...m,stucco:rear},0,span,true);
+  // Return the projecting courses around the short leg of the shed
+  // and close the step to the higher roof above the passage.
+  const turn=wall(xy([first,13.30]),xy([first,14.30]));
+  turn.box(skin,0,turn.length,10.95,11.04,-.33,.015);
+  wingCornice(turn,{...m,stucco:skin},0,turn.length,true);
+  const corner=wall(xy([first,14.30]),xy([-76.15,14.39]));
+  corner.box(skin,0,corner.length,11.36,11.68,-.4,.04);
+  corner.box(m.sash,0,corner.length,11.68,11.81,-.4,.09);
+  corner.box(m.trim,0,corner.length,9.88,10.14,-.13,.14);
+  corner.box(m.reveal,0,corner.length,.05,.43,-.12,.045);
   for(const x of [-66.4,-51.1]){
-    w.box(m.iron,x-1.30,x+1.30,10.76,11.23,-3.22,-1.09);
-    const hood=(i,d)=>w.point(x+1.24*Math.cos(i*Math.PI/12),11.23+.83*Math.sin(i*Math.PI/12),d);
+    w.box(m.iron,x-1.30,x+1.30,10.76,11.81,-3.22,-1.09);
+    const hood=(i,d)=>w.point(x+1.24*Math.cos(i*Math.PI/12),11.81+.83*Math.sin(i*Math.PI/12),d);
     for(let i=0;i<12;i++){
       batch.quad(m.metal,hood(i,-3.15),hood(i+1,-3.15),hood(i+1,-1.17),hood(i,-1.17));
-      for(const d of [-3.15,-1.17])batch.triangle(m.iron,hood(i,d),hood(i+1,d),w.point(x,11.23,d));
+      for(const d of [-3.15,-1.17])batch.triangle(m.iron,hood(i,d),hood(i+1,d),w.point(x,11.81,d));
     }
   }
 }
@@ -316,6 +340,18 @@ function southWing(batch,wall,m){
 const passLeft=-130.61,passRight=-126.23,passFront=1.16,quay=10.81;
 
 function northWing(wall,m){
+  // Long low equipment screen seen over the north parapet in the
+  // Barreira and Rivera elevations. Fit it between the panel field and
+  // the pavilion. The 2.06 m rise and the landward setback are estimates.
+  const screen=wall(xy([-124.88,4.82]),xy([-116.64,4.82]));
+  const width=screen.length;
+  screen.box(m.iron,0,width,11.06,11.35,-3.45,0);
+  screen.box(m.reveal,0,width,11.35,13.04,-3.45,0);
+  screen.box(m.metal,-.065,width+.065,13.04,13.12,-3.51,.06);
+  for(let i=0;i<6;i++){
+    const a=i*width/6;
+    screen.panel(m.metal,a+.025,a+width/6-.025,11.39,13.01,.026);
+  }
   const corner=[-151.24,quay];
   for(const [a,b,door,count] of [[corner,[-151.24,1.25],0,1],[[passLeft,quay],corner,-1,4]]){
     const w=wall(xy(a),xy(b)),stucco=m.plaster.clone();
@@ -388,7 +424,7 @@ function passageShade(material,left=passLeft,right=passRight,start=passFront,end
 // Sweep the rolled curb and drainage strip together. Adjacent sections
 // share a miter at each bend. The short painted ends meet the apron
 // flares exactly, with the gutter tapering to road level at the cut.
-function drivewayCurb(batch,points,stone,red,gutter,paintFirst){
+function drivewayCurb(batch,ground,points,stone,red,gutter,paintFirst){
   const normals=points.slice(1).map(([u,v],i)=>{
     const [x,y]=points[i];
     return new THREE.Vector2(v-y,x-u).normalize();
@@ -409,7 +445,10 @@ function drivewayCurb(batch,points,stone,red,gutter,paintFirst){
       const paint=paintFirst?i===1:i===points.length-1;
       for(let j=1;j<ring.length;j++){
         const mat=j>5?gutter:paint?red:stone;
-        batch.quad(mat,prev[j-1],ring[j-1],ring[j],prev[j]);
+        // The riser is vertical. Register the cap and sloped gutter
+        // with the same diagonal as the visible pavement.
+        if(j===5 || j===8)batch.quad(mat,prev[j-1],ring[j-1],ring[j],prev[j]);
+        else ground.quad(mat,prev[j-1],ring[j-1],ring[j],prev[j]);
       }
     }
     if(atCut){
@@ -431,8 +470,24 @@ function pierThreeRoad(batch,ground,wall,m,concrete,asphalt){
   const driveway=curb[4],exit=curb[5],run=1.20;
   const top=([u,v])=>[u,v+run];
   const throat=([u])=>[u,-.02];
-  const northEdge=[...curb.slice(0,4),[driveway[0]-run,driveway[1]]];
-  const southEdge=[[exit[0]+run,exit[1]],...curb.slice(6)];
+  // Round the two changes of direction on either side of the drive.
+  // Keep a straight length at each flare and share stations between
+  // pavement and curb. The tangent runs are estimates from the aerial.
+  const rounded=(a,b,c,tangent)=>{
+    const toward=p=>{
+      const t=tangent/Math.hypot(p[0]-b[0],p[1]-b[1]);
+      return b.map((v,k)=>v+(p[k]-v)*t);
+    };
+    const start=toward(a),end=toward(c);
+    return Array.from({length:7},(_,i)=>{
+      const t=i/6;
+      return b.map((v,k)=>start[k]*(1-t)**2+2*t*(1-t)*v+end[k]*t*t);
+    });
+  };
+  const northEdge=[curb[0],curb[1],...rounded(curb[1],curb[2],curb[3],1.68),
+    ...rounded(curb[2],curb[3],driveway,1.6),[driveway[0]-run,driveway[1]]];
+  const southEdge=[[exit[0]+run,exit[1]],...rounded(exit,curb[6],curb[7],1.25),
+    ...rounded(curb[6],curb[7],curb[8],1.58),...curb.slice(8)];
   const sidewalk=[...northEdge,top(driveway),throat(driveway),throat(exit),top(exit),...southEdge];
   // Carry the promenade out to the mapped cycle bend at Washington.
   // Split inside the solid pier between the two walks for independent shade.
@@ -464,8 +519,8 @@ function pierThreeRoad(batch,ground,wall,m,concrete,asphalt){
   }
   const gutter=walkEdge.clone();
   gutter.color.set('#888786');
-  drivewayCurb(batch,northEdge,walkEdge,red,gutter,false);
-  drivewayCurb(batch,southEdge,walkEdge,red,gutter,true);
+  drivewayCurb(batch,ground,northEdge,walkEdge,red,gutter,false);
+  drivewayCurb(batch,ground,southEdge,walkEdge,red,gutter,true);
   // Set the track bed between the two raised palm islands. Their end
   // sections meet the existing rail heads at Pier 5.
   // Continue underneath the adjoining slabs to seal the two angled joins.
@@ -509,8 +564,8 @@ function pierThreeRoad(batch,ground,wall,m,concrete,asphalt){
       if(j===count-1)batch.quad(mat,...to);
     }
   }
-  const bike=[[-151,-8.10],[-127.33,-8.32],[-115.34,-10.22],[-108.4,-10.32],
-    [-96,-10.47],[-90.73,-10.54],[-80.02,-8.50],[-39.56,-8.94],[-28.83,-10.54]];
+  const bike=[[-151,-8.10],[-127.33,-8.32],[-115.34,-10.54],[-108.4,-10.57],
+    [-96,-10.65],[-90.73,-10.70],[-80.02,-8.50],[-39.56,-8.94],[-28.83,-10.54]];
   const green=concrete.clone();
   green.map=new THREE.TextureLoader().load(new URL('./textures/transit-concrete.webp',import.meta.url).href);
   green.map.wrapS=green.map.wrapT=THREE.RepeatWrapping;

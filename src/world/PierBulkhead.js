@@ -26,9 +26,9 @@ function portalPlaster(w,base,ledge,spring,width,rise){
     ctx.fill();
   };
   for(const sign of [-1,1]){
-    const x=sign*9.34;
-    cast([[x-1.98,1.62],[x-1.70,11.08]],-.42,-.65,.27);
-    cast([[sign*5.32,11.22],[sign*12.1,11.22]],-.17,-.45,.28);
+    const x=sign*8.12;
+    cast([[x,2.20],[x,11.76]],-.36,-.52,.29);
+    cast([[x,11.76],[sign*12.1,11.76]],-.25,-.56,.35);
   }
   const arch=[[width,2]];
   for(let i=0;i<=40;i++){
@@ -59,20 +59,23 @@ function portalPlaster(w,base,ledge,spring,width,rise){
 
 export function buildPierPavilion(batch,front,parent,m,number){
   const pierThree=number===3;
-  const entryHalf=pierThree?5.32:4.92,spring=pierThree?5.42:5.18,rise=pierThree?5.16:4.82,shoulder=12.4;
-  const band=pierThree?1.52:1.45;
-  const shoulderX=pierThree?6.87:7.88;
-  const ledge=[[-12.1,13.01],[-shoulderX,13.01],[0,pierThree?16:15.81],[shoulderX,13.01],[13.1,13.01]];
+  // Alex Barreira's 2023 street view and Rivera's earlier elevation:
+  // the stone surround spans just under three fifths of the pavilion.
+  // Widen the mouth while keeping the original clear vehicle throat.
+  const entryHalf=pierThree?5.76:4.92,spring=pierThree?5.56:5.18,rise=pierThree?5.62:4.82,shoulder=12.4;
+  const band=pierThree?1.62:1.45;
+  const shoulderX=pierThree?7.15:7.88, shelf=pierThree?13.46:13.01;
+  const ledge=[[-12.1,shelf],[-shoulderX,shelf],[0,pierThree?16.61:15.81],[shoulderX,shelf],[13.1,shelf]];
   const faceMat=pierThree?portalPlaster(front,m.stucco,ledge,spring,entryHalf+band,rise+band):m.stucco;
   const lining=vaultLining(front,2.1,pierThree
     ? [[0,'#ebe6de'],[.2,'#c5c5bd'],[.63,'#a2a098'],[1,'#747571']]
     : [[0,'#eae7df'],[.08,'#aaa49e'],[.12,'#ddd8ce'],[.19,'#b3aea7'],
       [.52,'#8e8981'],[.85,'#605c59'],[1,'#393636']]);
-  const throat=entryHalf-(pierThree?.53:.78);
+  const throat=pierThree?4.79:entryHalf-.78;
   const sections=pierThree ? [
-    [entryHalf,rise,.135],[5.26,5.10,.13],[5.20,5.04,.07],[5.17,5.01,-.028],
-    [5.17,5.01,-.14],[5.11,4.95,-.23],[4.89,4.61,-1.29],
-    [4.81,4.46,-1.37],[throat,rise-.84,-1.50],[throat,rise-.84,-2.23],
+    [entryHalf,rise,.135],[5.69,5.55,.13],[5.62,5.48,.07],[5.58,5.44,-.028],
+    [5.58,5.44,-.14],[5.48,5.36,-.23],[4.94,4.92,-1.29],
+    [4.86,4.85,-1.37],[throat,rise-.84,-1.50],[throat,rise-.84,-2.23],
   ] : [[entryHalf,rise,.158],[4.84,4.74,.075],[4.84,4.74,-.11],
     [4.77,4.67,-.17],[4.77,4.67,-.25],[4.70,4.60,-.31],
     [4.70,4.60,-.40],[throat,rise-.84,-1.91],[throat,rise-.84,-2.19]];
@@ -102,15 +105,16 @@ export function buildPierPavilion(batch,front,parent,m,number){
   for(const s of [-1,1]){
     const a=s<0?-12.1:entryHalf,b=s<0?-entryHalf:13.1;
     face(a,b,.05,shoulder);
-    const pilaster=s<0?a:b-.47;
-    front.box(m.trim,pilaster,pilaster+.47,.1,13.13,-.04,.17);
-    // The impost stops at the inside of each battered pier at Pier 5.
-    const l=(pierThree || s<0) ? a : 7.52, r=(pierThree || s>0) ? b : -7.52;
-    front.box(m.reveal,l,r,10.89,11.06,.01,.10);
-    front.box(m.trim,l,r,11.06,11.22,.01,.21);
-    const field=s*9.19;
-    front.box(m.trim,field-1.45,field+1.45,.85,1.20,0,.22);
-    const plaque=s*6.43;
+    if(!pierThree){
+      const pilaster=s<0?a:b-.47;
+      front.box(m.trim,pilaster,pilaster+.47,.1,13.13,-.04,.17);
+      const l=s<0?a:7.52, r=s>0?b:-7.52;
+      front.box(m.reveal,l,r,10.89,11.06,.01,.10);
+      front.box(m.trim,l,r,11.06,11.22,.01,.21);
+      const field=s*9.19;
+      front.box(m.trim,field-1.45,field+1.45,.85,1.20,0,.22);
+    }
+    const plaque=s*(pierThree?6.65:6.43);
     front.box(m.reveal,plaque-.43,plaque+.43,2.04,2.47,.04,.13);
     front.panel(m.sash,plaque-.39,plaque+.39,2.08,2.43,.14);
     front.box(m.reveal,s*entryHalf-.035,s*entryHalf+.035,.05,spring,-2.1,0);
@@ -121,8 +125,8 @@ export function buildPierPavilion(batch,front,parent,m,number){
         front.point(s*t,spring,e),front.point(s*t,.05,e));
     }
     if(pierThree){
-      front.box(m.stucco,a,b,.05,1.48,0,.24);
-      front.box(m.trim,a,b,1.48,1.66,0,.34);
+      front.box(m.stucco,a,b,.05,1.85,0,.24);
+      front.box(m.trim,a,b,.91,1.08,0,.35);
       front.box(m.trim,a,b,1.85,2.01,0,.31);
     }else{
       // Rivera's front view shows a continuous stepped plinth running
@@ -142,9 +146,9 @@ export function buildPierPavilion(batch,front,parent,m,number){
       front.box(m.trim,u-.81,u+.81,.09,1.48,-.01,.19);
       front.box(m.trim,u-.87,u+.87,1.48,1.66,-.01,.28);
       front.box(m.trim,u-.81,u+.81,1.67,2.58,-.01,.105);
+      front.box(m.trim,a,b,.52,.73,-.02,.17);
+      front.panel(m.glass,s*9.25-.32,s*9.25+.32,1.99,3.72,.025);
     }
-    front.box(m.trim,a,b,.52,.73,-.02,.17);
-    front.panel(m.glass,s*9.25-.32,s*9.25+.32,1.99,3.72,.025);
   }
   // The dark folded roof behind the Pier 3 crest is visible looking
   // north in the Piers Project photo. Estimate its run from the dark
@@ -165,9 +169,9 @@ export function buildPierPavilion(batch,front,parent,m,number){
     }
     front.box(m.trim,-12.1,13.1,backHeight,13.14,-11.8,-11.54);
   }
-  const crown=pierThree?[[-12.1,13.88],[-8.1,13.88],[-7.94,13.62],[-6.84,13.62],
-    [-1.51,16.42],[-1.43,16.91],[1.43,16.91],[1.51,16.42],[6.84,13.62],
-    [7.94,13.62],[8.1,13.88],[13.1,13.88]]:[[-12.1,13.92],[-8.03,13.92],[-7.90,13.59],[-1.46,16.03],[-1.42,16.61],
+  const crown=pierThree?[[-12.1,14.42],[-8.12,14.42],[-7.95,14.12],[-7.15,14.12],
+    [-1.54,17.02],[-1.49,17.49],[1.49,17.49],[1.54,17.02],[7.15,14.12],
+    [7.95,14.12],[8.12,14.42],[13.1,14.42]]:[[-12.1,13.92],[-8.03,13.92],[-7.90,13.59],[-1.46,16.03],[-1.42,16.61],
     [1.42,16.61],[1.46,16.03],[7.90,13.59],[8.03,13.92],[13.1,13.92]];
   for(let i=1;i<crown.length;i++){
     const [a,h]=crown[i-1],[b,k]=crown[i];
@@ -194,7 +198,10 @@ export function buildPierPavilion(batch,front,parent,m,number){
       front.box(m.trim,x-.071,x+.071,y-.47,y-.26,.015,.22);
     }
   }
-  for(const x of [-9.34,9.34])pavilionPier(batch,front,m,x);
+  for(const sign of [-1,1]){
+    if(pierThree)threeShoulder(front,m,sign,faceMat);
+    else pavilionPier(batch,front,m,sign*9.34);
+  }
   const foot=spring+rise-.10,head=foot+1.79;
   const key=[[-.60,foot],[.60,foot],[.78,head],[-.78,head]];
   batch.quad(m.trim,...key.map(([x,y])=>front.point(x,y,.22)));
@@ -219,10 +226,34 @@ export function buildPierPavilion(batch,front,parent,m,number){
   for(const [x,h] of [crown[0],crown.at(-1)]){
     front.box(m.stucco,x-.045,x+.045,.05,h,-depth,0);
   }
-  facadeLettering(parent,front,'· P I E R · '+number+' ·',0,13.77,.025,4.70,1.07,'#474746');
+  facadeLettering(parent,front,'· P I E R · '+number+' ·',0,pierThree?14.28:13.77,.025,4.70,1.07,'#474746');
   const [fx,,fz]=front.point(0,0,-1.59);
   turned(batch,m.iron,fx,fz,[[16.35,.065],[23.2,.045],[23.28,.075],[23.34,.01]],10);
   if(pierThree)pierThreeFanlight(batch,front,m,throat,spring,rise-.84);
+}
+
+// The street photograph shows the full corner blocks rising to the flat
+// shoulders, with the narrow lights just above the continuous base course.
+// Keep the projecting feet inside the old plinth depth.
+function threeShoulder(w,m,sign,faceMat){
+  const outside=sign<0?-12.1:13.1;
+  const inside=sign*8.12,axis=sign*9.64;
+  const slab=(a,b,lo,hi,d,mat=m.stucco)=>w.box(mat,Math.min(a,b),Math.max(a,b),lo,hi,-.02,d);
+  slab(outside,inside,.05,.91,.58);
+  slab(outside,inside,.91,1.08,.66,m.trim);
+  slab(outside,inside,1.08,2.04,.48);
+  slab(outside,inside,2.04,2.20,.57,m.trim);
+  slab(outside,axis+sign*.35,2.20,4.18,.34);
+  slab(axis-sign*.35,inside,2.20,4.18,.34);
+  slab(axis-.35,axis+.35,2.20,4.18,.14,m.sash);
+  for(let i=0;i<4;i++){
+    const y=2.28+i*.46;
+    w.panel(m.smoke,axis-.28,axis+.28,y,y+.409,.17);
+  }
+  slab(outside,inside,4.18,11.46,.34);
+  slab(outside,inside,11.46,11.58,.43,m.reveal);
+  slab(outside,inside,11.58,11.76,.50,m.trim);
+  slab(outside,inside,11.76,12.97,.24,faceMat);
 }
 
 // Broad square piers taper to the shoulders of the pediment. The narrow
@@ -257,6 +288,12 @@ function pavilionPier(batch,w,m,x){
 function pierThreeFanlight(batch,w,m,r,spring,rise){
   const head=x=>spring+rise*Math.sqrt(Math.max(0,1-(x/r)**2));
   const rail=6.03,sill=4.66;
+  // Reflected daylight is strongest on the bottom row of square lights.
+  // Continue the deep wood divisions across the brighter band.
+  for(let j=0;j<12;j++){
+    const a=(j-6)*r/6,b=a+r/6;
+    w.panel(m.fanLight,a+.11,b-.11,rail+.21,6.87,-2.17);
+  }
   w.box(m.sash,-r,r,sill,rail,-2.42,-2.085);
   w.box(m.iron,-r,r,sill-.055,sill+.076,-2.43,-1.995);
   w.box(m.iron,-r,r,rail-.10,rail,-2.26,-2.01);
@@ -272,9 +309,9 @@ function pierThreeFanlight(batch,w,m,r,spring,rise){
   }
   for(let i=-5;i<=5;i++){
     const x=i*r/6;
-    w.box(m.sash,x-.082,x+.082,rail,head(x),-2.23,-2.045);
+    w.box(m.sash,x-.097,x+.097,rail,head(x),-2.23,-2.045);
   }
-  for(const h of [rail,6.91,7.85,8.85]){
+  for(const h of [rail,7.02,8.10,9.15]){
     const width=r*Math.sqrt(1-(Math.max(0,h+.12-spring)/rise)**2);
     w.box(m.sash,-width,width,h,h+.12,-2.23,-2.035);
   }
