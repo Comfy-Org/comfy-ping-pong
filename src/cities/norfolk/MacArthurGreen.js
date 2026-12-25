@@ -57,8 +57,11 @@ export function greenPaths(paths, avenues, shadows) {
     if (!spokes.has(id)) continue;
     const approach = id === 407973523 || id === 407973528 ? pts.slice().reverse() : pts.slice();
     if (id === 1055784497) {
-      // End the diagonal on the event floor's granite border.
-      approach.splice(2, 1, [-50.45, 346.7]);
+      // Give the last bend to the tapered stones at the terrace.
+      const axis = edgeFrame(approach[0], approach[1]);
+      const end = axis.length - 1.94;
+      approach.splice(1, 2, axis.point(end));
+      paving.terraceFan(d => axis.point(end, d), shadows);
     }
     // Turn the south spoke gently towards the porch. End each cut
     // stone run at its landing instead of laying a second walk across
@@ -110,15 +113,16 @@ export function greenPaths(paths, avenues, shadows) {
 
 // The event floor reaches from the west tree row to the cinema wall.
 // The diagonal walk fans into the floor and the long side opens directly
-// onto Monticello between the square tree wells. All finishes are flush.
-export function greenTerrace({ brick, walks }, paving, shadows) {
+// onto Monticello between the tree wells. All finishes are flush.
+export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   const flags = new Flat();
   const edge = [[-71.82, 332.21], [-52.08, 332.21], [-49.58, 334.71],
     [-49.58, 340.12], [-46.87, 342.86], [-46.12, 345.56], [-49.58, 349.93],
     [-49.58, 366.92], [-66.42, 366.92], [-66.42, 371.58], [-70.92, 371.58]];
   brick.shape(edge);
   walks.ribbon(edge.slice(0, 5), 0.32, false);
-  walks.ribbon(edge.slice(5, 8), 0.32, false);
+  // Return the lawn edging under the diagonal so its end stays covered.
+  walks.ribbon([[-46.59, 344.85], ...edge.slice(5, 8)], 0.32, false);
   const floor = [[-67.69, 333.08], [-52.48, 333.08], [-50.45, 335.11],
     [-50.45, 370.65], [-67.69, 370.65]];
   // Share the two tree axes between the floor keys and west landings.
@@ -126,15 +130,18 @@ export function greenTerrace({ brick, walks }, paving, shadows) {
   const field = [[-66.18, 335.38], [-51.96, 335.38], [-51.96, 368.35], [-66.18, 368.35]];
   flags.shape(paving.frame(floor), [field]);
   paving.eventFloor(field, wells);
+  for (const { at } of trees) {
+    if (wells.some(z => Math.hypot(at[0] + 69.94, at[1] - z) < 0.4)) paving.treeWell(at, shadows);
+  }
   // Fan the three stone landings out from the mapped sidewalk. The
-  // clipped corners leave brick around both square tree wells.
+  // clipped corners leave brick around both tree wells.
   const walkEdge = z => [-72.956 + (z - 335.78) * (z < 335.78 ? -0.01784 : 0.02825) + 1.2, z];
   for (const [a, b] of [
     [333.08, wells[0] - 1.67], [wells[0] + 1.67, wells[1] - 1.67], [wells[1] + 1.67, 370.65],
   ]) {
     const landing = [walkEdge(a + 1.3), [-69.94, a], [-67.69, a],
       [-67.69, b], [-69.94, b], walkEdge(b - 1.3)];
-    flags.shape(paving.frame(landing));
+    paving.terraceLanding(landing, shadows);
   }
   // A flush granite walk links the event floor, cinema and garage
   // across the brick apron. Share a diagonal joint at the inside corner.

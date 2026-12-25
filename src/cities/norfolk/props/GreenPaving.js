@@ -301,6 +301,103 @@ export class GreenPaving extends Flat {
     return corners.map(at => at(inner));
   }
 
+  // Fit the two grates to the planted centres. Split each iron sector
+  // along its chords so the slot ends meet the hoops without scallops.
+  treeWell([x, z], shadows) {
+    const count = 48;
+    const point = (i, r) => {
+      const a = i * 2 * Math.PI / count;
+      return [x + r * Math.cos(a), z + r * Math.sin(a)];
+    };
+    // One dark bed shows through both the trunk opening and the slots.
+    const start = this.tones.length;
+    this.shape(Array.from({ length: count }, (_, i) => point(i, 0.8)));
+    for (let i = start; i < this.tones.length; i++) this.tones[i] = slate[i % 3] * 0.16;
+    for (let i = 0; i < count; i++) {
+      const cut = (r, t) => {
+        const [x, z] = point(i, r), [u, v] = point(i + 1, r);
+        return [x + t * (u - x), z + t * (v - z)];
+      };
+      const course = (a, b, color, light, bevel, l = 0, u = 1) =>
+        this.stone([cut(a, l), cut(a, u), cut(b, u), cut(b, l)], color, light, bevel);
+      course(0.29, 0.35, slate, 1.4, 0.005);
+      for (const [a, b] of [[0.35, 0.56], [0.595, 0.8]]) {
+        if (i % 6 === 0) {
+          course(a, b, slate, 1.2, 0.005);
+        } else {
+          course(a, b, slate, 1.46, 0.005, 0.28, 0.72);
+        }
+      }
+      course(0.56, 0.595, slate, 1.5, 0.004);
+      course(0.8, 0.86, slate, 1.5, 0.005);
+      course(0.86, 1.01, coping, 1.12, 0.012);
+      course(1.01, 1.23, clay[i % 3], 0.92 + 0.08 * Math.sin(i * 4), 0.009);
+    }
+    shadows.disc(x, STREET, z, 0.28, 0.54, 0.48, 32, 0.002);
+  }
+
+  // Two runs of flags share the shoulder of each clipped landing.
+  // Keep the cross-band straight as the outer joints turn to the walk.
+  terraceLanding(outline, shadows) {
+    const [a, b, c, d, e, f] = this.frame(outline);
+    const axis = (b[1] + e[1]) / 2;
+    const rows = Math.round((axis - b[1] - 0.26) / 0.87);
+    const mix = (p, q, t) => p.map((v, i) => v + t * (q[i] - v));
+    const joint = (p, q, z) => mix(p, q, (z - p[1]) / (q[1] - p[1]));
+    for (const [lo, hi, nextLo, nextHi] of [[a, f, b, e], [b, e, c, d]]) {
+      const across = z => [joint(lo, hi, z), joint(nextLo, nextHi, z)];
+      const [left, right] = across(axis);
+      const count = Math.round((right[0] - left[0]) / 0.28);
+      this.basket((i, j) => mix(...across(axis + 0.14 - j * 0.28), i / count), count, 1);
+      for (const sign of [-1, 1]) {
+        const end = sign < 0 ? [lo, nextLo] : [hi, nextHi];
+        let [p, q] = across(axis + sign * 0.14);
+        const lay = ([r, s], color, light, bevel) => {
+          this.stone(sign < 0 ? [r, p, q, s] : [p, r, s, q], color, light, bevel);
+          p = r;
+          q = s;
+        };
+        const key = across(axis + sign * 0.26);
+        lay(key, pale, 0.94, 0.012);
+        for (let j = 1; j <= rows; j++) {
+          lay(key.map((v, i) => mix(v, end[i], j / rows)), field, 1 + 0.06 * Math.cos(j * 4 + sign));
+        }
+      }
+    }
+    for (const i of [0, 1, 3, 4]) contact(shadows, outline[i], outline[i + 1], 0.04, 0.22);
+  }
+
+  // Splay the last three files of the diagonal into the terrace rim.
+  terraceFan(throat, shadows) {
+    const point = (t, d) => {
+      const [x, z] = throat(d);
+      // Reserve a constant width against the straight terrace edge.
+      const rim = -50.45, width = 0.34;
+      const u = t <= 0.9 ? x + (rim + width - x) * t / 0.9 : rim + width * (1 - t) / 0.1;
+      return [u, z + t * (346.7 + d * 1.55 - z)];
+    };
+    const block = (a, b, l, r, color, light, bevel) =>
+      this.stone([point(a, l), point(b, l), point(b, r), point(a, r)], color, light, bevel);
+    for (const d of [-HALF_WALK, HALF_FIELD]) {
+      const cuts = [0, 0.225, 0.45, 0.675, 0.9, 1];
+      for (let i = 1; i < cuts.length; i++) {
+        block(cuts[i - 1], cuts[i], d, d + HALF_WALK - HALF_FIELD, coping, 1.12);
+      }
+      const edge = d < 0 ? -HALF_WALK : HALF_WALK;
+      contact(shadows, point(0, edge), point(0.9, edge), 0.025, 0.2);
+      contact(shadows, point(0.9, edge), point(1, edge), 0.025, 0.2);
+    }
+    for (let i = 0; i < 3; i++) {
+      const l = HALF_FIELD * (2 * i / 3 - 1), r = l + 2 * HALF_FIELD / 3;
+      const rows = 2 + i;
+      for (let j = 0; j < rows; j++) {
+        block(j * 0.9 / rows, (j + 1) * 0.9 / rows, l, r, field, 1.05 + 0.07 * Math.sin(i + j * 4));
+      }
+    }
+    block(0.9, 0.92, -HALF_FIELD, HALF_FIELD, slate, 1.13, 0.008);
+    this.basket((i, j) => point(0.92 + j * 0.08, HALF_FIELD * (1 - i / 7)), 14, 1);
+  }
+
   // Three courts correspond to the openings in the Monticello tree
   // row. Run the clay and limestone keys across the floor at the wells,
   // then stagger the aggregate flags between them. All cuts stay flush.
@@ -327,7 +424,7 @@ export class GreenPaving extends Flat {
     for (const axis of wells) {
       const end = axis - 0.48;
       court(start, end);
-      this.basket((i, j) => [x + i * width / pairs, axis - 0.32 + j * 0.32], pairs, 2);
+      this.basket((i, j) => [x + i * width / pairs, axis + 0.32 - j * 0.32], pairs, 2);
       for (let i = 0; i < cols; i++) {
         const a = x + i * width / cols, b = a + width / cols;
         slab(a, b, end, axis - 0.32, pale, 0.88);
