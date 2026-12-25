@@ -28,8 +28,9 @@ export function toward(bearing, elevation = 0) {
   return [x, Math.sin(up), z];
 }
 
-/**
- * Where a walker's centre may be (m). The data is everything within 620 m of the plaza; this square
- * is inside that circle, corners and all, so nobody walks off the edge of what's been drawn.
- */
-export const WALK = Object.freeze({ minX: -430, maxX: 430, minZ: -430, maxZ: 430 });
+// Fixed limits used to trim the original downtown scenery.
+export const CORE = Object.freeze({ minX: -430, maxX: 430, minZ: -430, maxZ: 430 });
+
+// Envelope for cameras, map sampling and the road grid. The floor
+// follows the waterfront inside this box (Promenade.js).
+export const WALK = Object.freeze({ ...CORE, minX: -590, maxZ: 1100 });

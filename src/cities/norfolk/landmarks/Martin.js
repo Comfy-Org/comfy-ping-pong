@@ -1,6 +1,5 @@
 import { STREET } from './Podium.js';
 import { roofSheets } from './parts.js';
-import { WALK } from '../frame.js';
 import { FRONTAGE } from '../materials.js';
 import { brickFace, face, lights, sash } from './StreetFront.js';
 
@@ -92,13 +91,6 @@ function elevation(mass, bricks, glass, wall, bays, entry) {
       courses(left, a, y, h);
       left = b;
     };
-    // Only a single light of the next pair fits before the map cut.
-    if (entry != null) {
-      opening(0.51, 1.89);
-      sash(glass, wall, 1.2, 1.38, y, h, 2, -0.29);
-      band(0.39, 2.01, h, h + 0.26, 0.17, lintel, -0.31);
-      band(0.39, 2.01, y - 0.1, y, 0.13, lintel, -0.32);
-    }
     bays.forEach((x, i) => draw(x, i, opening));
     courses(left, w, y, h);
   }
@@ -139,7 +131,6 @@ function elevation(mass, bricks, glass, wall, bays, entry) {
 }
 
 // A deep projecting crown with a lower, recessed roof behind it.
-// Return the mouldings only at the two real corners, never past the cut.
 function crown(mass, bricks, wall, bays, entry, i) {
   const { band, rect, point, length: w } = wall;
   const course = (y, h, reach, tone) =>
@@ -170,33 +161,24 @@ function crown(mass, bricks, wall, bays, entry, i) {
   diamond(entry, 28.97, 0.15);
 }
 
-// Only the northern part of the old department store is inside the
-// walkable square. Cut both long walls on the same plane and retain
-// the original street axis for the centred entrance and paired sashes.
-export function martin(mass, bricks, glass, { ring }, shadows, decks) {
-  const cut = (a, b) => {
-    const z = WALK.maxZ - 0.1;
-    return [a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]), z];
-  };
-  const plan = [ring[0], cut(ring[0], ring[1]), cut(ring[3], ring[2]), ring[3]];
-  // Keep the sash backing behind all three exposed walls. The rear
-  // edge stays on the cut plane even where the two side walls diverge.
-  const core = plan.map(([x, z], i) => [x + (i < 2 ? -0.31 : 0.31), z + (i === 0 || i === 3 ? 0.31 : 0)]);
+// The walk now continues beyond the former cut through the store.
+// Finish all four walls on the footprint used by the walker.
+export function martin(mass, bricks, glass, { ring: plan }, shadows, decks) {
+  const core = plan.map(([x, z], i) => [x + (i < 2 ? -0.31 : 0.31), z + (i === 0 || i === 3 ? 0.31 : -0.31)]);
   mass.block(core, { base, top: roof, tone: recess, roof: roofs[1], edges: false });
   roofSheets(decks, core, roof + 0.025, 3);
   const lower = [];
   for (let i = 0; i < plan.length; i++) {
     lower.push(plan[i]);
-    if (i === 1) continue;
     const wall = face(mass, plan[i], plan[(i + 1) % plan.length]);
     const { length: w, band, point } = wall;
-    const street = i === 2, court = i === 3;
+    const street = i === 2;
     const [x0, z0] = point(0), [x1, z1] = point(w);
-    const [cx, cz] = point(w / 2 + (street ? 1.25 : court ? 0 : -1.25));
-    shadows.pad(cx, STREET, cz, court ? w : w - 2.5, 0.16, Math.atan2(z0 - z1, x1 - x0), 2.4);
-    const centre = street ? w - Math.hypot(ring[3][0] - ring[2][0], ring[3][1] - ring[2][1]) / 2 : null;
-    const count = street ? 3 : court ? 6 : 4;
-    const bays = Array.from({ length: count }, (_, j) => street ? centre + j * 5.38 : (j + 0.5) * w / count);
+    const [cx, cz] = point(w / 2);
+    shadows.pad(cx, STREET, cz, w, 0.16, Math.atan2(z0 - z1, x1 - x0), 2.4);
+    const centre = street ? w / 2 : null;
+    const count = street ? 5 : i === 0 ? 4 : 6;
+    const bays = Array.from({ length: count }, (_, j) => street ? centre + (j - 2) * 5.38 : (j + 0.5) * w / count);
     elevation(mass, bricks, glass, wall, bays, centre);
     crown(mass, bricks, wall, bays, centre, i);
 
@@ -208,15 +190,9 @@ export function martin(mass, bricks, glass, { ring }, shadows, decks) {
       return face(mass, a, b);
     }
     const depth = -0.46;
-    if (street) {
-      const halfBay = recessBay(0.14, 2.23, depth);
-      lights(glass, halfBay, 0, halfBay.length, 0.38, 4.24, 2, lintel);
-      lights(glass, halfBay, 0, halfBay.length, 4.73, 7.09, 2, lintel);
-      band(0.14, 2.23, 4.24, 4.73, -0.13, precast, depth);
-    }
     for (const [j, x] of bays.entries()) {
-      const entrance = street && !j;
-      const half = entrance ? 2.24 : street ? 1.98 : court ? 2.24 : 1.85;
+      const entrance = x === centre;
+      const half = entrance ? 2.24 : street ? 1.98 : i === 0 ? 1.85 : 2.24;
       const opening = recessBay(x - half, x + half, entrance ? -1.16 : depth);
       if (entrance) {
         portal(mass, glass, wall, x, opening);

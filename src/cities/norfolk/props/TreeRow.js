@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { avenueBark, avenueLeaf, avenueLeafTips, leafTints } from '../materials.js';
-import { WALK } from '../frame.js';
+import { CORE } from '../frame.js';
 
 // Individual blades under the crown, visible from the walk. Each
 // shoot starts on the same branch as the larger textured leaf mass.
@@ -131,7 +131,7 @@ export function treeRow(sites, groundAt, shadows, name, draw) {
     const k = (Math.imul(id, 2654435761) >>> 0) / 4294967296;
     const turn = k * 2 * Math.PI;
     // Tuck the last crown and its shade inside the east map edge.
-    const margin = Math.min(x - WALK.minX, WALK.maxX - x, z - WALK.minZ, WALK.maxZ - z);
+    const margin = Math.min(x - CORE.minX, CORE.maxX - x, z - CORE.minZ, CORE.maxZ - z);
     const width = Math.min(size, margin / 4.6);
     // The existing four-size rhythm alternates taller, narrower
     // leaders with broader low crowns along each row.

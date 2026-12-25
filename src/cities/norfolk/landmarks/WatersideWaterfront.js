@@ -39,13 +39,17 @@ const bank = [
 
 // OSM 407401691. Sections along the keel, from the rounded stern
 // to the long fine bow. The upper deck flares out above the boot top.
-function battleship(mass) {
+function shipPlan() {
   const { ring, rect } = axis([-863, 453.5], [-615, 560.5]);
   const sections = [[0, 3], [3, 7], [15, 10.8], [35, 14.7], [54, 16.2],
     [81, 16.45], [141, 16.45], [170, 14.9], [193, 11.5], [216, 7.8],
     [250, 4.2], [267, 2], [270, 0.55]];
   const hull = k => ring([...sections.map(([u, v]) => [u, -v * k]),
     ...sections.slice().reverse().map(([u, v]) => [u, v * k])]);
+  return { hull, ring, rect };
+}
+
+function battleship(mass, { hull, ring, rect }) {
   mass.loft(hull(0.81), hull(0.86), 0, 1.35, t.slate);
   mass.loft(hull(0.86), hull(1), 1.35, 8.4, t.paint[1]);
   mass.block(hull(1), { base: 8.4, top: 8.84, tone: t.silver, roof: t.precast, edges: false });
@@ -85,11 +89,20 @@ function battleship(mass) {
 
 // The museum's long metal gallery meets a rounded, much deeper
 // hall. Its raised folded roof faces the ship across the quay.
-function maritimeMuseum(mass) {
+function museumPlan() {
   const { ring, rect } = axis([-797, 531.7], [-654.4, 592.1]);
   // Inset the diagonal face just behind the two mapped entry paths.
   const plan = ring([[0, 0], [154.4, 0], [154.4, 7], [127.4, 61], [120, 61], [112, 58],
     [105, 53], [99, 46], [94, 38], [92, 28], [4, 27], [-4, 24], [-6, 14], [-4, 4]]);
+  // The terminal curls out over the river on the other side of the slip.
+  const terminal = axis([-844, 560], [-798, 660]);
+  const wing = terminal.ring([[1, -11], [14, -18], [17, -15], [53, -49], [70, -32],
+    [83, -32], [96, -31], [107, -27], [115, -21], [118, -13], [115, -3],
+    [106, 5], [91, 9], [72, 10], [19, 9], [12, 2], [1, 2]]);
+  return { plan, ring, rect, terminal, wing };
+}
+
+function maritimeMuseum(mass, { plan, ring, rect, terminal, wing }) {
   const block = (p, base, top, tone, roof) => mass.block(p, { base, top, tone, roof, edges: false });
   block(plan, 0, 4.8, t.windows[2]);
   block(plan, 4.8, 16.8, t.paint[1], t.silver);
@@ -100,11 +113,6 @@ function maritimeMuseum(mass) {
   mass.loft(rect(102, 128, 4, 41), rect(109, 125, 12, 31), 21, 29.8, t.paint[1], { cap: true });
   block(rect(109, 125, 12, 31), 29.8, 32, t.windows[1], t.silver);
 
-  // The terminal curls out over the river on the other side of the slip.
-  const terminal = axis([-844, 560], [-798, 660]);
-  const wing = terminal.ring([[1, -11], [14, -18], [17, -15], [53, -49], [70, -32],
-    [83, -32], [96, -31], [107, -27], [115, -21], [118, -13], [115, -3],
-    [106, 5], [91, 9], [72, 10], [19, 9], [12, 2], [1, 2]]);
   block(wing, 0, 5.4, t.precast);
   block(wing, 5.4, 11.2, t.windows[0]);
   block(wing, 11.2, 12.5, t.lintel, t.silver);
@@ -114,11 +122,15 @@ function maritimeMuseum(mass) {
 
 // OSM 407402683. Two clipped gable ends with a lower riverfront
 // gallery between them. All colour is in the existing massing batch.
-function marketHalls(mass) {
+function marketPlan() {
   const { ring, rect } = axis([-415, 914], [-311, 966]);
   const plan = ring([[0, 2], [10, -7], [22, -7], [24, -5], [63, -5], [63, -7],
     [72, -16], [103, -16], [113, -7], [113, 43], [104, 52], [73, 52],
     [64, 43], [63, 40], [31, 40], [31, 42], [21, 52], [8, 52], [2, 49], [0, 40]]);
+  return { plan, rect };
+}
+
+function marketHalls(mass, { plan, rect }) {
   mass.block(plan, { top: 6.4, tone: t.masonry[0], edges: false });
   mass.block(plan, { base: 6.4, top: 10.8, tone: t.windows[2], roof: t.roofs[2], edges: false });
   for (const [a, b, front, back, rise] of [[2, 30, 3, 41, 18], [32, 62, -4, 39, 15], [65, 112, -7, 43, 20]]) {
@@ -129,20 +141,28 @@ function marketHalls(mass) {
   }
 }
 
-export function watersideWaterfront(mass, lay) {
-  const river = new Flat(), stone = new Flat(), lawns = new Flat(), meadow = new Flat();
-  const brick = new Flat(), road = new Flat(), concrete = new Flat();
-  const shape = layer => points => layer.shape(outline(points));
-  const band = layer => (points, width) => layer.ribbon(outline(points), width);
-  const paving = shape(stone), walk = band(brick), drive = band(road), deck = band(concrete);
-  const block = (points, top) => mass.block(outline(points), {
-    top, tone: t.masonry[4], roof: t.patina, edges: false,
-  });
+// Keep a single set of outlines for the ground, walk, walls and chart.
+export const shore = outline(bank);
+const ship = shipPlan(), museum = museumPlan(), market = marketPlan();
+const pavilions = [];
+export const waterfront = {
+  stone: [], lawns: [], meadow: [], walks: [], drives: [], decks: [],
+  buildings: [ship.hull(1), museum.plan, museum.wing, market.plan],
+};
 
-  // Close the river away from the promenade. It is a ground layer,
-  // independent of the walk square and the navigation map.
-  shape(river)([[-2450, -1250], [-1340, -450], [-944, 300], ...bank,
-    [630, 1210], [1210, 2150], [-2450, 2150]]);
+function survey({ stone, lawns, meadow, walks, drives, decks, buildings }) {
+  const shape = layer => points => layer.push(outline(points));
+  const band = layer => (points, width) => {
+    const run = { pts: outline(points), width };
+    layer.push(run);
+    return run;
+  };
+  const paving = shape(stone), walk = band(walks), drive = band(drives), deck = band(decks);
+  const block = (points, top) => {
+    const ring = outline(points);
+    buildings.push(ring);
+    pavilions.push({ ring, top });
+  };
   deck(bank.slice(4, 25), 2.2); // ship basin
   deck(bank.slice(28, 35), 3.2); // breakwater
   deck(bank.slice(47), 2.6); // park wall and marina
@@ -151,7 +171,7 @@ export function watersideWaterfront(mass, lay) {
     [-726, 641], [-704, 625], [-748, 599], [-777, 587], [-836, 555]]);
   // The boarding pier stops just short of the hull. Keep water
   // visible through the centre and beneath the angled approach.
-  deck([[-696, 565], [-690, 547], [-675, 551], [-682, 570]], 3.8);
+  waterfront.pier = deck([[-696, 565], [-690, 547], [-675, 551], [-682, 570]], 3.8);
   deck([[-690, 547], [-689, 541]], 3);
   deck([[-775, 588], [-736, 605], [-728, 631], [-741, 662]], 4);
   deck([[-776, 652], [-731, 671]], 4.4);
@@ -162,20 +182,13 @@ export function watersideWaterfront(mass, lay) {
   walk([[-775, 706], [-745, 686], [-731, 656], [-699, 647], [-686, 640],
     [-668, 625], [-656, 608], [-647, 586]], 5.5);
   walk([[-731, 671], [-744, 704]], 4);
-  // Only the park and market frontage of Waterside Drive. These two
-  // ribbons share the pavement layer without adding navigation edges.
-  drive([[-576, 574], [-613, 660], [-619, 673], [-627, 694], [-630, 707],
-    [-631, 723], [-630, 742], [-626, 759], [-618, 777], [-609, 793],
-    [-595, 810], [-587, 817], [-559, 832], [-514, 852], [-468, 866], [-293, 921]], 8.6);
-  drive([[-565, 581], [-607, 678], [-615, 700], [-619, 716], [-619, 736],
-    [-615, 752], [-604, 778], [-592, 793], [-575, 807], [-553, 820],
-    [-462, 853], [-426, 864], [-360, 886], [-293, 908]], 8.6);
+  // Waterside Drive now follows the full mapped carriageways in plan.roads.
   walk([[-629, 677], [-648, 667], [-656, 666], [-664, 676], [-675, 683],
     [-687, 682], [-696, 674], [-699, 666], [-698, 653], [-693, 644]], 3.2);
   walk([[-629, 677], [-636, 706], [-637, 721], [-633, 753], [-620, 787],
     [-608, 806], [-594, 820], [-563, 839], [-524, 858], [-477, 874]], 3.4);
   townPointPark({ lawn: shape(lawns), meadow: shape(meadow), paving, walk, drive, block });
-  walk([[-776, 706], [-782, 715], [-782, 728], [-759, 767], [-741, 790], [-717, 818],
+  waterfront.esplanade = walk([[-776, 706], [-782, 715], [-782, 728], [-759, 767], [-741, 790], [-717, 818],
     [-693, 842], [-662, 867], [-638, 886], [-600, 908], [-581, 901], [-559, 858],
     [-513, 882], [-535, 926], [-529, 943], [-473, 972], [-462, 969], [-435, 982],
     [-424, 979], [-399, 991], [-393, 1005], [-368, 1016], [-281, 1050]], 8);
@@ -190,14 +203,24 @@ export function watersideWaterfront(mass, lay) {
   deck([[-383, 1068], [-359, 1064]], 4.6);
   deck([[-377, 1030], [-371, 1045]], 5.4);
 
+}
+survey(waterfront);
+
+export function watersideWaterfront(mass, lay) {
+  const river = new Flat().shape([...outline([[-2450, -1250], [-1340, -450], [-944, 300]]),
+    ...shore, ...outline([[630, 1210], [1210, 2150], [-2450, 2150]])]);
+  const fill = rings => rings.reduce((layer, ring) => layer.shape(ring), new Flat());
+  const bands = runs => runs.reduce((layer, { pts, width }) => layer.ribbon(pts, width), new Flat());
+  const { stone, lawns, meadow, drives, walks, decks } = waterfront;
   lay(river, surface.water(), 'Elizabeth River');
-  lay(stone, surface.kerb(), 'Museum forecourt');
-  lay(lawns, surface.park(), 'Town Point Park');
-  lay(meadow, surface.lawn(), 'Festival lawn');
-  lay(road, surface.asphalt(), 'Waterfront drives');
-  lay(brick, surface.granbyPavers(), 'River walk', 1.92);
-  lay(concrete, surface.sidewalk(), 'Quays and piers', 3.6);
-  battleship(mass);
-  maritimeMuseum(mass);
-  marketHalls(mass);
+  lay(fill(stone), surface.kerb(), 'Museum forecourt');
+  lay(fill(lawns), surface.park(), 'Town Point Park');
+  lay(fill(meadow), surface.lawn(), 'Festival lawn');
+  lay(bands(drives), surface.asphalt(), 'Waterfront drives');
+  lay(bands(walks), surface.granbyPavers(), 'River walk', 1.92);
+  lay(bands(decks), surface.sidewalk(), 'Quays and piers', 3.6);
+  for (const { ring, top } of pavilions) mass.block(ring, { top, tone: t.masonry[4], roof: t.patina, edges: false });
+  battleship(mass, ship);
+  maritimeMuseum(mass, museum);
+  marketHalls(mass, market);
 }

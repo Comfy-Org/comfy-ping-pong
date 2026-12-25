@@ -14,11 +14,16 @@
 // newer word for the place, and read the diff before keeping it:
 //
 //   node scripts/fetch-norfolk-osm.mjs            # writes src/cities/norfolk/osm-scope.json
+//   node scripts/fetch-norfolk-osm.mjs --waterfront # extend or refresh just the river approaches
 //   node scripts/fetch-norfolk-osm.mjs --check    # says what the kept file has in it, and fetches nothing
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { toGame } from '../src/cities/norfolk/frame.js';
 
+// Keep the original Scope survey stable when extending the walk to the river.
+const waterfront = process.argv.includes('--waterfront');
 const OUT = path.resolve(import.meta.dirname, '../src/cities/norfolk/osm-scope.json');
+const waterfrontBox = [36.8433, -76.2966, 36.8501, -76.2871];
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.openstreetmap.fr/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 /** Scope Plaza: between Norfolk Scope's arena and Chrysler Hall. */
 const ORIGIN = { lat: 36.8529, lon: -76.2869 };
@@ -113,7 +118,7 @@ function areaKind(t) {
 const pointKind = (t) => (t.natural === 'tree' ? 'tree' : t.highway === 'street_lamp' ? 'lamp' : t.amenity === 'fountain' ? 'fountain' : null);
 
 const { lat, lon } = ORIGIN;
-const near = `(around:${RADIUS},${lat},${lon})`;
+const near = waterfront ? `(${waterfrontBox.join(',')})` : `(around:${RADIUS},${lat},${lon})`;
 const els = await query(`[out:json][timeout:180];(
   way["building"]${near};
   relation["building"]${near};
@@ -177,6 +182,30 @@ for (const e of els) {
   if (e.type === 'way' && t.highway && !['construction', 'proposed', 'platform', 'elevator', 'corridor'].includes(t.highway)) out.streets.push({ id: e.id, p: line(e.geometry), kind: t.highway, ...pick(t, STREET_TAGS) });
 }
 for (const list of [out.buildings, out.streets, out.areas, out.points]) list.sort((a, b) => a.id - b.id || (a.piece ?? 0) - (b.piece ?? 0));
+
+// Append only the connecting blocks. The shoreline, piers, park and
+// market are already traced by WatersideWaterfront. Keep public street
+// names but no business names, addresses or indoor circulation.
+if (waterfront) {
+  const core = JSON.parse(await readFile(OUT, 'utf8'));
+  const landmarks = new Set([407401691, 407401709, 407402666, 407402683]);
+  for (const key of ['buildings', 'streets', 'areas', 'points']) {
+    const kept = core[key].filter(item => !item.waterfront);
+    const ids = new Set(kept.map(item => item.id));
+    for (const item of out[key]) {
+      if (ids.has(item.id) || !item.p || item.indoor || item.part || landmarks.has(item.id)) continue;
+      const pts = item.p.map(toGame);
+      if (!pts.some(([x, z]) => x > -475 && x < 160 && z > 430 && z < 985)) continue;
+      if (key === 'areas' && !['grass', 'parking'].includes(item.kind)) continue;
+      if (item.name !== 'Waterside Drive' && pts.some(([x, z]) =>
+        z > 985 || (x < -317 && z > 714) || (x < -155 && z > 953))) continue;
+      if (key !== 'streets' || /[0-9]/.test(item.name)) delete item.name;
+      kept.push({ ...item, waterfront: 1 });
+    }
+    core[key] = kept;
+  }
+  Object.assign(out, core, { waterfront: { bbox: waterfrontBox, fetched: out.fetched } });
+}
 
 await mkdir(path.dirname(OUT), { recursive: true });
 // One thing to a line: a later fetch is then a diff that can be read.

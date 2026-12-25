@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WALK } from '../frame.js';
+import { CORE } from '../frame.js';
 import { FRONTAGE } from '../materials.js';
 import { STREET } from './Podium.js';
 import { brickFace, face, lights, windowBay } from './StreetFront.js';
@@ -10,7 +10,7 @@ const { lintel, precast, masonry, bronze, slate, recess, silver, roofs, tires, p
 // Both parcels continue beyond the west edge. Leave enough space
 // inside it for coping returns and the fade on contact shadows.
 function clip(a, b) {
-  const x = WALK.minX + 0.95;
+  const x = CORE.minX + 0.95;
   return [x, a[1] + (x - a[0]) * (b[1] - a[1]) / (b[0] - a[0])];
 }
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WALK } from '../frame.js';
+import { CORE } from '../frame.js';
 import { FRONTAGE, streetBrick, castStone, shopGlass, foyerLight, coping } from '../materials.js';
 import { Parts, brickPanel } from './parts.js';
 
@@ -33,7 +33,7 @@ export class Granby {
 
   front(building, frame) {
     const { id, top, box } = building;
-    if (box.maxZ >= WALK.maxZ) return false;
+    if (box.maxZ >= CORE.maxZ) return false;
     if (frame.length < 3.6) return false;
     const { point, band, length: w } = frame;
     const [x, z] = point(0), [u, v] = point(w);

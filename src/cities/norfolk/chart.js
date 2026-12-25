@@ -6,6 +6,7 @@
  *
  * Only shapes are taken. No name from the map data is drawn: the names on the map are tour.js's.
  */
+import { shore, waterfront } from './landmarks/WatersideWaterfront.js';
 import { plan, SOURCE } from './plan.js';
 
 function shape(points, more) {
@@ -25,17 +26,26 @@ function shape(points, more) {
   return { pts, box: [minX, minZ, maxX, maxZ], ...more };
 }
 
-/** How far the land is drawn (m): well past the map's reach from anywhere a walker can be. (The harbour's off the edge of Day 0.) */
+/** How far the land is drawn (m): well past the map's reach from anywhere a walker can be. */
 const LAND = 1400;
 
 let made = null;
 /** `{ land, blocks, parks, streets, credit }`: what Minimap.chart() takes. */
 export function chart() {
   return (made ??= {
-    land: [shape([[-LAND, -LAND], [LAND, -LAND], [LAND, LAND], [-LAND, LAND]])],
+    land: [
+      shape([[-LAND, -LAND], [LAND, -LAND], [LAND, 1050], ...shore.slice().reverse(), [-LAND, 650]]),
+      shape(waterfront.buildings[0]), // ship in the basin
+    ],
     blocks: plan.buildings.map((b) => shape(b.ring)),
-    parks: plan.areas.filter((a) => a.kind === 'park' || a.kind === 'grass').map((a) => shape(a.ring)),
-    streets: plan.roads.filter((r) => r.kind !== 'service').map((r) => shape(r.pts, { width: r.width })),
+    parks: [
+      ...plan.areas.filter((a) => a.kind === 'park' || a.kind === 'grass').map((a) => shape(a.ring)),
+      ...waterfront.lawns.map(ring => shape(ring)),
+    ],
+    streets: [
+      ...plan.roads.filter((r) => r.kind !== 'service'),
+      ...waterfront.drives, ...waterfront.decks, ...waterfront.walks,
+    ].map(r => shape(r.pts, { width: r.width })),
     credit: SOURCE.includes('OpenStreetMap') ? '© OpenStreetMap' : '',
   });
 }

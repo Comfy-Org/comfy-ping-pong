@@ -203,7 +203,7 @@ export const counts = () => ({
 // ------------------------------------------------------------------ a footprint, as boxes
 
 /** Where a line across at `z` is inside a shape: [[x0, x1], …], left to right. */
-function across(shape, z) {
+export function across(shape, z) {
   const xs = [];
   for (let i = 0, j = shape.length - 1; i < shape.length; j = i++) {
     const [ax, az] = shape[j];
@@ -289,7 +289,7 @@ const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^
  *   zone(x, z)   the street or square a place is on, { id, name }: the plaza, a park with a name,
  *                the nearest street that has one, or simply downtown (by two metres)
  */
-export function lay() {
+export function lay(drives = []) {
   const W = WALK.maxX - WALK.minX;
   const D = WALK.maxZ - WALK.minZ;
   const road = new Uint8Array(W * D);
@@ -325,7 +325,7 @@ export function lay() {
     }
   };
   // (The lesser streets first: where two cross, the place is on the greater.)
-  for (const r of plan.roads) {
+  for (const r of [...drives, ...plan.roads]) {
     const zone = r.name && r.kind !== 'service' ? zoneOf(slug(r.name), r.name) : 0;
     for (let i = 1; i < r.pts.length; i++) {
       stamp(road, 1, W, D, r.pts[i - 1], r.pts[i], r.width / 2, 1);

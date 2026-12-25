@@ -5,7 +5,7 @@ import { boulevardSection, stationBay } from './Median.js';
 import { arenaHalfWidth, brambletonSection, hotelAvenue } from './BrambletonStreet.js';
 import { clockApproach, flare, hotelSetback, studioApproach, studioFront } from './BoushStreet.js';
 import { Flat } from './geometry.js';
-import { WALK } from './frame.js';
+import { CORE } from './frame.js';
 import { within } from './plan.js';
 import { platformCrossings } from './landmarks/TransitCenter.js';
 import { crossesBrambleton } from './props/BrambletonCrossings.js';
@@ -169,7 +169,7 @@ function mark(seg, junctions, white, yellow) {
 }
 
 const insideBorder = ([x, z]) =>
-  x > WALK.minX + 2 && x < WALK.maxX - 2 && z > WALK.minZ + 2 && z < WALK.maxZ - 2;
+  x > CORE.minX + 2 && x < CORE.maxX - 2 && z > CORE.minZ + 2 && z < CORE.maxZ - 2;
 
 // Short sidewalk links around Brambleton's corners, in paving order.
 // The endpoints meet the long slab runs. Reverse the Granby return so
@@ -429,7 +429,7 @@ export function boulevards(plan, plaza) {
     if (nearBuilding(x, z) || roads.some((r) => near(r, x, z, 1.4)) || paths.some((p) => near(p, x, z, 0.35))) return;
     if (trees.some(({ at }) => Math.hypot(x - at[0], z - at[1]) < 9)) return;
     const tree = { id: -1000 - trees.length, at: [x, z], size: 0.88 + 0.08 * (trees.length % 4) };
-    if (segment.road.name === 'Granby Street' && z > 70 && z < WALK.maxZ - 1) {
+    if (segment.road.name === 'Granby Street' && z > 70 && z < CORE.maxZ - 1) {
       tree.granby = { turn: Math.atan2(-segment.v, segment.u) };
     }
     if (planter && !paths.some(p => near(p, x, z, 1.4))) {
@@ -439,7 +439,7 @@ export function boulevards(plan, plaza) {
     // Match the grate to the free verge, including the short diagonal
     // approaches to crossings. Keep the entire crown inside the map.
     if (segment.road.name === 'Saint Pauls Boulevard' &&
-        x > WALK.minX + 8 && x < WALK.maxX - 8 && z > WALK.minZ + 8 && z < WALK.maxZ - 8) {
+        x > CORE.minX + 8 && x < CORE.maxX - 8 && z > CORE.minZ + 8 && z < CORE.maxZ - 8) {
       const fits = radius => !paths.some(p => near(p, x, z, radius + 0.04));
       const radius = fits(0.94) ? 0.94 : fits(0.57) ? 0.57 : 0.34;
       // A clipped brick course fits only in the broad verges. Its
@@ -461,8 +461,8 @@ export function boulevards(plan, plaza) {
     if (road.id === studioApproach || road.id === studioFront) continue; // marked with the taper on Boush
     if (boush) {
       const margin = road.width / 2;
-      if ([at(0, 0), at(length, 0)].some(([px, pz]) => px < WALK.minX + margin || px > WALK.maxX - margin ||
-        pz < WALK.minZ + margin || pz > WALK.maxZ - margin)) continue;
+      if ([at(0, 0), at(length, 0)].some(([px, pz]) => px < CORE.minX + margin || px > CORE.maxX - margin ||
+        pz < CORE.minZ + margin || pz > CORE.maxZ - margin)) continue;
     }
     const mid = at(length / 2, 0);
     const junctions = streets.filter((r) => r.road.name !== road.name && near(r, ...mid, length / 2 + road.width));

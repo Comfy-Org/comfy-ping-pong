@@ -78,7 +78,8 @@ import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
 import { boulevardWalk } from './props/BoulevardWalk.js';
 import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
-import { watersideWaterfront } from './landmarks/WatersideWaterfront.js';
+import { promenade, waterfrontFloor, waterfrontZone } from './Promenade.js';
+import { waterfront, watersideWaterfront } from './landmarks/WatersideWaterfront.js';
 import { buildWatersideRailings } from './props/WatersideRailings.js';
 import { buildWatersideLamps, greenLampSites } from './props/WatersideLamps.js';
 import { buildTrees } from './props/Trees.js';
@@ -128,8 +129,8 @@ export class Ground {
     /** What a walker's pushed out of: every building's footprint, a row at a time (plan.js: strips). */
     this.colliders = [];
     this.spots = [];
-    /** Where a walker's centre may be: anywhere in the square. */
-    this.rects = [{ ...WALK }];
+    /** The original downtown floor and its extension to the public quays. */
+    this.rects = waterfrontFloor();
     this.camRects = [{ minX: WALK.minX - 30, maxX: WALK.maxX + 30, minZ: WALK.minZ - 30, maxZ: WALK.maxZ + 30, top: 160 }];
     /** The walls near you, for the camera: a few dozen of `colliders`, chosen again as you move (_nearby). */
     this.camBlocks = [];
@@ -148,7 +149,7 @@ export class Ground {
   }
 
   zoneAt(x, z) {
-    return this.laid.zone(x, z);
+    return waterfrontZone(x, z) ?? this.laid.zone(x, z);
   }
 
   /** Steps from the street to the plaza, the pool terrace, hall, academy and Andrews. */
@@ -196,7 +197,7 @@ export class Ground {
     this._walls();
     await breathe();
     /** The ground by the metre: what's roadway, and what each place is called (plan.js: lay). */
-    this.laid = lay();
+    this.laid = lay(waterfront.drives);
     await breathe();
     this.group.updateMatrixWorld(true);
     /** What it's made of, for the checks and anyone looking from the console. */
@@ -382,6 +383,7 @@ export class Ground {
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);
     surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, colliders: this.colliders, kerbs, roadway });
+    promenade(avenues);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');
@@ -666,6 +668,7 @@ export class Ground {
       }
     }
     this.colliders.push(...(this.arena?.colliders ?? []), ...(this.hall?.colliders ?? []), ...(this.podium?.colliders ?? []), ...(this.gardens?.colliders ?? []), ...this.trees.colliders);
+    for (const ring of waterfront.buildings) this.colliders.push(...strips(ring, { step: 0.75 }));
     this._cells = new Map();
     for (const c of this.colliders)
       for (let i = Math.floor(c.minX / CELL); i <= Math.floor(c.maxX / CELL); i++)

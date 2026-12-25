@@ -5,7 +5,7 @@
  *
  * Covers Scope Plaza, Scope Arena, Chrysler Hall, and the surrounding downtown street grid
  * (Monticello, Brambleton, Saint Pauls, Charlotte, Granby, Boush, Freemason, Bute, Bank,
- * Olney, and MacArthur Green), all verified inside WALK ([-430, 430]) with open street clearance.
+ * Olney, and MacArthur Green), with two approaches to the Elizabeth River.
  *
  * Nothing here needs three.js, or a browser.
  */
@@ -33,6 +33,25 @@ export const STOPS = [
   { id: 'bank-st', name: 'Bank Street', at: [84, 212], linger: 7, w: 0.95, hot: /\bbank\b/i },
   { id: 'freemason-east', name: 'Freemason Street', at: [91, 276], linger: 8, w: 1.0, hot: /\bfreemason\b/i },
   { id: 'macarthur-green', name: 'MacArthur Green', at: [-25, 300], linger: 10, w: 1.15, hot: /\bmacarthur\b|\bgreen\b/i },
+  // South along Granby and back by the museum and Boush.
+  { id: 'granby-college', name: 'Granby Street', at: [-174, 423], linger: 5, w: 1 },
+  { id: 'granby-city', name: 'Granby Street', at: [-174, 659], linger: 5, w: 1 },
+  { id: 'main-street', name: 'Main Street', at: [-176, 852], linger: 7, w: 1, hot: /\bmain street\b/i },
+  { id: 'waterside-drive', name: 'Waterside Drive', at: [-174, 960], linger: 6, look: [-188, 1012], w: 1 },
+  { id: 'waterside', name: 'Waterside District', at: [-80, 990], linger: 9, look: [-7, 1026], w: 1.2, hot: /\bwaterside\b/i },
+  { id: 'marina', name: 'Waterside Marina', at: [16, 1073], linger: 9, look: [-104, 1098], w: 1.1, hot: /\bmarina\b/i },
+  { id: 'riverfront', name: 'Elizabeth River', at: [-129, 1073], linger: 9, look: [-222, 1064], w: 1.1, hot: /\briver\b/i },
+  { id: 'inlet', name: 'Town Point Promenade', at: [-188, 1007], linger: 7, look: [-163, 1078], w: 1.1 },
+  { id: 'promenade', name: 'Town Point Promenade', at: [-207, 1067], linger: 8, look: [-342, 1024], w: 1.1, hot: /\bpromenade\b/i },
+  { id: 'river-walk', name: 'River Walk', at: [-318, 1043], linger: 7, look: [-405, 982], w: 1 },
+  { id: 'town-point-park', name: 'Town Point Park', at: [-350, 913], linger: 10, look: [-371, 961], w: 1.2, hot: /\btown point|\bpark\b/i },
+  { id: 'nauticus', name: 'Nauticus', at: [-365, 823], linger: 10, look: [-424, 821], w: 1.2, hot: /\bnauticus|museum/i },
+  { id: 'battleship-pier', name: 'Battleship Pier', at: [-427.5, 777], linger: 12, look: [-479, 751], w: 1.25, hot: /battleship|wisconsin|\bpier\b/i },
+  { id: 'quay', name: 'Museum Quay', at: [-345, 790], linger: 8, look: [-461, 750], w: 1 },
+  { id: 'boush-main', name: 'Boush Street', at: [-319, 852], linger: 6, w: 1 },
+  { id: 'plume', name: 'Plume Street', at: [-317, 752], linger: 6, w: 1 },
+  { id: 'brooke', name: 'Brooke Avenue', at: [-311, 609], linger: 5, w: 1 },
+  { id: 'boush-college', name: 'Boush Street', at: [-317, 425], linger: 5, w: 1 },
 ];
 
 /** Which places are next to which: from either you can walk straight to the other. */
@@ -75,6 +94,33 @@ export const LINKS = [
   ['bank-st', 'freemason-east'],
   ['bank-st', 'macarthur-green'],
   ['freemason-east', 'macarthur-green'],
+  // The two approaches meet on Main. Both the park and the
+  // market have a second way out so the walk can circle back.
+  ['granby-south', 'granby-college'],
+  ['granby-college', 'granby-city'],
+  ['granby-city', 'main-street'],
+  ['main-street', 'boush-main'],
+  ['main-street', 'waterside-drive'],
+  ['waterside-drive', 'waterside'],
+  ['waterside-drive', 'inlet'],
+  ['waterside', 'marina'],
+  ['marina', 'riverfront'],
+  ['riverfront', 'inlet'],
+  ['inlet', 'waterside'],
+  ['inlet', 'promenade'],
+  ['promenade', 'river-walk'],
+  ['river-walk', 'town-point-park'],
+  ['town-point-park', 'inlet'],
+  ['town-point-park', 'nauticus'],
+  ['town-point-park', 'boush-main'],
+  ['nauticus', 'battleship-pier'],
+  ['nauticus', 'quay'],
+  ['battleship-pier', 'quay'],
+  ['quay', 'plume'],
+  ['boush-main', 'plume'],
+  ['plume', 'brooke'],
+  ['brooke', 'boush-college'],
+  ['boush-college', 'boush-south'],
 ];
 
 /** The places the city is for. However the walk wanders, it's never long without each of these. */
