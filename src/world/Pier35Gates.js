@@ -3,7 +3,7 @@ import { turned } from './WaterfrontFixtures.js';
 
 // Sweep an octagonal tube through the two returns of a passenger door pull.
 // The pull projects toward the street but stays behind the masonry face.
-function doorPull(w,m,x){
+function doorPull(w,m,x,shadeFace){
   const bend=.034,r=.016;
   const section=(y,d,angle)=>Array.from({length:8},(_,i)=>{
     const a=i*Math.PI/4,off=r*Math.sin(a);
@@ -24,7 +24,18 @@ function doorPull(w,m,x){
       w.batch.quad(m.lip,a[i],a[next],b[next],b[i]);
     }
   }
-  for(const y of [.89,1.18])w.box(m.reveal,x-.023,x+.023,y-.023,y+.023,-.29,-.26);
+  // Chamfered mounting roses meet the tube at its full diameter.
+  shadeFace(x,1.018,-.265,.013,.13,.026,.45);
+  for(const y of [.89,1.18]){
+    shadeFace(x,y-.005,-.265,.021,.021,.019,.65);
+    const rim=(i,r,d)=>w.point(x+r*Math.cos(i*Math.PI/4),y+r*Math.sin(i*Math.PI/4),d);
+    for(let i=0;i<8;i++){
+      const band=(mat,r,d,t,z)=>w.batch.quad(mat,rim(i,r,d),rim(i+1,r,d),rim(i+1,t,z),rim(i,t,z));
+      band(m.iron,.029,-.267,.029,-.261);
+      band(m.trim,.029,-.261,.025,-.255);
+      band(m.reveal,.025,-.255,.016,-.255);
+    }
+  }
 }
 
 // Folded sections, specified as [height, streetward offset, finish to next fold].
@@ -64,7 +75,7 @@ export function passengerDoorSpan(left,right){
 
 // Three pairs under the transom lights. Extrusions and hinge positions
 // are estimates from the closed leaves in the street photos.
-function passengerDoors(w,m,footShade,guardShade,outerLeft,outerRight){
+function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight){
   const [left,right]=passengerDoorSpan(outerLeft,outerRight);
   for(const [a,b] of [[outerLeft,left],[right,outerRight]]){
     // Recessed infill with folded returns, a heel plate and a shadow gap.
@@ -136,7 +147,10 @@ function passengerDoors(w,m,footShade,guardShade,outerLeft,outerRight){
         w.point(r,y+side*.014,-.334),w.point(l,y+side*.014,-.334));
     }
     // Separate pivot knuckles at the jambs and a push bar inside each leaf.
-    for(const y of [.34,1.19,2.08])hingeBarrel(w,m,hinge,y);
+    for(const y of [.34,1.19,2.08]){
+      shadeFace(hinge,y-.008,-.278,.022,.066,.022,.52);
+      hingeBarrel(w,m,hinge,y);
+    }
     w.box(m.iron,l-.03,r+.03,.948,1.043,-.535,-.467);
     w.box(m.lip,l,r,.973,1.026,-.467,-.444);
     for(const x of [l,r])w.box(m.reveal,x-.049,x+.049,.925,1.066,-.54,-.403);
@@ -147,7 +161,8 @@ function passengerDoors(w,m,footShade,guardShade,outerLeft,outerRight){
     w.box(m.iron,l,r,2.137,2.18,-.50,-.423);
     w.box(m.reveal,Math.min(hinge,end),Math.max(hinge,end),2.087,2.174,-.56,-.473);
     w.box(m.lip,end-.023,end+.023,2.112,2.164,-.477,-.423);
-    doorPull(w,m,latch);
+    shadeFace(latch,1.025,-.278,.029,.184,.018,.49);
+    doorPull(w,m,latch,shadeFace);
   }
 }
 
@@ -161,6 +176,22 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
   const steel=solid('#979994',.48), dark=solid('#363c40',.64);
   const iron=m.iron;
   const sheet=[],tints=[],folds=[],indices=[],shade=[],opacity=[];
+  // Soft contact on a vertical receiver. The core sits under the fitting,
+  // with the outer four strips fading into the existing gate shade batch.
+  function shadeFace(x,y,d,halfWidth,halfHeight,fade,alpha){
+    const vertex=(i,t)=>{
+      const u=(i===0||i===3?-1:1)*(halfWidth+t*fade);
+      const v=(i<2?-1:1)*(halfHeight+t*fade);
+      shade.push(...w.point(x+u,y+v,d));
+      opacity.push(.014,.019,.027,alpha*(1-t));
+    };
+    for(const i of [0,1,2,0,2,3])vertex(i,0);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      vertex(i,0);vertex(i,1);vertex(j,1);
+      vertex(i,0);vertex(j,1);vertex(j,0);
+    }
+  }
   // Shallow hex heads on the guide webs and on the bottom angle.
   function bolt(x,y,d,r){
     const corner=(i,z,scale=1)=>w.point(x+r*scale*Math.cos(i*Math.PI/3),y+r*scale*Math.sin(i*Math.PI/3),z);
@@ -217,7 +248,9 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
     const step=(b-a-.56)/intervals;
     for(const i of [1,intervals-2]){
       const x=a+.28+(i+.5)*step;
+      shadeFace(x,.215,d+.021,.181,.083,.039,.46);
       w.box(dark,x-.19,x+.19,.133,.307,d+.048,d+.085);
+      shadeFace(x,.182,d+.086,.166,.022,.023,.68);
       sill(w,x-.18,x+.18,d,[
         [.293,.085,steel],[.224,.086,iron],[.207,.141,iron],[.193,.15,steel],
         [.193,.165,steel],[.215,.165,m.lip],[.222,.158,steel],[.24,.091,steel],[.293,.091],
@@ -257,8 +290,27 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
       w.batch.triangle(iron,lip(side,.355,.154),lip(side,.414,.062),lip(side,.355,.062));
     w.box(iron,x-.075,x+.075,.338,.355,d+.129,d+.154);
     for(const y of [.153,.293])bolt(x,y,d+.129,.023);
-    for(let y=.65;y<top-.15;y+=.73)bolt(x,y,d+.062,.019);
-    if(x!==0)footShade(x,d+.213,.136);
+    // Seat the existing fasteners on pressed keeper plates inside the
+    // channel. A deeper strap ties the two tracks on the removable beam.
+    // Profiles are estimated, all behind the toe of the guide shoe.
+    for(let y=.65;y<top-.15;y+=.73){
+      const strap=x===0;
+      const half=strap ? .127 : .049,face=d+(strap ? .132 : .083);
+      if(strap)w.box(iron,x-.051,x+.051,y-.053,y+.053,d+.062,d+.112);
+      shadeFace(x,y-.012,d+.063,.043,.051,.044,.63);
+      w.box(dark,x-half,x+half,y-.051,y+.051,strap ? d+.112 : d+.062,face-.005);
+      sill(w,x-half,x+half,face,[
+        [y-.051,-.005,iron],[y-.037,.005,steel],[y+.037,.005,m.lip],[y+.051,-.005],
+      ]);
+      for(const u of [x-half,x+half]){
+        w.batch.quad(iron,w.point(u,y-.051,face-.005),w.point(u,y-.037,face+.005),
+          w.point(u,y+.037,face+.005),w.point(u,y+.051,face-.005));
+      }
+      bolt(x,y,face+.005,.019);
+      if(strap)for(const side of [-1,1])bolt(x+side*.094,y,face+.005,.013);
+    }
+    // Keep the shadow tight to the bearing plate at the pavement.
+    if(x!==0)footShade(x,d+.213,.136,.065);
   }
   // Fan the contact shadow around the exposed half of the circular
   // foot. Trim its outer falloff to the jamb until it reaches the walk.
@@ -278,7 +330,7 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
     }
   }
   // Contact beneath each plate fades into the wider recess shadow.
-  function footShade(x,d,half){
+  function footShade(x,d,half,edge=.19){
     const pad=(u,z,alpha)=>{
       shade.push(...w.point(x+u,.059,d+z));
       opacity.push(.014,.019,.027,alpha);
@@ -286,7 +338,7 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
     const rows=[[-.11,.66],[0,.88],[.025,.58],[.095,.23],[.26,0]];
     for(const side of [-1,1])for(let i=1;i<rows.length;i++){
       const [z,a]=rows[i-1],[end,b]=rows[i];
-      for(const [l,r,f] of [[0,half,1],[half,half+.19,0]]){
+      for(const [l,r,f] of [[0,half,1],[half,half+edge,0]]){
         pad(side*l,z,a);pad(side*r,z,a*f);pad(side*r,end,b*f);
         pad(side*l,z,a);pad(side*r,end,b*f);pad(side*l,end,b);
       }
@@ -351,7 +403,7 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
     w.box(steel,x-.036,x+.036,.077,.129,d+.12,d+.158);
     bolt(x,.103,d+.158,.016);
   }
-  footShade(0,d+.226,.216);
+  footShade(0,d+.226,.216,.065);
   threshold(-5.27,5.27,d,3.20,true);
   // Cover the splayed margins of the arch outside the walkable rectangle.
   for(const sign of [-1,1]){
@@ -445,7 +497,7 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
   w.box(dark,a,b,7.28,7.65,-.44,-.23);
   w.box(steel,a,b,7.37,7.61,-.23,-.164);
   threshold(a,b,-.42,1.03);
-  passengerDoors(w,m,footShade,guardShade,...south);
+  passengerDoors(w,m,footShade,guardShade,shadeFace,...south);
   threshold(...south,-.39,.83,false,-.23);
 
   function mesh(name,points,colors,size,material,index=null){
