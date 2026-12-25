@@ -193,10 +193,94 @@ function runners(pieces, shadows, x, y, z, phase) {
         }
       }
       const at = offset(3);
-      shadows.disc(x + u * 0.83 - v * at, y + 0.62, z + v * 0.83 + u * at, 0.032, 0.064, 0.38, 12, 0.004);
+      shadows.disc(x + u * 0.83 - v * at, y + 0.62, z + v * 0.83 + u * at, 0.035, 0.072, 0.45, 12, 0.003);
     }
   }
   pieces.add(coloredGeometry(points, colors), x, y, z);
+}
+
+// Four fans of fountain grass alternate with the trailing stems.
+// Short, pale blades arch across the mulch; the taller ones frame
+// the tree with copper seed heads just above the flowers.
+function grasses(pieces, shadows, x, base, z, phase) {
+  const points = [], colors = [];
+  const straw = new THREE.Color(flagColors[4]), copper = new THREE.Color(flagColors[2]);
+  const vertex = (p, color, light) => {
+    points.push(...p);
+    colors.push(color.r * light, color.g * light, color.b * light);
+  };
+  const strip = (a, b, c, d, tint, low, high) => {
+    vertex(a, tint, low);
+    vertex(b, tint, low);
+    vertex(c, tint, high);
+    if (d) {
+      vertex(c, tint, high);
+      vertex(b, tint, low);
+      vertex(d, tint, high);
+    }
+  };
+  for (let j = 0; j < 4; j++) {
+    const angle = j * TAU / 4, seed = phase * 2.37 + j * 1.41;
+    const scale = 1 + 0.1 * Math.cos(seed);
+    const at = (r, h, w) => [Math.cos(angle) * r - Math.sin(angle) * w, h,
+      Math.sin(angle) * r + Math.cos(angle) * w];
+    // Follow the arc of the coping under the blades. Fade the
+    // contact shade to zero before either bevel turns down.
+    const arc = spread => Array.from({ length: 16 }, (_, k) => {
+      const t = k * TAU / 16;
+      const r = 0.829 + 0.079 * spread * Math.cos(t);
+      const a = angle + 0.254 * spread * Math.sin(t);
+      return [r * Math.cos(a), r * Math.sin(a)];
+    });
+    shadows.patch(x, base + 0.62, z, 0, [[arc(0.13), 0.26], [arc(0.58), 0.14], [arc(1), 0]], 0.003);
+    for (let i = 0; i < 18; i++) {
+      const a = seed + i * 2.4, low = i < 8;
+      const root = low ? 0.61 : 0.36;
+      const reach = low ? 0.22 + 0.047 * Math.cos(a) : 0.34 + 0.14 * Math.cos(a);
+      const rise = low ? 0.27 + 0.055 * Math.sin(a) : scale * (0.57 + 0.16 * Math.sin(a));
+      const bend = (low ? 0.21 : 0.31) * Math.cos(a * 3.7);
+      const tint = greens[(i + j) % greens.length].clone().lerp(straw, low ? 0.32 : 0.11);
+      // A folded ribbon narrows to a single tip. The centre crease
+      // rotates down with the blade as it curls over the stone.
+      const row = (t, width) => {
+        const d = t * (0.24 + 0.76 * t);
+        const r = root + reach * d, w = bend * (0.13 + 0.87 * t);
+        const h = rise * t * (2.9 - (low ? 2.42 : 2.1) * t);
+        return [at(r, h, w - width), at(r + width * (0.7 - t), h + width * t, w), at(r, h, w + width)];
+      };
+      let last = row(0, 0.006);
+      for (let k = 1; k <= 6; k++) {
+        const t = k / 6, width = k === 6 ? 0 : 0.023 * Math.sin(0.46 + 2.63 * t);
+        const next = row(t, width);
+        strip(last[0], last[1], next[0], width && next[1], tint, k === 1 ? 0.28 : 0.87, 0.87);
+        strip(last[1], last[2], next[1], width && next[2], tint, k === 1 ? 0.28 : 1.25, 1.25);
+        last = next;
+      }
+    }
+    for (const side of [-1, 0, 1]) {
+      const h = scale * (0.68 + 0.052 * Math.sin(seed + side) - 0.08 * Math.abs(side));
+      const stalk = (t, a, radius) => at(0.34 + 0.18 * t * t + radius * Math.cos(a),
+        h * t, side * t * 0.19 + radius * Math.sin(a));
+      // The stem and the tapering brush share a curved axis.
+      const profile = [[0, 0.006], [0.52, 0.005], [0.94, 0.004],
+        [0.99, 0.018], [1.08, 0.023], [1.16, 0.015], [1.22, 0]];
+      for (let k = 0; k < 5; k++) {
+        const a = k * TAU / 5, b = (k + 1) * TAU / 5;
+        for (let m = 1; m < profile.length; m++) {
+          const [t, r] = profile[m - 1], [u, s] = profile[m];
+          const tint = m < 3 ? greens[2] : m < 5 ? copper : straw;
+          strip(stalk(t, a, r), stalk(t, b, r), stalk(u, a, s), s && stalk(u, b, s), tint, 0.81, 1.38);
+          if (m >= 3) {
+            // Short awns break up the outline in side light.
+            vertex(stalk(t, a, r), copper, 0.88);
+            vertex(stalk(u, a, s), straw, 1.16);
+            vertex(stalk(u + 0.024, a + 0.32, s + 0.012), straw, 1.52);
+          }
+        }
+      }
+    }
+  }
+  pieces.add(coloredGeometry(points, colors), x, base + 0.53, z);
 }
 
 // Four round-bottomed flutes per capstone. The recess tapers out
@@ -234,39 +318,58 @@ export function monticelloWells(sites, groundAt, shadows) {
       lathe.computeVertexNormals();
       pieces.add(tinted(lathe, tint), x, base, z);
     };
+    // The coping and the plinth are cut on the same eight radii.
+    // Close the exposed ends of each block over a dark mortar bed.
+    const course = (profile, tint) => {
+      const section = new THREE.Shape(profile.map(([radius, h]) => new THREE.Vector2(radius, h)));
+      const end = tinted(new THREE.ShapeGeometry(section), cornice);
+      const pitch = TAU / 8, joint = 0.014;
+      for (let i = 0; i < 8; i++) {
+        const start = i * pitch + joint / 2;
+        ring(profile, tint, start, pitch - joint, 8);
+        for (const angle of [start, start + pitch - joint]) {
+          pieces.add(end.clone(), x, base, z, angle - Math.PI / 2);
+        }
+      }
+    };
     pieces.add(bed.clone(), x, base, z);
     // A recessed foot, a bevel at the toe and a narrow shadow line
     // under the coping echo the courses on the Monticello stairs.
-    ring([[0.853, 0], [0.853, 0.035], [0.826, 0.044]], slate);
-    ring([[0.85, 0.028], [0.877, 0.041], [0.877, 0.085], [0.854, 0.103], [0.744, 0.103]], cornice);
-    ring([[0.749, 0.1], [0.749, 0.119], [0.773, 0.121]], bronze);
+    ring([[0.853, 0], [0.853, 0.032], [0.836, 0.04]], slate);
+    ring([[0.844, 0.029], [0.856, 0.045], [0.856, 0.077],
+      [0.827, 0.095], [0.749, 0.095], [0.749, 0.119], [0.773, 0.121]], bronze);
+    course([[0.834, 0.031], [0.878, 0.043], [0.887, 0.055], [0.887, 0.088],
+      [0.869, 0.106], [0.816, 0.106], [0.795, 0.115], [0.756, 0.115], [0.741, 0.099]], cornice);
     pieces.add(casting.clone(), x, base, z);
     ring([[0.853, 0.468], [0.853, 0.49], [r - 0.017, 0.522], [r - 0.017, 0.584],
       [r - 0.031, 0.603], [0.748, 0.603], [0.73, 0.585], [0.73, 0.51]], bronze);
-    // Return both cut ends of every stone into the recessed mortar.
-    const cap = [[0.84, 0.49], [r, 0.513], [r, 0.594], [r - 0.022, 0.62],
-      [0.745, 0.62], [0.72, 0.597], [0.72, 0.51]];
-    const section = new THREE.Shape(cap.map(([radius, h]) => new THREE.Vector2(radius, h)));
-    const end = tinted(new THREE.ShapeGeometry(section), cornice);
-    const pitch = TAU / 8, joint = 0.014;
-    for (let i = 0; i < 8; i++) {
-      const start = i * pitch + joint / 2;
-      ring(cap, lintel, start, pitch - joint, 6);
-      for (const angle of [start, start + pitch - joint]) {
-        pieces.add(end.clone(), x, base, z, angle - Math.PI / 2);
-      }
+    course([[0.84, 0.49], [r - 0.017, 0.505], [r, 0.519], [r, 0.594],
+      [r - 0.022, 0.62], [0.745, 0.62], [0.72, 0.597], [0.72, 0.51]], lintel);
+
+    // Dapple the mulch, keeping the last sample on each ring
+    // identical to the first. Darken the trunk and lip contacts.
+    const mulch = tinted(new THREE.RingGeometry(0.1, 0.735, 64, 9).rotateX(-Math.PI / 2), bronze);
+    const { position, color } = mulch.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const row = Math.floor(i / 65), a = (i % 65) % 64;
+      const grain = Math.sin(a * 37 + row * 53 + index * 17);
+      const light = (1.25 + 0.38 * grain) * Math.min(1, row / 3, (10 - row) / 2);
+      position.setY(i, 0.005 * grain);
+      color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
     }
-    pieces.add(tinted(new THREE.CircleGeometry(0.735, 48).rotateX(-Math.PI / 2), bronze), x, soil, z);
+    mulch.computeVertexNormals();
+    pieces.add(mulch, x, soil, z);
     // A tight contact line at the plinth falls off into the softer
     // shade of the overhanging cap. Match the 48-sided foot exactly.
     const contour = r => Array.from({ length: 48 }, (_, i) => [r * Math.cos(i * TAU / 48), r * Math.sin(i * TAU / 48)]);
-    shadows.patch(x, base, z, 0, [[contour(0.853), 0.94], [contour(0.883), 0.74],
-      [contour(0.946), 0.34], [contour(1.07), 0.12], [contour(1.23), 0]], 0.008);
+    shadows.patch(x, base, z, 0, [[contour(0.853), 0.91], [contour(0.865), 0.79],
+      [contour(0.894), 0.49], [contour(0.96), 0.22], [contour(1.08), 0.08], [contour(1.19), 0]], 0.007);
     shadows.disc(x, soil, z, 0.27, 0.45, 0.73, 18, 0.009);
 
     // Stagger low pairs of flowers around an inner ring of taller
     // foliage. Shift the colour groups from tree to tree along the walk.
     runners(pieces, shadows, x, base, z, index);
+    grasses(pieces, shadows, x, base, z, index);
     for (let j = 0; j < 20; j++) {
       const t = j * TAU / 20 + index * TAU / 8, inner = j % 2 === 1;
       const radius = inner ? 0.367 : 0.536;
@@ -275,7 +378,7 @@ export function monticelloWells(sites, groundAt, shadows) {
       const size = inner ? 0.434 + 0.064 * wave : 0.296 + 0.048 * wave;
       shadows.disc(px, soil, pz, 0.081, 0.152, 0.49, 8, 0.011);
       const flower = flagColors[3 + (Math.floor((j + 2) / 5) + index) % 2];
-      tuft(pieces, px, soil - 0.002, pz, size, id + 3.7 * j, inner ? null : flower);
+      tuft(pieces, px, soil - 0.006, pz, size, id + 3.7 * j, inner ? null : flower);
     }
   }
   return pieces.mesh(planterFinish(), 'Monticello tree planters');
