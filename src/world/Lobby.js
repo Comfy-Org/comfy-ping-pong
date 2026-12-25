@@ -2398,7 +2398,10 @@ export class Lobby {
     this._courtBrick = spearApproach({ group: this.group, box, stone, brick, brickTile: BRICK_TILE, display: this._shopGlass,
       reflections: this.reflections, piers: SPEAR_PIERS.slice(4),
       front: FRONT_Z, east: EAST_X, back: BACK_Z, height: PODIUM_H, dark, soffit });
-    box(width + 0.7, 0.14, depth + 0.7, soffit, xMid, PODIUM_H - 0.14, zMid);
+    // Terminate the light soffit behind the court lintel. Dark flashing
+    // fills only the triangular gaps to the folded windows above.
+    box(width + .18, .14, depth + .7, soffit, xMid-.26, PODIUM_H-.14, zMid);
+    box(2.2, .04, depth, dark, EAST_X-1.28, PODIUM_H-.035, zMid);
     // The corner pier is shared by the two streets. The other piers extend to
     // the soffit and stand proud of both levels of glass.
     const pier = (w, h, d, x, z) => {
@@ -2819,7 +2822,10 @@ export class Lobby {
       color:0xd1d4d7,roughness:.82,vertexColors:true
     });
     edging.onBeforeCompile=granite.mat.onBeforeCompile;
+    // Same straight course and gutter from the entrance to the end of
+    // the plaza. Keep the entrance joints registered with the paving.
     spearCurb(this.group,edging,left,right,SPEAR.near,CURB_W,ROAD_Y);
+    spearCurb(this.group,edging,right,WALK.east,SPEAR.near,CURB_W,ROAD_Y,'Spear garden curb');
     const block = (x0, x1, z0, z1) => {
       // Cut the block into a grid at every notch edge; keep the cells outside the notches.
       const xs = [x0, x1];
@@ -2935,7 +2941,7 @@ export class Lobby {
       // Split around the ramps on this line.
       const cuts = RAMPS.filter((r) => r[0] === ax && r[1] === c).map((r) => [r[3] - RAMP_FLARE, r[4] + RAMP_FLARE]);
       // The jointed frontage curb occupies this span between the ramps.
-      if (ax === 'x' && c === SPEAR.near) cuts.push([SPEAR_PIERS[1], SPEAR_PIERS[4]]);
+      if (ax === 'x' && c === SPEAR.near) cuts.push([SPEAR_PIERS[1], WALK.east]);
       let from = a;
       const spans = [];
       for (const [r0, r1] of cuts.sort((p, q) => p[0] - q[0])) if (r1 > a && r0 < b) (spans.push([from, r0]), (from = r1));
@@ -2949,19 +2955,9 @@ export class Lobby {
         band(returns, ax, u0, u1, lip, 0, c + side * CURB_W, 0);
       }
       if (ax === 'x' && a > HOWARD.near && c === SPEAR.near) {
-        // Carry the shallow fall from the curb into a beveled asphalt
-        // seam. Ease the lip back to the original profile at both ends.
-        const start = SPEAR_PIERS[4], end = WALK.east;
-        for (const [l,h] of [[a,SPEAR_PIERS[1]],[end,b]])
+        // The jointed granite section includes the entire gutter pan.
+        for (const [l,h] of [[a,SPEAR_PIERS[1]],[WALK.east,b]])
           band(gutters, ax, l, h, c, ROAD_Y+.004, c+.44, ROAD_Y+.009);
-        const section = (x, t) => [[x,ROAD_Y+.004,c],
-          [x,ROAD_Y+.008+.005*t,c+.35],[x,ROAD_Y+.009-.006*t,c+.44]];
-        let prev = section(start,0);
-        for (const next of [section(start+.8,1),section(end-.8,1),section(end,0)]) {
-          for (let j=0;j<2;j++) gutters.push(...prev[j],...prev[j+1],...next[j+1],
-            ...prev[j],...next[j+1],...next[j]);
-          prev = next;
-        }
       } else {
         band(gutters, ax, a, b, c, ROAD_Y+.004, c-side*.44, ROAD_Y+.009);
       }
@@ -5476,7 +5472,10 @@ function frontageGranite(header = false) {
        vec2 cars=abs(settPosition.x-vec2(${entranceParking.join(',')}));
        float body=1.-smoothstep(1.83,2.64,min(cars.x,cars.y));
        contact*=1.-.36*body*smoothstep(14.38,15.,settPosition.y);
-       contact*=1.-.32*frontage*(1.-smoothstep(0.,.035,abs(settPosition.y-${SPEAR.near-CURB_W})));
+       float approach=smoothstep(16.7,17.,settPosition.x)*(1.-smoothstep(57.8,58.,settPosition.x));
+       float wallGap=abs(settPosition.x-42.6);
+       contact*=1.-.54*(1.-smoothstep(.01,.7,wallGap))*(1.-smoothstep(8.8,9.45,settPosition.y));
+       contact*=1.-.32*max(frontage,approach)*(1.-smoothstep(0.,.035,abs(settPosition.y-${SPEAR.near-CURB_W})));
        reflectedLight.directDiffuse*=contact;
        reflectedLight.indirectDiffuse*=contact;`);
   };

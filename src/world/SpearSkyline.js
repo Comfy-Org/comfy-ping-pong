@@ -1,3 +1,4 @@
+import { gardenWing } from './SpearApproach.js';
 import { buildMira } from './MiraTower.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { reflectionBox } from './PierOne.js';
@@ -46,7 +47,9 @@ export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap, p
   m.brick.userData = { wallTiling: true, wallBasis: [1, 1] };
 
   if (podium && byId.has(SPEAR_HIGH) && byId.has(SPEAR_LOW)) {
-    foldedTower(byId.get(SPEAR_HIGH), byId.get(SPEAR_LOW), podium, batch, walls, m);
+    const court = byId.get(gardenWing.id);
+    foldedTower(byId.get(SPEAR_HIGH), byId.get(SPEAR_LOW), podium, batch, walls, m, court);
+    if (court) modeled.add(court.id);
     modeled.add(SPEAR_HIGH).add(SPEAR_LOW);
   }
   if (byId.has(TOWER) && byId.has(PODIUM)) {
@@ -81,7 +84,7 @@ export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap, p
 // continuous brick returns and twelve rows above the three-storey garden wing.
 // Fit the teeth between surveyed corners. Short edges in the raw ring include
 // survey splits through windows, so their lengths alone cannot identify glass.
-function foldedTower(main, wing, { base, brick }, batch, walls, m) {
+function foldedTower(main, wing, { base, brick }, batch, walls, m, court) {
   const a = main.ring, b = wing.ring;
   // Clockwise from one projecting tip to the next. The glazed leg follows
   // the short brick return. Fold depths and the floor pitch are estimates.
@@ -106,8 +109,9 @@ function foldedTower(main, wing, { base, brick }, batch, walls, m) {
   // The low wing meets the tower at the first valley. Only build the
   // dividing elevation above its roof, avoiding coincident internal walls.
   const divider = [a[0], a[2], ...run(a[3],a[20],8,1.32,.34), a[20]];
+  const partyWall = [...run(b[8],b[24],8,1.34,.29), b[24]];
   const low = [a[2], ...run(b[2],b[6],2,1.27,.25), b[6],
-    ...run(b[8],b[24],8,1.34,.29), b[24], ...run(b[25],b[30],2,1.22,.27), b[30]];
+    ...(court ? [b[7]] : []), ...partyWall, ...run(b[25],b[30],2,1.22,.27), b[30]];
   const highRing = [...exterior, ...divider];
   const lowRing = [...low, ...divider.slice(2).reverse()];
   const clay = brick.clone();
@@ -119,40 +123,52 @@ function foldedTower(main, wing, { base, brick }, batch, walls, m) {
   clay.emissiveMap = clay.map;
   clay.emissive.set('#907f7a');
 
-  const pitch = 4.65, recess = -.24;
+  // The court shares the tower's brick courses, but its primary elevation
+  // runs down Z. Projecting all the returns on the tower's X basis stretches
+  // the headers across the face. Keep the folds in shade on the narrow leg.
+  const courtBrick = clay.clone();
+  courtBrick.userData.wallBasis = [.38, 1.34];
+  const returnBrick = clay.clone();
+  returnBrick.color.set('#bdafa4');
+  returnBrick.emissive.set('#625653');
   let column = 0;
-  function elevation(path, startRow, endRow, cap) {
+  function elevation(path, startRow, endRow, cap, garden = false) {
+    const pitch = garden ? (cap - gardenWing.parapet - base)/3 : 4.65;
+    const recess = garden ? -.34 : -.24;
     const bottom = startRow ? wing.h : base;
     for (let i=1; i<path.length; i++) {
       const [w] = walls([path[i-1],path[i]]);
       const L = w.length;
+      const face = garden && Math.abs(w.tz) > .7 ? courtBrick : clay;
       // The short wing starts halfway through a tooth, on its glass leg.
       if (!glazedLegs.has(path[i-1]) && path[i] !== b[2]) {
-        w.panel(clay,0,L,bottom,cap);
+        w.panel(garden && L < 1.65 ? returnBrick : face,0,L,bottom,cap);
         continue;
       }
       const left = .24, right = L-.21;
-      w.panel(clay,0,left,bottom,cap);
-      w.panel(clay,right,L,bottom,cap);
+      w.panel(face,0,left,bottom,cap);
+      w.panel(face,right,L,bottom,cap);
       const p = (x,y,d) => w.point(x,y,d);
       let prev = bottom;
       for (let row=startRow; row<endRow; row++) {
-        const sill = base + row*pitch + 1.14, head = sill + 2.97;
-        w.panel(clay,left,right,prev,sill);
+        const sill = base + row*pitch + (garden ? .8 : 1.14);
+        const head = sill + (garden ? 2.69 : 2.97);
+        w.panel(face,left,right,prev,sill);
         for (const x of [left,right]) batch.quad(m.reveal,
           p(x,sill,0),p(x,head,0),p(x,head,recess),p(x,sill,recess));
-        for (const y of [sill,head]) batch.quad(y===head ? m.reveal : clay,
+        for (const y of [sill,head]) batch.quad(y===head ? m.reveal : face,
           p(left,y,0),p(right,y,0),p(right,y,recess),p(left,y,recess));
         // The upper Spear panes clear the street wall opposite in the
         // corner view. Let more of the reflected sky through on that face.
         const sky = w.tx > .7 ? Math.max(0, Math.min(1, (row-4)/4)) : 0;
         m.glass.addPanel(w,[left,right],[sill,head],{
           depth: recess, columns:[column,column+1], rows:[row,row+1],
-          filter:[1.14+.67*sky,.89+.56*sky,.69+.45*sky],
+          // Bronze garden glass reflects the opposite court in shade.
+          filter: garden ? [1.27,.69,.37] : [1.14+.67*sky,.89+.56*sky,.69+.45*sky],
         });
         prev = head;
       }
-      w.panel(clay,left,right,prev,cap);
+      w.panel(face,left,right,prev,cap);
       column++;
     }
   }
@@ -182,6 +198,18 @@ function foldedTower(main, wing, { base, brick }, batch, walls, m) {
   }
   roof(lowRing,wing.h);
   roof(highRing,highCap);
+  if (court) {
+    // Strada courtyard view 0264. Nine glazed folds face the garden,
+    // with solid end cheeks. The short street and alley returns carry
+    // two and three more windows. The old length test glazed the cheeks.
+    const outline = court.ring.slice(0,33);
+    for (const i of [0,2,6,8,10,12,14,16,18,20,22,26,28,30])
+      glazedLegs.add(outline[i]);
+    elevation(outline,0,3,gardenWing.height,true);
+    const plan = [...outline,...partyWall.slice().reverse()];
+    batch.floor(m.reveal,plan,base);
+    roof(plan,gardenWing.height);
+  }
   // Stepped equipment screen visible from the garden. Keep the highest
   // section at the mapped height, set in from both street elevations.
   const screen = [[3,-12],[3,-5],[7,-5],[7,-2],[17,-2],[17,-12]];

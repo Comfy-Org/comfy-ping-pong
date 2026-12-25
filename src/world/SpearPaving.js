@@ -253,7 +253,7 @@ export function spearSetts(parent, granite, left, right, start, curb) {
 // joints across the top and down the street face. Keep both ends flush
 // with the adjoining curb strips. Fold the section into the existing 44 cm
 // gutter, with a contact line at the toe and a joint at the asphalt.
-export function spearCurb(parent,material,left,right,street,width,roadY) {
+export function spearCurb(parent,material,left,right,street,width,roadY,name='Spear frontage curb') {
   const points=[],uv=[],light=[],indices=[];
   const section=[
     // distance behind curb, elevation, shade
@@ -263,7 +263,7 @@ export function spearCurb(parent,material,left,right,street,width,roadY) {
     [-.045,roadY+.005,.26],[-.16,roadY+.006,.33],
     [-.428,roadY+.009,.30],[-.44,roadY+.003,.105]
   ];
-  const count=15,length=(right-left)/count;
+  const count=Math.round((right-left)/1.48),length=(right-left)/count;
   for(let i=0;i<count;i++) {
     const base=points.length/3;
     const tone=.96+.05*Math.sin(13.7*i);
@@ -293,7 +293,7 @@ export function spearCurb(parent,material,left,right,street,width,roadY) {
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   const curb=new THREE.Mesh(geometry,material);
-  curb.name='Spear frontage curb';
+  curb.name=name;
   curb.receiveShadow=true;
   parent.add(curb);
 }

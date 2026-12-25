@@ -4,7 +4,7 @@
 // All dimensions are in the existing Spear frame, in metres.
 import * as THREE from 'three';
 
-export const gardenWing = { id: 1550628440, height: 21.95, parapet: 1.35 };
+export const gardenWing = { id: 1550628440, height: 21.95, parapet: 1.77 };
 
 export function spearApproach({ group, box, stone, brick, brickTile, display, reflections, piers, front, east, back, height, dark, soffit }) {
   const bronze = new THREE.MeshStandardMaterial({ color: '#39312d', metalness: .4, roughness: .46 });
@@ -15,7 +15,7 @@ export function spearApproach({ group, box, stone, brick, brickTile, display, re
   // reflected daylight seen across the court, retaining the brick bond.
   const clay = brick.clone();
   clay.emissiveMap = brick.map;
-  clay.emissive.set('#797067');
+  clay.emissive.set('#948679');
   const masonry = (...args) => {
     const part = stone(...args);
     part.material = clay;
@@ -39,12 +39,15 @@ export function spearApproach({ group, box, stone, brick, brickTile, display, re
       group.add(leaves);
     }
   }
-  planting(back+2,front-2,east-2.18,gardenWing.height-.18,1.13);
+  // Root the roof planting on the lowered deck behind the folded coping.
+  planting(back+2.5,front-2,east-2.18,gardenWing.height-.67,1.75);
+  planting(back+3.1,front-2.9,east-4.24,gardenWing.height-.67,2.07);
 
-  // Keep the full-height brick piers on their original line. Setting the
-  // infill back leaves the bench pockets and the path past them untouched.
-  const edges = [back, -16.91, -7.98, .92, front];
-  const sill = 5.77, head = height - .28;
+  // Keep the wall on its original line behind the bench pockets.
+  // The two intermediate piers line up beneath every third window
+  // above the ribbon. Avoid a sliver of glazing at the alley end.
+  const edges = [back, -11.83, -3.14, front];
+  const sill = 5.64, head = height - .39;
   const side = (z0, z1, bottom, top, inset, depth, material) =>
     box(depth, top-bottom, z1-z0, material, east-inset-depth/2, bottom, (z0+z1)/2);
   masonry(.54, sill-4.33, front-back, east-.34, 4.33, (front+back)/2);
@@ -62,7 +65,11 @@ export function spearApproach({ group, box, stone, brick, brickTile, display, re
       '#include <opaque_fragment>', `
         vec2 gap = min(opening,1.-opening);
         float light = smoothstep(0.,.088,min(gap.x,1.35*gap.y));
-        outgoingLight *= mix(.31,1.24,light);
+        // Warm reflected light over the opening, tapering back into
+        // shadow at the planted ledge and underneath the lintel.
+        float bounce = smoothstep(.0,.40,opening.y)*(1.-smoothstep(.69,1.,opening.y));
+        outgoingLight *= mix(.28,1.09,light) * (1.+.52*bounce);
+        outgoingLight += vec3(.055,.041,.026)*light*bounce;
         #include <opaque_fragment>`);
   };
   for (let i=0; i<edges.length; i++) {
@@ -77,14 +84,18 @@ export function spearApproach({ group, box, stone, brick, brickTile, display, re
     face.position.set(east-.43,4.33/2,(a+b)/2);
     face.castShadow = true;
     group.add(face);
-    side(a,b,sill,head,.35,.06,ribbon);
-    side(a,b,sill,sill+.11,.055,.38,bronze);
-    side(a,b,head,height-.14,.09,.47,recess);
+    // Deep brick returns close the pocket behind the window band.
+    for (const edge of [a,b])
+      side(edge-.032,edge+.032,sill,head,.11,.48,recess);
+    side(a,b,sill,head,.46,.06,ribbon);
+    side(a,b,sill,sill+.11,.055,.49,bronze);
+    masonry(.58,height-head,b-a,east-.36,head,(a+b)/2);
+    side(a,b,head-.07,head,.07,.49,recess);
     side(a,b,4.28,4.33,.065,.51,soffit);
     const panes = Math.round((b-a)/2.1);
     for (let j=0; j<=panes; j++) {
       const u = a+(b-a)*j/panes;
-      side(u-.035,u+.035,sill,head,.24,.17,bronze);
+      side(u-.035,u+.035,sill,head,.33,.19,bronze);
     }
     masonry(.45,.285,b-a,east-.225,0,(a+b)/2);
     side(a,b,.285,.345,0,.105,soffit);
