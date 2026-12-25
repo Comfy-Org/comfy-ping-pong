@@ -351,3 +351,69 @@ export function grandStair(f, parts, group, shadows, colliders, street) {
 export function charlotteStair(f, parts, shadows, colliders) {
   for (const side of [-1, 1]) divider(f, side * railAxis(f), parts, shadows, colliders);
 }
+
+// Along Monticello the garden is part of the podium. The lower wall
+// stays on the surveyed rim. The upper trough folds out over the turf,
+// stepping back at the access strips and the grand stair's two wings.
+export function westGarden(parts, point, first, last, turn, street, shadows) {
+  const { stone, trim, walls, cap, rails, border } = parts;
+  const length = last - first;
+  const count = Math.max(1, Math.round(length / 5.6)), pitch = length / count;
+  const [cx, cz] = point((first + last) / 2);
+  trim.box(length, 0.21, 0.46, cx, street, cz, turn);
+  stone.box(length, 0.13, 0.4, cx, street + 0.21, cz, turn);
+  trim.box(length, -street + 0.04, 0.26, cx, street + 0.34, cz, turn);
+  // The rear sill and rail stay continuous at the same height as
+  // the adjoining parapets, including across the recessed joints.
+  cap.box(length, 0.13, 0.36, cx, 0.38, cz, turn);
+  for (const y of [0.78, 1.013]) rails.box(length, 0.065, 0.085, cx, y, cz, turn);
+
+  for (let i = 0; i <= count; i++) {
+    const s = first + i * pitch;
+    const end = !i || i === count;
+    const [x, z] = point(s + (i === 0 ? 0.16 : i === count ? -0.16 : 0));
+    const top = end ? 0.32 : 0.86;
+    stone.add(casting([
+      [street + 0.16, 0.32, 0.49, 0, -0.02],
+      [-0.86, 0.32, 0.51, 0, -0.03],
+      [-0.33, top, 0.89, 0, -0.23],
+      [-0.22, top, 0.89, 0, -0.23],
+    ], 0.04), x, 0, z, turn);
+    stone.box(0.22, 0.51, 0.24, x, 0.51, z, turn);
+    if (i === count) break;
+    const mid = s + pitch / 2;
+    const [u, v] = point(mid);
+    rails.box(0.075, 0.51, 0.075, u, 0.51, v, turn);
+    const step = Math.min(i, count - i - 1, 2);
+    const w = pitch - 0.068, depth = 1.29 + step * 0.21, rim = 0.34 + step * 0.105;
+    const toe = -0.74;
+    walls.box(w - 0.32, toe - street - 0.29, 0.35, u, street + 0.32, v, turn);
+    // Local -Z is the street side. The splays on both ends expose
+    // the bearing between bays even from an oblique street view.
+    const shell = casting([
+      [toe, w - 0.76, 0.44, 0, -0.15, 0, 0.12],
+      [toe + 0.12, w - 0.67, 0.55, 0, -0.21, 0, 0.19],
+      [rim - 0.31, w, depth, 0, -depth / 2, 0, 0.44],
+      [rim - 0.16, w, depth, 0, -depth / 2, 0, 0.44],
+    ]);
+    const { uv } = shell.attributes;
+    for (let j = 0; j < uv.count; j++) uv.setX(j, 0.5 + uv.getX(j) * 4 / w);
+    walls.add(shell, u, 0, v, turn);
+    const ledge = (h, lip) => [rim + h, w + 2 * lip, depth + 2 * lip, 0, -depth / 2];
+    trim.add(casting([ledge(-0.16, -0.04), ledge(-0.11, -0.04)], 0.42), u, 0, v, turn);
+    cap.add(casting([ledge(-0.11, 0), ledge(-0.08, 0.03), ledge(0, 0.03), ledge(0.025, 0)], 0.44), u, 0, v, turn);
+    const soil = casting([ledge(0.025, -0.16), ledge(0.036, -0.16)], 0.33);
+    border.add(tinted(soil, FRONTAGE.bronze), u, 0, v, turn);
+    const n = Math.ceil(w / 0.85), stride = (w - 0.84) / n;
+    for (let j = 0; j < n; j++) {
+      const seed = mid + j * 2.39;
+      const t = mid + (j + 0.5 - n / 2) * stride;
+      const [px, pz] = point(t, depth * 0.58 + Math.cos(seed) * 0.09);
+      const h = 0.26 + 0.06 * step + 0.07 * Math.sin(seed);
+      const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(seed).scale(stride * 0.89, h, depth * 0.33);
+      border.add(tinted(crown, leafTints[(j + i) % 4]), px, rim + h * 0.55, pz, turn);
+    }
+    const [sx, sz] = point(mid, depth * 0.38);
+    shadows.pad(sx, street, sz, w - 0.32, depth * 0.85, turn, 0.93, 0.52);
+  }
+}

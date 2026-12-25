@@ -1,5 +1,6 @@
 import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
+import { edgeFrame } from './landmarks/Frontage.js';
 import { medianIsland } from './Median.js';
 
 // At the south end of Scope, the five-lane avenue divides into
@@ -93,7 +94,10 @@ function monticello({ brick, white, yellow, borders, walks, landings }, kerbs, r
     [-74.2, 121.42], [-71.1, 120.02], [-68, 120], [-68, 104.32], ...east.slice().reverse()]);
   kerbs.ribbon(west, 0.66, false);
   kerbs.ribbon(east, 0.66, false);
-  curb(west.slice(0, 3), kerbs, mass);
+  // Reverse the west bank so its clay margin faces the through walk.
+  const outside = terraceCurb([[-109.53, 62.1], ...west.slice(0, 3), [-101.95, 95.6]].reverse());
+  sidewalkCurb(mass, outside, 0.3);
+  borders.push({ stations: outside, width: 0.3 });
   const bank = terraceCurb(east);
   sidewalkCurb(mass, bank.slice(0, 4), 0.3, false, true);
   // Keep the clay border continuous around the fan, but lift only the
@@ -158,7 +162,7 @@ function monticello({ brick, white, yellow, borders, walks, landings }, kerbs, r
 
 // Bute meets the grand stair obliquely. Follow the fan of the
 // five-lane road, leaving both ends of the marked crossing flush.
-function buteLanding({ brick, walks, borders, landings }, kerbs, road, mass) {
+function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, kerbs, road, mass) {
   const approach = [[-94.26, 45.43], [-93.8, 48], [-92.85, 53.31], [-92.56, 55.08],
     [-91.79, 59.91], [-91.64, 60.8], [-90.68, 65.86]];
   const bank = terraceCurb(approach);
@@ -181,27 +185,40 @@ function buteLanding({ brick, walks, borders, landings }, kerbs, road, mass) {
     const lip = x0 + (x1 - x0) * v, z = 57.37 + d;
     return [x + (lip - x) * u, z + (z0 + (z1 - z0) * v - z) * u];
   } });
-  curb([[-109.53, 62.1], [-107.86, 69.42]], kerbs, mass);
-  // The six-metre service aisle and Bute share a flared mouth. The
-  // walk covers the inside edge at the brick return of 500 Granby.
-  road.ribbon([[-123.9, 48.9], [-122.85, 53.2], [-121.63, 59.8], [-120.48, 68.2], [-120.3, 76.6]], 4.7);
+  // The mapped link splits mid-lane. Run a single ladder between
+  // the Bute gutters with flags cut to the two sidewalk tangents.
+  const axis = edgeFrame([-120.74, 43.91], [-119.06, 51.32]);
+  const ends = [axis.point(0), axis.point(axis.length)];
+  crossingBed.ribbon(ends, 3.34, false);
+  bars.stripes(ends, 3.2, 0.55, 0.64);
+  landings.push({ length: 6.15, width: 3.2, at(t, d) {
+    const u = t / 6.15, [x, z] = axis.point(0, d);
+    const a = -117.7 + d * 0.99, b = 38.6 + d * 0.125;
+    return [a + (x - a) * u, b + (z - b) * u];
+  } });
+  landings.push({ length: 4.1, width: 3.2, at: (t, d) => axis.point(axis.length + 4.1 - t, -d) });
+  // Match the far end of the grand stair crossing to the dropped kerb.
+  landings.push({ length: 4.1, width, at: (t, d) => [-114.23 + t - 0.22 * d, 58.58 - d] });
+  kerbs.ribbon([[-109.53, 62.1], [-107.86, 69.42]], 0.66, false);
+  // GranbyStreet builds the shared Bute mouth and the opposite
+  // gutter from the mapped service lane. Keep a single carriageway.
   curb([[-124.3, 60.84], [-123.14, 70.8], [-122.64, 77.02]], kerbs, mass);
 
   // Round the Bute turns. Use the same curve for asphalt and stone.
   const corners = [
     [[-115.86, 42.92], [-112.13, 42.37], [-112.44, 38.77]],
     [[-115.3, 50.51], [-111.55, 49.93], [-110.85, 54.38]],
-    [[-120.07, 55.72], [-120.75, 51.64], [-117.91, 51.02], true],
   ];
-  for (const [a, b, c, crossing] of corners) {
+  for (const [a, b, c] of corners) {
     const bend = Array.from({ length: 11 }, (_, i) => {
       const t = i / 10;
       return b.map((v, j) => v + (a[j] - v) * (1 - t) ** 2 + (c[j] - v) * t ** 2);
     });
-    road.shape([b, ...bend]);
-    // The third return carries the crossing to the post office.
-    if (crossing) kerbs.ribbon(bend, 0.68, false);
-    else curb(bend, kerbs, mass);
+    road.shape([[-108, 46.24], ...bend]);
+    kerbs.ribbon(bend, 0.68, false);
+    const stations = terraceCurb(c[1] > a[1] ? bend.reverse() : bend);
+    sidewalkCurb(mass, stations, 0.3);
+    borders.push({ stations, width: 0.3 });
   }
   brick.shape([[-126.8, 56], [-128.2, 51.6], [-111.1, 48.72], [-105, 80.8],
     [-112.8, 82.7], [-118.2, 59], [-123.95, 60.1], [-122.2, 75.4], [-125.95, 76.2]]);

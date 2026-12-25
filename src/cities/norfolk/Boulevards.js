@@ -303,6 +303,8 @@ function downtownWalks(paths) {
     [625191262, 0, 7, true], [625191261, 1, 3, true],
     // Both banks of Monticello below the west forks of the arena.
     [400696218, 0, 5, true], [392769146, 0, 3, true],
+    // The west walk from the Bute ramp to the Charlotte return.
+    [1324738438, 0, 2, true], [1324738438, 3, 5, true],
     // MacArthur Green, past the event terrace and cinema arcade.
     [392769217, 1, 3, true],
     // Follow the store return along Freemason and the theatre loading side.
@@ -632,6 +634,7 @@ export function boulevards(plan, plaza) {
     ...downtownCrossings,
   ]);
   for (const { road, at, length, v } of crossings) {
+    if (road.id === 400665838) continue; // continuous Bute crossing in PlazaApproach
     if (road.id === 392769157) continue; // four continuous crossings at the Baylor corner in BankStreet
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
     if (road.id === 625191254 || road.id === 625191256) continue; // fitted to the campus gutters in GranbyStreet

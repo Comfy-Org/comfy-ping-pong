@@ -1465,7 +1465,7 @@ function charlotteCorners({ brick, walks, promenade, borders }, kerbs, asphalt, 
 
 // Use the mapped lane as the datum for both curb returns. Its west
 // gutter continues along the skew wall to the flush Granby crossing.
-function buteCorner(roads, { brick, walks }, kerbs, asphalt, mass) {
+function buteCorner(roads, { brick, walks, borders }, kerbs, asphalt, mass) {
   const lane = roads.find(r => r.id === 408722022);
   const bute = roads.find(r => r.id === 20599145);
   const { point } = edgeFrame(lane.pts.at(-1), lane.pts.at(-2));
@@ -1484,10 +1484,13 @@ function buteCorner(roads, { brick, walks }, kerbs, asphalt, mass) {
       bank.unshift(d => [-160.14, 62.33 + d], d => [-152.37, 60.15 + d]);
       bank.push(d => point(9.48, -half - d));
     } else {
-      bank.push(d => point(19.8, half + d));
-      // Tie the back of the curb into the Monticello paving. Leave
-      // the lane itself open through the diagonal crossing.
-      walks.shape([...bank.map(f => f(0.3)), [-116.8, 66.52], [-117.94, 54.86]]);
+      // Continue the same gutter down to the Charlotte walk. Fill
+      // the taper behind the stone, stopping at the diagonal slabs.
+      const next = edgeFrame(lane.pts.at(-2), lane.pts.at(-3));
+      bank.push(d => point(19.8, half + d), d => next.point(0, half + d),
+        d => next.point(next.length, half + d));
+      brick.shape([...bank.map(f => f(0.3)), [-106.4, 98.8], [-115.46, 58.87], [-118.12, 55.31]]);
+      borders.push({ stations: bank, width: 0.3 });
     }
     sidewalkCurb(mass, bank, 0.3);
     kerbs.ribbon(bank.map(f => f(0.13)), 0.75, false);
