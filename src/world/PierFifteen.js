@@ -100,46 +100,64 @@ export function allowPierFifteen(extend,colliders){
 
 // An original light display for the arched transom. Its outline follows the
 // vault and the image stays behind the masonry as the viewer moves past.
-function archedDisplay(parent,front,r,spring,rise){
+function archedDisplay(parent,batch,front,m,r,spring,rise){
   const canvas=document.createElement('canvas');
   canvas.width=512;canvas.height=384;
   const ctx=canvas.getContext('2d');
-  // Broad backlit colour fields read from across the street. Keep the
-  // cooler perimeter in the shade of the concrete barrel.
-  const glow=ctx.createRadialGradient(246,284,28,250,256,274);
-  for(const [t,c] of [[0,'#e9cc80'],[.27,'#bfc483'],[.50,'#c37157'],
-    [.72,'#844558'],[.91,'#433142'],[1,'#1c1e29']])glow.addColorStop(t,c);
-  ctx.fillStyle=glow;ctx.fillRect(0,0,512,384);
+  // The west photograph shows slivers of colour behind dark glass,
+  // falling into shade under the barrel. Keep the artwork abstract.
+  const light=ctx.createLinearGradient(0,0,512,0);
+  for(const [t,c] of [[0,'#151722'],[.23,'#744353'],[.37,'#ab7861'],
+    [.59,'#b3af79'],[.79,'#976050'],[1,'#292132']])light.addColorStop(t,c);
+  ctx.fillStyle=light;ctx.fillRect(0,0,512,384);
   let seed=52311;
   function random(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;}
-  const hues=['#c18950','#9db064','#a7ad67','#bf788a','#81758e','#539889','#a7764d'];
-  for(let i=0;i<1150;i++){
-    const x=random()*545-16,y=random()*430-20,length=8+random()*80;
-    ctx.strokeStyle=hues[Math.floor((x/72+random()*2+hues.length)%hues.length)];
-    ctx.globalAlpha=.12+random()*.35;ctx.lineWidth=1+random()*3;
-    ctx.beginPath();ctx.moveTo(x,y);
-    ctx.quadraticCurveTo(x+9,y-length*.68,x+(x-250)*length/310,y-length);ctx.stroke();
+  const hues=['#221b33','#e5a560','#8f3445','#d9dd86','#71828a','#161929','#e2b5aa'];
+  for(let i=0;i<210;i++){
+    const x=random()*560-20,y=random()*430,length=55+random()*230;
+    const spread=(x-250)*length/350;
+    ctx.fillStyle=hues[Math.floor(random()*hues.length)];
+    ctx.globalAlpha=.15+random()*.46;
+    ctx.beginPath();ctx.moveTo(x,y+40);
+    ctx.quadraticCurveTo(x-25,y-length*.55,x+spread,y-length);
+    ctx.lineTo(x+spread+random()*19,y-length+17);
+    ctx.quadraticCurveTo(x-12,y-length*.53,x,y+40);ctx.fill();
   }
   ctx.globalAlpha=1;
-  const shade=ctx.createLinearGradient(0,0,0,384);
-  shade.addColorStop(0,'rgba(12,12,26,.72)');shade.addColorStop(.55,'rgba(17,18,31,.09)');
-  shade.addColorStop(1,'rgba(13,18,27,.4)');
+  const shade=ctx.createRadialGradient(293,278,75,256,278,287);
+  for(const [t,a] of [[0,.04],[.56,.18],[.83,.66],[1,.96]])
+    shade.addColorStop(t,'rgba(8,10,21,'+a+')');
   ctx.fillStyle=shade;ctx.fillRect(0,0,512,384);
-  ctx.strokeStyle='rgba(26,26,36,.48)';ctx.lineWidth=2;
-  ctx.fillStyle=ctx.strokeStyle;
-  for(const y of [129,256])ctx.fillRect(0,y,512,3);
-  for(let i=1;i<6;i++){
-    const x=i*512/6;
-    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,384);ctx.stroke();
-  }
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
   const positions=[],uv=[],indices=[],base=3.55,top=spring+rise;
+  // Return the steel liner to the recessed fanlight. Use the same
+  // angular stations as the masonry so no daylight leaks at the spring.
+  const d=-doorDepth-.24;
+  let last;
   for(let i=0;i<=48;i++){
-    const t=i/48,x=r*(2*t-1),h=spring+rise*Math.sqrt(Math.max(0,1-(x/r)**2));
-    positions.push(...front.point(x,base,-doorDepth),...front.point(x,h,-doorDepth));
-    uv.push(t,0,t,(h-base)/(top-base));
-    if(i){const k=i*2;indices.push(k-2,k,k+1,k-2,k+1,k-1);}
+    const t=i*Math.PI/48,x=-r*Math.cos(t),h=spring+rise*Math.sin(t);
+    const edge=front.point(x,h,d),lip=front.point(x,h,-doorDepth);
+    positions.push(...front.point(x,base,d),...edge);
+    const u=.5+.5*x/r;
+    uv.push(u,0,u,(h-base)/(top-base));
+    if(i){
+      const k=i*2;indices.push(k-2,k,k+1,k-2,k+1,k-1);
+      batch.quad(m.sash,last.edge,edge,lip,last.lip);
+    }
+    last={edge,lip};
+  }
+  for(const side of [-r,r])
+    batch.quad(m.sash,front.point(side,base,d),front.point(side,spring,d),
+      front.point(side,spring,-doorDepth),front.point(side,base,-doorDepth));
+  front.box(m.sash,-r,r,base,base+.11,d,-doorDepth+.06);
+  for(let i=1;i<6;i++){
+    const x=(i-3)*r/3;
+    front.box(m.sash,x-.023,x+.023,base+.11,spring+rise*Math.sqrt(1-(x/r)**2),d,d+.115);
+  }
+  for(const y of [spring,spring+2.08]){
+    const x=r*Math.sqrt(1-((y-spring)/rise)**2);
+    front.box(m.sash,-x,x,y-.024,y+.024,d,d+.09);
   }
   const geometry=new THREE.BufferGeometry();
   geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -232,7 +250,7 @@ function windowFinishes(){
 // through the arch. Sweep one stepped section down to the pavement on
 // both sides, keeping its innermost face outside the surveyed exit.
 function exitArch(batch,w,m,r,spring,rise){
-  const lining=vaultLining(w,doorDepth,[[0,'#dedcdb'],[.32,'#b4b1b0'],[.72,'#77747a'],[1,'#403f49']]);
+  const lining=vaultLining(w,doorDepth,[[0,'#dedcdb'],[.32,'#a29fa5'],[.72,'#57525c'],[1,'#242332']]);
   const section=[[1.02,0],[1.02,.16],[.92,.23],[.47,.23],[.38,.12],[.38,-.22],
     [.29,-.22],[.24,-.30],[.24,-.54],[.12,-.54],[.08,-.61],[.08,-.91],[0,-.91],[0,-doorDepth]];
   const finishes=[m.reveal,m.bevel,m.trim,m.bevel,lining,m.bevel,m.reveal,
@@ -315,12 +333,15 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
   const bevel=m.trim.clone();bevel.color.set('#bbbcb8');
   const trim=m.trim.clone();trim.color.set('#dbdadd');trim.emissiveIntensity=.13;
   m={...m,stucco:plaster,bevel,trim};
+  const cast=m.stucco.clone();
+  cast.color.set('#b5b6bd');
+  const joint=m.bevel.clone();joint.color.set('#91939a');
   // The district survey gives 25 lights below and nine above. Keep the
   // glass cell boundaries under the steel, including the heavier cross rail.
   // Frame widths, reveal depths and sill profiles are photographic estimates.
   const lowerRow={lo:1.04,hi:3.98,count:3,bars:5,step:.235,span:.183};
   const upperRow={lo:5.30,hi:7.19,count:4,bars:3,step:.179,span:.12};
-  function windowRow(w,bays,row){
+  function windowRow(w,bays,row,lining){
     const {lo,hi,count,bars,step,span}=row;
     const upper=row===upperRow,side=bays===1;
     // The short north return compresses the bays. Limit the width on
@@ -330,13 +351,23 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
     const scale=side && pitch>10 ? 1.08 : 1;
     const spacing=module*step*scale,width=module*span*scale;
     const finishes=side?['prism','blue','prism']:['clear','blue','prism'];
+    // Keep the jambs open for the graded reveal. The continuous
+    // courses above and below already close the horizontal faces.
+    function infill(a,b){
+      w.panel(m.stucco,a,b,lo,hi);
+      w.panel(m.stucco,a,b,lo,hi,-.45);
+    }
+    for(const x of [0,w.length])
+      batch.quad(m.stucco,w.point(x,lo,0),w.point(x,hi,0),w.point(x,hi,-.45),w.point(x,lo,-.45));
     let last=0;
     for(let i=0;i<bays*count;i++){
       const col=i%count,mid=(Math.floor(i/count)+.5)*pitch;
       const at=mid+(col-(count-1)/2)*spacing;
       const a=at-width/2,b=at+width/2;
-      w.box(m.stucco,last,a,lo,hi,-.45,0);
+      infill(last,a);
       w.panel(m.sash,a,b,lo,hi,-.455);
+      for(const x of [a,b])
+        batch.quad(lining,w.point(x,lo,0),w.point(x,hi,0),w.point(x,hi,-.45),w.point(x,lo,-.45));
       batch.quad(m.reveal,w.point(a,hi-.012,0),w.point(b,hi-.012,0),w.point(b,hi-.012,-.45),w.point(a,hi-.012,-.45));
       const left=a+.062,right=b-.062,base=lo+.07,head=hi-.07;
       for(const [x0,x1] of [[a,left],[right,b]])w.box(m.sash,x0,x1,lo,hi,-.45,-.335);
@@ -361,7 +392,7 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
       }
       last=b;
     }
-    w.box(m.stucco,last,w.length,lo,hi,-.45,0);
+    infill(last,w.length);
   }
   const half=8.47,shoulder=11.52,spring=5.24,rise=4.24;
   // The Port street and south apron views show the same heavy shadow
@@ -376,20 +407,32 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
         continue;
       }
       const bays=i===streetIndex?2:1;
-      for(const [lo,hi] of [[.04,lowerRow.lo],[lowerRow.hi,upperRow.lo],[upperRow.hi,8.69]])
+      for(const [lo,hi] of [[.04,lowerRow.lo],[lowerRow.hi,upperRow.lo],[upperRow.hi,7.54],[7.79,8.69]])
         w.box(m.stucco,0,w.length,lo,hi,-.45,0);
-      windowRow(w,bays,lowerRow);
-      windowRow(w,bays,upperRow);
+      w.box(cast,0,w.length,7.54,7.79,-.45,0);
+      const lining=vaultLining(w,.45,[[0,'#d0cfd2'],[.42,'#a4a2a6'],[1,'#43444e']]);
+      windowRow(w,bays,lowerRow,lining);
+      windowRow(w,bays,upperRow,lining);
+      // The second-storey sill stops on either side of the full-height
+      // piers, including at the street corners. Leave the plinth unbroken.
+      const pitch=w.length/bays;
+      for(let j=0;j<bays;j++){
+        const ends=[j*pitch+.72,(j+1)*pitch-.72].map(x=>(y,d)=>w.point(x,y,d));
+        course([[5.10,-.02],[5.10,.13,m.reveal],[5.17,.19,m.bevel],
+          [5.26,.19,m.trim],[5.30,-.02,m.trim]],ends);
+      }
       // A full-height cast pier divides the paired banks. The end
       // piers turn around the corner in the same plane as the base.
       for(let j=0;j<=bays;j++){
         const x=j*w.length/bays;
         const a=Math.max(-.10,x-.72),b=Math.min(w.length+.10,x+.72);
         w.box(m.stucco,a,b,.14,7.91,-.015,.115);
-        // Smooth intervening pilasters, faint coursing on the corner returns.
-        if(j>0 && j<bays)continue;
+        // Vertical reveals separate the concrete piers from the sash bays.
+        for(const edge of [x-.72,x+.72]){
+          if(edge>0 && edge<w.length)w.panel(joint,edge-.018,edge+.018,.86,7.79,.118);
+        }
         for(let y=.93;y<7.84;y+=.78){
-          w.panel(m.bevel,a,b,y,y+.014,.122);
+          w.panel(joint,a,b,y,y+.014,.122);
           w.panel(m.trim,a,b,y+.014,y+.028,.122);
         }
       }
@@ -399,8 +442,6 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
     const windowRun=sections.slice(0,3);
     course([[.036,-.03],[.036,.18,m.shadow],[.15,.18,m.reveal],
       [.19,.15,m.bevel],[.78,.15,m.stucco],[.86,.115,m.trim],[.86,-.02,m.bevel]],windowRun);
-    course([[5.10,-.02],[5.10,.13,m.reveal],[5.17,.19,m.bevel],
-      [5.26,.19,m.trim],[5.30,-.02,m.trim]],windowRun);
     course([[7.79,-.02],[7.79,.14,m.reveal],[7.87,.14,m.shadow],
       [7.93,.21,m.bevel],[8.00,.21,m.reveal],[8.08,.36,m.shadow],
       [8.20,.36,m.trim],[8.24,.21,m.bevel],[8.55,.21,m.stucco],
@@ -436,14 +477,34 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
     front.box(m.iron,x-.85,x+.85,8.08,8.16,.48,.60);
     front.panel(m.banner,x-.69,x+.69,3.62,8.03,.60);
   }
-  const crest=[[-half,12.72],[-4.95,12.72],[-4.61,12.50],[-.59,14.20],[-.54,14.48],
-    [.54,14.48],[.59,14.20],[4.61,12.50],[4.95,12.72],[half,12.72]];
+  // Behind the raking cornice the centre steps back and up, while
+  // the two square shoulders have independent flat caps. Depths and
+  // heights above the coping are estimated from the Port oblique view.
+  // Each station gives the transverse offset, front and rear heights.
+  const right=[[.54,14.48,14.50],[.59,14.20,14.33],[4.61,12.50,12.56],
+    [4.95,12.72,12.72],[half,12.72,12.72]];
+  const crest=[...right.map(([x,h,k])=>[-x,h,k]).reverse(),...right];
   for(let i=1;i<crest.length;i++){
-    const [a,h]=crest[i-1],[b,k]=crest[i];
-    for(const depth of [0,-pavilionDepth])batch.quad(m.stucco,front.point(a,shoulder,depth),front.point(b,shoulder,depth),
-      front.point(b,k,depth),front.point(a,h,depth));
-    batch.quad(m.trim,front.point(a,h,0),front.point(b,k,0),front.point(b,k,-pavilionDepth),front.point(a,h,-pavilionDepth));
+    const [a,h,leftBack]=crest[i-1],[b,k,rightBack]=crest[i];
+    const course=(left,right,depth)=>[front.point(a,left,depth),front.point(b,right,depth)];
+    const face=course(h,k,0),coping=course(h,k,-.35);
+    const back=course(leftBack,rightBack,-pavilionDepth);
+    const step=course(leftBack,rightBack,-.35);
+    batch.quad(m.stucco,...course(shoulder,shoulder,0),face[1],face[0]);
+    batch.quad(m.trim,...face,coping[1],coping[0]);
+    if(h!==leftBack && k!==rightBack)batch.quad(m.bevel,...coping,step[1],step[0]);
+    else if(h!==leftBack)batch.triangle(m.bevel,...coping,step[0]);
+    else if(k!==rightBack)batch.triangle(m.bevel,...coping,step[1]);
+    batch.quad(m.roof,...step,back[1],back[0]);
+    batch.quad(m.stucco,...course(shoulder,shoulder,-pavilionDepth),back[1],back[0]);
   }
+  for(const side of [-1,1]){
+    const x=side*6.7;
+    front.box(m.stucco,x-1.56,x+1.56,12.70,13.07,-pavilionDepth+.14,-.38);
+    front.box(m.trim,x-1.61,x+1.61,13.07,13.15,-pavilionDepth+.09,-.33);
+  }
+  front.box(m.stucco,-.61,.61,14.32,14.8,-pavilionDepth+.12,-.42);
+  front.box(m.trim,-.66,.66,14.8,14.88,-pavilionDepth+.07,-.37);
   const profile=[[-.88,-.01],[-.88,.13],[-.81,.17],[-.76,.30],[-.67,.30],[-.61,.42],
     [-.46,.42],[-.41,.19],[-.10,.19],[-.075,.27],[.04,.27],[.04,-.04]];
   const courses=[m.stucco,m.bevel,m.reveal,m.bevel,m.reveal,m.trim,m.bevel,m.stucco,m.bevel,m.trim,m.trim,m.stucco];
@@ -481,7 +542,7 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
     batch.quad(cloth,flag(a,lo),flag(b,lo),flag(b,hi),flag(a,hi));
   }
   exitDoors(front,m,glass,r);
-  archedDisplay(parent,front,r,spring,rise);
+  archedDisplay(parent,batch,front,m,r,spring,rise);
   glass.finish(parent,'Pier 15 recessed industrial sash');
 }
 
@@ -947,8 +1008,6 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
       const [a,b]=pierCoordinates(x,z);
       return -.085+.14*((b-curb(a))/run+direction*(a-u)/.78);
     });
-    const [x,z]=xy(flare[i]),[tx,tz]=xy(toe[i]);
-    batch.triangle(m.trim,[x,.055,z],[x,-.089,z],[tx,-.085,tz]);
   }
   // Roll the curb into a sloping pan just inside the cycle stripe.
   // The profile is estimated from the Port view. Keep both flares open.
@@ -961,22 +1020,28 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
       const [x,z]=xy([u,curb(u)-d]);
       return [x,h,z];
     };
-    const section=curbSection.map(([d,h])=>point(d,h));
-    section[section.length-1]=point(.326+.204*shift,-.086-.001*shift);
-    section.push(point(.36+.21*shift,-.084));
+    // Drop the entire curb section through both flares to the toe.
+    // Start at the actual apron edge so no lip projects across the ramp.
+    const rise=Math.min(1,Math.max(0,u-cut[0],cut[1]-u)/.78);
+    const graded=(d,h)=>point(d,THREE.MathUtils.lerp(-.085,h,rise));
+    const section=curbSection.map(([d,h])=>graded(d,h));
+    section[0]=graded(0,.055);
+    section[section.length-1]=graded(.326+.204*shift,-.086-.001*shift);
+    section.push(graded(.36+.21*shift,-.084));
     return section;
   };
   const finishes=[...curbSection.map(row=>row[2]),m.joint];
-  for(const path of [[north,flare[1][0]],[flare[0][0],-534,-527.25,-520.5,-466]]){
-    const rings=path.map(profile);
-    for(let i=1;i<rings.length;i++){
-      const a=rings[i-1],b=rings[i];
-      for(let j=1;j<a.length;j++)(j<=3 ? ground : batch).quad(finishes[j],a[j-1],b[j-1],b[j],a[j]);
-    }
-    for(const i of [0,path.length-1]){
-      const [x,z]=xy([path[i],curb(path[i])]),ring=rings[i];
-      for(let j=1;j<ring.length;j++)batch.triangle(m.reveal,[x,-.09,z],ring[j-1],ring[j]);
-    }
+  const path=[north,flare[1][0],cut[1],cut[0],flare[0][0],-534,-527.25,-520.5,-466];
+  const rings=path.map(profile);
+  for(let i=1;i<rings.length;i++){
+    const a=rings[i-1],b=rings[i];
+    const crossing=path[i]===cut[0];
+    for(let j=1;j<a.length;j++)
+      ground.quad(crossing?concrete:finishes[j],a[j-1],b[j-1],b[j],a[j]);
+  }
+  for(const i of [0,path.length-1]){
+    const [x,z]=xy([path[i],curb(path[i])]),ring=rings[i];
+    for(let j=1;j<ring.length;j++)batch.triangle(m.reveal,[x,-.09,z],ring[j-1],ring[j]);
   }
   // The two narrow concrete islands in the Port photograph have a
   // darker riser and sloping ends. Keep the ramp entirely off the walk.
