@@ -375,7 +375,7 @@ export class Ground {
     edgePlates.push(...southWalks(plan, avenues, mass));
     edgePlates.push(...eastWalks(plan, avenues, mass));
     youngWalks(plan, avenues, mass);
-    boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows);
+    boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows, turf);
     granbyStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);

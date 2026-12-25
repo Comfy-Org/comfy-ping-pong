@@ -102,7 +102,7 @@ function freemasonGarage(mass, bricks, { ring }, glass) {
   for (const d of [-1.2, -3.63, -5.91]) band(left + 0.92, right - 0.92, 3.6, 3.71, d, lintel, d - 0.14);
 }
 
-export function addBoush(mass, b, bricks, { glass, decks, shingles }) {
+export function addBoush(mass, b, bricks, { glass, decks, shingles, formwork }) {
   switch (b.id) {
     case 408722031: yorkWing(mass, bricks, glass, decks, b); break;
     case 407403093: lawBuilding(mass, bricks, glass, b); break;
@@ -110,7 +110,7 @@ export function addBoush(mass, b, bricks, { glass, decks, shingles }) {
     case 408624601: freemasonGarage(mass, bricks, b, glass); break;
     case 408624605: condominiums(mass, bricks, b, glass, decks); break;
     case 408624623: edgeApartments(mass, bricks, glass, decks, b); break;
-    case 408624616: boushLofts(mass, bricks, glass, decks, b); break;
+    case 408624616: boushLofts(mass, bricks, formwork, glass, decks, b); break;
     case 407403020: wainwright(mass, bricks, glass, b); break;
     case 408722027: yorkTower(mass, bricks, glass, decks, b); break;
     case 335844961: yorkGarage(mass, bricks, glass, b); break;

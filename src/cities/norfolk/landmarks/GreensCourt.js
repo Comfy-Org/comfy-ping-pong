@@ -1,6 +1,6 @@
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickFace, face, sash, windowBay } from './StreetFront.js';
+import { around, brickFace, face, lights, sash, windowBay } from './StreetFront.js';
 
 const { cornice, lintel, masonry, precast, recess, roofs, sky, slate, windows } = FRONTAGE;
 const belt = 7.94, buff = masonry[3];
@@ -41,8 +41,8 @@ function pier(bricks, { point, band }, l, r, base, crown) {
 function elevation(bricks, glass, f, bays, top, side) {
   const { length: w, point, panel, band } = f;
   const width = 1.06, pitch = (w - width) / bays, dy = (top - belt) / 4;
-  const street = side === 'west', garden = side === 'south', party = side === 'north';
-  const ends = j => (street || side === 'east') ? j === 0 || j === bays - 1 : garden && j === bays - 1;
+  const garden = side === 'south', party = side === 'north';
+  const ends = j => side === 'east' ? j === 0 || j === bays - 1 : garden && j === bays - 1;
   if (!party) {
     brickFace(bricks, point(0), point(w), belt, buff);
     band(0, w, 3.88, 4.015, 0.09, lintel);
@@ -57,27 +57,14 @@ function elevation(bricks, glass, f, bays, top, side) {
     const l = x + width, r = x + pitch, mid = (l + r) / 2;
     const loggia = ends(j);
     if (!shared) {
-      if (street && j % 2 === 1) {
-        const door = j === 3;
-        panel(l, r, 0.02, 3.87, recess, 0.04);
-        for (let p = 0; p < 2; p++) {
-          const a = p ? mid : l, b = p ? r : mid;
-          glass.panel(point(a + 0.055), point(b - 0.055), door ? 0.08 : 0.45, 2.77, windows[2], 0.07, sky);
-          glass.panel(point(a + 0.055), point(b - 0.055), 2.86, 3.79, windows[1], 0.07, sky);
-        }
-        if (door) {
-          band(l - 0.26, r + 0.26, 3.01, 3.22, 1.56, slate);
-          band(l - 0.29, r + 0.29, 3.22, 3.32, 1.59, lintel);
-          for (const x of [mid - 0.18, mid + 0.18]) panel(x - 0.04, x + 0.04, 0.78, 1.49, lintel, 0.11);
-        }
-      } else if (street || garden) {
+      if (garden) {
         sash(glass, f, mid, 1.98, 0.44, 3.41, j);
       } else {
         // Louvered service openings off the rear lane.
         panel(l, r, 0.12, 3.46, recess, 0.05);
         for (let n = 0; n < 12; n++) panel(l + 0.12, r - 0.12, 0.26 + n * 0.25, 0.39 + n * 0.25, windows[1], 0.07);
       }
-      if (loggia && (street || garden)) {
+      if (loggia && garden) {
         sash(glass, f, mid, 2.37, 4.06, 6.94, j + 3);
         gallery(f, l, r, 4.02, 0.89);
       } else sash(glass, f, mid, 2.21, 4.56, 6.94, j + 3);
@@ -109,10 +96,105 @@ function elevation(bricks, glass, f, bays, top, side) {
   band(start, end, top + 0.55, top + 0.7, 0.17, lintel, -1.57);
 }
 
-export function boushLofts(mass, bricks, glass, decks, { ring, top }) {
+// The brick piers run down to the pavement. Wrap their bond into
+// the deep openings, keeping the courses level across the two returns.
+function brickBay(bricks, f, l, r, low, high, out, back) {
+  f.band(l, r, low, high, out, buff, back);
+  const [a, b, c, d] = f.rect(l, r, out, back);
+  for (const [p, q, offset] of [[a, b, l], [b, c, r], [d, a, l + back - out]]) {
+    brickFace(bricks, p, q, high, buff, low, { offset, rise: low });
+  }
+}
+
+// At the two entrances the glazed wall folds back under the brick
+// belt. The central doors line up with the scored apron.
+function loftBase(mass, bricks, glass, f, l, r, j) {
+  const corner = j === 0 || j === 6, door = j === 3;
+  const depth = door ? -1.54 : j === 5 ? -1.13 : -0.34;
+  const inner = face(mass, f.point(l, depth), f.point(r, depth));
+  const w = r - l;
+  f.band(l, r, 0, 3.63, depth, slate, -1.8);
+  lights(glass, inner, 0, w, door ? 0.09 : 0.33, 2.63, door ? 4 : 3, FRONTAGE.bronze, j);
+  lights(glass, inner, 0, w, 2.69, 3.58, door ? 4 : 3, FRONTAGE.bronze, j + 2);
+  inner.band(0, w, 2.58, 2.71, 0.12, FRONTAGE.bronze);
+  if (door) {
+    for (const t of [w / 4, w / 2, 3 * w / 4]) inner.band(t - 0.045, t + 0.045, 0, 2.63, 0.14, slate);
+    for (const t of [w / 2 - 0.16, w / 2 + 0.16]) inner.band(t - 0.027, t + 0.027, 0.81, 1.52, 0.23, lintel, 0.13);
+    f.band(l - 0.25, r + 0.25, 3.22, 3.43, 1.21, slate, depth);
+    f.band(l - 0.28, r + 0.28, 3.43, 3.53, 1.25, FRONTAGE.silver, depth);
+  }
+  const low = corner ? 4.02 : 4.78;
+  brickBay(bricks, f, l, r, 3.63, low, 0, -1.78);
+  f.band(l, r, 3.84, 3.97, 0.064, lintel);
+  brickBay(bricks, f, l, r, 6.91, belt, 0, -1.78);
+  f.band(l, r, low, 6.91, -0.32, lintel, -1.78);
+  const upper = face(mass, f.point(l, -0.32), f.point(r, -0.32));
+  lights(glass, upper, 0.07, w - 0.07, low, 6.91, corner ? 3 : 4, lintel, j);
+  upper.band(0, w, 5.96, 6.04, 0.1, lintel);
+  if (corner) gallery(f, l, r, 4.02, 0.82);
+  else f.band(l, r, low - 0.11, low, 0.1, precast);
+}
+
+function boushFront(mass, bricks, formwork, glass, f, top) {
+  const { point, band, length: w } = f;
+  const floor = (top - belt) / 4;
+  // Wider paired windows alternate with singles on either side of
+  // the recessed entrance. Both ends turn into open balconies.
+  const cuts = [0, 4.58, 9.71, 13.32, w - 14.4, w - 10.79, w - 5.66, w - 1.08];
+  for (const [j, x] of cuts.entries()) {
+    const l = x + 1.08, r = cuts[j + 1];
+    const out = j === 3 || j === 4 ? 0.58 : 0.36;
+    brickBay(bricks, f, x, l, 0, 3.84, 0.12, -1.79);
+    brickBay(bricks, f, x, l, 3.84, top, out, -1.58);
+    for (const y of [2.22, 3.84, 5.46, 11.28]) {
+      band(x, l, y, y + 0.13, y < 3 ? 0.16 : out + 0.04, lintel);
+    }
+    if (j === cuts.length - 1) break;
+    loftBase(mass, bricks, glass, f, l, r, j);
+    const end = j === 0 || j === 6;
+    const depth = end ? -1.26 : j === 3 ? -0.58 : -0.32;
+    const wall = face(mass, point(l, depth), point(r, depth));
+    band(l, r, belt, top, depth, lintel, -1.48);
+    brickFace(formwork, point(l, depth), point(r, depth), top, FRONTAGE.exchangeStone, belt,
+      { scale: 1.86, offset: l, rise: belt });
+    for (let k = 0; k < 4; k++) {
+      const y = belt + k * floor, open = end && k > 0;
+      const sill = y + (open ? 0.1 : 0.67), head = y + floor - 0.54;
+      const margin = end ? 0.29 : 0.43;
+      lights(glass, wall, margin, r - l - margin, sill, head, end || r - l < 3 ? 2 : 4, lintel, j + k);
+      wall.band(margin, r - l - margin, head - 1.09, head - 1, 0.12, lintel);
+      if (open) {
+        gallery(f, l, r, y);
+      } else {
+        wall.band(margin - 0.09, r - l - margin + 0.09, sill - 0.11, sill, 0.2, precast);
+        for (const h of [0.24, floor - 0.21]) wall.panel(0, r - l, y + h, y + h + 0.03, cornice, 0.03);
+      }
+    }
+  }
+  band(0, w, 7.4, belt - 0.16, 0.61, precast, -1.63);
+  band(0, w, belt - 0.16, belt, 0.69, lintel, -1.63);
+
+  // The lower cornice recedes behind the two corner towers. The
+  // shallow central step follows the projecting entrance piers.
+  const cap = (l, r, rise, out, back) => {
+    band(l, r, top - 0.39, top - 0.18, out - 0.14, cornice, back);
+    band(l, r, top - 0.18, top + rise, out, precast, back);
+    band(l - 0.09, r + 0.09, top + rise, top + rise + 0.16, out + 0.16, lintel, back - 0.12);
+  };
+  cap(5.66, cuts[3], 0.41, 0.52, -1.62);
+  cap(cuts[3], cuts[4] + 1.08, 1.03, 0.97, -3.46);
+  cap(cuts[4] + 1.08, w - 5.66, 0.41, 0.52, -1.62);
+  for (const x of [0, w - 5.66]) {
+    cap(x, x + 5.66, 1.54, 0.87, -5.47);
+    band(x - 0.19, x + 5.85, top + 1.7, top + 1.84, 1.21, FRONTAGE.silver, -5.71);
+  }
+}
+
+export function boushLofts(mass, bricks, formwork, glass, decks, { ring, top }) {
   const front = face(mass, ring[5], ring[6]);
   const { length: w, rect } = front;
-  mass.block(ring, { top: belt, tone: buff, roof: roofs[2], edges: false });
+  const podium = [...ring.slice(0, 5), front.point(0, -1.76), front.point(w, -1.76)];
+  mass.block(podium, { top: belt, tone: buff, roof: roofs[2], edges: false });
   // Leave a light well over the podium, inside the four deep roof
   // ranges. The roof layout is inferred from the depth of the lot.
   const court = rect(10.3, w - 10.3, -15, -35).reverse();
@@ -125,7 +207,7 @@ export function boushLofts(mass, bricks, glass, decks, { ring, top }) {
     roofSheets(decks, rect(l, r, -near, -far), top + 0.018, 0, 1.08);
   }
   roofSheets(decks, rect(10.3, w - 10.3, -15, -35), belt + 0.02, 0);
-  elevation(bricks, glass, front, 7, top, 'west');
+  boushFront(mass, bricks, formwork, glass, front, top);
   elevation(bricks, glass, face(mass, ring[6], ring[0]), 11, top, 'north');
   elevation(bricks, glass, face(mass, ring[0], ring[2]), 7, top, 'east');
   elevation(bricks, glass, face(mass, ring[2], ring[5]), 11, top, 'south');
@@ -137,13 +219,6 @@ export function boushLofts(mass, bricks, glass, decks, { ring, top }) {
       for (let j = 0; j < n; j++) windowBay(f, (j + 0.5) * length / n, 1.92, y + 0.72, 2.09, j + k);
     }
   });
-  // Return the raised cornices over the corner loggias, with a
-  // recessed shadow line under each broad, pale metal cap.
-  for (const l of [-0.31, w - 5.46]) {
-    front.band(l, l + 5.77, top, top + 1.28, -1.42, buff, -4.6);
-    front.band(l, l + 5.77, top + 1.28, top + 1.54, 0.68, cornice, -4.72);
-    front.band(l - 0.18, l + 5.95, top + 1.54, top + 1.7, 0.93, lintel, -4.9);
-  }
   // Set the lift and stair heads back from the street edge.
   for (const [x, d, h] of [[5.3, 14, 1.65], [w - 5.6, 34, 2.76]]) {
     const room = rect(x - 2.47, x + 2.47, -d, -d - 7.1);
@@ -160,14 +235,38 @@ export function boushLofts(mass, bricks, glass, decks, { ring, top }) {
   }
 }
 
-// 430 Boush. The narrow two-storey shop has one dressed end, a long
+// The narrow two-storey shop has one dressed end, a long
 // brick return to Greens Court and a blind party wall to the south.
 export function greensCorner(mass, bricks, glass, { ring, top }) {
   const front = face(mass, ring[3], ring[0]);
   const { band, panel, point, length: w, rect } = front;
-  mass.block(ring, { top, tone: masonry[2], roof: roofs[1] });
-  band(0, w, 0, top + 0.64, 0.1, precast, -0.65);
-  band(0, w, 0, 0.53, 0.17, cornice);
+  // Cut the two display windows back to a central pair of doors.
+  // The brick side walls carry the upper floor over the vestibule.
+  const a = w / 2 - 1.17, b = w / 2 + 1.17;
+  const ground = [ring[0], ring[1], ring[2], ring[3], point(0.5), point(0.5, -0.34),
+    point(a, -0.34), point(a, -1.47), point(b, -1.47), point(b, -0.34),
+    point(w - 0.5, -0.34), point(w - 0.5)];
+  mass.block(ground, { top: 3.84, tone: slate, edges: false });
+  mass.block(ring, { base: 3.84, top, tone: masonry[2], roof: roofs[1], soffit: true });
+  for (const t of [0, w - 0.52]) {
+    band(t, t + 0.52, 0, 3.84, 0.11, precast, -0.4);
+    band(t, t + 0.52, 0, 0.57, 0.17, cornice, -0.4);
+  }
+  for (const [l, r] of [[0.52, a], [b, w - 0.52]]) {
+    const display = face(mass, point(l, -0.34), point(r, -0.34));
+    lights(glass, display, 0, r - l, 0.53, 2.71, 2, slate);
+    lights(glass, display, 0, r - l, 2.71, 3.6, 4, slate);
+    band(l, r, 0, 0.51, 0.04, cornice, -0.36);
+    band(l, r, 0.51, 0.59, 0.12, lintel, -0.36);
+  }
+  const entry = face(mass, point(a, -1.47), point(b, -1.47));
+  lights(glass, entry, 0, b - a, 0.06, 2.56, 2, FRONTAGE.bronze);
+  lights(glass, entry, 0, b - a, 2.56, 3.59, 3, FRONTAGE.bronze);
+  for (const t of [a, b]) {
+    band(t - 0.07, t + 0.07, 0, 3.64, -0.18, slate, -1.52);
+    band(t - 0.07, t + 0.07, 2.6, 2.73, -0.12, lintel, -1.52);
+  }
+  band(0, w, 3.84, top + 0.64, 0.1, precast, -0.65);
   band(0, w, 4.03, 4.34, 0.36, slate);
   band(0, w, 7.78, 8.04, 0.31, slate);
   band(-0.14, w + 0.14, top + 0.64, top + 0.82, 0.38, lintel, -0.72);
@@ -179,8 +278,6 @@ export function greensCorner(mass, bricks, glass, { ring, top }) {
     panel(x - 0.69, x + 0.69, 4.34, 7.79, slate, 0.13);
     glass.panel(point(x - 0.57), point(x + 0.57), 4.52, 7.62, windows[2], 0.16, sky);
     panel(x - 0.61, x + 0.61, 6.87, 6.97, slate, 0.19);
-    panel(x - pitch / 2, x + pitch / 2, i === 2 ? 0 : 0.54, 3.57, recess, 0.18);
-    glass.panel(point(x - 0.76), point(x + 0.76), i === 2 ? 0.1 : 0.68, 3.42, windows[0], 0.21, sky);
   }
   mass.loft(rect(0.49, w - 0.49, 1.31, 0.1), rect(0.49, w - 0.49, 0.21, 0.1),
     2.94, 3.84, slate, { cap: true, soffit: true });

@@ -1,3 +1,4 @@
+import { panels } from './props/WalkRuns.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { building, MEWS, plan } from './plan.js';
@@ -24,7 +25,7 @@ export function flare(id, z) {
 
 // The existing centre lines are monotone along the divided blocks.
 // Sample both sides at the same station so the median follows the bend.
-export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows) {
+export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf = avenues.grass) {
   const { grass, brick, trees, walks } = avenues;
   const runs = [];
   for (const r of roads) {
@@ -90,7 +91,8 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows) {
   yorkBlock(avenues, kerbs, asphalt, mass);
   harbourCourt(avenues, kerbs, asphalt);
   harbourWalk(roads, avenues, kerbs, asphalt, mass);
-  greensCourt(avenues, kerbs, asphalt, mass);
+  loftWalk(runs, avenues, kerbs, asphalt, mass, turf, shadows);
+  greensCourt(kerbs, asphalt, mass);
   mewsApproach(roads, runs, avenues, kerbs, asphalt, mass);
   island(129, 155);
   island(166, 264);
@@ -436,10 +438,51 @@ function buteFrontage({ brick, grass, walks }, kerbs, asphalt, mass) {
 // tight bend. The default round road ends run under both buildings.
 export const greensLanes = new Set([408624615, 408624621]);
 
-function greensCourt({ brick, walks }, kerbs, asphalt, mass) {
-  brick.shape([[-297, 154], [-289.3, 154], [-289.3, 206], [-298.2, 206]]);
-  walks.ribbon([[-291.7, 188.45], [-289.51, 188.45]], 2.92, false);
+// Ease the lip out of Greens Court, following the taper of the turn
+// lane. The loft entrance breaks both the verge and the raised stone.
+// The shop apron sits just beyond the curve, clear of the service lane.
+function loftWalk(runs, { brick, downtown, borders }, kerbs, asphalt, mass, turf, shadows) {
+  const at = z => {
+    const lane = runs.find(r => z >= r.start && z < r.end && r.centre(z) > -306);
+    const t = Math.min(1, (z - 165.18) / 10, (198 - z) / 8);
+    const lip = lane.centre(z) + lane.half(z) + 0.39 * (1 - Math.cos(Math.PI * t));
+    return d => [lip + d, z];
+  };
+  const segment = (a, b) => {
+    const n = Math.ceil((b - a) / 1.5);
+    return Array.from({ length: n + 1 }, (_, i) => at(a + i * (b - a) / n));
+  };
+  const north = segment(168.89, 186.42), south = segment(190.46, 198);
+  const all = [...segment(165.18, 168.89).slice(0, -1), ...north, ...south];
+  asphalt.shape([[-299, 165.18], ...all.map(p => p(0)), [-299, 198]]);
+  kerbs.shape([...all.map(p => p(0)), ...all.map(p => p(0.34)).reverse()]);
+  for (const stations of [north, south]) {
+    sidewalkCurb(mass, stations, 0.34);
+    borders.push({ stations, width: 0.34 });
+  }
 
+  brick.shape([[-298, 154], [-287.78, 154], [-287.78, 205], [-298.2, 205]]);
+  for (const [a, b] of [[169.24, 176.49], [179.32, 186.11], [190.79, 197.62]]) {
+    const inner = segment(a + 0.46, b - 0.46);
+    const p = at(a), q = at(b);
+    turf.shape([...curve(p(1.01), p(0.57), inner[0](0.57)),
+      ...inner.slice(1, -1).map(s => s(0.57)), ...curve(inner.at(-1)(0.57), q(0.57), q(1.01)),
+      ...curve(q(1.97), q(2.41), inner.at(-1)(2.41)), ...inner.slice(1, -1).reverse().map(s => s(2.41)),
+      ...curve(inner[0](2.41), p(2.41), p(1.97))]);
+  }
+  // Meet the two edges of the through walk without crossing its joints.
+  const [x0, z0] = plan.paths.find(p => p.id === 400685159).pts[0];
+  const [x1, z1] = plan.paths.find(p => p.id === 400685158).pts[2];
+  for (const [z, width] of [[167.24, 2.42], [188.44, 3.28]]) {
+    const [x] = at(z)(0.34);
+    const centre = x0 + (x1 - x0) * (z - z0) / (z1 - z0);
+    panels(downtown, [[x, z], [centre - 1.2, z]], width);
+    panels(downtown, [[centre + 1.2, z], [-287.78, z]], width);
+    shadows.pad(-288.79, STREET, z, 1.38, width, 0, 0.78, 0.48);
+  }
+}
+
+function greensCourt(kerbs, asphalt, mass) {
   // The passage tapers from 4.9 to 3.8 m. Keep the kerbs flush along
   // the walls and across the mapped diagonal walk behind the apartments.
   const north = [[-293.7, 157.86], [-289.4, 157.87], [-241.1, 158.76],
@@ -455,7 +498,12 @@ function greensCourt({ brick, walks }, kerbs, asphalt, mass) {
       return [-293.7 - radius * Math.cos(a), z - sign * radius * Math.sin(a)];
     });
     const radius = -293.7 - x;
-    roundedCurb(turn(radius - 0.17), kerbs, mass);
+    // Keep the stone on the sidewalk side of the asphalt arc. Lower
+    // the ends where the returns meet the paved thresholds.
+    const stations = turn(radius).map(([u, v]) =>
+      d => [u + (-293.7 - u) * d / radius, v + (z - v) * d / radius]);
+    sidewalkCurb(mass, stations, 0.34);
+    kerbs.ribbon(turn(radius - 0.17), 0.34, false);
     kerbs.ribbon(points, 0.58, false);
     points.unshift(...turn(radius).slice(0, -1));
   }
@@ -675,7 +723,6 @@ function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) 
       [-316.62, a], [-316.74, b], ...curve([-317.8, b], [-318.84, b], [-318.84, b - 1.04])]);
   }
   abbeyFrontage(runs, { brick, walks, grass, kerbs, asphalt, mass });
-  curb(1, 165, 198, 2.4);
   schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass });
   curb(1, 236, 264.9, 2.4);
 
