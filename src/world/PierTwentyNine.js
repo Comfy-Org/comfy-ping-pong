@@ -24,7 +24,7 @@ import { buildPier33Bulkhead } from './Pier33Bulkhead.js';
 import { buildSlipShed } from './Pier33Shed.js';
 import { buildPier35Gates, passengerDoorSpan } from './Pier35Gates.js';
 import { buildPier35Shed } from './Pier35Shed.js';
-import {shedMaterials,freightWall,freightRoof,freightReturn,freightCutback,freightHall,freightEdge,freightQuay,freightDeck} from './PierFreightShed.js';
+import {shedMaterials,freightWall,freightRoof,freightReturn,freightHall,freightEdge,freightQuay,freightDeck} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
 import {allowBayStop,buildBayStop,bayStopZone} from './BayStreetStop.js';
 import {allowAquarium,aquariumZone,buildAquarium} from './AquariumPlaza.js';
@@ -1371,10 +1371,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     const isFreight=ring===shed29;
     if(isFreight){
       const side=wall(xy(ring[2]),xy(ring[3]));
-      // Continue the deck under the closed shed, including the
-      // recessed outshore steel panels and the rolling door sills.
-      batch.floor(concrete,ring.map(xy),.049);
-      freightRoof(batch,side,ring.map(xy),shed);
+      freightRoof(batch,side,ring.map(xy),shed,concrete);
     }else{
       // The lighter roof membrane ends at the joint between bulkheads.
       const front=site(joint,.38),back=site(joint,10.8);
@@ -1384,13 +1381,13 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     for(let i=0;i<ring.length;i++){
       // The bulkhead back closes the shared seam with the freight shed.
       if(isFreight && i===ring.length-1)continue;
+      // The outshore steelwork spans three edges in the roof frame.
+      if(isFreight && i>=4 && i<=6)continue;
       // The front and south return are now built around the openings.
       if(ring===roofPlan && (i===3 || i===4))continue;
       const w=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
       if(isFreight && i===1){
         freightReturn(w,shed,yardGlass);
-      }else if(isFreight && i>=4 && i<=6){
-        freightCutback(w,shed);
       }else if(isFreight && (i===2 || i===3 || i===7)){
         freightWall(batch,w,shed,yardGlass,i===2?'court':i===7?'slip':'return');
       }else{

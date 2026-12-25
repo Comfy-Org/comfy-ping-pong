@@ -405,7 +405,7 @@ function roofSheets(w,base) {
   return green;
 }
 
-export function freightRoof(batch,w,ring,m) {
+export function freightRoof(batch,w,ring,m,concrete) {
   const across=(x,z)=>(x-w.origin[0])*w.tz-(z-w.origin[1])*w.tx;
   const frame=ring.map(([x,z])=>[
     (x-w.origin[0])*w.tx+(z-w.origin[1])*w.tz,across(x,z)
@@ -451,6 +451,8 @@ export function freightRoof(batch,w,ring,m) {
     const [x,,z]=w.point(u,0,-d);
     return [x,z];
   });
+  batch.floor(concrete,footprint(clip(frame,0,cut,-1)),.049);
+  freightCutback(batch,w,frame,m,cut,footprint);
   batch.floor(north,footprint(low),eave);
   for(let i=1;i<roofProfile.length;i++){
     const [lo,h0]=roofProfile[i-1], [hi,h1]=roofProfile[i];
@@ -473,7 +475,10 @@ export function freightRoof(batch,w,ring,m) {
         if(Math.abs(d-f)<.001 || (Math.abs(u-change)<.001 && Math.abs(v-change)<.001))continue;
         if(height(d)<=eave && height(f)<=eave)continue;
         const a=w.point(u,height(d),-d),b=w.point(v,height(f),-f);
-        batch.quad(m.concrete,a,b,w.point(v,eave,-f),w.point(u,eave,-d));
+        // At the outshore edge the sheet ends on exposed steel.
+        if(u<frame[7][0]-.1 || v<frame[7][0]-.1){
+          batch.quad(m.concrete,a,b,w.point(v,eave,-f),w.point(u,eave,-d));
+        }
         beam(batch,m.cap,a,b,.16);
       }
     }
@@ -511,8 +516,22 @@ export function freightRoof(batch,w,ring,m) {
   // glass. The inner pair share the green standing-seam finish.
   for(const u of monitors){
     const half=5.35, radius=5.42, ridge=12.21, lip=11.16, d=monitorAxis;
-    const skin=u<change?green:m.roof;
-    w.box(m.frame,u-half,u+half,eave,lip,-d-radius,-d+radius);
+    // The last monitor has dark sheeting above the exposed frame.
+    const skin=u>cut?north:u<change?green:m.roof;
+    // Above the exposed end truss, keep the monitor backing above
+    // the two roof planes. A full box would fill the opening below.
+    if(u<cut)w.box(m.frame,u-half,u+half,eave,lip,-d-radius,-d+radius);
+    else{
+      const foot=peak-slope*radius;
+      for(const side of [-1,1]){
+        const bottom=-d+side*radius;
+        w.panel(m.frame,u-half,u+half,foot,lip,bottom);
+        const p=(x,y)=>w.point(u+side*half,y,x-d);
+        for(const x of [-radius,radius]){
+          batch.quad(m.frame,p(0,peak),p(x,foot),p(x,lip),p(0,lip));
+        }
+      }
+    }
     for(const side of [-1,1]){
       const edge=-d+side*radius;
       // A deep sill and continuous overhanging fascia frame the glass.
@@ -772,42 +791,157 @@ export function freightReturn(w,m,glass) {
   for(let j=0;j<4;j++)windowBay(w,m,glass,j*pitch,(j+1)*pitch,false,true);
 }
 
-// Recess the closure below the low, steel-framed roof at the cutback.
-// Dimensions of the shaded panels and posts are estimated.
-export function freightCutback(w,m) {
-  // The shallow return has a steel frame and a concrete sill.
-  // Run the ribs up the fixed panels and across the recessed shutters.
-  // The spacing and panel depths along this closed end are estimates.
-  const panels=m.shutter.clone();
-  panels.map=panels.emissiveMap=m.shutter.map.clone();
-  panels.map.rotation=Math.PI/2;
-  panels.map.repeat.set(1,1/.23);
-  panels.userData.wallBasis=[w.tx,w.tz];
-  panels.color.set('#95958d');
-  panels.emissive.set('#7f827d');
-  const n=Math.max(1,Math.round(w.length/5)),pitch=w.length/n;
-  w.box(m.concrete,0,w.length,.025,.65,-1.32,.05);
-  w.box(m.reveal,0,w.length,.65,eave-.34,-1.42,-1.26);
-  w.box(m.frame,0,w.length,eave-.34,eave,-1.44,.15);
-  w.box(m.cap,0,w.length,eave-.14,eave+.04,-.08,.27);
-  for(let i=0;i<n;i++){
-    const a=i*pitch+.12,b=(i+1)*pitch-.12;
-    if(i%3===1){
-      w.panel(m.darkDoor,a,b,.65,5.78,-1.21);
-      w.box(m.slat,a,b,5.78,6.04,-1.26,-.83);
-    }else{
-      w.panel(panels,a,b,.65,5.78,-.49);
-      w.box(m.frame,a,b,5.78,5.94,-1.26,-.42);
-    }
-    // Continuous shaded transoms sit behind the projecting web of
-    // each column. Give both legs of the cutback the same sill.
-    w.box(m.slat,a,b,.61,.69,-1.28,-.12);
-    w.panel(m.reveal,a,b,5.94,eave-.34,-1.2);
+// ARG pp. 17–18 describe the removal of the outshore wall for Pier 27.
+// The SFist aerial shows an open pair of trusses, while the ship view
+// shows a low screen on the diagonal. Frame depths and spacing are
+// estimates. This is a sightline into a closed working area.
+function freightCutback(batch,w,frame,m,cut,footprint){
+  const [corner,knee,joint,tip]=frame.slice(4,8);
+  const at=([u,d],y)=>w.point(u,y,-d);
+  const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
+  const steel=m.sash.clone();
+  steel.color.set('#c5c9c6');
+  steel.emissive.set('#b7beba');
+  const inner=m.reveal.clone();
+  inner.color.set('#454a51');
+  const dark=inner.clone();
+  dark.color.set('#171e25');
+  const member=(a,b,size,mat=steel)=>beam(batch,mat,a,b,size);
+  const panel=(a,b,lo,hi,mat)=>batch.quad(mat,at(a,lo),at(b,lo),at(b,hi),at(a,hi));
+
+  // Cut a shaded floor and soffit from the same ring as the roof.
+  // The floor darkens from both open edges toward the cross frame.
+  const bay=clip(frame,0,cut,1);
+  const floor=m.concrete.clone();
+  floor.userData={groundTiling:true};
+  floor.color.set('#575860');
+  floor.emissive.set('#3c4146');
+  floor.customProgramCacheKey=()=>'pier29-transfer';
+  floor.onBeforeCompile=shader=>{
+    const axis=new THREE.Vector4(...w.origin,w.tx,w.tz);
+    const edge=new THREE.Vector2(knee[1]-corner[1],corner[0]-knee[0]).normalize();
+    shader.uniforms.shedAxis={value:axis};
+    shader.uniforms.rake={value:new THREE.Vector3(edge.x,edge.y,-edge.dot(new THREE.Vector2(...corner)))};
+    shader.vertexShader='uniform vec4 shedAxis; uniform vec3 rake; varying vec2 depthInBay;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 p=position.xz-shedAxis.xy;
+        vec2 q=vec2(dot(p,shedAxis.zw),dot(p,vec2(shedAxis.w,-shedAxis.z)));
+        depthInBay=vec2(${joint[0].toFixed(3)}-q.x,-dot(vec3(q,1.),rake));
+      `);
+    shader.fragmentShader='varying vec2 depthInBay;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float shade=smoothstep(-.4,7.,min(depthInBay.x,depthInBay.y));
+        outgoingLight*=1.-.94*shade;
+        #include <opaque_fragment>
+      `);
+  };
+  batch.floor(floor,footprint(bay),.056);
+  const profile=roofProfile.slice(3);
+  const soffit=clip(bay,1,profile[0][0],-1);
+  batch.floor(dark,footprint(soffit),eave-.14);
+  for(let i=1;i<profile.length;i++){
+    const [a,h]=profile[i-1],[b,k]=profile[i];
+    const span=clip(clip(bay,1,a,1),1,b,-1);
+    batch.floor(dark,footprint(span),(x,z)=>{
+      const d=(x-w.origin[0])*w.tz-(z-w.origin[1])*w.tx;
+      return h+(k-h)*(d-a)/(b-a)-.16;
+    });
   }
-  for(let i=0;i<=n;i++){
-    const u=i*pitch,a=Math.max(0,u-.12),b=Math.min(w.length,u+.12);
-    w.box(m.frame,a,b,.65,eave-.34,-1.4,-.08);
-    w.box(m.cap,Math.max(0,a-.056),Math.min(w.length,b+.056),.62,eave-.34,-.08,.05);
+  // Stop the view at the estimated rear plane. Shadowed returns hide
+  // the backs of the exterior window and roller-door assemblies.
+  w.box(dark,cut-.08,cut,.045,eave,-49.5,-.95);
+  w.box(inner,cut,corner[0],.049,eave,-1.1,-.92);
+  w.box(inner,cut,tip[0]-.3,.049,eave,-49.51,-49.35);
+  for(const i of [0,2]){
+    batch.triangle(dark,...profile.slice(i,i+3).map(([d,h])=>at([cut,d],h)));
+  }
+
+  // Follow the two slightly different end-wall bearings. The white
+  // lower chord carries across both peaks without a centre pier.
+  const front=d=>{
+    const [a,b]=d<joint[1]?[knee,joint]:[joint,tip];
+    return mix(a,b,(d-a[1])/(b[1]-a[1]));
+  };
+  const chord=eave-.78;
+  for(const depth of [.2,7.8,15.4,23]){
+    const mat=depth<1?steel:inner;
+    const p=(d,y)=>{const [u]=front(d);return at([u-depth,d],y);};
+    for(const i of [0,2]){
+      const [a]=profile[i],[c,h]=profile[i+1],[b]=profile[i+2];
+      member(p(a,chord),p(b,chord),.28,mat);
+      for(const end of [a,b]){
+        const mid=(end+c)/2;
+        member(p(end,eave-.15),p(c,h-.15),.26,mat);
+        if(depth<1)member(p(end,chord-.86),p(mid,chord),.21,mat);
+        member(p(end,chord),p(mid,(h+eave)/2-.20),.19,mat);
+        member(p(mid,(h+eave)/2-.20),p(c,chord),.17,mat);
+      }
+      member(p(c,chord),p(c,h-.15),.14,mat);
+    }
+    if(depth<1){
+      for(const i of [0,2,4]){
+        const [d]=profile[i];
+        member(p(d,chord-.86),p(d,eave-.14),.21,mat);
+      }
+    }else{
+      for(const d of [19.3,30.4,49.32])member(p(d,.05),p(d,eave),.34,mat);
+    }
+  }
+  for(const [d,h] of profile.slice(0,5)){
+    member(at([cut,d],h-.35),at([front(d)[0]-.22,d],h-.35),.25,inner);
+  }
+  // The outboard flange and knee braces return below the chord.
+  const post=p=>{
+    member(at(p,.05),at(p,3.48),.32,inner);
+    member(at(p,3.48),at(p,eave),.32);
+  };
+  post([tip[0]-.2,49.6]);
+  const left=[knee[0]-.2,knee[1]],right=[front(19.3)[0]-.2,19.3];
+  member(at(left,chord),at(right,chord),.28);
+  member(at(left,eave-.12),at(right,eave-.12),.25);
+  member(at(left,chord),at(right,eave-.12),.14);
+  post(right);
+  // Low-framed, screened bays along the clipped corner. Leave the
+  // space over the screen clear up to the deep steel edge beam.
+  const a=[corner[0]-.14,corner[1]+.22];
+  const b=[left[0],left[1]+.12];
+  for(const y of [chord,eave-.11])member(at(a,y),at(b,y),.25);
+  panel(a,b,chord+.1,eave-.2,inner);
+  // Filter the screen into a translucent grey at oblique angles.
+  // A hard alpha cutoff makes the infill solid as the grid recedes.
+  const mesh=m.frame.clone();
+  mesh.color.set('#9caab8');
+  mesh.emissive.set('#737e86');
+  mesh.transparent=true;
+  mesh.depthWrite=false;
+  mesh.forceSinglePass=true;
+  const grid=document.createElement('canvas');
+  grid.width=grid.height=32;
+  const ctx=grid.getContext('2d');
+  ctx.fillStyle='#ffffff';
+  ctx.fillRect(0,0,32,5);
+  ctx.fillRect(0,0,5,32);
+  mesh.map=new THREE.CanvasTexture(grid);
+  mesh.map.wrapS=mesh.map.wrapT=THREE.RepeatWrapping;
+  mesh.map.repeat.set(10,10);
+  mesh.userData.wallTiling=true;
+  mesh.map.anisotropy=4;
+  const start=at(a,0),end=at(b,0);
+  const along=new THREE.Vector2(end[0]-start[0],end[2]-start[2]).normalize();
+  mesh.userData.wallBasis=along.toArray();
+  for(let i=0;i<=3;i++){
+    const p=mix(a,b,i/3);
+    post(p);
+    if(!i)continue;
+    const prev=mix(a,b,(i-1)/3);
+    for(const y of [.22,2.19])member(at(prev,y),at(p,y),.09,m.frame);
+    panel(prev,p,.22,2.19,mesh);
+    for(let j=1;j<4;j++){
+      const u=mix(prev,p,j/4);
+      member(at(u,.22),at(u,2.19),.077,m.frame);
+    }
+    member(at(p,4.95),at(mix(p,prev,.14),chord),.12);
   }
 }
 
@@ -844,6 +978,9 @@ export function freightDeck(batch,ring,m,w){
         // Long pale concrete pours in the north-wall photograph. Fade
         // the wheel paths out into the open turning space at each end.
         vec2 q=course;
+        // Dark resurfacing wraps the outer bays in the oblique aerial.
+        // Keep a strip of the pale deck along the water edge.
+        float asphalt=smoothstep(121.,121.24,q.x)*smoothstep(.74,1.05,q.y);
         float joint=abs(mod(q.x+3.05,6.10)-3.05);
         float seam=1.-smoothstep(.006,.027+fwidth(q.x),joint);
         float grain=texture2D(map,q*vec2(.034,.17)).r-.89;
@@ -851,7 +988,8 @@ export function freightDeck(batch,ring,m,w){
         float wear=1.-smoothstep(.13,.68,abs(lane-.96));
         float run=smoothstep(-2.,7.,q.x)*(1.-smoothstep(145.,162.,q.x));
         float shade=smoothstep(8.4,11.1,q.y)*run;
-        outgoingLight*=(1.+.48*grain-.19*wear*run-.28*shade)*(1.-.34*seam/(1.+16.*fwidth(q.x)));
+        vec3 tone=mix(vec3(1.),vec3(.32,.35,.39),asphalt);
+        outgoingLight*=tone*(1.+.48*grain-.19*wear*run-.28*shade)*(1.-.34*seam/(1.+16.*fwidth(q.x)));
         #include <opaque_fragment>
       `);
   };
