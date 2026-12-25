@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { breathe } from '../../render/Backstage.js'; // (the build stops for breath between its steps)
 import { quality } from '../../render/Quality.js';
 import { CityMap } from '../CityMap.js';
+import { Traffic } from '../../vehicles/Traffic.js';
+import { norfolkRoutes } from './Traffic.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
@@ -746,6 +748,10 @@ export class Ground {
     for (const c of this._hidden) c.visible = false;
     this.group.visible = true;
     this._reflections();
+    // Keep moving cars out of the static reflection probes. Reuse the fleet on re-entry.
+    this.traffic ??= new Traffic(this.group, norfolkRoutes, {
+      enabled: ex.trafficEnabled ?? (new URLSearchParams(location.search).get('traffic') !== '0'),
+    });
     this._far = g.camera.far;
     g.camera.far = Math.max(this._far, 5200);
     g.camera.updateProjectionMatrix();
@@ -801,6 +807,10 @@ export class Ground {
     const g = this.game;
     const w = g.players[g.localSide].walk;
     this._skyMesh.position.copy(g.camera.position);
+    // Explore takes over this tick in builds with the shared traffic controls.
+    if (!this.explore._updateTraffic) {
+      this.traffic.update(dt, { pedestrians: g.players.map((p) => p.walk?.pos) });
+    }
     if (this.gardens && !this._photo) {
       this._time = (this._time ?? 0) + dt;
       if (g.camera.position.distanceToSquared(this.gardens.surface.position) < 250 ** 2) this.gardens.update(this._time);
@@ -834,6 +844,7 @@ export class Ground {
     if (!shot) {
       if (!was) return false;
       this._photo = this._focus = null;
+      this.traffic.setEnabled(was.traffic);
       if (ex.cinematic === was.hold) ex.cinematic = null;
       Object.assign(cam, { fov: was.fov, near: was.near });
       cam.updateProjectionMatrix();
@@ -859,7 +870,11 @@ export class Ground {
       },
     };
     this.gardens?.update(0); // Hold the water at the same instant in every fixed view.
-    this._photo = { hold, fov: was?.fov ?? cam.fov, near: was?.near ?? cam.near, hints: was?.hints ?? g.edgeHints.on };
+    this._photo = {
+      hold, fov: was?.fov ?? cam.fov, near: was?.near ?? cam.near, hints: was?.hints ?? g.edgeHints.on,
+      traffic: was?.traffic ?? this.traffic.enabled,
+    };
+    this.traffic.setEnabled(false);
     ex.cinematic = hold;
     // (A long lens from far off: nothing's nearer than a few metres, and the depth is better spent further out.)
     Object.assign(cam, { fov, near: Math.max(0.05, Math.min(4, look.distanceTo(new THREE.Vector3(...from)) / 120)) });

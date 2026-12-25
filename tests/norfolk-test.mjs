@@ -98,6 +98,7 @@ if (only.includes('norfolk')) {
         url: location.search,
         world: ex.world,
         stats: street.stats,
+        fleet: street.traffic?.vehicles.map(({ obj }) => [obj.position.x, obj.position.z]) ?? [],
         at: [w.pos.x, w.pos.z],
         place: g.place.at,
         zone: ex.zone,
@@ -155,10 +156,16 @@ if (only.includes('norfolk')) {
     await sleep(2500);
     await page.keyboard.up('w');
     await sleep(300);
-    const walked = await page.evaluate(() => {
+    const walked = await page.evaluate((fleet) => {
       const w = game.players[game.localSide].walk;
-      return { at: [w.pos.x, w.pos.z], zone: game.explore.zone };
-    });
+      const street = game.explore.lobby;
+      const moving = street.traffic?.vehicles.filter(({ obj }, i) => {
+        const { x, z } = obj.position;
+        return obj.visible && street.roadAt(x, z) && Math.hypot(x - fleet[i][0], z - fleet[i][1]) > 1;
+      }).length;
+      return { at: [w.pos.x, w.pos.z], zone: game.explore.zone, moving };
+    }, s.fleet);
+    check('[norfolk] ambient vehicles move along the mapped roads', s.fleet.length > 0 && walked.moving === s.fleet.length, `${walked.moving} of ${s.fleet.length} moving`);
     const far = Math.hypot(walked.at[0] - s.at[0], walked.at[1] - s.at[1]);
     check('[norfolk] W walks you across the plaza, toward the arena', far > 2 && walked.at[1] < s.at[1] && walked.zone === 'scope-plaza', `${far.toFixed(1)} m, to (${walked.at.map((n) => n.toFixed(1))})`);
 
