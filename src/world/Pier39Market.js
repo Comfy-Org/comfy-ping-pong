@@ -1,6 +1,7 @@
 // Pier 39 level-one plan F-1, OSM building 128240107 and boardwalk 128240121.
 // The canopy, patio and window dimensions are estimated from Pier Market's
 // street and balcony photographs. u runs north along the long restaurant face.
+import {pier39Courses} from './Pier39WestEntrance.js';
 import {buildMarketPlanters} from './Pier39Planters.js';
 import {diningAccess} from './CrabHouseDining.js';
 import {buildSwissLouisPatio,swissPatioBounds,swissPatioTables} from './SwissLouisPatio.js';
@@ -233,6 +234,17 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
   front.box(trim,.02,width-.02,2.48,2.55,lip-.045,lip);
   for(const u of [.12,width-.12])
     beam(batch,iron,front.point(u,2.16,.05),front.point(u,2.53,lip-.075),.035);
+  // The concession turns under the same overhang as the stair
+  // window. Stop the recessed glazing inside the existing fascia.
+  const kioskFace=balconyEdge-.08;
+  f.panel(glass,stairHead+.22,landingEnd-.22,.60,2.64,kioskFace+.01);
+  f.panel(rust,stairHead,landingEnd,.095,.61,kioskFace+.025);
+  f.panel(cedar,stairHead,landingEnd,2.64,3.23,kioskFace+.024);
+  for(let i=0;i<=4;i++){
+    const u=stairHead+.14+i*(landingEnd-stairHead-.28)/4;
+    f.box(timber,u-.07,u+.07,.09,3.24,kioskFace,kioskFace+.08);
+  }
+  for(const h of [.56,2.57])f.box(trim,stairHead,landingEnd,h,h+.085,kioskFace,kioskFace+.09);
   const guard=(a,b)=>{
     const dist=Math.hypot(a[0]-b[0],a[1]-b[1]),n=Math.ceil(dist/.24);
     const at=(t,h)=>p(a[0]+t*(b[0]-a[0]),upperY+h,a[1]+t*(b[1]-a[1]));
@@ -249,13 +261,30 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
   const buildingG=ring([[70.52,-5.38],[64.33,-5.39],[64.33,-3.02],[48.67,-3.07],
     [48.64,6.74],[31.96,6.70],[31.98,-3.44],[27.24,-8.57],[27.27,-13.16],
     [17.43,-13.18],[17.45,-18.62],[17.56,-21.16],[42.66,-20.91],[42.70,-16.16],[70.55,-16.07]]).map(project);
-  batch.floor(roof,buildingG,6.95);
+  // Cut back the old flat lid over the stair-facing dining bays. The
+  // projecting corner and the lower pitched roof close this strip.
+  const shingles=pier39Courses(solid,f,true);
+  const clapboard=pier39Courses(solid,f,false);
+  clapboard.color.set('#c7a684');clapboard.emissive.set('#927558');
+  batch.floor(roof,[...buildingG.slice(0,4),point(48.65,2.45),
+    point(34.16,2.45),point(34.16,-3.44),...buildingG.slice(6)],6.95);
   const honey=solid('#bb9868');honey.emissive.set('#897454');
   for(let i=0;i<buildingG.length;i++){
     const side=wall(buildingG[i],buildingG[(i+1)%buildingG.length]);
     if(i===4){
-      side.panel(honey,0,side.length,3.52,6.95);
-      side.panel(honey,5.50,10.46,.06,3.52);
+      // The patio corner is open above the shop. Keep the two
+      // existing doorways either side of the central display bay.
+      const face=wall(buildingG[5],buildingG[4]);
+      marketRow(batch,face,{clapboard,trim,timber,glass,shadow,shingles});
+    }else if(i===3){
+      // Face the return outwards and step its head down under the shed.
+      const end=wall(buildingG[4],buildingG[3]);
+      end.panel(clapboard,0,end.length,.06,4.36);
+      diningLights(end,0,3,clapboard,glass,trim);
+      end.panel(clapboard,0,end.length,6.12,6.48);
+      end.panel(clapboard,4.40,end.length,6.48,6.95);
+      end.box(timber,0,end.length,3.53,3.78,-.02,.10);
+      end.box(timber,0,end.length,.08,.34,-.02,.055);
     }else if(i>=9 && i<=12){
       // The west gallery bridges the public footway through the building.
       side.panel(honey,0,side.length,upperY,6.95);
@@ -280,8 +309,8 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
   }
   batch.quad(roof,entranceReturn.point(0,5.93,.39),entranceReturn.point(entranceReturn.length,5.93,.39),
     entranceReturn.point(entranceReturn.length,6.99,-2.40),entranceReturn.point(0,6.99,-2.40));
-  buildSwissLouisPatio({batch,parent,frame:f,shop,ground,projectRing:coords=>ring(coords).map(project),
-    decking:galleryBoards,timber,trim,honey,roof,solid});
+  buildSwissLouisPatio({batch,frame:f,shop,ground,projectRing:coords=>ring(coords).map(project),
+    decking:galleryBoards,timber,trim,honey,shingles,clapboard,glass,solid});
   // The blue pier banner marks the stair foot beside the weathered rail.
   const banner=wall(project(local(stairFoot+.25,outer)),project(local(stairFoot+.25,outer+1)));
   banner.box(railBlue,.0,.052,baseY,2.9,-.026,.026);
@@ -327,5 +356,57 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
         beam(batch,silver,p(u+edge,.10,seated-side*.13),p(u+edge,.48,seated-side*.13),.035);
       }
     }
+  }
+}
+
+// Building G along the market walk. The store photos show the
+// projecting timber floor over both openings. Estimate the side bay
+// spacing and depth from the stair photo and the mapped 16.68 m face.
+function marketRow(batch,w,{clapboard,trim,timber,glass,shadow,shingles}){
+  const L=w.length,corner=3.25,display=6.22,end=L-5.50;
+  const p=(x,y,d)=>w.point(x,y,d);
+  // Solid shop boundary between the two existing walk-in interiors.
+  w.panel(clapboard,display,end,.07,.73);
+  w.panel(clapboard,display,end,2.70,3.54);
+  w.panel(glass,display,end,.73,2.70,-.18);
+  for(let j=0;j<=4;j++){
+    const x=display+.07+j*(end-display-.14)/4;
+    w.box(timber,x-.066,x+.066,.71,2.72,-.19,.035);
+  }
+  for(const y of [.69,2.63])w.box(trim,display,end,y,y+.10,-.20,.08);
+  w.box(shadow,0,L,3.53,3.71,.025,1.08);
+  w.box(timber,0,L,3.54,3.78,1.02,1.16);
+  for(let j=0;j<=16;j++){
+    const x=.08+j*(L-.16)/16;
+    w.box(timber,x-.055,x+.055,3.43,3.54,.15,1.10);
+  }
+
+  // Recess the upper lights behind white-painted reveals. Stop the
+  // apron at the open return over the patio rail.
+  w.panel(clapboard,corner,L,3.60,4.36);
+  w.panel(clapboard,corner,L,6.12,6.48);
+  diningLights(w,corner,5,clapboard,glass,trim);
+  w.box(trim,L-.12,L,3.74,6.57,-.12,.045);
+  // Sloping lower eave below the raised central roof.
+  batch.quad(shingles,p(corner,6.48,.63),p(L,6.48,.63),
+    p(L,7.38,-4.40),p(corner,7.38,-4.40));
+  w.box(trim,corner,L,6.36,6.49,.51,.64);
+  w.box(shadow,corner,L,6.35,6.38,-.05,.55);
+  for(const x of [corner,L]){
+    batch.triangle(clapboard,p(x,6.48,.63),p(x,7.38,-4.40),p(x,6.48,-4.40));
+  }
+}
+
+function diningLights(w,corner,count,clapboard,glass,trim){
+  const span=(w.length-corner)/count;
+  for(let j=0;j<count;j++){
+    const a=corner+j*span,b=a+span;
+    w.panel(clapboard,a,a+.24,4.36,6.12);
+    w.panel(clapboard,b-.24,b,4.36,6.12);
+    w.panel(glass,a+.24,b-.24,4.36,6.12,-.14);
+    for(const x of [a+.24,(a+b)/2,b-.24])
+      w.box(trim,x-.048,x+.048,4.32,6.16,-.17,.035);
+    for(const y of [4.30,6.08])w.box(trim,a+.15,b-.15,y,y+.11,-.16,.08);
+    w.box(trim,a+.24,b-.24,5.69,5.75,-.15,-.045);
   }
 }

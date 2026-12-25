@@ -1,7 +1,6 @@
 // Swiss Louis's exterior photo shows the open bays, three awnings and front
 // planter rail. The 10.1 m frontage comes from the Building G footprint.
 // Patio depth, furniture spacing and heights are estimated from the photograph.
-import {facadeLettering} from './FacadeLettering.js';
 import {beam,turned} from './WaterfrontFixtures.js';
 
 const deckY=3.53;
@@ -18,7 +17,7 @@ export const swissPatioBounds=[
   ...patioHeaters.map(x=>['Patio heater',31.67,x-3.60,32.01,x-3.28]),
 ];
 
-export function buildSwissLouisPatio({batch,parent,frame,shop,ground,projectRing,decking,timber,trim,honey,roof,solid}){
+export function buildSwissLouisPatio({batch,frame,shop,ground,projectRing,decking,timber,trim,honey,shingles,clapboard,glass,solid}){
   // The apron meets the older landing at d=1.88. Carry the dining floor
   // across the cut in Building G behind its original south wall.
   const apron=[[27.05,-3.32],[31.98,-3.32],[31.98,1.88],[27.05,1.88]];
@@ -26,8 +25,8 @@ export function buildSwissLouisPatio({batch,parent,frame,shop,ground,projectRing
   for(const polygon of [apron,dining])ground.floor(decking,projectRing(polygon),deckY);
   frame.box(timber,27.05,31.98,.09,deckY-.016,-3.32,1.88);
   const iron=solid('#312b27'),canvas=solid('#302c2c'),paint=solid('#86755e');
-  const clapboard=solid('#ac875c'),reveal=solid('#6b533e'),edgePaint=solid('#f7f1e8');
-  clapboard.emissive.set('#7a5d42');reveal.emissive.set('#46382d');edgePaint.emissive.set('#cec8b6');
+  const edgePaint=solid('#f7f1e8');
+  edgePaint.emissive.set('#cec8b6');
   const oak=solid('#916441'),steel=solid('#aaa9a2',.45),leaves=solid('#556737');
   iron.emissive.set('#221c17');canvas.emissive.set('#28252a');paint.emissive.set('#4c443a');
   oak.emissive.set('#634331');steel.emissive.set('#686660');leaves.emissive.set('#526031');
@@ -38,8 +37,9 @@ export function buildSwissLouisPatio({batch,parent,frame,shop,ground,projectRing
   // Axes of the storefront run left to right, with positive depth toward the pier.
   shop.box(paint,.1,10.1,deckY,6.9,-3.30,-3.16);
   shop.box(paint,.08,.15,deckY,6.84,-3.25,-.06);
-  shop.box(paint,10.01,10.12,deckY,6.84,-3.25,0);
-  shop.box(paint,.03,10.13,6.80,6.89,-3.25,0);
+  // The corner photo shows a second open bay above the side rail.
+  shop.box(trim,9.97,10.14,deckY,5.91,-3.23,-3.06);
+  shop.box(paint,.03,10.13,6.14,6.22,-3.25,0);
   // Recessed diamond plaques and stacked stone are visible behind the tables.
   const stone=['#8a7863','#a3927b','#897762','#9b8a74'].map(c=>solid(c));
   for(const m of stone)m.emissive.copy(m.color).multiplyScalar(.42);
@@ -65,39 +65,40 @@ export function buildSwissLouisPatio({batch,parent,frame,shop,ground,projectRing
   }
   for(const x of bayPosts)shop.box(trim,x-.074,x+.074,deckY,6.10,-.18,.03);
 
-  const signStart=5.96,signEnd=10.10;
-  shop.box(honey,signStart,signEnd,5.78,7.50,-.21,.09);
-  shop.box(edgePaint,signStart-.06,signEnd+.07,7.46,7.57,-.27,.22);
-  for(const x of [signStart,signEnd])shop.box(edgePaint,x-.042,x+.042,5.76,7.48,.085,.154);
-  shop.box(honey,.04,signStart,5.82,6.40,-.16,.035);
-  for(let y=5.85;y<7.48;y+=.205){
-    const x=y+.205<=6.40?.04:signStart;
-    shop.panel(clapboard,x+.05,signEnd-.05,y+.021,Math.min(y+.204,7.46),.132);
-    shop.panel(reveal,x+.05,signEnd-.05,y,y+.018,.131);
+  // Low shingled roof to the left of the projecting corner. The
+  // higher room behind it is visible from the foot of both flights.
+  const corner=5.96;
+  shop.box(honey,.04,corner,5.82,6.35,-.16,.035);
+  shop.panel(clapboard,.04,corner,5.82,6.34,.064);
+  batch.quad(shingles,pt(.02,2.80,.20),pt(corner,2.80,.20),pt(corner,3.43,-2.2),pt(.02,3.43,-2.2));
+  shop.box(trim,0,corner,6.23,6.34,-.01,.22);
+  shop.box(honey,corner,10.10,5.78,7.50,-3.23,.09);
+  shop.panel(clapboard,corner,10.10,5.78,7.50,.13);
+  frame.panel(clapboard,31.83,35.21,5.78,7.50,6.71);
+  shop.box(edgePaint,corner-.06,10.17,7.46,7.57,-3.32,.22);
+  for(const x of [corner,10.10])shop.box(edgePaint,x-.05,x+.05,5.76,7.48,.085,.16);
+  frame.box(edgePaint,35.12,35.24,5.76,7.48,6.64,6.76);
+  // Both faces have pale arched surrounds over dark canvas. Keep
+  // the two panels blank and let the raised trim cast the outline.
+  function opening(w,a,b,d){
+    const mid=(a+b)/2;
+    for(const [mat,inset,relief] of [[edgePaint,0,.035],[trim,.105,.04]]){
+      const r=(b-a)/2-inset;
+      w.panel(mat,mid-r,mid+r,5.93,6.77,d+relief);
+      const arch=t=>w.point(mid+r*Math.cos(t),6.77+(.46-inset)*Math.sin(t),d+relief);
+      for(let i=0;i<16;i++)
+        batch.triangle(mat,w.point(mid,6.77,d+relief),arch(i*Math.PI/16),arch((i+1)*Math.PI/16));
+    }
   }
-  // Lower roof over the wine-bar bays and taller parapet behind the name.
-  batch.quad(roof,pt(.02,2.80,.20),pt(signStart,2.80,.20),pt(signStart,3.43,-2.2),pt(.02,3.43,-2.2));
-  shop.box(trim,0,signStart,6.29,6.39,-.01,.22);
-  shop.box(honey,signStart,signEnd,6.88,7.50,-1.72,-.21);
-  shop.box(edgePaint,6.26,9.80,5.92,6.78,.14,.19);
-  for(let i=0;i<24;i++){
-    const a=Math.PI*i/24,b=Math.PI*(i+1)/24;
-    batch.triangle(edgePaint,shop.point(8.03,6.77,.19),shop.point(8.03+1.77*Math.cos(a),6.77+.46*Math.sin(a),.19),
-      shop.point(8.03+1.77*Math.cos(b),6.77+.46*Math.sin(b),.19));
+  opening(shop,6.26,9.80,.13);
+  opening(frame,32.10,34.96,6.71);
+  function awning(w,a,b,d){
+    batch.quad(canvas,w.point(a,6.02,d),w.point(b,6.02,d),w.point(b,5.78,d+.5),w.point(a,5.78,d+.5));
+    w.box(canvas,a,b,5.65,5.78,d+.46,d+.5);
   }
-  const letter=(text,x,y,d,w,h,color,font)=>{
-    const label=facadeLettering(parent,shop,text,x,y,d,w,h,color,font);
-    label.material.emissiveMap=label.material.map;label.material.emissive.set('#a29a88');
-  };
-  letter('SWISS',6.94,6.58,.20,.83,.24,'#272526','Arial, sans-serif');
-  letter('Louis',8.40,6.68,.20,2.33,.94,'#1d2026','Brush Script MT, Apple Chancery, cursive');
-  shop.box(iron,6.51,9.50,6.29,6.47,.195,.214);
-  letter('ITALIAN & SEAFOOD RESTAURANT',8.01,6.38,.22,2.85,.155,'#f6f1e7','Arial, sans-serif');
-  for(const [a,b,caption] of [[1.68,3.93,'ITALIAN & SEAFOOD'],[4.13,5.93,'WINE BAR'],[6.14,9.95,'']]){
-    batch.quad(canvas,pt(a,2.49,.08),pt(b,2.49,.08),pt(b,2.25,.58),pt(a,2.25,.58));
-    shop.box(canvas,a,b,deckY+2.12,deckY+2.25,.54,.58);
-    if(caption)letter(caption,(a+b)/2,deckY+2.19,.59,b-a-.13,.14,'#efe8d8','Georgia, serif');
-  }
+  for(const [a,b] of [[1.68,3.93],[4.13,5.93],[6.14,9.95]])awning(shop,a,b,.18);
+  awning(frame,32.10,34.96,6.78);
+  marketRoofs(batch,frame,shop,shingles,clapboard,trim,glass);
   function rail(x0,x1,d){
     for(const h of [.10,1.03])beam(batch,iron,pt(x0,h,d),pt(x1,h,d),.046);
     const count=Math.ceil((x1-x0)/.16);
@@ -150,5 +151,32 @@ export function buildSwissLouisPatio({batch,parent,frame,shop,ground,projectRing
     for(const dx of [-1,1])for(const dd of [-1,1])
       beam(batch,steel,pt(x+dx*.16,.70,.12+dd*.16),pt(x+dx*.075,2.02,.12+dd*.075),.023);
     turned(batch,steel,wx,wz,[[deckY+1.98,.09],[deckY+2.04,.27],[deckY+2.09,.055]],8);
+  }
+}
+
+// The stair photograph shows a short hip in front of a taller,
+// windowed volume. Heights and concealed ridge setbacks are estimates.
+function marketRoofs(batch,f,shop,shingles,siding,trim,glass){
+  function hip(a,b,l,r,y,peak){
+    // Run the ridge along the long axis, including the short cross hip.
+    const cross=b-a<r-l;
+    if(cross)[a,b,l,r]=[l,r,a,b];
+    const mid=(l+r)/2,run=(r-l)/2;
+    const p=(x,z,h=y)=>cross?f.point(z,h,x):f.point(x,h,z);
+    const left=p(a+run,mid,peak),right=p(b-run,mid,peak);
+    for(const z of [l,r])batch.quad(shingles,p(a,z),p(b,z),right,left);
+    batch.triangle(shingles,p(a,l),left,p(a,r));
+    batch.triangle(shingles,p(b,r),right,p(b,l));
+  }
+  hip(31.76,35.31,2.42,6.78,7.57,8.19);
+  const top=7.98;
+  f.box(siding,34.16,48.62,6.95,top,-5.82,2.45);
+  f.box(trim,34.02,48.76,top-.12,top,-5.95,2.58);
+  hip(34.02,48.76,-5.95,2.58,top,9.34);
+  // The clerestory looks down the stairs over the lower awnings.
+  for(const x of [-1.54,2.47]){
+    shop.box(trim,x,x+1.96,7.02,7.77,-2.24,-2.15);
+    shop.panel(glass,x+.08,x+1.88,7.10,7.69,-2.14);
+    shop.box(trim,x+.91,x+1.01,7.09,7.70,-2.15,-2.09);
   }
 }
