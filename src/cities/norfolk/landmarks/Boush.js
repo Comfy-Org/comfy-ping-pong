@@ -1,3 +1,4 @@
+import { mainTower, plumeDeck, tradeCenter } from './BoushMain.js';
 import { bankId, boushBank } from './BoushBank.js';
 import { condominiums } from './BoushCondominiums.js';
 import { boushLofts, greensCorner } from './GreensCourt.js';
@@ -104,6 +105,9 @@ function freemasonGarage(mass, bricks, { ring }, glass) {
 
 export function addBoush(mass, b, bricks, { glass, decks, shingles, formwork }) {
   switch (b.id) {
+    case 408473923: mainTower(mass, glass, decks, b); break;
+    case 408473924: plumeDeck(mass, glass, decks, b); break;
+    case 407401717: tradeCenter(mass, glass, decks, b); break;
     case 408722031: yorkWing(mass, bricks, glass, decks, b); break;
     case 407403093: lawBuilding(mass, bricks, glass, b); break;
     case 408624617: schoolWing(mass, bricks, glass, decks, b); break;

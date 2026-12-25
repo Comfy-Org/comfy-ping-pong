@@ -32,7 +32,8 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
     if (r.name !== 'Boush Street' || !r.oneWay) continue;
     for (let j = 1; j < r.pts.length; j++) {
       const [x, z] = r.pts[j - 1], [u, v] = r.pts[j];
-      if (Math.max(z, v) < 125 || Math.min(z, v) > 420 || z === v) continue;
+      const southBlock = r.id === 690929581 || r.id === 1059794172;
+      if (z === v || (!southBlock && (Math.max(z, v) < 125 || Math.min(z, v) > 420))) continue;
       const centre = (t) => x + (u - x) * (t - z) / (v - z);
       const half = (t) => r.width / 2 + flare(r.id, t);
       runs.push({ start: Math.min(z, v), end: Math.max(z, v), centre, half });
@@ -62,7 +63,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
     }, grass, kerbs, mass);
     // Wrap the pavement around the median noses at Madison Mews
     // and College Place, following the same profile as the stone.
-    if (start >= 282) {
+    if (start === 282 || start === 385) {
       for (const [line, curbX] of [[west, -311], [east, -301]]) {
         const tips = [line.slice(-7)];
         if (start === 385) tips.push(line.slice(0, 7));
@@ -98,6 +99,9 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   island(166, 264);
   island(282, 375);
   island(385, 417);
+  island(766, 845);
+  mainBlock(avenues, kerbs, asphalt, mass);
+  watersideBend(roads, avenues, kerbs, asphalt, mass);
   for (const [a, b] of [[375, 385], [417, 427.6]]) {
     asphalt.shape([[-311, a], [-301, a], [-301, b], [-311, b]]);
   }
@@ -1253,4 +1257,78 @@ function yorkBlock({ brick, walks, white }, kerbs, asphalt, mass) {
   brick.shape([p(7.55, -65.86), p(37.5, -65.76), p(37.5, -59.25), p(7.55, -59.25)]);
   roundedCurb([p(7.72, -65.86), p(37.34, -65.76)], kerbs, mass);
   white.ribbon([p(8.15, -66.33), p(34, -66.24)], 0.13, false);
+}
+
+// Plume to Main. The two carriageways taper independently. Carry
+// the approaches around the planted island to flush crossing beds.
+function mainBlock({ brick, walks, downtown, white, yellow, crossingBed, bars }, kerbs, asphalt, mass) {
+  // Fill the turn pockets between the two approaches up to the noses.
+  asphalt.shape([[-315, 753], [-297, 753], [-297, 764], [-315, 764]]);
+  const east = [[-296.7, 764], [-298.7, 844.3]];
+  const west = [[-315.65, 764], [-316.72, 844.3]];
+  const spine = [[-292, 762], [-293, 794], [-294, 840], [-293, 844], [-289, 848], [-248, 848]];
+  brick.shape([...east, [-298.8, 850], [-295, 854], [-247, 853.6], [-247, 844.4],
+    [-290.3, 843.7], [-288, 761], [-293, 761]]);
+  walks.ribbon(spine, 3.8);
+  panels(downtown, spine, 3.8);
+  panels(downtown, [[-289, 759.9], [-282, 759.9], [-272, 758.9], [-252, 757.9]], 2.6);
+  panels(downtown, [[-291, 865.4], [-240, 865.1]], 3.3);
+  roundedCurb(east, kerbs, mass);
+  roundedCurb(west, kerbs, mass);
+  roundedCurb([[-289, 853.9], [-249, 853.6]], kerbs, mass);
+  roundedCurb([[-289, 862.9], [-240, 862.6]], kerbs, mass);
+  white.ribbon([[-296.98, 765], [-298.94, 844]], 0.13, false);
+  white.ribbon([[-315.24, 765], [-316.36, 844]], 0.13, false);
+  yellow.ribbon([[-310.75, 768], [-311.6, 843]], 0.14, false);
+  yellow.ribbon([[-301.4, 768], [-303.26, 843]], 0.14, false);
+
+  for (const [z, l, r] of [[761.6, -315.65, -296.6], [850, -316.8, -298.8]]) {
+    asphalt.shape([[l, z - 4.4], [r, z - 4.4], [r, z + 4.4], [l, z + 4.4]]);
+    walks.ribbon([[l - 3, z], [r + 5, z]], 3.6, false);
+    paintLadder(crossingBed, bars, (x, d) => [x, z + d], 3.6, l, r);
+  }
+  paintLadder(crossingBed, bars, (z, d) => [-292.6 + d, z], 3.6, 749.2, 757.8);
+  paintLadder(crossingBed, bars, (z, d) => [-292.6 + d, z], 3.6, 854, 862.9);
+}
+
+// At the foot of Boush both lanes turn through nearly a right angle.
+// Sample across the bend on a diagonal so stations stay monotone all
+// the way to the Granby approach. The west lane widens at the split.
+function watersideBend(roads, { grass, brick, downtown, walks, yellow, white, bars, crossingBed }, kerbs, asphalt, mass) {
+  const edges = id => carriagewayEdges(roads.find(r => r.id === id));
+  const outer = [...edges(20613136).left, ...edges(1066854383).left];
+  // End the inner bank at the tangent. Beyond it the carriageway
+  // turns north again, reversing the side of the sampled normal.
+  const approach = roads.find(r => r.id === 1059800046);
+  const inner = carriagewayEdges({ ...approach, pts: approach.pts.slice(2) });
+  const k = Math.SQRT1_2;
+  const diagonal = bank => bank.map(at => {
+    const [x, z] = at(0.17);
+    return [(x - z) * k, (x + z) * k];
+  });
+  const slice = medianSection(diagonal(outer), diagonal(inner.left));
+  const [left, right] = medianIsland(401, 546, (s, scale) =>
+    slice(s, scale)?.map(([u, v]) => [(u + v) * k, (v - u) * k]), grass, kerbs, mass);
+  for (const bank of [left, right]) {
+    const start = bank.slice(0, 7), end = bank.slice(-7);
+    asphalt.shape([...start, [start.at(-1)[0], 870], [start[0][0], 870]]);
+    asphalt.shape([...end, [-181, end.at(-1)[1]], [-181, end[0][1]]]);
+  }
+  for (const bank of [outer, inner.left]) {
+    const stripe = bank.map(at => at(-0.26)).filter(([x, z]) => (x + z) * k > 403 && (x + z) * k < 544);
+    yellow.ribbon(stripe, 0.13, false);
+  }
+  const outside = inner.right.filter(at => at(0)[1] > 870);
+  roundedCurb(outside.map(at => at(0.14)), kerbs, mass);
+  white.ribbon(outside.map(at => at(-0.35)), 0.14, false);
+  const curve = outside.filter((_, i) => i % 3 === 0).map(at => at(4.6)).reverse();
+  const path = [[-292.6, 865.4], ...curve, [-174, 960]];
+  brick.ribbon(path, 7.5);
+  walks.ribbon(path, 4.1);
+  panels(downtown, path, 4.1);
+
+  // A level passage between the two carriageways to the park walk.
+  asphalt.shape([[-314, 862], [-301, 862], [-301, 872], [-314, 872]]);
+  walks.ribbon([[-321, 866], [-292, 866]], 3.6, false);
+  paintLadder(crossingBed, bars, (x, d) => [x, 866 + d], 3.6, -318, -297.3);
 }
