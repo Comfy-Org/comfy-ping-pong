@@ -36,8 +36,8 @@ function blade(side, radius, bearing, slope) {
   // The front reads as a broad wedge, with a narrow facet catching
   // the plaza light before it rolls into the shadow of the roof.
   const stations = [[0, -0.95, 0, 0.71], [0.044, -0.92, 0.045, 0.94],
-    [0.24, -0.82, 0.16, 1.08], [0.51, -0.62, 0.2, 1.1],
-    [0.76, -0.24, 0.13, 1.09], [0.91, 0.29, 0.058, 1],
+    [0.24, -0.72, 0.21, 1.1], [0.51, -0.48, 0.29, 1.15],
+    [0.76, -0.12, 0.22, 1.12], [0.91, 0.29, 0.116, 1.02],
     [0.971, 0.63, 0.023, 0.86], [1, 0.88, 0, 0.52]];
   const loops = stations.map(args => section(...args));
   // Share normals along each ruled face, keeping a sharp crease where
@@ -56,7 +56,7 @@ function blade(side, radius, bearing, slope) {
         (b[0] - centre) / 4, length * t / 8);
       else uv.push(-span, length * t / 8, span, length * t / 8);
       const inside = side > 0 ? 5 : 4;
-      const light = value * (i === 0 ? 0.51 : i === 2 || i === 7 ? 0.74 : i === inside ? 0.82 : 1);
+      const light = value * (i === 0 ? 0.51 : i === 2 || i === 7 ? 0.74 : i === inside ? 0.72 : 1);
       colors.push(light, light, light, light, light, light);
       if (row) triangles.push(k - 2, k, k + 1, k - 2, k + 1, k - 1);
     }
@@ -102,9 +102,9 @@ function shoe(pin) {
   // The side wings stop short, leaving a long diagonal arris on
   // each side of the ramp instead of one pyramidal base.
   const sole = level(0.075, 1), shoulder = level(0.27, 1);
-  const knee = mirror([[0.54, 0.94, -2.82], [0.98, 1.01, -2.56],
-    [0.98, 1.12, -1.26], [0.85, 1.17, -1.12], [0.56, 1.24, -0.91],
-    [0.46, 1.34, 0.41], [0.35, 1.36, 0.46]]);
+  const knee = mirror([[0.53, 1.23, -2.91], [0.91, 1.28, -2.59],
+    [0.92, 1.38, -1.27], [0.81, 1.44, -1.13], [0.51, 1.52, -0.96],
+    [0.41, 1.46, 0.13], [0.32, 1.49, 0.19]]);
   course(level(0, 0.96), sole, 0.21, 0.38);
   course(sole, shoulder, 0.51, 0.75);
   course(shoulder, knee, 0.89, 1);
@@ -118,15 +118,15 @@ function shoe(pin) {
 }
 
 export function buttress(radius, seat, soffit, step) {
-  // Drop the inclined pin towards the toe to lengthen the exposed V.
-  // The toe and both flanks stay inside the original paving cutout.
-  const heel = [2.24, 1.16, 1.3, 0, -1.24, 0.81, 0.055];
-  const neck = [2.30, 1.16, 1.3, 0, -1.29, 0.81, 0.055];
+  // The pin sits above the splayed knee. Offset the upper plate
+  // along the joint normal, keeping the toe on its original pad.
+  const heel = [2.56, 1.08, 1.26, 0, -1.42, 0.78, 0.055];
+  const neck = [2.62, 1.08, 1.26, 0, -1.47, 0.78, 0.055];
   const stone = [shoe(heel)];
   const joints = [casting([heel, neck], 0.055)];
   // Reuse the pin and head dimensions in the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.52, inner: seat, outer: radius + neck[4],
-    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4), halfWidth: 1.79, waist: 0.085, step };
+    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4), halfWidth: 1.71, waist: 0.34, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -137,12 +137,12 @@ export function buttress(radius, seat, soffit, step) {
 // returns into the joint. Bend a straight extrusion around the drum.
 export function rimPanel(radius, soffit, rim, span) {
   const h = rim - soffit;
-  // Broaden the underside over the fork seats, then turn up to a
-  // nearly vertical light face. The small recessed drip runs below it.
-  const outline = [[0.24, 0], [1.98, 0], [2.47, 0.09], [2.74, 0.21],
-    [2.74, 0.28], [2.66, 0.29], [2.66, 0.36], [2.91, 0.36],
-    [3.24, 0.48], [3.48, h - 0.13], [3.62, h - 0.06],
-    [3.62, h + 0.04], [3.35, h + 0.04], [3.02, h - 0.33], [0.24, 0.65]];
+  // A deep bearing beam under the V turns into a thin, upswept
+  // cantilever. Keep the drip behind the leading edge of the flare.
+  const outline = [[0.24, 0], [2.1, 0], [2.32, 0.045], [2.46, 0.16],
+    [2.46, 0.26], [2.41, 0.28], [2.41, 0.35], [2.61, 0.35],
+    [2.76, 0.44], [3.52, h - 0.16], [3.67, h - 0.07],
+    [3.67, h + 0.018], [3.44, h + 0.018], [3.09, h - 0.38], [0.24, 0.65]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (radius + 2.1) * span - 0.051;
   const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 6, bevelEnabled: false });
@@ -156,7 +156,7 @@ export function rimPanel(radius, soffit, rim, span) {
     // Unroll the underside as well as the sloping face.
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     const value = (Math.abs(u) > length / 2 - 0.01 ? 0.91 : 1) *
-      (y < 0.28 ? 0.65 : y <= 0.36 ? 0.32 : 0.87 + 0.23 * y / h);
+      (y < 0.28 ? 0.71 : y <= 0.36 ? 0.3 : 0.87 + 0.32 * y / h);
     tone.push(value, value, value);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));

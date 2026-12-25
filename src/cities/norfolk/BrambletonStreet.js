@@ -4,6 +4,7 @@ import { Flat } from './geometry.js';
 import { building, plan } from './plan.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
+import { panels } from './props/WalkRuns.js';
 import { medianIsland } from './Median.js';
 
 // Fit both carriageways to the jointed kerbs opposite Scope. Offsets
@@ -993,6 +994,7 @@ export function arenaGardens(grass, shrubs, mass, shadows, street) {
     [-64.6, -40.8, -89.88, -90.27, -84.63, -84.97],
     [-38, -21.4, -90.19, -89.75, -84.99, -84.74],
     [-18.6, 4.12, -89.67, -89.01, -84.8, -80.36],
+    [8.25, 43.9, -88.94, -87.32, -80.98, -73.12],
   ]) {
     const at = (z, across) => {
       const t = (z - a) / (b - a);
@@ -1057,7 +1059,7 @@ export function arenaGardens(grass, shrubs, mass, shadows, street) {
   }
 }
 
-function arenaVerge({ walks, landings }, north, south) {
+function arenaVerge({ walks, landings, downtown }, north, south) {
   // Project the three openings between the lawns back to the sawn
   // walk. Follow the change of direction opposite the middle bay.
   const { pts, width: pathWidth } = plan.paths.find(path => path.id === 400696218);
@@ -1080,6 +1082,21 @@ function arenaVerge({ walks, landings }, north, south) {
     };
     landings.push({ length, width: 2.12, at });
   }
+  // Wrap the last lawn with a scored return along the splayed wall.
+  // Cut the two ends to the mapped walk as it turns towards Bute.
+  function tie(i, z) {
+    const { point } = edgeFrame(pts[i], pts[i + 1]);
+    const [x, y] = point(0, pathWidth / 2), [u, v] = point(1, pathWidth / 2);
+    const slope = (u - x) / (v - y);
+    return { pos: [x + (z - y) * slope, z], cut: -slope };
+  }
+  const start = tie(3, 6.14), end = tie(5, 45.64);
+  const first = downtown.length;
+  panels(downtown, [start.pos, [-81.1, 6.14], [-79.85, 7.4], [-77.8, 16.4],
+    [-71.99, 43.68], [-73.1, 45.64], end.pos], 1.82);
+  downtown[first].startCut = start.cut;
+  downtown.at(-1).endCut = end.cut;
+
   // Widen the flush apron where the through walk crosses it, then
   // draw both brick edges back in to meet the foot of the stair.
   const depth = -84.02 - north[0], width = south[1] - north[1];
@@ -1129,7 +1146,7 @@ function courtWalk({ landings, grass }, court) {
 }
 
 function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
-  const { brick, walks } = avenues;
+  const { brick } = avenues;
   const north = [-95.17, -85.22], south = [-95.17, -81.04];
   arenaVerge(avenues, north, south);
   const street = roads.find(r => r.id === 1379124914);
@@ -1169,13 +1186,31 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   // returns. Only the stair landing interrupts the raised edge.
   for (const [line, side] of [[court, -1], [before, 1], [after, 1]]) {
     const stations = line.map(([x, z], i) => {
-      if (side < 0 || z > south[1] + 1.34) return d => [x + side * d, z];
       const [a, b] = line[Math.max(0, i - 1)], [u, v] = line[Math.min(i + 1, line.length - 1)];
       const span = Math.hypot(v - b, u - a);
       return d => [x + side * d * (v - b) / span, z - side * d * (u - a) / span];
     });
     sidewalkCurb(mass, stations, 0.32, line === after, line === before);
     avenues.borders.push({ stations, width: 0.32 });
+    // Use the same cross sections for the dished gutter so the
+    // stone lip meets the curb face through both tapers.
+    for (let i = 1; i < stations.length; i++) {
+      const a = stations[i - 1], b = stations[i];
+      const [x, z] = a(0), [u, v] = b(0);
+      const count = Math.max(1, Math.round(Math.hypot(u - x, v - z) / 2.4));
+      const at = (t, d) => {
+        const [l, m] = a(-d), [r, n] = b(-d);
+        return [l + (r - l) * t / count, m + (n - m) * t / count];
+      };
+      for (let j = 0; j < count; j++) {
+        const strip = (l, r) => {
+          const ring = [at(j + 0.003, r), at(j + 0.003, l), at(j + 0.997, l), at(j + 0.997, r)];
+          return side > 0 ? ring : ring.reverse();
+        };
+        mass.loft(strip(0, 0.24), strip(0, 0.19), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
+        mass.loft(strip(0, 0.17), strip(0, 0.035), 0.012, 0.043, FRONTAGE.roofs[2], { cap: true });
+      }
+    }
   }
   kerbs.ribbon([court.at(-1), ...west.filter(([, z]) => z > 38.77)], 0.83, false);
   brick.shape([...court, [-117.7, 40], [-116.08, 26], [-116.43, -87.18]]);
@@ -1188,24 +1223,7 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   });
   asphalt.shape([[-112.58, -93.85], ...turn]);
   kerbs.ribbon(turn, 0.69, false);
-  // Dished stone gutter with a shallow valley and a rolled outside
-  // edge. Stop both lips at the flush apron, short of the stair.
   for (const run of [before, after]) kerbs.ribbon(run, 0.88, false);
-  // Reverse the west bank so the lip always faces the traffic.
-  const stair = after.slice(0, after.indexOf(east[0]) + 1);
-  for (const run of [before, stair, court.slice().reverse()]) {
-    for (let i = 1; i < run.length; i++) {
-      const [x, z] = run[i - 1], [u, v] = run[i];
-      const count = Math.max(1, Math.round(Math.hypot(u - x, v - z) / 2.4));
-      const at = (t, d) => [x + (u - x) * t / count - Math.sign(v - z) * d, z + (v - z) * t / count];
-      for (let j = 0; j < count; j++) {
-        const strip = (l, r) => [at(j + 0.003, r), at(j + 0.003, l),
-          at(j + 0.997, l), at(j + 0.997, r)];
-        mass.loft(strip(0, 0.24), strip(0, 0.19), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
-        mass.loft(strip(0, 0.17), strip(0, 0.035), 0.012, 0.043, FRONTAGE.roofs[2], { cap: true });
-      }
-    }
-  }
   const corner = [-95.18, -98.26];
   for (const [layer, lip] of [[kerbs, 0.36], [asphalt, 0]]) {
     const arc = Array.from({ length: 13 }, (_, i) => {
@@ -1234,8 +1252,8 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   // reach the podium wall and widen into the foot of the stairs.
   brick.shape([...rim, [-88.2, 45.44], [-89.2, 30], [-90.1, 6], [-91.4, -39], [-90.45, -90.6]]);
   brick.shape([[-90.4, -89], [-83.55, -89], [-83.55, -82.5], [-84.1, -39.4],
-    [-84.1, -28.6], [-83.8, -20], [-82.95, -12.3], [-76.2, 16.4], [-90.9, 16.4], [-92.45, -39]]);
-  walks.ribbon([[-91.3, 5.5], [-78.8, 5.5]], 0.52, false);
+    [-84.1, -28.6], [-83.8, -20], [-82.95, -12.3], [-76.2, 16.4],
+    [-70.17, 45.4], [-69.7, 48], [-87.85, 50.7], [-90.9, 16.4], [-92.45, -39]]);
 }
 
 // The mapped parking aisle clips the projecting loading bay. Bend the

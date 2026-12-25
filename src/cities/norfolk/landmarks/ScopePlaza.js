@@ -312,10 +312,9 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   bed(-27, 93, 26, 3.7);
   bed(0, 93.3, 19, 3.3);
 
-  // Lawns between the slanted plaza edge and the Monticello sidewalk,
-  // split at the path up from the crossing.
+  // Lawn beyond the Monticello stair. The arena-side beds follow
+  // the pavement and podium together in arenaGardens.
   const lawns = new Flat()
-    .shape([[-88, 10], [-81, 10], [-71, 54], [-85, 57], [-88, 42]])
     .shape([[-82, 69], [-68, 66], [-62, 95], [-76, 95]]);
   // The planters on the St. Paul's side are a grid cut on the diagonal
   // by the street. Two cross aisles give access to the arena.

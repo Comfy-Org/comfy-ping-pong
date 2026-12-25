@@ -37,9 +37,9 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
     ) : 1;
     // The paler perimeter coating follows the roll of the shell.
     // Measure its width along the slope, independent of cap radius.
-    const band = opening ? 1 - THREE.MathUtils.smoothstep(distance[row], 4.55, 5.1) : 0;
-    tint.setXYZ(i, light * (1.09 + 0.56 * band), light * (1.1 + 0.69 * band),
-      light * (1.1 + 0.86 * band));
+    const band = opening ? 1 - THREE.MathUtils.smoothstep(distance[row], 1.36, 2.14) : 0;
+    tint.setXYZ(i, light * (1.09 + 0.36 * band), light * (1.1 + 0.44 * band),
+      light * (1.1 + 0.53 * band));
     if (opening) uv.setY(i, distance[row] / distance.at(-1));
     else {
       // Only a small patch of the coating fits on the raised vent lid.
@@ -54,12 +54,12 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
 
 export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   const shell = new Parts();
-  // Turn the continuous skin down into the recessed perimeter gutter.
-  // The spring line sits outboard of the forks. Round the last
-  // strip of coating into the narrow gutter behind the coping.
-  const dome = cap(radius, radius * RISE_PER_RADIUS, rim + 0.09, VENT, 60, 288, [
-    [radius + 0.74, rim - 0.18], [radius + 0.53, rim - 0.16],
-    [radius + 0.31, rim - 0.105], [radius + 0.13, rim - 0.002],
+  // Keep the structural rise at the bearing circle. Spread the coating
+  // over the collector and roll the edge down to the channel floor.
+  const dome = cap(radius + 0.63, radius * RISE_PER_RADIUS, rim + 0.09, VENT, 72, 288, [
+    [radius + 1.38, rim - 0.24], [radius + 1.36, rim - 0.155],
+    [radius + 1.26, rim - 0.119], [radius + 0.99, rim - 0.086],
+    [radius + 0.81, rim - 0.023],
   ]);
   shell.add(dome.geometry, cx, 0, cz);
 

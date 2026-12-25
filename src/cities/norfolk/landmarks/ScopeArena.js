@@ -103,14 +103,15 @@ export function buildScopeArena(footprint, shadows) {
   // The concrete flares out beyond the fork heads. Keep the backing
   // inside the panel profile so it only shows in the radial joints.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
-  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.93, SOFFIT + 0.04],
-    [R + 2.51, SOFFIT + 0.27], [R + 3.18, RIM_Y - 0.08]]);
-  sweep(edges, [[R + 3.41, RIM_Y], [R + 3.72, RIM_Y + 0.015],
-    [R + 3.72, RIM_Y + 0.07], [R + 3.37, RIM_Y + 0.07], [R + 3.32, RIM_Y]]);
+  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.96, SOFFIT + 0.04],
+    [R + 2.5, SOFFIT + 0.34], [R + 3.48, RIM_Y - 0.065]]);
+  sweep(edges, [[R + 3.56, RIM_Y - 0.07], [R + 3.81, RIM_Y + 0.008],
+    [R + 3.81, RIM_Y + 0.065], [R + 3.74, RIM_Y + 0.088],
+    [R + 3.39, RIM_Y + 0.07], [R + 3.35, RIM_Y]]);
   // The inside of the folded edge drains back towards the shell.
   // Recess the channel below the toe of the dome coating.
-  sweep(trim, [[R + 3.38, RIM_Y + 0.05], [R + 3.08, RIM_Y - 0.29],
-    [springR + 0.62, RIM_Y - 0.29], [springR + 0.49, RIM_Y - 0.1]]);
+  sweep(trim, [[R + 3.39, RIM_Y + 0.055], [R + 3.22, RIM_Y - 0.17],
+    [springR + 1.28, RIM_Y - 0.17], [springR + 1.22, RIM_Y - 0.075]]);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);

@@ -537,7 +537,7 @@ export function domeSkin() {
           const coat = g.createRadialGradient(0, 0, 0.26, 0, 0, 1);
           coat.addColorStop(0, tint);
           coat.addColorStop(1, tint + '00');
-          g.globalAlpha = 0.08 * Math.abs(level);
+          g.globalAlpha = 0.14 * Math.abs(level);
           g.fillStyle = coat;
           g.fillRect(-1, -1, 2, 2);
           g.restore();
@@ -568,6 +568,32 @@ export function domeSkin() {
           g.fillRect(-1, -1, 2, 2);
           g.restore();
         }
+      }
+      // Shallow concentric lifts show in raking light. Vary the gap
+      // between sweeps, and fade the lap at the end of each spray run.
+      // Shorter courses near the vent need fewer runs around the ring.
+      for (let y = 0; y < h; ) {
+        const height = 14 + 5 * Math.cos(0.34 * y);
+        const sectors = Math.round(12 + 68 * y / h);
+        const pitch = w / sectors;
+        const offset = 0.5 + 0.45 * Math.cos(y);
+        for (let j = -1; j < sectors; j++) {
+          const i = (j + sectors) % sectors;
+          const phase = i * 17.74 + y * 2.31;
+          const x = (j + offset) * pitch;
+          const value = Math.sin(phase) * Math.cos(phase * 0.41);
+          const swath = g.createLinearGradient(x, 0, x + pitch, 0);
+          const tint = value > 0 ? '#fff3df' : '#65594f';
+          swath.addColorStop(0, tint + '00');
+          swath.addColorStop(0.08, tint);
+          swath.addColorStop(0.87, tint);
+          swath.addColorStop(1, tint + '00');
+          g.fillStyle = swath;
+          g.globalAlpha = (0.15 - 0.068 * y / h) * Math.abs(value);
+          const drift = 3 * Math.sin(phase * 0.72);
+          g.fillRect(x, y - 2 + drift, pitch, height + 4 - drift);
+        }
+        y += height;
       }
       // Follow the circumference with uneven overlaps in the roof
       // coating. Close each pass at its starting height across the
