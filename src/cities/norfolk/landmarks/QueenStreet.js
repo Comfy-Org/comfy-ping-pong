@@ -1,62 +1,124 @@
 import { PlaneGeometry } from 'three';
 import { FRONTAGE } from '../materials.js';
-import { around, brickFace, face, shopWindows } from './StreetFront.js';
+import { around, brickFace, face, lights, shopWindows } from './StreetFront.js';
+import { roofSheets } from './parts.js';
 
 const { masonry, lintel, precast, cornice, slate, silver, bronze, lancet, windows, sky, recess, roofs } = FRONTAGE;
 const brick = masonry[2], eaves = 11.5, ridge = 15.26;
 
-// Queen Street Baptist Church, Virginia DHR 122-0165. The two school
-// additions wrap the back of the nave, leaving a slot of open courtyard
-// between the 1957 wing and the sanctuary on Brambleton.
-function school(mass, bricks, ring) {
+// Virginia DHR 122-0165. The two-storey rear school and the long,
+// low Brambleton addition share a wall at the end of the court.
+function school(mass, bricks, glass, decks, ring) {
+  const [court, start, end] = ring.slice(11);
+  const east = face(mass, end, ring[0]);
+  // Project the court corner squarely onto the longer outside wall.
+  const [x, z] = east.point(1);
+  const split = east.point((court[0] - end[0]) * (x - end[0]) + (court[1] - end[1]) * (z - end[1]));
+  const rear = [...ring.slice(0, 8), ring[10], court, split];
   const top = 8.6;
-  mass.block(ring, { top, tone: masonry[0], roof: roofs[1] });
-  around(mass, ring, (f, i) => {
-    if (i === 7) return;
-    const { length: w, point, panel, band } = f;
-    const front = i === 10;
+  mass.block(rear, { top, tone: masonry[0], roof: roofs[1] });
+  roofSheets(decks, rear, top + 0.025, 0);
+  around(mass, rear, (f, i) => {
+    if (i === 7 || i === 9) return;
+    const { length: w, point, band } = f;
     brickFace(bricks, point(0), point(w), top, masonry[0]);
     band(0, w, top - 0.14, top + 0.08, 0.15, cornice, -0.31);
     if (w < 3) return;
-    if (front) {
-      const mid = w / 2;
-      for (const [r, low, high] of [[mid - 0.8, top, 9.12], [3.18, 9.12, 9.59]]) {
-        band(mid - r, mid + r, low, high, 0.04, masonry[0], -0.34);
-        brickFace(bricks, point(mid - r, 0.04), point(mid + r, 0.04), high, masonry[0], low);
-        band(mid - r, mid + r, high, high + 0.16, 0.16, lintel, -0.42);
-      }
-      band(mid - 0.32, mid + 0.32, 8.69, 9.83, 0.24, precast);
-    }
-    const n = front ? 3 : Math.round(w / 4.6);
+    const n = Math.round(w / 4.6);
     for (const y of [1.12, 5.12]) {
-      if (front) {
-        band(0, w, y - 0.19, y, 0.17, lintel);
-        band(0, w, y + 2.34, y + 2.5, 0.12, precast);
-      }
       for (let j = 0; j < n; j++) {
-        const x = (j + 0.5) * w / n, r = (front ? 0.325 : 0.36) * w / n;
-        if (i === 9 && j === n - 2 && y < 2) {
-          shopWindows(f, x, 2 * r, true);
-          continue;
-        }
-        band(x - r, x + r, y, y + 2.34, 0.054, recess);
-        const count = front ? 3 : 2;
-        for (let k = 0; k < count; k++) {
-          const a = x - r + 2 * k * r / count, b = a + 2 * r / count;
-          panel(a + 0.045, b - 0.045, y + 0.07, y + 2.27, windows[(k + j) % 3], 0.079, sky);
-        }
-        for (const h of [0.64, 1.8]) panel(x - r, x + r, y + h, y + h + 0.07, slate, 0.1);
-        if (!front) band(x - r, x + r, y - 0.16, y, 0.16, cornice);
+        const x = (j + 0.5) * w / n, r = 0.36 * w / n;
+        lights(glass, f, x - r, x + r, y, y + 2.34, 3, slate, j);
+        for (const h of [0.64, 1.8]) band(x - r, x + r, y + h, y + h + 0.07, 0.1, slate);
+        band(x - r, x + r, y - 0.16, y, 0.16, cornice);
       }
     }
-    if (i === 9) band(0, w, 3.68, 3.96, 1.77, precast);
   });
+
+  // Recess the entire gallery inside the west wall line. The slab
+  // cantilevers out to that line above a continuous paved passage.
+  const west = face(mass, court, start);
+  const front = face(mass, start, end);
+  const roof = [court, start, end, split];
+  const gallery = face(mass, west.point(0, -2.05), west.point(west.length - 2.94, -2.05));
+  const eastCorner = front.point(front.length, -0.42);
+  const low = [gallery.point(0), gallery.point(gallery.length), west.point(west.length - 2.94),
+    front.point(0, -0.42), eastCorner, split];
+  mass.block(low, { top: 4.51, tone: masonry[0] });
+  for (const i of [1, 2]) brickFace(bricks, low[i], low[i + 1], 4.51, masonry[0], 0, { scale: 1 });
+  mass.block(roof, { base: 4.51, top: 4.89, tone: cornice, roof: roofs[1], soffit: true });
+  roofSheets(decks, roof, 4.92, 1);
+  around(mass, roof, ({ length, band, point }, i) => {
+    if (i === 3) return;
+    band(0, length, 4.62, 5.17, 0.06, masonry[0], -0.28);
+    brickFace(bricks, point(0, 0.06), point(length, 0.06), 5.17, masonry[0], 4.62, { rise: 4.62 });
+    band(-0.12, length + 0.12, 5.17, 5.29, 0.14, precast, -0.35);
+  });
+  for (const f of [gallery, face(mass, eastCorner, split)]) {
+    const { length, point, band } = f;
+    brickFace(bricks, point(0), point(length), 4.51, masonry[0]);
+    const n = Math.round(length / 4.2);
+    for (let i = 0; i < n; i++) {
+      const x = (i + 0.5) * length / n;
+      if (f === gallery && (i === 1 || i === n - 1)) {
+        shopWindows(f, x, 3.16, true);
+      } else {
+        lights(glass, f, x - 1.44, x + 1.44, 1.32, 3.54, 3, silver, i);
+        band(x - 1.44, x + 1.44, 2.07, 2.15, 0.12, silver);
+        band(x - 1.53, x + 1.53, 1.18, 1.32, 0.22, precast);
+      }
+    }
+  }
+  schoolFront(mass, bricks, glass, front);
+}
+
+// Two segmental heads flank the central bank of metal sash. Cut
+// the brick returns all the way back to the common glazing plane.
+function schoolFront(mass, bricks, glass, f) {
+  const { length: w, point, band, rect } = f;
+  const inset = face(mass, point(0, -0.42), point(w, -0.42));
+  const wall = (a, b, low, top) => {
+    band(a, b, low, top, 0, masonry[0], -0.42);
+    brickFace(bricks, point(a), point(b), top, masonry[0], low, { offset: a, rise: low });
+  };
+  const pitch = (w - 1.04) / 5;
+  const r = pitch * 0.395;
+  let previous = 0;
+  for (let j = 0; j < 5; j++) {
+    const x = 0.52 + (j + 0.5) * pitch, a = x - r, b = x + r;
+    const arch = j === 0 || j === 4;
+    wall(previous, a, 0, 4.62);
+    wall(a, b, 0, 1.32);
+    wall(a, b, arch ? 3.99 : 3.56, 4.62);
+    band(a - 0.12, b + 0.12, 1.17, 1.32, 0.16, precast, -0.44);
+    lights(glass, inset, a, b, 1.32, 3.56, 2, silver, j);
+    for (const y of [2.04, 2.78]) inset.band(a, b, y, y + 0.08, 0.12, silver);
+    if (arch) {
+      inset.panel(a, b, 3.56, 4.02, slate, 0.06, lancet);
+      for (const side of [-1, 1]) {
+        const shoulder = t => {
+          const edge = side * r, span = edge * t;
+          return rect(x + Math.min(edge, span) - 0.001, x + Math.max(edge, span) + 0.001, 0.07, -0.42);
+        };
+        for (let i = 0; i < 8; i++) {
+          const t = 1 - i / 8, u = t - 1 / 8;
+          mass.loft(shoulder(t), shoulder(u), 3.99 - 0.43 * t * t, 3.99 - 0.43 * u * u, masonry[2]);
+        }
+      }
+      band(x - 0.11, x + 0.11, 3.89, 4.24, 0.13, precast);
+    } else band(a - 0.1, b + 0.1, 3.56, 3.69, 0.14, precast, -0.43);
+    previous = b;
+  }
+  wall(previous, w, 0, 4.62);
+  wall(0.42, w - 0.42, 5.28, 5.59);
+  band(0.34, w - 0.34, 5.59, 5.72, 0.13, lintel, -0.44);
+  band(w / 2 - 0.22, w / 2 + 0.22, 4.99, 5.82, 0.18, precast, -0.46);
 }
 
 // Successive horizontal cuts give each half of the arch a vertical
 // spring and a pointed crown. Lift the stone mouldings off the glass.
 function arch(mass, f, x, r, sill, spring, apex, depth, width, glass) {
-  const profile = t => r * (1 - t * t);
+  const profile = t => r * (1 - t * t * (1.52 - 0.52 * t));
   const high = t => spring + (apex - spring) * t * (1.15 - 0.15 * t);
   f.panel(x - r, x + r, sill, spring, glass, depth, glass === bronze ? recess : lancet);
   const cut = t => {
@@ -72,7 +134,7 @@ function arch(mass, f, x, r, sill, spring, apex, depth, width, glass) {
     // the crown, keeping the projected thickness of the trim even.
     const trim = t => {
       const u = x + side * profile(t);
-      const slope = 2 * r * t / ((apex - spring) * (1.15 - 0.3 * t));
+      const slope = r * t * (3.04 - 1.56 * t) / ((apex - spring) * (1.15 - 0.3 * t));
       const end = u + side * width * Math.hypot(1, slope);
       return f.rect(Math.min(u, end), Math.max(u, end), depth + width, depth - 0.035);
     };
@@ -171,8 +233,8 @@ function steeple(mass, centre) {
   }
 }
 
-export function queenStreet(mass, bricks, shingles, ring) {
-  school(mass, bricks, [...ring.slice(0, 8), ...ring.slice(10)]);
+export function queenStreet(mass, bricks, shingles, ring, glass, decks) {
+  school(mass, bricks, glass, decks, ring);
   const line = face(mass, ring[8], ring[9]);
   const nave = [line.point(0, -3.65), line.point(line.length, -3.65), ring[10], ring[7]];
   mass.block(nave, { top: eaves, tone: brick, roof: slate });
@@ -221,6 +283,10 @@ export function queenStreet(mass, bricks, shingles, ring) {
     }
     f.band(0, 2 * r, head - 0.18, head, 0.1, lintel);
   }
+  // Limestone finial in front of the spire, rising from the stepped crown.
+  const gable = r => line.rect(mid - r, mid + r, -3.19, -3.68);
+  mass.block(gable(0.56), { base: 13.47, top: 16.82, tone: cornice });
+  mass.loft(gable(0.63), gable(0.025), 16.82, 18.13, lintel, { cap: true, soffit: true });
   // The rear gable stands above the lower school roof.
   const chimney = face(mass, ring[10], ring[7]);
   const rear = chimney.length / 2;

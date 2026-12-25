@@ -24,6 +24,7 @@ const hotelEdge = [...flare(-89.66, -83.65, 5.425, 4.86), [-21.6, 3.98], [-8.1, 
 
 // The westbound roadway gains two approach lanes at St Paul's.
 // Use the same cross-section for the turn lanes, gutter and median.
+export const westboundApproach = 1055331186;
 const start = 216, join = 170.78;
 export function brambletonSection(id, x) {
   if (id === scopeAvenue || id === hotelAvenue) {
@@ -36,11 +37,15 @@ export function brambletonSection(id, x) {
     }
     return [5.425, 5.425];
   }
-  if (id !== 1055331186 && (id !== 690929534 || x > start)) return null;
+  if (id !== westboundApproach && (id !== 690929534 || x > start)) return null;
   const t = Math.min(1, Math.max(0, (start - x) / (start - join)));
   const mix = t * t * (3 - 2 * t);
   const north = 5.1 + 0.003 * (x - 100);
-  return [3.75 + (north - 3.75) * mix, 3.75 + 3.35 * mix];
+  // The two centre lines converge at the church drives. Pull the
+  // inside lane back gradually to keep a full-width concrete divider.
+  const taper = Math.max(0, Math.min(1, (x - 105) / 68));
+  const inner = 6.84 - 0.99 * taper * taper * (3 - 2 * taper);
+  return [3.75 + (north - 3.75) * mix, 3.75 + (inner - 3.75) * mix];
 }
 
 // Carry all three lanes along the arena without burying the edge
@@ -795,7 +800,7 @@ function tulipCourt(roads, { walks, white, grass }, kerbs, asphalt, mass) {
 
 // Behind the continuous Brambleton walk, two drives bracket the end
 // of the parking row. Keep their flared crossings at pavement level.
-function churchCourt(roads, { grass, walks, brick }, kerbs, asphalt, mass) {
+function churchCourt(roads, { grass, walks, brick, landings, borders }, kerbs, asphalt, mass) {
   const west = roads.find(r => r.id === 400696233);
   const east = roads.find(r => r.id === 400696232);
   const drive = road => edgeFrame(road.pts[1], road.pts[3]).point;
@@ -830,15 +835,45 @@ function churchCourt(roads, { grass, walks, brick }, kerbs, asphalt, mass) {
     ...bend(right(20.5, 3.18), right(22.71, 3.18), right(22.71, 5.58))];
   grass.shape(strip);
   curb(strip, kerbs, mass);
-  walks.ribbon([right(1.5, 7.06), right(26.4, 7.06)], 2.36, false);
+  const verge = [right(1.13, 7.06), right(26.4, 7.06)];
+  walks.ribbon(verge, 2.36, false);
+  landings.push({ length: 24.72, width: 2.36, at: (t, d) => right(t + 1.68, 7.06 + d) });
+  // Continue the drive edge from the rounded planting bed to the
+  // rear court. Drop the last stone before the transverse walk.
+  const stations = [22.71, 26.35, 33.6, 39.1].map(t => d => right(t, 3.03 + d));
+  sidewalkCurb(mass, stations, 0.29, false);
+  borders.push({ stations, width: 0.29 });
 
   // Fit the apron to the skew between the three doors and the avenue.
   // The brick runs back into the open court between nave and school.
   brick.shape([[206.5, -175.7], [244.5, -185.4], [247.7, -171.8], [236.1, -147.3],
     [232.4, -146.86], [229.3, -165.45], [209.7, -162.6]]);
-  walks.shape([[214.1, -177.5], [226.9, -181.12], [226.52, -173.02],
-    [216.36, -171.39], [215.08, -171.84]]);
-  walks.ribbon([[231, -183.21], [232.3, -174.4], [235.86, -150.34]], 2.24, false);
+  const { ring } = building(407247220);
+  const front = edgeFrame(ring[8], ring[9]);
+  const court = edgeFrame(ring[11], ring[12]);
+  const [a, b] = plan.paths.find(p => p.id === 400696231).pts;
+  const slope = (b[1] - a[1]) / (b[0] - a[0]);
+  // Fan each course from the skew wall to the back of the through
+  // walk. The last slab meets the brick border along its full edge.
+  function apron(frame, axis, width, start, length) {
+    const at = (t, d) => {
+      const [x, z] = frame.point(axis - d, start);
+      const [u, v] = frame.point(axis - d, start + 1);
+      const reach = (z - a[1] - (x - a[0]) * slope - 1.2 * Math.hypot(1, slope)) /
+        (z - v + (u - x) * slope);
+      return frame.point(axis - d, start + reach * t / length);
+    };
+    const half = width / 2;
+    walks.shape([at(0, half), at(length, half), at(length, -half), at(0, -half)]);
+    landings.push({ at, width, length });
+  }
+  apron(front, front.length / 2, 10.48, -0.04, 6.6);
+  // The court axis is parallel to the recessed gallery.
+  const end = court.point(0, 1.42);
+  const cross = edgeFrame(end, court.point(0, 0.42));
+  apron(cross, 0, 2.48, 0, 36);
+  walks.shape([court.point(0), court.point(0, -2.08),
+    court.point(court.length - 2.94, -2.08), court.point(court.length - 2.94)]);
 }
 
 // The school's loop opens onto the residential street at both ends.
@@ -1542,7 +1577,7 @@ function treeVerge({ grass, brick, brambleton: { narrow } }, kerbs, mass) {
 }
 
 export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) {
-  const { grass, walks, brick } = avenues;
+  const { grass, walks, brick, crossingBed } = avenues;
   scopeCorner(roads, avenues, kerbs, asphalt, mass);
   buteCourt(roads, avenues, kerbs, asphalt, mass);
   terminalCourt(roads, avenues, kerbs, asphalt, mass);
@@ -1574,19 +1609,20 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       };
       runs.push({ start: Math.min(x, u), end: Math.max(x, u), edge });
 
-      if (r.id !== 690929534 || u >= start) continue;
-      // Extend the two-lane ribbon back to the full width at the join.
-      for (const [layer, extra] of [[kerbs, 0.28], [asphalt, 0]]) {
-        const left = [], right = [];
-        for (let j = 0; j <= 30; j++) {
-          const t = u + (start - u) * j / 30;
-          const [north, south] = brambletonSection(r.id, t);
-          const at = (d) => [t - slope * d / normal, centre(t) + d / normal];
-          left.push(at(-north - extra));
-          right.push(at(south + extra));
-        }
-        layer.shape([...left, ...right.reverse()]);
+      if (r.id !== westboundApproach && (r.id !== 690929534 || u >= start)) continue;
+      // Cut at constant x on both sides of the join, just like the
+      // island below. The old round road cap ran into the median.
+      const end = Math.min(x, start), steps = Math.ceil((end - u) / 1.5);
+      const outer = [], inner = [];
+      for (let j = 0; j <= steps; j++) {
+        const t = u + (end - u) * j / steps;
+        const [north, south] = brambletonSection(r.id, t);
+        outer.push([t, centre(t) - north * normal]);
+        inner.push([t, centre(t) + south * normal]);
       }
+      kerbs.ribbon(outer, 0.56, false);
+      kerbs.ribbon(inner, 0.56, false);
+      asphalt.shape([...outer, ...inner.reverse()]);
     }
   }
 
@@ -1601,6 +1637,21 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       const mid = (edges[0] + edges[1]) / 2, half = Math.abs(edges[1] - edges[0]) * scale / 2;
       return [[x, mid - half], [x, mid + half]];
     }, scope ? gardens.turf : grass, kerbs, mass);
+    if (from === 104) {
+      // Flush concrete between the two bevels through the narrow
+      // section, giving way to lawn as the turning pockets close.
+      const stop = left.findIndex(([x]) => x >= 206);
+      walks.shape([...left.slice(0, stop), ...right.slice(1, stop).reverse()]);
+      const [x, z] = left[0];
+      // Carry the asphalt between the two median noses through
+      // Saint Pauls. Mask the ends of the lane stripes below the bars.
+      const junction = edgeFrame([57, -148.1], [x, z]);
+      crossingBed.shape([junction.point(0.45, 2.6), [x, z - 2.6],
+        [x, z + 2.6], junction.point(0.45, -2.6)]);
+      for (const [line, side] of [[left, -1], [right, 1]]) {
+        asphalt.shape([...line.slice(0, 7), [x + 2, z + side * 2], [x, z + side * 2]]);
+      }
+    }
     // At Posey the lane between carriageways is narrower than the
     // median break. Fill the shoulders right up to both rounded tips.
     if (to === 274 || from === 288) {
