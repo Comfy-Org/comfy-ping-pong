@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { pierPoint as xy, pierCoordinates, archedBay, reflectionBox } from './PierOne.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
-import { makeCar } from './Cars.js';
+import { makeCar } from '../vehicles/Cars.js';
 import { buildPierPavilion, corniceMoulding, streetLamp } from './PierBulkhead.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { palmMedianPaving } from './WaterfrontPalms.js';

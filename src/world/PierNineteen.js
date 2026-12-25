@@ -12,7 +12,7 @@ import { buildFreightBulkhead, streetLamp } from './PierBulkhead.js';
 import { beam, turned, pierGuardrail, bikeHoop } from './WaterfrontFixtures.js';
 import { StreetReflections } from './StreetReflections.js';
 import { buildPier19Shed, pier19LinkEdge } from './PierTransitSheds.js';
-import { makeCar } from './Cars.js';
+import { makeCar } from '../vehicles/Cars.js';
 import { palmMedianPaving } from './WaterfrontPalms.js';
 
 const center=-745.56,face=12.67,halfWidth=22.51,gateDepth=2.55,north=-780,south=-668;

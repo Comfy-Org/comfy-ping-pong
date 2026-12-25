@@ -60,7 +60,10 @@ export class Lobby {
           .map(([id, s]) => `<button type="button" class="start${id === this.start ? ' on' : ''}" data-id="${id}" aria-pressed="${id === this.start}"><b>${s.name}</b><small>${s.where}</small></button>`)
           .join('')}</div>
         <button data-a="ai" class="primary">${STARTS[this.start].go}</button>
-        <label class="toggle"><input type="checkbox" data-a="narr" ${this.game.narrator?.on ? 'checked' : ''}/> Narrator <kbd>C</kbd></label>
+        <div style="display:flex;gap:16px;flex-wrap:wrap">
+          <label class="toggle"><input type="checkbox" data-a="narr" ${this.game.narrator?.on ? 'checked' : ''}/> Narrator <kbd>C</kbd></label>
+          <label class="toggle"><input type="checkbox" data-a="traffic" ${this.game.explore.trafficEnabled ? 'checked' : ''}/> Street traffic</label>
+        </div>
         <button data-a="host">Host an online game</button>
         <form class="join"><input name="code" placeholder="Room code" maxlength="8" autocomplete="off" /><button>Join</button></form>
       </div>`;
@@ -86,6 +89,8 @@ export class Lobby {
         this.el.querySelector('[data-a=ai]').textContent = STARTS[this.start].go;
       };
     });
+    const traffic = this.el.querySelector('[data-a=traffic]');
+    traffic.onchange = () => this.game.explore.setTrafficEnabled(traffic.checked);
     const narr = this.el.querySelector('[data-a=narr]');
     narr.onchange = () => this.game.narrator?.setOn(narr.checked, { quiet: true });
     this.el.querySelector('[data-a=ai]').onclick = () => this.playAI();

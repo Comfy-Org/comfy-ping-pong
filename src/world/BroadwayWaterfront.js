@@ -11,7 +11,7 @@ import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { broadwayStorefront, broadwayEnds, broadwayRoof } from './BroadwayStorefront.js';
 import { arcadePaving, buildBroadwayCorner } from './BroadwayCorner.js';
 import { GroundSunMask } from './GroundSunMask.js';
-import { makeCar } from './Cars.js';
+import { makeCar } from '../vehicles/Cars.js';
 
 const footprint=[[-356.64,3.35],[-356.64,16.33],[-347.3,16.32],[-347.3,24.54],
   [-331.97,24.54],[-331.96,16.22],[-323.96,16.28],[-323.95,3.29]];

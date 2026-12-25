@@ -1,7 +1,7 @@
 // Muni 1008, a double-ended St Louis PCC. Market Street Railway's roster gives
 // 50 ft 5 in × 9 ft × 10 ft 1 in. The pole and fittings sit above the roof.
 import * as THREE from 'three';
-import { vehicleShadowTexture } from './VehicleShadow.js';
+import { vehicleShadowTexture } from '../vehicles/VehicleShadow.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const halfSide = 6.05;

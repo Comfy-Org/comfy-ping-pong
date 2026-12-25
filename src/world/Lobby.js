@@ -1,3 +1,4 @@
+import { pierPoint } from './PierOne.js';
 import { SPEAR_PAY_STATIONS, spearPayStations } from './SpearPayStations.js';
 import { plantLiftCourt } from './LiftCourtPlanting.js';
 import { entranceDoorControls, spearEntranceSigns } from './SpearEntranceSigns.js';
@@ -56,7 +57,9 @@ import { WALL_X, ELEVATOR_CAM_RECTS } from './Elevator.js';
 import { Gulls } from './Gulls.js';
 import { Seats } from './Seats.js';
 import { withInteriors } from './interiorWindows.js';
-import { loadCars, makeCar, VehicleFinishes } from './Cars.js';
+import { Traffic } from '../vehicles/Traffic.js';
+import { LANES, sanFranciscoRoutes, trafficSignals } from './SanFranciscoTraffic.js';
+import { loadCars, makeCar, VehicleFinishes } from '../vehicles/Cars.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
@@ -151,15 +154,6 @@ const REAR_SPOTS = [-4.53,-5.78];
 // The tenant lounge's rug, across the front half of the room.
 const TENANT_RUG = { x: (TENANT.minX + TENANT.maxX) / 2, z: TENANT.maxZ - (TENANT.maxZ - TENANT.minZ) * 0.265, w: TENANT.maxX - TENANT.minX - 0.45, d: (TENANT.maxZ - TENANT.minZ) * 0.53 };
 const onRug = (r, x, z) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2;
-// Traffic lanes. Both streets carry two-way traffic.
-// `stop` is the stop line before the intersection, `phase` which signal it obeys.
-const LANES = [
-  { axis: 'x', c: 19.2, dir: 1, stop: -40.2, phase: 'S' },
-  { axis: 'x', c: 22.8, dir: -1, stop: -12.2, phase: 'S' },
-  { axis: 'z', c: -20.8, dir: -1, stop: 34.9, phase: 'H' },
-  { axis: 'z', c: -24.65, dir: 1, stop: 10.1, phase: 'H' },
-  { axis: 'z', c: -27.95, dir: 1, stop: 10.1, phase: 'H' },
-];
 // The signal cycle (s): Spear green, yellow, all red, Howard green, yellow, all red.
 const CYCLE = [
   ['S', 'g', 16],
@@ -489,7 +483,7 @@ export class Lobby {
     if (this.game.renderer) {
       // Capture the parked cars, trees and opposite brick facade at pedestrian height.
       const entranceFinishes=[this._entranceGlass,this._windowGlass,this._transomGlass,this._doorSteel,this._kickSteel,this._headerBronze];
-      const movingCars = this._carList.map(({ car }) => car);
+      const movingCars = this.traffic.vehicles.map(({ obj }) => obj);
       // Both probes are static. Keep traffic and the car at the Spear probe out of the captures.
       this._trafficProbes = Object.entries(finishes).map(([viewpoint, surface]) => {
         const position = this.reflections.viewpoints[viewpoint].position;
@@ -3636,29 +3630,9 @@ export class Lobby {
     }
   }
 
-  /** One of Cars.js's models, added to the street; its wheels listed for spinning. */
-  _carModel(i, opts) {
-    const c = makeCar(i, { ...opts, reflections: this.reflections });
-    c.wheels = [];
-    c.obj.traverse((o) => o.userData.wheel && c.wheels.push(o));
-    this.group.add(c.obj);
-    return c;
-  }
-
   _cars(finishes) {
-    this._carList = [];
-    // Moving: two on each of Spear's lanes, Howard's three lanes between them.
-    const plan = [[0, -90], [0, 30], [1, -20], [1, 160, 'waymo'], [2, 60], [2, -70], [3, -40], [4, 80, 'bus']];
-    plan.forEach(([li, s, kind], i) => {
-      const lane = LANES[li];
-      // A Muni bus on Howard's outbound lane; everyday cars elsewhere.
-      const m = this._carModel(i, { kind,
-        driver: true, finishes: lane.axis === 'x' ? finishes.spearTraffic : finishes.traffic });
-      const { obj: car, len, wheels, setBraking } = m;
-      car.rotation.y = lane.axis === 'x' ? (lane.dir * Math.PI) / 2 : lane.dir > 0 ? 0 : Math.PI;
-      if (lane.axis === 'x') car.position.set(s, ROAD_Y, lane.c);
-      else car.position.set(lane.c, ROAD_Y, s);
-      this._carList.push({ car, wheels, setBraking, lane, len, speed: 8, max: m.kind === 'bus' ? 7 : 8 + (i % 3) * 1.5, honked: 0 });
+    this.traffic = new Traffic(this.group, sanFranciscoRoutes(pierPoint, finishes, ROAD_Y, HOWARD_JOIN), {
+      enabled: this.explore.trafficEnabled,
     });
     // Parked, along both curbs (as in Street View), clear of the entrance and the corners.
     const parked = [
@@ -3671,13 +3645,14 @@ export class Lobby {
     ];
     // The two cars seen together from the entrance in Matt's curbside photo.
     const entranceCars = [
-      { kind: 'sedan', color: '#677174', spearSedan: true },
+      { kind: 'sedan', color: '#677174', curbSedan: true },
       { kind: 'curbWagon', color: '#888077' },
     ];
     parked.forEach(([x, z, ry, model], i) => {
       const options = model ?? entranceCars[i] ?? {};
-      const { obj: car, len, width, height } = this._carModel(i * 3 + 20, { ...options, parked: true,
+      const { obj: car, len, width, height } = makeCar(i * 3 + 20, { ...options, parked: true,
         finishes: ry === Math.PI ? finishes.traffic : finishes.spearTraffic });
+      this.group.add(car);
       if (i === 0) this._curbSedan = car;
       car.position.set(x, ROAD_Y, z);
       car.rotation.y = ry;
@@ -3818,57 +3793,8 @@ export class Lobby {
       const k = d.t * d.t * (3 - 2 * d.t);
       for (const l of d.leaves) l.position[d.axis] = d.mid + (l.userData.side * d.leafW) / 2 + l.userData.side * d.leafW * 0.95 * k;
     }
-    // The lights, and the traffic: each car keeps its lane, slows behind the one in front, stops
-    // at a red (or a yellow it can still stop for) and for people in the road.
     if (this._lamps) this._setLamps(this._t);
-    const light = this._lightState ?? { S: 'g', H: 'g' };
-    for (const c of this._carList ?? []) {
-      const p = c.car.position;
-      const { axis, dir, c: lc, stop: line, phase } = c.lane;
-      const s = axis === 'x' ? p.x : p.z;
-      let gap = Infinity;
-      for (const o of this._carList) {
-        if (o === c || o.lane !== c.lane) continue;
-        const os = axis === 'x' ? o.car.position.x : o.car.position.z;
-        const ahead = (os - s) * dir;
-        if (ahead > 0) gap = Math.min(gap, ahead - (o.len + c.len) / 2);
-      }
-      let person = Infinity;
-      for (const pl of g.players) {
-        const q = pl.walk?.pos;
-        if (!q) continue;
-        const across = axis === 'x' ? q.z : q.x;
-        const along = axis === 'x' ? q.x : q.z;
-        if (Math.abs(across - lc) > 1.6) continue;
-        const ahead = (along - s) * dir - c.len / 2;
-        if (ahead > -0.5) person = Math.min(person, ahead);
-      }
-      let red = Infinity;
-      const toLine = (line - s) * dir - c.len / 2;
-      const col = light[phase];
-      if (toLine > -0.2 && (col === 'r' || (col === 'y' && toLine > 5))) red = toLine - 0.3;
-      const stop = Math.min(gap - 2.5, person - 1.5, red);
-      const target = stop < 0 ? 0 : Math.min(c.max, stop * 1.2);
-      c.setBraking(target < c.speed - 0.15 || target < 0.45);
-      c.speed += (target - c.speed) * Math.min(1, dt * (target < c.speed ? 4 : 1.2));
-      if (person < 6 && c.speed < 1 && this._t - c.honked > 4) {
-        c.honked = this._t;
-        g.sfx.honk?.();
-      }
-      let ns = s + dir * c.speed * dt;
-      const [lo, hi] = axis === 'x' ? [-170, 170] : [-160, 160];
-      if (ns > hi) ns -= hi - lo;
-      if (ns < lo) ns += hi - lo;
-      if (axis === 'x') p.x = ns;
-      else p.z = ns;
-      for (const w of c.wheels) w.rotation.x += (c.speed * dt) / (w.userData.radius ?? 0.33);
-      // A whoosh as one goes by close to you.
-      if (pos) {
-        const close = Math.hypot(p.x - pos.x, p.z - pos.z) < 4.5 && c.speed > 4;
-        if (close && !c.passing) g.sfx._noise?.(0.9, { gain: 0.05 * Math.min(1, c.speed / 8), freq: 700, q: 0.5 });
-        c.passing = close;
-      }
-    }
+    this.trafficSignals = trafficSignals(this._lightState, this.chestnutStreetcar?.u);
     // Ringing bell knob dips.
     if (this._bell) {
       this._bellT = Math.max(0, (this._bellT ?? 0) - dt);

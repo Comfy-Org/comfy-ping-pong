@@ -11,7 +11,7 @@ import { buildPierPavilion, corniceMoulding, streetLamp } from './PierBulkhead.j
 // Way 659132373, building passages 1178140754 and 563105549. Heights, fenestration
 // and street furniture estimated from Michael Rivera's street elevation (2012).
 import { palmMedianPaving } from './WaterfrontPalms.js';
-import { makeCar } from './Cars.js';
+import { makeCar } from '../vehicles/Cars.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';

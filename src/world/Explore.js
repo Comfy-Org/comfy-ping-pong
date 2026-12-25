@@ -5,6 +5,8 @@ import { ChessTable } from '../chess/ChessTable.js';
 import { zoneAt } from './Floor.js';
 import { Seats } from './Seats.js';
 import { Basketball } from './Basketball.js';
+import { Traffic } from '../vehicles/Traffic.js';
+import { norfolkRoutes } from '../cities/norfolk/Traffic.js';
 import { Pet } from './Pet.js';
 import { CoffeeMachine } from './CoffeeMachine.js';
 import { Surfaces } from './Surfaces.js';
@@ -55,6 +57,7 @@ const SOLID =
 export class Explore {
   constructor(game) {
     this.game = game;
+    this.trafficEnabled = new URLSearchParams(globalThis.location?.search).get('traffic') !== '0';
     this.active = false;
     this.keys = new Set();
     /**
@@ -384,6 +387,29 @@ export class Explore {
     return f;
   }
 
+  // Optional street traffic. Parked models and the streetcar have their
+  // own collision and visibility rules and are not part of this toggle.
+  setTrafficEnabled(enabled) {
+    this.trafficEnabled = !!enabled;
+    this.lobby?.traffic?.setEnabled(this.trafficEnabled);
+  }
+
+  _updateTraffic(dt) {
+    const { lobby, game } = this;
+    if (!this.trafficEnabled) return;
+    if (!lobby.traffic && game.city?.id === 'norfolk') {
+      lobby.traffic = new Traffic(lobby.group, norfolkRoutes);
+    }
+    if (!lobby.traffic) return;
+    lobby.traffic.update(dt, {
+      signals: lobby.trafficSignals,
+      pedestrians: game.players.map(p => p.walk?.pos),
+      listener: game.players[game.localSide].walk?.pos,
+      onHonk: () => game.sfx.honk?.(),
+      onPass: speed => game.sfx._noise?.(.9, { gain: .05 * Math.min(1, speed / 8), freq: 700, q: .5 }),
+    });
+  }
+
   update(dt) {
     this.chess?.update(dt);
     // The chess board, the arcade and the computer need a free cursor.
@@ -402,6 +428,7 @@ export class Explore {
     this.elevator?.tick(dt);
     this.rooftop?.update(dt);
     this.lobby?.update(dt);
+    if (this.lobby?.active) this._updateTraffic(dt);
     this.fridge?.update(dt);
     this.kitchenFridge?.update(dt);
     this.coffee?.update(dt);
