@@ -1246,6 +1246,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   collegeLane(roads, avenues, kerbs, asphalt, mass);
   hotelLane(roads, avenues, kerbs, asphalt, mass);
   charlotteCorners(avenues, kerbs, asphalt, mass);
+  westCharlotte(roads, paths, avenues, kerbs, asphalt, mass, garden.turf);
   buteCorner(roads, avenues, kerbs, asphalt, mass);
   // Granite edges run parallel to the mapped lanes. Stop short of the
   // marked crossings, the loading drives and the lane beside the James.
@@ -1259,7 +1260,8 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
     const stations = [station(a), station(b)];
     sidewalkCurb(mass, stations, 0.31, lowerStart, lowerEnd);
     const arts = a[1] >= -269 && b[1] <= -104;
-    if (arts || (a[1] >= 236 && side < 0)) avenues.borders.push({ stations, width: 0.31 });
+    const terrace = a[1] >= 117 && b[1] <= 144.75;
+    if (arts || (side < 0 && (terrace || a[1] >= 236))) avenues.borders.push({ stations, width: 0.31 });
   }
   eastWilson(roads.find(r => r.id === eastWilsonId), avenues, kerbs, asphalt, mass);
   wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
@@ -1364,6 +1366,43 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   walks.ribbon([[-145.2, 266.2], [-145.2, 270.2]], 4.2, false);
 }
 
+// Carry the two Boush returns along the bend to the Granby crossing.
+// The shop walk narrows at the chamfer, opposite the triangular lawn.
+function westCharlotte(roads, paths, { brick, downtown, walks, borders }, kerbs, asphalt, mass, turf) {
+  const { pts, width } = roads.find(r => r.id === 159589316);
+  const line = pts.filter(([x]) => x >= -206 && x < -180);
+  line.push([-179.51, 108.08]);
+  const [north, south] = [-1, 1].map(side => {
+    const stations = [d => [-226, side > 0 ? 109.85 + d : 104.51 - d],
+      ...line.map(([x, z]) => d => [x, z + side * (width / 2 + d)])];
+    sidewalkCurb(mass, stations, 0.29, false, true);
+    borders.push({ stations, width: 0.29 });
+    kerbs.ribbon(stations.map(at => at(0.14)), 0.68, false);
+    return stations.map(at => at(0));
+  });
+  asphalt.shape([...north, ...south.slice().reverse()]);
+  brick.shape([...south, [-179.51, 113.35], [-226, 113.25]]);
+  panels(downtown, [[-226, 111.51], [-205.83, 111.55], [-196.25, 111.62],
+    [-186.9, 111.81], [-181.63, 111.99], [-179.51, 112.02]], 2.06);
+
+  const loop = paths.find(p => p.id === 400685139);
+  const [, bend, west, tip, turn] = loop.pts;
+  panels(downtown, [tip, west, bend, [-177.68, 70.95]], loop.width);
+  panels(downtown, [turn, [-179.05, 96.75]], loop.width);
+  panels(downtown, [[-176.73, 97.98], [-177.1, 103.68]], 2.1);
+  const lawn = [[-238.88, 94.17], [-216.32, 83.96], [-178.13, 72.75],
+    [-178.26, 94.5], [-179.1, 95.24], [-238.65, 95.32]];
+  turf.shape(lawn);
+  walks.ribbon([...lawn, lawn[0]], 0.28, false);
+  // Follow the gutter back from the ramp, keeping the through-walk
+  // between the clipped end of the verge and the signal clear.
+  turf.shape([[-242.1, 98.74], [-179.98, 98.74],
+    ...curve([-179.98, 98.74], [-179.04, 98.74], [-179.1, 99.76]).slice(1),
+    ...curve([-179.36, 103.65], [-179.46, 104.85], [-180.8, 104.79]),
+    ...north.slice(0, -1).reverse().map(([x, z]) => [x, z - 0.72]),
+    [-237.6, 103.71], [-242.1, 102.56]]);
+}
+
 // Tie the two narrower Charlotte lanes into Granby. The gutters follow
 // the turn at grade through all four crossings, including the rail end.
 function charlotteCorners({ brick, walks, promenade, borders }, kerbs, asphalt, mass) {
@@ -1387,7 +1426,6 @@ function charlotteCorners({ brick, walks, promenade, borders }, kerbs, asphalt, 
   brick.shape([[-167, 96.5], [-139, 96.5], [-139, 114.2], [-167, 115.4]]);
   brick.shape([[-201, 110], [-172.8, 110], [-172.8, 115.4], [-201, 113.9]]);
   walks.ribbon([[-178.4, 112.12], [-176.42, 113.84]], 2.18, false);
-  kerbs.ribbon([[-199, 109.85], [-187, 110.24], [-179.68, 110.56]], 0.83, false);
 
   // The two rails run against the north walk. On the shop side the
   // curb follows the lane taper between the two dropped crossings.
