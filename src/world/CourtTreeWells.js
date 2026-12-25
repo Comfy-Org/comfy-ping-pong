@@ -97,8 +97,26 @@ export function treeWellCasting(round=false,court=false,segments=96){
     frame(edge,.644,.015,.65,.009);
     if(court){
       frame(recess,.65,.009,.661,.009);
-      frame('#868071',.661,.009,.674,.018);
-      frame('#aca391',.674,.018,.781,.018);
+      // Split the stone into long cheeks and mitred corner pieces.
+      // Recess the joints without raising the walking surface.
+      const stone=([r,h],[t,drop])=>{
+        const u=THREE.MathUtils.clamp(t,-r,r);
+        return [r*Math.cos(a)-u*Math.sin(a),h-drop,r*Math.sin(a)+u*Math.cos(a)];
+      };
+      const profile=[[.661,.009],[.674,.018],[.781,.018],[.8,.006],[.8,-.025]];
+      const joints=[[-1,0],[-.61,0],[-.605,.006],[-.596,.006],[-.591,0],
+        [.591,0],[.596,.006],[.605,.006],[.61,0],[1,0]];
+      for(let k=1;k<joints.length;k++){
+        const lo=joints[k-1],hi=joints[k];
+        const face=k===5 ? '#b6ae9e' : '#aaa18f';
+        const course=['#898578',face,'#948d7f','#564f46'];
+        for(let j=1;j<profile.length;j++){
+          const r=profile[j-1],s=profile[j];
+          const color=lo[1] && hi[1] ? recess : course[j-1];
+          quad(color,stone(r,lo),stone(r,hi),stone(s,hi),stone(s,lo));
+        }
+      }
+      continue;
     }else{
       // The 30 mm Steuart iron surround has a raised centre bead.
       frame(iron,.65,.009,.655,.016);
@@ -123,7 +141,7 @@ export function treeWellCasting(round=false,court=false,segments=96){
 // Let it soften towards the terrace and die away before the stepped seating.
 function treeShade(trees){
   const canvas=document.createElement('canvas');
-  const scale=48;
+  const scale=64;
   canvas.width=8*scale*trees.length;canvas.height=8*scale;
   const ctx=canvas.getContext('2d');
   ctx.scale(scale,scale);ctx.translate(2,6.5);
@@ -142,7 +160,7 @@ function treeShade(trees){
       const fade=ctx.createLinearGradient(first[0],first[1],last[0],last[1]);
       fade.addColorStop(0,'rgba(0,0,0,'+opacity(path[0][1])+')');
       fade.addColorStop(1,'rgba(0,0,0,'+opacity(path.at(-1)[1])+')');
-      ctx.filter=path[0][1]<1?'blur(1.1px)':'blur(2.2px)';
+      ctx.filter=path[0][1]<1?'blur(1.4px)':'blur(2.9px)';
       ctx.fillStyle=fade;
       ctx.beginPath();
       let [a,b,r]=first;
@@ -172,12 +190,16 @@ function treeShade(trees){
     // A narrow joint at the frame and a softer falloff on its shaded
     // edge. Keep the paving visible right up to the stone.
     ctx.save();ctx.rotate(.02);
-    for(const [blur,width,alpha] of [[1.45,.055,.39],[.4,.023,.79]]){
+    for(const [blur,width,alpha] of [[1.75,.046,.32],[.5,.017,.68]]){
       ctx.filter='blur('+blur+'px)';ctx.strokeStyle='rgba(0,0,0,'+alpha+')';
       ctx.lineWidth=width;ctx.strokeRect(-.802,-.802,1.604,1.604);
     }
+    // Cast a soft lip shadow just into the recessed iron surround.
+    ctx.filter='blur(.65px)';ctx.lineWidth=.021;
+    ctx.strokeStyle='rgba(0,0,0,.52)';
+    ctx.strokeRect(-.651,-.662,1.31,1.31);
     ctx.restore();
-    const shade=ctx.createRadialGradient(0,0,.23,0,0,.58);
+    const shade=ctx.createRadialGradient(0,0,.21,.024,-.05,.51);
     shade.addColorStop(0,'rgba(0,0,0,.84)');
     shade.addColorStop(.44,'rgba(0,0,0,.47)');
     shade.addColorStop(1,'transparent');

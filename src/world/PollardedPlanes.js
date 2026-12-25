@@ -49,11 +49,11 @@ function shapeCourtTrunk(wood,x,z,tree){
     const dx=pos.getX(i)-x,dz=pos.getZ(i)-z,y=pos.getY(i);
     const a=Math.atan2(dz,dx);
     const t=1-THREE.MathUtils.smoothstep(y,.02,.86);
-    const phase=5*a+x+.95*y+.56*Math.sin(3*a-z);
+    const phase=5*a+x+1.7*y+.82*Math.sin(2*a-z);
     const ridge=(.5+.5*Math.cos(phase))**3;
     const groove=Math.sin(8*a+x+1.6*y+.5*Math.sin(3*y+z));
     const taper=1-THREE.MathUtils.smoothstep(y,.65,2.1);
-    const k=1+t*(.37*ridge-.12)+taper*(.045*groove-.045);
+    const k=1+t*(.21*ridge-.14)+taper*(.054*groove-.052);
     const limit=THREE.MathUtils.lerp(.389,.29,THREE.MathUtils.smoothstep(y,.055,.36));
     const scale=y<.36 ? Math.min(k,limit/Math.hypot(dx,dz)) : k;
     pos.setXYZ(i,x+dx*scale,y,z+dz*scale);
@@ -72,6 +72,23 @@ function shapeCourtTrunk(wood,x,z,tree){
     const j=i+stride-1;
     n.fromBufferAttribute(normal,i).add(m.fromBufferAttribute(normal,j)).normalize();
     normal.setXYZ(i,n.x,n.y,n.z);normal.setXYZ(j,n.x,n.y,n.z);
+  }
+}
+
+// Short buttresses sweep down from the flutes and disappear into the
+// soil inside the iron ring. Root lengths and exposed heights are estimated.
+function courtRoots(stem,x,z,radius){
+  for(let j=0;j<5;j++){
+    const angle=(2*Math.PI*j-x)/5;
+    const a=angle-.164*Math.sin(2*angle-z);
+    const turn=.16*Math.sin(3*a+x);
+    const length=.349+.029*Math.cos(j*2.4+z);
+    const toe=(angle,r,y,w)=>[x+r*Math.cos(angle),y,z+r*Math.sin(angle),w];
+    stem([toe(a-.18,radius*.60,.42+.09*Math.sin(x+j),.04),
+      toe(a-.08,radius*.85,.213,.058),
+      toe(a,radius*1.09,.114,.071),
+      toe(a+turn*.53,length-.037,.055,.046),
+      toe(a+turn,length,.008,.009)],9);
   }
 }
 
@@ -232,8 +249,8 @@ export class PollardedPlanes {
           knee.addScaledVector(axis,-.14*side);
           knee.z+=.14*Math.sin(phase);
           // Run the bark and silhouette all the way through the fork.
-          const path=[[x,-.07,z,radius*1.46],[x+.005,.038,z,radius*1.38],
-            [x+.012,.115,z,radius*1.15],[x+.019,.188,z,radius*1.06],
+          const path=[[x,-.07,z,radius*1.34],[x+.005,.038,z,radius*1.22],
+            [x+.012,.115,z,radius*1.11],[x+.019,.188,z,radius*1.05],
             [x+.025,.26,z,radius],[x+.03,.39,z+.006,radius*.97],
             [x+.03,.59,z+.014,radius*.94],[x+.018,.93,z+.029,radius*.90],
             [x+(fork.x-x)*.15,1.25,z+.035,radius*.87],
@@ -244,6 +261,7 @@ export class PollardedPlanes {
             [...end.toArray(),radius*.42]];
           const trunk=stem(path,36);
           shapeCourtTrunk(trunk,x,z,tree);
+          courtRoots(stem,x,z,radius);
           this.stems.push(cutCollar(trunk,fork.y-.45-.22*Math.sin(x),-1.57+.87*Math.cos(x*2),.082+.019*Math.cos(x)));
           if(Math.sin(x)>.1)this.stems.push(cutCollar(trunk,1.33+.19*Math.cos(x),.36+x,.058));
         }else{
@@ -253,10 +271,23 @@ export class PollardedPlanes {
           const heel=fork.clone().lerp(knee,.38);
           heel.y-=.045;
           const turn=knee.clone().lerp(crotch,.46).addScaledVector(axis,.056*side);
-          stem([[...fork.toArray(),radius*.64],[...heel.toArray(),radius*.68],
+          const lateral=stem([[...fork.toArray(),radius*.64],[...heel.toArray(),radius*.68],
             [...knee.toArray(),radius*.48],[...turn.toArray(),radius*.42],
             [...crotch.toArray(),radius*.57],[...crotch.clone().lerp(end,.32).toArray(),radius*.44],
             [...end.toArray(),radius*.39]],12);
+          // A low, outward fork below the main fan, staggered along
+          // the row like the silhouettes against the windows from court.
+          const base=lateral.parameters.path.getPoint(.43+.08*Math.cos(x));
+          const out=yaw-1.72+.32*Math.sin(x);
+          const elbow=offset(base,out,.42,.23);
+          const stop=offset(elbow,out+.34,.62+.18*Math.cos(x),.34);
+          const up=offset(stop,out-.26,.31,.43);
+          stem([[...base.toArray(),.066],[...elbow.toArray(),.048],
+            [...stop.toArray(),.032],[...up.toArray(),.016]],7);
+          addShoot(elbow,out-.96,.19,.86);
+          addShoot(stop,out+.89,-.64,.91);
+          addShoot(up,out,-.21,1.02);
+          addShoot(up,out-.79,.48,.77);
         }
       }else{
         stem([[...fork.toArray(),radius*(side>0?.70:.55)],
@@ -354,8 +385,8 @@ export class PollardedPlanes {
         // Darken the underside of the bent limbs and the soil line.
         const normal=stem.attributes.normal;
         for(let i=0;i<pos.count;i++){
-          const lift=THREE.MathUtils.smoothstep(pos.getY(i),.025,.58);
-          const light=(.14+1.32*lift)*(1+.36*Math.min(0,normal.getY(i)))*(stem.userData.tone?.[i]??1);
+          const lift=THREE.MathUtils.smoothstep(pos.getY(i),.022,.36);
+          const light=(.31+1.15*lift)*(1+.36*Math.min(0,normal.getY(i)))*(stem.userData.tone?.[i]??1);
           const j=offset+3*i;
           colors[j]=light*.93;
           colors[j+1]=light*1.08;
