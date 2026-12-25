@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { masonry } from './EmbarcaderoYMCA.js';
 
 // 8 Mission Street. The seven OSM building parts establish the terrace outlines.
@@ -29,45 +30,83 @@ function roundCorner(points) {
     const angle=a+sweep*i/30;
     return [ox+radius*Math.cos(angle),oz+radius*Math.sin(angle)];
   });
-  return {points:[...points.slice(0,arcStart),...arc,...points.slice(arcEnd+1)],arc};
+  return {points:[...points.slice(0,arcStart),...arc,...points.slice(arcEnd+1)],arc,center:[ox,oz]};
+}
+
+// Eight curtain positions in one atlas. Keep reflections continuous across
+// the tall lights and put the blinds behind the dark steel grid.
+function roomLights(batch){
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  for(let i=0;i<8;i++){
+    const x=i*128;
+    const sky=ctx.createLinearGradient(0,0,0,256);
+    sky.addColorStop(0,'#314352');
+    sky.addColorStop(.12,'#618398');
+    sky.addColorStop(.62,'#92bdd1');
+    sky.addColorStop(.94,'#546d7a');
+    sky.addColorStop(1,'#33404b');
+    ctx.fillStyle=sky;ctx.fillRect(x,0,128,256);
+    ctx.fillStyle='rgba(26,45,55,'+[.07,.23,.12,.44,.06,.18,.14,.34][i]+')';
+    ctx.fillRect(x,0,128,256);
+    const width=[21,47,10,6,32,17,102,25][i];
+    for(let j=0;j<width;j++){
+      ctx.fillStyle='rgba(205,223,230,'+(.55+.18*Math.sin(j*.79)+.09*Math.cos(j*1.8))+')';
+      ctx.fillRect(x+(i%2?127-j:j),8,1,246);
+    }
+    ctx.fillStyle='#324553';
+    ctx.fillRect(x,0,128,5);ctx.fillRect(x,250,128,6);
+    ctx.fillRect(x,0,4,256);ctx.fillRect(x+124,0,4,256);
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  const mat=new THREE.MeshLambertMaterial({map,emissiveMap:map,emissive:'#b2b8c2',side:THREE.DoubleSide});
+  const uv=[];
+  batch.surfaceUVs??=new Map();
+  batch.surfaceUVs.set(mat,uv);
+  return (w,a,b,lo,hi,d,index)=>{
+    w.panel(mat,a,b,lo,hi,d);
+    const u=(index%8)/8,v=u+1/8;
+    uv.push(u,0,v,0,v,1,u,0,v,1,u,1);
+  };
 }
 
 // The WETA Plaza view and the 2024 Embarcadero elevation show paired
 // steel cases with glazed returns, a heavy sill and a narrow dark vent.
 function glassBay(w,m,a,b,lo,hi,depth,bay){
-  const mid=(a+b)/2;
+  const mid=(a+b)/2,projected=depth>.4;
   w.box(m.frame,a,b,lo,hi,.006,depth);
-  const reveal=depth>.4;
-  const glass=depth+.018;
-  for(let y=lo,row=0;y<hi-.4;y+=pitch,row++){
-    const top=Math.min(hi,y+pitch);
-    for(const [i,left,right] of [[0,a+.12,mid-.23],[1,mid+.23,b-.12]]){
-      const width=right-left;
-      const pane=m.glass[(bay+row+i)%3];
-      w.panel(pane,left,right,y+.16,top-.14,glass);
-      const split=i?left+width*.27:right-width*.27;
-      if((bay+row*3+i)%4===0){
-        w.panel(m.curtain,i?left:split,i?split:right,y+.2,top-.21,glass+.014);
-      }
-      w.panel(m.sash,left,right,y+.64,y+.72,glass+.028);
-      w.panel(m.sash,left,right,top-.76,top-.69,glass+.028);
-      w.panel(m.frame,split-.036,split+.036,y+.16,top-.14,glass+.032);
-      if(reveal){
-        const at=(z,h)=>w.point(i?b+.012:a-.012,h,z);
-        w.batch.quad(pane,at(.09,y+.18),at(depth-.08,y+.18),
-          at(depth-.08,top-.16),at(.09,top-.16));
+  const rows=Math.max(1,Math.round((hi-lo)/pitch));
+  for(let row=0;row<rows;row++){
+    const y=lo+row*(hi-lo)/rows,top=lo+(row+1)*(hi-lo)/rows;
+    const sill=y+(!row && projected ? .64 : .16);
+    for(const side of [-1,1]){
+      const left=side<0?a+.11:mid+.19,right=side<0?mid-.19:b-.11;
+      m.room(w,left,right,sill,top-.13,depth+.024,bay*3+row*3+(side+1)/2);
+      // Narrow casement at the outer edge, louver at the inner edge.
+      const split=side<0?left+.48:right-.48;
+      const vent=mid+side*.48;
+      w.panel(m.sash,split-.04,split+.04,sill,top-.13,depth+.058);
+      w.panel(m.vent,vent-.23,vent+.23,top-.88,top-.14,depth+.05);
+      for(const yBar of [sill+.48,top-.88])
+        w.panel(m.sash,left,right,yBar,yBar+.08,depth+.076);
+      if(projected){
+        const at=(z,h,d=.022)=>w.point(side<0?a-d:b+d,h,z);
+        w.batch.quad(m.lights[0],at(.1,sill),at(depth-.1,sill),at(depth-.1,top-.14),at(.1,top-.14));
+        for(const h of [sill+.48,top-.88])
+          w.batch.quad(m.frame,at(.1,h,.044),at(depth-.1,h,.044),at(depth-.1,h+.08,.044),at(.1,h+.08,.044));
       }
     }
-    w.panel(m.vent,mid-.13,mid+.13,y+.17,top-.19,glass);
     w.box(m.sash,a,b,y,y+.11,depth,depth+.09);
-    if(reveal && !row)w.box(m.frame,a,b,y-.28,y,0,depth+.08);
   }
-  w.box(m.frame,a-.09,b+.09,hi,hi+.12,0,depth+.16);
+  if(projected)w.box(m.frame,a,b,lo-.23,lo,0,depth+.08);
+  w.box(m.frame,a-.06,b+.06,hi,hi+.12,0,depth+.11);
 }
 
 // Actual openings in the two-storey plinth. The shallow arch is backed
 // by recessed transom glass, with two square lights in the floor above.
-function waterfrontBase(w,m,count){
+function waterfrontBase(w,m,count,entrance=-1){
   const width=w.length/count;
   const pier=(a,b,lo,hi)=>w.box(m.brick,a,b,lo,hi,-.26,0);
   for(let j=0;j<count;j++){
@@ -77,6 +116,12 @@ function waterfrontBase(w,m,count){
     pier(start,a,-.2,4);
     pier(b,end,-.2,4);
     w.panel(m.glass[0],a,b,-.2,spring,-.22);
+    // Dark recessed vestibule under the barrel canopy.
+    if(j===entrance){
+      w.box(m.frame,mid-1.42,mid+1.42,0,2.73,-.21,-.05);
+      for(const u of [mid-.65,mid+.65])
+        w.panel(m.lights[0],u-.58,u+.58,.15,2.21,-.025);
+    }
     for(let k=0;k<12;k++){
       const l=a+(b-a)*k/12,r=a+(b-a)*(k+1)/12;
       const edge=(x,d)=>w.point(x,crown(x),d);
@@ -86,8 +131,14 @@ function waterfrontBase(w,m,count){
     }
     w.box(m.frame,a,b,2.28,2.4,-.22,-.09);
     for(let k=1;k<5;k++){
+      if(j===entrance && (k===2 || k===3))continue;
       const x=a+(b-a)*k/5;
       w.box(m.sash,x-.043,x+.043,.01,crown(x),-.22,-.12);
+    }
+    if(j===entrance){
+      // A broad brick spandrel behind the arch carries the canopy.
+      pier(start,end,4,base);
+      continue;
     }
     pier(start,end,4,4.77);
     pier(start,end,6.31,base);
@@ -97,7 +148,7 @@ function waterfrontBase(w,m,count){
       pier(l,x-.77,4.77,6.31);
       pier(x+.77,r,4.77,6.31);
       w.panel(m.frame,x-.77,x+.77,4.77,6.31,-.19);
-      w.panel(m.glass[(j+side+1)%3],x-.68,x+.68,4.86,6.22,-.17);
+      m.room(w,x-.68,x+.68,4.86,6.22,-.15,j*3+side+2);
     }
   }
 }
@@ -311,7 +362,7 @@ function elevation(w,m,low,top) {
     }
     const start=Math.max(low,base);
     if(brickCap>start+.4) {
-      if(bayfront)glassBay(w,m,mid-width*.35,mid+width*.35,start,brickCap-.2,1.05,j);
+      if(bayfront)glassBay(w,m,mid-2.86,mid+2.86,start,brickCap-.2,1.18,j);
       else for(let y=start;y<brickCap-.6;y+=pitch){
         const left=mid-width*.31,right=mid+width*.31,head=Math.min(brickCap,y+pitch-.30);
         w.panel(m.glass[(j+Math.round(y/pitch))%m.glass.length],left,right,y+.32,head,.028);
@@ -320,44 +371,111 @@ function elevation(w,m,low,top) {
       }
     }
     const upper=Math.max(brickTop,low);
-    if(top>upper+.9)glassBay(w,m,mid-width*.35,mid+width*.35,upper+.05,top-.56,.08,j+2);
+    const half=bayfront ? 2.86 : width*.35;
+    if(top>upper+.9)glassBay(w,m,mid-half,mid+half,upper+.05,top-.85,.08,j+2);
   }
 }
 
-function turret(w,m,index,top) {
-  const l=w.length,slot=index%6;
-  const open=slot>=1 && slot<=4;
-  const pane=m.glass[Math.floor(index/6)%3];
-  // Paired floors between continuous brick bands. Set the upper two
-  // levels into a dark drum below the pale cylindrical roof fascia.
-  w.panel(m.brick,0,l,-.2,brickTop);
-  w.panel(m.frame,0,l,brickTop,top-1.08);
-  for(const y of [4,base,base+2*pitch,brickTop]) w.panel(m.joint,0,l,y-.065,y,.016);
-  w.panel(m.stone,0,l,top-1.08,top);
-  for(let y=base;y<top-.7;y+=pitch){
-    const upper=y>=brickTop-.01, row=Math.round((y-base)/pitch);
-    if(open){
-      const sill=y+(row%2===0 && !upper ? .29 : .04);
-      const head=Math.min(y+pitch-(row%2===1 ? .29 : .05),top-1.08);
-      w.panel(pane,0,l,sill,head,.045);
-      w.panel(m.sash,0,l,y+.71,y+.79,.085);
-      if(slot===2)w.panel(m.frame,0,.07,sill,head,.095);
+// The five vertical openings are chords inside the mapped circular wall.
+// Join each reveal to the actual arc, including the two-storey metal cap.
+function turret(arc,[cx,cz],wall,m,top){
+  for(let i=0;i<arc.length-1;i++){
+    const w=wall(arc[i+1],arc[i]),l=w.length;
+    const pier=i%6===0 || i%6===5;
+    if(pier){
+      w.panel(m.brick,0,l,-.2,brickTop);
+      w.panel(m.sash,0,l,brickTop,top-1.18);
+    }else{
+      for(const [a,b] of [[-.2,.13],[3.15,4.63],[6.28,base+.36],
+        [base+2*pitch-.31,base+2*pitch+.31],[brickTop-.43,brickTop]])
+        w.panel(m.brick,0,l,a,b);
+      // Open steel sunscreens following the curve of the crown.
+      const shade=(d,j)=>{
+        const [x,z]=arc[j],r=Math.hypot(x-cx,z-cz);
+        return [x+d*(x-cx)/r,top-1.18+d*.24,z+d*(z-cz)/r];
+      };
+      for(let j=0;j<10;j++){
+        const d=.11*j;
+        w.batch.quad(m.frame,shade(d,i),shade(d,i+1),shade(d+.055,i+1),shade(d+.055,i));
+      }
+      const a=shade(1.045,i),b=shade(1.045,i+1);
+      w.batch.quad(m.frame,a,b,[b[0],b[1]-.08,b[2]],[a[0],a[1]-.08,a[2]]);
+      if(i%6===1 || i%6===4){
+        const j=i%6===1?i:i+1,c=shade(0,j),e=shade(1.045,j);
+        w.batch.quad(m.frame,c,e,[e[0],e[1]-.08,e[2]],[c[0],c[1]-.08,c[2]]);
+      }
     }
+    w.panel(m.stone,0,l,top-1.18,top);
+    w.panel(m.cap,0,l,top-.09,top,.025);
+    for(const y of [4,base,base+2*pitch,brickTop])w.panel(m.joint,0,l,y-.06,y,.016);
   }
-  if(open){
-    for(const [lo,hi] of [[.14,3.04],[4.68,6.21]]){
-      w.panel(m.frame,0,l,lo,hi,.026);
-      w.panel(pane,slot===1?.08:0,slot===4?l-.08:l,lo+.08,hi-.08,.048);
+  for(let i=0;i<5;i++){
+    const w=wall(arc[6*i+5],arc[6*i+1]),l=w.length;
+    function opening(lo,hi,rows,mat){
+      const p=(u,y,d)=>w.point(u,y,d);
+      for(const u of [0,l])w.batch.quad(mat,p(u,lo,0),p(u,hi,0),p(u,hi,-.2),p(u,lo,-.2));
+      for(const y of [lo,hi]){
+        const arcPoint=j=>[arc[6*i+5-j][0],y,arc[6*i+5-j][1]];
+        for(let j=0;j<4;j++)w.batch.quad(mat,arcPoint(j),arcPoint(j+1),
+          p(l*(j+1)/4,y,-.2),p(l*j/4,y,-.2));
+      }
+      for(let j=0;j<rows;j++){
+        const a=lo+(hi-lo)*j/rows,b=lo+(hi-lo)*(j+1)/rows;
+        m.room(w,0,l,a,b,-.2,i*3+j+Math.round(lo));
+        if(hi>base || lo<1){
+          for(const u of [l*.24,l*.76])w.panel(m.frame,u-.032,u+.032,a,b,-.157);
+          w.panel(m.frame,0,l,b-.63,b-.55,-.138);
+          w.panel(m.sash,0,l,a,a+.14,-.128);
+        }
+      }
     }
-    if(slot===2)w.panel(m.frame,0,.07,.14,3.04,.08);
-    w.panel(m.sash,0,l,2.32,2.41,.083);
+    opening(.13,3.15,1,m.brick);
+    opening(4.63,6.28,1,m.brick);
+    opening(base+.36,base+2*pitch-.31,2,m.brick);
+    opening(base+2*pitch+.31,brickTop-.43,2,m.brick);
+    opening(brickTop,top-1.18,2,m.sash);
   }
-  if(slot===0)w.box(m.frame,0,.14,brickTop,top-1.04,0,.21);
-  if(open){
-    const h=top-1.04;
-    w.batch.quad(m.vent,w.point(0,h,0),w.point(l,h,0),w.point(l,h+.19,1.07),w.point(0,h+.19,1.07));
-    w.panel(m.frame,0,l,h+.1,h+.21,1.07);
+}
+
+// Heller Manus' oblique view from Mission shows three broad arches and
+// a vaulted entrance canopy. Keep the opening behind the lot line and
+// the canopy clear of the footway. Depths and spring lines are estimated.
+function missionFront(w,m,top){
+  const l=w.length;
+  waterfrontBase(w,m,3,1);
+  const entry=l/2;
+  const p=(angle,d,r)=>w.point(entry+r*Math.cos(angle),3.83+r*.54*Math.sin(angle),d);
+  for(let j=0;j<20;j++){
+    const a=j*Math.PI/20,b=(j+1)*Math.PI/20;
+    w.batch.quad(m.lights[1],p(a,0,3.32),p(b,0,3.32),p(b,2.84,3.32),p(a,2.84,3.32));
+    for(const d of [.08,1.43,2.86])
+      w.batch.quad(m.frame,p(a,d,3.08),p(b,d,3.08),p(b,d,3.42),p(a,d,3.42));
+    if(j%2===0)w.batch.quad(m.frame,p(a,0,3.24),p(a,2.85,3.24),p(a,2.85,3.4),p(a,0,3.4));
   }
+  for(const side of [-1,1]){
+    const u=entry+side*3.3;
+    w.box(m.frame,u-.18,u+.18,3.71,3.92,0,2.87);
+  }
+  for(let row=0;row<6;row++){
+    const upper=row>=4,mat=upper?m.stone:m.brick;
+    const y=base+pitch*row,hi=y+pitch;
+    const sill=y+(upper ? .07 : .49),head=hi-(row===5 ? .91 : upper ? .06 : .52);
+    w.box(mat,0,l,y,sill,-.27,0);
+    w.box(mat,0,l,head,hi,-.27,0);
+    const n=upper?6:7;
+    const width=l/n;
+    for(let j=0;j<n;j++){
+      const mid=(j+.5)*width,half=upper ? .92 : 1.14;
+      const a=mid-half,b=mid+half;
+      w.box(mat,j*width,a,sill,head,-.27,0);
+      w.box(mat,b,(j+1)*width,sill,head,-.27,0);
+      m.room(w,a,b,sill,head,-.23,j+row*3);
+      w.panel(m.frame,a,b,head-.5,head-.43,-.15);
+      for(const u of [a+.43,b-.43])w.panel(m.sash,u-.035,u+.035,sill,head,-.18);
+    }
+    w.panel(m.joint,0,l,y-.06,y,.015);
+  }
+  terrace(w,m,top);
 }
 
 export function buildOneHotel(buildings,project,batch,walls,wall,solid,reflective) {
@@ -395,6 +513,7 @@ export function buildOneHotel(buildings,project,batch,walls,wall,solid,reflectiv
     glass.emissiveIntensity=.31;
     return glass;
   });
+  m.room=roomLights(batch);
   courtScreen(wall,m);
   const towers=parts.map(b=>{
     const ring=b.p.slice(0,-1).map(project);
@@ -405,11 +524,11 @@ export function buildOneHotel(buildings,project,batch,walls,wall,solid,reflectiv
   });
   for(const section of towers) {
     const {points,arc,top}=section;
+    if(arc.length)turret(arc,section.center,wall,m,top);
     for(const w of walls(points)){
       const arcIndex=arc.findIndex(p=>p===w.origin);
       const end=w.point(w.length,0,0);
       if(arcIndex>=0 && arc.some(([x,z])=>Math.hypot(x-end[0],z-end[2])<.01)){
-        turret(w,m,arcIndex,top);
         continue;
       }
       // Split long party walls wherever an adjoining wing changes height.
@@ -428,7 +547,8 @@ export function buildOneHotel(buildings,project,batch,walls,wall,solid,reflectiv
         if(bottom>=top)continue;
         const [x0,,z0]=w.point(a,0,0), [x1,,z1]=w.point(b,0,0);
         const span=wall([x0,z0],[x1,z1]);
-        if(section.museum && bottom<0 && span.length>14)courtWing(span,m,top);
+        if(arc.length && span.tz<-.95 && span.length>25 && bottom<0)missionFront(span,m,top);
+        else if(section.museum && bottom<0 && span.length>14)courtWing(span,m,top);
         // Select the three exposed court returns by midpoint and
         // outward normal. Keep the Mission and bay elevations intact.
         else if(span.length>3 && x< -244 && z> -148 &&

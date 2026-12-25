@@ -331,8 +331,9 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   ground.floor(concrete,[[-310.3,-103],[-402,-105],[-405,-138.5],[-397,-147.2],[-358,-148.3],[-310.9,-156.5]],-.035);
   const terracePaths=[courtWalk,courtWest,steuartWalk,southWalk,courtLoop,westLink,eastLink,courtEast];
   for(const path of walks){
-    // These two paths now run on the actual bayside apron and its ramps.
-    if(path===ferryLanding || path===promenade)continue;
+    // The waterfront slabs own these walks, including the turn onto the
+    // Mission ramp. A full strip there would cover the first painted bar.
+    if(path===ferryLanding || path===promenade || path===missionHotelWalk)continue;
     const finish=path===buildingWalk||path===marketPromenade ? paving : terracePaths.includes(path) ? courtWalkway : walk;
     ground.strip(finish,path,path===marketPromenade?8:4.3,.012);
   }

@@ -6,6 +6,7 @@ import {GroundSunMask} from './GroundSunMask.js';
 import { marketLanding, plazaLimits } from './HarryBridgesPlaza.js';
 import {hotelTrees} from './SteuartStreetTrees.js';
 import {missionBikeLink,missionLandingY,offsetPath} from './MissionCrossing.js';
+import {missionHotelWalk,missionCrosswalks} from './MissionSteuart.js';
 import {warningPanel} from './CurbWarnings.js';
 
 const cycle=[
@@ -97,22 +98,51 @@ function hotelPaving(concrete){
 // the Don Chee platform. Leave the turning tracks outside the curb.
 function hotelFrontage(batch,ground,landward,{asphalt,concrete,white,stone,gutter}){
   const inner=x=>landward(x)+5.4;
-  const lip=[[-229.2,-157],[-229.8,-159.2],[-231.4,-160.9],[-233.5,-162],
-    ...[-236,-252.2,-269.4,-285.4,-289.9].map(x=>[x,inner(x)]),
-    [-292.6,-163.47],[-294.55,-162.48],[-295.7,-160.7],[-296.2,-158.3],[-296.37,-153.2]];
+  // Cubic returns tangent to the existing long curb and the end walks.
+  // Preserve the crossing and platform endpoints and the surveyed bend.
+  const frontage=[-236,-252.2,-269.4,-285.4,-289.9].map(x=>[x,inner(x)]);
+  const bend=(a,b,c,d)=>Array.from({length:11},(_,j)=>{
+    const t=j/11,u=1-t;
+    return a.map((v,i)=>v*u**3+3*b[i]*u*u*t+3*c[i]*u*t*t+d[i]*t**3);
+  });
+  // Use the full landing width of markedCrossing, leaving its inclined
+  // surface exposed between the two returns. Positive d faces Steuart.
+  const crossing=missionCrosswalks.find(([start])=>start===missionHotelWalk.at(-1));
+  const [near]=offsetPath(crossing,1.85),[far]=offsetPath(crossing,-1.85);
+  const [a,b]=offsetPath(missionHotelWalk.slice(0,2),1.88);
+  const mission=[[a[0]+.045*(b[0]-a[0]),a[1]+.045*(b[1]-a[1])],
+    ...bend(b,[b[0]+.03,-153.7],[-227.8,-154.05],near),near];
+  const lip=[
+    ...bend(far,[-229.45,-161.06],[-232.32,inner(-236)+.43],frontage[0]),
+    ...frontage.slice(0,-1),
+    ...bend(frontage.at(-1),[-294.3,inner(-289.9)+.39],[-296,-162.24],[-296.2,-158.3]),
+    [-296.2,-158.3],[-296.37,-153.2],
+  ];
   const grade=.016;
   // Join a continuous slab to the hotel base, following the hotel
   // service recess. Only the existing footways grant player access.
-  ground.floor(hotelPaving(concrete),[...lip,[-292,-153.2],[-292.2,-145],[-282,-144],
-    [-277,-123],[-271,-122],[-270,-143],[-231,-142],[-229.2,-146]],grade);
-  const sections=[[0,grade],[.28,.022],[.31,.004],[.325,-.073],[.68,-.078]]
-    .map(([d,y])=>offsetPath(lip,d).map(([x,z])=>[x,y,z]));
-  for(let i=1;i<lip.length;i++){
-    const [x,z]=lip[i-1],[u,v]=lip[i];
-    for(let j=1;j<sections.length;j++){
-      const a=sections[j-1], b=sections[j];
+  const paving=hotelPaving(concrete);
+  ground.strip(paving,missionHotelWalk.slice(0,2),4.3,.012);
+  ground.floor(paving,[...mission.slice(1),...lip,[-292,-153.2],[-292.2,-145],[-282,-144],
+    [-277,-123],[-271,-122],[-270,-143],[-231,-142],[-229.2,-146],[-229.5,-152.26]],grade);
+  // Sweep the same rolled edge down Mission and around the block.
+  // Fold the curb and gutter into the ramp at both end stations.
+  function returnCurb(path,landing){
+    const sections=[[0,grade],[.28,.022],[.31,.004],[.325,-.073],[.68,-.078]]
+      .map(([d,y])=>offsetPath(path,d).map(([x,z],i)=>{
+        const t=Math.min(1,Math.abs(i-landing)/4);
+        const [u,v]=path[i];
+        return [u+(x-u)*t,grade+(y-grade)*t,v+(z-v)*t];
+      }));
+    for(let i=1;i<path.length;i++)for(let j=1;j<sections.length;j++){
+      const a=sections[j-1],b=sections[j];
       ground.quad(j===4?gutter:stone,a[i-1],a[i],b[i],b[i-1]);
     }
+  }
+  returnCurb(mission,mission.length-1);
+  returnCurb(lip,0);
+  for(let i=1;i<lip.length;i++){
+    const [x,z]=lip[i-1],[u,v]=lip[i];
     // Back the variable-width returns below the normal road surface.
     ground.floor(asphalt,[[x,z],[u,v],[u,landward(u)],[x,landward(x)]],-.084);
     if(x<=-236 && u>=-292.6)
@@ -120,7 +150,7 @@ function hotelFrontage(batch,ground,landward,{asphalt,concrete,white,stone,gutte
   }
   // Cover the gap between Mission's perpendicular road end and the
   // oblique Embarcadero strip, beneath the ramp and zebra crossing.
-  ground.floor(asphalt,[lip[0],[-229.2,-164],[-215,-163],[-215,-152],[-227.4,-152]],-.094);
+  ground.floor(asphalt,[far,[-229.2,-164],[-215,-163],[-215,-152],b,near],-.094);
   // The planting strip marks the outer edge of the restaurant
   // terrace. Leave the footway and the Mission corner at their old widths.
   const bed=asphalt.clone();
