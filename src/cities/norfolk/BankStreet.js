@@ -1,4 +1,5 @@
 import { IcosahedronGeometry } from 'three';
+import { panels } from './props/WalkRuns.js';
 import { museumFronts } from './landmarks/FreemasonBend.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
@@ -15,7 +16,7 @@ function section(pts, axis) {
   };
 }
 
-export function bankStreet({ roads, paths, buildings }, { brick, grass, walks, yellow, white, landings, borders }, kerbs, asphalt, mass, garden) {
+export function bankStreet({ roads, paths, buildings }, { brick, grass, walks, yellow, white, landings, borders, downtown }, kerbs, asphalt, mass, garden) {
   stationAprons(roads, brick, kerbs, asphalt, mass);
   const bank = roads.find(r => r.id === 20587031);
   const east = roads.find(r => r.id === 1492972459);
@@ -108,7 +109,23 @@ export function bankStreet({ roads, paths, buildings }, { brick, grass, walks, y
 
   // The northern footway hugs the road east of the church. Use a
   // flush stone gutter here and a raised edge on the opposite side.
-  museumWalk(roads, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane);
+  museumWalk(roads, { brick, grass: garden.turf, walks, borders }, kerbs, asphalt, mass, cross, lane);
+  // Through flags along the museum and the two diagonal walks that
+  // meet at the lift tower. End the courses at the crossing apron.
+  const frontage = paths.find(p => p.id === 625191247);
+  const court = paths.find(p => p.id === 625191246);
+  panels(downtown, frontage.pts.slice().reverse(), frontage.width);
+  panels(downtown, court.pts.slice(0, -1), court.width);
+  const eastWalk = edgeFrame(court.pts[4], court.pts[5]);
+  panels(downtown, [court.pts[4], eastWalk.point(eastWalk.length - 1.2)], court.width);
+  // Fan the central paving to the width of the recessed doors.
+  const [x, z] = court.pts[3];
+  const apex = z - Math.SQRT2 * court.width / 2;
+  const length = apex - 286.84;
+  landings.push({ length, width: 3.84, at: (t, d) => {
+    const flare = Math.max(0, 1 - (length - t) / 6);
+    return [x + d * (1 + 0.55 * flare), apex - length + t - Math.abs(d) * 1.55 * flare];
+  } });
   kerbs.ribbon([cross(94, -lane), cross(150.33, -lane)], 0.86, false);
   museumRowWalk(buildings, paths, { brick, landings, borders }, kerbs, asphalt, mass, cross, lane, garden);
   const bend = [151, 155.18, 160.18, 175.04, 226.4];
@@ -253,13 +270,15 @@ function stationAprons(roads, brick, kerbs, asphalt, mass) {
 
 // South side of Freemason. The concrete walk almost touches the
 // gutter at the west end. Leave the Bank crossings flush on both sides.
-function museumWalk(roads, { brick, grass, walks }, kerbs, asphalt, mass, cross, lane) {
+function museumWalk(roads, { brick, grass, walks, borders }, kerbs, asphalt, mass, cross, lane) {
   const west = roads.find(r => r.id === 834860205);
   const left = section(west.pts.slice().reverse(), 0);
   const edge = (x, d) => cross(x, lane + d);
   const lip = x => left(x, west.width / 2 + 0.16);
-  kerbs.ribbon([lip(27), lip(31.21), lip(40)], 0.66, false);
-  curb([lip(40), lip(75.22)], kerbs, mass);
+  kerbs.ribbon([lip(27), lip(31.21), lip(75.22)], 0.66, false);
+  const stations = [33.2, 48, 75.22].map(x => d => left(x, west.width / 2 + d));
+  sidewalkCurb(mass, stations, 0.31);
+  borders.push({ stations, width: 0.31 });
   kerbs.ribbon([lip(75.22), lip(77.94), lip(84.17), edge(91.19, 0.16), edge(95, 0.16)], 0.68, false);
 
   // Ease out to the wider shoulder opposite the museum and back

@@ -1,4 +1,5 @@
 import { curb as graniteCurb, sidewalkCurb } from './PlazaApproach.js';
+import { panels } from './props/WalkRuns.js';
 import { courtRim } from './MarketStreet.js';
 import { Flat } from './geometry.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -238,10 +239,10 @@ function greenCorner({ walks, crossingBed }, mass) {
 
 // Rounded returns at Freemason, with brick bordering the mapped sidewalks.
 // Keep the crosswalks, service entrances and tracks at grade.
-export function greenStreets(avenues, kerbs, roadway, mass) {
+export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass) {
   const { brick, walks, white, yellow } = avenues;
   greenCorner(avenues, mass);
-  garageApproach(avenues, kerbs, roadway, mass);
+  garageApproach(avenues, kerbs, roadway, mass, turf);
   serviceLane(avenues, kerbs, roadway, mass);
   brick.shape([[-94, 278], [-69.6, 278], [-69.9, 336], [-69.2, 371], [-66, 371],
     [-66, 415], [-72.5, 423.2], [-74.7, 428], [-75, 405], [-95.9, 405], [-96.5, 281]]);
@@ -361,10 +362,7 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
   sidewalkCurb(mass, stations, 0.29);
   avenues.borders.push({ stations, width: 0.29 });
   white.ribbon(edge(centre, 3.43), 0.14, false);
-  const { lintel, cornice } = FRONTAGE;
   const bank = [[33.2, 275.02], [74.7, 275.38]];
-  mass.block([...edge(bank, 3.75), ...edge(bank, 4.04).reverse()],
-    { top: 0.105, tone: cornice, roof: lintel, edges: false });
   white.ribbon(edge(bank, 3.43), 0.14, false);
   white.ribbon([[-65.2, 269.27], [-10, 269.16], [-3, 269.63]], 0.14, false);
   white.ribbon([[4.55, 270.96], [8.1, 271.37], [12.5, 271.57], [27.7, 271.57]], 0.14, false);
@@ -377,7 +375,7 @@ export function greenStreets(avenues, kerbs, roadway, mass) {
 // Bring the drive into the centre of the arched bay with a gradual
 // flare. The footway across the mouth and the path beside the lawn
 // stay flush where they meet the two lanes.
-function garageApproach({ brick, grass, walks, white, yellow }, kerbs, roadway, mass) {
+function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerbs, roadway, mass, turf) {
   // The east gutter opens out first. On the Green side hold the
   // narrow throat until the end of the through sidewalk, then turn
   // into the west jamb. Compute the striping from those same stations.
@@ -411,11 +409,12 @@ function garageApproach({ brick, grass, walks, white, yellow }, kerbs, roadway, 
     for (const [layer, r] of [[kerbs, 4.4], [roadway, 4.86]]) {
       layer.shape([[17.6 + side * 4.1, 278.45], ...arc(r)]);
     }
-    const radius = arc(4.69).slice(0, 3).reverse();
-    const run = edge(side, 0.17);
+    const radius = arc(4.86).slice(0, 4).reverse();
+    const run = edge(side, 0);
     // Ease the west kerb into the level apron before the lane fans
     // out across the end of the walk. Leave the east return open too.
-    graniteCurb([...radius, ...run.filter(([, z]) => z >= 296 && z <= (side < 0 ? 312 : 316))], kerbs, mass);
+    const line = [...radius, ...run.filter(([, z]) => z >= 296 && z <= (side < 0 ? 312 : 316))];
+    courtRim(line, -side, kerbs, mass, borders);
     white.ribbon(edge(side, -0.36).slice(1), 0.14, false);
     yellow.ribbon(split(side).map(([x, z]) => [x + side * 0.07, z]), 0.13, false);
   }
@@ -429,15 +428,23 @@ function garageApproach({ brick, grass, walks, white, yellow }, kerbs, roadway, 
   });
   const lawn = [...quarter(26.61, 286.46, 4.15, 2), ...quarter(44.01, 284.4, 2.09, 3),
     ...quarter(40.9, 302.23, 5.2, 0), ...quarter(25.83, 304.06, 3.37, 1)];
-  grass.shape(lawn);
+  turf.shape(lawn);
   kerbs.ribbon([...lawn, lawn[0]], 0.28, false);
-  grass.shape([[50.2, 305.7], [58.3, 300.3], [74.4, 300.3], [74.4, 304], [69.4, 309], [50.2, 309]]);
+  const court = [[50.2, 305.7], [58.3, 300.3], [74.4, 300.3], [74.4, 304],
+    [69.4, 309], [51.36, 309], [50.2, 307.84]];
+  turf.shape(court);
+  kerbs.ribbon([...court, court[0]], 0.28, false);
   // Connect the diagonal Green walk and the two garage doors without
   // painting an extension of the path out into the flared lane.
   walks.shape([[10.44, 317.1], [12.92, 317.1], [12.92, 318.12], [11.29, 319.56], [9.93, 319.56]]);
   walks.ribbon([[10.74, 317.45], [7.1, 317.45], [5.73, 318.82], [5.73, 325.45]], 2.14, false);
-  walks.ribbon([[46.9, 280.8], [47.28, 303.2], [48.45, 311.2], [73.4, 311.2], [78.6, 305.7]], 2.3, false);
-  walks.ribbon([[23.39, 317.6], [46.68, 317.6], [48.45, 311.2]], 2.3, false);
+  // Turn behind the house and join the diagonal ramp at Bank. The
+  // short return meets the side of the walk at the garage entrance.
+  panels(downtown, [[47.37, 281.97], [47.42, 303.2], [48.45, 311.2],
+    [73.4, 311.2], [78.03, 306.26]], 2.3);
+  panels(downtown, [[23.62, 317.6], [45.2, 317.6], [47.04, 316.12], [48.31, 312.35]], 2.3);
+  // Cut the angled return parallel to the southern edge of the flags.
+  downtown.at(-1).endCut = -1.27 / 3.77;
 }
 
 // Behind the Bank Street court the end of the standard service-road

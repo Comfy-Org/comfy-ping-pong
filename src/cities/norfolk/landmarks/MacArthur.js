@@ -516,24 +516,66 @@ function cinemaRoof({ mass, glass: panes }, f, top, parapet) {
   }
 }
 
-// The broad plant roof meets the north deck parapet. Group the
-// air handlers in pairs along the roof joints and leave service aisles.
-function plantRoof(mass, { band, length }, top) {
-  band(0, length, top, top + 0.63, 0, precast, -0.54);
-  band(0, length, top + 0.63, top + 0.74, 0.12, lintel, -0.61);
-  for (let i = 0; i < 3; i++) {
-    const x = length * (i + 0.5) / 3;
-    if (i) band(x - length / 6, x - length / 6 + 0.31, top, top + 0.22, -0.48, cornice, -54);
-    for (const z of [-10.2, -38.4]) {
-      const n = i % 2 ? 1 : 2;
+// Behind the north garage the concourse roof rises in two steps.
+// A transverse run of roof lights continues east from the cinema.
+// The middle bank sits higher and further back than the end bays.
+function concourseRoof({ mass, glass: panes, formwork }, decks, top) {
+  const f = face(mass, [0, 372.4], [190, 372.4]);
+  const { band, rect } = f;
+  const west = 44, east = 126;
+  const centreRise = 4.38, eastRise = 1.78;
+  for (const [l, r, rise, setback] of [[west, east, centreRise, 0], [east, 188, eastRise, 4.35]]) {
+    const high = top + rise;
+    const outline = rect(l, r, -setback, -53.8);
+    mass.block(outline, { base: top, top: high, tone: cornice, roof: roofs[2], edges: false });
+    roofSheets(decks, outline, high + 0.034, 0, 1.78, 0, masonry[4]);
+    around(mass, outline, ({ length, point, band }, i) => {
+      if (i === 2) return;
+      // Vertical precast panels, broken at the height change.
+      const n = Math.ceil(length / 4.8);
       for (let j = 0; j < n; j++) {
-        const t = x + (j - (n - 1) / 2) * 5.16;
-        const d = i % 2 ? 3.84 : 8.66;
-        band(t - 1.86, t + 1.86, top, top + 0.34, z, slate, z - d);
-        band(t - 1.68, t + 1.68, top + 0.34, top + 2.04, z - 0.21, precast, z - d + 0.21);
-        band(t - 1.72, t + 1.72, top + 2.04, top + 2.18, z - 0.17, lintel, z - d + 0.17);
-        for (const offset of [-0.72, 0.72]) {
-          band(t + offset - 0.51, t + offset + 0.51, top + 2.18, top + 2.24, z - 0.76, recess, z - 2.13);
+        const a = length * j / n, b = length * (j + 1) / n;
+        brickFace(formwork, point(a, 0.065), point(b - 0.066, 0.065), high,
+          j % 3 ? lintel : precast, top, { scale: 3.1 });
+      }
+      band(0, length, high - 0.21, high + 0.39, 0.19, precast, -0.25);
+      band(0, length, high + 0.39, high + 0.51, 0.26, lintel, -0.31);
+    });
+  }
+
+  // Sawtooth sections share a valley. Broad inclined lights face the
+  // deck, with a narrow metal back and raised white expansion joints.
+  for (const [l, r, count, rise, offset] of [
+    [2.1, west - 0.52, 4, 0, 30], [west + 0.54, east - 0.54, 9, centreRise, 34],
+    [east + 0.55, 187.41, 6, eastRise, 31],
+  ]) {
+    const deck = top + rise;
+    const pitch = (r - l) / count;
+    band(l, r, deck, deck + 0.72, -offset + 0.4, masonry[2], -offset - 9.1);
+    for (let j = 0; j < count; j++) {
+      const x = l + pitch * j;
+      const height = j === Math.floor(count / 2) ? 3.54 : 2.96;
+      roofLights(mass, panes, f, deck + 0.7, x + 0.22, x + pitch - 0.22, -offset, height);
+      band(x - 0.07, x + 0.18, deck + 0.69, deck + 1.46, -offset + 0.18, lintel, -offset - 8.49);
+    }
+    // Low vents run along the service strip beside the glazing.
+    const row = offset - 7.8;
+    for (let i = 0; i < count; i++) {
+      const x = l + (i + 0.5) * pitch;
+      const z = row + (i % 3 === 0 ? 1.6 : 0);
+      band(x - 1.23, x + 1.23, deck, deck + 0.36, -z, slate, -z - 2.55);
+      mass.loft(rect(x - 1.17, x + 1.17, -z, -z - 2.55),
+        rect(x - 0.86, x + 0.86, -z - 0.31, -z - 2.24), deck + 0.36, deck + 0.86, lintel, { cap: true });
+    }
+    for (let i = 0; i < count; i += 3) {
+      const x = l + pitch * (i + 1.28);
+      const z = 7.3 + (i % 2) * 2.1;
+      for (const t of [x - 2.29, x + 2.29]) {
+        band(t - 1.86, t + 1.86, deck, deck + 0.34, -z, slate, -z - 8.66);
+        band(t - 1.68, t + 1.68, deck + 0.34, deck + 2.04, -z - 0.21, precast, -z - 8.45);
+        band(t - 1.72, t + 1.72, deck + 2.04, deck + 2.18, -z - 0.17, lintel, -z - 8.49);
+        for (const vent of [t - 0.72, t + 0.72]) {
+          band(vent - 0.51, vent + 0.51, deck + 2.18, deck + 2.24, -z - 0.76, recess, -z - 2.13);
         }
       }
     }
@@ -580,8 +622,12 @@ export function greenFront(batch, bricks, { ring, top }, decks, shadows) {
   const joint = face(mass, ...south);
   joint.band(0, joint.length, top, top + 0.24, 0, cornice, -0.39);
   cinemaRoof(batch, entry, top, parapet);
-  plantRoof(mass, face(mass, ring[0], ring[2]), top);
-  plantRoof(mass, face(mass, ring[5], ring[7]), top);
+  for (const [a, b] of [[0, 2], [5, 7]]) {
+    const { band, length } = face(mass, ring[a], ring[b]);
+    band(0, length, top, top + 0.63, 0, precast, -0.54);
+    band(0, length, top + 0.63, top + 0.74, 0.12, lintel, -0.61);
+  }
+  concourseRoof(batch, decks, top);
 }
 
 // Cool glass block, with broad darker bands for the stair landings
@@ -664,11 +710,11 @@ function greenLobby(mass, bricks, panes, f, x, top) {
   across(half - 1.4, h + 1.39, h + 1.56, -1.18, slate, -6);
 }
 
-// Bank Street has a short hipped metal roof, distinct from the stone
-// gable at Market. Carry the lift head back over the deck behind the porch.
+// Bank Street's lift head extends over the deck. Centre its long
+// hipped roof on the porch, between the two descending ramps.
 function bankLobby(mass, bricks, f, top, formwork) {
   const { point, band, length } = f;
-  const x = length / 2, h = top + 3.15, back = -5.92;
+  const x = length / 2, h = top + 4.16, back = -5.92;
   const span = 3.14, left = x - span, right = x + span;
   band(0, length, 0, 0.03, 0, precast, back);
   band(0, length, 0, h, -3.42, recess, back);
@@ -695,16 +741,17 @@ function bankLobby(mass, bricks, f, top, formwork) {
   for (const t of [left, right]) band(t - 0.18, t + 0.18, 3.91, h, 0.26, precast, -0.48);
   band(left - 0.31, right + 0.31, 8.19, 8.48, 0.39, cornice, -0.41);
   band(left, right, h - 1.22, h, 0.22, lintel, -0.51);
-  const head = f.rect(0, length, back + 0.1, -9.54);
+  const head = f.rect(0, length, back + 0.1, -14.92);
   mass.block(head, { base: top, top: h, tone: masonry[1], edges: false });
   for (let i = 1; i <= 3; i++) {
     brickFace(bricks, head[i], head[(i + 1) % 4], h, masonry[1], top);
   }
-  band(-0.12, length + 0.12, h - 0.69, h, 0.46, precast, -9.72);
-  band(-0.36, length + 0.36, h, h + 0.32, 0.76, lintel, -9.95);
-  const eave = h + 0.42, peak = eave + 2.09;
-  const hip = f.rect(-0.48, length + 0.48, 0.86, -10.05);
-  const ridge = f.rect(x - 1.04, x + 1.04, -4.53, -4.66);
+  band(-0.12, length + 0.12, h - 0.69, h, 0.46, precast, -15.13);
+  band(-0.36, length + 0.36, h, h + 0.32, 0.76, lintel, -15.43);
+  const eave = h + 0.52, peak = eave + 3.6;
+  const hip = f.rect(-0.62, length + 0.62, 0.97, -15.61);
+  const run = x + 0.62 - 0.09;
+  const ridge = f.rect(x - 0.09, x + 0.09, 0.97 - run, -15.61 + run);
   mass.block(hip, { base: h + 0.32, top: eave, tone: slate, soffit: true });
   mass.loft(hip, ridge, eave, peak, patina, { cap: true });
   // Standing seams run up the pitch and terminate on the diagonal hips.
@@ -777,7 +824,7 @@ function driveEntry(mass, bricks, f, width, top, depth) {
 
 // Long opening shadows under the precast deck edges. Deep piers, pale
 // rails and a slotted balustrade keep the levels distinct in raking light.
-function deckRun(mass, f, l, r, top, depth = 0, rampEnd = l) {
+function deckRun(mass, f, l, r, top, depth = 0, rampEnd = l, formwork = null) {
   const { band, panel } = f;
   const n = Math.max(1, Math.round((r - l) / 10)), dx = (r - l) / n;
   // Taller entry level, four shallower parking floors above it.
@@ -820,14 +867,33 @@ function deckRun(mass, f, l, r, top, depth = 0, rampEnd = l) {
       }
     }
     const x = l + dx * (j + 0.5);
-    arch(mass, f, x, dx / 2 - 0.39, top - 1.08, 0.75, 0.38);
+    if (formwork) {
+      // Haunched spandrels span the deep openings. Return the precast
+      // faces onto the piers, stepping the heads out under the roof.
+      const half = dx / 2 - 0.4;
+      for (let k = 1; k < 5; k++) {
+        const y = floor(k);
+        const section = width => f.rect(x - width, x + width, 0.215, -0.46);
+        mass.loft(section(half - 0.12), section(half), y - 0.37, y + 0.61, cornice, { soffit: true });
+        brickFace(formwork, f.point(x - half + 0.15, 0.22), f.point(x + half - 0.15, 0.22),
+          y + 0.61, precast, y - 0.29, { scale: 1.8 });
+        for (const side of [-1, 1]) {
+          const shoulder = w => f.rect(x + side * (half - w / 2) - w / 2,
+            x + side * (half - w / 2) + w / 2, 0.34, -0.8);
+          mass.loft(shoulder(0.06), shoulder(1.12), y - 0.96, y - 0.32, precast);
+        }
+      }
+    }
+    arch(mass, f, x, dx / 2 - 0.39, top - 1.08, 0.75, 0.38, depth ? -1.21 : 0);
     // The ramp bays have solid precast backs. Leave the open grille
     // over the flat deck and step the coping down at the last pier.
     if (x < rampEnd) {
       const a = l + j * dx, b = a + dx;
-      band(a, b, top, top + 1.93, 0.23, precast, -0.31);
-      band(a + 0.45, b - 0.45, top + 0.23, top + 1.08, 0.31, cornice, 0.21);
-      band(a, b, top + 1.93, top + 2.13, 0.51, lintel, -0.43);
+      const cap = top + 1.6 + 0.72 * (x - l) / (rampEnd - l);
+      band(a, b, top, cap, 0.23, precast, -0.31);
+      if (formwork) brickFace(formwork, f.point(a + 0.47, 0.24), f.point(b - 0.47, 0.24),
+        cap - 0.12, precast, top + 0.24, { scale: 2.6 });
+      band(a, b, cap, cap + 0.23, 0.51, lintel, -0.43);
       continue;
     }
     // The grille is open to the sky and upper deck from either side.
@@ -917,7 +983,7 @@ export function northGarage(mass, bricks, panes, { ring, top }, formwork) {
   brickFace(bricks, west.point(corner, 0.14), west.point(west.length, 0.14), top + 0.4, masonry[0], 5.57);
   west.band(corner, west.length, top + 0.37, top + 1.22, 0.53, lintel, -0.42);
   driveEntry(mass, bricks, north, 18.9, top, depth);
-  deckRun(mass, north, 18.9, north.length, top, depth, north.length);
+  deckRun(mass, north, 18.9, north.length, top, depth, north.length, formwork);
   bankLobby(mass, bricks, bank, top, formwork);
   for (const wall of [side(0, 1), side(3, 4)]) {
     wall.band(0, wall.length, 0, top + 0.62, 0.015, precast, -0.23);
@@ -931,7 +997,7 @@ export function northGarage(mass, bricks, panes, { ring, top }, formwork) {
     wall.band(0, wall.length, top + 1.36, top + 2.46, 0.1, masonry[1], -0.32);
     brickFace(bricks, wall.point(0, 0.1), wall.point(wall.length, 0.1), top + 2.46, masonry[1], top + 1.36);
   }
-  deckRun(mass, long, 0, long.length, top, depth, 83);
+  deckRun(mass, long, 0, long.length, top, depth, 83, formwork);
   driveEntry(mass, bricks, east, east.length, top, depth);
   pediment(mass, east, east.length / 2, east.length / 2, top + 1.7, 0.59, -depth, 0.39);
   marketGallery(mass, panes, face(mass, turn, ring[9]), top);
@@ -949,7 +1015,10 @@ export function greenPaving({ brick, walks }) {
     [-1.6, 328.5], [3.1, 323.8], [8.3, 323.8], [9, 371.3]]);
   walks.ribbon([[-66, 367.6], [5.2, 367.6], [4.7, 339.3]], 0.42, false);
   brick.shape([[78, 319.6], [78, 310], [81.5, 307.5], [92, 307.5], [95.5, 310], [95.5, 319.4]]);
-  walks.ribbon([[86.8, 305], [86.8, 314]], 3.85, false);
+  // The scored central walk splits at the diagonals outside the porch.
+  // Continue only the threshold paving on the building side of the V.
+  walks.shape([[83.72, 313.61], [84.28, 312.94], [86.58, 315.22],
+    [88.9, 312.96], [89.51, 313.47], [89.51, 316.86], [83.72, 317.02]]);
 }
 
 // Along Market the parking decks are screened by a stone arcade.

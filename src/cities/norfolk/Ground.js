@@ -350,8 +350,8 @@ export class Ground {
     const paths = greenPaths(plan.paths, avenues, shadows);
     for (const [x, z] of greenLampSites()) paths.lampCollar(x, z);
     const terrace = greenTerrace(avenues, paths, shadows);
-    greenStreets(avenues, kerbs, roadway, mass);
     const turf = new Flat(), shrubs = new Parts();
+    greenStreets(avenues, kerbs, roadway, mass, turf);
     bankStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
     terraceLawns(plan.buildings, avenues);
     transitAprons(avenues, plan, roadway, kerbs, mass, shadows);
