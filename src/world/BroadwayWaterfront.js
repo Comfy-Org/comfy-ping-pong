@@ -529,7 +529,7 @@ function approachGrade(u,v){
 // The aerial shows a narrow Davis carriageway and a row of perpendicular
 // spaces in front of the lot. Turn the walk around the warehouse onto
 // Vallejo. Use the existing asphalt grade, all behind the playable curb.
-function davisFrontage(batch,at,lotGrade,concrete,border,line) {
+function davisFrontage(batch,at,lotGrade,concrete,border,line,junction) {
   const length=Math.hypot(37.38,19.21), c=37.38/length, s=19.21/length;
   // Station along Davis from the corner, offset toward the waterfront.
   function point(a,d,h) {
@@ -558,7 +558,30 @@ function davisFrontage(batch,at,lotGrade,concrete,border,line) {
     batch.quad(border,point(a,d,h),point(a,e,k),point(a,e,-.03),point(a,d,-.03));
   }
   for(const a of [1,65])end(a,12.78,18.2,.12,.052);
-  end(68,-.5,4.35,.17,.14);
+  // Carry the Davis sidewalk past the court to the angled service
+  // frontage. Meet the Broadway turn at its actual joint, where the
+  // painted gutter ends. The corner radius and driveway fall are estimates.
+  const [joint,toe]=junction;
+  const inside=point(76.24,-2.75,.18);
+  const apron=point(69,-3.45,.18);
+  batch.triangle(concrete,point(68,-.5,.17),point(65,-.5,.17),apron);
+  batch.triangle(concrete,point(68,-.5,.17),apron,inside);
+  const turn=[[point(68,4.35,.14),point(68,4.42,-.02),point(68,4.86,.024)]];
+  for(let i=0;i<4;i++){
+    const angle=i*Math.PI/8;
+    const q=(dist,h)=>point(74.55+(1.69+dist)*Math.sin(angle),3.03+(1.32+dist)*Math.cos(angle),h);
+    turn.push([q(0,.14),q(.07,-.02),q(.51,.024)]);
+  }
+  turn.push([joint,toe,point(76.75,3.03,.024)]);
+  const back=point(68,-.5,.17);
+  for(let i=1;i<turn.length;i++){
+    const [a,b,c]=turn[i-1],[d,e,f]=turn[i];
+    batch.triangle(concrete,back,a,d);
+    batch.quad(border,a,b,e,d);
+    batch.quad(concrete,b,c,f,e);
+  }
+  batch.triangle(concrete,back,joint,inside);
+  batch.quad(border,joint,inside,point(76.24,-2.75,-.22),toe);
   const arc=[[1,4.35],[-.62,4.03],[-2,3.1],[-2.92,1.73],[-3.25,.1]];
   const corner=point(1,-.5,.17);
   for(let i=1;i<arc.length;i++){
@@ -681,7 +704,11 @@ function westFrontage(batch,wall,solid,concrete,roads){
     };
     batch.quad(mat,edge(0,0),edge(w.length,0),edge(w.length,width),edge(0,width));
   }
-  davisFrontage(batch,at,lotGrade,concrete,border,line);
+  // The existing Broadway skyline is on the rotated Davis / Front grid.
+  // Turn the perspective lines through the Davis junction instead of
+  // ending the road at the terrain seam. Scenery only, behind westWalk.
+  const junction=broadwayBackdrop(batch,at,roads,concrete,border,yellow,line);
+  davisFrontage(batch,at,lotGrade,concrete,border,line,junction);
 
   studioFrontage(batch,at,rear,lotGrade,concrete,border);
   for(let u=-438.1;u< -392;u+=2.65){
@@ -812,10 +839,6 @@ function westFrontage(batch,wall,solid,concrete,roads){
       }
     }
   }
-  // The existing Broadway skyline is on the rotated Davis / Front grid.
-  // Turn the perspective lines through the Davis junction instead of
-  // ending the road at the terrain seam. Scenery only, behind westWalk.
-  broadwayBackdrop(batch,at,roads,concrete,border,yellow,line);
   // Split on the grade break used by approachGrade, from the level
   // walk at the chamfer to the high rear edge of the next terrace.
   fill(concrete,[[-312,-49],[-312,-56],[-295,-56]],rise);
@@ -918,6 +941,7 @@ function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
       batch.quad(border,s.point(a,-.13),s.point(b,-.13),s.point(b,0),s.point(a,0));
     }
   }
+  return [junction.point(outside(junction),0),junction.point(outside(junction),-.13)];
 }
 
 // OSM tram ways 122595702 and 706534251. The two stops sit on

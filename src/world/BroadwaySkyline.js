@@ -181,10 +181,11 @@ function davisElevation(ctx) {
     for(let x=y%4?-3:0;x<400;x+=6){
       seed=(seed*16807)%2147483647;
       const v=seed%17-8;
-      rect(`rgb(${180+v},${107+v},${86+v})`,x,y,5.5,1.65);
+      rect(`rgb(${196+v},${128+v},${107+v})`,x,y,5.5,1.65);
     }
   }
-  const glass=['#759199','#577381','#9aacaf','#586877'];
+  for(const y of [75,126,179])rect('#794f41',0,y,400,1);
+  const glass=['#97b1b9','#698690','#b0c5ca','#7996a7'];
   function sash(x,y,w,h,i){
     rect('#542f28',x-1,y-1,w+2,h+1);
     rect('#202f36',x,y,w,h);
@@ -200,16 +201,42 @@ function davisElevation(ctx) {
     for(let k=0;k<3;k++){
       const y=26+52*k;
       if(k===2&&j<2)continue;
-      sash(x,y,j===1||j===8?31:16,44,j+2*k);
+      // Bake the upper reveals at waterfront scale. Only the street
+      // openings and the passage need separate jambs in the skyline.
+      const width=j===1||j===8 ? 31 : 16;
+      sash(x,y,width,44,j+2*k);
+      rect('#472f30',x-1,y,1,44);
+      rect('#d5a48b',x+width,y,1,44);
+      rect('#24212c88',x,y,width,5);
+      rect('#d6bba8',x,y+44,width,1);
       if(guards[k].includes(j)){
         rect('#222d33',x-2,y+28,20,16);
         for(let l=0;l<4;l++)rect('#66747b',x-1,y+30+l*3,18,1);
       }
     }
   }
+  // Reuse the cut-out area of the elevation for the passage walls.
+  // Daylight enters from Davis and through the open roof of the court.
+  const shade=ctx.createLinearGradient(16,0,88,0);
+  shade.addColorStop(0,'#352c3222');
+  shade.addColorStop(.46,'#251e29bb');
+  shade.addColorStop(1,'#39232d66');
+  rect(shade,16,130,72,118);
   rect('#482d2b',0,0,400,5);
   rect('#362a2a',88,182,310,66);
-  for(let i=0;i<7;i++)sash(90+i*31,184,30,63,i+1);
+  // The shop glazing picks up the bright street horizon below its transom.
+  const sky=ctx.createLinearGradient(0,197,0,243);
+  sky.addColorStop(0,'#bfdddbaa');
+  sky.addColorStop(.34,'#a4b4a044');
+  sky.addColorStop(.83,'#294a47bb');
+  sky.addColorStop(1,'#b4a79566');
+  for(let i=0;i<7;i++){
+    const x=90+i*31;
+    sash(x,184,30,63,i+1);
+    rect('#aed2bd55',x+2,198,26,42);
+    rect(sky,x+2,197,26,46);
+    rect('#e1eddb66',x+16,201,2,38);
+  }
   rect('#9e5941',226,182,15,66);
   rect('#807e79',309,187,72,61);
   rect('#535555',349,188,30,60);
@@ -348,16 +375,37 @@ function skylineGlazing(batch,finish) {
     batch.quad(mat,w.point(a,lo,d),w.point(b,lo,d),w.point(b,hi,back),w.point(a+inset,hi,back));
     tileUV(first*128,256+y,count*128,end-y);
   }
-  function davis(w,base,top) {
+  function davis(w,base,top,jamb,depth) {
     const u=x=>x*w.length/400, y=v=>base+(top-base)*(1-v/248);
-    const face=(x,v,width,height)=>{
-      w.panel(mat,u(x),u(x+width),y(v+height),y(v),0);
-      tileUV(520+x,4+v,width,height);
-    };
-    face(0,0,400,128);
-    face(0,128,16,120);
-    face(76,128,324,120);
-    return [u(16),u(76),y(128)];
+    // Sample a single continuous elevation across the cut faces. Applying
+    // the atlas gutter per brick strip would lose a course on every join.
+    function face(l,r,t,b,d=0) {
+      w.panel(mat,u(l),u(r),y(b),y(t),d);
+      tileUV(519+l,3+t,r-l+2,b-t+2);
+    }
+    function recess(l,r,t,b,d) {
+      face(l,r,t,b,d);
+      const p=(x,v,z)=>w.point(u(x),y(v),z);
+      for(const x of [l,r])batch.quad(jamb,p(x,t,0),p(x,b,0),p(x,b,d),p(x,t,d));
+      for(const v of [t,b])batch.quad(jamb,p(l,v,0),p(r,v,0),p(r,v,d),p(l,v,d));
+    }
+    // The first two stacks bridge the passage. Keep the street shops
+    // behind the structural piers, with the service door farther back.
+    face(0,400,0,130);
+    face(88,400,130,182);
+    face(0,16,130,248);
+    recess(88,226,182,248,-.52);
+    face(226,241,182,248);
+    recess(241,307,182,248,-.52);
+    recess(307,381,182,248,-.94);
+    face(381,400,182,248);
+    const head=y(130);
+    for(const x of [u(16),u(88)]){
+      batch.quad(mat,w.point(x,base,0),w.point(x,base,-depth),
+        w.point(x,head,-depth),w.point(x,head,0));
+      tileUV(536,134,72,118);
+    }
+    return [u(16),u(88),head];
   }
   function grille(w,a,b,lo,hi,d) {
     w.panel(mat,a,b,lo,hi,d);
@@ -465,36 +513,57 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     }
   }
 
-  // The double-height cut and cantilevered roof frame are visible
-  // across the lot. The passage is scenery, closed inside the block.
+  // The street photo looks through the two-storey opening into the
+  // side court. Estimate wing depths from the Esri aerial, keeping both
+  // ends of the cut inside the mapped outline. Behind the walk boundary.
   function davisFront(w,base,top) {
-    const [a,b,head]=davis(w,base,top);
-    w.panel(brick,0,w.length,-.2,base);
-    w.panel(steel,a,b,base,head,-4.6);
-    w.panel(trim,a+.22,b-.22,base+.04,head-1.55,-4.5);
+    const L=w.length, depth=11, width=L*.54;
+    const [a,b,head]=davis(w,base,top,cheeks,depth);
     const p=(u,h,d)=>w.point(u,h,d);
-    for(const x of [a,b])batch.quad(brick,p(x,base,0),p(x,head,0),p(x,head,-4.6),p(x,base,-4.6));
-    for(const y of [head,base])batch.quad(trim,p(a,y,0),p(b,y,0),p(b,y,-4.6),p(a,y,-4.6));
-    w.box(steel,0,w.length,top-.12,top+.14,-.15,.09);
-    const x=w.length*.57,z=w.length*.93;
-    w.box(plaster,x,z,top,top+2.95,-10,-4);
-    windowBay(w,x+.32,z-.32,top+.08,top+2.08,1,2,-4);
-    w.box(plaster,x,z,top+1.93,top+2.95,-4,-1.9);
-    for(const u of [x,z-.42])w.box(plaster,u,u+.42,top,top+1.93,-4,-1.9);
+    const plan=(u,d)=>{const [x,,z]=p(u,base,d);return [x,z];};
+    w.panel(brick,0,L,-.2,base);
+    batch.quad(cheeks,p(a,head,0),p(b,head,0),p(b,head,-depth),p(a,head,-depth));
+    batch.quad(trim,p(a,base,0),p(b,base,0),p(b,base,-depth),p(a,base,-depth));
+    const court=[plan(0,-24),plan(width,-24),plan(width,-depth),plan(0,-depth)];
+    batch.floor(stone,court,base);
+    for(const [l,r] of [[0,a],[b,width]])w.panel(brick,l,r,-.2,head,-depth);
+    w.panel(plaster,0,width,head,top,-depth);
+
+    // White rooftop room and deep open frame above the right-hand bays.
+    w.box(steel,0,L,top-.12,top+.14,-.15,.09);
+    const x=L*.58,z=L*.94;
+    w.box(plaster,x,z,top,top+3.12,-10,-3.1);
+    for(let i=0;i<4;i++){
+      const left=x+.48+i*(z-x-.96)/4;
+      windowBay(w,left,left+(z-x-.96)/4-.05,top+.08,top+1.85,1,i,-3.1);
+    }
+    w.box(plaster,x,z,top+1.94,top+3.12,-3.1,-.84);
+    for(const u of [x,z-.7])w.box(plaster,u,u+.7,top,top+1.94,-3.1,-.84);
+    return court;
   }
 
   function housing(ring, base, cove) {
     const levels = cove ? 5 : 3;
     const floor = base+3.85, top = floor+levels*3.07+.86;
     const walls = ring.map((p,i)=>wall(p,ring[(i+1)%ring.length]));
-    for(const [i,w] of walls.entries()){
-      if(cove || i!==2)w.panel(steel,0,w.length,-.2,floor);
+    const street=walls[2];
+    let passage,streetReturn;
+    if(!cove){
+      const court=davisFront(street,base,top);
+      const side=[ring[1],...court,ring[2]];
+      const returns=side.slice(1).map((end,i)=>wall(side[i],end));
+      streetReturn=returns[4];
+      passage=returns[3]; // Court face of the wing over the opening.
+      walls.splice(1,1,...returns);
+    }
+    for(const w of walls){
+      if(cove || (w!==street && w!==passage))w.panel(steel,0,w.length,-.2,floor);
     }
     const roof = [];
     for (const [i,w] of walls.entries()) {
       const len = w.length;
       const front = cove && i===1;
-      roof.push(ring[i]);
+      roof.push(w.origin);
       if(cove && [0,2,3,11].includes(i)){
         const groups=i===0 ? [[0,.62,5,.53],[.65,1,3,.31]]
           : i===2 ? [[0,.35,3,.69],[.38,1,5,.43]]
@@ -502,14 +571,11 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
         coveElevation(w,base,floor,top,groups,i===0?0:i===2?len:null);
         continue;
       }
-      if(!cove && i===2){
-        davisFront(w,base,top);
-        continue;
-      }
+      if(!cove && (w===street || w===passage))continue;
       const bays = front ? 20 : Math.max(1,Math.round(len/4.25));
       // Reserve individual sash geometry for the exposed elevations.
       // The courtyard returns and inland face read as a single plane.
-      const detailed = cove ? i===7 : i===1;
+      const detailed = cove ? i===7 : w===streetReturn;
       if (!front && !detailed) {
         w.panel(cove?plaster:brick,0,len,floor,top);
         if(len>6)for(let k=0;k<levels;k++){
