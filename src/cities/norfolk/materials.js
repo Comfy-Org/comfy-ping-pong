@@ -294,6 +294,9 @@ export function greenTurf() {
   return ground('#ffffff', { map: turf });
 }
 
+/** Cooler turf under the riverside canopy, sharing the open lawn's grass field. */
+export const riverTurf = () => ground('#c3e4d5', { map: greenTurf().map });
+
 // A single lawn-sized field at MacArthur. Sun-bleached areas
 // between the paths fade into a greener, cooler central grove.
 // Work on a separate canvas so the avenue verges retain their palette.

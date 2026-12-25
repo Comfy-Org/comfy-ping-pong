@@ -146,7 +146,7 @@ export const shore = outline(bank);
 const ship = shipPlan(), museum = museumPlan(), market = marketPlan();
 const pavilions = [];
 export const waterfront = {
-  stone: [], lawns: [], meadow: [], walks: [], drives: [], decks: [],
+  stone: [], lawns: [], meadow: [], walks: [], drives: [], decks: [], terraces: [],
   buildings: [ship.hull(1), museum.plan, museum.wing, market.plan],
 };
 
@@ -187,7 +187,8 @@ function survey({ stone, lawns, meadow, walks, drives, decks, buildings }) {
     [-687, 682], [-696, 674], [-699, 666], [-698, 653], [-693, 644]], 3.2);
   walk([[-629, 677], [-636, 706], [-637, 721], [-633, 753], [-620, 787],
     [-608, 806], [-594, 820], [-563, 839], [-524, 858], [-477, 874]], 3.4);
-  townPointPark({ lawn: shape(lawns), meadow: shape(meadow), paving, walk, drive, block });
+  waterfront.parkPaths = townPointPark({ lawn: shape(lawns), meadow: shape(meadow),
+    terrace: shape(waterfront.terraces), paving, walk, drive, block });
   waterfront.esplanade = walk([[-776, 706], [-782, 715], [-782, 728], [-759, 767], [-741, 790], [-717, 818],
     [-693, 842], [-662, 867], [-638, 886], [-600, 908], [-581, 901], [-559, 858],
     [-513, 882], [-535, 926], [-529, 943], [-473, 972], [-462, 969], [-435, 982],
@@ -214,10 +215,12 @@ export function watersideWaterfront(mass, lay) {
   const { stone, lawns, meadow, drives, walks, decks } = waterfront;
   lay(river, surface.water(), 'Elizabeth River');
   lay(fill(stone), surface.kerb(), 'Museum forecourt');
-  lay(fill(lawns), surface.park(), 'Town Point Park');
-  lay(fill(meadow), surface.lawn(), 'Festival lawn');
+  lay(fill(lawns), surface.riverTurf(), 'Town Point Park', 22);
+  lay(fill(meadow), surface.greenTurf(), 'Festival lawn', 32);
+  lay(fill(waterfront.terraces), surface.greenFlags(), 'Town Point pavilion aprons', 4.8);
   lay(bands(drives), surface.asphalt(), 'Waterfront drives');
   lay(bands(walks), surface.granbyPavers(), 'River walk', 1.92);
+  lay(bands(waterfront.parkPaths), surface.sidewalk(), 'Town Point garden walks', 1.8);
   lay(bands(decks), surface.sidewalk(), 'Quays and piers', 3.6);
   for (const { ring, top } of pavilions) mass.block(ring, { top, tone: t.masonry[4], roof: t.patina, edges: false });
   battleship(mass, ship);
