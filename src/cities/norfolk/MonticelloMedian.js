@@ -109,13 +109,16 @@ export function assemblyCourt({ pts, width }, { brick, walks, stalls }, kerbs, r
   const north = [[x, z - half], [-128.4, 199.28], [-121.5, 200.5],
     ...turn([-108, 200.5], [-101, 200.5], [-98.1, 201.48]),
     ...turn([-96.7, 202.31], [-93.43, 204.14], [-93.41, 200.41])];
-  const south = [[x, z + half], ...turn([-108, 205.45], [-102, 205.53], [-99.1, 206.68]),
-    ...turn([-97.26, 207.36], [-93.28, 207.52], [-93.26, 208.55])];
+  const south = [[x, z + half], ...turn([-108, 205.45], [-102, 205.53], [-97.3, 206.29]),
+    ...turn([-96.9, 206.36], [-93.31, 206.98], [-93.29, 208.55])];
   roadway.shape([...north, [-92.45, 200.41], pts[0], ...south.slice().reverse()]);
-  kerbs.ribbon(north.slice(3), 0.49, false);
-  kerbs.ribbon(south.slice(1), 0.49, false);
-  curb(north.slice(8, 14), kerbs, mass);
-  curb(south.slice(5, 10), kerbs, mass);
+  // Both returns follow the bank up to the scored walk. Drop the
+  // last units before the crossing, leaving a flat concrete throat.
+  for (const [bank, side] of [[north.slice(3), -1], [south.slice(1), 1]]) {
+    kerbs.ribbon(bank, 0.49, false);
+    const bend = bank.filter(([u]) => u < -95.4);
+    sidewalkCurb(mass, bend.map(([u, v]) => d => [u, v + side * d]), 0.3);
+  }
   walks.shape([[-95.16, 198.2], [-93.62, 198.2], [-93.57, 212], [-95.08, 212]]);
   // Seven short bays between the pedestrian return and the aisle.
   // Stop the raised curb at both ends of the brick apron.
@@ -125,7 +128,7 @@ export function assemblyCourt({ pts, width }, { brick, walks, stalls }, kerbs, r
   }
   const edge = [[-120.8, 195.97], [-101.13, 195.97], [-99.82, 196.19],
     [-98.94, 196.79], [-98.38, 197.72], [-98.23, 198.94]];
-  brick.shape([[-121.8, 194.28], ...edge, [-97.46, 200.78], [-95, 200.84], [-95, 194.28]]);
+  brick.shape([[-121.8, 194.28], ...edge, [-98.23, 201.55], [-95, 203.05], [-95, 194.28]]);
   kerbs.ribbon(edge, 0.44, false);
   sidewalkCurb(mass, edge.map(([u, v], i) => {
     const a = Math.max(0, i - 1) * Math.PI / 8;
@@ -133,7 +136,7 @@ export function assemblyCourt({ pts, width }, { brick, walks, stalls }, kerbs, r
   }), 0.3);
   // Wrap the apron behind the stepped warehouse. The two parking
   // aisles stay connected through the open service court.
-  brick.shape([[-117.96, 206.55], [-95.1, 206.54], [-95.12, 209.3], [-107.3, 209.3],
+  brick.shape([[-117.96, 204.95], [-95.1, 205.9], [-95.12, 209.3], [-107.3, 209.3],
     [-107.4, 226], [-117.5, 226.1], [-117.48, 233.77], [-140, 233.74], [-140, 227.46],
     [-130.13, 227.42], [-130.18, 219], [-121.37, 210]]);
   // Turn before the second setback. Do not round across the
@@ -145,12 +148,15 @@ export function assemblyCourt({ pts, width }, { brick, walks, stalls }, kerbs, r
     ...outer, ...exit, [-130.61, 229.6]]);
   curb([[-109.63, 209.31], ...outer], kerbs, mass);
   curb([...exit.slice(3), [-129.6, 229.6]], kerbs, mass);
-  walks.ribbon([[-95.8, 208.03], [-108.61, 208.03], [-108.61, 224.79],
+  walks.ribbon([[-94.9, 208.03], [-108.61, 208.03], [-108.61, 224.79],
     [-118.92, 224.79], [-118.92, 232.32], [-138.1, 232.32]], 1.46);
   // Keep the west turn at Freemason clear of both marked crossings.
-  curb([[-112.34, 270.63], [-98.13, 269.9]], kerbs, mass);
+  const returnEdge = [[-112.34, 270.63], [-98.13, 269.9]];
+  kerbs.ribbon(returnEdge, 0.49, false);
+  sidewalkCurb(mass, returnEdge.map(([x, z]) => d => [x, z - d]), 0.31);
   brick.shape([[-96.8, 262], [-92.81, 262], [-92.75, 269.86], [-97.42, 270.15]]);
-  walks.shape([[-95.06, 260.54], [-93.23, 260.54], [-93.1, 267.85], [-95.1, 268.89]]);
+  walks.shape([[-95.06, 260.54], [-93.23, 260.54], [-93.17, 267.71],
+    [-93.66, 268.83], [-94.79, 269.42], [-97.43, 269.64], [-97.43, 266.71], [-95.06, 266.71]]);
 }
 
 // The straight mapped centreline puts the edge of a full-width
@@ -240,6 +246,16 @@ function shopWalks(roads, { brick, walks, white, downtown, borders }, kerbs, roa
         borders.push({ stations: run, width: 0.29 });
         continue;
       }
+      if (start === 209) {
+        // The bank widens only slightly along the old store. Fit a
+        // continuous scored file between the wall and the granite,
+        // mitring it onto the mapped Freemason walk at the crossing.
+        sidewalkCurb(mass, run, 0.29);
+        const [corner, west] = plan.paths.find(p => p.id === 400685175).pts;
+        const turn = [-94, corner[1]];
+        panels(downtown, [[-94.26, 207.55], [-94.11, 222], turn, west], 1.54);
+        continue;
+      }
       if (start === 179) {
         // The brick walk at 425 runs from the storefront to the gutter.
         // Meet the concrete fans at both drives without a raised lip.
@@ -263,7 +279,7 @@ function shopWalks(roads, { brick, walks, white, downtown, borders }, kerbs, roa
       const t = i * Math.PI / 24;
       return [x + side * (radius - r * Math.cos(t)), z - radius + r * Math.sin(t)];
     });
-    kerbs.shape([corner, ...arc(radius - 0.45)]);
+    kerbs.shape([corner, ...arc(radius - (side === -1 ? 0.32 : 0.45))]);
     roadway.shape([corner, ...arc(radius)]);
     if (side === 1) {
       // Flush fan from the two crossing heads to the lantern entrance.

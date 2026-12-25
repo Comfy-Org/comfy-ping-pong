@@ -109,6 +109,8 @@ function mark(seg, junctions, white, yellow) {
         // The inner pair starts inside the open pocket so the lines
         // never cross or double back through the undivided stretch.
         const closed = hotelSetback(road.id, x, z) ||
+          // Break the southbound edge stripe across the station service apron.
+          (road.id === 794634701 && left < 0 && !dash && z > 199.3 && z < 208.55) ||
           // Stop the exchange approach stripes before the skew Bute crossing.
           (road.id === 1061019852 && z > 100.8 - (x + 305.5) * 0.445) ||
           (split * left < 0 && turnWidth(z) < 0.29) ||
