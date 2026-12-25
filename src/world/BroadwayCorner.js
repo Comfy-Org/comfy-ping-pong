@@ -105,8 +105,8 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   const sides=ring.map((p,i)=>wall(p,ring[(i+1)%ring.length]));
   const brick=broadwayBrick(solid,sides[0]);
   // Keep the arcade's warm brick separate from the Davis skyline.
-  brick.color.set('#fff1e3');
-  brick.emissive.set('#92796a');
+  brick.color.set('#e1e0e6');
+  brick.emissive.set('#626272');
   const blue=solid('#2b4556',.45),frame=solid('#242326'),lintel=solid('#c4b49d'),roof=solid('#776b62');
   const reveal=brick.clone();
   reveal.color.set('#7e7265');
@@ -118,9 +118,14 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   const glass=new CurtainWallGlazing([reflectionBox(opposite,10.8)],{waterLevel:-2.2});
 
   function lights(w,a,b,y,h,d,n,tint,blind,glow=0){
-    w.panel(frame,a,b,y,h,d);
+    // The view down Pier 7 spans over 300 m. Leave an actual opening
+    // behind the glass so its frame cannot bleed through at that range.
+    w.panel(frame,a,b,y,y+.08,d);
+    w.panel(frame,a,b,h-.08,h,d);
+    w.panel(frame,a,a+.07,y+.08,h-.08,d);
+    w.panel(frame,b-.07,b,y+.08,h-.08,d);
     glass.addPanel(w,[a+.07,b-.07],[y+.08,h-.08],{
-      depth:d+.04,columns:[0,n],rows:[0,1],filter:tint,
+      depth:d,columns:[0,n],rows:[0,1],filter:tint,
       // Vary the blind by bay in world space, including the small
       // oriel faces whose local coordinates all start at zero.
       blindDrop:blind ?? (y>8 && Math.sin(w.origin[0]+a*17+y*37)>.45 ? .92 : -1),
@@ -128,8 +133,20 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
     });
     for(let i=1;i<n;i++){
       const x=a+(b-a)*i/n;
-      w.box(frame,x-.035,x+.035,y,h,d+.03,d+.095);
+      w.box(frame,x-.035,x+.035,y,h,d-.025,d+.065);
     }
+  }
+
+  // Leave deep openings for the projecting gable windows and stair light.
+  // The returns still need solid cheeks when seen from along the street.
+  function piercedWall(w,a,b,lo,hi,back,front,l,r,rows){
+    w.box(brick,a,l,lo,hi,back,front);
+    w.box(brick,r,b,lo,hi,back,front);
+    for(const [sill,head] of rows){
+      w.box(brick,l,r,lo,sill,back,front);
+      lo=head;
+    }
+    w.box(brick,l,r,lo,hi,back,front);
   }
 
   // Extrude a segmental arch and its soffit above recessed glass.
@@ -197,6 +214,18 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
     }
   }
 
+  // Interleave panes and dividers instead of overlapping coplanar quads.
+  function roofLights(slope,l,r,mat){
+    const strip=(m,x,y)=>batch.quad(m,slope(x,0),slope(y,0),slope(y,1),slope(x,1));
+    const step=(r-l)/4;
+    strip(frame,l,l+.04);
+    for(let j=1;j<=4;j++){
+      const x=l+j*step;
+      strip(mat,x-step+.04,x-.04);
+      strip(frame,x-.04,j===4?r:x+.04);
+    }
+  }
+
   // From the Broadway crossing the top two floors read as a repeating
   // set of deep terraces, projecting oriels and tall pierced portals.
   // Keep the recessed wall behind the full height of the terrace glazing.
@@ -227,12 +256,7 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
         arch(w,l,r,12.44,1.49,14.52,-1.94,.66);
         w.box(shadow,l,r,10.42,11.34,-2.75,-1.94);
         const slope=(x,t)=>w.point(x,10.42+t*.95,-.87-t*1.1);
-        batch.quad(soffit,slope(l,0),slope(r,0),slope(r,1),slope(l,1));
-        for(let j=0;j<4;j++){
-          const x=l+j*(r-l)/4+.047,y=x+(r-l)/4-.094;
-          const pane=(u,t)=>w.point(u,10.44+t*.95,-.86-t*1.1);
-          batch.quad(metal,pane(x,0),pane(y,0),pane(y,1),pane(x,1));
-        }
+        roofLights(slope,l,r,metal);
         for(const x of [l,r]){
           batch.triangle(reveal,slope(x,0),slope(x,1),w.point(x,10.42,-1.97));
           w.box(brick,x-.045,x+.045,8,10.42,-2.76,-.91);
@@ -247,7 +271,7 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
       const end=i%3===1 ? 14.64 : 14.03;
       const portal=i%3===1;
       const setback=portal ? -2.43 : -.95;
-      w.box(brick,a,mid+.03,7.91,end,-2.8,setback);
+      piercedWall(w,a,mid+.03,7.91,end,-2.8,setback,a+.15,mid-.12,[[8.44,10.58],[11.54,13.68]]);
       w.box(brick,mid+.03,b,7.91,end,-2.8,-.95);
       // A continuous full-height bay with angled glass cheeks and a
       // pale underside, paired with the setback blue-framed windows.
@@ -265,17 +289,22 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
         const face=wall(edge[j-1],edge[j]);
         const width=face.length;
         face.panel(lintel,0,width,7.84,8.01);
+        // Fold the parapet around the angled cheeks of each projecting
+        // bay. The metal roof behind it sits below the masonry upstand.
+        face.box(brick,0,width,end,end+.28,-.16,0);
+        face.box(blue,0,width,end+.28,end+.36,-.18,.025);
         for(const [lo,hi] of [[8.01,8.72],[10.84,11.76],[13.76,end]])
           face.panel(brick,0,width,lo,hi);
         for(const y of [8.72,11.76])
           lights(face,0,width,y,y+(y===8.72?2.12:2),.008,j===2?2:1,[1.08,.80,.58]);
       }
       for(const y of [8.44,11.54]){
-        lights(w,a+.15,mid-.12,y,y+2.14,setback+.02,3,portal?[.35,.34,.28]:[.76,.78,.76]);
+        lights(w,a+.15,mid-.12,y,y+2.14,setback,3,portal?[.35,.34,.28]:[.76,.78,.76]);
         w.box(blue,a+.11,mid-.08,y-.34,y,setback-.03,portal?-.87:-.43);
       }
-      w.box(blue,a,b,end,end+.12,-2.83,-.86);
+      w.box(roof,a,b,end,end+.12,-2.83,-.86);
       if(portal){
+        w.box(shadow,a,b,14.24,end+.12,-9.7,-2.83);
         // The brick portal continues down between two bays. Set it
         // forward so the arch casts a shadow into the two-storey recess.
         const l=a+.08,r=mid+.03,d=.68;
@@ -308,9 +337,9 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   }
   function gable(w){
     for(const a of [.48,4.98]){
-      w.box(brick,a,a+2.23,8.33,10.85,0,.58);
+      piercedWall(w,a,a+2.23,8.33,10.85,0,.58,a+.12,a+2.11,[[8.93,10.78]]);
       w.box(lintel,a,a+2.23,8.24,8.34,0,.6);
-      lights(w,a+.12,a+2.11,8.93,10.78,.59,2,[1.35,1.35,1.24]);
+      lights(w,a+.12,a+2.11,8.93,10.78,.58,2,[1.35,1.35,1.24]);
       lights(w,a+.17,a+2.06,11.64,13.47,.07,2,[1.34,1.2,1.09]);
       batch.quad(roof,w.point(a,10.84,.64),w.point(a+2.23,10.84,.64),
         w.point(a+2.23,11.37,.02),w.point(a,11.37,.02));
@@ -339,16 +368,17 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   // street elevation. End at the back plane of the Broadway wing.
   function waterfrontReturn(w,end){
     for(const [a,b,eave,peak,d] of [[0,5.4,14.12,15.61,-1.38],[5.4,end,14.64,16.05,-1.04]]){
-      w.box(brick,a,b,7.91,eave,-9.6,d);
+      if(a===0)piercedWall(w,a,b,7.91,eave,-9.6,d,.87,3.46,[[11.72,13.65]]);
+      else w.box(brick,a,b,7.91,eave,-9.6,d);
       pitchedRoof(w,a,b,eave,peak,d,-9.6);
     }
     // A tall stair light separates the sloping glass bay from the
     // two-storey oriel. The chimney screens the joint at the terrace.
-    w.box(brick,4.02,6.33,7.92,15.02,-2.1,-.62);
-    lights(w,4.56,5.35,9.12,14.28,-.61,1,[1.32,1.38,1.17]);
+    piercedWall(w,4.02,6.33,7.92,15.02,-2.1,-.62,4.56,5.35,[[9.12,14.28]]);
+    lights(w,4.56,5.35,9.12,14.28,-.62,1,[1.32,1.38,1.17]);
     w.box(brick,end-.86,end,7.91,16.13,-3.93,-.47);
     w.box(blue,end-.91,end+.04,16.13,16.48,-3.96,-.43);
-    lights(w,.87,3.46,11.72,13.65,-1.37,2,[1.38,1.26,1.18]);
+    lights(w,.87,3.46,11.72,13.65,-1.38,2,[1.38,1.26,1.18]);
     for(const [a,b,top,back] of [[.61,3.69,10.72,-1.38],[6.65,end-1.16,13.69,-1.04]]){
       const front=.48;
       w.box(lintel,a,b,7.82,7.97,back,front);
@@ -364,13 +394,10 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
         }
       }
       const slope=(x,t)=>w.point(x,top+.79*t,front+.07+(back-front-.07)*t);
-      batch.quad(top>11?metal:lintel,slope(a,0),slope(b,0),slope(b,1),slope(a,1));
+
       for(const x of [a,b])
         batch.triangle(reveal,slope(x,0),slope(x,1),w.point(x,top,back));
-      for(let j=0;j<=4;j++){
-        const x=a+(b-a)*j/4;
-        batch.quad(frame,slope(x-.035,0),slope(x+.035,0),slope(x+.035,1),slope(x-.035,1));
-      }
+      roofLights(slope,a,b,top>11?metal:lintel);
     }
   }
 

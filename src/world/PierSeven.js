@@ -1,6 +1,7 @@
 // Pier 7 in local metres. © OpenStreetMap contributors, pier 23605169, path 91913156
 // and bench survey nodes. Railing, deck and fittings follow Mike Peel’s 2015 photographs.
 import * as THREE from 'three';
+import { promenadePaving } from './PromenadePaving.js';
 import { buildPier9Shed, pier9Ring } from './PierTransitSheds.js';
 import { uprightReflection } from './WaterfrontReflections.js';
 import { pierCoordinates, pierPoint as xy } from './PierOne.js';
@@ -298,7 +299,7 @@ export function pierSevenReflectors(){
   // Keep the distant water approximation at survey resolution.
   return surveyedDeck.map((a,i)=>[a,surveyedDeck[(i+1)%surveyedDeck.length]])
     .filter(([a,b])=>Math.min(a[1],b[1])>=19.76 && Math.hypot(b[0]-a[0],b[1]-a[1])>4)
-    .map(([a,b])=>uprightReflection(xy(a),xy(b),-.40,.08,'#5f4e42'));
+    .map(([a,b])=>uprightReflection(xy(a),xy(b),-.61,.08,'#433731'));
 }
 
 export function pierNineReflectors(){
@@ -349,21 +350,55 @@ function pierNine(batch,wall,solid){
   }
 }
 
+// The dynamic shadows stop well inland. Project the deck and its two
+// fishing platforms onto the existing water plane using the same daylight
+// direction as the deck furniture. Keep wave highlights visible through it.
+function shadeUnderPier(parent){
+  const canvas=document.createElement('canvas');
+  canvas.width=256;canvas.height=2048;
+  const ctx=canvas.getContext('2d');
+  // 36 by 264 m, centred on (-250,144) in pier coordinates.
+  ctx.setTransform(256/36,0,0,-2048/264,268*256/36,276*2048/264);
+  ctx.lineJoin='round';
+  function cast(height,opacity){
+    ctx.save();
+    ctx.translate(1.08*height,.28*height);
+    ctx.beginPath();
+    for(const p of deck)ctx.lineTo(...p);
+    ctx.closePath();
+    for(const width of [2.4,1.5,.7]){
+      ctx.lineWidth=width;ctx.globalAlpha=opacity*.17;ctx.stroke();
+    }
+    ctx.globalAlpha=opacity;ctx.fill();
+    ctx.restore();
+  }
+  cast(0,.28);
+  cast(2.28,.38);
+  const mat=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(canvas),
+    color:'#112836',transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetUnits:-1});
+  const shade=new THREE.Mesh(new THREE.PlaneGeometry(36,264),mat);
+  const [x,z]=xy([-250,144]);
+  shade.name='Pier 7 deck shadow';
+  shade.rotation.set(-Math.PI/2,-axisAngle,0,'YXZ');
+  shade.position.set(x,-2.2,z);
+  parent.add(shade);
+}
+
 // Rounded cap ends read below the timber fascia in the long view from the
 // south corner. In the widened fishing areas the transverse beams span the
 // full platform and gain interior piles rather than cantilevering its wings.
 function supportingFrame(batch,wall,solid,grain){
-  const wood=solid('#dac8b6'),concrete=solid('#cccac2');
+  const wood=solid('#ab9887'),concrete=solid('#b3b6b6');
   const frame=wall(xy([-250,20]),xy([-250,21]));
   wood.map=grain;
   wood.userData.wallTiling=true;
   wood.userData.wallBasis=[(frame.tx-frame.tz)*.38,(frame.tz+frame.tx)*.38];
-  wood.emissive.set('#4c3726');
+  wood.emissive.set('#281f19');
   const cast=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
   cast.wrapS=cast.wrapT=THREE.RepeatWrapping;cast.colorSpace=THREE.SRGBColorSpace;
   concrete.map=cast;
   concrete.userData.wallTiling=true;
-  concrete.emissive.set('#858277');
+  concrete.emissive.set('#50565e');
   concrete.emissiveMap=cast;
   // Tidal staining fades up the piles. Break up the wet line with the
   // aggregate texture; the sheltered beam ends above it stay pale.
@@ -373,8 +408,9 @@ function supportingFrame(batch,wall,solid,grain){
     shader.fragmentShader='varying float pileHeight;\n'+shader.fragmentShader.replace(
       '#include <map_fragment>',`#include <map_fragment>
         float weather=smoothstep(-2.15,-1.25,pileHeight+.65*(diffuseColor.r-.4));
-        float shadow=1.-.28*smoothstep(-.95,-.5,pileHeight);
-        vec3 tint=mix(vec3(.27,.33,.29),vec3(1.),weather)*shadow;
+        float shadow=1.-.67*smoothstep(-.97,-.57,pileHeight);
+        float neck=1.-.55*smoothstep(-1.5,-1.13,pileHeight)*(1.-step(-1.13,pileHeight));
+        vec3 tint=mix(vec3(.12,.18,.17),vec3(1.),weather)*shadow*neck;
         diffuseColor.rgb*=tint;
         totalEmissiveRadiance*=tint;`);
   };
@@ -394,10 +430,12 @@ function supportingFrame(batch,wall,solid,grain){
       w.box(concrete,u-.29,u+.29,-3.1,-1.02,-1.12,-.54);
     }
   }
-  const girders=[-252.85,-250.22,-247.55];
+  // Continuous stringers sit on the cap ledges. The outside pair
+  // follows the narrow span under the scalloped fascia.
+  const girders=[-253.34,-251.25,-249.17,-247.06];
   for(const u of girders){
     const w=wall(xy([u,20]),xy([u,271.83]));
-    w.box(wood,0,w.length,-.46,-.075,-.15,.15);
+    w.box(bearing,0,w.length,-.54,-.079,-.18,.18);
   }
   for(const v of [23,...stations,263.4,269.7]){
     const [left,right]=deckSpan(v),w=wall(xy([left,v]),xy([right,v]));
@@ -405,7 +443,7 @@ function supportingFrame(batch,wall,solid,grain){
     // the facing boards. Trim the span at splayed edges of the platforms.
     const [l0,r0]=deckSpan(v-.64),[l1,r1]=deckSpan(v+.64);
     const a=Math.max(left,l0,l1)-left+.035,b=Math.min(right,r0,r1)-left-.035;
-    function layer(mat,inset,lo,hi){
+    function layer(mat,inset,lo,hi,flare=0){
       const outline=[];
       for(const [end,sign] of [[b-inset,-1],[a+inset,1]]){
         for(let j=0;j<=8;j++){
@@ -413,17 +451,21 @@ function supportingFrame(batch,wall,solid,grain){
           outline.push([end+sign*.34*(1-Math.sin(angle)),sign*.61*Math.cos(angle)]);
         }
       }
-      const ring=outline.map(([x,d])=>{const [wx,,wz]=w.point(x,0,d);return [wx,wz]});
-      batch.floor(mat,ring,hi);batch.floor(mat,ring,lo);
+      // Taper the bearing down to the pile head. The cap above
+      // closes the top of the flared shoulder.
+      const top=outline.map(([x,d])=>w.point(x+(x<(a+b)/2?-flare:flare),hi,d));
+      const bottom=outline.map(([x,d])=>w.point(x,lo,d*(.61-flare)/.61));
+      batch.floor(mat,bottom.map(([x,,z])=>[x,z]),lo);
+      if(!flare)batch.floor(mat,top.map(([x,,z])=>[x,z]),hi);
       for(let i=0;i<outline.length;i++){
-        const [x,d]=outline[i],[xx,dd]=outline[(i+1)%outline.length];
-        batch.quad(mat,w.point(x,lo,d),w.point(xx,lo,dd),w.point(xx,hi,dd),w.point(x,hi,d));
+        const j=(i+1)%outline.length;
+        batch.quad(mat,bottom[i],bottom[j],top[j],top[i]);
       }
     }
     // From the outer fishing platform the broad timber ends project
     // over a pale cap and a shorter, narrower bearing. Keep all three
     // courses inside the original surveyed beam ends.
-    layer(concrete,.20,-1.13,-.97);
+    layer(concrete,.20,-1.13,-.97,.125);
     layer(concrete,.075,-.97,-.61);
     layer(shade,.094,-.61,-.54);
     layer(wood,0,-.54,-.079);
@@ -433,7 +475,7 @@ function supportingFrame(batch,wall,solid,grain){
       turned(batch,concrete,x,z,[[-3.1,.42],[-1.42,.42],[-1.19,.51],[-1.13,.51]],16);
     }
   }
-  return wood;
+  return {edgeTimber:wood,shade};
 }
 
 export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,buildings,project,instanceFixture){
@@ -518,15 +560,22 @@ export function buildPierSeven(batch,ground,wall,solid,parent,concrete,roads,bui
   // Stop the concrete at the actual curb crown on the skewed street.
   // Keep the surveyed walk seam overlapping Pier 5 for collision continuity.
   const paving=[[-233,-5.655],[-235,-5.65],[-263,-5.52],...apron.slice(2)];
-  ground.floor(concrete,paving.map(xy),.054);
+  const apronAxis=wall(xy(paving[2]),xy(paving[1]));
+  const {walk}=promenadePaving(concrete,apronAxis);
+  walk.color.set('#ede9e0');
+  ground.floor(walk,paving.map(xy),.054);
+  shadeUnderPier(parent);
   ground.floor(timber,deck.map(xy),.083);
-  const edgeTimber=supportingFrame(batch,wall,solid,seatGrain);
+  const {edgeTimber,shade}=supportingFrame(batch,wall,solid,seatGrain);
   batch.floor(edgeTimber,deck.map(xy),-.076);
   const panels=[],posts=[];
   for(const [a,b] of railEdges){
     const left=xy(a),right=xy(b),w=wall(left,right);
     w.box(edgeTimber,0,w.length,-.079,.081,-.14,0);
-    w.box(edgeTimber,0,w.length,-.46,-.080,-.27,-.07);
+    // Recess the lower plank below the projecting deck ends. The dark
+    // inner beam continues through the flared landings between pile caps.
+    w.box(edgeTimber,0,w.length,-.43,-.079,-.27,-.07);
+    w.box(shade,0,w.length,-.61,-.43,-.39,-.19);
     const n=Math.max(1,Math.round(w.length/1.8)),span=w.length/n,yaw=-Math.atan2(w.tz,w.tx);
     for(let j=0;j<n;j++){
       const pos=[left[0]+w.tx*span*j,left[1]+w.tz*span*j];
