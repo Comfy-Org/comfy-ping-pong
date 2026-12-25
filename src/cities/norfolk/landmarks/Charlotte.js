@@ -2,6 +2,8 @@ import { artsCentre } from './ArtsCentre.js';
 import { fireStation, stationGround, stationId } from './FireStation.js';
 import { academyGround } from './NorfolkAcademy.js';
 import { curb, sidewalkCurb } from '../PlazaApproach.js';
+import { building } from '../plan.js';
+import { charlotteEntries } from './PlazaTower.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, storefront, windowBay } from './StreetFront.js';
 
@@ -52,22 +54,28 @@ export function addCharlotte(mass, b, bricks, surfaces) {
 
 // Charlotte ends of the two service courts. Keep the entire sidewalk
 // at grade across each apron and raise the kerbs only beyond the walk.
-function serviceCourts({ brick, walks, grass, borders }, kerbs, asphalt, mass) {
+function serviceCourts({ brick, walks, grass, borders, landings }, kerbs, asphalt, mass) {
   // Two loading doors and the three-lane garage at 440. Keep the
   // flares tangent to Charlotte and cut them back at the shared pier.
-  const gutter = x => 120.7 + 0.009 * x;
-  for (const [left, right, west, east] of [[-11.96, -1.52, 2.74, 0.43], [-0.56, 9.89, 0.43, 2.74]]) {
-    // Fit the two edges of each flush stone return to concentric
-    // ellipses. Narrow the inside stones to fit the shared pier.
+  // Match the south carriageway at both crossovers. The granite
+  // follows the road grade into the tangent of each elliptical cut.
+  const gutter = x => 120.59 + (x + 11.89) * (x < -11.89 ? 0.5 / 59.42 : 0.16 / 17.38);
+  const drives = [[-11.96, -1.52, 2, 2.74, 0.43], [-0.56, 9.89, 3, 0.43, 2.74]];
+  for (const [left, right, bays, west, east] of drives) {
+    // Turn the flares into the through walk. Carry the
+    // narrowed cheeks straight across to the shared centre pier.
     const arc = (x, side, radius) => {
       const lip = x + side * radius;
       const width = radius < 1 ? 0.22 : 0.34;
+      const reach = radius < 1 ? 0.82 : 1.68;
       const steps = Array.from({ length: 9 }, (_, i) => {
         const a = Math.PI * i / 16;
-        return d => [lip - side * (radius - d) * Math.sin(a),
-          gutter(lip) + 2.65 - (2.65 - d) * Math.cos(a)];
+        return d => {
+          const u = lip - side * (radius - d) * Math.sin(a);
+          return [u, gutter(u) + reach - (reach - d) * Math.cos(a)];
+        };
       });
-      steps.push(d => [x + side * d, 125]);
+      steps.push(d => [x + side * d, 123.52], d => [x + side * d, 125]);
       kerbs.ribbon(steps.map(at => at(width / 2)), width + 0.09, false);
       for (let i = 1; i < steps.length; i++) {
         const a = steps[i - 1], b = steps[i];
@@ -79,7 +87,23 @@ function serviceCourts({ brick, walks, grass, borders }, kerbs, asphalt, mass) {
       }
       return steps.map(at => at(0));
     };
-    asphalt.shape([...arc(left, -1, west).reverse(), ...arc(right, 1, east)]);
+    const a = arc(left, -1, west), b = arc(right, 1, east);
+    // Extend into the road surface, closing the wedges where the
+    // carriageway changes heading at the two median openings.
+    asphalt.shape([...a.slice().reverse(), [a[0][0], 120], [b[0][0], 120], ...b]);
+
+    // The through walk passes over both drives. Join its back edge
+    // to the garage with one flush sill for each opening.
+    const width = (right - left) / bays;
+    for (let j = 0; j < bays; j++) {
+      const x = left + (j + 0.5) * width;
+      const back = u => 123.44 + (u + 14.7) * 0.16 / 24.8;
+      const length = 124.96 - back(x);
+      landings.push({ width, length, at(t, d) {
+        const start = back(x + d);
+        return [x + d, start + (124.96 - start) * t / length];
+      } });
+    }
   }
   // Connect the eastern flare to the pavilion walk. Both ends stay
   // level where pedestrians cross the drive.
@@ -92,7 +116,17 @@ function serviceCourts({ brick, walks, grass, borders }, kerbs, asphalt, mass) {
   // Continue the stone across the narrow point of the island. The
   // mapped through walk crosses both drives above the flush returns.
   kerbs.ribbon([[-1.04, 120.72], [-1.04, 125]], 0.93, false);
-  walks.ribbon([[-41, 122.32], [-41, 125.12]], 8.31, false);
+  // Span the strip between the back of the through walk and the
+  // recessed shop doors. The central pair share one straight seam.
+  const back = x => 123.38 - 0.003 * (x + 21.37);
+  for (const [[l, z], [r, v]] of charlotteEntries(building(833942976).ring)) {
+    const width = r - l, length = z - back(l);
+    landings.push({ width, length, at(t, d) {
+      const f = d / width + 0.5, x = l + width * f;
+      const start = back(x);
+      return [x, start + (z + (v - z) * f - start) * t / length];
+    } });
+  }
 
   // A service lane runs from West Charlotte between the podium and
   // the backs of the shops. Join the existing east-west service aisle.
