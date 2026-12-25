@@ -57,7 +57,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
   // The drum is glazed in pairs. Return the deep jambs to the
   // bearing above, with the metal cover centred over each door post.
   const recess = 0.41;
-  const transom = GALLERY + 0.555 * (height - GALLERY);
+  const transom = GALLERY + 0.65 * (height - GALLERY);
   const profile = (parts, section) => {
     const outline = section.map(([depth, y]) => new THREE.Vector2(radius - depth, y));
     parts.add(new THREE.LatheGeometry(outline, bays * PANES), cx, 0, cz);
@@ -68,10 +68,10 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     [-0.45, height - 0.13], [-0.22, height], [1.04, height]]);
   // Keep the high rail in the glazing pocket. The projecting
   // covers of the vertical mullions run unbroken past the joint.
-  profile(fins, [[0.56, transom - 0.043], [0.305, transom - 0.043],
-    [0.305, transom + 0.043], [0.56, transom + 0.043]]);
-  profile(frames, [[0.304, transom + 0.011], [0.291, transom + 0.038],
-    [0.4, transom + 0.052]]);
+  profile(fins, [[0.56, transom - 0.1], [0.23, transom - 0.1],
+    [0.23, transom + 0.063], [0.56, transom + 0.063]]);
+  profile(metal, [[0.24, transom - 0.06], [0.18, transom - 0.043],
+    [0.18, transom + 0.055], [0.41, transom + 0.08]]);
 
   // Fold the gallery edge back to the pane on both storeys. The
   // recessed spandrel runs between separate projecting cover plates.
@@ -147,7 +147,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
       const [x, , z] = at(a, 0, 0);
       fins.add((primary ? major : minor).clone(), x, 0, z, Math.PI / 2 - a);
       if (primary) {
-        box(frames, a, -0.365, GALLERY - 0.62, 0.073, bladeHead - (GALLERY - 0.62), 0.024);
+        box(metal, a, -0.365, GALLERY - 0.62, 0.085, bladeHead - (GALLERY - 0.62), 0.024);
         box(metal, a, -0.384, GALLERY - 0.61, 0.063, 0.66, 0.02);
       } else {
         box(frames, a, 0.018, GALLERY, 0.042, bladeHead - GALLERY, 0.017);

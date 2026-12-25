@@ -99,7 +99,7 @@ export function arenaHalfWidth(road, z) {
 const westDrive = 1018874673;
 export const scopeDrives = new Set([westDrive, 1018874672]);
 
-export function podiumDrive(road, { brick, walks, landings }, kerbs, asphalt, mass) {
+export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, asphalt, mass) {
   const points = road.id === westDrive ? road.pts.slice().reverse() : road.pts;
   const [x, z] = points.at(-2), [u, v] = points.at(-1);
   const length = Math.hypot(u - x, v - z), half = road.width / 2;
@@ -122,13 +122,18 @@ export function podiumDrive(road, { brick, walks, landings }, kerbs, asphalt, ma
   // Ease both gutters towards the unloading apron, leaving a
   // continuous brick margin along the wall and the through walk.
   const stations = [...Array.from({ length: 11 }, (_, i) => i),
+    ...Array.from({ length: 11 }, (_, i) => 10 + (nose - 20) * (i + 1) / 12),
     ...Array.from({ length: 9 }, (_, i) => nose - 10 + 1.25 * i), end];
   const edge = (t, side, lip = 0) => {
     const f = Math.min(t / 10, 1);
     const flare = side > 0 ? 1.56 * Math.max(0, 1 - t / start) ** 2 : 0;
     const u = Math.min(1, Math.max(0, 1 - (nose - t) / 10));
     const taper = taperWidth * u * u * (3 - 2 * u);
-    return at(t, shift * f * f * (3 - 2 * f) + side * (half + lip - taper) + flare);
+    // Widen the lay-by against the podium, holding both tangents
+    // at the crossing and the final approach to the oval apron.
+    const bay = t > 10 && t < nose - 10 ? Math.sin(Math.PI * (t - 10) / (nose - 20)) ** 2 : 0;
+    return at(t, shift * f * f * (3 - 2 * f) + side * (half + lip - taper) + flare +
+      (side > 0 ? 0.4 : 0.12) * bay);
   };
   // Taper the asphalt inside the kerbs, exposing the concrete
   // drainage channel as the drive leaves the sidewalk crossing.
@@ -152,11 +157,19 @@ export function podiumDrive(road, { brick, walks, landings }, kerbs, asphalt, ma
     // landing extends to the outer walk across a field of red brick.
     brick.shape([[-95.18, -94.8], [-88.3, -99.1], [-75.09, -96.46], [-74.52, -85.02],
       [-83.77, -85.4], [-83.7, -82.38], [-94.98, -84.3]]);
-    walks.shape([[-92.72, -93.68], [-88.79, -93.9], [-88.16, -90.29], [-74.65, -88.88],
-      [-74.58, -85.38], [-88.98, -86.5], [-92.79, -88.35]]);
+    const outer = [[-88.16, -90.29], [-74.65, -88.88]];
+    const inner = [[-88.98, -86.5], [-74.58, -85.38]];
+    walks.shape([[-92.72, -93.68], [-88.79, -93.9], ...outer, inner[1], inner[0], [-92.79, -88.35]]);
     walks.shape([[-90.62, -87.41], [-87.37, -87.79], [-83.76, -86.62],
       [-83.78, -79.62], [-88.83, -79.93], [-91.72, -79.66]]);
     walks.ribbon([[-80.36, -95.22], [-80.09, -87.47]], 0.38, false);
+    // Fit the two files of flags to the splay between the through
+    // walk and the stair. The cross band lands against the first riser.
+    landings.push({ length: 14, width: 3.5, at(t, d) {
+      const along = ([a, b], i) => a[i] + (b[i] - a[i]) * t / 14;
+      const v = 0.5 - d / 3.5;
+      return [0, 1].map(i => (1 - v) * along(outer, i) + v * along(inner, i));
+    } });
   }
 
   // Follow the same easing as the last asphalt section. Both shoulders
@@ -166,12 +179,15 @@ export function podiumDrive(road, { brick, walks, landings }, kerbs, asphalt, ma
     const spread = (taperWidth + 0.29) * t * t * (3 - 2 * t);
     return lip => at(end + 4.42 * t, shift + side * (half - taperWidth + spread + lip));
   });
-  const apron = inset => {
-    const r = half + 0.29 - inset;
-    const bend = Array.from({ length: 17 }, (_, i) => {
-      const a = i * Math.PI / 16;
+  const tip = Array.from({ length: 17 }, (_, i) => {
+    const a = i * Math.PI / 16;
+    return d => {
+      const r = half + 0.29 + d;
       return at(length - 0.68 + r * Math.sin(a), shift + r * Math.cos(a));
-    });
+    };
+  });
+  const apron = inset => {
+    const bend = tip.map(p => p(-inset));
     const side = dir => shoulder(dir).map(p => p(-inset));
     // The paved field meets the outside of the gutter. Bring the
     // shoulders in only after clearing the full width of the nose.
@@ -186,9 +202,14 @@ export function podiumDrive(road, { brick, walks, landings }, kerbs, asphalt, ma
     const reach = side > 0 ? start : 10;
     const line = stations.filter(t => t >= reach).map(t => d => edge(t, side, d));
     line.push(...shoulder(side).slice(1));
-    line.push(d => at(length - 1.12, shift + side * (half + 0.29 + d)));
-    kerbs.ribbon(line.map(p => p(0.16)), 0.52, false);
+    const turn = side > 0 ? tip.slice(0, 9) : tip.slice(8).reverse();
+    line.push(turn[0]);
     sidewalkCurb(mass, line, 0.32);
+    // Only the flush gutter and border turn the corner. Leave the
+    // end of the landing open across the full pedestrian desire line.
+    line.push(...turn.slice(1));
+    kerbs.ribbon(line.map(p => p(0.16)), 0.52, false);
+    borders.push({ stations: line, width: 0.32 });
   }
   // Centre a jointed flag path on each loading lane. Stop it at
   // the round return to leave the brick through-walk uninterrupted.

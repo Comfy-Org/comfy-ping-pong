@@ -35,7 +35,11 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
       0.38 + 0.62 * THREE.MathUtils.smoothstep(profile[row].x - opening, 0.51, 1.96),
       0.62 + 0.38 * THREE.MathUtils.smoothstep(distance[row], 0, 1.34),
     ) : 1;
-    tint.setXYZ(i, light, light, light);
+    // The paler perimeter coating follows the roll of the shell.
+    // Measure its width along the slope, independent of cap radius.
+    const band = opening ? 1 - THREE.MathUtils.smoothstep(distance[row], 4.55, 5.1) : 0;
+    tint.setXYZ(i, light * (1.09 + 0.56 * band), light * (1.1 + 0.69 * band),
+      light * (1.1 + 0.86 * band));
     if (opening) uv.setY(i, distance[row] / distance.at(-1));
     else {
       // Only a small patch of the coating fits on the raised vent lid.
@@ -53,7 +57,7 @@ export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   // Turn the continuous skin down into the recessed perimeter gutter.
   // The spring line sits outboard of the forks. Round the last
   // strip of coating into the narrow gutter behind the coping.
-  const dome = cap(radius, radius * RISE_PER_RADIUS, rim + 0.09, VENT, 56, 288, [
+  const dome = cap(radius, radius * RISE_PER_RADIUS, rim + 0.09, VENT, 60, 288, [
     [radius + 0.74, rim - 0.18], [radius + 0.53, rim - 0.16],
     [radius + 0.31, rim - 0.105], [radius + 0.13, rim - 0.002],
   ]);
@@ -74,7 +78,7 @@ export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   }
   collar(trim, [[-0.07, 0.49], [0.71, 0.41], [0.91, 0.47], [0.91, 0.53]]);
   collar(edges, [[0.85, 0.47], [0.98, 0.49], [0.98, 0.55], [0.88, 0.58]]);
-  const lid = cap(VENT, 0.28, curb + 0.76, 0, 12, 96, [
+  const lid = cap(VENT, 0.19, curb + 0.76, 0, 12, 96, [
     [VENT + 0.96, curb + 0.54], [VENT + 0.88, curb + 0.61],
     [VENT + 0.64, curb + 0.69], [VENT + 0.32, curb + 0.74],
   ]);

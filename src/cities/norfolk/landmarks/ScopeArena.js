@@ -10,9 +10,9 @@ import { buildGallery } from './ArenaGallery.js';
 const BUTTRESSES = 24;
 // Adapt the section in Segal & Adriaenssens (2013), fig. 13, to
 // the mapped gallery radius and the existing plaza datum.
-const RIM_Y = 14.42;
+const RIM_Y = 14.94;
 const FOOT_R = 67;
-const SOFFIT = 12.91;
+const SOFFIT = 13.52;
 
 /** The middle of a ring of points, and how far out they are. */
 function circle(ring) {
@@ -83,8 +83,8 @@ export function buildScopeArena(footprint, shadows) {
   group.name = 'Scope Arena';
   // The glass follows the mapped drum. The bearing line is just
   // outside it and the folded lip projects beyond the head of each V.
-  const seatR = R + 1.46;
-  const springR = R + 1.04;
+  const seatR = R + 1.64;
+  const springR = R + 1.52;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
@@ -103,14 +103,14 @@ export function buildScopeArena(footprint, shadows) {
   // The concrete flares out beyond the fork heads. Keep the backing
   // inside the panel profile so it only shows in the radial joints.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
-  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.55, SOFFIT + 0.04],
-    [R + 2.08, SOFFIT + 0.25], [R + 2.08, SOFFIT + 0.42], [R + 2.77, RIM_Y]]);
-  sweep(edges, [[R + 2.93, RIM_Y], [R + 3.28, RIM_Y + 0.02],
-    [R + 3.28, RIM_Y + 0.074], [R + 2.9, RIM_Y + 0.074], [R + 2.85, RIM_Y]]);
-  // Carry the inner face of the lip into the shadowed gutter, then
-  // under the last roll of the shell. Nothing bridges the channel.
-  sweep(trim, [[R + 2.94, RIM_Y + 0.05], [R + 2.64, RIM_Y - 0.27],
-    [springR + 0.64, RIM_Y - 0.27], [springR + 0.48, RIM_Y - 0.11]]);
+  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.93, SOFFIT + 0.04],
+    [R + 2.51, SOFFIT + 0.27], [R + 3.18, RIM_Y - 0.08]]);
+  sweep(edges, [[R + 3.41, RIM_Y], [R + 3.72, RIM_Y + 0.015],
+    [R + 3.72, RIM_Y + 0.07], [R + 3.37, RIM_Y + 0.07], [R + 3.32, RIM_Y]]);
+  // The inside of the folded edge drains back towards the shell.
+  // Recess the channel below the toe of the dome coating.
+  sweep(trim, [[R + 3.38, RIM_Y + 0.05], [R + 3.08, RIM_Y - 0.29],
+    [springR + 0.62, RIM_Y - 0.29], [springR + 0.49, RIM_Y - 0.1]]);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
@@ -148,8 +148,8 @@ export function buildScopeArena(footprint, shadows) {
       solid.add(panel.clone(), cx, 0, cz, turn + side * step / 4);
     }
     // One low fitting over each fork on the upturned lip.
-    trim.box(0.095, 0.18, 0.13, ...around(R + 3.07, axis, RIM_Y + 0.07), turn);
-    trim.add(lamp.clone(), ...around(R + 3.16, axis, RIM_Y + 0.3), turn);
+    trim.box(0.095, 0.18, 0.13, ...around(R + 3.51, axis, RIM_Y + 0.07), turn);
+    trim.add(lamp.clone(), ...around(R + 3.6, axis, RIM_Y + 0.3), turn);
     const rx = 1.48 * Math.abs(Math.cos(turn)) + 2.62 * Math.abs(Math.sin(turn));
     const rz = 1.48 * Math.abs(Math.sin(turn)) + 2.62 * Math.abs(Math.cos(turn));
     colliders.push({ minX: bx - rx, maxX: bx + rx, minZ: bz - rz, maxZ: bz + rz, name: 'wall' });
