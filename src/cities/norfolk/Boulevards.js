@@ -248,7 +248,11 @@ function brambletonWalks(avenue, roads, paved, trees) {
   });
   const corners = segments(returns).map(({ at, length, road, u, v }) =>
     ({ at, length, half: road.width / 2, turn: Math.atan2(-v, u) }));
-  return { runs, corners, wells, narrow, flush };
+  // Reserve a metre for the radial brick course plus the edge of
+  // the adjoining flags. Keep the narrower wells in their fitted seats.
+  const wellBorders = wells.filter(([x, z]) =>
+    !paths.some(p => near(p, x, z, 1.2)) && !roads.some(r => near(r, x, z, 1.2)));
+  return { runs, corners, wells, narrow, flush, wellBorders };
 }
 
 // Through walks on both sides of Granby and Boush. Order each chain

@@ -680,6 +680,9 @@ export const galleryShrubs = () => standard({ map: canopy ??= leafSprays(520), r
 // More sky between the leaves on Brambleton's overlapping branch tips.
 export const avenueLeaf = () => foliage(streetLeaves ??= leafSprays(305));
 
+// Folded leaves on the street trees are visible from both sides.
+export const avenueLeafTips = () => standard({ vertexColors: true, roughness: 1, side: THREE.DoubleSide }, 'instanced');
+
 // Slate enamel, warm brass collars and opal diffusers on the waterfront lanterns.
 export const lampIron = () => standard({ color: '#384653', roughness: 0.46, metalness: 0.18 }, 'instanced');
 export const lampBrass = () => standard({ color: '#ceb993', roughness: 0.36, metalness: 0.24 }, 'instanced');

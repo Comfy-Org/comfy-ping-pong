@@ -682,6 +682,31 @@ function inlet() {
 const fullRadius = 0.73, narrowRadius = 0.39, flushRadius = 0.48;
 const ironRadius = fullRadius - 0.105;
 
+// A radial brick course between the cast stone and the turf on broad
+// verges. The eight lighter keys follow the guard feet. The outer
+// bevel meets the grass and the joint bed sits below the headers.
+const borderRadius = 0.99;
+function wellBorder() {
+  const parts = [[new THREE.RingGeometry(fullRadius - 0.009, borderRadius - 0.012, 48)
+    .rotateX(-Math.PI / 2).translate(0, 0.003, 0), FRONTAGE.bronze]];
+  const pitch = Math.PI / 24;
+  const profile = [[fullRadius + 0.003, 0.004], [fullRadius + 0.018, 0.014],
+    [borderRadius - 0.021, 0.014], [borderRadius, 0]];
+  for (let i = 0; i < 48; i++) {
+    const header = new THREE.PlaneGeometry(1, 1, 1, 3);
+    const p = header.attributes.position;
+    for (const [j, [r, height]] of profile.entries()) {
+      const a = pitch / 2 - 0.004 / r;
+      p.setXYZ(j * 2, -r * Math.sin(a), height, r * Math.cos(a));
+      p.setXYZ(j * 2 + 1, r * Math.sin(a), height, r * Math.cos(a));
+    }
+    header.computeVertexNormals();
+    const tone = i % 6 === 0 ? FRONTAGE.precast : FRONTAGE.masonry[[0, 1, 0, 2, 1][i % 5]];
+    parts.push([header.rotateY(i * pitch), tone]);
+  }
+  return casting(parts);
+}
+
 function guard(radius, upright = true) {
   const parts = [];
   const collar = (profile, color, segments = 16) => {
@@ -792,6 +817,12 @@ function guard(radius, upright = true) {
     parts.push([new THREE.CylinderGeometry(0.028, 0.055, 0.16, 4, 1, true)
       .rotateY(Math.PI / 4).translate(0, 0.132, 0.271).rotateY(angle), windows[1]]);
     parts.push([stave.rotateY(angle), slate]);
+    // Tapered sockets fasten the upper hoop to each stave. Leave
+    // the clear opening above the arch and bury the rivet shanks.
+    parts.push([new THREE.CylinderGeometry(0.046, 0.026, 0.085, 4, 1, true)
+      .rotateY(Math.PI / 4).translate(0, 0.933, 0.284).rotateY(angle), windows[1]]);
+    parts.push([new THREE.CylinderGeometry(0.016, 0.023, 0.019, 6)
+      .rotateX(Math.PI / 2).translate(0, 0.938, 0.309).rotateY(angle), brass]);
     parts.push([bow.clone().rotateY(angle + Math.PI / 8), windows[2]]);
     parts.push([arch.clone().rotateY(angle + Math.PI / 8), windows[2]]);
     parts.push([new THREE.OctahedronGeometry(0.041).scale(1, 1.88, 0.74)
@@ -898,7 +929,7 @@ function accessCover() {
   return casting(parts);
 }
 
-export function buildSidewalkDetails({ runs, wells, narrow, flush, plates }, crossings, shadows, boulevard, granby) {
+export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, plates }, crossings, shadows, boulevard, granby) {
   const group = new THREE.Group();
   group.name = 'Downtown sidewalk fittings';
   group.position.y = STREET;
@@ -969,6 +1000,14 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, plates }, cro
     const d = i % 4 ? r : r + toe;
     return [Math.cos(i * Math.PI / 16) * d, Math.sin(i * Math.PI / 16) * d];
   });
+  // Let the brick meet the stone in a narrow shadow, fading out
+  // over the header faces. Keep the centre of the grate clear.
+  const joint = [[feet(fullRadius - 0.017, 0), 0], [feet(fullRadius, 0), 0.52],
+    [feet(fullRadius + 0.066, 0), 0]];
+  for (const [x, z, turn] of wellBorders) {
+    shadows.disc(x, STREET, z, borderRadius - 0.014, 0.112, 0.48, 48, 0.002);
+    shadows.patch(x, STREET, z, turn, joint, 0.015);
+  }
   const reveal = [[feet(ironRadius - 0.023, 0), 0], [feet(ironRadius, 0), 0.62],
     [feet(ironRadius + 0.053, 0), 0]];
   for (const [sites, radius] of [[wells, fullRadius], [narrow, narrowRadius], [flush, flushRadius]]) {
@@ -997,6 +1036,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, plates }, cro
     [valves, valveCover(), walkMetal(), 'Avenue valve covers'],
     [covers, accessCover(), walkMetal(), 'Downtown access covers'],
     [drains, inlet(), walkMetal(), 'Gutter grates'],
+    [wellBorders, wellBorder(), walkMetal(), 'Brambleton radial brick tree borders'],
     [wells, guard(fullRadius), walkMetal(), 'Tree grates and guards'],
     [narrow, guard(narrowRadius), walkMetal(), 'Compact tree guards'],
     [flush, guard(flushRadius, false), walkMetal(), 'Brambleton open tree grates'],
