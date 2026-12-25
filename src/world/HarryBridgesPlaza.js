@@ -135,7 +135,7 @@ function stoneTile(){
   function block(col,row,wide,span,dark){
     // The pale slabs have coarse salt-and-pepper inclusions. The
     // darker courses read smoother, with a little blue in the grain.
-    const tone=(dark?122:190)+(dark?12:16)*(random()-.5);
+    const tone=(dark?119:194)+(dark?14:18)*(random()-.5);
     const tilt=(random()-.5)*10,phase=random()*Math.PI*2;
     const crown=208+random()*18;
     for(let v=0;v<span*unit;v++){
@@ -149,13 +149,13 @@ function stoneTile(){
         const bevel=dx===1||dy===1;
         const fleck=random();
         const speck=dark ? (fleck<.035?-25:fleck>.98?18:0) : (fleck<.065?-58:fleck>.97?32:0);
-        const grit=(random()+random()-1)*(dark?12:27)+speck;
+        const grit=(random()+random()-1)*(dark?15:33)+speck;
         // Each edge texel covers half mortar and half eased stone.
-        const light=joint ? tone*.73+((u===0||v===0)?6:-6) : tone+wash+(u===1||v===1?9:bevel?-5:0);
+        const light=joint ? tone*.79+((u===0||v===0)?6:-6) : tone+wash+(u===1||v===1?9:bevel?-5:0);
         const value=light+grit;
-        color[i*4]=value+(dark?-3:3);
+        color[i*4]=value+(dark?-5:3);
         color[i*4+1]=value;
-        color[i*4+2]=value+(dark?3:-4);
+        color[i*4+2]=value+(dark?6:-4);
         color[i*4+3]=255;
         relief[i]=joint?65:bevel?192:crown+grit*.32;
       }
@@ -196,13 +196,24 @@ function crossingStones(batch,mat,ring){
   const pitch=period/32, depth=rowPitch/8, half=24*pitch, reach=4*rowPitch;
   const point=(u,v,h)=>[origin[0]+cs*u-sn*v,h,origin[1]+sn*u+cs*v];
   const throat=clip(clip(ring,-half,1),half,-1);
+  // Carry the two centre courses towards both lights. End on full
+  // bands beside the octagons, leaving the same continuous foot plane.
+  const run=72*pitch;
+  function seam(a,b){
+    batch.quad(mat,point(...a,.046),point(...b,.046),point(...b,.05),point(...a,.05));
+  }
   for(const side of [-1,1]){
-    batch.floor(mat,clip(ring,side*half,side),.05);
+    const walk=clip(clip(ring,side*half,side),side*run,-side);
+    batch.floor(mat,clip(ring,side*run,side),.05);
     batch.floor(mat,clip(throat,side*reach-rowOffset,side,across),.05);
-    // Close the exposed half of each joint against the flat perimeter.
-    const edge=(u,v,h)=>point(u*half,v*reach-rowOffset,h);
-    batch.quad(mat,edge(side,-1,.046),edge(side,1,.046),edge(side,1,.05),edge(side,-1,.05));
-    batch.quad(mat,edge(-1,side,.046),edge(1,side,.046),edge(1,side,.05),edge(-1,side,.05));
+    seam([side*run,-rowPitch-rowOffset],[side*run,rowPitch-rowOffset]);
+    seam([-half,side*reach-rowOffset],[half,side*reach-rowOffset]);
+    for(const sign of [-1,1]){
+      const v=sign*rowPitch-rowOffset;
+      batch.floor(mat,clip(walk,v,sign,across),.05);
+      seam([side*half,v],[side*run,v]);
+      seam([side*half,v],[side*half,sign*reach-rowOffset]);
+    }
   }
   function stone(col,row,wide,span){
     const a=(col-8)*pitch,b=a+wide*pitch,c=row*depth-rowOffset,d=c+span*depth;
@@ -214,7 +225,10 @@ function crossingStones(batch,mat,ring){
       batch.quad(mat,joint[i],joint[j],top[j],top[i]);
     }
   }
-  for(let row=-4;row<4;row++)for(let band=-1;band<=1;band++)stoneBand(band,row,stone);
+  for(let row=-4;row<4;row++){
+    const bands=row===-1 || row===0 ? 4 : 1;
+    for(let band=-bands;band<=bands;band++)stoneBand(band,row,stone);
+  }
 }
 
 function plazaPavement(batch,ground,solid,mask,benchMask){
@@ -336,10 +350,10 @@ function pavingShade(){
   // using the same local sun direction as the bench feet. Keep this
   // in the red channel so the treads don't shadow themselves.
   ctx.globalCompositeOperation='lighten';
-  const cast=(ring,h)=>{
+  const cast=(ring,h,tone='#ab0000')=>{
     const du=-.52*h,dv=-.66*h;
     path(ring.map(([x,z])=>[x+cs*du-sn*dv,z+sn*du+cs*dv]));
-    ctx.fillStyle='#ab0000';ctx.fill();
+    ctx.fillStyle=tone;ctx.fill();
   };
   for(const ring of towers)cast(ring,.155);
   for(const ring of platforms){
@@ -371,13 +385,23 @@ function pavingShade(){
   for(const ring of towers){
     const [x,z]=center(ring);
     for(const r of [.953,.906,.859,.266]){
-      path(scaled(ring,x,z,r));
+      const rim=scaled(ring,x,z,r);
+      // Project each lip only onto the stone below it. Clipping the
+      // inside also keeps the bevel at the front of the upper slab lit.
+      ctx.save();
+      path(rim);
+      ctx.rect(0,0,canvas.width,canvas.height);
+      ctx.clip('evenodd');
+      const height=r===.266 ? .50 : .155;
+      cast(rim,height,'#00008a');
+      path(rim);
       const spread=r===.266?2.8:1;
       for(const [width,blue] of [[.34,25],[.23,57],[.15,99],[.09,155],[.05,211]]){
         ctx.lineWidth=width*scale*spread;
         ctx.strokeStyle=`rgb(0,0,${blue})`;
         ctx.stroke();
       }
+      ctx.restore();
     }
     // Project the granite shaft, pin and square cap towards the tracks.
     const u=station([x,z]),v=across([x,z]);
@@ -538,31 +562,60 @@ function tier(batch,material,lower,upper,y0,y1) {
   batch.floor(material,upper,y1);
 }
 
-// Granite compass inlays on the two raised landings in the aerial. Split
-// each ray down the middle so the polished and honed halves alternate.
-function compass(batch,wall,ring,x,z,m) {
-  // Narrow cuts would be collapsed by the floor polygon simplifier.
-  const joint=(a,b,y,half)=>{
-    const w=wall(a,b);
-    batch.quad(m.joint,w.point(0,y,-half),w.point(w.length,y,-half),
-      w.point(w.length,y,half),w.point(0,y,half));
-  };
-  const inner=scaled(ring,x,z,.40), outer=scaled(ring,x,z,.77);
-  const foot=scaled(ring,x,z,.266),edge=scaled(ring,x,z,.859);
-  const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
-  for(let i=0;i<8;i++) {
+// A cut stone on the octagonal landings. Intersect the inset edges so
+// even the pointed ends of the compass have a constant-width bevel.
+// Adjacent sides meet at the bottom of the joint, 3 mm below foot grade.
+function towerStone(batch,material,edge,outline,y,nosing){
+  const n=outline.length;
+  const corners=outline.map(([x,z])=>new THREE.Vector2(x,z));
+  if(THREE.ShapeUtils.area(corners)<0)corners.reverse();
+  const normals=corners.map((p,i)=>{
+    const v=corners[(i+1)%n].clone().sub(p).normalize();
+    return new THREE.Vector2(-v.y,v.x);
+  });
+  const top=corners.map((p,i)=>{
+    const a=normals[(i+n-1)%n],b=normals[i];
+    const inset=.009/(1+a.dot(b));
+    // The leading edge of each tread is honed wider. Slide its two
+    // corners along the end joints so the outer mitres still meet.
+    const v=p.clone().addScaledVector(a,inset).addScaledVector(b,inset);
+    if(nosing && i<2){
+      const along=i===0 ? a : b;
+      const dir=new THREE.Vector2(along.y,-along.x);
+      v.addScaledVector(dir,.029/dir.dot(normals[0]));
+    }
+    return [v.x,y,v.y];
+  });
+  const bed=corners.map(p=>[p.x,y-.003,p.y]);
+  for(let i=0;i<n;i++){
+    const j=(i+1)%n;
+    batch.quad(i===0 && nosing ? nosing : edge,bed[i],bed[j],top[j],top[i]);
+  }
+  for(let i=2;i<n;i++)batch.triangle(material,top[0],top[i-1],top[i]);
+}
+
+const between=(a,b,t)=>[a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])];
+
+// The Steuart Tower aerial gives the eight rays. Estimate the cuts
+// from the walking view, with smaller stones against the central plinth.
+function compass(batch,ring,x,z,m,y){
+  const inner=scaled(ring,x,z,.40),outer=scaled(ring,x,z,.77);
+  const foot=scaled(ring,x,z,.266);
+  for(let i=0;i<8;i++){
     const j=(i+1)%8;
-    const root=mid(inner[i],inner[j]), tip=mid(outer[i],outer[j]);
-    batch.floor(m.inlay,[inner[i],root,tip],.676);
-    batch.floor(m.step,[root,inner[j],tip],.676);
-    batch.floor(m.light,[outer[i],inner[i],tip],.676);
-    batch.floor(m.light,[outer[j],tip,inner[j]],.676);
-    // Cut the collar and outer border on the same radii as the inlay.
-    joint(foot[i],inner[i],.673,.005);
-    joint(outer[i],edge[i],.673,.005);
-    joint(tip,mid(edge[i],edge[j]),.673,.005);
-    joint(inner[i],inner[j],.678,.006);
-    joint(outer[i],outer[j],.678,.006);
+    const tip=between(outer[i],outer[j],.5);
+    const root=between(inner[i],inner[j],.5);
+    for(const k of [i,j]){
+      towerStone(batch,m.step,m.edge,[foot[k],inner[k],root,between(foot[i],foot[j],.5)],y);
+      // Carry the joints across the rays and pale wedges at the same
+      // radial stations. No painted lines or overlapping inlay faces.
+      const ray=k===i ? m.inlay : m.step;
+      for(const [a,b,mat] of [[inner[k],root,ray],[inner[k],outer[k],m.light]]){
+        const p=between(a,tip,.5),q=between(b,tip,.5);
+        towerStone(batch,mat,m.edge,[a,b,q,p],y);
+        towerStone(batch,mat,m.edge,[p,q,tip],y);
+      }
+    }
   }
 }
 
@@ -626,34 +679,35 @@ function lightTower(batch,ground,wall,ring,m) {
   // wind in opposite directions, so normalise only the stair copy.
   const stairs=ring.slice();
   if(THREE.ShapeUtils.area(stairs.map(p=>new THREE.Vector2(...p)))<0)stairs.reverse();
-  // Keep the four existing walk surfaces in sync with their visible risers.
-  for(let i=0;i<4;i++) {
+  // Keep one uninterrupted support polygon at each original height.
+  // Only the exposed band is drawn. Each joint turns from the vertical
+  // face across the tread, even on the shorter diagonal sides.
+  for(let i=0;i<4;i++){
     const face=scaled(stairs,x,z,1-i*.047),y=.05+i*.155;
     const back=scaled(stairs,x,z,i===3 ? .77 : 1-(i+1)*.047);
-    for(let j=0;j<face.length;j++) {
+    const height=y+.155;
+    ground.register(face,height);
+    for(let j=0;j<face.length;j++){
       const next=(j+1)%face.length;
       const w=wall(face[j],face[next]);
-      const cut=wall(back[j],back[next]);
-      w.panel(m.base,0,w.length,y,y+.128);
-      w.panel(m.rimStone,0,w.length,y+.128,y+.155);
-      // Recessed toe, cut joints and a thin honed nosing along each tread.
-      w.panel(m.joint,0,w.length,y,y+.025,-.003);
-      batch.quad(m.rimStone,w.point(0,y+.157,0),w.point(0,y+.157,.038),
-        w.point(w.length,y+.157,.038),w.point(w.length,y+.157,0));
-      const blocks=Math.round(w.length/1.14);
-      for(let k=1;k<blocks;k++){
-        const u=k*w.length/blocks;
-        w.panel(m.joint,u-.005,u+.005,y+.025,y+.155,-.003);
-        const v=k*cut.length/blocks;
-        batch.quad(m.joint,w.point(u-.005,y+.158,0),w.point(u+.005,y+.158,0),
-          cut.point(v+.005,y+.158,0),cut.point(v-.005,y+.158,0));
+      // Four blocks per face keep the middle seam aligned
+      // with each compass point from the pavement to the upper ring.
+      const count=4;
+      w.panel(m.joint,0,w.length,y-.003,height-.003,.005);
+      for(let k=0;k<count;k++){
+        const left=k/count,right=(k+1)/count;
+        const a=between(face[j],face[next],left),b=between(face[j],face[next],right);
+        const c=between(back[j],back[next],right),d=between(back[j],back[next],left);
+        const lo=left*w.length+.005,hi=right*w.length-.005;
+        w.panel(m.base,lo,hi,y+.014,y+.126);
+        w.panel(m.rimStone,lo,hi,y+.133,height-.003);
+        towerStone(batch,m.step,m.edge,[a,b,c,d],height,m.rimStone);
       }
     }
-    ground.floor(m.step,face,y+.155);
   }
-  compass(batch,wall,ring,x,z,m);
+  compass(batch,stairs,x,z,m,.67);
   const outline=r=>scaled(ring,x,z,r);
-  tier(batch,m.base,outline(.266),outline(.266),.67,1.17);
+  tier(batch,m.base,outline(.266),outline(.266),.667,1.17);
   tier(batch,m.rimStone,outline(.266),outline(.256),1.17,1.22);
   tier(batch,m.base,outline(.204),outline(.204),1.22,1.59);
   tier(batch,m.rimStone,outline(.204),outline(.181),1.59,1.67);
@@ -845,10 +899,12 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent,roadEdge) 
     joint:shade.apply(m.joint.clone(),green),base:m.base,
   };
   for(const ramp of [marketLanding,trackLanding])landingCourses(batch,ground,paving,ramp);
-  const landing={...m};
+  const blue=new THREE.Vector3(0,0,1);
+  const landing={...m,edge:shade.apply(granite('#575552'),blue)};
   for(const key of ['step','light','inlay','rimStone']){
-    landing[key]=shade.apply(m[key].clone(),new THREE.Vector3(0,0,1));
+    landing[key]=shade.apply(m[key].clone(),blue);
   }
+  landing.rimStone.color.set('#aaa69d');
   for(const ring of towers) lightTower(batch,ground,wall,ring,landing);
   for(const ring of platforms) {
     ground.floor(paving.joint,ring,.15);
