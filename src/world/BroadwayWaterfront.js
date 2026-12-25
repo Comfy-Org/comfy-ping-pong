@@ -647,6 +647,32 @@ function westFrontage(batch,wall,solid,concrete,roads){
   fill(roads,[lot[0],lot[1],lot[3]],lotHeight);
   fill(roads,[lot[1],lot[2],lot[3]],lotHeight);
   fill(roads,[[-486,-56],[-459,-56],[-459,-87],[-478,-124],[-497,-115],[-478,-76]],lotHeight);
+  // The asphalt across from the studio meets bare terrain partway
+  // along the Cove block. Continue the same cross section to the far
+  // corner of its existing footprint. This remains background scenery.
+  // Widths and fall to the DEM are estimates from the LMS aerial.
+  function vallejo(s,d,h){
+    const u=-478-.452*s-19*d, v=-124-.892*s+9*d;
+    const grade=lotGrade(-478-19*d,-124+9*d);
+    const t=s/41;
+    return at(u,v,grade+(1.94-grade)*t+.36*t*(1-t)+h);
+  }
+  // Match the warehouse and studio returns at the near seam. Round
+  // the exposed corner, then sink the last section under the terrain.
+  const stations=[[0,.155,.90,.14],[3,.19,.86,.14],[6,.23,.83,.14],
+    [8,.25,.82,.14],[34,.25,.82,.14],[36,.23,.84,.13],
+    [38,.18,.88,.07],[41,.14,.92,0]];
+  for(let i=1;i<stations.length;i++){
+    const [a,l,r,h]=stations[i-1], [b,m,n,k]=stations[i];
+    batch.quad(roads,vallejo(a,l,0),vallejo(a,r,0),vallejo(b,n,0),vallejo(b,m,0));
+    for(const [d,e,edge,dir] of [[l,m,0,1],[r,n,1,-1]]){
+      batch.quad(concrete,vallejo(a,edge,h),vallejo(a,d,h),vallejo(b,e,k),vallejo(b,edge,k));
+      batch.quad(border,vallejo(a,d,h),vallejo(a,d,0),vallejo(b,e,0),vallejo(b,e,k));
+      batch.quad(concrete,vallejo(a,d,.014),vallejo(a,d+dir*.02,.014),
+        vallejo(b,e+dir*.02,.014),vallejo(b,e,.014));
+      batch.quad(border,vallejo(a,edge,h),vallejo(b,edge,k),vallejo(b,edge,-.65),vallejo(a,edge,-.65));
+    }
+  }
   function ribbon(mat,a,b,width,lift){
     const w=wall(xy(a),xy(b));
     const edge=(u,d)=>{

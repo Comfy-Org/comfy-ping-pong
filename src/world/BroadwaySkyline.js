@@ -281,12 +281,26 @@ function skylineGlazing(batch,finish) {
       ctx.fillRect(x+3,y+3,1,58);
       continue;
     }
-    const margin=i<4 ? 8 : 4;
-    ctx.fillStyle=glass[i%4];
-    ctx.fillRect(x+margin,y+8,64-margin*2,112);
-    ctx.fillStyle='#343e46';
-    ctx.fillRect(x,y+29,64,5);
-    if (i>=4) ctx.fillRect(x+31,y,2,128);
+    // Paired and single lights. Bake the head shade, reflected horizon
+    // and occasional half-drawn blinds into the existing skyline atlas.
+    const margin=i<4 ? 5 : 3;
+    const light=ctx.createLinearGradient(x,y,x+12,y+120);
+    light.addColorStop(0,'#243439');
+    light.addColorStop(.23,glass[i%4]);
+    light.addColorStop(.62,['#829fa5','#94aaa6','#698998','#89a3aa'][i%4]);
+    light.addColorStop(1,'#52616a');
+    ctx.fillStyle=light;
+    ctx.fillRect(x+margin,y+5,64-margin*2,118);
+    if(i===1||i===6){
+      ctx.fillStyle='rgba(207,202,183,.54)';
+      ctx.fillRect(x+margin,y+5,i===1?54:28,i===1?39:78);
+    }
+    ctx.fillStyle='#293139';
+    ctx.fillRect(x,y+19,64,4);
+    ctx.fillRect(x,y+74,64,4);
+    if(i>=4)ctx.fillRect(x+30,y,4,128);
+    ctx.fillStyle='#98a2a6';
+    ctx.fillRect(x+1,y+125,62,2);
   }
   // Recessed metal screens below the Davis canopy. Keep the bars
   // and backing together as they recede into the same mip levels.
@@ -382,40 +396,73 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     glazing(w,a,b,lo,hi,depth+.16*sign,b-a>1.6 ? 1 : 0,tone%4);
   }
 
-  // Broadway Cove's south elevation has two pale projecting wings
-  // separated by a darker vertical reveal. Fit the corner stacks to
-  // the survey wall and keep the roof enclosure behind both wings.
-  function coveCorner(w,base,floor,top) {
-    const split=w.length*.48;
-    const stone=finish('#dfc6ac'), cheeks=finish('#847f7c');
-    w.panel(steel,0,w.length,floor,top);
-    for (const [a,b,d] of [[0,split-.6,.72],[split+.6,w.length,.44]]) {
-      const span=(b-a)/4;
-      w.box(stone,a,b,floor,top,0,d);
-      for (let j=0;j<4;j++) {
-        const x=a+j*span;
-        w.panel(steel,x,x+.26,base-.55,floor,d);
-        windowBay(w,x+.3,x+span-.13,base+.13,floor-.16,1,j);
-        const wide=j===0 || j===3;
-        if (wide) w.box(cheeks,x+.24,x+span-.24,floor,top-.74,d,d+.28);
-        for (let k=0;k<5;k++) {
-          const y=floor+3.07*k;
-          const dx=wide ? .65 : span*.35;
-          windowBay(w,x+dx,x+span-dx,y+.25,y+2.84,1,k+j,d+(wide ? .28 : 0));
+  const stone=finish('#e5d2ba'),cheeks=finish('#8b8580');
+  // LMS Broadway Cove photos looking down Front and across Vallejo.
+  // Retain the OSM courts. The two street ends wrap the pale projecting
+  // stacks around dark piers. Recesses and parapet heights are estimates.
+  function coveElevation(w,base,floor,top,groups,corner) {
+    const L=w.length;
+    // The podium, roof and adjacent panels close the other faces.
+    // Emit only the exposed surfaces and the returns into the openings.
+    function pier(mat,l,r,lo,hi,back,face,left=true,right=true){
+      w.panel(mat,l,r,lo,hi,face);
+      const jamb=x=>batch.quad(mat,w.point(x,lo,back),w.point(x,lo,face),
+        w.point(x,hi,face),w.point(x,hi,back));
+      if(left)jamb(l);
+      if(right)jamb(r);
+    }
+    w.panel(steel,0,L,floor,top);
+    for(const [start,end,count,depth] of groups){
+      const a=L*start,b=L*end,span=(b-a)/count;
+      // A narrow recess between wings runs through the entire elevation.
+      if(a>0)w.panel(trim,a-.68,a-.23,floor,top-.18,.18);
+      const crown=top-.86;
+      pier(stone,a,b,crown,top,0,depth);
+      w.box(trim,a,b,top-.10,top+.07,0,depth+.09);
+      const ledge=y=>{
+        const p=(x,d)=>w.point(x,y,d);
+        batch.quad(trim,p(a,depth-.15),p(a,depth+.35),p(b,depth+.35),p(b,depth-.15));
+      };
+      ledge(crown);
+      for(let j=0;j<count;j++){
+        const x=a+j*span,z=x+span;
+        const outer=j===0||j===count-1;
+        // The concrete columns carry a continuous dark shop canopy.
+        pier(stone,x,x+.39,-.15,floor,0,depth);
+        windowBay(w,x+.39,z-.06,base+.13,floor-.31,1,j);
+
+        // Cut through the facing rather than stacking coplanar windows.
+        // The tall paired lights sit forward of the narrow single sashes.
+        const l=outer?(j===0?x+.44:z-2.65):x+span*.5-.62;
+        const r=l+(outer?2.21:1.24);
+        const face=outer?depth+.29:depth;
+        pier(stone,x,l,floor,crown,0,depth,j===0,!outer);
+        pier(stone,r,z,floor,crown,0,depth,!outer,j===count-1);
+        if(outer){
+          pier(cheeks,l-(j===0 ? .19 : .78),l,floor,crown,depth,face);
+          pier(cheeks,r,r+(j===0 ? .78 : .19),floor,crown,depth,face);
+        }
+        for(let k=0;k<5;k++){
+          const y=floor+k*3.07;
+          glazing(w,l,r,y,y+3.07,face-.14,outer?1:0,(j+k)%4);
         }
       }
-      for(const x of [a+span,a+span*3]){
-        w.box(plaster,x-.09,x+.09,floor,top-.68,d,d+.33);
+      pier(stone,b-.29,b,-.15,floor,0,depth);
+      for(let k=0;k<5;k++){
+        const y=floor+k*3.07;
+        pier(trim,a,b,y-.08,y+.12,depth-.15,depth+.35);
+        ledge(y-.08);
+        ledge(y+.12);
       }
-      for (let k=0;k<=5;k++) {
-        const y=floor+3.07*k;
-        w.panel(plaster,a,b,y-.095,y+.16,d+.30);
+      w.box(steel,a,b,floor-.73,floor-.61,0,depth+.87);
+      // Close the projecting corner where the end wraps onto the court side.
+      if(corner===a || corner===b){
+        const x=corner===0?-.4:L;
+        w.box(stone,x,x+.4,-.15,top,0,depth);
+        const edge=corner===0?-1.27:L;
+        w.box(steel,edge,edge+1.27,floor-.73,floor-.61,0,depth+.87);
       }
     }
-    w.panel(trim,split-.34,split+.34,floor,top,.04);
-    w.box(steel,.04,w.length-.04,floor-.33,floor-.07,0,1.19);
-    w.box(plaster,2,w.length-3,top,top+1.84,-9,-3);
-    w.box(trim,1.89,w.length-2.89,top+1.84,top+2.02,-9.1,-2.9);
   }
 
   // The double-height cut and cantilevered roof frame are visible
@@ -448,15 +495,21 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
       const len = w.length;
       const front = cove && i===1;
       roof.push(ring[i]);
-      if (i===2) {
-        if (cove) coveCorner(w,base,floor,top);
-        else davisFront(w,base,top);
+      if(cove && [0,2,3,11].includes(i)){
+        const groups=i===0 ? [[0,.62,5,.53],[.65,1,3,.31]]
+          : i===2 ? [[0,.35,3,.69],[.38,1,5,.43]]
+          : [[0,1,4,.40]];
+        coveElevation(w,base,floor,top,groups,i===0?0:i===2?len:null);
+        continue;
+      }
+      if(!cove && i===2){
+        davisFront(w,base,top);
         continue;
       }
       const bays = front ? 20 : Math.max(1,Math.round(len/4.25));
       // Reserve individual sash geometry for the exposed elevations.
       // The courtyard returns and inland face read as a single plane.
-      const detailed = cove ? [3,7,11].includes(i) : i===1;
+      const detailed = cove ? i===7 : i===1;
       if (!front && !detailed) {
         w.panel(cove?plaster:brick,0,len,floor,top);
         if(len>6)for(let k=0;k<levels;k++){
@@ -478,7 +531,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
           if (j===4 || j===12) {add(a,0); add(a,-2.35);}
           if (j===7 || j===15) {add(b,-2.35); add(b,0);}
         }
-        const face = !cove || lower ? brick : plaster;
+        const face = !cove || lower ? brick : stone;
         w.panel(face,a,b,floor,high);
         if (lower) {
           w.panel(plaster,a,b,high,top,-2.35);
@@ -488,10 +541,17 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
           if(end!==null)batch.quad(plaster,p(end,high,0),p(end,high,-2.35),p(end,top,-2.35),p(end,top,0));
         }
         if (len<6) continue;
-        if (!detailed) {
-          for (let k=0;k<levels-Number(lower);k++) {
+        if (front) {
+          // At Front Street, keep the brick courts below the taller
+          // panelled stacks. The glazing continues down to the dark base.
+          w.panel(stone,a,a+.35,base-.48,floor,.38);
+          windowBay(w,a+.35,b-.06,base+.08,floor-.24,1,j);
+          const wide=j%4===0||j%4===3;
+          if(wide&&!lower)w.panel(cheeks,a+.25,b-.25,floor,high-.86,.17);
+          for(let k=0;k<levels-Number(lower);k++){
             const y=floor+k*3.07;
-            windowBay(w,a+.89,b-.89,y+.27,y+2.76,1,j+k);
+            const dx=wide ? .97 : 1.53;
+            windowBay(w,a+dx,b-dx,y+.22,y+2.88,1,j+k,wide&&!lower ? .17 : 0);
           }
           continue;
         }
@@ -515,9 +575,30 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
       // The aerial shows a spine set back from the planted terraces
       // with white enclosures over the middle and north roof wings.
       const w=walls[1],L=w.length;
+      for(const j of [0,8,16]){
+        const a=L*j/20,b=L*(j+4)/20;
+        for(let k=0;k<=5;k++){
+          const y=floor+k*3.07;
+          w.panel(trim,a,b,y-.085,y+.1,.36);
+        }
+      }
       w.box(plaster,6,L-12,top,top+1.42,-11,-6);
-      w.box(trim,3,13,top,top+2.34,-18,-4);
-      w.box(plaster,L*.43,L*.58,top,top+2.62,-16,-3.8);
+      for(const [a,b,back,d,h] of [[5,12,-24,-13,2.25],[L*.43,L*.58,-15,-3.8,2.62],
+        [L-13,L-6,-29,-12,2.34]]){
+        w.box(plaster,a,b,top,top+h,back,d);
+        w.box(trim,a-.11,b+.11,top+h,top+h+.13,back-.11,d+.11);
+      }
+      // Planted strips over the two lower brick fronts sit behind the lip.
+      const planting=finish('#928451');
+      for(const j of [4,12]){
+        const a=L*j/20,b=L*(j+4)/20;
+        w.box(steel,a,b,top-3.07,top-2.81,-.22,.08);
+        w.box(planting,a+.25,b-.25,top-3.07,top-2.45,-2.32,-.34);
+        for(let k=0;k<4;k++){
+          const x=a+(k+.5)*L/20;
+          windowBay(w,x-.72,x+.72,top-2.3,top-.72,1,k,-2.35);
+        }
+      }
     }
   }
 
