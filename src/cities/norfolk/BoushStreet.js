@@ -91,7 +91,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows) {
   harbourCourt(avenues, kerbs, asphalt);
   harbourWalk(roads, avenues, kerbs, asphalt, mass);
   greensCourt(avenues, kerbs, asphalt, mass);
-  mewsApproach(roads, avenues, kerbs, asphalt, mass);
+  mewsApproach(roads, runs, avenues, kerbs, asphalt, mass);
   island(129, 155);
   island(166, 264);
   island(282, 375);
@@ -326,31 +326,77 @@ function freemasonAprons({ brick, walks, grass, white }, kerbs, mass) {
 // single carriageway between the two walks under the apartments.
 export const mewsLanes = new Set([408624604, MEWS.way, 1166312086]);
 
-function mewsApproach(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
+function mewsApproach(roads, runs, { brick, grass, borders, landings }, kerbs, asphalt, mass) {
   const [[west, z], [east, v]] = roads.find(r => r.id === MEWS.way).pts;
   const [end, t] = roads.find(r => r.id === 1166312086).pts.at(-1);
   const middle = (MEWS.north + MEWS.south) / 2;
-  brick.shape([[-297.6, 281], [-285, 281], [-285, 421.6], [-297.6, 421.6]]);
+  brick.shape([[-297.8, 281], [-285, 281], [-285, 421.6], [-297.8, 421.6]]);
   brick.shape([[west, MEWS.north], [end, t - 5.2], [end, t + 5.2], [west, MEWS.south]]);
+
+  // Use the same lane taper as the median. Fit the lawns between
+  // the granite header and the surveyed, slightly skewed through walk.
+  const gutter = s => {
+    const run = runs.find(r => r.start <= s && s < r.end && r.centre(s) > -306);
+    return run.centre(s) + run.half(s);
+  };
+  const path = plan.paths.find(p => p.id === 625191252);
+  const walk = (s, d) => {
+    const i = path.pts.findIndex((p, j) => j > 5 && p[1] >= s);
+    const [x, a] = path.pts[i - 1], [u, b] = path.pts[i];
+    return x + (s - a) * (u - x) / (b - a) + d * path.width / 2;
+  };
   for (const [a, b] of [[285, 293], [301, 311], [316, 331], [336, 346],
     [352, 361], [365, 372], [388, 398], [404, 415]]) {
-    grass.shape([[-296.8, a], [-294, a], [-294, b], [-296.8, b]]);
+    const lawn = [];
+    for (const side of [-1, 1]) {
+      const start = side < 0 ? a : b;
+      for (let j = 0; j <= 8; j++) {
+        const s = start - side * j * (b - a) / 8;
+        const x = side < 0 ? gutter(s) + 0.78 : walk(s, -1) - 0.27;
+        lawn.push([x - (j === 0 || j === 8 ? side * 0.26 : 0), s]);
+      }
+    }
+    grass.shape(lawn);
   }
+
+  // Continue the cut stone through the radius, dropping it to grade
+  // before the walk crosses the covered drive. The asphalt follows
+  // these same stations as it narrows to the width under the arch.
   const edges = [-1, 1].map(side => {
-    const bend = Array.from({ length: 9 }, (_, i) => {
-      const a = i * Math.PI / 16;
-      return [-295.95 - 1.45 * Math.cos(a), middle + side * (5.2 - 1.45 * Math.sin(a))];
+    const corner = middle + side * 5.2, start = side < 0 ? 281 : 418;
+    const n = Math.ceil(Math.abs(start - corner) / 1.5);
+    const bank = Array.from({ length: n }, (_, i) => {
+      const s = start + (corner - start) * i / n;
+      return d => [gutter(s) + d, s];
     });
+    const radius = 1.88, cx = gutter(corner) + radius;
+    const bend = Array.from({ length: 13 }, (_, i) => {
+      const a = i * Math.PI / 24;
+      return d => [cx - (radius - d) * Math.cos(a), corner - side * (radius - d) * Math.sin(a)];
+    });
+    bend.push(d => [walk(middle, -1) - 0.34, middle + side * (3.08 + d)]);
+    const stations = [...bank, ...bend];
+    const line = d => stations.map(at => at(d));
+    kerbs.shape([...line(-0.12), ...line(0.56).reverse()]);
+    sidewalkCurb(mass, stations, 0.34);
+    borders.push({ stations, width: 0.34 });
     const lane = [[west, z + side * MEWS.width / 2], [east, v + side * MEWS.width / 2],
       [-269, v + side * 3.75], [end, t + side * 3.75]];
-    roundedCurb([...bend, [-293.5, middle + side * 3.35]], kerbs, mass);
-    // Leave the north-south sidewalk flush across the mouth.
     roundedCurb(lane.slice(0, 3), kerbs, mass);
     kerbs.ribbon(lane.slice(2), 0.64, false);
-    return [[-300.08, middle + side * 5.2], ...bend, ...lane];
+    return [[-300.08, corner], ...bend.map(at => at(0)), ...lane];
   });
   asphalt.shape([...edges[0], ...edges[1].reverse()]);
-  walks.ribbon([[-292.4, 295.3], [-286, 295.3]], 3.3, false);
+
+  // Stone fans across the two legs of the recessed lobby, stopping
+  // at the entrance arch and the glass beside the lantern.
+  for (const [centre, x, width] of [[295.3, -286.45, 3.48], [299.91, -290.56, 2.84]]) {
+    const length = x - walk(centre, 1);
+    landings.push({ length, width, at(t, d) {
+      const u = t / length, s = centre - d * (1.22 - 0.22 * u);
+      return [walk(s, 1) * (1 - u) + x * u, s];
+    } });
+  }
 }
 
 // The two narrow branches of Bute and Charlotte share a wider throat
@@ -632,8 +678,6 @@ function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) 
   curb(1, 165, 198, 2.4);
   schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass });
   curb(1, 236, 264.9, 2.4);
-  curb(1, 281, 374.6);
-  curb(1, 385, 418);
 
   // Fill the aprons between the mapped walks and the four corner buildings.
   // Carry the two walks around the bend and into the striped crossings.
