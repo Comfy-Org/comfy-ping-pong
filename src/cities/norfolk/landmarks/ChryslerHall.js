@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { castStone, concrete, concreteDeep, coping, travertine, granite, bowlLining, landingStone, stairStone } from '../materials.js';
-import { Parts } from './parts.js';
+import { Parts, roofSheets } from './parts.js';
 import { STREET } from './Podium.js';
 import { stairSlab } from './PlazaSteps.js';
 import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
@@ -249,7 +249,7 @@ function stageWall(panels, trim, frames, wall, z, depth, bay) {
 // Saint Pauls faces the travertine screen and the lower-level Little
 // Hall entrance. Keep the bronze doors and ticket windows behind the
 // established edge of the podium. Only the overhead hood projects.
-function eastFront(panels, facade, shade, trim, caps, edge, wall, z, depth, bay) {
+function eastFront({ panels, shade, trim, caps, decks }, facade, edge, wall, z, depth, bay) {
   stageWall(panels, trim, facade.frames, wall, z, depth, bay);
   const width = 3 * bay, height = FLOOR - STREET;
   const limit = depth / 2 + (edge - wall);
@@ -311,21 +311,31 @@ function eastFront(panels, facade, shade, trim, caps, edge, wall, z, depth, bay)
   }
   // A single cantilever over the doors with swept wings above both
   // ticket windows. Each folded course shares the same three edges.
-  const reach = 4.28;
+  // Recess the roof behind the swept coping. Keep the membrane in
+  // the upper roof batch so the sheet width matches at every level.
+  const reach = 4.28, taper = 2.24, rim = 0.22;
+  const front = edge + reach - rim, back = edge - 0.85;
+  const end = (width - rim) / 2;
+  roofSheets(decks, [[back, z - end], [front - taper, z - end], [front, z - bay / 2],
+    [front, z + bay / 2], [front - taper, z + end], [back, z + end]], STREET + 3.414, 2);
+  for (const dir of [-1, 1]) {
+    const length = reach - taper + 0.86;
+    band(caps, dir * end, rim, 3.39, 0.09, length / 2 - 0.86, length);
+  }
   for (let i = -1; i <= 1; i++) {
     const course = (parts, base, h, setback, depth = 0) => {
       const front = reach - setback, back = depth ? front - depth : -0.86;
       const g = new THREE.BoxGeometry(front - back, h, bay);
       const p = g.attributes.position;
       for (let k = 0; k < p.count; k++) {
-        if (i * p.getZ(k) > 0 && (depth || p.getX(k) > 0)) p.setX(k, p.getX(k) - 2.24);
+        if (i * p.getZ(k) > 0 && (depth || p.getX(k) > 0)) p.setX(k, p.getX(k) - taper);
       }
       g.computeVertexNormals();
       parts.add(g, edge + (front + back) / 2, STREET + base + h / 2, z + i * bay);
     };
     course(trim, 2.7, 0.27, 0.46);
     course(panels, 2.97, 0.42, 0.1);
-    course(caps, 3.39, 0.09, 0);
+    course(caps, 3.39, 0.09, 0, rim);
     course(frames, 2.79, 0.18, 0.24, 0.25);
     course(light, 2.675, 0.03, 0.52, 0.085);
   }
@@ -398,7 +408,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const inset = 2.6, setback = 5.3;
   const entryWidth = (d - 2 * inset) * 3 / 7;
   const panels = new Parts();
-  const structure = { group, shade, trim, caps, stone, panels, concrete: new Parts() };
+  const structure = { group, shade, trim, caps, stone, panels, concrete: new Parts(), decks: new Parts() };
   const pitch = (w - 2 * inset) / 9;
   const dockDepth = northDock(structure, facade.frames, x0, x1, z0, pitch);
   // Set the flag course into the existing podium. Its top stays
@@ -476,8 +486,6 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const rail = x0 + 1.7;
   const plan = { x, z, w, d, floor: FLOOR, gallery: GALLERY, inset, rail };
   const bearings = colonnade(structure, shadows, plan);
-  hallRoof(structure, plan, shadows);
-  group.add(structure.concrete.mesh(castStone(), 'Chrysler Hall piers and roof screens'));
   const sideSpan = pitch * 7;
   // Travertine at the corners and across the back frames the three glass
   // elevations. The central west bay has a ticket booth under the balcony.
@@ -488,7 +496,9 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const shoulder = setback - 1.16;
   const endWidth = (d - 2 * shoulder - span) / 2;
   const cheek = (w - 2 * shoulder - sideSpan) / 2;
-  eastFront(panels, facade, shade, trim, caps, x1, x1 - shoulder, z, d - 2 * shoulder, entryWidth / 3);
+  eastFront(structure, facade, x1, x1 - shoulder, z, d - 2 * shoulder, entryWidth / 3);
+  hallRoof(structure, plan, shadows);
+  group.add(structure.concrete.mesh(castStone(), 'Chrysler Hall piers and roof screens'));
   facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR, i => i === 2 ? 'counter' : 'entry');
   ticketOffice(structure, facade, west, z, -Math.PI / 2, span / 5);
   const wing = x0 + shoulder;

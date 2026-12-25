@@ -251,7 +251,7 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   }
   // Continue the sidewalk across the drop-off, breaking the scoring
   // at the two brick borders on the entrance axis.
-  for (const [from, to] of [[40, 59.3], [64.7, 100.35]]) {
+  for (const [from, to] of [[40, 59.3], [64.7, 100.75]]) {
     landings.push({ at: (t, d) => [141.2 + d, from + t], width: 3.2, length: to - from });
   }
   // Wrap the two lawns around the fan of paving at Little Hall.
@@ -366,6 +366,9 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   const half = drive.width / 2;
   // Build the entire drop-off from one outline. The standard round
   // service-road cap used to protrude through the kerb at its head.
+  // Meet the Charlotte kerb at each end of the opening. Keep the
+  // crossing flat and carry the turned granite below it to the road.
+  const street = roads.find(r => r.id === 20613338);
   const edges = [], rims = [];
   for (const side of [-1, 1]) {
     const edge = (t, out) => [centre(t) + side * (half + out), t];
@@ -381,7 +384,14 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
       ...bend(edge(93.2, out / 2 + lip), edge(95.1, lip), edge(97.3, lip)).slice(1),
       edge(99.5, lip),
     ];
-    const turn = bend(edge(102.9, 0), edge(104.56, 0), edge(104.56, 3.4));
+    const end = side < 0 ? [139.99, 104.58] : [151.7, 104.46];
+    const turn = bend(edge(103.22, 0), edge(end[1], 0), end);
+    const returns = turn.map(([x, z], j) => {
+      const a = j * Math.PI / 16;
+      return d => [x + side * d * Math.cos(a), z - d * Math.sin(a)];
+    });
+    sidewalkCurb(mass, returns, 0.3, true, false);
+    borders.push({ stations: returns, width: 0.3 });
     edges.push([...rim(0), ...turn]);
     // Keep the inner and outer arcs concentric. Join the two halves
     // across the head of the bay before lowering the Charlotte ends.
@@ -389,7 +399,7 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     rims.push(rim(0).map(([a, b], i) => d => [
       a + (outer[i][0] - a) * d / 0.3, b + (outer[i][1] - b) * d / 0.3,
     ]));
-    // A flush stone gutter turns onto Charlotte beyond the sidewalk.
+    // Keep a narrow gutter on the asphalt side of the stone.
     kerbs.ribbon(turn, 0.67, false);
     brick.shape([...rim(0.26), edge(99.5, 1.36), edge(93.2, out / 2 + 1.32),
       edge(89.1, out + 1.32), edge(79.25, out + 1.32), edge(74.2, 1)]);
@@ -418,7 +428,14 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   // Carry the flags around the head of the bay to the opposite
   // sidewalk. The north lawn edge stays clear of the brick border.
   landings.push({ at: (t, d) => [142.8 + t, 72.66 - d], width: 2.54, length: 9.15 });
-  walks.shape([[140.5, 100.35], [153.9, 99.82], [153.9, 102.67], [140.5, 103.16]]);
+  // A continuous concrete table spans the driveway. Cut the clay
+  // shoulders around the scored crossing rather than ending the
+  // pavement at either edge of the asphalt.
+  walks.shape([[139.6, 100.74], [155, 100.08], [155, 102.54], [139.6, 103.2]]);
+  brick.shape([[137.8, 99.72], [142.96, 99.72], [142.96, 103.16], [140.04, 104.4], [137.8, 104.4]]);
+  brick.shape([[148.12, 99.64], [153, 99.4], [155.5, 90], [164.2, 90.68],
+    [170.2, 87.32], [174.1, 92.04], [171.2, 94.2], [167.6, 97.91], [157.4, 101.61],
+    [151.54, 104.1], [148.12, 103.18]]);
   // The Charlotte steps sit off axis from the crossing. Widen the
   // landing around both cheek walls and ease the two kerb ends back
   // into it. The sloping sides of the fan stay flush across the walk.
@@ -437,7 +454,6 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   }
   // PlazaApproach and Charlotte already build the north kerb up to
   // the west flare. Resume on the east side and follow the road bend.
-  const street = roads.find(r => r.id === 20613338);
   const eastKerb = [];
   for (let i = street.pts.length - 1; i > 0; i--) {
     const [a, b] = street.pts[i], [c, d] = street.pts[i - 1];
@@ -448,7 +464,14 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     eastKerb.push(edge(to));
   }
   kerbs.ribbon(eastKerb, 0.68, false);
-  sidewalkCurb(mass, eastKerb.map(([x, z]) => d => [x, z - d]), 0.3);
+  const stations = eastKerb.map(([x, z], i) => {
+    const [a, b] = eastKerb[Math.max(0, i - 1)], [c, e] = eastKerb[Math.min(i + 1, eastKerb.length - 1)];
+    const angle = i ? Math.atan2(e - b, c - a) : 0;
+    return d => [x + d * Math.sin(angle), z - d * Math.cos(angle)];
+  });
+  sidewalkCurb(mass, stations, 0.3, false, true);
+  borders.push({ stations, width: 0.3 });
+  brick.shape([...eastKerb, [171.2, 94.2], [165.8, 96.6], [158.6, 99.74], [151.7, 101.12]]);
   return ramp;
 }
 

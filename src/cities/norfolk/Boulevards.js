@@ -308,7 +308,7 @@ function downtownWalks(paths) {
     // Keep the through walk jointed around the Monticello–Charlotte fan.
     [400696218, 5, 20, true],
     // Chrysler Hall, from the Charlotte steps around the Little Hall drive.
-    [400696218, 20, 21], [400696218, 21, 24], [400696218, 35, 36], [400696220, 0, 1],
+    [400696218, 20, 21],
     // Boush at the studios, York and Bute.
     [400661301, 3, 5], [400661302, 0, 3], [400661303, 0, 3],
     [400665810, 1, 0], [400665837, 0, 1], [400685094, 0, 1], [400685093, 0, 2],
@@ -336,6 +336,13 @@ function downtownWalks(paths) {
   // The mapped crossing cuts into the lane at the garage. Keep the
   // through paving behind the gutter until it meets the festival walk.
   pave([mapped.get(407973514).pts[5], [-14.7, 122.24], [10.1, 122.4], mapped.get(407973516).pts[0]]);
+  // The wider flags at the east doors are laid by hallApproach.
+  // Join the two Charlotte runs across the drive and turn the brick
+  // borders towards the crossing. Butt the side paths into the flags.
+  const hall = mapped.get(400696218).pts;
+  pave([hall[21], ...hall.slice(30, 36).reverse()]);
+  pave([[hall[35][0], hall[35][1] - 1.2], hall[36]]);
+  pave([mapped.get(400696220).pts[0], [139.6, hall[22][1]]]);
   // Carry the scored walk through the Hall loading bay at grade.
   // The east return follows the plinth out to the boulevard footway.
   pave([[58, 30.74], [88.6, 30.74], [103.7, 30.74], [119.8, 30.74], [133.46, 27.19]], 3.4);
