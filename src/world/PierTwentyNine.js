@@ -6,6 +6,7 @@ import {promenadePaving} from './PromenadePaving.js';
 import {warningPanel} from './CurbWarnings.js';
 import * as THREE from 'three';
 import {pierPoint as xy,pierCoordinates,archedBay,reflectionBox} from './PierOne.js';
+import {ferryReflections} from './LandingFerry.js';
 import {uprightReflection} from './WaterfrontReflections.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {facadeLettering} from './FacadeLettering.js';
@@ -184,7 +185,7 @@ export function alcatrazSlipReflections(){
   return [[b[4],b[6],8.3],[shed31[2],shed31[3],8.3]].flatMap(([a,end,roof])=>[
     uprightReflection(xy(a),xy(end),-2.2,.06,'#565753'),
     uprightReflection(xy(a),xy(end),.06,roof,'#a7a8a1'),
-  ]);
+  ]).concat(ferryReflections(xy));
 }
 // Paint and glass sample the local waterfront skyline as the viewer moves.
 export function chestnutCarGlass(){
@@ -1004,9 +1005,20 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       new THREE.Vector2(x-span,z-span*slopes[i]),new THREE.Vector2(x,z));
     for(const p of curve.getPoints(10).slice(i===1?0:1))outside.push([p.x,p.y-1.72]);
   }
-  const inside=curb.slice(first-1,last+1).reverse().map(([u,v])=>[u,v-.32]);
-  fill([...outside,...inside],-.077,landingLane);
-  fill([...outside,...outside.toReversed().map(([u,v])=>[u,v-.13])],-.073,m.trim);
+  // Continue the street cross section around the landing bend. The
+  // cycle lane meets the concrete pan at the same grade at both ends.
+  const inside=curb.slice(first-1,last+1).reverse().map(([u,v])=>[u,v-.38]);
+  fill([...outside.map(([u,v])=>[u,v+.07]),...inside],-.077,landingLane);
+  // Carry the asphalt shoulder and both slopes of the stripe along
+  // the actual curved edge instead of leaving a raised painted ribbon.
+  const section=[[-.46,-.09],[-.13,-.073,landingRoad],[0,-.073,m.trim],[.07,-.077,landingLane]];
+  let previous;
+  for(const [u,v] of outside){
+    const row=section.map(([d,h])=>{const [x,z]=xy([u,v+d]);return [x,h,z];});
+    if(previous)for(let j=1;j<row.length;j++)
+      ground.quad(section[j][2],previous[j-1],row[j-1],row[j],previous[j]);
+    previous=row;
+  }
   const palmEnd=first-2, bayJoint=last+1;
   landingMedian(fill,baySurface.median,ramp,curb[palmEnd][0],curb[last][0],curb[bayJoint][0]);
   // The curb changes direction inside the Bay Street ramp. Clip
@@ -1044,7 +1056,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     // December 2024 view toward Chestnut. A continuous white line follows
     // the plain asphalt cycle lane across the station approach.
     if(i>=first && i<=last){
-      fill(band(-.32,-.21),-.071,channel);
+      course(-.38,-.077,-.21,-.071,channel);
       course(-.21,-.071,0,-.055,channel);
     }else if(besidePier35){
       // In the March 2026 Bay stop view the cycle lane is asphalt.

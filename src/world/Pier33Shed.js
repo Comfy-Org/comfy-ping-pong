@@ -71,18 +71,38 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
   // between shutters. The half pairs at the two ends keep the same pitch.
   // Door colours and the height of the dark inset panels are estimates.
   const oxide=finish.darkDoor.clone(),faded=shutter.clone();
-  oxide.color.set('#583737');
+  oxide.color.set('#603f39');
   oxide.emissive.set('#442529');
-  faded.color.set('#83645e');
+  faded.color.set('#745b52');
   faded.emissive.set('#573832');
   const courses=courtFinish(eave);
+  // SF Tourism Tips boarding-line photo. The closed bays read as
+  // alternating bands of weathered steel below a deep lintel shadow.
+  const recess=shade.clone();
+  recess.color.set('#282529');
+  function loadingDoor(w,left,right,head,index){
+    const bottom=.15,top=head-.42;
+    w.box(recess,left,right,.12,head,-.65,-.57);
+    const panels=[bottom,1.5,2.64,3.68,top];
+    for(let j=1;j<panels.length;j++){
+      const y=panels[j-1];
+      w.panel((j+index)%4===0?faded:oxide,left,right,y,panels[j],-.53);
+      w.box(recess,left,right,y,y+.095,-.54,-.39);
+    }
+    w.box(recess,left,right,top,head,-.55,-.21);
+    for(const [x,dx] of [[left,.11],[right,-.11]]){
+      w.panel(recess,x-.075,x+.075,.12,head,-.16);
+      batch.quad(shade,w.point(x,.12,-.56),w.point(x+dx,.12,-.15),
+        w.point(x+dx,head,-.15),w.point(x,head,-.56));
+    }
+  }
   function side(w,loading=false){
     const bays=Math.round(w.length/9.45), pitch=w.length/bays, head=loading?4.83:5.1;
     const low=loading?5.46:5.76, high=loading?7.32:7.51;
     const skin=loading?concrete.clone():concrete;
     if(loading){
       skin.emissiveMap=courses;
-      skin.color.set('#a39e91');
+      skin.color.set('#aba99e');
       skin.emissive.set('#aba599');
       skin.userData.wallBasis=[w.tx,w.tz];
     }
@@ -93,9 +113,9 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
     w.box(cap,0,w.length,eave-.085,eave+.055,-.26,.25);
     for(let i=0;i<bays;i++){
       const a=i*pitch,b=a+pitch,center=(a+b)/2;
-      const halfDoor=loading?1.88:(i%4===1?1.66:2.23), left=center-halfDoor,right=center+halfDoor;
+      const halfDoor=loading?2.13:(i%4===1?1.66:2.23), left=center-halfDoor,right=center+halfDoor;
       for(const [start,stop] of [[a,left],[right,b]]){
-        w.box(skin,start,stop,.052,head,-.33,0);
+        w.box(skin,start,stop,.052,head,loading?-.60:-.33,0);
         w.box(sill,start,stop,.067,.48,-.10,.10);
         if(loading){
           w.panel(sill,start,stop,4.18,4.23,.012);
@@ -103,25 +123,18 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
         }
       }
       // Carry the sill through the reveal to close the gap under the door.
-      w.box(shade,left,right,.02,.12,-.33,.04);
-      if(loading){
-        // The upper roll sits in shadow behind the clipped concrete
-        // corners. Recess the door and return the soffit to the jambs.
-        const curtain=i%5===1?faded:oxide;
-        w.box(shade,left,right,.12,head,-.46,-.34);
-        w.panel(curtain,left,right,.15,head-.51,-.33);
-        for(const y of [.15,1.64,3.03,head-.56])
-          w.box(shade,left,right,y,y+.06,-.34,-.24);
-      }else w.panel(shutter,left,right,.12,head,-.29);
-      w.box(shade,left,right,head-.17,head,-.30,-.025);
-      for(const [x,dx] of [[left,.30],[right,-.30]]){
-        batch.triangle(skin,w.point(x,head,0),w.point(x,head-.31,0),w.point(x+dx,head,0));
-        batch.quad(shade,w.point(x,head-.31,0),w.point(x+dx,head,0),
-          w.point(x+dx,head,-.29),w.point(x,head-.31,-.29));
+      w.box(shade,left,right,.02,.12,loading?-.6:-.33,.04);
+      if(loading)loadingDoor(w,left,right,head,i);
+      else{
+        w.panel(shutter,left,right,.12,head,-.29);
+        w.box(shade,left,right,head-.17,head,-.30,-.025);
+        for(const x of [left,right])w.box(sash,x-.042,x+.042,.054,head,-.29,-.11);
       }
-      for(const x of [left,right]){
-        if(loading)w.box(shade,x-.063,x+.063,.12,head,-.36,-.07);
-        else w.box(sash,x-.042,x+.042,.054,head,-.29,-.11);
+      const bevel=loading?.39:.30,depth=loading?-.53:-.29;
+      for(const [x,dx] of [[left,bevel],[right,-bevel]]){
+        batch.triangle(skin,w.point(x,head,0),w.point(x,head-bevel,0),w.point(x+dx,head,0));
+        batch.quad(shade,w.point(x,head-bevel,0),w.point(x+dx,head,0),
+          w.point(x+dx,head,depth),w.point(x,head-bevel,depth));
       }
       const width=loading?2.18:pitch*.245;
       const margin=loading?.51:(pitch-width*2-.48)/2;

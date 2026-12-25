@@ -3,6 +3,7 @@
 // from the August 2024 Embarcadero panorama and the NPS visitor-area photo.
 import * as THREE from 'three';
 import {RoomReflectionProbe} from './RoomReflectionProbe.js';
+import {landingFerry,floatHead,floatTip} from './LandingFerry.js';
 import {buildLandingPaving} from './AlcatrazLandingPaving.js';
 import {GroundSunMask} from './GroundSunMask.js';
 import {pierPoint as xy} from './PierOne.js';
@@ -421,8 +422,9 @@ function ticketOffice(batch,wall,solid,parent){
 // are scenery in the slip, beyond the continuous public railing. Freeboard,
 // truss depth and guide heights are estimates from the dock photograph.
 function boardingFloat(batch,wall,solid,m){
-  const hinge=[-1369.33,-.85],head=[-1374.01,11.35],tip=[-1382.775,34.23];
-  const ramp=wall(xy(hinge),xy(head)),dock=wall(xy(head),xy(tip));
+  const hinge=[-1369.33,-.85];
+  const ramp=wall(xy(hinge),xy(floatHead)),dock=wall(xy(floatHead),xy(floatTip));
+  landingFerry(batch,dock,solid,m);
   const dark=solid('#303437'), tread=solid('#938976'),white=m.white;
   const length=dock.length,level=-1.24,half=3.35;
   dock.box(dark,0,length,-2.48,level-.25,-half,half);
