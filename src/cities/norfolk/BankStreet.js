@@ -1,4 +1,5 @@
 import { IcosahedronGeometry } from 'three';
+import { courtRim } from './MarketStreet.js';
 import { panels } from './props/WalkRuns.js';
 import { museumFronts } from './landmarks/FreemasonBend.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -16,7 +17,9 @@ function section(pts, axis) {
   };
 }
 
-export function bankStreet({ roads, paths, buildings }, { brick, grass, walks, yellow, white, landings, borders, downtown }, kerbs, asphalt, mass, garden) {
+export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
+  const { brick, grass, walks, yellow, white, landings, borders, downtown } = avenues;
+  baylorCorner(roads, paths, avenues, kerbs, asphalt, mass);
   stationAprons(roads, brick, kerbs, asphalt, mass);
   const bank = roads.find(r => r.id === 20587031);
   const east = roads.find(r => r.id === 1492972459);
@@ -356,5 +359,94 @@ function museumRowWalk(buildings, paths, { brick, landings, borders }, kerbs, as
         shadows.disc(x, street, z, 0.38, 0.83, 0.53);
       }
     }
+  }
+}
+
+// The survey traces a closed loop, with a short extra node inside
+// the southern crossing. Cut each side at the actual carriageway
+// instead of alternating stripes and concrete at every survey node.
+function baylorCorner(roads, paths, { brick, grass, walks, downtown, landings, borders, bars }, kerbs, asphalt, mass) {
+  const path = id => paths.find(p => p.id === id);
+  const { pts, width } = path(392769157);
+  const half = width / 2;
+  const lane = roads.find(r => r.id === 407837871);
+  const east = roads.find(r => r.id === 1477357013);
+  const centre = lane.pts[2];
+  const nodes = [0, 2, 5, 7];
+  const sides = nodes.map((start, i) => {
+    const middle = pts[[1, 4, 6, 8][i]];
+    const road = i % 2 ? lane : east;
+    const ramp = (corner, sign) => {
+      const { point, length } = edgeFrame(pts[corner], middle);
+      const end = length - road.width / 2;
+      const lip = d => point(end, sign * d);
+      landings.push({ width, length: end - half, at: (t, d) => point(t + half, d) });
+      return lip;
+    };
+    const a = ramp(start, 1), b = ramp(nodes[(i + 1) % 4], -1);
+    bars.stripes([a(0), b(0)], width, 0.55, 0.67);
+    return { a, b };
+  });
+  // Join the two inner ramp corners with a tangent arc. The asphalt,
+  // beveled curb and brick margin all end on the same curve.
+  for (const [i, corner] of nodes.entries()) {
+    const a = sides[(i + 3) % 4].b, b = sides[i].a;
+    const start = a(half), end = b(half);
+    const control = a(0).map((v, k) => v + b(0)[k] - pts[corner][k]);
+    const arc = Array.from({ length: 11 }, (_, j) => {
+      const t = j / 10, s = 1 - t;
+      return start.map((v, k) => v * s * s + 2 * s * t * control[k] + t * t * end[k]);
+    });
+    asphalt.shape([centre, ...arc]);
+    courtRim(arc, 1, kerbs, mass, borders);
+    brick.shape([pts[corner], a(-half), ...arc, b(-half)]);
+    const pad = edgeFrame(pts[corner], b(0));
+    walks.shape([pad.point(-half, half), pad.point(half, half),
+      pad.point(half, -half), pad.point(-half, -half)]);
+  }
+
+  // Continue the stone lips up the side lane, stopping at the drive
+  // to the rear court and at the fork behind the house.
+  const up = edgeFrame(lane.pts[3], lane.pts[4]);
+  const down = edgeFrame(lane.pts[1], lane.pts[0]);
+  for (const sign of [-1, 1]) {
+    const top = up.point(up.length - 4.45, -sign * lane.width / 2);
+    const bottom = down.point(down.length - 1.04, sign * lane.width / 2);
+    const north = sides[3][sign > 0 ? 'a' : 'b'](-half);
+    const south = sides[1][sign > 0 ? 'b' : 'a'](-half);
+    courtRim([top, north], -sign, kerbs, mass, borders);
+    courtRim([south, bottom], -sign, kerbs, mass, borders);
+    const mid = up.point(9, -sign * 5.69);
+    const foot = edgeFrame(pts[sign < 0 ? 0 : 7], mid);
+    const through = [up.point(up.length - 3.17, -sign * 5.69), mid, foot.point(half)];
+    panels(downtown, through, 2.38);
+    brick.ribbon(through, 4.48, false);
+    brick.ribbon([[south[0] + sign * 2, south[1]], [bottom[0] + sign * 2, bottom[1]]], 4.62, false);
+  }
+  // Fit the north walk to the church court, paired entrances and
+  // the two annex drives. Leave a clear paved apron at each door.
+  const frontage = path(625191244);
+  const approach = edgeFrame(pts[0], frontage.pts.at(-2));
+  panels(downtown, [...frontage.pts.slice(0, -1), approach.point(half)], frontage.width);
+  const bend = path(1477357005);
+  const exit = edgeFrame(pts[5], bend.pts[1]);
+  panels(downtown, [exit.point(half), ...bend.pts.slice(1)], bend.width);
+  brick.shape([[161, 267], [182, 261], [202, 258], [229.4, 253], [238, 255],
+    [239, 269], [175, 276], [161, 276]]);
+  brick.shape([[245, 255], [272, 250], [275, 264], [245, 268]]);
+  brick.shape([[224, 276], [264, 271], [268, 296], [251, 296], [248, 288], [222, 292]]);
+  grass.shape([[206, 261.55], [217, 260.32], [217.64, 264.42], [207, 265.48]]);
+  grass.shape([[220.1, 260], [230.7, 258.49], [231.15, 262.89], [220.83, 264.11]]);
+  grass.shape([[247.3, 257.4], [257.02, 256.17], [257.51, 259.41], [248.14, 260.46]]);
+  grass.shape([[260.1, 255.77], [270.7, 254.38], [271.22, 257.54], [260.56, 258.97]]);
+  grass.shape([[252, 268.34], [277, 265.34], [277, 266.7], [252, 269.88]]);
+  // Return the brick along the house and the public side walk.
+  brick.shape([[245, 282], [256, 282], [256, 301], [246, 301]]);
+  grass.shape([[262.38, 279.34], [280.4, 277.43], [284, 297.76], [262.66, 300.26]]);
+  grass.shape([[248.28, 283.14], [250.86, 283.14], [250.98, 298.61], [250.38, 298.61], [248.28, 290.7]]);
+  const west = edgeFrame(pts[1], roads.find(r => r.id === 1492972459).pts[2]);
+  for (const sign of [-1, 1]) {
+    courtRim([west.point(5.48, sign * east.width / 2), sides[0][sign < 0 ? 'a' : 'b'](-half)],
+      sign, kerbs, mass, borders);
   }
 }

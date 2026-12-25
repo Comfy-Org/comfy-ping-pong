@@ -632,6 +632,7 @@ export function boulevards(plan, plaza) {
     ...downtownCrossings,
   ]);
   for (const { road, at, length, v } of crossings) {
+    if (road.id === 392769157) continue; // four continuous crossings at the Baylor corner in BankStreet
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
     if (road.id === 625191254 || road.id === 625191256) continue; // fitted to the campus gutters in GranbyStreet
     if (road.id === 1215394612) continue; // paired Yarmouth parking cuts in WestWalks

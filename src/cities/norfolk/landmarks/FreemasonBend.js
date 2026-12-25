@@ -2,7 +2,7 @@ import { PlaneGeometry } from 'three';
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
 import { brickPanel } from './parts.js';
-import { around, brickBlock, face, sash } from './StreetFront.js';
+import { around, brickBlock, brickFace, face, sash } from './StreetFront.js';
 
 const { masonry, lintel, cornice, slate, bronze, precast, lancet, sky } = FRONTAGE;
 const eaves = 6.98;
@@ -17,11 +17,11 @@ function lights(glass, f, x, sill, seed, height = 1.92) {
 
 // Both ends of the pitched roof are visible around the bend. Cut
 // the brick sheet at the rake, keeping the mortar courses horizontal.
-function gable(mass, bricks, glass, f, centre, width, rise, tone) {
+function gable(mass, bricks, glass, f, centre, width, rise, tone, base = eaves) {
   const half = width / 2;
   const { rect, point } = f;
   mass.loft(rect(centre - half, centre + half, 0, -0.26),
-    rect(centre - 0.01, centre + 0.01, 0, -0.26), eaves, eaves + rise, tone);
+    rect(centre - 0.01, centre + 0.01, 0, -0.26), base, base + rise, tone);
   if (bricks) {
     const wall = brickPanel(width, rise, tone);
     const { position, uv } = wall.attributes;
@@ -30,27 +30,27 @@ function gable(mass, bricks, glass, f, centre, width, rise, tone) {
     wall.setIndex([0, 2, 3]);
     const [x, z] = point(centre, 0.018);
     const [u, v] = point(centre + 1, 0.018);
-    bricks.add(wall, x, eaves + rise / 2, z, Math.atan2(v - z, x - u));
+    bricks.add(wall, x, base + rise / 2, z, Math.atan2(v - z, x - u));
   } else {
     for (let y = 0; y < rise; y += 0.19) {
       const span = half * (1 - (y + 0.19) / rise);
-      if (span > 0) f.panel(centre - span, centre + span, eaves + y, eaves + y + 0.18, tone, 0.015, FRONTAGE.officeGlass[0]);
+      if (span > 0) f.panel(centre - span, centre + span, base + y, base + y + 0.18, tone, 0.015, FRONTAGE.officeGlass[0]);
     }
   }
-  lights(glass, f, centre, eaves + 0.34, 1, 1.21);
+  if (glass) lights(glass, f, centre, base + 0.34, 1, 1.21);
   for (const side of [-1, 1]) {
     const bar = t => rect(t - 0.16, t + 0.16, 0.44, -0.14);
-    mass.loft(bar(centre + side * (half + 0.12)), bar(centre), eaves - 0.18,
-      eaves + rise + 0.07, lintel, { cap: true, soffit: true });
+    mass.loft(bar(centre + side * (half + 0.12)), bar(centre), base - 0.18,
+      base + rise + 0.07, lintel, { cap: true, soffit: true });
   }
 }
 
 // Two continuous shingled planes over each wing. Run the ridge of
 // the projecting bays back into the main slope, above the porches.
-function pitch(mass, shingles, f, centre, width, run, rise) {
+function pitch(mass, shingles, f, centre, width, run, rise, wallTop = eaves) {
   const half = width / 2 + 0.32;
   const front = 0.48, rear = -run;
-  const base = eaves - 0.07, high = eaves + rise + 0.24;
+  const base = wallTop - 0.07, high = wallTop + rise + 0.24;
   const section = r => f.rect(centre - r, centre + r, -0.19, rear + 0.67);
   mass.loft(section(half), section(0.03), base - 0.16, high - 0.16, slate, { soffit: true, cap: true });
   for (const side of [-1, 1]) {
@@ -124,13 +124,13 @@ function gallery(glass, f) {
   band(0, w, eaves - 0.48, eaves, 2.03, lintel);
 }
 
-function porch(mass, f, x, lightDoor = false) {
+function porch(mass, f, x, lightDoor = false, doorTone = lightDoor ? precast : lancet) {
   const { band, panel, rect } = f;
   band(x - 1.78, x + 1.78, 0, 0.16, 1.84, masonry[2]);
   band(x - 1.67, x + 1.67, 0.16, 0.31, 1.61, masonry[0]);
   band(x - 1.62, x + 1.62, 0.31, 0.4, 1.5, precast);
   panel(x - 1.09, x + 1.09, 0.4, 2.91, lightDoor ? lintel : bronze, 0.04);
-  panel(x - 0.51, x + 0.51, 0.4, 2.54, lightDoor ? precast : lancet, 0.08, lightDoor ? lintel : slate);
+  panel(x - 0.51, x + 0.51, 0.4, 2.54, doorTone, 0.08, lightDoor ? lintel : slate);
   panel(x - 0.43, x + 0.43, 1.37, 2.45, slate, 0.1, sky);
   panel(x - 0.98, x + 0.98, 2.59, 2.84, slate, 0.1, sky);
   for (const s of [-1, 1]) {
@@ -208,16 +208,16 @@ export const museumFronts = new Map([
 
 // Chamfer the mapped square projections, keeping the widest extent
 // at the wall and the glass centres on the surveyed outer line.
-function cantedBays(mass, glass, ring) {
+function cantedBays(mass, glass, ring, entry) {
   const outline = ring.slice();
   // Widen the reveal around the paired stair windows, keeping
   // the doorway centred on the path and behind the two bay fronts.
-  const door = edgeFrame(ring[9], ring[10]);
-  outline[8] = door.point(-0.51, 0.65);
-  outline[9] = door.point(-0.51);
-  outline[10] = door.point(door.length + 0.51);
-  outline[11] = door.point(door.length + 0.51, 0.65);
-  for (const i of [5, 13]) {
+  const door = edgeFrame(ring[entry], ring[entry + 1]);
+  outline[entry - 1] = door.point(-0.51, 0.65);
+  outline[entry] = door.point(-0.51);
+  outline[entry + 1] = door.point(door.length + 0.51);
+  outline[entry + 2] = door.point(door.length + 0.51, 0.65);
+  for (const i of [entry - 4, entry + 4]) {
     const { point, length: w } = edgeFrame(ring[i], ring[i + 1]);
     outline[i] = point(0.88);
     outline[i + 1] = point(w - 0.88);
@@ -236,19 +236,28 @@ function cantedBays(mass, glass, ring) {
   return outline;
 }
 
+// Across the street the same galleries flank a narrower stair bay.
+// The first house has projecting brick gables, the next has clapboard
+// siding over the chamfered bays and dormers set back from the eaves.
+export const facingFronts = new Map([
+  [407402137, [2, 6, 10, 0, 13.56, 4.24]],
+  [407402149, [2, 10, 18, 0, 13.89, 4.24]],
+]);
+
 export function museumRow(mass, bricks, glass, shingles, { id, ring }) {
-  const [west, entry, east, rear, depth, rise] = museumFronts.get(id);
-  const blue = id === 407402129;
-  const tone = blue ? FRONTAGE.paint[4] : masonry[id === 407402079 ? 1 : 0];
-  const walls = blue ? cantedBays(mass, glass, ring) : ring;
-  if (blue) mass.block(walls, { top: eaves, tone });
+  const [west, entry, east, rear, depth, rise] = museumFronts.get(id) ?? facingFronts.get(id);
+  const white = id === 407402149, paired = id === 407402137;
+  const painted = id === 407402129 || white;
+  const tone = painted ? FRONTAGE.paint[white ? 0 : 4] : masonry[id === 407402079 || paired ? 1 : 0];
+  const walls = painted ? cantedBays(mass, glass, ring, entry) : ring;
+  if (painted) mass.block(walls, { top: eaves, tone });
   else brickBlock(mass, bricks, walls, eaves, tone);
   around(mass, walls, (f, i) => {
     const { length: w, band } = f;
     band(0, w, 0, 0.31, 0.08, masonry[2]);
     band(0, w, eaves - 0.33, eaves, 0.21, lintel, -0.14);
     if (i === west || i === east) return gallery(glass, f);
-    if (blue) {
+    if (painted) {
       for (let y = 0.31; y < eaves - 0.33; y += 0.19) {
         f.panel(0, w, y, y + 0.18, tone, 0.015, FRONTAGE.officeGlass[0]);
       }
@@ -262,11 +271,22 @@ export function museumRow(mass, bricks, glass, shingles, { id, ring }) {
 
   const front = face(mass, ring[entry], ring[entry + 1]);
   const centre = front.length / 2;
-  porch(mass, front, centre, blue);
+  porch(mass, front, centre, painted, white ? FRONTAGE.paint[3] : undefined);
   for (const sign of [-1, 1]) {
     const x = centre + sign * 0.79;
     sash(glass, front, x, 0.83, 4.32, 5.88, 3);
-    if (blue) continue;
+    if (painted) continue;
+    if (paired) {
+      const i = entry + sign * 2;
+      const bay = face(mass, ring[i], ring[i + 1]);
+      const mid = bay.length / 2;
+      for (const dx of [-1.63, 1.63]) {
+        for (const y of [0.78, 4.14]) lights(glass, bay, mid + dx, y, i);
+      }
+      pitch(mass, shingles, bay, mid, bay.length, depth / 2, 3.61);
+      gable(mass, bricks, glass, bay, mid, bay.length, 3.61, tone);
+      continue;
+    }
     for (const t of [0.19, 0.316, 0.44]) {
       const at = centre + sign * front.length * t;
       for (const y of [0.78, 4.14]) lights(glass, front, at, y, Math.round(at));
@@ -283,8 +303,84 @@ export function museumRow(mass, bricks, glass, shingles, { id, ring }) {
   back.band(0, w, eaves - 0.19, eaves, 0.15, cornice, -depth);
   pitch(mass, shingles, side, depth / 2, depth, w + 0.48, rise);
   for (const wall of [side, end]) {
-    gable(mass, blue ? null : bricks, glass, wall, depth / 2, depth, rise, tone);
+    gable(mass, painted ? null : bricks, glass, wall, depth / 2, depth, rise, tone);
   }
-  dormers(mass, glass, street, depth, rise, [0.225, 0.361, 0.639, 0.775]);
+  if (!paired) dormers(mass, glass, street, depth, rise, [0.225, 0.361, 0.639, 0.775]);
   dormers(mass, glass, back, depth, rise);
+}
+
+// Willoughby–Baylor. The wing behind the west wall is narrower and
+// lower than the main house. Keep the entrance on the end bay and
+// the pair of stacks on the opposite gable.
+export function baylorHouse(mass, bricks, glass, shingles, { ring }) {
+  const front = face(mass, ring[4], ring[5]);
+  const { length: w, point, band, panel } = front;
+  const depth = 11.65, top = 8.56, rise = 3.91;
+  const tone = masonry[0];
+  const rear = face(mass, ring[0], ring[1]);
+  const west = face(mass, point(0, -depth), point(0));
+  const east = face(mass, point(w), point(w, -depth));
+  brickBlock(mass, bricks, ring, top, tone);
+  pitch(mass, shingles, west, depth / 2, depth, w + 0.48, rise, top);
+  for (const end of [west, east]) {
+    gable(mass, bricks, null, end, depth / 2, depth, rise, tone, top);
+    for (const side of [-1, 1]) lights(glass, end, depth / 2 + 1.64 * side, top + 0.14, 2, 1.42);
+  }
+  for (const d of [2.63, 8.83]) {
+    const stack = front.rect(w - 0.99, w - 0.21, -d + 0.72, -d - 0.72);
+    mass.block(stack, { base: top, top: 13.04, tone, edges: false });
+    around(mass, stack, ({ point, length }) => {
+      brickFace(bricks, point(0), point(length), 13.04, tone, top, { rise: top });
+    });
+    band(w - 1.07, w - 0.13, 12.89, 13.12, -d + 0.8, masonry[2], -d - 0.8);
+  }
+  // The short return has its own sloping roof below the rear cornice.
+  const tail = face(mass, ring[2], ring[3]);
+  const run = tail.length;
+  mass.loft(tail.rect(-0.15, run + 0.15, 0.21, -3.16), tail.rect(-0.15, run + 0.15, -2.98, -3.16),
+    top, top + 0.91, slate, { cap: true, soffit: true });
+  for (const f of [front, rear, tail]) {
+    f.band(-0.09, f.length + 0.09, top - 0.41, top - 0.18, 0.19, precast);
+    f.band(-0.14, f.length + 0.14, top - 0.19, top, 0.34, lintel);
+    for (let i = 0.12; i < f.length; i += 0.32) f.band(i, i + 0.14, top - 0.33, top - 0.18, 0.29, lintel);
+  }
+  const bay = (f, x, door = false) => {
+    for (const sill of door ? [5.46] : [1.93, 5.46]) {
+      const h = sill < 3 ? 2.14 : 1.91;
+      lights(glass, f, x, sill, Math.floor(x), h);
+      for (const t of [0.28, 0.77]) f.panel(x - 0.51, x + 0.51, sill + h * t, sill + h * t + 0.034, lintel, 0.13);
+    }
+    if (!door) f.panel(x - 0.47, x + 0.47, 0.19, 0.84, lancet, 0.052);
+  };
+  const entry = 1.98;
+  for (const x of [entry, w / 2, w - entry]) bay(front, x, x === entry);
+  for (const x of [1.94, 5.82, 9.71]) bay(west, x);
+  for (const x of [1.11, 5.82, 10.47]) bay(east, x);
+  for (const f of [rear, tail]) for (const x of [1.21, f.length - 1.21]) bay(f, x);
+
+  // Contain the flight entirely within the brick forecourt.
+  for (let j = 0; j < 6; j++) {
+    band(entry - 1.36, entry + 1.36, j * 0.18, (j + 1) * 0.18, 2.94 - 0.28 * j, precast);
+  }
+  panel(entry - 1.03, entry + 1.03, 1.08, 4.13, lintel, 0.07);
+  panel(entry - 0.56, entry + 0.56, 1.08, 3.58, bronze, 0.096);
+  panel(entry - 0.93, entry + 0.93, 3.66, 4.04, lancet, 0.096, sky);
+  for (const side of [-1, 1]) {
+    const x = entry + side * 1.36;
+    const column = r => Array.from({ length: 12 }, (_, j) =>
+      point(x + r * Math.cos(j * Math.PI / 6), 1.21 - r * Math.sin(j * Math.PI / 6)));
+    const rail = d => front.rect(x - 0.038, x + 0.038, d + 0.034, d - 0.034);
+    for (let i = 0; i < 6; i++) {
+      const d = 2.8 - i * 0.28;
+      band(x - 0.027, x + 0.027, 0.15 + i * 0.18, 1.02 + i * 0.18, d + 0.028, slate, d - 0.028);
+    }
+    mass.loft(rail(2.84), rail(1.36), 0.97, 1.92, slate, { cap: true, soffit: true });
+    band(x - 0.28, x + 0.28, 0, 1.19, 1.62, precast);
+    band(x - 0.2, x + 0.2, 1.19, 4.24, 0.25, lintel);
+    mass.loft(column(0.19), column(0.15), 1.19, 4.16, lintel);
+    band(x - 0.25, x + 0.25, 4.12, 4.27, 1.47, lintel, 0.95);
+  }
+  band(entry - 1.75, entry + 1.75, 4.26, 4.75, 1.69, precast);
+  band(entry - 1.89, entry + 1.89, 4.75, 4.92, 1.84, lintel);
+  band(entry - 1.91, entry + 1.91, 4.92, 5, 1.87, slate);
 }

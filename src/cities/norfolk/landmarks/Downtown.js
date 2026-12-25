@@ -5,7 +5,7 @@ import { collegeHall, gronerHouse } from './CollegePlace.js';
 import { assembly } from './Assembly.js';
 import { studentCenter } from './College.js';
 import { courtHomes, stPaulsApartments } from './StPaulsApartments.js';
-import { freemasonBend, museumRow, museumFronts } from './FreemasonBend.js';
+import { baylorHouse, facingFronts, freemasonBend, museumRow, museumFronts } from './FreemasonBend.js';
 import { stPaulsCourt } from './StPauls.js';
 import { transitCenter } from './TransitCenter.js';
 import { northGarage } from './MacArthur.js';
@@ -15,15 +15,10 @@ import { around, brickBlock, face, storefront, windowBay } from './StreetFront.j
 const { masonry, lintel, cornice, slate, precast, recess, patina } = FRONTAGE;
 
 // The upper shop sashes follow each short return on Freemason.
-const shops = new Map([
-  // OSM way, upper storeys, front edge
-  [407402115, [2, 2]],
-  [407402283, [1, 4]],
-]);
-
-function cornerShops(mass, bricks, { ring }, [floors, front]) {
+function cornerShops(mass, bricks, { ring }) {
+  const floors = 2, front = 2;
   const top = 5 + 3.72 * floors;
-  brickBlock(mass, bricks, ring, top, floors === 2 ? masonry[2] : masonry[0]);
+  brickBlock(mass, bricks, ring, top, masonry[2]);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     band(0, w, top - 0.25, top + 0.08, 0.52, lintel, -0.38);
@@ -56,8 +51,6 @@ const houses = new Map([
   // OSM way, rear edge, entrance faces, roof depth, eave height, brick tone
   [407402064, [8, [2], 11.56, 8.08, 2]], // stepped Bank Street frontage
   [407402138, [0, [2], 13.59, 7.16, 0]],
-  [407402137, [0, [4, 8], 13.59, 7.49, 1]],
-  [407402149, [0, [6, 14], 13.92, 7.78, 0]],
 ]);
 
 function freemasonHouses(mass, bricks, { ring, id }, [rear, entrances, depth, top, tint]) {
@@ -134,10 +127,11 @@ export function addDowntown(mass, b, bricks, { glass, decks, shingles, formwork 
   else if (b.id === 407402900) buteCommons(mass, bricks, glass, b);
   else if (b.id === 407402838 || b.id === 408753399) yorkShops(mass, bricks, glass, b);
   else if (courtHomes(mass, bricks, glass, decks, b)) return true;
+  else if (b.id === 407402283) baylorHouse(mass, bricks, glass, shingles, b);
   else if (b.id === 407402217 || b.id === 407403147) freemasonBend(mass, bricks, glass, shingles, b);
-  else if (museumFronts.has(b.id)) museumRow(mass, bricks, glass, shingles, b);
+  else if (museumFronts.has(b.id) || facingFronts.has(b.id)) museumRow(mass, bricks, glass, shingles, b);
   else if (houses.has(b.id)) freemasonHouses(mass, bricks, b, houses.get(b.id));
-  else if (shops.has(b.id)) cornerShops(mass, bricks, b, shops.get(b.id));
+  else if (b.id === 407402115) cornerShops(mass, bricks, b);
   else return false;
   return true;
 }
