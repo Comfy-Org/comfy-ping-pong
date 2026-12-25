@@ -1,59 +1,4 @@
-import * as THREE from 'three';
-import { avenueLeafTips, leafTints } from '../materials.js';
 import { treeRow } from './TreeRow.js';
-
-// Individual blades under the crown, visible from the walk. Each
-// shoot starts on the same branch as the larger textured leaf mass.
-function foliageTips() {
-  const positions = [], colors = [], indices = [];
-  const tones = leafTints.map(tint => new THREE.Color(tint));
-  const up = new THREE.Vector3(0, 1, 0);
-  let shootIndex = 0;
-  function shoot(limb, angle, from, to) {
-    limb(3, [[...from, 0.014], [...to, 0.004]], angle);
-    const base = new THREE.Vector3(...from).applyAxisAngle(up, angle);
-    const axis = new THREE.Vector3(...to).applyAxisAngle(up, angle).sub(base);
-    const phase = shootIndex++;
-    const heading = Math.atan2(axis.z, axis.x);
-    // Alternate leaves along the twig. A raised midrib catches the
-    // light on one face, with a smaller, paler leaf at the very tip.
-    for (let i = 0; i < 9; i++) {
-      const t = 0.24 + 0.095 * i;
-      const origin = base.clone().addScaledVector(axis, t);
-      const a = heading + (i === 8 ? 0 : (i % 2 ? 1 : -1) * (1.54 - 0.76 * t));
-      const length = 0.19 - 0.04 * t + 0.034 * Math.cos(3 * a + i);
-      const along = new THREE.Vector3(Math.cos(a), 0.35 * Math.sin(a + i) - 0.38, Math.sin(a));
-      const across = new THREE.Vector3(-Math.sin(a), 0.42 * Math.cos(2 * a), Math.cos(a));
-      const tint = tones[(i + phase) % tones.length];
-      const j = positions.length / 3;
-      function vertex(u, v, h, light) {
-        const p = origin.clone().addScaledVector(along, length * u).addScaledVector(across, length * v);
-        positions.push(p.x, p.y + h * length, p.z);
-        if (i === 8) light *= 1.24;
-        colors.push(tint.r * light, tint.g * light, tint.b * light);
-      }
-      vertex(0, 0, 0, 0.61);
-      vertex(0.42, -0.26, 0, 0.9);
-      vertex(0.48, 0, 0.11, 1.07);
-      vertex(0.42, 0.26, 0, 0.97);
-      vertex(1, 0, -0.13, 1.24);
-      indices.push(j, j + 2, j + 1, j, j + 3, j + 2, j + 1, j + 2, j + 4, j + 2, j + 3, j + 4);
-    }
-  }
-  function mesh(crowns) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    g.setIndex(indices);
-    g.computeVertexNormals();
-    const tips = new THREE.InstancedMesh(g, avenueLeafTips(), crowns.count);
-    tips.name = 'Brambleton leafy shoots';
-    tips.instanceMatrix = crowns.instanceMatrix;
-    tips.instanceColor = crowns.instanceColor;
-    return tips;
-  }
-  return { shoot, mesh };
-}
 
 // Five ascending scaffold limbs. The side shoots carry the smaller
 // clusters out into the gaps between the main ones. Model in metres
@@ -147,8 +92,5 @@ function avenueTree(limb, cluster, underBranch, shoot) {
 }
 
 export function brambletonTrees(sites, groundAt, shadows) {
-  const tips = foliageTips();
-  const [trunks, crowns] = treeRow(sites, groundAt, shadows, 'Brambleton',
-    (limb, cluster, shade) => avenueTree(limb, cluster, shade, tips.shoot));
-  return [trunks, crowns, tips.mesh(crowns)];
+  return treeRow(sites, groundAt, shadows, 'Brambleton', avenueTree);
 }

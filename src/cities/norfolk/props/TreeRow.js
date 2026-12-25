@@ -1,7 +1,60 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { avenueBark, avenueLeaf } from '../materials.js';
+import { avenueBark, avenueLeaf, avenueLeafTips, leafTints } from '../materials.js';
 import { WALK } from '../frame.js';
+
+// Individual blades under the crown, visible from the walk. Each
+// shoot starts on the same branch as the larger textured leaf mass.
+function foliageTips() {
+  const positions = [], colors = [], indices = [];
+  const tones = leafTints.map(tint => new THREE.Color(tint));
+  const up = new THREE.Vector3(0, 1, 0);
+  let shootIndex = 0;
+  function shoot(limb, angle, from, to) {
+    limb(3, [[...from, 0.014], [...to, 0.004]], angle);
+    const base = new THREE.Vector3(...from).applyAxisAngle(up, angle);
+    const axis = new THREE.Vector3(...to).applyAxisAngle(up, angle).sub(base);
+    const phase = shootIndex++;
+    const heading = Math.atan2(axis.z, axis.x);
+    // Alternate leaves along the twig. A raised midrib catches the
+    // light on one face, with a smaller, paler leaf at the very tip.
+    for (let i = 0; i < 9; i++) {
+      const t = 0.24 + 0.095 * i;
+      const origin = base.clone().addScaledVector(axis, t);
+      const a = heading + (i === 8 ? 0 : (i % 2 ? 1 : -1) * (1.54 - 0.76 * t));
+      const length = 0.19 - 0.04 * t + 0.034 * Math.cos(3 * a + i);
+      const along = new THREE.Vector3(Math.cos(a), 0.35 * Math.sin(a + i) - 0.38, Math.sin(a));
+      const across = new THREE.Vector3(-Math.sin(a), 0.42 * Math.cos(2 * a), Math.cos(a));
+      const tint = tones[(i + phase) % tones.length];
+      const j = positions.length / 3;
+      function vertex(u, v, h, light) {
+        const p = origin.clone().addScaledVector(along, length * u).addScaledVector(across, length * v);
+        positions.push(p.x, p.y + h * length, p.z);
+        if (i === 8) light *= 1.24;
+        colors.push(tint.r * light, tint.g * light, tint.b * light);
+      }
+      vertex(0, 0, 0, 0.61);
+      vertex(0.42, -0.26, 0, 0.9);
+      vertex(0.48, 0, 0.11, 1.07);
+      vertex(0.42, 0.26, 0, 0.97);
+      vertex(1, 0, -0.13, 1.24);
+      indices.push(j, j + 2, j + 1, j, j + 3, j + 2, j + 1, j + 2, j + 4, j + 2, j + 3, j + 4);
+    }
+  }
+  function mesh(crowns, name) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    g.setIndex(indices);
+    g.computeVertexNormals();
+    const tips = new THREE.InstancedMesh(g, avenueLeafTips(), crowns.count);
+    tips.name = name + ' leafy shoots';
+    tips.instanceMatrix = crowns.instanceMatrix;
+    tips.instanceColor = crowns.instanceColor;
+    return tips;
+  }
+  return { shoot, mesh };
+}
 
 // Each row shares one branching model. Its branch tips also locate
 // the patches of shade under the canopy.
@@ -62,14 +115,16 @@ export function treeRow(sites, groundAt, shadows, name, draw) {
     const c = Math.cos(angle), s = Math.sin(angle);
     shade.push([x * c + z * s, -x * s + z * c, tipX * c + tipZ * s, -tipX * s + tipZ * c]);
   }
-  draw(limb, cluster, underBranch);
+  const tips = foliageTips();
+  draw(limb, cluster, underBranch, tips.shoot);
   const trunk = mergeGeometries(wood), crown = mergeGeometries(leaves);
-  crown.computeBoundingBox();
-  const lowLeaf = crown.boundingBox.min.y;
+
   const stems = new THREE.InstancedMesh(trunk, avenueBark(), sites.length);
   const crowns = new THREE.InstancedMesh(crown, avenueLeaf(), sites.length);
   stems.name = name + ' branching trunks';
   crowns.name = name + ' leaf clusters';
+  crown.computeBoundingBox();
+  const lowLeaf = crown.boundingBox.min.y;
   const m = new THREE.Matrix4(), scale = new THREE.Vector3();
   sites.forEach(({ at: [x, z], size, id, clearance = 0 }, i) => {
     const y = groundAt(x, z);
@@ -97,5 +152,5 @@ export function treeRow(sites, groundAt, shadows, name, draw) {
       shadows.disc(p.x, y, p.z, width * 0.31, width * 0.86, 0.14, 8);
     }
   });
-  return [stems, crowns];
+  return [stems, crowns, tips.mesh(crowns, name)];
 }
