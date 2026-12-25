@@ -21,7 +21,7 @@ import { receptionParcels, staffChairMat } from './ReceptionParcels.js';
 import { receptionChair } from './ReceptionTaskChair.js';
 import { folgerArchBrickwork, folgerArchInfill } from './FolgerArch.js';
 import { folgerCurbMarker } from './FolgerCurbMarker.js';
-import { spearPaving, spearSetts, apronDepth, drainWidth, headerDepth, settWidth } from './SpearPaving.js';
+import { spearPaving, spearSetts, spearCurb, apronDepth, drainWidth, headerDepth, settWidth } from './SpearPaving.js';
 import { entranceTreeWells } from './EntranceTreeWells.js';
 import { receptionCart } from './ReceptionCart.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
@@ -121,6 +121,8 @@ const DOORS = { x0: 3.64, x1: 7.56, h: 2.90 };
 const DOOR_MID = (DOORS.x0 + DOORS.x1) / 2;
 // Spear St runs along x: curb lines and the building line across the street.
 const SPEAR = { near: 15.0, far: 30.0, farWall: 34.5 };
+const curbPostSite = [8.50, SPEAR.near-.36];
+const entranceParking = [5.2, 12.55];
 const outerWells = [-4,15.5], entranceWells = [2.5,7.6], wellZ = SPEAR.near-.9;
 // Howard St runs along z: curb lines, the building line across it, its double yellow.
 const HOWARD = { near: -17.1, far: -35.2, farWall: -40, yellow: -22.8 };
@@ -2812,6 +2814,12 @@ export class Lobby {
     const fieldStart=FRONT_Z+apronDepth+drainWidth+headerDepth;
     notches.push([left,right,fieldStart,curb]);
     spearSetts(this.group,granite.mat,left,right,fieldStart,curb);
+    const edging=new THREE.MeshStandardMaterial({
+      map:stoneTexture(new URL('./textures/transit-concrete.webp',import.meta.url)),
+      color:0xd1d4d7,roughness:.82,vertexColors:true
+    });
+    edging.onBeforeCompile=granite.mat.onBeforeCompile;
+    spearCurb(this.group,edging,left,right,SPEAR.near,CURB_W,ROAD_Y);
     const block = (x0, x1, z0, z1) => {
       // Cut the block into a grid at every notch edge; keep the cells outside the notches.
       const xs = [x0, x1];
@@ -2926,6 +2934,8 @@ export class Lobby {
     for (const [ax, c, side, a, b] of lines) {
       // Split around the ramps on this line.
       const cuts = RAMPS.filter((r) => r[0] === ax && r[1] === c).map((r) => [r[3] - RAMP_FLARE, r[4] + RAMP_FLARE]);
+      // The jointed frontage curb occupies this span between the ramps.
+      if (ax === 'x' && c === SPEAR.near) cuts.push([SPEAR_PIERS[1], SPEAR_PIERS[4]]);
       let from = a;
       const spans = [];
       for (const [r0, r1] of cuts.sort((p, q) => p[0] - q[0])) if (r1 > a && r0 < b) (spans.push([from, r0]), (from = r1));
@@ -2942,7 +2952,7 @@ export class Lobby {
         // Carry the shallow fall from the curb into a beveled asphalt
         // seam. Ease the lip back to the original profile at both ends.
         const start = SPEAR_PIERS[4], end = WALK.east;
-        for (const [l,h] of [[a,start],[end,b]])
+        for (const [l,h] of [[a,SPEAR_PIERS[1]],[end,b]])
           band(gutters, ax, l, h, c, ROAD_Y+.004, c+.44, ROAD_Y+.009);
         const section = (x, t) => [[x,ROAD_Y+.004,c],
           [x,ROAD_Y+.008+.005*t,c+.35],[x,ROAD_Y+.009-.006*t,c+.44]];
@@ -3310,7 +3320,7 @@ export class Lobby {
     addBicycleParking(g,this.colliders,10.38,SPEAR.near-.70,curbEnvironment);
     addParkedScooters(g,this.colliders,curbEnvironment);
     const curbPost=spearCurbPost(curbEnvironment);
-    curbPost.position.set(8.50,0,SPEAR.near-.36);
+    curbPost.position.set(curbPostSite[0],0,curbPostSite[1]);
     g.add(curbPost);
     const post=curbPost.position;
     this.colliders.push({name:curbPost.name,minX:post.x-.075,maxX:post.x+.075,
@@ -3655,7 +3665,7 @@ export class Lobby {
     });
     // Parked, along both curbs (as in Street View), clear of the entrance and the corners.
     const parked = [
-      ...[5.2, 12.55, 21, 33, 39.5].map((x) => [x, SPEAR.near + 1.2, Math.PI / 2]),
+      ...[...entranceParking, 21, 33, 39.5].map((x) => [x, SPEAR.near + 1.2, Math.PI / 2]),
       [-6,SPEAR.far-1.2,-Math.PI/2],
       [8.64,SPEAR.far-1.2,Math.PI/2,{kind:'workPickup',color:'#ecefea'}],
       [21.96,SPEAR.far-1.2,Math.PI/2,{kind:'pickup',color:'#e7e5de'}],
@@ -5459,6 +5469,14 @@ function frontageGranite(header = false) {
                      length(vec2(min(outer.x,outer.y),dz))-.68);
        float contact=mix(.43,1.,smoothstep(-.004,.028,gap))
                     *mix(.65,1.,smoothstep(.0,.16,gap));
+       // Continue the shade of the two parked cars across the last course
+       // and the curb nose, with a narrow bedding seam at the back edge.
+       float postGap=distance(settPosition,vec2(${curbPostSite.join(',')}))-.075;
+       contact*=mix(.22,1.,smoothstep(-.003,.025,postGap))*mix(.66,1.,smoothstep(0.,.11,postGap));
+       vec2 cars=abs(settPosition.x-vec2(${entranceParking.join(',')}));
+       float body=1.-smoothstep(1.83,2.64,min(cars.x,cars.y));
+       contact*=1.-.36*body*smoothstep(14.38,15.,settPosition.y);
+       contact*=1.-.32*frontage*(1.-smoothstep(0.,.035,abs(settPosition.y-${SPEAR.near-CURB_W})));
        reflectedLight.directDiffuse*=contact;
        reflectedLight.indirectDiffuse*=contact;`);
   };

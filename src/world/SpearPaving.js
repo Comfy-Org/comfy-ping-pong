@@ -248,3 +248,52 @@ export function spearSetts(parent, granite, left, right, start, curb) {
   lod.addLevel(distant,25,.12);
   parent.add(lod);
 }
+
+// Five straight curb stones per frontage bay (estimated). Recess the end
+// joints across the top and down the street face. Keep both ends flush
+// with the adjoining curb strips. Fold the section into the existing 44 cm
+// gutter, with a contact line at the toe and a joint at the asphalt.
+export function spearCurb(parent,material,left,right,street,width,roadY) {
+  const points=[],uv=[],light=[],indices=[];
+  const section=[
+    // distance behind curb, elevation, shade
+    [width,-.002,.42],[width-.008,0,.88],[width-.03,0,1],
+    [.025,0,1],[.012,-.003,.94],[.003,-.012,.73],[0,-.025,.53],
+    [0,roadY+.045,.38],[0,roadY+.004,.105],
+    [-.045,roadY+.005,.26],[-.16,roadY+.006,.33],
+    [-.428,roadY+.009,.30],[-.44,roadY+.003,.105]
+  ];
+  const count=15,length=(right-left)/count;
+  for(let i=0;i<count;i++) {
+    const base=points.length/3;
+    const tone=.96+.05*Math.sin(13.7*i);
+    const cuts=[0,.007,length-.007,length];
+    for(const [col,u] of cuts.entries()) {
+      const seam=(col===0 && i>0) || (col===3 && i<count-1);
+      const x=left+i*length+u;
+      for(const [row,[back,h,shade]] of section.entries()) {
+        const inset=seam ? .005 : 0;
+        const z=street-back-inset*(1-back/width)*THREE.MathUtils.smoothstep(back,-.045,0);
+        const y=h-inset*(back<0 ? .45 : 1-h/roadY);
+        points.push(x,y,z);
+        uv.push(x*.72,(width-back-h)*.72);
+        const v=tone*shade*(seam ? .36 : 1);
+        light.push(v,v,v);
+        if(col && row) {
+          const d=base+col*section.length+row,b=d-section.length;
+          indices.push(b-1,b,d,b-1,d,d-1);
+        }
+      }
+    }
+  }
+  const geometry=new THREE.BufferGeometry();
+  geometry.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
+  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geometry.setAttribute('color',new THREE.Float32BufferAttribute(light,3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const curb=new THREE.Mesh(geometry,material);
+  curb.name='Spear frontage curb';
+  curb.receiveShadow=true;
+  parent.add(curb);
+}

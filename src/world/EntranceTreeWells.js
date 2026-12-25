@@ -17,14 +17,10 @@ export function entranceTreeWells(sites,environment) {
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
     const dx=(x-mid+.5)/scale,dy=(y-mid+.5)/scale,r=Math.hypot(dx,dy);
     const a=Math.atan2(dy,dx)+Math.PI, sector=(a+rotation)*count/(2*Math.PI);
-    const fraction=sector-Math.floor(sector),grain=random();
+    const grain=random();
     let red,green,blue,rough,metal;
     if(r>.66){
-      const seam=Math.min(fraction,1-fraction)*2*Math.PI*r/count;
-      // The exposed edges of the granite setts are chipped back into the mortar.
-      const chipped=.003+.0015*Math.sin(118*r+11*sector)+.0025*grain;
-      const joint=seam<chipped || r>.853 || r<.665;
-      const v=joint?105:162+stoneTone[Math.floor(sector)%count];
+      const v=166+stoneTone[Math.floor(sector)%count];
       const grit=grain*33-17+(random()<.045?-29:0);
       red=v+grit;green=v+grit+1;blue=v+grit-1;
       rough=229;metal=0;
@@ -101,12 +97,25 @@ export function entranceTreeWells(sites,environment) {
   // Section heights are estimates. The outer bevel returns to the sidewalk at -3 mm.
   const profile=[[.001,-.006],[.327,-.006],[.35,-.001],[.36,.000],
     [.628,-.004],[.639,-.003],[.645,.009],[.651,.013],[.661,.012],
-    [.667,.004],[.674,0],[.849,0],[.859,-.002],[.86,-.012]];
-  const points=[],uv=[],indices=[],segments=96;
+    [.665,-.007],[.671,0],[.696,0],[.853,0],[.86,-.007],[.86,-.012]];
+  // Cut the stone outside the iron into 36 wedges in the same instanced mesh.
+  // Sample both sides of each joint (roughly 5 mm shoulders) and continue
+  // the angle grid through the iron so the two edges always meet.
+  const span=2*Math.PI/count, steps=[0,.007,span/3,2*span/3,span-.007];
+  const points=[],uv=[],indices=[],light=[],segments=count*steps.length;
   for(const [row,[r,h]] of profile.entries()){
     for(let j=0;j<=segments;j++){
-      const angle=-2*Math.PI*j/segments, x=r*Math.cos(angle), z=r*Math.sin(angle);
-      points.push(x,h,z);uv.push(.5+x/1.72,.5-z/1.72);
+      const step=j%steps.length;
+      const angle=-rotation-Math.floor(j/steps.length)*span-steps[step];
+      const x=r*Math.cos(angle), z=r*Math.sin(angle);
+      let height=h, shade=1;
+      if(r>=.665){
+        const joint=step===0 || r===.665 || r===.86;
+        if(joint) height=Math.min(h,-.007);
+        shade=joint ? .31 : r===.671 ? .69 : 1;
+      }
+      points.push(x,height,z);uv.push(.5+x/1.72,.5-z/1.72);
+      light.push(shade,shade,shade);
       if(row && j){
         const d=row*(segments+1)+j,c=d-1,b=d-segments-1,a=b-1;
         indices.push(a,c,d,a,d,b);
@@ -114,6 +123,8 @@ export function entranceTreeWells(sites,environment) {
     }
   }
   const face=new THREE.BufferGeometry();
+  material.vertexColors=true;
+  face.setAttribute('color',new THREE.Float32BufferAttribute(light,3));
   face.setAttribute('position',new THREE.Float32BufferAttribute(points,3));
   face.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   face.setIndex(indices);face.computeVertexNormals();
