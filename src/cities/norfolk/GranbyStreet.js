@@ -1154,6 +1154,36 @@ function theatreBlock(granby, { walks, brick, borders, landings }, kerbs, asphal
     [-222.44, 207.71], [-222.44, 214.62], [-233.05, 214.62]]);
 }
 
+// On the Metro corner the two crossing heads leave a short radius
+// between them. Centre the turn on their inner edges so the stone
+// drops to grade before either tactile pad. Carry the clay around both
+// shop fronts, with the scored through walk on top.
+function metroCorner({ borders, promenade, downtown }, kerbs, asphalt, mass, paths, westEnd, eastEnd) {
+  const [gx, gz] = paths.find(p => p.id === 400685163).pts.at(-1);
+  const freemason = paths.find(p => p.id === 400685164).pts;
+  const [fx] = freemason[0];
+  const lip = ([x, z]) => d => [x, z - 3.5 - d];
+  const straight = [lip(westEnd), lip(eastEnd)];
+  borders.push({ stations: straight, width: 0.31 });
+
+  const x = fx + 1.66, z = gz + 1.78;
+  const rx = -172.05 - x, rz = lip(eastEnd)(0)[1] - z;
+  const arc = Array.from({ length: 10 }, (_, i) => {
+    const a = i * Math.PI / 18;
+    return d => [x + (rx - d) * Math.cos(a), z + (rz - d) * Math.sin(a)];
+  });
+  const bank = [d => [-172.05 - d, 262], ...arc, straight[1]];
+  const outer = bank.map(at => at(0));
+  asphalt.shape([[-171.5, 262], ...outer, [eastEnd[0], 271], [-171.5, 271]]);
+  kerbs.shape([...outer, ...bank.map(at => at(0.31)).reverse()]);
+  sidewalkCurb(mass, arc, 0.31);
+  borders.push({ stations: bank, width: 0.31 });
+  promenade.shape([[-178.91, 231.25], [-172, 231.25], [-172, 271],
+    [-219.26, 270.39], [-219.26, 264.96], [-178.53, 264.74]]);
+  // Broad stone apron across the corner pier between the two ramps.
+  panels(downtown, [[gx, gz], ...freemason], 2.4);
+}
+
 export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphalt, mass, garden) {
   // The Waterside lamp rows flank the walks from Freemason to College.
   // Run the bond under the scored flags and stop at the entrance courts.
@@ -1187,7 +1217,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
     const stations = [station(a), station(b)];
     sidewalkCurb(mass, stations, 0.31, lowerStart, lowerEnd);
     const arts = a[1] >= -269 && b[1] <= -104;
-    if (arts || (a[1] >= 284 && side < 0)) avenues.borders.push({ stations, width: 0.31 });
+    if (arts || (a[1] >= 236 && side < 0)) avenues.borders.push({ stations, width: 0.31 });
   }
   eastWilson(roads.find(r => r.id === eastWilsonId), avenues, kerbs, asphalt, mass);
   wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
@@ -1229,27 +1259,23 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
       : [[71.9, 93.1], [98.84, 102.18], [117, 129.35], [138.8, 197.3], [206.7, 222.3], [231.7, 262]];
     curbRuns(granby, runs, side, edge);
   }
-  // Both Freemason ways are seven metres across. The James has a
-  // separate return fitted to the skew of the hotel walk below.
-  for (const side of [-1, 1]) {
-    const x = -168.4 + side * 3.75, half = 3.5;
-    for (const dir of [-1, 1]) {
-      if (side < 0 && dir > 0) continue;
-      const z = 273.9 + dir * half, radius = 4.76;
-      const corner = [x - side * 0.4, z - dir * 0.4];
-      const arc = r => Array.from({ length: 13 }, (_, i) => {
-        const a = i * Math.PI / 24;
-        return [x + side * (radius - r * Math.cos(a)), z + dir * (radius - r * Math.sin(a))];
-      });
-      kerbs.shape([corner, ...arc(radius - 0.46)]);
-      asphalt.shape([corner, ...arc(radius)]);
-    }
+  // Metro and the James have separate returns fitted to the crossings.
+  for (const dir of [-1, 1]) {
+    const x = -168.4 + 3.75, z = 273.9 + dir * 3.5, radius = 4.76;
+    const corner = [x - 0.4, z - dir * 0.4];
+    const arc = r => Array.from({ length: 13 }, (_, i) => {
+      const a = i * Math.PI / 24;
+      return [x + radius - r * Math.cos(a), z + dir * (radius - r * Math.sin(a))];
+    });
+    kerbs.shape([corner, ...arc(radius - 0.46)]);
+    asphalt.shape([corner, ...arc(radius)]);
   }
   for (const id of [1492978528, 1585467993]) {
     const { pts, width } = roads.find(r => r.id === id);
     const [a, b] = id === 1492978528 ? [pts[3], pts[2]] : [pts[4], pts[3]];
     edge(a, b, 1, width / 2);
     if (id === 1492978528) {
+      metroCorner(avenues, kerbs, asphalt, mass, paths, a, b);
       // Hold a full panel between the curb border and the limestone
       // base. Straighten the mapped walk where it clips the road, then
       // turn the last two panels to meet the scored walk on Granby.
