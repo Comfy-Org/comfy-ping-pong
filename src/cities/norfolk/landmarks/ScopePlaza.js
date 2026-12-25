@@ -6,7 +6,7 @@ import { exhibition } from './ExhibitionCanopy.js';
 import { garageVerge } from './ScopeGarage.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
-import { Terrace, poolTerrace, seatApron, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
+import { Terrace, podiumLights, poolTerrace, seatApron, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 
@@ -344,7 +344,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
 
   // Repeat the Monticello globe standards in the two planters framing
   // the approach to Chrysler Hall. Their bases sit inside the seat walls.
-  for (const [px, pz, inBed] of [[-64.7, 48.6], [-59.6, 71.8], [22.5, 49, true], [22.5, 84, true]]) {
+  for (const [px, pz, inBed] of [...podiumLights, [22.5, 49, true], [22.5, 84, true]]) {
     shadows.disc(px, 0, pz, 0.44, 1.54, 0.65);
     stone.pier(px, pz, 0, [[0, 0.88, 0.88], [0.7, 0.46, 0.46], [5.7, 0.34, 0.34]]);
     if (!inBed) barrier(px, pz, 0.85, 0.85, 'post');

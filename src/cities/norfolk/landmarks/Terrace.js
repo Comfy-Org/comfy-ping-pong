@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
+import { plan } from '../plan.js';
+import { edgeFrame } from './Frontage.js';
 import { Flat } from '../geometry.js';
 import { poolCoping } from './PlazaStone.js';
 import { Parts } from './parts.js';
@@ -147,6 +149,46 @@ function poolDrain(x, z, a, b, slabs, seams, shadows) {
   }
 }
 
+// Fan the stone bands from the three aisles to the podium lights.
+// Each joint crosses the entire band on the same station, including
+// where the lamp line and the stair head have different bearings.
+export const podiumLights = [[-64.7, 48.6], [-59.6, 71.8]];
+
+function upperLanding(brick, slabs, seams) {
+  const [bottom, top] = plan.paths.find(p => p.id === 400696224).pts;
+  const stair = edgeFrame(top, bottom);
+  const lamps = edgeFrame(...podiumLights);
+  const at = (i, t) => {
+    const [x, z] = stair.point(-0.24, (i - 2) * 5);
+    const [u, v] = lamps.point(i * lamps.length / 4);
+    return [x + (u - x) * t, z + (v - z) * t];
+  };
+  brick.shape([at(0, 0), at(4, 0), at(4, 1), at(0, 1)]);
+  // Keep the outer beds continuous with the two stone cheeks.
+  for (const i of [0, 1, 3, 4]) {
+    const width = i === 0 || i === 4 ? 0.84 : 0.54;
+    slabs.ribbon([at(i, 0), at(i, 1)], width, false);
+    seams.ribbon([at(i, 0), at(i, 1)], 0.044, false);
+    for (let j = 1; j <= 3; j++) {
+      const t = j / 4, d = width * 0.5 / (5 + t * (lamps.length / 4 - 5));
+      seams.ribbon([at(i - d, t), at(i + d, t)], 0.021, false);
+    }
+  }
+  const span = lamps.length;
+  slabs.ribbon([lamps.point(-0.88), lamps.point(span + 0.88)], 0.94, false);
+  seams.ribbon(podiumLights, 0.044, false);
+  for (let i = 1; i < 16; i++) {
+    const x = span * i / 16;
+    seams.ribbon([lamps.point(x, -0.47), lamps.point(x, 0.47)], 0.021, false);
+  }
+  for (const x of [0, span]) {
+    const ring = [[-1, -0.54], [-0.54, -1], [0.54, -1], [1, -0.54],
+      [1, 0.54], [0.54, 1], [-0.54, 1], [-1, 0.54]].map(([u, v]) => lamps.point(x + u, v));
+    slabs.shape(ring);
+    seams.ribbon([...ring, ring[0]], 0.052, false);
+  }
+}
+
 // Keep the clay field continuous from Monticello to the hall. All
 // three layers share the elevation of the walk, including the grilles.
 export function terracePaving(x, z, w, d, flagsZ, shadows) {
@@ -159,9 +201,7 @@ export function terracePaving(x, z, w, d, flagsZ, shadows) {
   brick.shape(rect(apron), [rect(POOL_APRON - 0.03)]);
   poolDrain(x, z, w / 2 + apron, d / 2 + apron, slabs, seams, shadows);
   const line = (flat, a, b, width) => flat.ribbon([a, b], width, false);
-  const a = [-68.17, z - 8.5], b = [-64.53, z + 8.5];
-  line(slabs, a, b, 0.46);
-  line(seams, a, b, 0.052);
+  upperLanding(brick, slabs, seams);
   hallDrain({ brick, slabs, seams }, shadows);
   const span = FLAG_COUNT * FLAG_SPACING;
   line(brick, [x - span / 2 - 0.22, flagsZ], [x + span / 2 + 0.22, flagsZ], 1.62);

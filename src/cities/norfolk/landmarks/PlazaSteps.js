@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { hedge, planterFinish, FRONTAGE, flagColors, leafTints } from '../materials.js';
+import { Flat } from '../geometry.js';
+import { PAVER, hedge, planterFinish, FRONTAGE, flagColors, leafTints } from '../materials.js';
 import { tinted, tuft } from '../props/MonticelloPlanters.js';
 import { strips } from '../plan.js';
 import { Parts, casting } from './parts.js';
@@ -52,7 +53,8 @@ export function stoneLanding(f, flags, back, front, level, width = f.width, axis
   const g = new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
   const { uv } = g.attributes;
   for (let i = 0; i < uv.count; i++) {
-    uv.setXY(i, Math.round(width / 1.25) * 0.5 * uv.getX(i), Math.round(depth / 1.25) * 0.5 * uv.getY(i));
+    uv.setXY(i, Math.max(1, Math.round(width / 1.25)) * 0.5 * uv.getX(i),
+      Math.max(1, Math.round(depth / 1.25)) * 0.5 * uv.getY(i));
   }
   const [x, z] = f.at((front + back) / 2, axis);
   flags.add(g, x, level, z, f.turn);
@@ -65,6 +67,27 @@ function railAxis(f) {
   return f.charlotte ? 5.18 : f.width / 4;
 }
 
+// The three stages at Monticello carry the plaza brick down between
+// the flights. Continue the stone margins beside each cheek and rail,
+// with a recessed joint between the limestone and the clay field.
+export function tier(f, parts, back, front, level, width, axis) {
+  const inset = 0.42, joint = 0.055;
+  const outline = d => {
+    const l = axis - width / 2 + d, r = axis + width / 2 - d;
+    return [f.at(back + d, l), f.at(back + d, r), f.at(front - d, r), f.at(front - d, l)];
+  };
+  const field = outline(inset + joint);
+  // Use the plaza's world grid across all three aisles. Cut out the
+  // centre of the stone frame so there are no coplanar overlays.
+  parts.brick.add(new Flat().shape(field).geometry(16 * PAVER), 0, level, 0);
+  parts.trim.add(new Flat().shape(outline(inset), [field]).geometry(), 0, level, 0);
+  stoneLanding(f, parts.flags, back, back + inset, level, width, axis);
+  stoneLanding(f, parts.flags, front - inset, front, level, width, axis);
+  for (const side of [-1, 1]) {
+    stoneLanding(f, parts.flags, back + inset, front - inset, level, inset, axis + side * (width - inset) / 2);
+  }
+}
+
 export function entranceStep(f, parts, back, front, end, level, y, rise) {
   const rail = railAxis(f), bed = f.charlotte ? 0.24 : 0.18;
   const cuts = [-f.width / 2, -rail - bed, -rail + bed, rail - bed, rail + bed, f.width / 2];
@@ -74,7 +97,9 @@ export function entranceStep(f, parts, back, front, end, level, y, rise) {
     const [x, z] = f.at(0, axis);
     const slab = stairSlab(front, end, level, y, rise, width);
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
-    if (front > back) stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
+    if (front <= back) continue;
+    if (f.grand && !granite) tier(f, parts, back, front, level, width, axis);
+    else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
 }
 

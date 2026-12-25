@@ -110,21 +110,19 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
     const f = (t - left) / (right - left);
     return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])];
   };
-  const approach = (axis, width, base) => {
+  const approach = (axis, width, base, flare = 0) => {
     const [x, z] = point(axis, base), [u, v] = join(axis);
     const length = Math.hypot(u - x, v - z);
     const at = (t, d) => {
-      const a = point(axis - d, base), b = join(axis - d);
+      // Start square to the last tread. Fan both halves to the walk,
+      // sharing the centre joint all the way to the granite sill.
+      const a = point(axis - d, base), b = join(axis - d * (1 + 2 * flare / width));
       return a.map((value, i) => value + (b[i] - value) * t / length);
     };
     landings.push({ at, width, length });
   };
   for (const { t, width } of stairs) {
-    const half = width / 2;
-    approach(t, width, run);
-    walks.shape([point(t - half, run), point(t + half, run),
-      point(t + half, run + 0.45), join(t + half + 1.1),
-      join(t - half - 1.1), point(t - half, run + 0.45)]);
+    approach(t, width, run, 1.1);
   }
   // Carry the paired door bays into a broad, flush fan between the
   // capitals. The cut corners leave the brick visible under each pier.

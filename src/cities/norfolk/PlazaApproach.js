@@ -172,12 +172,14 @@ function buteLanding({ brick, walks, borders, landings }, kerbs, road, mass) {
   // Cut the first row at the bend in the through walk. Splay the outer
   // row to the road so the flags stay inside the lowered opening.
   const [x0, z0] = approach[3], [x1, z1] = approach[4];
-  const length = 3.48;
-  landings.push({ length, width: 3.6, at(t, d) {
+  const length = 3.48, width = 3.6;
+  landings.push({ length, width, at(t, d) {
     const x = -88.68 + (d < 0 ? 0.174 : 0.234) * d;
     const u = t / length;
-    const lip = (x0 + x1) / 2 + (x1 - x0) * d / (z1 - z0);
-    return [x + (lip - x) * u, 57.37 + ((z0 + z1) / 2 - 57.37) * u + d];
+    // Span the full dropped kerb between the two sloping returns.
+    const v = 0.5 + d / width;
+    const lip = x0 + (x1 - x0) * v, z = 57.37 + d;
+    return [x + (lip - x) * u, z + (z0 + (z1 - z0) * v - z) * u];
   } });
   curb([[-109.53, 62.1], [-107.86, 69.42]], kerbs, mass);
   // The six-metre service aisle and Bute share a flared mouth. The

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { FRONTAGE } from '../materials.js';
+import { tinted } from '../props/MonticelloPlanters.js';
+import { FRONTAGE, leafTints } from '../materials.js';
 import { building, PLAZA } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
 import { casting } from './parts.js';
@@ -66,26 +67,66 @@ export function exhibitionSupports({ walls, trim, stone, cap }, street) {
   }
 }
 
-// On the boulevard the corrugated aggregate continues above the
-// terrace, with a single pale coping. Drop its last panels to meet
-// the stair cheeks. Both faces stay within the retaining strip.
-export function exhibitionWall({ walls, cap, trim }, point, first, length, turn, street, shadows) {
-  const count = Math.ceil(length / 2.6), span = length / count;
+// The back stays on the parapet line. On the street face the fluted
+// panels fan out over the brick margin, rising in pairs away from the
+// stairs. Keep the square end bays clear of all four stair cheeks.
+export function exhibitionWall({ walls, cap, trim, stone, border }, point, first, length, turn, street, shadows) {
+  const count = Math.round(length / 4.9), pitch = length / count;
   const [cx, cz] = point(first + length / 2);
-  trim.box(length, 0.13, 0.36, cx, street, cz, turn);
-  trim.box(length, 0.56 - street, 0.32, cx, street + 0.13, cz, turn);
+  trim.box(length, 0.14, 0.42, cx, street, cz, turn);
+  trim.box(length, 0.5 - street, 0.31, cx, street + 0.14, cz, turn);
   shadows.pad(cx, 0, cz, length, 0.34, turn, 0.86, 0.53);
   for (let i = 0; i < count; i++) {
-    const [x, z] = point(first + (i + 0.5) * span);
-    const end = Math.min(i, count - i - 1);
-    const head = end === 0 ? 0.69 : end === 1 ? 0.78 : 0.86;
-    walls.box(span - 0.017, head - street - 0.13, 0.42, x, street + 0.13, z, turn);
-    trim.box(span, 0.035, 0.39, x, head, z, turn);
-    cap.add(casting([
-      [head + 0.035, span - 0.012, 0.48, 0, 0],
-      [head + 0.17, span - 0.012, 0.48, 0, 0],
-      [head + 0.19, span - 0.036, 0.44, 0, 0],
-    ], 0.012), x, 0, z, turn);
+    const t = first + (i + 0.5) * pitch;
+    const step = Math.min(i, count - i - 1, 2);
+    const head = 0.68 + step * 0.105;
+    const [x, z] = point(t);
+    // The outward normal here is local -Z. Hold the inner edge fixed
+    // even at the widest part of the planting trough.
+    const cast = (batch, profile, bevel) => {
+      const g = casting(profile, bevel);
+      if (batch === walls) {
+        const { position, uv } = g.attributes;
+        for (let k = 0; k < uv.count; k++) {
+          uv.setXY(k, 0.5 + position.getX(k) / pitch, (position.getY(k) - street) / (head - street));
+        }
+      }
+      batch.add(g, x, 0, z, turn);
+    };
+    const width = pitch - 0.026;
+    cast(stone, [[street + 0.14, width, 0.41, 0, 0], [street + 0.3, width, 0.41, 0, 0],
+      [street + 0.36, width, 0.36, 0, 0]], 0.032);
+    cast(walls, [[street + 0.36, width - 0.13, 0.37, 0, 0],
+      [head - 0.54, width - 0.13, 0.39, 0, 0], [head, width, 0.42, 0, 0]], 0.05);
+    const course = (h, w, out) => [h, w, out + 0.21, 0, (0.21 - out) / 2];
+    const lip = step ? 0.69 : 0.25;
+    if (step) {
+      // Split the overhang into two diagonal-ended castings with
+      // the joint recessed to the face of the structural wall.
+      for (const side of [-1, 1]) {
+        const panel = (h, w, depth) => [h, w, depth, side * pitch / 4, -0.17 - depth / 2];
+        cast(walls, [panel(street + 0.41, pitch / 2 - 0.36, 0.08),
+          panel(head - 0.91, pitch / 2 - 0.33, 0.15),
+          panel(head - 0.28, pitch / 2 - 0.045, 0.46),
+          panel(head - 0.08, pitch / 2 - 0.045, 0.46)], 0.17);
+      }
+      const [u, v] = point(t, 0.38);
+      trim.box(width - 0.18, 0.08, 0.44, u, head - 0.08, v, turn);
+    }
+    cast(cap, [course(head, width, lip - 0.04), course(head + 0.045, width, lip),
+      course(head + 0.17, width, lip), course(head + 0.195, width - 0.05, lip - 0.025)], step ? 0.18 : 0.04);
+    const [px, pz] = point(t, 0.25);
+    shadows.pad(px, street, pz, width, 0.36, turn, 0.58, 0.52);
+    if (!step) continue;
+    trim.box(width - 0.37, 0.014, 0.53, px, head + 0.195, pz, turn);
+    const n = Math.round(width / 0.73), spacing = (width - 0.46) / n;
+    for (let j = 0; j < n; j++) {
+      const u = t + (j + 0.5 - n / 2) * spacing;
+      const [sx, sz] = point(u, 0.26);
+      const h = 0.24 + 0.063 * step + 0.09 * Math.sin(3.2 * u);
+      const crown = new THREE.IcosahedronGeometry(1, 1).scale(spacing * 0.81, h, 0.35);
+      border.add(tinted(crown, leafTints[(i + j) % 3]), sx, head + 0.18 + h * 0.44, sz, turn);
+    }
   }
 }
 
