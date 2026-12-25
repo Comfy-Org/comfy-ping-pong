@@ -253,7 +253,7 @@ export function spearSetts(parent, granite, left, right, start, curb) {
 // joints across the top and down the street face. Keep both ends flush
 // with the adjoining curb strips. Fold the section into the existing 44 cm
 // gutter, with a contact line at the toe and a joint at the asphalt.
-export function spearCurb(parent,material,left,right,street,width,roadY,name='Spear frontage curb') {
+export function spearCurb(parent,material,left,right,street,width,roadY,name='Spear frontage curb',side=-1) {
   const points=[],uv=[],light=[],indices=[];
   const section=[
     // distance behind curb, elevation, shade
@@ -273,7 +273,7 @@ export function spearCurb(parent,material,left,right,street,width,roadY,name='Sp
       const x=left+i*length+u;
       for(const [row,[back,h,shade]] of section.entries()) {
         const inset=seam ? .005 : 0;
-        const z=street-back-inset*(1-back/width)*THREE.MathUtils.smoothstep(back,-.045,0);
+        const z=street+side*(back+inset*(1-back/width)*THREE.MathUtils.smoothstep(back,-.045,0));
         const y=h-inset*(back<0 ? .45 : 1-h/roadY);
         points.push(x,y,z);
         uv.push(x*.72,(width-back-h)*.72);
@@ -281,7 +281,8 @@ export function spearCurb(parent,material,left,right,street,width,roadY,name='Sp
         light.push(v,v,v);
         if(col && row) {
           const d=base+col*section.length+row,b=d-section.length;
-          indices.push(b-1,b,d,b-1,d,d-1);
+          if(side<0)indices.push(b-1,b,d,b-1,d,d-1);
+          else indices.push(b-1,d,b,b-1,d-1,d);
         }
       }
     }

@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { gardenWing } from './SpearApproach.js';
 import { buildMira } from './MiraTower.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
@@ -340,50 +341,138 @@ function howardTower({ring, h}, batch, walls, m) {
   roofScreen(corners, .68, roof, h, batch, walls, m);
 }
 
-// 221main.com exterior gallery and the view across Spear. Three broad
-// podium floors run to Main. Only the cruciform shaft rises above the terrace.
-// Terrace depth, band dimensions and roof equipment are photo estimates.
+// 221 Main exterior gallery and the left edge of Strada's courtyard
+// view. Four piers on the pale ends, with the darker side cantilevers
+// stopping one floor short. Recesses, pitches and plant are estimates.
 function mainStreet(ring, height, batch, walls, m) {
-  const terrace = 14.4;
-  const roof = height - 4.5;
-  const shaft = ring.filter(([x, z]) => x < 90 && z < 84);
-  // Return across the terrace between the two re-entrant corners.
-  const corner = shaft.findIndex(([x, z]) => z > 76 && x > 86);
-  shaft.splice(corner + 1, 0, [82, 78.6], [81.9, 83.3], [49.7, 82.7]);
-  for (const podium of [true, false]) {
-    const outline = podium ? ring : shaft;
-    const bottom = podium ? 0 : terrace;
-    const top = podium ? terrace : roof;
-    const floors = podium ? 3 : 13;
-    const pitch = (top - bottom) / floors;
-    for (const w of walls(outline)) {
+  const terrace = 14.4, roof = height - 4.5, pitch = (roof - terrace) / 13;
+  const shoulder = roof - pitch;
+  // Use the surveyed Spear end and the two flanks. The outline includes
+  // the low terrace on Main, so close the upper cross at its two notches.
+  const back = [[82, 78.6], [81.9, 83.3], [49.67, 82.74]];
+  const shaft = [...ring.slice(0, 6), ...back, ring[11], ring[12], ring[13]];
+  const crown = [ring[1], ring[2], back[1], back[2]];
+  const cast = new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp', import.meta.url).href);
+  cast.wrapS = cast.wrapT = THREE.RepeatWrapping;
+  cast.repeat.set(1/8, 1/pitch);
+  cast.colorSpace = THREE.SRGBColorSpace;
+  cast.anisotropy = 4;
+  const precast = (color, bounce) => {
+    const material = m.pearl.clone();
+    material.color.set(color);
+    material.emissive.set(bounce);
+    material.map = material.emissiveMap = cast;
+    material.userData = { wallTiling: true, wallBasis: [1, 1] };
+    return material;
+  };
+  const white = precast('#faf7f1', '#777778');
+  const grey = precast('#ada19a', '#575158');
+
+  // Intersect adjacent recessed glass lines in plan. Carry the soffit
+  // right to that joint, including the four inside corners of the cross.
+  function tier(outline, lo, hi, floors, podium = false) {
+    const faces = walls(outline);
+    const sections = faces.map(w => {
+      const end = Math.abs(w.tx) > .9 && w.length > 24 && (!podium || w.tx < 0);
+      return { end, depth: end ? .65 : podium ? .94 : 1.18 };
+    });
+    const step = (hi - lo) / floors;
+    faces.forEach((w, i) => {
       const L = w.length;
-      const end = Math.abs(w.tx) > .9 && L > 24;
-      const face = podium || end ? m.pearl : m.taupe;
-      const bays = end && !podium ? 4 : Math.max(1, Math.round(L / 7.8));
-      glazing(w, m, bottom, top, floors, bays * 4, -.48, [.69,.44,.29]);
-      for (let i = 1; i <= floors; i++) {
-        const y = bottom + pitch * i;
-        const base = y - (i === floors ? 1.92 : 1.63);
-        w.box(face, 0, L, base, y, -.55, 0);
-        w.panel(m.reveal, 0, L, base - .16, base, -.32);
-        w.panel(m.fascia, 0, L, y - .09, y, .012);
-        if (i === floors) w.box(face, 0, L, y, y + .54, -.26, .03);
+      const {end, depth} = sections[i];
+      const face = end || podium ? white : grey;
+      const offset = j => {
+        const k = (i + j + faces.length) % faces.length;
+        const n = faces[k];
+        const cross = w.tx*n.tz - w.tz*n.tx;
+        return (sections[k].depth - depth*(w.tx*n.tx + w.tz*n.tz)) / cross;
+      };
+      const left = offset(-1), right = L + offset(1);
+      // Split the ribbon at actual pier centres so a narrow cut pane
+      // never peeks out alongside an upright on the oblique approach.
+      const piers = end ? [.10, .367, .633, .90].map(t => L*t) : [];
+      const stops = [left, ...piers, right];
+      const lights = [];
+      for (let j = 1; j < stops.length; j++) {
+        const a = stops[j-1], b = stops[j];
+        const n = Math.max(1, Math.round((b-a)/1.68));
+        for (let k = 0; k < n; k++) lights.push(a+(b-a)*k/n);
       }
-      // The pale projecting ends have continuous piers. Along the flanks
-      // the slimmer supports sit behind the uninterrupted slab edges.
-      for (let j = 0; j <= bays; j++) {
-        const u = L * j / bays;
-        const width = end ? .49 : .32;
-        const recessed = j === 0 || j === bays ? -.04 : -.21;
-        w.box(face, Math.max(0, u - width), Math.min(L, u + width),
-          bottom, top, -.61, end && !podium ? .085 : recessed);
+      lights.push(right);
+      const band = (mat, y, z) => batch.quad(mat,
+        w.point(0,y,0), w.point(L,y,0), w.point(right,z,-depth), w.point(left,z,-depth));
+      const cap = floors === 1;
+      for (let row = 0; row < floors; row++) {
+        const sill = lo + step*row;
+        const top = sill + step;
+        const head = top - (cap ? 2.14 : podium ? 1.98 : 1.64);
+        const base = podium && !row ? .27 : sill;
+        // Keep the reflected glass and interior lights inside the clear
+        // opening. The ground-floor sill meets the existing sidewalk.
+        const level = podium ? row : row + (cap ? 15 : 3);
+        for (let j = 1; j < lights.length; j++) {
+          m.glass.addPanel(w, [lights[j-1],lights[j]], [base,head], {
+            columns: [j-1,j], rows: [level,level+1], depth: -depth,
+            filter: [.79,.54,.40], interiorGlow: podium && !row ? .032 : .008,
+          });
+        }
+        if (base > sill) {
+          w.panel(m.reveal, 0, L, sill, base-.07, 0);
+          w.panel(grey, 0, L, base-.07, base, 0);
+          band(m.fascia, base, base);
+        }
+        band(end ? m.fascia : m.reveal, head, head);
+        w.panel(face, 0, L, head, top, 0);
+        w.panel(m.sash, left, right, head-.13, head, .03-depth);
+        w.panel(m.reveal, left, right, base, base+.08, .02-depth);
+        // Narrow joints and a continuous shadow line on the precast bands.
+        const panels = Math.max(1, Math.round(L/3.95));
+        for (let j = 1; j < panels; j++) {
+          const u = L*j/panels;
+          w.panel(end || podium ? m.fascia : m.reveal, u-.018, u+.018, head, top, .008);
+        }
+        w.panel(m.fascia, 0, L, head, head+.06, .009);
+        if (row < floors-1) band(m.stone, top, top);
       }
-    }
-    batch.floor(m.roof, outline, top);
+      for (const x of lights.slice(1,-1)) {
+        if (!piers.includes(x)) w.panel(m.sash, x-.033, x+.033, lo, hi, .015-depth);
+      }
+      if (end) {
+        // Three full lights between the four uprights and short corner
+        // windows at either end. The pale piers rise through the bands.
+        for (const x of piers) {
+          w.box(white, x-.49, x+.49, lo, cap ? hi-2.14 : hi, -depth-.02, .075);
+        }
+      } else {
+        // Thin supports sit behind the projecting floor plates.
+        for (let j = 4; j < lights.length-2; j += 5) {
+          const x = lights[j];
+          w.box(face, x-.25, x+.25, lo, hi, -depth-.04, .24-depth);
+        }
+      }
+    });
+    batch.floor(m.roof, outline, hi);
   }
+  tier(ring, 0, terrace, 3, true);
+  tier(shaft, terrace, shoulder, 12);
+  tier(crown, shoulder, roof, 1);
+
+  // Set the plant screen back behind the top floor. Recess the louvres
+  // between continuous base and coping bands at the mapped roof height.
   const plant = [[54,49],[78,49.4],[77.6,72],[53.6,71.6]];
-  for (const w of walls(plant)) w.panel(m.fascia, 0, w.length, roof, height);
+  for (const w of walls(plant)) {
+    w.panel(m.reveal, 0, w.length, roof, height, 0);
+    w.box(grey, 0, w.length, roof, roof+.64, -.12, .10);
+    w.box(white, 0, w.length, height-.39, height, -.12, .10);
+    for (let j = 1; j < 10; j++) {
+      const y = roof+.64+j*.34;
+      w.panel(m.fascia, 0, w.length, y, y+.14, .06);
+    }
+    for (let j = 0; j <= 6; j++) {
+      const u = w.length*j/6;
+      w.box(grey, u-.12, u+.12, roof+.64, height-.39, -.06, .10);
+    }
+  }
   batch.floor(m.roof, plant, height);
 }
 

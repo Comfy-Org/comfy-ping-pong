@@ -2826,6 +2826,7 @@ export class Lobby {
     // the plaza. Keep the entrance joints registered with the paving.
     spearCurb(this.group,edging,left,right,SPEAR.near,CURB_W,ROAD_Y);
     spearCurb(this.group,edging,right,WALK.east,SPEAR.near,CURB_W,ROAD_Y,'Spear garden curb');
+    spearCurb(this.group,edging,left,WALK.east,SPEAR.far,CURB_W,ROAD_Y,'Spear warehouse curb',1);
     const block = (x0, x1, z0, z1) => {
       // Cut the block into a grid at every notch edge; keep the cells outside the notches.
       const xs = [x0, x1];
@@ -2941,7 +2942,7 @@ export class Lobby {
       // Split around the ramps on this line.
       const cuts = RAMPS.filter((r) => r[0] === ax && r[1] === c).map((r) => [r[3] - RAMP_FLARE, r[4] + RAMP_FLARE]);
       // The jointed frontage curb occupies this span between the ramps.
-      if (ax === 'x' && c === SPEAR.near) cuts.push([SPEAR_PIERS[1], WALK.east]);
+      if (ax === 'x') cuts.push([SPEAR_PIERS[1], WALK.east]);
       let from = a;
       const spans = [];
       for (const [r0, r1] of cuts.sort((p, q) => p[0] - q[0])) if (r1 > a && r0 < b) (spans.push([from, r0]), (from = r1));
@@ -2954,10 +2955,10 @@ export class Lobby {
         band(returns, ax, u0, u1, c, -.025, lip, 0);
         band(returns, ax, u0, u1, lip, 0, c + side * CURB_W, 0);
       }
-      if (ax === 'x' && a > HOWARD.near && c === SPEAR.near) {
+      if (ax === 'x' && a > HOWARD.near) {
         // The jointed granite section includes the entire gutter pan.
         for (const [l,h] of [[a,SPEAR_PIERS[1]],[WALK.east,b]])
-          band(gutters, ax, l, h, c, ROAD_Y+.004, c+.44, ROAD_Y+.009);
+          band(gutters, ax, l, h, c, ROAD_Y+.004, c-side*.44, ROAD_Y+.009);
       } else {
         band(gutters, ax, a, b, c, ROAD_Y+.004, c-side*.44, ROAD_Y+.009);
       }
