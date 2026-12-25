@@ -220,24 +220,45 @@ function freightEaves(w,m){
   w.box(m.concrete,0,w.length,eave-.16,eave+.02,-.12,.30);
 }
 
+// ARG north and south elevations (pp. 16–18). Horizontal lifts are
+// most legible below the window ledge. Use wall distances so the
+// boards line up across separately built jambs, lintels and spandrels.
+function castFace(w,base,slip){
+  const wall=base.clone();
+  wall.userData.wallBasis=[w.tx,w.tz];
+  wall.color.set(slip?'#a6aaa1':'#f3e9cf');
+  wall.emissive.set(slip?'#7b827f':'#f3e4c9');
+  wall.customProgramCacheKey=()=>slip?'pier29-slip':'pier29-court';
+  wall.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 formUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nformUV=uv;');
+    shader.fragmentShader='varying vec2 formUV;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float y=formUV.y;
+        float sill=${slip?'3.0':'3.46'};
+        float below=1.-smoothstep(sill-.02,sill,y);
+        float course=y/.305;
+        float pixel=max(fwidth(course),.001);
+        float groove=1.-smoothstep(.006,.028+pixel,abs(fract(course+.5)-.5));
+        float board=texture2D(map,vec2(formUV.x*.045,floor(course)*.139)).r-.89;
+        float relief=(board*.59-.33*groove/(1.+pixel*5.))*(1.-smoothstep(.24,1.,pixel));
+        float ledge=below*smoothstep(sill-.34,sill,y);
+        float sky=smoothstep(.06,.92,y)*(1.-.34*ledge)*(1.-.34*smoothstep(6.,6.49,y));
+        outgoingLight*=(.59+.41*sky)*(1.+relief*mix(.22,1.,below)*${slip?'1.':'0.63'});
+        #include <opaque_fragment>
+      `);
+  };
+  return wall;
+}
+
 export function freightWall(batch, w, m, glass, side) {
   const mainRun=side==='court', slip=side==='slip';
-  if (mainRun || side==='return') {
-    // The south wall catches daylight across the whole court.
-    // Keep the paving and plaster distinct in the crossing view.
-    const concrete=m.concrete.clone();
-    concrete.color.set('#f3e9cf');
-    concrete.emissive.set('#f3e4c9');
-    concrete.userData.wallBasis=[w.tx,w.tz];
-    m={...m,concrete};
-  }
-  if (slip) {
-    // In the north-wall photograph the cast wall is much cooler than
-    // the sunlit return. Retain the same concrete texture and scale.
-    const concrete=m.concrete.clone();
-    concrete.color.set('#a5a398');
-    concrete.emissive.set('#87867b');
-    m={...m,concrete,cornice:m.frame};
+  if(side!=='head')m={...m,concrete:castFace(w,m.concrete,slip)};
+  if(slip){
+    const wired=m.wired.clone();
+    wired.color.set('#a6c5de');
+    wired.emissive.set('#849daa');
+    m={...m,cornice:m.frame,wired};
   }
   // For the north elevation (ARG p.16) and rear hall estimate the
   // pitch from the opposite wall and fit bays to the mapped lengths.
@@ -259,6 +280,10 @@ export function freightWall(batch, w, m, glass, side) {
     windowBay(w,m,glass,start,x-width/2,slip,side!=='head');
     windowBay(w,m,glass,x+width/2,end,slip,side!=='head');
     entrance(w,batch,m,glass,x,width,glazed,slip ? m.darkDoor : m.shutter,repaired);
+    // Pale transverse bands on the broad black shutters facing the slip.
+    if(slip && repaired){
+      for(const y of [1.22,2.04])w.panel(m.frame,x-width/2+.16,x+width/2-.16,y,y+.16,-.365);
+    }
     if (mainRun && bay===2) {
       // The lower half of the third opening is a pair of deeper,
       // ribbed panels beside a narrow pedestrian leaf (crossing photo).
@@ -406,6 +431,11 @@ export function freightRoof(batch,w,ring,m) {
       outgoingLight += vec3(.48,.44,.39) * smoothstep(.32,.65,sky);
       #include <opaque_fragment>`);
   };
+  // The repaired outshore strip crosses the ridge. Pale sheets
+  // replace the dark north pitch all the way to the last monitor.
+  const repair=green.clone();
+  repair.color.set('#cccac0');
+  repair.emissive.set('#c3c0b4');
   // Bound the different runs of sheet metal on each pitch separately.
   // Stations and extents estimated from the aligned aerial. The patches
   // on the inner slopes stop at the ridge and the monitor valley.
@@ -413,7 +443,7 @@ export function freightRoof(batch,w,ring,m) {
     [0,[[145.4,m.roof],[cut,north]]],
     [9.65,[[81,m.roof],[119,patch],[cut,m.roof]]],
     [30.4,[[100,m.roof],[110,patch],[162,m.roof],[192,patch]]],
-    [40,[[92,north],[103,patch],[150,north],[173,patch],[192,north]]]
+    [40,[[92,north],[103,patch],[152,north],[172,repair],[183,patch],[192,repair]]]
   ]);
   const ends=[clip(frame,0,change,-1),clip(frame,0,change,1)];
   const low=clip(clip(ends[1],0,cut,1),1,valley,-1);
@@ -524,6 +554,8 @@ export function freightRoof(batch,w,ring,m) {
   }
 }
 
+const driveEnd=[[183,-7.3],[187,7.5]];
+
 // The vehicle court is outside the public walk. Distances here run out
 // from the first straight bay, positive across the apron toward Pier 27.
 // The curb, diagonal paint and turnaround follow the overhead photograph.
@@ -570,8 +602,8 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
   // Follow the inside of the turning lane around to the terminal
   // parking surface. Keep the painted stalls on asphalt all the way
   // to the kerb instead of ending the roadway under the stripes.
-  fill(lane,[[-6,6.9],[139,6.9],[151,6.6],[166,6.1],[183,-7.3],
-    [187,7.5],[153,30],[94,30],[5,26],[1,30],[-3,31.5],[-6,26]],.088);
+  fill(lane,[[-6,6.9],[139,6.9],[151,6.6],[166,6.1],...driveEnd,
+    [153,30],[94,30],[5,26],[1,30],[-3,31.5],[-6,26]],.088);
 
   const stripe=(mat,a,b,width,h)=>batch.strip(mat,[point(...a),point(...b)],width,h);
   // Carry the loading slab and its gutter round the outshore cutback.
@@ -586,7 +618,7 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
       lip.push([u+dx,6.9,Math.abs(dx)>half?.165:.099]);
     }
   });
-  lip.push([145.4,6.9,.165],[151,6.6,.165],[166,6.1,.165],[183,-7.3,.165]);
+  lip.push([145.4,6.9,.165],[151,6.6,.165],[166,6.1,.165],[...driveEnd[0],.165]);
   const channel=road.clone(),shade=concrete.clone();
   channel.color.multiplyScalar(.66);
   shade.color.multiplyScalar(.52);
@@ -595,7 +627,7 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
   const sections=lip.map(([u,d,y])=>{
     // The short angled wall steps back 3.12 m in plan. At its
     // inshore end return the slab to the deeper street wing.
-    const heel=u < -18.31 ? 6.42 : u < 0 ? -u*3.12/18.31-.35 : u<151 ? -.35 : d-6.95;
+    const heel=u < -18.31 ? 6.42 : u < 0 ? -u*3.12/18.31-.35 : u<151 ? -.35 : u<=166 ? -.85 : -9.85;
     const base=u < -18.31 ? .046 : .094;
     const roadY=grade(...point(u,d));
     return [
@@ -609,6 +641,13 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
     const a=sections[i-1],b=sections[i];
     for(let j=0;j<faces.length;j++)batch.quad(faces[j],a[j],b[j],b[j+1],a[j+1]);
   }
+  // Taper the final curb down into the concrete turnaround. Keep its
+  // inside edge under the diagonal wall, rather than ending the raised
+  // surface in a vertical step across the lane.
+  const tail=sections.at(-1);
+  const toe=w.point(190.46,.057,-14.82);
+  for(let i=0;i<faces.length;i++)batch.triangle(faces[i],tail[i],toe,tail[i+1]);
+
   // Close the 77 mm end of the raised kerb beneath the approach.
   const first=sections[0];
   for(let i=1;i<5;i++)batch.triangle(edge,first[0],first[i],first[i+1]);
@@ -727,11 +766,7 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
 // In the angled service bay the upper lights and low band continue
 // round the corner. Their spacing is inferred from the adjoining run.
 export function freightReturn(w,m,glass) {
-  const concrete=m.concrete.clone();
-  concrete.color.set('#eee3cd');
-  concrete.emissive.set('#ebdfc3');
-  concrete.userData.wallBasis=[w.tx,w.tz];
-  m={...m,concrete};
+  m={...m,concrete:castFace(w,m.concrete,false)};
   freightEaves(w,m);
   const pitch=w.length/4;
   for(let j=0;j<4;j++)windowBay(w,m,glass,j*pitch,(j+1)*pitch,false,true);
@@ -773,6 +808,85 @@ export function freightCutback(w,m) {
     const u=i*pitch,a=Math.max(0,u-.12),b=Math.min(w.length,u+.12);
     w.box(m.frame,a,b,.65,eave-.34,-1.4,-.08);
     w.box(m.cap,Math.max(0,a-.056),Math.min(w.length,b+.056),.62,eave-.34,-.08,.05);
+  }
+}
+
+// The slip apron is a working deck, outside the pedestrian boundary.
+// Keep the two surveyed lines independent. Their separation changes
+// along the shed and the quay continues well past the last door.
+export function freightDeck(batch,ring,m,w){
+  const [west,corner,end,turn,join,cut,tip,heel,head]=ring;
+  const base=.057;
+  const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+  const station=(a,b,p)=>{
+    const x=b[0]-a[0],z=b[1]-a[1];
+    return ((p[0]-a[0])*x+(p[1]-a[1])*z)/(x*x+z*z);
+  };
+  const inner=mix(heel,tip,station(heel,tip,corner));
+  const outer=mix(corner,end,station(corner,end,tip));
+  const length=Math.hypot(outer[0]-corner[0],outer[1]-corner[1]);
+  const axis=new THREE.Vector4(...corner,(outer[0]-corner[0])/length,(outer[1]-corner[1])/length);
+  const slab=m.concrete.clone();
+  slab.userData={groundTiling:true};
+  slab.color.set('#a6a8a3');
+  slab.emissive.set('#918e84');
+  slab.customProgramCacheKey=()=>'pier29-apron';
+  slab.onBeforeCompile=shader=>{
+    shader.uniforms.quay={value:axis};
+    shader.vertexShader='uniform vec4 quay; varying vec2 course;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 p=position.xz-quay.xy;
+        course=vec2(dot(p,quay.zw),dot(p,vec2(-quay.w,quay.z)));
+      `);
+    shader.fragmentShader='varying vec2 course;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        // Long pale concrete pours in the north-wall photograph. Fade
+        // the wheel paths out into the open turning space at each end.
+        vec2 q=course;
+        float joint=abs(mod(q.x+3.05,6.10)-3.05);
+        float seam=1.-smoothstep(.006,.027+fwidth(q.x),joint);
+        float grain=texture2D(map,q*vec2(.034,.17)).r-.89;
+        float lane=abs(q.y-5.25+grain*.55);
+        float wear=1.-smoothstep(.13,.68,abs(lane-.96));
+        float run=smoothstep(-2.,7.,q.x)*(1.-smoothstep(145.,162.,q.x));
+        float shade=smoothstep(8.4,11.1,q.y)*run;
+        outgoingLight*=(1.+.48*grain-.19*wear*run-.28*shade)*(1.-.34*seam/(1.+16.*fwidth(q.x)));
+        #include <opaque_fragment>
+      `);
+  };
+  batch.floor(slab,[west,corner,inner,heel,head],base);
+  batch.floor(slab,[outer,end,turn,join,cut,tip],base);
+  // Bridge the exposed wedge at the angled end of the access road.
+  // The near edge shares the last two vertices of the asphalt, the
+  // far edge shares the joint with the cruise terminal turnaround.
+  const [shoulder,nose]=driveEnd.map(([u,d])=>w.point(u,.088,d));
+  batch.quad(slab,shoulder,nose,[join[0],base,join[1]],[cut[0],base,cut[1]]);
+  // A shallow crown falls to a channel on the shed side and to a
+  // narrow edge beam at the slip. All offsets and falls are estimates.
+  // Run out to the exact adjoining flat sections at both ends.
+  const channel=slab.clone();
+  channel.color.set('#747975');
+  channel.emissive.set('#64635c');
+  const section=s=>{
+    const t=s/length, a=mix(corner,outer,t),b=mix(inner,tip,t);
+    const width=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    const at=(r,rise)=>{
+      const [x,z]=mix(a,b,r/width);
+      return [x,base+rise*Math.min(1,s/4,(length-s)/4),z];
+    };
+    return [at(0,0),at(.08,.085),at(.39,.085),at(.44,.02),at(.72,0),
+      at(.76,.003),at(5.25,.046),at(width-1.46,.012),at(width-1.39,.004),
+      at(width-1.08,.004),at(width-1,.016),at(width-.33,.03),at(width,.03)];
+  };
+  const bands=[m.frame,m.cap,m.frame,slab,channel,slab,slab,m.frame,channel,m.frame,slab,channel];
+  let prev=section(0);
+  for(const s of [4,length-4,length]){
+    const row=section(s);
+    bands.forEach((mat,i)=>batch.quad(mat,prev[i],prev[i+1],row[i+1],row[i]));
+    const a=prev.at(-1),b=row.at(-1);
+    batch.quad(channel,a,b,[b[0],.049,b[2]],[a[0],.049,a[2]]);
+    prev=row;
   }
 }
 

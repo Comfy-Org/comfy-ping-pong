@@ -24,7 +24,7 @@ import { buildPier33Bulkhead } from './Pier33Bulkhead.js';
 import { buildSlipShed } from './Pier33Shed.js';
 import { buildPier35Gates, passengerDoorSpan } from './Pier35Gates.js';
 import { buildPier35Shed } from './Pier35Shed.js';
-import {shedMaterials,freightWall,freightRoof,freightReturn,freightCutback,freightHall,freightEdge,freightQuay} from './PierFreightShed.js';
+import {shedMaterials,freightWall,freightRoof,freightReturn,freightCutback,freightHall,freightEdge,freightQuay,freightDeck} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
 import {allowBayStop,buildBayStop,bayStopZone} from './BayStreetStop.js';
 import {allowAquarium,aquariumZone,buildAquarium} from './AquariumPlaza.js';
@@ -1353,7 +1353,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // pavement. The slight underlap hides the joint at oblique angles.
   const join=plazaPlan.apron.at(-2).map((x,i)=>x*.18+quay[3][i]*.82);
   const deck=[...quay,join,shed29[5],shed29[7],shed29[8],shed31[0]];
-  batch.floor(concrete,deck.map(xy),.057);
+  freightDeck(batch,deck.map(xy),shed,wall(...freightEdge.map(xy)));
   for(let i=1;i<quay.length;i++){
     freightQuay(batch,wall(xy(quay[i-1]),xy(quay[i])),shed);
   }
