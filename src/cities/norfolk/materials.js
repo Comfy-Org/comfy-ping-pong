@@ -1085,6 +1085,8 @@ export const FRONTAGE = {
   neonHouse: '#56a7b9',
   // Granby storefront fascias and the projecting theatre marquee.
   awnings: ['#8d4141', '#296561', '#3c4f61', '#ac6339'],
+  // Pale buff brick on the two wings facing the Boush approach.
+  wainwrightBrick: '#ecd3ab',
   masonry: ['#a06451', '#b9876e', '#83564a', '#dab992', '#c8bba8'],
   brick: ['#b7876b', '#c29881', '#a77b67'],
 };

@@ -1,8 +1,9 @@
+import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
 
-const { bronze, cornice, hotelGlass, lintel, masonry, precast, roofs, sky, slate, windows } = FRONTAGE;
-const buff = masonry[3], base = 5.08;
+const { bronze, cornice, hotelGlass, lintel, precast, roofs, sky, slate, windows } = FRONTAGE;
+const buff = FRONTAGE.wainwrightBrick, base = 5.08;
 
 // The former Seaboard headquarters, Virginia DHR 122-0060-0210.
 // Seven limestone openings on Bute turn into five filled arches on
@@ -65,73 +66,129 @@ function arcade(mass, glass, f, count, bute) {
   }
 }
 
-// Brick piers continue above the parapet. Broader end piers and
-// stone caps break the skyline at the ends of both wings.
-function pier(mass, bricks, f, x, width, top, end) {
+// Build the window openings between full-height brick webs. Continue
+// the bond through the spandrels and the raised parapet above them.
+function brickwork(bricks, f, l, r, y, head, depth) {
+  f.band(l, r, y, head, depth, buff, -0.08);
+  brickFace(bricks, f.point(l, depth), f.point(r, depth), head, buff, y, { offset: l, rise: y });
+}
+
+// The piers broaden into peaked shoulders at the attic storey.
+// A narrow dark channel splits the face below each limestone cap.
+function pier(mass, bricks, f, x, half, top, end) {
   const { band, rect } = f;
-  const l = x - width / 2, r = x + width / 2;
-  const head = top + (end ? 0.96 : 0.54);
-  band(l, r, base + 0.4, head, 0.16, buff, -0.29);
-  brickFace(bricks, f.point(l, 0.16), f.point(r, 0.16), head - 0.21, buff, base + 0.4, { scale: 1 });
-  band(l - 0.06, r + 0.06, head - 0.21, head, 0.23, precast, -0.38);
-  mass.loft(rect(l - 0.1, r + 0.1, 0.29, -0.43), rect(l + 0.08, r - 0.08, 0.16, -0.28),
-    head, head + 0.19, lintel, { cap: true });
-  if (end) {
-    const crown = d => rect(x - d, x + d, d, -d);
-    mass.loft(crown(0.25), crown(0.07), head + 0.19, head + 0.54, precast, { cap: true });
+  const head = top + (end ? 1.36 : 0.96);
+  const l = x - half, r = x + half;
+  brickwork(bricks, f, l, r, base + 0.42, head, 0.35);
+  const spring = top - 3.52;
+  band(l, r, spring, spring + 0.13, 0.43, cornice, 0.32);
+  for (const dir of [-1, 1]) {
+    const a = x + dir * (half - 0.12);
+    band(a - 0.12, a + 0.12, spring, head, 0.47, precast, 0.33);
   }
+  const crest = (w, d) => rect(x - w, x + w, d, 0.33);
+  mass.loft(crest(0.32, 0.51), crest(0.32, 0.61), top - 0.84, top - 0.47, cornice);
+  mass.loft(crest(0.32, 0.61), crest(0.02, 0.48), top - 0.47, top - 0.15, lintel, { cap: true });
+  band(l - 0.06, r + 0.06, head - 0.19, head, 0.55, precast, -0.45);
+  mass.loft(rect(l - 0.08, r + 0.08, 0.56, -0.45), rect(l + 0.09, r - 0.09, 0.41, -0.3),
+    head, head + 0.17, lintel, { cap: true });
 }
 
 function sash(glass, f, x, y, seed) {
   const l = x - 0.71, r = x + 0.71;
   f.panel(l - 0.065, r + 0.065, y - 0.04, y + 2.18, bronze, 0.045);
   glass.panel(f.point(l), f.point(r), y, y + 2.11, windows[2], 0.067, seed % 5 ? windows[1] : sky);
-  f.panel(l, r, y + 0.56, y + 0.625, bronze, 0.084);
-  f.band(l - 0.13, r + 0.13, y - 0.13, y, 0.18, cornice);
+  f.panel(l, r, y + 0.56, y + 0.65, bronze, 0.084);
+  f.band(l - 0.13, r + 0.13, y - 0.13, y, 0.34, cornice);
+}
+
+function stack(bricks, glass, f, x, top, seed) {
+  const step = (top - base - 0.88) / 8;
+  const left = x - 0.77, right = x + 0.77;
+  for (let k = 0; k < 8; k++) {
+    const y = base + 0.53 + k * step;
+    sash(glass, f, x, y, k + seed);
+    if (k < 7) brickwork(bricks, f, left, right, y + 2.17, y + step - 0.12, 0.22);
+    else {
+      f.band(left, right, y + 2.17, top + 0.56, 0.21, precast, -0.39);
+      for (const d of [-0.36, 0.36]) {
+        f.band(x + d - 0.27, x + d + 0.27, y + 2.19, top + 0.41, 0.26, cornice);
+        f.band(x + d - 0.14, x + d + 0.14, y - 1.18, y - 0.17, 0.26, precast);
+      }
+    }
+  }
 }
 
 function wing(mass, bricks, glass, f, side, top) {
   const { length: w, point, band } = f;
   const street = side === 9 || side === 10;
   const bays = side === 10 ? 7 : side === 9 ? 5 : side === 12 ? 3 : 2;
-  const pitch = (w - 0.94) / bays, step = (top - base - 0.88) / 8;
-  brickFace(bricks, point(0), point(w), top, buff, street ? base + 0.42 : 0);
+  const pitch = (w - 0.94) / bays;
   if (street) arcade(mass, glass, f, bays, side === 10);
   else {
+    brickFace(bricks, point(0), point(w), base + 0.42, buff);
     band(0, w, 0, 0.49, 0.16, cornice);
     for (let j = 0; j < bays; j++) {
       const x = 0.47 + pitch * (j + 0.5);
       lights(glass, f, x - 1.84, x + 1.84, 1.47, 3.92, 3, bronze, j);
       band(x - 1.94, x + 1.94, 1.31, 1.47, 0.21, precast);
     }
+    band(0, w, base + 0.23, base + 0.42, 0.29, cornice);
   }
-  band(0, w, top - 0.11, top + 0.19, 0.11, precast, -0.37);
+  band(0, w, top, top + 0.57, 0, buff, -0.42);
+  band(0, w, top + 0.56, top + 0.72, 0.36, precast, -0.48);
   for (let j = 0; j <= bays; j++) {
     const a = 0.47 + j * pitch;
     const end = j === 0 || j === bays;
-    pier(mass, bricks, f, a, end ? 0.94 : 0.65, top, end);
+    pier(mass, bricks, f, a, end ? 0.47 : 0.42, top, end);
     if (j === bays) break;
+    const x = a + pitch / 2;
+    const spread = pitch * 0.223;
+    const inner = spread - 0.77, outer = spread + 0.77;
+    brickwork(bricks, f, x - inner, x + inner, base + 0.42, top + 0.56, 0.28);
     for (const dir of [-1, 1]) {
-      const x = a + pitch * (0.5 + dir * 0.227);
-      for (let k = 0; k < 8; k++) {
-        const y = base + 0.53 + k * step;
-        sash(glass, f, x, y, k + 3 * j + dir);
-        if (k === 7) {
-          band(x - 0.81, x + 0.81, y - 0.68, y - 0.14, 0.1, precast);
-          band(x - 0.79, x + 0.79, top - 0.32, top + 0.33, 0.14, lintel, -0.43);
-        }
-      }
+      const edge = x + dir * (pitch / 2 - 0.41);
+      const jamb = x + dir * outer;
+      brickwork(bricks, f, Math.min(jamb, edge), Math.max(jamb, edge), base + 0.42, top + 0.56, 0.28);
+      stack(bricks, glass, f, x + dir * spread, top, j * 3 + dir);
     }
   }
 }
 
-// The lift faces the parking court, in the elbow between the two
-// wings. The four blind shafts rise past the top occupied floor.
-function liftTower(mass, bricks, glass, f, top) {
+// The court entrance is off-centre under the tower. A folded metal
+// hood rises behind the stepped fascia, clear of the first row of slots.
+function courtEntry(mass, glass, f, mid) {
+  const { band, rect, point } = f;
+  const doors = face(mass, point(mid - 3.12, 0.29), point(mid + 3.12, 0.29));
+  lights(glass, doors, 0, doors.length, 0.06, 3.18, 6, bronze);
+  for (const dir of [-1, 1]) {
+    const edge = mid + dir * 3.32;
+    band(edge - 0.21, edge + 0.21, 0, 3.34, 0.68, precast);
+  }
+  const cap = (half, depth, y, h, tone) => {
+    const left = mid - half, right = mid + half;
+    band(left, right, y, y + h, depth - 0.77, tone);
+    band(left + 1.1, right - 1.1, y, y + h, depth, tone, depth - 0.78);
+  };
+  cap(5.18, 4.16, 3.13, 0.22, slate);
+  cap(5.12, 4.1, 3.35, 0.63, precast);
+  cap(5.21, 4.19, 3.98, 0.11, cornice);
+  const slope = (l, r, offset, tone) => {
+    mass.loft(rect(l, r, 2.34 + offset, 0.21), rect(l, r, 0.64 + offset, 0.21),
+      4.09, 5.41, tone, { cap: true });
+  };
+  slope(mid - 3.24, mid + 3.24, 0, hotelGlass[0]);
+  for (let j = -6; j <= 6; j++) slope(mid + j * 0.51, mid + j * 0.51 + 0.05, 0.06, bronze);
+}
+
+// Recess the four blind shafts behind the stair tower face. The
+// short penultimate row fits between two full-height sets of vents.
+function liftTower(mass, bricks, glass, decks, f, top) {
   const { length: w, point, band } = f;
-  const l = 2.83, r = w - 5.38, head = top + 5.57;
+  const l = 2.64, r = w - 5.24, head = top + 7.48;
   const tower = f.rect(l, r, 0.24, -8.46);
   mass.block(tower, { base: top, top: head, tone: buff, roof: roofs[1] });
+  roofSheets(decks, tower, head + 0.025, 0);
   around(mass, tower, (side, i) => {
     if (i === 0) return;
     const { length: width, band, point } = side;
@@ -144,34 +201,52 @@ function liftTower(mass, bricks, glass, f, top) {
     }
   });
   brickFace(bricks, point(0), point(w), top, buff);
+  for (const x of [1.35, r + 1.46, w - 1.28]) {
+    sash(glass, f, x, 1.39, 0);
+    stack(bricks, glass, f, x, top, 2);
+    for (const dir of [-1, 1]) {
+      const u = x + dir * 1.06;
+      brickwork(bricks, f, u - 0.29, u + 0.29, base + 0.42, top + 0.56, 0.28);
+    }
+  }
+  const step = (top - base - 0.88) / 8;
+  const pitch = (r - l - 3.8) / 4;
   band(l, r, 0, top, 0.24, buff);
   brickFace(bricks, point(l, 0.24), point(r, 0.24), head, buff);
-  const step = (top - base - 0.88) / 8;
-  for (let k = 0; k < 8; k++) {
-    for (const x of [1.48, r + 1.46, w - 1.37]) sash(glass, f, x, base + 0.53 + step * k, k);
-  }
-  for (const x of [l + 0.6, r - 0.6]) {
-    band(x - 0.47, x + 0.47, base, head + 0.42, 0.36, buff);
-    band(x - 0.55, x + 0.55, head + 0.42, head + 0.64, 0.47, lintel, -0.37);
-  }
-  for (let j = 0; j < 4; j++) {
-    const x = l + 1.57 + (j + 0.5) * (r - l - 3.14) / 4;
-    for (let k = 0; k < 10; k++) {
-      const y = base + 0.53 + step * k;
-      f.panel(x - 0.68, x + 0.68, y, y + 2.03, bronze, 0.28);
+  for (let j = 0; j <= 4; j++) {
+    const x = l + 1.9 + j * pitch, end = j === 0 || j === 4;
+    const half = pitch / 2 - 0.68;
+    const a = j === 0 ? l : x - half, b = j === 4 ? r : x + half;
+    brickwork(bricks, f, a, b, base, head, 0.49);
+    if (end) {
+      const u = (a + b) / 2;
+      brickwork(bricks, f, u - 0.53, u + 0.53, base, head + 0.47, 0.63);
+      band(u - 0.62, u + 0.62, head + 0.47, head + 0.68, 0.74, lintel, -0.35);
     }
-    band(x - 0.72, x + 0.72, head - 0.18, head + 0.14, 0.35, lintel, -0.28);
+    band(a, b, head, head + 0.24, 0.54, precast, -0.38);
+    if (j === 4) break;
+    const mid = x + pitch / 2;
+    let sill = base;
+    for (let k = 0; k < 10; k++) {
+      const y = k === 9 ? head - 4.15 : base + 0.53 + step * k;
+      const h = k === 8 ? 1.04 : 2.03;
+      brickwork(bricks, f, mid - 0.68, mid + 0.68, sill, y, 0.47);
+      f.panel(mid - 0.68, mid + 0.68, y, y + h, bronze, 0.29, hotelGlass[0]);
+      // Dark vertical insets return along the two borders of the shaft.
+      if (j === 0 || j === 3) {
+        const u = mid + (j === 0 ? -1.21 : 1.21);
+        f.panel(u - 0.17, u + 0.17, y, y + h, hotelGlass[0], 0.525);
+      }
+      sill = y + h;
+    }
+    band(mid - 0.68, mid + 0.68, sill, head, 0.38, FRONTAGE.stone);
+    band(mid - 0.68, mid + 0.68, head - 0.14, head + 0.11, 0.48, lintel, -0.36);
   }
-  band(0, l, top - 0.09, top + 0.26, 0.16, lintel, -0.37);
-  band(r, w, top - 0.09, top + 0.26, 0.16, lintel, -0.37);
-  const mid = (l + r) / 2;
-  const doors = face(mass, point(mid - 2.85, 0.28), point(mid + 2.85, 0.28));
-  lights(glass, doors, 0, doors.length, 0.06, 3.41, 6, bronze);
-  band(mid - 3.76, mid + 3.76, 3.41, 3.77, 3.03, precast);
-  band(mid - 3.88, mid + 3.88, 3.77, 3.89, 3.15, slate);
+  for (const [a, b] of [[0, l], [r, w]]) band(a, b, top + 0.56, top + 0.72, 0.35, precast, -0.37);
+  courtEntry(mass, glass, f, (l + r) / 2);
 }
 
-export function wainwright(mass, bricks, glass, { ring, top }) {
+export function wainwright(mass, bricks, glass, decks, { ring, top }) {
   // Recess the lobby behind both arcade faces. The arcade piers
   // stay on the original footprint and leave both sidewalks clear.
   const lobby = ring.slice();
@@ -181,8 +256,9 @@ export function wainwright(mass, bricks, glass, { ring, top }) {
   lobby[11] = bute.point(bute.length, -1.16);
   mass.block(lobby, { top: base, tone: buff });
   mass.block(ring, { base, top, tone: buff, roof: roofs[1], soffit: true });
+  roofSheets(decks, ring, top + 0.024, 10);
   around(mass, ring, (f, i) => {
-    if (i === 6) liftTower(mass, bricks, glass, f, top);
+    if (i === 6) liftTower(mass, bricks, glass, decks, f, top);
     else if (i >= 7 && i <= 12) wing(mass, bricks, glass, f, i, top);
     else {
       // Narrow service return visible straight down the Boush drive.
