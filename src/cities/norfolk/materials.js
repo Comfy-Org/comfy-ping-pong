@@ -22,6 +22,24 @@ import { standard, shared, phong, basic } from '../../world/Materials.js';
  */
 const ground = (color, more = {}) => standard({ color, roughness: 1, depthFunc: THREE.AlwaysDepth, ...more });
 
+// Graduated blue-green ceramic dots on the lower Andrews glazing.
+// Keep the gaps cut out so the reflected street stays visible behind them.
+let frit;
+export function andrewsFrit() {
+  frit ??= canvasMap(512, 512, g => {
+    g.fillStyle = '#81c9ba';
+    for (let j = 0; j < 12; j++) for (let i = 0; i < 12; i++) {
+      const x = (i + 0.5) / 12, y = (j + 0.5) / 12;
+      const wave = Math.cos((x + 0.32 * y) * Math.PI * 2);
+      g.beginPath();
+      g.arc(x * 512, y * 512, 4 + 14 * y + 3 * wave, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+  frit.wrapS = THREE.RepeatWrapping;
+  return standard({ map: frit, alphaTest: 0.42, roughness: 0.42 });
+}
+
 /** The land where the map says nothing in particular: the blocks between the streets. */
 export const land = () => ground('#cfcabf');
 export const asphalt = () => ground('#4b4e53');

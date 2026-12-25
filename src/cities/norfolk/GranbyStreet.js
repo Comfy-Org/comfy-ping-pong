@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { websterReturn } from './MonticelloMedian.js';
@@ -22,7 +23,7 @@ function campusCrossings({ crossingBed, bars, landings }) {
 
 // The two campus courts meet at the diagonal crossing. Carry the brick
 // past the tree wells, with stone bands turning towards each entrance.
-function campusWalk(avenues, kerbs, asphalt, mass) {
+function campusWalk(avenues, kerbs, asphalt, mass, paths, garden) {
   const { brick, walks, promenade } = avenues;
   brick.shape([[-224, 388], [-173, 387.8], [-171.6, 424], [-225, 424.1]]);
   brick.shape([[-164.2, 390.7], [-148, 390.7], [-148, 395.4], [-125.3, 394.4], [-117, 396],
@@ -107,7 +108,7 @@ function campusWalk(avenues, kerbs, asphalt, mass) {
     const x = -157.19 + i * 5.545;
     walks.ribbon([[x, start], [x, 411.17 + 0.065 * i]], 0.24, false);
   });
-  andrewsCourt(avenues, kerbs, asphalt, mass);
+  andrewsCourt(avenues, kerbs, asphalt, mass, paths, garden);
 }
 
 // The through path meets Monticello on the north side of the garden.
@@ -128,7 +129,7 @@ function studentCourt({ grass, walks }) {
 
 // Widen the west shoulder gently between the shopfronts and the diagonal
 // crossing. Keep the bevel on the street side of the promenade railings.
-function andrewsCourt({ brick, walks, grass, borders }, kerbs, asphalt, mass) {
+function andrewsCourt({ brick, walks, promenade, borders, downtown }, kerbs, asphalt, mass, paths, garden) {
   const taper = (start, side) => Array.from({ length: 9 }, (_, i) => {
     const z = start + i;
     const x = -171.97 + (z - 316.14) * 0.00461;
@@ -136,11 +137,13 @@ function andrewsCourt({ brick, walks, grass, borders }, kerbs, asphalt, mass) {
   });
   // Keep a single bank from the service drive right through the
   // taper. Only the drive and the diagonal crossing need dropped ends.
-  const edge = [[-171.95, 320.6], ...taper(355, 1), ...taper(398, -1), [-171.55, 408.1]];
+  const edge = [[-171.95, 320.6], ...taper(355, 1), ...taper(398, -1), [-171.56, 407.67], [-171.58, 408.55]];
   const offset = d => edge.map(([x, z]) => [x + d, z]);
   asphalt.shape([...edge, ...offset(0.78).reverse()]);
   kerbs.ribbon(offset(-0.16), 0.68, false);
   const stations = edge.map(([x, z]) => d => [x - d, z]);
+  // Keep the last high stone clear of the diagonal ramp. Drop the
+  // granite over one short section instead of the whole last bay.
   sidewalkCurb(mass, stations, 0.32);
   borders.push({ stations, width: 0.32 });
   // The OSM sidewalk threads between the corner glass and the rail.
@@ -153,10 +156,26 @@ function andrewsCourt({ brick, walks, grass, borders }, kerbs, asphalt, mass) {
 
   // A splayed landing at the foot of the entrance steps. Carry the
   // two wide stone paths through the lawn to College Place at grade.
-  walks.shape([[-186.57, 393.61], [-179.73, 393.7], [-179.78, 397.49],
-    [-178.12, 399.17], [-178.12, 400.31], [-186.58, 400.31]]);
-  walks.ribbon([[-183.41, 399.62], [-183.4, 404.71], [-187.52, 405.96]], 2.8);
+  promenade.shape([[-223.8, 388], [-177.7, 388], [-177.7, 413.7],
+    [-208.6, 423.6], [-223.8, 423.6]]);
+  walks.shape([[-186.57, 393.61], [-176.78, 393.73], [-176.79, 397.86],
+    [-178.12, 400.31], [-186.58, 400.31]]);
+  const path = id => paths.find(p => p.id === id).pts;
+  const loop = path(625191257), cross = path(625191258), diagonal = path(625191255);
+  // Score the inside court as a single run around the lawn. Omit
+  // the short collinear node at the fork to avoid a sliver of slab.
+  const runs = [];
+  const trim = (a, b, d) => edgeFrame(a, b).point(d);
+  panels(runs, [loop[0], ...loop.slice(2, 7), trim(loop[7], loop[6], 1.28)], 2.4);
+  panels(runs, [trim(cross[0], cross[1], 1.25), trim(cross[1], cross[0], 1.2)], 2.4);
+  panels(runs, [trim(diagonal[0], diagonal[1], 3.96), diagonal[1], trim(diagonal[2], diagonal[1], 1.28)], 2.4);
+  // Branches from the landing meet the two promenades at grade.
+  const link = [[-183.4, 399.86], [-183.4, 404.71], [-186.33, 405.6]];
+  walks.ribbon(link, 2.8);
+  panels(runs, link, 2.8);
   walks.ribbon([[-180.29, 399.2], [-175, 399.2]], 2.22, false);
+  panels(runs, [[-178.12, 399.2], [-176.26, 399.2]], 2.22);
+  for (const run of runs) downtown.push({ ...run, promenade: true });
   // Brick in the sheltered gallery, with stone bands following the
   // three lab bays. The centre bay opens onto the path across the court.
   brick.shape([[-223.8, 387.62], [-187.43, 387.63], [-187.62, 395], [-223.8, 394.5]]);
@@ -173,9 +192,28 @@ function andrewsCourt({ brick, walks, grass, borders }, kerbs, asphalt, mass) {
     [-219.49, 400.31], ...curve([-219.49, 400.31], [-220.68, 395.92], [-217.42, 395.97]).slice(1, -1)];
   const south = [[-181.32, 415.05], [-178.27, 414.1], [-177.53, 414.63],
     [-177.67, 419.47], [-178.75, 420.53], [-198.4, 420.64]];
+  const { turf, shrubs, shadows, street } = garden;
   for (const lawn of [court, south]) {
-    grass.shape(lawn);
+    turf.shape(lawn);
     walks.ribbon([...lawn, lawn[0]], 0.31, false);
+  }
+
+  // Stagger the low planting across the centre of the lawn. A second
+  // pair of narrow beds flanks the middle path under the gallery.
+  const clump = (x, z, radius, h, turn) => {
+    shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(radius, h, radius * 0.84),
+      x, street + h * 0.52, z, turn);
+    shadows.disc(x, street, z, radius * 0.68, radius * 0.97, 0.56);
+  };
+  for (const [x, z, span] of [[-210.1, 404.37, 2.4], [-205.8, 402.82, 3.4], [-201.22, 402.12, 2.1]]) {
+    for (let j = 0; j < 16; j++) {
+      const angle = j * 2.4, r = Math.sqrt(j / 16);
+      const u = span * r * Math.cos(angle), v = 1.63 * r * Math.sin(angle);
+      clump(x + u, z + v - u * 0.21, 0.74 + 0.18 * Math.sin(j * 4.2), 0.71 - 0.46 * r, angle);
+    }
+  }
+  for (const x of [-212.1, -192.51]) {
+    for (let i = -4; i <= 4; i++) clump(x + i * 0.85, 389.08, 0.59, 0.37 + 0.08 * Math.cos(i * 5), i);
   }
 }
 
@@ -1116,7 +1154,7 @@ function theatreBlock(granby, { walks, brick, borders, landings }, kerbs, asphal
     [-222.44, 207.71], [-222.44, 214.62], [-233.05, 214.62]]);
 }
 
-export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphalt, mass) {
+export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphalt, mass, garden) {
   // The Waterside lamp rows flank the walks from Freemason to College.
   // Run the bond under the scored flags and stop at the entrance courts.
   // The road and grass cut the clay back to the actual verges.
@@ -1128,7 +1166,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   avenues.promenade = promenade;
   eastCourts({ buildings, roads }, avenues, kerbs, asphalt, mass);
   olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);
-  campusWalk(avenues, kerbs, asphalt, mass);
+  campusWalk(avenues, kerbs, asphalt, mass, paths, garden);
   studentCourt(avenues);
   theatreWalk(avenues, kerbs, asphalt, mass);
   loftCourts(roads, avenues, kerbs, asphalt, mass);

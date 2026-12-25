@@ -376,7 +376,7 @@ export class Ground {
     edgePlates.push(...eastWalks(plan, avenues, mass));
     youngWalks(plan, avenues, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows);
-    granbyStreet(plan, avenues, kerbs, roadway, mass);
+    granbyStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);
     surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, colliders: this.colliders, kerbs, roadway });
@@ -451,6 +451,7 @@ export class Ground {
       }
       if (b.id === 408624596) {
         this.andrews = andrews(mass, streetBrick, towerPanes, roofDecks, b, shadows);
+        this.group.add(this.andrews.screens);
         continue;
       }
       if (b.id === canopyId) {
