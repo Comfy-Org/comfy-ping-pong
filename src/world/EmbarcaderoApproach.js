@@ -134,6 +134,15 @@ function hotelFrontage(batch,ground,landward,{asphalt,concrete,white,stone,gutte
 }
 
 export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks,{asphalt,concrete,paving,white,roadbed}){
+  // Lighter pavement through the Market crossing in the Hyatt view.
+  // Keep the material change between the two cycle-lane tapers.
+  const marketRoad=asphalt.clone();
+  marketRoad.map=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
+  marketRoad.map.colorSpace=THREE.SRGBColorSpace;
+  marketRoad.map.wrapS=marketRoad.map.wrapT=THREE.RepeatWrapping;
+  marketRoad.map.repeat.setScalar(.19);
+  marketRoad.map.anisotropy=8;
+  marketRoad.color.setRGB(1.28,1.25,1.19);
   const green=asphalt.clone(),gutter=solid('#928e84'),stone=solid('#b7b2a4');
   green.color.set('#a3ffcd');
   green.emissive.set('#35614c');
@@ -181,7 +190,8 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   // follow the rail alignment rather than broadening a constant road strip.
   for(let i=1;i<stops.length;i++){
     const a=stops[i-1],b=stops[i],mid=(a+b)/2;
-    ground.floor(asphalt,ring(a,b,edge,railEdge),roadY);
+    const byMarket=mid>=-447 && mid<=-384.7;
+    ground.floor(byMarket?marketRoad:asphalt,ring(a,b,edge,railEdge),roadY);
     if(medianWidth(mid)>0){
       // Taper both ends before the switches. Scale the curb width too,
       // so the cap never crosses itself or overlaps the running rails.
@@ -224,7 +234,18 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     const back=mid<apronStart ? x=>pathZ(apronLine,x) : x=>edge(x)-7.5;
     ground.floor(paving,ring(a,b,back,top),walkY);
     if(h0>roadY || h1>roadY){
-      batch.quad(stone,[a,roadY,edge(a)],[b,roadY,edge(b)],[b,h1,edge(b)],[a,h0,edge(a)]);
+      if(byMarket){
+        // Roll the curb face into the gutter. Its projection falls to
+        // zero at each end of the existing flush accessible crossing.
+        const lip=(x,h)=>{
+          const rise=h-roadY, z=edge(x);
+          return [[x,h,z],[x,h-.13*rise,z+.25*rise],[x,h-.92*rise,z+.31*rise],[x,roadY,z+.54*rise]];
+        };
+        const l=lip(a,h0),r=lip(b,h1);
+        for(let j=1;j<l.length;j++)batch.quad(j===3?gutter:stone,l[j-1],r[j-1],r[j],l[j]);
+      }else{
+        batch.quad(stone,[a,roadY,edge(a)],[b,roadY,edge(b)],[b,h1,edge(b)],[a,h0,edge(a)]);
+      }
     }
     if(h0>roadY || h1>roadY || marketDistance(mid)<=0){
       paint(gutter,a,b,edge,x=>edge(x)+.17,roadY+.004);
@@ -320,12 +341,20 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   for(const [c,w] of crossings){
     const left=c+w,right=c-w;
     paint(white,left+1.1,left+.77,x=>bike(x)+1.61,x=>railEdge(x)-.19,-.054);
-    const n=Math.round((railEdge(c)-edge(c)-.4)/1.28);
+    // The Steuart oblique shows continuous side lines and narrow bars
+    // across Market. The exact widths are estimates from the photograph.
+    const isMarket=c===market[0];
+    const n=isMarket ? 10 : Math.round((railEdge(c)-edge(c)-.4)/1.28);
     const at=t=>x=>edge(x)+.2+t*(railEdge(x)-edge(x)-.4);
-    const split=[left,...stops.filter(x=>x<left && x>right),right];
+    if(isMarket){
+      for(const x of [left,right+.16])paint(stripe,x,x-.16,at(0),at(1),roadY+.003);
+    }
+    const barStart=isMarket ? .34 : .23, barEnd=isMarket ? .64 : .68;
+    const lo=isMarket ? left-.16 : left, hi=isMarket ? right+.16 : right;
+    const split=[lo,...stops.filter(x=>x<lo && x>hi),hi];
     for(let i=1;i<split.length;i++){
       const a=split[i-1],b=split[i];
-      for(let j=0;j<n;j++)paint(stripe,a,b,at((j+.23)/n),at((j+.68)/n),roadY+.003);
+      for(let j=0;j<n;j++)paint(stripe,a,b,at((j+barStart)/n),at((j+barEnd)/n),roadY+.003);
     }
   }
   // Two through lanes, with a third lane at the main entrance. The solid
