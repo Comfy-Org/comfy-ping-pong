@@ -63,8 +63,7 @@ export function allowPierFive(extend,colliders){
 // Depths and heights are estimated from the adjoining masonry wings.
 const bayStart=20.12,bayPitch=4.2,bayEnd=bayStart+6*bayPitch;
 const bayRoofBack=-7.76;
-function bayPavilion(batch,w,m){
-  const levels=[.06,3.08,6.32,9.39];
+function bayReflection(w,m){
   // A second skin reflects the in-game apron, Pier 7 and the horizon over
   // the transmitted light from the west arch. Local +X runs toward Pier 7.
   const probe=new RoomReflectionProbe(new URL('./textures/pier-five-bay.webp',import.meta.url).href,{
@@ -74,8 +73,14 @@ function bayPavilion(batch,w,m){
   outer.transparent=true;
   outer.depthWrite=false;
   outer.forceSinglePass=true;
-  outer.opacity=.48;
-  probe.apply(outer,{strength:.66,blur:.4,normalWeight:.24});
+  outer.opacity=.36;
+  outer.color.set('#17202a');
+  probe.apply(outer,{strength:.78,blur:.28,normalWeight:.13});
+  return outer;
+}
+
+function bayPavilion(batch,w,m){
+  const levels=[.06,3.08,6.32,9.39];
   // The aerial puts the street ridge over the front third of the block.
   // Run the bay roof back to the masonry, including the two lower hips.
   const back=bayRoofBack;
@@ -87,6 +92,8 @@ function bayPavilion(batch,w,m){
   w.box(m.iron,left,right,deck+.12,deck+.18,recess,.14);
   w.box(m.sash,left,right,ceiling-.04,ceiling+.14,recess,.1);
   for(const x of [left,right])w.box(m.fascia,x-.09,x+.09,deck+.18,ceiling,recess,0);
+  // Glazed guard spans the open gallery in front of the recessed wall.
+  w.panel(m.outer,left,right,deck+.23,deck+1.23,.052);
   for(const y of [deck+.23,deck+1.23])w.box(m.aluminum,left,right,y,y+.055,.02,.09);
   for(let j=1;j<16;j++){
     const x=left+j*bayPitch/4;
@@ -94,14 +101,39 @@ function bayPavilion(batch,w,m){
   }
   // Fit the rake to the gallery and the wing parapets in the Pier 7 view.
   // Sweep three complete eaves so there are no caps through the main roof.
-  const step=1.36,high=j=>15.04-.81*Math.abs(j-3);
+  const step=1.27,high=j=>14.56-.76*Math.abs(j-3);
   const station=j=>bayStart+j*bayPitch;
   for(const [first,last,drop] of [[0,1,step],[1,5,0],[5,6,step]]){
     const edge=[];
     for(let j=first;j<=last;j++)edge.push([station(j),high(j)-drop]);
     corniceMoulding(batch,w,edge,
-      [[0,back],[0,.98],[-.12,.98],[-.12,.92],[-.58,.92],[-.70,.82],[-.70,back]],
-      [m.roof,m.aluminum,m.sash,m.fascia,m.iron,m.sash,m.sash]);
+      [[0,back],[0,1.12],[-.10,1.12],[-.13,1.08],[-.56,1.02],[-.65,.92],[-.72,.92],[-.72,back]],
+      [m.roof,m.aluminum,m.iron,m.fascia,m.sash,m.iron,m.lining,m.sash]);
+  }
+  // The dark spandrels mask floor plates behind the reflective skin.
+  // Set the transmitted-light layer back one structural bay (estimate).
+  // From the apron the ceiling and the inner frame then obscure the west
+  // light at oblique angles, especially below the recessed balcony.
+  const inside=-bayPitch;
+  for(const y of levels){
+    // The balcony slab already fills the central recess at deck level.
+    const depth=y===deck?recess:y===levels[0]?-.49:-.52;
+    w.box(m.sash,bayStart,bayEnd,y-.015,y+.095,inside,depth);
+    if(y===deck){
+      w.box(m.sash,bayStart,left,y-.015,y+.095,recess,-.52);
+      w.box(m.sash,right,bayEnd,y-.015,y+.095,recess,-.52);
+    }
+    if(y>levels[0])w.box(m.sash,bayStart,bayEnd,y-.28,y-.015,-2.92,-2.58);
+  }
+  for(let i=0;i<=6;i++){
+    const x=station(i),outerEnd=i===0||i===6;
+    const top=high(i)-(i<=1||i>=5?step:0);
+    if(outerEnd){
+      const side=(y,d)=>w.point(x,y,d);
+      batch.quad(m.lining,side(.05,inside),side(.05,0),side(top,0),side(top,inside));
+    }else{
+      w.box(m.sash,x-.16,x+.16,.05,top-.36,-2.94,-2.56);
+    }
   }
   for(let i=0;i<6;i++){
     const a=station(i),b=station(i+1);
@@ -117,7 +149,8 @@ function bayPavilion(batch,w,m){
     }
     if(i===0||i===5){
       const x=i===0?b:a,y=Math.max(h,k);
-      w.box(m.sash,x-.09,x+.09,y-.70,y+step,back,.92);
+      w.box(m.lining,x-.09,x+.09,y-.70,y+step-.08,back,1.02);
+      w.box(m.fascia,x-.10,x+.10,y+step-.14,y+step,back,1.08);
       const end=i===0?a:b;
       w.box(m.stucco,end-.05,end+.05,Math.min(h,k)-.56,11.63,back,0);
     }
@@ -125,11 +158,11 @@ function bayPavilion(batch,w,m){
       const gallery=j===2 && i>0 && i<5;
       const y=levels[j],top=levels[j+1],depth=gallery?recess:j===0?-.49:-.27;
       const heads=top?[top,top]:[h-.58,k-.58];
-      const tint=gallery?[.28,.27,.26]:j===3?[.41,.35,.32]:[.24,.21,.20];
+      const tint=gallery?[.18,.16,.16]:j===3?[.38,.32,.30]:[.13,.11,.11];
       const face=(x,y)=>w.point(x,y,depth+.034);
-      batch.quad(outer,face(a,y),face(b,y),face(b,heads[1]),face(a,heads[0]));
+      batch.quad(m.outer,face(a,y),face(b,y),face(b,heads[1]),face(a,heads[0]));
       m.glazing.addPanel(w,[a,b],[y,heads[0]],{head:heads,columns:[4*i,4*i+4],
-        rows:[2*j,2*j+2],filter:tint,depth});
+        rows:[2*j,2*j+2],filter:tint,depth:inside});
       if(!gallery){
         w.box(m.sash,a,b,y-.015,y+(j===0?.11:.32),-.52,.018);
         w.box(m.iron,a,b,y+.02,y+.08,.018,.058);
@@ -141,10 +174,8 @@ function bayPavilion(batch,w,m){
       // Lower the transom in the two low end bays to clear the rake.
       const rail=Math.min(y+(j===0?2.18:1.62),...heads.map(h=>h-.40));
       w.box(m.iron,a,b,rail,rail+.065,depth,depth+.09);
-      if(j===3&&drop===0){
-        // The upper lights follow the pitched head above the level transom.
-        beam(batch,m.iron,w.point(a,h-1.67,depth+.05),w.point(b,k-1.67,depth+.05),.083);
-      }
+      // The Pier 7 photo shows one continuous level rail below the peak.
+      if(j===3&&!drop)w.box(m.iron,a,b,11.89,11.99,depth,depth+.1);
     }
   }
   for(let i=0;i<=6;i++){
@@ -161,14 +192,17 @@ function bayPavilion(batch,w,m){
 // darker intake boxes. Sections and equipment heights are estimates.
 function roofPlant(batch,w,m,solid){
   const zinc=solid('#bbc3c9',.46),steel=solid('#89949f',.57);
+  // The two light duct runs stand free of the darker recessed housings.
+  zinc.emissive.set('#91a3b5');
+  zinc.emissiveIntensity=.43;
   const deck=11.63;
   for(const [start,dir] of [[8.4,1],[57.8,-1]]){
     const span=(a,b)=>dir>0?[start+a,start+b]:[start-b,start-a];
     const box=(mat,a,b,lo,hi,back,front)=>w.box(mat,...span(a,b),deck+lo,deck+hi,back,front);
     // Raised air handler behind the lower, seaward duct.
     box(m.sash,0,10.74,0,.22,-7.86,-4.26);
-    box(zinc,0,10.74,.22,1.94,-7.75,-4.42);
-    box(steel,-.06,10.80,1.94,2.04,-7.82,-4.36);
+    box(steel,.36,10.38,.22,1.83,-7.75,-4.42);
+    box(zinc,.29,10.45,1.83,1.93,-7.82,-4.36);
     for(const side of [-7.78,-4.39]){
       for(const x of [.42,7.47]){
         box(m.iron,x,x+1.53,.43,1.76,side-.04,side+.04);
@@ -177,9 +211,9 @@ function roofPlant(batch,w,m,solid){
     }
     // Sweep a rectangular trunk from the roof through both changes
     // of direction. Its short end returns sit clear of the central gable.
-    const profile=[[.76,0],[.76,.81],[1.17,1.45],[1.77,1.71],
-      [9.53,1.71],[10.16,1.43],[10.52,.91],[10.52,0],
-      [9.37,0],[9.37,.46],[1.91,.46],[1.91,0]];
+    const profile=[[.76,0],[.76,.66],[1.12,1.24],[1.76,1.56],
+      [9.53,1.56],[10.16,1.27],[10.52,.77],[10.52,0],
+      [9.37,0],[9.37,.59],[1.91,.59],[1.91,0]];
     const point=([x,y],d)=>w.point(start+dir*x,deck+y,d);
     for(let i=0;i<profile.length;i++){
       const a=profile[i],b=profile[(i+1)%profile.length];
@@ -190,7 +224,7 @@ function roofPlant(batch,w,m,solid){
       batch.triangle(zinc,...tri.map(i=>point(profile[i],-2.25)));
     }
     for(const x of [2.1,3.95,5.8,7.65,9.26])
-      box(steel,x,x+.052,.45,1.73,-4.46,-2.23);
+      box(steel,x,x+.052,.58,1.58,-4.46,-2.23);
     box(steel,10.84,11.54,0,1.32,-6.08,-2.36);
   }
 }
@@ -234,15 +268,18 @@ function bayWing(w,m,a,b,count,{service=false,corner=false}={}){
   if(service)southLanding(w,m,a+pitch/2);
   w.box(m.reveal,a,b,.05,.48,-.27,.03);
   w.box(m.trim,a,b,.46,.54,-.27,.065);
-  w.box(m.reveal,a,b,11.35,11.59,-.27,.062);
-  w.box(m.roof,a,b,11.59,11.78,-.33,.14);
+  // The low concrete parapet runs under a narrow folded coping.
+  // Keep a continuous shadow line where the cap overhangs the stucco.
+  w.box(m.sash,a,b,11.51,11.59,-.27,.028);
+  w.box(m.reveal,a,b,11.59,11.72,-.33,.115);
+  w.box(m.roof,a,b,11.72,11.78,-.34,.14);
   for(let i=0;i<count;i++){
     const start=a+i*pitch,mid=start+pitch/2,end=start+pitch;
     const door=service&&i===1;
     // Paired, square upper lights over taller industrial sashes. Cut real
     // openings so the reveals stay visible down the length of the apron.
     for(const upper of [false,true]){
-      const lo=upper?6.1:.48,hi=upper?11.59:6.1;
+      const lo=upper?6.1:.48,hi=upper?11.51:6.1;
       const landing=service&&i===0&&upper;
       const entry=door&&!upper;
       const sill=upper ? (landing ? 6.52 : 7.28) : (entry ? .48 : 1.35),head=upper?9.34:5.14;
@@ -266,9 +303,12 @@ function bayWing(w,m,a,b,count,{service=false,corner=false}={}){
       }
       const cols=paired?12:6;
       const depth=.03-inset;
+      // Use one continuous view of the water across the pavilion and
+      // both masonry wings, with daylight through opposing sash openings.
+      w.panel(m.outer,l,r,sill,head,depth+.018);
       const bar=(a,b,y,z,front)=>w.box(m.sash,a,b,y,z,depth-.01,depth+front);
       m.glazing.addPanel(w,[l,r],[sill,head],{columns:[6*i,6*i+cols],
-        rows:[0,upper?4:7],depth,filter:entry?[.20,.20,.22]:[.50,.46,.40]});
+        rows:[0,upper?4:7],depth,filter:entry?[.20,.20,.22]:upper?[.63,.56,.50]:[.33,.29,.27]});
       for(let n=0;n<=cols;n++){
         const x=l+n*(r-l)/cols,d=paired&&n===6 ? .11 : n%3===0 ? .055 : .019;
         bar(x-d,x+d,sill,head,.07);
@@ -445,6 +485,10 @@ function wing(batch,w,m,a,b,kind){
       w.panel(m.stucco,start,left,bottom,top);
       if(foot>bottom)w.panel(m.stucco,left,right,bottom,foot);
       w.panel(m.stucco,left,right,head,top);
+      // Admit light through the west sash opposite the waterside bays.
+      if(!upper&&(kind==='fixed'||kind==='entry')){
+        m.glazing.addDaylightOpening(w,left+.075,right-.075,foot+.08,head-.08,3,6,-.46);
+      }
       recessedSash(w,m,left,right,foot,head,upper,door);
       start=right;
     }
@@ -705,12 +749,12 @@ function pierFiveRoad(batch,ground,wall,solid,concrete,paint){
 
 // Anchor the deep vault shadow to the paving. The map is white beyond
 // the two wings, including the quay and the parking bay. UVs are (X,-Z).
-function porchShade(){
+function apronShade(){
   const canvas=document.createElement('canvas');
-  canvas.width=2048;canvas.height=256;
+  canvas.width=2048;canvas.height=768;
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='white';
-  ctx.fillRect(0,0,2048,256);
+  ctx.fillRect(0,0,2048,768);
   ctx.setTransform(2048/70,0,0,32,1024,128);
   const shade=ctx.createLinearGradient(0,-1.35,0,2.25);
   for(const [d,c] of [[0,'#ffffff'],[.38,'#c7c6c6'],[.65,'#777777'],[1,'#292929']])
@@ -728,10 +772,20 @@ function porchShade(){
   }
   const [x,z]=xy([center,frontV]),[u,v]=xy([center+1,frontV-.006]);
   const a=u-x,b=v-z,scale=Math.hypot(a,b);
+  // Extend the apron shade around the two stepped waterfront walls.
+  // Project the same footprint used for walking into the porch basis.
+  ctx.beginPath();
+  for(const site of rear){
+    const [px,pz]=xy(site);
+    ctx.lineTo(((px-x)*a+(pz-z)*b)/scale,((px-x)*b-(pz-z)*a)/scale);
+  }
+  for(const [width,alpha] of [[3.1,.075],[1.6,.11],[.81,.16],[.36,.24],[.16,.36]]){
+    ctx.strokeStyle='rgba(0,0,0,'+alpha+')';ctx.lineWidth=width;ctx.stroke();
+  }
   const map=new THREE.CanvasTexture(canvas);
   map.matrixAutoUpdate=false;
   map.matrix.set(a/(70*scale),-b/(70*scale),.5-(a*x+b*z)/(70*scale),
-    -b/(8*scale),-a/(8*scale),.5+(b*x-a*z)/(8*scale),0,0,1);
+    -b/(24*scale),-a/(24*scale),5/6+(b*x-a*z)/(24*scale),0,0,1);
   map.anisotropy=4;
   return map;
 }
@@ -770,7 +824,7 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   const apron=surface(concrete,new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href,.17);
   const roadway=surface(asphalt,new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href,.105);
   roadway.color.set('#d5d4d2');
-  apron.aoMap=porchShade();
+  apron.aoMap=apronShade();
   apron.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
       `#include <aomap_fragment>
@@ -952,10 +1006,9 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   // Align the grain with each wall and soften the bay-side light.
   const bayStucco=stucco.clone();
   bayStucco.userData={wallTiling:true,wallBasis:[bay.tx,bay.tz]};
-  bayStucco.emissiveMap=null;
-  bayStucco.color.set('#bdbfbd');
-  bayStucco.emissive.set('#bdbebb');
-  bayStucco.emissiveIntensity=.32;
+  bayStucco.color.set('#bfc1c4');
+  bayStucco.emissive.set('#b6b3bc');
+  bayStucco.emissiveIntensity=.29;
   // Light through the two short returns breaks up the window banks
   // nearest the corners, without brightening the solid central piers.
   for(const [i,offsets] of [[0,[0]],[4,[-3.96,0,3.96]]]){
@@ -965,7 +1018,9 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
       m.glazing.addDaylightOpening(end,x-.98,x+.98,.75,4.95,4,6,-.46);
     }
   }
-  const waterfront={...wings,trim:m.trim,stucco:bayStucco};
+  const lining=solid('#312d2d');
+  lining.emissive.set('#292526');
+  const waterfront={...wings,trim:m.trim,stucco:bayStucco,lining,outer:bayReflection(bay,m)};
   const membrane=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
   membrane.colorSpace=THREE.SRGBColorSpace;
   membrane.wrapS=membrane.wrapT=THREE.RepeatWrapping;
@@ -1023,11 +1078,29 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
     const [x,z]=xy([u,v+1.3]);
     turned(batch,pile,x,z,[[-2.5,.45],[-1.05,.45],[-.98,.69],[-.46,.69]],12);
   }
-  for(let i=1;i<shore.length;i++){
-    const w=wall(xy(shore[i-1]),xy(shore[i])),len=w.length;
-    w.box(cap,0,len,-.58,-.09,-.68,.055);
-    w.box(m.trim,0,len,-.09,.051,-.18,.06);
-    w.box(shade,0,len,-.89,-.58,-.79,-.16);
+  // A continuous pale edge beam is visible even on the shaded side.
+  // Miter the concrete around the overlooks with shared section rings.
+  // The walking surface remains at .051 and the rail stays on its axis.
+  const concreteFace=bayStucco.clone();
+  concreteFace.color.set('#bbb4a4');
+  concreteFace.emissive.set('#a79f91');
+  concreteFace.emissiveIntensity=.21;
+  const edges=shore.slice(1).map((p,i)=>wall(xy(shore[i]),xy(p)));
+  const profile=[[-.18,.045],[-.17,.055],[.018,.055],[.06,.021],[.06,-.105],
+    [.042,-.13],[.042,-.81],[-.025,-.92],[-.16,-.92],[-.16,-1.02],[-.79,-1.02],[-.79,-.47]];
+  const faces=[cap,concreteFace,m.trim,m.trim,cap,concreteFace,cap,shade,cap,shade,shade];
+  const sections=shore.map((site,i)=>{
+    const [x,z]=xy(site),a=edges[i-1]??edges[0],b=edges[i]??edges.at(-1);
+    const scale=1/(1+a.tx*b.tx+a.tz*b.tz);
+    return profile.map(([d,y])=>[x-d*(a.tz+b.tz)*scale,y,z+d*(a.tx+b.tx)*scale]);
+  });
+  const ends=THREE.ShapeUtils.triangulateShape(profile.map(p=>new THREE.Vector2(...p)),[]);
+  for(const end of [sections[0],sections.at(-1)]){
+    for(const tri of ends)batch.triangle(cap,...tri.map(j=>end[j]));
+  }
+  for(const [i,w] of edges.entries()){
+    const len=w.length,a=sections[i],b=sections[i+1];
+    faces.forEach((mat,j)=>batch.quad(mat,a[j],a[j+1],b[j+1],b[j]));
     w.box(m.wood,0,len,1.08,1.14,-.062,.062);
     w.box(m.iron,0,len,.15,.20,-.04,.04);
     const pickets=Math.ceil(len/.14);
