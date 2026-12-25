@@ -36,7 +36,19 @@ export class Traffic {
     const front = lane.at(car.s + half, this.front);
     lane.at(car.s, car.obj.position);
     car.obj.rotation.y = Math.atan2(front.x - rear.x, front.z - rear.z);
-    for (const wheel of car.wheels) wheel.rotation.x += travel / wheel.userData.radius;
+    // Compare adjacent wheelbase chords. Steer the front axle about the
+    // upright before rolling the tyre, including across the heading seam.
+    const ahead = lane.at(car.s + 3 * half, this.rear);
+    const turn = Math.atan2(ahead.x - front.x, ahead.z - front.z) - car.obj.rotation.y;
+    const steer = !lane.closed && car.s + half >= lane.length ? 0
+      : Math.max(-.52, Math.min(.52, Math.atan2(Math.sin(turn), Math.cos(turn))));
+    for (const wheel of car.wheels) {
+      if (wheel.position.z > 0) {
+        wheel.rotation.order = 'YXZ';
+        wheel.rotation.y = steer;
+      }
+      wheel.rotation.x += travel / wheel.userData.radius;
+    }
   }
 
   update(dt, { pedestrians = [], signals = {}, listener, onPass, onHonk } = {}) {
@@ -66,7 +78,11 @@ export class Traffic {
         for (const stop of lane.stops) {
           const light = signals[stop.signal];
           const distance = lane.wrap(stop.s - car.s) - car.len / 2;
-          if (distance >= 0 && (light === 'r' || (light === 'y' && distance > 5))) {
+          // On amber, commit to clearing only if comfortable braking
+          // would put the bumper beyond the line. Keep a stopped queue held.
+          if (light !== 'y' && car.clearing === stop) car.clearing = null;
+          if (light === 'y' && distance >= 0 && distance < car.speed ** 2 / 8 && car.speed > .5) car.clearing = stop;
+          if (distance >= 0 && (light === 'r' || (light === 'y' && car.clearing !== stop))) {
             free = Math.min(free, distance - .3);
           }
         }
@@ -78,10 +94,11 @@ export class Traffic {
         const limit = Math.sqrt(2.4 * 25 / Math.max(.01, bend));
         const room = Math.max(0, free);
         const target = Math.min(car.max, limit, Math.sqrt(6 * room), room * 1.6);
+        const previousSpeed = car.speed;
         car.speed += Math.max(-5 * dt, Math.min(2 * dt, target - car.speed));
         car.travel = Math.min(room, car.speed * dt);
         car.speed = car.travel / dt;
-        car.setBraking(car.speed > target + .1 || car.speed < .45);
+        car.setBraking(previousSpeed - car.speed > .4 * dt || car.speed < .45);
         car.honkDelay -= dt;
         const p = car.obj.position;
         const range = listener ? Math.hypot(p.x - listener.x, p.z - listener.z) : Infinity;

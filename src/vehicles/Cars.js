@@ -712,13 +712,54 @@ function deform(geo, k) {
 function archLiners(k, zs, w) {
   const R = k.r + 0.065;
   const s = Math.asin(Math.max(-1, (k.clr - k.r) / R));
-  return zs.map((za) => {
+  const parts = [];
+  for (const za of zs) {
     const g = new THREE.CylinderGeometry(R, R, w, 16, 1, true, s, Math.PI - 2 * s);
     g.rotateZ(Math.PI / 2);
     g.translate(0, k.r, za);
     flip(g);
-    return tint(g, '#0b0b0c');
-  });
+    parts.push(tint(g, '#0b0b0c'));
+    // Close the far cheek behind each tyre. Keep the visible moulding
+    // separate from the spinning wheel and follow the sill to both ends.
+    const arc = (radius) => Array.from({ length: 25 }, (_, j) => {
+      const a = s + (Math.PI - 2 * s) * j / 24;
+      return [za + radius * Math.cos(a), Math.max(k.clr, k.r + radius * Math.sin(a))];
+    });
+    const cheek = arc(R + .008);
+    const flare = [...arc(R + .056), ...arc(R - .008).reverse()];
+    for (const side of [-1, 1]) {
+      parts.push(tint(sidePanel(cheek, side * (w / 2 - k.tw - .02), side), '#171818'));
+      if (k.van || k.bus || k.lights === 'suv') {
+        parts.push(tint(sidePanel(flare, side * (k.W / 2 + .012), side), '#343638'));
+      }
+    }
+  }
+  return parts;
+}
+
+// A flat rear face proud of a rounded cap. The lens shares the cabin
+// reflection, with a silver backing behind it and a dark rubber gasket.
+function wingMirrors(k, body, trim, glass, lights) {
+  const tall = k.bus || k.van;
+  const w = tall ? .213 : .233, h = k.bus ? .39 : k.van ? .30 : .135;
+  const y = k.bus ? k.H - .81 : k.belt + (k.van ? .29 : .12);
+  const z = k.L / 2 - (k.bus ? .14 : k.cowl + .22);
+  for (const side of [-1, 1]) {
+    const x = side * (k.W / 2 + (tall ? .21 : .115));
+    const mount = (g, offset = 0) => g.translate(0, 0, offset).rotateY(side * .19).translate(x, y, z);
+    const cap = mount(new RoundedBoxGeometry(w, h, .145, 2, .051));
+    if (tall) trim.push(tint(cap, '#24282b'));
+    else body.push(cap);
+    const arm = tall ? .35 : .24;
+    const top = k.bus ? k.H - .45 : y - h * .26;
+    trim.push(cbox(arm, .045, .06, x - side * arm / 2, top, z, '#141516'));
+    if (k.bus) trim.push(cbox(.04, .24, .045, x, top - .12, z, '#141516'));
+    trim.push(tint(mount(new RoundedBoxGeometry(w * .94, h * .93, .024, 1, .011), -.072), '#141516'));
+    const pane = () => new THREE.PlaneGeometry(w * .82, h * .76).rotateY(Math.PI);
+    trim.push(tint(mount(pane(), -.085), '#889aa3'));
+    glass.push(mount(pane(), -.088));
+    if (!k.bus) lights.push(tint(mount(new THREE.BoxGeometry(.132, .014, .009), .073), '#ff9b2e'));
+  }
 }
 
 /** The ground blob under a car, slightly larger than its footprint. */
@@ -1300,14 +1341,7 @@ function buildCar(k, curbSedan = false) {
     body.push(hood);
   }
 
-  // Mirrors in body colour on dark stalks.
-  for (const s of [-1, 1]) {
-    const housing = new THREE.SphereGeometry(1, 12, 8).scale(0.126, 0.071, 0.096);
-    body.push(housing.translate(s * (W / 2 + 0.1), k.belt + 0.1, cowl - 0.16));
-    trim.push(cbox(0.12, 0.05, 0.06, s * (W / 2 + 0.02), k.belt + 0.06, cowl - 0.13, '#141516'));
-    const mirror = new THREE.CircleGeometry(1, 14).scale(0.094, 0.054, 1).rotateY(Math.PI);
-    trim.push(tint(mirror.translate(s * (W / 2 + 0.1), k.belt + 0.1, cowl - 0.235), '#889aa3'));
-  }
+  wingMirrors(k, body, trim, glass, lights);
 
   const dark = '#141516', plate = '#ecebe4', chrome = '#b8bcc0', seam = '#0e0f10';
 
@@ -1315,19 +1349,6 @@ function buildCar(k, curbSedan = false) {
   const inner = W / 2 - k.tw - 0.09;
   trim.push(cbox(inner * 2, Math.max(0.08, k.clr - 0.06), L - 0.5, 0, (k.clr + 0.12) / 2 + 0.02, 0, '#0d0d0e'));
   trim.push(...archLiners(k, [zf, zr], W - 0.12));
-  if(curbSedan){
-    // Close the inner cheek behind each tyre. In the door photograph the
-    // street is visible beneath the car, but the wheel wells stay dark.
-    const radius=k.r+.073, start=Math.asin((k.clr-k.r)/radius);
-    for(const axle of [zf,zr]){
-      const outline=[];
-      for(let j=0;j<=24;j++){
-        const a=start+j*(Math.PI-2*start)/24;
-        outline.push([axle+radius*Math.cos(a),k.r+radius*Math.sin(a)]);
-      }
-      for(const side of [-1,1])trim.push(tint(sidePanel(outline,side*(W/2-k.tw-.08),side),'#171818'));
-    }
-  }
   trim.push(cbox(W * 0.86, 0.04, 0.6, 0, k.clr + 0.02, F - 0.45, '#0d0d0e')); // front splash shield
 
   // Grille: frame, slats, a lower intake and plain bumpers. EVs get a smooth nose instead.
@@ -1401,6 +1422,10 @@ function buildCar(k, curbSedan = false) {
   }
   if (k.van) {
     for (const s of [-1, 1]) {
+      // Cargo box rub strip, C-pillar seam and upper clearance lamp.
+      trim.push(cbox(.03, .115, k.wb - 1.1, s * (W / 2 + .008), .67, (zf + zr) / 2, dark));
+      trim.push(cbox(.018, H - k.belt - .21, .016, s * W / 2, (H + k.belt - .21) / 2, deckZ - 1.3, seam));
+      lights.push(cbox(.05, .055, .12, s * W / 2, H - .18, B + .32, '#a8101a'));
       trim.push(cbox(0.012, 0.04, 1.1, s * (W / 2 + 0.006), k.belt + 0.25, deckZ - 1.95, seam)); // sliding-door rail
     }
     trim.push(cbox(0.02, H - k.clr - 0.4, 0.02, 0, (H + k.clr) / 2 + 0.05, B - 0.012, seam));
@@ -1411,18 +1436,21 @@ function buildCar(k, curbSedan = false) {
   for (const s of [-1, 1]) {
     if (k.autonomous) continue; // I-PACE lamps follow the grille and wings.
     const hx = s * (W / 2 - (ev ? 0.3 : 0.28));
-    if (!k.van) {
-      const lens = [[-0.21,-0.015],[-0.15,-0.063],[0.16,-0.046],[0.195,0.052],[0.125,0.063],[-0.21,0.034]];
-      trim.push(tint(sidePanel(lens.map(([x,y])=>[-hx-s*x,hy+y]), F+0.027, 1).rotateY(-Math.PI/2), '#57626a'));
-    } else trim.push(cbox(ev ? 0.46 : 0.4, ev ? 0.1 : 0.15, 0.05, hx, hy, F + 0.016, '#333d45'));
+    // Sink each projector bucket into the bumper. The flanks follow the
+    // same sweep as the nose so a grazing view can't see behind the lamps.
+    const tall = k.pickup || k.van || k.hatch;
+    const housing = new RoundedBoxGeometry(ev ? .46 : .405, tall ? .19 : .14, .145, 2, .037);
+    trim.push(tint(housing.translate(hx, hy, F - .039), '#333d45'));
     for (const j of [-1, 1]) {
       const bezel = new THREE.CylinderGeometry(0.051, 0.057, 0.019, 14).rotateX(Math.PI / 2);
-      bezel.translate(hx + j * 0.08 * s, hy, F + 0.045);
+      bezel.translate(hx + j * 0.08 * s, hy, F + 0.035);
       trim.push(tint(bezel, '#acb8bf'));
-      const lens = new THREE.CylinderGeometry(0.029, 0.036, 0.02, 12).rotateX(Math.PI / 2).translate(hx + j * 0.08 * s, hy + (ev ? 0 : 0.01), F + 0.058);
+      const lens = new THREE.CylinderGeometry(0.029, 0.036, 0.02, 12).rotateX(Math.PI / 2).translate(hx + j * 0.08 * s, hy, F + 0.045);
       lights.push(tint(lens, '#d4dce0'));
     }
-    lights.push(cbox(ev ? 0.42 : 0.36, 0.018, 0.02, hx, hy + (ev ? 0.04 : 0.065), F + 0.048, '#e8f1ff'));
+    const strip = hy + (tall ? .072 : .052);
+    lights.push(cbox(ev ? .42 : .36, .018, .024, hx, strip, F + .035, '#e8f1ff'));
+    if (tall) lights.push(cbox(.02, .12, .024, hx + s * .17, strip - .06, F + .035, '#e8f1ff'));
     lights.push(cbox(0.08, 0.035, 0.03, s * (W / 2 - 0.08), hy - 0.07, F + 0.025, '#ff9b2e'));
   }
 
@@ -1827,13 +1855,22 @@ function buildBus(k) {
   trim.push(cbox(0.5, 0.26, 0.02, 0, H - 0.4, B - 0.01, '#0b0b0c'));
   lights.push(cbox(0.42, 0.18, 0.01, 0, H - 0.4, B - 0.022, '#815429'));
 
-  // A plain band under the windows and the skirt; mirrors on stalks; wheel wells.
+  wingMirrors(k, body, trim, glass, lights);
+  // Break the belt and skirt around the wheel openings and boarding doors.
   for (const s of [-1, 1]) {
-    trim.push(cbox(0.012, 0.32, L - 0.6, s * (W / 2 + 0.008), y0 - 0.22, 0, band));
-    trim.push(cbox(0.012, 0.18, L - 0.8, s * (W / 2 + 0.008), k.clr + 0.12, 0, dark));
-    trim.push(cbox(0.24, 0.05, 0.05, s * (W / 2 + 0.06), H - 0.45, F - 0.05, dark));
-    trim.push(cbox(0.04, 0.3, 0.05, s * (W / 2 + 0.17), H - 0.6, F - 0.05, dark));
-    trim.push(cbox(0.1, 0.36, 0.18, s * (W / 2 + 0.2), H - 0.8, F - 0.02, dark));
+    const [a, b] = s > 0 ? [rearDoor[1], rearDoor[0]] : [0, 0];
+    const end = s > 0 ? front - 1.2 : F - .4;
+    for (const [lo, hi] of [[B + .4, zr - .63], [zr + .63, a], [b, zf - .63], [zf + .63, end]]) {
+      if (hi <= lo) continue;
+      trim.push(cbox(.012, .18, hi - lo, s * (x + .008), k.clr + .12, (lo + hi) / 2, dark));
+    }
+    for (const [lo, hi] of [[B + .4, a], [b, end]]) {
+      trim.push(cbox(.012, .12, hi - lo, s * (x + .008), y0 - .1, (lo + hi) / 2, band));
+    }
+    for (const z of [B + .45, zr + .85, zf - .85, F - .35]) {
+      lights.push(cbox(.025, .052, .14, s * (x + .014), .69, z, z < B + 1 ? '#a8101a' : '#ff9b2e'));
+    }
+    stops.push(cbox(.17, .085, .032, s * (x - .25), H - .49, B - .018, '#821a25'));
   }
   trim.push(...archLiners(k, [zf, zr], W - 0.16));
   trim.push(cbox(W - 2 * k.tw - 0.3, 0.2, L - 1.2, 0, k.clr / 2 + 0.06, 0, '#0d0d0e'));
