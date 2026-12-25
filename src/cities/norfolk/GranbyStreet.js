@@ -782,24 +782,55 @@ export function wilsonStreet({ pts }, { brick, white, walks, grass }, kerbs, asp
 // The two Granby parking aisles flank the lofts. Carry the sidewalk
 // across each drive on a flush, flared apron. Keep the kerb returns
 // behind the walk and the parallel bays clear of the lane itself.
-function loftCourts(roads, { brick, walks, stalls }, kerbs, asphalt, mass) {
+function loftCourts({ roads, buildings }, { brick, walks, stalls, borders, landings }, kerbs, asphalt, mass) {
+  // Keep the clear route on the line of the scored walk. Set the
+  // approaches out from the actual recessed doors, including the
+  // shared brick strip behind the narrowest end of the pavement.
+  const walkX = z => -161.13 + (z - 134.1) * 0.008;
+  for (const [id, edge, count] of [[407402857, 1, 4], [407403143, 0, 2]]) {
+    const { ring } = buildings.find(b => b.id === id);
+    const { point, length } = edgeFrame(ring[edge], ring[edge + 1]);
+    brick.shape([point(0, 1.38), point(length, 1.38), point(length, -1.28), point(0, -1.28)]);
+    for (let j = 0; j < count; j++) {
+      const centre = length * (j + 0.5) / count;
+      const [x, z] = point(centre, -1.05);
+      const span = x - walkX(z) - 1.2;
+      landings.push({ width: 2.64, length: span, at(t, d) {
+        const u = t / span;
+        const [a, b] = point(centre + d * (1.26 - 0.26 * u), -1.05);
+        return [(walkX(b) + 1.2) * (1 - u) + a * u, b];
+      } });
+    }
+  }
   for (const id of [408722006, 408722016]) {
     const { pts } = roads.find(r => r.id === id);
     const north = id === 408722006;
     const [[x, z], [u, v]] = north ? pts : pts.slice(-2).reverse();
     const at = (t, d) => [t, z + (t - x) * (v - z) / (u - x) + d];
-    const axis = north ? -161.13 : -160.59;
-    const apron = (d, w) => [at(axis - w, d), at(axis + w, d)];
-    const [a, b] = apron(-3.52, 1.84), [c, e] = apron(3.52, 1.84);
-    walks.shape([a, b, at(axis + 1.2, -2.14), at(axis + 1.2, 2.14), e, c,
-      at(axis - 1.2, 2.14), at(axis - 1.2, -2.14)]);
+    // A single continuous concrete crossing, flared at the kerbs.
+    // Its end joints coincide with the adjacent Granby slab runs.
+    const from = north ? 131 : 199, to = from + 6;
+    const apron = (t, d) => [walkX(t) + d, t];
+    const lip = side => {
+      const end = side < 0 ? x + 5.47 : -158.42;
+      return [at(end, -3.06), apron(from + 0.95, 1.2 * side),
+        apron(to - 0.95, 1.2 * side), at(end, 3.06)];
+    };
+    walks.shape([...lip(-1), ...lip(1).reverse()]);
+    landings.push({ length: to - from, width: 2.4, at: (t, d) => apron(from + t, d) });
     for (const sign of [-1, 1]) {
       const depth = north ? (sign < 0 ? 5.92 : 5.65) : 6.02;
       const end = north ? -131.1 : -130.1;
       const edge = t => at(t, sign * depth);
       const start = at(-158.42, sign * 3.06);
       const bend = curve(start, at(-158.42, sign * depth), edge(-155.8));
-      curb([...bend, edge(end)], kerbs, mass);
+      const stations = [...bend, edge(end)].map(([px, pz], i) => {
+        const a = Math.min(i / (bend.length - 1), 1) * Math.PI / 2;
+        return d => [px - d * Math.cos(a), pz + sign * d * Math.sin(a)];
+      });
+      kerbs.ribbon(stations.map(p => p(0)), 0.61, false);
+      sidewalkCurb(mass, stations, 0.28);
+      borders.push({ stations, width: 0.28 });
       const finish = at(end, sign * (depth + 1.77));
       brick.shape([...bend, edge(end), finish, at(-159.12, sign * (depth + 1.77)), at(-159.12, sign * 3.06)]);
       // A straight gutter line separates the standing row from the
@@ -820,11 +851,18 @@ function loftCourts(roads, { brick, walks, stalls }, kerbs, asphalt, mass) {
   const far = curve([x - 3.74, 165.22], [x - 3.74, z - 3.06], [-132.06, z - 3.06]);
   const end = websterReturn([x, z]);
   const near = curve([x - 6, z + 3.06], [x - 3, end[1]], end);
+  // Hold a constant radius through the nose, inside the two
+  // parallel walks. Ease each shoulder into Webster's straight reach.
+  const nose = Array.from({ length: 21 }, (_, i) => {
+    const a = i * Math.PI / 20;
+    return [-150 - 4.46 * Math.sin(a), z - 4.46 * Math.cos(a)];
+  });
   const turn = [
-    ...curve([-143.1, z - 3.06], [-146.04, z - 3.06], [-148.16, 169.1]),
-    ...curve([-148.16, 169.1], [-154.6, 166.8], [-154.6, z]).slice(1),
-    ...curve([-154.6, z], [-154.6, 180.91], [-148.16, 178.76]).slice(1),
-    ...curve([-148.16, 178.76], [-146.04, z + 3.06], [-143.1, z + 3.06]).slice(1),
+    ...curve([-143.1, z - 3.06], [-145.4, z - 3.06], [-146.6, z - 3.76]),
+    ...curve([-146.6, z - 3.76], [-147.8, z - 4.46], nose[0]).slice(1),
+    ...nose.slice(1),
+    ...curve(nose.at(-1), [-147.8, z + 4.46], [-146.6, z + 3.76]).slice(1),
+    ...curve([-146.6, z + 3.76], [-145.4, z + 3.06], [-143.1, z + 3.06]).slice(1),
   ];
   brick.shape([[-161.66, 166.2], [-126.3, 166.2], [-126.1, 181.72], [-161.66, 181.72]]);
   asphalt.shape([...far, ...turn, ...near]);
@@ -832,7 +870,11 @@ function loftCourts(roads, { brick, walks, stalls }, kerbs, asphalt, mass) {
   curb([turn.at(-1), ...near], kerbs, mass);
   // Keep the two pedestrian shortcuts through the court level.
   kerbs.ribbon(turn, 0.54, false);
-  for (const d of [167.58, 180.11]) walks.ribbon([[-160.84, d], [-129.23, d]], 1.82, false);
+  for (const d of [167.58, 180.11]) {
+    walks.ribbon([[-160.84, d], [-129.23, d]], 1.82, false);
+    landings.push({ length: -129.23 - walkX(d) - 1.2, width: 1.82,
+      at: (t, offset) => [walkX(d - offset) + 1.2 + t, d - offset] });
+  }
   walks.ribbon([[-157.22, 166.3], [-157.22, 181.58]], 0.42, false);
 }
 
@@ -1199,7 +1241,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   campusWalk(avenues, kerbs, asphalt, mass, paths, garden);
   studentCourt(avenues);
   theatreWalk(avenues, kerbs, asphalt, mass);
-  loftCourts(roads, avenues, kerbs, asphalt, mass);
+  loftCourts({ roads, buildings }, avenues, kerbs, asphalt, mass);
   madisonMews(roads.find(r => r.id === madisonId), avenues, kerbs, asphalt, mass);
   collegeLane(roads, avenues, kerbs, asphalt, mass);
   hotelLane(roads, avenues, kerbs, asphalt, mass);
@@ -1240,12 +1282,19 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
       z + d * Math.sin(angle) + along * Math.cos(angle)];
     for (const dir of [-1, 1]) {
       const corner = at(3.52, dir * (width / 2 - 0.24));
-      const arc = r => Array.from({ length: 10 }, (_, i) => {
+      const stations = Array.from({ length: 10 }, (_, i) => {
         const a = i * Math.PI / 18;
-        return at(3.75 + radius - r * Math.cos(a), dir * (width / 2 + radius - r * Math.sin(a)));
+        return d => at(3.75 + radius - (radius - d) * Math.cos(a),
+          dir * (width / 2 + radius - (radius - d) * Math.sin(a)));
       });
-      asphalt.shape([corner, ...arc(radius)]);
-      kerbs.shape([corner, ...arc(radius - 0.43)]);
+      asphalt.shape([corner, ...stations.map(p => p(0))]);
+      kerbs.shape([corner, ...stations.map(p => p(0.43))]);
+      if (id !== 408722019) {
+        // Continue the raised street edge around the mouth, then
+        // drop it before the concrete apron and tree-well strip.
+        sidewalkCurb(mass, stations, 0.29, false);
+        avenues.borders.push({ stations, width: 0.29 });
+      }
       kerbs.ribbon([at(5.41, dir * width / 2), at(9, dir * width / 2)], 0.72, false);
     }
   }

@@ -1,47 +1,112 @@
+import { roofSheets } from './parts.js';
+import { display } from './GranbyRow.js';
 import { FRONTAGE } from '../materials.js';
 import { face, brickFace, lights } from './StreetFront.js';
 
 const { lintel, cornice, precast, slate, masonry, bronze, roofs, silver, recess, tires } = FRONTAGE;
 
-// The two surviving east-side blocks between the open courts. The
-// Granby faces run south to north. Set back only the ground-floor
-// glazing, keeping the original corners and the full sidewalk width.
-export function granbyLofts({ mass, brick, formwork }, { id, ring }, glass) {
+// The brick piers and stone spandrels stand on the original street
+// line. Carry them back to the steel window wall on both upper floors.
+function upperBays({ mass, brick, formwork }, glass, f, sill, top, bays, tone, inset) {
+  const { length: w, band, point } = f;
+  const hofflin = bays === 2, pitch = w / bays;
+  const frame = hofflin ? tires : slate;
+  const pier = hofflin ? 0.48 : 0.57;
+  const course = (a, b, low, high, out, stone) => {
+    band(a, b, low, high, out, stone ? precast : tone, -inset);
+    brickFace(stone ? formwork : brick, point(a, out), point(b, out), high,
+      stone ? lintel : tone, low, { scale: stone ? 1.45 : 1 });
+  };
+  for (let j = 0; j <= bays; j++) {
+    const a = Math.max(0, pitch * j - pier), b = Math.min(w, pitch * j + pier);
+    course(a, b, sill, top, 0.09, !hofflin);
+    if (!hofflin) {
+      band(a + 0.08, b - 0.08, sill, top - 0.54, 0.15, lintel, 0.09);
+      band(a, b, top - 0.54, top - 0.36, 0.22, cornice);
+    }
+    if (j === bays) continue;
+    const l = b, r = (j + 1) * pitch - pier;
+    const cols = hofflin ? 4 : 3;
+    let low = sill;
+    for (let floor = 0; floor < 2; floor++) {
+      const y = sill + (hofflin ? 0.72 : 0.59) + 3.57 * floor;
+      const head = y + (hofflin ? 2.54 : 2.68);
+      course(l, r, low, y, 0, hofflin);
+      band(l - 0.05, r + 0.05, y - 0.16, y, 0.24, lintel, -inset);
+      const window = face(mass, point(l, -inset), point(r, -inset));
+      lights(glass, window, 0, r - l, y, head, cols, frame, floor + j);
+      band(l, r, head - 0.77, head - 0.67, 0.18 - inset, frame, -inset);
+      for (let k = 0; k <= cols; k++) {
+        const x = l + k * (r - l) / cols;
+        band(x - 0.064, x + 0.064, y, head, 0.21 - inset, frame, -inset);
+      }
+      band(l, r, head, head + 0.16, 0.11, hofflin ? precast : lintel, -inset);
+      low = head + 0.16;
+    }
+    course(l, r, low, top, 0, hofflin);
+    if (!hofflin) {
+      // A band of pale recessed panels runs under the cornice.
+      for (let k = 0; k < 7; k++) {
+        const x = l + (k + 0.5) * (r - l) / 7;
+        band(x - 0.22, x + 0.22, low + 0.07, top - 0.12, 0.061, lintel);
+      }
+    }
+  }
+  band(0, w, sill - 0.11, sill + 0.09, 0.26, lintel, -inset);
+  band(0, w, top, top + 0.42, 0.13, hofflin ? lintel : precast, -inset);
+  band(-0.14, w + 0.14, top + 0.42, top + 0.59, 0.43, hofflin ? silver : lintel, -inset);
+  band(-0.18, w + 0.18, top + 0.59, top + 0.72, 0.51, hofflin ? slate : cornice, -inset);
+}
+
+// The two surviving east-side blocks between the open courts. Move
+// the glazing inwards independently of the mapped collision footprint.
+export function granbyLofts(granby, { id, ring }, glass, decks) {
+  const { mass, brick, formwork } = granby;
   const hofflin = id === 407403143;
   const i = hofflin ? 0 : 1;
   const front = face(mass, ring[i], ring[i + 1]);
   const { length: w, point, band, rect } = front;
   const tone = hofflin ? masonry[0] : masonry[4];
   const sill = hofflin ? 4.87 : 4.51, top = hofflin ? 13.26 : 12.78;
-  const base = ring.slice();
-  base[i] = point(0, -1.14);
-  base[i + 1] = point(w, -1.14);
-  mass.block(base, { top: sill, tone, roof: recess });
-  mass.block(ring, { base: sill, top, tone, roof: roofs[2], soffit: true });
-  brickFace(brick, point(0), point(w), top, tone, sill);
+  const inset = hofflin ? 0.52 : 0.41;
+  const shell = d => {
+    const outline = ring.slice();
+    outline[i] = point(0, -d);
+    outline[i + 1] = point(w, -d);
+    return outline;
+  };
+  mass.block(shell(1.14), { top: sill, tone, roof: recess });
+  mass.block(shell(inset), { base: sill, top, tone, roof: roofs[2], soffit: true });
   const bays = hofflin ? 2 : 4, pitch = w / bays;
+  upperBays(granby, glass, front, sill, top, bays, tone, inset);
   for (let j = 0; j < bays; j++) {
     const l = j * pitch, r = l + pitch;
     const arch = !hofflin && j === 2;
-    const finish = hofflin ? masonry[0] : j === 3 ? slate : j === 2 ? tires : cornice;
-    // Deep stone returns and a dark transom over the recessed doors.
+    const finish = hofflin ? masonry[0] : j === 3 ? slate : arch ? tires : cornice;
     band(l, l + 0.53, 0, sill, 0.06, finish, -1.14);
     band(r - 0.53, r, 0, sill, 0.06, finish, -1.14);
     band(l + 0.53, r - 0.53, arch ? 4.19 : 3.69, sill, 0.06, finish, -1.14);
     const shop = face(mass, point(l + 0.53, -1.14), point(r - 0.53, -1.14));
-    const centre = shop.length / 2;
-    lights(glass, shop, 0, shop.length, 0.09, 3.64, 6, bronze, j);
-    shop.panel(0, shop.length, 2.74, 2.87, slate, 0.11);
-    for (const side of [-1, 1]) {
-      const a = centre + side * 0.96;
-      shop.band(a - 0.07, a + 0.07, 0, 2.87, 0.21, bronze);
-      shop.band(Math.min(a, centre + side * centre), Math.max(a, centre + side * centre), 0, 0.41, 0.16, finish);
+    if (hofflin || arch) {
+      // Steel transoms and fully glazed leaves below the arch and
+      // along the two plate-glass fronts under the brick lofts.
+      const mid = shop.length / 2;
+      lights(glass, shop, 0, shop.length, 0.05, arch ? 4.19 : 3.69, 4, tires, j);
+      shop.band(0, shop.length, 2.67, 2.81, 0.15, tires);
+      for (const side of [-1, 1]) {
+        const jamb = mid + side * shop.length / 4;
+        shop.band(jamb - 0.06, jamb + 0.06, 0, 2.71, 0.16, tires);
+        shop.band(Math.min(jamb, mid + side * mid), Math.max(jamb, mid + side * mid), 0, 0.34, 0.16, slate);
+        const pull = mid + side * 0.16;
+        shop.band(pull - 0.03, pull + 0.03, 0.88, 1.62, 0.2, silver, 0.07);
+      }
+    } else {
+      display(granby.glass, shop, shop.length / 2, shop.length, true);
     }
     if (arch) {
       // One arched opening between the two square shop portals.
       const mid = (l + r) / 2;
-      lights(glass, shop, 0, shop.length, 3.64, 4.25, 6, bronze, j);
-      shop.band(0, shop.length, 3.56, 3.69, 0.12, bronze);
+      shop.band(0, shop.length, 3.41, 3.54, 0.12, bronze);
       for (const side of [-1, 1]) {
         const course = t => {
           const inner = mid + side * 1.92 * Math.cos(t), outer = mid + side * (pitch / 2 - 0.51);
@@ -54,36 +119,18 @@ export function granbyLofts({ mass, brick, formwork }, { id, ring }, glass) {
           mass.loft(course(a), course(b), y(a), y(b), finish);
         }
       }
-    } else {
-      band(l + 0.38, r - 0.38, 3.38, 3.55, hofflin ? 0.59 : 0.94, slate, -1.13);
-      band(l + 0.38, r - 0.38, 3.55, 3.6, hofflin ? 0.61 : 0.96, bronze);
-    }
-
-    // Three tall steel sashes per bay. Limit the cast trim to the
-    // lighter northern block, leaving the Hofflin brick piers exposed.
-    const depth = hofflin ? 0.08 : 0.22;
-    for (const y of [sill + 0.65, sill + 4.22]) {
-      const left = l + 0.69, right = r - 0.69;
-      const height = hofflin ? 2.82 : 2.67;
-      const frame = face(mass, point(left, 0.03), point(right, 0.03));
-      lights(glass, frame, 0, frame.length, y, y + height, 3, hofflin ? bronze : slate, j);
-      frame.panel(0, frame.length, y + 1.86, y + 1.95, slate, 0.1);
-      band(left - 0.13, right + 0.13, y - 0.17, y, depth + 0.14, lintel);
-      band(left - 0.06, right + 0.06, y + height, y + height + 0.15, depth + 0.08, precast);
-      if (!hofflin) for (let k = 0; k <= 3; k++) {
-        const x = left + frame.length * k / 3;
-        band(x - 0.091, x + 0.091, y, y + height, depth, cornice);
+    } else if (!hofflin && j < 2) {
+      // Both southern bays open under one deep, folded metal hood.
+      if (j === 0) {
+        const end = 2 * pitch;
+        band(0, end, 3.15, 3.33, 1.64, FRONTAGE.theatreBlock, -1.14);
+        mass.loft(rect(0, end, 1.58, -0.08), rect(0, end, 0.18, -0.08),
+          3.33, 3.91, slate, { cap: true, soffit: true });
       }
-    }
-    if (!hofflin) {
-      band(l + 0.6, r - 0.6, sill + 3.49, sill + 3.94, 0.12, precast);
-      band(l + 0.6, r - 0.6, sill + 7.16, top - 0.31, 0.12, precast);
+    } else {
+      band(l + 0.38, r - 0.38, 3.62, 3.78, 0.68, slate, -1.14);
     }
   }
-  band(0, w, sill - 0.08, sill + 0.13, 0.24, hofflin ? masonry[2] : lintel, -0.18);
-  band(0, w, top - 0.31, top, 0.32, cornice, -0.22);
-  band(0, w, top, top + 0.45, 0.12, tone, -0.46);
-  band(-0.14, w + 0.14, top + 0.45, top + 0.63, 0.39, hofflin ? slate : lintel, -0.52);
 
   for (const side of [1, 2, 3]) {
     const k = (i + side) % ring.length;
@@ -103,8 +150,8 @@ export function granbyLofts({ mass, brick, formwork }, { id, ring }, glass) {
     if (hofflin && north) {
       // Former party wall facing the open court. A remnant of grey
       // render covers part of the red brick beneath the chimney.
-      band(1.17, 16.32, 0.54, 9.31, 0.086, cornice);
-      brickFace(formwork, point(1.17, 0.086), point(16.32, 0.086), 9.31, cornice, 0.54, { scale: 1.3 });
+      band(1.17, 16.32, 0.54, 9.31, 0.086, silver);
+      brickFace(formwork, point(1.17, 0.086), point(16.32, 0.086), 9.31, silver, 0.54, { scale: 1.3 });
       band(14.2, 15.06, top, top + 1.1, -0.19, masonry[0], -1.19);
       band(14.08, 15.18, top + 1.1, top + 1.24, -0.07, precast, -1.31);
       continue;
@@ -127,18 +174,40 @@ export function granbyLofts({ mass, brick, formwork }, { id, ring }, glass) {
     }
   }
 
-  // Flat roofs behind the parapets. The stair heads face the alley
-  // with a lower, offset bank of screened air handlers on each deck.
-  const end = hofflin ? w : w * 0.66;
-  band(end - 4.46, end - 0.14, top, top + 2.42, -1.24, tone, -6.22);
-  brickFace(brick, point(end - 4.46, -1.24), point(end - 0.14, -1.24), top + 2.42, tone, top);
-  band(end - 4.62, end, top + 2.42, top + 2.59, -1.08, roofs[1], -6.38);
-  for (const d of [-11, -20.4]) {
-    band(w * 0.26, w * 0.68, top, top + 0.23, d, slate, d - 4.1);
-    for (let j = 0; j < (hofflin ? 2 : 4); j++) {
-      const l = w * 0.26 + j * 2.52;
-      band(l + 0.12, l + 2.25, top + 0.23, top + 1.32, d - 0.26, silver, d - 3.81);
-      band(l + 0.29, l + 2.08, top + 1.32, top + 1.4, d - 0.76, roofs[1], d - 3.3);
+  // The pale northern roof is split along the party walls. A single
+  // raised stair tower meets the exposed brick return at Hofflin.
+  if (hofflin) {
+    roofSheets(decks, ring, top + 0.025, i);
+    const left = w - 4.48;
+    const tower = rect(left, w, 0, -5.3);
+    mass.block(tower, { base: top, top: top + 2.74, tone, roof: roofs[1] });
+    tower.forEach((a, j) => brickFace(brick, a, tower[(j + 1) % 4], top + 2.74, tone, top));
+    band(left - 0.17, w + 0.17, top + 2.74, top + 2.93, 0.18, cornice, -5.48);
+    for (const x of [left, w - 0.08]) {
+      band(x, x + 0.08, top + 3.88, top + 3.96, -0.44, slate, -5);
+      band(x, x + 0.08, top + 2.93, top + 3.88, -2.68, slate, -2.76);
     }
+    for (const d of [-0.35, -5]) {
+      band(left, w, top + 3.88, top + 3.96, d, slate, d - 0.09);
+      for (let j = 0; j <= 4; j++) {
+        const x = left + 0.04 + (w - left - 0.08) * j / 4;
+        band(x - 0.04, x + 0.04, top + 2.93, top + 3.88, d, slate, d - 0.09);
+      }
+    }
+  } else {
+    for (const [a, b, light] of [[0, 2, 0.91], [2, 3, 1.34], [3, 4, 0.79]]) {
+      roofSheets(decks, rect(a * pitch, b * pitch, -0.24, -30.28), top + 0.025, 0, light);
+    }
+    for (const x of [pitch * 2, pitch * 3]) {
+      band(x - 0.16, x + 0.16, top, top + 0.39, -0.42, tone, -30.14);
+      band(x - 0.22, x + 0.22, top + 0.39, top + 0.48, -0.42, lintel, -30.14);
+    }
+    band(2 * pitch + 0.4, 3 * pitch - 0.4, top, top + 1.47, -24, precast, -29.92);
+    band(2 * pitch + 0.26, 3 * pitch - 0.26, top + 1.47, top + 1.64, -23.86, silver, -30.06);
+  }
+  for (const [x, d] of hofflin ? [[2, -7], [6, -14], [2, -21]] : [[3, -8], [7, -19], [19, -12]]) {
+    band(x, x + 3.4, top, top + 0.17, d, slate, d - 3.13);
+    band(x + 0.18, x + 3.22, top + 0.17, top + 1.04, d - 0.14, silver, d - 2.99);
+    band(x + 0.39, x + 3, top + 1.04, top + 1.12, d - 0.37, roofs[1], d - 2.76);
   }
 }
