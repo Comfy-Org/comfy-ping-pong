@@ -78,6 +78,7 @@ import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
 import { boulevardWalk } from './props/BoulevardWalk.js';
 import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
+import { watersideWaterfront } from './landmarks/WatersideWaterfront.js';
 import { buildWatersideRailings } from './props/WatersideRailings.js';
 import { buildWatersideLamps, greenLampSites } from './props/WatersideLamps.js';
 import { buildTrees } from './props/Trees.js';
@@ -178,6 +179,7 @@ export class Ground {
     await breathe();
     const shadows = new Shadows();
     const mass = new Massing();
+    watersideWaterfront(mass, this._lay.bind(this));
     this._streets(shadows, mass);
     await breathe();
     this._buildings(shadows, mass);
