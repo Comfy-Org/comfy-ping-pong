@@ -264,9 +264,8 @@ function quayRails(shadows, colliders) {
   return { posts, ends, panels };
 }
 
-export function buildWatersideRailings(shadows) {
-  const group = new THREE.Group(), colliders = [], posts = [], ends = [], panels = [];
-  group.name = 'Waterside railings';
+function granbyRails(shadows, colliders) {
+  const posts = [], ends = [], panels = [];
   const run = ([x, z], [u, v], offset, bays) => {
     const turn = Math.atan2(z - v, u - x);
     const at = t => [x + t * Math.cos(turn), z - t * Math.sin(turn)];
@@ -306,22 +305,26 @@ export function buildWatersideRailings(shadows) {
     run(a, b, span(a, b) - 1.4 - 2 * BAY, 2);
   }
 
+  return { posts, ends, panels };
+}
+
+export function railingCastings() {
   const iron = lampIron().color, brass = lampBrass().color;
   // Bake a lighter rubbed edge into the same instanced metal batch.
   const metal = { iron, brass, edge: iron.clone().lerp(brass, 0.13) };
-  const matrix = new THREE.Matrix4();
-  // Cull the river and Granby runs separately. Both walks share
-  // the same indexed post castings.
-  const finial = post(metal, true), shaft = post(metal, false);
-  const quay = quayRails(shadows, colliders);
-  const scale = new THREE.Vector3();
+  return { finial: post(metal, true), shaft: post(metal, false), bowed: panel(metal), wave: panel(metal, true) };
+}
+
+export function buildWatersideRailings(shadows, section, { finial, shaft, bowed, wave }) {
+  const group = new THREE.Group(), colliders = [];
+  group.name = `Waterside railings: ${section}`;
+  const granby = section === 'granby';
+  const { posts, ends, panels } = granby ? granbyRails(shadows, colliders) : quayRails(shadows, colliders);
+  const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
   for (const [geometry, points, name] of [
-    [finial, ends, 'Waterside railing finials'],
-    [shaft, posts, 'Turned railing posts'],
-    [panel(metal), panels, 'Bowed braces and round handrails'],
-    [finial, quay.ends, 'Marina finials'],
-    [shaft, quay.posts, 'Quay stanchions'],
-    [panel(metal, true), quay.panels, 'Waterside wave railings'],
+    [finial, ends, granby ? 'Waterside railing finials' : 'Marina finials'],
+    [shaft, posts, granby ? 'Turned railing posts' : 'Quay stanchions'],
+    [granby ? bowed : wave, panels, granby ? 'Bowed braces and round handrails' : 'Waterside wave railings'],
   ]) {
     const mesh = new THREE.InstancedMesh(geometry, walkMetal(), points.length);
     mesh.name = name;
