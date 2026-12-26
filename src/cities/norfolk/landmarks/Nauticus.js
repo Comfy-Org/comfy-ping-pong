@@ -1,5 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
-import { edgeFrame } from './Frontage.js';
+import { edge, edgeFrame } from './Frontage.js';
+import { curtainWall, museumEnvelope } from './MuseumEnvelope.js';
+import { shipFittings } from './Wisconsin.js';
 
 // The waterfront survey owns all footprints. Work along the diagonal
 // entrance wall so the brick fan, shaded entrance and glazed gable line up.
@@ -15,8 +17,13 @@ function entrance(mass, plan) {
     [point(a, front), point(b, front), point(b, back), point(a, back)];
   // The public floor keeps its surveyed face. Only the upper lobby and
   // the broad shelter over the brick approach project past that line.
-  mass.panel(point(9, 0), point(36, 0), .44, 4.7, t.glass, .035, t.sky);
-  mass.panel(point(16, 0), point(29, 0), .44, 3.9, t.lancet, .065);
+  const front = edge(mass, plan[2], plan[3]);
+  curtainWall(mass, front, 9, 36, .44, 4.55, { doors: [3, 4, 5], pitch: 3 });
+  for (let i = 0; i <= 10; i++) {
+    const x = 7 + 3.1 * i;
+    front.band(x - .095, x + .095, 4.28, 4.55, 5.68, t.silver);
+  }
+  front.band(6.95, 38.05, 4.55, 4.74, 5.82, t.lintel, 5.68);
   mass.block(bay(7, 38, 5.7, -.12), { base: 4.55, top: 5.1, tone: t.awnings[1],
     roof: t.patina, soffit: true, edges: false });
 
@@ -31,7 +38,27 @@ function entrance(mass, plan) {
   mass.loft(fold(8.5, 4.67), fold(1.1, 3.7), 13, 22.9, t.sky, { cap: true });
   mass.block(bay(13.85, 31.15, 4.73, 3.38), { base: 12.75, top: 13.15,
     tone: t.patina, edges: false, soffit: true });
-  mass.panel(point(39, 0), point(52, 0), 8, 14.5, t.lancet, .04, t.windows[3]);
+  // Keep the fan ribs on the two inclined glass faces. The lower and
+  // upper courses meet on either side of the projecting transom.
+  for (const [lo, hi, a, b, d, e] of [[5.1, 13, 14.5, 8.5, 5.35, 4.67], [13, 22.9, 8.5, 1.1, 4.67, 3.7]]) {
+    const station = (f, v) => {
+      const u = 22.5 + f * (a + (b - a) * v);
+      const out = 3.55 + (d + (e - d) * v - 3.55) * (1 - Math.abs(f));
+      return bay(u - .063, u + .063, out + .105, out - .07);
+    };
+    for (let j = -6; j <= 6; j++) {
+      mass.loft(station(j / 6, 0), station(j / 6, 1), lo, hi, j % 3 ? t.silver : t.awnings[1]);
+    }
+    for (let j = 1; j < 4; j++) {
+      const f = j / 4, y = lo + (hi - lo) * f;
+      const row = fold(a + (b - a) * f, d + (e - d) * f);
+      for (let k = 0; k < 2; k++) {
+        const bar = edge(mass, row[k], row[k + 1]);
+        bar.band(0, bar.length, y - .06, y + .06, .085, t.slate, -.05);
+      }
+    }
+  }
+  curtainWall(mass, front, 39, 52, 8, 14.5, { rows: 3 });
 }
 
 export function maritimeMuseum(mass, { plan, ring, rect, terminal, wing }) {
@@ -44,9 +71,6 @@ export function maritimeMuseum(mass, { plan, ring, rect, terminal, wing }) {
   block(plan, 4.7, 5.2, t.slate);
   block(plan, 5.2, 16.6, t.silver, t.roofs[1]);
   block(plan, 16.6, 17, t.paint[0], t.roofs[1]);
-  for (const [a, b] of [[5, 32], [42, 87], [116, 148]]) {
-    mass.panel(...ring([[a, 0], [b, 0]]), 9.3, 12.4, t.lancet, .04, t.sky);
-  }
   block(rect(4, 101, 1.5, 26), 17, 18, t.windows[0]);
   mass.loft(rect(4, 101, 1.5, 26), rect(8, 97, 6, 21), 18, 20.2, t.paint[1], { cap: true });
   const hall = ring([[96, 2], [153, 2], [153, 7], [127, 59], [117, 58], [106, 51], [97, 37]]);
@@ -60,6 +84,7 @@ export function maritimeMuseum(mass, { plan, ring, rect, terminal, wing }) {
   block(wing, 11.2, 12.5, t.lintel, t.silver);
   mass.loft(terminal.rect(24, 95, -20, 7), terminal.rect(32, 91, -10, -3),
     12.5, 17.5, t.lintel, { cap: true });
+  museumEnvelope(mass, { plan, rect, wing, terminal, hall });
 }
 
 // Chamfer the ends of each deckhouse in the ship's own longitudinal
@@ -118,4 +143,5 @@ export function battleship(mass, { hull, ring, rect }) {
       mass.loft(beam, beam, y + 3.1, y + 3.96, t.windows[2], { cap: true, soffit: true });
     }
   }
+  shipFittings(mass, { hull, ring, rect, house });
 }
