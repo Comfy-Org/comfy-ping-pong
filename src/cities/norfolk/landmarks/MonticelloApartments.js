@@ -1,3 +1,4 @@
+import { canopyTrim, exitPair, garagePortal } from './BankPortals.js';
 import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
@@ -320,7 +321,9 @@ const portal = 3.12, depth = 7.6, soffit = 4.45;
 export function stationBase(mass, bricks, ring, decks) {
   const ground = ring.slice(0, 13);
   for (const i of [13, 14]) {
-    const { point, band, panel } = face(mass, ring[i], ring[i + 1]);
+    const f = face(mass, ring[i], ring[i + 1]);
+    const { point, band, panel } = f;
+    garagePortal(f, 0, portal, depth, false);
     ground.push(point(-portal), point(-portal, -depth), point(portal, -depth), point(portal));
     panel(-portal, portal, 0, soffit, FRONTAGE.tires, -depth + 0.03, slate);
     for (let j = 0; j < 10; j++) {
@@ -406,6 +409,7 @@ function bankEntrance(mass, glass, f, centre) {
   const depth = 8.6, door = right + 1.12, end = door + 3.94;
   const mouth = (a, b, d) => [point(a), point(a, -d), point(b, -d), point(b)];
   const outline = [...mouth(left, right, depth), ...mouth(door, end, 1.48)];
+  garagePortal(f, centre, right - centre, depth, true);
   band(left, right, 0, soffit, -depth + 0.04, FRONTAGE.tires, -depth);
   band(left, right, 0, 0.025, 0, slate, -depth);
   for (const x of [left, right]) {
@@ -428,10 +432,15 @@ function bankEntrance(mass, glass, f, centre) {
     mass.loft(arch(t), arch(u), rise(t), rise(u), precast);
   }
   band(left, right, 3.96, 4.24, 0.26, lintel, -0.36);
+  const key = half => rect(centre - half, centre + half, 0.317, 0.23);
+  mass.loft(key(0.156), key(0.223), 4.18, 4.96, lintel, { cap: true, soffit: true });
+  band(left, right, 3.963, 4.027, 0.308, cornice, 0.24);
   band(left, right, 5.56, 5.73, 0.27, lintel);
 
   const lobby = face(mass, point(door, -1.48), point(end, -1.48));
   panes(glass, lobby, 0, end - door, 0.08, 4.19, 4, 2);
+  exitPair(lobby, lobby.length / 2, lobby.length / 4, 0.184, 2.71);
+  canopyTrim(f, (door + end) / 2, end - door + 1.4, 3.79, 2.26);
   lobby.band(0, end - door, 2.71, 2.83, 0.17, bronze);
   band(door - 0.7, end + 0.7, 3.79, 4.08, 2.26, slate, -1.49);
   band(door - 0.76, end + 0.76, 4.08, 4.17, 2.32, silver);
@@ -525,9 +534,12 @@ export function bankWing(mass, bricks, { ring }, glass, decks) {
       for (let j = 0; j < count; j++) {
         const l = w * j / count + 0.57, r = w * (j + 1) / count - 0.57;
         const entry = (i === 2 || i === 4 || i === 5) && j === 1;
-        panes(glass, f, l, r, entry ? 0.08 : 0.76, 4.04, 3, j);
-        if (entry) band(l - 0.28, r + 0.28, 3.04, 3.31, 1.83, slate);
-        else band(l - 0.08, r + 0.08, 0.59, 0.76, 0.17, cornice);
+        panes(glass, f, l, r, entry ? 0.08 : 0.76, 4.04, entry ? 4 : 3, j);
+        if (entry) {
+          band(l - 0.28, r + 0.28, 3.04, 3.31, 1.83, slate);
+          exitPair(f, (l + r) / 2, (r - l) / 4, 0.181, 2.75);
+          canopyTrim(f, (l + r) / 2, r - l + 0.56, 3.04, 1.83);
+        } else band(l - 0.08, r + 0.08, 0.59, 0.76, 0.17, cornice);
       }
     }
     band(-0.31, w + 0.31, base - 0.34, base - 0.09, 0.32, cornice);

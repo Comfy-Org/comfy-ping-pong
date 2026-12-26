@@ -1,4 +1,5 @@
 import { IcosahedronGeometry } from 'three';
+import { FRONTAGE } from './materials.js';
 import { courtRim } from './MarketStreet.js';
 import { panels } from './props/WalkRuns.js';
 import { museumFronts } from './landmarks/FreemasonBend.js';
@@ -17,10 +18,78 @@ function section(pts, axis) {
   };
 }
 
+// The Bank footway crosses the deck entrance and service aisle at
+// different angles. Stop the scored stone at the painted ladder and
+// aim each warning plate along its own half of the surveyed crossing.
+function garageWalks(roads, paths, { landings, downtown, brambleton }) {
+  const path = id => paths.find(p => p.id === id);
+  for (const [id, drive] of [[1215394584, 407973493], [1215394585, 20593380]]) {
+    const { pts: [a, centre, b], width } = path(id);
+    const half = roads.find(r => r.id === drive).width / 2;
+    for (const end of [a, b]) {
+      const { point, length } = edgeFrame(end, centre);
+      const run = length - half;
+      landings.push({ at: point, length: run, width });
+      const yaw = Math.atan2(centre[0] - end[0], centre[1] - end[1]);
+      brambleton.plates.push([...point(run - 0.86), yaw]);
+    }
+  }
+  // Follow the two driveway kinks on Freemason without extending
+  // the concrete into either carriageway. Keep both drives at grade.
+  for (const id of [625191250, 407973512, 625191249]) {
+    const { pts, width } = path(id);
+    panels(downtown, pts, width);
+  }
+  const [corner, bend, end] = path(407973506).pts;
+  panels(downtown, [corner, bend, end], path(407973506).width);
+  // Connect the southern exit under the canopy to the brick margin
+  // of the existing through walk. Keep the drive sightline open.
+  const approach = path(407973518);
+  const join = section(approach.pts, 1);
+  const x = 68.5, z = 211.54, width = 2 * (approach.pts[1][1] - z);
+  const span = d => join(z - d, -approach.width / 2)[0] - x;
+  const length = span(0);
+  landings.push({ at: (t, d) => [x + t * span(d) / length, z - d], length, width });
+}
+
+// Small clipped beds on either side of the court. Each paving joint
+// bisects the corner so the return stones meet along a single mitre.
+function stationBed(mass, plot, sign, { shrubs, shadows, street }) {
+  const stations = plot.map(([x, z], i) => {
+    const [a, b] = plot[(i + plot.length - 1) % plot.length], [c, d] = plot[(i + 1) % plot.length];
+    const start = Math.atan2(z - b, x - a), end = Math.atan2(d - z, c - x);
+    const scale = sign / (1 + Math.cos(end - start));
+    const dx = (Math.sin(start) + Math.sin(end)) * scale, dz = -(Math.cos(start) + Math.cos(end)) * scale;
+    return t => [x + dx * (0.09 - t), z + dz * (0.09 - t)];
+  });
+  sidewalkCurb(mass, [...stations, stations[0]], 0.18, false, false);
+  for (let i = 0; i < 13; i++) {
+    const x = 62.12 + i * 0.782;
+    const z = 196 + sign * (3.65 + 0.13 * Math.cos(i * 2.3));
+    const h = 0.39 + 0.067 * Math.sin(3.7 * i + sign);
+    shrubs.add(new IcosahedronGeometry(1, 1).scale(0.654, h, 0.591), x, street + h * 0.52, z, x);
+    shadows.disc(x, street, z, 0.41, 0.69, 0.53);
+  }
+}
+
+// The sidewalk cuts across the radius before the driveway straightens.
+// Continue the jointed granite flush through this part of the turn.
+function apronStones(mass, arc, sign) {
+  for (let i = 0; i < 8; i++) {
+    const piece = bevel => {
+      const a = i + 0.014 + bevel, b = i + 0.986 - bevel;
+      const plan = [arc(a, bevel), arc(b, bevel), arc(b, 0.34 - bevel), arc(a, 0.34 - bevel)];
+      return sign < 0 ? plan : plan.reverse();
+    };
+    mass.loft(piece(0), piece(0.019), 0, 0.008, i % 3 ? FRONTAGE.precast : FRONTAGE.cornice, { cap: true });
+  }
+}
+
 export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
   const { brick, grass, walks, yellow, white, landings, borders, downtown } = avenues;
   baylorCorner(roads, paths, avenues, kerbs, asphalt, mass);
   stationAprons(roads, brick, kerbs, asphalt, mass);
+  garageWalks(roads, paths, avenues);
   const bank = roads.find(r => r.id === 20587031);
   const east = roads.find(r => r.id === 1492972459);
   const street = section(bank.pts, 1);
@@ -44,6 +113,7 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
       [71.6, 4.96], [62, 4.96], [61.26, 4.22], [61.26, 3.03]].map(([x, d]) => [x, 196 + sign * d]);
     grass.shape(plot);
     kerbs.ribbon([...plot, plot[0]], 0.22, false);
+    stationBed(mass, plot, sign, garden);
   }
   brick.shape([[77, 279], [159, 279], [160, 291], [105, 292], [86, 308], [77, 305]]);
   walks.ribbon([[90.63, 184.27], [91.5, 204], [91.72, 221], [92.19, 269.24]], 2.46, false);
@@ -252,11 +322,13 @@ function stationAprons(roads, brick, kerbs, asphalt, mass) {
     asphalt.shape([[end - 2.75, back - 0.15], [end + 2.75, back - 0.15],
       [u + half, z], [u - half, z]]);
     for (const sign of [-1, 1]) {
+      const corner = (i, inset) => {
+        const a = i * Math.PI / 16;
+        return lip(centre + sign * (turn - (radius - inset) * Math.cos(a)), (radius - inset) * Math.sin(a) - radius);
+      };
+      apronStones(mass, corner, sign);
       for (const [layer, inset] of [[kerbs, 0.34], [asphalt, 0]]) {
-        const arc = Array.from({ length: 9 }, (_, i) => {
-          const a = i * Math.PI / 16;
-          return lip(centre + sign * (turn - (radius - inset) * Math.cos(a)), (radius - inset) * Math.sin(a) - radius);
-        });
+        const arc = Array.from({ length: 9 }, (_, i) => corner(i, inset));
         layer.shape([lip(centre, 0.42), lip(centre, -radius), ...arc, lip(centre + sign * turn, 0.42)]);
       }
     }

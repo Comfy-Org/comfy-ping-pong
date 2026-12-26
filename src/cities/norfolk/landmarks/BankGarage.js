@@ -1,9 +1,27 @@
 import { FRONTAGE } from '../materials.js';
 import { garageDeck } from '../props/Parking.js';
+import { canopyTrim, exitPair } from './BankPortals.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
 
 const { precast, lintel, cornice, roofs, slate, silver, recess, tires } = FRONTAGE;
 const rect = (l, r, a, b) => [[l, a], [r, a], [r, b], [l, b]];
+
+// Twin heads on the existing ramp posts. The pole and its sleeve
+// share one bolt plate, clear of the stalls and both turning aisles.
+function deckLamp(mass, x, z, top) {
+  const post = r => rect(x - r, x + r, z - r, z + r);
+  const piece = (ring, base, end, tone) => mass.block(ring, {
+    base: top + base, top: top + end, tone, edges: false, soffit: true,
+  });
+  piece(post(0.213), 1.1, 1.17, slate);
+  mass.loft(post(0.142), post(0.104), top + 1.17, top + 1.76, silver, { cap: true });
+  mass.loft(post(0.082), post(0.052), top + 1.76, top + 6.38, slate);
+  piece(rect(x - 0.68, x + 0.68, z - 0.067, z + 0.067), 6.26, 6.4, slate);
+  for (const u of [x - 0.91, x + 0.91]) {
+    piece(rect(u - 0.36, u + 0.36, z - 0.21, z + 0.21), 6.18, 6.41, slate);
+    piece(rect(u - 0.285, u + 0.285, z - 0.15, z + 0.15), 6.146, 6.18, lintel);
+  }
+}
 
 // The construction aerial of 440 Monticello shows a descending centre
 // aisle, open on the south end, between two level parking fields.
@@ -21,16 +39,65 @@ function upperDeck(mass, ring, top, rise) {
       mass.block(rect(x, x + 5.3, z - 0.06, z + 0.06), { base: y - 0.01, top: y + 0.045, tone: lintel, edges: false });
     }
   }
+  // Follow the actual incline on the two shoulder lines. The long
+  // face of each loft is parallel to the driving surface.
+  for (const x of [10.96, 18.04]) {
+    const stripe = z => rect(x - 0.064, x + 0.064, z - 0.34, z);
+    mass.loft(stripe(242), stripe(176), top - rise + 0.026, top + 0.026, lintel, { cap: true });
+  }
   for (const x of [5, 24]) {
     for (let j = 0; j < 12; j++) {
       const z = 176 + j * 6;
+      if (j === 1 || j === 5 || j === 9) deckLamp(mass, x, z, top);
       mass.block(rect(x - 0.27, x + 0.27, z - 0.26, z + 0.26),
         { base: top - rise, top: top + 1, tone: cornice, edges: false });
     }
     mass.block(rect(x - 0.18, x + 0.18, 175.7, 242.3),
       { base: top + 0.61, top: top + 1.09, tone: precast, edges: false });
+    // The concrete edge beam stands on spaced piers. Run two steel
+    // cables below it and cap the joints above the ramp opening.
+    for (const y of [0.22, 0.431]) mass.block(rect(x - 0.02, x + 0.02, 176, 242),
+      { base: top + y, top: top + y + 0.039, tone: slate, edges: false });
+    for (let j = 0; j < 11; j++) {
+      const z = 176 + j * 6;
+      mass.block(rect(x - 0.206, x + 0.206, z + 0.019, z + 5.981),
+        { base: top + 1.052, top: top + 1.101, tone: lintel, edges: false });
+    }
   }
   garageDeck(mass, top);
+}
+
+// Split the precast spandrels at their bearings. The framing and
+// lights sit behind the outer guard so the openings keep their depth.
+function deckBay({ band, panel }, left, right, top, rise) {
+  const mid = (left + right) / 2;
+  for (const x of [left + 0.136, right - 0.136]) {
+    band(x - 0.077, x + 0.077, 0.94, 3.62, -0.415, slate, -0.644);
+  }
+  for (let j = 0; j < 4; j++) {
+    const y = 3.68 + j * 0.132;
+    band(left, right, y, y + 0.048, -0.112, roofs[1], -0.215);
+  }
+  for (let k = 0; k <= 7; k++) {
+    const y = top - (7 - k) * rise;
+    if (k) {
+      for (const x of [left + 0.13, mid, right - 0.13]) {
+        panel(x - 0.018, x + 0.018, y - 0.53, y + 0.63, roofs[1], -0.077);
+      }
+      band(left, right, y - 0.472, y - 0.415, -0.094, roofs[1], -0.155);
+      if (k < 7) {
+        for (const x of [(left + mid) / 2, (right + mid) / 2]) {
+          band(x - 0.036, x + 0.036, y + 0.75, y + 1.064, -0.228, silver, -0.319);
+        }
+        panel(left, right, y + 0.868, y + 0.901, silver, -0.277);
+      }
+    }
+    if (k === 7) break;
+    const soffit = y + rise - 0.39;
+    band(left, right, soffit - 0.263, soffit, -1.43, slate, -1.82);
+    band(mid - 1.39, mid + 1.39, soffit - 0.345, soffit - 0.263, -1.463, recess, -1.787);
+    band(mid - 1.29, mid + 1.29, soffit - 0.378, soffit - 0.345, -1.487, lintel, -1.749);
+  }
 }
 
 // A shaded parking aisle behind the precast frame, with a taller
@@ -57,11 +124,23 @@ function bays(f, count, top, rise) {
     band(x - 0.51, x + 0.51, 0, top + 0.77, 0.14, precast, -1.17);
     band(x - 0.34, x + 0.34, 0, top + 0.78, 0.17, lintel, 0.12);
     band(x - 0.63, x + 0.63, top + 0.78, top + 1.12, 0.28, lintel, -1.24);
+    band(x - 0.54, x + 0.54, 0, 0.54, 0.196, cornice, -0.15);
+    band(x - 0.56, x + 0.56, 0.54, 0.625, 0.217, lintel, -0.15);
+    for (let k = 0; k < 7; k++) {
+      const y = top - k * rise;
+      panel(x - 0.34, x + 0.34, y - 0.32, y - 0.282, cornice, 0.185);
+      for (const side of [-1, 1]) {
+        const u = x + side * 0.42;
+        panel(u - 0.028, u + 0.028, y - rise + 0.285, y - 0.45, cornice, 0.151);
+      }
+    }
     if (i < count) {
-      const mid = (i + 0.5) * pitch;
+      const right = Math.min(w - 0.51, (i + 1) * pitch);
+      deckBay(f, x + 0.51, right - 0.51, top, rise);
+      const mid = (x + right) / 2;
       band(mid - 0.24, mid + 0.24, 0, top - 0.4, -2.56, slate, -3.08);
       band(mid - 0.06, mid + 0.06, 4.36, top, -0.39, silver, -0.51);
-      const width = pitch - 0.96;
+      const width = right - x - 1.02;
       for (let j = 0; j <= 24; j++) {
         const t = mid + (j / 24 - 0.5) * width;
         panel(t - 0.039, t + 0.039, 0.92, 3.66, slate, -0.58, silver);
@@ -69,6 +148,24 @@ function bays(f, count, top, rise) {
       for (const y of [1.03, 2.56, 3.51]) band(mid - width / 2, mid + width / 2, y, y + 0.09, -0.49, silver, -0.61);
     }
   }
+}
+
+// The exit fills the two centre lights. Cantilever the weather hood
+// above the path, picking it up from the outer mullions with tie rods.
+function stairExit(mass, f, left, right) {
+  const mid = (left + right) / 2, half = (right - left) / 4;
+  exitPair(f, mid, half, 0.179, 2.79);
+  for (const s of [-1, 1]) {
+    const x = mid + s * (half + 0.362);
+    const rod = d => f.rect(x - 0.027, x + 0.027, d + 0.024, d - 0.024);
+    mass.loft(rod(1.248), rod(0.104), 3.243, 4.111, slate);
+    f.band(x - 0.071, x + 0.071, 4.018, 4.19, 0.15, silver);
+    const side = mid + s * 1.5 * half;
+    f.band(side - half / 2, side + half / 2, 0, 0.414, 0.136, slate);
+  }
+  f.band(left, right, 2.737, 2.81, 0.186, silver);
+  f.band(left + 0.54, right - 0.54, 3.07, 3.276, 1.43, slate);
+  canopyTrim(f, mid, right - left - 1.08, 3.07, 1.43);
 }
 
 // Circulation behind a tall strip of glazing. Give the projecting
@@ -81,8 +178,14 @@ function stair(mass, glass, formwork, footprint, top, rise, height) {
     if (i === 0 || i === 1) {
       brickFace(formwork, point(0), point(w), head, precast, 0, { scale: 0.52 });
       const left = w * 0.18, right = w * 0.82;
+      if (i === 0) stairExit(mass, f, left, right);
       for (let k = 0; k < 8; k++) {
         const floor = top - (7 - k) * rise;
+        if (k) {
+          band(left, right, floor - 0.26, floor + 0.032, 0.116, slate);
+          band(left, right, floor - 0.047, floor + 0.046, 0.177, silver);
+          f.panel(left, right, floor + 0.965, floor + 1.016, silver, 0.086);
+        }
         lights(glass, f, left, right, k ? floor : 0.16, k === 7 ? head - 0.49 : floor + rise - 0.24, 4, slate, k);
       }
       for (let j = 0; j <= 4; j++) {
@@ -91,6 +194,9 @@ function stair(mass, glass, formwork, footprint, top, rise, height) {
       }
     } else {
       band(0.8, w - 0.8, top + 0.3, head - 0.47, 0.05, slate);
+      for (let y = top + 0.44; y < head - 0.5; y += 0.219) {
+        band(0.93, w - 0.93, y, y + 0.062, 0.135, roofs[1], 0.04);
+      }
     }
     band(-0.18, w + 0.18, head - 0.33, head, 0.2, lintel, -0.33);
     band(-0.42, w + 0.42, head, head + 0.16, 0.45, silver, -0.44);
