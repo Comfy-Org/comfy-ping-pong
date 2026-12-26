@@ -15,7 +15,7 @@ import { installedRanges, staticRange } from './StaticRange.js';
  *   await chunks.preload(start);   // also useful before a camera cut
  *   chunks.update(camera.position); // each frame
  *
- * Distances are to the closest point of the XZ rectangle. Allow time to load
+ * Chunk distances use the closest point of the XZ rectangle. Allow time to load
  * before detail is needed. The proxy can extend beyond loadWithin. Defaults
  * are full detail, unlimited reach and 5 units of outward hysteresis. Loaded
  * groups stay resident for backtracking. Keep collision data independent of
@@ -29,6 +29,8 @@ import { installedRanges, staticRange } from './StaticRange.js';
  * and lossless index tiers per batch (see DistanceLOD.js for constraints).
  * Set instanceLOD.distantAt >= farAt for wider vertex reuse on long views.
  * A batch follows its nearest submitted instance to keep a single draw.
+ * instanceLOD.includeHeight: true measures to the full world-space box when
+ * the camera supplies Y. Loading and chunk visibility still use XZ.
  * cullRanges: true trims fixed Mesh and LineSegments batches in each tier.
  * Child transforms, vertex positions and authored visibility must be static.
  */

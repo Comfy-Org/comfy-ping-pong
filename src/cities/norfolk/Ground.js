@@ -27,7 +27,7 @@ import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, propLOD, streetProps } from './streetChunks.js';
+import { streetChunks, propLOD, streetProps, avenueProps } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -366,7 +366,7 @@ export class Ground {
     terraceLawns(plan.buildings, avenues);
     const transit = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
     const seats = buildGreenBenches(plan.paths, avenues, shadows, paths);
-    this.chunks.addStatic('benches-green', seats.group, streetProps);
+    this.chunks.addStatic('benches-green', seats.group, avenueProps);
     this.colliders.push(...seats.colliders);
     const platform = monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows);
     this.colliders.push(...platform.colliders);
@@ -439,7 +439,7 @@ export class Ground {
     for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
     this.colliders.push(...boulevard.colliders);
     const fittings = buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby);
-    this.chunks.addStatic('downtown-sidewalks', fittings, streetProps);
+    this.chunks.addStatic('downtown-sidewalks', fittings, avenueProps);
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds');
     this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6);
@@ -454,7 +454,7 @@ export class Ground {
     signals.group.position.y = STREET;
     // Only the pedestrian heads are instanced. The moving lenses stay
     // inside the fixed steel spans and keep their live phase updates.
-    this.chunks.addStatic('traffic-signals', signals.group, streetProps);
+    this.chunks.addStatic('traffic-signals', signals.group, avenueProps);
     this.colliders.push(...signals.colliders);
   }
 

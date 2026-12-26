@@ -77,6 +77,8 @@ export function staticInstances(root, lod, perPass) {
   });
 
   return (view, shadow, position, pass) => {
+    // Ground-only callers can omit Y even when the same manifest serves a flying camera.
+    const y = lod?.includeHeight && Number.isFinite(position?.y) ? position.y : null;
     for (const batch of batches) {
       const { mesh, colors, boxes, runs, levels, shadowOnly } = batch;
       batch.pass = shadowOnly && shadow ? pass : null;
@@ -94,8 +96,9 @@ export function staticInstances(root, lod, perPass) {
           // Once any member needs the near tier, the batch cannot get closer in detail.
           if (levels && position && nearest > nearSquared) {
             const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
+            const dy = y === null ? 0 : Math.max(box.min.y - y, 0, y - box.max.y);
             const dz = Math.max(box.min.z - position.z, 0, position.z - box.max.z);
-            nearest = Math.min(nearest, dx * dx + dz * dz);
+            nearest = Math.min(nearest, dx * dx + dy * dy + dz * dz);
           }
           if (!visible && batch.pass) shadowOnly[casters++] = i;
           else place(batch, count++, i);

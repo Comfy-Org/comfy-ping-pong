@@ -729,3 +729,48 @@ test('distant LOD validates its optional threshold and follows shadow-only insta
   assert.equal(mesh.geometry, original);
   assert.equal(mesh.count, 2);
 });
+
+test('height-aware instance LOD measures from transformed bounds and holds the outward threshold', () => {
+  const parent = new Group(), chunks = new CityChunks(parent, []);
+  parent.position.y = 30;
+  const source = panel();
+  const spatial = new InstancedMesh(source, undefined, 1);
+  const ground = new InstancedMesh(source, undefined, 1);
+  const lod = { midAt: 10, farAt: 20, hysteresis: 2 };
+  for (const mesh of [spatial, ground]) mesh.scale.y = 4;
+  chunks.addStatic('spatial', spatial, { instanceLOD: { ...lod, includeHeight: true } });
+  chunks.addStatic('ground', ground, { instanceLOD: lod });
+  // The panel spans y=30..34. The default still uses XZ, even above the roof.
+  for (const [y, count] of [[32, 0], [46, 0], [47, 6], [45, 6], [44, 0], [2, 6]]) {
+    chunks.update({ x: 0, y, z: 0 });
+    assert.equal(spatial.geometry.index?.count ?? 0, count);
+    assert.equal(ground.geometry, source);
+  }
+  assert.deepEqual([...spatial.geometry.index.array], [0, 1, 2, 1, 7, 8]);
+  chunks.update(at(0)); // a ground-only caller supplies no Y
+  assert.equal(spatial.geometry, source);
+  chunks.update({ x: -9, y: 43, z: 0 }); // neither axis alone exceeds 12
+  assert.deepEqual([...spatial.geometry.index.array], [0, 1, 2, 6, 7, 8]);
+});
+
+test('height-aware tiers keep XZ loading distances and include elevated shadow casters', async () => {
+  const row = new InstancedMesh(panel(), undefined, 2);
+  row.setMatrixAt(1, new Matrix4().makeTranslation(0, 100, 0));
+  const original = row.geometry;
+  const chunks = new CityChunks(new Group(), [{
+    id: 'row', bounds, loadWithin: 2, visibleWithin: 2,
+    instanceLOD: { midAt: 10, farAt: 20, includeHeight: true },
+    load: async () => ({}), build: () => ({ group: row }),
+  }]);
+  const camera = { x: 0, y: 100, z: 0 };
+  const street = new Box3(new Vector3(-1, -1, -1), new Vector3(2, 2, 1));
+  await chunks.preload(camera);
+  assert.equal(chunks.get('row').group, row);
+  chunks.update(camera, street);
+  assert.equal(row.visible, true);
+  assert.equal(row.count, 1);
+  assert.notEqual(row.geometry, original);
+  chunks.update(camera, street, street.clone().translate(new Vector3(0, 100, 0)));
+  assert.equal(row.count, 2);
+  assert.equal(row.geometry, original);
+});
