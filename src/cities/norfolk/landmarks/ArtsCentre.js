@@ -1,3 +1,4 @@
+import { festivalCorner } from './CharlotteDetails.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
@@ -175,6 +176,7 @@ export function artsCentre(mass, { ring }, surfaces) {
   // Return the stair glazing around the exposed east corner.
   // Keep the metal shelves above the narrow Charlotte walk.
   const turn = face(mass, ring[4], ring[5]);
+  festivalCorner(mass, north, bank, doors, stair, turn);
   screen(glass, stair, 0, stair.length, 0.48, 14.89, 3, 7);
   screen(glass, turn, 0, turn.length, 0.48, 14.89, 4, 7);
   for (let i = 1; i <= 7; i++) {
