@@ -101,6 +101,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   island(282, 375);
   island(385, 417);
   island(766, 845);
+  plumeApproach(avenues, kerbs, asphalt, mass);
   mainBlock(avenues, kerbs, asphalt, mass);
   watersideBend(roads, avenues, kerbs, asphalt, mass);
   for (const [a, b] of [[375, 385], [417, 427.6]]) {
@@ -1409,4 +1410,76 @@ function watersideBend(roads, { grass, brick, downtown, walks, yellow, white, ba
   asphalt.shape([[-314, 862], [-301, 862], [-301, 872], [-314, 872]]);
   walks.ribbon([[-321, 866], [-292, 866]], 3.6, false);
   paintLadder(crossingBed, bars, (x, d) => [x, 866 + d], 3.6, -318, -297.3);
+}
+
+// Join the two retained one-way centrelines from Brooke to the
+// Plume crossing. The through lanes bend along the harbour. Run the
+// turn pocket out on the tower side, where the footway pinches.
+function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, crossingBed }, kerbs, asphalt, mass) {
+  const west = [[-308.46, 603], [-308.24, 627.6], [-308.9, 677], [-309.86, 700], [-314.98, 751.2]];
+  const east = [[-292.4, 603], [-291.22, 620], [-291.83, 655], [-292.98, 678],
+    [-293.25, 696.4], [-295.54, 725], [-298.04, 740], [-297.1, 751.2]];
+  asphalt.shape([...west, ...east.slice().reverse()]);
+  // Carry the asphalt up to the tip of the Tazewell median. The
+  // east lane drops in width as it approaches the Brooke turning.
+  const approach = [[-294.11, 543], [-293.48, 559.5], [-293.12, 579], [-292.34, 597]];
+  asphalt.shape([[-310, 539.52], [-296, 539.52], ...approach, east[0], west[0]]);
+  brick.shape([...approach, [-284, 599], [-284, 543]]);
+  brick.shape([[-310.5, 542], [-308.37, 603], [-317, 603], [-320, 542]]);
+  gutter(approach.slice(0, 3).concat([[-292.58, 592]]), 1);
+  gutter([[-310.99, 542], [-308.57, 601.9]], -1);
+  panels(downtown, [[-289.49, 543], [-288.37, 590.2]], 2.4);
+  // The brick field extends to the walls. The scored slabs on the
+  // west side are part of the continuous walk to the museum quay.
+  brick.shape([...west, [-323, 751.2], [-319, 704], [-314, 695], [-316, 676], [-325, 676], [-325, 617], [-312, 617]]);
+  brick.shape([...east, [-254, 748], [-254, 744], [-289, 742], [-281, 694],
+    [-258, 687], [-258, 669], [-276, 655], [-278, 602]]);
+  brick.shape([[-298, 741], [-290, 739], [-284, 745], [-283, 749], [-297, 750]]);
+  function gutter(points, side) {
+    const stations = points.map(([x, z]) => d => [x + d * side, z]);
+    sidewalkCurb(mass, stations, 0.31);
+    kerbs.ribbon(points, 0.72, false);
+    borders.push({ stations, width: 0.31 });
+  }
+  gutter([[-308.32, 615], west[1], west[2]], -1);
+  gutter([[-310.18, 703.2], [-314.63, 747.6]], -1);
+  gutter([[-292.15, 606.6], east[1], east[2], [-292.86, 675.5]], 1);
+  gutter([[-293.49, 699.4], east[5], east[6], [-297.54, 746]], 1);
+  roundedCurb([[-291.1, 749.06], [-278.3, 748], [-265, 747.4]], kerbs, mass);
+
+  // Split the paving at every landing and leave the garage apron flush.
+  const flags = (points, width) => {
+    panels(downtown, points, width);
+    walks.ribbon(points, width, false);
+  };
+  // Stop the paving just short of the water. A continuous length
+  // of flags ties the river side of the utility house to Plume.
+  flags([[-321.5, 708], [-325.4, 742], [-325.5, 751]], 2.8);
+  brick.shape([[-317, 706.4], [-321.8, 751.2], [-328.6, 751.2], [-328.4, 744], [-323.8, 706.4]]);
+  flags([[-287.8, 603.1], [-286.1, 633.5], [-286.3, 677.4]], 3.4);
+  flags([[-289.1, 694.5], [-291.7, 711.8], [-296.1, 739.8], [-292.6, 745], [-289.6, 747], [-258, 745.4]], 2.5);
+  flags([[-289.5, 696.7], [-253, 689.5]], 2.85);
+  flags([[-286.3, 677.4], [-278.4, 678], [-249, 674.2]], 2.45);
+  for (const [a, b] of [[[-308.47, 604.59], [-292.32, 603.4]],
+    [[-308.95, 679.45], [-293, 677.98]], [[-309.8, 700.41], [-293.34, 695.7]],
+    [[-312.94, 608.1], [-312.83, 613.1]]]) {
+    const { point, length } = edgeFrame(a, b);
+    paintLadder(crossingBed, bars, point, 3.2, 0, length);
+  }
+
+  // Curve the lane separator into the turn bay instead of drawing
+  // two dead ends at the former gap between the asphalt ribbons.
+  for (const line of [
+    [[-304.1, 540], [-303.25, 558], [-300.47, 593], [-300.49, 601]],
+    [[-300.6, 607], [-300.2, 621], [-300.5, 649], [-301.9, 675]],
+    [[-301.5, 700.5], [-302.9, 716], [-306.7, 742], [-306.7, 747]],
+  ]) {
+    for (const d of [-0.12, 0.12]) yellow.ribbon(line.map(([x, z]) => [x + d, z]), 0.1, false);
+    for (let i = 1; i < line.length; i++) {
+      const { point, length } = edgeFrame(line[i - 1], line[i]);
+      for (let t = 1; t < length - 2.5; t += 6) {
+        for (const d of [-3.54, 3.54]) white.ribbon([point(t, d), point(t + 2.44, d)], 0.13, false);
+      }
+    }
+  }
 }
