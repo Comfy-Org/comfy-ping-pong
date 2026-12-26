@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { Box3, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group,
+import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, Group,
   InstancedBufferGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 
@@ -349,7 +349,14 @@ test('static ranges trim only whole triangle runs and include distant shadow cas
   assert.deepEqual(mesh.geometry.drawRange, { start: 3 * run, count: 3 });
   chunks.update(at(110), slice(110)); // inside the overall box but between runs
   assert.equal(mesh.geometry.drawRange.count, 0);
+  assert.equal(mesh.visible, false);
+  chunks.update(at(110), slice(110), slice(134)); // only the sun needs this batch
+  assert.equal(mesh.visible, true);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 3 * run, count: 3 });
+  chunks.update(at(110), slice(110));
+  assert.equal(mesh.visible, false);
   chunks.update(at(104), slice(104));
+  assert.equal(mesh.visible, true);
   assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: run });
   chunks.update(at(104));
   assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: Infinity });
@@ -447,6 +454,33 @@ test('lazy chunks apply static ranges to the selected tier on camera cuts', asyn
   chunks.update(at(0), view.translate(new Vector3(-10, 0, 0)));
   assert.equal(near.geometry.drawRange.count, 512 * 3);
   assert.equal(far.visible, false);
+});
+
+test('an empty leaf tier stays culled through hysteresis and reappears on a turn or reset', async () => {
+  const near = new Mesh(wallRuns()), far = new Mesh(wallRuns());
+  const chunks = new CityChunks(new Group(), [{
+    id: 'row', bounds: { ...bounds, minX: 0, maxX: 11 }, farAt: 20, hysteresis: 5,
+    cullRanges: true, load: async () => ({}), build: () => ({ group: near, far }),
+  }]);
+  await chunks.preload();
+  const gap = new Box3(new Vector3(5, -1, -1), new Vector3(6, 1, 1));
+  const wall = gap.clone().translate(new Vector3(5, 0, 0));
+  chunks.update(at(0), gap);
+  assert.equal(near.visible, false);
+  chunks.update(at(34), wall); // still near on the way out
+  assert.equal(near.visible, true);
+  assert.equal(far.visible, false);
+  chunks.update(at(40), gap);
+  assert.equal(near.visible, false);
+  assert.equal(far.visible, false);
+  chunks.update(at(34), wall); // still far on the way back
+  assert.equal(near.visible, false);
+  assert.equal(far.visible, true);
+  chunks.update(at(34), gap);
+  assert.equal(far.visible, false);
+  chunks.update(at(34));
+  assert.equal(far.visible, true);
+  assert.equal(far.geometry.drawRange.count, Infinity);
 });
 
 test('watched draws omit shadow-only runs and restore the union for other passes', () => {
@@ -567,5 +601,74 @@ test('per-pass LOD includes nearby shadow casters and respects custom render hoo
   scene.onBeforeRender(null, scene, camera);
   assert.equal(row.count, 1);
   assert.notEqual(row.geometry, original);
+  stop();
+});
+
+function aimSun(light, x) {
+  light.position.set(x, 0, 10);
+  light.target.position.set(x, 0, 0);
+  light.updateMatrixWorld();
+  light.target.updateMatrixWorld();
+  light.shadow.updateMatrices(light);
+}
+
+test('only the watched sun trims static ranges, restoring the union before the camera draw', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const wall = new Mesh(wallRuns()), custom = new Mesh(wallRuns());
+  wall.castShadow = custom.castShadow = true;
+  const hook = custom.onBeforeShadow = () => {};
+  chunks.addStatic('walls', new Group().add(wall, custom), { cullRanges: true });
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  aimSun(light, 10);
+  const stop = chunks.watch(scene, camera, light.shadow);
+  scene.onBeforeRender(null, scene, camera);
+  const full = { start: 0, count: 512 * 3 + 3 };
+  assert.equal(custom.onBeforeShadow, hook);
+  assert.deepEqual(custom.geometry.drawRange, full);
+  wall.onBeforeShadow(null, wall, camera, new DirectionalLight().shadow.camera);
+  wall.onBeforeShadow(null, wall, new PerspectiveCamera(), light.shadow.camera);
+  assert.deepEqual(wall.geometry.drawRange, full);
+  wall.onBeforeShadow(null, wall, camera, light.shadow.camera);
+  assert.deepEqual(wall.geometry.drawRange, { start: 512 * 3, count: 3 });
+  wall.onAfterShadow(null, wall, camera, light.shadow.camera);
+  assert.deepEqual(wall.geometry.drawRange, full);
+  wall.onBeforeRender(null, scene, camera);
+  assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 512 * 3 });
+  wall.onAfterRender(null, scene, camera);
+  stop();
+  wall.onBeforeShadow(null, wall, camera, light.shadow.camera);
+  assert.deepEqual(wall.geometry.drawRange, full);
+});
+
+test('sun draws trim the compacted instance tail without a second upload or losing casters', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 4);
+  row.castShadow = true;
+  [20, -1, 0, 1].forEach((x, i) => row.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0)));
+  chunks.addStatic('row', row, { cullInstances: 'perPass' });
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  const stop = chunks.watch(scene, camera, light.shadow);
+  function draw(x, expected, total) {
+    aimSun(light, x);
+    scene.onBeforeRender(null, scene, camera);
+    const version = row.instanceMatrix.version;
+    assert.equal(row.count, total);
+    row.onBeforeShadow(null, row, camera, light.shadow.camera);
+    assert.equal(row.count, expected);
+    row.onAfterShadow(null, row, camera, light.shadow.camera);
+    assert.equal(row.count, total);
+    row.onBeforeRender(null, scene, camera);
+    assert.equal(row.count, 3);
+    row.onAfterRender(null, scene, camera);
+    assert.equal(row.count, total);
+    assert.equal(row.instanceMatrix.version, version);
+  }
+  draw(-6, 1, 3); // first packed slot is source instance 1
+  draw(10, 0, 3); // entire batch is camera-only
+  draw(20, 4, 4); // the last packed instance casts a shadow off camera
   stop();
 });

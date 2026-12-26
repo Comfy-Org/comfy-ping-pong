@@ -44,19 +44,26 @@ export function staticRange(mesh, parentMatrix) {
   geometry.boundingSphere = source.boundingSphere;
   geometry.setDrawRange(start, drawRange.count);
 
-  // Keep the camera + sun union for Three's shadow pass. Narrow it just
-  // for the watched camera draw, then restore it for any other passes.
-  // Leave custom render hooks alone and use the conservative union there.
+  // Narrow the union only during the matching camera or sun draw. Keep
+  // the conservative range for other lights, passes and custom hooks.
   let watched, lo, hi;
   function beforeDraw(renderer, scene, camera) {
-    if (!watched?.camera || camera !== watched.camera) return;
-    let first = lo, last = hi;
-    while (first < last && !watched.view.intersectsBox(boxes[first])) first++;
-    while (last > first + 1 && !watched.view.intersectsBox(boxes[last - 1])) last--;
-    draw(first, last);
+    if (watched?.camera && camera === watched.camera) trim(watched.view);
   }
   function afterDraw(renderer, scene, camera) {
     if (watched?.camera && camera === watched.camera) draw(lo, hi);
+  }
+  function beforeShadow(renderer, object, camera, lightCamera) {
+    if (watched?.isSunDraw(camera, lightCamera)) trim(watched.sun.getFrustum());
+  }
+  function afterShadow(renderer, object, camera, lightCamera) {
+    if (watched?.isSunDraw(camera, lightCamera)) draw(lo, hi);
+  }
+  function trim(frustum) {
+    let first = lo, last = hi;
+    while (first < last && !frustum.intersectsBox(boxes[first])) first++;
+    while (last > first + 1 && !frustum.intersectsBox(boxes[last - 1])) last--;
+    draw(first, last);
   }
   function draw(lo, hi) {
     const first = Math.min(end, start + lo * step);
@@ -64,17 +71,26 @@ export function staticRange(mesh, parentMatrix) {
   }
   function update(view, shadow, pass) {
     watched = shadow && pass;
-    if (!view) return geometry.setDrawRange(start, drawRange.count);
+    if (!view) {
+      geometry.setDrawRange(start, drawRange.count);
+      return true;
+    }
     if (watched && mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
         mesh.onAfterRender === Object3D.prototype.onAfterRender) {
       mesh.onBeforeRender = beforeDraw;
       mesh.onAfterRender = afterDraw;
+    }
+    if (watched?.sun && mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
+        mesh.onAfterShadow === Object3D.prototype.onAfterShadow) {
+      mesh.onBeforeShadow = beforeShadow;
+      mesh.onAfterShadow = afterShadow;
     }
     lo = 0;
     hi = boxes.length;
     while (lo < hi && outside(boxes[lo], view, shadow)) lo++;
     while (hi > lo + 1 && outside(boxes[hi - 1], view, shadow)) hi--;
     draw(lo, hi);
+    return lo < hi;
   }
   return { bounds, geometry, update };
 }
@@ -93,10 +109,11 @@ export function installedRanges(root) {
   });
   return (view, shadow, pass) => {
     for (const { mesh, range } of batches) {
-      range.update(view, shadow, pass);
-      // Three still issues a draw for a zero count. Skip empty child batches.
-      if (mesh !== root) mesh.visible = range.geometry.drawRange.count > 0;
+      const visible = range.update(view, shadow, pass);
+      if (mesh === root) return visible; // a leaf tier has no other batches
+      mesh.visible = visible;
     }
+    return true;
   };
 }
 

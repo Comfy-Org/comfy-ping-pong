@@ -373,7 +373,7 @@ export class Ground {
     const screens = new THREE.Mesh(platform.screens.geometry(), surface.entranceGlass());
     screens.name = 'Monticello platform windbreaks';
     screens.position.y = STREET;
-    this.group.add(screens);
+    this.chunks.addStatic('monticello-windbreaks', screens, { cameraOnly: true });
     monticelloNorth(plan, avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
@@ -393,7 +393,8 @@ export class Ground {
     this.colliders.push(...granby.colliders);
     const lots = surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, colliders: this.colliders, kerbs, roadway });
     this._lay(lots.paving, surface.bayAsphalt(), 'Parking asphalt');
-    this.chunks.addStatic('parking-fittings', lots.fittings, propLOD);
+    // The small fittings receive sun shadows and have baked contact shade.
+    this.chunks.addStatic('parking-fittings', lots.fittings, { ...propLOD, cameraOnly: true });
     promenade(avenues, { mass, shrubs, shadows, street: STREET });
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
@@ -453,7 +454,7 @@ export class Ground {
     signals.group.position.y = STREET;
     // Only the pedestrian heads are instanced. The moving lenses stay
     // inside the fixed steel spans and keep their live phase updates.
-    this.chunks.addStatic('traffic-signals', signals.group, propLOD);
+    this.chunks.addStatic('traffic-signals', signals.group, streetProps);
     this.colliders.push(...signals.colliders);
   }
 
@@ -472,7 +473,8 @@ export class Ground {
       if (b.id === SCOPE_ARENA || b.id === CHRYSLER_HALL) continue;
       n++;
       if (isTransitCenter(b.id)) {
-        this.group.add(transitCenter(mass, b, towerPanes, shadows, this.colliders));
+        const shelter = transitCenter(mass, b, towerPanes, shadows, this.colliders);
+        this.chunks.addStatic(`transit-shelter-${b.id}`, shelter, { cullRanges: true });
         continue;
       }
       if (b.id === academyId) {
@@ -482,7 +484,7 @@ export class Ground {
       }
       if (b.id === 408624596) {
         this.andrews = andrews(mass, streetBrick, towerPanes, roofDecks, b, shadows);
-        this.group.add(this.andrews.screens);
+        this.chunks.addStatic('andrews-glazing', this.andrews.screens, { cameraOnly: true });
         continue;
       }
       if (b.id === canopyId) {
@@ -547,7 +549,7 @@ export class Ground {
         church.name = 'Epworth granite';
         church.position.y = STREET;
         church.castShadow = church.receiveShadow = true;
-        this.group.add(church);
+        this.chunks.addStatic('epworth-stone', church, { cullRanges: true });
         continue;
       }
       if (street || brambleton.add(b, granby, streetBrick, towerPanes, roofDecks) || addSkyline(mass, b, towerPanes, streetBrick, shadows, granby.formwork, roofDecks)) continue;
@@ -614,7 +616,7 @@ export class Ground {
     this.chunks.addStatic('granby-fronts', shops.group, { cullRanges: true });
     this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), { cullRanges: true });
     const wheels = parkInLots(mass, this._parkingBays, shadows, this.colliders);
-    if (wheels.count) this.chunks.addStatic('parking-wheels', wheels, propLOD);
+    if (wheels.count) this.chunks.addStatic('parking-wheels', wheels, streetProps);
     this._massed = n;
     if (mass.empty) return;
     const blocks = (this.massing = new THREE.Mesh(mass.geometry(), surface.massing()));
@@ -770,7 +772,7 @@ export class Ground {
     for (const c of this._hidden) c.visible = false;
     this.group.visible = true;
     this._reflections();
-    this._stopWatching = this.chunks.watch(g.scene, g.camera, this.sun.shadow.getFrustum());
+    this._stopWatching = this.chunks.watch(g.scene, g.camera, this.sun.shadow);
     // Keep moving cars out of the static reflection probes. Reuse the fleet on re-entry.
     if (!this.traffic) {
       const finishes = surface.trafficFinishes(this._streetProbe.texture);
