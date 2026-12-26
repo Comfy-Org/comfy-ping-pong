@@ -46,6 +46,7 @@ import { epworth, epworthId, epworthWalls } from './landmarks/Epworth.js';
 import { addExchangeBlock } from './landmarks/Exchange.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { hotelWalk } from './landmarks/MainHotel.js';
+import { libraryRoad, libraryWalk } from './AtlanticStreet.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { westEdge } from './landmarks/WestEdge.js';
 import { northEdge } from './landmarks/NorthEdge.js';
@@ -343,6 +344,7 @@ export class Ground {
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
+      if (libraryRoad(r, kerbs, roadway)) continue;
       if (r.id === scopeAvenue || r.id === hotelAvenue) {
         arenaRoad(r, kerbs, roadway, mass);
         continue;
@@ -408,6 +410,7 @@ export class Ground {
     this.chunks.addStatic('parking-fittings', lots.fittings, { ...propLOD, cameraOnly: true });
     promenade(avenues, { mass, shrubs, shadows, street: STREET });
     hotelWalk(mass, avenues, kerbs, roadway);
+    libraryWalk(plan, avenues, mass, kerbs, roadway);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays', 1, STREET, parking);

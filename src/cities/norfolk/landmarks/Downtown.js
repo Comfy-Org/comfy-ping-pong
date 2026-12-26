@@ -1,3 +1,5 @@
+import { mainGarage, seldenArcade } from './MainArcade.js';
+import { slover } from './Slover.js';
 import { cityHallApproach } from './CityHallApproach.js';
 import { buteCommons, yorkShops } from './WestYork.js';
 import { myersHouse, rescueMuseum } from './FreemasonCorner.js';
@@ -113,9 +115,13 @@ function freemasonHouses(mass, bricks, { ring, id }, [rear, entrances, depth, to
   }
 }
 
-export function addDowntown(mass, b, bricks, { glass, decks, shingles, formwork }) {
+export function addDowntown(mass, b, bricks, surfaces) {
+  const { glass, decks, shingles, formwork } = surfaces;
   if (cityHallApproach(mass, b, bricks, glass, decks, formwork)) return true;
-  if (b.id === 407403299) addFreemason(mass, bricks, b, shingles);
+  if (b.id === 407402672) slover(mass, b, surfaces);
+  else if (b.id === 407402910) seldenArcade(mass, b, surfaces);
+  else if (b.id === 408470346) mainGarage(mass, b, surfaces);
+  else if (b.id === 407403299) addFreemason(mass, bricks, b, shingles);
   else if (b.id === 407401982) myersHouse(mass, bricks, glass, b);
   else if (b.id === 407402042) rescueMuseum(mass, bricks, glass, b);
   else if (b.id === 407401707) assembly(mass, bricks, b, glass, decks);
