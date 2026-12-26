@@ -1,6 +1,7 @@
 import { Box3, Frustum, Matrix4, Vector3 } from 'three';
 import { levelAt } from './DistanceLOD.js';
 import { staticInstances } from './StaticInstances.js';
+import { staticRange } from './StaticRange.js';
 
 /**
  * One manifest per street, in world coordinates. The parent owns the meshes.
@@ -61,13 +62,20 @@ export class CityChunks {
    * Add an unparented static group built alongside the street (e.g. from
    * shared paving data). Install synchronously to keep the original draw
    * order and derive world bounds once, before any instances are culled.
+   * For one large, fixed mesh or LineSegments, cullRanges: true also
+   * trims offscreen runs from the draw without splitting the batch.
    */
-  addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly } = {}) {
+  addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly, cullRanges } = {}) {
     if (group.parent) throw new Error(`City chunk already attached: ${id}`);
     this.parent.updateWorldMatrix(true, false);
-    const { min, max } = new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
+    const range = cullRanges && staticRange(group, this.parent.matrixWorld);
+    const { min, max } = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
     const bounds = { minX: min.x, maxX: max.x, minY: min.y, maxY: max.y, minZ: min.z, maxZ: max.z };
     const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cameraOnly, build: () => ({ group }) });
+    if (range) {
+      group.geometry = range.geometry;
+      chunk.range = range.update;
+    }
     this._install(chunk);
   }
 
@@ -124,6 +132,7 @@ export class CityChunks {
       c.visible = c.inRange && (!view || !c.box || view.intersectsBox(c.box) || sun?.intersectsBox(c.box));
       c.level = levelAt(d, c.level, c);
       show(c);
+      if (c.shown) c.range?.(view, sun);
       c.instances?.get(c.shown)?.(view, sun, position);
       if (c.result || c.loading) continue;
       if (d > c.loadWithin + h) c.failed = false;

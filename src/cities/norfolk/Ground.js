@@ -194,7 +194,7 @@ export class Ground {
     await breathe();
     await this.chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
     await this.chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls']);
-    this.group.add(shadows.mesh());
+    this.chunks.addStatic('contact-shade', shadows.mesh(), { cameraOnly: true, cullRanges: true });
     await breathe();
     this._walls();
     await breathe();
@@ -306,7 +306,7 @@ export class Ground {
     // Test the flat layer's world box instead of its often city-wide
     // sphere. Keep its paint order even when other layers are offscreen.
     mesh.frustumCulled = false;
-    this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true });
+    this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true, cullRanges: true });
     return mesh;
   }
 
@@ -402,7 +402,8 @@ export class Ground {
     garagePlanting(shrubs);
     poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
     this._lay(turf, surface.greenTurf(), 'Scope verge', 8);
-    this.group.add(shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting'));
+    const planting = shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting');
+    this.chunks.addStatic('street-planting', planting, { cullRanges: true });
     this._lay(kerbs, surface.kerb(), 'kerbs');
     const streets = this._lay(roadway, surface.asphalt(), 'streets');
     transit.concrete.renderOrder = streets.renderOrder + .5;
@@ -600,7 +601,7 @@ export class Ground {
       panes.receiveShadow = true;
       panes.position.y = STREET;
       this._towerGlass = panes;
-      this.group.add(panes);
+      this.chunks.addStatic('tower-glass', panes, { cameraOnly: true, cullRanges: true });
     }
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
@@ -618,7 +619,8 @@ export class Ground {
     lines.renderOrder = 1;
     lines.frustumCulled = false;
     blocks.position.y = lines.position.y = STREET;
-    this.group.add(blocks, lines);
+    this.chunks.addStatic('buildings', blocks, { cullRanges: true });
+    this.chunks.addStatic('outlines', lines, { cameraOnly: true, cullRanges: true });
   }
 
   _landmarks(shadows, benches) {
