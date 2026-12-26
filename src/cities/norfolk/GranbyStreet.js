@@ -1385,23 +1385,54 @@ function mainWalk(roads, { promenade, walks, downtown, borders }, kerbs, asphalt
   };
   pave([[-175, 751], [-175, 768], [-173.88, 777], [-174.36, 829], [-175.45, 837], [-175.52, 852]], 1.55);
   pave([[-163.12, 749], [-163.48, 808], [-164.96, 829], [-165.26, 851.6]], 1.84);
-  pave([[-160, 853.9], [-139, 854.2], [-97, 854.6]], 2.8);
-  banks(mass, borders, [[-244, 858.06], [-218.7, 857.9], [-177.5, 859.24]], 8.5, [1]);
-  banks(mass, borders, [[-156.4, 860.32], [-138, 861.1], [-97, 862.2]], 8.5, [1]);
+  // Broad brick apron below the canopy, with concrete runs to both
+  // street walks. The shorter one follows the angled face on Granby.
+  pave([[-160, 854], [-138, 854.45], [-97, 855.12]], 2.4);
+  pave([[-165.2, 845.8], [-160.4, 845.95], [-134, 846.7]], 2.8);
+  pave([[-142.4, 841.12], [-142.56, 845.31]], 5.2);
+  pave([[-142.66, 848.06], [-142.8, 853.14]], 5.2);
+  pave([[-208, 851.14], [-177.1, 852.54]], 2.25);
 
-  // Ease the square asphalt junction around the two corners. The
-  // bank return is shallower to allow for the crossing across Main.
+  // Carry the opposite walk through the mouth of each drive at grade.
+  // Break the raised edges at the crossing landings, including the
+  // diagonal connection beyond the bank.
+  promenade.shape([[-245, 861], [-97, 865], [-97, 870], [-245, 871]]);
+  pave([[-245, 869.01], [-234.43, 869.11], [-179.8, 870.78],
+    [-164.1, 867.92], [-157.51, 867.51], [-138.4, 867.93], [-98.17, 869.1]], 2.4);
+  const west = [[-231, 857.92], [-218.74, 857.91], [-183, 859.11]];
+  const east = [[-156.4, 860.28], [-142.21, 861.07], [-137.96, 861.14],
+    [-119.1, 861.45], [-103, 862.01]];
+  banks(mass, borders, [[-244, 858.06], [-237, 858]], 8.5, [1]);
+  banks(mass, borders, [...west, [-177.5, 859.29]], 8.5, [1]);
+  banks(mass, borders, east, 8.5, [1]);
+  banks(mass, borders, west, 8.5, [-1]);
+  banks(mass, borders, east.slice(0, 2), 8.5, [-1]);
+  banks(mass, borders, [[-134.4, 861.2], ...east.slice(3)], 8.5, [-1]);
+
+  // Follow Main's grade in plan. The bank corner is entirely within
+  // the crossing. On the hotel side a short raised return fits between
+  // the two ramps, with a brick header concentric to the asphalt.
   for (const side of [-1, 1]) {
-    const radius = side < 0 ? 1.55 : 3.9;
-    const x = south[0] + side * (granby.width / 2 + radius);
-    const z = 855.24 + side * 0.28 - radius;
-    const arc = Array.from({ length: 7 }, (_, i) => {
-      const a = i * Math.PI / 12;
-      return d => [x - side * (radius - d) * Math.cos(a), z + (radius - d) * Math.sin(a)];
+    const radius = side < 0 ? 1.55 : 2.45;
+    const x = south[0] + side * granby.width / 2;
+    const z = side < 0 ? 855.11 : 855.48;
+    const slope = side < 0 ? 0.026 : 0.055;
+    const arc = Array.from({ length: 9 }, (_, i) => {
+      const a = i * Math.PI / 16;
+      return d => {
+        const dx = side * (radius - (radius - d) * Math.cos(a));
+        return [x + dx, z + dx * slope - radius + (radius - d) * Math.sin(a)];
+      };
     });
-    const corner = d => [[south[0], z], ...arc.map(p => p(d)), [x, 858], [south[0], 858]];
+    const corner = d => [[south[0], z - radius], ...arc.map(p => p(d)),
+      [x + side * radius, 858], [south[0], 858]];
     kerbs.shape(corner(0.32));
     asphalt.shape(corner(0));
+    if (side > 0) {
+      const stations = [...arc.slice(2), d => [-161.46, 855.76 - d]];
+      sidewalkCurb(mass, stations, 0.31);
+      borders.push({ stations, width: 0.31 });
+    }
   }
 }
 
