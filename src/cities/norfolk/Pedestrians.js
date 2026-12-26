@@ -78,10 +78,7 @@ class NorfolkPedestrians extends Pedestrians {
   }
 }
 
-/** `?npcs=0`, as the page was asked for: read now, since starting a game tidies the address. */
-const OFF = new URLSearchParams(globalThis.location?.search ?? '').get('npcs') === '0';
-
-/** Norfolk's people, for its street (Ground.js); null when the address says to leave them out. */
+/** Ground fetches this module with the street chunks and creates the crowd after reflections. */
 export function norfolkPedestrians(ground) {
-  return OFF ? null : new NorfolkPedestrians(ground);
+  return new NorfolkPedestrians(ground);
 }
