@@ -607,7 +607,7 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
 
 // Surveyed curb vertices at the Pier 33 entrance. Intersect the offset edges
 // at each bend to keep the painted top continuous in a walking-height view.
-function landingCurbPaint(parent,solid,points,batch,stone){
+function landingCurbPaint(parent,solid,points,batch,stone,cap){
   const line=points.map(xy);
   const edges=line.slice(1).map((p,i)=>new THREE.Vector2(p[0]-line[i][0],p[1]-line[i][1]));
   const normals=edges.map(e=>new THREE.Vector2(-e.y,e.x).normalize());
@@ -618,6 +618,29 @@ function landingCurbPaint(parent,solid,points,batch,stone){
   const positions=[],uv=[];
   const profile=[[-.070,-.09,0],[-.070,.041,.277],[-.067,.058,.309],
     [-.059,.064,.332],[.31,.064,1],[.31,-.09,1]];
+  // August curb view looking into the court. Carry the light concrete
+  // around the return with a draining crown and transverse joints. The
+  // upright curb texture would stretch its last row across this face.
+  function stoneRun(a,b,length){
+    const count=Math.max(1,Math.round(length/1.52));
+    const section=(t,drop)=>a.map(({p},j)=>p.map((v,k)=>{
+      // Blend back into the level cap at the ends of the run.
+      const fall=j===3 ? .003*Math.min(1,t*count,(1-t)*count) : 0;
+      return v+t*(b[j].p[k]-v)-(k===1 && j>=2 && j<=4 ? drop+fall : 0);
+    }));
+    let last=section(0,0);
+    const bevel=.014/length;
+    for(let i=1;i<=count;i++){
+      const t=i/count;
+      const cuts=i===count ? [[1,0]] : [[t-bevel,0],[t,.004],[t+bevel,0]];
+      for(const [u,drop] of cuts){
+        const row=section(u,drop);
+        for(let j=1;j<row.length;j++)
+          batch.quad(j===4?cap:stone,last[j-1],last[j],row[j],row[j-1]);
+        last=row;
+      }
+    }
+  }
   let distance=0,previous;
   for(const [i,[x,z]] of line.entries()){
     const left=normals[Math.max(0,i-1)],right=normals[Math.min(i,normals.length-1)];
@@ -632,12 +655,9 @@ function landingCurbPaint(parent,solid,points,batch,stone){
         batch.triangle(stone,...face.map(v=>v.p));
       }
     }
-    if(previous){
+    if(previous && !painted)stoneRun(previous,ring,edges[i-1].length());
+    if(previous && painted){
       for(let j=1;j<ring.length;j++){
-        if(!painted){
-          batch.quad(stone,previous[j-1].p,previous[j].p,ring[j].p,ring[j-1].p);
-          continue;
-        }
         for(const vertex of [previous[j-1],previous[j],ring[j],previous[j-1],ring[j],ring[j-1]]){
           positions.push(...vertex.p);uv.push(...vertex.uv);
         }
@@ -1135,7 +1155,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       }
     }else if(i<first || i>last)f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
   }
-  landingCurbPaint(parent,solid,[...curb.slice(first-3,bayJoint),rampJamb(0)],batch,landingStone);
+  landingCurbPaint(parent,solid,[...curb.slice(first-3,bayJoint),rampJamb(0)],batch,landingStone,ramp);
   buildNorthPointMedian(ground,wall,paving,solid('#9b978e'));
   // Twin-arm median light and paired waterfront banners, September 2026 Street View.
   const pole=site(-134.55,-19.56);

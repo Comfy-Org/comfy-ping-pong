@@ -52,16 +52,16 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
   const at=(w,x,d)=>{const [u,,v]=w.point(x,0,d);return [u,v]};
   const raised=([x,z],h)=>[x,h,z];
   const {concrete,frame:sill,reveal:shade,shutter,slat:sash,cap,roof,apron}=finish;
-  function lights(w,left,right,lo,hi,column){
-    glass.addPanel(w,[left,right],[lo,hi],{columns:[column,column+5],rows:[0,3],
-      depth:-.16,filter:[.66,.70,.67]});
+  function lights(w,left,right,lo,hi,column,rows=3,frame=sash){
+    glass.addPanel(w,[left,right],[lo,hi],{columns:[column,column+5],rows:[0,rows],
+      depth:-.16,filter:rows===4?[.54,.53,.50]:[.66,.70,.67]});
     for(let i=0;i<=5;i++){
       const x=left+(right-left)*i/5;
-      w.panel(sash,x-.023,x+.023,lo,hi,-.12);
+      w.panel(frame,x-.023,x+.023,lo,hi,-.12);
     }
-    for(let j=0;j<=3;j++){
-      const y=lo+(hi-lo)*j/3;
-      w.panel(sash,left,right,y-.025,y+.025,-.12);
+    for(let j=0;j<=rows;j++){
+      const y=lo+(hi-lo)*j/rows;
+      w.panel(frame,left,right,y-.025,y+.025,-.12);
     }
   }
   // The queue looks directly at the Pier 31 loading wall. The 2019
@@ -158,60 +158,83 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
     const recess=shade.clone();
     recess.color.set('#252427');
     const cast=concrete.clone(), paint=concrete.clone(), pale=shutter.clone();
-    cast.color.set('#a49780');
-    cast.emissive.set('#978871');
-    cast.emissiveIntensity=.41;
+    cast.color.set('#a29d90');
+    cast.emissive.set('#a7a294');
+    cast.emissiveIntensity=.53;
     cast.emissiveMap=paint.emissiveMap=courses;
-    paint.color.set('#fffefa');
-    paint.emissive.set('#d6d9df');
+    paint.color.set('#f3f2ee');
+    paint.emissive.set('#c7c8cb');
     paint.emissiveIntensity=.53;
-    pale.color.set('#e8e7e1');
-    pale.emissive.set('#c4c3bf');
-    for(const mat of [cast,paint,pale])mat.userData.wallBasis=[w.tx,w.tz];
-    const bays=18, pitch=w.length/bays, head=4.52, low=5.11, high=7.31;
-    w.box(cast,0,w.length,head,low,-.62,0);
+    pale.color.set('#d0cfcd');
+    pale.emissive.set('#bdbcb9');
+    const roll=shutter.clone(), steel=sash.clone();
+    roll.color.set('#736d6d');
+    roll.emissive.set('#736966');
+    steel.color.set('#494745');
+    steel.emissive.set('#3e3937');
+    for(const mat of [cast,paint,pale,roll])mat.userData.wallBasis=[w.tx,w.tz];
+    const bays=18, pitch=w.length/bays, low=5.06, high=7.33;
     w.box(cast,0,w.length,high,eave,-.28,0);
-    w.panel(shade,0,w.length,eave-.37,eave-.17,.01);
+    w.panel(shade,0,w.length,eave-.31,eave-.17,.01);
     w.box(sill,0,w.length,eave-.17,eave-.06,-.24,.19);
     w.box(cap,0,w.length,eave-.06,eave+.08,-.28,.31);
     let jamb=0,pier=0;
     function infill(a,b){
-      w.box(cast,a,b,.04,head,-.62,0);
+      w.box(cast,a,b,.04,low,-.68,0);
       w.box(sill,a,b,.05,.34,-.07,.06);
       const from=Math.max(28.5,a), to=Math.min(72,b);
       if(to>from)w.panel(paint,from,to,.34,3.14,.012);
       w.panel(sill,a,b,3.68,3.72,.01);
     }
+    function sashBank(a,b,column){
+      w.box(cast,pier,a,low,high,-.28,0);
+      lights(w,a,b,low,high,column,4,steel);
+      w.box(shade,a,b,high-.09,high,-.21,.025);
+      w.panel(shade,a-.05,b+.05,low-.20,low-.10,.012);
+      w.box(sill,a-.07,b+.07,low-.10,low,-.21,.16);
+      pier=b;
+    }
     for(let i=0;i<bays;i++){
-      const center=(i+.81)*pitch;
-      const half=i===1 ? 2.70 : i===bays-1 ? 1.78 : 2.22;
+      // The boarding-line view shows higher, square-headed openings
+      // interrupting the clipped doors beyond the white wall. The first
+      // follows the third grey shutter. Repeats farther out are estimates.
+      const tall=i===6||i===10||i===14;
+      const center=(i+.81)*pitch,head=tall?6.28:4.58;
+      const half=tall?3.08:i===1?2.70:i===bays-1?1.78:2.04;
       const left=center-half,right=center+half;
       infill(jamb,left);
       jamb=right;
-      // A partially raised shutter reveals an unlit loading recess.
-      // Close its back inside the existing solid shed footprint.
+      const offset=tall?4.82:4.15;
+      sashBank(center-offset-1.16,center-offset+1.16,i*10);
+      if(tall){
+        w.box(cast,pier,left,low,high,-.68,0);
+        w.box(paint,left,right,head,high,-.68,.03);
+        w.box(sill,left-.22,right+.22,head-.07,head+.09,-.16,.14);
+        for(const x of [left-.15,right+.15])w.box(sill,x-.15,x+.15,.06,high,-.12,.09);
+        pier=right;
+      }else w.box(cast,left,right,head,low,-.68,0);
+      if(center+offset+1.16<w.length)sashBank(center+offset-1.16,center+offset+1.16,i*10+5);
+
+      // Set the roll behind a deep return and carry the lintel shade
+      // down the first few courses. Only the court door is part open.
       const bottom=i===1?1.94:.13;
-      if(i===1)w.panel(recess,left,right,.12,bottom,-.61);
-      w.box(shade,left,right,.04,.13,-.62,.01);
-      w.panel(i===2?pale:i%3===0?shutter:finish.darkDoor,left,right,bottom,head,-.46);
-      w.box(recess,left,right,bottom,bottom+.09,-.48,-.36);
-      w.box(recess,left,right,head-.28,head,-.49,-.16);
-      w.panel(recess,left,right,head-.69,head-.27,-.45);
-      for(const [x,dx] of [[left,.36],[right,-.36]]){
-        batch.triangle(cast,w.point(x,head,0),w.point(x,head-.36,0),w.point(x+dx,head,0));
-        batch.quad(shade,w.point(x,head-.36,0),w.point(x+dx,head,0),
-          w.point(x+dx,head,-.46),w.point(x,head-.36,-.46));
-        w.box(shade,x-.055,x+.055,.13,head,-.49,-.14);
+      if(i===1)w.panel(recess,left,right,.12,bottom,-.67);
+      w.box(shade,left,right,.04,.13,-.69,.01);
+      w.panel(i===2?pale:roll,left,right,bottom,head,-.58);
+      w.box(recess,left,right,bottom,bottom+.09,-.60,-.48);
+      w.box(recess,left,right,head-.21,head,-.62,-.13);
+      w.panel(finish.darkDoor,left,right,head-.56,head-.21,-.566);
+      if(tall){
+        w.panel(finish.darkDoor,left,right,2.22,2.72,-.564);
+        w.panel(shade,left,right,2.22,2.27,-.54);
       }
-      for(const offset of [-4.15,4.15]){
-        const a=center+offset-1.16,b=a+2.32;
-        if(b>=w.length)continue;
-        w.box(cast,pier,a,low,high,-.28,0);
-        lights(w,a,b,low,high,i*10+(offset>0?5:0));
-        w.box(shade,a,b,high-.09,high,-.17,.025);
-        w.panel(shade,a-.05,b+.05,low-.25,low-.10,.012);
-        w.box(sill,a-.07,b+.07,low-.10,low,-.21,.16);
-        pier=b;
+      for(const [x,dx] of [[left,.29],[right,-.29]]){
+        if(!tall){
+          batch.triangle(cast,w.point(x,head,0),w.point(x,head-.29,0),w.point(x+dx,head,0));
+          batch.quad(shade,w.point(x,head-.29,0),w.point(x+dx,head,0),
+            w.point(x+dx,head,-.58),w.point(x,head-.29,-.58));
+        }
+        w.box(shade,x-.055,x+.055,.13,head,-.61,-.14);
       }
     }
     infill(jamb,w.length);
