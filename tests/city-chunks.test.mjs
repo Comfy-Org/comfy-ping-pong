@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { Box3, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { Box3, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group,
+  InstancedBufferGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
@@ -323,4 +324,68 @@ test('camera-only layers skip the shadow pass, keep order and restore on a camer
   assert.equal(row.instanceMatrix.array[12], 0);
   chunks.update(at(90));
   assert.equal(row.count, 2);
+});
+
+test('static ranges trim only whole triangle runs and include distant shadow casters', () => {
+  const parent = new Group(), chunks = new CityChunks(parent, []);
+  parent.position.x = 100;
+  const positions = [];
+  for (const x of [0, 10, 20]) {
+    for (let i = 0; i < 512; i++) positions.push(x, 0, 0, x + 1, 0, 0, x, 1, 0);
+  }
+  positions.push(30, 0, 0, 31, 0, 0, 30, 1, 0);
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
+  const mesh = new Mesh(source);
+  mesh.castShadow = true;
+  mesh.position.x = 4;
+  chunks.addStatic('walls', mesh, { cullRanges: true });
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  const run = 512 * 3;
+  chunks.update(at(114), slice(114));
+  assert.deepEqual(mesh.geometry.drawRange, { start: run, count: run });
+  chunks.update(at(114), slice(114), slice(134));
+  assert.deepEqual(mesh.geometry.drawRange, { start: run, count: 2 * run + 3 });
+  chunks.update(at(134), slice(134));
+  assert.deepEqual(mesh.geometry.drawRange, { start: 3 * run, count: 3 });
+  chunks.update(at(110), slice(110)); // inside the overall box but between runs
+  assert.equal(mesh.geometry.drawRange.count, 0);
+  chunks.update(at(104), slice(104));
+  assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: run });
+  chunks.update(at(104));
+  assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: Infinity });
+  assert.equal(mesh.geometry.attributes.position, source.attributes.position);
+});
+
+test('indexed lines respect the original slice, camera-only mode and shared geometry', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 20, 0, 0, 21, 0, 0,
+  ], 3));
+  const run = 512 * 2;
+  source.setIndex([0, 1, ...Array.from({ length: run }, (_, i) => 2 + i % 2), 0, 1, 2, 3]);
+  source.setDrawRange(2, run + 2);
+  const first = new LineSegments(source), second = new LineSegments(source);
+  for (const [name, mesh] of [['first', first], ['second', second]]) {
+    chunks.addStatic(name, mesh, { cullRanges: true, cameraOnly: name === 'first' });
+  }
+  const camera = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  const shadow = camera.clone().translate(new Vector3(20, 0, 0));
+  chunks.update(at(0), camera, shadow);
+  assert.deepEqual(first.geometry.drawRange, { start: 2 + run, count: 2 });
+  assert.deepEqual(second.geometry.drawRange, { start: 2, count: run + 2 });
+  assert.deepEqual(source.drawRange, { start: 2, count: run + 2 });
+  assert.equal(first.geometry.index, source.index);
+  chunks.update(at(0));
+  assert.deepEqual(first.geometry.drawRange, source.drawRange);
+});
+
+test('custom instanced geometry keeps its original draw path', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const source = new InstancedBufferGeometry();
+  source.setAttribute('position', new Float32BufferAttribute(new Float32Array(3 * 3 * 1024), 3));
+  const mesh = new Mesh(source);
+  chunks.addStatic('custom', mesh, { cullRanges: true });
+  chunks.update(at(0), new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1)));
+  assert.equal(mesh.geometry, source);
+  assert.equal(mesh.geometry.drawRange.count, Infinity);
 });
