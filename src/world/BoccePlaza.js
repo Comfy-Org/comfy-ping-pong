@@ -295,7 +295,13 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
     [-316,-98.61],[-314,-98.75],[-312.5,-99.22],[-311.25,-100.02],[-309.9,-101.85]];
   // Continue the paired curbs past the tram stop to the west leg of
   // the Mission crossing. The last returns stop short of its ramp lips.
-  const far=[[east,high],[-395.3,-89.29],[-360,-88.51],[-331.2,-87.88],[-310.9,-87.44],[-288.2,-87.01],
+  // The court and Don Chee photographs put the loading lane directly
+  // beside the brick walk. Keep the curb 1.23 m out from the mapped
+  // tree row to clear the grates. Width and end tapers are estimates.
+  const loadingZ=x=>-86.7+(x+390)*.020-1.23;
+  const far=[[east,high],[-395.3,-89.29],[-393.8,-89.15],[-392.6,-88.90],
+    [-389.1,-88.18],[-387.7,-87.99],[-386,loadingZ(-386)],
+    [-295,loadingZ(-295)],[-293.5,-86.12],[-292.3,-86.36],[-289.6,-86.92],[-288.2,-87.01],
     [-236,-85.53],[-233.6,-85.2],[-232.35,-84.56],[-231.4,-83.46],[-230.95,-82.35]];
   // Sweep the curb into both ramp shoulders. Keep the opening between
   // them at street grade and carry the court asphalt up to the tram fork.
@@ -307,6 +313,16 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   ground.floor(surround,[...near,[-309.9,-102.8],[-331.2,-103.15],[-391.9,-103.2],[east,-103.7]],walkY);
   ground.floor(surround,[...far,[-230.95,-82.16],[-331.2,-84.48],[east,-85.91]],walkY);
   curb(near,-1);curb(far,1);
+  // Follow the curb bevel down to the gutter, clear of its top surface.
+  const paint=solid('#cbbb72');
+  for(const [a,b] of [[-338.55,-333.46],[-333.43,-327.62],[-327.57,-320.95],[-320.92,-313.85]]){
+    const point=(x,d,y)=>[x,y,loadingZ(x)-d];
+    const profile=[[-.12,walkY+.009],[.03,walkY+.009],[.056,walkY-.011],[.072,roadY+.017]];
+    for(let i=1;i<profile.length;i++){
+      const p=profile[i-1],q=profile[i];
+      batch.quad(paint,point(a,...p),point(b,...p),point(b,...q),point(a,...q));
+    }
+  }
 
   // Don Chee junction photographs show a continuous concrete apron
   // around the switchwork. Estimated saw cuts and outer radii follow

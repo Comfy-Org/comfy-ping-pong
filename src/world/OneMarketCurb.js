@@ -67,14 +67,6 @@ export function buildOneMarketCurb(batch,wall,solid,paving,buildingWalk) {
   sidewalk.polygonOffsetFactor=-1;
   sidewalk.polygonOffsetUnits=-1;
   batch.strip(sidewalk,length.map(x=>edge(x,.07)),4.15,.013);
-  const concrete=solid('#aba69a'), paint=solid('#cbbb72');
-  batch.strip(concrete,length.map(x=>edge(x,-2.065)),.165,.014);
-  const curb=wall(edge(length[1],-2.148),edge(length[0],-2.148));
-  curb.panel(concrete,0,curb.length,-.079,.014,0);
-  // Small interruptions expose concrete between adjoining lengths of paint.
-  for(const [from,to] of [[-338.55,-333.46],[-333.43,-327.62],[-327.57,-320.95],[-320.92,-313.85]]) {
-    batch.strip(paint,[edge(from,-2.10),edge(to,-2.10)],.086,.017);
-  }
   const steel=solid('#939a99',.54), dark=solid('#30383e',.42);
   const cap=solid('#dcce59',.48), white=solid('#e1e3db',.63);
   // Across the shaded street the white enamel still picks up blue skylight.

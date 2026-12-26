@@ -244,15 +244,26 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
       const head = sill + floorPitch;
       const lo = sill + .22, hi = head - 1.02;
       const span = [left+.51,right-.51];
-      // The Don Chee view shows a pale reflected wall broken by partly
-      // lowered blinds. Keep the depth and sky reflections in the glass.
-      const filter = recessed ? [.46,.48,.43] : [2.08,1.40,1.02];
-      const drop = [.12,.65,.04,.31,.08][(bay*3+row*2)%5];
+      // In the court view the flush bays reflect blue sky above the warm
+      // reflection in the lowest row. The open stack stays dark behind
+      // the concrete frame. Shade heights and transom depth are estimates.
+      const filter = recessed ? [.33,.39,.42] : row === 0 && bay === 3
+        ? [1.96,1.20,.68] : [.87,.99,1.06];
+      const drop = [.06,.29,.02,.18,.05][(bay*3+row*2)%5];
       glazing.addPanel(w,span,[lo,hi],{
         columns:[bay*5,(bay+1)*5], rows:[row,row+1], depth, filter,
         blindDrop: recessed ? -1 : drop,
       });
       w.box(m.reveal,span[0],span[1],hi-.09,hi,depth-.01,.028);
+      // Continuous transom across the five tall panes.
+      w.box(m.sash,...span,hi-.66,hi-.60,depth,depth+.075);
+      if (recessed) {
+        w.box(m.sash,...span,lo+.83,lo+.89,-.22,-.16);
+        for(let i=1;i<5;i++){
+          const u=span[0]+i*(span[1]-span[0])/5;
+          w.box(m.sash,u-.022,u+.022,lo,lo+.83,-.22,-.17);
+        }
+      }
       for (let i=1; i<5; i++) {
         const u = span[0]+i*(span[1]-span[0])/5;
         w.panel(m.sash,u-.033,u+.033,lo,hi,depth+.035);
@@ -322,7 +333,7 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
       const lo=base+.67,hi=soffit-.095;
       glazing.addPanel(w,[a,b],[lo,hi],{
         columns:[bay*4,bay*4+4],rows:[0,1],depth:face,
-        filter:[1.66,1.23,1.04],blindDrop:bay===1 ? .54 : .12,
+        filter:[.89,.97,1.01],blindDrop:bay===1 ? .37 : .08,
         interiorGlow:bay===2 ? .13 : 0,
       });
       for(let i=1;i<4;i++){
@@ -339,11 +350,12 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
     const foot = i >= 4 ? .55 : .285;
     w.box(i >= 4 ? m.pierFoot : m.podiumBase,left,right,.02,foot,-2.36,.10);
     w.box(m.lowerPier,left,right,foot,entryHeight,-2.36,.09);
-    w.panel(m.pierStone,left,right,foot,entryHeight,.092);
-    w.box(m.podiumStone,left,right,entryHeight,podiumHeight,i<=1?-1.70:-.35,.09);
+    w.box(m.lowerPier,left,right,entryHeight,podiumHeight,i<=1?-1.70:-.38,.09);
+    // Above the sidewalk, the pale fins stand proud of the floor bands.
+    w.box(m.podiumStone,left,right,entryHeight,podiumHeight,.085,.22);
     for(let course=0;course<=4;course++){
       const y=entryHeight+course*floorPitch-.20;
-      w.panel(m.podiumJoint,left,right,y,y+.017,.094);
+      w.panel(m.podiumJoint,left,right,y,y+.017,.224);
     }
   }
   // The terrace rail reads against the tower windows in the bocce photograph.
@@ -448,9 +460,11 @@ function railwayOrnaments(parent,batch,mats,balusters,medallions,spandrels){
 // The court view and the Southern Pacific corner photograph show a deep
 // stone reveal, a black transom and three tall lights under each arch.
 // Recesses, moulding depths and shade drops are estimates in metres.
-function courtArcade(batch,w,m,mid,bay,base,index){
+function courtArcade(batch,w,m,mid,bay,base,index,glazing){
   const r=bay*.376, spring=base-r-.93, head=spring-.77;
   const {arcadeStone:stone,railShadow:shadow,reveal,arcadeIron:iron,arcadeGlass:pane}=m;
+  // Keep masonry behind the arch crown, clear of the recessed lights.
+  w.panel(m.terraCotta,mid-bay/2,mid+bay/2,spring,base);
   const left=mid-r,right=mid+r;
   const arc=(i,radius,d)=>{
     const a=i*Math.PI/24;
@@ -465,35 +479,47 @@ function courtArcade(batch,w,m,mid,bay,base,index){
       batch.quad(mat,arc(j,a,d),arc(j,b,e),arc(j+1,b,e),arc(j+1,a,d));
     }
   }
-  w.panel(pane,left,right,.08,spring,.046);
+  // Recess the lower three lights behind the piers and black canopy.
+  // Use the same moving sky and room reflections as the upper sashes.
+  const inset=-.46;
+  glazing.addPanel(w,[left,right],[.12,head],{
+    columns:[3*index,3*index+3],rows:[0,1],depth:inset,
+    filter:[.36,.38,.36],blindDrop:0,
+  });
+  // Retain the nearer tree reflections over the deeper glass, below
+  // the line of the arched transom.
+  w.panel(m.arcadeReflection,left,right,.15,head-.2,inset+.028);
+  w.box(shadow,left,right,head-.20,head,inset,.10);
+  w.panel(pane,left,right,head,spring,.046);
+  w.box(stone,left,right,0,.15,inset,.16);
   for(const side of [-1,1]){
     const u=mid+side*r,edge=mid+side*bay/2;
     const a=Math.min(u,edge),b=Math.max(u,edge);
     // Each half pier stops at the bay line. The capitals project beyond
     // the jambs and carry the archivolt across the corner.
-    w.box(stone,a,b,0,spring,.01,.38);
+    w.box(stone,a,b,0,spring,inset-.02,.38);
     w.box(reveal,a,b,0,.29,.38,.45);
     w.box(stone,a,b,.29,.37,.38,.47);
     w.box(reveal,a,b,spring-.36,spring-.13,.38,.47);
     w.box(stone,a-(side>0?.12:0),b+(side<0?.12:0),spring-.13,spring,.37,.55);
     const pilaster=edge-side*.46;
     w.box(stone,pilaster-.32,pilaster+.32,spring,base-.4,.01,.23);
-    w.box(reveal,u-.05,u+.05,.06,head,.06,.21);
+    w.box(reveal,u-.05,u+.05,.06,head,inset,.21);
   }
   // The canopy reads as a continuous dark band from across the court.
   w.box(iron,left,right,head-.22,head+.12,.06,.58);
   w.box(shadow,left,right,head+.12,head+.18,.08,.62);
-  w.box(iron,left,right,.04,.18,.05,.16);
-  w.box(iron,left,right,2.39,2.52,.05,.14);
+  w.box(iron,left,right,2.39,2.52,inset,inset+.11);
   const third=r/3;
   for(const u of [mid-third,mid+third]){
-    w.box(iron,u-.052,u+.052,.12,spring+Math.sqrt(r*r-third*third),.05,.145);
+    w.box(iron,u-.052,u+.052,.12,head,inset,inset+.10);
+    w.box(iron,u-.052,u+.052,head,spring+Math.sqrt(r*r-third*third),.05,.145);
   }
-  w.box(iron,mid-.04,mid+.04,.12,2.4,.05,.15);
+  w.box(iron,mid-.04,mid+.04,.12,2.4,inset,inset+.10);
   for(let i=0;i<3;i++){
     const drop=[.08,.76,.21,1.13,.32,.04,.58][(index*3+i)%7];
     const a=left+2*third*i+.06;
-    w.panel(m.arcadeShade,a,a+2*third-.12,head-.22-drop,head-.22,.055);
+    w.panel(m.arcadeShade,a,a+2*third-.12,head-.22-drop,head-.22,inset+.014);
   }
   w.box(stone,mid-.24,mid+.24,base-.99,base-.45,.16,.51);
   w.box(reveal,mid-bay/2,mid+bay/2,base-.42,base-.18,.01,.42);
@@ -583,14 +609,15 @@ function railwayBuilding(parent,ring, totalHeight, batch, sides, mats, glazing) 
     const bays = Math.max(1, Math.round(w.length / 7.7)), bay = w.length / bays;
     // Cap the outside corner where the two projecting stone courses meet.
     if(w.tx<-.9)w.box(mats.arcadeStone,w.length-.02,w.length+.38,0,base-.18,-.02,.38);
-    w.panel(terraCotta, 0, w.length, 0, base);
+    const arcade = w.tx<-.9 || w.tz>.9;
+    if(!arcade) w.panel(terraCotta, 0, w.length, 0, base);
     w.panel(terraCotta, 0, w.length, crown, height);
     // Salmon masonry returns between the pale engaged columns above the belt.
     w.panel(brick,0,w.length,crown+.44,height-2.25,.046);
     for (let i = 0; i < bays; i++) {
       const mid = (i + .5) * bay;
-      if(w.tx<-.9 || w.tz>.9){
-        courtArcade(batch,w,mats,mid,bay,base,i);
+      if(arcade){
+        courtArcade(batch,w,mats,mid,bay,base,i,glazing);
       }else{
         const radius = bay * .34, spring = base - radius - .75;
         w.panel(glass, mid - radius, mid + radius, .2, spring, .08);
@@ -784,7 +811,7 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
     stone.emissiveIntensity=.52;
   }
   materials.pierStone = materials.lowerPier.clone();
-  materials.pierStone.emissive.set('#85888a');
+  materials.pierStone.emissive.set('#9daebe');
   materials.shopPane = glass.clone();
   materials.shopPane.name='Steuart storefront panes';
   materials.shopPane.color.set('#485c5b');
@@ -792,7 +819,7 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   streetView.colorSpace=THREE.SRGBColorSpace;
   streetView.mapping=THREE.EquirectangularReflectionMapping;
   materials.shopPane.envMap=streetView;
-  materials.shopPane.reflectivity=.54;
+  materials.shopPane.reflectivity=.24;
   materials.shopPane.transparent=true;
   materials.shopPane.depthWrite=false;
   materials.shopPane.opacity=.70;
@@ -802,10 +829,13 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.arcadeGlass.depthWrite=true;
   materials.arcadeGlass.opacity=1;
   materials.arcadeGlass.color.set('#14232c');
-  materials.arcadeGlass.reflectivity=.29;
+  materials.arcadeGlass.reflectivity=.08;
+  materials.arcadeReflection=materials.shopPane.clone();
+  materials.arcadeReflection.opacity=.48;
+  materials.arcadeReflection.reflectivity=.22;
   materials.arcadeStone=materials.lowerPier.clone();
   materials.arcadeStone.color.set('#d8cdbd');
-  materials.arcadeStone.emissive.set('#59534c');
+  materials.arcadeStone.emissive.set('#706f6a');
   materials.arcadeStone.emissiveIntensity=.64;
   materials.arcadeIron=solid('#24282c',.44);
   materials.arcadeShade=solid('#9c998e');
@@ -845,8 +875,8 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   materials.clay = solid('#b48c71',.86);
   materials.soil = solid('#44392b');
   materials.bark = solid('#695840');
-  materials.podiumStone = solid('#e5e0da');
-  materials.podiumStone.emissive.set('#bdbbb6');
+  materials.podiumStone = solid('#e6ebef');
+  materials.podiumStone.emissive.set('#cbd8e5');
   materials.podiumStone.emissiveIntensity = .72;
   materials.podiumStone.map=grain;
   materials.podiumStone.userData.wallBasis=[1,1];
