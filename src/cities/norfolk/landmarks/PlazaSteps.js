@@ -90,7 +90,8 @@ export function tier(f, parts, back, front, level, width, axis) {
 
 export function entranceStep(f, parts, back, front, end, level, y, rise) {
   const rail = railAxis(f), bed = f.charlotte ? 0.24 : 0.18;
-  const cuts = [-f.width / 2, -rail - bed, -rail + bed, rail - bed, rail + bed, f.width / 2];
+  const cuts = f.corner ? [-f.width / 2, -bed, bed, f.width / 2]
+    : [-f.width / 2, -rail - bed, -rail + bed, rail - bed, rail + bed, f.width / 2];
   for (let i = 1; i < cuts.length; i++) {
     const width = cuts[i] - cuts[i - 1], axis = cuts[i] - width / 2;
     const granite = i % 2 === 0;
@@ -98,7 +99,7 @@ export function entranceStep(f, parts, back, front, end, level, y, rise) {
     const slab = stairSlab(front, end, level, y, rise, width);
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
     if (front <= back) continue;
-    if (f.grand && !granite) tier(f, parts, back, front, level, width, axis);
+    if ((f.grand || f.corner) && !granite) tier(f, parts, back, front, level, width, axis);
     else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
 }
@@ -348,7 +349,8 @@ export function grandStair(f, parts, group, shadows, colliders, street) {
   group.add(garden.mesh(planterFinish(), 'Monticello planting borders'), shrubs.mesh(hedge(), 'Stepped entrance hedges'));
 }
 
-export function charlotteStair(f, parts, shadows, colliders) {
+export function entranceRails(f, parts, shadows, colliders) {
+  if (f.corner) return divider(f, 0, parts, shadows, colliders);
   for (const side of [-1, 1]) divider(f, side * railAxis(f), parts, shadows, colliders);
 }
 

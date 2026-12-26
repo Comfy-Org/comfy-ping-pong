@@ -3,7 +3,7 @@ import { banks, panels } from './props/WalkRuns.js';
 import { inletPanels } from './props/BoulevardWalk.js';
 import { STREET } from './landmarks/Podium.js';
 import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js';
-import { exhibition } from './landmarks/ExhibitionCanopy.js';
+import { cornerStair, exhibition } from './landmarks/ExhibitionCanopy.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { FRONTAGE, leafTints } from './materials.js';
 import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
@@ -80,7 +80,10 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
   // Carry the gutter from the far side of the crossing apron to
   // the exhibition frontage. Keep the short stair fan free of stands.
   const corner = bank.filter(at => at(0)[1] > -129 && at(0)[1] < -117);
+  // Turn the kerb into the south flare of the Brambleton crossing.
+  // Stop at the wing stone, clear of the full lowered threshold.
   const returnEdge = [...corner, curb[0]].map(at => at(0.15));
+  returnEdge.unshift([72.31, -128.90], [72.52, -128.61]);
   sidewalkKerb(returnEdge, kerbs, mass, shadows, 0.16, 0.88, []);
   brick.shape([[69.7, -129.2], ...returnEdge, [71.48, -122.19]]);
   const rim = curb.map(at => at(0.15));
@@ -95,7 +98,8 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
     const t = i / 8, u = 1 - t;
     return point(...a.map((v, j) => v * u * u + 2 * b[j] * t * u + c[j] * t * t));
   });
-  for (const [l, r, a, b] of [[6, 41.1, 7.66, 5.94], [78.25, 111.1, 5.14, 5.61]]) {
+  const lawnStart = cornerStair.t + cornerStair.width / 2 + 0.88;
+  for (const [l, r, a, b] of [[lawnStart, 41.1, 7.66, 5.94], [78.25, 111.1, 5.14, 5.61]]) {
     const lawn = [point(l, 0.74), point(r, 0.74),
       ...curve([r, b - 2.9], [r, b], [r - 3.4, b]),
       ...curve([l + 3.4, a], [l, a], [l, a - 2.9])];
@@ -105,7 +109,8 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
   // Project the inner edge of the boulevard walk onto the podium.
   // Splay the courses to follow it, without laying flags over the
   // through walk where the setback narrows at the southern stair.
-  const inner = saintPauls.runs.filter(r => r.side === 1).map(({ at, length, half }) => {
+  const westWalk = saintPauls.runs.filter(r => r.side === 1);
+  const inner = westWalk.map(({ at, length, half }) => {
     const a = at(0, -half), b = at(length, -half);
     return { a, b, left: along(a), right: along(b) };
   });
@@ -116,13 +121,13 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
     const f = (t - left) / (right - left);
     return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])];
   };
-  const approach = (axis, width, base, flare = 0) => {
-    const [x, z] = point(axis, base), [u, v] = join(axis);
+  const approach = (axis, width, base, flare = 0, edge = join) => {
+    const [x, z] = point(axis, base), [u, v] = edge(axis);
     const length = Math.hypot(u - x, v - z);
     const at = (t, d) => {
       // Start square to the last tread. Fan both halves to the walk,
       // sharing the centre joint all the way to the granite sill.
-      const a = point(axis - d, base), b = join(axis - d * (1 + 2 * flare / width));
+      const a = point(axis - d, base), b = edge(axis - d * (1 + 2 * flare / width));
       return a.map((value, i) => value + (b[i] - value) * t / length);
     };
     landings.push({ at, width, length });
@@ -130,6 +135,34 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
   for (const { t, width } of stairs) {
     approach(t, width, run, 1.1);
   }
+  // Cut a separate pair of flags to each aisle of the corner stair.
+  // The far sill follows the skew sidewalk, leaving the signal and
+  // first tree in the brick margin on opposite sides of the apron.
+  const aisle = cornerStair.width / 2;
+  approach(cornerStair.t + aisle / 2, aisle, cornerStair.run);
+
+  // Sweep the Brambleton walk around the signal. The last full slab
+  // and its granite band share a straight edge with the north aisle.
+  const span = 8.3, width = 3.2, bend = (span - 0.3) * 4 / 5;
+  const mix = (a, b, u) => a.map((x, i) => x + u * (b[i] - x));
+  const fan = (t, d) => {
+    const u = Math.min(t, bend) / span, v = d / width + 0.5;
+    const x = 66.55 + 3.15 * v, z = -129.79 + 0.59 * v;
+    const end = westWalk[0].at(0, (2 * v - 1) * westWalk[0].half);
+    const sway = (1.92 - 0.31 * v) * Math.sin(Math.PI * u) ** 2;
+    const pos = [x + (end[0] - x) * u + sway, z + (end[1] - z) * u];
+    return t > bend ? mix(pos, end, (t - bend) / (span - bend)) : pos;
+  };
+  landings.push({ at: fan, width, length: span });
+  const side = d => [...Array.from({ length: 5 }, (_, i) => fan(i * bend / 4, d)), fan(span, d)];
+  walks.shape([...side(-width / 2), ...side(width / 2).reverse()]);
+  const turn = fan(bend, -width / 2), joint = fan(span, -width / 2);
+  const northEdge = t => {
+    const u = (cornerStair.t - t) / (aisle / 2);
+    return u < 1 ? mix(join(cornerStair.t), joint, u) : mix(joint, turn, u - 1);
+  };
+  approach(cornerStair.t - aisle / 2, aisle, cornerStair.run, 0, northEdge);
+
   // Carry the paired door bays into a broad, flush fan between the
   // capitals. The cut corners leave the brick visible under each pier.
   const mid = (start + end) / 2;

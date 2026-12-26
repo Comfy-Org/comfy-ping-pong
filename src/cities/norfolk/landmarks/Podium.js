@@ -3,8 +3,8 @@ import { within, strips } from '../plan.js';
 import { Flat } from '../geometry.js';
 import { concrete, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, planterFinish, PAVER } from '../materials.js';
 import { cheekStones, parapet } from './PlazaStone.js';
-import { westGarden, grandStair, tier, entranceStep, footCourse, stoneLanding, stairSlab, charlotteStair, charlotteWall } from './PlazaSteps.js';
-import { exhibition, exhibitionSupports, exhibitionWall } from './ExhibitionCanopy.js';
+import { westGarden, grandStair, tier, entranceStep, footCourse, stoneLanding, stairSlab, entranceRails, charlotteWall } from './PlazaSteps.js';
+import { cornerStair, exhibition, exhibitionSupports, exhibitionWall, stairGarden } from './ExhibitionCanopy.js';
 import { garageDrop, garagePortal, garageWall } from './ScopeGarage.js';
 import { northWall } from './NorthPlaza.js';
 import { Parts } from './parts.js';
@@ -16,7 +16,7 @@ export const STREET = -RISERS * RISE;
 
 /** Each mapped flight runs from the sidewalk to a vertex of the plaza.
  * The broad Monticello approach has two landings between its three runs. */
-function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand = false, north = false } = {}) {
+function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand = false, corner = false, north = false } = {}) {
   const dx = bottom[0] - top[0], dz = bottom[1] - top[1];
   const length = Math.hypot(dx, dz);
   const u = dx / length, v = dz / length;
@@ -42,13 +42,13 @@ function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand 
     steps.push({ start, end: t, y, landing: extra > 0 });
   }
   profile.push([end, steps.at(-1).y]);
-  return { top, u, v, at, steps, width, grand, charlotte, north, end, run, profile, turn: Math.atan2(u, v) };
+  return { top, u, v, at, steps, width, grand, charlotte, corner, north, end, run, profile, turn: Math.atan2(u, v) };
 }
 
 // Fold one sheet over each tread. World-space depth and the height returned
 // to the walker come from the same two edges, even at the long landings.
 function stairs(f, parts, shadows, onTerrace) {
-  const upperLanding = onTerrace ? -exhibition.landing : f.charlotte ? -1.45 : -0.25;
+  const upperLanding = f.corner ? -cornerStair.landing : onTerrace ? -exhibition.landing : f.charlotte ? -1.45 : -0.25;
   const { width, run, turn } = f;
   const [bx, bz] = f.at(f.end);
   shadows.pad(bx, STREET, bz, width, 0.08, turn, 0.9, 0.48);
@@ -59,7 +59,7 @@ function stairs(f, parts, shadows, onTerrace) {
     const back = start ? start - 0.024 : upperLanding;
     const level = start ? y : 0.006;
     const front = landing ? end - run : back;
-    if (f.grand || f.charlotte) {
+    if (f.grand || f.charlotte || f.corner) {
       entranceStep(f, parts, back, front, end, level, y, RISE);
       continue;
     }
@@ -170,24 +170,26 @@ export function buildPodium(plaza, paths, hall, shadows) {
       flights.push(flight(toe, top, charlotteWidths.get(path.id), { clearance: 0, charlotte: true }));
     } else if (path.id === 400696224) {
       flights.push(flight(bottom, top, 20, { clearance: 1.75, grand: true }));
-    } else if (path.id === 400696225 || path.id === 400696227) {
+    } else if (path.id === 400696227) {
+      const { bottom, top, width } = cornerStair;
+      flights.push(flight(bottom, top, width, { clearance: 0, corner: true }));
+    } else if (path.id === 400696225) {
       // Stop the last riser on the plaza side of each through walk.
-      const west = path.id === 400696225;
-      flights.push(flight(bottom, top, west ? 4.8 : 4, { clearance: west ? 1.57 : 1.72, north: true }));
+      flights.push(flight(bottom, top, 4.8, { clearance: 1.57, north: true }));
     } else flights.push(flight(bottom, top, 4));
   }
   // Insert the new landing centres in a local copy only. The same rim
   // openings drive the parapet, collision strips and stepped surface.
   const rim = plaza.ring.slice();
   const [north, south] = exhibition.stairs;
-  rim.splice(exhibition.rim + 1, 0, north.top, south.top);
+  rim.splice(exhibition.rim + 1, 0, cornerStair.top, north.top, south.top);
   for (const { bottom, top, width } of exhibition.stairs) flights.push(flight(bottom, top, width, { clearance: 0 }));
   for (const f of flights) {
     const { width } = f;
     const onTerrace = f.top === north.top || f.top === south.top;
     stairs(f, parts, shadows, onTerrace);
     if (f.grand || f.charlotte) footCourse(f, terraceWalk, parts.flags, STREET);
-    if (f.charlotte) charlotteStair(f, parts, shadows, colliders);
+    if (f.charlotte || f.corner) entranceRails(f, parts, shadows, colliders);
     if (f.grand) grandStair(f, parts, group, shadows, colliders, STREET);
     for (const side of [-1, 1]) {
       const offset = side * (width / 2 + 0.22);
@@ -247,6 +249,9 @@ export function buildPodium(plaza, paths, hall, shadows) {
     const first = left > 0 ? left + 0.04 : left;
     const last = right < len ? right - 0.04 : right;
     if (last <= first) continue;
+    if (a === cornerStair.top) {
+      stairGarden(parts, cornerStair.t + first + 0.42, north.t - north.width / 2 - 0.46, turn, STREET, shadows, colliders);
+    }
     if (b === north.top || a === south.top) {
       exhibitionWall(parts, point, first, last - first, turn, STREET, shadows);
       continue;

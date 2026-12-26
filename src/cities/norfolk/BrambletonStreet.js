@@ -257,23 +257,7 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     // stairs. The mapped walk and the drive both cross it flush.
     brick.shape([at(14, 1.7), at(14, 4.55), at(12.82, 13.26), at(5.89, 12.47),
       at(5.49, 15.72), at(-6.25, 14.28), at(-8.86, 3.6), at(-8.86, 1.7)]);
-    // Sweep the scored walk to the road side of the signal post,
-    // then match both edges to the start of the exhibition walk.
-    // The inner return opens directly onto the foot of the flight.
-    const length = 8.3, width = 3.2;
-    const fan = (t, d) => {
-      const u = t / length, v = d / width + 0.5;
-      const x = 66.55 + 3.15 * v, z = -129.79 + 0.59 * v;
-      const turn = Math.sin(Math.PI * u) ** 2;
-      return [x + (69.214 + 2.267 * v - x) * u + (1.92 - 0.31 * v) * turn,
-        z + (-121.397 - 0.789 * v - z) * u];
-    };
-    landings.push({ at: fan, width, length });
-    const side = d => Array.from({ length: 6 }, (_, i) => fan(i * (length - 0.3) / 5, d));
-    walks.shape([...side(-width / 2), fan(length, -width / 2),
-      fan(length, width / 2), ...side(width / 2).reverse()]);
-    walks.shape([[67.91, -123.29], [69.92, -124.01], [70.12, -121.73],
-      [69.214, -121.397], [69.02, -120.52], [68.6, -120.37]]);
+    // The scored turn and matching stair sill are laid by exhibitionWalk.
   }
 }
 

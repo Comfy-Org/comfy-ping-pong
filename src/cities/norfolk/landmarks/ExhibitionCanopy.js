@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { tinted } from '../props/MonticelloPlanters.js';
 import { FRONTAGE, leafTints } from '../materials.js';
-import { building, PLAZA } from '../plan.js';
+import { building, PLAZA, strips } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
 import { casting } from './parts.js';
 import { around, face } from './StreetFront.js';
@@ -27,6 +27,13 @@ const width = 5.8, run = 4.45;
 const stairs = [start - width / 2 - 0.44, end + width / 2 + 0.44].map(t => ({
   t, top: point(t), bottom: point(t, run), width,
 }));
+// At the Brambleton turn the mapped path runs up the north aisle.
+// Grow the second aisle towards the lawn, keeping the old north cheek
+// against the garden return. Both aprons use this same wall frame.
+const axis = 2.2, cornerRun = 7.56;
+export const cornerStair = {
+  t: axis, width: 8.4, run: cornerRun, landing: 3.36, top: point(axis), bottom: point(axis, cornerRun),
+};
 export const exhibition = { rim, stairs, point, along, start, end, run, landing: 3.52 };
 
 // Both inverted shells bear on square fluted plinths. Build these
@@ -126,6 +133,47 @@ export function exhibitionWall({ walls, cap, trim, stone, border }, point, first
       const h = 0.24 + 0.063 * step + 0.09 * Math.sin(3.2 * u);
       const crown = new THREE.IcosahedronGeometry(1, 1).scale(spacing * 0.81, h, 0.35);
       border.add(tinted(crown, leafTints[(i + j) % 3]), sx, head + 0.18 + h * 0.44, sz, turn);
+    }
+  }
+}
+
+// A second, lower line of planting follows the long lawn between
+// the corner stair and the exhibition steps. Step it down at both
+// ends, clipping the returns back behind the stair approaches.
+export function stairGarden(parts, first, last, turn, street, shadows, colliders) {
+  const { walls, trim, cap, stone, border } = parts;
+  const count = Math.round((last - first) / 5.8);
+  const pitch = (last - first) / count;
+  for (let i = 0; i < count; i++) {
+    const t = first + (i + 0.5) * pitch;
+    const tier = Math.min(i, count - i - 1, 2);
+    const reach = [1.64, 2.08, 2.38][tier];
+    const height = street + 0.54 + 0.29 * tier;
+    const half = pitch / 2 - 0.018;
+    const cut = tier ? 0.22 : 0.66;
+    // The landward side disappears into the foundation. Keep the
+    // splayed end of each stone and its collision outline together.
+    const ring = [[-half, 0], [half, 0], [half, reach - cut], [half - cut, reach],
+      [cut - half, reach], [-half, reach - cut]].map(([s, d]) => point(t + s, d));
+    colliders.push(...strips(ring, { step: 0.55, name: 'planter' }));
+    const [x, z] = point(t, reach / 2);
+    const section = (y, inset) => [y, 2 * (half - inset), reach - inset, 0, inset / 2];
+    const cast = (batch, ...profile) => batch.add(casting(profile, cut), x, 0, z, turn);
+    cast(trim, section(street, 0.22), section(street + 0.13, 0.22));
+    cast(walls, section(street + 0.13, 0.18), section(height - 0.21, 0.09));
+    cast(stone, section(height - 0.21, 0.09), section(height - 0.15, 0.04));
+    cast(cap, section(height - 0.15, 0), section(height - 0.028, 0), section(height, 0.03));
+    cast(trim, section(height, 0.23), section(height + 0.013, 0.24));
+    shadows.pad(x, street, z, pitch - 0.28, reach - 0.15, turn, 0.87, 0.61);
+    const n = Math.ceil((pitch - 2 * cut) / 0.82);
+    const span = (pitch - 2 * cut) / n;
+    for (let j = 0; j < n; j++) {
+      const s = t + (j + 0.5 - n / 2) * span;
+      const seed = 1.71 * s;
+      const [u, v] = point(s, (reach + 0.25) / 2 + 0.09 * Math.cos(seed));
+      const h = 0.32 + tier * 0.074 + 0.11 * Math.sin(seed);
+      const crown = new THREE.IcosahedronGeometry(1, 1).scale(span * 0.8, h, (reach - 0.46) / 2);
+      border.add(tinted(crown, leafTints[(i + j) % 3]), u, height + h * 0.44, v, turn);
     }
   }
 }
