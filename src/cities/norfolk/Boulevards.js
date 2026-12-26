@@ -636,6 +636,8 @@ export function boulevards(plan, plaza) {
     ...downtownCrossings,
   ]);
   for (const { road, at, length, v, z } of crossings) {
+    // WatersideDrive splits the ladders at the two refuge islands.
+    if (road.id === 408075476 || road.id === 612811015 || road.id === 408075475 || road.id === 1493619919) continue;
     if (road.id === 408624563 || road.id === 392769160) continue; // continuous ladders at the Tide bend in MonticelloMedian
     if (road.id === 400665838) continue; // continuous Bute crossing in PlazaApproach
     if (road.id === 392769157) continue; // four continuous crossings at the Baylor corner in BankStreet

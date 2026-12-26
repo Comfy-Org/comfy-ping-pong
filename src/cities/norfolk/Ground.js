@@ -45,6 +45,7 @@ import { bankFootprint, bankId } from './landmarks/BoushBank.js';
 import { epworth, epworthId, epworthWalls } from './landmarks/Epworth.js';
 import { addExchangeBlock } from './landmarks/Exchange.js';
 import { addSkyline } from './landmarks/Skyline.js';
+import { watersideDrive } from './WatersideDrive.js';
 import { hotelWalk } from './landmarks/MainHotel.js';
 import { libraryRoad, libraryWalk } from './AtlanticStreet.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
@@ -412,6 +413,7 @@ export class Ground {
     marketApproach(plan.roads, avenues, mass, kerbs, roadway, turf);
     promenade(avenues, { mass, shrubs, shadows, street: STREET });
     hotelWalk(mass, avenues, kerbs, roadway);
+    watersideDrive(avenues, mass, kerbs, roadway);
     libraryWalk(plan, avenues, mass, kerbs, roadway);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
