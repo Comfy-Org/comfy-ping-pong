@@ -626,6 +626,40 @@ function studioFrontage(batch,at,rear,lotGrade,concrete,border) {
   batch.triangle(concrete,corner,edge(curbLine.at(-1))[0],pad(-505,-112,.17));
 }
 
+// Keep the coarse asphalt grain on the bend but carry the lighter
+// running surface around the turn. UVs are metres from the centre line
+// and along the roadway, so the darker parking strips follow the curbs.
+function approachAsphalt(batch,roads,length){
+  const width=256,rows=32,texels=new Uint8Array(width*rows*4);
+  for(let i=0;i<width;i++){
+    const x=Math.abs((i+.5)/width-.5)*20;
+    const track=Math.cos((x-1.9)*Math.PI/1.88);
+    const fall=THREE.MathUtils.smoothstep(x,7.1,7.7);
+    const shoulder=THREE.MathUtils.smoothstep(x,9.35,10);
+    const band=(59+track*7)*(1-.55*fall-.42*shoulder);
+    for(let j=0;j<rows;j++){
+      // Blend back to the original asphalt at both intersections.
+      const light=Math.round(band*THREE.MathUtils.smoothstep(Math.min(j,rows-1-j),0,4));
+      texels.set([light,light,light,255],4*(width*j+i));
+    }
+  }
+  const map=new THREE.DataTexture(texels,width,rows);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.minFilter=map.magFilter=THREE.LinearFilter;
+  map.matrixAutoUpdate=false;
+  map.matrix.set(.05,0,.5,0,1/length,0,0,0,1);
+  map.needsUpdate=true;
+  const surface=roads.clone(),uv=[];
+  surface.emissiveMap=map;
+  surface.emissive.set('#ffffff');
+  batch.surfaceUVs??=new Map();
+  batch.surfaceUVs.set(surface,uv);
+  return (l,r,s,t)=>{
+    uv.push(l,s,l,t,r,t,l,s,r,t,r,s);
+    return surface;
+  };
+}
+
 // Meet the existing terrain behind the Broadway curb without extending
 // the navigation polygons. The north pad fronts OSM parking area 25478371.
 function westFrontage(batch,wall,solid,concrete,roads){
@@ -795,8 +829,16 @@ function westFrontage(batch,wall,solid,concrete,roads){
     const l=sections[i-1],r=sections[Math.min(sections.length-1,i+1)];
     return Math.hypot(1,(edge(r)-edge(l))/(r[0]-l[0]));
   }
+  const bendDistances=[0];
+  for(const [i,b] of sections.entries()){
+    if(!i)continue;
+    const a=sections[i-1];
+    bendDistances.push(bendDistances[i-1]+Math.hypot(b[0]-a[0],center(b)-center(a)));
+  }
+  const surface=approachAsphalt(batch,roads,bendDistances.at(-1));
   for (let i=1; i<sections.length; i++) {
     const a=sections[i-1], b=sections[i];
+    const start=bendDistances[i-1],distance=bendDistances[i];
     const band=(mat,left,right,lo=0,hi=lo)=>{
       batch.quad(mat,point(a,left(a),lo),point(b,left(b),lo),
         point(b,right(b),hi),point(a,right(a),hi));
@@ -805,8 +847,8 @@ function westFrontage(batch,wall,solid,concrete,roads){
       batch.quad(mat,roadPoint(a,left(a),lift),roadPoint(b,left(b),lift),
         roadPoint(b,right(b),lift),roadPoint(a,right(a),lift));
     };
-    pavement(roads,low,center);
-    pavement(roads,center,high);
+    pavement(surface(-10,0,start,distance),low,center);
+    pavement(surface(0,10,start,distance),center,high);
     band(concrete,high,inner);
     band(concrete,s=>low(s)-3.1,low);
     const lotEdge=([v])=>{
@@ -827,8 +869,23 @@ function westFrontage(batch,wall,solid,concrete,roads){
       pavement(concrete,inset(.09),gutter,.011);
       pavement(line,inset(2.4),inset(2.52),.013);
     }
-    for(const offset of [-.135,.135])
-      pavement(yellow,s=>s[2]+offset-.055,s=>s[2]+offset+.055,.013);
+    // The NorthPark view shows a broken yellow centre stripe. Keep
+    // the solid pair at the crossing, then clip each estimated 3 m
+    // dash to the same grade breaks as the asphalt beneath it.
+    if(b[0]>=-60){
+      for(const offset of [-.135,.135])
+        pavement(yellow,s=>s[2]+offset-.055,s=>s[2]+offset+.055,.013);
+    }else{
+      const edge=(station,side)=>{
+        const t=(station-start)/(distance-start);
+        const at=s=>roadPoint(s,center(s)+.078*side,.014);
+        return mix(at(a),at(b),t);
+      };
+      for(let d=15;d<distance;d+=9){
+        const l=Math.max(d,start),r=Math.min(d+3,distance);
+        if(r>l)batch.quad(yellow,edge(l,-1),edge(r,-1),edge(r,1),edge(l,1));
+      }
+    }
     // Return the campus shoulder to the backdrop at Davis.
     const bottom=s=>at(inner(),s[0],-.2);
     batch.quad(border,bottom(a),bottom(b),point(b,inner(),0),point(a,inner(),0));
