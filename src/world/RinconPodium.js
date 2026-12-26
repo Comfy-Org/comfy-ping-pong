@@ -20,6 +20,19 @@ function facadeStone(solid) {
   return stone;
 }
 
+// SurfaceBatch stores street-relative heights in metres. Use those directly
+// so the soffit shading and pier joints stay independent of texture scale.
+function shadeArcade(material, fragment) {
+  material.customProgramCacheKey = () => fragment;
+  material.onBeforeCompile = shader => {
+    const height = 'varying float arcadeHeight;\n';
+    shader.vertexShader = height + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\narcadeHeight = position.y;');
+    shader.fragmentShader = height + shader.fragmentShader.replace('#include <opaque_fragment>',
+      fragment + '\n#include <opaque_fragment>');
+  };
+}
+
 export function rinconPodium(batch, footprint, walls, solid, materials, roof, otherFace) {
   // Join the two shoulders across the mapped canopy and omit the near-collinear
   // split in the Steuart wing. The canopy has its own pitched surface below.
@@ -36,16 +49,48 @@ export function rinconPodium(batch, footprint, walls, solid, materials, roof, ot
   const upperRing = setBack(-40.42);
   const upper = walls(batch, upperRing);
   const stone = facadeStone(solid);
+  // Pale honed panels pick up the sky on the shaded side of Howard.
+  stone.emissiveMap=stone.map;
+  stone.emissive.set('#77746a');
+  stone.userData.wallBasis=[1,1];
   const sash = materials.glass.clone();
   sash.color.set('#152129');
   sash.reflectivity = .07;
   const { trim, dark, frame, joint, glass, blueGlass, travertineShade } = materials;
-  const m = { trim, dark, frame, joint, glass, blueGlass, travertineShade, stone, sash };
-  for (const [i, w] of walls(batch, ring).entries()) {
+  const office = sash.clone(), shop = glass.clone();
+  office.color.set('#14222c');
+  office.reflectivity = .11;
+  shop.color.set('#21413f');
+  shop.reflectivity = .15;
+  shop.emissive.set('#122b2a');
+  // The covered windows pick up less light towards the head. Keep
+  // the reflections continuous through the corner and behind the piers.
+  shadeArcade(shop, `
+    outgoingLight *= mix(vec3(.46,.65,.65), vec3(.19,.23,.28), smoothstep(.74,3.36,arcadeHeight));
+  `);
+  const pierStone = stone.clone();
+  shadeArcade(pierStone, `
+    float h = arcadeHeight;
+    float joint = abs(fract(h / 1.05 + .5) - .5);
+    float width = max(.002,fwidth(h));
+    float cut = (1.-smoothstep(.012,.018+width,joint))*(1.-smoothstep(.025,.12,width));
+    outgoingLight *= (.41+.59*smoothstep(.0,.42,h))*(1.-.57*smoothstep(4.5,7.36,h))*(1.-.58*cut);
+  `);
+  const m = { trim, dark, frame, joint, glass, blueGlass, travertineShade, stone, sash, office, shop, pierStone };
+  const faces = walls(batch, ring);
+  // The clockwise outline turns from Spear onto Howard here.
+  const corner = faces.findIndex(w => w.tz < -.99 && w.origin[0] > -42 && w.origin[1] > 8);
+  const spearEnd = corner < 0 ? -1 : (corner + faces.length - 1) % faces.length;
+  for (const [i, w] of faces.entries()) {
     const [x, z] = w.origin;
     // Include the first return at either end so the setbacks wrap the corners.
     if (Math.max(x, x + w.tx * w.length) < -42) {
       otherFace(w);
+    } else if (i === spearEnd || i === corner) {
+      const spear = i === spearEnd;
+      cornerArcade(base[i], m, spear);
+      cornerRibbon(w, m, arcade, 12.44, spear);
+      cornerRibbon(w, m, 12.44, terrace, spear);
     } else if (w.tz < -.99 && z > -34 && z + w.tz * w.length < -34) {
       entry(w, m, roof);
     } else if (w.length < 1.6) {
@@ -60,7 +105,99 @@ export function rinconPodium(batch, footprint, walls, solid, materials, roof, ot
   }
   batch.floor(materials.travertineShade, ring, arcade - .01);
   batch.floor(materials.trim, ring, terrace - .01);
-  batch.floor(materials.trim, upperRing, roof);
+  if (corner < 0) batch.floor(m.trim, upperRing, roof);
+  else cornerRoof(batch, walls, upper, corner, m, roof);
+}
+
+// The Spear photograph shows the upper wing set back behind two
+// continuous corner ribbons. Recess the top floor along Howard, turning
+// back before the tower. Setbacks and bay widths are photo estimates.
+function cornerRoof(batch, walls, upper, corner, m, roof) {
+  const outline = upper.map(w => w.origin);
+  const [x, z] = outline[corner];
+  // Follow the slight skew of the two street faces. Only the two shortened
+  // walls and the two new returns need rebuilding above the terrace.
+  outline.splice(corner, 1, [x-4.64, z-.21], [x-4.12, -5.74], [x, -5.6]);
+  const faces = walls(batch, outline);
+  for (let offset = -1; offset <= 2; offset++) {
+    const w = faces[(corner + offset + faces.length) % faces.length];
+    if (offset === 1) ribbon(w, m, terrace, roof);
+    else cornerRibbon(w, m, terrace, roof, offset === -1);
+  }
+  batch.floor(m.trim, outline, roof);
+}
+
+// The windows meet in a slim metal corner, with solid inserts between
+// groups of lights on the short side. The horizontal joints wrap the
+// spandrel, including the underside of the projecting sill.
+function cornerRibbon(w, m, bottom, top, spear) {
+  // A vertical bank of smoked glass separates the projecting corner
+  // from the wing leading back to the arch in the Howard street view.
+  const link = !spear && bottom < terrace;
+  const L = link ? w.length-6.2 : w.length;
+  if (link) {
+    w.panel(m.office, L, w.length, bottom, top, -.39);
+    w.box(m.dark, L, w.length, bottom, bottom+.46, -.40, -.31);
+    for (let i = 0; i <= 4; i++) {
+      const u = L+(w.length-L)*i/4;
+      w.box(m.frame, u-.036, u+.036, bottom, top, -.41, -.26);
+    }
+    w.box(m.dark, L, w.length, top-.11, top, -.40, -.27);
+    w.box(m.stone, w.length-.17, w.length, bottom, top, -.41, 0);
+  }
+  const sill = top-2.57, head = top-.47, depth = .24;
+  coursed(w, m, 0, L, bottom, sill, -.62, 0, 3);
+  w.box(m.trim, 0, L, sill-.06, sill+.05, -.35, .048);
+  w.box(m.stone, 0, L, head, top, -.58, 0);
+  w.box(m.dark, 0, L, head-.08, head, -.32, -.018);
+  const lo = sill+.05, hi = head-.08;
+  const a = spear ? .85 : depth, b = spear ? L-depth : L-.72;
+  // The two inset window planes intersect one reveal depth from the end.
+  if (spear) w.box(m.stone, 0, a, lo, hi, -.38, 0);
+  else w.box(m.stone, b, L, lo, hi, -.42, 0);
+  const count = Math.round((b-a)/1.44);
+  for (let j = 0; j < count; j++) {
+    const left = a+(b-a)*j/count, right = a+(b-a)*(j+1)/count;
+    if (spear ? j === 3 : j === 1 || j === 3) {
+      coursed(w, m, left, right, lo, hi, -.35, 0, 3);
+    } else {
+      w.panel(m.office, left, right, lo, hi, -depth);
+      w.box(m.trim, left-.032, left+.032, lo, hi, -depth-.03, -depth+.062);
+    }
+  }
+  w.box(m.trim, b-.035, b+.035, lo, hi, -depth-.03, -depth+.062);
+}
+
+// Deep shopfronts turn behind a freestanding corner pier. Use the
+// existing recessed ground line, independent of the floor plates above.
+function cornerArcade(w, m, spear) {
+  const length = w.length, pier = 1.14, recess = 2.65;
+  const end = spear ? length-recess : length;
+  const start = spear ? 0 : recess;
+  const bays = spear ? 4 : 3;
+  const pitch = (end-start)/bays;
+  const lights = bays*4;
+  w.box(m.dark, start, end, 0, .24, -recess-.04, -recess+.14);
+  w.panel(m.shop, start, end, .24, 3.46, -recess);
+  w.box(m.dark, start, end, 3.46, 3.94, -recess-.04, -recess+.27);
+  coursed(w, m, start, end, 3.94, 4.87, -recess-.05, -recess+.20, 2);
+  w.panel(m.sash, start, end, 4.87, arcade, -recess);
+  for (let i = 0; i <= lights; i++) {
+    const u = start+i*(end-start)/lights;
+    w.box(m.frame, u-.039, u+.039, .21, arcade, -recess-.02, -recess+.084);
+  }
+  w.box(m.frame, start, end, 2.78, 2.88, -recess, -recess+.13);
+  w.box(m.frame, start, end, .24, .31, -recess, -recess+.12);
+  w.box(m.dark, start, end, 4.87, 4.98, -recess, -recess+.22);
+  // Stand the return pier just inside the sidewalk limit. Leave the
+  // end bay open on both faces below the cantilever.
+  if (!spear) w.box(m.pierStone, 0, pier, 0, arcade, -pier, 0);
+  for (let i = 0; i < bays; i++) {
+    const u = spear ? i*pitch : length-pier-i*pitch;
+    w.box(m.pierStone, u, u+pier, 0, arcade, -1.32, 0);
+  }
+  const jamb = spear ? 0 : length-pier;
+  w.box(m.travertineShade, jamb, jamb+pier, 0, arcade, -recess-.1, -1.30);
 }
 
 function coursed(w, m, a, b, y0, y1, back, front, rows) {
