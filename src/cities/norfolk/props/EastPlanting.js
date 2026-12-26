@@ -1,0 +1,44 @@
+import { IcosahedronGeometry } from 'three';
+import { FRONTAGE as t } from '../materials.js';
+import { STREET } from '../landmarks/Podium.js';
+import { edgeFrame } from '../landmarks/Frontage.js';
+
+// Short hedges separated by the doors, tree wells and drive cuts. Offsets
+// are to the centre of the bed, measured from the same faces as the walks.
+export function eastPlanting(plan, mass, shrubs, shadows, lobby, portal) {
+  const row = (frame, start, end, offset, edging = true) => {
+    const { point } = frame;
+    const rim = (l, r, d) => [point(l, offset + d), point(r, offset + d),
+      point(r, offset - d), point(l, offset - d)];
+    if (edging) {
+      mass.block(rim(start, end, 0.71), { top: 0.18, tone: t.cornice, edges: false });
+      mass.block(rim(start - 0.03, end + 0.03, 0.74), { base: 0.18, top: 0.24, tone: t.precast, edges: false });
+    }
+    const base = edging ? 0.24 : 0;
+    mass.block(rim(start + 0.12, end - 0.12, 0.59), { base, top: base + 0.03, tone: t.bronze, edges: false });
+    const n = Math.max(2, Math.ceil((end - start) / 0.81));
+    for (let j = 0; j < n; j++) {
+      const [x, z] = point(start + 0.54 + (end - start - 1.08) * j / (n - 1), offset + 0.064 * Math.sin(j * 2));
+      const h = 0.39 + Math.sin(2.4 * x + z) * 0.072;
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.59, h, 0.53), x, STREET + base + h * 0.64, z, x);
+      shadows.disc(x, STREET, z, 0.35, 0.91, 0.72);
+    }
+  };
+  // The postal entrance occupies bays five and six. Leave the brick
+  // path in front of the windows open all the way to the two end piers.
+  for (const [a, b] of [[3.6, 14.7], [15.3, 27], [42.4, 53.2]]) row(lobby, a, b, 1.21);
+  for (const a of [0.56, 8.19]) row(portal, a, a + 3.58, 1.03, false);
+  const block = plan.buildings.find(b => b.id === 1390753087).ring;
+  const avenue = edgeFrame(block[10], block[0]);
+  for (const [a, b] of [[11, 19], [26, 36], [49, 57], [68, 79], [89, 99]]) row(avenue, a, b, 1.23);
+
+  // Low planting around the Fenchurch bend. Split at the path from
+  // the parking aisles, and leave the Mariner sight triangle clear.
+  for (const [a, b] of [
+    [[471, 204], [470, 213]], [[467, 224], [466, 230]],
+    [[464, 260], [463, 268]], [[481, 327], [478, 335]], [[471, 349], [468, 355]],
+  ]) {
+    const verge = edgeFrame(a, b);
+    row(verge, 0, verge.length, 0, false);
+  }
+}

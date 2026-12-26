@@ -386,7 +386,7 @@ export class Ground {
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
     edgePlates.push(...transit.plates);
     edgePlates.push(...southWalks(plan, avenues, mass));
-    edgePlates.push(...eastWalks(plan, avenues, mass));
+    edgePlates.push(...eastWalks(plan, avenues, mass, shrubs, shadows));
     youngWalks(plan, avenues, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows, turf);
     granbyStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });

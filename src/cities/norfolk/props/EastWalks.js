@@ -1,3 +1,4 @@
+import { eastPlanting } from './EastPlanting.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { eastRow, rowDoors } from '../landmarks/YoungTerrace.js';
@@ -23,17 +24,24 @@ function crossingDetails({ eastRamps, landings, borders }, mass) {
     [1304480172, [0, 0.21]], [1394243327, [-0.15, 0]],
   ]);
   for (const { id, run, width, first, last } of eastRamps) {
-    // Leave Mariner as built. The two postal drives have barely a
-    // path's width between the parallel lanes, so keep their sills flush.
-    if (id === 1368404383 || id === 1394243324 || id === 1394243326 || (first && last)) continue;
+    // The two postal drives have barely a path's width between
+    // the parallel lanes, so keep their sills flush.
+    if (id === 1394243324 || id === 1394243326 || (first && last)) continue;
     const { point, length } = edgeFrame(...run);
     const refuge = !first && !last;
     if (refuge && length > 6) {
       // Bute clips the south corner of the island.
       banks(mass, borders, [point(0.94), point(length - 0.94)], width + 0.12, id === 1272227377 ? [1] : [-1, 1]);
     }
-    // Short links may end almost on the lip. Leave those flush, with
-    // no metal overhanging the adjoining traffic or service lane.
+    // The Mariner crossing ends just inside the far gutter. Continue
+    // the ramp into the turning walk to seat the full warning panel.
+    if (id === 1368404383 && last) {
+      const end = point(2.4);
+      landings.push({ at: point, length: 2.4, width });
+      plates.push([...point(1.35), Math.atan2(run[0][0] - end[0], run[0][1] - end[1])]);
+      continue;
+    }
+    // Keep shorter sills flush to avoid overhanging the traffic lane.
     const depth = refuge ? length / 2 : length;
     if (depth < 1.35) continue;
     const approach = (a, b, offset) => {
@@ -49,7 +57,7 @@ function crossingDetails({ eastRamps, landings, borders }, mass) {
   return plates;
 }
 
-export function eastWalks(plan, avenues, mass) {
+export function eastWalks(plan, avenues, mass, shrubs, shadows) {
   const { downtown, borders, walks, grass, brick, trees, crossingBed, yellow } = avenues;
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
   const roads = new Map(plan.roads.map(r => [r.id, r]));
@@ -274,9 +282,28 @@ export function eastWalks(plan, avenues, mass) {
   brick.shape([[410, 307], [444, 310], [434, 343], [414, 347]]);
   pave([[425.58, 310.52], [425.98, 306.1]], 2.75);
   pave([[425.82, 308.52], [431.81, 309.11], [433.25, 310.89], [432.22, 320.72], [439.7, 321.6]], 2.2);
+  // The two parts of the shop walk meet the service drive on
+  // opposite banks. Keep the full mouth flush, with no curb across it.
+  pave([[431.81, 309.11], [444.46, 309.48]], 2.12);
+  pave([[451.08, 309.86], [468.6, 310.2]], 2.12);
+  brick.shape([[431.7, 305.74], [444.86, 306.96], [444.12, 312.35], [431.6, 311.92]]);
+  brick.shape([[451.52, 307.22], [470.82, 308.16], [469.12, 312.87], [450.83, 311.81]]);
+  curb(20593724, [[432.74, 303.41], [443.37, 304.21]], [-1]);
+  curb(20593724, [[452.59, 304.92], [454.99, 305.11], [467.83, 305.59]], [-1]);
+  // Bend the stone returns away from both ends of the Mariner zebra.
+  banks(mass, borders, [[467.91, 307.97], [469.45, 308.29], [469.98, 309.14],
+    [469.91, 310.23]], 0, [-1]);
+  banks(mass, borders, [[471.79, 300.9], [471.35, 302.19], [470.58, 302.92],
+    [469.27, 303.27], [462.42, 303.03]], 0, [-1]);
+  banks(mass, borders, [[479.34, 301.46], [479.63, 302.04], [480.22, 302.38],
+    [481.14, 302.57]], 0, [1]);
   pave([[468.6, 310.2], [464.9, 321.6], [459.2, 337.4], [437.1, 375.35]]);
   pave(path(1324740285));
   pave([[470.2, 290.7], [469.3, 301.8]]);
+  // Turn into the end of the parking aisle clear of the tree on the bend.
+  const aisle = road(1285433578)[5];
+  pave([[469.3, 301.8], [467.35, 300.58], [455.28, 300.12], [453.68, 298.49],
+    [aisle[0], aisle[1] + 2.3]], 2.13);
   pave(path(1324831936));
   pave([[487.6, 312.14], [483.4, 311.67], [482.15, 311.55], ...turn.slice(3)]);
   pave([[455.06, 370.7], path(1324826938)[1]]);
@@ -286,5 +313,6 @@ export function eastWalks(plan, avenues, mass) {
   plant(20602390, [[468, 198], [466, 216], [465, 232], [464, 255], [461, 272], [462, 291],
     [483, 325], [477, 340], [469, 358], [491, 320]]);
 
+  eastPlanting(plan, mass, shrubs, shadows, lobby, portal);
   return crossingDetails(avenues, mass);
 }

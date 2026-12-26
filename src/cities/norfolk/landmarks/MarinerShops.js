@@ -1,0 +1,68 @@
+import { FRONTAGE as t } from '../materials.js';
+
+// Deep transoms above the existing display glass. Carry the shade
+// on thin steel stays and keep both ends above a walker's head.
+export function displayBay(mass, f, x, width, door, frame) {
+  const { band, panel, rect } = f;
+  const l = x - width / 2, r = l + width;
+  const n = door ? 4 : Math.round(width / 1.4);
+  for (let j = 0; j < n; j++) {
+    const a = l + j * width / n, b = l + (j + 1) * width / n;
+    const u = (a + b) / 2;
+    panel(u - 0.026, u + 0.026, 2.85, 3.78, frame, 0.144);
+    if (door && (j === 1 || j === 2)) {
+      panel(a, b, 0.1, 0.28, t.silver, 0.137);
+      panel(a, b, 0.91, 0.99, t.bronze, 0.14);
+    } else {
+      band(a, b, 0.04, 0.43, 0.149, frame);
+      panel(a + 0.094, b - 0.094, 0.14, 0.35, t.recess, 0.158);
+      band(a, b, 0.4, 0.49, 0.206, t.precast);
+    }
+  }
+  band(l, r, 2.75, 2.84, 0.175, frame);
+  const depth = door ? 1.64 : 0.89;
+  for (const d of [l + 0.18, r - 0.18]) {
+    const stay = z => rect(d - 0.031, d + 0.031, z, z - 0.075);
+    mass.loft(stay(depth - 0.07), stay(0.128), 3.36, 3.97, t.slate);
+    band(d - 0.09, d + 0.09, 3.03, 3.11, depth - 0.1, t.bronze);
+  }
+  if (door) band(x - 0.44, x + 0.44, 3.057, 3.11, 1.21, t.lintel, 0.97);
+}
+
+export function pairedSills(f, x, pitch, sill, wood) {
+  const { band, panel } = f;
+  const radius = pitch * 0.343;
+  band(x - radius - 0.12, x + radius + 0.12, sill - 0.14, sill, 0.204, t.precast);
+  band(x - radius - 0.12, x + radius + 0.12, sill + 1.98, sill + 2.18, 0.168, wood ? t.masonry[1] : t.lintel);
+  for (const s of [-1, 1]) {
+    const a = x + s * pitch * 0.206;
+    for (const u of [a - pitch * 0.132, a + pitch * 0.132]) {
+      band(u - 0.038, u + 0.038, sill, sill + 1.99, 0.132, t.lintel);
+    }
+    if (wood) panel(a - 0.031, a + 0.031, sill, sill + 1.97, t.lintel, 0.134);
+  }
+}
+
+// Brick piers and blind panels above the upper lights turn around
+// the two Mariner returns. Keep the original corner tower intact.
+export function marinerBays(f, top, pitch) {
+  const { length: w, band, panel } = f;
+  band(0, w, 4.01, 4.13, 0.59, t.precast);
+  band(0, w, 7.41, 7.53, 0.183, t.cornice);
+  band(0, w, top - 0.88, top - 0.65, 0.24, t.masonry[2]);
+  for (let i = 0; i < 4; i++) {
+    const a = i * pitch, b = a + pitch;
+    for (const x of [a + 0.36, b - 0.36]) {
+      band(x - 0.13, x + 0.13, 3.38, 3.7, 0.46, t.slate);
+      band(x - 0.08, x + 0.08, 4.13, 4.92, 0.145, t.masonry[2]);
+    }
+    band(a + 0.2, b - 0.2, 7.18, 7.4, 0.194, t.lintel);
+    panel(a + 0.37, b - 0.37, 7.86, top - 1.19, t.masonry[2], 0.082);
+    panel(a + 0.53, b - 0.53, 7.99, top - 1.34, t.masonry[0], 0.101);
+    if (i) {
+      band(a - 0.147, a + 0.147, 0.14, top - 0.52, 0.205, t.masonry[2]);
+      band(a - 0.21, a + 0.21, 0, 0.54, 0.235, t.cornice);
+      band(a - 0.22, a + 0.22, top - 1.13, top - 0.72, 0.268, t.precast);
+    }
+  }
+}

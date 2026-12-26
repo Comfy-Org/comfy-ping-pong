@@ -1,7 +1,11 @@
 import { FRONTAGE } from '../materials.js';
 import { building } from '../plan.js';
+import { apartmentBay, chapelFront, woodBay } from './ChurchStreet.js';
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
+import { lincolnRows } from './LincolnRows.js';
+import { displayBay, marinerBays, pairedSills } from './MarinerShops.js';
+import { clerestory, postalFront, shutter } from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, face, lights, sash, storefront, windowBay } from './StreetFront.js';
 import { eastRow, youngTerrace } from './YoungTerrace.js';
@@ -35,11 +39,13 @@ function shell({ mass, brick }, decks, ring, top, tone, axis, draw) {
   });
 }
 
-function loadingDoor({ panel, band }, x, half) {
+function loadingDoor(f, x, half) {
+  const { panel, band } = f;
   panel(x - half, x + half, 0.05, 3.96, recess, 0.084);
   panel(x - half + 0.21, x + half - 0.21, 0.17, 3.78, cornice, 0.097, silver);
   panel(x - half + 0.31, x + half - 0.31, 2.22, 2.67, windows[2], 0.12);
   band(x - half - 0.18, x + half + 0.18, 3.97, 4.23, 0.58, lintel);
+  shutter(f, x, half);
 }
 
 // Virginia Housing's Aspire market study, pp. 17 and 22. A continuous
@@ -60,6 +66,7 @@ function postalHall(shops, { glass, decks }, r) {
       }
       band(2.8, w - 10.7, 4.18, 6.57, 0.91, lintel, -0.4);
       band(3 + pitch * 4, 3 + pitch * 6, 3.38, 3.61, 3.24, silver);
+      postalFront(shops.mass, f, pitch);
     } else if (i === 11 || i === 1) {
       const n = Math.round(w / 6.4);
       for (let j = 0; j < n; j++) loadingDoor(f, (j + 0.5) * w / n, 1.88);
@@ -72,6 +79,7 @@ function postalHall(shops, { glass, decks }, r) {
   shops.mass.block(upper, { base: 6.28, top: 7.91, tone: cornice, roof: roofs[0] });
   roofSheets(decks, upper, 7.94, 0);
   around(shops.mass, upper, (f, i) => {
+    clerestory(f, i % 2);
     if (i % 2 === 0) lights(glass, f, 1, f.length - 1, 6.53, 7.56, 24, slate);
     f.band(-0.23, f.length + 0.23, 7.71, 8.02, 0.26, precast, -0.33);
   });
@@ -97,10 +105,13 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
       if (depth) band(a, b, 3.59, top, depth, tone, -0.12);
       band(a, b, 13.82, top, 0, tone, -1.19);
       brickFace(brick, point(a), point(b), 3.59, masonry[4]);
-      brickFace(clay ? brick : formwork, point(a, depth), point(b, depth), top, tone, 3.59);
+      if (corner) brickFace(brick, point(a, depth), point(b, depth), 7.02, masonry[4], 3.59);
+      brickFace(clay ? brick : formwork, point(a, depth), point(b, depth), top, tone, corner ? 7.02 : 3.59);
       band(a, b, top, top + 0.26, depth + (corner ? 0.64 : 0.22), slate, -1.21);
       band(a, b, 3.44, 3.66, corner ? 2.32 : depth + 0.27, lintel);
-      if (corner) lights(glass, f, a + 0.24, b - 0.24, 0.09, 3.38, 3, bronze, j);
+      const entrance = i === 9 && j === 1;
+      apartmentBay(face(mass, point(a), point(b)), wall, corner, porch, clay, top, entrance);
+      if (corner) lights(glass, f, a + 0.24, b - 0.24, 0.09, 3.38, entrance ? 4 : 3, bronze, j);
       else sash(glass, f, x, 1.83, 0.88, 2.95, j);
       for (const y of [3.64, 7.02, 10.4]) {
         lights(glass, wall, pitch * 0.26, pitch * 0.74, y + (porch ? 0.09 : 0.65), y + 2.68, 2, slate, i + j);
@@ -118,7 +129,8 @@ function woodCourt(shops, glass, wedge) {
   const outer = [end.at(-1), r[11], r[12], wedge[0], wedge[1], end[0]];
   const court = [wedge[3], r[15], r[16], [430, 25.8], ...r.slice(18)];
   shops.mass.block(outer, { holes: [court], top: 13.9, tone: slate, roof: roofs[1], edges: false });
-  const side = (ring, i, groups) => kindredElevation(shops, glass, ring[i], ring[(i + 1) % ring.length], false, groups);
+  const side = (ring, i, groups) => kindredElevation(shops, glass, ring[i],
+    ring[(i + 1) % ring.length], false, groups, ring === outer ? woodBay : null);
   side(outer, 0, [[14, 'buff', 3], [20, 'entry'], [33, 'brick', 3], [40, 'panel', 2], [0, 'brick', 3]]);
   side(outer, 1, [[0, 'corner', 3]]);
   side(outer, 2, [[0, 'brick', 4]]);
@@ -138,14 +150,19 @@ function shopsAndFlats(shops, { glass, decks }, ring, wood) {
     const { length: w, band } = f;
     if (w < 3.6) return;
     const front = wood ? [5, 6, 8, 10, 11].includes(i) : [3, 13, 18, 27].includes(i);
+    // The last Bute bay turns west past the east-edge boundary.
+    const detail = front && (wood || i !== 27);
     const n = Math.max(1, Math.round(w / 5.9)), pitch = w / n;
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * pitch;
       if (front) {
-        storefront(f, x, pitch - 0.68, j % 2 === 0, [patina, slate, bronze][j % 3]);
+        const frame = [patina, slate, bronze][j % 3];
+        storefront(f, x, pitch - 0.68, j % 2 === 0, frame);
+        if (detail) displayBay(shops.mass, f, x, pitch - 0.68, j % 2 === 0, frame);
         band(j * pitch, j * pitch + 0.24, 0, 4.21, 0.19, precast);
       } else windowBay(f, x, pitch * 0.68, 0.93, 2.21, j, 0, 3);
       for (const y of wood ? [4.73, 7.87] : [4.92]) {
+        if (detail) pairedSills(f, x, pitch, y, wood);
         for (const s of [-1, 1]) sash(glass, f, x + s * pitch * 0.206, pitch * 0.264, y, y + 1.97, i + j);
       }
     }
@@ -158,11 +175,17 @@ function chapel(shops, { decks, glass }, ring) {
   const { mass } = shops;
   shell(shops, decks, ring, 6.02, masonry[0], 5, (f, i) => {
     if (i === 5) {
+      chapelFront(mass, f);
       lights(glass, f, 4, 8.3, 0.1, 3.87, 4, bronze);
       f.band(3.6, 8.7, 3.32, 3.6, 1.54, precast);
     } else if (f.length > 4) {
       const n = Math.round(f.length / 3.3);
-      for (let j = 0; j < n; j++) windowBay(f, f.length * (j + 0.5) / n, 1.33, 1.27, 3.48, j);
+      for (let j = 0; j < n; j++) {
+        const x = f.length * (j + 0.5) / n;
+        windowBay(f, x, 1.33, 1.27, 3.48, j);
+        f.band(x - 0.78, x + 0.78, 4.76, 4.94, 0.183, precast);
+        for (const y of [1.84, 2.45, 3.05, 4.21]) f.panel(x - 0.65, x + 0.65, y, y + 0.05, bronze, 0.112);
+      }
     }
   });
   const front = face(mass, ring[5], ring[6]), x = front.length / 2;
@@ -179,8 +202,10 @@ function works(shops, decks, r) {
     const n = Math.max(1, Math.round(f.length / 6.2)), pitch = f.length / n;
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * pitch;
-      if (i === 16) storefront(f, x, pitch - 0.64, j === 1, slate);
-      else if (i === 4 || i === 2) loadingDoor(f, x, pitch * 0.35);
+      if (i === 16) {
+        storefront(f, x, pitch - 0.64, j === 1, slate);
+        displayBay(shops.mass, f, x, pitch - 0.64, j === 1, slate);
+      } else if (i === 4 || i === 2) loadingDoor(f, x, pitch * 0.35);
       else windowBay(f, x, pitch * 0.7, 1.18, 2.62, j, 0, 3);
     }
   });
@@ -190,6 +215,10 @@ function works(shops, decks, r) {
   roofSheets(decks, monitor, 8.6, 0);
   around(shops.mass, monitor, f => {
     windowBay(f, f.length / 2, f.length - 2, 6.11, 1.54, 0, 0, 8);
+    for (let j = 1; j < 8; j++) {
+      const a = 1 + j * (f.length - 2) / 8;
+      f.band(a - 0.056, a + 0.056, 5.61, 8.22, 0.209, bronze);
+    }
     f.band(0, f.length, 8.21, 8.69, 0.22, lintel, -0.29);
   });
 }
@@ -204,10 +233,13 @@ export function marinerReturn(mass, brick, decks, { ring, top }) {
     brickFace(brick, ring[i], next, top, masonry[0]);
     band(0, w, 0, 0.44, 0.1, cornice);
     const pitch = w / 4;
+    marinerBays(f, top, pitch);
     for (let j = 0; j < 4; j++) {
       const x = pitch * (j + 0.5);
-      if (i === 2 && j === 2) storefront(f, x, pitch - 0.51, true, slate);
-      else windowBay(f, x, pitch - 0.59, 0.74, 2.56, j, 0, 3);
+      if (i === 2 && j === 2) {
+        storefront(f, x, pitch - 0.51, true, slate);
+        displayBay(mass, f, x, pitch - 0.51, true, slate);
+      } else windowBay(f, x, pitch - 0.59, 0.74, 2.56, j, 0, 3);
       windowBay(f, x, pitch - 0.59, 5.12, 2.06, j);
     }
     band(0, w, 3.68, 4.02, 0.55, slate);
@@ -227,9 +259,12 @@ export function eastEdge(shops, surfaces, b) {
     case 893883330: shopsAndFlats(shops, surfaces, ring, id === 893883330); break;
     case 407246897: works(shops, surfaces.decks, ring); break;
     case 407247097:
-    case 407247163:
-      youngTerrace(shops.mass, shops.brick, surfaces.shingles, { id, ring: eastRow(b) });
+    case 407247163: {
+      const row = eastRow(b);
+      youngTerrace(shops.mass, shops.brick, surfaces.shingles, { id, ring: row });
+      lincolnRows(shops.mass, row);
       break;
+    }
     default: return false;
   }
   return true;
