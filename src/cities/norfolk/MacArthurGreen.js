@@ -144,21 +144,23 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
       [-67.69, b], [-69.94, b], walkEdge(b - 1.3)];
     paving.terraceLanding(landing, shadows);
   }
-  // A flush granite walk links the event floor, cinema and garage
-  // across the brick apron. Share a diagonal joint at the inside corner.
-  const corner = [[5.38, 368.19], [7.68, 370.49]];
-  paving.gallery([[-50.45, 368.48], [-50.45, 370.78]], [[-38.6, 368.4], [-38.6, 370.7]]);
-  paving.gallery([[-17.4, 368.33], [-17.4, 370.63]], corner);
-  paving.gallery(corner, [[4.99, 339.52], [7.29, 339.52]]);
+  // Keep the cross joints square on both approaches. Only the inset
+  // at the turn takes the change of direction between the two walls.
+  const gallery = (start, end) => paving.gallery(start, end, shadows);
+  const inner = [5.38, 368.19], south = [5.38, 370.49], east = [7.68, 368.19];
+  gallery([[-50.45, 368.48], [-50.45, 370.65]], [[-38.6, 368.4], [-38.6, 370.7]]);
+  gallery([[-17.4, 368.33], [-17.4, 370.63]], [inner, south]);
+  paving.galleryTurn([inner, east, [east[0], south[1]], south], shadows);
+  gallery([inner, east], [[4.99, 339.52], [7.29, 339.52]]);
   // Wrap the gallery around the corner of the lift hall to the
   // driveway crossing. Both borders follow the same concentric turn.
   const bend = i => [2.35, 0.54].map(r => {
     const a = Math.PI * i / 12;
     return [7.15 - r * Math.cos(a), 318.91 - r * Math.sin(a)];
   });
-  paving.gallery([[4.8, 325.2], [6.61, 325.2]], bend(0));
-  for (let i = 0; i < 6; i++) paving.gallery(bend(i), bend(i + 1));
-  paving.gallery(bend(6), [[10.44, 316.56], [10.44, 318.37]]);
+  gallery([[4.8, 325.2], [6.61, 325.2]], bend(0));
+  for (let i = 0; i < 6; i++) gallery(bend(i), bend(i + 1));
+  gallery(bend(6), [[10.44, 316.56], [10.44, 318.37]]);
   // Both splayed landings run from the narrow path mouth (points 2–3)
   // out to the door line (5–0). Lay them over the diagonal path ends.
   for (const apron of [

@@ -435,23 +435,64 @@ export class GreenPaving extends Flat {
     court(start, v);
   }
 
-  // Align two files of granite with the skew walls. Interpolating
-  // the entire joint keeps both borders on the same corner mitre.
-  gallery([a, b], [c, d]) {
-    const n = Math.max(1, Math.round(Math.hypot(c[0] - a[0], c[1] - a[1]) / 1.44));
-    const row = j => {
-      const l = a.map((v, i) => v + (c[i] - v) * j / n);
-      const r = b.map((v, i) => v + (d[i] - v) * j / n);
-      return t => l.map((v, i) => v + (r[i] - v) * t);
-    };
-    for (let j = 0; j < n; j++) {
-      const near = row(j), far = row(j + 1);
-      const slab = (l, r, color, tone) => this.stone([near(l), near(r), far(r), far(l)], color, tone);
-      slab(0, 0.08, slate, 1);
-      slab(0.08, 0.5, coping, 1.02);
-      slab(0.5, 0.92, coping, 0.96);
-      slab(0.92, 1, slate, 1);
+  // A framed square of paired clay pavers turns the two granite runs.
+  // The two outside edges meet brick, the others meet flush flags.
+  galleryTurn(outline, shadows) {
+    const [[x, z], [u], [, v]] = this.frame(outline);
+    this.basket((i, j) => [x + i * (u - x) / 6, v - j * (v - z) / 6], 6, 6);
+    for (const i of [1, 2]) contact(shadows, outline[i], outline[i + 1], 0.024, 0.22);
+  }
+
+  // Measure courses on the centreline. Share the two end cuts even
+  // where the walk narrows and the stones fan around the lift hall.
+  gallery([a, b], [c, d], shadows) {
+    const distance = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+    const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
+    const length = distance(mix(a, b, 0.5), mix(c, d, 0.5));
+    const width = (distance(a, b) + distance(c, d)) / 2;
+    const point = (s, t) => mix(mix(a, c, s / length), mix(b, d, s / length), t);
+    const slab = (s, e, l, r, color, tone, bevel = 0.016) =>
+      this.stone([point(s, l), point(s, r), point(e, r), point(e, l)], color, tone, bevel);
+    const bays = Math.max(1, Math.round(length / 5.9)), pitch = length / bays;
+    const half = 0.19, edge = 0.11;
+    for (let j = 0; j < bays; j++) {
+      const start = j * pitch, end = (j + 1) * pitch;
+      const from = j ? start + half : start;
+      const to = j + 1 < bays ? end - half : end;
+
+      // Carry the slate edge and limestone fillet through each key.
+      const cuts = Math.max(1, Math.round(pitch / 0.72));
+      for (let k = 0; k < cuts; k++) {
+        const s = start + k * pitch / cuts, e = start + (k + 1) * pitch / cuts;
+        for (const side of [0, 1]) {
+          const t = inset => side ? 1 - inset : inset;
+          const strip = (l, r, color, tone) =>
+            slab(s, e, Math.min(t(l), t(r)), Math.max(t(l), t(r)), color, tone, 0.009);
+          strip(0, 0.077, slate, 1.08 + 0.09 * Math.sin(j + k));
+          strip(0.077, edge, pale, 0.84);
+        }
+      }
+      if (j) {
+        const pairs = Math.round(width * (1 - 2 * edge) / 0.24);
+        this.basket((i, k) => point(start - 0.12 + k * 0.24, edge + (1 - 2 * edge) * i / pairs), pairs, 1);
+        slab(start - half, start - 0.12, edge, 1 - edge, pale, 0.87, 0.009);
+        slab(start + 0.12, start + half, edge, 1 - edge, pale, 0.87, 0.009);
+        contact(shadows, point(start - half, edge), point(start - half, 1 - edge), 0.012, 0.12);
+      }
+      // Half bond on the straight stretches. On the bend the radial
+      // cuts run right across, leaving a full stone at the short radius.
+      const rows = Math.max(1, Math.round((to - from) / 1.29));
+      for (const side of [0, 1]) {
+        const l = side ? 0.5 : edge, r = side ? 1 - edge : 0.5;
+        const step = (to - from) / rows;
+        for (let k = side && rows > 1 ? -0.5 : 0; k < rows; k++) {
+          slab(from + Math.max(0, k) * step, from + Math.min(k + 1, rows) * step, l, r,
+            coping, 1 + 0.067 * Math.sin(j * 4.1 + k * 2.3 + side));
+        }
+      }
     }
+    contact(shadows, a, c, 0.024, 0.18);
+    contact(shadows, b, d, 0.024, 0.22);
   }
 
   // The lantern footing sits on a dark socket surrounded by eight
