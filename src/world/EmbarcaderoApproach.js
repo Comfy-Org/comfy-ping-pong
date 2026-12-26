@@ -72,12 +72,25 @@ function hotelPaving(concrete){
   pen.fillStyle='#000';
   pen.fillRect(0,0,1024,512);
   pen.setTransform(14,0,0,-14,14*300,512-14*166);
-  const shade=pen.createLinearGradient(-250,-151,-250.15,-146.3);
+  // Project the four window stacks across the terrace. Keep the shade
+  // parallel to the brick wall so it fades before the clear curb walk.
+  pen.save();
+  pen.translate(-237.2,-146.13);
+  pen.rotate(.028);
+  const shade=pen.createLinearGradient(0,-6,0,0);
   shade.addColorStop(0,'#000');
   shade.addColorStop(.65,'#737373');
   shade.addColorStop(1,'#ccc');
   pen.fillStyle=shade;
-  pen.fillRect(-271.4,-152,36,7);
+  pen.fillRect(-34.2,-6,34.2,6.3);
+  for(const mid of [-3.82,-11.45,-20,-29.44]){
+    const shadow=pen.createLinearGradient(0,-3.5,0,0);
+    shadow.addColorStop(0,'rgba(255,255,255,0)');
+    shadow.addColorStop(1,'rgba(255,255,255,.68)');
+    pen.fillStyle=shadow;
+    pen.fillRect(mid-2.8,-3.5,5.6,3.5);
+  }
+  pen.restore();
   for(const [x,z] of hotelTrees){
     const canopy=pen.createRadialGradient(x,z,0,x,z,3.8);
     canopy.addColorStop(0,'#eee');
@@ -100,11 +113,26 @@ function hotelFrontage(batch,ground,landward,{asphalt,concrete,white,stone,gutte
   const inner=x=>landward(x)+5.4;
   // Cubic returns tangent to the existing long curb and the end walks.
   // Preserve the crossing and platform endpoints and the surveyed bend.
-  const frontage=[-236,-252.2,-269.4,-285.4,-289.9].map(x=>[x,inner(x)]);
+  const knots=[-236,-252.2,-269.4,-285.4,-289.9].map(x=>[x,inner(x)]);
   const bend=(a,b,c,d)=>Array.from({length:11},(_,j)=>{
     const t=j/11,u=1-t;
     return a.map((v,i)=>v*u**3+3*b[i]*u*u*t+3*c[i]*u*t*t+d[i]*t**3);
   });
+  // Round off the chords either side of the hotel without shifting the
+  // mapped corners. The edge line follows the carriageway through the
+  // bend, ending at the tangencies rather than curling up the returns.
+  const frontage=[knots[0]];
+  for(let i=1;i<knots.length-1;i++){
+    const a=knots[i-1],b=knots[i],c=knots[i+1];
+    const toward=p=>b.map((v,j)=>v+(p[j]-v)*Math.min(.4,3.6/Math.abs(p[0]-b[0])));
+    const from=toward(a),to=toward(c);
+    for(let j=0;j<=6;j++){
+      const t=j/6,u=1-t;
+      frontage.push(b.map((v,k)=>from[k]*u*u+2*v*u*t+to[k]*t*t));
+    }
+  }
+  frontage.push(knots.at(-1));
+  batch.strip(white,offsetPath(frontage,2.27),.11,-.059);
   // Use the full landing width of markedCrossing, leaving its inclined
   // surface exposed between the two returns. Positive d faces Steuart.
   const crossing=missionCrosswalks.find(([start])=>start===missionHotelWalk.at(-1));
@@ -145,8 +173,6 @@ function hotelFrontage(batch,ground,landward,{asphalt,concrete,white,stone,gutte
     const [x,z]=lip[i-1],[u,v]=lip[i];
     // Back the variable-width returns below the normal road surface.
     ground.floor(asphalt,[[x,z],[u,v],[u,landward(u)],[x,landward(x)]],-.084);
-    if(x<=-236 && u>=-292.6)
-      batch.strip(white,[[x,z-2.27],[u,v-2.27]],.11,-.059);
   }
   // Cover the gap between Mission's perpendicular road end and the
   // oblique Embarcadero strip, beneath the ramp and zebra crossing.
