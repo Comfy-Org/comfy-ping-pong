@@ -494,6 +494,19 @@ export function hotelTerrace(walks, flags, shrubs, shadows, street) {
       shadows.disc(x, street, z, 0.42, 0.56, 0.54);
     }
   }
+  // The terrace planting sits on the two solid plinths between the
+  // stair flights. Keep the centre of the bowed gallery open.
+  const { ring } = building(407402442);
+  for (const end of [9, 11]) {
+    const f = edgeFrame(ring[10], ring[end]);
+    const turn = Math.atan2(ring[10][1] - ring[end][1], ring[end][0] - ring[10][0]);
+    for (let i = 0; i < 5; i++) {
+      const [x, z] = f.point(1.64 + i * 0.77, end === 9 ? 0.96 : -0.96);
+      const rise = 0.46 + 0.18 * Math.sin(i * 0.87);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.79, rise, 0.61),
+        x, street + 3.14 + rise * 0.48, z, turn);
+    }
+  }
   return new Flat().shape(outline);
 }
 
@@ -546,14 +559,18 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
   const south = round([[-66.82, -148.48], [-47.66, -152.21, 2.65],
     [...point(-1.75, 8.44), 2.9], [...point(length + 0.25, 8.44), 3.4],
     [18.28, -168.74, 2.6], [30.12, -171.7]]);
-  // Bring the lawn edges around the back of each parking rank.
-  // The inset by each ballroom door is a level path to the aisle.
-  // Give the first and last cars a full bay beyond the bend.
-  const west = round([[-66.85, -223.8], [-69.2, -217, 2.4], [-71.1, -204, 2.42],
-    [-71.02, -180.15, 2.4], [-75.48, -160.32, 3.4],
+  // Return to the running lane just beyond the last planted island.
+  // Follow its edge to the bend, with the parking apron on the far
+  // side of the return. No diagonal join through the driving surface.
+  const westReturn = round([[-75.76, -210.68], [-75.7, -160.32, 3.4],
     [-73.6, -148.24, 2.3], [-70.91, -148.16]]);
+  const west = [...round([[-66.85, -223.8], [-69.42, -213.15, 1.64], [-75.78, -212.84, 1.82],
+    westReturn[0]]).slice(0, -1), ...westReturn];
   const east = round([[33.63, -172.64], [39.52, -174.13, 3.8], [40.71, -183.5, 2.2],
     [33.08, -200.55, 3.2], [9, -226, 2.38], [4.22, -236.32]]);
+  asphalt.shape([...westReturn, ...loop.slice(11, 17).reverse(), [-79.34, -210.7]]);
+  // End at the tangent before the light island on the diagonal rank.
+  asphalt.shape([...east.filter(([, z]) => z >= -203), ...loop.slice(27, 33).reverse()]);
   for (const run of [south, east, west]) {
     const stations = run.map(([x, z], i) => {
       const [u, v] = run[Math.max(0, i - 1)], [r, s] = run[Math.min(run.length - 1, i + 1)];
@@ -578,9 +595,17 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
   walks.ribbon([left[3], [-34, -225], right[3]], 3.2, false);
   for (const [a, b] of [[[-67.4, -131.5], left[0]], [[38, -157], right[0]]]) {
     const { length: span, point: at } = edgeFrame(a, b);
-    gardenWalk(avenues, [a, b], 2.18, 4.4, 0.5);
+    // Flare the flush crossing between the two lawn returns.
+    const near = 4.48, far = span - 0.35;
+    const outline = side => [at(near, side * 1.09), at(near + 0.81, side * 1.53),
+      at(far - 1.36, side * 1.53), at(far, side * 1.79), at(span + 0.76, side * 1.09)];
+    walks.ribbon([a, at(near, 0)], 2.18, false);
+    walks.shape([...outline(1), ...outline(-1).reverse()]);
+    avenues.landings.push({ width: 2.18, length: near - 1.22, at: (t, d) => at(t + 1.22, d) });
+    avenues.landings.push({ width: 2.92, length: far - near - 0.8, files: 3,
+      at: (t, d) => at(t + near + 0.8, d) });
     for (const side of [-1, 1]) {
-      white.ribbon([at(4.4, side * 1.26), at(span - 1, side * 1.26)], 0.15, false);
+      white.ribbon([at(near + 0.9, side * 1.79), at(far - 1.28, side * 1.79)], 0.15, false);
     }
   }
   // Pave both shoulders up to the plinth and terminate the joints
@@ -591,6 +616,19 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
   const westHead = [-58.08, -224.92], eastHead = [-9.66, -238.1];
   gardenWalk(avenues, [[-67.68, -225.24], westHead], 2.48, 0, 1.12);
   gardenWalk(avenues, [[4.2, -237.66], eastHead], 2.48, 0, 0.96);
+  // Carry the two entrance courts around the shoulders of the ballroom.
+  // Set the door landings square to their own facades, leaving the
+  // straight run between the stalls and the glazing free of steps.
+  for (const [i, fraction, depth] of [[8, 0.34, 5.36], [11, 0.66, 5.26]]) {
+    const f = edgeFrame(hotel[i], hotel[i + 1]);
+    const at = (u, v) => f.point(f.length * fraction + u, v);
+    walks.shape([at(-3.92, 0), at(3.92, 0), at(3.92, depth), at(-3.92, depth)]);
+    avenues.landings.push({ length: depth, width: 7.84, files: 5, at: (t, d) => at(-d, t) });
+  }
+  for (const i of [7, 12]) {
+    const f = edgeFrame(hotel[i], hotel[i + 1]);
+    gardenWalk(avenues, [f.point(0, 1.52), f.point(f.length, 1.52)], 2.74);
+  }
   turf.shape([...south, ...east, [-10.2, -236.76], [-19, -234.3], [-34.6, -222.94], [-49.3, -226.66], [-58.08, -223.68], ...west]);
 
   arrivalLoop(roads.find(r => r.id === hotelLoop), loop, avenues, kerbs, asphalt, mass);
