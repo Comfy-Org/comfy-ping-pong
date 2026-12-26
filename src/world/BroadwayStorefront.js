@@ -4,7 +4,10 @@ import { turned } from './WaterfrontFixtures.js';
 // Broadway end of the former Waterfront restaurant. The three bays,
 // dark fabric hood and paired high sashes follow Michael Rivera's street
 // photograph. Door setbacks and vertical dimensions are estimates.
-const shafts=[-15.99,-5.44,5.44,15.99];
+// Faces measured as fractions of the street elevation. Keep the outer
+// arrises and the clear pavement line fixed at the surveyed corners.
+const shafts=[[-16.45,-14.92],[-6.13,-4.51],[4.51,6.13],[14.92,16.45]];
+const hoodHalf=4.42,coursePitch=(9.34-.054)/14;
 
 // The sun shadow map stops short of Broadway. Project the cornice,
 // awning and pilaster shade onto the street elevation in local metres.
@@ -20,23 +23,36 @@ function streetPlaster(w,solid){
     grad.addColorStop(0,from);grad.addColorStop(1,to);
     ctx.fillStyle=grad;
   };
-  fade(0,9.4,0,7.86,'#2b2b3cba','#28263500');
-  ctx.fillRect(-17,7.86,34,2.14);
-  fade(0,0,0,.63,'#28263277','#28263200');
-  ctx.fillRect(-17,0,34,.63);
-  for(const x of shafts){
-    fade(x-.45,0,x-.92,0,'#39344566','#39344500');
-    ctx.fillRect(x-.92,0,.47,9.34);
+  fade(0,9.36,0,7.35,'#181724dc','#28263500');
+  ctx.fillRect(-17,7.35,34,2.65);
+  fade(0,0,0,.84,'#28263288','#28263200');
+  ctx.fillRect(-17,0,34,.84);
+  for(const [l,r] of shafts){
+    // Carry the course shadows down to the foot of the shafts. The
+    // narrow joint geometry alone disappears across the tracks.
+    for(let i=1;i<14;i++){
+      const y=.054+i*coursePitch;
+      fade(0,y,0,y-.088,'#252432da','#25243200');
+      ctx.fillRect(l,y-.088,r-l,.088);
+    }
+    fade(l,0,l-.5,0,'#3028378a','#30283700');
+    ctx.fillRect(l-.5,0,.5,9.34);
+    fade(r,0,r+.18,0,'#30283755','#30283700');
+    ctx.fillRect(r,0,.18,9.34);
   }
-  // The fabric projects over the whole middle bay. Its left edge
-  // casts a diagonal across the adjacent coursed pier.
-  ctx.fillStyle='#25233356';
+  // Short bands below the upper window heads and a longer cast
+  // across the stepped centre bay from the projecting awning.
+  for(const x of [-14.92,6.13]){
+    fade(0,8.43,0,7.6,'#171729b0','#18152b00');
+    ctx.fillRect(x,7.6,8.79,.83);
+  }
+  ctx.fillStyle='#24203580';
   ctx.beginPath();
-  ctx.moveTo(-4.88,8.64);ctx.lineTo(4.88,8.64);
-  ctx.lineTo(4.19,3.31);ctx.lineTo(-5.95,3.31);
+  ctx.moveTo(-hoodHalf,8.68);ctx.lineTo(hoodHalf,8.68);
+  ctx.lineTo(3.38,3.12);ctx.lineTo(-6.06,3.12);
   ctx.fill();
-  fade(0,5.25,0,2.65,'#231f2ec0','#231f2e00');
-  ctx.fillRect(-4.98,2.65,9.96,2.6);
+  fade(0,5.25,0,.18,'#231f2ec0','#231f2e19');
+  ctx.fillRect(-4.51,.18,9.02,5.07);
   const image=ctx.getImageData(0,0,canvas.width,canvas.height);
   let seed=32016321;
   for(let i=0;i<image.data.length;i+=4){
@@ -52,7 +68,7 @@ function streetPlaster(w,solid){
   map.anisotropy=4;
   const mat=solid('#ffffff',.92);
   mat.map=mat.emissiveMap=map;
-  mat.emissive.set('#898c96');
+  mat.emissive.set('#777982');
   mat.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
   return mat;
 }
@@ -62,80 +78,97 @@ export function broadwayStorefront(batch,f,solid,glass,{sash,cloth,stone,iron}){
   const shade=solid('#5b5652'),trim=solid('#d0c7ba'),steel=solid('#24232a',.44);
   const sill=solid('#928b82');
   f.box(plaster,-15.86,15.86,.05,9.33,-12.5,-1.24);
-  for(const x of shafts){
-    // Return the coursing around the exposed corners. The darker
-    // mortar backing stops short of the corner face.
-    const back=Math.abs(x)>15?-.49:-.46;
-    f.box(shade,x-.45,x+.45,.054,9.34,back-.02,back+.004);
-    for(let i=0;i<11;i++){
-      const y=.054+i*.844;
-      f.box(plaster,x-.46,x+.46,y,y+.806,back,.107);
-      f.box(trim,x-.46,x+.46,y+.806,y+.821,back,.091);
+  // Broad rusticated piers. Return the joints into the deep entry,
+  // keeping the backing behind the exposed face at every course.
+  for(const [l,r] of shafts){
+    const outer=Math.abs(l)>14;
+    const back=outer?-.49:-.78;
+    f.box(shade,l,r,.054,9.34,back,.025);
+    for(let i=0;i<14;i++){
+      const y=.054+i*coursePitch;
+      f.box(plaster,l,r,y,y+coursePitch-.046,.024,.107);
+      batch.quad(trim,f.point(l,y+coursePitch-.046,.107),f.point(r,y+coursePitch-.046,.107),
+        f.point(r,y+coursePitch-.029,.025),f.point(l,y+coursePitch-.029,.025));
     }
   }
   for(const side of [-1,1]){
-    // The sashes share a recessed band. The pier between each pair
-    // extends into the shadow of the projecting steel heads.
+    // Three lights across each high opening. The projecting black
+    // heads share a level with the top of the fabric in the street view.
     const range=(a,b)=>side<0?[-b,-a]:[a,b];
-    f.box(plaster,...range(5.9,15.53),4.97,6.26,-1.25,-.085);
-    f.box(shade,...range(5.9,15.53),4.904,4.97,-1.25,-.14);
-    f.box(plaster,...range(5.9,15.53),8.34,9.33,-1.25,-.085);
-    for(const [a,b] of [[5.9,6.05],[10.44,10.88],[15.28,15.53]])
-      f.box(plaster,...range(a,b),6.26,8.34,-1.25,-.085);
-    for(const [l,r] of [[6.05,10.44],[10.88,15.28]]){
+    const span=range(6.13,14.92);
+    f.box(plaster,...span,5.035,6.31,-1.25,-.085);
+    f.box(shade,...span,4.985,5.035,-1.25,-.14);
+    f.box(plaster,...span,8.39,9.33,-1.25,-.085);
+    f.box(plaster,...range(10.31,10.74),6.31,8.39,-1.25,-.085);
+    for(const [l,r] of [[6.13,10.31],[10.74,14.92]]){
       const [a,b]=range(l,r);
-      f.box(shade,a,b,6.26,8.34,-1.25,-.515);
-      glass.addPanel(f,[a,b],[6.26,8.34],{columns:[0,4],rows:[0,1],depth:-.466,filter:[.49,.55,.78]});
-      for(let j=0;j<=4;j++){
-        const x=a+(b-a)*j/4;
-        f.box(steel,x-.032,x+.032,6.26,8.34,-.49,-.36);
+      f.box(shade,a,b,6.31,8.39,-1.25,-.56);
+      glass.addPanel(f,[a,b],[6.31,8.39],{columns:[0,3],rows:[0,1],depth:-.51,filter:[.32,.38,.64]});
+      for(let j=0;j<=3;j++){
+        const x=a+(b-a)*j/3;
+        f.box(steel,x-.035,x+.035,6.31,8.39,-.53,-.42);
       }
-      for(const y of [6.26,7.21,8.26])f.box(steel,a,b,y,y+.066,-.49,-.35);
-      f.box(sill,a,b,6.21,6.27,-.53,-.05);
-      f.box(sash,a-.055,b+.055,8.30,8.49,-.53,.41);
-      f.box(steel,a-.055,b+.055,8.19,8.32,.32,.41);
+      for(const y of [6.31,7.17,8.29])f.box(steel,a,b,y,y+.065,-.53,-.41);
+      f.box(sill,a,b,6.24,6.32,-.57,-.04);
+      f.box(sash,a,b,8.35,8.48,-.54,.49);
+      f.box(steel,a,b,8.15,8.36,.39,.49);
     }
   }
-  // Deeper central doors sit behind the canopy. Keep the face of all
-  // six closed openings behind the existing sidewalk boundary.
-  for(const [a,b,doors,depth] of [
-    [-15.53,-5.9,[-13.26,-9.45],-.49],[-4.98,4.98,[-2.26,1.65],-1.05],[5.9,15.53,[8.28,12.55],-.49]
+
+  // In the Rivera view the outside pairs read as dark panelled
+  // leaves, with light through the centre pair under the hood.
+  const panel=solid('#21212a',.65);
+  for(const [a,b,doors] of [
+    [-14.92,-6.13,[-12.72,-9.18]],[-4.51,4.51,[-1.98,1.98]],[6.13,14.92,[8.42,12.42]]
   ]){
     const middle=a<0 && b>0;
-    const face=middle?-.42:-.09;
+    const face=middle?-.74:-.09, depth=middle?-1.15:-.52;
     let left=a;
     for(const x of doors){
-      f.box(plaster,left,x-.94,.054,4.91,-1.25,face);
-      f.box(plaster,x-.94,x+.94,4.72,4.91,-1.25,face);
-      f.box(shade,x-.94,x+.94,.054,4.72,-1.25,depth-.06);
+      f.box(plaster,left,x-.92,.054,4.985,-1.25,face);
+      f.box(plaster,x-.92,x+.92,4.76,4.985,-1.25,face);
+      f.box(shade,x-.92,x+.92,.054,4.76,-1.25,depth-.06);
       const surround=middle?sill:trim;
       for(const s of [-1,1]){
-        const edge=x+s*.995;
-        f.box(surround,edge-.072,edge+.072,.054,4.85,face-.03,face+.089);
-        f.box(steel,edge-.09,edge+.09,.054,4.72,depth-.06,depth+.067);
+        const edge=x+s*.98;
+        f.box(surround,edge-.07,edge+.07,.054,4.89,face-.03,face+.092);
+        f.box(steel,edge-.11,edge+.11,.054,4.76,depth-.06,depth+.067);
       }
-      f.box(surround,x-1.067,x+1.067,4.72,4.85,face-.03,face+.089);
-      f.box(sill,x-.94,x+.94,.054,.087,depth-.05,face+.055);
-      glass.addPanel(f,[x-.91,x+.91],[.16,4.72],{columns:[0,2],rows:[0,2],depth,
-        filter:middle?[.07,.065,.08]:[.15,.14,.175]});
-      f.box(steel,x-.035,x+.035,.12,4.72,depth-.04,depth+.06);
-      for(const y of [.088,2.39,4.62])f.box(steel,x-.94,x+.94,y,y+.09,depth-.04,depth+.07);
-      left=x+.94;
+      f.box(surround,x-1.05,x+1.05,4.76,4.89,face-.03,face+.092);
+      f.box(sill,x-.92,x+.92,.054,.087,depth-.05,face+.055);
+      if(middle){
+        glass.addPanel(f,[x-.91,x+.91],[.10,4.76],{columns:[0,2],rows:[0,2],depth,filter:[.11,.10,.12]});
+        f.box(steel,x-.036,x+.036,.10,4.76,depth-.04,depth+.06);
+        for(const y of [.087,2.39,4.65])f.box(steel,x-.92,x+.92,y,y+.106,depth-.04,depth+.07);
+      }else{
+        f.box(steel,x-.92,x+.92,.087,4.76,depth-.07,depth);
+        for(const dx of [-.43,.43]){
+          const at=x+dx;
+          for(const [lo,hi] of [[.25,1.42],[1.59,2.15],[2.37,4.55]]){
+            f.box(sash,at-.36,at+.36,lo,hi,depth,depth+.037);
+            f.box(panel,at-.307,at+.307,lo+.055,hi-.055,depth+.037,depth+.064);
+          }
+        }
+        f.box(sash,x-.034,x+.034,.09,4.76,depth,depth+.073);
+      }
+      left=x+.92;
     }
-    f.box(plaster,left,b,.054,4.91,-1.25,face);
+    f.box(plaster,left,b,.054,4.985,-1.25,face);
   }
-  f.box(plaster,-4.98,4.98,4.91,9.33,-1.25,-.13);
-  for(const x of [-4.85,4.85])f.box(plaster,x-.13,x+.13,.054,4.91,-.45,-.13);
-  const corner=(s,top)=>f.point(s*4.77,top?8.63:5.32,top?-.08:1.89);
+  f.box(plaster,-4.51,4.51,4.985,9.33,-1.25,-.13);
+  // Recess the head, shade the underside and turn the valance down
+  // across the street face. Clear height and throw are estimates.
+  const corner=(s,top)=>f.point(s*hoodHalf,top?8.68:5.23,top?-.08:2.34);
   batch.quad(cloth,corner(-1,false),corner(1,false),corner(1,true),corner(-1,true));
   for(const s of [-1,1]){
-    batch.triangle(cloth,f.point(s*4.77,5.32,-.1),corner(s,false),corner(s,true));
-    const x=s*4.12;
-    f.box(iron,x-.15,x+.15,3.18,3.66,-.45,.09);
-    f.box(stone,x-.11,x+.11,3.26,3.55,.08,.11);
+    batch.triangle(cloth,f.point(s*hoodHalf,5.23,-.1),corner(s,false),corner(s,true));
+    const x=s*3.96;
+    f.box(iron,x-.15,x+.15,3.18,3.66,-.76,-.32);
+    f.box(stone,x-.11,x+.11,3.26,3.55,-.33,-.30);
   }
-  f.box(cloth,-4.77,4.77,4.96,5.32,1.81,1.89);
-  f.box(steel,-4.77,4.77,5.25,5.32,-.17,1.82);
+  f.box(steel,-hoodHalf,hoodHalf,8.43,8.7,-.16,.015);
+  f.box(cloth,-hoodHalf,hoodHalf,4.77,5.23,2.26,2.34);
+  f.box(steel,-hoodHalf,hoodHalf,5.16,5.23,-.17,2.26);
 }
 
 // Keep the rooftop plant behind the coping on both long elevations.

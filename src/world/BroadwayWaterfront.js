@@ -43,6 +43,10 @@ const promenadeWalk=[[-260.8,curb(-260.8)],[-374,curb(-374)],[-374,16.82],[-364.
   [-262.69,14.65],[-260.8,14.65]];
 const southCross=[[-330.75,-1.22],[-330.72,-7.51],[-330.83,-14.54],[-330.97,-21.97],[-330.99,-24.2],[-331.1,-28.28],[-331.2,-35.4],[-331.34,-44.56]];
 const northCross=[[-357.96,-.74],[-358.08,-5.93],[-358.15,-9.09],[-358.37,-17.86],[-358.48,-23.66],[-358.72,-34.66],[-358.7,-40.64],[-358.73,-42.88]];
+// Landing centres and inland curb lines shared by the ramps and
+// their paint. The north return has only a short flare beside Broadway.
+const northPads={east:-358.04,west:-359.29,limit:-40.75};
+const southPads={east:-330.75,west:-331.34,limit:-42.7};
 const westWalk=[[-373,-42.5],[-358.73,-42.88],[-346.11,-44.87],[-336.7,-45.89],[-331.34,-44.56],[-313,-44.83]];
 const platforms=[
   [[-364.48,-17.69],[-364.49,-16.47],[-387.29,-16.04],[-387.41,-19.51],[-364.5,-19.93]],
@@ -464,9 +468,9 @@ function sidewalk(batch,ground,wall,solid,concrete,frontage){
     }
     let previous=a;
     for(const u of cuts){
-      const l=u-1.5,r=u+1.5;
+      const l=u-1.5,r=u+1.5,end=Math.min(b,r+1);
       raised(previous,l-1);
-      outline.push(point(l-1),point(l,1.8),point(r,1.8),point(r+1));
+      outline.push(point(l-1),point(l,1.8),point(r,1.8),point(end));
       const slope=(x,z)=>{
         const [s,t]=pierCoordinates(x,z);
         return THREE.MathUtils.lerp(-.076,level,sign*(t-grade(s))/1.8);
@@ -481,29 +485,30 @@ function sidewalk(batch,ground,wall,solid,concrete,frontage){
       };
       const low=-.076;
       for(const [from,to,h,mat] of [[0,.15,low,joint],[.15,.56,low,gutter],[.56,.59,-.09,joint]]){
-        ground.quad(mat,toe(l-1,from,low),toe(r+1,from,low),toe(r+1,to,h),toe(l-1,to,h));
+        ground.quad(mat,toe(l-1,from,low),toe(end,from,low),toe(end,to,h),toe(l-1,to,h));
       }
       warningPanel(batch,band(.14,.71),slope);
-      for(const [edge,dir] of [[l,-1],[r,1]]){
+      for(const [edge,dir] of [[l,-1],[r,end-r]]){
         const wing=[point(edge),point(edge,1.8),point(edge+dir)].map(xy);
         ground.floor(lip,wing,(x,z)=>{
           const [s]=pierCoordinates(x,z);
-          return slope(x,z)+(level+.076)*dir*(s-edge);
+          return slope(x,z)+(level+.076)*(s-edge)/dir;
         });
         const [x,z]=wing[0],[ex,ez]=wing[2];
         batch.triangle(lip,[x,low,z],[ex,level,ez],[ex,low,ez]);
       }
-      previous=r+1;
+      previous=end;
     }
-    raised(previous,b);
+    if(previous<b)raised(previous,b);
     if (!back) return; // Pier 7 already supplies the walking surface.
-    outline.push(point(b),...back);
+    if(previous<b)outline.push(point(b));
+    outline.push(...back);
     ground.floor(sign===1?frontage:concrete,outline.map(xy),level);
   }
-  run(-374,-263,curb,[-358.04,-330.75],
+  run(-374,-263,curb,[northPads.east,southPads.east],
     [...shore,[-374,16.84]],.054,1);
-  run(-374,-357.25,()=>-40.75,[-359.8],[[-357.25,-49],[-374,-49]],.045,-1);
-  run(-337,-312,()=>-42.7,[-331.34],[[-312,-49],[-337,-49]],.045,-1);
+  run(-374,-357.25,()=>northPads.limit,[northPads.west],[[-357.25,-49],[-374,-49]],.045,-1);
+  run(-337,-312,()=>southPads.limit,[southPads.west],[[-312,-49],[-337,-49]],.045,-1);
 
   // Carry the rolled curb and concrete pan through the full pier mouth.
   // Match the apron endpoints between the Broadway and Pier 5 curb lines.
@@ -903,23 +908,40 @@ function westFrontage(batch,wall,solid,concrete,roads){
   fill(concrete,rect(-295,-235,-56,-49),rise);
   // Roll the Broadway returns down into the diagonal crossing. Keep
   // both throats at full width and taper the pan outside each ramp.
-  for(const [u,dir,center,end] of [[-357.25,1,5.92,8.25],[-337,-1,3.11,6.30]]){
+  for(const [u,dir,center,pad] of [[-357.25,1,5.92,northPads],[-337,-1,3.11,southPads]]){
+    const end=49+pad.limit;
     const w=wall(xy([u,-49]),xy([u,-41]));
     for(const [a,b,ramp] of [[0,center-1.45,1],[center+1.45,end,-1]]){
-      const point=(s,d,y)=>{
-        const t=Math.min(1,(ramp>0?b-s:s-a)/.65);
-        return w.point(s,-.085+t*(y+.085),dir*d*t);
-      };
-      const section=[[-.19,.052],[0,.052],[.055,.018],[.09,-.074],[.42,-.074]];
+      const section=[[0,.045],[.055,.018],[.09,-.074],[.42,-.074],[.45,-.09]];
       const joint=ramp>0?b-.65:a+.65;
+      const base=ramp>0?a:b, toe=ramp>0?b:a;
+      // The diagonal ramp begins at full sidewalk elevation. Keep the
+      // arris there and taper only the gutter out along the ramp edge.
+      const face=(s,k)=>w.point(s,section[k][1],dir*section[k][0]);
       for(let j=1;j<section.length;j++){
-        const face=(s,k)=>point(s,...section[k]);
-        const mat=j===1||j===4?concrete:border;
-        const base=ramp>0?a:b;
+        const mat=j===3?concrete:border;
         batch.quad(mat,face(base,j-1),face(base,j),face(joint,j),face(joint,j-1));
-        batch.triangle(mat,face(joint,j-1),face(joint,j),point(ramp>0?b:a,0,0));
+        batch.triangle(mat,face(joint,j-1),face(joint,j),face(toe,0));
       }
       w.panel(border,a,b,-.09,.045,0);
+      if(ramp>0)continue;
+      // Turn the pan through a quarter circle from the Broadway lip
+      // to the Embarcadero. At the north flare it meets a dropped curb.
+      const dropped=pad===northPads;
+      const target=dropped?[[0,.045],[0,-.076],[.15,-.076],[.56,-.076],[.59,-.09]]
+        :[[0,.045],[.086,.029],[.15,-.076],[.56,-.076],[.59,-.09]];
+      let prev=section.map((_,i)=>face(end,i));
+      for(let j=1;j<=6;j++){
+        const t=j/6,angle=t*Math.PI/2;
+        const next=section.map(([d,y],i)=>{
+          const [radius,height]=target[i];
+          return w.point(end+radius*Math.sin(angle),THREE.MathUtils.lerp(y,height,t),dir*d*Math.cos(angle));
+        });
+        batch.triangle(border,prev[0],prev[1],next[1]);
+        for(let i=2;i<next.length;i++)
+          batch.quad(i===3?concrete:border,prev[i-1],prev[i],next[i],next[i-1]);
+        prev=next;
+      }
     }
   }
   for(const u of [-346.35,-346.08])
@@ -1201,6 +1223,18 @@ function broadwayAsphalt(roads){
   }
   shade.addColorStop(1,'#000');
   ctx.fillStyle=shade;ctx.fillRect(-389,-56,length,56);
+  // Carry the lighter aggregate through the intersection. Tie the
+  // wheel bands to the promenade's skew and shade the curbside strip.
+  ctx.save();
+  ctx.transform(1,-.016,0,1,0,-.016*263-5.52);
+  const paving=ctx.createLinearGradient(0,0,0,-15);
+  for(const [d,tint] of [[0,'#14191b'],[.8,'#232428'],[2.4,'#38383c'],[3,'#5c5c5c'],
+    [4,'#3e3e42'],[4.9,'#595859'],[5.85,'#3d3e42'],[6.6,'#56565a'],
+    [7.5,'#414145'],[8.4,'#585759'],[9.3,'#414145'],[10.2,'#57565a'],
+    [11,'#434345'],[11.9,'#555459'],[12.8,'#404045'],[15,'#30303100']])
+    paving.addColorStop(d/15,tint);
+  ctx.fillStyle=paving;ctx.fillRect(-389,-15,length,15);
+  ctx.restore();
   const fade=ctx.createLinearGradient(-389,0,-235,0);
   fade.addColorStop(0,'#000');fade.addColorStop(.16,'#0000');
   fade.addColorStop(.93,'#0000');fade.addColorStop(1,'#403b34');
@@ -1275,17 +1309,27 @@ function crossing(batch,ground,wall,solid,concrete,roads,frontage){
       batch.quad(white,mark(u,-2.07),mark(u+.2,-2.07),mark(u+1.58,-.98),mark(u+1.38,-.98));
   }
   sidewalk(batch,ground,wall,solid,concrete,frontage);
-  for(const path of [southCross,northCross]){
-    const a=path[0],b=path.at(-1),w=wall(xy(a),xy(b));
-    // Stop paint at each curb so no crosswalk floats over the sidewalk.
-    const start=a[1]-curb(a[0])+.66;
-    const westCurb=path===northCross?-40.75:-42.7;
-    const end=a[1]-westCurb-.66;
-    const [near,far]=trackLimits(path[4][0]);
-    for(let j=start;j+.48<=end;j+=1.14){
-      const t=a[1]+(b[1]-a[1])*j/w.length;
-      if(t-.48>near || t<far)w.box(white,j,j+.48,-.083,-.072,-1.4,1.4);
+  // OSM 196831110/122 are ladder crossings. Fit each half separately
+  // between the dropped curb and its concrete rail panel. Leave the
+  // platform connectors clear and keep the markings flush with the road.
+  function ladder(a,b){
+    const w=wall(xy(a),xy(b));
+    const paint=(l,r,near,far)=>{
+      const p=(u,d)=>w.point(u,-.086,d);
+      batch.quad(white,p(l,near),p(r,near),p(r,far),p(l,far));
+    };
+    const count=Math.round(w.length/1.14),pitch=w.length/count;
+    for(let j=0;j<count;j++){
+      const x=(j+.5)*pitch;
+      paint(x-.24,x+.24,-1.32,1.32);
     }
+    for(const d of [-1.38,1.38])paint(0,w.length,d-.06,d+.06);
+  }
+  for(const [path,pads] of [[southCross,southPads],[northCross,northPads]]){
+    const u=path[4][0],[near,far]=trackLimits(u);
+    // Stop 15 cm short of the 1.7 m wide boarding ramps.
+    ladder([pads.east,curb(pads.east)-.66],[u,path===northCross ? northCross[3][1]+1 : near+.16]);
+    ladder([u,path===southCross ? southCross[5][1]-1.05 : far-.16],[pads.west,pads.limit+.72]);
   }
   // Stop bars on the two approaches, clear of the tram shoulders.
   for(const [u,v,w] of [[-361.4,-39.3,-28.1],[-328,-19.35,-7.6]])
