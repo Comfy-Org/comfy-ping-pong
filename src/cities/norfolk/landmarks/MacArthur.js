@@ -792,7 +792,7 @@ export function greenFront(batch, bricks, { ring, top }, decks, shadows) {
 
 // Cool glass block, with broad darker bands for the stair landings
 // behind the opening. Size the grid in metres on each elevation.
-function glassBlocks({ panel }, x, span, sill, head, out) {
+export function glassBlocks({ panel }, x, span, sill, head, out) {
   const cols = Math.round(span * 2 / 0.43), rows = Math.round((head - sill) / 0.44);
   const dx = span * 2 / cols, pitch = (head - sill) / rows;
   panel(x - span, x + span, sill, head, patina, out - 0.05);
@@ -1049,7 +1049,7 @@ function greenRamps(mass, f, length, top, aisle, depth) {
   }
 }
 
-const deckLevel = (i, top) => i ? 4.64 + (i - 1) * (top - 4.64) / 4 : 0;
+export const deckLevel = (i, top) => i ? 4.64 + (i - 1) * (top - 4.64) / 4 : 0;
 
 // Long opening shadows under the precast deck edges. Deep piers, pale
 // rails and a slotted balustrade keep the levels distinct in raking light.
@@ -1137,15 +1137,12 @@ function deckRun(mass, f, l, r, top, depth = 0, rampEnd = l, formwork = null, op
   band(l, r, top + 1.12, top + 1.35, 0.52, lintel, -0.32);
 }
 
-// Two long cuts along the north side, visible from the downtown aerial.
-// Extend the void in the core under the cross aisle so the slope runs
-// into the floor below, with a full slab and soffit over its low end.
-function rampCuts(mass, top) {
+// Both garages extend the void below the cross aisle so the slope
+// runs into the floor below, with a full slab over its low end.
+export function rampCuts(mass, top, low, runs) {
   const slab = [], core = [];
-  const low = top - (top - 4.64) / 4;
-  for (const [start, end] of [[23, 78], [98, 176]]) {
-    const run = end - start;
-    const f = face(mass, [start, 326.42], [end, 326.42]);
+  for (const f of runs) {
+    const run = f.length;
     const road = (l, r) => f.rect(l, r, 0, -8.9);
     slab.push(road(0, run).reverse());
     core.push(road(0, run + 7).reverse());
@@ -1186,7 +1183,9 @@ export function northGarage(mass, bricks, panes, { ring, top }, formwork) {
     west.point(0, -westDepth), west.point(bays, -westDepth), west.point(bays, -depth),
     north.point(depth, -entryDepth), north.point(14.7, -entryDepth), north.point(14.7, -depth),
     north.point(north.length, -depth)];
-  const cuts = rampCuts(mass, top);
+  const cuts = rampCuts(mass, top, deckLevel(4, top), [
+    face(mass, [23, 326.42], [78, 326.42]), face(mass, [98, 326.42], [176, 326.42]),
+  ]);
   mass.block(core, { holes: cuts.core, top: top - 0.38, tone: recess, edges: false });
   mass.block(ring, { holes: cuts.slab, base: top - 0.38, top, tone: cornice, roof: roofs[3], soffit: true });
   // Formed concrete fields between the cross aisles. Align the

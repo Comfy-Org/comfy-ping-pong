@@ -122,7 +122,38 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   pave([[30.06, 594.51], garage[1], [116, 565.57], [131.6, 561.83],
     [139.37, 558.67], path(1216906646)[1]]);
   pave([...path(1216906648), path(1216906649)[1], ...path(1216906650).slice(1)]);
-  drive(road(834863889));
+  // The roof follows the City Hall diagonal. Continue the same brick
+  // bond to the display cases and square off the walk under both lifts.
+  const south = plan.buildings.find(b => b.id === 407402143).ring;
+  const shopsFront = edgeFrame(south[26], south[27]);
+  const at = shopsFront.point;
+  clay.shape([at(0), at(shopsFront.length - 4.5), at(shopsFront.length - 2.1, 6.3), at(0, 6.3)]);
+  for (const i of [24, 18]) {
+    const wall = edgeFrame(south[i], south[i + 1]);
+    const x = wall.length / 2;
+    pave([wall.point(x), wall.point(x, i === 24 ? 4.15 : 3.8)], 4.26);
+  }
+  // Ease the west drive into City Hall. Stop the granite short of
+  // the through walk, leaving both ends of the apron flush.
+  const garageDrive = road(834863889);
+  const exit = edgeFrame(garageDrive.pts[2], garageDrive.pts[0]).point;
+  for (const side of [-1, 1]) {
+    const curve = Array.from({ length: 9 }, (_, i) => {
+      const angle = i * Math.PI / 16;
+      return exit(7.3 + 2.19 * Math.sin(angle), side * (4.09 - 2.19 * Math.cos(angle)));
+    });
+    const edge = [exit(4.36, side * 1.9), ...curve];
+    banks(mass, borders, edge, 0, [side]);
+    crossingBed.shape([exit(7.3, 0), ...curve, exit(10.35, side * 4.09), exit(10.35, 0)]);
+  }
+  crossingBed.shape([at(shopsFront.length - 3.86), at(shopsFront.length + 3.86),
+    exit(2.6, -1.9), exit(2.6, 1.9)]);
+  drive(garageDrive);
+  // Widen the mouths behind the two marked crossings. Keep their
+  // bars and warning panels on the original mapped sidewalk axes.
+  crossingBed.shape([[143.42, 552.32], [150.91, 548.47], [150.19, 553.28], [146.68, 554.58]]);
+  crossingBed.shape([[257.42, 525.9], [260.13, 529.42], [260.07, 533.99], [252.7, 535.08]]);
+  banks(mass, borders, [[257.24, 537.2], [259.27, 536.84], [260.88, 535.54], [261.51, 534.11]], 0, [-1]);
   grass.shape([[42, 592.81], [54.67, 588.63], [125.2, 564.6], [126.11, 568.92],
     [98.16, 578.99], [74.52, 585.92], [58.17, 589.6], [42.6, 595.14]]);
   grass.shape([[157, 553.1], [171.37, 548.99], [207.57, 544.36], [230, 542.36],

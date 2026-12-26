@@ -34,9 +34,7 @@ const blocks = new Map([
   // Arts block, theatre and the stepped federal building across the street.
   [408721994, [15.5, clay]], [408721990, [11.7, buff]],
   [408721992, [14.9, red]], [408721995, [12.2, buff]], [407402951, [null, ash, 25.5]],
-  // City Hall Avenue, from the large return and parking deck to the
-  // low memorial buildings, the two towers and the churchyard.
-  [407402143, [null, precast, 2.4]],
+  // City Hall Avenue, the low memorial buildings, towers and churchyard.
   [407402097, [8.9, ash]],
   [407402144, [null, clay, 28.8]], [407402202, [null, red, 21.8]],
   [407401875, [7.4, brown]],
@@ -164,12 +162,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
     case 407402951:
       step(wall(7).rect(1.2, 49, -1.2, -54.8), b.top, precast, 7);
       step(wall(7).rect(13.3, 38, -55, -99), 18.8, ash, 3);
-      break;
-    case 407402143: // Stair cores on the two ends of the open deck.
-      step(wall(0).rect(2, 15, -3, -17), b.top, brown);
-      step(wall(0).rect(119, 132, -12, -27), b.top, brown);
-      parkingRows(wall(0), eaves, 17, 38, [11, 22.5, 27.6, 39.1, 44.2, 55.7, 60.8, 72.3]);
-      parkingRows(wall(0), eaves, -92, 32, [41, 52.5, 57.6, 69.1, 74.2, 85.7, 90.8, 102.3]);
       break;
     case 407402097: hip(2, 0.3, 39.3, 0.2, 18.4, 12.6); break;
     case 407402144:

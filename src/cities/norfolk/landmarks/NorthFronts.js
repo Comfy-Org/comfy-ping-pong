@@ -303,9 +303,8 @@ export function northFronts(mass, glass, ring, id, top, base = 0, floors = 0) {
           }
         }
       }
-    } else if (id === 407402143 || id === 408624594) {
-      const large = id === 407402143;
-      deck(glass, f, top, large ? 5 : 4, large ? [10, 14, 26].includes(i) : i === 6);
+    } else if (id === 408624594) {
+      deck(glass, f, top, 4, i === 6);
     } else if (id === 408721995) {
       if (i === 3) theatre(mass, glass, f, top);
       else if (i === 2) {
