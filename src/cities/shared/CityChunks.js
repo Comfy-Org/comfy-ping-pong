@@ -1,7 +1,7 @@
 import { Box3, Frustum, Matrix4, Vector3 } from 'three';
 import { levelAt } from './DistanceLOD.js';
 import { staticInstances } from './StaticInstances.js';
-import { checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
+import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
 
 /**
  * One manifest per street, in world coordinates. The parent owns the meshes.
@@ -36,7 +36,8 @@ import { checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
  * the camera supplies Y. Loading and chunk visibility still use XZ.
  * cullRanges: true trims fixed Mesh and LineSegments batches in each tier.
  * rangeSize sets the number of triangles or segments per box (default 512).
- * Use smaller runs for sparse patches that share a draw across several blocks.
+ * A rangeSize(mesh) callback runs once per selected batch at installation.
+ * Return a positive integer or undefined for the default.
  * For mixed groups, cullRanges: mesh => ... selects fixed batches once at
  * installation. Selected meshes need static transforms, vertices and visibility.
  * Keep moving children within the chunk bounds.
@@ -58,7 +59,7 @@ export class CityChunks {
         (midAt !== Infinity && midAt > farAt)) {
       throw new Error(`Invalid city chunk: ${id}`);
     }
-    checkRangeSize(rangeSize);
+    if (typeof rangeSize !== 'function') checkRangeSize(rangeSize);
     if (instanceLOD) {
       instanceLOD = { hysteresis, ...instanceLOD };
       const { midAt, farAt, distantAt = farAt, returnHysteresis = 0 } = instanceLOD;
@@ -86,8 +87,9 @@ export class CityChunks {
   addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly, cullRanges, rangeSize } = {}) {
     if (group.parent) throw new Error(`City chunk already attached: ${id}`);
     this.parent.updateWorldMatrix(true, false);
-    // Filtered batches are selected once after attachment, including a lone mesh.
-    const range = cullRanges === true && staticRange(group, this.parent.matrixWorld, rangeSize);
+    // Leave callbacks to the normal installation path, including a lone mesh.
+    const range = cullRanges === true && typeof rangeSize !== 'function' &&
+      staticRange(group, this.parent.matrixWorld, rangeSize);
     const { min, max } = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
     const bounds = { minX: min.x, maxX: max.x, minY: min.y, maxY: max.y, minZ: min.z, maxZ: max.z };
     const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeSize, cameraOnly, build: () => ({ group }) });
@@ -95,7 +97,12 @@ export class CityChunks {
       group.geometry = range.geometry;
       chunk.ranges.set(group, range.update);
     }
-    this._install(chunk);
+    try {
+      this._install(chunk);
+    } catch (error) {
+      this.chunks.delete(id);
+      throw error;
+    }
   }
 
   get(id) {
@@ -130,17 +137,21 @@ export class CityChunks {
     const result = c.build(module);
     const { group, mid, far } = result;
     if (!group) throw new Error(`Missing group for city chunk: ${c.id}`);
-    for (const object of [group, mid, far]) {
+    const tiers = [group, mid, far];
+    const sizes = c.ranges && typeof c.rangeSize === 'function'
+      ? batchSizes(tiers, c.rangeFilter, c.rangeSize) : c.rangeSize;
+    for (const object of tiers) {
       if (!object) continue;
       object.visible = false;
       this.parent.add(object);
       c.instances?.set(object, staticInstances(object, c.instanceLOD, c.perPass));
       // addStatic already measured single batches to derive their chunk bounds.
-      if (c.ranges && !c.ranges.has(object)) c.ranges.set(object, installedRanges(object, c.rangeFilter, c.rangeSize));
+      if (c.ranges && !c.ranges.has(object)) c.ranges.set(object, installedRanges(object, c.rangeFilter, sizes));
     }
     c.result = result;
     // Builders can close over large, temporary geometry batches.
     c.build = c.load = c.request = c.rangeFilter = null;
+    if (typeof c.rangeSize === 'function') c.rangeSize = null;
     show(c); // use the latest camera state, even if the request took several frames
   }
 

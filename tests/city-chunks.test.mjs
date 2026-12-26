@@ -439,6 +439,53 @@ test('lazy range sizes count complete indexed segments in filtered batches', asy
   assert.deepEqual(other.geometry.drawRange, { start: 2, count: 6 });
 });
 
+test('mixed groups size fixed batches once and leave animated and instanced siblings alone', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
+  ], 3)).setIndex([0, 1, 2, 3, 4, 5, 3, 4, 5]);
+  const small = new Mesh(source), large = new Mesh(source), moving = new Mesh(source);
+  const ordinary = new Mesh(source), instances = new InstancedMesh(source, undefined, 1);
+  const sized = [], chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', new Group().add(small, large, moving, ordinary, instances), {
+    cullRanges: mesh => mesh !== moving,
+    rangeSize(mesh) {
+      sized.push(mesh);
+      if (mesh === small) return 1;
+      if (mesh === large) return 2;
+    },
+  });
+  const view = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  chunks.update(at(0), view);
+  assert.deepEqual(small.geometry.drawRange, { start: 0, count: 3 });
+  assert.deepEqual(large.geometry.drawRange, { start: 0, count: 6 });
+  chunks.update(at(10), view.translate(new Vector3(10, 0, 0)));
+  assert.equal(small.visible, false);
+  assert.equal(large.visible, true);
+  chunks.update(at(0));
+  assert.deepEqual(sized, [small, large, ordinary]);
+  for (const mesh of [moving, ordinary, instances]) assert.equal(mesh.geometry, source);
+  assert.equal(source.drawRange.count, Infinity);
+});
+
+test('a bad per-mesh size leaves all tiers detached and allows a corrected retry', async () => {
+  const parent = new Group(), source = new BoxGeometry();
+  const near = new Mesh(source), far = new Mesh(source);
+  let size = 0;
+  const chunks = new CityChunks(parent, [{
+    id: 'bad', bounds, cullRanges: true, rangeSize: mesh => mesh === near ? 1 : size,
+    load: async () => ({}), build: () => ({ group: near, far }),
+  }]);
+  await assert.rejects(chunks.preload(), /rangeSize/);
+  assert.equal(near.geometry, source);
+  const leaf = new Mesh(source);
+  assert.throws(() => chunks.addStatic('leaf', leaf, { cullRanges: true, rangeSize: () => -1 }), /rangeSize/);
+  assert.equal(parent.children.length, 0);
+  size = 2;
+  await chunks.preload();
+  chunks.addStatic('leaf', leaf, { cullRanges: true, rangeSize: () => 3 });
+  assert.deepEqual(parent.children, [near, far, leaf]);
+});
+
 test('invalid range sizes are rejected before scanning or attaching geometry', () => {
   const parent = new Group(), chunks = new CityChunks(parent, []);
   for (const rangeSize of [0, -1, 0.5, NaN, Infinity, null, '1']) {

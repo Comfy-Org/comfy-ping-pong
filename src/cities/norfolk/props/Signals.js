@@ -143,9 +143,10 @@ export function buildSignals(shadows) {
       }
     }
   }
-  group.add(heads, walk.mesh(walkLens(), 'Pedestrian walk signals'));
+  const pedestrian = walk.mesh(walkLens(), 'Pedestrian walk signals');
   const spans = steel.mesh(granite(), 'Traffic signal spans');
-  group.add(spans, stop.mesh(stopLens(), 'Stop signals'), go.mesh(goLens(), 'Through signals'));
+  const fixed = [pedestrian, spans, stop.mesh(stopLens(), 'Stop signals'), go.mesh(goLens(), 'Through signals')];
+  group.add(heads, ...fixed);
   // All heads on a circuit change together. Move just the lit discs over
   // the fixed dark sockets, one draw per direction for all three phases.
   const lenses = { r: stopLens(), y: amberLens(), g: goLens() };
@@ -161,5 +162,5 @@ export function buildSignals(shadows) {
       mesh.position.y = light === 'r' ? 0.43 : light === 'g' ? -0.43 : 0;
     }
   }
-  return { group, colliders, show, spans };
+  return { group, colliders, show, spans, fixed };
 }

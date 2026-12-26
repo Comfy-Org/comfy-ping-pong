@@ -453,10 +453,11 @@ export class Ground {
     this.trafficSignals = junctionPhase(0);
     this.showSignals(this.trafficSignals);
     signals.group.position.y = STREET;
-    // Cull the pedestrian heads by instance and the fixed steel by range.
-    // Moving lenses stay within the spans and keep their live phase updates.
+    // A fixed lens is a ten-triangle disc. Keep the denser steel in larger
+    // runs and leave the phase-controlled lenses out of static culling.
     this.chunks.addStatic('traffic-signals', signals.group, {
-      ...avenueProps, cullRanges: mesh => mesh === signals.spans,
+      ...avenueProps, cullRanges: mesh => signals.fixed.includes(mesh),
+      rangeSize: mesh => mesh === signals.spans ? 128 : 10,
     });
     this.colliders.push(...signals.colliders);
   }
