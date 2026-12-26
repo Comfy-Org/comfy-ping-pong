@@ -45,7 +45,7 @@ export function staticInstances(root, lod, perPass) {
     const { instanceMatrix: matrices, instanceColor: colors } = mesh;
     mesh.instanceMatrix = matrices.clone().setUsage(DynamicDrawUsage);
     if (colors) mesh.instanceColor = colors.clone().setUsage(DynamicDrawUsage);
-    const levels = lod && !mesh.material.wireframe && compactLevels(geometry);
+    const levels = lod && !mesh.material.wireframe && compactLevels(geometry, lod.distantAt !== undefined);
     const batch = { mesh, matrices, colors, boxes, slots, runs, levels };
     if (perPass && mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
         mesh.onAfterRender === Object3D.prototype.onAfterRender) {

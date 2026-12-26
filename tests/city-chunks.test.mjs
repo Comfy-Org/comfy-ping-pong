@@ -672,3 +672,60 @@ test('sun draws trim the compacted instance tail without a second upload or losi
   draw(20, 4, 4); // the last packed instance casts a shadow off camera
   stop();
 });
+
+test('distant instances reuse non-adjacent corners without crossing seams or changing other batches', () => {
+  const source = new BufferGeometry();
+  source.setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+    2, 0, 0, 3, 0, 0, 2, 1, 0,
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+  ], 3));
+  // The last triangle shares one complete record, one UV seam and one colour seam.
+  source.setAttribute('uv', new Float32BufferAttribute([
+    0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 0.99, 0, 0, 1,
+  ], 2));
+  source.setAttribute('color', new Float32BufferAttribute([
+    1, 1, 1, 1, 1, 1, 1, 1, 0.99,
+  ], 1));
+  const chunks = new CityChunks(new Group(), []);
+  const standard = new InstancedMesh(source, undefined, 1);
+  const extended = new InstancedMesh(source, undefined, 1);
+  const lod = { midAt: 10, farAt: 20, hysteresis: 2 };
+  chunks.addStatic('standard', standard, { instanceLOD: lod });
+  chunks.addStatic('extended', extended, { instanceLOD: { ...lod, distantAt: 30 } });
+  for (const [distance, distant] of [[0, false], [25, false], [32, false], [33, true],
+    [31, true], [30, false], [80, true], [0, false]]) {
+    chunks.update(at(-distance));
+    assert.equal(standard.geometry, source);
+    if (distant) {
+      assert.deepEqual([...extended.geometry.index.array], [0, 1, 2, 3, 4, 5, 0, 7, 8]);
+      for (const key of Object.keys(source.attributes)) {
+        assert.equal(extended.geometry.attributes[key], source.attributes[key]);
+      }
+    } else assert.equal(extended.geometry, source);
+  }
+  assert.equal(source.index, null);
+});
+
+test('distant LOD validates its optional threshold and follows shadow-only instances', async () => {
+  const mesh = new InstancedMesh(panel(), undefined, 2);
+  const original = mesh.geometry;
+  mesh.setMatrixAt(1, new Matrix4().makeTranslation(100, 0, 0));
+  const entry = {
+    id: 'row', bounds: { ...bounds, maxX: 101 }, load: async () => ({}), build: () => ({ group: mesh }),
+  };
+  const lod = { midAt: 10, farAt: 20, distantAt: 30 };
+  for (const distantAt of [19, NaN, Infinity, null]) {
+    assert.throws(() => new CityChunks(new Group(), [{
+      ...entry, instanceLOD: { ...lod, distantAt },
+    }]), /Invalid instance LOD/);
+  }
+  const chunks = new CityChunks(new Group(), [{ ...entry, instanceLOD: lod }]);
+  await chunks.preload();
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(0), slice(100));
+  assert.deepEqual([...mesh.geometry.index.array], [0, 1, 2, 1, 7, 8]);
+  chunks.update(at(0), slice(100), slice(0));
+  assert.equal(mesh.geometry, original);
+  assert.equal(mesh.count, 2);
+});

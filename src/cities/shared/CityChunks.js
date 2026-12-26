@@ -27,6 +27,7 @@ import { installedRanges, staticRange } from './StaticRange.js';
  * in the camera draw. Use for opaque batches with order-independent shadows.
  * instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } enables that filter
  * and lossless index tiers per batch (see DistanceLOD.js for constraints).
+ * Set instanceLOD.distantAt >= farAt for wider vertex reuse on long views.
  * A batch follows its nearest submitted instance to keep a single draw.
  * cullRanges: true trims fixed Mesh and LineSegments batches in each tier.
  * Child transforms, vertex positions and authored visibility must be static.
@@ -50,8 +51,9 @@ export class CityChunks {
     }
     if (instanceLOD) {
       instanceLOD = { hysteresis, ...instanceLOD };
-      if (![instanceLOD.midAt, instanceLOD.farAt, instanceLOD.hysteresis].every(n => Number.isFinite(n) && n >= 0) ||
-          instanceLOD.farAt < instanceLOD.midAt) {
+      const { midAt, farAt, distantAt = farAt } = instanceLOD;
+      if (![midAt, farAt, distantAt, instanceLOD.hysteresis].every(n => Number.isFinite(n) && n >= 0) ||
+          midAt > farAt || farAt > distantAt) {
         throw new Error(`Invalid instance LOD: ${id}`);
       }
     }
