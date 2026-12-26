@@ -287,7 +287,7 @@ function loftWindows(ctx) {
 // at long range. Small gutters keep the neighbouring tiles out of view.
 function skylineGlazing(batch,finish) {
   const canvas=document.createElement('canvas');
-  canvas.width=1024; canvas.height=512;
+  canvas.width=1024; canvas.height=768;
   const ctx=canvas.getContext('2d');
   const glass=['#4e6671','#79929b','#445464','#61757e'];
   const ribbon=['#92a3b1','#a1adb7','#8b9ba8','#657485','#707f8b'];
@@ -347,6 +347,24 @@ function skylineGlazing(batch,finish) {
   davisElevation(ctx);
   loftWindows(ctx);
   commonsStrip(ctx);
+  // Pack five floors into each continuous opening. Reuse the sash
+  // artwork above so the window bars, spandrels and panel joints
+  // mip together at the waterfront without overlapping polygons.
+  for(let i=0;i<8;i++){
+    const x=i*64;
+    for(let k=0;k<5;k++){
+      const tile=(i<4?0:4)+(i+k)%4;
+      ctx.fillStyle='#696966';
+      ctx.fillRect(x,514+k*50,64,50);
+      ctx.drawImage(canvas,64*tile,0,64,128,x,514+k*50,64,46);
+    }
+  }
+  for(let k=0;k<5;k++){
+    ctx.fillStyle='#e5dfd4';
+    ctx.fillRect(520,514+50*k,64,50);
+    ctx.fillStyle='#aaa9a2';
+    ctx.fillRect(520,562+50*k,64,2);
+  }
   const mat=finish('#ffffff'),map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=4;
@@ -362,6 +380,10 @@ function skylineGlazing(batch,finish) {
     const tile=style*4+tone;
     w.panel(mat,a,b,lo,hi,depth);
     tileUV(tile%8*64,Math.floor(tile/8)*128,64,style===2 ? 64 : 128);
+  }
+  function sashStack(w,a,b,lo,hi,d,style){
+    w.panel(mat,a,b,lo,hi,d);
+    tileUV(style===8?520:64*style,514,64,250);
   }
   function concrete(w,lo,hi) {
     const bays=Math.max(1,Math.round(w.length/3.85));
@@ -421,7 +443,7 @@ function skylineGlazing(batch,finish) {
     batch.quad(mat,w.point(3,y,d-1),w.point(33,y,d-1),w.point(33,y,d+4),w.point(3,y,d+4));
     tileUV(928,240,96,16);
   }
-  return {glazing,strip,davis,grille,loftLight,rooflights,concrete};
+  return {glazing,sashStack,strip,davis,grille,loftLight,rooflights,concrete};
 }
 
 // Match unnamed OSM outlines by their first east/north vertex, independent
@@ -439,7 +461,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
   const glass = ['#4e6671','#79929b','#445464','#61757e'].map(finish);
   let brick;
 
-  const {glazing,strip,davis,grille,loftLight,rooflights,concrete}=skylineGlazing(batch,finish);
+  const {glazing,sashStack,strip,davis,grille,loftLight,rooflights,concrete}=skylineGlazing(batch,finish);
   function windowBay(w,a,b,lo,hi,sign,tone,depth=0) {
     glazing(w,a,b,lo,hi,depth+.16*sign,b-a>1.6 ? 1 : 0,tone%4);
   }
@@ -490,10 +512,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
           pier(cheeks,l-(j===0 ? .19 : .78),l,floor,crown,depth,face);
           pier(cheeks,r,r+(j===0 ? .78 : .19),floor,crown,depth,face);
         }
-        for(let k=0;k<5;k++){
-          const y=floor+k*3.07;
-          glazing(w,l,r,y,y+3.07,face-.14,outer?1:0,(j+k)%4);
-        }
+        sashStack(w,l,r,floor,crown,face-.14,(outer?4:0)+j%4);
       }
       pier(stone,b-.29,b,-.15,floor,0,depth);
       for(let k=0;k<5;k++){
@@ -509,6 +528,114 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
         w.box(stone,x,x+.4,-.15,top,0,depth);
         const edge=corner===0?-1.27:L;
         w.box(steel,edge,edge+1.27,floor-.73,floor-.61,0,depth+.87);
+      }
+    }
+  }
+
+  // The two east-facing returns frame the long view up Broadway and
+  // Vallejo. LMS's dusk photo shows a narrow service end set forward
+  // of the neighboring bays, with a raised parapet and deep metal sash.
+  function coveReturn(w,base,floor,top,reverse){
+    const L=w.length, joint=L*.60;
+    const panel=(mat,a,b,lo,hi,d)=>w.panel(mat,reverse?L-b:a,reverse?L-a:b,lo,hi,d);
+    const front=.72,head=top+.54;
+    const p=(x,d,y)=>w.point(reverse?L-x:x,y,d);
+    const jamb=(x,a,b,lo,hi,mat)=>batch.quad(mat,p(x,a,lo),p(x,b,lo),p(x,b,hi),p(x,a,hi));
+    const ledge=(a,b,d,e,y,mat)=>batch.quad(mat,p(a,d,y),p(a,e,y),p(b,e,y),p(b,d,y));
+    jamb(0,0,front,floor,head,plaster);
+    jamb(joint,.25,front,floor,top,cheeks);
+    jamb(joint,0,front,top,head,plaster);
+    jamb(L,0,.25,floor,top,stone);
+    const split=reverse?L-joint:joint;
+    w.box(plaster,reverse?split:0,reverse?L:split,top,head,-.22,0);
+    w.box(trim,reverse?split:0,reverse?L:split,head,head+.11,-.27,front+.07);
+    w.box(trim,reverse?0:split,reverse?split:L,top,top+.11,-.18,.31);
+
+    // Wider service doors below the paired lights. The upper window
+    // boxes project past the panel joints, leaving dark side returns.
+    const pitch=joint/3;
+    for(let i=0;i<3;i++){
+      const a=i*pitch,b=a+pitch;
+      panel(cheeks,a,b,base,floor,.16);
+      panel(steel,a+.1,b-.1,base+.13,floor-.35,.30);
+      jamb(a,.12,front,base,floor,trim);
+      panel(plaster,a,a+.26,-.2,floor,front);
+      jamb(a+.26,.12,front,base,floor,trim);
+    }
+    ledge(0,joint,0,front,floor,cheeks);
+    panel(plaster,joint-.21,joint,-.2,floor,front);
+    jamb(joint,0,front,base,floor,cheeks);
+    for(let i=0;i<2;i++){
+      const a=joint+(L-joint)*i/2,b=a+(L-joint)/2;
+      panel(trim,a,a+.19,-.2,floor,.34);
+      windowBay(w,reverse?L-b:a+.19,reverse?L-a-.19:b,base+.12,floor-.23,1,i);
+    }
+
+    // Leave real openings. At the far crossing even a few centimetres
+    // between parallel layers can disappear into the same depth sample.
+    const edges=[0,L*.28,joint,L*.80,L];
+    const stacks=[[.12,2.27],[.44,1.16],[.69,2.22],[.90,2.22]];
+    for(const [i,[center,width]] of stacks.entries()){
+      const a=L*center-width/2,b=a+width;
+      const l=edges[i],r=edges[i+1];
+      const depth=i<2?front:.25;
+      const wide=i!==1, d=depth+(wide ? .28 : 0), crown=top-.86;
+      const mat=i<2?plaster:stone,cap=i<2?head:top;
+      panel(mat,l,r,crown,cap,depth);
+      const column=(x,z,d,tile)=>sashStack(w,reverse?L-z:x,reverse?L-x:z,floor,crown,d,tile);
+      column(l,a-.22,depth,8);
+      column(b+.22,r,depth,8);
+      for(const [outer,inner] of [[a-.22,a],[b+.22,b]]){
+        panel(cheeks,Math.min(outer,inner),Math.max(outer,inner),floor,crown,d);
+        if(wide)jamb(outer,depth,d,floor,crown,steel);
+        jamb(inner,d-.17,d,floor,crown,steel);
+      }
+      if(wide){
+        ledge(a-.22,b+.22,depth,d,crown,trim);
+        ledge(a-.22,b+.22,depth,d,floor,steel);
+      }
+      column(a,b,d-.17,(wide?4:0)+i);
+      ledge(a,b,d-.17,d,floor,trim);
+      ledge(a,b,d-.17,d,crown,steel);
+    }
+  }
+
+  // LMS overhead courtyard view. Set a shallow, glazed one-storey
+  // wing across the back of the mapped opening, under paired white
+  // lights. The estimated 3.6 m projection stays inside the side walls.
+  function coveCourt(walls,base,floor,top){
+    const depth=3.6;
+    const point=(i,t)=>{
+      const side=walls[i];
+      const [x,,z]=side.point(t,base,0);
+      return [x,z];
+    };
+    const a=point(8,walls[8].length-depth),b=point(10,depth);
+    const entry=wall(a,b);
+    const pad=base+.44;
+    batch.floor(trim,[walls[8].origin,a,b,walls[11].origin],pad);
+    const sill=wall(walls[8].origin,walls[11].origin);
+    sill.panel(cheeks,0,sill.length,-.2,pad);
+    batch.floor(cheeks,[a,walls[9].origin,walls[10].origin,b],floor);
+    entry.panel(steel,0,entry.length,-.2,floor);
+    for(let j=0;j<4;j++){
+      const x=j*entry.length/4;
+      windowBay(entry,x+.09,x+entry.length/4-.09,pad+.09,floor-.29,1,j);
+    }
+    entry.box(trim,0,entry.length,floor-.17,floor+.12,-.16,.14);
+    for(const i of [8,9,10]){
+      const side=walls[i],len=side.length;
+      const count=i===9?5:4;
+      side.panel(plaster,0,len,top-.86,top);
+      side.box(trim,0,len,top-.11,top+.09,-.2,.08);
+      for(let j=0;j<count;j++){
+        const x=(j+.5)*len/count;
+        const wide=i===9?j%2===0:j%2===1;
+        const r=wide?1.02:.57;
+        const l=j*len/count,b=(j+1)*len/count;
+        side.panel(plaster,l,x-r,floor,top-.86);
+        side.panel(plaster,x+r,b,floor,top-.86);
+        sashStack(side,x-r,x+r,floor,top-.86,0,(wide?4:0)+(i+j)%4);
       }
     }
   }
@@ -559,22 +686,27 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     for(const w of walls){
       if(cove || (w!==street && w!==passage))w.panel(steel,0,w.length,-.2,floor);
     }
+    if(cove)coveCourt(walls,base,floor,top);
     const roof = [];
     for (const [i,w] of walls.entries()) {
       const len = w.length;
       const front = cove && i===1;
       roof.push(w.origin);
-      if(cove && [0,2,3,11].includes(i)){
+      if(cove && i>=8 && i<=10)continue;
+      if(cove && (i===3 || i===11)){
+        coveReturn(w,base,floor,top,i===11);
+        continue;
+      }
+      if(cove && (i===0 || i===2)){
         const groups=i===0 ? [[0,.62,5,.53],[.65,1,3,.31]]
-          : i===2 ? [[0,.35,3,.69],[.38,1,5,.43]]
-          : [[0,1,4,.40]];
+          : [[0,.35,3,.69],[.38,1,5,.43]];
         coveElevation(w,base,floor,top,groups,i===0?0:i===2?len:null);
         continue;
       }
       if(!cove && (w===street || w===passage))continue;
       const bays = front ? 20 : Math.max(1,Math.round(len/4.25));
       // Reserve individual sash geometry for the exposed elevations.
-      // The courtyard returns and inland face read as a single plane.
+      // Keep the narrow service slot between the wings simple.
       const detailed = cove ? i===7 : w===streetReturn;
       if (!front && !detailed) {
         w.panel(cove?plaster:brick,0,len,floor,top);
@@ -598,7 +730,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
           if (j===7 || j===15) {add(b,-2.35); add(b,0);}
         }
         const face = !cove || lower ? brick : stone;
-        w.panel(face,a,b,floor,high);
+
         if (lower) {
           w.panel(plaster,a,b,high,top,-2.35);
           const p=(u,y,d)=>w.point(u,y,d);
@@ -608,30 +740,62 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
         }
         if (len<6) continue;
         if (front) {
-          // At Front Street, keep the brick courts below the taller
-          // panelled stacks. The glazing continues down to the dark base.
+          // Front Street. The two brick terraces each end in a tall
+          // glazed bay. Keep the brick lights punched and the pale
+          // outer stacks proud of the wall, as in the LMS corner view.
+          const stack=j%4,wide=stack===0||stack===3;
+          const glazed=lower && stack===3;
+          const depth=glazed ? -.24 : !lower&&wide ? .28 : 0;
+          const dx=glazed ? .16 : wide ? .97 : 1.53;
+          const l=a+dx,r=b-dx;
           w.panel(stone,a,a+.35,base-.48,floor,.38);
           windowBay(w,a+.35,b-.06,base+.08,floor-.24,1,j);
-          const wide=j%4===0||j%4===3;
-          if(wide&&!lower)w.panel(cheeks,a+.25,b-.25,floor,high-.86,.17);
-          for(let k=0;k<levels-Number(lower);k++){
-            const y=floor+k*3.07;
-            const dx=wide ? .97 : 1.53;
-            windowBay(w,a+dx,b-dx,y+.22,y+2.88,1,j+k,wide&&!lower ? .17 : 0);
+          if(j===0)w.box(steel,0,len,floor-.73,floor-.61,0,.91);
+          const cheek=wide&&!lower ? cheeks : face;
+          const topLight=high-(lower ? .20 : .86);
+          w.panel(face,a,b,topLight,high);
+          for(const [edge,x] of [[a,l],[b,r]]){
+            const lo=Math.min(edge,x),hi=Math.max(edge,x);
+            w.panel(cheek,lo,hi,floor,topLight,depth);
+            if(depth!==0){
+              const p=(u,y,d)=>w.point(u,y,d);
+              batch.quad(cheeks,p(edge,floor,0),p(edge,floor,depth),
+                p(edge,topLight,depth),p(edge,topLight,0));
+            }
           }
+          if(!lower){
+            sashStack(w,l,r,floor,topLight,depth,(wide?4:0)+j%4);
+          }else for(let k=0;k<4;k++){
+            const y=floor+k*3.07;
+            const sill=glazed?y:y+.62;
+            const headLight=glazed?Math.min(y+3.07,topLight):y+2.66;
+            if(!glazed){
+              w.panel(brick,l,r,y,sill);
+              w.panel(brick,l,r,headLight,Math.min(y+3.07,topLight));
+            }
+            glazing(w,l,r,sill,headLight,depth,wide?1:0,(j+k)%4);
+          }
+          if(depth!==0)for(const y of [topLight,floor])
+            batch.quad(trim,w.point(a,y,0),w.point(b,y,0),w.point(b,y,depth),w.point(a,y,depth));
           continue;
         }
+        w.panel(face,a,b,floor,high);
         w.panel(face,a,a+.39,base-.7,floor,.51);
         windowBay(w,a+.45,b-.08,base+.19,floor-.23,1,i+j);
-        for (let k=0;k<levels;k++) {
-          const y = floor+k*3.07;
-          if (j%3===1) {
+        if(cove){
+          if(j%3===1){
+            sashStack(w,a+.55,a+span*.42,floor,top-.86,.16,j%4);
+            sashStack(w,b-span*.42,b-.55,floor,top-.86,.16,(j+1)%4);
+          }else{
+            w.panel(trim,a+.28,b-.28,floor,top-.86,.12);
+            sashStack(w,a+.58,b-.58,floor,top-.86,.28,4+j%4);
+          }
+        }else for(let k=0;k<levels;k++){
+          const y=floor+k*3.07;
+          if(j%3===1){
             windowBay(w,a+.55,a+span*.42,y+.17,y+2.79,1,j+k);
             windowBay(w,b-span*.42,b-.55,y+.17,y+2.79,1,j+k+1);
-          } else {
-            if (cove) w.panel(trim,a+.28,b-.28,y,y+3.07,.12);
-            windowBay(w,a+.58,b-.58,y+.17,y+2.79,1,i+j+k,cove ? .12 : 0);
-          }
+          }else windowBay(w,a+.58,b-.58,y+.17,y+2.79,1,i+j+k);
         }
       }
       if (!front) w.panel(steel,0,len,top-.12,top,.045);
@@ -645,13 +809,21 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
         const a=L*j/20,b=L*(j+4)/20;
         for(let k=0;k<=5;k++){
           const y=floor+k*3.07;
-          w.panel(trim,a,b,y-.085,y+.1,.36);
+          w.panel(trim,a,b,y-.085,y+.1,.46);
         }
       }
-      w.box(plaster,6,L-12,top,top+1.42,-11,-6);
+      // Separate the three white roof rooms with lower deck sections.
+      for(const j of [0,8,16])w.box(trim,L*j/20,L*(j+4)/20,top-.12,top+.1,-.18,.08);
+      for(const j of [4,12]){
+        const a=L*j/20,b=L*(j+4)/20;
+        w.box(trim,a,b,top,top+.09,-2.52,-2.35);
+        w.box(plaster,a,b,top,top+.68,-10.6,-5.95);
+      }
       for(const [a,b,back,d,h] of [[5,12,-24,-13,2.25],[L*.43,L*.58,-15,-3.8,2.62],
         [L-13,L-6,-29,-12,2.34]]){
         w.box(plaster,a,b,top,top+h,back,d);
+        const run=b-a;
+        for(const x of [a+.16*run,b-.26*run])windowBay(w,x,x+run*.10,top+.48,top+h-.55,1,2,d);
         w.box(trim,a-.11,b+.11,top+h,top+h+.13,back-.11,d+.11);
       }
       // Planted strips over the two lower brick fronts sit behind the lip.

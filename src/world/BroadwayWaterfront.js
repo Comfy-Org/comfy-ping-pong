@@ -888,6 +888,7 @@ function westFrontage(batch,wall,solid,concrete,roads){
 function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
   const slope=20/38.8, cos=1/Math.hypot(1,slope), sin=slope*cos;
   const section=(s,y,left,right)=>({
+    s,y,
     point:(d,h)=>at(-375-s*sin+d*cos,-116.8-s*cos-d*sin,y+h),
     left,right,
   });
@@ -901,11 +902,15 @@ function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
   const turn=section(9,1.655,-1.28,17.13);
   const tangent=section(10.3,1.6875,-1.02,16.81);
   const near=section(12,1.73,-.95,16.7);
-  const far=section(89,2.91,-.95,16.7);
-  const end=section(97,3.05,-2,17.8);
-  const back=section(111,3.29,-2,17.8);
-  // Sink the far edge under the DEM at the next row of buildings.
-  const last=section(132,3.26,-.95,16.7);
+  // Round the two corners at Front inside the existing crossing.
+  // Each side follows the approach grade to the tangent, then drops
+  // flush with the asphalt. Keep the painted lanes straight.
+  const far=section(94,3,-.95,16.7);
+  const end=section(97,3.05,-3.95,19.7);
+  const back=section(111,3.29,-3.95,19.7);
+  const inland=section(114,3.31,-.95,16.7);
+  // Feather the last section into the terrain behind the skyline.
+  const last=section(132,2.52,-.95,16.7);
   function strip(mat,a,b,l,r,h,k=h) {
     batch.quad(mat,a.point(l(a),h),b.point(l(b),h),b.point(r(b),k),a.point(r(a),k));
   }
@@ -913,7 +918,7 @@ function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
   const outside=()=>-14*cos,inside=()=>24*cos;
   for (const [a,b,crossing] of [[start,junction,true],[junction,turn,false],
     [turn,tangent,false],[tangent,near,false],
-    [near,far,false],[far,end,false],[end,back,true],[back,last,false]]) {
+    [near,far,false],[end,back,true],[inland,last,false]]) {
     strip(roads,a,b,north,south,-.13);
     const shoulder=crossing?roads:concrete;
     const h=crossing?-.13:0;
@@ -936,10 +941,68 @@ function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
       strip(yellow,a,b,s=>middle(s)-.06,s=>middle(s)+.06,-.11);
     }
   }
-  for (const s of [junction,end,back]) {
-    for (const [a,b] of [[outside(s),s.left],[s.right,inside(s)]]) {
-      batch.quad(border,s.point(a,-.13),s.point(b,-.13),s.point(b,0),s.point(a,0));
+  function corner(a,b) {
+    // The sidewalk stays at full height along the frontage. Only the
+    // final part of the radius slopes down toward the crossing.
+    const seam=[a.point(outside(a),0)];
+    let prev=a,h=0;
+    for(let j=1;j<=6;j++){
+      const angle=j*Math.PI/12,t=Math.sin(angle),flare=3*(1-Math.cos(angle));
+      const next=j===6 ? b : section(a.s+(b.s-a.s)*t,a.y+(b.y-a.y)*t,
+        a.left-flare,a.right+flare);
+      const k=-.13*Math.max(0,(j-3)/3);
+      strip(roads,prev,next,north,south,-.13);
+      for(const [edge,limit,dir] of [[north,outside,1],[south,inside,-1]]){
+        const p=prev.point(edge(prev),h),q=next.point(edge(next),k);
+        batch.quad(concrete,prev.point(limit(prev),h),p,q,next.point(limit(next),k));
+        batch.quad(border,p,q,next.point(edge(next),-.13),prev.point(edge(prev),-.13));
+        batch.quad(border,prev.point(limit(prev),h),next.point(limit(next),k),
+          next.point(limit(next),-1),prev.point(limit(prev),-1));
+        strip(border,prev,next,edge,s=>edge(s)+dir*.42,-.122);
+      }
+      seam.push(next.point(outside(next),k));
+      prev=next;
+      h=k;
     }
+    return seam;
+  }
+  const east=corner(far,end),west=corner(inland,back);
+
+  // The base terrain showed through between the Broadway and Vallejo
+  // paving limits. Resurface just the interstitial strip against the
+  // existing Cove facade. This is skyline geometry outside navigation.
+  // Share the exact rolled edges above, then pick up the two curbs.
+  const front=(s,d,y)=>section(s,y,0,0).point(d,0);
+  const profiles=[[east,west]];
+  for(const [d,y,z] of [[-16,3.01,3.36],[-48,2.59,2.86],[-85,2.27,2.64],[-90.91,2.15,2.48]]){
+    const curb=(s,dir,h)=>{
+      const lift=d===-90.91?0:.13;
+      return [front(s+dir*3,d,h),front(s,d,h),front(s,d,h-lift)];
+    };
+    profiles.push([curb(97,-1,y),curb(111,1,z)]);
+  }
+  const lower=([x,y,z])=>[x,y-1.25,z];
+  for(let i=1;i<profiles.length;i++){
+    const prev=profiles[i-1],next=profiles[i];
+    for(let j=0;j<2;j++){
+      const a=prev[j],b=next[j];
+      batch.quad(border,a[0],b[0],lower(b[0]),lower(a[0]));
+      if(i===1){
+        for(let k=1;k<a.length;k++)batch.triangle(concrete,a[k-1],a[k],b[0]);
+        batch.triangle(concrete,a.at(-1),b[0],b[1]);
+        batch.triangle(border,a.at(-1),b[1],b[2]);
+      }else{
+        batch.quad(concrete,a[0],a[1],b[1],b[0]);
+        batch.quad(border,a[1],a[2],b[2],b[1]);
+      }
+    }
+    batch.quad(roads,prev[0].at(-1),prev[1].at(-1),next[1][2],next[0][2]);
+  }
+  const [left,right]=profiles.at(-1);
+  for(const [a,b] of [[left[0],left[1]],[left[1],right[1]],[right[1],right[0]]])
+    batch.quad(border,a,b,lower(b),lower(a));
+  for (const [a,b] of [[outside(junction),junction.left],[junction.right,inside(junction)]]) {
+    batch.quad(border,junction.point(a,-.13),junction.point(b,-.13),junction.point(b,0),junction.point(a,0));
   }
   return [junction.point(outside(junction),0),junction.point(outside(junction),-.13)];
 }
