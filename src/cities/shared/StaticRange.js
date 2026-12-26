@@ -71,7 +71,10 @@ export function staticRange(mesh, parentMatrix) {
   }
   function update(view, shadow, pass) {
     watched = shadow && pass;
-    if (!view) return geometry.setDrawRange(start, drawRange.count);
+    if (!view) {
+      geometry.setDrawRange(start, drawRange.count);
+      return true;
+    }
     if (watched && mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
         mesh.onAfterRender === Object3D.prototype.onAfterRender) {
       mesh.onBeforeRender = beforeDraw;
@@ -87,6 +90,7 @@ export function staticRange(mesh, parentMatrix) {
     while (lo < hi && outside(boxes[lo], view, shadow)) lo++;
     while (hi > lo + 1 && outside(boxes[hi - 1], view, shadow)) hi--;
     draw(lo, hi);
+    return lo < hi;
   }
   return { bounds, geometry, update };
 }
@@ -105,10 +109,11 @@ export function installedRanges(root) {
   });
   return (view, shadow, pass) => {
     for (const { mesh, range } of batches) {
-      range.update(view, shadow, pass);
-      // Three still issues a draw for a zero count. Skip empty child batches.
-      if (mesh !== root) mesh.visible = range.geometry.drawRange.count > 0;
+      const visible = range.update(view, shadow, pass);
+      if (mesh === root) return visible; // a leaf tier has no other batches
+      mesh.visible = visible;
     }
+    return true;
   };
 }
 

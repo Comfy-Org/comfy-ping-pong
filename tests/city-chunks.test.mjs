@@ -349,7 +349,14 @@ test('static ranges trim only whole triangle runs and include distant shadow cas
   assert.deepEqual(mesh.geometry.drawRange, { start: 3 * run, count: 3 });
   chunks.update(at(110), slice(110)); // inside the overall box but between runs
   assert.equal(mesh.geometry.drawRange.count, 0);
+  assert.equal(mesh.visible, false);
+  chunks.update(at(110), slice(110), slice(134)); // only the sun needs this batch
+  assert.equal(mesh.visible, true);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 3 * run, count: 3 });
+  chunks.update(at(110), slice(110));
+  assert.equal(mesh.visible, false);
   chunks.update(at(104), slice(104));
+  assert.equal(mesh.visible, true);
   assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: run });
   chunks.update(at(104));
   assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: Infinity });
@@ -447,6 +454,33 @@ test('lazy chunks apply static ranges to the selected tier on camera cuts', asyn
   chunks.update(at(0), view.translate(new Vector3(-10, 0, 0)));
   assert.equal(near.geometry.drawRange.count, 512 * 3);
   assert.equal(far.visible, false);
+});
+
+test('an empty leaf tier stays culled through hysteresis and reappears on a turn or reset', async () => {
+  const near = new Mesh(wallRuns()), far = new Mesh(wallRuns());
+  const chunks = new CityChunks(new Group(), [{
+    id: 'row', bounds: { ...bounds, minX: 0, maxX: 11 }, farAt: 20, hysteresis: 5,
+    cullRanges: true, load: async () => ({}), build: () => ({ group: near, far }),
+  }]);
+  await chunks.preload();
+  const gap = new Box3(new Vector3(5, -1, -1), new Vector3(6, 1, 1));
+  const wall = gap.clone().translate(new Vector3(5, 0, 0));
+  chunks.update(at(0), gap);
+  assert.equal(near.visible, false);
+  chunks.update(at(34), wall); // still near on the way out
+  assert.equal(near.visible, true);
+  assert.equal(far.visible, false);
+  chunks.update(at(40), gap);
+  assert.equal(near.visible, false);
+  assert.equal(far.visible, false);
+  chunks.update(at(34), wall); // still far on the way back
+  assert.equal(near.visible, false);
+  assert.equal(far.visible, true);
+  chunks.update(at(34), gap);
+  assert.equal(far.visible, false);
+  chunks.update(at(34));
+  assert.equal(far.visible, true);
+  assert.equal(far.geometry.drawRange.count, Infinity);
 });
 
 test('watched draws omit shadow-only runs and restore the union for other passes', () => {

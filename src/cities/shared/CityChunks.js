@@ -139,7 +139,10 @@ export class CityChunks {
       c.visible = c.inRange && (!view || !c.box || view.intersectsBox(c.box) || sun?.intersectsBox(c.box));
       c.level = levelAt(d, c.level, c);
       show(c);
-      c.ranges?.get(c.shown)?.(view, sun, pass);
+      // Three still issues a draw for a zero-length range. Keep the tier
+      // selected so a turn can reveal it again without crossing its bounds.
+      const range = c.ranges?.get(c.shown);
+      if (range) c.shown.visible = range(view, sun, pass);
       c.instances?.get(c.shown)?.(view, sun, position, pass);
       if (c.result || c.loading) continue;
       if (d > c.loadWithin + h) c.failed = false;
