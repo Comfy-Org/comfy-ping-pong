@@ -610,6 +610,18 @@ export function buildPierThree(batch,ground,wall,solid,parent,glass,concrete,asp
     if(i===11)continue;
     const w=wall(xy(wharf[i]),xy(wharf[(i+1)%wharf.length]));
     w.box(m.reveal,0,w.length,-.55,.052,-.06,.06);
+    // Open bents under the deck in the terrace view. Carry the same
+    // estimated spacing around the existing wharf so it stays supported
+    // beyond the shed. Positive depth here points inboard.
+    w.box(m.drive,0,w.length,-.98,-.54,.24,.79);
+    if(w.length<1)continue;
+    const bays=Math.ceil(w.length/3.9);
+    for(let j=0;j<bays;j++){
+      const x=(j+.5)*w.length/bays;
+      if(w.length>4)w.box(m.drive,x-.29,x+.29,-2.8,-.90,1.52,2.08);
+      w.box(m.reveal,x-.28,x+.28,-2.8,-.54,.08,.64);
+      w.box(m.iron,x-.45,x+.45,-.86,-.54,.04,.94);
+    }
   }
   // Keep the parking surface visible through the vehicle arch. The waterfront
   // promenade and the pedestrian passage have independent walking boundaries.
@@ -628,7 +640,7 @@ export function buildPierThree(batch,ground,wall,solid,parent,glass,concrete,asp
   southWing(batch,wall,m);
   passage(wall,m);
   northWing(wall,m);
-  buildPierThreeShed(batch,wall,solid,front,m);
+  buildPierThreeShed(batch,wall,solid,front,m,parent);
   floor(asphalt,[[-107.11,.06],[-97.27,.06],[-96.52,47.46],[-105.5,47.47]],.062);
   batch.floor(m.drive,[[-107.11,2.16],[-97.27,2.16],[-96.52,47.46],[-105.5,47.47]].map(xy),6.05);
   // Frame the dark vehicle opening without closing the daylight sightline
