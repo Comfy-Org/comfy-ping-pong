@@ -2,6 +2,7 @@
 // outlines locate the landings. Width and railing dimensions are photo fits.
 // https://www.exploratorium.edu/exhibits/fog-bridge-72494
 import * as THREE from 'three';
+import { dockBayCount } from './Pier17WingRoof.js';
 import { pierPoint } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { pierGuardrail, turned } from './WaterfrontFixtures.js';
@@ -240,7 +241,7 @@ function loadingWalk(paving,wall) {
   for(let y=0;y<256;y++)for(let x=0;x<512;x++){
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     const d=1-y/255, joint=x%256;
-    const light=134+29*d-56*Math.exp(-d*16)-30*Math.pow(d,12);
+    const light=125+39*d-46*Math.exp(-d*16)-30*Math.pow(d,12);
     const tone=light+((seed>>>24)-128)*.14+(joint<2 ? -33 : joint===2 ? 14 : 0);
     const i=(y*512+x)*4;
     pixels.data[i]=tone;pixels.data[i+1]=tone-5;pixels.data[i+2]=tone-13;pixels.data[i+3]=255;
@@ -250,11 +251,26 @@ function loadingWalk(paving,wall) {
   map.wrapS=THREE.RepeatWrapping;map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
   // SurfaceBatch uses x,-z for horizontal faces.
   const {tx,tz,origin:[x,z]}=axis;
+  // The walk begins 72 cm before the wall. Three slab joints per bay
+  // keep the paving in phase with the hangers along the entire shed.
+  const lead=.72, run=axis.length-lead, bays=dockBayCount(run);
+  const repeat=2*run/(3*bays);
   map.matrixAutoUpdate=false;
-  map.matrix.set(tx/6.7,-tz/6.7,-(tx*x+tz*z)/6.7,
+  map.matrix.set(tx/repeat,-tz/repeat,-(tx*x+tz*z+lead)/repeat,
     -tz/3.5,-tx/3.5,(tz*x-tx*z)/3.5,0,0,1);
   const walk=paving.clone();
   walk.map=map;
+  // Fade the canopy shade out at the open bay end. The map spans the
+  // full width of the walk, with v=0 against the freight wall.
+  walk.onBeforeCompile=shader=>{
+    shader.uniforms.coverEnd={value:(bays-2)*1.5};
+    shader.fragmentShader='uniform float coverEnd;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float covered=smoothstep(0.,.42,vMapUv.x)*(1.-smoothstep(coverEnd-.25,coverEnd+.25,vMapUv.x));
+        outgoingLight*=mix(1.,.32+.58*smoothstep(.05,1.,vMapUv.y),covered);
+        #include <opaque_fragment>
+      `);
+  };
   return walk;
 }
 
