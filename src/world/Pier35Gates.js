@@ -1,22 +1,29 @@
 import * as THREE from 'three';
 import { turned } from './WaterfrontFixtures.js';
 
-// Sweep an octagonal tube through the two returns of a passenger door pull.
-// The pull projects toward the street but stays behind the masonry face.
-function doorPull(w,m,x,shadeFace){
-  const bend=.034,r=.016;
-  const section=(y,d,angle)=>Array.from({length:8},(_,i)=>{
-    const a=i*Math.PI/4,off=r*Math.sin(a);
-    return w.point(x+r*Math.cos(a),y+off*Math.cos(angle),d-off*Math.sin(angle));
+// The shelter view shows paired D pulls reaching beyond the latch stiles.
+// Sweep the tube in a tilted plane, mirrored toward each leaf's glass.
+// Estimated 112 mm lateral offset and 105 mm projection from the mounts.
+function doorPull(w,m,x,side,shadeFace){
+  const bend=.044,r=.016;
+  const section=(y,run,angle)=>Array.from({length:8},(_,i)=>{
+    const a=i*Math.PI/4,across=r*Math.cos(a),off=r*Math.sin(a);
+    const t=run-off*Math.sin(angle);
+    return w.point(x+.8*side*t+.6*across,y+off*Math.cos(angle),
+      -.236+.6*t-.8*side*across);
   });
-  const rings=[section(.89,-.264,0)];
+  const socket=(y,sign)=>Array.from({length:8},(_,i)=>{
+    const a=i*Math.PI/4;
+    return w.point(x+r*Math.cos(a),y+sign*r*Math.sin(a),-.26);
+  });
+  const rings=[socket(.89,1),section(.89,0,0)];
   for(const [y,first] of [[.89+bend,0],[1.18-bend,Math.PI/2]]){
     for(let i=0;i<=3;i++){
       const a=first+i*Math.PI/6;
-      rings.push(section(y-bend*Math.cos(a),-.207+bend*Math.sin(a),a));
+      rings.push(section(y-bend*Math.cos(a),.096+bend*Math.sin(a),a));
     }
   }
-  rings.push(section(1.18,-.264,Math.PI));
+  rings.push(section(1.18,0,Math.PI),socket(1.18,-1));
   for(let j=1;j<rings.length;j++){
     const a=rings[j-1],b=rings[j];
     for(let i=0;i<8;i++){
@@ -25,7 +32,7 @@ function doorPull(w,m,x,shadeFace){
     }
   }
   // Chamfered mounting roses meet the tube at its full diameter.
-  shadeFace(x,1.018,-.265,.013,.13,.026,.45);
+  shadeFace(x+side*.023,1.018,-.265,.014,.13,.024,.32);
   for(const y of [.89,1.18]){
     shadeFace(x,y-.005,-.265,.021,.021,.019,.65);
     const rim=(i,r,d)=>w.point(x+r*Math.cos(i*Math.PI/4),y+r*Math.sin(i*Math.PI/4),d);
@@ -39,12 +46,20 @@ function doorPull(w,m,x,shadeFace){
 }
 
 // Folded sections, specified as [height, streetward offset, finish to next fold].
-// End cuts tuck into the adjacent jambs or guide plates.
-function sill(w,a,b,d,profile){
+// Most end cuts tuck into adjacent jambs. Cap exposed sections using
+// the same profile so the open folds do not show from along the walk.
+function sill(w,a,b,d,profile,cap=null){
   const at=(x,[y,z])=>w.point(x,y,d+z);
   for(let i=1;i<profile.length;i++){
     const p=profile[i-1],q=profile[i];
     w.batch.quad(p[2],at(a,p),at(b,p),at(b,q),at(a,q));
+  }
+  if(cap){
+    const outline=profile.map(([y,z])=>new THREE.Vector2(y,z));
+    for(const [i,j,k] of THREE.ShapeUtils.triangulateShape(outline,[])){
+      w.batch.triangle(cap,at(a,profile[k]),at(a,profile[j]),at(a,profile[i]));
+      w.batch.triangle(cap,at(b,profile[i]),at(b,profile[j]),at(b,profile[k]));
+    }
   }
 }
 
@@ -132,7 +147,16 @@ function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight)
     const l=a+.096,r=b-.096;
     w.box(m.lip,l,r,.09,.269,-.407,-.29);
     w.box(m.lip,l,r,2.183,2.30,-.41,-.286);
-    w.box(m.reveal,l,r,.101,.123,-.291,-.276);
+    // Fold the kick rail over a dark sweep. Stop the metal short of
+    // both stiles so that each leaf reads separately above the sill.
+    sill(w,l,r,-.29,[
+      [.092,0,m.iron],[.092,.012,m.iron],[.114,.012,m.reveal],
+      [.122,.022,m.lip],[.231,.022,m.trim],[.243,.012,m.reveal],[.243,0],
+    ],m.reveal);
+    for(const u of [l+.016,r-.016])
+      w.box(m.reveal,u-.008,u+.008,.122,.235,-.29,-.265);
+    shadeFace((l+r)/2,.106,-.276,(r-l)/2,.008,.014,.56);
+    footShade((l+r)/2,-.163,(r-l)/2,.082);
     // Recessed rubber seals behind the sloping faces of the glazing beads.
     for(const [x,side] of [[l,1],[r,-1]]){
       w.box(m.lip,Math.min(x,x-side*.096),Math.max(x,x-side*.096),.09,2.30,-.42,-.279);
@@ -151,8 +175,11 @@ function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight)
       shadeFace(hinge,y-.008,-.278,.022,.066,.022,.52);
       hingeBarrel(w,m,hinge,y);
     }
-    w.box(m.iron,l-.03,r+.03,.948,1.043,-.535,-.467);
-    w.box(m.lip,l,r,.973,1.026,-.467,-.444);
+    // Sloped face of the exit bar, visible through the glazing.
+    w.box(m.iron,l-.03,r+.03,.934,1.059,-.535,-.467);
+    sill(w,l,r,-.467,[
+      [.946,0,m.reveal],[.966,.025,m.lip],[1.027,.025,m.trim],[1.045,0],
+    ]);
     for(const x of [l,r])w.box(m.reveal,x-.049,x+.049,.925,1.066,-.54,-.403);
     w.box(m.reveal,latch-.032,latch+.032,.85,1.22,-.28,-.267);
     w.panel(m.lip,latch-.025,latch+.025,.862,1.208,-.266);
@@ -162,7 +189,7 @@ function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight)
     w.box(m.reveal,Math.min(hinge,end),Math.max(hinge,end),2.087,2.174,-.56,-.473);
     w.box(m.lip,end-.023,end+.023,2.112,2.164,-.477,-.423);
     shadeFace(latch,1.025,-.278,.029,.184,.018,.49);
-    doorPull(w,m,latch,shadeFace);
+    doorPull(w,m,latch,j%2?1:-1,shadeFace);
   }
 }
 
@@ -248,19 +275,27 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
     const step=(b-a-.56)/intervals;
     for(const i of [1,intervals-2]){
       const x=a+.28+(i+.5)*step;
+      // Fold back the outer edge to form a stiff toe. The two end
+      // gussets sit on the plate, with the grasping space left open.
       shadeFace(x,.215,d+.021,.181,.083,.039,.46);
-      w.box(dark,x-.19,x+.19,.133,.307,d+.048,d+.085);
-      shadeFace(x,.182,d+.086,.166,.022,.023,.68);
+      w.box(dark,x-.195,x+.195,.128,.315,d+.048,d+.076);
+      w.box(steel,x-.184,x+.184,.136,.304,d+.076,d+.087);
+      shadeFace(x,.185,d+.088,.158,.026,.027,.73);
       sill(w,x-.18,x+.18,d,[
-        [.293,.085,steel],[.224,.086,iron],[.207,.141,iron],[.193,.15,steel],
-        [.193,.165,steel],[.215,.165,m.lip],[.222,.158,steel],[.24,.091,steel],[.293,.091],
-      ]);
+        [.213,.087,iron],[.186,.161,dark],[.186,.185,steel],
+        [.21,.185,m.lip],[.221,.173,steel],[.221,.161,steel],[.229,.087],
+      ],iron);
       for(const side of [-1,1]){
         const u=x+side*.146;
-        bolt(u,.268,d+.091,.016);
-        w.batch.triangle(iron,w.point(u,.143,d+.085),w.point(u,.222,d+.085),w.point(u,.196,d+.151));
+        shadeFace(u,.259,d+.088,.016,.016,.012,.68);
+        bolt(u,.268,d+.087,.016);
+        const gusset=t=>[w.point(t,.143,d+.087),w.point(t,.216,d+.087),w.point(t,.19,d+.16)];
+        const a=gusset(u-.007),b=gusset(u+.007);
+        w.batch.triangle(iron,...a);
+        w.batch.triangle(iron,...b);
+        w.batch.quad(steel,a[0],b[0],b[2],a[2]);
       }
-      footShade(x,d+.164,.17);
+      footShade(x,d+.185,.18);
     }
     for(let i=0;i<=intervals;i++)bolt(a+.28+i*step,.173,d+.054,.015);
   }
@@ -359,7 +394,15 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
     // Only the soft outer penumbra scales with the depth of the recess.
     const lip=d===shadeStart ? .164 : .067;
     const rows=[[0,.86],[lip,.74],[lip+.042,.51],[lip+.14,.31],[reach*.62,.12],[reach,0]];
-    function vertex(i,j){
+    // Once clear of the two wing jambs, carry the shade sideways onto
+    // the walk. Fade to zero beyond each corner instead of clipping it
+    // to a straight line down the length of the sidewalk.
+    if(!split){
+      const i=rows.findIndex(([z])=>z>-shadeStart);
+      const [z0,a0]=rows[i-1],[z1,a1]=rows[i];
+      rows.splice(i,0,[-shadeStart,a0+(a1-a0)*(-shadeStart-z0)/(z1-z0)]);
+    }
+    function vertex(i,j,outer=false){
       const x=xs[i],[offset,a]=rows[j],t=offset/reach;
       const edge=Math.min(x-left,right-x,split?Math.abs(x):Infinity);
       const contact=.68*Math.exp(-edge/.18)*(1-t)**3;
@@ -367,12 +410,22 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
       const z=shadeStart+offset;
       const spread=split?Math.max(0,z+2.47)*.25:0;
       const u=x+Math.sign(x)*spread*Math.max(0,1-Math.min(x-left,right-x)/.55);
-      shade.push(...w.point(u,.059,z));
-      opacity.push(.014,.019,.027,a+(1-a)*contact);
+      const flare=outer?(i===0?-1:1)*z*.82:0;
+      shade.push(...w.point(u+flare,.059,z));
+      opacity.push(.014,.019,.027,outer?0:a+(1-a)*contact);
     }
     for(let i=1;i<xs.length;i++)for(let j=1;j<rows.length;j++){
       vertex(i-1,j-1);vertex(i,j-1);vertex(i,j);
       vertex(i-1,j-1);vertex(i,j);vertex(i-1,j);
+    }
+    if(!split)for(let j=1;j<rows.length;j++){
+      if(shadeStart+rows[j-1][0]<0)continue;
+      for(const i of [0,xs.length-1]){
+        vertex(i,j-1);vertex(i,j);vertex(i,j,true);
+        if(shadeStart+rows[j-1][0]>0){
+          vertex(i,j-1);vertex(i,j,true);vertex(i,j-1,true);
+        }
+      }
     }
   }
 
