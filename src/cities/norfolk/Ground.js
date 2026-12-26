@@ -631,7 +631,8 @@ export class Ground {
       panes.receiveShadow = true;
       panes.position.y = STREET;
       this._towerGlass = panes;
-      this.chunks.addStatic('tower-glass', panes, { cameraOnly: true, cullRanges: true });
+      // Keep nearby panes together to limit index updates as the camera turns.
+      this.chunks.addStatic('tower-glass', panes, { cameraOnly: true, cullRanges: 'compact', rangeSize: 128 });
     }
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
@@ -651,7 +652,8 @@ export class Ground {
     lines.frustumCulled = false;
     blocks.position.y = lines.position.y = STREET;
     this.chunks.addStatic('buildings', blocks, { cullRanges: true });
-    this.chunks.addStatic('outlines', lines, { cameraOnly: true, cullRanges: true });
+    // A few roof and corner segments can span an entire building.
+    this.chunks.addStatic('outlines', lines, { cameraOnly: true, cullRanges: 'compact', rangeSize: 32 });
   }
 
   _landmarks(shadows, benches) {
