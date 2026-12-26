@@ -83,7 +83,7 @@ import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
 import { promenade, waterfrontFloor, waterfrontZone } from './Promenade.js';
 import { townPointFestival } from './landmarks/TownPointDetails.js';
 import { waterfront, watersideWaterfront } from './landmarks/WatersideWaterfront.js';
-import { buildWatersideLamps, greenLampSites } from './props/WatersideLamps.js';
+import { greenLampSites } from './props/LampSites.js';
 import { chart } from './chart.js';
 import { STOPS } from './tour.js';
 
@@ -193,10 +193,7 @@ export class Ground {
     await this.chunks.preloadIds(['arena', 'pavilion', 'hall']);
     this._landmarks(shadows, benches);
     await breathe();
-    const lamps = buildWatersideLamps(shadows);
-    this.group.add(lamps.group);
-    this.colliders.push(...lamps.colliders);
-    await this.chunks.preloadIds(['railings-granby', 'railings-quay']);
+    await this.chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
     await this.chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls']);
     this.group.add(shadows.mesh());
     await breathe();
@@ -598,7 +595,8 @@ export class Ground {
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
     this.group.add(shops.group, brambleton.build(STREET));
-    this.group.add(parkInLots(mass, this._parkingBays, shadows, this.colliders));
+    const wheels = parkInLots(mass, this._parkingBays, shadows, this.colliders);
+    if (wheels.count) this.chunks.addStatic('parking-wheels', wheels, { cullInstances: true });
     this._massed = n;
     if (mass.empty) return;
     const blocks = (this.massing = new THREE.Mesh(mass.geometry(), surface.massing()));
@@ -623,7 +621,9 @@ export class Ground {
       this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0);
     }
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);
-    if (benches.length) this.group.add(buildChryslerBenches(benches, shadows));
+    if (benches.length) {
+      this.chunks.addStatic('benches-chrysler', buildChryslerBenches(benches, shadows), { cullInstances: true });
+    }
     if (this.gardens) {
       this._lay(this.gardens.lawns, surface.greenTurf(), 'Monticello lawns', 8);
       this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0);

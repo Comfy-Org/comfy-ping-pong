@@ -201,3 +201,25 @@ test('procedural groups keep build order and use world bounds for camera and sha
   chunks.update(at(104));
   assert.equal(posts.count, 2);
 });
+
+test('long static batches skip offscreen runs and retain individual casters and the partial tail', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 259);
+  for (let i = 0; i < posts.count; i++) posts.setMatrixAt(i, new Matrix4().makeTranslation(i * 2, 0, 0));
+  chunks.addStatic('posts', posts, { cullInstances: true });
+  let tests = 0;
+  const slice = x => ({
+    intersectsBox(box) {
+      tests++;
+      return box.min.x <= x && box.max.x >= x;
+    },
+  });
+  const positions = () => Array.from({ length: posts.count }, (_, i) => posts.instanceMatrix.array[16 * i + 12]);
+  chunks.update(at(516), slice(516), slice(12));
+  assert.deepEqual(positions(), [12, 516]);
+  assert.ok(tests < 259, 'reject distant runs before testing their members');
+  chunks.update(at(200), slice(200));
+  assert.deepEqual(positions(), [200]);
+  chunks.update(at(0));
+  assert.deepEqual(positions(), Array.from({ length: 259 }, (_, i) => i * 2));
+});
