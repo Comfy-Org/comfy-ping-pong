@@ -1,0 +1,107 @@
+/*
+ * What's found on a city's street (cities/shared/missions/Hud.js): a count in the top right
+ * corner, a line under it for a mission that's under way, a toast, and the list. It's a layer
+ * inside the game's own HUD, in that HUD's glass and type, and it's small: the picture is the
+ * street's.
+ */
+
+/* Never on the stream, and never over a picture that's being taken (cities/city.css: body.photo). */
+body.stream .missions-hud, body.photo .missions-hud { display: none !important; }
+body.stream .mh-hint { display: none !important; }
+
+.missions-hud { position: absolute; inset: 0; pointer-events: none; color: #fff; font: 600 13px/1.3 system-ui, -apple-system, sans-serif;
+  --glass: rgba(10, 12, 18, 0.74); --line: rgba(255, 255, 255, 0.16); --gold: #ffc63a; --mint: #7cf7c5; --sky: #8db8ff; }
+.missions-hud[hidden] { display: none; }
+
+/* Under the game's own status line, which has the top of this corner. */
+.mh-corner { position: absolute; top: 46px; right: 16px; width: min(280px, calc(100% - 32px)); display: flex; flex-direction: column;
+  align-items: flex-end; gap: 8px; }
+/* On a narrow window the status line is at the bottom, and there's nothing above this. */
+@media (max-width: 600px) { .mh-corner { top: 14px; } }
+/* Under a thumb the options button has the corner itself (ui/touch.css: .tc-more): this is beside it. */
+body.touch .mh-corner { top: clamp(12px, 3.4vmin, 26px); right: calc(clamp(12px, 3.4vmin, 26px) + 52px); width: min(280px, calc(100% - 96px)); }
+
+/* A small diamond: gold for something found, hollow for something that isn't. */
+.mh-gem { flex: none; display: block; width: 8px; height: 8px; margin: 0 2px; transform: rotate(45deg); border-radius: 1.5px;
+  background: var(--gold); box-sizing: border-box; }
+
+/* ------------------------------------------------------------ the count */
+
+.mh-chip { all: unset; box-sizing: border-box; pointer-events: auto; cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+  height: 28px; padding: 0 12px 0 10px; border-radius: 999px; background: var(--glass); -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; opacity: 0.62;
+  transition: opacity 0.25s, box-shadow 0.25s; -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+.mh-chip:hover, .mh-chip[aria-expanded='true'], .mh-chip.fresh { opacity: 1; }
+.mh-chip:focus-visible { outline: 2px solid #fff; outline-offset: 2px; opacity: 1; }
+.mh-chip.fresh { box-shadow: 0 0 0 1px rgba(255, 198, 58, 0.55); }
+.mh-chip.all .mh-count { color: var(--gold); }
+body.touch .mh-chip { height: 42px; padding: 0 16px 0 14px; opacity: 0.8; border: 1px solid var(--line); }
+/* H puts the game's hints away, and this with them: a toast still says what's found. */
+body.hints-off .mh-chip, body.hints-off .mh-track { display: none; }
+
+/* ------------------------------------------------- the mission under way */
+
+.mh-track { position: relative; display: flex; align-items: baseline; gap: 10px; max-width: 100%; padding: 5px 12px 8px; border-radius: 10px;
+  background: var(--glass); font-size: 12px; opacity: 0.8; overflow: hidden; }
+.mh-track[hidden] { display: none; }
+.mh-track-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mh-track-count { flex: none; font-variant-numeric: tabular-nums; opacity: 0.75; }
+.mh-bar { position: absolute; left: 12px; right: 12px; bottom: 4px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.14); }
+.mh-bar b { display: block; height: 100%; width: 0; border-radius: 1px; background: var(--sky); transition: width 0.4s ease; }
+
+/* ------------------------------------------------------------ the toast */
+
+.mh-toast { display: flex; align-items: flex-start; gap: 10px; max-width: 100%; box-sizing: border-box; padding: 10px 16px 11px 12px;
+  border-radius: 14px; background: var(--glass); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28); opacity: 0; transform: translateX(14px); transition: opacity 0.35s ease, transform 0.35s ease; }
+/* (It keeps its place under the rest when it's gone: nothing comes after it to be moved about.) */
+.mh-toast:not(.show) { visibility: hidden; transition: opacity 0.35s ease, transform 0.35s ease, visibility 0s 0.35s; }
+.mh-toast.show { opacity: 1; transform: none; }
+.mh-toast .mh-gem { margin-top: 5px; }
+.mh-toast[data-kind='discovery'] .mh-gem { background: var(--mint); }
+.mh-toast[data-kind='step'] .mh-gem, .mh-toast[data-kind='mission'] .mh-gem { background: var(--sky); }
+.mh-toast[data-kind='lapse'] .mh-gem { background: none; border: 1.5px solid rgba(255, 255, 255, 0.6); }
+.mh-words { min-width: 0; }
+.mh-kicker { font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.66; }
+.mh-title { margin-top: 1px; font-size: 15px; font-weight: 750; letter-spacing: -0.005em; text-wrap: balance; }
+.mh-note { margin-top: 2px; font-size: 12px; font-weight: 500; line-height: 1.35; opacity: 0.82; text-wrap: pretty; }
+.mh-note[hidden] { display: none; }
+.mh-toast[data-kind='step'] .mh-title { font-size: 13.5px; }
+
+/* ------------------------------------------------------------- the list */
+
+.mh-list { pointer-events: auto; width: 100%; max-height: min(62vh, 440px); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
+  padding: 12px 14px 10px; border-radius: 14px; background: rgba(10, 12, 18, 0.86); -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+.mh-list[hidden] { display: none; }
+.mh-head { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
+.mh-key { display: inline-block; min-width: 1.3em; padding: 0 6px; border-radius: 5px; background: #fff; color: #10131a; font: 800 11px/18px system-ui, sans-serif;
+  text-align: center; }
+body.touch .mh-key { display: none; }
+.mh-part { margin-top: 12px; }
+.mh-part h3 { display: flex; justify-content: space-between; margin: 0 0 6px; padding-bottom: 5px; border-bottom: 1px solid var(--line);
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
+.mh-part h3 span { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.mh-row { display: flex; align-items: flex-start; gap: 9px; padding: 4px 0; }
+.mh-row .mh-gem { margin-top: 5px; background: none; border: 1.5px solid rgba(255, 255, 255, 0.45); }
+.mh-row.found .mh-gem { background: var(--gold); border: 0; }
+.mh-say { flex: 1; min-width: 0; }
+.mh-name { font-weight: 650; }
+.mh-row:not(.found) .mh-name { font-weight: 500; opacity: 0.78; }
+.mh-row.waits .mh-name { opacity: 0.5; }
+.mh-row.waits .mh-gem { border-style: dotted; }
+.mh-sub { margin-top: 1px; font-size: 11.5px; font-weight: 450; line-height: 1.35; opacity: 0.62; }
+.mh-n { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; opacity: 0.7; }
+.mh-steps { margin: 5px 0 2px; padding: 0; list-style: none; font-size: 11.5px; font-weight: 500; }
+.mh-steps li { position: relative; padding: 1px 0 1px 15px; opacity: 0.66; }
+.mh-steps li::before { content: ''; position: absolute; left: 1px; top: 6px; width: 6px; height: 6px; border-radius: 50%; box-sizing: border-box;
+  border: 1.5px solid rgba(255, 255, 255, 0.6); }
+.mh-steps li.done { opacity: 1; }
+.mh-steps li.done::before { background: var(--sky); border-color: var(--sky); }
+.mh-more { padding: 4px 0 0 21px; font-size: 11.5px; font-weight: 450; opacity: 0.55; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mh-toast { transform: none; transition: opacity 0.2s; }
+  .mh-toast:not(.show) { transition: opacity 0.2s, visibility 0s 0.2s; }
+  .mh-bar b, .mh-chip { transition: none; }
+}

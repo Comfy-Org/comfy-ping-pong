@@ -21,6 +21,8 @@ export function boot({ lobby, pick, start, online = false, stream = false, world
   const game = new Game(app, { characters: lineup.characters, side: lineup.side, start, online, world });
   game.lineup = lineup.characters.map((c) => c.id).join(',');
   game.start();
+  // Things to find on the street, in a city that has any (cities/shared/missions/). Never on the stream: nothing of it is even fetched there.
+  if (game.city.missions && !stream) import('./cities/shared/missions/index.js').then(({ attach }) => attach(game)).catch((e) => console.warn('[missions]', e));
   if (stream || !game.city.office) {
     // (A TV that's off, and stays off: the elevator's screen goes by it, and plays nothing either.)
     game.tv = { asleep: true, waking: false, items: [], wake() {} };

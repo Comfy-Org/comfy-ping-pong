@@ -19,6 +19,8 @@
  *   office            is there an office over the street? With one, the game has its elevator, its
  *                     roof, the TV on its wall and the narrator; without, the street is all there is
  *   rides, bocce      are San Francisco's scooters and bocce courts on its street?
+ *   missions()        fetches what there is to find on its street: places, Easter eggs, missions
+ *                     (cities/shared/missions/). A city that has none says nothing, and has none
  *   shots             fixed views it's pictured from (scripts/norfolk-timelapse.mjs)
  *   world()           fetches the scene (its own chunk, with three.js in it), which gives the game:
  *

@@ -1,0 +1,204 @@
+/**
+ * A pack, put to work in the game: the walker's whereabouts go to the Engine, what it finds comes
+ * back as a toast (Hud.js), a sound and whatever else the entry asks for (effects.js), and the
+ * spots where F does something are lent to Explore for as long as they're live.
+ *
+ * It asks the game what any street answers, and nothing of a city by name:
+ *
+ *   game.explore            is somebody walking (`active`), in which world (`world`: a pack is for
+ *                           the street, 'lobby'), and is something scripted going on (`cinematic`)?
+ *   explore.spots           the list F chooses from (world/Explore.js: _updateSpots, _onF). A world
+ *                           puts up a fresh list each time it's entered, so ours are put into
+ *                           whichever list is the street's just now, and taken out of it again.
+ *   explore.zone            the id of the zone the walker's in (the street's own zoneAt)
+ *   explore.lobby.chunks    the street's CityChunks, if it has them: get(id) says whether a piece
+ *                           of the city is built yet (cities/shared/CityChunks.js)
+ *   game.players[…].walk    where the walker is, and how fast
+ *
+ * None of it happens on the stream (mode.js: onAir), behind the curtain, off the street, or while
+ * a picture's being taken; and none of it starts until the game's own welcome has had its say.
+ *
+ * What's found is also said on the game's own bus, for anything else that cares to listen:
+ * game.on('missionFound', ({ id, kind, city, tally }) => …), and 'missionStep'.
+ */
+import { Engine } from './Engine.js';
+import { onAir, pictured } from './mode.js';
+import { EFFECTS, USUAL } from './effects.js';
+import { localStore } from './store.js';
+
+/** How often the walker's whereabouts are put to the pack (s). At a sprint that's a third of a metre. */
+const EVERY = 1 / 15;
+/** Nothing's asked, and nothing's shown, for this long after you're first let into the street (s). */
+const GRACE = 6;
+
+export class Missions {
+  /**
+   * `pack`: a pack as schema.js: definePack leaves it. `Hud`: the class that shows it (Hud.js), or
+   * null for none. `effects`: a city's own, by name, beside the built-in ones. `store`: where
+   * what's found is kept. `env`: the page (the checks pass their own).
+   */
+  constructor(game, pack, { Hud = null, effects = {}, store = localStore(pack.city), grace = GRACE, env = globalThis } = {}) {
+    this.game = game;
+    this.pack = pack;
+    this.env = env;
+    this.Hud = Hud;
+    this.hud = null;
+    this.grace = grace;
+    this.effects = { ...EFFECTS, ...effects };
+    for (const e of pack.entries) for (const name of e.effect ?? []) if (!this.effects[name]) throw new Error(`[missions] "${e.id}" asks for an effect there isn't: "${name}"`);
+    this.engine = new Engine(pack, { store });
+    /** Is it running: somebody's walking the street, and it's not the stream? */
+    this.live = false;
+    /** The walker's doing something an entry asked for (effects.js: a dance), until it's over or they walk on. */
+    this.emoting = null;
+    this._since = 0;
+    this._owed = 0;
+    this._host = null;
+    this._mine = [];
+    this._rev = -1;
+    this._at = { x: 0, z: 0, speed: 0, zone: '', built: (id) => this._built(id) };
+
+    this.engine.on('found', ({ entry, tally }) => {
+      this._run(entry);
+      this.hud?.found(entry, tally, this.engine.current());
+      game.emit?.('missionFound', { id: entry.id, kind: entry.kind, city: pack.city, tally });
+    });
+    this.engine.on('step', ({ entry, done, total, step }) => {
+      game.sfx?.ready?.();
+      this.hud?.step(entry, done, total, step);
+      game.emit?.('missionStep', { id: entry.id, city: pack.city, done, total });
+    });
+    this.engine.on('lapse', ({ entry }) => this.hud?.lapse(entry, this.engine.current()));
+    this.engine.on('reset', ({ tally }) => this.hud?.tally(tally, this.engine.current()));
+  }
+
+  /** Each frame (the game's 'tick'). */
+  update(dt) {
+    if (this.gone) return;
+    const g = this.game;
+    const ex = g.explore;
+    this._emote(dt);
+    const me = g.players?.[g.localSide];
+    const w = me?.walk;
+    const walking = !onAir(g, this.env) && !g.curtain && !!ex?.active && ex.world === this.pack.world && !ex.cinematic && !!w;
+    if (!walking) return void this._away();
+    if ((this._since += dt) < this.grace) return;
+    this.live = true;
+    const hud = this._hud();
+    hud?.show(!pictured(this.env));
+    hud?.update(dt);
+    this._owed += dt;
+    if (this._owed >= EVERY) {
+      const at = this._at;
+      at.x = w.pos.x;
+      at.z = w.pos.z;
+      at.speed = w.speed ?? 0;
+      at.zone = ex.zone ?? '';
+      this.engine.update(this._owed, at);
+      this._owed = 0;
+    }
+    this._offer(ex);
+  }
+
+  /** Nobody's walking the street (or it's the stream): nothing's shown, and no spot of ours is anywhere. */
+  _away() {
+    if (!this.live && !this._host) return;
+    this.live = false;
+    this.hud?.show(false);
+    this._withdraw();
+  }
+
+  _hud() {
+    if (this.hud || !this.Hud) return this.hud;
+    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, rows: () => this.engine.journal(), env: this.env, game: this.game });
+    this.hud.tally(this.engine.tally(), this.engine.current());
+    return this.hud;
+  }
+
+  /** Is that piece of the city up? (A street with no chunks has everything up.) */
+  _built(id) {
+    const chunks = this.game.explore?.lobby?.chunks;
+    return typeof chunks?.get === 'function' ? !!chunks.get(id) : true;
+  }
+
+  // ------------------------------------------------------------------ F
+
+  /** Our spots, in the street's list of them: put in again whenever that's a new list, or which of ours are live has changed. */
+  _offer(ex) {
+    if (!Array.isArray(ex.spots) || (ex.spots === this._host && this.engine.rev === this._rev)) return;
+    this._withdraw();
+    this._rev = this.engine.rev;
+    this._host = ex.spots;
+    this._mine = this.engine.spots().map((s) => ({ id: `find:${s.key}`, find: s.id, label: s.label, x: s.x, z: s.z, r: s.r, act: () => this.engine.press(s.key) }));
+    this._host.push(...this._mine);
+  }
+
+  _withdraw() {
+    const host = this._host;
+    if (!host) return;
+    const mine = new Set(this._mine);
+    for (let i = host.length - 1; i >= 0 && mine.size; i--) if (mine.has(host[i])) host.splice(i, 1);
+    this._host = null;
+    this._mine = [];
+    this._rev = -1;
+  }
+
+  // ------------------------------------------------------------------ what a find does
+
+  _run(entry) {
+    const g = this.game;
+    const me = g.players?.[g.localSide];
+    for (const name of entry.effect ?? USUAL[entry.kind] ?? []) {
+      try {
+        this.effects[name]?.({ game: g, entry, me, missions: this });
+      } catch (e) {
+        console.warn(`[missions] the effect "${name}" didn't come off:`, e);
+      }
+    }
+  }
+
+  /** A clip an effect set going is stopped when it's had its time, when the walker walks on, or when something else takes them. */
+  _emote(dt) {
+    const e = this.emoting;
+    if (!e) return;
+    const ex = this.game.explore;
+    const speed = e.who.walk?.speed ?? 0;
+    e.left -= dt;
+    // (F is often pressed still coming to a stop: it's walking on only once they've stood.)
+    if (speed < 0.3) e.stood = true;
+    const on = e.left > 0 && !(e.stood && speed > 0.6) && e.who._emote === e.action && !!ex?.active && !ex.cinematic && !!e.who.walk && !e.who.walk.sit;
+    if (on) return;
+    if (e.who._emote === e.action) e.who.stopEmote?.();
+    this.emoting = null;
+  }
+
+  // ------------------------------------------------------------------ from the console, and for the checks
+
+  /** Forget everything that's been found here (or only the entries named). */
+  reset(ids = null) {
+    this.engine.reset(ids);
+  }
+
+  get state() {
+    return {
+      city: this.pack.city,
+      live: this.live,
+      onAir: onAir(this.game, this.env),
+      tally: this.engine.tally(),
+      current: this.engine.current(),
+      spots: this._mine.map((s) => ({ id: s.find, label: s.label, x: s.x, z: s.z, r: s.r })),
+      hud: this.hud?.state ?? null,
+    };
+  }
+
+  /** Takes it all away again: the spots, and what's on the screen. */
+  destroy() {
+    this._withdraw();
+    if (this.emoting?.who._emote === this.emoting?.action) this.emoting?.who.stopEmote?.();
+    this.emoting = null;
+    this.hud?.destroy();
+    this.hud = null;
+    this.live = false;
+    this.gone = true;
+  }
+}
