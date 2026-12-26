@@ -17,7 +17,7 @@ export const northCrossings = [
 
 // The downtown slab batch keeps the concrete flush. Only the short
 // runs of kerbstones rise above grade, dropping at every open end.
-export function northWalks(plan, { downtown, borders, brick, grass, crossingBed, trees, landings }, mass, clay) {
+export function northWalks(plan, { downtown, borders, brick, grass, crossingBed, trees, landings, yellow, white }, mass, clay) {
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
   const path = id => paths.get(id);
   const road = id => plan.roads.find(r => r.id === id);
@@ -183,11 +183,20 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   // Join the staggered Tazewell corners. Stop each raised run short
   // of the diagonal ramps and keep the brick flush across the joins.
   const spine = road(1217201552);
-  const shops = [[-167.11, 581], ...spine.pts.slice(4, 7), [-167.73, 452]];
+  const block = edgeFrame(spine.pts[7], spine.pts[6]);
+  const startShop = block.point(4.29), endShop = block.point(block.length - 3.04);
+  const shops = [[-167.11, 581], ...spine.pts.slice(4, 7), startShop];
   apron(spine, shops, 5.5);
   apron(west, [stop, ...w.slice(4)], 4.5);
   apron(east, [e[0], e[1], row[0]], 4.5);
-  curb(spine, [[-167.14, 513], shops.at(-1)]);
+  curb(spine, [endShop, startShop]);
+  // Continue the lane pair beyond the core marking pass, ending
+  // short of both the College turn and the skew Tazewell crossing.
+  for (const side of [-1, 1]) {
+    const line = offset => [block.point(5.2, offset * side), block.point(block.length - 3.85, offset * side)];
+    yellow.ribbon(line(0.135), 0.115, false);
+    white.ribbon(line(spine.width / 2 - 0.32), 0.14, false);
+  }
   curb(spine, [shops[0], [-167.12, 531.8]]);
   curb(west, [stop, [-178.4, 520]]);
   curb(east, [[-157.1, 525.89], row[0]], 1);
@@ -203,7 +212,9 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   pave([[-173.06, 452], [-172.84, 511.9], path(1492977167).at(-1)]);
   pave([[-174.49, 529.23], [-173.39, 532], [-173.38, 581]]);
   pave([path(1217203290)[0], [-159.71, 581]]);
-  drive(spine, shops);
+  // Only trim pavement inside the staggered junction. The straight
+  // shop block already has a full road bed and painted lane lines.
+  drive(spine, [...shops.slice(0, -1), endShop]);
   drive(west, [stop, ...w.slice(4)]);
   drive(east, [e[0], e[1], row[0]]);
 

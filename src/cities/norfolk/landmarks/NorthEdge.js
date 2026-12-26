@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { bellTower, churchyard } from './SaintPaulsChurch.js';
+import { granbyTazewell } from './GranbyTazewell.js';
 import { northFronts } from './NorthFronts.js';
 import { distantFront } from './Frontage.js';
 import { around, brickFace, face } from './StreetFront.js';
@@ -29,9 +30,6 @@ const blocks = new Map([
   [408624582, [11.5, buff]], [408624581, [14.8, red]],
   [408624578, [16.2, brick[0]]], [408624579, [11.7, brown]],
   [408624580, [8.5, red]],
-  // Contiguous shop roofs. Keep the two thin party-wall lots distinct.
-  [408624586, [null, buff]], [408624587, [8.2, brown]], [408624589, [14.6, red]],
-  [613609608, [8.7, clay]], [408624585, [15.3, buff]],
   [408624577, [8.4, brick[0]]], [408624576, [12.1, red]], [408624575, [18.5, brown]],
   // Arts block, theatre and the stepped federal building across the street.
   [408721994, [15.5, clay]], [408721990, [11.7, buff]],
@@ -71,6 +69,7 @@ function ribbons(mass, ring, base, top, floors, span, spans) {
 }
 
 export function northEdge(mass, bricks, decks, b, glass) {
+  if (granbyTazewell(mass, bricks, decks, b, glass)) return true;
   const spec = blocks.get(b.id);
   if (!spec) return false;
   const { ring, id } = b;
@@ -152,8 +151,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
       break;
     case 408624578: step(wall(12).rect(6, 28, -4, -29), 19.6, clay, 1); break;
     case 408624581: step(wall(3).rect(2, 26, -0.8, -10.3), 18.3, buff, 1); break;
-    case 408624589: step(wall(1).rect(3, 29, -4, -21), 17.8, brown, 1); break;
-    case 408624585: step(wall(6).rect(1.5, 33.5, -1.6, -10.7), 18.9, ash, 1); break;
     case 408624575: step(wall(3).rect(4, 30, -3, -22), 22.1, red, 1); break;
     case 408721994: step(wall(3).rect(5, 41, -3, -18), 19.2, buff, 1); break;
     case 408721990: // Split the two ends at the recessed court.
