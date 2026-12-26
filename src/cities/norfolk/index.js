@@ -74,4 +74,6 @@ export const norfolk = {
   shots,
   /** The scene, fetched when it's wanted. */
   world: () => import('./world.js'),
+  /** The public rooms you can walk into off its street, fetched with it (cities/shared/interiors). */
+  interiors: () => import('./interiors/index.js'),
 };

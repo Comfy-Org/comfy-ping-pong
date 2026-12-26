@@ -46,6 +46,7 @@ run bocce-desktop   tests/bocce-test.mjs --only=desktop
 [ "$QUICK" != quick ] && run bocce-whole-game tests/bocce-test.mjs --only=desktop --only-full
 run tour            tests/tour-test.mjs
 run norfolk         tests/norfolk-test.mjs
+run interiors       tests/interiors-test.mjs
 run stream          tests/stream-test.mjs
 run broadcast       tests/broadcast-test.mjs
 run building-status tests/building-status-test.mjs

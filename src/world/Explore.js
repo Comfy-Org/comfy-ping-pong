@@ -13,6 +13,7 @@ import { Elevator, ELEVATOR_SPOT } from './Elevator.js';
 import { Rooftop } from './Rooftop.js';
 import { Lobby } from './Lobby.js';
 import { liftHall } from './OfficeWorkspace.js';
+import { openInteriors } from '../cities/shared/interiors/open.js';
 
 /**
  * Free-roam ("explore") mode: walk your avatar around the office.
@@ -189,6 +190,7 @@ export class Explore {
 
   /** The roof, the street, and the elevator that goes between them and the office. (None of them is built until it's wanted.) */
   _buildFloors() {
+    openInteriors(this.game, this); // the public rooms off the street, for a city that has any (cities/shared/interiors)
     // A city that brings its own scene puts up its own street, and what stands in for the elevator (cities/index.js).
     if (this.game.cityWorld?.floors) return void this.game.cityWorld.floors(this.game, this);
     this.rooftop = new Rooftop(this.game, this);
