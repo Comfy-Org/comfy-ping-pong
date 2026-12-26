@@ -906,18 +906,20 @@ function canvasMap(w, h, draw) {
 // The forks are too close to include in it. Intersect the reflected ray
 // with the cone through their end sections and unfold one sector to find
 // the two tapered blades. No additional cameras or per-frame updates.
-function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip, halfWidth, waist, step }) {
+function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip, halfWidth, waist, step, lip }) {
   const plate = surface.clone();
   plate.onBeforeCompile = shader => {
     shader.uniforms.drum = { value: new THREE.Vector3(cx, 0, cz) };
     shader.uniforms.cone = { value: new THREE.Vector4(bottom, top, inner, outer) };
     shader.uniforms.forkWaist = { value: waist };
+    shader.uniforms.rimRadius = { value: lip };
     shader.uniforms.fork = { value: new THREE.Vector4(root, tip, halfWidth, step) };
     shader.fragmentShader = `
       uniform vec3 drum;
       uniform vec4 cone;
       uniform vec4 fork;
       uniform float forkWaist;
+      uniform float rimRadius;
     ` + shader.fragmentShader.replace('#include <envmap_fragment>', `
       #include <envmap_fragment>
       #ifdef ENVMAP_TYPE_CUBE
@@ -968,7 +970,7 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         // The projecting soffit blocks the sky in the heads of the panes.
         float ceiling = (cone.y - origin.y) / max(ray.y, 0.001);
         float eave = length(origin.xz + ray.xz * ceiling);
-        outgoingLight *= 0.32 + 0.68 * smoothstep(cone.z + 1.42, cone.z + 2.08, eave);
+        outgoingLight *= 0.32 + 0.68 * smoothstep(rimRadius - 0.85, rimRadius - 0.19, eave);
       #endif
     `);
   };
@@ -998,8 +1000,11 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         vec3 n = inverseTransformDirection(normal, viewMatrix);
         bool west = abs(n.x) > 0.5;
         vec3 row = west ? westRow : sideRow;
-        float eave = row.x - dot(pane.xz, n.xz);
-        float forward = max(0.01, dot(ray, n));
+        // The ray follows the folded glass, but the pier row and
+        // the edge of the canopy stay parallel to the building.
+        vec2 axis = west ? vec2(-1.0, 0.0) : vec2(0.0, sign(n.z));
+        float eave = row.x - dot(pane.xz, axis);
+        float forward = max(0.01, dot(ray.xz, axis));
         vec2 slope = vec2(west ? ray.z : ray.x, ray.y) / forward;
         vec2 hit = vec2(west ? pane.z : pane.x, pane.y) + slope * (eave - row.y);
         float t = clamp((hit.y - hall.z) / (hall.w - hall.z), 0.0, 1.0);
@@ -1031,7 +1036,7 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         outgoingLight *= (1.0 - 0.81 * ceiling) * mix(0.34, 0.82, reveal) * mix(0.58, 1.0, sill);
         // The central panes pick up warm light from the curved wall.
         // The bronze reads almost opaque along the two side walks.
-        diffuseColor.a = mix(0.985, 0.86, reveal * forward * forward);
+        diffuseColor.a = mix(0.985, 0.74, reveal * forward * forward);
         vec3 stone = vec3(0.032, 0.029, 0.026) * (1.0 + 1.4 * smoothstep(-0.26, 0.0, edge));
         outgoingLight = mix(outgoingLight, stone, mask * 0.8);
       #endif
@@ -1099,7 +1104,7 @@ export const towerGlass = (envMap = null) => phong({
 
 /** Clearer door leaves below the tinted concourse glass, sharing its reflection probe. */
 export const entranceGlass = (envMap = null, hall = false) => phong({
-  color: '#50718a', transparent: true, opacity: hall ? 0.61 : 0.41, depthWrite: false,
+  color: hall ? '#26323c' : '#50718a', transparent: true, opacity: hall ? 0.49 : 0.41, depthWrite: false,
   specular: '#536065', shininess: 86, envMap, combine: THREE.MixOperation, reflectivity: 0.11,
 });
 /** Sawn stone fan with inset granite joints and mats at the arena thresholds. */

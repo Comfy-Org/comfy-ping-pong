@@ -22,12 +22,12 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling) {
     batch.add(g);
   }
 
-  // Keep the continuous satin rail visible above the door hoods.
-  // A deep soffit returns to the recessed flat door chords.
-  sweep(fins, -0.92, 0.34, 3.29, 0.28);
-  sweep(metal, 0.32, 0.37, 3.52, 0.05);
-  sweep(bands, -0.82, 0.4, 3.23, 0.1);
-  sweep(light, 0.4, 0.41, 3.25, 0.035);
+  // Step out beyond the folded fascia, with a narrow bronze lip
+  // and a timber-lined soffit returning to the recessed door chords.
+  sweep(fins, -0.92, 0.56, 3.29, 0.16);
+  sweep(metal, 0.31, 0.59, 3.45, 0.05);
+  sweep(bands, -0.82, 0.62, 3.23, 0.1);
+  sweep(light, 0.62, 0.63, 3.25, 0.035);
   sweep(metal, -0.82, -0.28, 3.13, 0.1);
 
   // The lobby floor returns to the inner door line, with darker metal
@@ -76,7 +76,7 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling) {
 
     // Return the timber lining from the underside of the metal sill
     // to the light slot inside the vestibule.
-    sweep(canopy, -0.29, 0.38, 3.175, 0.055, a, pitch - 0.002);
+    sweep(canopy, -0.29, 0.59, 3.175, 0.055, a, pitch - 0.002);
     box(light, 0, 3.154, 0.26, 2.82, 0.024, 0.056);
     box(canopy, 0, 3.31, -2.2, 3.12, 0.14, 3.8);
     box(light, 0, 3.29, -1.83, 2.86, 0.04, 0.26);

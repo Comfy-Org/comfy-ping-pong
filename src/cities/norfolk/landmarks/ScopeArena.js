@@ -105,20 +105,20 @@ export function buildScopeArena(footprint, shadows) {
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
   // Close the radial seams behind the curved panels with the dark
   // continuous ring. Return the pale edge over the collector channel.
-  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 2.26, SOFFIT + 0.04],
-    [R + 2.74, SOFFIT + 0.23], [R + 3.24, SOFFIT + 0.46],
-    [R + 3.72, SOFFIT + 0.74], [R + 3.98, RIM_Y - 0.15]]);
-  // The thin pale fascia turns back over a recessed gutter. Carry the
-  // bed below the edge of the shell so no sky shows through the joint.
-  sweep(edges, [[R + 3.97, RIM_Y - 0.19], [R + 4.11, RIM_Y - 0.14],
-    [R + 4.11, RIM_Y + 0.042], [R + 4.03, RIM_Y + 0.088],
+  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 2.46, SOFFIT + 0.04],
+    [R + 2.7, SOFFIT + 0.12], [R + 3.02, SOFFIT + 0.34],
+    [R + 3.88, SOFFIT + 0.61], [R + 4.51, RIM_Y - 0.16]]);
+  // A thin coping turns back into the collector above the splayed face.
+  const lip = R + 4.7;
+  sweep(edges, [[lip - 0.15, RIM_Y - 0.18], [lip, RIM_Y - 0.125],
+    [lip, RIM_Y + 0.042], [lip - 0.08, RIM_Y + 0.088],
     [R + 3.49, RIM_Y + 0.058], [R + 3.43, RIM_Y - 0.012]]);
   sweep(trim, [[R + 3.48, RIM_Y + 0.015], [R + 3.34, RIM_Y - 0.255],
     [springR + 0.85, RIM_Y - 0.255], [springR + 0.8, RIM_Y - 0.19]]);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
-  const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES, support.bearing);
+  const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES, { ...support.bearing, lip });
   const panel = rimPanel(R, SOFFIT, RIM_Y, step / 2);
   const lamp = new THREE.BoxGeometry(0.39, 0.095, 0.49).rotateX(-0.58);
   for (let i = 0; i < BUTTRESSES; i++) {
@@ -152,8 +152,8 @@ export function buildScopeArena(footprint, shadows) {
       solid.add(panel.clone(), cx, 0, cz, turn + side * step / 4);
     }
     // One low fitting over each fork on the upturned lip.
-    trim.box(0.095, 0.18, 0.13, ...around(R + 3.83, axis, RIM_Y + 0.07), turn);
-    trim.add(lamp.clone(), ...around(R + 3.92, axis, RIM_Y + 0.3), turn);
+    trim.box(0.095, 0.18, 0.13, ...around(lip - 0.29, axis, RIM_Y + 0.07), turn);
+    trim.add(lamp.clone(), ...around(lip - 0.2, axis, RIM_Y + 0.3), turn);
     const rx = 1.48 * Math.abs(Math.cos(turn)) + 2.62 * Math.abs(Math.sin(turn));
     const rz = 1.48 * Math.abs(Math.sin(turn)) + 2.62 * Math.abs(Math.cos(turn));
     colliders.push({ minX: bx - rx, maxX: bx + rx, minZ: bz - rz, maxZ: bz + rz, name: 'wall' });

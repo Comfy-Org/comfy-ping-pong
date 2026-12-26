@@ -1580,12 +1580,18 @@ function avenueCorners(roads, kerbs, asphalt) {
   mouth(road(20601335), eastbound, east.width, -2, -3, 4.55);
 }
 
-// Low clipped groups sit entirely on the planted strip. Leave the
-// noses clear for crossing sight lines and the longer views down the bend.
+// Carry the dished channel around both noses. Use the kerb's mitres
+// so each pour meets its neighbour through the changing radius.
+function arenaGutter(mass, start, end) {
+  const strip = (inner, outer) => [start(outer), end(outer), end(inner), start(inner)];
+  mass.loft(strip(0.15, 0.37), strip(0.15, 0.34), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
+  mass.loft(strip(0.15, 0.28), strip(0.13, 0.16), 0.012, 0.065, FRONTAGE.cornice, { cap: true });
+}
+
 // The two carriageways diverge slightly in front of Scope. Wrap
 // both ends of the divider with asphalt right up to the rounded
 // kerb, and keep the channel inside the yellow edge lines.
-function arenaDivider(left, right, asphalt, walks, mass, { shrubs, shadows, street }) {
+function arenaDivider(left, right, asphalt, walks, { shrubs, shadows, street }) {
   for (const end of [false, true]) {
     const nose = line => end ? line.slice(-7) : line.slice(0, 7).reverse();
     const a = nose(left), b = nose(right);
@@ -1593,24 +1599,19 @@ function arenaDivider(left, right, asphalt, walks, mass, { shrubs, shadows, stre
     for (const [arc, side] of [[a, -1], [b, 1]]) {
       asphalt.shape([...arc, [x, z + side * 2.6], [arc[0][0], arc[0][1] + side * 2.6]]);
     }
-    // Sawn concrete caps stop short of the crossing on both sides.
+    // Roll the end of the grass into the concrete apron. The return
+    // follows the skew of the median instead of cutting square across it.
     const bank = line => end ? line.slice(-9) : line.slice(0, 9).reverse();
-    walks.shape([...bank(left), ...bank(right).slice(0, -1).reverse()]);
-  }
-
-  for (const [line, side] of [[left, -1], [right, 1]]) {
-    // Two planes fall towards the gutter invert. Each pour follows
-    // the same station on the boundary of the grass and the road.
-    for (let i = 6; i < line.length - 7; i++) {
-      const [x, z] = line[i], [u, v] = line[i + 1];
-      const at = (t, d) => [x + (u - x) * t, z + (v - z) * t + side * d];
-      const slab = (a, b) => {
-        const ring = [at(0.003, a), at(0.997, a), at(0.997, b), at(0.003, b)];
-        return side > 0 ? ring : ring.reverse();
-      };
-      mass.loft(slab(0.11, 0.36), slab(0.11, 0.34), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
-      mass.loft(slab(0.11, 0.28), slab(0.11, 0.15), 0.012, 0.065, FRONTAGE.cornice, { cap: true });
-    }
+    const l = bank(left), r = bank(right);
+    const [u, v] = l[0], [w, h] = r[0];
+    const slope = (l[1][1] - v) / (l[1][0] - u);
+    const round = Array.from({ length: 11 }, (_, i) => {
+      const angle = (i + 1) * Math.PI / 12;
+      const t = (1 - Math.cos(angle)) / 2;
+      const dx = (end ? 1 : -1) * Math.sin(angle) * 1.48;
+      return [u + (w - u) * t + dx, v + (h - v) * t + slope * dx];
+    });
+    walks.shape([...l, ...r.slice(0, -1).reverse(), ...round.reverse()]);
   }
 
   // Keep the planting centred in the existing groups, low enough
@@ -1762,7 +1763,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       if (edges.length !== 2) return;
       const mid = (edges[0] + edges[1]) / 2, half = Math.abs(edges[1] - edges[0]) * scale / 2;
       return [[x, mid - half], [x, mid + half]];
-    }, scope ? gardens.turf : grass, kerbs, mass);
+    }, scope ? gardens.turf : grass, kerbs, mass, scope ? arenaGutter : undefined);
     if (from === 104) {
       // Flush concrete between the two bevels through the narrow
       // section, giving way to lawn as the turning pockets close.
@@ -1791,7 +1792,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       }
     }
     if (from < 0) {
-      if (scope) arenaDivider(left, right, asphalt, walks, mass, gardens);
+      if (scope) arenaDivider(left, right, asphalt, walks, gardens);
       else medianBeds(mass, left, right);
       // Join the two asphalt ribbons at the flat crossing apron. End
       // each pour at the nose so it cannot cover the planted interior.
