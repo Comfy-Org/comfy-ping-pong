@@ -1,0 +1,138 @@
+import { Box3, Frustum, Matrix4, Vector3 } from 'three';
+
+/**
+ * One manifest per street, in world coordinates. The parent owns the meshes.
+ *
+ *   const chunks = new CityChunks(parent, [{
+ *     id: 'square', bounds: { minX: 0, maxX: 90, minZ: -50, maxZ: 10 },
+ *     proxy: simpleBlock, load: () => import('./Square.js'),
+ *     build: module => module.square(), // { group, mid?, far?, ...city data }
+ *     loadWithin: 600, visibleWithin: 500, midAt: 100, farAt: 300, hysteresis: 10,
+ *   }]);
+ *   await chunks.preload(start);   // also useful before a camera cut
+ *   chunks.update(camera.position); // each frame
+ *
+ * Distances are to the closest point of the XZ rectangle. Allow time to load
+ * before detail is needed. The proxy can extend beyond loadWithin. Defaults
+ * are full detail, unlimited reach and 5 units of outward hysteresis. Loaded
+ * groups stay resident for backtracking. Keep collision data independent of
+ * visibility. Supply minY/maxY too for optional camera + shadow frustum tests.
+ */
+export class CityChunks {
+  constructor(parent, manifest) {
+    this.parent = parent;
+    this.chunks = new Map();
+    for (const { id, bounds, proxy, load, build, loadWithin = Infinity, visibleWithin = Infinity,
+      midAt = Infinity, farAt = Infinity, hysteresis = 5 } of manifest) {
+      const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
+      const height = minY != null || maxY != null;
+      if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
+          minX > maxX || minZ > maxZ || (height && !(minY <= maxY)) ||
+          ![loadWithin, visibleWithin, midAt, farAt, hysteresis].every(n => n >= 0) ||
+          (midAt !== Infinity && midAt > farAt)) {
+        throw new Error(`Invalid city chunk: ${id}`);
+      }
+      const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
+      this.chunks.set(id, { id, bounds, proxy, load, build, box, loadWithin, visibleWithin, midAt, farAt, hysteresis,
+        inRange: false, visible: true, shown: proxy });
+      if (proxy) parent.add(proxy);
+    }
+  }
+
+  get(id) {
+    return this.chunks.get(id)?.result;
+  }
+
+  /** Fetch code only, e.g. before starting a build that must succeed as a unit. */
+  async prefetch() {
+    await Promise.all([...this.chunks.values()].filter(c => !c.result).map(request));
+  }
+
+  /** Fetch in parallel, then build in manifest order for shared batches and transparency. */
+  async preload(position) {
+    const wanted = [...this.chunks.values()].filter(c => !c.result && (!position || distance(c.bounds, position) <= c.loadWithin));
+    const modules = await Promise.all(wanted.map(request));
+    wanted.forEach((c, i) => this._install(c, modules[i]));
+  }
+
+  _install(c, module) {
+    if (c.result) return;
+    const result = c.build(module);
+    const { group, mid, far } = result;
+    if (!group) throw new Error(`Missing group for city chunk: ${c.id}`);
+    for (const object of [group, mid, far]) {
+      if (!object) continue;
+      object.visible = false;
+      this.parent.add(object);
+    }
+    c.result = result;
+    // Builders can close over large, temporary geometry batches.
+    c.build = c.load = c.request = null;
+    show(c); // use the latest camera state, even if the request took several frames
+  }
+
+  update(position, view, shadow) {
+    for (const c of this.chunks.values()) {
+      const d = distance(c.bounds, position);
+      const h = c.hysteresis;
+      c.inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
+      c.visible = c.inRange && (!view || !c.box || view.intersectsBox(c.box) || shadow?.intersectsBox(c.box));
+      // Only extend the previous tier on the way out. A cut can skip tiers.
+      const far = d > c.farAt + (c.level < 2 ? h : 0);
+      const mid = d > c.midAt + (c.level === 0 ? h : 0);
+      c.level = far ? 2 : mid ? 1 : 0;
+      show(c);
+      if (c.result || c.loading) continue;
+      if (d > c.loadWithin + h) c.failed = false;
+      if (d <= c.loadWithin && !c.failed) {
+        c.loading = true;
+        request(c).then(module => this._install(c, module)).catch(error => {
+          c.failed = true; // keep the proxy and retry on re-entry or explicit preload
+          console.error(`City chunk ${c.id}`, error);
+        }).finally(() => { c.loading = false; });
+      }
+    }
+  }
+
+  /**
+   * Optional render-time update for a Three scene. Camera cuts and turns can
+   * happen after the street ticks. Include offscreen casters for the sun.
+   * Pass the sun's live shadow frustum, updated whenever the light moves.
+   * Call the returned function when leaving the street.
+   */
+  watch(scene, camera, shadow) {
+    const view = new Frustum(), matrix = new Matrix4(), position = new Vector3();
+    const before = scene.onBeforeRender;
+    const render = (renderer, root, current, target) => {
+      before.call(scene, renderer, root, current, target);
+      if (current !== camera) return;
+      view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      this.update(position.setFromMatrixPosition(camera.matrixWorld), view, shadow);
+    };
+    scene.onBeforeRender = render;
+    return () => { if (scene.onBeforeRender === render) scene.onBeforeRender = before; };
+  }
+}
+
+function distance(b, { x, z }) {
+  const dx = Math.max(b.minX - x, 0, x - b.maxX);
+  const dz = Math.max(b.minZ - z, 0, z - b.maxZ);
+  return Math.sqrt(dx * dx + dz * dz);
+}
+
+function request(c) {
+  return c.request ??= Promise.resolve().then(() => c.load()).catch(error => {
+    c.request = null;
+    throw error;
+  });
+}
+
+function show(c) {
+  const r = c.result;
+  const next = !c.visible ? null : !r ? c.proxy :
+    (c.level === 2 && r.far) || (c.level >= 1 && r.mid) || r.group;
+  if (next === c.shown) return;
+  if (c.shown) c.shown.visible = false;
+  if (next) next.visible = true;
+  c.shown = next;
+}
