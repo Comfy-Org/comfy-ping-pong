@@ -27,6 +27,9 @@ import { installedRanges, staticRange } from './StaticRange.js';
  * in the camera draw. Use for opaque batches with order-independent shadows.
  * instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } enables that filter
  * and lossless index tiers per batch (see DistanceLOD.js for constraints).
+ * instanceLOD.returnHysteresis (default 0, at most midAt) holds compact
+ * tiers that many units inside each threshold on approach. The outward
+ * margin is still hysteresis. Neither margin affects the first selection.
  * Set instanceLOD.distantAt >= farAt for wider vertex reuse on long views.
  * A batch follows its nearest submitted instance to keep a single draw.
  * instanceLOD.includeHeight: true measures to the full world-space box when
@@ -53,9 +56,9 @@ export class CityChunks {
     }
     if (instanceLOD) {
       instanceLOD = { hysteresis, ...instanceLOD };
-      const { midAt, farAt, distantAt = farAt } = instanceLOD;
-      if (![midAt, farAt, distantAt, instanceLOD.hysteresis].every(n => Number.isFinite(n) && n >= 0) ||
-          midAt > farAt || farAt > distantAt) {
+      const { midAt, farAt, distantAt = farAt, returnHysteresis = 0 } = instanceLOD;
+      if (![midAt, farAt, distantAt, instanceLOD.hysteresis, returnHysteresis].every(n => Number.isFinite(n) && n >= 0) ||
+          returnHysteresis > midAt || midAt > farAt || farAt > distantAt) {
         throw new Error(`Invalid instance LOD: ${id}`);
       }
     }

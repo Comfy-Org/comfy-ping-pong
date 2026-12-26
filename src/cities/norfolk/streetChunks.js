@@ -15,9 +15,10 @@ export const streetProps = { ...propLOD, cullInstances: 'perPass' };
 
 // The aerial view can be directly above a row of small street details.
 // Use the height above each batch as well as the distance along the ground.
+// Hold each compact index until the camera comes 12 m back inside the cut.
 export const avenueProps = {
   ...streetProps,
-  instanceLOD: { ...propLOD.instanceLOD, distantAt: 320, includeHeight: true },
+  instanceLOD: { ...propLOD.instanceLOD, distantAt: 320, includeHeight: true, returnHysteresis: 12 },
 };
 
 // The plaza, lamps, railings and tree rows contribute to the initial reflection

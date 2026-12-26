@@ -1,5 +1,5 @@
 import { Box3, DynamicDrawUsage, Matrix4, Object3D } from 'three';
-import { compactLevels, levelAt } from './DistanceLOD.js';
+import { compactLevels, levelAt, tierBoundary } from './DistanceLOD.js';
 
 // Nearby instances are often authored together. Reject a whole run before
 // testing its members, without sorting the source or adding a draw call.
@@ -16,7 +16,6 @@ const RUN = 32;
 export function staticInstances(root, lod, perPass) {
   root.updateWorldMatrix(true, true);
   const batches = [];
-  const nearSquared = lod && lod.midAt * lod.midAt;
   const transform = new Matrix4();
   root.traverse(mesh => {
     if (!mesh.isInstancedMesh || !mesh.count || mesh.morphTexture) return;
@@ -83,6 +82,8 @@ export function staticInstances(root, lod, perPass) {
       const { mesh, colors, boxes, runs, levels, shadowOnly } = batch;
       batch.pass = shadowOnly && shadow ? pass : null;
       batch.changed = false;
+      // Stop measuring only once the current direction guarantees near detail.
+      const nearSquared = levels && tierBoundary(lod.midAt, 1, batch.level, lod) ** 2;
       let nearest = Infinity;
       let count = 0, casters = 0;
       for (let start = 0; start < boxes.length; start += RUN) {
@@ -93,7 +94,6 @@ export function staticInstances(root, lod, perPass) {
           const box = boxes[i];
           const visible = !view || view.intersectsBox(box);
           if (!visible && !shadow?.intersectsBox(box)) continue;
-          // Once any member needs the near tier, the batch cannot get closer in detail.
           if (levels && position && nearest > nearSquared) {
             const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
             const dy = y === null ? 0 : Math.max(box.min.y - y, 0, y - box.max.y);
