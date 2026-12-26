@@ -1,3 +1,4 @@
+import { eastCorners, eastGutter, eastLadders, serviceApron, sillStones } from './EastCorners.js';
 import { eastPlanting } from './EastPlanting.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
@@ -15,7 +16,7 @@ export const eastCrossings = new Set([
 
 // Use the same gutter cuts as the zebra paint. The two halves of a
 // refuge share a centre joint, with a dropped sill facing each roadway.
-function crossingDetails({ eastRamps, landings, borders }, mass) {
+function crossingDetails({ eastRamps, landings, borders, crossingBed }, mass) {
   const plates = [];
   // Offset stone seats within the apron at the four skew corners.
   // Each pair is measured towards the left, facing the road.
@@ -24,14 +25,19 @@ function crossingDetails({ eastRamps, landings, borders }, mass) {
     [1304480172, [0, 0.21]], [1394243327, [-0.15, 0]],
   ]);
   for (const { id, run, width, first, last } of eastRamps) {
-    // The two postal drives have barely a path's width between
-    // the parallel lanes, so keep their sills flush.
-    if (id === 1394243324 || id === 1394243326 || (first && last)) continue;
+    if (first && last) continue;
     const { point, length } = edgeFrame(...run);
     const refuge = !first && !last;
     if (refuge && length > 6) {
-      // Bute clips the south corner of the island.
-      banks(mass, borders, [point(0.94), point(length - 0.94)], width + 0.12, id === 1272227377 ? [1] : [-1, 1]);
+      banks(mass, borders, [point(0.94), point(length - 0.94)], width + 0.12);
+      // Bute cuts obliquely across the end of the northern island.
+      // Take the old triangular grass remnant back to the new lip.
+      if (id === 1272227377) {
+        const d = -width / 2;
+        crossingBed.shape([point(-1, d), point(0.94, d), point(0.94, d - 0.36),
+          point(length - 0.94, d - 0.36), point(length - 0.94, d), point(length + 1, d),
+          point(length + 1, d - 2.2), point(-1, d - 2.2)]);
+      }
     }
     // The Mariner crossing ends just inside the far gutter. Continue
     // the ramp into the turning walk to seat the full warning panel.
@@ -41,9 +47,22 @@ function crossingDetails({ eastRamps, landings, borders }, mass) {
       plates.push([...point(1.35), Math.atan2(run[0][0] - end[0], run[0][1] - end[1])]);
       continue;
     }
-    // Keep shorter sills flush to avoid overhanging the traffic lane.
+    if (id === 1394243324 && last) {
+      // One diagonal plate serves the two sills at this tight corner.
+      plates.push([511.29, -118.86, -Math.PI / 4]);
+      continue;
+    }
     const depth = refuge ? length / 2 : length;
-    if (depth < 1.35) continue;
+    // Short approaches at Bute and Wood meet the through walk
+    // before there is room for a full flag. Set the plate into the
+    // shared walk, clear of the postal drive on the north corner.
+    if (depth < 1.35) {
+      if (id === 1478676477 || id === 1478676479) {
+        const [a, b] = last ? [run[1], run[0]] : run;
+        plates.push([...edgeFrame(b, a).point(0.84), Math.atan2(b[0] - a[0], b[1] - a[1])]);
+      }
+      continue;
+    }
     const approach = (a, b, offset) => {
       const { point: at } = edgeFrame(a, b);
       if (refuge) landings.push({ at: (t, d) => at(t + depth, d), length: depth, width });
@@ -54,17 +73,39 @@ function crossingDetails({ eastRamps, landings, borders }, mass) {
     if (!last) approach(run[0], run[1], start);
     if (!first) approach(run[1], run[0], end);
   }
+  sillStones(mass, plates);
   return plates;
 }
 
-export function eastWalks(plan, avenues, mass, shrubs, shadows) {
-  const { downtown, borders, walks, grass, brick, trees, crossingBed, yellow } = avenues;
+export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
+  const { downtown, borders, grass, brick, trees, crossingBed, yellow } = avenues;
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
   const roads = new Map(plan.roads.map(r => [r.id, r]));
   const path = id => paths.get(id);
   const road = id => roads.get(id).pts;
-  const pave = (pts, width = 2.4) => panels(downtown, pts, width);
-  const curb = (id, pts, sides, raised = true) => banks(mass, borders, pts, roads.get(id).width, sides, raised);
+  const pave = (pts, width = 2.4) => {
+    const first = downtown.length;
+    panels(downtown, pts, width);
+    // Key the long streetside pours. The short residential branches
+    // and service returns keep a single file of smaller flags.
+    for (let i = first; i < downtown.length; i++) {
+      const run = downtown[i];
+      if (width >= 2 && run.length > 6) run.promenade = true;
+    }
+  };
+  // Drain both sides of Lincoln and the outside lanes of Church.
+  // Use the same bank direction and tangents as the curb stones.
+  const twoWay = new Set([310313898, 1055331188, 1478676475, 1478676476, 1223132194]);
+  const curb = (id, pts, sides, raised = true) => {
+    const width = roads.get(id).width;
+    banks(mass, borders, pts, width, sides, raised);
+    for (const side of sides) {
+      if (!twoWay.has(id) && !(side === -1 && (id === 20604983 || id === 20604942))) continue;
+      for (let i = 1; i < pts.length; i++) {
+        eastGutter(avenues, mass, shadows, drains, pts[i - 1], pts[i], side, width);
+      }
+    }
+  };
   const drive = (id, pts) => crossingBed.ribbon(pts, roads.get(id).width, false);
   const plant = (id, sites, size = 0.89) => sites.forEach((at, i) => {
     grass.disc(...at, 1.24);
@@ -92,17 +133,17 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows) {
     for (const i of [1, 3]) {
       const { point, length } = edgeFrame(row[i], row[(i + 1) % 4]);
       grass.shape([point(-2), point(length + 2), point(length + 1.6, verge), point(-1.6, verge)]);
-      walks.ribbon([point(-1.5, offset), point(length + 1.5, offset)], 1.4);
+      pave([point(-1.5, offset), point(length + 1.5, offset)], 1.4);
       const pairs = rowDoors(length);
       for (const x of pairs) for (const s of [-1, 1]) {
         const t = x + s * length / pairs.length * 0.18;
-        walks.ribbon([point(t), point(t, offset)], 1.35, false);
+        pave([point(t), point(t, offset - 0.7)], 1.35);
       }
     }
     for (const i of [0, 2]) {
       const { point, length } = edgeFrame(row[i], row[i + 1]);
-      walks.ribbon([point(-offset, 1.5), point(length + offset, 1.5)], 1.4);
-      walks.ribbon([point(length / 2, -1.13), point(length / 2, 1.5)], 1.72, false);
+      pave([point(-offset, 1.5), point(length + offset, 1.5)], 1.4);
+      pave([point(length / 2, -1.13), point(length / 2, 0.8)], 1.72);
     }
   }
   pave([[404.4, -439.4], [405, -431.32]], 1.64);
@@ -132,9 +173,11 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows) {
     back.point(back.length * 0.875, 0.14)], 1.8);
   pave([[452.71, -409.12], [451.87, -407.30]], 2.8);
   // Round the inside corner between the two diagonal approaches.
-  banks(mass, borders, [[418.04, -420.88], [420.22, -420.54], [421.55, -419.86],
-    [422.44, -418.54], [422.78, -416.85]], 0, [-1]);
-  drive(778818462, road(778818462));
+  const turnIn = [[418.04, -420.88], [420.22, -420.54], [421.55, -419.86],
+    [422.44, -418.54], [422.78, -416.85]];
+  banks(mass, borders, turnIn, 0, [-1]);
+  crossingBed.shape([...turnIn, [423.58, -416.87], [423.21, -421.43], [418.04, -421.59]]);
+  serviceApron(avenues, roads.get(778818462), [441.35, -366.2], [442.28, -360.9]);
 
   // The retained line on the Tulip bend drifts into Lincoln. Follow
   // the gutter around the bend and cut the old flat path off at it.
@@ -150,7 +193,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows) {
   curb(1055331188, [[455.36, -210.25], bend[4], [455.77, -235.25]], [-1]);
   drive(1055331188, bend.slice(0, 6));
   drive(20600934, road(20600934).slice(-2));
-  drive(1418193021, road(1418193021).slice(0, 2));
+  serviceApron(avenues, roads.get(1418193021), [461, -208.5], [459.65, -202.94], road(1418193021)[1]);
 
   // The divided carriageways on Church have different bends and
   // access cuts. Keep the raised runs short of each refuge landing.
@@ -203,8 +246,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows) {
   drive(1050222349, [narrow[0], narrow[1], [543.23, -289.2]]);
   grass.shape([[502.5, -17], [507, -18], [509, -2], [504, -2]]);
   grass.shape([[490, -111], [501, -112], [500, -97], [488, -96]]);
-  curb(20604983, [[498.61, -12.45], [499.62, -5.54]], [-1, 1]);
-  curb(20604942, [[511.04, -9.74], [511.55, -5.55]], [-1, 1]);
+  curb(20604983, [[498.61, -12.45], [499.62, -5.54]], [-1]);
+  curb(20604942, [[511.04, -9.74], [511.55, -5.55]], [1]);
   banks(mass, borders, [[478.36, -107.26], [480.21, -107.52], [481.23, -107.32],
     [481.81, -106.37], [481.63, -103.11]], 0, [-1]);
   curb(20604942, [[503.34, -103.8], [503.93, -107.82]], [-1]);
@@ -313,6 +356,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows) {
   plant(20602390, [[468, 198], [466, 216], [465, 232], [464, 255], [461, 272], [462, 291],
     [483, 325], [477, 340], [469, 358], [491, 320]]);
 
+  eastLadders(avenues);
+  eastCorners(avenues, mass, shrubs, shadows);
   eastPlanting(plan, mass, shrubs, shadows, lobby, portal);
   return crossingDetails(avenues, mass);
 }

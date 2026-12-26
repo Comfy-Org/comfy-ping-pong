@@ -583,7 +583,7 @@ export function boulevards(plan, plaza) {
   ]);
   // Use the same split as the paint for the concrete ramp and its
   // granite sill, even on the diagonal at College Place.
-  const landings = [], eastRamps = [];
+  const landings = [], eastRamps = [], eastPaint = [];
   // At Charlotte some mapped paths end on the curb and others bend
   // partway across the road. Pair the sills across each return so
   // the paint stops square to both ramps and misses the signal bases.
@@ -686,7 +686,8 @@ export function boulevards(plan, plaza) {
           || local.some((r) => near(r, ...sample, 0)));
         if (i && (onRoad !== asphalt || i === n)) {
           const run = [at(start, 0), at(i * length / n, 0)];
-          if (asphalt) bars.stripes(run, road.width);
+          if (asphalt && eastCrossings.has(road.id)) eastPaint.push({ id: road.id, run, width: road.width });
+          else if (asphalt) bars.stripes(run, road.width);
           else {
             // The Bute and Charlotte landings in PlazaApproach fan to the
             // surveyed curb. A square-ended ribbon projects into the road.
@@ -732,6 +733,6 @@ export function boulevards(plan, plaza) {
   for (const tree of planted) {
     if (!tree.guardRadius && !tree.brambleton && !tree.boulevard && !tree.granby) grass.disc(...tree.at, 1.2);
   }
-  return { white, yellow, grass, brick, stalls, borders: [], trees: planted, bars, walks, bays: [], lotSegments: { roads, paths }, brambleton, landings, eastRamps, crossingBed,
+  return { white, yellow, grass, brick, stalls, borders: [], trees: planted, bars, walks, bays: [], lotSegments: { roads, paths }, brambleton, landings, eastRamps, eastPaint, crossingBed,
     downtown: downtownWalks(paved), saintPauls: saintPaulsWalks(paved) };
 }
