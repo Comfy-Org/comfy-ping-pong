@@ -108,7 +108,7 @@ function freightShed(batch,wall,m,solid,roads){
 // Outside the shadow camera, carry the shade of the arch across the
 // scored pavement. Depth is measured into the bay from the survey line.
 // The two stepped bases project farther than the recessed window walls.
-function frontageShade(batch,top){
+export function freightFrontageShade(batch,top,{center,halfWidth,gateDepth,wingSetback,faceAt}){
   const width=1024,height=128,reach=2.65;
   const pixels=new Uint8Array(width*height*4);
   const smooth=THREE.MathUtils.smoothstep;
@@ -246,7 +246,7 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
   fill(crossing,[near,far,flareRight,flareLeft],top);
   fill(crossing,[flareLeft,flareRight,right,left],top);
   fill(crossing,[left,right,innerRight,innerLeft],top);
-  frontageShade(batch,top);
+  freightFrontageShade(batch,top,{center,halfWidth,gateDepth,wingSetback,faceAt});
 }
 
 export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project){

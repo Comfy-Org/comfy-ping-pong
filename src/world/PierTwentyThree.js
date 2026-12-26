@@ -5,7 +5,7 @@ import {warningPanel} from './CurbWarnings.js';
 import * as THREE from 'three';
 import {promenadePaving} from './PromenadePaving.js';
 import {pierPoint as xy, pierCoordinates, reflectionBox} from './PierOne.js';
-import {pier19NorthCorner} from './PierNineteen.js';
+import {pier19NorthCorner,freightFrontageShade} from './PierNineteen.js';
 import {quayCurbSection} from './PierSeventeen.js';
 import {buildPier23Shed,pier23LoadingSpan} from './PierTransitSheds.js';
 import {allowFootprint} from './WalkableFootprint.js';
@@ -20,6 +20,9 @@ import {addPottedShrubs} from './EntrancePlanters.js';
 import {palmMedianPaving} from './WaterfrontPalms.js';
 
 const join=-780, end=-908, arch=-843.87, halfWidth=24.93;
+// Greenwich platform view. Estimate the wing recess from the width of
+// the shadow beside the projecting portal. The existing gate stays put.
+const wingSetback=.66,gateDepth=2.55;
 const face=u=>13.07-(u-arch)*.004;
 const curb=u=>2.99-(u-join)*.020;
 const west=u=>-34.08-(u-join)*.032;
@@ -663,7 +666,26 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   // opening. Split the sidewalk at these edges so there is only one
   // walking surface under the promenade ribbon, level at both joins.
   const [left,backLeft,backRight,right]=edgePoints.splice(-4);
-  fill(finish.walk,[backLeft,left,...edgePoints.reverse(),...sidewalk.slice(1,-1),north],top);
+  // Carry the central vehicle cut to the gate as three full-depth pours.
+  // Use the actual jamb stations so the apron stops at the same gate as
+  // the walk polygon. The ribbon still owns the raised strip across it.
+  const [lo,hi]=cuts[1];
+  const [toeL,rampL,rampR,toeR]=edgePoints.splice(-4);
+  const [jambL,gateL,gateR,jambR]=sidewalk.slice(-5,-1);
+  const edgeL=[lo,face(lo)],edgeR=[hi,face(hi)];
+  fill(finish.walk,[rampL,toeL,...edgePoints.reverse(),...sidewalk.slice(1,-5),edgeL],top);
+  fill(drive,[rampL,rampR,edgeR,jambR,gateR,gateL,jambL,edgeL],top);
+  fill(finish.walk,[backLeft,left,toeR,rampR,edgeR,north],top);
+  for(const t of [0,1/3,2/3,1]){
+    const u=lo+t*(hi-lo);
+    batch.strip(joint,[xy([u,curb(u)+run]),xy([u,face(u)])],.022,top+.002);
+  }
+  // Close the new returns behind the promenade without extending access.
+  for(const sign of [-1,1]){
+    const a=arch+sign*10.55,b=arch+sign*halfWidth;
+    fill(finish.walk,quad(a,b,face,u=>face(u)+wingSetback+.45),top);
+  }
+  freightFrontageShade(batch,top,{center:arch,halfWidth,gateDepth,wingSetback,faceAt:face});
   fill(drive,[backLeft,backRight,south,north],top);
   fill(finish.walk,[[join,curb(join)],right,backRight,south,[join,face(join)]],top);
   for(const t of [0,1/3,2/3,1]){
@@ -839,7 +861,7 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   // The Coit Tower photograph shows a continuous panel wall and parapet
   // to Pier 19. The freight opening is stationed from the Pier 23 end.
   buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center:arch,face:face(arch),faceAt:face,
-    number:23,halfWidth,rollerDoor:true,gateDepth:2.55});
+    number:23,halfWidth,wingSetback,rollerDoor:true,gateDepth});
   const shed=[[-780,72.75],[-828.13,72.92],[-830.07,266.01],[-864.99,266.19],[-861.39,67.78],[-861.28,58.35],
     [-858.05,47.22],[-865.45,47.09],[-865.55,23.67],[-868.59,23.68],[-868.8,23.50],[-780,23.15]];
   buildPier23Shed(batch,wall,shed,solid,link);
