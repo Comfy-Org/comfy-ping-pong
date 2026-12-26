@@ -409,12 +409,15 @@ export class Ground {
     const walkRanges = { cullRanges: 'compact', rangeSize: 64 };
     this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92, STREET, walkRanges);
     this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE);
-    this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
+    // Small grass patches on distant blocks share each layer. Short runs
+    // let the camera skip the blocks between visible patches.
+    const vergeRanges = { cullRanges: 'compact', rangeSize: 16 };
+    this._lay(avenues.grass, surface.lawn(), 'Medians and verges', 1, STREET, vergeRanges);
     arenaGardens(turf, shrubs, mass, shadows, STREET);
     const mosaic = hotelTerrace(avenues.walks, terrace, shrubs, shadows, STREET);
     garagePlanting(shrubs);
     poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
-    this._lay(turf, surface.greenTurf(), 'Scope verge', 8);
+    this._lay(turf, surface.greenTurf(), 'Scope verge', 8, STREET, vergeRanges);
     const planting = shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting');
     this.chunks.addStatic('street-planting', planting, { cullRanges: true });
     // The kerb layer packs more triangles along each stretch of road.
