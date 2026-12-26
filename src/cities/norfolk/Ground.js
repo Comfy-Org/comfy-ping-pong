@@ -296,7 +296,7 @@ export class Ground {
    * One flat thing of one surface. They're drawn in the order they're laid, each over the last and
    * before anything that stands up (materials.js says why): `_laid` counts them.
    */
-  _lay(flat, material, name, tile = 1, y = STREET) {
+  _lay(flat, material, name, tile = 1, y = STREET, rangeSize) {
     if (flat.empty) return null;
     const mesh = new THREE.Mesh(flat.geometry(tile), material);
     mesh.name = name;
@@ -308,7 +308,7 @@ export class Ground {
     // Test the flat layer's world box instead of its often city-wide
     // sphere. Keep its paint order even when other layers are offscreen.
     mesh.frustumCulled = false;
-    this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true, cullRanges: true });
+    this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true, cullRanges: true, rangeSize });
     return mesh;
   }
 
@@ -316,17 +316,18 @@ export class Ground {
   _land() {
     const far = 3000;
     this._lay(new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), surface.land(), 'land');
-    const patch = (kind, material, name) => {
+    const patch = (kind, material, name, rangeSize) => {
       const flat = new Flat();
       for (const a of plan.areas) if (a.kind === kind && a.id !== GREEN) flat.shape(a.ring, a.holes);
-      this._lay(flat, material, name);
+      this._lay(flat, material, name, 1, STREET, rangeSize);
     };
     patch('water', surface.water(), 'water');
-    patch('grass', surface.lawn(), 'lawns');
-    patch('park', surface.park(), 'parks');
+    // A few dozen triangles cover disconnected patches several blocks apart.
+    patch('grass', surface.lawn(), 'lawns', 1);
+    patch('park', surface.park(), 'parks', 1);
     const green = plan.areas.find(a => a.id === GREEN);
     this._lay(new Flat().shape(green.ring, green.holes), surface.plazaTurf(), 'MacArthur Green', 96);
-    patch('parking', surface.lot(), 'car parks');
+    patch('parking', surface.lot(), 'car parks', 16);
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
@@ -412,7 +413,7 @@ export class Ground {
     this._lay(kerbs, surface.kerb(), 'kerbs');
     const streets = this._lay(roadway, surface.asphalt(), 'streets');
     transit.concrete.renderOrder = streets.renderOrder + .5;
-    this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true });
+    this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true, cullRanges: true, rangeSize: 16 });
     this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');
     this._lay(ramp.paint, surface.yellow(), 'Scope garage divider');
     this._lay(avenues.yellow, surface.yellow(), 'Dividing lines');

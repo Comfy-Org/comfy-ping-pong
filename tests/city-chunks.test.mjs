@@ -403,6 +403,52 @@ test('static ranges trim only whole triangle runs and include distant shadow cas
   assert.equal(mesh.geometry.attributes.position, source.attributes.position);
 });
 
+test('fine ranges skip gaps in sparse ground without changing a shared default batch', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
+  ], 3));
+  const fine = new Mesh(source), ordinary = new Mesh(source);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('fine', fine, { cameraOnly: true, cullRanges: true, rangeSize: 1 });
+  chunks.addStatic('ordinary', ordinary, { cullRanges: true });
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(10), slice(10), slice(20));
+  assert.equal(fine.visible, false);
+  assert.equal(ordinary.visible, true);
+  assert.equal(ordinary.geometry, source);
+  chunks.update(at(20), slice(20));
+  assert.equal(fine.visible, true);
+  assert.deepEqual(fine.geometry.drawRange, { start: 3, count: 3 });
+  chunks.update(at(0));
+  assert.deepEqual(fine.geometry.drawRange, source.drawRange);
+});
+
+test('lazy range sizes count complete indexed segments in filtered batches', async () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 20, 0, 0, 21, 0, 0,
+  ], 3)).setIndex([0, 1, 0, 1, 0, 1, 2, 3]);
+  source.setDrawRange(2, 6);
+  const lines = new LineSegments(source), other = new LineSegments(source);
+  const chunks = new CityChunks(new Group(), [{
+    id: 'lanes', bounds: { ...bounds, maxX: 21 }, rangeSize: 2, cullRanges: mesh => mesh === lines,
+    load: async () => ({}), build: () => ({ group: new Group().add(lines, other) }),
+  }]);
+  await chunks.preload();
+  chunks.update(at(20), new Box3(new Vector3(20, -1, -1), new Vector3(21, 1, 1)));
+  assert.deepEqual(lines.geometry.drawRange, { start: 6, count: 2 });
+  assert.deepEqual(other.geometry.drawRange, { start: 2, count: 6 });
+});
+
+test('invalid range sizes are rejected before scanning or attaching geometry', () => {
+  const parent = new Group(), chunks = new CityChunks(parent, []);
+  for (const rangeSize of [0, -1, 0.5, NaN, Infinity, null, '1']) {
+    const options = { cullRanges: true, rangeSize };
+    assert.throws(() => chunks.addStatic('bad', new Mesh(new BoxGeometry()), options), /rangeSize/);
+    assert.throws(() => new CityChunks(parent, [{ id: 'bad', bounds, ...options }]), /rangeSize/);
+  }
+  assert.equal(parent.children.length, 0);
+});
+
 test('indexed lines respect the original slice, camera-only mode and shared geometry', () => {
   const chunks = new CityChunks(new Group(), []);
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([

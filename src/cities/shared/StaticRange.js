@@ -5,13 +5,18 @@ import { Box3, BufferGeometry, Object3D, Vector3 } from 'three';
 // Interior gaps cost some triangles, but no extra draws or index uploads.
 const PRIMITIVES = 512;
 
+export function checkRangeSize(size = PRIMITIVES) {
+  if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('Invalid city chunk rangeSize');
+}
+
 /**
  * One static mesh or line-segment batch. Before attachment supply the
  * future parent matrix. Attached meshes use the installed world transform.
  * Use fixed vertex positions. The draw window belongs to this object alone,
  * even if another object uses the original geometry or its vertex buffers.
  */
-export function staticRange(mesh, parentMatrix) {
+export function staticRange(mesh, parentMatrix, rangeSize = PRIMITIVES) {
+  checkRangeSize(rangeSize);
   const source = mesh.geometry;
   if (!(mesh.isMesh || mesh.isLineSegments) || mesh.children.length || mesh.isInstancedMesh ||
       mesh.isSkinnedMesh || mesh.isBatchedMesh || source.isInstancedBufferGeometry ||
@@ -21,7 +26,7 @@ export function staticRange(mesh, parentMatrix) {
   const position = attributes.position;
   const start = drawRange.start;
   const end = Math.min(start + drawRange.count, index ? index.count : position.count);
-  const step = PRIMITIVES * (mesh.isLineSegments ? 2 : 3);
+  const step = rangeSize * (mesh.isLineSegments ? 2 : 3);
   if (end - start <= step) return;
 
   // Accumulate the chunk bounds here to avoid scanning the whole buffer twice.
@@ -97,13 +102,13 @@ export function staticRange(mesh, parentMatrix) {
 
 // Keep each attached tier intact, including nested transforms, draw order and
 // initially hidden meshes. Only the chunk manager controls the root visibility.
-export function installedRanges(root, select) {
+export function installedRanges(root, select, rangeSize) {
   root.updateWorldMatrix(true, true);
   const batches = [];
   root.traverse(mesh => {
     if (mesh !== root && !mesh.visible) return;
     if (select && (!(mesh.isMesh || mesh.isLineSegments) || !select(mesh))) return;
-    const range = staticRange(mesh);
+    const range = staticRange(mesh, undefined, rangeSize);
     if (!range) return;
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });
