@@ -2396,7 +2396,9 @@ export class Lobby {
       front: FRONT_Z, east: EAST_X, back: BACK_Z, height: PODIUM_H, dark, soffit });
     // Terminate the light soffit behind the court lintel. Dark flashing
     // fills only the triangular gaps to the folded windows above.
-    box(width + .18, .14, depth + .7, soffit, xMid-.26, PODIUM_H-.14, zMid);
+    // Stop the pale soffit behind the Howard lintel instead of cutting
+    // a continuous stripe across the tops of the projecting piers.
+    box(width - .10, .14, depth + .7, soffit, xMid-.12, PODIUM_H-.14, zMid);
     box(2.2, .04, depth, dark, EAST_X-1.28, PODIUM_H-.035, zMid);
     // The corner pier is shared by the two streets. The other piers extend to
     // the soffit and stand proud of both levels of glass.
@@ -2420,8 +2422,16 @@ export class Lobby {
       }
     };
     piers(SPEAR_PIERS, true);
-    piers([-20.8, -13.6, -7.55, -0.15, 7.25], false);
+    const howardPiers = [-20.8, -13.6, -7.55, -0.15, 7.25];
+    piers(howardPiers, false);
 
+    // Capture looking across Howard between the street trees. The same
+    // street reflection continues from the recessed bays over the café
+    // to the outer face of the street-level glazing.
+    const probe = this.howardProbe =  new RoomReflectionProbe(new URL('./textures/howard-ribbon.webp', import.meta.url).href, {
+      origin: [CORNER_X,-3.3], axis: [0,1], capture: [0,7.36,1.18],
+      min: [-49,0,-.6], max: [52,42,26.3],
+    });
     // The actual lobby and café are visible through their ground-floor glass.
     // The short Howard return still uses interior-mapped glass.
     const shop = (span, x, z, ry) => {
@@ -2434,7 +2444,22 @@ export class Lobby {
       m.rotation.y = ry; m.position.set(x, LOBBY.h / 2, z);
       m.receiveShadow = true; this.group.add(m);
     };
-    shop(CAFE.minZ - BACK_Z, CORNER_X - 0.01, (BACK_Z + CAFE.minZ) / 2, -Math.PI / 2);
+    // Set the short display back between the last two brick piers.
+    // Keep the existing interior visible behind the bronze frames.
+    const shopBack = howardPiers[0]+.60;
+    shop(CAFE.minZ-shopBack, CORNER_X+.13, (shopBack+CAFE.minZ)/2, -Math.PI/2);
+    const outerGlass = probe.apply(new THREE.MeshStandardMaterial({
+      color:'#232025', transparent:true, opacity:.61, depthWrite:false,
+    }), {strength:.66,normalWeight:.54,blur:.65});
+    for (const [a,b,count] of [[shopBack,howardPiers[1]-.6,3],[howardPiers[1]+.6,CAFE.minZ,2]]) {
+      const span=b-a, mid=(a+b)/2;
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(span,LOBBY.h),outerGlass);
+      pane.position.set(CORNER_X+.08,LOBBY.h/2,mid);
+      pane.rotation.y=-Math.PI/2;
+      this.group.add(pane);
+      for (const y of [.08,2.5,LOBBY.h-.08]) box(.21,.13,span,dark,CORNER_X+.025,y-.065,mid);
+      for (let i=0;i<=count;i++) box(.22,LOBBY.h,.07,dark,CORNER_X+.025,0,a+span*i/count);
+    }
     const sillY = 5.92;
     const ribbon = (alongSpear, from, to) => {
       const length = to - from, mid = (from + to) / 2;
@@ -2445,6 +2470,35 @@ export class Lobby {
       };
       strip(length, sillY - LOBBY.h, 0.49, mid, LOBBY.h, 0.025, brick);
       strip(length, 0.07, 0.64, mid, LOBBY.h - 0.07, 0, soffit);
+      if (!alongSpear) {
+        // The Howard elevation has deep, dark ribbon bays under the
+        // folded tower. Fit the returns to the existing brick piers.
+        // Heights and reveals estimated from the corner street view.
+        const glass = probe.apply(new THREE.MeshStandardMaterial({color:'#1c1919',roughness:.26}),
+          {strength:.46,normalWeight:.55,blur:.5});
+        const rail = new THREE.MeshStandardMaterial({color:'#352b28',roughness:.55});
+        const head = PODIUM_H-.36;
+        strip(length,.36,.82,mid,head,-.07,brick);
+        strip(length,.095,.75,mid,head-.095,-.05,dark);
+        strip(length,.11,.76,mid,sillY,-.07,rail);
+        const stops=[from,...howardPiers,to];
+        for (let i=1;i<stops.length;i++) {
+          const a=stops[i-1]+(i===1 ? 0 : .60), b=stops[i]-(i===stops.length-1 ? 0 : .60);
+          if (b-a<1) {
+            strip(b-a,head-sillY,.74,(a+b)/2,sillY,-.08,brick);
+            continue;
+          }
+          const span=b-a, center=(a+b)/2, panes=Math.max(1,Math.round(span/1.65));
+          strip(span,head-sillY,.065,center,sillY,-.38,glass);
+          for (const side of [-1,1]) {
+            const edge=center+side*(span/2-.075);
+            strip(.15,head-sillY,.74,edge,sillY,-.08,brick);
+          }
+          for (let j=1;j<panes;j++)
+            strip(.064,head-sillY,.155,a+j*span/panes,sillY,-.295,rail);
+        }
+        return;
+      }
       strip(length, PODIUM_H - sillY, 0.07, mid, sillY, -0.32, this._solarGlass);
       strip(length, 0.075, 0.12, mid, sillY, -0.25, dark);
       const panes = Math.round(length / 1.84);
@@ -2709,8 +2763,8 @@ export class Lobby {
     // Concrete sidewalks everywhere, the streets laid over them.
     this._sidewalks(Z);
     const road = (w, d, x, z, y, spear = false) => {
-      const t = asphaltTexture(spear);
-      t.repeat.set(w / 10, spear ? 1 : d / 10);
+      const t = asphaltTexture(spear ? 'x' : 'z');
+      t.repeat.set(spear ? w / 10 : 1, spear ? 1 : d / w);
       const m = this._flat(w, d, new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), x, z, y);
       return m;
     };
@@ -5350,29 +5404,35 @@ function pavingTexture() {
   return tex(c);
 }
 
-function asphaltTexture(spear = false) {
-  const [c, x] = canvas(256);
+function asphaltTexture(axis) {
+  const size = axis === 'z' ? 512 : 256;
+  const [c, x] = canvas(size);
   x.fillStyle = '#4a4b4d';
-  x.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 4000; i++) {
+  x.fillRect(0, 0, size, size);
+  for (let i = 0; i < 4000 * (size / 256) ** 2; i++) {
     const v = 50 + Math.random() * 60;
     x.fillStyle = `rgba(${v},${v},${v + 2},0.5)`;
-    x.fillRect(Math.random() * 256, Math.random() * 256, 1.5, 1.5);
+    x.fillRect(Math.random() * size, Math.random() * size, 1.5, 1.5);
   }
   for (let i = 0; i < 6; i++) {
     x.strokeStyle = 'rgba(20,20,20,0.35)';
     x.lineWidth = 1.2;
     x.beginPath();
-    x.moveTo(Math.random() * 256, Math.random() * 256);
-    x.lineTo(Math.random() * 256, Math.random() * 256);
+    x.moveTo(Math.random() * size, Math.random() * size);
+    x.lineTo(Math.random() * size, Math.random() * size);
     x.stroke();
   }
-  if (spear) {
+  if (axis) {
     // Map one full section across the street. Keep the worn bands aligned
     // with traffic and darken the asphalt seam where the gutter pan ends.
-    const scale = c.height / (SPEAR.far - SPEAR.near);
+    // Transpose the cross section for Howard, with the first texel
+    // at the far curb. Use the same lane centres as the moving cars.
+    const howard = axis === 'z';
+    if (howard) x.setTransform(0,1,1,0,0,0);
+    const [start,end] = howard ? [HOWARD.far,HOWARD.near] : [SPEAR.near,SPEAR.far];
+    const scale = size / (end-start);
     const stripe = (z, radius, color) => {
-      const y = (z - SPEAR.near) * scale, r = radius * scale;
+      const y = (z - start) * scale, r = radius * scale;
       const gradient = x.createLinearGradient(0, y - r, 0, y + r);
       gradient.addColorStop(0, 'transparent');
       gradient.addColorStop(.5, color);
@@ -5381,11 +5441,11 @@ function asphaltTexture(spear = false) {
       x.fillRect(0, y - r, c.width, 2 * r);
     };
     for (const lane of LANES) {
-      if (lane.axis !== 'x') continue;
+      if (lane.axis !== axis) continue;
       stripe(lane.c, 1.85, 'rgba(177,173,163,.15)');
       for (const side of [-1, 1]) stripe(lane.c + side * .78, .55, 'rgba(28,30,32,.24)');
     }
-    for (const edge of [SPEAR.near + .44, SPEAR.far - .44]) stripe(edge, .19, 'rgba(21,22,24,.62)');
+    for (const edge of [start + .44, end - .44]) stripe(edge, .19, 'rgba(21,22,24,.62)');
   }
   return tex(c);
 }

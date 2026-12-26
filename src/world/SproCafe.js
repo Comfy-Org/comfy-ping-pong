@@ -317,12 +317,18 @@ export class SproCafe {
     const displayStart=.45, displayEnd=6.65, displayMid=(displayStart+displayEnd)/2;
     const transom = 2.48;
     const header=finish('#62594f',.42,{metalness:.29,emissive:'#24201a'});
+    // Pick up the Howard plane trees outside. Keep the street visible
+    // from inside and leave the open door leaves on the clear finish.
+    const howardGlass = this.lobby.howardProbe.apply(new THREE.MeshStandardMaterial({
+      color:'#201d1c', transparent:true, opacity:.54, side:THREE.DoubleSide,
+      depthWrite:false, forceSinglePass:true,
+    }), {strength:.79,normalWeight:.57,blur:.54,backOpacity:.16});
     // Head and sill align through both façades, with open leaves at the two entries.
     const facade = (alongSpear, start, end, a, b, mullions) => {
       const point = (u) => (alongSpear ? [u, front] : [side, u]);
       const pane = (u, v, lo, hi) => {
         const [x, z] = point((u + v) / 2);
-        this.panel(v - u, hi - lo, this.glass, x, (hi + lo) / 2, z, alongSpear ? 0 : -Math.PI / 2);
+        this.panel(v - u, hi - lo, alongSpear ? this.glass : howardGlass, x, (hi + lo) / 2, z, alongSpear ? 0 : -Math.PI / 2);
       };
       const beam = (u, v, lo, height, width, material=this.bronze) => {
         const [x, z] = point((u + v) / 2);

@@ -102,9 +102,14 @@ function foldedTower(main, wing, { base, brick }, batch, walls, m, court) {
     }
     return result;
   }
+  // Howard has complete tip/valley pairs in the survey. Keep the little
+  // changes in pitch and setback visible along the street and parapet.
+  const howard = a.slice(49, 67);
+  const howardFaces = new Set(howard);
+  for (let i=1; i<howard.length; i+=2) glazedLegs.add(howard[i]);
   const exterior = [
     ...run(a[22],a[47],12,1.28,.27), a[47], a[48],
-    ...run(a[49],a[67],9,1.34,.29), a[67], a[68],
+    ...howard, a[67], a[68],
     ...run(a[69],a[0],13,1.27,.25),
   ];
   // The low wing meets the tower at the first valley. Only build the
@@ -132,21 +137,44 @@ function foldedTower(main, wing, { base, brick }, batch, walls, m, court) {
   const returnBrick = clay.clone();
   returnBrick.color.set('#bdafa4');
   returnBrick.emissive.set('#625653');
+  // The two sides of a fold face nearly at right angles. Project brick
+  // courses along each face and shade the valleys progressively.
+  const foldBrick = (tx,tz) => {
+    const mat = clay.clone();
+    mat.userData.wallBasis = [tx,tz];
+    mat.color.set('#e2eaf2');
+    mat.emissive.set('#675e62');
+    const [x,z] = howard[0];
+    const slope = (a[67][0]-x)/(a[67][1]-z);
+    mat.onBeforeCompile = shader => {
+      shader.uniforms.howardEdge = { value: new THREE.Vector3(x,z,slope) };
+      shader.vertexShader = 'uniform vec3 howardEdge; varying float setback;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>', `#include <begin_vertex>
+          setback = position.x-howardEdge.x-(position.z-howardEdge.y)*howardEdge.z;`);
+      shader.fragmentShader = 'varying float setback;\n' + shader.fragmentShader.replace(
+        '#include <opaque_fragment>', `outgoingLight *= mix(vec3(1.), vec3(.55,.60,.69),smoothstep(.0,1.46,setback));
+          #include <opaque_fragment>`);
+    };
+    return mat;
+  };
+  const cheek = foldBrick(.84,.54), windowBrick = foldBrick(-.56,.83);
   let column = 0;
   function elevation(path, startRow, endRow, cap, garden = false) {
     const pitch = garden ? (cap - gardenWing.parapet - base)/3 : 4.65;
-    const recess = garden ? -.34 : -.24;
     const bottom = startRow ? wing.h : base;
     for (let i=1; i<path.length; i++) {
       const [w] = walls([path[i-1],path[i]]);
       const L = w.length;
-      const face = garden && Math.abs(w.tz) > .7 ? courtBrick : clay;
+      const alongHoward = howardFaces.has(path[i-1]);
+      const recess = alongHoward ? -.15 : garden ? -.34 : -.24;
+      const face = alongHoward ? (glazedLegs.has(path[i-1]) ? windowBrick : cheek)
+        : garden && Math.abs(w.tz) > .7 ? courtBrick : clay;
       // The short wing starts halfway through a tooth, on its glass leg.
       if (!glazedLegs.has(path[i-1]) && path[i] !== b[2]) {
         w.panel(garden && L < 1.65 ? returnBrick : face,0,L,bottom,cap);
         continue;
       }
-      const left = .24, right = L-.21;
+      const left = alongHoward ? .16 : .24, right = L-(alongHoward ? .14 : .21);
       w.panel(face,0,left,bottom,cap);
       w.panel(face,right,L,bottom,cap);
       const p = (x,y,d) => w.point(x,y,d);
@@ -161,11 +189,12 @@ function foldedTower(main, wing, { base, brick }, batch, walls, m, court) {
           p(left,y,0),p(right,y,0),p(right,y,recess),p(left,y,recess));
         // The upper Spear panes clear the street wall opposite in the
         // corner view. Let more of the reflected sky through on that face.
-        const sky = w.tx > .7 ? Math.max(0, Math.min(1, (row-4)/4)) : 0;
+        const sky = (alongHoward || w.tx > .7) ? Math.max(0, Math.min(1, (row-4)/4)) : 0;
         m.glass.addPanel(w,[left,right],[sill,head],{
           depth: recess, columns:[column,column+1], rows:[row,row+1],
           // Bronze garden glass reflects the opposite court in shade.
-          filter: garden ? [1.27,.69,.37] : [1.14+.67*sky,.89+.56*sky,.69+.45*sky],
+          filter: alongHoward ? [1.06+.75*sky,.79+.58*sky,.60+.47*sky]
+            : garden ? [1.27,.69,.37] : [1.14+.67*sky,.89+.56*sky,.69+.45*sky],
         });
         prev = head;
       }
