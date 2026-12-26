@@ -1,6 +1,8 @@
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
-import { southFronts, upperLights } from './SouthFronts.js';
+import { chapelGable } from './SouthShops.js';
+import { rowRoof } from './SouthRows.js';
+import { interval, southFronts, upperLights } from './SouthFronts.js';
 import { brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
@@ -46,7 +48,7 @@ function gable(mass, ring, base, rise, tone) {
   }
 }
 
-export function southEdge(mass, bricks, decks, b, glass) {
+export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const { id, ring } = b;
   const row = southRows.has(id);
   const spec = blocks.get(id);
@@ -63,6 +65,7 @@ export function southEdge(mass, bricks, decks, b, glass) {
   southFronts(mass, glass, outline, id, top, row);
   if (row) {
     gable(mass, outline, top, 1.78, tone);
+    rowRoof(shingles, outline, top, interval);
     return true;
   }
   if (b.area > 180) roofSheets(decks, ring, top + 0.024, 0, 0.94);
@@ -93,10 +96,13 @@ export function southEdge(mass, bricks, decks, b, glass) {
     case 407402639: step(bay(3, 1.4, 14.7, 1.2, 8.3), 9.46, brown); break;
     case 407403049: gable(mass, rowPlan(ring), top, 1.21, brown); break;
     case 407247287: gable(mass, rowPlan(ring), top, 1.92, clay); break;
-    case 407246519: // A long lower wing behind the sanctuary.
-      gable(mass, rowPlan(bay(11, 0.2, 26.5, 0.2, 17.35)), top, 4.34, red);
+    case 407246519: { // A long lower wing behind the sanctuary.
+      const nave = rowPlan(bay(11, 0.2, 26.5, 0.2, 17.35));
+      gable(mass, nave, top, 4.34, red);
+      chapelGable(mass, face(mass, nave[2], nave[3]), top);
       step(bay(11, 27.1, 39.7, 1.7, 15), 7.41, buff);
       break;
+    }
   }
   return true;
 }
