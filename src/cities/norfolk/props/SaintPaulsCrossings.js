@@ -121,7 +121,24 @@ function refugeEnd(mass, shadows, at, start, end, edge, side) {
   const bed = d => Array.from({ length: count + 1 }, (_, i) => arc(i / count, d));
   mass.block(bed(0), { top: 0.076, tone: cornice, roof: roofs[1], edges: false });
   stoneShade(shadows, bed, 0.2, 0.73);
-  mass.block(bed(0.49), { base: 0.076, top: 0.089, tone: cornice, roof: precast, edges: false });
+  // Fan the paving back from pairs of kerbstones to the straight
+  // inside edge. End the two outer wedges on the chord itself.
+  const fill = radius - 0.49;
+  for (let i = 0; i < count; i += 2) {
+    const flag = d => {
+      const foot = (j, shift) => point(0.74 * fill * Math.cos(j * Math.PI / count) + shift, 0.012 + d);
+      const gap = d / (Math.PI * (depth - 0.49));
+      const ring = [arc(i / count + gap, 0.49 + d), arc((i + 1) / count, 0.49 + d),
+        arc((i + 2) / count - gap, 0.49 + d)];
+      if (i + 2 < count) ring.push(foot(i + 2, d));
+      if (i > 0) ring.push(foot(i, -d));
+      return ring;
+    };
+    mass.loft(flag(0.004), flag(0.013), 0.076, 0.089, i % 4 ? roofs[2] : precast, { cap: true });
+  }
+  // A tight shadow sits at the joint behind the raised straight kerb.
+  const seam = d => [point(-fill, 0), point(fill, 0), point(fill, d), point(-fill, d)];
+  shadows.patch(0, STREET, 0, 0, [[seam(0.013), 0.58], [seam(0.042), 0.18], [seam(0.095), 0]], 0.09);
 
   // Fit three clay soldiers to each granite block. Use chords of the
   // same polygon so the brick heads never cut into the bevelled kerb.
@@ -139,8 +156,39 @@ function refugeEnd(mass, shadows, at, start, end, edge, side) {
       mass.block(brick, { base: 0.076, top: 0.088, tone, roof: tone, edges: false });
     }
   }
-  const [x, z] = point(0, 0.53);
-  flexMarker(mass, shadows, x, z, 0.089);
+  // A split cast-iron collar seats the marker across the panel joint.
+  // Keep the flange inside the shortest radius, clear of the brick.
+  const [x, z] = point(0, 0.47);
+  const polar = (a, r) => point(r * Math.cos(a), 0.47 + r * Math.sin(a));
+  const ring = r => Array.from({ length: 24 }, (_, i) => polar(i * Math.PI / 12, r));
+  mass.loft(ring(0.323), ring(0.31), 0.076, 0.096, FRONTAGE.recess, { cap: true });
+  for (let i = 0; i < 12; i++) {
+    const flange = d => {
+      const a = i * Math.PI / 6, b = a + Math.PI / 6;
+      const gap = (i % 6 ? 0.016 : 0.037) + d;
+      return [polar(a + gap, 0.302 - d), polar(a + Math.PI / 12, 0.302 - d),
+        polar(b - 0.016 - d, 0.302 - d), polar(b - 0.016 - d, 0.217 + d), polar(a + gap, 0.217 + d)];
+    };
+    mass.loft(flange(0), flange(0.006), 0.096, 0.104, FRONTAGE.windows[1], { cap: true });
+  }
+  shadows.disc(x, STREET, z, 0.312, 0.114, 0.62, 24, 0.091);
+  flexMarker(mass, shadows, x, z, 0.096);
+}
+
+// Paired amber inserts on each end block face the approaching lanes.
+// The chamfered housing stays on the kerb, outside the walking line.
+function kerbReflector(mass, shadows, at, station, side, edge) {
+  const plate = (x, z, cut, centre = 0) => [
+    [-x + cut, -z], [x - cut, -z], [x, -z + cut], [x, z - cut],
+    [x - cut, z], [-x + cut, z], [-x, z - cut], [-x, -z + cut],
+  ].map(([u, v]) => at(station + u, side * edge + centre + v));
+  const shoe = plate(0.084, 0.126, 0.029);
+  mass.loft(shoe, plate(0.068, 0.11, 0.021), 0.106, 0.122, FRONTAGE.slate, { cap: true });
+  for (const offset of [-0.049, 0.049]) {
+    mass.loft(plate(0.052, 0.043, 0.013, offset), plate(0.042, 0.036, 0.008, offset),
+      0.122, 0.136, FRONTAGE.theatreBlock, { cap: true });
+  }
+  shadows.patch(0, STREET, 0, 0, [[shoe, 0.67], [plate(0.114, 0.15, 0.042), 0]], 0.107);
 }
 
 // Flexible guide post on the island, well behind the cut-through.
@@ -428,6 +476,9 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
           mass.loft(block(0), block(0.006), 0, 0.081, FRONTAGE.cornice);
           mass.loft(block(0.006), block(0.031), 0.081, 0.106, FRONTAGE.lintel, { cap: true });
           stoneShade(shadows, block, 0.145, 0.68);
+          if (j === 0 || j === n - 1) {
+            kerbReflector(mass, shadows, at, j === 0 ? l + 0.31 : r - 0.31, s, edge);
+          }
         }
       }
     }
