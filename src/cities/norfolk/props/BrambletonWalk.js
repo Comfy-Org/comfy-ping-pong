@@ -874,6 +874,37 @@ function guard(radius, upright = true) {
   return casting(parts);
 }
 
+// A fluted casting on the street-facing side of each stave. The rib
+// flares out of the lower hoop and meets the existing diamond boss.
+// Leave the openings between the eight staves clear.
+function guardFlutes() {
+  const parts = [];
+  const profile = [
+    // height, radius, half-width, ridge depth
+    [0.249, 0.275, 0.035, 0.01], [0.285, 0.275, 0.044, 0.024],
+    [0.33, 0.277, 0.024, 0.019], [0.49, 0.28, 0.014, 0.012],
+    [0.59, 0.283, 0.028, 0.018], [0.626, 0.285, 0.038, 0.022],
+    [0.681, 0.287, 0.012, 0.014],
+  ];
+  const rib = new THREE.CylinderGeometry(1, 1, 1, 4, profile.length - 1, true);
+  const p = rib.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const [y, r, w, d] = profile[Math.round((p.getY(i) + 0.5) * (profile.length - 1))];
+    p.setXYZ(i, p.getX(i) * w, y, r + p.getZ(i) * d);
+  }
+  const folded = rib.toNonIndexed();
+  folded.computeVertexNormals();
+  const bead = new THREE.CylinderGeometry(0.036, 0.031, 0.022, 8, 1, true)
+    .scale(1, 1, 0.74).translate(0, 0.31, 0.276);
+  const brass = lampBrass().color;
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4;
+    parts.push([folded.clone().rotateY(angle), windows[1]]);
+    parts.push([bead.clone().rotateY(angle), brass]);
+  }
+  return casting(parts);
+}
+
 // Both avenues use the three-panel casting with rolled edges,
 // inset fasteners and truncated domes.
 function tactilePlate() {
@@ -1043,6 +1074,11 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
   }
   const reveal = [[feet(ironRadius - 0.023, 0), 0], [feet(ironRadius, 0), 0.62],
     [feet(ironRadius + 0.053, 0), 0]];
+  const flutes = [];
+  // Follow the hexagonal anchor pads with eight short, feathered
+  // shadows. The high points reach the rib tops but stay below the bolts.
+  const shoe = [[sill(0.041, 0.054, 0.016), 0.58], [sill(0.059, 0.076, 0.024), 0.33],
+    [sill(0.086, 0.115, 0.032), 0]];
   for (const [sites, radius] of [[wells, fullRadius], [narrow, narrowRadius], [flush, flushRadius]]) {
     // Carry the shadow past the end of each bolted toe. The open
     // grilles have just the short reveal around their root ring.
@@ -1051,6 +1087,15 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
       ? [[feet(0.25, 0), 0], [feet(0.264, 0), 0.57], [feet(0.306, 0), 0]]
       : [[feet(0.294, toe), 0.68], [feet(0.317, toe), 0.33], [feet(0.368, toe), 0]];
     for (const [x, z, turn] of sites) {
+      if (sites !== flush && Math.abs(x) < 300) {
+        flutes.push([x, z, turn]);
+        if (sites === wells) {
+          for (let i = 0; i < 8; i++) {
+            const a = turn + i * Math.PI / 4;
+            shadows.patch(x + 0.322 * Math.sin(a), STREET, z + 0.322 * Math.cos(a), a, shoe, 0.028);
+          }
+        }
+      }
       shadows.patch(x, STREET, z, turn, shade, 0.03);
       if (sites === wells) shadows.patch(x, STREET, z, turn, reveal, 0.025);
       // Hard contact at the iron rim, then a wider penumbra. Keep
@@ -1072,6 +1117,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
     [wellBorders, wellBorder(), walkMetal(), 'Brambleton radial brick tree borders'],
     [wells, guard(fullRadius), walkMetal(), 'Tree grates and guards'],
     [narrow, guard(narrowRadius), walkMetal(), 'Compact tree guards'],
+    [flutes, guardFlutes(), walkMetal(), 'Central Brambleton guard flutes'],
     [flush, guard(flushRadius, false), walkMetal(), 'Brambleton open tree grates'],
     [boulevard.racks, cycleStand(), walkMetal(), 'Saint Pauls bicycle stands'],
     [boulevard.baskets, litterBasket(), walkMetal(), 'Saint Pauls litter baskets'],
