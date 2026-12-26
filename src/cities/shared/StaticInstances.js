@@ -58,6 +58,20 @@ export function staticInstances(root, lod, perPass) {
       mesh.onAfterRender = (renderer, scene, camera) => {
         if (camera && batch.pass?.camera === camera) mesh.count = batch.totalCount;
       };
+      if (mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
+          mesh.onAfterShadow === Object3D.prototype.onAfterShadow) {
+        // A shadow-only tail already ends with a caster. Otherwise trim
+        // camera-only instances from the end without disturbing their order.
+        mesh.onBeforeShadow = (renderer, object, camera, lightCamera) => {
+          const pass = batch.pass;
+          if (!pass?.isSunDraw(camera, lightCamera) || batch.totalCount !== batch.cameraCount) return;
+          const shadow = pass.sun.getFrustum();
+          while (mesh.count && !shadow.intersectsBox(boxes[slots[mesh.count - 1]])) mesh.count--;
+        };
+        mesh.onAfterShadow = (renderer, object, camera, lightCamera) => {
+          if (batch.pass?.isSunDraw(camera, lightCamera)) mesh.count = batch.totalCount;
+        };
+      }
     }
     batches.push(batch);
   });

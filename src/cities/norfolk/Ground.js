@@ -770,7 +770,7 @@ export class Ground {
     for (const c of this._hidden) c.visible = false;
     this.group.visible = true;
     this._reflections();
-    this._stopWatching = this.chunks.watch(g.scene, g.camera, this.sun.shadow.getFrustum());
+    this._stopWatching = this.chunks.watch(g.scene, g.camera, this.sun.shadow);
     // Keep moving cars out of the static reflection probes. Reuse the fleet on re-entry.
     if (!this.traffic) {
       const finishes = surface.trafficFinishes(this._streetProbe.texture);

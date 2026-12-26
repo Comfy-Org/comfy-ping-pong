@@ -156,24 +156,30 @@ export class CityChunks {
   /**
    * Optional render-time update for a Three scene. Camera cuts and turns can
    * happen after the street ticks. Include offscreen casters for the sun.
-   * Pass the sun's live shadow frustum, updated whenever the light moves.
-   * Static ranges with default render hooks drop shadow-only runs for this
-   * camera's draw. Other passes retain the combined camera and sun range.
+   * Pass a live shadow frustum or the directional light's shadow object.
+   * Update it whenever the light moves. With the object, static batches can
+   * trim each camera's draw independently. Other passes retain the union.
    * Call the returned function when leaving the street.
    */
   watch(scene, camera, shadow) {
     const view = new Frustum(), matrix = new Matrix4(), position = new Vector3();
-    const pass = { camera, view };
+    const sun = shadow?.isDirectionalLightShadow ? shadow : null;
+    const pass = {
+      camera, view, sun,
+      isSunDraw(current, lightCamera) {
+        return this.sun && current === this.camera && lightCamera === this.sun.camera;
+      },
+    };
     const before = scene.onBeforeRender;
     const render = (renderer, root, current, target) => {
       before.call(scene, renderer, root, current, target);
       if (current !== camera) return;
       view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      this.update(position.setFromMatrixPosition(camera.matrixWorld), view, shadow, pass);
+      this.update(position.setFromMatrixPosition(camera.matrixWorld), view, sun ? sun.getFrustum() : shadow, pass);
     };
     scene.onBeforeRender = render;
     return () => {
-      pass.camera = null;
+      pass.camera = pass.sun = null;
       if (scene.onBeforeRender === render) scene.onBeforeRender = before;
     };
   }
