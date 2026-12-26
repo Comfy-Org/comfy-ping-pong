@@ -1,8 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { monticelloWells } from './MonticelloPlanters.js';
-import { brambletonTrees } from './BrambletonTrees.js';
-import { boulevardTrees } from './BoulevardTrees.js';
 import { bark, leaf } from '../materials.js';
 
 // A forked trunk and an uneven, shaded crown. The instances share both
@@ -44,8 +42,10 @@ export function buildTrees(sites, groundAt, shadows) {
   const group = new THREE.Group();
   group.name = 'trees';
   const colliders = [];
-  if (!sites.length) return { group, colliders };
+  // Keep the trunk colliders in site order even for rows drawn separately
+  // by streetChunks.js. The rows add their contact shade after the pots.
   const avenue = [], boulevard = [], trees = [];
+  if (!sites.length) return { group, colliders, avenue, boulevard };
   for (const site of sites) {
     const { at: [x, z], guardRadius: r = 0.22 } = site;
     colliders.push({ minX: x - r, maxX: x + r, minZ: z - r, maxZ: z + r, name: 'tree' });
@@ -90,8 +90,6 @@ export function buildTrees(sites, groundAt, shadows) {
   const meshes = [trunks, crowns, lobes];
   const pots = trees.filter(t => t.planter);
   if (pots.length) group.add(monticelloWells(pots, groundAt, shadows));
-  if (avenue.length) meshes.push(...brambletonTrees(avenue, groundAt, shadows));
-  if (boulevard.length) meshes.push(...boulevardTrees(boulevard, groundAt, shadows));
   for (const mesh of meshes) {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false; // (they're scattered across the whole scene: there's no one ball round them all worth testing)
@@ -100,5 +98,5 @@ export function buildTrees(sites, groundAt, shadows) {
   trunks.name = 'tree trunks';
   crowns.name = 'tree crowns';
   lobes.name = 'tree crown lobes';
-  return { group, colliders };
+  return { group, colliders, avenue, boulevard };
 }

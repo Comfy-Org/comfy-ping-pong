@@ -1,10 +1,11 @@
+import { Group } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
-// The plaza and both railing runs contribute to the initial reflection
+// The plaza, railings and tree rows contribute to the initial reflection
 // captures, contact shadows and collision index. Keep their full geometry
 // anywhere the camera or the sun can see it.
-export function streetChunks(parent, shadows, benches, colliders) {
+export function streetChunks(street, shadows, benches) {
   const arena = building(SCOPE_ARENA);
   const hall = building(CHRYSLER_HALL);
   // The street and quay share post castings. Keep each run in its original
@@ -17,11 +18,24 @@ export function streetChunks(parent, shadows, benches, colliders) {
     build: ({ railingCastings, buildWatersideRailings }) => {
       castings ??= railingCastings();
       const result = buildWatersideRailings(shadows, section, castings);
-      colliders.push(...result.colliders);
+      street.colliders.push(...result.colliders);
       return result;
     },
   });
-  return new CityChunks(parent, [
+  // The street layout supplies the sites and the podium supplies the ground
+  // heights. Both are ready by the time Ground builds these two rows.
+  function treeRow(name, sites, build) {
+    const group = new Group();
+    group.name = name;
+    if (sites.length) {
+      for (const mesh of build(sites, street.podium?.groundAt, shadows)) {
+        mesh.castShadow = mesh.receiveShadow = true;
+        group.add(mesh);
+      }
+    }
+    return { group };
+  }
+  return new CityChunks(street.group, [
     arena && {
       id: 'arena',
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
@@ -42,5 +56,19 @@ export function streetChunks(parent, shadows, benches, colliders) {
     },
     rails('granby', -175, -161, 286, 403),
     rails('quay', -191, 86, 1010, 1099),
+    {
+      id: 'trees-brambleton',
+      bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
+      cullInstances: true,
+      load: () => import('./props/BrambletonTrees.js'),
+      build: ({ brambletonTrees }) => treeRow('Brambleton trees', street.trees.avenue, brambletonTrees),
+    },
+    {
+      id: 'trees-saint-pauls',
+      bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
+      cullInstances: true,
+      load: () => import('./props/BoulevardTrees.js'),
+      build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
+    },
   ].filter(Boolean));
 }

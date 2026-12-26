@@ -1,4 +1,5 @@
 import { Box3, Frustum, Matrix4, Vector3 } from 'three';
+import { staticInstances } from './StaticInstances.js';
 
 /**
  * One manifest per street, in world coordinates. The parent owns the meshes.
@@ -17,12 +18,14 @@ import { Box3, Frustum, Matrix4, Vector3 } from 'three';
  * are full detail, unlimited reach and 5 units of outward hysteresis. Loaded
  * groups stay resident for backtracking. Keep collision data independent of
  * visibility. Supply minY/maxY too for optional camera + shadow frustum tests.
+ * For static opaque instances, cullInstances: true also filters individual
+ * instances against both frustums (see StaticInstances.js for constraints).
  */
 export class CityChunks {
   constructor(parent, manifest) {
     this.parent = parent;
     this.chunks = new Map();
-    for (const { id, bounds, proxy, load, build, loadWithin = Infinity, visibleWithin = Infinity,
+    for (const { id, bounds, proxy, load, build, cullInstances, loadWithin = Infinity, visibleWithin = Infinity,
       midAt = Infinity, farAt = Infinity, hysteresis = 5 } of manifest) {
       const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
       const height = minY != null || maxY != null;
@@ -34,7 +37,7 @@ export class CityChunks {
       }
       const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
       this.chunks.set(id, { id, bounds, proxy, load, build, box, loadWithin, visibleWithin, midAt, farAt, hysteresis,
-        inRange: false, visible: true, shown: proxy });
+        instances: cullInstances ? new Map() : null, inRange: false, visible: true, shown: proxy });
       if (proxy) parent.add(proxy);
     }
   }
@@ -75,6 +78,7 @@ export class CityChunks {
       if (!object) continue;
       object.visible = false;
       this.parent.add(object);
+      c.instances?.set(object, staticInstances(object));
     }
     c.result = result;
     // Builders can close over large, temporary geometry batches.
@@ -93,6 +97,7 @@ export class CityChunks {
       const mid = d > c.midAt + (c.level === 0 ? h : 0);
       c.level = far ? 2 : mid ? 1 : 0;
       show(c);
+      c.instances?.get(c.shown)?.(view, shadow);
       if (c.result || c.loading) continue;
       if (d > c.loadWithin + h) c.failed = false;
       if (d <= c.loadWithin && !c.failed) {

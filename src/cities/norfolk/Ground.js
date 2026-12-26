@@ -174,7 +174,7 @@ export class Ground {
 
   async _build() {
     const shadows = new Shadows(), benches = [];
-    this.chunks = streetChunks(this.group, shadows, benches, this.colliders);
+    this.chunks = streetChunks(this, shadows, benches);
     await Promise.all([this.chunks.prefetch(), breathe()]);
     this._lights();
     this._sky();
@@ -193,8 +193,9 @@ export class Ground {
     const lamps = buildWatersideLamps(shadows);
     this.group.add(lamps.group);
     this.colliders.push(...lamps.colliders);
-    await this.chunks.preload(); // finish the railings before baking contact shadows and indexing walls
+    await this.chunks.preloadIds(['railings-granby', 'railings-quay']);
     this._planting(shadows);
+    await this.chunks.preloadIds(['trees-brambleton', 'trees-saint-pauls']);
     this.group.add(shadows.mesh());
     await breathe();
     this._walls();
