@@ -192,10 +192,21 @@ export const pier9Ring=[[-450.96,17.24],[-405.83,16.79],[-410.26,27.19],
 // Keep the same sill, head and eave shadow around the inshore returns.
 const pier9Lights={sill:5.10,head:5.96};
 function pier9CastMap(top){
-  return shedFinishMap(top,[
+  const map=shedFinishMap(top,[
     [0,'#797973'],[.31,'#89867e'],[.72,'#d1ccc4'],[2.1,'#f7f4ee'],
     [4.78,'#fffefa'],[4.92,'#d8d6d1'],[5,'#85878a'],[5.10,'#fafaf8'],
     [5.96,'#eeebe6'],[6.12,'#ffffff'],[top-.85,'#f4f2ef'],[top-.29,'#818590']]);
+  // Horizontal casting lines on the Port's slip elevation. Use the
+  // same course height around the higher returns. Spacing estimated.
+  const ctx=map.image.getContext('2d');
+  for(let y=.68;y<top-.32;y+=.39){
+    const row=Math.round(map.image.height*(1-y/top));
+    ctx.fillStyle='rgba(65,59,54,.16)';
+    ctx.fillRect(0,row,map.image.width,1);
+    ctx.fillStyle='rgba(255,255,255,.43)';
+    ctx.fillRect(0,row+1,map.image.width,1);
+  }
+  return map;
 }
 
 function pier9Elevation(w,m,south){
@@ -410,7 +421,14 @@ function pier9Roof(batch,m,solid){
       // The pale repair only wraps the inner part of the north aisle.
       const x=mix(a,b,.824),y=mix(d,c,.824);
       const l=mix(x,y,.33),r=mix(b,c,.33);
-      sheet(dark,a,x,y,d);
+      // On the inshore end a broad lighter run of felt meets the
+      // raised north return. Keep the seam on the real roof slope.
+      const end=26.1/Math.hypot(b[0]-a[0],b[2]-a[2]);
+      const p=mix(a,b,end),q=mix(d,c,end);
+      const u=mix(a,d,.53),v=mix(p,q,.53);
+      sheet(dark,a,p,v,u);
+      sheet(bank,u,v,q,d);
+      sheet(dark,p,x,y,q);
       sheet(pale,x,b,r,l);
       sheet(dark,l,r,c,y);
     }
@@ -524,8 +542,16 @@ export function buildPier9Shed(batch,wall,solid){
   batch.floor(m.roof,[ring[2],ring[3],ring[4]],eave);
   // The wing and taper meet at just one point. Triangulating them as a
   // single ring can throw a triangle outside the wall over the water.
-  batch.floor(tar,[xy(near[1]),ring[7],ring[8],ring[0]],northTop);
-  const step=wall(xy(near[1]),ring[7]);
+  // A shorter membrane runs across the north loading wing. Align
+  // its edges with the step in the surveyed footprint.
+  const inside=xy(near[1]);
+  const step=wall(inside,ring[7]);
+  const seam=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+  const foot=seam(inside,ring[0],.41),tip=seam(ring[7],ring[8],.41);
+  const strip=tar.clone();
+  strip.color.set('#98968a');
+  batch.floor(strip,[inside,ring[7],tip,foot],northTop);
+  batch.floor(tar,[foot,tip,ring[8],ring[0]],northTop);
   step.box(m.cast,0,step.length,eave,northTop,-.09,.09);
   step.box(m.cap,0,step.length,northTop-.07,northTop+.045,-.12,.12);
   batch.floor(tar,[ring[7],ring[5],ring[6]],eave);
