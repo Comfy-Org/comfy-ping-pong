@@ -900,8 +900,11 @@ function churchCourt(roads, { grass, walks, brick, landings, borders }, kerbs, a
   const island = [];
   for (const [road, at, side] of [[west, left, 1], [east, right, -1]]) {
     const r = road.width / 2;
-    const apron = width => [at(-1.18, -width), at(-1.18, width), at(1.43, width),
-      at(3.73, r), at(3.73, -r), at(1.43, -width)];
+    // Tangent returns open onto the continuous walk. Align both
+    // ends of the flush crossing with the narrower drive throat.
+    const apron = width => [at(-1.18, -width), at(-1.18, width),
+      ...bend(at(1.25, width), at(1.25, r), at(3.73, r)),
+      ...bend(at(3.73, -r), at(1.25, -r), at(1.25, -width))];
     kerbs.shape(apron(r + 1.8));
     walks.shape(apron(r + 1.46));
     const point = (t, d) => at(t, side * (r + d));
@@ -923,17 +926,24 @@ function churchCourt(roads, { grass, walks, brick, landings, borders }, kerbs, a
   }
   // Set a narrow planted strip between the through drive and the
   // church walk. Open both ends onto the wider paved landings.
-  const strip = [...bend(right(3.1, 5.58), right(3.1, 3.18), right(5.45, 3.18)),
-    ...bend(right(20.5, 3.18), right(22.71, 3.18), right(22.71, 5.58))];
-  grass.shape(strip);
-  curb(strip, kerbs, mass);
+  // Use concentric returns for the gutter and stone edge. Roll
+  // down the first unit at the apron and carry the other into the lane.
+  const turnIn = (t, sign) => Array.from({ length: 9 }, (_, i) => {
+    const a = Math.PI / 2 * (sign < 0 ? 1 - i / 8 : i / 8);
+    return d => right(t + sign * (2.55 - d) * Math.sin(a), 5.58 - (2.55 - d) * Math.cos(a));
+  });
+  const strip = [...turnIn(5.55, -1), ...turnIn(20.31, 1)];
+  grass.shape(strip.map(at => at(0.16)));
+  kerbs.ribbon(strip.map(at => at(0.14)), 0.54, false);
+  sidewalkCurb(mass, strip, 0.29);
+  borders.push({ stations: strip, width: 0.29 });
   const verge = [right(1.13, 7.06), right(26.4, 7.06)];
   walks.ribbon(verge, 2.36, false);
   landings.push({ length: 24.72, width: 2.36, at: (t, d) => right(t + 1.68, 7.06 + d) });
   // Continue the drive edge from the rounded planting bed to the
   // rear court. Drop the last stone before the transverse walk.
-  const stations = [22.71, 26.35, 33.6, 39.1].map(t => d => right(t, 3.03 + d));
-  sidewalkCurb(mass, stations, 0.29, false);
+  const stations = [22.86, 26.35, 33.6, 39.1].map(t => d => right(t, 3.03 + d));
+  sidewalkCurb(mass, stations, 0.29);
   borders.push({ stations, width: 0.29 });
 
   // Fit the apron to the skew between the three doors and the avenue.
@@ -947,7 +957,7 @@ function churchCourt(roads, { grass, walks, brick, landings, borders }, kerbs, a
   const slope = (b[1] - a[1]) / (b[0] - a[0]);
   // Fan each course from the skew wall to the back of the through
   // walk. The last slab meets the brick border along its full edge.
-  function apron(frame, axis, width, start, length) {
+  function apron(frame, axis, width, start, length, files) {
     const at = (t, d) => {
       const [x, z] = frame.point(axis - d, start);
       const [u, v] = frame.point(axis - d, start + 1);
@@ -957,9 +967,11 @@ function churchCourt(roads, { grass, walks, brick, landings, borders }, kerbs, a
     };
     const half = width / 2;
     walks.shape([at(0, half), at(length, half), at(length, -half), at(0, -half)]);
-    landings.push({ at, width, length });
+    landings.push({ at, width, length, files });
   }
-  apron(front, front.length / 2, 10.48, -0.04, 6.6);
+  // Three door axes and two shoulders, from the foot of the stairs
+  // to a flush granite strip cut to the angle of the avenue.
+  apron(front, front.length / 2, 10.58, -0.04, 6.6, 5);
   // The court axis is parallel to the recessed gallery.
   const end = court.point(0, 1.42);
   const cross = edgeFrame(end, court.point(0, 0.42));

@@ -607,9 +607,9 @@ export class AvenueSlabs extends Flat {
     }
   }
 
-  // A pair of concrete flags across each landing, edged with brick.
+  // Divide the landing into equal concrete flags, edged with brick.
   // The last 30 cm are flush granite, cut square to the first stripe.
-  landing({ at, width, length }) {
+  landing({ at, width, length, files = 2 }) {
     const point = (t, d, u, v, tone, y) => {
       const [x, z] = at(t, d);
       return [x, y, z, u, v, tone];
@@ -628,11 +628,15 @@ export class AvenueSlabs extends Flat {
     for (let i = 0; i < n; i++) {
       const a = i * (length - 0.3) / n, b = (i + 1) * (length - 0.3) / n;
       flag(a, b, half, inner, 1, 0, BORDER);
-      flag(a, b, inner, 0, 0.97);
-      flag(a, b, 0, -inner, 0.94);
+      const pitch = 2 * inner / files;
+      for (let j = 0; j < files; j++) {
+        flag(a, b, inner - j * pitch, inner - (j + 1) * pitch, j % 2 ? 0.94 : 0.97);
+      }
       flag(a, b, -inner, -half, 1, 0, BORDER);
     }
-    for (const left of [half, 0]) flag(length - 0.3, length, left, left - half, 0.67);
+    for (let j = 0; j < files; j++) {
+      flag(length - 0.3, length, half - j * width / files, half - (j + 1) * width / files, 0.67);
+    }
   }
 
   // Fit the granite to the tactile plates in the paving mesh. The
