@@ -452,9 +452,11 @@ export class Ground {
     this.trafficSignals = junctionPhase(0);
     this.showSignals(this.trafficSignals);
     signals.group.position.y = STREET;
-    // Only the pedestrian heads are instanced. The moving lenses stay
-    // inside the fixed steel spans and keep their live phase updates.
-    this.chunks.addStatic('traffic-signals', signals.group, avenueProps);
+    // Cull the pedestrian heads by instance and the fixed steel by range.
+    // Moving lenses stay within the spans and keep their live phase updates.
+    this.chunks.addStatic('traffic-signals', signals.group, {
+      ...avenueProps, cullRanges: mesh => mesh === signals.spans,
+    });
     this.colliders.push(...signals.colliders);
   }
 

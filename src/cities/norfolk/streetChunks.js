@@ -102,11 +102,13 @@ export function streetChunks(street, shadows, benches, mass) {
     rails('granby', -175, -161, 286, 403),
     rails('quay', -191, 86, 1010, 1099),
     // The downtown pass records all trunk colliders in site order and
-    // prepares the two rows below. Cull the scattered crowns individually.
+    // prepares the two rows below. Cull the scattered crowns individually
+    // and trim the merged Monticello planters along the same walk.
     {
       id: 'trees-downtown',
       bounds: WALK,
       cullInstances: 'perPass',
+      cullRanges: true,
       load: () => import('./props/Trees.js'),
       build: ({ buildTrees }) => {
         street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);

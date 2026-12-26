@@ -477,6 +477,47 @@ test('nested static ranges cull independently, preserving order, shared buffers 
   assert.deepEqual(right.geometry.drawRange, source.drawRange);
 });
 
+test('range filters leave moving siblings alone alongside fixed ranges and instances', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const source = wallRuns(), fixed = new Mesh(source), moving = new Mesh(source);
+  const seats = new InstancedMesh(new BoxGeometry(), undefined, 2);
+  seats.setMatrixAt(1, new Matrix4().makeTranslation(10, 0, 0));
+  const row = new Group().add(fixed, moving, seats);
+  chunks.addStatic('mixed', row, { cullInstances: true, cullRanges: mesh => mesh === fixed });
+  const view = new Box3(new Vector3(9, -1, -1), new Vector3(11, 1, 1));
+  chunks.update(at(10), view);
+  assert.equal(fixed.geometry.drawRange.count, 3);
+  assert.equal(seats.count, 1);
+  moving.position.x = 5;
+  chunks.update(at(5), view.translate(new Vector3(-5, 0, 0)));
+  assert.equal(fixed.visible, false);
+  assert.equal(seats.count, 0);
+  assert.equal(moving.visible, true);
+  assert.equal(moving.geometry, source);
+  assert.equal(moving.geometry.drawRange.count, Infinity);
+  chunks.update(at(0));
+  assert.equal(fixed.visible, true);
+  assert.equal(seats.count, 2);
+  assert.deepEqual(row.children, [fixed, moving, seats]);
+});
+
+test('a range filter can exclude a single mesh in static and lazy tiers', async () => {
+  const source = wallRuns(), leaf = new Mesh(source), near = new Mesh(source), far = new Mesh(source);
+  const select = mesh => mesh === far;
+  const chunks = new CityChunks(new Group(), [{
+    id: 'lazy', bounds, farAt: 20, cullRanges: select,
+    load: async () => ({}), build: () => ({ group: near, far }),
+  }]);
+  chunks.addStatic('leaf', leaf, { cullRanges: select });
+  await chunks.preload();
+  assert.equal(leaf.geometry, source);
+  assert.equal(near.geometry, source);
+  const view = new Box3(new Vector3(10, -1, -1), new Vector3(11, 1, 1));
+  chunks.update(at(50), view);
+  assert.equal(far.geometry.drawRange.count, 3);
+  assert.equal(source.drawRange.count, Infinity);
+});
+
 test('lazy chunks apply static ranges to the selected tier on camera cuts', async () => {
   const near = new Mesh(wallRuns()), far = new Mesh(wallRuns());
   const chunks = new CityChunks(new Group(), [{
