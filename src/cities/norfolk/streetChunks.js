@@ -1,5 +1,6 @@
 import { Group } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
+import { WALK } from './frame.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
 // The plaza, railings and tree rows contribute to the initial reflection
@@ -14,6 +15,7 @@ export function streetChunks(street, shadows, benches) {
   const rails = (section, minX, maxX, minZ, maxZ) => ({
     id: `railings-${section}`,
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
+    cullInstances: true,
     load: () => import('./props/WatersideRailings.js'),
     build: ({ railingCastings, buildWatersideRailings }) => {
       castings ??= railingCastings();
@@ -56,6 +58,18 @@ export function streetChunks(street, shadows, benches) {
     },
     rails('granby', -175, -161, 286, 403),
     rails('quay', -191, 86, 1010, 1099),
+    // The downtown pass records all trunk colliders in site order and
+    // prepares the two rows below. Cull the scattered crowns individually.
+    {
+      id: 'trees-downtown',
+      bounds: WALK,
+      cullInstances: true,
+      load: () => import('./props/Trees.js'),
+      build: ({ buildTrees }) => {
+        street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);
+        return street.trees;
+      },
+    },
     {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },

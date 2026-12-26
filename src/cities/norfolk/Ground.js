@@ -84,7 +84,6 @@ import { promenade, waterfrontFloor, waterfrontZone } from './Promenade.js';
 import { townPointFestival } from './landmarks/TownPointDetails.js';
 import { waterfront, watersideWaterfront } from './landmarks/WatersideWaterfront.js';
 import { buildWatersideLamps, greenLampSites } from './props/WatersideLamps.js';
-import { buildTrees } from './props/Trees.js';
 import { chart } from './chart.js';
 import { STOPS } from './tour.js';
 
@@ -198,8 +197,7 @@ export class Ground {
     this.group.add(lamps.group);
     this.colliders.push(...lamps.colliders);
     await this.chunks.preloadIds(['railings-granby', 'railings-quay']);
-    this._planting(shadows);
-    await this.chunks.preloadIds(['trees-brambleton', 'trees-saint-pauls']);
+    await this.chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls']);
     this.group.add(shadows.mesh());
     await breathe();
     this._walls();
@@ -432,7 +430,8 @@ export class Ground {
     const boulevard = boulevardWalk(saintPauls, shadows);
     for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
     this.colliders.push(...boulevard.colliders);
-    this.group.add(buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby));
+    const fittings = buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby);
+    this.chunks.addStatic('downtown-sidewalks', fittings, { cullInstances: true });
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds');
     this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6);
@@ -640,9 +639,8 @@ export class Ground {
     }
   }
 
-  _planting(shadows) {
-    this.trees = buildTrees([...plan.trees, ...this._streetTrees, ...(this.arena?.trees ?? []), ...(this.gardens?.trees ?? [])], this.podium?.groundAt, shadows);
-    this.group.add(this.trees.group);
+  treeSites() {
+    return [...plan.trees, ...this._streetTrees, ...(this.arena?.trees ?? []), ...(this.gardens?.trees ?? [])];
   }
 
   /** What stops a walker, and (sorted by where it is) what stops the camera. */

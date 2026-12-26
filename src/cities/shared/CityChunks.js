@@ -25,21 +25,38 @@ export class CityChunks {
   constructor(parent, manifest) {
     this.parent = parent;
     this.chunks = new Map();
-    for (const { id, bounds, proxy, load, build, cullInstances, loadWithin = Infinity, visibleWithin = Infinity,
-      midAt = Infinity, farAt = Infinity, hysteresis = 5 } of manifest) {
-      const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
-      const height = minY != null || maxY != null;
-      if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
-          minX > maxX || minZ > maxZ || (height && !(minY <= maxY)) ||
-          ![loadWithin, visibleWithin, midAt, farAt, hysteresis].every(n => n >= 0) ||
-          (midAt !== Infinity && midAt > farAt)) {
-        throw new Error(`Invalid city chunk: ${id}`);
-      }
-      const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
-      this.chunks.set(id, { id, bounds, proxy, load, build, box, loadWithin, visibleWithin, midAt, farAt, hysteresis,
-        instances: cullInstances ? new Map() : null, inRange: false, visible: true, shown: proxy });
-      if (proxy) parent.add(proxy);
+    for (const entry of manifest) this._register(entry);
+  }
+
+  _register({ id, bounds, proxy, load, build, cullInstances, loadWithin = Infinity, visibleWithin = Infinity,
+    midAt = Infinity, farAt = Infinity, hysteresis = 5 }) {
+    const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
+    const height = minY != null || maxY != null;
+    if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
+        minX > maxX || minZ > maxZ || (height && !(minY <= maxY)) ||
+        ![loadWithin, visibleWithin, midAt, farAt, hysteresis].every(n => n >= 0) ||
+        (midAt !== Infinity && midAt > farAt)) {
+      throw new Error(`Invalid city chunk: ${id}`);
     }
+    const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
+    this.chunks.set(id, { id, bounds, proxy, load, build, box, loadWithin, visibleWithin, midAt, farAt, hysteresis,
+      instances: cullInstances ? new Map() : null, inRange: false, visible: true, shown: proxy });
+    if (proxy) this.parent.add(proxy);
+    return this.chunks.get(id);
+  }
+
+  /**
+   * Add an unparented static group built alongside the street (e.g. from
+   * shared paving data). Install synchronously to keep the original draw
+   * order and derive world bounds once, before any instances are culled.
+   */
+  addStatic(id, group, { cullInstances = false } = {}) {
+    if (group.parent) throw new Error(`City chunk already attached: ${id}`);
+    this.parent.updateWorldMatrix(true, false);
+    const { min, max } = new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
+    const bounds = { minX: min.x, maxX: max.x, minY: min.y, maxY: max.y, minZ: min.z, maxZ: max.z };
+    const chunk = this._register({ id, bounds, cullInstances, build: () => ({ group }) });
+    this._install(chunk);
   }
 
   get(id) {
