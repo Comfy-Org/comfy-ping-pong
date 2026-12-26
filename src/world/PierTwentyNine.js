@@ -1238,7 +1238,9 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   pier29.streetGlass=pier29Glass(facade,solid);
   const jamb=2*pedestrianDoor-12.55;
   northBays.push((northBays.at(-1)-jamb)/2,-jamb,-12.55);
-  pier29Wing(facade,pier29,glass,northBays,{truckBays:[3,4]});
+  // The crossing view shows a second closed service leaf in the narrow
+  // north bay. Mirror the south station within the existing wall line.
+  pier29Wing(facade,pier29,glass,northBays,{door:-pedestrianDoor,truckBays:[3,4]});
   pier29Wing(facade,pier29,glass,[12.55,jamb,27.86,38.17],{door:pedestrianDoor,corner:true});
   // The aerial shows the deeper street wing meeting the green shed
   // roof. Continue the return bays to that joint (spacing estimated).
@@ -1246,18 +1248,23 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const endPlaster=pier29.stucco.clone();
   endPlaster.userData.wallBasis=[end29.tx,end29.tz];
   pier29Wing(end29,{...pier29,stucco:endPlaster,streetGlass:pier29Glass(end29,solid,true)},glass,[0,5.40,10.8,17.02,end29.length],{returnWall:true});
-  const door=wall(xy(site(pedestrianDoor,0)),xy(site(pedestrianDoor+1,0)));
-  const metal=solid('#a6a395'),gasket=solid('#5f6158');
+  const metal=solid('#797971'),gasket=solid('#424640');
   metal.emissive.set('#615f50');
-  door.box(gasket,-.54,.54,.055,2.54,-.326,-.265);
-  door.box(metal,-.484,.484,.076,2.49,-.261,-.242);
-  door.box(gasket,-.344,.344,1.06,2.30,-.241,-.228);
-  door.panel(pier29.streetGlass,-.315,.315,1.10,2.26,-.218);
-  door.box(m.lip,-.418,-.365,.88,1.08,-.242,-.171);
-  door.panel(gasket,-.365,.365,.19,.91,-.238);
-  door.panel(metal,-.345,.345,.21,.89,-.231);
-  door.box(m.lip,-.53,.53,.056,.067,-.27,.035);
-  fill([[-.54,-1],[.54,-1],[.54,.28],[-.54,.28]].map(([u,d])=>site(pedestrianDoor+u,d)),.058,concrete);
+  function serviceDoor(station){
+    const door=wall(xy(site(station,0)),xy(site(station+1,0)));
+    door.box(gasket,-.54,.54,.055,2.54,-.326,-.265);
+    door.box(metal,-.484,.484,.076,2.49,-.261,-.242);
+    door.box(gasket,-.344,.344,1.06,2.30,-.241,-.228);
+    door.panel(pier29.streetGlass,-.315,.315,1.10,2.26,-.218);
+    door.box(m.lip,-.418,-.365,.88,1.08,-.242,-.171);
+    door.panel(gasket,-.365,.365,.19,.91,-.238);
+    door.panel(metal,-.345,.345,.21,.89,-.231);
+    door.box(m.lip,-.53,.53,.056,.067,-.27,.035);
+    fill([[-.54,-1],[.54,-1],[.54,.28],[-.54,.28]].map(([u,d])=>site(station+u,d)),.058,concrete);
+    return door;
+  }
+  serviceDoor(-pedestrianDoor);
+  const door=serviceDoor(pedestrianDoor);
   // Bent gooseneck above the steel sash.
   const arm=[[4.72,.21],[5.05,.20],[5.16,.15],[5.19,.045],[5.13,-.014],[4.99,-.025]];
   for(let j=1;j<arm.length;j++)beam(batch,m.iron,door.point(0,...arm[j-1]),door.point(0,...arm[j]),.032);

@@ -100,7 +100,15 @@ function shutterFinish(w, metal, left, width, portal) {
     ctx.save();
     ctx.beginPath();ctx.rect(-width/2,0,width,6.05);ctx.clip();
     shade(ctx.createLinearGradient(0,5.44,0,6.05),.39);
-    shade(ctx.createRadialGradient(0,3,.04,0,3,5.2),.16);
+    // The splayed reveal shades most of the right curtain in the
+    // frontal photograph. Let daylight reach the far foot of that leaf.
+    const reveal=ctx.createLinearGradient(-2,0,4,5);
+    reveal.addColorStop(0,'rgba(236,230,211,.14)');
+    reveal.addColorStop(.48,'rgba(226,222,208,.095)');
+    reveal.addColorStop(.60,'rgba(38,38,52,.18)');
+    reveal.addColorStop(1,'rgba(23,23,34,.32)');
+    ctx.fillStyle=reveal;
+    ctx.fillRect(-width/2,0,width,6.05);
     ctx.restore();
   }else shade(ctx.createLinearGradient(0,7.41,0,8.37),.55);
   const mat=metal.clone(), map=new CanvasTexture(canvas);
@@ -126,9 +134,36 @@ export function pier29Glass(w,solid,court=false){
     origin:w.origin,axis:[w.tx,w.tz],min:[-96,0,-1.4],max:[82,32,court?42:56],
     capture:court?[10,3.7,1.83]:[0,3.7,1.6],
   });
-  const pane=solid('#303137',.36);
+  // Under the moving reflection, carry the shaded heads and the lighter
+  // lower lights across each bank. Map by elevation so the meeting rails
+  // coincide on the two wings and the short court return.
+  const canvas=document.createElement('canvas');
+  canvas.width=256;canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  const wash=ctx.createLinearGradient(0,canvas.height,0,0);
+  for(const [y,c] of [
+    [0,'#20252a'],[.94,'#1d2227'],[1.25,'#373939'],[2.58,'#454b4c'],
+    [3.35,'#33393e'],[3.58,'#181c21'],[3.69,'#54585b'],[4.36,'#393e45'],
+    [4.84,'#14181e'],[6.38,'#1e252a'],[6.56,'#52575a'],[7.22,'#343a3e'],
+    [7.39,'#171b20'],[7.46,'#3e4244'],[8.14,'#292c30'],[8.53,'#10151c']
+  ])wash.addColorStop(y/9,c);
+  ctx.fillStyle=wash;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  for(let i=0;i<canvas.width;i++){
+    const a=2*Math.PI*i/canvas.width;
+    ctx.fillStyle='rgba(10,16,20,'+(.19+.13*Math.sin(3*a)+.06*Math.cos(7*a))+')';
+    ctx.fillRect(i,0,1,canvas.height);
+  }
+  const map=new CanvasTexture(canvas);
+  map.colorSpace=SRGBColorSpace;
+  map.wrapS=RepeatWrapping;
+  map.repeat.set(1/15,1/9);
+  map.anisotropy=4;
+  const pane=solid('#ffffff',.4);
+  pane.map=map;
+  pane.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
   pane.name=court?'Pier 29 court glazing':'Pier 29 Chestnut glazing';
-  return probe.apply(pane,{strength:.47,normalWeight:.24,blur:.88});
+  return probe.apply(pane,{strength:.51,normalWeight:.30,blur:.65});
 }
 
 // The lower bank has a five-light hopper above the fixed section. The
@@ -152,18 +187,21 @@ function steelWindow(w,m,a,b,lo,hi,upper,vent,sills){
     // across the individual panes. All edges land behind the glazing bars.
     for(let i=0;i<cols;i++){
       const x0=l+(r-l)*i/cols,x1=l+(r-l)*(i+1)/cols;
-      const tilt=.0028*Math.sin(41*x0+top);
-      face(m.streetGlass,x0,x1,bottom,top,-tilt,tilt);
+      for(let j=0;j<rows;j++){
+        const y0=bottom+(top-bottom)*j/rows,y1=bottom+(top-bottom)*(j+1)/rows;
+        const tilt=.0015*Math.sin(41*x0+13*y0);
+        face(m.streetGlass,x0,x1,y0,y1,-tilt,tilt);
+      }
     }
     for(let i=0;i<=cols;i++){
-      const x=l+(r-l)*i/cols,t=i===0||i===cols ? .05 : .014;
+      const x=l+(r-l)*i/cols,t=i===0||i===cols ? .052 : .018;
       const left=Math.max(l,x-t),right=Math.min(r,x+t);
       face(m.sash,left,right,bottom,top,.041);
       for(const u of [left,right])
         w.batch.quad(m.frame,point(u,bottom,0),point(u,bottom,.041),point(u,top,.041),point(u,top,0));
     }
     for(let i=0;i<=rows;i++){
-      const y=bottom+(top-bottom)*i/rows,t=i===0||i===rows ? .05 : .014;
+      const y=bottom+(top-bottom)*i/rows,t=i===0||i===rows ? .052 : .018;
       const low=Math.max(bottom,y-t),high=Math.min(top,y+t);
       face(m.sash,l,r,low,high,.045);
       face(m.frame,l,r,low,low,0,.045);
@@ -174,6 +212,10 @@ function steelWindow(w,m,a,b,lo,hi,upper,vent,sills){
   sash(rail,hi-(vent ? .205 : .055),2,upper?-.421:-.373,vent ? .50 : 0);
   w.box(m.frame,l,r,rail-.063,rail+.064,-.428,-.269);
   w.box(m.sash,l,r,rail-.037,rail+.041,-.269,-.247);
+  // Folded head and bottom rail project over the recessed fixed lights.
+  w.box(m.sashReveal,l,r,rail+.029,rail+.052,-.27,-.23);
+  for(const [x0,x1] of sills)
+    w.box(m.sash,x0,x1,lo+.05,lo+.12,-.39,-.28);
 }
 
 export function pier29Facade(w,shared,truckStart,truckPitch){
@@ -261,7 +303,9 @@ export function pier29Facade(w,shared,truckStart,truckPitch){
   const sashReveal=shared.reveal.clone();
   sashReveal.color.set('#8d8b8c');
   const sash=shared.frame.clone();
-  sash.color.set('#646458');
+  sash.color.set('#77786f');
+  sash.emissive.set('#575843');
+  sash.emissiveIntensity=.13;
   const glass=shared.glass.clone();
   glass.color.set('#34353a');
   const shadowStone=shared.joint.clone();
@@ -305,12 +349,17 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
   // The CAST front view shows a single broad plaster return. The
   // December oblique view puts the narrow steel reveal at the shutter,
   // well behind the lip. Retain the original jamb clearance at grade.
-  northPointArchStones(batch,w,m,{
+  // Keep the radial beds and the straight jamb courses in the same
+  // shadow. The outer plaster bead stays light against the deeper bevels.
+  const bevel=m.edge.clone();
+  bevel.color.set('#a7a9ac');
+  bevel.emissiveIntensity=.18;
+  northPointArchStones(batch,w,{...m,joint:m.shadowStone,edge:bevel},{
     count:29,keyWidth:1.34,keyHeight:1.83,
     profile:[[.065,.16],[.024,.185],[-.042,.166],[-.088,.106],[-.10,.035],
       [-.10,-.04],[-.135,-.08],[-.23,-.28],[-.39,-.80],[-.52,-1.41],
       [-.60,-1.97],[-.60,-2.59]],
-    liningStops:[[0,'#f7f3ea'],[.16,'#ede8df'],[.58,'#d8d6d1'],[.85,'#aaaab0'],[1,'#535358']],
+    liningStops:[[0,'#f7f3ea'],[.16,'#eeeae4'],[.54,'#c8c7c5'],[.80,'#84838a'],[1,'#323139']],
   });
   // The CAST elevation puts the shutter head at about 9.7 m, well
   // below the outer 10.9 m arch. Roll the plaster into a lower ellipse
@@ -366,7 +415,7 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
       w.panel(m.joint,...ends(radius,12.55),lo,hi,d);
     for(let i=1;i<4;i++){
       const y=1.96+i*course;
-      w.panel(m.joint,...ends(radius+.06,radius+1.56),y-.035,y,.03);
+      w.panel(m.shadowStone,...ends(radius+.06,radius+1.56),y-.035,y,.03);
     }
     w.panel(m.streetGlass,x-.285,x+.285,2.20,4.04,-.17);
     w.box(m.frame,x-.024,x+.024,2.20,4.04,-.17,-.14);
@@ -526,7 +575,7 @@ export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,re
           const x=mid+(j-(count-1)/2)*pitch;
           wall(edge,x-half,lo,hi);
           // Second lower opening past the pedestrian door in the street view.
-          const vent=!upper && door!==undefined && i===1 && j===1;
+          const vent=!upper && door>0 && i===1 && j===1;
           window(x,upper,entry,i*12+j*(upper?2:5),lo,hi,half,vent);
           edge=x+half;
         }
@@ -544,7 +593,7 @@ export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,re
       if(m.wingBlock){
         // Project the eleven rusticated courses with sloping shoulders.
         // Turn the profile down the ends so the blocks read in silhouette.
-        const profile=[[0,.026],[.04,.027],[.08,.153],[.61,.153],[.655,.026]];
+        const profile=[[0,.026],[.025,.027],[.055,.125],[.625,.125],[.655,.026]];
         const faces=[m.shadowStone,m.edge,m.wingBlock,m.stone];
         const row=x=>profile.map(([h,d])=>w.point(x,y+h,d));
         const l=row(a),r=row(b);
@@ -553,6 +602,12 @@ export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,re
         for(const end of [l,r])w.batch.quad(m.edge,end[1],end[2],end[3],end[4]);
       }else w.box(m.stone,a,b,y+.039,y+.655,.024,.145);
     }
+  }
+  // The shoulders hide most of the adjoining pilasters. Leave the
+  // narrow ends of their courses visible beside the two service bays.
+  if(m.streetGlass && door!==undefined){
+    if(corner)pilaster(first,first+.49);
+    else pilaster(last-.49,last);
   }
   if(returnWall)pilaster(last-.95,last);
   if(corner)pilaster(last-1.11,last+.145);
@@ -566,6 +621,12 @@ export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,re
     w.batch.quad(m.stone,w.point(first,11.17,-.65),w.point(last,11.17,-.65),
       w.point(last,11.215,.17),w.point(first,11.215,.17));
     w.box(m.stone,first,last,11.17,11.215,.16,.19);
+    // The long frieze steps out from the window heads, then recedes
+    // under the coping. Carry both returns through the corner.
+    const end=corner?last+.16:last;
+    w.box(m.shadowStone,first,end,8.71,8.78,-.02,.07);
+    w.box(m.stone,first,end,8.78,8.84,-.03,.16);
+    w.box(m.stucco,first,corner?last+.08:last,8.84,9.44,-.02,.08);
     // Continuous shadow line and sloping drip under the projecting band.
     w.box(m.shadowStone,first,last,9.49,9.63,.06,.26);
     w.batch.quad(m.edge,w.point(first,9.61,.26),w.point(last,9.61,.26),
