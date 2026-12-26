@@ -3,7 +3,7 @@ import { treeRow } from './TreeRow.js';
 // Five ascending scaffold limbs. The side shoots carry the smaller
 // clusters out into the gaps between the main ones. Model in metres
 // so the same fork positions can drive the wood, foliage and shade.
-function avenueTree(limb, cluster, underBranch, shoot) {
+function avenueTree(limb, cluster, underBranch, shoot, central = false) {
   // The root flare fits inside the cast collar. The first lateral
   // shoots start well above the sidewalk, even on the shortest trees.
   limb(18, [[0, 0, 0, 0.178], [0, 0.13, 0, 0.155], [0.018, 0.42, 0.01, 0.145],
@@ -24,6 +24,19 @@ function avenueTree(limb, cluster, underBranch, shoot) {
     [-0.13, 1.76, 0.024, 0.061], [-0.08, 1.86, 0.02, 0.038]]);
   limb(9, [[0.016, 1.96, 0, 0.065], [0.097, 2.17, -0.043, 0.072],
     [0.125, 2.25, -0.049, 0.055], [0.091, 2.36, -0.024, 0.031]]);
+  if (central) {
+    // Two raised seams grow around the old cuts, tapering back into
+    // the stem. Even the widest part sits inside the iron guard radius.
+    for (const side of [-1, 1]) {
+      const y = side < 0 ? 1.71 : 2.19;
+      const seam = (r, h, d, w) => [side * r, y + h, d - side * 0.033, w];
+      for (const s of [-1, 1]) {
+        limb(5, [seam(0.075, -0.39, 0, 0.027), seam(0.141, -0.16, s * 0.035, 0.033),
+          seam(0.151, 0, s * 0.068, 0.024), seam(0.15, 0.1, s * 0.048, 0.02),
+          seam(0.122, 0.15, 0, 0.023), seam(0.062, 0.34, 0, 0.013)]);
+      }
+    }
+  }
   for (let j = 0; j < 5; j++) {
     const a = j * 2.4, y = 2.94 + 0.22 * j;
     const r = 2.14 + 0.27 * Math.cos(2 * a);
@@ -56,6 +69,23 @@ function avenueTree(limb, cluster, underBranch, shoot) {
     shoot(limb, a, end, [reach + 0.58, end[1] - 0.4, -0.12]);
     cluster(...tip, 0.58, 0.43, a, true);
     cluster(2.4, y + 1.2, 0.51, 0.46, 0.36, a, true);
+    if (central) {
+      // Sweep under alternate sides of the scaffold. The leafy ends
+      // hang below the solid canopy but leave daylight at the trunk.
+      const side = j % 2 ? 1 : -1;
+      const bend = [1.27, y + 0.6, side * 0.49];
+      const low = [1.93, y + 0.41 + 0.17 * Math.cos(a), side * 0.86];
+      const high = [2.28, y + 0.63, side * 0.36];
+      limb(5, [[...elbow, 0.043], [...bend, 0.028], [1.65, y + 0.48, side * 0.64, 0.021],
+        [...low, 0.012]], a);
+      limb(4, [[...bend, 0.024], [1.86, y + 0.77, side * 0.23, 0.015], [...high, 0.009]], a);
+      cluster(...low, 0.38, 0.23, a, true);
+      cluster(...high, 0.42, 0.28, a, true);
+      shoot(limb, a, low, [2.42, low[1] - 0.25, side * 1.13]);
+      shoot(limb, a, low, [1.69, low[1] - 0.29, side * 1.39]);
+      shoot(limb, a, high, [2.84, high[1] - 0.29, side * 0.13]);
+      underBranch(a, low[0], low[2], high[0], high[2]);
+    }
     // Let a few lower laterals sweep out into the light between
     // scaffolds. The fork and its two sprays stay above the walk.
     if (j % 2 === 0) {
@@ -92,5 +122,14 @@ function avenueTree(limb, cluster, underBranch, shoot) {
 }
 
 export function brambletonTrees(sites, groundAt, shadows) {
-  return treeRow(sites, groundAt, shadows, 'Brambleton', avenueTree);
+  // Keep the original profiles on the edge blocks and open grilles.
+  const centre = [], ends = [];
+  for (const site of sites) {
+    if (site.guardRadius && Math.abs(site.at[0]) < 300) centre.push(site);
+    else ends.push(site);
+  }
+  const meshes = ends.length ? treeRow(ends, groundAt, shadows, 'Brambleton', avenueTree) : [];
+  if (centre.length) meshes.push(...treeRow(centre, groundAt, shadows, 'Central Brambleton',
+    (limb, cluster, shade, shoot) => avenueTree(limb, cluster, shade, shoot, true)));
+  return meshes;
 }
