@@ -196,6 +196,11 @@ export function buildPier15Roof(batch,wall,m,glazing){
     // Close the dark underside and seat each rising edge on folded
     // triangular frames. Rack depth and spacing are photo estimates.
     batch.quad(m.sash,...foot);
+    // The high side reads as a folded grey band from the lagoon.
+    // Rake the wind deflector back under the frame and keep the
+    // drainage slot clear above the membrane. Depth estimated.
+    const apron=d=>p(a+.13,d,.055-tilt*(b-a-.13));
+    batch.quad(m.reveal,apron(v),apron(w),edge[3],edge[0]);
     for(let i=0;i<=rows;i++){
       const d=v+.08+(w-v-.16)*i/rows;
       const base=p(a,d,-tilt*(b-a));

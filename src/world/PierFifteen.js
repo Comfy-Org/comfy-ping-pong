@@ -2,6 +2,7 @@
 // 659132373 and 405280553. Heights and setbacks are fitted to the Port's June
 // 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
 // records two bays per wing, the gabled pavilion and the industrial sash.
+import { promenadePaving } from './PromenadePaving.js';
 import {warningPanel} from './CurbWarnings.js';
 import { surveyedTracks } from './ChestnutStreetcar.js';
 import { corniceMoulding, vaultLining } from './PierBulkhead.js';
@@ -61,6 +62,9 @@ const island=[[-561.82,-22.04],[-556.03,-22.12],[-555.71,-21.49],[-532.82,-21.81
 const loadingIslands=[[-523.60,-507.95],[-501.9,-494.3]];
 const islandV=u=>curb(u)-1.08, loadingTop=.083;
 const lamps=[[-522.29,islandV(-522.29),7.65,loadingTop],[-511.80,-.73,5.50,.055],[-497.86,-.18,5.69,.055]];
+// The gutter and both painted edges turn together before the first
+// loading island. Use the same stations through the S bend.
+const cycleBend=Array.from({length:11},(_,i)=>-536+i*1.13);
 const cycleShift=u=>THREE.MathUtils.smoothstep(u,-536,-524.7);
 // Low faceted covers on the paved quay, estimated from the Port's two 2024 views.
 const covers=[[-471.8,12.8,1.95],[-478.7,16.4,2.18],[-485.1,11.4,1.15],
@@ -1000,7 +1004,7 @@ function greenStreetLanes(batch,ground,wall,m,roads,paving,track){
   const green=roads.clone();
   green.color.set('#97e6c2').multiplyScalar(1.55);
   green.emissive.set('#305e4b');
-  const path=[-559.83,-536,...Array.from({length:10},(_,i)=>-536+(i+1)*1.13),-466];
+  const path=[-559.83,...cycleBend,-466];
   const band=(u,offset)=>{
     const shift=cycleShift(u);
     return xy([u,curb(u)-1.19-1.67*shift-offset]);
@@ -1068,7 +1072,11 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   const landing=cut.map(u=>[u,curb(u)+run]);
   const toe=cut.map(u=>[u,curb(u)]);
   const flare=[[-559.42,curb(-559.42)],[-563.68,curb(-563.68)]];
-  fill(wharfConcrete,[quay[0],flare[0],...landing,flare[1],...quay.slice(1,-3),apronEdge],.055);
+  // Follow the curb tangent across the broad approach to the portal.
+  // The existing sidewalk and both ramp flares retain their ground planes.
+  const apron=promenadePaving(wharfConcrete,wall(xy([north,curb(north)]),xy([-466,curb(-466)])));
+  apron.walk.color.set('#efefee');
+  fill(apron.walk,[quay[0],flare[0],...landing,flare[1],...quay.slice(1,-3),apronEdge],.055);
   // The slip-side apron is a darker concrete pour than the promenade.
   const apronConcrete=concrete.clone();
   apronConcrete.color.set('#b6bcc0');
@@ -1093,7 +1101,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   }
   // Roll the curb into a sloping pan just inside the cycle stripe.
   // The profile is estimated from the Port view. Keep both flares open.
-  const curbSection=quayCurbSection(concrete,m);
+  const curbSection=quayCurbSection(concrete,m,apron);
   // Widen the drainage pan only after the lane bends around
   // the loading islands. Match the adjoining Pier 9 pour at the seam.
   const profile=u=>{
@@ -1109,11 +1117,13 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
     const section=curbSection.map(([d,h])=>graded(d,h));
     section[0]=graded(0,.055);
     section[section.length-1]=graded(.326+.204*shift,-.086-.001*shift);
-    section.push(graded(.36+.21*shift,-.084));
+    // The pan ends just inside the lane stripe at .35 m. Slope back
+    // up to the joint before it widens under the loading islands.
+    section.push(graded(.347+.22*shift,-.082));
     return section;
   };
   const finishes=[...curbSection.map(row=>row[2]),m.joint];
-  const path=[north,flare[1][0],cut[1],cut[0],flare[0][0],-536,-530.35,-524.7,-466];
+  const path=[north,flare[1][0],cut[1],cut[0],flare[0][0],...cycleBend,-466];
   const rings=path.map(profile);
   for(let i=1;i<rings.length;i++){
     const a=rings[i-1],b=rings[i];

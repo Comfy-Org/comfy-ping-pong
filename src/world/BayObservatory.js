@@ -100,28 +100,28 @@ function finishApron(material){
   return material;
 }
 
-// Map the broad canopy shadow across the loading apron, independent of
-// the concrete repeat. It softens at the outer girder and terrace end.
-function galleryShade(w){
-  const canvas=document.createElement('canvas');
-  canvas.width=512;canvas.height=128;
-  const ctx=canvas.getContext('2d');
-  const shade=ctx.createLinearGradient(0,128,0,0);
-  for(const [d,color] of [[0,'#404040'],[.32,'#818181'],[3.4,'#aaa'],[5.2,'#ddd'],
-    [6.6,'#fff'],[8,'#fff'],[8.4,'#888']])shade.addColorStop(d/8.46,color);
-  ctx.fillStyle=shade;
-  ctx.fillRect(0,0,512,128);
-  const end=ctx.createLinearGradient(0,0,13,0);
-  end.addColorStop(0,'rgba(255,255,255,.52)');
-  end.addColorStop(1,'rgba(255,255,255,0)');
-  ctx.fillStyle=end;
-  ctx.fillRect(0,0,13,128);
-  const ao=new THREE.CanvasTexture(canvas);
-  const [x,z]=w.origin;
-  ao.matrixAutoUpdate=false;
-  ao.matrix.set(w.tx/w.length,-w.tz/w.length,-(w.tx*x+w.tz*z)/w.length,
-    -w.tz/8.46,-w.tx/8.46,(w.tz*x-w.tx*z)/8.46,0,0,1);
-  return ao;
+// Shade the loading apron in dock metres. Ambient occlusion alone
+// left the full sun contribution under the suspended roof. The shed
+// ends 60 cm beyond the slab at the terrace and 9 m before it at entry.
+function galleryShade(deck,w){
+  deck.customProgramCacheKey=()=>'pier15-loading-apron';
+  deck.onBeforeCompile=shader=>{
+    shader.uniforms.apronBasis={value:new THREE.Vector4(...w.origin,w.tx,w.tz)};
+    shader.uniforms.apronEnd={value:w.length-9};
+    shader.vertexShader='uniform vec4 apronBasis; varying vec2 apronPos;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`#include <begin_vertex>
+        vec2 offset=position.xz-apronBasis.xy;
+        apronPos=vec2(dot(offset,apronBasis.zw),dot(offset,vec2(-apronBasis.w,apronBasis.z)));`);
+    shader.fragmentShader='varying vec2 apronPos; uniform float apronEnd;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float x=apronPos.x,d=apronPos.y;
+        float ends=smoothstep(-.6,2.6,x)*(1.-smoothstep(apronEnd-1.,apronEnd+2.,x));
+        float sun=smoothstep(4.67,5.54,d);
+        float falloff=mix(.37,.55,smoothstep(.18,4.8,d));
+        float contact=.58+.42*smoothstep(.03,.44,d);
+        outgoingLight*=mix(1.,mix(falloff,1.,sun)*contact,ends);
+        #include <opaque_fragment>`);
+  };
 }
 
 export function buildBayObservatory(batch,ground,wall,solid,m,parent){
@@ -242,7 +242,7 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
   const shed=wall(xy(terraceCorner),xy([-564.30,37]));
   const pierConcrete=solid('#989d96'), substructure=solid('#858a85');
   const deck=finishApron(solid('#cbc8be'));
-  deck.aoMap=galleryShade(shed);
+  galleryShade(deck,shed);
   ground.slab(shed,deck,0,shed.length,-.32,.051,-.15,8.46);
   shed.box(pierConcrete,0,shed.length,-.68,-.26,7.66,8.41);
   for(let s=1.2;s<shed.length;s+=3.25){
