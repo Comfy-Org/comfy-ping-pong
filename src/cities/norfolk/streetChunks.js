@@ -1,6 +1,8 @@
 import { Group } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
 import { WALK } from './frame.js';
+import { STREET } from './landmarks/Podium.js';
+import { waterfront } from './landmarks/WatersideWaterfront.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
 // Keep the authored buffers nearby and compact repeated detail at distance.
@@ -10,7 +12,7 @@ export const propLOD = { instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } 
 // The plaza, lamps, railings and tree rows contribute to the initial reflection
 // captures, contact shadows and collision index. Keep their full geometry
 // anywhere the camera or the sun can see it.
-export function streetChunks(street, shadows, benches) {
+export function streetChunks(street, shadows, benches, mass) {
   const arena = building(SCOPE_ARENA);
   const hall = building(CHRYSLER_HALL);
   // The street and quay share post castings. Keep each run in its original
@@ -42,6 +44,18 @@ export function streetChunks(street, shadows, benches) {
     return { group };
   }
   return new CityChunks(street.group, [
+    // The seating pads join the shared massing before the festival stage.
+    {
+      id: 'town-point-furniture',
+      bounds: { minX: -440, maxX: -70, minZ: 930, maxZ: 1080, minY: -2, maxY: 4 },
+      ...propLOD,
+      load: () => import('./props/TownPointFurniture.js'),
+      build: ({ parkFurniture }) => {
+        const group = new Group();
+        parkFurniture({ mass, group, colliders: street.colliders, shadows, street: STREET }, waterfront);
+        return { group };
+      },
+    },
     arena && {
       id: 'arena',
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },

@@ -19,6 +19,7 @@ import { staticInstances } from './StaticInstances.js';
  * are full detail, unlimited reach and 5 units of outward hysteresis. Loaded
  * groups stay resident for backtracking. Keep collision data independent of
  * visibility. Supply minY/maxY too for optional camera + shadow frustum tests.
+ * For layers that never cast shadows, cameraOnly: true skips the sun test.
  * For static opaque instances, cullInstances: true also filters individual
  * instances against both frustums (see StaticInstances.js for constraints).
  * instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } enables that filter
@@ -32,8 +33,8 @@ export class CityChunks {
     for (const entry of manifest) this._register(entry);
   }
 
-  _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, loadWithin = Infinity, visibleWithin = Infinity,
-    midAt = Infinity, farAt = Infinity, hysteresis = 5 }) {
+  _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cameraOnly = false,
+    loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, hysteresis = 5 }) {
     const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
     const height = minY != null || maxY != null;
     if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
@@ -50,7 +51,7 @@ export class CityChunks {
       }
     }
     const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
-    this.chunks.set(id, { id, bounds, proxy, load, build, box, loadWithin, visibleWithin, midAt, farAt, hysteresis,
+    this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin, midAt, farAt, hysteresis,
       instanceLOD, instances: cullInstances || instanceLOD ? new Map() : null, inRange: false, visible: true, shown: proxy });
     if (proxy) this.parent.add(proxy);
     return this.chunks.get(id);
@@ -61,12 +62,12 @@ export class CityChunks {
    * shared paving data). Install synchronously to keep the original draw
    * order and derive world bounds once, before any instances are culled.
    */
-  addStatic(id, group, { cullInstances = false, instanceLOD } = {}) {
+  addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly } = {}) {
     if (group.parent) throw new Error(`City chunk already attached: ${id}`);
     this.parent.updateWorldMatrix(true, false);
     const { min, max } = new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
     const bounds = { minX: min.x, maxX: max.x, minY: min.y, maxY: max.y, minZ: min.z, maxZ: max.z };
-    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, build: () => ({ group }) });
+    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cameraOnly, build: () => ({ group }) });
     this._install(chunk);
   }
 
@@ -116,13 +117,14 @@ export class CityChunks {
 
   update(position, view, shadow) {
     for (const c of this.chunks.values()) {
+      const sun = c.cameraOnly ? null : shadow;
       const d = distance(c.bounds, position);
       const h = c.hysteresis;
       c.inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
-      c.visible = c.inRange && (!view || !c.box || view.intersectsBox(c.box) || shadow?.intersectsBox(c.box));
+      c.visible = c.inRange && (!view || !c.box || view.intersectsBox(c.box) || sun?.intersectsBox(c.box));
       c.level = levelAt(d, c.level, c);
       show(c);
-      c.instances?.get(c.shown)?.(view, shadow, position);
+      c.instances?.get(c.shown)?.(view, sun, position);
       if (c.result || c.loading) continue;
       if (d > c.loadWithin + h) c.failed = false;
       if (d <= c.loadWithin && !c.failed) {
