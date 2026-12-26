@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { turned } from './WaterfrontFixtures.js';
+import { beam, turned } from './WaterfrontFixtures.js';
 
 // Rivera's elevation and Tfinc's oblique view show a raised slatted door
 // and flared guards at the arch feet. Retain the game's glazed closure at
@@ -9,9 +9,13 @@ const stiles=[-4.52,-2.33,-.97,0,.97,2.33,4.52];
 const rails=[.26,2.46,3.89,5.16];
 const casting={width:.16,halfLength:.37,center:-.20};
 const firstClip=.84,clipPitch=1.18;
+const guideBack=-.486,guideFront=-.083;
 const guide=-.26, shutterBottom=5.30, hoodBack=guide-.49;
 const ribPitch=(hoodBack-gate)/4, soffit=5.56;
 const shoeHalfWidth=x=>x===0 ? .14 : .074;
+// The paired swing leaves fit inside the old stop. Only their lower
+// openings narrow for the pull and hinge stiles. All dimensions in metres.
+const pullEdge=.184,hingeEdge=.842,kickTop=.385,leafHead=2.32;
 
 // The waterfront sits outside the dynamic shadow camera. One local mask
 // shades the original paving and its joints without changing foot height.
@@ -67,13 +71,15 @@ function gateShade(batch,w,r,spring,rise){
       const d=gate*(1-(i+.5)/width);
       const foot=Math.hypot(Math.max(0,y-.57),Math.max(0,Math.abs(d-casting.center)-spread));
       const post=Math.max(0,Math.abs(d-guide)-.075);
+      const channel=Math.max(0,guideBack-d,d-guideFront);
+      const plate=.56*Math.exp(-channel*18);
       const clip=Math.hypot(Math.max(0,Math.abs(d+.27)-.14),
         Math.max(0,Math.abs(y-nearest)-.042));
       const base=.64*Math.exp(-(y-floor)*8)+.38*Math.exp(-(d-gate)*6);
-      const hardware=.76*Math.exp(-foot*13)+.46*Math.exp(-post*21)+.49*Math.exp(-clip*22);
+      const hardware=.76*Math.exp(-foot*13)+plate+.31*Math.exp(-post*21)+.47*Math.exp(-clip*22);
       const rib=hoodBack-ribPitch*Math.max(0,Math.round((hoodBack-d)/ribPitch));
-      const web=Math.hypot(Math.max(0,Math.abs(d-rib)-.086),Math.max(0,shutterBottom-y));
-      const hood=head*(.51*Math.exp(-Math.max(0,d-guide-.08)*7)+.36*Math.exp(-web*10));
+      const web=Math.hypot(Math.max(0,Math.abs(d-rib)-.105),Math.max(0,shutterBottom-.33-y));
+      const hood=head*(.51*Math.exp(-Math.max(0,d-guide-.08)*7)+.63*Math.exp(-web*9));
       // Meet the clear pavement edge at the atlas seam, even in smaller mip levels.
       pixels[4*((2*height-1-j)*width+i)+3]=Math.round(255*fade*Math.min(.9,base+hardware+hood));
     }
@@ -134,6 +140,13 @@ function guard(batch,w,side,r,iron,edge){
   }
   const top=rings.at(-1);
   for(let i=1;i<top.length-1;i++)batch.triangle(iron,top[0],top[i],top[i+1]);
+  // Two recessed anchors bed the skirt on the paving. The toe
+  // tapers above the flat land, leaving the heads exposed on both ends.
+  for(const sign of [-1,1]){
+    const [x,,z]=w.point(side*(r-.069),0,center+sign*.341);
+    turned(batch,iron,x,z,[[.105,.024],[.119,.024],[.12,0]],10);
+    turned(batch,edge,x,z,[[.12,.016],[.135,.016],[.138,0]],6);
+  }
   // Cast a raised spine down the sloping face of each wheel guard.
   // Follow the taper into the toe without widening the collision footprint.
   const rib=(row,offset,lift)=>{
@@ -166,13 +179,15 @@ function glazedBays(batch,w,glass,iron,edge,rubber){
     const left=stiles[i-1],right=stiles[i];
     const a=left+(left===0 ? .064 : .046),b=right-(right===0 ? .064 : .046);
     for(let j=1;j<rails.length;j++){
-      const lo=rails[j-1]+(j===1?0:.097),hi=rails[j];
-      glass.addPanel(w,[a,b],[lo,hi],{columns:[i-1,i],rows:[j-1,j],
-        depth:gate,filter:[.045,.054,.061],interiorGlow:.002});
+      const leaf=j===1 && (left===0 || right===0);
+      const [paneLeft,paneRight]=!leaf ? [a,b] : left===0 ? [pullEdge,hingeEdge] : [-hingeEdge,-pullEdge];
+      const lo=leaf ? kickTop : rails[j-1]+(j===1?0:.097),hi=leaf ? leafHead : rails[j];
+      glass.addPanel(w,[paneLeft,paneRight],[lo,hi],{columns:[i-1,i],rows:[j-1,j],
+        depth:gate,filter:leaf ? [.12,.15,.16] : [.066,.08,.092]});
       // Mitred glazing stops with a recessed rubber seal. The lower
       // bevel catches daylight from the pavement below the vault.
-      const ring=(inset,d)=>[[a+inset,lo+inset],[b-inset,lo+inset],
-        [b-inset,hi-inset],[a+inset,hi-inset]].map(([x,y])=>w.point(x,y,gate+d));
+      const ring=(inset,d)=>[[paneLeft+inset,lo+inset],[paneRight-inset,lo+inset],
+        [paneRight-inset,hi-inset],[paneLeft+inset,hi-inset]].map(([x,y])=>w.point(x,y,gate+d));
       const lip=ring(0,.075),slope=ring(.024,.032),seal=ring(.037,.007);
       for(let k=0;k<4;k++){
         const n=(k+1)%4;
@@ -213,9 +228,18 @@ function glazedBays(batch,w,glass,iron,edge,rubber){
 function returnPull(batch,w,side,steel,iron,edge){
   const radius=.043,x=side*.145;
   const plate=(mat,a,b,y,h,d,t)=>w.box(mat,...(side<0?[-b,-a]:[a,b]),y,h,gate+d,gate+t);
-  plate(steel,.05,.195,.92,1.46,.115,.128);
+  // Seat the escutcheon on a dark gasket and turn the edges into the
+  // face of the stile. The small collars stay below the handle profile.
+  plate(steel,.041,.197,.91,1.47,.115,.121);
+  plate(steel,.05,.195,.92,1.46,.121,.128);
   plate(iron,.066,.189,.928,1.452,.128,.134);
   plate(edge,.066,.189,1.447,1.452,.134,.137);
+  for(const y of [.958,1.421]){
+    const center=w.point(side*.086,y,gate+.139);
+    const tip=i=>w.point(side*.086+.010*Math.cos(i*Math.PI/4),
+      y+.010*Math.sin(i*Math.PI/4),gate+.134);
+    for(let i=0;i<8;i++)batch.triangle(edge,tip(i),tip(i+1),center);
+  }
   let previous;
   const ring=(y,d,angle,rod=.017)=>{
     const next=[];
@@ -244,6 +268,50 @@ function returnPull(batch,w,side,steel,iron,edge){
   ring(1.38,.148,Math.PI,.026);
   ring(1.38,.143,Math.PI,.036);
   ring(1.38,.133,Math.PI,.036);
+}
+
+// A deeper frame supports the hinge plates and pull collars. Nothing
+// projects farther onto the walk than the existing handles and threshold.
+function swingLeaf(batch,w,side,bar,steel,iron,edge,rubber,slat){
+  const point=(x,y,d)=>w.point(side*x,y,gate+d);
+  bar(rubber,.912,.929,.09,2.46,0,.09);
+  bar(iron,.009,pullEdge,.09,2.45,0,.115);
+  bar(steel,hingeEdge,.912,.09,2.45,0,.115);
+  bar(slat,.011,.024,.105,2.445,.115,.12);
+  bar(rubber,.024,.036,.105,2.445,.115,.118);
+  bar(iron,pullEdge,hingeEdge,.09,kickTop,0,.115);
+  bar(iron,pullEdge,hingeEdge,leafHead,2.45,0,.115);
+  bar(iron,pullEdge,hingeEdge,.94,1.035,0,.105);
+  bar(edge,pullEdge,hingeEdge,1.028,1.039,.105,.114);
+  for(const x of [pullEdge-.015,hingeEdge]){
+    bar(slat,x,x+.015,kickTop,leafHead,.115,.12);
+  }
+  // Recess the brushed kick plate between the rolled upper and lower lips.
+  bar(steel,.026,.898,.112,.359,.115,.127);
+  bar(slat,.042,.882,.127,.344,.127,.131);
+  bar(edge,.026,.898,.351,.36,.127,.139);
+  bar(edge,.026,.898,.113,.12,.127,.135);
+
+  for(const y of [.39,1.17,2.15]){
+    bar(iron,.856,.932,y,y+.104,.115,.145);
+    bar(slat,.935,1.009,y,y+.104,.112,.142);
+    const [x,,z]=point(.934,0,.143);
+    turned(batch,steel,x,z,[[y-.01,.014],[y+.111,.014]],8);
+    for(const h of [y,y+.037,y+.074]){
+      turned(batch,edge,x,z,[[h,.015],[h+.003,.021],[h+.029,.021],[h+.032,.015]],8);
+    }
+  }
+  // A shallow closer on each leaf folds back against the transom.
+  bar(steel,.443,.794,2.338,2.437,.115,.176);
+  bar(slat,.45,.787,2.345,2.424,.176,.181);
+  bar(edge,.45,.787,2.424,2.432,.174,.183);
+  bar(steel,.244,.341,2.472,2.535,.081,.143);
+  const pivot=point(.652,2.46,.156),elbow=point(.456,2.46,.202);
+  beam(batch,iron,pivot,elbow,.023);
+  beam(batch,slat,elbow,point(.293,2.49,.137),.023);
+  for(const [x,,z] of [pivot,elbow]){
+    turned(batch,edge,x,z,[[2.434,.016],[2.473,.016],[2.477,0]],8);
+  }
 }
 
 // Cross-section of a hex fastener seated on a washer, facing into the arch.
@@ -319,6 +387,21 @@ function raisedShutter(batch,w,r,spring,rise,steel,iron,edge,rubber,slat){
     const d=hoodBack-i*ribPitch;
     w.box(steel,-r,r,bottom+.04,soffit,d-.032,d+.032);
     w.box(iron,-r,r,bottom,bottom+.04,d-.086,d+.086);
+    // At the last rib the rear door head takes the load. The four
+    // exposed ribs land on triangular brackets at the jambs.
+    if(i===4)continue;
+    for(const side of [-1,1]){
+      const x=side*r;
+      w.box(steel,Math.min(x,x-side*.099),Math.max(x,x-side*.099),bottom-.36,bottom,d-.123,d+.123);
+      const cheek=z=>[w.point(x-side*.093,bottom,z),
+        w.point(x-side*.39,bottom,z),w.point(x-side*.093,bottom-.30,z)];
+      const near=cheek(d+.026),far=cheek(d-.026);
+      batch.triangle(iron,...near);
+      batch.triangle(iron,...far);
+      batch.quad(slat,near[1],near[2],far[2],far[1]);
+      guideBolt(batch,w,side,r,bottom-.28,d+.079,steel,edge);
+      guideBolt(batch,w,side,r,bottom-.28,d-.079,steel,edge);
+    }
   }
 }
 
@@ -350,8 +433,8 @@ function barrelShade(w,r,spring,rise){
 
 export function buildPierNineGate(batch,w,solid,glass,r,spring,rise){
   const steel=solid('#20272a',.52),iron=solid('#333a3d',.56);
-  const edge=solid('#818989',.44),rubber=solid('#171b1e',.86);
-  const slat=solid('#44484e',.65);
+  const edge=solid('#a4afaf',.38),rubber=solid('#171b1e',.86);
+  const slat=solid('#596168',.58);
   const shade=barrelShade(w,r,spring,rise);
   for(const mat of [steel,iron,edge,slat]){
     mat.map=shade;
@@ -382,23 +465,26 @@ export function buildPierNineGate(batch,w,solid,glass,r,spring,rise){
     // Turn the seal back against the shaded lining at each jamb.
     bar(rubber,4.604,r,floor,4.8,.17,.207);
     bar(steel,4.55,4.61,floor,.29,.17,.19);
-    bar(steel,.009,.064,.09,2.46,0,.12);
-    bar(steel,.009,4.53,.09,.25,0,.097);
-    bar(iron,.009,4.53,.23,.26,.097,.115);
-    bar(iron,.009,.97,.94,1.035,0,.105);
-    bar(edge,.064,.92,1.028,1.039,.105,.114);
-    // Fold the kick plates under the glass, with a separate leaf at
-    // each side of the centre seam and a dark drain below the lip.
-    bar(steel,.074,.916,.114,.213,.097,.112);
-    bar(iron,.087,.903,.125,.202,.112,.119);
-    bar(edge,.065,.92,.25,.26,.115,.123);
-    for(const y of [.32,1.17,2.15]){
-      bar(iron,.857,.99,y,y+.085,.096,.133);
-      const [hx,,hz]=w.point(side*.947,y,gate+.145);
-      turned(batch,edge,hx,hz,[[y-.024,.016],[y-.012,.024],[y,.019],
-        [y+.085,.019],[y+.089,.022],[y+.099,.022],[y+.105,0]],8);
-    }
+    // Continuous rear rail under the fixed glass. Keep a narrow dark
+    // expansion joint between each leaf and the outer post.
+    bar(steel,.924,4.53,.09,.25,0,.097);
+    bar(iron,.924,4.53,.23,.26,.097,.115);
+    swingLeaf(batch,w,side,bar,steel,iron,edge,rubber,slat);
     returnPull(batch,w,side,steel,iron,edge);
+    // The outside flanges run down the jamb to the cast socket. The
+    // narrow return behind the track leaves a shadow gap between them.
+    w.box(steel,...span(r-.031,r),.58,5.30,guideBack,guideFront);
+    for(const d of [guideBack,guideFront-.024]){
+      w.box(iron,...span(r-.048,r-.03),.58,5.23,d,d+.024);
+      w.box(edge,...span(r-.052,r-.048),.59,5.23,d+.017,d+.024);
+    }
+    // Taper the socket back to the narrower neck of the guard.
+    const foot=w.point(side*(r-.086),.535,-.365);
+    const lip=w.point(side*(r-.086),.615,guideBack);
+    batch.quad(iron,foot,lip,w.point(side*(r-.015),.615,guideBack),w.point(side*(r-.015),.535,-.365));
+    batch.triangle(steel,foot,lip,w.point(side*(r-.086),.615,-.365));
+    w.box(iron,...span(r-.103,r),.54,.619,-.365,-.058);
+    w.box(edge,...span(r-.11,r-.02),.614,.627,guideBack,-.054);
     // A slim shutter guide follows each jamb down to the flared casting.
     w.box(steel,...span(r-.055,r),.55,shutterBottom,guide-.07,guide+.07);
     for(const d of [guide-.07,guide+.04]){
