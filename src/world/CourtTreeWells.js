@@ -139,28 +139,39 @@ export function treeWellCasting(round=false,court=false,segments=96){
 
 // Project the lower scaffold onto the sidewalk along the outdoor sun vector.
 // Let it soften towards the terrace and die away before the stepped seating.
+const sunX=.30/.62,sunZ=-.72/.62;
 function treeShade(trees){
   const canvas=document.createElement('canvas');
   const scale=64;
   canvas.width=8*scale*trees.length;canvas.height=8*scale;
-  const ctx=canvas.getContext('2d');
+  // Store opacity as intensity on black. The darkest cast shadow at
+  // a fork wins, so crossing limbs cannot double-darken the pavement.
+  const ctx=canvas.getContext('2d',{alpha:false});
   ctx.scale(scale,scale);ctx.translate(2,6.5);
-  const opacity=y=>.67*(1-THREE.MathUtils.smoothstep(y,.10,6.2));
+  const intensity=y=>{
+    const value=Math.round(174*(1-THREE.MathUtils.smoothstep(y,1.4,6.2)));
+    return 'rgb('+value+','+value+','+value+')';
+  };
   for(const {x,z,branches,foot} of trees){
     ctx.save();
     ctx.beginPath();ctx.rect(-2,-6.5,8,8);ctx.clip();
     // Project the same branches as the mesh. Keep the root shadow
     // sharp and broaden the penumbra as the wood rises off the walk.
-    const project=([a,y,b,r])=>[a-x+.30*y/.62,b-z-.72*y/.62,r];
+    const section=courtApronSection(x);
+    const project=([a,y,b,r])=>{
+      const rise=Math.max(0,y-(section?.low??.024));
+      return [a-x+sunX*rise,b-z+sunZ*rise,r];
+    };
+    ctx.globalCompositeOperation='lighten';
     for(const path of branches){
-      if(path[0][1]>=6)continue;
       // Fill one union per limb so bends do not darken from overlapping
       // strokes. Taper each segment to the actual radius at the next node.
       const first=project(path[0]),last=project(path.at(-1));
       const fade=ctx.createLinearGradient(first[0],first[1],last[0],last[1]);
-      fade.addColorStop(0,'rgba(0,0,0,'+opacity(path[0][1])+')');
-      fade.addColorStop(1,'rgba(0,0,0,'+opacity(path.at(-1)[1])+')');
-      ctx.filter=path[0][1]<1?'blur(1.4px)':'blur(2.9px)';
+      fade.addColorStop(0,intensity(path[0][1]));
+      fade.addColorStop(1,intensity(path.at(-1)[1]));
+      const height=path[0][1];
+      ctx.filter=height<.6?'blur(1px)':height<3?'blur(1.7px)':'blur(2.8px)';
       ctx.fillStyle=fade;
       ctx.beginPath();
       let [a,b,r]=first;
@@ -178,30 +189,38 @@ function treeShade(trees){
       ctx.fill();
     }
     ctx.filter='none';
-    ctx.globalCompositeOperation='destination-in';
-    const section=courtApronSection(x);
-    const end=section?section.rim-z+.42:-5.9;
+    ctx.globalCompositeOperation='source-over';
+    const end=section?section.rim-z+(section.top-section.low)*sunZ+.18:-5.9;
     for(const fade of [ctx.createLinearGradient(0,end,0,1.4),ctx.createLinearGradient(-1.95,0,5.95,0)]){
-      fade.addColorStop(0,'transparent');fade.addColorStop(.25,'black');
-      fade.addColorStop(.86,'black');fade.addColorStop(1,'transparent');
+      fade.addColorStop(0,'black');fade.addColorStop(.20,'transparent');
+      fade.addColorStop(.86,'transparent');fade.addColorStop(1,'black');
       ctx.fillStyle=fade;ctx.fillRect(-2,-6.5,8,8);
     }
-    ctx.globalCompositeOperation='source-over';
     // A narrow joint at the frame and a softer falloff on its shaded
     // edge. Keep the paving visible right up to the stone.
     ctx.save();ctx.rotate(.02);
     for(const [blur,width,alpha] of [[1.75,.046,.32],[.5,.017,.68]]){
-      ctx.filter='blur('+blur+'px)';ctx.strokeStyle='rgba(0,0,0,'+alpha+')';
+      ctx.filter='blur('+blur+'px)';ctx.strokeStyle='rgba(255,255,255,'+alpha+')';
       ctx.lineWidth=width;ctx.strokeRect(-.802,-.802,1.604,1.604);
     }
+    // Trace the recessed joints across the bevel on each side.
+    ctx.filter='blur(.55px)';ctx.strokeStyle='rgba(255,255,255,.55)';
+    ctx.lineWidth=.016;ctx.beginPath();
+    for(let i=0;i<4;i++){
+      for(const seam of [-.6,.6]){
+        ctx.moveTo(.661,seam);ctx.lineTo(.8,seam);
+      }
+      ctx.rotate(Math.PI/2);
+    }
+    ctx.stroke();
     // Cast a soft lip shadow just into the recessed iron surround.
     ctx.filter='blur(.65px)';ctx.lineWidth=.021;
-    ctx.strokeStyle='rgba(0,0,0,.52)';
+    ctx.strokeStyle='rgba(255,255,255,.52)';
     ctx.strokeRect(-.651,-.662,1.31,1.31);
     ctx.restore();
     const shade=ctx.createRadialGradient(0,0,.21,.024,-.05,.51);
-    shade.addColorStop(0,'rgba(0,0,0,.84)');
-    shade.addColorStop(.44,'rgba(0,0,0,.47)');
+    shade.addColorStop(0,'rgba(255,255,255,.84)');
+    shade.addColorStop(.44,'rgba(255,255,255,.47)');
     shade.addColorStop(1,'transparent');
     ctx.fillStyle=shade;ctx.fillRect(-.6,-.6,1.2,1.2);
     // Trace the uneven root flare at soil level, including the hollows
@@ -209,7 +228,7 @@ function treeShade(trees){
     ctx.beginPath();
     for(const [a,b] of foot)ctx.lineTo(a,b);
     ctx.closePath();
-    ctx.filter='blur(.8px)';ctx.fillStyle=ctx.strokeStyle='rgba(0,0,0,.94)';
+    ctx.filter='blur(.8px)';ctx.fillStyle=ctx.strokeStyle='rgba(255,255,255,.94)';
     ctx.lineWidth=.042;ctx.fill();ctx.stroke();
     ctx.restore();ctx.translate(8,0);
   }
@@ -230,22 +249,25 @@ export function addCourtWells(group,trees){
   trees.forEach(({x,z},i)=>{
     // Top of the Steuart curb apron, including the junction seam at the last tree.
     grates.setMatrixAt(i,pose.makeRotationY(-.02).setPosition(x,.019,z));
-    // Fold the shadow at the toe of the terrace. Keep texture space
-    // horizontal so the projected branches stay aligned across the fold.
+    // The atlas is projected onto a level walk. When the pavement
+    // rises, move each ray back towards the sun by the corresponding
+    // height. Intersect the sloping rim before sampling the texture.
     const section=courtApronSection(x);
     const profile=u=>{
       const walk=[[z+1.5,.041],[z-1.25,.041]];
       if(!section)return [...walk,[z-6.5,.03]];
       const {toe,rim,low,top,slope}=section;
       const dz=(8*u-2)*slope;
-      return [...walk,[toe+dz,low+.006],[rim+dz,top+.006]];
+      const rise=top-low;
+      const dx=-rise*sunX;
+      return [...walk,[toe+dz,low+.006],[rim+dz+dx*slope,top+.006,dx,rise*sunZ]];
     };
     const sides=[profile(0),profile(1)];
     for(let j=1;j<sides[0].length;j++){
       for(const [u,k] of [[0,j],[0,j-1],[1,j-1],[0,j],[1,j-1],[1,j]]){
-        const [depth,height]=sides[u][k];
-        vertices.push(x-2+u*8,height,depth);
-        uv.push((i+u)/trees.length,(z+1.5-depth)/8);
+        const [depth,height,dx=0,dz=0]=sides[u][k];
+        vertices.push(x-2+u*8+dx,height,depth);
+        uv.push((i+u)/trees.length,(z+1.5-depth-dz)/8);
       }
     }
   });
@@ -253,7 +275,7 @@ export function addCourtWells(group,trees){
   sheet.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
   sheet.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
   const shadows=new THREE.Mesh(sheet,new THREE.MeshBasicMaterial({
-    map:treeShade(trees),transparent:true,opacity:.74,depthWrite:false,toneMapped:false
+    color:0x000000,alphaMap:treeShade(trees),transparent:true,opacity:.74,depthWrite:false,toneMapped:false
   }));
   shadows.name='Bocce walk tree shade';
   group.add(grates,shadows);
