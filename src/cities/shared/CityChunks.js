@@ -48,9 +48,20 @@ export class CityChunks {
     await Promise.all([...this.chunks.values()].filter(c => !c.result).map(request));
   }
 
-  /** Fetch in parallel, then build in manifest order for shared batches and transparency. */
-  async preload(position) {
-    const wanted = [...this.chunks.values()].filter(c => !c.result && (!position || distance(c.bounds, position) <= c.loadWithin));
+  /** Prepare a camera destination, or all remaining chunks if omitted. */
+  preload(position) {
+    return this._prepare(c => !position || distance(c.bounds, position) <= c.loadWithin);
+  }
+
+  /** Build a particular set after prefetch, e.g. before baking a shared surface. */
+  preloadIds(ids) {
+    const selected = new Set(ids);
+    return this._prepare(c => selected.has(c.id));
+  }
+
+  // Fetch in parallel, then build in manifest order for shared batches and transparency.
+  async _prepare(select) {
+    const wanted = [...this.chunks.values()].filter(c => !c.result && select(c));
     const modules = await Promise.all(wanted.map(request));
     wanted.forEach((c, i) => this._install(c, modules[i]));
   }

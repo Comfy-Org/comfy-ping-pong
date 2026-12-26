@@ -116,3 +116,20 @@ test('render-time culling follows the main camera, retains shadow casters and de
   assert.equal(scene.onBeforeRender, before);
   assert.equal(calls, 4);
 });
+
+test('staged preloads build only the named chunks, in manifest order, before the rest', async () => {
+  const parent = new Group(), loaded = [], built = [];
+  const chunks = new CityChunks(parent, ['a', 'b', 'c'].map(id => ({
+    id, bounds, loadWithin: 5,
+    load: async () => { loaded.push(id); return id; },
+    build: name => { built.push(name); return { group: group(name) }; },
+  })));
+  await chunks.prefetch();
+  await chunks.preloadIds(['c', 'a']);
+  assert.deepEqual(built, ['a', 'c']);
+  assert.equal(chunks.get('b'), undefined);
+  await chunks.preloadIds(['a']);
+  await chunks.preload();
+  assert.deepEqual(built, ['a', 'c', 'b']);
+  assert.deepEqual(loaded, ['a', 'b', 'c']);
+});

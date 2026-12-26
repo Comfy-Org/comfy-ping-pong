@@ -27,7 +27,7 @@ import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { plazaChunks } from './plazaChunks.js';
+import { streetChunks } from './streetChunks.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
@@ -82,7 +82,6 @@ import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
 import { promenade, waterfrontFloor, waterfrontZone } from './Promenade.js';
 import { waterfront, watersideWaterfront } from './landmarks/WatersideWaterfront.js';
-import { buildWatersideRailings } from './props/WatersideRailings.js';
 import { buildWatersideLamps, greenLampSites } from './props/WatersideLamps.js';
 import { buildTrees } from './props/Trees.js';
 import { chart } from './chart.js';
@@ -175,7 +174,7 @@ export class Ground {
 
   async _build() {
     const shadows = new Shadows(), benches = [];
-    this.chunks = plazaChunks(this.group, shadows, benches);
+    this.chunks = streetChunks(this.group, shadows, benches, this.colliders);
     await Promise.all([this.chunks.prefetch(), breathe()]);
     this._lights();
     this._sky();
@@ -188,13 +187,13 @@ export class Ground {
     await breathe();
     this._buildings(shadows, mass);
     await breathe();
-    await this.chunks.preload();
+    await this.chunks.preloadIds(['arena', 'pavilion', 'hall']);
     this._landmarks(shadows, benches);
     await breathe();
     const lamps = buildWatersideLamps(shadows);
-    const rails = buildWatersideRailings(shadows);
-    this.group.add(lamps.group, rails.group);
-    this.colliders.push(...lamps.colliders, ...rails.colliders);
+    this.group.add(lamps.group);
+    this.colliders.push(...lamps.colliders);
+    await this.chunks.preload(); // finish the railings before baking contact shadows and indexing walls
     this._planting(shadows);
     this.group.add(shadows.mesh());
     await breathe();
