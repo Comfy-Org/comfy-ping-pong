@@ -1,5 +1,5 @@
 import {Vector4} from 'three';
-import {passengerEnd,passengerMetal} from './CruisePassengerWalk.js';
+import {passengerEnd,passengerMetal,serviceFace,serviceEnd,loadingGrade} from './CruisePassengerWalk.js';
 import {beam} from './WaterfrontFixtures.js';
 
 // Pier 27, using the same station frame as the plaza and passenger drive.
@@ -12,7 +12,7 @@ import {beam} from './WaterfrontFixtures.js';
 // terminal survey. Screen heights and equipment profiles are estimates.
 const serviceEave=13.10;
 function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
-  const left=9.32,right=19.1,cap=serviceEave+.35;
+  const left=serviceFace,right=19.1,cap=serviceEave+.35;
   for(const [a,b] of [[37,40],[54,96],[110,117.8]]){
     box(panels,left,right,a,b,11.89,cap);
     box(membrane,left,right,a,b,cap,cap+.08);
@@ -41,16 +41,20 @@ function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
   // The SFist aerial shows the narrow roof continuing at the same
   // level after the second well. Only the duct run on its east side
   // steps up. Keep the west eave above the end of the pickup canopy.
-  const step=117.8,tip=161.6,east=19.78;
+  const step=117.8,tip=serviceEnd+.1,east=19.78;
+  // Fold the pale return over a recessed dark joint at the end of
+  // the canopy. The end flashing continues around the yard corner.
+  box(shade,left-.39,left,step,tip,cap-.48,cap-.34);
+  box(shade,left-.39,east,tip,tip+.29,cap-.48,cap-.34);
+  box(panels,left-.38,left-.22,step,tip+.29,cap-.34,cap+.15);
+  box(panels,left-.22,east,tip+.16,tip+.29,cap-.34,cap+.15);
+  box(trim,left-.44,left+.25,step,tip+.32,cap+.15,cap+.23);
+  box(trim,left+.25,east,tip+.14,tip+.32,cap+.15,cap+.23);
   box(shade,left,east,step,tip,cap-.37,cap);
-  box(membrane,left,east,step,tip,cap,cap+.08);
-  for(const x of [left,east]){
-    box(dark,x-.075,x+.075,step,tip,cap-.42,cap-.21);
-    box(panels,x-.14,x+.14,step,tip,cap-.24,cap+.12);
-    box(trim,x-.20,x+.20,step,tip,cap+.12,cap+.21);
-  }
-  box(panels,left,east,tip-.14,tip+.14,cap-.24,cap+.12);
-  box(trim,left-.20,east+.20,tip-.20,tip+.20,cap+.12,cap+.21);
+  box(membrane,left-.24,east,step,tip+.21,cap,cap+.08);
+  box(dark,east-.075,east+.075,step,tip,cap-.42,cap-.21);
+  box(panels,east-.14,east+.14,step,tip,cap-.24,cap+.12);
+  box(trim,east-.20,east+.20,step,tip,cap+.12,cap+.21);
 
   // The raised strip turns west around the plant pad. A line of
   // separate hoods breaks the skyline in the view from the parking
@@ -72,6 +76,52 @@ function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
     box(dark,17.55,18.51,d-.38,d+.38,base+1.84,base+2.11);
     box(trim,17.37,18.69,d-.55,d+.55,base+2.11,base+2.26);
   }
+}
+
+// The aerial shows a low screened mechanical court continuing to the
+// northern step of OSM 262476981.
+// Keep the open yard between the screen and the boarding gallery.
+// Equipment masses and the height of the screen are estimates.
+function serviceCourt(box,base,{shade,metal,dark,trim,panels}){
+  const left=serviceFace,right=19.68,tip=186.94;
+  box(shade,left,right,serviceEnd,tip,base-.04,base+.09);
+  const pad=base+.09;
+  // Two banks on separate plinths. The shorter bank sits on the
+  // berth side with the broad duct turn visible from the water.
+  for(const [x,d,w,length,h] of [[10.15,163,3.85,8,2.78],[14.69,163,4.12,8,2.29],
+    [10.15,173.48,4.14,6.41,2.12],[15.08,172.4,3.65,5.81,2.58]]){
+    const top=pad+h;
+    box(dark,x-.06,x+w+.06,d,d+length,pad,pad+.27);
+    box(panels,x,x+w,d,d+length,pad+.27,top);
+    box(metal,x-.04,x+w+.04,d-.05,d+length+.05,top,top+.14);
+    for(const a of [x,x+w]){
+      box(shade,a-.04,a+.04,d+.26,d+length-.26,pad+.54,top-.19);
+      for(let j=1;j<4;j++){
+        const u=d+j*length/4;
+        box(metal,a-.07,a+.07,u-.045,u+.045,pad+.54,top-.19);
+      }
+    }
+    for(const t of [.26,.74]){
+      const u=d+length*t;
+      box(dark,x+.36,x+w-.36,u-length*.19,u+length*.19,top+.14,top+.21);
+    }
+  }
+  box(metal,15.66,18.11,178.2,183.12,pad+.34,pad+1.94);
+  box(panels,12.05,18.11,181.42,183.12,pad+.34,pad+1.94);
+  // Segment the two long screens on the same pitch. The opening
+  // beside the lower court is outside the passenger walk.
+  for(const [x,last] of [[left+.09,tip],[right-.09,tip-4.5]]){
+    box(dark,x-.08,x+.08,serviceEnd,last,pad,pad+.28);
+    box(metal,x-.09,x+.09,serviceEnd,last,pad+1.86,pad+1.96);
+    for(let h=.29;h<1.86;h+=.18)box(shade,x-.045,x+.045,serviceEnd,last,pad+h,pad+h+.13);
+    const bays=Math.ceil((last-serviceEnd)/3.3);
+    for(let i=0;i<=bays;i++){
+      const d=serviceEnd+(last-serviceEnd)*i/bays;
+      box(metal,x-.08,x+.08,d-.055,d+.055,pad,pad+1.92);
+    }
+  }
+  box(shade,left,right,tip-.15,tip,pad,pad+1.86);
+  box(trim,left,right,tip-.18,tip,pad+1.86,pad+1.96);
 }
 
 export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows){
@@ -413,75 +463,103 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
     }
   }
 
-  // Continue the aluminum courses around the end of the arcade. Keep
-  // the five existing door stations, but build real recesses and a
-  // recessed plinth in place of the continuous solid west wall.
   serviceRoof(box,{panels,membrane,trim,shade,metal,dark});
+  // Fit the deep openings to the existing five service stations. The
+  // pickup view shows a broad, cool band of ribbed aluminum above a
+  // darker loading level. Door widths and panel breaks are estimated.
   const courses=passengerMetal(solid,1.06,serviceEave);
-  courses.color.set('#b5cad8');
-  box(courses,10.05,19.68,passengerEnd,161.5,apron,serviceEave);
-  box(sidingMetal,6.9,10.05,117.45,117.62,apron,11.87);
-  box(courses,9.32,10.05,passengerEnd,117.8,11.87,serviceEave);
-  const west=local(9.32,161.5,9.32,117.62);
-  const lintel=5.42;
-  // Carry the end wall's punched lights into the loading elevation.
-  // Keep deep reveals in the upper courses behind the projecting cap.
-  const sill=8.68,head=9.55;
-  west.box(courses,0,west.length,lintel,sill,-.74,0);
-  west.box(courses,0,west.length,head,serviceEave,-.74,0);
-  let prior=0;
+  courses.color.set('#bfceda');
+  const reveal=passengerMetal(solid,1.06,5.5);
+  reveal.color.set('#758894');
+  // The deeper head cuts a band of shadow across the corrugations.
+  // Measure the shade in the same local metres as the jambs.
+  reveal.onBeforeCompile=shader=>{
+    shader.uniforms.loadingWall={value:new Vector4(...west.origin,west.tx,west.tz)};
+    shader.vertexShader='uniform vec4 loadingWall; varying vec2 bayUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        bayUV=vec2(dot(position.xz-loadingWall.xy,loadingWall.zw),position.y);
+      `);
+    shader.fragmentShader='varying vec2 bayUV;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float u=mod(bayUV.x,8.)-4.;
+        float side=smoothstep(1.45,2.28,abs(u));
+        float hood=smoothstep(4.02,4.24,bayUV.y);
+        float foot=1.-smoothstep(1.10,1.66,bayUV.y);
+        outgoingLight*=1.-.37*side-.42*hood-.24*foot;
+        #include <opaque_fragment>`);
+  };
+  const west=local(serviceFace,serviceEnd,serviceFace,117.62);
+  const lintel=5.42,depth=1.48,back=serviceFace+depth;
+  box(courses,back,19.68,passengerEnd,serviceEnd-.58,apron,serviceEave);
+  box(sidingMetal,6.9,back,117.45,117.62,apron,11.87);
+  box(courses,serviceFace,back,passengerEnd,117.8,11.87,serviceEave);
+  // Wrap punched glazing onto the north face, with shaded reveals
+  // and a sill returning all the way to the glass.
+  function lights(w,a,b,sill,head,thickness){
+    w.box(dark,a,b,sill,head,-thickness,-.39);
+    w.panel(glass,a+.06,b-.06,sill+.055,head-.055,-.36);
+    w.box(metal,(a+b)/2-.04,(a+b)/2+.04,sill,head,-.38,-.13);
+    w.box(trim,a-.05,b+.05,sill-.08,sill,-.42,.09);
+    w.box(shade,a,b,head-.08,head,-.38,.08);
+  }
+  const sill=8.53,head=9.57;
+  west.box(courses,.58,west.length,lintel,sill,-depth,0);
+  west.box(courses,.58,west.length,head,serviceEave,-depth,0);
+  let prior=.58;
   for(const center of [4,12,28,36]){
     const a=center-1.64,b=center+1.64;
-    west.box(courses,prior,a,sill,head,-.74,0);
-    west.box(shade,a,b,sill,head,-.74,-.28);
-    west.panel(glass,a+.06,b-.06,sill+.055,head-.055,-.26);
-    west.box(metal,center-.038,center+.038,sill,head,-.27,-.14);
-    west.box(trim,a-.05,b+.05,sill-.08,sill,-.31,.09);
+    west.box(courses,prior,a,sill,head,-depth,0);
+    lights(west,a,b,sill,head,depth);
     prior=b;
   }
-  west.box(courses,prior,west.length,sill,head,-.74,0);
-  for(let x=8;x<west.length;x+=8){
-    west.box(shade,x-.056,x+.056,1.46,serviceEave,0,.046);
-    west.box(metal,x-.028,x+.028,1.46,serviceEave,.046,.079);
-  }
-  for(const h of [5.58,8.44,11.41]){
+  west.box(courses,prior,west.length,sill,head,-depth,0);
+  // Project the upper skin over a continuous recessed door head.
+  west.box(dark,0,west.length,lintel-.23,lintel,-depth,.26);
+  west.box(metal,0,west.length,lintel,lintel+.51,-.11,.31);
+  west.box(trim,0,west.length,lintel+.45,lintel+.54,.29,.38);
+  for(const h of [8.32,11.41]){
     west.box(shade,0,west.length,h,h+.07,-.02,.04);
     west.box(metal,0,west.length,h+.07,h+.15,-.02,.09);
   }
+  for(let u=0;u<west.length;u+=8){
+    west.box(shade,u,u+.115,1.46,serviceEave,0,.046);
+    west.box(metal,u+.035,u+.09,1.46,serviceEave,.046,.079);
+  }
   function jamb(a,b){
-    west.box(shade,a,b,apron,1.43,-.74,-.075);
-    west.box(courses,a,b,1.43,lintel,-.74,0);
+    west.box(shade,a,b,apron,1.43,-depth,-.075);
+    west.box(courses,a,b,1.43,lintel-.23,-depth,0);
     west.box(metal,a,b,1.41,1.52,-.10,.06);
   }
-  let last=0;
+  let last=.58;
   for(let u=4;u<west.length;u+=8){
-    const l=u-1.90,r=u+1.90;
+    const l=u-2.34,r=u+2.34;
     jamb(last,l);
-    west.box(dark,l,r,apron,lintel,-.74,-.56);
-    west.panel(shutter,l+.10,r-.10,1.06,lintel-.13,-.50);
-    for(let h=1.43;h<lintel-.13;h+=.36)west.panel(shade,l+.10,r-.10,h,h+.022,-.48);
-    for(const x of [l,r])west.box(metal,x-.075,x+.075,apron,lintel,-.56,.06);
-    west.box(shade,l,r,lintel-.12,lintel,-.57,.10);
-    west.box(trim,l-.15,r+.15,lintel,lintel+.085,-.07,.36);
+    // A level concrete throat meets the apron. Keep the roll-up
+    // leaves in shadow behind the flashing and folded jamb returns.
+    west.box(shade,l,r,apron,loadingGrade,-depth,0);
+    west.box(dark,l,r,loadingGrade,lintel-.23,-depth,-1.24);
+    west.panel(reveal,l+.12,r-.12,loadingGrade+.09,lintel-.38,-1.21);
+    for(const x of [l,r]){
+      west.box(shade,x-.086,x+.086,loadingGrade,lintel-.23,-1.24,.04);
+      west.box(metal,x-.11,x+.11,loadingGrade,lintel-.23,-.19,.09);
+    }
+    west.box(shade,l,r,loadingGrade,loadingGrade+.10,-1.23,-1.13);
     last=r;
   }
   jamb(last,west.length);
-  const service=local(19.68,161.5,9.32,161.5);
+  const service=local(19.68,serviceEnd,serviceFace,serviceEnd);
+  service.box(shade,0,service.length,apron,1.43,-.58,0);
+  let bottom=1.43;
   for(const h of [4.4,8.5]){
-    service.box(shade,3.58,6.78,h-.10,h+.74,0,.08);
-    service.panel(glass,3.70,6.66,h,h+.64,.095);
-    for(const x of [3.66,5.18,6.70])service.box(metal,x-.04,x+.04,h,h+.68,.08,.14);
-    service.box(trim,3.52,6.84,h-.11,h-.03,.05,.20);
+    service.box(courses,0,service.length,bottom,h,-.58,0);
+    service.box(courses,0,3.58,h,h+.72,-.58,0);
+    service.box(courses,6.78,service.length,h,h+.72,-.58,0);
+    lights(service,3.58,6.78,h,h+.72,.58);
+    bottom=h+.72;
   }
-  // Detached plant on the lower quay.
-  {
-    const d=163,h=apron;
-    box(shade,9.7,18.82,d,d+8,h-.29,h+.31);
-    for(const x of [10.12,14.54]){
-      box(metal,x,x+3.71,d+.4,d+7.6,h+.31,h+1.34);
-      box(shade,x+.11,x+3.6,d+.63,d+7.37,h+1.34,h+1.42);
-    }
-  }
+  service.box(courses,0,service.length,bottom,serviceEave,-.58,0);
+  serviceCourt(box,apron,{shade,metal,dark,trim,panels});
   // The two recessed shutters sit under an independent low roof.
   // Recess and head heights estimated from the dockside view.
   const rear=local(38.4,197.06,19.68,197.06);

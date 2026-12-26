@@ -10,6 +10,8 @@ import {facadeLettering} from './FacadeLettering.js';
 
 const curb=-2.15,wallX=6.9;
 export const passengerEnd=117.55;
+// Common apron, door and footprint stations for the upper loading court.
+export const serviceFace=9.32,serviceEnd=161.5,loadingGrade=1.064;
 // Three cisterns are visible in the SF Public Works pickup photograph
 // (SFPUC Non-potable Project Profiles, p. 9). Leave the through route
 // at x=3.52 clear and keep the wall recess inside the building.
@@ -708,7 +710,26 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   grain.magFilter=THREE.LinearFilter;grain.anisotropy=4;grain.needsUpdate=true;
   slabs.map=grain;slabs.userData.groundTiling=true;
   const yard=slabs.clone();
-  yard.color.set('#a4a8a9');
+  yard.color.set('#bcbfc1');
+  // The sill recess and the end of the pickup roof shade the truck pad.
+  // Keep the local projection on the yard material off the public ramps.
+  yard.onBeforeCompile=shader=>{
+    shader.uniforms.yardFrame={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
+    shader.vertexShader='uniform vec4 yardFrame; varying vec2 yardUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 offsetXZ=position.xz-yardFrame.xy;
+        yardUV=vec2(dot(offsetXZ,yardFrame.zw),dot(offsetXZ,vec2(yardFrame.w,-yardFrame.z)));
+      `);
+    shader.fragmentShader='varying vec2 yardUV;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float side=smoothstep(6.,9.6,yardUV.x);
+        float canopy=(1.-smoothstep(117.5,120.8,yardUV.y))*smoothstep(-2.,1.,yardUV.x);
+        float wheel=abs(abs(mod(157.5-yardUV.y+4.,8.)-4.)-1.);
+        float tracks=(1.-smoothstep(.05,.56,wheel))*smoothstep(-2.,4.,yardUV.x);
+        outgoingLight*=1.-.42*side-.25*canopy-.10*tracks;
+        #include <opaque_fragment>`);
+  };
   canopyShade(slabs,frame,canopy);
   // Use the same concrete and projected shade on both sides of the
   // registration / pickup joint. Keep the original threshold grades.
@@ -724,6 +745,10 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const turn=new THREE.QuadraticBezierCurve(
     new THREE.Vector2(curb,156),new THREE.Vector2(-5.6,164.2),new THREE.Vector2(-9.5,167)
   ).getPoints(12).map(p=>p.toArray());
+  // Split one segment at the end wall, preserving the original curve.
+  const j=turn.findIndex(([,d])=>d>serviceEnd);
+  const [x0,d0]=turn[j-1],[x1,d1]=turn[j];
+  const padTurn=turn.toSpliced(j,0,[x0+(x1-x0)*(serviceEnd-d0)/(d1-d0),serviceEnd]);
   const bendEnd=pickupTurn(frame,deck,asphalt,parking,slabs,paint,trim,joint,concrete);
   // Split the drive at the start of the descent. The old level
   // pavement left a vertical face against the sloping service yard.
@@ -731,21 +756,41 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   serviceDivider(frame,solid,deck,yard,joint,driveEdgeX);
   const drive=[[-15.45,39],[-14.6,39],[curb,bendEnd],turn[0],[driveEdgeX(156),156],[-15.45,152]];
   floor(asphalt,drive,deck+.004);
-  const grade=d=>deck+.004-(deck-.05)*THREE.MathUtils.clamp((d-156)/11,0,1);
+  const grade=d=>THREE.MathUtils.lerp(loadingGrade,.054,THREE.MathUtils.clamp((d-156)/11,0,1));
   const atGrade=([x,d],h=0)=>frame.point(x,grade(d)+h,-d);
   const driveEdge=[[-17.3,168.1],[-17.3,167],[-17.3,162.4],[-13.8,159.6],drive[4],drive[5]];
   const fall=(x,z)=>grade((x-frame.origin[0])*frame.tz-(z-frame.origin[1])*frame.tx);
   const paving=ring=>frame.batch.floor(asphalt,ring.map(([x,d])=>point(x,d)),fall);
   paving([...turn,...driveEdge.slice(1,-1)]);
-  paving([...turn,[9.32,167],[9.32,156]]);
-  paving([driveEdge[1],driveEdge[0],[9.32,168.1],[9.32,167]]);
+  // Keep the last loading door level all the way to its jamb. The
+  // truck pad stays high beside the wall, while the outer edge fans
+  // down with the turn. Both meet the yard on the same line at 167.
+  const apronPoint=(x,d,y)=>frame.point(x,y,-d);
+  let lastRow;
+  for(const [x,d] of padTurn){
+    const high=loadingGrade+(grade(167)-loadingGrade)*Math.max(0,(d-serviceEnd)/(167-serviceEnd));
+    const row=[atGrade([x,d]),apronPoint(1.66,d,high),apronPoint(serviceFace,d,high)];
+    if(lastRow){
+      for(let j=0;j<2;j++){
+        const mat=d<=serviceEnd ? yard : asphalt;
+        frame.batch.quad(mat,lastRow[j],lastRow[j+1],row[j+1],row[j]);
+      }
+      if(d>serviceEnd){
+        frame.batch.quad(joint,lastRow[2],row[2],apronPoint(serviceFace,d,.045),
+          [lastRow[2][0],.045,lastRow[2][2]]);
+      }
+    }
+    lastRow=row;
+  }
+  paving([driveEdge[1],driveEdge[0],[serviceFace,168.1],[serviceFace,167]]);
   for(const [a,b] of [[drive[2],drive[3]],[drive[5],drive[0]],...driveEdge.slice(1).map((q,i)=>[driveEdge[i],q])]){
     frame.batch.quad(joint,atGrade(a),atGrade(b),frame.point(b[0],-2.24,-b[1]),frame.point(a[0],-2.24,-a[1]));
   }
   // Sweep the raised edges through the grade change. The apron
   // and lane meet underneath, so the curved curb needs no skirt.
   const yellow=solid('#e3b853');
-  for(const path of [turn,driveEdge]){
+  {
+    const path=driveEdge;
     let last;
     for(let i=0;i<path.length;i++){
       const [x,d]=path[i],a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)];
@@ -753,22 +798,20 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
       const row=[[-.09,0],[-.07,.11],[.07,.11],[.09,0]].map(([w,h])=>
         atGrade([x+w*dd/len,d-w*dx/len],h));
       if(last)for(let j=1;j<row.length;j++){
-        const mat=path===turn && j===2 ? yellow : trim;
-        frame.batch.quad(mat,last[j-1],row[j-1],row[j],last[j]);
+        frame.batch.quad(trim,last[j-1],row[j-1],row[j],last[j]);
       }
       last=row;
     }
   }
   // Tie the loading doors to scored concrete, flush with the end of the
   // canopy walk. The apron beyond the last post remains outside navigation.
-  const apronPoint=(x,d,y)=>frame.point(x,y,-d);
-  for(const [a,b,lo,hi] of [[end,120,base,deck+.004],[120,156,deck+.004,deck+.004]]){
-    frame.batch.quad(yard,apronPoint(curb,a,lo),apronPoint(9.32,a,lo),
-      apronPoint(9.32,b,hi),apronPoint(curb,b,hi));
+  for(const [a,b,lo,hi] of [[end,120,base,loadingGrade],[120,156,loadingGrade,loadingGrade]]){
+    frame.batch.quad(yard,apronPoint(curb,a,lo),apronPoint(serviceFace,a,lo),
+      apronPoint(serviceFace,b,hi),apronPoint(curb,b,hi));
   }
-  for(let d=120;d<156;d+=4)box(joint,curb,9.32,d,d+.025,deck+.004,deck+.008);
-  for(const x of [1.66,5.48])box(joint,x,x+.025,120,156,deck+.004,deck+.008);
-  box(joint,curb,9.32,end-.026,end,deck,base+.002);
+  for(let d=120;d<=156;d+=4)box(joint,curb,serviceFace,d,d+.025,loadingGrade,loadingGrade+.004);
+  for(const x of [1.66,5.48])box(joint,x,x+.025,120,serviceEnd,loadingGrade,loadingGrade+.004);
+  box(joint,curb,serviceFace,end-.026,end,deck,base+.002);
   // Keep the concrete pan continuous from the garden bend to the
   // loading wing. Drop only the curb at each crossing. The 45 cm flares
   // use the same end points and heights as the walkable ramp triangles.
@@ -808,10 +851,20 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     [-.118,.103],[-.14,.017],[-.49,.010],[-.55,.009],[-.55,.004]];
   const loading=[joint,trim,yellow,yellow,yellow,gutter,joint,joint];
   previous=[apronPoint(curb+.09,end,deck+.004),previous[0],...previous];
-  for(const [d,t] of [[120,1],[155.85,1],[156,.85]]){
-    const next=section.map(([x,h])=>apronPoint(curb+x,d,deck+.004+t*(h-.004)));
+  // Carry the bevel and drainage pan through the return. Sample the
+  // slope at each offset, then drop the curb flush at the yard mouth.
+  const sweep=(x,d,dx,dd,t)=>{
+    const length=Math.hypot(dx,dd);
+    const next=section.map(([offset,h])=>atGrade(
+      [x+offset*dd/length,d-offset*dx/length],t*(h-.004)));
     loading.forEach((mat,i)=>frame.batch.quad(mat,previous[i],next[i],next[i+1],previous[i+1]));
     previous=next;
+  };
+  sweep(curb,120,0,1,1);
+  sweep(curb,156,0,1,1);
+  for(let i=1;i<turn.length;i++){
+    const [x,d]=turn[i],a=turn[i-1],b=turn[i+1]??turn[i];
+    sweep(x,d,b[0]-a[0],b[1]-a[1],Math.min(1,(167-d)/1.35));
   }
   for(const [a,b] of [[bendEnd,ramp[0][1]],[ramp.at(-1)[1],northRamp[0][1]]])
     box(tactile,curb+.10,curb+.80,a+.3,b-.3,base,base+.009);
@@ -837,12 +890,12 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     const side=([x,d],s)=>atGrade([x+s*dd*w,d-s*dx*w],.013);
     frame.batch.quad(paint,side(a,1),side(b,1),side(b,-1),side(a,-1));
   };
-  const edge=turn.map(([x,d],i)=>[x-.24-1.16*Math.sin(Math.PI*i/(turn.length-1)),d]);
+  const edge=turn.map(([x,d],i)=>[x-.65-1.06*Math.sin(Math.PI*i/(turn.length-1)),d]);
   for(let i=1;i<turn.length;i++){
     stripe(edge[i-1],edge[i],.13);
     if(i>1 && i<turn.length-2){
       const [x,d]=turn[i];
-      stripe([x-.18,d],[edge[i][0]-.17,d+.38],.14);
+      stripe([x-.59,d],[edge[i][0]-.17,d+.38],.14);
     }
   }
   stripe([-10.645,155],[-10.645,156],.11);
