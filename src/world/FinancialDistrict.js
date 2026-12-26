@@ -72,7 +72,7 @@ function towerElevations(batch) {
     ctx.fillRect(x,y,w,h);
   };
   rect('#d0d0cc',0,0,384,1024);
-  rect('#78818a',384,0,640,1024);
+  rect('#292a2d',384,0,640,1024);
   for(let row=0;row<44;row++){
     const y=28+22*row;
     rect('#525969',0,y,384,2);
@@ -80,8 +80,19 @@ function towerElevations(batch) {
     // Let the sloping edges trim the outermost pane of each row.
     for(let j=0;j<26;j++)rect(panes[(j*3+row)%5],11+j*14,y+2,12,11);
   }
-  for(let row=0;row<25;row++){
-    for(let j=0;j<36;j++)rect(panes[(j+row*3+(j^row))%5],400+j*17,15+row*40,15,35);
+  // Six storeys to each large steel cross. Keep the dark bronze
+  // spandrels and reflected window banks in the same filtered tile.
+  const bronze=['#3a3637','#414147','#4c5058','#2b3038','#363c45'];
+  for(let row=0;row<24;row++){
+    const y=12+row*1000/24;
+    for(let j=0;j<36;j++){
+      const x=400+j*17;
+      rect(bronze[(Math.floor(j/3)*7+row+(j^row)%2)%5],x,y+3,16,31);
+      rect('#696361',x,y+3,1,31);
+      if((j*17+row*23)%37<2)rect('#9a8970',x,y+11,16,20);
+    }
+    rect('#201f24',399,y,612,5);
+    rect('#5f5955',399,y+34,612,1);
   }
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
@@ -222,16 +233,22 @@ function gatewayAtlas(batch){
   const glass=['#49596b','#314054','#8292a1','#5d6774','#aab4bd','#4c576c','#667b8b'];
   for(let row=0;row<4;row++){
     const y=row*128;
-    // Sunlit concrete returns and paired punched windows. A deep lintel
-    // shadow separates the glass from the pale edge of the floor above.
+    // Pale concrete spines read continuously between balcony stacks.
+    // Pair a broad room window with a smaller punched opening, using
+    // narrower lights on the long slab buildings.
     for(let i=0;i<2;i++){
-      const a=256*i,x=a+(i?54:18),width=i?148:220;
-      rect('#eeeae0',a,y,256,128);
-      rect('#b5b3ad',a,y,256,10);
-      rect('#404956',x,y+18,width,77);
-      for(let j=0;j<3;j++)rect(glass[(row*2+j+i)%7],x+4+j*width/3,y+29,width/3-7,62);
-      rect('#a4a3a0',x-3,y+95,width+6,6);
-      rect('#fffcf4',x-3,y+95,width+6,3);
+      const a=256*i;
+      rect(['#e6e3dd','#dddcd9','#e7e5e1','#dfddd5'][row],a,y,256,128);
+      rect('#b5b3ad',a,y,256,8);
+      rect('#fffaf1',a,y+123,256,5);
+      for(const [offset,width] of i ? [[36,48],[158,48]] : [[18,122],[168,62]]){
+        const x=a+offset;
+        rect('#4a4c56',x,y+23,width,67);
+        rect(glass[(row*2+i+offset)%7],x+4,y+33,width-8,53);
+        if(width>80)rect('#dedad2',x+width/2,y+23,5,67);
+        rect('#a4a3a0',x-3,y+90,width+6,5);
+        rect('#fffcf4',x-3,y+90,width+6,2);
+      }
     }
     // Recessed door banks under the balcony soffits.
     rect('#293442',512,y,256,128);
@@ -239,14 +256,17 @@ function gatewayAtlas(batch){
       const x=520+j*82;
       rect(glass[(row*3+j)%7],x,y+16,75,102);
       rect('rgba(20,30,48,.56)',x,y+16,75,32);
-      rect('rgba(20,30,48,.28)',x,y+48,75,68);
+      rect('rgba(20,30,48,.16)',x,y+48,75,68);
     }
     // Separate rail cutouts from the shadowed glazing. Alternate the
     // solid portions of the slab parapets across each adjoining pair.
     for(const x of [768,896]){
       for(let j=0;j<12;j++)rect('#636873',x+5+j*10,y+80,3,37);
       rect('#4e5360',x,y+78,128,5);
-      if(x===768)rect('#f5f2e9',x+(row%2)*64,y+82,64,33);
+      if(x===768){
+        rect('#efede6',x+(row%2)*53,y+80,75,36);
+        rect('#cccac4',x+1,y+9,10,104);
+      }
       rect('#99999b',x,y+111,128,6);
       rect(x===768?'#fffdf3':'#cfccc7',x,y+117,128,11);
     }
@@ -281,20 +301,37 @@ function gatewayTower(batch,ring,base,height,wall,inset,ivory,face,slab){
   batch.floor(frame,ring,roof);
   // Retain the mapped maximum heights. Step back the service floor so
   // that daylight shows through the open concrete frame on the points.
-  const cap=inset(ring,slab ? .67 : .45);
+  const cap=inset(ring,slab ? .75 : .45);
   shell(batch,cap,cap,roof,top-1.5,frame,shade);
   const core=inset(ring,slab ? .31 : .36);
   shell(batch,core,core,top-1.5,slab?top:top-.85,shade,ivory);
-  for(let i=0;i<outward.length;i++){
-    const w=wall(outward[i],outward[(i+1)%outward.length]),len=w.length;
-    // Use open perimeter frames on the point towers, a projecting
-    // cornice and a set-back plant room on the long slab.
-    if(slab){
-      w.box(frame,0,len,roof-.86,roof-.42,-.06,1.26);
-      w.box(ivory,0,len,roof-.42,roof+.09,-.08,1.56);
-    }else{
-      w.box(frame,0,len,roof-.18,roof+.2,-.35,.31);
-      w.box(frame,0,len,top-.55,top,-.4,.31);
+
+  // Mitre the folded roof bands around the chamfered corners. Each
+  // vertex moves along the bisector of the adjacent wall normals.
+  const sides=outward.map((a,i)=>wall(a,outward[(i+1)%outward.length]));
+  const corners=sides.map((w,i)=>{
+    const prev=sides[(i+sides.length-1)%sides.length];
+    const scale=1/(1+prev.tx*w.tx+prev.tz*w.tz);
+    return [-(prev.tz+w.tz)*scale,(prev.tx+w.tx)*scale];
+  });
+  const offset=d=>outward.map(([x,z],i)=>[x+d*corners[i][0],z+d*corners[i][1]]);
+  const ledge=(mat,lo,hi,back,front)=>{
+    const inner=offset(back),outer=offset(front);
+    shell(batch,inner,outer,lo,lo,mat);
+    shell(batch,outer,outer,lo,hi,mat);
+    shell(batch,outer,inner,hi,hi,mat);
+    shell(batch,inner,inner,hi,lo,mat);
+  };
+  if(slab){
+    ledge(frame,roof-.70,roof-.32,-.06,1.26);
+    ledge(ivory,roof-.32,roof+.09,-.08,1.56);
+  }else{
+    ledge(frame,roof-.18,roof+.2,-.35,.31);
+    ledge(frame,top-.55,top,-.4,.31);
+  }
+  for(const [i,w] of sides.entries()){
+    const len=w.length;
+    if(!slab){
       const bays=Math.ceil(len/6.5);
       for(let j=0;j<bays;j++){
         const x=j*len/bays;
@@ -309,30 +346,32 @@ function gatewayTower(batch,ring,base,height,wall,inset,ivory,face,slab){
     // Read the long slabs as three groups of projecting loggias with
     // broad concrete returns. The short chamfers close the point towers.
     const long=slab && len>40;
-    const bays=len<8?1:long?15:4;
-    const span=len/bays,edge=slab?1.42:.68,recess=-1.35;
-    const balcony=j=>long ? j%5!==2 : !slab && bays>1 && (j===0 || j===bays-1);
+    // In the One Maritime Plaza aerial, four narrow balconies make a
+    // stack, with a broader wall of paired lights separating the groups.
+    const bays=len<8 ? 1 : long ? 21 : slab ? 6 : 4;
+    const span=len/bays,edge=slab ? 1.42 : 1.06,recess=slab ? -.62 : -1.08;
+    const balcony=j=>long ? j%7>=1 && j%7<=4 : !slab && bays>1 && (j===0 || j===bays-1);
     for(let j=0;j<bays;){
       if(!balcony(j)){
-        face(w,j*span,(j+1)*span,base,roof,0,stories,slab?1:0,false,j%4);
+        face(w,j*span,(j+1)*span,base,roof,0,stories,slab?1:0,j%2===1,j%4);
         j++;
         continue;
       }
       const first=j;
       while(j<bays && balcony(j)){
         face(w,j*span,(j+1)*span,base,roof,recess,stories,2,false,(j+i)%4);
-        face(w,j*span,(j+1)*span,base,roof,edge,stories,slab?3:4,j%2===1);
+        face(w,j*span,(j+1)*span,base,roof,edge,stories,slab?3:4,false,i%4);
         j++;
       }
       // A continuous cantilever behind each run of balconies. Keep
       // intermediate fins recessed so the horizontal bands wrap past them.
       const a=first*span,b=j*span;
       for(let k=first;k<=j;k++){
-        const x=k*span,end=k===first || k===j,d=end?edge+.08:edge-.45;
+        const x=k*span,end=k===first || k===j,d=end ? edge-.22 : .08;
         const pier=end && slab?ivory:shade;
         batch.quad(pier,w.point(x,base,recess),w.point(x,base,d),
           w.point(x,roof,d),w.point(x,roof,recess));
-        w.panel(pier,x-.14,x+.14,base,roof,d);
+        if(end)w.panel(pier,x-.14,x+.14,base,roof,d);
       }
       for(let row=0;row<stories;row++){
         const y=base+pitch*row;
@@ -342,43 +381,57 @@ function gatewayTower(batch,ring,base,height,wall,inset,ivory,face,slab){
   }
 }
 
-// From the outer deck the upper truss stands clear of the glazed
-// floors. Estimate bay count and the screen height from the Pier 7 view.
+// The One Maritime Plaza aerial and the view inland along Pier 7 show
+// four tiers of exposed crosses, two across the end and four on the long
+// elevation. The service block and depths of the steel are estimates.
 function maritime(batch,ring,base,height,m,wall,inset,windows){
-  const top=base+height,cap=top-1.35,head=cap-8.5;
-  const upright=finish('#bbb9af'),web=finish('#646c73'),screen=finish('#383f46');
-  const core=inset(ring,.96);
-  windows(core,core,base,head);
-  const crown=inset(ring,.99);
+  const top=base+height,cap=top-3.6,head=cap-7.2,foot=base+4.2;
+  const upright=finish('#c4bcb0'),web=finish('#504c4b'),screen=finish('#242327');
+  const core=inset(ring,.94),crown=inset(ring,.965);
+  shell(batch,core,core,base,foot,screen);
+  windows(core,core,foot,head);
   shell(batch,core,crown,head-.3,head,web);
   shell(batch,crown,crown,head,cap,screen,m.roof);
-  const plant=inset(ring,.68);
-  shell(batch,plant,plant,cap,top,m.steel,m.roof);
+  // Shallow rectangular equipment room, with a clear strip of roof on
+  // every side. Keep the survey maximum on the recessed cap.
+  const plant=inset(ring,.65);
+  shell(batch,plant,plant,cap,top,m.quartz,m.roof);
   if(THREE.ShapeUtils.area(ring.map(([x,z])=>new THREE.Vector2(x,z)))>0)ring=ring.slice().reverse();
   for(let i=0;i<ring.length;i++){
     const w=wall(ring[i],ring[(i+1)%ring.length]);
-    const bays=Math.round(w.length/16),pitch=w.length/bays;
-    // Set the louvred roof band behind the outer frame.
-    for(let k=1;k<6;k++)w.panel(web,0,w.length,head+k*1.35,head+k*1.35+.19,-.11);
-    w.panel(upright,0,w.length,cap-.58,cap,.24);
+    const bays=Math.round(w.length/16),pitch=w.length/bays,back=bays===2 ? -2 : -1;
+    for(let k=1;k<6;k++)w.panel(web,0,w.length,head+k*1.16,head+k*1.16+.18,-.35);
+    w.panel(upright,0,w.length,cap-.48,cap,.24);
     for(let j=0;j<=bays;j++){
       const x=j*pitch;
-      w.panel(web,x-.47,x+.47,base,cap,.26);
-      w.panel(upright,x-.46,x+.04,base,cap,.28);
-      if(j<bays)w.panel(web,x+pitch*.5-.18,x+pitch*.5+.18,head,cap,.02);
+      w.panel(web,x-.57,x+.57,base,cap,.26);
+      w.panel(upright,x-.56,x-.16,base,cap,.28);
+      // Box the posts back into the curtain wall. The short face has
+      // twice the glass setback of the long one.
+      for(const u of [x-.57,x+.57])
+        batch.quad(web,w.point(u,base,back),w.point(u,base,.26),w.point(u,cap,.26),w.point(u,cap,back));
+      if(j<bays)w.panel(web,x+pitch*.5-.18,x+pitch*.5+.18,foot,cap,.02);
     }
-    for(let row=0;row<5;row++){
-      const h=(head-base)/5,y=base+row*h;
-      w.panel(web,0,w.length,y+h-1,y+h,.22);
-      w.panel(upright,0,w.length,y+h-.33,y+h,.24);
+    // Full-depth belt girders and recessed glazing. Give each diagonal
+    // a narrow lit flange over a much darker web, especially from the bay.
+    const tier=(head-foot)/4;
+    for(let row=0;row<=4;row++){
+      const y=foot+row*tier;
+      w.panel(web,0,w.length,y-.57,y+.57,.22);
+      w.panel(upright,0,w.length,y+.33,y+.57,.24);
+      batch.quad(web,w.point(0,y-.57,back),w.point(w.length,y-.57,back),
+        w.point(w.length,y-.57,.22),w.point(0,y-.57,.22));
+      if(row===4)break;
       for(let j=0;j<bays;j++){
-        const a=j*pitch+.45,b=(j+1)*pitch-.45;
+        const a=j*pitch+.3,b=(j+1)*pitch-.3;
         for(const [l,r] of [[a,b],[b,a]]){
-          const brace=(mat,lo,hi,d)=>batch.quad(mat,w.point(l,y+lo,d),w.point(r,y+h-2.75+lo,d),
-            w.point(r,y+h-2.75+hi,d),w.point(l,y+hi,d));
-          const depth=l<r?.05:-.06;
-          brace(web,0,1.75,depth);
-          brace(upright,.66,1.75,depth+.015);
+          const brace=(mat,lo,hi,d)=>batch.quad(mat,w.point(l,y+lo,d),w.point(r,y+tier-1.1+lo,d),
+            w.point(r,y+tier-1.1+hi,d),w.point(l,y+hi,d));
+          const depth=l<r ? .08 : -.09;
+          brace(web,-.35,1.45,depth);
+          brace(upright,.86,1.45,depth+.015);
+          batch.quad(web,w.point(l,y-.35,depth),w.point(r,y+tier-1.45,depth),
+            w.point(r,y+tier-1.45,depth-.55),w.point(l,y-.35,depth-.55));
         }
       }
     }
