@@ -378,10 +378,10 @@ export class Ground {
     rotundaApproach(plan, avenues, roadway, kerbs, mass, turf);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
     kindredStreet(avenues, kerbs, roadway, mass);
-    const west = westWalks(plan, avenues, mass);
+    const west = westWalks(plan, avenues, mass, shrubs, shadows);
     const edgePlates = northWalks(plan, avenues, mass, west.clay);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
-    edgePlates.push(...transit.plates);
+    edgePlates.push(...transit.plates, ...west.plates);
     edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows));
     edgePlates.push(...eastWalks(plan, avenues, mass, shrubs, shadows));
     youngWalks(plan, avenues, mass);
@@ -430,6 +430,7 @@ export class Ground {
     brambleton.plates.push(...edgePlates); // share the warning panel instances and contact shade
     this._lay(slabs, surface.avenuePaving(), 'Downtown sidewalk paving');
     const boulevard = boulevardWalk(saintPauls, shadows);
+    boulevard.drains.push(...west.drains);
     for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
     this.colliders.push(...boulevard.colliders);
     const fittings = buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby);
@@ -438,6 +439,7 @@ export class Ground {
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds');
     this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6);
     this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE);
+    this._lay(west.trim, surface.avenuePaving(), 'Freemason gutters and brick headers');
     this._lay(avenues.bars, surface.paint(), 'crossings');
     const signals = buildSignals(shadows);
     this.showSignals = signals.show;

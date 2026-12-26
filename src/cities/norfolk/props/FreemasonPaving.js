@@ -1,0 +1,93 @@
+import { AvenueSlabs } from './BrambletonWalk.js';
+import { edgeFrame } from '../landmarks/Frontage.js';
+
+// The channels and the border of each brick table are cut into the
+// setts, so they have to be painted after the carriageway. Use the same
+// stone atlas and recessed joints as the adjoining sidewalk flags.
+export function freemasonPaving() {
+  const trim = new AvenueSlabs([]), drains = [], plates = [];
+
+  // Four corners in plan, including the trapezoids around the turns.
+  // Inset each corner along both edges to leave a constant-width joint.
+  function flag([a, b, c, d], shade) {
+    const turn = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    const ring = turn < 0 ? [d, c, b, a] : [a, b, c, d];
+    const face = (cut, y, tone) => ring.map(([x, z], i) => {
+      let u = x, v = z;
+      for (const j of [1, 3]) {
+        const [p, q] = ring[(i + j) % 4];
+        const scale = cut / Math.hypot(p - x, q - z);
+        u += (p - x) * scale;
+        v += (q - z) * scale;
+      }
+      return [u, y, v, i === 0 || i === 3 ? 0.05 : 0.95, i < 2 ? 0.31 : 0.59, tone];
+    });
+    trim.bevel(face(0, -0.006, 0.19), face(0.014, 0, shade));
+  }
+
+  // A flush row of long keys across a change of paving.
+  function sill(a, b) {
+    const { point, length } = edgeFrame(a, b);
+    const n = Math.round(length / 0.86);
+    for (let i = 0; i < n; i++) {
+      const l = i * length / n, r = (i + 1) * length / n;
+      flag([point(l), point(r), point(r, 0.32), point(l, 0.32)], 0.66 + (i % 3) * 0.065);
+    }
+  }
+
+  // Follow the actual mitres, with one gutter stone per kerbstone.
+  // A catch basin replaces a full stone, clear of the lowered ends.
+  function gutter({ stations }) {
+    for (let i = 1; i < stations.length; i++) {
+      const a = stations[i - 1], b = stations[i];
+      const [x, z] = a(0), [u, v] = b(0);
+      const length = Math.hypot(u - x, v - z);
+      const count = Math.max(1, Math.round(length / 1.55));
+      const at = (j, offset) => {
+        const [x, z] = a(-offset), [u, v] = b(-offset);
+        return [x + (u - x) * j / count, z + (v - z) * j / count];
+      };
+      for (let j = 0; j < count; j++) {
+        // The outer end of Yarmouth continues past the retained blocks.
+        if (Math.hypot(...at(j + 0.5, 0)) > 618) continue;
+        if (count >= 8 && (j === 2 || (count >= 22 && j === count - 3))) {
+          drains.push([...at(j + 0.5, 0.36), Math.atan2(z - v, u - x)]);
+        } else {
+          flag([at(j, 0), at(j + 1, 0), at(j + 1, 0.42), at(j, 0.42)], 0.55 + 0.07 * Math.sin(j * 7 + x));
+        }
+      }
+    }
+  }
+
+  // The four arms meet just off square. Use both street axes for
+  // the quarter fans, with the outer keys tucked inside the white bars.
+  function corner(origin, along, across, run = 5.02, rise = 5.02, radius = 1.27) {
+    const f = edgeFrame(origin, along), y = edgeFrame(origin, across);
+    const key = (i, r) => {
+      const angle = i * Math.PI / 12;
+      const [x, z] = f.point(run - r * Math.cos(angle));
+      const [u, v] = y.point(rise - r * Math.sin(angle));
+      return [x + u - origin[0], z + v - origin[1]];
+    };
+    const arc = Array.from({ length: 7 }, (_, i) => key(i, radius));
+    for (let i = 0; i < 6; i++) {
+      flag([arc[i], arc[i + 1], key(i + 1, radius + 0.42), key(i, radius + 0.42)], i % 2 ? 0.71 : 0.62);
+    }
+    return arc;
+  }
+
+  // Rows of end-on brick behind the painted bars. Set the paired
+  // warning panels back from the gutter, beyond the ends of the table.
+  function crossing(point, distance, span, width, sides) {
+    for (const side of [-1, 1]) {
+      const station = distance + side * (width / 2 - 0.16);
+      trim.curbBorder({ width: 0, stations: [-1, 1].map(end =>
+        d => point(station - side * d, end * span / 2)) });
+    }
+    const [x, z] = point(0), [u, v] = point(1);
+    for (const side of sides) {
+      plates.push([...point(distance + 0.4, side * (span / 2 + 0.52)), Math.atan2(z - v, u - x)]);
+    }
+  }
+  return { trim, drains, plates, gutter, corner, crossing, sill };
+}
