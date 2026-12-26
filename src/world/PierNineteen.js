@@ -158,8 +158,16 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
     return street+(top-street)*(v-curb(u))/run;
   };
   const paving=promenadePaving(concrete,wall(xy(foot(north)),xy(foot(south))));
+  // Four 2.26 m pours span the gate. Keep the outer joints parallel
+  // to the jambs down to the start of the driveway splay.
+  const driveAxis=wall(xy([center,face]),xy([center+1,faceAt(center+1)]));
   const crossing=paving.walk.clone();
-  crossing.color.set('#e5e2de');
+  crossing.map=paving.walk.map.clone();
+  const {tx,tz,origin:[ox,oz]}=driveAxis;
+  const across=1/9.04,along=1/10;
+  crossing.map.matrix.set(tx*across,-tz*across,-(tx*ox+tz*oz)*across,
+    tz*along,tx*along,(tx*oz-tz*ox)*along,0,0,1);
+  crossing.color.set('#cdcac3');
   for(const side of [-1,1]){
     const a=center+side*10.55,b=center+side*halfWidth;
     fill(crossing,[[a,faceAt(a)],[b,faceAt(b)],[b,faceAt(b)+wingSetback+.48],
@@ -190,13 +198,19 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
       const material=drive && i<=3 ? crossing : section[i][2];
       (i<=3 ? ground : batch).quad(material,a.ring[i-1],a.ring[i],b.ring[i],b.ring[i-1]);
     }
-    if(drive)return;
+    if(drive){
+      // Close the lip down to the carriageway. Continue the gutter
+      // across the flare without carrying green paint into the gate.
+      const p=a.ring.at(-1),q=b.ring.at(-1);
+      batch.quad(m.reveal,p,q,[q[0],street,q[2]],[p[0],street,p[2]]);
+      return;
+    }
     const lane=[[a.u,curb(a.u)-a.width],[b.u,curb(b.u)-b.width],
       [b.u,curb(b.u)-1.93],[a.u,curb(a.u)-1.93]];
     const [p,q]=[a.ring.at(-1),b.ring.at(-1)];
     batch.quad(m.joint,p,q,[q[0],laneHeight,q[2]],[p[0],laneHeight,p[2]]);
     fill(green,lane,laneHeight);
-    strip(m.trim,lane[2],lane[3],.095,-.055);
+    strip(m.trim,lane[2],lane[3],.095,laneHeight+.004);
   }
   function raised(a,b){
     const stations=[a];
@@ -249,6 +263,34 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
   freightFrontageShade(batch,top,{center,halfWidth,gateDepth,wingSetback,faceAt});
 }
 
+// Follow both kerbs in pier metres. Rivera's view shows a paler
+// travel surface away from the gutters. Keep the original aggregate
+// and ease the wear to zero at the Pier 17 and 23 pavement joints.
+function frontageAsphalt(roads){
+  const mat=roads.clone();
+  const [ox,oz]=xy([center,0]),[x,z]=xy([center+1,0]);
+  mat.customProgramCacheKey=()=>'pier19-carriageway';
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.pierAxis={value:new THREE.Vector4(ox,oz,x-ox,z-oz)};
+    shader.vertexShader='uniform vec4 pierAxis; varying vec2 lanePos;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`#include <begin_vertex>
+        vec2 delta=position.xz-pierAxis.xy;
+        lanePos=vec2(dot(delta,pierAxis.zw),dot(delta,vec2(pierAxis.w,-pierAxis.z)));`);
+    shader.fragmentShader='varying vec2 lanePos;\n'+shader.fragmentShader.replace(
+      '#include <color_fragment>',`#include <color_fragment>
+        float u=lanePos.x;
+        float d=min(${curb(center)}-.016*u-lanePos.y,lanePos.y-(${west(center)}-.0275*u));
+        float fade=smoothstep(${north-center},-22.,u)*(1.-smoothstep(65.,${south-center},u));
+        float lane=smoothstep(3.,4.1,d);
+        float tracks=cos((d-3.1)*3.64);
+        float edge=1.-smoothstep(.0,1.1,d);
+        float apron=1.-smoothstep(2.2,4.8,abs(u));
+        diffuseColor.rgb*=1.+fade*(lane*(.30+.10*tracks)-.24*edge+.15*apron*exp(-.22*abs(d)));
+      `);
+  };
+  return mat;
+}
+
 export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project){
   buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center,face,faceAt,halfWidth,wingSetback,number:19,rollerDoor:true,gateDepth});
   const m={roof:solid('#9b9c97'),shed:solid('#b0afa4'),trim:solid('#d3d0c5'),
@@ -256,7 +298,7 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
   freightShed(batch,wall,m,solid,roads);
   const fill=(material,ring,y)=>ground.floor(material,ring.map(xy),y);
   fill(concrete,landSide,.055);
-  fill(roads,[[north,-44],[south,-44],[south,curb(south)],[north,curb(north)]],-.09);
+  fill(frontageAsphalt(roads),[[north,-44],[south,-44],[south,curb(south)],[north,curb(north)]],-.09);
   // The asphalt parking aisle between Piers 17 and 19 ends at the seawall.
   const lot=[[-669.25,8.22],[-717.4,10.22],[-723.05,12.58],[-723.19,21.15],
     [-729.98,33.43],[-721.67,43.17],[-720.78,36.36],[-719.25,29.77],[-716.58,23.50],[-669.55,22.82]];

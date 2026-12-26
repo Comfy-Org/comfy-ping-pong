@@ -38,11 +38,38 @@ function wallSurface(w,base,map){
   return mat;
 }
 
+// Pier 19, Port survey fig. 27. Match the pale band of replacement
+// concrete, inset sashes and taller shutter cuts visible through the
+// parking aisle. Reveal depths and sill heights are estimates.
 function freightSide(w,m,south,enlargedBays){
-  const surface=(base,map)=>wallSurface(w,base,map);
-  const cast=surface(m.cast,m.concreteMap),door=surface(m.door,m.doorMap),plate=surface(m.plate,m.plateMap);
-  // Both elevations use the same stations measured back from the bay end.
-  const patch=surface(m.patch,m.concreteMap);
+  const cast=wallSurface(w,m.cast,m.wallMap),patch=wallSurface(w,m.patch,m.wallMap);
+  const door=wallSurface(w,m.door,m.doorMap),plate=wallSurface(w,m.plate,m.plateMap);
+  const sill=5.22,top=6.37;
+  // Leave actual openings between the precast panels. Stop the window
+  // strip at both sides of each full-height loading bay.
+  function lights(a,b,centres){
+    let prev=a;
+    for(const [x,covered] of centres){
+      const l=x-.86,r=x+.86;
+      if(l<a+.045 || r>b-.045)continue;
+      w.box(cast,prev,l,sill,top,-.27,0);
+      prev=r;
+      if(covered){
+        w.box(plate,l,r,sill,top,-.24,-.058);
+        continue;
+      }
+      w.panel(m.jamb,l,r,sill,top,-.205);
+      w.panel(m.glass,l+.04,r-.04,sill+.045,top-.06,-.198);
+      w.box(m.steel,l,r,top-.08,top,-.21,-.016);
+      for(let k=1;k<4;k++){
+        const bar=l+k*(r-l)/4;
+        w.panel(m.steel,bar-.022,bar+.022,sill,top-.08,-.16);
+      }
+      w.panel(m.steel,l,r,5.76,5.81,-.157);
+    }
+    w.box(cast,prev,b,sill,top,-.27,0);
+  }
+
   const stations=[];
   for(let d=6.3;d<w.length-3.6;d+=doorPitch)stations.push(south?w.length-d:d);
   stations.sort((a,b)=>a-b);
@@ -52,30 +79,25 @@ function freightSide(w,m,south,enlargedBays){
     const half=enlarged?3.16:2.32,head=enlarged?6.45:4.78;
     const left=x-half,right=x+half;
     const next=i+1===stations.length?w.length:(x+stations[i+1])*.5;
-    w.box(cast,edge,left,.048,eave,-.27,0);
-    w.box(cast,right,next,.048,eave,-.27,0);
-    w.box(cast,left,right,head,eave,-.27,0);
-    w.panel(m.jamb,left,right,.06,head,-.215);
-    w.panel(door,left+.09,right-.09,.10,head-.09,-.20);
-    w.box(m.steel,left-.09,right+.09,head-.05,head+.10,-.23,.055);
-    if(south && i<4){
-      for(const [a,b] of [[edge,left-.14],[right+.14,next]])
-        w.panel(patch,a,b,.15,2.05,.012);
-    }
-    // Six separate steel sashes per bay. The taller doors interrupt this ribbon.
-    for(let j=0;j<6;j++){
-      const center=x+(j-2.5)*doorPitch/6,a=center-.84,b=center+.84;
-      if(a<.05 || b>w.length-.05 || (enlarged && a<right+.10 && b>left-.10))continue;
-      w.panel(m.jamb,a-.04,b+.04,5.22,6.37,.025);
-      const covered=south && i>=3 && i<=13 && (i!==13 || j<2);
-      w.panel(covered?plate:m.glass,a,b,5.27,6.32,.047);
-      if(!covered){
-        for(let k=1;k<4;k++){
-          const bar=a+k*(b-a)/4;w.panel(m.steel,bar-.018,bar+.018,5.27,6.32,.074);
-        }
-        w.panel(m.steel,a,b,5.77,5.81,.075);
+    const centres=Array.from({length:6},(_,j)=>[
+      x+(j-2.5)*doorPitch/6,south && i>=3 && (i<13 || (i===13 && j<2))
+    ]);
+    for(const [a,b] of [[edge,left],[right,next]]){
+      w.box(cast,a,b,.048,sill,-.27,0);
+      if(south && i<4)w.panel(patch,a,b,.055,2.05,.012);
+      if(enlarged){
+        lights(a,b,centres);
+        w.box(cast,a,b,top,head,-.27,0);
       }
     }
+    if(!enlarged){
+      w.box(cast,left,right,head,sill,-.27,0);
+      lights(edge,next,centres);
+    }
+    w.box(cast,edge,next,Math.max(head,top),eave,-.27,0);
+    w.panel(m.jamb,left,right,.048,head,-.268);
+    w.panel(door,left+.09,right-.09,.10,head-.09,-.25);
+    w.box(m.steel,left-.09,right+.09,head-.085,head+.10,-.27,.10);
     edge=next;
   });
   w.box(m.cap,0,w.length,eave-.20,eave+.04,-.12,.13);
@@ -608,9 +630,13 @@ export function buildPier19Shed(batch,wall,shed,solid,roads,join){
   m.roof.userData.groundTiling=true;
   // Continue the precast finish and water table through the splayed
   // parking-side wall, up to the back of the street pavilion.
+  // Keep the cast joints and eave shade at full storey height even
+  // around the oblique return. Door positions stay on 44 ft centres.
+  m.wallMap=shedFinishMap(eave,[[0,'#686665'],[.44,'#adaeab'],[1.7,'#eeeeea'],
+    [5.1,'#f9f8f3'],[6.95,'#e1e0db'],[7.34,'#878680'],[eave,'#626466']],6);
   const splay=wall(xy(join),xy(shed[1]));
-  splay.box(wallSurface(splay,m.cast,m.concreteMap),0,splay.length,.055,eave,-.21,0);
-  splay.box(wallSurface(splay,m.patch,m.concreteMap),0,splay.length,.055,1.14,0,.03);
+  splay.box(wallSurface(splay,m.cast,m.wallMap),0,splay.length,.055,eave,-.21,0);
+  splay.box(wallSurface(splay,m.patch,m.wallMap),0,splay.length,.055,2.05,0,.012);
   splay.box(m.cap,0,splay.length,eave-.20,eave+.04,-.12,.13);
   freightSide(wall(xy(shed[1]),xy(shed[2])),m,true,[4,6,10]);
   freightSide(wall(xy(shed[3]),xy(shed[4])),m,false,[]);
