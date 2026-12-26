@@ -197,14 +197,28 @@ function slidingLeaf(batch,w,a,b,map,half,solid,iron) {
       float rail=min(abs(v-.247),abs(v-.636));
       float stile=abs(fract(3.*u+.5)-.5);
       float sun=smoothstep(.016,.031,rail)*smoothstep(.046,.083,stile);
+      // Reconstruct the boarded fields in panel space. The end boards
+      // run diagonally on the top and bottom tiers and vertically across
+      // the waist. Filter their joints as the facade recedes.
+      float row=v<.247 ? v/.247 : (v<.636 ? (v-.247)/.389 : (v-.636)/.364);
+      float slope=(v<.247 || v>.636) ? step(.66667,u)-step(u,.33333) : 0.;
+      float plank=(3.*u+1.32*slope*row)*(abs(slope)>.5 ? 5. : 7.);
+      float joint=abs(fract(plank+.5)-.5);
+      float width=min(.5,.5*fwidth(plank));
+      float cut=1.-smoothstep(.012-width,.035+width,joint);
+      float board=.5+.5*sin(39.*floor(plank)+floor(3.*u)*7.+floor(2.*vMapUv.x));
+      float wear=mix(.73,1.12,board)*(1.-.69*cut);
       float grain=diffuseColor.r;
       float faded=smoothstep(.28,.49,abs(u-.5))+.35*(1.-smoothstep(.03,.26,v));
       // Cool silvered boards on the lower leaves, dark end grain
       // beneath the rails and a deeper band below the projecting head.
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.30,.59,.11))),.32);
-      diffuseColor.rgb*=.41+.51*sun;
+      diffuseColor.rgb*=mix(vec3(.43),vec3(1.16,.96,.81)*wear,sun);
+      // The south door in the July photograph is more silvered.
+      faded+=.18*step(.5,vMapUv.x)+.18*(1.-smoothstep(.0,.245,v));
       diffuseColor.rgb+=vec3(.25,.29,.32)*faded*smoothstep(.17,.43,grain);
-      diffuseColor.rgb*=.28+.72*smoothstep(.0,.105,min(v,1.-v));
+      diffuseColor.rgb*=.25+.75*smoothstep(.0,.105,min(v,1.-v));
+      diffuseColor.rgb*=.64+.36*smoothstep(.0,.09,1.-row);
     `);
   };
   // Split the backing and stiles at the rail stations so the mapping
@@ -304,9 +318,13 @@ function westWindow(w,frame,pane,a,b,lo,hi,count,depth){
 // transom sill, glazing setback and rise of the parapet are estimates.
 function officeWing(batch,w,solid,plaster,pane,frame,gable){
   const end=w.length,first=gable+1.19,split=first+5.73,last=end-.77;
+  // Rivera's frontal view puts the coloured surround near the middle
+  // of the solid end panel. Widths and setback are estimates in metres.
+  const door=(split+end)/2,half=1.14,doorL=door-half,doorR=door+half;
+  const surround=.32,doorHead=2.38;
   const wing=plaster.clone();
   wing.emissiveMap=null;
-  wing.color.set('#868386');wing.emissive.set('#494c54');
+  wing.color.set('#a5a19f');wing.emissive.set('#454851');
   // The render darkens below the cap and over the long window head.
   // Use one projected wash to carry the shading across the sloped wall.
   wing.map=surfaceMap(512,random=>{
@@ -324,66 +342,88 @@ function officeWing(batch,w,solid,plaster,pane,frame,gable){
       const cloud=22*wash(u*8,v*5)+26*wash(u*32,v*19)+15*wash(u*97,v*55);
       const streak=wash(u*56,v*3);
       const damp=(62+70*streak)*Math.exp(-Math.abs(below)*2.9)+46*Math.exp(-height*2);
-      return 229+cloud+24*(random()-.5)-damp-58*Math.exp(-Math.abs(height-5.10)*6);
+      const x=gable+u*(end-gable);
+      const side=Math.abs(x-door)-half-surround;
+      const cast=height<doorHead+surround ? 50*Math.exp(-Math.max(0,side)*12) : 0;
+      const underSill=x>first && x<split && height<.78 ? 65*Math.exp((height-.78)*6) : 0;
+      return 229+cloud+24*(random()-.5)-damp-cast-underSill-58*Math.exp(-Math.abs(height-5.10)*6);
     };
   });
   wing.map.repeat.set(1/(end-gable),1/7.88);
   wing.map.offset.x=-(w.origin[0]*w.tx+w.origin[1]*w.tz+gable)/(end-gable);
-  const metal=solid('#666361',.59),flashing=solid('#535350',.68);
+  const metal=solid('#797977',.59),flashing=solid('#464748',.68);
   const ribbed=solid('#b6babd',.48);
   const flutes=surfaceMap(128,random=>(x,y)=>229+10*Math.cos(2*Math.PI*x*8)+2*Math.sin(y*2*Math.PI)+4*(random()-.5));
   flutes.repeat.set(1/.65,1);ribbed.bumpMap=flutes;ribbed.bumpScale=.006;
   ribbed.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
   // Deeper upper rebates shade the tops of the translucent lights. The
   // pressed glass scatters reflected sky differently across its narrow panes.
-  const transomWidth=last-first;
+  const transomWidth=last-first,lights=18,top=4.82,sill=3.55;
   const glassTone=surfaceMap(512,random=>(u,v)=>{
-    const cell=u*16,variation=Math.sin(Math.floor(cell)*4.17);
+    const cell=u*lights,variation=Math.sin(Math.floor(cell)*4.17);
     const sheen=.5+.5*Math.cos(7.7*u+2.3*v+variation*.62);
     const flute=5*Math.cos(2*Math.PI*cell*9);
     // Canvas row zero is the head. Shade the upper reveal and the
     // near side of each narrow light in the south approach photograph.
     const shadow=76*(1-v)**9+26*v**10+27*Math.exp(-14*(cell%1));
-    return 185+43*sheen+13*variation+flute-shadow+13*(random()-.5);
+    const sky=30*THREE.MathUtils.smoothstep(u,.41,.59);
+    return 152+sky+45*sheen+14*variation+flute-shadow+13*(random()-.5);
   });
-  glassTone.repeat.set(1/transomWidth,1/(4.96-3.55));
-  glassTone.offset.set(-(w.origin[0]*w.tx+w.origin[1]*w.tz+first)/transomWidth,-3.55/(4.96-3.55));
+  glassTone.repeat.set(1/transomWidth,1/(top-sill));
+  glassTone.offset.set(-(w.origin[0]*w.tx+w.origin[1]*w.tz+first)/transomWidth,-sill/(top-sill));
   ribbed.map=glassTone;ribbed.emissiveMap=glassTone;
   ribbed.emissive.set('#abb9c2');ribbed.emissiveIntensity=.35;
   const depth=-.46;
   w.box(wing,gable,first,.05,4.96,depth,0);
   w.box(wing,last,end,.05,4.96,depth,0);
-  w.box(wing,first,last,3.31,3.55,depth,0);
+  w.box(wing,first,last,3.31,sill,depth,0);
   w.box(wing,first,split,.05,.78,depth,0);
-  // The lower lights are clear above a deep internal sill. Keep the dark
-  // backing within the existing shed; only the reveal is visible to walkers.
+  // Ultré's close view shows daylight on the deep sill and jambs
+  // through the three clear lower windows.
   w.box(frame,first,split,.78,3.31,-1.16,-1.12);
   w.panel(flashing,first+.16,split-.16,1.04,2.99,-1.10);
+  w.box(frame,first,split,2.69,3.26,-1.11,-1.07);
+  w.box(metal,first,split,.825,.93,-1.11,-.39);
+  w.box(frame,first,split,.93,1.11,-1.11,-.86);
   for(const at of [first,split])w.box(metal,at-.025,at+.025,.78,3.31,-1.16,-.26);
   w.box(metal,first,split,.78,.825,-1.14,-.24);
-  w.box(metal,first,split,.91,.97,-1.12,-.78);
   for(const jamb of [first+1.74,first+3.68])w.box(metal,jamb-.036,jamb+.036,.83,3.26,-1.12,-1.04);
   w.box(frame,first,split,3.26,3.31,-1.14,-.24);
   westWindow(w,metal,pane,first,split,.78,3.31,3,-.31);
   w.box(metal,first-.04,split+.05,.70,.83,depth,.09);
-  // The right bay has a solid spandrel and a broad inset service door.
-  const doorL=split+.72,doorR=last-.91;
-  w.box(wing,split,doorL,.05,3.31,depth,0);
-  w.box(wing,doorR,last,.05,3.31,depth,0);
-  w.box(wing,doorL,doorR,2.43,3.31,depth,0);
-  w.box(frame,doorL,doorR,.10,2.43,-1.13,-1.10);
-  for(const at of [doorL,doorR-.04])w.box(metal,at,at+.04,.10,2.43,-1.12,-.32);
-  w.box(metal,doorL,doorR,2.39,2.43,-1.12,-.32);
-  westWindow(w,frame,pane,doorL,doorR,.10,2.43,2,-.28);
-  w.box(metal,doorL,doorR,.10,.32,-.31,-.23);
-  westWindow(w,metal,ribbed,first,last,3.55,4.96,16,-.29);
+  // A solid wall surrounds the smaller paired doors. Set the doors
+  // back under a continuous painted head and turn both jambs inward.
+  const oxide=solid('#b95932',.78),shade=solid('#773924',.84);
+  w.box(wing,split,doorL,apronY,3.31,depth,0);
+  w.box(wing,doorR,last,apronY,3.31,depth,0);
+  w.box(wing,doorL,doorR,doorHead,3.31,depth,0);
+  for(const [a,b] of [[doorL-surround,doorL],[doorR,doorR+surround]]){
+    w.box(oxide,a,b,apronY,doorHead,-.05,.075);
+    const x=b===doorL?b:a-.045;
+    w.box(shade,x,x+.045,apronY,doorHead,-.57,.076);
+  }
+  w.box(oxide,doorL-surround,doorR+surround,doorHead,doorHead+surround,-.05,.075);
+  w.box(shade,doorL,doorR,doorHead-.05,doorHead,-.59,.075);
+  w.box(frame,doorL,doorR,apronY,doorHead,-1.12,-1.09);
+  w.box(flashing,doorL,doorR,2.23,doorHead-.05,-1.09,-.48);
+  westWindow(w,frame,pane,doorL+.045,doorR-.045,.10,2.23,2,-.51);
+  w.box(frame,doorL,doorR,.10,.32,-.55,-.47);
+  w.box(metal,door-.037,door+.037,.32,2.23,-.52,-.45);
+  for(const [a,b] of [[doorL+.045,door-.04],[door+.04,doorR-.045]]){
+    w.box(frame,a,b,1.01,1.10,-.56,-.44);
+    w.box(metal,a,b,1.08,1.10,-.44,-.42);
+  }
+  // Deep channels above and below the continuous row of pressed lights.
+  w.box(flashing,first,last,top,4.96,-.39,-.12);
+  westWindow(w,metal,ribbed,first,last,sill,top,lights,-.29);
+  w.box(metal,first,last,top-.03,top+.02,-.32,-.10);
   // The continuous fascia sits forward of the transoms. Return the
   // underside to the frame, including the two solid shoulders.
   w.box(wing,gable,end,4.96,5.40,depth,.073);
   w.box(flashing,gable,end,4.92,4.96,depth,.103);
   // Cap the recessed service threshold and fold the street finish
   // over the projecting cut end of the first dock wall.
-  w.box(metal,doorL,doorR,.045,.105,-1.12,.033);
+  w.box(metal,doorL,doorR,.045,.10,-1.12,0);
   w.box(wing,end-.55,end+.034,.05,4.96,-.43,.04);
   w.box(metal,first-.04,last+.045,3.45,3.54,-.17,.09);
   w.box(flashing,first-.04,last+.045,3.52,3.56,-.23,.095);
@@ -819,7 +859,7 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   // Prieur's closer view. Keep the first truss behind the street gable.
   const gable=29.74,peak=12.24,eave=6.65,mid=gable/2;
   const p=(s,y,d)=>w.point(s,y,d);
-  const plaster=solid('#e5e7eb'),edge=solid('#c7c6be'),white=solid('#f2f5f7'),frame=solid('#454742');
+  const plaster=solid('#e9e7df'),edge=solid('#c7c6be'),white=solid('#f2f5f7'),frame=solid('#454742');
   plaster.emissive.set('#acb1b4');plaster.emissiveIntensity=.24;
   // A single wash follows the west elevation across the jambs and above
   // the lintel. Keep the roof drip and the darker wall foot in metre space.
@@ -841,7 +881,7 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     const fall=(d,len)=>1-THREE.MathUtils.smoothstep(d,len-.07,len+.07);
     const cast=inset<-.2 && x<mid && h<header
       ? 57*fall(-inset-.2,.42)*fall(h,header+inset+.2) : 0;
-    const head=inset>.2 && h>5.27 && h<header-.37 ? 41*fall(header-.37-h,.43) : 0;
+    const head=inset>.2 && h>5.27 && h<header-.37 ? 65*fall(header-.37-h,.36) : 0;
     const shade=canopy+jamb+cast+head;
     const plasterTone=4*Math.sin(23*u+9*v)+2*Math.sin(87*u-5*v)
       +2*Math.cos(106*u+3*Math.sin(12*v))+1.5*Math.sin(243*u+5*v);
@@ -1113,11 +1153,13 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
         // The reflection probe is centred at station 30.
         float station=roomPos.x+30.;
         float h=vRoomWorld.y;
-        float head=station<29.74 ? (h>3. ? 5.22 : 2.51) : (station<36.66 ? 3.31 : 2.43);
+        float head=station<29.74 ? (h>3. ? 5.22 : 2.51) : (station<36.66 ? 3.31 : 2.23);
         float sky=smoothstep(.0,.56,head-h);
         float wing=smoothstep(29.,30.,station);
         outgoingLight*=mix(vec3(.65,.74,.78),vec3(.31,.47,.63),wing)*(.34+.66*sky);
         outgoingLight+=vec3(.008,.014,.025)*sky*wing;
+        // Let the deep sill and jambs read through the low wing glazing.
+        if(station>29.74) diffuseColor.a=mix(.94,.62,sky);
         #include <opaque_fragment>
       `);
   };
