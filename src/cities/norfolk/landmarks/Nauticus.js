@@ -1,6 +1,8 @@
 import { FRONTAGE as t } from '../materials.js';
 import { edge, edgeFrame } from './Frontage.js';
 import { curtainWall, museumEnvelope } from './MuseumEnvelope.js';
+import { entranceSteel, entryFan } from './MuseumEntrance.js';
+import { wisconsinDeck } from './WisconsinDeck.js';
 import { shipFittings } from './Wisconsin.js';
 
 // The waterfront survey owns all footprints. Work along the diagonal
@@ -41,11 +43,26 @@ function entrance(mass, plan) {
   // Keep the fan ribs on the two inclined glass faces. The lower and
   // upper courses meet on either side of the projecting transom.
   for (const [lo, hi, a, b, d, e] of [[5.1, 13, 14.5, 8.5, 5.35, 4.67], [13, 22.9, 8.5, 1.1, 4.67, 3.7]]) {
-    const station = (f, v) => {
+    const station = (f, v, offset = .105) => {
       const u = 22.5 + f * (a + (b - a) * v);
       const out = 3.55 + (d + (e - d) * v - 3.55) * (1 - Math.abs(f));
-      return bay(u - .063, u + .063, out + .105, out - .07);
+      return bay(u - .063, u + .063, out + offset, out - .07);
     };
+    // Individual panes follow the changing depth of the two folds.
+    // Keep their edges under the mullions at every transom.
+    const pane = (j, v) => {
+      const left = station(j / 6, v, .034), right = station((j + 1) / 6, v, .034);
+      return [left[1], right[0], right[3], left[2]];
+    };
+    for (let row = 0; row < 4; row++) {
+      const l = row / 4, r = (row + 1) / 4;
+      for (let j = -6; j < 6; j++) {
+        const tone = j < 0 ? [t.glass, t.lancet, t.paint[4], t.windows[1]]
+          : [t.windows[0], t.paint[4], t.windows[1], t.sky];
+        const k = Math.min(3, row + (lo === 13 ? 1 : 0) - (j % 4 === 0 && row ? 1 : 0));
+        mass.loft(pane(j, l), pane(j, r), lo + (hi - lo) * l, lo + (hi - lo) * r, tone[k]);
+      }
+    }
     for (let j = -6; j <= 6; j++) {
       mass.loft(station(j / 6, 0), station(j / 6, 1), lo, hi, j % 3 ? t.silver : t.awnings[1]);
     }
@@ -59,6 +76,8 @@ function entrance(mass, plan) {
     }
   }
   curtainWall(mass, front, 39, 52, 8, 14.5, { rows: 3 });
+  entranceSteel(mass, front);
+  entryFan(mass, point);
 }
 
 export function maritimeMuseum(mass, { plan, ring, rect, terminal, wing }) {
@@ -89,7 +108,7 @@ export function maritimeMuseum(mass, { plan, ring, rect, terminal, wing }) {
 
 // Chamfer the ends of each deckhouse in the ship's own longitudinal
 // frame. One shared massing batch carries hull, timber, steel and glass.
-export function battleship(mass, { hull, ring, rect }) {
+export function battleship(mass, { hull, ring, rect }, shore) {
   const block = (p, base, top, tone, roof, soffit = false) =>
     mass.block(p, { base, top, tone, roof, soffit, edges: false });
   const house = (a, b, w, cut) => ring([[a, cut - w], [a + cut, -w], [b - cut, -w],
@@ -124,24 +143,10 @@ export function battleship(mass, { hull, ring, rect }) {
   deck(152, 157, 2.6, 39, 43, t.slate);
   block(rect(153, 156, -8.5, 8.5), 42, 43.2, t.windows[2], t.paint[1], true);
   deck(154, 155, .5, 43.2, 52, t.recess);
-  mass.loft(rect(116, 126, -3.6, 3.6), rect(120, 122, -1.3, 1.3), 18.8, 34, t.windows[1]);
+  mass.loft(rect(119.5, 122.5, -1.1, 1.1), rect(120.4, 121.6, -.6, .6), 18.8, 34, t.windows[1]);
   deck(119, 123, 5.5, 34, 35.4, t.slate);
   deck(120, 122, 1, 35.4, 40, t.slate);
 
-  // A low aft turret and a raised pair forward, on circular bases.
-  for (const [u, y, dir] of [[58, 8.84, -1], [185, 11.75, 1], [210, 8.84, 1]]) {
-    const base = ring(Array.from({ length: 16 }, (_, i) => {
-      const a = i * Math.PI / 8;
-      return [u + 6 * Math.cos(a), 6 * Math.sin(a)];
-    }));
-    block(base, y, y + 1.6, t.windows[1]);
-    mass.loft(house(u - 8, u + 8, 6.4, 2.4), house(u - 6.3, u + 6.3, 5.5, 1.6),
-      y + 1.6, y + 6.1, t.paint[1], { cap: true, soffit: true });
-    for (const v of [-2.4, 0, 2.4]) {
-      const end = u + dir * 22;
-      const beam = rect(Math.min(u, end), Math.max(u, end), v - .43, v + .43);
-      mass.loft(beam, beam, y + 3.1, y + 3.96, t.windows[2], { cap: true, soffit: true });
-    }
-  }
-  shipFittings(mass, { hull, ring, rect, house });
+  wisconsinDeck(mass, { ring, rect, house });
+  shipFittings(mass, { hull, ring, rect, house, shore });
 }
