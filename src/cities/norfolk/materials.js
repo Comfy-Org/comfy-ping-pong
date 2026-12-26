@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { paintBays } from './props/LotPaving.js';
 // Shared vertex-alpha gradients on pavement below the structures.
 export { groundShade } from '../../world/Materials.js';
 import { standard, shared, phong, basic } from '../../world/Materials.js';
@@ -46,7 +47,8 @@ export const asphalt = () => ground('#4b4e53');
 /** The pale line of kerb down each side of a street. */
 export const kerb = () => ground('#bdb8ac');
 /** Car parks: asphalt that's had less traffic. */
-export const lot = () => ground('#73767a');
+const lotTone = '#73767a';
+export const lot = () => ground(lotTone);
 // Sawn joints between concrete sidewalk panels.
 let slabs;
 function scoredSlab() {
@@ -208,7 +210,8 @@ export function trafficFinishes(envMap) {
 /** White pedestrian silhouette in the hooded signal head. */
 export const walkLens = () => basic({ color: '#fffaf0' });
 /** The bars of a crossing. */
-export const paint = () => ground('#efeee8');
+const marking = '#efeee8';
+export const paint = () => ground(marking);
 export const lawn = () => ground('#93a777');
 export const park = () => ground('#85a06b');
 export const water = () => ground('#6c9cc0', { roughness: 0.35 });
@@ -1207,6 +1210,17 @@ export const FRONTAGE = {
 
 /** Centre lines and the left edge of each divided carriageway. */
 export const yellow = () => ground('#eab852');
+// Aggregate, tyre wear and access markings, under the shared stall paint.
+let bays;
+export function bayAsphalt() {
+  bays ??= canvasMap(1024, 864, (g, w, h) => {
+    paintBays(g, w, h, { asphalt: lotTone, white: marking, blue: '#356d98', seam: FRONTAGE.recess });
+    grain(g, w, h, 26);
+  });
+  return ground('#ffffff', { map: bays });
+}
+// Precast concrete with the socket and reflector colours baked into the casting.
+export const parkingConcrete = () => standard({ vertexColors: true, roughness: 0.93 }, 'instanced');
 /** Weathered paint in the surface lots. */
 export const parkingStripe = () => ground('#c4c2bc');
 
