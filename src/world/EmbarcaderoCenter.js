@@ -31,29 +31,42 @@ function facade(batch,finish){
     ctx.fillStyle=color;ctx.fillRect(x,image.height-y-h,w,h);
   };
   const panes=['#304458','#263749','#334e62','#31495c','#3f586b','#263d53','#192639'];
+  // Glass in the upper storeys picks up the sky. Group the darker
+  // reflections low on the wall and keep the returns in continuous shade.
+  const tint=(r,g,b,v)=>`rgb(${r+v},${g+v},${b+v})`;
   for(let i=0;i<16;i++){
     const x=i*32;
-    rect('#c5c5bf',x,0,32,2048);
+    const tone=(i*7%9)-4;
+    rect(tint(199,201,197,tone),x,0,32,2048);
     for(let j=4;j<45;j++){
-      const y=40*j,k=(i*17+j*11+(i^j)*5)%panes.length;
-      // Continuous pale flutes flank a narrow, deep steel reveal.
-      // Keep the verticals legible when the full tower fits on screen.
-      rect('#858d90',x+6,y+4,21,31);
-      rect('#101a24',x+7,y+5,20,30);
-      rect(panes[k],x+9,y+6,16,27);
-      if((13*i+7*j)%17<2)rect('#677985',x+9,y+22,16,11);
-      rect('#e6e3da',x,y,3,40);
-      rect('#919699',x+29,y,3,40);
-      rect('#acafab',x+3,y,26,1);
+      const y=40*j;
+      const sky=Math.min(26,Math.floor((j-4)*.9));
+      const light=sky+tone+((i*5+j*7+i*j)%13)-6;
+      const reflection=j<9+Math.floor(i/4)*3 ? -13 : 0;
+      rect(tint(182,188,188,tone),x+5,y,22,40);
+      rect('#a4acae',x+5,y,22,1);
+      // Baked side shadows keep the deep reveals legible on the
+      // oblique long elevations without subdividing every storey.
+      rect('#879299',x+5,y+5,22,30);
+      rect('#354757',x+25,y+5,2,30);
+      rect('#131f2a',x+7,y+5,18,30);
+      rect(tint(31,50,73,light+reflection),x+8,y+6,16,26);
+      rect(tint(25,43,56,light),x+8,y+29,16,3);
+      if((13*i+7*j)%17<3){
+        const drop=5+(i*j)%15;
+        rect(tint(88,105,115,light),x+8,y+32-drop,16,drop);
+      }
+      rect('#e0e0d8',x+2,y,3,40);
+      rect('#939fa5',x+27,y,3,40);
     }
-    // Continue the same bay coordinates through the blind fluted course,
-    // deep lower glazing and solid plinth. The top screen has its own UVs.
+    // Tall blind flutes share the pier centres of the office bays.
     for(const [y,h] of [[120,40],[1800,64]]){
-      rect('#777e80',x,y,32,h);
-      rect('#d2d1c8',x+2,y,20,h);
-      rect('#ebe8dc',x+2,y,4,h);
+      rect('#455560',x,y,32,h);
+      rect(tint(195,199,198,tone),x+3,y,23,h);
+      rect('#dedfd9',x+3,y,4,h);
+      rect('#9ba7ad',x+26,y,3,h);
+      rect('#575e62',x,y+h-2,32,2);
     }
-    rect('#e1ded3',x,1860,32,4);
     for(let j=0;j<3;j++){
       const y=j*40;
       rect('#292f32',x,y,32,40);
@@ -109,10 +122,26 @@ function facade(batch,finish){
   mat.emissive.set('#a1aab2');
   const uv=[];
   batch.surfaceUVs.set(mat,uv);
-  return (w,lo,hi,first,last,count,depth=0)=>{
-    const u=count/16,a=first/2048,b=last/2048;
-    w.panel(mat,0,w.length,lo,hi,depth);
-    uv.push(0,a,u,a,u,b,0,a,u,b,0,b);
+  // Fold the same UV strip around Four's six plaza-facing ends.
+  // Each reveal runs the full height of the glazing. The long sides
+  // and distant towers use a single quad per elevation or setback.
+  return (w,lo,hi,first,last,count,depth=0,recess=0)=>{
+    const a=first/2048,b=last/2048;
+    const span=(u,v,d,e)=>{
+      const left=u*w.length/count,right=v*w.length/count;
+      batch.quad(mat,w.point(left,lo,d),w.point(right,lo,e),
+        w.point(right,hi,e),w.point(left,hi,d));
+      uv.push(u/16,a,v/16,a,v/16,b,u/16,a,v/16,b,u/16,b);
+    };
+    if(!recess)return span(0,count,depth,depth);
+    const back=depth-recess;
+    span(0,5/32,depth,depth);
+    for(let i=0;i<count;i++){
+      span(i+5/32,i+7/32,depth,back);
+      span(i+7/32,i+25/32,back,back);
+      span(i+25/32,i+27/32,back,depth);
+      span(i+27/32,Math.min(i+1+5/32,count),depth,depth);
+    }
   };
 }
 
@@ -122,11 +151,14 @@ export function centerTowers(batch,wall,project,finish,roof){
   return (id,base,height)=>{
     const {origin:[e,n],start,levels,parts}=towers[id];
     const nearest=id===4;
-    const screen=nearest ? 4.65 : 2.8;
+    // The high screen spans about two window pitches in the oblique
+    // photograph. Only a low coping runs along the two lower shoulders.
+    const screen=nearest ? 7.6 : 2.8;
+    const coping=nearest ? .54 : 1.6;
     const pitch=(height-screen)/levels;
     const at=(u,v)=>project([e+.988*u-.155*v,n+.155*u+.988*v]);
     const floor=j=>base+j*pitch;
-    const roofAt=j=>floor(j)+(j===levels ? screen : 1.6);
+    const roofAt=j=>floor(j)+(j===levels ? screen : coping);
     // The April 2021 plaza view shows a continuous raised deck below
     // the stepped tower, with a deep recessed storey above the plinth.
     // Heights and projections are estimated against the office pitch.
@@ -141,24 +173,36 @@ export function centerTowers(batch,wall,project,finish,roof){
         w.panel(shadow,0,w.length,lo,cap);
         return;
       }
-      if(nearest && !below){
-        w.panel(shadow,0,w.length,lo,deck);
-        panel(w,deck,ceiling,1953,2008,bays);
-        panel(w,ceiling,head,120,top*40,bays);
-      }else panel(w,lo,head,(lo-base)*40/pitch,top*40,bays);
-      panel(w,head,cap,1801,1863,bays);
-      if(!nearest || below)return;
-
-      if(end){
-        // Narrow blades on the six water-facing sections.
-        for(let i=0;i<4;i++){
-          const x=i*w.length/4;
-          w.panel(concrete,x,x+.16,ceiling,cap,.17);
-          for(const s of [x,x+.16]){
-            batch.quad(shadow,w.point(s,ceiling,0),w.point(s,ceiling,.17),w.point(s,cap,.17),w.point(s,cap,0));
-          }
-        }
+      if(!nearest){
+        panel(w,lo,head,(lo-base)*40/pitch,top*40,bays);
+        panel(w,head,cap,1801,1863,bays);
+        return;
       }
+      if(!below){
+        // The long north plinth is exposed from the pier. Stop its
+        // glazing above grade, leaving a solid base under the terrain.
+        if(w.length>20){
+          w.panel(shadow,0,w.length,lo,0);
+          panel(w,0,deck,1873,1943,16*Math.round(w.length/22));
+        }else w.panel(shadow,0,w.length,lo,deck);
+        panel(w,deck,ceiling,1953,2008,bays);
+      }
+      if(end){
+        // Four bays per stepped face. The fins end at the mapped
+        // footprint, with estimated glass setbacks of 24 to 29 cm.
+        const depth=Math.min(.29,.18*w.length/bays);
+        panel(w,ceiling,floor(4),120,160,bays);
+        panel(w,floor(4),head,160,top*40,bays,0,depth);
+        for(const y of [floor(4),head]){
+          batch.quad(y===head ? soffit : shadow,w.point(0,y,0),w.point(w.length,y,0),
+            w.point(w.length,y,-depth),w.point(0,y,-depth));
+        }
+      }else {
+        const sill=below ? lo : ceiling;
+        panel(w,sill,head,(sill-base)*40/pitch,top*40,bays);
+      }
+      if(top===levels)panel(w,head,cap,1801,1863,bays);
+      else w.panel(concrete,0,w.length,head,cap);
     };
     if(nearest){
       const south=-22.8,east=33.6,north=parts.at(-1)[0],west=parts[0][1];

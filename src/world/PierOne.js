@@ -167,7 +167,7 @@ function washingtonRoad(batch,ground,wall,roads,concrete,m){
     batch.strip(m.trim,[xy([a,v-1.02]),xy([b,z-1.02])],.108,-.062);
   }
   // Keep the painted crossings on the road surface, clear of the tracks.
-  for(const [u,v,end] of [[-23.55,-9.13,-25.46],[12.89,-8.84,-29.29]]){
+  for(const [u,v,end] of [[-23.55,-9.13,-26.68],[12.89,-8.84,-27.29]]){
     const path=wall(xy([u,v]),xy([u+.27,end]));
     const n=Math.round(path.length/1.5);
     for(let i=0;i<n;i++){

@@ -328,13 +328,23 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     }
   }
 
-  // The adjoining road strip starts perpendicular to its centreline.
-  // Bridge the resulting triangular notch and taper the extra lane back
-  // to that strip, keeping the painted edge outside the rail bed.
-  const merge=end-24;
-  const endZ=railEdge(end), mergeZ=axis(merge)+5.36;
-  ground.floor(asphalt,[[end,axis(end)-1],[end,endZ],[merge,mergeZ],[merge,axis(merge)+4.9]],roadY);
-  batch.strip(white,[[end,endZ-.22],[merge,mergeZ-.22]],.12,-.057);
+  // Across from the Center the surveyed road and rails diverge. Carry
+  // asphalt under both Washington crossings to the edge of the track bed,
+  // following every bend instead of tapering back to a constant width.
+  const north=inland.at(-1)[0];
+  // Leave the PierOne crossing bars and their margins clear of paint.
+  const landings=[[-608.5,-612.8],[-643.8,-648.1]];
+  const stationsNorth=new Set([end,north,...landings.flat()]);
+  for(const [x] of [...road,...tracks[0]])if(x<end && x>north)stationsNorth.add(x);
+  const sections=[...stationsNorth].sort((a,b)=>b-a);
+  for(let i=1;i<sections.length;i++){
+    const a=sections[i-1],b=sections[i];
+    // Overlap the skew cut at the join, then stay inside the existing lane.
+    ground.floor(asphalt,ring(a,b,x=>axis(x)+(x===end ? -1 : 4.9),railEdge),roadY);
+    if(!landings.some(([l,r])=>a<=l && b>=r)){
+      line(a,b,railEdge,-.22,.12,-.057);
+    }
+  }
 
   // At Don Chee the track diverges just before the island tip. Bridge
   // the exposed subgrade on both sides of the triangular refuge.
