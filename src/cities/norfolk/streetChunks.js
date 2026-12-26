@@ -57,19 +57,19 @@ export function streetChunks(street, shadows, benches, mass) {
       },
     },
     arena && {
-      id: 'arena',
+      id: 'arena', cullRanges: true,
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: () => import('./landmarks/ScopeArena.js'),
       build: ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows),
     },
     {
-      id: 'pavilion',
+      id: 'pavilion', cullRanges: true,
       bounds: { minX: 15, maxX: 67, minZ: 130, maxZ: 158, minY: -2, maxY: 12 },
       load: () => import('./landmarks/PerryPavilion.js'),
       build: ({ buildPavilion }) => buildPavilion(shadows),
     },
     hall && {
-      id: 'hall',
+      id: 'hall', cullRanges: true,
       bounds: { minX: 47, maxX: 131, minZ: 30, maxZ: 95, minY: -2, maxY: 30 },
       load: () => import('./landmarks/ChryslerHall.js'),
       build: ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches),

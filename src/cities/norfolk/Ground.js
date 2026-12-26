@@ -578,22 +578,22 @@ export class Ground {
     if (!roofDecks.empty) {
       const decks = roofDecks.mesh(surface.roofDeck(), 'St Pauls and MacArthur roof decks');
       decks.position.y = STREET;
-      this.group.add(decks);
+      this.chunks.addStatic('roof-decks', decks, { cullRanges: true });
     }
     if (!streetBrick.empty) {
       const brick = streetBrick.mesh(surface.streetBrick(), 'Downtown street masonry');
       brick.position.y = STREET;
-      this.group.add(brick);
+      this.chunks.addStatic('downtown-masonry', brick, { cullRanges: true });
     }
     if (!limestone.empty) {
       const stone = limestone.mesh(surface.courtLimestone(), 'Monticello limestone');
       stone.position.y = STREET;
-      this.group.add(stone);
+      this.chunks.addStatic('monticello-limestone', stone, { cullRanges: true });
     }
     if (!washedBrick.empty) {
       const warehouse = washedBrick.mesh(surface.limewash(), 'Monticello warehouse masonry');
       warehouse.position.y = STREET;
-      this.group.add(warehouse);
+      this.chunks.addStatic('warehouse-masonry', warehouse, { cullRanges: true });
     }
     if (!towerPanes.empty) {
       const panes = new THREE.Mesh(towerPanes.geometry(), surface.towerGlass());
@@ -605,7 +605,8 @@ export class Ground {
     }
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
-    this.group.add(shops.group, brambleton.build(STREET));
+    this.chunks.addStatic('granby-fronts', shops.group, { cullRanges: true });
+    this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), { cullRanges: true });
     const wheels = parkInLots(mass, this._parkingBays, shadows, this.colliders);
     if (wheels.count) this.chunks.addStatic('parking-wheels', wheels, propLOD);
     this._massed = n;
@@ -629,7 +630,7 @@ export class Ground {
     this.colliders.push(...this.chunks.get('pavilion').colliders);
     if (PLAZA) {
       this.podium = buildPodium(PLAZA, plan.paths, this.hall?.box, shadows);
-      this.group.add(this.podium.group);
+      this.chunks.addStatic('plaza-podium', this.podium.group, { cullRanges: true });
       this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0);
     }
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);

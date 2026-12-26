@@ -1,7 +1,7 @@
 import { Box3, Frustum, Matrix4, Vector3 } from 'three';
 import { levelAt } from './DistanceLOD.js';
 import { staticInstances } from './StaticInstances.js';
-import { staticRange } from './StaticRange.js';
+import { installedRanges, staticRange } from './StaticRange.js';
 
 /**
  * One manifest per street, in world coordinates. The parent owns the meshes.
@@ -26,6 +26,8 @@ import { staticRange } from './StaticRange.js';
  * instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } enables that filter
  * and lossless index tiers per batch (see DistanceLOD.js for constraints).
  * A batch follows its nearest submitted instance to keep a single draw.
+ * cullRanges: true trims fixed Mesh and LineSegments batches in each tier.
+ * Child transforms, vertex positions and authored visibility must be static.
  */
 export class CityChunks {
   constructor(parent, manifest) {
@@ -34,7 +36,7 @@ export class CityChunks {
     for (const entry of manifest) this._register(entry);
   }
 
-  _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cameraOnly = false,
+  _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, cameraOnly = false,
     loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, hysteresis = 5 }) {
     const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
     const height = minY != null || maxY != null;
@@ -53,7 +55,8 @@ export class CityChunks {
     }
     const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
     this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin, midAt, farAt, hysteresis,
-      instanceLOD, instances: cullInstances || instanceLOD ? new Map() : null, inRange: false, visible: true, shown: proxy });
+      instanceLOD, instances: cullInstances || instanceLOD ? new Map() : null,
+      ranges: cullRanges ? new Map() : null, inRange: false, visible: true, shown: proxy });
     if (proxy) this.parent.add(proxy);
     return this.chunks.get(id);
   }
@@ -62,8 +65,8 @@ export class CityChunks {
    * Add an unparented static group built alongside the street (e.g. from
    * shared paving data). Install synchronously to keep the original draw
    * order and derive world bounds once, before any instances are culled.
-   * For one large, fixed mesh or LineSegments, cullRanges: true also
-   * trims offscreen runs from the draw without splitting the batch.
+   * Use cullRanges for a single static batch or a group of them. Each
+   * keeps its own draw window without splitting or reordering the meshes.
    */
   addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly, cullRanges } = {}) {
     if (group.parent) throw new Error(`City chunk already attached: ${id}`);
@@ -71,10 +74,10 @@ export class CityChunks {
     const range = cullRanges && staticRange(group, this.parent.matrixWorld);
     const { min, max } = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
     const bounds = { minX: min.x, maxX: max.x, minY: min.y, maxY: max.y, minZ: min.z, maxZ: max.z };
-    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cameraOnly, build: () => ({ group }) });
+    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, cameraOnly, build: () => ({ group }) });
     if (range) {
       group.geometry = range.geometry;
-      chunk.range = range.update;
+      chunk.ranges.set(group, range.update);
     }
     this._install(chunk);
   }
@@ -116,6 +119,8 @@ export class CityChunks {
       object.visible = false;
       this.parent.add(object);
       c.instances?.set(object, staticInstances(object, c.instanceLOD));
+      // addStatic already measured single batches to derive their chunk bounds.
+      if (c.ranges && !c.ranges.has(object)) c.ranges.set(object, installedRanges(object));
     }
     c.result = result;
     // Builders can close over large, temporary geometry batches.
@@ -123,7 +128,7 @@ export class CityChunks {
     show(c); // use the latest camera state, even if the request took several frames
   }
 
-  update(position, view, shadow) {
+  update(position, view, shadow, pass) {
     for (const c of this.chunks.values()) {
       const sun = c.cameraOnly ? null : shadow;
       const d = distance(c.bounds, position);
@@ -132,7 +137,7 @@ export class CityChunks {
       c.visible = c.inRange && (!view || !c.box || view.intersectsBox(c.box) || sun?.intersectsBox(c.box));
       c.level = levelAt(d, c.level, c);
       show(c);
-      if (c.shown) c.range?.(view, sun);
+      c.ranges?.get(c.shown)?.(view, sun, pass);
       c.instances?.get(c.shown)?.(view, sun, position);
       if (c.result || c.loading) continue;
       if (d > c.loadWithin + h) c.failed = false;
@@ -150,19 +155,25 @@ export class CityChunks {
    * Optional render-time update for a Three scene. Camera cuts and turns can
    * happen after the street ticks. Include offscreen casters for the sun.
    * Pass the sun's live shadow frustum, updated whenever the light moves.
+   * Static ranges with default render hooks drop shadow-only runs for this
+   * camera's draw. Other passes retain the combined camera and sun range.
    * Call the returned function when leaving the street.
    */
   watch(scene, camera, shadow) {
     const view = new Frustum(), matrix = new Matrix4(), position = new Vector3();
+    const pass = { camera, view };
     const before = scene.onBeforeRender;
     const render = (renderer, root, current, target) => {
       before.call(scene, renderer, root, current, target);
       if (current !== camera) return;
       view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      this.update(position.setFromMatrixPosition(camera.matrixWorld), view, shadow);
+      this.update(position.setFromMatrixPosition(camera.matrixWorld), view, shadow, pass);
     };
     scene.onBeforeRender = render;
-    return () => { if (scene.onBeforeRender === render) scene.onBeforeRender = before; };
+    return () => {
+      pass.camera = null;
+      if (scene.onBeforeRender === render) scene.onBeforeRender = before;
+    };
   }
 }
 

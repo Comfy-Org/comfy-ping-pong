@@ -389,3 +389,97 @@ test('custom instanced geometry keeps its original draw path', () => {
   assert.equal(mesh.geometry, source);
   assert.equal(mesh.geometry.drawRange.count, Infinity);
 });
+
+function wallRuns() {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0, 10, 0, 0, 11, 0, 0, 10, 1, 0,
+  ], 3));
+  return source.setIndex([...Array.from({ length: 512 * 3 }, (_, i) => i % 3), 3, 4, 5]);
+}
+
+test('nested static ranges cull independently, preserving order, shared buffers and hidden children', () => {
+  const parent = new Group(), chunks = new CityChunks(parent, []);
+  parent.position.x = 100;
+  const source = wallRuns();
+  const left = new Mesh(source), right = new Mesh(source), hidden = new Mesh(source);
+  right.position.x = 20;
+  right.castShadow = true;
+  hidden.visible = false;
+  const row = new Group().add(left, right, hidden);
+  row.scale.x = 2;
+  const district = new Group().add(row);
+  district.position.x = 5;
+  chunks.addStatic('district', district, { cullRanges: true });
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(125), slice(125));
+  assert.deepEqual(left.geometry.drawRange, { start: 512 * 3, count: 3 });
+  assert.equal(right.visible, false);
+  chunks.update(at(105), slice(105), slice(165));
+  assert.deepEqual(left.geometry.drawRange, { start: 0, count: 512 * 3 });
+  assert.equal(right.visible, true);
+  assert.deepEqual(right.geometry.drawRange, { start: 512 * 3, count: 3 });
+  assert.equal(left.geometry.index, source.index);
+  assert.equal(right.geometry.index, source.index);
+  chunks.update(at(135), slice(135));
+  assert.deepEqual(visible(row), []);
+  chunks.update(at(105));
+  assert.deepEqual(row.children, [left, right, hidden]);
+  assert.deepEqual(row.children.map(m => m.visible), [true, true, false]);
+  assert.equal(hidden.geometry, source);
+  assert.equal(source.drawRange.count, Infinity);
+  assert.deepEqual(right.geometry.drawRange, source.drawRange);
+});
+
+test('lazy chunks apply static ranges to the selected tier on camera cuts', async () => {
+  const near = new Mesh(wallRuns()), far = new Mesh(wallRuns());
+  const chunks = new CityChunks(new Group(), [{
+    id: 'district', bounds: { ...bounds, minX: 0, maxX: 11 }, farAt: 20, cullRanges: true,
+    load: async () => ({}), build: () => ({ group: new Group().add(near), far }),
+  }]);
+  await chunks.preload();
+  const view = new Box3(new Vector3(10, -1, -1), new Vector3(11, 1, 1));
+  chunks.update(at(0), view);
+  assert.equal(near.geometry.drawRange.count, 3);
+  assert.equal(far.geometry.drawRange.count, Infinity);
+  chunks.update(at(80), view);
+  assert.equal(far.visible, true);
+  assert.equal(far.geometry.drawRange.count, 3);
+  chunks.update(at(0), view.translate(new Vector3(-10, 0, 0)));
+  assert.equal(near.geometry.drawRange.count, 512 * 3);
+  assert.equal(far.visible, false);
+});
+
+test('watched draws omit shadow-only runs and restore the union for other passes', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const chunks = new CityChunks(scene, []);
+  const wall = new Mesh(wallRuns()), custom = new Mesh(wallRuns());
+  const hook = custom.onBeforeRender = () => {};
+  wall.castShadow = custom.castShadow = true;
+  chunks.addStatic('walls', new Group().add(wall, custom), { cullRanges: true });
+  const shadow = new Box3(new Vector3(10, -1, -1), new Vector3(11, 1, 1));
+  const stop = chunks.watch(scene, camera, shadow);
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender(null, scene, camera);
+  const full = { start: 0, count: 512 * 3 + 3 };
+  assert.deepEqual(wall.geometry.drawRange, full);
+  assert.equal(custom.onBeforeRender, hook);
+  assert.deepEqual(custom.geometry.drawRange, full);
+  wall.onBeforeRender(null, scene, new PerspectiveCamera());
+  assert.deepEqual(wall.geometry.drawRange, full);
+  wall.onBeforeRender(null, scene, camera);
+  assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 512 * 3 });
+  wall.onAfterRender(null, scene, camera);
+  assert.deepEqual(wall.geometry.drawRange, full);
+  camera.position.z = -5;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender(null, scene, camera);
+  assert.equal(wall.visible, true);
+  wall.onBeforeRender(null, scene, camera);
+  assert.equal(wall.geometry.drawRange.count, 0);
+  wall.onAfterRender(null, scene, camera);
+  assert.deepEqual(wall.geometry.drawRange, { start: 512 * 3, count: 3 });
+  stop();
+  wall.onBeforeRender(null, scene, camera);
+  assert.equal(wall.geometry.drawRange.count, 3);
+});
