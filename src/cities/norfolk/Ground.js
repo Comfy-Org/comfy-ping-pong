@@ -49,8 +49,9 @@ import { westEdge } from './landmarks/WestEdge.js';
 import { northEdge } from './landmarks/NorthEdge.js';
 import { southEdge } from './landmarks/SouthEdge.js';
 import { eastEdge, marinerReturn } from './landmarks/EastEdge.js';
-import { macArthurMemorial } from './landmarks/MacArthurMemorial.js';
+import { macArthurMemorial, memorialWalls } from './landmarks/MacArthurMemorial.js';
 import { westWalks } from './props/WestWalks.js';
+import { memorialCourt } from './props/MemorialCourt.js';
 import { northWalks } from './props/NorthWalks.js';
 import { youngWalks } from './props/YoungWalks.js';
 import { eastWalks } from './props/EastWalks.js';
@@ -378,6 +379,7 @@ export class Ground {
     kindredStreet(avenues, kerbs, roadway, mass);
     const west = westWalks(plan, avenues, mass);
     const edgePlates = northWalks(plan, avenues, mass, west.clay);
+    memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
     edgePlates.push(...southWalks(plan, avenues, mass));
     edgePlates.push(...eastWalks(plan, avenues, mass));
     youngWalks(plan, avenues, mass);
@@ -657,6 +659,10 @@ export class Ground {
       if (b.id === academyId || b.kind === 'roof' || !inSquare(b.box)) continue;
       if (b.id === epworthId && b.ring.length === 9) {
         this.colliders.push(...epworthWalls(b.ring));
+        continue;
+      }
+      if (b.id === 407402659) {
+        this.colliders.push(...memorialWalls(b.ring));
         continue;
       }
       if (isKindred(b.id)) {
