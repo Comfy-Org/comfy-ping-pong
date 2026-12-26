@@ -551,7 +551,7 @@ export class Ground {
         addExchangeBlock(mass, b, towerPanes, streetBrick, granby.formwork, roofDecks) ||
         addGranbyApproach(granby, b, towerPanes, roofDecks) ||
         granbyCorners(granby, b, towerPanes, roofDecks) || southRow(granby, b, towerPanes, roofDecks) ||
-        addGranbyRow(granby, b, towerPanes, roofDecks) || addAutoRow(granby, b, towerPanes, roofDecks) ||
+        addGranbyRow(granby, b, towerPanes, roofDecks, limestone) || addAutoRow(granby, b, towerPanes, roofDecks) ||
         addEastBrambleton(mass, b, streetBrick, eastSurfaces) || addBoulevard(mass, b, streetBrick);
       if (b.id === MEWS.building) {
         shadows.pad(-283, STREET, (MEWS.north + MEWS.south) / 2, 14, MEWS.south - MEWS.north, 0, 2.1);
