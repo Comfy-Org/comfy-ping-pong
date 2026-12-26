@@ -26,3 +26,11 @@ export function vehicleShadowTexture(width, length, wheelOffset, axleStations) {
   t.colorSpace = THREE.NoColorSpace;
   return t;
 }
+
+/** The ground blob under a car, slightly larger than its footprint. */
+export function vehicleShadowGeometry(k) {
+  const g = new THREE.PlaneGeometry(k.W + 0.7, k.L + 0.9);
+  g.rotateX(-Math.PI / 2);
+  g.translate(0, 0.012, 0);
+  return g;
+}
