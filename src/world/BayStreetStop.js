@@ -68,7 +68,7 @@ export function allowBayStop(point,extend,colliders){
 
 // The March 2026 Bay Street photograph fixes the silhouette of the two-seat unit.
 // Slat pitch, folded edges and base plates are estimated in metres.
-function shelterSeats(batch,w,metal,seat){
+function shelterSeats(batch,w,metal,seat,floor){
   const point=(u,h,d)=>w.point(u,floor+h,d);
   w.box(metal,.39,1.50,floor+.30,floor+.36,-.24,-.14);
   const rail=[[.90,-.402],[.51,-.314],[.463,-.287],[.439,-.23],[.454,.082],[.44,.11],[.408,.112]];
@@ -99,7 +99,9 @@ function shelterSeats(batch,w,metal,seat){
   for(let i=1;i<arm.length;i++)beam(batch,metal,point(.945,...arm[i-1]),point(.945,...arm[i]),.04);
 }
 
-function islandShelter(batch,w,parent,{metal,roof,seat,glass,frame,display}){
+// Shared vaulted streetcar stop. The caller supplies the platform datum
+// and any site-specific treatment of the glazing and fascia.
+export function islandShelter(batch,w,{metal,roof,seat,glass,frame,display},floor){
   const point=(u,y,d)=>w.point(u,floor+y,d);
   const top=u=>3.18-.071*u*u;
   const ribs=[-3.08,-1.93,-.97,0,.97,1.93,3.08];
@@ -131,13 +133,10 @@ function islandShelter(batch,w,parent,{metal,roof,seat,glass,frame,display}){
     for(const h of [2.12,2.32])beam(batch,metal,point(u,h,-.8),point(u,h,.8),.051);
     // One end carries a full-height display. On the other end the
     // narrow upright leaves the roadway visible through the glazing.
+    if(!display)continue;
     if(u<0){
       w.box(metal,u-.045,u+.045,floor+.10,floor+2.115,-.735,.735);
       w.box(frame,u-.049,u+.049,floor+.24,floor+2.04,-.69,.69);
-      const poster=new THREE.Mesh(new THREE.PlaneGeometry(1.32,1.74),display);
-      poster.position.fromArray(point(u+.052,1.14,0));
-      poster.rotation.y=Math.atan2(w.tx,w.tz);
-      parent.add(poster);
     }else{
       w.box(metal,u-.07,u+.07,floor+.02,floor+1.48,.13,.44);
     }
@@ -151,8 +150,7 @@ function islandShelter(batch,w,parent,{metal,roof,seat,glass,frame,display}){
     beam(batch,frame,point(side*1.06,2.36,-.765),point(side*1.91,top(1.91)-.12,-.765),.032);
     beam(batch,metal,point(side*1.06,2.36,-.765),point(side*1.06,top(1.06)-.11,-.765),.038);
   }
-  facadeLettering(parent,w,'BAY & THE EMBARCADERO',0,floor+2.245,-.685,1.87,.124,'#d3cbb5','Georgia',{weight:500});
-  shelterSeats(batch,w,metal,seat);
+  shelterSeats(batch,w,metal,seat,floor);
 }
 
 // Bake the two fixed shelters into one small ground mask. The same triangles
@@ -259,7 +257,12 @@ export function buildBayStop(batch,ground,wall,point,coordinates,parent,solid,ma
     }
     batch.floor(yellow,band(t,t.pad-2.58,t.pad,1.075,1.185).map(p=>point(...p)),raised+.004);
     const frame=wall(point(t.centre,depthAt(t,t.centre)+.14*t.sign),point(t.centre+t.sign,depthAt(t,t.centre+t.sign)+.14*t.sign));
-    islandShelter(batch,frame,parent,{metal,roof,seat,glass,frame:shelterFrame,display});
+    islandShelter(batch,frame,{metal,roof,seat,glass,frame:shelterFrame,display},floor);
+    const poster=new THREE.Mesh(new THREE.PlaneGeometry(1.32,1.74),display);
+    poster.position.fromArray(frame.point(-1.93+.052,floor+1.14,0));
+    poster.rotation.y=Math.atan2(frame.tx,frame.tz);
+    parent.add(poster);
+    facadeLettering(parent,frame,'BAY & THE EMBARCADERO',0,floor+2.245,-.685,1.87,.124,'#d3cbb5','Georgia',{weight:500});
     for(const [x,text] of [[-1.32,'STAY BEHIND YELLOW LINE'],[1.02,'USE X-WALK TO CROSS STREET']]){
       const stopMark=facadeLettering(parent,frame,text,x,floor+.009,t.edge-.31,x<0?1.16:1.42,.13,'#37362c','Arial');
       stopMark.rotateX(-Math.PI/2);stopMark.rotateZ(Math.PI);

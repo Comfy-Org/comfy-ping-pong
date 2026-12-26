@@ -240,12 +240,11 @@ function courtWing(w,m,top){
     const wide=hi-lo>2;
     const mid=(a+b)/2;
     w.box(m.frame,a,b,lo,hi,-.23,-.16);
-    w.panel(m.lights[index%3],a+.065,b-.065,lo+.07,hi-.07,-.145);
+    m.room(w,a+.065,b-.065,lo+.07,hi-.07,-.145,index);
     if(wide){
       for(const u of [mid-(b-a)*.24,mid+(b-a)*.24])
         w.panel(m.frame,u-.033,u+.033,lo,hi,-.122);
       w.panel(m.frame,a,b,hi-.53,hi-.47,-.12);
-      if(index%3!==1)w.panel(m.curtain,a+.08,a+.43,lo+.08,hi-.54,-.134);
     }
     w.box(m.sash,a-.04,b+.04,lo-.075,lo,-.21,.045);
   };
@@ -299,11 +298,11 @@ function courtWing(w,m,top){
   if(tracks){
     // The two-storey oriel shades the square opening below it.
     const a=.48,b=3.90;
-    w.box(m.frame,a,b,7.27,top-.63,.015,.87);
+    w.box(m.frame,a,b,7.27,top-.63,-.025,.87);
     for(const y of [7.52,10.78]){
       for(let j=0;j<4;j++){
         const x=a+.09+j*(b-a-.18)/4;
-        w.panel(m.lights[(j+1)%3],x,x+(b-a-.18)/4-.064,y+.08,y+2.99,.89);
+        m.room(w,x,x+(b-a-.18)/4-.064,y+.08,y+2.99,.89,j+(y>10?4:0));
       }
       for(const x of [a-.014,b+.014]){
         const side=(z,h)=>w.point(x,h,z);
@@ -327,25 +326,36 @@ function courtWing(w,m,top){
 // is visible behind the shelter. Spacing estimated from the stop view.
 function courtScreen(wall,m){
   const face=wall([-292.1,-146.5],[-292.5,-134.3]);
+  // The pale cast enclosure and perforated sliding leaves read as
+  // one stepped mass from the court. The jambs are deeper than the
+  // thin blade edges, which catch the light above each dark recess.
   const L=face.length;
-  face.box(m.plinth,0,L,-.16,.32,-.32,0);
-  face.box(m.plinth,0,L,3.46,4,-.32,0);
+  const panel=m.stone.clone();
+  panel.color.set('#c3c1b8');
+  panel.emissive.set('#686963');
+  const dark=m.frame,trim=m.cap;
+  face.box(panel,0,L,-.16,.32,-.32,0);
+  face.box(panel,0,L,3.46,4,-.32,0);
   const n=4;
   for(let j=0;j<n;j++){
     const a=j*L/n,b=(j+1)*L/n;
-    face.box(m.plinth,a,a+.33,.32,3.46,-.32,0);
-    face.box(m.plinth,b-.33,b,.32,3.46,-.32,0);
-    face.panel(m.joint,a+.33,b-.33,.32,3.46,-.22);
+    face.box(panel,a,a+.33,.32,3.46,-.32,0);
+    face.box(panel,b-.33,b,.32,3.46,-.32,0);
+    face.panel(dark,a+.33,b-.33,.32,3.46,-.22);
+    face.box(trim,a+.33,b-.33,.305,.35,-.24,.055);
+    face.box(trim,a+.33,b-.33,3.43,3.50,-.24,.055);
+    face.box(panel,(a+b)/2-.038,(a+b)/2+.038,.34,3.45,-.21,.018);
+    face.panel(trim,a,a+.024,3.46,4,.009);
     for(let k=0;k<21;k++){
       const y=.33+k*.149;
-      face.batch.quad(m.cap,face.point(a+.33,y,-.05),face.point(b-.33,y,-.05),
+      face.batch.quad(panel,face.point(a+.33,y,-.05),face.point(b-.33,y,-.05),
         face.point(b-.33,y+.108,-.20),face.point(a+.33,y+.108,-.20));
     }
   }
   const ends=[[-292.5,-134.3],[-285.9,-134.1],[-286.2,-125.9],[-277.8,-125.6]];
   for(let i=1;i<ends.length;i++){
     const w=wall(ends[i-1],ends[i]);
-    w.box(m.plinth,0,w.length,-.16,4,-.32,0);
+    w.box(panel,0,w.length,-.16,4,-.32,0);
   }
   const back=[ends.at(-1),[-279.4,-144.6],[-282.6,-146.4],[-292.1,-146.5]];
   for(let i=1;i<back.length;i++){
@@ -354,10 +364,34 @@ function courtScreen(wall,m){
   }
   face.batch.floor(m.roof,[...ends,...back.slice(1)],4.002);
   const fence=wall(ends[0],[-292.5,-123.6]);
-  fence.box(m.sash,0,fence.length,.012,2.8,-.18,-.04);
-  for(let j=0;j<=6;j++){
-    const x=j*fence.length/6;
-    fence.box(m.vent,x-.043,x+.043,.012,2.89,-.21,.014);
+  // Recess the two outer runs and bring the paired gate leaves
+  // forward. Filter the fine mesh into the sheet at court distances.
+  const mesh=panel.clone();
+  mesh.color.set('#afb3ae');
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=64;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#f8f8f6';ctx.fillRect(0,0,64,64);
+  ctx.fillStyle='#717477';
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+    ctx.beginPath();ctx.arc(4+16*i+8*(j%2),8+16*j,4,0,2*Math.PI);ctx.fill();
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.repeat.setScalar(5);
+  mesh.map=mesh.emissiveMap=map;
+  mesh.userData={wallTiling:true,wallBasis:[fence.tx,fence.tz]};
+  const cuts=[0,2.64,5.32,7.98,fence.length];
+  const stile=m.cap.clone();
+  stile.color.set('#71787a');
+  for(let j=1;j<cuts.length;j++){
+    const a=cuts[j-1],b=cuts[j],gate=j===2||j===3;
+    const d=gate?-.04:-.19,h=gate?3.21:2.92;
+    fence.box(dark,a,b,.014,h,d-.14,d-.06);
+    fence.panel(mesh,a+.045,b-.045,.095,h-.048,d);
+    for(const u of [a+.035,b-.035])fence.box(stile,u-.035,u+.035,.035,h+.09,d-.12,.015);
+    for(const y of [.055,h-.045])fence.box(stile,a,b,y,y+.055,d-.1,d+.012);
   }
 }
 

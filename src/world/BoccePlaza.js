@@ -4,6 +4,8 @@
 // estimated from Esri World Imagery, aligned to the two crosswalks.
 import * as THREE from 'three';
 import {GroundSunMask} from './GroundSunMask.js';
+import {beam} from './WaterfrontFixtures.js';
+import {islandShelter} from './BayStreetStop.js';
 import {palmShadowStamp} from './WaterfrontPalms.js';
 
 // Leave the middle clear from Steuart to the existing Embarcadero ramps.
@@ -188,7 +190,7 @@ function arcadePaving(batch,curb,brick,concrete,asphalt,white,solid,outerRamp,in
 export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white},westTrack,eastTrack){
   const plaza=plazaStone(concrete);
   promenade(ground,brick,plaza);
-  buildCourtStop(batch,ground,concrete,plaza,solid,westTrack,eastTrack);
+  buildCourtStop(batch,ground,wall,concrete,plaza,solid,westTrack,eastTrack);
   const lip=solid('#b0aa9d'),gutter=concrete.clone();
   gutter.color.set('#96948e');
   const aggregate=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
@@ -360,8 +362,8 @@ function trackStones(concrete){
     const x=(col+.31+.38*(row%2)+.14*(rand()-.5))*512/14;
     const y=(row+.38+.25*rand())*32,r=9+rand()*4;
     const shade=ctx.createLinearGradient(x-r,y-r,x+r,y+r);
-    shade.addColorStop(0,'#494540');
-    shade.addColorStop(.35,rand()>.5?'#797675':'#928f88');
+    shade.addColorStop(0,'#383639');
+    shade.addColorStop(.35,rand()>.5?'#555358':'#75726e');
     shade.addColorStop(.78,'#aba9a2');
     shade.addColorStop(1,'#e8e0d8');
     ctx.fillStyle=shade;
@@ -369,6 +371,11 @@ function trackStones(concrete){
     ctx.ellipse(x,y,r,r*.72,rand()*Math.PI,0,Math.PI*2);
     ctx.fill();
   }
+  // Transverse cast strips at the panel breaks, visible across the
+  // full track bed in the stop photograph. Keep the rails continuous.
+  ctx.fillStyle='#afaba5';ctx.fillRect(0,0,512,9);ctx.fillRect(0,502,512,10);
+  ctx.fillStyle='#78736e';ctx.fillRect(0,0,512,3);
+  ctx.fillStyle='#d1cac1';ctx.fillRect(0,3,512,2);
   const mat=concrete.clone(),map=new THREE.CanvasTexture(canvas);
   map.wrapS=map.wrapT=THREE.RepeatWrapping;
   map.colorSpace=THREE.SRGBColorSpace;
@@ -376,15 +383,124 @@ function trackStones(concrete){
   map.repeat.setScalar(1/2.6);
   mat.color.set('#e0e1df');
   mat.map=mat.bumpMap=map;
-  mat.bumpScale=.013;
+  mat.bumpScale=.018;
   return mat;
+}
+
+// Don Chee Way, looking towards Steuart and back towards the ferry.
+// Platform nodes and ramp ways 675498894/895 © OpenStreetMap contributors.
+// Both ramps rise away from their shelters, clear of the two crossing
+// walks. The concrete runs, lip projections and rise are photo estimates.
+// Negative depth on both ramps faces the rails.
+function boardingRamp(batch,w,length,m){
+  const toe=.016,pad=.71,breakAt=length-2.12;
+  const top=s=>toe+(pad-toe)*Math.min(1,s/breakAt);
+  const point=(s,h,d)=>w.point(s,top(s)+h,d);
+  for(const [a,b] of [[0,breakAt],[breakAt,length]]){
+    const deck=(s,d)=>point(s,0,d);
+    batch.quad(m.slab,deck(a,-.76),deck(a,.76),deck(b,.76),deck(b,-.76));
+    for(const side of [-.76,.76]){
+      const foot=s=>w.point(s,toe,side);
+      const rim=s=>point(s,-.105,side);
+      if(a===0){
+        const start=breakAt*.105/(pad-toe);
+        batch.triangle(m.base,foot(start),foot(b),rim(b));
+        batch.quad(m.slab,deck(a,side),deck(b,side),rim(b),foot(start));
+      }else{
+        batch.quad(m.base,foot(a),foot(b),rim(b),rim(a));
+        batch.quad(m.slab,deck(a,side),deck(b,side),rim(b),rim(a));
+      }
+    }
+    const spans=Math.ceil((b-a)/1.78);
+    for(const side of [-.7,.7]){
+      // Leave the high loading edge open to the streetcar.
+      if(side<0 && a===breakAt)continue;
+      for(let i=0;i<spans;i++){
+        const s=a+i*(b-a)/spans;
+        beam(batch,m.rail,point(s,0,side),point(s,.99,side),.055);
+      }
+      for(const h of [.46,.84,.99])beam(batch,m.rail,point(a,h,side),point(b,h,side),.054);
+    }
+  }
+  beam(batch,m.rail,point(breakAt,0,-.7),point(breakAt,.99,-.7),.055);
+  const end=(d,h)=>w.point(length,h,d);
+  batch.quad(m.base,end(-.76,toe),end(.76,toe),end(.76,pad),end(-.76,pad));
+  for(const d of [-.7,0,.7])beam(batch,m.rail,point(length,0,d),point(length,.99,d),.059);
+  for(const h of [.46,.84,.99])beam(batch,m.rail,point(length,h,-.7),point(length,h,.7),.054);
+  w.box(m.base,breakAt,length,pad-.2,pad-.12,-1.03,-.76);
+  w.box(m.edge,breakAt,length,pad-.12,pad,-1.07,-.76);
+}
+
+function courtPlatforms(batch,wall,solid,concrete){
+  const slab=concrete.clone();
+  slab.color.set('#c8c3b9');
+  const base=solid('#b7bbb9');
+  const curb=new THREE.TextureLoader().load(new URL('./textures/transit-curb.webp',import.meta.url).href);
+  curb.colorSpace=THREE.SRGBColorSpace;
+  curb.wrapS=THREE.RepeatWrapping;
+  curb.repeat.set(1/2.7,1/.7);
+  curb.anisotropy=4;
+  base.userData={wallTiling:true,wallBasis:[1,1]};
+  base.map=curb;
+  const roof=solid('#c6dcda',.51);
+  roof.emissive.set('#9cb3af');
+  roof.emissiveIntensity=.55;
+  roof.transparent=true;
+  roof.opacity=.89;
+  roof.depthWrite=false;
+  const glass=new THREE.MeshBasicMaterial({color:'#b6d3d4',transparent:true,opacity:.34,
+    side:THREE.DoubleSide,depthWrite:false});
+  // Diagonal frit across the windbreak. Average the stripes when
+  // their projected widths shrink below a pixel.
+  glass.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 screenUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nscreenUV=vec2(position.x+position.z,position.y);');
+    shader.fragmentShader='varying vec2 screenUV;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float t=(screenUV.x+screenUV.y)*13.;
+        float stripe=mix(step(.52,fract(t)),.48,smoothstep(.15,.65,fwidth(t)));
+        float frit=stripe*smoothstep(.95,1.52,screenUV.y);
+        diffuseColor.a=.20+.65*frit;
+        outgoingLight=mix(outgoingLight,vec3(.83,.9,.88),frit);
+        #include <opaque_fragment>
+      `);
+  };
+  const m={slab,roof,glass,metal:solid('#abb6b8',.48),seat:solid('#969fa0',.47),
+    frame:solid('#5a6566'),rail:solid('#26454d'),base,edge:solid('#edc148')};
+  // The landing is at the far end of the mapped ramp. Start both
+  // inclines on the existing platform, outside the walk rectangles.
+  for(const [a,b] of [[[-306.9,-117.3],[-307.1,-108.1]],[[-295.9,-132.6],[-295.8,-140.8]]]){
+    const w=wall(a,b);
+    boardingRamp(batch,w,w.length,m);
+  }
+  for(const [x,z,sign] of [[-306.7,-128.6,1],[-295,-128.1,-1]]){
+    const w=wall([x,z],[x+.02*sign,z-sign]);
+    islandShelter(batch,w,m,.016);
+    // The Steuart canopy has a glazed rear windbreak and a short
+    // amber header above each end panel. Keep both ends unlettered.
+    w.panel(glass,-1.86,1.86,.18,2.135,-.765);
+    for(const u of [-1.93,1.93]){
+      w.box(m.metal,u-.04,u+.04,.14,.21,-.75,.75);
+      w.box(m.frame,u-.052,u+.052,2.13,2.35,-.77,.77);
+      w.box(m.edge,u-.058,u+.058,2.15,2.24,-.76,.76);
+    }
+  }
+  const layers=[[glass,'#333'],[roof,'#999'],[slab,'#fff'],[m.base,'#fff'],
+    [m.metal,'#fff'],[m.frame,'#fff'],[m.rail,'#fff'],[m.seat,'#fff']];
+  return GroundSunMask.fromTriangles(layers.map(([mat,ink])=>[batch.parts.get(mat),ink]),{
+    origin:[-313,-144],axisU:[1,0],axisV:[0,1],size:[23,40],referenceHeight:.016,
+    throwPerMetre:[-.64,.37],shade:[.34,.39,.46],
+  });
 }
 
 // Fit the platform faces to the existing two track curves. Stop before
 // the crossing ramp at Steuart. Widths and curb profiles are estimates.
-function buildCourtStop(batch,ground,concrete,plaza,solid,westTrack,eastTrack){
-  const stone=trackStones(concrete);
-  const lip=solid('#b7ae9f'),shade=solid('#746e64');
+function buildCourtStop(batch,ground,wall,concrete,plaza,solid,westTrack,eastTrack){
+  const shadow=courtPlatforms(batch,wall,solid,concrete);
+  const red=new THREE.Vector3(1,0,0);
+  const stone=shadow.apply(trackStones(concrete),red);
+  const lip=solid('#aaa6a0'),shade=solid('#746e64');
+  shadow.apply(lip,red);
   const trackX=(path,z)=>{
     const i=path.findIndex(p=>p[1]>=z);
     const [x0,z0]=path[i-1],[x1,z1]=path[i];
@@ -418,6 +534,12 @@ function buildCourtStop(batch,ground,concrete,plaza,solid,westTrack,eastTrack){
   // clear of the terrace stair and the graded ramps at both ends.
   const finish=plaza.clone();
   finish.color.set('#e0ded9');
+  // The platform walk is poured in broad concrete panels parallel
+  // to the rails. Keep the smaller stone module on the palm walk.
+  finish.map=plaza.map.clone();
+  finish.map.matrix.set(1/14.4,-.02/14.4,307.9/14.4,0,1/17.6,-132.5/17.6,0,0,1);
+  finish.bumpMap=finish.map;
+  shadow.apply(finish,red);
   const left=rows.map(r=>[r.left-.30,r.z]);
   const right=rows.map(r=>[r.right+.30,r.z]);
   ground.floor(finish,[...left,[-331.2,-105.6],[-330.7,-138.72],[-327.6,-149],[-310.8,-153.2]],.016);
