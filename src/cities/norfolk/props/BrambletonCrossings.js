@@ -39,22 +39,57 @@ const half = 1.6;
 
 // Keep the contact shadow below the chamfer, even where the
 // headers sit only a few millimetres above the paving.
-function stone(mass, shadows, outline, height) {
+function stone(mass, shadows, outline, height, tone = FRONTAGE.cornice) {
   const foot = outline(0);
-  mass.loft(foot, outline(0.018), 0, height, FRONTAGE.cornice, { cap: true });
+  mass.loft(foot, outline(0.018), 0, height, tone, { cap: true });
   shadows.patch(0, STREET, 0, 0, [[foot, 0.66], [outline(-0.023), 0.23], [outline(-0.085), 0]], 0.001);
+}
+
+// Work back from the asphalt. Match the joints to the three castings,
+// with a slot drain in each outer stone. Keep even the grating flush
+// with the sill, leaving the centre uninterrupted for wheels.
+function threshold(at, setback, plates, mass, shadows) {
+  const [x, z] = at(setback, 0), [u, v] = at(setback, 1);
+  plates.push([x, z, Math.atan2(z - v, u - x)]);
+  const rect = (a, b, l, r) => [at(a, l), at(a, r), at(b, r), at(b, l)];
+  const front = 0.026, back = setback - 0.51;
+  const joints = [-1.56, -1.02, -0.3385, 0.3385, 1.02, 1.56];
+  for (let i = 1; i < joints.length; i++) {
+    const l = joints[i - 1] + 0.008, r = joints[i] - 0.008;
+    const outline = d => rect(front + d, back - d, l + d, r - d);
+    if (i > 1 && i < joints.length - 1) {
+      stone(mass, shadows, outline, 0.009, FRONTAGE.precast);
+      continue;
+    }
+    const slot = d => rect(front + 0.05 + d, back - 0.05 - d, l + 0.061 + d, r - 0.061 - d);
+    mass.block(outline(0), { holes: [slot(0).reverse()], top: 0.009,
+      tone: FRONTAGE.roofs[1], roof: FRONTAGE.cornice, edges: false });
+    shadows.patch(0, STREET, 0, 0, [[outline(0), 0.55], [outline(-0.067), 0]], 0.001);
+    mass.block(slot(0), { top: 0.003, tone: FRONTAGE.tires, roof: FRONTAGE.tires, edges: false });
+    for (let k = -3; k <= 3; k++) {
+      const c = (l + r) / 2 + k * 0.055;
+      const rib = w => rect(front + 0.05, back - 0.05, c - w, c + w);
+      mass.loft(rib(0.018), rib(0.013), 0.003, 0.009, FRONTAGE.windows[1], { cap: true });
+    }
+  }
 }
 
 // At Granby and Scope the path turns twice in four metres. Cut each end of
 // the waiting area perpendicular to the lane it faces. The stones
 // follow those cuts so the first stripe can run the full width.
-function refuge([north, a, b, south], mass, shadows, aprons) {
+function refuge([north, a, b, south], mass, shadows, { aprons, plates }) {
   const { point, length } = edgeFrame(a, b);
   const bearing = ([x, z], [u, v]) => Math.atan2(v - z, u - x);
   const axis = bearing(a, b);
   const startCut = Math.tan(bearing(north, a) - axis);
   const endCut = Math.tan(bearing(b, south) - axis);
   aprons.push({ at: point, length, half: half + 0.11, turn: -axis, startCut, endCut });
+  // Centre each plate on the refuge axis while facing its own ladder.
+  // The short setback leaves a clear strip between the opposing seats.
+  for (const [approach, tip, cut] of [[north, a, startCut], [south, b, endCut]]) {
+    const lane = edgeFrame(approach, tip);
+    threshold((t, d) => lane.point(lane.length + t, d + t * cut), 0.81, plates, mass, shadows);
+  }
   for (const s of [-1, 1]) {
     const first = s * half * startCut + 0.21, last = length + s * half * endCut - 0.21;
     const n = Math.max(1, Math.round((last - first) / 1.15));
@@ -80,7 +115,7 @@ function landing(point, { plates, aprons }, mass, shadows, fan) {
   const depth = 1.19;
   const [x, z] = point(0), [u, v] = point(1);
   const turn = Math.atan2(u - x, v - z);
-  plates.push([...point(depth), turn]);
+  threshold(point, depth, plates, mass, shadows);
   aprons.push({ at: point, length: depth + 0.83, half, turn: turn - Math.PI / 2, fan });
   for (const side of [-1, 1]) {
     stone(mass, shadows, d => {
@@ -91,23 +126,16 @@ function landing(point, { plates, aprons }, mass, shadows, fan) {
       return side === 1 ? fan : fan.reverse();
     }, 0.008);
   }
-  const span = (half - 0.04) / 3;
-  for (let i = -1; i <= 1; i++) {
-    const centre = 2 * i * span;
-    stone(mass, shadows, d => {
-      const left = centre - span + 0.009 + d, right = centre + span - 0.009 - d;
-      const front = 0.026 + d, back = depth - 0.51 - d;
-      return [point(front, left), point(front, right), point(back, right), point(back, left)];
-    }, 0.009);
-  }
 }
 
 // The north crossing of Monticello runs obliquely between the
 // terminal and the turn towards Scope. Keep the paving on the two
 // banks and carry the lane markings only as far as the ladder.
-function arenaCorner({ bars, white, borders, landings, walks, crossingBed }, mass) {
+function arenaCorner({ bars, white, borders, landings, walks, crossingBed }, mass, shadows, plates) {
   const { point, length } = edgeFrame([-112.58, -123.01], [-94.96, -127.62]);
-  paintLadder(crossingBed, bars, point, 2 * half, 0, length);
+  // The acute corners of the skew sills project into the gap
+  // before the first stripe. Leave a strip of asphalt at both ends.
+  paintLadder(crossingBed, bars, point, 2 * half, 0.22, length - 0.22);
   white.ribbon([point(1.24, 3.29), point(11.31, 3.29)], 0.38, false);
   // Fan out from the through walks to the skew sills. Cut both
   // outer rows to the avenue line so no flag projects into the road.
@@ -120,6 +148,8 @@ function arenaCorner({ bars, white, borders, landings, walks, crossingBed }, mas
     };
     landings.push({ length: span, width: 3.2, at });
     walks.shape([at(0, half), at(span, half), at(span, -half), at(0, -half)]);
+    // Reverse the ramp frame so the drains taper with the outer flags.
+    threshold((t, d) => at(span - t, -d), 1.04, plates, mass, shadows);
   }
   // A small radius connects the two lowered ramps. The larger
   // straight run follows the flare along the hotel side of Monticello.
@@ -180,7 +210,8 @@ export function brambletonCrossings(avenues, road, mass, shadows) {
   // Tie them back to the footway across the asphalt corner returns.
   walks.shape([[-92.86, -97.72], [-89.65, -97.47], [-90.27, -94.06], [-92.66, -94.06]]);
   walks.shape([[-90.7, -127.47], [-87.51, -127.25], [-87.71, -129.21], [-90.12, -129.21]]);
-  arenaCorner(avenues, mass);
+  const cornerPlates = [];
+  arenaCorner(avenues, mass, shadows, cornerPlates);
   scopeMedian(avenues, mass);
   brambleton.plates = [];
   brambleton.aprons = [];
@@ -194,10 +225,12 @@ export function brambletonCrossings(avenues, road, mass, shadows) {
     }
     const approach = from === 'north' ? edgeFrame(points[0], points[1]) : edgeFrame(points.at(-1), points.at(-2));
     bars.ribbon([approach.point(1.05, 3.36), approach.point(stop, 3.36)], 0.38, false);
-    if (points.length === 4) refuge(points, mass, shadows, brambleton.aprons);
+    if (points.length === 4) refuge(points, mass, shadows, brambleton);
     for (const [a, b, fan] of [[points[0], points[1], northFan], [points.at(-1), points.at(-2)]]) {
       const f = edgeFrame(b, a);
       landing((t, side) => f.point(f.length + t, side), brambleton, mass, shadows, fan);
     }
   }
+  // These two surrounds must be laid after the skew landing flags.
+  return cornerPlates;
 }

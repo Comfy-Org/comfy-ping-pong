@@ -360,7 +360,7 @@ export class Ground {
       roadway.ribbon(r.pts, r.width);
     }
     const avenues = boulevards(plan, PLAZA);
-    brambletonCrossings(avenues, roadway, mass, shadows);
+    const cornerPlates = brambletonCrossings(avenues, roadway, mass, shadows);
     const { crossingBed } = avenues;
     const crossings = saintPaulsCrossings(plan.paths, avenues, crossingBed, mass, shadows);
     brambletonGround(plan, avenues.grass, avenues.walks);
@@ -394,7 +394,7 @@ export class Ground {
     const west = westWalks(plan, avenues, mass, shrubs, shadows);
     const edgePlates = northWalks(plan, avenues, mass, west.clay);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
-    edgePlates.push(...marketPlates, ...transit.plates, ...west.plates);
+    edgePlates.push(...cornerPlates, ...marketPlates, ...transit.plates, ...west.plates);
     edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows));
     edgePlates.push(...eastWalks(plan, avenues, mass, shrubs, shadows, crossings.drains));
     youngWalks(plan, avenues, mass);
