@@ -1,0 +1,142 @@
+import * as THREE from 'three';
+import { axles } from '../Kinds.js';
+import { vehicleShadowGeometry } from '../VehicleShadow.js';
+import { cbox, crossQuad, densify, extrudeProfile, merge, sidePanel, sink, tint } from './Parts.js';
+import { archLiners, sill } from './Arches.js';
+import { deform } from './Shell.js';
+import { AMBER, REVERSE, STOP, TAIL, lampGeometry } from './Lamps.js';
+import { wingMirrors } from './Mirrors.js';
+import { wheelFar, wheelGeo } from './Wheels.js';
+import { hull } from './Hull.js';
+
+// ------------------------------------------------------------------ the box truck
+
+const PROUD = [0.004, 0.02, 0.05];
+
+/**
+ * A low-cab-forward delivery truck: a flat-nosed cab over the steering axle, and a plain box on the
+ * frame behind it with a roll-up door. The box's sides are blank: no name, no number, no lettering.
+ * Levels of detail as geometry/Car.js: 0 near, 1 middle, 2 far.
+ */
+export function buildBoxTruck(k, level = 0) {
+  const { L, W, H } = k;
+  const [zf, zr] = axles(k);
+  const F = L / 2, B = -L / 2;
+  const near = level === 0, far = level === 2;
+  const proud = PROUD[level];
+  const cw = k.cabW, ch = k.cabH, back = F - k.cabL, x = cw / 2;
+  const steel = '#b9bcbd', dark = '#17181a', seam = '#0e0f10', rail = '#c3c6c7';
+
+  // The cab is rounded and bent like a bus's nose; the box behind it is left square.
+  const cabSpec = { ...k, W: cw, H: ch, bus: true };
+  const cab = { body: [], glass: [], trim: far ? sink() : [], fine: near ? [] : sink() };
+  const box = { body: [], trim: far ? sink() : [], fine: near ? [] : sink() };
+  const bulk = [];
+  const lights = [], stops = [], plus = [], minus = [];
+
+  cab.body.push(extrudeProfile(densify([
+    [back, k.clr + 0.2], [back + 0.1, k.clr], ...sill(k, [zf]), [F - 0.14, k.clr], [F, k.clr + 0.13],
+    [F + 0.02, 1.06], [F - 0.03, k.belt], [F - 0.27, ch - 0.13], [F - 0.42, ch], [back + 0.06, ch], [back, ch - 0.07],
+  ], far ? 1.5 : 0.3), cw, far ? 0 : 0.08));
+
+  // Cab glass: a door window each side, in a frame, and one broad screen.
+  const sill0 = k.belt + 0.02, head = ch - 0.2;
+  for (const s of [-1, 1]) {
+    const pane = [[back + 0.3, sill0], [F - 0.2, sill0], [F - 0.36, head], [back + 0.3, head]];
+    cab.glass.push(sidePanel(pane, s * (x + proud), s));
+    const post = (a, b, lo, hi, color = seam) => tint(sidePanel([[a, lo], [b, lo], [b, hi], [a, hi]], s * (x + proud + 0.01), s), color);
+    cab.trim.push(post(back + 0.25, back + 0.3, sill0 - 0.04, head + 0.04), post(back + 0.25, F - 0.16, sill0 - 0.04, sill0), post(back + 0.25, F - 0.33, head, head + 0.04));
+    cab.trim.push(tint(sidePanel([[F - 0.2, sill0], [F - 0.15, sill0], [F - 0.31, head + 0.04], [F - 0.36, head]], s * (x + proud + 0.01), s), seam));
+    // The door's shut lines, its handle and the step below it.
+    for (const zz of [back + 0.16, F - 0.12]) cab.fine.push(cbox(0.008, sill0 - k.clr - 0.3, 0.012, s * (x + 0.004), (sill0 + k.clr + 0.3) / 2 - 0.02, zz, seam));
+    cab.fine.push(cbox(0.03, 0.03, 0.16, s * (x + 0.012), k.belt - 0.14, back + 0.3, dark));
+    cab.trim.push(cbox(0.12, 0.05, 0.5, s * (x - 0.03), k.clr + 0.02, back + 0.32, '#2a2c2e'));
+  }
+  cab.glass.push(crossQuad([F - 0.035, k.belt + 0.03], [F - 0.26, ch - 0.17], cw, 0.1, [0.012, 0.03, 0.06][level]));
+  for (const xx of [-0.42, 0.42]) cab.fine.push(cbox(0.72, 0.022, 0.03, xx, k.belt + 0.07, F + 0.005, dark));
+  wingMirrors({ ...cabSpec, van: true, bus: false, cowl: 0.2 }, far ? sink() : cab.body, cab.trim, far ? sink() : cab.glass, { plus: sink(), minus: sink() });
+
+  // The cab's face: a dark panel between the lamps, a steel bumper, lamps in pairs.
+  (far ? bulk : cab.trim).push(cbox(cw * 0.56, 0.26, 0.03, 0, 1.0, F + 0.012, '#24272a'));
+  for (let j = 0; j < 4; j++) cab.fine.push(cbox(cw * 0.52, 0.016, 0.02, 0, 0.91 + j * 0.06, F + 0.03, '#3a3d40'));
+  (far ? bulk : cab.trim).push(cbox(cw + 0.04, 0.2, 0.12, 0, k.clr + 0.12, F - 0.01, steel));
+  cab.trim.push(cbox(0.31, 0.155, 0.015, 0, k.clr + 0.12, F + 0.056, '#ecebe4')); // a blank plate
+  for (const s of [-1, 1]) {
+    const hx = s * (x - 0.23);
+    (far ? bulk : cab.trim).push(cbox(0.36, 0.17, 0.03, hx, 0.78, F + 0.012, '#101316'));
+    lights.push(cbox(0.14, 0.11, 0.03, hx - s * 0.085, 0.78, F + 0.028, '#fffaf0'), cbox(0.14, 0.11, 0.03, hx + s * 0.07, 0.78, F + 0.028, '#e3ebef'));
+    (s > 0 ? plus : minus).push(cbox(0.1, 0.17, 0.03, s * (x - 0.02), 0.78, F + 0.02, AMBER));
+    (s > 0 ? plus : minus).push(cbox(0.02, 0.06, 0.1, s * (x + 0.006 + proud), k.belt - 0.2, F - 0.3, AMBER));
+  }
+  if (near) for (const xx of [-0.62, -0.31, 0, 0.31, 0.62]) lights.push(cbox(0.07, 0.035, 0.05, xx, ch + 0.012, F - 0.5, '#ffb347')); // cab roof markers
+  cab.trim.push(...archLiners(cabSpec, [zf], cw - 0.1));
+  (far ? bulk : cab.trim).push(cbox(cw - 2 * k.tw - 0.2, 0.3, k.cabL - 0.2, 0, k.clr + 0.02, (F + back) / 2, '#0d0d0e'));
+
+  // The frame, and what hangs from it: two rails, the tank, the propshaft's cover, the rear axle.
+  const boxF = back - 0.1;
+  box.trim.push(cbox(0.09, 0.2, boxF - B - 0.3, -0.42, k.floor - 0.22, (boxF + B) / 2 + 0.15, '#1c1e20'), cbox(0.09, 0.2, boxF - B - 0.3, 0.42, k.floor - 0.22, (boxF + B) / 2 + 0.15, '#1c1e20'));
+  const tank = new THREE.CylinderGeometry(0.26, 0.26, 0.9, 14).rotateX(Math.PI / 2).translate(-(W / 2 - 0.42), k.floor - 0.42, boxF - 1.0);
+  box.trim.push(tint(tank, '#8f9496'), cbox(0.5, 0.36, 0.5, W / 2 - 0.5, k.floor - 0.4, boxF - 0.8, '#26282a'));
+  box.trim.push(tint(new THREE.CylinderGeometry(0.1, 0.1, W - 0.7, 10).rotateZ(Math.PI / 2).translate(0, k.r, zr), '#1c1e20'));
+  (far ? bulk : box.trim).push(cbox(W - 0.9, 0.5, boxF - B - 0.6, 0, k.floor - 0.3, (boxF + B) / 2, '#0d0d0e'));
+  for (const s of [-1, 1]) {
+    // Mud flaps behind the driven wheels, and a guard over them under the floor.
+    box.trim.push(cbox(0.56, 0.5, 0.02, s * (W / 2 - 0.3), k.floor - 0.3, zr - k.r - 0.12, '#121314'));
+    box.trim.push(cbox(0.58, 0.03, 2 * k.r + 0.3, s * (W / 2 - 0.3), k.floor - 0.035, zr, '#1c1e20'));
+  }
+
+  // The box: painted sheet between aluminium rails and corner posts.
+  const len = boxF - B, mid = (boxF + B) / 2, top = H, floor = k.floor;
+  box.body.push(new THREE.BoxGeometry(W - 0.03, top - floor - 0.03, len - 0.03).translate(0, (top + floor) / 2, mid));
+  const edge = far ? bulk : box.trim;
+  for (const s of [-1, 1]) {
+    edge.push(cbox(0.03, 0.09, len, s * (W / 2 - 0.006), floor + 0.045, mid, rail), cbox(0.03, 0.07, len, s * (W / 2 - 0.006), top - 0.035, mid, rail));
+    for (const zz of [boxF - 0.03, B + 0.03]) edge.push(cbox(0.06, top - floor, 0.06, s * (W / 2 - 0.03), (top + floor) / 2, zz, rail));
+    // Riveted seams down the side every 1.2 m.
+    for (let zz = boxF - 1.2; zz > B + 0.6; zz -= 1.2) box.fine.push(cbox(0.006, top - floor - 0.18, 0.02, s * (W / 2 - 0.012), (top + floor) / 2, zz, '#d9dbdb'));
+    // Markers along the bottom rail: amber ahead of the axle, red at the tail.
+    lights.push(cbox(0.02, 0.04, 0.09, s * (W / 2 + 0.012), floor + 0.045, boxF - 0.3, '#ff9b2e'), cbox(0.02, 0.04, 0.09, s * (W / 2 + 0.012), floor + 0.045, B + 0.2, '#a8101a'));
+  }
+  for (const zz of [boxF - 0.03, B + 0.03]) edge.push(cbox(W, 0.07, 0.06, 0, top - 0.035, zz, rail), cbox(W, 0.09, 0.06, 0, floor + 0.045, zz, rail));
+  // Roll-up door: a panel of slats set into the rear frame, a latch at its foot.
+  (far ? bulk : box.trim).push(cbox(W - 0.16, top - floor - 0.2, 0.02, 0, (top + floor) / 2 - 0.01, B + 0.035, '#e4e5e3'));
+  for (let yy = floor + 0.36; yy < top - 0.2; yy += 0.3) box.fine.push(cbox(W - 0.18, 0.008, 0.012, 0, yy, B + 0.022, '#9a9d9e'));
+  box.fine.push(cbox(0.28, 0.04, 0.05, 0, floor + 0.16, B + 0.01, '#3a3d3f'), cbox(0.04, 0.2, 0.03, 0.12, floor + 0.22, B + 0.015, '#3a3d3f'));
+  if (near) for (const xx of [-0.3, 0, 0.3]) lights.push(cbox(0.07, 0.035, 0.03, xx, top - 0.035, B - 0.005, '#c9141f'));
+  // The step bumper below it, on two hangers, with the lamps and a blank plate.
+  box.trim.push(cbox(W - 0.1, 0.12, 0.1, 0, floor - 0.46, B + 0.06, '#2a2c2e'));
+  for (const s of [-1, 1]) {
+    box.trim.push(cbox(0.07, 0.42, 0.07, s * 0.5, floor - 0.25, B + 0.08, '#2a2c2e'));
+    const tx = s * (W / 2 - 0.22);
+    (far ? bulk : box.trim).push(cbox(0.34, 0.14, 0.03, tx, floor - 0.13, B + 0.02, '#101214'));
+    stops.push(cbox(0.1, 0.1, 0.03, tx + s * 0.1, floor - 0.13, B + 0.002, STOP));
+    (s > 0 ? plus : minus).push(cbox(0.1, 0.1, 0.03, tx, floor - 0.13, B + 0.002, AMBER));
+    lights.push(cbox(0.08, 0.1, 0.03, tx - s * 0.1, floor - 0.13, B + 0.002, REVERSE));
+    if (near) lights.push(cbox(0.1, 0.022, 0.032, tx + s * 0.1, floor - 0.185, B + 0.002, TAIL));
+  }
+  box.trim.push(cbox(0.31, 0.155, 0.015, 0, floor - 0.28, B + 0.01, '#ecebe4'));
+
+  const wheelAt = [-1, 1].flatMap((s) => [[s * (x - k.tw / 2 - 0.02), zf, false], [s * (W / 2 - k.tw / 2 - 0.05), zr, true]]);
+  if (far) return hull(k, { body: [...cab.body, ...box.body], glass: cab.glass, bulk, lights: [...lights, ...plus, ...minus], stops }, wheelAt, false);
+
+  const join = (bent, square) => merge([deform(merge(bent), cabSpec), ...square]);
+  const parts = {
+    body: join(cab.body, box.body),
+    glass: deform(merge(cab.glass), cabSpec),
+    trim: join([...cab.trim, ...(near ? cab.fine : [])], [...box.trim, ...(near ? box.fine : [])]),
+  };
+  const lit = lampGeometry({ fixed: lights, stops, plus, minus }, { ...k, bus: true });
+  if (!near) {
+    const still = wheelAt.map(([xx, zz, dual]) => wheelFar(k.r, k.tw, 'truck', { dual }).rotateY(xx < 0 ? Math.PI : 0).translate(xx, k.r, zz));
+    parts.trim = merge([parts.trim, ...still]);
+    return { ...parts, ...lit };
+  }
+  return {
+    ...parts,
+    ...lit,
+    shadow: vehicleShadowGeometry(k),
+    wheel: wheelGeo(k.r, k.tw, 'truck'),
+    wheelDual: wheelGeo(k.r, k.tw, 'truck', { dual: true }),
+    wheelAt,
+  };
+}

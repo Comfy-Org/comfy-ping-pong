@@ -1,18 +1,26 @@
 import { makeCar } from './Cars.js';
 import { Lane } from './Lane.js';
 
+/** A turn of this much (radians) in the next stretch of lane is one to signal for; less is a bend in the road. */
+const SIGNAL_FOR = 0.6, SIGNAL_OVER = 14, FLASH = 0.72;
+
 // Each route owns its own queue. Distances are measured along the lane,
 // including across the seam. No moving vehicle is a static walk collider.
+//
+// A route may say which side its street keeps to (`kerb: 'right'`): its vehicles are then made
+// with their driver on the left and their doors to the right. `indicators: false` leaves the
+// turn signals dark.
 export class Traffic {
-  constructor(parent, routes, { enabled = true, makeVehicle = makeCar } = {}) {
+  constructor(parent, routes, { enabled = true, makeVehicle = makeCar, indicators = true } = {}) {
     this.vehicles = [];
     this.front = {};
     this.rear = {};
+    this.indicators = indicators;
     this.routes = routes.map(config => {
       const lane = new Lane(config);
       const queue = config.fleet.map(({ at, max = 9, ...model }) => {
-        const vehicle = makeVehicle(this.vehicles.length, model);
-        const car = { ...vehicle, s: lane.wrap(at), speed: Math.min(6, max), max, honkDelay: 0 };
+        const vehicle = makeVehicle(this.vehicles.length, config.kerb ? { kerb: config.kerb, ...model } : model);
+        const car = { ...vehicle, s: lane.wrap(at), speed: Math.min(6, max), max, honkDelay: 0, signal: 0, flash: 0 };
         this.vehicles.push(car);
         parent.add(car.obj);
         this.pose(lane, car, 0);
@@ -42,10 +50,12 @@ export class Traffic {
     const turn = Math.atan2(ahead.x - front.x, ahead.z - front.z) - car.obj.rotation.y;
     const steer = !lane.closed && car.s + half >= lane.length ? 0
       : Math.max(-.52, Math.min(.52, Math.atan2(Math.sin(turn), Math.cos(turn))));
+    // (A vehicle made for the other side of the road is a mirror image, and its wheels turn the other way in it.)
+    const lock = car.obj.scale.x < 0 ? -steer : steer;
     for (const wheel of car.wheels) {
       if (wheel.position.z > 0) {
         wheel.rotation.order = 'YXZ';
-        wheel.rotation.y = steer;
+        wheel.rotation.y = lock;
       }
       wheel.rotation.x += travel / wheel.userData.radius;
     }
@@ -99,6 +109,7 @@ export class Traffic {
         car.travel = Math.min(room, car.speed * dt);
         car.speed = car.travel / dt;
         car.setBraking(previousSpeed - car.speed > .4 * dt || car.speed < .45);
+        if (this.indicators && car.setIndicator) this.signal(lane, car, dt);
         car.honkDelay -= dt;
         const p = car.obj.position;
         const range = listener ? Math.hypot(p.x - listener.x, p.z - listener.z) : Infinity;
@@ -115,6 +126,28 @@ export class Traffic {
         this.pose(lane, car, car.travel);
       }
     }
+  }
+
+  // Flash the turn signal ahead of a corner, and until the vehicle has straightened up out of it.
+  signal(lane, car, dt) {
+    let turning = 0;
+    if (lane.closed || car.s + SIGNAL_OVER + 4 < lane.length) {
+      const a = lane.at(car.s - 2, this.front), ax = a.x, az = a.z;
+      const b = lane.at(car.s + 2, this.front), bx = b.x, bz = b.z;
+      const c = lane.at(car.s + SIGNAL_OVER, this.front), cx = c.x, cz = c.z;
+      const d = lane.at(car.s + SIGNAL_OVER + 4, this.front);
+      const swing = Math.atan2(d.x - cx, d.z - cz) - Math.atan2(bx - ax, bz - az);
+      const angle = Math.atan2(Math.sin(swing), Math.cos(swing));
+      if (Math.abs(angle) > SIGNAL_FOR) turning = Math.sign(angle);
+      else if (Math.abs(angle) > SIGNAL_FOR / 3 && Math.sign(angle) === car.signal) turning = car.signal;
+    }
+    if (turning !== car.signal) {
+      car.signal = turning;
+      car.flash = 0;
+    }
+    if (!turning) return car.setIndicator(0);
+    car.flash = (car.flash + dt) % FLASH;
+    car.setIndicator(turning, car.flash < FLASH / 2);
   }
 
   dispose() {

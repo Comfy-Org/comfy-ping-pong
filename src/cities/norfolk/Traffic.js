@@ -8,7 +8,7 @@ function carriageway(nodes, fleet) {
   const curve = new CatmullRomCurve3(nodes.map(([x, z]) => new Vector3(x, 0, z)));
   const points = curve.getPoints(steps * (nodes.length - 1)).map(p => [p.x, p.z]);
   const stops = nodes.flatMap(([, , signal], i) => signal ? [{ index: i * steps, signal }] : []);
-  return { points, stops, y: -1.65, closed: false, fleet };
+  return { points, stops, y: -1.65, closed: false, kerb: 'right', fleet };
 }
 
 export const norfolkRoutes = [
@@ -21,6 +21,7 @@ export const norfolkRoutes = [
   ], [
     { at: 45, kind: 'suv', max: 9.5 }, { at: 172, kind: 'sedan', color: '#8e1c21' },
     { at: 301, kind: 'van', max: 8 }, { at: 422, kind: 'hatch', color: '#33475f' },
+    { at: 505, kind: 'boxTruck', max: 7.5 },
   ]),
   carriageway([
     [48,-227], [55.3,-210.2], [63.5,-188.5], [69.1,-170,'saintPauls'],
@@ -31,6 +32,7 @@ export const norfolkRoutes = [
   ], [
     { at: 21, kind: 'pickup', color: '#2e4a3c', max: 8.5 }, { at: 153, kind: 'bus', max: 7 },
     { at: 295, kind: 'fastback', color: '#eeeeea', max: 9.5 }, { at: 425, kind: 'suvL', color: '#3f6ea3' },
+    { at: 492, kind: 'wagon', color: '#5e6368' },
   ]),
 ];
 
