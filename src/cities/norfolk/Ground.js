@@ -412,8 +412,10 @@ export class Ground {
     this._lay(turf, surface.greenTurf(), 'Scope verge', 8);
     const planting = shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting');
     this.chunks.addStatic('street-planting', planting, { cullRanges: true });
-    this._lay(kerbs, surface.kerb(), 'kerbs');
-    const streets = this._lay(roadway, surface.asphalt(), 'streets');
+    // The kerb layer packs more triangles along each stretch of road.
+    // Use coarser runs there to limit index updates as the camera turns.
+    this._lay(kerbs, surface.kerb(), 'kerbs', 1, STREET, { cullRanges: 'compact', rangeSize: 128 });
+    const streets = this._lay(roadway, surface.asphalt(), 'streets', 1, STREET, { cullRanges: 'compact', rangeSize: 32 });
     transit.concrete.renderOrder = streets.renderOrder + .5;
     this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true, cullRanges: true, rangeSize: 16 });
     this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');
