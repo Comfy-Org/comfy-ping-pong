@@ -5,6 +5,7 @@ import { CityMap } from '../CityMap.js';
 import { Traffic } from '../../vehicles/Traffic.js';
 import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
+import { norfolkPedestrians } from './Pedestrians.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
@@ -794,6 +795,7 @@ export class Ground {
         makeVehicle: (i, model) => makeCar(i, { ...model, finishes }),
       });
     }
+    this.pedestrians ??= norfolkPedestrians(this); // (after the reflections too: cities/norfolk/Pedestrians.js)
     this._far = g.camera.far;
     g.camera.far = Math.max(this._far, 5200);
     g.camera.updateProjectionMatrix();
@@ -859,6 +861,7 @@ export class Ground {
         this.traffic.update(dt, { signals: this.trafficSignals, pedestrians: g.players.map((p) => p.walk?.pos) });
       }
     }
+    this.pedestrians?.frame(dt);
     if (!this._photo) {
       this._time = (this._time ?? 0) + dt;
       this.parkSpray?.(this._time, g.camera.position);
