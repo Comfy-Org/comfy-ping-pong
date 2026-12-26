@@ -70,9 +70,15 @@ const bollards=Array.from({length:49},(_,i)=>29.55+1.78*i)
   .filter(d=>(d<43 || d>46.3) && d<northCrossing[0]);
 const zone={id:'pier-27-passenger-walk',name:'Pier 27 · Passenger pick-up and drop-off'};
 const apron=[[-8.6,22],[-6.5,22],[1.3,27.9],[1.3,29.9],[curb,30.6],[-4.6,27.2],[-8.6,24.5]];
-const walk=[[curb,27.6],[3.05,27.6],[3.05,29.26],[wallX,29.26],[wallX,passengerEnd],[curb,passengerEnd]];
+// Public Works' pickup view shows the tall wall continuing behind a
+// projecting low wing. Estimate the turn just before the wide doors.
+// The new recess is entirely inside the existing covered pavement.
+const wingStart=43.8;
+const pickupEdge=d=>d<29.26?3.05:d<wingStart?passengerSlot.inner:wallX;
+const walk=[[curb,27.6],[3.05,27.6],[3.05,29.26],[passengerSlot.inner,29.26],
+  [passengerSlot.inner,wingStart],[wallX,wingStart],[wallX,passengerEnd],[curb,passengerEnd]];
 export function passengerZone(x,d){
-  return x>=curb && x<=(d<29.26?3.05:wallX) && d>=27.6 && d<=passengerEnd ? zone : null;
+  return x>=curb && x<=pickupEdge(d) && d>=27.6 && d<=passengerEnd ? zone : null;
 }
 export function allowPassengerWalk(extend,point,obstacle){
   for(const ring of [apron,walk])allowFootprint(ring.map(([x,d])=>point(x,d)),extend,.18,.31);
@@ -145,7 +151,7 @@ function canopyShade(mat,frame,canopy){
   mat.onBeforeCompile=shader=>{
     const {outer,start,end}=passengerSlot;
     shader.uniforms.cisterns={value:new THREE.Vector4(tanks.x,tanks.first,tanks.pitch,tanks.radius)};
-    shader.uniforms.pickupWall={value:new THREE.Vector2(wallX,canopy)};
+    shader.uniforms.pickupWall={value:new THREE.Vector4(wallX,canopy,passengerSlot.inner,wingStart)};
     shader.uniforms.pickupFrame={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
     shader.uniforms.pickupSlot={value:new THREE.Vector4(outer,start,end,passengerEnd)};
     shader.vertexShader='uniform vec4 pickupFrame; varying vec3 pickup;\n'+shader.vertexShader.replace(
@@ -154,7 +160,7 @@ function canopyShade(mat,frame,canopy){
         vec2 delta=position.xz-pickupFrame.xy;
         pickup=vec3(dot(delta,pickupFrame.zw),dot(delta,vec2(pickupFrame.w,-pickupFrame.z)),position.y);
       `);
-    shader.fragmentShader=canopyGLSL+'uniform vec4 cisterns; uniform vec2 pickupWall; uniform vec4 pickupSlot; varying vec3 pickup;\n'+shader.fragmentShader.replace(
+    shader.fragmentShader=canopyGLSL+'uniform vec4 cisterns; uniform vec4 pickupWall; uniform vec4 pickupSlot; varying vec3 pickup;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
         float approach=smoothstep(27.3,28.8,pickup.y);
         float openEnd=smoothstep(pickupSlot.w-5.,pickupSlot.w,pickup.y);
@@ -183,16 +189,31 @@ function canopyShade(mat,frame,canopy){
         // Skylight falls off into the deep return by the registration doors.
         float sky=smoothstep(4.6,11.6,pickup.z);
         float corner=1.-smoothstep(29.2,35.,pickup.y);
-        float reveal=smoothstep(pickupWall.x+.04,pickupWall.x+.28,pickup.x);
+        float facade=pickup.y<pickupWall.w ? pickupWall.z : pickupWall.x;
+        float reveal=smoothstep(facade+.04,facade+.28,pickup.x);
         vec3 indirect=mix(vec3(.38,.45,.54),vec3(.14,.19,.24),sky);
         vec3 lit=mix(indirect,vec3(1.17,1.18,1.21),sun*(1.-post));
         // Glazed return cuts a softer vertical band than the steel
         // columns. The deeper shadow falls onto the recessed jamb.
         float glass=smoothstep(-.12,.12,29.22+.31*max(0.,pickup.x-3.05)-pickup.y);
         lit*=mix(vec3(1.),vec3(.32,.45,.51),glass*corner);
-        lit*=(1.-.35*corner*smoothstep(3.,6.9,pickup.x))*(1.-.25*reveal);
-        float contact=smoothstep(1.08,1.42,pickup.z)+smoothstep(0.,.46,abs(pickupWall.x-pickup.x));
+        lit*=(1.-.35*corner*smoothstep(3.,pickupWall.z,pickup.x))*(1.-.25*reveal);
+        float contact=smoothstep(1.08,1.42,pickup.z)+smoothstep(0.,.46,abs(facade-pickup.x));
         lit*=mix(.58,1.,min(1.,contact));
+        // The low wing shades the return down to the paving. Keep the
+        // blue bounce from the glass corner at the other end of the wall.
+        float pocket=smoothstep(pickupWall.w-1.65,pickupWall.w,pickup.y)
+                    *(1.-smoothstep(pickupWall.w,pickupWall.w+.12,pickup.y));
+        float behind=smoothstep(pickupWall.x,pickupWall.z,pickup.x);
+        lit*=1.-.53*behind*pocket*(1.-smoothstep(4.75,5.68,pickup.z));
+        lit*=mix(vec3(1.),vec3(.47,.76,.81),corner*behind);
+        // Filter the broad rolled joints separately from the fine
+        // flutes so the silver courses survive across the drive.
+        float course=mod(pickup.z-1.11+.405,.81)-.405;
+        float aa=clamp(fwidth(pickup.z),.004,.18);
+        float seam=1.-smoothstep(.018,.018+aa,abs(course));
+        float ridge=1.-smoothstep(.025,.025+aa,abs(course-.055));
+        lit*=1.+(.24*ridge-.45*seam)*(.04/(.04+aa));
         outgoingLight*=mix(vec3(1.83,1.60,1.34)*ambient,mix(lit,vec3(1.),openEnd),approach);
         // Ground the tank pads and carry the curve of the shadow up
         // the recessed wall. Reuse the same centres as the colliders.
@@ -732,7 +753,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     w.box(paint,0,1.65,deck+.006,deck+.014,-.116,.116);
     w.batch.triangle(paint,w.point(1.56,deck+.014,-.42),w.point(1.56,deck+.014,.42),w.point(2.65,deck+.014,0));
   }
-  for(let d=start;d<end;d+=1.82)box(joint,curb+.92,wallX,d,d+.012,base,base+.004);
+  for(let d=start;d<end;d+=1.82)box(joint,curb+.92,pickupEdge(d),d,d+.012,base,base+.004);
   for(let x=curb+2.25;x<wallX;x+=2.25)box(joint,x,x+.012,start,end,base,base+.004);
 
   // The Public Works view across the steps shows a continuous high
@@ -773,7 +794,8 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   for(const d of bollards)box(steel,curb+.14,curb+.36,d-.11,d+.11,base,base+.94);
   // From the glass return to the far pickup bay, station d increases
   // northward. Recesses go into the terminal, clear of the covered walk.
-  const face=local(wallX,end,wallX,29.22);
+  const face=local(wallX,end,wallX,canopyCrest);
+  const recessed=local(inner,end,inner,canopyCrest);
   const u=d=>end-d;
   const cladding=passengerMetal(solid,base,canopy);
   canopyShade(cladding,frame,canopy);
@@ -789,54 +811,55 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
       face.panel(trim,u(d),u(d)+.018,lo,hi,.017-inset);
     }
   }
-  // The low fluted volume in the pickup photograph carries past the end
-  // of the glass to the wide service doors. Set the upper siding back to
-  // the glazing plane and fold a continuous parapet over the lower wall.
-  const step=openings.at(-1)[1], setback=inner-wallX;
-  // Close the tapered head above the fixed wall up to the recessed bays.
-  roofBox(joint,wallX+.02,wallX+.11,canopyCrest,step,canopy-.45,canopy+.02);
-  roofBox(joint,wallX,inner,step-.08,step-.04,canopy-.45,canopy+.02);
-  skin(canopyCrest,step,sill,canopy);
-  skin(step,slotStart,sill,canopy,setback);
-  face.box(cladding,u(step)-.03,u(step),sill,canopy,-setback,0);
-  // Cap the full projection and turn the lip up in front of the glass.
-  // Keep the canopy shadow off the sunlit ribbed face below.
-  const cap=u(slotEnd),endCap=u(step);
+  // Carry the tall fluted wall all the way back to the glass return.
+  // A full-height folded edge closes it against the pitched soffit.
+  const setback=inner-wallX;
+  roofBox(joint,inner-.09,inner,canopyCrest,slotStart,canopy-.45,canopy+.02);
+  skin(canopyCrest,slotStart,sill,canopy,setback);
+  skin(canopyCrest,wingStart,head,sill,setback);
+  skin(wingStart,slotEnd,head,sill);
+  // Return the low wing to the tall wall and fold the cap over the corner.
+  box(cladding,wallX,inner,wingStart,wingStart+.09,deck,sill-.22);
+  const cap=u(slotEnd),endCap=u(wingStart);
   face.box(joint,cap,endCap,sill-.22,sill-.12,-setback,.065);
   face.box(trim,cap,endCap,sill-.12,sill+.04,-setback,.17);
   face.box(steel,cap,endCap,sill+.04,sill+.09,-setback,.12);
   face.box(sign,cap,endCap,sill+.09,sill+.20,-setback-.06,-setback+.13);
-  face.box(soffit,u(slotStart),endCap,canopy-.15,canopy,-setback,0);
-  skin(29.22,slotEnd,head,sill);
-  // The lower wing ends at the tanks. Above the cap, glazing and
-  // service wall share the rear plane. Leave the floor limits intact.
+  box(trim,wallX-.17,inner,wingStart-.065,wingStart,sill-.22,sill+.09);
+  // The upper ribbon and the wall behind the tanks share the rear plane.
   const {recess}=tanks;
   skin(slotEnd,end,deck,canopy,recess);
   box(cladding,wallX,inner,slotEnd-.08,slotEnd,deck,sill-.22);
   box(slabs,wallX,wallX+recess,slotEnd,end,deck,base);
   buildCisterns(frame,solid,base,{joint,trim,steel});
-  let last=29.22;
+  let last=canopyCrest;
   for(const [near,far,depth,leaf] of openings){
-    skin(last,near,deck,head);
+    const entry=near<wingStart?recessed:face;
+    if(last<wingStart)skin(last,Math.min(wingStart,near),deck,head,setback);
+    if(near>wingStart)skin(Math.max(last,wingStart),near,deck,head);
     last=far;
     const a=u(far),b=u(near);
-    face.box(joint,a,b,base,head,-depth-.12,-depth);
-    face.box(steel,a,b,deck,base,-depth,0);
-    for(const x of [a,b-.13])face.box(cladding,x,x+.13,base,head,-depth,.026);
-    face.box(joint,a,b,head-.28,head,-depth,.07);
-    face.box(trim,a-.20,b+.20,head-.14,head+.10,-.05,.54);
-    face.panel(steel,a-.20,b+.20,head-.14,head-.095,.546);
+    entry.box(joint,a,b,base,head,-depth-.12,-depth);
+    entry.box(steel,a,b,deck,base,-depth,0);
+    for(const x of [a,b-.13])entry.box(cladding,x,x+.13,base,head,-depth,.026);
+    entry.box(joint,a,b,head-.28,head,-depth,.07);
+    // Only the service leaves project a hood into the colonnade.
+    // Keep the glass pair flush beneath the high louver.
+    if(leaf!==slot){
+      entry.box(trim,a-.20,b+.20,head-.14,head+.10,-.05,.54);
+      entry.panel(steel,a-.20,b+.20,head-.14,head-.095,.546);
+    }
     if(depth>.5){
-      face.box(sign,a+.12,b-.12,head-.31,head-.27,-depth,.06);
-      face.box(steel,a+.12,b-.12,head-.27,head-.16,-.02,.15);
+      entry.box(sign,a+.12,b-.12,head-.31,head-.27,-depth,.06);
+      entry.box(steel,a+.12,b-.12,head-.27,head-.16,-.02,.15);
     }
     const pitch=(b-a-.32)/2;
     for(const x of [a+.16,a+.16+pitch]){
-      face.panel(leaf,x,x+pitch-.034,base+.08,head-.32,-depth+.03);
-      face.panel(trim,x,x+pitch-.034,base+.08,base+.23,-depth+.044);
+      entry.panel(leaf,x,x+pitch-.034,base+.08,head-.32,-depth+.03);
+      entry.panel(trim,x,x+pitch-.034,base+.08,base+.23,-depth+.044);
       if(leaf===cladding){
-        face.box(sign,x+.17,x+pitch-.20,base+1.33,base+1.98,-depth+.03,-depth+.09);
-        face.panel(slot,x+.20,x+pitch-.23,base+1.38,base+1.93,-depth+.096);
+        entry.box(sign,x+.17,x+pitch-.20,base+1.33,base+1.98,-depth+.03,-depth+.09);
+        entry.panel(slot,x+.20,x+pitch-.23,base+1.38,base+1.93,-depth+.096);
       }
     }
   }
@@ -861,14 +884,13 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     }
   }
   skin(last,slotEnd,bottom,top);
-  const service=local(wallX+recess,end,wallX+recess,slotEnd);
   // High strip above the last cistern in the Public Works view.
-  service.box(sign,u(114),u(109.8),7.10,7.98,0,.06);
-  service.panel(slot,u(113.91),u(109.89),7.18,7.90,.065);
-  service.box(steel,u(111.94),u(111.86),7.16,7.92,.06,.115);
+  recessed.box(sign,u(114),u(109.8),7.10,7.98,0,.06);
+  recessed.panel(slot,u(113.91),u(109.89),7.18,7.90,.065);
+  recessed.box(steel,u(111.94),u(111.86),7.16,7.92,.06,.115);
   // Louver banks above the service entries and at the far end.
   for(const [d,y] of [[34,5.56],[34,9.12],[97,8.65],[103,8.65],[109,8.65]]){
-    const x=u(d),w=d<slotEnd?face:service;
+    const x=u(d),w=recessed;
     w.box(trim,x-1.13,x+1.13,y,y+.61,0,.05);
     w.panel(sign,x-1.08,x+1.08,y+.05,y+.56,.054);
     for(let k=1;k<6;k++)w.panel(steel,x-1.08,x+1.08,y+k*.09,y+k*.09+.027,.062);
@@ -903,9 +925,9 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     facadeLettering(parent,marker,line,.21,deck+y,.052,.54,.22,'#eff1f3','Arial');
   for(const d of [95.4,114.2]){
     const a=u(d+1.18),b=u(d);
-    service.box(steel,a,b,base,base+2.27,.025,.058);
-    service.panel(soffit,a+.055,b-.055,base+.025,base+2.21,.064);
-    service.box(trim,b-.19,b-.15,base+.88,base+1.12,.068,.103);
+    recessed.box(steel,a,b,base,base+2.27,.025,.058);
+    recessed.panel(soffit,a+.055,b-.055,base+.025,base+2.21,.064);
+    recessed.box(trim,b-.19,b-.15,base+.88,base+1.12,.068,.103);
   }
   return tactile;
 }

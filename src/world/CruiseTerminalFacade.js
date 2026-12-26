@@ -149,7 +149,7 @@ function shadeCurtainWall(glass,frame){
                                   : abs(mod(hit.y-28.8+3.,6.)-3.);
             float strip=1.-smoothstep(.06,.14,beam);
             vec3 soffitColor=mix(vec3(.014,.032,.039),vec3(.066,.111,.119),strip);
-            float reveal=smoothstep(3.2,6.9,x);
+            float reveal=smoothstep(3.2,${passengerSlot.inner},x);
             outgoingLight=mix(outgoingLight,soffitColor,cover*.79);
             // Blue sky just below the reflected eave and deeper green
             // at the sheltered return, as in the Public Works view.
@@ -166,7 +166,14 @@ function shadeCurtainWall(glass,frame){
             outgoingLight*=mix(vec3(1.),vec3(.44,.69,.61),west);
             outgoingLight+=vec3(.065,.103,.094)*openSky;
             diffuseColor.a=mix(diffuseColor.a,mix(.41,.67,west),cover*.82);
-            diffuseColor.a*=mix(.76,1.,west);
+            // The short return faces down the drive. It reflects green
+            // glass and the bright strip of sky below the canopy, with
+            // the gallery and doors still visible through the reflection.
+            float endPane=(1.-west)*smoothstep(28.8,29.1,d);
+            float skyGap=(1.-cover)*smoothstep(2.4,4.,h);
+            vec3 tint=mix(vec3(.006,.044,.026),vec3(.026,.16,.21),skyGap);
+            outgoingLight=mix(outgoingLight,outgoingLight*.44+tint,endPane);
+            diffuseColor.a=mix(diffuseColor.a,.40+.26*cover,endPane);
           }
         }
         #include <opaque_fragment>
@@ -260,9 +267,9 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
   const corner=canopyCrest;
   const sill=deck+.05,head=11.53,doorTop=sill+(head-sill)/4;
   const panel=(w,pitch)=>glassWall(w,materials,{sill,head,pitch,rows:8});
-  function portal(w,count,lights=count){
+  function portal(w,count){
     const L=w.length;
-    glassWall(w,materials,{sill:doorTop,head,pitch:L/lights+.01,rows:6});
+    glassWall(w,materials,{sill:doorTop,head,pitch:L/count+.01,rows:6});
     w.box(shade,-.07,L+.07,doorTop-.1,doorTop+.12,-.14,.15);
     w.box(metal,-.08,L+.08,doorTop+.04,doorTop+.12,-.15,.16);
     for(const u of [0,L])w.box(shade,u-.067,u+.067,sill,doorTop,-.12,.13);
@@ -279,23 +286,38 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
   portal(front(23.65,27.35),4);
   panel(front(27.35,corner),1.03);
   const back=(a,b)=>local(b,corner,a,corner);
-  // Three full-height bays in the pickup view. The two leaves
-  // share one broad light above the header. Carry the glass fins
-  // down the two inner joints without dividing the centre pane.
-  const left=4.13,right=5.77;
-  panel(back(glassLine,left),1.2);
-  portal(back(left,right),2,1);
-  panel(back(right,6.9),1.2);
+  // The closed pair occupies just under half the return in the
+  // colonnade view. Fit one sidelight on each side of the door frame.
+  const width=passengerSlot.inner-glassLine;
+  const left=glassLine+width*.28,right=passengerSlot.inner-width*.28;
+  // Flush joints and point fixings on the three wide panes. Keep the
+  // head grid continuous and the single closed door below it unobstructed.
+  const end=back(glassLine,passengerSlot.inner);
+  const a=passengerSlot.inner-right,b=passengerSlot.inner-left;
+  end.panel(glass,0,width,doorTop,head);
+  for(const [l,r] of [[0,a],[b,width]]){
+    end.panel(glass,l,r,sill,doorTop);
+    end.box(seal,l,r,(sill+doorTop)/2-.015,(sill+doorTop)/2+.015,-.022,.013);
+  }
+  for(const x of [0,a,b,width])end.box(seal,x-.019,x+.019,sill,head,-.023,.015);
+  for(let i=2;i<8;i++){
+    const y=sill+(head-sill)*i/8;
+    end.box(seal,0,width,y-.016,y+.016,-.024,.013);
+  }
+  for(const x of [a,b])end.box(shade,x-.05,x+.05,sill,doorTop,-.13,.08);
+  end.box(metal,a-.06,b+.06,doorTop-.09,doorTop+.04,-.14,.09);
+  end.box(clamp,a,b,sill,sill+.14,-.11,.04);
+  end.panel(glass,a,b,sill+.14,doorTop-.09,-.06);
   for(const x of [left,right]){
     frame.box(materials.blade,x-.028,x+.028,doorTop+.12,head,-corner+.12,-corner+.61);
     frame.box(materials.edge,x-.037,x+.037,doorTop+.12,head,-corner+.58,-corner+.63);
     for(let i=1;i<8;i++){
       const y=sill+(head-sill)*i/8;
-      if(i!==2)frame.box(clamp,x-.055,x+.055,y-.053,y+.053,-corner-.068,-corner-.025);
+      if(i!==2)frame.box(metal,x-.065,x+.065,y-.061,y+.061,-corner-.068,-corner-.012);
     }
   }
-  frame.box(shade,glassLine,6.9,deck,sill,-29.26,-29.04);
-  frame.box(metal,glassLine,6.9,sill-.045,sill,-29.28,-corner);
+  frame.box(shade,glassLine,passengerSlot.inner,deck,sill,-29.26,-29.04);
+  frame.box(metal,glassLine,passengerSlot.inner,sill-.045,sill,-29.28,-corner);
   frame.box(shade,glassLine-.06,glassLine+.09,deck,sill,-corner,-.25);
 }
 
@@ -673,7 +695,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const lintel=local(glassLine,end,glassLine,start);
   glassWall(lintel,westMaterials,{sill:3.58,head:11.53,pitch:1.78,rows:6});
   lintel.box(shade,0,lintel.length,3.46,3.58,-.19,.11);
-  buildRegistration(batch,ground,frame,(x,d)=>xy(site(x,d)),solid,deck,sidingMetal);
+  buildRegistration(batch,ground,frame,(x,d)=>xy(site(x,d)),solid,deck,sidingMetal,passengerSlot.inner);
   // Deep steel webs run parallel to the arcade beams above the stair.
   for(let d=2.1;d<29;d+=4.9){
     frame.box(shade,3.65,14.97,11.08,11.50,-d-.08,-d+.08);
@@ -860,7 +882,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     roof.point(b,11.63,w),roof.point(a,11.63,z));
   head(3.04,3.04,-.23,spring);
   head(3.04,passengerSlot.outer,spring,spring);
-  head(passengerSlot.outer,6.9,spring,spring);
+  head(passengerSlot.outer,passengerSlot.inner,spring,spring);
   frame.box(shade,19.04,39.09,13.84,14.10,-faceD-.13,.07-faceD);
   frame.box(shade,19.04,19.19,13.84,14.10,-3.42,-faceD-.12);
   frame.box(shade,38.93,39.08,13.84,14.10,-70.5,-faceD-.12);
