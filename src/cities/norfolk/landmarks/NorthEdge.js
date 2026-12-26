@@ -1,7 +1,8 @@
+import { artsEdge, artsFront } from './MonticelloArts.js';
 import { FRONTAGE } from '../materials.js';
 import { bellTower, churchyard } from './SaintPaulsChurch.js';
 import { granbyTazewell } from './GranbyTazewell.js';
-import { northFronts } from './NorthFronts.js';
+import { northFronts, wellsTheatre } from './NorthFronts.js';
 import { distantFront } from './Frontage.js';
 import { around, brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
@@ -33,7 +34,7 @@ const blocks = new Map([
   [408624577, [8.4, brick[0]]], [408624576, [12.1, red]], [408624575, [18.5, brown]],
   // Arts block, theatre and the stepped federal building across the street.
   [408721994, [15.5, clay]], [408721990, [11.7, buff]],
-  [408721992, [14.9, red]], [408721995, [12.2, buff]], [407402951, [null, ash, 25.5]],
+  [408721992, [14.9, red]], [407402951, [null, ash, 25.5]],
   // City Hall Avenue, the low memorial buildings, towers and churchyard.
   [407402097, [8.9, ash]],
   [407402144, [null, clay, 28.8]], [407402202, [null, red, 21.8]],
@@ -68,6 +69,10 @@ function ribbons(mass, ring, base, top, floors, span, spans) {
 
 export function northEdge(mass, bricks, decks, b, glass) {
   if (granbyTazewell(mass, bricks, decks, b, glass)) return true;
+  if (b.id === 408721995) {
+    wellsTheatre(mass, bricks, glass, decks, b.ring);
+    return true;
+  }
   const spec = blocks.get(b.id);
   if (!spec) return false;
   const { ring, id } = b;
@@ -78,8 +83,11 @@ export function northEdge(mass, bricks, decks, b, glass) {
 
   // The foundation, main wall and cap all follow the original polygon,
   // including the inner faces of the apartment court and the arts recess.
-  mass.block(ring, { top: eaves, tone, roof: roofs[1] });
+  const arts = artsEdge(id);
+  if (arts >= 0) artsFront(mass, bricks, glass, ring, arts, eaves, tone);
+  else mass.block(ring, { top: eaves, tone, roof: roofs[1] });
   ring.forEach((a, i) => {
+    if (i === arts) return;
     const next = ring[(i + 1) % ring.length];
     if (Math.hypot(next[0] - a[0], next[1] - a[1]) < 0.1) return;
     if (masonryWall) brickFace(bricks, a, next, eaves, tone);
@@ -154,10 +162,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
     case 408721990: // Split the two ends at the recessed court.
       step(wall(0).rect(1, 25, -1, -12), 15.4, red, 1);
       step(wall(0).rect(37, 62, -1, -12), 14.2, clay);
-      break;
-    case 408721995: // Auditorium under a taller, narrower stage house.
-      step(wall(3).rect(2, 14, -2, -27), 21.4, brown);
-      hip(3, 14, 33.7, 2, 28, 15.7);
       break;
     case 407402951:
       step(wall(7).rect(1.2, 49, -1.2, -54.8), b.top, precast, 7);

@@ -1,5 +1,5 @@
 import { curb as graniteCurb, sidewalkCurb } from './PlazaApproach.js';
-import { panels } from './props/WalkRuns.js';
+import { banks, panels } from './props/WalkRuns.js';
 import { courtRim } from './MarketStreet.js';
 import { Flat } from './geometry.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -219,24 +219,52 @@ function theatreDrive(avenues, kerbs, roadway, mass) {
   }
 }
 
+// The frontage steps towards the tracks twice. Widen the walk
+// outside the shop doors and follow the narrowing clear strip
+// beneath the stage wall. Match the splay of the Tazewell ramp.
+function theatreWalk({ brick, walks, downtown, white, borders }, kerbs, roadway, mass) {
+  const west = [[-90.53, 446.8], [-90.33, 451.47], [-89.99, 455.62],
+    [-89.84, 460.1], [-89.72, 477.46], [-89.61, 481.52], [-89.42, 485.66],
+    [-89.31, 490.12], [-89.19, 510.1], [-89.25, 515.28]];
+  const turn = Array.from({ length: 13 }, (_, i) => {
+    const a = i * Math.PI / 24;
+    return [-93.2 + 3.95 * Math.cos(a), 515.28 + 5.19 * Math.sin(a)];
+  });
+  const gutter = [...west, ...turn.slice(1)];
+  brick.shape([...gutter, [-99, 520.8], [-99, 446.8]]);
+  // Fill to the straight road bed and keep the white line on the
+  // tangent. Only flush stones turn through the crossing itself.
+  roadway.shape([...gutter, [-87, 520.47], [-87.8, 446.8]]);
+  kerbs.ribbon(gutter, 0.58, false);
+  banks(mass, borders, west, 0, [-1]);
+  banks(mass, borders, turn, 0, [-1], false);
+  white.ribbon(west.map(([x, z]) => [x + 0.36, z]), 0.14, false);
+  const axis = [[-92.27, 446.8], [-91.77, 460.1], [-91.64, 477.46],
+    [-91.27, 490.12], [-91.16, 510.1], [-90.84, 517.34]];
+  walks.ribbon(axis, 2.64, false);
+  const start = downtown.length;
+  panels(downtown, axis, 2.62);
+  for (let i = start; i < downtown.length; i++) downtown[i].promenade = true;
+}
+
 // Continue the Green walk around the cinema drop-off. The short
 // forecourt meets the crossing at grade. Beyond the angled drive the
 // setback widens into a brick and concrete promenade under the awnings.
-function arcadeWalk({ brick, walks, downtown, landings, white }, kerbs, roadway, mass) {
+function arcadeWalk(avenues, kerbs, roadway, mass) {
+  const { brick, walks, downtown, landings, white } = avenues;
+  theatreWalk(avenues, kerbs, roadway, mass);
   const apron = [[-74.34, 428], [-74.23, 433.2], [-74.1, 447.6]];
   walks.shape([[-74.48, 423.2], ...apron, [-71.91, 446.81], [-72.42, 423.12]]);
   panels(downtown, [[-73.51, 423.45], [-73.06, 446.66]], 1.66);
   graniteCurb(apron.slice(0, 2), kerbs, mass);
 
   const east = [[-74, 457], [-73.59, 505.8], [-73.46, 517.4]];
-  const west = [[-90.53, 446.8], [-89.86, 505.8], [-89.71, 517.4]];
   const lip = [[-70.84, 453.2], [-72.55, 454.16], [-73.29, 454.74], [-73.8, 455.6]];
   brick.shape([...lip, ...east, [-64.44, 517.4], [-64.18, 505.9],
     [-64.97, 454.54], [-67.17, 454.48], [-67.18, 451.16]]);
   graniteCurb([...lip, ...east], kerbs, mass);
-  graniteCurb(west, kerbs, mass);
-  for (const [line, d] of [[east, -1], [west, 1], [apron, -1]]) {
-    const offset = width => line.map(([x, z]) => [x + width * d, z]);
+  for (const line of [east, apron]) {
+    const offset = width => line.map(([x, z]) => [x - width, z]);
     roadway.shape([...line, ...offset(1.1).reverse()]);
     const stripe = offset(0.36);
     white.ribbon(line === apron ? stripe.slice(0, 2) : stripe, 0.14, false);
@@ -253,9 +281,6 @@ function arcadeWalk({ brick, walks, downtown, landings, white }, kerbs, roadway,
   // Leave the mouth opposite the arcade open between the two returns.
   graniteCurb([[-90.68, 427.6], [-90.61, 432.11], [-90.82, 433.35],
     [-91.46, 434.32], [-92.71, 435.05]], kerbs, mass);
-  const opposite = [[-92.27, 446.8], [-91.6, 505.8], [-91.45, 517.4]];
-  walks.ribbon(opposite, 2.82, false);
-  panels(downtown, opposite, 2.76);
 }
 
 // The two crossings share a lowered corner. Cut the rectangular road

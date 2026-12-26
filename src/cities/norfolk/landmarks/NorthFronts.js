@@ -1,9 +1,10 @@
+import { artsEdge } from './MonticelloArts.js';
 import { FRONTAGE } from '../materials.js';
 import { tazewellTrim } from './Tazewell.js';
 import { civicEntry, garageBays, hotelTrim } from './CityHallFronts.js';
-import { fanlight } from './NorthTrim.js';
+import { doors, fanlight } from './NorthTrim.js';
 import { parishDoor } from './SaintPaulsChurch.js';
-import { wellsFront } from './WellsTheatre.js';
+import { wellsBlock, wellsFront } from './WellsTheatre.js';
 import { edgeFrame } from './Frontage.js';
 import { face, lights, sash, canopy, windowBay } from './StreetFront.js';
 
@@ -129,9 +130,10 @@ function arch(mass, f, x, radius, spring, trim) {
 
 // The Tazewell elevation has an eleven-bay arcade to the east of
 // the three-bay entrance tower (Virginia DHR Wells Theatre survey).
-function theatre(mass, glass, f, top) {
+export function wellsTheatre(mass, bricks, glass, decks, ring) {
+  const { front: f, top, towerStart: left, corner } = wellsBlock(mass, bricks, decks, ring);
   const { length: w, band, panel } = f;
-  const tower = 10.5, left = w - tower, pitch = left / 11;
+  const tower = w - left, pitch = left / 11;
   band(0, w, 3.66, 4.01, 0.23, precast);
   for (let i = 0; i < 11; i++) {
     const x = (i + 0.5) * pitch;
@@ -161,6 +163,21 @@ function theatre(mass, glass, f, top) {
   band(left, w, 3.31, 3.83, 2.12, bronze);
   band(left, w, 3.42, 3.73, 2.14, precast, 2.11);
   wellsFront(mass, f, left, top);
+  // The low shop arcade turns the corner before the high stage wall.
+  const side = face(mass, corner, ring[3]);
+  const end = side.length, pitchSide = end / 2;
+  for (let i = 0; i < 2; i++) {
+    const x = pitchSide * (i + 0.5);
+    shop(glass, side, x, pitchSide - 0.44, !i, i);
+    if (!i) doors(side, x, 0.96, bronze);
+    side.panel(x - 0.84, x + 0.84, 4.2, 6.31, bronze, 0.1, windows[2]);
+    arch(mass, side, x, 0.84, 6.31, precast);
+    fanlight(mass, side, x, 6.31, 0.84, precast);
+    side.band(x - 1, x + 1, 4.03, 4.22, 0.24, lintel);
+  }
+  side.band(0, end, 3.66, 4.01, 0.23, precast);
+  side.band(0, end, 7.77, 8.02, 0.55, precast);
+  canopy(mass, side, 0, end, 8.06, 8.88, 0.94, masonry[1]);
 }
 
 function church(mass, glass, f, i) {
@@ -288,7 +305,7 @@ export function northFronts(mass, glass, ring, id, top, base = 0, floors = 0) {
   const spans = ring.map((p, i) => frontage(mass, p, ring[(i + 1) % ring.length]));
   const shops = fronts.get(id);
   spans.forEach((span, i) => {
-    if (!span) return;
+    if (!span || (!base && i === artsEdge(id))) return;
     const { wall: f } = span;
     if (base) upper(mass, glass, f, id, base, top, floors);
     else if (shops) {
@@ -305,17 +322,6 @@ export function northFronts(mass, glass, ring, id, top, base = 0, floors = 0) {
       }
     } else if (id === 408624594) {
       deck(glass, f, top, 4, i === 6);
-    } else if (id === 408721995) {
-      if (i === 3) theatre(mass, glass, f, top);
-      else if (i === 2) {
-        const pitch = f.length / 9;
-        for (let j = 0; j < 9; j++) {
-          const x = j * pitch;
-          f.panel(x + 0.25, x + pitch - 0.25, 0.84, top - 0.85, masonry[0], 0.07);
-          f.band(x, x + 0.2, 0, top - 0.49, 0.21, masonry[1]);
-        }
-        coping(f, top, precast);
-      }
     } else if (id === 407401875) church(mass, glass, f, i);
     else if (id !== 407401877) podium(mass, glass, f, id, i, top);
   });

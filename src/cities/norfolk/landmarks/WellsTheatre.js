@@ -1,4 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
+import { brickFace, face } from './StreetFront.js';
+import { roofSheets } from './parts.js';
 import { bar, doors, fanlight, roundel } from './NorthTrim.js';
 
 // Virginia DHR survey 122-0067 and the theatre's historic entrance
@@ -96,4 +98,96 @@ export function wellsFront(mass, f, left, top) {
       top + 0.26, top + 2.8, t.masonry[0], { cap: true });
   }
   marquee(mass, f, centre);
+}
+
+// The DHR survey describes a separate red brick auditorium behind
+// the buff arcade. The eastern three of nine bays carry the fly loft.
+// Follow the skew between the two streets and the kink in the rear wall.
+export function wellsBlock(mass, bricks, decks, ring) {
+  const front = face(mass, ring[3], ring[4]);
+  const width = front.length, tower = width - 10.5;
+  const top = 12.2, arcade = 8.87, hall = 17.45, loft = 23.8;
+  const blend = (a, b, u) => a.map((x, i) => x + (b[i] - x) * u);
+  const rear = x => blend(ring[2], ring[0], x / width);
+  const line = x => blend(front.point(x), rear(x), 0.2);
+  const cut = width / 3;
+  const corner = line(0), step = line(cut), end = line(width);
+  const block = (outline, height, tone) => {
+    mass.block(outline, { top: height, tone, roof: t.roofs[1], edges: false });
+    roofSheets(decks, outline, height + 0.027, 0);
+  };
+  block([ring[3], front.point(tower), line(tower), corner], arcade, t.masonry[3]);
+  block([front.point(tower), ring[4], end, line(tower)], top, t.masonry[3]);
+  // Keep the common wall under the higher volume. Only the exposed
+  // step receives brickwork above the auditorium roof.
+  const split = blend(ring[2], ring[1], cut / (ring[2][0] - ring[1][0]));
+  block([corner, step, split, ring[2]], loft, t.masonry[0]);
+  block([step, end, ring[0], ring[1], split], hall, t.masonry[0]);
+  brickFace(bricks, ring[3], front.point(tower), arcade, t.masonry[3]);
+  brickFace(bricks, corner, ring[3], arcade, t.masonry[3]);
+  brickFace(bricks, ring[4], end, top, t.masonry[3]);
+
+  // A full-depth brick frame around each inset field. The piers
+  // carry through the string course on the tall street elevation.
+  function bays(a, b, count, base, height, stage = false) {
+    const f = face(mass, a, b);
+    const { band, point, length: w } = f, pitch = w / count;
+    const brick = (l, r, y, high, out) => {
+      band(l, r, y, high, out, t.masonry[0]);
+      brickFace(bricks, point(l, out), point(r, out), high, t.masonry[1], y, { offset: l, rise: y });
+    };
+    brickFace(bricks, a, b, height, t.masonry[0], base, { rise: base });
+    if (!base) {
+      band(0, w, 0, 0.62, 0.18, t.stone);
+      brick(0, w, 0.62, 1.17, 0.15);
+      band(0, w, 1.17, 1.31, 0.21, t.cornice);
+    }
+    for (let i = 0; i <= count; i++) {
+      const x = pitch * i;
+      const l = Math.max(0, x - 0.285), r = Math.min(w, x + 0.285);
+      brick(l, r, base || 1.31, height - 0.53, 0.234);
+      band(l, r, height - 1.42, height - 1.21, 0.29, t.precast);
+      if (i === count) continue;
+      const left = r, right = x + pitch - 0.285;
+      for (const y of [hall, loft]) {
+        if (y > height || y <= base) continue;
+        brick(left, right, y - 1.63, y - 0.54, 0.195);
+        band(left, right, y - 1.76, y - 1.62, 0.135, t.masonry[2]);
+        if (!stage || y !== loft) continue;
+        band(left, right, hall - 0.54, hall + 0.17, 0.16, t.masonry[0]);
+        band(left, right, hall + 0.17, hall + 0.32, 0.21, t.cornice);
+      }
+    }
+    // A short ventilation register under the high parapet on
+    // either end. Leave the centre panels of the fly wall solid.
+    if (stage || base === hall) {
+      for (const x of [pitch / 2, w - pitch / 2]) {
+        const r = Math.min(0.79, pitch * 0.31);
+        f.panel(x - r, x + r, height - 3.24, height - 2.18, t.recess, 0.04);
+        for (let k = 0; k < 5; k++) {
+          const y = height - 3.17 + k * 0.2;
+          band(x - r, x + r, y, y + 0.07, 0.14, t.bronze);
+        }
+      }
+    }
+    band(0, w, height - 0.55, height - 0.33, 0.33, t.cornice);
+    brick(0, w, height - 0.33, height + 0.52, 0.19);
+    band(0, w, height + 0.52, height + 0.72, 0.29, t.precast, -0.24);
+  }
+  bays(ring[2], corner, 7, 0, loft, true);
+  bays(corner, step, 3, arcade, loft, true);
+  bays(step, end, 6, arcade, hall);
+  bays(end, ring[0], 6, 0, hall);
+  bays(ring[0], ring[1], 2, 0, hall);
+  bays(ring[1], split, 4, 0, hall);
+  bays(split, ring[2], 3, 0, loft, true);
+  bays(step, split, 6, hall, loft);
+  // A shallow pitched cover runs from the fly wall to the west
+  // parapet. Inset the ridgeline from both ends of the auditorium.
+  const roof = (x, v) => blend(line(x), rear(x), v);
+  const course = (a, b) => [roof(a, b), roof(width - a + cut, b),
+    roof(width - a + cut, 1 - b), roof(a, 1 - b)];
+  mass.loft(course(cut + 0.4, 0.038), course(cut + 4.2, 0.49), hall + 0.03, hall + 2.46,
+    t.roofs[0], { cap: true });
+  return { front, top, towerStart: tower, corner };
 }
