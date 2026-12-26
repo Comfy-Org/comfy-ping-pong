@@ -4,6 +4,7 @@ import * as surface from '../materials.js';
 import { edgeFrame } from './Frontage.js';
 import { battleship, maritimeMuseum, museumApron } from './Nauticus.js';
 import { townPointPark } from './TownPointPark.js';
+import { parkWalks, parkPavilion } from './TownPointDetails.js';
 
 const t = surface.FRONTAGE;
 // Plan view, north up. Keep the survey in metres east and south of
@@ -132,7 +133,7 @@ function survey({ stone, lawns, meadow, walks, drives, decks, buildings }) {
     [-687, 682], [-696, 674], [-699, 666], [-698, 653], [-693, 644]], 3.2);
   walk([[-629, 677], [-636, 706], [-637, 721], [-633, 753], [-620, 787],
     [-608, 806], [-594, 820], [-563, 839], [-524, 858], [-477, 874]], 3.4);
-  waterfront.parkPaths = townPointPark({ lawn: shape(lawns), meadow: shape(meadow),
+  waterfront.park = townPointPark({ lawn: shape(lawns), meadow: shape(meadow),
     terrace: shape(waterfront.terraces), paving, walk, drive, block });
   waterfront.esplanade = walk([[-776, 706], [-782, 715], [-782, 728], [-759, 767], [-741, 790], [-717, 818],
     [-693, 842], [-662, 867], [-638, 886], [-600, 908], [-581, 901], [-559, 858],
@@ -143,7 +144,8 @@ function survey({ stone, lawns, meadow, walks, drives, decks, buildings }) {
   walk([[-513, 882], [-478, 874], [-446, 893], [-424, 904], [-376, 919],
     [-343, 930], [-299, 944], [-311, 993], [-327, 1032]], 5);
   walk([[-444, 895], [-455, 922], [-437, 960], [-444, 978]], 5);
-  block([[-483, 958], [-476, 941], [-444, 955], [-450, 968]], 6.8);
+  waterfront.cafe = outline([[-483, 958], [-476, 941], [-444, 955], [-450, 968]]);
+  buildings.push(waterfront.cafe);
   deck([[-542, 946], [-559, 979], [-554, 994], [-432, 1057]], 4.7);
   deck([[-384, 1025], [-378, 1034], [-392, 1059], [-391, 1068], [-383, 1071]], 6.2);
   deck([[-383, 1068], [-359, 1064]], 4.6);
@@ -166,13 +168,14 @@ export function watersideWaterfront(mass, lay) {
   // and the through walk above its grass island.
   const turf = fill(lawns).shape(waterfront.dropOff.pts.slice(1, -1));
   lay(turf, surface.riverTurf(), 'Town Point Park', 22);
-  lay(fill(meadow), surface.greenTurf(), 'Festival lawn', 32);
+  lay(fill(meadow), surface.festivalTurf(), 'Festival lawn', 120);
   lay(fill(waterfront.terraces), surface.greenFlags(), 'Town Point pavilion aprons', 4.8);
   lay(bands(drives), surface.asphalt(), 'Waterfront drives');
   lay(bands(walks), surface.granbyPavers(), 'River walk', 1.92);
-  lay(bands(waterfront.parkPaths), surface.sidewalk(), 'Town Point garden walks', 1.8);
+  lay(parkWalks(waterfront.park.paths), surface.avenuePaving(), 'Town Point garden walks');
   lay(bands(decks), surface.sidewalk(), 'Quays and piers', 3.6);
-  for (const { ring, top } of pavilions) mass.block(ring, { top, tone: t.masonry[4], roof: t.patina, edges: false });
+  for (const { ring, top } of pavilions) parkPavilion(mass, ring, top);
+  mass.block(waterfront.cafe, { top: 6.8, tone: t.masonry[4], roof: t.patina, edges: false });
   const { pts, width } = waterfront.pier;
   lay(new Flat().ribbon(pts, width - .72), surface.greenFlags(), 'Boarding pier', 3.6);
   battleship(mass, ship);
