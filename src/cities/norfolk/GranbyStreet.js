@@ -1587,7 +1587,7 @@ function westCharlotte(roads, paths, { brick, downtown, walks, borders }, kerbs,
   const line = pts.filter(([x]) => x >= -206 && x < -180);
   line.push([-179.51, 108.08]);
   const [north, south] = [-1, 1].map(side => {
-    const stations = [d => [-226, side > 0 ? 109.85 + d : 104.51 - d],
+    const stations = [d => [-226, side > 0 ? 109.65 + d : 104.51 - d],
       ...line.map(([x, z]) => d => [x, z + side * (width / 2 + d)])];
     sidewalkCurb(mass, stations, 0.29, false, true);
     borders.push({ stations, width: 0.29 });

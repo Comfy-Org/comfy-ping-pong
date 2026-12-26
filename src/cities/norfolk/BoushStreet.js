@@ -1,4 +1,5 @@
 import { panels } from './props/WalkRuns.js';
+import { charlotteDoors } from './landmarks/CharlotteApartments.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { building, MEWS, plan } from './plan.js';
@@ -411,17 +412,29 @@ function mewsApproach(roads, runs, { brick, grass, borders, landings }, kerbs, a
 // The two narrow branches of Bute and Charlotte share a wider throat
 // at Boush. Carry a single gutter past the change of road width, with
 // a rounded return on the green between the branches.
-function buteFrontage({ brick, grass, walks }, kerbs, asphalt, mass) {
+function buteFrontage({ brick, grass, walks, downtown, borders, landings, white }, kerbs, asphalt, mass) {
   const shops = [[-293.4, 109.63], [-289.49, 108.32], [-285.16, 107.38],
     [-280.46, 106.66], [-275.01, 106.08], [-270.49, 105.76],
-    ...curve([-265.88, 105.73], [-260.84, 105.68], [-255.34, 106.51]),
-    ...curve([-241.25, 109.32], [-238.63, 109.79], [-235.89, 109.81]), [-226, 109.85]];
+    ...curve([-265.88, 105.73], [-260.84, 105.68], [-255.34, 106.67]),
+    ...curve([-244.45, 108.94], [-240.64, 109.53], [-238.02, 109.53]), [-226, 109.65]];
   const opposite = [[-295.67, 102.11], [-291.58, 100.73], [-286.67, 99.62],
     [-281.48, 98.83], [-275.72, 98.21], [-270.73, 97.88],
     ...curve([-266.23, 97.84], [-262.48, 97.81], [-259.2, 94.43]), [-257.49, 92.7]];
   const point = [...curve([-253.8, 96.57], [-257.37, 100.12], [-253.39, 100.92]),
     [-238.23, 104.45], [-226, 104.51]];
-  for (const rim of [shops, opposite, point]) roundedCurb(rim, kerbs, mass);
+  for (const rim of [opposite, point]) roundedCurb(rim, kerbs, mass);
+  // Keep each section square to the gutter. Meet the first stone of
+  // the Granby run on the same transverse cut at the service lane.
+  const stations = shops.map(([x, z], i) => {
+    const [a, b] = shops[Math.max(0, i - 1)], [u, v] = shops[Math.min(i + 1, shops.length - 1)];
+    const slope = i === shops.length - 1 ? 0 : (v - b) / (u - a);
+    return d => [x - slope * d, z + d];
+  });
+  sidewalkCurb(mass, stations, 0.29, true, false);
+  borders.push({ stations, width: 0.29 });
+  kerbs.ribbon(stations.map(at => at(0.14)), 0.68, false);
+  const shoulder = stations.filter(at => at(0)[0] >= -260.81).slice(0, -1);
+  white.ribbon(shoulder.map(at => at(-0.32)), 0.14, false);
   asphalt.shape([...shops, [-226, 107.25], [-238, 107.16], [-260.8, 101.75],
     [-275.38, 102.15], [-285.96, 103.51], [-294.24, 105.75]]);
   asphalt.shape([...opposite, [-255.55, 94.59], [-260.81, 101.75],
@@ -437,8 +450,38 @@ function buteFrontage({ brick, grass, walks }, kerbs, asphalt, mass) {
     [-281.21, 115.86], [-289.41, 121.04], [-294.01, 121.16]]);
   walks.shape([[-293, 124.76], [-288.66, 124.76], [-288.66, 130.13], [-292.5, 130.13]]);
   walks.shape([[-292, 140.87], [-288.66, 140.87], [-288.66, 145.31], [-292, 145.31]]);
-  walks.shape([[-273.6, 111.21], [-268.37, 110.92], [-268.03, 115.82], [-273.23, 116.24]]);
-  walks.shape([[-247.32, 111.51], [-241.56, 111.61], [-241.66, 115.34], [-247.38, 115.24]]);
+  // Turn the through-walk around the bend, then taper the final
+  // section to match the narrower flags on the way to Granby.
+  const walk = plan.paths.find(p => p.id === 400685160);
+  const axis = [...walk.pts.slice(0, 8), [-253.84, 111.04], [-244.46, 111.21],
+    [-238.02, 111.33], [-226, 111.51]];
+  const start = downtown.length;
+  panels(downtown, axis, walk.width);
+  for (const run of downtown.slice(start)) {
+    run.promenade = true;
+    const at = run.at;
+    run.at = (t, d) => {
+      const x = at(t, 0)[0];
+      const taper = Math.max(0, (x + 253.84) / 27.84);
+      return at(t, d * (1 - 0.17 * taper / run.half));
+    };
+  }
+  // Fan the flags from the back of the walk into the two recessed
+  // doorways. Nothing stands on the public side of the piers.
+  const { ring } = building(408624623);
+  for (const { edge, left, right, files } of charlotteDoors) {
+    const { point } = edgeFrame(ring[edge], ring[edge + 1]);
+    const width = right - left - 0.54;
+    const l = point(left + 0.27, -1.31), r = point(right - 0.27, -1.31);
+    const front = edge === 4 ? [-272.91, 112.32] : [-247.99, 112.32];
+    const back = edge === 4 ? [-269.07, 112.15] : [-241, 112.39];
+    const span = Math.hypot(l[0] - front[0], l[1] - front[1]);
+    walks.shape([front, back, r, l]);
+    landings.push({ length: span, width, files, at(t, d) {
+      const a = 0.5 + d / width, b = t / span;
+      return front.map((x, i) => (x + a * (back[i] - x)) * (1 - b) + b * (l[i] + a * (r[i] - l[i])));
+    } });
+  }
 }
 
 // Greens Court and its southbound service return meet in a single

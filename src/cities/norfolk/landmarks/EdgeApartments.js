@@ -1,3 +1,4 @@
+import { charlotteApartments } from './CharlotteApartments.js';
 import { FRONTAGE } from '../materials.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, face, lights, storefront, windowBay } from './StreetFront.js';
@@ -104,8 +105,8 @@ function elevation(mass, bricks, glass, f, side, top) {
     return;
   }
   const groups = {
-    1: [2, 1], 2: [2, 2, 1, 2], 4: [2, 1, 2, 1],
-    5: [2, 2, 2, 2, 2], 7: [2, 2, 2, 2, 2, 2, 2, 2, 2],
+    1: [2, 1], 2: [2, 2, 1, 2],
+    7: [2, 2, 2, 2, 2, 2, 2, 2, 2],
   }[side];
   const pitch = w / groups.reduce((a, b) => a + b);
   const rise = (top - podium - 0.52) / 4;
@@ -225,6 +226,10 @@ export function edgeApartments(mass, bricks, glass, decks, { ring, top }) {
       f.band(0, f.length, 0, roof, -0.01, masonry[0], -1.75);
       brickFace(bricks, ring[i], ring[i + 1], roof, masonry[0]);
       laneFront(f, bricks, top);
+      return;
+    }
+    if (i === 4 || i === 5) {
+      charlotteApartments(mass, bricks, glass, f, i, podium, top);
       return;
     }
     shops(mass, glass, f, i);

@@ -60,6 +60,8 @@ function mark(seg, junctions, white, yellow) {
   const turnWidth = z => arena ? (arenaHalfWidth(road, z) - half) * 1.755 / 1.675 : approachWidth(z).turn;
   const boulevard = boulevardSection(road, seg.z);
   const line = (flat, left, width, dash = false, pocket = false, split = 0) => {
+    // The white edge follows the wider Charlotte fork in BoushStreet.
+    if (road.id === 159589316 && seg.x < -239 && left < 0 && !dash) return;
     // The last short shoulder ends in the curved hotel landing.
     if (road.id === 1055305017) {
       if (seg.x > -375 && !dash && left < 0) return;
