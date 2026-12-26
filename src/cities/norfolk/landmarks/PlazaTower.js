@@ -1,3 +1,4 @@
+import { arcadeBay, arcadePier, arcadePortal, loadingDoor } from './CharlotteDetails.js';
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
@@ -122,9 +123,11 @@ function colonnade(glass, stone, f, bays) {
     brickFace(stone, point(x, 0.12), point(x + pier, 0.12), 4.89,
       FRONTAGE.exchangeStone, 0.51, { scale: 2.5 });
     band(x - 0.12, x + pier + 0.12, 4.89, 5.21, 0.48, precast, -2.1);
+    arcadePier(f, x, x + pier, j % 2 === 1);
     if (j === bays) break;
     const a = x + pier, b = x + pitch;
     const entry = j === 1 || j === bays - 1;
+    arcadeBay(f, a, b, entry);
     for (let i = 0; i < 4; i++) {
       const l = a + i * (b - a) / 4, r = a + (i + 1) * (b - a) / 4;
       const door = entry && (i === 1 || i === 2);
@@ -260,6 +263,7 @@ function lobby(glass, f) {
     for (let y = 0.6; y < 9.9; y += 1.15) panel(x, x + 0.53, y, y + 0.03, cornice, 0.2);
   }
   const pitch = (w - 1.06) / 6;
+  arcadePortal(f, pitch);
   for (let i = 0; i < 6; i++) {
     const l = 0.53 + pitch * i, r = l + pitch;
     const door = i === 2 || i === 3;
@@ -309,6 +313,7 @@ function garage(f, pitch) {
   }
   for (const x of [0, pitch]) {
     const l = x + pier, r = x + pitch;
+    loadingDoor(f, l, r);
     band(l, r, 0, 0.047, 0, slate, -2.11);
     band(l, r, 0.04, 4.21, -0.68, bronze, -2.1);
     for (let j = 0; j < 10; j++) {
