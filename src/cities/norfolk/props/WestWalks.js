@@ -1,6 +1,8 @@
 import { farragutPark } from '../landmarks/FarragutPark.js';
 import { Flat } from '../geometry.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { freemasonGardens } from './FreemasonGardens.js';
+import { freemasonPaving } from './FreemasonPaving.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -12,7 +14,9 @@ export const westDrives = new Map([
 ]);
 export const westCrossings = [...westDrives.keys(), 400602387, 400602392, 400602403, 1324742539, 1492961056];
 
-export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, bars, trees }, mass) {
+export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, bars, trees }, mass, shrubs, shadows) {
+  const paving = freemasonPaving();
+  const gardens = freemasonGardens(mass, shrubs, shadows);
   const clay = new Flat(), setts = new Flat(), tables = new Flat();
   // A continuous herringbone field with a darker soldier course down
   // either side. Turn the courses together around each bend.
@@ -54,7 +58,11 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   brick.ribbon([[-494.8, 417.9], ...y.slice(2, 11), [-539.8, 234.2]], yarmouth.width + 6.4, false);
   brick.ribbon(m.slice(4), mews.width + 6.4, false);
   function run(street, points, sides) {
+    const first = borders.length;
     banks(mass, borders, points, street.width, sides);
+    if (street === freemason || street === yarmouth || street === mews) {
+      for (const border of borders.slice(first)) paving.gutter(border);
+    }
   }
   const yorkEnd = road(20587631);
   run(yorkEnd, [yorkEnd.pts[3], yorkEnd.pts[4]]);
@@ -67,6 +75,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const bend = [[-482.94, 352.4], y[5], [-491.9, 331.4]];
   run(yarmouth, bend, [-1]);
   banks(mass, borders, bend, yarmouth.width, [1], false);
+  paving.gutter(borders.at(-1));
+  clay.ribbon(bend, yarmouth.width + 5.46, false);
   run(yarmouth, [[-495.13, 324.67], [-503.45, 307.14]]);
   run(yarmouth, [[-511.16, 291.36], [-521.2, 271.41]], [-1]);
   run(yarmouth, [[-532.6, 248.65], [-539.18, 235.44]], [-1]);
@@ -82,6 +92,14 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   brickWalk([south[0], [-451.87, 279.62], south[2]]);
   brickWalk([south[5], south[6], [-485.4, 327.5]]);
   brickWalk([[-488.5, 321.65], south[0]]);
+  // Fill the tapered strips left between the straight mapped walks
+  // and the kerbs. Keep the front garden edge on the stoop side.
+  const row = edgeFrame(f[5], f[4]);
+  clay.shape([row.point(4, -4), row.point(56, -4), row.point(56, -6.45), row.point(4, -6.88)]);
+  clay.shape([row.point(4, 4), row.point(45, 4), row.point(45, 7.8), row.point(4, 8.1)]);
+  clay.shape([[-500.2, 301.2], [-497.2, 300.22], [-485, 322.07], [-489.1, 323.04]]);
+  clay.shape([[-489.94, 352.26], [-478.3, 352], [-474.95, 354.1], [-475.68, 358.57],
+    [-489.35, 356.99]]);
   const west = paths.get(1317014265).pts;
   brickWalk([[-527.1, 316.51], west[0], [-497.43, 329.38], [-492.35, 342.45], [-489, 353.9]]);
   brickWalk([[-489, 365.84], [-491.78, 375.6]], 2);
@@ -148,13 +166,21 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     const { ring } = plan.buildings.find(b => b.id === id);
     const { point } = edgeFrame(ring[edge], ring[(edge + 1) % ring.length]);
     brickWalk([point(station, 0.13), point(station, depth)], 1.62);
+    if (id === 407403176) gardens.frontGarden(point, station);
+    if (id === 407403176 || id === 407401941 || (id === 407401933 && edge >= 16)) {
+      banks(mass, borders, [point(station - 0.8, depth - 0.22), point(station + 0.8, depth - 0.22)], 0, [1], false);
+    }
   }
 
   // Plant only the broad verges and court lawns beyond the walk
   // square. Keep the narrow faces and the sight lines at ramps open.
-  const sites = [
+  const pavedSites = [
     [-433.59, 263.99], [-449.09, 261.26], [-473.51, 276.58], [-483.22, 281.76], [-493.12, 286.54],
     [-446.51, 281.62], [-511.39, 311.89], [-495.53, 343.46], [-473.08, 369.57],
+  ];
+  pavedSites.forEach(gardens.well);
+  const sites = [
+    ...pavedSites,
     [-497.42, 218.61], [-464.24, 178.48], [-475.33, 183.96], [-537.93, 215.77],
     [-463.05, 101.07], [-474, 106.01], [-483.65, 111.31], [-503.65, 120.75],
     [-513.29, 126.05], [-523.34, 130.54], [-544.37, 140.87], [-554.25, 145.7], [-564.13, 150.53],
@@ -176,16 +202,38 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   // of Yarmouth and Freemason. The contrasting headers face traffic.
   setts.ribbon([[-412.72, 272.81], ...f.slice(2, 6), [-532.77, 310.73]], freemason.width, false);
   setts.ribbon([[-481.99, 355.51], ...y.slice(5, 11), [-540.24, 233.31]], yarmouth.width, false);
-  const cross = (a, b, distance, span, width = 2.54) => {
+  // Carry the setts across the flared throat, stopping at the first
+  // projecting bay. Keep the shared aisle beyond it in asphalt.
+  const mouth = edgeFrame(m[9], m[8]);
+  setts.ribbon([m[9], mouth.point(11.8)], mews.width, false);
+  const exit = edgeFrame(y[3], y[2]);
+  setts.ribbon([y[4], y[3], exit.point(4.52)], yarmouth.width, false);
+  setts.shape([mouth.point(6.85, -3.75), [-485.85, 354.93], y[3]]);
+  paving.sill(exit.point(4.52, -3.75), exit.point(4.52, 3.75));
+  paving.sill(mouth.point(11.8, -3.75), mouth.point(11.8, 2.05));
+  // The recessed door and projecting bay on the far side share
+  // a short brick apron, with stone against the foot of the wall.
+  const bay = plan.buildings.find(b => b.id === 407402941).ring;
+  const turn = paving.corner(m[9], m[8], y[2], 5.3, 4.75, 1.55);
+  tables.shape([bay[6], [-488.16, 363.1], ...turn.reverse(), [-485.49, 366.02], bay[8], bay[7]]);
+  paving.sill(bay[6], bay[7]);
+  paving.sill(bay[7], bay[8]);
+  setts.ribbon([lane.pts[0], lane.pts[1]], lane.width, false);
+  for (const along of [f[4], f[6]]) {
+    for (const across of [y[6], y[8]]) paving.corner(f[5], along, across);
+  }
+  const cross = (a, b, distance, span, width = 2.54, sides = [-1, 1]) => {
     const { point } = edgeFrame(a, b);
     const across = t => [point(t, -span / 2), point(t, span / 2)];
     tables.ribbon(across(distance), width, false);
+    paving.crossing(point, distance, span, width, sides);
     for (const side of [-1, 1]) bars.ribbon(across(distance + side * (width / 2 - 0.08)), 0.16, false);
   };
   for (const end of [f[4], f[6], y[6], y[8]]) cross(f[5], end, 6.34, 8.12);
-  cross(y[3], y[4], 5.87, 8.12, 2.12);
+  cross(y[3], y[4], 6.8, 8.12, 2.12);
   cross(y[11], y[10], 6.16, 8.12, 2.12);
-  cross(m[9], m[8], 6.54, 8.4, 2.22);
+  // At the Mews the projecting bay leaves only a narrow apron.
+  cross(m[9], m[8], 7.94, 8.4, 2.22, [-1]);
   cross(lane.pts[0], lane.pts[2], 5.9, 5.36, 2.12);
   cross(alley.pts[0], alley.pts[1], 7.27, 5.7, 2.3);
 
@@ -219,5 +267,6 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   crossingBed.ribbon([[-417.8, 166.45], ...b.slice(0, 7), [-562, 237.76]], street.width, false);
   crossingBed.ribbon(york.pts.slice(1), york.width, false);
   farragutPark(plan, mass, trees, clay);
-  return { clay, setts, tables };
+  const { trim, drains, plates } = paving;
+  return { clay, setts, tables, trim, drains, plates };
 }
