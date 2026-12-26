@@ -4,7 +4,7 @@ import { lampBrass, lampIron, walkMetal } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { shore } from '../landmarks/WatersideWaterfront.js';
 import { casting } from './Casting.js';
-import { granbyLampRows } from './WatersideLamps.js';
+import { granbyLampRows } from './LampSites.js';
 
 const BAY = 1.96, FOOT = 0.092, GRIP = 1.035;
 

@@ -170,3 +170,56 @@ test('static batches keep camera and shadow instances in order, including shared
   assert.deepEqual(entries(a), [[0, 0], [10, 0.25], [20, 0.5], [30, 0.75]]);
   assert.deepEqual(entries(b), entries(a));
 });
+
+test('procedural groups keep build order and use world bounds for camera and shadow cuts', async () => {
+  const parent = new Group(), fittings = group('fittings');
+  parent.position.x = 100;
+  fittings.position.set(4, 2, 0);
+  const posts = new InstancedMesh(new BoxGeometry(2, 2, 2), undefined, 2);
+  posts.setMatrixAt(1, new Matrix4().makeTranslation(20, 0, 0));
+  fittings.add(posts);
+  const chunks = new CityChunks(parent, []);
+  parent.add(group('before'));
+  chunks.addStatic('posts', fittings, { cullInstances: true });
+  parent.add(group('after'));
+  assert.equal(chunks.get('posts').group, fittings);
+  assert.throws(() => chunks.addStatic('posts', posts.clone()), /Invalid city chunk/);
+  assert.throws(() => chunks.addStatic('again', fittings), /already attached/);
+  await chunks.prefetch();
+  await chunks.preload();
+  assert.deepEqual(visible(parent), ['before', 'fittings', 'after']);
+  const slice = x => new Box3(new Vector3(x, 2, 0), new Vector3(x + 1, 3, 1));
+  chunks.update(at(4), slice(4));
+  assert.equal(fittings.visible, false);
+  chunks.update(at(4), slice(4), slice(124));
+  assert.equal(fittings.visible, true);
+  assert.equal(posts.count, 1);
+  assert.equal(posts.instanceMatrix.array[12], 20);
+  chunks.update(at(104), slice(104));
+  assert.equal(posts.count, 1);
+  assert.equal(posts.instanceMatrix.array[12], 0);
+  chunks.update(at(104));
+  assert.equal(posts.count, 2);
+});
+
+test('long static batches skip offscreen runs and retain individual casters and the partial tail', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 259);
+  for (let i = 0; i < posts.count; i++) posts.setMatrixAt(i, new Matrix4().makeTranslation(i * 2, 0, 0));
+  chunks.addStatic('posts', posts, { cullInstances: true });
+  let tests = 0;
+  const slice = x => ({
+    intersectsBox(box) {
+      tests++;
+      return box.min.x <= x && box.max.x >= x;
+    },
+  });
+  const positions = () => Array.from({ length: posts.count }, (_, i) => posts.instanceMatrix.array[16 * i + 12]);
+  chunks.update(at(516), slice(516), slice(12));
+  assert.deepEqual(positions(), [12, 516]);
+  assert.ok(tests < 259, 'reject distant runs before testing their members');
+  chunks.update(at(200), slice(200));
+  assert.deepEqual(positions(), [200]);
+  chunks.update(at(0));
+  assert.deepEqual(positions(), Array.from({ length: 259 }, (_, i) => i * 2));
+});

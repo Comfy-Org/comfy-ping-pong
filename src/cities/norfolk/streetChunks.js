@@ -1,8 +1,9 @@
 import { Group } from 'three';
 import { CityChunks } from '../shared/CityChunks.js';
+import { WALK } from './frame.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
-// The plaza, railings and tree rows contribute to the initial reflection
+// The plaza, lamps, railings and tree rows contribute to the initial reflection
 // captures, contact shadows and collision index. Keep their full geometry
 // anywhere the camera or the sun can see it.
 export function streetChunks(street, shadows, benches) {
@@ -14,6 +15,7 @@ export function streetChunks(street, shadows, benches) {
   const rails = (section, minX, maxX, minZ, maxZ) => ({
     id: `railings-${section}`,
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
+    cullInstances: true,
     load: () => import('./props/WatersideRailings.js'),
     build: ({ railingCastings, buildWatersideRailings }) => {
       castings ??= railingCastings();
@@ -54,8 +56,33 @@ export function streetChunks(street, shadows, benches) {
       load: () => import('./landmarks/ChryslerHall.js'),
       build: ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches),
     },
+    // The paving and railings use the same sites. Install the lamps first
+    // to preserve the order of contact shadows and colliders.
+    {
+      id: 'lamps-downtown',
+      bounds: { minX: -175, maxX: -5, minZ: 285, maxZ: 405, minY: -2, maxY: 3 },
+      cullInstances: true,
+      load: () => import('./props/WatersideLamps.js'),
+      build: ({ buildWatersideLamps }) => {
+        const result = buildWatersideLamps(shadows);
+        street.colliders.push(...result.colliders);
+        return result;
+      },
+    },
     rails('granby', -175, -161, 286, 403),
     rails('quay', -191, 86, 1010, 1099),
+    // The downtown pass records all trunk colliders in site order and
+    // prepares the two rows below. Cull the scattered crowns individually.
+    {
+      id: 'trees-downtown',
+      bounds: WALK,
+      cullInstances: true,
+      load: () => import('./props/Trees.js'),
+      build: ({ buildTrees }) => {
+        street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);
+        return street.trees;
+      },
+    },
     {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
