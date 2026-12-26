@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, Object3D, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Object3D, Vector3 } from 'three';
 
 // A material batch often contains many consecutive triangles from the same
 // block. Trim only its two ends so even overlapping surfaces stay in order.
@@ -35,7 +35,7 @@ export function batchSizes(roots, select, size) {
  * Use fixed vertex positions. The draw window belongs to this object alone,
  * even if another object uses the original geometry or its vertex buffers.
  */
-export function staticRange(mesh, parentMatrix, rangeSize) {
+export function staticRange(mesh, parentMatrix, rangeSize, compact = false) {
   if (!eligible(mesh)) return;
   const source = mesh.geometry;
   const size = checkRangeSize(rangeSize);
@@ -65,6 +65,9 @@ export function staticRange(mesh, parentMatrix, rangeSize) {
   geometry.boundingBox = source.boundingBox;
   geometry.boundingSphere = source.boundingSphere;
   geometry.setDrawRange(start, drawRange.count);
+  if (compact) {
+    return { bounds, geometry, update: compactDraw(geometry, boxes, start, end, step) };
+  }
 
   // Narrow the union only during the matching camera or sun draw. Keep
   // the conservative range for other lights, passes and custom hooks.
@@ -119,7 +122,7 @@ export function staticRange(mesh, parentMatrix, rangeSize) {
 
 // Keep each attached tier intact, including nested transforms, draw order and
 // initially hidden meshes. Only the chunk manager controls the root visibility.
-export function installedRanges(root, select, rangeSize) {
+export function installedRanges(root, select, rangeSize, compact) {
   root.updateWorldMatrix(true, true);
   const batches = [];
   root.traverse(mesh => {
@@ -129,7 +132,7 @@ export function installedRanges(root, select, rangeSize) {
       size = rangeSize.get(mesh);
       if (size === undefined) return;
     } else if (select && (!(mesh.isMesh || mesh.isLineSegments) || !select(mesh))) return;
-    const range = staticRange(mesh, undefined, size);
+    const range = staticRange(mesh, undefined, size, compact);
     if (!range) return;
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });
@@ -146,4 +149,44 @@ export function installedRanges(root, select, rangeSize) {
 
 function outside(box, view, shadow) {
   return !view.intersectsBox(box) && !shadow?.intersectsBox(box);
+}
+
+// Camera-only batches can also skip gaps between visible runs. Keep one
+// private index and reuse its unchanged slots, including after a short draw.
+function compactDraw(geometry, boxes, start, end, step) {
+  const { index, attributes: { position }, drawRange: { count } } = geometry;
+  const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
+  const data = new ArrayType(index ? index.count : position.count);
+  for (let i = 0; i < data.length; i++) data[i] = index ? index.getX(i) : i;
+  const packed = new BufferAttribute(data, 1).setUsage(DynamicDrawUsage);
+  geometry.setIndex(packed);
+  const slots = Uint32Array.from(boxes.keys());
+  return view => {
+    let slot = 0, next = start, first = Infinity, last = 0;
+    for (let i = 0; i < boxes.length; i++) {
+      if (view && !view.intersectsBox(boxes[i])) continue;
+      const from = start + i * step, length = Math.min(step, end - from);
+      if (slots[slot] !== i) {
+        slots[slot] = i;
+        for (let j = 0; j < length; j++) data[next + j] = index ? index.getX(from + j) : from + j;
+        first = Math.min(first, next);
+        last = next + length;
+      }
+      slot++;
+      next += length;
+    }
+    if (first < last) {
+      // A second camera update can arrive before Three uploads the first.
+      const pending = packed.updateRanges[0];
+      if (pending) {
+        first = Math.min(first, pending.start);
+        last = Math.max(last, pending.start + pending.count);
+        packed.clearUpdateRanges();
+      }
+      packed.addUpdateRange(first, last - first);
+      packed.needsUpdate = true;
+    }
+    geometry.setDrawRange(start, view ? next - start : count);
+    return slot > 0;
+  };
 }

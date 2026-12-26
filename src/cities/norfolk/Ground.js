@@ -296,7 +296,7 @@ export class Ground {
    * One flat thing of one surface. They're drawn in the order they're laid, each over the last and
    * before anything that stands up (materials.js says why): `_laid` counts them.
    */
-  _lay(flat, material, name, tile = 1, y = STREET, rangeSize) {
+  _lay(flat, material, name, tile = 1, y = STREET, { rangeSize, cullRanges = true } = {}) {
     if (flat.empty) return null;
     const mesh = new THREE.Mesh(flat.geometry(tile), material);
     mesh.name = name;
@@ -308,7 +308,7 @@ export class Ground {
     // Test the flat layer's world box instead of its often city-wide
     // sphere. Keep its paint order even when other layers are offscreen.
     mesh.frustumCulled = false;
-    this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true, cullRanges: true, rangeSize });
+    this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true, cullRanges, rangeSize });
     return mesh;
   }
 
@@ -319,7 +319,7 @@ export class Ground {
     const patch = (kind, material, name, rangeSize) => {
       const flat = new Flat();
       for (const a of plan.areas) if (a.kind === kind && a.id !== GREEN) flat.shape(a.ring, a.holes);
-      this._lay(flat, material, name, 1, STREET, rangeSize);
+      this._lay(flat, material, name, 1, STREET, { rangeSize });
     };
     patch('water', surface.water(), 'water');
     // A few dozen triangles cover disconnected patches several blocks apart.
@@ -416,8 +416,10 @@ export class Ground {
     this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true, cullRanges: true, rangeSize: 16 });
     this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');
     this._lay(ramp.paint, surface.yellow(), 'Scope garage divider');
-    this._lay(avenues.yellow, surface.yellow(), 'Dividing lines');
-    this._lay(avenues.white, surface.paint(), 'Lane lines');
+    // Road markings from distant blocks share the same ordered paint layers.
+    const markings = { cullRanges: 'compact', rangeSize: 64 };
+    this._lay(avenues.yellow, surface.yellow(), 'Dividing lines', 1, STREET, markings);
+    this._lay(avenues.white, surface.paint(), 'Lane lines', 1, STREET, markings);
     this._lay(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92);
     this._lay(tracks.grooves, surface.asphalt(), 'Tide rail grooves');
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
@@ -442,11 +444,11 @@ export class Ground {
     const fittings = buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby);
     this.chunks.addStatic('downtown-sidewalks', fittings, avenueProps);
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
-    this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds');
+    this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds', 1, STREET, markings);
     this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6);
     this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE);
     this._lay(west.trim, surface.avenuePaving(), 'Freemason gutters and brick headers');
-    this._lay(avenues.bars, surface.paint(), 'crossings');
+    this._lay(avenues.bars, surface.paint(), 'crossings', 1, STREET, markings);
     const signals = buildSignals(shadows);
     this.showSignals = signals.show;
     this.trafficTime = 0;
