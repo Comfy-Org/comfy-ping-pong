@@ -118,14 +118,21 @@ function armrest(batch,mat,stud,x,grips){
   saddle(batch,mat,stud,x,-.197,.613,-1.37);
 }
 
-// Round the two wear edges and bevel the cut ends inside the original
-// span. Estimated 5 mm relief lets the gaps read down the paired row.
-function board(batch,mat,i,d,y,angle){
+// Estimated 6 mm roundover on both wear edges. Relieve just the two
+// mating edges at the tight nose bend so the boards clear one another
+// without shifting the face centres off the casting or the saddle.
+function board(batch,mat,i,d,y,angle,saddle){
   const c=Math.cos(angle),s=Math.sin(angle);
-  const at=(x,v,h)=>[x,y+s*v+c*h,d+c*v-s*h];
-  const profile=[[-.027,-.016],[.027,-.016],[.030,-.013],[.030,.010],
-    [.028,.014],[.024,.016],[-.024,.016],[-.028,.014],[-.030,.010],[-.030,-.013]];
-  const ring=(x,end)=>profile.map(([v,h])=>at(x,end?v*.85:v,end?h*.74:h));
+  const side=(sign)=>{
+    const w=(i===0 && sign<0 || i===1 && sign>0) ? .0265 : .030;
+    return [[w-.003,-.016],[w,-.013],[w,.010],[w-.0008,.013],
+      [w-.003,.0152],[w-.006,.016]].map(([v,h])=>[sign*v,h]);
+  };
+  const profile=[...side(1),...side(-1).reverse()];
+  const ring=(x,end)=>profile.map(([v,h])=>{
+    if(end){v*=.85;h*=.74;}
+    return [x,y+s*v+c*h,d+c*v-s*h];
+  });
   const left=ring(-half,true),right=ring(half,true);
   const stations=[left,ring(-half+.005,false),ring(half-.005,false),right];
   const start=batch.parts.get(mat)?.length ?? 0;
@@ -137,20 +144,16 @@ function board(batch,mat,i,d,y,angle){
     }
   }
   const uv=batch.surfaceUVs.get(mat);
-  const capStart=batch.parts.get(mat).length;
   for(let j=2;j<left.length;j++){
     batch.triangle(mat,left[0],left[j-1],left[j]);
     batch.triangle(mat,right[0],right[j],right[j-1]);
   }
-  // Unroll the grain in board coordinates. Sample across the thickness
-  // at the cut instead of stretching one column of texels over the end.
+  // Keep the section in metres for both grain and contact shade. The
+  // integer part identifies the board, the sign marks saddle boards.
   const points=batch.parts.get(mat);
   for(let j=start;j<points.length;j+=3){
     const dy=points[j+1]-y,dz=points[j+2]-d;
-    const v=s*dy+c*dz,h=c*dy-s*dz,end=j>=capStart;
-    // One UV strip per slat. Keep the cut grain and the wear edge
-    // in that strip so all fourteen boards share one timber draw.
-    uv.push(end?4*h:points[j]*.54,i+.5+(end?4*v+1.8*h:2.8*v+1.6*h));
+    uv.push(s*dy+c*dz,(saddle?-1:1)*(i+.5+c*dy-s*dz));
   }
 }
 
@@ -166,7 +169,7 @@ function fixings(batch,iron,polished,d,y,angle,face=.016,stations=feet){
     const center=rim(0,0,face+.003);
     for(let j=0;j<8;j++){
       const a=rim(j,.007,face+.0015),b=rim(j+1,.007,face+.0015);
-      batch.quad(iron,rim(j,.011,face+.0003),a,b,rim(j+1,.011,face+.0003));
+      batch.quad(iron,rim(j,.011,face-.0005),a,b,rim(j+1,.011,face-.0005));
       batch.triangle(polished,center,b,a);
     }
   }
@@ -240,8 +243,8 @@ const ankle=[[.002,.036,.032,.035],[.008,.064,.026,.027],[.018,.12,.023,.024],
 function bench(batch,wood,iron,polished,grips){
   batch.surfaceUVs=new Map([[wood,[]]]);
   for(const [i,[d,y,angle]] of slats.entries()){
-    board(batch,wood,i,d,y,angle);
     const saddle=(d>=.187 && d<=.257) || (y>=.579 && y<=.648);
+    board(batch,wood,i,d,y,angle,saddle);
     if(!saddle)fixings(batch,iron,polished,d,y,angle,.016,supports);
   }
   stretcher(batch,iron);
@@ -298,37 +301,30 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
   wood.onBeforeCompile=shader=>{
     shader.uniforms.benchThrow={value:new THREE.Vector2(...throwPerMetre)};
     // Contact at the saddles and soft shade beneath the three arms.
-    const varying='varying vec3 vSeatPosition, vFinish; varying vec2 vCut; varying float vRear;\n';
+    const varying='varying vec3 vSeatPosition, vFinish; varying vec3 vSection; varying float vRear;\n';
     shader.vertexShader=varying+shader.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
       vSeatPosition=position;
-      // The cut faces use board-local UVs, independent of the long
-      // edges. Reconstruct their cross section for the growth rings.
-      float end = step(.939,abs(position.x)) * (1.-step(.10,abs(uv.x)));
-      vCut = end*vec2(uv.x,fract(uv.y)-.5-.45*uv.x);
-      float slat=floor(uv.y);
+      float slat=floor(abs(uv.y));
+      float v=uv.x, h=fract(abs(uv.y))-.5;
+      vSection=vec3(v,h,step(0.,uv.y));
+      // The cap samples grain across the cut. The long sides share a
+      // continuous strip, including the turn under the front of the seat.
+      vMapUv=abs(normal.x)>.99 ? vec2(4.*h,4.*v+1.8*h)
+                               : vec2(position.x*.54,2.8*v+1.6*h);
       vec2 offset=vec2(0.);
       #ifdef USE_INSTANCING
         offset=fract(instanceMatrix[3].xz*.183);
       #endif
-      vMapUv+=offset+slat*vec2(.317,.439)-vec2(0.,.5);
-      // Offset the sequence for each bench. Slightly burnish the
-      // exposed edges, darkening the grain below the rolled lip.
+      vMapUv+=offset+slat*vec2(.317,.439);
       float tone=fract(slat*.618+offset.x);
-      float across=fract(uv.y)-.5;
-      // Each exposed arris catches daylight. Keep the lower bevel
-      // dark at the board joint, even along the curved seat.
-      float edge=smoothstep(.085,.108,abs(across));
-      // Separate the exposed bevel from the shaded slat gaps. The
-      // unrolled UV alone cannot distinguish the back from the face.
-      float face=dot(normal,normalize(vec3(0.,1.,.85)));
-      vRear=1.-smoothstep(-.22,.22,face);
-      float bounce=mix(.78,1.,smoothstep(-.76,.32,face));
-      // Pale wear catches the top of the backrest and the seat nose.
-      float wear=(1.-vRear)*edge*(.38+.62*abs(normal.y));
-      vFinish=mix(vec3(.65,.58,.54),vec3(1.07,1.10,1.19),tone)
-        * mix(1.,across>0. ? 1.22 : .58,edge)*bounce;
-      vFinish+=wear*vec3(.11,.14,.17);
+      // Follow the local roundover on both edges, including the raked
+      // back. A narrow highlight separates the face from the dark joint.
+      vRear=1.-smoothstep(-.010,.010,h);
+      float wear=smoothstep(.023,.027,abs(v))*smoothstep(.010,.015,h);
+      float light=mix(.55,1.,smoothstep(-.008,.015,h));
+      vFinish=mix(vec3(.69,.61,.53),vec3(1.12,1.10,1.12),tone)
+        * (light+.34*wear);
     `);
     shader.fragmentShader=varying+`
       uniform vec2 benchThrow;
@@ -366,12 +362,17 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
       float edge = smoothstep(.930,.94,abs(seat.x));
       // Vary the ring centre from board to board. Fade the grain
       // before it reaches pixel scale along the length of the row.
-      float radius=length(vCut+vec2(.26,.09-.13*vFinish.g));
+      float radius=length(4.*vSection.yx+vec2(.26,.09-.13*vFinish.g));
       float rings=sin(380.*radius)*(1.-smoothstep(.003,.012,fwidth(radius)));
-      diffuseColor.rgb *= 1.+edge*.17*rings;
+      diffuseColor.rgb *= 1.+edge*.22*rings;
+      // Recess the rim of each exposed fixing into the timber. Fade
+      // subpixel contact rings before they shimmer down the row.
+      float head=length(vec2(lateral,vSection.x));
+      float rim=vSection.z*(1.-smoothstep(.010,.016,head))
+        * (1.-smoothstep(.005,.02,fwidth(head)));
       // The slats occlude more sky at the bend than at the seat edge.
       float bendShade=1.-smoothstep(.025,.18,distance(seat.yz,vec2(.47,-.15)));
-      float shade=mix(.56*contact+.24*arm+.17*bendShade,.46*bearing,vRear);
+      float shade=mix(max(.56*contact,.37*rim)+.24*arm+.17*bendShade,.46*bearing,vRear);
       diffuseColor.rgb *= vFinish*(1.-shade)*(1.-.55*armShade*(1.-vRear))*(1.-.26*edge);
     `);
   };
@@ -445,12 +446,15 @@ function benchShade(batch,sites,throwPerMetre){
   // rectangle so the occlusion extends through the overhang at both ends.
   for(let i=1;i<=12;i++){
     const r=.025*i, x=half-.13+r, z=.155+r;
-    ctx.fillStyle='rgba(255,0,0,'+(.075*(1-i/13))+')';
+    ctx.fillStyle='rgba(255,0,0,'+(.057*(1-i/13))+')';
     ctx.beginPath();
     ctx.roundRect(-x,.035-z,2*x,2*z,.06+r);
     ctx.fill();
   }
-  for(const u of feet)pool(u,0,.26,.33,.34);
+  // The low tie tube and the three cradles interrupt the softer pool
+  // under the boards. Keep the overhang and space between legs lighter.
+  pool(0,-.04,.94,.23,.17);
+  for(const u of supports)pool(u,0,.26,.33,u===0 ? .14 : .34);
   for(const u of feet)for(const v of pads){
     // The foot blocks ambient light directly underneath. Its leg
     // leaves a tapering penumbra in the direction of the sun projection.
