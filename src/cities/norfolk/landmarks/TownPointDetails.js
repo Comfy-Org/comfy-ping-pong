@@ -3,7 +3,16 @@ import { FRONTAGE as t } from '../materials.js';
 import { within } from '../plan.js';
 import { AvenueSlabs } from '../props/BrambletonWalk.js';
 import { banks, panels } from '../props/WalkRuns.js';
+import { parkFurniture } from '../props/TownPointFurniture.js';
 import { edge, edgeFrame } from './Frontage.js';
+import { bandShell } from './TownPointStage.js';
+import { fountains, parkCircles } from './TownPointFountains.js';
+
+export function townPointFestival(park, waterfront) {
+  parkFurniture(park, waterfront);
+  bandShell(park);
+  return fountains(park);
+}
 
 // The slab includes its own brick soldiers. Leave a narrow margin of the
 // underlying herringbone and mitre only along the same path at forks.
@@ -22,7 +31,9 @@ export function parkWalks(paths) {
       runs.push(run);
     });
   }
-  return new AvenueSlabs(runs);
+  // Short, flush link from the oval to the riverside brick roundel.
+  panels(runs, [[-352.6, 1007.4], [-350.5, 1017.9]], 3.6);
+  return parkCircles(new AvenueSlabs(runs));
 }
 
 // A pair of service houses, a larger lawn hall and the octagonal kiosk.
@@ -75,6 +86,23 @@ export function parkPavilion(mass, ring, top) {
   const skirt = scale(service ? 1.14 : 1.09);
   trim(scale(1.018), eave - 0.28, eave - 0.085, t.lintel);
   trim(skirt, eave - 0.085, eave + 0.055, t.slate);
+  // Raised seams run to the corresponding point on the folded ridge
+  // or lantern. Keep the seam ends just proud of the green roof.
+  function seams(upper, height) {
+    for (let i = 0; i < count; i++) {
+      const j = (i + 1) % count;
+      const lower = edgeFrame(skirt[i], skirt[j]), high = edgeFrame(upper[i], upper[j]);
+      const n = Math.ceil(lower.length / 0.86);
+      for (let k = 0; k < n; k++) {
+        const strip = frame => {
+          const d = frame.length * k / n;
+          return [frame.point(d - 0.025, 0.045), frame.point(d + 0.025, 0.045),
+            frame.point(d + 0.025, -0.06), frame.point(d - 0.025, -0.06)];
+        };
+        mass.loft(strip(lower), strip(high), eave + 0.081, height + 0.028, t.lancet, { cap: true });
+      }
+    }
+  }
   if (service) {
     // Fold the long sides towards a narrow ridge, following the actual
     // orientation of each house rather than the world axes.
@@ -86,11 +114,21 @@ export function parkPavilion(mass, ring, top) {
       return [x + u * along, z + v * along];
     });
     mass.loft(skirt, ridge, eave + 0.055, top, t.patina, { cap: true });
+    seams(ridge, top);
     trim(ridge, top, top + 0.085, t.slate);
   } else {
     const lantern = scale(kiosk ? 0.23 : 0.38);
     mass.loft(skirt, lantern, eave + 0.055, top - 0.42, t.patina);
+    seams(lantern, top - 0.42);
     trim(lantern, top - 0.42, top, t.lancet);
+    lantern.forEach((a, i) => {
+      const { band, length } = edge(mass, a, lantern[(i + 1) % count]);
+      const n = Math.ceil(length / 0.95);
+      for (let k = 0; k < n; k++) {
+        const d = length * k / n;
+        band(d, d + 0.074, top - 0.42, top, 0.05, t.silver);
+      }
+    });
     const hood = scale(kiosk ? 0.29 : 0.44);
     trim(hood, top, top + 0.1, t.lintel);
     mass.loft(hood, scale(0.06), top + 0.1, top + (kiosk ? 0.68 : 1.04), t.patina, { cap: true });
@@ -141,6 +179,16 @@ export function parkGardens({ park, lawns, terraces }, shade, garden) {
     plantingBed(garden, at(7), at(24));
     plantingBed(garden, at(34), at(54));
   }
+
+  // Back the shaded seating bays with low evergreen drifts. Stop
+  // either side of the route from the north garden to the big lawn.
+  const chord = park.paths[1].pts;
+  for (const i of [1, 2, 4, 5]) {
+    const { point, length } = edgeFrame(chord[i], chord[i + 1]);
+    plantingBed(garden, point(2, 5.45), point(length - 2, 5.45));
+  }
+  plantingBed(garden, [-361, 1013], [-360, 1018]);
+  plantingBed(garden, [-341, 1015], [-341, 1023]);
 
   // Follow the inside of the turning loop, back from the two ramps.
   const island = park.service.pts;
