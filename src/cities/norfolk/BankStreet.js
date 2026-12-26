@@ -3,6 +3,7 @@ import { FRONTAGE } from './materials.js';
 import { courtRim } from './MarketStreet.js';
 import { panels } from './props/WalkRuns.js';
 import { museumFronts } from './landmarks/FreemasonBend.js';
+import { greenShopEntries } from './landmarks/MonticelloApartments.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 
@@ -21,7 +22,7 @@ function section(pts, axis) {
 // The Bank footway crosses the deck entrance and service aisle at
 // different angles. Stop the scored stone at the painted ladder and
 // aim each warning plate along its own half of the surveyed crossing.
-function garageWalks(roads, paths, { landings, downtown, brambleton }) {
+function garageWalks(roads, paths, { landings, downtown, brambleton }, station) {
   const path = id => paths.find(p => p.id === id);
   for (const [id, drive] of [[1215394584, 407973493], [1215394585, 20593380]]) {
     const { pts: [a, centre, b], width } = path(id);
@@ -36,12 +37,20 @@ function garageWalks(roads, paths, { landings, downtown, brambleton }) {
   }
   // Follow the two driveway kinks on Freemason without extending
   // the concrete into either carriageway. Keep both drives at grade.
-  for (const id of [625191250, 407973512, 625191249]) {
-    const { pts, width } = path(id);
-    panels(downtown, pts, width);
+  const frontage = [...path(1454030442).pts.slice().reverse(),
+    ...path(625191250).pts.slice(0, -1).reverse(), ...path(407973512).pts.slice(1),
+    ...path(625191249).pts.slice(1)];
+  const { pts: [, bend, end], width: walkWidth } = path(407973506);
+  frontage.push(bend);
+  panels(downtown, [...frontage, end], walkWidth);
+  // Fit the doorstep to the near side of the through walk, including
+  // the change of bearing between the two garage entrances.
+  const near = section(frontage, 0);
+  for (const { at: [x, z], width } of greenShopEntries(station.ring)) {
+    const depth = d => near(x + d, -walkWidth / 2)[1] - z;
+    const length = depth(0);
+    landings.push({ width, length, at: (t, d) => [x + d, z + t * depth(d) / length] });
   }
-  const [corner, bend, end] = path(407973506).pts;
-  panels(downtown, [corner, bend, end], path(407973506).width);
   // Connect the southern exit under the canopy to the brick margin
   // of the existing through walk. Keep the drive sightline open.
   const approach = path(407973518);
@@ -88,8 +97,8 @@ function apronStones(mass, arc, sign) {
 export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
   const { brick, grass, walks, yellow, white, landings, borders, downtown } = avenues;
   baylorCorner(roads, paths, avenues, kerbs, asphalt, mass);
-  stationAprons(roads, brick, kerbs, asphalt, mass);
-  garageWalks(roads, paths, avenues);
+  stationAprons(roads, avenues, kerbs, asphalt, mass);
+  garageWalks(roads, paths, avenues, buildings.find(b => b.id === 6108879 && b.box.minX < 0));
   const bank = roads.find(r => r.id === 20587031);
   const east = roads.find(r => r.id === 1492972459);
   const street = section(bank.pts, 1);
@@ -300,16 +309,16 @@ function parishCourt(drive, { brick, grass, walks }, kerbs, asphalt, mass, cross
 // At the north side of Freemason the two driveways meet the road
 // at different angles. Follow the bend in the centreline, flaring
 // the asphalt only between the through walk and the gutter.
-function stationAprons(roads, brick, kerbs, asphalt, mass) {
+function stationAprons(roads, { brick, borders }, kerbs, asphalt, mass) {
   const street = roads.find(r => r.id === 834860205);
   const line = street.pts.slice().reverse();
   const at = section(line, 0);
   const lip = (x, offset = 0) => at(x, offset - street.width / 2);
-  brick.shape([[-42, 263.8], [36, 263.8], [36, 274], [-42, 274]]);
-  // The western walk runs tight to the gutter. Keep the curb
-  // flush from the Monticello crossing through the pinch point.
-  let start = -27;
-  kerbs.ribbon([lip(-66.4, -0.14), lip(start, -0.14)], 0.56, false);
+  // Take the brick into the window reveals. Carry the gutter past
+  // the west corner, dropping the last stone before the crossing.
+  const frontage = line.filter(([x]) => x > -66.4 && x < 69.2).reverse().map(([x]) => lip(x));
+  brick.shape([[-66.4, 262.24], [69.2, 262.24], lip(69.2), ...frontage, lip(-66.4)]);
+  let start = -66.4;
   for (const id of [407973502, 407973504]) {
     const { pts, width } = roads.find(r => r.id === id);
     const [[x], [u, z], [end, back]] = pts;
@@ -333,13 +342,14 @@ function stationAprons(roads, brick, kerbs, asphalt, mass) {
       }
     }
   }
-  // The walk swings close to the second exit before turning north.
-  kerbs.ribbon([lip(start, -0.14), lip(42, -0.14)], 0.56, false);
-  edge(42, 74.6);
+  edge(start, 74.6);
 
   function edge(l, r) {
     const xs = [l, ...line.map(([x]) => x).filter(x => x > l && x < r), r];
-    curb(xs.map(x => lip(x, -0.16)), kerbs, mass);
+    const stations = xs.map(x => d => lip(x, -d));
+    kerbs.ribbon(stations.map(at => at(0.14)), 0.56, false);
+    sidewalkCurb(mass, stations, 0.25);
+    borders.push({ stations, width: 0.25 });
   }
 }
 
