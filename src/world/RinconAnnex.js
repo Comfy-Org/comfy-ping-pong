@@ -1,5 +1,6 @@
 // OSM way 44106213. The entrances on Mission and Spear are mapped nodes.
 // Bay proportions and setbacks follow the 1943 SF Memory and 2008 Hofmann views.
+import { masonry } from './EmbarcaderoYMCA.js';
 import { facadeLettering } from './FacadeLettering.js';
 
 import { allowPostalLobby, buildPostalLobby, missionEnds, spearEnds, postalFloor } from './RinconPostalLobby.js';
@@ -71,6 +72,110 @@ function elevation(w,centers,doors,m,parent,stepped=true) {
   w.box(m.stone,0,w.length,parapet-.13,parapet,-.1,.09);
 }
 
+// SFMTA Steuart two-way study, looking south from Mission. The Annex
+// has deep, dark workroom windows over a stepped stone base. Use the
+// existing bay stations. Sill, recess and cornice dimensions are estimates.
+function steuartElevation(w,m,solid){
+  const L=w.length, sill=1.64, head=10.04;
+  const stone=masonry(solid,['#dedbd2','#e0ddd5','#e5e2db','#e1ded6'],'#d2cfc8',1.58,.66);
+  stone.emissive.set('#a6a5a4');
+  stone.emissiveIntensity=.54;
+  const base=masonry(solid,['#797571','#797677','#7f7b76'],'#575453',1.58,.54);
+  base.emissiveIntensity=.42;
+  const bronze=solid('#322e2c',.48),shadow=solid('#484541');
+  const glass=m.glass.clone();
+  glass.color.set('#242730');
+  glass.reflectivity=.065;
+  const upper=glass.clone();
+  upper.reflectivity=.12;
+  const vent=solid('#6d6a65');
+  const ledge=solid('#aaa69e');
+  ledge.emissive.set('#444039');
+  // Split each opening into three paired lights, with a continuous
+  // louvred band and projecting bronze posts between the pairs.
+  function lights(a,b,y,top,cols,rows,pane){
+    w.panel(pane,a,b,y,top,-.32);
+    for(let i=1;i<cols;i++){
+      const x=a+(b-a)*i/cols;
+      if(i%2===0)w.box(bronze,x-.072,x+.072,y,top,-.33,-.045);
+      else w.panel(bronze,x-.021,x+.021,y,top,-.295);
+    }
+    for(let i=1;i<rows;i++){
+      const h=y+(top-y)*i/rows;
+      w.panel(bronze,a,b,h-.023,h+.023,-.28);
+    }
+  }
+  function surround(a,b,y,top){
+    for(const x of [a,b])w.box(shadow,x-.055,x+.055,y,top,-.36,.015);
+    w.box(shadow,a,b,top-.065,top,-.36,.015);
+    w.box(ledge,a-.08,b+.08,y-.075,y,-.35,.085);
+  }
+  // Closed end panels sit below the narrow vertical windows. Neither
+  // end changes the entrances on the other two sides of the building.
+  w.box(base,0,L,-.11,sill,-.37,.09);
+  const start=3.57,end=L-start;
+  w.box(base,start,end,-.08,.56,.08,.48);
+  w.box(ledge,start,end,.56,.63,.08,.52);
+  w.box(shadow,start,end,.63,.71,.085,.18);
+  for(const x of [2.5,L-2.5]){
+    w.box(base,x-1.04,x+1.04,0,2.69,.07,.26);
+    w.panel(bronze,x-.79,x+.79,.015,2.43,.27);
+    w.box(ledge,x-1.08,x+1.08,2.69,2.79,-.11,.35);
+  }
+  let edge=0;
+  function bay(x,slit=false){
+    const half=slit ? .41 : 1.78, a=x-half,b=x+half;
+    const y=slit?2.79:sill;
+    w.box(stone,edge,a,sill,cornice,-.37,0);
+    if(slit)w.box(stone,a,b,sill,y,-.37,0);
+    w.box(stone,a,b,head,cornice,-.37,0);
+    surround(a,b,y,head);
+    if(slit)lights(a,b,y,head,2,13,upper);
+    else{
+      lights(a,b,y,3.67,6,4,glass);
+      lights(a,b,4.69,head,6,10,upper);
+      // Keep both bronze uprights continuous across the louvres.
+      for(const u of [x-half/3,x+half/3])
+        w.box(bronze,u-.072,u+.072,3.67,4.69,-.33,-.045);
+      w.panel(bronze,a,b,3.67,4.69,-.27);
+      for(let i=0;i<9;i++){
+        const h=3.70+.113*i;
+        w.batch.quad(vent,w.point(a,h,-.17),w.point(b,h,-.17),
+          w.point(b,h+.055,-.26),w.point(a,h+.055,-.26));
+      }
+      for(const side of [-1,1]){
+        const u=x+side*1.97;
+        w.box(stone,u-.16,u+.16,sill,cornice-.22,-.04,.18);
+      }
+      relief(w,x,m);
+    }
+    edge=b;
+  }
+  bay(2.5,true);
+  for(let i=0;i<9;i++)bay(6.6+i*9.49);
+  bay(L-2.5,true);
+  w.box(stone,edge,L,sill,cornice,-.37,0);
+
+  // The cornice stops short of both end slits. Step the upper floor
+  // back behind it and close the reveals against the original shell.
+  w.box(shadow,start,end,cornice-.34,cornice-.22,-.02,.23);
+  w.box(ledge,start,end,cornice-.22,cornice-.04,-.02,.42);
+  w.box(m.cap,start,end,cornice-.04,cornice+.12,-.2,.59);
+  w.box(stone,0,L,cornice,cornice+.52,-.37,-.10);
+  const count=Math.round(L/4.74);
+  edge=0;
+  for(let i=0;i<count;i++){
+    const x=(i+.5)*L/count,a=x-.58,b=x+.58;
+    w.box(stone,edge,a,cornice+.52,14.65,-.37,-.10);
+    surround(a,b,cornice+.52,14.65);
+    lights(a,b,cornice+.52,14.65,2,4,upper);
+    edge=b;
+  }
+  w.box(stone,edge,L,cornice+.52,14.65,-.37,-.10);
+  w.box(stone,0,L,14.65,parapet-.15,-.37,-.10);
+  w.box(ledge,0,L,parapet-.15,parapet,-.37,.045);
+}
+
 export function buildRinconAnnex(parent,batch,wall,ring,solid,glass) {
   const m={stone:solid('#f1f0ed'),shade:solid('#e3dfd4'),base:solid('#65797d'),
     cap:solid('#4b595a'),dark:solid('#313632'),frame:solid('#454941'),wave:solid('#517988'),glass};
@@ -84,7 +189,7 @@ export function buildRinconAnnex(parent,batch,wall,ring,solid,glass) {
   const spear=wall(...spearEnds);
   elevation(spear,Array.from({length:9},(_,i)=>10.43+i*9.49),[1],m,parent,false);
   const steuart=wall([-111.4,-74.3],[-201.2,-78.3]);
-  elevation(steuart,Array.from({length:9},(_,i)=>6.6+i*9.49),[],m,parent);
+  steuartElevation(steuart,m,solid);
   // The visible upper addition stands back from all three historic elevations.
   const setback=[[-194,-69],[-122,-66],[-123,-4],[-196,-6]];
   for(let i=0;i<4;i++){

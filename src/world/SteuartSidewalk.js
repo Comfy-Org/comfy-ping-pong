@@ -83,7 +83,7 @@ function treeWells(shade, parent) {
 // SFMTA Steuart two-way drawing (sheet 6). Fit the section between the
 // existing walk and the tree wells across from it. Taper the west lane
 // at the junctions. This does not extend either walking boundary.
-function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete,walk){
+function steuartRoad(batch,ground,solid,curb,asphalt,concrete,walk){
   const L=curb.length;
   const point=(u,d)=>{
     const [x,,z]=curb.point(u,0,d);
@@ -125,21 +125,15 @@ function steuartRoad(batch,ground,wall,solid,curb,asphalt,concrete,walk){
     const [a,wa]=section[i-1],[b,wb]=section[i];
     const start=point(a,wa),end=point(b,wb);
     ground.floor(a<115?overlay:asphalt,[point(a,0),point(b,0),end,start],grade);
-    // Tie into the existing Annex slab at the north edge of the terrain.
-    const far=p=>[p[0],-78];
+    // Use the back of the curb as the edge of the walk, so the flat
+    // Annex slab cannot cover the sloping nose. Keep the joint at z=-78.
+    const near=farEdge(a,wa),farSide=farEdge(b,wb);
     if(start[1]<-78 && end[1]<-78){
-      ground.floor(concrete,[start,end,far(end),far(start)],0);
+      ground.quad(concrete,near[0],farSide[0],[end[0],0,-78],[start[0],0,-78]);
     }
-    if(a<55 || a>=87){
-      // Shared vertices keep the gutter closed through the bend.
-      const near=farEdge(a,wa),farSide=farEdge(b,wb);
-      [lip,lip,lip,channel,joints,joints].forEach((mat,j)=>
-        ground.quad(mat,near[j],farSide[j],farSide[j+1],near[j+1]));
-    }else{
-      const edge=wall(start,end);
-      edge.box(lip,0,edge.length,grade,.004,0,.16);
-      batch.strip(joints,[start,end],.042,grade+.005);
-    }
+    // Continue the same gutter through the full Annex frontage.
+    [lip,lip,lip,channel,joints,joints].forEach((mat,j)=>
+      ground.quad(mat,near[j],farSide[j],farSide[j+1],near[j+1]));
   }
   // A poured gutter and a narrow asphalt seam run along the low curb.
   const gutter=solid('#898882');
@@ -273,7 +267,7 @@ export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site)
     shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>',
       '#include <aomap_fragment>\nreflectedLight.directDiffuse *= ambientOcclusion;');
   };
-  const [bulbStart,bulbEnd]=steuartRoad(batch,ground,wall,solid,curbLine,site.asphalt,concrete,walk);
+  const [bulbStart,bulbEnd]=steuartRoad(batch,ground,solid,curbLine,site.asphalt,concrete,walk);
   ground.floor(walk, [[west,wallZ(west)-.35],[east,wallZ(east)-.35],
     [east,curbZ(east)],[west,curbZ(west)]], 0);
 
