@@ -1,3 +1,4 @@
+import { farragutPark } from '../landmarks/FarragutPark.js';
 import { Flat } from '../geometry.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { banks, panels } from './WalkRuns.js';
@@ -135,12 +136,14 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   // door bay. The five portals in the long row share one pitch.
   const stoops = [
     [407401913, 0, 1.31, 3.85], [407401914, 3, 6.86, 3.05], [407401917, 4, 1.29, 2.23],
-    [407401919, 2, 1.35, 3.75], [407401920, 2, 5.48, 2.62], [407401921, 2, 7.64, 1.98],
+    [407401919, 2, 1.35, 3.75], [407401920, 2, 6.1, 2.62], [407401921, 2, 7.64, 1.98],
     [407401926, 10, 8.51, 3.54], [407401906, 6, 2.02, 2.15], [407401909, 11, 1.65, 2.11],
     [407403066, 0, 8.76, 1.68], [407401918, 2, 1.75, 1.94], [407401937, 12, 1.57, 2.35],
     [407401941, 8, 1.52, 6.88],
+    [407401933, 10, 1.21, 3.22], [407401933, 12, 1.23, 3.54], [407401933, 14, 1.52, 4.85],
+    [407401933, 16, 1.22, 4.21], [407401933, 18, 1.26, 5.26],
   ];
-  for (let i = 0; i < 5; i++) stoops.push([407403176, 3, (i + 0.75) * 8.9, 4.09]);
+  for (let i = 0; i < 5; i++) stoops.push([407403176, 3, (i + 5 / 6) * 8.9, 4.09]);
   for (const [id, edge, station, depth] of stoops) {
     const { ring } = plan.buildings.find(b => b.id === id);
     const { point } = edgeFrame(ring[edge], ring[(edge + 1) % ring.length]);
@@ -215,5 +218,6 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   }
   crossingBed.ribbon([[-417.8, 166.45], ...b.slice(0, 7), [-562, 237.76]], street.width, false);
   crossingBed.ribbon(york.pts.slice(1), york.width, false);
+  farragutPark(plan, mass, trees, clay);
   return { clay, setts, tables };
 }
