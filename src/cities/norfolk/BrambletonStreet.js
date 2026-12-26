@@ -4,7 +4,7 @@ import { Flat } from './geometry.js';
 import { building, plan } from './plan.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
-import { panels } from './props/WalkRuns.js';
+import { banks, panels } from './props/WalkRuns.js';
 import { medianIsland } from './Median.js';
 
 // Fit both carriageways to the jointed kerbs opposite Scope. Offsets
@@ -1764,6 +1764,81 @@ function treeVerge({ brick, brambleton: { narrow } }, kerbs, mass, turf) {
   sidewalkCurb(mass, [...stones, stones[0]], 0.32, false, false);
 }
 
+// The eastbound approach gains two turn lanes on the bend. Ease the
+// outside gutter through both changes of width and stop the raised
+// lip before the Duke crossing. The walk follows a gentler curve.
+function belmontApproach(avenues, kerbs, asphalt, mass, turf) {
+  const { borders, downtown, brick } = avenues;
+  const path = id => plan.paths.find(p => p.id === id).pts;
+  const south = path(400602404).slice(1, 9);
+  const north = path(400661294);
+  const duke = path(1493522569);
+  panels(downtown, south, 2.4);
+  panels(downtown, north, 2.4);
+  panels(downtown, duke, 2.4);
+  brick.ribbon(north, 3.19, false);
+  brick.ribbon(south, 3.14, false);
+  brick.ribbon(duke, 3.08, false);
+
+  const outer = [[-580.8, 112.37], [-573.44, 106.58], [-565.26, 100.4],
+    [-557.37, 94.95], [-548.74, 89.62], [-539.3, 85.69], [-531.11, 81.24],
+    [-522.75, 77.1], [-514.21, 74.98], [-491.28, 64.64], [-475.94, 57.95]];
+  const inside = outer.map(([x, z]) => [x, z - 3.4]);
+  asphalt.shape([...outer, ...inside.reverse()]);
+  kerbs.ribbon(outer, 0.69, false);
+  banks(mass, borders, outer, 0, [-1]);
+  banks(mass, borders, [[-467.29, 61.57], [-456.18, 84.55]], 0, [1]);
+  banks(mass, borders, [[-572.5, 72.58], [-563.61, 66.8], [-555.03, 61.72],
+    [-547.36, 57.32], [-540.61, 53.87], [-532.72, 49.95], [-523.88, 45.74],
+    [-513.93, 41.4], [-488.11, 30.41]], 0, [1]);
+  turf.shape([...outer, [-473.88, 60.51], ...south]);
+  turf.shape([...south, [-578.69, 120.6], [-564, 113.2], [-491.1, 74.9],
+    [-472.52, 67.3], [-469.65, 63.98]]);
+  // Follow the grass strip between the walk and the widening turn
+  // lanes. Leave both the narrow neck and the Duke landing open.
+  const { ring } = building(408753402);
+  const { point } = edgeFrame(ring[2], ring[3]);
+  const row = [[-4, 5.35], [7, 6.45], [18, 7.42], [29, 8.95], [40, 9.62],
+    [51, 9.46], [64, 7.81], [75, 7.21], [86, 6.89], [97, 6.24]];
+  row.forEach(([t, d], i) => avenues.trees.push({
+    id: 408753402 + i, at: point(t, d), clearance: 4.35, size: 0.84 + 0.04 * (i % 3),
+  }));
+
+  // Outside each crossing the gutter rolls back to the side street.
+  const turn = [[-476.04, 57.85], [-474.55, 57.44], [-473.11, 57.4],
+    [-471.7, 57.66], [-470.31, 58.25], [-469.04, 59.14], [-467.45, 61.03]];
+  kerbs.ribbon(turn, 0.65, false);
+  asphalt.shape([[-473.34, 53.6], ...turn, [-465.9, 56.2]]);
+}
+
+// Follow the narrowing median upstream of Duke. Pull the south bank
+// back gradually before each added lane instead of following the abrupt
+// change of road width at the survey node.
+function belmontMedian(runs, mass, kerbs, asphalt, turf, yellow) {
+  const bounds = x => runs.filter(r => x >= r.start && x < r.end).map(r => r.edge(x)).sort((a, b) => a - b);
+  const [left, right] = medianIsland(-578, -485, (x, scale) => {
+    const [low, high] = bounds(x);
+    const north = low + 0.07;
+    let south = high - 0.07;
+    for (const join of [-542.75, -517.87]) {
+      if (x < join && x > join - 12) {
+        const t = (x - join + 12) / 12;
+        south -= 1.84 * t * t * (3 - 2 * t);
+      }
+    }
+    const mid = (south + north) / 2, half = (south - north) * scale / 2;
+    return [[x, mid - half], [x, mid + half]];
+  }, turf, kerbs, mass);
+  medianBeds(mass, left, right);
+  for (const [edge, side] of [[left, -1], [right, 1]]) {
+    asphalt.shape([...edge, ...edge.map(([x, z]) => [x, z + side * 4.2]).reverse()]);
+    yellow.ribbon(edge.slice(6, -6).map(([x, z]) => [x, z + side * 0.58]), 0.14, false);
+  }
+  for (const [x, z, dx, dz] of [[...left[0], -8, 6.1], [...left.at(-1), 13, -5.65]]) {
+    asphalt.shape([[x, z - 4], [x + dx, z + dz - 4], [x + dx, z + dz + 4], [x, z + 4]]);
+  }
+}
+
 export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) {
   const { grass, walks, brick, crossingBed } = avenues;
   scopeCorner(roads, avenues, kerbs, asphalt, mass);
@@ -1800,7 +1875,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
     if (!r.oneWay || (r.name !== 'East Brambleton Avenue' && r.name !== 'West Brambleton Avenue')) continue;
     for (let i = 1; i < r.pts.length; i++) {
       const [x, z] = r.pts[i - 1], [u, v] = r.pts[i];
-      if (Math.max(x, u) < -350 || Math.min(x, u) > 421 || x === u) continue;
+      if (Math.max(x, u) < -578 || Math.min(x, u) > 421 || x === u) continue;
       const slope = (v - z) / (u - x), normal = Math.hypot(1, slope);
       const centre = (t) => z + (t - x) * slope;
       const edge = (t) => {
@@ -1825,6 +1900,9 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       asphalt.shape([...outer, ...inner.reverse()]);
     }
   }
+
+  belmontApproach(avenues, kerbs, asphalt, mass, gardens.turf);
+  belmontMedian(runs, mass, kerbs, asphalt, gardens.turf, avenues.yellow);
 
   // Leave the Boush, Granby, Monticello and St Paul's crossings open,
   // as well as the mouth of Posey Lane on East Brambleton.

@@ -1,3 +1,4 @@
+import { belmont } from './Belmont.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
@@ -21,9 +22,9 @@ const blocks = new Map([
   [407402585, [9, 6.4, red]], [1180514589, [2, 7.2, precast, red]],
   [6144344, [3, 14.8, brick[0], brown]], [407401912, [6, 8.2, brown]],
   [407402968, [13, 7.3, clay]], [407403018, [17, 7.3, red]],
-  // The long York slab, two matching residential wings around the
+  // Two matching residential wings around the
   // parking deck, the recreation halls and the block facing Farragut.
-  [408753402, [6, null, red, brown]], [407403056, [0, 15.4, red, brown]],
+  [407403056, [0, 15.4, red, brown]],
   [407401925, [3, 15.4, red, brown]], [407401924, [4, 12.4, precast, brown]],
   [407401923, [0, 7.3, brown]], [407401934, [2, 4.1, clay]], [407401693, [2, 7.4, buff, red]],
   [407402823, [0, 8.1, clay]],
@@ -123,69 +124,42 @@ function houseRoof(mass, glass, wall, hip, id, eaves) {
   }
 }
 
-// Dark mansards cap the two end pavilions on York. Stand the dormers
-// on the slope, short of the ridge and behind the eave line.
-function mansard(mass, glass, wall, start, end, base, top) {
-  const lower = wall.rect(start, end, -0.28, -20.23);
-  const upper = wall.rect(start + 2.35, end - 2.35, -2.63, -17.88);
-  mass.loft(lower, upper, base, top, slate, { cap: true });
-  around(mass, upper, ({ length, band }) => {
-    band(-0.09, length + 0.09, top - 0.08, top + 0.16, 0.13, bronze, -0.15);
-  });
-  around(mass, lower, ({ length, rect }) => {
-    for (let i = 0; i < 4; i++) {
-      const x = (i + 0.5) * length / 4;
-      const box = rect(x - 0.73, x + 0.73, -0.39, -1.93);
-      mass.block(box, { base: base + 0.46, top: base + 2.58, tone: lintel, edges: false });
-      const dormer = face(mass, box[0], box[1]);
-      sash(glass, dormer, 0.73, 1.13, base + 0.65, base + 2.43, i);
-      dormer.band(0.03, 1.43, base + 0.55, base + 0.65, 0.18, precast);
-      for (const a of [0.06, 1.4]) dormer.band(a - 0.049, a + 0.049, base + 0.62, base + 2.57, 0.13, lintel);
-      dormer.band(-0.09, 1.55, base + 2.58, base + 2.76, 0.12, bronze, -1.57);
-    }
-  });
-}
-
 export function westEdge(mass, bricks, b, glass, decks) {
+  if (b.id === 408753402) {
+    belmont(mass, bricks, b, glass, decks);
+    return true;
+  }
   const finish = blocks.get(b.id);
   if (!finish) return false;
   const { ring, holes, id } = b;
   const [entrance, height, tone, foot = tone] = finish;
   const top = height ?? b.top;
-  // York's projecting middle section carries the seventh floor.
-  const eaves = id === 408753402 ? top - 3.6 : top;
   const hip = houses.get(id);
-  mass.block(ring, { holes, top: eaves, tone, roof: hip ? slate : roofs[1] });
-  const base = id === 408753402 ? eaves / 3 : foot === tone ? 0 : eaves / Math.max(2, Math.round(eaves / 3.65));
+  mass.block(ring, { holes, top, tone, roof: hip ? slate : roofs[1] });
+  const base = foot === tone ? 0 : top / Math.max(2, Math.round(top / 3.65));
   const home = Boolean(hip) || b.kind === 'residential';
   const wall = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
   for (const loop of [ring, ...holes]) {
     around(mass, loop, (f, i) => {
       const start = loop[i], end = loop[(i + 1) % loop.length];
-      brickFace(bricks, start, end, base || eaves, foot);
-      if (base && tone === red && id !== 408753402) brickFace(bricks, start, end, eaves, tone, base);
+      brickFace(bricks, start, end, base || top, foot);
+      if (base && tone === red) brickFace(bricks, start, end, top, tone, base);
       const front = loop === ring && (i === entrance || (id === 407401933 && [10, 12, 16, 18].includes(i)));
-      westWall(mass, glass, f, id, i, eaves, front, home);
+      westWall(mass, glass, f, id, i, top, front, home);
     });
   }
-  if (!hip && !holes.length) roofSheets(decks, ring, eaves + 0.024, entrance);
-  if (hip) houseRoof(mass, glass, wall, hip, id, eaves);
+  if (!hip && !holes.length) roofSheets(decks, ring, top + 0.024, entrance);
+  if (hip) houseRoof(mass, glass, wall, hip, id, top);
 
   // Separate the tall spans from their lower wings without filling
   // courts or extending any ground-floor wall across the walk.
   const upper = (i, l, r, front, back, high, colour) => {
     const outline = wall(i).rect(l, r, -front, -back);
-    mass.block(outline, { base: eaves, top: high, tone: colour, roof: roofs[0] });
+    mass.block(outline, { base: top, top: high, tone: colour, roof: roofs[0] });
     roofSheets(decks, outline, high + 0.024, 0);
-    westUpper(mass, glass, outline, id, eaves, high);
+    westUpper(mass, glass, outline, id, top, high);
   };
   switch (id) {
-    case 408753402:
-      upper(6, 20.1, 102.4, 2.3, 22.7, top, precast);
-      mansard(mass, glass, wall(6), 0.4, 19.6, eaves, top);
-      mansard(mass, glass, wall(6), 103.1, 121.1, eaves, top);
-      for (const x of [28, 57, 88]) plantScreen(mass, decks, wall(6).rect(x, x + 7, -9.4, -14.6), top, 1.55);
-      break;
     case 407401924: {
       // The deck sits between two taller wings. Return the parapet
       // along the free ends and keep a clear centre aisle on top.

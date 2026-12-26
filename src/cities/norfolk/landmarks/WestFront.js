@@ -91,15 +91,15 @@ function house(mass, glass, f, id, i, h, front) {
   }
 }
 
-// York has a two-storey brick podium under cream and tan upper bays.
+// York has a three-storey podium under cream and tan upper bays.
 // Group the paired windows and dark Juliet rails vertically, including
 // the shorter companion wings across the street.
 function apartments(glass, f, id, h, front) {
   const { length: w, panel, band } = f;
   const york = id === 408753402, duke = id === 1180514588;
   const belmont = york || id === 407403056 || id === 407401925;
-  const floors = york ? 6 : duke ? 5 : 4;
-  const dy = h / floors, split = york ? 2 : 1;
+  const floors = york ? 7 : duke ? 5 : 4;
+  const dy = h / floors, split = york ? 3 : 1;
   const n = Math.max(1, Math.round(w / (duke ? 3.26 : 4.35))), pitch = w / n;
   const door = front ? Math.floor(n / 2) : -1;
   for (let j = 0; j < n; j++) {

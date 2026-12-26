@@ -5,7 +5,7 @@ import { boulevardSection, stationBay } from './Median.js';
 import { arenaHalfWidth, brambletonSection, hotelAvenue } from './BrambletonStreet.js';
 import { clockApproach, flare, hotelSetback, studioApproach, studioFront } from './BoushStreet.js';
 import { Flat } from './geometry.js';
-import { CORE } from './frame.js';
+import { CORE, WALK } from './frame.js';
 import { within } from './plan.js';
 import { platformCrossings } from './landmarks/TransitCenter.js';
 import { crossesBrambleton } from './props/BrambletonCrossings.js';
@@ -60,6 +60,9 @@ function mark(seg, junctions, white, yellow) {
   const turnWidth = z => arena ? (arenaHalfWidth(road, z) - half) * 1.755 / 1.675 : approachWidth(z).turn;
   const boulevard = boulevardSection(road, seg.z);
   const line = (flat, left, width, dash = false, pocket = false, split = 0) => {
+    // Follow the tapered median at Belmont instead of stepping the
+    // yellow stripe across each change in the number of lanes.
+    if (road.name === 'West Brambleton Avenue' && seg.x < -475 && left > 0 && !dash) return;
     // The white edge follows the wider Charlotte fork in BoushStreet.
     if (road.id === 159589316 && seg.x < -239 && left < 0 && !dash) return;
     // The last short shoulder ends in the curved hotel landing.
@@ -456,7 +459,11 @@ export function boulevards(plan, plaza) {
 
   for (const seg of roads) {
     const { road, length, at, travelled, x, z } = seg;
-    if (Math.abs(x) > 465 || Math.abs(z) > 475) continue;
+    // Continue the lane markings around the bend west of Duke. The
+    // planted divider and curb returns there follow the widening lanes.
+    const belmont = road.name === 'West Brambleton Avenue' && x < -465 &&
+      Math.min(x, at(length, 0)[0]) >= WALK.minX + road.width / 2;
+    if (!belmont && (Math.abs(x) > 465 || Math.abs(z) > 475)) continue;
     const boush = road.name === 'Boush Street';
     const westCharlotte = road.name === 'West Charlotte Street';
     if (!boush && !westCharlotte && !avenues.has(road.name)) continue;
@@ -470,7 +477,7 @@ export function boulevards(plan, plaza) {
     const junctions = streets.filter((r) => r.road.name !== road.name && near(r, ...mid, length / 2 + road.width));
     // The two forks share one paved intersection at the plaza.
     if (!olneyFork.has(road.id) && !plazaJunction(road.id, ...mid)) mark(seg, junctions, white, yellow);
-    if (westCharlotte) continue;
+    if (westCharlotte || belmont) continue;
     // Pave the outer verge. BoushStreet follows both carriageways to lay the median.
     if (boush) {
       if (road.oneWay && mid[1] > 152 && mid[1] < 420) {
@@ -618,6 +625,7 @@ export function boulevards(plan, plaza) {
   // Retained crossings beyond the walk square still need their paint
   // cut at each carriageway, including both sides of City Hall Avenue.
   const outerCrossings = new Set([...westCrossings, ...eastCrossings, ...northCrossings, ...southCrossings,
+    392769136, 1493522566, 1493522567, 1493522570, // Duke at Brambleton
     611709187, 392769202, // Granby at Main and Plume
     611704396, 1493526846, 1493526847, 1493526848]);
   const downtownCrossings = new Set([
