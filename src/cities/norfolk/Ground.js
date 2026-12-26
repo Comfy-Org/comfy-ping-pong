@@ -611,25 +611,28 @@ export class Ground {
         greenFront(granby, streetBrick, b, roofDecks, shadows);
       } else if (nearby) addFrontage(mass, b, granby);
     }
+    // Fronts and roofs from separate blocks share materials. Runs of three
+    // boxes (36 triangles) let the camera and sun trim each batch separately.
+    const buildingRanges = { cullRanges: true, rangeSize: 36 };
     if (!roofDecks.empty) {
       const decks = roofDecks.mesh(surface.roofDeck(), 'St Pauls and MacArthur roof decks');
       decks.position.y = STREET;
-      this.chunks.addStatic('roof-decks', decks, { cullRanges: true });
+      this.chunks.addStatic('roof-decks', decks, buildingRanges);
     }
     if (!streetBrick.empty) {
       const brick = streetBrick.mesh(surface.streetBrick(), 'Downtown street masonry');
       brick.position.y = STREET;
-      this.chunks.addStatic('downtown-masonry', brick, { cullRanges: true });
+      this.chunks.addStatic('downtown-masonry', brick, buildingRanges);
     }
     if (!limestone.empty) {
       const stone = limestone.mesh(surface.courtLimestone(), 'Monticello limestone');
       stone.position.y = STREET;
-      this.chunks.addStatic('monticello-limestone', stone, { cullRanges: true });
+      this.chunks.addStatic('monticello-limestone', stone, buildingRanges);
     }
     if (!washedBrick.empty) {
       const warehouse = washedBrick.mesh(surface.limewash(), 'Monticello warehouse masonry');
       warehouse.position.y = STREET;
-      this.chunks.addStatic('warehouse-masonry', warehouse, { cullRanges: true });
+      this.chunks.addStatic('warehouse-masonry', warehouse, buildingRanges);
     }
     if (!towerPanes.empty) {
       const panes = new THREE.Mesh(towerPanes.geometry(), surface.towerGlass());
@@ -642,8 +645,8 @@ export class Ground {
     }
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
-    this.chunks.addStatic('granby-fronts', shops.group, { cullRanges: true });
-    this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), { cullRanges: true });
+    this.chunks.addStatic('granby-fronts', shops.group, buildingRanges);
+    this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), buildingRanges);
     const wheels = parkInLots(mass, this._parkingBays, shadows, this.colliders);
     if (wheels.count) this.chunks.addStatic('parking-wheels', wheels, streetProps);
     this._massed = n;
