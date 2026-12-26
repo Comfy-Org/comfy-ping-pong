@@ -6,7 +6,7 @@ import plan from './CruisePlazaPlan.json';
 import {pierPoint as xy} from './PierOne.js';
 import {registrationDoor, registrationZone, allowRegistration, buildRegistration} from './CruiseTerminalLobby.js';
 import {allowPassengerWalk,buildPassengerWalk,passengerZone,passengerSlot,pickupAsphalt,
-  canopyCrest,canopyLift,canopyPanels,pitchedCanopy,canopyGLSL} from './CruisePassengerWalk.js';
+  westFront,canopyCrest,canopyLift,canopyPanels,pitchedCanopy,canopyGLSL} from './CruisePassengerWalk.js';
 import {allowWaitingCourt,buildWaitingCourt,waitingCourtZone} from './CruiseWaitingCourt.js';
 import {allowParkingWalk,buildParkingWalk,parkingWalkZone} from './CruiseParkingWalk.js';
 import {buildTerminalQuay} from './CruiseTerminalQuay.js';
@@ -150,7 +150,7 @@ function shadeCurtainWall(glass,frame){
             float cover=smoothstep(-1.25,-1.08,hit.x)*step(.001,bounce.y)
                        *step(-1.87,hit.y)*step(hit.y,117.55);
             float beam=hit.y<28.3 ? abs(mod(hit.y+1.62+1.24,2.48)-1.24)
-                                  : abs(mod(hit.y-28.8+3.,6.)-3.);
+                                  : abs(mod(hit.y-28.8+1.5,3.)-1.5);
             float strip=1.-smoothstep(.06,.14,beam);
             vec3 soffitColor=mix(vec3(.014,.032,.039),vec3(.066,.111,.119),strip);
             float reveal=smoothstep(3.2,${passengerSlot.inner},x);
@@ -324,11 +324,10 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
 // overhangs. The aerial fixes the long light and the start of the plant
 // spine. The rise and depth of the folded edges are visual estimates.
 const lightWell={left:14.06,right:19.09,front:-12,back:-37};
-const spring=-canopyCrest,westFront=2.05;
+const spring=-canopyCrest;
 // Shared limits for the roof mesh and its reflection in the plaza glass.
 const hallLeft=18.42,hallRight=40.7,hallFront=2.30;
 const hallSunSlope=1.02;
-const westLift=z=>.76*Math.max(0,(z-spring)/(westFront-spring));
 
 // The Port's lawn photograph shows a blue-grey web set between silver
 // flanges. Map it in bays along each edge so the lip shades the full run,
@@ -362,7 +361,7 @@ function fasciaWeb(batch,solid){
 
 function roofEdge(batch,frame,bounds,{metal,dark,trim,membrane,web},west=false){
   const [a,b,back,front,y,rise]=bounds;
-  const point=(x,z,h)=>frame.point(x,y+rise*(x-a)/(b-a)+h+(west?westLift(z)+canopyLift(x,-z):0),z);
+  const point=(x,z,h)=>frame.point(x,y+rise*(x-a)/(b-a)+h+(west?canopyLift(x,-z):0),z);
   // One section around the exposed perimeter. Stop the inner fold at
   // the light well so neither its coping nor its deck runs through glass.
   const section=[
@@ -863,23 +862,18 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     frame.box(shade,x-.15,x+.15,13.49,13.54,-end,face-.36);
   }
   overhang(-1.08,roofStep-.17,-.23,1.79,12.29,.13,2.48,7);
-  // Close the raised west cap above the sloping arcade. Taper the
-  // inboard return only as far as the rooflight curb.
-  const side=(x,z0,z1,bottom,top)=>batch.quad(dark,
-    roof.point(x,bottom,z0),roof.point(x,top+westLift(z0),z0),
-    roof.point(x,top+westLift(z1),z1),roof.point(x,bottom,z1));
-  // The liner's vertical edge already closes the lower 27 cm.
-  // Stop the sloping cheek just inside that edge to avoid coplanar
-  // faces flashing along the entire colonnade from the pickup drive.
-  side(-1.075,spring,-.23,11.77,11.78);
-  side(-1.075,-.23,1.79,12.04,11.78);
-  side(roofStep-.17,lightWell.front,1.79,12.04,11.92);
-  frame.box(dark,-1.07,3.04,11.55,12.52,-.55,-.23);
+  // The front overhang stays level. Close its short returns up to
+  // the pitched cap without a deep vertical skirt along the arcade.
+  for(const [x,z,y] of [[-1.075,-.23,11.78],[roofStep-.17,lightWell.front,11.92]]){
+    batch.quad(dark,frame.point(x,12.04,z),roof.point(x,y,z),
+      roof.point(x,y,1.79),frame.point(x,12.04,1.79));
+  }
+  frame.box(dark,-1.07,3.04,12.04,12.52,-.31,-.23);
   // Close the clerestory heads under the pitched overhangs.
   frame.box(shade,3.00,15.09,11.94,12.55,-.42,-.19);
   // The glass stays level. Fold a spandrel across its head and back
   // around the deep return to the pickup wall under the crest.
-  const head=(a,b,z,w)=>batch.quad(shade,frame.point(a,11.51,z),frame.point(b,11.51,w),
+  const head=(a,b,z,w)=>batch.quad(dark,frame.point(a,11.51,z),frame.point(b,11.51,w),
     roof.point(b,11.63,w),roof.point(a,11.63,z));
   head(3.04,3.04,-.23,spring);
   head(3.04,passengerSlot.outer,spring,spring);
@@ -887,19 +881,6 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   frame.box(shade,19.04,39.09,13.84,14.10,-faceD-.13,.07-faceD);
   frame.box(shade,19.04,19.19,13.84,14.10,-3.42,-faceD-.12);
   frame.box(shade,38.93,39.08,13.84,14.10,-70.5,-faceD-.12);
-  const lamp=solid('#d6d7cb');
-  // The arcade soffit has a row of transverse steel beams, with a single
-  // recessed downlight centred between successive webs.
-  const arcadeLiner=solid('#586675');
-  arcadeLiner.emissive.set('#29333e');
-  roof.box(arcadeLiner,-1.08,3.04,11.56,11.83,-westDepth,-.23);
-  for (let i=1;i<12;i++) {
-    const z=1.62-i*2.48;
-    roof.box(shade,-1.06,3.04,11.33,11.56,z-.037,z+.037);
-    roof.box(fascia,-1.06,3.04,11.305,11.34,z-.091,z+.091);
-    roof.box(dark,1.22,1.47,11.43,11.56,z-1.35,z-1.13);
-    roof.box(lamp,1.26,1.43,11.41,11.43,z-1.315,z-1.165);
-  }
   frame.box(inside,13.14,19.1,deck,11.94,-21.8,-21.6);
   frame.box(inside,19.1,31.8,deck,13.52,-21.8,-21.6);
   // Keep the sightline through the upper hall to the quay glazing open.
