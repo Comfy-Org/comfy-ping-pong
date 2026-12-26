@@ -6,7 +6,7 @@ import { exhibition } from './ExhibitionCanopy.js';
 import { garageVerge } from './ScopeGarage.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
-import { Terrace, podiumLights, poolTerrace, seatApron, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
+import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, groveAisle, grovePaving, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 
@@ -239,7 +239,8 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
       centre.z + (reach + d) * Math.sin(i * TAU / 144)];
     // Two stone joints run out between the rows of trees to St Paul's.
     // The third turns at the top of the court beside Chrysler Hall.
-    for (const [i, end] of [[-13, [76.35, -78.9]], [0, [93.1, -37]], [17, [54.3, 16.1]]]) {
+    groveAisle(paving, centre, reach + 2.42);
+    for (const [i, end] of [[-13, [76.35, -78.9]], [17, [54.3, 16.1]]]) {
       paving.slabs.ribbon([point(i, 2.42), end], 0.32, false);
     }
     for (let i = 0; i < 144; i++) {
@@ -269,14 +270,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     trees.push({ id: -1 - trees.length, at: [px, pz], size, clearance, spreading: true, grove });
   };
   const planter = (px, pz) => {
-    // Cut an octagonal clay surround into the field, flush with the aisles.
-    const ring = Array.from({ length: 8 }, (_, i) => {
-      const angle = TAU * (i + 0.5) / 8;
-      return [px + 2.26 * Math.cos(angle), pz + 2.26 * Math.sin(angle)];
-    });
-    paving.brick.shape(ring);
-    paving.seams.ribbon([...ring, ring[0]], 0.026, false);
-    shadows.disc(px, 0, pz, 1.63, 1.76, 0.54, 20);
+    grovePaving(paving, shadows, px, pz);
     treeWell({ planters, dark, stone: terrace.stone, green }, px, pz);
     barrier(px, pz, 3.25, 3.25, 'planter');
     tree(px, pz, 0.67 + 0.09 * Math.sin(px * 1.7 + pz * 0.86));
@@ -310,8 +304,10 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   bed(-62, 35, 5.7, 20);
   for (const pz of [29, 35, 41]) tree(-62, pz);
   bed(45, 92, 22, 4.4);
-  bed(-27, 93, 26, 3.7);
-  bed(0, 93.3, 19, 3.3);
+  for (const [px, pz, width, depth] of [[-27, 93, 26, 3.7], [0, 93.3, 19, 3.3]]) {
+    bed(px, pz, width, depth);
+    flagWalk(paving, shadows, px, pz - depth / 2, width, x, flagsZ);
+  }
 
   // Lawn beyond the Monticello stair. The arena-side beds follow
   // the pavement and podium together in arenaGardens.

@@ -132,6 +132,79 @@ function hallDrain({ brick, slabs, seams }, shadows) {
   inlet(x, z + half, -Math.PI / 2, seams, shadows);
 }
 
+// Two sawn stones per face. The eight mitres continue through the
+// clay to the round planter foot. Keep the original octagon footprint.
+export function grovePaving({ brick, slabs, seams }, shadows, x, z) {
+  const point = (i, r) => {
+    const a = (i + 0.5) * Math.PI / 4;
+    return [x + r * Math.cos(a), z + r * Math.sin(a)];
+  };
+  const ring = r => Array.from({ length: 8 }, (_, i) => point(i, r));
+  const outer = ring(2.26), inner = ring(2.04);
+  brick.shape(outer);
+  slabs.shape(outer, [inner]);
+  for (let i = 0; i < 8; i++) {
+    seams.ribbon([point(i, 1.54), outer[i]], 0.02, false);
+    const face = r => point(i + 0.5, r * Math.cos(Math.PI / 8));
+    seams.ribbon([face(2.04), face(2.26)], 0.014, false);
+  }
+  // A tight ambient edge under the shoe fades into the canopy shade.
+  shadows.disc(x, 0, z, 1.54, 0.24, 0.64, 32, 0.006);
+  shadows.disc(x, 0, z, 1.63, 1.76, 0.43, 20);
+}
+
+// Centre the cross-aisle between the two inner rows. Start at the
+// outer arc of the arena band and divide each tree bay into six flags.
+export function groveAisle({ brick, slabs, seams }, centre, radius) {
+  const z = (-44 - 35) / 2;
+  const start = centre.x + Math.sqrt(radius * radius - (z - centre.z) ** 2);
+  const end = 93.1;
+  const line = [[start, z], [end, z]];
+  brick.ribbon(line, 0.76, false);
+  slabs.ribbon(line, 0.32, false);
+  for (let i = 0; i < 28; i++) {
+    const x = 56 + i * 8 / 6;
+    const half = i % 6 ? 0.16 : 0.38;
+    seams.ribbon([[x, z - half], [x, z + half]], i % 6 ? 0.016 : 0.032, false);
+  }
+}
+
+// The two seat walls along Charlotte are staggered. Give each its own
+// clipped apron and slot, leaving the passage between them in level clay.
+// Pick up alternate joints in the flag course across the public walk.
+export function flagWalk({ brick, slabs, seams }, shadows, x, edge, width, flagsX, flagsZ) {
+  const half = width / 2, z = edge - 1.28;
+  const at = (u, v) => [x + u, z + v];
+  const apron = (end, front, cut) => [
+    at(-end, 1.28), at(-end, front + cut), at(cut - end, front),
+    at(end - cut, front), at(end, front + cut), at(end, 1.28),
+  ];
+  brick.shape(apron(half, -0.41, 0.64 + 0.22 * (2 - Math.SQRT2)));
+  const outer = apron(half - 0.22, -0.19, 0.64);
+  const inner = apron(half - 0.6, 0.19, 0.64 - 0.38 * (2 - Math.SQRT2));
+  slabs.shape([...outer, ...inner.slice().reverse()]);
+  for (let i = 1; i < outer.length - 1; i++) seams.ribbon([outer[i], inner[i]], 0.02, false);
+
+  // Place the end grilles inside the mitres. Shorten only the last
+  // slab run at each end so the grilles stay on the transverse joints.
+  const end = half - 1.54, stations = [-end];
+  for (let i = 1; i < FLAG_COUNT; i += 2) {
+    const t = flagsX + (i - FLAG_COUNT / 2) * FLAG_SPACING - x;
+    if (Math.abs(t) > end - SLAB) continue;
+    stations.push(t);
+    const joint = [[x + t, flagsZ + 0.59], at(t, -0.19)];
+    brick.ribbon(joint, 0.22, false);
+    seams.ribbon(joint, 0.024, false);
+  }
+  stations.push(end);
+  for (let i = 1; i < stations.length; i++) {
+    const u = stations[i - 1], span = stations[i] - u;
+    drainBay(at, u, span, Math.round(span / 1.32), 0, seams, shadows);
+  }
+  inlet(...at(end, 0), 0, seams, shadows);
+  shadows.pad(x, 0, edge + 0.08, width - 1.72, 0.2, 0, 0.22, 0.47);
+}
+
 // Flush slot drain in the stone edging. Each run owns its first corner,
 // so neither the grilles nor their contact shadows double up at a turn.
 function poolDrain(x, z, a, b, slabs, seams, shadows) {
