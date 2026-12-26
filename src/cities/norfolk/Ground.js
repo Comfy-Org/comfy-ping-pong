@@ -5,7 +5,6 @@ import { CityMap } from '../CityMap.js';
 import { Traffic } from '../../vehicles/Traffic.js';
 import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
-import { norfolkPedestrians } from './Pedestrians.js';
 import { BEARING, WALK, toward } from './frame.js';
 import { plan, MEWS, PLAZA, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
@@ -122,6 +121,8 @@ const SHADOWS = 120;
 /** The camera never needs to know of a wall further from you than this (m). */
 const NEAR = 18;
 const CELL = 24;
+// Capture the option before the game tidies the address, so ?npcs=0 skips the download.
+const WITH_PEDESTRIANS = new URLSearchParams(globalThis.location?.search ?? '').get('npcs') !== '0';
 
 export class Ground {
   constructor(game, explore) {
@@ -178,7 +179,12 @@ export class Ground {
   async _build() {
     const shadows = new Shadows(), benches = [], mass = new Massing();
     this.chunks = streetChunks(this, shadows, benches, mass);
-    await Promise.all([this.chunks.prefetch(), breathe()]);
+    const [people] = await Promise.all([
+      WITH_PEDESTRIANS ? import('./Pedestrians.js') : null,
+      this.chunks.prefetch(),
+      breathe(),
+    ]);
+    this._makePedestrians = people?.norfolkPedestrians;
     this._lights();
     this._sky();
     await breathe();
@@ -805,7 +811,7 @@ export class Ground {
         makeVehicle: (i, model) => makeCar(i, { ...model, finishes }),
       });
     }
-    this.pedestrians ??= norfolkPedestrians(this); // (after the reflections too: cities/norfolk/Pedestrians.js)
+    this.pedestrians ??= this._makePedestrians?.(this) ?? null;
     this._far = g.camera.far;
     g.camera.far = Math.max(this._far, 5200);
     g.camera.updateProjectionMatrix();
