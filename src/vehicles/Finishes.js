@@ -16,7 +16,19 @@ export function ensureMaterials() {
     lights: new THREE.MeshBasicMaterial({ vertexColors: true }),
     wheel: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.45 }),
     shadow: new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.6, depthWrite: false }),
+    // A whole vehicle far away: paint, glass, tyres and lamps in its vertex colours. The lamps
+    // (`glow`) give their own light, as the near ones do.
+    hull: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 }),
+    // The same for a parked one, whose lamps are off.
+    hullParked: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0 }),
   };
+  mats.hull.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'attribute float glow;\nvarying float vGlow;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n vGlow = glow;');
+    shader.fragmentShader = 'varying float vGlow;\n' + shader.fragmentShader.replace(
+      '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow;');
+  };
+  mats.hull.customProgramCacheKey = () => 'vehicle-hull';
 }
 
 /** One set of paints and windows per street. All its cars share a curb-height reflection. */
@@ -84,6 +96,8 @@ export class VehicleFinishes {
   }
 }
 
+const streetFinishes = new WeakMap();
+
 export function finishesFor(reflections) {
   if (!streetFinishes.has(reflections)) streetFinishes.set(reflections, new VehicleFinishes(reflections, 'traffic'));
   return streetFinishes.get(reflections);
@@ -102,11 +116,12 @@ export function vehiclePaint(color, envMap, k) {
   if(k.lights==='pillar')material.defines={...material.defines,WAGON_FUEL_DOOR:1};
   const front = k.L / 2 - k.cowl - 0.08;
   const pillar = k===KINDS.curbWagon ? wagonDoors.pillar : k.workRack ? k.L/2-k.deckZ+.04 : k.van ? k.L / 2 - k.deckZ : (k.L - k.roofF - k.roofR) / 2 + 0.1;
-  const rear = k.pickup ? k.L/2-k.deckZ+.04 : k.van ? pillar - 1.3 : axles(k)[1] + k.r + 0.12;
+  // (A two-door has no shut line behind its one door.)
+  const rear = k.pickup ? k.L/2-k.deckZ+.04 : k.van ? pillar - 1.3 : k.doors === 2 ? pillar : axles(k)[1] + k.r + 0.12;
   material.onBeforeCompile = shader => {
     shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
     shader.uniforms.doorWidth = { value: k.W / 2 };
-    shader.uniforms.rearSweep = { value: k.van || k.workRack ? 0 : k===KINDS.curbWagon ? .115 : .28 };
+    shader.uniforms.rearSweep = { value: k.van || k.workRack || k.doors === 2 ? 0 : k===KINDS.curbWagon ? .115 : .28 };
     shader.uniforms.cargoTop = { value: k.van ? k.H - 0.20 : k.belt };
     shader.uniforms.doorHeights = { value: new THREE.Vector2(k.clr + 0.14, k.belt) };
     shader.vertexShader = 'varying vec3 panelPosition;\n' + shader.vertexShader.replace(

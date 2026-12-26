@@ -54,7 +54,7 @@ export function deform(geo, k) {
 
 // Loft a continuous metal skin from bumper to bumper. The bottom edge rises
 // over the wheels. Each section rolls from the side stamping into the hood or deck.
-export function passengerBody(k, trim) {
+export function passengerBody(k, trim, { sections = 120, pocket = true } = {}) {
   const [front, rear] = axles(k);
   const half = k.L / 2;
   const cowl = half - k.cowl;
@@ -67,7 +67,7 @@ export function passengerBody(k, trim) {
     [half - 0.33, k.nose+0.05], [half-0.13,k.nose+0.005], [half,k.nose-0.09],
   ].map(([z,y]) => new THREE.Vector2(z,y)));
   const points = [], indices = [];
-  const sections = 120, columns = 19;
+  const columns = 19;
   for (let i = 0; i <= sections; i++) {
     const station = profile.getPointAt(i / sections), z=station.x;
     const top=k.pickup && z<deck ? k.deck : station.y;
@@ -79,6 +79,13 @@ export function passengerBody(k, trim) {
     const corners = [[0.85,bottom], [0.955,bottom+0.025], [0.992,bottom+rise*0.21],
       [1,bottom+rise*0.5], [1,bottom+rise*0.75], [0.99,top-roll],
       [0.96,top-roll*0.48], [0.90,top-0.01], [0.65,top+0.01]];
+    if (dz < arch) {
+      // Over a wheel the panel comes down square to the opening and turns under in a short
+      // flange, so the arch has an edge where the sill has a roll.
+      corners[0] = [0.9, bottom];
+      corners[1] = [0.978, bottom + 0.005];
+      corners[2] = [0.998, bottom + Math.min(rise * 0.21, 0.04)];
+    }
     // Lower only the inner part of the pickup bed, preserving the rails and
     // a closed tailgate at the rear. The cab starts at the deck station.
     let centerY=top+.02;
@@ -123,14 +130,14 @@ export function passengerBody(k, trim) {
       for (const [j, u] of across.entries()) {
         const top = ring(6+j);
         rows.push(-left.x*u, left.y+(top.y-edge.y)*(row/6)**3, left.z);
-        if (!i && k===KINDS.curbWagon && row>=3 && row<=4 && (j===3 || j===4)) continue;
+        if (!i && pocket && k===KINDS.curbWagon && row>=3 && row<=4 && (j===3 || j===4)) continue;
         if (row && j) {
           const b = row*across.length+j, a = b-across.length;
           faces.push(a-1,a,b,a-1,b,b-1);
         }
       }
     }
-    if (!i && k===KINDS.curbWagon) {
+    if (!i && pocket && k===KINDS.curbWagon) {
       const boundary=[[2,2],[3,2],[4,2],[4,3],[4,4],[3,4],[2,4],[2,3]].map(([row,col])=>{
         const at=3*(row*across.length+col);return rows.slice(at,at+3);
       });

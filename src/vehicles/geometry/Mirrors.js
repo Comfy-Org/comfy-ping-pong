@@ -4,7 +4,7 @@ import { cbox, tint } from './Parts.js';
 
 // A flat rear face proud of a rounded cap. The lens shares the cabin
 // reflection, with a silver backing behind it and a dark rubber gasket.
-export function wingMirrors(k, body, trim, glass, lights) {
+export function wingMirrors(k, body, trim, glass, { plus, minus }) {
   const tall = k.bus || k.van;
   const w = tall ? .213 : .233, h = k.bus ? .39 : k.van ? .30 : .135;
   const y = k.bus ? k.H - .81 : k.belt + (k.van ? .29 : .12);
@@ -23,6 +23,6 @@ export function wingMirrors(k, body, trim, glass, lights) {
     const pane = () => new THREE.PlaneGeometry(w * .82, h * .76).rotateY(Math.PI);
     trim.push(tint(mount(pane(), -.085), '#889aa3'));
     glass.push(mount(pane(), -.088));
-    if (!k.bus) lights.push(tint(mount(new THREE.BoxGeometry(.132, .014, .009), .073), '#ff9b2e'));
+    if (!k.bus) (side > 0 ? plus : minus).push(tint(mount(new THREE.BoxGeometry(.132, .014, .009), .073), '#c77a1c'));
   }
 }

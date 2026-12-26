@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
@@ -118,9 +119,29 @@ export function flip(geo) {
   geo.computeVertexNormals();
 }
 
+/**
+ * How finely a part is cut up so that it can bend with the body: the longest piece of a box that
+ * runs across the car, and the longest edge in a flat panel. Finer for the model seen close to
+ * than for the two seen from further off (`atLevel`).
+ */
+const CUTS = [{ box: 0.14, least: 4, panel: 0.1 }, { box: 0.24, least: 3, panel: 0.18 }, { box: 0.45, least: 2, panel: 0.36 }];
+let cut = CUTS[0];
+
+/** Build something at a level of detail (0 near, 1 middle, 2 far): parts made meanwhile are cut to suit it. */
+export function atLevel(level, build) {
+  const before = cut;
+  cut = CUTS[level] ?? CUTS[0];
+  try {
+    return build();
+  } finally {
+    cut = before;
+  }
+}
+
 /** A box with every vertex painted one colour (for the vertex-coloured trim and lights). */
 export function cbox(w, h, d, x, y, z, color, rx = 0) {
-  const geo = new THREE.BoxGeometry(w, h, d, w > 0.4 ? 4 : 1);
+  // A part that runs across the car is cut into short lengths, so it bends with the bumper's sweep.
+  const geo = new THREE.BoxGeometry(w, h, d, w > 0.4 ? Math.max(cut.least, Math.ceil(w / cut.box)) : 1);
   if (rx) geo.rotateX(rx);
   geo.translate(x, y, z);
   return tint(geo, color);
@@ -187,4 +208,95 @@ export function densify(pts, step = 0.22) {
 
 export function lerp2(a, b, t) {
   return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+}
+
+/**
+ * The walls of an opening: joins a [z, y] outline in the plane x = x0 to the same outline at x1,
+ * facing into the opening. A pane set back from x0 to x1 sits at the bottom of it.
+ */
+export function reveal(pts, x0, x1) {
+  const n = pts.length;
+  let cz = 0, cy = 0;
+  for (const [z, y] of pts) { cz += z / n; cy += y / n; }
+  const v = [];
+  for (let i = 0; i < n; i++) {
+    const [az, ay] = pts[i], [bz, by] = pts[(i + 1) % n];
+    // Wind each wall so that it faces the middle of the opening, whichever way the outline runs.
+    const inward = (ay - by) * (cz - az) + (bz - az) * (cy - ay) > 0;
+    const quad = [[x0, ay, az], [x0, by, bz], [x1, by, bz], [x1, ay, az]];
+    const facesIn = (x1 - x0) > 0 === inward;
+    const order = facesIn ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    for (const k of order) v.push(...quad[k]);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+const tessellators = new Map(CUTS.map((c) => [c, new TessellateModifier(c.panel, 6)]));
+
+/**
+ * A flat panel across the car in the plane z = z0, from an [x, y] outline (and any holes in it),
+ * facing +z or −z. It's cut fine enough to bend round the corners with the bumper (Shell.js: deform).
+ */
+export function facePanel(outline, z0, facing = 1, holes = []) {
+  const shape = new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y)));
+  for (const hole of holes) shape.holes.push(new THREE.Path(hole.map(([x, y]) => new THREE.Vector2(x, y))));
+  const geo = tessellators.get(cut).modify(new THREE.ShapeGeometry(shape));
+  geo.deleteAttribute('uv');
+  geo.translate(0, 0, z0);
+  if (facing < 0) flip(geo);
+  return geo;
+}
+
+/** A round bar through [x, y, z] points: a moulding, a rail, a rolled edge. */
+export function tubeAlong(points, radius, radial = 6, closed = false) {
+  const path = new THREE.CatmullRomCurve3(points.map(([x, y, z]) => new THREE.Vector3(x, y, z)), closed, 'centripetal');
+  return new THREE.TubeGeometry(path, points.length * 2, radius, radial, closed);
+}
+
+/** Cuts the sharp corners off a closed outline of [a, b] points, `cut` along each edge. */
+export function soften(pts, cut) {
+  const out = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
+    const la = Math.hypot(a[0] - p[0], a[1] - p[1]), lb = Math.hypot(b[0] - p[0], b[1] - p[1]);
+    const turn = ((a[0] - p[0]) * (b[0] - p[0]) + (a[1] - p[1]) * (b[1] - p[1])) / (la * lb || 1);
+    if (turn < -0.9 || la < cut * 2.2 || lb < cut * 2.2) { out.push(p); continue; } // nearly straight, or no room
+    out.push(lerp2(p, a, cut / la), lerp2(p, b, cut / lb));
+  }
+  return out;
+}
+
+/** A list that keeps nothing: where a level of detail sends the parts it leaves off. */
+export const sink = () => ({ push() {} });
+
+/**
+ * The wall round an [x, y] outline, standing between z0 and z1. It faces out from the middle of
+ * the outline (the side of a raised bezel) or in towards it (the side of a recess).
+ */
+export function rim(outline, z0, z1, outward = true, step = 0.07) {
+  const n = outline.length;
+  let cx = 0, cy = 0;
+  for (const [x, y] of outline) { cx += x / n; cy += y / n; }
+  const v = [];
+  for (let i = 0; i < n; i++) {
+    const a = outline[i], b = outline[(i + 1) % n];
+    const pieces = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / step));
+    // The quad's own normal is (b − a) × ẑ, times the sign of (z1 − z0).
+    const nx = (b[1] - a[1]) * (z1 - z0), ny = -(b[0] - a[0]) * (z1 - z0);
+    const out = nx * ((a[0] + b[0]) / 2 - cx) + ny * ((a[1] + b[1]) / 2 - cy) > 0;
+    const order = out === outward ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+    for (let j = 0; j < pieces; j++) {
+      const p = lerp2(a, b, j / pieces), q = lerp2(a, b, (j + 1) / pieces);
+      const quad = [[p[0], p[1], z0], [q[0], q[1], z0], [q[0], q[1], z1], [p[0], p[1], z1]];
+      for (const k of order) v.push(...quad[k]);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3));
+  geo.computeVertexNormals();
+  return geo;
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { flip, sidePanel, tint } from './Parts.js';
+import { flip, sidePanel, tint, tubeAlong } from './Parts.js';
 
 /**
  * The sill line from back to front at height `clr`, with an arch cut over each axle.
@@ -46,4 +46,23 @@ export function archLiners(k, zs, w) {
     }
   }
   return parts;
+}
+
+/**
+ * The rolled lip round each wheel opening of a lofted body: a bead of the car's own metal on the
+ * edge of the panel, to be bent with it. It catches the light where the arch turns under.
+ */
+export function archLips(k, zs) {
+  const R = k.r + 0.056;
+  const s = Math.asin(Math.max(-1, (k.clr + 0.012 - k.r) / R));
+  const lips = [];
+  for (const za of zs) for (const side of [-1, 1]) {
+    const points = [];
+    for (let j = 0; j <= 18; j++) {
+      const a = s + (Math.PI - 2 * s) * j / 18;
+      points.push([side * k.W / 2 * 0.984, k.r + R * Math.sin(a), za + R * Math.cos(a)]);
+    }
+    lips.push(tubeAlong(points, 0.0085, 5));
+  }
+  return lips;
 }

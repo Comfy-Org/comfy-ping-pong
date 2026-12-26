@@ -8,8 +8,10 @@ import { standard, basic, phong } from '../../world/Materials.js';
  *   /src/vehicles/dev/garage.html?kind=sedan,bus   which kinds (default: all of them, in a row)
  *     &lod=0|1|2      hold every vehicle at one level of detail (default: by distance, as in a city)
  *     &view=front|rear|side|top|low   where the camera stands (default: front)
- *     &brake=1 &turn=-1|1 &night=1    lamp states
+ *     &brake=1 &turn=-1|1             lamp states
+ *     &kerb=right     as a street that drives on the right has them
  *     &dist=12        how far back the camera stands, metres
+ *     &line=z &yaw=-60   stand them down the street instead of across it, each turned so many degrees
  *
  * `window.garage` has the cars and `look(view, dist, target)`, for taking pictures from a script.
  */
@@ -22,13 +24,12 @@ renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 document.body.append(renderer.domElement);
 
-const night = query.get('night') === '1';
 const scene = new THREE.Scene();
-const sky = night ? '#1b2230' : '#aebccb';
+const sky = '#aebccb';
 scene.background = new THREE.Color(sky);
 scene.fog = new THREE.Fog(sky, 120, 420);
-scene.add(new THREE.HemisphereLight('#dfe9f5', '#6f6a60', night ? .25 : 1.5));
-const sun = new THREE.DirectionalLight('#fff3df', night ? .2 : 3.1);
+scene.add(new THREE.HemisphereLight('#dfe9f5', '#6f6a60', 1.5));
+const sun = new THREE.DirectionalLight('#fff3df', 3.1);
 sun.position.set(-18, 26, 14);
 sun.castShadow = true;
 sun.shadow.mapSize.set(4096, 4096);
@@ -68,12 +69,12 @@ await loadCars();
 const kinds = (query.get('kind') ?? CAR_KINDS.join(',')).split(',').filter(k => CAR_KINDS.includes(k));
 const spacing = +(query.get('gap') ?? 3.4);
 const cars = kinds.map((kind, i) => {
-  const car = makeCar(i, { kind, finishes, color: query.get('color') ?? undefined, parked: query.get('parked') === '1' });
-  car.obj.position.x = (i - (kinds.length - 1) / 2) * spacing;
+  const car = makeCar(i, { kind, finishes, color: query.get('color') ?? undefined, parked: query.get('parked') === '1', kerb: query.get('kerb') ?? undefined });
+  car.obj.position[query.get('line') === 'z' ? 'z' : 'x'] = (i - (kinds.length - 1) / 2) * spacing;
+  car.obj.rotation.y = THREE.MathUtils.degToRad(+(query.get('yaw') ?? 0));
   scene.add(car.obj);
   if (query.get('brake') === '1') car.setBraking(true);
   if (query.has('turn')) car.setIndicator?.(+query.get('turn'), true);
-  if (night) car.setLamps?.(true);
   return car;
 });
 if (query.has('lod')) for (const car of cars) car.detail?.hold(+query.get('lod'));

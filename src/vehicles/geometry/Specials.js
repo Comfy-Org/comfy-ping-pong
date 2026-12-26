@@ -104,7 +104,7 @@ export function wagonDoorHandle(k,side,z) {
 
 // Skin details are formed in the same coordinate system as the body and bent
 // with it, so the rocker and lamps follow the curvature into the wheel arches.
-export function addIPaceFascia(k, trim, lights) {
+export function sensorCarFascia(k, trim, lights) {
   const nose = k.L / 2;
   const tessellator = new TessellateModifier(0.10, 8);
   const front = (outline, offset, color) => {
@@ -138,23 +138,24 @@ export function addIPaceFascia(k, trim, lights) {
 
 // Rack, roof cameras, lidar and corner modules are static pieces of the same
 // trim mesh. The dark gap under the carrier is visible at street level.
-export function roofSensors(k) {
+export function roofSensors(k, coarse = false) {
   const parts = [];
   const white = '#eef0ee', black = '#171d23', optical = '#25394b';
+  // (`coarse` is for the middle distance: the same pods and drums with their corners left square.)
   const box = (w,h,d,r,x,y,z,color) => {
-    const shell = new RoundedBoxGeometry(w,h,d,2,r);
+    const shell = coarse ? new THREE.BoxGeometry(w,h,d) : new RoundedBoxGeometry(w,h,d,2,r);
     parts.push(tint(shell.translate(x,y,z), color));
   };
   const drum = (x,y,z,base,top,h,color) => {
-    parts.push(tint(new THREE.CylinderGeometry(top,base,h,40).translate(x,y+h/2,z),color));
+    parts.push(tint(new THREE.CylinderGeometry(top,base,h,coarse ? 14 : 40).translate(x,y+h/2,z),color));
   };
   const roof = k.H, center = -.16;
   const carrier = (width,length,y,height,color) => {
     // A broad oval in plan with a short bevel at each lip.
     const outline = new THREE.Shape();
     outline.absellipse(0,0,width/2,length/2,0,Math.PI*2,false,0);
-    const shell = new THREE.ExtrudeGeometry(outline,{depth:height,bevelEnabled:true,
-      bevelSegments:3,bevelSize:.018,bevelThickness:.015,curveSegments:32});
+    const shell = new THREE.ExtrudeGeometry(outline,{depth:height,bevelEnabled:!coarse,
+      bevelSegments:3,bevelSize:.018,bevelThickness:.015,curveSegments:coarse ? 8 : 32});
     shell.rotateX(-Math.PI/2).translate(0,roof+y,center);
     parts.push(tint(shell,color));
   };
@@ -165,7 +166,7 @@ export function roofSensors(k) {
   carrier(1.35,1.59,.197,.072,black);
   carrier(1.36,1.60,.279,.025,white);
   for (const angle of [-2.65,-1.70,-.57,0,.57,1.70,2.65,Math.PI]) {
-    const cam = new RoundedBoxGeometry(.14,.06,.024,2,.01);
+    const cam = coarse ? new THREE.BoxGeometry(.14,.06,.024) : new RoundedBoxGeometry(.14,.06,.024,2,.01);
     cam.rotateY(angle).translate(.685*Math.sin(angle),roof+.238,center+.80*Math.cos(angle));
     parts.push(tint(cam,optical));
   }

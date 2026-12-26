@@ -2,22 +2,29 @@ import * as THREE from 'three';
 import { vehicleShadowTexture } from './VehicleShadow.js';
 import { BUS_SILVER, KINDS, PAINT, SEQ, VAN_WHITE, WORK_RACK_TOP, axles } from './Kinds.js';
 import { VehicleFinishes, ensureMaterials, finishesFor, mats, vehiclePaint } from './Finishes.js';
+import { DETAIL, VehicleDetail } from './VehicleLOD.js';
+import { LIT } from './geometry/Lamps.js';
 import { buildCar } from './geometry/Car.js';
 import { buildBus } from './geometry/Bus.js';
+import { buildBoxTruck } from './geometry/BoxTruck.js';
+import { atLevel } from './geometry/Parts.js';
 
 /**
- * Shared procedural street vehicles. Models are built on demand and reused
- * across scenes. The base moving fleet uses sedan, suv, van and bus.
+ * Shared procedural street vehicles. Models are built on demand and reused across scenes and
+ * cities: the driving is in Traffic.js and Lane.js, the kinds in Kinds.js, the shapes in geometry/.
  *
- * Passenger bodies use lofted cross-sections in metres. Vans and buses use extruded profiles. Wheel arches are cut into the sill. A narrower greenhouse sits on the beltline, and the
- * glass is set into it with painted pillars around it.
+ * Passenger bodies are lofted cross-sections in metres; vans, buses and the box truck are extruded
+ * profiles. Wheel arches are cut into the sill. A narrower greenhouse sits on the beltline, its
+ * glass set back in rubber-lined openings between painted pillars. The flat extrusions are then
+ * bent (deform) so the corners round off in plan, the sides tuck in at sill and shoulder, and the
+ * greenhouse leans in. Detail (lamp clusters, grilles, wipers, wheel wells, an underbody, seats)
+ * is merged by material into vertex-coloured meshes.
  *
- * The flat extrusions are then bent (deform) so the corners round off in plan, the sides tuck in
- * at sill and shoulder, and the greenhouse leans in. Detail (seams, grilles, light clusters,
- * wipers, wheel wells, an underbody) is merged by material into vertex-coloured meshes.
+ * Close to, a car is nine draw calls: contact shadow, body, glass, trim, lamps and four wheels.
+ * Further off it is five, and far away two (VehicleLOD.js). Geometry is built once per kind and
+ * paint once per colour, so a street of cars shares a handful of buffers.
  *
- * Every car is 9 draw calls: contact shadow, body, glass, trim, lights and 4 wheels. Geometry is
- * built once per kind and paint once per colour, so 25 cars share a handful of buffers.
+ * Nothing on any vehicle is lettered or badged: plates and destination displays are blank.
  *
  *   await loadCars();
  *   const { obj, len } = makeCar(i); // faces +Z, sits on y = 0
@@ -28,7 +35,6 @@ import { buildBus } from './geometry/Bus.js';
 
 const geoCache = new Map();
 const paintCache = new Map();
-const streetFinishes = new WeakMap();
 
 /** Prepare shared materials. Geometry stays lazy so each city pays only for the models it uses. */
 export async function loadCars() {
@@ -39,9 +45,22 @@ export async function loadCars() {
 export const CAR_KINDS = Object.keys(KINDS);
 
 /**
- * Car number `i`: { obj, len, width, height, kind }. `obj` faces +Z with its wheels on y = 0.
- * Its wheels are child meshes (`userData.wheel`, `userData.radius`) that spin about local x.
- * `opts.kind` forces a kind; `opts.parked` never gives a bus; `opts.color` overrides the paint.
+ * Car number `i`: { obj, wheels, wheelbase, len, width, height, kind, detail, setBraking, setIndicator }.
+ * `obj` faces +Z with its wheels on y = 0. Its wheels are child meshes (`userData.wheel`,
+ * `userData.radius`) that spin about local x.
+ *
+ *   opts.kind     forces a kind (one of CAR_KINDS)
+ *   opts.parked   never gives a bus, and the lamps are unlit
+ *   opts.color    overrides the paint
+ *   opts.finishes a street's own paints and glass (or opts.reflections, to make them)
+ *   opts.kerb     'right' for a street that drives on the right: the driver sits on the left and
+ *                 a bus's doors open to the right. (The models are made the other way round, and
+ *                 are mirrored; there is no lettering on them to come out backwards.)
+ *
+ * `setBraking(on)` lights the brake lamps. `setIndicator(turn, lit)` lights the flashers on the
+ * side the vehicle is turning to (+1 towards its local +x as it stands in the world, −1 the other
+ * way, 0 neither); `lit` is the flash itself, for the caller to blink. `detail.hold(n)` keeps it at
+ * one level of detail.
  */
 export function makeCar(i, opts = {}) {
   ensureMaterials();
@@ -51,26 +70,33 @@ export function makeCar(i, opts = {}) {
   const curbSedan = kind === 'sedan' && opts.parked && opts.curbSedan;
   const g = geoFor(kind, curbSedan);
 
-  const color = opts.color ?? (k.autonomous ? '#fafaf7' : k.bus ? BUS_SILVER : k.van && i % 3 !== 0 ? VAN_WHITE : PAINT[((i * 5 + 3) % PAINT.length + PAINT.length) % PAINT.length]);
-  const obj = new THREE.Group();
+  const color = opts.color ?? (k.autonomous ? '#fafaf7' : k.bus ? BUS_SILVER : (k.van || k.box) && i % 3 !== 0 ? VAN_WHITE : PAINT[((i * 5 + 3) % PAINT.length + PAINT.length) % PAINT.length]);
+  const obj = new VehicleDetail();
   obj.name = `car:${kind}`;
+  const mirrored = opts.kerb === 'right';
+  if (mirrored) obj.scale.x = -1;
 
   const finishes = opts.finishes ?? (opts.reflections ? finishesFor(opts.reflections) : null);
   const cache = finishes?.paints ?? paintCache;
   const key = kind + ':' + color;
   if (!cache.has(key)) cache.set(key, vehiclePaint(color, finishes?.envMap, k));
-  const body = new THREE.Mesh(g.body, cache.get(key));
-  body.castShadow = true;
-  body.receiveShadow = true;
+  const paint = cache.get(key);
   const cabinGlass = kind === 'curbWagon' ? finishes?.wagonGlass
     : (k.autonomous || k.pickup) ? finishes?.tintedGlass : finishes?.glass;
-  const glazing = k.bus ? finishes?.busGlass : cabinGlass;
-  const glass = new THREE.Mesh(g.glass, glazing ?? (opts.parked ? mats.cabinGlass : mats.glass));
-  const trim = new THREE.Mesh(g.trim, curbSedan ? finishes?.curbAlloy ?? mats.trim : mats.trim);
-  trim.castShadow = true;
-  trim.receiveShadow = true;
+  const glazing = (k.bus ? finishes?.busGlass : cabinGlass) ?? (opts.parked ? mats.cabinGlass : mats.glass);
+  const trimMetal = curbSedan ? finishes?.curbAlloy ?? mats.trim : mats.trim;
   const parkedLens=k.lights==='pillar' ? finishes?.parkedLens ?? mats.trim : mats.trim;
-  const lights = new THREE.Mesh(g.lights, opts.parked ? parkedLens : mats.lights);
+  const lens = opts.parked ? parkedLens : mats.lights;
+  const solid = (geometry, material) => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
+  };
+
+  const body = solid(g.body, paint);
+  const glass = new THREE.Mesh(g.glass, glazing);
+  const trim = solid(g.trim, trimMetal);
+  const lights = new THREE.Mesh(g.lights, lens);
   if (!g.shadowMaterial) {
     g.shadowMaterial = mats.shadow.clone();
     g.shadowMaterial.map = vehicleShadowTexture(k.W, k.L, k.W / 2 - k.tw / 2 - .04, axles(k));
@@ -79,6 +105,7 @@ export function makeCar(i, opts = {}) {
   const blob = new THREE.Mesh(g.shadow, g.shadowMaterial);
   blob.renderOrder = -1;
   obj.add(blob, body, glass, trim, lights);
+  obj.only(0, body, glass, trim, lights);
   body.name = 'paint';
   lights.name = 'lamps';
 
@@ -87,10 +114,13 @@ export function makeCar(i, opts = {}) {
     handles.name='Wagon door pulls';
     handles.castShadow=handles.receiveShadow=true;
     obj.add(handles);
+    obj.only(0, handles);
   }
   if(g.registration){
     g.registrationMaterial ??= new THREE.MeshStandardMaterial({ color: '#dce1db', roughness: .53, metalness: .12 });
-    obj.add(new THREE.Mesh(g.registration,g.registrationMaterial));
+    const plate = new THREE.Mesh(g.registration,g.registrationMaterial);
+    obj.add(plate);
+    obj.only(0, plate);
   }
   if (g.stock) {
     const metal=finishes?.rackMetal ?? mats.rackMetal;
@@ -98,10 +128,11 @@ export function makeCar(i, opts = {}) {
     load.name='Work rack stock and tool chest';
     load.castShadow=load.receiveShadow=true;
     obj.add(load);
+    obj.only(0, load);
   }
   const wheels = [];
-  for (const [x, z] of g.wheelAt) {
-    const w = new THREE.Mesh(g.wheel, curbSedan ? finishes?.curbWheel ?? mats.wheel : mats.wheel);
+  for (const [x, z, dual] of g.wheelAt) {
+    const w = new THREE.Mesh(dual ? g.wheelDual : g.wheel, curbSedan ? finishes?.curbWheel ?? mats.wheel : mats.wheel);
     w.position.set(x, k.r, z);
     if (x < 0) w.scale.x = -1; // the rim face is modelled on +x; mirror it for the left side
     w.rotation.x = (i * 1.7 + x * 3 + z) % (Math.PI * 2); // so the spokes don't all line up
@@ -110,11 +141,42 @@ export function makeCar(i, opts = {}) {
     w.userData.radius = k.r;
     wheels.push(w);
     obj.add(w);
+    obj.only(0, w);
   }
+
+  // The middle distance: the same paint, glass and lamps on lighter geometry, the wheels in the trim.
+  const mid = { body: solid(g.mid.body, paint), glass: new THREE.Mesh(g.mid.glass, glazing), trim: solid(g.mid.trim, mats.trim), lights: new THREE.Mesh(g.mid.lights, lens) };
+  mid.body.name = 'paint:mid';
+  mid.lights.name = 'lamps:mid';
+  obj.add(mid.body, mid.glass, mid.trim, mid.lights);
+  obj.only(1, mid.body, mid.glass, mid.trim, mid.lights);
+  // Far away: one mesh in this car's colour.
+  const shell = hullFor(curbSedan ? 'curb-sedan' : kind, g.far, color);
+  const far = solid(shell.running, opts.parked ? mats.hullParked : mats.hull);
+  far.name = 'hull';
+  obj.add(far);
+  obj.only(2, far);
+
+  let braking = false, turn = 0;
+  const relight = () => {
+    lights.geometry = g.lampState(braking, turn);
+    mid.lights.geometry = g.mid.lampState(braking, turn);
+    far.geometry = braking ? shell.braking : shell.running;
+  };
   return {
     obj, wheels, wheelbase: k.wb, len: k.L, width: k.W, height: k.workRack ? WORK_RACK_TOP : k.H + (k.autonomous ? 0.62 : 0), kind,
+    detail: obj,
     setBraking(active) {
-      lights.geometry = active ? g.brakingLights : g.lights;
+      if (braking === !!active) return;
+      braking = !!active;
+      relight();
+    },
+    setIndicator(direction = 0, lit = true) {
+      // (A mirrored car's +x lamps are on the world's other side.)
+      const side = lit ? Math.sign(direction) * (mirrored ? -1 : 1) : 0;
+      if (side === turn) return;
+      turn = side;
+      relight();
     },
   };
 }
@@ -128,8 +190,42 @@ function geoFor(kind, curbSedan = false) {
   let g = geoCache.get(key);
   if (!g) {
     const k = KINDS[kind];
-    g = k.bus ? buildBus(k) : buildCar(k, curbSedan);
+    const build = (level) => atLevel(level, () => (k.bus ? buildBus(k, level) : k.box ? buildBoxTruck(k, level) : buildCar(k, curbSedan, level)));
+    g = build(0);
+    g.mid = build(1);
+    g.far = build(2).hull;
     geoCache.set(key, g);
   }
   return g;
 }
+
+const hullCache = new Map();
+const SKY = new THREE.Color('#b9c4cf');
+
+/** The far hull of one kind in one colour: the shared positions with this car's paint filled in, brakes off and on. */
+function hullFor(key, base, color) {
+  const id = key + ':' + color;
+  let pair = hullCache.get(id);
+  if (!pair) {
+    // (Near to, the lacquer carries a little of the sky. Far off that is part of the colour.)
+    const paint = new THREE.Color(color).lerp(SKY, 0.1);
+    const colors = base.attributes.color.clone();
+    for (let i = 0; i < base.userData.painted; i++) colors.setXYZ(i, paint.r, paint.g, paint.b);
+    const lit = colors.clone();
+    const [from, to] = base.userData.stops;
+    for (let i = from; i < to; i++) lit.setXYZ(i, LIT.stop.r, LIT.stop.g, LIT.stop.b);
+    const dressed = (attribute) => {
+      const geometry = new THREE.BufferGeometry();
+      for (const name of ['position', 'normal', 'glow']) geometry.setAttribute(name, base.attributes[name]);
+      geometry.setIndex(base.index);
+      geometry.setAttribute('color', attribute);
+      geometry.boundingSphere = base.boundingSphere;
+      return geometry;
+    };
+    pair = { running: dressed(colors), braking: dressed(lit) };
+    hullCache.set(id, pair);
+  }
+  return pair;
+}
+
+export { DETAIL as VEHICLE_DETAIL };
