@@ -81,6 +81,7 @@ import { boulevardWalk } from './props/BoulevardWalk.js';
 import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
 import { promenade, waterfrontFloor, waterfrontZone } from './Promenade.js';
+import { townPointFestival } from './landmarks/TownPointDetails.js';
 import { waterfront, watersideWaterfront } from './landmarks/WatersideWaterfront.js';
 import { buildWatersideRailings } from './props/WatersideRailings.js';
 import { buildWatersideLamps, greenLampSites } from './props/WatersideLamps.js';
@@ -185,6 +186,9 @@ export class Ground {
     const mass = new Massing();
     watersideWaterfront(mass, this._lay.bind(this));
     this._streets(shadows, mass);
+    this.parkSpray = townPointFestival({
+      mass, group: this.group, colliders: this.colliders, shadows, street: STREET,
+    }, waterfront);
     await breathe();
     this._buildings(shadows, mass);
     await breathe();
@@ -823,9 +827,10 @@ export class Ground {
         this.traffic.update(dt, { signals: this.trafficSignals, pedestrians: g.players.map((p) => p.walk?.pos) });
       }
     }
-    if (this.gardens && !this._photo) {
+    if (!this._photo) {
       this._time = (this._time ?? 0) + dt;
-      if (g.camera.position.distanceToSquared(this.gardens.surface.position) < 250 ** 2) this.gardens.update(this._time);
+      this.parkSpray?.(this._time, g.camera.position);
+      if (this.gardens && g.camera.position.distanceToSquared(this.gardens.surface.position) < 250 ** 2) this.gardens.update(this._time);
     }
     if (w) this._nearby(w.pos.x, w.pos.z);
     // Shadows where you are; or where a picture's being taken of.
@@ -882,6 +887,7 @@ export class Ground {
         cam.lookAt(look);
       },
     };
+    this.parkSpray?.(0);
     this.gardens?.update(0); // Hold the water at the same instant in every fixed view.
     this._photo = {
       hold, fov: was?.fov ?? cam.fov, near: was?.near ?? cam.near, hints: was?.hints ?? g.edgeHints.on,
