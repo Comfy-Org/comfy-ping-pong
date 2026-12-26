@@ -6,10 +6,10 @@ import { facadeLettering } from './FacadeLettering.js';
 import { buildPierNineGate } from './PierNineGate.js';
 import { turned, beam } from './WaterfrontFixtures.js';
 
-// Pier 3 is outside the live sun shadow camera. Project the cornice,
+// Both pavilions are outside the live sun shadow camera. Project the cornice,
 // leaning piers and arch onto the street wall in metres. Keep these
 // shadows off the projecting stone itself and the side returns.
-function portalPlaster(w,base,ledge,spring,width,rise){
+function portalPlaster(w,base,ledge,spring,width,rise,pierThree){
   const canvas=document.createElement('canvas');
   canvas.width=1024;canvas.height=640;
   const ctx=canvas.getContext('2d');
@@ -26,9 +26,14 @@ function portalPlaster(w,base,ledge,spring,width,rise){
     ctx.fill();
   };
   for(const sign of [-1,1]){
-    const x=sign*8.12;
-    cast([[x,2.20],[x,11.76]],-.36,-.52,.29);
-    cast([[x,11.76],[sign*12.1,11.76]],-.25,-.56,.35);
+    if(pierThree){
+      const x=sign*8.12;
+      cast([[x,2.20],[x,11.76]],-.36,-.52,.29);
+      cast([[x,11.76],[sign*12.1,11.76]],-.25,-.56,.35);
+    }else{
+      cast([[sign*7.27,2.02],[sign*7.67,11.08]],-.40,-.58,.32);
+      cast([[sign*7.58,11.28],[sign*13.1,11.28]],-.32,-.48,.36);
+    }
   }
   const arch=[[width,2]];
   for(let i=0;i<=40;i++){
@@ -37,7 +42,7 @@ function portalPlaster(w,base,ledge,spring,width,rise){
   }
   arch.push([-width,2]);
   cast(arch,-.17,-.25,.26);
-  cast(ledge,-.60,-1.22,.30);
+  cast(ledge,-.60,pierThree?-1.22:-1.54,pierThree ? .30 : .41);
   cast(ledge,-.32,-.75,.19);
   const pixels=ctx.getImageData(0,0,canvas.width,canvas.height);
   let seed=3;
@@ -66,7 +71,7 @@ export function buildPierPavilion(batch,front,parent,m,number){
   const band=pierThree?1.62:1.45;
   const shoulderX=pierThree?7.15:7.88, shelf=pierThree?13.46:13.01;
   const ledge=[[-12.1,shelf],[-shoulderX,shelf],[0,pierThree?16.61:15.81],[shoulderX,shelf],[13.1,shelf]];
-  const faceMat=pierThree?portalPlaster(front,m.stucco,ledge,spring,entryHalf+band,rise+band):m.stucco;
+  const faceMat=portalPlaster(front,m.stucco,ledge,spring,entryHalf+band,rise+band,pierThree);
   const lining=vaultLining(front,2.1,pierThree
     ? [[0,'#ebe6de'],[.2,'#c5c5bd'],[.63,'#a2a098'],[1,'#747571']]
     : [[0,'#eae7df'],[.08,'#aaa49e'],[.12,'#ddd8ce'],[.19,'#b3aea7'],
@@ -105,15 +110,6 @@ export function buildPierPavilion(batch,front,parent,m,number){
   for(const s of [-1,1]){
     const a=s<0?-12.1:entryHalf,b=s<0?-entryHalf:13.1;
     face(a,b,.05,shoulder);
-    if(!pierThree){
-      const pilaster=s<0?a:b-.47;
-      front.box(m.trim,pilaster,pilaster+.47,.1,13.13,-.04,.17);
-      const l=s<0?a:7.52, r=s>0?b:-7.52;
-      front.box(m.reveal,l,r,10.89,11.06,.01,.10);
-      front.box(m.trim,l,r,11.06,11.22,.01,.21);
-      const field=s*9.19;
-      front.box(m.trim,field-1.45,field+1.45,.85,1.20,0,.22);
-    }
     const plaque=s*(pierThree?6.65:6.43);
     front.box(m.reveal,plaque-.43,plaque+.43,2.04,2.47,.04,.13);
     front.panel(m.sash,plaque-.39,plaque+.39,2.08,2.43,.14);
@@ -129,25 +125,12 @@ export function buildPierPavilion(batch,front,parent,m,number){
       front.box(m.trim,a,b,.91,1.08,0,.35);
       front.box(m.trim,a,b,1.85,2.01,0,.31);
     }else{
-      // Rivera's front view shows a continuous stepped plinth running
-      // out to the wing. Keep it behind the existing projecting feet.
-      const start=s<0?a:6.94,end=s<0?-6.94:b;
-      for(const [lo,hi,d,mat] of [[.055,.77,.14,m.stucco],[.77,.91,.21,m.trim],
-        [.91,1.62,.14,m.stucco],[1.62,1.82,.20,m.trim],[1.82,1.96,.11,m.reveal],
-        [1.96,2.10,.17,m.trim]])front.box(mat,start,end,lo,hi,-.01,d);
+      pavilionPier(batch,front,m,s,entryHalf,s<0?-a:b);
     }
     const pitch=(spring-(pierThree?2.01:2.58))/5;
     for(let y=pierThree?2.01:2.58;y<spring-.001;y+=pitch){
       const lo=s<0?-entryHalf-band:entryHalf;
       front.box(m.trim,lo,lo+band,y,Math.min(spring,y+pitch-.04),-.04,pierThree ? .10 : .174);
-    }
-    if(!pierThree){
-      const u=s*(entryHalf+band/2);
-      front.box(m.trim,u-.81,u+.81,.09,1.48,-.01,.19);
-      front.box(m.trim,u-.87,u+.87,1.48,1.66,-.01,.28);
-      front.box(m.trim,u-.81,u+.81,1.67,2.58,-.01,.105);
-      front.box(m.trim,a,b,.52,.73,-.02,.17);
-      front.panel(m.glass,s*9.25-.32,s*9.25+.32,1.99,3.72,.025);
     }
   }
   // The dark folded roof behind the Pier 3 crest is visible looking
@@ -198,10 +181,7 @@ export function buildPierPavilion(batch,front,parent,m,number){
       front.box(m.trim,x-.071,x+.071,y-.47,y-.26,.015,.22);
     }
   }
-  for(const sign of [-1,1]){
-    if(pierThree)threeShoulder(front,m,sign,faceMat);
-    else pavilionPier(batch,front,m,sign*9.34);
-  }
+  if(pierThree)for(const sign of [-1,1])threeShoulder(front,m,sign,faceMat);
   const foot=spring+rise-.10,head=foot+1.79;
   const key=[[-.60,foot],[.60,foot],[.78,head],[-.78,head]];
   batch.quad(m.trim,...key.map(([x,y])=>front.point(x,y,.22)));
@@ -222,7 +202,7 @@ export function buildPierPavilion(batch,front,parent,m,number){
   corniceMoulding(batch,rim,returns(ledge),[[-.27,-.015],[-.27,.20],[-.17,.39],[-.12,.65],
     [0,.67],[.09,.52],[.09,.02]],[m.trim,m.reveal,m.reveal,m.trim,m.trim,m.roof,m.stucco]);
   corniceMoulding(batch,rim,returns(crown),[[-.12,-.04],[-.12,.13],[.015,.15],[.055,-.04]],
-    [m.reveal,m.trim,m.roof,m.stucco]);
+    [m.reveal,pierThree?m.trim:m.iron,m.roof,m.stucco]);
   for(const [x,h] of [crown[0],crown.at(-1)]){
     front.box(m.stucco,x-.045,x+.045,.05,h,-depth,0);
   }
@@ -256,19 +236,41 @@ function threeShoulder(w,m,sign,faceMat){
   slab(outside,inside,11.76,12.97,.24,faceMat);
 }
 
-// Broad square piers taper to the shoulders of the pediment. The narrow
-// window is recessed into the battered face above the horizontal base courses.
-function pavilionPier(batch,w,m,x){
-  const base=1.62,top=11.08,half=y=>1.98-.28*(y-base)/(top-base);
+// Pier 5. Rivera's elevation shows two broad, battered shoulders running
+// to the corners. Estimate the setbacks from the oblique street view.
+// Sweep the courses around the offsets, inside the old 76 cm projection.
+function pavilionPier(batch,w,m,sign,mouth,outer){
+  const base=2.02,top=11.08,x=sign*9.34;
+  const inner=y=>7.27+.40*(y-base)/(top-base);
   const depth=y=>.59-.40*(y-base)/(top-base);
+  const sweep=(plan,profile,materials)=>{
+    const wall={point(i,y,d){
+      const [u,v,du,dv]=plan[i];
+      return w.point(sign*(u+d*du),y,v+d*dv);
+    }};
+    corniceMoulding(batch,wall,plan.map((_,i)=>[i,0]),profile,materials);
+  };
+  const {trim,stucco,reveal,baseStone}=m;
+  sweep([[mouth,0,0,1],[7.38,0,-1,1],[7.38,.40,-1,1],[outer,.40,0,1],[outer,-.37,0,1]],
+    [[.05,0],[.05,.31],[.16,.31],[.23,.36],[.72,.36],[.80,.24],
+      [.86,.21],[1.58,.21],[1.66,.24],[1.75,.35],[1.91,.35],[base,.20],[base,0]],
+    [reveal,reveal,baseStone,baseStone,trim,reveal,stucco,reveal,reveal,trim,trim,trim,stucco]);
+  // Return the foot below the upright arch stones into the continuous belt.
+  const jamb=sign*(mouth+.75);
+  w.box(trim,jamb-.75,jamb+.75,base,2.58,-.01,.105);
   const at=(u,y)=>w.point(x+u,y,depth(y));
   for(const [lo,hi] of [[base,2.12],[2.12,3.93],[3.93,top]]){
     for(const side of [-1,1]){
-      const a=side*half(lo),b=side*half(hi),edge=lo===2.12?side*.33:0;
-      batch.quad(m.stucco,at(a,lo),at(edge,lo),at(edge,hi),at(b,hi));
-      batch.quad(m.reveal,at(a,lo),at(b,hi),w.point(x+b,hi,.01),w.point(x+a,lo,.01));
+      const end=y=>sign*(sign===side?outer:inner(y));
+      const a=end(lo),b=end(hi),edge=lo===2.12?side*.33:0;
+      const l=w.point(a,lo,depth(lo)),h=w.point(b,hi,depth(hi));
+      batch.quad(stucco,l,at(edge,lo),at(edge,hi),h);
+      batch.quad(sign===side?stucco:baseStone,l,h,w.point(b,hi,0),w.point(a,lo,0));
     }
   }
+  sweep([[7.79,-.36,-1,1],[7.79,0,-1,1],[outer,0,0,1],[outer,-.36,0,1]],
+    [[top,0],[top,.19],[11.16,.34],[11.31,.34],[11.37,.20],[11.37,0]],
+    [reveal,reveal,trim,trim,trim,stucco]);
   w.box(m.sash,x-.34,x+.34,2.115,3.935,.085,.115);
   w.panel(m.smoke,x-.28,x+.28,2.17,3.87,.121);
   w.box(m.sash,x-.32,x+.32,3.32,3.37,.121,.16);
@@ -277,10 +279,6 @@ function pavilionPier(batch,w,m,x){
     batch.quad(m.reveal,at(u,2.12),at(u,3.93),w.point(x+u,3.93,.11),w.point(x+u,2.12,.11));
   }
   for(const y of [2.12,3.93])batch.quad(m.trim,at(-.33,y),at(.33,y),w.point(x+.33,y,.11),w.point(x-.33,y,.11));
-  for(const [lo,hi,width,d] of [[.055,.40,2.19,.76],[.40,.61,2.10,.68],
-    [.61,1.47,2.03,.60],[1.47,base,2.11,.68],[top,11.28,1.84,.35]]){
-    w.box(m.trim,x-width,x+width,lo,hi,.005,d);
-  }
 }
 
 // The 2012 street elevation and the Port nomination (section 7, p.143)

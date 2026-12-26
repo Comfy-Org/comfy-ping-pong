@@ -21,7 +21,12 @@ const shore=[[-151.78,19.33],[-152.45,20.84],[-153.59,22.17],[-155.15,23.01],[-1
   [-191.91,22.57],[-193.48,23.42],[-194.23,23.69],[-195.93,23.50],[-197.45,22.93],
   [-198.68,21.81],[-199.46,20.46],[-199.85,19.78],[-204.32,19.82],[-204.43,21.63],[-235,21.86]];
 const rear=[[-227.23,17.91],[-211.70,17.84],[-211.79,13.67],[-161.10,13.36]];
-const street=[[-155.9,-6.0],[-235,-5.8],[-235,3.0],[-227.38,2.87],[-161.26,2.48],[-155.9,2.05]];
+const street=[[-155.9,-6.0],[-235,-5.8],[-235,3.0],[-227.38,2.87],
+  // Trace the outer edge of the stepped base. The porch overlaps
+  // this inset at the arch, keeping the full throat accessible.
+  facadeSite(-12.1,0),facadeSite(-12.1,.76),facadeSite(-7.02,.76),facadeSite(-7.02,.36),
+  facadeSite(7.02,.36),facadeSite(7.02,.76),facadeSite(13.1,.76),facadeSite(13.1,0),
+  [-161.26,2.48],[-155.9,2.05]];
 // Overlap the two rectangle fits within the existing paved passage.
 // An inset at v=1.6 on both edges left a snag at the south corner.
 const waterside=[[-151.8,15.4],...shore,[-235,1.6],[-227.38,1.6],...rear,[-161.26,.6],[-156.2,.6],[-156.2,15.4]];
@@ -31,8 +36,9 @@ const lampSites=[[-167.0,-4.85],[-189.4,-4.8]],hydrant=[-161.9,-4.88];
 // Metres along the street face. The curved casting sits against the jamb
 // at all four positions in the two street elevations.
 const guardStations=[-5.2,5.2,24.38,30.41];
-function guardSite(station){
-  const scale=1/Math.hypot(1,.006),depth=.18;
+const guardSites=guardStations.map(u=>facadeSite(u,Math.abs(u)<6 ? .48 : .18));
+function facadeSite(station,depth){
+  const scale=1/Math.hypot(1,.006);
   return [center+(station-.006*depth)*scale,frontV-(.006*station+depth)*scale];
 }
 const zone={id:'pier-five',name:'Pier 5 · Bayside Walk'};
@@ -48,8 +54,8 @@ export function allowPierFive(extend,colliders){
   for(const site of [...lampSites,hydrant]){
     const [x,z]=xy(site);colliders.push({name:'pier sidewalk fixture',minX:x-.15,maxX:x+.15,minZ:z-.15,maxZ:z+.15});
   }
-  for(const station of guardStations){
-    const [x,z]=xy(guardSite(station));
+  for(const site of guardSites){
+    const [x,z]=xy(site);
     colliders.push({name:'Pier 5 wheel guard',minX:x-.27,maxX:x+.27,minZ:z-.27,maxZ:z+.27});
   }
   for(const site of seats){
@@ -771,9 +777,18 @@ function pierFiveRoad(batch,ground,wall,solid,concrete,paint){
         curb.panel(edge,0,curb.length,-.076,.065);
       }
     }
-    // Carry the flush landing under the rounded ends.
-    ground.floor(concrete,[section(a-.78,1.95),section(b+.78,1.95),
-      section(b+.78,outer),section(a-.78,outer)].map(xy),-.04);
+    // Roll the last 60 cm of the refuge down to the actual lane
+    // elevation. Share the slope with groundAt through ground.floor.
+    const landing=(inside,outside,height)=>ground.floor(concrete,
+      [section(a-.78,inside),section(b+.78,inside),
+        section(b+.78,outside),section(a-.78,outside)].map(xy),height);
+    const lip=outer-.60;
+    landing(1.95,lip,-.04);
+    landing(lip,outer,(x,z)=>{
+      const [u,v]=pierCoordinates(x,z);
+      const t=THREE.MathUtils.clamp((sign*(v-track(u,west))-lip)/.60,0,1);
+      return THREE.MathUtils.lerp(-.04,west?-.075:-.074,t);
+    });
   }
   // OSM cycleway 913953321 bends past the parking bay. Keep it clear
   // of the parked car before returning to Pier 3's protected alignment.
@@ -1033,13 +1048,13 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   finish.repeat.set(1/27,1/17.4);
   finish.offset.x=(13-front.origin[0]*front.tx-front.origin[1]*front.tz)/27;
   plaster.map=finish;
-  plaster.color.set('#bebec0');
+  plaster.color.set('#b5b6bc');
   plaster.emissiveMap=finish;
   plaster.emissiveIntensity=.32;
   plaster.userData={wallTiling:true,wallBasis:[front.tx,front.tz]};
   const stone=solid('#deddd9'),shadow=solid('#726f6b');
   stone.emissive.set('#888682');stone.emissiveIntensity=.24;
-  buildPierPavilion(batch,front,parent,{...m,stucco:plaster,trim:stone,reveal:shadow},5);
+  buildPierPavilion(batch,front,parent,{...m,stucco:plaster,trim:stone,reveal:shadow,baseStone:solid('#949398')},5);
   pavilionFlag(batch,front,solid);
   pavilionEntrance(front,m,solid);
   for(const x of [-6.43,6.43])facadeLettering(parent,front,'PIER 5',x,2.25,.15,.65,.24,'#e8e2cc','Arial');
@@ -1050,8 +1065,8 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   patina.repeat.setScalar(1.5);
   cast.map=patina;cast.userData.wallTiling=true;
   // Flared foot, narrow waist and rolled collar follow the cast-iron silhouette.
-  for(const station of guardStations){
-    const [x,z]=xy(guardSite(station));
+  for(const site of guardSites){
+    const [x,z]=xy(site);
     turned(batch,cast,x,z,[[.049,.30],[.063,.32],[.101,.31],[.13,.284],
       [.22,.236],[.32,.171],[.41,.135],[.51,.125],[.54,.139],
       [.598,.138],[.615,.122],[.63,.062],[.63,0]],24);
