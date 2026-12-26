@@ -16,6 +16,7 @@ import {buildCrepeCafe,cafeBoardwalk,cafeEntry} from './Pier39CrepeCafe.js';
 import {addMagicIsland,buildMagicShop,magicWalk} from './Pier39MagicShop.js';
 import {addLolaFixtures,buildLola,lolaWalk} from './Pier39Lola.js';
 import {buildApparelCorner} from './Pier39Apparel.js';
+import {buildPier39BuildingP} from './Pier39BuildingP.js';
 import {buildBendShops} from './Pier39BendShops.js';
 import {buildDonutWindow} from './Pier39Donuts.js';
 import {buildPier39UpperWalk} from './Pier39UpperWalk.js';
@@ -179,14 +180,13 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
     f.box(frame,a+.05,b-.05,hi-.57,hi-.52,depth+.044,depth+.09);
     if(door)f.box(gold,(a+b)/2+.12,(a+b)/2+.15,lo+.79,lo+1.08,depth+.05,depth+.14);
   }
-  function balcony(f,a,b,y,depth,timber=wood,rail=edge){
-    f.box(timber,a,b,y-.27,y,-.1,depth);
-    f.box(rail,a,b,y+.93,y+1.01,depth-.08,depth+.025);
+  function balustrade(f,a,b,y,depth,timber=wood,rail=edge,height=1.01){
+    f.box(rail,a,b,y+height-.08,y+height,depth-.08,depth+.025);
     f.box(rail,a,b,y+.11,y+.16,depth-.08,depth+.015);
     const n=Math.ceil((b-a)/.17);
     for(let i=0;i<=n;i++){
       const u=a+(b-a)*i/n,r=i%9===0?.037:.018;
-      f.box(timber,u-r,u+r,y,y+.94,depth-.068,depth-.015);
+      f.box(timber,u-r,u+r,y,y+height-.07,depth-.068,depth-.015);
     }
   }
   function gable(f,a,b,base,rise,depth,mat){
@@ -247,28 +247,19 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
   buildLola(batch,parent,ground,wall,xy,solid,glass,courtBoards);
   buildMagicShop(batch,parent,ground,wall,xy,solid,glass,courtBoards);
   buildCrepeCafe(batch,parent,wall,xy,solid,glass,ground,courtBoards);
-  shell(plan.buildingP,7.52,paint);
+  buildPier39BuildingP(batch,wall,xy,solid,plan.buildingP,glass,cream,balustrade,courtBoards);
   slab([[-17,-69],[26,-69],[25,-87],[17,-112],[7,-135],[-17,-134],[-19,-102]],.052,weatheredBoards);
   const trishWall=buildBendShops(batch,wall,xy,solid,plan.buildingB,plan.east,glass,cream);
   buildDonutWindow(batch,parent,trishWall,solid,glass);
-  const pierRail=solid('#85735f'),pierBeam=solid('#715e51');
-  finishPierTimber(w,pierRail,pierBeam);
-  for(const [ring,indices] of [[plan.buildingB,[3,4,5,6,7,11]],[plan.buildingP,[10,11,12,13,14,15,16,17,18]]]){
-    for(const i of indices){
-      const a=xy(ring[i]),b=xy(ring[(i+1)%ring.length]);
-      const f=wall(a,b);
-      if(f.length<1.65)continue;
-      if(ring===plan.buildingP){
-        balcony(f,0,f.length,3.49,.87,pierRail,pierBeam);
-        for(let u=.68;u<f.length-.10;u+=2.48){
-          beam(batch,pierBeam,f.point(u,2.58,.09),f.point(u,3.26,.82),.115);
-        }
-      }else balcony(f,0,f.length,3.49,.52);
-      const bays=Math.max(1,Math.round(f.length/2.74)),bay=f.length/bays;
-      for(let j=0;j<bays;j++){
-        windows(f,j*bay+.13,(j+1)*bay-.13,.43,2.86,.065);
-        windows(f,j*bay+.25,(j+1)*bay-.25,4.28,6.26,.065);
-      }
+  for(const i of [3,4,5,6,7,11]){
+    const f=wall(xy(plan.buildingB[i]),xy(plan.buildingB[(i+1)%plan.buildingB.length]));
+    if(f.length<1.65)continue;
+    f.box(wood,0,f.length,3.22,3.49,-.1,.52);
+    balustrade(f,0,f.length,3.49,.52);
+    const bays=Math.max(1,Math.round(f.length/2.74)),bay=f.length/bays;
+    for(let j=0;j<bays;j++){
+      windows(f,j*bay+.13,(j+1)*bay-.13,.43,2.86,.065);
+      windows(f,j*bay+.25,(j+1)*bay-.25,4.28,6.26,.065);
     }
   }
   // The recessed bay immediately beyond the donut marquee has the red Golden Gate
