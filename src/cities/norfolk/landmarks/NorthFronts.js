@@ -228,7 +228,7 @@ function upper(mass, glass, f, id, base, top, floors) {
 function podium(mass, glass, f, id, i, top) {
   const { length: w, band, panel } = f;
   const museum = id === 407402097, hotel = id === 407402202;
-  const entrance = i === ({ 407402097: 13, 407402144: 2, 407402202: 3, 407402951: 7, 722606830: 1 })[id];
+  const entrance = i === ({ 407402097: 13, 407402144: 2, 407402202: 3, 407402951: 7 })[id];
   const n = Math.max(1, Math.round(w / (hotel ? 4.7 : 5.6))), pitch = w / n;
   const floors = Math.max(1, Math.round((top - 4.3) / 3.35)), dy = (top - 4.3) / floors;
   if (hotel) {

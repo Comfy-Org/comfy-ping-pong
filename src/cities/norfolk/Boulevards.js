@@ -634,6 +634,7 @@ export function boulevards(plan, plaza) {
     ...downtownCrossings,
   ]);
   for (const { road, at, length, v, z } of crossings) {
+    if (road.id === 408624563 || road.id === 392769160) continue; // continuous ladders at the Tide bend in MonticelloMedian
     if (road.id === 400665838) continue; // continuous Bute crossing in PlazaApproach
     if (road.id === 392769157) continue; // four continuous crossings at the Baylor corner in BankStreet
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;

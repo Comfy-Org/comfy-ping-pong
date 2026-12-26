@@ -52,7 +52,7 @@ export const tideAlignment = [
   [-83.74, 315, 1.94], [-83.7, 330, 1.84], [-82.7, 429.9, 1.84],
   // Past the cinema drop-off the two lanes swing east together.
   [-82.34, 453, 1.84], [-82.09, 471, 1.84], [-81.62, 523, 1.84],
-  [-80.86, 583, 1.84], [-80.4, 626, 1.84],
+  [-80.86, 583, 1.84], [-80.5, 620, 1.84],
 ];
 
 // Carry the lane all the way to the brick rail bed. Both the

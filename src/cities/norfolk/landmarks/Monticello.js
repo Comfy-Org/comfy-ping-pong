@@ -1,3 +1,4 @@
+import { southAnchor } from './MonticelloSouth.js';
 import { norva } from './NorVa.js';
 import { courthouse } from './Courthouse.js';
 import { humanServices, starkeOffices, cornerShop } from './Starke.js';
@@ -53,6 +54,7 @@ function station(mass, bricks, { ring }, glass, decks) {
 
 export function addMonticello(mass, building, bricks, glass, washed, decks, limestone) {
   switch (building.id) {
+    case 722606830: southAnchor(mass, bricks, glass, decks, limestone, building); break;
     case 407402277: courthouse(mass, bricks, glass, building, decks, limestone); break;
     case 6108879:
       if (building.box.minX < 0) station(mass, bricks, building, glass, decks);
