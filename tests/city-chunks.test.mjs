@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, Group,
-  InstancedBufferGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three';
+  InstancedBufferGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
+  Scene, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelAt } from '../src/cities/shared/DistanceLOD.js';
 
@@ -708,6 +709,34 @@ test('an empty leaf tier stays culled through hysteresis and reappears on a turn
   chunks.update(at(34));
   assert.equal(far.visible, true);
   assert.equal(far.geometry.drawRange.count, Infinity);
+});
+
+test('watched WebGL ranges skip offscreen receivers except for variance shadows', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const chunks = new CityChunks(scene, []);
+  const frame = new Mesh(wallRuns()), glass = new Mesh(wallRuns());
+  frame.castShadow = glass.receiveShadow = true;
+  chunks.addStatic('front', new Group().add(frame, glass), { cullRanges: true });
+  const shadow = new Box3(new Vector3(10, -1, -1), new Vector3(11, 1, 1));
+  const stop = chunks.watch(scene, camera, shadow);
+  const renderer = { isWebGLRenderer: true, shadowMap: { type: PCFSoftShadowMap } };
+  camera.position.z = -5;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender(renderer, scene, camera);
+  assert.equal(frame.visible, true);
+  assert.equal(glass.visible, false);
+  renderer.shadowMap.type = VSMShadowMap;
+  scene.onBeforeRender(renderer, scene, camera);
+  assert.equal(glass.visible, true);
+  assert.deepEqual(glass.geometry.drawRange, { start: 512 * 3, count: 3 });
+  renderer.shadowMap.type = PCFSoftShadowMap;
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender(renderer, scene, camera);
+  assert.deepEqual(glass.geometry.drawRange, { start: 0, count: 512 * 3 });
+  scene.onBeforeRender(null, scene, camera);
+  assert.deepEqual(glass.geometry.drawRange, { start: 0, count: 512 * 3 + 3 });
+  stop();
 });
 
 test('watched draws omit shadow-only runs and restore the union for other passes', () => {

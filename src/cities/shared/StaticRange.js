@@ -95,6 +95,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false) {
     geometry.setDrawRange(first, Math.min(end, start + hi * step) - first);
   }
   function update(view, shadow, pass) {
+    // A mixed group can contain both a solid frame and non-casting glass.
+    if (pass?.castersOnly && !mesh.castShadow) shadow = null;
     watched = shadow && pass;
     if (!view) {
       geometry.setDrawRange(start, drawRange.count);

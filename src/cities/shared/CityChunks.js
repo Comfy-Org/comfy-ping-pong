@@ -1,4 +1,4 @@
-import { Box3, Frustum, Matrix4, Vector3 } from 'three';
+import { Box3, Frustum, Matrix4, Vector3, VSMShadowMap } from 'three';
 import { levelAt } from './DistanceLOD.js';
 import { staticInstances } from './StaticInstances.js';
 import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
@@ -191,6 +191,7 @@ export class CityChunks {
    * Pass a live shadow frustum or the directional light's shadow object.
    * Update it whenever the light moves. With the object, static batches can
    * trim each camera's draw independently. Other passes retain the union.
+   * WebGL shadow maps need only casters, except VSM also draws receivers.
    * Call the returned function when leaving the street.
    */
   watch(scene, camera, shadow) {
@@ -206,6 +207,7 @@ export class CityChunks {
     const render = (renderer, root, current, target) => {
       before.call(scene, renderer, root, current, target);
       if (current !== camera) return;
+      pass.castersOnly = renderer?.isWebGLRenderer && renderer.shadowMap.type !== VSMShadowMap;
       view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       this.update(position.setFromMatrixPosition(camera.matrixWorld), view, sun ? sun.getFrustum() : shadow, pass);
     };

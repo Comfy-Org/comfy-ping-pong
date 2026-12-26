@@ -21,6 +21,16 @@ export const avenueProps = {
   instanceLOD: { ...propLOD.instanceLOD, distantAt: 320 },
 };
 
+// Small batches of steps, frames and glazing can span several entrances.
+// Keep coarser ranges on dense surfaces such as the dome and canopy.
+const plazaRanges = {
+  cullRanges: true,
+  rangeSize({ geometry }) {
+    const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+    return triangles <= 512 ? 12 : 192;
+  },
+};
+
 // The plaza, lamps, railings and tree rows contribute to the initial reflection
 // captures, contact shadows and collision index. Keep their full geometry
 // anywhere the camera or the sun can see it.
@@ -69,19 +79,19 @@ export function streetChunks(street, shadows, benches, mass) {
       },
     },
     arena && {
-      id: 'arena', cullRanges: true,
+      id: 'arena', ...plazaRanges,
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: () => import('./landmarks/ScopeArena.js'),
       build: ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows),
     },
     {
-      id: 'pavilion', cullRanges: true,
+      id: 'pavilion', ...plazaRanges,
       bounds: { minX: 15, maxX: 67, minZ: 130, maxZ: 158, minY: -2, maxY: 12 },
       load: () => import('./landmarks/PerryPavilion.js'),
       build: ({ buildPavilion }) => buildPavilion(shadows),
     },
     hall && {
-      id: 'hall', cullRanges: true,
+      id: 'hall', ...plazaRanges,
       bounds: { minX: 47, maxX: 131, minZ: 30, maxZ: 95, minY: -2, maxY: 30 },
       load: () => import('./landmarks/ChryslerHall.js'),
       build: ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches),
