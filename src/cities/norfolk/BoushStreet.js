@@ -109,6 +109,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   }
   bankCourt(roads.find(r => r.id === 1061019846), avenues, kerbs, asphalt, mass, shadows);
   freemasonAprons(avenues, kerbs, mass);
+  epworthWalk(runs, avenues, turf, kerbs, asphalt, mass);
   freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass });
 
   brick.shape([[-276.4, 278.7], [-235.7, 278.4], [-235.4, 281.3], [-276.4, 282.1]]);
@@ -717,9 +718,13 @@ function schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass }) {
   const edge = Array.from({ length: 39 }, (_, i) => at(198 + i));
   asphalt.shape([[-299, 198], ...edge.map(([x, z]) => [x - 0.15, z]), [-299, 236]]);
   kerbs.ribbon(edge.slice(13, 20), 0.68, false);
-  for (const [first, last] of [[0, 13], [19, 38]]) {
+  // Lower the curb ahead of the north doorway. The gutter continues
+  // to the apron where the two street profiles meet.
+  kerbs.ribbon(edge.slice(36), 0.68, false);
+  for (const [first, last] of [[0, 13], [19, 36]]) {
     const line = edge.slice(first, last + 1);
-    roundedCurb(line, kerbs, mass);
+    kerbs.ribbon(line, 0.68, false);
+    sidewalkCurb(mass, line.map(([x, z]) => d => [x - 0.17 + d, z]), 0.34, first !== 0);
     const verge = line.map(([x, z]) => [x + 0.37, z]);
     const [x, z] = line[0], [u, v] = line.at(-1);
     const street = -295.55;
@@ -782,6 +787,50 @@ function abbeyFrontage(runs, { brick, walks, grass, kerbs, asphalt, mass }) {
     [-319.58, 319.71], [-331.83, 319.86]]);
 }
 
+// The church has two Boush entrances. Continue the school gutter to
+// the corner and ease the carriageway out between the two landings.
+// The curb stones stop on either side of each flush apron.
+function epworthWalk(runs, { brick, walks, downtown, borders }, turf, kerbs, asphalt, mass) {
+  const at = z => {
+    const lane = runs.find(r => z >= r.start && z < r.end && r.centre(z) > -306);
+    const t = Math.max(0, Math.min(1, (z - 238) / 5, (254 - z) / 5));
+    const x = lane.centre(z) + lane.half(z) + 0.31 * (1 - Math.cos(Math.PI * t));
+    return d => [x + d, z];
+  };
+  const line = (start, end) => {
+    const n = Math.ceil(end - start);
+    return Array.from({ length: n + 1 }, (_, i) => at(start + (end - start) * i / n));
+  };
+  const bank = line(236, 264.85);
+  asphalt.shape([[-299, 236], ...bank.map(p => p(0)), [-299, 264.85]]);
+  kerbs.shape([...bank.map(p => p(0)), ...bank.map(p => p(0.34)).reverse()]);
+  brick.shape([...bank.map(p => p(0.34)), [-289.7, 264.85], [-289.7, 236]]);
+  for (const [a, b] of [[237.72, 254.46], [258.34, 264.85]]) {
+    const stations = line(a, b);
+    sidewalkCurb(mass, stations, 0.34);
+    borders.push({ stations, width: 0.34 });
+    const first = at(a + 0.18), last = at(b - 0.18);
+    const inner = line(a + 0.76, b - 0.76);
+    turf.shape([...curve(first(1.16), first(0.58), inner[0](0.58)),
+      ...inner.slice(1, -1).map(p => p(0.58)), ...curve(inner.at(-1)(0.58), last(0.58), last(1.16)),
+      ...curve(last(2.01), last(2.59), inner.at(-1)(2.59)), ...inner.slice(1, -1).reverse().map(p => p(2.59)),
+      ...curve(inner[0](2.59), first(2.59), first(2.01))]);
+  }
+
+  // Cut the entrance flags to both sides of the mapped concrete walk.
+  // Carry the corner pavement through the tower to the other opening.
+  const { pts, width } = plan.paths.find(p => p.id === 400685158);
+  const [[x, z], [u, v]] = pts.slice(1);
+  for (const [axis, span, end] of [[236.32, 2.8, -288.54], [256.4, 3.88, -286.97]]) {
+    const centre = x + (u - x) * (axis - z) / (v - z);
+    const start = at(axis)(0.34)[0];
+    walks.ribbon([[start, axis], [end, axis]], span, false);
+    panels(downtown, [[start, axis], [centre - width / 2, axis]], span);
+    panels(downtown, [[centre + width / 2, axis], [end, axis]], Math.min(span, 2.64));
+  }
+  panels(downtown, [[-286.97, 257.72], [-286.97, 263.86]], 2.64);
+}
+
 // Follow the outside lane through the turn pockets. Interrupt the raised
 // stone at every crosswalk and driveway, including the Abbey's rear lot.
 function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) {
@@ -807,7 +856,6 @@ function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass }) 
   }
   abbeyFrontage(runs, { brick, walks, grass, kerbs, asphalt, mass });
   schoolCourt(runs, { brick, grass, walks, kerbs, asphalt, mass });
-  curb(1, 236, 264.9, 2.4);
 
   // Fill the aprons between the mapped walks and the four corner buildings.
   // Carry the two walks around the bend and into the striped crossings.
