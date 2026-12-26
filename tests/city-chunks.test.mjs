@@ -423,6 +423,59 @@ test('fine ranges skip gaps in sparse ground without changing a shared default b
   assert.deepEqual(fine.geometry.drawRange, source.drawRange);
 });
 
+test('compact ground skips interior gaps in order and reuses a stable index on turns', () => {
+  const positions = [];
+  for (const x of [0, 0, 20, 20, 1]) positions.push(x, 0, 0, x + 1, 0, 0, x, 0, 1);
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
+  const mesh = new Mesh(source), chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('paint', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 2 });
+  const { index, drawRange } = mesh.geometry;
+  const drawn = () => [...index.array.slice(drawRange.start, drawRange.start + drawRange.count)];
+  const view = new Box3(new Vector3(-1, -1, -1), new Vector3(2, 1, 1));
+  const other = view.clone().translate(new Vector3(20, 0, 0));
+  chunks.update(at(0), view, other);
+  assert.deepEqual(drawn(), [0, 1, 2, 3, 4, 5, 12, 13, 14]);
+  assert.deepEqual(index.updateRanges, [{ start: 6, count: 3 }]);
+  const version = index.version;
+  chunks.update(at(0), view);
+  assert.equal(index.version, version);
+  chunks.update(at(20), other);
+  assert.deepEqual(drawn(), [6, 7, 8, 9, 10, 11]);
+  assert.deepEqual(index.updateRanges, [{ start: 0, count: 9 }]);
+  index.clearUpdateRanges();
+  chunks.update(at(10), view.clone().translate(new Vector3(10, 0, 0)));
+  assert.equal(mesh.visible, false);
+  assert.equal(drawRange.count, 0);
+  chunks.update(at(0));
+  assert.equal(mesh.visible, true);
+  assert.equal(mesh.geometry.index, index);
+  assert.deepEqual(drawn(), Array.from({ length: 15 }, (_, i) => i));
+  assert.equal(source.index, null);
+  assert.equal(mesh.geometry.attributes.position, source.attributes.position);
+});
+
+test('compact lazy lines preserve indexed slices, wide indices and the source buffer', async () => {
+  const positions = new Float32Array(65538 * 3);
+  positions[3] = 20;
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
+  source.setIndex([1, 1, 0, 2, 1, 1, 65536, 65537]).setDrawRange(2, 6);
+  const lines = new LineSegments(source);
+  const entry = {
+    id: 'lines', bounds: { ...bounds, maxX: 21 }, cullRanges: 'compact', rangeSize: 1,
+    load: async () => ({}), build: () => ({ group: new Group().add(lines) }),
+  };
+  assert.throws(() => new CityChunks(new Group(), [entry]), /Invalid city chunk/);
+  const chunks = new CityChunks(new Group(), [{ ...entry, cameraOnly: true }]);
+  await chunks.preload();
+  chunks.update(at(0), new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1)));
+  assert.deepEqual(lines.geometry.drawRange, { start: 2, count: 4 });
+  assert.deepEqual([...lines.geometry.index.array.slice(2, 6)], [0, 2, 65536, 65537]);
+  assert.deepEqual([...source.index.array], [1, 1, 0, 2, 1, 1, 65536, 65537]);
+  chunks.update(at(0));
+  assert.deepEqual(lines.geometry.drawRange, source.drawRange);
+  assert.deepEqual(lines.geometry.index.array, source.index.array);
+});
+
 test('lazy range sizes count complete indexed segments in filtered batches', async () => {
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
     0, 0, 0, 1, 0, 0, 20, 0, 0, 21, 0, 0,
