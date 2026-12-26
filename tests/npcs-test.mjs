@@ -1,0 +1,161 @@
+// The people on a city's sidewalks (src/cities/shared/npcs), in the real game: ?city=norfolk.
+//
+//   node tests/npcs-test.mjs [--url=…] [--only=norfolk,off] [--shots]
+//
+//   norfolk   they're there, on the sidewalks and walking, never more than the most, drawn in four
+//             meshes with one material and no picture on it; cars stop for one in the road; the fixed
+//             views are taken without them; the page has nothing to complain of
+//   off       ?npcs=0 leaves them out
+//
+// What they do (each other, the kerb, the lights) is held to without a browser: tests/city-npcs.test.mjs.
+// --shots saves a picture into --out (screenshots/).
+import { launch, tally, arg, has, sleep, URL, OUT } from './env.mjs';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+
+const only = arg('only', 'norfolk,off').split(',');
+const SHOTS = has('shots');
+if (SHOTS) mkdirSync(OUT, { recursive: true });
+const { check, done } = tally();
+const browser = await launch();
+
+/** A fresh page at `query`, let into the street, with everything it says kept. */
+async function street(query) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  const said = { errors: [] };
+  page.on('console', (m) => m.type() === 'error' && said.errors.push(m.text()));
+  page.on('pageerror', (e) => said.errors.push(`${e.message}`));
+  await page.goto(`${URL}${query}`);
+  await page.waitForSelector('.lobby .card.menu');
+  await page.click('[data-a=ai]');
+  const got = await page
+    .waitForFunction(() => window.game && !game.curtain && document.querySelector('.lobby').hidden && game.explore.active && !game.explore.cinematic && game.explore.world === 'lobby', null, { timeout: 120000 })
+    .then(() => true, () => false);
+  return { context, page, said, got };
+}
+
+/** Everyone there is, and what they're drawn with. */
+const look = (page) =>
+  page.evaluate(() => {
+    const g = window.game;
+    const st = g.explore.lobby;
+    const p = st.pedestrians;
+    if (!p) return null;
+    const group = st.group.getObjectByName('pedestrians');
+    const inRect = (x, z) => st.rects.some((r) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ);
+    const inBox = (x, z, r) => st.colliders.some((c) => x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r);
+    const cam = g.camera.position;
+    const people = p.crowd.agents.filter((a) => a.active).map((a) => ({
+      id: a.id, x: a.x, y: a.y, z: a.z, tier: a.tier, speed: a.speed,
+      far: Math.hypot(a.x - cam.x, a.z - cam.z),
+      ground: st.groundAt(a.x, a.z),
+      onGround: inRect(a.x, a.z),
+      inWall: a.tier < 2 && inBox(a.x, a.z, 0.1),
+    }));
+    return {
+      stats: p.stats,
+      people,
+      meshes: group.children.map((m) => ({ name: m.name, instanced: !!m.isInstancedMesh, count: m.count, room: m.instanceMatrix.count, map: !!m.material.map, shadow: m.castShadow })),
+      materials: new Set(group.children.map((m) => m.material.uuid)).size,
+      shown: group.visible,
+      textures: g.renderer.info.memory.textures,
+    };
+  });
+
+if (only.includes('norfolk')) {
+  const { context, page, said, got } = await street('?city=norfolk');
+  check('[norfolk] you’re let into the street', got);
+  if (got) {
+    await sleep(2500);
+    const a = await look(page);
+    const s = a?.stats;
+    check('[norfolk] there are people on the sidewalks: a few dozen, and never more than the most', !!a && s.people >= 20 && s.people <= s.max && s.max <= 64, a ? `${s.people} of ${s.max}, on ${Math.round(s.metres / 100) / 10} km of path in ${s.pieces} pieces` : 'none');
+    if (a) {
+      check('[norfolk] on Norfolk’s own map: thousands of metres of its footways, and the crossings of both of Saint Paul’s lanes', s.metres > 15000 && s.edges > 1000 && s.gates === 12 && s.obstacles > 5000, `${s.edges} stretches, ${s.gates} gates, ${s.obstacles} things to go round`);
+      check('[norfolk] everyone is on ground you can walk on, at its height, and nobody near is in a wall', a.people.every((p) => p.onGround && Math.abs(p.y - p.ground) < 0.35 && !p.inWall), JSON.stringify(a.people.filter((p) => !p.onGround || Math.abs(p.y - p.ground) >= 0.35 || p.inWall).slice(0, 3)));
+      check('[norfolk] kept only as far off as they can be seen, and nobody stood at your elbow as you arrived', a.people.every((p) => p.far < 330) && a.people.every((p) => p.far > 4), `${Math.round(Math.min(...a.people.map((p) => p.far)))}…${Math.round(Math.max(...a.people.map((p) => p.far)))} m`);
+      check('[norfolk] drawn by how near they are: all of them in four instanced meshes, with one material and no picture on it', a.shown && a.meshes.length === 4 && a.meshes.every((m) => m.instanced && !m.map && m.count <= m.room) && a.materials === 1 && s.drawn[2] === s.tiers[2] * 2 && s.drawn[3] === s.tiers[2] && s.drawn[0] > 0 && s.tiers[3] === 0, `near ${s.tiers[0]}, middling ${s.tiers[1]}, far ${s.tiers[2]}; drawn ${s.drawn.join('/')}`);
+      // They walk, and cost next to nothing to walk.
+      const cost = await page.evaluate(async () => {
+        const p = game.explore.lobby.pedestrians;
+        const frame = p.frame;
+        let spent = 0, frames = 0, worst = 0;
+        p.frame = function (dt) {
+          const t = performance.now();
+          frame.call(this, dt);
+          const took = performance.now() - t;
+          spent += took;
+          worst = Math.max(worst, took);
+          frames++;
+        };
+        await new Promise((r) => setTimeout(r, 4000));
+        delete p.frame;
+        return { each: spent / Math.max(1, frames), worst, frames };
+      });
+      const b = await look(page);
+      const moved = b.people.map((p) => [p, a.people.find((q) => q.id === p.id)]).filter(([, q]) => q).map(([p, q]) => Math.hypot(p.x - q.x, p.z - q.z));
+      check('[norfolk] and they’re walking, at a walk', moved.filter((d) => d > 2).length > moved.length * 0.6 && Math.max(...moved) < 6.5 * 4.6, `${moved.filter((d) => d > 2).length} of ${moved.length} went more than 2 m in a few seconds, the furthest ${Math.max(...moved).toFixed(1)} m`);
+      check('[norfolk] for a fraction of a frame', cost.frames > 30 && cost.each < 2, `${cost.each.toFixed(2)} ms a frame over ${cost.frames} frames, ${cost.worst.toFixed(1)} ms the worst`);
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'npcs-norfolk.png') });
+
+      // A car stops for someone in the road. (Someone made up, a few lengths ahead of the first car that's moving.)
+      const yielded = await page.evaluate(async () => {
+        const st = game.explore.lobby;
+        const p = st.pedestrians;
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        let car = null;
+        for (let i = 0; i < 300 && !car; i++) {
+          car = st.traffic.enabled ? st.traffic.vehicles.find((v) => v.speed > 5) : null;
+          if (!car) await wait(100);
+        }
+        if (!car) return { car: false, on: st.traffic.enabled };
+        const o = car.obj;
+        const ahead = 11;
+        const one = { x: o.position.x + Math.sin(o.rotation.y) * ahead, y: o.position.y, z: o.position.z + Math.cos(o.rotation.y) * ahead };
+        Object.defineProperty(p, 'inRoad', { get: () => [one], configurable: true });
+        const before = car.speed;
+        await wait(3000);
+        const gap = Math.hypot(one.x - o.position.x, one.z - o.position.z);
+        const stopped = car.speed;
+        delete p.inRoad;
+        await wait(2500);
+        return { car: true, before, stopped, gap, after: car.speed, told: p._yielding === st.traffic };
+      });
+      check('[norfolk] a car stops short of someone in the road, and goes on when they’ve gone', yielded.car && yielded.told && yielded.before > 5 && yielded.stopped < 0.3 && yielded.gap > 2 && yielded.gap < 11 && yielded.after > 1, JSON.stringify(yielded));
+
+      // The fixed views are pictures of the city, not of who happened to be passing.
+      const views = await page.evaluate(async () => {
+        const g = window.game;
+        const st = g.explore.lobby;
+        const p = st.pedestrians;
+        const group = st.group.getObjectByName('pedestrians');
+        const where = () => p.crowd.agents.filter((a) => a.active).map((a) => [a.id, a.x, a.z]);
+        const out = [];
+        for (const id of Object.keys(g.city.shots)) {
+          await st.photo(id);
+          await new Promise((r) => setTimeout(r, 200));
+          const at = JSON.stringify(where());
+          await new Promise((r) => setTimeout(r, 300));
+          out.push({ id, shown: group.visible, still: JSON.stringify(where()) === at });
+        }
+        await st.photo(null);
+        await new Promise((r) => setTimeout(r, 400));
+        return { out, shown: group.visible, people: p.stats.people };
+      });
+      check('[norfolk] a fixed view is taken without them, and they’re back afterwards', views.out.length >= 3 && views.out.every((v) => !v.shown && v.still) && views.shown && views.people >= 20, JSON.stringify(views.out));
+    }
+    check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
+  }
+  await context.close();
+}
+
+if (only.includes('off')) {
+  const { context, page, said, got } = await street('?city=norfolk&npcs=0');
+  const none = got && (await page.evaluate(() => ({ people: game.explore.lobby.pedestrians === null ? null : typeof game.explore.lobby.pedestrians, group: !!game.explore.lobby.group.getObjectByName('pedestrians'), cars: game.explore.lobby.traffic.vehicles.length })));
+  check('[off] ?npcs=0: the street with nobody on it, and its traffic as it was', got && none.people === null && !none.group && none.cars > 0 && said.errors.length === 0, `${JSON.stringify(none)} ${said.errors.slice(0, 3).join(' | ')}`);
+  await context.close();
+}
+
+await browser.close();
+done();
