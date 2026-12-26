@@ -424,8 +424,11 @@ export class Ground {
     const markings = { cullRanges: 'compact', rangeSize: 64 };
     this._lay(avenues.yellow, surface.yellow(), 'Dividing lines', 1, STREET, markings);
     this._lay(avenues.white, surface.paint(), 'Lane lines', 1, STREET, markings);
-    this._lay(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92);
-    this._lay(tracks.grooves, surface.asphalt(), 'Tide rail grooves');
+    // Each parallel strip follows the corridor separately. Skip the hidden
+    // stretches between visible runs without changing their paint order.
+    const trackRanges = { cullRanges: 'compact', rangeSize: 32 };
+    this._lay(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92, STREET, trackRanges);
+    this._lay(tracks.grooves, surface.asphalt(), 'Tide rail grooves', 1, STREET, trackRanges);
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
     this._lay(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE);
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
