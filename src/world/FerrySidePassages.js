@@ -1,14 +1,15 @@
 // Local metres traced from OSM indoor corridor 1189071474. The operator's
 // marketplace map confirms the two transverse public passages and restroom bays.
+import { passageCenter, portalHalf, portalHead } from './FerryNorthArcade.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { turned } from './WaterfrontFixtures.js';
 
 export const sidePassages = [
-  {name:'North', facadeArch:-67.925, westDoor:-69.5, eastDoor:-69.7,
+  {name:'North', portal:-passageCenter, westDoor:-69.5, eastDoor:-69.7,
     west:[-73.4,-65.0], mouth:[-73.2,-65.9], hall:[-72.25,-67.0], recess:-65.3,
     recessDepth:[39.1,46.4], wc:[40.7,44.8], fountain:[-67.2,46.9]},
-  {name:'South', facadeArch:72.315, westDoor:70.5, eastDoor:70.2,
+  {name:'South', portal:passageCenter, westDoor:70.5, eastDoor:70.2,
     west:[66.5,74.2], mouth:[66.7,74.0], hall:[67.8,72.75], recess:65.9,
     recessDepth:[39.3,46.5], wc:[39.9,44.7], fountain:[68.2,46.1]},
 ];
@@ -52,9 +53,11 @@ function sections(p) {
 
 export function allowSidePassages(rect,point,extend,colliders,block) {
   for(const p of sidePassages){
-    const x=p.facadeArch;
-    allowFootprint(rect(x-1.34,x+1.34,-5.7,10.5),extend,.12);
-    allowFootprint([point(x-1.34,9.7),point(x+1.34,9.7),
+    // Keep the full portal open across the apron, then taper to the doors.
+    const left=Math.max(p.west[0],p.portal-portalHalf+.35);
+    const right=Math.min(p.west[1],p.portal+portalHalf-.35);
+    allowFootprint(rect(left,right,-5.7,11.3),extend,.12);
+    allowFootprint([point(left,9.7),point(right,9.7),
       point(p.westDoor+1.45,17.2),point(p.westDoor-1.45,17.2)],extend,.12);
     for(const [a,b,v,z] of sections(p))
       allowFootprint(rect(a,b,v+.02,z-.02),extend,.14);
@@ -82,9 +85,8 @@ export function buildSidePassages(parent,batch,ground,solid,wall,point,rect,glas
   ceiling.emissive.set('#d0c8b6');ceiling.emissiveIntensity=.46;
   plaster.emissive.set('#cabda8');plaster.emissiveIntensity=.23;
   for(const p of sidePassages){
-    const h=3.78;
-    ground.floor(stone,rect(...p.west,8.9,westV),.047);
-    batch.floor(ceiling,rect(...p.west,9.0,westV),h);
+    const h=portalHead;
+    batch.floor(ceiling,rect(...p.west,9.63,westV),h);
     for(const [a,b,v,z] of sections(p)){
       ground.floor(stone,rect(a,b,v,z),.052);
       batch.floor(ceiling,rect(a,b,v,z),h);

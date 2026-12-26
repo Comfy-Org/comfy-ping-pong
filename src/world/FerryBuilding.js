@@ -7,7 +7,8 @@ import { allowFootprint } from './WalkableFootprint.js';
 import { facadeLettering } from './FacadeLettering.js';
 import { promenadeAggregate, promenadeFinishShader, planterV, galleryPostPitch, galleryPostLine, promenadeZone, allowBaysideWalk, buildBaysideWalk } from './FerryPromenade.js';
 import { addMarketCartCollisions, buildMarketplace, marketFinish, marketBounds, marketZone } from './FerryMarketplace.js';
-import { northArcadeZone, allowNorthArcade, buildNorthArcade, restaurantBays, arcadePaving } from './FerryNorthArcade.js';
+import { northArcadeZone, allowNorthArcade, buildNorthArcade, restaurantBays, arcadePaving,
+  portalHalf, portalHead, isPortalCenter, westOpeningGLSL } from './FerryNorthArcade.js';
 import { sidePassages, allowSidePassages, buildSidePassages, outsideOpenings, passageZone } from './FerrySidePassages.js';
 import { StreetReflections } from './StreetReflections.js';
 import { turned } from './WaterfrontFixtures.js';
@@ -210,25 +211,22 @@ function westWingWindow(batch,w,m,u,r,d,index) {
   const sill=6.19, head=9.42, spring=10.55, face=-d;
   const left=u-r, right=u+r;
   fanlightGrid(batch,w,m,u,spring,r,d+.21,true);
-  w.panel(m.sash,left,right,sill-.12,spring,face-.40);
   const bay=(2*r-.12)/3;
   for(let j=0;j<3;j++) {
     const x=left+.06+j*bay;
-    w.panel(m.glass,x+.046,x+bay-.046,sill,head,face-.35);
-    if ((index*3+j*2)%11<6) {
-      const drop = [.48,.77,1.14][(index+j)%3];
-      w.panel(m.wingBlind,x+.05,x+bay-.05,head-drop,head,face-.335);
-    }
-    w.panel(m.trim,x+.045,x+bay-.045,head,spring,face-.235);
+    const drop=(index*3+j*2)%11<6 ? [.48,.77,1.14][(index+j)%3] : 0;
+    w.panel(m.glass,x,x+bay,sill,head-drop,face-.43);
+    if(drop)w.panel(m.wingBlind,x,x+bay,head-drop,head,face-.43);
+    w.panel(m.stone,x,x+bay,head,spring,face-.235);
   }
-  for(const y of [sill+1.73,head,spring-.09]) {
-    w.box(m.sash,left,right,y-.065,y+.065,face-.36,face-.12);
-    w.panel(m.trim,left,right,y-.016,y+.022,face-.11);
+  for(const y of [sill+1.73,head,spring-.05]) {
+    w.box(m.reveal,left,right,y-.065,y+.065,face-.45,face-.12);
+    w.panel(m.trim,left,right,y-.032,y+.043,face-.11);
   }
   for(let j=0;j<=3;j++) {
     const x=left+.06+j*bay;
-    w.box(m.reveal,x-.062,x+.062,sill,spring,face-.375,face-.08);
-    w.box(m.trim,x-.041,x+.041,sill,spring,face-.083,face-.035);
+    w.box(m.reveal,x-.073,x+.073,sill,spring,face-.45,face-.08);
+    w.box(m.stone,x-.051,x+.051,sill,spring,face-.083,face-.016);
     for(const y of [head,spring-.10])
       w.box(m.plinth,x-.081,x+.081,y-.053,y+.053,face-.095,face-.01);
   }
@@ -240,7 +238,7 @@ function westWingWindow(batch,w,m,u,r,d,index) {
 function westWingArch(batch,w,m,u,spring,r,d,upper) {
   // Use the opening's own facets for the intrados. A mismatched
   // subdivision leaves slivers of sky between the rim and the soffit.
-  const profile=upper ? [[0,0],[0,.08],[.055,.17],[.135,.17],[.21,.104],[.235,0]]
+  const profile=upper ? [[0,0],[0,.12],[.065,.22],[.16,.22],[.22,.12],[.27,0]]
     : [[0,-.43],[0,.06],[.14,.075],[.245,.036],[.25,0]];
   const segments=archSegments;
   for(let i=0;i<segments;i++) {
@@ -278,7 +276,11 @@ function westElevationFinishes(solid, base) {
   const glass = StreetReflections.tintedGlass(reflection, {
     color: '#202a2f', reflectivity: .19, side: THREE.DoubleSide
   });
-  return { ...base, stone, glass, trim: solid('#aebcc2'), reveal: solid('#626f77'),
+  const wingGlass=glass.clone();
+  wingGlass.color.set('#171d23');
+  wingGlass.specular.set('#20272c');
+  wingGlass.reflectivity=.042;
+  return { ...base, stone, glass, wingGlass, trim: solid('#aebcc2'), reveal: solid('#626f77'),
     sash: solid('#455055', .6), wingBlind: solid('#89959a'), plinth: solid('#717d82') };
 }
 
@@ -502,7 +504,7 @@ function arcadeBackGlass(w,glass,first,pitch) {
     shader.vertexShader='varying vec3 arcadePos;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>',`#include <begin_vertex>
       arcadePos=(modelMatrix*vec4(position,1.)).xyz;`);
-    shader.fragmentShader='varying vec3 arcadePos; uniform vec2 arcadeAxis,arcadeOrigin,arcadeBays;\n'+
+    shader.fragmentShader=westOpeningGLSL+'varying vec3 arcadePos; uniform vec2 arcadeAxis,arcadeOrigin,arcadeBays;\n'+
       shader.fragmentShader.replace('#include <opaque_fragment>',`
         vec2 street=vec2(-arcadeAxis.y,arcadeAxis.x);
         vec3 ray=arcadePos-cameraPosition;
@@ -512,7 +514,7 @@ function arcadeBackGlass(w,glass,first,pitch) {
         float u=dot(arcadePos.xz-arcadeOrigin+travel*ray.xz,arcadeAxis);
         float span=arcadeBays.y;
         float offset=mod(u-arcadeBays.x,span)-span*.5;
-        float edge=length(vec2(offset,max(0.,h-2.70)))-span*.40;
+        float edge=westOpening(u,h,offset,span);
         float light=(1.-smoothstep(-.09,.09,edge))*smoothstep(-.1,.15,h);
         outgoingLight=mix(vec3(.019,.021,.022),outgoingLight,light);
         #include <opaque_fragment>`);
@@ -540,11 +542,38 @@ function arcadeBack(w,m,glass,left,right,pitch) {
   w.box(m.stone,right-.23,right,.05,4.65,-17.28,-16.87);
 }
 
+// Full-depth lintels replace two ground arches. Keep the shoulders
+// and projecting stepped cap above the walk, including the side returns.
+function westPortal(w,m,u,pitch,d) {
+  const a=u-pitch,b=u+pitch,face=-d;
+  for(const [left,right] of [[a,u-portalHalf],[u+portalHalf,b]]) {
+    w.box(m.stone,left,right,.04,portalHead,face-.66,face);
+    // The kiosk arcade already wraps these jambs up to the spring course.
+    if(u>0 || Math.abs(right-bays[0])<.01) {
+      w.box(m.plinth,left,right,.035,.34,face-.72,face+.055);
+      w.box(m.trim,left,right,.34,.41,face-.72,face+.078);
+    }
+    w.box(m.trim,left,right,3.27,3.43,face-.70,face+.12);
+    w.box(m.stone,left,right,3.43,portalHead,face-.74,face+.23);
+  }
+  w.box(m.reveal,a,b,portalHead,3.89,face-.73,face+.25);
+  w.box(m.stone,a,b,3.89,5.18,face-.66,face+.12);
+  w.box(m.trim,a,b,3.89,4.02,face+.10,face+.31);
+  w.box(m.stone,a,b,4.02,4.16,face+.10,face+.39);
+  w.box(m.reveal,a,b,4.93,5.03,face+.10,face+.20);
+  w.box(m.trim,a,b,5.03,5.17,face+.10,face+.32);
+  w.box(m.stone,a,b,5.17,5.30,face+.02,face+.46);
+}
+
 function westWing(batch,w,m,a,b) {
   const count=18, pitch=(b-a)/count, d=8.9;
   const firstOpen=a===marketBounds[0]?restaurantBays:0;
   const start=a+firstOpen*pitch;
-  if(firstOpen)w.box(m.shade,start-.18,start,.045,4.62,-17.27,-9.55);
+  if(firstOpen){
+    w.box(m.reveal,start-.18,start,.045,4.62,-17.27,-9.55);
+    w.box(m.reveal,b-.18,b,.04,4.78,-17.25,-9.52);
+  }
+  const upper={...m,glass:m.wingGlass,sash:m.trim};
   const glass=arcadeBackGlass(w,m.glass,a,pitch);
   for(const [l,r] of outsideOpenings(start,b,sidePassages.map(p=>p.west)))
     arcadeBack(w,m,glass,l,r,pitch);
@@ -563,14 +592,19 @@ function westWing(batch,w,m,a,b) {
   w.box(m.stone,a-.08,b+.08,5.66,5.76,-d-.6,-d+.17);
   for(let i=0;i<count;i++) {
     const u=a+(i+.5)*pitch, r=pitch*.40;
-    for(const [base,spring,radius,top,glazed] of [[0,2.7,r,5.18,false],[6.06,10.55,r*.92,13.55,true]]) {
+    for(const [base,spring,radius,top,glazed] of [[0,2.7,r,5.18,false],[6.06,10.55,r*.87,13.55,true]]) {
+      if(!glazed && isPortalCenter(u+pitch/2)){
+        westPortal(w,m,u+pitch/2,pitch,d);
+        continue;
+      }
+      if(!glazed && isPortalCenter(u-pitch/2))continue;
       w.box(m.stone,u-pitch/2,u-radius,base,top,-d-.66,-d);
       w.box(m.stone,u+radius,u+pitch/2,base,top,-d-.66,-d);
       // The lower rectangular sash has three openings and its own grid.
-      arch(batch,w,m,u,glazed ? spring : base,spring,radius,top,d,glazed,true,{wing:true});
+      arch(batch,w,glazed ? upper : m,u,glazed ? spring : base,spring,radius,top,d,glazed,true,{wing:true});
       westWingArch(batch,w,m,u,spring,radius,d,glazed);
       if(!glazed && i<firstOpen)restaurantWindow(batch,w,m,u,radius,d);
-      if(glazed) westWingWindow(batch,w,m,u,radius,d,i);
+      if(glazed) westWingWindow(batch,w,upper,u,radius,d,i);
       // The springing courses stop at each opening, leaving the route under it clear.
       for(const [left,right] of [[u-pitch/2,u-radius],[u+radius,u+pitch/2]]) {
         // The north kiosk arcade supplies its own pale pier jackets.
@@ -1245,12 +1279,11 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     }
   }
   const marketFloor=marketFinish(solid,false);
-  buildNorthArcade(batch,ground,solid,wall,point,rectangle,parent,marketFloor);
-  // Finish the visible recess between the existing south arches and the
-  // setback wall. The documented side passage has its own floor and ceiling.
+  buildNorthArcade(batch,ground,solid,wall,point,rectangle,parent,marketFloor,west);
+  // One paving surface across the arches and passage. Only the ceiling steps down.
   const southPaving=arcadePaving(w,marketFloor,bays.at(-1));
+  ground.floor(southPaving,rectangle(bays.at(-1),100.8,8.88,17.31),.047);
   for (const [left,right] of outsideOpenings(bays.at(-1),100.8,sidePassages.map(p=>p.west))) {
-    ground.floor(southPaving,rectangle(left,right,8.88,17.31),.047);
     slab(m.reveal,left,right,9.55,17.31,4.78);
   }
   buildSidePassages(parent,batch,ground,solid,wall,point,rectangle,baysideGlass,marketFloor);

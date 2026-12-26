@@ -9,6 +9,22 @@ export const restaurantBays=6;
 const ends=[-100.8,-21.9], pitch=(ends[1]-ends[0])/18;
 const pier=pitch*.10+.025;
 const pierFoot={half: pier+.054, front:8.81, back:9.72};
+// Two bays share a flat lintel at each cross passage and next to the
+// north side of the portico. Estimate the spans from the Hyatt west view
+// and TEF's arcade photo, keeping the upper window pitch uninterrupted.
+export const passageCenter=-(ends[0]+(restaurantBays+1)*pitch);
+const porticoPortal=ends[1]-pitch;
+export const portalHalf=pitch-pierFoot.half, portalHead=3.78;
+export const isPortalCenter=x=>Math.abs(Math.abs(x)-passageCenter)<.01 || Math.abs(x-porticoPortal)<.01;
+
+// Use the same opening silhouette in the paving and both glass reflections.
+export const westOpeningGLSL=`
+  float westOpening(float x,float h,float offset,float span){
+    float across=min(abs(abs(x)-${passageCenter.toFixed(6)}),abs(x-(${porticoPortal.toFixed(6)})));
+    if(across<span) return max(across-${portalHalf.toFixed(6)},h-${portalHead});
+    return length(vec2(offset,max(0.,h-2.70)))-span*.40;
+  }
+`;
 const zone={id:'ferry-north-arcade',name:'Ferry Building · North Arcade'};
 const kiosks=[[-61.5,'Peaches Patties'],[-43.8,'Fort Point'],[-34.9,'Blue Bottle'],[-26.1,'Mishka']];
 export function northArcadeZone(u,v){
@@ -18,13 +34,14 @@ export function northArcadeZone(u,v){
 export function allowNorthArcade(rect,extend,colliders,block) {
   allowFootprint(rect(-73.4,ends[1]-.18,9.85,12.8),extend,.15);
   allowFootprint(rect(-73.4,ends[1]-.18,-5.7,8.86),extend,.14);
-  for(let j=0;j<18;j++){
+  allowFootprint(rect(porticoPortal-portalHalf+.35,porticoPortal+portalHalf-.35,7.55,11.3),extend,.12);
+  for(let j=0;j<=18;j++){
     const a=ends[0]+j*pitch, center=a+.5*pitch;
     // The walk rectangles leave arch openings, but do not account for the
     // walker's radius when sliding along the projecting plinths.
     const {half,front,back}=pierFoot;
-    block(colliders,rect(a-half,a+half,front,back),'north arcade pier');
-    if(center>=-72.4)allowFootprint(rect(center-1.33,center+1.33,7.55,11.3),extend,.12);
+    if(!isPortalCenter(a))block(colliders,rect(a-half,a+half,front,back),'north arcade pier');
+    if(j<18 && center>=-72.4 && !isPortalCenter(a) && !isPortalCenter(a+pitch))allowFootprint(rect(center-1.33,center+1.33,7.55,11.3),extend,.12);
   }
 }
 // TEF's North Arcade photographs show opal bells hung from finned metal
@@ -61,7 +78,7 @@ function kioskGlass(w,solid) {
     const origin=w.origin.map(n=>n.toFixed(5)).join(',');
     shader.vertexShader='varying vec3 arcadePoint;\n'+shader.vertexShader.replace(
       '#include <worldpos_vertex>','#include <worldpos_vertex>\n arcadePoint = (modelMatrix*vec4(transformed,1.)).xyz;');
-    shader.fragmentShader='varying vec3 arcadePoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader=westOpeningGLSL+'varying vec3 arcadePoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 axis=vec2(${w.tx.toFixed(8)},${w.tz.toFixed(8)});
       vec2 street=vec2(-axis.y,axis.x);
       vec2 pos=arcadePoint.xz-vec2(${origin});
@@ -72,8 +89,9 @@ function kioskGlass(w,solid) {
       float travel=(-9.30-dot(pos,street))/max(.002,facing);
       float height=arcadePoint.y+ray.y*travel;
       float span=${pitch.toFixed(5)};
-      float u=mod(dot(pos+travel*ray.xz,axis)-(${ends[0]}),span)-span*.5;
-      float distanceToArch=length(vec2(u,max(0.,height-2.70)))-span*.40;
+      float x=dot(pos+travel*ray.xz,axis);
+      float u=mod(x-(${ends[0]}),span)-span*.5;
+      float distanceToArch=westOpening(x,height,u,span);
       float stone=smoothstep(-.06,.07,distanceToArch);
       vec3 daylight=mix(vec3(.24,.27,.29),vec3(.72,.79,.83),smoothstep(.4,3.,height));
       vec3 view=mix(daylight,vec3(.38,.38,.34),stone);
@@ -100,12 +118,12 @@ export function arcadePaving(w,floor,firstPier) {
       '#include <begin_vertex>',`#include <begin_vertex>
         vec2 p=(modelMatrix*vec4(position,1.)).xz-arcadeOrigin;
         arcadeFloor=vec2(dot(p,arcadeAxis),dot(p,vec2(arcadeAxis.y,-arcadeAxis.x)));`);
-    shader.fragmentShader='varying vec2 arcadeFloor;\nuniform float arcadeStart;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    shader.fragmentShader=westOpeningGLSL+'varying vec2 arcadeFloor;\nuniform float arcadeStart;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       float pitch=${pitch.toFixed(6)};
       vec2 uv=arcadeFloor-vec2(arcadeStart,8.86);
       float height=uv.y*1.84;
       float u=mod(uv.x-.62*uv.y,pitch)-pitch*.5;
-      float edge=length(vec2(u,max(0.,height-2.70)))-pitch*.40;
+      float edge=westOpening(arcadeFloor.x-.62*uv.y,height,u,pitch);
       float penumbra=.025+.035*max(0.,uv.y);
       float sun=1.-smoothstep(-penumbra,penumbra,edge);
       float covered=smoothstep(-.18,.08,uv.y);
@@ -154,8 +172,8 @@ function kioskServiceEnd(end,glazing,bronze,gasket,aluminum,enamel,lining){
   for(let i=0;i<6;i++)end.box(aluminum,1.91,2.31,.172+.029*i,.182+.029*i,.026,.034);
 }
 
-export function buildNorthArcade(batch,ground,solid,wall,point,rect,parent,floor) {
-  const cream=solid('#d8d8ce'),trim=solid('#e7e3d8'),grout=solid('#9c9e99'),foot=solid('#c1b6a7');
+export function buildNorthArcade(batch,ground,solid,wall,point,rect,parent,floor,west) {
+  const cream=solid('#d8d8ce'),trim=solid('#e7e3d8'),grout=solid('#9c9e99');
   const bronze=solid('#514743',.44),aluminum=solid('#9f9a91',.4),enamel=solid('#f3ecda'),walnut=solid('#866c52');
   const ceiling=solid('#b9a697'),bottle=solid('#6a5741',.36);
   const lamp=solid('#fbf8f1');lamp.emissive.set('#fff9ec');lamp.emissiveIntensity=.98;
@@ -164,19 +182,21 @@ export function buildNorthArcade(batch,ground,solid,wall,point,rect,parent,floor
     mat.emissive.set(color);mat.emissiveIntensity=intensity;
   }
   const w=wall(point(0,0),point(1,0));
-  ground.floor(arcadePaving(w,floor,ends[0]),rect(ends[0],ends[1],8.86,17.24),.049);
+  ground.floor(arcadePaving(w,floor,ends[0]),rect(ends[0],ends[1],8.86,17.30),.049);
   const openStart=ends[0]+restaurantBays*pitch;
   batch.floor(ceiling,rect(openStart,ends[1],9.35,17.26),4.61);
   const lamps=[];
   for(let j=restaurantBays;j<18;j++){
     const a=ends[0]+j*pitch,b=a+pitch,mid=(a+b)/2;
-    w.box(cream,a-pier,a+pier,.25,2.68,-9.67,-8.86);
-    w.box(foot,a-pierFoot.half,a+pierFoot.half,.05,.28,-pierFoot.back,-pierFoot.front);
-    w.box(trim,a-pier-.065,a+pier+.065,2.63,2.78,-9.74,-8.78);
-    for(const y of [.82,1.37,1.92,2.47]) w.box(grout,a-pier,a+pier,y,y+.011,-9.674,-8.855);
+    if(!isPortalCenter(a)){
+      w.box(west.stone,a-pier,a+pier,.25,2.68,-9.67,-8.86);
+      w.box(west.plinth,a-pierFoot.half,a+pierFoot.half,.05,.28,-pierFoot.back,-pierFoot.front);
+      w.box(west.trim,a-pier-.065,a+pier+.065,2.63,2.78,-9.74,-8.78);
+      for(const y of [.82,1.37,1.92,2.47]) w.box(grout,a-pier,a+pier,y,y+.011,-9.674,-8.855);
+    }
     // Narrow radial joints continue over the stone arch and into its soffit.
     const radius=pitch*.4;
-    for(let n=1;n<10;n++){
+    if(!isPortalCenter(a) && !isPortalCenter(b))for(let n=1;n<10;n++){
       const theta=n*Math.PI/10,c=Math.cos(theta),s=Math.sin(theta);
       const at=(r,d,t)=>w.point(mid+r*c-t*s,2.7+r*s+t*c,d);
       batch.quad(grout,at(radius,-8.835,-.008),at(radius+.31,-8.835,-.008),
