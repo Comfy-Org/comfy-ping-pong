@@ -45,6 +45,7 @@ import { bankFootprint, bankId } from './landmarks/BoushBank.js';
 import { epworth, epworthId, epworthWalls } from './landmarks/Epworth.js';
 import { addExchangeBlock } from './landmarks/Exchange.js';
 import { addSkyline } from './landmarks/Skyline.js';
+import { hotelWalk } from './landmarks/MainHotel.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { westEdge } from './landmarks/WestEdge.js';
 import { northEdge } from './landmarks/NorthEdge.js';
@@ -399,6 +400,7 @@ export class Ground {
     // The small fittings receive sun shadows and have baked contact shade.
     this.chunks.addStatic('parking-fittings', lots.fittings, { ...propLOD, cameraOnly: true });
     promenade(avenues, { mass, shrubs, shadows, street: STREET });
+    hotelWalk(mass, avenues, kerbs, roadway);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays', 1, STREET, parking);
