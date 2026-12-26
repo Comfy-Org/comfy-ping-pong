@@ -27,7 +27,7 @@ import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks } from './streetChunks.js';
+import { streetChunks, propLOD } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -82,6 +82,7 @@ import { boulevardWalk } from './props/BoulevardWalk.js';
 import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
 import { promenade, waterfrontFloor, waterfrontZone } from './Promenade.js';
+import { parkFurniture } from './props/TownPointFurniture.js';
 import { townPointFestival } from './landmarks/TownPointDetails.js';
 import { waterfront, watersideWaterfront } from './landmarks/WatersideWaterfront.js';
 import { greenLampSites } from './props/LampSites.js';
@@ -185,9 +186,11 @@ export class Ground {
     const mass = new Massing();
     watersideWaterfront(mass, this._lay.bind(this));
     this._streets(shadows, mass);
-    this.parkSpray = townPointFestival({
-      mass, group: this.group, colliders: this.colliders, shadows, street: STREET,
-    }, waterfront);
+    const park = { mass, group: this.group, colliders: this.colliders, shadows, street: STREET };
+    const furniture = new THREE.Group();
+    parkFurniture({ ...park, group: furniture }, waterfront);
+    this.chunks.addStatic('town-point-furniture', furniture, propLOD);
+    this.parkSpray = townPointFestival(park);
     await breathe();
     this._buildings(shadows, mass);
     await breathe();
@@ -364,7 +367,7 @@ export class Ground {
     terraceLawns(plan.buildings, avenues);
     const transit = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
     const seats = buildGreenBenches(plan.paths, avenues, shadows, paths);
-    this.group.add(seats.group);
+    this.chunks.addStatic('benches-green', seats.group, propLOD);
     this.colliders.push(...seats.colliders);
     const platform = monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows);
     this.colliders.push(...platform.colliders);
@@ -432,7 +435,7 @@ export class Ground {
     for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
     this.colliders.push(...boulevard.colliders);
     const fittings = buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby);
-    this.chunks.addStatic('downtown-sidewalks', fittings, { cullInstances: true });
+    this.chunks.addStatic('downtown-sidewalks', fittings, propLOD);
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds');
     this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6);
@@ -444,7 +447,9 @@ export class Ground {
     this.trafficSignals = junctionPhase(0);
     this.showSignals(this.trafficSignals);
     signals.group.position.y = STREET;
-    this.group.add(signals.group);
+    // Only the pedestrian heads are instanced. The moving lenses stay
+    // inside the fixed steel spans and keep their live phase updates.
+    this.chunks.addStatic('traffic-signals', signals.group, propLOD);
     this.colliders.push(...signals.colliders);
   }
 
@@ -604,7 +609,7 @@ export class Ground {
     this._shopGlass = shops.glass;
     this.group.add(shops.group, brambleton.build(STREET));
     const wheels = parkInLots(mass, this._parkingBays, shadows, this.colliders);
-    if (wheels.count) this.chunks.addStatic('parking-wheels', wheels, { cullInstances: true });
+    if (wheels.count) this.chunks.addStatic('parking-wheels', wheels, propLOD);
     this._massed = n;
     if (mass.empty) return;
     const blocks = (this.massing = new THREE.Mesh(mass.geometry(), surface.massing()));
@@ -630,7 +635,7 @@ export class Ground {
     }
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);
     if (benches.length) {
-      this.chunks.addStatic('benches-chrysler', buildChryslerBenches(benches, shadows), { cullInstances: true });
+      this.chunks.addStatic('benches-chrysler', buildChryslerBenches(benches, shadows), propLOD);
     }
     if (this.gardens) {
       this._lay(this.gardens.lawns, surface.greenTurf(), 'Monticello lawns', 8);

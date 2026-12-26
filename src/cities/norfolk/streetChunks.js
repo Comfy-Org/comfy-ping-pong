@@ -3,6 +3,10 @@ import { CityChunks } from '../shared/CityChunks.js';
 import { WALK } from './frame.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
+// Keep the authored buffers nearby and compact repeated detail at distance.
+// The same indices are safe for the sun, camera cuts and long-lens photos.
+export const propLOD = { instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } };
+
 // The plaza, lamps, railings and tree rows contribute to the initial reflection
 // captures, contact shadows and collision index. Keep their full geometry
 // anywhere the camera or the sun can see it.
@@ -15,7 +19,7 @@ export function streetChunks(street, shadows, benches) {
   const rails = (section, minX, maxX, minZ, maxZ) => ({
     id: `railings-${section}`,
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
-    cullInstances: true,
+    ...propLOD,
     load: () => import('./props/WatersideRailings.js'),
     build: ({ railingCastings, buildWatersideRailings }) => {
       castings ??= railingCastings();
@@ -61,7 +65,7 @@ export function streetChunks(street, shadows, benches) {
     {
       id: 'lamps-downtown',
       bounds: { minX: -175, maxX: -5, minZ: 285, maxZ: 405, minY: -2, maxY: 3 },
-      cullInstances: true,
+      ...propLOD,
       load: () => import('./props/WatersideLamps.js'),
       build: ({ buildWatersideLamps }) => {
         const result = buildWatersideLamps(shadows);

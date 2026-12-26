@@ -1,4 +1,5 @@
 import { Box3, DynamicDrawUsage, Matrix4 } from 'three';
+import { compactLevels, levelAt } from './DistanceLOD.js';
 
 // Nearby instances are often authored together. Reject a whole run before
 // testing its members, without sorting the source or adding a draw call.
@@ -10,9 +11,10 @@ const RUN = 32;
  * authored order. Only the visible prefix of each draw buffer is submitted.
  * Instance indices can change, so keep picking and collisions independent.
  */
-export function staticInstances(root) {
+export function staticInstances(root, lod) {
   root.updateWorldMatrix(true, true);
   const batches = [];
+  const nearSquared = lod && lod.midAt * lod.midAt;
   const transform = new Matrix4();
   root.traverse(mesh => {
     if (!mesh.isInstancedMesh || !mesh.count || mesh.morphTexture) return;
@@ -41,11 +43,14 @@ export function staticInstances(root) {
     const { instanceMatrix: matrices, instanceColor: colors } = mesh;
     mesh.instanceMatrix = matrices.clone().setUsage(DynamicDrawUsage);
     if (colors) mesh.instanceColor = colors.clone().setUsage(DynamicDrawUsage);
-    batches.push({ mesh, matrices, colors, boxes, slots, runs });
+    const levels = lod && !mesh.material.wireframe && compactLevels(geometry);
+    batches.push({ mesh, matrices, colors, boxes, slots, runs, levels });
   });
 
-  return (view, shadow) => {
-    for (const { mesh, matrices, colors, boxes, slots, runs } of batches) {
+  return (view, shadow, position) => {
+    for (const batch of batches) {
+      const { mesh, matrices, colors, boxes, slots, runs, levels } = batch;
+      let nearest = Infinity;
       let count = 0, changed = false;
       for (let start = 0; start < boxes.length; start += RUN) {
         const bounds = runs[start / RUN];
@@ -54,6 +59,12 @@ export function staticInstances(root) {
         for (let i = start; i < end; i++) {
           const box = boxes[i];
           if (view && !view.intersectsBox(box) && !shadow?.intersectsBox(box)) continue;
+          // Once any member needs the near tier, the batch cannot get closer in detail.
+          if (levels && position && nearest > nearSquared) {
+            const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
+            const dz = Math.max(box.min.z - position.z, 0, position.z - box.max.z);
+            nearest = Math.min(nearest, dx * dx + dz * dz);
+          }
           if (slots[count] !== i) {
             slots[count] = i;
             mesh.instanceMatrix.copyAt(count, matrices, i);
@@ -64,6 +75,10 @@ export function staticInstances(root) {
         }
       }
       mesh.count = count;
+      if (levels && count) {
+        batch.level = position ? levelAt(Math.sqrt(nearest), batch.level, lod) : 0;
+        mesh.geometry = levels[batch.level];
+      }
       if (changed) {
         mesh.instanceMatrix.needsUpdate = true;
         if (colors) mesh.instanceColor.needsUpdate = true;

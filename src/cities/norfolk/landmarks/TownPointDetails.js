@@ -3,13 +3,11 @@ import { FRONTAGE as t } from '../materials.js';
 import { within } from '../plan.js';
 import { AvenueSlabs } from '../props/BrambletonWalk.js';
 import { banks, panels } from '../props/WalkRuns.js';
-import { parkFurniture } from '../props/TownPointFurniture.js';
 import { edge, edgeFrame } from './Frontage.js';
 import { bandShell } from './TownPointStage.js';
 import { fountains, parkCircles } from './TownPointFountains.js';
 
-export function townPointFestival(park, waterfront) {
-  parkFurniture(park, waterfront);
+export function townPointFestival(park) {
   bandShell(park);
   return fountains(park);
 }

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { Box3, BoxGeometry, Color, Group, InstancedMesh, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { Box3, BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
@@ -222,4 +222,76 @@ test('long static batches skip offscreen runs and retain individual casters and 
   assert.deepEqual(positions(), [200]);
   chunks.update(at(0));
   assert.deepEqual(positions(), Array.from({ length: 259 }, (_, i) => i * 2));
+});
+
+function panel() {
+  const g = new BufferGeometry();
+  // A collapsed triangle between two faces. The second shared corner has
+  // a UV seam and must remain distinct even at the far tier.
+  g.setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+    0, 0, 0, 0, 0, 0, 1, 0, 0,
+    1, 0, 0, 1, 1, 0, 0, 1, 0,
+  ], 3));
+  g.setAttribute('uv', new Float32BufferAttribute([
+    0, 0, 1, 0, 0, 1,
+    0, 0, 0, 0, 1, 0,
+    1, 0, 1, 1, 0.01, 1,
+  ], 2));
+  return g;
+}
+
+test('instance LOD keeps exact seams and holds both tiers on outward motion', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const original = panel(), mesh = new InstancedMesh(original, undefined, 1);
+  chunks.addStatic('panel', mesh, { instanceLOD: { midAt: 10, farAt: 20, hysteresis: 2 } });
+  const mid = [0, 1, 2, 6, 7, 8], far = [0, 1, 2, 1, 7, 8];
+  for (const [distance, indices] of [[0], [12], [13, mid], [11, mid], [22, mid], [23, far],
+    [21, far], [20, mid], [10], [40, far], [0]]) {
+    chunks.update(at(-distance));
+    if (indices) assert.deepEqual([...mesh.geometry.index.array], indices);
+    else assert.equal(mesh.geometry, original);
+    assert.equal(mesh.geometry.attributes.uv, original.attributes.uv);
+    assert.equal(mesh.count, 1);
+  }
+  assert.equal(original.index, null);
+});
+
+test('manifest LOD uses the closest submitted instance, including shadow-only casters', async () => {
+  const mesh = new InstancedMesh(panel(), undefined, 2);
+  const original = mesh.geometry;
+  mesh.setMatrixAt(1, new Matrix4().makeTranslation(100, 0, 0));
+  const chunks = new CityChunks(new Group(), [{
+    id: 'panels', bounds: { ...bounds, maxX: 101 }, instanceLOD: { midAt: 10, farAt: 20 },
+    load: async () => ({}), build: () => ({ group: mesh }),
+  }]);
+  await chunks.preload();
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(0), slice(100));
+  assert.equal(mesh.count, 1);
+  assert.deepEqual([...mesh.geometry.index.array], [0, 1, 2, 1, 7, 8]);
+  chunks.update(at(0), slice(100), slice(0));
+  assert.equal(mesh.count, 2);
+  assert.equal(mesh.geometry, original);
+  assert.throws(() => new CityChunks(new Group(), [{
+    id: 'bad', bounds, instanceLOD: { midAt: 20, farAt: 10 },
+  }]), /Invalid instance LOD/);
+});
+
+test('shared indexed geometry can draw at different tiers without changing its source', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const source = panel().setIndex([0, 1, 2, 2, 2, 6, 6, 7, 8]);
+  const near = new InstancedMesh(source, undefined, 1);
+  const far = new InstancedMesh(source, undefined, 1);
+  far.position.x = 100;
+  const row = new Group().add(near, far);
+  chunks.addStatic('row', row, { instanceLOD: { midAt: 10, farAt: 20 } });
+  chunks.update(at(0));
+  const compact = far.geometry;
+  assert.equal(near.geometry, source);
+  assert.deepEqual([...compact.index.array], [0, 1, 2, 1, 7, 8]);
+  chunks.update(at(100));
+  assert.equal(near.geometry, compact);
+  assert.equal(far.geometry, source);
+  assert.deepEqual([...source.index.array], [0, 1, 2, 2, 2, 6, 6, 7, 8]);
 });
