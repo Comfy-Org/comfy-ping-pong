@@ -203,7 +203,7 @@ export function lotPlan(plan, avenues, surfaces) {
             || trees.some(t => Math.hypot(lip.x - t.at[0], lip.z - t.at[1]) < 2.5)) continue;
           cheeks.push(lip);
         }
-        entrances.push({ ...entry, half: line.radius, cheeks });
+        entrances.push({ ...entry, lot: lot.id, half: line.radius, cheeks });
         break;
       }
     }

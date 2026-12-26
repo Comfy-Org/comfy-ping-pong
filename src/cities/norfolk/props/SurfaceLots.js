@@ -2,6 +2,11 @@ import { IcosahedronGeometry } from 'three';
 import { FRONTAGE as tone } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { lotPlan } from './LotPlan.js';
+import { LotPaving, accessPairs } from './LotPaving.js';
+import { lotFittings, islandRim, stopBase } from './LotFittings.js';
+
+// The Market Street court keeps its own approach and original bays.
+const marketCourt = 1195338300;
 
 // Local rectangles run along the rank, then across it into the bay.
 function rect(at, w, d, t = 0, v = 0) {
@@ -11,10 +16,7 @@ function rect(at, w, d, t = 0, v = 0) {
 function wheelStop({ at, side, yaw }, mass, shadows) {
   const end = side * 1.94;
   const [x, z] = at(0, end);
-  const foot = rect(at, 0.84, 0.105, 0, end);
-  const shoulder = rect(at, 0.84, 0.098, 0, end);
-  mass.loft(foot, shoulder, 0, 0.075, tone.cornice);
-  mass.loft(shoulder, rect(at, 0.8, 0.064, 0, end), 0.075, 0.15, tone.precast, { cap: true });
+  stopBase(mass, (w, d) => rect(at, w, d, 0, end));
   shadows.pad(x, STREET, z, 1.7, 0.23, yaw, 0.23, 0.55);
 }
 
@@ -36,11 +38,7 @@ function light({ x, z, at }, mass, shadows, colliders) {
 
 function island(bay, lamp, turf, shrubs, mass, shadows, colliders, trees) {
   const { at, x, z, seed, yaw } = bay;
-  const rim = inset => {
-    const w = 1.21 - inset, d = 2.34 - inset, r = 0.53 - inset * 0.56;
-    return [at(-w + r, -d), at(w - r, -d), at(w, -d + r), at(w, d - r),
-      at(w - r, d), at(-w + r, d), at(-w, d - r), at(-w, -d + r)];
-  };
+  const rim = inset => islandRim(inset).map(([u, v]) => at(u, v));
   // The concrete rises around a recessed bed. Build the rim in
   // sections so the turf can share the existing ground layer.
   const outside = rim(0), inside = rim(0.22);
@@ -48,8 +46,10 @@ function island(bay, lamp, turf, shrubs, mass, shadows, colliders, trees) {
   for (let i = 0; i < outside.length; i++) {
     const j = (i + 1) % outside.length;
     const stone = [outside[i], outside[j], inside[j], inside[i]];
-    mass.loft(stone, stone, 0, 0.16, i % 2 ? tone.cornice : tone.precast, { cap: true });
+    if (bay.lot === marketCourt) mass.loft(stone, stone, 0, 0.16, i % 2 ? tone.cornice : tone.precast, { cap: true });
+    else mass.loft(stone, stone, 0, 0.128, tone.cornice);
   }
+  if (bay.lot !== marketCourt) shadows.pad(x, STREET, z, 2.25, 4.37, yaw, 0.38, 0.45);
   if (lamp) light(bay, mass, shadows, colliders);
   else trees.push({ id: seed, at: [x, z], size: 0.68, clearance: 2.65 });
   for (const side of [-1, 1]) {
@@ -65,13 +65,24 @@ function island(bay, lamp, turf, shrubs, mass, shadows, colliders, trees) {
 
 // A short centre stripe, an exit bar and paired arrows just inside
 // the entrance. The asphalt layer covers everything below this paint.
-function entrance({ at, half, cheeks }, { white, yellow }, mass) {
+function entrance({ at, half, cheeks, lot }, { white, yellow }, mass, shadows) {
   for (const lip of cheeks) {
     for (const side of [-1, 1]) {
       const base = rect(lip.at, 0.93, 0.16, side * 0.94);
       const bevel = rect(lip.at, 0.69, 0.13, side * 0.7);
-      mass.loft(base, bevel, 0, 0.14, tone.precast, { cap: true });
+      if (lot === marketCourt) {
+        mass.loft(base, bevel, 0, 0.14, tone.precast, { cap: true });
+        continue;
+      }
+      mass.loft(base, bevel, 0, 0.112, tone.cornice, { cap: true });
+      for (const offset of [0.35, 1.05]) {
+        mass.loft(rect(lip.at, 0.339, 0.13, side * offset), rect(lip.at, 0.323, 0.115, side * offset),
+          0.112, 0.14, tone.precast, { cap: true });
+      }
+      const tab = rect(lip.at, 0.085, 0.11, side * 1.24);
+      mass.loft(tab, tab, 0.14, 0.145, tone.theatreBlock, { cap: true });
     }
+    if (lot !== marketCourt) shadows.pad(lip.x, STREET, lip.z, 3.72, 0.31, lip.yaw, 0.17, 0.35);
   }
   yellow.ribbon([at(-1.86, 0), at(1.86, 0)], 0.12, false);
   white.ribbon([at(-1.78, -0.24), at(-1.78, -half + 0.36)], 0.19, false);
@@ -85,14 +96,14 @@ function entrance({ at, half, cheeks }, { white, yellow }, mass) {
 export function surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, colliders, kerbs, roadway }) {
   const { rows, entrances } = lotPlan(plan, avenues, [kerbs, roadway, turf, avenues.crossingBed]);
   const { stalls, trees, bays } = avenues;
-  for (const gate of entrances) entrance(gate, avenues, mass);
+  for (const gate of entrances) entrance(gate, avenues, mass, shadows);
 
   // Reserve end caps near the entrances and break up the longer
   // ranks. Stagger trees and twin heads between neighbouring rows.
-  const beds = [], lamps = [];
+  const beds = [], lamps = [], ranks = [];
   const near = (a, b, d) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2 < d * d;
   for (const row of rows) {
-    let stripe = false;
+    let rank;
     for (let i = 0; i < row.length; i++) {
       const bay = row[i];
       const { x, z, yaw, at, side, seed } = bay;
@@ -102,7 +113,7 @@ export function surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, collid
           && !beds.some(b => near(bay, b, gateway ? 8 : 16))) {
         const lamp = !lamps.some(b => near(bay, b, 33));
         island(bay, lamp, turf, shrubs, mass, shadows, colliders, trees);
-        stripe = false;
+        rank = null;
         beds.push(bay);
         if (lamp) lamps.push(bay);
         continue;
@@ -111,16 +122,31 @@ export function surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, collid
       // A stripe between two bays is shared. Return it across the
       // head of the stall, leaving the opening clear to the aisle.
       for (const t of [-1.4, 1.4]) {
-        if (t < 0 && stripe) continue;
+        if (t < 0 && rank) continue;
         stalls.ribbon([at(t, -2.37), at(t, 2.37)], 0.105, false);
       }
       stalls.ribbon([at(-1.4, side * 2.32), at(1.4, side * 2.32)], 0.105, false);
-      stripe = true;
-      wheelStop(bay, mass, shadows);
+      if (!rank) {
+        rank = [];
+        if (bay.lot !== marketCourt) ranks.push(rank);
+      }
       const radius = Math.hypot(x, z);
-      if (seed % 100 < (radius < 350 ? 45 : radius < 465 ? 25 : 13)) {
+      const parked = seed % 100 < (radius < 350 ? 45 : radius < 465 ? 25 : 13);
+      rank.push({ ...bay, parked });
+      if (bay.lot === marketCourt) wheelStop(bay, mass, shadows);
+      if (parked) {
         bays.push({ x, z, yaw: yaw + (seed & 256 ? Math.PI : 0), seed });
       }
     }
   }
+
+  const paint = accessPairs(ranks, avenues.lotSegments.paths);
+  const paving = new LotPaving(), stops = [];
+  for (const rank of ranks) {
+    for (const bay of rank) {
+      if (paving.bay(bay, paint.get(bay))) stops.push(bay);
+    }
+  }
+  const detailed = sites => sites.filter(e => e.lot !== marketCourt);
+  return { paving, fittings: lotFittings(stops, detailed(entrances), detailed(beds), detailed(lamps), shadows) };
 }
