@@ -404,7 +404,10 @@ export class Ground {
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays', 1, STREET, parking);
-    this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92);
+    // Both walk surfaces span scattered blocks. Skip gaps within each
+    // layer while keeping the brick and concrete in their original order.
+    const walkRanges = { cullRanges: 'compact', rangeSize: 64 };
+    this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92, STREET, walkRanges);
     this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE);
     this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
     arenaGardens(turf, shrubs, mass, shadows, STREET);
@@ -431,7 +434,7 @@ export class Ground {
     const trackRanges = { cullRanges: 'compact', rangeSize: 32 };
     this._lay(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92, STREET, trackRanges);
     this._lay(tracks.grooves, surface.asphalt(), 'Tide rail grooves', 1, STREET, trackRanges);
-    this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25);
+    this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25, STREET, walkRanges);
     this._lay(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE);
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8);
