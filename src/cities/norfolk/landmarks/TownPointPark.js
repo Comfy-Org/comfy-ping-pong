@@ -2,12 +2,12 @@
 // 624439390). Survey coordinates are metres east and south of Scope.
 // The loop, its chord and the two smaller arcs share their path heads.
 export function townPointPark({ lawn, meadow, paving, walk: route, drive, block, terrace }) {
-  // Keep the full brick width in the waterfront survey and on the map.
-  // The flush stone field leaves a pair of brick borders at every bend.
+  // The paving and planting offsets use the full surveyed walk width.
   const paths = [];
   function walk(points, width) {
-    const { pts } = route(points, width);
-    paths.push({ pts, width: width - 0.84 });
+    const path = route(points, width);
+    paths.push(path);
+    return path;
   }
 
   lawn([[-738, 682], [-662, 709], [-646, 700], [-638, 690], [-640, 721],
@@ -35,7 +35,7 @@ export function townPointPark({ lawn, meadow, paving, walk: route, drive, block,
     [-645, 805], [-628, 804], [-614, 807]], 4.6);
 
   // The small event pavilions frame the open lawn and its service loop.
-  drive([[-559, 832], [-586, 886], [-598, 880], [-603, 873], [-601, 864],
+  const service = drive([[-559, 832], [-586, 886], [-598, 880], [-603, 873], [-601, 864],
     [-594, 859], [-586, 860], [-576, 866]], 4.8);
   block([[-729, 666], [-717, 671], [-717, 675], [-723, 688], [-736, 683]], 6);
   block([[-611, 836], [-604, 834], [-600, 847], [-606, 849]], 4.6);
@@ -45,6 +45,7 @@ export function townPointPark({ lawn, meadow, paving, walk: route, drive, block,
 
   // Flush event aprons. Follow the two different pavilion axes and
   // meet the service loop without paving over the open festival lawn.
+  terrace([[-733, 683], [-727, 685], [-729.8, 694.5], [-734.5, 696]]);
   terrace([[-615, 834], [-601, 830], [-596, 847], [-610, 853]]);
   terrace([[-604, 832], [-599, 824], [-595, 827], [-600, 835]]);
   terrace([[-635, 862], [-613, 862], [-613, 876], [-635, 876]]);
@@ -59,12 +60,12 @@ export function townPointPark({ lawn, meadow, paving, walk: route, drive, block,
     [-473, 873], [-462, 883], [-455, 899], [-460, 911], [-464, 909], [-493, 966]]);
   walk([[-513, 882], [-502, 875], [-490, 873], [-477, 874], [-468, 881], [-455, 899]], 4);
   walk([[-477, 874], [-514, 951]], 4);
-  walk([[-520, 896], [-459, 926]], 4.2);
-  walk([[-526, 909], [-467, 938]], 4.2);
+  const upper = walk([[-520, 896], [-459, 926]], 4.2);
+  const lower = walk([[-526, 909], [-467, 938]], 4.2);
   walk([[-513, 882], [-469, 903], [-456, 904], [-439, 889]], 4.6);
   // Join the two cross paths to the existing paved apron. The outside
   // edge follows the dogleg of the brick walk on the market side.
   terrace([[-464, 909], [-450, 910], [-455, 922], [-442, 951], [-477, 935.4]]);
   paving([[-494, 965], [-480, 934], [-441, 951], [-448, 981]]);
-  return paths;
+  return { paths, service, upper, lower };
 }

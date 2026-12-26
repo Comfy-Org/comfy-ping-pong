@@ -297,6 +297,31 @@ export function greenTurf() {
 /** Cooler turf under the riverside canopy, sharing the open lawn's grass field. */
 export const riverTurf = () => ground('#c3e4d5', { map: greenTurf().map });
 
+// Broad mower passes fade into the darker grass beneath the loop trees.
+// Centre one 120 m tile on Town Point so no seam crosses the field.
+let festivalGrass;
+export function festivalTurf() {
+  if (!festivalGrass) {
+    festivalGrass = canvasMap(1024, 1024, (g, w, h) => {
+      g.drawImage(greenTurf().map.image, 0, 0);
+      g.translate(w / 2, h / 2);
+      g.rotate(Math.PI / 8);
+      for (let i = -24; i < 24; i++) {
+        g.fillStyle = i % 2 ? 'rgba(255,243,167,0.075)' : 'rgba(36,85,51,0.07)';
+        g.fillRect(i * 32, -h, 32, h * 2);
+      }
+      const shade = g.createRadialGradient(0, 0, 245, 0, 0, 445);
+      shade.addColorStop(0, 'rgba(41,93,67,0)');
+      shade.addColorStop(1, 'rgba(41,93,67,0.34)');
+      g.fillStyle = shade;
+      g.fillRect(-w, -h, w * 2, h * 2);
+    });
+    festivalGrass.offset.set(0.5 + 373 / 120, 0.5 - 958 / 120);
+    festivalGrass.wrapS = festivalGrass.wrapT = THREE.RepeatWrapping;
+  }
+  return ground('#ffffff', { map: festivalGrass });
+}
+
 // A single lawn-sized field at MacArthur. Sun-bleached areas
 // between the paths fade into a greener, cooler central grove.
 // Work on a separate canvas so the avenue verges retain their palette.

@@ -2,6 +2,7 @@
 import { CORE } from './frame.js';
 import { across } from './plan.js';
 import { shore, waterfront } from './landmarks/WatersideWaterfront.js';
+import { parkGardens } from './landmarks/TownPointDetails.js';
 import { panels } from './props/WalkRuns.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 
@@ -62,7 +63,7 @@ export function waterfrontZone(x, z) {
     return { id: 'town-point-park', name: 'Town Point Park' };
 }
 
-export function promenade({ walks, downtown, crossingBed, bars, trees }) {
+export function promenade({ walks, downtown, crossingBed, bars, trees }, garden) {
   const pave = (pts, width = 3) => {
     walks.ribbon(pts, width, false);
     panels(downtown, pts, width);
@@ -113,6 +114,7 @@ export function promenade({ walks, downtown, crossingBed, bars, trees }) {
     [-130, 1020], [-118, 1021], [-102, 1022], [-92, 1022], [-125, 1035], [-102, 1036],
     [-126, 1051], [-120, 1063], [-102, 1056], [-90, 1058],
   ];
+  parkGardens(waterfront, shade, garden);
   shade.forEach((at, i) => trees.push({
     id: -51000 - i, at, size: (at[0] < -150 ? 1.32 : 1) + 0.09 * (i % 4), spreading: true,
   }));
