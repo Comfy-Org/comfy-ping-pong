@@ -13,6 +13,9 @@ export const propLOD = { instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } 
 // while leaving offscreen casters out of the camera draw.
 export const streetProps = { ...propLOD, cullInstances: 'perPass' };
 
+// The two avenue rows have repeated corners across each crown's strips.
+const avenueTrees = { ...streetProps, instanceLOD: { ...propLOD.instanceLOD, distantAt: 320 } };
+
 // The plaza, lamps, railings and tree rows contribute to the initial reflection
 // captures, contact shadows and collision index. Keep their full geometry
 // anywhere the camera or the sun can see it.
@@ -108,14 +111,14 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
-      cullInstances: 'perPass',
+      ...avenueTrees,
       load: () => import('./props/BrambletonTrees.js'),
       build: ({ brambletonTrees }) => treeRow('Brambleton trees', street.trees.avenue, brambletonTrees),
     },
     {
       id: 'trees-saint-pauls',
       bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
-      cullInstances: 'perPass',
+      ...avenueTrees,
       load: () => import('./props/BoulevardTrees.js'),
       build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
     },

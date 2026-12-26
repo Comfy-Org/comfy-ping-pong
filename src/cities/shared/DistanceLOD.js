@@ -1,22 +1,26 @@
 import { BufferGeometry } from 'three';
 
 // Extend the previous tier only on the way out. A cut can skip tiers.
-export function levelAt(distance, previous, { midAt, farAt, hysteresis }) {
+export function levelAt(distance, previous, { midAt, farAt, distantAt = Infinity, hysteresis }) {
+  if (distance > distantAt + (previous < 3 ? hysteresis : 0)) return 3;
   if (distance > farAt + (previous < 2 ? hysteresis : 0)) return 2;
   if (distance > midAt + (previous === 0 ? hysteresis : 0)) return 1;
   return 0;
 }
 
-const cache = new WeakMap();
+// A shared source may be used by both three-tier and four-tier batches.
+const standard = new WeakMap(), extended = new WeakMap();
 
 /**
  * Lossless tiers for opaque, static triangle batches with ordinary materials.
  * Mid skips collapsed triangles (two identical positions). Far also reuses
- * exact vertex records across adjacent faces. Keep winding, seams and draw
- * order. Only the index changes, so the same tiers work for shadow passes.
+ * exact vertex records across adjacent faces. The optional distant tier
+ * looks back 16 faces to share corners across strips and fans. Only the
+ * index changes, preserving winding, seams and draw order for both passes.
  * Do not opt in shaders that displace vertices or depend on gl_VertexID.
  */
-export function compactLevels(geometry) {
+export function compactLevels(geometry, distant = false) {
+  const cache = distant ? extended : standard;
   if (cache.has(geometry)) return cache.get(geometry);
   const { index, attributes, drawRange, morphAttributes } = geometry;
   const attrs = Object.values(attributes);
@@ -40,21 +44,25 @@ export function compactLevels(geometry) {
     mid.push(a, b, c);
   }
 
-  // Compare with the preceding triangle only. This catches the two
-  // halves of a quad in linear time, without rounding any attributes.
-  const far = mid.slice();
-  let reused = false;
-  for (let face = 3; face < mid.length; face += 3) {
-    for (let j = face; j < face + 3; j++) {
-      for (let k = face - 3; k < face; k++) {
-        if (mid[j] === mid[k] || !same(p, mid[j], mid[k])) continue;
-        if (attrs.every(attr => same(attr, mid[j], mid[k]))) {
-          far[j] = far[k];
-          reused = true;
+  // A bounded window keeps setup linear. Reuse only a complete match,
+  // including normals, UVs, colours and any custom vertex attributes.
+  function reuse(indices, faces) {
+    let result = indices;
+    for (let face = 3; face < indices.length; face += 3) {
+      const start = Math.max(0, face - faces * 3);
+      for (let j = face; j < face + 3; j++) {
+        const vertex = indices[j];
+        for (let k = start; k < face; k++) {
+          const candidate = result[k];
+          if (indices[k] === vertex || candidate === vertex) break;
+          if (!same(p, vertex, candidate) || !attrs.every(attr => same(attr, vertex, candidate))) continue;
+          if (result === indices) result = indices.slice();
+          result[j] = candidate;
           break;
         }
       }
     }
+    return result;
   }
 
   function variant(indices) {
@@ -64,7 +72,13 @@ export function compactLevels(geometry) {
     return g;
   }
   const middle = mid.length === count ? geometry : variant(mid);
-  const levels = middle === geometry && !reused ? null : [geometry, middle, reused ? variant(far) : middle];
-  cache.set(geometry, levels);
-  return levels;
+  const far = reuse(mid, 1);
+  const levels = [geometry, middle, far === mid ? middle : variant(far)];
+  if (distant) {
+    const last = reuse(far, 16);
+    levels.push(last === far ? levels[2] : variant(last));
+  }
+  const result = levels.at(-1) === geometry ? null : levels;
+  cache.set(geometry, result);
+  return result;
 }
