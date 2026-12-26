@@ -2,7 +2,7 @@ import { FRONTAGE } from './materials.js';
 
 // Sample both kerbs at the same station. Ease the planting down to a
 // rounded nose over the final two metres before each crossing.
-export function medianIsland(start, end, section, grass, kerbs, mass) {
+export function medianIsland(start, end, section, grass, kerbs, mass, gutter) {
   const left = [], right = [];
   function course(t, scale = 1) {
     const pair = section(t, scale);
@@ -39,6 +39,7 @@ export function medianIsland(start, end, section, grass, kerbs, mass) {
     const q = joints[(i + 1) % loop.length];
     const strip = (w) => [p(w), q(w), q(-w), p(-w)];
     mass.loft(strip(0.154), strip(0.128), 0, 0.108, FRONTAGE.cornice, { cap: true });
+    gutter?.(mass, p, q);
   });
   return [left, right];
 }

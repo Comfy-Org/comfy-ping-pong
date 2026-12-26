@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { concreteDeep, galleryMetal, satinMetal, bowlLining, entryTimber, entranceGlass } from '../materials.js';
+import { concreteDeep, galleryMetal, aluminium, satinMetal, bowlLining, entryTimber, entranceGlass } from '../materials.js';
 import { Flat } from '../geometry.js';
 import { addEntrance } from './ArenaEntrance.js';
 import { Facade } from './Facade.js';
@@ -11,7 +11,7 @@ const GALLERY = 3.96;
 const PANES = 8; // panes between successive forks
 
 export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
-  const facade = new Facade();
+  const facade = new Facade(), covers = new Parts();
   const { frames, bands: reveals, light, glass: panes } = facade;
   const decks = new Parts(), lining = new Parts(), metal = new Parts(), canopy = new Parts();
   const fins = new Parts(), doors = new Parts(), apron = new Flat(), joints = new Flat();
@@ -57,7 +57,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
   // The drum is glazed in pairs. Return the deep jambs to the
   // bearing above, with the metal cover centred over each door post.
   const recess = 0.35;
-  const transom = GALLERY + 0.62 * (height - GALLERY);
+  const transom = GALLERY + 0.54 * (height - GALLERY);
   const profile = (parts, section) => {
     const outline = section.map(([depth, y]) => new THREE.Vector2(radius - depth, y));
     parts.add(new THREE.LatheGeometry(outline, bays * PANES), cx, 0, cz);
@@ -68,20 +68,33 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     [-0.45, height - 0.13], [-0.22, height], [1.04, height]]);
   // Keep the high rail in the glazing pocket. The projecting
   // covers of the vertical mullions run unbroken past the joint.
-  profile(fins, [[0.56, transom - 0.1], [0.23, transom - 0.1],
-    [0.23, transom + 0.063], [0.56, transom + 0.063]]);
-  profile(metal, [[0.24, transom - 0.06], [0.18, transom - 0.043],
-    [0.18, transom + 0.055], [0.41, transom + 0.08]]);
+  profile(fins, [[0.53, transom - 0.1], [0.15, transom - 0.1],
+    [0.15, transom + 0.085], [0.53, transom + 0.085]]);
+  profile(covers, [[0.16, transom - 0.07], [0.1, transom - 0.055],
+    [0.1, transom + 0.063], [0.19, transom + 0.082]]);
 
-  // Set the floor edge well behind the glass. The satin rail bridges
-  // the jambs in one sweep, with a dark sloping return below it.
-  profile(reveals, [[1.67, GALLERY], [1.67, GALLERY - 0.52],
-    [0.56, GALLERY - 0.52], [0.56, GALLERY], [1.67, GALLERY]]);
-  profile(fins, [[1.67, GALLERY - 0.62], [0.48, GALLERY - 0.62],
-    [-0.12, GALLERY - 0.34], [-0.12, GALLERY - 0.05], [0.52, GALLERY + 0.04]]);
-  profile(metal, [[-0.09, GALLERY - 0.35], [-0.19, GALLERY - 0.29],
-    [-0.19, GALLERY - 0.08], [-0.22, GALLERY - 0.06],
-    [-0.22, GALLERY], [0.48, GALLERY + 0.055]]);
+  // A continuous dark edge beam closes the floor behind the folded
+  // aluminium fascia. The lower setback leaves a deep soffit above
+  // the doors, with the projecting drip clear of the hood below it.
+  profile(reveals, [[1.67, GALLERY], [1.67, GALLERY - 0.61],
+    [0.56, GALLERY - 0.61], [0.56, GALLERY], [1.67, GALLERY]]);
+  profile(fins, [[1.67, GALLERY - 0.65], [0.48, GALLERY - 0.65],
+    [-0.2, GALLERY - 0.56], [-0.2, GALLERY + 0.09], [0.54, GALLERY + 0.09]]);
+  // One bent pan per light. Return the ends into the joint instead
+  // of laying a flat strip over all the mullions around the drum.
+  const section = [[0.13, -0.56], [0.23, -0.67], [0.33, -0.67],
+    [0.345, -0.61], [0.345, 0.067], [0.285, 0.14], [0.13, 0.14]];
+  const r = radius + 0.345, joint = 0.045;
+  const pan = new THREE.ExtrudeGeometry(
+    new THREE.Shape(section.map(([d, y]) => new THREE.Vector2(d, GALLERY + y))),
+    { depth: r * arc - joint, bevelEnabled: false, steps: 2 });
+  const pos = pan.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const angle = arc / 2 - (pos.getZ(i) + joint / 2) / r;
+    const distance = radius + pos.getX(i);
+    pos.setXYZ(i, distance * Math.sin(angle), pos.getY(i), distance * Math.cos(angle));
+  }
+  pan.computeVertexNormals();
   // Handrail, floor trim and indirect lighting behind the glazing.
   course(metal, 1.18, GALLERY + 1.07, 0.08, true);
   course(frames, 1.18, GALLERY + 0.18, 0.08, true);
@@ -99,9 +112,13 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     return new THREE.ExtrudeGeometry(outline, { depth: bladeHead - GALLERY, bevelEnabled: false })
       .rotateX(-Math.PI / 2).translate(0, GALLERY, 0);
   }
-  const major = blade(0.105, 0.16);
-  const minor = blade(0.076, 0.04);
+  const major = blade(0.122, 0.19);
+  const minor = blade(0.092, 0.082);
 
+  // Two low horizontal rails return into the posts behind the lower
+  // lights. Break them across the full width of each vestibule.
+  const rail = new THREE.CylinderGeometry(radius - 0.89, radius - 0.89,
+    0.073, PANES, 1, true, -step / 2, step);
   const floor = [[4.61, -0.52], [1.66, -0.52], [1.66, 0], [4.61, 0]]
     .map(([depth, dy]) => new THREE.Vector2(radius - depth, GALLERY + dy));
   for (let i = 0; i < bays; i++) {
@@ -111,6 +128,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     // A flush stone sill follows the glazing all the way between entry
     // fans. Align the radial joints with the actual mullion positions.
     if (!entry) {
+      for (const y of [0.86, 1.32]) covers.add(rail.clone(), cx, y, cz, turn);
       const edge = (j, d) => {
         const [x, , z] = at(start + j * arc, -d, 0);
         return [x, z];
@@ -126,7 +144,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     // light back out to each entrance. Keep the gallery continuous.
     const jamb = j => {
       const atDoor = (i % 6 === 3 && j === PANES) || (i % 6 === 5 && j === 0);
-      return atDoor ? 0.64 : 0.96;
+      return atDoor ? 0.64 : 0.78;
     };
     for (let j = 0; j < PANES; j++) {
       const a = start + j * arc;
@@ -140,14 +158,15 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
       pane(a, left, right, transom, height - 0.4, tint);
       const [x, , z] = at(a, 0, 0);
       fins.add((primary ? major : minor).clone(), x, 0, z, Math.PI / 2 - a);
-      box(metal, a, primary ? -0.166 : -0.046, GALLERY,
-        primary ? 0.069 : 0.044, bladeHead - GALLERY, 0.018);
+      covers.add(pan.clone(), cx, 0, cz, Math.PI / 2 - a - arc / 2);
+      box(covers, a, primary ? -0.195 : -0.087, GALLERY + 0.1,
+        primary ? 0.097 : 0.068, bladeHead - GALLERY - 0.1, 0.025);
       box(frames, a, 1.18, GALLERY, 0.075, 1.07, 0.075);
       if (!entry) {
         pane(a, jamb(j), jamb(j + 1), 0.2, GALLERY - 0.59, tint * 0.68, true);
         const depth = primary ? 0.56 : 0.32;
         box(fins, a, jamb(j), 0, primary ? 0.16 : 0.078, GALLERY - 0.6, depth);
-        if (primary) box(metal, a, jamb(j) - depth / 2, 0.04, 0.098, GALLERY - 0.66, 0.046);
+        box(covers, a, jamb(j) - depth / 2, 0.04, primary ? 0.116 : 0.064, GALLERY - 0.66, 0.046);
       }
     }
 
@@ -212,6 +231,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
   const glass = doors.mesh(entranceGlass(), 'Arena vestibule glass');
   glass.castShadow = false;
   group.add(glass, decks.mesh(concreteDeep(), 'Concourse frames and stairs'), lining.mesh(bowlLining(), 'Bowl lining'),
+    covers.mesh(aluminium(), 'Gallery fascia and mullion caps'),
     fins.mesh(galleryMetal(), 'Gallery fins and spandrels'),
     canopy.mesh(entryTimber(), 'Canopy soffits'),
     metal.mesh(satinMetal(), 'Gallery rails and door fittings'));

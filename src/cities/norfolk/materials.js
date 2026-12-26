@@ -906,18 +906,20 @@ function canvasMap(w, h, draw) {
 // The forks are too close to include in it. Intersect the reflected ray
 // with the cone through their end sections and unfold one sector to find
 // the two tapered blades. No additional cameras or per-frame updates.
-function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip, halfWidth, waist, step }) {
+function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip, halfWidth, waist, step, lip }) {
   const plate = surface.clone();
   plate.onBeforeCompile = shader => {
     shader.uniforms.drum = { value: new THREE.Vector3(cx, 0, cz) };
     shader.uniforms.cone = { value: new THREE.Vector4(bottom, top, inner, outer) };
     shader.uniforms.forkWaist = { value: waist };
+    shader.uniforms.rimRadius = { value: lip };
     shader.uniforms.fork = { value: new THREE.Vector4(root, tip, halfWidth, step) };
     shader.fragmentShader = `
       uniform vec3 drum;
       uniform vec4 cone;
       uniform vec4 fork;
       uniform float forkWaist;
+      uniform float rimRadius;
     ` + shader.fragmentShader.replace('#include <envmap_fragment>', `
       #include <envmap_fragment>
       #ifdef ENVMAP_TYPE_CUBE
@@ -968,7 +970,7 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         // The projecting soffit blocks the sky in the heads of the panes.
         float ceiling = (cone.y - origin.y) / max(ray.y, 0.001);
         float eave = length(origin.xz + ray.xz * ceiling);
-        outgoingLight *= 0.32 + 0.68 * smoothstep(cone.z + 1.42, cone.z + 2.08, eave);
+        outgoingLight *= 0.32 + 0.68 * smoothstep(rimRadius - 0.85, rimRadius - 0.19, eave);
       #endif
     `);
   };
