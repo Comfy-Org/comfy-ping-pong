@@ -2,6 +2,7 @@
 import { CORE } from './frame.js';
 import { across } from './plan.js';
 import { shore, waterfront } from './landmarks/WatersideWaterfront.js';
+import { museumQuay } from './landmarks/MuseumQuay.js';
 import { parkGardens } from './landmarks/TownPointDetails.js';
 import { panels } from './props/WalkRuns.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -94,6 +95,8 @@ export function promenade({ walks, downtown, crossingBed, bars, trees }, garden)
   crossing(-174, 964, 972, 979, 987, [-174, 1008]);
   crossing(-80, 959, 967, 974, 982, [-81, 990]);
   pave([[-80, 953], [-80, 959]], 4);
+
+  museumQuay(waterfront, { crossingBed, bars, trees }, garden, pave);
 
   // Keep the original herringbone as a generous border on both
   // sides of the scored walking strip around the full river bend.
