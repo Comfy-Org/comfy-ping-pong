@@ -185,6 +185,8 @@ const RAMPS = [
   ['z', -17.1, 1, 10.8, 13.6], ['z', -35.2, -1, 10.8, 13.6],
   ['z', -17.1, 1, 31.4, 34.2], ['z', -35.2, -1, 31.4, 34.2],
 ];
+// The two Spear curbs pick up at the end of the eastern ramp flares.
+const SPEAR_CURB_START = Math.max(...RAMPS.filter(r => r[0] === 'x').map(r => r[4])) + RAMP_FLARE;
 const SPEAR_ZONE = { id: 'street', name: 'Spear St' };
 // Poles at the ends of the bayward crossings. Signal heads and walk signs
 // share the same phases and materials as the Spear intersection.
@@ -2706,16 +2708,16 @@ export class Lobby {
     const Z = 300;
     // Concrete sidewalks everywhere, the streets laid over them.
     this._sidewalks(Z);
-    const road = (w, d, x, z, y) => {
-      const t = asphaltTexture();
-      t.repeat.set(w / 10, d / 10);
+    const road = (w, d, x, z, y, spear = false) => {
+      const t = asphaltTexture(spear);
+      t.repeat.set(w / 10, spear ? 1 : d / 10);
       const m = this._flat(w, d, new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), x, z, y);
       return m;
     };
     const sw = SPEAR.far - SPEAR.near;
     const sz = (SPEAR.near + SPEAR.far) / 2;
-    road(HOWARD.far + Z, sw, (HOWARD.far - Z) / 2, sz, ROAD_Y + 0.002);
-    road(Z - HOWARD.near, sw, (HOWARD.near + Z) / 2, sz, ROAD_Y + 0.002);
+    road(HOWARD.far + Z, sw, (HOWARD.far - Z) / 2, sz, ROAD_Y + 0.002, true);
+    road(Z - HOWARD.near, sw, (HOWARD.near + Z) / 2, sz, ROAD_Y + 0.002, true);
     road(HOWARD.near - HOWARD.far, Z - HOWARD_JOIN, (HOWARD.near + HOWARD.far) / 2, (Z + HOWARD_JOIN) / 2, ROAD_Y + 0.003);
     this._curbs(Z);
     // Paint: collected as [x, z, w, d] and drawn as one instanced mesh per colour.
@@ -2818,9 +2820,10 @@ export class Lobby {
     edging.onBeforeCompile=granite.mat.onBeforeCompile;
     // Same straight course and gutter from the entrance to the end of
     // the plaza. Keep the entrance joints registered with the paving.
+    spearCurb(this.group,edging,SPEAR_CURB_START,left,SPEAR.near,CURB_W,ROAD_Y,'Spear corner curb');
     spearCurb(this.group,edging,left,right,SPEAR.near,CURB_W,ROAD_Y);
     spearCurb(this.group,edging,right,WALK.east,SPEAR.near,CURB_W,ROAD_Y,'Spear garden curb');
-    spearCurb(this.group,edging,left,WALK.east,SPEAR.far,CURB_W,ROAD_Y,'Spear warehouse curb',1);
+    spearCurb(this.group,edging,SPEAR_CURB_START,WALK.east,SPEAR.far,CURB_W,ROAD_Y,'Spear warehouse curb',1);
     // Continue the granite and sloped gutter along both sides of Howard.
     // Rotate the same curb section so local +x runs towards Spear (+z).
     const howardCurbs = new THREE.Group();
@@ -2946,7 +2949,7 @@ export class Lobby {
       // Split around the ramps on this line.
       const cuts = RAMPS.filter((r) => r[0] === ax && r[1] === c).map((r) => [r[3] - RAMP_FLARE, r[4] + RAMP_FLARE]);
       // The jointed frontage curb occupies this span between the ramps.
-      if (ax === 'x') cuts.push([SPEAR_PIERS[1], WALK.east]);
+      if (ax === 'x') cuts.push([SPEAR_CURB_START, WALK.east]);
       let from = a;
       const spans = [];
       for (const [r0, r1] of cuts.sort((p, q) => p[0] - q[0])) if (r1 > a && r0 < b) (spans.push([from, r0]), (from = r1));
@@ -2963,7 +2966,7 @@ export class Lobby {
       }
       if (ax === 'x' && a > HOWARD.near) {
         // The jointed granite section includes the entire gutter pan.
-        for (const [l,h] of [[a,SPEAR_PIERS[1]],[WALK.east,b]])
+        for (const [l,h] of [[a,SPEAR_CURB_START],[WALK.east,b]])
           band(gutters, ax, l, h, c, ROAD_Y+.004, c-side*.44, ROAD_Y+.009);
       } else {
         const start = howardRun ? spans[0][1] : a;
@@ -5347,7 +5350,7 @@ function pavingTexture() {
   return tex(c);
 }
 
-function asphaltTexture() {
+function asphaltTexture(spear = false) {
   const [c, x] = canvas(256);
   x.fillStyle = '#4a4b4d';
   x.fillRect(0, 0, 256, 256);
@@ -5363,6 +5366,26 @@ function asphaltTexture() {
     x.moveTo(Math.random() * 256, Math.random() * 256);
     x.lineTo(Math.random() * 256, Math.random() * 256);
     x.stroke();
+  }
+  if (spear) {
+    // Map one full section across the street. Keep the worn bands aligned
+    // with traffic and darken the asphalt seam where the gutter pan ends.
+    const scale = c.height / (SPEAR.far - SPEAR.near);
+    const stripe = (z, radius, color) => {
+      const y = (z - SPEAR.near) * scale, r = radius * scale;
+      const gradient = x.createLinearGradient(0, y - r, 0, y + r);
+      gradient.addColorStop(0, 'transparent');
+      gradient.addColorStop(.5, color);
+      gradient.addColorStop(1, 'transparent');
+      x.fillStyle = gradient;
+      x.fillRect(0, y - r, c.width, 2 * r);
+    };
+    for (const lane of LANES) {
+      if (lane.axis !== 'x') continue;
+      stripe(lane.c, 1.85, 'rgba(177,173,163,.15)');
+      for (const side of [-1, 1]) stripe(lane.c + side * .78, .55, 'rgba(28,30,32,.24)');
+    }
+    for (const edge of [SPEAR.near + .44, SPEAR.far - .44]) stripe(edge, .19, 'rgba(21,22,24,.62)');
   }
   return tex(c);
 }

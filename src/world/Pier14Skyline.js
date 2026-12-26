@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildInfinity } from './InfinityTowers.js';
 import { beam } from './WaterfrontFixtures.js';
 
 // Sighting inland from the Pier 14 overlook. The SF Business Times pier
@@ -255,6 +256,7 @@ export function buildPierSkyline(batch, street, bay, project, solid) {
   // Street and bay copies retain the original point arrays. Use their
   // identity to omit precisely the shells replaced here from the fallback.
   const modeled = new Set();
+  buildInfinity(batch,street,bay,project,solid,modeled);
   function footprint(b) {
     modeled.add(b.p);
     return b.p.slice(0,-1).map(project);
