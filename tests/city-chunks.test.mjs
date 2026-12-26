@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { Group, PerspectiveCamera, Scene } from 'three';
+import { Box3, BoxGeometry, Color, Group, InstancedMesh, Matrix4, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
@@ -132,4 +132,41 @@ test('staged preloads build only the named chunks, in manifest order, before the
   await chunks.preload();
   assert.deepEqual(built, ['a', 'c', 'b']);
   assert.deepEqual(loaded, ['a', 'b', 'c']);
+});
+
+test('static batches keep camera and shadow instances in order, including shared sources', async () => {
+  const parent = new Group(), row = new Group();
+  parent.position.x = 100;
+  row.position.x = 5;
+  const a = new InstancedMesh(new BoxGeometry(2, 2, 2), undefined, 4);
+  const b = new InstancedMesh(new BoxGeometry(2, 2, 2).translate(10, 0, 0), undefined, 4);
+  for (let i = 0; i < 4; i++) {
+    a.setMatrixAt(i, new Matrix4().makeTranslation(10 * i, 0, 0));
+    a.setColorAt(i, new Color(i / 4, 0, 0));
+  }
+  b.instanceMatrix = a.instanceMatrix;
+  b.instanceColor = a.instanceColor;
+  row.add(a, b);
+  const chunks = new CityChunks(parent, [{
+    id: 'row', bounds: { minX: 104, maxX: 146, minZ: -1, maxZ: 1 },
+    cullInstances: true, load: async () => ({}), build: () => ({ group: row }),
+  }]);
+  await chunks.preload();
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  const entries = mesh => Array.from({ length: mesh.count }, (_, i) =>
+    [mesh.instanceMatrix.array[16 * i + 12], mesh.instanceColor.getX(i)]);
+  chunks.update(at(115), slice(116), slice(135));
+  assert.deepEqual(entries(a), [[10, 0.25], [30, 0.75]]);
+  assert.deepEqual(entries(b), [[0, 0], [20, 0.5]]);
+  const version = a.instanceMatrix.version;
+  chunks.update(at(115), slice(116), slice(135));
+  assert.equal(a.instanceMatrix.version, version);
+  chunks.update(at(160), slice(160));
+  assert.equal(a.count, 0);
+  chunks.update(at(105), slice(105));
+  assert.deepEqual(entries(a), [[0, 0]]);
+  assert.equal(b.count, 0);
+  chunks.update(at(105)); // no frustum restores every instance
+  assert.deepEqual(entries(a), [[0, 0], [10, 0.25], [20, 0.5], [30, 0.75]]);
+  assert.deepEqual(entries(b), entries(a));
 });
