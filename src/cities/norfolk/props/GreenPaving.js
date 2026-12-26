@@ -438,7 +438,7 @@ export class GreenPaving extends Flat {
   // Align two files of granite with the skew walls. Interpolating
   // the entire joint keeps both borders on the same corner mitre.
   gallery([a, b], [c, d]) {
-    const n = Math.round(Math.hypot(c[0] - a[0], c[1] - a[1]) / 1.44);
+    const n = Math.max(1, Math.round(Math.hypot(c[0] - a[0], c[1] - a[1]) / 1.44));
     const row = j => {
       const l = a.map((v, i) => v + (c[i] - v) * j / n);
       const r = b.map((v, i) => v + (d[i] - v) * j / n);

@@ -816,8 +816,11 @@ function greenLobby(mass, bricks, panes, f, x, top) {
   const across = (w, ...args) => band(x - w, x + w, ...args);
   const sill = 6.19, head = h - 1.37;
   across(half, 0, 0.026, 0, cornice, -2.38);
-  across(half, 0, 3.84, -2.29, recess, -6.27);
-  across(half, 3.84, h, -1.12, recess, -6.27);
+  // The drive turns behind this wall. Keep the low return within
+  // the jamb and carry the upper hall over the lane on the lintel.
+  across(half, 0, 3.84, -2.29, recess, -3.12);
+  across(half, 3.84, 4.84, -1.12, recess, -3.12);
+  across(half, 4.84, h, -1.12, recess, -6.27);
 
   // Bronze entrance screen beneath the deep stone bridge.
   const jamb = 2.85;
@@ -866,8 +869,17 @@ function greenLobby(mass, bricks, panes, f, x, top) {
   across(half, head, h - 0.53, 0.46, precast, -1.18);
   across(half + 0.11, h - 0.53, h - 0.18, 0.99, lintel, -6.35);
   across(half + 0.18, h - 0.18, h, 1.07, slate, -6.43);
-  across(half - 1.62, h, h + 1.39, -1.38, cornice, -5.81);
-  across(half - 1.4, h + 1.39, h + 1.56, -1.18, slate, -6);
+  // Return the lift head onto the open deck. Set the metal roof
+  // behind the coping and keep the ridge parallel to the glass.
+  const headwall = rect(x - 4.32, x + 4.32, -1.55, -6.12);
+  mass.block(headwall, { base: h, top: h + 1.16, tone: masonry[0], edges: false });
+  around(mass, headwall, wall => {
+    brickFace(bricks, wall.point(0), wall.point(wall.length), h + 1.16, masonry[0], h);
+  });
+  across(4.51, h + 1.16, h + 1.38, -1.36, lintel, -6.31);
+  const eaves = rect(x - 4.72, x + 4.72, -1.15, -6.52);
+  const ridge = rect(x - 2.12, x + 2.12, -3.76, -3.91);
+  mass.loft(eaves, ridge, h + 1.38, h + 2.62, slate, { cap: true, soffit: true });
 }
 
 // Bank Street's lift head extends over the deck. Centre its long
@@ -932,39 +944,62 @@ function bankLobby(mass, bricks, f, top, formwork) {
 
 // Keep the open drive under a deep arched lintel. The two lanes and
 // centre pier line up with the flare in the approach from Freemason.
-function driveEntry(mass, bricks, f, width, top, depth) {
+function driveEntry(mass, bricks, f, width, top, setback, depth = setback) {
+  const tunnel = depth > setback;
   const { band, panel, point } = f;
   const x = width / 2, half = 5.99;
   const left = x - half, right = x + half;
   band(left, right, 0, 0.031, 0, roofs[1], -depth);
   band(left, right, 0, 4.91, -depth + 0.15, FRONTAGE.tires, -depth);
-  band(x - 0.38, x + 0.38, 0, 4.79, -0.83, cornice, -depth);
-  band(x - 0.68, x + 0.68, 0, 0.24, 0, precast, -depth);
+  // The dividing island continues the stone nose in the court. Open
+  // the space between the supports so both lanes read through the arch.
+  if (tunnel) {
+    band(x - 0.68, x + 0.68, 0, 0.19, 0, cornice, -depth);
+    for (const d of [0.83, 5.56, 10.29]) {
+      band(x - 0.38, x + 0.38, 0.19, 4.88, -d, precast, -d - 0.93);
+      band(x - 0.61, x + 0.61, 3.64, 4.08, -d + 0.22, cornice, -d - 1.15);
+    }
+  } else {
+    band(x - 0.38, x + 0.38, 0, 4.79, -0.83, cornice, -depth);
+    band(x - 0.68, x + 0.68, 0, 0.24, 0, precast, -depth);
+  }
   // Continue the two lanes through the opening. Let the back
   // wall fall into shade beyond the last pair of columns.
   for (const s of [-1, 1]) {
     const post = x + s * (half - 0.67);
-    band(post - 0.43, post + 0.43, 0, 4.55, -3.88, cornice, -4.84);
+    if (tunnel) {
+      for (const d of [5.56, 10.29]) band(post - 0.43, post + 0.43, 0, 4.91, -d, cornice, -d - 0.93);
+      for (const [offset, color] of [[0.77, FRONTAGE.shop], [half - 0.41, lintel]]) {
+        const t = x + s * offset;
+        band(t - 0.065, t + 0.065, 0.031, 0.045, 0, color, -depth);
+      }
+    } else band(post - 0.43, post + 0.43, 0, 4.55, -3.88, cornice, -4.84);
     const mid = x + s * 3.14;
     panel(mid - 2.48, mid + 2.48, 0.04, 3.86, slate, -depth + 0.22, FRONTAGE.tires);
   }
-  for (const d of [1.24, 3.18, 5.56]) {
-    band(left, right, 3.89, 4.47, -d, slate, -d - 0.35);
+  for (const d of tunnel ? [1.24, 5.56, 10.29] : [1.24, 3.18, 5.56]) {
+    band(left, right, 3.89, tunnel ? 4.84 : 4.47, -d, slate, -d - 0.35);
     for (const t of [x - 3, x + 3]) band(t - 0.86, t + 0.86, 3.8, 3.89, -d, lintel, -d - 0.31);
   }
   for (const [a, b] of [[0, left], [right, width]]) {
-    band(a, b, 0, 4.91, 0.12, precast, -depth);
+    band(a, b, 0, 4.91, 0.12, precast, -setback);
     band(a, b, 0, 0.62, 0.19, cornice);
     band(a, b, 3.44, 3.8, 0.5, lintel);
   }
+  // Only the tunnel extends past the front bay. The upper brick
+  // return stops short of the glass on the perpendicular elevation.
   const crown = 4.84;
-  band(0, width, crown, 5.21, 0.08, precast, -depth);
+  if (tunnel) {
+    band(left - 0.29, left, 0, crown, -setback, cornice, -depth);
+    band(left, right, crown, 5.21, -setback, precast, -depth);
+  }
+  band(0, width, crown, 5.21, 0.08, precast, -setback);
   arch(mass, f, x, half, 3.8, crown - 3.8, 0.54, -1.23);
   band(0, width, 5.16, 5.57, 0.61, lintel, -0.18);
   // The flat parapet turns onto the plaza. A stepped brick surround
   // frames the shorter window above the broad stone spandrel.
   const h = top + 1.22;
-  band(0, width, 5.21, h, 0, masonry[0], -Math.max(depth, 0.4));
+  band(0, width, 5.21, h, 0, masonry[0], -setback);
   brickFace(bricks, point(0), point(width), h, masonry[0], 5.57);
   const span = Math.min(x - 2.26, 4.25);
   band(x - span - 0.49, x + span + 0.49, 5.57, h - 0.87, 0.28, lintel);
@@ -982,17 +1017,51 @@ function driveEntry(mass, bricks, f, width, top, depth) {
   band(-0.08, width + 0.08, h - 0.23, h, 0.62, lintel, -0.53);
 }
 
+// From the terrace the short west wall is seen almost square on.
+// Behind the level perimeter bays the inner aisle climbs one storey
+// between the two end walls. Leave air both above and below the runs.
+function greenRamps(mass, f, length, top, aisle, depth) {
+  const { band, rect, panel } = f;
+  const back = -depth, front = -aisle;
+  band(0, length, 0, 0.08, front, roofs[1], back);
+  for (const t of [0, length - 0.31]) band(t, t + 0.31, 0, top - 0.38, front, cornice, back);
+  for (let k = 0; k < 5; k++) {
+    const y = deckLevel(k, top), ceiling = deckLevel(k + 1, top);
+    panel(0, length, y, ceiling, roofs[1], back + 0.04, recess);
+    // The uppermost aisle turns onto the existing north roof ramps.
+    if (k === 4) break;
+    // A horizontal slice through the inclined slab. Derive the run
+    // from its vertical thickness so the edge stays even on every level.
+    const ramp = (out, inset, thickness, lift, color) => {
+      const run = length - 2.5;
+      const span = run * thickness / (ceiling - y);
+      const cut = t => rect(t, t + span, out, inset);
+      mass.loft(cut(0), cut(run), y + lift, ceiling + lift, color);
+    };
+    ramp(front, back, 0.34, 0, roofs[1]);
+    ramp(front + 0.11, front - 0.18, 0.81, 0.52, cornice);
+    ramp(front + 0.15, front - 0.23, 0.12, 0.58, precast);
+    band(length - 2.5, length, ceiling - 0.34, ceiling, front, roofs[1], back);
+    for (let j = 1; j < 6; j++) {
+      const t = j * length / 6;
+      band(t - 0.24, t + 0.24, y, ceiling - 0.38, front + 0.53, roofs[2], front - 0.07);
+    }
+  }
+}
+
+const deckLevel = (i, top) => i ? 4.64 + (i - 1) * (top - 4.64) / 4 : 0;
+
 // Long opening shadows under the precast deck edges. Deep piers, pale
 // rails and a slotted balustrade keep the levels distinct in raking light.
-function deckRun(mass, f, l, r, top, depth = 0, rampEnd = l, formwork = null) {
+function deckRun(mass, f, l, r, top, depth = 0, rampEnd = l, formwork = null, openBack = false) {
   const { band, panel } = f;
   const n = Math.max(1, Math.round((r - l) / 10)), dx = (r - l) / n;
   // Taller entry level, four shallower parking floors above it.
-  const floor = i => i ? 4.64 + (i - 1) * (top - 4.64) / 4 : 0;
+  const floor = i => deckLevel(i, top);
   band(l, r, 0, 0.71, 0.14, cornice);
   for (let i = 0; i < 5; i++) {
     const y = floor(i), dy = floor(i + 1) - y;
-    panel(l, r, y + 0.73, y + dy - 0.29, windows[2], 0.14 - depth, FRONTAGE.tires);
+    if (!openBack) panel(l, r, y + 0.73, y + dy - 0.29, windows[2], 0.14 - depth, FRONTAGE.tires);
     if (depth) {
       band(l, r, y, y + 0.7, 0.09, precast, -0.34);
       band(l, r, y, y + 0.08, 0, roofs[1], -depth);
@@ -1108,9 +1177,14 @@ export function northGarage(mass, bricks, panes, { ring, top }, formwork) {
   const east = face(mass, ring[5], turn);
   // Carry the recess through to the eastern ramp. Keep the mapped
   // outline for the upper slab and the entire pedestrian boundary.
-  const depth = 6.3;
+  const depth = 6.3, westDepth = 13.2, entryDepth = 13.4;
+  const corner = west.length - 6.4, bays = corner - 12.7;
+  // Step around the gallery, lift hall and drive independently. Return
+  // to the north setback just before the first rooftop ramp cut.
   const core = [long.point(0, -depth), long.point(long.length - depth, -depth),
-    east.point(east.length, -depth), turn, ...ring.slice(9, 21), west.point(0, -depth), west.point(west.length - depth, -depth),
+    east.point(east.length, -depth), turn, ...ring.slice(9, 21),
+    west.point(0, -westDepth), west.point(bays, -westDepth), west.point(bays, -depth),
+    north.point(depth, -entryDepth), north.point(14.7, -entryDepth), north.point(14.7, -depth),
     north.point(north.length, -depth)];
   const cuts = rampCuts(mass, top);
   mass.block(core, { holes: cuts.core, top: top - 0.38, tone: recess, edges: false });
@@ -1125,8 +1199,8 @@ export function northGarage(mass, bricks, panes, { ring, top }, formwork) {
   }
   northDeck(mass, top + 0.032);
 
-  const corner = west.length - 6.4;
-  deckRun(mass, west, 0, corner - 12.7, top, depth);
+  greenRamps(mass, west, bays, top, depth, westDepth);
+  deckRun(mass, west, 0, bays, top, depth, 0, formwork, true);
   greenLobby(mass, bricks, panes, west, corner - 6.35, top);
   west.band(corner, west.length, 0, 5.57, 0.1, precast, -1.1);
   for (let i = 0; i < 6; i++) {
@@ -1142,7 +1216,7 @@ export function northGarage(mass, bricks, panes, { ring, top }, formwork) {
   }
   brickFace(bricks, west.point(corner, 0.14), west.point(west.length, 0.14), top + 0.4, masonry[0], 5.57);
   west.band(corner, west.length, top + 0.37, top + 1.22, 0.53, lintel, -0.42);
-  driveEntry(mass, bricks, north, 18.9, top, depth);
+  driveEntry(mass, bricks, north, 18.9, top, depth, entryDepth);
   deckRun(mass, north, 18.9, north.length, top, depth, north.length, formwork);
   bankLobby(mass, bricks, bank, top, formwork);
   for (const wall of [side(0, 1), side(3, 4)]) {

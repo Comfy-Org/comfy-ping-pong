@@ -150,6 +150,15 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   paving.gallery([[-50.45, 368.48], [-50.45, 370.78]], [[-38.6, 368.4], [-38.6, 370.7]]);
   paving.gallery([[-17.4, 368.33], [-17.4, 370.63]], corner);
   paving.gallery(corner, [[4.99, 339.52], [7.29, 339.52]]);
+  // Wrap the gallery around the corner of the lift hall to the
+  // driveway crossing. Both borders follow the same concentric turn.
+  const bend = i => [2.35, 0.54].map(r => {
+    const a = Math.PI * i / 12;
+    return [7.15 - r * Math.cos(a), 318.91 - r * Math.sin(a)];
+  });
+  paving.gallery([[4.8, 325.2], [6.61, 325.2]], bend(0));
+  for (let i = 0; i < 6; i++) paving.gallery(bend(i), bend(i + 1));
+  paving.gallery(bend(6), [[10.44, 316.56], [10.44, 318.37]]);
   // Both splayed landings run from the narrow path mouth (points 2–3)
   // out to the door line (5–0). Lay them over the diagonal path ends.
   for (const apron of [
@@ -423,24 +432,35 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerb
     const t = Math.min(1, Math.max(0, (z - a) / (b - a)));
     return t * t * (3 - 2 * t);
   };
-  const end = 319.56;
-  const sections = [274.96, 283.61, 296, ...Array.from({ length: 17 }, (_, i) => 303 + i),
-    319.15, 319.32, 319.47, end];
+  const end = 319.56, turn = 317.81;
+  const sections = [274.96, 283.61, 296, ...Array.from({ length: 15 }, (_, i) => 303 + i),
+    ...Array.from({ length: 11 }, (_, i) => turn + i * (end - turn) / 10)];
   const edge = (side, d) => sections.map(z => {
-    const lip = side < 0 ? 13.25 - 0.11 * ease(z, 304, 316) - 1.7 * ease(z, 318.12, end) :
+    const lip = side < 0 ? 13.25 - 0.11 * ease(z, 304, 316) - 1.77 * ease(z, turn, end) :
       21.95 + 1.38 * ease(z, 303, 318);
     return [lip + side * d, z];
   });
   const drive = d => [...edge(1, d), ...edge(-1, d).reverse()];
   kerbs.shape(drive(0.36));
   roadway.shape(drive(0));
-  // A flush concrete divider picks up the centre pier under the arch.
+  // Start flush at the approach, then lift the divider to the
+  // island under the arch. Keep both painted lines outside its toe.
   const split = side => sections.slice(1).map(z => {
     const t = ease(z, 306, 318);
     return [17.6 - 0.22 * t + side * (0.14 + 0.56 * t), z];
   });
   const divider = side => split(side).filter(([, z]) => z >= 306);
-  walks.shape([...divider(1), ...divider(-1).reverse()]);
+  const right = divider(1), left = divider(-1);
+  walks.shape([...right, ...left.slice().reverse()]);
+  // Shorten the top of the first stone to ramp the nose up smoothly.
+  const lip = (i, inset) => [[left[i][0] + inset, left[i][1]], [right[i][0] - inset, right[i][1]]];
+  const station = z => left.findIndex(p => p[1] === z);
+  for (const [a, b] of [[308, 312], [312, 314], [314, 316], [316, turn], [turn, end]]) {
+    const start = station(a), cap = a === 308 ? station(311) : start, i = station(b);
+    const bed = [...lip(start, 0.02), ...lip(i, 0.02).reverse()];
+    const top = [...lip(cap, 0.06), ...lip(i, 0.06).reverse()];
+    mass.loft(bed, top, 0, 0.19, FRONTAGE.cornice, { cap: true });
+  }
   for (const side of [-1, 1]) {
     const arc = r => Array.from({ length: 13 }, (_, i) => {
       const t = Math.PI * i / 24;
@@ -453,7 +473,7 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerb
     const run = edge(side, 0);
     // Ease the west kerb into the level apron before the lane fans
     // out across the end of the walk. Leave the east return open too.
-    const line = [...radius, ...run.filter(([, z]) => z >= 296 && z <= (side < 0 ? 312 : 316))];
+    const line = [...radius, ...run.filter(([, z]) => z >= 296 && z <= (side < 0 ? 316 : 317))];
     courtRim(line, -side, kerbs, mass, borders);
     white.ribbon(edge(side, -0.36).slice(1), 0.14, false);
     yellow.ribbon(split(side).map(([x, z]) => [x + side * 0.07, z]), 0.13, false);
@@ -476,8 +496,10 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerb
   kerbs.ribbon([...court, court[0]], 0.28, false);
   // Connect the diagonal Green walk and the two garage doors without
   // painting an extension of the path out into the flared lane.
-  walks.shape([[10.44, 317.1], [12.92, 317.1], [12.92, 318.12], [11.29, 319.56], [9.93, 319.56]]);
-  walks.ribbon([[10.74, 317.45], [7.1, 317.45], [5.73, 318.82], [5.73, 325.45]], 2.14, false);
+  const bend = quarter(7.15, 318.91, 2.77, 2);
+  brick.shape([[3.1, 323.8], [4.38, 322.52], ...bend, [9, 316.14], [9, 325.2], [3.1, 325.2]]);
+  walks.shape([[10.44, 316.4], [12.92, 316.4], ...edge(-1, 0.2).filter(([, z]) => z >= turn), [9.93, end]]);
+  walks.ribbon([[10.44, 317.46], ...quarter(7.15, 318.91, 1.45, 2).reverse(), [5.7, 325.2]], 2.13, false);
   // Turn behind the house and join the diagonal ramp at Bank. The
   // short return meets the side of the walk at the garage entrance.
   panels(downtown, [[47.37, 281.97], [47.42, 303.2], [48.45, 311.2],
