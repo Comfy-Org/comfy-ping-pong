@@ -91,6 +91,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   wainwrightCourt(roads, avenues, kerbs, asphalt, mass);
   yorkBlock(avenues, kerbs, asphalt, mass);
   harbourCourt(avenues, kerbs, asphalt);
+  collegeBlock(avenues, kerbs, asphalt, mass, turf, shadows);
   harbourWalk(roads, avenues, kerbs, asphalt, mass);
   loftWalk(runs, avenues, kerbs, asphalt, mass, turf, shadows);
   greensCourt(kerbs, asphalt, mass);
@@ -512,6 +513,83 @@ function greensCourt(kerbs, asphalt, mass) {
     points.unshift(...turn(radius).slice(0, -1));
   }
   asphalt.shape([[-298, 154.89], ...north, ...south.reverse(), [-298, 165.18]]);
+}
+
+// Between College Place and Tazewell the extra lane switches sides.
+// Interpolate the two gutters independently. The wider approach starts
+// before its mapped node, avoiding a square shoulder across the lane.
+function collegeBlock({ brick, white, walks, borders }, kerbs, asphalt, mass, turf, shadows) {
+  const ease = t => {
+    const u = Math.max(0, Math.min(1, t));
+    return u * u * (3 - 2 * u);
+  };
+  const west = z => -314.38 - 1.29 * ease((z - 451) / 20);
+  const east = z => -296.14 - 1.08 * ease((z - 479) / 10);
+  const [left, right] = medianIsland(436.55, 509.12, (z, scale) => {
+    const l = -309.19 + 1.88 * ease((z - 451) / 23);
+    const r = -303.83 + 1.27 * ease((z - 475) / 20);
+    const centre = (l + r) / 2, half = (r - l) * scale / 2;
+    return [[centre - half, z], [centre + half, z]];
+  }, turf, kerbs, mass);
+  // Follow the median's changing centre with low planting. Break
+  // the bed opposite the cross paths and keep both refuges clear.
+  for (let i = 9; i < left.length - 9; i++) {
+    const [u, z] = left[i], v = right[i][0];
+    if (Math.abs(z - 465.5) < 3) continue;
+    const x = (u + v) / 2, width = (v - u) * 0.29;
+    for (const side of [-1, 1]) {
+      const cx = x + side * width * 0.48, cz = z + side * 0.32;
+      const h = 0.42 + 0.1 * Math.sin(i * 4 + side);
+      const row = r => Array.from({ length: 9 }, (_, j) => {
+        const a = j * Math.PI * 2 / 9 + i;
+        return [cx + r * width * 0.75 * Math.cos(a), cz + r * 1.21 * Math.sin(a)];
+      });
+      mass.loft(row(0.78), row(1), 0, h * 0.54, leafTints[4]);
+      mass.loft(row(1), row(0.66), h * 0.54, h, leafTints[i % 3], { cap: true });
+    }
+    shadows.pad(x, STREET, z, width * 2, 1.8, 0, 0.63, 0.44);
+  }
+  const lip = (line, side) => {
+    const stations = line.map(([x, z]) => d => [x + side * d, z]);
+    kerbs.ribbon(line, 0.56, false);
+    sidewalkCurb(mass, stations, 0.31);
+    borders.push({ stations, width: 0.31 });
+  };
+  for (const side of [-1, 1]) {
+    const outer = side < 0 ? west : east;
+    const bank = side < 0 ? left : right;
+    const edge = bank.map(([, z]) => [outer(z), z]);
+    asphalt.shape([...edge, ...bank.slice().reverse()]);
+    const stop = side < 0 ? 487 : 489;
+    const start = [outer(stop), stop];
+    const curb = [...edge.filter(([, z]) => z < stop), start];
+    lip(curb, side);
+    const wall = side < 0 ? -323.1 : -288.97;
+    brick.shape([[wall, 431.75], [outer(436), 431.75], ...curb, [wall, stop]]);
+    // The narrow planted verge leaves the corner landings and the
+    // recessed entrances clear. Break it for a flush mid-block walk.
+    for (const [a, b] of [[441, 464], [467, stop - 1]]) {
+      const row = [a, ...curb.map(p => p[1]).filter(z => z > a && z < b), b];
+      const line = d => row.map(z => [outer(z) + side * d, z]);
+      turf.shape([...line(0.62), ...line(1.68).reverse()]);
+    }
+    walks.ribbon([[wall, 465.5], [outer(465) + side * 0.63, 465.5]], 2.6, false);
+    // Carry the white skips up to the pockets on the wider ends.
+    for (let z = side < 0 ? 476 : 441; z < (side < 0 ? 505 : 472); z += 7.2) {
+      const x = outer(z) - side * 3.74;
+      white.ribbon([[x, z], [x, z + 3.3]], 0.13, false);
+    }
+  }
+  // Join the median noses through the open intersections. The two
+  // granite refuges and the ladder paint sit above this asphalt.
+  for (const [a, b] of [[427.4, 436.55], [509.12, 518.5]]) {
+    asphalt.shape([[-312, a], [-300, a], [-300, b], [-312, b]]);
+  }
+  for (const [x, z, sign] of [[-314.38, 431.64, -1], [-296.14, 431.79, 1]]) {
+    const bend = curve([x, z + 3.8], [x, z], [x + sign * 3.8, z]);
+    kerbs.ribbon(bend, 0.56, false);
+    asphalt.shape([[x - sign * 0.32, z - 0.25], ...bend]);
+  }
 }
 
 // Service lanes on both sides of the apartment court end in a common

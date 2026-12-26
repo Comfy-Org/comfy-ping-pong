@@ -180,6 +180,14 @@ function gallery(glass, f, floors) {
   }
 }
 
+function hip(mass, f, run, width, top) {
+  const half = width / 2;
+  const foot = f.rect(-0.24, run + 0.24, 0.26, -width - 0.22);
+  const ridge = f.rect(half, run - half, 0.09 - half, -half - 0.09);
+  mass.loft(foot, ridge, top, top + 2.81, roofs[1], { cap: true });
+  f.band(half - 0.13, run - half + 0.13, top + 2.74, top + 2.91, 0.26 - half, slate, -half - 0.26);
+}
+
 // Split the U at the inner corner. The Duke Street wing steps down a
 // storey while the two street elevations meet at the College Place turn.
 export function freemasonHarbour(mass, bricks, { ring }, glass) {
@@ -223,27 +231,52 @@ export function freemasonHarbour(mass, bricks, { ring }, glass) {
     }
   });
 
-  // Intersect three full hips over the wings. Offset the ridges by
-  // half the wing depth so the diagonal valleys meet at the court.
-  function hip(f, run, width, top) {
-    const half = width / 2;
-    const foot = f.rect(-0.24, run + 0.24, 0.26, -width - 0.22);
-    const ridge = f.rect(half, run - half, 0.09 - half, -half - 0.09);
-    mass.loft(foot, ridge, top, top + 2.81, roofs[1], { cap: true });
-    f.band(half - 0.13, run - half + 0.13, top + 2.74, top + 2.91, 0.26 - half, slate, -half - 0.26);
-  }
   // Cap the faceted bay where the Boush frontage steps out at the corner.
   const base = [ring[5], ring[6], ring[7], ring[8], ring[9], [-328, 401], [-328, 396.1]];
   const crown = base.map(([x, z]) => [-325 + (x + 325) * 0.1, 398.5 + (z - 398.5) * 0.1]);
   mass.loft(base, crown, eaves + 0.34, eaves + 2.34, slate, { cap: true });
   // A lower linking roof separates the two cross hips. Return the
   // ridge behind the taller gables instead of one unbroken roof plane.
-  hip(street, 77, 15.51, eaves);
+  hip(mass, street, 77, 15.51, eaves);
   for (const x of [street.length * 0.2, street.length * 0.8]) {
     const foot = street.rect(x - 6.14, x + 6.14, 0.84, -15.61);
     const ridge = street.rect(x - 0.13, x + 0.13, -4.35, -10.6);
     mass.loft(foot, ridge, eaves + 0.13, eaves + 3.98, slate, { cap: true, soffit: true });
   }
-  hip(face(mass, ring[12], ring[13]), 52.34, 15.32, eaves);
-  hip(face(mass, ring[15], ring[24]), 61.1, 15.31, eaves - floor);
+  hip(mass, face(mass, ring[12], ring[13]), 52.34, 15.32, eaves);
+  hip(mass, face(mass, ring[15], ring[24]), 61.1, 15.31, eaves - floor);
+}
+
+// Across College Place the same brick and clapboard family encloses
+// a deeper court. Split at the Duke wing to drop its ridge one floor.
+export function heritageCourt(mass, bricks, { ring }, glass) {
+  const street = face(mass, ring[1], ring[2]);
+  const l = street.length * 0.3, r = street.length * 0.7;
+  const main = [ring[0], ring[1], street.point(l), street.point(l, -setback),
+    street.point(r, -setback), street.point(r), ...ring.slice(2, 10), ...ring.slice(13)];
+  brickBlock(mass, bricks, main, eaves, brick);
+  brickBlock(mass, bricks, ring.slice(9, 14), eaves - floor, masonry[2], 4);
+  around(mass, ring, (f, i) => {
+    const { band, length: w } = f;
+    if (w < 2.1) return;
+    const floors = i >= 9 && i <= 12 ? 3 : 4;
+    const top = first + floor * (floors - 1);
+    band(0, w, top - 0.24, top + 0.12, 0.41, lintel, i === 1 ? -setback : -0.36);
+    if (i === 1 || i === 14) streetFront(mass, bricks, glass, f, i === 1);
+    else if (i === 2 || i === 15) endWall(mass, bricks, glass, f);
+    else if (i >= 6 && i <= 9) gallery(glass, f, floors);
+    else {
+      const n = Math.max(1, Math.round(w / 3.8));
+      for (let j = 0; j < n; j++) {
+        for (let k = 0; k < floors; k++) {
+          const x = (j + 0.5) * w / n, y = k ? first + (k - 1) * floor : 0;
+          sash(glass, f, x, Math.min(1.98, w / n - 0.65), y + 0.72, 1.94, 2, j + k);
+        }
+      }
+    }
+  });
+  hip(mass, face(mass, ring[15], ring[2]), 68, 15.15, eaves);
+  hip(mass, face(mass, ring[14], ring[15]), 51.9, 15.2, eaves);
+  hip(mass, face(mass, ring[2], ring[3]), 33.5, 15.91, eaves);
+  hip(mass, face(mass, ring[11], ring[12]), 60.76, 15.28, eaves - floor);
 }

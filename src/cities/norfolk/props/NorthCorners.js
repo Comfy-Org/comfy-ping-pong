@@ -48,23 +48,22 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
     return ramp;
   };
 
-  // West Tazewell. The two crossings run in opposite directions
+  // College Place and West Tazewell. The crossings run in opposite directions
   // and meet medians of different widths. Split each refuge at the
   // centre so the granite sills face their respective gutters.
-  for (const [id, start, end] of [[392769211, 2.59, 6.97], [1492978538, 2.56, 6.79]]) {
+  for (const [id, start, end] of [[1492978530, 3.75, 9.49], [392769211, 2.59, 6.97], [1492978538, 2.56, 6.79]]) {
     const [, a, b] = path(id);
     const { point } = edgeFrame(a, b);
     const mid = point((start + end) / 2);
     for (const t of [start, end]) warning(plates, landing(mid, point(t), 3.2), 0.89);
   }
-  // Turn the four walks back along the adjoining paths. The last
-  // west return stops short of the survey edge at the garage.
-  for (const [id, index, distance] of [
-    [1334330471, 1, 24], [1324819961, 1, 24], [1414921524, 0, 6.5],
-  ]) {
-    const way = path(id);
-    const { point } = edgeFrame(way[index], way[1 - index]);
-    pave([point(1.4), point(distance)]);
+  // Stop short of the garage on the other side of the junction.
+  const garage = edgeFrame(...path(1414921524));
+  pave([garage.point(1.4), garage.point(6.5)]);
+  // Run the two brick-edged sidewalks all the way to College Place.
+  for (const id of [1334330471, 1324819961]) {
+    const { point, length } = edgeFrame(...path(id));
+    pave([point(1.65), point(length - 1.4)]);
   }
   const [, along, turn, head] = path(408624567);
   pave([edgeFrame(turn, along).point(12), turn, edgeFrame(head, turn).point(1.3)]);
@@ -74,10 +73,6 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
   lip([[-315.67, 487], [-315.37, 494.73], [-315.17, 506.14], [-314.95, 509]], -1);
   lip([[-297.22, 489], [-297.18, 510.09]], 1);
   lip([[-295.01, 526.7], [-294.71, 530.14], [-294.11, 543]], 1);
-  grass.shape([[-307.17, 496], [-303.09, 496], [-303.04, 507.69],
-    [-303.98, 509.01], [-305.8, 508.87], [-306.72, 507.5]]);
-  lip([[-307.74, 496], [-307.52, 505.8], [-307.21, 508.34], [-306.06, 509.48],
-    [-303.78, 509.66], [-302.45, 508.52], [-302.44, 496]], 1);
   grass.shape([[-306.07, 527.08], [-304.05, 527.04], [-303.38, 528.43],
     [-302.9, 538.24], [-303.56, 538.99], [-304.53, 538.97], [-305.35, 538.25]]);
   lip([[-304.83, 539.52], [-305.94, 538.55], [-306.68, 527.93], [-306.02, 526.52], [-303.72, 526.49],

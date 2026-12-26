@@ -8,6 +8,7 @@ export const northDrives = new Map([
   [1216905202, 1057592543], [1216905205, 1057592543], // churchyard
 ]);
 export const northCrossings = [
+  1492978530, 1492978532, 1492978533, // College Place at Boush
   392769211, 1492978538, 1492978540, 1492978541, 1492978543, // west end of the shop row
   1492977167, 1492977168, 1492977166, 613609609, 1492977165, // arts block and theatre
   1216905209, ...northDrives.keys(),

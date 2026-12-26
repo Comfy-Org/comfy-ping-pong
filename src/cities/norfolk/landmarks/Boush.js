@@ -1,3 +1,4 @@
+import { harborCourt, harborHeights } from './HarborHeights.js';
 import { mainTower, plumeDeck, tradeCenter } from './BoushMain.js';
 import { bankId, boushBank } from './BoushBank.js';
 import { condominiums } from './BoushCondominiums.js';
@@ -12,7 +13,7 @@ import { wainwright } from './Wainwright.js';
 import { yorkGarage } from './YorkGarage.js';
 import { edgeApartments } from './EdgeApartments.js';
 import { face, brickFace, windowBay, storefront, balcony } from './StreetFront.js';
-import { freemasonHarbour } from './FreemasonHarbour.js';
+import { freemasonHarbour, heritageCourt } from './FreemasonHarbour.js';
 
 const { lintel, precast, masonry, windows, sky, slate, patina } = FRONTAGE;
 
@@ -105,6 +106,8 @@ function freemasonGarage(mass, bricks, { ring }, glass) {
 
 export function addBoush(mass, b, bricks, { glass, decks, shingles, formwork }) {
   switch (b.id) {
+    case 408624593: harborHeights(mass, glass, decks, b.ring); break;
+    case 408624592: harborCourt(mass, glass, decks, b.ring); break;
     case 408473923: mainTower(mass, glass, decks, b); break;
     case 408473924: plumeDeck(mass, glass, decks, b); break;
     case 407401717: tradeCenter(mass, glass, decks, b); break;
@@ -118,6 +121,7 @@ export function addBoush(mass, b, bricks, { glass, decks, shingles, formwork }) 
     case 407403020: wainwright(mass, bricks, glass, decks, b); break;
     case 408722027: yorkTower(mass, bricks, glass, decks, b); break;
     case 335844961: yorkGarage(mass, bricks, glass, b); break;
+    case 407401873: heritageCourt(mass, bricks, b, glass); break;
     case 407401868: freemasonHarbour(mass, bricks, b, glass); break;
     case 407401893: westOffices(mass, bricks, b); break;
     case 407401900: taylorWhittle(mass, bricks, b); break;
