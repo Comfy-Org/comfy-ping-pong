@@ -1,4 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
+import { tube } from './NauticusSteel.js';
 import { banks } from '../props/WalkRuns.js';
 import { paintLadder } from '../props/SaintPaulsCrossings.js';
 import { edge, edgeFrame } from './Frontage.js';
@@ -52,9 +53,72 @@ function pierRails(mass, { pts, width }) {
   }
 }
 
-export function museumQuay({ dropOff, pier }, avenues, { mass, shadows, street }, pave) {
+// The short spur ends at the hull. Start the companionway beyond
+// the turning platform, outside the three walkable legs of the pier.
+function boardingStair(mass, { pts, width }) {
+  const { point, length } = edgeFrame(...pts);
+  const toe = 2.1, head = length + .18, top = 8.84, half = width / 2 - .41;
+  const step = (a, b, base, y, tone) => mass.block(
+    [point(a, half), point(b, half), point(b, -half), point(a, -half)],
+    { base, top: y, tone, roof: tone, edges: false, soffit: true });
+  for (let j = 1; j <= 36; j++) {
+    const x = toe + (head - toe) * j / 36, y = top * j / 36;
+    step(x - .24, x + .035, y - .082, y, t.windows[1]);
+    step(x - .25, x - .21, y - .065, y + .008, t.precast);
+  }
+  step(head, head + 1.15, top - .19, top, t.windows[1]);
+  for (const d of [-half, half]) {
+    const a = point(toe, d), b = point(head, d);
+    tube(mass, a, 0, b, top, .164, t.slate);
+    for (const y of [.51, 1.06]) {
+      tube(mass, a, y, b, top + y, .054, t.silver);
+      tube(mass, b, top + y, point(head + 1.1, d), top + y, .054, t.silver);
+    }
+    const end = point(head + 1.1, d);
+    tube(mass, end, top, end, top + 1.08, .051, t.paint[1]);
+    for (let j = 0; j <= 6; j++) {
+      const p = point(toe + (head - toe) * j / 6, d);
+      tube(mass, p, top * j / 6, p, top * j / 6 + 1.08, .051, t.paint[1]);
+    }
+  }
+}
+
+// Weathered rubbing strips and capped dolphins on the outside, with
+// dark collars at the waterline. Keep the centre of the slip open.
+function pierEdge(mass, { pts, width }, shadows, street) {
+  for (let i = 0; i < 3; i++) {
+    const { point, band, length } = edge(mass, pts[i], pts[i + 1]);
+    const d = width / 2;
+    const a = i === 0 ? 2.5 : 0, b = i === 2 ? length - 2.5 : length;
+    band(a, b, 0, .12, d, t.masonry[2], d - .18);
+    for (let x = a + (i === 1 ? 3.2 : 1.1); x < b; x += 5) {
+      const p = point(x, d - .04);
+      tube(mass, p, 0, p, 1.34, .205, t.bronze, .196, 10);
+      for (const y of [.1, .81, 1.16]) tube(mass, p, y, p, y + .09, .222, t.slate, .222, 10);
+      tube(mass, p, 1.34, p, 1.49, .22, t.lintel, .045, 10);
+      shadows.disc(p[0], street, p[1], .23, .36, .58);
+    }
+    // Tie the inner edge of the U together with a kick rail and
+    // stainless wires. The spur is on the opposite side of the turn.
+    const start = i === 0 ? a : 2.05, end = i === 2 ? b : length - 2.05;
+    const rail = x => point(x, .09 - d);
+    band(start, end, 0, .11, .19 - d, t.slate, -d);
+    for (const h of [.34, .66, 1.06]) {
+      tube(mass, rail(start), h, rail(end), h, h === 1.06 ? .062 : .021, t.silver);
+    }
+    const count = Math.ceil((end - start) / 2.25);
+    for (let j = 0; j <= count; j++) {
+      const p = rail(start + (end - start) * j / count);
+      tube(mass, p, .1, p, 1.08, .053, t.slate);
+    }
+  }
+}
+
+export function museumQuay({ dropOff, pier, boardingSpur }, avenues, { mass, shadows, street }, pave) {
   dropOffWalk(dropOff, avenues, mass, pave);
   pierRails(mass, pier);
+  pierEdge(mass, pier, shadows, street);
+  boardingStair(mass, boardingSpur);
   // Keep trunks on the grass, off the through path and clear of the
   // entrance sightline across the narrow waist of the island.
   const shade = [[-353, 804], [-357, 812], [-358, 825], [-370, 855], [-376, 866], [-370, 875]];

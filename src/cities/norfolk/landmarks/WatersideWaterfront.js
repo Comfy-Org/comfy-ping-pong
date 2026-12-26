@@ -107,7 +107,7 @@ function survey({ stone, lawns, meadow, walks, drives, decks, buildings }) {
   // The boarding pier stops just short of the hull. Keep water
   // visible through the centre and beneath the angled approach.
   waterfront.pier = deck([[-696, 565], [-690, 547], [-675, 551], [-682, 570]], 3.8);
-  deck([[-690, 547], [-689, 541]], 3);
+  waterfront.boardingSpur = deck([[-690, 547], [-689, 541]], 3);
   deck([[-775, 588], [-736, 605], [-728, 631], [-741, 662]], 4);
   deck([[-776, 652], [-731, 671]], 4.4);
   waterfront.dropOff = drive([[-619, 673], [-661, 654], [-645, 632], [-626, 619], [-624, 611],
@@ -171,7 +171,7 @@ export function watersideWaterfront(mass, lay) {
   marinaPavilion(mass, waterfront.cafe);
   const { pts, width } = waterfront.pier;
   lay(new Flat().ribbon(pts, width - .72), surface.greenFlags(), 'Boarding pier', 3.6);
-  battleship(mass, ship);
+  battleship(mass, ship, shore);
   maritimeMuseum(mass, museum);
   marketHalls(mass, market);
 }
