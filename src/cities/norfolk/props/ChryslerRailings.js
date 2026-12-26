@@ -110,7 +110,7 @@ export function hallRailings({ frames, bands }, shadows, hall, stairs) {
   }
   for (const side of [-1, 1]) {
     const edge = z + side * (span / 2 - 0.19);
-    guard(parts, [rail + 1.06, edge], [west - 0.2, edge], gallery, 1);
+    guard(parts, [rail + 0.54, edge], [west - 0.2, edge], gallery, 1);
 
     // Stay entirely on the two seat walls. The grip ends at the same
     // pitch break as the last riser, well outside the clear stair run.

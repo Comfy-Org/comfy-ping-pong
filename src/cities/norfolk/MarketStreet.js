@@ -1,3 +1,4 @@
+import { IcosahedronGeometry } from 'three';
 import { sidewalkCurb } from './PlazaApproach.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 
@@ -24,7 +25,70 @@ export function courtRim(line, side, kerbs, mass, borders) {
   borders.push({ stations, width: 0.31 });
 }
 
-export function marketStreet(roads, { brick, walks, grass, borders, landings }, kerbs, asphalt, mass) {
+// Mitre the two files of flags at a change of direction. Interpolate
+// the cut over the whole bay so the inside file never folds back.
+function walk(landings, pts, width, start = 0, end = 0) {
+  const runs = pts.slice(1).map((end, i) => edgeFrame(pts[i], end));
+  const cuts = pts.map(([x, z], i) => {
+    if (!i) return -start;
+    if (i === runs.length) return end;
+    const [a, b] = pts[i - 1], [c, d] = pts[i + 1];
+    return Math.tan((Math.atan2(d - z, c - x) - Math.atan2(z - b, x - a)) / 2);
+  });
+  // A cut advances one run by exactly what it takes off the next.
+  runs.forEach(({ length, point }, i) => {
+    landings.push({ length, width, at(t, d) {
+      const u = t / length;
+      return point(t + d * (u * cuts[i + 1] - (1 - u) * cuts[i]), d);
+    } });
+  });
+}
+
+// Tangent returns around the lawns. The edging faces into the bed
+// so its full width stays outside the path, including at tight turns.
+function lawn(ring, mass, borders, turf) {
+  const curve = ring.flatMap(([x, z], i) => {
+    const cut = end => {
+      const { length, point } = edgeFrame([x, z], end);
+      return point(Math.min(length * 0.31, 1.76));
+    };
+    const a = cut(ring[(i + ring.length - 1) % ring.length]);
+    const b = cut(ring[(i + 1) % ring.length]);
+    return bend(a, [x, z], b).filter((_, j) => j % 2 === 0);
+  });
+  turf.shape(curve);
+  const stations = curve.map(([x, z], i) => {
+    const [a, b] = curve[(i + curve.length - 1) % curve.length], [u, v] = curve[(i + 1) % curve.length];
+    const frame = edgeFrame([x, z], [x + u - a, z + v - b]);
+    return d => frame.point(0, -d);
+  });
+  stations.push(stations[0]);
+  sidewalkCurb(mass, stations, 0.16, false, false);
+  borders.push({ stations: stations.map(at => d => at(-d)), width: 0 });
+}
+
+function planting({ shrubs, shadows, street }, a, b, width) {
+  const { point, length } = edgeFrame(a, b);
+  const n = Math.ceil(length / (width * 1.18));
+  for (let i = 0; i <= n; i++) {
+    const [x, z] = point(i * length / n, 0.11 * Math.sin(i * 2.7));
+    const h = (0.52 + 0.12 * Math.cos(i * 1.64 + a[0])) * width;
+    const plant = new IcosahedronGeometry(1, 1).scale(width, h, width * 0.84);
+    shrubs.add(plant, x, street + h * 0.64, z, x + i);
+    shadows.disc(x, street, z, width * 0.63, width * 1.36, 0.54);
+  }
+}
+
+// The two shallow diagonal approaches merge beyond the island. Keep
+// the lane arrows on their own tangents, clear of the parking gates.
+function arrow(white, from, to) {
+  const { point } = edgeFrame(from, to);
+  white.shape([[0, -0.13], [2.35, -0.13], [2.12, -0.59], [3.86, 0],
+    [2.12, 0.59], [2.35, 0.13], [0, 0.13]].map(([t, d]) => point(t, d)));
+}
+
+export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, garden) {
+  const { brick, walks, grass, borders, landings, trees, white, yellow } = avenues;
   const road = id => roads.find(r => r.id === id);
   const rim = (line, side = 1) => courtRim(line, side, kerbs, mass, borders);
   // Fan out from the two recessed lanes. Keep the crossover and the
@@ -52,40 +116,53 @@ export function marketStreet(roads, { brick, walks, grass, borders, landings }, 
   const west = t => bank.point(t, -cumberland.width / 2);
   const street = [...outer, [287, 389.87], west(6), west(bank.length - 2.6)];
   rim(street);
-  const tail = [west(bank.length + 2.72), [275.43, 416.22], [269.84, 428.55]];
+  const tail = [west(bank.length + 4.76), [275.43, 416.22], [269.84, 428.55]];
   rim(tail);
   brick.shape([[243.14, 333.15], ...street, ...tail, [260, 428.55],
     [257.9, 404], [251.84, 392.4], [247.32, 375.47], [243.33, 370.61]]);
-  const passage = [[248.18, 339.1], [248.59, 366.12], [257.16, 375.08],
-    [257.72, 387.55], [266.24, 393.49], [266.24, 403.93], [264.15, 408.12], [264.15, 428.63]];
-  walks.ribbon(passage, 2.81, false);
-  // Broad, level returns at the gallery doors and both ends of the
-  // garden paths. Stop behind the granite instead of crossing the gutter.
-  walks.shape([[243.44, 337.66], [245.78, 337.66], [249.56, 340.02],
-    [249.57, 344.83], [243.42, 344.83]]);
-  for (const z of [349.3, 357.56, 365.92]) walks.ribbon([[243.71, z], [248.55, z]], 2.9, false);
+  // Fan a stone apron across the shop doors, with four openings
+  // onto the long promenade. Return the inner border along the
+  // diagonal wall to the arched entrance.
+  walk(landings, [[248.42, 339.1], [248.42, 365.92], [257.16, 375.08],
+    [257.72, 387.55], [266.24, 393.26], [266.24, 394.8]], 2.84);
+  for (const z of [342.1, 349.3, 357.56, 364.19]) {
+    walk(landings, [[243.5, z], [247, z]], 3.16);
+  }
+  walk(landings, [[264.15, 402.12], [264.15, 428.63]], 2.82);
   walks.shape([[261.78, 393.94], [267.75, 393.94], [272.61, 398.43],
     [272.61, 412.97], [262.75, 412.97], [262.75, 403.45], [261.78, 403.45]]);
-  const run = (a, b, width) => {
-    const { point: at, length } = edgeFrame(a, b);
-    landings.push({ at, length, width });
-  };
-  run([261.92, 398.46], [269.47, 398.46], 7.32);
-  run([271.01, 398.46], [271.01, 410.21], 3.06);
-  run([265.7, 411.74], [277.88, 411.57], 3.06);
+  walk(landings, [[261.92, 398.46], [269.47, 398.46]], 7.32);
+  walk(landings, [[271, 398.46], [271, 410.21]], 3.06);
+  walk(landings, [[265.56, 411.74], [275.92, 411.69]], 3.06);
 
-  // Low planted returns occupy the wide parts of the forecourt.
-  // All planting is flush, including the narrow verge at Cumberland.
+  // Keep the wide central allée and diagonal paths open. Root the
+  // shade trees inside the grass, clear of the forecourt crossings.
   const gardens = [
     [[251.7, 345.1], [261.1, 351.34], [268.57, 358.2], [262, 365.63], [252.13, 365.63]],
     [[272.7, 361.1], [289.4, 377.07], [285.12, 385.56], [278.45, 382.03], [266.47, 368.33]],
-    [[261.4, 375.17], [263.61, 371.85], [276.25, 385.97], [274.2, 390.93], [267.38, 390.93], [261.4, 386.45]],
-    [[279.97, 386.08], [285.31, 389.21], [west(13)[0] - 1.59, west(13)[1]], [274.44, 402.65], [274.44, 398.43]],
+    [[261.4, 375.17], [263.61, 371.85], [274.17, 384.15], [268.16, 391.54], [261.4, 386.45]],
+    [[278.24, 386.67], [282.64, 389.53], [276.98, 402.38], [274.44, 402.65], [274.44, 398.43]],
     [[267.11, 415.42], [273.53, 415.42], [268.03, 427.48], [267.11, 427.48]],
   ];
-  for (const bed of gardens) grass.shape(bed);
-  for (const [a, b] of [[[248, 367.52], [260.92, 367.52]], [[262.04, 369.1], [270.71, 359.27]],
-    [[268.31, 393.4], [276.64, 385.27]], [[275.87, 385.98], [271.77, 397.24]]]) walks.ribbon([a, b], 2.21);
+  for (const bed of gardens) lawn(bed, mass, borders, garden.turf);
+  walk(landings, [[252.07, 367.69], [261.02, 367.69], [270.92, 356.95]], 2.24, -8.74 / 9.16);
+  walk(landings, [[268.58, 394.8], [277.61, 384.05], [284.36, 387.51]], 2.24, -9.03 / 10.75);
+  // Return the diagonal across the brick terrace, between the
+  // corners of the two lawns, to the promenade at Cumberland.
+  walk(landings, [[262.53, 367.7], [277.36, 382.63]], 2.12);
+  // A continuous outer promenade between the lawns and carriageway.
+  walk(landings, [[249.14, 338.1], [261.12, 346.69], [272.16, 355.78],
+    [289.26, 372.63], [290.72, 376.2], [289.08, 381.5], [285.49, 388.08],
+    [278.23, 404.68], [276.88, 410.04]], 2.48);
+  const shade = [[256, 353.8], [256, 361.4], [273.32, 368.22], [282.02, 376.82],
+    [265.81, 380.41], [268.67, 386.2], [277.78, 394.18], [269.52, 419.08]];
+  shade.forEach((at, i) => trees.push({ id: -69110 - i, at, size: 0.86 + 0.08 * (i % 3), clearance: 3.28 }));
+  for (const [a, b] of [
+    [[253.43, 348.3], [253.7, 363.93]], [[255, 364.1], [261.17, 364.1]],
+    [[269.18, 368.95], [279.41, 380.58]], [[281, 381.29], [284.19, 382.96]],
+    [[263.07, 376.19], [263.08, 385.67]], [[280.38, 389.8], [276.54, 398.53]],
+    [[268.5, 417.31], [268.52, 422.61]],
+  ]) planting(garden, a, b, 0.72);
 
   // Finish the median before the Rotunda turn. Round both noses
   // in the same plane as the two carriageways.
@@ -100,8 +177,23 @@ export function marketStreet(roads, { brick, walks, grass, borders, landings }, 
   // of unpaved ground between the nose and the turning lanes.
   asphalt.shape([...outer, junction, [309.1, 370.51], [310.61, 366.38],
     ...inner.slice().reverse()], [island]);
-  grass.shape(island);
+  garden.turf.shape(island);
   rim([...island, island[0]]);
+  // Set the painted margins outside the stone. Leave the low noses
+  // open to sight lines at both the ramp and the Cumberland turn.
+  const margin = island.map(([x, z], i) => {
+    const [a, b] = island[(i + island.length - 1) % island.length];
+    const [u, v] = island[(i + 1) % island.length];
+    return edgeFrame([x, z], [x + u - a, z + v - b]).point(0, 0.29);
+  });
+  yellow.ribbon([...margin, margin[0]], 0.11, false);
+  planting(garden, [263.58, 334.93], [268.27, 337.91], 0.63);
+  planting(garden, [270.01, 339.29], [279.24, 347.13], 0.69);
+  planting(garden, [280.95, 348.72], [293.5, 360.92], 0.62);
+  arrow(white, [263.48, 342.06], [270.1, 346.7]);
+  arrow(white, [281.32, 356.69], [290.6, 365.7]);
+  arrow(white, [291.14, 350.89], [278.17, 338.38]);
+  arrow(white, [273.93, 334.42], [266.97, 329.63]);
   // Keep the central fork paved up to the existing pedestrian refuge.
   const refuge = [...bend([308.41, 376.32], [306.86, 375.49], [308.71, 375.45]),
     [315.41, 374.85], [313.17, 379.49]];
@@ -114,12 +206,40 @@ export function marketStreet(roads, { brick, walks, grass, borders, landings }, 
   const far = [[309.73, 387.17], ...bend([305.42, 384.18], [301.27, 381.29], [298.52, 385.64]),
     [293.8, 393.17], [287.53, 407.73]];
   brick.shape([...far, [285.71, 412.87], [302.04, 421.6], [316.9, 392.08]]);
-  walks.ribbon([[313.28, 389.1], [306.71, 394.48], [302.23, 403.51]], 2.4, false);
-  walks.ribbon([[306.71, 394.48], [297.68, 391.24], [289.22, 409.18]], 2.4, false);
-  grass.shape([[300.88, 394.81], [304.71, 396.06], [301.45, 401.96], [297.8, 402.41]]);
+  const path = id => paths.find(p => p.id === id).pts;
+  const [east, centre, westEnd] = path(1493526851);
+  const through = path(1334321218);
+  // Keep the bends on the survey but span the two very close
+  // stations at the elbow with one pair of flags.
+  walk(landings, [through[0], through[2], ...through.slice(3)], 2.4);
+  walk(landings, [[309.14, 394.04], [297.68, 391.24], [290.12, 408.72]], 2.4);
+  const bottom = [path(1324826949)[1], path(1324826950)[1], path(1324826948)[0], path(1324826947)[0]];
+  walk(landings, [[291.72, 411.04], ...bottom, [305.29, 405.04]], 2.4);
+  // The crossing is skew to the carriageway. Set both warning
+  // panels behind the sill and flare the concrete to the ends of
+  // the dropped curbs so no corner projects into a traffic lane.
+  const plates = [east, westEnd].map(end => {
+    const { point } = edgeFrame(end, centre);
+    const depth = end === east ? 0.34 : 0.57;
+    walks.shape([point(-1.12, -1.56), point(0.48, -1.56),
+      point(0.48, 1.56), point(-1.12, 1.56)]);
+    return [...point(-depth), Math.atan2(centre[0] - end[0], centre[1] - end[1])];
+  });
+  lawn([[300.88, 394.81], [307.18, 396.06], [303.75, 401.96], [297.8, 402.41]], mass, borders, garden.turf);
+  planting(garden, [301.16, 396.67], [300, 400.61], 0.62);
+  lawn([[294.07, 410.25], [298.38, 406.13], [303.38, 406.18],
+    [304.58, 410.47], [303.38, 415.18], [299.28, 415.68], [295.36, 414.1]], mass, borders, garden.turf);
+  planting(garden, [296.03, 411.23], [299.61, 407.65], 0.7);
   rim(far, -1);
+  // Follow the opposite curb round to the mouth of the parking
+  // aisle. The concrete walk across the drive remains flush.
+  const lip = [[284.58, 414.23], ...bend([283.44, 416.8], [283.21, 417.46], [284.36, 418.4]),
+    [290.34, 423.58]];
+  brick.shape([[285.71, 412.87], ...lip, [304.09, 421.79], [302.04, 417.23]]);
+  rim(lip, -1);
   asphalt.shape([junction, [311.54, 383.06], ...far, [282.15, 409.24]]);
   brick.shape([[313.15, 389.22], [326.34, 394.58], [321.18, 412.54],
     [304.09, 421.79], [290.8, 417.86]]);
   grass.shape([[319.46, 398.16], [326.16, 401.17], [322.41, 412.87], [315.47, 412.05]]);
+  return plates;
 }

@@ -102,16 +102,17 @@ function foyer(group, facade, shade, x, z, w, d, bay) {
 // Carry the vertical joints straight past the gallery. The back of the
 // recessed panel bed meets the solid return at the edge of the glass.
 function stoneScreen(panels, trim, x, z, turn, width) {
-  const columns = Math.ceil(width / 1.52), pitch = width / columns;
+  const columns = Math.ceil(width / 1.88), pitch = width / columns;
   const c = Math.cos(turn), s = Math.sin(turn);
   // Draw the ground floor back beneath the gallery. The upper
   // leaves sit on a continuous stone sill over a deep shadow joint.
   const sill = GALLERY + 0.14;
-  trim.box(width - 0.42, PIER_H - FLOOR, 0.48, x, FLOOR, z, turn);
+  trim.box(width - 0.42, PIER_H - GALLERY, 0.48, x, GALLERY, z, turn);
+  trim.box(width - 0.42, GALLERY - FLOOR, 0.48, x - 0.22 * s, FLOOR, z - 0.22 * c, turn);
   const course = (bottom, top, depth, out) =>
     panels.box(width - 0.025, top - bottom, depth, x + out * s, bottom, z + out * c, turn);
   course(GALLERY - 0.19, GALLERY + 0.02, 0.55, 0.24);
-  const levels = [[FLOOR + 0.19, GALLERY - 0.55, 0.26], [sill, PIER_H, 0.48]];
+  const levels = [[FLOOR + 0.19, GALLERY - 0.55, 0.1], [sill, PIER_H, 0.48]];
   for (let i = 0; i < columns; i++) {
     const u = (i + 0.5) * pitch - width / 2;
     for (const [base, top, out] of levels) {
@@ -127,6 +128,16 @@ function stoneScreen(panels, trim, x, z, turn, width) {
         } else if (t) p.setX(j, Math.sign(t) * (pitch / 2 - 0.044));
       }
       slab.computeVertexNormals();
+      // Keep the veining continuous up each leaf. Shade the depth
+      // of the vertical joints without painting stripes on the face.
+      const colors = [];
+      for (let j = 0; j < p.count; j++) {
+        const margin = pitch / 2 - Math.abs(p.getX(j));
+        const reveal = THREE.MathUtils.smoothstep(margin, 0.006, 0.055);
+        const tone = (0.64 + 0.36 * reveal) * (base < GALLERY ? 0.66 : 0.9);
+        colors.push(tone, tone, tone);
+      }
+      slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
       const v = out - 0.16;
       panels.add(slab, x + u * c + v * s, base + h / 2, z - u * s + v * c, turn);
     }

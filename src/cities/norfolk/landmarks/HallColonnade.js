@@ -3,28 +3,31 @@ import { casting } from './parts.js';
 
 // The window heads meet the soffit. The roof edge also sets the deck elevations.
 export const PIER_H = 17;
-export const ROOF = PIER_H + 2.32;
+export const ROOF = PIER_H + 2.48;
 
 // The two tapers meet a straight-sided bearing through the entire
 // depth of the gallery. Keep the base narrow at the arcade floor.
 function shaft(floor, level, gallery, shoulder, head) {
   const rows = [];
   const add = (y, section, tint, reveal = 0) => rows.push({ y, section, tint, reveal });
-  add(floor, [0.77, 0.81, 0.145], 0.31);
-  add(floor + 0.16, [0.795, 0.84, 0.15], 0.58);
-  add(level - 0.12, shoulder, 0.76);
-  add(level, shoulder, 0.37, 0.018);
-  add(level + 0.026, shoulder, 0.68);
-  for (let i = 0; i < 3; i++) {
-    const t = i / 3, y = gallery + t * (PIER_H - gallery);
+  // Carry the blade out from a short narrow foot. The bearing is
+  // widest at the balcony and tapers continuously above the guard.
+  add(floor, [0.68, 0.74, 0.135], 0.31);
+  add(floor + 0.18, [0.69, 0.77, 0.14], 0.64);
+  add(level - 0.46, [1.13, 1.34, 0.21], 0.84);
+  add(level, [1.22, 1.46, 0.23], 0.8);
+  add(gallery - 0.26, shoulder, 0.87);
+  for (let i = 0; i < 4; i++) {
+    const t = i / 4, y = gallery + t * (PIER_H - gallery);
     const section = shoulder.map((v, j) => THREE.MathUtils.lerp(v, head[j], t));
-    add(y - 0.022, section, 0.72);
-    add(y, section, 0.37, 0.016);
-    add(y + 0.022, section, 0.78);
+    const tone = 0.86 - 0.12 * t;
+    add(y - 0.016, section, tone);
+    add(y, section, 0.46, 0.009);
+    add(y + 0.016, section, tone);
   }
-  add(PIER_H - 0.56, head, 0.56);
-  add(PIER_H - 0.15, head, 0.36);
-  add(PIER_H, [0.67, 0.71, 0.18], 0.26);
+  add(PIER_H - 0.74, head, 0.65);
+  add(PIER_H - 0.12, head, 0.41);
+  add(PIER_H, head, 0.29);
 
   const sides = 32;
   const g = new THREE.PlaneGeometry(1, 1, sides, rows.length - 1);
@@ -36,13 +39,13 @@ function shaft(floor, level, gallery, shoulder, head) {
     const a = w / 2 - reveal, b = d / 2 - reveal;
     // Two folded faces meet at the centre joint. Closely spaced
     // vertices at the arrises keep the facets flat under grazing light.
-    const r = radius, fold = r * 0.31, cut = r * 0.91;
+    const r = radius, fold = r * 0.19, cut = r * 0.96;
     const quarter = [[0, b - 0.009], [0.016, b], [a - r - 0.014, b - fold],
       [a - r, b - fold - 0.003], [a - cut, b - fold - 0.014],
       [a - fold - 0.014, b - cut], [a - fold, b - r], [a, 0.016], [a - 0.009, 0]];
     // Ease the folded castings into a round neck just below the
     // soffit. Keep the centre seam on the same axis through the turn.
-    const round = THREE.MathUtils.smoothstep(y, gallery, PIER_H - 0.56);
+    const round = THREE.MathUtils.smoothstep(y, level, PIER_H - 2.7);
     for (let i = 0; i < quarter.length; i++) {
       const t = i * Math.PI / 16;
       const p = quarter[i];
@@ -65,7 +68,7 @@ function shaft(floor, level, gallery, shoulder, head) {
       position.setXYZ(k, x, y, z);
       uv.setXY(k, u / (4 * run[8]), y / 8);
       const tone = tint * (index === 0 || index === 8 ? 0.72 : 1);
-      colors.push(tone, tone * 0.985, tone * 0.97);
+      colors.push(tone, tone * 1.025, tone * 1.065);
     }
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -89,12 +92,14 @@ export function pierOffset(i, bays, pitch) {
 // On each elevation +Z points out of the building. Stop the two rows
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }) {
-  const level = gallery - 1.27;
-  const shoulder = [1.38, 1.56, 0.21], head = [0.82, 0.86, 0.195];
+  const level = gallery - 1.17;
+  const shoulder = [1.25, 1.48, 0.245], head = [0.87, 0.92, 0.21];
   const column = shaft(floor, level, gallery, shoulder, head);
   const lamp = new THREE.BoxGeometry(0.44, 0.12, 0.84).rotateX(-0.57);
   const railInset = rail - (x - w / 2);
-  const westInset = railInset + 0.38;
+  // The blades stand in front of the balcony edge. Keep their
+  // spacing on the door axes, independent of the projecting faces.
+  const westInset = railInset - 0.09, flankInset = inset - 0.63;
   // On the pool front the eight shafts divide the full distance
   // between corner bearings evenly. The other rows follow the dock,
   // terrace stairs and Little Hall below their central bays.
@@ -110,7 +115,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
 
     const west = turn === -Math.PI / 2;
     // Bring the plaza row forward to meet the gaps in the balcony guard.
-    const line = west ? westInset : inset;
+    const line = west ? westInset : flankInset;
     const pitch = west ? plazaPitch : (length - 2 * inset) / bays;
     const bearing = i => west ? (i - bays / 2) * pitch : pierOffset(i, bays, pitch);
 
@@ -137,11 +142,11 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       // bottom returns leave a continuous dark reveal over the piers.
       const [px, pz] = at(mid, -0.105);
       const face = casting([
-        [PIER_H + 0.51, panel - 0.08, 0.43, 0, -0.055],
-        [PIER_H + 0.59, panel, 0.54, 0, 0],
+        [PIER_H + 0.39, panel - 0.08, 0.43, 0, -0.055],
+        [PIER_H + 0.47, panel, 0.54, 0, 0],
         [ROOF - 0.25, panel, 0.54, 0, 0],
         [ROOF - 0.18, panel, 0.51, 0, 0],
-      ], 0.035, [0.26, 0.49, 0.58, 0.43]);
+      ], 0.035, [0.38, 0.76, 0.81, 0.62]);
       // The fascia was formed horizontally, across the grain of the shafts.
       const uv = face.attributes.uv;
       for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getY(j) * 2, uv.getX(j) / 2);
@@ -151,13 +156,13 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const lintel = casting([
         [PIER_H - 0.065, panel - 0.064, 0.44, 0, 0],
         [PIER_H + 0.025, panel, 0.51, 0, 0.035],
-        [PIER_H + 0.39, panel, 0.51, 0, 0.035],
-      ], 0.022, [0.29, 0.56, 0.39]);
+        [PIER_H + 0.35, panel, 0.51, 0, 0.035],
+      ], 0.022, [0.37, 0.75, 0.67]);
       const [lx, lz] = at(mid, -0.335);
       concrete.add(lintel, lx, 0, lz, turn);
       // A recessed line under the cap separates the beam from the
       // board-formed overhang, all the way around the end bays.
-      box(trim, mid, -0.018, PIER_H + 0.405, panel, 0.075, 0.15);
+      box(trim, mid, -0.018, PIER_H + 0.35, panel, 0.04, 0.12);
       // Carry the short faces through the corners, stopping the long
       // panels where they meet. Dark gaps expose the support above.
       const end = bays === 7 ? 0.46 : 4.96;
@@ -193,18 +198,27 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     }
     for (let i = 0; i <= bays; i++) {
       const u = bearing(i), [px, pz] = at(u, -line);
-      shadows.pad(px, floor, pz, 0.77, 0.81, turn, 1.18);
-      shadows.pad(px, floor, pz, 0.67, 0.77, turn, 0.32, 0.66);
+      shadows.pad(px, floor, pz, 0.68, 0.74, turn, 1.18);
+      shadows.pad(px, floor, pz, 0.58, 0.65, turn, 0.32, 0.66);
       concrete.add(column.clone(), px, 0, pz, turn);
+      // Keep a full-depth projecting seat over each round neck.
+      // Its splayed sides return into the recessed soffit without
+      // extending through the dark slot below the upper fascia.
+      const [hx, hz] = at(u, -line);
+      concrete.add(casting([
+        [PIER_H - 0.18, 0.91, 0.97, 0, 0],
+        [PIER_H - 0.11, 1.03, 1.06, 0, 0],
+        [PIER_H, 1.14, 1.24, 0, 0],
+      ], 0.13, [0.29, 0.43, 0.62]), hx, 0, hz, turn);
       // The vertical returns stand proud of the upper fascia only.
       // Carry the lower course and its reveal straight past the column.
       const [bx, bz] = at(u, 0.32);
       concrete.add(casting([
-        [PIER_H + 0.38, 0.56, 0.51, 0, -0.075],
-        [PIER_H + 0.48, 0.64, 0.64, 0, 0],
-        [ROOF, 0.64, 0.64, 0, 0],
-      ], 0.04, [0.29, 0.67, 0.71]), bx, 0, bz, turn);
-      box(trim, u, 0.32, ROOF, 0.69, 0.085, 0.69);
+        [PIER_H + 0.38, 0.48, 0.51, 0, -0.075],
+        [PIER_H + 0.48, 0.54, 0.61, 0, 0],
+        [ROOF, 0.54, 0.61, 0, 0],
+      ], 0.04, [0.35, 0.82, 0.87]), bx, 0, bz, turn);
+      box(trim, u, 0.32, ROOF, 0.59, 0.085, 0.66);
       box(trim, u, 0.39, ROOF - 0.05, 0.16, 0.33, 0.17);
       const [lx, lz] = at(u, 0.62);
       trim.add(lamp.clone(), lx, ROOF + 0.39, lz, turn);
@@ -212,7 +226,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
 
     // Keep the outer arris of every shaft visible through the beam.
     // The ends on the long sides butt into the two short returns.
-    const front = -inset + 0.26;
+    const front = -inset + 0.31;
     const pool = -railInset + 0.04;
     const face = west ? pool : front;
     const back = -5.53;
@@ -274,5 +288,5 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
 
   // The glazing uses these same bearings for the near reflections.
   return { x, z, level: gallery, top: PIER_H, shoulder, head,
-    plazaPitch, west: [w / 2, westInset, plazaPitch], side: [d / 2, inset, sidePitch] };
+    plazaPitch, west: [w / 2, westInset, plazaPitch], side: [d / 2, flankInset, sidePitch] };
 }
