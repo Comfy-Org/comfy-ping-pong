@@ -27,7 +27,7 @@ import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, propLOD, streetProps } from './streetChunks.js';
+import { streetChunks, propLOD, streetProps, avenueProps } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -296,7 +296,7 @@ export class Ground {
    * One flat thing of one surface. They're drawn in the order they're laid, each over the last and
    * before anything that stands up (materials.js says why): `_laid` counts them.
    */
-  _lay(flat, material, name, tile = 1, y = STREET) {
+  _lay(flat, material, name, tile = 1, y = STREET, rangeSize) {
     if (flat.empty) return null;
     const mesh = new THREE.Mesh(flat.geometry(tile), material);
     mesh.name = name;
@@ -308,7 +308,7 @@ export class Ground {
     // Test the flat layer's world box instead of its often city-wide
     // sphere. Keep its paint order even when other layers are offscreen.
     mesh.frustumCulled = false;
-    this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true, cullRanges: true });
+    this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true, cullRanges: true, rangeSize });
     return mesh;
   }
 
@@ -316,17 +316,18 @@ export class Ground {
   _land() {
     const far = 3000;
     this._lay(new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), surface.land(), 'land');
-    const patch = (kind, material, name) => {
+    const patch = (kind, material, name, rangeSize) => {
       const flat = new Flat();
       for (const a of plan.areas) if (a.kind === kind && a.id !== GREEN) flat.shape(a.ring, a.holes);
-      this._lay(flat, material, name);
+      this._lay(flat, material, name, 1, STREET, rangeSize);
     };
     patch('water', surface.water(), 'water');
-    patch('grass', surface.lawn(), 'lawns');
-    patch('park', surface.park(), 'parks');
+    // A few dozen triangles cover disconnected patches several blocks apart.
+    patch('grass', surface.lawn(), 'lawns', 1);
+    patch('park', surface.park(), 'parks', 1);
     const green = plan.areas.find(a => a.id === GREEN);
     this._lay(new Flat().shape(green.ring, green.holes), surface.plazaTurf(), 'MacArthur Green', 96);
-    patch('parking', surface.lot(), 'car parks');
+    patch('parking', surface.lot(), 'car parks', 16);
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
@@ -366,7 +367,7 @@ export class Ground {
     terraceLawns(plan.buildings, avenues);
     const transit = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
     const seats = buildGreenBenches(plan.paths, avenues, shadows, paths);
-    this.chunks.addStatic('benches-green', seats.group, streetProps);
+    this.chunks.addStatic('benches-green', seats.group, avenueProps);
     this.colliders.push(...seats.colliders);
     const platform = monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows);
     this.colliders.push(...platform.colliders);
@@ -412,7 +413,7 @@ export class Ground {
     this._lay(kerbs, surface.kerb(), 'kerbs');
     const streets = this._lay(roadway, surface.asphalt(), 'streets');
     transit.concrete.renderOrder = streets.renderOrder + .5;
-    this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true });
+    this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true, cullRanges: true, rangeSize: 16 });
     this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');
     this._lay(ramp.paint, surface.yellow(), 'Scope garage divider');
     this._lay(avenues.yellow, surface.yellow(), 'Dividing lines');
@@ -439,7 +440,7 @@ export class Ground {
     for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
     this.colliders.push(...boulevard.colliders);
     const fittings = buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby);
-    this.chunks.addStatic('downtown-sidewalks', fittings, streetProps);
+    this.chunks.addStatic('downtown-sidewalks', fittings, avenueProps);
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds');
     this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6);
@@ -452,9 +453,12 @@ export class Ground {
     this.trafficSignals = junctionPhase(0);
     this.showSignals(this.trafficSignals);
     signals.group.position.y = STREET;
-    // Only the pedestrian heads are instanced. The moving lenses stay
-    // inside the fixed steel spans and keep their live phase updates.
-    this.chunks.addStatic('traffic-signals', signals.group, streetProps);
+    // A fixed lens is a ten-triangle disc. Keep the denser steel in larger
+    // runs and leave the phase-controlled lenses out of static culling.
+    this.chunks.addStatic('traffic-signals', signals.group, {
+      ...avenueProps, cullRanges: mesh => signals.fixed.includes(mesh),
+      rangeSize: mesh => mesh === signals.spans ? 128 : 10,
+    });
     this.colliders.push(...signals.colliders);
   }
 

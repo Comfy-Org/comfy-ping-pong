@@ -13,8 +13,13 @@ export const propLOD = { instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } 
 // while leaving offscreen casters out of the camera draw.
 export const streetProps = { ...propLOD, cullInstances: 'perPass' };
 
-// The two avenue rows have repeated corners across each crown's strips.
-const avenueTrees = { ...streetProps, instanceLOD: { ...propLOD.instanceLOD, distantAt: 320 } };
+// The aerial view can be directly above a row of small street details.
+// Use the height above each batch as well as the distance along the ground.
+// Hold each compact index until the camera comes 12 m back inside the cut.
+export const avenueProps = {
+  ...streetProps,
+  instanceLOD: { ...propLOD.instanceLOD, distantAt: 320, includeHeight: true, returnHysteresis: 12 },
+};
 
 // The plaza, lamps, railings and tree rows contribute to the initial reflection
 // captures, contact shadows and collision index. Keep their full geometry
@@ -97,11 +102,13 @@ export function streetChunks(street, shadows, benches, mass) {
     rails('granby', -175, -161, 286, 403),
     rails('quay', -191, 86, 1010, 1099),
     // The downtown pass records all trunk colliders in site order and
-    // prepares the two rows below. Cull the scattered crowns individually.
+    // prepares the two rows below. Cull the scattered crowns individually
+    // and trim the merged Monticello planters along the same walk.
     {
       id: 'trees-downtown',
       bounds: WALK,
       cullInstances: 'perPass',
+      cullRanges: true,
       load: () => import('./props/Trees.js'),
       build: ({ buildTrees }) => {
         street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);
@@ -111,14 +118,14 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
-      ...avenueTrees,
+      ...avenueProps,
       load: () => import('./props/BrambletonTrees.js'),
       build: ({ brambletonTrees }) => treeRow('Brambleton trees', street.trees.avenue, brambletonTrees),
     },
     {
       id: 'trees-saint-pauls',
       bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
-      ...avenueTrees,
+      ...avenueProps,
       load: () => import('./props/BoulevardTrees.js'),
       build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
     },

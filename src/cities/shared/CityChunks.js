@@ -1,7 +1,7 @@
 import { Box3, Frustum, Matrix4, Vector3 } from 'three';
 import { levelAt } from './DistanceLOD.js';
 import { staticInstances } from './StaticInstances.js';
-import { installedRanges, staticRange } from './StaticRange.js';
+import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
 
 /**
  * One manifest per street, in world coordinates. The parent owns the meshes.
@@ -15,7 +15,7 @@ import { installedRanges, staticRange } from './StaticRange.js';
  *   await chunks.preload(start);   // also useful before a camera cut
  *   chunks.update(camera.position); // each frame
  *
- * Distances are to the closest point of the XZ rectangle. Allow time to load
+ * Chunk distances use the closest point of the XZ rectangle. Allow time to load
  * before detail is needed. The proxy can extend beyond loadWithin. Defaults
  * are full detail, unlimited reach and 5 units of outward hysteresis. Loaded
  * groups stay resident for backtracking. Keep collision data independent of
@@ -27,10 +27,20 @@ import { installedRanges, staticRange } from './StaticRange.js';
  * in the camera draw. Use for opaque batches with order-independent shadows.
  * instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } enables that filter
  * and lossless index tiers per batch (see DistanceLOD.js for constraints).
+ * instanceLOD.returnHysteresis (default 0, at most midAt) holds compact
+ * tiers that many units inside each threshold on approach. The outward
+ * margin is still hysteresis. Neither margin affects the first selection.
  * Set instanceLOD.distantAt >= farAt for wider vertex reuse on long views.
  * A batch follows its nearest submitted instance to keep a single draw.
+ * instanceLOD.includeHeight: true measures to the full world-space box when
+ * the camera supplies Y. Loading and chunk visibility still use XZ.
  * cullRanges: true trims fixed Mesh and LineSegments batches in each tier.
- * Child transforms, vertex positions and authored visibility must be static.
+ * rangeSize sets the number of triangles or segments per box (default 512).
+ * A rangeSize(mesh) callback runs once per selected batch at installation.
+ * Return a positive integer or undefined for the default.
+ * For mixed groups, cullRanges: mesh => ... selects fixed batches once at
+ * installation. Selected meshes need static transforms, vertices and visibility.
+ * Keep moving children within the chunk bounds.
  */
 export class CityChunks {
   constructor(parent, manifest) {
@@ -39,7 +49,7 @@ export class CityChunks {
     for (const entry of manifest) this._register(entry);
   }
 
-  _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, cameraOnly = false,
+  _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, rangeSize, cameraOnly = false,
     loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, hysteresis = 5 }) {
     const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
     const height = minY != null || maxY != null;
@@ -49,18 +59,20 @@ export class CityChunks {
         (midAt !== Infinity && midAt > farAt)) {
       throw new Error(`Invalid city chunk: ${id}`);
     }
+    if (typeof rangeSize !== 'function') checkRangeSize(rangeSize);
     if (instanceLOD) {
       instanceLOD = { hysteresis, ...instanceLOD };
-      const { midAt, farAt, distantAt = farAt } = instanceLOD;
-      if (![midAt, farAt, distantAt, instanceLOD.hysteresis].every(n => Number.isFinite(n) && n >= 0) ||
-          midAt > farAt || farAt > distantAt) {
+      const { midAt, farAt, distantAt = farAt, returnHysteresis = 0 } = instanceLOD;
+      if (![midAt, farAt, distantAt, instanceLOD.hysteresis, returnHysteresis].every(n => Number.isFinite(n) && n >= 0) ||
+          returnHysteresis > midAt || midAt > farAt || farAt > distantAt) {
         throw new Error(`Invalid instance LOD: ${id}`);
       }
     }
     const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
     this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin, midAt, farAt, hysteresis,
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
-      ranges: cullRanges ? new Map() : null, inRange: false, visible: true, shown: proxy });
+      ranges: cullRanges ? new Map() : null, rangeSize, rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
+      inRange: false, visible: true, shown: proxy });
     if (proxy) this.parent.add(proxy);
     return this.chunks.get(id);
   }
@@ -72,18 +84,25 @@ export class CityChunks {
    * Use cullRanges for a single static batch or a group of them. Each
    * keeps its own draw window without splitting or reordering the meshes.
    */
-  addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly, cullRanges } = {}) {
+  addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly, cullRanges, rangeSize } = {}) {
     if (group.parent) throw new Error(`City chunk already attached: ${id}`);
     this.parent.updateWorldMatrix(true, false);
-    const range = cullRanges && staticRange(group, this.parent.matrixWorld);
+    // Leave callbacks to the normal installation path, including a lone mesh.
+    const range = cullRanges === true && typeof rangeSize !== 'function' &&
+      staticRange(group, this.parent.matrixWorld, rangeSize);
     const { min, max } = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
     const bounds = { minX: min.x, maxX: max.x, minY: min.y, maxY: max.y, minZ: min.z, maxZ: max.z };
-    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, cameraOnly, build: () => ({ group }) });
+    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeSize, cameraOnly, build: () => ({ group }) });
     if (range) {
       group.geometry = range.geometry;
       chunk.ranges.set(group, range.update);
     }
-    this._install(chunk);
+    try {
+      this._install(chunk);
+    } catch (error) {
+      this.chunks.delete(id);
+      throw error;
+    }
   }
 
   get(id) {
@@ -118,17 +137,21 @@ export class CityChunks {
     const result = c.build(module);
     const { group, mid, far } = result;
     if (!group) throw new Error(`Missing group for city chunk: ${c.id}`);
-    for (const object of [group, mid, far]) {
+    const tiers = [group, mid, far];
+    const sizes = c.ranges && typeof c.rangeSize === 'function'
+      ? batchSizes(tiers, c.rangeFilter, c.rangeSize) : c.rangeSize;
+    for (const object of tiers) {
       if (!object) continue;
       object.visible = false;
       this.parent.add(object);
       c.instances?.set(object, staticInstances(object, c.instanceLOD, c.perPass));
       // addStatic already measured single batches to derive their chunk bounds.
-      if (c.ranges && !c.ranges.has(object)) c.ranges.set(object, installedRanges(object));
+      if (c.ranges && !c.ranges.has(object)) c.ranges.set(object, installedRanges(object, c.rangeFilter, sizes));
     }
     c.result = result;
     // Builders can close over large, temporary geometry batches.
-    c.build = c.load = c.request = null;
+    c.build = c.load = c.request = c.rangeFilter = null;
+    if (typeof c.rangeSize === 'function') c.rangeSize = null;
     show(c); // use the latest camera state, even if the request took several frames
   }
 

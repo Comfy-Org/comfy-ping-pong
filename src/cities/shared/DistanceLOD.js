@@ -1,10 +1,17 @@
 import { BufferGeometry } from 'three';
 
-// Extend the previous tier only on the way out. A cut can skip tiers.
-export function levelAt(distance, previous, { midAt, farAt, distantAt = Infinity, hysteresis }) {
-  if (distance > distantAt + (previous < 3 ? hysteresis : 0)) return 3;
-  if (distance > farAt + (previous < 2 ? hysteresis : 0)) return 2;
-  if (distance > midAt + (previous === 0 ? hysteresis : 0)) return 1;
+// First sight uses the nominal distance. Apply each boundary independently
+// so a cut can cross several tiers without stepping through them.
+export function tierBoundary(at, tier, previous, lod) {
+  if (previous === undefined) return at;
+  return previous < tier ? at + lod.hysteresis : at - (lod.returnHysteresis ?? 0);
+}
+
+export function levelAt(distance, previous, lod) {
+  const { midAt, farAt, distantAt = Infinity } = lod;
+  if (distance > tierBoundary(distantAt, 3, previous, lod)) return 3;
+  if (distance > tierBoundary(farAt, 2, previous, lod)) return 2;
+  if (distance > tierBoundary(midAt, 1, previous, lod)) return 1;
   return 0;
 }
 

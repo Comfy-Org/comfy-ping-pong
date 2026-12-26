@@ -5,23 +5,45 @@ import { Box3, BufferGeometry, Object3D, Vector3 } from 'three';
 // Interior gaps cost some triangles, but no extra draws or index uploads.
 const PRIMITIVES = 512;
 
+export function checkRangeSize(size = PRIMITIVES) {
+  if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('Invalid city chunk rangeSize');
+  return size;
+}
+
+function eligible(mesh) {
+  const source = mesh.geometry;
+  return (mesh.isMesh || mesh.isLineSegments) && !mesh.children.length && !mesh.isInstancedMesh &&
+    !mesh.isSkinnedMesh && !mesh.isBatchedMesh && !source.isInstancedBufferGeometry &&
+    !Array.isArray(mesh.material) && !mesh.material.wireframe && !mesh.material.displacementMap &&
+    !source.morphAttributes.position && !!source.attributes.position;
+}
+
+// Resolve callbacks before attaching any tier. An invalid size must not
+// leave half a district installed or rewrite a sibling's geometry.
+export function batchSizes(roots, select, size) {
+  const sizes = new Map();
+  for (const root of roots) root?.traverse(mesh => {
+    if ((mesh !== root && !mesh.visible) || !eligible(mesh) || (select && !select(mesh))) return;
+    sizes.set(mesh, checkRangeSize(size(mesh)));
+  });
+  return sizes;
+}
+
 /**
  * One static mesh or line-segment batch. Before attachment supply the
  * future parent matrix. Attached meshes use the installed world transform.
  * Use fixed vertex positions. The draw window belongs to this object alone,
  * even if another object uses the original geometry or its vertex buffers.
  */
-export function staticRange(mesh, parentMatrix) {
+export function staticRange(mesh, parentMatrix, rangeSize) {
+  if (!eligible(mesh)) return;
   const source = mesh.geometry;
-  if (!(mesh.isMesh || mesh.isLineSegments) || mesh.children.length || mesh.isInstancedMesh ||
-      mesh.isSkinnedMesh || mesh.isBatchedMesh || source.isInstancedBufferGeometry ||
-      Array.isArray(mesh.material) || mesh.material.wireframe || mesh.material.displacementMap ||
-      source.morphAttributes.position || !source.attributes.position) return;
+  const size = checkRangeSize(rangeSize);
   const { index, attributes, drawRange } = source;
   const position = attributes.position;
   const start = drawRange.start;
   const end = Math.min(start + drawRange.count, index ? index.count : position.count);
-  const step = PRIMITIVES * (mesh.isLineSegments ? 2 : 3);
+  const step = size * (mesh.isLineSegments ? 2 : 3);
   if (end - start <= step) return;
 
   // Accumulate the chunk bounds here to avoid scanning the whole buffer twice.
@@ -97,12 +119,17 @@ export function staticRange(mesh, parentMatrix) {
 
 // Keep each attached tier intact, including nested transforms, draw order and
 // initially hidden meshes. Only the chunk manager controls the root visibility.
-export function installedRanges(root) {
+export function installedRanges(root, select, rangeSize) {
   root.updateWorldMatrix(true, true);
   const batches = [];
   root.traverse(mesh => {
     if (mesh !== root && !mesh.visible) return;
-    const range = staticRange(mesh);
+    let size = rangeSize;
+    if (rangeSize instanceof Map) {
+      size = rangeSize.get(mesh);
+      if (size === undefined) return;
+    } else if (select && (!(mesh.isMesh || mesh.isLineSegments) || !select(mesh))) return;
+    const range = staticRange(mesh, undefined, size);
     if (!range) return;
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });

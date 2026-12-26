@@ -5,6 +5,7 @@ import { setImmediate } from 'node:timers/promises';
 import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, Group,
   InstancedBufferGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
+import { levelAt } from '../src/cities/shared/DistanceLOD.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
 const at = x => ({ x, z: 0 });
@@ -258,6 +259,45 @@ test('instance LOD keeps exact seams and holds both tiers on outward motion', ()
   assert.equal(original.index, null);
 });
 
+test('return hysteresis holds compact tiers on approach without delaying cuts or first sight', () => {
+  const lod = { midAt: 10, farAt: 20, distantAt: 30, hysteresis: 2, returnHysteresis: 3 };
+  for (const [tier, edge] of [[1, 10], [2, 20], [3, 30]]) {
+    assert.equal(levelAt(edge, undefined, lod), tier - 1);
+    assert.equal(levelAt(edge + 1, undefined, lod), tier);
+    let previous = tier - 1;
+    for (const [offset, expected] of [[2, tier - 1], [3, tier], [-2, tier], [3, tier], [-3, tier - 1]]) {
+      previous = levelAt(edge + offset, previous, lod);
+      assert.equal(previous, expected);
+    }
+  }
+  assert.equal(levelAt(33, 0, lod), 3);
+  assert.equal(levelAt(8, 3, lod), 1);
+  assert.equal(levelAt(0, 3, lod), 0);
+  for (const returnHysteresis of [-1, 11, NaN, Infinity, null]) {
+    assert.throws(() => new CityChunks(new Group(), [{
+      id: 'invalid', bounds, instanceLOD: { ...lod, returnHysteresis },
+    }]), /Invalid instance LOD/);
+  }
+});
+
+test('return hysteresis keeps searching past the nominal near boundary for closer shadow casters', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const source = panel(), row = new InstancedMesh(source, undefined, 2);
+  row.setMatrixAt(0, new Matrix4().makeTranslation(0, 9, 0));
+  row.setMatrixAt(1, new Matrix4().makeTranslation(0, 7, 0));
+  chunks.addStatic('row', row, {
+    instanceLOD: { midAt: 10, farAt: 20, includeHeight: true, returnHysteresis: 3 },
+  });
+  const view = new Box3(new Vector3(-1, 9, -1), new Vector3(2, 10, 1));
+  const camera = { x: 0, y: 0, z: 0 };
+  chunks.update(at(-40));
+  chunks.update(camera, view);
+  assert.deepEqual([...row.geometry.index.array], [0, 1, 2, 6, 7, 8]);
+  chunks.update(camera, view, view.clone().translate(new Vector3(0, -2, 0)));
+  assert.equal(row.count, 2);
+  assert.equal(row.geometry, source);
+});
+
 test('manifest LOD uses the closest submitted instance, including shadow-only casters', async () => {
   const mesh = new InstancedMesh(panel(), undefined, 2);
   const original = mesh.geometry;
@@ -363,6 +403,99 @@ test('static ranges trim only whole triangle runs and include distant shadow cas
   assert.equal(mesh.geometry.attributes.position, source.attributes.position);
 });
 
+test('fine ranges skip gaps in sparse ground without changing a shared default batch', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
+  ], 3));
+  const fine = new Mesh(source), ordinary = new Mesh(source);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('fine', fine, { cameraOnly: true, cullRanges: true, rangeSize: 1 });
+  chunks.addStatic('ordinary', ordinary, { cullRanges: true });
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(10), slice(10), slice(20));
+  assert.equal(fine.visible, false);
+  assert.equal(ordinary.visible, true);
+  assert.equal(ordinary.geometry, source);
+  chunks.update(at(20), slice(20));
+  assert.equal(fine.visible, true);
+  assert.deepEqual(fine.geometry.drawRange, { start: 3, count: 3 });
+  chunks.update(at(0));
+  assert.deepEqual(fine.geometry.drawRange, source.drawRange);
+});
+
+test('lazy range sizes count complete indexed segments in filtered batches', async () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 20, 0, 0, 21, 0, 0,
+  ], 3)).setIndex([0, 1, 0, 1, 0, 1, 2, 3]);
+  source.setDrawRange(2, 6);
+  const lines = new LineSegments(source), other = new LineSegments(source);
+  const chunks = new CityChunks(new Group(), [{
+    id: 'lanes', bounds: { ...bounds, maxX: 21 }, rangeSize: 2, cullRanges: mesh => mesh === lines,
+    load: async () => ({}), build: () => ({ group: new Group().add(lines, other) }),
+  }]);
+  await chunks.preload();
+  chunks.update(at(20), new Box3(new Vector3(20, -1, -1), new Vector3(21, 1, 1)));
+  assert.deepEqual(lines.geometry.drawRange, { start: 6, count: 2 });
+  assert.deepEqual(other.geometry.drawRange, { start: 2, count: 6 });
+});
+
+test('mixed groups size fixed batches once and leave animated and instanced siblings alone', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
+  ], 3)).setIndex([0, 1, 2, 3, 4, 5, 3, 4, 5]);
+  const small = new Mesh(source), large = new Mesh(source), moving = new Mesh(source);
+  const ordinary = new Mesh(source), instances = new InstancedMesh(source, undefined, 1);
+  const sized = [], chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', new Group().add(small, large, moving, ordinary, instances), {
+    cullRanges: mesh => mesh !== moving,
+    rangeSize(mesh) {
+      sized.push(mesh);
+      if (mesh === small) return 1;
+      if (mesh === large) return 2;
+    },
+  });
+  const view = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  chunks.update(at(0), view);
+  assert.deepEqual(small.geometry.drawRange, { start: 0, count: 3 });
+  assert.deepEqual(large.geometry.drawRange, { start: 0, count: 6 });
+  chunks.update(at(10), view.translate(new Vector3(10, 0, 0)));
+  assert.equal(small.visible, false);
+  assert.equal(large.visible, true);
+  chunks.update(at(0));
+  assert.deepEqual(sized, [small, large, ordinary]);
+  for (const mesh of [moving, ordinary, instances]) assert.equal(mesh.geometry, source);
+  assert.equal(source.drawRange.count, Infinity);
+});
+
+test('a bad per-mesh size leaves all tiers detached and allows a corrected retry', async () => {
+  const parent = new Group(), source = new BoxGeometry();
+  const near = new Mesh(source), far = new Mesh(source);
+  let size = 0;
+  const chunks = new CityChunks(parent, [{
+    id: 'bad', bounds, cullRanges: true, rangeSize: mesh => mesh === near ? 1 : size,
+    load: async () => ({}), build: () => ({ group: near, far }),
+  }]);
+  await assert.rejects(chunks.preload(), /rangeSize/);
+  assert.equal(near.geometry, source);
+  const leaf = new Mesh(source);
+  assert.throws(() => chunks.addStatic('leaf', leaf, { cullRanges: true, rangeSize: () => -1 }), /rangeSize/);
+  assert.equal(parent.children.length, 0);
+  size = 2;
+  await chunks.preload();
+  chunks.addStatic('leaf', leaf, { cullRanges: true, rangeSize: () => 3 });
+  assert.deepEqual(parent.children, [near, far, leaf]);
+});
+
+test('invalid range sizes are rejected before scanning or attaching geometry', () => {
+  const parent = new Group(), chunks = new CityChunks(parent, []);
+  for (const rangeSize of [0, -1, 0.5, NaN, Infinity, null, '1']) {
+    const options = { cullRanges: true, rangeSize };
+    assert.throws(() => chunks.addStatic('bad', new Mesh(new BoxGeometry()), options), /rangeSize/);
+    assert.throws(() => new CityChunks(parent, [{ id: 'bad', bounds, ...options }]), /rangeSize/);
+  }
+  assert.equal(parent.children.length, 0);
+});
+
 test('indexed lines respect the original slice, camera-only mode and shared geometry', () => {
   const chunks = new CityChunks(new Group(), []);
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
@@ -435,6 +568,47 @@ test('nested static ranges cull independently, preserving order, shared buffers 
   assert.equal(hidden.geometry, source);
   assert.equal(source.drawRange.count, Infinity);
   assert.deepEqual(right.geometry.drawRange, source.drawRange);
+});
+
+test('range filters leave moving siblings alone alongside fixed ranges and instances', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const source = wallRuns(), fixed = new Mesh(source), moving = new Mesh(source);
+  const seats = new InstancedMesh(new BoxGeometry(), undefined, 2);
+  seats.setMatrixAt(1, new Matrix4().makeTranslation(10, 0, 0));
+  const row = new Group().add(fixed, moving, seats);
+  chunks.addStatic('mixed', row, { cullInstances: true, cullRanges: mesh => mesh === fixed });
+  const view = new Box3(new Vector3(9, -1, -1), new Vector3(11, 1, 1));
+  chunks.update(at(10), view);
+  assert.equal(fixed.geometry.drawRange.count, 3);
+  assert.equal(seats.count, 1);
+  moving.position.x = 5;
+  chunks.update(at(5), view.translate(new Vector3(-5, 0, 0)));
+  assert.equal(fixed.visible, false);
+  assert.equal(seats.count, 0);
+  assert.equal(moving.visible, true);
+  assert.equal(moving.geometry, source);
+  assert.equal(moving.geometry.drawRange.count, Infinity);
+  chunks.update(at(0));
+  assert.equal(fixed.visible, true);
+  assert.equal(seats.count, 2);
+  assert.deepEqual(row.children, [fixed, moving, seats]);
+});
+
+test('a range filter can exclude a single mesh in static and lazy tiers', async () => {
+  const source = wallRuns(), leaf = new Mesh(source), near = new Mesh(source), far = new Mesh(source);
+  const select = mesh => mesh === far;
+  const chunks = new CityChunks(new Group(), [{
+    id: 'lazy', bounds, farAt: 20, cullRanges: select,
+    load: async () => ({}), build: () => ({ group: near, far }),
+  }]);
+  chunks.addStatic('leaf', leaf, { cullRanges: select });
+  await chunks.preload();
+  assert.equal(leaf.geometry, source);
+  assert.equal(near.geometry, source);
+  const view = new Box3(new Vector3(10, -1, -1), new Vector3(11, 1, 1));
+  chunks.update(at(50), view);
+  assert.equal(far.geometry.drawRange.count, 3);
+  assert.equal(source.drawRange.count, Infinity);
 });
 
 test('lazy chunks apply static ranges to the selected tier on camera cuts', async () => {
@@ -728,4 +902,49 @@ test('distant LOD validates its optional threshold and follows shadow-only insta
   chunks.update(at(0), slice(100), slice(0));
   assert.equal(mesh.geometry, original);
   assert.equal(mesh.count, 2);
+});
+
+test('height-aware instance LOD measures from transformed bounds and holds the outward threshold', () => {
+  const parent = new Group(), chunks = new CityChunks(parent, []);
+  parent.position.y = 30;
+  const source = panel();
+  const spatial = new InstancedMesh(source, undefined, 1);
+  const ground = new InstancedMesh(source, undefined, 1);
+  const lod = { midAt: 10, farAt: 20, hysteresis: 2 };
+  for (const mesh of [spatial, ground]) mesh.scale.y = 4;
+  chunks.addStatic('spatial', spatial, { instanceLOD: { ...lod, includeHeight: true } });
+  chunks.addStatic('ground', ground, { instanceLOD: lod });
+  // The panel spans y=30..34. The default still uses XZ, even above the roof.
+  for (const [y, count] of [[32, 0], [46, 0], [47, 6], [45, 6], [44, 0], [2, 6]]) {
+    chunks.update({ x: 0, y, z: 0 });
+    assert.equal(spatial.geometry.index?.count ?? 0, count);
+    assert.equal(ground.geometry, source);
+  }
+  assert.deepEqual([...spatial.geometry.index.array], [0, 1, 2, 1, 7, 8]);
+  chunks.update(at(0)); // a ground-only caller supplies no Y
+  assert.equal(spatial.geometry, source);
+  chunks.update({ x: -9, y: 43, z: 0 }); // neither axis alone exceeds 12
+  assert.deepEqual([...spatial.geometry.index.array], [0, 1, 2, 6, 7, 8]);
+});
+
+test('height-aware tiers keep XZ loading distances and include elevated shadow casters', async () => {
+  const row = new InstancedMesh(panel(), undefined, 2);
+  row.setMatrixAt(1, new Matrix4().makeTranslation(0, 100, 0));
+  const original = row.geometry;
+  const chunks = new CityChunks(new Group(), [{
+    id: 'row', bounds, loadWithin: 2, visibleWithin: 2,
+    instanceLOD: { midAt: 10, farAt: 20, includeHeight: true },
+    load: async () => ({}), build: () => ({ group: row }),
+  }]);
+  const camera = { x: 0, y: 100, z: 0 };
+  const street = new Box3(new Vector3(-1, -1, -1), new Vector3(2, 2, 1));
+  await chunks.preload(camera);
+  assert.equal(chunks.get('row').group, row);
+  chunks.update(camera, street);
+  assert.equal(row.visible, true);
+  assert.equal(row.count, 1);
+  assert.notEqual(row.geometry, original);
+  chunks.update(camera, street, street.clone().translate(new Vector3(0, 100, 0)));
+  assert.equal(row.count, 2);
+  assert.equal(row.geometry, original);
 });
