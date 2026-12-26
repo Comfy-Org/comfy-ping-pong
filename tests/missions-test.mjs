@@ -1,0 +1,410 @@
+// What there is to find on a city's street (src/cities/shared/missions/), in the real game.
+//
+//   node tests/missions-test.mjs [--url=…] [--only=norfolk,stream,sf,phone,adapter] [--shots]
+//
+//   norfolk   ?city=norfolk: nothing until the welcome's had its say, then the count in the corner and the
+//             first find; every point of Norfolk's pack on ground that can be walked to from the plaza, every
+//             zone and piece of the city it names there; places found by walking up to them, a mission's
+//             steps, F at a spot (with the real key), the list (J), what's kept for the next visit; nothing
+//             over a picture that's being taken; put away at once if the page goes on air; a clean console
+//   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
+//   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
+//   phone     a phone held upright: the count is clear of the map and the options button, and a tap opens the list
+//   adapter   (against the dev server only) the start on San Francisco's pack, handed to the same code on
+//             San Francisco's own street: the one line its manifest would need, done by hand
+//
+// tests/missions.test.mjs is the part that needs no browser: the rules, the triggers, the privacy checks.
+import { launch, tally, arg, has, sleep, context as contextFor, URL, OUT } from './env.mjs';
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+
+const only = arg('only', 'norfolk,stream,sf,phone,adapter').split(',');
+const SHOTS = has('shots');
+if (SHOTS) mkdirSync(OUT, { recursive: true });
+const { check, done } = tally();
+const SIZE = { width: 1280, height: 800 };
+/** This module's own files, as the dev server names them and as a build does (its code, its HUD and styles, and a city's pack). */
+const OURS = /cities\/shared\/missions\/|\/assets\/(?:Hud|Missions|missions|norfolk|sf)-/;
+
+const browser = await launch();
+
+async function open(query, kind = null) {
+  const context = kind ? await contextFor(browser, kind) : await browser.newContext({ viewport: SIZE, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  const said = { errors: [], warnings: [], requests: [] };
+  page.on('console', (m) => (m.type() === 'error' ? said.errors.push(m.text()) : m.type() === 'warning' && said.warnings.push(m.text())));
+  page.on('pageerror', (e) => said.errors.push(`${e.message}`));
+  page.on('requestfailed', (r) => said.errors.push(`failed: ${r.url()} ${r.failure()?.errorText ?? ''}`));
+  page.on('request', (r) => said.requests.push(new globalThis.URL(r.url()).pathname));
+  await page.goto(`${URL}${query}`);
+  return { context, page, said };
+}
+
+const inTheStreet = (page, timeout = 240000) =>
+  page.waitForFunction(() => window.game && !game.curtain && document.querySelector('.lobby').hidden && game.explore.active && !game.explore.cinematic && game.explore.world === 'lobby', null, { timeout });
+
+/** From the start screen into the street: a click, or a finger. */
+async function start(page, { tap = false, place = null } = {}) {
+  await page.waitForSelector('.lobby .card.menu');
+  const press = (sel) => (tap ? page.tap(sel) : page.click(sel));
+  if (place) await press(`.start[data-id=${place}]`);
+  await press('[data-a=ai]');
+  return inTheStreet(page).then(() => true, () => false);
+}
+
+/** Puts the walker somewhere, standing, and gives the game a moment to notice. */
+const put = (page, x, z, wait = 500) =>
+  page.evaluate(async ([x, z, wait]) => {
+    const w = game.players[game.localSide].walk;
+    Object.assign(w.pos, { x, z });
+    Object.assign(w, { speed: 0, _body: undefined });
+    game.explore._vel?.set(0, 0, 0);
+    await new Promise((r) => setTimeout(r, wait));
+  }, [x, z, wait]);
+
+/** What's on the screen of it, and what it knows. */
+const look = (page) =>
+  page.evaluate(() => {
+    const box = (sel) => {
+      const e = document.querySelector(sel);
+      if (!e) return null;
+      const r = e.getBoundingClientRect();
+      const s = getComputedStyle(e);
+      return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), shown: s.display !== 'none' && s.visibility !== 'hidden' && r.width > 0 };
+    };
+    const m = window.game?.missions;
+    return {
+      attached: !!m,
+      state: m?.state ?? null,
+      layer: box('.missions-hud'),
+      chip: box('.mh-chip'),
+      toast: box('.mh-toast.show'),
+      list: box('.mh-list'),
+      map: box('.city-hud .so-map'),
+      more: box('.tc-more'),
+      prompt: document.querySelector('.hud .prompt.show')?.textContent ?? '',
+      hint: [...document.querySelectorAll('.explore-help span')].some((s) => /finds/.test(s.textContent)),
+      kept: (() => {
+        try {
+          return JSON.parse(localStorage.getItem(`missions:${window.game?.city.id}`) || 'null');
+        } catch {
+          return null;
+        }
+      })(),
+      mine: (window.game?.explore.spots ?? []).filter((s) => String(s.id).startsWith('find:')).map((s) => s.label),
+      styled: [...document.styleSheets].some((sheet) => {
+        try {
+          return [...sheet.cssRules].some((r) => r.cssText.includes('.missions-hud'));
+        } catch {
+          return false;
+        }
+      }),
+    };
+  });
+
+const apart = (a, b) => !a || !b || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+const found = (s, id) => !!s.kept?.found && id in s.kept.found;
+
+// ------------------------------------------------------------------ Norfolk
+
+if (only.includes('norfolk')) {
+  const { context, page, said } = await open('?city=norfolk');
+  const got = await start(page);
+  const t0 = Date.now();
+  check('[norfolk] you’re let in on Scope Plaza', got);
+  if (got) {
+    // Nothing at first: the game's own welcome has the screen.
+    await sleep(1500);
+    const early = await look(page);
+    check('[norfolk] for the first seconds there’s nothing of it on the screen', !early.layer?.shown && !early.state?.live && early.mine.length === 0, JSON.stringify(early.state?.tally ?? null));
+    const up = await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 30000 }).then(() => true, () => false);
+    const waited = Date.now() - t0;
+    check('[norfolk] then the count comes up in the corner, no sooner than the welcome is over', up && waited >= 5500, `${waited} ms after you’re let in`);
+    await page.evaluate(() => {
+      window.__said = [];
+      game.on('missionFound', (e) => __said.push(`found ${e.id}`));
+      game.on('missionStep', (e) => __said.push(`step ${e.id} ${e.done}/${e.total}`));
+    });
+    const first = await page.waitForFunction(() => game.missions.state.hud.toast?.title === 'The Plaza', null, { timeout: 8000 }).then(() => true, () => false);
+    const s = await look(page);
+    check('[norfolk] and the first find is where you stand: “Discovered · The Plaza”', first && s.state.tally.found === 1 && s.state.hud.toast?.kicker === 'Discovered' && found(s, 'the-plaza'), JSON.stringify(s.state.hud));
+    check('[norfolk] it’s Norfolk’s pack: places, Easter eggs and missions', s.state.city === 'norfolk' && s.state.tally.total >= 20 && ['discovery', 'egg', 'mission'].every((k) => s.state.tally.kinds[k]?.[1] > 0), JSON.stringify(s.state.tally));
+    check('[norfolk] the count is small, in the top right corner, clear of the map', !!s.chip?.shown && s.chip.h <= 32 && s.chip.w <= 110 && s.chip.x > SIZE.width * 0.8 && s.chip.y < 90 && apart(s.chip, s.map), JSON.stringify(s.chip));
+    check('[norfolk] the toast is under it: off to the side, nowhere near the middle of the picture', !!s.toast?.shown && s.toast.x > SIZE.width * 0.7 && s.toast.y + s.toast.h < SIZE.height * 0.4 && s.toast.w <= 300 && apart(s.toast, s.map), JSON.stringify(s.toast));
+    check('[norfolk] its key is among the game’s own hints', s.hint);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-toast.png') });
+
+    // The pack, against the ground: can everything in it be got to?
+    const ground = await page.evaluate(() => {
+      const g = window.game, ex = g.explore, street = ex.lobby;
+      const X0 = -600, Z0 = -440, W = 1040, H = 1550;
+      const floor = new Uint8Array(W * H), wall = new Uint8Array(W * H), reach = new Uint8Array(W * H);
+      const span = (lo, hi, o, n) => [Math.max(0, Math.ceil(lo - o)), Math.min(n - 1, Math.floor(hi - o))];
+      for (const r of ex.rects) {
+        const [x0, x1] = span(r.minX, r.maxX, X0, W), [z0, z1] = span(r.minZ, r.maxZ, Z0, H);
+        for (let z = z0; z <= z1; z++) floor.fill(1, z * W + x0, z * W + x1 + 1);
+      }
+      for (const c of ex.colliders) {
+        const [x0, x1] = span(c.minX - 0.3, c.maxX + 0.3, X0, W), [z0, z1] = span(c.minZ - 0.3, c.maxZ + 0.3, Z0, H);
+        for (let z = z0; z <= z1; z++) if (x1 >= x0) wall.fill(1, z * W + x0, z * W + x1 + 1);
+      }
+      // Out from where the game begins, a metre at a time.
+      const at = g.place.at;
+      const q = new Int32Array(W * H);
+      let head = 0, tail = 0;
+      const begin = Math.round(at.z - Z0) * W + Math.round(at.x - X0);
+      reach[begin] = 1;
+      q[tail++] = begin;
+      while (head < tail) {
+        const i = q[head++];
+        const x = i % W;
+        for (const j of [x + 1 < W ? i + 1 : -1, x > 0 ? i - 1 : -1, i + W, i - W]) {
+          if (j < 0 || j >= W * H || reach[j] || !floor[j] || wall[j]) continue;
+          reach[j] = 1;
+          q[tail++] = j;
+        }
+      }
+      const off = (px, pz, most) => {
+        let best = Infinity;
+        const m = Math.ceil(most) + 1;
+        for (let dz = -m; dz <= m; dz++)
+          for (let dx = -m; dx <= m; dx++) {
+            const x = Math.round(px - X0) + dx, z = Math.round(pz - Z0) + dz;
+            if (x < 0 || z < 0 || x >= W || z >= H || !reach[z * W + x]) continue;
+            best = Math.min(best, Math.hypot(x + X0 - px, z + Z0 - pz));
+          }
+        return best;
+      };
+      const zones = new Set();
+      for (let i = 0; i < W * H; i += 3) if (reach[i]) zones.add(street.zoneAt((i % W) + X0, Math.floor(i / W) + Z0)?.id);
+      const leaves = (t) => (t.of ? t.of.flatMap(leaves) : [t]);
+      const bad = [];
+      let points = 0;
+      for (const e of g.missions.pack.entries) {
+        if (e.chunk && !street.chunks.get(e.chunk)) bad.push(`${e.id}: no piece of the city called "${e.chunk}" is built`);
+        for (const t of leaves(e.trigger)) {
+          if (t.type === 'zone' && !zones.has(t.id)) bad.push(`${e.id}: no zone "${t.id}" can be walked into`);
+          if (!t.at) continue;
+          points++;
+          // (The walker's own middle has to come within r: less a little for a spot, where F is only offered inside it.)
+          const need = t.type === 'interact' ? t.r - 0.3 : t.r - 0.5;
+          const d = off(t.at[0], t.at[1], need);
+          if (!(d <= need)) bad.push(`${e.id}: (${t.at}) is ${Number.isFinite(d) ? d.toFixed(1) : 'more than ' + need.toFixed(1)} m from ground that can be walked to, and its r is ${t.r}`);
+        }
+      }
+      return { cells: tail, points, bad, start: [at.x, at.z] };
+    });
+    check('[norfolk] every point of the pack is on ground that can be walked to from where you begin; every zone and piece of the city it names is there', ground.bad.length === 0 && ground.points >= 20 && ground.cells > 100000, ground.bad.join(' | ') || `${ground.points} points, on ${ground.cells} m² of ground walked out from (${ground.start})`);
+
+    // Walking up to things. (The walker's put there, as tests/norfolk-test.mjs puts it at the hall's wall.)
+    await put(page, -14.8, 27);
+    const dome = await look(page);
+    check('[norfolk] walking up to the dome finds it and nothing else, and is the first of the plaza’s three', found(dome, 'great-dome') && dome.state.tally.found === 2 && dome.state.current?.id === 'plaza-rounds' && dome.state.current.done === 1 && dome.state.hud.track === 'Plaza Rounds 1/3', JSON.stringify([dome.state.tally.found, dome.state.current, dome.state.hud.track]));
+    // The plaza's second mission waits for its first: the list says so, and standing on its first step does nothing.
+    await page.keyboard.press('j');
+    await sleep(250);
+    const waits = await page.evaluate(() => {
+      const row = document.querySelector('.mh-row.waits[data-id=full-circle]');
+      return { sub: row?.querySelector('.mh-sub')?.textContent ?? null, steps: row?.querySelectorAll('.mh-steps li').length ?? -1, parts: game.missions.state.current };
+    });
+    await page.keyboard.press('j');
+    check('[norfolk] the plaza’s second mission waits its turn, and the list says what for', waits.sub === 'After Plaza Rounds' && waits.steps === 0 && waits.parts.id === 'plaza-rounds', JSON.stringify(waits));
+    // The pool's south rim: the pool's found from here, and F is offered.
+    await put(page, -15, 76.5, 700);
+    const rim = await look(page);
+    check('[norfolk] at the pool’s rim the pool is found, and the game’s own prompt offers F', found(rim, 'reflecting-pool') && /F\s*Make a wish/.test(rim.prompt) && rim.mine.includes('Make a wish'), `prompt: “${rim.prompt}”; spots: ${rim.mine.join(', ')}`);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-prompt.png') });
+    await page.keyboard.press('f');
+    await sleep(400);
+    const wished = await look(page);
+    check('[norfolk] F (the real key) finds the Easter egg, and its spot is gone', found(wished, 'wishing-pool') && !wished.mine.includes('Make a wish') && !/Make a wish/.test(wished.prompt), `prompt: “${wished.prompt}”; spots: ${wished.mine.join(', ') || 'none'}`);
+    await put(page, 46, 62);
+    const hall = await look(page);
+    const heard = await page.evaluate(() => window.__said);
+    check('[norfolk] the colonnade is the third: the mission’s done, and the game’s bus has said every step', found(hall, 'colonnade') && found(hall, 'plaza-rounds') && heard.join() === 'found the-plaza,found great-dome,step plaza-rounds 1/3,found reflecting-pool,step plaza-rounds 2/3,found wishing-pool,found colonnade,found plaza-rounds', heard.join(', '));
+    check('[norfolk] what’s kept is ids and times, and nothing else', !!hall.kept && hall.kept.v === 1 && Object.keys(hall.kept).sort().join() === 'found,parts,v' && Object.values(hall.kept.found).every((v) => Number.isInteger(v)) && Object.keys(hall.kept.found).length === hall.state.tally.found && hall.state.tally.found === 6, JSON.stringify(hall.kept));
+
+    // The toasts take turns, and are gone again.
+    const quiet = await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0 && !document.querySelector('.mh-toast.show'), null, { timeout: 40000 }).then(() => true, () => false);
+    check('[norfolk] the toasts take their turns and go: the corner is the count again', quiet);
+
+    // The list.
+    await page.keyboard.press('j');
+    await sleep(250);
+    const list = await page.evaluate(() => {
+      const l = document.querySelector('.mh-list');
+      const r = l.getBoundingClientRect();
+      return { open: !l.hidden, text: l.innerText, rows: l.querySelectorAll('.mh-row').length, foundRows: l.querySelectorAll('.mh-row.found').length, parts: [...l.querySelectorAll('h3')].map((h) => h.textContent), fits: r.bottom <= innerHeight && r.right <= innerWidth && r.width <= 300, state: game.missions.state.hud };
+    });
+    check('[norfolk] J opens the list: missions, places and Easter eggs, each with its count', list.open && list.state.open && list.parts.length === 3 && /Missions/i.test(list.parts[0]) && /Places/i.test(list.parts[1]) && /Easter eggs/i.test(list.parts[2]) && list.fits && list.foundRows === hall.state.tally.found, `${list.parts.join(' · ')}; ${list.rows} rows, ${list.foundRows} found`);
+    check('[norfolk] what’s found is named in it; what isn’t has only its hint, and an egg nothing at all', /The Great Dome/.test(list.text) && /Wishing Pool/.test(list.text) && /A lawn, some blocks south/.test(list.text) && !/The Green/.test(list.text) && !/Curtain Call/.test(list.text) && !/Battleship Pier/.test(list.text) && /more to find/.test(list.text), list.text.replace(/\s+/g, ' ').slice(0, 220));
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-list.png') });
+    await page.keyboard.press('j');
+    await sleep(200);
+    check('[norfolk] and J again shuts it', await page.evaluate(() => document.querySelector('.mh-list').hidden && !game.missions.state.hud.open));
+
+    // H: the game's hints go, and the count with them.
+    await page.keyboard.press('h');
+    await sleep(200);
+    const hidden = await look(page);
+    await page.keyboard.press('h');
+    await sleep(200);
+    const back = await look(page);
+    check('[norfolk] H puts the count away with the game’s other hints, and H again brings it back', !hidden.chip.shown && back.chip.shown);
+
+    // A picture being taken: nothing over it, and nothing found by the walker being stood somewhere for it.
+    const before = hall.state.tally.found;
+    const photo = await page.evaluate(async () => {
+      const street = game.explore.lobby;
+      const out = [];
+      for (const id of Object.keys(game.city.shots)) {
+        await street.photo(id);
+        await new Promise((r) => setTimeout(r, 400));
+        const layer = document.querySelector('.missions-hud');
+        out.push({ id, display: getComputedStyle(layer).display, live: game.missions.state.live, found: game.missions.state.tally.found, spots: game.explore.spots.filter((s) => String(s.id).startsWith('find:')).length });
+      }
+      await street.photo(null);
+      await new Promise((r) => setTimeout(r, 400));
+      return out;
+    });
+    check('[norfolk] while each fixed view is pictured there’s nothing of it over the picture, and nothing is found', photo.length === 3 && photo.every((p) => p.display === 'none' && !p.live && p.found === before && p.spots === 0), JSON.stringify(photo));
+    const after = await look(page);
+    check('[norfolk] and it’s back when the camera’s your own again', after.layer.shown && after.state.live);
+
+    // The page goes on air (it can't, having begun as a game; but if it did): put away at once, by each of the ways the game says so.
+    for (const [how, on, off] of [
+      ['the page’s class', () => document.body.classList.add('stream'), () => document.body.classList.remove('stream')],
+      ['the game’s stream', () => (game.stream = {}), () => (game.stream = null)],
+      ['the start screen', () => (lobby.streaming = true), () => (lobby.streaming = false)],
+    ]) {
+      const n = (await look(page)).state.tally.found;
+      await page.evaluate(on);
+      // Somewhere there's something to find, and a spot to press.
+      await put(page, 41, 144.5, 600);
+      const air = await look(page);
+      await page.evaluate(off);
+      check(`[norfolk] on air by ${how}: nothing on the screen, nothing found, no spot of its own anywhere`, !air.layer.shown && !air.state.live && air.state.onAir && air.state.tally.found === n && air.mine.length === 0 && !/Take a bow/.test(air.prompt), JSON.stringify([air.layer.shown, air.state.live, air.state.tally.found, air.mine]));
+      await put(page, 30, 78, 300);
+    }
+    await put(page, 41, 144.5, 700);
+    const pavilion = await look(page);
+    check('[norfolk] and off air again it carries on: the pavilion’s found, and F is offered under its roof', found(pavilion, 'open-pavilion') && /Take a bow/.test(pavilion.prompt), `prompt: “${pavilion.prompt}”`);
+
+    // What a find does besides its toast: the walker's pleased with itself, and then it isn't.
+    await page.keyboard.press('f');
+    await sleep(500);
+    const bow = await page.evaluate(() => ({ kept: 'curtain-call' in JSON.parse(localStorage.getItem('missions:norfolk')).found, emoting: !!game.missions.emoting, clip: !!game.players[game.localSide]._emote, paper: game.confetti?.points?.visible ?? game.confetti?.live ?? null }));
+    check('[norfolk] F under the pavilion roof: the Easter egg, and the walker throws its arms up', bow.kept && bow.emoting && bow.clip, JSON.stringify(bow));
+    const over = await page.waitForFunction(() => !game.missions.emoting && !game.players[game.localSide]._emote, null, { timeout: 12000 }).then(() => true, () => false);
+    check('[norfolk] and is itself again a few seconds on', over);
+
+    // The second mission, now that the first is done: once round the dome, a side at a time.
+    await page.evaluate(() => (window.__said.length = 0));
+    for (const [x, z] of [[-14.8, -101.1], [49.2, -37.1], [-14.8, 26.9], [-78.8, -37.1]]) await put(page, x, z, 350);
+    const round = await page.evaluate(() => window.__said);
+    check('[norfolk] once round the dome is the second mission, said a side at a time', round.join() === 'step full-circle 1/4,step full-circle 2/4,step full-circle 3/4,found full-circle', round.join(', '));
+    await put(page, 30, 78, 300);
+
+    // Another visit.
+    const total = (await look(page)).state.tally.found;
+    await page.goto(`${URL}?city=norfolk`);
+    const again = await start(page);
+    const kept = again && (await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 30000 }).then(() => true, () => false));
+    await sleep(1500);
+    const visit = kept ? await look(page) : null;
+    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 9 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
+  }
+  check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | ') || `${said.warnings.length} warnings`);
+  await context.close();
+}
+
+// ------------------------------------------------------------------ the stream
+
+if (only.includes('stream')) {
+  const { context, page, said } = await open('?city=norfolk&stream=1&pace=brisk&seed=7&music=0');
+  const going = await page.waitForFunction(() => window.stream && window.game && !game.curtain && stream.stats.stops >= 1, null, { timeout: 240000 }).then(() => true, () => false);
+  // (Long enough for it to have come up, if it were ever going to.)
+  await sleep(8000);
+  const s = await look(page);
+  const mine = said.requests.filter((r) => OURS.test(r));
+  check('[stream] Norfolk’s walk is going', going);
+  check('[stream] none of it is in the page: no layer, no count, no toast, no list, no key among the hints', !s.attached && !s.layer && !s.chip && !s.toast && !s.list && !s.hint && s.mine.length === 0, JSON.stringify({ attached: s.attached, layer: s.layer, hint: s.hint }));
+  check('[stream] none of it was fetched: not its code, not its pack, not its styles', mine.length === 0 && !s.styled, mine.join(', ') || `${said.requests.length} requests, none of them its own`);
+  check('[stream] and nothing of it is kept in the browser the stream runs in', s.kept === null);
+  if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-stream.png') });
+  check('[stream] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
+  await context.close();
+}
+
+// ------------------------------------------------------------------ San Francisco, which has no pack
+
+if (only.includes('sf') || only.includes('adapter')) {
+  const { context, page, said } = await open('');
+  const got = await start(page, { place: 'street' });
+  if (only.includes('sf')) {
+    check('[sf] Spear St: you’re let in on the street', got);
+    await sleep(8000);
+    const s = await look(page);
+    const mine = said.requests.filter((r) => OURS.test(r));
+    check('[sf] San Francisco has no pack, and is as it was: nothing of this in the page, and nothing of it fetched', got && !s.attached && !s.layer && !s.hint && !s.styled && mine.length === 0 && s.kept === null, mine.join(', ') || JSON.stringify({ attached: s.attached, layer: s.layer, hint: s.hint }));
+  }
+  if (only.includes('adapter') && got) {
+    // The dev server serves the module's own files; a build has only its chunks, and this part is left out.
+    const dev = await page.evaluate(() => fetch('/src/cities/shared/missions/packs/sf.js').then((r) => r.ok && /javascript/.test(r.headers.get('content-type') ?? ''), () => false));
+    if (!dev) console.log('SKIP [adapter] needs the dev server (a build doesn’t serve the pack that isn’t switched on)');
+    else {
+      const made = await page.evaluate(async () => {
+        const { attach } = await import('/src/cities/shared/missions/index.js');
+        // What `missions: () => import('../shared/missions/packs/sf.js')` in cities/sf/index.js would have boot.js do.
+        const m = await attach(game, { pack: () => import('/src/cities/shared/missions/packs/sf.js'), grace: 0.5 });
+        await new Promise((r) => setTimeout(r, 1500));
+        return { city: m.state.city, total: m.state.tally.total, live: m.state.live, shown: m.state.hud?.shown, count: m.state.hud?.count };
+      });
+      check('[adapter] San Francisco’s pack, handed to the same code on San Francisco’s street: it’s up, and counting', made.city === 'sf' && made.live && made.shown && made.count === `0/${made.total}`, JSON.stringify(made));
+      // The bocce courts are a place a game can begin: the walker's put there.
+      await page.evaluate(() => (localStorage.removeItem('missions:sf'), 0));
+      await put(page, -346.4, -121.8, 1200);
+      const s = await look(page);
+      check('[adapter] and a place on the waterfront is found there as one is in Norfolk', s.state.tally.found === 1 && s.state.hud.toast?.title === 'Bocce Courts' && found(s, 'bocce-courts'), JSON.stringify(s.state.hud));
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-sf-adapter.png') });
+      await page.evaluate(() => (game.missions.destroy(), localStorage.removeItem('missions:sf')));
+      const gone = await look(page);
+      check('[adapter] taken away again, it leaves nothing behind', !gone.layer && !gone.hint && gone.mine.length === 0 && gone.kept === null);
+    }
+  }
+  check('[sf] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
+  await context.close();
+}
+
+// ------------------------------------------------------------------ a phone
+
+if (only.includes('phone')) {
+  const { context, page, said } = await open('?city=norfolk', 'portrait');
+  const got = await start(page, { tap: true });
+  check('[phone] you’re let in on Scope Plaza, with a thumb', got);
+  if (got) {
+    const up = await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 60000 }).then(() => true, () => false);
+    await sleep(600);
+    const s = up ? await look(page) : null;
+    const view = page.viewportSize();
+    check('[phone] the count is on the screen, clear of the map and of the options button, and big enough for a finger', !!s && s.chip.shown && s.chip.h >= 40 && s.chip.x >= 0 && s.chip.x + s.chip.w <= view.width && apart(s.chip, s.map) && apart(s.chip, s.more) && !!s.more, s && JSON.stringify({ chip: s.chip, map: s.map, more: s.more }));
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone.png') });
+    await page.tap('.mh-chip');
+    await sleep(300);
+    const open = await page.evaluate(() => {
+      const l = document.querySelector('.mh-list');
+      const r = l.getBoundingClientRect();
+      return { open: !l.hidden, fits: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, rows: l.querySelectorAll('.mh-row').length };
+    });
+    check('[phone] a tap on it opens the list, all of it on the screen', open.open && open.fits && open.rows > 0, JSON.stringify(open));
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-list.png') });
+    await page.tap('.mh-chip');
+    await sleep(300);
+    check('[phone] and another shuts it', await page.evaluate(() => document.querySelector('.mh-list').hidden));
+  }
+  check('[phone] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
+  await context.close();
+}
+
+await browser.close();
+done();

@@ -71,6 +71,8 @@ export const norfolk = {
   /** Nor scooters to ride or courts to play on (they're San Francisco's: world/Scooter.js, game/Bocce.js). */
   rides: false,
   bocce: false,
+  /** What there is to find on its street (cities/shared/missions/): fetched once you're walking, and never for the stream. */
+  missions: () => import('../shared/missions/packs/norfolk.js'),
   shots,
   /** The scene, fetched when it's wanted. */
   world: () => import('./world.js'),

@@ -1,0 +1,241 @@
+/**
+ * What's been found of a pack, and what's left to find: the part of this that knows nothing of the
+ * game. It's told where the walker is (update) and when F is pressed at one of its spots (press);
+ * it says what's happened (on: 'found', 'step', 'lapse'), and keeps what's been found for the next
+ * visit (store.js).
+ *
+ *   const engine = new Engine(definePack(pack), { store: localStore('norfolk') });
+ *   engine.on('found', ({ entry, tally }) => …);
+ *   engine.update(dt, { x, z, speed, zone, built: (chunk) => true });   // every so often
+ *   engine.spots();        // where F does something just now: [{ key, label, x, z, r }]
+ *   engine.press(key);     // …and F was pressed at one of them
+ *   engine.journal();      // every entry as the list shows it (what's waiting on another says which: `waits`)
+ *
+ * An entry is live while it's unfound, everything it comes `after` is found, and the piece of the
+ * city it belongs to (`chunk`) is built. Only live entries are asked anything, and only live
+ * ones have spots.
+ *
+ * Nothing here needs a browser, or anything of the game.
+ */
+import { compile } from './triggers.js';
+import { memoryStore } from './store.js';
+
+export class Engine {
+  constructor(pack, { store = memoryStore(), now = () => Date.now() } = {}) {
+    this.pack = pack;
+    this.store = store;
+    this.now = now;
+    this.listeners = {};
+    /** Goes up whenever what's found, or which spots are live, changes: for whoever keeps a copy. */
+    this.rev = 0;
+    this._at = null;
+    this._has = (what) => (Array.isArray(what) ? what : this._ofKind(what)).every((id) => id in this.found);
+    this._load();
+  }
+
+  on(name, fn) {
+    (this.listeners[name] ??= []).push(fn);
+    return this;
+  }
+
+  _emit(name, data) {
+    for (const fn of this.listeners[name] ?? []) fn(data);
+  }
+
+  _ofKind(kind) {
+    return this.pack.entries.filter((e) => e.kind === kind).map((e) => e.id);
+  }
+
+  /** Reads what's kept, and sets every entry up from it. */
+  _load() {
+    const kept = this.store.load() ?? {};
+    /** id → when it was found (s since 1970). (An id that's no longer in the pack is kept: it may come back.) */
+    this.found = { ...(kept.found ?? {}) };
+    const parts = kept.parts ?? {};
+    this.items = this.pack.entries.map((entry) => {
+      const nodes = [];
+      const root = compile(entry.trigger, entry.id, nodes);
+      if (!(entry.id in this.found)) for (const n of nodes) n.take(parts[n.key]);
+      // (Which of a mission's steps are already done: the next one to be done is then known for the new one.)
+      const seen = new Set(entry.steps ? entry.steps.map((s, i) => i).filter((i) => root.has(i)) : []);
+      return { entry, root, nodes, seen };
+    });
+    this.byId = new Map(this.items.map((it) => [it.entry.id, it]));
+    /** The mission that last got somewhere: the one the tracker shows. */
+    this._going = null;
+    this._spots = [];
+    this._keys = '';
+    this.rev++;
+  }
+
+  _save() {
+    const parts = {};
+    for (const it of this.items) {
+      if (it.entry.id in this.found) continue;
+      for (const n of it.nodes) {
+        const v = n.keep();
+        if (v !== undefined) parts[n.key] = v;
+      }
+    }
+    this.store.save({ v: 1, found: this.found, parts });
+  }
+
+  has(id) {
+    return id in this.found;
+  }
+
+  _live(it, at) {
+    return !(it.entry.id in this.found) && it.entry.after.every((id) => id in this.found) && (!it.entry.chunk || !at?.built || at.built(it.entry.chunk) !== false);
+  }
+
+  /**
+   * Asks every live entry whether it's happened. `at`: { x, z, speed, zone, built(chunk) } (the
+   * walker, and the street's word on which of its pieces are up); `dt`: seconds since the last time.
+   */
+  update(dt, at) {
+    this._at = at;
+    let saved = false;
+    for (const it of this.items) {
+      if (!this._live(it, at)) continue;
+      const before = it.root.count()[0];
+      if (it.root.test(at, dt, this._has)) {
+        this._find(it);
+        saved = true;
+        continue;
+      }
+      saved = this._moved(it, before) || saved;
+    }
+    if (saved) this._save();
+    this._offer(at);
+  }
+
+  /** Did an entry get further (or lose its place) at that asking? Says so, to whoever's listening. */
+  _moved(it, before) {
+    const [done, total] = it.root.count();
+    if (it.root.lapsed) {
+      it.root.lapsed = false;
+      // (Only a mission says so, and only one that had got somewhere: an egg's clock is its own business.)
+      if (before > 1 && it.entry.steps) this._emit('lapse', { entry: it.entry, total });
+      return false;
+    }
+    if (done === before) return false;
+    if (done > before && it.entry.steps) {
+      this._going = it.entry.id;
+      // (Which step that was: the last one in order, or the one of them that's newly done.)
+      const index = it.entry.trigger.type === 'sequence' ? done - 1 : it.entry.steps.findIndex((s, i) => it.root.has(i) && !it.seen.has(i));
+      it.seen = new Set(it.entry.steps.map((s, i) => i).filter((i) => it.root.has(i)));
+      this._emit('step', { entry: it.entry, done, total, step: it.entry.steps[index]?.title ?? '' });
+    }
+    this.rev++;
+    return true;
+  }
+
+  _find(it) {
+    const { entry } = it;
+    this.found[entry.id] = Math.round(this.now() / 1000);
+    for (const n of it.nodes) n.rest();
+    if (this._going === entry.id) this._going = null;
+    this.rev++;
+    this._emit('found', { entry, tally: this.tally() });
+  }
+
+  /** Which spots are live just now. (Worked out as the entries are asked: `rev` says when it's changed.) */
+  _offer(at) {
+    const spots = [];
+    for (const it of this.items) if (this._live(it, at)) for (const n of it.root.waiting()) spots.push({ ...n.spot, id: it.entry.id });
+    const keys = spots.map((s) => s.key).join(' ');
+    if (keys === this._keys) return;
+    this._keys = keys;
+    this._spots = spots;
+    this.rev++;
+  }
+
+  /** Where F does something just now: [{ key, id, label, x, z, r }]. */
+  spots() {
+    return this._spots;
+  }
+
+  /** F was pressed at the spot `key`. It's answered there and then, not at the next asking. True if it was a live one. */
+  press(key) {
+    for (const it of this.items) {
+      if (!this._live(it, this._at)) continue;
+      const node = it.root.waiting().find((n) => n.key === key);
+      if (!node) continue;
+      node.pressed = true;
+      const before = it.root.count()[0];
+      const at = this._at ?? { x: node.spot.x, z: node.spot.z, speed: 0, zone: '' };
+      if (it.root.test(at, 0, this._has)) this._find(it);
+      else this._moved(it, before);
+      this._save();
+      this._offer(this._at);
+      return true;
+    }
+    return false;
+  }
+
+  /** How much is found: { found, total, kinds: { discovery: [found, total], … } }. */
+  tally() {
+    const kinds = {};
+    let found = 0;
+    for (const { entry } of this.items) {
+      const k = (kinds[entry.kind] ??= [0, 0]);
+      k[1]++;
+      if (entry.id in this.found) {
+        k[0]++;
+        found++;
+      }
+    }
+    return { found, total: this.items.length, kinds };
+  }
+
+  /**
+   * Every entry as the list shows it, in the pack's order. A mission says what it is from the
+   * start, and how far along it is; a discovery or an egg is nameless until it's found (`title`
+   * is null), with its hint if the pack gave it one.
+   */
+  journal() {
+    return this.items.map(({ entry, root }) => {
+      const found = entry.id in this.found;
+      const open = found || entry.kind === 'mission';
+      const [done, total] = found ? [root.count()[1], root.count()[1]] : root.count();
+      return {
+        id: entry.id,
+        kind: entry.kind,
+        found,
+        // What it's waiting on, if anything: a mission by its name, anything else by nothing at all.
+        waits: found ? [] : entry.after.filter((id) => !(id in this.found)).map((id) => this.byId.get(id).entry).map((e) => (e.kind === 'mission' ? e.title : null)),
+        when: found ? this.found[entry.id] : 0,
+        title: open ? entry.title : null,
+        note: open ? entry.note : '',
+        hint: found ? '' : entry.hint,
+        steps: entry.steps ? entry.steps.map((s, i) => ({ title: s.title, done: found || root.has(i) })) : null,
+        count: [done, total],
+      };
+    });
+  }
+
+  /** The mission that's under way, for the tracker: { id, title, done, total }, or null. The one that last got somewhere; failing that, the furthest along. */
+  current() {
+    let best = null;
+    for (const { entry, root } of this.items) {
+      if (!entry.steps || entry.id in this.found) continue;
+      const [done, total] = root.count();
+      if (!done) continue;
+      if (entry.id === this._going) return { id: entry.id, title: entry.title, done, total };
+      if (!best || done / total > best.done / best.total) best = { id: entry.id, title: entry.title, done, total };
+    }
+    return best;
+  }
+
+  /** Forgets everything that's been found (or just the entries named), and starts again. */
+  reset(ids = null) {
+    if (ids) for (const id of ids) delete this.found[id];
+    else this.found = {};
+    const keep = ids ? new Set(ids) : null;
+    for (const it of this.items) if (!keep || keep.has(it.entry.id)) for (const n of it.nodes) n.rest();
+    this._going = null;
+    this._save();
+    this._load();
+    this._emit('reset', { tally: this.tally() });
+  }
+}
