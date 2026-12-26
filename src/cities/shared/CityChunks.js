@@ -1,4 +1,5 @@
 import { Box3, Frustum, Matrix4, Vector3 } from 'three';
+import { levelAt } from './DistanceLOD.js';
 import { staticInstances } from './StaticInstances.js';
 
 /**
@@ -20,6 +21,9 @@ import { staticInstances } from './StaticInstances.js';
  * visibility. Supply minY/maxY too for optional camera + shadow frustum tests.
  * For static opaque instances, cullInstances: true also filters individual
  * instances against both frustums (see StaticInstances.js for constraints).
+ * instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } enables that filter
+ * and lossless index tiers per batch (see DistanceLOD.js for constraints).
+ * A batch follows its nearest submitted instance to keep a single draw.
  */
 export class CityChunks {
   constructor(parent, manifest) {
@@ -28,7 +32,7 @@ export class CityChunks {
     for (const entry of manifest) this._register(entry);
   }
 
-  _register({ id, bounds, proxy, load, build, cullInstances, loadWithin = Infinity, visibleWithin = Infinity,
+  _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, loadWithin = Infinity, visibleWithin = Infinity,
     midAt = Infinity, farAt = Infinity, hysteresis = 5 }) {
     const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
     const height = minY != null || maxY != null;
@@ -38,9 +42,16 @@ export class CityChunks {
         (midAt !== Infinity && midAt > farAt)) {
       throw new Error(`Invalid city chunk: ${id}`);
     }
+    if (instanceLOD) {
+      instanceLOD = { hysteresis, ...instanceLOD };
+      if (![instanceLOD.midAt, instanceLOD.farAt, instanceLOD.hysteresis].every(n => Number.isFinite(n) && n >= 0) ||
+          instanceLOD.farAt < instanceLOD.midAt) {
+        throw new Error(`Invalid instance LOD: ${id}`);
+      }
+    }
     const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
     this.chunks.set(id, { id, bounds, proxy, load, build, box, loadWithin, visibleWithin, midAt, farAt, hysteresis,
-      instances: cullInstances ? new Map() : null, inRange: false, visible: true, shown: proxy });
+      instanceLOD, instances: cullInstances || instanceLOD ? new Map() : null, inRange: false, visible: true, shown: proxy });
     if (proxy) this.parent.add(proxy);
     return this.chunks.get(id);
   }
@@ -50,12 +61,12 @@ export class CityChunks {
    * shared paving data). Install synchronously to keep the original draw
    * order and derive world bounds once, before any instances are culled.
    */
-  addStatic(id, group, { cullInstances = false } = {}) {
+  addStatic(id, group, { cullInstances = false, instanceLOD } = {}) {
     if (group.parent) throw new Error(`City chunk already attached: ${id}`);
     this.parent.updateWorldMatrix(true, false);
     const { min, max } = new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
     const bounds = { minX: min.x, maxX: max.x, minY: min.y, maxY: max.y, minZ: min.z, maxZ: max.z };
-    const chunk = this._register({ id, bounds, cullInstances, build: () => ({ group }) });
+    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, build: () => ({ group }) });
     this._install(chunk);
   }
 
@@ -95,7 +106,7 @@ export class CityChunks {
       if (!object) continue;
       object.visible = false;
       this.parent.add(object);
-      c.instances?.set(object, staticInstances(object));
+      c.instances?.set(object, staticInstances(object, c.instanceLOD));
     }
     c.result = result;
     // Builders can close over large, temporary geometry batches.
@@ -109,12 +120,9 @@ export class CityChunks {
       const h = c.hysteresis;
       c.inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
       c.visible = c.inRange && (!view || !c.box || view.intersectsBox(c.box) || shadow?.intersectsBox(c.box));
-      // Only extend the previous tier on the way out. A cut can skip tiers.
-      const far = d > c.farAt + (c.level < 2 ? h : 0);
-      const mid = d > c.midAt + (c.level === 0 ? h : 0);
-      c.level = far ? 2 : mid ? 1 : 0;
+      c.level = levelAt(d, c.level, c);
       show(c);
-      c.instances?.get(c.shown)?.(view, shadow);
+      c.instances?.get(c.shown)?.(view, shadow, position);
       if (c.result || c.loading) continue;
       if (d > c.loadWithin + h) c.failed = false;
       if (d <= c.loadWithin && !c.failed) {
