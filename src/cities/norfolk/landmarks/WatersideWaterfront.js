@@ -130,9 +130,13 @@ function survey({ stone, lawns, meadow, walks, drives, decks, buildings }) {
     [-424, 979], [-399, 991], [-393, 1005], [-368, 1016], [-281, 1050]], 8);
 
   // Market apron, marina breakwater and the two ferry landings.
-  walk([[-513, 882], [-478, 874], [-446, 893], [-424, 904], [-376, 919],
-    [-343, 930], [-299, 944], [-311, 993], [-327, 1032]], 5);
-  walk([[-444, 895], [-455, 922], [-437, 960], [-444, 978]], 5);
+  // Turn just outside the west hip before crossing the apron.
+  // Both edges of the walk must clear the clipped storefronts.
+  waterfront.marketWalk = walk([[-513, 882], [-478, 874], [-446, 893], [-424, 904],
+    [-408.2, 907], [-400.5, 909.4], [-391.4, 913.5], [-376, 919],
+    [-342.8, 927], [-299, 944], [-311, 993], [-327, 1032]], 5);
+  waterfront.cafeWalk = walk([[-444, 895], [-455, 922], [-439.7, 951.7],
+    [-439.4, 954.8], [-439.8, 959.3], [-440.7, 963.7], [-445.9, 977.2]], 5);
   waterfront.cafe = outline([[-483, 958], [-476, 941], [-444, 955], [-450, 968]]);
   buildings.push(waterfront.cafe);
   deck([[-542, 946], [-559, 979], [-554, 994], [-432, 1057]], 4.7);
@@ -173,5 +177,10 @@ export function watersideWaterfront(mass, lay) {
   lay(new Flat().ribbon(pts, width - .72), surface.greenFlags(), 'Boarding pier', 3.6);
   battleship(mass, ship, shore);
   maritimeMuseum(mass, museum);
-  marketHalls(mass, market);
+}
+
+// Use the downtown masonry and reflective glazing batches for the
+// river elevations as well. Keep the underlying collision rings intact.
+export function watersideBuildings(mass, bricks, glass, shadows) {
+  marketHalls(mass, market, bricks, glass, shadows);
 }

@@ -85,7 +85,8 @@ import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
 import { promenade, waterfrontFloor, waterfrontZone } from './Promenade.js';
 import { townPointFestival } from './landmarks/TownPointDetails.js';
-import { waterfront, watersideWaterfront } from './landmarks/WatersideWaterfront.js';
+import { marketApproach } from './props/MarketApproach.js';
+import { waterfront, watersideWaterfront, watersideBuildings } from './landmarks/WatersideWaterfront.js';
 import { greenLampSites } from './props/LampSites.js';
 import { chart } from './chart.js';
 import { STOPS } from './tour.js';
@@ -408,6 +409,7 @@ export class Ground {
     this._lay(lots.paving, surface.bayAsphalt(), 'Parking asphalt', 1, STREET, parking);
     // The small fittings receive sun shadows and have baked contact shade.
     this.chunks.addStatic('parking-fittings', lots.fittings, { ...propLOD, cameraOnly: true });
+    marketApproach(plan.roads, avenues, mass, kerbs, roadway, turf);
     promenade(avenues, { mass, shrubs, shadows, street: STREET });
     hotelWalk(mass, avenues, kerbs, roadway);
     libraryWalk(plan, avenues, mass, kerbs, roadway);
@@ -495,6 +497,7 @@ export class Ground {
     const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
     const roofDecks = new Parts();
     const towerPanes = new Massing();
+    watersideBuildings(mass, streetBrick, towerPanes, shadows);
     const brambleton = new Brambleton(mass, limestone);
     const eastSurfaces = { glass: towerPanes, formwork: granby.formwork, shingles: brambleton.shingles, decks: roofDecks };
     const pick = (list, id) => list[(Math.imul(id, 2654435761) >>> 0) % list.length];

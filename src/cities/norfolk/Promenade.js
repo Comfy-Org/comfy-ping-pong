@@ -102,6 +102,11 @@ export function promenade({ walks, downtown, crossingBed, bars, trees }, garden)
   // sides of the scored walking strip around the full river bend.
   const { pts, width } = waterfront.esplanade;
   panels(downtown, pts, width - 3.2);
+  // Wrap the stone field round the market and down the narrow passage
+  // beside the cafe. Keep the clay margins within the surveyed walks.
+  for (const run of [waterfront.marketWalk, waterfront.cafeWalk]) {
+    panels(downtown, run.pts, run.width - 1.8);
+  }
 
   // Frame the festival lawn, then pick up the curve of the river
   // and the smaller marina garden. Leave the lawn centre for events

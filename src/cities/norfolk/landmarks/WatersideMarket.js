@@ -2,6 +2,7 @@ import { sidewalkCurb } from '../PlazaApproach.js';
 import { FRONTAGE as t } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
 import { face } from './StreetFront.js';
+import { riverGallery, riverSetback } from './MarketGallery.js';
 import { curtainWall } from './MuseumEnvelope.js';
 
 // Keep the public edges of the columns on the surveyed outline. Move
@@ -89,7 +90,9 @@ function hallRoofs(mass, { ring, rect }) {
   }
   slab(mass, rect(72, 78, 8, 25), 10.1, 11, t.roofs[0]);
   metalRoof(mass, rect(71.8, 78.2, 7.8, 25.2), rect(74.9, 75.1, 7.8, 25.2), 11.3, 12.94, t.glass);
-  slab(mass, rect(112.68, 113, 6.4, 27), 10.1, 10.98, t.lintel);
+  // Return the east roof around the open well. The shallow standing
+  // seam pitch falls towards the long wall above the service court.
+  metalRoof(mass, rect(106, 114.6, 6.4, 27), rect(106.1, 106.4, 6.4, 27), 10.54, 12.53);
 }
 
 // Continuous gallery slab with an open metal balustrade. Both follow
@@ -125,8 +128,7 @@ function siding(f, a, b, base, top, seed) {
 function marketFront(mass, plan, lower, upper, i) {
   const j = (i + 1) % plan.length;
   const { band, length } = face(mass, plan[i], plan[j]);
-  const entry = i === 3, river = i === 13;
-  const quay = i >= 9 && i <= 17;
+  const entry = i === 3;
   const bays = Math.max(1, Math.round(length / 5.4));
   const w = length / bays;
   if (length < 3.6) return;
@@ -135,12 +137,12 @@ function marketFront(mass, plan, lower, upper, i) {
     const pitch = f.length / bays;
     for (let k = 0; k < bays; k++) {
       const a = k * pitch, b = a + pitch;
-      if (((i === 19 || i === 8) && k % 3 === 1) || (i === 10 && !high && k % 3 === 2)) {
+      if ((i === 19 || i === 8) && k % 3 === 1) {
         siding(f, a, b, high ? 4.98 : 0.13, high ? 9.93 : 4.45, k);
         continue;
       }
       const central = Math.abs(k + 0.5 - bays / 2);
-      const door = !high && (river || central < (entry ? 1.5 : 0.6));
+      const door = !high && central < (entry ? 1.5 : 0.6);
       const margin = entry ? 0.85 : 0.29;
       const sill = high ? 5.39 : door ? 0.04 : 0.55;
       const head = high ? 9.48 : 4.08;
@@ -149,30 +151,15 @@ function marketFront(mass, plan, lower, upper, i) {
       curtainWall(mass, f, a + margin, b - margin, sill, head,
         { rows: 2, pitch: 1.52, doors: door ? [1] : [] });
       f.band(a, b, head + 0.13, head + 0.33, 0.24, t.slate);
-      if (high && river) {
-        const stripe = (b - a - 0.46) / 11;
-        for (let n = 0; n < 11; n++) {
-          const u = a + 0.23 + n * stripe;
-          const canvas = d => f.rect(u, u + stripe, d, d - 0.09);
-          mass.loft(canvas(1.68), canvas(0.18), 7.9, 9.61, n % 2 ? t.lintel : t.neonHouse);
-        }
-        f.band(a + 0.23, b - 0.23, 7.65, 7.92, 1.68, t.awnings[1], 1.58);
-      }
     }
   }
   for (let k = 0; k <= bays; k++) {
     const a = k * w, l = Math.max(0, a - 0.27), r = Math.min(length, a + 0.27);
-    band(l, r, 0, 4.59, 0, quay ? t.lintel : t.slate, -1.2);
+    band(l, r, 0, 4.59, 0, t.slate, -1.2);
     band(l, r, 0, 0.54, 0.04, t.cornice, -1.22);
     band(l, r, 4.88, 10.18, 0.07, entry ? t.masonry[2] : t.lintel, -0.8);
   }
-  if (!quay && i !== 1 && i !== 6) band(0, length, 4.42, 4.97, 0.6, entry ? t.slate : t.lintel, -0.24);
-  if (river || i === 16 || i === 10) {
-    // Shorter canopies project below the balcony at the main doors.
-    const u = length / 2;
-    band(u - 4.6, u + 4.6, 3.56, 3.92, 3.68, t.slate, -1.18);
-    band(u - 4.6, u + 4.6, 3.92, 4.02, 3.73, t.stone, -1.18);
-  }
+  if (i !== 1 && i !== 6) band(0, length, 4.42, 4.97, 0.6, entry ? t.slate : t.lintel, -0.24);
   if (entry) {
     // Tall open portal around the entrance. The canopy cantilevers
     // over the court, with all bearing piers inside the footprint.
@@ -197,45 +184,64 @@ function marketFront(mass, plan, lower, upper, i) {
   }
 }
 
-export function marketHalls(mass, { plan, ring, rect }) {
-  const lower = setback(plan, 1.14), upper = setback(plan, 0.69);
+export function marketHalls(mass, market, bricks, glass, shadows) {
+  const { plan, ring, rect } = market;
+  const lower = riverSetback(market, setback(plan, 1.14)), upper = setback(plan, 0.69);
   slab(mass, lower, 0, 4.49, t.masonry[2]);
   slab(mass, plan, 4.45, 4.93, t.cornice);
   slab(mass, upper, 4.93, 9.94, t.masonry[0]);
   slab(mass, plan, 9.94, 10.22, t.roofs[2]);
-  for (let i = 0; i < plan.length; i++) marketFront(mass, plan, lower, upper, i);
+  for (let i = 0; i < plan.length; i++) {
+    if (i >= 9 && i <= 18) riverGallery(mass, bricks, glass, shadows, plan, lower, upper, i);
+    else marketFront(mass, plan, lower, upper, i);
+  }
   const lip = setback(plan, -1.22);
-  for (const i of [1, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17]) balcony(mass, plan, lip, i);
+  for (const i of [1, 6, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]) balcony(mass, plan, lip, i);
   hallRoofs(mass, { ring, rect });
 }
 
 // The detached marina pavilion has a lower folded roof and open
 // restaurant lights all round. Its short ends follow the quay skew.
 export function marinaPavilion(mass, plan) {
-  const walls = setback(plan, 0.57);
+  // Pull the glass back behind a continuous covered walk on the
+  // river side. Keep the outer piers at the original building line.
+  const walls = setback(plan, 1.38);
   slab(mass, walls, 0, 4.58, t.bronze);
   for (let i = 0; i < walls.length; i++) {
     const f = face(mass, walls[i], walls[(i + 1) % walls.length]);
+    const piers = face(mass, plan[i], plan[(i + 1) % plan.length]);
     const count = Math.round(f.length / 4.2);
     for (let k = 0; k < count; k++) {
       const l = k * f.length / count, r = (k + 1) * f.length / count;
       const door = k === Math.floor(count / 2);
       curtainWall(mass, f, l + 0.26, r - 0.26, door ? 0.04 : 0.86, 3.78,
         { doors: door ? [1] : [], pitch: 1.3 });
-      f.band(l, l + 0.34, 0, 4.59, 0.5, t.stone);
+      const u = 0.35 + k * (piers.length - 0.7) / count;
+      piers.band(u - 0.22, u + 0.22, 0, 4.54, -0.1, t.bronze, -0.54);
+      piers.band(u - 0.29, u + 0.29, 0, 0.61, -0.03, t.cornice, -0.61);
+      if (!door) siding(f, l, r, 0.04, 0.73, k);
       f.band(l, r, 3.96, 4.47, 0.56, t.lintel);
     }
   }
+  // A low hip turns up to a glazed ridge. The ridge and the eaves
+  // follow the skew of the two long walls rather than a rectangular box.
+  const clerestory = setback(plan, 5.22);
+  metalRoof(mass, setback(plan, -1.17), clerestory, 4.85, 6.45, t.patina);
+  slab(mass, clerestory, 6.45, 7.68, t.slate);
+  for (let i = 0; i < 4; i++) {
+    const f = face(mass, clerestory[i], clerestory[(i + 1) % 4]);
+    curtainWall(mass, f, 0.16, f.length - 0.16, 6.56, 7.52, { pitch: 1.38 });
+  }
   const { point, length } = edgeFrame(plan[1], plan[2]);
-  const ridge = [point(7, -8.4), point(7, -8), point(length - 7, -8), point(length - 7, -8.4)];
-  metalRoof(mass, setback(plan, -1.17), ridge, 4.85, 7.96, t.patina);
+  const ridge = [point(10, -8.6), point(10, -8.2), point(length - 9, -8.2), point(length - 9, -8.6)];
+  metalRoof(mass, setback(plan, 4.78), ridge, 7.96, 8.92, t.silver);
 }
 
 // The drop-off follows the south carriageway, bowing into the apron
 // in front of the portal. End the kerb at grade on both approaches.
 export function marketCourt(mass, { plan }, paving, flags, asphalt) {
-  paving.shape([[-76, 983], [38, 971], [82, 967], [87, 986], [95, 1036],
-    [95, 1088], [61, 1090], [55, 1095], [-18, 1089], [-25, 1081],
+  paving.shape([[-76, 983], [38, 971], [82, 967], [108, 985], [109, 1071],
+    [138, 1071], [138, 1086], [61, 1090], [55, 1095], [-18, 1089], [-25, 1081],
     [-52, 1079], [-59, 1085], [-82, 1083], [-82, 1049], [-67, 1049], [-67, 1026],
     [-67, 997], [-76, 997]]);
   const { point, length } = edgeFrame([-71.7, 976.9], [39.1, 966.8]);
@@ -261,16 +267,22 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
   // joints through the open court from the two central doorways.
   const border = setback(plan, -1.46);
   flags.ribbon([...border, border[0]], 0.43, false);
-  for (const i of [3, 13]) {
-    const edge = edgeFrame(plan[i], plan[i + 1]);
-    const half = i === 3 ? edge.length * 1.5 / 7 : 6.2;
-    const thresholds = [];
-    for (const side of [-1, 1]) {
-      const u = edge.length / 2 + side * half;
-      const end = i === 3 ? stops[41 + side * 4](4.71) : edge.point(u, 17.8);
-      flags.ribbon([edge.point(u, 1.46), end], 0.42, false);
-      thresholds.push(end);
-    }
-    if (i === 13) flags.ribbon(thresholds, 0.42);
+  const entrance = edgeFrame(plan[3], plan[4]);
+  for (const side of [-1, 1]) {
+    const u = entrance.length * (0.5 + side * 1.5 / 7);
+    flags.ribbon([entrance.point(u, 1.46), stops[41 + side * 4](4.71)], 0.42, false);
+  }
+
+  // Lay a fan of brick bays between the central stairs and the bend
+  // in the river walk. The radial stone courses are flush throughout.
+  const { point: quay, length: span } = edgeFrame(plan[13], plan[14]);
+  const fan = (r, angle) => quay(span / 2 + r * Math.sin(angle), 17.9 - r * Math.cos(angle));
+  for (const radius of [4.3, 7.6, 10.9, 14.2]) {
+    const arc = Array.from({ length: 25 }, (_, j) => fan(radius, (j - 12) * Math.PI / 42));
+    flags.ribbon(arc, radius === 14.2 ? 0.45 : 0.19);
+  }
+  for (let j = -3; j <= 3; j++) {
+    const angle = j * Math.PI / 10.5;
+    flags.ribbon([fan(4.3, angle), fan(14.2, angle)], 0.18);
   }
 }
