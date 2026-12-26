@@ -120,7 +120,8 @@ export class AvenueSlabs extends Flat {
         if (joint && keyed) {
           // Mark each fourth pour on the avenue with a pair of stone
           // keys. Leave the shorter ramp and corner panels uninterrupted.
-          this.keyedJoint(point, start, inner);
+          this.keyedJoint(point, start, inner, !!kerbs);
+          if (kerbs && shadows) this.jointShade(shadows, at, start, inner, half);
           start += 0.36;
         } else if ((i === 0 && !prev) || joint) {
           band(start, start + 0.22);
@@ -326,14 +327,8 @@ export class AvenueSlabs extends Flat {
     // the bend meets a long walk. Keep every walking face at grade.
     const a = startKey ? 0.36 : 0, b = length - (endKey ? 0.36 : 0);
     const headerAt = t => {
-      this.keyedJoint(point, t, inner);
-      // Follow both skew joints around each granite key. Keep the
-      // centre clear so only the recessed bed catches the shade.
-      for (const side of [-1, 1]) {
-        const x = t + 0.18, d = side * (inner - 0.18);
-        const rim = r => [plan(x - r, d + r), plan(x + r, d + r), plan(x + r, d - r), plan(x - r, d - r)];
-        shadows.patch(0, STREET, 0, 0, [[rim(0.166), 0], [rim(0.18), 0.33], [rim(0.214), 0]], 0.001);
-      }
+      this.keyedJoint(point, t, inner, true);
+      this.jointShade(shadows, plan, t, inner, half);
     };
     if (startKey) headerAt(0);
     if (endKey) headerAt(b);
@@ -566,23 +561,41 @@ export class AvenueSlabs extends Flat {
     }
   }
 
+  // Shade only the bedding at the edge of each key and the two
+  // expansion cuts across the walk. Follow the mitres at the bends.
+  jointShade(shadows, plan, start, inner, half) {
+    const x = start + 0.18;
+    for (const side of [-1, 1]) {
+      const d = side * (inner - 0.18);
+      const rim = r => [plan(x - r, d + r), plan(x + r, d + r), plan(x + r, d - r), plan(x - r, d - r)];
+      shadows.patch(0, STREET, 0, 0, [[rim(0.166), 0], [rim(0.18), 0.33], [rim(0.214), 0]], 0.001);
+      const t = x + side * 0.18;
+      const line = r => [plan(t - r, half), plan(t + r, half), plan(t + r, -half), plan(t - r, -half)];
+      shadows.patch(0, STREET, 0, 0, [[line(0.004), 0.28], [line(0.033), 0]], 0.001);
+    }
+  }
+
   // A brick header framed by two narrow granite fillets and a square
   // end stone at each border. Sample the plain centre of the existing
   // map for the granite. Both the bevels and the inlays finish flush.
-  keyedJoint(point, start, inner) {
+  keyedJoint(point, start, inner, weave = false) {
     const x = start + 0.18, span = inner - 0.36;
     const stone = (t, d, light, y = 0) => point(x + t, d, 0.5 + t * 0.8, 0.5 + d * 0.29, light, y);
-    // Cut the transverse bricks individually. Use the clay portion of
-    // each texture cell, leaving the mortar to the recessed geometry.
-    const count = Math.round(2 * span / 0.1), pitch = 2 * span / count;
+    // Brambleton's basket weave turns each second pair a quarter
+    // turn. Fit whole pairs to the clear span between the two keys.
+    const count = weave ? 2 * Math.round(2 * span / 0.22) : Math.round(2 * span / 0.1);
+    const pitch = 2 * span / count;
     for (let i = 0; i < count; i++) {
+      const across = weave && i % 4 >= 2;
+      const width = across ? 0.11 : 0.22, depth = across ? 2 * pitch : pitch;
+      const left = -0.11 + (across ? (i % 2) * width : 0);
+      const edge = span - pitch * (across ? i - i % 2 : i);
       const brick = (s, light, y) => {
-        const p = (u, v) => point(x + (v - 0.5) * (0.22 - 2 * s),
-          span - pitch * (i + u) + (2 * u - 1) * s, (i + 0.08 + 0.84 * u) / 20,
-          (0.16 + 0.68 * v) * BORDER, light, y);
+        const p = (u, v) => point(x + left + s + v * (width - 2 * s), edge - s - u * (depth - 2 * s),
+          (i + 0.08 + 0.84 * (across ? v : u)) / 20, (0.16 + 0.68 * (across ? 1 - u : v)) * BORDER, light, y);
         return [p(0, 0), p(0, 1), p(1, 1), p(1, 0)];
       };
-      this.bevel(brick(0, 0.34, -0.006), brick(0.006, 1, 0));
+      this.bevel(brick(0, weave ? 0.22 : 0.34, -0.006), brick(0.006, 1, 0));
     }
     for (const side of [-1, 1]) {
       const t = side * 0.145;
@@ -596,14 +609,21 @@ export class AvenueSlabs extends Flat {
       const square = (r, light, y) => [stone(-r, centre + r, light, y), stone(r, centre + r, light, y),
         stone(r, centre - r, light, y), stone(-r, centre - r, light, y)];
       const joint = square(0.18, 0.18, -0.006), rim = square(0.165, 0.76, 0);
-      const inlay = [[-0.113, 0], [0, 0.113], [0.113, 0], [0, -0.113]];
-      const seat = inlay.map(([u, v]) => stone(u, centre + v, 0.6));
-      for (let j = 0; j < 4; j++) {
-        const k = (j + 1) % 4;
-        this.quad(joint[j], joint[k], rim[k], rim[j]);
-        this.quad(rim[j], rim[k], seat[k], seat[j]);
+      const diamond = (r, light, y) => [stone(-r, centre, light, y), stone(0, centre + r, light, y),
+        stone(r, centre, light, y), stone(0, centre - r, light, y)];
+      // A pale cut edge slopes down to the dark joint. The slate
+      // insert comes back up to grade, without a coplanar overlay.
+      const rings = weave
+        ? [joint, rim, diamond(0.134, 0.93, 0), diamond(0.119, 0.13, -0.006), diamond(0.107, 0.24, 0)]
+        : [joint, rim, diamond(0.113, 0.6, 0)];
+      for (let i = 1; i < rings.length; i++) {
+        const a = rings[i - 1], b = rings[i];
+        for (let j = 0; j < 4; j++) {
+          const k = (j + 1) % 4;
+          this.quad(a[j], a[k], b[k], b[j]);
+        }
       }
-      this.quad(...inlay.map(([u, v]) => stone(u, centre + v, 0.21)));
+      this.quad(...diamond(weave ? 0.107 : 0.113, 0.21, 0));
     }
   }
 
