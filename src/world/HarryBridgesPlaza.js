@@ -115,10 +115,11 @@ for(let i=0;i<3;i++)for(const offset of [-1.48,1.48]){
 const period=9.74, rowPitch=2.35, rowOffset=.30;
 function stoneBand(band,row,block){
   const dark=band%2===0, u=band*16, v=row*8;
-  const shortKeys=dark===(row%2===0);
+  // The inland view shows a single square between long inlays at the
+  // cover. In the next row, short keys break up the two long tails.
+  const swap=dark===(row%2===0) ? [2,3,4,5,8,11,12,13,14] : [0,1,2,6,9,13,14,15];
+  for(let k=0;k<16;k++)block(u+k,v,1,1,dark!==swap.includes(k));
   for(let i=0;i<8;i++){
-    const swap=shortKeys ? i===1 || i===3 || i===5 : i<2 || i>=5;
-    for(const start of [0,1])block(u+i*2+start,v,1,1,dark!==swap);
     // Two stretchers fit between key rows. Start alternate courses
     // with a half stone and keep the joints on the same pitch.
     const ends=i%2 ? [1,2.75,6.25,8] : [1,4.5,8];
@@ -135,7 +136,7 @@ function stoneTile(){
   function block(col,row,wide,span,dark){
     // The pale slabs have coarse salt-and-pepper inclusions. The
     // darker courses read smoother, with a little blue in the grain.
-    const tone=(dark?119:194)+(dark?14:18)*(random()-.5);
+    const tone=(dark?118:192)+(dark?22:24)*(random()-.5);
     const tilt=(random()-.5)*10,phase=random()*Math.PI*2;
     const crown=208+random()*18;
     for(let v=0;v<span*unit;v++){
@@ -149,10 +150,13 @@ function stoneTile(){
         const bevel=dx===1||dy===1;
         const fleck=random();
         const speck=dark ? (fleck<.035?-25:fleck>.98?18:0) : (fleck<.065?-58:fleck>.97?32:0);
-        const grit=(random()+random()-1)*(dark?15:33)+speck;
+        const grit=(random()+random()-1)*(dark?19:38)+speck;
+        // A softer mineral cloud under the sharp grains breaks up the
+        // long honed faces without blurring the narrow inlay joints.
+        const cloud=Math.sin(.14*u+.07*v+phase)*Math.cos(.11*v-.05*u+phase);
         // Each edge texel covers half mortar and half eased stone.
         const light=joint ? tone*.79+((u===0||v===0)?6:-6) : tone+wash+(u===1||v===1?9:bevel?-5:0);
-        const value=light+grit;
+        const value=light+grit+cloud*(dark?4:7);
         color[i*4]=value+(dark?-5:3);
         color[i*4+1]=value;
         color[i*4+2]=value+(dark?6:-4);
@@ -215,14 +219,37 @@ function crossingStones(batch,mat,ring){
       seam([side*half,v],[side*half,sign*reach-rowOffset]);
     }
   }
+  const {u,v,seat,segments}=cover;
+  // Cut only the faces touching the iron seat. Clip the broad tops and
+  // the sloped joints against exactly the same polygon as the rim.
+  const [x,,z]=point(u,v,0);
+  const planes=Array.from({length:segments},(_,i)=>{
+    // Visit opposite quadrants early to reject outlying bevels in full.
+    const side=Math.floor(i/4)+(i%4)*segments/4;
+    const theta=(side+.5)*2*Math.PI/segments, nx=Math.cos(theta),nz=Math.sin(theta);
+    return ([a,,b])=>(a-x)*nx+(b-z)*nz;
+  });
+  const inset=seat*Math.cos(Math.PI/segments);
+  function fitted(face){
+    for(const distance of planes){
+      if(face.every(p=>distance(p)<=inset))continue;
+      const outer=clip(face,inset,1,distance);
+      for(let j=2;j<outer.length;j++)batch.triangle(mat,outer[0],outer[j-1],outer[j]);
+      face=clip(face,inset,-1,distance);
+      if(face.length<3)break;
+    }
+  }
   function stone(col,row,wide,span){
     const a=(col-8)*pitch,b=a+wide*pitch,c=row*depth-rowOffset,d=c+span*depth;
     const corners=(s,h)=>[point(a+s,c+s,h),point(a+s,d-s,h),point(b-s,d-s,h),point(b-s,c+s,h)];
     const top=corners(.009,.05),joint=corners(0,.046);
-    batch.quad(mat,...top);
+    const cut=a<u+seat&&b>u-seat&&c<v+seat&&d>v-seat;
+    if(cut)fitted(top);
+    else batch.quad(mat,...top);
     for(let i=0;i<4;i++){
       const j=(i+1)%4;
-      batch.quad(mat,joint[i],joint[j],top[j],top[i]);
+      if(cut)fitted([joint[i],joint[j],top[j],top[i]]);
+      else batch.quad(mat,joint[i],joint[j],top[j],top[i]);
     }
   }
   for(let row=-4;row<4;row++){
@@ -263,9 +290,9 @@ function plazaPavement(batch,ground,solid,mask,benchMask){
 // set between the square key rows. Centre and diameter are estimates.
 // Cast the repeating grip into a filtered tile, keeping only the
 // concentric edges in geometry. No raised collision on the crossing.
-const cover={u:.94,v:-1.33,r:.48};
+const cover={u:.94,v:-1.33,r:.48,seat:.535,segments:64};
 function crossingCover(batch,solid,m){
-  const {u,v,r}=cover;
+  const {u,v,r,seat,segments}=cover;
   const x=origin[0]+cs*u-sn*v,z=origin[1]+sn*u+cs*v;
   const tile=document.createElement('canvas');
   tile.width=tile.height=512;
@@ -274,10 +301,10 @@ function crossingCover(batch,solid,m){
   // Recessed cells with two broad ribs. The small rim lever slots
   // interrupt the grip, without adding lettering or raised hardware.
   for(let i=0;i<512;i+=16)for(let j=0;j<512;j+=16){
-    ctx.fillStyle='#5c5655';ctx.fillRect(i,j,16,16);
-    ctx.fillStyle='#847872';ctx.fillRect(i,j,16,2);
-    ctx.fillStyle='#222128';ctx.fillRect(i+3,j+3,10,10);
-    ctx.fillStyle='#443b3b';ctx.fillRect(i+3,j+12,10,2);
+    ctx.fillStyle='#5d555c';ctx.fillRect(i,j,16,16);
+    ctx.fillStyle='#928b89';ctx.fillRect(i,j,16,2);
+    ctx.fillStyle='#211d25';ctx.fillRect(i+2,j+3,12,11);
+    ctx.fillStyle='#493739';ctx.fillRect(i+3,j+11,10,3);
   }
   for(const j of [192,304]){
     ctx.fillStyle='#302e32';ctx.fillRect(0,j,512,16);
@@ -289,32 +316,48 @@ function crossingCover(batch,solid,m){
     ctx.fillStyle='#191a21';ctx.fillRect(i-10,239,20,34);
     ctx.fillStyle='#aea69b';ctx.fillRect(i-8,263,16,8);
   }
-  const iron=solid('#ffffff',.66);
+  // Recess the outer cells in the shade of the ring. The 46 cm map
+  // radius is shared with the UV transform below.
+  const radius=.46;
+  const shade=ctx.createRadialGradient(256,256,256*(r-.095)/radius,256,256,256*(r-.057)/radius);
+  shade.addColorStop(0,'rgba(19,16,20,0)');
+  shade.addColorStop(1,'rgba(19,16,20,.64)');
+  ctx.fillStyle=shade;ctx.fillRect(0,0,512,512);
+  const iron=solid('#ffffff',.85);
+  iron.metalness=.28;
   const map=new THREE.CanvasTexture(tile);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=8;
   map.matrixAutoUpdate=false;
-  const a=Math.cos(angle+.38)/.92,b=Math.sin(angle+.38)/.92;
+  const a=Math.cos(angle+.38)/(2*radius),b=Math.sin(angle+.38)/(2*radius);
   map.matrix.set(a,-b,.5-a*x-b*z,-b,-a,.5+b*x-a*z,0,0,1);
   iron.map=map;
+  iron.bumpMap=map;
+  iron.bumpScale=.0018;
   iron.userData.groundTiling=true;
-  const worn=solid('#a29a8f',.48);
+  // A narrow worn crown flanks the recessed seat. Keep both the crown
+  // and the iron face at walking grade and close the cut granite edges.
+  const worn=solid('#a7a5a2',.53);
+  const cast=solid('#413d40',.76);
   const edge=[
-    [r+.055,.051],[r+.043,.052,m.rimStone],[r+.017,.052,m.step],
-    [r+.012,.051,m.base],[r,.053,m.joint],
-    [r-.028,.052,m.joint],[r-.037,.055,worn],[r-.05,.055,m.rimStone],
-    [r-.057,.054,m.joint],
+    [seat,.046],[seat,.05,m.joint],[seat-.008,.046,m.step],
+    [r+.029,.046,m.joint],[r+.022,.05,cast],[r+.014,.05,worn],
+    [r+.01,.048,cast],[r-.023,.048,cast],[r-.028,.046,m.joint],
+    [r-.035,.046,m.joint],[r-.041,.05,worn],[r-.049,.05,worn],
+    [r-.057,.05,cast],
   ];
-  const count=64;
   const ring=i=>{
-    const theta=2*Math.PI*i/count;
+    const theta=2*Math.PI*i/segments;
     return edge.map(([radius,h])=>[x+radius*Math.cos(theta),h,z+radius*Math.sin(theta)]);
   };
   let prev=ring(0);
-  for(let i=1;i<=count;i++){
+  for(let i=1;i<=segments;i++){
     const next=ring(i);
-    for(let j=1;j<edge.length;j++)batch.quad(edge[j][2],prev[j-1],prev[j],next[j],next[j-1]);
-    batch.triangle(iron,prev.at(-1),next.at(-1),[x,.054,z]);
+    for(let j=1;j<edge.length;j++){
+      const finish=i%8===0 && edge[j][2]===cast ? m.joint : edge[j][2];
+      batch.quad(finish,prev[j-1],prev[j],next[j],next[j-1]);
+    }
+    batch.triangle(iron,prev.at(-1),next.at(-1),[x,.05,z]);
     prev=next;
   }
 }
@@ -342,8 +385,8 @@ function pavingShade(){
   }
   // Darken the cut ends of the surrounding granite up to the iron seat.
   const cx=(cover.u+56)*scale,cy=(17-cover.v)*scale;
-  const seat=ctx.createRadialGradient(cx,cy,(cover.r+.036)*scale,cx,cy,(cover.r+.19)*scale);
-  seat.addColorStop(0,'#f00000');seat.addColorStop(.34,'#500000');seat.addColorStop(1,'#000');
+  const seat=ctx.createRadialGradient(cx,cy,(cover.seat-.018)*scale,cx,cy,(cover.seat+.095)*scale);
+  seat.addColorStop(0,'#c00000');seat.addColorStop(.38,'#3a0000');seat.addColorStop(1,'#000');
   ctx.fillStyle=seat;
   ctx.fillRect(cx-scale,cy-scale,2*scale,2*scale);
   // Cast the first riser and the platform lip onto the flat walk,
