@@ -1741,6 +1741,18 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
     if (scopeDrives.has(road.id)) podiumDrive(road, avenues, kerbs, asphalt, mass);
   }
   treeVerge(avenues, kerbs, mass, gardens.turf);
+  // The two westbound lanes narrow after the turn pocket. Carry the
+  // asphalt shoulder to the actual kerbstones instead of leaving a
+  // widening concrete shelf between the edge stripe and the drains.
+  const terrace = plan.paths.find(p => p.id === 1018874678).pts;
+  for (const { at, length, half, side } of avenues.brambleton.runs) {
+    const [x, z] = at(0, 0);
+    if (side !== -1 || x < 98 || !terrace.some(([u, v]) => x === u && z === v)) continue;
+    const lip = half + 0.24;
+    kerbs.ribbon([at(0, -lip), at(length, -lip)], 0.54, false);
+    asphalt.shape([at(0, -lip - 0.24), at(length, -lip - 0.24),
+      at(length, -lip - 2.5), at(0, -lip - 2.5)]);
+  }
   avenueCorners(roads, kerbs, asphalt);
   pressCourt(roads, avenues, kerbs, asphalt, mass);
   pressEntrance(roads, avenues, kerbs, asphalt, mass);

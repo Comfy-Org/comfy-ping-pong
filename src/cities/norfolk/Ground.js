@@ -363,7 +363,7 @@ export class Ground {
     const cornerPlates = brambletonCrossings(avenues, roadway, mass, shadows);
     const { crossingBed } = avenues;
     const crossings = saintPaulsCrossings(plan.paths, avenues, crossingBed, mass, shadows);
-    brambletonGround(plan, avenues.grass, avenues.walks);
+    brambletonGround(plan, avenues, shadows);
     charlottePaving(avenues, plan.roads, kerbs, roadway, mass, shadows);
     const tracks = plazaApproach(avenues, kerbs, roadway, mass);
     greenPaving(avenues);

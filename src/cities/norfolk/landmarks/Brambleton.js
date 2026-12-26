@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { FRONTAGE, granbyBrick, terraceShingles } from '../materials.js';
 import { brickFace } from './StreetFront.js';
 import { edge, edgeFrame } from './Frontage.js';
+import { STREET } from './Podium.js';
+import { panels } from '../props/WalkRuns.js';
 import { busTerminal } from './BusTerminal.js';
 import { queenStreet } from './QueenStreet.js';
 import { communityCenter, youngSchool } from './YoungSchool.js';
 import { pilotPlace, pilotAnnex } from './PilotPlace.js';
 import { Parts, brickPanel, roofSheets } from './parts.js';
-import { courtRows, terraceRows, rowDoors, youngTerrace } from './YoungTerrace.js';
+import { courtRows, terraceRows, rowLayout, rowDoors, youngTerrace } from './YoungTerrace.js';
 
 const { windows, recess, slate, lintel, cornice, roofs, sky, shop } = FRONTAGE;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -405,7 +407,7 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
 }
 
 /** Flat paving keeps the entire hotel court and residential paths open. */
-export function brambletonGround(plan, grass, walks) {
+export function brambletonGround(plan, { grass, walks, downtown }, shadows) {
   grass.shape([[-51, -227], [-19, -237], [4, -191], [-49, -178]]);
   // A continuous lawn from the loop road to the north sidewalk.
   // Terminate the paths on the walk, short of its roadside paver strip.
@@ -415,8 +417,9 @@ export function brambletonGround(plan, grass, walks) {
   for (const b of plan.buildings) {
     const courtRow = courtRows.has(b.id);
     if (!courtRow && !terraceRows.has(b.id)) continue;
-    for (let i = 0; i < b.ring.length; i++) {
-      const a = b.ring[i], c = b.ring[(i + 1) % b.ring.length];
+    const { walls, stair, direction, setback } = rowLayout(b);
+    for (let i = 0; i < walls.length; i++) {
+      const a = walls[i], c = walls[(i + 1) % walls.length];
       const { length: w, point } = edgeFrame(a, c);
       if (w < 20) {
         // The last gable on Lincoln is only two metres from the map
@@ -426,13 +429,32 @@ export function brambletonGround(plan, grass, walks) {
         grass.shape([point(0), point(w), point(w, verge), point(0, verge)]);
         // Carry both long walks round the end landing, set back from
         // the trees in the verge and the through walk on Brambleton.
+        if (i === stair) {
+          // Pass the foot of the stair, then turn into both courts.
+          // Keep the front path on its original line across the lawn.
+          const path = [point(-4.6, setback), point(-turn, depth + setback),
+            point(w + turn, depth + setback), point(w + 4.6, setback)];
+          const foot = direction === 1 ? -0.46 : w + 0.46;
+          const yaw = Math.atan2(a[1] - c[1], c[0] - a[0]);
+          const [x, z] = point(w / 2 - direction * (w / 4 - 0.46), 0.63);
+          shadows.pad(x, STREET, z, w / 2 + 0.46, 1.25, yaw, 0.83, 0.62);
+          shadows.pad((a[0] + c[0]) / 2, STREET, (a[1] + c[1]) / 2, w, 0.2, yaw, 1.12);
+          walks.ribbon(path, 1.35);
+          panels(downtown, path, 1.35);
+          walks.ribbon([point(foot, 0), point(foot, depth + setback)], 1.56, false);
+          continue;
+        }
         walks.ribbon([point(-4.6), point(-turn, depth), point(w + turn, depth), point(w + 4.6)], 1.35);
         walks.ribbon([point(w / 2, -1.13), point(w / 2, depth)], 1.95, false);
         continue;
       }
       grass.shape([point(0), point(w), point(w, 5), point(0, 5)]);
-      const ends = [point(0, 4.6), point(w, 4.6)];
+      // Keep the avenue junctions fixed even when the facade steps
+      // back. Only the door branches move with the new wall.
+      const walk = edgeFrame(b.ring[i], b.ring[(i + 1) % walls.length]);
+      const ends = [walk.point(0, 4.6), walk.point(walk.length, 4.6)];
       walks.ribbon(ends, 1.35);
+      if (!courtRow) panels(downtown, ends, 1.35);
       const pairs = rowDoors(w), offset = w / pairs.length * 0.18;
       for (const x of pairs) {
         for (const t of [x - offset, x + offset]) {
@@ -451,7 +473,12 @@ export function brambletonGround(plan, grass, walks) {
         const [a, c] = northWalk[i - 1], [u, v] = northWalk[i];
         const slope = (v - c) / (u - a);
         const dz = (c + (x - a) * slope - z) / (1 - 0.24 * slope);
-        if (dz > 0 && dz < 21) walks.ribbon([end, junction || [x + dz * 0.24, z + dz]], 1.35, false);
+        if (dz <= 0 || dz >= 21) continue;
+        const target = junction || [x + dz * 0.24, z + dz];
+        const link = edgeFrame(end, target);
+        walks.ribbon([end, target], 1.35, false);
+        // Stop at the back of the public walk, before its brick header.
+        panels(downtown, [end, link.point(link.length - 1.2)], 1.35);
       }
     }
   }
