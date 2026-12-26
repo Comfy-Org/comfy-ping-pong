@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, sash } from './StreetFront.js';
+import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import { westUpper, westWall } from './WestFront.js';
 
@@ -92,6 +93,11 @@ function houseRoof(mass, glass, wall, hip, id, eaves) {
     mass.block(rect(x - 0.57, x + 0.57, z + 0.41, z - 0.41), {
       base: cap - 0.22, top: cap + 0.06, tone: red, roof: slate, edges: false,
     });
+    for (const dx of [-0.235, 0.235]) {
+      const flue = (r) => rect(x + dx - r, x + dx + r, z + r, z - r);
+      mass.loft(flue(0.162), flue(0.122), cap + 0.06, cap + 0.38, clay);
+      mass.block(flue(0.152), { base: cap + 0.38, top: cap + 0.45, tone: brown, roof: bronze, edges: false });
+    }
   }
 
   if (!dormers.has(id)) return;
@@ -105,6 +111,9 @@ function houseRoof(mass, glass, wall, hip, id, eaves) {
     mass.block(box, { base: sill, top: head, tone: lintel, edges: false });
     const gable = face(mass, box[0], box[1]);
     sash(glass, gable, 0.82, 1.22, sill + 0.28, head - 0.15, j);
+    gable.band(0.09, 1.55, sill + 0.18, sill + 0.28, 0.148, precast);
+    for (const a of [0.115, 1.525]) gable.band(a - 0.06, a + 0.06, sill, head, 0.104, lintel);
+    gable.band(-0.09, 1.73, head - 0.1, head, 0.145, lintel);
     const section = (l, r) => gable.rect(l, r, 0.1, -run * 0.65);
     mass.loft(section(-0.08, 1.72), section(0.79, 0.85), head, head + 0.68, lintel);
     for (const s of [-1, 1]) {
@@ -120,6 +129,9 @@ function mansard(mass, glass, wall, start, end, base, top) {
   const lower = wall.rect(start, end, -0.28, -20.23);
   const upper = wall.rect(start + 2.35, end - 2.35, -2.63, -17.88);
   mass.loft(lower, upper, base, top, slate, { cap: true });
+  around(mass, upper, ({ length, band }) => {
+    band(-0.09, length + 0.09, top - 0.08, top + 0.16, 0.13, bronze, -0.15);
+  });
   around(mass, lower, ({ length, rect }) => {
     for (let i = 0; i < 4; i++) {
       const x = (i + 0.5) * length / 4;
@@ -127,6 +139,8 @@ function mansard(mass, glass, wall, start, end, base, top) {
       mass.block(box, { base: base + 0.46, top: base + 2.58, tone: lintel, edges: false });
       const dormer = face(mass, box[0], box[1]);
       sash(glass, dormer, 0.73, 1.13, base + 0.65, base + 2.43, i);
+      dormer.band(0.03, 1.43, base + 0.55, base + 0.65, 0.18, precast);
+      for (const a of [0.06, 1.4]) dormer.band(a - 0.049, a + 0.049, base + 0.62, base + 2.57, 0.13, lintel);
       dormer.band(-0.09, 1.55, base + 2.58, base + 2.76, 0.12, bronze, -1.57);
     }
   });
@@ -170,14 +184,48 @@ export function westEdge(mass, bricks, b, glass, decks) {
       upper(6, 20.1, 102.4, 2.3, 22.7, top, precast);
       mansard(mass, glass, wall(6), 0.4, 19.6, eaves, top);
       mansard(mass, glass, wall(6), 103.1, 121.1, eaves, top);
+      for (const x of [28, 57, 88]) plantScreen(mass, decks, wall(6).rect(x, x + 7, -9.4, -14.6), top, 1.55);
       break;
+    case 407401924: {
+      // The deck sits between two taller wings. Return the parapet
+      // along the free ends and keep a clear centre aisle on top.
+      const f = wall(0);
+      for (const i of [1, 4]) {
+        const { length, band } = wall(i);
+        band(0, length, top, top + 0.83, 0.085, precast, -0.2);
+        band(0, length, top + 0.83, top + 0.94, 0.14, lintel, -0.24);
+      }
+      for (const d of [1.2, 12.3, 19.7, 31.2]) {
+        for (let i = 0; i < 17; i++) {
+          const x = 4 + i * 2.82;
+          const line = f.rect(x - 0.043, x + 0.043, -d, -d - 5.1);
+          mass.block(line, { base: top + 0.025, top: top + 0.04, tone: lintel, roof: lintel, edges: false });
+        }
+      }
+      break;
+    }
     case 407401693: // large court and the narrower west hall
       upper(15, 1, 47.7, 1, 53.2, 13.4, red);
       upper(15, 55.6, 75.1, 0, 45.8, 11.6, clay);
       break;
-    case 407402585: upper(9, 8.7, 26.2, 0.7, 21.6, 9.8, bronze); break;
+    case 407402585: {
+      upper(9, 8.7, 26.2, 0.7, 21.6, 9.8, bronze);
+      // Low, four-sided rooflight over the older studio entrance.
+      const { rect } = wall(9);
+      mass.block(rect(1.5, 7.1, -1.9, -7.5), { base: top, top: top + 0.36, tone: slate });
+      mass.loft(rect(1.4, 7.2, -1.8, -7.6), rect(4.18, 4.42, -4.58, -4.82),
+        top + 0.36, top + 1.51, officeGlass[3], { cap: true });
+      break;
+    }
     case 1180514589: upper(3, 4, 41, 9, 33, 11.8, officeGlass[2]); break;
     case 407403206: upper(7, 3, 18.9, 3, 42.6, 8.9, buff); break;
+    case 1180514588:
+      plantScreen(mass, decks, wall(0).rect(6, 12, -4, -9), top, 1.45);
+      break;
+    case 407403056:
+    case 407401925:
+      for (const x of [8, 37]) plantScreen(mass, decks, wall(entrance).rect(x, x + 6, -4, -7.7), top, 1.21);
+      break;
     case 407402909: upper(7, 1, 11.7, 1, 35, 11.2, brown); break;
     case 407401912: upper(7, 0.3, 29.4, 0.3, 29.4, 11.8, clay); break;
   }
