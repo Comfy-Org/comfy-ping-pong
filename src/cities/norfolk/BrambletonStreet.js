@@ -119,7 +119,9 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   // Ease away from the sidewalk before the raised kerbs begin. Leave
   // the approach and the entire concrete apron flush for pedestrians.
   const shift = 1.06, end = length - 7.4, taperWidth = 0.22;
-  const run = 2.65, nose = end - run;
+  // A full semicircle closes the blacktop. Both edges of the
+  // concrete channel share a centre so its width holds at the tip.
+  const run = half - taperWidth, nose = end - run;
   asphalt.ribbon(points.slice(0, -1), road.width, false);
   // Ease the loading lane away from the through walk and flare the
   // podium side into the junction. Keep both ends flush at the walks.
@@ -128,7 +130,7 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   // Ease both gutters towards the unloading apron, leaving a
   // continuous brick margin along the wall and the through walk.
   const stations = [0, 0.25, 0.5, 0.75, ...Array.from({ length: 10 }, (_, i) => i + 1),
-    ...Array.from({ length: 11 }, (_, i) => 10 + (nose - 20) * (i + 1) / 12),
+    ...Array.from({ length: 13 }, (_, i) => 10 + (nose - 20) * (i + 1) / 14),
     ...Array.from({ length: 9 }, (_, i) => nose - 10 + 1.25 * i), end];
   const offset = (t, side, lip = 0) => {
     const f = Math.min(t / 10, 1);
@@ -137,9 +139,12 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     const taper = taperWidth * u * u * (3 - 2 * u);
     // Widen the lay-by against the podium, holding both tangents
     // at the crossing and the final approach to the oval apron.
-    const bay = t > 10 && t < nose - 10 ? Math.sin(Math.PI * (t - 10) / (nose - 20)) ** 2 : 0;
+    // Keep the lane full width alongside the middle of the wall,
+    // with matching reverse curves into and out of the lay-by.
+    const b = Math.max(0, Math.min(1, (Math.min(t, nose - t) - 10) / 6));
+    const bay = b * b * (3 - 2 * b);
     return shift * f * f * (3 - 2 * f) + side * (half + lip - taper) + flare +
-      (side > 0 ? 0.4 : 0.12) * bay;
+      (side > 0 ? 0.4 : -0.12) * bay;
   };
   const edge = (t, side, lip) => at(t, offset(t, side, lip));
 
@@ -169,14 +174,14 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   // The concrete channel runs from the sill to the oval landing.
   const gutter = 0.24;
   const bank = side => stations.filter(t => t < nose).map(t =>
-    edge(t, side, -gutter * Math.min(1, t / (start * 0.58))));
-  // Join both gutters tangentially with a single elliptical paving
-  // joint. Use the same curve for the lip and the inset apron.
-  const joint = inset => Array.from({ length: 17 }, (_, i) => {
-    const a = i * Math.PI / 16, t = nose + (run - inset) * Math.sin(a);
-    const width = half - taperWidth - inset;
-    return at(t, shift - width * Math.cos(a));
+    edge(t, side, -gutter * Math.min(1, t / start)));
+  // Join both gutters tangentially. Use the same arc for the lip
+  // and the inset apron.
+  const channel = Array.from({ length: 17 }, (_, i) => {
+    const a = i * Math.PI / 16;
+    return d => at(nose + (run + d) * Math.sin(a), shift - (run + d) * Math.cos(a));
   });
+  const joint = inset => channel.map(point => point(-inset));
   asphalt.shape([...bank(-1), ...joint(gutter), ...bank(1).reverse()]);
   brick.shape(strip(2, length + 2, -1.55, 3.8));
   for (const side of [-1, 1]) {
@@ -228,6 +233,19 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   // Carry the gutter all the way around the asphalt. The apron
   // meets its outer edge flush at the foot of each stair landing.
   kerbs.ribbon(joint(gutter / 2), gutter + 0.04, false);
+  // Continue the poured channel across the dropped kerbs. Pinch
+  // the blacktop into the flat apron before the first raised stone.
+  const drain = side => stations.filter(t => t >= start && t < nose)
+    .map(t => d => edge(t, side, d));
+  const rim = [...drain(-1), ...channel, ...drain(1).reverse()];
+  for (let i = 1; i < rim.length; i++) {
+    const a = rim[i - 1], b = rim[i];
+    const section = inset => {
+      const edge = [a(-inset), b(-inset), b(inset - gutter), a(inset - gutter)];
+      return west ? edge : edge.reverse();
+    };
+    mass.loft(section(0), section(0.019), 0, 0.014, FRONTAGE.cornice, { cap: true });
+  }
   for (const side of [-1, 1]) {
     const reach = side > 0 ? start : 10;
     const line = stations.filter(t => t >= reach).map(t => d => edge(t, side, d));
@@ -1652,13 +1670,16 @@ function medianBeds(mass, left, right) {
   }
 }
 
-function treeVerge({ grass, brick, brambleton: { narrow } }, kerbs, mass) {
+function treeVerge({ brick, brambleton: { narrow } }, kerbs, mass, turf) {
   // Round the verge between the two loading aprons. Keep the
   // kerb on the planted side of the continuous Brambleton walk.
   const verge = edgeFrame([-34.6, -108.91], [8.36, -119.28]);
+  // Pull both noses back from the oval aprons. Keep the street
+  // edge aligned to the tree wells and sweep the wall edge out
+  // from the two narrower ends to a full-width planted strip.
   const endArc = (t, side) => Array.from({ length: 13 }, (_, i) => {
     const a = i * Math.PI / 12;
-    return verge.point(t + side * 1.94 * Math.sin(a), side * 1.94 * Math.cos(a));
+    return verge.point(t + side * 1.48 * Math.sin(a), 0.46 + side * 1.48 * Math.cos(a));
   });
   // Return the kerb behind the three compact tree grates. Measure
   // along the verge so each recess follows its actual planting site.
@@ -1677,11 +1698,16 @@ function treeVerge({ grass, brick, brambleton: { narrow } }, kerbs, mass) {
     }
   }
   lawn.push(...endArc(verge.length, 1));
+  for (let i = 1; i < 32; i++) {
+    const t = verge.length * (1 - i / 32);
+    const f = Math.min(1, Math.min(t, verge.length - t) / 9);
+    lawn.push(verge.point(t, -1.02 - 0.92 * f * f * (3 - 2 * f)));
+  }
   // Continue the brick bed of both drives around the verge.
   const margin = 2.74;
   brick.shape([verge.point(-margin, margin), verge.point(verge.length + margin, margin),
     verge.point(verge.length + margin, -margin), verge.point(-margin, -margin)]);
-  grass.shape(lawn);
+  turf.shape(lawn);
   kerbs.ribbon([...lawn, lawn[0]], 0.68, false);
 
   // Cut adjacent bevels on the same bisector. Separate rectangular
@@ -1696,11 +1722,8 @@ function treeVerge({ grass, brick, brambleton: { narrow } }, kerbs, mass) {
     const scale = 1 / (1 + a * u + b * v);
     return d => [x + d * (a + u) * scale, z + d * (b + v) * scale];
   });
-  joints.forEach((start, i) => {
-    const end = joints[(i + 1) % joints.length];
-    const course = r => [start(r), end(r), end(-r), start(-r)];
-    mass.loft(course(0.16), course(0.134), 0, 0.105, FRONTAGE.cornice, { cap: true });
-  });
+  const stones = joints.map(at => d => at(d - 0.16));
+  sidewalkCurb(mass, [...stones, stones[0]], 0.32, false, false);
 }
 
 export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) {
@@ -1717,7 +1740,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
     if (road.id === 407836648) schoolDrive(road, avenues, kerbs, asphalt, mass);
     if (scopeDrives.has(road.id)) podiumDrive(road, avenues, kerbs, asphalt, mass);
   }
-  treeVerge(avenues, kerbs, mass);
+  treeVerge(avenues, kerbs, mass, gardens.turf);
   avenueCorners(roads, kerbs, asphalt);
   pressCourt(roads, avenues, kerbs, asphalt, mass);
   pressEntrance(roads, avenues, kerbs, asphalt, mass);

@@ -5,20 +5,18 @@ import { Parts } from './parts.js';
 // Scale the section from Segal & Adriaenssens (2013), Table 2,
 // to the larger mapped bearing circle, preserving the edge slope.
 const RISE_PER_RADIUS = (29.7 - 12.6) / (99.5 / 2);
-const VENT = 6.05;
+const VENT = 5.22;
 
-// The roof reads as long, overlapping sweeps in aerial views. Vary
-// their exposure around the drum without cutting joints in the shell.
-// Integral harmonics keep both sides of the longitude seam identical.
+// Broad fields of buff coating follow the bays up the slope. Vary
+// the start and finish of the lifts around the shell. A single lift
+// all the way round produces dark hoops across the skyline.
 function coating(angle, distance, radius) {
-  const course = distance + 0.15 * Math.sin(angle * 5 + distance * 0.13)
-    + 0.09 * Math.sin(angle * 17 - distance * 0.8);
-  const swath = Math.sin(course * 4.26 + 0.87 * Math.cos(course * 1.14));
-  const exposure = Math.cos(angle * 7 + course * 0.19) * Math.sin(angle * 11 - course * 0.32);
-  const lift = Math.sin(course * 2.23 + exposure) * 0.041 + swath * (0.058 + 0.035 * exposure);
-  const fan = Math.cos(angle * 24 + 0.14 * Math.sin(course * 0.54));
-  const overlap = Math.pow(Math.max(0, fan), 6) * THREE.MathUtils.smoothstep(radius, 13, 40);
-  return 1 + lift + overlap * (0.094 + 0.04 * exposure);
+  const drift = Math.sin(angle * 3 + distance * 0.19) + 0.46 * Math.sin(angle * 9 - distance * 0.34);
+  const lift = distance * 1.53 + 1.21 * drift;
+  const field = Math.cos(angle * 7 + 0.22 * drift) * Math.sin(lift * 0.41);
+  const bay = Math.cos(angle * 24 + drift * 0.18);
+  const overlap = Math.max(0, bay) ** 5 * THREE.MathUtils.smoothstep(radius, 16, 39);
+  return 1 + 0.062 * field + 0.021 * Math.sin(lift) + overlap * (0.047 + 0.025 * field);
 }
 
 // Revolve a spherical cap between two radii. Distribute the coating
@@ -47,14 +45,14 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
     const row = i % profile.length;
     const r = profile[row].x, d = distance[row];
     const light = opening ? Math.min(
-      0.29 + 0.71 * THREE.MathUtils.smoothstep(r - opening, 0.68, 2.45),
+      0.36 + 0.64 * THREE.MathUtils.smoothstep(r - opening, 0.48, 1.94),
       0.72 + 0.28 * THREE.MathUtils.smoothstep(d, 0, 0.87),
     ) * coating(uv.getX(i) * Math.PI * 2, d, r) : 1;
     // The paler perimeter coating follows the roll of the shell.
     // Measure its width along the slope, independent of cap radius.
     const band = opening ? 1 - THREE.MathUtils.smoothstep(d, 0.59, 1.11) : 0;
-    tint.setXYZ(i, light * (1.04 + 0.52 * band), light * (1.13 + 0.56 * band),
-      light * (1.26 + 0.59 * band));
+    tint.setXYZ(i, light * (1.12 + 0.44 * band), light * (1.14 + 0.55 * band),
+      light * (1.19 + 0.66 * band));
     if (opening) uv.setY(i, distance[row] / distance.at(-1));
     else {
       // Only a small patch of the coating fits on the raised vent lid.

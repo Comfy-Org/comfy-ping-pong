@@ -5,23 +5,27 @@ import { casting } from './parts.js';
 // splayed to follow the flared beam. The long fold migrates from the
 // inside of each blade to its outside as the section opens out.
 function blade(side, radius, bearing, slope) {
-  const { root, tip, inner, outer, bottom, top, halfWidth, step } = bearing;
+  const { root, tip, inner, outer, bottom, top, halfWidth } = bearing;
   const vertices = [], uv = [], colors = [], triangles = [];
-  const length = Math.hypot(top - bottom, outer - inner, tip - root);
+  // Each head bears inside its own half-panel. Use the chord, not
+  // the radial distance, so both edges seat on the same circle.
+  const headAngle = Math.asin(tip / inner);
+  const headZ = inner * Math.cos(headAngle);
+  const length = Math.hypot(top - bottom, outer - headZ, tip - root);
   const mix = THREE.MathUtils.lerp;
   const section = (t, ridge, depth) => {
     const w = mix(root, halfWidth, t) - bearing.waist * t * (1 - t);
-    const angle = side * t * step / 4;
+    const angle = side * t * headAngle;
     const cos = Math.cos(angle), sin = Math.sin(angle);
     const x = side * mix(root, tip, t);
-    const z = mix(outer, inner * Math.cos(step / 4), t) - radius;
+    const z = mix(outer, headZ, t) - radius;
     const y = mix(bottom, top, t);
     // Start with the exact inclined pin section. Spread the two
     // arrises out to a deep, nearly horizontal seat at the collector.
     const cut = mix(0.035, 0.065, t);
-    const back = mix(bearing.depth, 1.08, t);
-    const front = mix(bearing.depth, 0.83, t);
-    const point = (u, v) => [x + u * cos + v * sin, y + mix(slope, 0.15, t) * v, z + v * cos - u * sin];
+    const back = mix(bearing.depth, 0.87, t) + 0.72 * depth;
+    const front = mix(bearing.depth, 0.72, t) + 0.32 * depth;
+    const point = (u, v) => [x + u * cos + v * sin, y + mix(slope, 0.09, t) * v, z + v * cos - u * sin];
     // The section goes from a rectangular pin to a folded kite and
     // back to a broad flat bearing. Pull the rear arrises together
     // under the blade, retaining the full depth down its spine.
@@ -31,15 +35,15 @@ function blade(side, radius, bearing, slope) {
     const left = side > 0 ? inside : outside, right = side > 0 ? outside : inside;
     return [point(-keel, -back), point(keel, -back),
       point(w, cut - cheek), point(w, right - cut), point(w - cut, right),
-      point(side * ridge * (w - cut), front + 0.25 * depth), point(cut - w, left),
+      point(side * ridge * (w - cut), front + 0.49 * depth), point(cut - w, left),
       point(-w, left - cut), point(-w, cut - cheek)];
   };
   // Turn the fold gradually across the face. The long, sunlit plane
   // fans out from the pin and runs flush into the underside of the lip.
   const stations = [[0, -0.92, 0, 0.8], [0.035, -0.9, 0.031, 1.04],
-    [0.18, -0.86, 0.19, 1.24], [0.39, -0.74, 0.34, 1.31],
-    [0.63, -0.58, 0.42, 1.32], [0.81, -0.39, 0.31, 1.27],
-    [0.92, -0.14, 0.12, 1.16], [0.975, 0.21, 0.025, 0.89], [1, 0.64, 0, 0.48]];
+    [0.18, -0.87, 0.21, 1.19], [0.39, -0.83, 0.35, 1.22],
+    [0.63, -0.77, 0.43, 1.24], [0.81, -0.66, 0.34, 1.18],
+    [0.92, -0.36, 0.18, 1.04], [0.975, 0.21, 0.025, 0.89], [1, 0.64, 0, 0.48]];
   const loops = stations.map(args => section(...args));
   // Share normals along each ruled face, keeping a sharp crease where
   // adjacent faces meet. The foot matches the bevel on the pin.
@@ -126,7 +130,8 @@ export function buttress(radius, seat, soffit, step) {
   const joints = [casting([heel, neck], neck[6])];
   // Reuse the pin and head dimensions in the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.52, inner: seat, outer: radius + neck[4],
-    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4), halfWidth: 1.96, waist: 0.26, step };
+    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step * 0.218),
+    halfWidth: 1.61, waist: 0.38, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -135,14 +140,16 @@ export function buttress(radius, seat, soffit, step) {
 
 // A complete curved unit with a projecting drip, a battered face and
 // returns into the joint. Bend a straight extrusion around the drum.
-export function rimPanel(radius, soffit, rim, span) {
+export function rimPanel(radius, lip, soffit, rim, span) {
   const h = rim - soffit;
   // The low seat runs out past the head of the fork. The fascia
   // sweeps up and out from a recessed drip to the pale rolled cap.
-  const outline = [[0.24, 0], [2.48, 0], [2.74, 0.035], [2.84, 0.11],
-    [2.84, 0.19], [2.78, 0.21], [2.78, 0.27], [3.04, 0.27],
-    [3.49, 0.38], [3.91, 0.54], [4.24, 0.74], [4.55, h - 0.26],
-    [4.63, h - 0.115], [4.41, h - 0.115], [3.25, h - 0.46], [0.24, 0.65]];
+  const edge = lip - radius;
+  const outline = [[0.24, 0], [1.83, 0], [2.02, 0.06], [2.12, 0.14],
+    [2.12, 0.19], [2.05, 0.22], [2.05, 0.28], [2.23, 0.28],
+    [edge - 0.64, 0.39], [edge - 0.38, 0.57], [edge - 0.19, 0.79],
+    [edge - 0.07, h - 0.105], [edge - 0.29, h - 0.105],
+    [edge - 0.83, h - 0.4], [0.24, 0.69]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (radius + 2.1) * span - 0.025;
   const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 10, bevelEnabled: false });
@@ -157,7 +164,7 @@ export function rimPanel(radius, soffit, rim, span) {
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     // The exposed aggregate on the outer sweep catches warmer light
     // than the board-formed soffit in the shadow of the lip.
-    const warmth = THREE.MathUtils.smoothstep(r - radius, 2.82, 3.5);
+    const warmth = THREE.MathUtils.smoothstep(r - radius, 2.09, 2.7);
     const light = (Math.abs(u) > length / 2 - 0.01 ? 0.89 : 1) *
       (y < 0.17 ? 0.77 : y <= 0.27 ? 0.35 : 0.84 + 0.48 * y / h);
     tone.push(light * (1 + 0.25 * warmth), light * (1 - 0.12 * warmth), light * (1 - 0.44 * warmth));
