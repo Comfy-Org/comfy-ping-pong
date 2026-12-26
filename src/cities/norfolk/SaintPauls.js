@@ -297,8 +297,14 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   brick.shape([[123, 32], [134, 32], [151, 58], [173, 87], [165, 92], [124, 92]]);
   // Cut the concrete bed and both panel fields to the same flare.
   // Leave a continuous brick margin between the fan and the grass.
-  const spread = t => 12.5 - 6.06 * Math.max(0, Math.min(1, (t - 4.1) / 9.1));
-  const fan = side => [-1, 4.1, 13.2, 14.6].map(t => [125 + t, 62 + side * spread(t)]);
+  const spread = t => {
+    const u = Math.max(0, Math.min(1, (t - 2.4) / 11.9));
+    return 12.5 - 6.06 * u * u * (3 - 2 * u);
+  };
+  const fan = side => Array.from({ length: 17 }, (_, i) => {
+    const t = i * 14.6 / 16;
+    return [125 + t, 62 + side * spread(t)];
+  });
   walks.shape([...fan(-1), ...fan(1).reverse()]);
   walks.ribbon([[141.2, 62], [155.4, 62]], 5.4, false);
   walks.ribbon([[141.2, 40], [141.2, 101.5]], 3.2, false);
@@ -308,11 +314,15 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   // Joint the two side fields to the door axis. Follow the splay
   // of the lawns with cut flags, leaving the centre run uninterrupted.
   for (const side of [-1, 1]) {
-    const apron = (t, d) => {
-      const span = spread(t) - 2.7;
-      return [125 + t, 62 + side * (2.7 + span / 2) - d * span / 9.8];
-    };
-    landings.push({ at: apron, width: 9.8, length: 14.6 });
+    // Two narrower fields per wing. Carry the joint from each
+    // window bank to the through walk without cutting the door axis.
+    for (const centre of [0.25, 0.75]) {
+      const apron = (t, d) => {
+        const span = spread(t) - 2.7;
+        return [125 + t, 62 + side * (2.7 + span * centre) - d * span / 9.8];
+      };
+      landings.push({ at: apron, width: 4.9, length: 14.6 });
+    }
   }
   // Continue the sidewalk across the drop-off, breaking the scoring
   // at the two brick borders on the entrance axis.
@@ -325,12 +335,28 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     grass.shape(outline);
     kerbs.ribbon([...outline, outline[0]], 0.24, false);
   }
-  lawn([[126, 34], [133.7, 34], ...bend([135.7, 34], [139.3, 39], [139.3, 41]),
-    ...bend([139.3, 52.8], [139.3, 55.2], [137.5, 53.8]),
-    ...bend([132.1, 49.45], [130.3, 48], [128.8, 48]), [126, 48]]);
-  lawn([[126, 76.1], ...bend([128.8, 76.1], [130.3, 76.1], [132.1, 74.65]),
-    ...bend([137.1, 70.6], [138.9, 69.1], [138.9, 71.6]),
-    ...bend([138.4, 88.4], [138.4, 91.4], [135.4, 91.4]), [126, 91.4]]);
+  // The granite returns follow the flare of the forecourt, then
+  // sweep parallel to the boulevard footway. Both ends drop flush
+  // before the transverse walks at the loading court and Charlotte.
+  for (const side of [-1, 1]) {
+    const end = side < 0 ? 34 : 91.4;
+    const lip = t => [125 + t, 62 + side * (spread(t) + 1.35)];
+    const turn = bend(lip(11.4), [138.86, 62 + side * 7.26], [138.86, 62 + side * 9.54]);
+    const rim = [...Array.from({ length: 10 }, (_, i) => lip(1 + 1.04 * i)), ...turn,
+      [138.86, 62 + side * 16.5]];
+    const tail = side < 0
+      ? bend([138.86, 40.8], [138.86, 38.54], [133.7, end])
+      : bend([138.86, 87.9], [138.86, end], [135.4, end]);
+    rim.push(...tail);
+    lawn([...rim, [126, end]]);
+    const stations = rim.map(([x, z], i) => {
+      const [a, b] = rim[Math.max(0, i - 1)], [u, v] = rim[Math.min(i + 1, rim.length - 1)];
+      const k = side / Math.hypot(u - a, v - b);
+      return d => [x + (v - b) * k * (d - 0.13), z - (u - a) * k * (d - 0.13)];
+    });
+    sidewalkCurb(mass, stations, 0.26);
+    borders.push({ stations, width: 0.26 });
+  }
   // Clear the curved drop-off, with a continuous stone link from
   // the east doors to the broad sidewalk at the Charlotte crossing.
   brick.shape([[125, 91], [153, 91], [153, 102.7], [125, 102.7]]);

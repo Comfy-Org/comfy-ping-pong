@@ -167,7 +167,6 @@ function cladding(panels) {
     }
     g.setAttribute('color', tint);
   }
-  return panels.mesh(travertine(), 'Travertine screens and ticket windows');
 }
 
 // Full-depth travertine returns around three punched ticket openings.
@@ -332,35 +331,48 @@ function eastFront({ panels, shade, trim, caps, decks }, facade, edge, wall, z, 
     doors.add(new THREE.PlaneGeometry(1.27, 2.14), edge - 0.62, STREET + 1.36, z + u, Math.PI / 2);
     band(light, u + (j % 2 ? -0.53 : 0.53), 0.036, 0.91, 0.72, -0.54, 0.11);
   }
-  // A single cantilever over the doors with swept wings above both
-  // ticket windows. Each folded course shares the same three edges.
-  // Recess the roof behind the swept coping. Keep the membrane in
-  // the upper roof batch so the sheet width matches at every level.
-  const reach = 4.28, taper = 2.24, rim = 0.22;
-  const front = edge + reach - rim, back = edge - 0.85;
-  const end = (width - rim) / 2;
-  roofSheets(decks, [[back, z - end], [front - taper, z - end], [front, z - bay / 2],
-    [front, z + bay / 2], [front - taper, z + end], [back, z + end]], STREET + 3.414, 2);
-  for (const dir of [-1, 1]) {
-    const length = reach - taper + 0.86;
-    band(caps, dir * end, rim, 3.39, 0.09, length / 2 - 0.86, length);
+  // Turn the arch of the high roof into a shallow bow over the lower
+  // entrance. The cantilever is deepest on the centre door axis. Its
+  // underside rises from the wall to a thin, continuous stone fascia.
+  const half = width / 2, reach = 4.92, sweep = 2.74, rim = 0.21;
+  const stations = 36, back = -0.86;
+  const projection = u => reach - sweep * (u / half) ** 2;
+  const arc = Array.from({ length: stations + 1 }, (_, i) => {
+    const u = (2 * i / stations - 1) * (half - rim);
+    return [edge + projection(u) - rim, z + u];
+  });
+  roofSheets(decks, [[edge + back, z - half + rim], ...arc, [edge + back, z + half - rim]],
+    STREET + 3.414, stations + 2, 1.36);
+  // Sweep every section through the same stations so the lip, chase
+  // and sloping soffit meet on both end returns.
+  function course(batch, base, top, inset, depth, lift = 0) {
+    const g = new THREE.BoxGeometry(1, 1, width, 1, 1, stations);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getZ(i), front = projection(u) - inset;
+      const leading = p.getX(i) > 0;
+      const out = leading ? front : depth ? front - depth : back;
+      const y = p.getY(i) > 0 ? top : base + (leading ? lift : 0);
+      p.setXYZ(i, out, y, u);
+    }
+    g.computeVertexNormals();
+    batch.add(g, edge, STREET, z);
   }
-  for (let i = -1; i <= 1; i++) {
-    const course = (parts, base, h, setback, depth = 0) => {
-      const front = reach - setback, back = depth ? front - depth : -0.86;
-      const g = new THREE.BoxGeometry(front - back, h, bay);
-      const p = g.attributes.position;
-      for (let k = 0; k < p.count; k++) {
-        if (i * p.getZ(k) > 0 && (depth || p.getX(k) > 0)) p.setX(k, p.getX(k) - taper);
-      }
-      g.computeVertexNormals();
-      parts.add(g, edge + (front + back) / 2, STREET + base + h / 2, z + i * bay);
-    };
-    course(trim, 2.7, 0.27, 0.46);
-    course(panels, 2.97, 0.42, 0.1);
-    course(caps, 3.39, 0.09, 0, rim);
-    course(frames, 2.79, 0.18, 0.24, 0.25);
-    course(light, 2.675, 0.03, 0.52, 0.085);
+  course(trim, 2.7, 3.05, 0.42, 0, 0.22);
+  course(frames, 2.92, 3.05, 0.24, 0.19);
+  course(light, 2.907, 2.925, 0.33, 0.082);
+  course(panels, 3.05, 3.39, 0.055, 0);
+  course(caps, 3.39, 3.48, 0, rim);
+  for (const dir of [-1, 1]) {
+    // Mitre the side return to the inner edge of the bowed cap.
+    const g = new THREE.BoxGeometry(1, 0.09, rim);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = dir * (half - rim / 2) + p.getZ(i);
+      p.setX(i, p.getX(i) > 0 ? projection(u) - rim : back);
+    }
+    g.computeVertexNormals();
+    caps.add(g, edge, STREET + 3.435, z + dir * (half - rim / 2));
   }
 }
 
@@ -521,8 +533,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const cheek = (w - 2 * shoulder - sideSpan) / 2;
   const stageInset = 4.14;
   eastFront(structure, facade, x1, x1 - stageInset, z, d - 2 * stageInset, entryWidth / 3);
-  hallRoof(structure, plan, shadows);
-  group.add(structure.concrete.mesh(castStone(), 'Chrysler Hall piers and roof screens'));
+  group.add(structure.concrete.mesh(castStone(), 'Chrysler Hall piers and beams'));
   facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR, i => i === 2 ? 'counter' : 'entry', projection);
   ticketOffice(structure, facade, west, z, -Math.PI / 2, span / 5);
   const wing = x0 + shoulder;
@@ -547,7 +558,11 @@ export function buildChryslerHall(footprint, shadows, benches) {
     }, projection);
     if (side > 0) ticketOffice(structure, facade, x, pz, turn, sideSpan / 7);
   }
-  group.add(cladding(panels));
+  cladding(panels);
+  // The roof screens supply their own sweep coordinates. Add them
+  // after projecting the vertical cuts, keeping a single stone batch.
+  hallRoof(structure, plan, shadows);
+  group.add(panels.mesh(travertine(), 'Travertine screens and ticket windows'));
   foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback, bearings.plazaPitch);
   const colliders = [];
   const returnOffset = 21.7, wallOffset = returnOffset - BENCH_DEPTH / 2;

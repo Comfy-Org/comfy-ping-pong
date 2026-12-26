@@ -31,7 +31,7 @@ function barrelSection(half, rise) {
 // Scope bows out. Keep the rear straight where the fly tower meets it.
 // Use the same section for the stone courses, roof membrane and coping
 // so their joints stay aligned right round the curved front.
-function enclosure({ concrete, shade, trim }, decks, shadows, { x, z, w, d, top, bow = 0, rise = 0 }) {
+function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, bow = 0, rise = 0 }) {
   const a = w / 2, b = d / 2;
   // A circular segment across the clear span. The vertical tangents
   // of the front wall follow their own, much tighter radius in plan.
@@ -45,52 +45,18 @@ function enclosure({ concrete, shade, trim }, decks, shadows, { x, z, w, d, top,
     return u - sweep * THREE.MathUtils.smoothstep(a - u, 0, w - 1.6);
   };
   function piece(batch, left, right, from, to, base, head, curveBase = false, curveHead = true) {
-    // Fold the long edges of the precast units into the recessed
-    // joint. The two narrow bevels catch the light from the plaza.
-    const across = batch === concrete && right - left > 1;
-    const along = batch === concrete && to - from > 1;
-    const slices = along ? 6 : Math.max(1, Math.ceil((to - from) / (bow ? 0.85 : 4)));
-    const rows = batch === concrete ? Math.max(1, Math.ceil((head - base) / 1.1)) : 1;
-    const g = new THREE.BoxGeometry(1, 1, 1, across ? 6 : 1, rows, slices);
-    const cuts = [0, 0.024, 0.135, 0.5, 0.865, 0.976, 1];
+    const slices = bow ? Math.max(1, Math.ceil((to - from) / 0.75)) : 1;
+    const g = new THREE.BoxGeometry(right - left, 1, to - from, 1, 1, slices);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      const tx = p.getX(i) + 0.5, tz = p.getZ(i) + 0.5;
-      const bevel = across ? Math.abs(tx - 0.5) === 0.5 : along && Math.abs(tz - 0.5) === 0.5;
-      const cut = bevel ? 0.068 : 0;
-      const u = THREE.MathUtils.lerp(left + (along ? cut : 0), right - (along ? cut : 0),
-        across ? cuts[Math.round(6 * tx)] : tx);
-      const v = THREE.MathUtils.lerp(from + (across ? cut : 0), to - (across ? cut : 0),
-        along ? cuts[Math.round(6 * tz)] : tz);
-      const lo = base + (curveBase ? crownAt(v) : 0);
-      const hi = head + (curveHead ? crownAt(v) : 0);
-      const y = THREE.MathUtils.lerp(lo, hi, p.getY(i) + 0.5);
+      const u = (left + right) / 2 + p.getX(i), v = (from + to) / 2 + p.getZ(i);
+      const y = p.getY(i) > 0 ? head + (curveHead ? crownAt(v) : 0) : base + (curveBase ? crownAt(v) : 0);
       p.setXYZ(i, span(u, v), y, v);
     }
     g.computeVertexNormals();
-    // Cast panels above the arcade have a horizontal board grain.
-    // Keep its pitch in metres, including on the two short returns.
-    if (batch === concrete) {
-      const { normal, uv } = g.attributes, colors = [];
-      const tone = 0.94 + 0.06 * Math.cos(3.4 * left + 7.1 * from);
-      for (let i = 0; i < p.count; i++) {
-        const u = p.getX(i), v = p.getZ(i), y = p.getY(i);
-        const run = Math.abs(normal.getX(i)) > 0.5 ? v : u;
-        const margin = along ? Math.min(v - from, to - v) : Math.min(u - left, right - u);
-        const joint = across || along ? THREE.MathUtils.smoothstep(margin, 0, 0.16) : 1;
-        uv.setXY(i, y / 4, run / 8 + tone);
-        const foot = THREE.MathUtils.smoothstep(y, TERRACE, TERRACE + 1.32);
-        const lip = THREE.MathUtils.smoothstep(top + crownAt(v) - y, 0.2, 0.92);
-        const light = tone * (0.58 + 0.42 * joint) * (0.56 + 0.44 * foot) * (0.74 + 0.26 * lip);
-        colors.push(light, light, light);
-      }
-      g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    }
     batch.add(g, x, 0, z);
   }
 
-  // The fly loft rises as one straight-sided box behind the drum.
-  // Return each parapet over its own face, including the curved end.
   function rim(batch, width, offset, base, head, curved) {
     const outer = offset + width / 2;
     for (const side of [-1, 1]) {
@@ -100,33 +66,65 @@ function enclosure({ concrete, shade, trim }, decks, shadows, { x, z, w, d, top,
     }
   }
 
-  // Leave the dark backing visible only in the recessed joints. The
-  // concrete runs the full height of the stage ends.
-  const sill = TERRACE + 0.34, head = top - 0.26;
-  piece(trim, -a, a, -b, b, TERRACE - 0.05, top - 0.38);
-  rim(trim, 0.37, 0, TERRACE, sill, false);
-  const bays = Math.round(d / 3.64), runs = Math.round(w / 3.64);
-  const depth = 0.15, joint = 0.018;
-  for (const side of [-1, 1]) {
-    const u = side * a, v = side * b;
-    for (let i = 0; i < bays; i++) {
-      const start = -b + i * d / bays;
-      piece(concrete, u - depth, u + depth, start + joint, start + d / bays - joint, sill, head);
+  // Continuous stone around the auditorium, with the same bowed
+  // leading edge as the membrane. At the stage the wall rises from
+  // a battered base and divides into broad leaves with deep reveals.
+  // Mitre the four faces at each change in the wall section.
+  const head = top - 0.15;
+  // Height, outward projection, exposure. Use level courses at the
+  // foot and carry only the two highest rows over the crown.
+  const section = [
+    [head, 0.16, 0.75], [head - 0.36, 0.16, 1],
+    [TERRACE + 1.52, 0.16, 1],
+    [TERRACE + 0.66, bow ? 0.16 : 0.53, 0.91],
+    [TERRACE + 0.38, bow ? 0.13 : 0.53, 0.63],
+    [TERRACE + 0.31, 0.04, 0.42],
+  ];
+  function screen(side, end) {
+    const half = end ? b : a;
+    const stations = [[-half, 0, 1]];
+    if (bow) {
+      const count = end ? 56 : 12;
+      for (let i = 1; i < count; i++) stations.push([half * (2 * i / count - 1), 0, 1]);
+    } else {
+      for (const centre of end ? [-b / 3, b / 3] : [0]) {
+        stations.push([centre - 0.32, 0, 1], [centre - 0.095, 0, 0.82],
+          [centre - 0.054, 0.18, 0.34], [centre + 0.054, 0.18, 0.34],
+          [centre + 0.095, 0, 0.82], [centre + 0.32, 0, 1]);
+      }
     }
-    for (let i = 0; i < runs; i++) {
-      const start = -a + i * w / runs;
-      piece(concrete, start + joint, start + w / runs - joint, v - depth, v + depth, sill, head);
+    stations.push([half, 0, 1]);
+    const g = new THREE.PlaneGeometry(1, 1, stations.length - 1, section.length - 1);
+    const colors = [], { position: p, uv } = g.attributes;
+    for (const [row, [level, out, light]] of section.entries()) {
+      for (const [t, recess, tone] of stations) {
+        const offset = Math.abs(t) === half ? t + Math.sign(t) * out : t;
+        const u = side * (end ? a + out - recess : offset);
+        const v = side * (end ? -offset : b + out - recess);
+        const y = level + (row < 2 ? crownAt(v) : 0);
+        // Bed the long cuts horizontally, measuring along the face
+        // even where the reveal normals turn through a right angle.
+        const index = colors.length / 3;
+        p.setXYZ(index, span(u, v), y, v);
+        uv.setXY(index, (y + 0.065 * Math.sin(t * 0.36)) / 5.6, (t + side * recess) / 3.9);
+        const wash = 0.89 + 0.035 * Math.cos(t * 0.58) + 0.023 * Math.sin(t * 1.3);
+        const foot = THREE.MathUtils.smoothstep(y, TERRACE, TERRACE + 1.85);
+        const k = light * tone * wash * (0.64 + 0.36 * foot);
+        colors.push(k, k, k);
+      }
     }
-    for (const end of [-a, a]) {
-      piece(bow && end < 0 ? trim : concrete, end - depth - 0.02, end + depth + 0.02,
-        v - depth - 0.02, v + depth + 0.02, sill, head);
-    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    g.computeVertexNormals();
+    panels.add(g, x, 0, z);
   }
-  // Fold both legs of the cap over the parapet. Keep the outside
-  // leg proud of the panel faces even at the crown of the barrel.
-  rim(trim, 0.56, -0.06, head, top, true);
-  rim(trim, 0.13, 0.19, head - 0.07, top - 0.04, true);
-  rim(shade, 0.25, -0.43, top - 0.37, top - 0.22, true);
+  for (const side of [-1, 1]) {
+    screen(side, true);
+    screen(side, false);
+  }
+  rim(trim, 0.41, -0.14, TERRACE, TERRACE + 0.32, false);
+  rim(shade, 0.52, -0.07, head, top - 0.048, true);
+  rim(trim, 0.59, -0.065, top - 0.048, top, true);
+  rim(shade, 0.25, -0.43, top - 0.37, top - 0.12, true);
 
   // Lay the rolls on the curved surface itself. A graduated edge band
   // follows the parapet, so the perimeter stays the same width even
@@ -146,14 +144,15 @@ function enclosure({ concrete, shade, trim }, decks, shadows, { x, z, w, d, top,
     const gutter = Math.max(0, 1 - Math.abs(b - Math.abs(v) - 1.8) / 1.1);
     // Broad differences in the finish of the two falls, with a
     // lighter crown and darker runs where they meet the collectors.
-    const field = bow ? 0.87 + 0.39 * Math.cos(v * Math.PI / d) ** 4 : 1.23;
-    const roll = 0.045 * Math.sin(v * 1.4 + u * 0.12) + 0.03 * Math.cos(u * 0.76 - v * 2.5);
+    const field = bow ? 0.84 + 0.27 * Math.cos(v * Math.PI / d) ** 4 : 1.42;
+    const roll = 0.094 * Math.sin(v * 1.4 + u * 0.12) + 0.056 * Math.cos(u * 0.76 - v * 2.5)
+      + 0.092 * Math.cos(v * 0.56 + u * 0.04) * Math.sin(u * 0.26);
     return (field + roll) * (0.52 + 0.48 * light) * (1 - 0.23 * gutter);
   });
 
   // Slab walks around the upper membrane and the foot of the drum.
   // Split the courses at their real joints rather than tiling a box
-  // across the curve. Leave the channel between roofs unobstructed.
+  // across the curve. Stop the lower walk at the stage returns.
   function paving(inset, width, height, follow) {
     const dx = a - inset, dz = b - inset;
     const n = Math.round(2 * dz / 1.52), m = Math.round(2 * (dx - width) / 1.52);
@@ -163,18 +162,18 @@ function enclosure({ concrete, shade, trim }, decks, shadows, { x, z, w, d, top,
         for (let i = 0; i < n; i++) {
           const start = -dz + i * 2 * dz / n;
           piece(shade, u - width / 2, u + width / 2, start + 0.026, start + 2 * dz / n - 0.026,
-            height - 0.095, height, follow, follow);
+            height - 0.16, height, follow, follow);
         }
       }
       for (let i = 0; i < m; i++) {
         const length = 2 * (dx - width) / m, start = width - dx + i * length;
         piece(shade, start + 0.026, start + length - 0.026, v - width / 2, v + width / 2,
-          height - 0.095, height, follow, follow);
+          height - 0.16, height, follow, follow);
       }
     }
   }
   paving(0.66, 0.73, top - 0.236, true);
-  paving(-1.22, 0.9, TERRACE + 0.072, false);
+  paving(bow ? -1.22 : -1.58, 0.9, TERRACE + 0.072, false);
 
   // The access opening faces the lower terrace, just south of the
   // centre line of the bowed end. Its threshold sits on the slab walk.
@@ -199,49 +198,54 @@ function enclosure({ concrete, shade, trim }, decks, shadows, { x, z, w, d, top,
 
 export function hallRoof(structure, { x, z, w, d }, shadows) {
   const { group, shade, trim, caps, decks } = structure;
-  const terrace = new THREE.BoxGeometry(w - 0.84, 0.18, d - 0.84, 36, 1, 30);
-  membrane(decks, terrace, x, TERRACE - 0.09, z, true, (u, v) =>
-    0.83 + 0.54 * THREE.MathUtils.smoothstep(Math.min(w / 2 - Math.abs(u), d / 2 - Math.abs(v)), 0.4, 3));
+  // The pale lower deck falls to the collectors
+  // behind the outer cornice. Turn the sheet runs across the barrel.
+  shade.box(w - 0.84, 0.13, d - 0.84, x, TERRACE - 0.22, z);
+  const terrace = new THREE.PlaneGeometry(w - 0.84, d - 0.84, 72, 60).rotateX(-Math.PI / 2);
+  const distance = (u, v) => Math.min(w / 2 - Math.abs(u), d / 2 - Math.abs(v));
+  const vertices = terrace.attributes.position;
+  for (let i = 0; i < vertices.count; i++) {
+    const edge = distance(vertices.getX(i), vertices.getZ(i));
+    vertices.setY(i, -0.085 * (1 - THREE.MathUtils.smoothstep(edge, 1, 2.45)));
+  }
+  terrace.computeVertexNormals();
+  membrane(decks, terrace, x, TERRACE, z, false, (u, v) => {
+    const light = THREE.MathUtils.smoothstep(distance(u, v), 0.4, 2.7);
+    return (1.83 + 0.13 * Math.sin(u * 1.33) + 0.07 * Math.cos(v * 0.92)) * (0.48 + 0.52 * light);
+  });
 
   // Proportions from the plaza aerial, using the rectangular cornice
   // as datum. The bowed wall is well behind the pool-side arcade.
-  const joint = x + w * 0.241;
-  const width = w * 0.518;
-  const crown = ROOF + 4.76, depth = d * 0.644, rise = 0.55;
+  const joint = x + w * 0.237;
+  const width = w * 0.532;
+  const crown = ROOF + 5.42, depth = d * 0.676, rise = 0.68;
   enclosure(structure, decks, shadows, {
-    x: joint - width / 2, z, w: width, d: depth, top: crown, bow: 2.89, rise,
+    x: joint - width / 2, z, w: width, d: depth, top: crown, bow: 3.54, rise,
   });
 
-  // The stage roof ends just inside the back colonnade. Turn the
-  // membrane up against the loft instead of leaving a deep slot
-  // between the two roofs. Follow the full curve of the barrel here.
-  const sw = w * 0.205, sd = d * 0.473, gap = 0.93;
-  const sx = joint + gap + sw / 2, top = STAGE_TOP - 0.32;
+  // Set the fly loft directly against the barrel. Its west screen
+  // meets the curved flashing below the rim, with no open slot or
+  // raised bridge between the volumes. Leave a walk behind the loft.
+  const sw = w * 0.218, sd = d * 0.461;
+  const sx = joint + 0.28 + sw / 2, top = STAGE_TOP - 0.09;
   enclosure(structure, decks, shadows, { x: sx, z, w: sw, d: sd, top });
-  const saddle = new THREE.BoxGeometry(gap, 1, sd - 0.48, 1, 1, 32);
-  const p = saddle.attributes.position;
   const crownAt = barrelSection(depth / 2, rise);
-  for (let i = 0; i < p.count; i++) {
-    p.setY(i, p.getY(i) > 0 ? crown + crownAt(p.getZ(i)) - 0.14 : TERRACE);
-  }
-  saddle.computeVertexNormals();
-  trim.add(saddle, joint + gap / 2, 0, z);
 
   // Three banks of low twin-leaf smoke vents. The long ridges run
   // parallel to the stage wall and meet at a narrow standing seam.
   for (let i = -1; i <= 1; i++) {
     for (let j = -1; j <= 1; j++) {
       const px = sx + i * sw * 0.265, pz = z + j * sd * 0.279;
-      trim.box(1.86, 0.28, 3.65, px, top - 0.33, pz);
-      shade.box(1.65, 0.16, 3.46, px, top - 0.05, pz);
-      trim.box(0.088, STAGE_TOP - top - 0.1, 3.56, px, top + 0.1, pz);
+      const sill = top - 0.31;
+      trim.box(1.63, 0.1, 3.31, px, sill, pz);
+      shade.box(1.52, 0.12, 3.2, px, sill + 0.1, pz);
       for (const side of [-1, 1]) {
         caps.pier(px, pz, 0, [
-          [top + 0.1, 0.9, 3.56, side * 0.47],
-          [STAGE_TOP, 0.055, 3.56, side * 0.067],
+          [sill + 0.22, 0.83, 3.25, side * 0.425],
+          [STAGE_TOP, 0.055, 3.25, side * 0.0375],
         ]);
       }
-      shadows.pad(px, top - 0.31, pz, 1.86, 3.65, 0, 0.91);
+      shadows.pad(px, sill, pz, 1.63, 3.31, 0, 0.76);
     }
   }
   // The ventilators sit near the edges of the flat roof. One smaller
