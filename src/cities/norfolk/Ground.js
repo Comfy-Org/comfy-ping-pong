@@ -82,7 +82,6 @@ import { boulevardWalk } from './props/BoulevardWalk.js';
 import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
 import { promenade, waterfrontFloor, waterfrontZone } from './Promenade.js';
-import { parkFurniture } from './props/TownPointFurniture.js';
 import { townPointFestival } from './landmarks/TownPointDetails.js';
 import { waterfront, watersideWaterfront } from './landmarks/WatersideWaterfront.js';
 import { greenLampSites } from './props/LampSites.js';
@@ -175,22 +174,18 @@ export class Ground {
   // ------------------------------------------------------------------ build
 
   async _build() {
-    const shadows = new Shadows(), benches = [];
-    this.chunks = streetChunks(this, shadows, benches);
+    const shadows = new Shadows(), benches = [], mass = new Massing();
+    this.chunks = streetChunks(this, shadows, benches, mass);
     await Promise.all([this.chunks.prefetch(), breathe()]);
     this._lights();
     this._sky();
     await breathe();
     this._land();
     await breathe();
-    const mass = new Massing();
     watersideWaterfront(mass, this._lay.bind(this));
     this._streets(shadows, mass);
-    const park = { mass, group: this.group, colliders: this.colliders, shadows, street: STREET };
-    const furniture = new THREE.Group();
-    parkFurniture({ ...park, group: furniture }, waterfront);
-    this.chunks.addStatic('town-point-furniture', furniture, propLOD);
-    this.parkSpray = townPointFestival(park);
+    await this.chunks.preloadIds(['town-point-furniture']);
+    this.parkSpray = townPointFestival({ mass, group: this.group, colliders: this.colliders, shadows, street: STREET });
     await breathe();
     this._buildings(shadows, mass);
     await breathe();
@@ -308,8 +303,10 @@ export class Ground {
     mesh.position.y = y;
     mesh.receiveShadow = true;
     mesh.renderOrder = -50 + (this._laid = (this._laid ?? 0) + 1);
+    // Test the flat layer's world box instead of its often city-wide
+    // sphere. Keep its paint order even when other layers are offscreen.
     mesh.frustumCulled = false;
-    this.group.add(mesh);
+    this.chunks.addStatic(`surface-${this._laid}`, mesh, { cameraOnly: true });
     return mesh;
   }
 
@@ -409,7 +406,7 @@ export class Ground {
     this._lay(kerbs, surface.kerb(), 'kerbs');
     const streets = this._lay(roadway, surface.asphalt(), 'streets');
     transit.concrete.renderOrder = streets.renderOrder + .5;
-    this.group.add(transit.concrete);
+    this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true });
     this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');
     this._lay(ramp.paint, surface.yellow(), 'Scope garage divider');
     this._lay(avenues.yellow, surface.yellow(), 'Dividing lines');

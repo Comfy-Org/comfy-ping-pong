@@ -295,3 +295,32 @@ test('shared indexed geometry can draw at different tiers without changing its s
   assert.equal(far.geometry, source);
   assert.deepEqual([...source.index.array], [0, 1, 2, 2, 2, 6, 6, 7, 8]);
 });
+
+test('camera-only layers skip the shadow pass, keep order and restore on a camera cut', async () => {
+  const parent = new Group();
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 2);
+  row.name = 'markings';
+  row.setMatrixAt(1, new Matrix4().makeTranslation(50, 0, 0));
+  const chunks = new CityChunks(parent, [{
+    id: 'paint', bounds: { ...bounds, minY: -1, maxY: 1 }, cameraOnly: true,
+    load: async () => ({}), build: () => ({ group: group('paint') }),
+  }]);
+  await chunks.preload();
+  chunks.addStatic('markings', row, { cameraOnly: true, cullInstances: true });
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 1);
+  posts.name = 'posts';
+  posts.castShadow = true;
+  chunks.addStatic('posts', posts);
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(90), slice(90), slice(0));
+  assert.deepEqual(visible(parent), ['posts']);
+  chunks.update(at(50), slice(50), slice(0));
+  assert.deepEqual(visible(parent), ['markings', 'posts']);
+  assert.equal(row.count, 1);
+  assert.equal(row.instanceMatrix.array[12], 50);
+  chunks.update(at(0), slice(0), slice(50));
+  assert.deepEqual(visible(parent), ['paint', 'markings', 'posts']);
+  assert.equal(row.instanceMatrix.array[12], 0);
+  chunks.update(at(90));
+  assert.equal(row.count, 2);
+});
