@@ -309,6 +309,61 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
 // thickness of the two landing plates are estimates.
 const plateEnd=side=>side<0 ? 1.16 : 1.34;
 
+// SurfaceBatch bakes world positions. Recover dimensions in metres from
+// the centre of the opening so the tread and contact shading turn with it.
+function gateFinish(material,w,gap,fragment){
+  const [cx,,cz]=w.point(w.length/2,0,0);
+  material.customProgramCacheKey=()=>fragment;
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.gateAxis={value:new THREE.Vector4(cx,cz,w.tx,w.tz)};
+    shader.uniforms.gateHalf={value:gap};
+    shader.vertexShader='uniform vec4 gateAxis; varying vec3 gatePos;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`#include <begin_vertex>
+        vec2 delta=position.xz-gateAxis.xy;
+        gatePos=vec3(dot(delta,gateAxis.zw),position.y,dot(delta,vec2(-gateAxis.w,gateAxis.z)));`);
+    shader.fragmentShader='uniform float gateHalf; varying vec3 gatePos;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',fragment+'\n#include <opaque_fragment>');
+  };
+}
+
+function landingPlates(w,ground,solid,x,gap,trim,iron,dark){
+  const plate=solid('#935d4d',.75);
+  plate.map=surfaceMap(new URL('./textures/pier-19-steel-plates.webp',import.meta.url).href);
+  plate.map.repeat.set(.61,1.36);
+  plate.userData.groundTiling=true;
+  // The two oxidised landing plates catch small pale marks in the
+  // oblique view. Estimate the raised tread at 45 mm centres and
+  // fade the relief below a pixel rather than drawing individual bars.
+  gateFinish(plate,w,gap,`
+    vec2 cell=gatePos.xz/.045;
+    vec2 id=floor(cell), p=fract(cell)-.5;
+    p.x*=mod(id.x+id.y,2.)*2.-1.;
+    vec2 local=vec2(p.x+p.y,p.y-p.x)*.7071;
+    float dist=abs(local.y)+.25*abs(local.x);
+    float aa=length(fwidth(cell));
+    float bar=1.-smoothstep(.10,.12+aa,dist);
+    float wear=fract(sin(dot(id,vec2(17.81,41.27)))*858.3);
+    float ridge=step(.0679,gatePos.y)*bar*(1.-smoothstep(.10,.50,aa));
+    outgoingLight*=1.-.43*ridge;
+    outgoingLight+=vec3(.19,.15,.12)*ridge*smoothstep(-.02,.06,local.y)*(.28+.72*wear);
+  `);
+  for(const side of [-1,1]){
+    // Separate flush-edged plates with a shallow bevel down to the walk.
+    const end=plateEnd(side), mid=x+side*gap/2;
+    const a=mid-gap/2+.006, b=mid+gap/2-.006;
+    ground.slab(w,plate,a,b,.055,.068,.10,end-.025);
+    const toe=u=>w.point(u,.055,end), lip=u=>w.point(u,.068,end-.025);
+    ground.quad(plate,lip(a),lip(b),toe(b),toe(a));
+    for(const u of [a,b])w.batch.triangle(plate,lip(u),toe(u),w.point(u,.055,end-.025));
+    for(const offset of [-.69,0,.69]){
+      const [u,,v]=w.point(mid+offset,.068,end-.09);
+      turned(w.batch,iron,u,v,[[.068,.028],[.071,.024],[.071,.013]],10);
+      turned(w.batch,trim,u,v,[[.068,.014],[.074,.012],[.074,0]],6);
+    }
+  }
+  w.box(dark,x-.006,x+.006,.055,.060,.10,plateEnd(-1));
+}
+
 function freightGate(w,solid,x,gap,trim,iron,dark) {
   const zinc=solid('#c7d3da',.48);
   zinc.emissive.set('#424e59');
@@ -316,6 +371,17 @@ function freightGate(w,solid,x,gap,trim,iron,dark) {
     const p=i=>w.point(u+r*Math.cos(i*Math.PI/3),y+r*Math.sin(i*Math.PI/3),d);
     for(let i=0;i<6;i++)w.batch.triangle(zinc,p(i),p(i+1),w.point(u,y,d+.007));
   }
+  // Round stock catches a narrow line of sky on the top of each rail.
+  // The ties wrap around the tube instead of ending in square tabs.
+  function tube(a,b,y,d,r,finish){
+    const section=Array.from({length:8},(_,i)=>{
+      const angle=(i+.5)*Math.PI/4;
+      return [r*Math.sin(angle),d+r*Math.cos(angle)];
+    });
+    corniceMoulding(w.batch,w,[[a,y],[b,y]],section,finish);
+  }
+  const rail=[trim,zinc,trim,iron,iron,iron,dark,iron];
+  const band=Array(8).fill(zinc);
   // Filter the fine weave into a dark screen as it recedes down the apron.
   const tile=document.createElement('canvas');
   tile.width=tile.height=128;
@@ -347,25 +413,40 @@ function freightGate(w,solid,x,gap,trim,iron,dark) {
   screen.transparent=true;
   screen.depthWrite=false;
   screen.forceSinglePass=true;
+  // Raking light across the foot of the screens in the bay view. Keep
+  // the weave darker under the tension strips and behind the meeting bars.
+  gateFinish(screen,w,gap,`
+    float u=gatePos.x,y=gatePos.y;
+    float edge=min(min(abs(u)-.054,gateHalf-.115-abs(u)),min(y-.167,2.21-y));
+    float light=1.-smoothstep(.18,.55,.21*u+y);
+    float stripe=1.-smoothstep(.012,.085,abs(u+.19*y+.91));
+    outgoingLight+=vec3(.049,.078,.102)*light*(1.-stripe);
+    outgoingLight*=mix(.29,1.,smoothstep(.0,.125,edge));
+  `);
 
-  const plate=solid('#935d4d',.75);
-  plate.map=surfaceMap(new URL('./textures/pier-19-steel-plates.webp',import.meta.url).href);
-  plate.map.repeat.set(.61,1.36);
-  plate.userData.groundTiling=true;
   for(const side of [-1,1]){
     const post=x+side*gap,hinge=post-side*.073;
     const l=side<0?hinge:x+.012, r=side<0?x-.012:hinge;
     w.box(iron,post-.045,post+.045,.063,2.33,-.224,-.105);
     w.box(trim,post-.051,post+.051,2.33,2.35,-.229,-.10);
-    w.box(trim,post-.08,post+.08,.066,.102,-.26,-.036);
+    w.box(trim,post-.08,post+.08,.065,.092,-.26,-.036);
+    w.box(iron,post-.058,post+.058,.092,.127,-.235,-.093);
+    for(const du of [-.054,.054]){
+      const [px,,pz]=w.point(post+du,0,-.062);
+      turned(w.batch,zinc,px,pz,[[.092,.017],[.105,.017],[.108,.012],[.108,0]],6);
+    }
     w.panel(screen,l+.028,r-.028,.158,2.215,-.175);
     for(const edge of [l+.021,r-.021]){
       w.box(trim,edge-.021,edge+.021,.115,2.26,-.202,-.141);
       w.box(iron,edge-.011,edge+.011,.16,2.21,-.141,-.133);
     }
-    for(const y of [.115,2.21]){
-      w.box(trim,l,r,y,y+.052,-.205,-.135);
-      w.box(iron,l,r,y+.006,y+.029,-.135,-.129);
+    for(const y of [.14,2.236]){
+      tube(l,r,y,-.17,.032,rail);
+      for(const u of [l+.064,r-.064])tube(u-.02,u+.02,y,-.17,.037,band);
+      for(let i=1;i<=7;i++){
+        const u=l+(r-l)*i/8;
+        tube(u-.007,u+.007,y,-.17,.035,band);
+      }
     }
     // Tension strips and folded clips capture the mesh inside the frame.
     for(const [edge,dir] of [[l,1],[r,-1]]){
@@ -384,43 +465,30 @@ function freightGate(w,solid,x,gap,trim,iron,dark) {
         turned(w.batch,zinc,u,v,[[h,.031],[h+.018,.031],[h+.018,.025]],10);
       stud(post,y,-.105);
     }
-    const center=(l+r)/2;
-    for(let i=-3;i<=3;i++){
-      const u=center+i*.186;
-      w.box(zinc,u-.008,u+.008,2.206,2.267,-.18,-.124);
-    }
-
-    // Separate flush-edged plates with a shallow bevel down to the walk.
-    const end=plateEnd(side), mid=x+side*gap/2;
-    const a=mid-gap/2+.006, b=mid+gap/2-.006;
-    w.box(plate,a,b,.055,.068,.10,end-.025);
-    const toe=u=>w.point(u,.055,end), lip=u=>w.point(u,.068,end-.025);
-    w.batch.quad(plate,lip(a),lip(b),toe(b),toe(a));
-    for(const u of [a,b])w.batch.triangle(plate,lip(u),toe(u),w.point(u,.055,end-.025));
-    for(const offset of [-.69,0,.69]){
-      const [u,,v]=w.point(mid+offset,.068,end-.09);
-      turned(w.batch,iron,u,v,[[.068,.028],[.071,.024],[.071,.013]],10);
-      turned(w.batch,trim,u,v,[[.068,.014],[.074,.012],[.074,0]],6);
-    }
   }
-  w.box(dark,x-.006,x+.006,.055,.060,.10,plateEnd(-1));
 
-  // Sliding bolt, keeper and dropped handle on the meeting stiles.
+  // A round slide runs through two strap keepers. Leave daylight under
+  // the handle and take the socket down to the sill between the leaves.
   for(const side of [-1,1]){
     const u=x+side*.069;
     w.box(iron,u-.058,u+.058,.987,1.146,-.162,-.117);
-    w.box(trim,u-.027,u+.027,1.033,1.094,-.117,-.061);
-    for(const y of [1.008,1.124])stud(u,y,-.117);
+    const strap=[[-.052,-.117],[-.052,-.104],[-.024,-.063],[-.016,-.055],
+      [.016,-.055],[.024,-.063],[.052,-.104],[.052,-.117]];
+    corniceMoulding(w.batch,w,[[u-.019,1.064],[u+.019,1.064]],strap,
+      [iron,trim,iron,trim,zinc,trim,iron,iron]);
+    for(const du of [-.037,.037])for(const y of [1.008,1.124])stud(u+du,y,-.117,.009);
   }
-  w.box(zinc,x-.144,x+.168,1.048,1.08,-.108,-.076);
-  const [u,,v]=w.point(x+.148,0,-.081);
-  turned(w.batch,zinc,u,v,[[.927,.018],[.942,.021],[1.05,.016]],10);
-  turned(w.batch,iron,u,v,[[.917,.025],[.97,.025],[.974,.018]],10);
+  tube(x-.15,x+.166,1.064,-.086,.017,band);
+  tube(x-.15,x-.137,1.064,-.086,.021,rail);
+  const [u,,v]=w.point(x+.149,0,-.086);
+  turned(w.batch,zinc,u,v,[[.889,.018],[1.063,.018],[1.079,.011],[1.079,0]],10);
+  turned(w.batch,iron,u,v,[[.879,0],[.879,.022],[.89,.026],[.991,.023],[.998,.018]],10);
+  for(const h of [.898,.969])turned(w.batch,trim,u,v,[[h,.026],[h+.007,.026]],10);
   w.box(dark,x-.075,x+.075,.065,.084,-.215,-.054);
   const [bx,,bz]=w.point(x-.034,0,-.10);
   turned(w.batch,trim,bx,bz,[[.084,.016],[.497,.016],[.497,0]],10);
   for(const y of [.153,.395])w.box(iron,x-.061,x-.007,y,y+.035,-.142,-.075);
-  w.box(zinc,x-.112,x-.02,.466,.49,-.116,-.086);
+  tube(x-.125,x-.018,.48,-.10,.015,band);
 }
 
 // Return gate on the short wall facing the lower wing. Close the exposed
@@ -457,14 +525,26 @@ function returnShutter(w,solid,l,r,metal,trim,dark) {
     w.batch.quad(metal,point(l,pitch-.014,-.338),point(r,pitch-.014,-.338),
       point(r,pitch,-.349),point(l,pitch,-.349));
   }
-  for(const x of [l,r]){
+  // Folded channels return all the way to the curtain. Repeating
+  // mounting tabs and foot shoes stay inside the old guide footprint.
+  for(const [x,side] of [[l,1],[r,-1]]){
+    const edge=x+.057*side;
     w.box(dark,x-.072,x+.072,.056,3.6,-.48,.057);
     w.box(metal,x-.048,x+.048,.068,3.59,.056,.079);
-    w.box(trim,x-.055,x+.055,.058,.28,.078,.097);
+    w.box(metal,edge-.008,edge+.008,.07,3.46,-.315,.068);
+    w.box(trim,edge-.014,edge+.014,.07,3.46,-.326,-.302);
+    w.box(trim,x-.055,x+.055,.056,.28,.078,.097);
+    for(let j=0;j<6;j++){
+      const y=.38+j*.565;
+      w.box(trim,x-.051,x+.051,y-.038,y+.038,.078,.090);
+      w.box(dark,x-.012,x+.012,y-.012,y+.012,.09,.098);
+    }
   }
-  w.box(dark,l,r,.056,.103,-.39,-.32);
-  w.box(metal,l,r,.094,.20,-.40,-.31);
-  w.box(trim,l,r,.164,.19,-.31,-.285);
+  // Compression seal and hemmed lower rail across the recessed opening.
+  corniceMoulding(w.batch,w,[[l,.056],[r,.056]],
+    [[0,-.388],[0,-.316],[.019,-.308],[.043,-.324],[.043,-.30],
+      [.065,-.30],[.101,-.319],[.117,-.295],[.142,-.303],[.142,-.395]],
+    [dark,dark,dark,dark,metal,metal,trim,trim,metal,metal]);
   corniceMoulding(w.batch,w,[[l-.09,3.54],[r+.09,3.54]],
     [[0,-.045],[0,.21],[.25,.21],[.31,.24],[.39,-.045]],
     [dark,metal,trim,trim,metal]);
@@ -472,15 +552,16 @@ function returnShutter(w,solid,l,r,metal,trim,dark) {
 
 // One soft contact pass for the two sills and the parked leaves. The
 // gradient sits above the existing apron and never participates in picking.
-function gateShadows(parent,front,gap,step,radius) {
+function gateShadows(parent,front,gate,gap,step,radius) {
   const positions=[],colors=[];
-  function strip(w,l,r,d,reach,y,strength=1) {
+  function strip(w,l,r,d,reach,y,strength=1,alongDepth=false) {
     const fade=Math.min(.13,(r-l)*.25);
     const xs=[l-fade,l,l+fade,r-fade,r,r+fade];
     const rows=[[0,.83],[.12,.59],[.38,.25],[1,0]];
     function vertex(i,j){
       const [t,alpha]=rows[j];
-      positions.push(...w.point(xs[i],y,d+reach*t));
+      const at=d+reach*t;
+      positions.push(...(alongDepth ? w.point(at,y,xs[i]) : w.point(xs[i],y,at)));
       colors.push(.009,.012,.018,i===0||i===xs.length-1 ? 0 : alpha*strength);
     }
     for(let i=1;i<xs.length;i++)for(let j=1;j<rows.length;j++){
@@ -489,21 +570,31 @@ function gateShadows(parent,front,gap,step,radius) {
     }
   }
   const x=front.length/2,s=step.length/2;
-  strip(front,x-gap,x+gap,-.17,.86,.071);
-  strip(front,x-.075,x+.075,-.055,.18,.071);
+  strip(gate,x-gap,x+gap,-.17,.86,.071);
+  strip(gate,x-.075,x+.075,-.055,.18,.071);
   strip(front,x-gap,x+gap,.10,.29,.070,.32);
   for(const side of [-1,1]){
     const center=x+side*(gap+1.5);
     const post=x+side*gap;
-    strip(front,post-.09,post+.09,-.04,.34,.071);
+    strip(gate,post-.09,post+.09,-.04,.34,.071);
     strip(front,post-.063,post+.063,.10,.47,.070,.56);
     strip(front,center-1.5,center+1.5,.10,.50,.058);
     strip(front,center-1.5,center+1.5,.14,.115,.059,.68);
+    // Wrap each bevel separately. The longer plate also has an exposed
+    // edge where it continues past the centre seam.
     strip(front,Math.min(x,post),Math.max(x,post),plateEnd(side),.083,.057,.76);
+    strip(front,.10,plateEnd(side),post-side*.006,side*.086,.057,.74,true);
+    strip(front,.10,plateEnd(side)-.026,x+side*.006,side*.039,.070,.62,true);
+    strip(gate,-.17,.10,post-side*.08,-side*.078,.067,.72,true);
   }
+  strip(front,plateEnd(-1),plateEnd(1),x+.006,-.07,.057,.7,true);
+  strip(step,s-radius,s+radius,-.314,.20,.059);
   strip(step,s-radius,s+radius,-.15,.64,.059);
-  for(const jamb of [s-radius,s+radius])
+  for(const side of [-1,1]){
+    const jamb=s+side*radius;
     strip(step,jamb-.063,jamb+.063,.043,.22,.059);
+    strip(step,-.32,.087,jamb-side*.072,-side*.23,.059,.84,true);
+  }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,4));
@@ -536,7 +627,7 @@ function lapCourses(w,paint,lip,pitch,depth){
 }
 
 const endRun=1.08;
-function freightGable(batch,w,solid,parent,gap,endHeight){
+function freightGable(batch,ground,w,gate,solid,parent,gap,endHeight){
   const half=w.length/2;
   const {eave,shoulder,monitorEave,ridge,halfMonitor}=pier17EndRoof;
   const boards=paintedBoards(w,solid,'#e7eff2',true), trim=solid('#aeb8b7'), shadow=solid('#515856');
@@ -590,6 +681,12 @@ function freightGable(batch,w,solid,parent,gap,endHeight){
   kick.map.repeat.set(.37,.76);
   kick.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
   kick.emissive.set('#41495a');
+  // Recess the metal visually under the projecting stiles and waist rail.
+  gateFinish(kick,w,gap,`
+    vec2 skin=vec2(abs(gatePos.x)-gateHalf,gatePos.y);
+    float margin=min(min(skin.x-.118,2.882-skin.x),min(skin.y-.244,1.431-skin.y));
+    outgoingLight*=mix(.43,1.,smoothstep(.0,.103,margin));
+  `);
   // The hood shades the upper part of both parked leaves in the bay
   // photograph. Match its bottom edge across the rails and vertical boards.
   for(const wood of [leaf,inset]){
@@ -612,7 +709,8 @@ function freightGable(batch,w,solid,parent,gap,endHeight){
   w.box(shadow,a,b,-.015,.065,-.172,.10);
   // The bay photograph shows the historic leaves drawn apart. A paired
   // metal gate closes the lower part of the dark opening between them.
-  freightGate(w,solid,half,gap,trim,iron,dark);
+  freightGate(gate,solid,half,gap,trim,iron,dark);
+  landingPlates(w,ground,solid,half,gap,trim,iron,dark);
   for(const [l,r] of [[a-gap,half-gap],[half+gap,b+gap]]) {
     w.box(inset,l,r,.09,head-.055,.025,.105);
     for(const x of [l+.065,l+(r-l)/3,l+(r-l)*2/3,r-.065])
@@ -811,7 +909,7 @@ function glassBay(batch,w,solid) {
   w.box(cement,door,stop,.04,.075,-.16,.025);
 }
 
-export function buildPier17BayEnd(batch,wall,solid,parent) {
+export function buildPier17BayEnd(batch,ground,wall,solid,parent) {
   const [a,b,c,d]=pier17EndCorners.map(xy);
   glassBay(batch,wall(a,b),solid);
   // The inset return has a separate olive rolling shutter facing south.
@@ -832,6 +930,14 @@ export function buildPier17BayEnd(batch,wall,solid,parent) {
     [metal,trim,metal,metal,metal,metal,metal]);
   returnShutter(step,solid,mid-radius,mid+radius,metal,trim,solid('#212928'));
   pier17RidgeFrame(batch,front,solid('#3d464f'),metal);
-  freightGable(batch,front,solid,parent,gap,endHeight);
-  gateShadows(parent,front,gap,step,radius);
+  // The walking boundary follows the surveyed wall, not the recess.
+  // Set the entire gate back another 15 cm to clear a 26 cm walker
+  // at the bolt. The plates stay on the apron in the front wall frame.
+  const gatePoint=u=>{
+    const [x,,z]=front.point(u,0,-.15);
+    return [x,z];
+  };
+  const gate=wall(gatePoint(0),gatePoint(front.length));
+  freightGable(batch,ground,front,gate,solid,parent,gap,endHeight);
+  gateShadows(parent,front,gate,gap,step,radius);
 }

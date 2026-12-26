@@ -655,7 +655,7 @@ export function buildNorthHead(batch,ground,wall,solid,m,concrete,parent){
   const east=wall(xy(pier17EndCorners[0]),xy(pier17EndCorners[1]));
   ground.floor(freightApron(concrete,east),northHead.map(xy),.055);
   // The street-facing end is built around the freight doors in PierSeventeen.
-  buildPier17BayEnd(batch,wall,solid,parent);
+  buildPier17BayEnd(batch,ground,wall,solid,parent);
   const northFlank=wall(xy(northShed[5]),xy(northShed[0]));
   const apronWidth=Math.hypot(northHead[3][0]-northHead[4][0],northHead[3][1]-northHead[4][1]);
   buildPier17North(batch,ground,northFlank,solid,m,apronFinish,apronWidth);
