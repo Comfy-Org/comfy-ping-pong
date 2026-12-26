@@ -1,6 +1,9 @@
 import * as THREE from 'three';
-import { FRONTAGE, lampBrass, walkMetal } from '../materials.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { FRONTAGE, avenueLeafTips, flagColors, lampBrass, walkMetal } from '../materials.js';
+import { Parts } from '../landmarks/parts.js';
 import { casting } from './Casting.js';
+import { tuft } from './MonticelloPlanters.js';
 import { treeRow } from './TreeRow.js';
 
 // A fluted leader opens into a vase above the walk. Stagger the
@@ -81,6 +84,21 @@ function boulevardTree(limb, cluster, underBranch, shoot) {
 
 const { slate, tires, bronze, windows, cornice, precast, patina } = FRONTAGE;
 
+// The wide grates have a planting pocket between each pair of
+// principal ribs. Stagger the leaf fans and put the pale blooms
+// in opposite bays. The outer run of drainage slots stays open.
+const bedY = 0.013, bayAngle = Math.PI / 4;
+function underplanting() {
+  const plants = new Parts();
+  for (let i = 0; i < 8; i++) {
+    const angle = (i + 0.5) * bayAngle;
+    const r = 0.474 + 0.009 * Math.sin(i * 2.4);
+    const size = 0.142 + 0.018 * Math.cos(i * 2.21);
+    tuft(plants, r * Math.sin(angle), 0, r * Math.cos(angle), size, i * 2.7, i % 4 === 0 ? flagColors[4] : null);
+  }
+  return mergeGeometries(plants.list).scale(1, 1.22, 1).translate(0, bedY, 0);
+}
+
 // The eight principal ribs have a folded ridge. The smaller ribs
 // slope across the slot so one edge picks up the sky.
 function ribs(parts, inner, outer, count) {
@@ -135,13 +153,15 @@ function treeWell(radius) {
   ring(rim - lip, rim, 0.022, slate);
   ring(rim - lip * 0.68, rim - lip * 0.4, 0.024, brass);
   if (guarded) {
-    // The spokes meet the raised bands just inside their edges.
-    ribs(parts, 0.319, large ? 0.54 : rim - 0.044, 32);
     if (large) {
+      // A recessed soil bed replaces the inner slots. Return the
+      // cast lip down to the soil and leave the eight spines intact.
+      ring(0.32, 0.54, bedY, bronze);
+      profile([[0.551, 0.027], [0.524, 0.022], [0.524, bedY]], slate);
       ribs(parts, 0.573, rim - 0.044, 64);
       ring(0.533, 0.578, 0.027, windows[0]);
       ring(0.548, 0.561, 0.029, brass);
-    }
+    } else ribs(parts, 0.319, rim - 0.044, 32);
     // Split the casting into eight fans. Taper the raised spines
     // into the sockets at one end and the machined rim at the other.
     for (let i = 0; i < 8; i++) {
@@ -257,6 +277,13 @@ const guardShade = [
   [contour(0.309, 0), 0.69], [contour(0.348, 0.047), 0.32], [contour(0.425, 0.064), 0],
 ];
 
+// Extend the guard shadow under the leaves. Offset the lobes by
+// half a bay to keep the brass highlights visible along the ribs.
+const bedShade = [
+  guardShade[0], [contour(0.371, 0), 0.36],
+  [contour(0.47, 0.062), 0.45], [contour(0.55, 0.115), 0],
+];
+
 const guardFalloff = [[0.24, 0.31], [0.33, 0.18], [0.47, 0]].map(([r, alpha]) => [
   contour(r, 0).map(([x, z]) => [x, 0.72 * z]), alpha,
 ]);
@@ -322,7 +349,8 @@ export function boulevardTrees(sites, groundAt, shadows) {
     // contact line follows the rim and fades onto the paving.
     shadows.disc(x, y, z, radius - 0.014, 0.095, 0.46, 32, apron ? 0.015 : 0.01);
     if (radius > 0.34) {
-      shadows.patch(x, y, z, turn, guardShade, 0.038);
+      if (radius > 0.6) shadows.patch(x, y, z, turn + bayAngle / 2, bedShade, 0.038);
+      else shadows.patch(x, y, z, turn, guardShade, 0.038);
       // A soft elliptical footprint trails the sockets across the
       // spokes. Keep the darkest part inside the stone on small wells.
       const reach = radius > 0.6 ? 0.34 : 0.19;
@@ -340,6 +368,14 @@ export function boulevardTrees(sites, groundAt, shadows) {
     matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
     mesh.name = 'Saint Pauls tree wells';
     meshes.push(mesh);
+    if (radius > 0.6) {
+      const plants = new THREE.InstancedMesh(underplanting(), avenueLeafTips(), matrices.length);
+      plants.name = 'Saint Pauls tree well planting';
+      // Turn by whole bays so the roots stay between the same ribs.
+      const m = new THREE.Matrix4();
+      matrices.forEach((matrix, i) => plants.setMatrixAt(i, m.makeRotationY(i * bayAngle).premultiply(matrix)));
+      meshes.push(plants);
+    }
   }
   return meshes;
 }
