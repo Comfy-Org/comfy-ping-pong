@@ -1,4 +1,5 @@
 import { FRONTAGE } from '../materials.js';
+import { attic, rainPipe, rowEntry } from './SouthRows.js';
 import { edgeFrame } from './Frontage.js';
 import { around, brickBlock, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
 
@@ -54,9 +55,14 @@ function youngTerrace(mass, bricks, ring, id, eaves = 6.41) {
     if (i % 2) {
       band(0, w, eaves - 0.22, eaves, 0.32, bronze);
       if (backed) band(0, w, 3.59, 3.79, 0.15, cornice);
+      if (backed) {
+        rainPipe(f, 0.21, eaves);
+        rainPipe(f, w - 0.21, eaves);
+      }
       const doors = entrances(w);
       for (const x of doors) {
         hood(mass, f, x, 0.13);
+        if (backed) rowEntry(mass, f, x, false);
         sash(x, eaves - 2.11, 0.52);
         for (const side of [-1, 1]) {
           const t = x + side * w / doors.length * 0.29;
@@ -71,7 +77,8 @@ function youngTerrace(mass, bricks, ring, id, eaves = 6.41) {
         sash(w * t, 1.01, 0.81);
         sash(w * t, eaves - 2.29, 0.81);
       }
-      panel(w / 2 - 0.35, w / 2 + 0.35, eaves - 0.14, eaves + 0.43, bronze, 0.07);
+      if (backed) attic(f, eaves, i === 0 ? 0.407 : 0.132);
+      else panel(w / 2 - 0.35, w / 2 + 0.35, eaves - 0.14, eaves + 0.43, bronze, 0.07);
     }
   });
   const [a, b, c, d] = ring;

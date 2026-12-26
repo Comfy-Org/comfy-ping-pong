@@ -1,13 +1,15 @@
 import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
 import { canopy, face, lights, sash, windowBay } from './StreetFront.js';
+import { chapelEntry, chapelLight, curvedCourse, display, loadingBay, steelSash } from './SouthShops.js';
+import { attic, courtSash, rainPipe, rowEntry } from './SouthRows.js';
 import { rowDoors } from './YoungTerrace.js';
 
 const { bronze, slate, stone, cornice, lintel, precast, masonry, recess, patina, windows, sky } = FRONTAGE;
 
 // Some retained OSM outlines extend past the survey circle. Fit the
 // bays between its intersections with each wall, allowing for the trim.
-function interval(a, b) {
+export function interval(a, b) {
   const { length, point } = edgeFrame(a, b);
   if (length < 0.38) return;
   const mid = (a[0] * (a[0] - b[0]) + a[1] * (a[1] - b[1])) / length;
@@ -28,6 +30,7 @@ function span(mass, a, b) {
 // walk. The hoods span the landing without columns in the walking line.
 function pair(mass, f, x, seed) {
   const { panel, band, rect } = f;
+  rowEntry(mass, f, x, true);
   band(x - 1.49, x + 1.49, 0, 0.065, 0.44, cornice);
   for (const sign of [-1, 1]) {
     const t = x + sign * 0.69;
@@ -48,6 +51,7 @@ function rowWall(mass, glass, detail, i, top, seed) {
     const x = t - start, half = width / 2;
     if (x < half + 0.15 || x > w - half - 0.15) return;
     sash(glass, f, x, width, y, y + h, seed + Math.floor(t));
+    if (width > 1) courtSash(f, x, y, width, h);
     panel(x - half - 0.1, x + half + 0.1, y + h + 0.07, y + h + 0.24, masonry[2], 0.085);
     band(x - half - 0.12, x + half + 0.12, y - 0.17, y - 0.045, 0.18, cornice);
   };
@@ -56,6 +60,10 @@ function rowWall(mass, glass, detail, i, top, seed) {
     band(0, w, top - 0.28, top - 0.1, 0.24, lintel);
     band(0, w, top - 0.1, top + 0.04, 0.33, bronze, -0.15);
     const doors = rowDoors(length), pitch = length / doors.length;
+    for (let i = 0; i <= doors.length; i++) {
+      const a = 0.23 + i * (length - 0.46) / doors.length - start;
+      if (a > 0.13 && a < w - 0.13) rainPipe(f, a, top);
+    }
     for (const [j, t] of doors.entries()) {
       const x = t - start;
       if (x > 1.7 && x < w - 1.7 && [-1.7, 1.7].every(d => Math.hypot(...f.point(x + d, 1.2)) < 620)) {
@@ -78,11 +86,7 @@ function rowWall(mass, glass, detail, i, top, seed) {
       const rake = t => rect(x + side * t - 0.16, x + side * t + 0.16, 0.26, -0.06);
       mass.loft(rake(x), rake(0), top - 0.1, top + 1.82, cornice, { soffit: true, cap: true });
     }
-    panel(x - 0.54, x + 0.54, top - 0.24, top + 0.64, lintel, 0.073);
-    for (let k = 0; k < 5; k++) {
-      const y = top - 0.14 + k * 0.15;
-      panel(x - 0.44, x + 0.44, y, y + 0.1, bronze, 0.1);
-    }
+    attic(f, top, 0.18);
   }
 }
 
@@ -109,6 +113,12 @@ export function shopEntry({ ring, id }) {
   return { point, start, end, x: start + (Math.floor(n / 2) + 0.5) * (end - start) / n };
 }
 
+// One long shop crosses the southern cutoff. Test both ends of each
+// added bay, allowing for the projecting trim, including on the roof.
+function southBay(f, x, half) {
+  return Math.max(f.point(x - half)[1], f.point(x + half)[1]) < -355.45;
+}
+
 function storefront(mass, glass, f, top, id, main) {
   const { length: w, band } = f;
   const n = shopCount(w), pitch = w / n;
@@ -119,6 +129,7 @@ function storefront(mass, glass, f, top, id, main) {
     const x = (j + 0.5) * pitch, entry = main && j === Math.floor(n / 2);
     const l = x - pitch / 2 + 0.26, r = x + pitch / 2 - 0.26;
     const panes = Math.max(2, Math.round((r - l) / 1.26));
+    if (southBay(f, x, pitch / 2)) display(mass, f, id, l, r, high, frame, panes, entry);
     if (entry) {
       const half = Math.min(0.97, (r - l) / 2);
       lights(glass, f, x - half, x + half, 0.055, high - 0.63, 2, frame, id);
@@ -141,7 +152,11 @@ function storefront(mass, glass, f, top, id, main) {
   band(0, w, high + 0.02, high + 0.21, 0.23, cornice);
   if (top > 7) {
     const bays = Math.round(w / 3.14);
-    for (let j = 0; j < bays; j++) windowBay(f, (j + 0.5) * w / bays, w / bays * 0.69, 4.74, top - 5.86, j, 0, 3);
+    for (let j = 0; j < bays; j++) {
+      const x = (j + 0.5) * w / bays, width = w / bays * 0.69;
+      windowBay(f, x, width, 4.74, top - 5.86, j, 0, 3);
+      if (southBay(f, x, width / 2 + 0.11)) steelSash(f, x, width, 4.74, top - 5.86);
+    }
   }
 }
 
@@ -152,6 +167,7 @@ function workshop(f, top, doors) {
     const x = (j + 0.5) * pitch;
     if (doors && pitch > 3.32) {
       const h = Math.min(top - 0.63, 3.84), half = Math.min(1.96, pitch * 0.42);
+      if (southBay(f, x, half + 0.18)) loadingBay(f, x, half, h);
       panel(x - half, x + half, 0.03, h, bronze, 0.06);
       panel(x - half + 0.12, x + half - 0.12, 0.06, h - 0.12, cornice, 0.08);
       for (let y = 0.59; y < h - 0.29; y += 0.53) panel(x - half + 0.12, x + half - 0.12, y, y + 0.04, slate, 0.1);
@@ -162,16 +178,19 @@ function workshop(f, top, doors) {
       band(x - half - 0.14, x + half + 0.14, h, h + 0.21, 0.2, precast);
     } else {
       const y = Math.min(1.64, top * 0.38);
-      windowBay(f, x, pitch * 0.68, y, Math.min(1.76, top - y - 0.89), j, 0, 3);
+      const height = Math.min(1.76, top - y - 0.89);
+      windowBay(f, x, pitch * 0.68, y, height, j, 0, 3);
+      if (southBay(f, x, pitch / 2)) steelSash(f, x, pitch * 0.68, y, height);
       if (top > 7) windowBay(f, x, pitch * 0.68, 4.78, top - 5.76, j + 1, 0, 3);
     }
     if (j) band(j * pitch - 0.14, j * pitch + 0.14, 0.16, top - 0.35, 0.15, masonry[2]);
   }
 }
 
-function chapel(f, i) {
+function chapel(mass, f, i) {
   const { length: w, band, panel } = f;
   if (i === 8) {
+    chapelEntry(mass, f);
     panel(0.58, w - 0.58, 0.04, 3.26, lintel, 0.085);
     panel(0.75, w - 0.75, 0.05, 3.08, bronze, 0.11);
     panel(w / 2 - 0.04, w / 2 + 0.04, 0.05, 3.08, cornice, 0.14);
@@ -181,6 +200,7 @@ function chapel(f, i) {
   const n = Math.max(1, Math.round(w / 3.42));
   for (let j = 0; j < n; j++) {
     const x = w / n * (j + 0.5), r = Math.min(w / n * 0.27, 0.81);
+    chapelLight(f, x, r);
     panel(x - r, x + r, 0.88, 4.51, lintel, 0.07);
     panel(x - r + 0.1, x + r - 0.1, 1.01, 4.37, recess, 0.1, sky);
     for (const y of [2.01, 3.26]) panel(x - r, x + r, y, y + 0.065, lintel, 0.13);
@@ -196,6 +216,7 @@ export function southFronts(mass, glass, ring, id, top, row) {
     if (row) return rowWall(mass, glass, detail, i, top, id + i);
     const { wall: f } = detail, { length: w, band } = f;
     if (id === 407401734) {
+      curvedCourse(f);
       // Continuous contrasting courses wrap the curved shop corners.
       f.panel(0, w, 0.39, 0.54, precast, 0.044);
       band(0, w, 3.77, 4.04, 0.34, patina);
@@ -204,7 +225,7 @@ export function southFronts(mass, glass, ring, id, top, row) {
     band(0, w, top - 0.17, top + 0.09, 0.28, lintel, -0.21);
     if (w < 2.45) return;
     const fronts = shopFronts.get(id);
-    if (id === 407246519) chapel(f, i);
+    if (id === 407246519) chapel(mass, f, i);
     else if (fronts?.includes(i)) storefront(mass, glass, f, top, id, fronts[0] === i);
     else workshop(f, top, loading.get(id)?.includes(i));
   });
@@ -228,7 +249,10 @@ export function upperLights(mass, ring, base, top) {
     band(0, w, top, top + 0.15, 0.28, slate, -0.18);
     if (w < 2.4) return;
     const n = Math.max(1, Math.round(w / 3.89));
-    for (let j = 0; j < n; j++) windowBay(f, (j + 0.5) * w / n, w / n - 0.56,
-      base + 0.34, top - base - 0.86, j, 0.02, 3);
+    for (let j = 0; j < n; j++) {
+      const x = (j + 0.5) * w / n, width = w / n - 0.56, h = top - base - 0.86;
+      windowBay(f, x, width, base + 0.34, h, j, 0.02, 3);
+      if (southBay(f, x, width / 2 + 0.11)) steelSash(f, x, width, base + 0.34, h);
+    }
   });
 }

@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { around, balcony, canopy, lights, sash, windowBay } from './StreetFront.js';
+import { dukeCourt, fusionFront } from './Fusion.js';
 import { belmontBay, deckGuard, dukeBay } from './WestApartments.js';
 import { hallPorch, studioFrame, studioScreen } from './WestCivic.js';
 import { historicWindow, houseEntry } from './WestHouses.js';
@@ -274,6 +275,8 @@ function workshop(mass, glass, f, h, front, id, i) {
 
 export function westWall(mass, glass, f, id, i, h, front, home) {
   if (shared.get(id)?.includes(i)) return;
+  if (id === 1180514588 && front) dukeCourt(f, h);
+  if (id === 1367399195 && i >= 5) return fusionFront(mass, glass, f, i, h);
   const { length: w, panel, band } = f;
   if (w < 0.24) return;
   panel(0, w, 0, home ? 0.49 : 0.32, bronze, 0.042, cornice);

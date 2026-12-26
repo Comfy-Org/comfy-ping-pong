@@ -1,5 +1,6 @@
 import { boulevardRamps, salterWalk, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
+import { southCourts } from './SouthCourts.js';
 import { southCorners } from './SouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
@@ -59,7 +60,7 @@ function courts(buildings, grass, walks) {
   grass.shape([[2, -572], [103, -598], [115, -553], [12, -537]]);
 }
 
-export function southWalks(plan, { downtown, borders, landings, trees, walks, brick, grass, crossingBed }, mass) {
+export function southWalks(plan, { downtown, borders, landings, trees, walks, brick, grass, crossingBed }, mass, shrubs, shadows) {
   const roads = new Map(plan.roads.map(r => [r.id, r]));
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
   const path = id => paths.get(id);
@@ -212,6 +213,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   grass.shape([[143, -394], [146, -435], [169, -458], [217, -460], [227, -405]]);
   brick.shape([[140, -393], [146, -389], [220, -401], [224, -416], [156, -407]]);
   southCorners(plan, { trees, grass, brick, roads, path, pave, curb, drive });
+  southCourts(plan, { mass, shrubs, shadows, pave, brick, grass, landing });
   const refugePlates = salterWalk(roads, path, { downtown, grass, brick, borders, landings }, mass);
   return [...refugePlates, ...boulevardRamps({ landings })];
 }

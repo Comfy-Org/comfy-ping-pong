@@ -382,7 +382,7 @@ export class Ground {
     const edgePlates = northWalks(plan, avenues, mass, west.clay);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
     edgePlates.push(...transit.plates);
-    edgePlates.push(...southWalks(plan, avenues, mass));
+    edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows));
     edgePlates.push(...eastWalks(plan, avenues, mass, shrubs, shadows));
     youngWalks(plan, avenues, mass);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows, turf);
@@ -515,7 +515,7 @@ export class Ground {
       }
       const street = addBoush(mass, b, streetBrick, eastSurfaces) ||
         northEdge(mass, streetBrick, roofDecks, b, towerPanes) ||
-        southEdge(mass, streetBrick, roofDecks, b, towerPanes) ||
+        southEdge(mass, streetBrick, roofDecks, b, towerPanes, brambleton.shingles) ||
         addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks, limestone) ||
         addCharlotte(mass, b, streetBrick, eastSurfaces) || addDowntown(mass, b, streetBrick, eastSurfaces) ||
         addExchangeBlock(mass, b, towerPanes, streetBrick, granby.formwork, roofDecks) ||
