@@ -1,3 +1,4 @@
+import { cityHallApproach } from './CityHallApproach.js';
 import { buteCommons, yorkShops } from './WestYork.js';
 import { myersHouse, rescueMuseum } from './FreemasonCorner.js';
 import { addFreemason } from './Freemason.js';
@@ -112,6 +113,7 @@ function freemasonHouses(mass, bricks, { ring, id }, [rear, entrances, depth, to
 }
 
 export function addDowntown(mass, b, bricks, { glass, decks, shingles, formwork }) {
+  if (cityHallApproach(mass, b, bricks, glass, decks, formwork)) return true;
   if (b.id === 407403299) addFreemason(mass, bricks, b, shingles);
   else if (b.id === 407401982) myersHouse(mass, bricks, glass, b);
   else if (b.id === 407402042) rescueMuseum(mass, bricks, glass, b);

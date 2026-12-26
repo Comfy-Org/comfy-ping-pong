@@ -1327,6 +1327,41 @@ function mainWalk(roads, { promenade, walks, downtown, borders }, kerbs, asphalt
   }
 }
 
+// Continue the brick aprons around the Granby blocks to City Hall.
+// The mapped walks cut independent scored runs through the herringbone.
+function cityHallWalk(paths, { promenade, walks, downtown, borders }, kerbs, asphalt, mass) {
+  promenade.shape([[-244, 684], [-169, 671], [-73, 656], [-34, 651],
+    [-31, 669], [-65, 675], [-62, 721], [-39, 719], [-37, 732], [-245, 749]]);
+  for (const id of [392769159, 611709203, 613609596, 613609597]) {
+    const { pts, width } = paths.find(p => p.id === id);
+    walks.ribbon(pts, width, false);
+    panels(downtown, pts, width);
+  }
+
+  // Drop both banks before the mid-block crossing and leave the
+  // diagonal approaches to the Plume ladders flush.
+  banks(mass, borders, [[-167.85, 677.6], [-168.65, 728.5]], 7.5);
+  banks(mass, borders, [[-168.75, 734.4], [-168.83, 738.2]], 7.5);
+  banks(mass, borders, [[-244, 679.67], [-215.5, 675], [-178.2, 669.14]], 7.5, [-1]);
+  banks(mass, borders, [[-156.8, 667.35], [-153, 667.3], [-108, 660.5], [-89, 657.54]], 10.85, [-1]);
+  banks(mass, borders, [[-82.4, 656.51], [-71.2, 654.8]], 10.85, [-1]);
+  banks(mass, borders, [[-235.2, 748.69], [-178, 745.17]], 7.5, [1]);
+  banks(mass, borders, [[-160.5, 743.66], [-146.5, 741.6], [-121.9, 739.3], [-84.1, 736.54]], 8.5, [1]);
+  banks(mass, borders, [[-78, 736.06], [-46.5, 733.57]], 8.5, [1]);
+
+  // Round off the two northern Plume corners in plan. Use the same
+  // tangent points for the asphalt and the flush granite returns.
+  for (const side of [-1, 1]) {
+    const x = -168.87 + side * 6.25, z = side < 0 ? 738.73 : 737.4;
+    const corner = radius => [[-168.87, z], ...Array.from({ length: 9 }, (_, j) => {
+      const theta = j * Math.PI / 16;
+      return [x - side * radius * Math.cos(theta), z + radius * Math.sin(theta)];
+    }), [x, 744.9], [-168.87, 744.9]];
+    kerbs.shape(corner(2.19));
+    asphalt.shape(corner(2.5));
+  }
+}
+
 export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphalt, mass, garden) {
   // The Waterside lamp rows flank the walks from Freemason to College.
   // Run the bond under the scored flags and stop at the entrance courts.
@@ -1338,6 +1373,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
     [-125.7, 405.23], [-157, 405.3], [-157, 429.87], [-164.4, 429.87]]);
   avenues.promenade = promenade;
   mainWalk(roads, avenues, kerbs, asphalt, mass);
+  cityHallWalk(paths, avenues, kerbs, asphalt, mass);
   eastCourts({ buildings, roads }, avenues, kerbs, asphalt, mass);
   olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);
   campusWalk(avenues, kerbs, asphalt, mass, paths, garden);
