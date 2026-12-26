@@ -9,13 +9,15 @@ import { FRONTAGE } from './materials.js';
 
 // Align each pair of ramps to its own crossing, including the two
 // offset legs of College Place and the diagonal across Granby.
-function campusCrossings({ crossingBed, bars, landings }) {
-  function crossing(a, b, near, far) {
-    const { point, length } = edgeFrame(a, b);
-    paintLadder(crossingBed, bars, point, 3.2, 0, length);
-    landings.push({ width: 3.2, length: near, granby: true, at: (t, d) => point(t - near, d) });
-    landings.push({ width: 3.2, length: far, granby: true, at: (t, d) => point(length + far - t, -d) });
-  }
+function granbyCrossing({ crossingBed, bars, landings }, a, b, near, far) {
+  const { point, length } = edgeFrame(a, b);
+  paintLadder(crossingBed, bars, point, 3.2, 0, length);
+  landings.push({ width: 3.2, length: near, granby: true, at: (t, d) => point(t - near, d) });
+  landings.push({ width: 3.2, length: far, granby: true, at: (t, d) => point(length + far - t, -d) });
+}
+
+function campusCrossings(avenues) {
+  const crossing = (...args) => granbyCrossing(avenues, ...args);
   crossing([-171.54, 410.29], [-163.98, 407.98], 3.31, 4.62);
   crossing([-177.13, 423.89], [-176.93, 428.91], 1.74, 2.21);
   crossing([-171.64, 438.14], [-164.14, 438.27], 3.24, 4.03);
@@ -1438,6 +1440,46 @@ function cityHallWalk(paths, { promenade, walks, downtown, borders }, kerbs, asp
   }
 }
 
+// Turn the shop aprons into Brooke and City Hall. Keep the scored
+// through path inside the brick and the two diagonal landings flush.
+function brookeWalk(paths, avenues, kerbs, asphalt, mass) {
+  const { promenade, downtown, borders } = avenues;
+  promenade.shape([[-214.4, 592.8], [-171, 593.2], [-171.6, 664.1], [-214, 671.6]]);
+  promenade.shape([[-163.5, 593], [-155.8, 593], [-155.8, 661.9], [-164.2, 663]]);
+  for (const id of [1217203292, 1217203294, 408624564]) {
+    const { pts, width } = paths.find(p => p.id === id);
+    panels(downtown, pts, width);
+  }
+  panels(downtown, [[-174.25, 596.37], [-174.25, 614], [-174.74, 620], [-174.74, 661.61]], 2.4);
+  banks(mass, borders, [[-167.26, 596.83], [-167.71, 651.33]], 7.5);
+  banks(mass, borders, [[-167.77, 656.02], [-167.86, 660.55]], 7.5);
+  banks(mass, borders, [[-176.83, 590.87], [-196.11, 590.61], [-212.9, 591.38]], 5, [1]);
+  banks(mass, borders, [[-213.13, 674.67], [-179.2, 669.33], [-176.94, 668.95]], 7.5, [1]);
+
+  // The tangent at City Hall follows its skew. Stop at the start
+  // of each apron instead of running a raised lip across the ramps.
+  function turn(x, z, sign, slope, radius) {
+    const at = (u, v) => [x - u, z + sign * v + slope * u];
+    const arc = Array.from({ length: 9 }, (_, j) => {
+      const a = j * Math.PI / 16;
+      return d => at(radius - (radius - d) * Math.cos(a), radius - (radius - d) * Math.sin(a));
+    });
+    const shape = d => [at(-0.5, -0.5), at(-0.5, radius), ...arc.map(p => p(d)), at(radius, -0.5)];
+    kerbs.shape(shape(0.35));
+    asphalt.shape(shape(0));
+    // At Brooke the two ramps meet. Carry only flush stone between them.
+    if (sign < 0) sidewalkCurb(mass, arc, 0.31);
+    borders.push({ stations: arc, width: sign < 0 ? 0.31 : 0 });
+  }
+  turn(-170.98, 593.43, 1, -0.01, 1.72);
+  turn(-171.65, 664.28, -1, 0.16, 1.47);
+
+  granbyCrossing(avenues, [-175.12, 588.38], [-174.79, 593.4], 3.9, 1.77);
+  granbyCrossing(avenues, [-170.99, 595.08], [-163.49, 594.93], 3.26, 3.88);
+  granbyCrossing(avenues, [-171.49, 654.1], [-163.97, 653.21], 3.27, 4.94);
+  granbyCrossing(avenues, [-174.76, 664.78], [-175.02, 672.43], 1.99, 3.46);
+}
+
 export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphalt, mass, garden) {
   // The Waterside lamp rows flank the walks from Freemason to College.
   // Run the bond under the scored flags and stop at the entrance courts.
@@ -1450,6 +1492,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   avenues.promenade = promenade;
   mainWalk(roads, avenues, kerbs, asphalt, mass);
   cityHallWalk(paths, avenues, kerbs, asphalt, mass);
+  brookeWalk(paths, avenues, kerbs, asphalt, mass);
   eastCourts({ buildings, roads }, avenues, kerbs, asphalt, mass);
   olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);
   campusWalk(avenues, kerbs, asphalt, mass, paths, garden);

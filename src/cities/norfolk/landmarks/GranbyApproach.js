@@ -1,3 +1,4 @@
+import { granbyBrooke } from './GranbyBrooke.js';
 import { granbyMain } from './GranbyMain.js';
 import { northShowrooms, wilsonCorner } from './GranbyNorth.js';
 import { showroom, telegraph } from './GranbyEast.js';
@@ -9,6 +10,7 @@ import { roofSheets } from './parts.js';
 const { masonry, lintel, precast, cornice, slate, silver, recess, roofs } = FRONTAGE;
 
 export function addGranbyApproach(granby, b, glass, decks) {
+  if (granbyBrooke(granby, b, glass, decks)) return true;
   if (granbyMain(granby, b, glass, decks)) return true;
   if (b.id === 407402935) {
     wilsonCorner(granby, b.ring);
