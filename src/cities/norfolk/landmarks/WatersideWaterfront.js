@@ -5,8 +5,8 @@ import { edgeFrame } from './Frontage.js';
 import { battleship, maritimeMuseum, museumApron } from './Nauticus.js';
 import { townPointPark } from './TownPointPark.js';
 import { parkWalks, parkPavilion } from './TownPointDetails.js';
+import { marketHalls, marinaPavilion, marketCourt } from './WatersideMarket.js';
 
-const t = surface.FRONTAGE;
 // Plan view, north up. Keep the survey in metres east and south of
 // Scope and apply the scene rotation once, including each pier axis.
 const project = ([east, south]) => toGame([east, -south]);
@@ -66,25 +66,14 @@ function museumPlan() {
   return { plan, ring, rect, terminal, wing };
 }
 
-// OSM 407402683. Two clipped gable ends with a lower riverfront
+// OSM 407402683. Two clipped wings with a lower riverfront
 // gallery between them. All colour is in the existing massing batch.
 function marketPlan() {
   const { ring, rect } = axis([-415, 914], [-311, 966]);
   const plan = ring([[0, 2], [10, -7], [22, -7], [24, -5], [63, -5], [63, -7],
     [72, -16], [103, -16], [113, -7], [113, 43], [104, 52], [73, 52],
     [64, 43], [63, 40], [31, 40], [31, 42], [21, 52], [8, 52], [2, 49], [0, 40]]);
-  return { plan, rect };
-}
-
-function marketHalls(mass, { plan, rect }) {
-  mass.block(plan, { top: 6.4, tone: t.masonry[0], edges: false });
-  mass.block(plan, { base: 6.4, top: 10.8, tone: t.windows[2], roof: t.roofs[2], edges: false });
-  for (const [a, b, front, back, rise] of [[2, 30, 3, 41, 18], [32, 62, -4, 39, 15], [65, 112, -7, 43, 20]]) {
-    const middle = (a + b) / 2;
-    mass.block(rect(a, b, front, back), { base: 10.8, top: 12, tone: t.precast, edges: false });
-    mass.loft(rect(a, b, front, back), rect(middle - 2, middle + 2, front + 1, back - 1),
-      12, rise, t.windows[0], { cap: true });
-  }
+  return { plan, ring, rect };
 }
 
 // Keep a single set of outlines for the ground, walk, walls and chart.
@@ -170,12 +159,16 @@ export function watersideWaterfront(mass, lay) {
   lay(turf, surface.riverTurf(), 'Town Point Park', 22);
   lay(fill(meadow), surface.festivalTurf(), 'Festival lawn', 120);
   lay(fill(waterfront.terraces), surface.greenFlags(), 'Town Point pavilion aprons', 4.8);
-  lay(bands(drives), surface.asphalt(), 'Waterfront drives');
+  const asphalt = bands(drives), paving = new Flat(), flags = new Flat();
+  marketCourt(mass, market, paving, flags, asphalt);
+  lay(paving, surface.promenadeBrick(), 'Waterside market courts', surface.PROMENADE_TILE);
+  lay(asphalt, surface.asphalt(), 'Waterfront drives');
   lay(bands(walks), surface.granbyPavers(), 'River walk', 1.92);
   lay(parkWalks(waterfront.park.paths), surface.avenuePaving(), 'Town Point garden walks');
-  lay(bands(decks), surface.sidewalk(), 'Quays and piers', 3.6);
+  for (const { pts, width } of decks) flags.ribbon(pts, width);
+  lay(flags, surface.sidewalk(), 'Quays and piers', 3.6);
   for (const { ring, top } of pavilions) parkPavilion(mass, ring, top);
-  mass.block(waterfront.cafe, { top: 6.8, tone: t.masonry[4], roof: t.patina, edges: false });
+  marinaPavilion(mass, waterfront.cafe);
   const { pts, width } = waterfront.pier;
   lay(new Flat().ribbon(pts, width - .72), surface.greenFlags(), 'Boarding pier', 3.6);
   battleship(mass, ship);
