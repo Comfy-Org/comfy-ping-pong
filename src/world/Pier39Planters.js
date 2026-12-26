@@ -52,7 +52,7 @@ function deckShade(parent,f,y){
   }
   function finish(){
     const map=new THREE.CanvasTexture(canvas);
-    map.colorSpace=THREE.SRGBColorSpace;
+    map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
     const geo=new THREE.PlaneGeometry(right-left,front-back);
     const mesh=new THREE.Mesh(geo,new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false}));
     mesh.name='Pier Market planter contacts';
@@ -80,7 +80,9 @@ export function buildMarketPlanters(batch,parent,f,solid,beds,deck){
   // Modulate the ambient fill with the same grain as the sunlit faces.
   for(const mat of [wood,cap,oak])mat.emissiveMap=mat.map;
   wood.emissive.set('#ddcdb5');cap.emissive.set('#fff4d9');oak.emissive.set('#da9135');
-  const iron=solid('#74795f',.53),soil=solid('#37281e');
+  const iron=solid('#636956',.53),soil=solid('#37281e');
+  const edgeMetal=solid('#9b9e8a',.43);
+  edgeMetal.emissive.set('#555642');
   iron.emissive.set('#474435');
   const shade=deckShade(parent,f,deck);
   // Project in the same deck coordinates on both arms of the L.
@@ -88,8 +90,9 @@ export function buildMarketPlanters(batch,parent,f,solid,beds,deck){
   const plants=pierBedding(p,.731);
   const colors=values=>values.map(c=>new THREE.Color(c));
   const foliage=colors(['#9ebd48','#638332','#c9d956','#81a83a']);
-  const lime=new THREE.Color('#c1db56');
-  const flowers=colors(['#ff1744','#b78cff','#fff2d2','#ff4694']);
+  const lime=new THREE.Color('#c9df59');
+  lime.multiplyScalar(1.55);
+  const flowers=colors(['#f32141','#af86e6','#fff5da','#ff5697']);
   for(const color of flowers)color.multiplyScalar(1.44);
   let seed=39;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -101,10 +104,12 @@ export function buildMarketPlanters(batch,parent,f,solid,beds,deck){
         null,foliage[j%4],0,base);
     }
     if(!petal)return;
-    for(let j=0;j<3;j++){
-      const a=spin+j*2.094,top=h*(.82+.23*random());
+    // Small heads at different heights keep the green border visible
+    // between the red and violet groups in the view from the gallery.
+    for(let j=0;j<4;j++){
+      const a=spin+j*2.4,top=h*(.69+.36*random());
       const x=u+.044*Math.cos(a),z=d+.044*Math.sin(a);
-      for(const dir of [a,a+1.52])plants.sprig(x,z,dir,.048,top,.041+top*.12,petal,foliage[j],0,base);
+      for(const dir of [a,a+1.52])plants.sprig(x,z,dir,.034+.042*random(),top,.03+top*.074,petal,foliage[j],0,base);
     }
   }
 
@@ -123,17 +128,22 @@ export function buildMarketPlanters(batch,parent,f,solid,beds,deck){
       const a=start+k*pitch+.016,b=a+pitch-.032;
       const mid=(near+far)/2;
       shadow((a+b)/2,mid,pitch*.72,.45,.49);
-      const corners=[[a,near],[b,near],[b,far],[a,far]];
-      shade.cast(corners.map(([s,t])=>project(at(s,t),.768-deck)),6,.29);
-      shade.cast(corners.map(([s,t])=>project(at(s,t),.50-deck)),10,.16);
+      // Trace the two exposed faces in deck coordinates so the
+      // projected shadow falls the same way around the corner.
+      const [left,back]=at(a,near),[right,front]=at(b,far);
+      const top=.768-deck,base=.50-deck;
+      shade.cast([project([left,back],top),project([right,back],top),project([right,front],top),
+        project([right,front],base),project([left,front],base),project([left,back],base)],5,.34);
       // A pale lower board and overhanging cap sandwich the dark metal
       // channel. The ledge catches the light on both faces of each run.
-      box(iron,a+.034,b-.034,.50,.526,near+.036,far-.036);
-      box(wood,a+.023,b-.023,.526,.643,near+.025,far-.025);
+      box(iron,a+.034,b-.034,.50,.512,near+.036,far-.036);
+      box(wood,a+.023,b-.023,.53,.642,near+.025,far-.025);
+      box(iron,a+.027,b-.027,.512,.53,near+.022,far-.022);
       // Inset drainage channel under the projecting upper board.
-      box(soil,a+.014,b-.014,.642,.657,near+.013,far-.013);
-      box(cap,a+.015,b-.015,.624,.642,near+.015,far-.015);
-      box(iron,a+.012,b-.012,.657,.68,near+.013,far-.013);
+      box(soil,a+.02,b-.02,.654,.666,near+.020,far-.020);
+      box(cap,a+.015,b-.015,.642,.654,near+.015,far-.015);
+      box(iron,a+.012,b-.012,.666,.674,near+.013,far-.013);
+      box(edgeMetal,a+.011,b-.011,.674,.68,near+.012,far-.012);
       box(soil,a+.027,b-.027,.68,.732,near+.027,far-.027);
       // Join four mitred rails at each change of section. Leave a
       // small bevel to pick up the light along both sides of the turn.
@@ -151,7 +161,12 @@ export function buildMarketPlanters(batch,parent,f,solid,beds,deck){
         last=next;
       }
       for(const s of [a+.122,b-.122]){
-        box(iron,s-.028,s+.028,deck,deck+.029,near+.008,far-.008);
+        const crossbar=[[s-.034,near+.016],[s+.034,near+.016],[s+.034,far-.016],[s-.034,far-.016]];
+        shade.cast(crossbar.map(([i,j])=>project(at(i,j),.48-deck)),2,.32);
+        // Short pads bear the load at the ends of the folded runner.
+        // Turn the bright flange up at the shoe and over the head rail.
+        box(iron,s-.028,s+.028,deck+.006,deck+.031,near+.008,far-.008);
+        box(edgeMetal,s-.03,s+.03,deck+.031,deck+.036,near+.008,far-.008);
         box(iron,s-.034,s+.034,.476,.493,near+.016,far-.016);
         box(iron,s-.031,s+.031,.491,.523,near+.022,far-.022);
         shade.runner(...at(s,mid),side,far-near-.016);
@@ -162,10 +177,20 @@ export function buildMarketPlanters(batch,parent,f,solid,beds,deck){
             project(at(s-.023,edge),.51-deck)],3,.38);
           // Fold the shoe up over each sloping leg, with the mounting
           // tab and pin seated against the lower timber course.
-          box(iron,s-.029,s+.029,deck+.028,deck+.075,t-.025,t+.025);
+          const pad=t-sign*.011;
+          box(soil,s-.036,s+.036,deck,deck+.009,pad-.041,pad+.041);
+          box(iron,s-.029,s+.029,deck+.034,deck+.075,t-.025,t+.025);
+          box(edgeMetal,s-.03,s+.03,deck+.072,deck+.079,t-.026,t+.026);
           const face=mid+sign*((far-near)/2-.021);
           box(iron,s-.026,s+.026,.482,.608,face-.009,face+.009);
-          box(cap,s-.009,s+.009,.57,.588,face-.014,face+.014);
+          // Bevel the rim of each through-bolt against its mounting tab.
+          const bolt=(angle,r,offset)=>point(s+r*Math.cos(angle),.578+r*Math.sin(angle),face+sign*offset);
+          const center=bolt(0,0,.016);
+          for(let n=0;n<8;n++){
+            const l=n*Math.PI/4,r=(n+1)*Math.PI/4;
+            batch.quad(edgeMetal,bolt(l,.013,.009),bolt(r,.013,.009),bolt(r,.008,.016),bolt(l,.008,.016));
+            batch.triangle(iron,center,bolt(l,.008,.016),bolt(r,.008,.016));
+          }
           beam(batch,iron,point(s,deck+.025,t),point(s,.51,edge),.044);
           // Short gussets support the head rail, tucked behind the fascia.
           beam(batch,iron,point(s,.392,t-sign*.043),point(s,.506,t-sign*.154),.026);
@@ -177,13 +202,23 @@ export function buildMarketPlanters(batch,parent,f,solid,beds,deck){
       const phase=Math.sin(4.1*a+near);
       const cascades=phase>.25 ? [.23,.67+.11*phase] : [.44+.23*phase];
       for(const frac of cascades){
-        const [u,d]=at(a+(b-a)*frac,side?near+.102:far-.102);
         const angle=side?Math.PI:Math.PI/2;
-        for(let j=0;j<15;j++){
-          const v=angle+.85*Math.sin(j*2.4);
-          const trail=.5+.5*Math.cos(2.4*j+frac*9);
-          plants.sprig(u,d,v,.169+.035*trail,.127+.025*Math.sin(j),.049,
-            j%4===0?flowers[phase>0 ? 3 : 2]:null,j%3?lime:foliage[1],.078+.112*trail);
+        const tint=phase>0?flowers[3]:flowers[2];
+        // Fan short, rooted sprays over a section of rail. Stagger their
+        // tips so the outer leaves drape between the little flower heads.
+        for(let j=0;j<18;j++){
+          const offset=j/17-.5;
+          const [u,d]=at(a+(b-a)*frac+.24*offset,side?near+.084:far-.084);
+          const turn=angle+(side?1:-1)*offset*.94+.46*Math.sin(j*2.4);
+          const trail=(.52+.48*Math.cos(2.4*j+frac*9))*(1-3*offset*offset);
+          const bloom=j%3===1;
+          if(bloom){
+            // Hold the heads above the drooping stems at the rail.
+            plants.sprig(u,d,turn,.115+.04*trail,.132+.025*Math.sin(j),.039,tint,foliage[0]);
+          }else{
+            plants.sprig(u,d,turn,.139+.056*trail,.126+.02*Math.sin(j),.043,
+              null,j%3?lime:foliage[1],.054+.112*trail);
+          }
         }
       }
       const n=Math.ceil((b-a-.17)/.132);
@@ -197,9 +232,9 @@ export function buildMarketPlanters(batch,parent,f,solid,beds,deck){
         const [u,d]=at(s,side?near+.114:far-.114);
         for(let j=0;j<4;j++){
           const turn=2.4*(i+j)+s;
-          plants.sprig(u,d,turn,.072,.078+.018*Math.sin(turn),.054,null,j%2?lime:foliage[0]);
+          plants.sprig(u,d,turn,.092,.113+.029*Math.sin(turn),.055,null,j%3?lime:foliage[0]);
         }
-        const red=peak>.50 && random()>.17;
+        const red=peak>.38 && random()>.14;
         const row=side?1:-1;
         clump(...at(s,mid+row*(.05+.06*random())),.135+.128*peak+.045*random(),red?flowers[0]:null);
         const tint=i<2 || i>n-2 ? flowers[1] : flowers[phase>.1 ? 2 : 3];
@@ -211,22 +246,24 @@ export function buildMarketPlanters(batch,parent,f,solid,beds,deck){
   // Staves bow out between the hoops. Keep the widest point inside
   // the end of the front bed, clear of the diagonal boardwalk approach.
   const u=-2.425,d=4.595,[x,,z]=p(u,0,d);
-  // The barrel in the patio photo is about as tall as it is wide.
-  // Keep its belly inside the existing corner and lower its crown.
-  const rim=.59, fill=rim-.022;
-  const profile=[[.137,.198],[.197,.217],[.31,.239],[.395,.243],[.51,.235],[rim,.225]];
+  // The patio photograph puts the lip a little below the trough cap.
+  // Keep the belly inside the original collision strip.
+  const rim=.645, fill=rim-.026;
+  const profile=[[.145,.198],[.215,.217],[.33,.239],[.436,.243],[.55,.239],[rim,.228]];
   const lip=profile.at(-1)[1];
-  const castRim=Array.from({length:20},(_,i)=>{
+  const ring=r=>Array.from({length:20},(_,i)=>{
     const a=i*Math.PI/10;
-    return project([u+lip*Math.cos(a),d+lip*Math.sin(a)],rim-deck);
+    return [u+r*Math.cos(a),d+r*Math.sin(a)];
   });
-  shade.cast(castRim,6,.29);
+  shade.cast(ring(lip).map(pt=>project(pt,rim-deck)),6,.29);
   shade.contact(u+.095,d-.065,.39,.33,.46);
   shade.contact(u,d,.298,.298,.78);
   shade.contact(u,d,.213,.213,.98);
-  const brass=solid('#746644',.49);
-  brass.emissive.set('#594127');
-  turned(batch,soil,x,z,[[deck,.169],[.113,.169],[.122,.188],[.153,.188]],24);
+  const brass=solid('#665b41',.46);
+  brass.emissive.set('#4e402d');
+  // The shadow of the short plinth joins the barrel to the deck.
+  shade.cast(ring(.194),3,.72);
+  turned(batch,iron,x,z,[[deck,.182],[.102,.186],[.11,.194],[.145,.194],[.153,.198]],24);
   turned(batch,soil,x,z,[...profile.slice(0,-1).map(([y,r])=>[y,r-.004]),[fill,.22],[fill,0]],24);
   // Map each stave along the grain independently so the texture
   // doesn't pinch on the quarter turns or run across the hoop seats.
@@ -252,23 +289,25 @@ export function buildMarketPlanters(batch,parent,f,solid,beds,deck){
     const [lo,r]=profile[j-1],[hi,R]=profile[j];
     return THREE.MathUtils.lerp(r,R,(y-lo)/(hi-lo));
   };
-  for(const [lo,hi] of [[.141,.179],[.207,.235],[.283,.317],[.546,.579]]){
+  for(const [lo,hi] of [[.146,.181],[.219,.249],[.295,.328],[rim-.049,rim-.012]]){
     const a=radius(lo),b=radius(hi);
-    turned(batch,brass,x,z,[[lo,a-.004],[lo+.004,a+.005],[hi-.004,b+.005],[hi,b-.004]],24);
+    turned(batch,brass,x,z,[[lo,a-.003],[lo+.005,a+.005],[hi-.004,b+.005]],24);
+    turned(batch,edgeMetal,x,z,[[hi-.004,b+.005],[hi,b-.002]],24);
   }
   for(let i=0;i<12;i++){
     const a=i*Math.PI/6;
-    clump(u+.123*Math.cos(a),d+.123*Math.sin(a),.113+.032*random(),i%6?null:flowers[1],fill);
+    clump(u+.123*Math.cos(a),d+.123*Math.sin(a),.113+.032*random(),null,fill);
     for(let k=0;k<2;k++){
       const turn=a+.18*k;
-      plants.sprig(u+.14*Math.cos(turn),d+.14*Math.sin(turn),turn,.102,.095,.043,
-        null,k===0?foliage[0]:lime,.096+.047*Math.sin(a*3+k),fill);
+      plants.sprig(u+.14*Math.cos(turn),d+.14*Math.sin(turn),turn,.096,.094,.049,
+        null,k===0?foliage[0]:lime,.058+.033*Math.sin(a*3+k),fill);
     }
   }
   for(let j=0;j<28;j++){
     const angle=j*2.4;
-    plants.sprig(u,d,angle,.025+j*.004,.178-j*.0025,.066,j%7?null:flowers[1],lime,0,fill);
+    plants.sprig(u,d,angle,.035+j*.004,.163-j*.002,.067,null,lime,0,fill);
   }
+  clump(u+.053,d-.074,.212,flowers[1],fill);
   plants.finish(parent,'Pier Market patio flowers');
   shade.finish();
 }
