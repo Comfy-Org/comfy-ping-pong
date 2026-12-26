@@ -27,7 +27,7 @@ import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, propLOD, streetProps, avenueProps } from './streetChunks.js';
+import { streetChunks, streetProps, avenueProps } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -404,8 +404,8 @@ export class Ground {
     // Skip offscreen lots within each layer without reordering the asphalt and paint.
     const parking = { cullRanges: 'compact', rangeSize: 32 };
     this._lay(lots.paving, surface.bayAsphalt(), 'Parking asphalt', 1, STREET, parking);
-    // The small fittings receive sun shadows and have baked contact shade.
-    this.chunks.addStatic('parking-fittings', lots.fittings, { ...propLOD, cameraOnly: true });
+    // Use the avenue distance tiers without a shadow pass for these small fittings.
+    this.chunks.addStatic('parking-fittings', lots.fittings, { instanceLOD: avenueProps.instanceLOD, cameraOnly: true });
     promenade(avenues, { mass, shrubs, shadows, street: STREET });
     hotelWalk(mass, avenues, kerbs, roadway);
     this._streetTrees = avenues.trees;
@@ -676,7 +676,7 @@ export class Ground {
     }
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);
     if (benches.length) {
-      this.chunks.addStatic('benches-chrysler', buildChryslerBenches(benches, shadows), streetProps);
+      this.chunks.addStatic('benches-chrysler', buildChryslerBenches(benches, shadows), avenueProps);
     }
     if (this.gardens) {
       this._lay(this.gardens.lawns, surface.greenTurf(), 'Monticello lawns', 8);
