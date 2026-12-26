@@ -27,7 +27,7 @@ import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, propLOD } from './streetChunks.js';
+import { streetChunks, propLOD, streetProps } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -366,7 +366,7 @@ export class Ground {
     terraceLawns(plan.buildings, avenues);
     const transit = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
     const seats = buildGreenBenches(plan.paths, avenues, shadows, paths);
-    this.chunks.addStatic('benches-green', seats.group, propLOD);
+    this.chunks.addStatic('benches-green', seats.group, streetProps);
     this.colliders.push(...seats.colliders);
     const platform = monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows);
     this.colliders.push(...platform.colliders);
@@ -438,7 +438,7 @@ export class Ground {
     for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
     this.colliders.push(...boulevard.colliders);
     const fittings = buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby);
-    this.chunks.addStatic('downtown-sidewalks', fittings, propLOD);
+    this.chunks.addStatic('downtown-sidewalks', fittings, streetProps);
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds');
     this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6);
@@ -584,22 +584,22 @@ export class Ground {
     if (!roofDecks.empty) {
       const decks = roofDecks.mesh(surface.roofDeck(), 'St Pauls and MacArthur roof decks');
       decks.position.y = STREET;
-      this.group.add(decks);
+      this.chunks.addStatic('roof-decks', decks, { cullRanges: true });
     }
     if (!streetBrick.empty) {
       const brick = streetBrick.mesh(surface.streetBrick(), 'Downtown street masonry');
       brick.position.y = STREET;
-      this.group.add(brick);
+      this.chunks.addStatic('downtown-masonry', brick, { cullRanges: true });
     }
     if (!limestone.empty) {
       const stone = limestone.mesh(surface.courtLimestone(), 'Monticello limestone');
       stone.position.y = STREET;
-      this.group.add(stone);
+      this.chunks.addStatic('monticello-limestone', stone, { cullRanges: true });
     }
     if (!washedBrick.empty) {
       const warehouse = washedBrick.mesh(surface.limewash(), 'Monticello warehouse masonry');
       warehouse.position.y = STREET;
-      this.group.add(warehouse);
+      this.chunks.addStatic('warehouse-masonry', warehouse, { cullRanges: true });
     }
     if (!towerPanes.empty) {
       const panes = new THREE.Mesh(towerPanes.geometry(), surface.towerGlass());
@@ -611,7 +611,8 @@ export class Ground {
     }
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
-    this.group.add(shops.group, brambleton.build(STREET));
+    this.chunks.addStatic('granby-fronts', shops.group, { cullRanges: true });
+    this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), { cullRanges: true });
     const wheels = parkInLots(mass, this._parkingBays, shadows, this.colliders);
     if (wheels.count) this.chunks.addStatic('parking-wheels', wheels, propLOD);
     this._massed = n;
@@ -635,12 +636,12 @@ export class Ground {
     this.colliders.push(...this.chunks.get('pavilion').colliders);
     if (PLAZA) {
       this.podium = buildPodium(PLAZA, plan.paths, this.hall?.box, shadows);
-      this.group.add(this.podium.group);
+      this.chunks.addStatic('plaza-podium', this.podium.group, { cullRanges: true });
       this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0);
     }
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);
     if (benches.length) {
-      this.chunks.addStatic('benches-chrysler', buildChryslerBenches(benches, shadows), propLOD);
+      this.chunks.addStatic('benches-chrysler', buildChryslerBenches(benches, shadows), streetProps);
     }
     if (this.gardens) {
       this._lay(this.gardens.lawns, surface.greenTurf(), 'Monticello lawns', 8);

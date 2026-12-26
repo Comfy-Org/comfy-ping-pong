@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, Vector3 } from 'three';
+import { Box3, BufferGeometry, Object3D, Vector3 } from 'three';
 
 // A material batch often contains many consecutive triangles from the same
 // block. Trim only its two ends so even overlapping surfaces stay in order.
@@ -6,8 +6,9 @@ import { Box3, BufferGeometry, Vector3 } from 'three';
 const PRIMITIVES = 512;
 
 /**
- * One static mesh or line-segment batch, before attachment. Use only with
- * fixed vertex positions. The draw window belongs to this object alone,
+ * One static mesh or line-segment batch. Before attachment supply the
+ * future parent matrix. Attached meshes use the installed world transform.
+ * Use fixed vertex positions. The draw window belongs to this object alone,
  * even if another object uses the original geometry or its vertex buffers.
  */
 export function staticRange(mesh, parentMatrix) {
@@ -24,8 +25,8 @@ export function staticRange(mesh, parentMatrix) {
   if (end - start <= step) return;
 
   // Accumulate the chunk bounds here to avoid scanning the whole buffer twice.
-  mesh.updateWorldMatrix(false, false);
-  const world = parentMatrix.clone().multiply(mesh.matrixWorld);
+  if (parentMatrix) mesh.updateWorldMatrix(false, false);
+  const world = parentMatrix ? parentMatrix.clone().multiply(mesh.matrixWorld) : mesh.matrixWorld;
   const bounds = new Box3(), boxes = [], point = new Vector3();
   for (let first = start; first < end; first += step) {
     const box = new Box3(), stop = Math.min(first + step, end);
@@ -43,15 +44,60 @@ export function staticRange(mesh, parentMatrix) {
   geometry.boundingSphere = source.boundingSphere;
   geometry.setDrawRange(start, drawRange.count);
 
-  function update(view, shadow) {
-    if (!view) return geometry.setDrawRange(start, drawRange.count);
-    let lo = 0, hi = boxes.length;
-    while (lo < hi && outside(boxes[lo], view, shadow)) lo++;
-    while (hi > lo + 1 && outside(boxes[hi - 1], view, shadow)) hi--;
+  // Keep the camera + sun union for Three's shadow pass. Narrow it just
+  // for the watched camera draw, then restore it for any other passes.
+  // Leave custom render hooks alone and use the conservative union there.
+  let watched, lo, hi;
+  function beforeDraw(renderer, scene, camera) {
+    if (!watched?.camera || camera !== watched.camera) return;
+    let first = lo, last = hi;
+    while (first < last && !watched.view.intersectsBox(boxes[first])) first++;
+    while (last > first + 1 && !watched.view.intersectsBox(boxes[last - 1])) last--;
+    draw(first, last);
+  }
+  function afterDraw(renderer, scene, camera) {
+    if (watched?.camera && camera === watched.camera) draw(lo, hi);
+  }
+  function draw(lo, hi) {
     const first = Math.min(end, start + lo * step);
     geometry.setDrawRange(first, Math.min(end, start + hi * step) - first);
   }
+  function update(view, shadow, pass) {
+    watched = shadow && pass;
+    if (!view) return geometry.setDrawRange(start, drawRange.count);
+    if (watched && mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
+        mesh.onAfterRender === Object3D.prototype.onAfterRender) {
+      mesh.onBeforeRender = beforeDraw;
+      mesh.onAfterRender = afterDraw;
+    }
+    lo = 0;
+    hi = boxes.length;
+    while (lo < hi && outside(boxes[lo], view, shadow)) lo++;
+    while (hi > lo + 1 && outside(boxes[hi - 1], view, shadow)) hi--;
+    draw(lo, hi);
+  }
   return { bounds, geometry, update };
+}
+
+// Keep each attached tier intact, including nested transforms, draw order and
+// initially hidden meshes. Only the chunk manager controls the root visibility.
+export function installedRanges(root) {
+  root.updateWorldMatrix(true, true);
+  const batches = [];
+  root.traverse(mesh => {
+    if (mesh !== root && !mesh.visible) return;
+    const range = staticRange(mesh);
+    if (!range) return;
+    mesh.geometry = range.geometry;
+    batches.push({ mesh, range });
+  });
+  return (view, shadow, pass) => {
+    for (const { mesh, range } of batches) {
+      range.update(view, shadow, pass);
+      // Three still issues a draw for a zero count. Skip empty child batches.
+      if (mesh !== root) mesh.visible = range.geometry.drawRange.count > 0;
+    }
+  };
 }
 
 function outside(box, view, shadow) {

@@ -389,3 +389,183 @@ test('custom instanced geometry keeps its original draw path', () => {
   assert.equal(mesh.geometry, source);
   assert.equal(mesh.geometry.drawRange.count, Infinity);
 });
+
+function wallRuns() {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0, 10, 0, 0, 11, 0, 0, 10, 1, 0,
+  ], 3));
+  return source.setIndex([...Array.from({ length: 512 * 3 }, (_, i) => i % 3), 3, 4, 5]);
+}
+
+test('nested static ranges cull independently, preserving order, shared buffers and hidden children', () => {
+  const parent = new Group(), chunks = new CityChunks(parent, []);
+  parent.position.x = 100;
+  const source = wallRuns();
+  const left = new Mesh(source), right = new Mesh(source), hidden = new Mesh(source);
+  right.position.x = 20;
+  right.castShadow = true;
+  hidden.visible = false;
+  const row = new Group().add(left, right, hidden);
+  row.scale.x = 2;
+  const district = new Group().add(row);
+  district.position.x = 5;
+  chunks.addStatic('district', district, { cullRanges: true });
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(125), slice(125));
+  assert.deepEqual(left.geometry.drawRange, { start: 512 * 3, count: 3 });
+  assert.equal(right.visible, false);
+  chunks.update(at(105), slice(105), slice(165));
+  assert.deepEqual(left.geometry.drawRange, { start: 0, count: 512 * 3 });
+  assert.equal(right.visible, true);
+  assert.deepEqual(right.geometry.drawRange, { start: 512 * 3, count: 3 });
+  assert.equal(left.geometry.index, source.index);
+  assert.equal(right.geometry.index, source.index);
+  chunks.update(at(135), slice(135));
+  assert.deepEqual(visible(row), []);
+  chunks.update(at(105));
+  assert.deepEqual(row.children, [left, right, hidden]);
+  assert.deepEqual(row.children.map(m => m.visible), [true, true, false]);
+  assert.equal(hidden.geometry, source);
+  assert.equal(source.drawRange.count, Infinity);
+  assert.deepEqual(right.geometry.drawRange, source.drawRange);
+});
+
+test('lazy chunks apply static ranges to the selected tier on camera cuts', async () => {
+  const near = new Mesh(wallRuns()), far = new Mesh(wallRuns());
+  const chunks = new CityChunks(new Group(), [{
+    id: 'district', bounds: { ...bounds, minX: 0, maxX: 11 }, farAt: 20, cullRanges: true,
+    load: async () => ({}), build: () => ({ group: new Group().add(near), far }),
+  }]);
+  await chunks.preload();
+  const view = new Box3(new Vector3(10, -1, -1), new Vector3(11, 1, 1));
+  chunks.update(at(0), view);
+  assert.equal(near.geometry.drawRange.count, 3);
+  assert.equal(far.geometry.drawRange.count, Infinity);
+  chunks.update(at(80), view);
+  assert.equal(far.visible, true);
+  assert.equal(far.geometry.drawRange.count, 3);
+  chunks.update(at(0), view.translate(new Vector3(-10, 0, 0)));
+  assert.equal(near.geometry.drawRange.count, 512 * 3);
+  assert.equal(far.visible, false);
+});
+
+test('watched draws omit shadow-only runs and restore the union for other passes', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const chunks = new CityChunks(scene, []);
+  const wall = new Mesh(wallRuns()), custom = new Mesh(wallRuns());
+  const hook = custom.onBeforeRender = () => {};
+  wall.castShadow = custom.castShadow = true;
+  chunks.addStatic('walls', new Group().add(wall, custom), { cullRanges: true });
+  const shadow = new Box3(new Vector3(10, -1, -1), new Vector3(11, 1, 1));
+  const stop = chunks.watch(scene, camera, shadow);
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender(null, scene, camera);
+  const full = { start: 0, count: 512 * 3 + 3 };
+  assert.deepEqual(wall.geometry.drawRange, full);
+  assert.equal(custom.onBeforeRender, hook);
+  assert.deepEqual(custom.geometry.drawRange, full);
+  wall.onBeforeRender(null, scene, new PerspectiveCamera());
+  assert.deepEqual(wall.geometry.drawRange, full);
+  wall.onBeforeRender(null, scene, camera);
+  assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 512 * 3 });
+  wall.onAfterRender(null, scene, camera);
+  assert.deepEqual(wall.geometry.drawRange, full);
+  camera.position.z = -5;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender(null, scene, camera);
+  assert.equal(wall.visible, true);
+  wall.onBeforeRender(null, scene, camera);
+  assert.equal(wall.geometry.drawRange.count, 0);
+  wall.onAfterRender(null, scene, camera);
+  assert.deepEqual(wall.geometry.drawRange, { start: 512 * 3, count: 3 });
+  stop();
+  wall.onBeforeRender(null, scene, camera);
+  assert.equal(wall.geometry.drawRange.count, 3);
+});
+
+test('per-pass instances keep camera order and colours, with shadow-only casters at the end', async () => {
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 5);
+  row.castShadow = true;
+  for (const [i, x] of [10, 1, 20, -1, 30].entries()) {
+    row.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0));
+    row.setColorAt(i, new Color(i / 8, 0, 0));
+  }
+  const chunks = new CityChunks(scene, [{
+    id: 'row', bounds: { ...bounds, maxX: 31 }, cullInstances: 'perPass',
+    load: async () => ({}), build: () => ({ group: row }),
+  }]);
+  await chunks.preload();
+  const sun = new Box3(new Vector3(0, -1, -1), new Vector3(20, 1, 1));
+  const stop = chunks.watch(scene, camera, sun);
+  const draw = x => {
+    camera.position.set(x, 0, 5);
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera);
+  };
+  const entries = () => Array.from({ length: row.count }, (_, i) =>
+    [row.instanceMatrix.getComponent(i, 12), row.instanceColor.getX(i)]);
+  draw(0);
+  const all = [[1, 1 / 8], [-1, 3 / 8], [10, 0], [20, 2 / 8]];
+  assert.deepEqual(entries(), all);
+  const versions = () => [row.instanceMatrix.version, row.instanceColor.version];
+  const initial = versions();
+  row.onBeforeRender(null, scene, new PerspectiveCamera());
+  assert.deepEqual(entries(), all);
+  row.onBeforeRender(null, scene, camera);
+  assert.deepEqual(entries(), all.slice(0, 2));
+  row.onAfterRender(null, scene, camera);
+  assert.deepEqual(entries(), all);
+  draw(0);
+  assert.deepEqual(versions(), initial);
+  draw(30);
+  row.onBeforeRender(null, scene, camera);
+  assert.deepEqual(entries(), [[30, 4 / 8]]);
+  row.onAfterRender(null, scene, camera);
+  assert.equal(row.count, 4);
+  draw(100);
+  row.onBeforeRender(null, scene, camera);
+  assert.equal(row.count, 0);
+  row.onAfterRender(null, scene, camera);
+  assert.equal(row.count, 3);
+  stop();
+  row.onBeforeRender(null, scene, camera);
+  assert.equal(row.count, 3);
+  chunks.update(at(0));
+  assert.deepEqual(entries(), [[10, 0], [1, 1 / 8], [20, 2 / 8], [-1, 3 / 8], [30, 4 / 8]]);
+});
+
+test('per-pass LOD includes nearby shadow casters and respects custom render hooks', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const chunks = new CityChunks(scene, []);
+  const row = new InstancedMesh(panel(), undefined, 2);
+  const custom = new InstancedMesh(row.geometry, undefined, 2);
+  const hook = custom.onBeforeRender = () => {};
+  for (const mesh of [row, custom]) {
+    mesh.castShadow = true;
+    mesh.setMatrixAt(0, new Matrix4().makeTranslation(0, 0, 10));
+    mesh.setMatrixAt(1, new Matrix4().makeTranslation(0, 0, -100));
+  }
+  const original = row.geometry;
+  chunks.addStatic('posts', new Group().add(row, custom), {
+    cullInstances: 'perPass', instanceLOD: { midAt: 15, farAt: 30 },
+  });
+  const sun = new Box3(new Vector3(-1, -1, 9), new Vector3(2, 2, 11));
+  const stop = chunks.watch(scene, camera, sun);
+  scene.onBeforeRender(null, scene, camera);
+  assert.equal(custom.onBeforeRender, hook);
+  assert.equal(custom.count, 2);
+  assert.equal(custom.instanceMatrix.array[14], 10);
+  row.onBeforeRender(null, scene, camera);
+  assert.equal(row.count, 1);
+  assert.equal(row.instanceMatrix.array[14], -100);
+  assert.equal(row.geometry, original);
+  row.onAfterRender(null, scene, camera);
+  assert.equal(row.count, 2);
+  sun.makeEmpty();
+  scene.onBeforeRender(null, scene, camera);
+  assert.equal(row.count, 1);
+  assert.notEqual(row.geometry, original);
+  stop();
+});
