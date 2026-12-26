@@ -564,8 +564,8 @@ export function boulevards(plan, plaza) {
     return [{ ...p, pts: [a, west.start] }, { ...p, pts: [east.start, ...p.pts.slice(2)] }];
   });
   for (const p of paved) {
-    // The south Charlotte walk is laid in brick up to the Webster ramps.
-    if (p.id === 1312125737) continue;
+    // Fitted paving follows the south Charlotte walk and the rail bend.
+    if (p.id === 1312125737 || p.id === 1492972453) continue;
     // Granby's short diagonal refuge is paved square to the two ladders.
     if (p.kind !== 'crossing' && p.id !== CIRCLE && p.id !== 1304315919) walks.ribbon(p.pts, p.width);
   }
@@ -653,6 +653,9 @@ export function boulevards(plan, plaza) {
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
     if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v, z)) continue;
     const pts = [at(0, 0), at(length, 0)];
+    // The north-south leg across the tracks is a single ladder
+    // between the two fitted sills. Keep the east-west leg here.
+    if (road.id === 1478676485 && pts[0][1] > 99) continue;
     // On the north side of Brambleton the last crossing link starts
     // on the offset Saint Pauls centreline, not midway across the lanes.
     if (road.id === 1018874677 && pts[0][0] === road.pts.at(-2)[0]) {

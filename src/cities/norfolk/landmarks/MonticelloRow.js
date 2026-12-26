@@ -45,7 +45,7 @@ function factoryLight(mass, glass, f, l, r, y, h, seed, rows, vent) {
 function warehouseWall(mass, glass, washed, f, top, front) {
   const { band, point, length: w } = f;
   const pitch = (w - 1.36) / 3;
-  const pier = front ? 0.61 : 1.46;
+  const pier = front ? 0.78 : 1.18;
   const skin = (a, b, y, h, depth = 0) => {
     band(a, b, y, h, depth, masonry[1], -0.58);
     wash(washed, f, a, b, y, h, depth);
@@ -53,7 +53,7 @@ function warehouseWall(mass, glass, washed, f, top, front) {
   const parapet = top + 0.56;
   for (let i = 0; i <= 3; i++) {
     const x = 0.68 + i * pitch;
-    skin(i ? x - pier / 2 : 0, i === 3 ? w : x + pier / 2, 0, parapet, front ? 0.085 : 0);
+    skin(i ? x - pier / 2 : 0, i === 3 ? w : x + pier / 2, 0, parapet, front ? 0.16 : 0);
     if (i === 3) break;
     const l = x + pier / 2, r = x + pitch - pier / 2;
     const door = !front && i === 1;
@@ -61,19 +61,29 @@ function warehouseWall(mass, glass, washed, f, top, front) {
       // Three deep shopfronts face the tracks. On the lot side the
       // entrance cuts only the lower half of a solid centre bay.
       const a = door ? l + 1.37 : l, b = door ? r - 1.37 : r;
-      const head = door ? 2.84 : 4.92;
+      const head = door ? 3.32 : 4.78;
       if (door) {
         skin(l, a, 0, head);
         skin(b, r, 0, head);
       }
-      band(a, b, 0, head, -0.28, tires, -0.56);
-      const count = door ? 3 : 6;
+      // Full-height steel transoms wrap the track corner. The
+      // two middle leaves sit back from the fixed lights, with
+      // deep returns to the recess under the rolled lintel.
+      const count = door ? 3 : 6, step = (b - a) / count;
+      const rail = door ? 2.48 : 2.82;
       for (let k = 0; k < count; k++) {
-        const u = a + (b - a) * k / count, v = u + (b - a) / count;
-        glass.panel(point(u + 0.05), point(v - 0.05), 0.12, 2.71, tires, -0.24, windows[2]);
-        if (!door) glass.panel(point(u + 0.05), point(v - 0.05), 2.79, 3.29, slate, -0.24, windows[1]);
+        const u = a + step * k, v = u + step;
+        const leaf = door ? k === 1 : k === 2 || k === 3;
+        const d = leaf ? -0.47 : -0.21;
+        band(u, v, 0, rail, d, tires, -0.55);
+        glass.panel(point(u + 0.052), point(v - 0.052), leaf ? 0.14 : 0.36, rail - 0.08,
+          tires, d + 0.024, windows[1]);
+        band(u, v, rail, head, -0.21, slate, -0.53);
+        glass.panel(point(u + 0.046), point(v - 0.046), rail + 0.08, head - 0.11,
+          windows[2], -0.18, sky);
       }
-      if (!door) band(a, b, 3.34, head, -0.12, slate, -0.31);
+      if (!door) band(a, b, 3.73, 3.81, -0.14, tires, -0.23);
+      band(a - 0.12, b + 0.12, head - 0.08, head + 0.11, 0.073, bronze, -0.39);
       skin(l, r, head, 5.57);
     } else {
       skin(l, r, 0, 1.22);
@@ -83,7 +93,7 @@ function warehouseWall(mass, glass, washed, f, top, front) {
     let base = 5.57;
     for (let k = 0; k < 4; k++) {
       const y = 5.57 + k * 3.52 + (front ? 0.1 : k ? 0.46 : 0.13);
-      const h = front || !k ? 2.68 : 1.83;
+      const h = front || !k ? 2.68 : 1.96;
       skin(l, r, base, y);
       factoryLight(mass, glass, f, l, r, y, h, 3 * i + k, h > 2 ? 4 : 3, (i + 2 * k) % 5 === 0);
       base = y + h;
@@ -127,15 +137,20 @@ export function warehouse(mass, bricks, { ring, top }, glass, washed, decks) {
     band(0, w, top + 0.56, top + 0.69, 0.1, cornice, -0.48);
   });
 
-  // A low pair of pediments above the outside bays, with sloped
-  // stone coping following the rake rather than one tall centre gable.
-  const w = front.length;
-  for (const x of [w / 6, 5 * w / 6]) {
-    const section = d => front.rect(x - d, x + d, 0.08, -0.42);
-    mass.loft(section(3.15), section(0.42), top + 0.63, top + 1.25, masonry[1], { cap: true });
+  // Broad, low gables over the end bays. Make the two copings
+  // continuous across the flattened crests and return them down
+  // the shoulders. Leave the roof between them open to the sky.
+  const pitch = (front.length - 1.36) / 3;
+  for (const x of [0.68 + pitch / 2, front.length - 0.68 - pitch / 2]) {
+    const foot = pitch / 2 + 0.32, crown = pitch * 0.29;
+    const plinth = top + 0.56, apex = plinth + 0.65;
+    const course = span => front.rect(x - span, x + span, 0.16, -0.42);
+    mass.loft(course(foot), course(crown), plinth, apex, masonry[1], { cap: true });
+    wash(washed, front, x - crown, x + crown, plinth, apex, 0.16);
+    front.band(x - crown, x + crown, apex, apex + 0.14, 0.24, cornice, -0.51);
     for (const side of [-1, 1]) {
-      const strip = d => front.rect(x + side * d - 0.23, x + side * d + 0.23, 0.15, -0.51);
-      mass.loft(strip(3.15), strip(0.08), top + 0.68, top + 1.41, cornice, { cap: true });
+      const strip = d => front.rect(x + side * d - 0.17, x + side * d + 0.17, 0.24, -0.51);
+      mass.loft(strip(foot), strip(crown), plinth + 0.04, apex + 0.11, cornice, { cap: true });
     }
   }
   const stair = face(mass, ring[4], ring[5]);
@@ -159,12 +174,30 @@ export function warehouse(mass, bricks, { ring, top }, glass, washed, decks) {
     stair.panel(x, x + 0.82, 2.46, 2.95, windows[2], 0.091, sky);
   }
   stair.band(0.84, 5.08, 3.04, 3.27, 1.49, bronze);
-  // The taller lift overrun stands at the opposite corner of the deck.
-  const lift = north.rect(0.05, 5.19, -0.04, -5.27);
-  mass.block(lift, { base: top + 0.04, top: top + 3.06, tone: masonry[1], roof: lintel });
-  around(mass, lift, f => {
-    wash(washed, f, 0, f.length, top + 0.04, top + 3.06);
-    f.band(-0.1, f.length + 0.1, top + 3.06, top + 3.21, 0.14, cornice, -0.34);
+  // The square overrun rises out of the court wall, with a
+  // recessed brick panel under its crown and a lower penthouse
+  // stepping back towards the centre of the deck.
+  const lift = north.rect(0.05, 5.73, 0, -5.27);
+  const shoulder = top + 1.54, crown = top + 3.06;
+  const plant = north.rect(0.52, 4.84, -5.27, -12.12);
+  mass.block(plant, { base: top, top: shoulder, tone: masonry[0], roof: roofs[2] });
+  around(mass, plant, f => {
+    brickFace(bricks, f.point(0), f.point(f.length), shoulder, masonry[0], top);
+    f.band(-0.08, f.length + 0.08, shoulder, shoulder + 0.13, 0.09, slate, -0.3);
+  });
+  mass.block(lift, { base: top, top: crown, tone: masonry[1], roof: lintel });
+  around(mass, lift, (f, i) => {
+    const w = f.length;
+    wash(washed, f, 0, w, top + 0.56, crown);
+    if (i === 0 || i === 1) {
+      for (const l of [0, w - 0.46]) {
+        f.band(l, l + 0.46, top, crown, 0.14, masonry[1], -0.06);
+        wash(washed, f, l, l + 0.46, top, crown, 0.14);
+      }
+      f.band(0.46, w - 0.46, crown - 0.45, crown, 0.14, masonry[1]);
+      wash(washed, f, 0.46, w - 0.46, crown - 0.45, crown, 0.14);
+    }
+    f.band(-0.21, w + 0.21, crown, crown + 0.16, 0.21, cornice, -0.34);
   });
 }
 

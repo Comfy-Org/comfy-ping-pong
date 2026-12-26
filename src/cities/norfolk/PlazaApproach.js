@@ -17,7 +17,7 @@ export function plazaJunction(id, x, z) {
 // Stripes continue through the gaps between the mapped carriageways
 // and across the street-running track bed, up to the actual kerbs.
 export function crossesFork(id, x, z) {
-  if (id === 1478676485) return z >= 100.98 || (x >= -101.8 && z < 99);
+  if (id === 1478676485) return x >= -101.8 && z < 99;
   if (id === 1492972451) return x <= -81.65;
   if (id === 1492972452) return x >= -97.5 && x <= -75.8;
   return false;
@@ -78,7 +78,7 @@ function terraceCurb(edge) {
   });
 }
 
-function monticello({ brick, white, yellow, borders, walks, landings }, kerbs, road, mass) {
+function monticello({ brick, white, yellow, borders, walks, landings, bars }, kerbs, road, mass) {
   const west = [[-107.86, 69.42], [-105.2, 78], [-102.6, 90], [-101.55, 99],
     [-101.72, 101.3], [-102.5, 103.3], [-104.1, 105.1], [-106.94, 106.2]];
   // Turn the terrace-side gutter gradually into Charlotte. Fit the
@@ -89,9 +89,34 @@ function monticello({ brick, white, yellow, borders, walks, landings }, kerbs, r
     return [-81.22 * s * s - 2 * 79.51 * s * t - 73.37 * t * t, 104.32 - 5.92 * s * s];
   });
   const east = [[-90.68, 65.86], [-88.52, 74], [-84.51, 87], [-82.54, 93.8], ...bend, [-70, 104.32]];
-  road.shape([...west, [-107, 111.18], [-103, 112.6], [-100.51, 114.1],
-    [-98.68, 117], [-97.35, 126], [-76, 125.25], [-75.6, 123.31],
+  // The inside of the Tide bend opens onto two separate crossings.
+  // Swing the lane out from Charlotte on a tangent and meet the
+  // surveyed west bank of Monticello before the second landing.
+  const inside = Array.from({ length: 17 }, (_, i) => {
+    const t = i / 16, s = 1 - t;
+    return [-109.63 + 10.29 * (1 - s * s) + 1.14 * t * t,
+      110.79 + 0.18 * (1 - s * s) + 9.55 * t * t];
+  });
+  const turn = [[-117.8, 110.68], ...inside, [-97.71, 124.42]];
+  const gutter = terraceCurb(turn.slice().reverse());
+  road.shape([...west, [-107, 108.6], [-117.8, 108.6], ...turn, [-97.47, 126.37],
+    [-76, 125.25], [-75.6, 123.31],
     [-74.2, 121.42], [-71.1, 120.02], [-68, 120], [-68, 104.32], ...east.slice().reverse()]);
+  kerbs.ribbon(turn, 0.7, false);
+  brick.shape([...turn, [-99.9, 128.2], [-101.77, 126.69], [-105.26, 117.2],
+    [-116.35, 115.52], [-120.14, 117.26], [-120.14, 113.02]]);
+  // A single pitch across both pairs of rails. The skewed end
+  // cuts keep the bars clear of the granite at both landings.
+  const north = [-106.49, 100.98], south = [-107.04, 110.94];
+  const track = edgeFrame(north, south);
+  bars.stripes([track.point(0.28), track.point(track.length - 0.44)], 3.2, 0.56, 0.61);
+  for (const [lip, foot] of [[north, [-106.41, 99.17]], [south, [-107.14, 112.15]]]) {
+    const { length, point } = edgeFrame(foot, lip);
+    landings.push({ length, at: point, width: 3.2 });
+  }
+  sidewalkCurb(mass, gutter.filter(at => at(0)[0] > -105.22), 0.3);
+  sidewalkCurb(mass, gutter.slice(-2), 0.3);
+  borders.push({ stations: gutter, width: 0.3 });
   kerbs.ribbon(west, 0.66, false);
   kerbs.ribbon(east, 0.66, false);
   // Reverse the west bank so its clay margin faces the through walk.
@@ -155,9 +180,16 @@ function monticello({ brick, white, yellow, borders, walks, landings }, kerbs, r
   white.ribbon([[-101.28, 95.6], [-94.69, 95.08]], 0.37, false);
   white.ribbon([[-82.65, 128.19], [-75.94, 127.78]], 0.37, false);
   white.ribbon([[-69.95, 104.96], [-68.38, 111.34]], 0.37, false);
-  const nose = [[-96.12, 83.4], [-91.28, 93.73], [-91.32, 94.12], [-91.7, 94.35],
-    [-93.51, 94.48], [-94, 94.22]];
-  mass.block(nose, { top: 0.104, tone: FRONTAGE.cornice, roof: FRONTAGE.roofs[2], edges: false });
+  // A narrow rounded splitter in the turning pocket. Carry the
+  // chamfer all the way round the darker aggregate field.
+  const nose = [[-96.12, 83.4], [-91.28, 93.73], [-91.26, 94], [-91.38, 94.24],
+    [-91.7, 94.35], [-93.51, 94.48], [-93.84, 94.39], [-94, 94.22]];
+  const inset = scale => nose.map(([x, z]) =>
+    [x + (-92.74 - x) * scale, z + (93.4 - z) * scale]);
+  const lip = inset(0.026);
+  mass.loft(nose, lip, 0, 0.108, FRONTAGE.cornice, { cap: true });
+  const field = inset(0.19);
+  mass.loft(field, field, 0.108, 0.115, FRONTAGE.roofs[1], { cap: true });
 }
 
 // Bute meets the grand stair obliquely. Follow the fan of the

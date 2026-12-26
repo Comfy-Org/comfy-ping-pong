@@ -380,7 +380,7 @@ export class Ground {
     const seats = buildGreenBenches(plan.paths, avenues, shadows, paths);
     this.chunks.addStatic('benches-green', seats.group, avenueProps);
     this.colliders.push(...seats.colliders);
-    const platform = monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows);
+    const platform = monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows, shrubs);
     this.colliders.push(...platform.colliders);
     const screens = new THREE.Mesh(platform.screens.geometry(), surface.entranceGlass());
     screens.name = 'Monticello platform windbreaks';

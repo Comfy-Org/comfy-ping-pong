@@ -1,3 +1,4 @@
+import { IcosahedronGeometry } from 'three';
 import { plan } from './plan.js';
 import { towerEntries } from './landmarks/PlazaTower.js';
 import { stationEntries } from './landmarks/MonticelloApartments.js';
@@ -227,15 +228,58 @@ function stationSpaces(bay, white) {
   }
 }
 
+// Across the tracks from Scope, the walk curls around the parking
+// court before narrowing to the old factory frontage. Match the two
+// crossing centres and clear the signal base on the inside of the bend.
+function plazaCorner(right, { downtown, brick, grass, borders, landings }, kerbs, mass, shrubs, shadows) {
+  const walk = plan.paths.find(p => p.id === 1492972453);
+  const bend = walk.pts.slice();
+  bend[0] = [-118.9, 112.35];
+  bend[1] = [-112.59, 112.41];
+  bend[2] = [-109.91, 112.47];
+  bend[bend.length - 2] = [-101.71, 121.5];
+  panels(downtown, bend, walk.width);
+  // Pass on the street side of the mature tree at the narrow end.
+  panels(downtown, [bend.at(-1), [-98.28, 134.2], [-96.81, 140.15], [-95.91, 146.91]], 1.7);
+
+  // The lane flares out beyond the rail landing. Use its
+  // sampled stone line to close the wedge right up to the shop walk.
+  const bank = right.filter(at => at(0)[1] > 128.1 && at(0)[1] < 146);
+  kerbs.ribbon(bank.map(at => at(0.14)), 0.73, false);
+  sidewalkCurb(mass, bank, 0.29, true, false);
+  borders.push({ stations: bank, width: 0.29 });
+  brick.shape([[-97.71, 124.42], ...bank.map(at => at(0)), [-97.08, 145.64],
+    [-101.78, 143.9], [-101.77, 126.69], [-102.3, 125.24]]);
+  const landing = edgeFrame([-99.28, 126.31], [-97.46, 126.21]);
+  landings.push({ length: landing.length, at: landing.point, width: 3.2 });
+
+  // A low planted strip buffers the parking row. Cut back both ends
+  // for the zebra and the path across the base of the building.
+  const bed = [[-101.73, 129], [-101.46, 128.68], [-101.06, 128.94],
+    [-99.02, 141.63], [-99.32, 142.03], [-101.46, 142.03], [-101.73, 141.73]];
+  grass.shape(bed);
+  kerbs.ribbon([...bed, bed[0]], 0.31, false);
+  for (const [x, z, run, size] of [[-101.29, 129.52, 12, 0.52], [-100.38, 133.68, 7, 0.68]]) {
+    for (let i = 0; i < run; i++) {
+      const px = x + i * 0.049, pz = z + i * size * 1.85;
+      const h = size * (0.61 + 0.13 * Math.cos(i * 2.28));
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(size, h, size * 1.21), px, STREET + h * 0.61, pz, i);
+      shadows.disc(px, STREET, pz, size * 0.67, size * 1.38, 0.58);
+    }
+  }
+}
+
 // Use the same normals as the asphalt and edge paint. Interrupt the
 // raised granite at the alleys and before the flush crossing landings.
-function shopWalks(roads, { brick, walks, white, downtown, borders }, kerbs, roadway, mass) {
+function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows) {
+  const { brick, walks, white, downtown, borders } = avenues;
   for (const [id, runs] of [
     [794634701, [[146, 168], [179, 200], [209, 263]]],
     [1585467994, [[128, 263]]],
   ]) {
     const { right } = carriagewayEdges(roads.find(r => r.id === id));
     if (id === 1585467994) stationSpaces(right, white);
+    else plazaCorner(right, avenues, kerbs, mass, shrubs, shadows);
     for (const [start, end] of runs) {
       const run = right.filter(p => p(0)[1] >= start && p(0)[1] <= end);
       kerbs.ribbon(run.map(p => p(0)), 0.81, false);
@@ -417,9 +461,9 @@ function southWalks({ brick, downtown, white, landings, borders, trees, grass, w
   panels(downtown, [[-110.83, 610.6], [-92, 610.29]], 3.86);
 }
 
-export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, shadows) {
+export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, shadows, shrubs) {
   assemblyCourt(roads.find(r => r.id === assemblyDrive), avenues, kerbs, roadway, mass);
-  shopWalks(roads, avenues, kerbs, roadway, mass);
+  shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows);
   warehouseCourt(roads.find(r => r.id === warehouseDrive), avenues, kerbs, roadway, mass);
   boardingIsland(mass);
   southWalks(avenues, kerbs, roadway, mass);
