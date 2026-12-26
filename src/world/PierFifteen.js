@@ -852,8 +852,8 @@ function transitShed(batch,wall,solid,m,parent){
   }
   coping(8.35,apron,sections.slice(0,3));
   coping(7.74,base,sections.slice(2));
+  buildPier15Roof(batch,wall,m,glass);
   glass.finish(parent,'Pier 15 slip-side industrial glazing');
-  buildPier15Roof(batch,wall,m);
 }
 
 function southQuay(batch,ground,wall,m,roads){

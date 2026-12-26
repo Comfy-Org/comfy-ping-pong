@@ -143,62 +143,68 @@ function photovoltaicFinish() {
   // angles instead of tessellating thousands of individual panels.
   const n=128, pixels=new Uint8Array(n*n*4);
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){
-    const edge=x<2 || y===0;
-    const tint=edge ? 62 : (x%16===0 || y%8===0 ? 12 : 0);
-    pixels.set([36+tint,54+tint,86+tint,255],4*(y*n+x));
+    const u=x+.5,v=y+.5;
+    const edge=Math.min(u,v,n-u,n-v);
+    const cell=Math.min((u*6)%n,(v*10)%n);
+    const tint=cell<9 ? 21 : Math.floor(u*6/n+v*10/n)%3*3;
+    const color=edge<1 ? [41,50,58] : edge<3 ? [151,161,165] : [37+tint,57+tint,86+tint];
+    pixels.set([...color,255],4*(y*n+x));
   }
   const map=new THREE.DataTexture(pixels,n,n);
   map.colorSpace=THREE.SRGBColorSpace;
   map.wrapS=map.wrapT=THREE.RepeatWrapping;
-  map.repeat.set(1/1.03,1/1.83);
-  const [x,z]=pierPoint([0,0]), [a,b]=pierPoint([.0162,1]);
-  map.rotation=-Math.atan2(a-x,z-b);
+  map.magFilter=THREE.LinearFilter;
   map.generateMipmaps=true;
   map.minFilter=THREE.LinearMipmapLinearFilter;
   map.anisotropy=4;
   map.needsUpdate=true;
-  const mat=new THREE.MeshStandardMaterial({map,roughness:.34,metalness:.14,side:THREE.DoubleSide});
-  mat.userData.groundTiling=true;
-  return mat;
+  return new THREE.MeshStandardMaterial({map,roughness:.34,metalness:.14,side:THREE.DoubleSide});
 }
 
-export function buildPier15Roof(batch,wall,m){
-  const solar=photovoltaicFinish();
+export function buildPier15Roof(batch,wall,m,glazing){
+  const solar=photovoltaicFinish(),uv=[];
+  batch.surfaceUVs??=new Map();
+  batch.surfaceUVs.set(solar,uv);
   const sheet=m.roof.clone();
-  sheet.color.set('#b6bab7');
-  const glass=m.industrial.clone();
-  glass.color.set('#426778');
-  glass.emissive.set('#183647');
+  sheet.color.set('#c6cac6');
+  sheet.map=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
+  sheet.map.wrapS=sheet.map.wrapT=THREE.RepeatWrapping;
+  sheet.map.colorSpace=THREE.SRGBColorSpace;
+  sheet.map.repeat.set(.18,.18);
+  sheet.userData.groundTiling=true;
   const axis=wall(pierPoint([0,0]),pierPoint([1,0]));
   const block=(mat,a,b,v,w,lo,hi)=>axis.box(mat,a,b,lo,hi,-w,-v);
-  // Each bank has a shallow dark return. Widths are constant in metres,
-  // including where a narrower bay continues past a roof setback.
+  // Set out whole modules in the rack's own plane, starting again at
+  // each fire break. The edge extrusion sits above a recessed dark base.
   function bank(a,b,v,w,height,tilt=0){
     const p=(x,d,h)=>at(x+ridge(d),d,height(x)+h+tilt*(b-x));
     const corners=[[a,v],[b,v],[b,w],[a,w]];
-    const top=corners.map(([x,d])=>p(x,d,.13));
+    const top=corners.map(([x,d])=>p(x,d,.19));
+    const cols=Math.max(1,Math.round((b-a)/1.03)),rows=Math.max(1,Math.round((w-v)/1.72));
     batch.quad(solar,...top);
+    uv.push(0,0,cols,0,cols,rows,0,0,cols,rows,0,rows);
+    const edge=corners.map(([x,d])=>p(x,d,.13));
+    const foot=corners.map(([x,d])=>p(x+(x===a ? .04 : -.04),d+(d===v ? .04 : -.04),.004));
     for(let i=0;i<4;i++){
       const j=(i+1)%4;
-      batch.quad(m.sash,top[j],top[i],p(...corners[i],.015),p(...corners[j],.015));
+      batch.quad(m.reveal,top[j],top[i],edge[i],edge[j]);
+      batch.quad(m.sash,edge[j],edge[i],foot[i],foot[j]);
     }
     if(!tilt)return;
 
     // Exposed backs of the tilted lagoon arrays, visible from Fog Bridge.
     // Close the dark underside and seat each rising edge on folded
     // triangular frames. Rack depth and spacing are photo estimates.
-    batch.quad(m.sash,...corners.map(([x,d])=>p(x,d,.015)));
-    batch.quad(m.reveal,p(a,v,.095),p(a,w,.095),p(a,w,.134),p(a,v,.134));
-    const count=Math.max(1,Math.round((w-v)/1.7));
-    for(let i=0;i<=count;i++){
-      const d=v+.08+(w-v-.16)*i/count;
+    batch.quad(m.sash,...foot);
+    for(let i=0;i<=rows;i++){
+      const d=v+.08+(w-v-.16)*i/rows;
       const base=p(a,d,-tilt*(b-a));
       const toe=p(b,d,0);
-      const high=p(a,d,.016);
+      const high=p(a,d,.13);
       batch.triangle(m.shadow,base,toe,high);
       beam(batch,m.reveal,base,high,.066);
-      if(i>0 && i<count)batch.quad(m.reveal,p(a,d-.018,.134),p(b,d-.018,.134),
-        p(b,d+.018,.134),p(a,d+.018,.134));
+      if(i>0 && i<rows)batch.quad(m.reveal,p(a,d-.018,.194),p(b,d-.018,.194),
+        p(b,d+.018,.194),p(a,d+.018,.194));
     }
   }
 
@@ -206,7 +212,14 @@ export function buildPier15Roof(batch,wall,m){
   // Close the short gap between the street pavilion and the raised gable.
   block(m.stucco,-548.25,-531.31,15.43,19.18,7.43,8.53);
   block(m.trim,-548.25,-531.31,15.44,15.66,8.53,8.76);
-  block(m.stucco,-555.63,-548.25,15.85,19.18,7.43,8.51);
+  // The west roof turns with the diagonal plaza wall. Carry the apron
+  // back to the street pavilion instead of leaving the flat sub-roof exposed.
+  const northEdge=v=>-564.31+(v-15.49)*8.36/(36.51-15.49);
+  const a=at(northEdge(15.49),15.49,8.51),b=at(northEdge(19.15),19.15,8.51);
+  batch.quad(sheet,a,b,at(-548.25,19.15,8.51),at(-548.25,15.49,8.51));
+  batch.quad(m.precast,a,b,at(northEdge(19.15),19.15,7.47),at(-564.31,15.49,7.47));
+  batch.quad(m.reveal,b,at(-548.25,19.15,8.51),at(-548.25,19.15,skirt(-548.25-ridge(19.15))),
+    at(northEdge(19.15),19.15,skirt(northEdge(19.15)-ridge(19.15))));
   for(const [a,b,d] of [[-565.45,-548.3,15.52],[-531.3,-510.46,18.68]]){
     block(m.stucco,a,b,d-.12,d,7.4,8.53);
     block(m.trim,a,b,d-.16,d+.02,8.53,8.71);
@@ -218,8 +231,8 @@ export function buildPier15Roof(batch,wall,m){
 
   // Run the skirts up to the clerestory. Break the surfaces at each
   // plan corner instead of stretching the PV grid diagonally across it.
-  const stations=[
-    [19.15,-555.64,-516.22],[36.89,-555.95,-516.04],
+  const roofStations=sign=>[
+    [19.15,northEdge(19.15),-516.22],[sign<0 ? 36.51 : 36.89,-555.95,-516.04],
     [37,-564.32,-523.67],[48.69,-564.12,-520],[58.35,-563.96,-518.11],
     [219.36,-561.28,-515.50],[231.03,-561.10,-515.31],
     [231.15,-552.67,-515.31],[pier15End[1][1],pier15End[0][0],pier15End[1][0]],
@@ -230,6 +243,7 @@ export function buildPier15Roof(batch,wall,m){
   const serviceStart=13.35;
   const serviceTop=skirt(serviceStart);
   for(const sign of [-1,1]){
+    const stations=roofStations(sign);
     const edge=sign<0?1:2;
     const point=(s,x)=>at(ridge(s[0])+x,s[0],skirt(x));
     const outside=s=>point(s,s[edge]-ridge(s[0]));
@@ -257,14 +271,32 @@ export function buildPier15Roof(batch,wall,m){
     batch.quad(m.precast,foot(e),foot(0),at(ridge(first[0]),first[0],cap(0)),at(ridge(first[0])+e,first[0],cap(e)));
     const p=(v,x,h)=>at(ridge(v)+sign*x,v,h);
     const ribbon=(mat,x,y,x2,y2)=>batch.quad(mat,p(19.15,x,y),p(258.2,x,y),p(258.2,x2,y2),p(19.15,x2,y2));
-    ribbon(glass,5.35,8.53,5.35,9.59);
-    for(let v=19.15;v<258.1;v+=1.24){
-      batch.quad(m.sash,p(v,5.37,8.53),p(v+.08,5.37,8.53),p(v+.08,5.37,9.59),p(v,5.37,9.59));
+    // EHDD nave photographs show steel sash between deep uprights.
+    // Reverse the lagoon elevation so both ribbons reflect outwards.
+    const ends=[first,last].map(([v])=>pierPoint([ridge(v)+e,v]));
+    const face=sign>0?wall(...ends):wall(...ends.reverse());
+    const bays=48,pitch=face.length/bays;
+    ribbon(m.sash,5.21,8.53,5.21,9.59);
+    ribbon(m.sash,5.21,8.53,5.35,8.53);
+    glazing.addPanel(face,[0,face.length],[8.61,9.47],{
+      columns:[0,4*bays],rows:[0,1],depth:-.074,filter:[1.05,1.14,1.16],
+    });
+    for(let i=0;i<=bays;i++){
+      const x=i*pitch;
+      face.box(m.sash,Math.max(0,x-.069),Math.min(x+.069,face.length),8.6,9.48,-.13,.07);
+      if(i===bays)break;
+      for(let j=1;j<4;j++){
+        const bar=x+j*pitch/4;
+        face.panel(m.sash,bar-.025,bar+.025,8.61,9.47,-.05);
+      }
     }
-    ribbon(m.sash,5.38,8.53,5.38,8.65);
-    ribbon(m.sash,5.35,9.49,5.65,9.49);
-    ribbon(m.reveal,5.65,9.49,5.65,cap(5.65));
-    ribbon(sheet,5.65,cap(5.65),0,cap(0));
+    ribbon(m.sash,5.2,8.61,5.45,8.61);
+    ribbon(m.reveal,5.45,8.61,5.62,skirt(5.62));
+    ribbon(m.sash,5.2,9.47,5.68,9.47);
+    ribbon(m.reveal,5.68,9.47,5.68,cap(5.68));
+    ribbon(sheet,5.68,cap(5.68),0,cap(0));
+    ribbon(m.reveal,.17,cap(.17),.12,10.23);
+    ribbon(m.roof,.12,10.23,0,10.23);
     // Carry the two rakes over the skew bay wall. The outer wall
     // runs from v=258.20 to 258.65, beyond the last square roof cut.
     const end=(x,h)=>{
@@ -279,9 +311,33 @@ export function buildPier15Roof(batch,wall,m){
       if(b!==width || sign<0)batch.triangle(sheet,start,stop,B);
     }
     const upper=end(5.35,cap(5.35)),lower=end(5.35,skirt(5.35));
-    batch.quad(glass,p(last[0],5.35,8.53),lower,upper,p(last[0],5.35,9.59));
+    batch.quad(m.sash,p(last[0],5.35,8.53),lower,upper,p(last[0],5.35,9.59));
     if(sign<0)batch.quad(m.precast,outside(last),end(width,skirt(width)),
       end(width,7.47),p(last[0],width,7.47));
+  }
+
+  // Three interruptions visible in the overhead photo. Cut around
+  // each service pad and level its curb on the sloped membrane. The
+  // housing heights and divisions are estimates from the aerial shadows.
+  function field(a,b,v,w,left,right,start,end,units){
+    if(end<=v || start>=w)return bank(a,b,v,w,skirt);
+    start=Math.max(start,v);
+    end=Math.min(end,w);
+    if(start>v)bank(a,b,v,start,skirt);
+    if(end<w)bank(a,b,end,w,skirt);
+    if(left>a)bank(a,left,start,end,skirt);
+    if(right<b)bank(right,b,start,end,skirt);
+    const u=ridge((start+end)/2);
+    const lo=Math.min(skirt(left),skirt(right));
+    const base=Math.max(skirt(left),skirt(right))+.11;
+    const pitch=(end-start-1)/units;
+    const x=u+left+.54,y=u+right-.54;
+    block(m.reveal,x,y,start+.5,end-.5,lo-.02,base);
+    for(let j=0;j<units;j++){
+      const d=start+.5+j*pitch;
+      block(m.sash,x+.15,y-.15,d+.12,d+pitch-.12,base,base+.31);
+      block(m.roof,x+.08,y-.08,d+.08,d+pitch-.08,base+.31,base+.48);
+    }
   }
 
   // Panel fields on the water side. The outer north row tilts up
@@ -290,8 +346,13 @@ export function buildPier15Roof(batch,wall,m){
   const runs=[19.15,...breaks,258.2];
   for(let i=1;i<runs.length;i++){
     const v=runs[i-1]+.43,w=runs[i]-.43;
-    bank(-14.2,-6.84,v,w,skirt);
+    field(-14.2,-6.84,v,w,-14.2,-9.3,237.5,246,1);
     if(i===1){
+      // Step complete rows away from the diagonal plaza parapet.
+      for(let j=0;j<4;j++){
+        const start=v+3.44*j;
+        bank(-20.8+j*1.35,-14.35,start,start+3.36,skirt);
+      }
       bank(6.8,serviceStart-.035,v,36.28,skirt);
       bank(serviceStart+.035,22.45,v,36.28,()=>serviceTop);
       bank(6.8,14.88,37.56,w,skirt);
@@ -300,12 +361,16 @@ export function buildPier15Roof(batch,wall,m){
       // The long south edge is only about 21.15 m from the axis.
       // Leave a light strip of roof inside the gutter, including at
       // the shoulder where the wall is still tapering out to full width.
-      bank(6.8,18.65,v,w,skirt);
-      bank(18.79,20.42,Math.max(59,v),w,skirt);
+      field(6.8,18.65,v,w,6.8,13.5,188,195.5,2);
+      // Short runs at the exposed eave leave slivers of membrane
+      // visible through the dark rim in the Port south elevation.
+      const start=Math.max(59,v),count=Math.round((w-start)/5.16);
+      const pitch=(w-start)/count;
+      for(let j=0;j<count;j++)bank(18.79,20.42,start+j*pitch,start+(j+1)*pitch-.14,skirt);
     }
     const near=Math.max(40.3,v),far=Math.min(w,230.3);
     if(near<far){
-      bank(-22.8,-15.92,near,far,skirt);
+      field(-22.8,-15.92,near,far,-22.8,-15.92,166,174.5,3);
       // Fit complete frames between the fire breaks, including the
       // short bank at the observatory return.
       const count=Math.ceil((far-near)/5.2);
@@ -326,7 +391,8 @@ export function buildPier15Roof(batch,wall,m){
   }
   for(const v of vents){
     const [x,z]=pierPoint([ridge(v),v]);
-    turned(batch,m.reveal,x,z,[[10.04,.84],[10.39,.84],[10.42,.54],[10.88,.54]],12);
+    block(m.reveal,ridge(v)-1.08,ridge(v)+1.08,v-1.16,v+1.16,10.03,10.25);
+    turned(batch,m.reveal,x,z,[[10.25,.84],[10.39,.84],[10.42,.54],[10.88,.54]],12);
     turned(batch,m.trim,x,z,[[10.84,.78],[10.99,.78],[11.16,.12],[11.16,0]],12);
   }
 }
