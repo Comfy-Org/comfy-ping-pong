@@ -332,7 +332,7 @@ function downtownWalks(paths) {
     // From the museum steps around the East Freemason bend.
     [625191245, 6, 2, true],
     // Follow the Rotunda bend. Break the east walk at the access road.
-    [392769158, 1, 7], [392769158, 10, 13],
+    [392769158, 1, 13, true],
     [1324830701, 16, 18], [1324830702, 0, 1], [1324826944, 2, 0], [1324826943, 3, 0],
   ]) {
     const path = mapped.get(id);
