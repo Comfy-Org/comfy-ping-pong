@@ -217,10 +217,10 @@ export function hallRoof(structure, { x, z, w, d }, shadows) {
   // Proportions from the plaza aerial, using the rectangular cornice
   // as datum. The bowed wall is well behind the pool-side arcade.
   const joint = x + w * 0.237;
-  const width = w * 0.532;
-  const crown = ROOF + 5.42, depth = d * 0.676, rise = 0.68;
+  const width = w * 0.555;
+  const crown = ROOF + 5.76, depth = d * 0.676, rise = 0.94;
   enclosure(structure, decks, shadows, {
-    x: joint - width / 2, z, w: width, d: depth, top: crown, bow: 3.54, rise,
+    x: joint - width / 2, z, w: width, d: depth, top: crown, bow: 4.08, rise,
   });
 
   // Set the fly loft directly against the barrel. Its west screen

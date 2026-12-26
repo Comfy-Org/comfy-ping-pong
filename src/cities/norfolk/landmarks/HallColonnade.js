@@ -12,10 +12,10 @@ function shaft(floor, level, gallery, shoulder, head) {
   const add = (y, section, tint, reveal = 0) => rows.push({ y, section, tint, reveal });
   // Carry the blade out from a short narrow foot. The bearing is
   // widest at the balcony and tapers continuously above the guard.
-  add(floor, [0.68, 0.74, 0.135], 0.31);
-  add(floor + 0.18, [0.69, 0.77, 0.14], 0.64);
-  add(level - 0.46, [1.13, 1.34, 0.21], 0.84);
-  add(level, [1.22, 1.46, 0.23], 0.8);
+  add(floor, [0.56, 0.74, 0.12], 0.31);
+  add(floor + 0.18, [0.57, 0.77, 0.125], 0.64);
+  add(level - 0.46, [0.96, 1.34, 0.19], 0.84);
+  add(level, [1.02, 1.46, 0.21], 0.8);
   add(gallery - 0.26, shoulder, 0.87);
   for (let i = 0; i < 4; i++) {
     const t = i / 4, y = gallery + t * (PIER_H - gallery);
@@ -93,7 +93,7 @@ export function pierOffset(i, bays, pitch) {
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }) {
   const level = gallery - 1.17;
-  const shoulder = [1.25, 1.48, 0.245], head = [0.87, 0.92, 0.21];
+  const shoulder = [1.06, 1.48, 0.215], head = [0.69, 0.92, 0.16];
   const column = shaft(floor, level, gallery, shoulder, head);
   const lamp = new THREE.BoxGeometry(0.44, 0.12, 0.84).rotateX(-0.57);
   const railInset = rail - (x - w / 2);
@@ -198,7 +198,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     }
     for (let i = 0; i <= bays; i++) {
       const u = bearing(i), [px, pz] = at(u, -line);
-      shadows.pad(px, floor, pz, 0.68, 0.74, turn, 1.18);
+      shadows.pad(px, floor, pz, 0.56, 0.74, turn, 1.18);
       shadows.pad(px, floor, pz, 0.58, 0.65, turn, 0.32, 0.66);
       concrete.add(column.clone(), px, 0, pz, turn);
       // Keep a full-depth projecting seat over each round neck.

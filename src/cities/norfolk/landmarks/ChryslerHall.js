@@ -175,7 +175,7 @@ function ticketOffice({ panels, trim, caps }, { doors, frames, light }, x, z, tu
   const c = Math.cos(turn), s = Math.sin(turn);
   const box = (parts, u, v, w, depth, y, height) =>
     parts.box(w, height, depth, x + u * c + v * s, FLOOR + y, z - u * s + v * c, turn);
-  const pitch = width * 0.214, slot = 0.76, sill = 1, head = 2.64;
+  const pitch = width * 0.211, slot = 0.68, sill = 0.96, head = 2.91;
   const depth = 1.84;
   box(trim, 0, 0.47, width - 0.18, 1, 0, GALLERY - FLOOR);
   box(panels, 0, depth / 2, width, depth, 0, sill);
@@ -185,14 +185,17 @@ function ticketOffice({ panels, trim, caps }, { doors, frames, light }, x, z, tu
     box(panels, side * (width - wing) / 2, depth / 2, wing, depth, sill, head - sill);
     box(panels, side * pitch / 2, depth / 2, pitch - slot, depth, sill, head - sill);
   }
+  // One continuous counter under the three deep slots. Keep the
+  // dark back wall well behind the glass so the reveals catch light.
+  box(caps, 0, 1.69, pitch * 2 + slot + 0.34, 1.06, sill - 0.105, 0.12);
   for (const u of [-pitch, 0, pitch]) {
+    box(frames, u, 1.04, slot, 0.15, sill, head - sill);
     for (const side of [-1, 1]) {
       box(frames, u + side * (slot / 2 - 0.03), 1.37, 0.06, 0.18, sill, head - sill);
     }
     box(frames, u, 1.36, slot, 0.16, sill + 0.36, 0.078);
     doors.add(new THREE.PlaneGeometry(slot - 0.1, head - sill - 0.12),
       x + u * c + 1.42 * s, FLOOR + (sill + head) / 2, z - u * s + 1.42 * c, turn);
-    box(caps, u, 1.73, slot + 0.2, 0.78, sill - 0.085, 0.1);
     box(light, u, 1.59, slot - 0.14, 0.055, head - 0.06, 0.055);
   }
 }
