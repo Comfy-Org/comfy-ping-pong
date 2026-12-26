@@ -1,4 +1,9 @@
 import { FRONTAGE } from '../materials.js';
+import { tazewellTrim } from './Tazewell.js';
+import { civicEntry, garageBays, hotelTrim } from './CityHallFronts.js';
+import { fanlight } from './NorthTrim.js';
+import { parishDoor } from './SaintPaulsChurch.js';
+import { wellsFront } from './WellsTheatre.js';
 import { edgeFrame } from './Frontage.js';
 import { face, lights, sash, canopy, windowBay } from './StreetFront.js';
 
@@ -48,7 +53,7 @@ function shop(glass, f, x, width, entry, seed) {
   }
 }
 
-function street(mass, glass, f, id, top, entry) {
+function street(mass, glass, f, id, top, entry, edge) {
   const { length: w, band } = f;
   const trim = id % 3 ? precast : stone;
   const count = Math.max(1, Math.round(w / 5.36)), bay = w / count;
@@ -74,6 +79,7 @@ function street(mass, glass, f, id, top, entry) {
     }
     if (id % 3 === 1) band(x - 0.17, x + 0.17, top - 0.81, top - 0.29, 0.33, trim);
   }
+  tazewellTrim(mass, f, id, edge, top, entry, count, n, floors);
   coping(f, top, trim);
 }
 
@@ -93,6 +99,7 @@ function deck(glass, f, top, floors, stair) {
     const x = pitch * i;
     band(Math.max(0, x - 0.28), Math.min(w, x + 0.28), 0, top, 0.31, cornice);
   }
+  garageBays(f, top, floors, count, stair);
   if (stair && w > 6) {
     const right = Math.min(6.1, w - 0.28);
     for (let j = 0; j < floors; j++) {
@@ -140,7 +147,7 @@ function theatre(mass, glass, f, top) {
   band(left, w, 0, top + 0.65, 0.03, precast);
   for (let i = 0; i < 3; i++) {
     const x = left + (i + 0.5) * tower / 3;
-    shop(glass, f, x, 2.8, i !== 1, i);
+    shop(glass, f, x, 2.8, true, i);
     for (const y of [4.2, 8.09]) {
       panel(x - 1.3, x + 1.3, y, y + 2.01, recess, 0.12);
       arch(mass, f, x, 1.3, y + 2, lintel);
@@ -154,7 +161,7 @@ function theatre(mass, glass, f, top) {
   }
   band(left, w, 3.31, 3.83, 2.12, bronze);
   band(left, w, 3.42, 3.73, 2.14, precast, 2.11);
-  band(left - 0.1, w, top, top + 0.32, 0.55, lintel, -0.55);
+  wellsFront(mass, f, left, top);
 }
 
 function church(mass, glass, f, i) {
@@ -174,9 +181,16 @@ function church(mass, glass, f, i) {
       panel(x - 0.04, x + 0.04, 0.04, 3.42, recess, 0.15);
       band(x - 1.06, x + 1.06, 0, 0.08, 0.26, precast);
       band(x - 1.27, x + 1.27, 3.55, 3.82, 0.36, lintel);
+      parishDoor(mass, f, i === 6);
     } else {
       sash(glass, f, x, 2 * r, 1.35, 4.88, i + j);
       arch(mass, f, x, r, 4.88, lintel);
+      fanlight(mass, f, x, 4.88, r, lintel);
+      for (const s of [-1, 1]) {
+        const a = x + s * r * 0.49;
+        panel(a - 0.019, a + 0.019, 1.37, 4.88, lintel, 0.137);
+      }
+      band(x - r - 0.11, x + r + 0.11, 1.21, 1.33, 0.21, stone);
       for (const y of [2.15, 3.94]) panel(x - r, x + r, y, y + 0.06, lintel, 0.14);
     }
   }
@@ -202,6 +216,7 @@ function hotelBays(mass, glass, f, base, top, floors) {
     }
     if (j && j % 3 === 0) band(j * pitch - 0.26, j * pitch + 0.26, base, top - 0.86, 0.19, precast);
   }
+  hotelTrim(mass, f, base, top, floors, n, half);
   band(0, w, base, base + 0.16, 0.26, lintel);
   band(0, w, top - 2 * dy, top - 2 * dy + 0.12, 0.21, precast);
   coping(f, top, precast);
@@ -240,14 +255,21 @@ function podium(mass, glass, f, id, i, top) {
     const l = x - pitch * 0.41, r = x + pitch * 0.41;
     shop(glass, f, x, pitch - 0.78, door, j + id);
     if (door) {
-      band(l - 0.2, r + 0.2, 3.29, 3.61, hotel ? 1.94 : 1.23, bronze);
-      band(l - 0.28, r + 0.28, 3.61, 3.76, hotel ? 2 : 1.3, lintel);
+      civicEntry(mass, f, id, x, pitch, top);
     }
     for (let k = 0; k < floors; k++) {
       const y = 4.3 + dy * k;
       if (museum) {
         sash(glass, f, x, 2.08, y + 0.2, y + 2.27, j);
         arch(mass, f, x, 1.04, y + 2.27, lintel);
+        fanlight(mass, f, x, y + 2.27, 1.04, lintel);
+        band(x - 1.18, x + 1.18, y + 0.05, y + 0.19, 0.218, lintel);
+        for (const s of [-1, 1]) {
+          const d = x + s * 1.095;
+          band(d - 0.049, d + 0.049, y + 0.19, y + 2.27, 0.174, lintel);
+          band(d - 0.118, d + 0.118, y + 2.21, y + 2.34, 0.23, precast);
+        }
+        band(x - 0.145, x + 0.145, y + 3.23, y + 3.59, 0.246, lintel);
       } else if (hotel) {
         for (const sign of [-1, 1]) sash(glass, f, x + sign * pitch * 0.2, pitch * 0.3, y + 0.46, y + dy - 0.92, j);
       } else {
@@ -271,7 +293,7 @@ export function northFronts(mass, glass, ring, id, top, base = 0, floors = 0) {
     const { wall: f } = span;
     if (base) upper(mass, glass, f, id, base, top, floors);
     else if (shops) {
-      if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i);
+      if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
       else if (f.length > 4) {
         coping(f, top, cornice);
         // Exposed rear returns, with no shop openings on shared walls.
