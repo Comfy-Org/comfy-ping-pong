@@ -209,7 +209,7 @@ if (only.includes('norfolk')) {
     const outAgain = await settled(page, false);
     await sleep(600);
     const out = await look(page);
-    check('[norfolk] F inside a door: you’re out on the steps, facing the plaza, and everything of the street’s is back', /Step out to the plaza/.test(atDoor.prompt) && outAgain && out.state.inside === null && out.street && Math.hypot(out.at[0] - south.at.x, out.at[1] - south.at.z) < 0.3 && Math.sin(out.yaw) < -0.99 && out.dark === 0 && near(out.y, 1.05, 0.12) && out.spots.join() === start.spots.join(), JSON.stringify({ prompt: atDoor.prompt, at: out.at, y: out.y, yaw: out.yaw }));
+    check('[norfolk] F inside a door: you’re out on the steps, facing the plaza, and everything of the street’s is back', /Step out to the plaza/.test(atDoor.prompt) && outAgain && out.state.inside === null && out.street && Math.hypot(out.at[0] - south.at.x, out.at[1] - south.at.z) < 0.3 && Math.sin(out.yaw) < -0.99 && out.dark === 0 && near(out.y, 1.05, 0.12) && out.spots.filter((s) => !s.startsWith('find:')).join() === start.spots.filter((s) => !s.startsWith('find:')).join(), JSON.stringify({ prompt: atDoor.prompt, at: out.at, y: out.y, yaw: out.yaw }));
 
     // Away, and it's let go; back, and it's built again.
     const holds = await page.evaluate(() => {

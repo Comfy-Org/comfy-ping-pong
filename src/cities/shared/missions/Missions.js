@@ -80,7 +80,9 @@ export class Missions {
     this._emote(dt);
     const me = g.players?.[g.localSide];
     const w = me?.walk;
-    const walking = !onAir(g, this.env) && !g.curtain && !!ex?.active && ex.world === this.pack.world && !ex.cinematic && !!w;
+    // A public interior is off the street: its own doors are the only things F does in there.
+    const inside = !!ex?.interiors?.state?.inside;
+    const walking = !onAir(g, this.env) && !g.curtain && !!ex?.active && ex.world === this.pack.world && !ex.cinematic && !!w && !inside;
     if (!walking) return void this._away();
     if ((this._since += dt) < this.grace) return;
     this.live = true;
