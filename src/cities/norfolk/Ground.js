@@ -316,18 +316,18 @@ export class Ground {
   _land() {
     const far = 3000;
     this._lay(new Flat().shape([[-far, -far], [far, -far], [far, far], [-far, far]]), surface.land(), 'land');
-    const patch = (kind, material, name, rangeSize) => {
+    const patch = (kind, material, name, ranges) => {
       const flat = new Flat();
       for (const a of plan.areas) if (a.kind === kind && a.id !== GREEN) flat.shape(a.ring, a.holes);
-      this._lay(flat, material, name, 1, STREET, { rangeSize });
+      this._lay(flat, material, name, 1, STREET, ranges);
     };
     patch('water', surface.water(), 'water');
     // A few dozen triangles cover disconnected patches several blocks apart.
-    patch('grass', surface.lawn(), 'lawns', 1);
-    patch('park', surface.park(), 'parks', 1);
+    patch('grass', surface.lawn(), 'lawns', { rangeSize: 1 });
+    patch('park', surface.park(), 'parks', { rangeSize: 1 });
     const green = plan.areas.find(a => a.id === GREEN);
     this._lay(new Flat().shape(green.ring, green.holes), surface.plazaTurf(), 'MacArthur Green', 96);
-    patch('parking', surface.lot(), 'car parks', 16);
+    patch('parking', surface.lot(), 'car parks', { cullRanges: 'compact', rangeSize: 4 });
   }
 
   /** Every street as asphalt between two kerb lines, then the sidewalks and paths, then the crossings' bars. */
@@ -393,13 +393,15 @@ export class Ground {
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);
     const lots = surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, colliders: this.colliders, kerbs, roadway });
-    this._lay(lots.paving, surface.bayAsphalt(), 'Parking asphalt');
+    // Skip offscreen lots within each layer without reordering the asphalt and paint.
+    const parking = { cullRanges: 'compact', rangeSize: 32 };
+    this._lay(lots.paving, surface.bayAsphalt(), 'Parking asphalt', 1, STREET, parking);
     // The small fittings receive sun shadows and have baked contact shade.
     this.chunks.addStatic('parking-fittings', lots.fittings, { ...propLOD, cameraOnly: true });
     promenade(avenues, { mass, shrubs, shadows, street: STREET });
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
-    this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays');
+    this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays', 1, STREET, parking);
     this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92);
     this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE);
     this._lay(avenues.grass, surface.lawn(), 'Medians and verges');
