@@ -216,10 +216,11 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   pave([[306.96, 517.35], path(1216905207)[1]]);
   pave(path(1216905208));
   pave([path(1216905201)[1], [312.3, 533.37]]);
-  for (let id = 1324826955; id <= 1324826979; id++) pave(path(id), id < 1324826959 ? 2.4 : 1.92);
+  for (let id = 1324826955; id < 1324826959; id++) pave(path(id), 2.4);
+  for (let id = 1324826959; id <= 1324826979; id++) shop(path(id), 1.92);
   const church = plan.buildings.find(b => b.id === 407401875).ring;
   const entry = edgeFrame(church[6], church[7]);
-  pave([entry.point(entry.length / 2, 2.12), entry.point(entry.length / 2)], 2.34);
+  shop([entry.point(entry.length / 2, 2.12), entry.point(entry.length / 2)], 2.34);
   const gate = road(1057592543);
   drive(gate, [[304.56, 534.76], ...gate.pts.slice(1)]);
   drive(road(834863888));

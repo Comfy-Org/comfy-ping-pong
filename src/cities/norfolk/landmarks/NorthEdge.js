@@ -1,4 +1,5 @@
 import { FRONTAGE } from '../materials.js';
+import { bellTower, churchyard } from './SaintPaulsChurch.js';
 import { northFronts } from './NorthFronts.js';
 import { distantFront } from './Frontage.js';
 import { around, brickFace, face } from './StreetFront.js';
@@ -112,20 +113,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
       const spans = northFronts(mass, glass, outline, id, top, eaves, floors);
       ribbons(mass, outline, eaves, top, floors, span ?? Infinity, spans);
     } else if (id === 407401875) {
-      around(mass, outline, ({ length: w, band, panel }) => {
-        band(0, w, 9.58, 9.83, 0.22, cornice);
-        const n = w > 6 ? 3 : 2;
-        for (let j = 0; j < n; j++) {
-          const x = w / n * (j + 0.5);
-          panel(x - 0.71, x + 0.71, 10.16, 12.56, lintel, 0.08);
-          panel(x - 0.59, x + 0.59, 10.3, 12.42, recess, 0.11);
-          for (let k = 0; k < 8; k++) {
-            const y = 10.34 + 0.26 * k;
-            panel(x - 0.59, x + 0.59, y, y + 0.09, bronze, 0.14);
-          }
-        }
-        band(0, w, 12.84, top, 0.31, lintel);
-      });
+      bellTower(mass, outline, top);
     } else {
       // Screen the raised plant rooms and finish their exposed caps.
       around(mass, outline, ({ length: w, band, panel }) => {
@@ -205,6 +193,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
     case 407401875: {
       // Ridge along the nave, with the taller transept set across it.
       const { rect } = wall(7);
+      churchyard(mass, wall(7));
       const gable = (l, r, near, far, ridge, across = false) => {
         const x = (l + r) / 2, d = (near + far) / 2;
         const crest = across ? rect(x - 0.05, x + 0.05, -near, -far) : rect(l, r, -d + 0.05, -d - 0.05);
@@ -224,7 +213,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
       gable(15.8, 32.1, -1.38, 9.6, 11.2);
       gable(27.87, 36.77, -5.45, 13.6, 12.6, true);
       step(wall(7).rect(36.8, 41.7, 8.3, -2.1), 13.2, red);
-      hip(7, 36.8, 41.7, -8.3, 2.1, 15.4, 13.2);
       break;
     }
   }
