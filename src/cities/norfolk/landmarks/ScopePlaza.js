@@ -42,7 +42,7 @@ function reflectingPool(w, d, a, b) {
 function fountain(group, x, z, w, d) {
   const streams = new Parts(), nozzles = new Parts(), froth = new Parts();
   const jets = [], splash = [];
-  const a = w * 0.355, b = d * 0.34;
+  const a = w * 0.32, b = d * 0.295;
   const surface = reflectingPool(w, d, a, b);
   surface.position.set(x, LEVEL, z);
   group.add(surface);
@@ -74,8 +74,8 @@ function fountain(group, x, z, w, d) {
       end.x, LEVEL + 0.011, end.z, Math.atan2(dx, dz));
     streams.add(new THREE.SphereGeometry(size * 0.51, 7, 4).scale(1, 0.41, 1), end.x, LEVEL, end.z);
   }
-  // Near-vertical perimeter curtains frame a taller central bank. Turn
-  // the throws inwards to leave a calm apron along the coping.
+  // Keep the outer curtain below the gallery transom from the flag
+  // walk. A wide, still margin picks up the dome and colonnade.
   for (const side of [-1, 1]) {
     for (const alongX of [false, true]) {
       const half = (alongX ? a : b) - 0.52;
@@ -85,12 +85,12 @@ function fountain(group, x, z, w, d) {
         const cx = x + (alongX ? half * u : side * a);
         const cz = z + (alongX ? side * b : half * u);
         const crest = 1 - u * u;
-        const peak = 1.96 + 1.2 * crest + 0.24 * Math.sin(i * 2.31 + side);
-        jet(cx, cz, alongX ? 0 : -side, alongX ? -side : 0, peak, 0.72 + 0.4 * crest);
+        const peak = 0.93 + 0.57 * crest + 0.14 * Math.sin(i * 2.31 + side);
+        jet(cx, cz, alongX ? 0 : -side, alongX ? -side : 0, peak, 0.46 + 0.34 * crest);
       }
     }
     for (let i = -6; i <= 6; i++) {
-      jet(x + i * 1.03, z + side * 1.32, 0, -side, 4.58 - 0.042 * i * i, 0.87);
+      jet(x + i * 1.03, z + side * 1.32, 0, -side, 2.73 - 0.032 * i * i, 0.76);
     }
   }
   group.add(nozzles.mesh(granite(), 'Pool nozzles'));
@@ -229,20 +229,17 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const terrace = new Terrace();
   const flagsZ = 84.4;
   const paving = terracePaving(x, z, w, d, flagsZ, shadows);
-  garageVerge(paving);
   exhibitionApron(paving);
   // Flush sawn stone follows the toes of the arena. Six stones to
   // each bay with a narrow aggregate border outside the last joint.
+  const point = arena && ((i, d) => [arena.centre.x + (arena.reach + d) * Math.cos(i * TAU / 144),
+    arena.centre.z + (arena.reach + d) * Math.sin(i * TAU / 144)]);
+  garageVerge(paving, point);
   if (arena) {
     const { centre, reach } = arena;
-    const point = (i, d) => [centre.x + (reach + d) * Math.cos(i * TAU / 144),
-      centre.z + (reach + d) * Math.sin(i * TAU / 144)];
     // Two stone joints run out between the rows of trees to St Paul's.
-    // The third turns at the top of the court beside Chrysler Hall.
     groveAisle(paving, centre, reach + 2.42);
-    for (const [i, end] of [[-13, [76.35, -78.9]], [17, [54.3, 16.1]]]) {
-      paving.slabs.ribbon([point(i, 2.42), end], 0.32, false);
-    }
+    paving.slabs.ribbon([point(-13, 2.42), [76.35, -78.9]], 0.32, false);
     for (let i = 0; i < 144; i++) {
       const strip = (flat, a, b) => flat.shape([point(i, a), point(i + 1, a), point(i + 1, b), point(i, b)]);
       strip(bands, 1.84, 2.49);

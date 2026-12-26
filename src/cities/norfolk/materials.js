@@ -414,44 +414,46 @@ export function greenFlags() {
   return ground('#ffffff', { map: greenSlabs });
 }
 
-/** Plaza field of clipped octagonal brick pavers and small square keys. */
+/** Long pitch of the interlocking clay pavers on the plaza and stair landings. */
 export const PAVER = 0.22;
 const clay = ['#ad8166', '#bf9175', '#ae8069', '#b88b71', '#c4997d', '#b88d76'];
-const plazaClay = ['#9f7b6b', '#af8a77', '#a37d70', '#ad8675', '#b08c7c', '#ab8472'];
+const plazaClay = ['#9f7b6b', '#af8a77', '#a4836c', '#ad8675', '#b08c7c', '#ab8472'];
 let paving;
 function plazaBrick() {
   if (!paving) {
     paving = canvasMap(512, 512, (g, w, h) => {
       g.fillStyle = '#775f56';
       g.fillRect(0, 0, w, h);
-      // A narrow light arris and a shaded return on the opposite edge.
-      // Split the diamond keys over the repeat so the joints stay continuous.
-      const key = [[-7, 0], [0, -7], [7, 0], [0, 7]];
-      const tile = [[0.54, 24], [0.54, 8], [8, 0.54], [24, 0.54],
-        [31.46, 8], [31.46, 24], [24, 31.46], [8, 31.46]];
-      const face = (points, color) => {
-        g.beginPath();
-        for (const [x, y] of points) g.lineTo(x, y);
-        g.closePath();
-        g.fillStyle = color;
-        g.fill();
-        g.strokeStyle = '#694e4580';
-        g.stroke();
-        g.beginPath();
-        for (let k = 0; k <= points.length / 2; k++) g.lineTo(...points[k]);
-        g.strokeStyle = '#e3d3bb80';
-        g.stroke();
-      };
+      // Half a course of stagger puts the projecting shoulders into
+      // the next file's waist. Repeat the same cut units across each
+      // tile edge, including the half bricks at the ends of odd files.
+      const files = 22, rows = 16, pitch = w / files, step = h / rows;
+      const waist = pitch - 5;
+      const tile = [[0, 0], [waist, 0], [waist, 5.5], [pitch, 10.5],
+        [pitch, 21.5], [waist, 26.5], [waist, step], [0, step],
+        [0, 26.5], [-5, 21.5], [-5, 10.5], [0, 5.5]];
+      g.lineJoin = 'round';
       let seed = 1971;
-      for (let i = 0; i <= 16; i++) for (let j = 0; j <= 16; j++) {
-        g.save();
-        g.translate(32 * i, 32 * j);
-        face(key, '#866b5e');
-        if (i < 16 && j < 16) {
-          seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-          face(tile, plazaClay[Math.floor(seed / 4294967296 * plazaClay.length)]);
+      for (let i = 0; i < files; i++) for (let j = 0; j < rows; j++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        const x = i * pitch, y = (j + (i % 2) * 0.5) * step;
+        g.fillStyle = plazaClay[Math.floor(seed / 4294967296 * plazaClay.length)];
+        for (const u of i ? [x] : [x, w]) for (const v of y + step > h ? [y, y - h] : [y]) {
+          g.beginPath();
+          for (const [dx, dy] of tile) g.lineTo(u + dx, v + dy);
+          g.closePath();
+          g.fill();
+          g.lineWidth = 1.45;
+          g.strokeStyle = '#694e4580';
+          g.stroke();
+          g.beginPath();
+          for (const [dx, dy] of tile.slice(6)) g.lineTo(u + dx + 0.9, v + dy);
+          g.lineTo(u + 0.9, v + 0.9);
+          g.lineTo(u + waist, v + 0.9);
+          g.lineWidth = 0.85;
+          g.strokeStyle = '#e3d3bb80';
+          g.stroke();
         }
-        g.restore();
       }
       grain(g, w, h, 27);
     });
@@ -1160,7 +1162,7 @@ export function pool(envMap = null) {
     waves.generateMipmaps = true;
     waves.needsUpdate = true;
   }
-  return phong({ color: FRONTAGE.lancet, vertexColors: true, specular: '#b7eeff', shininess: 168, normalMap: waves, normalScale: new THREE.Vector2(0.071, 0.071), envMap, combine: THREE.MixOperation, reflectivity: 0.36 });
+  return phong({ color: FRONTAGE.lancet, vertexColors: true, specular: '#b7eeff', shininess: 168, normalMap: waves, normalScale: new THREE.Vector2(0.048, 0.048), envMap, combine: THREE.MixOperation, reflectivity: 0.56 });
 }
 
 /** Vertex colours on the blocks facing the plaza. */
