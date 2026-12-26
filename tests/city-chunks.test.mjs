@@ -483,3 +483,89 @@ test('watched draws omit shadow-only runs and restore the union for other passes
   wall.onBeforeRender(null, scene, camera);
   assert.equal(wall.geometry.drawRange.count, 3);
 });
+
+test('per-pass instances keep camera order and colours, with shadow-only casters at the end', async () => {
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 5);
+  row.castShadow = true;
+  for (const [i, x] of [10, 1, 20, -1, 30].entries()) {
+    row.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0));
+    row.setColorAt(i, new Color(i / 8, 0, 0));
+  }
+  const chunks = new CityChunks(scene, [{
+    id: 'row', bounds: { ...bounds, maxX: 31 }, cullInstances: 'perPass',
+    load: async () => ({}), build: () => ({ group: row }),
+  }]);
+  await chunks.preload();
+  const sun = new Box3(new Vector3(0, -1, -1), new Vector3(20, 1, 1));
+  const stop = chunks.watch(scene, camera, sun);
+  const draw = x => {
+    camera.position.set(x, 0, 5);
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera);
+  };
+  const entries = () => Array.from({ length: row.count }, (_, i) =>
+    [row.instanceMatrix.getComponent(i, 12), row.instanceColor.getX(i)]);
+  draw(0);
+  const all = [[1, 1 / 8], [-1, 3 / 8], [10, 0], [20, 2 / 8]];
+  assert.deepEqual(entries(), all);
+  const versions = () => [row.instanceMatrix.version, row.instanceColor.version];
+  const initial = versions();
+  row.onBeforeRender(null, scene, new PerspectiveCamera());
+  assert.deepEqual(entries(), all);
+  row.onBeforeRender(null, scene, camera);
+  assert.deepEqual(entries(), all.slice(0, 2));
+  row.onAfterRender(null, scene, camera);
+  assert.deepEqual(entries(), all);
+  draw(0);
+  assert.deepEqual(versions(), initial);
+  draw(30);
+  row.onBeforeRender(null, scene, camera);
+  assert.deepEqual(entries(), [[30, 4 / 8]]);
+  row.onAfterRender(null, scene, camera);
+  assert.equal(row.count, 4);
+  draw(100);
+  row.onBeforeRender(null, scene, camera);
+  assert.equal(row.count, 0);
+  row.onAfterRender(null, scene, camera);
+  assert.equal(row.count, 3);
+  stop();
+  row.onBeforeRender(null, scene, camera);
+  assert.equal(row.count, 3);
+  chunks.update(at(0));
+  assert.deepEqual(entries(), [[10, 0], [1, 1 / 8], [20, 2 / 8], [-1, 3 / 8], [30, 4 / 8]]);
+});
+
+test('per-pass LOD includes nearby shadow casters and respects custom render hooks', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const chunks = new CityChunks(scene, []);
+  const row = new InstancedMesh(panel(), undefined, 2);
+  const custom = new InstancedMesh(row.geometry, undefined, 2);
+  const hook = custom.onBeforeRender = () => {};
+  for (const mesh of [row, custom]) {
+    mesh.castShadow = true;
+    mesh.setMatrixAt(0, new Matrix4().makeTranslation(0, 0, 10));
+    mesh.setMatrixAt(1, new Matrix4().makeTranslation(0, 0, -100));
+  }
+  const original = row.geometry;
+  chunks.addStatic('posts', new Group().add(row, custom), {
+    cullInstances: 'perPass', instanceLOD: { midAt: 15, farAt: 30 },
+  });
+  const sun = new Box3(new Vector3(-1, -1, 9), new Vector3(2, 2, 11));
+  const stop = chunks.watch(scene, camera, sun);
+  scene.onBeforeRender(null, scene, camera);
+  assert.equal(custom.onBeforeRender, hook);
+  assert.equal(custom.count, 2);
+  assert.equal(custom.instanceMatrix.array[14], 10);
+  row.onBeforeRender(null, scene, camera);
+  assert.equal(row.count, 1);
+  assert.equal(row.instanceMatrix.array[14], -100);
+  assert.equal(row.geometry, original);
+  row.onAfterRender(null, scene, camera);
+  assert.equal(row.count, 2);
+  sun.makeEmpty();
+  scene.onBeforeRender(null, scene, camera);
+  assert.equal(row.count, 1);
+  assert.notEqual(row.geometry, original);
+  stop();
+});

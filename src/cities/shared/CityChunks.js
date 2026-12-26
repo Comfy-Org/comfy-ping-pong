@@ -23,6 +23,8 @@ import { installedRanges, staticRange } from './StaticRange.js';
  * For layers that never cast shadows, cameraOnly: true skips the sun test.
  * For static opaque instances, cullInstances: true also filters individual
  * instances against both frustums (see StaticInstances.js for constraints).
+ * With cullInstances: 'perPass', watch() also skips shadow-only instances
+ * in the camera draw. Use for opaque batches with order-independent shadows.
  * instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } enables that filter
  * and lossless index tiers per batch (see DistanceLOD.js for constraints).
  * A batch follows its nearest submitted instance to keep a single draw.
@@ -55,7 +57,7 @@ export class CityChunks {
     }
     const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
     this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin, midAt, farAt, hysteresis,
-      instanceLOD, instances: cullInstances || instanceLOD ? new Map() : null,
+      instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, inRange: false, visible: true, shown: proxy });
     if (proxy) this.parent.add(proxy);
     return this.chunks.get(id);
@@ -118,7 +120,7 @@ export class CityChunks {
       if (!object) continue;
       object.visible = false;
       this.parent.add(object);
-      c.instances?.set(object, staticInstances(object, c.instanceLOD));
+      c.instances?.set(object, staticInstances(object, c.instanceLOD, c.perPass));
       // addStatic already measured single batches to derive their chunk bounds.
       if (c.ranges && !c.ranges.has(object)) c.ranges.set(object, installedRanges(object));
     }
@@ -138,7 +140,7 @@ export class CityChunks {
       c.level = levelAt(d, c.level, c);
       show(c);
       c.ranges?.get(c.shown)?.(view, sun, pass);
-      c.instances?.get(c.shown)?.(view, sun, position);
+      c.instances?.get(c.shown)?.(view, sun, position, pass);
       if (c.result || c.loading) continue;
       if (d > c.loadWithin + h) c.failed = false;
       if (d <= c.loadWithin && !c.failed) {

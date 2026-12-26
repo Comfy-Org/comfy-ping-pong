@@ -1,4 +1,4 @@
-import { Box3, DynamicDrawUsage, Matrix4 } from 'three';
+import { Box3, DynamicDrawUsage, Matrix4, Object3D } from 'three';
 import { compactLevels, levelAt } from './DistanceLOD.js';
 
 // Nearby instances are often authored together. Reject a whole run before
@@ -8,10 +8,12 @@ const RUN = 32;
 /**
  * Cull static, opaque InstancedMeshes without splitting a batch into more draws.
  * Snapshot after placement. The source matrices and optional colours stay in
- * authored order. Only the visible prefix of each draw buffer is submitted.
+ * authored order. In perPass mode camera instances retain that order and
+ * shadow-only instances follow them, also in source order. Custom render
+ * hooks keep the combined draw. Use order-independent shadow materials.
  * Instance indices can change, so keep picking and collisions independent.
  */
-export function staticInstances(root, lod) {
+export function staticInstances(root, lod, perPass) {
   root.updateWorldMatrix(true, true);
   const batches = [];
   const nearSquared = lod && lod.midAt * lod.midAt;
@@ -44,45 +46,67 @@ export function staticInstances(root, lod) {
     mesh.instanceMatrix = matrices.clone().setUsage(DynamicDrawUsage);
     if (colors) mesh.instanceColor = colors.clone().setUsage(DynamicDrawUsage);
     const levels = lod && !mesh.material.wireframe && compactLevels(geometry);
-    batches.push({ mesh, matrices, colors, boxes, slots, runs, levels });
+    const batch = { mesh, matrices, colors, boxes, slots, runs, levels };
+    if (perPass && mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
+        mesh.onAfterRender === Object3D.prototype.onAfterRender) {
+      // Pack camera instances first, then the remaining casters. Only the
+      // count changes between passes, so both use a single buffer upload.
+      batch.shadowOnly = new Uint32Array(mesh.count);
+      mesh.onBeforeRender = (renderer, scene, camera) => {
+        if (camera && batch.pass?.camera === camera) mesh.count = batch.cameraCount;
+      };
+      mesh.onAfterRender = (renderer, scene, camera) => {
+        if (camera && batch.pass?.camera === camera) mesh.count = batch.totalCount;
+      };
+    }
+    batches.push(batch);
   });
 
-  return (view, shadow, position) => {
+  return (view, shadow, position, pass) => {
     for (const batch of batches) {
-      const { mesh, matrices, colors, boxes, slots, runs, levels } = batch;
+      const { mesh, colors, boxes, runs, levels, shadowOnly } = batch;
+      batch.pass = shadowOnly && shadow ? pass : null;
+      batch.changed = false;
       let nearest = Infinity;
-      let count = 0, changed = false;
+      let count = 0, casters = 0;
       for (let start = 0; start < boxes.length; start += RUN) {
         const bounds = runs[start / RUN];
         if (view && bounds && !view.intersectsBox(bounds) && !shadow?.intersectsBox(bounds)) continue;
         const end = Math.min(start + RUN, boxes.length);
         for (let i = start; i < end; i++) {
           const box = boxes[i];
-          if (view && !view.intersectsBox(box) && !shadow?.intersectsBox(box)) continue;
+          const visible = !view || view.intersectsBox(box);
+          if (!visible && !shadow?.intersectsBox(box)) continue;
           // Once any member needs the near tier, the batch cannot get closer in detail.
           if (levels && position && nearest > nearSquared) {
             const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
             const dz = Math.max(box.min.z - position.z, 0, position.z - box.max.z);
             nearest = Math.min(nearest, dx * dx + dz * dz);
           }
-          if (slots[count] !== i) {
-            slots[count] = i;
-            mesh.instanceMatrix.copyAt(count, matrices, i);
-            if (colors) mesh.instanceColor.copyAt(count, colors, i);
-            changed = true;
-          }
-          count++;
+          if (!visible && batch.pass) shadowOnly[casters++] = i;
+          else place(batch, count++, i);
         }
       }
-      mesh.count = count;
+      batch.cameraCount = count;
+      for (let i = 0; i < casters; i++) place(batch, count++, shadowOnly[i]);
+      mesh.count = batch.totalCount = count;
       if (levels && count) {
         batch.level = position ? levelAt(Math.sqrt(nearest), batch.level, lod) : 0;
         mesh.geometry = levels[batch.level];
       }
-      if (changed) {
+      if (batch.changed) {
         mesh.instanceMatrix.needsUpdate = true;
         if (colors) mesh.instanceColor.needsUpdate = true;
       }
     }
   };
+}
+
+function place(batch, slot, source) {
+  const { slots, mesh, matrices, colors } = batch;
+  if (slots[slot] === source) return;
+  slots[slot] = source;
+  mesh.instanceMatrix.copyAt(slot, matrices, source);
+  if (colors) mesh.instanceColor.copyAt(slot, colors, source);
+  batch.changed = true;
 }

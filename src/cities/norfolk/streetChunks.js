@@ -9,6 +9,10 @@ import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 // The same indices are safe for the sun, camera cuts and long-lens photos.
 export const propLOD = { instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } };
 
+// These opaque fittings can share a buffer between the sun and camera
+// while leaving offscreen casters out of the camera draw.
+export const streetProps = { ...propLOD, cullInstances: 'perPass' };
+
 // The plaza, lamps, railings and tree rows contribute to the initial reflection
 // captures, contact shadows and collision index. Keep their full geometry
 // anywhere the camera or the sun can see it.
@@ -21,7 +25,7 @@ export function streetChunks(street, shadows, benches, mass) {
   const rails = (section, minX, maxX, minZ, maxZ) => ({
     id: `railings-${section}`,
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
-    ...propLOD,
+    ...streetProps,
     load: () => import('./props/WatersideRailings.js'),
     build: ({ railingCastings, buildWatersideRailings }) => {
       castings ??= railingCastings();
@@ -48,7 +52,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'town-point-furniture',
       bounds: { minX: -440, maxX: -70, minZ: 930, maxZ: 1080, minY: -2, maxY: 4 },
-      ...propLOD,
+      ...streetProps,
       load: () => import('./props/TownPointFurniture.js'),
       build: ({ parkFurniture }) => {
         const group = new Group();
@@ -79,7 +83,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'lamps-downtown',
       bounds: { minX: -175, maxX: -5, minZ: 285, maxZ: 405, minY: -2, maxY: 3 },
-      ...propLOD,
+      ...streetProps,
       load: () => import('./props/WatersideLamps.js'),
       build: ({ buildWatersideLamps }) => {
         const result = buildWatersideLamps(shadows);
@@ -94,7 +98,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-downtown',
       bounds: WALK,
-      cullInstances: true,
+      cullInstances: 'perPass',
       load: () => import('./props/Trees.js'),
       build: ({ buildTrees }) => {
         street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);
@@ -104,14 +108,14 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-brambleton',
       bounds: { minX: -440, maxX: 440, minZ: -280, maxZ: 50, minY: -4, maxY: 16 },
-      cullInstances: true,
+      cullInstances: 'perPass',
       load: () => import('./props/BrambletonTrees.js'),
       build: ({ brambletonTrees }) => treeRow('Brambleton trees', street.trees.avenue, brambletonTrees),
     },
     {
       id: 'trees-saint-pauls',
       bounds: { minX: -100, maxX: 440, minZ: -440, maxZ: 440, minY: -4, maxY: 16 },
-      cullInstances: true,
+      cullInstances: 'perPass',
       load: () => import('./props/BoulevardTrees.js'),
       build: ({ boulevardTrees }) => treeRow('Saint Pauls trees', street.trees.boulevard, boulevardTrees),
     },
