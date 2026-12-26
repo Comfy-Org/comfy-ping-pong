@@ -1,3 +1,4 @@
+import { cellar, dentils, panelDoor, rainLeader } from './FreemasonJoinery.js';
 import { PlaneGeometry } from 'three';
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
@@ -12,7 +13,11 @@ function lights(glass, f, x, sill, seed, height = 1.92) {
   sash(glass, f, x, 1.14, sill, head, seed);
   f.band(x - 0.72, x + 0.72, sill - 0.14, sill - 0.06, 0.16, precast);
   f.band(x - 0.68, x + 0.68, head + 0.08, head + 0.24, 0.12, masonry[1]);
-  for (const dx of [-0.17, 0.17]) f.panel(x + dx, x + dx + 0.028, sill, head, lintel, 0.12);
+  for (const dx of [-0.26, 0.26]) f.panel(x + dx - 0.015, x + dx + 0.015, sill, head, lintel, 0.12);
+  for (const dy of [0.28, 0.795]) {
+    const y = sill + height * dy;
+    f.panel(x - 0.51, x + 0.51, y, y + 0.032, lintel, 0.128);
+  }
 }
 
 // Both ends of the pitched roof are visible around the bend. Cut
@@ -139,7 +144,27 @@ function porch(mass, f, x, lightDoor = false, doorTone = lightDoor ? precast : l
     band(c - 0.13, c + 0.13, 0.4, 3.01, 1.38, lintel, 1.12);
     for (const h of [0.4, 2.87]) band(c - 0.2, c + 0.2, h, h + 0.16, 1.45, precast, 1.05);
   }
+  // Glazed upper leaves, paired raised lower panels and a narrow
+  // divided transom under the swept metal hood.
+  const trim = lightDoor ? lintel : bronze;
+  for (const dx of [-0.61, -0.203, 0.203, 0.61]) {
+    panel(x + dx - 0.017, x + dx + 0.017, 2.59, 2.84, trim, 0.133);
+  }
+  panel(x - 0.02, x + 0.02, 1.37, 2.45, trim, 0.133);
+  for (const y of [1.74, 2.095]) panel(x - 0.43, x + 0.43, y, y + 0.034, trim, 0.141);
+  for (const sign of [-1, 1]) {
+    const t = x + sign * 0.223;
+    panel(t - 0.18, t + 0.18, 0.51, 1.26, trim, 0.101);
+    panel(t - 0.146, t + 0.146, 0.557, 1.213, doorTone, 0.113);
+    const a = x + sign * 1.33;
+    const brace = r => rect(a - r, a + r, 1.346, 1.17);
+    mass.loft(brace(0.107), brace(0.426), 2.48, 3.01, lintel, { soffit: true });
+  }
+  band(x + 0.385, x + 0.46, 1.269, 1.344, 0.201, FRONTAGE.shop, 0.073);
   band(x - 1.66, x + 1.66, 3, 3.42, 1.58, lintel);
+  band(x - 1.72, x + 1.72, 3.32, 3.415, 1.665, precast);
+  band(x - 0.15, x + 0.15, 2.914, 3, 1.05, bronze, 0.75);
+  band(x - 0.103, x + 0.103, 2.798, 2.914, 1.004, FRONTAGE.shop, 0.796);
   mass.loft(rect(x - 1.79, x + 1.79, 1.71, 0), rect(x - 1.23, x + 1.23, 0.16, 0),
     3.42, 3.98, slate, { cap: true, soffit: true });
 }
@@ -272,6 +297,15 @@ export function museumRow(mass, bricks, glass, shingles, { id, ring }) {
   const front = face(mass, ring[entry], ring[entry + 1]);
   const centre = front.length / 2;
   porch(mass, front, centre, painted, white ? FRONTAGE.paint[3] : undefined);
+  for (const i of [west, east]) {
+    const f = face(mass, ring[i], ring[i + 1]);
+    const u = i === west ? 0.24 : f.length - 0.24;
+    const edge = face(mass, f.point(0, 1.89), f.point(f.length, 1.89));
+    rainLeader(mass, edge, u, eaves - 0.28, 0.13, lintel);
+    for (const y of [3.25, 6.58]) {
+      edge.band(0, f.length, y, y + 0.086, 0.116, precast, -0.21);
+    }
+  }
   for (const sign of [-1, 1]) {
     const x = centre + sign * 0.79;
     sash(glass, front, x, 0.83, 4.32, 5.88, 3);
@@ -348,9 +382,8 @@ export function baylorHouse(mass, bricks, glass, shingles, { ring }) {
     for (const sill of door ? [5.46] : [1.93, 5.46]) {
       const h = sill < 3 ? 2.14 : 1.91;
       lights(glass, f, x, sill, Math.floor(x), h);
-      for (const t of [0.28, 0.77]) f.panel(x - 0.51, x + 0.51, sill + h * t, sill + h * t + 0.034, lintel, 0.13);
     }
-    if (!door) f.panel(x - 0.47, x + 0.47, 0.19, 0.84, lancet, 0.052);
+    if (!door) cellar(f, x, 0.47, slate);
   };
   const entry = 1.98;
   for (const x of [entry, w / 2, w - entry]) bay(front, x, x === entry);
@@ -379,6 +412,17 @@ export function baylorHouse(mass, bricks, glass, shingles, { ring }) {
     band(x - 0.2, x + 0.2, 1.19, 4.24, 0.25, lintel);
     mass.loft(column(0.19), column(0.15), 1.19, 4.16, lintel);
     band(x - 0.25, x + 0.25, 4.12, 4.27, 1.47, lintel, 0.95);
+  }
+  panelDoor(mass, front, entry, 0.55, 1.08, 3.58, 0.117);
+  dentils(front, entry - 1.74, entry + 1.74, 4.62, 1.784, 0.156);
+  for (let j = -2; j <= 2; j++) {
+    const u = entry + j * 0.31;
+    panel(u - 0.018, u + 0.018, 3.66, 4.04, lintel, 0.125);
+  }
+  for (const side of [-1, 1]) {
+    const x = entry + side * 0.797;
+    panel(x - 0.129, x + 0.129, 1.3, 3.58, lancet, 0.102, sky);
+    for (const y of [1.87, 2.44, 3.01]) panel(x - 0.14, x + 0.14, y, y + 0.03, lintel, 0.124);
   }
   band(entry - 1.75, entry + 1.75, 4.26, 4.75, 1.69, precast);
   band(entry - 1.89, entry + 1.89, 4.75, 4.92, 1.84, lintel);

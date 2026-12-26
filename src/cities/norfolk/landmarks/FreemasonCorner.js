@@ -1,6 +1,6 @@
+import { cellar, dentils, flatArch, gableBrick, panelDoor, rainLeader } from './FreemasonJoinery.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, brickFace, face } from './StreetFront.js';
-import { brickPanel } from './parts.js';
 
 const { masonry, lintel, cornice, slate, recess, windows, awnings, bronze } = FRONTAGE;
 
@@ -23,18 +23,6 @@ function fanlight(mass, f, x, y, radius, depth) {
     mass.loft(bar(0), bar(radius * 0.9 * Math.cos(a)), y, y + radius * 0.9 * Math.sin(a), lintel);
   }
   f.band(x - radius, x + radius, y - 0.1, y, depth + 0.06, lintel);
-}
-
-// Clip the two upper corners and their UVs to the ridge so that the
-// brick courses stay horizontal all the way up to the raking cornice.
-function gableBrick(bricks, f, x, half, eave, rise, tone) {
-  const wall = brickPanel(2 * half, rise, tone, { rise: eave });
-  const { position, uv } = wall.attributes;
-  wall.setIndex([0, 2, 3]);
-  position.setX(0, 0);
-  uv.setX(0, uv.getX(3) / 2);
-  const [u, v] = f.point(x, 0.21), [a, b] = f.point(x + 1, 0.21);
-  bricks.add(wall, u, eave + rise / 2, v, Math.atan2(b - v, u - a));
 }
 
 function pediment(mass, bricks, f, x, half, eave, rise, run, tone) {
@@ -72,11 +60,40 @@ function bay(glass, f, x, sill, h, seed) {
   }
 }
 
-function portico(mass, f, x) {
+// The two flights climb parallel to the facade. Fit the ironwork
+// to each tread and turn it across the landing between the columns.
+function stairIron(mass, f, x) {
+  const { band, rect } = f, iron = FRONTAGE.tires;
+  for (const side of [-1, 1]) {
+    const rail = t => rect(x + side * t - 0.036, x + side * t + 0.036, 1.244, 1.176);
+    mass.loft(rail(2.39), rail(1.33), 1.04, 1.74, iron, { cap: true, soffit: true });
+    for (let j = 0; j < 9; j++) {
+      const t = x + side * (2.39 - j * 0.1325), r = j % 8 ? 0.016 : 0.036;
+      band(t - r, t + r, 0.18 * (1 + Math.floor(j / 2)), 1.08 + j * 0.0875, 1.21 + r, iron, 1.21 - r);
+    }
+    const t = x + side * 1.33;
+    band(t - 0.035, t + 0.035, 1.72, 1.78, 1.245, iron, 0.05);
+    for (let i = 0; i < 7; i++) {
+      const d = 0.08 + i * 0.158;
+      band(t - 0.018, t + 0.018, 0.9, 1.73, d + 0.036, iron, d);
+    }
+  }
+  for (const y of [1.02, 1.71]) band(x - 1.08, x + 1.08, y, y + 0.054, 1.225, iron, 1.16);
+  for (let i = -6; i <= 6; i++) {
+    const t = x + i * 0.147;
+    band(t - 0.017, t + 0.017, 0.9, 1.72, 1.203, iron, 1.17);
+  }
+}
+
+function portico(mass, bricks, f, x) {
   f.band(x - 1.36, x + 1.36, 0, 0.76, 1.31, masonry[2]);
   f.band(x - 1.4, x + 1.4, 0.76, 0.9, 1.35, lintel);
   f.band(x - 1, x + 1, 0.9, 3.58, 0.16, lintel);
   f.panel(x - 0.79, x + 0.79, 0.9, 3.46, recess, 0.18);
+  brickFace(bricks, f.point(x - 1.36, 1.31), f.point(x + 1.36, 1.31), 0.76, masonry[2], 0, {});
+  for (const dx of [-0.52, 0, 0.52]) f.panel(x + dx - 0.085, x + dx + 0.085, 0.32, 0.48, recess, 1.34);
+  panelDoor(mass, f, x, 0.77, 0.9, 3.46, 0.202, slate);
+  stairIron(mass, f, x);
   fanlight(mass, f, x, 3.56, 0.91, 0.21);
   for (const side of [-1, 1]) {
     column(mass, f, x + 1.08 * side, 1.04, 0.9, 4.42);
@@ -86,6 +103,8 @@ function portico(mass, f, x) {
       f.band(Math.min(a, b), Math.max(a, b), i * 0.18, (i + 1) * 0.18, 1.27, cornice);
     }
   }
+  dentils(f, x - 1.48, x + 1.48, 4.61, 1.625, 0.2);
+  f.band(x - 1.61, x + 1.61, 4.74, 4.81, 1.68, lintel);
   f.band(x - 1.53, x + 1.53, 4.42, 4.78, 1.53, lintel);
   const end = w => f.rect(x - w, x + w, 1.54, 0);
   mass.loft(f.rect(x - 1.51, x + 1.51, 1.57, 0), f.rect(x - 0.04, x + 0.04, 1.57, 0),
@@ -115,14 +134,29 @@ export function myersHouse(mass, bricks, glass, { ring: r }) {
     if (i === 3 || i === 4) return;
     const centres = i === 0 ? [2.03, 5.42, 8.57, 11.95, 15.46, 18.8] :
       i === 1 ? [2.38, mid, w - 2.38] : i === 2 ? [2.6, 6.41, 10.25, 13.83] : [w / 2];
+    if (i < 2) dentils(f, 0, w, eave - 0.32, 0.368);
     for (const [j, x] of centres.entries()) {
+      if (i < 2) {
+        flatArch(mass, f, x, 8.51, 0.734, 0.166);
+        if (j !== (i ? 1 : 3)) flatArch(mass, f, x, 4.28, 0.734, 0.166);
+      }
       if (!(i === 0 && j === 3 || i === 1 && j === 1 || i === 2 && j === 0)) bay(glass, f, x, 1.81, 2.47, i + j);
       bay(glass, f, x, 6.39, 2.12, i + j + 3);
     }
   });
   for (let i = 0; i < 5; i++) brickFace(bricks, lower[i], lower[i + 1], 5.63, tone, 0, {});
-  portico(mass, face(mass, entry[3], entry[2]), 2.6);
-  portico(mass, east, mid);
+  for (const x of [2.03, 5.42, 8.57, 15.46, 18.8]) cellar(north, x, 0.64);
+  for (const x of [0.32, 6.99]) rainLeader(mass, north, x, eave, 0.39, lintel);
+  // Only the kitchen end of the main elevation carries shutters.
+  for (const x of [2.03, 5.42]) for (const side of [-1, 1]) {
+    const u = x + side * 1.085;
+    north.band(u - 0.32, u + 0.32, 6.39, 8.51, 0.103, FRONTAGE.tires);
+    for (let j = 1; j < 17; j++) {
+      north.panel(u - 0.267, u + 0.267, 6.4 + 0.12 * j, 6.428 + 0.12 * j, slate, 0.12);
+    }
+  }
+  portico(mass, bricks, face(mass, entry[3], entry[2]), 2.6);
+  portico(mass, bricks, east, mid);
   const garden = face(mass, r[10], r[15]);
   garden.band(1.27, 3.9, 0, 0.86, 1.49, masonry[2]);
   garden.band(1.66, 3.54, 0.86, 4.02, 0.19, lintel);
@@ -150,6 +184,11 @@ export function myersHouse(mass, bricks, glass, { ring: r }) {
     const chimney = north.rect(x - 0.84, x + 0.84, -1.62, -2.56);
     mass.block(chimney, { base: eave, top: 13.83, tone });
     around(mass, chimney, (_, i) => brickFace(bricks, chimney[i], chimney[(i + 1) % 4], 13.83, tone, eave, {}));
+    north.band(x - 0.99, x + 0.99, 13.88, 13.97, -1.46, cornice, -2.72);
+    for (const s of [-1, 1]) {
+      const u = x + s * 0.42;
+      north.band(u - 0.32, u + 0.32, 13.97, 14, -1.73, recess, -2.45);
+    }
     north.band(x - 0.92, x + 0.92, 13.56, 13.88, -1.53, masonry[2], -2.65);
   }
 

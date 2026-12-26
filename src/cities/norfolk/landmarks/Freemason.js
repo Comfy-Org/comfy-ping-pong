@@ -11,6 +11,81 @@ const octagon = (x, z, r) => Array.from({ length: 8 }, (_, i) => {
   return [x + r * Math.cos(angle), z + r * Math.sin(angle)];
 });
 
+// On the tower the round light is set in a square turned on point.
+// Build the rims in horizontal slices so they stay in the wall batch.
+function roundLight(mass, f, x, y, r, depth) {
+  for (const [scale, d, tone] of [[1, depth, cornice], [0.83, depth + 0.022, recess],
+    [0.58, depth + 0.042, precast], [0.44, depth + 0.06, lancet]]) {
+    const radius = r * scale;
+    const slice = t => {
+      const w = Math.max(0.003, radius * Math.cos(t));
+      return f.rect(x - w, x + w, d, depth - 0.08);
+    };
+    for (let i = -5; i < 5; i++) {
+      const a = i * Math.PI / 10, b = (i + 1) * Math.PI / 10;
+      mass.loft(slice(a), slice(b), y + radius * Math.sin(a), y + radius * Math.sin(b), tone);
+    }
+  }
+  // Short radial bars divide the outer ring around the centre pane.
+  for (let i = 0; i < 8; i++) {
+    const a = (i + 0.5) * Math.PI / 4;
+    const bar = t => {
+      const u = x + t * r * Math.cos(a);
+      return f.rect(u - 0.044, u + 0.044, depth + 0.059, depth + 0.018);
+    };
+    const [lo, hi] = i < 4 ? [0.54, 0.862] : [0.862, 0.54];
+    mass.loft(bar(lo), bar(hi), y + lo * r * Math.sin(a), y + hi * r * Math.sin(a), cornice);
+  }
+}
+
+// Paired timber leaves with pointed fields under a glazed arch.
+// Keep the transom above the pulls and the trim within the jambs.
+function gothicDoors(mass, f, x, r, sill, spring) {
+  const { band, panel, rect } = f;
+  const large = r > 1.5;
+  const transom = large ? 3.78 : spring - 0.12;
+  const colour = FRONTAGE.masonry[4];
+  band(x - r + 0.05, x + r - 0.05, sill, transom, 0.164, colour);
+  band(x - 0.031, x + 0.031, sill, transom, 0.182, bronze, 0.164);
+  for (const side of [-1, 1]) {
+    const a = x + r * side * 0.91;
+    band(a - 0.05, a + 0.05, sill, spring, 0.197, cornice, 0.1);
+    for (const t of [0.27, 0.68]) {
+      const u = x + side * r * t, half = r * 0.157;
+      const peak = transom - 0.16, shoulder = peak - 1.62 * half;
+      panel(u - half, u + half, sill + 0.21, 1.064, FRONTAGE.roofs[1], 0.183, cornice);
+      for (const [w, d, tone] of [[half, 0.179, slate], [half - 0.047, 0.188, cornice]]) {
+        panel(u - w, u + w, 1.27, shoulder, tone, d);
+        mass.loft(rect(u - w, u + w, d, 0.15), rect(u - 0.006, u + 0.006, d, 0.15),
+          shoulder, shoulder + 1.62 * w, tone);
+      }
+    }
+    const u = x + side * 0.124;
+    band(u - 0.027, u + 0.027, 0.895, 1.31, 0.26, bronze, 0.158);
+  }
+  band(x - r, x + r, transom - 0.09, transom + 0.058, 0.214, cornice, 0.104);
+  if (large) {
+    // Five narrow lights bridge the transom and spring line.
+    panel(x - r + 0.1, x + r - 0.1, transom + 0.06, spring, lancet, 0.161, FRONTAGE.sky);
+    for (let i = -2; i <= 2; i++) {
+      const u = x + i * 0.681;
+      for (const s of [-1, 1]) {
+        const a = u + s * 0.3405;
+        if (s < 0 || i === 2) band(a - 0.029, a + 0.029, transom, spring - 0.55, 0.2, cornice, 0.15);
+        const edge = v => rect(v - 0.034, v + 0.034, 0.2, 0.153);
+        mass.loft(edge(a), edge(u), spring - 0.55, spring - 0.071, cornice);
+      }
+    }
+    for (const s of [-1, 1]) {
+      const arm = t => rect(x + t * s - 0.049, x + t * s + 0.049, 0.19, 0.096);
+      mass.loft(arm(1.43), arm(0.37), spring, spring + 0.833, cornice);
+      mass.loft(arm(0.37), arm(0.94), spring + 1.57, spring + 2.13, cornice);
+    }
+    roundLight(mass, f, x, spring + 1.19, 0.598, 0.193);
+  }
+  band(x - r, x + r, spring - 0.071, spring + 0.056, 0.225, precast, 0.13);
+}
+
 // Two circular arcs meet at the head. Follow the glass with a
 // projecting moulding, leaving the middle of the arch in shade.
 function opening(mass, f, x, r, sill, spring, door = false) {
@@ -37,7 +112,33 @@ function opening(mass, f, x, r, sill, spring, door = false) {
   }
   band(x - 0.052, x + 0.052, sill, spring + rise - 0.04, 0.146, door ? recess : cornice);
   band(x - r, x + r, spring - 0.06, spring + 0.04, 0.15, bronze);
-  if (!door) band(x - r - 0.23, x + r + 0.23, sill - 0.16, sill, 0.24, lintel);
+  if (door) gothicDoors(mass, f, x, r, sill, spring);
+  else band(x - r - 0.23, x + r + 0.23, sill - 0.16, sill, 0.24, lintel);
+  if (!door && r < 0.76) return; // belfry louvres and narrow lights
+  // A second, fine bead follows the same pointed arc as the stone.
+  for (const s of [-1, 1]) {
+    const bead = t => {
+      const u = x + s * (span(t) + trim * 0.72);
+      return rect(u - 0.035, u + 0.035, 0.262, 0.197);
+    };
+    mass.block(bead(0), { base: sill, top: spring, tone: cornice, edges: false });
+    for (let j = 0; j < 5; j++) {
+      mass.loft(bead(j / 5), bead((j + 1) / 5), spring + rise * j / 5, spring + rise * (j + 1) / 5, cornice);
+    }
+    const u = x + s * (r + trim / 2);
+    band(u - 0.148, u + 0.148, spring - 0.115, spring + 0.049, 0.298, lintel, 0.08);
+    if (!door) {
+      const t = x + s * r * 0.513;
+      panel(t - 0.026, t + 0.026, sill, spring, cornice, 0.134);
+    }
+  }
+  if (!door) {
+    const count = Math.ceil((spring - sill) / 1.32);
+    for (let i = 1; i < count; i++) {
+      const y = sill + (spring - sill) * i / count;
+      panel(x - r, x + r, y, y + 0.042, slate, 0.139);
+    }
+  }
 }
 
 // Slate ridges with masonry gables and a projecting verge at each end.
@@ -137,7 +238,13 @@ function steeple(mass, bricks, ring) {
         10.15, 11.24, precast, { cap: true });
       band(u - 0.48, u + 0.48, 10.9, base, 0.38, stone);
     }
-    diamond(mass, f, mid, 14.37, [[2.16, 0.36, precast], [1.8, 0.42, slate], [1.24, 0.47, lancet], [0.65, 0.53, cornice]]);
+    diamond(mass, f, mid, 14.37, [[2.16, 0.36, precast], [1.8, 0.42, slate], [1.57, 0.47, stone]]);
+    roundLight(mass, f, mid, 14.37, 0.984, 0.532);
+    for (const s of [-1, 1]) {
+      const t = mid + s * 1.54;
+      band(t - 0.07, t + 0.07, 8.03, 14.09, 0.345, precast, 0.17);
+      band(t - 0.142, t + 0.142, 13.98, 14.18, 0.418, cornice);
+    }
   });
   for (const a of [-1, 1]) for (const b of [-1, 1]) {
     pinnacle(mass, x + 3.83 * a, z + 3.83 * b, crown, 0.97);
