@@ -1,3 +1,4 @@
+import { banks } from './props/WalkRuns.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
@@ -173,6 +174,64 @@ function parkingRow({ bays }, paint, line, count, occupied) {
   }
 }
 
+// The fork's centreline nodes fall partway up the two refuge islands.
+// Measure each ladder between its actual gutter cuts. The last value
+// is the depth available behind that sill before the next paved walk.
+export const olneyCrossings = new Map([
+  [1304312519, [[-122.95, -355.04, 3.71], [-116.77, -355.76, 2.42]]],
+  [1304312518, [[-109.61, -358.04, 2.61], [-105.53, -360.15, 0]]],
+  [1304312516, [[-102.19, -358.32, 0], [-98.58, -340.14, 3.97]]],
+  [1304312522, [[-99.57, -360.56, 0], [-93.37, -358.04, 3.58]]],
+  [1304312514, [[-128.04, -344.89, 3.25], [-126.35, -336.23, 4.13]]],
+  [1304458824, [[-93.91, -389.21, 0], [-86.24, -383.21, 3.23]]],
+  [1304458825, [[-94.33, -392.67, 0], [-85.43, -396.43, 2.86]]],
+]);
+
+function refugeWalks(paths, { bars, crossingBed, landings, brambleton, walks }) {
+  for (const [id, ends] of olneyCrossings) {
+    const { width } = paths.find(p => p.id === id);
+    crossingBed.ribbon(ends, width, false);
+    bars.stripes(ends, width, 0.54, 0.62);
+    for (const [i, end] of ends.entries()) {
+      const other = ends[1 - i], length = end[2];
+      const { point } = edgeFrame(end, other);
+      const at = (t, d) => point(t - length, d);
+      // At the tips three crossing heads share a single fan. Seat
+      // each plate directly in that fan instead of stacking landings.
+      if (length) landings.push({ at, length, width });
+      const yaw = Math.atan2(other[0] - end[0], other[1] - end[1]);
+      brambleton.plates.push([...point(-0.86), yaw]);
+    }
+  }
+  // Flush paving either side of the short path across the Y.
+  walks.shape([[-106.58, -361.36], [-103.19, -363.25], [-99.02, -361.84],
+    [-100.28, -358.39], [-103.93, -357.83], [-105.25, -358.71]]);
+}
+
+// At the angle parking, the sidewalk widens to meet the granite lip.
+// Score the second file on the same axis as the through walk and taper
+// the last flags where the parking lane returns to the slip road.
+function olneyApron(mass, { downtown }, a, b, point) {
+  const half = 1.52, length = 48.6;
+  const edge = t => t < 40.7 ? -4.24 : t < 44.2 ? -4.24 + (t - 40.7) * 0.37 / 3.5
+    : -3.87 + (t - 44.2) * 1.22 / 4.4;
+  downtown.push({
+    length, half, promenade: true, turn: Math.atan2(a[1] - b[1], b[0] - a[0]),
+    at: (t, d) => point(t, -1.2 + (edge(t) + 1.2) * (half - d) / (2 * half)),
+  });
+  // Two flush inlet grates sit in the gutter between the stall marks.
+  for (const t of [6.66, 31.7]) {
+    const ring = (l, r, d, w) => [point(t + l, d), point(t + r, d),
+      point(t + r, d - w), point(t + l, d - w)];
+    mass.block(ring(-0.54, 0.54, -4.575, 0.39),
+      { top: 0.011, tone: FRONTAGE.slate, roof: FRONTAGE.tires, edges: false });
+    for (let j = 0; j < 12; j++) {
+      const u = j * 0.088 - 0.506;
+      mass.block(ring(u, u + 0.047, -4.6, 0.336), { base: 0.011, top: 0.017, tone: FRONTAGE.roofs[1], edges: false });
+    }
+  }
+}
+
 // Monticello splits around a long, wedge-shaped refuge. The two
 // sloping walks meet near Wilson. Leave the points at Olney flat
 // for the three crossings of the southbound lanes and the slip road.
@@ -184,13 +243,20 @@ function olneyTriangle({ paths, areas }, avenues, kerbs, road, mass) {
   const north = [point(-8, -14.53), [-135.34, -416.49], [-133.53, -417.51],
     [-128.17, -418.53], [-125.71, -418.63], [-123.18, -418.01], [-121.42, -416.95], [-99.2, -398.25],
     [-95.77, -395.07], [-94.31, -393.29]];
-  const east = [[-93.68, -389.14], [-94.06, -375.39], [-94.73, -372.87],
+  const east = [[-93.74, -386.87], [-94.06, -375.39], [-94.73, -372.87],
     [-99.71, -361.96]];
   // The outer verge wraps around the north end of the island.
   // Stop the raised concrete before the walk across the northbound leg.
   grass.shape([...north, ...east, point(51.2, 1.85), point(1, 0), point(0, -4.46)]);
-  for (const edge of [north, east]) curb(edge, kerbs, mass);
-  walks.shape([[-99, -393], [-94.57, -393.06], [-93.24, -390.48],
+  // Keep the stone and clay on the island side of each tangent.
+  // The first and last units drop to grade beside the crossings.
+  const returnCurb = edge => {
+    kerbs.ribbon(edge, 0.44, false);
+    banks(mass, avenues.borders, edge, 0, [-1]);
+  };
+  returnCurb(north);
+  returnCurb(east);
+  walks.shape([[-99, -393], [-94.78, -393.89], [-93.24, -390.48],
     [-93.42, -384.2], [-97.11, -388.24]]);
   // Broaden the southbound pavement beside the showroom and ease
   // the parking lane back into the fork before the pedestrian refuge.
@@ -213,11 +279,14 @@ function olneyTriangle({ paths, areas }, avenues, kerbs, road, mass) {
 
   // Turn back onto the two sides of the paved refuge in the Y.
   // The mapped link between the crossing heads cuts right through it.
-  const nose = [[-117.62, -362.39], [-117.52, -364.15], [-116.92, -364.71],
+  const nose = [[-116.99, -357.62], [-117.62, -362.39], [-117.52, -364.15], [-116.92, -364.71],
     [-115.88, -364.41], [-111.1, -360.04]];
   walks.shape([...nose, [-108.7, -357.85], [-110.5, -355.12],
     [-114.93, -354.22], [-116.49, -355.34]]);
-  curb(nose, kerbs, mass);
+  returnCurb(nose);
+  returnCurb([[-110.54, -355.31], [-111.03, -354.91], [-114.19, -354.32]]);
+  refugeWalks(paths, avenues);
+  olneyApron(mass, avenues, a, b, point);
 
   // Two rows facing the mapped aisle between the brick workshop
   // and the sidewalk. The apron along the glass stays continuous.

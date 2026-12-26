@@ -1,4 +1,4 @@
-import { olneyFork, starkeRoad, approachWidth } from './MonticelloNorth.js';
+import { olneyFork, olneyCrossings, starkeRoad, approachWidth } from './MonticelloNorth.js';
 import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection, stationBay } from './Median.js';
@@ -628,7 +628,6 @@ export function boulevards(plan, plaza) {
   ]);
   const splitCrossings = new Set([
     ...crossingDrives.keys(),
-    1304312514, 1304312516, 1304312518, 1304312519, 1304312522, // Olney
     1304315908, // Granby at Starke
     392769156, 1454030440, 1454030438, 1454030443, 407973508, 625191248, // Freemason
     1324737886, 1324738440, 1478676485, 1492972451, 1492972452, // Scope Plaza
@@ -638,6 +637,7 @@ export function boulevards(plan, plaza) {
     if (road.id === 408624563 || road.id === 392769160) continue; // continuous ladders at the Tide bend in MonticelloMedian
     if (road.id === 400665838) continue; // continuous Bute crossing in PlazaApproach
     if (road.id === 392769157) continue; // four continuous crossings at the Baylor corner in BankStreet
+    if (olneyCrossings.has(road.id)) continue; // fitted to the refuge islands in MonticelloNorth
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
     if (road.id === 625191254 || road.id === 625191256) continue; // fitted to the campus gutters in GranbyStreet
     if (road.id === 1215394612) continue; // paired Yarmouth parking cuts in WestWalks
