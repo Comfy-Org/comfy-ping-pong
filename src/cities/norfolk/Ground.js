@@ -202,7 +202,9 @@ export class Ground {
     await breathe();
     await this.chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
     await this.chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls']);
-    this.chunks.addStatic('contact-shade', shadows.mesh(), { cameraOnly: true, cullRanges: true });
+    // Pads and discs from distant streets interleave. Skip hidden runs
+    // inside the shared draw while keeping overlapping gradients in order.
+    this.chunks.addStatic('contact-shade', shadows.mesh(), { cameraOnly: true, cullRanges: 'compact', rangeSize: 128 });
     await breathe();
     this._walls();
     await breathe();

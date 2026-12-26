@@ -455,6 +455,26 @@ test('compact ground skips interior gaps in order and reuses a stable index on t
   assert.equal(mesh.geometry.attributes.position, source.attributes.position);
 });
 
+test('compact indexed triangles copy a short final run without crossing the draw window', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
+  ], 3));
+  source.setIndex([0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0, 3, 5, 4]).setDrawRange(3, 9);
+  const mesh = new Mesh(source), chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('patches', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 2 });
+  const { index, drawRange } = mesh.geometry;
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(0), slice(0));
+  assert.deepEqual(drawRange, { start: 3, count: 3 });
+  assert.deepEqual(index.updateRanges, [{ start: 3, count: 3 }]);
+  assert.deepEqual([...index.array], [0, 1, 2, 2, 1, 0, 5, 4, 3, 2, 1, 0, 3, 5, 4]);
+  chunks.update(at(20), slice(20));
+  assert.deepEqual(drawRange, { start: 3, count: 6 });
+  assert.deepEqual(index.array, source.index.array);
+  chunks.update(at(0));
+  assert.deepEqual(drawRange, source.drawRange);
+});
+
 test('compact lazy lines preserve indexed slices, wide indices and the source buffer', async () => {
   const positions = new Float32Array(65538 * 3);
   positions[3] = 20;

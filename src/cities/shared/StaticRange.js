@@ -158,8 +158,16 @@ function outside(box, view, shadow) {
 function compactDraw(geometry, boxes, start, end, step) {
   const { index, attributes: { position }, drawRange: { count } } = geometry;
   const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
-  const data = new ArrayType(index ? index.count : position.count);
-  for (let i = 0; i < data.length; i++) data[i] = index ? index.getX(i) : i;
+  // Keep views into ordinary index buffers so a camera turn copies changed
+  // runs in bulk, without allocating subarrays or decoding each index again.
+  const source = index && (index.getX === BufferAttribute.prototype.getX && index.itemSize === 1 && !index.normalized
+    ? index.array : ArrayType.from({ length: index.count }, (_, i) => index.getX(i)));
+  const runs = source && boxes.map((_, i) => {
+    const from = start + i * step;
+    return source.subarray(from, Math.min(end, from + step));
+  });
+  const data = new ArrayType(source ?? position.count);
+  if (!source) for (let i = 0; i < data.length; i++) data[i] = i;
   const packed = new BufferAttribute(data, 1).setUsage(DynamicDrawUsage);
   geometry.setIndex(packed);
   const slots = Uint32Array.from(boxes.keys());
@@ -170,7 +178,8 @@ function compactDraw(geometry, boxes, start, end, step) {
       const from = start + i * step, length = Math.min(step, end - from);
       if (slots[slot] !== i) {
         slots[slot] = i;
-        for (let j = 0; j < length; j++) data[next + j] = index ? index.getX(from + j) : from + j;
+        if (runs) data.set(runs[i], next);
+        else for (let j = 0; j < length; j++) data[next + j] = from + j;
         first = Math.min(first, next);
         last = next + length;
       }
