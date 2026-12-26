@@ -28,6 +28,7 @@ import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from '.
 import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
 import { streetChunks } from './streetChunks.js';
+import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
@@ -366,7 +367,7 @@ export class Ground {
     greenStreets(avenues, kerbs, roadway, mass, turf);
     bankStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
     terraceLawns(plan.buildings, avenues);
-    transitAprons(avenues, plan, roadway, kerbs, mass, shadows);
+    const transit = transitAprons(avenues, plan, roadway, kerbs, mass, shrubs, shadows);
     const seats = buildGreenBenches(plan.paths, avenues, shadows, paths);
     this.group.add(seats.group);
     this.colliders.push(...seats.colliders);
@@ -385,6 +386,7 @@ export class Ground {
     const west = westWalks(plan, avenues, mass);
     const edgePlates = northWalks(plan, avenues, mass, west.clay);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
+    edgePlates.push(...transit.plates);
     edgePlates.push(...southWalks(plan, avenues, mass));
     edgePlates.push(...eastWalks(plan, avenues, mass));
     youngWalks(plan, avenues, mass);
@@ -407,7 +409,9 @@ export class Ground {
     this._lay(turf, surface.greenTurf(), 'Scope verge', 8);
     this.group.add(shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting'));
     this._lay(kerbs, surface.kerb(), 'kerbs');
-    this._lay(roadway, surface.asphalt(), 'streets');
+    const streets = this._lay(roadway, surface.asphalt(), 'streets');
+    transit.concrete.renderOrder = streets.renderOrder + .5;
+    this.group.add(transit.concrete);
     this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');
     this._lay(ramp.paint, surface.yellow(), 'Scope garage divider');
     this._lay(avenues.yellow, surface.yellow(), 'Dividing lines');
@@ -462,6 +466,10 @@ export class Ground {
     for (const b of plan.buildings) {
       if (b.id === SCOPE_ARENA || b.id === CHRYSLER_HALL) continue;
       n++;
+      if (isTransitCenter(b.id)) {
+        this.group.add(transitCenter(mass, b, towerPanes, shadows, this.colliders));
+        continue;
+      }
       if (b.id === academyId) {
         this.academy = buildAcademy(mass, b, granby, towerPanes, shadows, STREET);
         this.colliders.push(...this.academy.colliders);
@@ -650,7 +658,7 @@ export class Ground {
     const inSquare = (b) => b.maxX > WALK.minX - 2 && b.minX < WALK.maxX + 2 && b.maxZ > WALK.minZ - 2 && b.minZ < WALK.maxZ + 2;
     for (const b of plan.buildings) {
       // Canopies and the academy's open porticoes have their own supports.
-      if (b.id === academyId || b.kind === 'roof' || !inSquare(b.box)) continue;
+      if (b.id === academyId || isTransitCenter(b.id) || b.kind === 'roof' || !inSquare(b.box)) continue;
       if (b.id === epworthId && b.ring.length === 9) {
         this.colliders.push(...epworthWalls(b.ring));
         continue;
