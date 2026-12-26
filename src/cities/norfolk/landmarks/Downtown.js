@@ -7,7 +7,6 @@ import { studentCenter } from './College.js';
 import { courtHomes, stPaulsApartments } from './StPaulsApartments.js';
 import { baylorHouse, facingFronts, freemasonBend, museumRow, museumFronts } from './FreemasonBend.js';
 import { stPaulsCourt } from './StPauls.js';
-import { transitCenter } from './TransitCenter.js';
 import { northGarage } from './MacArthur.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, face, storefront, windowBay } from './StreetFront.js';
@@ -121,7 +120,6 @@ export function addDowntown(mass, b, bricks, { glass, decks, shingles, formwork 
   else if (b.id === 408624595) collegeHall(mass, bricks, b);
   else if (b.id === 407402893) studentCenter(mass, bricks, b, glass, decks);
   else if (b.id === 407402259) northGarage(mass, bricks, glass, b, formwork);
-  else if (b.id === 624555760 || b.id === 624555761) transitCenter(mass, b, glass, decks);
   else if ([407402136, 407402128, 407402105].includes(b.id)) stPaulsCourt(mass, bricks, glass, decks, b);
   else if (b.id >= 893883326 && b.id <= 893883329) stPaulsApartments(mass, bricks, glass, b, decks);
   else if (b.id === 407402900) buteCommons(mass, bricks, glass, b);

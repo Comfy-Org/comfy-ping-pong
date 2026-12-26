@@ -176,6 +176,28 @@ export const stopLens = () => basic({ color: '#ff4938' });
 export const amberLens = () => basic({ color: '#ffb33b' });
 export const goLens = () => basic({ color: '#42efae' });
 
+// Satin composite sheets on the transit vaults. Each UV cell is a panel,
+// with a recessed gasket and a narrow rolled lip catching the light.
+let transitSheet;
+export function transitAluminium() {
+  if (!transitSheet) {
+    transitSheet = canvasMap(256, 256, (g, w, h) => {
+      g.fillStyle = FRONTAGE.windows[1];
+      g.fillRect(0, 0, w, h);
+      g.fillStyle = FRONTAGE.paint[0];
+      g.fillRect(1, 1, w - 2, h - 2);
+      const wash = g.createLinearGradient(0, 0, 75, h);
+      wash.addColorStop(0, '#cad2d5');
+      wash.addColorStop(.5, '#e0e4e3');
+      wash.addColorStop(1, '#d2d8da');
+      g.fillStyle = wash;
+      g.fillRect(3, 3, w - 5, h - 5);
+    });
+    transitSheet.wrapS = transitSheet.wrapT = THREE.RepeatWrapping;
+  }
+  return phong({ map: transitSheet, vertexColors: true, specular: FRONTAGE.silver, shininess: 42 });
+}
+
 /** Street-probe reflections on clear cabin glass and the bus's smoked window band. */
 export function trafficFinishes(envMap) {
   const glass = phong({ color: '#52616a', transparent: true, opacity: 0.58, depthWrite: false,

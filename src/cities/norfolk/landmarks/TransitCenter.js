@@ -1,12 +1,10 @@
 import * as THREE from 'three';
+import { Flat } from '../geometry.js';
+import { STREET } from './Podium.js';
 import { carriagewayEdges } from '../Median.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { edgeFrame } from './Frontage.js';
-import { STREET } from './Podium.js';
-import { FRONTAGE } from '../materials.js';
-import { around, face } from './StreetFront.js';
-
-const { slate, lancet, silver, officeGlass, recess, precast, sky } = FRONTAGE;
+import { FRONTAGE, garageConcrete } from '../materials.js';
 
 // First and last metres of asphalt on each mapped crossing. Paint a
 // single ladder across both halves, even where the path kinks mid-lane.
@@ -43,15 +41,50 @@ function boardingKerbs(mass, kerbs, paths) {
         const p = at(j)(0.14), drop = cuts.some(near => near(p));
         if (j < n && !drop) continue;
         const end = drop ? j - 1 : n;
-        if (end > start) sidewalkCurb(mass, [at(start), at(end)], 0.28, start > 0, end < n);
+        if (end > start) {
+          sidewalkCurb(mass, [at(start), at(end)], .28, start > 0, end < n);
+          // A narrow painted lip on full-height boarding stones only.
+          const a = length * start / n + .78, b = length * end / n - .78;
+          if (b > a && length > 6) {
+            const lip = [point(a, -.04), point(b, -.04), point(b, -.12), point(a, -.12)];
+            mass.block(lip, { base: .108, top: .112, tone: FRONTAGE.theatreBlock, edges: false });
+          }
+        }
         start = j + 1;
       }
     }
   };
 }
 
+// Align the large joints with the loop. Slip this single concrete batch
+// between the asphalt and its markings, below all platform and ramp tops.
+function busPaving(loop, south) {
+  const slab = new Flat();
+  slab.shape(loop);
+  slab.ribbon(loop, 5.85);
+  slab.ribbon(south, 5.94);
+  slab.shape([...south, loop[7], loop[6], loop[5]]);
+  const g = slab.geometry();
+  const { position, uv } = g.attributes;
+  const [x, z] = loop[16], [u, v] = loop[18];
+  const length = Math.hypot(u - x, v - z);
+  const rgb = [];
+  for (let j = 0; j < position.count; j++) {
+    const a = position.getX(j) - x, b = position.getZ(j) - z;
+    uv.setXY(j, (a * (u - x) + b * (v - z)) / (4.6 * length), (b * (u - x) - a * (v - z)) / (3.8 * length));
+    rgb.push(.48, .5, .54);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
+  const concrete = new THREE.Mesh(g, garageConcrete());
+  concrete.receiveShadow = true;
+  concrete.name = 'Transit boarding lanes';
+  concrete.position.y = STREET;
+  return concrete;
+}
+
 export function transitAprons({ brick, walks, grass, trees, white, bars },
-  { buildings, roads, paths }, asphalt, kerbs, mass, shadows) {
+  { buildings, roads, paths }, asphalt, kerbs, mass, shrubs, shadows) {
+  const plates = [];
   const { ring } = buildings.find(b => b.id === 624555760);
   const stops = paths.filter(p => p.pts.some(([x, z]) => x > 278 && x < 420 && z > 72 && z < 163));
   const edge = boardingKerbs(mass, kerbs, stops);
@@ -59,18 +92,7 @@ export function transitAprons({ brick, walks, grass, trees, white, bars },
     walks.shape(outline);
     edge([...outline, outline[0]]);
   };
-  // Keep a soft contact shadow beneath the two glass walls even when
-  // the sun-shadow camera has moved beyond the station.
-  for (const b of buildings) {
-    if (b.id !== 624555760 && b.id !== 624555761) continue;
-    around(mass, b.ring, ({ length, point }) => {
-      const [x, z] = point(length / 2), [a, c] = point(0);
-      shadows.pad(x, STREET, z, length, 0.28, Math.atan2(c - z, x - a), 1.24, 0.64);
-    });
-  }
   const loop = roads.find(r => r.id === 624554688).pts;
-  asphalt.shape(loop);
-  asphalt.ribbon(loop, 5.85);
   // Offset the island onto the tarmac, preserving the short diagonal
   // returns between the bus berths as well as the rounded end bays.
   const island = ring.map(([x, z], i) => {
@@ -83,8 +105,6 @@ export function transitAprons({ brick, walks, grass, trees, white, bars },
   });
   platform(island);
   const south = roads.find(r => r.id === 624554691).pts;
-  asphalt.ribbon(south, 5.94);
-  asphalt.shape([...south, loop[7], loop[6], loop[5]]);
   platform([[311, 146], [361, 129], [394.4, 117.7],
     [393.6, 121.8], [391.6, 124.9], [387, 127.4], [325, 149.7], [317, 149.12], [313, 148.51]]);
   // Reconnect the two end landings to the Posey approach and round
@@ -100,6 +120,9 @@ export function transitAprons({ brick, walks, grass, trees, white, bars },
     const { point, length } = edgeFrame(pts[0], pts.at(-1));
     walks.ribbon([point(0), point(a)], width, false);
     walks.ribbon([point(b), point(length)], width, false);
+    // Face the existing studded castings across the direction of travel.
+    const turn = Math.atan2(pts.at(-1)[0] - pts[0][0], pts.at(-1)[1] - pts[0][1]);
+    for (const d of [a - .5, b + .5]) plates.push([...point(d), turn]);
     bars.stripes([point(a + 0.27), point(b - 0.27)], width - 0.16, 0.47, 0.52);
   }
   // The outer stripe runs along the through side of the boarding loop.
@@ -148,102 +171,18 @@ export function transitAprons({ brick, walks, grass, trees, white, bars },
       trees.push({ id: -1000 - trees.length, at, clearance: 3.92 });
     }
   }
-}
-
-// Each bus bay has a shallow barrel roof. Sweep a closed section
-// between its gutters, moving the two eaves with the sawtooth kerb.
-// Box faces keep distinct normals at the fascia and soffit creases.
-function cladding(decks, across, along, warp) {
-  const skin = new THREE.BoxGeometry(1, 1, 1, across, 1, along);
-  const { position: p, normal, uv } = skin.attributes;
-  const rgb = [];
-  for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i) + 0.5, v = p.getZ(i) + 0.5, h = p.getY(i) + 0.5;
-    const [x, y, z, s, t] = warp(u, v, h);
-    p.setXYZ(i, x, y, z);
-    // Keep the sheet grain at metre scale around the vertical returns.
-    const vertical = Math.abs(normal.getY(i)) < 0.5;
-    uv.setXY(i, (Math.abs(normal.getX(i)) > 0.5 ? t : s) / 32, (vertical ? y : t) / 32);
-    const light = normal.getY(i) > 0.5 ? 2.14 : normal.getY(i) < -0.5 ? 1.62 : 2.76;
-    rgb.push(light, light * 1.04, light * 1.09);
-  }
-  skin.computeVertexNormals();
-  skin.setAttribute('color', new THREE.Float32BufferAttribute(rgb, 3));
-  decks.add(skin, 0, 0, 0);
-}
-
-export function transitCenter(mass, { id, ring }, glass, decks) {
-  const kiosk = id === 624555761;
-  const axis = kiosk ? face(mass, ring[1], ring[6]) : face(mass, ring[32], ring[16]);
-  const [x0, z0] = axis.point(0), [x1, z1] = axis.point(1);
-  const station = ([x, z]) => (x - x0) * (x1 - x0) + (z - z0) * (z1 - z0);
-  // Pair the staggered corners on the two platforms across the hall.
-  const spans = kiosk ? [-1.4, axis.length + 1.4] : [-2.2,
-    ...[[3, 29], [5, 27], [7, 25], [10, 23], [12, 21], [14, 19]]
-      .map(([i, j]) => (station(ring[i]) + station(ring[j])) / 2), axis.length + 2.2];
-  const spring = kiosk ? 3.68 : 4.62, rise = kiosk ? 1.14 : 1.63;
-  const arch = u => spring + rise * 4 * u * (1 - u);
-  const ceiling = t => {
-    const i = spans.findIndex(end => end >= t);
-    return arch((t - spans[i - 1]) / (spans[i] - spans[i - 1]));
-  };
-  for (let i = 1; i < spans.length; i++) {
-    const a = spans[i - 1], b = spans[i];
-    cladding(decks, 24, 4, (u, v, h) => {
-      const t = a + 0.009 + (b - a - 0.018) * u;
-      const center = kiosk ? -1.62 : -1.93 + 0.021 * t;
-      const taper = Math.max(0, 1 - Math.min(t - spans[0], spans.at(-1) - t) / 5);
-      const width = kiosk ? 7.46 - 1.42 * taper : 11.56 - 3.04 * taper;
-      const d = center + width * (1 - 2 * v) + (kiosk ? 0 : 0.74 - 1.48 * u);
-      const [x, z] = axis.point(t, d);
-      return [x, arch(u) + h * 0.47, z, t, d];
-    });
-    if (i < spans.length - 1) {
-      const center = -1.93 + 0.021 * b;
-      axis.band(b - 0.12, b + 0.12, spring - 0.09, spring + 0.5, center + 10.78, silver, center - 10.78);
+  // Low planting beside the street shelter and along the shaded back
+  // walk. Stagger the crowns within the turf and leave both landings open.
+  for (const [a, b] of [[[276, 152], [284, 151.9]], [[284.3, 153.4], [291.3, 166.3]],
+    [[325, 162], [351, 152.7]], [[360, 149.5], [389, 139.2]]]) {
+    const { length, point } = edgeFrame(a, b);
+    const n = Math.ceil(length / .96);
+    for (let i = 0; i < n; i++) {
+      const [x, z] = point(length * i / n, .19 * Math.sin(i * 2.3));
+      const h = .38 + .13 * Math.cos(1.64 * i);
+      shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(.67, h, .63), x, STREET + h * .62, z, 2.4 * i);
+      shadows.disc(x, STREET, z, .48, .57, .55);
     }
   }
-
-  // A continuous clerestory and pale curved spandrels over the dark
-  // steel frames. The recessed doors retain the surveyed wall line.
-  const head = spring - 0.42;
-  mass.block(ring, { top: head, tone: recess, edges: false });
-  around(mass, ring, (f, i) => {
-    const { length: w, point, band } = f;
-    const n = Math.max(1, Math.round(w / 1.55)), pitch = w / n;
-    const door = n >= 5 ? Math.floor(n / 2) - 1 : -2;
-    cladding(decks, Math.ceil(w / 0.6), 1, (u, v, h) => {
-      const p = point(w * u, 0.07 - 0.34 * v);
-      const y = head + h * (ceiling(station(p)) - head + 0.09);
-      return [p[0], y, p[1], w * u, y];
-    });
-    for (let j = 0; j < n; j++) {
-      const a = j * pitch, b = a + pitch;
-      const entry = j === door || j === door + 1;
-      const depth = entry ? 0.035 : 0.13;
-      const pane = (low, high, tint, top) =>
-        glass.panel(point(a + 0.038), point(b - 0.038), low, high, tint, depth, top);
-      pane(entry ? 0.09 : 0.31, 2.57, entry ? recess : lancet, entry ? sky : officeGlass[(i + j) % 4]);
-      pane(2.66, head - 0.05, officeGlass[(i + j + 1) % 4], sky);
-      if (entry) {
-        const handle = j === door ? b - 0.17 : a + 0.17;
-        band(handle - 0.033, handle + 0.033, 0.88, 1.54, 0.16, silver);
-      } else {
-        band(a, b, 0, 0.31, 0.18, precast);
-        band(a, b, 1.09, 1.16, 0.16, silver);
-      }
-      const pier = j === 0 || j === door || j === door + 2;
-      const r = pier ? 0.096 : 0.038;
-      band(a - r, a + r, 0, pier ? ceiling(station(point(a))) + 0.06 : head,
-        pier ? 0.25 : 0.18, pier ? lancet : slate, -0.06);
-    }
-    if (door >= 0) {
-      const l = pitch * door, r = l + 2 * pitch;
-      band(l, r, 0, 0.09, 0.23, silver);
-      band(l, r, 2.56, 2.74, 0.38, lancet);
-      band(l, r, 2.74, 2.79, 0.38, silver);
-    }
-    band(0, w, 2.57, 2.66, 0.19, slate);
-    band(0, w, head - 0.05, head, 0.19, lancet);
-  });
+  return { plates, concrete: busPaving(loop, south) };
 }
