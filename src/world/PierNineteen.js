@@ -36,9 +36,14 @@ const lanterns=[atCurb(center-10.8,.8),atCurb(center+11.1,.8)];
 const bin=atCurb(center-12.1,.85),meter=atCurb(center+13.1,.82);
 const block=[center-9.68,10.82],hydrant=[-761.8,11.35];
 const bikeStands=[[center+15.98,11.75],[center+20.82,11.72]];
-const palms=[[-777.31,-8.40],[-778.76,-19.14],[-751.51,-9.07],[-751.89,-19.45],
-  [-724.03,-9.45],[-723.94,-20.02],[-695.36,-10.58],[-695.96,-20.9],[-667.31,-11.02],[-666.98,-21.78]];
-export const pierNineteenPalms=palms.map(xy);
+// Keep the longitudinal tree stations, but take both rows from the
+// rail alignment. The old west row straddled the asphalt and the curb.
+const rail=u=>-13.43-(u+683.22)*.01733;
+const islands=[-5.99,2.84];
+const palmStations=[[-778.76,-751.89,-723.94,-695.96,-666.98],
+  [-777.31,-751.51,-724.03,-695.36,-667.31]];
+export const pierNineteenPalms=islands.flatMap((off,i)=>
+  palmStations[i].map(u=>xy([u,rail(u)+off])));
 const zone={id:'pier-nineteen',name:'Pier 19 · The Embarcadero'};
 export function pierNineteenZone(x,z){
   const [u,v]=pierCoordinates(x,z);
@@ -282,27 +287,30 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
     {...m,joint:solid('#777574'),reveal:solid('#535257')});
   fill(green,[[north,west(north)+1.99],[south,west(south)+1.99],
     [south,west(south)+3.81],[north,west(north)+3.81]],-.077);
-  const rail=u=>-13.43-(u+683.22)*.01733;
   const trackStart=-666;
   const median=palmMedianPaving(paving,pierNineteenPalms,{left:north,right:trackStart,near:-25,far:-5});
   const roadBand=(from,to)=>[[north,rail(north)+from],[trackStart,rail(trackStart)+from],
     [trackStart,rail(trackStart)+to],[north,rail(north)+to]];
   // Rivera's view across the tracks shows a pale stone bed between
   // two raised planting strips. Match the existing ends of the islands.
-  const bed=surface(new URL('./textures/marina-cobbles.webp',import.meta.url),.51,'#d6cfc2');
+  const bed=surface(new URL('./textures/marina-cobbles.webp',import.meta.url),.51,'#fffaf2');
+  const axis=wall(xy([north,rail(north)]),xy([trackStart,rail(trackStart)]));
+  // Orient the stone courses to the rails instead of the world axes.
+  bed.map.matrixAutoUpdate=false;
+  const scale=bed.map.repeat.x;
+  bed.map.matrix.set(axis.tx*scale,-axis.tz*scale,0,axis.tz*scale,axis.tx*scale,0,0,0,1);
   // Keep both outer margins paved through the staggered end of the
   // road mesh. The tracks continue two metres beyond the asphalt join.
   fill(roads,roadBand(-7.95,-7.34),-.082);
   fill(bed,roadBand(-7.34,4.19),-.082);
   fill(roads,roadBand(4.19,4.3),-.082);
-  const axis=wall(xy([north,rail(north)]),xy([trackStart,rail(trackStart)]));
   const granite=promenadePaving(concrete,axis);
   // Turn the cap texture down the vertical face at the same joint phase.
   const uv=granite.cap.map.matrix.elements;
   granite.face.userData.wallTiling=true;
   granite.face.userData.wallBasis=[axis.tx,axis.tz];
   granite.face.map.matrix.set(Math.hypot(uv[0],uv[3]),0,uv[6],0,Math.hypot(uv[1],uv[4]),.5,0,0,1);
-  for(const off of [-5.99,2.84]){
+  for(const off of islands){
     fill(median,roadBand(off-1.16,off+1.16),.085);
     for(const side of [-1,1]){
       const point=(u,d,h)=>{
@@ -315,6 +323,23 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
         ground.quad(j===3 ? granite.face : granite.cap,point(north,...a),
           point(trackStart,...a),point(trackStart,...b),point(north,...b));
       }
+    }
+  }
+  // The west photograph shows a long raised stone border around each
+  // palm on the pier side. Clip the ends to the existing strip, well
+  // inside the granite curbs. Leave a flat band at both paving joins.
+  // Bed width, joint clearance and wall height are estimates.
+  const bay=islands[1];
+  const border=granite.face.clone();
+  border.color.set('#a29c95');
+  for(const u of palmStations[1]){
+    const v=rail(u)+bay;
+    const w=wall(xy([u,v]),xy([u+1,rail(u+1)+bay]));
+    const a=Math.max(-2.06,north+.46-u),b=Math.min(2.06,trackStart-.46-u);
+    for(const [l,r,back,front] of [[a,b,-1.09,-.88],[a,b,.88,1.09],
+      [a,a+.21,-.88,.88],[b-.21,b,-.88,.88]]){
+      w.box(border,l,r,.085,.395,back,front);
+      ground.slab(w,granite.cap,l,r,.395,.46,back,front);
     }
   }
   for(const track of [0,-3.68]){
