@@ -83,8 +83,8 @@ export function buildScopeArena(footprint, shadows) {
   group.name = 'Scope Arena';
   // The glass follows the mapped drum. The bearing line is just
   // outside it and the folded lip projects beyond the head of each V.
-  const seatR = R + 1.64;
-  const springR = R + 1.52;
+  const seatR = R + 1.82;
+  const springR = R + 2.02;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
@@ -105,14 +105,16 @@ export function buildScopeArena(footprint, shadows) {
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
   // Close the radial seams behind the curved panels with the dark
   // continuous ring. Return the pale edge over the collector channel.
-  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.96, SOFFIT + 0.04],
-    [R + 2.43, SOFFIT + 0.19], [R + 2.87, SOFFIT + 0.45],
-    [R + 3.25, SOFFIT + 0.66], [R + 3.91, RIM_Y - 0.053]]);
-  sweep(edges, [[R + 3.9, RIM_Y - 0.07], [R + 4.05, RIM_Y - 0.025],
-    [R + 4.05, RIM_Y + 0.058], [R + 3.95, RIM_Y + 0.093],
-    [R + 3.61, RIM_Y + 0.067], [R + 3.56, RIM_Y]]);
-  sweep(trim, [[R + 3.61, RIM_Y + 0.055], [R + 3.32, RIM_Y - 0.175],
-    [springR + 1.28, RIM_Y - 0.175], [springR + 1.22, RIM_Y - 0.075]]);
+  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 2.26, SOFFIT + 0.04],
+    [R + 2.74, SOFFIT + 0.23], [R + 3.24, SOFFIT + 0.46],
+    [R + 3.72, SOFFIT + 0.74], [R + 3.98, RIM_Y - 0.15]]);
+  // The thin pale fascia turns back over a recessed gutter. Carry the
+  // bed below the edge of the shell so no sky shows through the joint.
+  sweep(edges, [[R + 3.97, RIM_Y - 0.19], [R + 4.11, RIM_Y - 0.14],
+    [R + 4.11, RIM_Y + 0.042], [R + 4.03, RIM_Y + 0.088],
+    [R + 3.49, RIM_Y + 0.058], [R + 3.43, RIM_Y - 0.012]]);
+  sweep(trim, [[R + 3.48, RIM_Y + 0.015], [R + 3.34, RIM_Y - 0.255],
+    [springR + 0.85, RIM_Y - 0.255], [springR + 0.8, RIM_Y - 0.19]]);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);

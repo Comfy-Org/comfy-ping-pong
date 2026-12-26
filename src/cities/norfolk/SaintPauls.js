@@ -77,6 +77,12 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
     const [, z] = at(0.15);
     return z > -117 && z < -21;
   });
+  // Carry the gutter from the far side of the crossing apron to
+  // the exhibition frontage. Keep the short stair fan free of stands.
+  const corner = bank.filter(at => at(0)[1] > -129 && at(0)[1] < -117);
+  const returnEdge = [...corner, curb[0]].map(at => at(0.15));
+  sidewalkKerb(returnEdge, kerbs, mass, shadows, 0.16, 0.88, []);
+  brick.shape([[69.7, -129.2], ...returnEdge, [71.48, -122.19]]);
   const rim = curb.map(at => at(0.15));
   sidewalkKerb(rim, kerbs, mass, shadows, 0.16, 0.88, inletPanels(curb));
   // One-based panel numbers in traffic order. Pair the stands on

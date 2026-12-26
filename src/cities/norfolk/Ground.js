@@ -302,7 +302,9 @@ export class Ground {
     mesh.name = name;
     mesh.position.y = y;
     mesh.receiveShadow = true;
-    mesh.renderOrder = -50 + (this._laid = (this._laid ?? 0) + 1);
+    // All ordered ground paint must follow the sky (-100) and finish
+    // before contact shade (-1). Layer 50 is already the arena inlay.
+    mesh.renderOrder = -90 + (this._laid = (this._laid ?? 0) + 1);
     // Test the flat layer's world box instead of its often city-wide
     // sphere. Keep its paint order even when other layers are offscreen.
     mesh.frustumCulled = false;
