@@ -12,6 +12,7 @@ export const northCrossings = [
   392769211, 1492978538, 1492978540, 1492978541, 1492978543, // west end of the shop row
   1492977167, 1492977168, 1492977166, 613609609, 1492977165, // arts block and theatre
   1216905209, ...northDrives.keys(),
+  611704395, // Bank Street into the memorial forecourt
 ];
 
 // The downtown slab batch keeps the concrete flush. Only the short
@@ -127,46 +128,16 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   grass.shape([[157, 553.1], [171.37, 548.99], [207.57, 544.36], [230, 542.36],
     [230, 543.12], [205.92, 546.02], [177.2, 552.9], [158.77, 558.77]]);
 
-  // The memorial steps and the avenue share a narrow margin. Ease
-  // the path away from the asphalt before the projecting stone base.
+  // MemorialCourt fits the brick walk and granite curb to the steps.
   const memorial = road(47972859), m = memorial.pts, courtSt = road(1070288656);
   const hotel = road(1063536192), h = hotel.pts;
   brick.ribbon([...m.slice(1), ...courtSt.pts.slice(1), ...h.slice(1)], 21, false);
-  curb(memorial, [[38.42, 623.17], m[1]], -1);
-  // The walk pinches against the granite base. Set the stone flush
-  // here to keep the full width and pick up the raised edge beyond.
-  const pinch = [80.73, 606.86];
-  banks(mass, borders, [m[1], m[2], pinch], memorial.width, [-1], false);
-  curb(memorial, [pinch, m[3], m[4], [102.76, 598.47]], -1);
   curb(memorial, [[108.58, 596.42], m[6]], -1);
   curb(courtSt, [m[6], courtSt.pts[1], [133.25, 587.78]], -1);
   curb(courtSt, [[144.27, 583.93], courtSt.pts[4], [173.24, 572.79]], -1);
   const museum = path(611704393);
-  pave([museum[3], [55.83, 622.62], [76.06, 614.19], [105.04, 603.65]]);
   pave([[109.49, 602.09], museum[0]]);
   drive(road(1216908588));
-
-  // Bank Street to the memorial. Continue the existing brick walk up
-  // to the steps and align the central flags with the portico doors.
-  const hall = plan.buildings.find(b => b.id === 407402659).ring;
-  const { point, length } = edgeFrame(hall[3], hall[4]);
-  const middle = length / 2;
-  const apronEnd = point(middle, 13.8);
-  const [bank, ramp] = path(611704396);
-  brick.shape([[22.96, 636.21], [15.85, 618.89], [30.7, 609.01], m[0], m[1],
-    [66.7, 618.54],
-    [78.49, 616.07], hall[4], hall[3], [74.33, 639.45], [61.04, 637.31], [45.6, 630.83]]);
-  grass.shape([[20.64, 619.48], [25.84, 617.3], [29.18, 625.81],
-    [32.01, 629.47], [24.98, 631.16]]);
-  pave([ramp, bank, [35.66, 631.55], museum[3]]);
-  pave([museum[3], [56.16, 626.64], point(middle, 15.8), point(middle, 13.72)], 3.2);
-  const axis = edgeFrame(apronEnd, point(middle, 0.04));
-  landings.push({ at: axis.point, length: axis.length, width: 5.2 });
-  pave([point(21.34, 11.64), point(middle + 2.55, 11.64)], 2.55);
-  for (const x of [3.32, length - 3.32]) {
-    grass.shape([point(x - 2.65, 2.3), point(x + 2.65, 2.3), point(x + 2.65, 8.1),
-      point(x + 1.48, 9.27), point(x - 1.48, 9.27), point(x - 2.65, 8.1)]);
-  }
 
   // The grass strip sits between the two carriageways. Stop the
   // raised edges before the staggered crossing refuge at Court.
@@ -191,12 +162,10 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
     grass.disc(...at, 1.27);
     trees.push({ id: 407402659 + i, at, size, spreading: true, clearance: 3.2 });
   };
-  plant(point(3.32, 6.25), 1.03, 0);
-  plant(point(length - 3.32, 6.25), 0.92, 1);
   for (const [i, at] of [[43, 614.51], [56, 609.44], [69, 604.42], [82, 599.8],
     [96, 593.67], [110, 587.85], [124, 583.02]].entries()) plant(at, 0.87, i + 2);
   for (const [i, at] of [[49, 592.38], [62.68, 587.1], [80.5, 582.16], [95, 577.46],
-    [109, 572.57], [121, 568.55], [114, 604.49], [25.58, 624.56]].entries()) plant(at, 0.81, i + 9);
+    [109, 572.57], [121, 568.55], [114, 604.49], [24.65, 620.81]].entries()) plant(at, 0.81, i + 9);
 
   // Upper bank of the divided road, interrupted by the tower drives.
   const towers = path(611925122);

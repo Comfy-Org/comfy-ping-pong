@@ -31,8 +31,19 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
     const id = ramp.crossing;
     if (!crossings.has(id)) continue;
     const [x, z] = ramp.at(0, 0);
-    // Keep the far bank beyond the survey and the church service
-    // turn flush. Two crossings at Court share a single short seat.
+    // At Court, end the north ramp on the actual through walk.
+    // The mapped endpoint beyond it runs into the garage wall.
+    if (id === 1493526846 && z < 561) {
+      const { at } = ramp;
+      ramp.at = (t, d) => at(t + 1.52, d);
+      ramp.length -= 1.52;
+    }
+    // The two western ends share a corner. Carry the whole landing
+    // behind the avenue gutter, including its warning plate.
+    if (id === 611704395 && x < 30) {
+      const { at } = ramp;
+      ramp.at = (t, d) => at(t, d - 1.39);
+    }
     if ((id === 611704396 && z > 620) || id === 1216905205 || ramp.length < 1.4) continue;
     if (id === 1492977165) warning(plates, ramp, 1.1, z < 523 ? -0.62 : 0.62);
     else if (id === 1492977166) warning(plates, ramp, 1.42);
@@ -48,10 +59,12 @@ export function northCorners({ path, pave, northCrossings, landings, borders, br
     return ramp;
   };
 
-  // College Place and West Tazewell. The crossings run in opposite directions
-  // and meet medians of different widths. Split each refuge at the
-  // centre so the granite sills face their respective gutters.
-  for (const [id, start, end] of [[1492978530, 3.75, 9.49], [392769211, 2.59, 6.97], [1492978538, 2.56, 6.79]]) {
+  // College Place, West Tazewell, and Bank Street. The crossings run in
+  // opposite directions and meet medians of different widths. Split each
+  // refuge at the centre so the granite sills face their respective gutters.
+  for (const [id, start, end] of [
+    [1492978530, 3.75, 9.49], [392769211, 2.59, 6.97], [1492978538, 2.56, 6.79], [611704396, 5.46, 11.83],
+  ]) {
     const [, a, b] = path(id);
     const { point } = edgeFrame(a, b);
     const mid = point((start + end) / 2);
