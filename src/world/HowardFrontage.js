@@ -30,7 +30,7 @@ import { buildMarketApproach, allowMarketApproach } from './MarketApproach.js';
 import { buildOneMarketPlaza } from './OneMarketPlaza.js';
 import { buildAgricultureBuilding } from './AgricultureBuilding.js';
 import { buildSouthFerryTerminal, allowFerryWalk } from './SouthFerryTerminal.js';
-import { apronEdge, allowPierWalk, buildPier14, waterfrontPavers } from './Pier14.js';
+import { allowPierWalk, buildPier14, waterfrontPavers } from './Pier14.js';
 import { buildWaterbar, waterbarPaving } from './Waterbar.js';
 import { piazzaPoint } from './RinconPiazza.js';
 import { buildFinancialDistrict } from './FinancialDistrict.js';
@@ -881,22 +881,6 @@ export class HowardFrontage {
       ['Bocce plaza palms',courtPlazaPalms,1.04,1.04,0,true],
     ]);
     const metal = solid('#697473');
-    const quayRail = (a,b) => {
-      const rail = new Wall(batch,a,b);
-      rail.box(metal,0,rail.length,.92,.99,-.035,.035);
-      rail.box(metal,0,rail.length,.46,.50,-.025,.025);
-      const count=Math.ceil(rail.length/3);
-      for(let i=0;i<count;i++) {
-        const u=i*rail.length/count;
-        rail.box(metal,u,u+.065,0,.97,-.035,.035);
-      }
-    };
-    // The landside edge north of the Agriculture Building meets the granite terraces.
-    quayRail(apronEdge[0],[-295.1,-219]);
-    for(let i=2;i<apronEdge.length;i++) {
-      const a=apronEdge[i-1],b=apronEdge[i];
-      if(b[0]<=-181.7)quayRail(a,b);
-    }
     // Pier 14 carries its ironwork from the slip to the first concrete post.
     buildEmbarcaderoRailing(this.parent,batch,waterfrontWall,this.ground,solid,shore);
     const timber = solid('#997354');

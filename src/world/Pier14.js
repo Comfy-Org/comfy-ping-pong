@@ -19,7 +19,7 @@ const head = new THREE.SplineCurve(outline.slice(3,13).map(([x,z])=>new THREE.Ve
 const headPoints = head.getPoints(32).map(p=>[p.x,p.y]);
 const deck = [...outline.slice(0,3),...headPoints,outline.at(-1)];
 // The bulkhead jogs outward here. The footway and pier meet halfway along the apron.
-export const apronEdge = [[-310,-219.5],[-251.3,-217.7],[-191.5,-214.8],[-181.7,-214.5],
+const apronEdge = [[-310,-219.5],[-251.3,-217.7],[-191.5,-214.8],[-181.7,-214.5],
   [-179.8,-214.2],[-177.6,-213.8],deck[1]];
 // End the plaza at the promenade rather than covering the carriageway.
 const plaza = [...apronEdge,deck[0],[-138.3,-196.2],[-138.5,-188],
@@ -374,9 +374,20 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent,shore
       return [x-(a.tz+b.tz)*offset,z+(a.tx+b.tx)*offset];
     });
   }
+  // Only the water gaps take ironwork. The Ferry Building return covers
+  // the first part of the quay and the postal building occupies the next
+  // solid apron. Set the end plates back from the bridge and plaza walks.
+  function gap(a,b,startX,endX){
+    const at=x=>[x,a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0])];
+    return railLine([at(startX),at(endX)]);
+  }
+  const basin=gap(apronEdge[0],apronEdge[1],-303.68,-295.15);
+  const slip=gap(apronEdge[2],apronEdge[3],apronEdge[2][0],apronEdge[3][0]-.32);
   const approach=railLine([apronEdge.at(-2),...north]);
   const exit=railLine([...south,[-138.3,shore(-138.3)+.39]]);
   buildApronRail(parent,batch,wall,[
+    {path:basin,y:missionLandingY,endPost:true},
+    {path:slip,y:missionLandingY,endPost:true},
     {path:approach.slice(0,2),y:missionLandingY},
     {path:approach.slice(1),y:apronY},
     {path:exit.slice(0,3),y:apronY},

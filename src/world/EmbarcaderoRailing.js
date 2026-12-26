@@ -67,32 +67,36 @@ function contactTile(iron=false){
   canvas.width=256;canvas.height=96;
   const ctx=canvas.getContext('2d'), pixels=ctx.createImageData(256,96);
   const span=iron ? ironBay : bay, radius=iron ? .073 : .165;
+  // Feather past each iron base so the last plate has a full shadow.
+  // Share the fade between adjacent bays without another draw per end.
+  const bleed=iron ? .17 : 0,width=span+2*bleed;
   for(let j=0;j<96;j++)for(let i=0;i<256;i++){
-    const x=Math.min(i+.5,255.5-i)*span/256;
+    const x=Math.min(i+.5,255.5-i)*width/256-bleed;
     const z=(j+.5)/96*(front+rear)-rear,d=Math.abs(z);
     const dx=x-first-Math.max(0,Math.round((x-first)/pitch))*pitch;
-    const foot=Math.hypot(Math.max(0,x-radius),Math.max(0,d-radius));
+    const foot=Math.hypot(Math.max(0,Math.abs(x)-radius),Math.max(0,d-radius));
     const sill=iron ? .21*Math.exp(-d*d*90) : .32*Math.exp(-d*d*29);
     const bar=.075*Math.exp(-((dx/pitch)**2*13+d*d*(iron ? 70 : 26)));
     const fade=THREE.MathUtils.smoothstep(z,-rear,-rear*.68);
-    const alpha=fade*(.67*Math.exp(-foot*(iron ? 24 : 17))+sill+bar);
+    const weight=iron ? THREE.MathUtils.smoothstep(x,-bleed,bleed) : 1;
+    const alpha=weight*fade*(.67*Math.exp(-foot*(iron ? 24 : 17))+sill+bar);
     pixels.data.set([24,23,22,255*alpha],4*(j*256+i));
   }
   ctx.putImageData(pixels,0,0);
   const map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
-  map.repeat.set(1/span,1/(front+rear));
-  map.offset.y=front/(front+rear);
+  map.repeat.set(1/width,1/(front+rear));
+  map.offset.set(bleed/width,front/(front+rear));
   const shade=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   shade.userData.groundTiling=true;
-  return {shade,span,rear,front};
+  return {shade,span,rear,front,bleed};
 }
 
 function contactPanel(part,iron=false){
-  const {shade,span,rear,front}=contactTile(iron);
+  const {shade,span,rear,front,bleed}=contactTile(iron);
   const y=iron ? .002 : 0;
-  part.quad(shade,[0,y,-rear],[0,y,front],[span,y,front],[span,y,-rear]);
+  part.quad(shade,[-bleed,y,-rear],[-bleed,y,front],[span+bleed,y,front],[span+bleed,y,-rear]);
 }
 
 // Bake concrete occlusion or enamel and cap colors on the template
@@ -197,7 +201,7 @@ function grille(batch,w,metal){
 export function buildApronRail(parent,batch,wall,runs){
   const metal=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.46,metalness:.2,side:THREE.DoubleSide});
   const posts=[],panels=[];
-  for(const {path,y} of runs){
+  for(const {path,y,endPost} of runs){
     for(let i=1;i<path.length;i++){
       const w=wall(path[i-1],path[i]);
       const n=Math.max(1,Math.round(w.length/ironBay)),pitch=w.length/n;
@@ -207,6 +211,8 @@ export function buildApronRail(parent,batch,wall,runs){
         posts.push(pose);
         panels.push(pose.clone().scale(new THREE.Vector3(pitch/ironBay,1,1)));
       }
+      // Joined spans share the next post. Close each freestanding span once.
+      if(endPost && i===path.length-1)posts.push(place(w.length));
     }
   }
   const enamel=new THREE.Color('#284d49'),recess=new THREE.Color('#193332');
