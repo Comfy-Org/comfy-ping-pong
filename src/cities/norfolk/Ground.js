@@ -6,7 +6,7 @@ import { Traffic } from '../../vehicles/Traffic.js';
 import { makeCar } from '../../vehicles/Cars.js';
 import { junctionPhase, norfolkRoutes } from './Traffic.js';
 import { BEARING, WALK, toward } from './frame.js';
-import { plan, MEWS, PLAZA, building, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
+import { plan, MEWS, PLAZA, strips, lay, counts, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 import { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach } from './SaintPauls.js';
 import { paveApproach } from './Median.js';
 import { arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
@@ -27,7 +27,7 @@ import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { buildPavilion } from './landmarks/PerryPavilion.js';
+import { plazaChunks } from './plazaChunks.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
@@ -66,8 +66,6 @@ import { southRow } from './landmarks/GranbySouth.js';
 import { granbyCorners } from './landmarks/GranbyCorners.js';
 import { addGranbyRow } from './landmarks/GranbyRow.js';
 import { Granby } from './landmarks/Granby.js';
-import { buildScopeArena } from './landmarks/ScopeArena.js';
-import { buildChryslerHall } from './landmarks/ChryslerHall.js';
 import { buildPodium, STREET } from './landmarks/Podium.js';
 import { garagePlanting } from './landmarks/ScopeGarage.js';
 import { buildScopePlaza } from './landmarks/ScopePlaza.js';
@@ -175,20 +173,22 @@ export class Ground {
   // ------------------------------------------------------------------ build
 
   async _build() {
-    await breathe();
+    const shadows = new Shadows(), benches = [];
+    this.chunks = plazaChunks(this.group, shadows, benches);
+    await Promise.all([this.chunks.prefetch(), breathe()]);
     this._lights();
     this._sky();
     await breathe();
     this._land();
     await breathe();
-    const shadows = new Shadows();
     const mass = new Massing();
     watersideWaterfront(mass, this._lay.bind(this));
     this._streets(shadows, mass);
     await breathe();
     this._buildings(shadows, mass);
     await breathe();
-    this._landmarks(shadows);
+    await this.chunks.preload();
+    this._landmarks(shadows, benches);
     await breathe();
     const lamps = buildWatersideLamps(shadows);
     const rails = buildWatersideRailings(shadows);
@@ -241,6 +241,7 @@ export class Ground {
     sun.shadow.normalBias = dot * 1.7;
     sun.target.updateMatrixWorld();
     sun.updateMatrixWorld();
+    sun.shadow.updateMatrices(sun); // make the new shadow frustum available before the next draw
   }
 
   _sky() {
@@ -607,21 +608,10 @@ export class Ground {
     this.group.add(blocks, lines);
   }
 
-  _landmarks(shadows) {
-    const scope = building(SCOPE_ARENA);
-    if (scope) {
-      this.arena = buildScopeArena(scope.ring, shadows);
-      this.group.add(this.arena.group);
-    }
-    const pavilion = buildPavilion(shadows);
-    this.group.add(pavilion.group);
-    this.colliders.push(...pavilion.colliders);
-    const benches = [];
-    const hall = building(CHRYSLER_HALL);
-    if (hall) {
-      this.hall = buildChryslerHall(hall.ring, shadows, benches);
-      this.group.add(this.hall.group);
-    }
+  _landmarks(shadows, benches) {
+    this.arena = this.chunks.get('arena');
+    this.hall = this.chunks.get('hall');
+    this.colliders.push(...this.chunks.get('pavilion').colliders);
     if (PLAZA) {
       this.podium = buildPodium(PLAZA, plan.paths, this.hall?.box, shadows);
       this.group.add(this.podium.group);
@@ -753,6 +743,7 @@ export class Ground {
     for (const c of this._hidden) c.visible = false;
     this.group.visible = true;
     this._reflections();
+    this._stopWatching = this.chunks.watch(g.scene, g.camera, this.sun.shadow.getFrustum());
     // Keep moving cars out of the static reflection probes. Reuse the fleet on re-entry.
     if (!this.traffic) {
       const finishes = surface.trafficFinishes(this._streetProbe.texture);
@@ -793,6 +784,7 @@ export class Ground {
     const ex = this.explore;
     for (const c of this._hidden ?? []) c.visible = true;
     this._hidden = null;
+    this._stopWatching();
     this.group.visible = false;
     g.camera.far = this._far;
     g.camera.updateProjectionMatrix();
