@@ -504,7 +504,7 @@ function gardenWalk({ walks, landings }, path, width, start = 0, end = 0) {
 }
 
 function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
-  const { grass, walks, brick, white, borders } = avenues;
+  const { walks, white, borders } = avenues;
   // Close the two squared-off junctions with flared, paved throats.
   // The turning radius tightens at the west end of the parking row.
   const aisle = roads.find(r => r.id === 407837868).pts;
@@ -577,10 +577,14 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
   gardenWalk(avenues, [[4.2, -237.66], eastHead], 2.48, 0, 0.96);
   turf.shape([...south, ...east, [-10.2, -236.76], [-19, -234.3], [-34.6, -222.94], [-49.3, -226.66], [-58.08, -223.68], ...west]);
 
+  arrivalLoop(roads.find(r => r.id === hotelLoop), loop, avenues, kerbs, asphalt, mass);
+}
+
+function arrivalLoop(circle, loop, avenues, kerbs, asphalt, mass) {
+  const { grass, walks, brick, borders, landings } = avenues;
   // On the far side of the tower the mapped loop has nineteen chords.
   // Carry a continuous arc through the drop-off, with a stone apron to
   // the two short faces recessed between the guest wings.
-  const circle = roads.find(r => r.id === hotelLoop);
   const cx = -48.39, cz = -290.82;
   const radius = Math.hypot(circle.pts[0][0] - cx, circle.pts[0][1] - cz);
   const arc = (r, start, span, n) => Array.from({ length: n + 1 }, (_, i) => {
@@ -597,18 +601,33 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
   const north = -Math.PI / 2 - 0.226;
   const at = (t, d) => [cx + t * Math.cos(north) - d * Math.sin(north),
     cz + t * Math.sin(north) + d * Math.cos(north)];
-  const half = 5.22, bend = 3.2;
-  const turn = Math.asin((half + bend) / (outer + bend));
-  const tangent = (outer + bend) * Math.cos(turn);
-  const end = 20.24;
+  // The cross aisle runs at a slight angle to the divided approach.
+  // Fit both flares to its near edge and stop the nose short of it.
+  const [westJunction, eastJunction] = [loop[3], loop[2]];
+  const across = edgeFrame(westJunction, eastJunction);
+  const toLocal = ([x, z]) => [(x - cx) * Math.cos(north) + (z - cz) * Math.sin(north),
+    (z - cz) * Math.cos(north) - (x - cx) * Math.sin(north)];
+  const [t0, d0] = toLocal(across.point(0, -3)), [t1, d1] = toLocal(across.point(across.length, -3));
+  const aisleAt = d => t0 + (t1 - t0) * (d - d0) / (d1 - d0);
+  const end = aisleAt(0) - 0.48;
   for (const side of [-1, 1]) {
-    const bank = [d => at(end, side * (half + d))];
+    const half = side < 0 ? 5.74 : 5.22, bend = 3.2;
+    const turn = Math.asin((half + bend) / (outer + bend));
+    const tangent = (outer + bend) * Math.cos(turn);
+    const bank = [];
+    for (let k = 0; k <= 10; k++) {
+      const a = k * Math.PI / 20;
+      bank.push(d => {
+        const offset = side * (half + bend - (bend - d) * Math.sin(a));
+        return at(aisleAt(offset) - bend + (bend - d) * Math.cos(a), offset);
+      });
+    }
     for (let k = 0; k <= 10; k++) {
       const a = (Math.PI / 2 - turn) * k / 10;
       bank.push(d => at(tangent - (bend - d) * Math.sin(a),
         side * (half + bend - (bend - d) * Math.cos(a))));
     }
-    asphalt.shape([at(end, side * 3.3), ...bank.map(f => f(0)), at(radius, side * 3.3)]);
+    asphalt.shape([at(end + 1, side * 3.3), ...bank.map(f => f(0)), at(radius, side * 3.3)]);
     // Follow the outer verge up to the level landing below the canopy.
     const sweep = Math.PI - turn - 0.43;
     for (let k = 1; k <= 30; k++) {
@@ -617,15 +636,66 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
     }
     kerbs.ribbon(bank.map(f => f(0.14)), 0.42, false);
     sidewalkCurb(mass, bank, 0.24);
+    borders.push({ stations: bank, width: 0.24 });
     brick.shape([...bank.map(f => f(0.24)), ...bank.map(f => f(1.64)).reverse()]);
+    // Fan the scoring round the drive, with radial joints landing on
+    // the outside stone edge. Leave the drop-off level under the hood.
+    // Continue past the tangent, then flare the brick bed into the
+    // cross aisle. Use the same inside radius as the curb returns.
+    const width = 2.4, offset = 0.48 + width / 2;
+    const mid = outer + offset;
+    const throat = aisleAt(side * half) - bend;
+    const run = throat - tangent;
+    const path = (t, d) => {
+      const depth = offset + side * d;
+      if (t <= run) return at(throat - t, side * (half + depth));
+      const a = (t - run) / (bend - offset);
+      return at(tangent - (bend - depth) * Math.sin(a),
+        side * (half + bend - (bend - depth) * Math.cos(a)));
+    };
+    const length = run + (bend - offset) * (Math.PI / 2 - turn);
+    landings.push({ at: path, width, length });
+    const first = bank.slice(0, 11);
+    brick.shape([...first.map(f => f(1.64)), ...first.map(f => f(2.88)).reverse()]);
+    const last = bank.slice(10);
+    walks.shape([...last.map(f => f(0.48)), ...last.map(f => f(2.88)).reverse()]);
+    const landing = (t, d) => {
+      const a = side * (turn + t / mid);
+      return at((mid + side * d) * Math.cos(a), (mid + side * d) * Math.sin(a));
+    };
+    landings.push({ at: landing, width, length: mid * sweep });
   }
   const divider = round([[...at(outer + 0.17, -1.3), 1.28], [...at(outer + 0.17, 1.3), 1.28],
     [...at(end, 1.3), 1.24], [...at(end, -1.3), 1.24]]);
+  asphalt.shape([at(outer - 0.1, -3.3), at(end + 1, -3.3),
+    at(end + 1, 3.3), at(outer - 0.1, 3.3)], [divider]);
   grass.shape(divider);
   curb([...divider, divider[0]], kerbs, mass);
   const apron = arc(outer + 0.26, -0.18, 3.46, 40);
-  grass.shape([...arc(outer + 1.64, 2.72, 1.09, 20), [-66, -304], [-70, -284]]);
-  grass.shape([...arc(outer + 1.64, -1.08, 1.72, 24), [-26, -289], [-30, -304], [-41, -311]]);
+  // Carry the two side walks past the setbacks to the outer aisles.
+  // Join the curved apron at the ends of the glazed entrance.
+  for (const side of [-1, 1]) {
+    const west = side === -1;
+    const start = west ? at(-5.62, -32.44) : at(-5.42, 29.61);
+    // Cut the final course on the actual circle rather than ending
+    // square against the curved walk or overlaying its brick border.
+    const run = edgeFrame(start, at(-10.54, side * 11.26));
+    const width = 2.45, radius = outer + 2.88;
+    const [x, z] = start;
+    const [u, v] = run.point(1);
+    const proj = (cx - x) * (u - x) + (cz - z) * (v - z);
+    const line = (t, d) => {
+      const [a, b] = run.point(proj, d);
+      const chord = Math.sqrt(radius * radius - (a - cx) ** 2 - (b - cz) ** 2);
+      return run.point((proj - chord) * t / run.length, d);
+    };
+    landings.push({ at: line, width, length: run.length });
+    walks.ribbon([start, line(run.length, 0)], width, false);
+  }
+  grass.shape([...arc(outer + 1.64, 2.72, 1.09, 20), at(16.75, -11.9),
+    at(16.75, -18.5), at(14.26, -20.8), at(-4.32, -20.8)]);
+  grass.shape([...arc(outer + 1.64, -1.08, 1.72, 24), at(-4.32, 23.1),
+    at(7.8, 21.7), at(16.4, 16.14), at(16.4, 11.2)]);
   walks.shape([...apron, [-66, -276], [-51, -273], [-44.78, -273.26], [-40.09, -274.99], [-28, -283.64]]);
 }
 

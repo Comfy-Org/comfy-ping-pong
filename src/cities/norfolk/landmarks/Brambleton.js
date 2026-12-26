@@ -55,16 +55,16 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
   // on the core and the solid ends of the ballroom.
   const pale = new THREE.Color(FRONTAGE.exchangeStone).multiplyScalar(1.65);
   const darkBronze = new THREE.Color(bronze).multiplyScalar(0.52);
-  const lobby = 10.8, shoulder = 15.24, eaves = top - 7.36;
+  const lobby = 10.8, shoulder = 15.86, eaves = top - 8.14;
   // Keep the surveyed plinth at grade. The curtain wall curves back
   // between the two end pavilions, leaving a stone terrace at its foot.
-  const plinth = 3.14, crown = lobby + 1.62;
+  const plinth = 3.14, crown = lobby + 2.24;
   // Start the glazing behind the heads of the stairs. The two short
   // stone returns close the ends of the terrace at the original corners.
   const east = edgeFrame(ring[9], ring[10]), west = edgeFrame(ring[10], ring[11]);
   const right = east.point(0.85, -1.85), left = west.point(west.length - 0.85, -1.85);
-  const control = mix(ring[10], mix(right, left, 0.5), 0.36);
-  const lights = 16;
+  const control = mix(ring[10], mix(right, left, 0.5), 0.12);
+  const lights = 18;
   const bow = Array.from({ length: lights + 1 }, (_, i) => {
     const t = i / lights;
     return mix(mix(right, control, t), mix(control, left, t), t);
@@ -184,6 +184,19 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
     if (i === 0 || i === 1 || i === 14 || i === 6) {
       glass(f, 0.21, lobby, Math.round(w / 1.8));
       entry(f, w / 2, i < 2 ? 4.36 : 6.6);
+    } else if (i === 2 || i === 15) {
+      // Carry the two-storey glazing out to the canopy ends. Step
+      // the solid wings forward, framing the recessed arrival hall.
+      const east = i === 2;
+      const a = east ? 4.84 : 0, b = east ? w : w - 4.84;
+      glass(wall(mass, point(east ? 0 : b), point(east ? a : w)), 0.21, lobby, 3);
+      const wing = wall(mass, point(a, 0.48), point(b, 0.48));
+      band(a, b, 3.42, lobby, 0.47, cornice);
+      ribbon(wall(mass, point(a), point(b)), (b - a) / 2, 5.6);
+      brickFace(formwork, wing.point(0), wing.point(wing.w), lobby, pale, 3.58, { scale: 1.32 });
+      wing.band(0, wing.w, 5.53, 5.7, 0.1, lintel);
+      wing.band(0, wing.w, lobby, lobby + 0.19, 0.24, cornice, -0.52);
+      return;
     } else if (i === 8 || i === 11) {
       // The ballroom has two solid end pavilions. Wrap the pale
       // cladding up over the roof and return it beside the glass.
@@ -256,9 +269,9 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
     return [vee(inset - left, rear), vee(0, rear), vee(right - inset, rear),
       vee(right, front), vee(0, front), vee(-left, front)];
   };
-  const shaft = 9.35, rooms = 8;
-  const wings = plate(34.85, 36.15, 10.8, 34.6);
-  const skirt = plate(36.1, 37.45, 9.52, 35.78);
+  const shaft = 9.92, rooms = 8;
+  const wings = plate(33.86, 35.16, 11.64, 33.94);
+  const skirt = plate(36.42, 37.72, 9.34, 35.78);
   // Cut the two membrane decks on the valley. Each half has seams
   // parallel to its own eaves and a continuous folded coping.
   function wingRoof(loop, y, light) {
@@ -266,6 +279,13 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
       roofSheets(decks, half.map(i => loop[i]), y + 0.024, 2, light);
     }
   }
+
+  // On the Scope side the opaque aprons are nearly the same rose
+  // bronze as the lights. Keep the reflected sky in the upper lights
+  // and vary each room as a unit across its three panes.
+  const aprons = new THREE.Color(precast).lerp(new THREE.Color(hotelGlass[1]), 0.32);
+  const glow = new THREE.Color(lintel).lerp(new THREE.Color(precast), 0.38);
+  const glazing = hotelGlass.map(tone => new THREE.Color(tone).lerp(glow, 0.37));
 
   // Seven tripartite bays on either side of the central pier. Side
   // lights continue past the dark centre vent. The pale opaque panels
@@ -277,26 +297,28 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
     around(mass, loop, ({ w, point, panel, band }, i) => {
       const cut = shaft * scale;
       const l = i === 4 ? cut : 0, r = i === 3 ? w - cut : w;
+      const skirtLevel = floors === 1;
       const bays = i === 3 || i === 4 ? 7 : Math.round((r - l) / 3.95);
       const pitch = (r - l) / bays, pane = pitch / 3;
       for (let k = 0; k < floors; k++) {
-        const y = base + k * h, head = y + h - 0.08;
-        const sill = y + (floors === 1 ? 1.08 : 0.52);
-        panel(l, r, y, sill, FRONTAGE.masonry[4], 0.082, precast);
-        panel(l, r, y, y + 0.065, darkBronze, 0.1);
+        const y = base + k * h, head = y + h - 0.07;
+        const sill = y + (skirtLevel ? 0.93 : 0.71);
+        const vent = sill + (skirtLevel ? 0.66 : 0.52);
+        panel(l, r, y, sill, aprons, 0.082, precast);
+        panel(l, r, y, y + 0.072, darkBronze, 0.1);
+        panel(l, r, sill - 0.06, sill, darkBronze, 0.11);
         for (let j = 0; j < bays; j++) {
           const x = l + j * pitch;
+          const tint = (7 * j + 3 * k + i) % 11;
+          const hue = glazing[tint < 2 ? 3 : tint < 5 ? 1 : 2];
+          // The black opening sits at the foot of the middle pane.
+          // Leave the flanking lights full height down to the sill.
           for (let p = 0; p < 3; p++) {
-            const a = x + p * pane, b = a + pane;
-            const tint = (7 * j + 3 * k + i + p) % 11;
-            const hue = floors === 1 ? windows[2] : hotelGlass[tint < 2 ? 3 : tint < 5 ? 1 : 2];
-            const vent = p === 1 && floors > 1;
-            panes.panel(point(a), point(b), vent ? y + 1.08 : sill + 0.06, head, hue, 0.075, silver);
-            if (vent) {
-              panel(a, b, sill, y + 1.08, FRONTAGE.tires, 0.1, recess);
-              band(a, b, y + 0.96, y + 1.08, 0.23, darkBronze);
-            }
+            const a = x + p * pane;
+            panes.panel(point(a), point(a + pane), p === 1 ? vent : sill, head, hue, 0.075, glow);
           }
+          panel(x + pane, x + 2 * pane, sill, vent, FRONTAGE.tires, 0.1, darkBronze);
+          band(x + pane, x + 2 * pane, vent - 0.09, vent, 0.21, darkBronze);
         }
       }
       for (let j = 0; j < bays; j++) {
@@ -305,8 +327,16 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
         band(x - 0.09, x + 0.09, base, cap, 0.39, darkBronze);
       }
       band(r - 0.09, r + 0.09, base, cap, 0.39, darkBronze);
-      band(l - 0.1, r + 0.1, cap - 0.18, cap + 0.13, 0.44, darkBronze, -0.29);
-      band(l - 0.12, r + 0.12, cap + 0.13, cap + 0.22, 0.48, bronze, -0.32);
+      // The lower floor projects on all sides, leaving a pale
+      // terrace band and a recessed shadow line below the upper bank.
+      if (skirtLevel) {
+        band(l, r, cap - 0.58, cap - 0.13, 0.26, lintel, -0.17);
+        band(l, r, cap - 0.13, cap + 0.09, 0.32, bronze, -0.28);
+      } else {
+        band(l, r, base, base + 0.24, 0.23, darkBronze);
+        band(l, r, cap - 0.08, cap + 0.32, 0.23, darkBronze, -0.29);
+        band(l - 0.04, r + 0.04, cap + 0.32, cap + 0.4, 0.27, bronze, -0.33);
+      }
     });
   }
   curtain(skirt, lobby, shoulder, 1);
@@ -314,7 +344,7 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
 
   // Keep the point slightly proud of the lower curtain wall. The
   // broad side returns of the shaft disappear inside the two wings.
-  const core = [at(-shaft, 25), at(shaft, 25), vee(shaft, 8.65), vee(0, 8.65), vee(-shaft, 8.65)];
+  const core = [at(-shaft, 24.5), at(shaft, 24.5), vee(shaft, 8.96), vee(0, 8.96), vee(-shaft, 8.96)];
   mass.block(core, { base: lobby, top, tone: lintel, roof: roofs[0] });
   roofSheets(decks, core, top + 0.024, 0);
   around(mass, core, ({ w, band, panel, point }) => {
@@ -328,31 +358,31 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
     band(-0.07, w + 0.07, top - 0.21, top + 0.12, 0.24, lintel, -0.25);
   });
 
-  // Two set-back mechanical galleries flank the shaft. Their street
-  // faces stay pale and uninterrupted. Louvres face the arrival loop.
-  for (const side of [-1, 1]) {
-    const width = side < 0 ? 22.8 : 23.5;
-    const wing = plate(width, width, 14.3, 28.4);
-    const gallery = (side < 0 ? [0, 1, 4, 5] : [1, 2, 3, 4]).map(i => wing[i]);
-    const ridge = top - 3.92;
-    mass.block(gallery, { base: eaves, top: ridge, tone: lintel, roof: roofs[1] });
-    roofSheets(decks, gallery, ridge + 0.024, 2, 0.82);
-    around(mass, gallery, ({ w, point, band, panel }, i) => {
-      if (i === (side < 0 ? 1 : 3)) return;
-      brickFace(formwork, point(0), point(w), ridge, pale, eaves);
-      if (i !== 2) {
-        const vents = Math.floor(w / 3.3);
-        for (let j = 0; j < vents; j++) {
-          const x = (j + 0.5) * w / vents;
-          panel(x - 1.34, x + 1.34, eaves + 0.52, ridge - 0.46, slate, 0.05);
-          for (let y = eaves + 0.64; y < ridge - 0.62; y += 0.32) {
-            panel(x - 1.34, x + 1.34, y, y + 0.12, roofs[1], 0.078);
-          }
+  // Fold a single, lower mechanical gallery around the three rear
+  // faces of the shaft. The two shoulders seen from Scope stay solid,
+  // with the louvres turned towards the loop and the open roof wells.
+  const plant = plate(21.7, 22.6, 13.46, 26.35);
+  const hood = [...plant.slice(0, 4), vee(shaft, 13.46), core[1], core[0], vee(-shaft, 13.46), plant[5]];
+  const ridge = eaves + 2.44;
+  mass.block(hood, { base: eaves, top: ridge, tone: lintel, roof: roofs[1] });
+  roofSheets(decks, hood, ridge + 0.024, 3, 0.82);
+  around(mass, hood, ({ w, point, band, panel }, i) => {
+    if (i >= 4 && i <= 6) return;
+    brickFace(formwork, point(0), point(w), ridge, pale, eaves);
+    if (i !== 3 && i !== 7) {
+      const vents = Math.floor(w / 3.3);
+      for (let j = 0; j < vents; j++) {
+        const x = (j + 0.5) * w / vents;
+        panel(x - 1.34, x + 1.34, eaves + 0.38, ridge - 0.4, slate, 0.05);
+        for (let y = eaves + 0.51; y < ridge - 0.54; y += 0.32) {
+          panel(x - 1.34, x + 1.34, y, y + 0.12, roofs[1], 0.078);
         }
       }
-      band(-0.06, w + 0.06, ridge - 0.16, ridge + 0.08, 0.19, cornice, -0.24);
-    });
+    }
+    band(-0.06, w + 0.06, ridge - 0.16, ridge + 0.08, 0.19, cornice, -0.24);
+  });
 
+  for (const side of [-1, 1]) {
     // Leave an open service well between the rooftop plant and the
     // screen at each end. The wells step down towards the outer walls.
     const i = side < 0 ? 5 : 2;
