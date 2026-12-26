@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cycleStand, litterBasket, marginSites } from './BoulevardWalk.js';
+import { cycleStand, litterBasket, marginSites, sidewalkGrate } from './BoulevardWalk.js';
 import { treeGrate, planterBed, bollard } from './GranbyWalk.js';
 import { casting } from './Casting.js';
 import { Flat } from '../geometry.js';
@@ -72,7 +72,8 @@ export class AvenueSlabs extends Flat {
     const matches = ([x, z], [u, v]) => Math.hypot(u - x, v - z) < 0.001;
     for (const run of runs) {
       const { at, half, length, turn, endCut, kerbs, promenade } = run;
-      const keyed = kerbs || promenade || boulevard?.runs.includes(run);
+      const boulevardSide = boulevard?.runs.includes(run) && run.side;
+      const keyed = kerbs || promenade || boulevardSide;
       const first = at(0, 0), last = at(length, 0);
       const prev = runs.find(r => matches(first, r.at(r.length, 0)));
       const next = runs.find(r => matches(last, r.at(0, 0)));
@@ -114,14 +115,15 @@ export class AvenueSlabs extends Flat {
         point(b, -inner, 1, BORDER), point(a, -inner, 1, 0));
       const valves = kerbs && new Map();
       if (kerbs) valveSites(run, (t, d, i) => valves.set(i, [t, d]));
+      let stagger = 0;
       for (let i = 0; i < n; i++) {
         let start = i * step, end = (i + 1) * step;
         const joint = header(i, n);
         if (joint && keyed) {
           // Mark each fourth pour on the avenue with a pair of stone
           // keys. Leave the shorter ramp and corner panels uninterrupted.
-          this.keyedJoint(point, start, inner, !!kerbs);
-          if (kerbs && shadows) this.jointShade(shadows, at, start, inner, half);
+          this.keyedJoint(point, start, inner, !!kerbs, boulevardSide);
+          if ((kerbs || boulevardSide) && shadows) this.jointShade(shadows, at, start, inner, half);
           start += 0.36;
         } else if ((i === 0 && !prev) || joint) {
           band(start, start + 0.22);
@@ -137,6 +139,20 @@ export class AvenueSlabs extends Flat {
         }
         if (promenade) {
           this.promenadePanel(point, start, end, inner, i);
+          continue;
+        }
+        if (boulevardSide) {
+          // Keep the lids centred in full flags on the curb side. Stagger
+          // the other file by half a bay, closing it at each brick band.
+          if (!i || joint) stagger = start;
+          const mid = (start + end) / 2;
+          const light = (j, side) => 0.94 + 0.054 * Math.sin(2.1 * j + side);
+          this.flag(point, start, end, inner, boulevardSide, light(i, boulevardSide));
+          this.flag(point, stagger, mid, inner, -boulevardSide, light(i, -boulevardSide));
+          if (i === n - 1 || header(i + 1, n)) {
+            this.flag(point, mid, end, inner, -boulevardSide, light(i + 1, -boulevardSide));
+          }
+          stagger = mid;
           continue;
         }
         // The top stays at street level. A narrow bevel drops 6 mm to
@@ -172,17 +188,10 @@ export class AvenueSlabs extends Flat {
     for (const side of [-1, 1]) {
       const count = valve && valve[1] * side > 0 ? 1 : divisions;
       const pitch = (end - start) / count;
-      const left = side > 0 ? inner : 0, right = left - inner;
       for (let i = 0; i < count; i++) {
         const a = start + i * pitch, b = a + pitch;
         const light = 0.93 + 0.054 * Math.sin(3.7 * index + 1.9 * i + side);
-        // Keep the saw cut the same width on the longer flags.
-        const flag = (s, tone, y) => {
-          const u = s / pitch, v = BORDER + s / inner * (1 - 2 * BORDER);
-          return [point(a + s, left - s, u, v, tone, y), point(b - s, left - s, 1 - u, v, tone, y),
-            point(b - s, right + s, 1 - u, 1 - v, tone, y), point(a + s, right + s, u, 1 - v, tone, y)];
-        };
-        this.bevel(flag(0, 0.27, -0.005), flag(0.009, light, 0));
+        this.flag(point, a, b, inner, side, light);
       }
     }
     if (valve) this.socket(point, ...valve);
@@ -468,6 +477,17 @@ export class AvenueSlabs extends Flat {
     }
   }
 
+  // Keep the saw cut the same width on full and closing half flags.
+  flag(point, a, b, inner, side, light) {
+    const left = side > 0 ? inner : 0, right = left - inner;
+    const ring = (s, tone, y) => {
+      const u = s / (b - a), v = BORDER + s / inner * (1 - 2 * BORDER);
+      return [point(a + s, left - s, u, v, tone, y), point(b - s, left - s, 1 - u, v, tone, y),
+        point(b - s, right + s, 1 - u, 1 - v, tone, y), point(a + s, right + s, u, 1 - v, tone, y)];
+    };
+    this.bevel(ring(0, 0.27, -0.005), ring(0.009, light, 0));
+  }
+
   // Saint Pauls has a separate strip for the street fittings. Return
   // the curb-side granite into the brick keys every fourth stone and
   // at the ends of each group of stands. Leave their pads uncut.
@@ -578,7 +598,7 @@ export class AvenueSlabs extends Flat {
   // A brick header framed by two narrow granite fillets and a square
   // end stone at each border. Sample the plain centre of the existing
   // map for the granite. Both the bevels and the inlays finish flush.
-  keyedJoint(point, start, inner, weave = false) {
+  keyedJoint(point, start, inner, weave = false, grateSide) {
     const x = start + 0.18, span = inner - 0.36;
     const stone = (t, d, light, y = 0) => point(x + t, d, 0.5 + t * 0.8, 0.5 + d * 0.29, light, y);
     // Brambleton's basket weave turns each second pair a quarter
@@ -613,7 +633,9 @@ export class AvenueSlabs extends Flat {
         stone(r, centre, light, y), stone(0, centre - r, light, y)];
       // A pale cut edge slopes down to the dark joint. The slate
       // insert comes back up to grade, without a coplanar overlay.
-      const rings = weave
+      const rings = side === grateSide
+        ? [joint, rim, square(0.143, 0.89, 0), square(0.133, 0.16, -0.005)]
+        : weave
         ? [joint, rim, diamond(0.134, 0.93, 0), diamond(0.119, 0.13, -0.006), diamond(0.107, 0.24, 0)]
         : [joint, rim, diamond(0.113, 0.6, 0)];
       for (let i = 1; i < rings.length; i++) {
@@ -623,7 +645,8 @@ export class AvenueSlabs extends Flat {
           this.quad(a[j], a[k], b[k], b[j]);
         }
       }
-      this.quad(...diamond(weave ? 0.107 : 0.113, 0.21, 0));
+      if (side === grateSide) this.quad(...rings.at(-1));
+      else this.quad(...diamond(weave ? 0.107 : 0.113, 0.21, 0));
     }
   }
 
@@ -1036,6 +1059,18 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
   }
   lids(boulevard, true);
   lids(granby, false);
+  // One small drain in the curb-side stone of each Saint Pauls header.
+  const grates = [];
+  for (const { at, length, half, side, turn } of boulevard.runs) {
+    const n = bayCount(length), step = length / n;
+    for (let i = 1; i < n; i++) {
+      if (!header(i, n)) continue;
+      const [x, z] = at(i * step + 0.18, side * (half * (1 - 2 * BORDER) - 0.18));
+      grates.push([x, z, turn]);
+      const edge = r => sill(r, r, 0.012);
+      shadows.patch(x, STREET, z, turn, [[edge(0.129), 0.64], [edge(0.14), 0.27], [edge(0.163), 0]], 0.001);
+    }
+  }
   for (const run of runs) {
     const { at, side, half, turn, kerbs } = run;
     valveSites(run, (t, d) => {
@@ -1145,6 +1180,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
     [flush, guard(flushRadius, false), walkMetal(), 'Brambleton open tree grates'],
     [boulevard.racks, cycleStand(), walkMetal(), 'Saint Pauls bicycle stands'],
     [boulevard.baskets, litterBasket(), walkMetal(), 'Saint Pauls litter baskets'],
+    [grates, sidewalkGrate(), walkMetal(), 'Saint Pauls sidewalk drains'],
     [granby.wells, treeGrate(), walkMetal(), 'Granby tree grates'],
     [granby.beds, planterBed(), walkMetal(), 'Granby planter cutouts'],
     [granby.posts, bollard(), walkMetal(), 'Granby bollards'],

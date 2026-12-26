@@ -6,6 +6,28 @@ import { STREET } from '../landmarks/Podium.js';
 const turn = (profile, steps = 24) =>
   new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), steps);
 
+// A dark backing closes the slots over the recessed stone seat. The
+// locking screws sit in the centre web, below the rolled frame edge.
+export function sidewalkGrate() {
+  const { tires, windows, slate, silver } = FRONTAGE;
+  const parts = [];
+  const strip = (x, z, w, d, height, tint) => {
+    const h = height + 0.005;
+    parts.push([new THREE.BoxGeometry(w, h, d).translate(x, height - h / 2, z), tint]);
+  };
+  strip(0, 0, 0.266, 0.266, 0.001, tires);
+  for (const s of [-1, 1]) {
+    strip(0, s * 0.121, 0.258, 0.016, 0.006, windows[1]);
+    strip(s * 0.121, 0, 0.016, 0.226, 0.006, windows[1]);
+    strip(0, s * 0.115, 0.226, 0.004, 0.007, windows[2]);
+    for (let i = -4; i <= 4; i++) strip(i * 0.025, s * 0.062, 0.013, 0.102, 0.005, slate);
+    parts.push([new THREE.CylinderGeometry(0.007, 0.007, 0.002, 6)
+      .translate(s * 0.091, 0.005, 0), silver]);
+  }
+  strip(0, 0, 0.226, 0.022, 0.004, windows[0]);
+  return casting(parts);
+}
+
 // Open-sided rain hood. Recess the liner behind the vertical bars so
 // the slots and the throat stay dark even on the sunny side of the road.
 export function litterBasket() {
