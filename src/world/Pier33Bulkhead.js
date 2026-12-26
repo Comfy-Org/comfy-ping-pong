@@ -27,11 +27,76 @@ function sample(edge){
   return points;
 }
 
-function pavilion(batch,front,parent,m,solid){
+// The street elevation shows a broad continuous sill below the two
+// recessed lights. Follow the bow of the gate, including the short
+// returns around each projecting shoulder. Section depths are estimates.
+function landingPlinth(batch,w,m,side,radius,end){
+  const path=sample([[radius,0],[7.95,0]]);
+  const rim={point(u,y,d){
+    if(u<end)return w.point(side*u,y,d);
+    return w.point(side*(end-.37+d),y,u>end?-.40:d);
+  }};
+  corniceMoulding(batch,rim,[...path,[end,0],[end+1,0]],[
+    [.055,-.32],[.055,.31],[.22,.31],[.30,.265],[.91,.265],
+    [.99,.34],[1.08,.34],[1.14,.21],[1.58,.21],[1.67,.285],
+    [1.78,.37],[1.89,.37],[1.96,.30],[1.96,-.32]],
+    [m.joint,m.joint,m.stone,m.base,m.edge,m.stone,m.edge,m.stucco,
+      m.joint,m.edge,m.stone,m.stone,m.stone,m.stucco]);
+}
+
+// The curved entrance is outside the moving shadow camera. Project
+// the cornice and stone surround onto the plaster in elevation, using
+// the rake stations so the cast follows the steps in the silhouette.
+function entrancePlaster(w,source,rake){
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=768;
+  const ctx=canvas.getContext('2d');
+  const tile=source.map.image;
+  for(let i=0;i<2;i++)for(let j=0;j<3;j++)ctx.drawImage(tile,i*512,j*256,512,256);
+  ctx.setTransform(40,0,0,-40,512,768);
+  const cast=(line,dx,dy,alpha)=>{
+    ctx.beginPath();
+    for(const [u,y] of line)ctx.lineTo(u,y);
+    for(let i=line.length-1;i>=0;i--)ctx.lineTo(line[i][0]+dx,line[i][1]+dy);
+    ctx.fillStyle='rgba(39,47,67,'+alpha+')';
+    ctx.fill();
+  };
+  const ledge=[[-14,12.93],...rake,[14,12.93]];
+  cast(ledge,-.78,-1.53,.34);
+  cast(ledge,-.46,-1.01,.18);
+  for(const sign of [-1,1]){
+    cast([[sign*7.96,10.86],[sign*13,10.86]],-.25,-.32,.27);
+    cast([[sign*7.94,1.96],[sign*8.12,10.74]],-.24,-.34,.23);
+  }
+  const arch=[[7.40,1.96]];
+  for(let j=0;j<=48;j++){
+    const t=j*Math.PI/48;
+    arch.push([7.40*Math.cos(t),4.85+7.62*Math.sin(t)]);
+  }
+  arch.push([-7.40,1.96]);
+  cast(arch,-.23,-.32,.31);
+  const map=new CanvasTexture(canvas);
+  map.colorSpace=SRGBColorSpace;
+  map.anisotropy=4;
+  map.repeat.set(1/25.6,1/19.2);
+  map.offset.x=.5-(w.origin[0]*w.tx+w.origin[1]*w.tz)/25.6;
+  const plaster=source.clone();
+  plaster.map=plaster.emissiveMap=map;
+  plaster.color.set('#c9cbd1');
+  plaster.emissiveIntensity=.24;
+  return plaster;
+}
+
+function pavilion(batch,front,parent,finish,solid){
   // Carry the hollow curve through the plaster, arch ring and cornice.
   // The vault straightens out at the plane of the recessed steel gate.
   const w=Object.create(front);
   w.point=(x,y,d)=>front.point(x,y,d-recess(x)*Math.max(0,1+Math.min(0,d)/2.47));
+  const crest=sample([[-half,14.18],[-8,14.18],[-8,13.47],[-1.44,15.97],
+    [-1.44,16.64],[1.44,16.64],[1.44,15.97],[8,13.47],[8,14.18],[half,14.18]]);
+  const rake=[[-12.65,12.93],[-8.10,12.93],[-7.93,12.80],[0,15.78],
+    [7.93,12.80],[8.10,12.93],[12.65,12.93]];
+  const m={...finish,stucco:entrancePlaster(w,finish.stucco,rake),base:solid('#c3c3c5')};
   archedBay(batch,w,m,0,5.83,6.05,4.85,12.90,.14,0);
   // The street elevation shows two distinct shoulders inside the ring.
   // Carry both down the jambs, fading to the shadow of the raised shutter.
@@ -43,18 +108,25 @@ function pavilion(batch,front,parent,m,solid){
     liningStops:[[0,'#e1e0dc'],[.46,'#cac8c5'],[.65,'#aba8a6'],[.81,'#716e71'],[1,'#313135']]
   });
   for(const side of [-1,1]){
-    northPointEntrancePier(batch,w,m,side,(4.85-1.96)/4);
+    northPointEntrancePier(batch,w,m,side,(4.85-1.96)/4,landingPlinth);
     const span=(a,b)=>side<0?[-b,-a]:[a,b];
     w.box(m.stucco,...span(5.83,8.2),1.96,12.89,-.32,0);
-    w.panel(m.glass,...span(9.98,10.58),2.17,4.07,-.174);
+    w.panel(m.entryShade,...span(9.98,10.58),2.17,4.07,-.174);
+    for(let i=1;i<6;i++){
+      const y=2.14+i*.32;
+      w.box(m.iron,...span(9.94,10.62),y,y+.043,-.17,-.083);
+    }
     w.box(m.edge,...span(9.86,10.70),2.08,2.14,-.20,.33);
   }
 
-  const crest=sample([[-half,13.94],[-8,13.94],[-8,13.47],[-1.44,15.97],
-    [-1.44,16.48],[1.44,16.48],[1.44,15.97],[8,13.47],[8,13.94],[half,13.94]]);
-  const rake=[[-12.65,12.93],[-8.10,12.93],[-7.93,12.80],[0,15.78],
-    [7.93,12.80],[8.10,12.93],[12.65,12.93]];
-  dentilledPediment(batch,w,m,crest,rake,sample(rake));
+  // Fold the complete raking profile around the outer corners. At
+  // each mitre the projection along the face equals the overhang.
+  const rim={point(x,y,d){
+    if(Math.abs(x)<rake.at(-1)[0])return w.point(x,y,d);
+    return front.point(Math.sign(x)*(half+d),y,Math.abs(x)>rake.at(-1)[0]?-2.48:d);
+  }};
+  const profile=[[-half-2.48,12.93],...sample(rake),[half+2.48,12.93]];
+  dentilledPediment(batch,rim,m,crest,rake,profile);
   const [x,,z]=front.point(0,0,-1.44);
   turned(batch,m.lip,x,z,[[15.9,.068],[23.55,.035],[23.61,.07],[23.72,.018]],10);
 
@@ -127,6 +199,9 @@ function loadingPortal(batch,front,m,solid){
   // Set the screen behind the paired steel stanchions. The yellow
   // wheel guards in the frontal photo stop inside the existing portal.
   const guard=solid('#ae803a');
+  // The frontal view shows a continuous yellow kick plate between
+  // the uprights, interrupted at the end posts.
+  front.box(guard,-2.88,2.88,.06,.58,-2.84,-2.73);
   for(const side of [-1,1]){
     const u=side*5.24,post=side*3.18;
     front.box(m.entryShade,u-.08,u+.08,.05,6.1,-9.64,-2.46);
@@ -443,10 +518,8 @@ function landingRoof(batch,front,m,outline){
   for(const side of [-1,1]){
     const span=(l,r)=>side<0?[axis-r,axis-l]:[axis+l,axis+r];
     const limits=span(8.04,half);
-    front.box(m.stucco,...limits,10.7,13.85,-2.48,-.57);
-    front.box(m.stone,...span(8.04,half+.075),13.84,13.955,-2.55,-.58);
-    front.box(m.edge,...span(half-.18,half+.29),12.54,12.80,-2.53,-.10);
-    front.box(m.stone,...span(half-.18,half+.42),12.80,12.97,-2.61,-.10);
+    front.box(m.stucco,...limits,10.7,14.08,-2.48,-.57);
+    front.box(m.stone,...span(8.04,half+.075),14.08,14.20,-2.55,-.58);
   }
   const start=axis+half;
   front.box(m.edge,start,front.length-.55,10.70,11.14,-.56,-.44);

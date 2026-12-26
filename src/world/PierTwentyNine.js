@@ -753,7 +753,7 @@ function chestnutWest(batch,ground,concrete,ramp,white){
 
 // Chestnut crossing at the bend in the surveyed curb. The 3.1 m mouth
 // follows the stripes. The 1.85 m run and flared returns are estimates.
-function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb, paving) {
+function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb, paving, landingWalk) {
   const index=curb.findIndex(([u])=>u===-1158.98);
   const [u0,v0]=curb[index];
   const half=1.55, flare=1.12, run=1.85, low=-.063, high=.055;
@@ -785,7 +785,15 @@ function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb
   const southWall=walk.findLastIndex(([u])=>u===southEnd[0]);
   ground.floor(concrete,[...walk.slice(0,southLip+1),...walk.slice(southWall)].map(xy),high);
   ground.floor(paving.walk,[...walk.slice(southLip,northLip+1),...walk.slice(northWall,southWall+1)].map(xy),high);
-  ground.floor(concrete,walk.slice(northLip,northWall+1).map(xy),high);
+  // Split on the two surveyed ends of the Pier 33 block. Turn the slab
+  // grid with the long street wall, including the recess at the gate.
+  const landingStart=walk.findIndex(([u])=>u===-1357.32);
+  const landingEnd=landingStart+1;
+  const corner=walk.findLastIndex(([u])=>u===south35[0]);
+  const entry=walk.findLastIndex(([u])=>u===walk[landingStart][0]);
+  ground.floor(concrete,[...walk.slice(northLip,landingStart+1),...walk.slice(entry,northWall+1)].map(xy),high);
+  ground.floor(landingWalk,[walk[landingStart],walk[landingEnd],walk[corner],walk[entry]].map(xy),high);
+  ground.floor(concrete,walk.slice(landingEnd,corner+1).map(xy),high);
   const throat=-.041;
   const driveway=(x,z)=>{
     const [u,v]=pierCoordinates(x,z);
@@ -972,7 +980,9 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   landingLane.color.set('#94cba7');
   const ramp=landingLane.clone();
   ramp.color.set('#dbd6cc');
-  const frontageWalk=concrete.clone();
+  const landingAxis=wall(xy(landing.building.at(-1)),xy(landing.building[0]));
+  const frontageWalk=promenadePaving(concrete,landingAxis).walk;
+  frontageWalk.color.set('#d7cdc0');
   const redCurb=solid('#ad4b40');
   // Use the stop's exposed concrete along the unpainted run to Bay.
   // Lay the joints along the street instead of the world axes.
@@ -992,7 +1002,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   chestnutStone.userData.wallBasis=[basis.tx,basis.tz];
   const chestnutPaving=promenadePaving(concrete,basis);
   chestnutPaving.walk.color.set('#d4c7bb');
-  const curbLip=chestnutRamp(ground,batch,frontageWalk,chestnutStone,m.reveal,ramp,redCurb,chestnutPaving);
+  const curbLip=chestnutRamp(ground,batch,concrete,chestnutStone,m.reveal,ramp,redCurb,chestnutPaving,frontageWalk);
   const channel=ramp.clone();
   channel.color.set('#9e9992');
   const landingRoad=roads.clone();

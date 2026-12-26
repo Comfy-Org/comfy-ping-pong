@@ -60,13 +60,14 @@ export function northPointArchStones(batch,w,m,{count=31,keyWidth=1,keyHeight=1.
   }
 }
 
-export function northPointEntrancePier(batch,w,m,side,course=.69) {
+export function northPointEntrancePier(batch,w,m,side,course=.69,plinth=null) {
   const span=(a,b)=>side<0?[-b,-a]:[a,b];
   const box=(mat,a,b,lo,hi,back,face)=>w.box(mat,...span(a,b),lo,hi,back,face);
   const footing=1.96;
   // A continuous plinth reaches the arch jamb. Above it the pier tapers
   // independently of the ring and its narrow light is set back in the plaster.
-  for(const [lo,hi,d] of [[.055,.22,.31],[.22,.96,.255],[.96,1.08,.32],[1.08,1.64,.19],[1.64,1.78,.32],[1.78,footing,.37]])
+  if(plinth)plinth(batch,w,m,side,radius,half);
+  else for(const [lo,hi,d] of [[.055,.22,.31],[.22,.96,.255],[.96,1.08,.32],[1.08,1.64,.19],[1.64,1.78,.32],[1.78,footing,.37]])
     box(m.stucco,radius,half,lo,hi,-.32,d);
   for(let y=footing;y<spring-.01;y+=course)
     box(m.stone,radius+.06,radius+1.56,y,Math.min(y+course-.035,spring),-.02,.17);
