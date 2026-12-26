@@ -3,7 +3,7 @@ import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { websterReturn } from './MonticelloMedian.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
-import { panels } from './props/WalkRuns.js';
+import { banks, panels } from './props/WalkRuns.js';
 import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 
@@ -1290,6 +1290,43 @@ function metroCorner({ borders, promenade, downtown }, kerbs, asphalt, mass, pat
   panels(downtown, [[gx, gz], ...freemason], 2.4);
 }
 
+// Plume to Main. The western walk pinches between the garage and
+// the gutter. Follow that wall, then fan back out to the bank steps.
+// Stop both raised banks before the mapped crossing on each end.
+function mainWalk(roads, { promenade, walks, downtown, borders }, kerbs, asphalt, mass) {
+  const granby = roads.find(r => r.id === 20608169);
+  const [south, north] = granby.pts.slice(1, 3);
+  const at = z => [north[0] + (south[0] - north[0]) * (z - north[1]) / (south[1] - north[1]), z];
+  const line = [at(752.6), at(849.7)];
+  banks(mass, borders, line, granby.width);
+  promenade.ribbon([at(749), at(855)], 19, false);
+  promenade.shape([[-246, 849], [-208, 846], [-97, 839], [-97, 858], [-246, 855]]);
+  const pave = (pts, width) => {
+    walks.ribbon(pts, width, false);
+    panels(downtown, pts, width);
+  };
+  pave([[-175, 751], [-175, 768], [-173.88, 777], [-174.36, 829], [-175.45, 837], [-175.52, 852]], 1.55);
+  pave([[-163.12, 749], [-163.48, 808], [-164.96, 829], [-165.26, 851.6]], 1.84);
+  pave([[-160, 853.9], [-139, 854.2], [-97, 854.6]], 2.8);
+  banks(mass, borders, [[-244, 858.06], [-218.7, 857.9], [-177.5, 859.24]], 8.5, [1]);
+  banks(mass, borders, [[-156.4, 860.32], [-138, 861.1], [-97, 862.2]], 8.5, [1]);
+
+  // Ease the square asphalt junction around the two corners. The
+  // bank return is shallower to allow for the crossing across Main.
+  for (const side of [-1, 1]) {
+    const radius = side < 0 ? 1.55 : 3.9;
+    const x = south[0] + side * (granby.width / 2 + radius);
+    const z = 855.24 + side * 0.28 - radius;
+    const arc = Array.from({ length: 7 }, (_, i) => {
+      const a = i * Math.PI / 12;
+      return d => [x - side * (radius - d) * Math.cos(a), z + (radius - d) * Math.sin(a)];
+    });
+    const corner = d => [[south[0], z], ...arc.map(p => p(d)), [x, 858], [south[0], 858]];
+    kerbs.shape(corner(0.32));
+    asphalt.shape(corner(0));
+  }
+}
+
 export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphalt, mass, garden) {
   // The Waterside lamp rows flank the walks from Freemason to College.
   // Run the bond under the scored flags and stop at the entrance courts.
@@ -1300,6 +1337,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   promenade.shape([[-165, 281], [-157, 281], [-157, 397.4], [-125.7, 397.56],
     [-125.7, 405.23], [-157, 405.3], [-157, 429.87], [-164.4, 429.87]]);
   avenues.promenade = promenade;
+  mainWalk(roads, avenues, kerbs, asphalt, mass);
   eastCourts({ buildings, roads }, avenues, kerbs, asphalt, mass);
   olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);
   campusWalk(avenues, kerbs, asphalt, mass, paths, garden);

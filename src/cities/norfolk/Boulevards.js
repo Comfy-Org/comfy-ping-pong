@@ -616,6 +616,7 @@ export function boulevards(plan, plaza) {
   // Retained crossings beyond the walk square still need their paint
   // cut at each carriageway, including both sides of City Hall Avenue.
   const outerCrossings = new Set([...westCrossings, ...eastCrossings, ...northCrossings, ...southCrossings,
+    611709187, 392769202, // Granby at Main and Plume
     611704396, 1493526846, 1493526847, 1493526848]);
   const downtownCrossings = new Set([
     1304456984, 1304456986, 1304456988, 1304456989, 1304456990, // Olney and Whitaker
