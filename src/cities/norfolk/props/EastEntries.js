@@ -51,3 +51,20 @@ export function apartmentWalk(mass, { brick, grass, borders }, ring, pave) {
     banks(mass, borders, [joint, ...bed, joint], 0, [s]);
   }
 }
+
+// A single walk turns the two public faces of the corner building.
+// Both door branches end at the centre of the glazed pair. The longer
+// leg ties into the service court behind the shops, clear of the drive.
+export function marinerWalk(mass, { borders }, ring, pave) {
+  const front = edgeFrame(ring[0], ring[1]), side = edgeFrame(ring[1], ring[2]);
+  const bend = [front.point(front.length, 2.28), side.point(0, 2.28)];
+  pave([[432.22, 320.72], [431.26, 330.58], [429.28, 332.42], bend[0],
+    [411.74, 329.87], bend[1], [413.66, 310.79], [415.71, 307.34], [425.82, 308.52]], 2.04);
+  for (const [wall, x] of [[front, front.length - 3.13], [side, 3.13]]) {
+    pave([wall.point(x, 0.1), wall.point(x, 1.47)], 2.65);
+  }
+  // Return the curb towards the service lane. Stop before the flush
+  // apron on Mariner and leave the southern tip of the loop open.
+  banks(mass, borders, [[409.27, 308.14], [409.05, 315.89],
+    [409.99, 328.61], [411.82, 336.49]], 0, [1]);
+}

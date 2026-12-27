@@ -1,7 +1,8 @@
 import { FRONTAGE } from '../materials.js';
 import { attic, rainPipe, rowEntry } from './SouthRows.js';
+import { marinerCorner, marinerFront } from './MarinerCorner.js';
 import { edgeFrame } from './Frontage.js';
-import { around, brickBlock, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
+import { around, brickBlock, brickFace, face, windowBay } from './StreetFront.js';
 
 const { masonry, lintel, cornice, slate, recess, bronze, roofs, sky, patina } = FRONTAGE;
 
@@ -135,22 +136,17 @@ export function terraceLawns(buildings, { grass, walks }) {
   }
 }
 
-// The restaurant at the south bend crosses the eastern map limit.
-// Build only the two complete elevations that face the public walk.
+// Public faces of the Mariner bend. EastEdge finishes the two returns.
 export function bendFront(mass, bricks, { ring, top }) {
+  marinerCorner(mass, ring, top);
   for (const i of [0, 1]) {
     const f = face(mass, ring[i], ring[i + 1]), { length: w, band } = f;
     brickFace(bricks, ring[i], ring[i + 1], top, masonry[0]);
-    const x = i === 0 ? w - 3.13 : 3.13;
     const l = i === 0 ? 0 : 6.26, r = i === 0 ? w - 6.26 : w;
-    shopWindows(f, x, 5.36, true);
-    band(x - 3.13, x + 3.13, 3.23, 3.64, 1.62, bronze);
-    band(x - 3.13, x + 3.13, 3.64, top + 1.46, 0.33, cornice, -6.26);
-    band(x - 3.13, x + 3.13, top + 1.46, top + 1.88, 0.52, lintel, -6.27);
-    windowBay(f, x, 4.78, 4.39, 5.25, i, 0.34, 4);
     const n = Math.round((r - l) / 3.15), dx = (r - l) / n;
     for (let j = 0; j < n; j++) {
       const t = l + dx * (j + 0.5);
+      marinerFront(f, t, dx, top);
       windowBay(f, t, dx - 0.37, 0.69, 2.73, j, 0, 2);
       windowBay(f, t, dx - 0.37, 5.12, 2.06, j, 0, 2);
     }

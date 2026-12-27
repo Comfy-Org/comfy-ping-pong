@@ -1,6 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { building } from '../plan.js';
-import { apartmentBay, chapelFront, woodBay } from './ChurchStreet.js';
+import { apartmentBay, chapelFront, towerPorch, woodBay } from './ChurchStreet.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
@@ -9,7 +9,7 @@ import { displayBay, marinerBays, pairedSills } from './MarinerShops.js';
 import { clerestory, postalFront, postalReturn, shutter } from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, face, lights, sash, storefront, windowBay } from './StreetFront.js';
-import { eastRow, youngTerrace } from './YoungTerrace.js';
+import { eastRow, rowLayout, youngTerrace } from './YoungTerrace.js';
 
 const { masonry, cornice, lintel, roofs, slate, silver, precast, patina, recess, bronze, windows } = FRONTAGE;
 
@@ -104,23 +104,31 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
     for (let j = 0; j < n; j++) {
       const a = j * pitch, b = a + pitch, x = (a + b) / 2;
       const corner = (i === 10 && j < 2) || i === 9;
-      const porch = !corner && (i === 10 || i === 4 || i === 0) && j % 5 === 2;
+      const inset = i === 10 && j === 1;
+      const porch = j % 5 === 2 && ((i === 10 && j > 2) || i === 4 || i === 0);
       const clay = corner || (!porch && j % 10 >= 8);
       const top = corner ? 15.53 : porch ? 13.95 : clay ? 14.69 : 14.22;
       const depth = corner ? 0.89 : porch ? 0 : clay ? 0.62 : 0.39;
       const tone = clay ? masonry[0] : porch ? slate : lintel;
       const wall = face(mass, point(a, depth), point(b, depth));
-      if (depth) band(a, b, 3.59, top, depth, tone, -0.12);
+      if (depth && !inset) band(a, b, 3.59, top, depth, tone, -0.12);
       band(a, b, 13.82, top, 0, tone, -1.19);
       brickFace(brick, point(a), point(b), 3.59, masonry[4]);
-      if (corner) brickFace(brick, point(a, depth), point(b, depth), 7.02, masonry[4], 3.59);
-      brickFace(clay ? brick : formwork, point(a, depth), point(b, depth), top, tone, corner ? 7.02 : 3.59);
+      if (!inset) {
+        if (corner) brickFace(brick, point(a, depth), point(b, depth), 7.02, masonry[4], 3.59);
+        brickFace(clay ? brick : formwork, point(a, depth), point(b, depth), top, tone, corner ? 7.02 : 3.59);
+      }
       band(a, b, top, top + 0.26, depth + (corner ? 0.64 : 0.22), slate, -1.21);
       band(a, b, 3.44, 3.66, corner ? 2.32 : depth + 0.27, lintel);
       const entrance = i === 9 && j === 1;
-      apartmentBay(face(mass, point(a), point(b)), wall, corner, porch, clay, top, entrance);
+      const grade = face(mass, point(a), point(b));
+      apartmentBay(grade, wall, corner, porch, clay, top, entrance, inset);
       if (corner) lights(glass, f, a + 0.24, b - 0.24, 0.09, 3.38, entrance ? 4 : 3, bronze, j);
       else sash(glass, f, x, 1.83, 0.88, 2.95, j);
+      if (inset) {
+        towerPorch(brick, glass, grade, depth, top);
+        continue;
+      }
       for (const y of [3.64, 7.02, 10.4]) {
         lights(glass, wall, pitch * 0.26, pitch * 0.74, y + (porch ? 0.09 : 0.65), y + 2.68, 2, slate, i + j);
         if (porch) balcony(wall, pitch * 0.5, pitch - 0.28, y, 1.07);
@@ -271,9 +279,9 @@ export function eastEdge(shops, surfaces, b) {
     case 407246897: works(shops, surfaces.decks, ring); break;
     case 407247097:
     case 407247163: {
-      const row = eastRow(b);
-      youngTerrace(shops.mass, shops.brick, surfaces.shingles, { id, ring: row });
-      lincolnRows(shops.mass, row);
+      const row = { id, ring: eastRow(b) }, layout = rowLayout(row);
+      youngTerrace(shops.mass, shops.brick, surfaces.shingles, row, layout);
+      lincolnRows(shops.mass, layout);
       break;
     }
     default: return false;

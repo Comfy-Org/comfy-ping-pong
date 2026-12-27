@@ -1,10 +1,11 @@
 import { FRONTAGE as t } from '../materials.js';
+import { balcony, brickFace, lights } from './StreetFront.js';
 import { bar, doors, roundel } from './NorthTrim.js';
 
 // The corner rendering in the Aspire study (p. 17) has a pale first
 // residential storey under the red brick tower. The canopy turns with
 // the street. Keep its piers on the wall behind the sidewalk.
-export function apartmentBay(f, high, corner, porch, clay, top, entrance) {
+export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset) {
   const { length: w, band, panel } = high;
   const x = w / 2, a = w * 0.26, b = w - a;
   if (corner) {
@@ -18,8 +19,18 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance) {
     f.band(0.11, 0.28, 0, 3.42, 0.21, t.precast);
     f.band(w - 0.28, w - 0.11, 0, 3.42, 0.21, t.precast);
     f.band(0.24, w - 0.24, 2.61, 2.74, 0.17, t.bronze);
-    if (entrance) doors(f, x, (w - 0.48) / 4, t.silver, 2.56);
-    else f.band(0.24, w - 0.24, 0.03, 0.4, 0.145, t.cornice);
+    if (entrance) {
+      doors(f, x, (w - 0.48) / 4, t.silver, 2.56);
+      for (const u of [0.19, w - 0.19]) {
+        f.band(u - 0.087, u + 0.087, 1.37, 2.29, 0.272, t.slate);
+        f.panel(u - 0.051, u + 0.051, 1.48, 2.2, t.lintel, 0.281, t.shop);
+      }
+      f.band(0.24, w - 0.24, 2.75, 2.88, 0.205, t.slate);
+    } else f.band(0.24, w - 0.24, 0.03, 0.4, 0.145, t.cornice);
+    for (const u of [0.08, w - 0.08]) {
+      f.band(u - 0.039, u + 0.039, 3.3, 3.39, 2.29, t.slate);
+    }
+    if (inset) return;
     for (const y of [6.89, 13.55]) band(0, w, y, y + 0.18, 0.16, t.lintel);
     band(0, w, top - 0.19, top, 0.41, t.tires);
   } else {
@@ -58,6 +69,33 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance) {
   }
 }
 
+// The Church elevation of the tower has a dark balcony opening
+// behind its brick jambs. The outer face stays even with the corner
+// windows, with the balcony doors set back on the footprint.
+export function towerPorch(brick, glass, f, depth, top) {
+  const { band, panel, length: w, point } = f;
+  const pier = 0.39;
+  panel(0, w, 3.68, 13.72, t.tires, 0.032);
+  const brickwork = (l, r, bottom, high, tone) => {
+    band(l, r, bottom, high, depth, tone);
+    brickFace(brick, point(l, depth), point(r, depth), high, tone, bottom, { offset: l, rise: bottom });
+  };
+  for (const a of [0, w - pier]) {
+    brickwork(a, a + pier, 3.66, 7.02, t.masonry[4]);
+    brickwork(a, a + pier, 7.02, 13.55, t.masonry[0]);
+    band(a, a + pier, 6.89, 7.07, depth + 0.16, t.lintel);
+  }
+  for (const y of [3.64, 7.02, 10.4]) {
+    lights(glass, f, 0.73, w - 0.73, y + 0.11, y + 2.72, 3, t.slate);
+    panel(0.73, w - 0.73, y + 2.17, y + 2.25, t.tires, 0.099);
+    balcony(f, w / 2, w - 2 * pier - 0.13, y + 0.14, depth - 0.17);
+    band(pier, w - pier, y - 0.055, y + 0.12, depth - 0.024, t.slate, depth - 0.11);
+  }
+  brickwork(0, w, 13.55, top, t.masonry[0]);
+  band(0, w, 13.52, 13.73, depth + 0.16, t.lintel);
+  band(0, w, top - 0.19, top, depth + 0.41, t.tires);
+}
+
 // Applied only to the east wing along Wood and Church. Use the actual
 // bay divisions from Kindred, including the angled glazed corner.
 export function woodBay(grade, high, x, pitch, width, entry, corner) {
@@ -65,6 +103,12 @@ export function woodBay(grade, high, x, pitch, width, entry, corner) {
     grade.band(x - pitch / 2, x + pitch / 2, 3.51, 3.61, entry ? 2.18 : 1.14, t.silver);
     grade.panel(x - pitch / 2 + 0.21, x + pitch / 2 - 0.21, 2.54, 2.64, t.tires, 0.13);
     if (entry) {
+      const span = pitch / 2;
+      grade.band(x - span, x + span, 3.17, 3.28, 2.09, t.bronze);
+      for (let i = -2; i <= 2; i++) {
+        const u = x + i * pitch / 6;
+        grade.band(u - 0.05, u + 0.05, 3.12, 3.17, 2, t.stone, 0.27);
+      }
       doors(grade, x, (pitch - 0.46) / 4, t.silver, 2.54);
       for (const s of [-1, 1]) {
         const u = x + s * (pitch / 2 - 0.18);
@@ -81,6 +125,13 @@ export function woodBay(grade, high, x, pitch, width, entry, corner) {
     high.band(x - w - 0.12, x + w + 0.12, sill - 0.106, sill, 0.176, t.silver);
     high.band(x - w - 0.08, x + w + 0.08, y + 2.68, y + 2.83, 0.122, t.tires);
     if (corner || entry) {
+      // Recessed charcoal spandrels and a projecting silver fin at
+      // each jamb tie the three levels of glass together.
+      high.panel(x - w, x + w, y + 2.84, y + 3.18, t.tires, 0.064);
+      for (const side of [-1, 1]) {
+        const u = x + side * (w + 0.14);
+        high.band(u - 0.054, u + 0.054, y, y + 3.33, 0.255, t.silver);
+      }
       high.band(x - pitch / 2, x + pitch / 2, y - 0.13, y + 0.02, 0.21, t.slate);
       for (const u of [x - w, x + w]) high.band(u - 0.044, u + 0.044, sill, y + 2.68, 0.18, t.silver);
     }
