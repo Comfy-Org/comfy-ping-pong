@@ -1781,6 +1781,52 @@ test('sun draws trim the compacted instance tail without a second upload or losi
   stop();
 });
 
+test('long instance shadow trims reuse the count until the light moves or the batch repacks', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 17);
+  row.castShadow = light.castShadow = true;
+  for (let i = 0; i < row.count; i++) row.setMatrixAt(i, new Matrix4().makeTranslation(i, 0, 0));
+  chunks.addStatic('row', row, { cullInstances: 'perPass' });
+  const stop = chunks.watch(scene, camera, light);
+  camera.position.z = 40;
+  camera.updateMatrixWorld();
+  aimSun(light, 0);
+  let checks = 0;
+  for (const plane of light.shadow.getFrustum().planes) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  const draw = expected => {
+    const total = row.count, version = row.instanceMatrix.version;
+    checks = 0;
+    row.onBeforeShadow(null, row, camera, light.shadow.camera);
+    assert.equal(row.count, expected);
+    row.onAfterShadow(null, row, camera, light.shadow.camera);
+    assert.equal(row.count, total);
+    assert.equal(row.instanceMatrix.version, version);
+    return checks;
+  };
+  scene.onBeforeRender(null, scene, camera);
+  assert.ok(draw(6) > 0);
+  scene.onBeforeRender(null, scene, camera);
+  assert.equal(draw(6), 0);
+  aimSun(light, 14); // Move between scene preparation and the shadow draw.
+  assert.ok(draw(17) > 0);
+  aimSun(light, 0);
+  assert.equal(draw(6), 0);
+  aimSun(light, -10);
+  scene.onBeforeRender(null, scene, camera);
+  assert.ok(draw(0) > 0);
+  assert.equal(draw(0), 0);
+  camera.position.z = 10;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender(null, scene, camera);
+  assert.ok(row.count < 17);
+  assert.ok(draw(0) > 0);
+  stop();
+});
+
 test('distant instances reuse non-adjacent corners without crossing seams or changing other batches', () => {
   const source = new BufferGeometry();
   source.setAttribute('position', new Float32BufferAttribute([

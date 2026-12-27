@@ -32,6 +32,7 @@ export function staticInstances(root, lod, perPass) {
   root.updateWorldMatrix(true, true);
   const batches = [];
   const transform = new Matrix4();
+  let preparedView, preparedRevision;
   root.traverse(mesh => {
     if (!mesh.isInstancedMesh || !mesh.count || mesh.morphTexture) return;
     if (mesh.material.transparent || Array.isArray(mesh.material)) return;
@@ -78,7 +79,20 @@ export function staticInstances(root, lod, perPass) {
           const pass = batch.pass;
           if (!pass?.isSunDraw(camera, lightCamera) || batch.totalCount !== batch.cameraCount) return;
           const shadow = pass.sun.getFrustum();
+          const prepared = preparedView && pass.visibilityRevision === preparedRevision &&
+            mesh.count === batch.totalCount;
+          // The light can move after the scene update. Verify its live planes
+          // before using a count saved for this exact packed batch.
+          if (prepared && batch.shadowCount !== undefined && pass.matchesSun(shadow)) {
+            mesh.count = batch.shadowCount;
+            return;
+          }
           while (mesh.count && !shadow.intersectsBox(boxes[slots[mesh.count - 1]])) mesh.count--;
+          // For short tails, scanning again can cost less than comparing six planes.
+          if (prepared && batch.shadowCount === undefined &&
+              batch.totalCount - mesh.count >= RUN && pass.matchesSun?.(shadow)) {
+            batch.shadowCount = mesh.count;
+          }
         };
         mesh.onAfterShadow = (renderer, object, camera, lightCamera) => {
           if (batch.pass?.isSunDraw(camera, lightCamera)) mesh.count = batch.totalCount;
@@ -88,7 +102,6 @@ export function staticInstances(root, lod, perPass) {
     batches.push(batch);
   });
 
-  let preparedView, preparedRevision;
   return (view, shadow, position, pass) => {
     // Only a watched render tracks all inputs. Manual updates invalidate
     // the packed camera prefix and shadow tail, even for the same camera.
@@ -101,6 +114,7 @@ export function staticInstances(root, lod, perPass) {
       // Custom hooks and parent meshes keep their normal update path.
       if (reuse && batch.plainLeaf && mesh.count === batch.totalCount && (mesh.count || !mesh.visible)) continue;
       batch.pass = shadowOnly && shadow ? pass : null;
+      batch.shadowCount = undefined;
       batch.end = 0;
       // Start at the coarsest tier and narrow the search as nearer instances qualify.
       let level = levels && position ? levels.length - 1 : 0;
