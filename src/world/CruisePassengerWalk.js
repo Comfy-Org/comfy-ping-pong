@@ -792,7 +792,10 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const driveEdgeX=d=>-15.45+1.65*(d-152)/7.6;
   serviceDivider(frame,solid,deck,yard,joint,driveEdgeX);
   const drive=[[-15.45,39],[-14.6,39],[curb,bendEnd],turn[0],[driveEdgeX(156),156],[-15.45,152]];
-  floor(asphalt,drive,deck+.004);
+  // Cut the loading gutter out of the asphalt so its low point
+  // remains visible. Retain the original stations for the turn.
+  floor(asphalt,[...drive.slice(0,3),[curb,120],[curb-.55,120],
+    [curb-.55,156],...drive.slice(3)],deck+.004);
   const grade=d=>THREE.MathUtils.lerp(loadingGrade,.054,THREE.MathUtils.clamp((d-156)/11,0,1));
   const atGrade=([x,d],h=0)=>frame.point(x,grade(d)+h,-d);
   const driveEdge=[[-17.3,168.1],[-17.3,167],[-17.3,162.4],[-13.8,159.6],drive[4],drive[5]];
@@ -840,14 +843,27 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
       last=row;
     }
   }
-  // Tie the loading doors to scored concrete, flush with the end of the
-  // canopy walk. The apron beyond the last post remains outside navigation.
-  for(const [a,b,lo,hi] of [[end,120,base,loadingGrade],[120,156,loadingGrade,loadingGrade]]){
-    frame.batch.quad(yard,apronPoint(curb,a,lo),apronPoint(serviceFace,a,lo),
-      apronPoint(serviceFace,b,hi),apronPoint(curb,b,hi));
+  // The concrete truck apron in the aerial opens onto the drive.
+  // Grade the outer row down into a shallow concrete valley. Hold
+  // the inner slab level at the doors and tie back into the turn.
+  // All of this is beyond the last station of the passenger walk.
+  const breakX=1.66;
+  const drop=d=>.054*THREE.MathUtils.clamp(Math.min(d-120,156-d)/4,0,1);
+  const pad=(x,d,h=0)=>{
+    const lip=THREE.MathUtils.lerp(base,loadingGrade,Math.min(1,(d-end)/(120-end)));
+    const slope=Math.max(0,(breakX-x)/(breakX-curb));
+    return apronPoint(x,d,lip-slope*drop(d)+h);
+  };
+  const strips=[curb,breakX,5.48,serviceFace];
+  for(let d=120;d<=156;d+=4){
+    const a=d===120?end:d-4;
+    for(let j=1;j<strips.length;j++){
+      const l=strips[j-1],r=strips[j];
+      frame.batch.quad(yard,pad(l,a),pad(r,a),pad(r,d),pad(l,d));
+      frame.batch.quad(joint,pad(l,d-.025,.004),pad(r,d-.025,.004),pad(r,d,.004),pad(l,d,.004));
+    }
   }
-  for(let d=120;d<=156;d+=4)box(joint,curb,serviceFace,d,d+.025,loadingGrade,loadingGrade+.004);
-  for(const x of [1.66,5.48])box(joint,x,x+.025,120,serviceEnd,loadingGrade,loadingGrade+.004);
+  for(const x of [breakX,5.48])box(joint,x,x+.025,120,serviceEnd,loadingGrade,loadingGrade+.004);
   box(joint,curb,serviceFace,end-.026,end,deck,base+.002);
   // Keep the concrete pan continuous from the garden bend to the
   // loading wing. Drop only the curb at each crossing. The 45 cm flares
@@ -917,10 +933,29 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     const length=Math.hypot(dx,dd);
     const next=section.map(([offset,h])=>atGrade(
       [x+offset*dd/length,d-offset*dx/length],t*(h-.004)));
-    loading.forEach((mat,i)=>frame.batch.quad(mat,previous[i],next[i],next[i+1],previous[i+1]));
-    previous=next;
+    joinCurb(next);
   };
+  // Collapse the three raised faces to a single edge at each end
+  // of the flush truck crossing. Keep the joint at the asphalt seam.
+  function joinCurb(next,flush=false){
+    loading.forEach((m,i)=>{
+      if(previous[i]===previous[i+1]){
+        if(next[i]!==next[i+1])frame.batch.triangle(m,previous[i],next[i],next[i+1]);
+      }else if(next[i]===next[i+1]){
+        frame.batch.triangle(m,previous[i],next[i],previous[i+1]);
+      }else{
+        frame.batch.quad(flush&&i<7?gutter:m,previous[i],next[i],next[i+1],previous[i+1]);
+      }
+    });
+    previous=next;
+  }
   sweep(curb,120,0,1,1);
+  for(const d of [124,152]){
+    const lip=pad(curb,d);
+    const pan=(dx,h)=>atGrade([curb-dx,d],h);
+    joinCurb([lip,lip,lip,lip,pan(.09,-.062),pan(.14,-.062),
+      pan(.21,-.052),pan(.49,.006),pan(.55,.005),pan(.55,0)],d===152);
+  }
   sweep(curb,156,0,1,1);
   for(let i=1;i<turn.length;i++){
     const [x,d]=turn[i],a=turn[i-1],b=turn[i+1]??turn[i];

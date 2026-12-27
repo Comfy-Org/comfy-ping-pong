@@ -11,7 +11,7 @@ import {beam} from './WaterfrontFixtures.js';
 // courts, continuing into the north service wing. Stations follow the
 // terminal survey. Screen heights and equipment profiles are estimates.
 const serviceEave=13.10;
-function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
+function serviceRoof(frame,box, {panels,membrane,trim,shade,metal,dark}) {
   const left=serviceFace,right=19.1,cap=serviceEave+.35;
   for(const [a,b] of [[37,40],[54,96],[110,117.8]]){
     box(panels,left,right,a,b,11.89,cap);
@@ -38,23 +38,26 @@ function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
       }
     }
   }
-  // The SFist aerial shows the narrow roof continuing at the same
-  // level after the second well. Only the duct run on its east side
-  // steps up. Keep the west eave above the end of the pickup canopy.
+  // Continue the narrow roof above the end of the pickup canopy.
   const step=117.8,tip=serviceEnd+.1,east=19.78;
-  // Fold the pale return over a recessed dark joint at the end of
-  // the canopy. The end flashing continues around the yard corner.
-  // The pickup canopy dies into a higher, narrow service roof.
-  // Fold its rim back over a stepped reveal on the drive and yard
-  // elevations. Keep the top of the membrane below the coping.
   box(shade,left,east,step,tip,cap-.37,cap);
   box(membrane,left,east,step,tip,cap,cap+.08);
-  for(const [m,inset,out,y0,y1] of [
-    [dark,0,.17,-.57,-.31],[shade,.16,.36,-.45,-.29],
-    [dark,0,.39,-.32,-.19],[panels,-.08,.38,-.19,.15],[trim,-.16,.44,.15,.23]
-  ]){
-    box(m,left-out,left-inset,step,tip+out,cap+y0,cap+y1);
-    box(m,left-inset,east,tip+inset,tip+out,cap+y0,cap+y1);
+  // Fold the west eave out over the upper panels, then turn it into
+  // the yard. Share the mitre so the rake continues around the corner.
+  const section=[[0,-.64],[.18,-.64],[.18,-.47],[.61,-.37],
+    [.69,-.28],[.69,.02],[.75,.02],[.75,.092],[-.14,.133],[-.14,.08]];
+  const finishes=[shade,dark,shade,metal,panels,shade,trim,trim,metal];
+  const profile=(x,d,sx,sd)=>section.map(([out,h])=>frame.point(x+sx*out,cap+h,-d-sd*out));
+  const start=profile(left,step,-1,0),corner=profile(left,tip,-1,1),end=profile(east,tip,0,1);
+  finishes.forEach((m,i)=>{
+    frame.batch.quad(m,start[i],corner[i],corner[i+1],start[i+1]);
+    frame.batch.quad(m,corner[i],end[i],end[i+1],corner[i+1]);
+  });
+  for(const edge of [start,end]){
+    frame.batch.quad(shade,edge[0],edge[1],edge[2],edge[9]);
+    for(let i=2;i<5;i++)frame.batch.triangle(panels,edge[9],edge[i],edge[i+1]);
+    frame.batch.triangle(trim,edge[9],edge[5],edge[6]);
+    frame.batch.quad(trim,edge[9],edge[6],edge[7],edge[8]);
   }
   // Return the projecting head into the recess above the yard.
   box(dark,east-.1,east+.18,step,tip,cap-.53,cap-.25);
@@ -66,24 +69,45 @@ function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
   // separate hoods breaks the skyline in the view from the parking
   // court. The pitch and rise above the roof are visual estimates.
   const base=cap+.08;
-  for(const [l,a,b] of [[15.63,117.8,135],[13.9,135,144]]){
+  // The long upstand in the aerial begins south of the canopy break.
+  // Pitch both shoulders into the surrounding membrane, stepping out
+  // around the pair of larger housings at the north end.
+  const ridge=17.12;
+  for(const [l,a,b] of [[15.63,113,135],[13.9,135,144]]){
     box(dark,l,right,a,b,base,base+.14);
-    box(panels,l,right,a,b,base+.14,base+.48);
-    box(trim,l-.07,right+.07,a,b,base+.48,base+.56);
+    box(panels,l+.08,right-.08,a,b,base+.14,base+.42);
+    const point=(x,d,h)=>frame.point(x,base+h,-d);
+    for(const x of [l-.07,right+.07]){
+      frame.batch.quad(trim,point(x,a,.42),point(x,b,.42),point(ridge,b,.56),point(ridge,a,.56));
+      for(const d of [a,b])frame.batch.triangle(metal,point(x,d,.42),point(ridge,d,.42),point(ridge,d,.56));
+    }
   }
   for(const d of [136,139.55]){
-    box(metal,14.08,16.32,d,d+3,base+.56,base+1.09);
+    box(metal,14.08,16.32,d,d+3,base+.42,base+1.09);
     box(trim,14.03,16.37,d-.05,d+3.05,base+1.09,base+1.18);
     box(dark,14.35,16.05,d+.34,d+2.66,base+1.18,base+1.21);
   }
   // The row just clears the west parapet in the parking court view.
   // Set the hoods between the plant housings and the hall flashing.
-  const axis=17.25;
   for(let i=0;i<13;i++){
     const d=118.8+2*i;
-    box(metal,axis-.42,axis+.42,d-.33,d+.33,base+.56,base+2.09);
-    box(dark,axis-.48,axis+.48,d-.38,d+.38,base+2.09,base+2.48);
-    box(trim,axis-.66,axis+.66,d-.55,d+.55,base+2.48,base+2.63);
+    const ring=(w,r,h)=>[[-w,-r],[w,-r],[w,r],[-w,r]].map(
+      ([x,z])=>frame.point(ridge+x,base+h,-d-z));
+    const taper=(mat,a,b)=>{
+      for(let j=0;j<4;j++){
+        const k=(j+1)%4;
+        frame.batch.quad(mat,a[j],a[k],b[k],b[j]);
+      }
+    };
+    taper(metal,ring(.52,.44,.42),ring(.35,.29,1.92));
+    const lip=ring(.58,.47,2.06);
+    taper(trim,ring(.35,.29,1.92),lip);
+    frame.batch.quad(shade,...lip);
+    box(dark,ridge-.39,ridge+.39,d-.32,d+.32,base+2.06,base+2.37);
+    const skirt=ring(.71,.58,2.37),crown=ring(.39,.28,2.63);
+    frame.batch.quad(shade,...skirt);
+    taper(trim,skirt,crown);
+    frame.batch.quad(metal,...crown);
   }
 }
 
@@ -555,7 +579,7 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
     }
   }
 
-  serviceRoof(box,{panels,membrane,trim,shade,metal,dark});
+  serviceRoof(frame,box,{panels,membrane,trim,shade,metal,dark});
   // Fit the deep openings to the existing five service stations. The
   // pickup view shows a broad, cool band of ribbed aluminum above a
   // darker loading level. Door widths and panel breaks are estimated.
@@ -578,8 +602,10 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
         float underHead=smoothstep(4.42,5.2,h)*(1.-step(5.42,h))
                        *(1.-smoothstep(loadingFace,loadingFace+.35,yardPos.x));
         float corner=smoothstep(19.5,19.8,yardPos.x)*(1.-smoothstep(132.,141.-h*.55,yardPos.y));
-        float rim=smoothstep(12.1,12.94,h);
-        outgoingLight*=mix(vec3(1.),vec3(.36,.46,.59),max(underHead,max(corner,.78*rim)));
+        float rim=smoothstep(11.68,12.86,h);
+        float belt=smoothstep(9.28,9.74,h)*(1.-step(9.74,h))
+                  *(1.-smoothstep(loadingFace,loadingFace+.18,yardPos.x));
+        outgoingLight*=mix(vec3(1.),vec3(.36,.46,.59),max(max(underHead,.61*belt),max(corner,.91*rim)));
         #include <opaque_fragment>
       `);
   };
@@ -622,34 +648,46 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
   // Wrap punched glazing onto the north face, with shaded reveals
   // and a sill returning all the way to the glass.
   function lights(w,a,b,sill,head,thickness){
-    w.box(dark,a,b,sill,head,-thickness,-.39);
-    w.panel(glass,a+.06,b-.06,sill+.055,head-.055,-.36);
-    w.box(metal,(a+b)/2-.04,(a+b)/2+.04,sill,head,-.38,-.13);
-    w.box(trim,a-.05,b+.05,sill-.08,sill,-.42,.09);
-    w.box(shade,a,b,head-.08,head,-.38,.08);
+    const recess=.49;
+    w.box(dark,a,b,sill,head,-thickness,-recess);
+    w.panel(glass,a+.09,b-.09,sill+.08,head-.08,.025-recess);
+    for(const u of [a,b])w.box(shade,u-.065,u+.065,sill,head,-recess,.055);
+    const panes=Math.round((b-a)/1.55);
+    for(let i=1;i<panes;i++){
+      const u=a+(b-a)*i/panes;
+      w.box(metal,u-.04,u+.04,sill,head,-recess,-.29);
+    }
+    w.box(trim,a-.08,b+.08,sill-.08,sill,-recess,.13);
+    w.box(shade,a,b,head-.09,head,-recess,.12);
   }
-  const sill=8.53,head=9.57;
-  west.box(courses,.58,west.length,lintel,sill,-depth,0);
-  west.box(courses,.58,west.length,head,serviceEave,-depth,0);
-  let prior=.58;
-  for(const center of [4,12,28,36]){
-    const a=center-1.64,b=center+1.64;
-    west.box(courses,prior,a,sill,head,-depth,0);
-    lights(west,a,b,sill,head,depth);
-    prior=b;
+  // Break the long face at the structural grid. Recess the window
+  // course between two banks of folded siding. Keep the middle bay
+  // solid as in the view across the parking court.
+  const sill=8.51,head=9.74;
+  west.panel(dark,.58,west.length,lintel,serviceEave,-.59);
+  for(let u=0;u<west.length;u+=8){
+    const l=Math.max(.58,u+.09),r=Math.min(u+7.91,west.length);
+    west.box(courses,l,r,lintel,8.32,-.57,.12);
+    west.box(courses,l,r,head,serviceEave,-.57,.12);
+    west.box(shade,l,r,8.32,sill,-.57,.04);
+    if(u===16||r-l<6.16){
+      west.box(courses,l,r,sill,head,-.57,0);
+    }else{
+      west.box(courses,l,u+1.84,sill,head,-.57,0);
+      lights(west,u+1.84,u+6.16,sill,head,depth);
+      west.box(courses,u+6.16,r,sill,head,-.57,0);
+    }
+    west.box(metal,l,r,head,head+.08,.12,.19);
+    if(u>0)west.box(metal,u-.066,u+.066,lintel,serviceEave,-.56,-.075);
   }
-  west.box(courses,prior,west.length,sill,head,-depth,0);
   // Project the upper skin over a continuous recessed door head.
   west.box(dark,0,west.length,lintel-.23,lintel,-depth,.26);
   west.box(metal,0,west.length,lintel,lintel+.51,-.11,.31);
   west.box(trim,0,west.length,lintel+.45,lintel+.54,.29,.38);
-  for(const h of [8.32,11.41]){
-    west.box(shade,0,west.length,h,h+.07,-.02,.04);
-    west.box(metal,0,west.length,h+.07,h+.15,-.02,.09);
-  }
+  west.box(trim,0,west.length,8.32,8.39,-.08,.18);
   for(let u=0;u<west.length;u+=8){
-    west.box(shade,u,u+.115,1.46,serviceEave,0,.046);
-    west.box(metal,u+.035,u+.09,1.46,serviceEave,.046,.079);
+    west.box(shade,u,u+.115,1.46,lintel-.23,0,.046);
+    west.box(metal,u+.035,u+.09,1.46,lintel-.23,.046,.079);
   }
   function jamb(a,b){
     west.box(shade,a,b,apron,1.43,-depth,-.075);
