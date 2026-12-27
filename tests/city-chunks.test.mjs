@@ -87,6 +87,31 @@ test('near, mid, far and hidden hold their thresholds on return, including jumps
   }
 });
 
+test('stable chunk tiers skip group selection while hidden movement still updates hysteresis', async () => {
+  const parent = new Group(), near = group('near'), mid = group('mid');
+  let selections = 0;
+  const chunks = new CityChunks(parent, [{
+    id: 'row', bounds: { ...bounds, minY: -1, maxY: 1 }, midAt: 10, hysteresis: 2,
+    load: async () => ({}),
+    build: () => ({ group: near, get mid() { selections++; return mid; } }),
+  }]);
+  await chunks.preload();
+  const hidden = { intersectsBox: () => false };
+  chunks.update(at(13));
+  assert.deepEqual(visible(parent), ['mid']);
+  selections = 0;
+  chunks.update(at(11));
+  chunks.update(at(12));
+  assert.equal(selections, 0);
+  chunks.update(at(9), hidden);
+  assert.deepEqual(visible(parent), []);
+  chunks.update(at(11)); // the hidden approach selected near, which holds through 12
+  assert.deepEqual(visible(parent), ['near']);
+  chunks.update(at(13));
+  assert.deepEqual(visible(parent), ['mid']);
+  assert.equal(selections, 1);
+});
+
 test('prefetch only fetches code, preload builds once in manifest order and can target a stop', async () => {
   const parent = new Group();
   const loads = [], built = [];
@@ -674,6 +699,33 @@ test('instance LOD keeps exact seams and holds both tiers on outward motion', ()
     assert.equal(mesh.count, 1);
   }
   assert.equal(original.index, null);
+});
+
+test('instance LOD writes geometry only on a change and restores a replaced tier', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const source = panel(), row = new InstancedMesh(source, undefined, 1);
+  chunks.addStatic('row', row, {
+    instanceLOD: { midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3 },
+  });
+  let current = source, writes = 0;
+  Object.defineProperty(row, 'geometry', {
+    get: () => current,
+    set(value) { current = value; writes++; },
+  });
+  for (const distance of [0, 11, 12]) chunks.update(at(-distance));
+  assert.equal(writes, 0);
+  chunks.update(at(-13));
+  const mid = current;
+  assert.notEqual(mid, source);
+  for (const distance of [22, 11, 8]) chunks.update(at(-distance));
+  assert.equal(writes, 1);
+  current = source;
+  chunks.update(at(-8));
+  assert.equal(current, mid);
+  assert.equal(writes, 2);
+  chunks.update(at(-7));
+  assert.equal(current, source);
+  assert.equal(writes, 3);
 });
 
 test('indexed instance LOD preserves depth and tangent seams when reusing corners', () => {

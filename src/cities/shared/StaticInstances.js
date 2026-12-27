@@ -250,8 +250,8 @@ export function staticInstances(root, lod, perPass) {
         batch.hidden = false;
       }
       if (levels && count) {
-        batch.level = level;
-        mesh.geometry = levels[level];
+        if (batch.level !== level) batch.level = level;
+        if (mesh.geometry !== levels[level]) mesh.geometry = levels[level];
       }
       if (batch.end) {
         queueUpload(mesh.instanceMatrix, batch.first, batch.end);
