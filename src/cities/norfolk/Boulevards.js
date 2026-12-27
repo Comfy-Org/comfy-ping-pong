@@ -622,6 +622,7 @@ export function boulevards(plan, plaza) {
     return [{ ...p, pts: [a, west.start] }, { ...p, pts: [east.start, ...p.pts.slice(2)] }];
   });
   for (const p of paved) {
+    if (p.id === 472377142) continue; // Monticello's ramp ends on the brick track crossing
     // Fitted paving follows the south Charlotte walk and the rail bend.
     if (p.id === 1312125737 || p.id === 1492972453) continue;
     // Granby's short diagonal refuge is paved square to the two ladders.

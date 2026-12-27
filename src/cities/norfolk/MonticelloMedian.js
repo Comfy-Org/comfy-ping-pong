@@ -3,6 +3,7 @@ import { plan, strips } from './plan.js';
 import { macArthurSquare, squareRise, squareTracks } from './MacArthurSquare.js';
 import { towerEntries } from './landmarks/PlazaTower.js';
 import { stationEntries } from './landmarks/MonticelloApartments.js';
+import { boardingSurface, shelterTrim } from './landmarks/MonticelloStation.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { panels } from './props/WalkRuns.js';
@@ -19,7 +20,7 @@ const { lintel, cornice, precast, patina, slate, silver } = FRONTAGE;
 const at = (x, z) => [-84.8 + (z - 187) * 0.98 / 78 + x, z];
 const rect = (l, r, a, b) => [at(l, a), at(r, a), at(r, b), at(l, b)];
 
-// Leave two metres of level paving before the Freemason crossing.
+// Keep the toe of the ramp back from the Freemason crosswalk.
 const first = 202, last = 264.9, run = 4.7, rise = 0.3, half = 2.04;
 
 export function platformRise(x, z) {
@@ -39,6 +40,25 @@ function boardingIsland(mass) {
     strip(l + 0.055, r - 0.055, FRONTAGE.theatreBlock);
     strip(r - 0.055, r, cornice);
   }
+}
+
+// Keep the track crossing on brick. End each approach with a flush
+// sill, cutting the east flags to the radius of the lantern corner.
+function stationLandings({ landings, brambleton }) {
+  const [crossing] = plan.paths.find(p => p.id === 1454030440).pts;
+  const z = crossing[1];
+  const edge = d => -73.43 + 3.74 - Math.sqrt(3.74 ** 2 - (z + d - 265.37) ** 2);
+  const start = -70.12, length = start - edge(0);
+  // The short return fills the space between the through walk and
+  // the last straight curb stone, just before the radius starts.
+  landings.push({ width: 2.86, length: z - 1.57 - 263.36,
+    at: (t, d) => [start - 1.43 + d, 263.36 + t] });
+  landings.push({ width: 3.14, length, at: (t, d) => [start + (edge(d) - start) * t / length, z + d] });
+  brambleton.plates.push([-71.47, z, -Math.PI / 2], [-93.54, z, Math.PI / 2]);
+  // A narrow band of header stones at the foot of the platform
+  // keeps the end joint clear of the first stripe and both grooves.
+  landings.push({ width: 2 * half, length: z - 1.55 - last, files: 4,
+    at: (t, d) => at(d, last + t) });
 }
 
 function shelter(mass, shadows, { screens, colliders }, at, start, end, rise, turn, outside) {
@@ -567,6 +587,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows);
   warehouseCourt(roads.find(r => r.id === warehouseDrive), avenues, kerbs, roadway, mass);
   boardingIsland(mass);
+  stationLandings(avenues);
   southWalks(avenues, kerbs, roadway, mass);
   civicCourt(avenues, shrubs, shadows);
   civicTurn(roads, avenues, kerbs, roadway, mass);
@@ -590,8 +611,13 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
     }
 
   }
-  const platform = { colliders: [], screens: new Massing() };
-  shelter(mass, shadows, platform, at, 235.4, 248.6, rise, 0.0126);
+  const platform = {
+    colliders: [], screens: new Massing(),
+    paving: boardingSurface(at, first, last, run, rise, half),
+  };
+  const start = 235.4, end = 248.6;
+  shelter(mass, shadows, platform, at, start, end, rise, 0.0126);
+  shelterTrim(mass, at, start, end, rise);
   macArthurSquare(roads, avenues, kerbs, roadway, mass, platform.colliders,
     (...args) => shelter(mass, shadows, platform, ...args));
   return platform;
