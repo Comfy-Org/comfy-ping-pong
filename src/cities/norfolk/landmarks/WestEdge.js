@@ -6,6 +6,7 @@ import { around, brickFace, face, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import { rowDormer, yarmouthWall } from './Yarmouth.js';
+import { studioCorner } from './WestCivic.js';
 import { westUpper, westWall } from './WestFront.js';
 
 const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze, officeGlass } = FRONTAGE;
@@ -202,7 +203,10 @@ export function westEdge(mass, bricks, b, glass, decks) {
         top + 0.36, top + 1.51, officeGlass[3], { cap: true });
       break;
     }
-    case 1180514589: upper(3, 4, 41, 9, 33, 11.8, officeGlass[2]); break;
+    case 1180514589:
+      studioCorner(mass, wall(2), wall(3));
+      upper(3, 4, 41, 9, 33, 11.8, officeGlass[2]);
+      break;
     case 407403206: upper(7, 3, 18.9, 3, 42.6, 8.9, buff); break;
     case 1367399195:
       fusionCorner(mass, wall(5), wall(6), top);

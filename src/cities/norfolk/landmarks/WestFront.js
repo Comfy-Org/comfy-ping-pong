@@ -2,9 +2,9 @@ import { FRONTAGE } from '../materials.js';
 import { around, balcony, canopy, lights, sash, windowBay } from './StreetFront.js';
 import { yorkCanopy } from './BelmontTrim.js';
 import { dukeCourt, dukeReturn, fusionFront } from './Fusion.js';
-import { belmontBay, deckGuard, dukeBay } from './WestApartments.js';
-import { hallPorch, studioFrame, studioScreen } from './WestCivic.js';
-import { corniceDrops, rowLight, yarmouthWall } from './Yarmouth.js';
+import { belmontBay, deckGuard, dukeBay, dukeRoof } from './WestApartments.js';
+import { hallPorch, hallWindow, studioBay, studioFrame, studioScreen } from './WestCivic.js';
+import { corniceDrops, rowLight, sillBox, yarmouthWall } from './Yarmouth.js';
 import { historicWindow, houseEntry } from './WestHouses.js';
 
 const { bronze, cornice, lintel, masonry, precast, recess, silver, slate,
@@ -95,6 +95,9 @@ function house(mass, glass, f, id, i, h, front) {
         if (!front) continue;
         band(l - 0.12, r + 0.12, head + 0.07, head + 0.21, 0.14, trim);
         historicWindow(mass, f, id, l, r, sill, head, pitch, trim, row);
+        if (row && k === 1 && !door && (u + i + j) % 3 !== 0) {
+          sillBox(mass, f, x, width, sill, i + u + j);
+        }
       }
     }
   }
@@ -103,9 +106,11 @@ function house(mass, glass, f, id, i, h, front) {
 // York has a three-storey podium under cream and tan upper bays.
 // Group the paired windows and dark Juliet rails vertically, including
 // the shorter companion wings across the street.
-function apartments(mass, glass, f, id, h, front) {
+function apartments(mass, glass, f, id, h, front, edge) {
   const { length: w, panel, band } = f;
   const york = id === 408753402, duke = id === 1180514588;
+  const dukeStreet = duke && (edge === 2 || edge === 6);
+  if (dukeStreet) dukeRoof(f, h);
   const belmont = york || id === 407403056 || id === 407401925;
   const floors = york ? 7 : duke ? 5 : 4;
   const dy = h / floors, split = york ? 3 : 1;
@@ -132,7 +137,9 @@ function apartments(mass, glass, f, id, h, front) {
       panel(a, b, dy, h - 0.23, j % 4 === 0 ? precast : lintel, 0.03);
       band(a, a + 0.22, dy, h - 0.19, 0.23, duke ? lintel : cornice);
     }
-    if (duke) dukeBay(f, a, b, dy, j === Math.floor(n / 2));
+    const central = j === Math.floor(n / 2);
+    const width = dukeStreet && !central ? 0.848 : Math.min(duke ? 1.37 : 1.97, pitch * 0.62);
+    if (duke) dukeBay(f, a, b, dy, width / 2, central, dukeStreet);
     if (belmont) belmontBay(f, a, b, dy, floors, split, tower, rail, doorBay);
     if (doorBay) {
       entry(glass, f, x, Math.min(pitch - 0.61, 3.6), 2.97, slate, bronze);
@@ -145,7 +152,6 @@ function apartments(mass, glass, f, id, h, front) {
         lights(glass, f, x - half, x + half, bottom + 0.14, head, 2, bronze, k);
         balcony(f, x, half * 2 + 0.16, bottom + 0.15, 0.32);
       } else {
-        const width = Math.min(duke ? 1.37 : 1.97, pitch * 0.62);
         const sill = bottom + (duke ? 0.48 : 0.87);
         if (duke) {
           lights(glass, f, x - width / 2, x + width / 2, sill, head, 2, bronze, j + k);
@@ -190,13 +196,13 @@ function studio(mass, glass, f, i, w, front) {
   const n = Math.round(w / 4.7);
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * w / n;
-    if (front && j === n - 2) entry(glass, f, x, 3.82, 2.95, slate, slate);
+    if (i === 2 || i === 3) studioBay(glass, f, x, w / n, front && j === n - 2, j);
     else if (j % 4 !== 1) lights(glass, f, x - 1.73, x + 1.73, 0.52, 3.12, 3, recess, j);
   }
 }
 
 // The gabled porch fits in the return beside the pedestrian link to York.
-function recreation(mass, glass, f, front) {
+function recreation(mass, glass, f, front, edge) {
   const { length: w, band, rect, panel } = f;
   if (front) {
     const x = w / 2;
@@ -227,6 +233,8 @@ function recreation(mass, glass, f, front) {
       const a = l + (r - l) * k / 8;
       panel(a - 0.027, a + 0.027, 3.86, 5.28, bronze, 0.113);
     }
+    // Only the public walls either side of the link lie inside the survey.
+    if ([0, 4, 5, 37, 38].includes(edge)) hallWindow(f, l, r);
     if (j) band(l - 0.71, l - 0.33, 0.36, 7.18, 0.176, red);
   }
 }
@@ -304,10 +312,10 @@ export function westWall(mass, glass, f, id, i, h, front, home) {
   }
   if (home) house(mass, glass, f, id, i, h, front);
   else if (id === 407401924) parking(f, h);
-  else if (id === 407401693) recreation(mass, glass, f, front);
+  else if (id === 407401693) recreation(mass, glass, f, front, i);
   else if (id === 1180514589) studio(mass, glass, f, i, w, front);
   else if ([408753402, 407403056, 407401925, 1367399195, 1390753088, 1180514588].includes(id)) {
-    apartments(mass, glass, f, id, h, front);
+    apartments(mass, glass, f, id, h, front, i);
   } else workshop(mass, glass, f, h, front, id, i);
 }
 
