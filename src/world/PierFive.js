@@ -3,7 +3,7 @@
 // The Port's National Register nomination, section 7 p. 138–139, identifies the
 // four wing bays and surviving rail door. Vertical dimensions are photographic estimates.
 import * as THREE from 'three';
-import { pierPoint as xy, pierCoordinates, archedBay, reflectionBox } from './PierOne.js';
+import { pierPoint as xy, pierCoordinates, reflectionBox } from './PierOne.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { makeCar } from '../vehicles/Cars.js';
@@ -233,12 +233,16 @@ function roofPlant(batch,w,m,solid){
   for(const [start,dir] of [[8.4,1],[57.8,-1]]){
     const span=(a,b)=>dir>0?[start+a,start+b]:[start-b,start-a];
     const box=(mat,a,b,lo,hi,back,front)=>w.box(mat,...span(a,b),deck+lo,deck+hi,back,front);
-    // Raised air handler behind the lower, seaward duct.
+    // From across the tracks the end cabinets stand above the connecting
+    // trunk, with a lower setback between them. Heights are photo estimates.
     box(m.sash,0,10.74,0,.22,-7.86,-4.26);
-    box(steel,.36,10.38,.22,1.83,-7.75,-4.42);
-    box(zinc,.29,10.45,1.83,1.93,-7.82,-4.36);
-    for(const side of [-7.78,-4.39]){
-      for(const x of [.42,7.47]){
+    box(steel,3.21,7.18,.22,1.49,-7.15,-4.44);
+    box(zinc,3.21,7.18,1.49,1.57,-7.23,-4.39);
+    for(const [a,b,top] of [[.36,3.21,1.95],[7.18,10.38,2.08]]){
+      box(steel,a,b,.22,top,-7.75,-4.42);
+      box(zinc,a-.07,b+.07,top,top+.10,-7.82,-4.36);
+      for(const side of [-7.78,-4.39]){
+        const x=a+.24;
         box(m.iron,x,x+1.53,.43,1.76,side-.04,side+.04);
         for(let j=0;j<6;j++)box(steel,x,x+1.53,.46+j*.21,.51+j*.21,side-.07,side+.07);
       }
@@ -391,37 +395,40 @@ function bayWing(w,m,a,b,count,{service=false,corner=false}={}){
 }
 
 function loadingDoor(batch,w,m,x,r){
-  const spring=4.35,rise=.59,back=-.78;
-  // The south approach shows a rectangular outer casing above the
-  // segmental rail opening, with a dark soffit and continuous jamb shade.
-  archedBay(batch,w,{...m,reveal:m.jamb},x,r,rise,spring,belt,-back,0);
-  w.box(m.trim,x-r-.32,x+r+.32,5.31,5.45,-.04,.13);
-  w.box(m.reveal,x-r-.32,x+r+.32,5.26,5.31,0,.085);
-  for(const sign of [-1,1]){
-    const u=x+sign*(r+.27);
-    w.box(m.trim,u-.055,u+.055,.055,5.31,-.03,.11);
-    const j=x+sign*r;
-    batch.quad(m.jamb,w.point(j,.055,.01),w.point(j,spring,.01),
-      w.point(j,spring,back),w.point(j,.055,back));
+  // The old rail opening has a low segmental head, including the outer
+  // wash. Carry concentric arcs all the way out to the two jambs.
+  const spring=4.48,rise=.49,back=-.98,crown=spring+rise;
+  const radius=(r*r+rise*rise)/(2*rise),cy=crown-radius;
+  const height=(u,offset)=>cy+Math.sqrt((radius+offset)**2-u*u);
+  const point=(t,offset,d)=>{
+    const u=t*(r+offset);
+    return w.point(x+u,height(u,offset),d);
+  };
+  const segments=32;
+  for(let i=0;i<segments;i++){
+    const a=2*i/segments-1,b=2*(i+1)/segments-1;
+    batch.quad(m.stucco,point(a,0,0),point(b,0,0),w.point(x+r*b,belt,0),w.point(x+r*a,belt,0));
   }
-  const profile=[[0,.015],[0,.075],[.042,.099],[.165,.099],[.19,.064],[.208,.064],[.22,.021],[.22,.004]];
+  // Roll the dark vault into a narrow bevel and stepped stone archivolt.
+  // Each section also defines the returns, with no extra rectangular lintel.
+  const profile=[[0,back],[0,-.22,m.vault],[0,.035,m.jamb],[.045,.10,m.trim],
+    [.206,.10,m.trim],[.22,.066,m.reveal],[.242,.066,m.trim],
+    [.26,.11,m.trim],[.305,.11,m.trim],[.305,0,m.reveal]];
   for(let i=1;i<profile.length;i++){
-    const [a,da]=profile[i-1],[b,db]=profile[i];
-    const at=(angle,offset,d)=>w.point(x+(r+offset)*Math.cos(angle),spring+(rise+offset)*Math.sin(angle),d);
-    for(let j=0;j<24;j++){
-      const t=j*Math.PI/24,u=(j+1)*Math.PI/24;
-      batch.quad(m.trim,at(t,a,da),at(u,a,da),at(u,b,db),at(t,b,db));
+    const [a,da]=profile[i-1],[b,db,mat]=profile[i];
+    for(let j=0;j<segments;j++){
+      const t=2*j/segments-1,u=2*(j+1)/segments-1;
+      batch.quad(mat,point(t,a,da),point(u,a,da),point(u,b,db),point(t,b,db));
     }
     for(const side of [-1,1]){
-      const left=x+side*(r+a),right=x+side*(r+b);
-      batch.quad(m.trim,w.point(left,.055,da),w.point(right,.055,db),
-        w.point(right,spring,db),w.point(left,spring,da));
+      const foot=(o,d)=>w.point(x+side*(r+o),.051,d);
+      batch.quad(mat,foot(a,da),foot(b,db),point(side,b,db),point(side,a,da));
     }
   }
-  // Folded steel laths interlock across the opening. Clip each fold to the
-  // segmental head so the same profile continues around the two shoulders.
-  const crown=spring+rise;
-  const span=y=>r*Math.sqrt(Math.max(0,1-Math.max(0,(y-spring)/rise)**2));
+  // Invert the same arc for the shutter folds. A dark backing closes
+  // the small chord gaps where the laths meet the vault.
+  w.panel(m.vault,x-r,x+r,.051,crown,back-.015);
+  const span=y=>Math.sqrt(Math.max(0,radius**2-(Math.max(y,spring)-cy)**2));
   const finish=new THREE.TextureLoader().load(new URL('./textures/pier-five-shutter-finish.webp',import.meta.url).href);
   finish.colorSpace=THREE.SRGBColorSpace;
   finish.anisotropy=4;
@@ -433,7 +440,7 @@ function loadingDoor(batch,w,m,x,r){
   const slats=m.shutter.clone();
   // Fade daylight across the shutter at its actual curved head. Work
   // in shutter UVs so this stays aligned with every folded steel lath.
-  const pitch=.076;
+  const pitch=.092;
   // When several folds fit in a pixel, shade their mean plane. Individual
   // facet normals otherwise make a moving moiré pattern across the street.
   slats.onBeforeCompile=shader=>{
@@ -446,17 +453,17 @@ function loadingDoor(batch,w,m,x,r){
       .replace('#include <map_fragment>',`#include <map_fragment>
         #ifdef USE_MAP
         float x=2.*vMapUv.x-1.;
-        float top=(${spring}+${rise}*sqrt(max(0.,1.-x*x)))/${crown};
+        float top=(${cy}+sqrt(max(0.,${radius*radius}-${r*r}*x*x)))/${crown};
         float side=smoothstep(0.,.11,1.-abs(x));
-        float shade=smoothstep(.015,.155,top-vMapUv.y);
-        diffuseColor.rgb*=mix(.24,1.,side*shade)*mix(.53,1.,smoothstep(.01,.10,vMapUv.y));
+        float shade=smoothstep(.018,.102,top-vMapUv.y);
+        diffuseColor.rgb*=mix(.075,1.,side*shade)*mix(.53,1.,smoothstep(.01,.10,vMapUv.y));
         #endif`)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
         float coverage=smoothstep(0.12,0.55,fwidth(shutterHeight)/${pitch});
         normal=normalize(mix(normal,mat3(viewMatrix)*shutterNormal,coverage));`);
   };
   for(let y=.095;y<crown;y+=pitch){
-    const fold=[[0,.005],[.012,.024],[.055,.019],[pitch,.005]];
+    const fold=[[0,.005],[.014,.017],[.073,.015],[pitch,.005]];
     for(let j=1;j<fold.length;j++){
       const [lo,d0]=fold[j-1],[hi,d1]=fold[j];
       if(y+lo>=crown)break;
@@ -479,7 +486,16 @@ function loadingDoor(batch,w,m,x,r){
 function recessedSash(w,m,a,b,sill,head,upper,door){
   const inset=upper ? .39 : .46;
   const p=(x,y)=>w.point(x,y,0),q=(x,y)=>w.point(x,y,-inset);
-  for(const x of [a,b])w.batch.quad(m.jamb,p(x,sill),p(x,head),q(x,head),q(x,sill));
+  // The masonry reveal steps into a dark steel subframe. Keep the
+  // glass on the same plane as the daylight openings across the shed.
+  const stop=-inset+.13;
+  for(const x of [a,b]){
+    w.batch.quad(m.jamb,p(x,sill),p(x,head),q(x,head),q(x,sill));
+    const edge=x+(x===a ? .043 : -.043);
+    w.box(m.vault,Math.min(x,edge),Math.max(x,edge),sill,head,-inset,stop);
+  }
+  w.box(m.vault,a,b,head-.072,head,-inset,stop);
+  w.box(m.paint,a,b,sill,sill+.055,-inset,stop);
   w.batch.quad(m.sash,p(a,head),p(b,head),q(b,head),q(a,head));
   w.batch.quad(m.reveal,p(a,sill),p(b,sill),q(b,sill),q(a,sill));
   if(!upper){
@@ -521,9 +537,9 @@ function recessedSash(w,m,a,b,sill,head,upper,door){
   }
   if(upper){
     lights(split+.055,hi,3,2,[1.08,1.19,1.19]);
-    const drop=.79+.25*Math.sin(9*a);
+    const drop=.62+.37*Math.sin(9*a);
     w.panel(m.linen,left,right,hi-drop,hi,-inset+.014);
-    w.panel(m.reveal,left,right,hi-.14,hi,-inset+.018);
+    w.box(m.sash,left,right,hi-.105,hi,-inset+.019,stop-.02);
     w.panel(m.paint,left,right,hi-drop,hi-drop+.026,-inset+.02);
   }else{
     const hopper=3.72;
@@ -619,13 +635,13 @@ function pavilionEntrance(w,m,solid){
   m.glazing.addDaylightOpening(w,-radius,radius,.052,doorHead,6,1,-2.07);
   // Approximate the clear portion of the arch seen through the bay windows.
   m.glazing.addDaylightOpening(w,-3.34,3.34,rail,7.54,8,3,-2.18);
-  const bronze=solid('#493f35',.50),lip=solid('#706557',.46),recess=solid('#28241f',.65);
+  const bronze=solid('#352f28',.50),lip=solid('#54493b',.46),recess=solid('#28241f',.65);
   const head=x=>spring+rise*Math.sqrt(Math.max(0,1-(x/radius)**2));
   for(let j=0;j<24;j++){
     const a=-radius*Math.cos(j*Math.PI/24),b=-radius*Math.cos((j+1)*Math.PI/24);
     m.glazing.addPanel(w,[a,b],[rail,spring+rise],{head:[head(a),head(b)],
       columns:[a/radius*5,b/radius*5],rows:[0,5],depth:-2.18,
-      filter:[.29,.46,.33],interiorGlow:.017});
+      filter:[.19,.30,.23],interiorGlow:.012});
   }
   for(let i=-5;i<=5;i++){
     const x=i*radius/5;
@@ -810,33 +826,46 @@ function pierFiveRoad(batch,ground,wall,solid,concrete,paint){
   }
   // OSM cycleway 913953321 bends past the parking bay. Keep it clear
   // of the parked car before returning to Pier 3's protected alignment.
+  // Ease out of the parking lane with tangents parallel to both
+  // straight runs. Use shared cross sections for paint and pavement.
   const bike=[[-235,-8.87],[-215.97,-9.17],[-192,-9.82],[-184.77,-10.01],
-    [-177.77,-10.44],[-176.45,-10.58],[-165.4,-10.58],[-156,-8.14],[-151,-8.10]];
-  // In the Pacific Avenue aerial the green surfacing stops at each
-  // edge of the zebra. Hatch the taper between the cycle and traffic
-  // lanes, retaining the clear buffer alongside the parking bay.
+    [-177.77,-10.44],[-176.45,-10.58],[-165.4,-10.58]];
+  for(let i=1;i<=12;i++){
+    const t=i/12;
+    bike.push([-165.4+9.4*t,-10.58+2.44*THREE.MathUtils.smoothstep(t,0,1)]);
+  }
+  bike.push([-151,-8.10]);
   const green=concrete.clone();
   green.map=new THREE.TextureLoader().load(new URL('./textures/transit-concrete.webp',import.meta.url).href);
   green.map.colorSpace=THREE.SRGBColorSpace;
   green.map.wrapS=green.map.wrapT=THREE.RepeatWrapping;
   green.map.repeat.setScalar(.5);
   green.map.anisotropy=4;
-  green.color.set('#81b08e');
+  green.color.set('#85ae82');
+  // Keep a continuous hatch pitch through the bend. Stop the entire
+  // buffer at the zebra, restarting on the other side of the stop bar.
+  let hatch=-234.78;
   for(let i=1;i<bike.length;i++){
     const [a,v]=bike[i-1],[b,z]=bike[i];
-    if(a===-184.77)continue;
-    stripe([a,v-.98],[b,z-.98]);
-    stripe([a,v+.98],[b,z+.98]);
-    if(a>=-192)batch.floor(green,[[a,v+.90],[b,z+.90],[b,z-.90],[a,v-.90]].map(xy),-.067);
-    const left=a<-184.77?v-2.07:-13.55,right=a<-184.77?z-2.07:-13.55;
-    stripe([a,left],[b,right]);
-    for(let u=a+.22;u<b-1.52;u+=3.2){
-      const t=(u-a)/(b-a),k=(u+1.38-a)/(b-a);
-      stripe([u,left+(right-left)*t],[u+1.38,v+(z-v)*k-.98],.145);
+    if(a===-184.77){
+      hatch=-173.8;
+      continue;
+    }
+    const ribbon=(mat,offset,half,y)=>batch.floor(mat,[
+      [a,v+offset+half],[b,z+offset+half],[b,z+offset-half],[a,v+offset-half]].map(xy),y);
+    for(const d of [-.98,.98])ribbon(paint,d,.055,-.058);
+    if(a>=-192)ribbon(green,0,.93,-.067);
+    const north=a<-184.77;
+    if(north)ribbon(paint,-2.07,.055,-.058);
+    for(;hatch+1.46<=b;hatch+=3.85){
+      const u=hatch+1.46,edge=v+(z-v)*(u-a)/(b-a);
+      stripe([hatch,north?edge-2.07:-13.55],[u,edge-.98],.145);
     }
   }
+  stripe([-177.77,-13.55],[-151,-13.55]);
   stripe([-175.45,-13.55],[-175.45,-20.40],.32);
-  for(let u=-233;u<-153;u+=8.4){
+  // Pier 3 supplies the first dash at -157, before the cycleway join.
+  for(let u=-233;u<-161;u+=8.4){
     const lane=-17-(u+161)*2/74;
     if(u+2.8<-185||u>-177.5)stripe([u,lane],[u+2.8,lane-.076]);
   }
@@ -915,7 +944,7 @@ function apronShade(){
 export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asphalt,buildings,project){
   const m={stucco:solid('#d9d8d4'),trim:solid('#ebe6dc'),reveal:solid('#a8a49d'),roof:solid('#83817a'),
     iron:solid('#425052',.48),sash:solid('#343c3d'),lamp:solid('#ebe5d7'),glass:glass.clone(),
-    smoke:solid('#2e3938',.40),shutter:solid('#847a70'),wood:solid('#936e50')};
+    smoke:solid('#2e3938',.40),shutter:solid('#998e84'),wood:solid('#936e50')};
   const bounds=[reflectionBox([[-151,1.46],[-73,.9],[-73,13],[-151,11]].map(xy),11.8)];
   for(const b of buildings){
     if(b.part || !b.p.length)continue;
@@ -1056,9 +1085,14 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
     batch.quad(gutter,at(a,y0),at(b,y0),at(c,y1),at(d,y1));
   };
   const l=-174.3,r=-165.4;
-  parkingSlope(bayEdge(l),bayEdge(r),bayLine(r),bayLine(l),-.074,-.064);
-  floor(apron,[bayLine(l),bayLine(r),[r,-9.33],[l,-9.33]],-.064);
-  parkingSlope([l,-9.33],[r,-9.33],[r,-9.47],[l,-9.47],-.064,-.074);
+  // Taper the two ends back to road grade as well. The slab no longer
+  // leaves an open vertical edge against the asphalt at either end.
+  const bevel=.14;
+  floor(apron,[bayLine(l+bevel),bayLine(r-bevel),[r-bevel,-9.33],[l+bevel,-9.33]],-.064);
+  parkingSlope(bayEdge(l),bayEdge(r),bayLine(r-bevel),bayLine(l+bevel),-.074,-.064);
+  parkingSlope([l+bevel,-9.33],[r-bevel,-9.33],[r,-9.47],[l,-9.47],-.064,-.074);
+  for(const [end,inner] of [[l,l+bevel],[r,r-bevel]])
+    parkingSlope(bayEdge(end),[end,-9.47],[inner,-9.33],bayLine(inner),-.074,-.064);
   for(const u of [l+2.97,r-2.97])score(bayLine(u),[u,-9.33],-.061);
   const ink=solid('#628bab');
   const mark=(a,b,width)=>batch.strip(ink,[a,b].map(([u,v])=>xy([u,v])),width,-.056);
@@ -1114,7 +1148,7 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
   }
   const grain=new THREE.TextureLoader().load(new URL('./textures/pier-29-cast-concrete.webp',import.meta.url).href);
   grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
-  grain.repeat.set(.56,.69);
+  grain.repeat.set(.31,.38);
   grain.colorSpace=THREE.SRGBColorSpace;
   const stucco=m.stucco.clone();
   stucco.map=grain;
@@ -1132,10 +1166,11 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
       '#include <map_fragment>',`#include <map_fragment>
         float base=mix(.53,1.,smoothstep(.04,.52,elevation));
         float ledge=smoothstep(6.68,7.04,elevation)*(1.-step(7.04,elevation));
-        float hood=smoothstep(9.57,10.72,elevation)*(1.-step(10.81,elevation));
-        diffuseColor.rgb*=base*(1.-.38*ledge-.64*hood);`);
+        float hood=smoothstep(9.24,10.65,elevation)*(1.-step(10.81,elevation));
+        diffuseColor.rgb=mix(diffuse, diffuseColor.rgb, .55)*base*(1.-.46*ledge-.77*hood);`);
   };
-  const wings={...m,stucco,trim:stone,jamb:solid('#615352'),paint:solid('#9b8d74'),linen:solid('#dae4db')};
+  const wings={...m,stucco,trim:stone,jamb:solid('#665d55'),vault:solid('#2b2629'),
+    paint:solid('#716650'),linen:solid('#c6ccc0')};
   wing(batch,front,wings,-33.06,-22.55,'fixed');
   wing(batch,front,wings,-22.55,-12.10,'fixed');
   wing(batch,front,wings,13.10,23.1,'entry');
