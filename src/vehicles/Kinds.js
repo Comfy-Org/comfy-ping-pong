@@ -283,24 +283,27 @@ export const ROUNDING = { reach: 0.8, tuck: 0.12, sweep: 0.23 };
 
 /**
  * Where a kind's bonnet and its boot lid are cut, or null for a kind whose own model has its
- * panels (a bus, a truck, a van, the curb wagon). Like the doors', these are places on the body
+ * panels (a bus, a truck, the curb wagon). Like the doors', these are places on the body
  * before it is rounded off (ROUNDING), where every edge is straight; the paint draws them as shut
  * lines (Finishes.js).
  *
  *   bonnet  its two sides run forward from the foot of the screen (z = `cowl`), `half` out from
- *           the middle, and turn in to meet across the nose at z = `lead`; nothing below `floor`
- *   tail    a saloon's boot lid, or null: a hatch's tailgate and a pickup's are parts of their
- *           models (geometry/Car.js). Its two sides are `half` out from the middle; they run
- *           back along the deck from the rear screen (z = `reach`), over the edge of the tail
- *           and down it to the lower edge at `low`, under the plate. Nothing above `high`.
+ *           the middle, and turn in to meet across the nose at z = `lead`; nothing below `floor`.
+ *           (A van's nose is short and falls away steeply: its bonnet stops a little further
+ *           back, on the slope, short of the brow over the grille.)
+ *   tail    a saloon's boot lid, or null: a hatch's tailgate, a pickup's and a van's back doors
+ *           are parts of their models (geometry/Car.js). Its two sides are `half` out from the
+ *           middle; they run back along the deck from the rear screen (z = `reach`), over the
+ *           edge of the tail and down it to the lower edge at `low`, under the plate. Nothing
+ *           above `high`.
  */
 export function lidLines(k) {
-  if (k.bus || k.box || k.van || k === KINDS.curbWagon) return null;
+  if (k.bus || k.box || k === KINDS.curbWagon) return null;
   const half = k.L / 2;
   return {
-    bonnet: { half: k.W / 2 * 0.8, lead: half - 0.14, cowl: half - k.cowl, floor: k.nose - 0.2 },
+    bonnet: { half: k.W / 2 * 0.8, lead: half - (k.van ? 0.17 : 0.14), cowl: half - k.cowl, floor: k.nose - 0.2 },
     // (The plate's pocket is 0.105 either way of its middle, and has a lip round it.)
-    tail: k.hatch || k.pickup ? null
+    tail: k.hatch || k.pickup || k.van ? null
       : { half: k.W / 2 * 0.78, low: tailPlate(k) - 0.145, high: k.deck + 0.03, reach: half - k.deckZ + 0.02 },
   };
 }
