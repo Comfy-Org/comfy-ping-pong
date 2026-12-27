@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { GREENHOUSE, KINDS, axles, doorLines, railed, sideMarkers, tailPlate, wagonDoors } from '../Kinds.js';
+import { GREENHOUSE, KINDS, axles, doorHandles, doorLines, railed, sideMarkers, tailPlate, wagonDoors } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
 import { bar, block, cbox, clipZ, densify, extrudeProfile, flip, glassStrip, inset, lerp2, merge, prism, reveal, sidePanel, sink, tint, undertray } from './Parts.js';
 import { archLiners, archLips, sill } from './Arches.js';
@@ -481,11 +481,12 @@ export function buildCar(k, curbSedan = false, level = 0) {
         .009,'#c6c8c1'));
     }
   }
-  // Handles follow the two door openings shaded by vehiclePaint.
+  // A pull on each door, where doorHandles has them: vehiclePaint presses a hollow into the
+  // door behind each. (The curb wagon's levers are its own, further on.)
+  const pulls = wagon ? null : doorHandles(k);
   for (const s of [-1, 1]) {
-    if(wagon)continue;
-    const handles = k.workRack ? [deckZ+.22] : k.van ? [cowl - 0.55] : k.doors === 2 ? [bz + 0.22] : [bz + 0.22, doors.quarter == null ? bz - 0.75 : doors.quarter + 0.2];
-    for (const dz of handles) fine.push(cbox(k.autonomous ? 0.012 : 0.025, k.autonomous ? 0.024 : 0.035, 0.18, s * (W / 2 + 0.008), k.belt - 0.09, dz, k.autonomous ? '#c3c2bd' : chrome));
+    if (!pulls) continue;
+    for (const dz of pulls.at) fine.push(cbox(k.autonomous ? 0.012 : 0.025, k.autonomous ? 0.024 : 0.035, 0.18, s * (W / 2 + 0.008), pulls.y, dz, k.autonomous ? '#c3c2bd' : chrome));
   }
   if (k.lights === 'suv' || k.van) {
     // Black arch cladding and side sills, the SUV/van tell.

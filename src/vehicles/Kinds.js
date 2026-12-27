@@ -200,6 +200,37 @@ export function doorLines(k) {
 }
 
 /**
+ * The hollow pressed into a door behind its pull, for the fingers: half as long and half as high
+ * as it is, round-ended; how far its middle is below the pull's, so that more of it shows under
+ * the pull than over it; how deep it is, and how deep behind a pull that lies flush in its door.
+ */
+export const HANDLE_CUP = { half: [0.115, 0.05], drop: 0.008, depth: 0.014, flush: 0.006 };
+
+/**
+ * The pulls of a kind's doors, on a side, or null for a kind whose own model has them (a bus, a
+ * truck, the curb wagon): the stations (z) of their middles, how high those are, and the hollow
+ * behind each (`cup`: how high its middle is, half its length and height, its depth). The model
+ * puts a pull at each (geometry/Car.js) and the paint shades the hollows (Finishes.js). Each is
+ * on its own door with room for its hollow, by the edge the door opens at (a van's is where it
+ * was, half way along its cab door).
+ */
+export function doorHandles(k) {
+  const doors = doorLines(k);
+  if (!doors || k === KINDS.curbWagon) return null;
+  const half = k.L / 2, { pillar } = doors, y = k.belt - 0.09;
+  const cup = { y: y - HANDLE_CUP.drop, half: HANDLE_CUP.half, depth: k.autonomous ? HANDLE_CUP.flush : HANDLE_CUP.depth };
+  if (k.workRack) return { at: [half - k.deckZ + 0.22], y, cup };
+  if (k.van) return { at: [half - k.cowl - 0.55], y, cup };
+  if (k.doors === 2) return { at: [pillar + 0.22], y, cup };
+  // The rear door's: under the end of its glass where that ends at a post of its own. Else its
+  // trailing edge leans back on its way up, and the pull is ahead of where that edge is at the
+  // pull's own height (as the paint draws it), though no further back than a long door's would be.
+  const foot = doorFoot(k), rise = Math.min(1, Math.max(0, (y - foot) / (k.belt - foot)));
+  const trailing = doors.rear - doors.sweep * rise * rise * (3 - 2 * rise);
+  return { at: [pillar + 0.22, doors.quarter == null ? Math.max(pillar - 0.75, trailing + 0.2) : doors.quarter + 0.2], y, cup };
+}
+
+/**
  * The filler flap: [z, y] of its middle on the vehicle's side, or null where there is none to
  * show. (A bus's and a box truck's fillers are on their frames; the curb wagon's round one was
  * placed from its photograph.) An electric car's charging flap is the same square of bodywork.
