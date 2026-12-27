@@ -76,6 +76,7 @@ export class CityChunks {
     }
     const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
     this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin, midAt, farAt, hysteresis,
+      tiered: midAt !== Infinity || farAt !== Infinity,
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
@@ -175,7 +176,9 @@ export class CityChunks {
     const reuse = revision !== undefined && view === this._lastView && revision === this._lastRevision;
     for (const c of this.chunks.values()) {
       const sun = c.cameraOnly ? null : shadow;
-      const d = distance(c.bounds, position);
+      // Once loaded, an unlimited single-tier chunk only needs frustum
+      // tests. Its instances still use the actual camera position below.
+      const d = !c.result || c.tiered || c.visibleWithin !== Infinity ? distance(c.bounds, position) : 0;
       const h = c.hysteresis;
       const inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
       // A newly registered chunk has no previous distance result.
@@ -183,7 +186,7 @@ export class CityChunks {
         c.inRange = inRange;
         c.visible = inRange && (!view || !c.box || view.intersectsBox(c.box) || sun?.intersectsBox(c.box));
       }
-      c.level = levelAt(d, c.level, c);
+      c.level = c.tiered ? levelAt(d, c.level, c) : 0;
       show(c);
       // Three still issues a draw for a zero-length range. Keep the tier
       // selected so a turn can reveal it again without crossing its bounds.
@@ -226,6 +229,13 @@ export class CityChunks {
       isSunDraw(current, lightCamera) {
         return this.sun && current === this.camera && lightCamera === this.sun.camera;
       },
+      matchesSun(frustum) {
+        if (!previousSun || frustum.intersectsBox !== Frustum.prototype.intersectsBox) return false;
+        for (let i = 0; i < 6; i++) {
+          if (!previousSun.planes[i].equals(frustum.planes[i])) return false;
+        }
+        return true;
+      },
     };
     const before = scene.onBeforeRender;
     const render = (renderer, root, current, target) => {
@@ -245,14 +255,12 @@ export class CityChunks {
       const disabled = renderer?.shadowMap?.enabled === false || (light && (!light.visible || !light.castShadow));
       const casters = disabled ? null : sun ? sun.getFrustum() : shadow;
       // Instance LOD also depends on camera position. Three mutates the
-      // light's frustum in place, so compare its planes once per watcher.
+      // light's frustum in place, so share one snapshot per watcher.
       // Custom intersection tests can change without exposing their state.
       position.setFromMatrixPosition(camera.matrixWorld);
       const standard = casters?.intersectsBox === Frustum.prototype.intersectsBox;
       const sameCamera = !viewChanged && position.equals(previousPosition);
-      const sameSun = casters
-        ? sameCamera && standard && previousSun && previousSun.planes.every((p, i) => p.equals(casters.planes[i]))
-        : previousSun === null;
+      const sameSun = casters ? sameCamera && pass.matchesSun(casters) : previousSun === null;
       if (!sameCamera || !sameSun) {
         previousPosition.copy(position);
         if (standard) (previousSun ??= new Frustum()).copy(casters);

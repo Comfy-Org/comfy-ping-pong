@@ -16,6 +16,24 @@ export function runBounds(boxes, size) {
 export const ALL_PLANES = 0x3f;
 const corner = new Vector3();
 
+function outsidePlane(plane, min, max) {
+  const { x, y, z } = plane.normal;
+  corner.set(x > 0 ? max.x : min.x, y > 0 ? max.y : min.y, z > 0 ? max.z : min.z);
+  return plane.distanceToPoint(corner) < 0;
+}
+
+// Return the separating plane, or -1 if the box intersects. A hint can
+// reject a box early, but accepting it always requires all six planes.
+export function rejectingPlane(view, box, first) {
+  if (view.intersectsBox !== Frustum.prototype.intersectsBox) return view.intersectsBox(box) ? -1 : 0;
+  const { min, max } = box;
+  if (outsidePlane(view.planes[first], min, max)) return first;
+  for (let i = 0; i < 6; i++) {
+    if (i !== first && outsidePlane(view.planes[i], min, max)) return i;
+  }
+  return -1;
+}
+
 // -1 rejects the box, 0 accepts all descendants. Custom views can still
 // use plain intersection tests without exposing individual camera planes.
 export function clipMask(view, box, mask, leaf = false) {
@@ -25,18 +43,32 @@ export function clipMask(view, box, mask, leaf = false) {
     return !leaf && view.containsBox?.(box) ? 0 : mask;
   }
 
-  // Read the camera or light's live planes without modifying its frustum.
-  // Reject on the farthest corner. A plane containing even the nearest
-  // corner cannot clip any child. Leaves need only the rejection test.
+  return Math.max(-1, clipPlanes(view, box, mask, leaf, 0));
+}
+
+// Select once for a batch. Native frustums report the negated separating
+// bit on rejection so siblings can try it first. Custom views ignore hints.
+export function clipperFor(view) {
+  return view && !view.clipBox && view.intersectsBox === Frustum.prototype.intersectsBox ? clipPlanes : clipMask;
+}
+
+function clipPlanes(view, box, mask, leaf, hint) {
+  // A sibling's separating plane only changes test order. The parent
+  // may already have resolved it, and containment still needs every bit.
   const { min, max } = box;
-  for (let i = 0; i < 6; i++) {
-    const bit = 1 << i;
-    if (!(mask & bit)) continue;
-    const plane = view.planes[i];
+  const first = mask & hint;
+  if (first && outsidePlane(view.planes[31 - Math.clz32(first)], min, max)) return -first;
+  for (let bits = mask ^ first; bits; bits &= bits - 1) {
+    const bit = bits & -bits;
+    if (outsidePlane(view.planes[31 - Math.clz32(bit)], min, max)) return -bit;
+  }
+  if (leaf) return mask;
+
+  // Children can skip every plane that contains the whole group.
+  for (let bits = mask; bits; bits &= bits - 1) {
+    const bit = bits & -bits;
+    const plane = view.planes[31 - Math.clz32(bit)];
     const { x, y, z } = plane.normal;
-    corner.set(x > 0 ? max.x : min.x, y > 0 ? max.y : min.y, z > 0 ? max.z : min.z);
-    if (plane.distanceToPoint(corner) < 0) return -1;
-    if (leaf) continue;
     corner.set(x > 0 ? min.x : max.x, y > 0 ? min.y : max.y, z > 0 ? min.z : max.z);
     if (plane.distanceToPoint(corner) >= 0) mask &= ~bit;
   }

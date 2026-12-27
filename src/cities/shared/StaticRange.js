@@ -1,6 +1,6 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Object3D, Vector3 } from 'three';
 import { queueUpload } from './BufferUpdates.js';
-import { ALL_PLANES, clipMask, runBounds } from './RunBounds.js';
+import { ALL_PLANES, clipperFor, rejectingPlane, runBounds } from './RunBounds.js';
 
 // A material batch often contains many consecutive triangles from the same
 // block. Trim only its two ends so even overlapping surfaces stay in order.
@@ -84,7 +84,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   geometry.boundingSphere = source.boundingSphere;
   setWindow(geometry, start, drawRange.count);
   if (compact) {
-    return { bounds, geometry, update: compactDraw(geometry, boxes, start, end, step) };
+    return { bounds, geometry, update: compactDraw(geometry, bounds, boxes, start, end, step) };
   }
 
   // Narrow the union only during the matching camera or sun draw. Keep
@@ -93,11 +93,27 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const blocks = runBounds(groups, RUNS_PER_BLOCK);
   let watched, lo, hi, firstInView, lastInView;
   let preparedView, preparedRevision, hadShadow, cameraLo, cameraHi;
-  // The union search also records its camera endpoint hits.
-  let cameraHit;
-  function hit(i, view, shadow) {
-    cameraHit = view.intersectsBox(boxes[i]);
-    return cameraHit || shadow?.intersectsBox(boxes[i]);
+  let sunLo, sunHi;
+  // The camera and light often reject a row of boxes on different planes.
+  // Keep their search hints separate from each other and the per-pass trim.
+  let cameraHit, cameraPlane = 0, shadowPlane = 0, preferredPlane = 0;
+  function hit(box, view, shadow) {
+    if (shadow) {
+      const cameraMiss = rejectingPlane(view, box, cameraPlane);
+      cameraHit = cameraMiss < 0;
+      if (cameraHit) return true;
+      cameraPlane = cameraMiss;
+      const shadowMiss = rejectingPlane(shadow, box, shadowPlane);
+      if (shadowMiss < 0) return true;
+      shadowPlane = shadowMiss;
+      return false;
+    }
+    // Adjacent ranges often lie beyond the same edge. Reuse only the
+    // test order, never a visibility result from an earlier light pose.
+    const plane = rejectingPlane(view, box, preferredPlane);
+    if (plane < 0) return true;
+    preferredPlane = plane;
+    return false;
   }
   function beforeDraw(renderer, scene, camera) {
     if (watched?.camera && camera === watched.camera) trim(watched.view, firstInView, lastInView);
@@ -115,7 +131,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   // search can start or end inside a group, so clip skips to that window.
   function seek(i, stop, direction, view, shadow, endpointHit) {
     // A visible endpoint needs only one test, even for very long batches.
-    if (i === stop || (endpointHit ?? hit(i, view, shadow))) return i;
+    if (i === stop || (endpointHit ?? hit(boxes[i], view, shadow))) return i;
     i += direction;
     let blockEnd = i;
     while (i !== stop) {
@@ -124,19 +140,19 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       if (blocks.length && i === blockEnd) {
         const block = Math.floor(i / RANGES_PER_BLOCK);
         blockEnd = nextBoundary(block, RANGES_PER_BLOCK, stop, direction);
-        if (outside(blocks[block], view, shadow)) {
+        if (!hit(blocks[block], view, shadow)) {
           i = blockEnd;
           continue;
         }
       }
       const group = Math.floor(i / RANGES_PER_RUN);
       const next = nextBoundary(group, RANGES_PER_RUN, stop, direction);
-      if (groups.length && outside(groups[group], view, shadow)) {
+      if (groups.length && !hit(groups[group], view, shadow)) {
         i = next;
         continue;
       }
       while (i !== next) {
-        if (hit(i, view, shadow)) return i;
+        if (hit(boxes[i], view, shadow)) return i;
         i += direction;
       }
     }
@@ -144,15 +160,21 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   }
   function trim(frustum, startHit, endHit) {
     if (startHit && endHit) return;
-    // Only the watched camera stays fixed for the lifetime of the union.
-    // Three can update the sun's frustum between scene and shadow draws.
+    // Three can move the light after the scene update. Only use a saved
+    // shadow cut when the live planes still match the union's snapshot.
     const cacheCamera = preparedView && frustum === preparedView;
     if (cacheCamera && cameraLo !== undefined) return draw(cameraLo, cameraHi);
+    const cacheSun = preparedView && !cacheCamera && watched.visibilityRevision === preparedRevision;
+    if (cacheSun && sunLo !== undefined && watched.matchesSun(frustum)) return draw(sunLo, sunHi);
     const first = seek(lo, hi, 1, frustum, null, startHit);
     const last = first === hi ? hi : seek(hi - 1, first, -1, frustum, null, endHit) + 1;
     if (cacheCamera) {
       cameraLo = first;
       cameraHi = last;
+    } else if (cacheSun && sunLo === undefined && (first > lo || last < hi) && watched.matchesSun?.(frustum)) {
+      // A full draw needs only its two endpoint tests on the next pass.
+      sunLo = first;
+      sunHi = last;
     }
     draw(first, last);
   }
@@ -183,7 +205,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // camera-only and union draws even when both frustums stay fixed.
     const revision = pass?.view === view ? (shadow ? pass.visibilityRevision : pass.viewRevision) : undefined;
     if (revision === undefined || view !== preparedView || revision !== preparedRevision || !!shadow !== hadShadow) {
-      cameraLo = undefined;
+      cameraLo = sunLo = undefined;
       lo = seek(0, boxes.length, 1, view, shadow);
       firstInView = watched?.view === view ? cameraHit : undefined;
       hi = lo === boxes.length ? lo : seek(boxes.length - 1, lo, -1, view, shadow) + 1;
@@ -227,10 +249,6 @@ export function installedRanges(root, select, rangeSize, compact, padding) {
   };
 }
 
-function outside(box, view, shadow) {
-  return !view.intersectsBox(box) && !shadow?.intersectsBox(box);
-}
-
 // Compaction visits interior gaps as well as the ends. Smaller groups
 // keep a single crossing range from forcing tests across a long stretch.
 const COMPACT_RUN = 8;
@@ -239,7 +257,7 @@ const COMPACT_BLOCK = COMPACT_RUN * COMPACT_RUNS_PER_BLOCK;
 
 // Camera-only batches can also skip gaps between visible runs. Keep one
 // private index and reuse its unchanged slots, including after a short draw.
-function compactDraw(geometry, boxes, start, end, step) {
+function compactDraw(geometry, bounds, boxes, start, end, step) {
   const { index, attributes: { position }, drawRange: { count } } = geometry;
   const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
   // Keep views into ordinary index buffers so a camera turn copies changed
@@ -266,12 +284,22 @@ function compactDraw(geometry, boxes, start, end, step) {
       setWindow(geometry, start, packedCount);
       return packedCount > 0;
     }
+    const clip = clipperFor(view);
+    // A clipped run can end on a different edge than its neighboring
+    // blocks. Keep each level's plane hint local to this traversal.
+    let blockHint = 0, runHint = 0, rangeHint = 0;
     let slot = 0, next = start, first = Infinity, last = 0;
-    let blockMask = view ? ALL_PLANES : 0;
-    for (let base = 0, stop; base < boxes.length; base = stop) {
-      if (view && blocks.length && base % COMPACT_BLOCK === 0) {
-        blockMask = clipMask(view, blocks[base / COMPACT_BLOCK], ALL_PLANES);
+    // On large batches, resolve common planes once using the bounds already
+    // measured at installation. Small batches start at the block level.
+    const batchMask = !view ? 0 : blocks.length > COMPACT_RUNS_PER_BLOCK
+      ? clip(view, bounds, ALL_PLANES) : ALL_PLANES;
+    const limit = batchMask < 0 ? 0 : boxes.length;
+    let blockMask = batchMask;
+    for (let base = 0, stop; base < limit; base = stop) {
+      if (batchMask && blocks.length && base % COMPACT_BLOCK === 0) {
+        blockMask = clip(view, blocks[base / COMPACT_BLOCK], batchMask, false, blockHint);
         if (blockMask < 0) {
+          blockHint = -blockMask;
           stop = base + COMPACT_BLOCK;
           continue;
         }
@@ -279,10 +307,19 @@ function compactDraw(geometry, boxes, start, end, step) {
       // A contained block can go straight to the ordered index copy.
       stop = Math.min(base + (blockMask ? COMPACT_RUN : COMPACT_BLOCK), boxes.length);
       const mask = blockMask && groups.length
-        ? clipMask(view, groups[base / COMPACT_RUN], blockMask) : blockMask;
-      if (mask < 0) continue;
+        ? clip(view, groups[base / COMPACT_RUN], blockMask, false, runHint) : blockMask;
+      if (mask < 0) {
+        runHint = -mask;
+        continue;
+      }
       for (let i = base; i < stop; i++) {
-        if (mask && clipMask(view, boxes[i], mask, true) < 0) continue;
+        if (mask) {
+          const hit = clip(view, boxes[i], mask, true, rangeHint);
+          if (hit < 0) {
+            rangeHint = -hit;
+            continue;
+          }
+        }
         const from = start + i * step, length = Math.min(step, end - from);
         if (slots[slot] !== i) {
           slots[slot] = i;
