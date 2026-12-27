@@ -319,7 +319,9 @@ function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
   if (!source) for (let i = 0; i < data.length; i++) data[i] = i;
   const packed = new BufferAttribute(data, 1).setUsage(DynamicDrawUsage);
   geometry.setIndex(packed);
-  const slots = Uint32Array.from(boxes.keys());
+  // Ranges stay in source order. Store how many ranges were skipped before
+  // each slot, so a zero-filled buffer already describes the initial draw.
+  const offsets = boxes.length <= 65536 ? new Uint16Array(boxes.length) : new Uint32Array(boxes.length);
   const groups = runBounds(boxes, COMPACT_RUN);
   const blocks = runBounds(groups, COMPACT_RUNS_PER_BLOCK);
   // Static camera-only indices depend solely on the watched frustum.
@@ -368,8 +370,9 @@ function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
           }
         }
         const from = start + i * step, length = Math.min(step, end - from);
-        if (slots[slot] !== i) {
-          slots[slot] = i;
+        const skipped = i - slot;
+        if (offsets[slot] !== skipped) {
+          offsets[slot] = skipped;
           if (runs) data.set(runs[i], next);
           else for (let j = 0; j < length; j++) data[next + j] = from + j;
           first = Math.min(first, next);

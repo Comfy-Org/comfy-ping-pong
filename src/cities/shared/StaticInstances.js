@@ -74,11 +74,14 @@ export function staticInstances(root, lod, perPass) {
     if (!geometry.boundingBox) geometry.computeBoundingBox();
     // Keep the original sphere for Three's sorting and per-pass culling.
     if (!mesh.boundingSphere) mesh.computeBoundingSphere();
-    const boxes = [], slots = [];
+    // Both lists hold source IDs in [0, count). The shadow tail can move
+    // an earlier source behind a later one, so keep absolute IDs.
+    const IndexArray = mesh.count <= 65536 ? Uint16Array : Uint32Array;
+    const boxes = [], slots = new IndexArray(mesh.count);
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, transform);
       boxes.push(geometry.boundingBox.clone().applyMatrix4(transform.premultiply(mesh.matrixWorld)));
-      slots.push(i);
+      slots[i] = i;
     }
     const runs = runBounds(boxes, RUN);
     const blocks = runBounds(runs, RUNS_PER_BLOCK);
@@ -100,7 +103,7 @@ export function staticInstances(root, lod, perPass) {
     if (perPass && plainRender) {
       // Pack camera instances first, then the remaining casters. Only the
       // count changes between passes, so both use a single buffer upload.
-      batch.shadowOnly = new Uint32Array(mesh.count);
+      batch.shadowOnly = new IndexArray(mesh.count);
       mesh.onBeforeRender = (renderer, scene, camera) => {
         if (camera && batch.pass?.camera === camera) mesh.count = batch.cameraCount;
       };
