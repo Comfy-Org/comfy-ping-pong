@@ -44,17 +44,23 @@ function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
   const step=117.8,tip=serviceEnd+.1,east=19.78;
   // Fold the pale return over a recessed dark joint at the end of
   // the canopy. The end flashing continues around the yard corner.
-  box(shade,left-.39,left,step,tip,cap-.48,cap-.34);
-  box(shade,left-.39,east,tip,tip+.29,cap-.48,cap-.34);
-  box(panels,left-.38,left-.22,step,tip+.29,cap-.34,cap+.15);
-  box(panels,left-.22,east,tip+.16,tip+.29,cap-.34,cap+.15);
-  box(trim,left-.44,left+.25,step,tip+.32,cap+.15,cap+.23);
-  box(trim,left+.25,east,tip+.14,tip+.32,cap+.15,cap+.23);
+  // The pickup canopy dies into a higher, narrow service roof.
+  // Fold its rim back over a stepped reveal on the drive and yard
+  // elevations. Keep the top of the membrane below the coping.
   box(shade,left,east,step,tip,cap-.37,cap);
-  box(membrane,left-.24,east,step,tip+.21,cap,cap+.08);
-  box(dark,east-.075,east+.075,step,tip,cap-.42,cap-.21);
-  box(panels,east-.14,east+.14,step,tip,cap-.24,cap+.12);
-  box(trim,east-.20,east+.20,step,tip,cap+.12,cap+.21);
+  box(membrane,left,east,step,tip,cap,cap+.08);
+  for(const [m,inset,out,y0,y1] of [
+    [dark,0,.17,-.57,-.31],[shade,.16,.36,-.45,-.29],
+    [dark,0,.39,-.32,-.19],[panels,-.08,.38,-.19,.15],[trim,-.16,.44,.15,.23]
+  ]){
+    box(m,left-out,left-inset,step,tip+out,cap+y0,cap+y1);
+    box(m,left-inset,east,tip+inset,tip+out,cap+y0,cap+y1);
+  }
+  // Return the projecting head into the recess above the yard.
+  box(dark,east-.1,east+.18,step,tip,cap-.53,cap-.25);
+  box(shade,east-.08,east+.34,step,tip,cap-.36,cap-.19);
+  box(panels,east-.1,east+.32,step,tip+.38,cap-.19,cap+.15);
+  box(trim,east-.16,east+.38,step,tip+.44,cap+.15,cap+.23);
 
   // The raised strip turns west around the plant pad. A line of
   // separate hoods breaks the skyline in the view from the parking
@@ -66,15 +72,18 @@ function serviceRoof(box, {panels,membrane,trim,shade,metal,dark}) {
     box(trim,l-.07,right+.07,a,b,base+.48,base+.56);
   }
   for(const d of [136,139.55]){
-    box(metal,14.54,17.04,d,d+3,base+.56,base+1.09);
-    box(trim,14.49,17.09,d-.05,d+3.05,base+1.09,base+1.18);
-    box(dark,14.81,16.77,d+.34,d+2.66,base+1.18,base+1.21);
+    box(metal,14.08,16.32,d,d+3,base+.56,base+1.09);
+    box(trim,14.03,16.37,d-.05,d+3.05,base+1.09,base+1.18);
+    box(dark,14.35,16.05,d+.34,d+2.66,base+1.18,base+1.21);
   }
+  // The row just clears the west parapet in the parking court view.
+  // Set the hoods between the plant housings and the hall flashing.
+  const axis=17.25;
   for(let i=0;i<13;i++){
     const d=118.8+2*i;
-    box(metal,17.61,18.45,d-.33,d+.33,base+.56,base+1.84);
-    box(dark,17.55,18.51,d-.38,d+.38,base+1.84,base+2.11);
-    box(trim,17.37,18.69,d-.55,d+.55,base+2.11,base+2.26);
+    box(metal,axis-.42,axis+.42,d-.33,d+.33,base+.56,base+2.09);
+    box(dark,axis-.48,axis+.48,d-.38,d+.38,base+2.09,base+2.48);
+    box(trim,axis-.66,axis+.66,d-.55,d+.55,base+2.48,base+2.63);
   }
 }
 
@@ -124,7 +133,7 @@ function serviceCourt(box,base,{shade,metal,dark,trim,panels}){
   box(trim,left,right,tip-.18,tip,pad+1.86,pad+1.96);
 }
 
-export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,hallRight){
+export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows){
   const {metal,shade,dark,trim,sidingMetal,plaza,membrane}=materials;
   const apron=.045, end=132, top=13.96;
   const box=(m,x1,x2,d1,d2,y1,y2)=>frame.box(m,x1,x2,y1,y2,-d2,-d1);
@@ -156,15 +165,13 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
   // panes further north. The sill depth and girder spacing are estimates.
   const liner=solid('#1b3040'),spandrel=solid('#637d87',.42);
   spandrel.emissive.set('#354853');
+  const eaves={berth:[],north:[],end};
   function hallReturn(w,side){
     const length=w.length, inset=.56;
     const recess=side ? local(39-inset,21.5,39-inset,end-inset)
                       : local(39-inset,end-inset,19.1,end-inset);
     // Wrap the glass around the north corner under a common soffit.
     quayWindows(recess,true);
-    // The recessed sash and front glass have different setbacks.
-    // Measure the bearing from the sash to the inside of the new lip.
-    const reach=side ? hallRight-39+inset-.40 : 1.68;
     w.box(shade,0,length,13.68,top,-2.24,0);
     w.box(dark,0,length,13.42,13.68,-1.65,-.48);
     w.box(metal,0,length,13.39,13.44,-.61,-.36);
@@ -187,10 +194,13 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
       if(i%3===0){
         recess.box(shade,u-.083,u+.083,8.25,13.58,-1.56,-.13);
         recess.box(metal,u-.095,u+.095,8.25,13.58,-.14,-.09);
-        // Support the projecting edge back to the same structural bays.
+        // Carry the bearing through the recess. The outer tapers
+        // start at the wall line, on these same mullion centres.
         if(!side || i>0){
-          recess.box(dark,u-.067,u+.067,13.38,13.68,.045,reach);
-          recess.box(shade,u-.116,u+.116,13.34,13.39,.045,reach);
+          recess.box(dark,u-.067,u+.067,13.32,13.68,.045,inset+.14);
+          recess.box(shade,u-.116,u+.116,13.28,13.33,.045,inset+.14);
+          if(side)eaves.berth.push(21.5+u);
+          else eaves.north.push(inset+u);
         }
       }else{
         recess.box(shade,u-.035,u+.035,8.25,13.58,-.46,-.09);
@@ -549,8 +559,30 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
   // Fit the deep openings to the existing five service stations. The
   // pickup view shows a broad, cool band of ribbed aluminum above a
   // darker loading level. Door widths and panel breaks are estimated.
-  const courses=passengerMetal(solid,1.06,serviceEave);
+  const courses=passengerMetal(solid,1.06,serviceEave,true);
   courses.color.set('#bfceda');
+  // Light falls off below the projecting loading head. Across the
+  // corner the upper hall shades the first bays facing the ship.
+  courses.onBeforeCompile=shader=>{
+    shader.uniforms.loadingFace={value:serviceFace};
+    shader.uniforms.yardAxes={value:new Vector4(...frame.origin,frame.tx,frame.tz)};
+    shader.vertexShader='uniform vec4 yardAxes; varying vec3 yardPos;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 delta=position.xz-yardAxes.xy;
+        yardPos=vec3(dot(delta,yardAxes.zw),dot(delta,vec2(yardAxes.w,-yardAxes.z)),position.y);
+      `);
+    shader.fragmentShader='uniform float loadingFace; varying vec3 yardPos;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float h=yardPos.z;
+        float underHead=smoothstep(4.42,5.2,h)*(1.-step(5.42,h))
+                       *(1.-smoothstep(loadingFace,loadingFace+.35,yardPos.x));
+        float corner=smoothstep(19.5,19.8,yardPos.x)*(1.-smoothstep(132.,141.-h*.55,yardPos.y));
+        float rim=smoothstep(12.1,12.94,h);
+        outgoingLight*=mix(vec3(1.),vec3(.36,.46,.59),max(underHead,max(corner,.78*rim)));
+        #include <opaque_fragment>
+      `);
+  };
   const reveal=passengerMetal(solid,1.06,5.5);
   reveal.color.set('#758894');
   // The deeper head cuts a band of shadow across the corrugations.
@@ -577,15 +609,13 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
   // Behind the open lattice the metal wall turns into the yard.
   // Return the courses under the existing roof lip, keeping the yard
   // open. Continue the pickup wall's estimated eight-metre bay rhythm.
-  const revealEast=cladding.clone();
-  revealEast.emissive.set('#474d56');
   const east=local(19.68,end,19.68,serviceEnd-.58);
   east.box(shade,0,east.length,apron,1.43,0,.06);
   east.box(dark,0,east.length,1.43,serviceEave,0,.03);
   for(let a=0;a<east.length;a+=8){
     const b=Math.min(east.length,a+8);
     for(const [lo,hi] of [[1.48,5.42],[5.56,8.32],[8.44,11.41],[11.53,serviceEave-.14]])
-      east.box(lo<5 ? revealEast : skin,a+.06,b-.06,lo,hi,.03,.145);
+      east.box(courses,a+.06,b-.06,lo,hi,.03,.145);
   }
   box(sidingMetal,6.9,back,117.45,117.62,apron,11.87);
   box(courses,serviceFace,back,passengerEnd,117.8,11.87,serviceEave);
@@ -708,4 +738,5 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
   rear.box(trim,0,rear.length,4.93,5.06,-.03,.28);
   for(const u of [.11,6.48,10.54,18.61])
     rear.box(metal,u-.085,u+.085,.44,6.18,0,.092);
+  return eaves;
 }
