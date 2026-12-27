@@ -45,17 +45,17 @@ function shutterFinish(w, metal, left, width, portal) {
   // Reflected pavement light falls off towards the recessed head.
   // Keep each moving leaf continuous, with a darker fixed transom.
   const zinc=ctx.createLinearGradient(0,0,0,portal?6.05:height);
-  zinc.addColorStop(0,portal?'#736e68':'#726f6a');
-  zinc.addColorStop(.23,portal?'#77746e':'#73706d');
-  zinc.addColorStop(.76,portal?'#656464':'#595753');
+  zinc.addColorStop(0,portal?'#797776':'#726f6a');
+  zinc.addColorStop(.23,portal?'#787776':'#73706d');
+  zinc.addColorStop(.76,portal?'#65656a':'#595753');
   zinc.addColorStop(1,'#373536');
   ctx.fillStyle=zinc;
   ctx.fillRect(-width/2,0,width,height);
   if(portal){
     const transom=ctx.createLinearGradient(0,6.05,0,9.75);
     transom.addColorStop(0,'#3b3939');
-    transom.addColorStop(.13,'#525259');
-    transom.addColorStop(.58,'#363843');
+    transom.addColorStop(.13,'#484957');
+    transom.addColorStop(.58,'#282c39');
     transom.addColorStop(1,'#242631');
     ctx.fillStyle=transom;
     ctx.fillRect(-width/2,6.05,width,height-6.05);
@@ -109,11 +109,11 @@ function shutterFinish(w, metal, left, width, portal) {
     shade(ctx.createLinearGradient(0,5.44,0,6.05),.39);
     // The splayed reveal shades most of the right curtain in the
     // frontal photograph. Let daylight reach the far foot of that leaf.
-    const reveal=ctx.createLinearGradient(-3,0,3.3,2.6);
+    const reveal=ctx.createLinearGradient(-.55,0,.65,.13);
     reveal.addColorStop(0,'rgba(201,198,194,.038)');
     reveal.addColorStop(.48,'rgba(167,166,161,.034)');
-    reveal.addColorStop(.60,'rgba(39,39,52,.12)');
-    reveal.addColorStop(1,'rgba(23,23,34,.37)');
+    reveal.addColorStop(.60,'rgba(39,39,52,.19)');
+    reveal.addColorStop(1,'rgba(23,23,34,.29)');
     ctx.fillStyle=reveal;
     ctx.fillRect(-width/2,0,width,6.05);
     // Rolled ends darken beside the centre channel. Use the pitch of
@@ -363,6 +363,15 @@ export function pier29Facade(w,shared,truckStart,truckPitch){
   wingBlock.map=shared.stucco.map;
   wingBlock.userData={...stucco.userData};
   wingBlock.color.set('#e0e1e2');
+  // The arch is cast in the same pale mineral finish as the bases.
+  // Keep the recessed joints legible without a bright white ring.
+  const archTones=shared.archTones.map(tone=>{
+    const block=tone.clone();
+    block.map=block.emissiveMap=shared.stucco.map;
+    block.userData={...stucco.userData};
+    block.color.multiplyScalar(.91);
+    return block;
+  });
   const roof=shared.roof.clone();
   roof.color.set('#c2bfb5');
   roof.map=new TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
@@ -372,7 +381,7 @@ export function pier29Facade(w,shared,truckStart,truckPitch){
   roof.map.rotation=-Math.atan2(w.tz,w.tx);
   roof.map.anisotropy=4;
   roof.userData={groundTiling:true};
-  return {...shared,splayed:true,stucco,joint,shadowStone,portalPlaster,sashReveal,sash,glass,wingBlock,roof,
+  return {...shared,splayed:true,stucco,joint,shadowStone,portalPlaster,sashReveal,sash,glass,wingBlock,archTones,roof,
     gate:shutterFinish(w,shared.shutter,-5.83,11.66,true),
     freight:shutterFinish(w,shared.shutter,truckStart,truckPitch,false)};
 }
@@ -384,9 +393,10 @@ function entranceVault(batch,w,m,radius,rise,spring){
   // Width inset, crown inset and depth from the street face.
   const profile=[
     [.088,.088,.106],[.10,.10,.035],[.10,.10,-.055],[.14,.14,-.10],
-    [.18,.22,-.26],[.25,.38,-.66],[.34,.57,-1.14],[.43,.79,-1.61],
+    [.18,.22,-.26],[.21,.29,-.43],[.19,.28,-.46],[.19,.29,-.51],
+    [.235,.33,-.54],[.25,.38,-.66],[.34,.57,-1.14],[.43,.79,-1.61],
     [.51,.97,-1.95],[.55,1.065,-2.10],[.565,1.085,-2.17],
-    [.565,1.085,-2.20],[.60,1.16,-2.24],[.60,1.16,-2.59]
+    [.565,1.085,-2.20],[.60,1.16,-2.24],[.60,1.16,-2.59],[.60,1.16,-2.82]
   ];
   // Unwrap from jamb to jamb via the crown. Let reflected pavement
   // light fade with height and carry the same shading around the curve.
@@ -397,12 +407,13 @@ function entranceVault(batch,w,m,radius,rise,spring){
     const t=i/(map.height-1);
     const side=Math.cos(Math.PI*Math.max(0,Math.min(1,(t-.18)/.64)));
     const bounce=Math.pow(Math.abs(2*t-1),4);
-    const light=147-87*side+36*bounce;
+    const light=129-92*side+38*bounce;
     const ramp=ctx.createLinearGradient(0,0,map.width,0);
     // A second, sharp shadow at the back of the lining picks out
     // the flatter steel seat visible inside the arch from Chestnut.
-    for(const [stop,v] of [[0,222],[.10,light*.53+99],[.42,light],
-      [.73,light*.89],[.82,light*.63],[.834,light*.28],[1,23]]){
+    for(const [stop,v] of [[0,205],[.10,light*.58+83],[.197,light*.65+62],
+      [.211,light*.44],[.231,light*.56],[.24,light*.77+41],[.42,light],
+      [.73,light*.85],[.82,light*.56],[.834,light*.22],[1,20]]){
       ramp.addColorStop(stop,'rgb('+v+','+v+','+(v+6-12*bounce)+')');
     }
     ctx.fillStyle=ramp;
@@ -430,10 +441,11 @@ function entranceVault(batch,w,m,radius,rise,spring){
   const depth=i=>(.106-profile[i][2])/2.696;
   let prev=section(profile[0]);
   for(let i=1;i<profile.length;i++){
-    const next=section(profile[i]),steel=i>=profile.length-2;
+    const next=section(profile[i]);
+    const steel=i===profile.length-1?m.shadowStone:i>=profile.length-3?m.iron:null;
     const a=depth(i-1),b=depth(i);
     for(let j=1;j<next.length;j++){
-      batch.quad(steel?m.iron:liner,prev[j-1],prev[j],next[j],next[j-1]);
+      batch.quad(steel??liner,prev[j-1],prev[j],next[j],next[j-1]);
       if(!steel)uv.push(a,v(j-1),a,v(j),b,v(j),a,v(j-1),b,v(j),b,v(j-1));
     }
     prev=next;
@@ -441,12 +453,12 @@ function entranceVault(batch,w,m,radius,rise,spring){
 }
 
 function recessedPortal(w,m,radius) {
-  // The crown is one recessed curtain. The paired leaves below sit
-  // farther forward, with their centre guide at the existing walk limit.
-  w.panel(m.gate,-radius,radius,6.05,11.1,-2.57);
+  // The fixed transom sits at the back of the steel arch. Keep the
+  // two moving curtains and centre guide at the existing walk limit.
+  w.panel(m.gate,-radius,radius,6.05,11.1,-2.81);
   // Recess the lintel into the cheeks. A deeper beam across the top
   // of the lower leaves should not project through the curved reveal.
-  w.box(m.iron,-5.10,5.10,5.97,6.12,-2.62,-2.31);
+  w.box(m.iron,-5.10,5.10,5.97,6.12,-2.83,-2.31);
   w.box(m.frame,-5.10,5.10,6.095,6.135,-2.54,-2.28);
   for(const side of [-1,1]){
     const a=side<0?-5.27:.11;
@@ -457,6 +469,34 @@ function recessedPortal(w,m,radius) {
   }
   w.box(m.iron,-.15,.15,.055,6.02,-2.51,-2.39);
   w.box(m.shutter,-.082,.082,.055,6.02,-2.41,-2.35);
+}
+
+// The street view shows a battered base with a projecting lower
+// foot and a deep, bevelled band returning into the shutter recess.
+// Sweep each course around both corners inside the old plinth depth.
+function portalBase(batch,w,m,side,radius,half){
+  const section=[
+    [.055,.35],[.18,.35,m.sashReveal],[.24,.32,m.joint],[.36,.26,m.joint],
+    [.84,.26,m.stucco],[.92,.30,m.wingBlock],[.96,.30,m.stone],
+    [.985,.17,m.shadowStone],[1.055,.17,m.joint],[1.11,.21,m.edge],
+    [1.54,.21,m.stucco],[1.59,.18,m.joint],[1.62,.18,m.shadowStone],
+    [1.70,.335,m.edge],[1.81,.37,m.wingBlock],[1.91,.37,m.stone],
+    [1.96,.30,m.wingBlock]
+  ];
+  const row=([h,d])=>{
+    const a=radius+.37-d,b=half-.37+d;
+    return [[a,-.31],[a,d-.068],[a+.068,d],[b-.068,d],[b,d-.068],[b,-.31]]
+      .map(([x,z])=>w.point(side*x,h,z));
+  };
+  let prev=row(section[0]);
+  for(const course of section.slice(1)){
+    const next=row(course);
+    for(let j=1;j<next.length;j++)
+      batch.quad(course[2],prev[j-1],prev[j],next[j],next[j-1]);
+    prev=next;
+  }
+  batch.quad(m.stone,prev[0],prev[1],prev[4],prev[5]);
+  batch.quad(m.stone,prev[1],prev[2],prev[3],prev[4]);
 }
 
 export function buildPier29Stonework(batch,w,m,radius,rise,spring){
@@ -475,7 +515,7 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
   recessedPortal(w,m,radius);
   const course=(spring-1.96)/4;
   for(const side of [-1,1]){
-    northPointEntrancePier(batch,w,m,side,course);
+    northPointEntrancePier(batch,w,m,side,course,portalBase);
     const x=side*10.28;
     const ends=(a,b)=>side<0?[-b,-a]:[a,b];
     // Return the spandrel into the shoulder. The face carries past the
@@ -497,8 +537,6 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
     batch.triangle(m.stone,rear[4],rear[5],rear[6]);
     batch.triangle(m.stone,rear[4],rear[6],rear[7]);
     w.box(m.stucco,...ends(8.13,12.54),10.93,12.89,-.62,-.40);
-    for(const [lo,hi,d] of [[.91,.96,.26],[1.58,1.64,.195],[1.735,1.78,.325]])
-      w.panel(m.joint,...ends(radius,12.55),lo,hi,d);
     for(let i=1;i<4;i++){
       const y=1.96+i*course;
       w.panel(m.shadowStone,...ends(radius+.06,radius+1.56),y-.035,y,.03);
@@ -511,9 +549,9 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
 
   // Battered shoulder caps step in from the cornice. Keep the back
   // aligned with the return on the wing side of each projecting pier.
-  // The flat at the flagstaff measures about a twelfth of the
+  // The flat at the flagstaff measures about an eighth of the
   // pavilion in the frontal view. Keep the roof below the coping.
-  const halfCrest=[[1.11,16.47],[1.11,15.96],[7.89,13.42],[8.24,13.87],
+  const halfCrest=[[1.50,16.47],[1.50,15.84],[7.89,13.42],[8.24,13.87],
     [12.29,13.87],[12.40,13.30],[12.55,13.03]];
   const crest=[...halfCrest.toReversed().map(([x,y])=>[-x,y]),...halfCrest];
   cappedParapet(batch,w,m,crest);

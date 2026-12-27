@@ -839,6 +839,39 @@ function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb
   const cuts=[at(south+wing),at(south),at(north),at(north-wing)];
   // Insert at the original index before making the Chestnut notch.
   walk.splice(truck+1,0,cuts[0],at(south,depth),at(north,depth),cuts[3]);
+  // The street photograph shows a broad dipped apron under the
+  // arch, with a level walk behind it. Project the gate centre onto
+  // the two curb tangents. Widths and run are photo estimates.
+  const bend=curb[index+1], gateRun=2.35, gateHalf=5.62, splay=1.28;
+  const gatePoint=(offset,d=0)=>{
+    const next=offset<0?curb[index+2]:curb[index];
+    const slope=(next[1]-bend[1])/(next[0]-bend[0]);
+    return [bend[0]+offset,bend[1]+slope*offset+d];
+  };
+  const origin=site(0,0);
+  const gateSlope=(v0-bend[1])/(u0-bend[0]);
+  const gateCentre=((origin[0]-bend[0])*axis[0]+(origin[1]-bend[1])*axis[1])/
+    (axis[0]+axis[1]*gateSlope);
+  const gateSide=sign=>{
+    const offset=gateCentre+sign*gateHalf;
+    return {wing:gatePoint(offset+sign*splay),toe:gatePoint(offset),back:gatePoint(offset,gateRun)};
+  };
+  const left=gateSide(-1),right=gateSide(1),crown=gatePoint(0,gateRun);
+  walk.splice(index+1,1,right.wing,right.back,crown,left.back,left.wing);
+  const vertex=(point,h)=>{const [x,z]=xy(point);return [x,h,z];};
+  const drivewayFinish=paving.walk.clone();
+  drivewayFinish.color.set('#c8bcb0');
+  for(const side of [left,right]){
+    ground.quad(drivewayFinish,vertex(bend,low),vertex(side.toe,low),
+      vertex(side.back,high),vertex(crown,high));
+    const flarePlan=[side.wing,side.toe,side.back].map(xy);
+    ground.floor(paving.walk,flarePlan,(x,z)=>{
+      const [u,v]=pierCoordinates(x,z);
+      const offset=u-bend[0];
+      const rise=(v-gatePoint(offset)[1])/gateRun+Math.abs(u-side.toe[0])/splay;
+      return low+(high-low)*THREE.MathUtils.clamp(rise,0,1);
+    });
+  }
   walk.splice(index,1,point(half+flare),point(half,run),point(0,run),
     point(-half,run),point(-half-flare));
   // Change finish only along the bulkhead. Split at the paired survey
@@ -926,7 +959,11 @@ function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb
       // arch side, ending before the call box. Length is estimated.
       const stop=point(-half-flare-3.4);
       lip(point(-half-flare),stop,high,high,true);
-      lip(stop,b,high,high);
+      lip(stop,right.wing,high,high);
+      lip(right.wing,right.toe,high,low);
+    }else if(a===bend){
+      lip(left.toe,left.wing,low,high);
+      lip(left.wing,b,high,high);
     }else lip(a,b,high,high);
   };
 }
@@ -1206,7 +1243,15 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
         }
         fill(ends,y,m.trim);
       }
+      // Carry the cycle lane down into the carriageway rather than
+      // leaving a vertical step outside the edge stripe. The green
+      // conflict patch lies in front of the lowered gate apron.
+      course(-2.36,-.09,-1.96,-.077,street);
       crossingStripe(-1.96,-1.84,-.065);
+      if(a===chestnutMouth){
+        const at=(u,d)=>[u,a[1]+(b[1]-a[1])*(u-a[0])/(b[0]-a[0])-d];
+        fill([at(-1177.8,.68),at(-1174.9,.68),at(-1174.9,1.81),at(-1177.8,1.81)],-.071,landingLane);
+      }
       // Concrete drainage channel and asphalt seam along the bulkhead.
       // A shallow V returns the asphalt edge to the granite toe.
       // Keep the low point above the lane and the ramp landing flush.
