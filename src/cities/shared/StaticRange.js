@@ -93,6 +93,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const blocks = runBounds(groups, RUNS_PER_BLOCK);
   let watched, lo, hi, firstInView, lastInView;
   let preparedView, preparedRevision, hadShadow, cameraLo, cameraHi;
+  let sunLo, sunHi;
   // The union search also records its camera endpoint hits.
   let cameraHit, preferredPlane = 0;
   function hit(box, view, shadow) {
@@ -152,15 +153,21 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   }
   function trim(frustum, startHit, endHit) {
     if (startHit && endHit) return;
-    // Only the watched camera stays fixed for the lifetime of the union.
-    // Three can update the sun's frustum between scene and shadow draws.
+    // Three can move the light after the scene update. Only use a saved
+    // shadow cut when the live planes still match the union's snapshot.
     const cacheCamera = preparedView && frustum === preparedView;
     if (cacheCamera && cameraLo !== undefined) return draw(cameraLo, cameraHi);
+    const cacheSun = preparedView && !cacheCamera && watched.visibilityRevision === preparedRevision;
+    if (cacheSun && sunLo !== undefined && watched.matchesSun(frustum)) return draw(sunLo, sunHi);
     const first = seek(lo, hi, 1, frustum, null, startHit);
     const last = first === hi ? hi : seek(hi - 1, first, -1, frustum, null, endHit) + 1;
     if (cacheCamera) {
       cameraLo = first;
       cameraHi = last;
+    } else if (cacheSun && sunLo === undefined && (first > lo || last < hi) && watched.matchesSun?.(frustum)) {
+      // A full draw needs only its two endpoint tests on the next pass.
+      sunLo = first;
+      sunHi = last;
     }
     draw(first, last);
   }
@@ -191,7 +198,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // camera-only and union draws even when both frustums stay fixed.
     const revision = pass?.view === view ? (shadow ? pass.visibilityRevision : pass.viewRevision) : undefined;
     if (revision === undefined || view !== preparedView || revision !== preparedRevision || !!shadow !== hadShadow) {
-      cameraLo = undefined;
+      cameraLo = sunLo = undefined;
       lo = seek(0, boxes.length, 1, view, shadow);
       firstInView = watched?.view === view ? cameraHit : undefined;
       hi = lo === boxes.length ? lo : seek(boxes.length - 1, lo, -1, view, shadow) + 1;

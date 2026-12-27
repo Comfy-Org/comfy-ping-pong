@@ -1681,6 +1681,45 @@ test('a watched light includes offscreen casters only while shadows are enabled'
   stop();
 });
 
+test('repeat shadow trims reuse a stable range but follow light changes between draws', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const positions = [0, 10, 20, 30, 40, 50].flatMap(x => [x, 0, 0, x + 1, 0, 0, x, 1, 0]);
+  const wall = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  wall.castShadow = light.castShadow = true;
+  chunks.addStatic('wall', wall, { cullRanges: true, rangeSize: 1 });
+  const stop = chunks.watch(scene, camera, light);
+  camera.position.z = 120;
+  camera.updateMatrixWorld();
+  aimSun(light, 10);
+  let checks = 0;
+  for (const plane of light.shadow.getFrustum().planes) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  const draw = start => {
+    checks = 0;
+    wall.onBeforeShadow(null, wall, camera, light.shadow.camera);
+    assert.deepEqual(wall.geometry.drawRange, { start, count: 3 });
+    wall.onAfterShadow(null, wall, camera, light.shadow.camera);
+    assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 18 });
+    return checks;
+  };
+  scene.onBeforeRender(null, scene, camera);
+  assert.ok(draw(3) > 0);
+  scene.onBeforeRender(null, scene, camera);
+  assert.equal(draw(3), 0);
+  aimSun(light, 40);
+  assert.ok(draw(12) > 0);
+  aimSun(light, 10);
+  draw(3);
+  aimSun(light, 20);
+  scene.onBeforeRender(null, scene, camera);
+  draw(6);
+  assert.equal(draw(6), 0);
+  stop();
+});
+
 test('only the watched sun trims static ranges, restoring the union before the camera draw', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);

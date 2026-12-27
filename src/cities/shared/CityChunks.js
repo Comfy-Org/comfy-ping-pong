@@ -223,6 +223,13 @@ export class CityChunks {
       isSunDraw(current, lightCamera) {
         return this.sun && current === this.camera && lightCamera === this.sun.camera;
       },
+      matchesSun(frustum) {
+        if (!previousSun || frustum.intersectsBox !== Frustum.prototype.intersectsBox) return false;
+        for (let i = 0; i < 6; i++) {
+          if (!previousSun.planes[i].equals(frustum.planes[i])) return false;
+        }
+        return true;
+      },
     };
     const before = scene.onBeforeRender;
     const render = (renderer, root, current, target) => {
@@ -242,14 +249,12 @@ export class CityChunks {
       const disabled = renderer?.shadowMap?.enabled === false || (light && (!light.visible || !light.castShadow));
       const casters = disabled ? null : sun ? sun.getFrustum() : shadow;
       // Instance LOD also depends on camera position. Three mutates the
-      // light's frustum in place, so compare its planes once per watcher.
+      // light's frustum in place, so share one snapshot per watcher.
       // Custom intersection tests can change without exposing their state.
       position.setFromMatrixPosition(camera.matrixWorld);
       const standard = casters?.intersectsBox === Frustum.prototype.intersectsBox;
       const sameCamera = !viewChanged && position.equals(previousPosition);
-      const sameSun = casters
-        ? sameCamera && standard && previousSun && previousSun.planes.every((p, i) => p.equals(casters.planes[i]))
-        : previousSun === null;
+      const sameSun = casters ? sameCamera && pass.matchesSun(casters) : previousSun === null;
       if (!sameCamera || !sameSun) {
         previousPosition.copy(position);
         if (standard) (previousSun ??= new Frustum()).copy(casters);
