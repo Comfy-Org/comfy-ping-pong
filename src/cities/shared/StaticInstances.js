@@ -3,7 +3,9 @@ import { queueUpload } from './BufferUpdates.js';
 import { compactLevels, levelAt, tierBoundary } from './DistanceLOD.js';
 import { runBounds } from './RunBounds.js';
 
-const RUN = 12;
+const RUN = 8;
+const RUNS_PER_BLOCK = 8;
+const BLOCK = RUN * RUNS_PER_BLOCK;
 
 /**
  * Cull static, opaque InstancedMeshes without splitting a batch into more draws.
@@ -36,6 +38,7 @@ export function staticInstances(root, lod, perPass) {
       slots.push(i);
     }
     const runs = runBounds(boxes, RUN);
+    const blocks = runBounds(runs, RUNS_PER_BLOCK);
     // Several meshes can share a source buffer but have different extents.
     const { instanceMatrix: matrices, instanceColor: colors } = mesh;
     mesh.instanceMatrix = matrices.clone().setUsage(DynamicDrawUsage);
@@ -45,7 +48,7 @@ export function staticInstances(root, lod, perPass) {
       mesh.onAfterRender === Object3D.prototype.onAfterRender;
     const plainShadow = mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
       mesh.onAfterShadow === Object3D.prototype.onAfterShadow;
-    const batch = { mesh, matrices, colors, boxes, slots, runs, levels,
+    const batch = { mesh, matrices, colors, boxes, slots, runs, blocks, levels,
       hideEmpty: plainRender && plainShadow && !mesh.children.length, hidden: false };
     if (perPass && plainRender) {
       // Pack camera instances first, then the remaining casters. Only the
@@ -78,21 +81,31 @@ export function staticInstances(root, lod, perPass) {
     // Ground-only callers can omit Y even when the same manifest serves a flying camera.
     const y = lod?.includeHeight && Number.isFinite(position?.y) ? position.y : null;
     for (const batch of batches) {
-      const { mesh, colors, boxes, runs, levels, shadowOnly } = batch;
+      const { mesh, colors, boxes, runs, blocks, levels, shadowOnly } = batch;
       batch.pass = shadowOnly && shadow ? pass : null;
       batch.end = 0;
       // Stop measuring only once the current direction guarantees near detail.
       const nearSquared = levels && tierBoundary(lod.midAt, 1, batch.level, lod) ** 2;
       let nearest = Infinity;
       let count = 0, casters = 0;
-      for (let start = 0; start < boxes.length; start += RUN) {
+      let blockInView = true, blockInShadow = view && shadow;
+      for (let start = 0, end; start < boxes.length; start = end) {
+        // Carry each pass's visibility down to the runs. Skip both levels
+        // when neither the camera nor the sun needs this block.
+        if (blocks.length && start % BLOCK === 0) {
+          const block = blocks[start / BLOCK];
+          blockInView = !view || view.intersectsBox(block);
+          blockInShadow = view && shadow && shadow.intersectsBox(block);
+          if (!blockInView && !blockInShadow) {
+            end = start + BLOCK;
+            continue;
+          }
+        }
+        end = Math.min(start + RUN, boxes.length);
         const bounds = runs[start / RUN];
-        // A run can be visible to just one pass. Only test its members
-        // against frustums that intersect the enclosing box.
-        const inView = !view || !bounds || view.intersectsBox(bounds);
-        const inShadow = view && shadow && (!bounds || shadow.intersectsBox(bounds));
+        const inView = blockInView && (!view || !bounds || view.intersectsBox(bounds));
+        const inShadow = blockInShadow && (!bounds || shadow.intersectsBox(bounds));
         if (!inView && !inShadow) continue;
-        const end = Math.min(start + RUN, boxes.length);
         for (let i = start; i < end; i++) {
           const box = boxes[i];
           const visible = !view || (inView && view.intersectsBox(box));
