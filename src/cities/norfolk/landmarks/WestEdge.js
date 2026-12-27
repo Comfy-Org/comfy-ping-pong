@@ -4,6 +4,7 @@ import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
+import { rowDormer, yarmouthWall } from './Yarmouth.js';
 import { westUpper, westWall } from './WestFront.js';
 
 const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze, officeGlass } = FRONTAGE;
@@ -111,6 +112,9 @@ function houseRoof(mass, glass, wall, hip, id, eaves) {
     const box = slope.rect(x - 0.82, x + 0.82, -run * 0.24, -run * 0.7);
     mass.block(box, { base: sill, top: head, tone: lintel, edges: false });
     const gable = face(mass, box[0], box[1]);
+    // Count in from the outer hip on the clipped Yarmouth row.
+    const detailed = id === 407401933 ? j >= 4 : yarmouthWall(id, side);
+    if (detailed) rowDormer(mass, gable, sill, head);
     sash(glass, gable, 0.82, 1.22, sill + 0.28, head - 0.15, j);
     gable.band(0.09, 1.55, sill + 0.18, sill + 0.28, 0.148, precast);
     for (const a of [0.115, 1.525]) gable.band(a - 0.06, a + 0.06, sill, head, 0.104, lintel);
@@ -147,7 +151,9 @@ export function westEdge(mass, bricks, b, glass, decks) {
     around(mass, loop, (f, i) => {
       const start = loop[i], end = loop[(i + 1) % loop.length];
       brickFace(bricks, start, end, base || top, foot);
-      if (base && tone === red) brickFace(bricks, start, end, top, tone, base);
+      if (base && (tone === red || (tone === brick[0] && yarmouthWall(id, i)))) {
+        brickFace(bricks, start, end, top, tone, base);
+      }
       const front = loop === ring && (i === entrance || (id === 407401933 && [10, 12, 16, 18].includes(i)));
       westWall(mass, glass, f, id, i, top, front, home);
     });

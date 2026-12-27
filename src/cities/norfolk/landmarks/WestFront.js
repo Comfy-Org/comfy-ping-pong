@@ -1,8 +1,10 @@
 import { FRONTAGE } from '../materials.js';
 import { around, balcony, canopy, lights, sash, windowBay } from './StreetFront.js';
+import { yorkCanopy } from './BelmontTrim.js';
 import { dukeCourt, fusionFront } from './Fusion.js';
 import { belmontBay, deckGuard, dukeBay } from './WestApartments.js';
 import { hallPorch, studioFrame, studioScreen } from './WestCivic.js';
+import { corniceDrops, rowLight, yarmouthWall } from './Yarmouth.js';
 import { historicWindow, houseEntry } from './WestHouses.js';
 
 const { bronze, cornice, lintel, masonry, precast, recess, silver, slate,
@@ -48,6 +50,8 @@ function house(mass, glass, f, id, i, h, front) {
   const pitch = unit / bays;
   const width = Math.min(pitch * 0.59, front && bays <= 2 ? 1.64 : 1.32);
   const trim = id % 2 ? lintel : precast;
+  const detailed = yarmouthWall(id, i);
+  if (detailed && w >= 5) corniceDrops(mass, f, h, units);
   if (front) {
     band(0, w, h - 0.46, h - 0.31, 0.16, trim);
     if (w > 4) {
@@ -76,13 +80,14 @@ function house(mass, glass, f, id, i, h, front) {
           band(x - half - 0.19, x + half + 0.19, head, head + 0.22, 0.67, trim);
           band(x - half - 0.23, x + half + 0.23, head + 0.22, head + 0.31, 0.74, lintel);
         }
-        houseEntry(mass, f, id, x, half, head, trim);
+        houseEntry(mass, f, id, x, half, head, trim, detailed);
       }
       for (let k = door ? 1 : 0; k < floors; k++) {
         const sill = k * dy + (k ? 0.65 : 0.79), head = (k + 1) * dy - 0.68;
         const l = x - width / 2, r = x + width / 2;
         sash(glass, f, x, width, sill, head, id + i + j + k);
         band(l - 0.12, r + 0.12, sill - 0.11, sill, 0.14, trim);
+        if (detailed) rowLight(mass, f, x, width, sill, head, front, trim);
         if (!front) continue;
         band(l - 0.12, r + 0.12, head + 0.07, head + 0.21, 0.14, trim);
         historicWindow(mass, f, id, l, r, sill, head, pitch, trim);
@@ -94,7 +99,7 @@ function house(mass, glass, f, id, i, h, front) {
 // York has a three-storey podium under cream and tan upper bays.
 // Group the paired windows and dark Juliet rails vertically, including
 // the shorter companion wings across the street.
-function apartments(glass, f, id, h, front) {
+function apartments(mass, glass, f, id, h, front) {
   const { length: w, panel, band } = f;
   const york = id === 408753402, duke = id === 1180514588;
   const belmont = york || id === 407403056 || id === 407401925;
@@ -125,7 +130,10 @@ function apartments(glass, f, id, h, front) {
     }
     if (duke) dukeBay(f, a, b, dy, front, j === Math.floor(n / 2));
     if (belmont) belmontBay(f, a, b, dy, floors, split, tower, rail, doorBay);
-    if (doorBay) entry(glass, f, x, Math.min(pitch - 0.61, 3.6), 2.97, slate, bronze);
+    if (doorBay) {
+      entry(glass, f, x, Math.min(pitch - 0.61, 3.6), 2.97, slate, bronze);
+      if (belmont) yorkCanopy(mass, f, x, pitch);
+    }
     for (let k = doorBay ? 1 : 0; k < floors; k++) {
       const bottom = k * dy, head = bottom + dy - 0.55;
       if (duke && front && w < 9 && k > 0) {
@@ -296,7 +304,7 @@ export function westWall(mass, glass, f, id, i, h, front, home) {
   else if (id === 407401693) recreation(mass, glass, f, front);
   else if (id === 1180514589) studio(mass, glass, f, i, w, front);
   else if ([408753402, 407403056, 407401925, 1367399195, 1390753088, 1180514588].includes(id)) {
-    apartments(glass, f, id, h, front);
+    apartments(mass, glass, f, id, h, front);
   } else workshop(mass, glass, f, h, front, id, i);
 }
 
