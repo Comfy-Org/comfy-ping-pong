@@ -10,6 +10,18 @@ function spun(batch, x, z, profile, sides = 20) {
   batch.add(new THREE.LatheGeometry(points, sides), x, 0, z);
 }
 
+// The bronze lip rolls down into the dark opening. Clip each bar to
+// the bore and keep the casting within a centimetre of the paving.
+export function plazaGrate(trim, shadows, x, z) {
+  spun(trim, x, z, [[0.197, 0], [0.192, 0.009], [0.168, 0.009], [0.163, 0]], 32);
+  for (let i = -5; i <= 5; i++) {
+    const v = i * 0.029;
+    const chord = 2 * Math.sqrt(0.166 ** 2 - v ** 2);
+    trim.box(chord, 0.007, 0.014, x, 0, z + v);
+  }
+  shadows.disc(x, 0, z, 0.204, 0.076, 0.5, 32, 0.003);
+}
+
 export function flagMount(poles, trim, dark, x, z) {
   // Stepped escutcheon with a rolled skirt and six recessed anchors.
   // The skirt remains inside the existing stone socket.

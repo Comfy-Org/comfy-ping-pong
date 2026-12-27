@@ -5,7 +5,7 @@ import { edgeFrame } from './Frontage.js';
 import { Flat } from '../geometry.js';
 import { COPING_DEPTH, poolCoping } from './PlazaStone.js';
 import { Parts } from './parts.js';
-import { seatSlats } from './PlazaFittings.js';
+import { plazaGrate, seatSlats } from './PlazaFittings.js';
 import { tuft } from '../props/MonticelloPlanters.js';
 import { terraceStone, poolFascia, flagColors, planterFinish } from '../materials.js';
 
@@ -243,6 +243,8 @@ export function flagWalk({ brick, slabs, seams }, shadows, x, edge, width, flags
   shadows.pad(x, 0, edge + 0.08, width - 1.72, 0.2, 0, 0.22, 0.47);
 }
 
+const drainCount = half => Math.round(2 * half / (4 * SLAB));
+
 // Flush slot drain in the stone edging. Each run owns its first corner,
 // so neither the grilles nor their contact shadows double up at a turn.
 function poolDrain(x, z, a, b, slabs, seams, shadows) {
@@ -254,7 +256,7 @@ function poolDrain(x, z, a, b, slabs, seams, shadows) {
     slabs.ribbon([at(-half - 0.19, 0), at(half - 0.19, 0)], 0.38, false);
     // Four slabs between inlets. Divide the full side into equal bays
     // so the short and long runs both meet a full square at the corner.
-    const bays = Math.round(2 * half / (4 * SLAB)), bay = 2 * half / bays;
+    const bays = drainCount(half), bay = 2 * half / bays;
     for (let i = 0; i < bays; i++) {
       const u = i * bay - half;
       if (i) seams.ribbon([at(u, 0.19), at(u, 0.59)], 0.023, false);
@@ -381,7 +383,53 @@ function terraceFields(x, z, a, b, flagsZ, paving, shadows) {
   }
 }
 
-export function terracePaving(x, z, w, d, flagsZ, shadows) {
+// Carry the joints from alternate stones on the arena curve to the
+// inlets on the straight pool gutter. Interpolate the two cross courses
+// so that the clay panels gradually square up as they reach the pool.
+function poolWalk({ brick, slabs, seams }, shadows, trim, point, x, north, half) {
+  const count = drainCount(half);
+  const rows = [[], []];
+  const course = (a, b, stone, start = 0, end = 0) => {
+    const { length, point: at } = edgeFrame(a, b);
+    brick.ribbon([a, b], stone ? 0.64 : 0.22, false);
+    if (stone) {
+      slabs.ribbon([a, b], 0.32, false);
+      const n = Math.round((length - start - end) / SLAB);
+      for (let j = 1; j < n; j++) {
+        const t = start + (length - start - end) * j / n;
+        seams.ribbon([at(t, -0.16), at(t, 0.16)], 0.018, false);
+      }
+    }
+    seams.ribbon([at(start), at(length - end)], stone ? 0.016 : 0.024, false);
+  };
+  for (let i = 0; i <= count; i++) {
+    const offset = 2 * i - count;
+    const a = point(36 - offset, 2.42);
+    const b = [x + half * offset / count, north];
+    const middle = Math.abs(offset) === 1;
+    const grate = middle || i === 1 || i === count - 1;
+    const gap = grate ? 0.21 : 0;
+    let last = a;
+    rows.forEach((row, j) => {
+      const p = a.map((v, k) => v + (b[k] - v) * (j + 1) / 3);
+      course(last, p, middle, j ? gap : 0, gap);
+      if (i) {
+        const previous = row.at(-1);
+        course(previous.p, p, false, previous.gap, gap);
+      }
+      if (grate) {
+        slabs.disc(...p, 0.39, 32);
+        seams.disc(...p, gap, 32);
+        plazaGrate(trim, shadows, ...p);
+      }
+      row.push({ p, gap });
+      last = p;
+    });
+    course(last, b, middle, gap);
+  }
+}
+
+export function terracePaving(x, z, w, d, flagsZ, shadows, point, trim) {
   const brick = new Flat(), slabs = new Flat(), seams = new Flat();
   const rect = extra => {
     const a = w / 2 + extra, b = d / 2 + extra;
@@ -392,6 +440,7 @@ export function terracePaving(x, z, w, d, flagsZ, shadows) {
   terraceFields(x, z, w / 2 + apron, d / 2 + apron, flagsZ, { brick, slabs, seams }, shadows);
   poolDrain(x, z, w / 2 + apron, d / 2 + apron, slabs, seams, shadows);
   const line = (flat, a, b, width) => flat.ribbon([a, b], width, false);
+  if (point) poolWalk({ brick, slabs, seams }, shadows, trim, point, x, z - d / 2 - apron - 0.19, w / 2 + apron);
   upperLanding(brick, slabs, seams);
   hallDrain({ brick, slabs, seams }, shadows);
   const span = FLAG_COUNT * FLAG_SPACING;
