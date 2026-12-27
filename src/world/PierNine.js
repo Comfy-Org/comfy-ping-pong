@@ -3,7 +3,7 @@
 // Bay proportions and vertical dimensions are estimated from Michael Rivera's
 // 2012 elevation and the Port's June 2024 retrofit presentation, slide 20.
 import * as THREE from 'three';
-import { promenadeAsphalt } from './PromenadePaving.js';
+import { promenadeAsphalt, promenadePaving } from './PromenadePaving.js';
 import { surveyedTracks } from './ChestnutStreetcar.js';
 import { palmMedianPaving } from './WaterfrontPalms.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
@@ -11,7 +11,9 @@ import { allowFootprint } from './WalkableFootprint.js';
 import { beam, bikeHoop, turned } from './WaterfrontFixtures.js';
 import { buildFreightBulkhead } from './PierBulkhead.js';
 
-const center=-429.78,face=6.79,wingSetback=.38;
+// The wings recede behind the portal in both oblique photographs.
+// Keep the rear seam and the navigable threshold in their original places.
+const center=-429.78,face=6.79,wingSetback=.84;
 const faceAt=u=>face-(u-center)*.0216;
 const curbAt=u=>-3.74-(u+374)*.02;
 const westAt=u=>-42.88-(u+358.73)*.0195;
@@ -120,7 +122,7 @@ function apronShade(at,half,run,flare){
   for(const side of [-1,1]){
     const lip=center+side*half;
     joint(at(lip+side*flare),at(lip,run));
-    for(const u of [lip,center+side*half/3])joint(at(u),at(u,run));
+    for(const u of [lip,center+side*half/3])joint(at(u,-.21),at(u,run));
   }
   // The stepped plinth and each recessed wing have different shadow lines.
   const front=(x,d)=>[center+x,faceAt(center+x)-d];
@@ -221,7 +223,10 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   green.emissive.set('#34664f');
   const band=(mat,a,b,lo,hi)=>ground.batch.floor(mat,
     [at(a,-lo),at(a,-hi),at(b,-hi),at(b,-lo)].map(xy),-.09);
-  band(shoulder,end,-389,-.10,2.02);
+  // The curb assembly fills the inner shoulder up to this seam.
+  // Cut the asphalt at the same line to avoid a second surface below it.
+  const seam=.80;
+  band(shoulder,end,-389,seam,2.02);
   band(green,end,-401,2.10,3.62);
   band(shoulder,-401,-389,2.10,3.62);
   band(shoulder,end,-389,3.70,3.95);
@@ -352,15 +357,23 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
     [.155,-.079],[.53,-.087],[.57,-.084]]);
   const south=section(-374,[[0,.057],[.05,.062],[.086,.038],[.11,-.076],
     [.15,-.076],[.56,-.076],[.59,-.09]]);
-  const profiles=[north,approach(end+5,1),approach(corners[1][0],1),
-    approach(cut[1],0),approach(cut[0],0),approach(corners[0][0],1),
-    approach(-389,1),south];
-  const finishes=[concrete,concrete,edge,joint,pan,joint];
+  const granite=promenadePaving(concrete,wall(xy(at(end)),xy(at(-389))));
+  // Continue the driveway pours across the gutter. Taper the cut in
+  // the shoulder back to the two existing road sections at either end.
+  const stations=[[end,north],[end+5,approach(end+5,1)],
+    [corners[1][0],approach(corners[1][0],1)],[cut[1],approach(cut[1],0)],
+    [cut[0],approach(cut[0],0)],[corners[0][0],approach(corners[0][0],1)],
+    [-389,approach(-389,1)],[-374,south]];
+  const profiles=stations.map(([u,row])=>{
+    if(u<=-389)row.push(...section(u,[[seam,-.09]]));
+    return row;
+  });
+  const finishes=[granite.cap,granite.cap,granite.face,joint,pan,joint,shoulder];
   for(let i=1;i<profiles.length;i++){
     const a=profiles[i-1],b=profiles[i];
     const drive=a[0][1]===-.085 && b[0][1]===-.085;
-    for(let j=0;j<finishes.length;j++){
-      const material=drive && j<4 ? pan : finishes[j];
+    for(let j=0;j<Math.min(a.length,b.length)-1;j++){
+      const material=drive && j<4 ? ramp : finishes[j];
       ground.quad(material,a[j],b[j],b[j+1],a[j+1]);
     }
   }
