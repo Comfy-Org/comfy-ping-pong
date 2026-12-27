@@ -138,6 +138,28 @@ export function granbyLofts(granby, { id, ring }, glass, decks) {
     const { length, point, band, panel } = wall;
     const rear = side === 2, north = side === 1;
     const a = north ? 1.15 : 0, b = side === 3 ? length - 1.15 : length;
+    if (!hofflin && north) {
+      // The tall party wall backs the low Charlotte roof. Only the
+      // Granby end carries the pale stone crown around the corner.
+      band(a, b, 0, 0.54, 0.06, masonry[2]);
+      brickFace(brick, point(a), point(b), top, roofs[1], 0.54, { offset: a, rise: 0.54 });
+      brickFace(brick, point(0), point(a), top, roofs[1], sill, { rise: sill });
+      for (const [l, r, rise] of [[0, 3.65, 0.69], [3.65, b, 0.27]]) {
+        band(l, r, top, top + rise, 0.03, roofs[1], -0.39);
+        band(l, r, top + rise, top + rise + 0.14, 0.13, l ? slate : cornice, -0.46);
+      }
+      for (const middle of [7.9, 15.3, 22.7]) {
+        for (const x of [middle - 0.58, middle + 0.58]) {
+          panel(x - 0.38, x + 0.38, 6.84, 7.65, recess, 0.04);
+          for (let j = 0; j < 5; j++) {
+            const y = 6.91 + 0.14 * j;
+            panel(x - 0.34, x + 0.34, y, y + 0.062, slate, 0.064);
+          }
+          band(x - 0.43, x + 0.43, 7.65, 7.76, 0.29, slate);
+        }
+      }
+      continue;
+    }
     brickFace(brick, point(a), point(b), top, tone);
     // The upper brick shell returns across the full shop recess.
     if (!rear) {

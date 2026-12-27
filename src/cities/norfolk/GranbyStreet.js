@@ -1900,7 +1900,7 @@ function westCharlotte(roads, paths, { brick, downtown, walks, borders }, kerbs,
 
 // Tie the two narrower Charlotte lanes into Granby. The gutters follow
 // the turn at grade through all four crossings, including the rail end.
-function charlotteCorners({ brick, walks, promenade, borders }, kerbs, asphalt, mass) {
+function charlotteCorners({ brick, walks, promenade, borders, landings }, kerbs, asphalt, mass) {
   for (const side of [-1, 1]) {
     for (const dir of [-1, 1]) {
       const x = -169.79 + side * 3.75 + dir * 0.08;
@@ -1953,9 +1953,22 @@ function charlotteCorners({ brick, walks, promenade, borders }, kerbs, asphalt, 
     asphalt.shape([corner, ...turn(0)]);
     kerbs.shape([corner, ...turn(0.35)]);
   }
-  const returnEdge = [113.62, 119.4, 126.25].map(z => d => [-127.64 + (z - 113.62) * 0.006 - d, z]);
-  sidewalkCurb(mass, returnEdge, 0.26);
-  kerbs.ribbon(returnEdge.map(at => at(0.13)), 0.46, false);
+  // Bring the Webster walk back to the curb of the loading court.
+  // Keep the wall-side strip scored right up to the flush landing.
+  const returnEdge = [113.62, 119.4].map(z => d => [-127.64 + (z - 113.62) * 0.006 - d, z]);
+  const bend = Array.from({ length: 13 }, (_, i) => {
+    const angle = i * Math.PI / 24;
+    return d => [-131.1 + (3.53 - d) * Math.cos(angle), 125.28 + (2.3757 - d) * Math.sin(angle)];
+  });
+  const edge = bend.map(at => at(0));
+  asphalt.shape([...edge, [-131.1, 130.68], [-125.6, 130.68], [-125.6, 125.28]]);
+  brick.shape([...edge, [-131.1, 125.28]]);
+  const stations = [...returnEdge, ...bend];
+  sidewalkCurb(mass, stations, 0.28);
+  kerbs.ribbon(stations.map(at => at(0.14)), 0.56, false);
+  borders.push({ stations, width: 0.28 });
+  landings.push({ length: 11.9, width: 0.84, files: 1,
+    at: (t, d) => [-128.56 + t * 0.004 + d, 113.38 + t] });
 }
 
 // Use the mapped lane as the datum for both curb returns. Its west

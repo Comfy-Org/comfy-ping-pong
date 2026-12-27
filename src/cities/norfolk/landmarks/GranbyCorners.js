@@ -394,7 +394,7 @@ function charlotteBay(mass, glass, wall, l, r, sill, head, panes, depth, door = 
 // A dark sheet roof down inside the parapets. The large plant sits
 // beside the service wall, with lower units staggered towards Granby.
 function charlotteRoof(mass, decks, ring, f, y) {
-  roofSheets(decks, ring, y + 0.016, 5, 0.38);
+  roofSheets(decks, ring, y + 0.016, 3, 0.38);
   for (const [x, d, w, h, n] of [[3.1, 5.5, 1.36, 0.86, 1], [7, 7.6, 1.52, 1.24, 1],
     [12.3, 4.56, 1.48, 1.72, 2], [17.22, 8.72, 1.12, 0.83, 1], [21.72, 5.81, 1.32, 1.13, 2]]) {
     const unit = face(mass, f.point(x, -d), f.point(x + w, -d));
@@ -413,82 +413,141 @@ function charlotteRoof(mass, decks, ring, f, y) {
   }
 }
 
-// On Charlotte the render ends just beyond the corner window. The
-// diagonal doorway sits farther back than either of the display bays.
+// The long Charlotte elevation changes from smooth render to painted
+// brick. Only the central dining bays are glazed down to the pavement.
+// A deep masonry bay separates the black awning from the service door.
+function charlotteShops(mass, brick, glass, wall, start, top) {
+  const { length: w, point, band } = wall;
+  const course = (l, r, y, h, out = 0, tone = FRONTAGE.paint[0]) => {
+    band(l, r, y, h, out, tone, y >= 3.88 ? -0.49 : -1.02);
+    brickFace(brick, point(l, out), point(r, out), h, tone, y, { offset: l, rise: y });
+  };
+  const left = start + 1.05, right = 19.32, door = w - 3.52;
+  const pitch = (right - left) / 4;
+  course(start, left, 0, 3.88);
+  course(left, right, 0, 0.45);
+  course(left, right, 3.04, 3.88);
+  for (let j = 0; j < 4; j++) {
+    const x = left + pitch * j;
+    if (j) course(x - 0.15, x + 0.15, 0.45, 3.04);
+    charlotteBay(mass, glass, wall, x + (j ? 0.15 : 0), x + pitch - (j < 3 ? 0.15 : 0),
+      0.45, 3.04, 3, 0.56);
+  }
+  course(right, door, 0, 3.88);
+  course(door, door + 1.87, 2.85, 3.88);
+  course(door + 1.87, w, 0, 3.88);
+  charlotteBay(mass, glass, wall, door, door + 1.87, 0.035, 2.85, 2, 0.78, true);
+  for (const [l, r] of [[left - 0.31, right + 0.31], [door - 0.22, door + 2.09]]) {
+    canopy(mass, wall, l, r, 2.84, 3.73, 1.54, tires);
+    band(l, r, 2.53, 2.68, 1.54, tires, 1.47);
+  }
+  course(start, w, 3.88, 4.76);
+  let last = start;
+  for (let j = 0; j < 5; j++) {
+    const x = 8.1 + j * 4.12;
+    course(last, x - 0.51, 4.76, 6.49);
+    charlotteBay(mass, glass, wall, x - 0.51, x + 0.51, 4.76, 6.49, 1, 0.37);
+    last = x + 0.51;
+  }
+  course(last, w, 4.76, 6.49);
+  course(start, w, 6.49, top);
+  // The corbelled crown stops where the stucco on the chamfer starts.
+  course(start, w, 7.28, 7.61, 0.085);
+  course(start, w, 7.61, 7.84, 0.17, lintel);
+  band(start, w, 7.84, 7.93, 0.26, lintel, -0.12);
+}
+
+// The rear parapet drops to the membrane behind the high street
+// walls. Recess the service doors and vents inside the brick shell
+// instead of repeating the dining windows into the loading court.
+function serviceWing(mass, brick, glass, wall, roof, webster) {
+  const { length: w, band, point } = wall;
+  const tone = webster ? FRONTAGE.paint[0] : masonry[1];
+  const skin = (a, b, y, h) => {
+    band(a, b, y, h, 0, tone, -1.02);
+    brickFace(brick, point(a), point(b), h, tone, y, { offset: a, rise: y });
+  };
+  const bays = webster ? 3 : 7;
+  const pitch = w / bays;
+  skin(0, w, 3.48, 4.76);
+  skin(0, w, 6.49, roof);
+  for (let j = 0; j < bays; j++) {
+    const a = pitch * j, b = a + pitch, x = (a + b) / 2;
+    const door = webster ? j === 0 : j === 1 || j === 5;
+    const vent = webster ? j === 2 : j === 3;
+    if (door || vent) {
+      const l = x - 1.12, r = x + 1.12;
+      skin(a, l, 0, 3.48);
+      skin(r, b, 0, 3.48);
+      skin(l, r, 2.94, 3.48);
+      if (door) {
+        charlotteBay(mass, glass, wall, l, r, 0.035, 2.94, 2, 0.72, true);
+        canopy(mass, wall, l - 0.24, r + 0.24, 2.89, 3.46, 0.72, tires);
+      } else {
+        skin(l, r, 0, 1.02);
+        band(l, r, 1.02, 2.94, -0.39, tires, -1);
+        for (let k = 0; k < 12; k++) {
+          const y = 1.02 + 0.16 * k;
+          band(l, r, y, y + 0.075, -0.14, slate, -0.41);
+        }
+      }
+    } else skin(a, b, 0, 3.48);
+    if (webster || j === 1 || j === 5) {
+      skin(a, x - 0.54, 4.76, 6.49);
+      skin(x + 0.54, b, 4.76, 6.49);
+      charlotteBay(mass, glass, wall, x - 0.54, x + 0.54, 4.76, 6.49, 1, 0.36);
+    } else skin(a, b, 4.76, 6.49);
+    const h = roof + (webster ? 0.27 : j % 2 ? 0.14 : 0.34);
+    band(a, b, roof, h, 0, tone, -0.39);
+    band(a, b, h, h + 0.07, 0.056, slate, -0.43);
+  }
+  if (webster) {
+    band(0, w, 3.88, 4.76, 0.062, lintel);
+    band(0, w, 6.49, 7.16, 0.062, lintel);
+  }
+}
+
+// Keep the mapped chamfer. Set the core back from all four elevations
+// so the jambs, transoms and louvres have room to return into the wall.
 function stripedCorner({ mass, brick, formwork }, { ring, top }, glass, decks) {
-  const roof = top - 0.56;
+  const roof = top - 0.92;
   const side = face(mass, ring[5], ring[6]);
   const front = face(mass, ring[3], ring[4]);
-  const inset = d => [ring[0], ring[1], ring[2], front.point(0, -d),
-    front.point(front.length - 0.52 * d, -d), side.point(0.52 * d, -d), side.point(side.length, -d)];
-  mass.block(inset(0.91), { top: 3.88, tone: bronze, edges: false });
-  mass.block(inset(0.29), { base: 3.88, top: roof, tone: roofs[1], roof: slate, soffit: true, edges: false });
-  charlotteRoof(mass, decks, inset(0.29), side, roof);
+  const rear = face(mass, ring[0], ring[3]);
+  const inset = d => [rear.point(0.94, -0.94), front.point(0.94, -d),
+    front.point(front.length - 0.52 * d, -d), side.point(0.52 * d, -d), side.point(side.length - 0.94, -d)];
+  mass.block(inset(0.96), { top: 3.88, tone: bronze, edges: false });
+  mass.block(inset(0.45), { base: 3.88, top: roof, tone: roofs[1], roof: slate, soffit: true, edges: false });
+  charlotteRoof(mass, decks, [ring[0], ...ring.slice(3)], side, roof);
+  serviceWing(mass, brick, glass, rear, roof, false);
+  serviceWing(mass, brick, glass, face(mass, ring[6], ring[0]), roof, true);
 
-  // The lower coping steps down behind the high street fronts.
-  // Return it around the service doors on Webster.
-  around(mass, ring, (f, i) => {
+  for (const i of [3, 4, 5]) {
+    const f = face(mass, ring[i], ring[i + 1]);
     const { length: w, point, band, panel } = f;
-    if (i < 3 || i === 6) {
-      const webster = i === 6, height = webster ? roof + 0.36 : roof + 0.19;
-      band(0, w, 0, height, 0.015, masonry[4], -0.33);
-      brickFace(brick, point(0, 0.015), point(w, 0.015), height, masonry[4], 0, { scale: 1 });
-      band(-0.06, w + 0.06, height, height + 0.12, 0.08, slate, -0.39);
-      if (w < 1) return;
-      const count = Math.round(w / 4.1), pitch = w / count;
-      for (let j = 0; j < count; j++) {
-        const x = (j + 0.5) * pitch;
-        windowBay(f, x, 1.1, 4.91, 1.76, j, 0.035, 1);
-        if (j === 0 || (webster && j === 2)) {
-          lights(glass, f, x - 1.13, x + 1.13, 0.04, 2.86, 2, bronze, j);
-          band(x - 1.13, x + 1.13, 2.24, 2.34, 0.12, bronze);
-          for (const t of [x - 0.13, x + 0.13]) band(t - 0.03, t + 0.03, 0.86, 1.45, 0.16, silver);
-          canopy(mass, f, x - 1.43, x + 1.43, 2.78, 3.55, 0.82, tires);
-        } else if (webster || j === 1) {
-          panel(x - 1.14, x + 1.14, 0.88, 3.08, slate, 0.043);
-          for (let k = 0; k < 9; k++) band(x - 1.14, x + 1.14, 1 + k * 0.23, 1.08 + k * 0.23, 0.12, roofs[1]);
-        }
-        band(j * pitch, j * pitch + 0.32, 0, height, 0.15, cornice);
-      }
-      band(0, w, 3.81, 4.06, 0.22, lintel);
-      return;
-    }
-
     const end = i === 5 ? 5.64 : w;
-    const skin = (l, r, y, h, painted) => {
-      const tone = painted ? FRONTAGE.paint[0] : silver;
-      band(l, r, y, h, 0, tone, y >= 3.88 ? -0.34 : -0.94);
-      brickFace(painted ? brick : formwork, point(l), point(r), h, tone, y,
-        { offset: l, rise: y, scale: painted ? 1 : 0.59 });
+    const skin = (l, r, y, h) => {
+      band(l, r, y, h, 0, silver, y >= 3.88 ? -0.49 : -1.02);
+      brickFace(formwork, point(l), point(r), h, silver, y, { offset: l, rise: y, scale: 0.86 });
     };
-    const bays = (start, stop, count, painted) => {
-      const pitch = (stop - start) / count;
-      for (let j = 0; j < count; j++) {
-        const a = start + j * pitch, b = a + pitch, x = (a + b) / 2;
-        const door = i === 4, jamb = door ? 0.22 : painted ? 0.43 : 0.29;
-        const sill = door ? 0.035 : i === 5 && !painted ? 1.28 : 0.49;
-        const half = door ? 0.59 : painted ? 0.49 : 1.18;
-        skin(a, a + jamb, 0, 3.88, painted);
-        skin(b - jamb, b, 0, 3.88, painted);
-        if (!door) skin(a + jamb, b - jamb, 0, sill, painted);
-        skin(a + jamb, b - jamb, 2.88, 3.88, painted);
-        charlotteBay(mass, glass, f, a + jamb, b - jamb, sill, 2.88,
-          door ? 2 : painted ? 3 : 4, door ? 0.86 : 0.44, door);
-        skin(a, x - half, 4.76, 6.49, painted);
-        skin(x + half, b, 4.76, 6.49, painted);
-        charlotteBay(mass, glass, f, x - half, x + half, 4.76, 6.49, door ? 2 : painted ? 1 : 3, 0.23);
-      }
-      skin(start, stop, 3.88, 4.76, painted);
-      skin(start, stop, 6.49, top, painted);
-    };
-    bays(0, end, i === 3 ? 2 : 1, false);
-    if (i === 5) {
-      bays(end, w, 5, true);
-      band(end, w, 3.27, 3.46, 0.12, lintel);
-      band(end, w, 7.42, 7.74, 0.26, cornice);
-      band(end, w, 7.74, 7.97, 0.4, lintel);
-      canopy(mass, f, end + 0.84, w - 3.91, 2.83, 3.78, 1.45, tires);
+    const count = i === 3 ? 2 : 1;
+    for (let j = 0; j < count; j++) {
+      const a = end * j / count, b = end * (j + 1) / count, x = (a + b) / 2;
+      const door = i === 4, jamb = door ? 0.22 : 0.29;
+      const sill = door ? 0.035 : i === 5 ? 1.28 : 0.49;
+      const half = door ? 0.59 : 1.18;
+      skin(a, a + jamb, 0, 3.88);
+      skin(b - jamb, b, 0, 3.88);
+      if (!door) skin(a + jamb, b - jamb, 0, sill);
+      skin(a + jamb, b - jamb, 2.88, 3.88);
+      charlotteBay(mass, glass, f, a + jamb, b - jamb, sill, 2.88, door ? 2 : 4, door ? 0.86 : 0.44, door);
+      skin(a, x - half, 4.76, 6.49);
+      skin(x + half, b, 4.76, 6.49);
+      charlotteBay(mass, glass, f, x - half, x + half, 4.76, 6.49, door ? 2 : 3, 0.32);
     }
+    skin(0, end, 3.88, 4.76);
+    skin(0, end, 6.49, top);
+    if (i === 5) charlotteShops(mass, brick, glass, f, end, top);
     // Miter the smooth bands and the canopy on the same bisectors.
     const join = n => {
       const a = ring[n - 1], b = ring[n], c = ring[n + 1];
@@ -514,7 +573,7 @@ function stripedCorner({ mass, brick, formwork }, { ring, top }, glass, decks) {
       mass.loft(f.rect(-0.18, w + 0.18, 1.7, 0.09), f.rect(w / 2 - 0.025, w / 2 + 0.025, 1.7, 0.09),
         2.67, 4.04, tires, { cap: true, soffit: true });
     }
-  });
+  }
 }
 
 // The exposed west ends of the two Granby shops face the service
