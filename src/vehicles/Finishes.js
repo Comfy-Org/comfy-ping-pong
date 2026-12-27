@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { KINDS, ROUNDING, doorFoot, doorHandles, doorLines, flapHalf, fuelDoor, lidLines, roofLines, seamLines, slideTrack, tumblehome, wagonDoors } from './Kinds.js';
 import { lampSpans } from './geometry/Lamps.js';
+import { TYRE } from './geometry/Wheels.js';
 
 /** What the vehicles are finished in: the materials every car shares, and a street's own paints and glass. */
 
@@ -18,6 +19,10 @@ export function ensureMaterials() {
       emissive:'#191b1c',envMapIntensity:1.10}),
     lights: new THREE.MeshBasicMaterial({ vertexColors: true }),
     wheel: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.45 }),
+    // The same for a wheel that says which of itself is rubber (`tyre`), so that its tread and
+    // its wall can be drawn on it; and that again, for one that is going round (tyreTurning).
+    wheelTread: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.45 }),
+    wheelTurning: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.45 }),
     shadow: new THREE.MeshBasicMaterial({ color: '#000', transparent: true, opacity: 0.6, depthWrite: false }),
     // A whole vehicle far away: paint, glass, tyres and lamps in its vertex colours. The lamps
     // (`glow`) give their own light, as the near ones do.
@@ -44,6 +49,127 @@ export function ensureMaterials() {
       metalnessFactor *= bright;`);
   };
   mats.trim.customProgramCacheKey = () => 'vehicle-trim';
+  mats.wheelTread.onBeforeCompile = rubber(0);
+  mats.wheelTurning.onBeforeCompile = rubber(1);
+  mats.wheelTread.customProgramCacheKey = mats.wheelTurning.customProgramCacheKey = () => 'vehicle-tyre';
+}
+
+// A wheel is its tyre and its rim in one mesh, and a shared wheel's tyre says which of it it is
+// (`tyre`, from geometry/Wheels.js: its radius, its rim's, half its width and where its middle is
+// along the axle; noughts on the metal). Where it is rubber it is matt and no metal, as a tyre is
+// in the middle distance, and what is moulded into it (TYRE) is drawn on it: the tread's cuts and
+// grooves in their own shade, and the ribs and rings of the wall as they tip the light. A cut
+// narrower than a pixel is that share of the pixel, and from further off than one cut can be
+// told from the next the rubber is the even tone they come to. None of it is a triangle. (A wheel
+// that doesn't say is drawn in `mats.wheel`, which is as it was.)
+//
+// `turning` is for a wheel that is going round: what goes round with it is the blur it would be,
+// which is that same even tone, and what runs round it (the grooves, the wall's rings) is as it
+// was. The two are one program.
+const glsl = (n) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
+const rubber = (turning) => (shader) => {
+  const T = Object.fromEntries(Object.entries(TYRE).map(([name, v]) => [name, Array.isArray(v) ? v.map(glsl) : glsl(v)]));
+  const outerAt = `(${T.outer[0]} + ${T.outer[1]}) * 0.5`, outerHalf = `(${T.outer[1]} - ${T.outer[0]}) * 0.5`;
+  shader.uniforms.tyreTurning = { value: turning };
+  shader.vertexShader = 'attribute vec4 tyre;\nvarying vec4 vTyre;\nvarying vec3 vWheel;\n' + shader.vertexShader.replace(
+    '#include <begin_vertex>', '#include <begin_vertex>\n vTyre = tyre; vWheel = position;');
+  shader.fragmentShader = `
+      varying vec4 vTyre;
+      varying vec3 vWheel;
+      uniform float tyreTurning;
+
+      // How much of this pixel is in a cut, of cuts that repeat round the wheel: \`at\` counts them
+      // and is whole on the middle of one, \`share\` is how much of the way to the next a cut is
+      // across, and \`px\` how much of it a pixel is.
+      float tyreCuts(float at, float share, float px) {
+        float d = abs(fract(at + 0.5) - 0.5);
+        float one = clamp((min(d + px*0.5, share*0.5) - max(d - px*0.5, -share*0.5)) / max(px, 1e-5), 0.0, 1.0);
+        return mix(one, share, max(smoothstep(0.12, 0.4, px), tyreTurning));
+      }
+
+      // One groove, or one band: \`d\` from its middle, and a pixel, in the same measure.
+      float tyreBand(float d, float halfWidth, float px) {
+        return clamp((min(d + px*0.5, halfWidth) - max(d - px*0.5, -halfWidth)) / max(px, 1e-6), 0.0, 1.0);
+      }
+    ` + shader.fragmentShader
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      // (Off the rubber nothing below is used: the metal is drawn as it was, to the last bit.)
+      bool rubber = vTyre.x > 0.01;
+      float tyreR = max(vTyre.x, 0.05), tyreH = max(vTyre.z, 0.01);
+      float tyreRad = length(vWheel.yz);
+      // Across the tread: 0 on its middle, 1 at the tyre's edge.
+      float tyreX = (vWheel.x - vTyre.w) / tyreH, tyreA = abs(tyreX);
+      float pxX = fwidth(vWheel.x) / tyreH, pxRad = fwidth(tyreRad);
+      // Round the wheel. (The angle has a seam in it; how fast it turns from pixel to pixel has none.)
+      float tyreTurn = tyreRad > 1e-4 ? atan(vWheel.z, vWheel.y) / 6.2831853 : 0.0;
+      vec2 turning = vec2(vWheel.y*dFdx(vWheel.z) - vWheel.z*dFdx(vWheel.y), vWheel.y*dFdy(vWheel.z) - vWheel.z*dFdy(vWheel.y)) / max(tyreRad*tyreRad, 1e-5);
+      float pxTurn = (abs(turning.x) + abs(turning.y)) / 6.2831853;
+      // How near: 1 where a pixel is 3 mm of the tyre or less, 0 where it is a centimetre.
+      float tyreNear = 1.0 - smoothstep(0.003, 0.010, min(length(dFdx(vWheel)), length(dFdy(vWheel))));
+      // The tread and its shoulders, as against the walls.
+      float crown = smoothstep(0.925, 0.94, tyreRad / tyreR);
+      // The cuts across: they lean back towards the edges, and one side's are between the other's.
+      float cutAt = tyreTurn * ${T.blocks} + ${T.lean} * tyreA + 0.5 * step(0.0, tyreX);
+      float pxCut = pxTurn * ${T.blocks} + ${T.lean} * pxX;
+      float onShoulder = smoothstep(-0.5, 0.5, (tyreA - ${T.outer[1]}) / max(pxX, 1e-5)) * crown;
+      float shoulderCut = tyreCuts(cutAt, ${T.cut}, pxCut) * onShoulder;
+      float onRibs = (step(${T.groove[1]}, tyreA) * step(tyreA, ${T.outer[0]}) + step(tyreA, ${T.groove[0]})) * crown;
+      float sipe = tyreCuts(cutAt + 0.5, ${T.sipe}, pxCut) * onRibs;
+      // The grooves round it: the two in the mesh are in their own shade, the deeper the darker.
+      float outerGroove = tyreBand(tyreA - ${outerAt}, ${outerHalf}, pxX) * crown;
+      float cutGroove = clamp(1.0 - abs(tyreA - (${T.groove[0]} + ${T.groove[1]}) * 0.5) / ((${T.groove[1]} - ${T.groove[0]}) * 0.5), 0.0, 1.0) * crown;
+      float treadCut = max(max(shoulderCut, outerGroove), sipe);
+      // The wall, from the rim's edge (0) to the shoulder (1).
+      float wallFoot = vTyre.y + 0.008, wallTall = max(0.95 * tyreR - wallFoot, 0.01);
+      float wallAt = (tyreRad - wallFoot) / wallTall, pxWall = pxRad / wallTall;
+      float wall = (1.0 - crown) * step(0.0, wallAt);
+      float ribbed = tyreBand(wallAt - (${T.ribbed[0]} + ${T.ribbed[1]}) * 0.5, (${T.ribbed[1]} - ${T.ribbed[0]}) * 0.5, pxWall) * wall;
+      float between = tyreCuts(tyreTurn * ${T.ribs}, 0.5, pxTurn * ${T.ribs}) * ribbed;
+      // Rubber is dark grey, not black: the tread scuffed by the road, the wall less so. (From
+      // further off it is the tone a tyre is in the middle distance.)
+      if (rubber) diffuseColor.rgb *= mix(1.0, mix(2.3, 3.0, crown) * (1.0 - 0.2 * ribbed), tyreNear);`)
+    .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      if (rubber) {
+        roughnessFactor = mix(0.78, 0.95, max(crown, ribbed));
+        metalnessFactor = 0.0;
+      }`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      // How far in or out the rubber is here, metres: what is moulded on it tips the light. (A
+      // slope is taken over two pixels at the least, or it is a different slope in each.)
+      float slope = max(2.0 * pxWall, 0.045);
+      float guard = smoothstep(${T.guard[0]}, ${T.guard[0]} + slope, wallAt) * (1.0 - smoothstep(${T.guard[1]} - slope, ${T.guard[1]}, wallAt));
+      float ringWide = max(0.0014, 2.0 * pxRad);
+      float ring = max(1.0 - smoothstep(0.25 * ringWide, ringWide, abs(wallAt - ${T.rings[0]}) * wallTall), 1.0 - smoothstep(0.25 * ringWide, ringWide, abs(wallAt - ${T.rings[1]}) * wallTall))
+        * (0.0014 / ringWide) * (1.0 - smoothstep(1.0, 3.0, pxRad / 0.0014));
+      float cutDeep = max(tyreCuts(cutAt, ${T.cut}, max(2.0 * pxCut, 0.05)) * onShoulder * (1.0 - tyreTurning), tyreBand(tyreA - ${outerAt}, ${outerHalf}, max(2.0 * pxX, 0.02)) * crown);
+      float recess = rubber ? wall * (0.0022 * guard + 0.0011 * ring) - 0.0007 * between * (1.0 - tyreTurning) - 0.005 * cutDeep : 0.0;${TILT}
+      float steep = length(tilt);
+      if (rubber && steep > 0.0) normal = normalize(normal - tilt * min(1.0, 0.7 / steep));`)
+    .replace('#include <opaque_fragment>', `if (rubber) outgoingLight *= 1.0 - max(0.8 * treadCut, max(0.7 * cutGroove, 0.3 * between));
+      #include <opaque_fragment>`);
+};
+
+// A tyre that is going round is a blur: its cuts go by too fast to be seen, and drawn sharp they
+// would stand still, or run backwards, as spokes do on film. A wheel has turned too far between
+// two pictures for its cuts when it has turned `blur` (radians: the cuts are 2π / TYRE.blocks
+// apart, and half that is the most that can be followed); it is sharp again under `sharp`, or
+// when it has been still for `rest` (ms: one picture may be drawn more than once).
+export const TURNING = { blur: 0.03, sharp: 0.018, rest: 120 };
+const turned = new WeakMap();
+
+/**
+ * A wheel's own `onBeforeRender`: it is drawn in `mats.wheelTurning` while it is going round and
+ * in `mats.wheelTread` when it is not, whoever turns it and however (its `rotation.x` is all this reads).
+ */
+export function tyreTurning() {
+  const now = performance.now(), angle = this.rotation.x;
+  let was = turned.get(this);
+  if (!was) turned.set(this, was = { angle, at: now, step: 0 });
+  if (angle !== was.angle) Object.assign(was, { step: Math.abs(angle - was.angle), angle, at: now });
+  else if (now - was.at > TURNING.rest) was.step = 0;
+  const blurred = this.material === mats.wheelTurning;
+  const blur = was.step > (blurred ? TURNING.sharp : TURNING.blur);
+  if (blur !== blurred) this.material = blur ? mats.wheelTurning : mats.wheelTread;
 }
 
 /** One set of paints and windows per street. All its cars share a curb-height reflection. */

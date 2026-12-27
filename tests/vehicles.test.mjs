@@ -8,20 +8,21 @@
 // else, a seam where each bumper meets its wing and along the top of the sill, a joint along
 // each edge of a roof that has no bars on it, a pull on each door with a hollow pressed into the
 // door behind it, behind a door that slides the slot it slides back along, the little lamps on the flanks clear of the wheels, somebody at the wheel of whatever is being driven, a body that moves on its
-// springs over wheels that stay on the road, and all of it for fewer triangles than the close-up
-// level cost before it.
+// springs over wheels that stay on the road, tyres with a tread and a wall moulded in their
+// rubber, which blur as they turn, and all of it for fewer triangles than the close-up level cost
+// before it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Box3, Color, Group, PerspectiveCamera, Raycaster, Vector3 } from 'three';
+import { Box3, Color, Group, PerspectiveCamera, Raycaster, ShaderLib, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
 import { ARCH_ROOM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, backDoorFoot, doorFoot, doorHandles, doorLines, flapHalf, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, slideTrack, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
-import { mats, vehiclePaint } from '../src/vehicles/Finishes.js';
+import { TURNING, mats, tyreTurning, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
 import { OVERSHOOT, Ride, rideOf } from '../src/vehicles/Ride.js';
-import { RIMS, brakeRoom, wheelFar, wheelGeo } from '../src/vehicles/geometry/Wheels.js';
+import { RIMS, TYRE, brakeRoom, tyreFace, tyreWall, wheelFar, wheelGeo } from '../src/vehicles/geometry/Wheels.js';
 import { WELL, cabinTones, helm, seatRows } from '../src/vehicles/geometry/Cabin.js';
 import { FIGURES } from '../src/vehicles/geometry/Occupant.js';
 import { LINING } from '../src/vehicles/geometry/Arches.js';
@@ -350,6 +351,163 @@ test('a close-up wheel on a shared rim is under 2,200 triangles, and only an ope
     if (room) assert.ok(room.disc > 0 && room.room > 0.02 && room.disc + room.room < 0.23 / 2, `${style}: ${JSON.stringify(room)}`);
   }
   assert.ok(triangles(wheelGeo(0.34, 0.23, 'truck', { dual: true })) < 2400);
+});
+
+test('a tyre says which of its wheel is rubber: all of the tyre, both of a pair, and none of the rim', () => {
+  const black = new Color('#151515');
+  for (const style of RIMS) {
+    for (const dual of style === 'truck' ? [false, true] : [false]) {
+      const r = 0.4, tw = 0.24, h = tw / 2;
+      const g = wheelGeo(r, tw, style, { dual }), rubber = g.attributes.tyre;
+      // (The two fitted to photographs keep the tyres they had.)
+      if (style === 'steel' || style === 'nine') { assert.equal(rubber, undefined, style); continue; }
+      const at = g.attributes.position, tone = g.attributes.color;
+      assert.ok(rubber.itemSize === 4 && rubber.count === at.count, style);
+      const middles = new Map();
+      let lowest = Infinity;
+      for (let i = 0; i < at.count; i++) {
+        const marked = rubber.getX(i) > 0;
+        const isBlack = Math.abs(tone.getX(i) - black.r) < 1e-6 && Math.abs(tone.getY(i) - black.g) < 1e-6 && Math.abs(tone.getZ(i) - black.b) < 1e-6;
+        assert.equal(marked, isBlack, `${style}: vertex ${i}`);
+        if (!marked) { assert.deepEqual([rubber.getY(i), rubber.getZ(i), rubber.getW(i)], [0, 0, 0], style); continue; }
+        // What it says of itself is so: its radius, half its width, and where its middle is along the axle.
+        const rim = rubber.getY(i), middle = rubber.getW(i), radius = Math.hypot(at.getY(i), at.getZ(i));
+        assert.ok(Math.abs(rubber.getX(i) - r) < 1e-6 && Math.abs(rubber.getZ(i) - h) < 1e-6 && rim > r * 0.55 && rim < r * 0.75, `${style}: ${rubber.getX(i)}, ${rim}, ${rubber.getZ(i)}`);
+        assert.ok(radius < r + 1e-5 && radius > rim - 0.0101 && Math.abs(at.getX(i) - middle) < h * 1.01 + 1e-5, `${style}: a vertex ${radius.toFixed(3)} out, ${(at.getX(i) - middle).toFixed(3)} across`);
+        lowest = Math.min(lowest, radius - rim);
+        middles.set(Math.round(middle * 1000), (middles.get(Math.round(middle * 1000)) ?? 0) + 1);
+      }
+      assert.ok(Math.abs(lowest + 0.01) < 1e-5, `${style}: its bead is ${lowest.toFixed(4)} from the rim’s radius`);
+      // One tyre, or the two of a pair: the second is inboard by a tyre’s width and the gap between them.
+      assert.deepEqual([...middles.keys()].sort((a, b) => a - b), dual ? [Math.round(-(tw + 0.035) * 1000), 0] : [0], style);
+      assert.equal(middles.get(0) / 3, 840, `${style}: the outer tyre’s triangles`);
+    }
+  }
+});
+
+test('what is moulded into a tyre is on the part of it that it belongs to, and none of it is writing', () => {
+  const { groove, outer, blocks, cut, lean, sipe, guard, rings, ribbed, ribs } = TYRE;
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], r = k.r, h = k.tw / 2;
+    const ri = r * (k.rims === 'truck' ? 0.6 : k.rims === 'cap' ? 0.66 : 0.7);
+    const face = tyreFace(r, ri), [foot, top] = tyreWall(r, ri);
+    // How far out the tyre is at a station across its tread (the outer face, from the shoulder in).
+    const crown = face.slice(4).reverse();
+    const radiusAt = (a) => {
+      const i = crown.findIndex(([, w]) => w >= a);
+      if (i <= 0) return crown[Math.max(i, 0)][0];
+      const [r0, w0] = crown[i - 1], [r1, w1] = crown[i];
+      return r0 + (r1 - r0) * (a - w0) / (w1 - w0);
+    };
+    // The two grooves in the mesh are where the finish shades them.
+    assert.deepEqual(face.slice(-3).map(([radius, w]) => [+(r - radius).toFixed(4), +w.toFixed(4)]), [[0, groove[1]], [0.009, +((groove[0] + groove[1]) / 2).toFixed(4)], [0, groove[0]]], kind);
+    // The outer grooves are in the tread, clear of those and short of where it turns down to the shoulder.
+    assert.ok(outer[0] > groove[1] + 0.1 && outer[1] > outer[0] && r - radiusAt(outer[1]) < 0.004, `${kind}: the tyre is ${(r - radiusAt(outer[1])).toFixed(4)} down at the outer groove`);
+    const wide = (outer[1] - outer[0]) * h;
+    assert.ok(wide > 0.004 && wide < 0.012, `${kind}: an outer groove ${wide.toFixed(4)} wide`);
+    // The cuts across the shoulders: blocks a few centimetres long, cut a few millimetres apart, leaning less than one into the next.
+    const pitch = 2 * Math.PI * r / blocks;
+    assert.ok(Number.isInteger(blocks) && pitch > 0.025 && pitch < 0.055 && pitch * cut > 0.004 && pitch * cut < 0.01, `${kind}: a block ${pitch.toFixed(4)} long, cut ${(pitch * cut).toFixed(4)}`);
+    assert.ok(lean > 0 && lean < 1 && sipe > 0 && sipe < cut / 2 && pitch * sipe > 0.001, kind);
+    // The wall, from the rim's edge up: a rib, a ring, a plain band, a ring, and the ribbed band under the shoulder.
+    assert.deepEqual([foot, top], [face[1][0], face[4][0]], kind);
+    const stations = [0, ...guard, ...rings, ...ribbed, 1];
+    for (let i = 1; i < stations.length; i++) assert.ok(stations[i] > stations[i - 1], `${kind}: ${stations}`);
+    const tall = top - foot;
+    assert.ok(tall > 0.06 && (guard[1] - guard[0]) * tall > 0.008 && (ribbed[1] - ribbed[0]) * tall > 0.008, `${kind}: a wall ${tall.toFixed(3)} tall`);
+    assert.ok(rings[0] - guard[1] > 0.1 && ribbed[0] - rings[1] > 0.03, kind);
+    // Where a maker's name would be, between the rings, there is nothing: a third of the wall or so, left plain.
+    assert.ok(rings[1] - rings[0] > 0.25, kind);
+    const rib = 2 * Math.PI * top / ribs;
+    assert.ok(Number.isInteger(ribs) && rib > 0.004 && rib < 0.01, `${kind}: a rib every ${rib.toFixed(4)}`);
+  }
+  // Every mark is a ring round the wheel or one cut repeated evenly round it: that is all the finish can draw.
+  const shader = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader };
+  mats.wheelTread.onBeforeCompile(shader, null);
+  const turns = shader.fragmentShader.match(/tyreTurn \* [^;,)]+/g);
+  assert.deepEqual([...new Set(turns)].sort(), [`tyreTurn * ${blocks}.0 + ${lean} * tyreA + 0.5 * step(0.0`, `tyreTurn * ${ribs}.0`].sort());
+});
+
+test('rubber is matt, its tread is shaded and its wall tips the light; a turning wheel is the same program with the cuts blurred', () => {
+  const compiled = (material) => {
+    const shader = { uniforms: {}, vertexShader: ShaderLib.standard.vertexShader, fragmentShader: ShaderLib.standard.fragmentShader };
+    material.onBeforeCompile(shader, null);
+    return shader;
+  };
+  const still = compiled(mats.wheelTread), turning = compiled(mats.wheelTurning);
+  // Every place the finish is put in is there in the renderer's own shader.
+  for (const chunk of ['#include <color_fragment>', '#include <metalnessmap_fragment>', '#include <normal_fragment_maps>', '#include <opaque_fragment>']) {
+    assert.equal(ShaderLib.standard.fragmentShader.split(chunk).length, 2, chunk);
+  }
+  assert.ok(ShaderLib.standard.vertexShader.includes('#include <begin_vertex>'));
+  assert.ok(still.vertexShader.startsWith('attribute vec4 tyre;') && still.vertexShader.includes('vTyre = tyre; vWheel = position;'));
+  // The metal is as it was: nothing is changed but where the wheel says it is rubber.
+  const [, ...added] = still.fragmentShader.split('bool rubber = vTyre.x > 0.01;');
+  assert.equal(added.length, 1);
+  const changes = added[0].match(/^.*\b(diffuseColor\.rgb \*=|roughnessFactor =|metalnessFactor =|normal = normalize\(normal - tilt|outgoingLight \*= 1\.0 - max).*$/gm);
+  assert.deepEqual(changes.map((line) => line.trim()), [
+    'if (rubber) diffuseColor.rgb *= mix(1.0, mix(2.3, 3.0, crown) * (1.0 - 0.2 * ribbed), tyreNear);',
+    'roughnessFactor = mix(0.78, 0.95, max(crown, ribbed));',
+    'metalnessFactor = 0.0;',
+    'if (rubber && steep > 0.0) normal = normalize(normal - tilt * min(1.0, 0.7 / steep));',
+    'if (rubber) outgoingLight *= 1.0 - max(0.8 * treadCut, max(0.7 * cutGroove, 0.3 * between));',
+  ]);
+  assert.match(still.fragmentShader, /if \(rubber\) \{\s+roughnessFactor = mix\(0\.78, 0\.95, max\(crown, ribbed\)\);\s+metalnessFactor = 0\.0;\s+\}/);
+  assert.ok(still.fragmentShader.includes('float recess = rubber ? '));
+  // (Nothing is left of the numbers but numbers.)
+  assert.ok(!/undefined|NaN|\$\{/.test(still.fragmentShader));
+  for (const n of [TYRE.blocks, TYRE.ribs]) assert.ok(still.fragmentShader.includes(`* ${n}.0`), `${n}`);
+  // Still and turning are one program, and differ by one number.
+  assert.equal(still.fragmentShader, turning.fragmentShader);
+  assert.equal(still.vertexShader, turning.vertexShader);
+  assert.equal(mats.wheelTread.customProgramCacheKey(), 'vehicle-tyre');
+  assert.equal(mats.wheelTurning.customProgramCacheKey(), 'vehicle-tyre');
+  assert.deepEqual([still.uniforms.tyreTurning.value, turning.uniforms.tyreTurning.value], [0, 1]);
+  for (const key of ['roughness', 'metalness', 'vertexColors', 'map', 'normalMap', 'bumpMap']) assert.equal(mats.wheelTurning[key], mats.wheelTread[key], key);
+  // What goes round with the wheel is blurred by that number, and what runs round it is not.
+  assert.ok(still.fragmentShader.includes('return mix(one, share, max(smoothstep(0.12, 0.4, px), tyreTurning));'));
+  assert.equal(still.fragmentShader.split('tyreTurning').length - 1, 4);
+});
+
+test('a tyre is drawn blurred while its wheel goes round and sharp when it stops, whoever turns it', async () => {
+  // A wheel that turns half the way from one cut to the next between two pictures can't be followed: it blurs before that.
+  assert.ok(TURNING.blur < Math.PI / TYRE.blocks && TURNING.sharp < TURNING.blur && TURNING.rest >= 100);
+  for (const kind of ['sedan', 'van', 'bus', 'boxTruck']) {
+    const car = makeCar(2, { kind });
+    for (const wheel of car.wheels) {
+      assert.equal(wheel.onBeforeRender, tyreTurning, kind);
+      assert.equal(wheel.material, mats.wheelTread, kind);
+      const drawn = () => { wheel.onBeforeRender(); return wheel.material; };
+      assert.equal(drawn(), mats.wheelTread, 'standing');
+      wheel.rotation.x += TURNING.blur * 0.9;
+      assert.equal(drawn(), mats.wheelTread, 'creeping');
+      wheel.rotation.x += TURNING.blur * 1.5;
+      assert.equal(drawn(), mats.wheelTurning, 'rolling');
+      // (One picture may be drawn more than once: a reflection, a second camera.)
+      assert.equal(drawn(), mats.wheelTurning, 'the same picture again');
+      wheel.rotation.x -= TURNING.blur * 1.5;
+      assert.equal(drawn(), mats.wheelTurning, 'rolling back');
+      wheel.rotation.x += (TURNING.blur + TURNING.sharp) / 2;
+      assert.equal(drawn(), mats.wheelTurning, 'slowing, and not yet slow');
+      wheel.rotation.x += TURNING.sharp * 0.9;
+      assert.equal(drawn(), mats.wheelTread, 'slow');
+      wheel.rotation.x += 1;
+      assert.equal(drawn(), mats.wheelTurning);
+    }
+    await new Promise((done) => setTimeout(done, TURNING.rest + 40));
+    for (const wheel of car.wheels) {
+      wheel.onBeforeRender();
+      assert.equal(wheel.material, mats.wheelTread, `${kind}: stopped`);
+      // Its geometry, its place and what a city reads of it are untouched by any of that.
+      assert.deepEqual(Object.keys(wheel.userData).sort(), ['radius', 'wheel'], kind);
+    }
+  }
+  // The wheels fitted to a photograph don't say where their rubber is: they are drawn as they were, and left to themselves.
+  for (const curb of [makeCar(0, { kind: 'sedan', parked: true, curbSedan: true }), makeCar(0, { kind: 'curbWagon' })]) {
+    for (const wheel of curb.wheels) assert.ok(!wheel.geometry.attributes.tyre && wheel.material === mats.wheel && !Object.hasOwn(wheel, 'onBeforeRender'));
+  }
+  assert.equal(mats.wheel.onBeforeCompile.toString(), new mats.wheel.constructor().onBeforeCompile.toString(), 'no shading of its own');
+  assert.ok(!Object.hasOwn(mats.wheel, 'customProgramCacheKey'));
 });
 
 test('a caliper is the car’s and not the wheel’s: it is in the trim, close to only, one at each wheel', () => {

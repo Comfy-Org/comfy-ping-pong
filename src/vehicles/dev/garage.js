@@ -13,6 +13,7 @@ import { standard, basic, phong } from '../../world/Materials.js';
  *     &parked=1       as they stand at the kerb: lamps unlit, nobody in them
  *     &driver=none|0|1|2…  nobody at the wheel, or which figure (default: by the vehicle's place in the row)
  *     &lean=2,-1.5    the body on its springs: nose down and +x side up, degrees (close to only)
+ *     &roll=8         every wheel going round as it would at so many metres a second
  *     &dist=12        how far back the camera stands, metres
  *     &line=z &yaw=-60   stand them down the street instead of across it, each turned so many degrees
  *
@@ -111,6 +112,8 @@ const dist = +(query.get('dist') ?? Math.max(11, kinds.length * 4.2));
 let spin = 0;
 renderer.setAnimationLoop(() => {
   if (query.get('spin') === '1') for (const car of cars) car.obj.rotation.y = (spin += .0004);
+  // roll=8: every wheel goes round as it would at 8 m/s, a sixtieth of a second to the frame.
+  if (query.has('roll')) for (const car of cars) for (const wheel of car.wheels) wheel.rotation.x += +query.get('roll') / 60 / wheel.userData.radius;
   look(query.get('view') ?? 'front', dist);
 });
 window.garage.ready = true;

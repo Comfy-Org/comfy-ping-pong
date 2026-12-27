@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { vehicleShadowTexture } from './VehicleShadow.js';
 import { ARCH_ROOM, BUS_SILVER, KINDS, PAINT, SEQ, VAN_WHITE, WORK_RACK_TOP, axles } from './Kinds.js';
-import { VehicleFinishes, ensureMaterials, finishesFor, mats, vehiclePaint } from './Finishes.js';
+import { VehicleFinishes, ensureMaterials, finishesFor, mats, tyreTurning, vehiclePaint } from './Finishes.js';
 import { DETAIL, VehicleDetail } from './VehicleLOD.js';
 import { OVERSHOOT, rideOf } from './Ride.js';
 import { LIT } from './geometry/Lamps.js';
@@ -22,7 +22,8 @@ import { LINING } from './geometry/Arches.js';
  * greenhouse leans in. Detail (lamp clusters, grilles, wipers, wheel wells, an underbody and what
  * hangs from it, and a cabin under the glass: a sunk floor, rows of seats, a dashboard and a wheel)
  * is merged by material into vertex-coloured meshes. Door shut lines and the filler flap are drawn
- * by the paint (Finishes.js) and cost no geometry.
+ * by the paint (Finishes.js) and cost no geometry; nor do a tyre's tread and what is moulded into
+ * its wall, which its rubber draws, and blurs while the wheel is going round.
  *
  * A vehicle in traffic has a driver: a plain figure with no face, one of a few (geometry/
  * Occupant.js), drawn with the trim, so it is no draw of its own, and seen where the street's
@@ -162,13 +163,17 @@ export function makeCar(i, opts = {}) {
   }
   const wheels = [];
   for (const [x, z, dual] of g.wheelAt) {
-    const w = new THREE.Mesh(dual ? g.wheelDual : g.wheel, curbSedan ? finishes?.curbWheel ?? mats.wheel : mats.wheel);
+    const wheel = dual ? g.wheelDual : g.wheel;
+    // (A shared wheel says which of itself is rubber, and has a tread drawn on it; the two fitted to photographs are as they were.)
+    const w = new THREE.Mesh(wheel, curbSedan ? finishes?.curbWheel ?? mats.wheel : wheel.attributes.tyre ? mats.wheelTread : mats.wheel);
     w.position.set(x, k.r, z);
     if (x < 0) w.scale.x = -1; // the rim face is modelled on +x; mirror it for the left side
     w.rotation.x = (i * 1.7 + x * 3 + z) % (Math.PI * 2); // so the spokes don't all line up
     w.castShadow = true;
     w.userData.wheel = true;
     w.userData.radius = k.r;
+    // (A tyre with a tread is a blur while it is going round.)
+    if (w.material === mats.wheelTread) w.onBeforeRender = tyreTurning;
     wheels.push(w);
     obj.add(w);
     obj.only(0, w);
