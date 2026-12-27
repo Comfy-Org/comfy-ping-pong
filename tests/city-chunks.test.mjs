@@ -762,6 +762,46 @@ test('instance LOD keeps exact seams and holds both tiers on outward motion', ()
   assert.equal(original.index, null);
 });
 
+test('instance LOD defers the index scan through near draws and the outward margin', t => {
+  const source = panel().setIndex([0, 1, 2, 2, 2, 6, 6, 7, 8]);
+  const reads = t.mock.method(source.index, 'getX');
+  const mesh = new InstancedMesh(source, undefined, 1);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', mesh, {
+    instanceLOD: { midAt: 10, farAt: 20, distantAt: 30, hysteresis: 2, returnHysteresis: 3 },
+  });
+  for (const distance of [0, 10, 12]) chunks.update(at(-distance));
+  assert.equal(reads.mock.callCount(), 0);
+  assert.equal(mesh.geometry, source);
+  chunks.update(at(-13));
+  const mid = mesh.geometry;
+  assert.deepEqual([...mid.index.array], [0, 1, 2, 6, 7, 8]);
+  chunks.update(at(-8));
+  assert.equal(mesh.geometry, mid);
+  chunks.update(at(-7));
+  assert.equal(mesh.geometry, source);
+  chunks.update(at(-40));
+  assert.deepEqual([...mesh.geometry.index.array], [0, 1, 2, 1, 7, 8]);
+  assert.equal(reads.mock.callCount(), source.index.count);
+});
+
+test('hidden instances defer LOD and use nominal thresholds on their first shadow draw', t => {
+  const source = panel().setIndex([0, 1, 2, 2, 2, 6, 6, 7, 8]);
+  const reads = t.mock.method(source.index, 'getX');
+  const mesh = new InstancedMesh(source, undefined, 1);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', mesh, {
+    cullInstances: 'perPass', instanceLOD: { midAt: 10, farAt: 20, hysteresis: 2 },
+  });
+  const miss = new Box3(new Vector3(5, -1, -1), new Vector3(6, 1, 1));
+  const sun = miss.clone().translate(new Vector3(-5, 0, 0));
+  chunks.update(at(-40), miss);
+  assert.equal(reads.mock.callCount(), 0);
+  chunks.update(at(-11), miss, sun, { camera: new PerspectiveCamera() });
+  assert.deepEqual([...mesh.geometry.index.array], [0, 1, 2, 6, 7, 8]);
+  assert.equal(reads.mock.callCount(), source.index.count);
+});
+
 test('instance LOD writes geometry only on a change and restores a replaced tier', () => {
   const chunks = new CityChunks(new Group(), []);
   const source = panel(), row = new InstancedMesh(source, undefined, 1);

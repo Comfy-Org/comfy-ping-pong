@@ -73,7 +73,8 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'town-point-furniture',
       bounds: { minX: -440, maxX: -70, minZ: 930, maxZ: 1080, minY: -2, maxY: 4 },
-      ...streetProps,
+      // The twin pendants share matching corners beyond the adjacent face.
+      ...avenueProps,
       load: () => import('./props/TownPointFurniture.js'),
       build: ({ parkFurniture }) => {
         const group = new Group();
