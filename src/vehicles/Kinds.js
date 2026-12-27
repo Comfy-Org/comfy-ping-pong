@@ -216,5 +216,40 @@ export function fuelDoor(k) {
   return [Math.min(zr + arch + 0.02, (Math.min(rear - sweep, pillar) + zr) / 2 + 0.1), k.belt - 0.16];
 }
 
+/** How high the middle of the rear plate stands: in a van's doors or a pickup's tailgate, under the lamps of anything else. */
+export const tailPlate = (k) => (k.van ? 0.75 : k.pickup ? k.deck - 0.42 : k.deck - 0.37);
+
+/**
+ * How every body but a bus's is rounded off (geometry/Shell.js, `deform`): over the last `reach`
+ * metres at each end its sides draw in, by `tuck` of its width at the very end, and its nose and
+ * tail sweep back towards the corners, by `sweep` metres at its full width. The paint undoes this
+ * to find where on the body it is (Finishes.js).
+ */
+export const ROUNDING = { reach: 0.8, tuck: 0.12, sweep: 0.23 };
+
+/**
+ * Where a kind's bonnet and its boot lid are cut, or null for a kind whose own model has its
+ * panels (a bus, a truck, a van, the curb wagon). Like the doors', these are places on the body
+ * before it is rounded off (ROUNDING), where every edge is straight; the paint draws them as shut
+ * lines (Finishes.js).
+ *
+ *   bonnet  its two sides run forward from the foot of the screen (z = `cowl`), `half` out from
+ *           the middle, and turn in to meet across the nose at z = `lead`; nothing below `floor`
+ *   tail    a saloon's boot lid, or null: a hatch's tailgate and a pickup's are parts of their
+ *           models (geometry/Car.js). Its two sides are `half` out from the middle; they run
+ *           back along the deck from the rear screen (z = `reach`), over the edge of the tail
+ *           and down it to the lower edge at `low`, under the plate. Nothing above `high`.
+ */
+export function lidLines(k) {
+  if (k.bus || k.box || k.van || k === KINDS.curbWagon) return null;
+  const half = k.L / 2;
+  return {
+    bonnet: { half: k.W / 2 * 0.8, lead: half - 0.14, cowl: half - k.cowl, floor: k.nose - 0.2 },
+    // (The plate's pocket is 0.105 either way of its middle, and has a lip round it.)
+    tail: k.hatch || k.pickup ? null
+      : { half: k.W / 2 * 0.78, low: tailPlate(k) - 0.145, high: k.deck + 0.03, reach: half - k.deckZ + 0.02 },
+  };
+}
+
 /** The top of the load carried over the work pickup's cab. */
 export const WORK_RACK_TOP=2.17;

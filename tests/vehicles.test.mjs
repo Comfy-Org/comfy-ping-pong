@@ -4,7 +4,8 @@
 // with distance, the lamps answer to braking and turning, a street that drives on the right gets
 // mirrored vehicles, and nothing on any of them can carry a name, a badge or a plate number. Then
 // what is seen close to: a cabin under the glass, doors and a filler flap cut where the body has
-// room for them, somebody at the wheel of whatever is being driven, a body that moves on its
+// room for them, a bonnet and a boot lid cut in the paint of the panels they are and nowhere
+// else, somebody at the wheel of whatever is being driven, a body that moves on its
 // springs over wheels that stay on the road, and all of it for fewer triangles than the close-up
 // level cost before it.
 import test from 'node:test';
@@ -14,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Box3, Color, Group, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
-import { ARCH_ROOM, KINDS, SEQ, axles, doorLines, fuelDoor, lampStyle } from '../src/vehicles/Kinds.js';
+import { ARCH_ROOM, KINDS, ROUNDING, SEQ, axles, doorLines, fuelDoor, lampStyle, lidLines, tailPlate } from '../src/vehicles/Kinds.js';
 import { mats, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
 import { OVERSHOOT, Ride, rideOf } from '../src/vehicles/Ride.js';
@@ -22,6 +23,7 @@ import { RIMS, brakeRoom, wheelFar, wheelGeo } from '../src/vehicles/geometry/Wh
 import { WELL, cabinTones, helm, seatRows } from '../src/vehicles/geometry/Cabin.js';
 import { FIGURES } from '../src/vehicles/geometry/Occupant.js';
 import { LINING } from '../src/vehicles/geometry/Arches.js';
+import { deform, passengerBody } from '../src/vehicles/geometry/Shell.js';
 import { norfolkRoutes } from '../src/cities/norfolk/Traffic.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -437,6 +439,14 @@ test('the paint’s shut lines are given finite numbers for every kind, and dark
     assert.equal('fuelFlap' in shader.uniforms, true, kind);
     assert.equal(shader.uniforms.fuelFlap.value.z > 0, kind !== 'curbWagon', `${kind}: a flap`);
     assert.ok(shader.fragmentShader.includes('fuelFlap'), kind);
+    // A bonnet's lines wherever the body is the lofted one, and a boot lid's on a saloon.
+    const lids = lidLines(KINDS[kind]);
+    assert.equal(shader.uniforms.lidNose.value.x > 0, lids !== null, `${kind}: a bonnet`);
+    assert.equal(shader.uniforms.lidTail.value.x > 0, Boolean(lids?.tail), `${kind}: a boot lid`);
+    assert.deepEqual(shader.uniforms.panelRounding.value.toArray(), [ROUNDING.tuck, ROUNDING.sweep]);
+    assert.deepEqual(shader.uniforms.panelEnds.value.toArray(), [KINDS[kind].L / 2 - ROUNDING.reach, ROUNDING.reach, KINDS[kind].W / 2]);
+    // (What the tests below work out for themselves, the shader works out the same way.)
+    assert.ok(shader.fragmentShader.includes('for (int i = 0; i < 5; i++)') && shader.fragmentShader.includes('lid.y - lidNose.y) + 0.06') && shader.fragmentShader.includes('lidTail.y - panelPosition.y) + 0.045'), kind);
   }
   const shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>' };
   mats.trim.onBeforeCompile(shader, null);
@@ -449,6 +459,175 @@ test('the paint’s shut lines are given finite numbers for every kind, and dark
   }
   const chrome = new Color('#b8bcc0');
   assert.ok(Math.max(chrome.r, chrome.g, chrome.b) > 0.3);
+});
+
+// ------------------------------------------------------------------ the bonnet and the boot lid
+
+const unit = (v) => Math.min(1, Math.max(0, v));
+/** How near an end of the body a station is: 0 where its sides are still straight, 1 at the very end. */
+const nearEnd = (k, z) => unit((Math.abs(z) - (k.L / 2 - ROUNDING.reach)) / ROUNDING.reach);
+/** Where a place on the body as it is laid out goes when its ends are rounded off, as the paint takes it to. */
+function rounded(k, x0, z0) {
+  const e = nearEnd(k, z0);
+  return [x0 * (1 - ROUNDING.tuck * e * e), z0 - Math.sign(z0) * ROUNDING.sweep * e * e * (x0 / (k.W / 2)) ** 2];
+}
+/** And back: the sums the paint's shader does (`unrounded`, in Finishes.js), turn for turn. */
+function unrounded(k, x, zAt) {
+  let z = zAt, e = 0;
+  for (let i = 0; i < 5; i++) {
+    e = nearEnd(k, z);
+    const side = x / ((1 - ROUNDING.tuck * e * e) * (k.W / 2));
+    z = zAt + Math.sign(zAt) * ROUNDING.sweep * e * e * side * side;
+  }
+  e = nearEnd(k, z);
+  return [x / (1 - ROUNDING.tuck * e * e), z];
+}
+/**
+ * How far a place on the paint is from the bonnet's shut line and from the boot lid's, as the
+ * shader has it: Infinity where it draws none of that line at all.
+ */
+function lidEdges(k, { bonnet, tail }, p) {
+  const [x0, z0] = unrounded(k, p.x, p.z);
+  const box = (qx, qy, r) => Math.hypot(Math.max(qx + r, 0), Math.max(qy + r, 0)) + Math.min(Math.max(qx + r, qy + r), 0) - r;
+  return {
+    z0,
+    bonnet: z0 >= bonnet.cowl && p.y >= bonnet.floor ? Math.abs(box(Math.abs(x0) - bonnet.half, z0 - bonnet.lead, 0.06)) : Infinity,
+    tail: tail && z0 <= tail.reach && p.y <= tail.high ? Math.abs(box(Math.abs(x0) - tail.half, tail.low - p.y, 0.045)) : Infinity,
+  };
+}
+const span = (from, to, n) => Array.from({ length: n }, (_, i) => from + (to - from) * i / (n - 1));
+
+test('a bonnet is cut in every lofted body and a boot lid in a saloon’s, with room round each', () => {
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], lids = lidLines(k);
+    // (A bus, a truck and a van have their own models, and the curb wagon is as its photograph has it.)
+    if (k.bus || k.box || k.van || kind === 'curbWagon') { assert.equal(lids, null, kind); continue; }
+    const half = k.L / 2, { bonnet, tail } = lids;
+    assert.ok([...Object.values(bonnet), ...Object.values(tail ?? {})].every(Number.isFinite), kind);
+    // The bonnet: between the wings (the skin rolls over into them from 0.9 of the way out),
+    // from the foot of the screen to just behind the nose, and long enough to be one.
+    assert.ok(bonnet.half < k.W / 2 * 0.86 && bonnet.half > k.W / 2 * 0.7, `${kind}: ${bonnet.half.toFixed(2)} wide a side`);
+    assert.equal(bonnet.cowl, half - k.cowl);
+    assert.ok(bonnet.lead < half - 0.08 && bonnet.lead > half - 0.25 && bonnet.lead - bonnet.cowl > 0.6, `${kind}: a bonnet ${(bonnet.lead - bonnet.cowl).toFixed(2)} long`);
+    assert.ok(bonnet.floor < k.nose - 0.1, kind);
+    // A hatch's tailgate and a pickup's are in their models already: no second line round them.
+    assert.equal(tail === null, Boolean(k.hatch || k.pickup), `${kind}: ${tail ? 'a boot lid' : 'no boot lid'}`);
+    if (!tail) continue;
+    // The lid's lower edge: under the plate's pocket, over the valance and the reflectors.
+    const plate = tailPlate(k);
+    assert.ok(tail.low < plate - 0.105 - 0.02 && tail.low > k.clr + 0.04 + 0.075 + 0.03 && tail.low > k.clr + 0.18 + 0.02, `${kind}: its lower edge at ${tail.low.toFixed(2)}`);
+    assert.ok(tail.half < k.W / 2 * 0.86 && tail.half > k.W / 2 * 0.6, kind);
+    // It runs forward to the rear screen and no further, and stands no higher than the deck.
+    assert.ok(tail.reach >= half - k.deckZ && tail.reach < half - k.deckZ + 0.05 && tail.reach + half > 0.3, `${kind}: a deck ${(tail.reach + half).toFixed(2)} long`);
+    assert.ok(tail.high > k.deck && tail.high < k.belt + 0.1, kind);
+  }
+});
+
+test('the paint finds where on the body it is: it undoes the rounding of the ends, and the rounding is the body’s own', () => {
+  for (const kind of ['sedan', 'coupe', 'cityCar', 'suvL', 'pickup']) {
+    const k = KINDS[kind], { bonnet } = lidLines(k);
+    // Out and back, over both ends as far out as a lid goes: within three millimetres.
+    let off = 0;
+    for (const end of [-1, 1]) for (const x0 of span(-bonnet.half, bonnet.half, 41)) for (const z0 of span(k.L / 2 - 1.2, k.L / 2 + 0.03, 60)) {
+      const [x, z] = unrounded(k, ...rounded(k, x0, end * z0));
+      off = Math.max(off, Math.abs(x - x0), Math.abs(z - end * z0));
+    }
+    assert.ok(off < 0.003, `${kind}: off by ${(off * 1000).toFixed(1)} mm`);
+    // And what it undoes is what `deform` did to the skin: the same ends, drawn in and swept
+    // back as much. (The skin is also tucked a little by its height and stamped at the wheels,
+    // which moves a line by a couple of centimetres and bends none.)
+    const flat = passengerBody(k, []), bent = deform(flat.clone(), k);
+    const was = flat.attributes.position, is = bent.attributes.position;
+    let along = 0, least = Infinity, most = 0, tried = 0;
+    for (let i = 0; i < was.count; i++) {
+      if (Math.abs(was.getX(i)) > bonnet.half + 0.01 || Math.abs(was.getX(i)) < 0.2) continue;
+      const [x, z] = unrounded(k, is.getX(i), is.getZ(i));
+      along = Math.max(along, Math.abs(z - was.getZ(i)));
+      least = Math.min(least, x / was.getX(i));
+      most = Math.max(most, x / was.getX(i));
+      tried++;
+    }
+    assert.ok(tried > 1000 && along < 0.03 && least > 0.93 && most < 1.08, `${kind}: ${along.toFixed(3)} along, ${least.toFixed(3)} to ${most.toFixed(3)} across`);
+  }
+});
+
+test('the shut lines of a bonnet and a boot lid are on paint that is seen, on the lid’s own panels and nowhere else', () => {
+  const ray = new Raycaster();
+  const down = new Vector3(0, -1, 0), forward = new Vector3(0, 0, 1);
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], lids = lidLines(k);
+    if (!lids) continue;
+    const car = makeCar(0, { kind });
+    car.obj.updateMatrixWorld(true);
+    const meshes = drawn(car, 0), paint = car.obj.getObjectByName('paint');
+    const first = (from, towards) => { ray.set(from, towards); return ray.intersectObjects(meshes, false)[0]; };
+    const where = (hit) => (hit ? `${hit.object.name} at ${hit.point.toArray().map((v) => v.toFixed(2))}` : 'nothing');
+    const { bonnet, tail } = lids;
+    // (Each place is aimed at as if the body were only rounded off. The paint goes by where the
+    // skin really is, which is tucked and stamped as well: its line is within a centimetre.)
+    const NEAR = 0.01;
+
+    // The bonnet, looked down on: its two sides, clear of the wipers, and its leading edge.
+    const above = [];
+    for (const s of [-1, 1]) for (const z0 of span(bonnet.cowl + 0.15, bonnet.lead - 0.1, 6)) above.push([s * bonnet.half, z0]);
+    for (const x0 of span(-bonnet.half + 0.1, bonnet.half - 0.1, 7)) above.push([x0, bonnet.lead]);
+    for (const [x0, z0] of above) {
+      const [x, z] = rounded(k, x0, z0);
+      const hit = first(new Vector3(x, k.H + 1, z), down);
+      assert.ok(hit?.object === paint && hit.face.normal.y > 0.3, `${kind}: the bonnet’s line at ${x.toFixed(2)}, ${z.toFixed(2)} is on ${where(hit)}`);
+      assert.ok(lidEdges(k, lids, hit.point).bonnet < NEAR, `${kind}: and the paint draws it there, at ${where(hit)}`);
+    }
+    if (tail) {
+      // The boot lid's two sides along the deck, looked down on …
+      for (const s of [-1, 1]) for (const z0 of span(-k.L / 2 + 0.12, tail.reach - 0.1, 4)) {
+        const [x, z] = rounded(k, s * tail.half, z0);
+        const hit = first(new Vector3(x, k.H + 1, z), down);
+        assert.ok(hit?.object === paint && hit.face.normal.y > 0.5 && hit.point.y < tail.high, `${kind}: the lid’s side at ${x.toFixed(2)}, ${z.toFixed(2)} is on ${where(hit)}`);
+        assert.ok(lidEdges(k, lids, hit.point).tail < NEAR, `${kind}: and the paint draws it there, at ${where(hit)}`);
+      }
+      // … and from behind, its lower edge under the plate and its sides coming down to it under the lamps.
+      const behind = span(-tail.half + 0.08, tail.half - 0.08, 9).map((x0) => [x0, tail.low]);
+      for (const s of [-1, 1]) for (const y of [tail.low + 0.07, tail.low + 0.12]) behind.push([s * tail.half, y]);
+      for (const [x0, y] of behind) {
+        const [x, z] = rounded(k, x0, -k.L / 2);
+        const hit = first(new Vector3(x, y, z - 1), forward);
+        assert.ok(hit?.object === paint && hit.face.normal.z < -0.5 && Math.abs(hit.point.z - z) < 0.03, `${kind}: the lid’s edge at ${x.toFixed(2)}, ${y.toFixed(2)} is on ${where(hit)}`);
+        assert.ok(lidEdges(k, lids, hit.point).tail < NEAR, `${kind}: and the paint draws it there, at ${where(hit)}`);
+      }
+    }
+
+    // Nowhere else: whatever paint a line crosses faces upwards, as a bonnet and a deck do, or
+    // backwards, as a tail and the roll of a deck into it do, or is at the tail itself (the lips
+    // of what is let into it). Every triangle of the paint that could be near a line is tried
+    // all over, a point every inch.
+    const at = paint.geometry.attributes.position;
+    const [a, b, c, lie, p] = [0, 0, 0, 0, 0].map(() => new Vector3());
+    const STEP = 0.025;
+    let onBonnet = 0, onLid = 0;
+    for (let i = 0; i < at.count; i += 3) {
+      a.fromBufferAttribute(at, i);
+      b.fromBufferAttribute(at, i + 1);
+      c.fromBufferAttribute(at, i + 2);
+      if (Math.max(a.z, b.z, c.z) < bonnet.cowl - 0.2 && (!tail || Math.min(a.z, b.z, c.z) > tail.reach + 0.2)) continue;
+      lie.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+      const n = Math.min(40, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / STEP));
+      let crossed = [false, false];
+      for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) {
+        p.copy(a).addScaledVector(b, u / n).addScaledVector(a, -u / n).addScaledVector(c, v / n).addScaledVector(a, -v / n);
+        const edges = lidEdges(k, lids, p);
+        if (edges.bonnet < STEP / 2) crossed[0] = true;
+        if (edges.tail < STEP / 2 && !(lie.y > 0.2 || lie.z < -0.3 || edges.z0 < -k.L / 2 + 0.06)) assert.fail(`${kind}: the lid’s line crosses paint at ${p.toArray().map((v) => v.toFixed(2))} that faces ${lie.toArray().map((v) => v.toFixed(2))}`);
+        if (edges.tail < STEP / 2) crossed[1] = true;
+      }
+      if (crossed[0]) {
+        onBonnet++;
+        // (And is no higher than the sills: not a pillar, a mirror or the roof.)
+        assert.ok(lie.y > 0.2 && Math.max(a.y, b.y, c.y) < k.belt + 0.03, `${kind}: the bonnet’s line crosses paint near ${a.toArray().map((v) => v.toFixed(2))} that faces ${lie.toArray().map((v) => v.toFixed(2))}`);
+      }
+      if (crossed[1]) onLid++;
+    }
+    assert.ok(onBonnet > 60 && (onLid > 40) === Boolean(tail) && (onLid > 0) === Boolean(tail), `${kind}: its lines cross ${onBonnet} and ${onLid} triangles`);
+  }
 });
 
 // ------------------------------------------------------------------ whoever is driving

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { KINDS, doorLines, fuelDoor, wagonDoors } from './Kinds.js';
+import { KINDS, ROUNDING, doorLines, fuelDoor, lidLines, wagonDoors } from './Kinds.js';
 
 /** What the vehicles are finished in: the materials every car shares, and a street's own paints and glass. */
 
@@ -119,6 +119,10 @@ export function finishesFor(reflections) {
 
 // Shade the shut lines directly on the curved paint. The pixel footprint
 // softens a 3.5 mm gap into a partial pixel when viewed from across the sidewalk.
+// The doors and the filler flap are on the flat of a side, and are laid out where they are.
+// The bonnet and a saloon's boot lid cross the rounded ends of the body (lidLines, in
+// Kinds.js), so the paint first finds where it was before the ends were rounded, and their
+// edges are straight lines there. None of it is a triangle.
 export function vehiclePaint(color, envMap, k) {
   if (k.bus) return new THREE.MeshStandardMaterial({
     color, metalness: envMap ? .4 : .14, roughness: 0.24, envMap: envMap ?? null, envMapIntensity: 0.85,
@@ -132,6 +136,7 @@ export function vehiclePaint(color, envMap, k) {
   if(k.lights==='pillar')material.defines={...material.defines,WAGON_FUEL_DOOR:1};
   const { front, pillar, rear, sweep } = doorLines(k);
   const flap = fuelDoor(k);
+  const lids = lidLines(k);
   material.onBeforeCompile = shader => {
     shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
     shader.uniforms.doorWidth = { value: k.W / 2 };
@@ -140,6 +145,13 @@ export function vehiclePaint(color, envMap, k) {
     shader.uniforms.doorHeights = { value: new THREE.Vector2(k.clr + 0.14, k.belt) };
     // The filler flap, on one side: where its middle is, and half its width and height (none: no flap).
     shader.uniforms.fuelFlap = { value: flap ? new THREE.Vector4(flap[0], flap[1], k.van || k.pickup ? 0.085 : 0.075, k.van || k.pickup ? 0.075 : 0.062) : new THREE.Vector4(0, 0, 0, 0) };
+    // Where the ends of the body begin to round and for how far, and half its width; then by how much.
+    shader.uniforms.panelEnds = { value: new THREE.Vector3(k.L / 2 - ROUNDING.reach, ROUNDING.reach, k.W / 2) };
+    shader.uniforms.panelRounding = { value: new THREE.Vector2(ROUNDING.tuck, ROUNDING.sweep) };
+    // The bonnet: half its width, its leading edge, the foot of the screen, the lowest it is (no width: none).
+    shader.uniforms.lidNose = { value: lids ? new THREE.Vector4(lids.bonnet.half, lids.bonnet.lead, lids.bonnet.cowl, lids.bonnet.floor) : new THREE.Vector4(0, 0, 0, 0) };
+    // The boot lid: half its width, its lower edge, the highest it stands, how far forward it runs (likewise).
+    shader.uniforms.lidTail = { value: lids?.tail ? new THREE.Vector4(lids.tail.half, lids.tail.low, lids.tail.high, lids.tail.reach) : new THREE.Vector4(0, 0, 0, 0) };
     shader.vertexShader = 'varying vec3 panelPosition;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n panelPosition = position;');
     shader.fragmentShader = `
@@ -148,15 +160,36 @@ export function vehiclePaint(color, envMap, k) {
       uniform float doorWidth, rearSweep, cargoTop;
       uniform vec2 doorHeights;
       uniform vec4 fuelFlap;
+      uniform vec3 panelEnds;
+      uniform vec2 panelRounding;
+      uniform vec4 lidNose, lidTail;
+
+      // A gap 3.5 mm wide where dist is nought: how much of this pixel it takes up.
+      float shutLine(float dist) {
+        float pixel = max(fwidth(dist),0.0001);
+        float halfGap = 0.00175;
+        return clamp((min(dist+pixel*0.5,halfGap)-max(dist-pixel*0.5,-halfGap))/pixel,0.0,1.0);
+      }
 
       float doorGap(vec2 p, float lo, float hi) {
         // Rounded lower corners; the top ends at the window sill.
         float mid = 0.5 * (lo + hi);
         vec2 q = vec2(abs(p.x - mid) - (hi-lo)*0.5, doorHeights.x - p.y) + 0.045;
-        float dist = length(max(q,0.0)) + min(max(q.x,q.y),0.0) - 0.045;
-        float pixel = max(fwidth(dist),0.0001);
-        float halfGap = 0.00175;
-        return clamp((min(dist+pixel*0.5,halfGap)-max(dist-pixel*0.5,-halfGap))/pixel,0.0,1.0);
+        return shutLine(length(max(q,0.0)) + min(max(q.x,q.y),0.0) - 0.045);
+      }
+
+      // Where across the body and along it this was before its ends were rounded: drawn in
+      // at the sides, swept back at the corners. (Each turn takes the last one's answer for
+      // how near the end it is; after five it is within three millimetres wherever a lid is.)
+      vec2 unrounded(vec3 at) {
+        float z = at.z, e = 0.0;
+        for (int i = 0; i < 5; i++) {
+          e = clamp((abs(z) - panelEnds.x) / panelEnds.y, 0.0, 1.0);
+          float side = at.x / ((1.0 - panelRounding.x*e*e) * panelEnds.z);
+          z = at.z + sign(at.z) * panelRounding.y*e*e * side*side;
+        }
+        e = clamp((abs(z) - panelEnds.x) / panelEnds.y, 0.0, 1.0);
+        return vec2(at.x / (1.0 - panelRounding.x*e*e), z);
       }
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       float rise = smoothstep(doorHeights.x, doorHeights.y, panelPosition.y);
@@ -178,6 +211,20 @@ export function vehiclePaint(color, envMap, k) {
         float aa = max(fwidth(edge),0.0005);
         float flap = clamp((0.0016+0.5*aa-edge)/aa,0.0,1.0);
         gap = max(gap, flap*smoothstep(0.84,0.92,panelPosition.x/doorWidth));
+      }
+      if (lidNose.x > 0.0) {
+        vec2 lid = unrounded(panelPosition);
+        // The bonnet, from above: closed across the nose, open at the foot of the screen.
+        vec2 q = vec2(abs(lid.x) - lidNose.x, lid.y - lidNose.y) + 0.06;
+        float edge = length(max(q,0.0)) + min(max(q.x,q.y),0.0) - 0.06;
+        gap = max(gap, shutLine(edge) * step(lidNose.z, lid.y) * step(lidNose.w, panelPosition.y));
+        if (lidTail.x > 0.0) {
+          // The boot lid, from behind: closed along its lower edge, open upwards, so its
+          // sides run on over the edge of the tail and along the deck to the rear screen.
+          q = vec2(abs(lid.x) - lidTail.x, lidTail.y - panelPosition.y) + 0.045;
+          edge = length(max(q,0.0)) + min(max(q.x,q.y),0.0) - 0.045;
+          gap = max(gap, shutLine(edge) * step(lid.y, lidTail.w) * step(panelPosition.y, lidTail.z));
+        }
       }
       outgoingLight *= 1.0 - 0.80*gap;
       #include <opaque_fragment>

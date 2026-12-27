@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { KINDS, axles, doorLines, wagonDoors } from '../Kinds.js';
+import { KINDS, axles, doorLines, tailPlate, wagonDoors } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
 import { bar, block, cbox, clipZ, densify, extrudeProfile, flip, glassStrip, inset, lerp2, merge, prism, reveal, sidePanel, sink, tint, undertray } from './Parts.js';
 import { archLiners, archLips, sill } from './Arches.js';
@@ -462,7 +462,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
     valance.setIndex(faces);valance.computeVertexNormals();trim.push(tint(valance,'#4c5050'));
   } else {
     // The valance under the boot and the rear plate, blank in its pocket.
-    tailOpenings(k, B, k.van ? 0.75 : k.pickup ? k.deck - 0.42 : k.deck - 0.37, lamps, level, { pipe: !ev });
+    tailOpenings(k, B, tailPlate(k), lamps, level, { pipe: !ev });
   }
 
   if (curbSedan) {
