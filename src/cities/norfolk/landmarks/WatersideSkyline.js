@@ -93,6 +93,7 @@ export function watersideGarage(mass, glass, formwork, { ring, holes, top }) {
   for (const loop of [ring, ...holes]) around(mass, loop, (f, index) => {
     const w = f.length, count = Math.ceil(w / 8.6);
     const drive = loop === ring && index === 13;
+    const bridge = loop === ring && index === 8;
     const bay = w / count;
     const parapet = (l, r, y) => {
       f.band(l, r, y, y + 0.93, 0.025, t.precast, -0.22);
@@ -106,13 +107,25 @@ export function watersideGarage(mass, glass, formwork, { ring, holes, top }) {
         f.band(bay, 2 * bay, 2.85, rise, 0.16, t.slate, -0.72);
         f.band(bay, 2 * bay, 3.44, rise, 0.21, t.silver, -0.72);
         f.band(bay + 0.53, 2 * bay, 0.025, 0.048, 0.12, t.tires, -3.41);
+      } else if (bridge && i === 2) {
+        // Leave the full truss width open beside the western stair.
+        // The deck bears on the projecting concrete sill.
+        const a = w - 2 * bay, b = w - bay;
+        parapet(0, a, y);
+        parapet(b, w, y);
+        f.band(a, b, y - 0.66, y + 0.29, 1.14, t.cornice, -0.6);
+        f.band(a, b, y + rise - 0.18, y + rise + 0.72, 1.12, t.slate, -0.52);
+        for (const u of [a, b - 0.54]) f.band(u, u + 0.54, y, y + rise, 0.96, t.precast, -0.16);
       } else parapet(0, w, y);
       if (i === 6 || w < 3) continue;
       f.band(0, w, y + rise - 0.39, y + rise, -0.24, t.cornice, -0.64);
       if (loop === ring) {
         // The ramp and the inner bank of columns sit in deep shade.
         f.panel(0, w, y + (i ? 0.32 : 0.035), y + rise, t.slate, -3.4, t.tires);
-        if (w > 6 && (!drive || i)) {
+        if (bridge && i === 2) {
+          f.band(0, w - 2 * bay, y + 1.36, y + 1.42, -0.13, t.silver, -0.21);
+          f.band(w - bay, w, y + 1.36, y + 1.42, -0.13, t.silver, -0.21);
+        } else if (w > 6 && (!drive || i)) {
           f.band(0, w, y + 1.36, y + 1.42, -0.13, t.silver, -0.21);
         }
       }

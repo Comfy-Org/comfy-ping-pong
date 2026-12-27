@@ -3,6 +3,9 @@ import { banks, panels } from './props/WalkRuns.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 
+// Shared datum for the scored walk and both sides of the drop-off.
+export const marketRefuge = [[-63.38, 982.65], [24.03, 976]];
+
 // Between the two mapped carriageways the left turn tapers out opposite
 // the market. Keep the diagonal slip and the refuge at Atlantic open.
 function marketMedian({ grass, yellow }, mass, kerbs, asphalt) {
@@ -60,6 +63,8 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
   };
 
   marketMedian(avenues, mass, kerbs, asphalt);
+  // Score the island between the two market drop-off crossings.
+  panels(downtown, marketRefuge, 3.16);
   // Join the Custom House steps and the river walk via Martins Lane.
   // Follow the skew service drives, dropping the granite at each cut.
   const main = [[-161, 865], [-142, 865.29], [-134, 865.48], [-104, 866.15]];
