@@ -131,7 +131,7 @@ export function buttress(radius, seat, soffit, step) {
   // Reuse the pin and head dimensions in the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.52, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step * 0.244),
-    halfWidth: 1.53, waist: 0.66, step };
+    halfWidth: 1.68, waist: 0.32, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }

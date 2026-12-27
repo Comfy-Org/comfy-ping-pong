@@ -143,6 +143,14 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     // with matching reverse curves into and out of the lay-by.
     const b = Math.max(0, Math.min(1, (Math.min(t, nose - t) - 10) / 6));
     const bay = b * b * (3 - 2 * b);
+    // Meet the diagonal sill at the outside walk. Sweep the gutter
+    // along the brick margin until the full kerb fits behind it.
+    if (side < 0 && t < 10) {
+      const q = Math.max(0, (t - start) / (10 - start));
+      const mouth = west ? -0.89 : -1.63;
+      const outer = shift - half + (mouth + half - shift) * (1 - q) ** 2;
+      return t < start ? -half - lip + (mouth + half) * t / start : outer - lip;
+    }
     return shift * f * f * (3 - 2 * f) + side * (half + lip - taper) + flare +
       (side > 0 ? 0.4 : -0.12) * bay;
   };
@@ -166,11 +174,41 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     const i = Math.min(Math.floor(u), walkEdge.length - 2);
     const [a, b] = walkEdge[i], [c, e] = walkEdge[i + 1];
     const outside = a + (c - a) * (u - i) + Math.max(0, t - start + 0.3);
-    const lo = b + (e - b) * (u - i);
-    const inside = t * 0.58;
+    const lip = Math.max(0, (t - start + 0.3) / 0.3);
+    const lo = b + (e - b) * (u - i) + lip * (offset(start, -1) - e);
+    const inside = t * 0.75;
     return at(outside + across * (inside - outside), lo + across * (offset(inside, 1) - lo));
   };
   landings.push({ at: mouth, length: start, width: road.width });
+  // Join the dropped edge of the crossing to the lower stair sill
+  // with a fan of flags. Fit the ends to their different skews,
+  // turning inside the planters and keeping the signals on the brick.
+  const sections = west ? [
+    [[-90.36, -91.35], [-87.78, -92.69]],
+    [[-90.42, -89.68], [-88.16, -90.29]], [[-90.39, -87.97], [-88.57, -88.4]],
+    [[-90.36, -86.39], [-88.98, -86.5]],
+  ] : [
+    [[60.82, -128.18], [63.84, -128.98]],
+    [[62.49, -126.26], [64.81, -127.87]], [[64.05, -124.84], [66.03, -126.69]],
+    [[65.55, -123.52], [67.52, -125.04]], [[66.75, -122.79], [69.15, -123.32]],
+  ];
+  // Share each break in the curved sill with a joint in the first row.
+  const files = walkEdge.length - 1, width = west ? 2.8 : 3.6;
+  const row = (i, d) => {
+    if (!i) {
+      const fraction = 0.5 + sign * d / width;
+      return mouth(fraction * (start - 0.3), -sign * half);
+    }
+    const [a, b] = sections[i - 1];
+    return a.map((n, k) => n + (0.5 + d / width) * (b[k] - n));
+  };
+  const count = sections.length;
+  landings.push({ length: 1.7 * count + 0.3, width, files, at(t, d) {
+    const i = Math.min(count - 1, Math.floor(t / 1.7));
+    const u = (t - 1.7 * i) / (i === count - 1 ? 2 : 1.7);
+    const a = row(i, d), b = row(i + 1, d);
+    return a.map((n, k) => n + u * (b[k] - n));
+  } });
   // The concrete channel runs from the sill to the oval landing.
   const gutter = 0.24;
   const bank = side => stations.filter(t => t < nose).map(t =>
@@ -197,7 +235,6 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     walks.shape([[-92.72, -93.68], [-88.79, -93.9], ...outer, inner[1], inner[0], [-92.79, -88.35]]);
     walks.shape([[-90.62, -87.41], [-87.37, -87.79], [-83.76, -86.62],
       [-83.78, -79.62], [-88.83, -79.93], [-91.72, -79.66]]);
-    walks.ribbon([[-80.36, -95.22], [-80.09, -87.47]], 0.38, false);
     // Fit the two files of flags to the splay between the through
     // walk and the stair. The cross band lands against the first riser.
     landings.push({ length: 14, width: 3.5, at(t, d) {
@@ -247,7 +284,7 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     mass.loft(section(0), section(0.019), 0, 0.014, FRONTAGE.cornice, { cap: true });
   }
   for (const side of [-1, 1]) {
-    const reach = side > 0 ? start : 10;
+    const reach = side > 0 ? start : west ? 6 : 7;
     const line = stations.filter(t => t >= reach).map(t => d => edge(t, side, d));
     line.push(...shoulder(side).slice(1));
     const turn = side > 0 ? tip.slice(0, 9) : tip.slice(8).reverse();
