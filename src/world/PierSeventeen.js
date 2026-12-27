@@ -575,7 +575,7 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   const {street,lane}=promenadeAsphalt(roads);
   const edge=[[a,curb(a)],...flare].map(([u,v])=>[u,v-2.28]);
   fill(street,[[a,outbound(a)+4.3],...quay,...edge.slice().reverse()],-.09);
-  fill(lane,[[a,curb(a)],...flare,...edge.slice().reverse()],-.09);
+
   // The driveway and triangular returns have the same grade for feet and
   // visible paving. Estimated dimensions from the aerial and street views.
   const toe=crossing.map(u=>[u,curb(u)]);
@@ -653,17 +653,33 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   const inlandLane=band(a,-589,west,1.99,3.81);
   fill(green,inlandLane,-.077);
   line(m.white,inlandLane[2],inlandLane[3],.095,-.055);
-  // Use the same cross sections for the painted way and the pan.
-  // Keep the lane clear of the gutter, with a continuous road edge.
-  const outside=(u,v)=>[u,v-1.93-.02*blend(u)];
-  const inside=(u,v)=>[u,v-pan(u)-.083*blend(u)];
-  const laneGrade=(x,z)=>-.077+.003*blend(pierCoordinates(x,z)[0]);
-  for(let i=1;i<approach.length;i++){
-    const [u,v]=approach[i-1],[x,y]=approach[i];
-    const l=outside(u,v),r=outside(x,y);
-    fill(green,[inside(u,v),l,r,inside(x,y)],laneGrade);
-    line(m.white,[u,l[1]-.04],[x,r[1]-.04],.08,-.068);
-    if(u>=bend)line(m.white,[u,v-.39],[x,y-.39],.08,-.068);
+  // Inset the cycle lane into the asphalt. Pitch the whole strip
+  // down from Pier 19's driveway grade to the museum's lower pour.
+  // All five bands meet the same offsets at the Green Street seam.
+  const cycle=lane.clone();
+  cycle.color.setRGB(.49,1.59,1.12);
+  cycle.emissive.set('#34664f');
+
+  const station=([u,v])=>{
+    const t=blend(u),grade=-.077-.013*t;
+    const at=(d,y=grade)=>{
+      const [x,z]=xy([u,v-d]);
+      return [x,y,z];
+    };
+    const inside=pan(u)+.083*t,outside=1.93+.02*t;
+    return [at(pan(u),-.077-.005*t),at(inside-.08*t),at(inside),
+      at(outside),at(outside+.08),at(2.28,-.09)];
+  };
+  let last=station(approach[0]);
+  const bands=[lane,m.white,cycle,m.white,lane];
+  for(const point of approach.slice(1)){
+    const next=station(point);
+    for(let j=0;j<bands.length;j++){
+      // The inner stripe and shoulder taper to zero at the bend.
+      if(j<2 && point[0]<=bend)continue;
+      ground.quad(bands[j],last[j],last[j+1],next[j+1],next[j]);
+    }
+    last=next;
   }
   // Start the divider's shift before the curb flares, keeping
   // an estimated 3.3 m traffic lane beside the cycle lane at the throat.

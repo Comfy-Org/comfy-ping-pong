@@ -201,7 +201,8 @@ function northApron(batch,ground,w,m,concrete,width){
 // shares the bay gable's timber construction. Door locations and openings
 // are estimates on the monitor's four-light grid, measured from the bay.
 export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
-  const length=w.length, pitch=(length-7.2)/18;
+  const length=w.length, bays=18, pitch=(length-7.2)/bays;
+  const head=5.15, half=3.32, course=.173;
   // Use the exposed gable as the material reference, with less paint
   // loss along the sheltered long wall. Offset the wear across the bays.
   const boards=paintedBoards(w,solid,'#eff5f7',true);
@@ -213,12 +214,12 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
       float y=vMapUv.y*13.9;
       float u=vMapUv.x*34.2;
       float along=abs(mod(u,${pitch})-${pitch*.5});
-      float drip=1.-smoothstep(5.3,6.,along);
+      float drip=(1.-smoothstep(5.3,5.8,along))*(1.-step(${pitch*bays},u));
       float under=smoothstep(4.61,5.12,y)*(1.-smoothstep(5.15,5.62,y));
-      float course=y/.173;
+      float course=y/${course};
       float lap=smoothstep(.0,.12,fract(course));
       float relief=1.-smoothstep(.18,.97,fwidth(course));
-      float wash=.23+.15*cos(u*.29+y*.37)+.24*(1.-smoothstep(.3,1.6,y));
+      float wash=.21+.08*cos(u*.29+y*.37)+.12*(1.-smoothstep(.3,1.6,y));
       diffuseColor.rgb=mix(vec3(.76,.81,.82),diffuseColor.rgb,wash);
       diffuseColor.rgb*=mix(1.,.54+.46*lap,relief)
         *mix(.49,1.,smoothstep(.23,1.08,y)*smoothstep(0.,.9,6.36-y))
@@ -226,12 +227,20 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
     `);
   };
   const panels=paintedBoards(w,solid,'#899faa');
-  panels.map.rotation=Math.PI/2;
+  // Use metres from the bay corner for both the vertical boards
+  // and their shadows. A rotated texture alone loses the door origin.
+  const origin=w.tx*w.origin[0]+w.tz*w.origin[1];
+  panels.map.matrixAutoUpdate=false;
+  panels.map.matrix.set(0,.20,0,-.28,0,.28*origin,0,0,1);
   panels.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       float y=vMapUv.x/.2;
       float u=-vMapUv.y/.28;
       float board=fract(sin(floor(u*5.6)*29.65)*537.49);
+      float grooves=1.-smoothstep(.0,.075,abs(fract(u*5.6+.5)-.5));
+      float fade=1.-smoothstep(.22,.93,fwidth(u*5.6));
+      float rail=min(abs(y-1.52),abs(y-3.29));
+      outgoingLight*=mix(.45,1.,smoothstep(.075,.23,rail))*(1.-.47*fade*grooves);
       float cover=1.-smoothstep(4.32,5.14,y);
       outgoingLight*=mix(.43,1.,cover)*(.78+.32*board);
       #include <opaque_fragment>
@@ -243,20 +252,56 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
   kick.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
   kick.emissive.set('#38475a');
   const stile=solid('#c3ced0'), recess=solid('#232f35');
-  const head=5.15;
-  const siding=(a,b)=>{
-    w.panel(boards,a,b,.26,head);
+  // V-groove boards turn into a narrow bevel at each joint. Keep
+  // the course height in sync with the timber gable at the bay end.
+  const siding=(a,b,lo,hi)=>{
+    for(let y=lo;y<hi-.0001;){
+      const next=Math.min(hi,(Math.floor(y/course+.0001)+1)*course);
+      const bevel=Math.min(.014,(next-y)*.45);
+      w.panel(boards,a,b,y,next-bevel,.018);
+      batch.quad(boards,w.point(a,next-bevel,.018),w.point(b,next-bevel,.018),
+        w.point(b,next,0),w.point(a,next,0));
+      batch.quad(recess,w.point(a,next,0),w.point(b,next,0),
+        w.point(b,next,.018),w.point(a,next,.018));
+      y=next;
+    }
+  };
+  const pier=(a,b)=>{
+    siding(a,b,.26,head);
     w.box(m.shadow,a,b,.045,.26,-.04,.065);
   };
-  // The Port records enlarged openings along the north wall.
-  // Project the sloped runner hoods beyond the leaves as at the east
-  // gate. The long wall retains one replacement steel curtain.
+
+  // The parked pairs reveal a second line behind the outer track.
+  // Estimate the screen height from the east opening, with a deep
+  // shadowed header and timber returns visible through the gap.
+  const screen=solid('#3e4d54'),sill=solid('#707b81');
+  const freightRecess=(a,b,center)=>{
+    const back=-1.15,top=2.55;
+    w.panel(recess,a,b,.055,head,-3.4);
+    w.box(m.shadow,a,b,head-.16,head,-3.41,back);
+    for(const u of [a,b-.12])w.box(m.door,u,u+.12,.06,head,-3.42,back);
+    w.box(sill,a,b,.01,.064,-3.4,-1.16);
+    w.panel(screen,a,b,.065,top,back);
+    for(const u of [center-1.68,center,center+1.68])
+      w.box(m.sash,u-.046,u+.046,.065,top,back-.04,back+.022);
+    for(const y of [.16,1.13,top])
+      w.box(m.sash,a,b,y-.042,y+.042,back-.07,back+.09);
+    w.box(m.door,a,b,head-.36,head-.14,-1.78,-1.49);
+    for(const x of [a+.46,b-.46]){
+      const sign=x<center?1:-1;
+      beam(batch,m.door,w.point(x,top,-1.62),w.point(x+sign*1.98,head-.26,-1.62),.18);
+    }
+  };
+  // Continue the four-truss rhythm to the last full bay before
+  // the short street roof. The final pair is shown closed.
   let start=0;
-  for(let i=0;i<17;i++){
-    const center=(i+.5)*pitch, half=3.32, a=center-half, b=center+half;
-    siding(start,a);
+  for(let i=0;i<bays;i++){
+    const center=(i+.5)*pitch,a=center-half,b=center+half;
+    pier(start,a);
     start=b;
-    w.panel(recess,a,b,.055,head,-1.15);
+    const slide=[2,7,12,16].includes(i) ? 1.34 : .032;
+    if(slide>1)freightRecess(a,b,center);
+    else w.panel(recess,a,b,.055,head,-1.15);
     for(const u of [a,b-.12])w.box(m.door,u,u+.12,.06,head,-1.16,.02);
     w.box(m.door,a,b,head-.09,head,-1.16,.02);
     w.box(m.shadow,a,b,0,.065,-1.16,.01);
@@ -277,26 +322,33 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
         [recess,m.door,stile,m.door]);
       continue;
     }
-    const slide=[2,7,12,16].includes(i) ? 1.34 : .032;
     for(const l of [a-slide,center+slide]){
       const r=l+half;
-      w.box(panels,l,r,.09,head,.03,.115);
+      w.box(panels,l,r,.09,head-.05,.032,.078);
       // Heavy framing over a continuous metal lower panel, following
       // the proportions of the parked leaves in the bay photograph.
       for(const x of [l+.08,l+half/3,r-half/3,r-.08])
-        w.box(stile,x-.075,x+.075,1.53,head,.115,.20);
+        w.box(stile,x-.075,x+.075,1.53,head-.05,.078,.20);
       for(const h of [.18,1.52,3.29,head-.1])
-        w.box(stile,l,r,h-.085,h+.085,.115,.22);
-      w.panel(kick,l,r,.25,1.45,.14);
-      for(const x of [l,r-.12])w.box(m.door,x,x+.12,.25,1.45,.115,.18);
+        w.box(stile,l,r,h-.085,h+.085,.078,.22);
+      w.panel(kick,l,r,.25,1.45,.103);
+      w.box(m.sash,l,r,.25,.33,.078,.134);
+      for(const x of [l,r-.12])w.box(m.door,x,x+.12,.25,1.45,.079,.18);
     }
+    // Box the running beam back to the wall. Its overhang unifies
+    // both leaves even when they are drawn apart.
+    w.box(recess,center-5.45,center+5.45,head-.12,head+.04,.24,.41);
     corniceMoulding(batch,w,[[center-5.54,head],[center+5.54,head]],
       [[0,-.035],[0,.51],[-.06,.51],[-.06,.70],[.13,.70],[.46,.025],[.46,-.035]],
       [recess,recess,m.door,m.shadow,stile,m.door,m.door]);
   }
-  siding(start,length);
-  w.panel(boards,0,length,head,6.64);
-  for(let i=1;i<=17;i++)w.box(stile,i*pitch-.10,i*pitch+.10,.25,6.55,-.02,.12);
+  pier(start,length);
+  siding(0,length,head,6.64);
+  for(let i=1;i<=bays;i++){
+    const x=i*pitch;
+    w.box(stile,x-.14,x+.14,.25,6.55,-.02,.135);
+    w.box(m.door,x-.095,x+.095,.26,6.32,.135,.17);
+  }
   // Deep soffit shadow under the sloping white roof and a folded drip edge.
   // Return the fascia over a sloped soffit. Close the end of the
   // eave at each gable, keeping its outside edge over the apron.
