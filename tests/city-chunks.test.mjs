@@ -884,6 +884,21 @@ test('non-indexed LOD trims collapsed faces and reserves the 16-bit restart inde
   }
 });
 
+test('unindexed LOD preserves the prefix before a late match and follows remapped corners', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+    2, 0, 0, 3, 0, 0, 2, 1, 0,
+    2, 1, 0, 3, 1, 0, 2, 2, 0,
+    2, 2, 0, 2, 1, 0, 1, 2, 0,
+  ], 3));
+  const [, mid, far, distant] = compactLevels(source, true);
+  assert.equal(mid, source);
+  assert.equal(source.index, null);
+  // Corner 10 follows corner 6 back to 5, even after the first remap.
+  assert.deepEqual([...far.index.array], [0, 1, 2, 3, 4, 5, 5, 7, 8, 8, 5, 11]);
+  assert.equal(distant, far);
+});
+
 test('indexed LOD preserves the source prefix and winding across collapsed faces', () => {
   const order = [2, 1, 0, 3, 4, 5, 7, 8, 6];
   for (const custom of [false, true]) {

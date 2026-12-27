@@ -88,11 +88,14 @@ export function levelsThrough(geometry, tier) {
     // The ring holds the search window plus the triangle being inserted.
     const latest = faces > 1 && typeof positions[0] === 'number' ? new Int32Array(128).fill(-1) : null;
     const previous = latest && new Int32Array((faces + 1) * 3);
+    // Unindexed corners already have their source order. Materialize that
+    // order only if a match changes it, then search the remapped corners.
+    const length = indices?.length ?? count;
     let result = indices;
-    for (let face = 0; face < indices.length; face += 3) {
+    for (let face = 0; face < length; face += 3) {
       const start = Math.max(0, face - faces * 3);
       for (let j = face; j < face + 3; j++) {
-        const vertex = indices[j], offset = vertex * 3;
+        const vertex = indices ? indices[j] : j, offset = vertex * 3;
         const x = positions[offset], y = positions[offset + 1], z = positions[offset + 2];
         let k = face - 1, match = vertex;
         if (latest) {
@@ -106,16 +109,17 @@ export function levelsThrough(geometry, tier) {
         // Walk newest to oldest, keeping the earliest match as before.
         for (; k >= start; k = previous ? previous[k % previous.length] : k - 1) {
           if (k >= face) continue;
-          const candidate = result[k], at = candidate * 3;
+          const candidate = result ? result[k] : k, at = candidate * 3;
           if (positions[at] !== x || positions[at + 1] !== y || positions[at + 2] !== z) continue;
-          if (indices[k] === vertex || candidate === vertex) match = vertex;
+          if (candidate === vertex || (indices && indices[k] === vertex)) match = vertex;
           else if (sameOtherAttributes(vertex, candidate)) match = candidate;
           // Collapsed triangles are gone, so the adjacent face has at most
           // one corner at this position, even when its attributes differ.
           if (faces === 1) break;
         }
         if (match !== vertex) {
-          if (result === indices) result = Array.isArray(indices) ? indices.slice() : Array.from(indices);
+          if (!result) result = indexPrefix(length);
+          else if (result === indices) result = Array.isArray(indices) ? indices.slice() : Array.from(indices);
           result[j] = match;
         }
       }
@@ -155,7 +159,7 @@ export function levelsThrough(geometry, tier) {
   // indices are still local, so each pass can feed the next directly.
   while (levels.length <= tier) {
     const previous = levels.at(-1);
-    indices ??= previous.index ? readIndices(previous.index) : indexPrefix(count);
+    if (!indices && previous.index) indices = readIndices(previous.index);
     const next = reuse(indices, levels.length === 2 ? 1 : 16);
     levels = [...levels, next === indices ? previous : variant(next)];
     prepared[levels.length - 1].set(geometry, levels);
