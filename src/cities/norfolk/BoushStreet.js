@@ -92,7 +92,6 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   wainwrightCourt(roads, avenues, kerbs, asphalt, mass);
   yorkBlock(avenues, kerbs, asphalt, mass);
   harbourCourt(avenues, kerbs, asphalt);
-  collegeBlock(avenues, kerbs, asphalt, mass, turf, shadows);
   harbourWalk(roads, avenues, kerbs, asphalt, mass);
   loftWalk(runs, avenues, kerbs, asphalt, mass, turf, shadows);
   greensCourt(kerbs, asphalt, mass);
@@ -102,6 +101,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   island(282, 375);
   island(385, 417);
   island(766, 845);
+  collegeBlock(avenues, kerbs, asphalt, mass, turf, shadows);
   plumeApproach(avenues, kerbs, asphalt, mass, turf, shadows);
   mainBlock(avenues, kerbs, asphalt, mass, shadows);
   watersideBend(roads, avenues, kerbs, asphalt, mass);
@@ -563,7 +563,7 @@ function greensCourt(kerbs, asphalt, mass) {
 // Between College Place and Tazewell the extra lane switches sides.
 // Interpolate the two gutters independently. The wider approach starts
 // before its mapped node, avoiding a square shoulder across the lane.
-function collegeBlock({ brick, white, walks, borders }, kerbs, asphalt, mass, turf, shadows) {
+function collegeBlock({ brick, white, walks, borders, trees }, kerbs, asphalt, mass, turf, shadows) {
   const ease = t => {
     const u = Math.max(0, Math.min(1, t));
     return u * u * (3 - 2 * u);
@@ -624,6 +624,11 @@ function collegeBlock({ brick, white, walks, borders }, kerbs, asphalt, mass, tu
       const x = outer(z) - side * 3.74;
       white.ribbon([[x, z], [x, z + 3.3]], 0.13, false);
     }
+  }
+  // Centre the market row on the grass between the kerb and the
+  // flags. Keep both corner fans and the mid-block link open.
+  for (const z of [444, 452, 460, 471, 478, 485]) {
+    trees.push({ id: -1000 - trees.length, at: [east(z) + 1.15, z], clearance: 4.2, size: 0.88 });
   }
   // Join the median noses through the open intersections. The two
   // granite refuges and the ladder paint sit above this asphalt.

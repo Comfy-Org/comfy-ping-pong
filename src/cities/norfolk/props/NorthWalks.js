@@ -42,6 +42,26 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   // then change to clay where the shallow west thresholds pinch the walk.
   const college = road(20612320), service = road(408624590);
   const dogleg = [[-265.3, 428.49], ...college.pts.slice(2, 5).reverse(), [-204, 426.32]];
+  // Close the missing stretch from the Boush crossing to the dogleg.
+  // The wide mouth narrows asymmetrically. Use the same edges for
+  // the asphalt, stone and clay to suppress both round road ends.
+  const collegeNorth = [[-290.6, 424.27], [-285.3, 424.44], [-280.2, 424.89],
+    [-274.9, 425.62], [-270.3, 425.97], [-265.3, 425.99]];
+  const collegeSouth = [[-290.6, 431.79], [-285.3, 431.93], [-280.2, 431.8],
+    [-274.9, 431.38], [-270.3, 431.1], [-265.3, 430.99]];
+  crossingBed.shape([...collegeNorth, ...collegeSouth.slice().reverse()]);
+  banks(mass, borders, collegeNorth, 0, [1]);
+  banks(mass, borders, collegeSouth, 0, [-1]);
+  pave([path(1492978535)[0], path(1492978535)[1]]);
+  clay.shape([...collegeNorth, [-265.3, 421.75], [-290.6, 422]]);
+  // A continuous apron turns under the clipped corner and runs
+  // back to the door reveals. Both ladder landings stay at grade.
+  clay.shape([...collegeSouth, [-265.3, 435.08], [-285.48, 435.48], [-288.28, 438.14],
+    [-288.28, 509.15], [-285.06, 512.1], [-290.76, 513.02], [-292.42, 434.63],
+    [-294.04, 433.42], [-292.28, 431.79]]);
+  banks(mass, borders, [[-290.6, 432.37], [-285.3, 432.48], [-280.2, 432.35],
+    [-274.9, 431.93], [-270.3, 431.65], [-265.3, 431.55]], 0, [-1], false);
+  shop([[-290.14, 438.1], [-290.15, 508.16]], 1.88);
   apron(college, dogleg, 7.6);
   apron(service, service.pts, 1.32);
   pave(path(1492978535).slice(1, 5));
