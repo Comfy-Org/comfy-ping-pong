@@ -154,81 +154,181 @@ function cinemaTerrace(mass, bricks, f, bay) {
   }
   // Deep horizontal louvres on either side of the plain brick centre.
   for (const t of [l + 5.46, r - 5.46]) {
-    band(t - 3.06, t + 3.06, 6.89, 10.08, 2.3, recess, 2.22);
+    band(t - 3.23, t + 3.23, 6.7, 10.28, 2.33, precast, 2.22);
+    band(t - 3.06, t + 3.06, 6.89, 10.08, 2.39, recess, 2.3);
     for (let i = 0; i < 6; i++) {
       const y = 7.09 + i * 0.5;
-      band(t - 2.96, t + 2.96, y, y + 0.18, 2.48, cornice, 2.29);
+      band(t - 2.96, t + 2.96, y, y + 0.18, 2.54, cornice, 2.36);
     }
   }
 }
 
 // The two glazed dining rooms sit behind the open terrace, their metal
 // skirts falling towards the street. A gabled lantern rises between them.
-function cinemaPavilion(mass, bricks, f, bay, top) {
+function cinemaPavilion(mass, bricks, panes, f, bay, top) {
   const { band, point, rect } = f;
   const x = 3 * bay, half = 5.28, back = -LOGGIA;
-  for (const [a, b] of [[bay, x - half], [x + half, 5 * bay]]) {
-    band(a, b, 11.26, top, back + 0.13, precast, back);
-    band(a, b, 11.26, 17.71, -2.43, slate, back);
-    glass(f, a + 0.28, b - 0.28, 11.26, 17.02, 7, 3, -2.43);
-    for (const t of [a, (a + b) / 2 - 0.19, b - 0.38]) {
-      band(t, t + 0.38, 11.26, 17.39, -2.04, lintel, -2.52);
+  // The balcony sits in front of two recessed window walls. Use the
+  // same reflective glass as the shops below, under a deep metal eave.
+  const [a, b] = point(0), [u, v] = point(1);
+  function screen(l, r, base, head, depth, divisions, transom) {
+    const [px, pz] = point((l + r) / 2, depth + 0.036);
+    panes.add(new PlaneGeometry(r - l, head - base), px, (base + head) / 2, pz, Math.atan2(v - b, a - u));
+    for (let i = 0; i <= divisions; i++) {
+      const c = l + (r - l) * i / divisions;
+      band(c - 0.074, c + 0.074, base, head, depth + 0.21, patina, depth);
     }
-    band(a, b, 17.02, 17.61, -0.36, cornice, -2.56);
-    band(a, b, 17.61, 17.83, -0.14, lintel, -2.56);
-    mass.loft(rect(a, b, -0.2, back), rect(a, b, back + 0.23, back),
-      17.83, 19.88, patina, { cap: true });
-    for (let j = 0; j < 14; j++) {
-      const t = a + (j + 0.5) * (b - a) / 14;
-      const rib = d => rect(t - 0.04, t + 0.04, d, d - 0.22);
-      mass.loft(rib(-0.06), rib(back + 0.35), 17.83, 19.92, silver, { cap: true });
-    }
-    band(a, b, top - 0.36, top + 0.33, back + 0.44, lintel, back - 0.34);
+    for (const y of [base, transom, head - 0.15]) band(l, r, y, y + 0.15, depth + 0.22, patina, depth);
   }
+  for (const [l, r] of [[bay, x - half], [x + half, 5 * bay]]) {
+    band(l, r, 11.26, top, back + 0.13, precast, back);
+    band(l, r, 11.26, 17.03, -3.47, slate, back);
+    screen(l + 0.16, r - 0.16, 11.31, 17.03, -3.47, 6, 15.14);
+    for (const c of [l + 0.29, (l + r) / 2, r - 0.29]) {
+      band(c - 0.23, c + 0.23, 11.26, 17.03, -1.38, lintel, -1.84);
+      band(c - 0.35, c + 0.35, 16.58, 17.03, -1.25, precast, -1.97);
+    }
+    band(l, r, 17.03, 17.36, -0.45, cornice, back);
+    band(l, r, 17.36, 17.54, -0.29, lintel, back);
+    mass.loft(rect(l, r, -0.35, back), rect(l, r, back + 0.23, back),
+      17.54, 20.52, patina, { cap: true });
+    for (let j = 0; j < 14; j++) {
+      const t = l + (j + 0.5) * (r - l) / 14;
+      const rib = d => rect(t - 0.04, t + 0.04, d, d - 0.22);
+      mass.loft(rib(-0.24), rib(back + 0.35), 17.54, 20.54, silver, { cap: true });
+    }
+    band(l, r, top - 0.36, top + 0.33, back + 0.44, lintel, back - 0.34);
+  }
+  // A projecting gable and a high clerestory separate the two slopes.
+  // The copper hip rises clear of the ridge when seen from the Green.
   const centre = (w, y, h, out, tone, rear = back) => band(x - w, x + w, y, h, out, tone, rear);
-  centre(half, 11.26, 21.82, -1.69, precast, -10.1);
+  centre(half, 11.26, 22.38, -0.86, precast, -10.1);
   for (const s of [-1, 1]) {
     const c = x + s * (half - 0.99);
-    band(c - 0.99, c + 0.99, 11.26, 19.85, -0.96, masonry[1], -1.74);
-    brickFace(bricks, point(c - 0.99, -0.96), point(c + 0.99, -0.96), 19.85, masonry[1], 11.26, {});
-    band(c - 1.09, c + 1.09, 19.85, 20.31, -0.72, lintel, -1.88);
+    band(c - 0.99, c + 0.99, 11.26, 20.32, 0.16, masonry[1], -1.04);
+    const left = point(c - 0.99, 0.16), right = point(c + 0.99, 0.16);
+    for (const [a, b] of [[point(c - 0.99, -0.86), left], [left, right], [right, point(c + 0.99, -0.86)]])
+      brickFace(bricks, a, b, 20.32, masonry[1], 11.26, {});
+    band(c - 1.09, c + 1.09, 20.32, 20.78, 0.44, lintel, -1.15);
+    band(c - 0.99, c + 0.99, 20.78, 21.91, 0.16, precast, -1.04);
   }
-  glass(f, x - 3.31, x + 3.31, 11.26, 17.72, 6, 3, -1.69);
-  arch(mass, f, x, 3.29, 16.27, 1.38, -1.03, -1.69);
-  centre(3.3, 17.96, 18.81, -1.09, lintel);
-  glass(f, x - 3.15, x + 3.15, 18.81, 20.83, 4, 1, -1.69);
-  pediment(mass, f, x, 5.63, 21.82, -0.91, -10.1, 0.46);
-  // Square vent lantern on a hipped metal cap, clear of the atrium lights.
-  const lantern = r => rect(x - r, x + r, -6.74 + r, -6.74 - r);
-  centre(1.68, 23.36, 26.23, -5.06, lintel, -8.42);
+  screen(x - 3.3, x + 3.3, 11.28, 17.44, -0.86, 4, 14.68);
+  arch(mass, f, x, 3.29, 16.36, 1.18, -0.13, -0.86);
+  centre(3.3, 17.85, 19.09, -0.21, lintel);
+  screen(x - 3.14, x + 3.14, 19.09, 20.96, -0.86, 4, 20.64);
+  centre(3.3, 20.96, 21.91, -0.21, lintel);
+  pediment(mass, f, x, 5.63, 22.38, 0.24, -10.1, 0.44);
+  const lantern = r => rect(x - r, x + r, -5.44 + r, -5.44 - r);
+  centre(1.68, 23.36, 28.32, -3.76, lintel, -7.12);
   around(mass, lantern(1.68), wall => {
-    wall.panel(0.29, 3.07, 24.78, 25.94, lancet, 0.03);
-    for (const t of [1.17, 2.09]) wall.band(t, t + 0.12, 24.78, 25.94, 0.12, precast);
+    wall.panel(0.29, 3.07, 25.68, 28.04, lancet, 0.03);
+    for (const t of [1.17, 2.09]) wall.band(t, t + 0.12, 25.68, 28.04, 0.12, precast);
   });
-  centre(2.09, 26.23, 26.49, -4.65, cornice, -8.83);
-  mass.loft(lantern(2.14), lantern(0.22), 26.49, 27.91, patina, { cap: true });
+  centre(2.09, 28.32, 28.58, -3.35, cornice, -7.53);
+  mass.loft(lantern(2.14), lantern(0.22), 28.58, 30.22, patina, { cap: true });
+}
+
+// Shared setting-out for the piers, recessed shopfronts and the
+// three stone thresholds that lead into them from the gallery walk.
+export function terraceOpenings(bay) {
+  const start = bay + 1.42, pitch = (4 * bay - 2.84) / 3;
+  return [-2.94, -LOGGIA + 0.18, -2.94].map((front, i) => ({
+    l: start + i * pitch, r: start + (i + 1) * pitch, front,
+  }));
+}
+
+// Three wide openings support the projecting terrace. Keep the feet on
+// the survey line and bring only the heads forward over the public walk.
+function terraceArcade(mass, f, bricks, panes, bay, turn, shadows) {
+  const { point, rect, band } = f;
+  const openings = terraceOpenings(bay);
+  const start = openings[0].l, end = openings.at(-1).r;
+  const back = openings[1].front, spring = 3.98;
+  const [cx, cz] = point(3 * bay, 0.62);
+  shadows.pad(cx, STREET, cz, 4 * bay - 1.4, 2.84, turn, 1.45, 0.49);
+  band(bay, 5 * bay, 0, 5.26, back, recess, -LOGGIA);
+  for (const [l, r, a, b] of [[bay, start, 0.82, 2.22], [end, 5 * bay, 2.22, 0.82]]) {
+    mass.block([point(l, a), point(r, b), point(r, back), point(l, back)],
+      { base: spring, top: 5.26, tone: lintel, edges: false, soffit: true });
+    band(l, r, 0, spring, 0.04, masonry[1], back);
+    brickFace(bricks, point(l, 0.04), point(r, 0.04), spring, masonry[1], 0.42, {});
+    band(l, r, 0.018, 0.42, 0.13, cornice);
+  }
+  for (const { l, r, front } of openings) {
+    const pitch = r - l, x = (l + r) / 2, radius = pitch / 2 - 0.42;
+    // Continue the segmental curve through the full depth of the soffit.
+    for (const side of [-1, 1]) {
+      const section = t => side < 0 ? rect(l, x - radius * t, 2.22, back) : rect(x + radius * t, r, 2.22, back);
+      const height = t => spring + 1.03 * (1 - t * t);
+      for (let j = 0; j < 8; j++) {
+        const a = 1 - j / 8, b = 1 - (j + 1) / 8;
+        mass.loft(section(a), section(b), height(a), height(b), lintel, { soffit: !j });
+      }
+    }
+    band(l, r, spring + 1.03, 5.26, 2.22, lintel, back);
+    if (front !== back) {
+      band(l, r, 0, spring + 1.03, front, masonry[2], back);
+      const jamb = l === start ? r : l;
+      const a = point(jamb, front), b = point(jamb, back);
+      brickFace(bricks, ...(l === start ? [a, b] : [b, a]), spring, masonry[1], 0.4, {});
+    } else {
+      // A second, lower head over the two pairs of entrance doors.
+      band(l, r, 3.66, 3.87, front + 1.96, cornice, front);
+      band(l, r, 3.87, 3.98, front + 1.99, lintel, front);
+      for (const s of [-1, 1]) {
+        const c = x + s * (pitch - 0.94) / 6;
+        for (const d of [-0.16, 0.16]) band(c + d - 0.03, c + d + 0.03, 0.94, 1.69, front + 0.19, silver, front);
+      }
+    }
+    const [dx, dz] = point(x, front);
+    shadows.pad(dx, STREET, dz, pitch, 0.4, turn, 1.34, 0.46);
+    const [px, pz] = point(x, front + 0.044);
+    panes.add(new PlaneGeometry(pitch - 0.94, 4.61), px, 2.4, pz, turn);
+    const bar = (a, b, y, h) => band(a, b, y, h, front + 0.18, patina, front);
+    for (let k = 0; k <= 6; k++) {
+      const t = x + (k - 3) * (pitch - 0.94) / 6;
+      bar(t - 0.07, t + 0.07, 0.04, 4.76);
+    }
+    for (const y of [0.04, 2.66, 3.64, 4.62]) bar(l + 0.39, r - 0.39, y, y + 0.14);
+  }
+  for (const x of [start, ...openings.map(o => o.r)]) {
+    const [px, pz] = point(x, -0.18);
+    shadows.pad(px, STREET, pz, 0.86, 0.83, turn, 0.59);
+    shadows.pad(px, STREET, pz, 0.82, 0.82, turn, 0.16, 0.68);
+    const shaft = r => Array.from({ length: 12 }, (_, j) => {
+      const a = j * Math.PI / 6;
+      return point(x + r * Math.cos(a), -0.18 - r * Math.sin(a));
+    });
+    band(x - 0.42, x + 0.42, 0, 0.4, 0.24, cornice, -0.61);
+    mass.loft(shaft(0.4), shaft(0.35), 0.4, 0.61, precast);
+    mass.loft(shaft(0.35), shaft(0.29), 0.61, 3.09, lintel);
+    mass.loft(shaft(0.29), shaft(0.41), 3.09, 3.32, precast);
+    band(x - 0.44, x + 0.44, 3.32, 3.58, 0.32, cornice, -0.68);
+    const head = d => rect(x - 0.42, x + 0.42, d, -ARCADE);
+    mass.loft(head(0.32), head(2.22), 3.58, spring, precast, { soffit: true });
+  }
 }
 
 // The street turns from the Green under the limestone arches. Set the
 // shops behind the piers and close the continuous soffit over the walk.
 function gallery({ mass, glass: panes }, bricks, f, top, shadows) {
-  const { length: w, band, panel, rect, point } = f;
+  const { length: w, band, rect, point } = f;
   const [a, b] = point(0), [u, v] = point(w);
   const turn = Math.atan2(v - b, a - u);
   const bays = 6, pitch = w / bays;
   const back = -ARCADE;
   const [sx, sz] = point(w / 2, back / 2);
   shadows.pad(sx, STREET, sz, w, ARCADE, turn, 1.62, 0.42);
-  band(0, w, 0, 0.018, 0, cornice, back);
-  band(pitch, w - pitch, 0, 5.26, back, recess, -LOGGIA);
+  terraceArcade(mass, f, bricks, panes, pitch, turn, shadows);
   band(0, w, 5.26, 11.26, 0, masonry[0], -LOGGIA);
   band(0, w, 5.26, 5.73, 0.53, precast);
   band(0, w, 5.73, 6.47, 0.32, lintel);
   band(0, w, 10.88, 11.26, 0.41, cornice);
   cinemaTerrace(mass, bricks, f, pitch);
-  cinemaPavilion(mass, bricks, f, pitch, top);
-  for (let j = 0; j < bays; j++) {
+  cinemaPavilion(mass, bricks, panes, f, pitch, top);
+  for (const j of [0, bays - 1]) {
     const l = j * pitch, r = l + pitch, x = l + pitch / 2;
+    band(l, r, 0, 0.018, 0, cornice, back);
     const [px, pz] = point(x, back + 0.064);
     panes.add(new PlaneGeometry(pitch - 0.64, 4.34), px, 2.27, pz, turn);
     const bar = (left, right, y, h) => band(left, right, y, h, back + 0.17, patina, back);
@@ -238,9 +338,7 @@ function gallery({ mass, glass: panes }, bricks, f, top, shadows) {
     }
     bar(l, r, 2.7, 2.88);
     bar(l, r, 0.03, 0.23);
-    const end = j === 0 || j === bays - 1;
-    arch(mass, f, x, pitch / 2 - 0.24, 3.96, 0.98, end ? 0.46 : 1.66, back);
-    if (!end) continue;
+    arch(mass, f, x, pitch / 2 - 0.24, 3.96, 0.98, 0.46, back);
     mass.loft(rect(l + 0.54, r - 0.54, 1.26, back), rect(l + 0.54, r - 0.54, back + 0.24, back),
       3.1, 4.01, patina, { cap: true, soffit: true });
     band(l + 0.54, r - 0.54, 2.91, 3.1, 1.26, lancet, 1.15);
@@ -283,23 +381,14 @@ function gallery({ mass, glass: panes }, bricks, f, top, shadows) {
     band(l, r, 18.28, 18.69, 1.46, lintel);
     mass.loft(rect(l, r, 1.38, 0), rect(l, r, 0.29, 0), 18.69, 19.74, patina, { cap: true });
   }
-  for (let i = 0; i <= bays; i++) {
-    const x = i * pitch, end = i === 0 || i === bays;
+  for (const i of [0, bays]) {
     // The sidewalk bends into the service drive at the first arch.
     // Keep that jamb on the inner line of the arcade below its capital.
-    const c = i === 0 ? 0.36 : i === bays ? w - 0.36 : x;
+    const c = i === 0 ? 0.36 : w - 0.36;
     const inset = i === 0 ? 1.14 : 0;
     const [px, pz] = point(c, -inset - 0.18);
     shadows.pad(px, STREET, pz, 0.86, 0.83, turn, 0.59);
-    band(c - 0.36, c + 0.36, 0.018, 4.94, end ? 0.16 - inset : back + 0.28, masonry[2], back);
-    if (!end) {
-      // Tapered freestanding shafts under the spring line.
-      const shaft = radius => rect(x - radius, x + radius, 0.19, 0.19 - radius * 2);
-      mass.loft(shaft(0.36), shaft(0.29), 0.38, 3.49, lintel);
-      // Corbel the capitals out to the projecting arch face overhead.
-      const head = d => rect(x - 0.44, x + 0.44, d, -0.51);
-      mass.loft(head(0.19), head(1.71), 3.16, 3.96, precast, { cap: true });
-    }
+    band(c - 0.36, c + 0.36, 0.018, 4.94, 0.16 - inset, masonry[2], back);
     band(c - 0.42, c + 0.42, 0, 0.41, 0.24 - inset, cornice, -0.65 - inset);
     band(c - 0.48, c + 0.48, 3.45, 3.96, 0.51, precast, -0.72 - inset);
   }
@@ -360,10 +449,28 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
   const ledge = d => [point(l, d), point(r, d), point(r), point(l)];
   mass.loft(ledge(0.28), ledge(0.58), 11.72, 12.06, cornice, { cap: true });
   band(l, r, 12.06, 12.23, 0.23, slate);
-  slabs(0, w, 12.23, top - 0.68, 0.31);
-  band(0, w, top - 0.68, top - 0.46, 0.35, cornice);
-  band(0, w, top - 0.46, top + 0.27, 0.52, lintel, -0.61);
-  band(0, w, top + 0.27, top + 0.42, 0.61, slate, -0.68);
+  // Return the tall end bay of the gallery onto the Green. Keep the
+  // two brick bands unbroken below the stepped precast shoulder.
+  const span = west ? 6.38 : 0;
+  if (west) {
+    band(-0.78, span, 12.23, top - 0.68, 0.5, cornice, -0.62);
+    for (const c of [-0.8, span - 0.72]) {
+      band(c, c + 0.74, 12.23, top, 0.89, lintel, 0.38);
+      band(c - 0.09, c + 0.83, 17.65, 18.12, 1.02, precast, 0.46);
+    }
+    // A blind panel below the roof return, aligned to the gallery arch.
+    brickFace(formwork, point(-0.06, 0.5), point(span - 0.72, 0.5), 17.68, precast, 12.23, { scale: 2 });
+    band(-0.94, span + 0.13, 17.68, 18.28, 1.11, cornice, -0.32);
+    band(-0.98, span + 0.17, 18.28, 18.64, 1.24, lintel, -0.35);
+    const centre = (span - 0.8) / 2;
+    arch(mass, face(mass, a, b), centre, 2.86, 19.52, 2.73, 0.92, 0.46);
+    band(-0.82, span, 22.57, top + 0.18, 0.93, lintel, -0.35);
+    band(-1.12, span + 0.3, top + 0.18, top + 0.42, 1.13, slate, -0.68);
+  }
+  slabs(span, w, 12.23, top - 0.68, 0.31);
+  band(span, w, top - 0.68, top - 0.46, 0.35, cornice);
+  band(span, w, top - 0.46, top + 0.27, 0.52, lintel, -0.61);
+  band(span, w, top + 0.27, top + 0.42, 0.61, slate, -0.68);
 }
 
 // A two-storey porch on the axis of the paved fan. Cut the vestibule

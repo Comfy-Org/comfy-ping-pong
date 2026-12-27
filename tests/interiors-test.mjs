@@ -7,7 +7,8 @@
 //             of its stairs to the landing and come down again; F takes you out; it's let go once you've walked
 //             away, and built again when you're back. And its plan still fits the hall.
 //             Then the same of Scope Arena's concourse: fetched at any of its five banks of doors and not between
-//             them; in by one bank, round the ring, out by another; and its plan still fits the arena.
+//             them; in by one bank, round the ring, up a flight to the gallery and down again, out by another;
+//             and its plan still fits the arena, flights and all.
 //   sf        San Francisco has no interiors: none of the system is fetched, and its street is as it was. Then the
 //             same system is stood up beside its street with a plain room, to show it's the city's list and not
 //             the city that it runs on. (That part needs the dev server: a built game has no modules to ask for.)
@@ -83,6 +84,8 @@ const look = (page) =>
       state: it?.state ?? null,
       street: ex.rects === ex.lobby.rects && ex.colliders === ex.lobby.colliders && ex.camRects === ex.lobby.camRects && ex.camBlocks === ex.lobby.camBlocks,
       spots: ex.spots.map((s) => s.id),
+      // (How many of the ways out can be reached from where you are: none, up a stair.)
+      out: ex.spots.filter((s) => s.id.startsWith('leave:') && s.r > 0).length,
       marks: it?.markers.list.map((m) => [m.when, m.group.visible, m.owner]) ?? [],
       camBlocks: ex.camBlocks.length,
       inWall: ex.colliders.some((c) => me.walk.pos.x > c.minX - 0.2 && me.walk.pos.x < c.maxX + 0.2 && me.walk.pos.z > c.minZ - 0.2 && me.walk.pos.z < c.maxZ + 0.2),
@@ -342,7 +345,7 @@ if (only.includes('norfolk')) {
           const x = m[0] * lx + m[4] * ly + m[8] * lz + m[12];
           const y = m[1] * lx + m[5] * ly + m[9] * lz + m[13];
           const z = m[2] * lx + m[6] * ly + m[10] * lz + m[14];
-          const c = { depth: R - Math.hypot(x - cx, z - cz), y, bay: Math.round(((Math.atan2(z - cz, x - cx) + Math.PI * 2) % (Math.PI * 2)) / step) % 24 };
+          const c = { x, z, depth: R - Math.hypot(x - cx, z - cz), y, bay: Math.round(((Math.atan2(z - cz, x - cx) + Math.PI * 2) % (Math.PI * 2)) / step) % 24 };
           if (keep(c)) out.push(c);
         }
         return out;
@@ -367,6 +370,11 @@ if (only.includes('norfolk')) {
         deck: span(corners('Concourse frames and stairs', (c) => c.y > 2 && c.y < 3.7 && c.depth > 5.3), (c) => c.y),
         // The outer row of each bank of doors.
         glass: byBay(corners('Arena vestibule glass', () => true), (c) => c.depth),
+        // Between the glass and the piers, from the floor to the gallery's: the flights' treads, and the edges of the gallery's floor round their wells.
+        flights: corners('Concourse frames and stairs', (c) => c.depth > 1.6 && c.depth < 4.7 && c.y > 0.02 && c.y < 3.97).map((c) => [c.x, c.y, c.z]),
+        // The posts of the gallery's handrail.
+        posts: byBay(corners('Window frames', (c) => c.depth < 2 && c.y > 3.9), (c) => c.depth),
+        postsHigh: span(corners('Window frames', (c) => c.depth < 2 && c.y > 3.9), (c) => c.y),
         ground: def.portals.map((p) => street.groundAt(p.at.x, p.at.z)),
         portals: def.portals.map((p) => ({ id: p.id, at: p.at, inside: p.inside, arrive: p.arrive, mark: p.mark })),
       };
@@ -390,6 +398,43 @@ if (only.includes('norfolk')) {
       const i = shell.portals.findIndex((p) => p.id === id);
       return { ...shell.portals[i], bay: plan.bays[plan.portals[i].bay] };
     };
+    // The flights: every corner of the arena's own treads is at a riser the plan has, and as high as the plan stands you there.
+    const { run, steps } = ARENA.STAIR;
+    const climbs = plan.flights.map((f) => {
+      const seen = new Set();
+      let [corners, off] = [0, 0];
+      /** How far up the flight a corner is, if it's over the flight at all (from its foot to its head, between its two sides). */
+      const over = (x, z) => {
+        const along = f.stair.along(x, z, 0.02);
+        return along != null && along > -0.02 && along < f.length + 0.02 ? along : null;
+      };
+      for (const [x, y, z] of shell.flights) {
+        const along = over(x, z);
+        if (along == null) continue;
+        corners++;
+        const k = Math.round(along / run);
+        // (A tread's top is where you stand; its underside is a slab's depth below.)
+        const tops = [k, k + 1].filter((t) => t >= 1 && t <= steps).map((t) => f.stair.heightAt((t - 0.5) * run));
+        const top = tops.find((t) => near(y, t, 0.005));
+        if (!near(along, k * run, 0.01) || !(top !== undefined || tops.some((t) => near(y, t - ARENA.STAIR.thick, 0.005)))) off++;
+        else if (top !== undefined) seen.add(Math.round(top / plan.rise));
+      }
+      // What the arena has at the gallery's height hereabouts that isn't a tread: the edges of its floor and of its deck.
+      // (No bay with a flight is astride the angle the arena counts from.)
+      const [from, to] = [Math.min(f.over, f.head), Math.max(f.over, f.head)];
+      const high = shell.flights.filter(([x, y, z]) => near(y, ARENA.GALLERY, 0.03) && over(x, z) == null).map(([x, , z]) => [plan.angleOf(x, z), plan.depthOf(x, z)]);
+      // None of it in the well, between its two ends and out from the deck's edge: there's no floor over the flight.
+      const floored = high.filter(([a, d]) => a > from + 0.004 && a < to - 0.004 && d < ARENA.WELL.to - 0.06).length;
+      // The floor's own edge at each end of the well, where the plan has the ends; and the deck's edge along its inner side.
+      const edges = [f.over, f.head].map((end) => high.filter(([a, d]) => Math.abs(a - end) < 0.002 && near(d, ARENA.WELL.from, 0.02)).length);
+      const deck = Math.min(...high.filter(([a, d]) => a > from && a < to && d > ARENA.WELL.to - 0.06).map(([, d]) => d));
+      return { bay: f.bay, corners, off, treads: seen.size, floored, edges, deck };
+    });
+    check(
+      '[norfolk] the flights the plan climbs are the arena’s own: every tread where the plan has it and as high, a well in the gallery’s floor over each from end to end, and the gallery’s posts where its handrail’s put',
+      climbs.length === 8 && climbs.every((c) => c.corners >= steps * 8 && c.off === 0 && c.treads === steps && c.floored === 0 && c.edges.every((n) => n > 0) && near(c.deck, ARENA.WELL.to, 0.02)) && allBays(shell.posts, ARENA.GUARD.at - 0.04, 0.02) && !!shell.postsHigh && near(shell.postsHigh[0], ARENA.GALLERY, 0.01) && near(shell.postsHigh[1], ARENA.GALLERY + ARENA.GUARD.high, 0.01),
+      JSON.stringify({ climbs, posts: Object.values(shell.posts)[0], high: shell.postsHigh }),
+    );
 
     // At the glass between two banks of doors: inside the box round all five, and near none of them.
     const window8 = plan.bays[8];
@@ -439,17 +484,72 @@ if (only.includes('norfolk')) {
     const windows = await look(page);
     check('[norfolk] by the windows the benches stop you, short of the glass', windows.state.inside === AID && depth(windows.at) > ARENA.SILL + 0.4 && depth(windows.at) < 2.6 && windows.onFloor, `stopped ${depth(windows.at).toFixed(2)} m in`);
 
-    // The foot of a flight up to the gallery.
+    // Up a flight to the gallery: the concourse's other storey, by way of a storey that's the flight itself.
     const flight = plan.flights[0];
-    const toFlight = { x: -flight.foot * Math.sin(flight.a), z: flight.foot * Math.cos(flight.a) };
-    await stand(page, { ...plan.at(flight.a, ARENA.STAIR.at, flight.foot * (flight.half + 2.2)), yaw: Math.atan2(toFlight.x, toFlight.z) });
-    await sleep(300);
-    const foot = await look(page);
+    /** A place `s` metres up the flight from its foot, `in_` from the glass line. */
+    const upFlight = (s, in_ = ARENA.STAIR.at) => plan.at(flight.a, in_, flight.foot * (flight.half - s));
+    const upIt = (at) => flight.stair.along(at[0], at[1], 6);
+    await stand(page, { ...upFlight(-2.2), yaw: flight.stair.yaw });
+    await sleep(400);
+    const atFoot = await look(page);
+    await walk(page, 3300);
+    const onFlight = await look(page);
+    check(
+      '[norfolk] the stairs to the gallery are climbed: part-way up you’re on the flight, as high as its treads, the doors below no longer yours, the camera behind you in its well',
+      atFoot.level === 'concourse' && atFoot.y < ARENA.FLOOR + 0.2 && atFoot.out === 5 && onFlight.state.inside === AID && onFlight.level === flight.level && upIt(onFlight.at) > 1.5 && upIt(onFlight.at) < flight.length - 1 && near(onFlight.y, flight.stair.heightAt(upIt(onFlight.at)), 0.2) && onFlight.out === 0 && !onFlight.inWall && onFlight.cam[1] > onFlight.y + 1 && upIt([onFlight.cam[0], onFlight.cam[2]]) < upIt(onFlight.at) - 1.5 && onFlight.camBlocks <= 110,
+      JSON.stringify({ level: onFlight.level, up: upIt(onFlight.at), y: onFlight.y, tread: flight.stair.heightAt(upIt(onFlight.at)), out: onFlight.out, cam: onFlight.cam, camBlocks: onFlight.camBlocks }),
+    );
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-arena-flight.png') });
+    await walk(page, 5200);
+    const arrived = await look(page);
+    check(
+      '[norfolk] and on up to the gallery: on its floor past the head of the flight, the camera up there with you, under where the bowl leans out',
+      arrived.state.inside === AID && arrived.level === 'gallery' && upIt(arrived.at) > flight.length + 0.5 && near(arrived.y, ARENA.GALLERY, 0.03) && arrived.out === 0 && !arrived.inWall && arrived.cam[1] > ARENA.GALLERY + 1 && arrived.cam[1] < ARENA.SPRING && arrived.camBlocks <= 110 && !/Step out|Enter/.test(arrived.prompt),
+      JSON.stringify({ level: arrived.level, up: upIt(arrived.at), y: arrived.y, cam: arrived.cam, camBlocks: arrived.camBlocks, prompt: arrived.prompt }),
+    );
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-arena-gallery.png') });
+
+    // Over a bank of doors (the plaza's east bank is under the head of this flight): they're the concourse's, not yours up here.
+    const doorsBelow = bank('plaza-east');
+    await stand(page, { x: doorsBelow.inside.x, z: doorsBelow.inside.z, yaw: plan.facingIn(doorsBelow.bay.a) + Math.PI });
+    await sleep(500);
+    const overDoors = await look(page);
+    await page.keyboard.press('f');
+    await sleep(900);
+    const stayed = await look(page);
+    check('[norfolk] stood on the gallery over a bank of doors, there’s no way out offered, and F does nothing', overDoors.level === 'gallery' && near(overDoors.y, ARENA.GALLERY, 0.03) && !/Step out|Enter/.test(overDoors.prompt) && stayed.state.inside === AID && stayed.level === 'gallery' && near(stayed.y, ARENA.GALLERY, 0.03) && Math.hypot(stayed.at[0] - overDoors.at[0], stayed.at[1] - overDoors.at[1]) < 0.1, JSON.stringify({ level: overDoors.level, y: overDoors.y, prompt: overDoors.prompt, after: stayed.state.inside }));
+    // On toward the upper glass: the gallery's handrail.
     await walk(page, 3500);
-    const stairs = await look(page);
-    const alongWall = (at) => (at[0] - plan.cx) * Math.sin(flight.a) - (at[1] - plan.cz) * Math.cos(flight.a);
-    check('[norfolk] the stairs to the gallery are roped off: you’re stopped at the foot, on the ground floor', stairs.state.inside === AID && flight.foot * alongWall(foot.at) > flight.foot * alongWall(stairs.at) + 0.4 && flight.foot * alongWall(stairs.at) > flight.half + 0.5 && stairs.y < ARENA.FLOOR + 0.2 && !/Enter|Open|Climb/.test(stairs.prompt), `from ${alongWall(foot.at).toFixed(2)} to ${alongWall(stairs.at).toFixed(2)} m along (the rope is at ${flight.rope.toFixed(2)}); y ${stairs.y.toFixed(2)}`);
-    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-stair-foot.png') });
+    const atRail = await look(page);
+    // Back from the bowl's wall toward the well the flight came up through: the guard round it.
+    await stand(page, { ...plan.at(flight.a, 6.4), yaw: plan.facingIn(flight.a) + Math.PI });
+    await walk(page, 3000);
+    const atWell = await look(page);
+    // And at one of the bowl's doors up here.
+    const upperPortal = plan.bays[2].a + plan.step / 4;
+    await stand(page, { ...plan.at(upperPortal, 6.6), yaw: plan.facingIn(upperPortal) });
+    await walk(page, 4000);
+    const upperBowl = await look(page);
+    const upperFace = ARENA.REVEAL.at - ARENA.REVEAL.deep / 2;
+    check(
+      '[norfolk] the gallery’s guards hold: you’re stopped at its handrail short of the upper glass, at the guard round a flight’s well, and at the bowl’s doors, which are shut up here too',
+      [atRail, atWell, upperBowl].every((seen) => seen.state.inside === AID && seen.level === 'gallery' && near(seen.y, ARENA.GALLERY, 0.06)) && depth(atRail.at) > ARENA.GUARD.at + 0.2 && depth(atRail.at) < ARENA.GUARD.at + 0.75 && depth(atWell.at) > ARENA.WELL.to + 0.26 && depth(atWell.at) < ARENA.WELL.to + 1 && depth(upperBowl.at) > upperFace - 0.26 - 0.4 && depth(upperBowl.at) < upperFace - 0.26 + 0.02 && !/Enter|Open/.test(upperBowl.prompt),
+      JSON.stringify({ rail: depth(atRail.at).toFixed(2), well: depth(atWell.at).toFixed(2), bowl: depth(upperBowl.at).toFixed(2), ys: [atRail.y, atWell.y, upperBowl.y], prompt: upperBowl.prompt }),
+    );
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-arena-gallery-doors.png') });
+
+    // Down again.
+    await stand(page, { ...upFlight(flight.length + 1.6), yaw: flight.stair.yaw + Math.PI });
+    await sleep(400);
+    await walk(page, 3300);
+    const partDown = await look(page);
+    await walk(page, 4600);
+    const downAgain = await look(page);
+    check(
+      '[norfolk] and down again to the concourse: its own walls, and its doors, are back',
+      partDown.level === flight.level && partDown.y < ARENA.GALLERY - 0.5 && partDown.y > 1 && near(partDown.y, flight.stair.heightAt(upIt(partDown.at)), 0.2) && downAgain.state.inside === AID && downAgain.level === 'concourse' && upIt(downAgain.at) < -0.5 && downAgain.y < ARENA.FLOOR + 0.2 && downAgain.out === 5 && downAgain.onFloor && !downAgain.inWall && downAgain.cam[1] < ARENA.DECK,
+      JSON.stringify({ halfway: [partDown.level, upIt(partDown.at), partDown.y], down: [downAgain.level, upIt(downAgain.at), downAgain.y, downAgain.out], cam: downAgain.cam }),
+    );
 
     // Out by another bank: Monticello Avenue's. Walking at its doors doesn't do it; F does.
     const mont = bank('monticello');

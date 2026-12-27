@@ -87,6 +87,31 @@ test('near, mid, far and hidden hold their thresholds on return, including jumps
   }
 });
 
+test('stable chunk tiers skip group selection while hidden movement still updates hysteresis', async () => {
+  const parent = new Group(), near = group('near'), mid = group('mid');
+  let selections = 0;
+  const chunks = new CityChunks(parent, [{
+    id: 'row', bounds: { ...bounds, minY: -1, maxY: 1 }, midAt: 10, hysteresis: 2,
+    load: async () => ({}),
+    build: () => ({ group: near, get mid() { selections++; return mid; } }),
+  }]);
+  await chunks.preload();
+  const hidden = { intersectsBox: () => false };
+  chunks.update(at(13));
+  assert.deepEqual(visible(parent), ['mid']);
+  selections = 0;
+  chunks.update(at(11));
+  chunks.update(at(12));
+  assert.equal(selections, 0);
+  chunks.update(at(9), hidden);
+  assert.deepEqual(visible(parent), []);
+  chunks.update(at(11)); // the hidden approach selected near, which holds through 12
+  assert.deepEqual(visible(parent), ['near']);
+  chunks.update(at(13));
+  assert.deepEqual(visible(parent), ['mid']);
+  assert.equal(selections, 1);
+});
+
 test('prefetch only fetches code, preload builds once in manifest order and can target a stop', async () => {
   const parent = new Group();
   const loads = [], built = [];
@@ -200,6 +225,33 @@ test('static batches keep camera and shadow instances in order, including shared
   chunks.update(at(105)); // no frustum restores every instance
   assert.deepEqual(entries(a), [[0, 0], [10, 0.25], [20, 0.5], [30, 0.75]]);
   assert.deepEqual(entries(b), entries(a));
+});
+
+test('sibling batches keep independent shadow tails when the smaller batch packs first', () => {
+  const chunks = new CityChunks(new Group(), []);
+  function row(xs) {
+    const mesh = new InstancedMesh(new BoxGeometry(), undefined, xs.length);
+    xs.forEach((x, i) => mesh.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0)));
+    return mesh;
+  }
+  const a = row([20, 0]), b = row([30, 10, 0, 20, 40]);
+  chunks.addStatic('rows', new Group().add(a, b), { cullInstances: 'perPass' });
+  const pass = { camera: new PerspectiveCamera() };
+  const view = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  const sun = new Box3(new Vector3(9, -1, -1), new Vector3(41, 1, 1));
+  const xs = mesh => Array.from({ length: mesh.count }, (_, i) => mesh.instanceMatrix.getComponent(i, 12));
+  chunks.update(at(0), view, null, pass);
+  assert.deepEqual(xs(b), [0]);
+  chunks.update(at(0), view, sun, pass);
+  for (const [mesh, expected] of [[a, [0, 20]], [b, [0, 30, 10, 20, 40]]]) {
+    mesh.onBeforeRender(null, null, pass.camera);
+    assert.deepEqual(xs(mesh), [0]);
+    mesh.onAfterRender(null, null, pass.camera);
+    assert.deepEqual(xs(mesh), expected);
+  }
+  chunks.update(at(20), sun, view, pass);
+  assert.deepEqual(xs(a), [20, 0]);
+  assert.deepEqual(xs(b), [30, 10, 20, 40, 0]);
 });
 
 test('wide instance IDs survive camera and shadow swaps without aliasing the first slot', () => {
@@ -674,6 +726,33 @@ test('instance LOD keeps exact seams and holds both tiers on outward motion', ()
     assert.equal(mesh.count, 1);
   }
   assert.equal(original.index, null);
+});
+
+test('instance LOD writes geometry only on a change and restores a replaced tier', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const source = panel(), row = new InstancedMesh(source, undefined, 1);
+  chunks.addStatic('row', row, {
+    instanceLOD: { midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3 },
+  });
+  let current = source, writes = 0;
+  Object.defineProperty(row, 'geometry', {
+    get: () => current,
+    set(value) { current = value; writes++; },
+  });
+  for (const distance of [0, 11, 12]) chunks.update(at(-distance));
+  assert.equal(writes, 0);
+  chunks.update(at(-13));
+  const mid = current;
+  assert.notEqual(mid, source);
+  for (const distance of [22, 11, 8]) chunks.update(at(-distance));
+  assert.equal(writes, 1);
+  current = source;
+  chunks.update(at(-8));
+  assert.equal(current, mid);
+  assert.equal(writes, 2);
+  chunks.update(at(-7));
+  assert.equal(current, source);
+  assert.equal(writes, 3);
 });
 
 test('indexed instance LOD preserves depth and tangent seams when reusing corners', () => {

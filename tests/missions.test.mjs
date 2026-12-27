@@ -11,6 +11,7 @@ import { definePack, checkPack, PackError, STREET, LIMITS } from '../src/cities/
 import { lint, clean } from '../src/cities/shared/missions/privacy.js';
 import { compile, ARC } from '../src/cities/shared/missions/triggers.js';
 import { Engine } from '../src/cities/shared/missions/Engine.js';
+import { Finishes, finish, FINISHED, STAYS, BRIEF, WAITING } from '../src/cities/shared/missions/finish.js';
 import { Missions } from '../src/cities/shared/missions/Missions.js';
 import { EFFECTS } from '../src/cities/shared/missions/effects.js';
 import { localStore, memoryStore, keyFor } from '../src/cities/shared/missions/store.js';
@@ -159,6 +160,42 @@ test('looking toward a point: asked for with a place to stand, and refused where
   assert.match(why(near(0, 0, 5, { facing: [0, -90], arc: 2 })), /arc \(degrees either side\): 5 to 90/);
   assert.match(why(near(0, 0, 5, { facing: 'north' })), /facing: \[x, z\]/);
   assert.match(why(near(0, 0, 5, { facing: [0, NaN] })), /facing: \[x, z\]/);
+});
+
+test('a mission or an Easter egg may have a line for when it is finished: short, and held to the same rules as every other word', () => {
+  const steps = [{ title: 'Here', trigger: near(0, 0) }, { title: 'There', trigger: near(50, 0) }];
+  const egg = (more) => ({ id: 'wish', kind: 'egg', title: 'A Wish', trigger: press(20, 0), ...more });
+  const pack = packOf(
+    find('dome', near(0, 0)),
+    egg({ done: '  It won’t come true if it’s told.  ' }),
+    { id: 'walk', kind: 'mission', title: 'Walk', done: 'There and back again.', steps },
+    { id: 'plain', kind: 'mission', title: 'Plain', steps },
+  );
+  // (Trimmed; and nothing at all for one that doesn't say, which finish.js has a line for.)
+  assert.deepEqual(pack.entries.map((e) => e.done), ['', 'It won’t come true if it’s told.', 'There and back again.', '']);
+  const problems = (entry) => checkPack({ city: 'test', entries: [entry] });
+  // A place is found, not finished.
+  assert.match(problems(find('a', near(0, 0), { done: 'Found it.' }))[0], /done: only a mission or an Easter egg is finished/);
+  // Short.
+  assert.equal(LIMITS.done, 60);
+  assert.deepEqual(problems(egg({ done: 'x'.repeat(LIMITS.done) })), []);
+  assert.match(problems(egg({ done: 'x'.repeat(LIMITS.done + 1) }))[0], /wish\.done: no more than 60 characters/);
+  assert.match(problems(egg({ done: '   ' }))[0], /wish\.done: some words/);
+  assert.match(problems(egg({ done: 7 }))[0], /wish\.done: some words/);
+  // And nothing in it that's never said: a brand, a person, a number, indoors, a sign's words.
+  for (const [done, why] of [
+    ['Courtesy of Starbucks.', /a brand/],
+    ['Mayor Smith would be proud.', /a real person/],
+    ['Done in 69 seconds.', /a number that isn't a pier's/],
+    ['Straight up to the office.', /indoors or upstairs/],
+    ['The sign says closed.', /lettering/],
+    ['More at example.com', /a private detail/],
+    ['<b>Done</b>', /a character that is never shown/],
+  ]) {
+    const got = problems(egg({ done }));
+    assert.ok(got.length > 0 && got.some((line) => line.startsWith('wish.done:') && why.test(line)), `${done}: ${got.join(' | ')}`);
+    assert.throws(() => definePack({ city: 'test', entries: [egg({ done })] }), PackError);
+  }
 });
 
 test('a mission may ask not to be shown the way; nothing else may say so', () => {
@@ -344,6 +381,90 @@ test('where a trigger is to be done: its own place, the nearest that is still to
   assert.equal(waits.where(here, { has: (id) => id === 'a', of: (id) => places[id] }).x, 50);
   assert.equal(waits.where(here, { has: (id) => id !== 'c', of: (id) => places[id] }), null);
   assert.equal(waits.where(here, ctx), null);
+});
+
+test('what is finished: a mission or an Easter egg has a line, its pack’s or a plain one; a place has none', () => {
+  const steps = [{ title: 'Here', trigger: near(0, 0) }, { title: 'There', trigger: near(50, 0) }, { title: 'Back', trigger: near(0, 50) }];
+  const pack = packOf(
+    find('dome', near(0, 0)),
+    { id: 'wish', kind: 'egg', title: 'A Wish', done: 'It won’t come true if it’s told.', trigger: press(20, 0) },
+    { id: 'quiet', kind: 'egg', title: 'Quiet', trigger: press(40, 0) },
+    { id: 'walk', kind: 'mission', title: 'Walk', done: 'There and back again.', steps },
+    { id: 'plain', kind: 'mission', title: 'Plain', steps },
+  );
+  const [dome, wish, quiet, walk, plain] = pack.entries;
+  assert.equal(finish(dome), null);
+  assert.equal(finish(null), null);
+  assert.deepEqual(finish(wish), { id: 'wish', kind: 'egg', title: 'A Wish', note: 'It won’t come true if it’s told.', steps: 0 });
+  assert.deepEqual(finish(quiet), { id: 'quiet', kind: 'egg', title: 'Quiet', note: 'Easter egg found', steps: 0 });
+  assert.deepEqual(finish(walk), { id: 'walk', kind: 'mission', title: 'Walk', note: 'There and back again.', steps: 3 });
+  assert.deepEqual(finish(plain), { id: 'plain', kind: 'mission', title: 'Plain', note: 'Mission complete', steps: 3 });
+  // The plain ones are ours to keep to the rules: this module's, and the stream's own two. Short, and no place or name in them.
+  assert.deepEqual(Object.keys(FINISHED), ['mission', 'egg']);
+  for (const text of Object.values(FINISHED)) {
+    assert.deepEqual(lint(text), [], text);
+    assert.ok(checked(text).ok, text);
+    assert.ok(text.length <= LIMITS.done, text);
+  }
+});
+
+test('what is finished has the tracker for a few seconds; two take turns; and a race that wants it back has it sooner', () => {
+  const entry = (id, kind = 'egg') => ({ id, kind, title: id, done: `Done: ${id}.`, steps: kind === 'mission' ? [{}, {}] : null });
+  const tick = (f, seconds) => {
+    let changed = 0;
+    for (let t = 0; t < seconds - 1e-9; t += 0.05) if (f.update(0.05)) changed++;
+    return changed;
+  };
+  const f = new Finishes();
+  assert.equal(f.now, null);
+  assert.equal(f.update(1), false);
+  // A place is nothing to it.
+  assert.equal(f.add({ id: 'dome', kind: 'discovery', title: 'Dome' }), null);
+  assert.equal(f.now, null);
+  // One thing finished: its line, for as long as a line stays, and then nothing.
+  assert.equal(f.add(entry('a', 'mission')).note, 'Done: a.');
+  assert.deepEqual(f.now, { id: 'a', kind: 'mission', title: 'a', note: 'Done: a.', steps: 2 });
+  assert.equal(tick(f, STAYS - 0.2), 0);
+  assert.equal(f.now.id, 'a');
+  assert.equal(tick(f, 0.3), 1);
+  assert.equal(f.now, null);
+  // Two at once take turns, each for the whole of its time; and nothing's said twice.
+  f.add(entry('a'));
+  f.add(entry('b'));
+  assert.equal(f.add(entry('a')), null);
+  assert.equal(f.add(entry('b')), null);
+  assert.deepEqual([f.now.id, f.queue.map((q) => q.id)], ['a', ['b']]);
+  assert.equal(tick(f, STAYS + 0.1), 1);
+  assert.equal(f.now.id, 'b');
+  assert.equal(tick(f, STAYS + 0.1), 1);
+  assert.equal(f.now, null);
+  // No more than a few wait: the one that's waited longest gives way.
+  for (const id of ['a', 'b', 'c', 'd', 'e']) f.add(entry(id));
+  assert.equal(WAITING, 3);
+  assert.deepEqual([f.now.id, f.queue.map((q) => q.id)], ['a', ['c', 'd', 'e']]);
+  // Something else wants the tracker: what's showing stays long enough to be read, and so does each that's waiting.
+  assert.ok(BRIEF >= 2 && BRIEF < STAYS);
+  tick(f, 1);
+  f.hurry();
+  assert.equal(tick(f, BRIEF - 1 - 0.2), 0);
+  assert.equal(tick(f, 0.3), 1);
+  assert.equal(f.now.id, 'c');
+  assert.equal(tick(f, BRIEF * 3 + 0.2), 3);
+  assert.equal(f.now, null);
+  // …and the hurry is over with them: the next has its whole time. (Hurrying nothing is nothing.)
+  f.hurry();
+  f.add(entry('f'));
+  assert.equal(tick(f, BRIEF + 1), 0);
+  assert.equal(f.now.id, 'f');
+  // One that's been showing longer than that already goes at once.
+  f.hurry();
+  assert.equal(f.update(0.05), true);
+  assert.equal(f.now, null);
+  // Forgotten: nothing showing, nothing waiting.
+  f.add(entry('g'));
+  f.add(entry('h'));
+  assert.equal(f.clear(), true);
+  assert.deepEqual([f.now, f.queue.length, f.clear()], [null, 0, false]);
 });
 
 test('a lap against the clock: from a standing start, back to where it began, with a clock that can be read', () => {
@@ -807,6 +928,32 @@ test('in the game: the tracker is told which way the mission under way goes next
   assert.equal(deg(pointed(camera(1, 0))), -1);
 });
 
+test('in the game: what is finished is handed to the screen with its line, and what is forgotten is taken off it', () => {
+  const pack = packOf(find('dome', near(0, 0, 10)), { id: 'wish', kind: 'egg', title: 'A Wish', done: 'It won’t come true if it’s told.', trigger: near(60, 0, 5) });
+  const { game, walk, Hud, env } = world();
+  const seen = [];
+  class Keeping extends Hud {
+    found(entry) { seen.push(['found', entry.id, finish(entry)?.note ?? null]); }
+    forget() { seen.push(['forget']); }
+    tally() { seen.push(['tally']); }
+  }
+  const m = new Missions(game, pack, { Hud: Keeping, store: memoryStore(), env, grace: 0 });
+  Object.assign(walk.pos, { x: 0, z: 0 });
+  run(m, 0.2);
+  Object.assign(walk.pos, { x: 60, z: 0 });
+  run(m, 0.2);
+  assert.deepEqual(seen.filter((s) => s[0] === 'found'), [['found', 'dome', null], ['found', 'wish', 'It won’t come true if it’s told.']]);
+  // Forgotten (game.missions.reset()): the screen is told so before it's told the new count.
+  seen.length = 0;
+  m.reset();
+  assert.deepEqual(seen.slice(0, 2), [['forget'], ['tally']]);
+  // (A screen that knows nothing of it isn't asked: the checks' own, and whatever a city brings.)
+  const plain = world();
+  const quiet = new Missions(plain.game, pack, { Hud: plain.Hud, store: memoryStore(), env: plain.env, grace: 0 });
+  run(quiet, 0.2);
+  assert.doesNotThrow(() => quiet.reset());
+});
+
 test('in the game: a race’s clock runs on while the walker is indoors, and the tracker lets go of one that is over', () => {
   const RACE = packOf({ id: 'race', kind: 'mission', title: 'The Race', order: 'sequence', within: 10, steps: [{ title: 'Off', trigger: near(0, 0) }, { title: 'Half way', trigger: near(50, 0) }, { title: 'Home', trigger: near(100, 0) }] });
   const { game, walk, said, Hud, env } = world();
@@ -970,7 +1117,7 @@ const PACKS = { norfolk: norfolkPack, sf: sfPack };
 function* shown(pack) {
   if (pack.title) yield ['title', pack.title];
   for (const e of pack.entries) {
-    for (const k of ['title', 'note', 'hint']) if (e[k]) yield [`${e.id}.${k}`, e[k]];
+    for (const k of ['title', 'note', 'hint', 'done']) if (e[k]) yield [`${e.id}.${k}`, e[k]];
     for (const s of e.steps ?? []) yield [`${e.id}.step`, s.title];
     const labels = (t) => (t.of ? t.of.flatMap(labels) : t.label ? [t.label] : []);
     for (const t of [e.trigger, ...(e.steps ?? []).map((s) => s.trigger)].filter(Boolean)) for (const label of labels(t)) yield [`${e.id}.label`, label];
@@ -1336,6 +1483,31 @@ test('Norfolk: every step of every mission is somewhere the tracker can point to
   assert.deepEqual(engine.way(), { id: 'postcards', x: hall.at[0], z: hall.at[1], r: hall.r, facing: hall.facing });
   const ship = by['ship-from-quay'].trigger;
   assert.deepEqual(engine.way(at(ship.at[0] + 2, ship.at[1])), { id: 'postcards', x: ship.at[0], z: ship.at[1], r: ship.r, facing: ship.facing });
+});
+
+test('Norfolk: every mission and every Easter egg has a line of its own for when it is finished, and no place has one', () => {
+  const pack = definePack(norfolkPack);
+  const lines = new Map();
+  for (const e of pack.entries) {
+    if (e.kind === 'discovery') {
+      assert.equal(e.done, '', e.id);
+      assert.equal(finish(e), null, e.id);
+      continue;
+    }
+    // Its own words, not the plain ones; short; and about the doing of it, not its note or its name over again.
+    assert.ok(e.done && e.done.length >= 12 && e.done.length <= LIMITS.done, `${e.id}: "${e.done}"`);
+    assert.equal(finish(e).note, e.done);
+    assert.ok(!Object.values(FINISHED).includes(e.done), e.id);
+    assert.notEqual(e.done, e.note, e.id);
+    assert.ok(!e.done.toLowerCase().includes(e.title.toLowerCase()), `${e.id}: "${e.done}" has its own name in it`);
+    // (No figures, though privacy.js would let a pier's through: Norfolk has no piers to number.)
+    assert.ok(!/\d/.test(e.done), e.id);
+    assert.ok(!lines.has(e.done), `${e.id} says what ${lines.get(e.done)} says`);
+    lines.set(e.done, e.id);
+  }
+  assert.equal(lines.size, 15);
+  // A mission's line says how many steps it had; an egg has none to count.
+  assert.deepEqual([finish(pack.entries.find((e) => e.id === 'victory-lap')).steps, finish(pack.entries.find((e) => e.id === 'widdershins')).steps], [5, 0]);
 });
 
 test('San Francisco’s start keeps to the street the stream walks, at places it already goes to', async () => {

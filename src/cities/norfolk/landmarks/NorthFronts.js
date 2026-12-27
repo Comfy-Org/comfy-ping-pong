@@ -1,8 +1,10 @@
 import { FRONTAGE } from '../materials.js';
-import { tazewellTrim } from './Tazewell.js';
+import { deckExit, tazewellTrim } from './Tazewell.js';
+import { annexBay, entranceLights, hotelPodium } from './CityHallDetails.js';
 import { civicEntry, garageBays, hotelTrim } from './CityHallFronts.js';
 import { doors, fanlight } from './NorthTrim.js';
 import { parishDoor } from './SaintPaulsChurch.js';
+import { bronzeScreen } from './WellsEntrance.js';
 import { wellsBlock, wellsFront } from './WellsTheatre.js';
 import { edgeFrame } from './Frontage.js';
 import { face, lights, sash, canopy, windowBay } from './StreetFront.js';
@@ -83,7 +85,7 @@ function street(mass, glass, f, id, top, entry, edge) {
 
 // Open spandrels, concrete floor noses and recessed stair glazing.
 // The long deck turns with each chamfer along City Hall Avenue.
-function deck(glass, f, top, floors, stair) {
+function deck(mass, glass, f, top, floors, stair) {
   const { length: w, panel, band } = f;
   const count = Math.max(1, Math.round(w / 7.65)), pitch = w / count, dy = top / floors;
   for (let j = 0; j < floors; j++) {
@@ -100,8 +102,18 @@ function deck(glass, f, top, floors, stair) {
   garageBays(f, top, floors, count, stair);
   if (stair && w > 6) {
     const right = Math.min(6.1, w - 0.28);
+    deckExit(mass, f, right, dy, floors);
     for (let j = 0; j < floors; j++) {
       const y = j * dy;
+      if (j === 0) {
+        // Align the four ground lights to the jambs and meeting rail.
+        const x = (0.48 + right) / 2;
+        const edges = [0.48, x - 1.06, x, x + 1.06, right];
+        for (let k = 0; k < 4; k++) {
+          glass.panel(f.point(edges[k]), f.point(edges[k + 1]), 0.09, dy - 0.2, windows[0], 0.35, sky);
+        }
+        continue;
+      }
       for (let k = 0; k < 3; k++) {
         const x = 0.48 + k * (right - 0.48) / 3;
         glass.panel(f.point(x), f.point(x + (right - 0.48) / 3 - 0.09), y + 0.28, y + dy - 0.2, windows[0], 0.35, sky);
@@ -113,8 +125,8 @@ function deck(glass, f, top, floors, stair) {
 }
 
 // Segmented round heads use the same wall frame as the straight jambs.
-function arch(mass, f, x, radius, spring, trim) {
-  for (const [r, d, tone] of [[radius + 0.16, 0.13, trim], [radius, 0.16, windows[0]]]) {
+function arch(mass, f, x, radius, spring, trim, open = false) {
+  for (const [r, d, tone] of [[radius + 0.16, 0.13, trim], [radius, 0.16, open ? recess : windows[0]]]) {
     const arc = i => i * Math.PI / 18;
     const section = i => {
       const half = Math.max(0.008, r * Math.cos(arc(i)));
@@ -123,7 +135,7 @@ function arch(mass, f, x, radius, spring, trim) {
     for (let i = 0; i < 9; i++) mass.loft(section(i), section(i + 1),
       spring + r * Math.sin(arc(i)), spring + r * Math.sin(arc(i + 1)), tone);
   }
-  f.panel(x - 0.035, x + 0.035, spring, spring + radius, trim, 0.18);
+  if (!open) f.panel(x - 0.035, x + 0.035, spring, spring + radius, trim, 0.18);
 }
 
 // The Tazewell elevation has an eleven-bay arcade to the east of
@@ -143,20 +155,18 @@ export function wellsTheatre(mass, bricks, glass, decks, ring) {
   }
   band(0, left, 7.77, 8.02, 0.55, precast);
   canopy(mass, f, 0, left, 8.06, 8.88, 0.94, masonry[1]);
-  band(left, w, 0, top + 0.65, 0.03, precast);
+  bronzeScreen(mass, f, (left + w) / 2);
   for (let i = 0; i < 3; i++) {
     const x = left + (i + 0.5) * tower / 3;
     shop(glass, f, x, 2.8, true, i);
-    for (const y of [4.2, 8.09]) {
-      panel(x - 1.3, x + 1.3, y, y + 2.01, recess, 0.12);
-      arch(mass, f, x, 1.3, y + 2, lintel);
-      panel(x - 1.29, x + 1.29, y, y + 1.98, bronze, 0.15, windows[1]);
-      band(x - 1.45, x + 1.45, y - 0.17, y, 0.25, lintel);
-    }
+    panel(x - 1.3, x + 1.3, 8.09, 10.09, recess, 0.16);
+    arch(mass, f, x, 1.3, 10.09, masonry[1], true);
+    band(x - 1.45, x + 1.45, 7.92, 8.09, 0.25, lintel);
   }
   for (let i = 0; i < 4; i++) {
     const x = left + i * tower / 3;
-    band(x - 0.19, x + 0.19, 0, top + 0.3, 0.32, lintel);
+    band(x - 0.19, x + 0.19, 0, 3.32, 0.32, lintel);
+    band(x - 0.17, x + 0.17, 8.1, top, 0.17, masonry[1]);
   }
   band(left, w, 3.31, 3.83, 2.12, bronze);
   band(left, w, 3.42, 3.73, 2.14, precast, 2.11);
@@ -262,7 +272,12 @@ function podium(mass, glass, f, id, i, top) {
   const floors = Math.max(1, Math.round((top - 4.3) / 3.35)), dy = (top - 4.3) / floors;
   if (hotel) {
     panel(0, w, 0.58, top - 0.43, stone, 0.024);
-    band(0, w, 0.3, 0.61, 0.13, precast);
+    // Break the plinth at the actual paired doors.
+    if (entrance) {
+      const x = (Math.floor(n / 2) + 0.5) * pitch;
+      band(0, x - 1.19, 0.3, 0.61, 0.13, precast);
+      band(x + 1.19, w, 0.3, 0.61, 0.13, precast);
+    } else band(0, w, 0.3, 0.61, 0.13, precast);
   }
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * pitch, door = entrance && j === Math.floor(n / 2);
@@ -270,10 +285,12 @@ function podium(mass, glass, f, id, i, top) {
     shop(glass, f, x, pitch - 0.78, door, j + id);
     if (door) {
       civicEntry(mass, f, id, x, pitch, top);
+      entranceLights(f, x, pitch, museum);
     }
     for (let k = 0; k < floors; k++) {
       const y = 4.3 + dy * k;
       if (museum) {
+        annexBay(f, x, pitch, door);
         sash(glass, f, x, 2.08, y + 0.2, y + 2.27, j);
         arch(mass, f, x, 1.04, y + 2.27, lintel);
         fanlight(mass, f, x, y + 2.27, 1.04, lintel);
@@ -285,6 +302,7 @@ function podium(mass, glass, f, id, i, top) {
         }
         band(x - 0.145, x + 0.145, y + 3.23, y + 3.59, 0.246, lintel);
       } else if (hotel) {
+        hotelPodium(f, x, pitch, door);
         for (const sign of [-1, 1]) sash(glass, f, x + sign * pitch * 0.2, pitch * 0.3, y + 0.46, y + dy - 0.92, j);
       } else {
         panel(l, r, y + 0.21, y + dy - 0.49, bronze, 0.035);
@@ -310,7 +328,7 @@ export function northFronts(mass, glass, ring, id, top, base = 0, floors = 0) {
       if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
       else if (f.length > 4) coping(f, top, cornice);
     } else if (id === 408624594) {
-      deck(glass, f, top, 4, i === 6);
+      deck(mass, glass, f, top, 4, i === 6);
     } else if (id === 407401875) church(mass, glass, f, i);
     else podium(mass, glass, f, id, i, top);
   });

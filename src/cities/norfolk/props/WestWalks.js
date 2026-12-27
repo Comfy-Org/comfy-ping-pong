@@ -35,6 +35,16 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     panels(downtown, pts, width);
   }
 
+  // The two Belmont entries face Duke and the short Yarmouth return.
+  // Carry the flags up to the existing walks, leaving both ends flush.
+  const belmont = plan.buildings.find(b => b.id === 408753402).ring;
+  for (const [i, depth] of [[5, 2.76], [7, 5.22]]) {
+    const { point, length } = edgeFrame(belmont[i], belmont[(i + 1) % belmont.length]);
+    const x = length / 2;
+    panels(downtown, [point(x, 0.18), point(x, depth)], 2.45);
+    for (const s of [-1, 1]) gardens.bed(point(x + s * 1.91, 1.03), point(x + s * 8.52, 1.03));
+  }
+
   // The last leg on the west bank of Yarmouth shares a parking
   // aisle. Keep that stretch and the three drive crossings flush.
   const park = paths.get(400602388), court = paths.get(400685126);

@@ -7,6 +7,10 @@ const RUN = 8;
 const RUNS_PER_BLOCK = 8;
 const BLOCK = RUN * RUNS_PER_BLOCK;
 
+function sourceIds(count) {
+  return count <= 65536 ? new Uint16Array(count) : new Uint32Array(count);
+}
+
 function groupMask(clip, view, bounds, parentMask, hint) {
   return parentMask > 0 && bounds ? clip(view, bounds, parentMask, false, hint) : parentMask;
 }
@@ -83,6 +87,7 @@ export function staticInstances(root, lod, perPass) {
   const batches = [];
   const transform = new Matrix4();
   let preparedView, preparedRevision;
+  let shadowCapacity = 0, shadowOnly;
   root.traverse(mesh => {
     if (!mesh.isInstancedMesh || !mesh.count || mesh.morphTexture) return;
     if (mesh.material.transparent || Array.isArray(mesh.material)) return;
@@ -93,10 +98,9 @@ export function staticInstances(root, lod, perPass) {
     if (!geometry.boundingBox) geometry.computeBoundingBox();
     // Keep the original sphere for Three's sorting and per-pass culling.
     if (!mesh.boundingSphere) mesh.computeBoundingSphere();
-    // Both lists hold source IDs in [0, count). The shadow tail can move
+    // Slots hold source IDs in [0, count). The shadow tail can move
     // an earlier source behind a later one, so keep absolute IDs.
-    const IndexArray = mesh.count <= 65536 ? Uint16Array : Uint32Array;
-    const boxes = [], slots = new IndexArray(mesh.count);
+    const boxes = [], slots = sourceIds(mesh.count);
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, transform);
       boxes.push(instanceBounds(geometry.boundingBox, transform.premultiply(mesh.matrixWorld)));
@@ -118,11 +122,11 @@ export function staticInstances(root, lod, perPass) {
     const plainShadow = mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
       mesh.onAfterShadow === Object3D.prototype.onAfterShadow;
     const batch = { mesh, matrices, colors, boxes, slots, runs, blocks, bounds, levels, coarsest,
-      plainLeaf: plainRender && plainShadow && !mesh.children.length, hidden: false };
-    if (perPass && plainRender) {
+      perPass: perPass && plainRender, plainLeaf: plainRender && plainShadow && !mesh.children.length, hidden: false };
+    if (batch.perPass) {
       // Pack camera instances first, then the remaining casters. Only the
       // count changes between passes, so both use a single buffer upload.
-      batch.shadowOnly = new IndexArray(mesh.count);
+      shadowCapacity = Math.max(shadowCapacity, mesh.count);
       mesh.onBeforeRender = (renderer, scene, camera) => {
         if (camera && batch.pass?.camera === camera) mesh.count = batch.cameraCount;
       };
@@ -168,10 +172,10 @@ export function staticInstances(root, lod, perPass) {
     const y = lod?.includeHeight && Number.isFinite(position?.y) ? position.y : null;
     const clip = clipperFor(view), clipSun = clipperFor(shadow);
     for (const batch of batches) {
-      const { mesh, colors, boxes, runs, blocks, levels, shadowOnly } = batch;
+      const { mesh, colors, boxes, runs, blocks, levels } = batch;
       // Custom hooks and parent meshes keep their normal update path.
       if (reuse && batch.plainLeaf && mesh.count === batch.totalCount && (mesh.count || !mesh.visible)) continue;
-      batch.pass = shadowOnly && shadow ? pass : null;
+      batch.pass = batch.perPass && shadow ? pass : null;
       batch.shadowCount = undefined;
       batch.end = 0;
       // Start at the coarsest tier and narrow the search as nearer instances qualify.
@@ -233,8 +237,12 @@ export function staticInstances(root, lod, perPass) {
               radius = level && detailRadius(level, batch.level, lod);
             }
           }
-          if (hit < 0 && batch.pass) shadowOnly[casters++] = i;
-          else place(batch, count++, i);
+          if (hit < 0 && batch.pass) {
+            // The tail is copied into this batch's slots before the next
+            // batch starts. Allocate one scratch list on first use per root.
+            shadowOnly ??= sourceIds(shadowCapacity);
+            shadowOnly[casters++] = i;
+          } else place(batch, count++, i);
         }
       }
       batch.cameraCount = count;
@@ -250,8 +258,8 @@ export function staticInstances(root, lod, perPass) {
         batch.hidden = false;
       }
       if (levels && count) {
-        batch.level = level;
-        mesh.geometry = levels[level];
+        if (batch.level !== level) batch.level = level;
+        if (mesh.geometry !== levels[level]) mesh.geometry = levels[level];
       }
       if (batch.end) {
         queueUpload(mesh.instanceMatrix, batch.first, batch.end);

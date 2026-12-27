@@ -112,7 +112,12 @@ export function garageBays(f, top, floors, count, stair) {
   const end = Math.min(6.1, w - 0.28);
   for (let j = 0; j < floors; j++) {
     const y = j * dy;
-    band(0.35, end, y + 0.16, y + 0.28, 0.433, t.silver);
+    if (j) band(0.35, end, y + 0.16, y + 0.28, 0.433, t.silver);
+    else {
+      const x = (0.48 + end) / 2;
+      band(0.35, x - 1.06, 0.02, 0.28, 0.433, t.silver);
+      band(x + 1.06, end, 0.02, 0.28, 0.433, t.silver);
+    }
     panel(0.35, end, y + dy - 0.86, y + dy - 0.79, t.slate, 0.376);
   }
 }
