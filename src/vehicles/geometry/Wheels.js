@@ -121,18 +121,22 @@ function pressedSteelFace(radius, halfWidth) {
 
 // ------------------------------------------------------------------ the two wheels matched to a photograph
 
-/** The curb sedan's nine-spoke alloy ('nine') and the curb wagon's pressed steel wheel ('steel'), as they were. */
+/**
+ * The curb sedan's nine-spoke alloy ('nine') and the curb wagon's pressed steel wheel ('steel'), as
+ * they were. Their tyres are the shape they were too, and are rubber like the rest.
+ */
 function photoWheel(r, tw, style) {
   const straightSpokes = style === 'nine', steel = style === 'steel';
   const ri = r * (straightSpokes ? .724 : .68), h = tw / 2;
   const parts = [];
-  const shoulder = [
-    [ri - 0.01, 0.80], [ri + 0.008, 0.86], [r*0.76, 0.98], [r*0.84, 1.02],
-    [r*0.91, 0.97], [r*0.96, 0.86], [r*0.989, 0.68], [r, 0.43],
-  ];
+  const shoulder = fittedFace(r, ri);
   const prof = [...shoulder.map(([rad, width]) => [rad, -width*h]),
     ...shoulder.slice().reverse().map(([rad, width]) => [rad, width*h])].map(([a, b]) => new THREE.Vector2(a, b));
-  parts.push(tint(new THREE.LatheGeometry(prof, 48), '#151515'));
+  // Its tyre is rubber like any other, and says so (assemble): the tread and the wall are drawn on it.
+  const rubber = [r, ri, h, 0];
+  const carcass = tint(new THREE.LatheGeometry(prof, 48), '#151515');
+  carcass.userData.tyre = rubber;
+  parts.push(carcass);
   parts.push(disc(ri, h * 0.1, '#1d1e20'));
   parts.push(disc(ri * 0.78, h * 0.25, steel ? '#212323' : '#444744', straightSpokes ? 32 : 12));
   parts.push(disc(ri * 0.3, h * 0.3, '#3b3d40', 10));
@@ -144,6 +148,7 @@ function photoWheel(r, tw, style) {
     parts.push(...curbWheelFace(ri,h));
     for(const [radius,offset] of [[r*.80,h*.997],[r*.88,h*1.00]]){
       const bead=new THREE.TorusGeometry(radius,.0012,5,64).rotateX(Math.PI/2);
+      bead.userData.tyre = rubber;
       // Offsetting the rim below also moves these sidewall ridges back.
       parts.push(tint(bead.translate(0,offset+.004,0),'#1c1c1b'));
     }
@@ -154,9 +159,7 @@ function photoWheel(r, tw, style) {
   // other models sit farther back from the shoulder.
   const setback=straightSpokes ? .004 : .023;
   for (const rim of parts.slice(1)) rim.translate(0,-setback,0);
-  const g = merge(parts);
-  g.rotateZ(-Math.PI / 2);
-  return g;
+  return assemble(parts);
 }
 
 function disc(rad, y, col, seg = 12) {
@@ -295,6 +298,17 @@ export function tyreFace(r, ri) {
 }
 
 /**
+ * The same for the tyre of a wheel matched to a photograph: a squarer shoulder, and a tread with
+ * no grooves in the mesh (the finish shades them where they would be).
+ */
+export function fittedFace(r, ri) {
+  return [
+    [ri - 0.01, 0.80], [ri + 0.008, 0.86], [r*0.76, 0.98], [r*0.84, 1.02],
+    [r*0.91, 0.97], [r*0.96, 0.86], [r*0.989, 0.68], [r, 0.43],
+  ];
+}
+
+/**
  * A tyre about the y axis: bead, a sidewall that bulges, a rounded shoulder and two grooves in the
  * tread. (Each groove is a V: from where a tyre is seen, its floor is under a pixel wide.)
  * `userData.tyre` is its radius, its rim's and half its width, and where its middle is along the axle.
@@ -410,8 +424,8 @@ function truckDisc(ri, h, deep) {
  *   tone   silver or graphite, for the alloys
  *   dual   a second tyre inboard of the first, and the deep face of a driven pair (truck only)
  *
- * Every wheel but the two matched to a photograph says which of itself is rubber (`tyre`: see
- * assemble), so that its tread can be drawn on it.
+ * Every wheel says which of itself is rubber (`tyre`: see assemble), so that its tread can be
+ * drawn on it.
  */
 export function wheelGeo(r, tw, style = 'twin', { tone = 'silver', dual = false } = {}) {
   if (style === 'nine' || style === 'steel') return photoWheel(r, tw, style);

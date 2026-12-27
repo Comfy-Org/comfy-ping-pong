@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { loadCars, makeCar, CAR_KINDS } from '../Cars.js';
+import { VehicleFinishes } from '../Finishes.js';
 import { standard, basic, phong } from '../../world/Materials.js';
 
 /**
@@ -14,6 +15,7 @@ import { standard, basic, phong } from '../../world/Materials.js';
  *     &driver=none|0|1|2…  nobody at the wheel, or which figure (default: by the vehicle's place in the row)
  *     &lean=2,-1.5    the body on its springs: nose down and +x side up, degrees (close to only)
  *     &roll=8         every wheel going round as it would at so many metres a second
+ *     &curb=1         a street's own finishes (VehicleFinishes), and a sedan is the one that stands at its kerb
  *     &dist=12        how far back the camera stands, metres
  *     &line=z &yaw=-60   stand them down the street instead of across it, each turned so many degrees
  *
@@ -68,13 +70,19 @@ probe.update(renderer, scene);
 const envMap = target.texture;
 const glass = phong({ color: '#52616a', transparent: true, opacity: .58, depthWrite: false, envMap, combine: THREE.MixOperation, reflectivity: .43, shininess: 96 });
 const busGlass = phong({ color: '#26343d', envMap, combine: THREE.MixOperation, reflectivity: .38 });
-const finishes = { envMap, paints: new Map(), glass, tintedGlass: glass, busGlass };
-
 await loadCars();
+// A street that has reflections of its own gives its vehicles finishes of its own. Here its glass is plain.
+const curb = query.get('curb') === '1';
+const finishes = curb ? new VehicleFinishes({
+  environment: () => envMap,
+  clearGlass: (at, look) => new THREE.MeshPhongMaterial({ transparent: true, depthWrite: false, envMap, combine: THREE.MixOperation, shininess: 96, ...look }),
+  glass: (at, look) => new THREE.MeshPhongMaterial({ envMap, combine: THREE.MixOperation, ...look }),
+}, 'garage') : { envMap, paints: new Map(), glass, tintedGlass: glass, busGlass };
+
 const kinds = (query.get('kind') ?? CAR_KINDS.join(',')).split(',').filter(k => CAR_KINDS.includes(k));
 const spacing = +(query.get('gap') ?? 3.4);
 const cars = kinds.map((kind, i) => {
-  const car = makeCar(i, { kind, finishes, color: query.get('color') ?? undefined, parked: query.get('parked') === '1', kerb: query.get('kerb') ?? undefined,
+  const car = makeCar(i, { kind, finishes, color: query.get('color') ?? undefined, parked: curb || query.get('parked') === '1', curbSedan: curb, kerb: query.get('kerb') ?? undefined,
     driver: query.get('driver') === 'none' ? false : query.has('driver') ? +query.get('driver') : undefined });
   car.obj.position[query.get('line') === 'z' ? 'z' : 'x'] = (i - (kinds.length - 1) / 2) * spacing;
   car.obj.rotation.y = THREE.MathUtils.degToRad(+(query.get('yaw') ?? 0));

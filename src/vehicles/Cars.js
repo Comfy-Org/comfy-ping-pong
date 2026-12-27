@@ -164,8 +164,9 @@ export function makeCar(i, opts = {}) {
   const wheels = [];
   for (const [x, z, dual] of g.wheelAt) {
     const wheel = dual ? g.wheelDual : g.wheel;
-    // (A shared wheel says which of itself is rubber, and has a tread drawn on it; the two fitted to photographs are as they were.)
-    const w = new THREE.Mesh(wheel, curbSedan ? finishes?.curbWheel ?? mats.wheel : wheel.attributes.tyre ? mats.wheelTread : mats.wheel);
+    // (A wheel says which of itself is rubber, and has a tread drawn on it. The kerb sedan's alloy has a finish of its own where a street gives one.)
+    const tread = wheel.attributes.tyre ? mats.wheelTread : mats.wheel;
+    const w = new THREE.Mesh(wheel, curbSedan ? finishes?.curbWheel ?? tread : tread);
     w.position.set(x, k.r, z);
     if (x < 0) w.scale.x = -1; // the rim face is modelled on +x; mirror it for the left side
     w.rotation.x = (i * 1.7 + x * 3 + z) % (Math.PI * 2); // so the spokes don't all line up

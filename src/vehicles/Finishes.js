@@ -61,7 +61,7 @@ export function ensureMaterials() {
 // grooves in their own shade, and the ribs and rings of the wall as they tip the light. A cut
 // narrower than a pixel is that share of the pixel, and from further off than one cut can be
 // told from the next the rubber is the even tone they come to. None of it is a triangle. (A wheel
-// that doesn't say is drawn in `mats.wheel`, which is as it was.)
+// that doesn't say is drawn in `mats.wheel`, which is as it was: none of the fleet's is, now.)
 //
 // `turning` is for a wheel that is going round: what goes round with it is the blur it would be,
 // which is that same even tone, and what runs round it (the grooves, the wall's rings) is as it
@@ -217,6 +217,9 @@ export class VehicleFinishes {
     this.curbWheel = new THREE.MeshPhysicalMaterial({vertexColors:true,envMap:this.envMap,
       envMapIntensity:1.65,clearcoat:.58,clearcoatRoughness:.21});
     this.curbWheel.onBeforeCompile = shader=>{
+      // Its tyre is rubber like any other. That goes in first, so that what the coating is
+      // given below is given before it, and the rubber has the last word on the rubber.
+      rubber(0)(shader);
       shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>',`
         #include <metalnessmap_fragment>
         float coatMask=smoothstep(.15,.52,max(max(vColor.r,vColor.g),vColor.b));
