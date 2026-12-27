@@ -202,6 +202,31 @@ test('static batches keep camera and shadow instances in order, including shared
   assert.deepEqual(entries(b), entries(a));
 });
 
+test('wide instance IDs survive camera and shadow swaps without aliasing the first slot', () => {
+  const last = 65536;
+  const row = new InstancedMesh(new BoxGeometry(), undefined, last + 1);
+  row.setMatrixAt(last - 1, new Matrix4().makeTranslation(10, 0, 0));
+  row.setMatrixAt(last, new Matrix4().makeTranslation(20, 0, 0));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('posts', row, { cullInstances: 'perPass' });
+  const pass = { camera: new PerspectiveCamera() };
+  const slice = x => new Box3(new Vector3(x - 1, -1, -1), new Vector3(x + 1, 1, 1));
+  const draw = (camera, sun) => {
+    chunks.update(at(camera), slice(camera), slice(sun), pass);
+    assert.equal(row.count, 2);
+    assert.equal(row.instanceMatrix.getComponent(0, 12), camera);
+    assert.equal(row.instanceMatrix.getComponent(1, 12), sun);
+  };
+  draw(20, 10);
+  const version = row.instanceMatrix.version;
+  draw(20, 10);
+  assert.equal(row.instanceMatrix.version, version);
+  draw(10, 20);
+  chunks.update(at(0));
+  assert.equal(row.instanceMatrix.getComponent(0, 12), 0);
+  assert.equal(row.instanceMatrix.getComponent(last, 12), 20);
+});
+
 test('instance uploads cover changed slots and preserve pending data across camera cuts', () => {
   const chunks = new CityChunks(new Group(), []);
   const row = new InstancedMesh(new BoxGeometry(), undefined, 5);
