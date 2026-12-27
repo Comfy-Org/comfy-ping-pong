@@ -46,7 +46,9 @@
  *                                                         what's looked at, wherever it is: it needn't
  *                                                         be anywhere a walker can get to
  *   { type: 'area', box: [minX, minZ, maxX, maxZ] }       inside a rectangle (dwell, still, facing as above)
- *   { type: 'zone', id: 'scope-plaza' }                   in one of the street's named zones (zoneAt)
+ *   { type: 'zone', id: 'scope-plaza' }                   in one of the street's named zones (zoneAt); and with
+ *        at: [x, z], r: 8                                 somewhere in it to make for, when the way to it is shown
+ *                                                         (it's found anywhere in the zone, all the same)
  *   { type: 'interact', at: [x, z], r: 1.4, label: '…' }  F, at a spot the game prompts for
  *   { type: 'found', ids: ['a', 'b'] }                    when those entries have been found; or
  *   { type: 'found', kind: 'discovery' }                  every entry of a kind
@@ -252,9 +254,18 @@ function trigger(t, where, depth, at) {
       if (!point([b[0], b[1]]) || !point([b[2], b[3]])) return undefined;
       return waiting({ type: 'area', box: [...b], dwell: 0, still: false });
     }
-    case 'zone':
+    case 'zone': {
       if (typeof t.id !== 'string' || !t.id) return void bad(here, 'id: one of the street’s zones (its zoneAt)');
-      return { type: 'zone', id: t.id };
+      const out = { type: 'zone', id: t.id };
+      // Somewhere in it to make for, when the way to it is shown: a zone is no one place unless it says.
+      if (own(t, 'at') || own(t, 'r')) {
+        const p = point(t.at);
+        const r = own(t, 'r') ? within(t.r, LIMITS.near, 'r (metres)') : 8;
+        if (!p || !r) return undefined;
+        Object.assign(out, { at: p, r });
+      }
+      return out;
+    }
     case 'interact': {
       const p = point(t.at);
       const r = own(t, 'r') ? within(t.r, LIMITS.interact, 'r (metres)') : 1.4;

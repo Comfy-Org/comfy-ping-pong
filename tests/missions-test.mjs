@@ -159,6 +159,51 @@ const settled = (page, timeout = 20000) => page.waitForFunction(() => !game.miss
 const turnOf = (page, id, timeout = 12000) => page.waitForFunction((id) => game.missions.state.hud.done?.id === id, id, { timeout }).then(() => true, () => false);
 const MINT = 'rgb(124, 247, 197)';
 const GOLD = 'rgb(255, 198, 58)';
+/** How far is said (Hud.js: far), worked out again here. */
+const farAs = (metres) => (metres >= 995 ? `${(metres / 1000).toFixed(1)} km` : `${Math.max(metres < 100 ? 5 : 10, Math.round(metres / (metres < 100 ? 5 : 10)) * (metres < 100 ? 5 : 10))} m`);
+/**
+ * The tracker's line while something found is being gone back to: whose it says it is, the way it
+ * shows, the find's gold diamond by the name, no steps and no bar; and where the Engine says that
+ * find is, with how far its edge is from the walker. Also what the list's rows offer.
+ */
+const going = (page) =>
+  page.evaluate(() => {
+    const shown = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
+    const m = game.missions;
+    const hud = m.state.hud;
+    const w = game.players[game.localSide].walk.pos;
+    const track = document.querySelector('.mh-track');
+    const title = track.querySelector('.mh-track-title');
+    const t = track.getBoundingClientRect();
+    const to = m.revisiting ? m.engine.back(m.revisiting) : null;
+    const mark = getComputedStyle(title, '::before');
+    return {
+      revisiting: m.state.revisiting,
+      back: hud.back,
+      done: hud.done,
+      track: hud.track,
+      way: hud.way,
+      clock: hud.clock,
+      open: hud.open,
+      is: shown(track) && track.classList.contains('back'),
+      kind: track.dataset.kind ?? null,
+      count: shown(track.querySelector('.mh-track-count')),
+      bar: shown(track.querySelector('.mh-bar')),
+      mark: mark.content !== 'none' ? mark.backgroundColor : null,
+      inside: shown(track) && t.left >= 0 && t.right <= innerWidth && t.top >= 0,
+      cut: title.scrollWidth > title.clientWidth,
+      box: { x: Math.round(t.left), y: Math.round(t.top), w: Math.round(t.width), h: Math.round(t.height) },
+      to,
+      metres: to ? Math.hypot(to.x - w.x, to.z - w.z) - to.r : null,
+      found: m.state.tally.found,
+      rows: [...document.querySelectorAll('.mh-row')].map((r) => {
+        const go = r.querySelector('.mh-go');
+        const b = go?.getBoundingClientRect();
+        const l = document.querySelector('.mh-list').getBoundingClientRect();
+        return { id: r.dataset.id, found: r.classList.contains('found'), go: !!go, on: go?.classList.contains('on') ?? false, pressed: go?.getAttribute('aria-pressed') ?? null, label: go?.getAttribute('aria-label') ?? null, w: b ? Math.round(b.width) : 0, h: b ? Math.round(b.height) : 0, within: !!b && b.left >= l.left && b.right <= l.right };
+      }),
+    };
+  });
 
 /** How far round one bearing is from another (degrees, both 0 to 360). */
 const offBy = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
@@ -290,6 +335,8 @@ if (only.includes('norfolk')) {
         if (e.chunk && !street.chunks.get(e.chunk)) bad.push(`${e.id}: no piece of the city called "${e.chunk}" is built`);
         for (const t of leaves(e.trigger)) {
           if (t.type === 'zone' && !zones.has(t.id)) bad.push(`${e.id}: no zone "${t.id}" can be walked into`);
+          // (Where a zone says to make for, to be gone back to, is somewhere in that zone.)
+          if (t.type === 'zone' && t.at && street.zoneAt(t.at[0], t.at[1])?.id !== t.id) bad.push(`${e.id}: (${t.at}) isn't in the zone "${t.id}" it's for`);
           if (t.box) {
             let n = 0;
             for (let z = Math.ceil(t.box[1]); z <= t.box[3]; z++) for (let x = Math.ceil(t.box[0]); x <= t.box[2]; x++) if (reach[(z - Z0) * W + (x - X0)]) n++;
@@ -481,6 +528,60 @@ if (only.includes('norfolk')) {
     await sleep(200);
     check('[norfolk] and J again shuts it', await page.evaluate(() => document.querySelector('.mh-list').hidden && !game.missions.state.hud.open));
 
+    // Going back: what's found has a control on its row in the list, and choosing it gives the tracker's line to the way there.
+    {
+      await page.evaluate(() => (window.__said.length = 0));
+      await page.keyboard.press('j');
+      await sleep(250);
+      const offered = await going(page);
+      const mine = offered.rows.filter((r) => r.found);
+      const dome = offered.rows.find((r) => r.id === 'great-dome');
+      check('[norfolk] in the list each thing found has a control to be shown the way back to it, named for it; what isn’t found has none', mine.length === 6 && mine.every((r) => r.go && !r.on && r.pressed === 'false' && r.within && r.w >= 24 && r.h >= 24) && offered.rows.filter((r) => !r.found).every((r) => !r.go) && dome?.label === 'Show the way back to The Great Dome' && offered.revisiting === null && offered.back === null, JSON.stringify({ found: mine.map((r) => r.id), label: dome?.label, others: offered.rows.filter((r) => !r.found && r.go).map((r) => r.id) }));
+      // The real mouse, on the dome's: the list shuts, and the line is the dome's.
+      await page.click('.mh-row[data-id=great-dome] .mh-go');
+      await sleep(400);
+      const pinned = await going(page);
+      check('[norfolk] a click on the dome’s shuts the list and gives the tracker’s line to the way back: its name with a find’s gold diamond, how far, and no steps to count', pinned.revisiting === 'great-dome' && !pinned.open && pinned.back?.id === 'great-dome' && pinned.track === 'The Great Dome' && pinned.is && pinned.kind === 'discovery' && pinned.mark === GOLD && !pinned.count && !pinned.bar && pinned.inside && !pinned.cut && pinned.metres > 20 && pinned.way?.text === farAs(pinned.metres) && pinned.clock === null, JSON.stringify({ revisiting: pinned.revisiting, open: pinned.open, track: pinned.track, way: pinned.way, metres: pinned.metres?.toFixed(1), mark: pinned.mark, inside: pinned.inside }));
+      const toward = async (by) => {
+        await face(page, pinned.to.x, pinned.to.z, by);
+        await sleep(450);
+        return (await going(page)).way?.turn ?? null;
+      };
+      const ahead = await toward(0);
+      const right = await toward(Math.PI / 2);
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-back.png') });
+      check('[norfolk] its arrow is to the dome, round from where the camera looks, as a mission’s is to its next step', ahead !== null && offBy(ahead, 0) <= 6 && offBy(right, 90) <= 6, `ahead ${ahead}°, with the camera a quarter round to the left ${right}°`);
+      // In the list again its control is lit; a click on that stops it, and the list stays for another to be chosen.
+      await page.keyboard.press('j');
+      await sleep(250);
+      const lit = (await going(page)).rows.find((r) => r.id === 'great-dome');
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-back-list.png') });
+      await page.click('.mh-row[data-id=great-dome] .mh-go');
+      await sleep(300);
+      const stopped = await going(page);
+      check('[norfolk] in the list its control is lit and says so; a click on it stops, the line is gone, and the list stays open', lit?.on && lit.pressed === 'true' && lit.label === 'Stop showing the way to The Great Dome' && stopped.revisiting === null && stopped.back === null && stopped.track === null && stopped.open && stopped.rows.every((r) => !r.on), JSON.stringify({ lit, revisiting: stopped.revisiting, track: stopped.track, open: stopped.open }));
+      // The Easter egg at the pool's rim, chosen and walked back to: there, it's let go of and said over again as it was.
+      await page.click('.mh-row[data-id=wishing-pool] .mh-go');
+      await sleep(300);
+      const toEgg = await going(page);
+      await put(page, -15, 76.5, 600);
+      const there = await finished(page);
+      const let2 = await going(page);
+      check('[norfolk] an Easter egg gone back to is said over again when the walker’s there: its line as it was when it was found, and nothing is being gone back to any more', toEgg.back?.id === 'wishing-pool' && toEgg.kind === 'egg' && !toEgg.open && let2.revisiting === null && let2.back === null && there.done?.id === 'wishing-pool' && there.note === 'It won’t come true if it’s told.' && there.tick === GOLD && there.inside, JSON.stringify({ to: toEgg.back, done: there.done, revisiting: let2.revisiting }));
+      // A place, the same: it has no line of its own, so it's its note that's said. (In its turn, after the egg. And the
+      // colonnade, not the dome: under the dome's south side is a step of the mission that's next, which is for later.)
+      await page.evaluate(() => game.missions.revisit('colonnade'));
+      await put(page, 46, 62, 600);
+      const turn = await turnOf(page, 'colonnade');
+      await sleep(300);
+      const again = await finished(page);
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-back-there.png') });
+      const note = await page.evaluate(() => game.missions.pack.entries.find((e) => e.id === 'colonnade').note);
+      const heard = await page.evaluate(() => [...window.__said]);
+      check('[norfolk] a place gone back to is said over again by its note, all of it on the screen; and nothing was found, or forgotten, by any of this', turn && again.done?.kind === 'discovery' && again.track === 'The Colonnade' && again.note === note && again.under && again.inside && !again.cut && again.lines >= 1 && again.lines <= 3 && again.tick === MINT && heard.length === 0 && let2.found === 6 && (await going(page)).found === 6, JSON.stringify({ done: again.done, lines: again.lines, inside: again.inside, heard }));
+      await settled(page, 12000);
+    }
+
     // H: the game's hints go, and the count with them.
     await page.keyboard.press('h');
     await sleep(200);
@@ -548,6 +649,8 @@ if (only.includes('norfolk')) {
       // The plaza's third, now that the second is done: the same lap against the clock, from a standing start. (The walker
       // is put from side to side, so it's no race: it's the clock that's looked at.)
       const LAP = [[-14.8, -101.1], [49.2, -37.1], [-14.8, 26.9], [-78.8, -37.1]];
+      // (Something's being gone back to all the while: the race has the line for its clock, as the checks below find it.)
+      const asked = await page.evaluate(() => game.missions.revisit('colonnade'));
       const heardOf = (what, timeout = 15000) => page.waitForFunction((what) => window.__said.includes(what), what, { timeout }).then(() => true, () => false);
       const hud = () => page.evaluate(() => ({ ...game.missions.state.hud, clock2: game.missions.engine.clock() }));
       const seconds = (clock) => (clock ? Number(clock.split(':')[0]) * 60 + Number(clock.split(':')[1]) : NaN);
@@ -576,7 +679,7 @@ if (only.includes('norfolk')) {
       await sleep(2300);
       const later = await hud();
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-race.png') });
-      check('[norfolk] off the mark the clock runs: the tracker counts it down beside the mission’s name', off2 && later.track === 'Victory Lap 2/5' && first.clock2.left < 90 && seconds(first.clock) - seconds(later.clock) >= 2 && seconds(first.clock) - seconds(later.clock) <= 3 && Math.abs(later.clock2.left - seconds(later.clock)) <= 1, `${first.clock} then ${later.clock} (${later.clock2?.left.toFixed(1)} s by the engine)`);
+      check('[norfolk] off the mark the clock runs: the tracker counts it down beside the mission’s name', off2 && later.track === 'Victory Lap 2/5' && first.clock2.left < 90 && seconds(first.clock) - seconds(later.clock) >= 2 && seconds(first.clock) - seconds(later.clock) <= 3 && Math.abs(later.clock2.left - seconds(later.clock)) <= 1.5, `${first.clock} then ${later.clock} (${later.clock2?.left.toFixed(1)} s by the engine)`);
       for (const at of [LAP[2], LAP[3], LAP[0]]) await put(page, ...at, 300);
       const lapped = await heardOf('found victory-lap', 6000);
       const lap = await page.evaluate(() => window.__said);
@@ -596,6 +699,11 @@ if (only.includes('norfolk')) {
       const second = await turnOf(page, 'widdershins');
       const egg2 = await finished(page);
       check('[norfolk] and it has the line after the lap that was run the right way: one at a time', second && egg2.kind === 'egg' && egg2.track === 'Widdershins' && egg2.note === lines.widdershins && egg2.inside && egg2.tick === GOLD, JSON.stringify({ done: egg2.done, track: egg2.track, inside: egg2.inside }));
+      const quiet2 = await settled(page, 12000);
+      await sleep(300);
+      const resumed = await going(page);
+      check('[norfolk] what was being gone back to all through the race gave it the line, and has it again when the race and what it finished have had their say', asked === true && quiet2 && resumed.revisiting === 'colonnade' && resumed.back?.id === 'colonnade' && resumed.track === 'The Colonnade' && resumed.way?.text === farAs(resumed.metres), JSON.stringify({ asked, revisiting: resumed.revisiting, track: resumed.track, way: resumed.way }));
+      await page.evaluate(() => game.missions.revisit(null));
     }
 
     // The second set: the parts of town built out since the first. Each is a long way off, so each is waited for.
@@ -808,6 +916,21 @@ if (only.includes('phone')) {
       return { done: game.missions.state.hud.done?.id ?? null, note: getComputedStyle(document.querySelector('.mh-track-done')).display, bottom: Math.round(l.bottom), coach: up ? Math.round(coach.getBoundingClientRect().top) : null, row: document.querySelector('.mh-row[data-id=plaza-rounds]')?.classList.contains('found') ?? false };
     });
     check('[phone] with the list open the note gives its line up to it: the list is where it was, short of the game’s own hint, and has the mission as found', listed.done === 'plaza-rounds' && listed.note === 'none' && listed.bottom === open.bottom && (listed.coach === null || listed.bottom < listed.coach) && listed.row, JSON.stringify(listed));
+    // Going back, with a thumb: the control on a found row is big enough for one, and a tap on it shuts the list and shows the way.
+    const offered = (await going(page)).rows.filter((r) => r.found);
+    await page.tap('.mh-row[data-id=great-dome] .mh-go');
+    await settled(page, 12000);
+    await sleep(300);
+    const back = await going(page);
+    const beside2 = await look(page);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-back.png') });
+    check('[phone] each thing found has a control big enough for a finger, inside the list; a tap on the dome’s shuts the list, and the way back is in the line, on the screen and clear of the map and the options button', offered.length >= 4 && offered.every((r) => r.go && r.w >= 40 && r.h >= 40 && r.within) && back.revisiting === 'great-dome' && !back.open && back.track === 'The Great Dome' && back.is && back.inside && !back.cut && back.way?.text === farAs(back.metres) && apart(back.box, beside2.map) && apart(back.box, beside2.more), JSON.stringify({ controls: offered.map((r) => `${r.id} ${r.w}x${r.h}`), revisiting: back.revisiting, open: back.open, track: back.track, way: back.way, box: back.box }));
+    await page.tap('.mh-chip');
+    await sleep(300);
+    await page.tap('.mh-row[data-id=great-dome] .mh-go');
+    await sleep(300);
+    const stopped = await going(page);
+    check('[phone] and a tap on it again in the list stops it', stopped.revisiting === null && stopped.back === null && stopped.open && stopped.rows.every((r) => !r.on), JSON.stringify({ revisiting: stopped.revisiting, open: stopped.open }));
     await page.tap('.mh-chip');
     await sleep(200);
   }

@@ -77,7 +77,7 @@ Coordinates are metres on the ground in the street's own frame, `[x, z]`.
 | --- | --- |
 | `{ type: 'near', at: [x, z], r }` | is within `r` of a point. `dwell: 4` for that long without leaving; `still: true` standing still the while; `facing: [x, z]` looking toward that point the while |
 | `{ type: 'area', box: [minX, minZ, maxX, maxZ] }` | is inside a rectangle (`dwell`, `still`, `facing` as above) |
-| `{ type: 'zone', id }` | is in one of the street's named zones (`zoneAt`) |
+| `{ type: 'zone', id, at, r }` | is in one of the street's named zones (`zoneAt`). `at` and `r` are optional: somewhere in it to make for, when the way to it is shown |
 | `{ type: 'interact', at, r, label }` | presses F at a spot. The game's own prompt offers it |
 | `{ type: 'found', ids: [...] }` or `{ kind }` | has found those entries, or every entry of a kind |
 | `{ type: 'all', of: [...] }` | has done each, in any order |
@@ -128,7 +128,7 @@ A mission under way is pointed out: the tracker has an arrow and a distance besi
 - A `near` or `interact` is its point, and the distance is to its edge. An `area` is the nearest point of the box.
 - A step that waits for other entries (`found` with `ids`) is done where they are: the nearest of them not yet found. So a mission made of places follows the places if they move.
 - In the place with something still to do (a `dwell`), it says "here". In a view's place it says "look", and the arrow is to what's looked at (`facing`).
-- A `zone`, and `found` with a `kind`, have no one place: nothing is shown for a step like that.
+- A `zone` has no one place unless it says where in it to make for (`at`, and `r`, 8 m if it isn't given). `found` with a `kind` has none. Nothing is shown for a step with no place.
 - An Easter egg is never pointed at, even as a mission's step. It's to be looked for.
 - `guide: false` on a mission turns it off for that mission: one that's meant to be worked out from its steps' names.
 
@@ -151,6 +151,22 @@ When a mission or an Easter egg is finished, the tracker's line is its own for a
 - A race keeps its clock: nothing finished while one is running takes the line, and a race that starts while a line is up has it back after 2.5 seconds, long enough for the line to be read.
 - The toast is as it was. The line says what was done; the toast says what the thing is.
 - Like the rest of the HUD it's never on the stream, and never over a fixed view that's being pictured.
+
+### Going back to something found
+
+What's been found can be gone back to. Nothing is written for it in a pack, and nothing is put in the scene: it's the tracker's arrow again, pointed at a find instead of a mission's next step.
+
+- In the list, each found row that has a place has a small arrow at its right. A click or a tap on it shuts the list and gives the tracker's line to the way back: the find's name with a gold diamond, the arrow, and how far.
+- The arrow is lit in the list while the way is being shown. A click on it again stops, and leaves the list open for another to be chosen.
+- When the walker gets there, it's let go of and said over again in the tracker for a few seconds: a mission's or an Easter egg's `done` line as it was, and a place's own `note`.
+- Where "there" is (`Engine.back(id)`): a place or an Easter egg is where it was found. A mission done in order is where it began. A mission, or an Easter egg, made of other places is whichever of them is nearest.
+- Only what's found can be asked for. Asking for anything else says nothing of where it is, an Easter egg least of all.
+- A place found by `zone` can only be gone back to if its trigger says where in the zone to make for (`at`). It's still found anywhere in the zone.
+- A race keeps the line while it's run, for its clock. What was being gone back to has it again afterwards.
+- A view's place is somewhere to be, here, not somewhere to look from: getting there is enough.
+- It isn't kept between visits, and like the rest of the HUD it's never on the stream.
+
+From the console it's `game.missions.revisit('an-id')`, and `game.missions.revisit(null)` to stop.
 
 ### `chunk`: pieces of the city that are built late
 
@@ -201,11 +217,12 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - A mission under way has one line under the count: its name and how far along; which way its next step is and how far ("20 m", "1.2 km", "here", "look"); and, if it's against the clock, its time left.
 - A mission or an Easter egg that's just been finished has that line for a few seconds: a tick by its name, and its `done` note under it. On a phone with the list open, the note gives its line up to the list.
 - `J`, or a tap on the count, opens the list. `Esc` shuts it.
+- In the list, what's found has an arrow to be shown the way back to it: the tracker's line is then that find's, until the walker's there. (With the mouse held for looking, `Esc` frees it first.)
 - `H` hides the count with the game's other hints.
 - On a phone the open list stops above the game's own "drag to look" hint, and is where a find is seen: no toast is put under it. Both are rules in `missions.css`; the touch UI isn't touched.
 - Evaluated 15 times a second, only on the street, never behind the curtain or during a scripted camera.
 
-`game.missions` from the console: `.state`, `.reset()`, `.reset(['an-id'])`, `.destroy()`. The game's bus says `missionFound` and `missionStep`.
+`game.missions` from the console: `.state`, `.reset()`, `.reset(['an-id'])`, `.revisit('an-id')`, `.destroy()`. The game's bus says `missionFound` and `missionStep`.
 
 ## Checking it
 
@@ -214,7 +231,7 @@ node --test tests/missions.test.mjs            # no browser: the rules, the trig
 node tests/missions-test.mjs --url=…           # the real game: Norfolk, the stream, San Francisco, a phone
 ```
 
-The browser check walks Norfolk's ground out from the start and fails if any point of the pack can't be reached, is where a public interior stands you once you're in, or names a zone or chunk that isn't there. It stands at each view with the camera turned away and then toward it, and holds the Easter egg for looking into the sun to where the scene has its sun. It measures every race on the ground, and runs the lap of the dome against its clock. It turns the camera a quarter at a time and reads the tracker's arrow off the screen, and reads "look" at each view. It finishes an Easter egg, a mission and a race, and reads each one's line off the tracker: its words, its tick, that it's all on the screen (on a phone too), and that a race has the line back from it. Run it after moving anything in the scene that a pack points at.
+The browser check walks Norfolk's ground out from the start and fails if any point of the pack can't be reached, is where a public interior stands you once you're in, or names a zone or chunk that isn't there. It stands at each view with the camera turned away and then toward it, and holds the Easter egg for looking into the sun to where the scene has its sun. It measures every race on the ground, and runs the lap of the dome against its clock. It turns the camera a quarter at a time and reads the tracker's arrow off the screen, and reads "look" at each view. It finishes an Easter egg, a mission and a race, and reads each one's line off the tracker: its words, its tick, that it's all on the screen (on a phone too), and that a race has the line back from it. It asks the list for the way back to a place and to an Easter egg, reads the line and its arrow, walks there, and reads what's said again; and it holds a race's clock against something being gone back to. Run it after moving anything in the scene that a pack points at.
 
 ## Adding to a pack
 
@@ -232,6 +249,10 @@ For a view (`view()` in `packs/norfolk.js`):
 2. Keep the place to stand small (`r` of 5 or 6), and clear of every other place's circle.
 3. Say in the `hint` where to stand and which way to look: "From the south end of the pool, looking back at the dome".
 4. Run the browser check with `--shots`, and look at the picture it takes of the view.
+
+For a place that's found by `zone`:
+
+1. Give its trigger an `at` inside the zone, on ground a walker can stand on, so the place can be gone back to. The browser check fails one that's outside its zone or can't be reached.
 
 For a `done` line:
 
