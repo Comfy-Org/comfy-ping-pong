@@ -500,8 +500,10 @@ test('static ranges trim only whole triangle runs and include distant shadow cas
 });
 
 test('long batches skip hidden groups at both ends and trim within the camera and sun union', () => {
+  // The visible endpoints sit on opposite sides of several whole blocks.
+  const first = 1023, last = 3072, tail = 4096;
   const positions = [];
-  for (let i = 0; i < 521; i++) {
+  for (let i = 0; i < tail * 2 + 1; i++) {
     const x = Math.floor(i / 2) * 10;
     positions.push(x, 0, 0, x + 1, 0, 0, x, 1, 0);
   }
@@ -514,26 +516,26 @@ test('long batches skip hidden groups at both ends and trim within the camera an
     tests++;
     return box.min.x <= x && box.max.x >= x;
   } });
-  const view = slice(670), shadow = slice(1970), camera = new PerspectiveCamera();
+  const view = slice(first * 10), shadow = slice(last * 10), camera = new PerspectiveCamera();
   const pass = { camera, view, sun: { getFrustum: () => shadow }, isSunDraw: () => true };
-  chunks.update(at(670), view, shadow, pass);
-  const union = { start: 67 * 6, count: 131 * 6 };
+  chunks.update(at(first * 10), view, shadow, pass);
+  const union = { start: first * 6, count: (last - first + 1) * 6 };
   assert.deepEqual(mesh.geometry.drawRange, union);
-  assert.ok(tests < 130, 'skip groups on both sides of the visible window');
+  assert.ok(tests < 200, 'skip blocks on both sides of the visible window');
   tests = 0;
   mesh.onBeforeRender(null, null, camera);
-  assert.deepEqual(mesh.geometry.drawRange, { start: 67 * 6, count: 6 });
+  assert.deepEqual(mesh.geometry.drawRange, { start: first * 6, count: 6 });
   mesh.onAfterRender(null, null, camera);
   assert.deepEqual(mesh.geometry.drawRange, union);
   mesh.onBeforeShadow(null, mesh, camera);
-  assert.deepEqual(mesh.geometry.drawRange, { start: 197 * 6, count: 6 });
+  assert.deepEqual(mesh.geometry.drawRange, { start: last * 6, count: 6 });
   mesh.onAfterShadow(null, mesh, camera);
   assert.deepEqual(mesh.geometry.drawRange, union);
-  assert.ok(tests < 130, 'skip groups inside the union for each pass');
+  assert.ok(tests < 130, 'skip blocks inside the union for each pass');
   chunks.update(at(675), slice(675));
   assert.equal(mesh.visible, false);
-  chunks.update(at(2600), slice(2600));
-  assert.deepEqual(mesh.geometry.drawRange, { start: 260 * 6, count: 3 });
+  chunks.update(at(tail * 10), slice(tail * 10));
+  assert.deepEqual(mesh.geometry.drawRange, { start: tail * 6, count: 3 });
 });
 
 test('fine ranges skip gaps in sparse ground without changing a shared default batch', () => {
@@ -588,8 +590,9 @@ test('compact ground skips interior gaps in order and reuses a stable index on t
 });
 
 test('compact batches skip hidden groups and keep visible ranges in order across a short tail', () => {
+  const first = 255, tail = 4096;
   const positions = [];
-  for (let i = 0; i < 261; i++) {
+  for (let i = 0; i < tail * 2 + 1; i++) {
     const x = Math.floor(i / 2) * 10;
     positions.push(x, 0, 0, x + 1, 0, 0, x, 0, 1);
   }
@@ -601,19 +604,19 @@ test('compact batches skip hidden groups and keep visible ranges in order across
   let tests = 0;
   const view = { intersectsBox(box) {
     tests++;
-    return [630, 640, 1300].some(x => box.min.x <= x && box.max.x >= x);
+    return [first * 10, (first + 1) * 10, tail * 10].some(x => box.min.x <= x && box.max.x >= x);
   } };
-  chunks.update(at(630), view);
-  assert.ok(tests < 131, 'skip whole groups before testing individual ranges');
-  assert.deepEqual(drawn(), [...Array.from({ length: 12 }, (_, i) => 378 + i), 780, 781, 782]);
+  chunks.update(at(first * 10), view);
+  assert.ok(tests < 131, 'skip whole blocks before testing individual ranges');
+  assert.deepEqual(drawn(), [...Array.from({ length: 12 }, (_, i) => first * 6 + i), tail * 6, tail * 6 + 1, tail * 6 + 2]);
   const version = index.version;
-  chunks.update(at(630), view);
+  chunks.update(at(first * 10), view);
   assert.equal(index.version, version);
   chunks.update(at(5), new Box3(new Vector3(4, -1, -1), new Vector3(6, 1, 1)));
   assert.equal(mesh.visible, false); // inside a group but between its members
   chunks.update(at(0));
   assert.equal(mesh.visible, true);
-  assert.deepEqual(drawn(), Array.from({ length: 783 }, (_, i) => i));
+  assert.deepEqual(drawn(), Array.from({ length: positions.length / 3 }, (_, i) => i));
 });
 
 test('compact indexed triangles copy a short final run without crossing the draw window', () => {

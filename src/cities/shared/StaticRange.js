@@ -7,6 +7,12 @@ import { runBounds } from './RunBounds.js';
 // Interior gaps cost some triangles, but no extra draws or index uploads.
 const PRIMITIVES = 512;
 const RANGES_PER_RUN = 16;
+const RUNS_PER_BLOCK = 16;
+const RANGES_PER_BLOCK = RANGES_PER_RUN * RUNS_PER_BLOCK;
+
+function nextBoundary(group, size, stop, direction) {
+  return direction > 0 ? Math.min(stop, (group + 1) * size) : Math.max(stop, group * size - 1);
+}
 
 export function checkRangeSize(size = PRIMITIVES) {
   if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('Invalid city chunk rangeSize');
@@ -77,6 +83,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   // Narrow the union only during the matching camera or sun draw. Keep
   // the conservative range for other lights, passes and custom hooks.
   const groups = runBounds(boxes, RANGES_PER_RUN);
+  const blocks = runBounds(groups, RUNS_PER_BLOCK);
   let watched, lo, hi;
   function beforeDraw(renderer, scene, camera) {
     if (watched?.camera && camera === watched.camera) trim(watched.view);
@@ -96,10 +103,20 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // A visible endpoint needs only one test, even for very long batches.
     if (i === stop || !outside(boxes[i], view, shadow)) return i;
     i += direction;
+    let blockEnd = i;
     while (i !== stop) {
+      // For long batches, reject whole blocks of runs before descending.
+      // Test each block just once, even when starting partway through it.
+      if (blocks.length && i === blockEnd) {
+        const block = Math.floor(i / RANGES_PER_BLOCK);
+        blockEnd = nextBoundary(block, RANGES_PER_BLOCK, stop, direction);
+        if (outside(blocks[block], view, shadow)) {
+          i = blockEnd;
+          continue;
+        }
+      }
       const group = Math.floor(i / RANGES_PER_RUN);
-      const next = direction > 0 ? Math.min(stop, (group + 1) * RANGES_PER_RUN)
-        : Math.max(stop, group * RANGES_PER_RUN - 1);
+      const next = nextBoundary(group, RANGES_PER_RUN, stop, direction);
       if (groups.length && outside(groups[group], view, shadow)) {
         i = next;
         continue;
@@ -196,12 +213,18 @@ function compactDraw(geometry, boxes, start, end, step) {
   geometry.setIndex(packed);
   const slots = Uint32Array.from(boxes.keys());
   const groups = runBounds(boxes, RANGES_PER_RUN);
+  const blocks = runBounds(groups, RUNS_PER_BLOCK);
   return view => {
     let slot = 0, next = start, first = Infinity, last = 0;
-    for (let base = 0; base < boxes.length; base += RANGES_PER_RUN) {
+    for (let base = 0, stop; base < boxes.length; base = stop) {
+      if (view && blocks.length && base % RANGES_PER_BLOCK === 0 &&
+          !view.intersectsBox(blocks[base / RANGES_PER_BLOCK])) {
+        stop = base + RANGES_PER_BLOCK;
+        continue;
+      }
+      stop = Math.min(base + RANGES_PER_RUN, boxes.length);
       const bounds = groups[base / RANGES_PER_RUN];
       if (view && bounds && !view.intersectsBox(bounds)) continue;
-      const stop = Math.min(base + RANGES_PER_RUN, boxes.length);
       for (let i = base; i < stop; i++) {
         if (view && !view.intersectsBox(boxes[i])) continue;
         const from = start + i * step, length = Math.min(step, end - from);
