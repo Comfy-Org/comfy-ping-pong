@@ -47,7 +47,7 @@ import { addExchangeBlock } from './landmarks/Exchange.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { watersideDrive } from './WatersideDrive.js';
 import { hotelWalk } from './landmarks/MainHotel.js';
-import { libraryRoad, libraryWalk } from './AtlanticStreet.js';
+import { financialWalk, libraryRoad, libraryWalk } from './AtlanticStreet.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { westEdge } from './landmarks/WestEdge.js';
 import { northEdge } from './landmarks/NorthEdge.js';
@@ -419,6 +419,7 @@ export class Ground {
     hotelWalk(mass, avenues, kerbs, roadway);
     watersideDrive(avenues, mass, kerbs, roadway);
     libraryWalk(plan, avenues, mass, kerbs, roadway);
+    financialWalk(plan, avenues, mass, kerbs, roadway);
     this._streetTrees = avenues.trees;
     this._parkingBays = avenues.bays;
     this._lay(avenues.stalls, surface.parkingStripe(), 'Parking bays', 1, STREET, parking);

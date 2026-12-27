@@ -1,33 +1,56 @@
 import { edgeFrame } from './landmarks/Frontage.js';
 import { banks, panels } from './props/WalkRuns.js';
 
-const plume = 81975320, atlantic = 807445342;
+const plume = 81975320, atlantic = 807445342, bankSouth = 20587030;
+const bankWest = 4.55;
 
-// Both ways approach the library on the same side of their centre
-// lines. Hold the opposite gutter fixed while the library side narrows
-// around the forecourt. Carry the two original junctions through.
+// Keep the library forecourt and both junctions. The east gutter
+// of Atlantic eases in to clear the projecting bays of the tower.
 const south = [[-103.34, 741.84], [-96.22, 741.31], [-83.23, 740.4],
   [-78.77, 740.04], [-62.4, 739.01], [-53.2, 737.36], [-44.17, 735.32],
   [-34.96, 734.56], [-12.48, 732.94], [-9.1, 732.74]];
 const west = [[-4.52, 734.36], [-3.18, 738.5], [4.27, 761.34], [12.91, 788.01],
   [17.49, 802.06], [23.84, 822.63], [26.76, 831.31], [27.5, 833.96]];
 
+const east = [[2.62, 732.4], [4.5, 738.02], [14.46, 769], [18.38, 784.7],
+  [24.29, 803.6], [29.18, 815.4], [31.77, 821.78], [36.17, 835.2]];
+
 export function libraryRoad(r, kerbs, roadway) {
+  if (r.id === bankSouth) {
+    // Hold the opposite edge of Bank fixed. Recover the narrow
+    // walk past the glass bays and flare back into both crossings.
+    const [, a, b, c, d] = r.pts;
+    const axis = edgeFrame(b, c);
+    for (const [layer, lip] of [[kerbs, 0.28], [roadway, 0]]) {
+      const half = r.width / 2 + lip;
+      layer.ribbon(r.pts.slice(0, 2), half * 2);
+      layer.ribbon(r.pts.slice(4), half * 2);
+      const side = offset => [edgeFrame(a, b).point(0, offset > 0 ? half : -half),
+        axis.point(0, offset), axis.point(axis.length, offset),
+        edgeFrame(d, c).point(0, offset > 0 ? -half : half)];
+      layer.shape([...side(bankWest + lip), ...side(-half).reverse()]);
+    }
+    return true;
+  }
   if (r.id !== plume && r.id !== atlantic) return false;
-  const pts = r.pts, side = r.id === plume ? 1 : -1;
+  const pts = r.pts;
   const run = r.id === plume ? pts.slice(4, 9) : pts.slice(0, 4);
   const gutter = r.id === plume ? south : west.slice().reverse();
-  // A half-width ribbon on the far side, with the same centre seam
-  // under the asymmetric half. Overlap at each change of bearing.
+  // Plume keeps its original north edge. On Atlantic both gutters
+  // follow the offset walls, meeting on the surveyed centreline.
   for (const [layer, lip] of [[kerbs, 0.28], [roadway, 0]]) {
     if (r.id === plume) {
       layer.ribbon(pts.slice(0, 5), r.width + 2 * lip, false);
       layer.ribbon(pts.slice(8), r.width + 2 * lip, false);
-    } else layer.ribbon(pts.slice(3), r.width + 2 * lip);
-    for (let i = 1; i < run.length; i++) {
-      const { point, length } = edgeFrame(run[i - 1], run[i]);
-      layer.shape([point(-0.17, side * (r.width / 2 + lip)), point(length + 0.17, side * (r.width / 2 + lip)),
-        point(length + 0.17, -0.13 * side), point(-0.17, -0.13 * side)]);
+      for (let i = 1; i < run.length; i++) {
+        const { point, length } = edgeFrame(run[i - 1], run[i]);
+        layer.shape([point(-0.17, r.width / 2 + lip), point(length + 0.17, r.width / 2 + lip),
+          point(length + 0.17, -0.13), point(-0.17, -0.13)]);
+      }
+    } else {
+      layer.ribbon(pts.slice(3), r.width + 2 * lip);
+      layer.shape([...run, ...east]);
+      if (lip) layer.ribbon(east, 2 * lip, false);
     }
     layer.shape([...run, ...gutter.slice().reverse()]);
     if (lip) layer.ribbon(gutter, 2 * lip, false);
@@ -94,4 +117,49 @@ export function libraryWalk(plan, { walks, downtown, borders, brick, landings },
   // facade steps across the straight survey chord.
   pave([[15.42, 830.84], [-23.6, 845.63], [-43.23, 853.08], [-52.46, 855.18],
     [-60.48, 855.1], [-74.34, 854.28], [-97, 854.6]], 2.62);
+}
+
+// The walk around the tower and the lower Plume Street row.
+export function financialWalk({ paths, roads }, { walks, brick, downtown, borders, yellow, white },
+  mass, kerbs, asphalt) {
+  const path = id => paths.find(p => p.id === id).pts;
+  const flags = (line, width = 2.4) => {
+    walks.ribbon(line, width, false);
+    panels(downtown, line, width);
+  };
+  brick.shape([[2, 730], [53, 717], [78, 813], [35, 832]]);
+
+  // The straight survey chord clips the tower's west wall. Follow
+  // the two outer facets and join the same landings at both ends.
+  const loop = path(611704389);
+  const bend = [74.68, 805.6];
+  flags([bend, [73.01, 799.1], [67.08, 778.7], loop[2], [50.02, 722.31], [47.73, 721.52], loop[5], loop[6],
+    [14.65, 763.96], [20.32, 784.7], [26.21, 803.6], ...loop.slice(7),
+    ...path(611704383).slice(1), bend]);
+  // The gallery entrance faces the skew of Main. Continue the
+  // granite path across the brick margin up to the recessed doors.
+  flags([[60.4, 815.18], [57.96, 807.4]], 5.8);
+
+  const bank = roads.find(r => r.id === bankSouth);
+  const axis = edgeFrame(bank.pts[2], bank.pts[3]);
+  const span = d => [axis.point(0, d), axis.point(axis.length, d)];
+  banks(mass, borders, span(bankWest), 0, [1]);
+  banks(mass, borders, span(-bank.width / 2), 0, [-1]);
+  for (const d of [-0.14, 0.14]) yellow.ribbon(span(d), 0.115, false);
+  for (const d of [bankWest - 0.39, 0.39 - bank.width / 2]) white.ribbon(span(d), 0.13, false);
+
+  // Keep the returns flush between the crossing landings.
+  // Cut the corner out of the brick before drawing the granite arc.
+  function turn(arc, centre) {
+    kerbs.ribbon(arc, 0.69, false);
+    asphalt.shape([...arc, centre]);
+  }
+  turn([east[6], [33.28, 826.36], [34.07, 827.68], [35.28, 828.55],
+    [36.59, 828.76], [38.14, 828.23], [41.47, 826.77]], [32.13, 836.15]);
+  turn([[72.67, 815.98], [76.08, 814.65], [77.13, 813.92], [77.58, 812.62],
+    [77.79, 810.97], [75.75, 804.16]], bank.pts[0]);
+  banks(mass, borders, east.slice(1, 7), 0, [1]);
+  const main = edgeFrame([45.48, 831.14], [72.56, 821.89]);
+  banks(mass, borders, [main.point(0), main.point(main.length)], 10.85);
+  for (const d of [-0.14, 0.14]) yellow.ribbon([main.point(0, d), main.point(main.length, d)], 0.115, false);
 }
