@@ -114,7 +114,7 @@ export function shedMaterials(solid) {
     roof: finish('#cfc5b5','#d0c4a9',.48), cap: finish('#c0b8a5','#c6bca5',.71) };
 }
 
-function entrance(w, batch, m, glass, x, width, glazed, door, repaired) {
+function entrance(w, batch, m, glass, x, width, glazed, solidSides, repaired) {
   const left = x - width / 2, right = x + width / 2;
   const head = 5.54, clip = repaired ? 0 : .36, sill = .10, back = -.38, front = .09;
   // Cut-back concrete jambs and a square repair lintel replace the
@@ -142,7 +142,9 @@ function entrance(w, batch, m, glass, x, width, glazed, door, repaired) {
   }
   // The barrel and runners sit in shadow just inside the opening.
   w.box(m.slat,left,right,.022,sill,back-.04,front+.03);
-  w.panel(door,left,right,sill,head,back);
+  const glassHead=2.86;
+  w.panel(m.shutter,left,right,glazed?glassHead:sill,head,back);
+  if(glazed)w.panel(m.reveal,left,right,sill,glassHead,back-.015);
   for(const u of [left,right-.09]) w.panel(m.reveal,u,u+.09,sill,head-clip,back+.04);
   // Recess the shutter behind a deep hood. The two diagonal cheeks
   // carry the shadow around the clipped corners in the crossing view.
@@ -153,21 +155,35 @@ function entrance(w, batch, m, glass, x, width, glazed, door, repaired) {
     const jamb=x+sign*.085;
     w.box(m.slat,jamb-.06,jamb+.06,sill,head-clip,back+.06,-.05);
   }
-  w.panel(m.slat,left,right,sill,sill+.13,back+.04);
-  const glassHead = 2.87;
+  if(!glazed)w.panel(m.slat,left,right,sill,sill+.13,back+.04);
   if (!glazed) return;
-  w.box(m.sash,left+.05,right-.05,sill,glassHead,back,back+.07);
-  // A narrow pair of glazed leaves between wider fixed lights.
-  const edges = [left+.16,x-1.06,x,x+1.06,right-.16];
-  w.box(m.sash,left+.06,right-.06,glassHead-.045,glassHead+.036,back+.07,back+.18);
-  for (let i=0; i<4; i++) {
-    const span = [edges[i]+.055,edges[i+1]-.055];
-    glass.addPanel(w,span,[.21,2.37],{columns:[i,i+1],rows:[0,1],depth:back+.081,filter:[2.24,1.98,1.48]});
-    if (i===1 || i===2) {
-      const handle=i===1 ? span[1]-.09 : span[0]+.09;
-      w.box(m.sash,handle-.022,handle+.022,.79,1.29,back+.09,back+.145);
+  // In the garden view the door pair sits forward of the lowered
+  // shutter, between fixed lights. The deeper head shades the transom.
+  const leaf=solidSides?.93:1.02,ledge=back+.21;
+  w.box(m.reveal,left+.10,right-.10,glassHead,glassHead+.135,back,-.06);
+  w.box(m.sash,left+.13,right-.13,glassHead-.105,glassHead,back,ledge);
+  w.box(m.sash,left+.13,right-.13,sill,.20,back,ledge);
+  const fixed=(width-.34)/2-leaf;
+  const count=Math.ceil(fixed/1.75);
+  const edges=[];
+  for(let i=0;i<=count;i++)edges.push(leaf+fixed*i/count);
+  const bays=[...edges.slice().reverse().map(d=>x-d),x,...edges.map(d=>x+d)];
+  for(const u of bays)w.box(m.sash,u-.043,u+.043,.18,glassHead-.09,back+.01,ledge);
+  for(let i=1;i<bays.length;i++){
+    const a=bays[i-1]+.04,b=bays[i]-.04;
+    const moving=i===count+1||i===count+2;
+    const plane=moving?ledge-.043:back+.075;
+    const panel=(lo,hi,row,filter)=>glass.addPanel(w,[a,b],[lo,hi],
+      {columns:[i-1,i],rows:[row,row+1],depth:plane,filter});
+    if(moving){
+      const handle=i===count+1?b-.085:a+.085;
+      w.box(m.sash,handle-.022,handle+.022,.79,1.29,plane,ledge+.07);
     }
-    glass.addPanel(w,span,[2.47,glassHead-.12],{columns:[i,i+1],rows:[1,2],depth:back+.081,filter:[1.23,1.14,.91]});
+    w.box(m.sash,a,b,2.24,2.32,back+.02,ledge);
+    // At the first conversion only the door pair and transom are glass.
+    if(solidSides&&!moving)w.panel(m.shutter,a,b,.20,2.24,plane);
+    else panel(.20,2.24,0,moving?[1.83,1.62,1.29]:[1.18,1.14,1.03]);
+    panel(2.32,glassHead-.105,1,[1.24,1.16,1.01]);
   }
 }
 
@@ -176,7 +192,8 @@ function entrance(w, batch, m, glass, x, width, glazed, door, repaired) {
 function windowBay(w,m,glass,a,b,slip=false,wired=false){
   const centre=(a+b)/2;
   const sill=slip?3.18:3.64, head=5.49;
-  const offset=-.35;
+  const court=wired&&!slip;
+  const offset=court?-.46:-.35;
   // The report measures the wired-glass lights at 12 by 18 inches.
   // The slip lights are taller and narrower than the courtyard run.
   const cols=wired ? Math.min(slip?7:11,Math.floor((b-a-.82)/.305)) : 9;
@@ -184,14 +201,26 @@ function windowBay(w,m,glass,a,b,slip=false,wired=false){
   const half=cols*(wired ? .1525 : .159);
   const left=centre-half, right=centre+half;
   const l=left-.05,r=right+.05;
-  w.box(m.concrete,a,b,.055,sill-.06,-.32,.09);
+  if(court){
+    // In the crossing panorama the change of pour runs below the
+    // lights, near the glazed heads. The lower lift stands proud.
+    w.box(m.concrete,a,b,.055,2.68,-.32,.18);
+    w.box(m.concrete,a,b,2.68,sill-.06,-.32,.09);
+    w.batch.quad(m.cornice,w.point(a,2.68,.185),w.point(b,2.68,.185),
+      w.point(b,2.76,.09),w.point(a,2.76,.09));
+    w.panel(m.slat,a,b,2.64,2.68,.183);
+  }else w.box(m.concrete,a,b,.055,sill-.06,-.32,.09);
   w.box(m.concrete,a,l,sill-.06,5.54,-.32,.09);
   w.box(m.concrete,r,b,sill-.06,5.54,-.32,.09);
-  w.box(m.cornice,l-.09,r+.09,sill-.17,sill-.06,-.32,.24);
+  w.box(m.cornice,l-.09,r+.09,sill-.17,sill-.06,Math.min(-.32,offset+.08),.24);
   // The projecting sill, steel head and inner jambs are in shade.
   w.box(m.reveal,l,r,head-.055,head+.05,-.23,.06);
   for(const u of [l,r-.055])w.box(m.slat,u,u+.055,sill-.06,head,-.23,.04);
-  if(wired){
+  if(court){
+    // Return the shadowed head and jambs right back to the glass.
+    w.box(m.reveal,l,r,head-.065,head+.05,offset+.08,-.23);
+    for(const u of [l,r-.055])w.box(m.reveal,u,u+.055,sill-.06,head,offset+.08,-.23);
+  }else if(wired){
     // The projecting sill binds the two adjacent lights together.
     w.box(m.cornice,a,b,sill-.18,sill-.09,.09,.185);
     w.panel(m.slat,a,b,sill-.22,sill-.18,.11);
@@ -199,7 +228,8 @@ function windowBay(w,m,glass,a,b,slip=false,wired=false){
     w.box(m.cornice,a,b,2.69,2.82,.085,.14);
     w.panel(m.cap,a,b,2.65,2.69,.101);
   }
-  w.box(m.cornice,a+.27,b-.27,.10,.36,.09,.32);
+  if(court)w.box(m.cap,a+.27,b-.27,.08,.32,.18,.34);
+  else w.box(m.cornice,a+.27,b-.27,.10,.36,.09,.32);
   const column=Math.round(centre*9);
   w.box(m.frame,left-.05,right+.05,sill-.06,head+.05,offset+.09,offset+.13);
   if(wired){
@@ -211,7 +241,8 @@ function windowBay(w,m,glass,a,b,slip=false,wired=false){
   }
   for (let i=1; i<cols; i++) {
     const u=left+i*(right-left)/cols;
-    w.panel(m.frame,u-.014,u+.014,sill,head,offset+.153);
+    if(court && i===Math.floor(cols/2))w.box(m.frame,u-.031,u+.031,sill,head,offset+.15,offset+.225);
+    else w.panel(m.frame,u-.014,u+.014,sill,head,offset+.153);
   }
   for (let j=1; j<rows; j++) {
     const y=sill+j*(head-sill)/rows;
@@ -221,8 +252,21 @@ function windowBay(w,m,glass,a,b,slip=false,wired=false){
 
 // The deep concrete fascia is continuous round the knuckle. Its shadow
 // sits below the projecting cap, well above the rolling door housings.
-function freightEaves(w,m){
+function freightEaves(w,m,court=false){
   w.box(m.concrete,0,w.length,5.54,eave,-.32,.09);
+  if(court){
+    // A broad, pale fascia below the folded roof edge in the
+    // garden photograph. Carry its undercut around the splay.
+    const profile=[[.09,6.37],[.22,6.45],[.26,6.50],[.26,6.73],
+      [.34,6.78],[.34,6.92],[-.06,6.92],[-.06,eave]];
+    const finish=[m.reveal,m.slat,m.cornice,m.frame,m.cap,m.cap,m.slat];
+    const row=u=>profile.map(([d,h])=>w.point(u,h,d));
+    const a=row(0),b=row(w.length);
+    finish.forEach((mat,i)=>w.batch.quad(mat,a[i],b[i],b[i+1],a[i+1]));
+    for(const end of [a,b])for(let j=1;j<end.length-1;j++)
+      w.batch.triangle(m.cornice,end[0],end[j],end[j+1]);
+    return;
+  }
   w.panel(m.frame,0,w.length,eave-.47,eave-.35,.105);
   w.box(m.cornice,0,w.length,eave-.35,eave-.25,-.12,.23);
   w.panel(m.reveal,0,w.length,eave-.25,eave-.16,.106);
@@ -244,16 +288,18 @@ function castFace(w,base,slip){
     shader.fragmentShader='varying vec2 formUV;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
         float y=formUV.y;
-        float sill=${slip?'3.0':'3.46'};
+        float sill=${slip?'3.0':'2.68'};
         float below=1.-smoothstep(sill-.02,sill,y);
         float course=y/.305;
         float pixel=max(fwidth(course),.001);
         float groove=1.-smoothstep(.006,.028+pixel,abs(fract(course+.5)-.5));
         float board=texture2D(map,vec2(formUV.x*.045,floor(course)*.139)).r-.89;
         float relief=(board*.59-.33*groove/(1.+pixel*5.))*(1.-smoothstep(.24,1.,pixel));
-        float ledge=below*smoothstep(sill-.34,sill,y);
+        float ledge=below*smoothstep(sill-${slip?'.34':'.20'},sill,y);
+        float band=smoothstep(.21,.55,y)*(1.-smoothstep(sill-.04,sill,y));
         float sky=smoothstep(.06,.92,y)*(1.-.34*ledge)*(1.-.34*smoothstep(6.,6.49,y));
-        outgoingLight*=(.59+.41*sky)*(1.+relief*mix(.22,1.,below)*${slip?'1.':'0.40'});
+        outgoingLight*=(.59+.41*sky)*(1.+relief*mix(.22,1.,below)*${slip?'1.':'0.57'});
+        outgoingLight*=1.-${slip?'0.':'0.085'}*band;
         #include <opaque_fragment>
       `);
   };
@@ -293,7 +339,7 @@ export function freightWall(batch, w, m, glass, side) {
   const centres = mainRun ? courtBays : slip ? slipBays
     : terminalEnd ? [7.85,w.length-originalWidth/2-.84]
     : Array.from({length:count},(_,i)=>w.length*(i+.5)/count);
-  freightEaves(w,m);
+  freightEaves(w,m,mainRun||terminalEnd);
   const widths=centres.map((_,i)=>mainRun?courtWidth(i):slip?slipWidth(i):originalWidth);
   // Split the wall midway between adjoining jambs to keep sills
   // clear of the wider repair surrounds.
@@ -307,10 +353,18 @@ export function freightWall(batch, w, m, glass, side) {
       if(b-a<1)w.box(m.concrete,a,b,.055,5.54,-.62,.09);
       else windowBay(w,m,glass,a,b,slip,side!=='head');
     }
-    entrance(w,batch,m,glass,x,width,glazed,m.shutter,repaired);
+    entrance(w,batch,m,glass,x,width,glazed,mainRun&&bay===1,repaired);
     // Pale transverse bands on the broad black shutters facing the slip.
     if(slip && repaired && bay!==0){
       for(const y of [1.22,2.04])w.panel(m.frame,x-width/2+.16,x+width/2-.16,y,y+.16,-.365);
+    }
+    if(mainRun&&!glazed&&bay!==2&&!repaired){
+      // Personnel doors inset into the full shutters along the court.
+      // Keep the bottom bar and the full-width hood of each truck bay.
+      const right=x+width/2-.29,left=right-1.03;
+      w.box(m.frame,left,right,.12,2.26,-.37,-.28);
+      w.panel(m.slat,left+.07,right-.07,.16,2.18,-.275);
+      w.box(m.cap,left,left+.07,.15,2.22,-.275,-.25);
     }
     if (mainRun && bay===2) {
       // The lower half of the third opening is a pair of deeper,
@@ -729,16 +783,21 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
     const heel=u < -18.31 ? 6.42 : u < 0 ? -u*3.12/18.31-.35 : u<151 ? -.35 : u<=168 ? -.85 : -9.85;
     const base=u < -18.31 ? .046 : .094;
     const roadY=grade(...point(u,d));
+    const at=(offset,h)=>w.point(u,h,d+offset);
+    // Round the shoulder down to a shallow gutter. A flush crossing
+    // loses its vertical face but retains the same concrete pan.
+    const rise=THREE.MathUtils.clamp((y-roadY-.011)/.066,0,1);
     return [
       w.point(u,base,heel),w.point(u,base+.006,heel+.79),
-      w.point(u,y,d-.29),w.point(u,y,d-.04),w.point(u,y-.009,d),
-      w.point(u,roadY+.001,d),w.point(u,roadY+.005,d+.41),w.point(u,roadY+.001,d+gutterWidth)
+      at(-.33,y),at(-.105,y),at(-.036,y-.004),at(0,y-.009),
+      at(.016,roadY+.002),at(.055,roadY+.001),at(.145,roadY+.002),
+      at(.41,roadY+.006+.003*rise),at(gutterWidth,roadY)
     ];
   });
   // Scored loading slab along the wall, distinct from the asphalt.
-  const paving=promenadePaving(concrete,w).walk;
+  const curb=promenadePaving(concrete,w),paving=curb.walk;
   paving.color.set('#d2d0cb');
-  const faces=[shade,paving,edge,concrete,edge,channel,edge];
+  const faces=[shade,paving,curb.cap,concrete,curb.cap,edge,channel,channel,concrete,edge];
   for(let i=1;i<sections.length;i++){
     const a=sections[i-1],b=sections[i];
     for(let j=0;j<faces.length;j++)batch.quad(faces[j],a[j],b[j],b[j+1],a[j+1]);
@@ -752,7 +811,7 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
 
   // Close the 77 mm end of the raised kerb beneath the approach.
   const first=sections[0];
-  for(let i=1;i<5;i++)batch.triangle(edge,first[0],first[i],first[i+1]);
+  for(let i=1;i<first.length-1;i++)batch.triangle(edge,first[0],first[i],first[i+1]);
   // Turn the white diagonal buffer into the lane, keeping each stripe
   // on its local grade. Leave the approach walk and crossing clear.
   const paintPoint=(u,d)=>w.point(u,grade(...point(u,d))+.018,d);
@@ -869,7 +928,7 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
 // round the corner. Their spacing is inferred from the adjoining run.
 export function freightReturn(w,m,glass) {
   m={...m,concrete:castFace(w,m.concrete,false)};
-  freightEaves(w,m);
+  freightEaves(w,m,true);
   const pitch=w.length/4;
   for(let j=0;j<4;j++)windowBay(w,m,glass,j*pitch,(j+1)*pitch,false,true);
 }
