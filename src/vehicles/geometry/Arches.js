@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { flip, sidePanel, tint } from './Parts.js';
+import { ARCH_ROOM } from '../Kinds.js';
 
 /**
  * The sill line from back to front at height `clr`, with an arch cut over each axle.
@@ -19,9 +20,12 @@ export function sill(k, zs) {
   return pts;
 }
 
+/** What a wheel arch is lined with. (Cars.js looks for it, to see how much room a tyre has.) */
+export const LINING = '#0b0b0c';
+
 /** Dark wheel-well liners: a half tube inside each arch, facing inwards. */
 export function archLiners(k, zs, w) {
-  const R = k.r + 0.065;
+  const R = k.r + ARCH_ROOM;
   const s = Math.asin(Math.max(-1, (k.clr - k.r) / R));
   const parts = [];
   for (const za of zs) {
@@ -29,7 +33,7 @@ export function archLiners(k, zs, w) {
     g.rotateZ(Math.PI / 2);
     g.translate(0, k.r, za);
     flip(g);
-    parts.push(tint(g, '#0b0b0c'));
+    parts.push(tint(g, LINING));
     // Close the far cheek behind each tyre. Keep the visible moulding
     // separate from the spinning wheel and follow the sill to both ends.
     const arc = (radius) => Array.from({ length: 25 }, (_, j) => {

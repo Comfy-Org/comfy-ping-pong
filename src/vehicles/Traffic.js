@@ -1,5 +1,6 @@
 import { makeCar } from './Cars.js';
 import { Lane } from './Lane.js';
+import { Ride } from './Ride.js';
 
 /** A turn of this much (radians) in the next stretch of lane is one to signal for; less is a bend in the road. */
 const SIGNAL_FOR = 0.6, SIGNAL_OVER = 14, FLASH = 0.72;
@@ -11,8 +12,12 @@ const SIGNAL_FOR = 0.6, SIGNAL_OVER = 14, FLASH = 0.72;
 // with their driver on the left and their doors to the right. `indicators: false` leaves the
 // turn signals dark. Whatever else a fleet entry says (`kind`, `color`, `driver`) is the vehicle's
 // own business: it goes to `makeVehicle` as it is.
+//
+// A vehicle that can lean (`lean` and `ride`, as makeCar's have) rides on its springs: its nose
+// dips as it brakes, it sits back as it pulls away and it leans out of a bend (Ride.js).
+// `suspension: false` keeps every body level.
 export class Traffic {
-  constructor(parent, routes, { enabled = true, makeVehicle = makeCar, indicators = true } = {}) {
+  constructor(parent, routes, { enabled = true, makeVehicle = makeCar, indicators = true, suspension = true } = {}) {
     this.vehicles = [];
     this.front = {};
     this.rear = {};
@@ -21,7 +26,8 @@ export class Traffic {
       const lane = new Lane(config);
       const queue = config.fleet.map(({ at, max = 9, ...model }) => {
         const vehicle = makeVehicle(this.vehicles.length, config.kerb ? { kerb: config.kerb, ...model } : model);
-        const car = { ...vehicle, s: lane.wrap(at), speed: Math.min(6, max), max, honkDelay: 0, signal: 0, flash: 0 };
+        const car = { ...vehicle, s: lane.wrap(at), speed: Math.min(6, max), max, honkDelay: 0, signal: 0, flash: 0, along: 0 };
+        car.springs = suspension && vehicle.lean && vehicle.ride ? new Ride(vehicle.ride) : null;
         this.vehicles.push(car);
         parent.add(car.obj);
         this.pose(lane, car, 0);
@@ -39,6 +45,7 @@ export class Traffic {
 
   // A chord through the wheelbase smooths headings at the joins without
   // cutting the lane's corners. Roll uses actual travel, even when braking.
+  // Gives back how far the front wheels are turned, towards the vehicle's +x on the road.
   pose(lane, car, travel) {
     const half = car.wheelbase / 2;
     const rear = lane.at(car.s - half, this.rear);
@@ -60,6 +67,15 @@ export class Traffic {
       }
       wheel.rotation.x += travel / wheel.userData.radius;
     }
+    return steer;
+  }
+
+  // The body on its springs: what it is doing along the road and across it, from how its speed
+  // has just changed and how tight a circle its front wheels have it on.
+  sway(car, dt, steer) {
+    const across = car.speed ** 2 * Math.tan(steer) / car.wheelbase;
+    car.springs.step(dt, car.along, across);
+    car.lean(car.springs.pitch, car.springs.roll);
   }
 
   update(dt, { pedestrians = [], signals = {}, listener, onPass, onHonk } = {}) {
@@ -109,6 +125,7 @@ export class Traffic {
         car.speed += Math.max(-5 * dt, Math.min(2 * dt, target - car.speed));
         car.travel = Math.min(room, car.speed * dt);
         car.speed = car.travel / dt;
+        car.along = (car.speed - previousSpeed) / dt;
         car.setBraking(previousSpeed - car.speed > .4 * dt || car.speed < .45);
         if (this.indicators && car.setIndicator) this.signal(lane, car, dt);
         car.honkDelay -= dt;
@@ -124,7 +141,8 @@ export class Traffic {
       }
       for (const car of queue) {
         car.s = lane.wrap(car.s + car.travel);
-        this.pose(lane, car, car.travel);
+        const steer = this.pose(lane, car, car.travel);
+        if (car.springs) this.sway(car, dt, steer);
       }
     }
   }

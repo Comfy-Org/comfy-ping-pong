@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { vehicleShadowTexture } from './VehicleShadow.js';
-import { BUS_SILVER, KINDS, PAINT, SEQ, VAN_WHITE, WORK_RACK_TOP, axles } from './Kinds.js';
+import { ARCH_ROOM, BUS_SILVER, KINDS, PAINT, SEQ, VAN_WHITE, WORK_RACK_TOP, axles } from './Kinds.js';
 import { VehicleFinishes, ensureMaterials, finishesFor, mats, vehiclePaint } from './Finishes.js';
 import { DETAIL, VehicleDetail } from './VehicleLOD.js';
+import { OVERSHOOT, rideOf } from './Ride.js';
 import { LIT } from './geometry/Lamps.js';
 import { buildCar } from './geometry/Car.js';
 import { buildBus } from './geometry/Bus.js';
 import { buildBoxTruck } from './geometry/BoxTruck.js';
 import { atLevel, merge } from './geometry/Parts.js';
+import { LINING } from './geometry/Arches.js';
 
 /**
  * Shared procedural street vehicles. Models are built on demand and reused across scenes and
@@ -26,6 +28,10 @@ import { atLevel, merge } from './geometry/Parts.js';
  * Occupant.js), drawn with the trim, so it is no draw of its own, and seen where the street's
  * glass is clear. A parked one is empty, and so are one that drives itself and a bus, whose glass
  * is dark.
+ *
+ * The wheels and the shadow under them are the vehicle's own children and stay on the road.
+ * Everything else is in one group that rides on them (`sprung`), so that a body can dip its nose
+ * as it brakes and lean in a bend (Ride.js), close to, where it is seen to.
  *
  * Close to, a car is nine draw calls: contact shadow, body, glass, trim, lamps and four wheels.
  * Further off it is five, and far away two (VehicleLOD.js). Geometry is built once per kind and
@@ -52,7 +58,8 @@ export async function loadCars() {
 export const CAR_KINDS = Object.keys(KINDS);
 
 /**
- * Car number `i`: { obj, wheels, wheelbase, len, width, height, kind, detail, driver, setBraking, setIndicator }.
+ * Car number `i`: { obj, wheels, wheelbase, len, width, height, kind, detail, driver, ride, setBraking,
+ * setIndicator, lean }.
  * `obj` faces +Z with its wheels on y = 0. Its wheels are child meshes (`userData.wheel`,
  * `userData.radius`) that spin about local x.
  *
@@ -69,6 +76,11 @@ export const CAR_KINDS = Object.keys(KINDS);
  * side the vehicle is turning to (+1 towards its local +x as it stands in the world, −1 the other
  * way, 0 neither); `lit` is the flash itself, for the caller to blink. `detail.hold(n)` keeps it at
  * one level of detail.
+ *
+ * `lean(pitch, roll)` tips the body on its springs, in radians, about the middle of its wheelbase
+ * at the height of its axles: its nose down by `pitch`, and the side towards its local +x as it
+ * stands in the world up by `roll`. The wheels don't move. `ride` is how its kind rides, for
+ * whatever is driving it to work those out from (Ride.js); traffic does.
  */
 export function makeCar(i, opts = {}) {
   ensureMaterials();
@@ -116,7 +128,11 @@ export function makeCar(i, opts = {}) {
   }
   const blob = new THREE.Mesh(g.shadow, g.shadowMaterial);
   blob.renderOrder = -1;
-  obj.add(blob, body, glass, trim, lights);
+  // What rides on the springs, apart from what stays on the road.
+  const sprung = new THREE.Group();
+  sprung.name = 'sprung';
+  obj.add(blob, sprung);
+  sprung.add(body, glass, trim, lights);
   obj.only(0, body, glass, trim, lights);
   body.name = 'paint';
   glass.name = 'glass';
@@ -127,13 +143,13 @@ export function makeCar(i, opts = {}) {
     const handles=new THREE.Mesh(g.handles,finishes?.curbAlloy ?? mats.rackMetal);
     handles.name='Wagon door pulls';
     handles.castShadow=handles.receiveShadow=true;
-    obj.add(handles);
+    sprung.add(handles);
     obj.only(0, handles);
   }
   if(g.registration){
     g.registrationMaterial ??= new THREE.MeshStandardMaterial({ color: '#dce1db', roughness: .53, metalness: .12 });
     const plate = new THREE.Mesh(g.registration,g.registrationMaterial);
-    obj.add(plate);
+    sprung.add(plate);
     obj.only(0, plate);
   }
   if (g.stock) {
@@ -141,7 +157,7 @@ export function makeCar(i, opts = {}) {
     const load=new THREE.Mesh(g.stock,metal);
     load.name='Work rack stock and tool chest';
     load.castShadow=load.receiveShadow=true;
-    obj.add(load);
+    sprung.add(load);
     obj.only(0, load);
   }
   const wheels = [];
@@ -164,16 +180,17 @@ export function makeCar(i, opts = {}) {
   mid.glass.name = 'glass:mid';
   mid.trim.name = 'trim:mid';
   mid.lights.name = 'lamps:mid';
-  obj.add(mid.body, mid.glass, mid.trim, mid.lights);
+  sprung.add(mid.body, mid.glass, mid.trim, mid.lights);
   obj.only(1, mid.body, mid.glass, mid.trim, mid.lights);
   // Far away: one mesh in this car's colour.
   const shell = hullFor(curbSedan ? 'curb-sedan' : kind, g.far, color);
   const far = solid(shell.running, opts.parked ? mats.hullParked : mats.hull);
   far.name = 'hull';
-  obj.add(far);
+  sprung.add(far);
   obj.only(2, far);
 
-  let braking = false, turn = 0;
+  let braking = false, turn = 0, pitch = 0, roll = 0;
+  const pivot = g.pivot;
   const relight = () => {
     lights.geometry = g.lampState(braking, turn);
     mid.lights.geometry = g.mid.lampState(braking, turn);
@@ -183,6 +200,18 @@ export function makeCar(i, opts = {}) {
     obj, wheels, wheelbase: k.wb, len: k.L, width: k.W, height: k.workRack ? WORK_RACK_TOP : k.H + (k.autonomous ? 0.62 : 0), kind,
     detail: obj,
     driver,
+    ride: g.ride,
+    lean(nose = 0, side = 0) {
+      // Further off, the wheels are in the body's own meshes, and it stands level on them.
+      if (obj.level !== 0) nose = side = 0;
+      // (A mirrored car's +x side is on the world's other side.)
+      else if (mirrored) side = -side;
+      if (nose === pitch && side === roll) return;
+      pitch = nose;
+      roll = side;
+      sprung.rotation.set(pitch, 0, roll);
+      sprung.position.copy(pivot).applyEuler(sprung.rotation).negate().add(pivot);
+    },
     setBraking(active) {
       if (braking === !!active) return;
       braking = !!active;
@@ -213,6 +242,9 @@ function geoFor(kind, curbSedan = false) {
     g.far = build(2).hull;
     g.cabin = occupied(g.trim, g.figures);
     g.mid.cabin = occupied(g.mid.trim, g.mid.figures);
+    const stations = g.wheelAt.map(([, z]) => z);
+    g.pivot = new THREE.Vector3(0, k.r, (Math.max(...stations) + Math.min(...stations)) / 2);
+    g.ride = roomToRide(k, g);
     geoCache.set(key, g);
   }
   return g;
@@ -250,6 +282,57 @@ function occupied(trim, figures) {
       return made.get(key);
     },
   };
+}
+
+/**
+ * How this kind rides (Ride.js), with its reach cut down to the room its own arches leave.
+ * Over the top of a tyre an arch's lining is ARCH_ROOM away, and the usual reach is inside that.
+ * But a lofted body's arch has a lip a little nearer than its lining, and a short car's rounded
+ * corners bring both in closer still ahead of a wheel and behind it. So every corner of an arch
+ * that stands close round a tyre (the paint in the tyre's own width, and the lining, which
+ * crosses it from one end to the other) is tried at the most the body would lean, each way, and
+ * the reach comes down until all of them are clear. (What is nearer than a thumb's width as built
+ * is left out: that is in the wheel already, behind the tyre, and nothing here changes it.)
+ */
+function roomToRide(k, g) {
+  const ride = rideOf(k);
+  const CLEAR = 0.003, TOUCHING = 0.015;
+  const close = [];
+  const lining = new THREE.Color(LINING), tone = g.trim.attributes.color;
+  const lined = (i) => Math.abs(tone.getX(i) - lining.r) < 1e-4 && Math.abs(tone.getY(i) - lining.g) < 1e-4 && Math.abs(tone.getZ(i) - lining.b) < 1e-4;
+  g.wheel.computeBoundingBox();
+  g.wheelDual?.computeBoundingBox();
+  for (const geometry of [g.body, g.trim]) {
+    const at = geometry.attributes.position;
+    for (const [x, z, dual] of g.wheelAt) {
+      const side = Math.sign(x), inner = Math.abs(x) + (dual ? g.wheelDual : g.wheel).boundingBox.min.x, outer = Math.abs(x) + k.tw / 2;
+      for (let i = 0; i < at.count; i++) {
+        const across = at.getX(i) * side, inTrim = geometry === g.trim;
+        if (inTrim ? across < 0 || !lined(i) : across < inner || across > outer) continue;
+        const off = Math.hypot(at.getY(i) - k.r, at.getZ(i) - z) - k.r;
+        if (off < TOUCHING || off > ARCH_ROOM + CLEAR) continue;
+        const p = new THREE.Vector3().fromBufferAttribute(at, i);
+        // (The lining's corners are at its ends; over the tyre it is where they are, and the tyre's outer edge moves most.)
+        if (inTrim) p.x = side * outer;
+        close.push({ z, p: p.sub(g.pivot) });
+      }
+    }
+  }
+  const tip = new THREE.Euler(), p = new THREE.Vector3();
+  const clearance = () => {
+    const pitch = ride.reach[0] * (1 + OVERSHOOT) / (ride.base / 2), roll = ride.reach[1] * (1 + OVERSHOOT) / (ride.track / 2);
+    let least = Infinity;
+    for (const [nose, lift] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      tip.set(nose * pitch, 0, lift * roll);
+      for (const one of close) {
+        p.copy(one.p).applyEuler(tip).add(g.pivot);
+        least = Math.min(least, Math.hypot(p.y - k.r, p.z - one.z) - k.r);
+      }
+    }
+    return least;
+  };
+  for (let tries = 0; tries < 40 && clearance() < CLEAR; tries++) ride.reach = ride.reach.map((travel) => travel * 0.95);
+  return ride;
 }
 
 const hullCache = new Map();

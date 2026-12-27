@@ -12,6 +12,7 @@ import { standard, basic, phong } from '../../world/Materials.js';
  *     &kerb=right     as a street that drives on the right has them
  *     &parked=1       as they stand at the kerb: lamps unlit, nobody in them
  *     &driver=none|0|1|2…  nobody at the wheel, or which figure (default: by the vehicle's place in the row)
+ *     &lean=2,-1.5    the body on its springs: nose down and +x side up, degrees (close to only)
  *     &dist=12        how far back the camera stands, metres
  *     &line=z &yaw=-60   stand them down the street instead of across it, each turned so many degrees
  *
@@ -82,6 +83,10 @@ const cars = kinds.map((kind, i) => {
   return car;
 });
 if (query.has('lod')) for (const car of cars) car.detail?.hold(+query.get('lod'));
+if (query.has('lean')) {
+  const [nose = 0, side = 0] = query.get('lean').split(',').map((degrees) => THREE.MathUtils.degToRad(+degrees));
+  for (const car of cars) car.lean(nose, side);
+}
 
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, .1, 900);
 const VIEWS = {
