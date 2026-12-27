@@ -72,7 +72,7 @@ if (only.includes('norfolk')) {
     const s = a?.stats;
     check('[norfolk] there are people on the sidewalks: a few dozen, and never more than the most', !!a && s.people >= 20 && s.people <= s.max && s.max <= 64, a ? `${s.people} of ${s.max}, on ${Math.round(s.metres / 100) / 10} km of path in ${s.pieces} pieces` : 'none');
     if (a) {
-      check('[norfolk] on Norfolk’s own map: thousands of metres of its footways, and the crossings of both of Saint Paul’s lanes', s.metres > 15000 && s.edges > 1000 && s.gates === 12 && s.obstacles > 5000, `${s.edges} stretches, ${s.gates} gates, ${s.obstacles} things to go round`);
+      check('[norfolk] on Norfolk’s own map: thousands of metres of its footways, and the crossings of both of Saint Paul’s lanes', s.metres > 15000 && s.edges > 1000 && s.gates === 10 && s.obstacles > 5000, `${s.edges} stretches, ${s.gates} gates, ${s.obstacles} things to go round`);
       check('[norfolk] everyone is on ground you can walk on, at its height, and nobody near is in a wall', a.people.every((p) => p.onGround && Math.abs(p.y - p.ground) < 0.35 && !p.inWall), JSON.stringify(a.people.filter((p) => !p.onGround || Math.abs(p.y - p.ground) >= 0.35 || p.inWall).slice(0, 3)));
       check('[norfolk] kept only as far off as they can be seen, and nobody stood at your elbow as you arrived', a.people.every((p) => p.far < 330) && a.people.every((p) => p.far > 4), `${Math.round(Math.min(...a.people.map((p) => p.far)))}…${Math.round(Math.max(...a.people.map((p) => p.far)))} m`);
       check('[norfolk] drawn by how near they are: all of them in four instanced meshes, with one material and no picture on it', a.shown && a.meshes.length === 4 && a.meshes.every((m) => m.instanced && !m.map && m.count <= m.room) && a.materials === 1 && s.drawn[2] === s.tiers[2] * 2 && s.drawn[3] === s.tiers[2] && s.drawn[0] > 0 && s.tiers[3] === 0, `near ${s.tiers[0]}, middling ${s.tiers[1]}, far ${s.tiers[2]}; drawn ${s.drawn.join('/')}`);
@@ -81,6 +81,13 @@ if (only.includes('norfolk')) {
         const p = game.explore.lobby.pedestrians;
         const frame = p.frame;
         let spent = 0, frames = 0, worst = 0;
+        // And while they're watched: how near any two of those in view come, whether anyone in
+        // view is there one frame and gone the next, and what the scene holds of them.
+        const group = game.explore.lobby.group.getObjectByName('pedestrians');
+        const holds = () => JSON.stringify(group.children.map((m) => [m.name, m.visible, m.instanceMatrix.count]));
+        const held = holds();
+        const shown = new Map();
+        let nearest = Infinity, vanished = 0, same = true;
         p.frame = function (dt) {
           const t = performance.now();
           frame.call(this, dt);
@@ -88,15 +95,25 @@ if (only.includes('norfolk')) {
           spent += took;
           worst = Math.max(worst, took);
           frames++;
+          const agents = p.crowd.agents;
+          for (const a of agents) {
+            if (!a.active && shown.get(a.id)) vanished++;
+            shown.set(a.id, a.active && a.tier < 2);
+          }
+          const near = agents.filter((a) => a.active && a.tier < 2);
+          for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) nearest = Math.min(nearest, Math.hypot(near[i].x - near[j].x, near[i].z - near[j].z));
+          if (holds() !== held) same = false;
         };
         await new Promise((r) => setTimeout(r, 4000));
         delete p.frame;
-        return { each: spent / Math.max(1, frames), worst, frames };
+        return { each: spent / Math.max(1, frames), worst, frames, nearest, vanished, same, held, events: p.stats.events };
       });
       const b = await look(page);
       const moved = b.people.map((p) => [p, a.people.find((q) => q.id === p.id)]).filter(([, q]) => q).map(([p, q]) => Math.hypot(p.x - q.x, p.z - q.z));
       check('[norfolk] and they’re walking, at a walk', moved.filter((d) => d > 2).length > moved.length * 0.6 && Math.max(...moved) < 6.5 * 4.6, `${moved.filter((d) => d > 2).length} of ${moved.length} went more than 2 m in a few seconds, the furthest ${Math.max(...moved).toFixed(1)} m`);
       check('[norfolk] for a fraction of a frame', cost.frames > 30 && cost.each < 2, `${cost.each.toFixed(2)} ms a frame over ${cost.frames} frames, ${cost.worst.toFixed(1)} ms the worst`);
+      check('[norfolk] no two of them in the same place, and nobody in view taken away', cost.nearest > 0.4 && cost.vanished === 0 && !!cost.events && cost.events.squeezed === 0, `nearest ${cost.nearest.toFixed(2)} m, ${cost.vanished} gone, ${JSON.stringify(cost.events)}`);
+      check('[norfolk] what the scene holds of them is the same from frame to frame, whoever is near or far', cost.same && JSON.parse(cost.held).length === 4, cost.held);
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'npcs-norfolk.png') });
 
       // A car stops for someone in the road. (Someone made up, a few lengths ahead of the first car that's moving.)

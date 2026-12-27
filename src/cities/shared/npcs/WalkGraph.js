@@ -27,8 +27,12 @@ const STATION = 0.5;
 const ROUND = 0.9;
 /** The width two people need to pass each other, middle to middle with a little over (m). */
 const PASS = 1.2;
+/** How far apart across a path its clear width is felt for (m). */
+const FEEL = 0.15;
 /** How fast the clear width may narrow or widen along a path (m a metre): people begin to go round a post before they reach it. */
 const FUNNEL = 0.7;
+/** What it costs a way along a path that one station's clear run doesn't lead into the next's: more than any path's worth of good runs. */
+const APART = 1e9;
 
 export const KINDS = ['sidewalk', 'crossing', 'path', 'steps'];
 
@@ -146,6 +150,9 @@ export class WalkGraph {
     }
     this.pieces = lengths.filter((l) => l >= least).length;
     this._grid = null;
+    /** What the city says of its ground, for stepping off a path to get round something (clear). */
+    this.inside = inside;
+    this.road = null;
   }
 
   /** Gives every node its height from the city's ground: (x, z) → y. */
@@ -164,6 +171,7 @@ export class WalkGraph {
    * Without this, a crossing is taken to be roadway from end to end: people wait where it begins.
    */
   kerbs(road) {
+    this.road = road ?? null;
     for (const e of this.edges) {
       e.dry = null;
       if (!road || !wet(e)) continue;
@@ -211,6 +219,16 @@ export class WalkGraph {
    * before and after, so people drift round. An edge with no way through at all is shut
    * (`edge.open` false), and nobody is sent down it.
    *
+   * Where what's left of the path is too narrow for two to pass, the open ground beside it is taken
+   * in as well, as much as two need and no more: off the side of the path, but not onto a roadway
+   * (kerbs), nor off the ground the city says people can be on (`inside`), unless that's the only
+   * way round there is. A path that's blocked right across where it runs, with clear ground next to
+   * it, goes round by that ground, the same way.
+   *
+   * Where there's more than one clear run across the path (either side of a planter), the one kept
+   * at each station is one that leads on from the station before, so the way round is the same way
+   * from end to end. A path with no such way along it is shut like any other with no way through.
+   *
    * @param obstacles the city's colliders (Obstacles.js); with none, the whole width is clear
    * @param radius a person's own half-width (m)
    */
@@ -229,46 +247,101 @@ export class WalkGraph {
       free[i * 2] = -H;
       free[i * 2 + 1] = H;
     }
-    const step = 0.15;
-    const count = Math.round((reach * 2) / step) + 1;
+    const count = Math.round((reach * 2) / FEEL) + 1;
+    const runs = new Array(n + 1);
+    const { inside, road } = this;
+    const over = wet(edge); // (a crossing's own ground is roadway: what's beside it may be too)
+    let cx = 0;
+    let cz = 0;
+    /** Ground a person may step onto, off the side of the path? */
+    const fair = (u) => {
+      if (u >= -H && u <= H) return true;
+      const x = cx + edge.ez * u;
+      const z = cz - edge.ex * u;
+      return (!inside || inside(x, z)) && (over || !road || !road(x, z));
+    };
     for (let i = 0; i <= n; i++) {
       const s = (edge.len * i) / n;
-      const cx = edge.ax + edge.ex * s;
-      const cz = edge.az + edge.ez * s;
+      cx = edge.ax + edge.ex * s;
+      cz = edge.az + edge.ez * s;
       if (!obstacles.blocked(cx, cz, reach + radius)) continue; // nothing anywhere near
-      // The widest clear run that's on the path; failing that, the nearest one beside it.
-      let best = null;
+      // Every clear run across the path here, and what each is worth: the widest that's on the
+      // path is best; failing that, the nearest one beside it.
+      const found = (runs[i] = []);
       const take = (from, to) => {
         const a = Math.max(from, -H);
         const b = Math.min(to, H);
-        let found;
+        let run;
         if (b >= a) {
-          // Squeezed against a wall, with open ground the other side: enough of that for two to pass.
-          const wide = Math.min(to, Math.max(b, a + PASS));
-          found = { score: 10 + (b - a), lo: Math.max(from, Math.min(a, wide - PASS)), hi: wide };
+          run = { score: 10 + (b - a), lo: a, hi: b, from, to, cost: 0, prev: null };
+          if (b - a < PASS) {
+            // Squeezed, with open ground to one side or both: enough of that for two to pass.
+            let up = b;
+            for (let u = b + FEEL; u <= to + 1e-6 && fair(u); u += FEEL) up = Math.min(u, to);
+            let down = a;
+            for (let u = a - FEEL; u >= from - 1e-6 && fair(u); u -= FEEL) down = Math.max(u, from);
+            run.hi = Math.min(up, Math.max(b, a + PASS));
+            run.lo = Math.max(down, Math.min(a, run.hi - PASS));
+          }
         } else {
-          const u = Math.abs(from) < Math.abs(to) ? from : to;
-          found = { score: -Math.abs(u), lo: u, hi: u };
+          // Wholly off the path: the side of it nearest, and as much of it as two need.
+          const left = from > H;
+          const near = left ? from : to;
+          const end = left ? to : from;
+          const step = left ? FEEL : -FEEL;
+          let far = near;
+          if (fair(near)) for (let u = near + step; (left ? u <= end + 1e-6 : u >= end - 1e-6) && Math.abs(u - near) <= PASS + 1e-6 && fair(u); u += step) far = left ? Math.min(u, end) : Math.max(u, end);
+          run = { score: -Math.abs(near) - (fair(near) ? 0 : 5), lo: Math.min(near, far), hi: Math.max(near, far), from, to, cost: 0, prev: null };
         }
-        if (!best || found.score > best.score) best = found;
+        found.push(run);
       };
       let start = null;
       for (let k = 0; k < count; k++) {
-        const u = -reach + k * step;
+        const u = -reach + k * FEEL;
         if (!obstacles.blocked(cx + edge.ez * u, cz - edge.ex * u, radius)) {
           if (start === null) start = u;
         } else if (start !== null) {
-          take(start, u - step);
+          take(start, u - FEEL);
           start = null;
         }
       }
       if (start !== null) take(start, reach);
-      if (!best) {
+      if (!found.length) {
         edge.open = false;
         return false;
       }
-      lo[i] = free[i * 2] = best.lo;
-      hi[i] = free[i * 2 + 1] = best.hi;
+    }
+    // One run at each station, so that each leads into the next: the best of them that do. (The
+    // nearest way round a planter at one station and the nearest at the next can be opposite sides
+    // of it.) One leads into the next if some of what's clear is in front of both. If no choice of
+    // them joins up from end to end, there's no way through.
+    let before = null;
+    for (let i = 0; i <= n; i++) {
+      const here = (runs[i] ??= [{ score: 10 + H * 2, lo: -H, hi: H, from: -reach, to: reach, cost: 0, prev: null }]); // (nothing near: all of it)
+      for (const run of here) {
+        run.cost = -run.score;
+        if (!before) continue;
+        let least = Infinity;
+        for (const prev of before) {
+          const cost = prev.cost + (Math.min(run.to, prev.to) < Math.max(run.from, prev.from) ? APART : 0);
+          if (cost < least) {
+            least = cost;
+            run.prev = prev;
+          }
+        }
+        run.cost += least;
+      }
+      before = here;
+    }
+    let run = before.reduce((a, b) => (b.cost < a.cost ? b : a));
+    if (run.cost >= APART / 2) {
+      edge.open = false;
+      return false;
+    }
+    for (let i = n; i >= 0; i--) {
+      lo[i] = free[i * 2] = run.lo;
+      hi[i] = free[i * 2 + 1] = run.hi;
+      run = run.prev;
     }
     // Begin to go round before the thing is reached.
     const slack = (FUNNEL * edge.len) / n;
@@ -280,8 +353,12 @@ export class WalkGraph {
       lo[i] = Math.max(lo[i], lo[i + 1] - slack);
       hi[i] = Math.min(hi[i], hi[i + 1] + slack);
     }
-    // Where it can't be gone round that gently, it's gone round sharply: through what's clear there, whatever the stations before it say.
-    for (let i = 0; i <= n; i++) if (lo[i] > hi[i]) lo[i] = hi[i] = Math.max(free[i * 2], Math.min(free[i * 2 + 1], (lo[i] + hi[i]) / 2));
+    // Where it can't be gone round that gently, it's gone round sharply: by all that's clear there, whatever the stations before it say.
+    for (let i = 0; i <= n; i++) {
+      if (lo[i] <= hi[i]) continue;
+      lo[i] = free[i * 2];
+      hi[i] = free[i * 2 + 1];
+    }
     return true;
   }
 

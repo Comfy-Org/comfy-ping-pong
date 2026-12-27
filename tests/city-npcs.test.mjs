@@ -1,7 +1,8 @@
 // node --test tests/city-npcs.test.mjs
 //
 // The people on a city's sidewalks (src/cities/shared/npcs): the graph they walk, how they get round
-// what's in the way and round each other, when they cross a road, and how many of them there are by
+// what's in the way and round each other (in the open, at a narrow place, in a queue at the kerb),
+// what they do when they can't get on, when they cross a road, and how many of them there are by
 // how far off they are. No browser: a crowd is walked for minutes at a time, in a second or two.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,6 +13,7 @@ import { setImmediate } from 'node:timers/promises';
 import { Group } from 'three';
 import { Pedestrians, WalkGraph, Obstacles, Lanes, Crowd, Cells, Figures, PARTS, looks, arrival } from '../src/cities/shared/npcs/index.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
+import { countSceneObjects } from '../src/stream/sceneCount.js';
 import { junctionPhase, norfolkRoutes } from '../src/cities/norfolk/Traffic.js';
 
 const sidewalk = (id, pts, more = {}) => ({ id, kind: 'sidewalk', pts, width: 2.4, ...more });
@@ -93,6 +95,65 @@ test('a path is as wide as what stands on it leaves: round a tree, out from a wa
   assert.ok(crowd.spawn(edge('open'), 5, 1));
 });
 
+test('a path blocked right across goes round by the open ground beside it, room for two, and not by the roadway if there is another way', () => {
+  const build = (road) => {
+    const graph = new WalkGraph([sidewalk('by', [[0, 0], [40, 0]]), sidewalk('far', [[0, 20], [40, 20]]), sidewalk('join', [[0, 0], [0, 20]])]);
+    if (road) graph.kerbs(road);
+    return graph;
+  };
+  const w = { lo: 0, hi: 0 };
+  const edge = (graph) => graph.edges.find((e) => e.way === 'by');
+  // A planter over the whole width of the path, and open ground past one end of it.
+  const planter = new Obstacles([{ minX: 19, maxX: 21, minZ: -0.6, maxZ: 1.6 }]);
+  let graph = build(null);
+  assert.equal(graph.clear(edge(graph), planter), true);
+  const round = { ...graph.width(edge(graph), 20, w) };
+  assert.ok(round.hi - round.lo >= 0.56, `room for two beside it: ${JSON.stringify(round)}`);
+  for (let u = round.lo; u <= round.hi; u += 0.05) {
+    const p = graph.point(edge(graph), 20, u, {});
+    assert.equal(planter.blocked(p.x, p.z, 0.27), false);
+    assert.ok(p.z < -0.85, `off the side of the path that's open: z ${p.z.toFixed(2)}`);
+  }
+  // One that leaves a way round at either end: whichever isn't roadway is the one taken.
+  const block = new Obstacles([{ minX: 19, maxX: 21, minZ: -1.3, maxZ: 1.3 }]);
+  for (const side of [1, -1]) {
+    graph = build((x, z) => z * side > 0.9);
+    assert.equal(graph.clear(edge(graph), block), true);
+    const p = graph.point(edge(graph), 20, graph.width(edge(graph), 20, w).lo, {});
+    assert.ok(p.z * side < -1.5, `road on the ${side > 0 ? '+z' : '-z'} side, round by z ${p.z.toFixed(2)}`);
+  }
+  // And with roadway both sides, it's still a way through: by the kerb, since there's no other.
+  graph = build(() => true);
+  assert.equal(graph.clear(edge(graph), block), true);
+});
+
+test('the way round something is one way from end to end; a path that runs into the solid is shut', () => {
+  // A planter down the middle of a path, a little askew: nearer one side at one end and the other at the other.
+  const path = [sidewalk('by', [[0, 0], [40, 0]]), sidewalk('far', [[0, 20], [40, 20]]), sidewalk('join', [[0, 0], [0, 20]])];
+  const by = (graph) => graph.edges.find((e) => e.way === 'by');
+  const askew = new Obstacles(Array.from({ length: 8 }, (_, i) => ({ minX: 16 + i, maxX: 17 + i, minZ: -1.25 + i * 0.03, maxZ: 1.01 + i * 0.03 })));
+  let graph = new WalkGraph(path);
+  assert.equal(graph.clear(by(graph), askew), true);
+  const w = { lo: 0, hi: 0 };
+  const sides = new Set();
+  for (let s = 16.5; s <= 23.5; s += 0.5) {
+    const { lo, hi } = graph.width(by(graph), s, w);
+    sides.add(Math.sign(lo + hi));
+    const p = graph.point(by(graph), s, (lo + hi) / 2, {});
+    assert.equal(askew.blocked(p.x, p.z, 0.27), false, `in the planter at ${s}`);
+  }
+  assert.equal(sides.size, 1, 'round it by one side, all the way along');
+  // The same path, run into a block with only a slit beside it that isn't the same slit twice.
+  const solid = new Obstacles([
+    { minX: 30, maxX: 30.5, minZ: -3, maxZ: 1.2 },
+    { minX: 30.5, maxX: 31, minZ: -1.2, maxZ: 3 },
+    { minX: 31, maxX: 41, minZ: -3, maxZ: 3 },
+  ]);
+  graph = new WalkGraph(path);
+  assert.equal(graph.clear(by(graph), solid), false);
+  assert.equal(by(graph).open, false);
+});
+
 // ------------------------------------------------------------------ the figures
 
 test('a figure is flat-coloured blocks and balls, faces outward, with no picture or lettering on it', () => {
@@ -134,6 +195,40 @@ test('who someone is comes from their number: the same every time, and not the s
   assert.deepEqual(looks(12345), a);
   const many = new Set(Array.from({ length: 60 }, (_, i) => JSON.stringify(looks(i * 7919 + 3))));
   assert.ok(many.size > 50, `${many.size} different of 60`);
+});
+
+test('what the scene holds is the same whichever distance is showing: four meshes, each as big as it will ever be', () => {
+  const scene = new Group();
+  const figures = new Figures(scene, { max: 6 });
+  const person = (id, tier) => ({ id, active: true, seed: 50 + id, x: id * 2, y: 0, z: 0, heading: 0, speed: 1.2, pref: 1.3, phase: id, look: 0, turn: 0, tier, waiting: false });
+  const shape = () => figures.group.children.map((m) => [m.name, m.visible, m.instanceMatrix.count, m.parent === figures.group]);
+  const full = 6 * (PARTS.blocks + PARTS.balls);
+  const seen = new Set();
+  let first = null;
+  for (const tiers of [[0, 0, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1], [2, 2, 2, 2, 2, 2], [0, 1, 2, 3, 3, 3], [3, 3, 3, 3, 3, 3], []]) {
+    figures.draw(tiers.map((tier, id) => person(id, tier)), 1);
+    seen.add(figures.blocks.count + figures.balls.count + figures.farBlocks.count + figures.farBalls.count);
+    first ??= shape();
+    assert.deepEqual(shape(), first);
+    assert.equal(figures.group.children.length, 4);
+    // (The stream's count of what's in the scene: src/stream/sceneCount.js.)
+    assert.equal(countSceneObjects(scene), full);
+  }
+  assert.ok(seen.size >= 5, `what's drawn does change: ${[...seen]}`);
+  figures.dispose();
+});
+
+test('someone turned shoulder first is drawn turned, with the same parts', () => {
+  const figures = new Figures(new Group(), { max: 2 });
+  const person = (turn) => ({ id: 0, active: true, seed: 9, x: 0, y: 0, z: 0, heading: 0.3, speed: 0.6, pref: 1.3, phase: 1, look: 0, turn, tier: 0, waiting: false });
+  figures.draw([person(0)], 1);
+  const straight = { n: figures.blocks.count, m: Array.from(figures.blocks.instanceMatrix.array.slice(0, figures.blocks.count * 16)) };
+  figures.draw([person(1.2)], 1);
+  assert.equal(figures.blocks.count, straight.n);
+  const turned = figures.blocks.instanceMatrix.array;
+  assert.ok(straight.m.some((v, i) => Math.abs(v - turned[i]) > 0.05), 'the blocks have turned');
+  for (let i = 0; i < straight.n * 16; i++) assert.ok(Number.isFinite(turned[i]));
+  figures.dispose();
 });
 
 // ------------------------------------------------------------------ each other
@@ -193,6 +288,142 @@ test('the same seed walks the same crowd: nothing in it is left to chance twice'
   assert.deepEqual(await run(), once);
 });
 
+
+// ------------------------------------------------------------------ a narrow place
+
+/** A straight sidewalk with walls close in on both sides of it from `from` to `to`, leaving `gap` metres between them. */
+function alley({ from, to, gap, length = 80 }) {
+  const graph = new WalkGraph([sidewalk(1, [[0, 0], [length, 0]])]);
+  const walls = new Obstacles([
+    { minX: from, maxX: to, minZ: gap / 2, maxZ: 4 },
+    { minX: from, maxX: to, minZ: -4, maxZ: -gap / 2 },
+  ]);
+  return { graph, walls, crowd: new Crowd({ graph, obstacles: walls, seed: 3 }) };
+}
+
+/** Walks a crowd, keeping the nearest any two of its people came, and that nobody is in a wall or has gone. */
+function walk(crowd, seconds, { walls = null, people = null, each = null } = {}) {
+  const count = crowd.count;
+  let nearest = Infinity;
+  for (let t = 0; t < seconds * 60; t++) {
+    crowd.update(1 / 60, { people });
+    const list = active(crowd);
+    assert.equal(list.length, count, 'nobody is taken away');
+    for (let i = 0; i < list.length; i++) {
+      if (walls) assert.equal(walls.blocked(list[i].x, list[i].z, 0.2), false, `in a wall at ${list[i].x.toFixed(2)}, ${list[i].z.toFixed(2)}`);
+      for (let j = i + 1; j < list.length; j++) nearest = Math.min(nearest, apart(list[i], list[j]));
+    }
+    each?.(list, t / 60);
+  }
+  return nearest;
+}
+
+test('a gap one person wide takes one at a time: whoever is not in it waits at its mouth, and nobody walks through anybody', () => {
+  // Both the same way off: the first of them goes first.
+  let { graph, walls, crowd } = alley({ from: 38, to: 42, gap: 0.8 });
+  let a = crowd.spawn(graph.edges[0], 27, 1);
+  let b = crowd.spawn(graph.edges[0], 53, -1);
+  a.pref = b.pref = 1.3;
+  let stood = 0;
+  let nearest = walk(crowd, 32, { walls, each: () => (stood = Math.max(stood, b.yielded)) });
+  assert.ok(nearest > 0.5, `nearest ${nearest.toFixed(2)} m`);
+  assert.ok(a.x > 46 && b.x < 34, `both through: ${a.x.toFixed(1)} and ${b.x.toFixed(1)}`);
+  assert.ok(crowd.events.waited >= 1 && stood > 0.5, `the second of them waited: ${JSON.stringify(crowd.events)}, ${stood.toFixed(1)} s`);
+  assert.equal(crowd.events.gaveWay + crowd.events.wentBack + crowd.events.squeezed, 0, JSON.stringify(crowd.events));
+  // One in it already: theirs to come through, whoever they are.
+  ({ graph, walls, crowd } = alley({ from: 38, to: 42, gap: 0.8 }));
+  a = crowd.spawn(graph.edges[0], 31, 1);
+  b = crowd.spawn(graph.edges[0], 46, -1);
+  a.pref = b.pref = 1.3;
+  let where = Infinity;
+  nearest = walk(crowd, 34, { walls, each: () => a.yielding && a.speed < 0.05 && (where = Math.min(where, 38 - a.x)) });
+  assert.ok(nearest > 0.5, `nearest ${nearest.toFixed(2)} m`);
+  assert.ok(a.x > 46 && b.x < 34, `both through: ${a.x.toFixed(1)} and ${b.x.toFixed(1)}`);
+  assert.ok(where > 0.5 && where < 6, `waited outside it, ${where.toFixed(1)} m short`);
+});
+
+test('where there is room to, two who meet in a narrow place go by shoulder first', () => {
+  const graph = new WalkGraph([sidewalk(1, [[0, 0], [80, 0]], { width: 1 })]); // (0.4 m between the two of them at most)
+  const crowd = new Crowd({ graph, seed: 3 });
+  const a = crowd.spawn(graph.edges[0], 30, 1);
+  const b = crowd.spawn(graph.edges[0], 50, -1);
+  const turned = [0, 0];
+  const nearest = walk(crowd, 30, {
+    each: () => {
+      turned[0] = Math.max(turned[0], Math.abs(a.turn));
+      turned[1] = Math.max(turned[1], Math.abs(b.turn));
+      assert.ok(Math.abs(a.z) < 0.55 && Math.abs(b.z) < 0.55, `on the path: z ${a.z.toFixed(2)}, ${b.z.toFixed(2)}`);
+    },
+  });
+  assert.ok(a.x > b.x + 5, `past each other: ${a.x.toFixed(1)} and ${b.x.toFixed(1)}`);
+  assert.ok(nearest > 0.33, `nearest ${nearest.toFixed(2)} m`);
+  assert.ok(turned[0] > 0.9 && turned[1] > 0.9, `both turned to do it: ${turned.map((v) => v.toFixed(2))}`);
+  assert.ok(Math.abs(a.turn) < 0.01 && Math.abs(b.turn) < 0.01, 'and face the way they are going again');
+  assert.ok(crowd.events.sidled >= 2);
+  assert.equal(crowd.events.gaveWay + crowd.events.wentBack + crowd.events.squeezed, 0, JSON.stringify(crowd.events));
+});
+
+test('where there is no room at all, the one who has come less far into it goes back, and the other comes through', () => {
+  const { graph, walls, crowd } = alley({ from: 20, to: 60, gap: 0.8 });
+  const a = crowd.spawn(graph.edges[0], 12, 1);
+  const b = crowd.spawn(graph.edges[0], 64, -1);
+  a.pref = 1.5; // (so it's `b` that has come less far when they meet)
+  b.pref = 1.1;
+  const nearest = walk(crowd, 60, { walls });
+  assert.ok(nearest > 0.5, `nearest ${nearest.toFixed(2)} m`);
+  assert.equal(crowd.events.gaveWay, 1, JSON.stringify(crowd.events));
+  assert.equal(crowd.events.squeezed, 0);
+  assert.ok(a.x > 60, `the one who'd come further is through: ${a.x.toFixed(1)}`);
+  assert.ok(b.x > 60, `and the other is back out of the end it went in by: ${b.x.toFixed(1)}`);
+});
+
+test('two whose ways cross: the one with the other on their right lets them by', () => {
+  const graph = new WalkGraph([sidewalk(1, [[-40, 0], [0, 0], [40, 0]]), sidewalk(2, [[0, -40], [0, 0], [0, 40]])]);
+  const crowd = new Crowd({ graph, seed: 3 });
+  const east = graph.edges.find((e) => e.ax === -40);
+  const south = graph.edges.find((e) => e.az === -40);
+  const a = crowd.spawn(east, 28, 1);
+  const b = crowd.spawn(south, 28, 1);
+  a.pref = b.pref = 1.3;
+  a.side = b.side = 0.4;
+  const nearest = walk(crowd, 16);
+  assert.ok(nearest > 0.5, `nearest ${nearest.toFixed(2)} m`);
+  assert.ok(Math.hypot(a.x, a.z) > 4 && Math.hypot(b.x, b.z) > 4, 'both on their way again');
+  assert.equal(crowd.events.wentBack + crowd.events.squeezed, 0);
+});
+
+// ------------------------------------------------------------------ getting nowhere
+
+test('someone who walks into what the path’s width did not allow for goes back, or stands and tries again: they are never taken away', () => {
+  const blocked = (boxes, s, seconds) => {
+    const graph = new WalkGraph([sidewalk(1, [[0, 0], [80, 0]])]);
+    graph.clear(graph.edges[0], null); // (measured before the thing was put there)
+    const walls = new Obstacles(boxes);
+    const crowd = new Crowd({ graph, obstacles: walls, seed: 3 });
+    const a = crowd.spawn(graph.edges[0], s, 1);
+    walk(crowd, seconds, { walls });
+    return { a, crowd };
+  };
+  // A fence across the path: back the way they came.
+  const fence = blocked([{ minX: 40, maxX: 40.4, minZ: -3, maxZ: 3 }], 30, 30);
+  assert.ok(fence.crowd.events.jammed >= 1, JSON.stringify(fence.crowd.events));
+  assert.ok(fence.a.x < 30 && fence.a.speed > 0.8, `walking away from it: x ${fence.a.x.toFixed(1)}, ${fence.a.speed.toFixed(2)} m/s`);
+  // Fenced in close both ways: nowhere to go, and still there two minutes on, having stood between tries.
+  const pen = blocked([{ minX: 32, maxX: 32.4, minZ: -3, maxZ: 3 }, { minX: 27.6, maxX: 28, minZ: -3, maxZ: 3 }], 30, 120);
+  assert.ok(pen.a.active && pen.a.x > 28.2 && pen.a.x < 31.8, `x ${pen.a.x.toFixed(1)}`);
+  assert.ok(pen.crowd.events.rested >= 2 && pen.crowd.events.jammed >= 4, JSON.stringify(pen.crowd.events));
+});
+
+test('someone held up by a player in a narrow place goes back; the player is never walked into', () => {
+  const { graph, walls, crowd } = alley({ from: 30, to: 50, gap: 0.8 });
+  const a = crowd.spawn(graph.edges[0], 20, 1);
+  const person = { x: 40, z: 0 };
+  let nearest = Infinity;
+  walk(crowd, 40, { walls, people: [person], each: () => (nearest = Math.min(nearest, apart(a, person))) });
+  assert.ok(nearest > 0.6, `nearest ${nearest.toFixed(2)} m`);
+  assert.ok(a.x < 30, `gone back: ${a.x.toFixed(1)}`);
+});
+
 // ------------------------------------------------------------------ traffic
 
 test('how soon a vehicle could be somewhere: at once if it is moving, a moment more from a stand', () => {
@@ -246,6 +477,75 @@ test('a lane over a path leaves a gate on it, held by the light the lane stops a
   assert.equal(busy.threat(gate, 6, 5), true, 'forty metres off at ten metres a second');
   car.s = 150 + 60 + 12;
   assert.equal(busy.threat(gate, 6, 5), false, 'gone by');
+});
+
+/** One straight way west to east over a road, with people on their way to it: [x, …] where each starts. */
+function ford({ road, lanes = [], signal = null, signalAt = null, width = 3.2, starts }) {
+  const graph = new WalkGraph([sidewalk('west', [[-50, 0], [-9, 0]]), crossing('over', [[-9, 0], [9, 0]], signal ? { signal, width } : { width }), sidewalk('east', [[9, 0], [150, 0]])]);
+  const marked = new Lanes(lanes, { signalAt });
+  marked.mark(graph);
+  graph.kerbs(road);
+  const crowd = new Crowd({ graph, lanes: marked, seed: 3 });
+  const west = graph.edges.find((e) => e.way === 'west');
+  const people = starts.map((x, i) => {
+    const a = crowd.spawn(west, x + 50, 1);
+    a.pref = 1.2 + 0.05 * i;
+    return a;
+  });
+  return { graph, crowd, people };
+}
+
+test('at a light people wait on the kerb, on their own side of the path and one behind another, and go when it changes', () => {
+  const { crowd, people } = ford({ road: (x) => Math.abs(x) < 6, signal: 'main', signalAt: (name, t) => (t < 25 ? 'g' : 'r'), starts: [-12, -14.5, -17, -19.5, -22] });
+  let most = 0;
+  let queued = 0;
+  const nearest = walk(crowd, 60, {
+    each: (list, t) => {
+      const waiting = list.filter((a) => a.waiting);
+      most = Math.max(most, waiting.length);
+      queued = Math.max(queued, list.filter((a) => a.queued && a.waiting).length);
+      for (const a of list) if (t < 25) assert.ok(a.x < -5.7, `on the kerb while the cars have their green: x ${a.x.toFixed(2)} at ${t.toFixed(1)} s`);
+      // (Their right, walking east, is +z: the other half is left for whoever comes over the other way.)
+      for (const a of waiting) assert.ok(a.z > -0.12, `waiting on their own side: z ${a.z.toFixed(2)}`);
+    },
+  });
+  assert.equal(most, 5, 'all of them waited');
+  assert.ok(queued >= 3, `in a queue: ${queued} behind the first of them`);
+  assert.ok(nearest > 0.45, `nearest ${nearest.toFixed(2)} m`);
+  for (const a of people) assert.ok(a.x > 6, `over: x ${a.x.toFixed(1)}`);
+  assert.equal(crowd.events.gaveUp + crowd.events.wentBack + crowd.events.squeezed, 0, JSON.stringify(crowd.events));
+});
+
+test('an island in the road is a place to wait, with room for so many: nobody sets out for it while it is full', () => {
+  // Two lanes with two metres of island between them, on a crossing narrow enough that the island
+  // holds two, one behind the other; nothing in the near lane, and a line of cars down the far one for twenty seconds.
+  const cars = Array.from({ length: 12 }, (_, i) => ({ s: 390 - i * 18, speed: 9, len: 4.5 }));
+  const lane = (x, vehicles) => ({ points: [[x, -400], [x, 200]], closed: false, stops: [], vehicles });
+  const { crowd, people } = ford({
+    road: (x) => Math.abs(x) > 1 && Math.abs(x) < 7,
+    lanes: [lane(-4, () => []), lane(4, () => cars)],
+    width: 1.6,
+    starts: [-12, -14.5, -17, -19.5, -22],
+  });
+  let most = 0;
+  let held = 0;
+  let closest = Infinity;
+  const nearest = walk(crowd, 75, {
+    each: (list) => {
+      for (const car of cars) car.s += car.speed / 60;
+      const island = list.filter((a) => Math.abs(a.x) <= 1.2).length;
+      most = Math.max(most, island);
+      // (Someone stood at the near kerb with nothing coming their side: it's the island they're waiting for.)
+      if (island === 2 && list.some((a) => a.waiting && a.x < -6.5)) held++;
+      for (const a of list) for (const car of cars) closest = Math.min(closest, clearOf({ x: 4, z: car.s - 400, heading: 0, len: car.len }, a));
+    },
+  });
+  assert.equal(most, 2, 'two on the island at most');
+  assert.ok(held > 60, `someone waited at the kerb for room on it: ${held} frames`);
+  assert.ok(closest > 0.3, `nearest anyone came to a car: ${closest.toFixed(2)} m`);
+  assert.ok(nearest > 0.5, `nearest ${nearest.toFixed(2)} m`);
+  for (const a of people) assert.ok(a.x > 7, `over: x ${a.x.toFixed(1)}`);
+  assert.equal(crowd.events.gaveUp + crowd.events.squeezed, 0, JSON.stringify(crowd.events));
 });
 
 test('in a city of straight blocks: people wait at the kerb for the light, and for a gap, and are never under a car', async () => {
@@ -381,13 +681,14 @@ test('Norfolk: its own sidewalks and the Saint Paul’s traffic, ten minutes at 
   const loaded = await norfolkPlan();
   if (!loaded) return t.skip('this Node has no module.registerHooks to read the map with');
   const [{ plan, strips, lay }, { CORE }] = loaded;
+  const { norfolkPaths } = await import('../src/cities/norfolk/Pedestrians.js');
   const colliders = plan.buildings.filter((b) => b.kind !== 'roof').flatMap((b) => strips(b.ring));
   const walls = new Obstacles(colliders);
   const traffic = new Traffic(new Group(), norfolkRoutes);
   const player = { x: 85, y: -1.65, z: -140 };
   const camera = { x: 82, z: -140 };
   const people = new Pedestrians(null, {
-    paths: plan.paths.map((p) => (p.id === 1018874676 ? { ...p, signal: 'brambleton' } : p)),
+    paths: norfolkPaths(plan.paths),
     inside: (x, z) => x > CORE.minX && x < CORE.maxX && z > CORE.minZ && z < CORE.maxZ,
     colliders,
     road: lay().road,
@@ -397,7 +698,7 @@ test('Norfolk: its own sidewalks and the Saint Paul’s traffic, ten minutes at 
     max: 64,
   });
   assert.ok(people.graph.length > 15000 && people.graph.pieces <= 4, `${Math.round(people.graph.length)} m in ${people.graph.pieces} pieces`);
-  assert.equal(people.gates, 12); // (six crossings of each lane)
+  assert.equal(people.gates, 10); // (five crossings of each lane; a sixth is under a steady hand, and left out)
   await people.preload(camera);
   let time = 0;
   let nearest = Infinity;
@@ -405,12 +706,22 @@ test('Norfolk: its own sidewalks and the Saint Paul’s traffic, ten minutes at 
   const begun = { r: 0, y: 0, g: 0, open: 0, lit: { r: 0, y: 0, g: 0 } };
   const was = new Map();
   const still = new Map();
+  const shown = new Map();
+  let vanished = 0;
+  let together = 0;
   for (let tick = 0; tick < 60 * 60 * 10; tick++) {
     const dt = 1 / 60;
     time += dt;
     const signals = junctionPhase(time);
     traffic.update(dt, { signals, pedestrians: [player, ...people.inRoad] });
     people.update(dt, { position: camera, time });
+    // Nobody who was near enough to be seen as a person is there one frame and gone the next.
+    for (const a of people.crowd.agents) {
+      if (!a.active && shown.get(a.id)) vanished++;
+      shown.set(a.id, a.active && a.tier < 2);
+    }
+    const near = active(people.crowd).filter((a) => a.tier < 2);
+    for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) if (apart(near[i], near[j]) < 0.4) together++;
     for (const a of active(people.crowd)) {
       if (a.tier < 2) assert.equal(walls.blocked(a.x, a.z, 0.2), false, `in a wall at ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
       for (const car of traffic.vehicles) {
@@ -438,4 +749,62 @@ test('Norfolk: its own sidewalks and the Saint Paul’s traffic, ten minutes at 
   assert.equal(begun.lit.g + begun.lit.y, 0, `nor over Brambleton on its green: ${JSON.stringify(begun)}`);
   assert.ok(nearest > 0.3, `nearest anyone came to a moving car: ${nearest.toFixed(2)} m`);
   assert.ok(longest < 76, `nobody stands for ever: ${longest.toFixed(0)} s`);
+  assert.ok(begun.lit.r >= 5, `over Brambleton on its red: ${JSON.stringify(begun)}`);
+  assert.equal(vanished, 0, 'nobody in view is taken away');
+  assert.equal(together, 0, 'no two people in the same place');
+  assert.equal(s.events.squeezed + s.events.gaveUp, 0, JSON.stringify(s.events));
+});
+
+test('Norfolk: every crossing at the junction whose lights change is waited at, and nobody walks under the steady hand', async (t) => {
+  const loaded = await norfolkPlan();
+  if (!loaded) return t.skip('this Node has no module.registerHooks to read the map with');
+  const [{ plan }, { CORE }] = loaded;
+  const { norfolkPaths, LIT, HAND, SHUT } = await import('../src/cities/norfolk/Pedestrians.js');
+  // What the map itself says of each crossing (the plan leaves the tag out).
+  const map = JSON.parse(readFileSync(new URL('../src/cities/norfolk/osm-scope.json', import.meta.url), 'utf8'));
+  const tagged = new Map(map.streets.map((street) => [street.id, street.crossing]));
+  const inside = (x, z) => x > CORE.minX && x < CORE.maxX && z > CORE.minZ && z < CORE.maxZ;
+  const graph = new WalkGraph(norfolkPaths(plan.paths), { inside });
+  new Lanes(norfolkRoutes, { signalAt: (name, seconds) => junctionPhase(seconds)[name] }).mark(graph);
+  const changes = (name) => {
+    const seen = new Set();
+    for (let seconds = 0; seconds < 90; seconds += 0.5) seen.add(junctionPhase(seconds)[name]);
+    return seen.has('r') && seen.has('g');
+  };
+  // Saint Paul's Boulevard at Brambleton Avenue: the one junction whose lights change.
+  const JUNCTION = [1018874675, 1304460573, 1018874677, 1018874676];
+  let x = 0;
+  let z = 0;
+  let count = 0;
+  for (const id of JUNCTION) {
+    assert.equal(tagged.get(id), 'traffic_signals', `${id} in the map`);
+    const edges = graph.edges.filter((e) => e.way === id);
+    assert.ok(edges.length > 0, `${id} is walked`);
+    for (const e of edges) {
+      x += e.ax + (e.ex * e.len) / 2;
+      z += e.az + (e.ez * e.len) / 2;
+      count++;
+    }
+    if (LIT.has(id)) {
+      assert.ok(changes(LIT.get(id)), `${LIT.get(id)} is a light that changes`);
+      assert.ok(edges.every((e) => e.signal === LIT.get(id)), `${id} waits for ${LIT.get(id)}`);
+    } else {
+      const gates = edges.flatMap((e) => e.gates);
+      assert.ok(gates.length > 0 && gates.every((g) => g.stop && changes(g.stop.signal)), `${id} waits for the light its lanes stop at`);
+    }
+  }
+  for (const id of LIT.keys()) assert.equal(tagged.get(id), 'traffic_signals', `${id}, named as lit, is signalled in the map`);
+  // And there's no other signalled crossing at that junction left to walk as if it had none.
+  x /= count;
+  z /= count;
+  const others = new Set(graph.edges.filter((e) => tagged.get(e.way) === 'traffic_signals' && Math.hypot(e.ax - x, e.az - z) < 45).map((e) => e.way));
+  assert.deepEqual([...others].sort(), [...JUNCTION].sort());
+  // The steady hand: in the map, and not in the walk; and leaving it out cuts nothing off.
+  const all = new WalkGraph(plan.paths.filter((p) => !SHUT.has(p.id)), { inside });
+  for (const id of HAND) {
+    assert.ok(plan.paths.some((p) => p.id === id), `${id} in the map`);
+    assert.equal(graph.edges.some((e) => e.way === id), false, `${id} is not walked`);
+  }
+  assert.equal(all.edges.some((e) => HAND.has(e.way)), true);
+  assert.equal(graph.pieces, all.pieces, `${graph.pieces} pieces without it, ${all.pieces} with`);
 });

@@ -47,6 +47,43 @@ traffic.update(dt, { pedestrians: [...players, ...people.inRoad] });   // so car
   `setEnabled(false)` takes everyone away. `preload(position)` has a place ready before a camera cut.
   `stats` says what there is.
 
+## Each other, and a narrow place
+
+Where a path has room for two, people keep right and pass. How much room it has is measured, not
+taken from its width: `WalkGraph.clear` feels across each path every half metre for what stands on
+it, and keeps the clear run at each station that leads into the next one's, so a way round a planter
+is one way from end to end. A way round that is off the path is room for two if the ground beside it
+allows (the city's `inside`, and not its `road` unless there's no other way). A path with no joined-up
+way through is shut, and nobody is sent down it.
+
+Where there isn't room for two (`Crowd.js`):
+
+- **One at a time.** Whoever is in the gap comes through. Whoever isn't waits before it, over to
+  their right, at the last place wide enough to be passed in. If neither is in it yet, the one with
+  the lower number goes first, so two never wait for each other.
+- **Met in the middle.** With 36 cm of room they turn shoulder first and go by slowly (`turn` on the
+  person, which `Figure.js` draws). With less, the one who has come less far into it goes back out
+  the way they came, and the other follows them through. A player is never the one to go back.
+- **Crossing ways.** Whoever has the other on their right slows and lets them by. Someone on a
+  roadway is never the one to wait.
+- **At a kerb.** Those waiting keep to their own half of the path, side by side and then in rows, so
+  the other half is clear for whoever is coming over. An island in the road holds as many as fit on
+  its own half; nobody sets out for one with no room left.
+- **Nobody walks through anybody.** The one exception is a person held up on a roadway, who goes by
+  shoulder first rather than stand in front of the traffic.
+
+## Getting nowhere
+
+Someone walking into something the path's measured width didn't allow for (three seconds of steps
+and no ground gained) makes for the middle of the clear width first, then turns back from where they
+stand. If they are stopped again straight after, they stand for a few seconds and try again. Someone
+held up by another person for longer than they'll put up with turns back too.
+
+Nobody is ever taken away for being stuck. People leave only when their square goes out of range,
+where they can't be seen going. `people.stats.events` counts, since the start: `waited` (for another
+at a gap), `sidled`, `gaveWay` (went back out of a gap), `wentBack` (held up too long), `jammed`,
+`rested`, `squeezed` (shoulder first on a roadway), `gaveUp` (a crossing that never cleared).
+
 ## How far off, and how many
 
 `Cells.js` cuts the city's paths into squares and gives them to `CityChunks` (`../CityChunks.js`,
@@ -65,6 +102,12 @@ A square that comes into range gets its share of people at once, while it's too 
 them arrive. A square that goes out gives its people up. Nobody appears close to. However many
 squares are in range, there are never more than `max` people, and all of them are drawn in four
 instanced meshes with one shared material.
+
+What the scene holds doesn't change with any of this. The four meshes are made once, each as large
+as it will ever need to be (`max` people's worth), named, and left in the scene; a tier showing or
+not showing changes only how many of a mesh's instances are drawn. So a count of the scene's objects
+(`stream/sceneCount.js` counts the crowd by what's allocated) is the same whether everyone is near,
+far, or gone. The squares' own marker objects hang from a holder that is in no scene.
 
 ## The files
 
@@ -87,6 +130,14 @@ instanced meshes with one shared material.
 `cities/norfolk/Pedestrians.js` is all of Norfolk's part: the map's own footways (`plan.paths`), the
 street's colliders and ground, the two lanes of Saint Paul's Boulevard and the lights at Brambleton
 Avenue. `Ground.js` makes it on the way in and calls it each frame. `?npcs=0` leaves them out.
+
+Which crossings wait for a light is the adapter's to say, and its header has the whole account. In
+short: a person can only wait for a light that changes, and the scene runs one junction's (Saint
+Paul's at Brambleton). All four of the map's crossings there are waited at: three by the lanes' own
+stop lines, one named in `LIT`. Every other signal head in the scene is drawn once and never
+changes, so there is nothing at them to wait for. The one crossing under a steady hand (`HAND`, at
+Wood and Charlotte) is left out of the walk. When another junction's lights are made to change, its
+crossings go in `LIT` by the name of the light that holds the cars, and nothing else is needed.
 
 ## San Francisco, or anywhere else
 
