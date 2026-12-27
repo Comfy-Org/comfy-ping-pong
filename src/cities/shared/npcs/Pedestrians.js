@@ -34,7 +34,9 @@ import { seeded, chance } from './random.js';
  * `lod.far` of `position`. A square that comes into range is given its share at once (it's far off:
  * nobody sees them arrive), a square that goes out of range gives its people up, and between the two
  * the people walk wherever they walk. Every so often the far squares are topped up, so the middle
- * doesn't empty as people wander off. Nobody ever appears close to.
+ * doesn't empty as people wander off. Nobody ever appears close to, and nobody is ever taken away
+ * close to either: going out of range is the only way anyone leaves (someone who can't get on stands
+ * and tries again: Crowd.js).
  */
 export class Pedestrians {
   constructor(parent, { paths, inside = null, colliders = null, groundAt = null, road = null, lanes = null, signalAt = null, people = null, density = 1 / 60, max = 64, lod = {}, seed = 7, shadows = true, enabled = true } = {}) {
@@ -172,11 +174,15 @@ export class Pedestrians {
     const tiers = [0, 0, 0, 0];
     let waiting = 0;
     let crossing = 0;
+    let givingWay = 0;
+    let resting = 0;
     for (const a of this.crowd.agents) {
       if (!a.active) continue;
       tiers[a.tier]++;
       if (a.waiting) waiting++;
       if (a.crossing) crossing++;
+      if (a.yielding) givingWay++;
+      if (a.rest > 0) resting++;
     }
     const cells = [0, 0, 0, 0];
     for (const c of this.cells.list) cells[c.tier]++;
@@ -184,7 +190,9 @@ export class Pedestrians {
       nodes: this.graph.nodes.length, edges: this.graph.edges.length, metres: Math.round(this.graph.length), pieces: this.graph.pieces,
       gates: this.gates, obstacles: this.obstacles?.count ?? 0,
       shut: this.graph.edges.reduce((n, e) => n + (e.open ? 0 : 1), 0), measured: this.graph.edges.reduce((n, e) => n + (e.lo ? 1 : 0), 0),
-      cells, people: this.crowd.count, wanted: this._wanted ?? 0, max: this.max, tiers, waiting, crossing, inRoad: this.crowd.inRoad.length,
+      cells, people: this.crowd.count, wanted: this._wanted ?? 0, max: this.max, tiers, waiting, crossing, givingWay, resting, inRoad: this.crowd.inRoad.length,
+      // (Since it began: how often someone waited for another at a narrow place, went by one shoulder first, went back, stood stuck.)
+      events: { ...this.crowd.events },
       drawn: [this.figures.blocks.count, this.figures.balls.count, this.figures.farBlocks.count, this.figures.farBalls.count],
     };
   }
