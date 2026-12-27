@@ -354,7 +354,10 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows) {
   }
   // The station and Bank Street wing share a relation ID.
   const station = plan.buildings.find(b => b.id === 6108879 && b.box.minX < 0);
-  for (const { at: [x, z], width } of stationEntries(station.ring)) {
+  for (const { at: [x, z], width, shades } of stationEntries(station.ring)) {
+    for (const { at: [u, v], width, depth, turn } of shades) {
+      shadows.pad(u, STREET, v, width, depth, turn, 1.08, 0.29);
+    }
     const walk = z < start[1] ? start[0] : start[0] + (bend[0] - start[0]) * (z - start[1]) / (bend[1] - start[1]);
     panels(downtown, [[walk + 1.2, z], [x, z]], width);
   }

@@ -4,7 +4,7 @@ import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face } from './StreetFront.js';
 
-const { lintel, recess, precast, cornice, roofs, silver, slate, bronze, officeGlass, windows, sky } = FRONTAGE;
+const { lintel, recess, precast, cornice, roofs, silver, slate, bronze, patina, officeGlass, windows, sky } = FRONTAGE;
 const base = 6.04, shoulder = 17.08, eaves = 21.43, corner = 4.64;
 
 // The stone fascia continues round from the gallery to the corner
@@ -104,13 +104,94 @@ const shopGroups = [
   [9, 10, lobbyBay, FRONTAGE.tires, 4.22, 'entry'], [10, 13, 11, slate, 3.58], [13, stores, 14, bronze, 3.94],
 ];
 
-// The apron centres follow the shop grid even on the skewed lot.
+// One pitch per display bay. Draw the doorway a little farther out
+// than its neighbours. The louvred bay and main entry keep their
+// suspended metal roofs, clear of the adjacent stone piers.
+function stationShades([first, end, door, trim, head, feature], pitch) {
+  if (feature) {
+    const entry = feature === 'entry';
+    const x = (door + 0.5) * pitch, half = entry ? 3.21 : 1.96;
+    return [{ l: x - half, r: x + half, reach: entry ? 2.63 : 1.72, low: entry ? 3.69 : 2.95 }];
+  }
+  const tone = FRONTAGE.awnings[trim === bronze ? 1 : 2];
+  return Array.from({ length: end - first }, (_, i) => {
+    const j = first + i;
+    const entrance = j === door;
+    const gap = entrance ? 0.48 : 0.15;
+    const l = j * pitch + (j === first ? 0.53 : gap);
+    const r = (j + 1) * pitch - (j + 1 === end ? 0.53 : gap);
+    return { l, r, reach: entrance ? 1.94 : 1.52, low: entrance ? 3.06 : 3.24, high: head + 0.32, tone, entrance };
+  });
+}
+
+// The apron centres and shade footprints follow the same skewed shop
+// grid. The short fade sits on the brick, back from the through walk.
 export function stationEntries(ring) {
   const { point, length } = edgeFrame(ring[15], ring[16]);
   const pitch = (length - corner) / stores;
-  return shopGroups.map(([, , door]) => ({
-    at: point(corner + (door + 0.5) * pitch, -reveal), width: door === lobbyBay ? 3.62 : 2.44,
-  }));
+  const turn = Math.atan2(ring[15][1] - ring[16][1], ring[16][0] - ring[15][0]);
+  return shopGroups.map(group => {
+    const door = group[2];
+    const shades = stationShades(group, pitch).map(({ l, r, reach }) => ({
+      at: point(corner + (l + r) / 2, reach * 0.37), width: r - l - 0.7, depth: reach * 0.86, turn,
+    }));
+    return { at: point(corner + (door + 0.5) * pitch, -reveal), width: door === lobbyBay ? 3.62 : 2.44, shades };
+  });
+}
+
+function canvasAwning(mass, { band, rect }, { l, r, reach, low, high, tone, entrance }) {
+  // A thin pitched cover, closed at the ends but open underneath.
+  // The back rail sits on the solid header above the recessed glass.
+  const slope = (a, b, out, width, color) => mass.loft(
+    rect(a, b, reach + out, reach + out - width), rect(a, b, 0.15 + out, 0.15 + out - width),
+    low, high, color, { cap: true, soffit: true });
+  band(l - 0.04, r + 0.04, high - 0.07, high + 0.05, 0.19, slate);
+  slope(l, r, 0, 0.067, tone);
+  for (const a of [l, r - 0.045]) {
+    mass.loft(rect(a, a + 0.045, reach - 0.025, 0.08), rect(a, a + 0.045, 0.13, 0.08),
+      low, high, tone, { soffit: true });
+  }
+  // Stitched panel seams over the ribs. The braces land on the
+  // header rail, above the transoms, including over the door recess.
+  const thread = tone === FRONTAGE.awnings[1] ? patina : slate;
+  const panels = Math.round((r - l) / 1.15);
+  for (let j = 0; j <= panels; j++) {
+    const x = l + 0.07 + (r - l - 0.14) * j / panels;
+    slope(x - 0.015, x + 0.015, 0.032, 0.042, thread);
+    if (j % 2 === 0 || j === panels) {
+      slope(x - 0.029, x + 0.029, -0.047, 0.105, slate);
+      const arm = d => rect(x - 0.029, x + 0.029, d, d - 0.11);
+      mass.loft(arm(reach - 0.09), arm(0.16), low - 0.045, high - 0.24, slate, { soffit: true });
+      band(x - 0.052, x + 0.052, high - 0.3, high, 0.17, slate);
+    }
+  }
+  band(l, r, low - 0.21, low, reach, tone, reach - 0.066);
+  band(l, r, low - 0.22, low - 0.185, reach + 0.009, precast, reach - 0.075);
+  band(l, r, low - 0.07, low, reach - 0.066, slate, reach - 0.16);
+  // Binding follows both outside edges of each deeper door hood.
+  if (entrance) for (const x of [l + 0.21, r - 0.21]) {
+    slope(x - 0.032, x + 0.032, 0.024, 0.036, precast);
+    band(x - 0.032, x + 0.032, low - 0.194, low, reach + 0.024, precast, reach - 0.01);
+  }
+}
+
+function metalAwning(mass, { band, rect }, { l, r, reach, low }, trim, depth) {
+  const dark = FRONTAGE.tires;
+  band(l, r, low, low + 0.25, reach, trim, depth);
+  band(l - 0.05, r + 0.05, low + 0.25, low + 0.31, reach + 0.07, dark, depth);
+  band(l, r, low + 0.052, low + 0.086, reach + 0.014, silver, reach - 0.02);
+  const n = Math.round((r - l) / 1.05);
+  for (let i = 0; i < n; i++) {
+    const x = l + i * (r - l) / n;
+    band(x + 0.028, x + (r - l) / n - 0.028, low - 0.034, low, reach - 0.14, cornice, depth + 0.1);
+  }
+  // Paired tie rods rise from the outer rail to shoes on the fins.
+  for (const x of [l + 0.29, r - 0.29]) {
+    const y = low + 1.44;
+    band(x - 0.1, x + 0.1, y - 0.14, y + 0.14, 0.61, dark, 0.27);
+    const joint = d => rect(x - 0.03, x + 0.03, d + 0.05, d - 0.05);
+    mass.loft(joint(reach - 0.12), joint(0.57), low + 0.31, y, silver);
+  }
 }
 
 // The station shops face the platform in groups of unequal width.
@@ -122,7 +203,8 @@ function avenueShops(mass, glass, f, groups = shopGroups, limestone) {
   const dark = FRONTAGE.tires;
   band(0, w, base - 0.34, base - 0.1, 0.62, cornice);
   band(0, w, base - 0.1, base, 0.76, lintel);
-  for (const [first, end, door, trim, head, feature] of groups) {
+  for (const group of groups) {
+    const [first, end, door, trim, head, feature] = group;
     const a = first * pitch, b = end * pitch;
     const entry = feature === 'entry';
     const screen = feature === 'screen';
@@ -207,11 +289,18 @@ function avenueShops(mass, glass, f, groups = shopGroups, limestone) {
       for (let y = head; y < 4.85; y += 0.145) band(a, b, y, y + 0.063, 0.51, dark, 0.36);
       for (let j = first; j <= end; j++) band(j * pitch - 0.055, j * pitch + 0.055, head, 4.87, 0.54, dark);
     }
-    const width = entry ? 3.21 : screen ? 1.96 : 2.35;
-    const height = entry ? 3.69 : 2.95, reach = entry ? 2.63 : 1.72;
-    band(mid - width, mid + width, height, height + 0.31, reach, trim, depth);
-    band(mid - width + 0.12, mid + width - 0.12, height - 0.046, height, reach - 0.14, cornice, 0.14);
-    band(mid - width - 0.07, mid + width + 0.07, height + 0.31, height + 0.4, reach + 0.08, dark, depth);
+    if (groups === shopGroups) {
+      for (const shade of stationShades(group, pitch)) {
+        if (feature) metalAwning(mass, f, shade, trim, depth);
+        else canvasAwning(mass, f, shade);
+      }
+    } else {
+      const width = entry ? 3.21 : screen ? 1.96 : 2.35;
+      const height = entry ? 3.69 : 2.95, reach = entry ? 2.63 : 1.72;
+      band(mid - width, mid + width, height, height + 0.31, reach, trim, depth);
+      band(mid - width + 0.12, mid + width - 0.12, height - 0.046, height, reach - 0.14, cornice, 0.14);
+      band(mid - width - 0.07, mid + width + 0.07, height + 0.31, height + 0.4, reach + 0.08, dark, depth);
+    }
     if (entry) {
       band(a, b, head, 5.6, 0.29, slate);
       for (let i = 0; i <= 18; i++) {
