@@ -12,7 +12,8 @@ const firstClip=.84,clipPitch=1.18;
 const guideBack=-.486,guideFront=-.083;
 const guide=-.26, shutterBottom=5.30, hoodBack=guide-.49;
 const ribPitch=(hoodBack-gate)/4, soffit=5.56;
-const shoeHalfWidth=x=>x===0 ? .14 : .074;
+const shoeHalfWidth=.074, strikeHalf=.14, thresholdHalf=.97+shoeHalfWidth;
+const shoeFront=.211,dripFront=.166,thresholdFront=.246;
 // The paired swing leaves fit inside the old stop. Only their lower
 // openings narrow for the pull and hinge stiles. All dimensions in metres.
 const pullEdge=.184,hingeEdge=.842,kickTop=.385,leafHead=2.32;
@@ -36,23 +37,23 @@ function gateShade(batch,w,r,spring,rise){
       const taper=THREE.MathUtils.smoothstep(along,.71*casting.halfLength,casting.halfLength);
       const foot=Math.hypot(Math.max(0,edge-casting.width*(1-.32*taper)),
         Math.max(0,along-casting.halfLength));
-      let transmission=1-.76*(1-light)*(1-THREE.MathUtils.smoothstep(-edge,0,.4));
+      let transmission=1-.66*(1-light)*(1-THREE.MathUtils.smoothstep(-edge,0,.4));
       transmission*=1-.6*Math.exp(-jamb*5.5);
-      transmission*=1-.86*Math.exp(-foot*17)-.12*Math.exp(-foot*3.4);
+      transmission*=1-.79*Math.exp(-foot*26)-.20*Math.exp(-foot*4.8);
       // Diffuse shade inside the raised shutter, feathered across the apron.
       transmission*=1-.32*THREE.MathUtils.smoothstep(edge,-.14,.1)*
         (1-THREE.MathUtils.smoothstep(d,guide-.86,guide+.58));
       if(sill<.95){
         const corner=Math.hypot(Math.max(0,edge-.14),Math.max(0,sill-.2));
         transmission*=1-.77*Math.exp(-corner*6);
-        const leaf=Math.hypot(Math.max(0,Math.abs(x)-.91),Math.max(0,sill-.24));
+        const leaf=Math.hypot(Math.max(0,Math.abs(x)-thresholdHalf),Math.max(0,sill-thresholdFront));
         transmission*=1-.73*Math.exp(-leaf*14);
       }
       if(sill<.65){
-        transmission*=1-.86*Math.exp(-Math.max(0,sill-.11)*11);
+        transmission*=1-.86*Math.exp(-Math.max(0,sill-dripFront)*16);
         for(const x0 of stiles){
-          const offset=Math.hypot(Math.max(0,Math.abs(x-x0)-shoeHalfWidth(x0)),Math.max(0,sill-.16));
-          transmission*=1-.8*Math.exp(-offset*16);
+          const offset=Math.hypot(Math.max(0,Math.abs(x-x0)-(x0===0 ? strikeHalf : shoeHalfWidth)),Math.max(0,sill-shoeFront));
+          transmission*=1-.92*Math.exp(-offset*13);
         }
       }
       pixels[4*(j*width+i)+3]=Math.round(255*(1-transmission));
@@ -66,10 +67,10 @@ function gateShade(batch,w,r,spring,rise){
     const nearest=clipY+clipPitch*THREE.MathUtils.clamp(Math.round((y-clipY)/clipPitch),0,3);
     const head=THREE.MathUtils.smoothstep(y,3.9,shutterBottom);
     const fade=1-THREE.MathUtils.smoothstep(y,soffit,wallHeight);
-    const spread=casting.halfLength-.21*THREE.MathUtils.smoothstep(y,.1,.33);
+    const spread=casting.halfLength-.20*THREE.MathUtils.smoothstep(y,.13,.44);
     for(let i=0;i<width;i++){
       const d=gate*(1-(i+.5)/width);
-      const foot=Math.hypot(Math.max(0,y-.57),Math.max(0,Math.abs(d-casting.center)-spread));
+      const foot=Math.hypot(Math.max(0,y-.63),Math.max(0,Math.abs(d-casting.center)-spread));
       const post=Math.max(0,Math.abs(d-guide)-.075);
       const channel=Math.max(0,guideBack-d,d-guideFront);
       const plate=.56*Math.exp(-channel*18);
@@ -122,12 +123,12 @@ function gateShade(batch,w,r,spring,rise){
 
 // A low cast wheel guard with a flared skirt and radiused shoulders.
 // The skirt sits inside the gate foot colliders in allowPierNine.
-function guard(batch,w,side,r,iron,edge){
+function guard(batch,w,side,r,iron,edge,slat){
   const {width,halfLength,center}=casting;
   const profile=[[floor,width,halfLength],[.096,width,halfLength],[.113,.154,.36],
-    [.128,.138,.34],[.164,.133,.31],[.214,.13,.25],[.26,.125,.206],
-    [.30,.12,.178],[.34,.114,.166],[.50,.106,.16],[.532,.113,.169],
-    [.55,.113,.169],[.568,.10,.15],[.59,.078,.134]];
+    [.128,.144,.34],[.17,.143,.31],[.23,.14,.264],[.30,.135,.215],
+    [.37,.129,.182],[.432,.124,.168],[.51,.124,.168],[.532,.139,.18],
+    [.55,.139,.18],[.568,.112,.16],[.59,.092,.138]];
   const rings=profile.map(([y,x,d])=>{
     const at=(u,v)=>w.point(side*(r-u),y,center+v);
     return [at(0,-d),at(x*.68,-d),at(x*.9,-d*.91),at(x,-d*.71),
@@ -153,17 +154,25 @@ function guard(batch,w,side,r,iron,edge){
     const [y,x,d]=profile[row];
     return w.point(side*(r-x-lift),y,center+d*offset);
   };
-  const section=[[-.53,0],[-.39,.012],[.39,.012],[.53,0]];
+  const section=[[-.55,0],[-.43,.011],[.43,.011],[.55,0]];
   for(let row=3;row<=9;row++){
     for(let j=1;j<section.length;j++){
       const a=section[j-1],b=section[j];
       const at=(i,[offset,lift])=>rib(i,offset,i===2 || i===9 ? 0 : lift);
-      batch.quad(j===2?iron:edge,at(row-1,a),at(row-1,b),at(row,b),at(row,a));
+      batch.quad(j===2?slat:edge,at(row-1,a),at(row-1,b),at(row,b),at(row,a));
     }
+  }
+  // Seat a retaining pin across the flat neck, below the socket lip.
+  const pin=(depth,radius,i)=>w.point(side*(r-depth),.469+radius*Math.sin(i*Math.PI/6),
+    center+radius*Math.cos(i*Math.PI/6));
+  for(let i=0;i<12;i++){
+    batch.quad(iron,pin(.121,.034,i),pin(.121,.034,i+1),pin(.142,.034,i+1),pin(.142,.034,i));
+    batch.quad(edge,pin(.142,.034,i),pin(.142,.034,i+1),pin(.145,.026,i+1),pin(.145,.026,i));
+    batch.triangle(slat,pin(.145,.026,i),pin(.145,.026,i+1),pin(.151,0,0));
   }
   // A pair of web stiffeners ties the broad foot into the guide socket.
   for(const sign of [-1,1]){
-    const rib=x=>[[.114,.346],[.114,.15],[.444,.15],[.22,.234]]
+    const rib=x=>[[.114,.348],[.114,.16],[.466,.168],[.236,.283]]
       .map(([y,d])=>w.point(side*(r-x),y,center+sign*d));
     const a=rib(.058),b=rib(.089);
     batch.quad(iron,...a);
@@ -172,9 +181,58 @@ function guard(batch,w,side,r,iron,edge){
   }
 }
 
+// The fixed sidelights drain over a folded sill between the post shoes.
+// Keep the return under the drip edge open at paired weeps near each end.
+function sillPan(batch,w,a,b,iron,edge,rubber,slat){
+  const section=[[.112,.127],[.124,.127],[dripFront,.103],[dripFront,.092],[.146,.087]];
+  const finish=[iron,slat,edge,iron];
+  const at=(x,[d,y])=>w.point(x,y,gate+d);
+  for(let i=1;i<section.length;i++){
+    const lo=section[i-1],hi=section[i];
+    batch.quad(finish[i-1],at(a,lo),at(b,lo),at(b,hi),at(a,hi));
+  }
+  w.box(rubber,a,b,floor,.121,gate+.09,gate+.144);
+  let start=a;
+  for(const x of [a+.094,a+.187,b-.239,b-.146]){
+    w.box(iron,start,x,floor,.092,gate+.144,gate+.151);
+    start=x+.052;
+  }
+  w.box(iron,start,b,floor,.092,gate+.144,gate+.151);
+}
+
+// Chamfer the projecting corners of the feet and taper the sockets
+// into the narrower steel uprights above the bottom rail.
+function postShoe(batch,w,x,iron,edge,slat){
+  const half=shoeHalfWidth;
+  const outline=(y,width,d,cut)=>{
+    const p=(u,z)=>w.point(x+u,y,gate+z);
+    return [p(-width,-.03),p(-width,d-cut),p(cut-width,d),
+      p(width-cut,d),p(width,d-cut),p(width,-.03)];
+  };
+  const wrap=(mat,a,b)=>{
+    for(let i=1;i<a.length;i++)batch.quad(mat,a[i-1],a[i],b[i],b[i-1]);
+  };
+  const base=outline(floor,half,shoeFront,.018),rim=outline(.091,half,shoeFront,.018);
+  const top=outline(.096,half-.005,shoeFront-.005,.016);
+  wrap(iron,base,rim);
+  wrap(edge,rim,top);
+  for(let i=2;i<top.length;i++)batch.triangle(slat,top[0],top[i-1],top[i]);
+  const foot=outline(.096,.069,.154,.012),neck=outline(.224,.054,.128,.008);
+  const collar=outline(.234,.059,.134,.011),cap=outline(.258,.059,.134,.011);
+  wrap(iron,foot,neck);
+  wrap(slat,neck,collar);
+  wrap(iron,collar,cap);
+  wrap(edge,cap,outline(.266,.044,.109,.005));
+  for(const sign of [-1,1]){
+    const [u,,v]=w.point(x+sign*(half-.03),0,gate+.18);
+    turned(batch,iron,u,v,[[.096,.021],[.101,.021],[.103,0]],10);
+    turned(batch,edge,u,v,[[.102,.014],[.115,.014],[.117,0]],6);
+  }
+}
+
 // Keep the shader's pane boundaries on the actual bars. The narrow
 // centre pair and the wide fixed lights catch the skyline differently.
-function glazedBays(batch,w,glass,iron,edge,rubber){
+function glazedBays(batch,w,glass,iron,edge,rubber,slat){
   for(let i=1;i<stiles.length;i++){
     const left=stiles[i-1],right=stiles[i];
     const a=left+(left===0 ? .064 : .046),b=right-(right===0 ? .064 : .046);
@@ -195,32 +253,32 @@ function glazedBays(batch,w,glass,iron,edge,rubber){
         batch.quad(rubber,slope[k],slope[n],seal[n],seal[k]);
       }
     }
-    // Recessed sill sections stay inside the existing post shoes.
-    const x0=left+shoeHalfWidth(left),x1=right-shoeHalfWidth(right);
-    const at=(x,y,d)=>w.point(x,y,gate+d);
-    w.box(rubber,x0,x1,floor,.098,gate-.01,gate+.115);
-    batch.quad(iron,at(x0,.091,.115),at(x1,.091,.115),at(x1,.064,.148),at(x0,.064,.148));
-    w.box(edge,x0,x1,floor,.064,gate+.113,gate+.148);
+    if(left!==0 && right!==0){
+      sillPan(batch,w,left+shoeHalfWidth,right-shoeHalfWidth,iron,edge,rubber,slat);
+    }
   }
   // The fluted sill spans both leaves in the setback behind the stop.
   // Run the bevel to the paving and tuck the rear edge under the shoes.
   const sill=(x,y,d)=>w.point(x,y,gate+d);
-  const span=.97+shoeHalfWidth(.97);
+  const span=thresholdHalf;
   const section=[[.132,.066],[.16,.072],[.18,.072],[.186,.076],[.194,.072],
-    [.203,.076],[.211,.072],[.22,.076],[.228,.072],[.246,floor]];
+    [.203,.076],[.211,.072],[.22,.076],[.228,.072],[thresholdFront,floor]];
   for(let i=1;i<section.length;i++){
     const [d,y]=section[i-1],[e,h]=section[i];
     batch.quad(i===4 || i===6 || i===8 ? edge : iron,
       sill(-span,y,d),sill(span,y,d),sill(span,h,e),sill(-span,h,e));
     for(const x of [-span,span])batch.quad(iron,sill(x,floor,d),sill(x,y,d),sill(x,h,e),sill(x,floor,e));
   }
-  for(const x of stiles){
-    const half=shoeHalfWidth(x);
-    w.box(iron,x-half,x+half,floor,.096,gate-.03,gate+.16);
-    for(const sign of [-1,1]){
-      const [u,,v]=w.point(x+sign*(half-.027),0,gate+.135);
-      turned(batch,edge,u,v,[[.096,.019],[.10,.019],[.101,.014],[.112,.014],[.113,0]],6);
-    }
+  for(const x of stiles)if(x!==0)postShoe(batch,w,x,iron,edge,slat);
+
+  // A low strike clears both door sweeps. Sink the screw heads into
+  // the plate so the centre leaf joint can pass over them.
+  w.box(iron,-strikeHalf,strikeHalf,floor,.078,gate-.03,gate+shoeFront);
+  w.box(slat,-strikeHalf+.006,strikeHalf-.006,.078,.081,gate+.06,gate+shoeFront-.005);
+  w.box(rubber,-.028,.028,.081,.082,gate+.076,gate+.129);
+  for(const sign of [-1,1]){
+    const [x,,z]=sill(sign*.11,0,.177);
+    turned(batch,edge,x,z,[[.081,.015],[.082,.012],[.082,0]],8);
   }
 }
 
@@ -286,6 +344,8 @@ function swingLeaf(batch,w,side,bar,steel,iron,edge,rubber,slat){
   for(const x of [pullEdge-.015,hingeEdge]){
     bar(slat,x,x+.015,kickTop,leafHead,.115,.12);
   }
+  bar(rubber,.012,.898,.083,.103,.096,.131);
+  bar(slat,.018,.893,.098,.11,.115,.14);
   // Recess the brushed kick plate between the rolled upper and lower lips.
   bar(steel,.026,.898,.112,.359,.115,.127);
   bar(slat,.042,.882,.127,.344,.127,.131);
@@ -446,7 +506,7 @@ export function buildPierNineGate(batch,w,solid,glass,r,spring,rise){
 
   // Set the glass back from the frame and keep the centre seam closed.
   w.panel(rubber,-r,r,floor,5.18,gate-.04);
-  glazedBays(batch,w,glass,iron,edge,rubber);
+  glazedBays(batch,w,glass,iron,edge,rubber,slat);
   for(const x of stiles){
     if(!x)continue;
     w.box(steel,x-.046,x+.046,floor,5.24,gate-.025,gate+.096);
@@ -459,7 +519,7 @@ export function buildPierNineGate(batch,w,solid,glass,r,spring,rise){
   for(const side of [-1,1]){
     const span=(a,b)=>side===1?[a,b]:[-b,-a];
     const bar=(mat,a,b,y,h,back,front)=>w.box(mat,...span(a,b),y,h,gate+back,gate+front);
-    guard(batch,w,side,r,iron,edge);
+    guard(batch,w,side,r,iron,edge,slat);
     bar(iron,4.53,r,floor,5.32,0,.17);
     bar(edge,4.52,4.55,.15,5.26,.17,.19);
     // Turn the seal back against the shaded lining at each jamb.
