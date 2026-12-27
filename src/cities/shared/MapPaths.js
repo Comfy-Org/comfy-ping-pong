@@ -1,17 +1,34 @@
-// Map paths use metres. Store a flat list of integer decimetre offsets
-// from the previous point, starting each path at the origin. Keep the
-// original pairs for the entire path if any coordinate would lose precision.
+// Five data bits per character, with bit 5 indicating another digit.
+// Zigzag puts small offsets of either sign in one JSON-safe character.
+const digits = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const values = new Uint8Array(128);
+for (let i = 0; i < digits.length; i++) values[digits.charCodeAt(i)] = i;
+
+function encodeOffset(delta) {
+  let value = ((delta << 1) ^ (delta >> 31)) >>> 0;
+  let out = '';
+  while (value >= 32) {
+    out += digits[(value & 31) | 32];
+    value >>>= 5;
+  }
+  return out + digits[value];
+}
+
+// Map paths use metres. Store signed 32-bit decimetre offsets from the
+// previous point, starting each path at the origin. Keep the original
+// pairs for the entire path if any coordinate would lose precision.
 function packPath(points) {
   if (!Array.isArray(points) || points.length < 2) return points;
-  const offsets = [];
+  let offsets = '';
   let x = 0, z = 0;
   for (const point of points) {
     if (!Array.isArray(point) || point.length !== 2) return points;
     const u = point[0] * 10, v = point[1] * 10;
+    const dx = u - x, dz = v - z;
     if (!Number.isSafeInteger(u) || !Number.isSafeInteger(v) ||
-        !Number.isSafeInteger(u - x) || !Number.isSafeInteger(v - z) ||
+        (dx | 0) !== dx || (dz | 0) !== dz ||
         u / 10 !== point[0] || v / 10 !== point[1]) return points;
-    offsets.push(u - x, v - z);
+    offsets += encodeOffset(dx) + encodeOffset(dz);
     x = u;
     z = v;
   }
@@ -82,14 +99,23 @@ export function cityPaths() {
   };
 }
 
-/** Project either representation directly into the city's coordinate frame. */
+/** Project source pairs or a packed path without allocating an offset array. */
 export function projectPath(points, project) {
-  if (typeof points[0] !== 'number') return points.map(point => project(point));
+  if (typeof points !== 'string') return points.map(point => project(point));
   const out = [];
-  let x = 0, z = 0;
-  for (let i = 0; i < points.length; i += 2) {
-    x += points[i];
-    z += points[i + 1];
+  let x = 0, z = 0, i = 0;
+  function offset() {
+    let value = 0, shift = 0, digit;
+    do {
+      digit = values[points.charCodeAt(i++)];
+      value |= (digit & 31) << shift;
+      shift += 5;
+    } while (digit >= 32);
+    return (value >>> 1) ^ -(value & 1);
+  }
+  while (i < points.length) {
+    x += offset();
+    z += offset();
     out.push(project([x / 10, z / 10]));
   }
   return out;

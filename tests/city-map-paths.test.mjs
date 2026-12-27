@@ -17,16 +17,27 @@ test('only opted-in map imports pack paths, resetting offsets for each ring', ()
   assert.equal(cityPaths().transform(source, 'map.json'), undefined);
   assert.equal(cityPaths().transform(source, 'map.json?raw'), undefined);
   const packed = pack(source);
-  assert.deepEqual(packed.p, [-12, 30, 12, 0, -12, 0]);
-  assert.deepEqual(packed.holes, [[10, -10, 0, 0, 4, -10], [40, 50, -20, 10]]);
+  assert.equal(packed.p, 'X8BYAXA');
+  assert.deepEqual(packed.holes.map(ring => projectPath(ring, identity)), feature.holes);
   const rotate = ([x, z]) => [-z, x];
   assert.deepEqual(projectPath(packed.p, rotate), projectPath(feature.p, rotate));
   assert.deepEqual(packed.at, feature.at);
   assert.equal(packed.name, feature.name);
 });
 
+test('variable-length offsets preserve sign, digit boundaries and full-width sums', () => {
+  const p = [[214748364.7, -214748364.8], [429496729.4, -429496729.6], [214748364.6, -214748364.9]];
+  const short = [[0, 0], [1.5, -1.6], [3.1, -3.3], [3.1, -3.3]];
+  for (const points of [p, short]) {
+    const packed = pack(JSON.stringify({ p: points })).p;
+    assert.match(packed, /^[A-Za-z0-9_-]+$/);
+    assert.deepEqual(projectPath(packed, identity), points);
+  }
+});
+
 test('short paths and paths that cannot be represented exactly keep their original points', () => {
-  for (const p of [[], [[3, 4]], [[1, 2], [1.23, 4]], [[-5e14, 0], [5e14, 1]]]) {
+  for (const p of [[], [[3, 4]], [[1, 2], [1.23, 4]], [[-5e14, 0], [5e14, 1]],
+    [[-0.1, 0], [214748364.7, 1]], [[0.1, 0], [-214748364.8, 1]]]) {
     const packed = pack(JSON.stringify({ p }));
     assert.deepEqual(packed.p, p);
     assert.deepEqual(projectPath(packed.p, identity), p);
