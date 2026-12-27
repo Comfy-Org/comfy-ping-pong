@@ -2037,8 +2037,62 @@ function belmontMedian(runs, mass, kerbs, asphalt, turf, yellow) {
   }
 }
 
+// Beyond the original core, carry the scored walk right up to Duke.
+// Its centreline diverges from the kerb as the approach lanes widen.
+function courtFrontage({ downtown, brick, walks, borders, landings, grass }, kerbs, asphalt, mass) {
+  const { ring } = building(6144344);
+  const { point } = edgeFrame(ring[1], ring[2]);
+  const avenue = plan.paths.find(p => p.id === 400661297).pts.slice(0, 3);
+  const duke = plan.paths.find(p => p.id === 400661298).pts;
+  panels(downtown, avenue, 2.4);
+  panels(downtown, duke, 2.4);
+  brick.ribbon(duke, 3.06, false);
+
+  // Turn the granite back into the side drive, stopping clear of
+  // the crossing. Offset the gutter and apron on the same radii.
+  const bend = Array.from({ length: 9 }, (_, i) => {
+    const a = i * Math.PI / 16;
+    return d => point(4.24 - (4 - d) * Math.cos(a), 3.87 + (4 - d) * Math.sin(a));
+  });
+  const straight = [[14.3, 6.18], [43.87, 4.83], [49.46, 4.6], [51.86, 4.51]]
+    .map(([x, z]) => d => point(x, z - d));
+  const stations = [...bend, ...straight];
+  const line = stations.map(at => at(0));
+  brick.shape([...line, point(54.26, 4.43), point(54.26, 0), point(0.24)]);
+  kerbs.ribbon(line, 0.59, false);
+  asphalt.shape([...line, ...stations.map(at => at(-2.5)).reverse()]);
+  asphalt.shape([point(-3, 3.18), point(0.24, 3.18), ...line.slice(1, 9), point(4.24, 10), point(-3, 10)]);
+  sidewalkCurb(mass, stations, 0.29);
+  borders.push({ stations, width: 0.29 });
+
+  // Opposite lip of the drive. Round both ends of the grass verge
+  // between the two access roads, leaving the walk continuous behind.
+  const verge = [];
+  for (const side of [-1, 1]) {
+    for (let i = 0; i <= 6; i++) {
+      const a = (side < 0 ? i : 6 - i) * Math.PI / 12;
+      verge.push(d => point(-10.57 + side * (1.36 + (2.68 - d) * Math.cos(a)),
+        6.12 - side * 0.1 + (2.68 - d) * Math.sin(a)));
+    }
+  }
+  verge.unshift(d => point(-14.61 + d, 2.69));
+  verge.push(d => point(-6.53 - d, 2.91));
+  const lip = verge.map(at => at(0));
+  grass.shape(lip);
+  kerbs.ribbon(lip, 0.55, false);
+  asphalt.shape([point(-16, 3), ...lip, point(-5, 3), point(-5, 10), point(-16, 10)]);
+  sidewalkCurb(mass, verge, 0.29);
+  borders.push({ stations: verge, width: 0.29 });
+
+  // Broad flush flags under the skylight, with a brick margin
+  // between the entrance and the angled through walk.
+  walks.shape([point(0.34), point(11.8), point(11.8, -7.73), ring[0]]);
+  landings.push({ length: 7.73, width: 11.44, files: 7, at: (t, d) => point(6.07 - d, t - 7.73) });
+}
+
 export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) {
   const { grass, walks, brick, crossingBed } = avenues;
+  courtFrontage(avenues, kerbs, asphalt, mass);
   scopeCorner(roads, avenues, kerbs, asphalt, mass);
   buteCourt(roads, avenues, kerbs, asphalt, mass);
   terminalCourt(roads, avenues, kerbs, asphalt, mass);

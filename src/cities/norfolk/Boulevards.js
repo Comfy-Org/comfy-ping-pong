@@ -87,6 +87,8 @@ function mark(seg, junctions, white, yellow) {
         if (split) return at(t, left + split * turnWidth(seg.z + t * seg.v));
         return at(t, left + Math.sign(left) * (w - half));
       }
+      // The westbound shoulder widens between the service drive and Duke.
+      if (road.id === 1493522571 && !dash && left < 0) return at(t, left - 1.675 * t / length);
       if (taper) return at(t, left + Math.sign(left) * flare(road.id, seg.z + t * seg.v));
       const section = boulevard ? boulevardSection(road, seg.z + t * seg.v)
         : approach && brambletonSection(road.id, seg.x + t * seg.u);
@@ -326,7 +328,7 @@ function downtownWalks(paths) {
     // Follow the store return along Freemason and the theatre loading side.
     [1454030439, 0, 4], [625191261, 3, 6],
     // West Brambleton across the hotel frontage and studio return.
-    [400661297, 1, 4], [1493522573, 1, 0], [400685107, 1, 2],
+    [400661297, 2, 4], [1493522573, 1, 0], [400685107, 1, 2],
     // The station walk turns onto Charlotte at the corner of 440.
     [407973514, 2, 5],
     // Keep the through walk jointed around the Monticello–Charlotte fan.

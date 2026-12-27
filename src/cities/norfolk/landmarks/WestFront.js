@@ -295,7 +295,7 @@ export function westWall(mass, glass, f, id, i, h, front, home) {
   else if (id === 407401924) parking(f, h);
   else if (id === 407401693) recreation(mass, glass, f, front);
   else if (id === 1180514589) studio(mass, glass, f, i, w, front);
-  else if ([408753402, 407403056, 407401925, 1367399195, 1390753088, 1180514588, 6144344].includes(id)) {
+  else if ([408753402, 407403056, 407401925, 1367399195, 1390753088, 1180514588].includes(id)) {
     apartments(glass, f, id, h, front);
   } else workshop(mass, glass, f, h, front, id, i);
 }

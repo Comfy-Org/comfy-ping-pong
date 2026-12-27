@@ -1,3 +1,4 @@
+import { brambletonCourt } from './BrambletonCourt.js';
 import { belmont } from './Belmont.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, sash } from './StreetFront.js';
@@ -20,7 +21,7 @@ const blocks = new Map([
   [407402750, [7, 7.8, red]], [1273191022, [3, 4.2, brown]], [1180514588, [4, null, lintel, brown]],
   [407402909, [0, 7.6, clay]], [407403304, [3, 4.8, buff]],
   [407402585, [9, 6.4, red]], [1180514589, [2, 7.2, precast, red]],
-  [6144344, [3, 14.8, brick[0], brown]], [407401912, [6, 8.2, brown]],
+  [407401912, [6, 8.2, brown]],
   [407402968, [13, 7.3, clay]], [407403018, [17, 7.3, red]],
   // Two matching residential wings around the
   // parking deck, the recreation halls and the block facing Farragut.
@@ -127,6 +128,10 @@ function houseRoof(mass, glass, wall, hip, id, eaves) {
 export function westEdge(mass, bricks, b, glass, decks) {
   if (b.id === 408753402) {
     belmont(mass, bricks, b, glass, decks);
+    return true;
+  }
+  if (b.id === 6144344) {
+    brambletonCourt(mass, bricks, b, glass, decks);
     return true;
   }
   const finish = blocks.get(b.id);
