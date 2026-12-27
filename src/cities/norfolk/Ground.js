@@ -398,7 +398,8 @@ export class Ground {
     const tracks = plazaApproach(avenues, kerbs, roadway, mass);
     greenPaving(avenues);
     const turf = new Flat(), shrubs = new Parts();
-    const marketPlates = marketStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
+    const market = marketStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, drains: crossings.drains });
+    this.chunks.addStatic('market-court', market.details, { cullRanges: true, rangeSize: 256 });
     const paths = greenPaths(plan.paths, avenues, shadows);
     for (const [x, z] of greenLampSites()) paths.lampCollar(x, z, shadows);
     const terrace = greenTerrace(avenues, paths, shadows);
@@ -425,7 +426,7 @@ export class Ground {
     greenCrossing(avenues, west, mass);
     const edgePlates = northWalks(plan, avenues, mass, west.clay);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
-    edgePlates.push(...cornerPlates, ...marketPlates, ...transit.plates, ...west.plates);
+    edgePlates.push(...cornerPlates, ...market.plates, ...transit.plates, ...west.plates);
     edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows));
     edgePlates.push(...eastWalks(plan, avenues, mass, shrubs, shadows, crossings.drains));
     youngWalks(plan, avenues, mass, turf);
