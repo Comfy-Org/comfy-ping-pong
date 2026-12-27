@@ -270,8 +270,17 @@ export function fuelDoor(k) {
   return [Math.min(zr + arch + 0.02, (Math.min(rear - sweep, pillar) + zr) / 2 + 0.1), k.belt - 0.16];
 }
 
+/** Half the filler flap's width and half its height: a van's and a pickup's are the larger. */
+export const flapHalf = (k) => (k.van || k.pickup ? [0.085, 0.075] : [0.075, 0.062]);
+
 /** How high the middle of the rear plate stands: in a van's doors or a pickup's tailgate, under the lamps of anything else. */
 export const tailPlate = (k) => (k.van ? 0.75 : k.pickup ? k.deck - 0.42 : k.deck - 0.37);
+
+/**
+ * How high the foot of a van's back doors is: the line between the two of them comes down to
+ * here (geometry/Car.js), under the plate, and the rear bumper's upper edge is here (seamLines).
+ */
+export const backDoorFoot = (k) => k.clr + 0.25;
 
 /**
  * How every body but a bus's is rounded off (geometry/Shell.js, `deform`): over the last `reach`
@@ -345,34 +354,39 @@ const nearEnd = (k, z) => Math.min(1, Math.max(0, (Math.abs(z) - (k.L / 2 - ROUN
 
 /**
  * The seams along a kind's flanks, or null for a kind whose flanks are its own model's (a bus, a
- * truck, a van, the curb wagon, the driverless car with its sensors): where each bumper ends and
- * the wing over it begins, and the top of the sill. Like lidLines', these are places on the body
+ * truck, the curb wagon, the driverless car with its sensors): where each bumper ends and the
+ * wing over it begins, and the top of the sill. Like lidLines', these are places on the body
  * before it is rounded off, [z, y] on its side, and the paint draws them (Finishes.js).
  *
  *   nose  [z, y, z, y]: the front bumper's upper edge, from the wheel opening forward to the
  *         corner of the nose, and on round it into the headlamp
  *   tail  the rear bumper's likewise, back to the tail lamp; or, where the filler flap is beside
  *         the lamp and in the way of that, under both and on round the corner to the edge of
- *         the boot lid. Null on a pickup, whose bed has no bumper to it
+ *         the boot lid. Null on a pickup, whose bed has no bumper to it. A van's is under its
+ *         back doors: level at their foot (backDoorFoot), under its columns of lamps and its
+ *         flap, round the corner and right across the tail
  *   ends  [x, x]: how far out from the middle of the car the nose's and the tail's stop, once
- *         round their corners: under the lamp, or at the lid
+ *         round their corners: under the lamp, or at the lid (nought: it runs right across)
  *   sill  [z, z, y]: from one wheel opening to the other at the foot of the doors; null where a
- *         moulding lies over it (an SUV's cladding, a pickup's step)
+ *         moulding lies over it (an SUV's cladding, a pickup's step). A van's cladding stops
+ *         short of the foot of its doors, flat against a side that has no roll to it: its
+ *         sill's seam is the line along the top of that
  *
  * `lamps` is where its lamps are (lampSpans, in geometry/Lamps.js). A bumper's edge is as near
  * level as it can be and still meet its lamp, and it leaves the wheel opening no higher than
  * lets it pass clear of the filler flap and of the little lamp on that flank.
  */
 export function seamLines(k, lamps) {
-  if (k.bus || k.box || k.van || k.autonomous || k === KINDS.curbWagon) return null;
+  if (k.bus || k.box || k.autonomous || k === KINDS.curbWagon) return null;
   const half = k.L / 2, wide = k.W / 2, [zf, zr] = axles(k), R = k.r + 0.05;
-  const flap = fuelDoor(k), markers = sideMarkers(k);
-  // What a seam keeps off, as [z, z, y, y]: the flap (0.075 by 0.062 either way of its middle; the paint draws
-  // it on the body as it is, rounded off) and the two lamps (which are rounded off with the body).
+  const flap = fuelDoor(k), [flapLong, flapHigh] = flapHalf(k), markers = sideMarkers(k);
+  // What a seam keeps off, as [z, z, y, y]: the flap (the paint draws it on the body as it is,
+  // rounded off) and the two lamps (which are rounded off with the body; a van has none on its
+  // rear quarters).
   const keepOff = [
-    flap && [unswept(k, flap[0] - 0.075), unswept(k, flap[0] + 0.075), flap[1] - 0.062, flap[1] + 0.062],
+    flap && [unswept(k, flap[0] - flapLong), unswept(k, flap[0] + flapLong), flap[1] - flapHigh, flap[1] + flapHigh],
     [markers.front[0] - 0.035, markers.front[0] + 0.035, markers.front[1] - 0.0175, markers.front[1] + 0.0175],
-    [markers.rear[0] - 0.045, markers.rear[0] + 0.045, markers.rear[1] - 0.0175, markers.rear[1] + 0.0175],
+    !k.van && [markers.rear[0] - 0.045, markers.rear[0] + 0.045, markers.rear[1] - 0.0175, markers.rear[1] + 0.0175],
   ].filter(Boolean);
   const bumper = (axle, towards, lamp, lid) => {
     const corner = towards * half;
@@ -407,7 +421,12 @@ export function seamLines(k, lamps) {
     return best && { line: best, stop: lid.half };
   };
   const foot = doorFoot(k);
-  const nose = bumper(zf, 1, lamps.head), tail = k.pickup ? null : bumper(zr, -1, lamps.tail, lidLines(k)?.tail);
+  const nose = bumper(zf, 1, lamps.head);
+  // (A van's rear bumper is what its back doors shut down on to: level, and the width of the tail.)
+  const under = backDoorFoot(k);
+  const tail = k.pickup ? null
+    : k.van ? { line: [zr - archEdge(k, under), under, -half, under], stop: 0 }
+      : bumper(zr, -1, lamps.tail, lidLines(k)?.tail);
   return {
     nose: nose?.line ?? null,
     tail: tail?.line ?? null,
