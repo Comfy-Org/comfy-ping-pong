@@ -54,7 +54,7 @@ function roof(batch,f,index,m){
 
 // Low-contrast display silhouettes and pools of warm light behind the
 // reflections. One continuous unlettered strip wraps the shop corners.
-function shopGlass(glass,axis){
+export function pier39DisplayGlass(glass,axis){
   const strip=document.createElement('canvas');
   strip.width=768;strip.height=256;
   const ctx=strip.getContext('2d');
@@ -204,7 +204,7 @@ export function buildPier39BuildingP(batch,wall,xy,solid,ring,glass,cream,rail,b
   finishPierTimber(axis,timber,beamWood);
   const blue=solid('#399bad'),ochre=solid('#da913e'),oxide=solid('#a64434');
   blue.emissive.set('#225d70');ochre.emissive.set('#77401c');oxide.emissive.set('#542621');
-  const m={glass:shopGlass(glass,axis),cream,shingle,siding,beamWood,blue};
+  const m={glass,cream,shingle,siding,beamWood,blue};
   gallery(batch,axis,wall,xy,ring,rail,timber,beamWood);
   shadeGallery(boards,axis);
   batch.floor(shingle,ring.map(xy),eave-.03);

@@ -2,7 +2,7 @@
 // Origin is artwork node 5455625122. Building outlines follow ways 466623895,
 // 128240149 and 288396171. Heights, fixtures and finish dimensions are estimates.
 import * as THREE from 'three';
-import {buildWestEntrance,buildStairFront,pier39Courses} from './Pier39WestEntrance.js';
+import {buildWestEntrance,buildStairFront} from './Pier39WestEntrance.js';
 import {buildWestGallery} from './Pier39WestGallery.js';
 import {buildPlazaCorner} from './Pier39PlazaCorner.js';
 import plan from './Pier39EntrancePlan.json';
@@ -16,7 +16,8 @@ import {buildCrepeCafe,cafeBoardwalk,cafeEntry} from './Pier39CrepeCafe.js';
 import {addMagicIsland,buildMagicShop,magicWalk} from './Pier39MagicShop.js';
 import {addLolaFixtures,buildLola,lolaWalk} from './Pier39Lola.js';
 import {buildApparelCorner} from './Pier39Apparel.js';
-import {buildPier39BuildingP} from './Pier39BuildingP.js';
+import {buildPier39BuildingD} from './Pier39BuildingD.js';
+import {buildPier39BuildingP,pier39DisplayGlass} from './Pier39BuildingP.js';
 import {buildBendShops} from './Pier39BendShops.js';
 import {buildDonutWindow} from './Pier39Donuts.js';
 import {buildPier39UpperWalk} from './Pier39UpperWalk.js';
@@ -200,24 +201,11 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
   }
   // The centre lane bends beyond the bakery. Buildings B and P frame the
   // view under the bridge (OSM 128240115 and 128240146).
-  const cedar=solid('#8a7161'),paint=solid('#bca789');
-  // The back of D faces the upper walk at Building C. Retain the closed
-  // service wall. Recess the siding between timber frames, with all the
-  // relief inside the footprint. Bay spacing and belt heights estimated.
-  const service=pier39Courses(solid,w,false);
-  service.color.copy(cedar.color);
-  service.emissive.set('#533f34');
-  shell(plan.buildingD,6.82,service,[0,1,2,5]);
-  for(const i of [0,1,2]){
-    const f=wall(xy(plan.buildingD[i]),xy(plan.buildingD[i+1]));
-    const bays=Math.max(1,Math.round(f.length/3.72));
-    f.panel(service,0,f.length,.048,6.82,-.075);
-    for(let j=0;j<=bays;j++){
-      const x=f.length*j/bays;
-      f.box(wood,Math.max(0,x-.082),Math.min(f.length,x+.082),.05,6.69,-.10,0);
-    }
-    for(const h of [3.85,6.42])f.box(cedar,0,f.length,h,h+.16,-.092,-.006);
-  }
+  // One display strip for both sides of the boardwalk.
+  const shopAxis=wall(xy(plan.buildingP[10]),xy(plan.buildingP[11]));
+  const displayGlass=pier39DisplayGlass(glass,shopAxis);
+  buildPier39BuildingD(batch,wall,xy,solid,plan.buildingD,glass,displayGlass);
+  const paint=solid('#bca789');
   shell(plan.buildingE,6.91,paint,[0,1,3,6,7,8,9,10,11,12]);
   // Layer-one Building E bridges the west-side footway at Gate I.
   for(let i=6;i<=12;i++){
@@ -225,11 +213,6 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
     side.panel(paint,0,side.length,3.53,6.91);
     if(i===6)side.panel(paint,0,.52,.048,3.53);
     if(i===12)side.panel(paint,6.18,side.length,.048,3.53);
-  }
-  const dFront=wall(xy(plan.buildingD[4]),xy(plan.buildingD[5]));
-  for(let u=.21;u+2.0<dFront.length;u+=2.28){
-    windows(dFront,u,u+2.02,.42,2.64,.06);
-    windows(dFront,u+.13,u+1.90,4.16,5.85,.06);
   }
   // Building E faces the lower lane beneath the timber upper-level walk.
   for(const i of [0,1,2,3,4]){
@@ -247,7 +230,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
   buildLola(batch,parent,ground,wall,xy,solid,glass,courtBoards);
   buildMagicShop(batch,parent,ground,wall,xy,solid,glass,courtBoards);
   buildCrepeCafe(batch,parent,wall,xy,solid,glass,ground,courtBoards);
-  buildPier39BuildingP(batch,wall,xy,solid,plan.buildingP,glass,cream,balustrade,courtBoards);
+  buildPier39BuildingP(batch,wall,xy,solid,plan.buildingP,displayGlass,cream,balustrade,courtBoards);
   slab([[-17,-69],[26,-69],[25,-87],[17,-112],[7,-135],[-17,-134],[-19,-102]],.052,weatheredBoards);
   const trishWall=buildBendShops(batch,wall,xy,solid,plan.buildingB,plan.east,glass,cream);
   buildDonutWindow(batch,parent,trishWall,solid,glass);

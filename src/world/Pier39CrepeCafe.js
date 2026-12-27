@@ -56,7 +56,7 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   const f=wall(project(xy(0,0)),project(xy(width,0)));
   const p=(u,y,d)=>f.point(u,y,d);
   const burgundy=solid('#8c302e'),cream=solid('#f4e1bb'),gold=solid('#d8bd80');
-  const teal=solid('#308791'),blue=solid('#73bdd6'),siding=solid('#a48270');
+  const teal=solid('#308791'),blue=solid('#73bdd6');
   const dark=solid('#514039'),wood=solid('#9f8268'),iron=solid('#464c4a');
   const porcelain=solid('#ddcaaa'),steel=solid('#bdc3bb',.3),lamp=solid('#ffe4a7');
   lamp.emissive.set('#ffcb78');lamp.emissiveIntensity=.8;
@@ -67,10 +67,9 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
     const {material}=facadeLettering(parent,frame,str,u,y,d,w,h,color,font,options);
     material.emissiveMap=material.map;material.emissive.set('#b4a99a');
   };
-  function gable(a,b,base,rise,back,front,open=false){
+  function gable(a,b,base,rise,back,front){
     const mid=(a+b)/2;
-    const face=open?back:front;
-    batch.triangle(open?dark:cream,p(a,base,face),p(b,base,face),p(mid,base+rise,face));
+    batch.triangle(dark,p(a,base,back),p(b,base,back),p(mid,base+rise,back));
     for(const edge of [a,b]){
       batch.quad(teal,p(edge,base+.06,front+.06),p(mid,base+rise+.06,front+.06),
         p(mid,base+rise+.06,back),p(edge,base+.06,back));
@@ -80,15 +79,6 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   // The projection and ceiling heights are estimated from the door in the
   // boardwalk photograph. The front and both angled sides are glazed.
   const bay=[[.10,.05],[.91,.73],[3.99,.73],[4.73,.05]];
-  f.box(siding,0,width,3.38,6.82,-.22,0);
-  const seam=solid('#796a5c');seam.emissive.set('#3e332e');siding.emissive.set('#645347');
-  for(let u=.16;u<width;u+=.24)f.panel(seam,u,u+.019,3.42,6.80,.015);
-  for(const u of [.92,1.63]){
-    f.box(cream,u,u+.70,5.13,6.34,.02,.115);
-    f.panel(streetGlass,u+.052,u+.65,5.20,6.27,.125);
-    f.box(cream,u+.32,u+.355,5.19,6.27,.126,.152);
-  }
-  gable(-.08,width+.08,6.80,1.05,-5.0,.13);
   for(let i=1;i<bay.length;i++){
     const seg=wall(project(xy(...bay[i-1])),project(xy(...bay[i]))),n=seg.length;
     seg.box(cream,0,n,.08,.37,-.10,.055);
@@ -337,7 +327,7 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   f.box(cream,a+.19,5.38,.10,2.41,-.17,.08);
   f.box(cream,7.83,b-.18,.10,2.41,-.17,.08);
   f.box(burgundy,a+.12,b-.13,2.37,2.62,-.18,.28);
-  gable(a+.15,b-.15,2.61,1.0,-.12,.44,true);
+  gable(a+.15,b-.15,2.61,1.0,-.12,.44);
   // Behind the lower pediment the photograph shows a shaded timber tympanum.
   // Its front sits ahead of the lattice and back from the projecting trim.
   const fanLeft=a+.15,fanRight=b-.15,fanBase=2.61;
@@ -373,7 +363,7 @@ export function buildCrepeCafe(batch,parent,wall,project,solid,streetGlass,groun
   // The hood projects on the two corbels. Its center soffit arches up
   // over the oval, leaving the lattice visible behind it.
   const left=a-.36,right=b+.36;
-  gable(left,right,soffit,.83,-.62,.62,true);
+  gable(left,right,soffit,.83,-.62,.62);
   const cuts=[left];
   for(let j=0;j<=20;j++)cuts.push(mid+archHalf*Math.cos(Math.PI*(1-j/20)));
   cuts.push(right);
