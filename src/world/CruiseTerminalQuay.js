@@ -203,7 +203,7 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
   // Keep the first opening on the lower quay behind the public fence.
   // The two sides of the stair have different estimated bay spacing.
   const cladding=passengerMetal(solid,apron,6.43);
-  cladding.emissive.set('#6b737d');
+  cladding.emissive.set('#838a94');
   cladding.emissiveMap=cladding.map;
   // The hard shadow underneath the boarding gallery and the softer
   // light from the apron continue outside the player shadow range.
@@ -226,6 +226,9 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
       `);
   };
   const sectional=plaza.apply(solid('#48585e',.43),{strength:.18,blur:.48});
+  // The berth photo ends the shutter run with a broader, much darker
+  // glazed opening beneath the transfer landing. Its width is estimated.
+  const transfer=122;
   function freightWall(w,centers,width,face){
     // Continuous folded sill around both elevations. The plaza corner
     // remains open behind the fins up to the first structural bay.
@@ -238,7 +241,9 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
     for(const [i,center] of centers.entries()){
       const start=i ? (centers[i-1]+center)/2 : 0;
       const end=i+1<centers.length ? (center+centers[i+1])/2 : w.length;
-      const a=center-width/2,b=center+width/2;
+      const gate=face==='berth' && i===centers.length-1;
+      const span=gate ? 6.2 : width;
+      const a=center-span/2,b=center+span/2;
       for(const [l,r] of [[start,a],[b,end]]){
         w.box(skin,l,r,.53,5.06,-.36,0);
         w.box(shade,l,r,apron,.53,-.36,-.035);
@@ -251,6 +256,15 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
       w.box(shade,a,b,4.62,4.71,-.93,-.31);
       w.box(metal,a,b,4.71,5.06,-.42,.09);
       for(const x of [a,b])w.box(trim,x-.065,x+.065,apron,4.71,-.44,.065);
+      if(gate){
+        w.panel(liner,a,b,apron,4.62,-.82);
+        w.box(shade,a,b,3.55,3.67,-.86,-.61);
+        for(let j=0;j<=4;j++){
+          const x=a+span*j/4;
+          w.box(metal,x-.048,x+.048,apron,4.62,-.86,-.62);
+        }
+        continue;
+      }
       for(let j=0;j<6;j++){
         const y=apron+j*.77;
         w.panel(j===0 ? shutter : sectional,a,b,y,y+.68,-.78);
@@ -269,7 +283,7 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
     w.box(metal,0,w.length,5.11,5.16,-.03,.065);
   }
   freightWall(local(39,3.4,39,21.5),[8.5],4.25,'corner');
-  freightWall(local(39,21.5,39,end),[27.025,42,56.8,78,93.5,109,124.7].map(d=>d-21.5),4.25,'berth');
+  freightWall(local(39,21.5,39,end),[27.025,42,56.8,78,93.5,109,transfer].map(d=>d-21.5),4.25,'berth');
   freightWall(local(39,end,19.1,end),[4.975,14.925],5.85,'north');
   box(panels,19.1,19.32,70.5,end,11.66,top+.06);
 
@@ -279,7 +293,11 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
   // OSM 262476981 steps out to the gallery at d=71.23. Keep the
   // low roof independent of the main eave with a continuous shadow gap.
   const floor=6.20,cap=9.90,start=71.23,foot=start-9;
-  box(shade,38.4,41.48,start,192.95,floor-.40,floor);
+  const stepRun=.275,low=transfer+3.51,high=low+18*stepRun,landing=(apron+floor)/2;
+  box(shade,38.4,41.48,start,low,floor-.40,floor);
+  box(shade,38.4,40.23,low,high,floor-.40,floor);
+  box(shade,40.23,41.48,low,high-2,floor-.40,floor);
+  box(shade,38.4,41.48,high,192.95,floor-.40,floor);
   box(panels,38.4,41.48,end,192.95,floor,floor+.88);
   // Recess the dark stair landing into the end of the cantilever.
   box(panels,39,39.25,start,start+.16,floor,cap);
@@ -293,33 +311,50 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
   ribbon(returnEnd,7.08,cap-.16,1.56,glass);
   returnEnd.box(shade,0,returnEnd.length,cap-.16,cap+.12,-.26,.08);
   const gallery=local(41.48,start,41.48,end);
-  // The solid skirt reads as a row of pale panels below the dark
-  // horizontal band. Carry the joints through the opaque upper bays.
-  gallery.box(panels,0,gallery.length,floor,8.11,-.32,0);
-  gallery.box(dark,0,gallery.length,8.11,cap-.18,-.56,-.52);
-  gallery.box(shade,0,gallery.length,8.02,8.11,0,.11);
-  for(let i=1;i<38;i++){
-    const x=gallery.length*i/38;
-    const high=(x>10 && x<24) || x>52;
-    gallery.box(metal,x-.044,x+.044,floor,high ? cap-.18 : 8.02,0,.075);
-  }
-  for(const [a,b,mat] of [[0,10,glass],[10,24,panels],[24,52,glass],[52,gallery.length,panels]]){
-    if(mat===glass){
-      ribbon(local(41.29,start+a,41.29,start+b),8.11,cap-.18,1.47,glass);
-      for(const u of [a,b])gallery.box(trim,u-.05,u+.05,8.11,cap-.18,-.52,.055);
+  // The ship-side view shows two deep runs of glazing in a pale
+  // folded case. Open the first run into the shadow of the stair
+  // landing. Keep the joints and returns on one structural module.
+  const skin=panels.clone();
+  skin.color.set('#f1f5f6');
+  skin.emissive.set('#828c98');
+  function galleryFront(){
+    const bay=gallery.length/38,sill=floor+1.24,head=cap-.34;
+    gallery.box(skin,0,gallery.length,floor,sill-.09,-.32,0);
+    gallery.box(trim,0,gallery.length,sill-.09,sill,-.35,.09);
+    gallery.box(skin,0,gallery.length,head,cap,-.42,.04);
+    gallery.box(dark,0,gallery.length,head-.14,head,-.67,.05);
+    const tinted=plaza.apply(solid('#253e50',.23),{strength:.23,blur:.19});
+    tinted.emissive.set('#18212e');
+    for(const [first,last] of [[0,8],[16,33]]){
+      const l=first*bay,r=last*bay;
+      gallery.panel(liner,l,r,sill,head,-1.38);
+      for(const x of [l,r])gallery.box(shade,x-.05,x+.05,sill,head,-1.4,.015);
+      const inset=first===0 ? .58 : .32;
+      gallery.panel(tinted,l,r,sill,head-.14,-inset);
+      gallery.box(shade,l,r,(sill+head)/2-.05,(sill+head)/2+.03,-inset,-inset+.09);
+      for(let i=first+1;i<last;i++){
+        const u=i*bay;
+        gallery.box(i%4 ? metal : shade,u-.047,u+.047,sill,head,-inset-.02,i%4 ? .10-inset : .035);
+      }
     }
-    else gallery.box(mat,a,b,8.11,cap-.18,-.32,0);
+    for(const [first,last] of [[8,16],[33,38]])
+      gallery.box(skin,first*bay,last*bay,sill,head,-.34,0);
+    for(let i=1;i<38;i++){
+      const u=i*bay;
+      const solidBay=(i>=8 && i<=16) || i>=33;
+      gallery.panel(metal,u-.032,u+.032,floor,solidBay ? head : sill-.09,.018);
+    }
   }
-  gallery.box(shade,0,gallery.length,cap-.18,cap,-.33,.12);
+  galleryFront();
   // Recess the closed gallery against the hall. The face ends at
   // the lattice, with its taller glass returning down to the sill.
   flatRoof(38.92,41.96,start-.28,end,cap);
   box(shade,41.16,41.48,end-.15,end,7.08,cap);
   box(shade,39.0,41.16,start,end,cap-.20,cap-.14);
   box(dark,41.46,41.9,start-.18,end,cap-.33,cap-.18);
-  box(trim,41.46,41.75,start,end,floor-.32,floor-.13);
+  box(skin,41.46,41.64,start,end,floor-.32,floor-.02);
   // Line the supports up with solid piers, never across a door.
-  for(const d of [start,73.5,84,89,99.5,104,115,120,130]){
+  for(const d of [start,73.5,84,89,99.5,104,115,117.9,131.45]){
     box(metal,39,41.56,d-.13,d+.13,floor-.62,floor-.39);
     strut(shade,[39,d,4.88],[41.32,d,5.67],.16);
   }
@@ -341,6 +376,25 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
   }
   batch.quad(shade,frame.point(39.25,apron,-foot),frame.point(41.26,apron,-foot),
     frame.point(41.26,5.82,-start),frame.point(39.25,5.82,-start));
+  // A return stair descends beside the dark opening at the
+  // hall corner. Fit both flights inside the gallery projection, well
+  // behind the wheel track. The half landing and rise are estimates.
+  box(shade,39.06,41.45,low-1.28,low,landing-.24,landing);
+  for(const x of [39.16,41.34])box(metal,x-.07,x+.07,low-1.21,low-1.07,apron,landing);
+  for(const [x0,x1,from,to] of [[39.06,40.21,apron,landing],[40.29,41.44,floor,landing]]){
+    const h=t=>from+(to-from)*t;
+    for(let i=0;i<18;i++){
+      const y=h((i+(to>from?1:0))/18);
+      box(metal,x0,x1,high-(i+1)*stepRun,high-i*stepRun,y-.18,y);
+    }
+    for(const x of [x0,x1]){
+      for(const y of [-.12,.99])strut(trim,[x,high,from+y],[x,low,to+y],y<0 ? .21 : .075);
+      for(let i=0;i<=4;i++){
+        const d=high-(high-low)*i/4,y=h(i/4);
+        box(metal,x-.035,x+.035,d-.035,d+.035,y-.06,y+1);
+      }
+    }
+  }
   // Brace the open frame over the fixed gallery at its support lines.
   for(let i=0;i<=7;i++){
     const d=end+(192.95-end)*i/7;
@@ -372,22 +426,33 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
   // with a single pair of legs at the outer end. Clearances estimated.
   const bridge=plaza.apply(solid('#477e89',.27),{strength:.42,blur:.34,backOpacity:.35});
   bridge.transparent=true;
-  bridge.opacity=.62;
+  bridge.opacity=.78;
   bridge.depthWrite=false;
   bridge.forceSinglePass=true;
-  bridge.emissive.set('#284653');
+  bridge.emissive.set('#396575');
   const near=130,far=178,mid=(near+far)/2;
   const steel=solid('#bfccd6',.46);
   steel.emissive.set('#475868');
   const bridgeFloor=4.86, bridgeHead=8.06;
   box(shade,44,48,near,far,4.52,bridgeFloor);
-  box(shade,44,48,near,far,bridgeHead,8.21);
-  box(membrane,43.96,48.04,near,far,8.21,8.30);
+  // Two overlapping sleeves step in at the centre lift. The folded
+  // roof and raised side beams are visible through the open trusses.
+  const sleeves=[[near,mid,.04,8.46],[mid,far,.18,8.28]];
+  for(const [a,b,inset,top] of sleeves){
+    const l=44+inset,r=48-inset;
+    box(shade,l,r,a,b,bridgeHead,top-.065);
+    box(trim,l-.06,r+.06,a,b,top-.065,top);
+    for(let d=a+.75;d<b;d+=1.5)box(metal,l,r,d-.04,d+.04,top,top+.065);
+    for(const x of [l,r]){
+      box(steel,x-.09,x+.09,a,b,top-.13,top+.13);
+      box(dark,x-.09,x+.09,a,b,4.35,4.55);
+    }
+  }
   // Behind the glass the floor beams, handrail and internal web remain
   // visible. Offset the sections where the gangway telescopes.
   for(const side of [-1,1]){
     const x=46+side*2;
-    for(const [a,b,inset] of [[near,mid,.04],[mid,far,.18]]){
+    for(const [a,b,inset] of sleeves){
       const u=x-side*inset;
       local(u,a,u,b).panel(bridge,0,b-a,bridgeFloor,bridgeHead);
       for(const h of [bridgeFloor,bridgeHead])
@@ -404,14 +469,14 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
       }
     }
     box(steel,x-.07,x+.07,near,far,10.86,11.01);
-    box(trim,x-.08,x+.08,near,far,8.24,8.43);
+    box(trim,x-.08,x+.08,near,far,8.43,8.55);
     for(let d=near;d<=far;d+=6){
       box(steel,x-.075,x+.075,d-.07,d+.07,8.30,10.92);
       if(d<far)strut(metal,[x,d,10.94],[x,d+1.55,8.36],.11);
     }
   }
   for(let d=near;d<=far;d+=3){
-    box(trim,43.95,48.05,d-.063,d+.063,8.29,8.39);
+    box(trim,43.95,48.05,d-.063,d+.063,8.54,8.63);
     if((d-near)%6===0){
       box(steel,43.94,48.06,d-.074,d+.074,10.86,11.01);
       if(d<far)strut(metal,[44,d,10.93],[48,d+6,10.93],.11);
@@ -464,8 +529,19 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
       strut(trim,[x,d-span,12.84],[x,d+span,14.54],.15);
     }
     if(d>near){
-      box(steel,41.45,44.1,d-1.15,d+1.15,5.83,6.2);
-      box(panels,41.48,44,d-1.15,d+1.15,6.2,8.24);
+      // Carry the change in level between the fixed and rolling
+      // galleries in a sloped, enclosed transfer bay. Leave the lift
+      // guides outside the glass, including the single north portal.
+      const center=d===far ? d-1.68 : d;
+      const point=(t,z,y)=>frame.point(41.48+2.72*t,floor+(bridgeFloor-floor)*t+y,-center-z);
+      for(const [y,mat] of [[-.22,shade],[2.63,steel]]){
+        batch.quad(mat,point(0,-1,y),point(0,1,y),point(1,1,y),point(1,-1,y));
+      }
+      for(const z of [-1,1]){
+        for(const [lo,hi,mat] of [[-.22,.71,skin],[.71,2.38,glass],[2.38,2.63,steel]])
+          batch.quad(mat,point(0,z,lo),point(1,z,lo),point(1,z,hi),point(0,z,hi));
+        for(const t of [0,.5,1])beam(batch,metal,point(t,z,.68),point(t,z,2.41),.085);
+      }
     }
   }
 
@@ -498,6 +574,19 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,
   const west=local(serviceFace,serviceEnd,serviceFace,117.62);
   const lintel=5.42,depth=1.48,back=serviceFace+depth;
   box(courses,back,19.68,passengerEnd,serviceEnd-.58,apron,serviceEave);
+  // Behind the open lattice the metal wall turns into the yard.
+  // Return the courses under the existing roof lip, keeping the yard
+  // open. Continue the pickup wall's estimated eight-metre bay rhythm.
+  const revealEast=cladding.clone();
+  revealEast.emissive.set('#474d56');
+  const east=local(19.68,end,19.68,serviceEnd-.58);
+  east.box(shade,0,east.length,apron,1.43,0,.06);
+  east.box(dark,0,east.length,1.43,serviceEave,0,.03);
+  for(let a=0;a<east.length;a+=8){
+    const b=Math.min(east.length,a+8);
+    for(const [lo,hi] of [[1.48,5.42],[5.56,8.32],[8.44,11.41],[11.53,serviceEave-.14]])
+      east.box(lo<5 ? revealEast : skin,a+.06,b-.06,lo,hi,.03,.145);
+  }
   box(sidingMetal,6.9,back,117.45,117.62,apron,11.87);
   box(courses,serviceFace,back,passengerEnd,117.8,11.87,serviceEave);
   // Wrap punched glazing onto the north face, with shaded reveals

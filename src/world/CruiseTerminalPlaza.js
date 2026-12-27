@@ -240,13 +240,13 @@ function pierSignFace(banner){
 
 // A separate berth bake carries the shadows across the service yard beyond the
 // plaza mask. Project the same sunlight onto the axes of the berth.
-const maskStart=25;
+const maskStart=25,maskInset=46;
 const berthAxis=new THREE.Vector2(...xy(plan.apron[0])).sub(new THREE.Vector2(...xy(plan.apron[1]))).normalize();
 const outboard=new THREE.Vector2(-berthAxis.y,berthAxis.x);
 const sunlight=new THREE.Vector2(...cruisePlazaSun.axisU).multiplyScalar(cruisePlazaSun.throwPerMetre[0])
   .addScaledVector(new THREE.Vector2(...cruisePlazaSun.axisV),cruisePlazaSun.throwPerMetre[1]);
 export const berthSun={
-  origin:new THREE.Vector2(...xy(plan.apron[1])).addScaledVector(berthAxis,maskStart).addScaledVector(outboard,-46).toArray(),
+  origin:new THREE.Vector2(...xy(plan.apron[1])).addScaledVector(berthAxis,maskStart).addScaledVector(outboard,-maskInset).toArray(),
   axisU:outboard.toArray(),axisV:berthAxis.toArray(),size:[47,316],
   throwPerMetre:[sunlight.dot(outboard),sunlight.dot(berthAxis)],referenceHeight:street-.01,
   casterCutoffs:[.10,.10,.10],shade:[.32,.43,.55],
@@ -281,7 +281,7 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
   // The berth photograph shows daylight between pile bents below a
   // continuous concrete coping. Keep the entire section inboard of the
   // surveyed edge, including the wide pile heads. Pitch and depth estimated.
-  const under=solid('#182126'),pile=solid('#454943'),cap=solid('#c8c4b8');
+  const under=solid('#121a1c'),pile=solid('#393e38'),cap=solid('#b8b4a7');
   const count=Math.round((end-start)/4.5),pitch=(end-start)/count;
   // The bay plane lies at -2.2 m. Shade the water under the deck
   // without projecting the shadow past the edge of the wharf.
@@ -292,12 +292,16 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
   edge.box(iron,start,end,-.49,.115,-.56,-.055);
   for(let i=0;i<count;i++){
     const a=start+i*pitch,u=a+pitch/2;
-    edge.box(cap,a+.012,a+pitch-.012,-.39,.12,-.56,0);
-    edge.box(pile,u-.52,u+.52,-.86,-.47,-3.68,-.08);
+    // A continuous pale cap above the recessed tidal band. Align the
+    // joints with the pile bents and return the fascia beneath the lip.
+    edge.box(cap,a+.018,a+pitch-.018,-.63,.035,-.56,-.06);
+    edge.box(pile,a+.018,a+pitch-.018,-.83,-.63,-.56,-.12);
+    edge.box(pile,u-.65,u+.65,-1.04,-.61,-3.68,-.16);
     edge.box(under,u-.34,u+.34,-2.43,-.85,-3.46,-2.82);
     const [x,,z]=edge.point(u,0,-.67);
     turned(batch,pile,x,z,[[-2.45,.34],[-1.14,.34],[-.86,.49]],8);
   }
+  edge.box(cap,start,end,.035,.12,-.56,0);
   edge.box(iron,start,end,.12,.17,-.51,-.055);
 
   const aggregate=new THREE.TextureLoader().load(new URL('./textures/transit-concrete.webp',import.meta.url).href);
@@ -315,10 +319,13 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
   // a lighter margin and a narrow drainage strip inside the coping.
   const apron=finish('#f2efe5'),drive=finish('#ddd9cf'),paint=finish('#ffffff');
   const pan=finish('#b7b6ac');
-  // Keep the concrete and painted boundaries distinct in the shadow
-  // cast by the passenger hall.
-  for(const surface of [apron,drive])surface.emissive.set('#52504a');
-  paint.emissive.set('#92958b');
+  // Light from the bay reaches the margin even in the broad shadow
+  // of the terminal. Separate the traffic lane from the loading strip.
+  apron.emissive.set('#99958c');
+  drive.emissive.set('#75736d');
+  paint.emissive.set('#cac7bc');
+  const crown=8.53;
+  drive.defines={...drive.defines,BERTH_LANE:1};
   for(const surface of [apron,drive]){
     const bake=surface.onBeforeCompile;
     surface.customProgramCacheKey=()=>'pier27-berth-slabs';
@@ -327,7 +334,8 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
       // Align transverse joints with the cap. Filter the narrow cuts at
       // distance so the far end of the drive stays quiet in motion.
       shader.uniforms.pourGrid={value:new THREE.Vector2(berthSun.size[1]/pitch,(maskStart-start)/pitch)};
-      shader.fragmentShader='uniform vec2 pourGrid;\n'+shader.fragmentShader.replace(
+      shader.uniforms.berthSection={value:new THREE.Vector3(maskInset-crown,berthSun.size[0],pitch)};
+      shader.fragmentShader='uniform vec2 pourGrid; uniform vec3 berthSection;\n'+shader.fragmentShader.replace(
         '#include <opaque_fragment>',`
           float station = dot(vec2(vSunMaskUV.y,1.),pourGrid);
           float width = max(fwidth(station),.001);
@@ -335,6 +343,25 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
           float joint = 1.-smoothstep(.001,.001+width,gap);
           float tint = fract(sin(floor(station)*17.1)*43.7);
           outgoingLight *= 1.03-.06*tint-.32*joint*min(1.,.006/width);
+          #ifdef BERTH_LANE
+          // The lane narrows under the moving bridge. Follow its
+          // crown in metres instead of stretching the wheel paths
+          // with the taper. Filter the centre stripe at grazing angles.
+          float lateral = abs(berthSection.x-vSunMaskUV.x*berthSection.y);
+          float spread = max(.012,fwidth(lateral));
+          float run = station*berthSection.z;
+          float track = 1.-smoothstep(.08,.44+spread,abs(lateral-.98));
+          float stripe = 1.-smoothstep(.025,.025+spread,lateral);
+          float dash = 1.-smoothstep(.8,1.05+width*berthSection.z,abs(mod(run,6.)-3.));
+          float lane = smoothstep(5.,10.,run)*(1.-smoothstep(285.,291.,run));
+          // Ambient occlusion from the parked tube between berth
+          // stations 255 and 303, independent of the baked sun angle.
+          float bridge = smoothstep(225.,230.,run)*(1.-smoothstep(274.,279.,run));
+          float cover = bridge*(1.-smoothstep(1.36,2.48,lateral));
+          outgoingLight *= 1.-.15*lane*track;
+          outgoingLight += vec3(.31,.30,.27)*lane*dash*stripe*min(1.,.09/spread);
+          outgoingLight *= 1.-.46*cover;
+          #endif
           #include <opaque_fragment>
         `);
     };
@@ -346,7 +373,6 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
   // should fan out from the two flat end triangles.
   const stations=[[start,3.52],[start+4,3.52],[229,3.52],[250,2],[307,2],
     [end-4,3.52-4*1.52/(end-307)],[end,3.52]];
-  const crown=8.53;
   function section(s,half){
     const point=(d,h=grade)=>edge.point(s,h,-d);
     // Drainage pan along the wharf and a narrow low channel along the
