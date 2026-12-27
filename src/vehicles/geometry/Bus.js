@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BUS_TRIM, axles } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
-import { cbox, crossQuad, densify, extrudeProfile, merge, sidePanel, sink, tint } from './Parts.js';
+import { bar, cbox, crossQuad, densify, extrudeProfile, merge, sidePanel, sink, tint } from './Parts.js';
 import { archLiners, sill } from './Arches.js';
 import { deform } from './Shell.js';
 import { AMBER, REVERSE, STOP, TAIL, lampGeometry } from './Lamps.js';
@@ -94,7 +94,14 @@ export function buildBus(k, level = 0) {
   }
   // Wipers, windshield and blank destination displays.
   glass.push(crossQuad([F + 0.03, 1.2], [F - 0.02, H - 0.6], W, 0.12, [0.012, 0.03, 0.06][level]));
-  for (const xx of [-0.55, 0.55]) fine.push(cbox(0.9, 0.025, 0.03, xx, 1.25, F + 0.05, dark, 0));
+  // Each wiper is a long blade parked across the foot of its pane, on a pair of arms that keep
+  // it upright as it sweeps.
+  for (const s of [-1, 1]) {
+    const face = (xx, yy, proud) => [xx, yy, F + 0.03 - (yy - 1.2) * 0.05 / (H - 1.8) + 0.012 + proud];
+    fine.push(bar(face(s * 0.12, 1.29, 0.014), face(s * 1.02, 1.37, 0.014), 0.03, 0.02, dark, [0, 0, 1]));
+    for (const dx of [-0.035, 0.035]) fine.push(bar(face(s * 0.2 + dx, 1.13, 0.012), face(s * 0.57 + dx, 1.33, 0.03), 0.016, 0.012, '#26292b', [0, 0, 1]));
+    fine.push(cbox(0.11, 0.05, 0.03, s * 0.2, 1.13, F + 0.045, '#1d1f21'));
+  }
   fine.push(cbox(0.03, 0.9, 0.02, 0, 1.75, F + 0.03, seam)); // the screen is two panes
   // The displays show nothing: no route, no number, no place.
   trim.push(cbox(W * 0.82, 0.3, 0.03, 0, H - 0.32, F - 0.07, '#0b0b0c'));

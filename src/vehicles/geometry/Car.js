@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { KINDS, axles, wagonDoors } from '../Kinds.js';
+import { KINDS, axles, doorLines, wagonDoors } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
-import { cbox, clipZ, densify, extrudeProfile, flip, glassStrip, inset, lerp2, merge, reveal, sidePanel, sink, tint } from './Parts.js';
+import { bar, block, cbox, clipZ, densify, extrudeProfile, flip, glassStrip, inset, lerp2, merge, prism, reveal, sidePanel, sink, tint, undertray } from './Parts.js';
 import { archLiners, archLips, sill } from './Arches.js';
 import { deform, passengerBody } from './Shell.js';
 import { AMBER, headlamps, lampGeometry, taillamps } from './Lamps.js';
 import { wingMirrors } from './Mirrors.js';
-import { wheelFar, wheelGeo } from './Wheels.js';
+import { brakeRoom, wheelFar, wheelGeo } from './Wheels.js';
+import { WELL, cabinTones, furnish, seatRows } from './Cabin.js';
 import { roofSensors, sensorCarFascia, wagonDoorHandle, workPickupRack } from './Specials.js';
 import { hull } from './Hull.js';
 import { blankPlate, noseOpenings, tailOpenings } from './Fascia.js';
@@ -22,7 +23,8 @@ const RUBBER = '#14161a', FRIT = '#0b0c0e', LINING = '#3b3e40';
 /**
  * One kind of car, SUV, pickup or van, at one level of detail:
  *
- *   0  everything: the interior, wipers, handles and shut lines, and wheels that turn
+ *   0  everything: a cabin to look down into, wipers, handles, what hangs under the floor, and
+ *      wheels that turn
  *   1  for the middle distance: a lighter body, no small parts, flat lamps, wheels merged in
  *   2  for far away: one hull of about fifteen hundred triangles, its glass and lamps as plain panels
  *
@@ -43,13 +45,18 @@ export function buildCar(k, curbSedan = false, level = 0) {
   const trim = far ? sink() : [];
   const fine = near ? [] : sink();
   const rough = level === 1 ? [] : sink();
+  // The cabin: where its rows of seats are, and the floor they stand on. A lofted body's floor
+  // is sunk below the sills (Shell.js); the van's cab keeps the deck it always had.
+  const rows = seatRows(k, cowl, deckZ);
+  const cabinFloor = k.van || wagon ? k.belt : k.belt - WELL;
+  const fitted = far ? null : near ? { tone: cabinTones(k).lining, floor: cabinFloor, front: cowl - 0.26, rear: rows.at(-1) - 0.2 } : { tone: cabinTones(k).lining };
   // Cargo vans carry a full-height metal box behind the cab.
   const lower = k.van ? extrudeProfile(densify([
     [B+0.06,k.clr+0.12], [B+0.2,k.clr], ...sill(k,[zr,zf]), [F-0.2,k.clr],
     [F,k.clr+0.16], [F+0.02,k.nose-0.2], [F-0.08,k.nose-0.02], [F-0.3,k.nose+0.03],
     [cowl,k.belt], [deckZ,k.belt], [deckZ-0.02,H-0.04], [B+0.08,H], [B,H-0.12], [B,k.clr+0.3],
   ], far ? 0.8 : 0.22), W, far ? 0 : 0.1)
-    : passengerBody(k, trim, near ? {} : { sections: far ? 18 : 44, pocket: false });
+    : passengerBody(k, trim, near ? { cabin: fitted } : { sections: far ? 18 : 44, pocket: false, cabin: fitted });
   const body = [lower];
   const glass = [];
   const lights = [];
@@ -68,7 +75,8 @@ export function buildCar(k, curbSedan = false, level = 0) {
         [roofR-0.018,H-0.057], [roofR-0.15,H-0.13]];
   }
   const sideX = gw / 2;
-  const bz = wagon ? wagonDoors.pillar : k.van ? deckZ : (z(k.roofF) + z(k.roofR)) / 2 + 0.1;
+  const doors = doorLines(k);
+  const bz = doors.pillar; // the post between the doors
   const sideOutline=gh.slice(), seal=inset(gh,.045);
   if(wagon){
     // The fixed light narrows towards the belt. Match its radiused corner
@@ -123,10 +131,17 @@ export function buildCar(k, curbSedan = false, level = 0) {
         trim.push(lining([sideOutline[i],sideOutline[j],win[j],win[i]],'#51514c'));
       }
     }else {
-      for (const [offset, direction] of [[0.048, 1], [-0.048, -1]]) pane(clipZ(win, bz + offset, direction));
-      const pillar = clipZ(clipZ(win, bz - 0.048, 1), bz + 0.048, -1);
-      (far ? bulk : trim).push(tint(panel(pillar, 0.002), '#26282b'));
-      trim.push(tint(sidePanel(pillar, side * (sideX - 0.03), -side), LINING));
+      // A pane ahead of each post and one behind the last: two for a saloon, and a fixed light
+      // behind the rear door's for a body whose roof runs on to the tail.
+      let rest = win;
+      for (const post of doors.quarter == null ? [bz] : [bz, doors.quarter]) {
+        pane(clipZ(rest, post + 0.048, 1));
+        const pillar = clipZ(clipZ(rest, post - 0.048, 1), post + 0.048, -1);
+        (far ? bulk : trim).push(tint(panel(pillar, 0.002), '#26282b'));
+        trim.push(tint(sidePanel(pillar, side * (sideX - 0.03), -side), LINING));
+        rest = clipZ(rest, post - 0.048, -1);
+      }
+      pane(rest);
     }
     if (!wagon) {
       // Lined on the inside, so the far pillars are seen through the near windows and not the street.
@@ -158,7 +173,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
       const [z, y] = lerp2(a, b, v);
       return [u * sideX, y + crown(u) * Math.max(0, (y - k.belt) / (H - k.belt)) - set * ny, z - set * nz];
     };
-    edges.push({ glazed, run, point, bands: glazed ? [0, 0.06, 0.93, 1] : [0, 1] });
+    edges.push({ glazed, run, point, normal: [0, ny, nz], bands: glazed ? [0, 0.06, 0.93, 1] : [0, 1] });
   }
   {
     // One grid over all of it: a row at each end of each band, a column at each cut.
@@ -207,6 +222,27 @@ export function buildCar(k, curbSedan = false, level = 0) {
       list.push(surface);
     }
   }
+  // A glass panel let into the roof, for the kinds that have one: a dark sheet a few millimetres
+  // off the skin, under a pane that takes the sky. It follows the roof's crown.
+  if (k.glassRoof && !far) {
+    const strips = near ? [-0.6, -0.3, 0, 0.3, 0.6] : [-0.6, 0, 0.6];
+    for (const [e, from, to] of [[3, 0.12, 1], [4, 0, 0.62]]) {
+      const { point } = edges[e];
+      for (let c = 1; c < strips.length; c++) {
+        const sheet = (proud) => [point(strips[c - 1], from, -proud), point(strips[c], from, -proud), point(strips[c], to, -proud), point(strips[c - 1], to, -proud)];
+        const quad = (corners) => {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(), 3));
+          g.setIndex([0, 2, 1, 0, 3, 2]);
+          g.computeVertexNormals();
+          if (g.attributes.normal.getY(0) < 0) flip(g);
+          return g;
+        };
+        trim.push(tint(quad(sheet(near ? 0.003 : 0.008)), '#0b0c0e'));
+        glass.push(quad(sheet(near ? 0.0065 : 0.02)));
+      }
+    }
+  }
   const patch = (corners, both = false) => {
     const surface = new THREE.BufferGeometry();
     surface.setAttribute('position', new THREE.Float32BufferAttribute(corners.flat(),3));
@@ -214,22 +250,34 @@ export function buildCar(k, curbSedan = false, level = 0) {
     surface.computeVertexNormals();
     return both ? surface.toNonIndexed() : surface;
   };
-  for (const [e, { glazed, run, point, bands }] of edges.entries()) {
+  // A wiper at rest: its blade on the glass, the arm that carries it, and the spindle it turns
+  // on at the foot of the screen. (`proud` is how far a point stands off the glass.)
+  const wiper = (edge, spindle, elbow, [tip, heel]) => {
+    const at = ([u, v], proud) => edge.point(u, v, SCREEN_SET - proud);
+    fine.push(bar(at(heel, 0.009), at(tip, 0.009), 0.022, 0.016, '#131516', edge.normal));
+    fine.push(bar(edge.point(...spindle, -0.016), at(elbow, 0.024), 0.017, 0.01, '#26292b', edge.normal));
+    const [x, y, zz] = edge.point(...spindle, -0.008);
+    fine.push(block(0.036, 0.03, 0.036, x, y, zz, '#1d1f21'));
+  };
+  for (const [e, edge] of edges.entries()) {
+    const { glazed, run, point, bands } = edge;
     if (!glazed) continue;
     if (!e) {
       for (const anchor of [-0.53, 0.31]) {
-        fine.push(glassStrip(point, [anchor - 0.19, 0.075], [anchor + 0.09, 0.16], 0.028, 0.016, '#35393a'));
-        fine.push(glassStrip(point, [anchor - 0.22, 0.13], [anchor + 0.42, 0.19], 0.029, 0.021, '#202324'));
+        if (wagon) {
+          fine.push(glassStrip(point, [anchor - 0.19, 0.075], [anchor + 0.09, 0.16], 0.028, 0.016, '#35393a'));
+          fine.push(glassStrip(point, [anchor - 0.22, 0.13], [anchor + 0.42, 0.19], 0.029, 0.021, '#202324'));
+        } else wiper(edge, [anchor - 0.2, 0.028], [anchor + 0.1, 0.158], [[anchor + 0.42, 0.185], [anchor - 0.22, 0.13]]);
       }
     } else {
       for (let row = 0; row < 6; row++) {
         const v = 0.22 + row * 0.105;
         fine.push(glassStrip(point, [-0.83, v], [0.83, v], 0.005, -0.009, '#67564e'));
       }
-      if (k.hatch) {
+      if (k.hatch && wagon) {
         fine.push(glassStrip(point, [-0.08, 0.89], [0.28, 0.77], 0.032, -0.024, '#373a3c'));
         fine.push(glassStrip(point, [0.01, 0.80], [0.64, 0.73], 0.038, -0.027, '#232627'));
-      }
+      } else if (k.hatch) wiper(edge, [-0.06, 0.965], [0.3, 0.775], [[0.62, 0.735], [0.02, 0.8]]);
       // The third brake lamp, inside the top of the rear glass (fastbacks too). Far away the
       // glass is a solid panel, and the lamp is on the outside of it.
       const [x, y, zz] = point(0, far ? 0.105 : bands[1] + 0.105 / run, far ? -0.012 : SCREEN_SET + 0.014);
@@ -254,16 +302,16 @@ export function buildCar(k, curbSedan = false, level = 0) {
       fine.push(tint(patch([point(u0,low,lift), point(u1,low,lift), point(u1,high,lift), point(u0,high,lift)]), FRIT));
     }
   }
-  const dashboard = k.belt + 0.025;
-  trim.push(cbox(gw * 0.92, 0.10, 0.32, 0, dashboard, cowl - 0.20, '#363b3d'));
-  for (const xx of [-0.27, 0.29]) fine.push(cbox(0.51, 0.018, 0.028, xx, k.belt + 0.065, cowl - 0.065, '#171a1c'));
   // The headliner, so a low look through the side glass doesn't find the sky.
   if (!wagon) {
     const [from, to] = k.van ? [deckZ + 0.05, z(k.roofF) - 0.1] : [z(k.roofR) + 0.18, z(k.roofF) - 0.18];
-    trim.push(cbox(gw * 0.86, 0.012, to - from, 0, H - (k.van ? 0.11 : 0.06), (from + to) / 2, '#3c3f41'));
+    trim.push(block(gw * 0.86, 0.012, to - from, 0, H - (k.van ? 0.11 : 0.06), (from + to) / 2, '#3c3f41'));
   }
-  const frontSeatZ = cowl - (k.van ? 0.78 : 0.93);
-  if (k === KINDS.curbWagon) {
+  if (wagon) {
+    const dashboard = k.belt + 0.025;
+    const frontSeatZ = rows[0];
+    trim.push(cbox(gw * 0.92, 0.10, 0.32, 0, dashboard, cowl - 0.20, '#363b3d'));
+    for (const xx of [-0.27, 0.29]) fine.push(cbox(0.51, 0.018, 0.028, xx, k.belt + 0.065, cowl - 0.065, '#171a1c'));
     // IMG_0212 shows the back of a mirror and a small hanging silhouette.
     // Shape and depth of its unseen face are estimated.
     const mirrorZ=cowl-.56, mirrorY=H-.158;
@@ -290,36 +338,40 @@ export function buildCar(k, curbSedan = false, level = 0) {
       trim.push(cbox(.065,.52,wellLength,side*gw*.478,.73,wellZ,'#444648'));
       trim.push(cbox(.108,.065,wellLength,side*gw*.464,k.belt-.010,wellZ,'#36393a'));
     }
+    // (Its seats were fitted to the photograph, and are for close to. Across the street they are their outlines.)
     const seat=(w,h,d,r,x,y,z,angle,color)=>{
       const shape=new RoundedBoxGeometry(w,h,d,2,r);
-      shape.rotateX(angle).translate(x,y,z);trim.push(tint(shape,color));
+      shape.rotateX(angle).translate(x,y,z);(near ? trim : sink()).push(tint(shape,color));
     };
     for(const seatZ of [frontSeatZ,deckZ+.61])for(const x of [-gw*.24,gw*.24]){
       seat(.46,.13,.44,.057,x,.61,seatZ+.16,-.06,'#545657');
       seat(.438,.506,.134,.061,x,.891,seatZ,-.14,'#505354');
       seat(.321,.323,.027,.013,x,.902,seatZ+.070,-.14,'#5d6060');
       for(const offset of [-.056,.056])
-        trim.push(cbox(.011,.063,.012,x+offset,1.155,seatZ-.043,'#888d8b'));
+        (near ? trim : sink()).push(cbox(.011,.063,.012,x+offset,1.155,seatZ-.043,'#888d8b'));
       seat(.223,.142,.129,.049,x,1.243,seatZ-.055,-.10,'#494c4d');
+      rough.push(block(.438,.506,.134,x,.891,seatZ,'#505354',-.14),block(.223,.142,.129,x,1.243,seatZ-.055,'#494c4d',-.10));
     }
+    const steering = new THREE.TorusGeometry(0.15, 0.018, 6, 18);
+    steering.rotateX(0.42).translate(-gw * 0.24, k.belt + 0.09, cowl - 0.51);
+    fine.push(tint(steering, '#24282a'));
   } else {
-    for (const seatZ of k.van || k.workRack ? [frontSeatZ] : [frontSeatZ, deckZ + 0.61]) {
-      for (const xx of [-gw * 0.24, gw * 0.24]) {
-        const back = new THREE.SphereGeometry(1, 12, 8).scale(0.236, 0.30, 0.092);
-        back.rotateX(-0.12).translate(xx, k.belt - 0.10, seatZ);
-        fine.push(tint(back, '#4e5152'));
-        const headrest = new THREE.SphereGeometry(1, 12, 8).scale(0.122, 0.094, 0.072);
-        headrest.translate(xx, k.belt + 0.225, seatZ - 0.052);
-        fine.push(tint(headrest, '#43474a'));
-        // From across the street, a seat is its outline against the far windows.
-        rough.push(cbox(0.4, 0.5, 0.12, xx, k.belt - 0.06, seatZ, '#4e5152', -0.12));
-        rough.push(cbox(0.2, 0.15, 0.1, xx, k.belt + 0.235, seatZ - 0.052, '#43474a'));
+    // The height of the roof or the glass over a station, for what must stay under it.
+    const line = [...gh.slice(1), gh[0]]; // from the cowl, over the roof, to the foot of the back glass
+    const ceiling = (zz) => {
+      for (let i = 1; i < line.length; i++) {
+        const [z0, y0] = line[i - 1], [z1, y1] = line[i];
+        if (zz <= z0 && zz >= z1 && z0 > z1) return y0 + (y1 - y0) * (z0 - zz) / (z0 - z1);
       }
+      return zz > line[0][0] ? line[0][1] : line.at(-1)[1];
+    };
+    if (k.van) {
+      // Its cab's deck, and the partition between the cab and the load behind it.
+      trim.push(block(gw * 0.97, 0.012, cowl - deckZ - 0.06, 0, k.belt + 0.006, (cowl + deckZ) / 2, cabinTones(k).lining));
+      trim.push(block(gw * 0.97, H - 0.12 - k.belt, 0.02, 0, (k.belt + H - 0.12) / 2, deckZ + 0.045, '#34373a'));
     }
+    furnish(k, { cowl, gw, belt: k.belt, floor: cabinFloor, rows, ceiling, mirror: edges[0].point(0, 0.85, 0.08) }, { trim, fine, rough });
   }
-  const steering = new THREE.TorusGeometry(0.15, 0.018, 6, 18);
-  steering.rotateX(0.42).translate(-gw * 0.24, k.belt + 0.09, cowl - 0.51);
-  fine.push(tint(steering, '#24282a'));
   // The central hood stamping rises toward the cowl, catching a narrow highlight
   // along each shoulder. Its perimeter tapers into the existing hood profile.
   if (k.van) {
@@ -343,9 +395,28 @@ export function buildCar(k, curbSedan = false, level = 0) {
 
   // Underbody and wheel wells, so you never see daylight under the car.
   const inner = W / 2 - k.tw - 0.09;
-  (far ? bulk : trim).push(cbox(inner * 2, Math.max(0.08, k.clr - 0.06), L - 0.5, 0, (k.clr + 0.12) / 2 + 0.02, 0, '#0d0d0e'));
+  // (Its belly is lowest between the axles and rises to the bumpers at each end. A van or a
+  // pickup rides on a beam axle, which hangs below it.)
+  const beam = k.pickup || k.van;
+  const belly = beam ? k.clr : Math.max(0.11, k.clr - 0.1), roof = k.clr + (beam ? 0.1 : 0.07);
+  (far ? bulk : trim).push(tint(prism([[B + 0.26, roof], [B + 0.3, k.clr], [B + 0.8, belly], [F - 0.85, belly], [F - 0.3, k.clr], [F - 0.26, roof]], inner * 2), '#0d0d0e'));
   trim.push(...archLiners(k, [zf, zr], W - 0.12));
-  trim.push(cbox(W * 0.86, 0.04, 0.6, 0, k.clr + 0.02, F - 0.45, '#0d0d0e')); // front splash shield
+  // The trays that close the nose and the tail from below, behind each bumper.
+  trim.push(undertray(W * 0.86, 0.6, k.clr + 0.006, F - 0.45, '#0d0d0e'), undertray(W * 0.86, 0.5, k.clr + 0.006, B + 0.4, '#0d0d0e'));
+  if (near && !wagon) {
+    if (!ev) {
+      // The silencer across the tail, and the pipe that runs back from it to the tip.
+      const tipX = -W * 0.218, sz = B + Math.min(0.6, (zr - k.r - B) * 0.75), sy = Math.max(belly + 0.05, k.clr - 0.01);
+      fine.push(tint(new THREE.CylinderGeometry(0.085, 0.085, 0.5, 8).rotateZ(Math.PI / 2).translate(tipX + 0.17, sy, sz), '#5b6064'));
+      fine.push(bar([tipX, k.clr + 0.076, B + 0.03], [tipX, sy, sz], 0.05, 0.05, '#6a6f73'));
+    }
+    if (beam) {
+      // The beam axle and its differential, and a flap behind each rear wheel.
+      fine.push(tint(new THREE.CylinderGeometry(0.055, 0.055, W - 2 * k.tw - 0.16, 8).rotateZ(Math.PI / 2).translate(0, k.r, zr), '#2b2d30'));
+      fine.push(tint(new THREE.SphereGeometry(0.15, 8, 5).scale(1, 1, 0.8).translate(0, k.r, zr), '#34373a'));
+      for (const s of [-1, 1]) fine.push(block(k.tw + 0.06, 0.24, 0.014, s * (W / 2 - k.tw / 2 - 0.04), k.clr - 0.05, zr - k.r - 0.1, '#111213'));
+    }
+  }
   // The rolled edge of each wheel opening, in the car's own paint.
   if (near && !k.van) body.push(...archLips(k, [zf, zr]));
 
@@ -402,7 +473,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
   // Handles follow the two door openings shaded by vehiclePaint.
   for (const s of [-1, 1]) {
     if(wagon)continue;
-    const handles = k.workRack ? [deckZ+.22] : k.van ? [cowl - 0.55] : k.doors === 2 ? [bz + 0.22] : [bz + 0.22, bz - 0.75];
+    const handles = k.workRack ? [deckZ+.22] : k.van ? [cowl - 0.55] : k.doors === 2 ? [bz + 0.22] : [bz + 0.22, doors.quarter == null ? bz - 0.75 : doors.quarter + 0.2];
     for (const dz of handles) fine.push(cbox(k.autonomous ? 0.012 : 0.025, k.autonomous ? 0.024 : 0.035, 0.18, s * (W / 2 + 0.008), k.belt - 0.09, dz, k.autonomous ? '#c3c2bd' : chrome));
   }
   if (k.lights === 'suv' || k.van) {
@@ -418,9 +489,20 @@ export function buildCar(k, curbSedan = false, level = 0) {
       for (const f of [-0.4, 0, 0.4]) trim.push(cbox(0.05, 0.06, 0.09, s * gw * 0.36, H + 0.04, (rf + rr) / 2 + f * (rf - rr), dark)); // its feet
     }
   }
+  if (near && !k.van && !k.pickup && !k.autonomous && !wagon) {
+    // A fin of an aerial at the back of the roof.
+    const az = z(k.roofR) + 0.34, ay = H + 0.036;
+    const fin = new THREE.BufferGeometry();
+    fin.setAttribute('position', new THREE.Float32BufferAttribute([
+      -0.026, ay, az - 0.075, 0.026, ay, az - 0.075, 0.018, ay, az + 0.085, -0.018, ay, az + 0.085, 0, ay + 0.058, az - 0.06, 0, ay + 0.03, az + 0.02,
+    ], 3));
+    fin.setIndex([0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 3, 3, 5, 0, 0, 5, 4]);
+    fine.push(tint(fin.toNonIndexed(), '#16181a'));
+  }
   if (k.slider) {
     // The track the rear door slides back along, under the quarter window.
-    for (const s of [-1, 1]) fine.push(cbox(0.012, 0.024, 1.05, s * (W / 2 + 0.004), k.belt - 0.07, bz - 1.2, seam));
+    const mid = doors.quarter == null ? bz - 1.2 : doors.quarter - 0.25;
+    for (const s of [-1, 1]) fine.push(cbox(0.012, 0.024, 1.15, s * (W / 2 + 0.004), k.belt - 0.07, mid, seam));
   }
   if (k.van) {
     for (const s of [-1, 1]) {
@@ -647,6 +729,17 @@ export function buildCar(k, curbSedan = false, level = 0) {
     const plate=new THREE.PlaneGeometry(.303,.149,4,1);
     plate.rotateY(Math.PI).translate(0,.475,B+.046);
     parts.registration=deform(plate,k);
+  }
+  // A brake caliper on each disc, where the wheel's face is open enough to show one. It is the
+  // car's and not the wheel's: it stays where it is while the spokes go round it.
+  const brake = near && !curbSedan ? brakeRoom(k.tw, rims) : null;
+  if (brake && brake.room > 0.034) {
+    const ri = k.r * 0.7, thick = Math.min(0.04, brake.room - 0.012);
+    const grips = wheelAt.map(([x, zz]) => {
+      const side = Math.sign(x), lead = zz > 0 ? -1 : 1; // behind the axle in front, ahead of it at the back
+      return block(thick, ri * 0.56, ri * 0.3, x + side * (brake.disc + thick / 2 + 0.002), k.r + ri * 0.04, zz + lead * ri * 0.63, k.caliper ?? '#2a2d31');
+    });
+    parts.trim = merge([parts.trim, ...grips]);
   }
   if (k.autonomous) parts.trim = merge([parts.trim, roofSensors(k, !near)]);
   if (k.workRack) {

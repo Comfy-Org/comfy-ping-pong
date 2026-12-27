@@ -17,8 +17,10 @@ import { atLevel } from './geometry/Parts.js';
  * profiles. Wheel arches are cut into the sill. A narrower greenhouse sits on the beltline, its
  * glass set back in rubber-lined openings between painted pillars. The flat extrusions are then
  * bent (deform) so the corners round off in plan, the sides tuck in at sill and shoulder, and the
- * greenhouse leans in. Detail (lamp clusters, grilles, wipers, wheel wells, an underbody, seats)
- * is merged by material into vertex-coloured meshes.
+ * greenhouse leans in. Detail (lamp clusters, grilles, wipers, wheel wells, an underbody and what
+ * hangs from it, and a cabin under the glass: a sunk floor, rows of seats, a dashboard and a wheel)
+ * is merged by material into vertex-coloured meshes. Door shut lines and the filler flap are drawn
+ * by the paint (Finishes.js) and cost no geometry.
  *
  * Close to, a car is nine draw calls: contact shadow, body, glass, trim, lamps and four wheels.
  * Further off it is five, and far away two (VehicleLOD.js). Geometry is built once per kind and
@@ -107,6 +109,8 @@ export function makeCar(i, opts = {}) {
   obj.add(blob, body, glass, trim, lights);
   obj.only(0, body, glass, trim, lights);
   body.name = 'paint';
+  glass.name = 'glass';
+  trim.name = 'trim';
   lights.name = 'lamps';
 
   if(g.handles){
@@ -147,6 +151,8 @@ export function makeCar(i, opts = {}) {
   // The middle distance: the same paint, glass and lamps on lighter geometry, the wheels in the trim.
   const mid = { body: solid(g.mid.body, paint), glass: new THREE.Mesh(g.mid.glass, glazing), trim: solid(g.mid.trim, mats.trim), lights: new THREE.Mesh(g.mid.lights, lens) };
   mid.body.name = 'paint:mid';
+  mid.glass.name = 'glass:mid';
+  mid.trim.name = 'trim:mid';
   mid.lights.name = 'lamps:mid';
   obj.add(mid.body, mid.glass, mid.trim, mid.lights);
   obj.only(1, mid.body, mid.glass, mid.trim, mid.lights);

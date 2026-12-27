@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { axles } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
-import { cbox, crossQuad, densify, extrudeProfile, merge, sidePanel, sink, tint } from './Parts.js';
+import { bar, cbox, crossQuad, densify, extrudeProfile, lerp2, merge, sidePanel, sink, tint } from './Parts.js';
 import { archLiners, sill } from './Arches.js';
 import { deform } from './Shell.js';
 import { AMBER, REVERSE, STOP, TAIL, lampGeometry } from './Lamps.js';
@@ -11,7 +11,14 @@ import { hull } from './Hull.js';
 
 // ------------------------------------------------------------------ the box truck
 
-const PROUD = [0.004, 0.02, 0.05];
+/**
+ * How far the cab's glass stands off the panel behind it, by level of detail; and, behind the
+ * glass, the dark of the cab and what shows against it. (The cab is a solid shape: its inside is
+ * drawn on it under the panes, 3 mm apart close to (the game's depth buffer tells 1 mm apart at
+ * the 26 m where the near level ends) and further apart further off.)
+ */
+const PROUD = [0.009, 0.02, 0.05], DARK = [0.003, 0.008], SEATED = 0.006;
+const CAB = '#131517', CLOTH = '#2c2f31';
 
 /**
  * A low-cab-forward delivery truck: a flat-nosed cab over the steering axle, and a plain box on the
@@ -44,6 +51,12 @@ export function buildBoxTruck(k, level = 0) {
   for (const s of [-1, 1]) {
     const pane = [[back + 0.3, sill0], [F - 0.2, sill0], [F - 0.36, head], [back + 0.3, head]];
     cab.glass.push(sidePanel(pane, s * (x + proud), s));
+    cab.trim.push(tint(sidePanel(pane, s * (x + DARK[level]), s), CAB));
+    // Through the door glass: the seat's back and head restraint, and the wheel edge on.
+    const inside = (outline, color) => cab.fine.push(tint(sidePanel(outline, s * (x + SEATED), s), color));
+    inside([[back + 0.34, sill0], [back + 0.56, sill0], [back + 0.5, sill0 + 0.4], [back + 0.36, sill0 + 0.4]], CLOTH);
+    inside([[back + 0.36, sill0 + 0.42], [back + 0.5, sill0 + 0.42], [back + 0.48, sill0 + 0.58], [back + 0.38, sill0 + 0.58]], CLOTH);
+    if (s < 0) inside([[F - 0.72, sill0], [F - 0.66, sill0], [F - 0.5, sill0 + 0.24], [F - 0.56, sill0 + 0.24]], '#1f2224');
     const post = (a, b, lo, hi, color = seam) => tint(sidePanel([[a, lo], [b, lo], [b, hi], [a, hi]], s * (x + proud + 0.01), s), color);
     cab.trim.push(post(back + 0.25, back + 0.3, sill0 - 0.04, head + 0.04), post(back + 0.25, F - 0.16, sill0 - 0.04, sill0), post(back + 0.25, F - 0.33, head, head + 0.04));
     cab.trim.push(tint(sidePanel([[F - 0.2, sill0], [F - 0.15, sill0], [F - 0.31, head + 0.04], [F - 0.36, head]], s * (x + proud + 0.01), s), seam));
@@ -52,8 +65,24 @@ export function buildBoxTruck(k, level = 0) {
     cab.fine.push(cbox(0.03, 0.03, 0.16, s * (x + 0.012), k.belt - 0.14, back + 0.3, dark));
     cab.trim.push(cbox(0.12, 0.05, 0.5, s * (x - 0.03), k.clr + 0.02, back + 0.32, '#2a2c2e'));
   }
-  cab.glass.push(crossQuad([F - 0.035, k.belt + 0.03], [F - 0.26, ch - 0.17], cw, 0.1, [0.012, 0.03, 0.06][level]));
-  for (const xx of [-0.42, 0.42]) cab.fine.push(cbox(0.72, 0.022, 0.03, xx, k.belt + 0.07, F + 0.005, dark));
+  const foot = [F - 0.035, k.belt + 0.03], brow = [F - 0.26, ch - 0.17];
+  const lift = [0.013, 0.03, 0.06][level];
+  cab.glass.push(crossQuad(foot, brow, cw, 0.1, lift));
+  cab.trim.push(tint(crossQuad(foot, brow, cw, 0.1, DARK[level] + 0.001), CAB));
+  // Through the screen: two seats against the dark of the cab, and the wheel before the driver's.
+  const up = (t) => lerp2(foot, brow, t);
+  for (const xx of [-0.5, 0.5]) {
+    cab.fine.push(tint(crossQuad(up(0.02), up(0.5), 0.46, 0, 0.007).translate(xx, 0, 0), CLOTH), tint(crossQuad(up(0.52), up(0.68), 0.24, 0, 0.007).translate(xx, 0, 0), CLOTH));
+  }
+  cab.fine.push(tint(crossQuad(up(0.02), up(0.2), 0.36, 0, 0.01).translate(-0.5, 0, 0), '#1f2224'));
+  // Wipers: a blade along the foot of the screen, on the arm that sweeps it.
+  const run = Math.hypot(brow[0] - foot[0], brow[1] - foot[1]);
+  const out = [0, (foot[0] - brow[0]) / run, (brow[1] - foot[1]) / run]; // the way the screen faces
+  const on = (xx, t, proud) => { const [zz, yy] = up(t); return [xx, yy + out[1] * proud, zz + out[2] * proud]; };
+  for (const xx of [-0.44, 0.44]) {
+    cab.fine.push(bar(on(xx - 0.34, 0.07, lift + 0.012), on(xx + 0.34, 0.15, lift + 0.012), 0.024, 0.018, dark, out));
+    cab.fine.push(bar(on(xx - 0.3, -0.05, lift + 0.01), on(xx + 0.03, 0.11, lift + 0.028), 0.018, 0.012, '#26292b', out));
+  }
   wingMirrors({ ...cabSpec, van: true, bus: false, cowl: 0.2 }, far ? sink() : cab.body, cab.trim, far ? sink() : cab.glass, { plus: sink(), minus: sink() });
 
   // The cab's face: a dark panel between the lamps, a steel bumper, lamps in pairs.
@@ -82,7 +111,7 @@ export function buildBoxTruck(k, level = 0) {
   for (const s of [-1, 1]) {
     // Mud flaps behind the driven wheels, and a guard over them under the floor.
     box.trim.push(cbox(0.56, 0.5, 0.02, s * (W / 2 - 0.3), k.floor - 0.3, zr - k.r - 0.12, '#121314'));
-    box.trim.push(cbox(0.58, 0.03, 2 * k.r + 0.3, s * (W / 2 - 0.3), k.floor - 0.035, zr, '#1c1e20'));
+    box.fine.push(cbox(0.58, 0.03, 2 * k.r + 0.3, s * (W / 2 - 0.3), k.floor - 0.035, zr, '#1c1e20'));
   }
 
   // The box: painted sheet between aluminium rails and corner posts.

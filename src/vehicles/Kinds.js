@@ -18,6 +18,10 @@
  *   doors   2 for one long door a side
  *   hatch, rails, slider   a tailgate with a lip over it; bars on the roof; a rear door that slides
  *   box     a cab (cabW, cabH, cabL) with a square cargo box behind it, its floor at `floor`
+ *   rows    3 for a third row of seats (two, or one in a van's cab, otherwise)
+ *   cabin   'light' for pale upholstery (geometry/Cabin.js); charcoal otherwise
+ *   caliper the colour of its brake calipers, where the wheels show them
+ *   glassRoof   a pane let into the roof
  */
 export const KINDS = {
   // Mid-size sedan.
@@ -32,14 +36,14 @@ export const KINDS = {
     L: 4.55, W: 1.8, H: 1.41, wb: 2.73, fo: 0.92, r: 0.33, tw: 0.22, clr: 0.19,
     nose: 0.7, belt: 0.95, deck: 0.97,
     cowl: 1.52, roofF: 2.3, roofR: 3.4, deckZ: 4.02, bpillar: 0.47,
-    lights: 'sedan', rims: 'seven',
+    lights: 'sedan', rims: 'seven', cabin: 'light',
   },
   // Electric fastback: short nose, long sloping roof.
   fastback: {
     L: 4.72, W: 1.85, H: 1.44, wb: 2.88, fo: 0.86, r: 0.35, tw: 0.24, clr: 0.18,
     nose: 0.66, belt: 0.94, deck: 0.98,
     cowl: 1.38, roofF: 2.2, roofR: 3.3, deckZ: 4.36, bpillar: 0.5,
-    lights: 'slim', rims: 'aero',
+    lights: 'slim', rims: 'aero', glassRoof: true,
   },
   // Hatchback: chopped tail.
   hatch: {
@@ -67,7 +71,7 @@ export const KINDS = {
     L: 5.05, W: 1.99, H: 1.78, wb: 3.02, fo: 0.92, r: 0.39, tw: 0.26, clr: 0.32,
     nose: 1.05, belt: 1.18, deck: 1.12,
     cowl: 1.56, roofF: 2.3, roofR: 4.66, deckZ: 4.94, bpillar: 0.6,
-    lights: 'suv', hatch: true, rims: 'ten',
+    lights: 'suv', hatch: true, rims: 'ten', rows: 3, glassRoof: true,
   },
   // Crew-cab pickup across the street in IMG_0212. Dimensions are estimated.
   pickup: {
@@ -106,21 +110,21 @@ Object.assign(KINDS, {
     L: 4.86, W: 1.84, H: 1.48, wb: 2.84, fo: 0.97, r: 0.34, tw: 0.23, clr: 0.19,
     nose: 0.74, belt: 0.98, deck: 0.95,
     cowl: 1.62, roofF: 2.42, roofR: 4.4, deckZ: 4.68, bpillar: 0.5,
-    lights: 'sedan', hatch: true, face: 'twin', rims: 'multi', rails: true,
+    lights: 'sedan', hatch: true, face: 'twin', rims: 'multi', rails: true, cabin: 'light',
   },
   // Two-door coupe: long doors, a low roof and a short deck.
   coupe: {
     L: 4.5, W: 1.87, H: 1.33, wb: 2.66, fo: 0.9, r: 0.35, tw: 0.25, clr: 0.16,
     nose: 0.67, belt: 0.92, deck: 0.95,
     cowl: 1.72, roofF: 2.52, roofR: 3.22, deckZ: 4.0, bpillar: 0.5,
-    lights: 'sedan', face: 'blade', tail: 'bar', doors: 2, rims: 'star', rimColor: 'graphite',
+    lights: 'sedan', face: 'blade', tail: 'bar', doors: 2, rims: 'star', rimColor: 'graphite', caliper: '#8f1d1a',
   },
   // People carrier: one box, a short sloping hood and a sliding door behind the front one.
   minivan: {
     L: 5.1, W: 1.98, H: 1.75, wb: 3.06, fo: 0.98, r: 0.36, tw: 0.24, clr: 0.2,
     nose: 0.9, belt: 1.08, deck: 1.04,
     cowl: 1.28, roofF: 2.12, roofR: 4.74, deckZ: 5.0, bpillar: 0.6,
-    lights: 'sedan', hatch: true, face: 'twin', tail: 'upright', slider: true, rims: 'seven',
+    lights: 'sedan', hatch: true, face: 'twin', tail: 'upright', slider: true, rims: 'seven', rows: 3, cabin: 'light',
   },
   // City car: two doors, a wheel at each corner and round lamps.
   cityCar: {
@@ -161,6 +165,49 @@ export const wagonDoors = {handles:[.27,-.74], handleHeight:.915, pillar:.09, ra
 export function axles(k) {
   const zf = k.L / 2 - k.fo;
   return [zf, zf - k.wb];
+}
+
+/**
+ * Where a kind's doors are cut, as stations (z): `front` is the leading edge of the front door,
+ * `pillar` the post between the two doors (or behind the only one), `rear` the foot of the rear
+ * door's trailing edge, which leans back by `sweep` on its way up to the window sill. `quarter` is
+ * a second post, for a body whose roof runs on behind the rear door: the door's glass ends there
+ * and a fixed light takes up the rest. The paint's shut lines (Finishes.js) and the glass, posts
+ * and handles (geometry/Car.js) are all laid out from this.
+ */
+export function doorLines(k) {
+  if (k.bus || k.box) return null; // (theirs are part of their own models)
+  const half = k.L / 2;
+  const front = half - k.cowl - 0.08;
+  if (k === KINDS.curbWagon) return { front, pillar: wagonDoors.pillar, rear: axles(k)[1] + k.r + 0.12, sweep: 0.115, quarter: null };
+  if (k.van) return { front, pillar: half - k.deckZ, rear: half - k.deckZ - 1.3, sweep: 0, quarter: null };
+  if (k.workRack) return { front, pillar: half - k.deckZ + 0.04, rear: half - k.deckZ + 0.04, sweep: 0, quarter: null };
+  const between = (k.L - k.roofF - k.roofR) / 2 + 0.1; // midway along the roof, as a saloon's is
+  // A long roof would put that post far behind the front seats: there, the front door is a door's length.
+  const long = k.hatch && !k.autonomous && k.doors !== 2;
+  const pillar = long ? Math.max(between, front - 1.2) : between;
+  if (k.pickup) return { front, pillar, rear: half - k.deckZ + 0.04, sweep: 0.28, quarter: null };
+  if (k.doors === 2) return { front, pillar, rear: pillar, sweep: 0, quarter: null };
+  const rear = axles(k)[1] + k.r + 0.12, sweep = 0.28;
+  const quarter = long && rear - sweep - (half - k.deckZ) > 0.45 ? rear - sweep + 0.02 : null;
+  return { front, pillar, rear, sweep, quarter };
+}
+
+/**
+ * The filler flap: [z, y] of its middle on the vehicle's side, or null where there is none to
+ * show. (A bus's and a box truck's fillers are on their frames; the curb wagon's round one was
+ * placed from its photograph.) An electric car's charging flap is the same square of bodywork.
+ */
+export function fuelDoor(k) {
+  if (k.bus || k.box || k === KINDS.curbWagon) return null;
+  const [, zr] = axles(k);
+  const arch = k.r + 0.05, tail = -k.L / 2;
+  if (k.van) return [zr - arch - 0.26, k.clr + 0.56];
+  if (k.pickup) return [zr - arch - 0.3, k.belt - 0.28];
+  // Behind the rear wheel where the tail is long enough to take it; over the front of the arch where it isn't.
+  if (zr - arch - tail > 0.36) return [zr - arch - 0.16, k.belt - 0.21];
+  const { rear, sweep, pillar } = doorLines(k);
+  return [Math.min(zr + arch + 0.02, (Math.min(rear - sweep, pillar) + zr) / 2 + 0.1), k.belt - 0.16];
 }
 
 /** The top of the load carried over the work pickup's cab. */

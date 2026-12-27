@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { flip, sidePanel, tint, tubeAlong } from './Parts.js';
+import { flip, sidePanel, tint } from './Parts.js';
 
 /**
  * The sill line from back to front at height `clr`, with an arch cut over each axle.
@@ -50,19 +50,39 @@ export function archLiners(k, zs, w) {
 
 /**
  * The rolled lip round each wheel opening of a lofted body: a bead of the car's own metal on the
- * edge of the panel, to be bent with it. It catches the light where the arch turns under.
+ * edge of the panel, to be bent with it. It catches the light where the arch turns under. Only
+ * its outer face and the face turned to the tyre are made: the rest lies against the panel.
  */
 export function archLips(k, zs) {
   const R = k.r + 0.056;
-  const s = Math.asin(Math.max(-1, (k.clr + 0.012 - k.r) / R));
+  const foot = k.clr + 0.012;
+  const steps = 16;
+  // Round the top of the opening, and straight down its two sides from the height of the axle
+  // to the sill: a lofted body's arch is cut that way (Shell.js), and the bead stays on its edge.
+  const path = [];
+  if (foot < k.r - 0.02) path.push([R, foot]);
+  for (let j = 0; j <= steps; j++) path.push([R * Math.cos(Math.PI * j / steps), k.r + R * Math.sin(Math.PI * j / steps), Math.PI * j / steps]);
+  if (foot < k.r - 0.02) path.push([-R, foot]);
+  // Across the bead: on the panel above the opening, its crown, and tucked under towards the tyre.
+  const section = [[0.0085, -0.002], [0.001, 0.0085], [-0.0085, -0.001]];
   const lips = [];
   for (const za of zs) for (const side of [-1, 1]) {
-    const points = [];
-    for (let j = 0; j <= 18; j++) {
-      const a = s + (Math.PI - 2 * s) * j / 18;
-      points.push([side * k.W / 2 * 0.984, k.r + R * Math.sin(a), za + R * Math.cos(a)]);
+    const at = [], faces = [];
+    for (const [j, [dz, y, a]] of path.entries()) {
+      // (On the straight sides "out from the axle" is fore and aft.)
+      const [cos, sin] = a == null ? [Math.sign(dz), 0] : [Math.cos(a), Math.sin(a)];
+      for (const [radial, out] of section) at.push(side * (k.W / 2 * 0.984 + out), y + radial * sin, za + dz + radial * cos);
+      if (!j) continue;
+      for (let c = 0; c < section.length - 1; c++) {
+        const p = (j - 1) * section.length + c, q = j * section.length + c;
+        faces.push(...(side > 0 ? [p, p + 1, q, q, p + 1, q + 1] : [p, q, p + 1, q, q + 1, p + 1]));
+      }
     }
-    lips.push(tubeAlong(points, 0.0085, 5));
+    const lip = new THREE.BufferGeometry();
+    lip.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    lip.setIndex(faces);
+    lip.computeVertexNormals();
+    lips.push(lip);
   }
   return lips;
 }

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { KINDS, axles } from '../Kinds.js';
-import { flip, merge } from './Parts.js';
+import { flip, merge, tint } from './Parts.js';
 import { wagonPlatePocket } from './Specials.js';
 
 /**
@@ -54,7 +54,14 @@ export function deform(geo, k) {
 
 // Loft a continuous metal skin from bumper to bumper. The bottom edge rises
 // over the wheels. Each section rolls from the side stamping into the hood or deck.
-export function passengerBody(k, trim, { sections = 120, pocket = true } = {}) {
+//
+// `cabin` says what is under the greenhouse. Without it the skin is closed over at the window
+// sills, a painted deck that only an opaque pane can sit on. With it, that deck is the cabin's
+// own lining (`cabin.tone`), not paint, and goes to `trim`; and between `cabin.front` and
+// `cabin.rear` it is sunk into a well down to `cabin.floor`, with the doors' linings for its
+// walls. The strip of the bonnet at the foot of the screen goes with it, as the dark scuttle the
+// wipers park on. None of it is a triangle more than the closed skin was.
+export function passengerBody(k, trim, { sections = 120, pocket = true, cabin = null } = {}) {
   const [front, rear] = axles(k);
   const half = k.L / 2;
   const cowl = half - k.cowl;
@@ -66,8 +73,11 @@ export function passengerBody(k, trim, { sections = 120, pocket = true } = {}) {
     [cowl + k.cowl*0.28, k.nose + (k.belt-k.nose)*0.67],
     [half - 0.33, k.nose+0.05], [half-0.13,k.nose+0.005], [half,k.nose-0.09],
   ].map(([z,y]) => new THREE.Vector2(z,y)));
-  const points = [], indices = [];
+  const points = [], indices = [], lining = [], scuttle = [];
   const columns = 19;
+  const fitted = cabin && k !== KINDS.curbWagon; // (the curb wagon's well is its own, below)
+  const scuttleReach = Math.max(0.085, profile.getLength() / sections); // one section of it at least
+  let behind = -half;
   for (let i = 0; i <= sections; i++) {
     const station = profile.getPointAt(i / sections), z=station.x;
     const top=k.pickup && z<deck ? k.deck : station.y;
@@ -105,18 +115,47 @@ export function passengerBody(k, trim, { sections = 120, pocket = true } = {}) {
       corners[8]=[.85,THREE.MathUtils.lerp(corners[8][1],.42,opening)];
       centerY=THREE.MathUtils.lerp(centerY,.42,opening);
     }
+    if (fitted && z > deck && z < cowl) {
+      // Under the glass the deck's inner edge stands just inside the door, and where there is a
+      // well the floor drops away from it: a short ramp under the dashboard, another behind the
+      // last seat.
+      const open = cabin.floor == null ? 0 : THREE.MathUtils.smoothstep(z, cabin.rear, cabin.rear + 0.12)
+        * (1 - THREE.MathUtils.smoothstep(z, cabin.front - 0.12, cabin.front));
+      corners[8] = [0.855, THREE.MathUtils.lerp(corners[8][1], cabin.floor ?? 0, open)];
+      centerY = THREE.MathUtils.lerp(centerY, cabin.floor ?? 0, open);
+    }
     const ring = [...corners.map(([x,y])=>[-x,y]), [0,centerY], ...corners.slice().reverse()];
     for (const [x,y] of ring) points.push(x*k.W/2, y, z);
+    const from = behind;
+    behind = z;
     if (i === 0) continue;
+    const middle = (from + z) / 2;
     for (let j = 0; j < columns-1; j++) {
       const a = (i-1)*columns+j, b = a+columns;
-      indices.push(a,b,a+1,b,b+1,a+1);
+      // Between the door tops (the four middle strips), the skin under the glass is the cabin's.
+      const inside = fitted && j >= 7 && j <= 10;
+      // (Behind, only sections that are wholly under the back glass: no lining shows on the boot.)
+      const to = !inside ? indices : from > deck - 0.004 && middle < cowl ? lining
+        : middle >= cowl && middle < cowl + scuttleReach ? scuttle : indices;
+      to.push(a,b,a+1,b,b+1,a+1);
     }
   }
-  const skin = new THREE.BufferGeometry();
-  skin.setAttribute('position', new THREE.Float32BufferAttribute(points,3));
-  skin.setIndex(indices);
-  skin.computeVertexNormals();
+  // Normals are worked out for the whole skin before it is sorted, so the paint's light runs
+  // unbroken to the edge of the lining.
+  const whole = new THREE.BufferGeometry();
+  whole.setAttribute('position', new THREE.Float32BufferAttribute(points,3));
+  whole.setIndex([...indices, ...lining, ...scuttle]);
+  whole.computeVertexNormals();
+  const sheet = (faces) => {
+    const part = new THREE.BufferGeometry();
+    part.setAttribute('position', whole.attributes.position);
+    part.setAttribute('normal', whole.attributes.normal);
+    part.setIndex(faces);
+    return part.toNonIndexed();
+  };
+  const skin = sheet(indices);
+  if (lining.length) trim.push(tint(sheet(lining), cabin.tone));
+  if (scuttle.length) trim.push(tint(sheet(scuttle), '#16181a'));
   // Grid the end faces too: their centers and corners lie at different depths
   // after the bumper sweep, so a single triangulated polygon cuts across the lamps.
   const caps = [];

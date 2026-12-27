@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { KINDS, axles, wagonDoors } from './Kinds.js';
+import { KINDS, doorLines, fuelDoor, wagonDoors } from './Kinds.js';
 
 /** What the vehicles are finished in: the materials every car shares, and a street's own paints and glass. */
 
@@ -29,6 +29,15 @@ export function ensureMaterials() {
       '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow;');
   };
   mats.hull.customProgramCacheKey = () => 'vehicle-hull';
+  // Trim is rubber, moulded plastic and upholstery as well as bright metal, all in one mesh. The
+  // dark of it is matt: a wheel well, a seat or a scuttle in full sun mustn't shine like chrome.
+  mats.trim.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
+      float bright = smoothstep(0.1, 0.3, max(max(vColor.r, vColor.g), vColor.b));
+      roughnessFactor = mix(0.94, roughnessFactor, bright);
+      metalnessFactor *= bright;`);
+  };
+  mats.trim.customProgramCacheKey = () => 'vehicle-trim';
 }
 
 /** One set of paints and windows per street. All its cars share a curb-height reflection. */
@@ -113,17 +122,19 @@ export function vehiclePaint(color, envMap, k) {
     color, roughness: 0.26, metalness: envMap ? .50 : .18, clearcoat: 1, clearcoatRoughness: 0.082,
     envMap: envMap ?? null, envMapIntensity: 1.55,
   });
+  // (The box truck's cab doors are drawn on it: nothing here to shade.)
+  if (k.box) return material;
   if(k.lights==='pillar')material.defines={...material.defines,WAGON_FUEL_DOOR:1};
-  const front = k.L / 2 - k.cowl - 0.08;
-  const pillar = k===KINDS.curbWagon ? wagonDoors.pillar : k.workRack ? k.L/2-k.deckZ+.04 : k.van ? k.L / 2 - k.deckZ : (k.L - k.roofF - k.roofR) / 2 + 0.1;
-  // (A two-door has no shut line behind its one door.)
-  const rear = k.pickup ? k.L/2-k.deckZ+.04 : k.van ? pillar - 1.3 : k.doors === 2 ? pillar : axles(k)[1] + k.r + 0.12;
+  const { front, pillar, rear, sweep } = doorLines(k);
+  const flap = fuelDoor(k);
   material.onBeforeCompile = shader => {
     shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
     shader.uniforms.doorWidth = { value: k.W / 2 };
-    shader.uniforms.rearSweep = { value: k.van || k.workRack || k.doors === 2 ? 0 : k===KINDS.curbWagon ? .115 : .28 };
+    shader.uniforms.rearSweep = { value: sweep };
     shader.uniforms.cargoTop = { value: k.van ? k.H - 0.20 : k.belt };
     shader.uniforms.doorHeights = { value: new THREE.Vector2(k.clr + 0.14, k.belt) };
+    // The filler flap, on one side: where its middle is, and half its width and height (none: no flap).
+    shader.uniforms.fuelFlap = { value: flap ? new THREE.Vector4(flap[0], flap[1], k.van || k.pickup ? 0.085 : 0.075, k.van || k.pickup ? 0.075 : 0.062) : new THREE.Vector4(0, 0, 0, 0) };
     shader.vertexShader = 'varying vec3 panelPosition;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n panelPosition = position;');
     shader.fragmentShader = `
@@ -131,6 +142,7 @@ export function vehiclePaint(color, envMap, k) {
       uniform vec3 doorEdges;
       uniform float doorWidth, rearSweep, cargoTop;
       uniform vec2 doorHeights;
+      uniform vec4 fuelFlap;
 
       float doorGap(vec2 p, float lo, float hi) {
         // Rounded lower corners; the top ends at the window sill.
@@ -154,6 +166,14 @@ export function vehiclePaint(color, envMap, k) {
         float fuel=clamp((.0018+.5*aa-circle)/aa,0.,1.);
         gap=max(gap,fuel*smoothstep(.84,.92,panelPosition.x/doorWidth));
       #endif
+      if (fuelFlap.z > 0.0) {
+        // A square with round corners, its shut line as fine as a door's.
+        vec2 q = abs(p - fuelFlap.xy) - fuelFlap.zw + 0.024;
+        float edge = abs(length(max(q,0.0)) + min(max(q.x,q.y),0.0) - 0.024);
+        float aa = max(fwidth(edge),0.0005);
+        float flap = clamp((0.0016+0.5*aa-edge)/aa,0.0,1.0);
+        gap = max(gap, flap*smoothstep(0.84,0.92,panelPosition.x/doorWidth));
+      }
       outgoingLight *= 1.0 - 0.80*gap;
       #include <opaque_fragment>
     `);
