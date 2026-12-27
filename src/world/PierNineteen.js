@@ -96,17 +96,12 @@ function freightShed(batch,wall,m,solid,concrete){
   deck.color.set('#cbcdd0');
   buildPier19Shed(batch,wall,shed,solid,deck,join);
   batch.floor(m.roof,[join,shed[1],[-730.34,23.05]].map(xy),7.55);
-  // Only close the exposed ends and the back of the bulkhead here.
-  // The shared freight hall supplies the entire street wall and lower roof.
-  for(const i of [4,6]){
-    const w=wall(xy(shed[i]),xy(shed[i+1]));
-    // The wall between the wings is open on the freight-bay axis.
-    if(i===6){
-      w.box(m.shed,0,halfWidth-5.2,.055,7.55,-.14,0);
-      w.box(m.shed,halfWidth+5.2,w.length,.055,7.55,-.14,0);
-    }else w.box(m.shed,0,w.length,.055,7.55,-.14,0);
-    w.box(m.roof,0,w.length,7.40,7.65,-.18,.12);
-  }
+  // The shared link owns both turns of its slip wall. Leave the
+  // opening on the axis of the street arch clear behind the bulkhead.
+  const back=wall(xy(shed[6]),xy(shed[7]));
+  back.box(m.shed,0,halfWidth-5.2,.055,7.55,-.14,0);
+  back.box(m.shed,halfWidth+5.2,back.length,.055,7.55,-.14,0);
+  back.box(m.roof,0,back.length,7.40,7.65,-.18,.12);
 }
 
 // Outside the shadow camera, carry the shade of the arch across the
