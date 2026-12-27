@@ -130,15 +130,17 @@ function stoneBand(band,row,block){
   }
 }
 
-function stoneTile(){
+function stoneTile(warm=false){
   const unit=32,width=32*unit,height=16*unit;
   const color=new Uint8ClampedArray(width*height*4),relief=new Uint8Array(width*height);
-  let seed=2642389;
+  let seed=warm ? 196670575 : 2642389;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   function block(col,row,wide,span,dark){
     // The pale slabs have coarse salt-and-pepper inclusions. The
     // darker courses read smoother, with a little blue in the grain.
-    const tone=(dark?118:192)+(dark?22:24)*(random()-.5);
+    const tone=(warm ? (dark?119:164) : (dark?118:192))+(dark?22:24)*(random()-.5);
+    const red=warm ? 28 : dark ? -5 : 3;
+    const blue=warm ? (dark?-18:-31) : dark ? 6 : -4;
     const tilt=(random()-.5)*10,phase=random()*Math.PI*2;
     const crown=208+random()*18;
     for(let v=0;v<span*unit;v++){
@@ -159,9 +161,9 @@ function stoneTile(){
         // Each edge texel covers half mortar and half eased stone.
         const light=joint ? tone*.79+((u===0||v===0)?6:-6) : tone+wash+(u===1||v===1?9:bevel?-5:0);
         const value=light+grit+cloud*(dark?4:7);
-        color[i*4]=value+(dark?-5:3);
+        color[i*4]=value+red;
         color[i*4+1]=value;
-        color[i*4+2]=value+(dark?6:-4);
+        color[i*4+2]=value+blue;
         color[i*4+3]=255;
         relief[i]=joint?65:bevel?192:crown+grit*.32;
       }
@@ -260,23 +262,33 @@ function crossingStones(batch,mat,ring){
   }
 }
 
-function plazaPavement(batch,ground,solid,mask,benchMask){
-  const {stone,cuts}=stoneTile(),cut=3*period;
-  // SurfaceBatch projects (x,-z). Centre a dark band on the main walk
-  // and carry the same square keys continuously over each change of pitch.
-  for(const side of [-1,0,1]){
-    const span=side===0?period:outerPitch;
-    const map=stone.clone(),bump=cuts.clone();
+// Use the same joint positions on both sides of the curb, including
+// the narrower bands past the lights. SurfaceBatch projects (x,-z).
+const pitchChange=3*period;
+function pavingSection(ring,side){
+  const cut=pitchChange;
+  return side ? clip(ring,side*cut,side) : clip(clip(ring,-cut,1),cut,-1);
+}
+function pavingMaterial(solid,tile,side){
+  const span=side===0?period:outerPitch;
+  const mat=solid('#ffffff',.91);
+  mat.map=tile.stone.clone();
+  mat.bumpMap=tile.cuts.clone();
+  for(const map of [mat.map,mat.bumpMap]){
     map.matrixAutoUpdate=false;
-    map.matrix.set(cs/span,-sn/span,.25+(station([0,0])-side*cut)/span,
+    map.matrix.set(cs/span,-sn/span,.25+(station([0,0])-side*pitchChange)/span,
       -sn/(2*rowPitch),-cs/(2*rowPitch),(across([0,0])+rowOffset)/(2*rowPitch),0,0,1);
-    const mat=solid('#ffffff',.91);
-    // Separate the relief from the pigment so the band changes stay flush.
-    bump.matrixAutoUpdate=false;
-    bump.matrix.copy(map.matrix);
-    mat.map=map;mat.bumpMap=bump;mat.bumpScale=.0035;
-    mat.userData.groundTiling=true;
-    const ring=side ? clip(island,side*cut,side) : clip(clip(island,-cut,1),cut,-1);
+  }
+  mat.bumpScale=.0035;
+  mat.userData.groundTiling=true;
+  return mat;
+}
+
+function plazaPavement(batch,ground,solid,mask,benchMask){
+  const tile=stoneTile();
+  for(const side of [-1,0,1]){
+    const mat=pavingMaterial(solid,tile,side);
+    const ring=pavingSection(island,side);
     // Switch masks beyond the shelter without changing grade or stone UVs.
     const red=new THREE.Vector3(1,0,0);
     if(side===1)ground.floor(benchMask.apply(mat.clone(),red),clip(ring,54,1),.05);
@@ -415,6 +427,22 @@ function pavingShade(){
     }
     ctx.restore();
   }
+  // Keep the toe of the crossing bright. The two upright curb faces
+  // cast a narrow contact band on the apron only, fading at the mask ends.
+  ctx.save();
+  path(island);ctx.rect(0,0,canvas.width,canvas.height);ctx.clip('evenodd');
+  const [north,south]=trackLanding.sides;
+  ctx.beginPath();
+  for(const edge of [[island[0],north],[south,island[2]],[island[4],island[5],island[6],island[7]]]){
+    ctx.moveTo((station(edge[0])+56)*scale,(17-across(edge[0]))*scale);
+    for(const p of edge.slice(1))ctx.lineTo((station(p)+56)*scale,(17-across(p))*scale);
+  }
+  for(const [width,value] of [[.46,22],[.26,56],[.17,117],[.09,196]]){
+    const fade=ctx.createLinearGradient(0,0,canvas.width,0);
+    for(const t of [0,.06,.94,1])fade.addColorStop(t,t===0||t===1?'#000':`rgb(0,${value},0)`);
+    ctx.strokeStyle=fade;ctx.lineWidth=width*scale;ctx.stroke();
+  }
+  ctx.restore();
   // Contact fades as the exposed sides taper down to the street.
   // Green shades the track apron and stones, red the adjoining walk.
   for(const {left,run,sides} of [marketLanding,trackLanding]){
@@ -848,47 +876,38 @@ function shelter(batch,w,m,facing){
 // Continue the granite band spacing through the warm concrete track
 // panels in the Steuart Tower aerial. Match the toe of the stone ramp.
 export const plazaLimits=[island[0][0],island[9][0]];
-function trackApron(ground,solid,shade,roadEdge){
-  const canvas=document.createElement('canvas');
-  canvas.width=1024;canvas.height=512;
-  const ctx=canvas.getContext('2d');
-  ctx.fillStyle='#716559';ctx.fillRect(0,0,1024,512);
-  for(let col=0;col<8;col++)for(let row=0;row<4;row++){
-    const x=col*128,y=row*128;
-    const dark=(col%4<2)!==(row===1 && col%2===0);
-    ctx.fillStyle=dark?'#9c8272':'#bfa387';
-    ctx.fillRect(x+1,y+1,127,127);
-    ctx.fillStyle='rgba(255,246,218,.32)';
-    ctx.fillRect(x+1,y+1,126,1);
-    ctx.fillRect(x+1,y+1,1,126);
+
+// A flush setting course at the foot of the curb turns around the
+// platform and both ramp cheeks. Width and roughly 60 cm bond estimated.
+// Intersect adjoining offsets so the fan of stones closes at each corner.
+function apronCourse(batch,wall,edge,m){
+  const spans=edge.slice(1).map((b,i)=>wall(edge[i],b));
+  const mitre=(a,b)=>(a.tx*b.tz-a.tz*b.tx)/(1+a.tx*b.tx+a.tz*b.tz);
+  for(const [i,f] of spans.entries()){
+    // At both ends cut the stones on the same x plane as the track bed.
+    const start=i ? -mitre(spans[i-1],f) : -f.tz/f.tx;
+    const end=i+1<spans.length ? mitre(f,spans[i+1]) : -f.tz/f.tx;
+    const point=([u,d,h])=>f.point(u+d*(start+(end-start)*u/f.length),-.073+h,-d);
+    const face=(mat,points)=>batch.quad(mat,...points.map(point).reverse());
+    stoneCourse(face,m.rim,m.edge,0,f.length,0,.29,Math.max(1,Math.round(f.length/.61)),false);
   }
-  const pixels=ctx.getImageData(0,0,1024,512);
-  let seed=196670575;
-  for(let i=0;i<pixels.data.length;i+=4){
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    const grit=((seed>>>24)-128)*.099;
-    for(let c=0;c<3;c++)pixels.data[i+c]+=grit;
-  }
-  ctx.putImageData(pixels,0,0);
-  const tile=new THREE.CanvasTexture(canvas);
-  tile.colorSpace=THREE.SRGBColorSpace;tile.anisotropy=8;
-  tile.wrapS=tile.wrapT=THREE.RepeatWrapping;
-  tile.matrixAutoUpdate=false;
-  const span=2*period,depth=4*rowPitch;
-  tile.matrix.set(cs/span,-sn/span,.125+station([0,0])/span,
-    -sn/depth,-cs/depth,(across([0,0])+rowOffset)/depth,0,0,1);
-  const mat=solid('#ffffff',.92);
-  mat.map=tile;mat.userData.groundTiling=true;
-  shade.apply(mat,new THREE.Vector3(0,1,0));
-  // Follow the toe of the crossing and the recessed platform so the apron
-  // covers the full notch beyond the end of the canopy.
-  const curb=[island[0]];
+}
+
+function trackApron(batch,ground,wall,solid,shade,roadEdge,m){
   const {left,right,sections,run}=trackLanding;
-  curb.push([left,sections[0].rim(left)],[left,sections[0].rim(left)+run]);
+  const curb=[island[0],[left,sections[0].rim(left)],[left,sections[0].rim(left)+run]];
   for(const {b,rim} of sections)curb.push([b,rim(b)+run]);
-  curb.push([right,sections.at(-1).rim(right)]);
-  curb.push(...island.slice(2,10));
-  ground.floor(mat,[...curb,...roadEdge],-.073);
+  curb.push([right,sections.at(-1).rim(right)],island[2]);
+  // Follow the exposed lip of the boarding island, leaving the original
+  // support polygon intact underneath the platform and the eased joints.
+  apronCourse(batch,wall,[...curb,...platforms[0].slice(2),...island.slice(5,10)],m);
+  const ring=[...curb,...island.slice(3,10),...roadEdge],tile=stoneTile(true);
+  ground.register(ring,-.073);
+  for(const side of [-1,0,1]){
+    const area=pavingSection(ring,side);
+    const mat=pavingMaterial(solid,tile,side);
+    batch.floor(shade.apply(mat,new THREE.Vector3(0,1,0)),area,-.073);
+  }
 }
 
 export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent,roadEdge) {
@@ -932,7 +951,6 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent,roadEdge) 
   m.soffit.map=map;m.soffit.userData.groundTiling=true;
   m.soffit.emissive.set('#655543');m.soffit.emissiveIntensity=.42;
   const shade=pavingShade();
-  trackApron(ground,solid,shade,roadEdge);
   const benchShade=buildPlazaBenches(batch,parent,solid,benches,angle);
   plazaPavement(batch,ground,solid,shade,benchShade);
   crossingCover(batch,solid,m);
@@ -943,6 +961,7 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent,roadEdge) 
     rim:shade.apply(granite('#a9a69c'),green),edge:shade.apply(granite('#605e59'),green),
     joint:shade.apply(m.joint.clone(),green),base:m.base,
   };
+  trackApron(batch,ground,wall,solid,shade,roadEdge,paving);
   for(const ramp of [marketLanding,trackLanding])landingCourses(batch,ground,paving,ramp);
   const blue=new THREE.Vector3(0,0,1);
   const landing={...m,edge:shade.apply(granite('#575552'),blue)};
