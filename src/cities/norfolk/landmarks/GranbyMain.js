@@ -232,50 +232,107 @@ function bank({ mass, formwork }, { ring }, glass, decks) {
   }
 }
 
-// Open horizontal decks behind a brick frame. The tall end bays
-// break the parapet at the stairs, leaving the central roof exposed.
+// Two ranks of decks between Plume and Main. Split at the re-entrant
+// corners so the Granby roof can sit half a lift below the west aisle.
+// Carry the surveyed outlines out to the slab edges only. The shadow
+// walls and the second line of columns sit well behind the openings.
 function garage({ mass, brick }, { ring, top }, glass, decks) {
-  volume(mass, ring, 0, top, recess, decks);
-  // The paired parking aisles and stair tower sit on the long, unbroken
-  // west half of the roof. Leave the two cross aisles open at the ends.
   const west = face(mass, ring[16], ring[0]);
-  for (const offset of [1, 12, 17.2, 28.2]) {
-    for (let i = 0; i <= 26; i++) {
-      const x = 10 + 2.66 * i;
-      const mark = west.rect(x, x + 0.11, -offset, -offset - 5);
-      mass.loft(mark, mark, top, top + 0.045, lintel, { cap: true });
+  const east = face(mass, ring[10], ring[11]);
+  const lower = 4.38, rise = (top - lower) / 4;
+  const apron = [ring[0], ring[1], ...ring.slice(14)];
+  const wing = ring.slice(1, 15);
+  const low = top - rise / 2;
+
+  function rank(plan, axis, high, first, last, depth) {
+    const dy = (high - lower) / 4;
+    volume(mass, plan, 0, lower, recess);
+    volume(mass, axis.rect(first, last, -3.6, -depth), lower, high - 0.22, recess);
+    for (let i = 0; i <= 4; i++) {
+      const y = lower + i * dy;
+      volume(mass, plan, y - 0.25, y, slate, i === 4 ? decks : null);
     }
   }
-  volume(mass, west.rect(82, 88, -1, -10), top, top + 3.3, masonry[2], decks);
-  volume(mass, west.rect(81.7, 88.3, -0.7, -10.3), top + 3.3, top + 3.66, precast, decks);
+  rank(apron, west, top, 3.7, 85.4, 32.5);
+  rank(wing, east, low, -14.1, 40.4, 29.5);
+
+  // Exposed roof aisles either side of the sloped cross-over.
+  function stalls(f, start, count, offsets, y) {
+    for (const d of offsets) {
+      for (let i = 0; i <= count; i++) {
+        const x = start + i * 2.64;
+        f.band(x, x + 0.105, y + 0.024, y + 0.054, -d, lintel, -d - 4.92);
+      }
+      f.band(start, start + count * 2.64, y + 0.024, y + 0.054, -d, lintel, -d - 0.11);
+    }
+  }
+  stalls(west, 11, 25, [1.2, 12.4, 17.54], top);
+  stalls(west, 11, 4, [28.74], top);
+  stalls(west, 34.76, 16, [28.74], top);
+  stalls(east, -6.5, 13, [1.3, 12.5], low);
+  stalls(east, -6.5, 11, [17.64], low);
+
+  // Build from the common edge so the ramp head meets the high slab
+  // exactly. Stop both parapets before the opening in the last aisle.
+  const joint = face(mass, ring[1], ring[14]);
+  const a = joint.length - 19, b = joint.length - 11;
+  for (const [l, r] of [[0, a], [b, joint.length]]) {
+    joint.band(l, r, top, top + 0.82, 0, cornice, -0.35);
+    joint.band(l, r, top + 0.82, top + 0.96, 0.04, lintel, -0.39);
+  }
+  const ramp = depth => joint.rect(a, b, depth, 0);
+  mass.loft(ramp(11.9), ramp(0.05), low, top, roofs[0], { cap: true });
+  for (const x of [a, b - 0.32]) {
+    const cheek = d => joint.rect(x, x + 0.32, d, 0);
+    volume(mass, cheek(11.9), low, low + 0.9, cornice);
+    mass.loft(cheek(11.9), cheek(0.05), low + 0.9, top + 0.9, precast, { cap: true });
+  }
+  const core = west.rect(80, 88, -1, -10);
+  volume(mass, core, top, top + 3.3, masonry[2]);
+  around(mass, core, ({ length, point, panel }) => {
+    brickFace(brick, point(0), point(length), top + 3.3, masonry[0], top);
+    panel(1, length - 1, top + 0.73, top + 2.72, slate, 0.06);
+  });
+  volume(mass, west.rect(79.7, 88.3, -0.7, -10.3), top + 3.3, top + 3.66, precast, decks);
+
   around(mass, ring, (f, i) => {
     const { length: w, band, point } = f;
-    if (w < 6) return;
-    band(0, w, top, top + 0.84, 0, cornice, -0.28);
-    const count = Math.ceil(w / 8.8);
+    if (w < 1) return;
+    const high = i >= 2 && i < 14 ? low : top;
+    const count = Math.ceil(w / 8.8), bay = w / count;
+    const dy = (high - lower) / 4;
+    if (w < 6) {
+      band(0, w, 0, high + 0.84, 0.08, masonry[2], -0.27);
+      brickFace(brick, point(0, 0.08), point(w, 0.08), high + 0.84, masonry[0]);
+      return;
+    }
     for (let j = 0; j < count; j++) {
-      const a = j * w / count, b = (j + 1) * w / count;
+      const a = j * bay, b = a + bay;
       const stair = (i === 10 || i === 15) && j === count - 1;
-      const high = stair ? top + 3 : top;
-      const width = stair ? 1.65 : 0.63;
-      if (stair) volume(mass, f.rect(a, b, 0, -5), top, high, masonry[2], decks);
+      const cap = stair ? top + 3 : high + 0.88;
+      const width = stair ? 1.38 : 0.56;
       for (const x of [a, b - width]) {
-        band(x, x + width, 0, high, 0.22, masonry[2]);
-        brickFace(brick, point(x, 0.22), point(x + width, 0.22), high, masonry[0], 0, {});
+        band(x, x + width, 0, cap, 0.16, masonry[2], -0.86);
+        brickFace(brick, point(x, 0.16), point(x + width, 0.16), cap, masonry[0], 0, {});
+        if (bay > 6) band(x, x + width, lower, high, -2.62, cornice, -3.2);
       }
       if (stair) {
-        for (let k = 0; k < 6; k++) lights(glass, f, a + width, b - width, k * 3.4, k * 3.4 + 3.38, 3, silver);
-        band(a, b, high - 0.4, high, 0.44, lintel);
-      } else {
-        lights(glass, f, a + width, b - width, 0.32, 4.08, 5, bronze, j);
-        for (let k = 0; k <= 4; k++) {
-          const y = 4.1 + (top - 5.22) * k / 4;
-          band(a + width, b - width, y, y + 1.12, 0.12, cornice);
-          band(a + width, b - width, y + 1, y + 1.12, 0.18, lintel);
+        volume(mass, f.rect(a, b, 0, -4.6), lower, cap, masonry[2], decks);
+        for (let k = 0; k < 6; k++) {
+          const y = k * cap / 6;
+          lights(glass, f, a + width, b - width, y, y + cap / 6 - 0.08, 3, silver);
         }
+        band(a, b, cap - 0.4, cap, 0.34, lintel);
+        continue;
+      }
+      lights(glass, f, a + width, b - width, 0.34, lower - 0.38, 5, bronze, j);
+      band(a, b, 0, 0.34, 0.14, cornice);
+      for (let k = 0; k <= 4; k++) {
+        const y = lower + dy * k;
+        band(a + width, b - width, y - 0.32, y + 0.74, 0.04, cornice, -0.32);
+        band(a + width, b - width, y + 0.74, y + 0.88, 0.11, lintel, -0.36);
       }
     }
-    band(0, w, top - 0.3, top, 0.32, lintel);
   });
 }
 

@@ -10,90 +10,116 @@ function block(mass, ring, base, top, tone, roof = roofs[1]) {
   mass.block(ring, { base, top, tone, roof, edges: false, soffit: base > 0 });
 }
 
-// A continuous mirror wall. Group the panes into vertical lights
-// and put the narrow opaque spandrel just behind each slab edge.
-function curtain(glass, f, base, top, floors, pitch, frame) {
+// The glass wraps the chamfered corners. Align spandrels across the
+// change in plan and carry the pale bands around the corner lights.
+function curtain(glass, f, base, pitch, floors, corner) {
   const { length: w, point, panel } = f;
-  const n = Math.max(1, Math.round(w / pitch));
-  const h = (top - base) / floors;
+  const n = Math.max(1, Math.round(w / 1.54)), bay = w / n;
   for (let i = 0; i < floors; i++) {
-    const y = base + h * i;
-    const high = i / floors > 0.55;
-    panel(0, w, y, y + 0.48, frame, 0.048);
+    const y = base + pitch * i;
+    const cap = i === floors - 1, belt = i === floors - 2;
+    const height = cap ? pitch : belt ? 1.14 : 0.7;
+    panel(0, w, y, y + height, corner || belt || cap ? silver : slate, 0.035);
     for (let j = 0; j < n; j++) {
-      const a = j * w / n, b = (j + 1) * w / n;
-      const tone = (j + Math.floor(i / 3)) % 4;
-      glass.panel(point(a + 0.033), point(b - 0.033), y + 0.52, y + h - 0.035,
-        officeGlass[high ? 1 : 0], 0.065, high ? sky : officeGlass[tone]);
+      const a = j * bay, b = a + bay;
+      const tint = officeGlass[(j + Math.floor(i / 3)) % 4];
+      if (!cap) {
+        glass.panel(point(a + 0.044), point(b - 0.044), y + height, y + pitch - 0.07,
+          officeGlass[i > 7 ? 1 : 0], 0.065, i > 9 ? sky : tint);
+      } else {
+        // Flush metal cassettes surrounding the recessed louvre strip.
+        panel(a + 0.035, b - 0.035, y + 0.06, y + pitch - 0.08, silver, 0.072, lintel);
+      }
     }
+    if (!corner) panel(0, w, y, y + 0.105, silver, 0.085);
   }
 }
 
-// The broad rear shoulder ends below the narrower south head.
-// Follow the slight skew of the Main frontage, with rounded corner
-// lights and an inset joint between the two curtain walls.
+// The taller head faces Main. Its outer glass folds around both corners
+// to a pair of projecting metal jambs above the podium's stone frames.
 export function mainTower(mass, glass, decks, { ring, top }) {
   const { point } = face(mass, ring[7], ring[8]);
   const p = (x, d) => point(x, -d);
   const square = (l, r, a, b) => [p(l, a), p(r, a), p(r, b), p(l, b)];
-  const head = [
-    [2.3, 0], [38.4, 0], [39.6, 0.32], [40.48, 1.2], [40.8, 2.4],
-    [40.8, 28.6], [0.5, 28.6], [0.1, 2.4], [0.4, 1.2], [1.2, 0.32],
-  ].map(([x, d]) => p(x, d));
-  const shoulder = square(1.1, 39.3, 28.6, 59.9);
-  const podium = 21.2, crown = top - 4.3;
+  const podium = 20.5, crown = top - 3.55, pitch = (crown - podium) / 14;
+  const head = [[4.1, 0.14], [37.3, 0.14], [40.94, 3.78], [40.94, 30.4],
+    [37.7, 33.64], [3.9, 33.64], [0.66, 30.4], [0.66, 3.58]].map(([x, d]) => p(x, d));
+  // Narrow reveals separate the two wings. The shoulder steps back
+  // behind the head and stops two storeys short of its metal crown.
+  const shoulder = square(2.15, 39.45, 33.64, 59.6);
   block(mass, ring, 0, podium, lintel);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     if (w < 3 || i === 4) return;
     const bays = Math.max(1, Math.round(w / 13));
     const step = w / bays;
-    band(0, w, 5.15, podium, 0.18, lintel);
+    const portal = i === 7 || i === 0;
     for (let j = 0; j < bays; j++) {
-      const l = j * step, r = l + step;
+      const l = j * step, r = (j + 1) * step;
       lights(glass, f, l + 0.68, r - 0.68, 0.32, 5.12, 7, silver, j);
       for (const x of [l, r - 0.66]) band(x, x + 0.66, 0, 5.18, 0.16, lintel);
       band(l, r, 0, 0.32, 0.12, cornice);
-      // Large gridded openings between the stone piers.
-      const frame = face(mass, f.point(l + 0.94, 0.2), f.point(r - 0.94, 0.2));
+      const frame = face(mass, f.point(l + 1.04, 0.05), f.point(r - 1.04, 0.05));
       for (let k = 0; k < 7; k++) {
-        lights(glass, frame, 0, frame.length, 6.05 + k * 1.9, 7.95 + k * 1.9, 6, silver, j);
+        lights(glass, frame, 0, frame.length, 5.94 + k * 1.9, 7.84 + k * 1.9, 6, silver, j);
       }
-      for (const x of [l, r - 0.55]) band(x, x + 0.55, 5.15, podium, 0.48, lintel);
+      // Deep reveals with splayed heads under the projecting belt.
+      for (const x of [l, r - 0.91]) {
+        band(x, x + 0.91, 5.15, podium, 0.65, lintel);
+        if (portal) mass.loft(f.rect(x, x + 0.91, 0.66, 0.22), f.rect(x, x + 0.91, 1.23, 0.22),
+          podium - 1.66, podium - 0.58, silver, { cap: true });
+      }
     }
-    band(0, w, 5.12, 5.36, 0.58, silver);
-    band(0, w, podium - 0.68, podium, 0.8, silver);
-    if (i === 7 || i === 0) {
+    band(0, w, 5.12, 5.49, 0.69, silver);
+    band(0, w, podium - 0.68, podium, portal ? 1.26 : 0.76, silver);
+    if (portal) {
       const mid = w / 2;
       band(mid - 6.5, mid + 6.5, 4.8, 5.06, 2.55, slate);
       band(mid - 6.6, mid + 6.6, 5.06, 5.25, 2.63, silver);
     }
   });
 
-  function shaft(plan, high, floors, front) {
+  function shaft(plan, floors, front) {
+    const high = podium + floors * pitch;
     block(mass, plan, podium, high, silver);
     around(mass, plan, (f, i) => {
-      if (front && i === 5) {
-        f.panel(0, f.length, high - 5, high, silver, 0.03);
-        return;
+      const { length: w, band, panel } = f;
+      // Only the projecting head has a visible wall above the join.
+      if (!front && i === 0) return;
+      const shared = front && i === 4;
+      const base = shared ? high - 2 * pitch : podium;
+      curtain(glass, f, base, pitch, shared ? 2 : floors, w < 6);
+      band(0, w, high - 0.17, high + 0.12, 0.18, silver, -0.22);
+      if (w < 6 || !front) return;
+      for (const x of [0.26, w / 2, w - 0.26]) {
+        band(x - 0.24, x + 0.24, base, high, 0.36, lintel);
+        if (x !== w / 2) {
+          for (let j = 0; j < (shared ? 2 : floors); j++) {
+            const y = base + j * pitch;
+            panel(x - 0.2, x + 0.2, y + 0.75, y + pitch - 0.1, silver, 0.38, sky);
+          }
+        }
       }
-      const w = f.length;
-      curtain(glass, f, podium, high - 1.5, floors, 1.68, w < 3 ? silver : officeGlass[1]);
-      if (w < 3) return;
-      f.band(0, w, high - 1.51, high, 0.14, silver);
-      if (!front) return;
-      for (const x of [3.6, w / 2, w - 3.6]) f.band(x - 0.2, x + 0.2, podium, high, 0.38, lintel);
-      f.band(3.6, w - 3.6, high - 5.3, high - 4.52, 0.18, silver);
+      for (const [a, b] of [[2.48, w / 2 - 1.2], [w / 2 + 1.2, w - 2.48]]) {
+        panel(a, b, high - 2.65, high - 0.88, slate, 0.09);
+        for (let j = 0; j < 6; j++) {
+          const y = high - 2.55 + 0.28 * j;
+          panel(a, b, y, y + 0.115, windows[1], 0.115, silver);
+        }
+      }
     });
     roofSheets(decks, plan, high + 0.02, 0);
   }
-  shaft(shoulder, crown - 5, 12, false);
-  shaft(head, crown, 14, true);
-  const penthouse = square(6, 35, 3, 24);
-  block(mass, penthouse, crown, top, lintel);
-  around(mass, penthouse, ({ band, length }) => {
-    band(0, length, top - 0.32, top, 0.25, silver);
-    for (let i = 0; i < 6; i++) band(3, length - 3, top - 3.6 + i * 0.38, top - 3.37 + i * 0.38, 0.08, slate);
+  shaft(shoulder, 12, false);
+  shaft(head, 14, true);
+  const penthouse = square(8.5, 32.6, 6, 25);
+  block(mass, penthouse, crown, top, silver);
+  around(mass, penthouse, ({ band, panel, length }) => {
+    band(0, length, top - 0.21, top, 0.25, lintel);
+    const n = Math.ceil(length / 2.2);
+    for (let i = 0; i < n; i++) {
+      panel(i * length / n + 0.03, (i + 1) * length / n - 0.03, crown, top - 0.23, silver, 0.06, lintel);
+    }
   });
   roofSheets(decks, penthouse, top + 0.02, 0);
 }

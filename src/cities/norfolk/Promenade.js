@@ -79,7 +79,8 @@ export function promenade({ walks, downtown, crossingBed, bars, trees }, garden)
   // The Boush court walk and its Brooke crossing are fitted in BoushStreet.
   pave([[-310.19, 617.2], [-311, 681]]);
   pave([[-312, 700], [-317, 752], [-319, 852]]);
-  pave([[-296, 852], [-235, 852], [-176, 853]]);
+  // The garage and bank frontage continues this walk in GranbyStreet.
+  pave([[-296, 852], [-248, 852]]);
   pave([[-317, 789], [-348, 790], [-375, 790], [-428, 790]], 4);
   pave([[-320, 852], [-321, 866]], 3.6);
 

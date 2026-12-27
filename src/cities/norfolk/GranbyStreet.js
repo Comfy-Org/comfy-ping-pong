@@ -1371,7 +1371,7 @@ function metroCorner({ borders, promenade, downtown }, kerbs, asphalt, mass, pat
 // Plume to Main. The western walk pinches between the garage and
 // the gutter. Follow that wall, then fan back out to the bank steps.
 // Stop both raised banks before the mapped crossing on each end.
-function mainWalk(roads, { promenade, walks, downtown, borders }, kerbs, asphalt, mass) {
+function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossingBed, bars }, kerbs, asphalt, mass) {
   const granby = roads.find(r => r.id === 20608169);
   const [south, north] = granby.pts.slice(1, 3);
   const at = z => [north[0] + (south[0] - north[0]) * (z - north[1]) / (south[1] - north[1]), z];
@@ -1391,7 +1391,20 @@ function mainWalk(roads, { promenade, walks, downtown, borders }, kerbs, asphalt
   pave([[-165.2, 845.8], [-160.4, 845.95], [-134, 846.7]], 2.8);
   pave([[-142.4, 841.12], [-142.56, 845.31]], 5.2);
   pave([[-142.66, 848.06], [-142.8, 853.14]], 5.2);
-  pave([[-208, 851.14], [-177.1, 852.54]], 2.25);
+  // Meet the Boush flags with one course. Narrow the field past the
+  // garage return, then follow the bank wall up to the Granby ramp.
+  promenade.shape([[-249, 844.41], [-245.8, 844.41], [-209.6, 849.8],
+    [-209.6, 853.96], [-249, 853.6]]);
+  const route = [[-248, 852], [-234, 852.04], [-218.74, 852.05], [-208.6, 852.54], [-177.1, 852.95]];
+  const start = downtown.length;
+  pave(route, 2.24);
+  for (const run of downtown.slice(start)) run.promenade = true;
+
+  // The crossing is skew to Main. Run the ladder between the two
+  // dropped kerbs and fit the south landing to the opposite sidewalk.
+  const cross = (z, d) => [-236.5 - (z - 858) * 0.4 + d, z];
+  paintLadder(crossingBed, bars, cross, 3.2, 853.78, 862.36);
+  landings.push({ at: (t, d) => cross(862.36 + t, d), width: 3.2, length: 5.62 });
 
   // Carry the opposite walk through the mouth of each drive at grade.
   // Break the raised edges at the crossing landings, including the
@@ -1402,8 +1415,12 @@ function mainWalk(roads, { promenade, walks, downtown, borders }, kerbs, asphalt
   const west = [[-231, 857.92], [-218.74, 857.91], [-183, 859.11]];
   const east = [[-156.4, 860.28], [-142.21, 861.07], [-137.96, 861.14],
     [-119.1, 861.45], [-103, 862.01]];
-  banks(mass, borders, [[-244, 858.06], [-237, 858]], 8.5, [1]);
-  banks(mass, borders, [...west, [-177.5, 859.29]], 8.5, [1]);
+  const gutter = [[-249, 853.6], [-244, 853.66], [-237.25, 853.68]];
+  kerbs.ribbon(gutter, 0.68, false);
+  const stations = gutter.map(([x, z]) => d => [x, z + 0.15 - d]);
+  sidewalkCurb(mass, stations, 0.3, false, true);
+  borders.push({ stations, width: 0.3 });
+  banks(mass, borders, [[-232.52, 857.93], ...west, [-177.5, 859.29]], 8.5, [1]);
   banks(mass, borders, east, 8.5, [1]);
   banks(mass, borders, west, 8.5, [-1]);
   banks(mass, borders, east.slice(0, 2), 8.5, [-1]);

@@ -663,6 +663,7 @@ export function boulevards(plan, plaza) {
     if (olneyCrossings.has(road.id)) continue; // fitted to the refuge islands in MonticelloNorth
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
     if (road.id === 408624565 || road.id === 1492977175 || road.id === 1492977177) continue; // Brooke to City Hall in GranbyStreet
+    if (road.id === 611709190) continue; // skew ladder between the Main Street kerbs in GranbyStreet
     if (road.id === 625191254 || road.id === 625191256) continue; // fitted to the campus gutters in GranbyStreet
     if (road.id === 1215394612) continue; // paired Yarmouth parking cuts in WestWalks
     if (road.id === 1478676484) continue; // brick crossing at the Scope steps in PlazaApproach
