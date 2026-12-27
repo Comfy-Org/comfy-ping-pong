@@ -409,21 +409,20 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
   // The cast wall is continuous between the brick bands. Bed the
   // units on a stone backing so the joints never open onto the sky.
   function slabs(start, end, base, high, depth) {
-    const count = Math.round((end - start) / 3.86), pitch = (end - start) / count;
-    band(start, end, base, high, 0.06, cornice, -0.08);
     const upper = high - base > 8;
-    const courses = upper ? 3 : 1;
+    // Full-height precast leaves sit above a shorter belt of ashlar.
+    // The shadow behind each bevel continues down to the water table.
+    const count = Math.round((end - start) / (upper ? 2.94 : 1.87));
+    const pitch = (end - start) / count;
+    band(start, end, base, high, 0.06, cornice, -0.08);
     for (let i = 0; i < count; i++) {
       const [x, z] = point(start + (i + 0.5) * pitch);
-      const out = depth - (i % 3 === 1 ? 0.035 : 0);
-      const section = (y, d) => [y, pitch - 0.034, depth, 0, d - depth / 2];
-      for (let k = 0; k < courses; k++) {
-        const y = base + k * (high - base) / courses;
-        const h = base + (k + 1) * (high - base) / courses - 0.025;
-        const light = [1.47, 1.42, 1.44, 1.49][(i + k) % 4];
-        formwork.add(casting([section(y, out - 0.03), section(y + 0.065, out),
-          section(h - 0.06, out), section(h, out - 0.03)], 0.028, [1, light, light, 0.88]), x, 0, z, turn);
-      }
+      const out = depth - (i % 3 === 1 ? 0.045 : 0);
+      const section = (y, d) => [y, pitch - 0.036, depth, 0, d - depth / 2];
+      const light = [1.51, 1.43, 1.48, 1.55][i % 4];
+      const leaf = [section(base, out - 0.045), section(base + 0.08, out),
+        section(high - 0.42, out), section(high - 0.035, out - 0.018)];
+      formwork.add(casting(leaf, 0.045, [0.94, light, light, 0.86]), x, 0, z, turn);
     }
   }
   // The deep green plinth turns down into a dark stone foot.
@@ -439,8 +438,12 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
     band(l, r, y, h, 0.048, masonry[2]);
     for (let i = 0; i < count; i++) {
       const start = l + i * pitch, end = start + pitch - 0.048;
-      band(start, end, y, h, 0.13, masonry[0]);
-      brickFace(bricks, point(start, 0.13), point(end, 0.13), h, masonry[0], y, { offset: start, rise: y });
+      const out = i % 2 ? 0.13 : 0.16;
+      band(start, end, y, h, out, masonry[0]);
+      // Turn the last course upright beneath the limestone drip.
+      brickFace(bricks, point(start, out), point(end, out), h - 0.24, masonry[0], y, { offset: start, rise: y });
+      const [x, z] = point((start + end) / 2, out + 0.024);
+      bricks.add(brickPanel(0.24, end - start, masonry[0], { rise: start }).rotateZ(Math.PI / 2), x, h - 0.12, z, turn);
     }
     band(l, r, h, h + 0.13, 0.26, cornice);
     band(l, r, h + 0.13, h + 0.3, 0.33, lintel);
@@ -473,79 +476,132 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
   band(span, w, top + 0.27, top + 0.42, 0.61, slate, -0.68);
 }
 
-// A two-storey porch on the axis of the paved fan. Cut the vestibule
-// back into the cinema and keep the entire projection above the walk.
+// Carry the fan paving into the same splayed jambs as the door screen.
+export function greenSill(ring) {
+  const { point } = edgeFrame(ring[27], ring[0]);
+  return [point(-JAMB), point(JAMB), point(-3.39, -PORCH), point(3.39, -PORCH)];
+}
+
+// Two pairs of doors between fixed sidelights, with a continuous
+// transom above. Keep even the pull rails behind the surveyed line.
+function greenDoors(panes, { point, band }, turn) {
+  const pitch = 3.4 / 3, depth = 0.11 - PORCH;
+  const section = (l, r, low, high, d) => {
+    const [x, z] = point((l + r) / 2, d);
+    const pane = new PlaneGeometry(r - l, high - low);
+    const uv = pane.attributes.uv;
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(i, 0.5 + (uv.getX(i) ? -l : -r) / 6.8, (uv.getY(i) ? high : low) / 4);
+    panes.add(pane, x, (low + high) / 2, z, turn);
+  };
+  band(-3.44, 3.44, 0, 4, depth - 0.04, recess, -PORCH);
+  for (let i = -3; i < 3; i++) {
+    const l = i * pitch, r = l + pitch;
+    const door = i >= -2 && i < 2;
+    const d = depth + (door ? 0 : 0.15);
+    section(l, r, 0.13, 2.61, d);
+    band(l, r, 0, door ? 0.26 : 0.44, d + 0.07, door ? silver : patina, d - 0.04);
+    band(l, r, 0.9, 1.01, d + 0.074, patina, d);
+    if (door) {
+      const u = i % 2 ? l + 0.16 : r - 0.16;
+      band(u - 0.026, u + 0.026, 0.78, 1.48, d + 0.21, silver, d + 0.16);
+      for (const y of [0.83, 1.39]) band(u - 0.025, u + 0.025, y, y + 0.052, d + 0.18, silver, d);
+    }
+  }
+  section(-3.4, 3.4, 2.61, 3.94, depth + 0.16);
+  for (let i = -3; i <= 3; i++) {
+    const x = i * pitch, width = i % 2 ? 0.046 : 0.073;
+    band(x - width, x + width, 0, 4, depth + 0.25, patina, -PORCH);
+  }
+  band(-3.45, 3.45, 2.51, 2.72, depth + 0.31, patina, -PORCH);
+  band(-3.46, 3.46, 3.86, 4.02, depth + 0.32, slate, -PORCH);
+}
+
+// A shallow stone pediment with a recessed tympanum. Each metal
+// roof plane goes all the way back to the high auditorium wall.
+function greenGable(mass, { band, rect }, front) {
+  band(-5.48, 5.48, 12.08, 13.22, front, lintel, -0.08);
+  band(-5.63, 5.63, 13.22, 13.39, front + 0.22, cornice, -0.08);
+  band(-5.83, 5.83, 13.39, 13.64, front + 0.45, lintel, -0.08);
+  const base = 13.64, peak = 16.45;
+  mass.loft(rect(-5.72, 5.72, front, -0.1), rect(-0.04, 0.04, front, -0.1),
+    base, peak, precast, { cap: true });
+  for (const side of [-1, 1]) {
+    const rake = (half, low, high, width, nose, back, tone) => {
+      const edge = x => rect(x - width, x + width, nose, back);
+      mass.loft(edge(side * half), edge(0), low, high, tone, { cap: true, soffit: true });
+    };
+    rake(5.08, base, peak - 0.32, 0.14, front + 0.08, front - 0.21, cornice);
+    rake(5.7, base, peak, 0.32, front + 0.39, -0.24, lintel);
+    rake(5.96, base, peak + 0.16, 0.2, front + 0.49, -0.38, slate);
+    // A separate return below each eave follows the pier, leaving
+    // the shadow at the head of the upper glass uninterrupted.
+    const c = 4.59 * side;
+    band(c - 0.94, c + 0.94, 11.54, 12.08, front + 0.13, lintel, -0.12);
+    band(c - 1, c + 1, 11.46, 11.62, front + 0.19, cornice, -0.14);
+  }
+}
+
+// On the Green the two brick piers carry a shallow projecting bay.
+// Corbel the masonry above the through walk, without moving the jambs.
 function greenEntry({ mass, glass: panes, formwork }, bricks, f, top) {
   const { band, point, rect } = f;
   const [x, z] = point(0), [u, v] = point(1);
   const turn = Math.atan2(v - z, x - u);
-  const front = 3.86;
-  const screen = (width, base, head, depth, count, transom) => {
-    const [px, pz] = point(0, depth);
-    panes.add(new PlaneGeometry(width, head - base), px, (base + head) / 2, pz, turn);
-    for (let j = 0; j <= count; j++) {
-      const c = width * (j / count - 0.5);
-      band(c - 0.058, c + 0.058, base, head, depth + 0.15, bronze, depth - 0.06);
-    }
-    for (const y of [base, transom, head - 0.16])
-      band(-width / 2, width / 2, y, y + 0.16, depth + 0.17, bronze, depth);
-  };
-  band(-JAMB, JAMB, 0, 0.026, 0.1, cornice, -PORCH);
-  screen(6.8, 0.026, 4.02, 0.09 - PORCH, 6, 2.64);
-  band(-JAMB, JAMB, 4.02, top, 0.12, recess, -PORCH);
-
+  const front = 2.38;
+  greenDoors(panes, f, turn);
+  // Stay behind the continuous stone backing above the pediment so
+  // the vertical panel joints stay the same colour across the bay.
+  band(-JAMB, JAMB, 4.02, top, -0.04, recess, -PORCH);
   for (const s of [-1, 1]) {
-    const c = s * 4.58;
+    const c = s * 4.6;
     const pier = [point(s * JAMB, 0.22), point(s * 5.44, 0.22),
       point(s * 5.44, -PORCH), point(s * 3.39, -PORCH)];
     mass.block(s > 0 ? pier : pier.slice().reverse(), { top: 4.02, tone: masonry[2], edges: false });
-    brickFace(bricks, point(c - 0.82, 0.22), point(c + 0.82, 0.22), 4.02, masonry[0], 0.56, {});
-    band(c - 0.84, c + 0.84, 0, 0.56, 0.25, cornice);
-    const knee = d => rect(c - 0.84, c + 0.84, d, -0.12);
-    mass.loft(knee(0.25), knee(front), 2.81, 4.02, masonry[2], { cap: true });
-    // Splay the jambs back to the glass, with a stone head under
-    // the cantilever. The full-width doorway stays at pavement level.
+    brickFace(bricks, point(c - 0.84, 0.22), point(c + 0.84, 0.22), 3.01, masonry[0], 0.56, {});
     brickFace(bricks, s > 0 ? pier[3] : pier[0], s > 0 ? pier[0] : pier[3], 3.94, masonry[0], 0.56, {});
-    // Return the bond to the wall and into the deep window reveal.
-    band(c - 0.86, c + 0.86, 4.24, 13.14, front, masonry[0], -0.05);
-    const left = point(c - 0.86, front), right = point(c + 0.86, front);
-    for (const [a, b] of [[point(c - 0.86), left], [left, right], [right, point(c + 0.86)]])
-      brickFace(bricks, a, b, 13.14, masonry[0], 4.24, { rise: 4.24 });
-    for (const y of [5.63, 12.06])
-      band(c - 0.93, c + 0.93, y, y + 0.42, front + 0.12, lintel, -0.06);
+    band(c - 0.84, c + 0.84, 0, 0.56, 0.25, cornice);
+    // Two sloping stone courses turn the brick pier out over the walk.
+    const knee = (d, half) => rect(c - half, c + half, d, -0.12);
+    mass.loft(knee(0.24, 0.74), knee(1.02, 0.76), 3, 3.57, precast);
+    mass.loft(knee(1.02, 0.76), knee(front, 0.84), 3.57, 3.92, cornice);
+    band(c - 0.89, c + 0.89, 3.92, 4.2, front + 0.1, cornice, -0.12);
+    band(c - 0.84, c + 0.84, 4.2, 12.08, front, masonry[0], -0.05);
+    const left = point(c - 0.84, front), right = point(c + 0.84, front);
+    for (const [a, b] of [[point(c - 0.84), left], [left, right], [right, point(c + 0.84)]])
+      brickFace(bricks, a, b, 11.52, masonry[0], 4.2, { rise: 4.2 });
   }
-  // The bay over the door has a pale stone fascia and a deep
-  // window opening. Return the glass head and sill to a dark backing
-  // instead of leaving a view straight through the upper storey.
-  band(-5.56, 5.56, 4.02, 4.27, front + 0.2, slate, -PORCH);
-  band(-3.73, 3.73, 4.27, 7.38, front - 0.36, precast);
-  for (let i = -1; i <= 1; i++) {
-    const c = i * 2.19;
-    brickFace(formwork, point(c - 1.08, front - 0.36), point(c + 1.08, front - 0.36),
-      7.21, lintel, 4.63, { scale: 1.6 });
+
+  // Return the dark green fascia through the entrance. Pale coffers
+  // step back to the glazed doors inside the deep jambs.
+  band(-JAMB, JAMB, 3.93, 4.35, front, patina, -PORCH);
+  for (let i = -3; i < 3; i++) {
+    const a = i * JAMB / 3;
+    for (const [back, out] of [[-2.18, -0.16], [-0.08, front - 0.32]])
+      band(a + 0.04, a + JAMB / 3 - 0.04, 3.88, 3.94, out, cornice, back);
   }
-  for (const s of [-1, 1]) {
-    const c = s * 3.5;
-    band(c - 0.23, c + 0.23, 4.59, 7.38, front - 0.09, lintel);
-    band(c - 0.23, c + 0.23, 7.38, 11.93, front - 0.16, precast);
+  band(-JAMB, JAMB, 4.35, 7.73, front - 0.28, cornice, -0.12);
+  for (let i = -2; i < 2; i++) {
+    const l = i * 1.865;
+    brickFace(formwork, point(l + 0.02, front - 0.28), point(l + 1.845, front - 0.28),
+      7.43, lintel, 4.62, { scale: 2 });
   }
-  band(-3.73, 3.73, 4.27, 4.63, front, lintel);
-  band(-3.79, 3.79, 7.21, 7.56, front + 0.12, lintel);
-  band(-3.27, 3.27, 7.56, 11.93, front - 1.14, recess);
-  screen(6.54, 7.56, 11.93, front - 1.02, 4, 10.42);
-  band(-3.27, 3.27, 8.28, 8.38, front - 0.83, bronze, front - 1.02);
-  band(-3.32, 3.32, 11.65, 11.93, front - 0.49, slate);
-  band(-3.73, 3.73, 11.93, 13.14, front - 0.14, lintel);
-  band(-5.56, 5.56, 12.75, 13.14, front + 0.18, lintel, -0.34);
-  for (const s of [-1, 1]) {
-    const r = s * 4.39;
-    band(r - 0.82, r + 0.82, 11.64, 12.75, front + 0.22, precast, front - 1.12);
+  band(-JAMB, JAMB, 4.35, 4.62, front + 0.08, lintel, -0.1);
+  band(-JAMB, JAMB, 7.43, 7.73, front + 0.16, lintel, -0.1);
+
+  // A single wide light, recessed below the stone head. Green
+  // mullions line through with the door pairs and side lights.
+  const depth = front - 0.72;
+  band(-JAMB, JAMB, 7.73, 12.08, depth - 0.09, recess, -0.16);
+  const [px, pz] = point(0, depth);
+  panes.add(new PlaneGeometry(7.52, 4.35), px, 9.905, pz, turn);
+  for (let i = -3; i <= 3; i++) {
+    const c = i * 1.22;
+    band(c - 0.07, c + 0.07, 7.73, 12.08, depth + 0.19, patina, depth - 0.12);
   }
-  pediment(mass, f, 0, 5.54, 13.6, front + 0.09, -0.34, 0.48);
-  for (const s of [-1, 1]) {
-    const cap = r => rect(s * r - 0.28, s * r + 0.28, front + 0.64, -0.12);
-    mass.loft(cap(5.97), cap(0), 13.9, 16.83, slate, { cap: true, soffit: true });
-  }
+  for (const y of [7.73, 8.64, 10.96, 11.9])
+    band(-JAMB, JAMB, y, y + 0.14, depth + 0.22, patina, depth);
+  greenGable(mass, f, front);
 }
 
 // Rows of sloping roof lights above the auditorium and beside the
