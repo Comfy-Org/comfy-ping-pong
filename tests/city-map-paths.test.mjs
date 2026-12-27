@@ -55,6 +55,20 @@ test('feature lists stay plain when packing would lose precision or increase siz
   assert.equal(featureRows(packed.mixed), packed.mixed);
 });
 
+test('only named tags on feature rows are omitted, with or without ID packing', () => {
+  const roads = [9000000001, 9000000002, 9000000003].map(id => ({ id, footway: 'crossing' }));
+  const data = {
+    source: { ref: 'survey' }, ref: 'map', notes: [null, { ref: 'note' }],
+    roads: roads.map(row => ({ ...row, crossing: 'marked', ref: 'route' })),
+  };
+  const source = JSON.stringify(data);
+  assert.deepEqual(featureRows(packIds(source).roads), data.roads);
+  for (const suffix of ['', '&delta-ids']) {
+    const packed = JSON.parse(cityPaths().transform(source, `map.json?city-paths${suffix}&omit=crossing,ref`));
+    assert.deepEqual({ ...packed, roads: featureRows(packed.roads) }, { ...data, roads });
+  }
+});
+
 test('the full Norfolk map round-trips exactly, including holes and attribution', () => {
   const source = readFileSync(new URL('../src/cities/norfolk/osm-scope.json', import.meta.url), 'utf8');
   const original = JSON.parse(source), packed = packIds(source);

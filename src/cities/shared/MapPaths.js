@@ -46,9 +46,11 @@ export function featureRows(rows) {
 
 /**
  * Opt in with a .json?city-paths import. Append &delta-ids to also pack
- * top-level feature lists and read them with featureRows. Pass each
- * feature's p and each ring in holes to projectPath. Only the production
- * build packs data, before Vite's JSON plugin runs. Plain imports stay unchanged.
+ * top-level feature lists and read them with featureRows. An optional
+ * &omit=tag1,tag2 suffix drops source-only tags from features with IDs,
+ * leaving map metadata intact. Pass each feature's p and each ring in
+ * holes to projectPath. Only the production build packs data, before
+ * Vite's JSON plugin runs. Plain imports stay unchanged.
  */
 export function cityPaths() {
   return {
@@ -56,13 +58,20 @@ export function cityPaths() {
     apply: 'build',
     enforce: 'pre',
     transform(source, id) {
-      const deltaIds = id.endsWith('.json?city-paths&delta-ids');
-      if (!deltaIds && !id.endsWith('.json?city-paths')) return;
+      const match = /\.json\?city-paths(&delta-ids)?(?:&omit=([^&]+))?$/.exec(id);
+      if (!match) return;
+      const [, deltaIds, omit] = match;
+      const tags = omit?.split(',');
       const data = JSON.parse(source);
-      if (deltaIds) {
-        for (const [key, rows] of Object.entries(data)) {
-          if (Array.isArray(rows)) data[key] = packFeatureIds(rows);
+      for (const [key, rows] of Object.entries(data)) {
+        if (!Array.isArray(rows)) continue;
+        if (tags) {
+          for (const row of rows) {
+            if (row?.id == null) continue;
+            for (const tag of tags) delete row[tag];
+          }
         }
+        if (deltaIds) data[key] = packFeatureIds(rows);
       }
       return JSON.stringify(data, (key, value) => {
         if (key === 'p') return packPath(value);
