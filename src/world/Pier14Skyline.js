@@ -334,13 +334,6 @@ export function buildPierSkyline(batch, street, bay, project, solid) {
       }
     }
   }
-  function fluted(ring,h,pitch=2.9) {
-    skin(ring,ring,0,h,ribs,3.75,pitch);
-    fins(ring,h,pitch,stone,.38,.88);
-    belt(ring,h,h+.76,stone);
-    return h+.76;
-  }
-
   // The dark glass and pale structural fins behind the twin towers are
   // outside the generic shell cutoff. Use the mapped chamfers and returns.
   // Fin depths and rooftop screens are estimated from the bay elevation.
@@ -421,15 +414,18 @@ export function buildPierSkyline(batch, street, bay, project, solid) {
         const ring=footprint(b), eave=b.h-5;
         skin(ring,ring,0,eave,granite,3.7,2.75);
         belt(ring,eave,eave+1.4,stone);
-        // A pale clerestory and a dark pyramidal cap rise above the
-        // square shaft. Leave the attached side bay at the cornice.
-        const hip=inset([ring[0],ring[1],ring[7],ring[8]],.91);
-        skin(hip,hip,eave+1.4,b.h,screen,4,1.4);
-        belt(hip,b.h,b.h+.75,steel);
+        // The photograph shows two shoulders below the small dark hip.
+        // Keep the side bay at the cornice and step the lantern in twice.
+        const square=[ring[0],ring[1],ring[7],ring[8]];
+        const drum=inset(square,.83), hip=inset(square,.59);
+        skin(drum,drum,eave+1.4,b.h,green,4,2.6);
+        belt(drum,b.h,b.h+.64,steel);
+        belt(hip,b.h+.64,b.h+4.1,stone);
         const peak=lift(inset(hip,0)[0],b.h+11.2);
         hip.forEach((p,i)=>{
-          batch.triangle(dark,lift(p,b.h+.75),lift(hip[(i+1)%4],b.h+.75),peak);
-          beam(batch,stone,lift(p,b.h+.75),peak,.42);
+          const q=hip[(i+1)%4], a=lift(p,b.h+4.1), c=lift(q,b.h+4.1);
+          batch.triangle(dark,a,c,peak);
+          beam(batch,stone,a,peak,.32);
         });
         break;
       }
@@ -444,21 +440,45 @@ export function buildPierSkyline(batch, street, bay, project, solid) {
         break;
       }
       case 192026935: {
-        const ring=footprint(b);
-        const sill=fluted(ring,b.h-6);
-        const crown=inset(ring,.82);
-        skin(crown,crown,sill,b.h,screen,5,1.1);
-        batch.floor(stone,crown,b.h);
+        // Behind the striped block, the upper glazing leans back
+        // between pale rafters. The solid end bay rises past the glass.
+        const r=footprint(b), ring=[r[0],r[3],r[4],r[5]];
+        const mix=(a,c,t)=>a.map((v,i)=>THREE.MathUtils.lerp(v,c[i],t));
+        const corner=mix(r[3],r[4],.13), rear=mix(r[0],r[5],.13);
+        const end=[r[0],r[3],corner,rear];
+        const sill=b.h-7;
+        skin(ring,ring,0,sill,green,3.9,2.2);
+        belt(ring,sill,sill+.9,steel);
+        belt(end,sill+.9,b.h+1.2,stone);
+        const base=[rear,corner,r[4],r[5]], top=inset(base,.85);
+        const clerestory=solid('#376568',.4);
+        clerestory.emissive.set('#183339');
+        for(let i=0;i<4;i++){
+          const j=(i+1)%4;
+          batch.quad(clerestory,lift(base[i],sill+.9),lift(base[j],sill+.9),
+            lift(top[j],b.h),lift(top[i],b.h));
+          for(let k=0;k<8;k++){
+            const a=mix(base[i],base[j],k/8), c=mix(top[i],top[j],k/8);
+            beam(batch,steel,lift(a,sill+.9),lift(c,b.h),.82);
+          }
+        }
+        belt(top,b.h,b.h+.78,steel);
         break;
       }
       case 192026939: {
-        const ring=footprint(b);
-        skin(ring,ring,0,b.h,silver,4.2,2.35);
-        belt(ring,b.h,b.h+.8,steel);
-        // Tall screened plant, set well back from the striped facade.
-        const roof=inset(ring,.74);
-        skin(roof,roof,b.h+.8,b.h+6,ribs,6,1.7);
-        belt(roof,b.h+6,b.h+6.6,steel);
+        // Continuous projecting floor bands wrap the corners. Set
+        // the dark ribbon windows back from the slab noses on all sides.
+        const r=footprint(b), ring=[r[0],r[1],r[2],r[4]];
+        const glass=inset(ring,.975), pitch=b.h/19;
+        skin(glass,glass,0,b.h,green,pitch,1.85);
+        for(let i=1;i<=19;i++){
+          const h=i*pitch;
+          belt(ring,h-1.84,h,steel);
+          batch.floor(dark,ring,h-1.84);
+        }
+        const roof=inset(ring,.68);
+        skin(roof,roof,b.h,b.h+4.2,ribs,5,1.7);
+        belt(roof,b.h+4.2,b.h+4.9,stone);
         break;
       }
       case 288645261: block(b,granite,stone); break;
@@ -564,7 +584,18 @@ export function buildPierSkyline(batch, street, bay, project, solid) {
       }
       case 'Pacific Gas & Electric Building': {
         const ring=footprint(b);
-        const sill=fluted(ring,b.h-1,4.75);
+        // The bay face has a deep grid between the full-height ribs.
+        const sill=b.h;
+        skin(ring,ring,0,sill-1.35,ribs,4.25,4.75);
+        fins(ring,sill,4.75,stone,.86,1.28);
+        for(let i=1;i<36;i++){
+          const h=(sill-1.35)*i/36;
+          for(let j=0;j<ring.length;j++){
+            const a=ring[j], c=ring[(j+1)%ring.length];
+            if(span(a,c)>30)beam(batch,dark,lift(a,h),lift(c,h),.88);
+          }
+        }
+        belt(ring,sill-1.35,sill,stone);
         const core=inset(ring,.46);
         belt(core,sill,b.h+2.5,dark);
         // The antenna breaks the skyline directly above the pier axis.

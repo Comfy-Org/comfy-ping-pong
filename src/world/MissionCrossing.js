@@ -27,11 +27,17 @@ export function offsetPath(path, offset) {
 }
 
 // Carry the dash phase around bends so paint does not restart at each map vertex.
-function laneDashes(batch, material, path) {
+function laneDashes(batch, material, path, inland) {
   let travelled=0;
   for(let i=1;i<path.length;i++) {
     const [ax,az]=path[i-1], [bx,bz]=path[i], length=Math.hypot(bx-ax,bz-az);
-    const point=d=>[ax+(bx-ax)*d/length,az+(bz-az)*d/length];
+    const point=d=>{
+      const x=ax+(bx-ax)*d/length, z=az+(bz-az)*d/length;
+      // Centre the inland divider between the raised palm strip and
+      // the shopfront gutter. Ease it back before the Mission crossing.
+      const shift=inland?1.52*Math.max(0,Math.min(1,(x+199)/18,(-92-x)/30)):0;
+      return [x,z+shift];
+    };
     for(let d=Math.floor(travelled/9)*9-travelled;d<length;d+=9) {
       const lo=Math.max(0,d), hi=Math.min(length,d+2.8);
       if(hi<=lo) continue;
@@ -183,6 +189,44 @@ function pierShopfronts(batch,ground,{roads,concrete}){
   }
 }
 
+// The two palm rows sit on concrete reservations beside the embedded
+// rails in the Howard view. Fit their outer curbs to the mapped trees,
+// leaving the Mission zebra and the flangeways at carriageway grade.
+function pierMedian(ground,concrete,tracks){
+  const road=-.085, bed=-.079, cap=.045;
+  const edge=concrete.clone();
+  edge.color.set('#b4b5b6');
+  // Back the seam where the track centrelines diverge by more than
+  // one slab width. Stay below the embedded rails and their paving.
+  ground.floor(concrete,[...tracks[0].slice(2,6),...tracks[1].slice(2,5).reverse()],-.09);
+  for(const [i,path] of tracks.entries()){
+    const side=i===0?1:-1;
+    const axis=x=>{
+      const j=path.findIndex(p=>p[0]>=x);
+      const [a,z]=path[j-1], [b,v]=path[j];
+      return z+(v-z)*(x-a)/(b-a);
+    };
+    // Ease each end down to the road. Keep the inside bevel within
+    // the existing track bed so the edge never exposes the base slab.
+    const section=(x,width,rise)=>{
+      const z=axis(x), h=bed+(cap-bed)*rise;
+      const pt=(d,y)=>[x,y,z+side*d];
+      return [pt(1.56,bed),pt(1.66,h),pt(width-.29,h),
+        pt(width-.04,h),pt(width,h-.016*rise),pt(width+.025,road)];
+    };
+    const width=i===0?4.42:4.86;
+    const sections=[section(-198,2.1,0),section(-196,width-.42,1),
+      ...path.filter(([x])=>x>-196 && x<-99).map(([x])=>section(x,width,1)),
+      section(-99,width-.42,1),section(-97,2.1,0)];
+    for(let k=1;k<sections.length;k++){
+      const a=sections[k-1], b=sections[k];
+      for(let j=1;j<a.length;j++){
+        ground.quad(j===2?concrete:edge,a[j-1],b[j-1],b[j],a[j]);
+      }
+    }
+  }
+}
+
 export function buildMissionCrossing(batch, ground, shore, mats) {
   const {roads, concrete, walk, white, dark, frame, joint} = mats;
   // Paths run from the street.json carriageways toward Mission. The
@@ -198,7 +242,7 @@ export function buildMissionCrossing(batch, ground, shore, mats) {
     const [x,z]=path[i];
     const inset=([u,v])=>[x+(u-x)*.05,z+(v-z)*.05];
     ground.strip(roads,[inset(path[i-1]),path[i],inset(path[i+1])],10.8,-.086);
-    laneDashes(batch,white,path);
+    laneDashes(batch,white,path,i===1);
   }
   ground.strip(roads,[[-213.1,-149],[-215.3,-155.2],[-216.6,-165.7],[-215.2,-184.5]],11,-.095);
   ground.floor(concrete,[[-207.65,-145.05],[-203,-145.05],[-189,-145.1],[-189,-157.0],
@@ -223,6 +267,7 @@ export function buildMissionCrossing(batch, ground, shore, mats) {
   }
   const median = TRACKS.slice(0,2);
   for(const path of median)ground.strip(concrete,path,3.7,-.079);
+  pierMedian(ground,concrete,median);
 
   const endPatch=(z0,z1,mat,height) => ground.floor(mat,[[crossingX(z0)-1.87,z0],[crossingX(z0)+1.87,z0],
     [crossingX(z1)+1.87,z1],[crossingX(z1)-1.87,z1]],height);

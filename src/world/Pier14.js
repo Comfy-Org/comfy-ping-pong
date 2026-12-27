@@ -145,16 +145,18 @@ const postOffsets=[.37,width(gate)-.37];
 const posts=postOffsets.map(d=>xy(gate,d));
 const portalHeight=.90*(width(gate)-.01),lintelDepth=.84;
 
-// Only the view from the open span needs the longer atmospheric range.
-// Use the pier frame so the transition follows the walk in either direction.
+// The downtown roofs remain in view over the portal on the return walk.
+// Widen the sightline across the apron, easing back to street haze inland.
 export function pierVisibility({x,z}) {
-  if(z>oz || z<outline[7][1]-24) return 0;
   const p=[x,z], s=station(p);
-  if (s<gate || s>length+30) return 0;
+  if (s<=-66 || s>=length+30) return 0;
   const side=Math.abs(across(p)-width(s)/2);
-  return THREE.MathUtils.smoothstep(s,gate,150) *
-    (1-THREE.MathUtils.smoothstep(side,8,24)) *
-    (1-THREE.MathUtils.smoothstep(s,length+12,length+30));
+  const {smoothstep}=THREE.MathUtils;
+  const apron=smoothstep(s,-66,-5)*(1-smoothstep(s,20,150)) *
+    (1-smoothstep(side,26,88));
+  const span=smoothstep(s,20,150)*(1-smoothstep(side,8,24)) *
+    (1-smoothstep(s,length+12,length+30));
+  return span+.69*apron;
 }
 
 // The approach sits outside the moving shadow map. Bake the portal
