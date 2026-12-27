@@ -19,7 +19,8 @@
  *
  * Nothing here needs three.js, or a browser.
  */
-import data from './osm-scope.json';
+import data from './osm-scope.json?city-paths' with { type: 'json' };
+import { projectPath } from '../shared/MapPaths.js';
 import { toGame, WALK } from './frame.js';
 
 /** The two the scene is for: Norfolk Scope's arena and Chrysler Hall, by OpenStreetMap's ids. (They're built by hand: landmarks/.) */
@@ -35,7 +36,7 @@ const area2 = (ring) => {
 
 /** A run of the data's [east, north] points that comes back to where it began → the scene's [x, z], once round, the same way round every time. */
 function ring(points, turn = 1) {
-  const out = points.map(toGame);
+  const out = projectPath(points, toGame);
   if (out.length > 1 && Math.hypot(out[0][0] - out.at(-1)[0], out[0][1] - out.at(-1)[1]) < 0.05) out.pop();
   if (Math.sign(area2(out)) !== turn) out.reverse();
   return out;
@@ -158,7 +159,7 @@ function read() {
   const paths = [];
   for (const s of data.streets) {
     if ((under(s) && s.id !== MEWS.way) || s.p.length < 2) continue;
-    const pts = s.p.map(toGame);
+    const pts = projectPath(s.p, toGame);
     if (CAR[s.kind]) {
       const lanes = laneCount(s, pts);
       roads.push({ id: s.id, name: s.name ?? '', kind: s.kind, service: s.service ?? '', pts, width: roadWidth(s, lanes), lanes, oneWay: s.oneway === 'yes', rank: RANK.indexOf(s.kind) });

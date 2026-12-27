@@ -5,6 +5,7 @@ import path from 'node:path';
 import { gzip } from 'node:zlib';
 import { promisify } from 'node:util';
 import { attachRelay } from './server/relay.js';
+import { cityPaths } from './src/cities/shared/MapPaths.js';
 
 // Extra hostnames the dev server answers to: Tailscale (tailnet-only HTTPS via `npm run tailnet`)
 // plus common tunnel services. Vite itself stays bound to localhost.
@@ -153,6 +154,7 @@ export default defineConfig({
   server: { host: '127.0.0.1', allowedHosts: tunnelHosts, proxy },
   preview: { host: '127.0.0.1', allowedHosts: tunnelHosts, proxy },
   plugins: [
+    cityPaths(),
     {
       name: 'pingpong-relay',
       configureServer(server) {
