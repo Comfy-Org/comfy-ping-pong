@@ -45,9 +45,20 @@ export function treeWellCasting(round=false,court=false,segments=96){
     }else band(iron,.415,.015,.435,.015);
     for(const radius of [.435,.529]){
       const left=a+.011,right=b-.011,end=radius+.073;
-      quad(iron,point(left,radius,.015),point(right,radius,.015),point(right,end,.015),point(left,end,.015));
+      if(court){
+        // The short radial bars roll into the cast rings. Leave a dark
+        // slot between them, edged by a fine bevel on the raised face.
+        band(edge,radius,.015,radius+.008,.017,point,point,left,right);
+        band(iron,radius+.008,.017,end-.008,.017,point,point,left,right);
+        band('#393937',end-.008,.017,end,.015,point,point,left,right);
+      }else band(iron,radius,.015,end,.015,point,point,left,right);
       for(const angle of [left,right]){
-        quad(recess,point(angle,radius,.006),point(angle,radius,.015),point(angle,end,.015),point(angle,end,.006));
+        const wall=(r,h,s,k)=>quad(recess,point(angle,r,.006),point(angle,r,h),point(angle,s,k),point(angle,s,.006));
+        if(court){
+          wall(radius,.015,radius+.008,.017);
+          wall(radius+.008,.017,end-.008,.017);
+          wall(end-.008,.017,end,.015);
+        }else wall(radius,.015,end,.015);
       }
       if(court){
         // Crown the rings between the slots. Each catches a thin line
@@ -171,7 +182,7 @@ function treeShade(trees){
       fade.addColorStop(0,intensity(path[0][1]));
       fade.addColorStop(1,intensity(path.at(-1)[1]));
       const height=path[0][1];
-      ctx.filter=height<.6?'blur(1px)':height<3?'blur(1.7px)':'blur(2.8px)';
+      ctx.filter=height<.6?'blur(.85px)':height<3?'blur(1.4px)':'blur(2px)';
       ctx.fillStyle=fade;
       ctx.beginPath();
       let [a,b,r]=first;
@@ -218,18 +229,19 @@ function treeShade(trees){
     ctx.strokeStyle='rgba(255,255,255,.52)';
     ctx.strokeRect(-.651,-.662,1.31,1.31);
     ctx.restore();
-    const shade=ctx.createRadialGradient(0,0,.21,.024,-.05,.51);
-    shade.addColorStop(0,'rgba(255,255,255,.84)');
-    shade.addColorStop(.44,'rgba(255,255,255,.47)');
-    shade.addColorStop(1,'transparent');
-    ctx.fillStyle=shade;ctx.fillRect(-.6,-.6,1.2,1.2);
     // Trace the uneven root flare at soil level, including the hollows
     // between the toes. No extra transparent layers over the ironwork.
     ctx.beginPath();
     for(const [a,b] of foot)ctx.lineTo(a,b);
     ctx.closePath();
-    ctx.filter='blur(.8px)';ctx.fillStyle=ctx.strokeStyle='rgba(255,255,255,.94)';
-    ctx.lineWidth=.042;ctx.fill();ctx.stroke();
+    // Two contact distances follow the actual flared outline. The
+    // diffuse edge reaches the ring only where a root touches it.
+    ctx.fillStyle='white';ctx.fill();
+    for(const [width,blur,alpha] of [[.13,2.4,.46],[.038,.56,.91]]){
+      ctx.filter='blur('+blur+'px)';
+      ctx.strokeStyle='rgba(255,255,255,'+alpha+')';
+      ctx.lineJoin='round';ctx.lineWidth=width;ctx.stroke();
+    }
     ctx.restore();ctx.translate(8,0);
   }
   const texture=new THREE.CanvasTexture(canvas);

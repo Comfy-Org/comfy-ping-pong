@@ -5,6 +5,7 @@ import {branchGeometry} from './EntranceTree.js';
 
 // Fine shoots grow alternately along a crooked leader. One tapered mesh
 // serves the whole row; the silhouettes stay visible against the windows.
+const shootNodes=[[0,0,0],[.22,.23,.04],[.49,.37,-.03],[.68,.65,-.08],[.84,.88,-.035]];
 function winterShoot(){
   const pieces=[];
   const append=(a,b,r0,r1)=>{
@@ -14,7 +15,7 @@ function winterShoot(){
     tube.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize()));
     const mid=start.lerp(end,.5);tube.translate(mid.x,mid.y,mid.z);pieces.push(tube);
   };
-  const nodes=[[0,0,0],[.22,.23,.04],[.49,.37,-.03],[.68,.65,-.08],[.84,.88,-.035]];
+  const nodes=shootNodes;
   for(let i=1;i<nodes.length;i++){
     append(nodes[i-1],nodes[i],.019-.003*(i-1),.019-.003*i);
     const [x,y,z]=nodes[i],side=i%2 ? 1 : -1;
@@ -46,24 +47,34 @@ function shapeCourtTrunk(wood,x,z,tree){
   const tone=wood.userData.tone=new Float32Array(pos.count);
   const foot=tree.foot=[];
   for(let i=0;i<pos.count;i++){
-    const dx=pos.getX(i)-x,dz=pos.getZ(i)-z,y=pos.getY(i);
+    const dx=pos.getX(i)-x,dz=pos.getZ(i)-z;
+    const y=pos.getY(i);
     const a=Math.atan2(dz,dx);
     const t=1-THREE.MathUtils.smoothstep(y,.02,.86);
-    const phase=5*a+x+1.7*y+.82*Math.sin(2*a-z);
+    // Rotate the buttresses independently of the near-uniform street
+    // spacing. Each ridge winds into the trunk above its broad foot.
+    const phase=5*a+x*1.81+2.3*y+.74*Math.sin(2*a-z)+.33*Math.sin(3*a+x);
     const ridge=(.5+.5*Math.cos(phase))**3;
     const groove=Math.sin(8*a+x+1.6*y+.5*Math.sin(3*y+z));
     const taper=1-THREE.MathUtils.smoothstep(y,.85,2.44);
-    const k=1+t*(.21*ridge-.14)+taper*(.054*groove-.052);
-    const limit=THREE.MathUtils.lerp(.389,.29,THREE.MathUtils.smoothstep(y,.055,.36));
-    const scale=y<.36 ? Math.min(k,limit/Math.hypot(dx,dz)) : k;
-    pos.setXYZ(i,x+dx*scale,y,z+dz*scale);
+    const k=1+t*(.16*ridge-.09)+taper*(.054*groove-.052);
+    // Pull the lower rings down towards the soil. Form the spreading
+    // toes from the trunk surface itself so the bark and normals flow
+    // through the hollows without separate cones piercing the trunk.
+    const h=y-.31*(y+.07)*(1-THREE.MathUtils.smoothstep(y,.03,.57));
+    const flare=1-THREE.MathUtils.smoothstep(h,.018,.36+.09*Math.cos(a*2+x));
+    const reach=.346+.031*Math.sin(a*3+x)+.012*Math.cos(2*a-z);
+    const lobe=(.5+.5*Math.cos(phase))**1.6;
+    const toe=THREE.MathUtils.lerp(.242+.014*groove,reach,lobe);
+    const scale=flare>0 ? THREE.MathUtils.lerp(k,toe/Math.hypot(dx,dz),flare) : k;
+    pos.setXYZ(i,x+dx*scale,h,z+dz*scale);
     // Smaller plates on the exposed trunk. Keep an integer repeat
     // around each ring so the bark joins across the UV seam.
     const grain=Math.sin(3*a+x+1.1*y);
     uv.setXY(i,2*uv.getX(i)+x*.137+.047*grain,uv.getY(i)*1.93+z*.71+.053*Math.cos(phase));
-    tone[i]=1+t*(.42*ridge-.26)+taper*(.18*groove+.11*grain);
-    if(i>=stride && y>=.026 && pos.getY(i-stride)<.026){
-      const u=(.026-pos.getY(i-stride))/(y-pos.getY(i-stride));
+    tone[i]=1+t*(.64*ridge-.29)+taper*(.14*groove+.11*grain);
+    if(i>=stride && h>=.026 && pos.getY(i-stride)<.026){
+      const u=(.026-pos.getY(i-stride))/(h-pos.getY(i-stride));
       foot[i%stride]=[THREE.MathUtils.lerp(pos.getX(i-stride),pos.getX(i),u)-x,
         THREE.MathUtils.lerp(pos.getZ(i-stride),pos.getZ(i),u)-z];
     }
@@ -75,23 +86,6 @@ function shapeCourtTrunk(wood,x,z,tree){
     const j=i+stride-1;
     n.fromBufferAttribute(normal,i).add(m.fromBufferAttribute(normal,j)).normalize();
     normal.setXYZ(i,n.x,n.y,n.z);normal.setXYZ(j,n.x,n.y,n.z);
-  }
-}
-
-// Short buttresses sweep down from the flutes and disappear into the
-// soil inside the iron ring. Root lengths and exposed heights are estimated.
-function courtRoots(stem,x,z,radius){
-  for(let j=0;j<5;j++){
-    const angle=(2*Math.PI*j-x)/5;
-    const a=angle-.164*Math.sin(2*angle-z);
-    const turn=.16*Math.sin(3*a+x);
-    const length=.349+.029*Math.cos(j*2.4+z);
-    const toe=(angle,r,y,w)=>[x+r*Math.cos(angle),y,z+r*Math.sin(angle),w];
-    stem([toe(a-.18,radius*.60,.42+.09*Math.sin(x+j),.04),
-      toe(a-.08,radius*.85,.213,.058),
-      toe(a,radius*1.09,.114,.071),
-      toe(a+turn*.53,length-.037,.055,.046),
-      toe(a+turn,length,.008,.009)],9);
   }
 }
 
@@ -146,15 +140,29 @@ export class PollardedPlanes {
   }
 
   add(x,z,random,variation,limb) {
-    const sprays=[],fruit=[];
+    const sprays=[],fruit=[],branches=[];
     const court=courtPlane(x,'pollarded');
     this.crowns.push({x,z,sprays,fruit,court});
     const addShoot=(p,yaw,roll,size)=>{
+      if(court){
+        // Break up the matching fans at the cut ends without advancing
+        // the random sequence used by the other street trees.
+        const phase=x*.82+sprays.length*2.4;
+        roll+=.16*Math.sin(phase);
+        size*=1+.15*Math.cos(phase*1.17);
+      }
       const rotation=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,-yaw,roll,'YXZ'));
       const pose=new THREE.Matrix4().compose(p,rotation,new THREE.Vector3(size,size,size));
       sprays.push(pose);
+      if(court && p.y<4.4){
+        // Project the low whips along with their supporting forks.
+        branches.push(shootNodes.map((node,j)=>{
+          const tip=new THREE.Vector3(...node).applyMatrix4(pose);
+          return [...tip.toArray(),size*(.019-.003*j)];
+        }));
+      }
       if(court && sprays.length%3===1){
-        const knot=new THREE.Vector3(.68,.65,-.08).applyMatrix4(pose);
+        const knot=new THREE.Vector3(...shootNodes[3]).applyMatrix4(pose);
         fruit.push(new THREE.Matrix4().makeScale(1,.84+.21*size,1).setPosition(knot));
       }
     };
@@ -164,7 +172,6 @@ export class PollardedPlanes {
     fork.z+=(variation()-.5)*.47;
     fork.y-=.45+variation()*.50;
     const radius=.21+variation()*.055;
-    const branches=[];
     const stem=(path,sides)=>{
       const wood=branchGeometry(path,sides);
       if(court){
@@ -217,12 +224,15 @@ export class PollardedPlanes {
         const reach=1.86+.44*Math.sin(phase);
         const yaw=start+(side>0?0:Math.PI)+.85+.35*Math.cos(phase);
         const offset=(p,angle,d,h)=>p.clone().add(new THREE.Vector3(d*Math.cos(angle),h,d*Math.sin(angle)));
-        const sweep=offset(crotch,yaw-.26,.52,-.13);
-        const spur=offset(crotch,yaw,reach*.64,.19);
-        const tip=offset(spur,yaw+.38,reach*.4,.37+.23*Math.cos(phase));
+        // The ends dip below the shoulder before turning up. Stagger
+        // the low fans so the view through them stays open along Steuart.
+        const drop=.24+.14*Math.cos(phase);
+        const sweep=offset(crotch,yaw-.26,.52,-drop*.65);
+        const spur=offset(crotch,yaw,reach*.68,-drop);
+        const tip=offset(spur,yaw+.38,reach*.43,.37+.23*Math.cos(phase));
         const knuckle=offset(tip,yaw+.24,.16,.19);
         const arm=stem([[...crotch.toArray(),.104],[...sweep.toArray(),.076],
-          [...spur.toArray(),.065],[...tip.toArray(),.087],[...knuckle.toArray(),.036]],8);
+          [...spur.toArray(),.065],[...tip.toArray(),.087],[...knuckle.toArray(),.036]],9);
         // Crooked secondary forks carry short fans across the windows.
         for(const turn of [-1,1]){
           const angle=yaw+turn*(.71+.18*Math.sin(phase));
@@ -235,9 +245,10 @@ export class PollardedPlanes {
           addShoot(outer,angle-turn*.68,.23,.77);
           // The short silver fans project nearly sideways against
           // the dark row beyond Steuart. Keep an open space below.
-          const twig=offset(outer,angle+.48*turn,.49+.11*Math.sin(phase),.085);
-          limb(this.twigs,outer,twig,.018);
-          addShoot(twig,angle+.57*turn,-.38,.77);
+          const crook=offset(outer,angle+.48*turn,.39+.11*Math.sin(phase),-.07);
+          const twig=offset(crook,angle+.21*turn,.34,.19);
+          stem([[...outer.toArray(),.021],[...crook.toArray(),.016],[...twig.toArray(),.009]],5);
+          addShoot(crook,angle+.57*turn,-.48,.73);
           addShoot(twig,angle-.27*turn,.18,.63+.13*Math.cos(phase));
         }
         addShoot(knuckle,yaw,-.31,1.26);
@@ -286,7 +297,6 @@ export class PollardedPlanes {
             [...end.toArray(),radius*.42]];
           const trunk=stem(path,36);
           shapeCourtTrunk(trunk,x,z,tree);
-          courtRoots(stem,x,z,radius);
 
           // In the lawn view several young stems rise from below
           // the pollard head, breaking up the space between the forks.
@@ -308,20 +318,22 @@ export class PollardedPlanes {
           // Sweep out of the collar almost horizontally, then turn up.
           knee.y=fork.y+.26+.08*Math.cos(phase);
           knee.addScaledVector(axis,.045*side);
-          const heel=fork.clone().lerp(knee,.38);
-          heel.y-=.045;
-          const turn=knee.clone().lerp(crotch,.46).addScaledVector(axis,.056*side);
-          const lateral=stem([[...fork.toArray(),radius*.70],[...heel.toArray(),radius*.59],
-            [...knee.toArray(),radius*.48],[...turn.toArray(),radius*.42],
+          // Sweep the lower fork up from inside the swollen collar.
+          const join=fork.clone().lerp(new THREE.Vector3(x,1.72,z),.21);
+          const heel=fork.clone().lerp(knee,.44);
+          heel.y-=.107;
+          const turn=knee.clone().lerp(crotch,.46).addScaledVector(axis,.093*side);
+          const lateral=stem([[...join.toArray(),radius*.58],[...fork.toArray(),radius*.69],
+            [...heel.toArray(),radius*.57],[...knee.toArray(),radius*.47],[...turn.toArray(),radius*.42],
             [...crotch.toArray(),radius*.57],[...crotch.clone().lerp(end,.32).toArray(),radius*.44],
             [...end.toArray(),radius*.39]],12);
           // A low, outward fork below the main fan, staggered along
           // the row like the silhouettes against the windows from court.
-          const base=lateral.parameters.path.getPoint(.43+.08*Math.cos(x));
+          const base=lateral.parameters.path.getPoint(.51+.07*Math.cos(x));
           const out=yaw-1.72+.32*Math.sin(x);
-          const elbow=offset(base,out,.42,.23);
-          const stop=offset(elbow,out+.34,.62+.18*Math.cos(x),.34);
-          const up=offset(stop,out-.26,.31,.43);
+          const elbow=offset(base,out,.42,.17);
+          const stop=offset(elbow,out+.34,.72+.18*Math.cos(x),.07);
+          const up=offset(stop,out-.26,.38,.39);
           stem([[...base.toArray(),.066],[...elbow.toArray(),.048],
             [...stop.toArray(),.032],[...up.toArray(),.016]],7);
           addShoot(elbow,out-.96,.19,.86);
@@ -426,7 +438,8 @@ export class PollardedPlanes {
         const normal=stem.attributes.normal;
         for(let i=0;i<pos.count;i++){
           const lift=THREE.MathUtils.smoothstep(pos.getY(i),.022,.36);
-          const light=(.31+1.15*lift)*(1+.36*Math.min(0,normal.getY(i)))*(stem.userData.tone?.[i]??1);
+          const exposed=THREE.MathUtils.smoothstep(pos.getY(i),1.6,3.6);
+          const light=(.36+1.15*lift+.51*exposed)*(1+.35*Math.min(0,normal.getY(i)))*(stem.userData.tone?.[i]??1);
           const j=offset+3*i;
           colors[j]=light*.93;
           colors[j+1]=light*1.08;
