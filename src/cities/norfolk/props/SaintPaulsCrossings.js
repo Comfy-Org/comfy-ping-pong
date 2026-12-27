@@ -38,21 +38,58 @@ function joinRamps(a, b, roadway, mass, shadows, clearance = 2.5) {
   const pivot = a.at(a.length + edge * a.endCut, edge);
   const left = a.at(sillFront, edge), right = b.at(sillFront, -edge);
   roadway.shape([a.at(0, edge), a.at(-clearance, edge), b.at(-clearance, -edge), b.at(0, -edge)]);
-  const count = Math.round(Math.hypot(left[0] - right[0], left[1] - right[1]) / 0.38);
-  // A quadratic arc with its control point opposite the pivot.
-  const point = (t, depth) => pivot.map((p, i) => p + (1 - depth) *
-    ((1 - t * t) * (left[i] - p) + t * (2 - t) * (right[i] - p)));
-  const arc = depth => Array.from({ length: count + 1 }, (_, i) => point(i / count, depth));
-  mass.block([...arc(0), pivot], { top: 0.003, tone: FRONTAGE.recess, roof: FRONTAGE.recess, edges: false });
-  mass.block([...arc(0.25), pivot], { base: 0.003, top: 0.007, tone: FRONTAGE.cornice,
-    roof: FRONTAGE.roofs[2], edges: false });
+  // Use the same radial cuts for the kerb and the clay soldiers. The
+  // Wood corner is much deeper than the two small turns beside it.
+  const radius = Math.sqrt((a.length + edge * a.endCut - sillFront) *
+    (b.length - edge * b.endCut - sillFront));
+  const count = Math.round(radius * 1.62 / 0.38);
+  const arc = Array.from({ length: count + 1 }, (_, i) => {
+    const t = i / count;
+    return pivot.map((p, k) => (1 - t * t) * (left[k] - p) + t * (2 - t) * (right[k] - p));
+  });
+  // Interpolate along the chords so even the narrowest brick butts
+  // against the actual stone face, with no crescent of exposed bed.
+  function point(i, t, r) {
+    return pivot.map((p, k) => p + r / radius * (arc[i][k] * (1 - t) + arc[i + 1][k] * t));
+  }
+  const line = r => arc.map(([x, z]) => [pivot[0] + x * r / radius, pivot[1] + z * r / radius]);
+  const bed = line(radius);
+  mass.block([...bed, pivot], { top: 0.003, tone: FRONTAGE.cornice, roof: FRONTAGE.roofs[1], edges: false });
+  const curb = radius - 0.31, field = curb - 0.214;
+  const key = Math.min(0.42, field * 0.39);
+  const courses = Math.ceil((field - key) / 1.1), step = (field - key) / courses;
   for (let i = 0; i < count; i++) {
-    const stone = d => {
-      const l = (i + 2 * d) / count, r = (i + 1 - 2 * d) / count;
-      return [point(l, d), point(r, d), point(r, 0.25 - d), point(l, 0.25 - d)];
-    };
-    mass.loft(stone(0.005), stone(0.014), 0.003, 0.007, FRONTAGE.precast, { cap: true });
-    stoneShade(shadows, stone, 0.065, 0.44);
+    const length = Math.hypot(bed[i + 1][0] - bed[i][0], bed[i + 1][1] - bed[i][1]);
+    function tile(l, r, outer, inner, tone, rise, gap) {
+      // Convert the joint width to an angular cut at each end. Limit
+      // the cut near the hub where the taper leaves a narrow toe.
+      const shape = d => {
+        const cut = y => Math.min((r - l) * 0.21, d * radius / (length * y));
+        const end = outer - d, toe = inner + d;
+        return [point(i, l + cut(end), end), point(i, r - cut(end), end),
+          point(i, r - cut(toe), toe), point(i, l + cut(toe), toe)];
+      };
+      mass.loft(shape(0.003), shape(gap), 0.003, rise, tone, { cap: true });
+    }
+    tile(0, 1, radius, curb, FRONTAGE.precast, 0.007, 0.012);
+    const bricks = Math.max(1, Math.round(length * (curb - 0.107) / (radius * 0.125)));
+    for (let j = 0; j < bricks; j++) {
+      tile(j / bricks, (j + 1) / bricks, curb, field, FRONTAGE.masonry[(i + j) % 3], 0.006, 0.007);
+    }
+    for (let j = 0; j < courses; j++) {
+      const tone = (i + j) % 3 ? FRONTAGE.roofs[2] : FRONTAGE.masonry[4];
+      tile(0, 1, field - j * step, field - (j + 1) * step, tone, 0.007, 0.009);
+    }
+  }
+  const hub = r => [...line(r), pivot];
+  mass.loft(hub(key - 0.003), hub(key - 0.011), 0.003, 0.007, FRONTAGE.precast, { cap: true });
+
+  // Follow the cut edge on the asphalt and the joint behind the
+  // kerb. Keep the contact shade below the stone caps on both sides.
+  for (const [r, lift, fade] of [[radius, 0.001, 0.078], [curb, 0.0065, 0.046]]) {
+    const seam = d => [...line(r + d), ...line(r - d).reverse()];
+    shadows.patch(0, STREET, 0, 0, [[seam(0.004), 0], [seam(0.01), 0.55],
+      [seam(fade * 0.48), 0.17], [seam(fade), 0]], lift);
   }
 }
 
@@ -81,23 +118,30 @@ function stoneShade(shadows, outline, fade, strength) {
     [outline(-fade * 0.27), strength * 0.36], [outline(-fade), 0]], 0.001);
 }
 
-// Continue the clay border from the ramp cheeks to the transverse
-// joint. At shared corners leave the short side to the mitred fan.
-function apronEdging(mass, shadows, { at, half, length, endCut }, island = false) {
-  const start = 1.23, end = length - (island ? start : 0.22);
-  const count = Math.round((end - start) / 0.15);
-  if (count < 2) return;
-  const pitch = (end - start) / count;
+// Carry both clay borders into the mitre between adjacent ramps.
+// Spread the skew over the run so no soldier crosses the next joint.
+function apronEdging(mass, shadows, { at, half, length, endCut = 0 }, island = false) {
   for (const side of [-1, 1]) {
-    if (endCut && side * endCut < 0) continue;
+    const start = side * endCut < 0 ? 0.75 : 1.23;
+    const outerEdge = endCut ? sillHalf : half;
+    const innerEdge = 0.75 * half;
+    const middle = (outerEdge + innerEdge) / 2;
+    const end = endCut ? length + side * middle * endCut : length - (island ? start : 0.22);
+    // At the tightest turn the short face takes just one tapered key.
+    const short = end - start - Math.abs(endCut) * (outerEdge - middle);
+    if (short < 0.025) continue;
+    const count = short < 0.24 ? 1 : Math.round((end - start) / 0.15);
+    const pitch = (end - start) / count;
+    const place = (t, offset) => at(t + (t - start) / (end - start) *
+      side * (offset - middle) * endCut, side * offset);
     const strip = (a, b, d) => {
-      const inner = side * (0.75 * half + d), outer = side * (half - d);
-      const ring = [at(a + d, inner), at(b - d, inner), at(b - d, outer), at(a + d, outer)];
+      const inner = innerEdge + d, outer = outerEdge - d;
+      const ring = [place(a + d, inner), place(b - d, inner), place(b - d, outer), place(a + d, outer)];
       return side > 0 ? ring.reverse() : ring;
     };
     const bed = d => strip(start, end, d);
     mass.block(bed(0), { top: 0.003, tone: FRONTAGE.slate, roof: FRONTAGE.roofs[1], edges: false });
-    stoneShade(shadows, bed, 0.043, 0.38);
+    stoneShade(shadows, bed, Math.min(0.043, short * 0.42), 0.38);
     for (let j = 0; j < count; j++) {
       const key = j === 0 || j === count - 1;
       const tone = key ? FRONTAGE.precast : FRONTAGE.masonry[(j + count) % 3];
