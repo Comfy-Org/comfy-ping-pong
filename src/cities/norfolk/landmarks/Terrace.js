@@ -132,6 +132,8 @@ function hallDrain({ brick, slabs, seams }, shadows) {
   inlet(x, z + half, -Math.PI / 2, seams, shadows);
 }
 
+const apronRadius = 2.26;
+
 // Two sawn stones per face. The eight mitres continue through the
 // clay to the round planter foot. Keep the original octagon footprint.
 export function grovePaving({ brick, slabs, seams }, shadows, x, z) {
@@ -140,17 +142,33 @@ export function grovePaving({ brick, slabs, seams }, shadows, x, z) {
     return [x + r * Math.cos(a), z + r * Math.sin(a)];
   };
   const ring = r => Array.from({ length: 8 }, (_, i) => point(i, r));
-  const outer = ring(2.26), inner = ring(2.04);
+  const outer = ring(apronRadius), inner = ring(2.04);
   brick.shape(outer);
   slabs.shape(outer, [inner]);
   for (let i = 0; i < 8; i++) {
     seams.ribbon([point(i, 1.54), outer[i]], 0.02, false);
     const face = r => point(i + 0.5, r * Math.cos(Math.PI / 8));
-    seams.ribbon([face(2.04), face(2.26)], 0.014, false);
+    seams.ribbon([face(2.04), face(apronRadius)], 0.014, false);
   }
   // A tight ambient edge under the shoe fades into the canopy shade.
   shadows.disc(x, 0, z, 1.54, 0.24, 0.64, 32, 0.006);
   shadows.disc(x, 0, z, 1.63, 1.76, 0.43, 20);
+}
+
+// Stitch the flat sides of neighbouring octagons together in clay.
+// Stop at missing wells so the diagonal edge and open aisles survive.
+export function groveCourses({ brick, seams }, wells) {
+  const inset = apronRadius * Math.cos(Math.PI / 8);
+  for (const [x, z] of wells) {
+    for (const [dx, dz, pitch] of [[1, 0, 8], [0, 1, 9]]) {
+      if (!wells.some(([u, v]) => u === x + pitch * dx && v === z + pitch * dz)) continue;
+      const at = (t, d) => [x + dx * t - dz * d, z + dz * t + dx * d];
+      brick.ribbon([at(inset, 0), at(pitch - inset, 0)], 0.46, false);
+      for (const d of [-0.23, 0.23]) {
+        seams.ribbon([at(inset, d), at(pitch - inset, d)], 0.018, false);
+      }
+    }
+  }
 }
 
 // Centre the cross-aisle between the two inner rows. Start at the

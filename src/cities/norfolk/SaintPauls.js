@@ -87,7 +87,17 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
   sidewalkKerb(returnEdge, kerbs, mass, shadows, 0.16, 0.88, []);
   brick.shape([[69.7, -129.2], ...returnEdge, [71.48, -122.19]]);
   const rim = curb.map(at => at(0.15));
-  sidewalkKerb(rim, kerbs, mass, shadows, 0.16, 0.88, inletPanels(curb));
+  const inlets = inletPanels(curb);
+  sidewalkKerb(rim, kerbs, mass, shadows, 0.16, 0.88, inlets);
+  // Cast a concrete gutter against the exhibition curb. Match the
+  // road samples at each joint, leaving the inlet pans intact.
+  for (let i = 1; i < curb.length; i++) {
+    const t = along(rim[i]);
+    if (t < stairs[0].t - 4 || t > stairs[1].t + 4 || inlets.includes(i)) continue;
+    const a = curb[i - 1], b = curb[i];
+    const joint = (p, q, d) => p(d).map((v, k) => v + (q(d)[k] - v) * 0.008);
+    walks.shape([joint(a, b, 0), joint(b, a, 0), joint(b, a, -0.47), joint(a, b, -0.47)]);
+  }
   // One-based panel numbers in traffic order. Pair the stands on
   // either side of the entrance and leave the stair and door fans clear.
   saintPauls.margins.push({ bank: curb, start: 0.31, end: 1.28, bins: [4, 19, 34, 49], racks: [11, 12, 41, 42] });
@@ -189,14 +199,20 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
   };
   approach(cornerStair.t - aisle / 2, aisle, cornerStair.run, 0, northEdge);
 
-  // Carry the paired door bays into a broad, flush fan between the
-  // capitals. The cut corners leave the brick visible under each pier.
+  // A single six-file walk serves both door bays. Return the two
+  // side courts to the stair flares, leaving a brick strip under each
+  // pier. The last course in all three runs follows the same sidewalk.
   const mid = (start + end) / 2;
-  for (const side of [-1, 1]) approach(mid + side * 1.89, 3.78, 0.18);
-  walks.shape([point(mid - 5.35, 0), point(mid + 5.35, 0),
-    ...curve([mid + 5.35, 0.37], [mid + 3.79, 1.36], [mid + 3.79, 3.05]),
-    point(mid + 3.79, 4.8), join(mid + 5.6), join(mid - 5.6), point(mid - 3.79, 4.8),
-    ...curve([mid - 3.79, 3.05], [mid - 3.79, 1.36], [mid - 5.35, 0.37])]);
+  const half = (end - start) / 2;
+  const inside = half / 2 - 1.18, outside = half / 2 + 1.18;
+  approach(mid, 2 * inside, 0.18, 0, join, 6);
+  for (const side of [-1, 1]) {
+    const wing = half - 0.85;
+    approach(mid + side * (wing + outside) / 2, wing - outside, 0.18);
+    const a = mid + side * inside, b = mid + side * outside;
+    walks.shape([point(a, 0.18), point(b, 0.18), point(b, 2.58), point(a, 2.58)]);
+    walks.shape([point(a, 4.96), point(b, 4.96), join(b), join(a)]);
+  }
 }
 
 // The apartment walk bends around both ends of the block. The

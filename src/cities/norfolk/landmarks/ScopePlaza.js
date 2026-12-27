@@ -6,7 +6,7 @@ import { exhibition } from './ExhibitionCanopy.js';
 import { garageVerge } from './ScopeGarage.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
-import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, groveAisle, grovePaving, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
+import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, groveAisle, grovePaving, groveCourses, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 
@@ -205,8 +205,16 @@ function exhibitionApron(paving) {
   for (const t of [start - border / 2, end + border / 2]) {
     paving.slabs.ribbon([edge(t), edge(t, back)], border, false);
   }
+  // Set the four bay thresholds into the clay, with the stone course
+  // against the parapet and a clear landing at either stair.
+  paving.slabs.ribbon([edge(start, -0.49), edge(end, -0.49)], 0.52, false);
   for (let i = 0; i <= 16; i++) {
     const t = start + (end - start) * i / 16;
+    if (i % 4 === 0) {
+      paving.slabs.ribbon([edge(t, back), edge(t, -0.75)], 0.21, false);
+    } else {
+      paving.seams.ribbon([edge(t, -0.75), edge(t, -0.23)], 0.018, false);
+    }
     paving.seams.ribbon([edge(t, back - border / 2), edge(t, i % 4 ? -landing : -0.22)], 0.026, false);
   }
 }
@@ -266,11 +274,23 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const tree = (px, pz, size = 1, clearance = 0, grove = false) => {
     trees.push({ id: -1 - trees.length, at: [px, pz], size, clearance, spreading: true, grove });
   };
+  const wells = [];
   const planter = (px, pz) => {
+    wells.push([px, pz]);
     grovePaving(paving, shadows, px, pz);
     treeWell({ planters, dark, stone: terrace.stone, green }, px, pz);
     barrier(px, pz, 3.25, 3.25, 'planter');
-    tree(px, pz, 0.67 + 0.09 * Math.sin(px * 1.7 + pz * 0.86));
+    // Small crowns above a continuous low skirt of foliage. Keep the
+    // edge of the skirt inside the coping, clear of the cross aisles.
+    const seed = px * 1.7 + pz * 0.86;
+    tree(px, pz, 0.43 + 0.09 * Math.sin(seed), 2.77 + 0.31 * Math.cos(seed));
+    shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(1.23, 0.47, 1.23), px, 1.06, pz, seed);
+    for (let i = 0; i < 9; i++) {
+      const a = seed + i * TAU / 9;
+      const h = 0.34 + 0.09 * Math.cos(4 * a);
+      const lobe = new THREE.IcosahedronGeometry(1, 1).scale(0.56, h, 0.56);
+      shrubs.add(lobe, px + 1.04 * Math.cos(a), 0.99 + h * 0.31, pz + 1.04 * Math.sin(a), a);
+    }
   };
   // Low, stepped planting beds along Charlotte. Gaps line up with the
   // mapped stairs from the sidewalk and the central approach to the water.
@@ -318,6 +338,8 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
       planter(px, pz);
     }
   }
+
+  groveCourses(paving, wells);
 
   // Shade trees stop at the ends of the stepped beds. Leave the
   // view across all three landings open from the Bute crossing.
