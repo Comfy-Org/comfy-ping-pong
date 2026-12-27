@@ -199,6 +199,18 @@ function runners(pieces, shadows, x, y, z, phase) {
   pieces.add(coloredGeometry(points, colors), x, y, z);
 }
 
+// Follow the coping under each cluster. Stretch the soft shade
+// along the rim and fade it out before either bevel turns down.
+function rimShade(shadows, x, base, z, angle, halfAngle) {
+  const arc = spread => Array.from({ length: 16 }, (_, k) => {
+    const t = k * TAU / 16;
+    const r = 0.829 + 0.079 * spread * Math.cos(t);
+    const a = angle + halfAngle * spread * Math.sin(t);
+    return [r * Math.cos(a), r * Math.sin(a)];
+  });
+  shadows.patch(x, base + 0.62, z, 0, [[arc(0.13), 0.26], [arc(0.58), 0.14], [arc(1), 0]], 0.003);
+}
+
 // Four fans of fountain grass alternate with the trailing stems.
 // Short, pale blades arch across the mulch; the taller ones frame
 // the tree with copper seed heads just above the flowers.
@@ -224,15 +236,7 @@ function grasses(pieces, shadows, x, base, z, phase) {
     const scale = 1 + 0.1 * Math.cos(seed);
     const at = (r, h, w) => [Math.cos(angle) * r - Math.sin(angle) * w, h,
       Math.sin(angle) * r + Math.cos(angle) * w];
-    // Follow the arc of the coping under the blades. Fade the
-    // contact shade to zero before either bevel turns down.
-    const arc = spread => Array.from({ length: 16 }, (_, k) => {
-      const t = k * TAU / 16;
-      const r = 0.829 + 0.079 * spread * Math.cos(t);
-      const a = angle + 0.254 * spread * Math.sin(t);
-      return [r * Math.cos(a), r * Math.sin(a)];
-    });
-    shadows.patch(x, base + 0.62, z, 0, [[arc(0.13), 0.26], [arc(0.58), 0.14], [arc(1), 0]], 0.003);
+    rimShade(shadows, x, base, z, angle, 0.254);
     for (let i = 0; i < 18; i++) {
       const a = seed + i * 2.4, low = i < 8;
       const root = low ? 0.61 : 0.36;
@@ -281,6 +285,76 @@ function grasses(pieces, shadows, x, base, z, phase) {
     }
   }
   pieces.add(coloredGeometry(points, colors), x, base + 0.53, z);
+}
+
+// One low spray per capstone, halfway between the tall grass and
+// the hanging vine. Tip the flower heads out towards the footway.
+function borderFlowers(pieces, shadows, x, base, z, phase) {
+  const points = [], colors = [];
+  const cream = new THREE.Color(lintel), gold = new THREE.Color(flagColors[2]);
+  const coral = new THREE.Color(flagColors[3]).lerp(gold, 0.23);
+  const vertex = (p, tint, k) => {
+    points.push(...p);
+    colors.push(tint.r * k, tint.g * k, tint.b * k);
+  };
+  for (let i = 0; i < 8; i++) {
+    const seed = 2.71 * i + 1.83 * phase;
+    const a = (i + 0.5) * TAU / 8 + 0.027 * Math.sin(seed);
+    const u = Math.cos(a), v = Math.sin(a);
+    const at = (r, h, w) => [u * r - v * w, h, v * r + u * w];
+    const height = 0.833 + 0.047 * Math.sin(2 * seed);
+    const reach = 0.798 + 0.022 * Math.cos(seed);
+    const petals = (Math.floor(i / 2) + phase) % 2 ? cream : coral;
+
+    // Splay the lower leaves over the lip. Their folded tops catch
+    // light even when the underside sits in the shadow of the bloom.
+    const fork = at(0.679, 0.708, 0);
+    for (const [dr, dw] of [[0.009, 0], [0, 0.009]]) {
+      vertex(at(0.596 - dr, 0.529, -dw), greens[4], 0.31);
+      vertex(at(0.596 + dr, 0.529, dw), greens[4], 0.31);
+      vertex(fork, greens[4], 0.84);
+    }
+    for (let j = 0; j < 7; j++) {
+      const t = seed + j * TAU / 7;
+      const leaf = (d, h, w) => at(0.679 + 0.074 * d + 0.136 * d * Math.cos(t) - w * Math.sin(t),
+        h, 0.171 * d * Math.sin(t) + w * Math.cos(t));
+      const mid = leaf(0.56, 0.749, 0), tip = leaf(1, 0.655 + 0.021 * Math.cos(t * 3), 0);
+      const tint = greens[(i + j) % greens.length];
+      for (const side of [-1, 1]) {
+        const edge = leaf(0.61, 0.713, 0.052 * side);
+        vertex(fork, tint, 0.42); vertex(mid, tint, 1.29); vertex(edge, tint, 0.87);
+        vertex(mid, tint, 1.29); vertex(edge, tint, 0.87); vertex(tip, tint, 1.13);
+      }
+    }
+
+    // A raised centre surrounded by six lower florets. The
+    // scalloped rim turns up from a shaded golden throat.
+    for (let j = 0; j < 7; j++) {
+      const t = seed + j * TAU / 6;
+      const d = j ? 0.077 + 0.007 * Math.sin(t * 3) : 0;
+      const radius = j ? 0.045 + 0.006 * Math.cos(t) : 0.052;
+      const rise = j ? 0.007 * Math.sin(t * 2) : 0.021;
+      const bud = (angle, size, lift) => {
+        const along = d * Math.cos(t) + size * Math.cos(angle);
+        return at(reach + 0.72 * along + 0.695 * (lift + rise), height - 0.695 * along + 0.72 * (lift + rise),
+          d * Math.sin(t) + size * Math.sin(angle));
+      };
+      const centre = bud(0, 0, 0.012);
+      for (let k = 0; k < 5; k++) {
+        const angle = t + k * TAU / 5;
+        const p = bud(angle - TAU / 10, radius * 0.28, 0);
+        const q = bud(angle + TAU / 10, radius * 0.28, 0);
+        const l = bud(angle - 0.39, radius, 0.019), r = bud(angle + 0.39, radius, 0.019);
+        vertex(fork, greens[4], 0.58); vertex(p, greens[4], 0.87); vertex(q, greens[4], 0.87);
+        vertex(centre, gold, 1.6); vertex(p, gold, 0.72); vertex(q, gold, 0.72);
+        vertex(p, petals, 0.69); vertex(q, petals, 0.69); vertex(l, petals, 1.34);
+        vertex(q, petals, 0.69); vertex(l, petals, 1.34); vertex(r, petals, 1.12);
+      }
+    }
+    shadows.disc(x + 0.646 * u, base + 0.536, z + 0.646 * v, 0.052, 0.111, 0.56, 10, 0.009);
+    rimShade(shadows, x, base, z, a, 0.182);
+  }
+  pieces.add(coloredGeometry(points, colors), x, base, z);
 }
 
 // Eight open iron bays inside the flowers, on the same radii as the
@@ -420,6 +494,7 @@ export function monticelloWells(sites, groundAt, shadows) {
     // foliage. Shift the colour groups from tree to tree along the walk.
     runners(pieces, shadows, x, base, z, index);
     grasses(pieces, shadows, x, base, z, index);
+    borderFlowers(pieces, shadows, x, base, z, index);
     for (let j = 0; j < 20; j++) {
       const t = j * TAU / 20 + index * TAU / 8, inner = j % 2 === 1;
       const radius = inner ? 0.367 : 0.536;
