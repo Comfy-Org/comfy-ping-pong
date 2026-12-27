@@ -1290,7 +1290,8 @@ function broadwayTracks(batch,ground,wall,solid,concrete,warning){
   bed.userData.groundTiling=true;
   panel.color.set('#d5d1ca');
   const crossingAxes=[northCross[4][0],southCross[4][0]];
-  function trackSurface(u,a,b,v,c,d,level){
+  function trackSurface(u,a,b,v,c,d,atPierSeven){
+    const level=atPierSeven?railGrade:-.086;
     const breaks=[0,1];
     for(const axis of crossingAxes)for(const offset of [-crossingHalf,crossingHalf]){
       const t=(axis+offset-u)/(v-u);
@@ -1314,7 +1315,26 @@ function broadwayTracks(batch,ground,wall,solid,concrete,warning){
       strip(cross?panel:bed,near,far);
       for(const [limit,sign] of [[near,1],[far,-1]]){
         strip(edge,limit,t=>limit(t)+sign*.21);
-        strip(panel,t=>limit(t)+sign*.21,t=>limit(t)+sign*shoulder);
+        if(atPierSeven){
+          // The Pier 5 bed is 1.95 m from each track axis and stands
+          // above the road. Roll the shoulder into the asphalt instead
+          // of leaving daylight under the last 26 m of the track bed.
+          const section=t=>{
+            const station=x(t),y=railGrade(...xy([station,limit(t)]));
+            const width=THREE.MathUtils.lerp(1.95-bedHalf,shoulder,t);
+            const vertex=(d,h)=>{
+              const [px,pz]=xy([station,limit(t)+sign*d]);
+              return [px,h,pz];
+            };
+            // Reach full width at the adjoining flat concrete shoulder
+            // and leave the same small reveal as the bed at Broadway.
+            return [vertex(.21,y),vertex(width,y),
+              vertex(width+.10*(1-t),roadHeight(station))];
+          };
+          const [a,b,c]=section(i),[d,e,f]=section(k);
+          ground.quad(panel,a,d,e,b);
+          ground.quad(edge,b,e,f,c);
+        }else strip(panel,t=>limit(t)+sign*.21,t=>limit(t)+sign*shoulder);
         // Low separator opposite each platform, tapering to the flush
         // shoulder before the crossing. The junction itself stays flat.
         const middle=x((i+k)/2);
@@ -1341,12 +1361,12 @@ function broadwayTracks(batch,ground,wall,solid,concrete,warning){
   for(let i=1;i<railStations.length;i++){
     const [u,a,b]=railStations[i-1],[v,c,d]=railStations[i];
     const atPierSeven=i===1;
-    trackSurface(u,a,b,v,c,d,atPierSeven?railGrade:-.086);
+    trackSurface(u,a,b,v,c,d,atPierSeven);
     for(const [start,end] of [[a,c],[b,d]]){
       const w=wall(xy([u,start]),xy([v,end]));
       for(const offset of [-.7175,.7175]){
         if(atPierSeven){
-          for(const [mat,width,lo,hi] of [[groove,.088,-.035,-.067],[rail,.035,-.028,-.061]]){
+          for(const [mat,width,lo,hi] of [[groove,.088,-.033,-.067],[rail,.035,-.025,-.061]]){
             batch.quad(mat,w.point(0,lo,offset-width),w.point(0,lo,offset+width),
               w.point(w.length,hi,offset+width),w.point(w.length,hi,offset-width));
           }

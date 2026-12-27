@@ -127,18 +127,47 @@ function towerElevations(batch) {
   };
 }
 
+// Paired, deeply shaded lights between continuous pale piers. Keep
+// the relief in the mipmapped repeat at this distance. Each elevation
+// starts and ends on a full pier, including the short hotel returns.
 function pierSevenWindows(batch) {
-  const material=windowFinish('#f1eee6',['#49515d','#606673','#424b59','#657180'],1,1,4,10);
+  const canvas=document.createElement('canvas');
+  canvas.width=256;canvas.height=512;
+  const ctx=canvas.getContext('2d');
+  const rect=(colour,x,y,w,h)=>{
+    ctx.fillStyle=colour;
+    ctx.fillRect(x,y,w,h);
+  };
+  rect('#f6f2ea',0,0,256,512);
+  const panes=['#435163','#364356','#516073','#374152','#596578'];
+  for(let col=0;col<3;col++){
+    const x=23+col*72;
+    rect('#dedad0',x-5,0,62,512);
+    rect('#555457',x+3,0,50,512);
+    rect('#fffdf5',x+57,0,5,512);
+    for(let row=0;row<8;row++){
+      const y=row*64;
+      rect('#938f87',x+3,y,50,13);
+      rect('#242933',x+3,y+13,50,46);
+      for(let j=0;j<2;j++)
+        rect(panes[(row*3+col+j)%5],x+6+j*23,y+19,21,38);
+      rect('#d4d1c6',x,y+59,56,5);
+    }
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  const material=finish('#ffffff');
+  material.map=material.emissiveMap=map;
   material.emissive.set('#a8adb5');
   const uv=[];
   batch.surfaceUVs.set(material,uv);
-  return (lower,upper,y,top,stories,bayWidth)=>{
-    for(let i=0;i<lower.length;i++){
-      const j=(i+1)%lower.length;
-      const [x,z]=lower[i],[u,v]=lower[j],[a,b]=upper[j],[c,d]=upper[i];
-      const bays=Math.max(1,Math.round(Math.hypot(u-x,v-z)/bayWidth));
-      batch.quad(material,[x,y,z],[u,y,v],[a,top,b],[c,top,d]);
-      uv.push(0,0,bays,0,bays,stories,0,0,bays,stories,0,stories);
+  return (ring,y,top,stories,width)=>{
+    for(let i=0;i<ring.length;i++){
+      const [x,z]=ring[i],[u,v]=ring[(i+1)%ring.length];
+      const w=Math.max(1,Math.round(Math.hypot(u-x,v-z)/width)),h=stories/8;
+      batch.quad(material,[x,y,z],[u,y,v],[u,top,v],[x,top,z]);
+      uv.push(0,0,w,0,w,h,0,0,w,h,0,h);
     }
   };
 }
@@ -201,43 +230,47 @@ function pyramid(batch, ring, base, height, m, inset, windows) {
   }
 }
 
-// Shaded elevations behind the Gateway. The flat mapped extrusions used
-// to merge into a single blue mass. Reserve the last metres of each
-// recorded height for the setback plant rooms seen from the pier. Roof
-// depths and the distribution of the vertical window banks are estimates.
+// The Vines and Pier Fishing views separate the pale elevations just
+// north of the Pyramid. Retain both mapped heights and the hotel's
+// irregular base. The upper setbacks and plant silhouettes are estimates.
 function pierSevenBackdrop(batch,ring,base,height,hotel,m,inset,windows){
-  const top=base+height,roof=top-(hotel?9:6.5),ledge=finish('#cfcdc6');
-  const podium=base+12;
+  const top=base+height,podium=base+12,roof=top-(hotel?11:7);
+  const ledge=finish('#dedbd3'),shade=finish('#696b6a');
+  shell(batch,ring,ring,base-4,podium,m.housing,m.roof);
+  // The hotel broadens at its inland end. Set back the entire upper
+  // slab from the podium and leave the service returns below its roof.
+  const slab=hotel ? [ring[0],ring[1],ring[9],ring[10]] : ring;
+  const core=inset(slab,.98),upper=inset(slab,hotel ? .76 : .88);
+  const shoulder=roof-(hotel?15:9);
+  const width=hotel?10:8;
+  windows(core,podium,shoulder-1.5,hotel?19:18,width);
+  shell(batch,core,core,shoulder-1.5,shoulder-.8,shade);
+  shell(batch,core,slab,shoulder-.8,shoulder-.6,shade);
+  shell(batch,slab,slab,shoulder-.6,shoulder,ledge,m.roof);
+  windows(upper,shoulder,roof-1,hotel?4:2,width);
+  const coping=inset(slab,hotel ? .79 : .91);
+  shell(batch,upper,coping,roof-1,roof-.8,shade);
+  shell(batch,coping,coping,roof-.8,roof,ledge,m.roof);
 
-  const floors=hotel?24:22;
-  const core=inset(ring,.98);
-  shell(batch,core,core,base-4,podium,m.housing);
-  // Separate the upper window bank with a setback and a deep shadow
-  // line. Keep the upper storeys inside the recorded envelope.
-  const shoulder=roof-1.1-3*(roof-1.1-podium)/floors;
-  const upper=inset(ring,hotel ? .88 : .92);
-  const ledgeRing=inset(ring,hotel ? .91 : .95);
-  windows(core,core,podium,shoulder-.7,floors-3,hotel?3.25:2.55);
-  shell(batch,ring,ring,shoulder-.7,shoulder,ledge,m.roof);
-  windows(upper,upper,shoulder,roof-1.1,3,hotel?3.25:2.55);
-  shell(batch,upper,upper,roof-1.1,roof-.45,m.steel);
-  shell(batch,ledgeRing,ledgeRing,roof-.45,roof,ledge,m.roof);
-  const plant=inset(ring,hotel ? .64 : .71);
-  shell(batch,plant,plant,roof,top-3.6,m.steel,m.roof);
-  shell(batch,plant,plant,top-3.6,top-3,ledge,m.roof);
-  const penthouse=inset(ring,.36);
-  shell(batch,penthouse,penthouse,top-3,top,m.quartz,m.roof);
-  // Separate broad window groups with pale full-height returns.
-  for(let i=0;i<ring.length;i++){
-    const j=(i+1)%ring.length;
-    const [x,z]=ring[i],[u,v]=ring[j],length=Math.hypot(u-x,v-z);
-    if(length<20)continue;
-    const n=Math.round(length/(hotel?10:8));
-    const point=(t,h)=>[x+(u-x)*t,h,z+(v-z)*t];
-    for(let k=0;k<=n;k++){
-      const a=Math.max(0,k/n-.80/length),b=Math.min(1,k/n+.80/length);
-      batch.quad(ledge,point(a,podium),point(b,podium),point(b,shoulder-.7),point(a,shoulder-.7));
-    }
+  // Two unequal roof volumes, aligned to the local facade axes. Use
+  // the four surveyed corners so the skew carries up to the parapets.
+  const point=(s,t)=>upper[0].map((_,i)=>THREE.MathUtils.lerp(
+    THREE.MathUtils.lerp(upper[0][i],upper[1][i],s),
+    THREE.MathUtils.lerp(upper[3][i],upper[2][i],s),t));
+  function room(a,b,c,d,h,mat){
+    const outline=[point(a,c),point(b,c),point(b,d),point(a,d)];
+    const screen=inset(outline,.92);
+    shell(batch,outline,outline,roof,h-2,mat,m.roof);
+    shell(batch,screen,screen,h-2,h-.65,shade);
+    shell(batch,screen,screen,h-.65,h,m.sunlit,m.roof);
+  }
+  if(hotel){
+    room(.09,.32,.46,.89,top,ledge);
+    room(.34,.51,.53,.84,top-3,m.quartz);
+    room(.54,.94,.12,.84,top-4,m.quartz);
+  }else{
+    room(.08,.37,.13,.77,top,m.quartz);
+    room(.39,.90,.32,.83,top-2.5,ledge);
   }
 }
 

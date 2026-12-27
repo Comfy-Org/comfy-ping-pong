@@ -82,16 +82,16 @@ const lampSites=stations.flatMap(v=>{
 });
 lampSites.push([-263.16,265],[-237.31,265]);
 
-// From the outer platform the waterfront is 300–400 m away. Give the
-// nearer brick elevations some haze without losing them against the
-// distant skyline. Feather across the deck for the trailing camera.
+// The Ferry Building and the south skyline are already in view at
+// the pier mouth. Ease in across the approach, then compensate for
+// the extra viewing distance out to the fishing platforms.
 export function pierSevenVisibility({x,z}) {
   const [u,v] = pierCoordinates(x,z);
   const offset = Math.abs(u+250);
-  if (v<=27 || v>=296 || offset>=26) return 0;
-  return THREE.MathUtils.smoothstep(v,27,245) *
-    (1-THREE.MathUtils.smoothstep(offset,14,26)) *
-    (1-THREE.MathUtils.smoothstep(v,274,296));
+  if (v<=-45 || v>=296 || offset>=80) return 0;
+  const smooth=THREE.MathUtils.smoothstep;
+  return smooth(v,-45,-6) * (1-smooth(offset,15,80)) *
+    (1-smooth(v,274,296)) * (.9+.1*smooth(v,15,258));
 }
 
 export function pierSevenZone(x,z){
