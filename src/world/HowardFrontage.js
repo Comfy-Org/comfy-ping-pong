@@ -1,6 +1,7 @@
 import { buildBaysidePlaza } from './BaysidePlaza.js';
 import { buildEmbarcaderoRailing } from './EmbarcaderoRailing.js';
 import {warningPanel} from './CurbWarnings.js';
+import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { rinconPodium, rinconTower } from './RinconPodium.js';
 import { buildPierSkyline } from './Pier14Skyline.js';
 import { buildSpearSkyline } from './SpearSkyline.js';
@@ -388,7 +389,11 @@ export class HowardFrontage {
     const podium = byId.get(RINCON_OUTLINE);
     if (podium) {
       const batch = new SurfaceBatch();
-      rinconPodium(batch, footprint(podium), walls, solid, this, PODIUM, wall => this.podiumFace(wall));
+      const neighbors = [STEUART, EMBARCADERO_188, ...steuartParcels].map(id => byId.get(id))
+        .filter(b => b?.p.length).map(b => reflectionBox(footprint(b), b.h));
+      const glazing = new CurtainWallGlazing(neighbors);
+      rinconPodium(batch, footprint(podium), walls, solid, this, PODIUM, wall => this.podiumFace(wall), glazing);
+      glazing.finish(this.parent, 'Howard and Steuart arcade glass');
       batch.finish(this.parent, 'Rincon street frontage');
     }
     for (const id of TOWERS) {
@@ -608,6 +613,42 @@ export class HowardFrontage {
     return [[west,lip],[start,lip],[start,lane],[west,-83.1]];
   }
 
+  // Join the west Howard walk to the skewed end of Steuart. Use the
+  // same triangles for feet and concrete all the way around the flare.
+  rinconLanding(batch, paving, curb, roads, section, blend, end) {
+    const {curb: edge, road} = section;
+    const left = edge[2][0], lip = edge[2][2], right = -35.2;
+    const roadEdge = z => THREE.MathUtils.lerp(right, -30.3, (z-blend)/(end-blend));
+    const roadPoint = z => [roadEdge(z),-.075,z];
+    const heel = [edge[0][0],0,HOWARD_JOIN];
+    const toe = [right,-.075,blend];
+    const height = (x,z) => -.075*(HOWARD_JOIN-z)/(HOWARD_JOIN-blend);
+    const inner = [right-.17,0,HOWARD_JOIN];
+    const nose = [right-.17,-.075,blend];
+    const back = [left,-.075,blend];
+    this.ground.quad(paving,heel,inner,nose,back);
+    this.ground.quad(curb,inner,[right,0,HOWARD_JOIN],toe,nose);
+    batch.triangle(curb,[right,0,HOWARD_JOIN],[right,-.15,HOWARD_JOIN],toe);
+    warningPanel(batch,[[left+.12,blend+.68],[right-.22,blend+.68],
+      [right-.22,blend+.10],[left+.12,blend+.10]],height);
+
+    // Roll down into the crosswalk. The straight edge of the Steuart
+    // pavement is level, so close its exposed cheek against the ramp.
+    const foot = [left,road[1],lip];
+    batch.quad(curb,heel,back,foot,edge[0]);
+    batch.triangle(curb,edge[0],edge[2],foot);
+    let prev = toe;
+    for (let i=1; i<=12; i++) {
+      const a = i*Math.PI/24;
+      const z = blend+(lip-blend)*Math.sin(a);
+      const point = [left+(right-left)*Math.cos(a),-.075+(road[1]+.075)*Math.sin(a),z];
+      this.ground.quad(paving,[left,prev[1],prev[2]],prev,point,[left,point[1],z]);
+      this.ground.quad(roads,prev,roadPoint(prev[2]),roadPoint(z),point);
+      prev = point;
+    }
+    this.ground.quad(roads,foot,roadPoint(lip),roadPoint(road[2]),road);
+  }
+
   // The piece of sidewalk beside the bayward crosswalk is bounded by Steuart
   // Lane on one end and the diagonal Embarcadero on the other.
   steuartSidewalk(batch, paving) {
@@ -765,7 +806,7 @@ export class HowardFrontage {
     waterbarPaving(this.ground,walk);
     this.steuartSidewalk(batch, concrete);
     const west = STEUART_END_X, east = STEUART_START_X;
-    buildSteuartSidewalk(batch, this.ground, waterfrontWall, solid, concrete, {
+    const steuartEnd = buildSteuartSidewalk(batch, this.ground, waterfrontWall, solid, concrete, {
       west, east, asphalt: roads, curbZ: steuartCurbZ, wallZ: steuartWallZ,
       harbor: this.harborCourt, griffon: this.griffonFront, parent: this.parent, colliders: this.streetFurniture,
     });
@@ -807,6 +848,7 @@ export class HowardFrontage {
       ],
       -0.075,
     );
+    this.rinconLanding(batch, concrete, curb, roads, steuartEnd, blend, end);
     // Share the paint edges at each grade change. An angled strip
     // with a square end left an asphalt wedge across the cycle track.
     const track = roads.clone();

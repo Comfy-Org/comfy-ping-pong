@@ -193,7 +193,8 @@ function steuartRoad(batch,ground,solid,curb,asphalt,concrete,walk){
     }
     batch.strip(centre,stripe.map(([u,d])=>point(u,d+offset)),.095,grade+.008);
   }
-  return [start,end];
+  // Share the last curb and carriageway section with the Howard ramp.
+  return [start,end,{curb:farEdge(L,section.at(-1)[1]),road:curb.point(L,grade,0)}];
 }
 
 export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site) {
@@ -275,7 +276,7 @@ export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site)
     shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>',
       '#include <aomap_fragment>\nreflectedLight.directDiffuse *= ambientOcclusion;');
   };
-  const [bulbStart,bulbEnd]=steuartRoad(batch,ground,solid,curbLine,site.asphalt,concrete,walk);
+  const [bulbStart,bulbEnd,howardEnd]=steuartRoad(batch,ground,solid,curbLine,site.asphalt,concrete,walk);
   ground.floor(walk, [[west,wallZ(west)-.35],[east,wallZ(east)-.35],
     [east,curbZ(east)],[west,curbZ(west)]], 0);
 
@@ -313,4 +314,5 @@ export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site)
       }
     }
   }
+  return howardEnd;
 }
