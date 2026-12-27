@@ -78,9 +78,72 @@ function loftReturn({ mass, brick, formwork }, glass, decks, lower, upper, base,
   }
 }
 
-// The L facing the grand stair. The cast frame stands on the old
-// footprint, with the glass set back behind the street piers.
-function courtBays(glass, wall, shop, base, top, arcade) {
+// Across from the Scope stair the two wings turn into a recessed
+// court. Keep both street ends full height, but pull the top floor
+// back behind a continuous terrace between the two end piers.
+function courtRoof(mass, glass, decks, upper, shoulder, top) {
+  const short = face(mass, upper[0], upper[1]);
+  const long = face(mass, upper[1], upper[2]);
+  const rim = [upper[0], short.point(1.25), short.point(1.25, -1.76),
+    short.point(short.length + 1.84, -1.76), long.point(long.length - 2.34, -1.84),
+    long.point(long.length - 2.34), upper[2]];
+  const crown = [...rim, ...upper.slice(3)];
+  mass.block(crown, { base: shoulder, top, tone: lintel, roof: roofs[1] });
+  roofSheets(decks, crown, top + 0.024, 2);
+  roofSheets(decks, [upper[0], upper[1], upper[2], ...rim.slice(1, -1).reverse()], shoulder + 0.024, 1);
+  for (let i = 0; i < rim.length - 1; i++) {
+    const f = face(mass, rim[i], rim[i + 1]);
+    const w = f.length;
+    if (i === 2 || i === 3) {
+      lights(glass, f, 0.18, w - 0.18, shoulder + 0.23, top - 0.39, Math.round(w / 0.89), slate, i);
+      f.band(0, w, top - 0.42, top - 0.26, 0.57, slate);
+      f.band(0, w, top - 0.26, top + 0.06, 0.64, lintel);
+    }
+    f.band(0, w, top, top + 0.18, 0.13, silver, -0.22);
+  }
+}
+
+// Broad groups of steel lights share a lintel. Cast the piers and
+// spandrels in front of the glass so the reveals read from the plaza.
+function courtFront({ formwork }, glass, wall, shop, base, shoulder, n) {
+  const w = wall.length, pitch = w / n;
+  const pier = (a, b, y, h, depth) => {
+    wall.band(a, b, y, h, depth, precast);
+    brickFace(formwork, wall.point(a, depth), wall.point(b, depth), h,
+      FRONTAGE.exchangeStone, y, { scale: 0.86, offset: a, rise: y });
+  };
+  for (let j = 0; j <= n; j++) {
+    const l = Math.max(0, j * pitch - 0.38), r = Math.min(w, j * pitch + 0.38);
+    pier(l, r, base, shoulder, 0.52);
+    wall.band(l, r, 0, 4.18, -0.08, lintel, -0.74);
+    if (j === n) break;
+    const end = (j + 1) * pitch - 0.38;
+    let bottom = base;
+    for (let row = 0; row < 3; row++) {
+      const sill = base + 0.58 + row * 3.49, head = sill + 2.28;
+      pier(r, end, bottom, sill, 0.32);
+      lights(glass, wall, r, end, sill, head, 6, slate, row + j);
+      wall.panel(r, end, head - 0.71, head - 0.63, silver, 0.1);
+      wall.band(r, end, sill - 0.13, sill, 0.41, cornice);
+      wall.band(r, end, head, head + 0.12, 0.32, slate);
+      bottom = head + 0.12;
+    }
+    pier(r, end, bottom, shoulder, 0.32);
+    const a = j * shop.length / n, b = (j + 1) * shop.length / n;
+    lights(glass, shop, a + 0.14, b - 0.14, 0, 4.12, 6, bronze, j);
+    shop.band(a, b, 2.95, 3.09, 0.16, slate);
+    const mid = (a + b) / 2;
+    for (const [left, right] of [[a, mid - 1], [mid + 1, b]]) {
+      shop.band(left, right, 0, 0.42, 0.16, slate);
+    }
+  }
+  wall.band(0, w, 3.91, 4.33, 0.89, slate, -0.74);
+  wall.band(0, w, 4.33, base, 0.44, lintel);
+  wall.band(0, w, shoulder, shoulder + 0.62, 0.47, lintel, -0.16);
+  wall.band(0, w, shoulder + 0.62, shoulder + 0.76, 0.53, silver, -0.23);
+}
+
+function charlotteBays(glass, wall, shop, base, top) {
   const n = Math.round(wall.length / 4.1);
   const pitch = wall.length / n, bay = shop.length / n;
   wall.band(0, wall.length, top - 0.48, top - 0.34, 0.13, slate);
@@ -100,12 +163,6 @@ function courtBays(glass, wall, shop, base, top, arcade) {
     lights(glass, shop, a + 0.26, b - 0.26, floor, 4.15, 4, bronze, j);
     shop.band(a + 0.24, b - 0.24, 2.97, 3.1, 0.14, slate);
     if (floor) shop.band(a, b, 0, floor, 0.14, slate);
-    if (arcade) wall.band(l - 0.31, l + 0.21, 0, 4.18, -0.06, lintel, -0.72);
-  }
-  if (arcade) {
-    wall.band(wall.length - 0.59, wall.length - 0.07, 0, 4.18, -0.06, lintel, -0.72);
-    wall.band(0, wall.length, 4.02, 4.29, 0.29, slate, -0.46);
-    wall.band(0, wall.length, base - 0.36, base, 0.24, cornice, -0.2);
   }
 }
 
@@ -242,9 +299,10 @@ function lofts(granby, { ring, top }, glass, decks) {
   const upper = [face(mass, ring[0], ring[1]).point(2.21), ...ring.slice(1, 4), split,
     front.point(w, -13.1), front.point(w + 5.38, -13.1), front.point(w + 5.38, -25),
     front.point(w + 9.8, -25), face(mass, ring[5], ring[4]).point(2.24)];
-  mass.block(upper, { base, top, tone: lintel, roof: roofs[1] });
+  const shoulder = base + 3 * 3.49;
+  mass.block(upper, { base, top: shoulder, tone: lintel, roof: roofs[1] });
   roofSheets(decks, podium, base + 0.024, 4);
-  roofSheets(decks, upper, top + 0.024, 2);
+  courtRoof(mass, glass, decks, upper, shoulder, top);
   loftReturn(granby, glass, decks, lower, upper, base, top);
   around(mass, upper, (f, i) => {
     const { length: span, band } = f;
@@ -253,8 +311,14 @@ function lofts(granby, { ring, top }, glass, decks) {
       if (i > 3) band(-0.08, span + 0.08, top, top + 0.18, 0.09, cornice, -0.32);
       return;
     }
+    const shop = face(mass, lower[i], lower[i + 1]);
+    if (i < 2) {
+      courtFront(granby, glass, f, shop, base, shoulder, i === 0 ? 2 : 3);
+      return;
+    }
+    // Charlotte keeps its narrower bays right up to the roof.
     brickFace(formwork, f.point(0), f.point(span), top, FRONTAGE.exchangeStone, base, { scale: 0.63 });
-    courtBays(glass, f, face(mass, lower[i], lower[i + 1]), base, top, i < 2);
+    charlotteBays(glass, f, shop, base, top);
   });
   buteWing(granby, glass, decks, front, bute, w, base, notch);
   loftTower(granby, glass, decks, upper, base, top);

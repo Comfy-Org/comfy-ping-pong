@@ -274,10 +274,6 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   // Match the far end of the grand stair crossing to the dropped kerb.
   landings.push({ length: 4.1, width: 3.6, at: (t, d) => [-114.23 + t - 0.22 * d, 58.58 - d] });
   kerbs.ribbon([[-109.53, 62.1], [-107.86, 69.42]], 0.66, false);
-  // GranbyStreet builds the shared Bute mouth and the opposite
-  // gutter from the mapped service lane. Keep a single carriageway.
-  curb([[-124.3, 60.84], [-123.14, 70.8], [-122.64, 77.02]], kerbs, mass);
-
   // Round the Bute turns. Use the same curve for asphalt and stone.
   const corners = [
     [[-115.86, 42.92], [-112.13, 42.37], [-112.44, 38.77]],
@@ -298,18 +294,49 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
     [-112.8, 82.7], [-118.2, 59], [-123.95, 60.1], [-122.2, 75.4], [-125.95, 76.2]]);
   brick.shape([[-125.85, 79.54], [-126.94, 60.15], [-124.1, 59.1], [-120.32, 77.66]]);
   brick.shape([[-114.6, 75.4], [-107.8, 69.34], [-101.6, 97.1], [-108.5, 98.7]]);
-  walks.ribbon([[-158.84, 65.65], [-129, 57.7], [-125.76, 58.52], [-125.49, 63.77], [-124.33, 78.34]], 2.16);
-  // Across from the stair, wrap the paved arcade around the parking
-  // court. Turn its curb back along the stalls, leaving the drive and
-  // both through walks flush where they meet the Charlotte platform.
-  const edge = [[-122.64, 77.02], [-122.66, 79.8], [-123.12, 80.98], [-124.31, 81.53],
-    [-135.4, 81.74], [-136.53, 82.18], [-136.96, 83.27], [-136.48, 96.88]];
-  brick.shape([...edge, [-139.54, 98.9], [-140.95, 77.4], [-126.4, 77.07]]);
-  curb(edge, kerbs, mass);
-  walks.ribbon([[-124.33, 78.34], [-124.68, 79.82], [-137.97, 80.1], [-137.39, 98.89]], 1.78, false);
-  // End asphalt at the diagonal row of bays. Leave the mapped lot
-  // and its stall markings exposed between this aisle and the drive.
-  road.shape([...edge, [-127.17, 96.88], [-130.76, 82.15], [-120.04, 81.98], [-120.18, 77.02]]);
+  walks.ribbon([[-158.84, 65.65], [-129, 57.7], [-125.76, 58.52], [-125.49, 63.77]], 2.16);
+  arcadeWalk(brick, borders, landings, kerbs, road, mass);
+}
+
+// The walk opposite the grand stair wraps around the brick wing,
+// then doubles back into the arcade. Cut the pavement, gutter and
+// dropped end stones to one line, keeping the drive open to Charlotte.
+function arcadeWalk(brick, borders, landings, kerbs, road, mass) {
+  const bend = (a, b, c) => Array.from({ length: 11 }, (_, i) => {
+    const t = i / 10;
+    return b.map((v, j) => v + (a[j] - v) * (1 - t) ** 2 + (c[j] - v) * t ** 2);
+  });
+  const nose = bend([-122.63, 79.04], [-122.52, 81.49], [-124.98, 81.54]);
+  const elbow = bend([-135.1, 81.73], [-137.02, 81.77], [-136.95, 83.68]);
+  const lane = [[-124.3, 60.84], [-123.14, 70.8], [-122.64, 77.02]];
+  const edge = [...lane, ...nose, ...elbow, [-136.48, 96.88]];
+  const stations = terraceCurb(edge.slice().reverse());
+  sidewalkCurb(mass, stations, 0.3);
+  borders.push({ stations, width: 0.3 });
+  kerbs.ribbon(edge, 0.68, false);
+  brick.shape([...edge, [-136.44, 98.9], [-139.54, 98.9], [-140.95, 77.4],
+    [-126.4, 77.07], [-126.94, 60.15]]);
+  // Meet the existing Bute carriageway along the taper. Only pave
+  // the aisle around the parked row so the marked bays remain visible.
+  road.shape([...lane, [-120.18, 77.02], [-121.15, 72.05], [-123.9, 60.84]]);
+  road.shape([...edge.slice(2), [-127.17, 96.88], [-130.76, 82.15], [-120.04, 81.98], [-120.18, 77.02]]);
+
+  // Set out the flags between pairs of cross sections. Mitre the
+  // joints into the inside corner and leave clay around the outer arc.
+  function flags(start, end, width) {
+    const [a, b] = start, [c, e] = end;
+    const length = Math.hypot(c[0] - a[0], c[1] - a[1]);
+    landings.push({ length, width, at(t, d) {
+      const u = t / length, v = 0.5 + d / width;
+      return a.map((x, j) => (x + (c[j] - x) * u) * (1 - v) + (b[j] + (e[j] - b[j]) * u) * v);
+    } });
+  }
+  const joint = [[-126.41, 70.8], [-123.61, 70.8]];
+  flags([[-126.8, 63.77], [-124.53, 63.77]], joint, 2.5);
+  flags(joint, [[-125.93, 79.42], [-123.09, 79.42]], 2.72);
+  const corner = [[-139.11, 79.61], [-137.41, 81.32]];
+  flags([[-125.93, 79.42], [-125.9, 81.08]], corner, 1.68);
+  flags(corner, [[-138.46, 98.89], [-136.88, 98.89]], 1.68);
 }
 
 // Continue the two pairs of running rails from monticelloMedian.
