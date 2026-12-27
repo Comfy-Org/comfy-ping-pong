@@ -2,6 +2,7 @@ import { PlaneGeometry } from 'three';
 import { STREET } from './Podium.js';
 import { northDeck } from '../props/Parking.js';
 import { brickPanel, casting, roofSheets } from './parts.js';
+import { plantScreen } from './GranbyRow.js';
 import { edgeFrame } from './Frontage.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, lights, shopWindows } from './StreetFront.js';
@@ -316,19 +317,24 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
   const { length: w, point, band } = face(mass, a, b);
   const l = west ? 0 : 5.43, r = west ? w - 5.43 : w;
   const turn = Math.atan2(b[1] - a[1], a[0] - b[0]);
+  // The cast wall is continuous between the brick bands. Bed the
+  // units on a stone backing so the joints never open onto the sky.
   function slabs(start, end, base, high, depth) {
     const count = Math.round((end - start) / 3.86), pitch = (end - start) / count;
-    band(start, end, base, high, 0.05, recess, -0.08);
+    band(start, end, base, high, 0.06, cornice, -0.08);
+    const upper = high - base > 8;
+    const courses = upper ? 3 : 1;
     for (let i = 0; i < count; i++) {
       const [x, z] = point(start + (i + 0.5) * pitch);
-      // Recess every third joint on the high wall. Group the slabs
-      // in broad bays so their returns read from across the lawn.
-      const upper = high - base > 8;
-      const reveal = upper && i % 3 === 1 ? 0.22 : 0;
-      const section = (y, out) => [y, pitch - (upper ? 0.13 : 0.06), depth * 2, 0, out - reveal];
-      const light = [1.41, 1.37, 1.44, 1.39][i % 4];
-      formwork.add(casting([section(base, 0), section(base + 0.21, 0.11),
-        section(high - 0.25, 0.11), section(high, 0)], 0.076, [0.94, light, light, 0.81]), x, 0, z, turn);
+      const out = depth - (i % 3 === 1 ? 0.035 : 0);
+      const section = (y, d) => [y, pitch - 0.034, depth, 0, d - depth / 2];
+      for (let k = 0; k < courses; k++) {
+        const y = base + k * (high - base) / courses;
+        const h = base + (k + 1) * (high - base) / courses - 0.025;
+        const light = [1.47, 1.42, 1.44, 1.49][(i + k) % 4];
+        formwork.add(casting([section(y, out - 0.03), section(y + 0.065, out),
+          section(h - 0.06, out), section(h, out - 0.03)], 0.028, [1, light, light, 0.88]), x, 0, z, turn);
+      }
     }
   }
   // The deep green plinth turns down into a dark stone foot.
@@ -350,7 +356,7 @@ function lawnWall({ mass, formwork }, bricks, a, b, top, west) {
     band(l, r, h, h + 0.13, 0.26, cornice);
     band(l, r, h + 0.13, h + 0.3, 0.33, lintel);
   }
-  slabs(l, r, 5.16, 7.18, 0.16);
+  slabs(l, r, 5.16, 7.18, 0.23);
   const ledge = d => [point(l, d), point(r, d), point(r), point(l)];
   mass.loft(ledge(0.28), ledge(0.58), 11.72, 12.06, cornice, { cap: true });
   band(l, r, 12.06, 12.23, 0.23, slate);
@@ -401,30 +407,28 @@ function greenEntry({ mass, glass: panes, formwork }, bricks, f, top) {
     for (const y of [5.63, 12.06])
       band(c - 0.93, c + 0.93, y, y + 0.42, front + 0.12, lintel, -0.06);
   }
-  // Wrap the soffit back to the doors, with a recessed stone spandrel
-  // and a projecting sill below the shaded upper lights.
+  // The bay over the door has a pale stone fascia and a deep
+  // window opening. Return the glass head and sill to a dark backing
+  // instead of leaving a view straight through the upper storey.
   band(-5.56, 5.56, 4.02, 4.27, front + 0.2, slate, -PORCH);
-  band(-3.73, 3.73, 4.27, 7.85, front - 0.22, lintel);
+  band(-3.73, 3.73, 4.27, 7.38, front - 0.36, precast);
   for (let i = -1; i <= 1; i++) {
-    const c = i * 2.16;
-    brickFace(formwork, point(c - 1.065, front - 0.22), point(c + 1.065, front - 0.22),
-      7.67, lintel, 4.59, { scale: 1.6 });
+    const c = i * 2.19;
+    brickFace(formwork, point(c - 1.08, front - 0.36), point(c + 1.08, front - 0.36),
+      7.21, lintel, 4.63, { scale: 1.6 });
   }
-  // Recess the stone field inside the projecting surround.
   for (const s of [-1, 1]) {
-    const c = s * 3.48;
-    band(c - 0.25, c + 0.25, 4.59, 7.85, front - 0.08, lintel);
+    const c = s * 3.5;
+    band(c - 0.23, c + 0.23, 4.59, 7.38, front - 0.09, lintel);
+    band(c - 0.23, c + 0.23, 7.38, 11.93, front - 0.16, precast);
   }
-  band(-3.79, 3.79, 4.27, 4.59, front, lintel);
-  band(-3.79, 3.79, 7.67, 8.03, front + 0.09, lintel);
-  // Four tall lights behind a deep cast hood. Return the lintel to
-  // the brick piers so there is no slit above the recessed glass.
-  screen(7.46, 8.03, 12.08, front - 0.84, 4, 10.72);
-  for (const c of [-1.865, 0, 1.865])
-    band(c - 0.109, c + 0.109, 8.03, 11.8, front - 0.34, bronze, front - 0.84);
-  // Return the pale springing course over the shaded window head.
-  band(-3.73, 3.73, 11.8, 12.08, front - 0.52, slate);
-  band(-3.73, 3.73, 12.08, 13.14, front - 0.14, lintel);
+  band(-3.73, 3.73, 4.27, 4.63, front, lintel);
+  band(-3.79, 3.79, 7.21, 7.56, front + 0.12, lintel);
+  band(-3.27, 3.27, 7.56, 11.93, front - 1.14, recess);
+  screen(6.54, 7.56, 11.93, front - 1.02, 4, 10.42);
+  band(-3.27, 3.27, 8.28, 8.38, front - 0.83, bronze, front - 1.02);
+  band(-3.32, 3.32, 11.65, 11.93, front - 0.49, slate);
+  band(-3.73, 3.73, 11.93, 13.14, front - 0.14, lintel);
   band(-5.56, 5.56, 12.75, 13.14, front + 0.18, lintel, -0.34);
   for (const s of [-1, 1]) {
     const r = s * 4.39;
@@ -469,30 +473,29 @@ function roofLights(mass, panes, f, deck, l, r, front, rise) {
   band(l - 0.19, r + 0.19, sill - 0.17, sill + 0.04, front + 0.29, cornice, front - 0.17);
 }
 
-// The atrium runs back from the lawn in stepped sections. Each section
-// has a shallow metal skirt, two strips of sloped lights and a ridge cap.
-// End the last section at the cross-axis above the plaza arcade.
-function cinemaRoof({ mass, glass: panes }, f, top, parapet) {
+// The dark blind end of the atrium stands directly above the porch.
+// Its first span crosses the high auditorium. The glazed pitches step
+// down behind it to meet the transverse lights on the lower roof.
+function cinemaRoof({ mass, glass: panes }, decks, f, top, parapet) {
   const { band, rect } = f;
   const half = 9.76;
-  // Keep the low lantern well behind the straight lawn parapet.
-  const start = -14.72, bay = 8.32;
-  band(-half, half, top, top + 1.08, start, masonry[2], start - 5 * bay);
-  for (let i = 0; i < 5; i++) {
-    const a = start - i * bay, b = a - bay - 0.04;
-    const eave = top + 1.02 + [0, 0.61, 1.39, 0.61, 0][i];
-    const ridge = eave + 3.26;
+  const spans = [-1.86, -14.72, -23.04, -31.36, -39.68, -48, -56.32];
+  for (let i = 0; i < spans.length - 1; i++) {
+    const a = spans[i], b = spans[i + 1], bay = a - b;
+    const deck = i === 0 ? parapet : top;
+    const eave = top + [3.79, 3.06, 2.41, 2.41, 1.63, 1.02][i];
+    const ridge = eave + [5.36, 4.62, 3.84, 3.26, 3.26, 3.26][i];
     const gable = r => rect(-r, r, a, b);
-    if (i > 0 && i < 4) band(-half, half, top + 1.05, eave, a, masonry[0], b);
+    band(-half, half, deck, eave, a, slate, b);
     mass.loft(gable(half), gable(0.11), eave, ridge, i ? patina : slate, { cap: true });
     band(-0.24, 0.24, ridge, ridge + 0.13, a + 0.14, silver, b - 0.14);
-    // Fold the standing seams up the blind end of the roof lantern.
-    if (i === 0) {
-      band(-half, half, top, eave, a + 0.1, slate, a);
+    if (!i) {
+      // Close the change in deck height behind the lawn parapet.
+      band(-half, half, top, deck, -13.16, slate, b);
       for (let k = -12; k <= 12; k++) {
         const x = k * 0.75;
         const high = ridge - (Math.abs(x) + 0.05) * (ridge - eave) / half;
-        band(x - 0.053, x + 0.053, top, high, a + 0.17, lancet, a);
+        band(x - 0.045, x + 0.045, deck, high, a + 0.11, lancet, a);
       }
     }
     for (const s of [-1, 1]) {
@@ -505,8 +508,9 @@ function cinemaRoof({ mass, glass: panes }, f, top, parapet) {
       strip(half, 0.13, a + (i ? 0.14 : 0.53), a - 0.19, 0.14, lintel);
       if (!i) strip(half, 0.13, a + 0.48, a, -0.16, cornice);
       strip(half, 0.13, b + 0.19, b - 0.14, 0.14, cornice);
-      for (let j = 0; j < 8; j++) {
-        const pitch = (bay - 0.36) / 8, z = a - 0.18 - j * pitch;
+      const count = Math.round(bay / 1.04);
+      for (let j = 0; j < count; j++) {
+        const pitch = (bay - 0.36) / count, z = a - 0.18 - j * pitch;
         strip(4.72, 0.26, z, z - pitch + 0.04, 0.09, FRONTAGE.officeGlass[(j + i) % 4]);
         strip(half, 0.21, z + 0.04, z - 0.048, 0.19, silver);
       }
@@ -514,9 +518,10 @@ function cinemaRoof({ mass, glass: panes }, f, top, parapet) {
     }
   }
 
-  // Step up onto the hall roof at the Green, then split the lower
-  // runs around the central gabled spine.
-  for (const x of [-31, -10, 11]) roofLights(mass, panes, f, parapet, x, x + 19.2, -2.36, 3.64);
+  // Low screened plant on the flanking membrane, below the ridge.
+  for (const x of [-28.32, 14.14]) {
+    plantScreen(mass, decks, rect(x, x + 12.4, -6.12, -11.8), parapet, 1.18);
+  }
   for (const x of [-26.48, 11.46]) {
     for (let i = 0; i < 4; i++) roofLights(mass, panes, f, top, x, x + 15.02, -15.6 - 9.8 * i, 3.06);
   }
@@ -781,7 +786,7 @@ export function greenFront(batch, bricks, { ring, top }, decks, shadows) {
       for (const d of [1, 4.7]) service.band(x + 1, x + 3.86, top + 2.16, top + 2.24, z - d, recess, z - d - 2.6);
     }
   }
-  cinemaRoof(batch, entry, top, parapet);
+  cinemaRoof(batch, decks, entry, top, parapet);
   for (const [a, b] of [[0, 2], [5, 7]]) {
     const { band, length } = face(mass, ring[a], ring[b]);
     band(0, length, top, top + 0.63, 0, precast, -0.54);

@@ -1,6 +1,6 @@
 import { olneyFork, olneyCrossings, starkeRoad, approachWidth, hotelMouth } from './MonticelloNorth.js';
 import { plazaJunction, crossesFork } from './PlazaApproach.js';
-import { CIRCLE } from './MacArthurGreen.js';
+import { arcadeAxis, CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection, stationBay } from './Median.js';
 import { arenaHalfWidth, brambletonSection, hotelAvenue } from './BrambletonStreet.js';
 import { clockApproach, flare, hotelSetback, studioApproach, studioFront } from './BoushStreet.js';
@@ -324,7 +324,7 @@ function downtownWalks(paths) {
     // The west walk from the Bute ramp to the Charlotte return.
     [1324738438, 0, 2, true], [1324738438, 3, 5, true],
     // MacArthur Green, past the event terrace and cinema arcade.
-    [392769217, 1, 3, true],
+    [392769217, 1, 3 + arcadeAxis.length, true],
     // Follow the store return along Freemason and the theatre loading side.
     [1454030439, 0, 4], [625191261, 3, 6],
     // West Brambleton across the hotel frontage and studio return.
@@ -543,6 +543,9 @@ export function boulevards(plan, plaza) {
   // The mapped sidewalk crosses the mouth of Posey Lane as one way.
   // End the paving and the soldier courses at the two curb ramps.
   const paved = plan.paths.flatMap(p => {
+    if (p.id === 392769217) {
+      return [{ ...p, pts: [...p.pts.slice(0, 3), ...arcadeAxis, ...p.pts.slice(3)] }];
+    }
     // Give the arched frontage a full-width through walk. The original
     // straight link clips the brick piers towards the Bute crossing.
     if (p.id === 400685103) {

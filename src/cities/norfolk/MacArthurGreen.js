@@ -10,6 +10,10 @@ import { STREET } from './landmarks/Podium.js';
 
 export const GREEN = 407973532;
 export const CIRCLE = 407973521;
+// Ease the walk around the two tree wells between the event floor
+// and the drive. Only the paving shifts, the mapped path stays put.
+export const arcadeAxis = [[-71.97, 370.65], [-72.4, 374.8], [-72.26, 391.4], [-71.11, 402]];
+
 const CX = -33.1, CZ = 326.17;
 const lawnEast = [-2, 284.2], lawnWest = [-67, 284];
 const spokes = new Set([407973523, 407973525, 407973528, 407973530, 1055784497]);
@@ -176,6 +180,24 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   // Keep the cross joints square on both approaches. Only the inset
   // at the turn takes the change of direction between the two walls.
   const gallery = (start, end) => paving.gallery(start, end, shadows);
+  // Carry the gallery round the west corner. The clear stone strip
+  // follows the shop piers while the through walk drifts toward it.
+  const arcade = z => -66.26 + (z - 371.54) * 0.0053;
+  const course = z => [[arcade(z) - 0.52, z], [arcade(z) - 2.1, z]];
+  gallery(course(370.65), course(407.52));
+  const landingEdge = z => {
+    const i = arcadeAxis.findIndex(([, end]) => end >= z);
+    const [x, a] = arcadeAxis[i - 1], [u, b] = arcadeAxis[i];
+    return [x + (u - x) * (z - a) / (b - a) + 1.39, z];
+  };
+  for (const [a, b] of [[376.34, 388.26], [391.34, 401.98]]) {
+    const key = z => [0.5 * (landingEdge(z)[0] + course(z)[1][0]), z];
+    paving.terraceLanding([landingEdge(a + 0.86), key(a), course(a)[1],
+      course(b)[1], key(b), landingEdge(b - 0.86)], shadows);
+  }
+  for (const { at: [x, z] } of trees) {
+    if (Math.abs(x + 69.65) < 0.2 && z > 371 && z < 393) paving.treeWell([x, z], shadows);
+  }
   const inner = [5.38, 368.19], south = [5.38, 370.49], east = [7.68, 368.19];
   gallery([[-50.45, 368.48], [-50.45, 370.65]], [[-38.6, 368.4], [-38.6, 370.7]]);
   gallery([[-17.4, 368.33], [-17.4, 370.63]], [inner, south]);
@@ -312,6 +334,41 @@ function arcadeWalk(avenues, kerbs, roadway, mass) {
     [-91.46, 434.32], [-92.71, 435.05]], kerbs, mass);
 }
 
+function arcadeDrive(avenues, kerbs, roadway, mass, [x, z]) {
+  const { white } = avenues;
+  // The drive leaves the tangent beside the last tree. Continue the
+  // avenue gutter through a circular return, then drop it at the walk.
+  // Use the same stations for the asphalt, stone and white shoulder.
+  const angle = Math.atan2(4.35, 5.23), radius = 5.6;
+  const turnIn = Array.from({ length: 10 }, (_, i) => d => {
+    const a = angle * i / 9;
+    return [x + radius - (radius - d) * Math.cos(a), z + (radius - d) * Math.sin(a)];
+  });
+  const [u, v] = turnIn.at(-1)(0);
+  const end = (416.86 - v) / Math.cos(angle);
+  turnIn.push(d => [u + end * Math.sin(angle) + d * Math.cos(angle), 416.86 - d * Math.sin(angle)]);
+  const entry = turnIn.map(at => at(0));
+  kerbs.ribbon(entry, 0.56, false);
+  sidewalkCurb(mass, turnIn, 0.3, false, true);
+  avenues.borders.push({ stations: turnIn, width: 0.3 });
+  white.ribbon(turnIn.slice(0, -1).map(at => at(-0.32)), 0.14, false);
+
+  // Ease the opposite curb back around the narrow brick nose. Lower
+  // both lips into the concrete apron at the diagonal service doors.
+  const nose = [[-74.34, 428], [-74.52, 420.4]];
+  const exit = [...nose];
+  for (let i = 1; i <= 12; i++) {
+    const a = (Math.PI - angle) * i / 12;
+    exit.push([-73.53 - 0.99 * Math.cos(a), 420.4 - 0.99 * Math.sin(a)]);
+  }
+  exit.push([-71.91, 421.4]);
+  kerbs.ribbon(exit, 0.56, false);
+  banks(mass, avenues.borders, exit, 0, [-1]);
+  roadway.shape([[-76, z], ...entry, [-67.64, 417.86], [-72.09, 422.66],
+    ...exit.slice().reverse(), [-76, 428]]);
+  white.ribbon(nose.map(([x, z]) => [x - 0.36, z]), 0.14, false);
+}
+
 // The two crossings share a lowered corner. Cut the rectangular road
 // and sidewalk ribbons back to the same radius as the fan of granite.
 // Keep the whole arc flush between the two upright curb ends.
@@ -361,7 +418,7 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
   };
   const taper = start => Array.from({ length: 9 }, (_, i) => verge(start + 2 * i));
   const upper = [[-73.7, 282.36], [-73.7, 284.3], ...taper(328), verge(349.3)];
-  const lower = [verge(355.3), ...taper(376), verge(404.3)];
+  const lower = [verge(355.3), ...taper(376), verge(404.3), verge(408.16)];
   const lip = [...upper, ...lower];
   roadway.shape([...lip, ...lip.map(([x, z]) => [x - 1.15, z]).reverse()]);
   // Quarter circles turn away from the carriageway and ease down to
@@ -446,19 +503,7 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
   // service bay. Round both lips of the drive away from the track bed.
   walks.shape([[-68.34, 371.6], [-65.92, 371.6], [-65.76, 414.98], [-67.24, 415.12],
     [-70.87, 409.81], [-69.38, 408.12], [-68.08, 407.52]]);
-  for (const [a, b] of [[376.48, 388.12], [391.48, 401.76]]) {
-    walks.shape([[-72.12, a], [-67.61, a], [-67.61, b], [-71.43, b]]);
-  }
-  const entry = [[-74.75, 404.3], [-74.73, 408.16], [-74.62, 409.13], [-74.32, 410.03],
-    [-73.86, 410.85], [-73.25, 411.63], [-68.9, 416.86]];
-  const exit = [[-74.34, 428], [-74.52, 420.4], [-74.43, 419.85], [-74.17, 419.52],
-    [-73.78, 419.41], [-73.41, 419.54], [-73.06, 419.9], [-71.91, 421.4]];
-  for (const lip of [entry, exit]) graniteCurb(lip, kerbs, mass);
-  // Follow the diagonal jambs to the threshold. The separate through
-  // stripe ends at the opening and resumes south of the turning radius.
-  roadway.shape([[-76, 404.3], ...entry, [-67.64, 417.86], [-72.09, 422.66],
-    ...exit.slice().reverse(), [-76, 428]]);
-  white.ribbon([[-74.84, 420.4], [-74.68, 427.4]], 0.14, false);
+  arcadeDrive(avenues, kerbs, roadway, mass, lower.at(-1));
 
   const bend = (x, z, r, side) => Array.from({ length: 13 }, (_, i) => {
     const a = Math.PI * i / 24;
