@@ -23,7 +23,7 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `finish.js` | what the tracker says when a mission or an Easter egg is finished (or a race is run again), for how long, and whose turn it is |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
 | `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, which step is next, time left; and what's just been finished), the toast, the list (with its arrows: back to a find, or to follow a mission) |
-| `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 6 missions (1 of them a race, to be run again) |
+| `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 7 missions (2 of them races, to be run again) |
 | `packs/sf.js` | a start on San Francisco's. Not switched on |
 
 No three.js anywhere in here, and nothing is added to the scene: no mesh, no material, no light.
@@ -307,9 +307,10 @@ For a `done` line:
 1. Say what was done, in a few words, and not the name or the note over again. The unit check holds Norfolk's to that, and to there being one for every mission and Easter egg.
 2. No figures in it, and nothing the map names: the unit check puts every line by this module's rules, the stream's own two, and the names in the city's map data.
 
-For a race (`lap()` in `packs/norfolk.js`):
+For a race (`lap()` and `lengths` in `packs/norfolk.js`):
 
 1. Make it of places that are already there and already checked (the lap goes by Full Circle's four sides), and put it `after` the mission that shows the way round.
 2. Give it a standing start in a small place off the usual way, so nobody is put on a clock by walking past.
 3. Run the browser check and read what it measures ("victory-lap: 361 m, 69 s of 90"). Set `within` so a sprint has time in hand and a jog (3.3 m/s) hasn't.
 4. Say `again: true` if a better time is worth coming back for: a lap, a dash. Leave it off a race that's a journey, which is done when it's done.
+5. A city can have more than one. Give each a mark of its own, out of reach of every other entry's place, so that standing on it starts that race and nothing else (the unit check holds Norfolk's second, along the pool's rim, to that). Each keeps its own best time and has its own line in the list.

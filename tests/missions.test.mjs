@@ -2096,7 +2096,7 @@ test('Norfolk’s fourth set: a lap of the dome against the clock, the same lap 
   const pack = definePack(norfolkPack);
   const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
   const count = (kind) => pack.entries.filter((e) => e.kind === kind).length;
-  assert.deepEqual([count('discovery'), count('egg'), count('mission')], [24, 9, 6]);
+  assert.deepEqual([count('discovery'), count('egg'), count('mission')], [24, 9, 7]);
 
   const lap = by['victory-lap'];
   const circle = by['full-circle'].trigger.of.map((t) => t.at);
@@ -2238,14 +2238,15 @@ test('Norfolk: every mission and every Easter egg has a line of its own for when
     assert.ok(!lines.has(e.done), `${e.id} says what ${lines.get(e.done)} says`);
     lines.set(e.done, e.id);
   }
-  assert.equal(lines.size, 15);
+  assert.equal(lines.size, 16);
   // A mission's line says how many steps it had; an egg has none to count.
   assert.deepEqual([finish(pack.entries.find((e) => e.id === 'victory-lap')).steps, finish(pack.entries.find((e) => e.id === 'widdershins')).steps], [5, 0]);
 });
 
-test('Norfolk: the lap of the dome is the one race that can be run again; its time is kept, and a faster lap betters it', () => {
+test('Norfolk: the lap of the dome can be run again; its time is kept, and a faster lap betters it', () => {
   const pack = definePack(norfolkPack);
-  assert.deepEqual(pack.entries.filter((e) => e.again).map((e) => e.id), ['victory-lap']);
+  // (The two races, and nothing else: a walk is done when it's done.)
+  assert.deepEqual(pack.entries.filter((e) => e.again).map((e) => e.id), ['victory-lap', 'two-lengths']);
   const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
   const north = by['victory-lap'].trigger.of[0].at;
   const store = memoryStore({ v: 1, found: { 'plaza-rounds': 1, 'full-circle': 1 }, parts: {} });
@@ -2291,6 +2292,84 @@ test('Norfolk: the lap of the dome is the one race that can be run again; its ti
   assert.deepEqual([engine.journal().find((r) => r.id === 'widdershins').again, engine.journal().find((r) => r.id === 'widdershins').best], [false, engine.best.widdershins]);
 });
 
+test('Norfolk: Two Lengths is the pool’s south rim and back from a standing start, made at a sprint and not at a jog; and it can be run again', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const race = by['two-lengths'];
+  // The plaza's own, as soon as its three things are found; in order, against the clock, and to be run again.
+  assert.deepEqual([race.kind, race.after, race.trigger.type, race.again, race.guide], ['mission', ['plaza-rounds'], 'sequence', true, true]);
+  assert.deepEqual(race.steps.map((st) => st.title), ['On your marks: west end, standing', 'The east end', 'The west end again']);
+  const [mark, turn, home] = race.trigger.of;
+  // A standing start in a small place; a turn that's run round; and a finish where it began, that's run through.
+  assert.deepEqual([mark.r, mark.dwell, mark.still], [4, 1, true]);
+  assert.deepEqual([turn.r, turn.dwell, turn.still], [6, 0, false]);
+  assert.deepEqual([home.at, home.r, home.dwell, home.still], [mark.at, 8, 0, false]);
+  // Along the rim: both ends in a line, clear of the water (the pool's own box, with a stride round it) on its south side, and the mark west of it.
+  const pool = by['reflecting-pool'].trigger.box;
+  assert.ok(mark.at[1] === turn.at[1] && mark.at[1] > pool[3] && mark.at[1] - pool[3] < 4, `${mark.at} and ${turn.at}, south of ${pool[3]}`);
+  assert.ok(mark.at[0] < turn.at[0] && Math.abs(mark.at[0] - pool[0]) <= 2 && Math.abs(turn.at[0] - pool[2]) <= 2);
+  // The mark is nobody else's place: nothing's found, and no other race is begun, by standing on it.
+  for (const e of pack.entries) {
+    if (e.id === 'two-lengths') continue;
+    for (const t of (e.trigger.of ?? [e.trigger]).filter((t) => t.at)) assert.ok(Math.hypot(t.at[0] - mark.at[0], t.at[1] - mark.at[1]) > t.r + mark.r, `${e.id} at ${t.at}`);
+  }
+  // The time: more than a sprint needs with time in hand (5.2 m/s), and less than a jog needs (3.3). The way is out from the mark's
+  // middle to the edge of the turn, and from there to the edge of home.
+  const out = Math.hypot(turn.at[0] - mark.at[0], turn.at[1] - mark.at[1]) - turn.r;
+  const metres = out + (out + turn.r - turn.r - home.r);
+  const within = race.trigger.within;
+  assert.ok(metres / 5.2 <= within * 0.85 && metres / 3.3 > within, `${metres} m in ${within} s`);
+
+  const fresh = () => {
+    const engine = new Engine(pack, { store: memoryStore({ v: 1, found: { 'plaza-rounds': 1 }, parts: {} }) });
+    const said = [];
+    engine.on('found', ({ entry, took }) => entry.id === 'two-lengths' && said.push(['found', took]));
+    engine.on('step', ({ entry, done, total }) => entry.id === 'two-lengths' && said.push(`${done}/${total}`));
+    engine.on('lapse', ({ entry }) => said.push(`lapse ${entry.id}`));
+    engine.on('again', ({ entry, took, better }) => said.push(['again', entry.id, took, better]));
+    return { engine, said };
+  };
+  const stand = (engine, seconds) => { for (let t = 0; t < seconds; t += 0.25) engine.update(0.25, at(...mark.at)); };
+  /** Along the rim to the other end and back, at so many metres a second. */
+  const run = (engine, speed) => {
+    const far = turn.at[0] - mark.at[0];
+    for (let d = 0; d <= 2 * far; d += speed * 0.25) engine.update(0.25, at(mark.at[0] + (d <= far ? d : 2 * far - d), mark.at[1], { speed }));
+  };
+  // Before the plaza's three are found it isn't there to run.
+  const early = new Engine(pack);
+  stand(early, 2);
+  assert.equal(early.current(), null);
+  // A flying start is no start.
+  const flying = fresh();
+  run(flying.engine, 5.2);
+  assert.deepEqual(flying.said, []);
+  // On its marks, and at a sprint: done with time in hand, and timed. (This runner goes to the very end of the rim before
+  // turning, which is further than need be: there's time for that too.)
+  const sprint = fresh();
+  stand(sprint.engine, 1);
+  assert.deepEqual(sprint.said, ['1/3']);
+  assert.deepEqual(sprint.engine.clock(), { id: 'two-lengths', left: within, within });
+  run(sprint.engine, 5.2);
+  assert.deepEqual(sprint.said.slice(0, 2), ['1/3', '2/3']);
+  const [, took] = sprint.said[2];
+  assert.ok(sprint.said[2][0] === 'found' && took > 12 && took < within - 2, JSON.stringify(sprint.said));
+  assert.deepEqual([sprint.engine.best['two-lengths'], sprint.engine.clock()], [took, null]);
+  // At a jog the clock wins on the way home: said, and it's all to do again.
+  const jog = fresh();
+  stand(jog.engine, 1);
+  run(jog.engine, 3.3);
+  assert.deepEqual(jog.said, ['1/3', '2/3', 'lapse two-lengths']);
+  assert.ok(!jog.engine.has('two-lengths'));
+  // Again from the same mark, faster than anybody runs (it's the Engine that's asked, not the walker): a better time.
+  stand(sprint.engine, 1);
+  run(sprint.engine, 8);
+  const again = sprint.said.at(-1);
+  assert.deepEqual([again[0], again[1], again[3]], ['again', 'two-lengths', true]);
+  assert.ok(again[2] < took && sprint.engine.best['two-lengths'] === again[2]);
+  // …and the lap of the dome is none the wiser: neither race is begun, or got further, by the other's running.
+  assert.deepEqual(sprint.engine.journal().find((r) => r.id === 'victory-lap').count, [0, 5]);
+});
+
 test('Norfolk: every mission whose turn has come can be followed from the first, and each is then pointed somewhere inside the city’s walk', () => {
   const pack = definePack(norfolkPack);
   const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
@@ -2324,7 +2403,10 @@ test('Norfolk: every mission whose turn has come can be followed from the first,
   // The dome's two, as their turns come: round it by its nearest side; and the lap from its standing start, with no clock until the walker's on it.
   assert.equal(fresh.follow('full-circle'), false);
   const second = having('plaza-rounds');
-  assert.deepEqual(can(second), ['full-circle', 'to-the-river', 'crosstown', 'postcards']);
+  assert.deepEqual(can(second), ['full-circle', 'two-lengths', 'to-the-river', 'crosstown', 'postcards']);
+  // (The pool's race is pointed at its mark, at the west end of the rim.)
+  assert.equal(second.follow('two-lengths'), true);
+  assert.deepEqual([second.way(from).x, second.way(from).z, second.next(from).title, second.clock()], [...by['two-lengths'].trigger.of[0].at, 'On your marks: west end, standing', null]);
   assert.equal(second.follow('full-circle'), true);
   assert.ok(by['full-circle'].trigger.of.some((t) => t.at[0] === second.way(from).x && t.at[1] === second.way(from).z));
   const third = having('plaza-rounds', 'full-circle');

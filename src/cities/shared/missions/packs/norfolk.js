@@ -1,7 +1,7 @@
 /**
  * Norfolk's pack: what there is to find round Scope Plaza, on the way down to the river, and in
  * the parts of town built out since (cities/norfolk/index.js names this file as the city's
- * `missions`). Twenty-four places, nine Easter eggs and six missions.
+ * `missions`). Twenty-four places, nine Easter eggs and seven missions.
  *
  * Everything is where the scene has it, in the scene's own frame (cities/norfolk/frame.js: +x
  * east-south-east, +z south-south-west, metres). Each point is on ground a walker can get to from
@@ -15,8 +15,9 @@
  * Each mission and each Easter egg has a line of its own for the tracker to say when it's finished
  * (`done`): short, and about the doing of it, where its `note` is about the thing.
  *
- * The lap of the dome is the one race that can be run again (`again`): its best time is kept, and
- * said in the list. The same lap the other way is an Easter egg, and is found once.
+ * The two races can be run again (`again`): the lap of the dome, and the length of the pool and
+ * back. Each has its best time kept, and said in the list. The lap the other way round is an
+ * Easter egg, and is found once.
  *
  * What it says is what's there, in plain words: "The Great Dome", not the building's name. No
  * business, no person, nothing lettered, no number (schema.js refuses a pack that has one).
@@ -42,6 +43,23 @@ const lap = (turn) => [
   { type: 'near', at: side(0), r: 6, dwell: 1, still: true },
   ...[1, 2, 3].map((n) => ({ type: 'near', at: side(n * turn), r: 16 })),
   { type: 'near', at: side(0), r: 16 },
+];
+/**
+ * The pool's long south rim, between the water and the row of flags: its two ends, a stride out
+ * past the corners. The west end is off the usual way (the plaza begins east of the pool, and the
+ * dome's doors are north of it), so that's where the standing start is.
+ */
+const RIM = { west: [-39, 80], east: [9, 80] };
+/**
+ * The length of that rim and back against the clock: from a standing start at the west end, round
+ * the east end, and home. About 80 m on foot: a sprint has five seconds to spare, and a jog hasn't
+ * (tests/missions-test.mjs measures it on the real ground, and says if that stops being so).
+ */
+const LENGTHS = 20;
+const lengths = [
+  { type: 'near', at: RIM.west, r: 4, dwell: 1, still: true },
+  { type: 'near', at: RIM.east, r: 6 },
+  { type: 'near', at: RIM.west, r: 8 },
 ];
 /** The two ends of the concert hall's front, at the foot of its steps. */
 const FRONT = { north: [46, 38], south: [46, 88] };
@@ -371,6 +389,19 @@ export const pack = {
       // (Once it's run it can be run again, from the same standing start, for a better time.)
       again: true,
       steps: ['On your marks: north side, standing', 'East side', 'South side', 'West side', 'North side again'].map((title, n) => ({ title, trigger: lap(1)[n] })),
+      effect: ['fanfare', 'cheer', 'confetti'],
+    },
+    {
+      // The plaza's other race, and a short one: along the pool's south rim and back. It asks only for the plaza's
+      // first, so it's there to be run as soon as the pool's been found.
+      id: 'two-lengths', kind: 'mission', title: 'Two Lengths',
+      note: 'The length of the pool and back at a run, from a standing start.',
+      done: 'There and back, and not a toe wet.',
+      after: ['plaza-rounds'],
+      order: 'sequence',
+      within: LENGTHS,
+      again: true,
+      steps: ['On your marks: west end, standing', 'The east end', 'The west end again'].map((title, n) => ({ title, trigger: lengths[n] })),
       effect: ['fanfare', 'cheer', 'confetti'],
     },
     {

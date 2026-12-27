@@ -14,7 +14,8 @@
 //             into the sun held to where the scene has its sun; every race in the pack measured on the real
 //             ground (can it be made at a sprint?), the lap of the dome run against its clock with the time
 //             left read off the tracker, the time it took read off its line and kept, the lap run again slower
-//             and then faster for a new best, and the same lap the other way; a clean console. With --shots each view
+//             and then faster for a new best, and the same lap the other way; the pool's two lengths followed to
+//             their mark, run, and run again; a clean console. With --shots each view
 //             is pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
@@ -465,7 +466,8 @@ if (only.includes('norfolk')) {
     });
     check('[norfolk] every point of the pack is on ground that can be walked to from where you begin, out of doors; every zone and piece of the city it names is there', ground.bad.length === 0 && ground.points >= 30 && ground.cells > 100000, ground.bad.join(' | ') || `${ground.points} points, on ${ground.cells} m² of ground walked out from (${ground.start}); none of them inside a public room (${ground.rooms}, by ${ground.doors} doors)`);
     const lapOf = ground.races.find((r) => r.name === 'victory-lap');
-    check('[norfolk] every race against the clock can be made at a sprint with time to spare, by the shortest way on foot; and the lap of the dome can’t be made at a jog', ground.races.length >= 4 && ground.races.every((r) => r.seconds <= r.within * 0.85) && !!lapOf && lapOf.metres / 3.3 > lapOf.within, ground.races.map((r) => `${r.name}: ${r.metres} m, ${r.seconds} s of ${r.within}`).join('; '));
+    const poolOf = ground.races.find((r) => r.name === 'two-lengths');
+    check('[norfolk] every race against the clock can be made at a sprint with time to spare, by the shortest way on foot; and neither the lap of the dome nor the pool’s two lengths can be made at a jog', ground.races.length >= 5 && ground.races.every((r) => r.seconds <= r.within * 0.85) && !!lapOf && lapOf.metres / 3.3 > lapOf.within && !!poolOf && poolOf.metres / 3.3 > poolOf.within, ground.races.map((r) => `${r.name}: ${r.metres} m, ${r.seconds} s of ${r.within}`).join('; '));
 
     // Walking up to things. (The walker's put there, as tests/norfolk-test.mjs puts it at the hall's wall.)
     await put(page, -14.8, 27);
@@ -649,7 +651,7 @@ if (only.includes('norfolk')) {
       const rows0 = await leads(page);
       const offered = rows0.filter((r) => r.lead);
       const lap0 = rows0.find((r) => r.id === 'victory-lap');
-      check('[norfolk] in the list each mission that isn’t done, and whose turn has come, has a control to follow it, named for it, beside the count of its steps; nothing else has one', offered.map((r) => r.id).join() === 'full-circle,to-the-river,crosstown,postcards' && offered.every((r) => !r.found && !r.waits && !r.on && r.pressed === 'false' && r.within && r.clear && r.w >= 24 && r.h >= 24 && /^0\/\d$/.test(r.n ?? '')) && offered.find((r) => r.id === 'to-the-river')?.label === 'Follow Down to the River' && !!lap0?.waits && !lap0.lead && (await now()).following === null, JSON.stringify(rows0.filter((r) => r.lead || r.id === 'victory-lap')));
+      check('[norfolk] in the list each mission that isn’t done, and whose turn has come, has a control to follow it, named for it, beside the count of its steps; nothing else has one', offered.map((r) => r.id).join() === 'full-circle,two-lengths,to-the-river,crosstown,postcards' && offered.every((r) => !r.found && !r.waits && !r.on && r.pressed === 'false' && r.within && r.clear && r.w >= 24 && r.h >= 24 && /^0\/\d$/.test(r.n ?? '')) && offered.find((r) => r.id === 'to-the-river')?.label === 'Follow Down to the River' && !!lap0?.waits && !lap0.lead && (await now()).following === null, JSON.stringify(rows0.filter((r) => r.lead || r.id === 'victory-lap')));
       // The real mouse, on the walk to the river: the list shuts, and the line is the walk's, with the way to where it sets out.
       await page.click('.mh-row[data-id=to-the-river] .mh-lead');
       await sleep(500);
@@ -697,9 +699,11 @@ if (only.includes('norfolk')) {
       const resumed2 = await now();
       check('[norfolk] the step that’s named is the line’s own mission’s: a side of the dome for the one that last got somewhere, a view for the one that’s followed next; and the way back to something names none', ['North side', 'South side'].includes(stopped.next) && typeof swapped.next === 'string' && /,/.test(swapped.next) && swapped.next === resumed2.next && turned2.next === null, JSON.stringify({ stopped: stopped.next, swapped: swapped.next, back: turned2.next, resumed: resumed2.next }));
       check('[norfolk] following a mission lets go of what was being gone back to; going back afterwards has the line for as long as it lasts, and the mission is still followed', aside.revisiting === 'great-dome' && swapped.revisiting === null && swapped.back === null && swapped.following === 'postcards' && !swapped.open && swapped.track === 'Postcards 0/4' && turned2.following === 'postcards' && turned2.back?.id === 'great-dome' && turned2.track === 'The Great Dome' && resumed2.track === 'Postcards 0/4' && resumed2.back === null, JSON.stringify({ aside: aside.revisiting, swapped, turned: turned2.track, resumed: resumed2.track }));
-      // As it was, for what comes after: nothing followed, and the dome's east side still to walk to.
-      await page.evaluate(() => (game.missions.follow(null), game.missions.reset(['full-circle'])));
+      // As it was, for what comes after: nothing followed, and the dome's east side still to walk to. (The walker's off
+      // that side first: reset while still standing on it, the step would be got again by the very next frame.)
       await put(page, 46, 62, 300);
+      await page.evaluate(() => (game.missions.follow(null), game.missions.reset(['full-circle'])));
+      await sleep(300);
       await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 12000 }).catch(() => {});
       const after = await now();
       check('[norfolk] and none of it found anything, or is kept: stopped, there’s no line, and what’s kept has no word of what was followed', after.following === null && after.track === null && after.current === null && after.found === 6 && Object.keys((await look(page)).kept).sort().join() === 'found,parts,v', JSON.stringify(after));
@@ -791,11 +795,11 @@ if (only.includes('norfolk')) {
       const row = await page.evaluate(() => {
         game.missions.hud.open(true);
         const r = document.querySelector('.mh-row[data-id=victory-lap]');
-        const out = { race: r?.querySelector('.mh-race')?.textContent ?? null, steps: r?.querySelectorAll('.mh-steps li').length ?? 0, others: document.querySelectorAll('.mh-race').length };
+        const out = { race: r?.querySelector('.mh-race')?.textContent ?? null, steps: r?.querySelectorAll('.mh-steps li').length ?? 0, races: Object.fromEntries([...document.querySelectorAll('.mh-race')].map((e) => [e.closest('.mh-row').dataset.id, e.textContent])) };
         game.missions.hud.open(false);
         return out;
       });
-      check('[norfolk] the list says it’s against the clock, and how long it’s given; no other mission says so', row.race === 'Against the clock: 1:30' && row.steps === 5 && row.others === 1, JSON.stringify(row));
+      check('[norfolk] the list says it’s against the clock, and how long it’s given; so does the pool’s race, and no other mission', row.race === 'Against the clock: 1:30' && row.steps === 5 && JSON.stringify(row.races) === JSON.stringify({ 'victory-lap': 'Against the clock: 1:30', 'two-lengths': 'Against the clock: 0:20' }), JSON.stringify(row));
       await put(page, ...LAP[1], 300);
       const off2 = await heardOf('step victory-lap 2/5', 6000);
       const first = await hud();
@@ -911,6 +915,55 @@ if (only.includes('norfolk')) {
       await page.evaluate(() => game.missions.revisit(null));
     }
 
+    {
+      // The plaza's other race: the length of the pool's south rim and back. It's been there to run since the plaza's
+      // first was done. Followed from the list to its mark at the west end, round the east end, and home; then again.
+      const [WEST, EAST] = await page.evaluate(() => ((t) => [t.of[0].at, t.of[1].at])(game.missions.pack.entries.find((e) => e.id === 'two-lengths').trigger));
+      const hears = (what, n = 1, timeout = 6000) => page.waitForFunction(([what, n]) => window.__said.filter((x) => x === what).length === n, [what, n], { timeout }).then(() => true, () => false);
+      const hud = () => page.evaluate(() => ({ ...game.missions.state.hud, clock2: game.missions.engine.clock(), found: game.missions.state.tally.found, following: game.missions.state.following, best: game.missions.engine.best['two-lengths'] ?? null }));
+      await page.evaluate(() => ((window.__said.length = 0), (window.__again.length = 0)));
+      const before = await hud();
+      await page.evaluate(() => game.missions.follow('two-lengths'));
+      await sleep(400);
+      const led = await pointing(page);
+      await put(page, ...WEST, 400);
+      const marks = await hears('step two-lengths 1/3');
+      await sleep(500);
+      const ready = await hud();
+      check('[norfolk] the pool’s race is followed to its mark at the west end of the rim; a second of standing there sets it up, with all of its time held and the east end named', led.track === 'Two Lengths 0/3' && led.to?.x === WEST[0] && led.to.z === WEST[1] && led.next === 'On your marks: west end, standing' && !led.named?.cut && led.text === farAs(led.metres) && marks && ready.track === 'Two Lengths 1/3' && ready.clock === '0:20' && ready.clock2?.left === 20 && ready.next === 'The east end', JSON.stringify({ led: [led.track, led.to, led.next, led.text], marks, ready: [ready.track, ready.clock, ready.next] }));
+      await put(page, ...EAST, 300);
+      const rounded = await hears('step two-lengths 2/3');
+      const back = await hud();
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-two-lengths.png') });
+      await put(page, ...WEST, 300);
+      const home = await hears('found two-lengths');
+      const won = await finished(page);
+      const after = await hud();
+      check('[norfolk] round the east end and home it’s done: one more found, its time on its line and kept as its best, and it’s no longer followed', rounded && back.track === 'Two Lengths 2/3' && back.next === 'The west end again' && /^0:(20|[01]\d)$/.test(back.clock ?? '') && home && won.done?.id === 'two-lengths' && won.track === 'Two Lengths 3/3' && won.note === lines['two-lengths'] && won.note === 'There and back, and not a toe wet.' && won.inside && won.tick === MINT && after.best > 0 && after.best < 20 && won.done.time === taken(after.best) && after.found === before.found + 1 && before.following === null && ready.following === 'two-lengths' && after.following === null, JSON.stringify({ back: [back.track, back.next, back.clock], won: won.done, best: after.best, found: [before.found, after.found] }));
+      // Home is the mark: a second of standing there, and it's to run again, with the lap's best untouched by it.
+      const again1 = await hears('step two-lengths 1/3', 2);
+      await put(page, ...EAST, 0);
+      await page.waitForFunction(() => game.missions.engine.current()?.done === 2, null, { timeout: 4000 }).catch(() => {});
+      await put(page, ...WEST, 0);
+      const ran = await page.waitForFunction(() => window.__again.length === 1, null, { timeout: 6000 }).then(() => true, () => false);
+      const run2 = await page.evaluate(() => window.__again[0] ?? null);
+      const said2 = await page.waitForFunction(() => /^(A new best|Not this time)/.test(game.missions.state.hud.done?.note ?? ''), null, { timeout: 6000 }).then(() => true, () => false);
+      const end = await hud();
+      const row = await page.evaluate(() => {
+        game.missions.hud.open(true);
+        const out = { pool: document.querySelector('.mh-row[data-id=two-lengths] .mh-best')?.textContent ?? null, lap: document.querySelector('.mh-row[data-id=victory-lap] .mh-best')?.textContent ?? null, races: document.querySelectorAll('.mh-race').length };
+        game.missions.hud.open(false);
+        return out;
+      });
+      const bests = await page.evaluate(() => game.missions.engine.best);
+      check('[norfolk] and it’s run again from there: its time said against its best, nothing more found, and each race’s best its own in the list', again1 && ran && run2?.id === 'two-lengths' && run2.took > 0 && run2.best === Math.min(after.best, run2.took) && run2.better === run2.took < after.best && said2 && end.done?.time === taken(run2.took) && end.found === after.found && end.best === run2.best && row.pool === `Best ${taken(run2.best)}. Run it again from its start.` && row.lap === `Best ${taken(bests['victory-lap'])}. Run it again from its start.` && row.races === 0, JSON.stringify({ run2, first: after.best, line: end.done, row }));
+      // (As it was, for what comes after: off the mark, with its clock run out.)
+      await put(page, 30, 78, 300);
+      await page.evaluate(() => game.missions.engine.pass(60));
+      await page.waitForFunction(() => game.missions.engine.current() === null && game.missions.engine.clock() === null, null, { timeout: 5000 }).catch(() => {});
+      await settled(page, 12000);
+    }
+
     // The second set: the parts of town built out since the first. Each is a long way off, so each is waited for.
     const PLACE = { 'avenue-of-trees': [128, -150], 'painted-walls': [-176, -188], 'square-station': [0.4, 675.6], footbridge: [95, 958], 'landing-jets': [-74.8, 1037.7] };
     const told = (what, timeout = 15000) => page.waitForFunction((what) => window.__said.includes(what), what, { timeout }).then(() => true, () => false);
@@ -1015,7 +1068,7 @@ if (only.includes('norfolk')) {
         })
       : null;
     check('[norfolk] and the lap’s best time is there on the next visit, to be bettered', !!lapKept && typeof leaving.kept.best?.['victory-lap'] === 'number' && JSON.stringify(visit.kept.best) === JSON.stringify(leaving.kept.best) && JSON.stringify(lapKept.best) === JSON.stringify(leaving.kept.best) && lapKept.row === `Best ${taken(leaving.kept.best['victory-lap'])}. Run it again from its start.`, JSON.stringify(lapKept));
-    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 25 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
+    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 26 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
   }
   check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | ') || `${said.warnings.length} warnings`);
   await context.close();
