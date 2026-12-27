@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { KINDS, ROUNDING, doorFoot, doorHandles, doorLines, fuelDoor, lidLines, roofLines, seamLines, tumblehome, wagonDoors } from './Kinds.js';
+import { KINDS, ROUNDING, doorFoot, doorHandles, doorLines, fuelDoor, lidLines, roofLines, seamLines, slideTrack, tumblehome, wagonDoors } from './Kinds.js';
 import { lampSpans } from './geometry/Lamps.js';
 
 /** What the vehicles are finished in: the materials every car shares, and a street's own paints and glass. */
@@ -126,8 +126,9 @@ export function finishesFor(reflections) {
 // edges are straight lines there. So are the seams along a flank (seamLines): each bumper's
 // upper edge, from its wheel opening round the corner to its lamp or to the boot lid, and the
 // top of the sill from one wheel opening to the other; and the joints of the roof with the
-// sides (roofLines), a channel along each edge of it. And behind the pull of each door a hollow
-// is pressed into it for the fingers (doorHandles). None of it is a triangle.
+// sides (roofLines), a channel along each edge of it. Behind the pull of each door a hollow is
+// pressed into it for the fingers (doorHandles), and behind a door that slides is the slot its
+// arm runs back along (slideTrack). None of it is a triangle.
 
 // How a hollow tips what the paint reflects. From `recess`, which is how far in the paint is
 // here (metres, negative inwards), this leaves `tilt`: the slope of it, as it is seen.
@@ -154,6 +155,7 @@ export function vehiclePaint(color, envMap, k) {
   const seams = seamLines(k, lampSpans(k));
   const roof = roofLines(k);
   const pulls = doorHandles(k);
+  const track = slideTrack(k);
   material.onBeforeCompile = shader => {
     shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
     shader.uniforms.doorWidth = { value: k.W / 2 };
@@ -180,6 +182,9 @@ export function vehiclePaint(color, envMap, k) {
     // along the car, and nothing lower than this (noughts: none); then the height of the roof, and the lean.
     shader.uniforms.roofSeam = { value: roof ? new THREE.Vector4(roof.out, roof.from, roof.to, roof.floor) : new THREE.Vector4(0, 0, 0, 0) };
     shader.uniforms.roofLean = { value: new THREE.Vector2(k.H, tumblehome(k)) };
+    // The track of a door that slides: its front end and its rear end along the car, how high it is, and
+    // half its own height (noughts: none).
+    shader.uniforms.slideTrack = { value: track ? new THREE.Vector4(track.from, track.to, track.y, track.half) : new THREE.Vector4(0, 0, 0, 0) };
     shader.vertexShader = 'varying vec3 panelPosition;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n panelPosition = position;');
     shader.fragmentShader = `
@@ -190,7 +195,7 @@ export function vehiclePaint(color, envMap, k) {
       uniform vec4 fuelFlap;
       uniform vec3 panelEnds;
       uniform vec2 panelRounding;
-      uniform vec4 lidNose, lidTail, seamNose, seamTail, roofSeam;
+      uniform vec4 lidNose, lidTail, seamNose, seamTail, roofSeam, slideTrack;
       uniform vec3 seamSill;
       uniform vec2 seamEnds, roofLean;
 
@@ -205,6 +210,12 @@ export function vehiclePaint(color, envMap, k) {
       float channel(float dist) {
         float pixel = max(fwidth(dist),0.0001);
         return clamp((min(dist+pixel*0.5,0.004)-max(dist-pixel*0.5,-0.004))/pixel,0.0,1.0);
+      }
+
+      // A slot as wide as it is given, likewise: how much of this pixel is inside it.
+      float slot(float dist, float halfWidth) {
+        float pixel = max(fwidth(dist),0.0001);
+        return clamp((min(dist+pixel*0.5,halfWidth)-max(dist-pixel*0.5,-halfWidth))/pixel,0.0,1.0);
       }
 
       float doorGap(vec2 p, float lo, float hi) {
@@ -259,6 +270,14 @@ export function vehiclePaint(color, envMap, k) {
         float aa = max(fwidth(edge),0.0005);
         float flap = clamp((0.0016+0.5*aa-edge)/aa,0.0,1.0);
         gap = max(gap, flap*smoothstep(0.84,0.92,panelPosition.x/doorWidth));
+      }
+      if (slideTrack.w > 0.0) {
+        // Round-ended, and level along the flat of the side. It is in its own shadow whatever
+        // the colour of the paint, all but its lower lip, which the sky still reaches.
+        float middle = 0.5 * (slideTrack.x + slideTrack.y), reach = 0.5 * (slideTrack.x - slideTrack.y) - slideTrack.w;
+        vec2 off = vec2(max(abs(p.x - middle) - reach, 0.0), p.y - slideTrack.z);
+        float lip = smoothstep(0.3, 1.0, -off.y / slideTrack.w);
+        outgoingLight *= 1.0 - mix(0.94, 0.62, lip) * slot(length(off), slideTrack.w) * smoothstep(0.84,0.92,abs(panelPosition.x)/doorWidth);
       }
       if (lidNose.x > 0.0) {
         vec2 lid = unrounded(panelPosition);
