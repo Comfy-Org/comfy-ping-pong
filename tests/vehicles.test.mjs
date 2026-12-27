@@ -6,7 +6,8 @@
 // what is seen close to: a cabin under the glass, doors and a filler flap cut where the body has
 // room for them, a bonnet and a boot lid cut in the paint of the panels they are and nowhere
 // else, a seam where each bumper meets its wing and along the top of the sill, a joint along
-// each edge of a roof that has no bars on it, the little lamps on the flanks clear of the wheels, somebody at the wheel of whatever is being driven, a body that moves on its
+// each edge of a roof that has no bars on it, a pull on each door with a hollow pressed into the
+// door behind it, the little lamps on the flanks clear of the wheels, somebody at the wheel of whatever is being driven, a body that moves on its
 // springs over wheels that stay on the road, and all of it for fewer triangles than the close-up
 // level cost before it.
 import test from 'node:test';
@@ -16,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Box3, Color, Group, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
-import { ARCH_ROOM, GREENHOUSE, KINDS, ROUNDING, SEQ, axles, doorFoot, doorLines, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
+import { ARCH_ROOM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, doorFoot, doorHandles, doorLines, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
 import { mats, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
 import { OVERSHOOT, Ride, rideOf } from '../src/vehicles/Ride.js';
@@ -462,6 +463,18 @@ test('the paint’s shut lines are given finite numbers for every kind, and dark
     assert.deepEqual(shader.uniforms.roofLean.value.toArray(), [KINDS[kind].H, tumblehome(KINDS[kind])], kind);
     assert.ok(shader.fragmentShader.includes('channel(abs(lid.x) / lean - roofSeam.x)') && shader.fragmentShader.includes('roofLean.y * clamp((panelPosition.y - doorHeights.y) / (roofLean.x - doorHeights.y), 0.0, 1.0)'), kind);
     assert.equal(shader.uniforms.doorHeights.value.x, doorFoot(KINDS[kind]), kind);
+    // The hollows behind the pulls: what doorHandles says. (The curb wagon's are behind its own levers, as they were.)
+    const pulls = doorHandles(KINDS[kind]);
+    assert.equal('handleCups' in shader.uniforms, kind !== 'curbWagon', kind);
+    assert.equal('gripCenters' in shader.uniforms, kind === 'curbWagon', kind);
+    assert.equal(shader.fragmentShader.includes('float hollow'), kind !== 'curbWagon', kind);
+    assert.ok(shader.fragmentShader.includes('vec3 tilt=(dFdx(recess)*u+dFdy(recess)*v)*sign(area)/max(abs(area),1e-10);'), kind);
+    if (kind === 'curbWagon') { assert.ok(shader.fragmentShader.includes('normal=normalize(normal-tilt);') && shader.fragmentShader.includes('outgoingLight *= 1.0 - 0.80*gap;'), kind); continue; }
+    assert.deepEqual(shader.uniforms.handleCups.value.toArray(), [pulls.at[0], pulls.at.at(-1), pulls.cup.y, pulls.cup.depth], kind);
+    assert.deepEqual(shader.uniforms.cupSize.value.toArray(), HANDLE_CUP.half, kind);
+    assert.ok(shader.fragmentShader.includes('length(vec2(max(abs(cupAt.x) - (cupSize.x - cupSize.y), 0.0), cupAt.y)) / cupSize.y') && shader.fragmentShader.includes('hollow *= hollow * (3.0 - 2.0*hollow) * smoothstep(0.86, 0.92, abs(panelPosition.x) / doorWidth) * (1.0 - smoothstep(0.2, 0.5, coarse));'), kind);
+    // Nothing of the paint is touched but where a hollow is; and a hollow is in its own shade.
+    assert.ok(shader.fragmentShader.includes('if (dot(tilt, tilt) > 0.0) normal = normalize(normal - tilt);') && shader.fragmentShader.includes('outgoingLight *= (1.0 - 0.80*gap) * (1.0 - 0.3*hollow);'), kind);
   }
   const shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>' };
   mats.trim.onBeforeCompile(shader, null);
@@ -1003,6 +1016,132 @@ test('the joints of a roof are on its paint, in line with the sides of its scree
       assert.ok(lie.y > 0.5 && Math.abs(lie.x) < 0.3 && Math.min(a.y, b.y, c.y) > roof.floor + 0.03, `${kind}: a joint of the roof crosses paint at ${p.toArray().map((n) => n.toFixed(2))} that faces ${lie.toArray().map((n) => n.toFixed(2))}`);
     }
     assert.ok(crossed >= 8, `${kind}: the joints cross ${crossed} triangles of the roof`);
+  }
+});
+
+// ------------------------------------------------------------------ the pulls of the doors
+
+/** How far into a hollow a place on the paint is, as the shader has it close to: nought outside one, one along its middle. */
+function hollowAt(k, pulls, p) {
+  const [long, high] = pulls.cup.half;
+  const along = Math.min(...pulls.at.map((z) => Math.abs(p.z - z)));
+  const t = 1 - Math.min(Math.hypot(Math.max(along - (long - high), 0), p.y - pulls.cup.y) / high, 1);
+  return t * t * (3 - 2 * t) * smooth(0.86, 0.92, Math.abs(p.x) / (k.W / 2));
+}
+
+/** How far apart two boxes are, each [z0, z1, y0, y1] (nought: they touch or overlap). */
+const apart = (a, b) => Math.hypot(Math.max(0, a[0] - b[1], b[0] - a[1]), Math.max(0, a[2] - b[3], b[2] - a[3]));
+
+test('each door has a pull, ahead of the edge it opens at, and the hollow behind it has room on its own door', () => {
+  const [long, high] = HANDLE_CUP.half;
+  assert.ok(long > 0.09 + 0.02 && high > 0.0175 + HANDLE_CUP.drop + 0.015, 'a hollow shows all round its pull, which is 18 cm by 3.5');
+  assert.ok(HANDLE_CUP.depth < high / 3 && HANDLE_CUP.flush < HANDLE_CUP.depth && HANDLE_CUP.flush > 0, 'and is shallow, the more so behind a pull that lies flush');
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], pulls = doorHandles(k), doors = doorLines(k);
+    // (A bus's and a truck's doors are their models', and the curb wagon has its own levers.)
+    assert.equal(pulls === null, Boolean(k.bus || k.box || kind === 'curbWagon'), kind);
+    if (!pulls) continue;
+    assert.equal(pulls.at.length, k.doors === 2 || k.van || k.workRack ? 1 : 2, `${kind}: ${pulls.at.length} to a side`);
+    assert.ok(pulls.at.every(Number.isFinite), kind);
+    assert.equal(pulls.y, k.belt - 0.09);
+    assert.deepEqual(pulls.cup, { y: pulls.y - HANDLE_CUP.drop, half: HANDLE_CUP.half, depth: k.autonomous ? HANDLE_CUP.flush : HANDLE_CUP.depth });
+    // Under the window sill and well up the door.
+    const foot = doorFoot(k);
+    assert.ok(pulls.cup.y + high < k.belt - 0.03 && pulls.cup.y - high > foot + 0.25, `${kind}: the hollows are from ${(pulls.cup.y - high).toFixed(2)} to ${(pulls.cup.y + high).toFixed(2)}`);
+    pulls.at.forEach((z, i) => {
+      // Its door: from the post back to the trailing edge, which leans back on its way up
+      // (as the paint draws it), or from the front edge back to the post.
+      for (const y of span(pulls.cup.y - high, pulls.cup.y + high, 5)) {
+        const trailing = i ? doors.rear - doors.sweep * smooth(foot, k.belt, y) : doors.pillar, leading = i ? doors.pillar : doors.front;
+        assert.ok(z - long > trailing + 0.04 && z + long < leading - 0.04, `${kind}: the hollow at ${z.toFixed(2)} is on a door from ${trailing.toFixed(2)} to ${leading.toFixed(2)} at ${y.toFixed(2)} up`);
+        // Nearer the edge the door opens at than the one it hangs by. (A van's is where it was, mid-door.)
+        assert.ok(k.van || z - trailing < leading - z, `${kind}: the pull at ${z.toFixed(2)} is by the edge at ${trailing.toFixed(2)}`);
+      }
+      // On the flat of the body, where the ends have not begun to round: where the model
+      // builds it is where the paint finds it.
+      assert.equal(nearEnd(k, z - long) + nearEnd(k, z + long), 0, `${kind}: the pull at ${z.toFixed(2)}`);
+    });
+    if (pulls.at.length === 2) assert.ok(pulls.at[0] - pulls.at[1] > 2 * long + 0.2, `${kind}: its two pulls are at ${pulls.at.map((z) => z.toFixed(2))}`);
+    // Clear of the filler flap, which is on the same flank.
+    const [fz, fy] = fuelDoor(k), w = k.van || k.pickup ? 0.085 : 0.075, h = k.van || k.pickup ? 0.075 : 0.062;
+    for (const z of pulls.at) assert.ok(apart([z - long, z + long, pulls.cup.y - high, pulls.cup.y + high], [fz - w, fz + w, fy - h, fy + h]) > 0.05, `${kind}: the hollow at ${z.toFixed(2)} and the flap at ${fz.toFixed(2)}`);
+  }
+  // The pulls that used to lie across the trailing edge of a rear door are on the door now.
+  for (const kind of ['sedan', 'compact', 'sensorCar', 'fastback']) {
+    const k = KINDS[kind], { pillar } = doorLines(k);
+    assert.ok(doorHandles(k).at[1] > pillar - 0.75 + 0.05, `${kind}: its rear pull is at ${doorHandles(k).at[1].toFixed(2)}`);
+  }
+  // And the rest are where they were.
+  for (const kind of ['pickup', 'suv', 'suvL', 'wagon', 'hatch', 'minivan']) {
+    const k = KINDS[kind], { pillar, quarter } = doorLines(k);
+    assert.deepEqual(doorHandles(k).at, [pillar + 0.22, quarter == null ? pillar - 0.75 : quarter + 0.2], kind);
+  }
+});
+
+test('a pull stands off its door where doorHandles has it, and the hollow behind it is on the outside of that door and nowhere else', () => {
+  const ray = new Raycaster();
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], pulls = doorHandles(k);
+    if (!pulls) continue;
+    const car = makeCar(0, { kind });
+    car.obj.updateMatrixWorld(true);
+    const close = drawn(car, 0), paint = car.obj.getObjectByName('paint');
+    const [long, high] = pulls.cup.half;
+    for (const side of [-1, 1]) {
+      const from = (y, z) => { ray.set(new Vector3(side * (k.W / 2 + 0.5), y, z), new Vector3(-side, 0, 0)); return ray; };
+      for (const z of pulls.at) {
+        // Looking square on at the middle of a pull: it is what is seen, and the door is just behind it.
+        const [pull] = from(pulls.y, z).intersectObjects(close, false);
+        const [door] = from(pulls.y, z).intersectObject(paint, false);
+        assert.ok(pull && pull.object !== paint && pull.object.name !== 'glass', `${kind}: at ${z.toFixed(2)} there is ${pull?.object.name} to take hold of`);
+        // (A door leans out below its sill: a pull is on it along its lower edge and stands
+        // off it by its own thickness and a finger's room at the most.)
+        const proud = side * (pull.point.x - door.point.x);
+        assert.ok(proud > 0.01 && proud < 0.036, `${kind}: the pull at ${z.toFixed(2)} stands ${proud.toFixed(3)} off its door`);
+        // Its ends, 9 cm either way, are the pull's too; a hand's breadth further on there is only the door.
+        for (const dz of [-0.085, 0.085]) assert.notEqual(from(pulls.y, z + dz).intersectObjects(close, false)[0].object, paint, `${kind}: the pull at ${z.toFixed(2)} is 18 cm long`);
+        for (const dz of [-0.105, 0.105]) assert.equal(from(pulls.y, z + dz).intersectObjects(close, false)[0].object, paint, `${kind}: the pull at ${z.toFixed(2)} is no longer than that`);
+        // The hollow: all of it on the outside of the door, far enough out for the paint to
+        // draw it whole. Below its middle that is the flat of the door, which faces out more
+        // than any other way even where it swells towards a rear wheel; from there up it may
+        // run on to the roll of the shoulder under the sill, which dips where a cab ends at
+        // its bed. It is at its full depth along its middle and not there at all outside it.
+        for (const dz of span(-long, long, 9)) for (const dy of span(-high, high, 5)) {
+          const [hit] = from(pulls.cup.y + dy, z + dz).intersectObject(paint, false);
+          assert.ok(hit && side * hit.face.normal.x > (dy < 0 ? 0.6 : 0.25) && Math.abs(hit.point.x) > 0.92 * k.W / 2, `${kind}: behind the pull at ${z.toFixed(2)}, the paint at ${hit?.point.toArray().map((n) => n.toFixed(2))} faces ${hit?.face.normal.toArray().map((n) => n.toFixed(2))}`);
+          const inside = Math.hypot(Math.max(Math.abs(dz) - (long - high), 0), dy) / high;
+          const deep = hollowAt(k, pulls, hit.point);
+          assert.ok(inside > 1 - 1e-9 ? deep < 1e-9 : deep > 0 && deep <= 1, `${kind}: ${deep.toFixed(3)} deep at ${dz.toFixed(3)}, ${dy.toFixed(3)} from the middle of a hollow`);
+          if (dy === 0 && Math.abs(dz) <= long - high) assert.ok(deep > 0.999, `${kind}: ${deep.toFixed(3)} deep along the middle`);
+        }
+        // More of it shows under the pull than over it.
+        assert.ok(hollowAt(k, pulls, from(pulls.y - 0.03, z).intersectObject(paint, false)[0].point) > hollowAt(k, pulls, from(pulls.y + 0.03, z).intersectObject(paint, false)[0].point), kind);
+      }
+    }
+
+    // Nowhere else: whatever paint is shaded as a hollow is the outside of a door, its flat or its shoulder.
+    const at = paint.geometry.attributes.position;
+    const [a, b, c, lie, p] = [0, 0, 0, 0, 0].map(() => new Vector3());
+    let shaded = 0;
+    for (let i = 0; i < at.count; i += 3) {
+      a.fromBufferAttribute(at, i);
+      b.fromBufferAttribute(at, i + 1);
+      c.fromBufferAttribute(at, i + 2);
+      if (Math.max(a.y, b.y, c.y) < pulls.cup.y - high || Math.min(a.y, b.y, c.y) > pulls.cup.y + high) continue;
+      if (Math.max(Math.abs(a.x), Math.abs(b.x), Math.abs(c.x)) < 0.86 * k.W / 2) continue;
+      if (Math.max(a.z, b.z, c.z) < Math.min(...pulls.at) - long || Math.min(a.z, b.z, c.z) > Math.max(...pulls.at) + long) continue;
+      lie.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+      const n = Math.min(80, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.008));
+      let on = false;
+      for (let u = 0; u <= n && !on; u++) for (let w = 0; w <= n - u && !on; w++) {
+        p.copy(a).addScaledVector(b, u / n).addScaledVector(a, -u / n).addScaledVector(c, w / n).addScaledVector(a, -w / n);
+        on = hollowAt(k, pulls, p) > 0.02;
+      }
+      if (!on) continue;
+      shaded++;
+      assert.ok(lie.x * Math.sign(p.x) > 0.25, `${kind}: a hollow is shaded on paint at ${p.toArray().map((n) => n.toFixed(2))} that faces ${lie.toArray().map((n) => n.toFixed(2))}`);
+    }
+    assert.ok(shaded >= 2 * pulls.at.length, `${kind}: ${shaded} triangles of its doors have a hollow on them`);
   }
 });
 

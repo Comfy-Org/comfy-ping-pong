@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { KINDS, ROUNDING, doorFoot, doorLines, fuelDoor, lidLines, roofLines, seamLines, tumblehome, wagonDoors } from './Kinds.js';
+import { KINDS, ROUNDING, doorFoot, doorHandles, doorLines, fuelDoor, lidLines, roofLines, seamLines, tumblehome, wagonDoors } from './Kinds.js';
 import { lampSpans } from './geometry/Lamps.js';
 
 /** What the vehicles are finished in: the materials every car shares, and a street's own paints and glass. */
@@ -126,7 +126,17 @@ export function finishesFor(reflections) {
 // edges are straight lines there. So are the seams along a flank (seamLines): each bumper's
 // upper edge, from its wheel opening round the corner to its lamp or to the boot lid, and the
 // top of the sill from one wheel opening to the other; and the joints of the roof with the
-// sides (roofLines), a channel along each edge of it. None of it is a triangle.
+// sides (roofLines), a channel along each edge of it. And behind the pull of each door a hollow
+// is pressed into it for the fingers (doorHandles). None of it is a triangle.
+
+// How a hollow tips what the paint reflects. From `recess`, which is how far in the paint is
+// here (metres, negative inwards), this leaves `tilt`: the slope of it, as it is seen.
+const TILT = `
+        vec3 across=dFdx(-vViewPosition), down=dFdy(-vViewPosition);
+        vec3 u=cross(down,normal), v=cross(normal,across);
+        float area=dot(across,u);
+        vec3 tilt=(dFdx(recess)*u+dFdy(recess)*v)*sign(area)/max(abs(area),1e-10);`;
+
 export function vehiclePaint(color, envMap, k) {
   if (k.bus) return new THREE.MeshStandardMaterial({
     color, metalness: envMap ? .4 : .14, roughness: 0.24, envMap: envMap ?? null, envMapIntensity: 0.85,
@@ -143,6 +153,7 @@ export function vehiclePaint(color, envMap, k) {
   const lids = lidLines(k);
   const seams = seamLines(k, lampSpans(k));
   const roof = roofLines(k);
+  const pulls = doorHandles(k);
   material.onBeforeCompile = shader => {
     shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
     shader.uniforms.doorWidth = { value: k.W / 2 };
@@ -276,7 +287,33 @@ export function vehiclePaint(color, envMap, k) {
       outgoingLight *= 1.0 - 0.80*gap;
       #include <opaque_fragment>
     `);
-    if(k!==KINDS.curbWagon)return;
+    // (Two programs, which the define above tells apart: the curb wagon's levers and the
+    // hollows behind them are its own, and every other kind's pulls are doorHandles'.)
+    if (k !== KINDS.curbWagon) {
+      // The hollows behind the pulls: where along the car each is (the same twice: one), how high their
+      // middles are, how deep they are; then half as long and half as high as one is.
+      shader.uniforms.handleCups = { value: new THREE.Vector4(pulls.at[0], pulls.at[pulls.at.length - 1], pulls.cup.y, pulls.cup.depth) };
+      shader.uniforms.cupSize = { value: new THREE.Vector2(...pulls.cup.half) };
+      shader.fragmentShader = 'uniform vec4 handleCups; uniform vec2 cupSize;\n' + shader.fragmentShader
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        // Round-ended, and pressed: it leaves the door without an edge, is steepest half way
+        // in and level along its middle. On the flat of the side only; and from further off
+        // than its pull can be made out, it is not there either.
+        vec2 cupAt = vec2(panelPosition.z - handleCups.x, panelPosition.y - handleCups.z);
+        if (abs(panelPosition.z - handleCups.y) < abs(cupAt.x)) cupAt.x = panelPosition.z - handleCups.y;
+        float hollow = 1.0 - min(length(vec2(max(abs(cupAt.x) - (cupSize.x - cupSize.y), 0.0), cupAt.y)) / cupSize.y, 1.0);
+        float coarse = max(fwidth(panelPosition.z) / cupSize.x, fwidth(panelPosition.y) / cupSize.y);
+        hollow *= hollow * (3.0 - 2.0*hollow) * smoothstep(0.86, 0.92, abs(panelPosition.x) / doorWidth) * (1.0 - smoothstep(0.2, 0.5, coarse));
+        float recess = -handleCups.w * hollow;${TILT}
+        if (dot(tilt, tilt) > 0.0) normal = normalize(normal - tilt);`)
+        .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
+        #ifdef USE_CLEARCOAT
+          if (dot(tilt, tilt) > 0.0) clearcoatNormal = normalize(clearcoatNormal - tilt);
+        #endif`)
+        // And it is in its own shade, the more the deeper.
+        .replace('outgoingLight *= 1.0 - 0.80*gap;', 'outgoingLight *= (1.0 - 0.80*gap) * (1.0 - 0.3*hollow);');
+      return;
+    }
     shader.uniforms.gripCenters={value:new THREE.Vector2(...wagonDoors.handles)};
     shader.uniforms.gripHeight={value:wagonDoors.handleHeight};
     shader.fragmentShader='uniform vec2 gripCenters; uniform float gripHeight;\n'+shader.fragmentShader
@@ -287,11 +324,7 @@ export function vehiclePaint(color, envMap, k) {
         if(abs(panelPosition.z-gripCenters.y)<abs(delta.x))delta.x=panelPosition.z-gripCenters.y;
         vec2 ellipse=delta/vec2(.079,.043);
         float bowl=max(0.0,1.0-dot(ellipse,ellipse));
-        float recess=-.016*bowl*bowl*smoothstep(.86,.92,abs(panelPosition.x)/doorWidth);
-        vec3 across=dFdx(-vViewPosition), down=dFdy(-vViewPosition);
-        vec3 u=cross(down,normal), v=cross(normal,across);
-        float area=dot(across,u);
-        vec3 tilt=(dFdx(recess)*u+dFdy(recess)*v)*sign(area)/max(abs(area),1e-10);
+        float recess=-.016*bowl*bowl*smoothstep(.86,.92,abs(panelPosition.x)/doorWidth);${TILT}
         normal=normalize(normal-tilt);`)
       .replace('#include <clearcoat_normal_fragment_maps>', `#include <clearcoat_normal_fragment_maps>
         #ifdef USE_CLEARCOAT
