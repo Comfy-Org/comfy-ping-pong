@@ -265,16 +265,56 @@ function upperLanding(brick, slabs, seams) {
   }
 }
 
+// Continue the paired seat dividers through the hall walk. Cut the
+// stone to fit each bay, leaving a full surround at every cross joint.
+const SURROUND = 0.46;
+function aisleCourse(x, rows, { brick, slabs, seams }, shadows) {
+  const run = (start, end) => {
+    const strip = [[x, start], [x, end]];
+    brick.ribbon(strip, 0.44, false);
+    slabs.ribbon(strip, 0.18, false);
+    seams.ribbon(strip, 0.024, false);
+    const count = Math.round((end - start) / SLAB);
+    for (let i = 0; i <= count; i++) {
+      const z = start + (end - start) * i / count;
+      seams.ribbon([[x - 0.09, z], [x + 0.09, z]], 0.016, false);
+    }
+  };
+  let start = 52.14;
+  for (const z of rows) {
+    run(start, z - SURROUND);
+    start = z + SURROUND;
+    // Clip the corners like the seat aprons. The four mitres run
+    // from the iron frame to the centres of the clipped faces.
+    const octagon = (r, cut) => {
+      const h = r - cut;
+      return [[x - h, z - r], [x + h, z - r], [x + r, z - h], [x + r, z + h],
+        [x + h, z + r], [x - h, z + r], [x - r, z + h], [x - r, z - h]];
+    };
+    brick.shape(octagon(SURROUND + 0.11, 0.265));
+    slabs.shape(octagon(SURROUND, 0.20));
+    for (const dx of [-1, 1]) for (const dz of [-1, 1]) {
+      const at = r => [x + dx * r, z + dz * r];
+      seams.ribbon([at(0.14), at(SURROUND - 0.10)], 0.016, false);
+    }
+    inlet(x, z, -Math.PI / 2, seams, shadows);
+  }
+  run(start, 80.86);
+}
+
 // The broad clay field is laid in panels. Set the movement joints
 // out from the pool gutters and meet the seat bays at the hall. Keep
 // the banding flush so the promenade has no raised edges to catch on.
-function terraceFields(x, z, a, b, flagsZ, brick, seams) {
+function terraceFields(x, z, a, b, flagsZ, paving, shadows) {
+  const { brick, seams } = paving;
   const line = (p, q) => {
     brick.ribbon([p, q], 0.22, false);
     seams.ribbon([p, q], 0.027, false);
   };
   const west = x - a - 0.19, east = x + a + 0.19;
   const north = z - b - 0.19, south = z + b + 0.19;
+  const aisles = [32 - SEAT_PITCH / 2, 32 + SEAT_PITCH / 2];
+  const rows = [];
   for (let i = 0; i <= 5; i++) {
     const t = north + (south - north) * i / 5;
     // Meet the slanting edge of the Monticello landing when it
@@ -282,12 +322,20 @@ function terraceFields(x, z, a, b, flagsZ, brick, seams) {
     const [[x0, z0], [x1, z1]] = podiumLights;
     const start = t > z0 && t < z1 ? x0 + (x1 - x0) * (t - z0) / (z1 - z0) + 0.48 : -59;
     line([start, t], [west, t]);
-    line([east, t], [i === 0 || i === 1 ? 20 : 47.33, t]);
+    if (i < 2) {
+      line([east, t], [20, t]);
+      continue;
+    }
+    rows.push(t);
+    let from = east;
+    for (const u of aisles) {
+      line([from, t], [u - SURROUND, t]);
+      from = u + SURROUND;
+    }
+    line([from, t], [47.33, t]);
   }
   for (const u of [-59, (west - 59) / 2, (east + 20) / 2, 20]) line([u, north], [u, south]);
-  for (const u of [32 - SEAT_PITCH / 2, 32 + SEAT_PITCH / 2]) {
-    line([u, 52.14], [u, 80.86]);
-  }
+  for (const u of aisles) aisleCourse(u, rows, paving, shadows);
   // Return the short panels into the line of flag sockets.
   for (let i = 0; i <= 7; i++) {
     const u = west + (east - west) * i / 7;
@@ -303,7 +351,7 @@ export function terracePaving(x, z, w, d, flagsZ, shadows) {
   };
   const apron = POOL_APRON + 0.59;
   brick.shape(rect(apron), [rect(POOL_APRON - 0.03)]);
-  terraceFields(x, z, w / 2 + apron, d / 2 + apron, flagsZ, brick, seams);
+  terraceFields(x, z, w / 2 + apron, d / 2 + apron, flagsZ, { brick, slabs, seams }, shadows);
   poolDrain(x, z, w / 2 + apron, d / 2 + apron, slabs, seams, shadows);
   const line = (flat, a, b, width) => flat.ribbon([a, b], width, false);
   upperLanding(brick, slabs, seams);
