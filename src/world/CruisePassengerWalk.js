@@ -72,7 +72,7 @@ export function canopyPanels(a,b,near,far,draw){
 // Public Works pickup and glass-corner photographs. The soffit changes
 // span at the lobby return and again at the open slot. Project seams across
 // the full width and shade each bay into its two supporting steel webs.
-function canopyDeck(roof,solid,height){
+function canopyLining(batch,solid){
   const size=128,pixels=new Uint8Array(size*size*4);
   for(let j=0;j<size;j++){
     const edge=Math.min(j,size-1-j)/size;
@@ -94,9 +94,13 @@ function canopyDeck(roof,solid,height){
   const liner=solid('#89939e',.62);
   liner.map=liner.emissiveMap=map;
   liner.emissive.set('#313943');
-  const uv=[];
-  roof.batch.surfaceUVs??=new Map();
-  roof.batch.surfaceUVs.set(liner,uv);
+  batch.surfaceUVs??=new Map();
+  batch.surfaceUVs.set(liner,[]);
+  return liner;
+}
+
+function canopyDeck(roof,liner,height){
+  const uv=roof.batch.surfaceUVs.get(liner);
   const {outer,inner,start,end}=passengerSlot;
   const p=(x,d)=>roof.point(x,height,-d);
   return (near,far)=>{
@@ -639,10 +643,10 @@ function buildCisterns(frame,solid,base,{joint,trim,steel}){
   }
 }
 
-function buildCanopyFrame(roof,roofBox,box,solid,base,canopy,{steel,trim}){
+function buildCanopyFrame(roof,roofBox,box,solid,base,canopy,{steel,trim,lining}){
   const end=passengerEnd;
   const {start:slotStart,end:slotEnd,outer,inner}=passengerSlot;
-  const liner=canopyDeck(roof,solid,canopy);
+  const liner=canopyDeck(roof,lining,canopy);
   const web=solid('#303a46',.55),flange=solid('#aebac4',.53);
   const lamp=solid('#efe5c9');
   // Estimated beam depths. The deeper steel at each column tapers out
@@ -945,7 +949,8 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const roof=pitchedCanopy(frame);
   const roofBox=(mat,a,b,near,far,lo,hi)=>canopyPanels(a,b,near,far,
     (x0,x1,d0,d1)=>roof.box(mat,x0,x1,lo,hi,-d1,-d0));
-  buildCanopyFrame(roof,roofBox,box,solid,base,canopy,{steel,trim});
+  const lining=canopyLining(frame.batch,solid);
+  buildCanopyFrame(roof,roofBox,box,solid,base,canopy,{steel,trim,lining});
   // Deep channel along the slot and a bright folded edge at the drive.
   roofBox(joint,outer-.12,outer,slotStart,slotEnd,canopy-.31,12.07);
   roofBox(trim,outer-.24,outer+.045,slotStart,slotEnd,canopy-.35,canopy-.31);
@@ -1095,5 +1100,5 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     recessed.panel(soffit,a+.055,b-.055,base+.025,base+2.21,.064);
     recessed.box(trim,b-.19,b-.15,base+.88,base+1.12,.068,.103);
   }
-  return {tactile,slabs};
+  return {tactile,slabs,lining};
 }
