@@ -112,30 +112,84 @@ export function loadingDoor({ band, panel }, l, r) {
   }
 }
 
+// Bed the plinth stones on a dark shoe. Line each joint up with
+// the mullion above it on both sides of the stair and studio.
+function plinth({ band }, l, r, count, top) {
+  band(l, r, 0.012, 0.114, 0.096, slate, 0.072);
+  band(l, r, 0.114, top, 0.097, recess, 0.072);
+  const pitch = (r - l) / count;
+  for (let i = 0; i < count; i++) {
+    band(l + i * pitch + 0.012, l + (i + 1) * pitch - 0.012, 0.114, top - 0.007, 0.118, FRONTAGE.paint[5], 0.086);
+  }
+}
+
+function plinthCorner({ band, length }, top) {
+  band(length, length + 0.096, 0.012, 0.114, 0.096, slate);
+  band(length, length + 0.118, 0.114, top - 0.007, 0.118, FRONTAGE.paint[5]);
+}
+
 // Under the studio's stone overhang, turn the sill and shadow line
 // continuously around the corner. Fit the vents between the jambs.
-function studioBase({ band, panel }, l, r, count, sill, depth, head) {
+function studioBase(f, l, r, count, sill, depth, head) {
+  const { band, panel } = f;
+  plinth(f, l, r, count, 0.45);
   band(l, r, sill - 0.087, sill, 0.173, slate);
   band(l, r, sill, sill + 0.036, 0.2, silver);
   band(l, r, 3.22, 3.33, 0.186, bronze);
   const pitch = (r - l) / count;
   for (let i = 0; i < count; i++) {
     const x = l + pitch * i;
-    panel(x + 0.052, x + pitch - 0.052, 1.29, 1.336, silver, 0.074);
+    band(x + 0.012, x + pitch - 0.012, 0.458, sill - 0.087, 0.057, FRONTAGE.paint[5]);
+    band(x + 0.046, x + pitch - 0.046, 2.552, 2.608, 0.125, silver, 0.09);
     if (i % 3 === 1) {
-      panel(x + 0.14, x + pitch - 0.14, 0.49, sill - 0.134, recess, 0.039);
+      band(x + 0.115, x + pitch - 0.115, 0.479, sill - 0.11, 0.078, slate, 0.05);
+      panel(x + 0.14, x + pitch - 0.14, 0.49, sill - 0.134, recess, 0.081);
       for (const y of [0.52, 0.577, 0.634]) {
-        band(x + 0.14, x + pitch - 0.14, y, y + 0.022, 0.08, cornice, 0.03);
+        band(x + 0.14, x + pitch - 0.14, y, y + 0.022, 0.109, silver, 0.077);
       }
     }
-    if (i % 2 === 0) band(x + 0.12, x + pitch - 0.12, head - 0.036, head, depth - 0.16, lintel, depth - 0.23);
+    band(x + 0.013, x + pitch - 0.013, head - 0.034, head, depth - 0.046, cornice, 0.19);
+    if (i % 2 === 0) {
+      band(x + 0.1, x + pitch - 0.1, head - 0.071, head - 0.034, depth - 0.17, slate, depth - 0.31);
+      band(x + 0.14, x + pitch - 0.14, head - 0.082, head - 0.071, depth - 0.2, lintel, depth - 0.28);
+    }
   }
 }
 
-export function festivalCorner(mass, north, bank, doors, stair, turn) {
+// Three slender fittings above the studio and three below, each
+// held clear of the stone on two short stand-offs. Turn the lenses
+// towards the opening so they read from opposite sides of the street.
+function studioLights({ band }, left, right) {
+  const pitch = (right - left) / 3;
+  for (let i = 0; i < 3; i++) {
+    const l = left + (i + 0.1) * pitch, r = left + (i + 0.9) * pitch;
+    for (const [y, sign] of [[3.98, 1], [13.49, -1]]) {
+      for (const x of [l + 0.19, r - 0.19]) {
+        band(x - 0.086, x + 0.086, y - 0.138, y + 0.138, 1.59, bronze, 1.5);
+        band(x - 0.041, x + 0.041, y - 0.044, y + 0.044, 1.84, slate, 1.58);
+      }
+      band(l, r, y - 0.072, y + 0.072, 1.94, slate, 1.79);
+      band(l + 0.045, r - 0.045, y - 0.043, y + 0.043, 1.958, silver, 1.937);
+      const lens = y + sign * 0.082;
+      band(l + 0.09, r - 0.09, lens - 0.012, lens + 0.012, 1.92, lintel, 1.81);
+    }
+  }
+}
+
+export function festivalCorner(mass, north, bank, doors, stair, turn, rails) {
   const end = bank.length - 1.07;
   studioBase(bank, 23.18, bank.length, 12, 0.84, 1.52, 3.33);
-  studioBase(north, 0, north.length, 11, 0.8, 0.87, 3.43);
+  studioBase(north, 0, north.length, 11, 0.8, 1.12, 3.43);
+  // Close the two projecting sills over the corner post and carry
+  // the underside of the stone frame across their change in depth.
+  const w = bank.length;
+  plinthCorner(bank, 0.45);
+  bank.band(w, w + 0.2, 0.713, 0.84, 0.2, slate);
+  bank.band(w, w + 0.2, 0.84, 0.876, 0.2, silver);
+  bank.band(w, w + 0.14, 0.876, 3.33, 0.14, slate);
+  bank.band(w, w + 1.12, 3.296, 3.43, 1.474, cornice);
+  bank.band(w - 0.01, w + 1.14, 3.303, 3.425, 1.534, cornice, 1.47);
+  studioLights(bank, 24.25, end);
   soffit(bank, 13.38, 20.86, 0.77, -1.21, 3.19, 7);
   doorPair(doors, doors.length / 2, doors.length / 6, 0.055, 2.53, 0.035);
 
@@ -145,14 +199,17 @@ export function festivalCorner(mass, north, bank, doors, stair, turn) {
   for (let i = 1; i < 5; i++) {
     const x = 24.25 + (end - 24.25) * i / 5;
     bank.band(x - 0.025, x + 0.025, 4.69, 12.65, 0.84, bronze, 0.79);
-    for (let j = 1; j <= 3; j++) {
-      const y = 4.51 + (12.83 - 4.51) * j / 4;
+    for (const y of rails) {
       bank.band(x - 0.126, x + 0.126, y - 0.044, y + 0.044, 0.87, silver, 0.62);
     }
   }
   // Metal sun shelves wrap the glazed stair. Taper their
   // brackets back to the vertical rails below each projecting nose.
+  plinthCorner(stair, 0.416);
+  stair.band(stair.length, stair.length + 0.169, 0.416, 0.513, 0.169, slate);
   for (const [f, bays] of [[stair, 3], [turn, 4]]) {
+    plinth(f, 0, f.length, bays, 0.416);
+    f.band(0, f.length, 2.51, 2.567, 0.189, silver, 0.163);
     for (let i = 2; i <= 7; i++) {
       const y = 0.48 + i * (14.89 - 0.48) / 7;
       f.band(0, f.length + (f === stair ? 0.68 : 0), y - 0.04, y + 0.038, 0.702, silver, 0.67);

@@ -26,7 +26,11 @@ function stone(formwork, f, l, r, bottom, top, depth, columns, rows = 1, back = 
 // Recessed bronze frames, continuous vertical fins and a single
 // reflection across each light. The tallest panes belong to the studio.
 function screen(glass, f, l, r, base, head, cols, rows, projection = 0.14) {
-  const dx = (r - l) / cols, dy = (head - base) / rows;
+  // The short transoms on the street and the studio clerestory
+  // interrupt an otherwise evenly spaced grid.
+  const rails = Array.isArray(rows) ? rows :
+    Array.from({ length: rows - 1 }, (_, i) => base + (i + 1) * (head - base) / rows);
+  const cuts = [base, ...rails, head], dx = (r - l) / cols;
   const high = head - base > 5;
   f.panel(l, r, base, head, bronze, 0.028);
   for (let j = 0; j <= cols; j++) {
@@ -34,21 +38,18 @@ function screen(glass, f, l, r, base, head, cols, rows, projection = 0.14) {
     f.band(x - 0.044, x + 0.044, base, head, projection, slate);
     f.panel(x - 0.026, x + 0.026, base, head, silver, projection + 0.008);
     if (j === cols) break;
-    for (let i = 0; i < rows; i++) {
-      const y = base + i * dy, k = i + j * 3;
-      glass.panel(f.point(x + 0.046), f.point(x + dx - 0.046), y + 0.043, y + dy - 0.043,
-        high ? officeGlass[k % 2] : windows[2], 0.055, i === rows - 1 ? officeGlass[2] : sky);
+    for (let i = 0; i < cuts.length - 1; i++) {
+      const k = i + j * 3;
+      glass.panel(f.point(x + 0.046), f.point(x + dx - 0.046), cuts[i] + 0.043, cuts[i + 1] - 0.043,
+        high ? officeGlass[k % 2] : windows[2], 0.055, i === rails.length ? officeGlass[2] : sky);
     }
   }
-  for (let i = 1; i < rows; i++) {
-    const y = base + dy * i;
-    f.band(l, r, y - 0.055, y + 0.055, high ? 0.18 : 0.096, slate);
-  }
+  for (const y of rails) f.band(l, r, y - 0.055, y + 0.055, high ? 0.18 : 0.096, slate);
 }
 
 // Punched groups of three lights. Carry the beds through the solid
 // ends, the intermediate pier and both horizontal reveals.
-function gallery({ formwork, glass }, f, openings, depth) {
+function gallery(mass, { formwork, glass }, f, openings, depth) {
   const clad = (a, b, y, h, rows = 1) =>
     stone(formwork, f, a, b, y, h, depth, Math.max(1, Math.round((b - a) / 3.3)), rows);
   let edge = 0;
@@ -57,11 +58,16 @@ function gallery({ formwork, glass }, f, openings, depth) {
     clad(left, right, 3.43, 6.03);
     clad(left, right, 7.38, 10.31, 2);
     clad(left, right, 11.66, 14.72);
+    // Set the three lights just inside the stone face. A full-depth
+    // recess here hides the glass from the opposite Charlotte walk.
+    const reveal = depth - 0.36;
+    const sash = face(mass, f.point(left, reveal), f.point(right, reveal));
     for (const y of [6.03, 10.31]) {
-      screen(glass, f, left, right, y, y + 1.35, 3, 1);
-      f.band(left, right, y, y + 0.083, depth + 0.036, silver);
-      f.band(left, right, y + 1.25, y + 1.35, depth, bronze);
-      for (const x of [left, right - 0.08]) f.band(x, x + 0.08, y + 0.08, y + 1.25, depth, slate);
+      screen(glass, sash, 0, sash.length, y, y + 1.35, 3, 1);
+      f.band(left, right, y, y + 0.083, depth + 0.036, silver, reveal);
+      f.band(left, right, y - 0.036, y, depth + 0.052, slate, depth - 0.025);
+      f.band(left, right, y + 1.25, y + 1.35, depth, bronze, reveal);
+      for (const x of [left, right - 0.08]) f.band(x, x + 0.08, y + 0.08, y + 1.25, depth, slate, reveal);
     }
     edge = right;
   }
@@ -108,11 +114,11 @@ export function artsCentre(mass, { ring }, surfaces) {
 
   // The south corner is glass on both faces with projecting shelves
   // carried around the turn. Set the tall blank panels above the plinth.
-  screen(glass, bank, 0, 4.47, 0.8, 3.43, 4, 2);
-  screen(glass, bank, 0, 2.05, 3.43, 14.72, 2, 5);
+  screen(glass, bank, 0, 4.47, 0.8, 3.43, 3, [2.58]);
+  screen(glass, bank, 0, 2.05, 3.43, 14.72, 1, 5);
   const s = south.length;
-  screen(glass, south, s - 4.54, s, 0.8, 3.43, 4, 2);
-  screen(glass, south, s - 2.04, s, 3.43, 14.72, 2, 5);
+  screen(glass, south, s - 4.54, s, 0.8, 3.43, 3, [2.58]);
+  screen(glass, south, s - 2.04, s, 3.43, 14.72, 1, 5);
   for (let i = 0; i <= 5; i++) {
     const y = 3.43 + i * (14.72 - 3.43) / 5;
     band(-0.84, 2.05, y - 0.11, y + 0.055, 0.84, slate);
@@ -121,10 +127,10 @@ export function artsCentre(mass, { ring }, surfaces) {
     south.band(s - 2.04, s + 0.84, y - 0.11, y - 0.04, 0.855, cornice, 0.82);
   }
   stone(formwork, bank, 4.47, 13.38, 0.45, 3.43, 0.11, 2, 3);
-  stone(formwork, bank, 2.05, 13.38, 3.43, 14.72, 1.34, 5, 3);
+  stone(formwork, bank, 2.05, 13.38, 3.43, 14.72, 1.34, 5);
   band(2.05, 13.38, 3.29, 3.43, 1.22, bronze);
   const returnWall = face(mass, ring[11], south.point(s - 2.04));
-  gallery(surfaces, returnWall, [[returnWall.length - 7.48, returnWall.length - 1.52]], 1.03);
+  gallery(mass, surfaces, returnWall, [[returnWall.length - 7.48, returnWall.length - 1.52]], 1.03);
   stone(formwork, south, 0, s - 4.54, 0.45, 3.43, 0.11, 4, 3);
 
   // The metal band turns behind the south stack of corner lights.
@@ -155,7 +161,7 @@ export function artsCentre(mass, { ring }, surfaces) {
   stone(formwork, bank, 20.86, 23.18, 3.43, 17.86, 1.65, 1, 5, -4.35);
   band(20.76, 23.28, 17.86, 18.02, 1.75, slate, -4.45);
   bank.panel(21.47, 21.68, 4.42, 17.37, slate, 1.687);
-  screen(glass, bank, 23.18, w, 0.84, 3.32, 12, 2);
+  screen(glass, bank, 23.18, w, 0.84, 3.32, 12, [2.58]);
   const right = w - 1.07;
   for (const [a, b] of [[23.18, 24.25], [right, w]]) stone(formwork, bank, a, b, 3.33, 14.58, 1.52, 1, 5);
   for (const [a, b] of [[3.33, 4.51], [12.83, 14.58]]) {
@@ -163,7 +169,8 @@ export function artsCentre(mass, { ring }, surfaces) {
   }
   // The studio wall reads as one deep window, with paired jambs
   // at the main structural bays and a narrow band of upper lights.
-  screen(glass, bank, 24.25, right, 4.51, 12.83, 10, 4, 0.32);
+  const rails = [6.87, 9.15, 11.43];
+  screen(glass, bank, 24.25, right, 4.51, 12.83, 10, rails, 0.32);
   for (let j = 1; j < 5; j++) {
     const x = 24.25 + (right - 24.25) * j / 5;
     band(x - 0.094, x + 0.094, 4.64, 12.71, 0.79, bronze);
@@ -175,14 +182,14 @@ export function artsCentre(mass, { ring }, surfaces) {
   // Charlotte Street. Return the stone surround past the corner,
   // leaving the taller glass stair legible from the Hall steps.
   const end = north.length;
-  screen(glass, north, 0, end, 0.8, 3.33, 11, 2);
+  screen(glass, north, 0, end, 0.8, 3.33, 11, [2.58]);
   north.band(-1.52, end, 3.33, 3.43, 0.23, slate);
-  gallery(surfaces, north, [[1.89, 6.34], [8.84, end - 2.05]], 1.12);
+  gallery(mass, surfaces, north, [[1.89, 6.34], [8.84, end - 2.05]], 1.12);
   stone(formwork, north, -1.52, 0, 3.43, 14.72, 1.12, 1, 4);
   // Return the stair glazing around the exposed east corner.
   // Keep the metal shelves above the narrow Charlotte walk.
   const turn = face(mass, ring[4], ring[5]);
-  festivalCorner(mass, north, bank, doors, stair, turn);
+  festivalCorner(mass, north, bank, doors, stair, turn, rails);
   screen(glass, stair, 0, stair.length, 0.48, 14.89, 3, 7);
   screen(glass, turn, 0, turn.length, 0.48, 14.89, 4, 7);
   for (let i = 1; i <= 7; i++) {
@@ -206,7 +213,7 @@ export function artsCentre(mass, { ring }, surfaces) {
       continue;
     }
     const bays = i === 6 ? [[1.53, 5.51], [7.09, n - 1.57]] : [[3.02, 7.68], [10.64, n - 2.78]];
-    gallery(surfaces, f, bays, 0.83);
+    gallery(mass, surfaces, f, bays, 0.83);
     let start = 0;
     for (const [left, right] of bays) {
       stone(formwork, f, start, left, 0.45, 3.43, 0.12, 1, 3);
