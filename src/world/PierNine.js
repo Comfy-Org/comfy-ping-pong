@@ -213,7 +213,25 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   // Overlap the adjacent asphalt by 1 mm for height queries only.
   // The two blocks split their shared edges at different offsets.
   ground.register(roadBand(lipSide,roadLimit,.001),-.09);
-  ground.batch.floor(shoulder,roadBand(lipSide,stripe),-.09);
+  // Match the adjacent Green Street section through the driveway.
+  // The colour and edge lines replace asphalt at grade. Leave the
+  // Broadway approach uncoloured between alternating dashed borders.
+  const green=shoulder.clone(),paint=solid('#dedfd7');
+  green.color.setRGB(.49,1.59,1.12);
+  green.emissive.set('#34664f');
+  const band=(mat,a,b,lo,hi)=>ground.batch.floor(mat,
+    [at(a,-lo),at(a,-hi),at(b,-hi),at(b,-lo)].map(xy),-.09);
+  band(shoulder,end,-389,-.10,2.02);
+  band(green,end,-401,2.10,3.62);
+  band(shoulder,-401,-389,2.10,3.62);
+  band(shoulder,end,-389,3.70,3.95);
+  for(const d of [2.02,3.62]){
+    band(paint,end,-401,d,d+.08);
+    for(let u=-401;u<-389;u+=3){
+      band(shoulder,u,u+1.5,d,d+.08);
+      band(paint,u+1.5,u+3,d,d+.08);
+    }
+  }
   ground.batch.floor(street,roadBand(stripe,railSide),-.09);
   ground.batch.floor(roads,roadBand(railSide,roadLimit),-.09);
   // Carry the Green Street alignment to the car's southern limit, then
@@ -348,16 +366,7 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   }
   // The last few joints are over Broadway's separate concrete surface.
   for(let u=-376;u>-389;u-=3.05)strip(joint,at(u),[u,faceAt(u)],.018,.059);
-  // Continue the neighbouring cycle lane through the mapped road width.
-  const green=roads.clone(),paint=solid('#dedfd7');
-  green.color.set('#97e6c2').multiplyScalar(1.55);
-  green.emissive.set('#244538');
   const lane=(mat,a,b,d,width,h)=>strip(mat,at(a,-d),at(b,-d),width,h);
-  lane(green,end,-401,2.86,1.52,-.074);
-  for(const d of [2.06,3.66]){
-    lane(paint,end,-401,d,.08,-.068);
-    for(let u=-401;u<-389;u+=3)lane(paint,u+1.5,u+3,d,.08,-.068);
-  }
   // Continue the Green Street dash spacing and taper the inland lanes
   // between the sidewalk and the outer palm island. Division estimated
   // from the three lanes on the Broadway approach.

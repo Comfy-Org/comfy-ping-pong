@@ -374,10 +374,12 @@ export function streetLamp(batch,wall,m,u,v,height,acrossTracks=false){
 // sloping ledge below the flagpole. Sections are estimated from the photograph.
 // Scale the rakes and the flagstaff block together from the existing
 // 9.32 m opening. The plaster above the shelf is wider than the fascia.
-const pier9Cornice = [[-10.55,10.77],[-6.65,10.77],[-6.46,10.62],
-  [0,13.33],[6.46,10.62],[6.65,10.77],[10.55,10.77]];
-const pier9Crest = [[-10.55,12.14],[-6.65,12.14],[-6.59,11.84],[-1.01,14.34],
-  [-.99,14.96],[.99,14.96],[1.01,14.34],[6.59,11.84],[6.65,12.14],[10.55,12.14]];
+// In the west view the two level shelves align with the keystone
+// and the top of the rake sits about one opening radius above the arch.
+const pier9Cornice = [[-10.55,11.03],[-6.65,11.03],[-6.46,10.94],
+  [0,13.37],[6.46,10.94],[6.65,11.03],[10.55,11.03]];
+const pier9Crest = [[-10.55,12.32],[-6.65,12.32],[-6.59,12.02],[-1.01,14.29],
+  [-.99,14.96],[.99,14.96],[1.01,14.29],[6.59,12.02],[6.65,12.32],[10.55,12.32]];
 const pier9Ring=1.54;
 
 // Scale the outer sweep to the roughly 250:188 outside-to-inside span
@@ -535,7 +537,7 @@ function freightStucco(w, halfWidth, cornice) {
     }else if(cornice===pier9Cornice){
       // The projecting rake shades the lettering and upper arch.
       // Soften its lower edge independently of the shallow wing ledges.
-      const scale=edge===cornice ? 1 : .73;
+      const scale=edge===cornice ? .93 : .53;
       cast(edge,-.84*scale,-1.76*scale,'#c4c3ca');
       cast(edge,-.78*scale,-1.64*scale,'#94949e');
       cast(edge,-.26*scale,-.56*scale,'#71717a');
@@ -834,10 +836,35 @@ function pierNineShoulder(batch,w,wing,m,interval,halfWidth){
   }
 }
 
+// Fit the back of the entrance roof to the offset shed monitor. The
+// aerial gives the width of the dark centre strip, but the falls behind
+// the parapet are estimates. Keep the high end over the entire vault.
+function pierNineLanding(w,m,felt){
+  // Project the near end of the monitor into facade coordinates,
+  // leaving room above its 10.36 m ridge and metal cap.
+  const profile=[[-10.55,8.74],[-4.13,9.88],[1.84,10.66],[7.80,9.88],[10.55,8.74]];
+  const back=profile.map(([x,h])=>w.point(x,h,-10.55));
+  const base=i=>w.point(profile[i][0],8.46,-10.55);
+  // Fold the membrane from the centre of the vault to the ridge and
+  // both eaves. Each face is planar, including the two outer hips.
+  const apex=w.point(0,11.72,-4.67);
+  for(let i=1;i<back.length;i++){
+    w.batch.triangle(felt,apex,back[i],back[i-1]);
+    w.batch.quad(m.cast,base(i-1),back[i-1],back[i],base(i));
+  }
+  w.box(m.cast,-10.55,10.55,8.46,9.86,-4.67,-4.59);
+  for(const i of [0,back.length-1]){
+    const x=profile[i][0],corner=w.point(x,11.72,-4.67);
+    if(i===0)w.batch.triangle(felt,corner,apex,back[i]);
+    else w.batch.triangle(felt,apex,corner,back[i]);
+    w.batch.quad(m.cast,w.point(x,8.46,-4.67),corner,back[i],base(i));
+  }
+}
+
 // Piers 9, 19 and 23 have short street parapets. Use a dark
 // roof behind the shoulders and a lower flat roof on each side. The
 // step depths and flashing heights are estimates, in facade coordinates.
-function steppedFreightRoof(w,m,halfWidth,setback,parapetDepth,landing){
+function steppedFreightRoof(w,m,halfWidth,setback,parapetDepth,number){
   const felt=new THREE.MeshStandardMaterial({color:'#45494a',roughness:.93,side:THREE.DoubleSide});
   felt.map=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
   felt.map.colorSpace=THREE.SRGBColorSpace;
@@ -851,17 +878,21 @@ function steppedFreightRoof(w,m,halfWidth,setback,parapetDepth,landing){
   // The taller Pier 9 ridge would pierce the lower landing used elsewhere.
   w.box(m.stucco,-10.55,10.55,10.95,11.62,-4.65,-.05);
   w.box(m.reveal,-10.54,10.54,9.86,11.57,-4.67,-4.45);
-  w.box(m.reveal,-10.55,10.55,8.46,landing-.11,-10.55,-4.59);
-  w.box(felt,-10.55,10.55,landing-.11,landing,-10.55,-4.64);
   w.box(felt,-10.55,10.55,11.62,11.72,-4.67,-parapetDepth);
-  w.box(m.trim,-10.59,10.59,landing,landing+.11,-10.6,-10.36);
+  const landing=10.13;
+  if(number===9)pierNineLanding(w,m,felt);
+  else{
+    w.box(m.reveal,-10.55,10.55,8.46,landing-.11,-10.55,-4.59);
+    w.box(felt,-10.55,10.55,landing-.11,landing,-10.55,-4.64);
+    w.box(m.trim,-10.59,10.59,landing,landing+.11,-10.6,-10.36);
+  }
   for(const sign of [-1,1]){
     const span=(a,b)=>sign>0?[a,b]:[-b,-a];
     const side=span(10.55,halfWidth-.30);
     w.box(felt,...side,8.32,8.46,-10.54,-.24-setback);
     w.box(m.reveal,...side,8.46,8.63,-10.54,-10.32);
     w.box(m.trim,...side,8.63,8.74,-10.56,-10.26);
-    w.box(m.trim,...span(10.34,10.59),landing,landing+.11,-10.4,-4.63);
+    if(number!==9)w.box(m.trim,...span(10.34,10.59),landing,landing+.11,-10.4,-4.63);
     w.box(m.trim,...span(10.34,10.59),11.72,11.82,-4.7,-3.48);
   }
 }
@@ -1442,7 +1473,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   // walls to the roof step, leaving the membrane exposed behind it.
   // The thickness and depth of the returns are estimates.
   const parapetDepth=number===9 ? .54 : number===23 ? .62 : .48;
-  if(steppedRoof)steppedFreightRoof(w,m,halfWidth,setback,parapetDepth,number===9?10.66:10.13);
+  if(steppedRoof)steppedFreightRoof(w,m,halfWidth,setback,parapetDepth,number);
   else w.box(m.stucco,-10.55,10.55,10.95,shoulder,-10.53,-.05);
   // The Port front view has a shallow rake nearly parallel to the
   // projecting cornice, with a short raised block at the flagstaff.
