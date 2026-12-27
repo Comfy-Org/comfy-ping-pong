@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import {promenadePaving} from './PromenadePaving.js';
 import {beam,turned} from './WaterfrontFixtures.js';
 
 // Pier 29's truck entrances and roof section follow the ARG historical resources
@@ -14,6 +15,10 @@ const glazedBays=[1,3,5,7];
 // conversions on each side. Stations inferred from the square heads in
 // ARG pp.16–18 and the garden view. Glazing is independent of widening.
 const originalWidth=4.88, widenedWidth=7.62;
+// SFist berth view, from the open truss toward the head of the slip.
+// Fit the three wide conversions to the surveyed run (stations estimated).
+const slipBays=[4.46,18.7,32.1,46.9,62.4,77.6,92.2,108.1,123.5,138.3,152.7,167.4];
+const slipWidth=i=>[0,3,7].includes(i)?widenedWidth:originalWidth;
 const courtWidth=i=>[5,7,9].includes(i)?widenedWidth:originalWidth;
 // The SFist oblique view shows a low saddle between square monitors.
 // Estimate its rise at the pitch of the wider flanking aisles. The
@@ -257,11 +262,11 @@ function castFace(w,base,slip){
 
 export function freightWall(batch, w, m, glass, side) {
   const mainRun=side==='court', slip=side==='slip';
-  if(side!=='head')m={...m,concrete:castFace(w,m.concrete,slip)};
-  if(mainRun || side==='return'){
+  const terminalEnd=side==='return';
+  if(side!=='head'){
     // A broad shadow under each roller hood falls away over the door.
     // Use metric height so the rib texture can filter out at a distance.
-    const shutter=m.shutter.clone();
+    const shutter=(slip?m.darkDoor:m.shutter).clone();
     shutter.customProgramCacheKey=()=>'pier29-loading-door';
     shutter.onBeforeCompile=shader=>{
       shader.vertexShader='varying float heightOnDoor;\n'+shader.vertexShader.replace(
@@ -274,7 +279,7 @@ export function freightWall(batch, w, m, glass, side) {
           #include <opaque_fragment>
         `);
     };
-    m={...m,shutter};
+    m={...m,concrete:castFace(w,m.concrete,slip),shutter};
   }
   if(slip){
     const wired=m.wired.clone();
@@ -282,28 +287,29 @@ export function freightWall(batch, w, m, glass, side) {
     wired.emissive.set('#849daa');
     m={...m,cornice:m.frame,wired};
   }
-  // For the north elevation (ARG p.16) and rear hall estimate the
-  // pitch from the opposite wall and fit bays to the mapped lengths.
+  // In the view from the cruise ship the last shutter abuts the
+  // diagonal screen. Two steel lights separate it from a glazed bay.
   const count=Math.max(2,Math.round(w.length/14.7));
-  const centres = mainRun ? courtBays
+  const centres = mainRun ? courtBays : slip ? slipBays
+    : terminalEnd ? [7.85,w.length-originalWidth/2-.84]
     : Array.from({length:count},(_,i)=>w.length*(i+.5)/count);
   freightEaves(w,m);
-  const widths=centres.map((_,i)=>{
-    if(mainRun)return courtWidth(i);
-    return slip && [2,7,10].includes(i)?widenedWidth:originalWidth;
-  });
+  const widths=centres.map((_,i)=>mainRun?courtWidth(i):slip?slipWidth(i):originalWidth);
   // Split the wall midway between adjoining jambs to keep sills
   // clear of the wider repair surrounds.
   const breaks=centres.slice(1).map((x,i)=>(centres[i]+widths[i]/2+x-widths[i+1]/2)/2);
   for (let bay=0; bay<centres.length; bay++) {
-    const x=centres[bay], glazed=mainRun && glazedBays.includes(bay);
+    const x=centres[bay], glazed=mainRun ? glazedBays.includes(bay) : terminalEnd && bay===0;
     const start=breaks[bay-1]??0, end=breaks[bay]??w.length;
     const width=widths[bay],repaired=width===widenedWidth;
-    windowBay(w,m,glass,start,x-width/2,slip,side!=='head');
-    windowBay(w,m,glass,x+width/2,end,slip,side!=='head');
-    entrance(w,batch,m,glass,x,width,glazed,slip ? m.darkDoor : m.shutter,repaired);
+    for(const [a,b] of [[start,x-width/2],[x+width/2,end]]){
+      // Plain jamb at each end of the open bay, with no window or ledge.
+      if(b-a<1)w.box(m.concrete,a,b,.055,5.54,-.62,.09);
+      else windowBay(w,m,glass,a,b,slip,side!=='head');
+    }
+    entrance(w,batch,m,glass,x,width,glazed,m.shutter,repaired);
     // Pale transverse bands on the broad black shutters facing the slip.
-    if(slip && repaired){
+    if(slip && repaired && bay!==0){
       for(const y of [1.22,2.04])w.panel(m.frame,x-width/2+.16,x+width/2-.16,y,y+.16,-.365);
     }
     if (mainRun && bay===2) {
@@ -401,7 +407,7 @@ function roofSheets(w,base) {
   const ctx=canvas.getContext('2d');
   for(let i=0;i<512;i++){
     const panel=Math.floor(i/64);
-    const value=Math.round(234+11*Math.cos(i*Math.PI/4)+9*Math.sin(panel*5));
+    const value=Math.round(227+16*Math.cos(i*Math.PI/4)+12*Math.sin(panel*5));
     ctx.fillStyle=`rgb(${value},${value},${value})`;
     ctx.fillRect(i,0,1,256);
   }
@@ -411,8 +417,12 @@ function roofSheets(w,base) {
     ctx.fillStyle='rgba(255,255,251,.96)';
     ctx.fillRect(i+2,0,2,256);
   }
-  ctx.fillStyle='rgba(68,64,55,.25)';
+  // Give the overlaps a shaded return. Long folds run down the fall,
+  // with much quieter horizontal laps across the sheets.
+  ctx.fillStyle='rgba(48,43,39,.30)';
   ctx.fillRect(0,0,512,3);
+  ctx.fillStyle='rgba(255,252,244,.42)';
+  ctx.fillRect(0,3,512,2);
   const map=new THREE.CanvasTexture(canvas);
   map.wrapS=map.wrapT=THREE.RepeatWrapping;
   map.colorSpace=THREE.SRGBColorSpace;
@@ -456,8 +466,8 @@ export function freightRoof(batch,w,ring,m,concrete) {
   // The repaired outshore strip crosses the ridge. Pale sheets
   // replace the dark north pitch all the way to the last monitor.
   const repair=green.clone();
-  repair.color.set('#cccac0');
-  repair.emissive.set('#c3c0b4');
+  repair.color.set('#b5b3a7');
+  repair.emissive.set('#a5a29b');
   // Bound the different runs of sheet metal on each pitch separately.
   // Stations and extents estimated from the aligned aerial. The patches
   // on the inner slopes stop at the ridge and the monitor valley.
@@ -516,11 +526,17 @@ export function freightRoof(batch,w,ring,m,concrete) {
   // Folded ridge flashing and vent hoods opposite the monitors.
   // Cap diameters and stack heights are photo estimates.
   const [monitorAxis,peak]=roofProfile[4];
-  const slope=(peak-eave)/(monitorAxis-valley);
   const monitors=[-12.2,14.5,41.4,68.8,96.4,123.7,151.4,178.8];
-  for(const [from,to,metal] of [[-17,change,green],[change,cut,m.roof]]){
+  const half=5.35,radius=5.42;
+  const slope=(peak-eave)/(monitorAxis-valley);
+  // The north ridge runs right out to the exposed truss. The south
+  // ridge stops at the flat roof over the diagonal loading screen.
+  for(const [axis,from,to,metal] of [
+    [9.65,-17,change,green],[9.65,change,145.4,m.roof],[9.65,145.4,cut,north],
+    [40,-9,change,green],[40,change,152,north],[40,152,frame[7][0],repair]
+  ]){
     for(const sign of [-1,1]){
-      const p=(u,x,y)=>w.point(u,y,-9.65+sign*x);
+      const p=(u,x,y)=>w.point(u,y,-axis+sign*x);
       batch.quad(metal,p(from,0,10.35),p(to,0,10.35),p(to,.45,10.19),p(from,.45,10.19));
       batch.quad(m.frame,p(from,.45,10.19),p(to,.45,10.19),p(to,.45,10.13),p(from,.45,10.13));
     }
@@ -528,15 +544,15 @@ export function freightRoof(batch,w,ring,m,concrete) {
   // The narrow middle ridge continues between the monitors. The aerial
   // shows a second, staggered row of ventilators in these openings.
   for(let i=0;i<monitors.length-1;i++){
-    const from=monitors[i]+5.35,to=monitors[i+1]-5.35;
+    const from=monitors[i]+half,to=monitors[i+1]-half;
     w.box(m.cap,from,to,peak-.13,peak+.06,-monitorAxis-.22,-monitorAxis+.22);
     const [x,,z]=w.point((from+to)/2,0,-monitorAxis);
     turned(batch,m.frame,x,z,[[peak-.19,.39],[peak+.23,.32],[peak+.53,.32],[peak+.53,.53]],12);
     turned(batch,m.cap,x,z,[[peak+.53,.53],[peak+.8,.53],[peak+.95,.19],[peak+.95,0]],12);
   }
-  for(const u of monitors){
-    if(u>=cut)break;
-    const [x,,z]=w.point(u,0,-9.65);
+  for(const axis of [9.65,40])for(const u of monitors){
+    if(axis===9.65 ? u>=cut : u<-9)continue;
+    const [x,,z]=w.point(u,0,-axis);
     turned(batch,m.frame,x,z,[[10.12,.42],[10.4,.33],[10.64,.33],[10.64,.55]],10);
     turned(batch,m.cap,x,z,[[10.64,.55],[10.90,.55],[11.04,.16],[11.04,0]],10);
   }
@@ -548,7 +564,7 @@ export function freightRoof(batch,w,ring,m,concrete) {
   // Eight shallow gabled monitors with a darker band of clerestory
   // glass. The inner pair share the green standing-seam finish.
   for(const u of monitors){
-    const half=5.35, radius=5.42, ridge=12.21, lip=11.16, d=monitorAxis;
+    const ridge=12.21, lip=11.16, d=monitorAxis;
     // The last monitor has dark sheeting above the exposed frame.
     const skin=u>cut?north:u<change?green:m.roof;
     const sill=9.08,foot=peak-slope*radius;
@@ -580,8 +596,16 @@ export function freightRoof(batch,w,ring,m,concrete) {
         const post=u-half+k*half/4;
         w.panel(m.cap,post-.055,post+.055,sill-.03,lip-.15,edge+side*.06);
       }
-      batch.quad(skin,w.point(u-half-.15,ridge,-d),w.point(u+half+.15,ridge,-d),
-        w.point(u+half+.15,lip,edge+side*.18),w.point(u-half-.15,lip,edge+side*.18));
+      const pitch=(x,t,y)=>w.point(u+x,y,-d+side*t);
+      const extent=half+.22;
+      batch.quad(skin,pitch(-extent,0,ridge),pitch(extent,0,ridge),
+        pitch(extent,radius+.22,lip),pitch(-extent,radius+.22,lip));
+      // Return the folded roof edge over the end glazing. The old
+      // single plane left daylight between the rake and its fascia.
+      for(const x of [-extent,extent]){
+        batch.quad(m.cap,pitch(x,0,ridge),pitch(x,radius+.22,lip),
+          pitch(x,radius+.22,lip-.16),pitch(x,0,ridge-.16));
+      }
     }
     for(const sign of [-1,1]){
       const end=u+sign*half;
@@ -656,7 +680,19 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
   // Follow the inside of the turning lane around to the terminal
   // parking surface. Keep the painted stalls on asphalt all the way
   // to the kerb instead of ending the roadway under the stripes.
-  fill(lane,[[-6,6.9],[145.4,6.9],[145.4,6.9+gutterWidth],outerTurn,[94,30],[5,26],[1,30],[-3,31.5],[-6,26]],.088);
+  // The loading lane drains toward the dropped curb. Form a shallow
+  // crown below the dashed line, easing back to the flat turn at both
+  // ends. The far shoulder stays below the 10 cm parking surface.
+  const laneRows=[[-6,26],[-3,31.5],[1,30],[5,26],[94,30],[137,30],[145.4,30]];
+  let last;
+  for(const [u,d] of laneRows){
+    const lift=.016*THREE.MathUtils.smoothstep(u,-6,5)*(1-THREE.MathUtils.smoothstep(u,137,145.4));
+    const row=[w.point(u,.088,6.9+gutterWidth),w.point(u,.088+lift,10),
+      w.point(u,.088+.5*lift,16),w.point(u,.088,d)];
+    if(last)for(let i=1;i<row.length;i++)batch.quad(lane,last[i-1],row[i-1],row[i],last[i]);
+    last=row;
+  }
+  batch.triangle(lane,last[0],w.point(outerTurn[0],.088,outerTurn[1]),last.at(-1));
   // The darker return in the oblique aerial runs from the last island
   // to the berth apron. Split the road at the joint, then crown it
   // between the loading gutter and the outer edge of the turnaround.
@@ -699,7 +735,10 @@ export function freightApron(batch,w,road,concrete,paint,edge) {
       w.point(u,roadY+.001,d),w.point(u,roadY+.005,d+.41),w.point(u,roadY+.001,d+gutterWidth)
     ];
   });
-  const faces=[shade,concrete,edge,concrete,edge,channel,edge];
+  // Scored loading slab along the wall, distinct from the asphalt.
+  const paving=promenadePaving(concrete,w).walk;
+  paving.color.set('#d2d0cb');
+  const faces=[shade,paving,edge,concrete,edge,channel,edge];
   for(let i=1;i<sections.length;i++){
     const a=sections[i-1],b=sections[i];
     for(let j=0;j<faces.length;j++)batch.quad(faces[j],a[j],b[j],b[j+1],a[j+1]);
@@ -847,9 +886,12 @@ function freightCutback(batch,w,frame,m,cut,footprint){
   steel.color.set('#c5c9c6');
   steel.emissive.set('#b7beba');
   const inner=m.reveal.clone();
-  inner.color.set('#454a51');
+  inner.color.set('#515661');
+  inner.emissive.set('#484d5a');
+  inner.emissiveIntensity=.28;
   const dark=inner.clone();
   dark.color.set('#171e25');
+  dark.emissiveIntensity=.055;
   const member=(a,b,size,mat=steel)=>beam(batch,mat,a,b,size);
   const panel=(a,b,lo,hi,mat)=>batch.quad(mat,at(a,lo),at(b,lo),at(b,hi),at(a,hi));
 
@@ -861,7 +903,7 @@ function freightCutback(batch,w,frame,m,cut,footprint){
   floor.color.set('#575860');
   floor.emissive.set('#3c4146');
   floor.customProgramCacheKey=()=>'pier29-transfer';
-  floor.onBeforeCompile=shader=>{
+  const bayShade=shader=>{
     const axis=new THREE.Vector4(...w.origin,w.tx,w.tz);
     const edge=new THREE.Vector2(knee[1]-corner[1],corner[0]-knee[0]).normalize();
     shader.uniforms.shedAxis={value:axis};
@@ -880,6 +922,9 @@ function freightCutback(batch,w,frame,m,cut,footprint){
         #include <opaque_fragment>
       `);
   };
+  floor.onBeforeCompile=bayShade;
+  inner.onBeforeCompile=bayShade;
+  inner.customProgramCacheKey=floor.customProgramCacheKey;
   batch.floor(floor,footprint(bay),.056);
   const profile=roofProfile.slice(3);
   const soffit=clip(bay,1,profile[0][0],-1);
@@ -892,11 +937,27 @@ function freightCutback(batch,w,frame,m,cut,footprint){
       return h+(k-h)*(d-a)/(b-a)-.16;
     });
   }
-  // Stop the view at the estimated rear plane. Shadowed returns hide
-  // the backs of the exterior window and roller-door assemblies.
+  // Stop the view at the estimated rear plane. Carry the same falloff
+  // up the lining and over the backs of the two slip-side shutters.
   w.box(dark,cut-.08,cut,.045,eave,-49.5,-.95);
   w.box(inner,cut,corner[0],.049,eave,-1.1,-.92);
-  w.box(inner,cut,tip[0]-.3,.049,eave,-49.51,-49.35);
+  const lining=m.concrete.clone();
+  lining.userData.wallBasis=[w.tx,w.tz];
+  lining.color.set('#717581');
+  lining.emissive.set('#5f636d');
+  const back=m.darkDoor.clone();
+  for(const mat of [lining,back]){
+    mat.onBeforeCompile=bayShade;
+    mat.customProgramCacheKey=floor.customProgramCacheKey;
+  }
+  w.box(lining,cut,tip[0]-.3,.049,eave,-49.51,-49.35);
+  for(const [i,station] of slipBays.entries()){
+    const u=tip[0]-station,half=slipWidth(i)/2;
+    if(u-half<cut)break;
+    w.panel(back,u-half,u+half,.09,5.42,-49.31);
+    for(const x of [u-half,u+half])w.box(inner,x-.09,x+.09,.06,5.54,-49.34,-49.14);
+    w.box(inner,u-half-.1,u+half+.1,5.4,5.83,-49.34,-48.95);
+  }
   for(const i of [0,2]){
     batch.triangle(dark,...profile.slice(i,i+3).map(([d,h])=>at([cut,d],h)));
   }
@@ -935,6 +996,15 @@ function freightCutback(batch,w,frame,m,cut,footprint){
   for(const [d,h] of profile.slice(0,5)){
     member(at([cut,d],h-.35),at([front(d)[0]-.22,d],h-.35),.25,inner);
   }
+  // Keep the paired trusses legible against the shaded roof. Run
+  // longitudinal purlins up to the last frame along each slope.
+  for(let i=0;i<4;i++){
+    const [a,h]=profile[i],[b,k]=profile[i+1];
+    for(const t of [1/3,2/3]){
+      const d=a+t*(b-a),y=h+t*(k-h)-.30;
+      member(at([cut,d],y),at([front(d)[0]-.23,d],y),.19,inner);
+    }
+  }
   // The outboard flange and knee braces return below the chord.
   const post=p=>{
     member(at(p,.05),at(p,3.48),.32,inner);
@@ -952,8 +1022,13 @@ function freightCutback(batch,w,frame,m,cut,footprint){
   const b=[left[0],left[1]+.12];
   for(const y of [chord,eave-.11])member(at(a,y),at(b,y),.25);
   panel(a,b,chord+.1,eave-.2,inner);
-  // Filter the screen into a translucent grey at oblique angles.
-  // A hard alpha cutoff makes the infill solid as the grid recedes.
+  // In the ship photograph the first section backs onto a solid
+  // return. End the lining at the first post, inside the screen.
+  const bayEnd=mix(a,b,1/3);
+  const inset=p=>[p[0]-.43,p[1]+.57];
+  panel(inset(a),inset(bayEnd),.056,eave-.15,lining);
+  panel(inset(bayEnd),bayEnd,.056,chord,inner);
+  // Filter the grid without a hard alpha cutoff at grazing angles.
   const mesh=m.frame.clone();
   mesh.color.set('#9caab8');
   mesh.emissive.set('#737e86');
