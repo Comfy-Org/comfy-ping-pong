@@ -138,6 +138,54 @@ if (only.includes('norfolk')) {
         };
       });
       check('[norfolk] asked to, some stop for a stand at the side of the path: on the sidewalk, clear of everything, turned to face it', stands.count >= 1 && stands.ok && stands.alone && stands.lingered >= stands.count && stands.said >= stands.count && stands.turned >= 1, JSON.stringify(stands));
+      // The end of a path. A crowd of its own (nobody on the street is moved for it), walked on
+      // Norfolk's own sidewalks and round what stands on them: four sent up each of its dead ends.
+      const ends = await page.evaluate(() => {
+        const p = game.explore.lobby.pedestrians;
+        const { graph, obstacles } = p;
+        const Crowd = p.crowd.constructor;
+        const out = { ends: 0, tried: 0, nearest: Infinity, brushes: 0, inWall: 0, stillThere: 0, stood: 0 };
+        for (let k = 0; k < graph.nodes.length && out.tried < 16; k++) {
+          const node = graph.nodes[k];
+          if (!node || node.edges.length !== 1) continue;
+          out.ends++;
+          const edge = node.edges[0];
+          if (edge.kind === 'crossing' || edge.len < 12 || !graph.clear(edge, obstacles, 0.28)) continue;
+          const dir = edge.b === k ? 1 : -1;
+          const crowd = new Crowd({ graph, obstacles, seed: 3 + out.tried, linger: 0, max: 4 });
+          const list = [];
+          for (let i = 0; i < 4; i++) {
+            const a = crowd.spawn(edge, dir > 0 ? edge.len - 5 - i * 1.2 : 5 + i * 1.2, dir);
+            if (a) list.push(a);
+          }
+          if (list.length < 2) continue;
+          out.tried++;
+          const ex = edge.ax + (dir > 0 ? edge.ex * edge.len : 0);
+          const ez = edge.az + (dir > 0 ? edge.ez * edge.len : 0);
+          const stood = new Set();
+          for (let t = 0; t < 40 * 60; t++) {
+            crowd.update(1 / 60, {});
+            for (let i = 0; i < list.length; i++) {
+              if (list[i].pause > 0 && list[i].speed < 0.05) stood.add(i);
+              if (obstacles?.blocked(list[i].x, list[i].z, 0.2)) out.inWall++;
+              for (let j = i + 1; j < list.length; j++) {
+                const d = Math.hypot(list[i].x - list[j].x, list[i].z - list[j].z);
+                if (d < out.nearest) out.nearest = d;
+                if (d < 0.5) out.brushes++;
+              }
+            }
+          }
+          out.stood += stood.size;
+          out.stillThere += list.filter((a) => Math.hypot(a.x - ex, a.z - ez) < 4).length;
+        }
+        out.nearest = +out.nearest.toFixed(2);
+        return out;
+      });
+      check(
+        '[norfolk] at the end of a path: four sent up each of its dead ends stand a moment clear of each other, in nobody’s wall, and all come back',
+        ends.tried >= 6 && ends.stood >= ends.tried * 2 && ends.nearest > 0.4 && ends.brushes <= ends.tried * 5 && ends.inWall === 0 && ends.stillThere === 0,
+        JSON.stringify(ends),
+      );
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'npcs-norfolk.png') });
 
       // A car stops for someone in the road. (Someone made up, a few lengths ahead of the first car that's moving.)

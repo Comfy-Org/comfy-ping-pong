@@ -2,8 +2,8 @@
 //
 // The people on a city's sidewalks (src/cities/shared/npcs): the graph they walk, how they get round
 // what's in the way and round each other (in the open, at a narrow place, in a queue at the kerb),
-// what they do when they can't get on, where they stop for a stand, when they cross a road, and how
-// many of them there are by how far off they are. No browser: a crowd is walked for minutes at a time, in a second or two.
+// what they do when they can't get on or the path ends, where they stop for a stand, when they cross
+// a road, and how many of them there are by how far off they are. No browser: a crowd is walked for minutes at a time, in a second or two.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
@@ -445,6 +445,149 @@ test('someone held up by a player in a narrow place goes back; the player is nev
   walk(crowd, 40, { walls, people: [person], each: () => (nearest = Math.min(nearest, apart(a, person))) });
   assert.ok(nearest > 0.6, `nearest ${nearest.toFixed(2)} m`);
   assert.ok(a.x < 30, `gone back: ${a.x.toFixed(1)}`);
+});
+
+test('someone who turns back a step from a corner goes round it by the path: the point they follow is not thrown on ahead', () => {
+  // Up a narrow path from a corner, with a player stood in it a pace on: nothing for it but back,
+  // from less than a step up. The way back is three metres along and then away down another path.
+  const graph = new WalkGraph([
+    sidewalk('up', [[40, 0], [40, 60]], { width: 1.2 }),
+    sidewalk('along', [[40, 0], [37, 0]], { width: 1.2 }),
+    sidewalk('on', [[37, 0], [37, -60]], { width: 1.2 }),
+  ]);
+  const crowd = new Crowd({ graph, seed: 3, linger: 0 });
+  const a = crowd.spawn(graph.edges.find((e) => e.way === 'up'), 0.05, 1);
+  const player = { x: 40, z: 1.25 };
+  let off = 0;
+  let lead = 0;
+  walk(crowd, 16, {
+    people: [player],
+    each: () => {
+      off = Math.max(off, graph.nearest(a.x, a.z, 12).d);
+      lead = Math.max(lead, a.odo - a.here);
+    },
+  });
+  assert.equal(crowd.events.wentBack, 1);
+  assert.ok(lead < 3, `the point they follow, never more than a couple of paces on: ${lead.toFixed(2)} m`);
+  assert.ok(off < 0.9, `on the path all the way: ${off.toFixed(2)} m from the middle of it at most`);
+  assert.ok(a.x < 38 && a.z < -5, `round both corners and away: ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
+});
+
+// ------------------------------------------------------------------ the end of a path
+
+/** A sidewalk ninety metres long that stops, and so many people on their way up it, one behind another. */
+function deadEnd({ n, width = 2.4, seed = 3, spacing = 1.2 }) {
+  const graph = new WalkGraph([sidewalk(1, [[0, 0], [90, 0]], { width })]);
+  const crowd = new Crowd({ graph, seed, linger: 0 });
+  const people = [];
+  for (let i = 0; i < n; i++) {
+    const a = crowd.spawn(graph.edges[0], 80 - i * spacing, 1);
+    a.pref = 1.2 + ((i * 7 + seed) % 5) * 0.06;
+    people.push(a);
+  }
+  return { graph, crowd, people };
+}
+
+test('where a path ends, someone stands a moment on their own side of it, turns, and goes back the way they came', () => {
+  for (const tier of [0, 2]) {
+    const { crowd, people: [a] } = deadEnd({ n: 1 });
+    let furthest = 0;
+    let stood = 0;
+    let turned = null;
+    for (let t = 0; t < 45 * 60; t++) {
+      crowd.update(1 / 60, tier ? { tierAt: () => tier } : {});
+      furthest = Math.max(furthest, a.x);
+      if (a.speed < 0.05 && a.x > 85) {
+        stood += 1 / 60;
+        // (Walking east, their right is +z: no crossing to the other side of the path to stand, or to turn.)
+        assert.ok(a.z > 0.3, `stood on their own side: z ${a.z.toFixed(2)}`);
+      }
+      if (!turned && a.plan[0].dir < 0) turned = { x: a.x, z: a.z, after: stood };
+    }
+    const far = tier ? 'far off' : 'near';
+    assert.ok(furthest > 89.5 && furthest < 90.05, `${far}: to the end and no further: x ${furthest.toFixed(2)}`);
+    assert.ok(stood > 1.9 && stood < 7.3, `${far}: stood ${stood.toFixed(1)} s`);
+    assert.ok(turned && turned.after > 1.9 && turned.x > 89.5 && turned.z > 0.3, `${far}: turned where they stood, after standing: ${JSON.stringify(turned)}`);
+    assert.ok(a.x < 60 && a.z < -0.3 && a.speed > 1, `${far}: and back, on their right: ${a.x.toFixed(1)}, ${a.z.toFixed(2)}`);
+    assert.deepEqual(Object.values(crowd.events).filter(Boolean), []);
+  }
+});
+
+test('several who come to the end of a path together stand one behind another on their own side, and leave by the other: nobody crowds in', () => {
+  // Four, in detail.
+  const { crowd, people } = deadEnd({ n: 4 });
+  const stood = people.map(() => 0);
+  const where = people.map(() => 0);
+  let furthest = 0;
+  const nearest = walk(crowd, 45, {
+    each: () => {
+      people.forEach((a, i) => {
+        furthest = Math.max(furthest, a.x);
+        if (!(a.pause > 0 && a.speed < 0.05)) return;
+        stood[i] += 1 / 60;
+        where[i] = a.x;
+        assert.ok(a.z > 0, `#${i} stood on their own side, the other left clear: z ${a.z.toFixed(2)}`);
+      });
+    },
+  });
+  assert.ok(nearest > 0.55, `nearest ${nearest.toFixed(2)} m`);
+  assert.ok(furthest < 90.05, `nobody past the end: x ${furthest.toFixed(2)}`);
+  assert.ok(stood.every((s) => s > 1.9), `each stood a moment: ${stood.map((s) => s.toFixed(1))} s`);
+  const row = [...where].sort((p, q) => q - p);
+  for (let i = 1; i < row.length; i++) assert.ok(row[i - 1] - row[i] > 0.6, `one behind another: x ${row.map((x) => x.toFixed(2))}`);
+  assert.ok(row[0] > 89.5 && row[3] > 87, `the first at the end, the last not three metres short of it: ${row[0].toFixed(2)} … ${row[3].toFixed(2)}`);
+  assert.ok(people.every((a) => a.x < 70 && a.speed > 1), `all on their way back: x ${people.map((a) => a.x.toFixed(0))}`);
+  assert.equal(crowd.events.wentBack + crowd.events.jammed + crowd.events.rested, 0, JSON.stringify(crowd.events));
+
+  // And however many there are, on a path however wide: two to six of them, on a narrow path and a
+  // wide one, bunched and strung out.
+  let runs = 0;
+  let brushes = 0;
+  let least = Infinity;
+  for (const width of [1.5, 2.4, 3.6])
+    for (const n of [2, 3, 4, 6])
+      for (let seed = 1; seed <= 5; seed++) {
+        const end = deadEnd({ n, width, seed, spacing: 1.1 + (seed % 3) * 0.5 });
+        const what = `${n} on a path ${width} m wide (seed ${seed})`;
+        for (let t = 0; t < 50 * 60; t++) {
+          end.crowd.update(1 / 60, {});
+          for (let i = 0; i < n; i++) {
+            const a = end.people[i];
+            assert.ok(a.x < 90.1 && Math.abs(a.z) < width / 2, `${what}: off the path at ${a.x.toFixed(2)}, ${a.z.toFixed(2)}`);
+            assert.ok(!(a.pause > 0 && a.speed < 0.05 && a.z < -0.05), `${what}: stood on the side people leave by, z ${a.z.toFixed(2)}`);
+            for (let j = i + 1; j < n; j++) {
+              const d = apart(a, end.people[j]);
+              least = Math.min(least, d);
+              if (d < 0.5) brushes++;
+            }
+          }
+        }
+        assert.ok(end.people.every((a) => a.x < 75), `${what}: everyone away again: x ${end.people.map((a) => a.x.toFixed(0))}`);
+        runs++;
+      }
+  assert.equal(runs, 60);
+  assert.ok(least > 0.48, `nearest anyone came, in ${runs} of them: ${least.toFixed(2)} m`);
+  assert.ok(brushes <= 20, `frames with two people within half a metre, in ${runs} of them: ${brushes}`);
+});
+
+test('someone who finds a player stood at the end of a path stops short of them, stands, and goes back', () => {
+  for (const [x, z] of [[89.6, 0.5], [89.3, 0.4], [89.8, 0.7]]) {
+    const { crowd, people: [a] } = deadEnd({ n: 1 });
+    const player = { x, z };
+    let nearest = Infinity;
+    let stood = 0;
+    walk(crowd, 40, {
+      people: [player],
+      each: () => {
+        nearest = Math.min(nearest, apart(a, player));
+        if (a.speed < 0.05 && a.x > 85) stood += 1 / 60;
+      },
+    });
+    assert.ok(nearest > 0.8, `a player at ${x}, ${z}: nearest ${nearest.toFixed(2)} m`);
+    assert.ok(stood > 1.9 && stood < 7.3, `stood ${stood.toFixed(1)} s`);
+    assert.ok(a.x < 65 && a.speed > 1, `and back: x ${a.x.toFixed(1)}`);
+    assert.equal(crowd.events.wentBack + crowd.events.jammed, 0, JSON.stringify(crowd.events));
+  }
 });
 
 // ------------------------------------------------------------------ a stand

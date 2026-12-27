@@ -70,6 +70,15 @@ Where there isn't room for two (`Crowd.js`):
 - **At a kerb.** Those waiting keep to their own half of the path, side by side and then in rows, so
   the other half is clear for whoever is coming over. An island in the road holds as many as fit on
   its own half; nobody sets out for one with no room left.
+- **Where a path ends.** A person walks to the end on their own side of the path, stands a few
+  seconds, turns where they are, and goes back. Someone who arrives to find another stood there (a
+  player too) stops behind them, not beside, has their own few seconds where they've stopped, and
+  turns back from there: nobody crowds in to the end, or moves up as those in front leave. Up to
+  three metres from the end counts; anyone held up further back than that turns back as for any
+  hold-up. Everyone standing keeps to their own half, as at a kerb, so the other half is clear for
+  those leaving. Someone on their way over a road isn't held to this: they have the whole crossing.
+- **Beside.** Nobody steps or drifts sideways into someone alongside them: a step aside goes only
+  as far as leaves passing room, and waits for the rest.
 - **Nobody walks through anybody.** The one exception is a person held up on a roadway, who goes by
   shoulder first rather than stand in front of the traffic.
 
@@ -78,7 +87,9 @@ Where there isn't room for two (`Crowd.js`):
 Someone walking into something the path's measured width didn't allow for (three seconds of steps
 and no ground gained) makes for the middle of the clear width first, then turns back from where they
 stand. If they are stopped again straight after, they stand for a few seconds and try again. Someone
-held up by another person for longer than they'll put up with turns back too.
+held up by another person for longer than they'll put up with turns back too. Wherever someone
+turns back, the point they follow starts beside them and stays within the stretch that's planned: a
+turn a step from a corner goes round the corner by the path.
 
 Nobody is ever taken away for being stuck. People leave only when their square goes out of range,
 where they can't be seen going. `people.stats.events` counts, since the start: `waited` (for another
