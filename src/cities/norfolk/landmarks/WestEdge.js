@@ -1,6 +1,7 @@
 import { brambletonCourt } from './BrambletonCourt.js';
 import { belmont } from './Belmont.js';
 import { fusionCorner } from './Fusion.js';
+import { graceCorner } from './FusionGrace.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
@@ -214,6 +215,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
     case 407403206: upper(7, 3, 18.9, 3, 42.6, 8.9, buff); break;
     case 1367399195:
       fusionCorner(mass, wall(5), wall(6), top);
+      graceCorner(mass, wall(6), wall(7), top);
       for (const x of [16, 58]) plantScreen(mass, decks, wall(5).rect(x, x + 7, -6, -10), top, 1.18);
       break;
     case 1180514588:

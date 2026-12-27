@@ -1,4 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
+import { colourFrames, stairGlass } from './FusionGrace.js';
 import { lights } from './StreetFront.js';
 import { doors, roundel } from './NorthTrim.js';
 
@@ -141,23 +142,49 @@ function artPanel(mass, f, x, seed) {
 export function fusionFront(mass, glass, f, edge, top) {
   const { length: w, panel, band } = f;
   const n = edge === 5 ? 20 : edge === 6 ? 9 : 16;
-  const pitch = w / n, levels = fusionLevels(top), podium = levels[1];
+  const pitch = w / n, olney = fusionLevels(top), podium = olney[1];
+  // Three taller storeys of balconies face Grace. The five-storey
+  // corner on Olney retains its own mullion and spandrel heights.
+  const grace = [0, podium, podium + (top - podium) / 3, top - (top - podium) / 3, top];
   band(0, w, 0, podium, 0.043, t.tires);
   band(0, w, podium, top, 0.042, t.lintel);
-  const start = edge === 6 ? 2 * pitch : 0, end = edge === 5 ? w - 2 * pitch : w;
+  const start = edge === 6 ? 2 * pitch : edge === 7 ? 2.2 : 0;
+  const end = edge === 7 ? w : w - 2 * pitch;
   band(start, end, top - 0.26, top + 0.17, 0.72, t.lintel, -0.27);
   band(start, end, top + 0.17, top + 0.26, 0.76, t.slate, -0.31);
+  if (edge !== 5) {
+    stairGlass(mass, glass, f, edge, top);
+    colourFrames(f, edge, grace, pitch);
+  }
   for (let j = 0; j < n; j++) {
     const a = pitch * j, b = a + pitch, x = (a + b) / 2;
+    const levels = edge === 5 || (edge === 6 && j < 2) ? olney : grace;
+    if (edge === 6 && j >= n - 2) continue;
+    if (edge === 7 && j === 0) {
+      const mid = (1.32 + b) / 2;
+      band(1.32, 1.61, 0, podium, 0.29, t.slate);
+      band(b - 0.37, b, 0, podium, 0.29, t.slate);
+      lights(glass, f, 1.61, b - 0.37, 0.46, podium - 0.34, 3, t.tires);
+      band(1.61, b - 0.37, 0.34, 0.46, 0.22, t.slate);
+      band(1.61, b - 0.37, 2.56, 2.67, 0.21, t.tires);
+      band(1.32, 1.61, podium, top - 0.26, 0.39, t.lintel);
+      for (const y of levels.slice(1, -1)) {
+        lights(glass, f, mid - 0.56, mid + 0.56, y + 0.61, y + 3.03, 1, t.tires);
+        band(mid - 0.61, mid + 0.61, y + 0.54, y + 0.61, 0.134, t.slate);
+        panel(1.61, b, y, y + 0.034, t.cornice, 0.055);
+      }
+      continue;
+    }
     if ((edge === 5 && j >= n - 2) || (edge === 6 && j < 2)) {
       corner(glass, f, a, b, levels, j, j === n - 2 ? -1 : j === 1 ? 1 : 0);
       continue;
     }
     const entry = edge === 7 && j === n / 2;
-    const porch = j % 5 === 2 || j % 5 === 3;
+    const porch = j % 5 === 2 || j % 5 === 3 || (edge === 6 && j === 5);
     const mural = edge === 5 && j < 13;
     const l = a + 0.21, r = b - 0.21;
-    lights(glass, f, l, r, entry ? 0.06 : mural ? 2.12 : 0.54, podium - 0.52, 4, t.tires, j);
+    const sill = edge === 5 ? 0.54 : 1.03;
+    lights(glass, f, l, r, entry ? 0.06 : mural ? 2.12 : sill, podium - 0.52, 4, t.tires, j);
     band(a, a + 0.19, 0.02, podium, 0.19, t.slate);
     band(a, b, podium - 0.22, podium, 0.46, t.slate);
     if (mural) artPanel(mass, f, x, j);
@@ -191,8 +218,14 @@ export function fusionFront(mass, glass, f, edge, top) {
         band(u - 0.087, u + 0.087, 2.94, 2.98, 1.39, t.shop, 1.21);
       }
     } else {
-      band(l, r, 0.37, 0.54, 0.21, t.slate);
+      band(l, r, sill - 0.17, sill, 0.21, t.slate);
       panel(l, r, 2.54, 2.64, t.tires, 0.117);
+      if (edge !== 5) {
+        // A low concrete base and deep charcoal jambs below the frames.
+        band(a, b, 0, 0.43, 0.23, t.cornice);
+        for (const u of [l, r]) band(u - 0.092, u + 0.092, 0.43, podium - 0.22, 0.208, t.tires);
+        for (const u of [l, (l + r) / 2, r]) panel(u - 0.012, u + 0.012, 0, 0.43, t.roofs[1], 0.238);
+      }
     }
     if (porch) {
       band(a, a + 0.15, podium, top, 1.31, t.lintel);
