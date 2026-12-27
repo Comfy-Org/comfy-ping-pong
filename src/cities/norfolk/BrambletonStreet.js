@@ -460,6 +460,10 @@ export function terminalCourt(roads, { walks, brick, yellow, downtown, borders }
   // Concrete flares out across the stands. Keep a continuous asphalt
   // lane through the middle and align the bay paint with the gates.
   kerbs.shape([p(10, -lip), p(22.2, -9.51), ...platform, p(81.2, -lip)]);
+  // Follow the boarding curb around both returns with a safety stripe.
+  // Stop before the lowered ends where the walk joins the drive.
+  const stripe = stations.slice(1, -1);
+  yellow.shape([...stripe.map(at => at(-0.02)), ...stripe.map(at => at(-0.24)).reverse()]);
   for (let i = 0; i < 7; i++) {
     const t = 28.6 + i * 7.47;
     yellow.ribbon([p(t, -6.06 + i * 0.18), p(t - 2.85, -1.2)], 0.12, false);

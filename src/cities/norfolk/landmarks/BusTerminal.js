@@ -1,3 +1,4 @@
+import { Color } from 'three';
 import { FRONTAGE } from '../materials.js';
 import { face, brickFace, lights, shopWindows } from './StreetFront.js';
 import { roofSheets } from './parts.js';
@@ -106,48 +107,89 @@ function wing({ mass, brick }, a, b, panes) {
   band(0, w, 6.39, 6.53, 1.4, silver, -0.32);
 }
 
-// The white brick end bay projects past the gate line. Cantilever
-// tapered steel ribs out over the apron, with no posts in the drive.
+// Dark enamel service doors flank the glazed boarding gates. The wall
+// face is 16 cm forward of the shell, leaving the leaves in shadow.
+function gateDoors(f, panes, x, half, top, service) {
+  const { band, point, panel } = f;
+  const left = x - half, right = x + half;
+  band(left, right, 0, top, 0.045, FRONTAGE.tires);
+  band(left, right, 0, 0.055, 0.23, silver);
+  band(left, right, top - 0.085, top, 0.2, slate);
+  for (const t of [left, right - 0.075]) band(t, t + 0.075, 0.05, top - 0.085, 0.17, slate);
+  const glass = (l, r, low, high) => {
+    panel(l, r, low, high, recess, 0.087);
+    panes.panel(point(l + 0.032), point(r - 0.032), low + 0.032, high - 0.032,
+      FRONTAGE.glass, 0.103, FRONTAGE.windows[1]);
+  };
+  if (!service) {
+    glass(left + 0.075, right - 0.075, 2.28, top - 0.085);
+    band(left + 0.075, right - 0.075, 2.21, 2.28, 0.15, slate);
+  }
+  for (const side of service ? [1] : [-1, 1]) {
+    const l = side < 0 || service ? left + 0.086 : x + 0.012;
+    const r = side > 0 ? right - 0.086 : x - 0.012;
+    panel(l, r, 0.055, 2.2, FRONTAGE.lancet, 0.068);
+    glass(l + 0.105, r - 0.105, service ? 1.19 : 0.36, 2.09);
+    panel(l + 0.025, r - 0.025, 0.075, 0.25, slate, 0.09, silver);
+    const pull = side > 0 ? l + 0.11 : r - 0.11;
+    if (!service) band(l, r, 0.91, 1.02, 0.13, slate, 0.065);
+    for (const y of [0.94, 1.3]) band(pull - 0.026, pull + 0.026, y, y + 0.04, 0.18, silver, 0.06);
+    band(pull - 0.022, pull + 0.022, 0.94, 1.34, 0.21, silver, 0.17);
+  }
+}
+
+// The canopy has a thin blue perimeter beam with white flashing over it.
+// Taper the steel webs towards the drive and return the lower flange
+// along the slope. All the uprights sit against the brickwork.
 function boarding({ mass, brick }, a, b, panes, decks) {
   const f = face(mass, a, b);
   const { length: w, band, rect, point } = f;
   const pitch = w / 7;
-  // The gate frontage sits behind the white end wall. Break the
-  // long soffit into seven cantilevered bays over the boarding walk.
-  const panel = (l, r, low, high) => {
-    band(l, r, low, high, 0.16, lintel);
-    brickFace(brick, point(l, 0.16), point(r, 0.16), high, lintel, low, { scale: 1, offset: l, rise: low });
+  const diffuser = new Color(lintel).multiplyScalar(2.8);
+  const wall = (l, r, low = 0.28) => {
+    band(l, r, low, 4.98, 0.16, lintel);
+    brickFace(brick, point(l, 0.16), point(r, 0.16), 4.98, lintel, low, { offset: l, rise: low });
+    if (low === 0.28) band(l, r, 0, low, 0.18, cornice);
   };
   for (let i = 0; i < 7; i++) {
-    const x = pitch * (i + 0.5);
-    panel(i * pitch, x - 2.22, 0.35, 4.9);
-    panel(x + 2.22, (i + 1) * pitch, 0.35, 4.9);
-    if (i < 2 || i === 6) {
-      panel(x - 2.22, x + 2.22, 3.37, 4.9);
-      band(x - 2.22, x + 2.22, 0, 3.37, 0.21, recess);
-      for (let j = 0; j < 2; j++) {
-        const l = x - 2.09 + 2.1 * j;
-        band(l, l + 2.06, 0.05, 3.24, 0.25, cornice);
-        lights(panes, face(mass, point(l, 0.25), point(l + 2.06, 0.25)), 0.08, 1.98, 1.38, 3.16, 2, slate, i);
-      }
-    } else {
-      shopWindows(f, x, 4.15, true);
-      panel(x - 2.22, x + 2.22, 4.14, 4.9);
-      band(x - 2.24, x + 2.24, 3.86, 4.14, 0.36, slate);
+    const l = i * pitch, r = (i + 1) * pitch, x = (l + r) / 2;
+    // Separate service leaves in the west bays, then paired glass
+    // gates and a solid return at the far end of the boarding line.
+    const service = i < 2 || i === 6;
+    const half = service ? 0.59 : 1.13, top = service ? 2.34 : 2.98;
+    let start = l;
+    for (const centre of i < 2 ? [x - 1.46, x + 1.46] : [x]) {
+      wall(start, centre - half);
+      wall(centre - half, centre + half, top);
+      gateDoors(f, panes, centre, half, top, service);
+      start = centre + half;
     }
-    const t = pitch * i + 0.15;
-    band(t - 0.12, t + 0.12, 0, 5.08, 0.22, recess);
-    // Flat soffit panels are separated by exposed tapered rafters.
-    // Keep the open ends free of supports on the platform.
-    band(i * pitch + 0.3, (i + 1) * pitch, 4.96, 5.08, 8.69, FRONTAGE.precast, 0.16);
-    mass.loft(rect(t - 0.13, t + 0.13, 0.48, 0), rect(t - 0.13, t + 0.13, 8.74, 0),
-      4.09, 4.91, slate, { soffit: true });
-    band(t - 0.13, t + 0.13, 4.91, 5.08, 8.74, slate);
+    wall(start, r);
+
+    const t = l + 0.15;
+    band(t - 0.087, t + 0.087, 0, 4.96, 0.34, slate, 0.16);
+    band(t - 0.13, t + 0.13, 0, 0.32, 0.39, recess, 0.18);
+    mass.loft(rect(t - 0.045, t + 0.045, 0.34, 0.19), rect(t - 0.045, t + 0.045, 8.74, 0.19),
+      4.19, 4.83, slate);
+    const flange = d => rect(t - 0.12, t + 0.12, d, d - 0.63);
+    mass.loft(flange(0.82), flange(8.76), 4.2, 4.81, officeGlass[0], { cap: true, soffit: true });
+    band(t - 0.12, t + 0.12, 4.83, 4.98, 8.74, slate, 0.16);
+
+    // Two rows of strip lights over the doors and the bus side of
+    // the platform. Leave a dark reveal around each diffuser.
+    for (const d of [1.54, 7.56]) {
+      band(x - 1.34, x + 1.34, 4.84, 4.96, d + 0.18, slate, d - 0.18);
+      band(x - 1.27, x + 1.27, 4.805, 4.84, d + 0.125, diffuser, d - 0.125);
+    }
   }
-  band(-0.11, w + 0.24, 5.08, 5.22, 8.86, lintel);
-  band(-0.15, w + 0.3, 5.22, 5.49, 8.92, officeGlass[0]);
-  band(-0.18, w + 0.34, 5.49, 5.61, 8.96, silver, -0.14);
-  roofSheets(decks, rect(-0.1, w + 0.23, 8.8, 0), 5.63, 0);
+  band(0, w, 4.96, 5.1, 8.7, lintel, 0.16);
+  for (let d = 0.92; d < 8.74; d += 0.78) {
+    band(0.29, w - 0.04, 4.936, 4.96, d + 0.032, silver, d);
+  }
+  band(-0.11, w + 0.24, 5.1, 5.38, 8.92, officeGlass[0]);
+  band(-0.11, w + 0.24, 4.89, 5.1, 8.92, officeGlass[0], 8.7);
+  band(-0.15, w + 0.3, 5.38, 5.52, 8.96, lintel, -0.14);
+  roofSheets(decks, rect(-0.1, w + 0.23, 8.8, 0), 5.54, 0);
   band(0, 0.62, 0, 6.04, 1.19, lintel);
   brickFace(brick, point(0, 1.19), point(0.62, 1.19), 6.04, lintel, 0, { scale: 1.12 });
 }
