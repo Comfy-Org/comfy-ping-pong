@@ -34,7 +34,7 @@ const blocks = new Map([
   [408624582, [11.5, buff]], [408624581, [14.8, red]],
   [408624579, [11.7, brown]],
   [408624580, [8.5, red]],
-  [408624577, [8.4, brick[0]]], [408624576, [12.1, red]], [408624575, [18.5, brown]],
+  [408624577, [8.4, brick[0]]],
   // Arts block and theatre.
   [408721994, [15.5, clay]], [408721990, [11.7, buff]],
   // City Hall Avenue, the low memorial buildings, towers and churchyard.
@@ -160,7 +160,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
       parkingRows(wall(6), eaves, 14, 7, [2, 13.4, 18.5, 30]);
       break;
     case 408624581: step(wall(3).rect(2, 26, -0.8, -10.3), 18.3, buff, 1); break;
-    case 408624575: step(wall(3).rect(4, 30, -3, -22), 22.1, red, 1); break;
     case 408721994: step(wall(3).rect(5, 41, -3, -18), 19.2, buff, 1); break;
     case 408721990: // Split the two ends at the recessed court.
       step(wall(0).rect(1, 25, -1, -12), 15.4, red, 1);

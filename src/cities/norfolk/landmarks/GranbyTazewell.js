@@ -9,15 +9,15 @@ const belt = 8.35, pitch = 3.22, eaves = belt + 5 * pitch;
 
 // The Loraine's bays stop one floor short of the eaves. Splay the
 // two side lights back into the brick and taper the seat into the belt.
-function oriel(mass, glass, f, x) {
+function oriel(mass, glass, f, x, floors = 4) {
   const outline = (d, reach = 0.86) => [
     f.point(x - 1.68 - d), f.point(x - 1.08 - d, reach + d),
     f.point(x + 1.08 + d, reach + d), f.point(x + 1.68 + d),
   ];
   const shell = outline(0);
   mass.loft(outline(-0.24, 0.49), shell, belt - 0.17, belt + 0.38, precast, { soffit: true });
-  mass.block(shell, { base: belt + 0.38, top: belt + pitch * 4, tone: bronze });
-  for (let i = 0; i < 4; i++) {
+  mass.block(shell, { base: belt + 0.38, top: belt + pitch * floors, tone: bronze });
+  for (let i = 0; i < floors; i++) {
     const y = belt + pitch * i;
     for (let j = 0; j < 3; j++) {
       const w = face(mass, shell[j], shell[j + 1]);
@@ -28,7 +28,7 @@ function oriel(mass, glass, f, x) {
     mass.block(outline(0.095), { base: y + 0.36, top: y + 0.51, tone: bronze, soffit: true });
     mass.block(outline(0.065), { base: y + 2.82, top: y + 2.97, tone: bronze });
   }
-  const head = belt + 4 * pitch;
+  const head = belt + floors * pitch;
   mass.loft(shell, outline(0.21), head - 0.16, head + 0.1, bronze, { cap: true });
 }
 
@@ -181,6 +181,14 @@ export function granbyTazewell(mass, bricks, decks, { id, ring }, glass) {
     loraine(mass, bricks, decks, ring, glass);
     return true;
   }
+  if (id === 408624575) {
+    tazewell(mass, bricks, decks, ring, glass);
+    return true;
+  }
+  if (id === 408624576) {
+    merchantRow(mass, bricks, decks, ring, glass);
+    return true;
+  }
   const spec = row.get(id);
   if (!spec) return false;
   const [front, count, floors, tone, trim] = spec;
@@ -246,4 +254,152 @@ export function granbyTazewell(mass, bricks, decks, { id, ring }, glass) {
     roofSheets(decks, upper, high + 3.4, 0);
   }
   return true;
+}
+
+// At Brooke the top storey belongs to the street wall. The bronze bays
+// stop below it and the bracketed cornice turns the full corner above.
+function tazewell(mass, bricks, decks, ring, glass) {
+  const high = belt + 4 * pitch;
+  const base = [];
+  around(mass, ring, (f, i) => {
+    base.push(ring[i]);
+    const w = f.length;
+    if (i !== 0 && i !== 4) {
+      brickFace(bricks, ring[i], ring[i + 1], high, red, 0, {});
+      f.band(0, w, high, high + 0.57, 0.05, bronze, -0.34);
+      // The upper return clears the lower row of shops to the north.
+      if (i === 1) return;
+      const bays = i === 2 ? 7 : 9;
+      for (let k = i === 2 ? -1 : 1; k < 4; k++) {
+        const sill = i === 3 && k === 1 ? 12.92 : belt + k * pitch + 0.5;
+        for (let j = 0; j < bays; j++) {
+          windowBay(f, w * (j + 0.5) / bays, 1.29, sill, Math.min(2.05, belt + (k + 1) * pitch - sill - 0.36), j + k + 1);
+        }
+      }
+      return;
+    }
+    const granby = i === 4, n = granby ? 7 : 10;
+    const span = (w - 1.44) / n;
+    const axis = j => 0.72 + span * (j + 0.5);
+    if (granby) {
+      for (let j = 0; j < 3; j++) {
+        base.push(...shop(mass, glass, f, w * (j + 0.5) / 3, w / 3, bronze, j !== 1));
+      }
+    } else {
+      // The side wall changes from the corner display to tall arched
+      // openings and a recessed pair of doors half way along Brooke.
+      const end = axis(4);
+      base.push(...shop(mass, glass, f, end / 2, end, bronze, true));
+      for (let j = 5; j < n; j++) arch(mass, glass, f, axis(j), 0.96, j === 6);
+      for (let j = 0; j < 5; j++) {
+        const l = end + j * span;
+        f.band(l, l + span - 1.12, 0, 4.27, 0.042, precast);
+      }
+    }
+    brickFace(bricks, ring[i], ring[(i + 1) % ring.length], high, red, 4.3);
+    f.band(0, w, 4.04, 4.34, 0.32, bronze);
+    f.band(0, w, 4.34, 4.65, 0.5, lintel);
+    // Limestone courses stop in the reveals of the striped piano nobile.
+    for (let j = 0; j <= n; j++) {
+      const l = j ? axis(j - 1) + 0.83 : 0, r = j === n ? w : axis(j) - 0.83;
+      for (let k = 0; k < 5; k++) {
+        const y = 4.79 + k * 0.67;
+        f.band(l, r, y, y + 0.27, 0.12, precast);
+      }
+    }
+    f.band(0, w, belt - 0.32, belt, 0.38, lintel);
+    for (let j = 0; j < n; j++) {
+      const x = axis(j), bay = j === 1 || j === n - 2;
+      if (bay) oriel(mass, glass, f, x, 3);
+      for (let k = -1; k < 4; k++) {
+        if (bay && k >= 0 && k < 3) continue;
+        const y = belt + k * pitch;
+        const centre = granby && j === 3;
+        const bottom = y + (k < 0 ? -0.03 : 0.52);
+        const half = centre ? 0.94 : 0.71;
+        if (centre) f.band(x - 1.23, x + 1.23, y, y + pitch, 0.032, precast);
+        lights(glass, f, x - half, x + half, bottom, y + 2.54, centre ? 2 : 1, bronze, k + 1 + j);
+        f.panel(x - half, x + half, y + 1.51, y + 1.6, bronze, 0.092);
+        f.band(x - half - 0.13, x + half + 0.13, bottom - 0.13, bottom, 0.21, cornice);
+        if (centre || k < 0 || (bay && k === 3)) {
+          mass.loft(f.rect(x - half, x + half, 0.16, 0), f.rect(x - half - 0.24, x + half + 0.24, 0.22, 0),
+            y + 2.54, y + 2.86, precast, { cap: true });
+          f.band(x - 0.16, x + 0.16, y + 2.5, y + 2.96, 0.26, lintel);
+        }
+      }
+    }
+    for (const end of [0, w]) {
+      for (let j = 0; j < 24; j++) {
+        const y = belt + j * pitch / 6, d = j % 2 ? 0.56 : 0.91;
+        f.band(end ? w - d : 0, end || d, y, y + 0.50, 0.14, lintel);
+      }
+    }
+    f.band(0, w, high - 0.36, high - 0.18, 0.38, precast);
+    f.band(0, w, high - 0.18, high + 0.37, 0.43, bronze);
+    const count = Math.round(w / 0.92);
+    for (let j = 0; j < count; j++) {
+      const x = w * (j + 0.5) / count;
+      mass.loft(f.rect(x - 0.12, x + 0.12, 0.55, 0.4), f.rect(x - 0.15, x + 0.15, 1.08, 0.4),
+        high - 0.11, high + 0.37, bronze, { soffit: true });
+    }
+    const l = granby ? 0 : -1.26;
+    f.band(l, w, high + 0.37, high + 0.67, 1.26, bronze, -0.32);
+    f.band(l, w, high + 0.67, high + 0.78, 1.31, slate, -0.38);
+  });
+  mass.block(base, { top: 3.12, tone: precast });
+  mass.block(ring, { base: 3.12, top: high, tone: precast, roof: roofs[1], soffit: true });
+  roofSheets(decks, ring, high + 0.028, 0);
+  const rear = face(mass, ring[2], ring[3]);
+  const head = rear.rect(4.2, 11, -2.4, -7.5);
+  mass.block(head, { base: high, top: high + 2.18, tone: brown });
+  head.forEach((a, i) => brickFace(bricks, a, head[(i + 1) % head.length], high + 2.18, brown, high));
+  mass.block(rear.rect(4, 11.2, -2.2, -7.7), { base: high + 2.18, top: high + 2.39, tone: slate });
+}
+
+// Wide shop windows and grouped factory lights on the lower adjoining
+// block. Recess both upper floors together behind the masonry piers.
+function merchantRow(mass, bricks, decks, ring, glass) {
+  const f = face(mass, ring[0], ring[1]);
+  const span = f.length / 3;
+  const base = [ring[0]], upper = [ring[0]];
+  for (let i = 0; i < 3; i++) {
+    const x = (i + 0.5) * span, l = x - span / 2 + 0.46, r = x + span / 2 - 0.46;
+    base.push(...shop(mass, glass, f, x, span, i === 1 ? bronze : slate, i !== 1));
+    const a = f.point(l, -0.38), b = f.point(r, -0.38);
+    upper.push(f.point(l), a, b, f.point(r));
+    const bay = face(mass, a, b);
+    for (const y of [4.52, 8.15]) {
+      lights(glass, bay, 0, bay.length, y + 0.45, y + 3.08, 5, bronze, i);
+      bay.panel(0, bay.length, y + 2.36, y + 2.47, bronze, 0.096);
+      bay.band(0, bay.length, y + 0.29, y + 0.45, 0.63, precast);
+      bay.band(0, bay.length, y + 3.08, y + 3.26, 0.46, stone);
+    }
+    const top = i === 1 ? 13.68 : 12.86;
+    f.band(l - 0.46, r + 0.46, 11.72, top, 0.065, clay, -0.51);
+    f.band(l - 0.46, r + 0.46, top, top + 0.18, 0.26, precast, -0.56);
+    f.band(l, r, 12.07, top - 0.34, 0.13, brown);
+  }
+  base.push(...ring.slice(1));
+  const frontEdges = upper.length;
+  upper.push(...ring.slice(1));
+  mass.block(base, { top: 3.12, tone: stone });
+  mass.block(ring, { base: 3.12, top: 4.52, tone: bronze, soffit: true });
+  mass.block(upper, { base: 4.52, top: 11.72, tone: red });
+  mass.block(ring, { base: 11.72, top: 12.47, tone: red, roof: roofs[0], soffit: true });
+  roofSheets(decks, ring, 12.5, 0);
+  f.band(0, f.length, 4.04, 4.34, 0.32, bronze);
+  f.band(0, f.length, 4.34, 4.52, 0.53, lintel);
+  f.band(0, f.length, 11.52, 11.86, 0.54, precast, -0.42);
+  around(mass, upper, (wall, j) => {
+    const a = upper[j], b = upper[(j + 1) % upper.length];
+    if (j < frontEdges) brickFace(bricks, a, b, 11.72, red, 4.52, {});
+    else {
+      brickFace(bricks, a, b, 12.47, red, 0, {});
+      wall.band(0, wall.length, 12.47, 12.72, 0.05, precast, -0.35);
+    }
+  });
+  const rear = face(mass, ring[3], ring[4]);
+  for (const y of [1, 5.04, 8.67]) for (let i = 0; i < 6; i++) {
+    windowBay(rear, (i + 0.5) * rear.length / 6, 1.55, y, 2.18, i);
+  }
 }

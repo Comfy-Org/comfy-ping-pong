@@ -1604,8 +1604,30 @@ function civicWalk({ promenade, walks, downtown, borders, yellow, white, crossin
   for (const side of [-1, 1]) {
     yellow.ribbon(line(532.4, 585.56, 0.135 * side), 0.115, false);
     white.ribbon(line(532.4, side > 0 ? 592.55 : 585.56, 3.43 * side), 0.14, false);
-    banks(mass, borders, line(531.81, side > 0 ? 592.67 : 585.93), 7.5, [side]);
   }
+  banks(mass, borders, line(531.81, 592.67), 7.5, [1]);
+
+  // Parallel curbside bay between the two broad crossing heads.
+  // Ease both shoulders back to the through lane with level tangents.
+  const shoulder = (end, sign) => Array.from({ length: 7 }, (_, i) => {
+    const t = i / 6, z = end + sign * 5 * t;
+    return [-170.84 - (z - 532) * 0.0016 - 2.08 * t * t * (3 - 2 * t), z];
+  });
+  const edge = [[-170.84, 531.81], ...shoulder(538, 1), ...shoulder(580, -1).reverse(), [-170.93, 585.93]];
+  asphalt.shape([[-169, 531.81], ...edge, [-169, 585.93]]);
+  kerbs.ribbon(edge, 0.52, false);
+  banks(mass, borders, edge, 0, [-1]);
+  // Short white tees divide the pull-in without painting across the
+  // gutter. Keep both ends open where the footway widens again.
+  for (let i = 0; i <= 5; i++) {
+    const z = 543 + 6.4 * i;
+    white.ribbon([[-171.22, z], [-172.69, z]], 0.095, false);
+  }
+  const shopWalk = [];
+  panels(shopWalk, [[-174.49, 529.23], [-173.92, 533], [-173.92, 536],
+    [-175.04, 542], [-175.04, 575], [-174.36, 581.5], [-175.22, 586.39]], 2.4);
+  for (const run of shopWalk) downtown.push({ ...run, promenade: true });
+
   banks(mass, borders, [[-212.9, 591.38], [-196.11, 590.61], [-177.18, 590.87]], 5, [1]);
 
   granbyReturn(mass, borders, kerbs, crossingBed, -170.91, 519.15, -1, -1, -0.324, 1.72);

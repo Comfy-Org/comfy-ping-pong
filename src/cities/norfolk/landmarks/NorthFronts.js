@@ -15,7 +15,7 @@ const { cornice, lintel, bronze, slate, silver, precast, recess, windows, masonr
 const fronts = new Map([
   [408624584, [3, 2]], [408624583, [0, 4]], [408624582, [3, 2]], [408624581, [2, 3]],
   [408624579, [0]], [408624580, [0]],
-  [408624577, [4, 3]], [408624576, [0]], [408624575, [4, 0]],
+  [408624577, [4, 3]],
   [408721994, [0, 1, 2]], [408721990, [7, 1]],
 ]);
 
@@ -310,16 +310,7 @@ export function northFronts(mass, glass, ring, id, top, base = 0, floors = 0) {
     if (base) upper(mass, glass, f, id, base, top, floors);
     else if (shops) {
       if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
-      else if (f.length > 4) {
-        coping(f, top, cornice);
-        // Exposed rear returns, with no shop openings on shared walls.
-        if ([408624576, 408624575].includes(id) && f.nx < -0.85) {
-          const n = Math.round(f.length / 4.1);
-          for (let j = 0; j < n; j++) for (let y = 1.26; y + 2.5 < top; y += 3.56) {
-            windowBay(f, (j + 0.5) * f.length / n, 1.51, y, 1.86, i + j);
-          }
-        }
-      }
+      else if (f.length > 4) coping(f, top, cornice);
     } else if (id === 408624594) {
       deck(glass, f, top, 4, i === 6);
     } else if (id === 407401875) church(mass, glass, f, i);
