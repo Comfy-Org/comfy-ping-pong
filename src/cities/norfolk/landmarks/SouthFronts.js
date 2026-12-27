@@ -1,3 +1,4 @@
+import { curvedBands, curvedDisplay, shopHead, shutter } from './BoulevardShops.js';
 import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
 import { canopy, face, lights, sash, windowBay } from './StreetFront.js';
@@ -129,7 +130,12 @@ function storefront(mass, glass, f, top, id, main) {
     const x = (j + 0.5) * pitch, entry = main && j === Math.floor(n / 2);
     const l = x - pitch / 2 + 0.26, r = x + pitch / 2 - 0.26;
     const panes = Math.max(2, Math.round((r - l) / 1.26));
-    if (southBay(f, x, pitch / 2)) display(mass, f, id, l, r, high, frame, panes, entry);
+    if (southBay(f, x, pitch / 2)) {
+      display(mass, f, id, l, r, high, frame, panes, entry);
+      if ([407401734, 407402631, 407402634, 407402789, 407401767, 407402639, 407401841].includes(id)) {
+        shopHead(mass, f, x, pitch, top, id, entry);
+      }
+    }
     if (entry) {
       const half = Math.min(0.97, (r - l) / 2);
       lights(glass, f, x - half, x + half, 0.055, high - 0.63, 2, frame, id);
@@ -160,14 +166,17 @@ function storefront(mass, glass, f, top, id, main) {
   }
 }
 
-function workshop(f, top, doors) {
+function workshop(f, top, doors, id) {
   const { length: w, band, panel } = f;
   const n = Math.max(1, Math.round(w / (doors ? 5.4 : 4.15))), pitch = w / n;
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * pitch;
     if (doors && pitch > 3.32) {
       const h = Math.min(top - 0.63, 3.84), half = Math.min(1.96, pitch * 0.42);
-      if (southBay(f, x, half + 0.18)) loadingBay(f, x, half, h);
+      if (southBay(f, x, half + 0.18)) {
+        loadingBay(f, x, half, h);
+        if (id === 407402631 || id === 407402634) shutter(f, x, half, h);
+      }
       panel(x - half, x + half, 0.03, h, bronze, 0.06);
       panel(x - half + 0.12, x + half - 0.12, 0.06, h - 0.12, cornice, 0.08);
       for (let y = 0.59; y < h - 0.29; y += 0.53) panel(x - half + 0.12, x + half - 0.12, y, y + 0.04, slate, 0.1);
@@ -214,9 +223,11 @@ export function southFronts(mass, glass, ring, id, top, row) {
   runs.forEach((detail, i) => {
     if (!detail) return;
     if (row) return rowWall(mass, glass, detail, i, top, id + i);
-    const { wall: f } = detail, { length: w, band } = f;
+    const f = id === 407401734 ? { ...detail.wall, band: curvedBands(mass, runs, i) } : detail.wall;
+    const { length: w, band } = f;
     if (id === 407401734) {
       curvedCourse(f);
+      curvedDisplay(glass, f, i);
       // Continuous contrasting courses wrap the curved shop corners.
       f.panel(0, w, 0.39, 0.54, precast, 0.044);
       band(0, w, 3.77, 4.04, 0.34, patina);
@@ -227,7 +238,7 @@ export function southFronts(mass, glass, ring, id, top, row) {
     const fronts = shopFronts.get(id);
     if (id === 407246519) chapel(mass, f, i);
     else if (fronts?.includes(i)) storefront(mass, glass, f, top, id, fronts[0] === i);
-    else workshop(f, top, loading.get(id)?.includes(i));
+    else workshop(f, top, loading.get(id)?.includes(i), id);
   });
   // Keep the distant treatment only on the outer portions of cut faces.
   if (runs.some(s => !s || s.start || s.end < s.length)) {

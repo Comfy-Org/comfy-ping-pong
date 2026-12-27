@@ -6,7 +6,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 
 // Use the planting and shadow batches already shared by the street.
 // Keep the low beds against walls or in the wide parts of the islands.
-export function southCourts(plan, { mass, shrubs, shadows, pave, brick, grass, landing }) {
+export function southCourts(plan, { mass, shrubs, shadows, pave, brick, grass }) {
   const frame = (id, i) => {
     const r = plan.buildings.find(b => b.id === id).ring;
     return face(mass, r[i], r[(i + 1) % r.length]);
@@ -54,11 +54,7 @@ export function southCourts(plan, { mass, shrubs, shadows, pave, brick, grass, l
   pave([olney.point(olney.length - 1.4, 3.44), [-472.32, -204.82],
     side.point(2.46, 3.47), side.point(side.length, 3.51), grace.point(1.6, 4.28)], 2.08);
 
-  // The two Llewellyn carriageways diverge at the survey rim. Fill
-  // the bare triangular tip at the crossing with a flush refuge.
-  const cross = plan.paths.find(p => p.id === 1304305175).pts;
-  const island = edgeFrame(cross[1], cross[2]);
-  landing(island.point(5.27), island.point(island.length - 3.66), 3.16);
+  // Plant only the broad ends of the Llewellyn islands.
   hedge([-543.3, -293.86], [-530.42, -299.84], 0.28);
   hedge([-521.26, -327.02], [-520.68, -324.66], 0.37);
   hedge([-531.6, -281.24], [-524.27, -284.26], 0.37);
