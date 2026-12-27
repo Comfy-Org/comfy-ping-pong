@@ -39,6 +39,44 @@ function courses(parent, material, field=null) {
     const t=start+4;
     indices.push(t,t+1,t+2,t,t+2,t+3);
   }
+  // The close view in IMG_0208 shows splayed sand joints and worn
+  // corners. Keep the shared bed rectangular and vary only the face.
+  // A fifth point on one corner keeps the near field under 65k vertices.
+  let seed=208;
+  function noise(){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return seed/4294967296;
+  }
+  function sett(x0,x1,z0,z1,u0,u1,v0,v1) {
+    const start=position.length/3;
+    const width=x1-x0,depth=z1-z0;
+    const turn=Math.floor(noise()*4),tone=.91+.13*noise();
+    const y=face-.00065*noise();
+    const cut=.003+.006*noise();
+    // Start at the clipped corner, winding in the same order as slab.
+    const point=(i,a,b,h,k)=>{
+      const j=(i+turn)%4;
+      const x=j<2 ? a : width-a, z=j===0||j===3 ? b : depth-b;
+      corner(x0+x,h,z0+z,u0+x/width*(u1-u0),v0+z/depth*(v1-v0),k);
+    };
+    for(let i=0;i<4;i++)point(i,0,0,joint,.16+.08*noise());
+    for(let i=0;i<4;i++){
+      const d=.0042+.0024*noise();
+      if(i===0){
+        const a=turn%2 ? 0 : cut, b=cut-a;
+        point(0,d+a,d+b,y,tone);
+        point(0,d+b,d+a,y,tone);
+      }else point(i,d,d,y,tone);
+    }
+    // One extra triangle closes the chamfer at the first corner.
+    const t=start+4;
+    indices.push(start,t+1,t);
+    for(let i=0;i<4;i++){
+      const a=start+i,b=start+(i+1)%4,c=t+i+1,d=t+(i+2)%5;
+      indices.push(a,b,d,a,d,c);
+    }
+    indices.push(t,t+1,t+2,t,t+2,t+3,t,t+3,t+4);
+  }
   function finish() {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
@@ -53,7 +91,7 @@ function courses(parent, material, field=null) {
     parent.add(mesh);
     return geometry;
   }
-  return {slab,finish};
+  return {slab,sett,finish};
 }
 
 // Bake contact at the brick returns and the edge of the channel once.
@@ -82,6 +120,10 @@ function apronContact(geometry,left,right,front,piers) {
   }
   // Follow the brick all the way back to the glass on both exposed ends.
   for (const path of piers) shade([[path[0][0],0],...path,[path.at(-1)[0],0]],.46);
+  // The end piers are centred on the limits of the tiled apron.
+  // Follow their exposed half-width and the return to the shop glass.
+  for(const [x,dx] of [[left,.63],[right,-.63]])
+    shade([[x,.64],[x+dx,.64],[x+dx,0]],.52);
   shade([[left,.071],[right,.071]],.34);
   shade([[left,apronDepth],[right,apronDepth]],.126);
   const position=geometry.getAttribute('position'), uv=[];
@@ -161,6 +203,24 @@ function channelPanels(parent,grate,left,right,channel) {
   parent.add(lod);
 }
 
+// Retain the existing daylight and tree shade. Bring out the flamed
+// aggregate against a softer mip of the same stone, so the grain fades
+// naturally at distance. Measure contact in metres from the steel lip.
+function graniteFinish(material,lighting,border) {
+  material.onBeforeCompile=shader=>{
+    lighting(shader);
+    shader.uniforms.spearLip={value:border};
+    shader.fragmentShader='uniform float spearLip;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`
+        #include <map_fragment>
+        vec3 average=diffuse*texture2D(map,vMapUv,1.5).rgb;
+        vec3 grain=clamp(diffuseColor.rgb-average,vec3(-.13),vec3(.13));
+        diffuseColor.rgb=max(vec3(.0),diffuseColor.rgb+1.05*grain);
+        diffuseColor.rgb*=mix(.42,1.,smoothstep(.0,.052,settPosition.y-spearLip));
+      `);
+  };
+}
+
 export function spearPaving(parent, {left,right,front,center,piers,tileWidth,stone,grate,header}) {
   const channel = front+apronDepth, border = channel+drainWidth;
   const limestone = courses(parent,stone);
@@ -193,22 +253,24 @@ export function spearPaving(parent, {left,right,front,center,piers,tileWidth,sto
 
   // One end-on course of granite setts. Spread the remainder evenly so
   // both ends have a full stone and the long outer joint stays straight.
+  graniteFinish(header,header.onBeforeCompile,border);
   const granite=courses(parent,header);
   const count=Math.round((right-left)/settWidth), step=(right-left)/count;
   for (let i=0;i<count;i++) {
-    granite.slab(left+i*step,left+(i+1)*step,border,border+headerDepth,
-      i/12,(i+1)/12,1,0,.004,.42);
+    granite.sett(left+i*step,left+(i+1)*step,border,border+headerDepth,
+      (i+.05)/12,(i+.95)/12,.98,.02);
   }
   granite.finish();
 }
 
-// Match the existing 130 x 100 mm running bond, with an estimated 3.6 mm
-// eased edge. Bottoms meet the surrounding walk, tops stay below curb grade.
+// Match the existing 130 x 100 mm running bond. The estimated 4–7 mm
+// bevels meet at bed level. Faces stay below curb grade.
 export function spearSetts(parent, granite, left, right, start, curb) {
   const material=granite.clone();
-  material.onBeforeCompile=granite.onBeforeCompile;
+  graniteFinish(material,granite.onBeforeCompile,start-headerDepth);
   material.name='Spear running bond';
   material.bumpScale=.0018;
+  material.color.set('#faf8f5');
   const close=new THREE.Group();
   const field=courses(close,material,{start,curb});
   const depth=.10;
@@ -225,8 +287,8 @@ export function spearSetts(parent, granite, left, right, start, curb) {
       const tile=Math.floor(seed/4294967296*72);
       const r=Math.floor(tile/6);
       const u=(tile%6+(r%2)*.5)*.2, v=1.2-r*depth;
-      field.slab(x0,x1,z,end,u+.009+.182*(x0-x)/settWidth,
-        u+.009+.182*(x1-x)/settWidth,v-.005,v-.005-.90*(end-z),.0036,.24);
+      field.sett(x0,x1,z,end,u+.009+.182*(x0-x)/settWidth,
+        u+.009+.182*(x1-x)/settWidth,v-.005,v-.005-.90*(end-z));
     }
   }
   field.finish();
