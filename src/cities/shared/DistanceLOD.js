@@ -15,10 +15,13 @@ export function detailRadius(tier, previous, lod) {
 }
 
 export function levelAt(distance, previous, lod) {
-  if (distance > detailRadius(3, previous, lod)) return 3;
-  if (distance > detailRadius(2, previous, lod)) return 2;
-  if (distance > detailRadius(1, previous, lod)) return 1;
-  return 0;
+  // Hysteresis preserves boundary order. Test far first so near and mid
+  // never check distant, and a far-only chunk needs just one test outside.
+  if (distance > detailRadius(2, previous, lod)) {
+    const at = lod.distantAt;
+    return at != null && distance > tierBoundary(at, 3, previous, lod) ? 3 : 2;
+  }
+  return distance > detailRadius(1, previous, lod) ? 1 : 0;
 }
 
 // A shared source may be used by both three-tier and four-tier batches.

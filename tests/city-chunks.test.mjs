@@ -87,6 +87,40 @@ test('near, mid, far and hidden hold their thresholds on return, including jumps
   }
 });
 
+test('chunk return hysteresis holds both approach boundaries without delaying first sight or cuts', async () => {
+  const parent = new Group();
+  const chunks = new CityChunks(parent, [{
+    id: 'row', bounds, midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3, visibleWithin: 30,
+    load: async () => ({}),
+    build: () => ({ group: group('near'), mid: group('mid'), far: group('far') }),
+  }]);
+  await chunks.preload();
+  for (const [x, name] of [[21, 'far'], [18, 'far'], [17, 'mid'], [22, 'mid'], [8, 'mid'],
+    [7, 'near'], [12, 'near'], [29, 'far'], [0, 'near'], [33], [30, 'far']]) {
+    chunks.update(at(x));
+    assert.deepEqual(visible(parent), name ? [name] : [], `at ${x}`);
+  }
+});
+
+test('far-only chunks validate the return margin and retain the pending tier through loading', async () => {
+  const parent = new Group();
+  const entry = {
+    id: 'row', bounds, farAt: 20, loadWithin: 18, proxy: group('proxy'),
+    load: async () => ({}), build: () => ({ group: group('near'), far: group('far') }),
+  };
+  for (const returnHysteresis of [-1, 21, Infinity, NaN, null]) {
+    assert.throws(() => new CityChunks(parent, [{ ...entry, returnHysteresis }]), /Invalid city chunk/);
+  }
+  const chunks = new CityChunks(parent, [{ ...entry, returnHysteresis: 3 }]);
+  chunks.update(at(21));
+  assert.deepEqual(visible(parent), ['proxy']);
+  chunks.update(at(18));
+  await setImmediate();
+  assert.deepEqual(visible(parent), ['far']);
+  chunks.update(at(17));
+  assert.deepEqual(visible(parent), ['near']);
+});
+
 test('stable chunk tiers skip group selection while hidden movement still updates hysteresis', async () => {
   const parent = new Group(), near = group('near'), mid = group('mid');
   let selections = 0;
