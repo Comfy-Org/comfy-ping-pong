@@ -1152,7 +1152,7 @@ export const planting = () => standard({ color: '#607747', roughness: 1 });
 export const foam = () => standard({ color: '#d5f6fa', emissive: '#74939b', roughness: 0.24, transparent: true, opacity: 0.57, depthWrite: false });
 /** Windblown drops over the pool. */
 let mist;
-export function spray() {
+export function spray(size = 0.37, opacity = 0.49) {
   mist ??= canvasMap(32, 32, (g) => {
     const fade = g.createRadialGradient(16, 16, 0, 16, 16, 16);
     fade.addColorStop(0, '#ffffff');
@@ -1160,7 +1160,7 @@ export function spray() {
     g.fillStyle = fade;
     g.fillRect(0, 0, 32, 32);
   });
-  return shared(THREE.PointsMaterial, { map: mist, color: '#efffff', size: 0.37, opacity: 0.49, transparent: true, depthWrite: false }, 'points');
+  return shared(THREE.PointsMaterial, { map: mist, color: '#efffff', size, opacity, transparent: true, depthWrite: false }, 'points');
 }
 
 /** Small crossing waves. The UVs of the water plane move over this repeating
@@ -1330,7 +1330,8 @@ export function roofDeck() {
 }
 
 /** A shallow ring of white water spreading from the falling jets. */
-export const ripples = () => basic({ color: '#d5f6fa', transparent: true, opacity: 0.4, depthWrite: false }, 'instanced');
+export const ripples = () => basic({ color: '#d5f6fa', vertexColors: true, blending: THREE.AdditiveBlending,
+  transparent: true, opacity: 0.48, depthWrite: false }, 'instanced');
 /** Small-leaved shrubs above the trimmed hedges. */
 export const hedge = () => standard({ color: '#789351', roughness: 1, flatShading: true });
 
@@ -1354,6 +1355,18 @@ export function aeration() {
     fade.addColorStop(1, '#66959a00');
     g.fillStyle = fade;
     g.fillRect(0, 0, 128, 128);
+    // Broken arcs of bubbles radiate away from the white centre.
+    // Keep the outer margin transparent where neighbouring wakes meet.
+    g.fillStyle = '#e8ffff';
+    for (let i = 0; i < 320; i++) {
+      const a = i * 2.4, t = ((i * 0.371) % 1) ** 1.5;
+      const r = 5 + 51 * t + 3 * Math.sin(6 * a);
+      g.globalAlpha = 0.81 * (1 - t);
+      g.beginPath();
+      g.ellipse(64 + r * Math.cos(a), 64 + r * Math.sin(a), 0.84, 1.21 + 0.74 * Math.cos(i), a, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
     grain(g, 128, 128, 76);
   });
   return basic({ map: froth, depthWrite: false, transparent: true, opacity: 0.82 });
