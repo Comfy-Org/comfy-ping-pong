@@ -41,16 +41,13 @@ export function compactLevels(geometry, distant = false) {
   if (!p || p.itemSize !== 3 || drawRange.start || drawRange.count !== Infinity ||
       Object.keys(morphAttributes).length || attrs.some(a => a.isInterleavedBufferAttribute)) return null;
   const count = index ? index.count : p.count;
-  // Most candidates differ in position. Check the three components once
-  // before walking the other attributes of a possible match.
   const positions = p.array;
   function samePosition(a, b) {
     const i = a * 3, j = b * 3;
     return positions[i] === positions[j] && positions[i + 1] === positions[j + 1] &&
       positions[i + 2] === positions[j + 2];
   }
-  function sameVertex(a, b) {
-    if (!samePosition(a, b)) return false;
+  function sameOtherAttributes(a, b) {
     for (const attr of attrs) {
       if (attr === p) continue;
       const { array, itemSize } = attr;
@@ -76,11 +73,15 @@ export function compactLevels(geometry, distant = false) {
     for (let face = 3; face < indices.length; face += 3) {
       const start = Math.max(0, face - faces * 3);
       for (let j = face; j < face + 3; j++) {
-        const vertex = indices[j];
+        // Load the target once for the whole window. Most candidates
+        // differ in position, so only matching ones need the source index.
+        const vertex = indices[j], offset = vertex * 3;
+        const x = positions[offset], y = positions[offset + 1], z = positions[offset + 2];
         for (let k = start; k < face; k++) {
-          const candidate = result[k];
+          const candidate = result[k], at = candidate * 3;
+          if (positions[at] !== x || positions[at + 1] !== y || positions[at + 2] !== z) continue;
           if (indices[k] === vertex || candidate === vertex) break;
-          if (!sameVertex(vertex, candidate)) continue;
+          if (!sameOtherAttributes(vertex, candidate)) continue;
           if (result === indices) result = indices.slice();
           result[j] = candidate;
           break;
