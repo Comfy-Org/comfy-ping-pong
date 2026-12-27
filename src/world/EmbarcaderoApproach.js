@@ -231,8 +231,8 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   // south lane darker than the concrete through the Market crossing.
   const flankRoad=marketRoad.clone();
   flankRoad.color.multiplyScalar(.47);
-  const green=asphalt.clone(),gutter=solid('#928e84'),stone=solid('#b7b2a4');
-  green.color.set('#a3ffcd');
+  const green=flankRoad.clone(),gutter=solid('#928e84'),stone=solid('#b7b2a4');
+  green.color.setRGB(.65,1.88,1.32);
   green.emissive.set('#35614c');
   green.emissiveIntensity=.56;
   const ballast=concrete.clone();
@@ -274,6 +274,14 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   const line=(a,b,path,offset,width,y)=>paint(white,a,b,
     x=>path(x)+offset-width/2,x=>path(x)+offset+width/2,y);
 
+  // Split the wearing course at both edge stripes instead of
+  // floating the green surface and paint above the road. The inner
+  // white line begins at the gutter. Keep a single ground polygon
+  // across the material seams for feet and the sloped curb returns.
+  const laneBands=[[gutter,0,.17],[white,.17,.275],[green,.275,2.9475],
+    [white,2.9475,3.0525]];
+  const fromEdge=d=>x=>edge(x)+d;
+
   // The boarding platform sits between the two tracks and the road, so
   // follow the rail alignment rather than broadening a constant road strip.
   for(let i=1;i<stops.length;i++){
@@ -286,7 +294,14 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     const byNorthWing=mid< -447 && mid>apronStart;
     const roadway=marketDistance(mid)<=0 ? crossingSurface : byMarket ? marketRoad :
       byHotel || byNorthWing ? flankRoad : asphalt;
-    ground.floor(roadway,ring(a,b,edge,railEdge),roadY);
+    const crossing=clearance(mid)<=0;
+    // The short Mission overlap has a separate raised bike bed.
+    const integrated=mid < -235 && mid>apronStart;
+    if(integrated && !crossing){
+      ground.register(ring(a,b,edge,railEdge),roadY);
+      for(const [mat,lo,hi] of laneBands)paint(mat,a,b,fromEdge(lo),fromEdge(hi),roadY);
+      paint(roadway,a,b,fromEdge(3.0525),railEdge,roadY);
+    }else ground.floor(roadway,ring(a,b,edge,railEdge),roadY);
     if(medianWidth(mid)>0){
       // Taper both ends before the switches. Scale the curb width too,
       // so the cap never crosses itself or overlaps the running rails.
@@ -329,7 +344,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     const back=mid<apronStart ? x=>pathZ(apronLine,x) : x=>edge(x)-7.5;
     ground.floor(paving,ring(a,b,back,top),walkY);
     if(h0>roadY || h1>roadY){
-      if(byMarket || byHotel || byNorthWing){
+      if(integrated){
         // Roll the curb face into the gutter. Its projection falls to
         // zero at each end of the existing flush accessible crossing.
         const lip=(x,h)=>{
@@ -344,7 +359,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     }
     if(h0>roadY || h1>roadY || marketDistance(mid)<=0){
       const pan=byMarket ? .32 : .17;
-      paint(gutter,a,b,edge,x=>edge(x)+pan,roadY+.004);
+      if(!integrated || crossing)paint(gutter,a,b,edge,fromEdge(pan),roadY+.004);
       // Follow the loading pockets south of Don Chee Way as well.
       // Carry the cap down the flares to each flush crossing.
       const cap=(x,z)=>[x,grade(x,z)+.004,z];
@@ -355,11 +370,13 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
         batch.quad(stone,cap(a,za),cap(b,zb),cap(b,zb-stoneWidth(b)),cap(a,za-stoneWidth(a)));
       }
     }
-    if(clearance(mid)<=0)continue;
+    if(crossing)continue;
     // The protected lane shifts behind loading bays and returns to the
     // carriageway at crossings. Leave the gutter exposed along the curb.
-    paint(green,a,b,x=>bike(x)-1.36,x=>bike(x)+1.42,-.069);
-    for(const offset of [-1.36,1.42])line(a,b,bike,offset,.105,-.057);
+    if(!integrated){
+      paint(green,a,b,x=>bike(x)-1.36,x=>bike(x)+1.42,-.069);
+      for(const offset of [-1.36,1.42])line(a,b,bike,offset,.105,-.057);
+    }
     line(a,b,dividerEdge,-.22,.12,-.057);
   }
 

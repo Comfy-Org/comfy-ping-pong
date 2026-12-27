@@ -388,35 +388,56 @@ function southMarketEnd(batch,wall,west,solid) {
   const w=wall(point(south,0),point(south,1));
   const stone=west.stone.clone(),trim=solid('#ded6c4'),shade=solid('#69483d');
   stone.color.set('#fff0db');
-  stone.emissive.set('#978577');
-  stone.emissiveIntensity=.56;
-  trim.emissive.set('#91816a');
-  trim.emissiveIntensity=.44;
+  // The shaded plaster in the terminal view picks up warm skylight.
+  // Keep the cast trim distinct from the deeper window reveals.
+  stone.emissive.set('#b6a69a');
+  stone.emissiveIntensity=.64;
+  trim.emissive.set('#c6b69d');
+  trim.emissiveIntensity=.60;
   const sky=west.glass.clone();
   sky.color.set('#678786');
   sky.emissive.set('#536d6a');
   sky.reflectivity=.36;
   const m={...west,stone,trim};
   const {sash,plinth,reveal,shop,roof}=m;
-  // Return the arcade cornice and upper window spacing around the corner.
-  // The ground floor here closes the end of the covered walk.
-  w.box(stone,8.94,19,0,6.55,-.46,.012);
-  w.box(plinth,8.94,19,.04,.55,-.12,.026);
+  // Turn the west arcade around the corner. Each fanlight has only
+  // one pane, behind the grille and both orders of the arch.
   const r=1.84,first=11.425,last=16.475;
-  for(const [l,h] of [[8.94,first-r],[first+r,last-r],[last+r,19]])
-    w.box(stone,l,h,6.55,13.55,-.46,.012);
+  const upper={...m,glass:west.wingGlass,sash:trim};
+  for(const [l,h] of [[8.94,first-r],[first+r,last-r],[last+r,19]]){
+    w.box(stone,l,h,.04,13.55,-.62,.012);
+    w.box(trim,l,h,10.38,10.52,-.02,.13);
+  }
+  w.box(plinth,8.94,19,.04,.55,-.17,.055);
   for(const x of [first,last]){
-    for(const edge of [x-r,x+r])
-      w.box(stone,edge-.04,edge+.04,6.42,10.55,-.36,.015);
-    arch(batch,w,m,x,10.55,10.55,r,13.55,0,true,true);
-    westWingWindow(batch,w,m,x,r,0,1);
-    w.box(reveal,x-r,x+r,.55,4.72,.014,.044);
-    w.panel(shop,x-r+.14,x+r-.14,.7,4.58,.05);
-    for(const k of [-1,0,1])w.panel(sash,x+k*.86-.04,x+k*.86+.04,.7,4.58,.06);
+    westWingArch(batch,w,m,x,10.55,r,13.55,0,true);
+    westWingWindow(batch,w,upper,x,r,0,x===first ? 0 : 1);
+    // Keep the cases inside the stone base. The back of the arcade
+    // stops short of the outer glass, including its projecting sill.
+    const l=x-r,h=x+r;
+    w.box(stone,l,h,4.72,6.06,-.46,.012);
+    w.box(trim,l,h,.55,.70,-.16,.05);
+    w.panel(shop,l,h,.70,4.72,-.15);
+    for(let j=0;j<=4;j++){
+      const u=l+j*r/2;
+      w.box(sash,u-.048,u+.048,.7,4.72,-.16,-.022);
+    }
+    w.box(sash,l,h,3.39,3.52,-.16,-.01);
+    w.box(reveal,l,h,4.59,4.72,-.16,.055);
   }
   w.box(stone,8.94,19,13.55,14.8,-.45,.012);
-  for(const [lo,hi] of [[5.48,5.66],[6.36,6.55],[13.55,14]])
-    w.box(trim,8.94,19,lo,hi,0,.27);
+  for(const [mat,lo,hi,d] of [[reveal,5.34,5.48,.085],[trim,5.48,5.66,.24],
+    [reveal,5.81,5.98,.045],[trim,5.98,6.08,.17],[trim,12.88,12.98,.12],
+    [plinth,13.22,13.46,.04],[reveal,13.46,13.82,.10],[trim,13.82,14.04,.56],
+    [stone,14.04,14.16,.63],[trim,14.74,14.88,.17]])
+    w.box(mat,8.9,19,lo,hi,-.04,d);
+
+  // Continue the west dentil course around the exposed corner.
+  const pitch=10.1/32;
+  for(let i=0;i<32;i++){
+    const x=8.9+(i+.5)*pitch;
+    w.box(trim,x-.086,x+.086,13.51,13.82,.09,.32);
+  }
 
   function gable(left,right,eave,peak,roofEnd,center,r,spring,fan) {
     // Project the nave gable over the shop fascia, clear of the interior
@@ -427,15 +448,18 @@ function southMarketEnd(batch,wall,west,solid) {
     const p=(x,y,d=0)=>w.point(x,y,d);
     const mid=(left+right)/2, l=center-r,h=center+r,sill=6.24;
     const ridge=p(mid,peak);
+    // The street end steps down in front of the long nave. Join its
+    // rake to the existing roof at the last clerestory frame.
+    const rearPeak=fan ? 19.45 : peak,rearEave=fan ? 17.45 : eave;
     batch.triangle(stone,p(left,eave),p(right,eave),ridge);
     for(const x of [left,right]){
-      batch.quad(roof,p(x,eave),ridge,p(mid,peak,-depth),p(x,eave,-depth));
+      batch.quad(roof,p(x,eave),ridge,p(mid,rearPeak,-depth),p(x,rearEave,-depth));
       batch.quad(trim,p(x,eave,.15),p(mid,peak,.15),p(mid,peak-.26,.15),p(x,eave-.26,.15));
       batch.quad(trim,p(x,eave,.15),p(mid,peak,.15),ridge,p(x,eave));
       batch.quad(reveal,p(x,eave-.26,.15),p(mid,peak-.26,.15),p(mid,peak-.26),p(x,eave-.26));
       // The lower roof abuts the existing nave wall at the shared valley.
       if(fan || x===right)
-        batch.quad(stone,p(x,14.78),p(x,eave),p(x,eave,-depth),p(x,14.78,-depth));
+        batch.quad(stone,p(x,14.78),p(x,eave),p(x,rearEave,-depth),p(x,14.78,-depth));
     }
     if(!fan){
       w.panel(stone,left,right,14.78,eave,-depth);
@@ -450,18 +474,37 @@ function southMarketEnd(batch,wall,west,solid) {
       for(const x of [left,right])
         batch.quad(stone,p(x,sill),p(x,14.78),p(x,14.78,-.52),p(x,sill,-.52));
     }
-    arch(batch,w,fan?m:{...m,glass:sky},center,spring,spring,r,eave,0,true,true);
-    w.panel(fan?m.glass:sky,l,h,sill,spring,-.36);
+    // The recessed arched lights have a broad stone lining and a
+    // continuous sill. Close the straight jambs back to the glazing.
+    const pane=fan ? m.glass : sky;
+    const inner=r-.18;
+    for(let i=0;i<archSegments;i++){
+      const a=i*Math.PI/archSegments,b=(i+1)*Math.PI/archSegments;
+      const arc=(t,radius,d)=>p(center+radius*Math.cos(t),spring+radius*Math.sin(t),d);
+      batch.quad(stone,arc(a,r,0),arc(b,r,0),p(center+r*Math.cos(b),eave),p(center+r*Math.cos(a),eave));
+      batch.quad(reveal,arc(a,r,0),arc(b,r,0),arc(b,r,-.09),arc(a,r,-.09));
+      batch.quad(trim,arc(a,r,-.09),arc(b,r,-.09),arc(b,inner,-.09),arc(a,inner,-.09));
+      batch.quad(stone,arc(a,inner,-.09),arc(b,inner,-.09),arc(b,inner,-.36),arc(a,inner,-.36));
+      batch.triangle(pane,p(center,spring,-.36),arc(a,inner,-.36),arc(b,inner,-.36));
+    }
+    w.box(trim,l,l+.18,sill,spring,-.37,-.09);
+    w.box(trim,h-.18,h,sill,spring,-.37,-.09);
+    w.panel(pane,l,h,sill,spring,-.36);
     w.box(trim,l,h,sill,sill+.15,-.38,.07);
     w.box(trim,l,h,spring-.13,spring+.13,-.35,-.08);
     for(let i=1;i<6;i++){
       const x=l+i*r/3,half=i%2 ? .034 : .11;
-      const top=fan?spring:spring+Math.sqrt(r*r-(x-center)**2);
+      const top=fan?spring:spring+Math.sqrt(inner*inner-(x-center)**2);
       w.box(i%2?sash:trim,x-half,x+half,sill+.15,top,-.34,-.16);
     }
     for(const y of [sill+1.3,sill+2.6])w.panel(sash,l,h,y-.036,y+.036,-.28);
-    if(fan){
-      const arc=(t,f)=>p(center+r*f*Math.cos(t),spring+r*f*Math.sin(t),-.16);
+    if(!fan){
+      for(const y of [1,2]){
+        const half=Math.sqrt(inner*inner-y*y);
+        w.panel(sash,center-half,center+half,spring+y-.04,spring+y+.04,-.27);
+      }
+    }else{
+      const arc=(t,f)=>p(center+inner*f*Math.cos(t),spring+inner*f*Math.sin(t),-.16);
       for(let i=0;i<24;i++){
         const t=i*Math.PI/24,k=(i+1)*Math.PI/24;
         batch.quad(trim,arc(t,.46),arc(t,.53),arc(k,.53),arc(k,.46));
@@ -471,8 +514,29 @@ function southMarketEnd(batch,wall,west,solid) {
   }
   // Continue the nave's two roof planes to the south wall. The lower
   // companion gable sits on the existing flat bayside roof.
-  gable(19,32,17.45,19.45,100,(a+b)/2,(b-a)/2,10.1,true);
-  gable(32,43.6,16.35,18.4,south-10,37.8,3.12,10,false);
+  gable(19,32,16.22,18.86,100,(a+b)/2,(b-a)/2,10.1,true);
+  gable(32,43.6,14.94,17.05,south-10,37.8,3.04,10,false);
+
+  // In the terminal photograph a narrow ventilated ridge rises above
+  // the taller gable. Its length and pitch are estimates. Seat the
+  // monitor on the two existing slopes, above the market trusses.
+  for(const d of [-.8,-11]){
+    w.panel(stone,23.4,27.6,19.45,19.88,d);
+    batch.triangle(stone,w.point(23.4,19.88,d),w.point(27.6,19.88,d),w.point(25.5,20.68,d));
+  }
+  for(const x of [23.4,27.6]){
+    const edge=19.45-2.1*2/6.5;
+    const p=(y,d)=>w.point(x,y,d);
+    batch.quad(reveal,p(edge,-.8),p(19.88,-.8),p(19.88,-11),p(edge,-11));
+    for(const d of [-.8,-11])
+      batch.triangle(stone,p(edge,d),p(19.45,d),w.point(25.5,19.45,d));
+    batch.quad(roof,p(19.88,-.8),w.point(25.5,20.68,-.8),w.point(25.5,20.68,-11),p(19.88,-11));
+    for(let j=0;j<5;j++){
+      const y=edge+.1+j*.195;
+      w.box(sash,x-.045,x+.045,y,y+.075,-11,-.8);
+    }
+    w.box(trim,x-.09,x+.09,19.80,19.91,-11,-.8);
+  }
 
   // Keep the shop glazing behind the collision face. The shared market
   // door and sidelights fill [a,b] below the main fanlight.
@@ -622,12 +686,13 @@ function westWing(batch,w,m,a,b) {
   }
   const upper={...m,glass:m.wingGlass,sash:m.trim};
   const glass=arcadeBackGlass(w,m.glass,a,pitch);
-  for(const [l,r] of outsideOpenings(start,b,sidePassages.map(p=>p.west)))
+  for(const [l,r] of outsideOpenings(start,firstOpen?b:b-.2,sidePassages.map(p=>p.west)))
     arcadeBack(w,m,glass,l,r,pitch);
   if(!firstOpen){
     // Close the exposed cut ends of the south recess. Keep the beam
     // soffits above the openings along the entire public walk.
-    for(const x of [a,b-.20])w.box(m.reveal,x,x+.20,.04,4.8,-17.25,-9.52);
+    w.box(m.reveal,a,a+.20,.04,4.8,-17.25,-9.52);
+    w.box(m.reveal,b-.20,b-.17,.04,4.8,-17.25,-9.52);
     for(let j=1;j<count;j++){
       const x=a+j*pitch;
       w.box(m.trim,x-.12,x+.12,4.43,4.81,-17.24,-9.43);
