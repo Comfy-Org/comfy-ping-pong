@@ -5,7 +5,9 @@ import { edgeFrame } from './Frontage.js';
 import { Flat } from '../geometry.js';
 import { poolCoping } from './PlazaStone.js';
 import { Parts } from './parts.js';
-import { terraceStone, poolFascia, walnut } from '../materials.js';
+import { seatSlats } from './PlazaFittings.js';
+import { tuft } from '../props/MonticelloPlanters.js';
+import { terraceStone, poolFascia, flagColors, planterFinish } from '../materials.js';
 
 const SLAB = 1.55;
 // The poles stand on the centres of the stone panels.
@@ -395,7 +397,8 @@ export function terracePaving(x, z, w, d, flagsZ, shadows) {
 export class Terrace {
   stone = new Parts();
   fascia = new Parts();
-  timber = new Parts();
+  flowers = new Parts();
+  seats = [];
 
   // Step the planting back to make a continuous seat wall. Even the
   // outside of the projecting cap stays inside the old planter box.
@@ -404,20 +407,33 @@ export class Terrace {
     const at = (u, v) => vertical ? [x + v, z + u] : [x + u, z + v];
     const wrap = (batch, section) => course(batch, x, z, w, d, 0.87, section);
     shadows.pad(x, 0, z, w - 0.35, d - 0.35, 0, 1.38, 0.63);
+    // Return the pool's exposed aggregate around the seat walls,
+    // with shadow gaps under the seat and behind the boards.
     wrap(dark, [[0.24, 0], [0.24, 0.12], [0.09, 0.12], [0.09, 0.38]]);
+    wrap(this.fascia, [[0.09, 0.132], [0.067, 0.147], [0.067, 0.306], [0.09, 0.321]]);
     wrap(this.stone, [[0.1, 0.33], [0, 0.35], [0, 0.44], [0.02, 0.46], [0.82, 0.46]]);
     wrap(dark, [[0.77, 0.46], [0.77, 0.53], [0.71, 0.53], [0.71, 0.85]]);
+    wrap(this.fascia, [[0.71, 0.546], [0.688, 0.56], [0.688, 0.746], [0.71, 0.76]]);
     wrap(this.stone, [[0.74, 0.78], [0.65, 0.8], [0.65, 0.89], [0.67, 0.91],
       [0.95, 0.91], [0.97, 0.89], [0.97, 0.77]]);
     green.box(w - 1.84, 0.12, d - 1.84, x, 0.72, z);
 
-    // Three bays of timber slats between the stone ends.
-    for (const side of [-1, 1]) for (const bay of [-1, 0, 1]) {
+    // Three bays of timber slats between the stone ends. The low
+    // planting follows the seating bays, behind the cap.
+    const span = (length - 3.6) / 3;
+    for (const side of [-1, 1]) {
       if (benchSides.includes(side)) continue;
-      const span = (length - 3.6) / 3;
-      for (let i = 0; i < 5; i++) {
-        const [px, pz] = at(bay * span, side * (depth / 2 - 0.12 - i * 0.113));
-        this.timber.box(span - 0.32, 0.048, 0.101, px, 0.46, pz, vertical ? Math.PI / 2 : 0);
+      for (const bay of [-1, 0, 1]) {
+        const [px, pz] = at(bay * span, side * (depth / 2 - 0.346));
+        this.seats.push({ x: px, z: pz, turn: vertical ? Math.PI / 2 : 0, length: span - 0.32 });
+      }
+      for (const gap of [-1.4, -0.5, 0, 0.5, 1.4]) {
+        for (let i = -1; i <= 1; i++) {
+          const [px, pz] = at(gap * span + i * 0.39, side * (depth / 2 - 1.01 - 0.04 * Math.abs(i)));
+          const seed = px * 2.81 + pz * 3.52;
+          tuft(this.flowers, px, 0.78, pz, 0.407 + 0.035 * Math.sin(seed), seed,
+            i === side ? null : flagColors[i ? 3 : 4]);
+        }
       }
     }
 
@@ -431,9 +447,9 @@ export class Terrace {
       const v = (row - (rows - 1) / 2) * (depth - 3.45) / 2;
       const [px, pz] = at(u, v);
       const h = 0.31 + k * 0.24 + (rows === 3 && row === 1 ? 0.2 : 0);
-      const half = rows === 1 ? (depth - 1.9) / 2 : 1.13;
+      const half = rows === 1 ? (depth - 2.48) / 2 : 1.02;
       const crown = new THREE.IcosahedronGeometry(1, 2).scale(1.06, h, half);
-      shrubs.add(crown, px, 0.86 + h * 0.33, pz, (vertical ? Math.PI / 2 : 0) + k * 0.52);
+      shrubs.add(crown, px, 0.86 + h * 0.33, pz, (vertical ? Math.PI / 2 : 0) + k * 0.31);
       // Offset the upper foliage to soften the outline along the seating.
       const side = i % 2 ? 1 : -1;
       const [sx, sz] = at(u + 0.34 * side, v - half * 0.36 * side);
@@ -444,7 +460,7 @@ export class Terrace {
 
   build(group) {
     group.add(this.stone.mesh(terraceStone(), 'Terrace coping and treads'),
-      this.fascia.mesh(poolFascia(), 'Pool facing'),
-      this.timber.mesh(walnut(), 'Terrace seating'));
+      this.fascia.mesh(poolFascia(), 'Pool and seat wall facing'),
+      this.flowers.mesh(planterFinish(), 'Seat wall planting'), seatSlats(this.seats));
   }
 }
