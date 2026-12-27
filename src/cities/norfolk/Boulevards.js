@@ -1,4 +1,4 @@
-import { olneyFork, olneyCrossings, starkeRoad, approachWidth } from './MonticelloNorth.js';
+import { olneyFork, olneyCrossings, starkeRoad, approachWidth, hotelMouth } from './MonticelloNorth.js';
 import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection, stationBay } from './Median.js';
@@ -101,8 +101,14 @@ function mark(seg, junctions, white, yellow) {
     // mouths. Stop the shoulder stripe level with each dropped kerb.
     const atDrive = x => road.id === hotelAvenue && !dash && left < 0 &&
       (Math.abs(x - road.pts[2][0]) < 0.01 || Math.abs(x - road.pts[3][0]) < 0.01);
-    const from = atDrive(seg.x) ? 3.8 : 0;
-    const to = atDrive(seg.x + length * seg.u) ? length - 3.8 : length;
+    // Trim the east edge to the tangents of the hotel drive. The
+    // opening spans one complete short link and part of each neighbour.
+    const hotelEdge = monticello && left > 4 && !dash;
+    if (hotelEdge && road.id === 1215394622) return;
+    const from = hotelEdge && starke && seg.z < hotelMouth.south
+      ? (hotelMouth.south - edge(0)[1]) / seg.v : atDrive(seg.x) ? 3.8 : 0;
+    const to = hotelEdge && road.id === 1215394623
+      ? (hotelMouth.north - edge(0)[1]) / seg.v : atDrive(seg.x + length * seg.u) ? length - 3.8 : length;
     const interval = dash ? 9 : length;
     for (let t = dash ? -(travelled % interval) : 0; t < length; t += interval) {
       const start = Math.max(from, t), end = Math.min(to, t + (dash ? 3 : length));

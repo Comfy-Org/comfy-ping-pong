@@ -532,6 +532,63 @@ function gardenWalk({ walks, landings }, path, width, start = 0, end = 0) {
   });
 }
 
+// On Monticello the lane and the hotel face converge. Carry the
+// paving from the threshold to the actual lane edge, not a parallel
+// offset that would pinch the narrow end or spill into the lane.
+function westLanding(hotel, loop, { brick, walks, borders, landings }, kerbs, mass) {
+  const front = edgeFrame(hotel[14], hotel[15]);
+  const drive = edgeFrame(loop[9], loop[10]);
+  const mid = front.length / 2;
+  const lip = (t, d = 0) => {
+    const [, z] = front.point(t);
+    const a = drive.point(0, 3 + d), b = drive.point(1, 3 + d);
+    return drive.point((z - a[1]) / (b[1] - a[1]), 3 + d);
+  };
+  const end = front.length - 1.72;
+  const wall = t => front.point(t, -0.04);
+  brick.shape([wall(0), wall(end), lip(end), lip(0)]);
+  // Splay each file of flags to the curb, keeping a broad flush
+  // aisle at the doors. Trim the outer runs with lowered end stones.
+  for (const [left, right, files] of [[0, mid - 4.7, 2], [mid - 4.7, mid + 4.7, 3], [mid + 4.7, end, 3]]) {
+    const landing = left < mid && right > mid;
+    const reach = t => lip(t, landing ? 0 : 0.31);
+    const width = landing ? 3.92 : left === 0 ? 2.26 : 4.72;
+    const at = (along, d) => {
+      const t = left + along, a = wall(t), b = reach(t);
+      return a.map((v, i) => v + (b[i] - v) * (0.5 + d / width));
+    };
+    landings.push({ at, length: right - left, width, files });
+    if (landing) continue;
+    const stations = [left, right].map(t => d => lip(t, d));
+    sidewalkCurb(mass, stations, 0.28, left !== 0);
+    kerbs.ribbon(stations.map(f => f(0.14)), 0.34, false);
+    borders.push({ stations, width: 0.28 });
+  }
+  // Turn the scoring square to the side doors. Fan the last files
+  // into the skew corner and stop the brick bed short of the stalls.
+  const side = edgeFrame(hotel[13], hotel[14]);
+  const corner = (s, d) => side.point(side.length - s, d);
+  const start = side.length / 2 - 3.4;
+  const depth = 4.72;
+  const outer = (t, d) => lip(-t, d);
+  brick.shape([lip(0), hotel[14], corner(start + 7.12, 0),
+    corner(start + 7.12, depth + 0.32), corner(start, depth + 0.32), outer(depth + 0.32, 0)]);
+  landings.push({ length: depth, width: 6.8, files: 4,
+    at: (t, d) => side.point(side.length / 2 - d, t) });
+  landings.push({ length: depth, width: 4.8, files: 3, at: (t, d) => {
+    const a = outer(t, 0.31), b = corner(start, t);
+    return a.map((v, i) => v + (b[i] - v) * (0.5 + d / 4.8));
+  } });
+  const stations = [0, depth].map(t => d => outer(t, d));
+  sidewalkCurb(mass, stations, 0.28, false);
+  kerbs.ribbon(stations.map(f => f(0.14)), 0.34, false);
+  borders.push({ stations, width: 0.28 });
+  // Continue the threshold into the inset. Its sides share the
+  // chamfer of the glass, with no raised edge at the public walk.
+  walks.shape([front.point(mid - 4.06), front.point(mid - 3.48, -1.62),
+    front.point(mid + 3.48, -1.62), front.point(mid + 4.06)]);
+}
+
 function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
   const { walks, white, borders } = avenues;
   // Close the two squared-off junctions with flared, paved throats.
@@ -611,6 +668,7 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
   // Pave both shoulders up to the plinth and terminate the joints
   // at the garden paths. Leave the flagstones free of crossing seams.
   const hotel = building(407402442).ring;
+  westLanding(hotel, loop, avenues, kerbs, mass);
   walks.shape([hotel[8], [4.22, -236.32], [-10.2, -236.76], hotel[9]]);
   walks.shape([hotel[11], hotel[12], [-66.85, -223.8], [-58.08, -223.68], left[3]]);
   const westHead = [-58.08, -224.92], eastHead = [-9.66, -238.1];

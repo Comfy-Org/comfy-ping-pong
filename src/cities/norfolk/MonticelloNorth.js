@@ -18,7 +18,36 @@ export function approachWidth(z) {
   return { halfWidth: 4.75 + 4.025 * ease, turn: 1.755 * ease };
 }
 
-function starkeApproach(roads, { grass, walks, brick, borders }, kerbs, road, mass) {
+// The hotel drive meets Monticello on a bend. Fillet both corners
+// from the avenue gutter to the driveway edge, leaving the footway
+// at the surveyed middle node level across the full opening.
+export const hotelMouth = { north: -279.3, south: -267 };
+function hotelDrive(roads, { brick, borders }, kerbs, road, mass, south) {
+  const { pts: [start, walk], width } = roads.find(r => r.id === 407837859);
+  const { point, length } = edgeFrame(start, walk);
+  const north = d => [-102.39 + d, hotelMouth.north - 0.096 * d];
+  for (const dir of [-1, 1]) {
+    const bank = dir < 0 ? north : south;
+    const side = (t, d) => point(t, -dir * (width / 2 + d));
+    const corner = (u, d) => {
+      const [x, z] = bank(d), [a, b] = side(0, d), [c, e] = side(1, d);
+      const t = (x - a + 0.09 * (b - z)) / (c - a - 0.09 * (e - b));
+      const bend = side(t, d), end = side(7.54, d);
+      return [x, z].map((v, i) => v * (1 - u) ** 2 + 2 * u * (1 - u) * bend[i] + u * u * end[i]);
+    };
+    const stations = Array.from({ length: 11 }, (_, j) => d => corner(j / 10, d));
+    stations.push(d => side(length - 1.66, d));
+    const lip = stations.map(at => at(0));
+    kerbs.ribbon(stations.map(at => at(0.15)), 0.48, false);
+    sidewalkCurb(mass, stations, 0.3, false, true);
+    borders.push({ stations, width: 0.3 });
+    road.shape([point(3), ...lip, point(length - 1.66)]);
+    brick.shape([...lip, side(length, 0), side(length, 3.48), bank(2.5)]);
+  }
+}
+
+function starkeApproach(roads, avenues, kerbs, road, mass) {
+  const { grass, walks, brick, borders } = avenues;
   const { pts } = roads.find(r => r.id === starkeRoad);
   const z = pts[2][1]; // Starke Street
   const bank = (station, side, offset = 0) => {
@@ -51,7 +80,8 @@ function starkeApproach(roads, { grass, walks, brick, borders }, kerbs, road, ma
   stretch(-1, -265.7, -247.9);
   stretch(-1, -243.44, z - tangent, true, false);
   stretch(-1, z + tangent, -162.7, false, true);
-  stretch(1, -267, -248.62);
+  hotelDrive(roads, avenues, kerbs, road, mass, d => bank(hotelMouth.south, 1, d));
+  stretch(1, hotelMouth.south, -248.62, false);
   stretch(1, -244.17, -170);
 
   for (const dir of [-1, 1]) {

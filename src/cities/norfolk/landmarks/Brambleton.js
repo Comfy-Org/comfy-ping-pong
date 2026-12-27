@@ -71,7 +71,16 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
     const t = i / lights;
     return mix(mix(right, control, t), mix(control, left, t), t);
   });
-  const ballroom = [...ring.slice(0, 10), ...bow, ...ring.slice(11)];
+  // Cut the west entrance into the mapped end of the wing. The two
+  // stone shoulders stay on the survey line, with a deeper vestibule
+  // inside the shadow of the second floor.
+  const avenue = wall(mass, ring[14], ring[15]);
+  const mid = avenue.w / 2, jamb = 4.06, recessDepth = 1.62;
+  const doors = [
+    avenue.point(mid - jamb), avenue.point(mid - jamb + 0.58, -recessDepth),
+    avenue.point(mid + jamb - 0.58, -recessDepth), avenue.point(mid + jamb),
+  ];
+  const ballroom = [...ring.slice(0, 10), ...bow, ...ring.slice(11, 15), ...doors, ring[15]];
   // Recess both stair flights into the ledge between the chord and
   // the bow. Rise to a shared landing inside the mapped footprint.
   // The two solid ballroom ends bridge recessed ribbons of glass.
@@ -144,7 +153,7 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
   }
   pavilion(11);
   pavilion(12);
-  terrace.push(...ring.slice(13));
+  terrace.push(ring[13], ring[14], ...doors, ring[15]);
   mass.block(terrace, { top: plinth, tone: lintel, roof: cornice });
   mass.block(ballroom, { base: plinth, top: lobby, tone: lintel, roof: roofs[1], soffit: true });
   const gallery = [ring[9], ...bow, ring[11], mix(ring[11], ring[0], 0.47), mix(ring[9], ring[2], 0.47)];
@@ -215,10 +224,95 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
     band(0, w, 3.22, 3.43, 0.39, cornice);
     band(0, w, 3.43, 3.58, 0.42, lintel);
   }
+  // Fold the taller end panel and recessed clerestory around the
+  // corner. Both elevations share a sill and a stepped roof profile.
+  const sill = 5.68, endBay = 4.86;
+  function upperWing(f, start, end, lights) {
+    const { point, w, band } = f;
+    for (const [l, r] of [[0, start], [end, w]]) {
+      const top = lobby + 0.94;
+      band(l, r, sill, top, 0.34, cornice, -0.54);
+      brickFace(formwork, point(l, 0.34), point(r, 0.34), top, pale, sill, { scale: 1.32 });
+      for (let j = 1; j < 3; j++) {
+        const x = l + j * (r - l) / 3;
+        f.panel(x, x + 0.035, sill, top, cornice, 0.37);
+      }
+      band(l, r, top, top + 0.14, 0.42, slate, -0.61);
+    }
+    const pitch = (end - start) / lights;
+    for (let j = 0; j < lights; j++) {
+      const a = start + j * pitch;
+      panes.panel(point(a), point(a + pitch), sill, lobby, FRONTAGE.lancet, 0.06, precast);
+      band(a - 0.06, a + 0.06, sill, lobby, 0.28, bronze);
+    }
+    band(0, w, sill - 0.14, sill, 0.42, lintel);
+    band(start, end, lobby - 0.21, lobby + 0.26, 0.32, bronze, -0.34);
+  }
+
+  function avenueFront(f) {
+    const { point, w, band } = f;
+    // Return the glazing into the splayed ends of the entrance and
+    // bridge the gap above the doors. The roof ledge runs through
+    // the wing but the two end parapets rise above the bronze frame.
+    const head = 4.46;
+    const inner = wall(mass, doors[1], doors[2]);
+    entry(inner, inner.w / 2, inner.w, { hooded: false });
+    inner.panel(0, inner.w, 3.32, head, recess, 0.06, sky);
+    for (const [a, b] of [[doors[0], doors[1]], [doors[2], doors[3]]]) {
+      const side = wall(mass, a, b);
+      side.band(0, side.w, 0, head, 0.045, darkBronze);
+      panes.panel(side.point(0.08), side.point(side.w - 0.08), 0.24, head - 0.13, recess, 0.072, sky);
+    }
+    band(mid - jamb, mid + jamb, head, lobby, 0, bronze, -recessDepth - 0.04);
+    for (const [l, r] of [[0, mid - jamb], [mid + jamb, w]]) {
+      // A continuous sill and low strip of glass wrap the lobby.
+      // Keep the supports at the edge of the existing footprint.
+      const span = (r - l - 0.96) / 4;
+      band(l, r, 0, 0.39, 0.065, cornice);
+      band(l, r, 0.39, head, 0.052, bronze);
+      for (let j = 0; j < 4; j++) {
+        const t = l + 0.48 + span * j;
+        panes.panel(point(t + 0.04), point(t + span - 0.04), 0.42, 3.26, recess, 0.09, sky);
+        band(t, t + 0.076, 0.36, head, 0.23, darkBronze);
+        f.panel(t + 0.08, t + span, 3.34, head, hotelGlass[1], 0.088, precast);
+      }
+      for (const t of [l, r - 0.48]) {
+        band(t, t + 0.48, 0, head, 0.14, cornice);
+        brickFace(formwork, point(t, 0.14), point(t + 0.48, 0.14), head, pale, 0.23, { scale: 1.32 });
+      }
+      band(l, r, 3.22, 3.34, 0.29, darkBronze);
+    }
+    band(0, w, head, head + 0.23, 0.41, darkBronze);
+    band(0, w, head + 0.23, sill, 0.34, lintel);
+    brickFace(formwork, point(0, 0.34), point(w, 0.34), sill, pale, head + 0.23, { scale: 1.32 });
+    upperWing(f, endBay, w - endBay, 8);
+    // A dark folded hood with a light central strip, like the pair
+    // on the pool side. Its underside extends to the recessed doors.
+    const roof = (a, b, d) => [point(mid + a, d), point(mid + b, d),
+      point(mid + b, d - 0.16), point(mid + a, d - 0.16)];
+    for (const [a, b, tone] of [[-4.62, -1.24, slate], [-1.24, 1.24, silver], [1.24, 4.62, slate]]) {
+      mass.loft(roof(a, b, 3.26), roof(a, b, 0.32), 3.66, 5.46, tone, { cap: true, soffit: true });
+    }
+    band(mid - 4.62, mid + 4.62, 3.48, 3.66, 3.26, darkBronze, -recessDepth);
+    for (const t of [mid - 4.62, mid + 4.46]) {
+      const cheek = d => [point(t, d), point(t + 0.16, d), point(t + 0.16), point(t)];
+      mass.loft(cheek(3.21), cheek(0.24), 3.66, 5.46, bronze, { cap: true });
+    }
+  }
+
   around(mass, ring, (f, i) => {
     const { band, point, w } = f;
     if (i === 9 || i === 10) return;
-    if (i === 0 || i === 1 || i === 14 || i === 6) {
+    if (i === 14) return avenueFront(f);
+    if (i === 13) {
+      ribbon(f, w / 2, 5.6);
+      band(0, w, 0, 0.32, 0.11, cornice);
+      band(0, w, 3.58, sill, 0.34, lintel);
+      brickFace(formwork, point(0, 0.34), point(w, 0.34), sill, pale, 3.58, { scale: 1.32 });
+      upperWing(f, 1.65, w - endBay, 4);
+      return;
+    }
+    if (i === 0 || i === 1 || i === 6) {
       glass(f, Math.round(w / 1.8));
       entry(f, w / 2, i < 2 ? 4.36 : 6.6);
     } else if (i === 2 || i === 15) {
