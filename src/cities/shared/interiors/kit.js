@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as finish from './materials.js';
-import { rows, turned, square } from './shapes.js';
+import { rows, turned, square, fence } from './shapes.js';
 
 /**
  * What a lobby is fitted out with, for any city's interior to use: floors laid in metres, benches,
@@ -329,8 +329,10 @@ export class Fitout {
    * the scene's own, not above the fit-out's floor), and a rail from the top of each to the top of
    * the next. So it follows a stair as it climbs, given a point on every few treads, and runs level
    * along a landing's edge. `top`: the rail's own surface, where it isn't the posts' (a brass rail
-   * on bronze posts). `stop`: it stops a walker too (a box along each length of it, on the plan);
-   * leave it off where the floor's own edge does that already.
+   * on bronze posts). `stop`: it stops a walker too, along the line of its posts on the plan and
+   * no wider than they are (shapes.js: `fence`, which is also how a storey's walls are cut along
+   * a rail that's drawn here without `stop`); leave it off where the floor's own edge does that
+   * already.
    */
   railing(points, { height = 1.02, surface = finish.brass, top = surface, post = 0.07, rail = 0.09, stop = false } = {}) {
     const posts = this.of(surface);
@@ -344,8 +346,9 @@ export class Fitout {
       // (A little long, so that two lengths meeting at an angle close over the post between them.)
       const length = Math.hypot(run, by - ay) + rail * 0.6;
       batch.add(new THREE.BoxGeometry(rail, rail, length).rotateX(-Math.atan2(by - ay, run)), (ax + bx) / 2, (ay + by) / 2 + height, (az + bz) / 2, turn);
-      if (stop) this.colliders.push(...footprint((ax + bx) / 2, (az + bz) / 2, post, run + post, turn, 'rail'));
     }
+    // (Along the very line it's drawn on: shapes.js.)
+    if (stop) this.colliders.push(...fence(points, { wide: post, name: 'rail' }));
     return this;
   }
 

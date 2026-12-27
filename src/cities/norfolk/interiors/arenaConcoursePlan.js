@@ -1,4 +1,4 @@
-import { rows, band, turned } from '../../shared/interiors/shapes.js';
+import { rows, band, turned, fence } from '../../shared/interiors/shapes.js';
 import { flight } from '../../shared/interiors/storeys.js';
 
 /**
@@ -17,6 +17,11 @@ import { flight } from '../../shared/interiors/storeys.js';
  * round, between the handrail that stands in from the upper glass and the bowl's wall, past the
  * wells. That's storeys (shared/interiors/storeys.js): the concourse, the gallery, and one for each
  * flight between them, where the camera keeps to the well the flight climbs in.
+ *
+ * Round each well, and up each flight, the rails are lines on this plan (`rails`): the scene draws
+ * them post to post, and what stops a walker is cut along the same lines, so you're stopped at the
+ * rail you see. And each storey says what's under the camera (`camFloor`): the line of a flight's
+ * nosings, the gallery's floor behind its head. The camera stops short of those as it does of a wall.
  *
  * Nothing here needs three.js, or a browser: it's numbers, for the scene (ArenaConcourse.js), for
  * the city's list (index.js) and for the checks. The doors are worked out at once (the list wants
@@ -58,9 +63,17 @@ const NOTCH = 1.6;
 const OVER = 3.6;
 /** Where a flight's own rails are to a walker: the arena's on the glass side, the concourse's on the other (in from the glass line). */
 export const RAILS = { out: STAIR.at - STAIR.rail, in: STAIR.at + STAIR.rail - 0.02 };
+/** How wide those rails are, and the guards round a well: what's drawn, and so what stops you (m). */
+export const RAIL = { stair: 0.1, guard: 0.08 };
+/** The guard across a well's end stands this far back from the edge, over the foot of the flight (m). */
+const BACK = 0.33;
 /** A walker's own half-width, and how far behind it the camera rides (world/Explore.js). */
 const RADIUS = 0.26;
 const CAMERA = 3.1;
+/** How fine the camera's room in a well is cut: no row of it reaches further than this past the well (m). */
+const WELL_ROW = 0.12;
+/** And the gallery's handrail, to a walker: no further out from it than this (m). */
+const HANDRAIL_ROW = 0.12;
 /** How far the finished floor stands above the structural one (shared/interiors/kit.js: FLOOR_FINISH). */
 export const FINISH = 0.05;
 /** The carpet down the middle of the concourse: its two edges. */
@@ -145,6 +158,33 @@ export function arenaConcoursePlan(footprint) {
       const length = 2 * half;
       /** The well's two ends as angles round the arena: the gallery's floor stops at a line from the centre, not across the flight. */
       const gap = Math.atan(half / (R - WELL.to));
+      const [over, head] = [b.a - foot * gap, b.a + foot * gap];
+      const stair = flight({ x: base.x, z: base.z, yaw: Math.atan2(-foot * Math.sin(b.a), foot * Math.cos(b.a)), width: STAIR.wide, steps: STAIR.steps, run: STAIR.run, rise, base: FLOOR });
+      /** To a climber's left, how far the concourse's side of it is (the glass is the other way): for flight.tread(i, side). */
+      const inner = -foot;
+      const sides = { inner: inner * (RAILS.in - STAIR.at), outer: -inner * STAIR.rail };
+      /** A post, as a railing takes one ([x, y, z], y what it stands on): on a tread; on the last, at the gallery's height; on the gallery's floor. */
+      const onTread = (t, side) => {
+        const p = stair.tread(t, side);
+        return [p.x, p.y, p.z];
+      };
+      const atHead = (side) => {
+        const p = stair.tread(STAIR.steps - 1, side);
+        return [p.x, GALLERY, p.z];
+      };
+      const onDeck = (angle, depth) => {
+        const p = at(angle, depth);
+        return [p.x, GALLERY, p.z];
+      };
+      /** The guard across the well's end, and the deck's edge it turns along. */
+      const end = over - (foot * BACK) / (R - STAIR.at);
+      const edge = WELL.to + RAIL.guard / 2;
+      /** How far up the flight (less than 0: short of its foot) a line along it, `side` out from its middle, comes to that guard. */
+      const meets = (side) => {
+        const [p, q] = [stair.place(0, side), stair.place(1, side)];
+        const cross = (x, z) => x * Math.sin(end) - z * Math.cos(end);
+        return -cross(p.x - cx, p.z - cz) / cross(q.x - p.x, q.z - p.z);
+      };
       return {
         bay: b.i,
         a: b.a,
@@ -154,12 +194,42 @@ export function arenaConcoursePlan(footprint) {
         length,
         level: `stairs-${b.i}`,
         /** Its treads (shared/interiors/storeys.js: flight): how far up it a place is, and how high you stand there. */
-        stair: flight({ x: base.x, z: base.z, yaw: Math.atan2(-foot * Math.sin(b.a), foot * Math.cos(b.a)), width: STAIR.wide, steps: STAIR.steps, run: STAIR.run, rise, base: FLOOR }),
-        /** To a climber's left, how far the concourse's side of it is (the glass is the other way): for flight.tread(i, side). */
-        inner: -foot,
+        stair,
+        inner,
         /** The angles its well ends at: over its foot, and at its head. */
-        over: b.a - foot * gap,
-        head: b.a + foot * gap,
+        over,
+        head,
+        /**
+         * Its rails and the guards round its well, each a line of posts ([x, y, z]) for the scene
+         * to draw and for a walker to be stopped along (shared/interiors: kit.js railing(), shapes.js fence()).
+         *   inner   its own rail on the concourse's side, a post on every other tread
+         *   outer   the arena's rail on the glass side (landmarks/ArenaGallery.js: drawn there), the length of the flight
+         *   guard   round the well on the gallery: across its end over the foot of the flight, along
+         *           the deck's edge, and in to the head of the flight's own rail
+         *   head    from the gallery's handrail in to the head of the arena's rail
+         */
+        rails: {
+          inner: Array.from({ length: Math.ceil(STAIR.steps / 2) }, (_, i) => onTread(i * 2, sides.inner)),
+          outer: [0, length].map((s) => {
+            const p = stair.place(s, sides.outer);
+            return [p.x, stair.heightAt(s), p.z];
+          }),
+          guard: [
+            ...Array.from({ length: 4 }, (_, i) => onDeck(end, GUARD.at + ((edge - GUARD.at) * i) / 3)),
+            ...Array.from({ length: 7 }, (_, i) => onDeck(end + ((head - end) * (i + 1)) / 7, edge)),
+            atHead(sides.inner),
+          ],
+          head: [onDeck(head, GUARD.at), atHead(sides.outer)],
+        },
+        /**
+         * Where its two rails would come to the guard over its foot, were they to run on down to
+         * it: on the flight you're kept between them from the first tread, and nothing of that
+         * stands out past the guard on the gallery.
+         */
+        short: [sides.inner, sides.outer].map((side) => {
+          const p = stair.place(meets(side) + RAIL.stair / 2, side);
+          return [p.x, p.z];
+        }),
         /** How high the underside of the flight is at a place along it (above the floor). */
         under: (u) => Math.max(0, (b.dir * u) / STAIR.run + (STAIR.steps - 1) / 2 + 1) * rise - STAIR.thick,
         /**
@@ -172,13 +242,12 @@ export function arenaConcoursePlan(footprint) {
         cheeks: [part(-0.05, NOTCH, 0.9, RAILS.out + 0.04), part(-0.05, NOTCH, RAILS.in - 0.04, 4.5)],
         mass: part(OVER, length + 0.12, 0.9, 4.5),
         /**
-         * Upstairs and on the flight itself: what's either side of it from its foot to its head
-         * (its rails, the well's edges and the guards along them), and the guard on the gallery
-         * over its foot. Between them is the flight; past its head, the gallery's floor.
+         * The well it climbs in, and the gallery's floor behind its head for as far as the camera
+         * trails: where the camera may be at any height while you're on it. Kept a little inside
+         * the well's own edges, by what its rows can reach past it (walls(): they're cut fine):
+         * beyond them is the deck, which the camera's under or it's nowhere.
          */
-        pen: [part(-0.5, length + 0.12, 1.0, RAILS.out + 0.04), part(-0.5, length + 0.12, RAILS.in - 0.04, 4.85), part(-0.5, -0.4, 1.0, 4.85)],
-        /** The well it climbs in, and the gallery's floor behind its head for as far as the camera trails: where the camera may be at any height while you're on it. */
-        well: part(-0.1, length + OVER, 1.9, 4.5),
+        well: part(0.1, length + OVER, 1.9, 4.42),
       };
     });
 
@@ -233,7 +302,14 @@ export function arenaConcoursePlan(footprint) {
       if (on) return out;
       // A bank of doors: both rows of them and the vestibule between. (You go through with F, not on foot.)
       for (const b of doorBays) out.push(...rows(band(cx, cz, R - doorLine(b) - 0.14, R - 1, b.a - step / 2, b.a + step / 2), { step: s }));
-      for (const f of flights) for (const shape of fine ? [f.shape, ...f.cheeks] : [f.mass]) out.push(...rows(shape, { step: fine ? 0.3 : 0.5, name: 'stairs' }));
+      for (const f of flights) {
+        if (!fine) out.push(...rows(f.mass, { step: 0.5, name: 'stairs' }));
+        else {
+          out.push(...rows(f.shape, { step: 0.3, name: 'stairs' }));
+          // (Its first treads are walked between these: cut as fine as a rail is.)
+          for (const cheek of f.cheeks) out.push(...rows(cheek, { step: 0.1, name: 'stairs' }));
+        }
+      }
       return out;
     };
     /** The gallery, and the flights up to it. */
@@ -242,12 +318,19 @@ export function arenaConcoursePlan(footprint) {
       const out = [
         // The bowl's wall upstairs, out to the faces of its portals.
         ...rows(band(cx, cz, 0, R - (REVEAL.at - REVEAL.deep / 2) + 0.01), { step: s }),
-        // The gallery's handrail to a walker; the upper glass behind it to the camera.
-        ...rows(band(cx, cz, R - (fine ? GUARD.at + 0.04 : 0.3), R + 1.8), { step: s }),
+        // The gallery's handrail to a walker, cut as fine as a rail is (you walk up to it and lean on
+        // it, all the way round); the upper glass behind it to the camera.
+        ...(fine ? rows(band(cx, cz, R - GUARD.at - RAIL.guard / 2, R + 0.3), { step: HANDRAIL_ROW, name: 'handrail' }) : rows(band(cx, cz, R - 0.3, R + 1.8), { step: s })),
         ...piers(fine),
       ];
-      // (The camera's free over a well: it's air.)
-      if (fine) for (const f of flights) for (const shape of f.pen) out.push(...rows(shape, { step: 0.3, name: 'stairs' }));
+      // Round each well and up each flight, the rails themselves: the guards as they're drawn, and the
+      // flight's two rails from a little short of its foot. Between those is the flight; past its
+      // head, the gallery's floor. (The camera's free over a well: it's air.)
+      if (fine)
+        for (const f of flights) {
+          for (const line of [f.rails.guard, f.rails.head]) out.push(...fence(line, { wide: RAIL.guard }));
+          for (const [i, line] of [f.rails.inner, f.rails.outer].entries()) out.push(...fence([f.short[i], ...line], { wide: RAIL.stair }));
+        }
       return out;
     };
     const reach = R + 3;
@@ -263,8 +346,9 @@ export function arenaConcoursePlan(footprint) {
       /** On a flight: the gallery's walls to walk by, the concourse's to the camera, which is under the deck unless it's in the flight's own well. */
       stairs: {
         camera: once(() => ground(false, true)),
-        // (Rows that lap over each other by a hair: a place on the line between two is in neither, as the camera asks.)
-        camRects: (f) => [low, ...rows(f.well, { step: 0.5 }).map((b) => ({ ...b, minZ: b.minZ - 0.01, maxZ: b.maxZ + 0.01, top: high }))],
+        // (Rows that lap over each other by a hair: a place on the line between two is in neither, as the camera asks.
+        // And fine ones: a row reaches its own height past the well at the most, and past the well is the deck.)
+        camRects: (f) => [low, ...rows(f.well, { step: WELL_ROW }).map((b) => ({ ...b, minZ: b.minZ - 0.01, maxZ: b.maxZ + 0.01, top: high }))],
       },
     };
   }
@@ -295,6 +379,26 @@ export function arenaConcoursePlan(footprint) {
       return null;
     },
   };
+  /**
+   * What's under the camera, to each storey that needs telling (shared/interiors/storeys.js:
+   * camFloor). From the concourse: its floor, and where the camera's let over the low treads of a
+   * flight, the line of their nosings. From a flight: that line from its foot to its head and the
+   * gallery's floor on behind it, the width of its well; anywhere else it's under the deck, over
+   * the concourse's floor. (From the gallery it's never lower than your knees: nothing to say.)
+   */
+  const camFloor = {
+    concourse: (x, z) => {
+      for (const f of flights) {
+        const s = f.stair.along(x, z);
+        if (s !== null && s > -STAIR.run && s < f.length + STAIR.run) return Math.max(FLOOR + FINISH, f.stair.rampAt(s));
+      }
+      return FLOOR + FINISH;
+    },
+    on: (f) => (x, z) => {
+      const s = f.stair.along(x, z, 0.3);
+      return s === null || s < -STAIR.run ? FLOOR + FINISH : Math.max(FLOOR + FINISH, f.stair.rampAt(s));
+    },
+  };
   /** Where the storeys change hands: a step up each flight from the concourse, and a step short of its head. */
   const stairs = flights.flatMap((f) => [
     { lower: 'concourse', upper: f.level, along: f.stair.along, at: STEP_ON },
@@ -306,7 +410,7 @@ export function arenaConcoursePlan(footprint) {
     at, depthOf, angleOf, outward, inward, facingIn, facingAlong, doorLine,
     floor: FLOOR + FINISH,
     portals,
-    walls, stairs, stairGround,
+    walls, stairs, stairGround, camFloor,
     RADIUS, CAMERA,
   };
 }

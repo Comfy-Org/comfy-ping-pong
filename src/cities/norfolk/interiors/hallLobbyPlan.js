@@ -238,6 +238,20 @@ export function hallLobbyPlan(footprint) {
     }
     return null;
   };
+  /**
+   * What's under the camera over a flight or a landing, for a storey to keep it off (shared/
+   * interiors/storeys.js: camFloor): the line of the flight's nosings, and the landing's floor;
+   * null anywhere else, where it's the hall's own floor. `low`: from the ground floor, which is
+   * the treads the camera's let over from there (the rest it's kept out from under by its walls).
+   */
+  const camFloor = (x, z, low = false) => {
+    for (const f of flights) {
+      const s = f.stair.along(x, z);
+      if (s !== null && s > -run && s <= (low ? OVER + 0.5 : f.stair.length)) return f.stair.rampAt(s);
+      if (!low && on(f.landing, x, z)) return GALLERY;
+    }
+    return null;
+  };
   /** Where the two storeys change hands: a step or two up each flight. */
   const stairs = flights.map((f) => ({ lower: 'ground', upper: 'landings', along: f.stair.along, at: STEP_ON }));
 
@@ -276,6 +290,6 @@ export function hallLobbyPlan(footprint) {
     core, bow, bowR, westDoors, sideDoors, sideBays, pockets, flights, run, rise,
     floor: FLOOR + FINISH,
     room, rects, colliders, camRects, camBlocks, portals,
-    upper, stairs, stairGround,
+    upper, stairs, stairGround, camFloor,
   };
 }

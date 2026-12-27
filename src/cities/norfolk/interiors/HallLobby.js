@@ -56,11 +56,15 @@ export function buildHallLobby(footprint) {
         // (The first treads of each flight are the ground floor's too: they're the way onto it.)
         groundAt: (x, z) => Math.max(level(x, z), plan.stairGround(x, z, true) ?? 0),
         surfaceAt: (x, z) => (onCarpet(x, z) ? 'carpet' : 'concrete'),
+        // (Stepped off a flight with the camera tilted low, it's behind you over the treads.)
+        camFloor: (x, z) => Math.max(floor, plan.camFloor(x, z, true) ?? 0),
       },
       landings: {
         ...plan.upper,
         colliders: [...plan.upper.colliders, ...aloft],
         groundAt: (x, z) => Math.max(floor, plan.stairGround(x, z) ?? 0),
+        // (And coming down one, over the treads above you, or the landing.)
+        camFloor: (x, z) => Math.max(floor, plan.camFloor(x, z) ?? 0),
       },
     },
     stairs: plan.stairs,

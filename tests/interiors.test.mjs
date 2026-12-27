@@ -14,7 +14,7 @@ import { Streamed } from '../src/cities/shared/interiors/Streamed.js';
 import { Interiors } from '../src/cities/shared/interiors/Interiors.js';
 import { openInteriors } from '../src/cities/shared/interiors/open.js';
 import { plainRoom, Fitout, FLOOR_FINISH } from '../src/cities/shared/interiors/kit.js';
-import { rows, band, turned, near, inside, square } from '../src/cities/shared/interiors/shapes.js';
+import { rows, band, turned, near, inside, square, fence } from '../src/cities/shared/interiors/shapes.js';
 import { storeys, flight } from '../src/cities/shared/interiors/storeys.js';
 import * as finish from '../src/cities/shared/interiors/materials.js';
 import * as norfolk from '../src/cities/norfolk/materials.js';
@@ -1101,6 +1101,270 @@ function reach(from, rects, colliders, step = 0.2) {
   return { free, has: (p) => seen.has(key(...cell(p))), size: seen.size, area: seen.size * step * step };
 }
 
+/** As world/Explore.js stops you (collide): you're round, and a box stops you that comes within your own half-width. */
+const touches = (colliders, x, z) => colliders.some((c) => Math.hypot(x - Math.min(Math.max(x, c.minX), c.maxX), z - Math.min(Math.max(z, c.minZ), c.maxZ)) < RADIUS);
+
+/**
+ * How near a line you get, walking straight at it: from `from` metres off a point of it ([x, z]),
+ * on the side (nx, nz) points to. Infinity if you couldn't have stood where you set off from.
+ */
+function stoppedAt(colliders, [x, z], nx, nz, from = 1) {
+  // (Of thousands of boxes, the few round about.)
+  const round = near(colliders, x, z, from + 1);
+  if (touches(round, x + nx * from, z + nz * from)) return Infinity;
+  for (let d = from; d > 0; d -= 0.002) if (touches(round, x + nx * d, z + nz * d)) return d + 0.002;
+  return 0;
+}
+
+/** Where a walker's eyes are above what they stand on, how far off the camera rides, and how far its tilt goes either way (world/Explore.js). */
+const EYE = 1.45;
+const RIDES = 3.2;
+const TILT = { low: -0.15, usual: 0.32, high: 1.1 };
+
+/** The camera's line, as the manager says it (Interiors.js: sight): from eyes above `ground` at a place, toward `yaw`, tilted by `pitch`. */
+const sightFrom = (x, z, ground, yaw, pitch, far = RIDES) => ({ x, y: EYE + ground, z, dx: Math.sin(yaw) * Math.cos(pitch), dy: Math.sin(pitch), dz: Math.cos(yaw) * Math.cos(pitch), far });
+
+/**
+ * Where the camera ends up along that line, by what it may be in: world/Explore.js's _clearTo, step
+ * for step (it walks out from your eyes and stops a little short of the first place it may not be).
+ */
+function cameraOn({ camRects, camBlocks }, sight) {
+  const within = (v, r) => v.x > r.minX && v.x < r.maxX && v.z > r.minZ && v.z < r.maxZ;
+  const open = (v) => camRects.some((r) => !r.closed && within(v, r) && v.y < r.top) && !camBlocks.some((r) => within(v, r));
+  const at = (d) => ({ x: sight.x + sight.dx * d, y: sight.y + sight.dy * d, z: sight.z + sight.dz * d });
+  const STEP = 0.06;
+  let clear = sight.far;
+  let gap = open(at(0)) ? 0 : 0.6;
+  for (let d = STEP; d < sight.far + STEP; d += STEP) {
+    if (open(at(Math.min(d, sight.far)))) gap = 0;
+    else if (d > gap) {
+      clear = Math.max(0.25, d - STEP - 0.12);
+      break;
+    }
+  }
+  return { ...at(clear), d: clear };
+}
+
+test('a rail on the plan is the boxes along it, post to post: where they stop you is where it’s drawn, whichever way it runs', () => {
+  // Square to the scene, a length of it is one box: its own width, and half that past each end.
+  assert.deepEqual(fence([[2, 1], [6, 1]], { wide: 0.1 }).map((b) => [b.minX, b.maxX, b.minZ, b.maxZ].map((n) => +n.toFixed(6))), [[1.95, 6.05, 0.95, 1.05]]);
+  assert.deepEqual(fence([[2, 9, 1], [2, 9.5, 4]], { wide: 0.08, name: 'guard' }).map((b) => [+b.minX.toFixed(6), +b.maxX.toFixed(6), +b.minZ.toFixed(6), +b.maxZ.toFixed(6), b.name]), [[1.96, 2.04, 0.96, 4.04, 'guard']], 'posts as a railing takes them, [x, y, z]: it’s where they stand that counts');
+  assert.deepEqual(fence([[1, 1]]), []);
+  assert.deepEqual(fence([[1, 1], [1, 1]]), []);
+
+  // Off the square, and round a corner: a guard along two sides of a hole.
+  for (const turn of [0.3, Math.PI / 4, 1.1, 2.2, -0.6]) {
+    const [c, sn] = [Math.cos(turn), Math.sin(turn)];
+    const at = (u, v) => [10 + u * c + v * sn, 20 - u * sn + v * c];
+    const line = [at(0, 0), at(6, 0), at(6, 4)];
+    const wide = 0.08;
+    const boxes = fence(line, { wide });
+    assert.ok(boxes.length > 30 && boxes.length < 130 && boxes.every((b) => b.name === 'rail'), `${boxes.length} boxes turned ${turn}`);
+    for (let i = 1; i < line.length; i++) {
+      const [a, b] = [line[i - 1], line[i]];
+      const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const [tx, tz] = [(b[0] - a[0]) / run, (b[1] - a[1]) / run];
+      // Every point of the rail is in a box of it; and from either side you're stopped touching it, or a row's height short at most.
+      for (let s = 0; s <= run; s += 0.05) assert.ok(inside(boxes, a[0] + tx * s, a[1] + tz * s, 1e-9), `turned ${turn}: ${s.toFixed(2)} m along length ${i}`);
+      for (let s = 1.2; s <= run - 1.2; s += 0.37)
+        for (const side of [1, -1]) {
+          const d = stoppedAt(boxes, [a[0] + tx * s, a[1] + tz * s], -tz * side, tx * side, 0.7);
+          assert.ok(d >= RADIUS + wide / 2 - 0.003 && d <= RADIUS + wide / 2 + 0.08 + 0.003, `turned ${turn}: stopped ${d.toFixed(3)} m from length ${i}, ${s.toFixed(2)} m along it (touching is ${(RADIUS + wide / 2).toFixed(2)})`);
+        }
+    }
+    // No box of it is anywhere but along it.
+    const off = (x, z) => Math.min(...line.slice(1).map((b, i) => {
+      const a = line[i];
+      const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const t = Math.min(run, Math.max(0, ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / run));
+      return Math.hypot(x - a[0] - ((b[0] - a[0]) * t) / run, z - a[1] - ((b[1] - a[1]) * t) / run);
+    }));
+    for (const b of boxes) for (const [x, z] of [[b.minX, b.minZ], [b.maxX, b.minZ], [b.minX, b.maxZ], [b.maxX, b.maxZ]]) assert.ok(off(x, z) < wide / 2 + 0.08 + 0.06, `turned ${turn}: a corner ${off(x, z).toFixed(3)} m off the rail`);
+  }
+  // A coarser cut is fewer boxes, and further out; but still all of it: something thinner than a row is high has no gaps in it.
+  const slant = [[0, 0], [5, 3]];
+  const coarse = fence(slant, { step: 0.3 });
+  assert.ok(coarse.length < fence(slant).length / 3, `${coarse.length} boxes, of ${fence(slant).length} cut fine`);
+  for (let t = 0; t <= 1; t += 0.001) assert.ok(inside(coarse, 5 * t, 3 * t, 1e-9), `${(t * 100).toFixed(1)}% of the way along`);
+  const sliver = rows(turned(3, 3, 0.05, 7, 0.9), { step: 0.4 });
+  for (let v = -3.5; v <= 3.5; v += 0.01) assert.ok(inside(sliver, 3 + v * Math.sin(0.9), 3 + v * Math.cos(0.9), 1e-9), `${v.toFixed(2)} m along a sliver`);
+  for (const b of sliver) assert.ok(b.maxX - b.minX < 0.4 * Math.tan(0.9) + 0.05 / Math.cos(0.9) + 1e-6, 'and no row of it wider than it is across that row');
+});
+
+test('coming down a stair with the camera tilted low, it’s stopped short of the treads behind you: a storey says what’s under it, and a box is stood across its line there', () => {
+  // Twenty treads climbing +z from (0, 0) to a landing 3 m up: one in two.
+  const steps = flight({ x: 0, z: 0, yaw: 0, width: 2, steps: 20, run: 0.3, rise: 0.15, base: 0 });
+  // The line of its nosings: never under a tread, never a riser over one, and no steps in it.
+  for (let s = -1; s <= 8; s += 0.01) {
+    assert.ok(steps.rampAt(s) >= steps.heightAt(s) - 1e-9 && steps.rampAt(s) <= steps.heightAt(s) + 0.15 + 1e-9, `${s.toFixed(2)} m up: ${steps.rampAt(s)} over a tread at ${steps.heightAt(s)}`);
+    assert.ok(Math.abs(steps.rampAt(s + 0.01) - steps.rampAt(s)) < 0.0051);
+  }
+  assert.deepEqual([steps.rampAt(-0.3), steps.rampAt(0), steps.rampAt(5.7), steps.rampAt(9)], [0, 0.15, 3, 3]);
+
+  const square = { minX: -20, maxX: 20, minZ: -20, maxZ: 30 };
+  const wall = { minX: 5, maxX: 6, minZ: 0, maxZ: 6, name: 'wall' };
+  const onStair = (x, z) => steps.heightAt(steps.along(x, z, 9));
+  const nosings = (x, z) => steps.rampAt(steps.along(x, z, 9));
+  const make = (camFloor, more = {}) =>
+    storeys({
+      ...more,
+      levels: {
+        ground: { rects: [square], camRects: [{ ...square, top: 9 }], camBlocks: [wall], floor: 0 },
+        stair: { rects: [square], camRects: [{ ...square, top: 9 }], camBlocks: [wall], groundAt: onStair, camFloor },
+      },
+      stairs: [{ lower: 'ground', upper: 'stair', along: steps.along, at: 0.4 }],
+    });
+  /** Stood `s` metres up it, looking down it (the camera's behind you, up the flight) or up it. */
+  const looking = (s, pitch, down = true) => sightFrom(0, s, onStair(0, s), down ? 0 : Math.PI, pitch);
+
+  // Without a floor to it, the camera rides its usual way off whatever the tilt: level with your eyes, that's inside the flight.
+  const bare = make(undefined);
+  bare.set('stair');
+  bare.update({ x: 0, z: 2 }, looking(2, 0));
+  assert.deepEqual(bare.camBlocks, [wall]);
+  const sunk = cameraOn(bare, looking(2, 0));
+  assert.ok(sunk.d === RIDES && sunk.y < onStair(0, sunk.z), `${sunk.y.toFixed(2)} up, where the tread is at ${onStair(0, sunk.z).toFixed(2)}`);
+
+  const up = make(nosings);
+  const blocks = up.camBlocks;
+  up.set('stair');
+  assert.equal(up.clear, 0.25);
+  assert.equal(up.camFloorAt(0, 3), steps.rampAt(3));
+  let stop = null;
+  for (const pitch of [TILT.low, -0.05, 0])
+    for (let s = 0.6; s <= 5.4; s += 0.13) {
+      const sight = looking(s, pitch);
+      up.update({ x: 0, z: s }, sight);
+      assert.ok(up.camBlocks === blocks && blocks[0] === wall && blocks.length <= 2, 'the camera’s walls, and one more at the most: in the array Explore has');
+      const cam = cameraOn(up, sight);
+      // Wherever it ends up, it's clear of what it's over: the treads, or the landing at the head of them.
+      assert.ok(cam.y >= onStair(0, cam.z) + 0.25 && cam.y >= steps.rampAt(cam.z) + 0.2, `tilted ${pitch}, ${s.toFixed(2)} m up: ${cam.y.toFixed(2)} up over a tread at ${onStair(0, cam.z).toFixed(2)}`);
+      assert.ok(cam.d > 1.2, `tilted ${pitch}, ${s.toFixed(2)} m up: the camera’s ${cam.d.toFixed(2)} m off`);
+      // (Near the head of the flight the landing behind you is level, and under your eyes: nothing to stop for.)
+      if (s > 3.2) continue;
+      assert.equal(blocks.length, 2, `tilted ${pitch}, ${s.toFixed(2)} m up`);
+      stop ??= blocks[1];
+      assert.equal(blocks[1], stop, 'the one box, moved');
+      assert.ok(Math.abs(stop.maxX - stop.minX - 0.6) < 1e-9 && Math.abs(stop.maxZ - stop.minZ - 0.6) < 1e-9 && stop.minX < 0 && stop.maxX > 0, JSON.stringify(stop));
+      // Short of where it would have been; and no nearer than it need be: a pace further out, the line is into the treads' clearance.
+      assert.ok(cam.d < RIDES - 0.2, `tilted ${pitch}, ${s.toFixed(2)} m up: the camera’s ${cam.d.toFixed(2)} m off`);
+      const on = cam.d + 0.45;
+      assert.ok(sight.y + sight.dy * on < steps.rampAt(s + sight.dz * on) + 0.25 + 0.02, `tilted ${pitch}, ${s.toFixed(2)} m up: stopped ${cam.d.toFixed(2)} m off with room to spare`);
+    }
+  // At its usual tilt there's nothing to stop it: it's well over the treads. Nor going up, at any tilt (it's below you, over the treads you've climbed).
+  for (let s = 0.6; s <= 5.4; s += 0.13) {
+    for (const [pitch, down] of [[TILT.usual, true], [0.6, true], [TILT.high, true], [TILT.low, false], [0, false], [TILT.usual, false]]) {
+      const sight = looking(s, pitch, down);
+      up.update({ x: 0, z: s }, sight);
+      assert.deepEqual(blocks, [wall], `tilted ${pitch}, looking ${down ? 'down' : 'up'} it ${s.toFixed(2)} m up`);
+      assert.equal(cameraOn(up, sight).d, RIDES);
+    }
+  }
+  // Tilted low and back again, a frame at a time: there, then not. And with no line given (nobody's said), none.
+  up.update({ x: 0, z: 3 }, looking(3, TILT.low));
+  assert.deepEqual(blocks, [wall, stop]);
+  up.update({ x: 0, z: 3 }, looking(3, TILT.usual));
+  assert.deepEqual(blocks, [wall]);
+  up.update({ x: 0, z: 3 }, looking(3, TILT.low));
+  up.update({ x: 0, z: 3 });
+  assert.deepEqual(blocks, [wall]);
+  // A storey that doesn't say has none: stepped off at the foot, tilted low, the ground floor's walls are its own.
+  up.update({ x: 0, z: 0.45 }, looking(0.45, TILT.low));
+  assert.deepEqual([up.level, blocks.length], ['stair', 2]);
+  up.update({ x: 0, z: 0.2 }, looking(0.2, TILT.low));
+  assert.deepEqual([up.level, blocks], ['ground', [wall]]);
+  assert.equal(up.camFloorAt(0, 3), null);
+  // Zoomed out, it's stopped at the same place; zoomed in short of it, not at all.
+  up.set('stair');
+  const far = { ...looking(3, 0), far: 6 };
+  up.update({ x: 0, z: 3 }, far);
+  const there = { ...stop };
+  up.update({ x: 0, z: 3 }, looking(3, 0));
+  assert.deepEqual({ ...stop }, there);
+  up.update({ x: 0, z: 3 }, { ...looking(3, 0), far: 1.4 });
+  assert.deepEqual(blocks, [wall]);
+  // A storey can say its floor is just what you walk on there (`true`): the treads themselves.
+  const plain = make(true);
+  plain.set('stair');
+  plain.update({ x: 0, z: 2 }, looking(2, 0));
+  assert.equal(plain.camBlocks.length, 2);
+  const stepped = cameraOn(plain, looking(2, 0));
+  assert.ok(stepped.d < RIDES && stepped.y >= onStair(0, stepped.z) + 0.2, `${stepped.y.toFixed(2)} over ${onStair(0, stepped.z).toFixed(2)}`);
+  // How far it's kept off is the room's to say.
+  const high = make(nosings, { clear: 0.6 });
+  high.set('stair');
+  high.update({ x: 0, z: 2 }, looking(2, 0));
+  const lifted = cameraOn(high, looking(2, 0));
+  assert.ok(lifted.y >= steps.rampAt(lifted.z) + 0.55 && lifted.d < cameraOn(up, (up.update({ x: 0, z: 2 }, looking(2, 0)), looking(2, 0))).d);
+
+  // Of a great many walls the camera has those near you, and the stop with them: one of it, however often they're picked again.
+  const posts = Array.from({ length: 60 }, (_, i) => ({ minX: 3, maxX: 3.2, minZ: i - 20, maxZ: i - 19.8 }));
+  const many = storeys({
+    near: { reach: 5, moved: 1 },
+    levels: { stair: { rects: [square], camRects: [{ ...square, top: 9 }], camBlocks: posts, groundAt: onStair, camFloor: nosings } },
+  });
+  const room = many.room();
+  const mine = room.camBlocks;
+  const manager = { at: null, sight() { return this.at; } };
+  room.update(1 / 60, manager, { x: 0, z: 1 });
+  assert.equal(mine.length, 0, 'nothing for someone who isn’t in the room');
+  room.enter(manager, { x: 0, z: 1 });
+  for (let s = 1; s <= 3.4; s += 0.2) {
+    manager.at = looking(s, TILT.low);
+    room.update(1 / 60, manager, { x: 0, z: s });
+    const picked = posts.filter((b) => mine.includes(b));
+    assert.ok(picked.length >= 9 && picked.length <= 13 && mine.length === picked.length + 1 && mine.at(-1).name === 'floor', `${s.toFixed(1)} m up: ${picked.length} posts and ${mine.length - picked.length} more`);
+    for (const b of posts) if (Math.abs((b.minZ + b.maxZ) / 2 - s) < 4) assert.ok(mine.includes(b));
+    manager.at = looking(s, TILT.usual);
+    room.update(1 / 60, manager, { x: 0, z: s });
+    assert.equal(mine.length, picked.length);
+  }
+  manager.at = looking(2, TILT.low);
+  room.update(1 / 60, manager, { x: 0, z: 2 });
+  assert.equal(mine.at(-1).name, 'floor');
+  room.leave();
+  assert.equal(mine.length, 0);
+});
+
+test('the manager says where the camera’s line is, each frame, from what Explore is about to draw: your eyes, the way to the camera, how far off it rides', async () => {
+  const w = world();
+  const steps = flight({ x: 21, z: 3, yaw: Math.PI / 2, width: 2, steps: 20, run: 0.3, rise: 0.15, base: 0 });
+  const floor = { minX: 20, maxX: 40, minZ: 0, maxZ: 6 };
+  const up = storeys({
+    levels: { stair: { rects: [floor], camRects: [{ ...floor, top: 9 }], camBlocks: [], groundAt: (x, z) => steps.heightAt(steps.along(x, z, 9)), camFloor: (x, z) => steps.rampAt(steps.along(x, z, 9)) } },
+  });
+  const it = new Interiors(w.game, w.explore, w.street, [{ id: 'stairwell', kind: 'hall', portals: [{ at: { x: 18, z: 3 }, inside: { x: 23, z: 3 } }], load: async () => ({}), build: () => up.room({ group: new Group() }) }], { fade: w.fade });
+  assert.equal(await w.until(it.enter('stairwell')), true);
+  assert.equal(w.explore.camBlocks, up.camBlocks);
+  // Three metres up the flight, as high as its treads, facing down it: the camera's behind you, up it.
+  w.walkTo(24, 3);
+  w.me.walk._ground = 1.5;
+  Object.assign(w.explore, { yaw: Math.PI / 2, pitch: 0, dist: 3.2 });
+  const sight = it.sight();
+  assert.deepEqual([sight.x, sight.y, sight.z, sight.far], [24, EYE + 1.5, 3, 3.2]);
+  assert.ok(Math.abs(sight.dx - 1) < 1e-12 && Math.abs(sight.dy) < 1e-12 && Math.abs(sight.dz) < 1e-12);
+  assert.equal(it.sight(), sight, 'the one object, each time');
+  // Level with your eyes, that's into the treads: the frame's own clock puts the stop in the list Explore reads.
+  w.tick();
+  assert.equal(w.explore.camBlocks.length, 1);
+  const cam = cameraOn(w.explore, it.sight());
+  assert.ok(cam.d < 3 && cam.y >= steps.rampAt(cam.x - 21) + 0.2, JSON.stringify(cam));
+  // Tilted as it usually is, a frame later: gone. And the way it points is the way Explore tilts and turns it.
+  Object.assign(w.explore, { yaw: 0.7, pitch: 0.32 });
+  w.tick();
+  assert.equal(w.explore.camBlocks.length, 0);
+  const tilted = it.sight();
+  assert.ok(Math.abs(Math.hypot(tilted.dx, tilted.dy, tilted.dz) - 1) < 1e-12 && Math.abs(tilted.dy - Math.sin(0.32)) < 1e-12 && Math.abs(Math.atan2(tilted.dx, tilted.dz) - 0.7) < 1e-12);
+  // Out again: the street's own list, untouched.
+  Object.assign(w.explore, { yaw: Math.PI / 2, pitch: 0 });
+  w.tick();
+  assert.equal(w.explore.camBlocks.length, 1);
+  assert.equal(await w.until(it.leave()), true);
+  assert.equal(w.explore.camBlocks, w.street.camBlocks);
+  assert.equal(w.street.camBlocks.length, 0);
+  assert.equal(up.camBlocks.length, 0);
+});
+
 test('[norfolk] the hall’s foyer has three doors: two off the plaza and one off Charlotte Street, each outside the building and each leading in', () => {
   const plan = hallLobbyPlan(HALL);
   const d = defineInterior({ id: 'hall', name: 'Chrysler Hall', kind: 'foyer', portals: plan.portals, load: async () => ({}), build() {} });
@@ -1631,7 +1895,8 @@ test('[norfolk] each of the arena’s eight flights is climbed from the concours
       if (Math.abs(s - 5) < 0.02) {
         for (let back = 0; back <= 3.05; back += 0.1) assert.ok(open(on(s - back), y + eye + back * 0.33), `bay ${f.bay}: ${back.toFixed(1)} m behind you on the flight`);
         assert.equal(open(on(s, 7), y + eye + 0.5), false, 'over the concourse beside the well, that’s in the deck');
-        assert.ok(built.camRects.length <= 30 && built.camBlocks.length <= 110, `${built.camRects.length} rooms and ${built.camBlocks.length} walls for the camera on a flight`);
+        // (Its room in the well is rows of boxes, cut fine: past the well is the deck.)
+        assert.ok(built.camRects.length <= 110 && built.camBlocks.length <= 110, `${built.camRects.length} rooms and ${built.camBlocks.length} walls for the camera on a flight`);
       }
     }
     assert.equal(last, ARENA.GALLERY, 'the gallery');
@@ -1701,4 +1966,230 @@ test('[norfolk] each of the arena’s eight flights is climbed from the concours
     assert.ok(Math.abs(built.groundAt(on(-1.5).x, on(-1.5).z) - built.floor) < 1e-9);
     built.leave();
   }
+});
+
+test('[norfolk] round each of the arena’s wells and up each flight, you’re stopped at the rail that’s drawn: the walls are cut along the lines its posts stand on', () => {
+  const built = buildArenaConcourse(SCOPE);
+  const { plan } = built;
+  const walls = built.walls.gallery.colliders();
+  // What's drawn: every post of every guard is a post in the picture, standing on the gallery's floor where the plan has it.
+  const bronze = meshes(built.group).find((m) => m.name.endsWith(': bronze')).geometry.attributes.position;
+  const posts = new Map();
+  for (let i = 0; i < bronze.count; i++) {
+    const k = `${Math.round(bronze.getX(i) / 0.1)},${Math.round(bronze.getZ(i) / 0.1)}`;
+    const [low, high] = posts.get(k) ?? [Infinity, -Infinity];
+    posts.set(k, [Math.min(low, bronze.getY(i)), Math.max(high, bronze.getY(i))]);
+  }
+  /** The post drawn at a place, if there's one: how high its foot and its head are. */
+  const postAt = (x, z) => {
+    for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+      const found = posts.get(`${Math.round(x / 0.1) + dx},${Math.round(z / 0.1) + dz}`);
+      if (found) return found;
+    }
+    return null;
+  };
+  let [nearest, furthest, tried] = [Infinity, 0, 0];
+  for (const f of plan.flights) {
+    assert.deepEqual([f.rails.guard.length, f.rails.head.length, f.rails.inner.length, f.rails.outer.length], [12, 2, 12, 2]);
+    for (const [name, line] of [['guard', f.rails.guard], ['head', f.rails.head]])
+      for (const [x, y, z] of line) {
+        const post = postAt(x, z);
+        assert.ok(y === ARENA.GALLERY && post && post[0] <= ARENA.GALLERY + 1e-6 && Math.abs(post[1] - ARENA.GALLERY - ARENA.GUARD.high) < 0.06, `bay ${f.bay}: a post of its ${name}, ${JSON.stringify(post)}`);
+      }
+    for (const [i, [x, y, z]] of f.rails.inner.entries()) {
+      const post = postAt(x, z);
+      const tread = f.stair.tread(i * 2, 0).y;
+      assert.ok(Math.abs(y - tread) < 1e-9 && post && post[0] <= tread + 1e-6 && post[1] > tread + 1, `bay ${f.bay}: a post of its own rail on tread ${i * 2}, ${JSON.stringify(post)}`);
+    }
+    // The guard runs from the gallery's handrail round the well to the head of the flight's own rail; the other from the handrail to the head of the arena's.
+    const [first, last] = [f.rails.guard[0], f.rails.guard.at(-1)];
+    assert.ok(Math.abs(plan.depthOf(first[0], first[2]) - ARENA.GUARD.at) < 1e-6 && Math.hypot(last[0] - f.rails.inner.at(-1)[0], last[2] - f.rails.inner.at(-1)[2]) < 1e-9);
+    assert.ok(Math.abs(plan.depthOf(f.rails.head[0][0], f.rails.head[0][2]) - ARENA.GUARD.at) < 1e-6 && Math.abs(f.stair.along(f.rails.head[1][0], f.rails.head[1][2], 9) - (f.length - ARENA.STAIR.run / 2)) < 1e-9);
+    // Along the well's inner edge it stands on the edge of the deck, not out over the gallery's floor.
+    for (const [x, , z] of f.rails.guard.slice(4, 11)) assert.ok(Math.abs(plan.depthOf(x, z) - ARENA.WELL.to - ARENA.RAIL.guard / 2) < 1e-6);
+
+    // Walked straight at, from the side you can be on: stopped touching it, or a row's height short at the most.
+    const middle = plan.at(f.a, (ARENA.WELL.from + ARENA.WELL.to) / 2);
+    for (const [name, line, wide, inwards] of [['guard', f.rails.guard, ARENA.RAIL.guard, false], ['head', f.rails.head, ARENA.RAIL.guard, false], ['inner', f.rails.inner, ARENA.RAIL.stair, true], ['outer', f.rails.outer, ARENA.RAIL.stair, true]])
+      for (let i = 1; i < line.length; i++) {
+        const [a, b] = [[line[i - 1][0], line[i - 1][2]], [line[i][0], line[i][2]]];
+        const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        // (A length too short to walk at squarely, with a corner either side of you, is the join of two that are tried.)
+        if (run < 0.5) continue;
+        const [tx, tz] = [(b[0] - a[0]) / run, (b[1] - a[1]) / run];
+        // (The short one at the head of the arena's rail is between the handrail and the end of that rail, which runs on a hand past its last post: there's a shoulder's width of it to walk at.)
+        const places = run < 1.6 ? [run * 0.45] : Array.from({ length: Math.floor((run - 1.4) / 0.45) + 1 }, (_, n) => 0.7 + n * 0.45);
+        for (const s of places) {
+          const at = [a[0] + tx * s, a[1] + tz * s];
+          // On a flight you're between its rails; on the gallery you're anywhere but in the well.
+          const to = inwards ? f.stair.place(f.stair.along(at[0], at[1], 9), 0) : middle;
+          const side = Math.sign((to.x - at[0]) * -tz + (to.z - at[1]) * tx) * (inwards ? 1 : -1);
+          const d = stoppedAt(walls, at, -tz * side, tx * side, 0.7);
+          tried++;
+          nearest = Math.min(nearest, d - wide / 2);
+          furthest = Math.max(furthest, d - wide / 2);
+          assert.ok(d >= RADIUS + wide / 2 - 0.003 && d <= RADIUS + wide / 2 + 0.085, `bay ${f.bay}: stopped ${d.toFixed(3)} m from the middle of its ${name}, ${s.toFixed(2)} m along length ${i} (touching it is ${(RADIUS + wide / 2).toFixed(2)})`);
+        }
+      }
+  }
+  assert.ok(tried > 8 * 30 && nearest >= RADIUS - 0.003 && furthest <= RADIUS + 0.085, `${tried} places: your shoulder from touching the rail to ${((furthest - RADIUS) * 100).toFixed(1)} cm off it`);
+  // And at the gallery's own handrail, all the way round: the rail that's drawn on the arena's posts, in from the upper glass.
+  const brass = meshes(built.group).find((m) => m.name.endsWith(': brass')).geometry.attributes.position;
+  let [inner, outer] = [-Infinity, Infinity];
+  for (let i = 0; i < brass.count; i++) {
+    const depth = plan.depthOf(brass.getX(i), brass.getZ(i));
+    if (brass.getY(i) < ARENA.GALLERY + ARENA.GUARD.high - 1e-6 || Math.abs(depth - ARENA.GUARD.at) > 0.1) continue;
+    [inner, outer] = [Math.max(inner, depth), Math.min(outer, depth)];
+  }
+  assert.ok(inner > ARENA.GUARD.at + 0.03 && inner < ARENA.GUARD.at + 0.06 && outer < ARENA.GUARD.at - 0.03, `the handrail’s drawn from ${outer.toFixed(3)} to ${inner.toFixed(3)} m in`);
+  let [close, wide] = [Infinity, 0];
+  for (let a = 0.011; a < Math.PI * 2; a += Math.PI / 96) {
+    // (Not where a flight's well is in the way: there it's behind the arena's rail.)
+    const b = plan.bays[Math.round(a / plan.step) % ARENA.BAYS];
+    if (b.kind === 'stair' && Math.abs(a - b.a) < 0.1) continue;
+    const at = plan.at(a, ARENA.GUARD.at);
+    const d = stoppedAt(walls, [at.x, at.z], -Math.cos(a), -Math.sin(a), 0.9);
+    [close, wide] = [Math.min(close, d), Math.max(wide, d)];
+    assert.ok(d >= RADIUS + inner - ARENA.GUARD.at - 0.012 && d <= RADIUS + inner - ARENA.GUARD.at + 0.125, `stopped ${d.toFixed(3)} m from the middle of the handrail at ${((a * 180) / Math.PI).toFixed(0)}°`);
+  }
+  assert.ok(wide - close < 0.13, `from ${close.toFixed(3)} to ${wide.toFixed(3)} m off it, round the arena`);
+  // A few thousand boxes of rail in all, and none of them the camera's: it's free over a well, and has the upper glass for the handrail.
+  const rails = walls.filter((c) => c.name === 'rail');
+  const handrail = walls.filter((c) => c.name === 'handrail');
+  assert.ok(rails.length > 1500 && rails.length < 3200 && handrail.length > 800 && handrail.length < 2200 && walls.length < 5200, `${rails.length} and ${handrail.length} of ${walls.length}`);
+  assert.equal(built.walls.gallery.camera().filter((c) => c.name === 'rail' || c.name === 'handrail').length, 0);
+  // The first treads of each flight, on the concourse: between the cheeks, stopped as near.
+  const lower = built.walls.concourse.colliders();
+  for (const f of plan.flights)
+    for (const [side, to] of [[ARENA.RAILS.out + 0.04 - ARENA.STAIR.at, 1], [ARENA.RAILS.in - 0.04 - ARENA.STAIR.at, -1]]) {
+      const at = f.stair.place(0.8, f.inner * side);
+      const across = f.stair.place(0.8, f.inner * (side + to));
+      const d = stoppedAt(lower, [at.x, at.z], across.x - at.x, across.z - at.z, 0.7);
+      assert.ok(d >= RADIUS - 0.003 && d <= RADIUS + 0.105, `bay ${f.bay}: stopped ${d.toFixed(3)} m from the side of its first treads`);
+    }
+});
+
+test('[norfolk] on the arena’s flights the camera keeps off the treads and out of the deck, however it’s tilted and wherever it’s turned; at its usual tilt it rides where it did', () => {
+  const built = buildArenaConcourse(SCOPE);
+  const { plan } = built;
+  const up = built.storeys;
+  const manager = { at: null, sight() { return this.at; } };
+  /** Is there deck at a place: the gallery's floor, which is everywhere in from the fascia but in the wells. */
+  const decked = (x, z) => {
+    const depth = plan.depthOf(x, z);
+    if (depth < 0.07) return false;
+    if (depth < ARENA.WELL.from + 0.02 || depth > ARENA.WELL.to) return true;
+    const a = plan.angleOf(x, z);
+    return !plan.flights.some((f) => a > Math.min(f.over, f.head) && a < Math.max(f.over, f.head));
+  };
+  let [stops, least] = [0, Infinity];
+  for (const f of plan.flights) {
+    const on = (s, side = 0) => f.stair.place(s, side);
+    /** What's solid under a place over this flight or behind its head: how high. */
+    const under = (x, z) => {
+      const s = f.stair.along(x, z, 0.02);
+      if (s === null) return null;
+      return s > f.length ? ARENA.GALLERY : s >= 0 ? f.stair.heightAt(s) : built.floor;
+    };
+    const check = (what, cam) => {
+      const solid = under(cam.x, cam.z);
+      if (solid !== null) {
+        least = Math.min(least, cam.y - solid);
+        assert.ok(cam.y >= solid + 0.2, `bay ${f.bay}, ${what}: the camera’s ${cam.y.toFixed(2)} up, over ${solid.toFixed(2)}`);
+      }
+      // In the deck: between its underside and a hand over the gallery's floor, where there is deck.
+      assert.ok(!(decked(cam.x, cam.z) && cam.y > ARENA.DECK - 0.1 && cam.y < ARENA.GALLERY + 0.2), `bay ${f.bay}, ${what}: the camera’s in the deck, ${cam.y.toFixed(2)} up and ${plan.depthOf(cam.x, cam.z).toFixed(2)} m in`);
+    };
+    const frame = (s, side, yaw, pitch, far = RIDES) => {
+      const at = on(s, side);
+      // (A frame with no line first: which storey you're on is where you are, and how high your eyes are is that storey's ground.)
+      manager.at = null;
+      built.update(1 / 60, manager, at);
+      manager.at = sightFrom(at.x, at.z, built.groundAt(at.x, at.z), yaw, pitch, far);
+      built.update(1 / 60, manager, at);
+      return cameraOn(built, manager.at);
+    };
+    built.enter(manager, on(f.length + 1.5));
+    built.storeys.set('gallery', on(f.length + 1.5));
+    // Down it, looking where you're going: the camera's behind you, up the flight, then over the gallery's floor.
+    for (const pitch of [TILT.low, -0.05, 0.05, 0.14, TILT.usual]) {
+      built.storeys.set('gallery', on(f.length + 1.5));
+      for (let s = f.length + 1.5; s >= -1.5; s -= 0.05) {
+        const cam = frame(s, 0, f.stair.yaw, pitch);
+        if (built.camBlocks.at(-1)?.name === 'floor') stops++;
+        check(`${s.toFixed(2)} m up, coming down tilted ${pitch}`, cam);
+        // At its usual tilt nothing's stood in its way on the flight: it rides as far behind you as it did.
+        if (pitch === TILT.usual && s > 0.5 && s < f.length - 0.6) assert.ok(up.level === f.level && built.camBlocks.at(-1)?.name !== 'floor' && cam.d > RIDES - 1e-9, `bay ${f.bay}: ${s.toFixed(2)} m up at the usual tilt, the camera’s ${cam.d.toFixed(2)} m off`);
+        // Tilted low on the flight it's come in toward you, and no closer than a couple of paces.
+        if (pitch === TILT.low && s > 0.6 && s < f.length - 2.2) assert.ok(up.level === f.level && cam.d < RIDES - 0.3 && cam.d > 1.4, `bay ${f.bay}: ${s.toFixed(2)} m up tilted low, the camera’s ${cam.d.toFixed(2)} m off`);
+      }
+      assert.equal(up.level, 'concourse');
+    }
+    // Up it, the camera's below you over the treads you've climbed: never stopped, whatever the tilt.
+    for (const pitch of [TILT.low, 0, TILT.usual]) {
+      for (let s = -1.5; s <= f.length + 1.5; s += 0.05) {
+        const cam = frame(s, 0, f.stair.yaw + Math.PI, pitch);
+        check(`${s.toFixed(2)} m up, going up tilted ${pitch}`, cam);
+        if (s > 3.5 && s < f.length - 0.6) assert.ok(built.camBlocks.at(-1)?.name !== 'floor' && cam.d > RIDES - 1e-9, `bay ${f.bay}: ${s.toFixed(2)} m up going up, tilted ${pitch}: ${cam.d.toFixed(2)} m off`);
+      }
+      assert.equal(up.level, 'gallery');
+      for (let s = f.length + 1.5; s >= -1.5; s -= 0.05) frame(s, 0, f.stair.yaw, TILT.usual);
+    }
+    // Stood on it and looking about, near either rail: turned every way, tilted every way, zoomed out.
+    for (let s = -1.5; s <= f.length - 0.6; s += 0.35) frame(s, 0, f.stair.yaw + Math.PI, TILT.usual);
+    for (let s = f.length - 0.6; s >= 0.6; s -= 0.7)
+      for (const side of [-0.8, 0.8])
+        for (let turn = 0; turn < Math.PI * 2; turn += Math.PI / 8)
+          for (const [pitch, far] of [[TILT.low, RIDES], [0, RIDES], [TILT.usual, RIDES], [0.7, RIDES], [0, 6], [TILT.usual, 6]]) {
+            const cam = frame(s, side, turn, pitch, far);
+            assert.equal(up.level, f.level);
+            check(`${s.toFixed(2)} m up by a rail, turned ${turn.toFixed(2)}, tilted ${pitch}, ${far} m off`, cam);
+          }
+    for (let s = f.length - 0.6; s >= -1.5; s -= 0.35) frame(s, 0, f.stair.yaw, TILT.usual);
+    // Stepped off at the foot and walking away with the camera low: it's behind you over the first treads, and off them.
+    for (const pitch of [TILT.low, 0, TILT.usual])
+      for (let s = 0.2; s >= -2.4; s -= 0.1) {
+        const cam = frame(s, 0, f.stair.yaw, pitch);
+        assert.equal(up.level, 'concourse');
+        check(`${(-s).toFixed(1)} m from its foot on the concourse, tilted ${pitch}`, cam);
+      }
+    built.leave();
+    assert.equal(built.camBlocks.length, 0);
+  }
+  assert.ok(stops > 8 * 300 && least >= 0.2 && least < 0.45, `${stops} frames with the camera stopped short; never nearer than ${least.toFixed(2)} m to what it’s over`);
+});
+
+test('[norfolk] and on the hall’s two flights: coming down with the camera tilted low, it’s over the treads and the landing, not in them', () => {
+  const built = buildHallLobby(HALL);
+  const { plan } = built;
+  const up = built.storeys;
+  const manager = { at: null, sight() { return this.at; } };
+  let stops = 0;
+  for (const f of plan.flights) {
+    const place = (s) => f.stair.place(s, 0);
+    const frame = (s, yaw, pitch) => {
+      const at = place(s);
+      manager.at = null;
+      built.update(1 / 60, manager, at);
+      manager.at = sightFrom(at.x, at.z, built.groundAt(at.x, at.z), yaw, pitch);
+      built.update(1 / 60, manager, at);
+      return cameraOn(built, manager.at);
+    };
+    built.enter(manager, place(-1.5));
+    for (const pitch of [TILT.low, 0, TILT.usual]) {
+      for (let s = -1.5; s <= f.stair.length + 1; s += 0.05) frame(s, f.stair.yaw + Math.PI, TILT.usual);
+      assert.equal(up.level, 'landings');
+      for (let s = f.stair.length + 1; s >= -1.5; s -= 0.05) {
+        const cam = frame(s, f.stair.yaw, pitch);
+        if (built.camBlocks.at(-1)?.name === 'floor') stops++;
+        const over = f.stair.along(cam.x, cam.z);
+        const solid = over === null || over < 0 ? built.floor : over > f.stair.length ? GALLERY : f.stair.heightAt(over);
+        assert.ok(cam.y >= solid + 0.2, `${s.toFixed(2)} m up, coming down tilted ${pitch}: the camera’s ${cam.y.toFixed(2)} up, over ${solid.toFixed(2)}`);
+        if (pitch === TILT.usual && s > 0.6 && s < f.stair.length - 0.6) assert.ok(built.camBlocks.at(-1)?.name !== 'floor', `${s.toFixed(2)} m up at the usual tilt`);
+      }
+      assert.equal(up.level, 'ground');
+    }
+    built.leave();
+  }
+  assert.ok(stops > 2 * 150, `${stops} frames with the camera stopped short`);
 });
