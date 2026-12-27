@@ -263,7 +263,8 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   apron(spine, shops, 5.5);
   apron(west, [stop, ...w.slice(4)], 4.5);
   apron(east, [e[0], e[1], row[0]], 4.5);
-  curb(spine, [endShop, startShop]);
+  // The opposite curb follows the school loading bays in GranbyStreet.
+  curb(spine, [endShop, startShop], 1);
   // Continue the lane pair beyond the core marking pass, ending
   // short of both the College turn and the skew Tazewell crossing.
   for (const side of [-1, 1]) {

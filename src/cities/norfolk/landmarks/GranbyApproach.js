@@ -1,4 +1,5 @@
 import { federalBuilding, shulman } from './GranbyCivic.js';
+import { granbySchool } from './GranbySchool.js';
 import { granbyBrooke } from './GranbyBrooke.js';
 import { granbyMain } from './GranbyMain.js';
 import { northShowrooms, wilsonCorner } from './GranbyNorth.js';
@@ -11,6 +12,10 @@ import { roofSheets } from './parts.js';
 const { masonry, lintel, precast, cornice, slate, silver, recess, roofs } = FRONTAGE;
 
 export function addGranbyApproach(granby, b, glass, decks) {
+  if (b.id === 408721990 || b.id === 408721994) {
+    granbySchool(granby, b, glass, decks);
+    return true;
+  }
   if (b.id === 407402951) {
     federalBuilding(granby, b, glass, decks);
     return true;

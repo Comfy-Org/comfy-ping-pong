@@ -1561,6 +1561,57 @@ function granbyReturn(mass, borders, kerbs, surface, x, z, sx, sz, slope, radius
   borders.push({ stations: arc, width: raised ? 0.31 : 0 });
 }
 
+// Granby between Market and Tazewell. Keep the through lane straight
+// and open two pockets on the east, with a full apron in front of the
+// school. All distances run south from the mapped Market junction.
+function schoolWalk({ roads, buildings, paths }, { promenade, borders, landings, white }, kerbs, asphalt, mass) {
+  const road = roads.find(r => r.id === 1217201552);
+  const { length, point } = edgeFrame(road.pts[7], road.pts[6]);
+  const edge = road.width / 2;
+  const stations = [point(4.29, edge)];
+  for (const [start, depth] of [[7.4, 1.78], [42.2, 1.55]]) {
+    for (const side of [1, -1]) {
+      for (let i = 0; i <= 8; i++) {
+        const u = i / 8, t = side > 0 ? u : 1 - u;
+        const along = start + (side > 0 ? 0 : 16.2) + u * 4;
+        stations.push(point(along, edge + depth * t * t * (3 - 2 * t)));
+      }
+    }
+    for (const t of [start + 4, start + 10.1, start + 16.2]) {
+      white.ribbon([point(t, edge + 0.1), point(t, edge + depth - 0.18)], 0.09, false);
+    }
+  }
+  stations.push(point(length - 3.04, edge));
+  asphalt.shape([point(4.29, edge - 0.4), ...stations, point(length - 3.04, edge - 0.4)]);
+  kerbs.ribbon(stations, 0.65, false);
+  banks(mass, borders, stations, 0, [1]);
+  // The brick bed extends under the scored through walk. Split the
+  // entrance fans at that walk, following its slight skew to Granby.
+  const walk = paths.find(p => p.id === 613609610).pts;
+  const [x, z] = walk[2], [u, v] = walk[1];
+  const axis = h => x + (u - x) * (h - z) / (v - z);
+  promenade.shape([point(4.29, edge), point(4.29, 10.8),
+    point(length - 3.04, 10.8), point(length - 3.04, edge)]);
+  for (const [id, side, bays] of [[408721990, 7, 3], [408721994, 0, 5]]) {
+    const { ring } = buildings.find(b => b.id === id);
+    const wall = edgeFrame(ring[side], ring[(side + 1) % ring.length]);
+    const half = wall.length / 2, width = wall.length / bays;
+    const [, centre] = wall.point(half);
+    landings.push({ length: 2.6, width, files: 3, at(t, d) {
+      const f = t / 2.6, h = centre - d * 1.44;
+      const [a, b] = wall.point(half + d * (width - 1.46) / width, -1.51);
+      return [axis(h) + 1.2 + (a - axis(h) - 1.2) * f, h + (b - h) * f];
+    } });
+    // Only the main entrance opens onto the full-width curb.
+    // The other fan stops at the through walk beside the lay-by.
+    if (id !== 408721990) continue;
+    landings.push({ length: 1.78, width: 8.28, files: 4, at(t, d) {
+      const h = centre - d, start = point(h - road.pts[7][1], edge + 0.53)[0];
+      return [start + (axis(h) - 1.2 - start) * t / 1.78, h];
+    } });
+  }
+}
+
 // The shop walk is narrow, but the opposite side opens into a brick
 // forecourt. Keep the cross aisles on the same grid as the colonnade.
 function civicWalk({ promenade, walks, downtown, borders, yellow, white, crossingBed },
@@ -1683,6 +1734,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);
   campusWalk(avenues, kerbs, asphalt, mass, paths, garden);
   collegeShops(avenues, kerbs, asphalt, mass);
+  schoolWalk({ roads, buildings, paths }, avenues, kerbs, asphalt, mass);
   studentCourt(avenues);
   theatreWalk(avenues, kerbs, asphalt, mass);
   loftCourts({ roads, buildings }, avenues, kerbs, asphalt, mass);

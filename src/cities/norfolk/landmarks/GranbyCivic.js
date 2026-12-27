@@ -3,7 +3,7 @@ import { around, brickFace, face, lights } from './StreetFront.js';
 import { doors } from './NorthTrim.js';
 import { roofSheets } from './parts.js';
 
-const { bronze, cornice, exchangeStone, lintel, masonry, recess, roofs,
+const { bronze, cornice, exchangeStone, lintel, masonry, precast, recess, roofs,
   silver, slate, lancet, officeGlass } = FRONTAGE;
 
 // A ribbon is one recessed run of glass, with a continuous transom.
@@ -256,19 +256,37 @@ export function shulman({ mass, brick, formwork }, ring, glass, decks) {
     const span = (w - end) / 3;
     for (let j = 0; j < 3; j++) {
       const x = end + (j + 0.5) * span;
-      const l = x - span * 0.38, r = x + span * 0.38;
+      // Tall steel lights run through the upper storeys. Carry the
+      // dark spandrels up into a segmental head with a pale hood.
+      const half = span * 0.354, l = x - half, r = x + half;
+      const spring = top - 2.03;
+      f.panel(l, r, belt + 0.43, spring, bronze, 0.036);
       for (let k = 0; k < 3; k++) {
-        const y = belt + 0.62 + 4.06 * k;
-        lights(glass, f, l, r, y, y + 3.24, 3, bronze, j + k);
-        band(l - 0.11, r + 0.11, y - 0.16, y, 0.22, cornice);
-        f.panel(l, r, y + 2.31, y + 2.42, bronze, 0.107);
+        const y = belt + 0.62 + 3.93 * k, head = k === 2 ? spring : y + 3.51;
+        lights(glass, f, l, r, y, head, 3, bronze, j + k);
+        band(l, r, head - 0.87, head - 0.78, 0.14, bronze);
+        band(l, r, y - 0.16, y, 0.18, k ? bronze : cornice);
       }
+      for (const t of [l - 0.12, r]) band(t, t + 0.12, belt + 0.42, spring, 0.22, bronze);
+      for (const [width, rise, depth, tone] of [[half + 0.32, 0.88, 0.21, lintel],
+        [half + 0.12, 0.65, 0.23, bronze], [half, 0.51, 0.25, recess]]) {
+        const cut = t => {
+          const dx = width * Math.max(0.002, 1 - t);
+          return f.rect(x - dx, x + dx, depth, 0);
+        };
+        const y = t => spring + rise * t * (2 - t);
+        for (let i = 0; i < 10; i++) {
+          mass.loft(cut(i / 10), cut((i + 1) / 10), y(i / 10), y((i + 1) / 10), tone);
+        }
+      }
+      band(x - 0.15, x + 0.15, spring + 0.61, top - 0.78, 0.29, precast);
       const pier = x - span / 2;
       band(pier, pier + 0.43, belt, top - 0.49, 0.27, masonry[0]);
-      band(pier - 0.04, pier + 0.48, top - 1.12, top - 0.53, 0.46, bronze);
+      mass.loft(f.rect(pier + 0.13, pier + 0.3, 0.31, 0), f.rect(pier - 0.12, pier + 0.55, 0.53, 0),
+        top - 2.21, top - 0.68, lintel);
     }
-    band(end, w, top - 0.61, top - 0.37, 0.84, slate);
-    band(end, w, top - 0.37, top - 0.26, 0.89, cornice);
+    band(end, w, top - 0.74, top - 0.42, 0.73, cornice);
+    band(end, w, top - 0.42, top - 0.26, 0.89, lintel);
   });
   mass.block(base, { top: belt, tone: masonry[2], edges: false });
   mass.block(ring, { base: belt, top, tone: lintel, roof: roofs[2], soffit: true });

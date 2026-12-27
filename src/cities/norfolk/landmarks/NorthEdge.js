@@ -1,7 +1,6 @@
 import { brookeBays, rockefeller } from './Rockefeller.js';
 import { boushCourt } from './BoushCourt.js';
 import { collegeShops } from './CollegeShops.js';
-import { artsEdge, artsFront } from './MonticelloArts.js';
 import { FRONTAGE } from '../materials.js';
 import { bellTower, churchyard } from './SaintPaulsChurch.js';
 import { granbyTazewell } from './GranbyTazewell.js';
@@ -35,8 +34,6 @@ const blocks = new Map([
   [408624579, [11.7, brown]],
   [408624580, [8.5, red]],
   [408624577, [8.4, brick[0]]],
-  // Arts block and theatre.
-  [408721994, [15.5, clay]], [408721990, [11.7, buff]],
   // City Hall Avenue, the low memorial buildings, towers and churchyard.
   [407402097, [8.9, ash]],
   [407402144, [null, clay, 28.8]], [407402202, [null, red, 21.8]],
@@ -92,13 +89,8 @@ export function northEdge(mass, bricks, decks, b, glass) {
   const garage = b.use === 'parking';
   const masonryWall = [red, clay, brown, buff, ...brick].includes(tone);
 
-  // The foundation, main wall and cap all follow the original polygon,
-  // including the inner faces of the arts recess.
-  const arts = artsEdge(id);
-  if (arts >= 0) artsFront(mass, bricks, glass, ring, arts, eaves, tone);
-  else mass.block(ring, { top: eaves, tone, roof: roofs[1] });
+  mass.block(ring, { top: eaves, tone, roof: roofs[1] });
   ring.forEach((a, i) => {
-    if (i === arts) return;
     const next = ring[(i + 1) % ring.length];
     if (Math.hypot(next[0] - a[0], next[1] - a[1]) < 0.1) return;
     if (masonryWall) brickFace(bricks, a, next, eaves, tone);
@@ -160,11 +152,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
       parkingRows(wall(6), eaves, 14, 7, [2, 13.4, 18.5, 30]);
       break;
     case 408624581: step(wall(3).rect(2, 26, -0.8, -10.3), 18.3, buff, 1); break;
-    case 408721994: step(wall(3).rect(5, 41, -3, -18), 19.2, buff, 1); break;
-    case 408721990: // Split the two ends at the recessed court.
-      step(wall(0).rect(1, 25, -1, -12), 15.4, red, 1);
-      step(wall(0).rect(37, 62, -1, -12), 14.2, clay);
-      break;
     case 407402097: hip(2, 0.3, 39.3, 0.2, 18.4, 12.6); break;
     case 407402144:
       step(wall(2).rect(0.7, 21, -19.5, -60), b.top, buff, 8);

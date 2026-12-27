@@ -1,4 +1,3 @@
-import { artsEdge } from './MonticelloArts.js';
 import { FRONTAGE } from '../materials.js';
 import { tazewellTrim } from './Tazewell.js';
 import { civicEntry, garageBays, hotelTrim } from './CityHallFronts.js';
@@ -16,7 +15,6 @@ const fronts = new Map([
   [408624584, [3, 2]], [408624583, [0, 4]], [408624582, [3, 2]], [408624581, [2, 3]],
   [408624579, [0]], [408624580, [0]],
   [408624577, [4, 3]],
-  [408721994, [0, 1, 2]], [408721990, [7, 1]],
 ]);
 
 // A few complete OSM polygons continue beyond the survey circle.
@@ -305,7 +303,7 @@ export function northFronts(mass, glass, ring, id, top, base = 0, floors = 0) {
   const spans = ring.map((p, i) => frontage(mass, p, ring[(i + 1) % ring.length]));
   const shops = fronts.get(id);
   spans.forEach((span, i) => {
-    if (!span || (!base && i === artsEdge(id))) return;
+    if (!span) return;
     const { wall: f } = span;
     if (base) upper(mass, glass, f, id, base, top, floors);
     else if (shops) {
