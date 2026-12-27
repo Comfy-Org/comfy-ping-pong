@@ -84,8 +84,8 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   clockCorner(roads, avenues, kerbs, asphalt, mass);
   studioStreet(avenues, kerbs, asphalt, mass);
   hotelApproach(avenues, kerbs, asphalt, mass, shadows);
-  yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders: avenues.borders });
-  garageAprons(avenues, kerbs, asphalt, mass);
+  const garageBank = yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders: avenues.borders });
+  garageAprons(avenues, kerbs, asphalt, mass, garageBank);
   buteFrontage(avenues, kerbs, asphalt, mass);
   exchangeGround(roads, avenues, kerbs, asphalt, mass);
   yorkCourt(roads, avenues, kerbs, asphalt, mass);
@@ -1015,7 +1015,7 @@ function hotelApproach({ brick, grass, walks, bars }, kerbs, asphalt, mass, shad
 // Two different lane transitions share the curve between York and Bute.
 // Sample the gutter and the asphalt on the same normals through both.
 function yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders }) {
-  const banks = [[], []], exchange = [];
+  const banks = [[], []], exchange = [], garage = [];
   for (const road of roads) {
     if (![277422288, 555199920, 1061019852, 1366371721, 1061019849, 1492961073].includes(road.id)) continue;
     const { left, right, sign } = carriagewayEdges(road);
@@ -1029,9 +1029,12 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders }) {
         if (z >= 51.8 && z <= 100.5) exchange.push(at);
       }
     }
+    if (road.id === 555199920 || road.id === 1366371721) {
+      garage.push(...right.filter(at => at(0)[1] >= 54.8 && at(0)[1] <= 109.4));
+    }
     // Keep the outer lip below the walk at both sets of crossings.
     const spans = sign > 0
-      ? [[21, 41], [58, 109], [135, 161]]
+      ? [[21, 41], [135, 161]]
       : [[7, 12], [20, 30], [125, 155]];
     for (const [start, end] of spans) {
       const run = right.filter(at => at(0)[1] >= start && at(0)[1] <= end);
@@ -1040,7 +1043,6 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders }) {
       kerbs.shape(strip(-0.14, 0.57));
       if (sign > 0 && end < 45) grass.shape(strip(0.52, 3.76));
       sidewalkCurb(mass, run, 0.34);
-      if (sign > 0 && start === 58) borders.push({ stations: run, width: 0.34 });
     }
   }
   exchange.sort((a, b) => b(0)[1] - a(0)[1]);
@@ -1113,16 +1115,51 @@ function yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders }) {
   brick.shape([[-298, 110], [-275, 105.8], [-237, 105.4], [-237, 114.4], [-263, 113.8],
     [-283.5, 115.6], [-290.1, 119.5], [-289.5, 158.5], [-297.1, 158.5], [-297.5, 136], [-300.2, 115.8]]);
   brick.shape([[-335.8, 129], [-319.7, 121.6], [-314, 157], [-324.3, 157], [-325.5, 136.5], [-334.9, 141]]);
+  garage.sort((a, b) => a(0)[1] - b(0)[1]);
+  return garage.filter((at, i) => !i || at(0)[1] - garage[i - 1](0)[1] > 0.2);
 }
 
 // Three sides of the garage meet the diagonal streets at different
 // setbacks. Measure the aprons from the walls, ending the granite at
 // the crosswalks and keeping both drive crossings flush.
-function garageAprons({ brick, walks, white, borders }, kerbs, asphalt, mass) {
+function garageAprons({ brick, walks, white, borders, landings }, kerbs, asphalt, mass, bank) {
   const { ring } = building(335844961);
   const { point: front, length } = edgeFrame(ring[1], ring[2]);
-  brick.shape([front(-3.8), front(-3.8, 8.35), front(31, 7.24),
-    front(length, 5.85), front(length + 5.38, 4.96), front(length + 5.38), front(length)]);
+  // Round the York corner into a single granite run all the way to
+  // Bute. Only the crossing ends drop, even at the split in the road.
+  const arc = curve(front(-4.23, 3.1), front(-3.28, 5.46), bank[0](0));
+  const turn = arc.slice(0, -1).map(([x, z], i) => {
+    const [u, v] = arc[Math.max(0, i - 1)], [a, b] = arc[i + 1];
+    const scale = 1 / Math.hypot(a - u, b - v);
+    return d => [x + (v - b) * scale * d, z + (a - u) * scale * d];
+  });
+  const stations = [...turn, ...bank];
+  const lip = stations.map(at => at(0));
+  asphalt.shape([...lip, ...stations.map(at => at(-1.45)).reverse()]);
+  asphalt.shape([front(-7.22, 3.1), ...lip.slice(0, turn.length + 1), front(1.1, 10), front(-7.22, 10)]);
+  brick.shape([front(-4.23), ...stations.map(at => at(0.18)), front(length + 5.38, 4.96),
+    front(length + 5.38), front(length)]);
+  kerbs.ribbon(stations.map(at => at(0.14)), 0.68, false);
+  sidewalkCurb(mass, stations, 0.34);
+  borders.push({ stations, width: 0.34 });
+
+  // Split the wide brick verge with a scored concrete walk. Interpolate
+  // across the taper so the curbside brick border stays the same width.
+  const [x, z] = front(0), [u, v] = front(length);
+  const edge = bank.map(at => {
+    const [a, b] = at(0.94);
+    return { s: ((a - x) * (u - x) + (b - z) * (v - z)) / length,
+      depth: ((a - x) * (v - z) - (b - z) * (u - x)) / length };
+  });
+  const width = 2.8;
+  landings.push({ length: edge.at(-1).s - edge[0].s, width, at(t, d) {
+    const s = edge[0].s + t;
+    let i = 1;
+    while (i < edge.length - 1 && edge[i].s < s) i++;
+    const a = edge[i - 1], b = edge[i];
+    const outer = a.depth + (b.depth - a.depth) * (s - a.s) / (b.s - a.s);
+    return front(s, 3.28 + (outer - 3.28) * (0.5 + d / width));
+  } });
 
   // A flared apron with quarter-round returns into the running curb.
   // Use the same arc for asphalt, stone and its brick header course.
