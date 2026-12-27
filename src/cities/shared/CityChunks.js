@@ -188,14 +188,17 @@ export class CityChunks {
   /**
    * Optional render-time update for a Three scene. Camera cuts and turns can
    * happen after the street ticks. Include offscreen casters for the sun.
-   * Pass a live shadow frustum or the directional light's shadow object.
-   * Update it whenever the light moves. With the object, static batches can
-   * trim each camera's draw independently. Other passes retain the union.
+   * Pass a directional light to follow visibility and castShadow changes,
+   * or supply its shadow object or a live frustum. Update the frustum when
+   * the light moves. With a light or shadow object, static batches can trim
+   * each camera's draw independently. Other passes retain the union.
    * WebGL shadow maps need only casters, except VSM also draws receivers.
    * Call the returned function when leaving the street.
    */
-  watch(scene, camera, shadow) {
+  watch(scene, camera, source) {
     const view = new Frustum(), matrix = new Matrix4(), position = new Vector3();
+    const light = source?.isDirectionalLight ? source : null;
+    const shadow = light ? light.shadow : source;
     const sun = shadow?.isDirectionalLightShadow ? shadow : null;
     const pass = {
       camera, view, sun,
@@ -209,7 +212,10 @@ export class CityChunks {
       if (current !== camera) return;
       pass.castersOnly = renderer?.isWebGLRenderer && renderer.shadowMap.type !== VSMShadowMap;
       view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      this.update(position.setFromMatrixPosition(camera.matrixWorld), view, sun ? sun.getFrustum() : shadow, pass);
+      // A quality change can switch shadows off or back on between draws.
+      const disabled = renderer?.shadowMap?.enabled === false || (light && (!light.visible || !light.castShadow));
+      const casters = disabled ? null : sun ? sun.getFrustum() : shadow;
+      this.update(position.setFromMatrixPosition(camera.matrixWorld), view, casters, pass);
     };
     scene.onBeforeRender = render;
     return () => {

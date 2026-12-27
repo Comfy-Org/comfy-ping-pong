@@ -888,6 +888,37 @@ function aimSun(light, x) {
   light.shadow.updateMatrices(light);
 }
 
+test('a watched light includes offscreen casters only while shadows are enabled', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const wall = new Mesh(wallRuns());
+  wall.castShadow = true;
+  chunks.addStatic('wall', wall, { cullRanges: true });
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  aimSun(light, 10);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const stop = chunks.watch(scene, camera, light);
+  const draw = () => {
+    scene.onBeforeRender(renderer, scene, camera);
+    return wall.geometry.drawRange.count;
+  };
+  const near = 512 * 3, both = near + 3;
+  assert.equal(draw(), near);
+  light.castShadow = true;
+  assert.equal(draw(), both);
+  light.visible = false;
+  assert.equal(draw(), near);
+  light.visible = true;
+  renderer.shadowMap.enabled = false;
+  assert.equal(draw(), near);
+  renderer.shadowMap.enabled = true;
+  assert.equal(draw(), both);
+  light.castShadow = false;
+  assert.equal(draw(), near);
+  stop();
+});
+
 test('only the watched sun trims static ranges, restoring the union before the camera draw', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
