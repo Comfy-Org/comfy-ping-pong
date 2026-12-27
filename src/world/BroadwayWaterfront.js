@@ -627,24 +627,30 @@ function studioFrontage(batch,at,rear,lotGrade,concrete,border) {
     const [a,ha]=studio[i-1], [b,hb]=studio[i];
     batch.quad(concrete,at(a,-56,ha),at(b,-56,hb),inner(b,hb),inner(a,ha));
   }
-  // Each section runs from under the plinth to the curb. Follow the
-  // same sloping plane as the road through the corner and gutter.
-  const curbLine=[
-    [-486,-56],[-476.5,-69],[-475.5,-72],[-475.25,-75],[-476.25,-78],[-495.1,-115.9],
-  ];
+  // Round the forecourt into Vallejo. The end station is the .90
+  // sidewalk return on the first cross section of the uphill road.
+  // Use the curve tangent for the granite face and the drainage pan.
   const pad=(u,v,lift)=>at(u,v,lotGrade(u,v)+lift);
   const corner=pad(-486,-86,0);
-  const edge=([u,v])=>{
-    const h=Math.min(.15,(-56-v)*.03);
-    return [pad(u,v,h),pad(u,v,Math.min(h,.02)),pad(u+.4,v-.2,.018)];
+  const curve=new THREE.CubicBezierCurve(
+    new THREE.Vector2(-479.5,-64.9),new THREE.Vector2(-474.9,-71.2),
+    new THREE.Vector2(-474.5,-74.5),new THREE.Vector2(-478,-81.42));
+  const profile=(point,tangent,lift)=>{
+    const normal=new THREE.Vector2(-tangent.y,tangent.x).normalize();
+    const edge=(d,h)=>pad(point.x+d*normal.x,Math.min(-56,point.y+d*normal.y),h*lift);
+    return [edge(0,.14),edge(.17,.14),edge(.21,.108),edge(.21,.012),
+      edge(.35,.009),edge(.68,.018)];
   };
-  for(let i=1;i<curbLine.length;i++){
-    const [a,b,c]=edge(curbLine[i-1]), [d,e,f]=edge(curbLine[i]);
-    batch.triangle(concrete,corner,a,d);
-    batch.quad(border,a,d,e,b);
-    batch.quad(concrete,b,e,f,c);
+  const sections=[profile(new THREE.Vector2(-486,-56),curve.getTangent(0),0)];
+  for(let i=0;i<=14;i++)sections.push(profile(curve.getPoint(i/14),curve.getTangent(i/14),1));
+  sections.push(profile(new THREE.Vector2(-495.1,-115.9),new THREE.Vector2(-.452,-.892),1));
+  const finishes=[concrete,border,border,concrete,concrete];
+  for(let i=1;i<sections.length;i++){
+    const a=sections[i-1],b=sections[i];
+    batch.triangle(concrete,corner,a[0],b[0]);
+    for(let j=0;j<finishes.length;j++)batch.quad(finishes[j],a[j],b[j],b[j+1],a[j+1]);
   }
-  batch.triangle(concrete,corner,edge(curbLine.at(-1))[0],pad(-505,-112,.17));
+  batch.triangle(concrete,corner,sections.at(-1)[0],pad(-505,-112,.17));
 }
 
 // Keep the coarse asphalt grain on the bend but carry the lighter

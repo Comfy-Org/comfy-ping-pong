@@ -5,47 +5,70 @@ import { broadwayBrick } from './BroadwayCorner.js';
 // the bayview footprint including the jog at the north end. Recesses,
 // floor splits and roof plant heights are estimates from SFGATE's KGO
 // exterior photos (18158733, 21303172) and Esri World Imagery.
-function broadcastCenter(batch, wall, ring, top, finish, shell, inset, brick, glazing, concrete, ribbonBand) {
+function broadcastCenter(batch, wall, ring, top, finish, inset, brick, studioBay, concrete, ribbonBand) {
   const cap = finish('#ddd6c8'), shade = finish('#403935'), steel = finish('#454f54');
   const roof = finish('#a09c8e'), pane = finish('#506779');
   const faces = outline => outline.map((p,i) => wall(p,outline[(i+1)%outline.length]));
   const outer = faces(ring);
-  const podium = inset(ring,.953);
-  // Keep the corner solid on Vallejo. The low bank of windows on
-  // the water side starts beyond the service recess under the cantilever.
-  shell(batch,podium,podium,-.2,top-8.15,brick);
+  // The brick plinth turns under the overhang. Cut the openings into
+  // the long walls so the sill, end returns and recessed glass remain
+  // distinct at grazing angles. The Vallejo corner has a deeper service
+  // bay between a broad blind pier and the first bank of windows.
+  const podium = inset(ring,.946);
+  const soffit=top-8.15, sill=top-10.77;
   for (const [i,w] of faces(podium).entries()) {
-    if (i>4 || w.length<9) continue;
-    const end = w.length-(i===3 ? 10 : 1.5);
-    const bays = Math.round(end/12);
-    w.panel(shade,0,w.length,top-8.58,top-8.15,-.025);
-    if (i===3) {
-      w.box(shade,end,end+2.8,top-11.1,top-8.35,-.1,0);
-      w.panel(steel,end+.13,end+2.67,top-11,top-8.69,-.13);
+    const L=w.length;
+    if(i>4 || L<9){
+      w.panel(brick,0,L,-.2,soffit);
+      continue;
     }
-    for (let j=0;j<bays;j++) {
-      if (i===4 && (j===0 || j%3===2)) continue;
-      const b = end-j*end/bays, a = b-8.2;
-      // The plinth closes the back. Only the shaded surround and
-      // the sill edge show under the cantilever from the waterfront.
-      w.panel(shade,a,b,top-11.15,top-8.41,-.16);
-      for (let k=0;k<3;k++) {
-        glazing(w,a+.1+k*2.67,a+2.73+k*2.67,top-10.98,top-8.61,-.18,2,3+k%2);
+    const end=L-(i===3 ? 12.9 : 1.7);
+    const count=Math.round(end/11.6);
+    let left=0;
+    function opening(a,b,depth,tile,base=sill){
+      const side=u=>batch.quad(shade,w.point(u,base,0),w.point(u,base,depth),
+        w.point(u,soffit,depth),w.point(u,soffit,0));
+      w.panel(brick,left,a,sill,soffit);
+      side(a);side(b);
+      batch.quad(steel,w.point(a,base,0),w.point(b,base,0),
+        w.point(b,base,depth),w.point(a,base,depth));
+      studioBay(w,a,b,base,soffit,depth,tile);
+      left=b;
+    }
+    if(i!==3)w.panel(brick,0,L,-.2,sill);
+    for(let j=0;j<count;j++){
+      if(i===4 && (j===0 || j%3===2))continue;
+      const b=end*(j+1)/count;
+      opening(b-Math.min(8.35,end/count-.92),b,.38,(i+j)%2);
+    }
+    if(i===3){
+      // The photo shows a low landing below the window sill. Fit
+      // the service stair entirely under the cantilever, off the walk.
+      const a=end+.48,b=end+4.76,landing=sill-1.00;
+      w.panel(brick,0,a,-.2,sill);
+      w.panel(brick,b,L,-.2,sill);
+      w.panel(brick,a,b,-.2,landing);
+      opening(a,b,1.14,2,landing);
+      for(let k=0;k<4;k++){
+        const h=landing-.17*k,d=-.29*k;
+        batch.quad(roof,w.point(a,h,d),w.point(b,h,d),w.point(b,h,d-.29),w.point(a,h,d-.29));
+        w.panel(shade,a,b,k===3 ? 1.39 : h-.17,h,d-.29);
+        for(const u of [a,b])batch.quad(brick,w.point(u,1.39,d),w.point(u,1.39,d-.29),
+          w.point(u,h,d-.29),w.point(u,h,d));
       }
-      w.panel(steel,a,b,top-11.21,top-11.1,-.29);
     }
+    w.panel(brick,left,L,sill,soffit);
   }
 
   // The lower ribbon nearly meets the fascia. Set the top storey
   // behind an open terrace, with a continuous shadow under each lip.
-  const crown = inset(ring,.985);
-  for (const [outline,lo,hi] of [[ring,-8.15,-6],[ring,-3.89,-1.61],[crown,-.27,1.45]]) {
+  const crown = inset(ring,.975);
+  for (const [outline,lo,hi] of [[ring,-8.15,-6.06],[ring,-3.91,-1.38],[crown,-.19,1.56]]) {
     batch.floor(shade,outline,top+lo);
     batch.floor(cap,outline,top+hi);
     for (const w of faces(outline)) concrete(w,top+lo,top+hi);
   }
-  for (const [scale,lo,hi] of [[.993,-6,-3.89],[.956,-1.61,-.27]]) {
-    const terrace = scale===.956;
+  for (const [scale,lo,hi,terrace] of [[.990,-6.06,-3.91,false],[.959,-1.38,-.19,true]]) {
     for (const [i,w] of faces(inset(ring,scale)).entries()) {
       if (i>4) {
         w.panel(pane,0,w.length,top+lo,top+hi);
@@ -56,7 +79,7 @@ function broadcastCenter(batch, wall, ring, top, finish, shell, inset, brick, gl
       if (terrace) {
         const edge = outer[i];
         for (const y of [.38,.77,1.04]) edge.panel(steel,0,edge.length,top+lo+y,top+lo+y+.045);
-        for (let j=0;j<n;j+=2) {
+        for (let j=0;j<n;j+=3) {
           const a = edge.length*j/n;
           edge.panel(steel,a,a+.06,top+lo,top+lo+1.04);
         }
@@ -66,28 +89,27 @@ function broadcastCenter(batch, wall, ring, top, finish, shell, inset, brick, gl
 
   // The long stair/plant enclosure parallels the south wall. Leave
   // clear roof between it, the shorter return and the cooling banks.
-  const south = outer[4], deck = top+1.45;
-  function housing(a,b,d,width,height) {
+  const south = outer[4], deck = top+1.56;
+  function housing(a,b,d,width,height,base=deck) {
     const high = deck+height;
     // A single closed top over four exposed faces. No interior lid or
     // hidden contact faces where the screen meets the roof deck.
     const corner=(u,v)=>south.point(u,high+.19,v);
-    for(const z of [d,d+width])south.panel(roof,a,b,deck,high+.19,z);
-    for(const u of [a,b])batch.quad(roof,south.point(u,deck,d),south.point(u,deck,d+width),
+    for(const z of [d,d+width])south.panel(roof,a,b,base,high+.19,z);
+    for(const u of [a,b])batch.quad(roof,south.point(u,base,d),south.point(u,base,d+width),
       corner(u,d+width),corner(u,d));
     batch.quad(cap,corner(a,d),corner(a,d+width),corner(b,d+width),corner(b,d));
-    south.panel(steel,a+.72,b-.72,deck+.38,high-.3,d-.03);
-    for (const x of [a,b]) {
-      const end = x+(x===a ? -.02 : .02);
-      const p = (y,z)=>south.point(end,y,d+z);
-      batch.quad(steel,p(deck+.38,.8),p(deck+.38,width-.8),p(high-.3,width-.8),p(high-.3,.8));
-    }
+    // Only the two exposed sides of the tall plant rooms carry screens.
+    if(height<2)return;
+    south.panel(steel,a+.72,b-.72,base+.23,high-.23,d-.03);
+    const end=(y,z)=>south.point(a-.025,y,d+z);
+    batch.quad(steel,end(base+.23,.8),end(base+.23,width-.8),end(high-.23,width-.8),end(high-.23,.8));
   }
   // Stepped access head and open guard above the south plant screen.
-  housing(12,42,9,10,2.85);
-  housing(13,17,9.8,4.2,4.15);
-  for (const y of [3.58,4.08]) south.panel(steel,17,23,deck+y,deck+y+.07,9.12);
-  for (let x=17;x<=23;x+=2) south.panel(steel,x,x+.08,deck+3,deck+4.15,9.12);
+  housing(11,42,8.6,10.4,2.56);
+  housing(12,17,9.3,4.2,3.81,deck+2.75);
+  for (const y of [3.33,3.88]) south.panel(steel,17,23,deck+y,deck+y+.07,9.12);
+  for (let x=17;x<=23;x+=2) south.panel(steel,x,x+.08,deck+2.75,deck+3.93,9.12);
   housing(31,41,19,21,2.2);
   housing(49,64,32,13,3.1);
   for (let a=35;a<65;a+=7.5) housing(a,a+6.65,54,7,1.75);
@@ -104,12 +126,22 @@ function precastPanels(ctx) {
   }
   ctx.fillStyle=wash;
   ctx.fillRect(0,0,320,64);
+  // Add the aggregate before copying the panels into the distant
+  // ribbon. Image data uses canvas coordinates, outside the transform.
+  const grain=ctx.getImageData(0,192,320,64);
+  for(let i=0;i<grain.data.length;i+=4){
+    const tone=Math.sin(i*13.43+19*Math.cos(i*.87))*9;
+    grain.data[i]+=tone+7;
+    grain.data[i+1]+=tone+2;
+    grain.data[i+2]+=tone-6;
+  }
+  ctx.putImageData(grain,0,192);
   for (let x=0;x<320;x++) {
     ctx.fillStyle='rgba(76,60,45,'+(.04+.026*Math.sin(x*43.1)+.014*Math.sin(x*.12))+')';
     ctx.fillRect(x,0,1,64);
   }
   for (let x=0;x<320;x+=80) {
-    ctx.fillStyle='#645d56';
+    ctx.fillStyle='#938a7c';
     ctx.fillRect(x+1,0,1,64);
     ctx.fillStyle='#eee4ce';
     ctx.fillRect(x+2,0,1,64);
@@ -295,7 +327,7 @@ function skylineGlazing(batch,finish) {
   canvas.width=1024; canvas.height=768;
   const ctx=canvas.getContext('2d');
   const glass=['#4e6671','#79929b','#445464','#61757e'];
-  const ribbon=['#92a3b1','#a1adb7','#8b9ba8','#657485','#707f8b'];
+  const ribbon=['#939ea6','#b9bec0','#7e8b96','#657485','#707f8b'];
   for (let i=0;i<13;i++) {
     const x=i%8*64,y=Math.floor(i/8)*128;
     ctx.fillStyle='#343e46';
@@ -304,8 +336,8 @@ function skylineGlazing(batch,finish) {
       const reflection=ctx.createLinearGradient(x,y,x+2,y+64);
       reflection.addColorStop(0,'#1e2733');
       reflection.addColorStop(.16,i<11 ? '#62788c' : '#384952');
-      reflection.addColorStop(.68,ribbon[i-8]);
-      reflection.addColorStop(.76,i<11 ? '#94a2aa' : '#514f4a');
+      reflection.addColorStop(.46,ribbon[i-8]);
+      reflection.addColorStop(.85,i<11 ? '#819295' : '#514f4a');
       reflection.addColorStop(1,i<11 ? '#6c8191' : '#413f3d');
       ctx.fillStyle=reflection;
       ctx.fillRect(x+3,y+2,61,60);
@@ -374,11 +406,39 @@ function skylineGlazing(batch,finish) {
   // phase shift between faces. Pack each ribbon and four sets of
   // precast panels into the unused lower right corner of the atlas.
   for(let j=0;j<18;j++){
-    const tone=(Math.floor(j/3)+j%2)%3;
+    const tone=Math.floor(j/3)%3;
     ctx.drawImage(canvas,tone*64,128,64,64,586+j*24,514,24,54);
     ctx.drawImage(canvas,(3+j%2)*64,128,64,64,586+j*24,570,24,54);
   }
   for(let j=0;j<4;j++)ctx.drawImage(canvas,0,192,320,64,586+j*108,626,108,52);
+  // Three recessed lights share a reflected horizon. The third tile
+  // holds the shaded service door. Pack them below the concrete strip.
+  for(let i=0;i<3;i++){
+    const x=586+144*i,y=682;
+    ctx.fillStyle='#211f21';ctx.fillRect(x,y,144,80);
+    if(i===2){
+      const lining=ctx.createLinearGradient(x,y,x,y+80);
+      lining.addColorStop(0,'#201e1f');lining.addColorStop(.36,'#604c44');lining.addColorStop(1,'#866a5b');
+      ctx.fillStyle=lining;ctx.fillRect(x+3,y+10,138,70);
+      ctx.fillStyle='#655d55';ctx.fillRect(x+53,y+26,54,54);
+      ctx.fillStyle='#2a2b29';ctx.fillRect(x+56,y+29,48,51);
+      ctx.fillStyle='#827468';ctx.fillRect(x+58,y+31,44,49);
+      continue;
+    }
+    const sky=ctx.createLinearGradient(x,y,x,y+80);
+    sky.addColorStop(0,'#171c21');
+    sky.addColorStop(.27,i ? '#656e70' : '#49545e');
+    sky.addColorStop(.62,i ? '#97a2a2' : '#849497');
+    sky.addColorStop(.82,'#4a4743');sky.addColorStop(1,'#343537');
+    ctx.fillStyle=sky;ctx.fillRect(x+2,y+6,140,69);
+    for(let j=0;j<28;j++){
+      const h=12+10*Math.sin(j*.46+i)+6*Math.cos(j*1.5);
+      ctx.fillStyle='rgba(37,41,36,.41)';ctx.fillRect(x+2+j*5,y+74-h,5,h);
+    }
+    ctx.fillStyle='#232427';
+    for(const u of [47,95])ctx.fillRect(x+u,y+5,2,70);
+    ctx.fillStyle='#81786e';ctx.fillRect(x+2,y+76,140,2);
+  }
   const mat=finish('#ffffff'),map=new THREE.CanvasTexture(canvas);
   map.colorSpace=THREE.SRGBColorSpace;
   map.anisotropy=4;
@@ -398,6 +458,10 @@ function skylineGlazing(batch,finish) {
   function sashStack(w,a,b,lo,hi,d,style){
     w.panel(mat,a,b,lo,hi,d);
     tileUV(style===8?520:64*style,514,64,250);
+  }
+  function studioBay(w,a,b,lo,hi,depth,tile){
+    w.panel(mat,a,b,lo,hi,depth);
+    tileUV(586+144*tile,682,144,80);
   }
   function ribbonBand(w,lo,hi,n,face,terrace){
     let start=terrace?0:[0,12,6][face%3];
@@ -462,7 +526,7 @@ function skylineGlazing(batch,finish) {
     else if(tile==='factory')tileUV(928,68,96,88);
     else tileUV(928+32*tile,0,32,64);
   }
-  return {glazing,sashStack,strip,davis,grille,loftLight,concrete,ribbonBand};
+  return {glazing,sashStack,strip,davis,grille,loftLight,concrete,ribbonBand,studioBay};
 }
 
 // Match unnamed OSM outlines by their first east/north vertex, independent
@@ -480,7 +544,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
   const glass = ['#4e6671','#79929b','#445464','#61757e'].map(finish);
   let brick;
 
-  const {glazing,sashStack,strip,davis,grille,loftLight,concrete,ribbonBand}=skylineGlazing(batch,finish);
+  const {glazing,sashStack,strip,davis,grille,loftLight,concrete,ribbonBand,studioBay}=skylineGlazing(batch,finish);
   function windowBay(w,a,b,lo,hi,sign,tone,depth=0) {
     glazing(w,a,b,lo,hi,depth+.16*sign,b-a>1.6 ? 1 : 0,tone%4);
   }
@@ -1210,7 +1274,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     if (!kind) return false;
     const side = kind==='studio'?4:0;
     brick ??= broadwayBrick(finish,wall(ring[side],ring[side+1]));
-    if (kind==='studio') broadcastCenter(batch,wall,ring,base+h,finish,shell,inset,brick,glazing,concrete,ribbonBand);
+    if (kind==='studio') broadcastCenter(batch,wall,ring,base+h,finish,inset,brick,studioBay,concrete,ribbonBand);
     else if (kind==='bayCommons') bayCommons(ring,base);
     else if (kind==='commons') commons(ring,base,h);
     else if (kind==='cove' || kind==='davis') housing(ring,base,kind==='cove');
