@@ -681,12 +681,80 @@ function approachAsphalt(batch,roads,length){
   };
 }
 
+// Local metres from the northeast end of the pad, x along the walk,
+// y inland. Estimate the stagger and open aisle from the Esri aerial.
+// Both the paint and stationary cars follow this layout across the fold.
+const stallPitch=2.72, stallDepth=5.3;
+const parkingRows=[
+  // x, y, bays, rake, occupied bays
+  [12,.45,6,1.35,[1,2,5]],
+  [37,.45,18,1.35,[0,3,4,11,14,16]],
+  [29,12.6,20,-1.35,[1,8,9,14,18]],
+  [40,17.9,15,1.35,[2,5,9,12]],
+  [62,30,5,-1.35,[1,3]],
+];
+
+function stripeCourt(ctx){
+  // Transform the lot layout into the Davis street texture.
+  const angle=Math.atan2(19.21,37.38), c=Math.cos(angle), s=Math.sin(angle);
+  ctx.save();
+  ctx.transform(c,s,s,-c,-.09*c-30.05*s,-.09*s+30.05*c);
+  ctx.lineWidth=.135;
+  ctx.strokeStyle='#ccc9bb';
+  for(const [x,y,n,rake] of parkingRows){
+    const width=n*stallPitch;
+    ctx.beginPath();
+    ctx.moveTo(x,y);ctx.lineTo(x+width,y);
+    ctx.lineTo(x+width+rake,y+stallDepth);ctx.lineTo(x+rake,y+stallDepth);
+    ctx.closePath();
+    ctx.fillStyle='#505154';ctx.fill();
+    for(let i=1;i<n;i++){
+      const u=x+stallPitch*i;
+      ctx.moveTo(u,y);ctx.lineTo(u+rake,y+stallDepth);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function parkingCourt(parent,at,grade){
+  const point=(u,v)=>new THREE.Vector3(...at(u,v,grade(u,v)));
+  const poses=[];
+  for(const [x,y,,rake,occupied] of parkingRows){
+    for(const slot of occupied){
+      const u=-459+x+(slot+.5)*stallPitch+rake/2, v=-56-y-stallDepth/2;
+      const p=point(u,v);
+      const across=point(u+1,v).sub(p), inland=point(u,v-1).sub(p);
+      const up=inland.clone().cross(across).normalize();
+      const forward=across.multiplyScalar(rake).addScaledVector(inland,stallDepth).normalize();
+      if(slot%3)forward.negate();
+      const right=new THREE.Vector3().crossVectors(up,forward);
+      poses.push(new THREE.Matrix4().makeBasis(right,up,forward).setPosition(p));
+    }
+  }
+  const colors=['#dad8d2','#343740','#81898c','#424a54','#ebeae7','#733a3b','#b4b8bd'];
+  const {obj}=makeCar(3,{kind:'compact',color:'#ffffff',parked:true});
+  for(const part of obj.children){
+    // Turn the outer wheel faces out without reflecting instance matrices.
+    if(part.scale.x<0){part.scale.x=1;part.rotateY(Math.PI);}
+    part.updateMatrix();
+    const mesh=new THREE.InstancedMesh(part.geometry,part.material,poses.length);
+    mesh.name='Broadway parking court';
+    mesh.renderOrder=part.renderOrder;
+    poses.forEach((pose,i)=>{
+      mesh.setMatrixAt(i,new THREE.Matrix4().multiplyMatrices(pose,part.matrix));
+      if(part.name==='paint')mesh.setColorAt(i,new THREE.Color(colors[i%colors.length]));
+    });
+    parent.add(mesh);
+  }
+}
+
 // Give the two grades of the triangular lot a single continuous asphalt
 // finish. The Davis lane bends into Vallejo inside the parking rows in
 // the Esri aerial. Widths and wheel bands are visual estimates.
 function davisAsphalt(roads){
   const canvas=document.createElement('canvas');
-  canvas.width=1024;canvas.height=768;
+  canvas.width=1024;canvas.height=1024;
   const ctx=canvas.getContext('2d');
   ctx.fillStyle='#59595a';ctx.fillRect(0,0,canvas.width,canvas.height);
   // Eight texels per metre, aligned to the local Davis frontage.
@@ -704,6 +772,7 @@ function davisAsphalt(roads){
   const join=ctx.createLinearGradient(0,-41,0,-33);
   join.addColorStop(0,'#5b5754');join.addColorStop(1,'rgba(91,87,84,0)');
   ctx.fillStyle=join;ctx.fillRect(-14,-48,13,15);
+  stripeCourt(ctx);
   const raster=ctx.getImageData(0,0,canvas.width,canvas.height);
   let seed=25478371;
   for(let i=0;i<raster.data.length;i+=4){
@@ -720,14 +789,14 @@ function davisAsphalt(roads){
   // at upper left, while texture v increases from the bottom.
   map.matrixAutoUpdate=false;
   map.matrix.set(c/128,-s/128,.25-(c*x+s*z)/128,
-    -s/96,-c/96,.5+(s*x-c*z)/96,0,0,1);
+    -s/128,-c/128,.625+(s*x-c*z)/128,0,0,1);
   mat.map=map;
   return mat;
 }
 
 // Meet the existing terrain behind the Broadway curb without extending
 // the navigation polygons. The north pad fronts OSM parking area 25478371.
-function westFrontage(batch,ground,wall,solid,concrete,roads){
+function westFrontage(batch,ground,wall,solid,parent,concrete,roads){
   const border=solid('#98958a'),line=solid('#d7d4c1'),yellow=solid('#be994d'),turf=solid('#768157');
   const rise=(x,z)=>approachGrade(...pierCoordinates(x,z));
   const fill=(mat,points,y)=>batch.floor(mat,points.map(xy),y);
@@ -743,10 +812,13 @@ function westFrontage(batch,ground,wall,solid,concrete,roads){
     const apron=a< -486?concrete:roads;
     const front=u=>at(u,backWalk(u),u<=-466 ? .052 : .051);
     if (b===-389) {
-      // The asphalt starts climbing behind the level sidewalk return.
-      const corner=at(b,-49,.045);
-      batch.triangle(apron,front(a),front(b),corner);
-      batch.quad(apron,front(a),corner,at(b,-56,hb),at(a,-56,ha));
+      // Continue the level sidewalk past the curb return. Match the old
+      // ramp at the far joint with the approach from Vallejo.
+      const seam=at(a,-49,.051+(ha-.051)*(-49-backWalk(a))/(-56-backWalk(a)));
+      const toe=at(-448,-49,.045);
+      batch.quad(concrete,front(a),front(-448),toe,seam);
+      batch.quad(concrete,front(-448),front(b),at(b,-49,.045),toe);
+      batch.quad(apron,seam,toe,at(-448,-56,hb),at(a,-56,ha));
     } else batch.quad(apron,front(a),front(b),at(b,-56,hb),at(a,-56,ha));
     batch.quad(border,at(a,-56,ha),at(b,-56,hb),at(b,-56,-.15),at(a,-56,-.15));
     // Drop the road-facing curb at the existing signalised crossing.
@@ -760,7 +832,7 @@ function westFrontage(batch,ground,wall,solid,concrete,roads){
   // single slope left a 0.77 m vertical seam across the asphalt.
   const lotGrade=(u,v)=>{
     if(u< -459)return 1.04+(-56-v)*.019+(-459-u)*.007;
-    const rise=-56-v, hinge=(-389-u)*31/70;
+    const rise=-56-v, hinge=Math.max(0,-389-u)*31/70;
     const excess=Math.max(0,rise-hinge);
     return 1.04+rise*.019-excess*(.019-.39/60.8);
   };
@@ -796,14 +868,20 @@ function westFrontage(batch,ground,wall,solid,concrete,roads){
       batch.quad(border,vallejo(a,edge,h),vallejo(b,edge,k),vallejo(b,edge,-.65),vallejo(a,edge,-.65));
     }
   }
-  function ribbon(mat,a,b,width,lift){
-    const w=wall(xy(a),xy(b));
-    const edge=(u,d)=>{
-      const [x,,z]=w.point(u,0,d);
-      return [x,lotHeight(x,z)+lift,z];
-    };
-    batch.quad(mat,edge(0,0),edge(w.length,0),edge(w.length,width),edge(0,width));
+  // Section through the low retaining curb and planted bank. Drop the
+  // lip into a flared driveway opposite the break in the first row.
+  const bank=[[-448,0],[-446,1],[-431,1],[-430,0],[-422,0],[-421,1],[-367,1],[-365,0]];
+  function profile([u,k]){
+    const edge=(d,h)=>at(u,-49-d,.045+d*.995/7+h*k);
+    return [edge(0,0),edge(.18,0),edge(.21,.47),edge(.54,.47),edge(7,0)];
   }
+  for(let i=1;i<bank.length;i++){
+    const a=profile(bank[i-1]),b=profile(bank[i]);
+    const drive=bank[i-1][1]===0 && bank[i][1]===0;
+    const materials=[concrete,border,concrete,turf];
+    materials.forEach((mat,j)=>batch.quad(drive?roads:mat,a[j],b[j],b[j+1],a[j+1]));
+  }
+  parkingCourt(parent,at,lotGrade);
   // The existing Broadway skyline is on the rotated Davis / Front grid.
   // Turn the perspective lines through the Davis junction instead of
   // ending the road at the terrain seam. Scenery only, behind westWalk.
@@ -811,12 +889,8 @@ function westFrontage(batch,ground,wall,solid,concrete,roads){
   davisFrontage(batch,at,lotGrade,concrete,border,line,junction);
 
   studioFrontage(batch,at,rear,lotGrade,concrete,border);
-  for(let u=-438.1;u< -392;u+=2.65){
-    ribbon(line,[u,-56.4],[u+1.4,-61.4],.1,.022);
-    if(u> -421)ribbon(line,[u,-73],[u+2.2,-78],.1,.022);
-  }
   // Return the exposed edges to the sloping terrain.
-  for(const [a,b] of [[lot[1],lot[2]],[lot[2],lot[3]]]){
+  for(const [a,b] of [[[-389,-116.8],lot[2]],[lot[2],lot[3]]]){
     const [x,z]=xy(a),[r,s]=xy(b);
     batch.quad(border,[x,lotHeight(x,z),z],[r,lotHeight(r,s),s],[r,0,s],[x,0,z]);
   }
@@ -835,7 +909,10 @@ function westFrontage(batch,ground,wall,solid,concrete,roads){
   fill(concrete,rect(-312,-235,-49,-42.7),.045);
   const frontage=wall(xy([-312,-42.7]),xy([-235,-42.7]));
   frontage.box(border,0,frontage.length,-.09,.055,-.09,.09);
-  fill(concrete,rect(-389,-374,-49,-44.7),.044);
+  // Match the skew and grade of the Pier 9 sidewalk. A rectangular
+  // infill here left a wedge of exposed asphalt along the diagonal.
+  const walkEdge=u=>at(u,-42.88-(u+358.73)*.0195-2.15,.051);
+  batch.quad(concrete,walkEdge(-389),walkEdge(-374),at(-374,-49,.045),at(-389,-49,.045));
   // Broadway turns along the south edge of the triangular parking lot.
   // Follow the angle of the NorthPark arcade in the JLL aerial, ending
   // at its far corner. Widths and the transition off the DEM are estimates.
@@ -901,6 +978,11 @@ function westFrontage(batch,ground,wall,solid,concrete,roads){
     const a=sections[i-1];
     bendDistances.push(bendDistances[i-1]+Math.hypot(b[0]-a[0],center(b)-center(a)));
   }
+  const courtEdge=([v,u])=>{
+    const x=THREE.MathUtils.clamp(u-7,-389,-365);
+    return at(x,v,v>=-56 ? .045+(-49-v)*.995/7 : lotGrade(x,v));
+  };
+  const sidewalk=s=>point(s,low(s)-3.1,0);
   const surface=approachAsphalt(batch,roads,bendDistances.at(-1));
   for (let i=1; i<sections.length; i++) {
     const a=sections[i-1], b=sections[i];
@@ -917,12 +999,14 @@ function westFrontage(batch,ground,wall,solid,concrete,roads){
     pavement(surface(0,10,start,distance),center,high);
     band(concrete,high,inner);
     band(concrete,s=>low(s)-3.1,low);
-    const lotEdge=([v])=>{
-      const u=outer();
-      const y=v>-56 ? .045+(-49-v)*.995/7 : lotGrade(u,v);
-      return at(u,v,y);
-    };
-    batch.quad(roads,lotEdge(a),lotEdge(b),point(b,low(b)-3.1,0),point(a,low(a)-3.1,0));
+    // Continue the same asphalt plane around the corner. Only the
+    // planted strip now takes up the fall to the Broadway sidewalk.
+    const edgeA=courtEdge(a),edgeB=courtEdge(b);
+    if(b[0]<-56){
+      const joint=([v])=>at(-389,v,lotGrade(-389,v));
+      batch.quad(asphalt,joint(a),joint(b),edgeB,edgeA);
+    }
+    batch.quad(turf,edgeA,edgeB,sidewalk(b),sidewalk(a));
     for (const [edge,dir] of [[low,1],[high,-1]]) {
       // Continue the rolled crossing curb into the bend, with a separate
       // concrete gutter and a continuous reveal at the asphalt joint.
@@ -955,7 +1039,6 @@ function westFrontage(batch,ground,wall,solid,concrete,roads){
     // Return the campus shoulder to the backdrop at Davis.
     const bottom=s=>at(inner(),s[0],-.2);
     batch.quad(border,bottom(a),bottom(b),point(b,inner(),0),point(a,inner(),0));
-    if (a[0]>-56) batch.quad(border,at(outer(),a[0],-.2),at(outer(),b[0],-.2),lotEdge(b),lotEdge(a));
     if(i===sections.length-1){
       for(const [l,r,h] of [[outer,low,0],[low,high,-.13],[high,inner,0]]){
         batch.quad(border,point(b,l(b),h),point(b,r(b),h),point(b,r(b),-.65),point(b,l(b),-.65));
@@ -1021,9 +1104,30 @@ function westFrontage(batch,ground,wall,solid,concrete,roads){
   // Lawn and paving follow the diagonal face of the existing complex.
   fill(turf,[[-308,-49],[-295,-49],[-295,-52.7],[-303,-51.8]],(x,z)=>rise(x,z)+.014);
   fill(turf,rect(-293,-267,-55.95,-49.1),(x,z)=>rise(x,z)+.014);
-  fill(turf,[[-359,-49],[-370,-49],[-368,-54],[-360,-55]],(x,z)=>rise(x,z)+.014);
-  for(let u=-386;u<-371;u+=2.7)
-    fill(line,rect(u,u+.095,-54.5,-49.55),(x,z)=>rise(x,z)+.012);
+
+  // Ground tree trunks and their contact patches on the two actual
+  // triangles of each verge section, including the bend at the corner.
+  return (u,v)=>{
+    if(u>-360)return approachGrade(u,v);
+    if(u<=-365 && v>=-56){
+      const t=(-49.54-v)/6.46;
+      return (.045+.54*.995/7+.47)*(1-t)+1.04*t;
+    }
+    const [x,z]=xy([u,v]);
+    const p=new THREE.Vector3(x,0,z);
+    const planar=([x,,z])=>new THREE.Vector3(x,0,z);
+    for(let i=1;i<sections.length;i++){
+      const a=sections[i-1],b=sections[i];
+      if(v>a[0] || v<b[0])continue;
+      const l=courtEdge(a),r=courtEdge(b),m=sidewalk(b),n=sidewalk(a);
+      for(const [A,B,C] of [[l,r,m],[l,m,n]]){
+        const weights=THREE.Triangle.getBarycoord(p,...[A,B,C].map(planar),new THREE.Vector3());
+        if(weights && Math.min(weights.x,weights.y,weights.z)>=-1e-5)
+          return weights.dot(new THREE.Vector3(A[1],B[1],C[1]));
+      }
+    }
+    return approachGrade(u,v);
+  };
 }
 
 // Estimated curb returns and grades from the campus aerial, mapped
@@ -1429,8 +1533,8 @@ export function buildBroadwayWaterfront(batch,ground,wall,solid,parent,concrete,
   const paving=arcadePaving(concrete);
   const frontage=concrete.clone();
   crossing(batch,ground,wall,solid,paving,roads,frontage);
-  westFrontage(batch,ground,wall,solid,paving,roads);
-  buildBroadwayCorner(batch,wall,solid,parent,footprint.map(xy),approachGrade);
+  const frontageGrade=westFrontage(batch,ground,wall,solid,parent,paving,roads);
+  buildBroadwayCorner(batch,wall,solid,parent,footprint.map(xy),frontageGrade);
   // The promenade lies beyond the dynamic shadow map. Project just
   // this building's opaque surfaces onto its original sidewalk mesh.
   const existing=new Set(batch.parts.keys());

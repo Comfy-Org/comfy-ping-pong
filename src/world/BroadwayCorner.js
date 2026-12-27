@@ -577,12 +577,19 @@ function frontageTrees(parent,batch,solid,gradeAt){
     [-260,-51.2,9.4],[-254,-51.5,8.8],[-246,-52,11.8],[-241,-51.2,10.6],
     [-234,-51.5,8.1],[-225,-51.6,8.8],[-219,-51.4,7.4],
     [-202,-51.2,6.6],[-195,-51.1,7.5],[-188,-51.2,7.9],
-    [-363,-51.5,7.8],[-369,-50.6,6.1],
+    [-363,-51.5,7.8],[-369,-52.4,6.1],
+    [-363.3,-58.5,8.6],[-364.7,-65,8.2],[-367.7,-72,9.1],
   ];
   for(let j=0;j<8;j++){
     const v=-65-6.7*j;
     sites.push([-334+(v+65)*.516,v,6.8+.6*Math.cos(j*2.1)]);
   }
+  // Break the tree line at the parking entrance. Anchor the new
+  // crowns and their shade to the planted slope above the curb.
+  for(const u of [-442,-435,-416,-409,-398,-390,-384,-376])
+    sites.push([u,-52.6+.54*Math.sin(u),6.8+Math.cos(u)]);
+  for(const v of [-80,-87,-94,-101])
+    sites.push([-365.7+(v+78)*20/38.8-5,v,7.8+.8*Math.sin(v)]);
   const wood=solid('#665747');
   const map=new THREE.TextureLoader().load(new URL('./textures/telegraph-canopy.webp',import.meta.url).href);
   map.colorSpace=THREE.SRGBColorSpace;
