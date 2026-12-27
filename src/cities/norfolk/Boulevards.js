@@ -108,10 +108,17 @@ function mark(seg, junctions, white, yellow) {
     // opening spans one complete short link and part of each neighbour.
     const hotelEdge = monticello && left > 4 && !dash;
     if (hotelEdge && road.id === 1215394622) return;
-    const from = hotelEdge && starke && seg.z < hotelMouth.south
+    let from = hotelEdge && starke && seg.z < hotelMouth.south
       ? (hotelMouth.south - edge(0)[1]) / seg.v : atDrive(seg.x) ? 3.8 : 0;
-    const to = hotelEdge && road.id === 1215394623
+    let to = hotelEdge && road.id === 1215394623
       ? (hotelMouth.north - edge(0)[1]) / seg.v : atDrive(seg.x + length * seg.u) ? length - 3.8 : length;
+    // Charlotte runs west. End the outer stripe at the two curb
+    // tangents of the Hall drive, including the short link between.
+    if (road.id === 20613338 && left < 0 && !dash) {
+      const x = edge(0)[0];
+      if (x > 151.7) to = Math.min(to, (151.7 - x) / seg.u);
+      else from = Math.max(from, (139.99 - x) / seg.u);
+    }
     const interval = dash ? 9 : length;
     for (let t = dash ? -(travelled % interval) : 0; t < length; t += interval) {
       const start = Math.max(from, t), end = Math.min(to, t + (dash ? 3 : length));

@@ -610,6 +610,7 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   // crossing flat and carry the turned granite below it to the road.
   const street = roads.find(r => r.id === 20613338);
   const edges = [], rims = [];
+  const bayStart = 81.95, bayEnd = 86.45;
   for (const side of [-1, 1]) {
     const edge = (t, out) => [centre(t) + side * (half + out), t];
     // Keep the inner walk straight and ease the opposite gutter
@@ -626,16 +627,21 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
         return edge(79.25 - (4.73 + lip) * Math.cos(angle),
           (half + out + lip) * Math.sin(angle) - half);
       }),
+      ...(side > 0 ? [edge(bayStart, out + lip), edge(bayEnd, out + lip)] : []),
       ...bend(edge(89.1, out + lip), edge(91.3, out + lip), edge(93.2, out / 2 + lip)),
       ...bend(edge(93.2, out / 2 + lip), edge(95.1, lip), edge(97.3, lip)).slice(1),
       edge(99.5, lip),
     ];
     const end = side < 0 ? [139.99, 104.58] : [151.7, 104.46];
-    const turn = bend(edge(103.22, 0), edge(end[1], 0), end);
-    const returns = turn.map(([x, z], j) => {
-      const a = j * Math.PI / 16;
-      return d => [x + side * d * Math.cos(a), z - d * Math.sin(a)];
+    // Turn the gutter from the drive onto Charlotte with a shared
+    // tangent at both ends. Offset each stone normal to the ellipse.
+    const rx = Math.abs(end[0] - edge(103.22, 0)[0]), rz = end[1] - 103.22;
+    const returns = Array.from({ length: 13 }, (_, j) => {
+      const a = j * Math.PI / 24, c = Math.cos(a), s = Math.sin(a);
+      const k = Math.hypot(rz * c, rx * s);
+      return d => [end[0] - side * c * (rx - d * rz / k), 103.22 + s * (rz - d * rx / k)];
     });
+    const turn = returns.map(at => at(0));
     sidewalkCurb(mass, returns, 0.3, true, false);
     borders.push({ stations: returns, width: 0.3 });
     edges.push([...rim(0), ...turn]);
@@ -650,10 +656,25 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     brick.shape([...rim(0.26), edge(99.5, 1.36), edge(93.2, out / 2 + 1.32),
       edge(89.1, out + 1.32), edge(79.25, out + 1.32), edge(74.2, 1)]);
     if (side > 0) {
-      // Wrap the verge around the narrowing lane. A straight edge
-      // would leave slivers of grass between the two gutter lines.
+      // Split the verge at the pickup bay. The flags fan out to
+      // meet the diagonal path, flush across the full lowered kerb.
+      const path = t => 153.46 + 0.332 * (t - 72.6) / 28.76 - 1.2;
+      const width = bayEnd - bayStart, length = path(bayStart) - edge(bayStart, out)[0];
+      const at = (t, d) => {
+        const z = (bayStart + bayEnd) / 2 - d;
+        const [x] = edge(z, out);
+        return [x + (path(z) - x) * t / length, z];
+      };
+      landings.push({ at, length, width, files: 3 });
+      walks.shape([at(0, width / 2), at(length, width / 2), at(length, -width / 2), at(0, -width / 2)]);
+      const cap = (z, dir) => [
+        ...bend(edge(z + dir, 4.61), edge(z, 4.61), edge(z, 3.66)),
+        ...bend(edge(z, 3.66), edge(z, 2.71), edge(z + dir, 2.71)).slice(1),
+      ];
       lawn([...bend(edge(77.86, 2.71), edge(76.81, 2.74), edge(76.81, 3.72)),
         ...bend(edge(76.81, 3.76), edge(76.81, 4.61), edge(77.8, 4.61)),
+        ...cap(bayStart - 0.32, -1)]);
+      lawn([...cap(bayEnd + 0.32, 1).reverse(),
         edge(98.76, 4.61), ...bend(edge(98.76, 1.87), edge(98.76, 0.88), edge(97.73, 0.88)),
         ...bend(edge(95.78, 0.88), edge(93.57, 1.42), edge(91.76, 2.21)),
         ...bend(edge(90.4, 2.71), edge(89.8, 2.71), edge(88.92, 2.71))]);
@@ -664,9 +685,12 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   // Both arcs start on the drive axis with a shared tangent.
   asphalt.shape([...edges[0], ...edges[1].slice(1).reverse()]);
   const lip = [...rims[0].reverse(), ...rims[1].slice(1)];
-  kerbs.ribbon(lip.map(at => at(0.15)), 0.72, false);
-  sidewalkCurb(mass, lip, 0.3);
-  borders.push({ stations: lip, width: 0.3 });
+  const cut = lip.findIndex(at => at(0)[1] === bayStart);
+  for (const stations of [lip.slice(0, cut + 1), lip.slice(cut + 1)]) {
+    kerbs.ribbon(stations.map(at => at(0.15)), 0.72, false);
+    sidewalkCurb(mass, stations, 0.3);
+    borders.push({ stations, width: 0.3 });
+  }
   // Keep the cap of the drive inside the brick margin. Round the
   // opposite corners into the pedestrian link above the waiting bay.
   walks.shape([...bend([142.8, 69.8], [142.8, 71.45], [144.45, 71.45]),
