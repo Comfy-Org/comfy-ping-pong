@@ -29,6 +29,8 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, portal) {
   for (const [a, b] of [[3.6, 14.7], [15.3, 27], [42.4, 53.2]]) row(lobby, a, b, 1.21);
   for (const a of [0.56, 8.19]) row(portal, a, a + 3.58, 1.03, false);
   const block = plan.buildings.find(b => b.id === 1390753087).ring;
+  const entry = edgeFrame(block[9], block[10]);
+  for (const x of [1.91, entry.length - 1.91]) row(entry, x - 0.93, x + 0.93, 4.16, false);
   const avenue = edgeFrame(block[10], block[0]);
   for (const [a, b] of [[11, 19], [26, 36], [49, 57], [68, 79], [89, 99]]) row(avenue, a, b, 1.23);
 

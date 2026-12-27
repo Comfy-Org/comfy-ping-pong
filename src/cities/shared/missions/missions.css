@@ -46,6 +46,11 @@ body.hints-off .mh-chip, body.hints-off .mh-track { display: none; }
 .mh-track[hidden] { display: none; }
 .mh-track-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mh-track-count { flex: none; font-variant-numeric: tabular-nums; opacity: 0.75; }
+/* Which way the mission under way goes next, and how far: an arrow turned from straight ahead (up is the way you're looking), and metres. */
+.mh-track-way { flex: none; display: inline-flex; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; }
+.mh-track-way[hidden], .mh-arrow[hidden] { display: none; }
+.mh-arrow { flex: none; align-self: center; width: 9px; height: 11px; background: var(--sky); clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%); transform: rotate(var(--turn, 0deg)); }
+.mh-far { opacity: 0.85; }
 /* A mission against the clock: its time left, after how far along it is. Under ten seconds it turns warm. */
 .mh-track-clock { flex: none; min-width: 2.4em; text-align: right; font-variant-numeric: tabular-nums; color: var(--sky); }
 .mh-track-clock[hidden] { display: none; }

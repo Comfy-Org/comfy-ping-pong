@@ -25,8 +25,10 @@
  *
  *   { id: 'full-circle', kind: 'mission', title: 'Full Circle', note: '…',
  *     steps: [{ title: 'North side', trigger: { … } }, … ],
- *     order: 'any' | 'sequence', within: 90 }   in any order (the default), or in this one; and,
+ *     order: 'any' | 'sequence', within: 90,    in any order (the default), or in this one; and,
  *                                               in order, within so many seconds of the first
+ *     guide: false }                            the tracker isn't to point the way to its next
+ *                                               step, as it does for any other (optional)
  *
  * A trigger says when. All distances are metres on the ground, in the street's own frame (x, z):
  *
@@ -145,6 +147,7 @@ function entry(e, where, { ids, bounds, bad }) {
     hint: own(e, 'hint') ? words(e.hint, `${where}.hint`, LIMITS.hint, bad) : '',
     after: [],
     chunk: null,
+    guide: true,
     effect: null,
     steps: null,
     trigger: null,
@@ -157,6 +160,10 @@ function entry(e, where, { ids, bounds, bad }) {
   if (own(e, 'chunk')) {
     if (typeof e.chunk !== 'string' || !e.chunk) bad(where, 'chunk: the id of a piece of the city (the street’s CityChunks)');
     else out.chunk = e.chunk;
+  }
+  if (own(e, 'guide')) {
+    if (e.kind !== 'mission' || typeof e.guide !== 'boolean') bad(where, 'guide: true or false, and only on a mission (is the tracker to point the way to its next step?)');
+    else out.guide = e.guide;
   }
   if (own(e, 'effect')) {
     const effect = typeof e.effect === 'string' ? [e.effect] : e.effect;

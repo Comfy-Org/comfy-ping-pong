@@ -227,6 +227,31 @@ test('wide instance IDs survive camera and shadow swaps without aliasing the fir
   assert.equal(row.instanceMatrix.getComponent(last, 12), 20);
 });
 
+test('instance culling matches transformed box corners under nested and projective transforms', () => {
+  const parent = new Group(), chunks = new CityChunks(parent, []);
+  parent.rotation.set(0.2, -0.6, 0.1);
+  parent.scale.set(-2, 3, 0.5);
+  const row = new InstancedMesh(new BoxGeometry(3, 5, 7).translate(1, -2, 3), undefined, 3);
+  row.position.set(12, -6, 5);
+  row.setMatrixAt(0, new Matrix4().makeShear(0.1, -0.5, 0.3, 0.4, -0.2, 0.6));
+  row.setMatrixAt(1, new Matrix4().makeScale(0, 2, 1));
+  const projective = new Matrix4().makeTranslation(4, 6, -2);
+  projective.elements[11] = 0.025;
+  row.setMatrixAt(2, projective);
+  chunks.addStatic('row', row, { cullInstances: true });
+  const boxes = [];
+  chunks.update(at(0), {
+    intersectsBox: () => true,
+    clipBox(box, mask) { boxes.push(box); return mask; },
+  });
+  assert.equal(boxes.length, 3);
+  for (const [i, box] of boxes.entries()) {
+    const matrix = new Matrix4();
+    row.getMatrixAt(i, matrix);
+    assert.deepEqual(box, row.geometry.boundingBox.clone().applyMatrix4(matrix.premultiply(row.matrixWorld)));
+  }
+});
+
 test('instance uploads cover changed slots and preserve pending data across camera cuts', () => {
   const chunks = new CityChunks(new Group(), []);
   const row = new InstancedMesh(new BoxGeometry(), undefined, 5);
