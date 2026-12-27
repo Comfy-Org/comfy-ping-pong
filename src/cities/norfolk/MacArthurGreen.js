@@ -1,6 +1,7 @@
 import { curb as graniteCurb, sidewalkCurb } from './PlazaApproach.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { courtRim } from './MarketStreet.js';
+import { building } from './plan.js';
 import { Flat } from './geometry.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD } from './props/GreenPaving.js';
@@ -29,7 +30,30 @@ function roundel({ brick, walks }, paving, shadows) {
   ], 0.002);
 }
 
+function studentAprons(paths, avenues) {
+  // The two aprons bridge the recessed openings to the back of the
+  // mapped walk. Keep the brick edge uninterrupted across the drive.
+  const { pts, width: span } = paths.find(p => p.id === 625191261);
+  const [u, v] = edgeFrame(pts[2], pts[3]).point(0, span / 2);
+  const slope = (pts[3][0] - pts[2][0]) / (pts[3][1] - pts[2][1]);
+  const walkEdge = z => u + (z - v) * slope;
+  const { ring } = building(407402893);
+  const wall = edgeFrame(ring[0], ring[1]);
+  for (const [centre, depth, width] of [[3.99, 1.64, 5.12], [13.595, 1.33, 5.27]]) {
+    const [x, z] = wall.point(centre, -depth);
+    const length = walkEdge(z) - x;
+    const at = (t, d) => {
+      const [a, b] = wall.point(centre - d, -depth);
+      return [a + t / length * (walkEdge(b) - a), b];
+    };
+    avenues.walks.shape([at(0, width / 2), at(length, width / 2),
+      at(length, -width / 2), at(0, -width / 2)]);
+    avenues.landings.push({ at, length, width, files: 4 });
+  }
+}
+
 export function greenPaths(paths, avenues, shadows) {
+  studentAprons(paths, avenues);
   // Measure the two openings along the inside edge of the same
   // sidewalk. Positive distance runs west, toward Monticello.
   const { pts: [east, west], width } = paths.find(p => p.id === 834254656);
@@ -394,14 +418,24 @@ export function greenStreets(avenues, kerbs, roadway, mass, turf = avenues.grass
   // Interrupt both granite and paint at the loading drive and the mouth
   // of the promenade. The scored north-south walk stays level across both.
   const south = [[-91.26, 352.83], [-91.16, 353.4], [-91.02, 355], [-90.96, 357.8],
-    [-90.86, 381.08], [-90.85, 389.05], [-90.84, 403.4], [-90.83, 412.4], [-90.68, 427.6]];
+    [-90.86, 381.47], [-90.85, 389.39], [-90.84, 403.4], [-90.83, 412.4], [-90.68, 427.6]];
   const courtEdge = d => south.map(([x, z]) => [x + d, z]);
-  roadway.shape([...south, ...courtEdge(0.72).reverse()]);
-  walks.shape([...south, ...courtEdge(-1.54).reverse()]);
-  walks.shape([[-96, 382.5], south[4], south[5], [-96, 388.46]]);
+  // Roll the granite into the loading apron within the narrow strip
+  // outside the through walk. Both lips meet the flush sill at grade.
+  const turn = ([x, z], side) => Array.from({ length: 7 }, (_, i) => {
+    const angle = i * Math.PI / 12;
+    return d => [x - 0.43 + (0.43 - d) * Math.cos(angle), z + side * (1.4 - d) * Math.sin(angle)];
+  });
+  const left = turn(south[4], 1), right = turn(south[5], -1);
+  const throat = [...left, ...right.slice().reverse()].map(at => at(0));
+  const gutter = [...south.slice(0, 4), ...throat, ...south.slice(6)];
+  roadway.shape([...gutter, ...courtEdge(0.72).reverse()]);
+  walks.shape([...gutter, ...courtEdge(-1.54).reverse()]);
+  kerbs.ribbon(throat, 0.24, false);
+  for (const stations of [left, right]) sidewalkCurb(mass, stations, 0.3, false, true);
   for (const run of [south.slice(0, 5), south.slice(5, 7), south.slice(7)]) {
     const stations = run.map(([x, z]) => d => [x - d, z]);
-    sidewalkCurb(mass, stations, 0.3);
+    sidewalkCurb(mass, stations, 0.3, run[0] !== south[5], run.at(-1) !== south[4]);
     avenues.borders.push({ stations, width: 0.3 });
     white.ribbon(stations.map(at => at(-0.32)), 0.14, false);
   }
