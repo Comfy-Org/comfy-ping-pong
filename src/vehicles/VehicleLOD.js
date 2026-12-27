@@ -20,8 +20,9 @@ export const DETAIL = { mid: 26, far: 80, hysteresis: 0.12, scale: 1 };
 const GAME_LENS = 1 / Math.tan(THREE.MathUtils.degToRad(25));
 
 /**
- * A vehicle's root object. Its children are flat, as they always were (`paint`, `lamps`, the
- * wheels), and each belongs to one level or to all of them. The renderer calls `update(camera)`
+ * A vehicle's root object. Its wheels and the shadow under it are its own children, and what
+ * rides on them (`paint`, `lamps` and the rest) is in one group of its own, `sprung`; each mesh
+ * belongs to one level or to all of them. The renderer calls `update(camera)`
  * on anything that says it `isLOD` just before it draws its children, which is all this needs: no
  * city has to remember to update its traffic's detail, and a second camera (a reflection probe, a
  * fixed view) gets the level that suits where it stands.
@@ -36,7 +37,7 @@ export class VehicleDetail extends THREE.Object3D {
     this.held = null;
   }
 
-  /** These objects are drawn at `level` only. They must already be children. */
+  /** These objects are drawn at `level` only. They must already be this object's, at any depth. */
   only(level, ...objects) {
     for (const object of objects) {
       this.levels[level].push(object);

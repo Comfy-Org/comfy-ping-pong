@@ -161,6 +161,12 @@ export const VAN_WHITE = '#f1f1ee';
 // in IMG_0212 is a useful independent landmark on the rear quarter panel.
 export const wagonDoors = {handles:[.27,-.74], handleHeight:.915, pillar:.09, rake:.30, rearDivider:-.96};
 
+/**
+ * A wheel arch's lining stands this far off its tyre, metres (geometry/Arches.js makes it so):
+ * the room a body has to move in on its springs (Ride.js keeps inside it).
+ */
+export const ARCH_ROOM = 0.065;
+
 /** The front and rear axle z positions. */
 export function axles(k) {
   const zf = k.L / 2 - k.fo;

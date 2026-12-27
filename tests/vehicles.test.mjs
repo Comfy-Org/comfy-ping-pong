@@ -4,8 +4,9 @@
 // with distance, the lamps answer to braking and turning, a street that drives on the right gets
 // mirrored vehicles, and nothing on any of them can carry a name, a badge or a plate number. Then
 // what is seen close to: a cabin under the glass, doors and a filler flap cut where the body has
-// room for them, somebody at the wheel of whatever is being driven, and all of it for fewer
-// triangles than the close-up level cost before it.
+// room for them, somebody at the wheel of whatever is being driven, a body that moves on its
+// springs over wheels that stay on the road, and all of it for fewer triangles than the close-up
+// level cost before it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -13,12 +14,14 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Box3, Color, Group, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
-import { KINDS, SEQ, axles, doorLines, fuelDoor, lampStyle } from '../src/vehicles/Kinds.js';
+import { ARCH_ROOM, KINDS, SEQ, axles, doorLines, fuelDoor, lampStyle } from '../src/vehicles/Kinds.js';
 import { mats, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
+import { OVERSHOOT, Ride, rideOf } from '../src/vehicles/Ride.js';
 import { RIMS, brakeRoom, wheelFar, wheelGeo } from '../src/vehicles/geometry/Wheels.js';
 import { WELL, cabinTones, helm, seatRows } from '../src/vehicles/geometry/Cabin.js';
 import { FIGURES } from '../src/vehicles/geometry/Occupant.js';
+import { LINING } from '../src/vehicles/geometry/Arches.js';
 import { norfolkRoutes } from '../src/cities/norfolk/Traffic.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -557,4 +560,226 @@ test('a coat, a hand and a head are matt: the trim’s material takes only pale 
   assert.equal(parked.obj.getObjectByName('lamps').material, mats.lensOff);
   assert.notEqual(mats.lensOff, mats.trim);
   assert.equal(mats.lensOff.onBeforeCompile.toString(), new mats.lensOff.constructor().onBeforeCompile.toString(), 'and no shading of its own');
+});
+
+// ------------------------------------------------------------------ the body on its springs
+
+/** The most a kind's body ever leans, radians: its reach and what its springs pass that by. */
+const mostLean = ({ base, track, reach }) => [reach[0] * (1 + OVERSHOOT) / (base / 2), reach[1] * (1 + OVERSHOOT) / (track / 2)];
+
+test('a vehicle’s wheels and its shadow stay on the road; everything else rides on them in one group', () => {
+  for (const kind of CAR_KINDS) for (const parked of [false, true]) {
+    if (parked && KINDS[kind].bus) continue;
+    const car = makeCar(1, { kind, parked }), sprung = car.obj.getObjectByName('sprung');
+    assert.equal(sprung.parent, car.obj, kind);
+    const onTheRoad = car.obj.children.filter((o) => o !== sprung);
+    assert.equal(onTheRoad.length, car.wheels.length + 1, kind);
+    assert.ok(onTheRoad.every((o) => o.userData.wheel || o.renderOrder === -1), kind);
+    for (const wheel of car.wheels) assert.equal(wheel.parent, car.obj);
+    // Every mesh of every level but the wheels is sprung, and there is nothing in the group besides.
+    const levelled = car.obj.levels.flat().filter((o) => !o.userData.wheel);
+    assert.deepEqual(new Set(sprung.children), new Set(levelled), kind);
+    // At rest the group is where the vehicle is: nothing is anywhere it wasn't.
+    assert.ok(sprung.position.lengthSq() === 0 && sprung.quaternion.w === 1 && sprung.scale.equals(new Vector3(1, 1, 1)), kind);
+  }
+});
+
+test('lean tips the body about the middle of its wheelbase and leaves the wheels alone; further off it stands level', () => {
+  for (const kind of ['sedan', 'pickup', 'bus', 'boxTruck']) for (const kerb of [undefined, 'right']) {
+    const k = KINDS[kind], car = makeCar(0, { kind, kerb }), sprung = car.obj.getObjectByName('sprung');
+    const zs = car.wheels.map((w) => w.position.z), front = Math.max(...zs), rear = Math.min(...zs), middle = (front + rear) / 2;
+    const handed = kerb ? -1 : 1;
+    // Where a point of the body is in the world, the vehicle standing at the origin and facing +z.
+    const world = (x, y, z) => { car.obj.updateMatrixWorld(true); return sprung.localToWorld(new Vector3(handed * x, y, z)); };
+    const wheelsAt = () => { car.obj.updateMatrixWorld(true); return car.wheels.flatMap((w) => w.matrixWorld.toArray()); };
+    const still = wheelsAt();
+
+    car.lean(0.02, 0);
+    assert.ok(world(0, k.r, middle).distanceTo(new Vector3(0, k.r, middle)) < 1e-9, `${kind}: about the middle of its wheelbase, at its axles' height`);
+    assert.ok(Math.abs(world(0.5, k.r, front).y - (k.r - Math.sin(0.02) * (front - middle))) < 1e-9, `${kind}: the nose goes down`);
+    assert.ok(Math.abs(world(0.5, k.r, rear).y - (k.r + Math.sin(0.02) * (middle - rear))) < 1e-9, `${kind}: and the tail up`);
+    assert.deepEqual(wheelsAt(), still, `${kind}: the wheels are where they were`);
+
+    // The world's +x side rises, whichever way round the model was made.
+    car.lean(0, 0.02);
+    assert.ok(Math.abs(world(0.6, k.r, middle).y - (k.r + Math.sin(0.02) * 0.6)) < 1e-9, `${kind}${kerb ? ', mirrored' : ''}: its +x side goes up`);
+    assert.ok(world(0, k.H, middle).x < -0.01, `${kind}${kerb ? ', mirrored' : ''}: and its roof towards −x`);
+    assert.deepEqual(wheelsAt(), still);
+
+    car.lean(0, 0);
+    assert.ok(sprung.position.lengthSq() < 1e-24 && sprung.rotation.x === 0 && sprung.rotation.z === 0, 'and back');
+    // In the middle distance and beyond, the wheels are part of the body's meshes: it isn't tipped off them.
+    for (const level of [1, 2]) {
+      car.detail.hold(0);
+      car.lean(0.02, 0.02);
+      assert.ok(sprung.rotation.x !== 0);
+      car.detail.hold(level);
+      car.lean(0.02, 0.02);
+      assert.ok(sprung.position.lengthSq() < 1e-24 && sprung.rotation.x === 0 && sprung.rotation.z === 0, `${kind}: level at ${level}`);
+    }
+    car.detail.hold(null);
+  }
+});
+
+test('the springs go to where they are pushed, pass it once and settle, and are never past their reach', () => {
+  const spec = rideOf(KINDS.sedan), ride = new Ride(spec);
+  assert.deepEqual([ride.pitch, ride.roll], [0, 0]);
+  // Steady braking: the nose goes down to what the braking asks for, having passed it a little.
+  const steady = spec.dive * 2 / (spec.base / 2);
+  let peak = 0;
+  for (let i = 0; i < 600; i++) peak = Math.max(peak, ride.step(1 / 60, -2, 0).pitch);
+  assert.ok(Math.abs(ride.pitch - steady) < 1e-6, `${ride.pitch} for ${steady}`);
+  assert.ok(peak > steady * 1.05 && peak < steady * (1 + OVERSHOOT), `it passes it by ${((peak / steady - 1) * 100).toFixed(0)}%`);
+  assert.equal(ride.roll, 0);
+  // Let go, and it comes back to level; it has crossed it on the way.
+  let low = 0;
+  for (let i = 0; i < 600; i++) low = Math.min(low, ride.step(1 / 60, 0, 0).pitch);
+  assert.ok(ride.pitch === 0 && ride.pitching === 0 && low < 0 && low > -steady * 0.3, 'level, and exactly');
+  // Which way: pulling away sits it back; a bend towards +x lifts that side (it leans out of it).
+  assert.ok(new Ride(spec).step(0.3, 2, 0).pitch < 0);
+  assert.ok(new Ride(spec).step(0.3, 0, 2).roll > 0 && new Ride(spec).step(0.3, 0, -2).roll < 0);
+  // However it is thrown about and however long a step is, it stays within its reach.
+  for (const kind of CAR_KINDS) {
+    const one = rideOf(KINDS[kind]), [pitch, roll] = mostLean(one);
+    assert.ok((one.reach[0] + one.reach[1]) * (1 + OVERSHOOT) < ARCH_ROOM - 0.005, `${kind}: a corner’s travel is inside its arch`);
+    for (const dt of [1 / 240, 1 / 60, 0.1, 0.25, 5]) {
+      const thrown = new Ride(one);
+      for (let i = 0; i < 300; i++) {
+        thrown.step(dt, i % 7 < 3 ? -40 : 30, i % 5 < 2 ? 40 : -40);
+        assert.ok(Math.abs(thrown.pitch) <= pitch + 1e-12 && Math.abs(thrown.roll) <= roll + 1e-12, `${kind} at ${dt}`);
+        const [axle, wheel] = thrown.travel;
+        assert.ok(axle + wheel < ARCH_ROOM - 0.005);
+      }
+    }
+  }
+  // The same second, in whatever frames it comes.
+  const coarse = new Ride(spec), fine = new Ride(spec);
+  for (let i = 0; i < 30; i++) coarse.step(1 / 30, -3, 1.5);
+  for (let i = 0; i < 120; i++) fine.step(1 / 120, -3, 1.5);
+  assert.ok(Math.abs(coarse.pitch - fine.pitch) < 1e-9 && Math.abs(coarse.roll - fine.roll) < 1e-9);
+  // No time is no change, and a heavy vehicle is slower on its springs than a car.
+  const before = [fine.pitch, fine.roll];
+  fine.step(0, -5, 5).step(NaN, -5, 5).step(-1, -5, 5);
+  assert.deepEqual([fine.pitch, fine.roll], before);
+  assert.ok(rideOf(KINDS.bus).rate < rideOf(KINDS.van).rate && rideOf(KINDS.van).rate < rideOf(KINDS.sedan).rate);
+});
+
+test('at the most a body ever leans, no wheel arch touches its tyre: each kind’s reach is cut to the room its own arches leave', () => {
+  const lining = new Color(LINING);
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], car = makeCar(0, { kind }), sprung = car.obj.getObjectByName('sprung');
+    const designed = rideOf(k), fitted = car.ride;
+    // The arch: the body's paint where it stands close round a tyre and in its width, and the
+    // lining inside it, which runs across the tyre from corners at its two ends: over the tyre it
+    // is where they are, so each is tried at the tyre's outer edge, which a lean moves the most.
+    const off = (p, wheel) => Math.hypot(p.y - k.r, p.z - wheel.position.z) - k.r;
+    const arches = car.wheels.map((wheel) => {
+      const arch = [], side = Math.sign(wheel.position.x), edge = Math.abs(wheel.position.x) + k.tw / 2;
+      for (const name of ['paint', 'trim']) {
+        const g = car.obj.getObjectByName(name).geometry, at = g.attributes.position, tone = g.attributes.color;
+        for (let i = 0; i < at.count; i++) {
+          const lined = name === 'trim';
+          if (lined && (Math.abs(tone.getX(i) - lining.r) > 1e-4 || Math.abs(tone.getY(i) - lining.g) > 1e-4)) continue;
+          const p = new Vector3().fromBufferAttribute(at, i);
+          if (off(p, wheel) < 0.015 || off(p, wheel) > ARCH_ROOM + 0.003) continue;
+          if (lined ? p.x * side < 0 : Math.abs(p.x * side - Math.abs(wheel.position.x)) > k.tw / 2) continue;
+          if (lined) p.x = side * edge;
+          arch.push({ p, lined });
+        }
+      }
+      return arch;
+    });
+    const [pitch, roll] = mostLean(fitted);
+    let nearest = Infinity, over = 0;
+    for (const [n, wheel] of car.wheels.entries()) {
+      // Over the top of a tyre the lining is ARCH_ROOM away, as Kinds.js says it is.
+      const top = arches[n].filter(({ p, lined }) => lined && Math.abs(p.z - wheel.position.z) < 0.1);
+      if (top.length) over++;
+      assert.ok(top.every(({ p }) => off(p, wheel) < ARCH_ROOM + 0.002), `${kind}: ARCH_ROOM is the room over the tyre`);
+      if (top.length) assert.ok(top.some(({ p }) => off(p, wheel) > ARCH_ROOM - 0.002) || kind === 'cityCar', `${kind}: and it has all of it at the top`);
+      for (const [nose, side] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        car.lean(nose * pitch, side * roll);
+        sprung.updateMatrix();
+        for (const { p } of arches[n]) nearest = Math.min(nearest, off(p.clone().applyMatrix4(sprung.matrix), wheel));
+      }
+    }
+    // (A truck's driven wheels are in the open under its box; the car fitted to its photograph has wells of its own.)
+    assert.ok(over === car.wheels.length || kind === 'curbWagon' || (k.box && over === 2), `${kind}: a lining over ${over} of its wheels`);
+    assert.ok(nearest > 0.0025, `${kind}: ${(nearest * 1000).toFixed(1)} mm between a tyre and its arch at the worst`);
+    // What it has left: all of it where the arches are roomy, most of it for an ordinary car, some of it for every kind.
+    const share = fitted.reach[0] / designed.reach[0];
+    assert.ok(Math.abs(fitted.reach[1] / designed.reach[1] - share) < 1e-9 && share <= 1);
+    assert.deepEqual({ ...fitted, reach: null }, { ...designed, reach: null }, `${kind}: nothing else about its ride is changed`);
+    if (k.van || k.bus || k.box) assert.equal(share, 1, kind);
+    else if (['sedan', 'compact', 'fastback', 'suv', 'suvL', 'wagon', 'coupe', 'minivan'].includes(kind)) assert.ok(share > 0.7, `${kind}: ${(share * 100).toFixed(0)}%`);
+    assert.ok(share > 0.3, `${kind}: ${(share * 100).toFixed(0)}% of the designed reach`);
+    // And one kind's ride is one object, however many of it there are.
+    assert.equal(makeCar(7, { kind }).ride, fitted);
+  }
+});
+
+test('in traffic a car dips its nose as it brakes for a light, stands level while it waits and sits back as it pulls away', () => {
+  // A straight to a light 60 m along it, and a corner after.
+  const route = { points: [[0, 0], [0, 120], [120, 120], [120, 0]], closed: true, stops: [{ index: 1, signal: 'a', setback: 60 }], fleet: [{ at: 5, kind: 'sedan' }] };
+  const traffic = new Traffic(new Group(), [route]), level = new Traffic(new Group(), [route], { suspension: false });
+  const [car] = traffic.vehicles, [flat] = level.vehicles;
+  const sprung = car.obj.getObjectByName('sprung'), unsprung = flat.obj.getObjectByName('sprung');
+  assert.ok(car.springs instanceof Ride && flat.springs === null);
+  const k = KINDS.sedan, [most] = mostLean(car.ride);
+  let dive = 0, squat = 0, braked = false, time = 0;
+  const step = (light) => {
+    traffic.update(1 / 60, { signals: { a: light } });
+    level.update(1 / 60, { signals: { a: light } });
+    time += 1 / 60;
+    assert.equal(sprung.rotation.x, car.springs.pitch, 'the body is where its springs are');
+    assert.ok(Math.abs(car.springs.pitch) <= most + 1e-12);
+    for (const wheel of car.wheels) assert.ok(wheel.position.y === k.r && wheel.rotation.z === 0, 'and the wheels on the road');
+    // It is driven the same whether or not it rides: the springs are only what is seen.
+    assert.ok(car.s === flat.s && car.speed === flat.speed);
+    assert.ok(unsprung.rotation.x === 0 && unsprung.rotation.z === 0 && unsprung.position.lengthSq() === 0);
+  };
+  while (time < 14) {
+    step('r');
+    if (car.along < -2) braked = true;
+    dive = Math.max(dive, car.springs.pitch);
+    if (braked && car.speed > 1) assert.ok(car.springs.pitch > -1e-3, 'braking never lifts the nose');
+  }
+  assert.ok(braked && car.speed < 0.01, 'it stopped for the light');
+  assert.ok(dive > 0.012 && dive <= most, `its nose went down ${(dive * 180 / Math.PI).toFixed(2)}° on the way`);
+  assert.ok(Math.abs(car.springs.pitch) < 2e-4 && Math.abs(car.springs.roll) < 1e-6, 'and it stands level at the line');
+  while (time < 17) {
+    step('g');
+    squat = Math.min(squat, car.springs.pitch);
+  }
+  assert.ok(car.speed > 4 && squat < -0.007, `it sat back ${(-squat * 180 / Math.PI).toFixed(2)}° as it pulled away`);
+  traffic.dispose();
+  level.dispose();
+});
+
+test('in a bend a body leans out of it, the same way on the road whichever side its driver sits', () => {
+  // A square block, driven anticlockwise as seen from above: the middle of it is on the inside of every corner.
+  const corner = (kerb) => ({ points: [[0, 0], [0, 60], [60, 60], [60, 0]], closed: true, kerb, fleet: [{ at: 30, kind: 'suv' }] });
+  const traffic = new Traffic(new Group(), [corner('right'), corner(undefined)]);
+  const [a, b] = traffic.vehicles, k = KINDS.suv;
+  const roof = (car) => {
+    car.obj.updateMatrixWorld(true);
+    const leaning = car.obj.getObjectByName('sprung').localToWorld(new Vector3(0, k.H, 0));
+    return leaning.sub(car.obj.localToWorld(new Vector3(0, k.H, 0)));
+  };
+  let leaned = 0, most = 0;
+  for (let i = 0; i < 500; i++) {
+    traffic.update(1 / 30);
+    const [ra, rb] = [roof(a), roof(b)];
+    assert.ok(ra.distanceTo(rb) < 1e-9, 'a mirrored car’s roof goes the way the other’s does');
+    if (Math.abs(b.springs.roll) < 0.004) continue;
+    leaned++;
+    most = Math.max(most, Math.abs(b.springs.roll));
+    const outward = new Vector3(b.obj.position.x - 30, 0, b.obj.position.z - 30).normalize();
+    assert.ok(ra.dot(outward) > 0, 'out of the bend');
+    assert.ok(Math.abs(a.springs.roll - b.springs.roll) < 1e-12);
+  }
+  assert.ok(leaned > 10 && most > 0.01 && most <= mostLean(b.ride)[1], `round the corners it leaned up to ${(most * 180 / Math.PI).toFixed(2)}°`);
+  // Along a straight it has come upright again.
+  assert.ok(leaned < 400);
+  traffic.dispose();
 });
