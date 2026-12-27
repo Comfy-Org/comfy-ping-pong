@@ -88,10 +88,24 @@ if (only.includes('norfolk')) {
         const held = holds();
         const shown = new Map();
         let nearest = Infinity, vanished = 0, same = true;
+        // And how far anyone goes in one frame, and how far round they turn, near or far: as a
+        // speed, since a frame is as long as it is. (The same person: `seed` is theirs.)
+        const before = new Map();
+        let fastest = 0, spun = 0, farSteps = 0;
         p.frame = function (dt) {
+          for (const a of p.crowd.agents) before.set(a.id, a.active ? [a.seed, a.x, a.z, a.heading] : null);
           const t = performance.now();
           frame.call(this, dt);
           const took = performance.now() - t;
+          if (dt > 0.004 && dt <= 0.1) {
+            for (const a of p.crowd.agents) {
+              const b = before.get(a.id);
+              if (!a.active || !b || b[0] !== a.seed || a.tier > 2) continue;
+              fastest = Math.max(fastest, Math.hypot(a.x - b[1], a.z - b[2]) / dt);
+              spun = Math.max(spun, Math.abs(Math.atan2(Math.sin(a.heading - b[3]), Math.cos(a.heading - b[3]))) / dt);
+              if (a.tier === 2) farSteps++;
+            }
+          }
           spent += took;
           worst = Math.max(worst, took);
           frames++;
@@ -106,7 +120,7 @@ if (only.includes('norfolk')) {
         };
         await new Promise((r) => setTimeout(r, 4000));
         delete p.frame;
-        return { each: spent / Math.max(1, frames), worst, frames, nearest, vanished, same, held, events: p.stats.events };
+        return { each: spent / Math.max(1, frames), worst, frames, nearest, vanished, same, held, events: p.stats.events, fastest, spun, farSteps };
       });
       const b = await look(page);
       // (The same person both times: `seed` is theirs. A place in the crowd's list is given up by
@@ -116,6 +130,13 @@ if (only.includes('norfolk')) {
       check('[norfolk] for a fraction of a frame', cost.frames > 30 && cost.each < 2, `${cost.each.toFixed(2)} ms a frame over ${cost.frames} frames, ${cost.worst.toFixed(1)} ms the worst`);
       check('[norfolk] no two of them in the same place, and nobody in view taken away', cost.nearest > 0.4 && cost.vanished === 0 && !!cost.events && cost.events.squeezed === 0, `nearest ${cost.nearest.toFixed(2)} m, ${cost.vanished} gone, ${JSON.stringify(cost.events)}`);
       check('[norfolk] what the scene holds of them is the same from frame to frame, whoever is near or far', cost.same && JSON.parse(cost.held).length === 4, cost.held);
+      // (A jog over a road is 2.6 m/s, and a person turns at 6 rad/s at the most. A jump from one
+      // stretch of path to the next was a metre in a frame: sixty metres a second, or more.)
+      check(
+        '[norfolk] near or far, nobody goes further in a frame than a step, or turns faster than a person turns',
+        cost.farSteps > 1000 && cost.fastest < 5 && cost.spun < 8,
+        `the fastest anyone went ${cost.fastest.toFixed(1)} m/s, the fastest anyone turned ${cost.spun.toFixed(1)} rad/s, over ${cost.farSteps} steps taken far off`,
+      );
       // A stand at the side of the path: everyone in view is made due for one, and those with a
       // place for it take it.
       const stands = await page.evaluate(async () => {
@@ -195,7 +216,7 @@ if (only.includes('norfolk')) {
         const p = game.explore.lobby.pedestrians;
         const { graph, obstacles } = p;
         const Crowd = p.crowd.constructor;
-        const out = { threes: 0, met: 0, nearest: Infinity, through: 0, asNear: Infinity, moved: 0 };
+        const out = { threes: 0, met: 0, nearest: Infinity, through: 0, asNear: Infinity, moved: 0, step: 0, turned: 0 };
         const crowd = new Crowd({ graph, obstacles, seed: 5, linger: 0, max: 48 });
         const threes = [];
         for (const edge of graph.edges) {
@@ -213,8 +234,14 @@ if (only.includes('norfolk')) {
           threes.push({ x: mid.x, z: mid.z, list: [quick, slow, other], met: false });
         }
         out.threes = threes.length;
+        const everyone = threes.flatMap((t) => t.list);
         for (let t = 0; t < 20 * 60; t++) {
+          const from = everyone.map((a) => [a.x, a.z, a.heading]);
           crowd.update(1 / 60, { tierAt: () => 2 });
+          everyone.forEach((a, i) => {
+            out.step = Math.max(out.step, Math.hypot(a.x - from[i][0], a.z - from[i][1]));
+            out.turned = Math.max(out.turned, Math.abs(Math.atan2(Math.sin(a.heading - from[i][2]), Math.cos(a.heading - from[i][2]))));
+          });
           for (const three of threes) {
             const { list } = three;
             for (let i = 0; i < 3; i++) {
@@ -238,11 +265,13 @@ if (only.includes('norfolk')) {
         out.nearest = +out.nearest.toFixed(2);
         out.asNear = +out.asNear.toFixed(2);
         out.moved = +out.moved.toFixed(3);
+        out.step = +out.step.toFixed(3);
+        out.turned = +out.turned.toFixed(3);
         return out;
       });
       check(
-        '[norfolk] far off, nobody walks through anybody, and coming near finds them where they were: threes on its longer sidewalks, one overtaking and one coming the other way',
-        far.threes >= 8 && far.met >= far.threes - 1 && far.nearest > 0.45 && far.through === 0 && far.asNear > 0.45 && far.moved < 0.1,
+        '[norfolk] far off, nobody walks through anybody or jumps round a corner, and coming near finds them where they were: threes on its longer sidewalks, one overtaking and one coming the other way',
+        far.threes >= 8 && far.met >= far.threes - 1 && far.nearest > 0.45 && far.through === 0 && far.asNear > 0.45 && far.moved < 0.1 && far.step < 0.06 && far.turned < 0.11,
         JSON.stringify(far),
       );
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'npcs-norfolk.png') });

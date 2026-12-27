@@ -19,7 +19,7 @@ import { CityChunks } from '../CityChunks.js';
  *
  *   0  near    every figure in full, walked with care
  *   1  mid     simpler figures
- *   2  far     the simplest; walked with care only while anyone's within a few metres of them
+ *   2  far     the simplest; walked as near, but looking for others only while anyone's within metres
  *   3  none    out of range: nobody is kept there at all
  *
  * The markers hang from a group that's in no scene, so they cost a frame nothing.

@@ -652,7 +652,7 @@ test('far off, people are in each other’s way as much as near: they pass, go r
   assert.equal(crowd.events.gaveWay + crowd.events.wentBack + crowd.events.squeezed, 0, JSON.stringify(crowd.events));
 });
 
-test('far off and by themselves a person is the point they follow and no more; with anyone near, both are walked with care, and nobody jumps from one to the other', () => {
+test('far off, nobody is looked for unless someone is within a few metres: then both are, and nothing about how either walks is a jump', () => {
   const graph = new WalkGraph([sidewalk(1, [[0, 0], [120, 0]])]);
   const crowd = new Crowd({ graph, seed: 3, linger: 0 });
   const a = crowd.spawn(graph.edges[0], 30, 1);
@@ -680,6 +680,47 @@ test('far off and by themselves a person is the point they follow and no more; w
   assert.ok(alone > 20 * 60 && together > 3 * 60, `by themselves for ${(alone / 60).toFixed(1)} s, together for ${(together / 60).toFixed(1)}`);
   assert.ok(a.x > b.x + 20 && nearest > 0.56, `passed, ${nearest.toFixed(2)} m apart at the nearest`);
   assert.ok(step < 0.04, `the longest step anyone took in a frame: ${step.toFixed(3)} m`);
+});
+
+test('far off and by themselves, someone walks exactly as they would near: round corners at a walk, round a tree, back from the end of a path', () => {
+  // Three stretches at right angles, of three widths, with a tree in the middle of the second;
+  // then where it ends. One person, walked near; and the same person, walked far off.
+  const course = () => {
+    const graph = new WalkGraph([
+      sidewalk(1, [[0, 0], [50, 0]]),
+      sidewalk(2, [[50, 0], [50, 50]], { width: 1.6 }),
+      sidewalk(3, [[50, 50], [100, 50]], { width: 3 }),
+    ]);
+    const walls = new Obstacles([{ minX: 49.5, maxX: 50.5, minZ: 24.6, maxZ: 25.4 }]);
+    const crowd = new Crowd({ graph, obstacles: walls, seed: 3, linger: 0 });
+    const a = crowd.spawn(graph.edges.find((e) => e.way === 1), 30, 1);
+    a.pref = 1.3;
+    return { walls, crowd, a };
+  };
+  const near = course();
+  const far = course();
+  let step = 0;
+  let turn = 0;
+  let apartAt = 0;
+  let furthest = 0;
+  for (let t = 0; t < 170 * 60; t++) {
+    const was = [far.a.x, far.a.z, far.a.heading];
+    near.crowd.update(1 / 60, {});
+    far.crowd.update(1 / 60, { tierAt: FAR });
+    const a = far.a;
+    assert.equal(a.cared, false, 'by themselves: nobody is looked for');
+    step = Math.max(step, Math.hypot(a.x - was[0], a.z - was[1]));
+    turn = Math.max(turn, Math.abs(Math.atan2(Math.sin(a.heading - was[2]), Math.cos(a.heading - was[2]))));
+    apartAt = Math.max(apartAt, apart(a, near.a));
+    furthest = Math.max(furthest, a.x);
+    assert.equal(far.walls.blocked(a.x, a.z, 0.2), false, `in the tree at ${a.x.toFixed(2)}, ${a.z.toFixed(2)}`);
+  }
+  // (A walk is a step of two centimetres or so a frame, and a turn of a tenth of a radian at the most.)
+  assert.ok(step < 0.03, `the longest step in a frame: ${step.toFixed(3)} m`);
+  assert.ok(turn < 0.11, `the most they turned in a frame: ${turn.toFixed(3)} rad`);
+  assert.ok(apartAt < 1e-9, `far off they're never anywhere but where they'd be near: ${apartAt.toExponential(1)} m`);
+  assert.ok(furthest > 99.5 && far.a.x < 60, `round both corners to the end, and back: ${furthest.toFixed(1)}, then ${far.a.x.toFixed(1)}, ${far.a.z.toFixed(1)}`);
+  assert.deepEqual(Object.values(far.crowd.events).filter(Boolean), []);
 });
 
 /** A town of sixteen crossroads forty metres apart, its sidewalks of three widths and one that goes nowhere, and so many people about in it. */
@@ -724,14 +765,23 @@ test('coming nearer finds nobody in anybody: a town walked far off for minutes, 
       assert.equal(people.length, 28);
       let nearest = Infinity;
       let met = 0;
+      let step = 0;
+      let turn = 0;
       for (let t = 0; t < 120 * 60; t++) {
+        const was = people.map((a) => [a.x, a.z, a.heading]);
         crowd.update(1 / 60, { tierAt });
         const d = least(people);
         nearest = Math.min(nearest, d);
         if (d < 1.5) met++;
+        people.forEach((a, i) => {
+          step = Math.max(step, Math.hypot(a.x - was[i][0], a.z - was[i][1]));
+          turn = Math.max(turn, Math.abs(Math.atan2(Math.sin(a.heading - was[i][2]), Math.cos(a.heading - was[i][2]))));
+        });
       }
       assert.ok(met > 600, `${what}, seed ${seed}: people did meet (${(met / 60).toFixed(0)} s of it)`);
       assert.ok(nearest > 0.45, `${what}, seed ${seed}: nearest ${nearest.toFixed(2)} m`);
+      // (Round forty-eight corners and back from an end of path, by themselves or not: a step at a time.)
+      assert.ok(step < 0.05 && turn < 0.11, `${what}, seed ${seed}: the longest step anyone took in a frame ${step.toFixed(3)} m, and the most they turned ${turn.toFixed(3)} rad`);
       // And now they're near, all of them: where they are is where they were, and nobody's in anybody.
       const was = people.map((a) => [a.x, a.z]);
       const before = least(people);
@@ -979,6 +1029,37 @@ test('at a light people wait on the kerb, on their own side of the path and one 
   assert.ok(nearest > 0.45, `nearest ${nearest.toFixed(2)} m`);
   for (const a of people) assert.ok(a.x > 6, `over: x ${a.x.toFixed(1)}`);
   assert.equal(crowd.events.gaveUp + crowd.events.wentBack + crowd.events.squeezed, 0, JSON.stringify(crowd.events));
+});
+
+test('nobody sets out over a road from behind someone stood at the kerb who hasn’t: they wait there with them, and go after them', () => {
+  // A crossing too narrow to go round anyone on, and nothing coming. The first stops at the kerb to
+  // look, for six seconds; the second is ready to go as soon as it's clear, and comes up behind them
+  // (so near behind that they've set out before the first has stopped; or further, and they haven't).
+  const empty = { points: [[0, -400], [0, 200]], closed: false, stops: [], vehicles: () => [] };
+  for (const behind of [2, 3, 5]) {
+    const { crowd, people } = ford({ road: (x) => Math.abs(x) < 6, lanes: [empty], width: 0.9, starts: [-14, -14 - behind] });
+    const [first, second] = people;
+    first.pref = second.pref = 1.3;
+    let looks = 0;
+    let went = null;
+    const nearest = walk(crowd, 40, {
+      each: (list, t) => {
+        if (!(looks & 1) && first.hold) { first.hold.look = 6; looks |= 1; } // prettier-ignore
+        if (!(looks & 2) && second.hold) { second.hold.look = 0; looks |= 2; } // prettier-ignore
+        assert.ok(second.x < first.x, `${behind} m behind: past them at ${t.toFixed(1)} s`);
+        if (went === null && first.crossing) {
+          went = t;
+          assert.equal(second.crossing, null, `${behind} m behind: the first set out at ${t.toFixed(1)} s, with the second already on their way`);
+          assert.ok(second.waiting && second.x < -6, `${behind} m behind: and the second waiting at the kerb behind them (x ${second.x.toFixed(2)})`);
+        }
+      },
+    });
+    assert.equal(looks, 3);
+    assert.ok(went > 8, `${behind} m behind: the first had their look (${went} s)`);
+    assert.ok(nearest > 0.55, `${behind} m behind: nearest ${nearest.toFixed(2)} m`);
+    for (const a of people) assert.ok(a.x > 6, `${behind} m behind: over, x ${a.x.toFixed(1)}`);
+    assert.equal(crowd.events.squeezed + crowd.events.gaveUp + crowd.events.wentBack, 0, JSON.stringify(crowd.events));
+  }
 });
 
 test('an island in the road is a place to wait, with room for so many: nobody sets out for it while it is full', () => {
