@@ -513,11 +513,10 @@ export function buildCar(k, curbSedan = false, level = 0) {
   }
   if (k.van) {
     for (const s of [-1, 1]) {
-      // Cargo box rub strip, C-pillar seam and upper clearance lamp.
+      // Cargo box rub strip and upper clearance lamp. (The edges of its load door, and the
+      // track that door slides back along, are the paint's: doorTop and slideTrack, in Kinds.js.)
       trim.push(cbox(.03, .115, k.wb - 1.1, s * (W / 2 + .008), .67, (zf + zr) / 2, dark));
-      fine.push(cbox(.018, H - k.belt - .21, .016, s * W / 2, (H + k.belt - .21) / 2, deckZ - 1.3, seam));
       lights.push(cbox(.05, .055, .12, s * W / 2, H - .18, B + .32, '#a8101a'));
-      fine.push(cbox(0.012, 0.04, 1.1, s * (W / 2 + 0.006), k.belt + 0.25, deckZ - 1.95, seam)); // sliding-door rail
     }
     // Its back doors are a pair, and the paint draws their edges (backDoors, in Kinds.js). On
     // them, close to: the hinges each is hung by, and the handle of the one that opens first.

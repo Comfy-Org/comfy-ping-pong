@@ -237,20 +237,22 @@ function doorTrail(k, doors, y) {
 }
 
 /**
- * The track of a rear door that slides (`slider`), or null for a kind whose doors are hung: the
- * slot in the bodywork behind the door that its arm runs back along. `from` its front end, just
- * behind the door's trailing edge, back `to` its rear end, both as places on the side as it is
- * built; how high its middle is, which is in the flat of the side under the roll of the
- * shoulder, in line with the pulls; and half its own height. It is as long as a door of that
- * width slides to clear its opening, and stops short of where the tail begins to turn the
- * corner. The paint draws it (Finishes.js): it is a slot, and nothing stands on the body.
+ * The track of a rear door that slides (`slider`, and a van's load door), or null for a kind
+ * whose doors are hung: the slot in the bodywork behind the door that its arm runs back along.
+ * `from` its front end, just behind the door's trailing edge, back `to` its rear end, both as
+ * places on the side as it is built; how high its middle is; and half its own height. A car's
+ * is in the flat of the side under the roll of the shoulder, in line with the pulls; it is as
+ * long as a door of that width slides to clear its opening, and stops short of where the tail
+ * begins to turn the corner. A van's is half way up its load door, which is as high as the van,
+ * and that door slides back nearly its own width along the load. The paint draws it
+ * (Finishes.js): it is a slot, and nothing stands on the body.
  */
 export function slideTrack(k) {
-  if (!k.slider) return null;
-  const doors = doorLines(k), y = k.belt - 0.11;
+  if (!k.slider && !k.van) return null;
+  const doors = doorLines(k), y = k.van ? (doorFoot(k) + doorTop(k)) / 2 : k.belt - 0.11;
   const trailing = doorTrail(k, doors, y);
   const from = trailing - 0.025;
-  return { from, to: Math.max(from - 0.62 * (doors.pillar - trailing), -k.L / 2 + 0.45), y, half: 0.011 };
+  return { from, to: Math.max(from - (k.van ? 0.85 : 0.62) * (doors.pillar - trailing), -k.L / 2 + 0.45), y, half: k.van ? 0.016 : 0.011 };
 }
 
 /**
@@ -334,6 +336,13 @@ export function lidLines(k) {
 
 /** How high the foot of a door is: the top of the sill it shuts on. */
 export const doorFoot = (k) => k.clr + 0.14;
+
+/**
+ * How high a kind's rear door stands. A car's ends at its window sill, where its glass begins.
+ * A van's load door is one panel from the sill it shuts on to under the roof: the paint closes
+ * it over its top (Finishes.js), and nothing stands on its edges.
+ */
+export const doorTop = (k) => (k.van ? k.H - 0.2 : k.belt);
 
 /** How far out from an axle the edge of a lofted body's wheel opening is, fore or aft, at height y. */
 function archEdge(k, y) {

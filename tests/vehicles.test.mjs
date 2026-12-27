@@ -18,7 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Box3, Color, Group, MeshPhongMaterial, PerspectiveCamera, Raycaster, ShaderLib, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
-import { ARCH_ROOM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, backDoorFoot, backDoors, doorFoot, doorHandles, doorLines, flapHalf, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, slideTrack, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
+import { ARCH_ROOM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, backDoorFoot, backDoors, doorFoot, doorHandles, doorLines, doorTop, flapHalf, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, slideTrack, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
 import { TURNING, VehicleFinishes, mats, tyreTurning, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
 import { OVERSHOOT, Ride, rideOf } from '../src/vehicles/Ride.js';
@@ -657,6 +657,10 @@ test('the paint’s shut lines are given finite numbers for every kind, and dark
     assert.deepEqual(shader.uniforms.roofLean.value.toArray(), [KINDS[kind].H, tumblehome(KINDS[kind])], kind);
     assert.ok(shader.fragmentShader.includes('channel(abs(lid.x) / lean - roofSeam.x)') && shader.fragmentShader.includes('roofLean.y * clamp((panelPosition.y - doorHeights.y) / (roofLean.x - doorHeights.y), 0.0, 1.0)'), kind);
     assert.equal(shader.uniforms.doorHeights.value.x, doorFoot(KINDS[kind]), kind);
+    // How high the rear door stands: what doorTop says. One higher than the window sill is closed over its top.
+    assert.equal(shader.uniforms.cargoTop.value, doorTop(KINDS[kind]), kind);
+    assert.ok(shader.fragmentShader.includes('float back = cargoTop > doorHeights.y ? panelGap(p,rear,doorEdges.y) : doorGap(p,rear,doorEdges.y) * (1.0-smoothstep(cargoTop-0.028,cargoTop,p.y));'), kind);
+    assert.ok(shader.fragmentShader.includes('vec2 q = abs(p - 0.5 * vec2(lo + hi, doorHeights.x + cargoTop)) - 0.5 * vec2(hi - lo, cargoTop - doorHeights.x) + 0.045;') && shader.fragmentShader.includes('float gap = max(cab,back) * smoothstep(0.82,0.91,abs(panelPosition.x)/doorWidth);'), kind);
     // The track of a door that slides: what slideTrack says, or noughts.
     const track = slideTrack(KINDS[kind]);
     assert.deepEqual(shader.uniforms.slideTrack.value.toArray(), track ? [track.from, track.to, track.y, track.half] : [0, 0, 0, 0], kind);
@@ -1416,11 +1420,12 @@ function trackAt(k, track, p) {
   return (off < track.half ? 1 : 0) * smooth(0.84, 0.92, Math.abs(p.x) / (k.W / 2));
 }
 
-test('only a door that slides has a track: a slot in the bodywork behind it, in line with its pull, clear of the flap, the lamp and the corner', () => {
+test('only a door that slides has a track: a slot in the bodywork behind it, in line with a car’s pull or half way up a van’s load door, clear of the flap, the lamp and the corner', () => {
   assert.deepEqual(CAR_KINDS.filter((kind) => KINDS[kind].slider), ['minivan']);
   for (const kind of CAR_KINDS) {
     const k = KINDS[kind], track = slideTrack(k);
-    assert.equal(track === null, !k.slider, kind);
+    // (A van's load door slides as well.)
+    assert.equal(track === null, !k.slider && !k.van, kind);
     if (!track) continue;
     assert.ok(Object.values(track).every(Number.isFinite), kind);
     const doors = doorLines(k), pulls = doorHandles(k), box = [track.to, track.from, track.y - track.half, track.y + track.half];
@@ -1434,8 +1439,11 @@ test('only a door that slides has a track: a slot in the bodywork behind it, in 
     assert.ok(track.from - track.to > 0.5 * wide && track.from - track.to < wide, `${kind}: a track ${(track.from - track.to).toFixed(2)} long for a door ${wide.toFixed(2)} wide`);
     // It stops short of where the tail turns its corner.
     assert.ok(track.to >= -k.L / 2 + 0.45, `${kind}: its track ends at ${track.to.toFixed(2)}`);
-    // In the flat of the side under the roll of the shoulder, in line with the pulls.
-    assert.ok(box[3] < k.belt - 0.08 && Math.abs(track.y - pulls.y) < 0.03, `${kind}: its track is at ${track.y.toFixed(2)}, the pulls at ${pulls.y.toFixed(2)}`);
+    // In the flat of the side under the roll of the shoulder, in line with the pulls. A van's
+    // is half way up its load door, which is as high as the van: on the side of the load, well
+    // over the height of the window sills and well under the door's top.
+    if (k.van) assert.ok(track.y === (doorFoot(k) + doorTop(k)) / 2 && box[2] > k.belt + 0.1 && box[3] < doorTop(k) - 0.5, `${kind}: its track is at ${track.y.toFixed(2)}, its load door from ${doorFoot(k).toFixed(2)} to ${doorTop(k).toFixed(2)}`);
+    else assert.ok(box[3] < k.belt - 0.08 && Math.abs(track.y - pulls.y) < 0.03, `${kind}: its track is at ${track.y.toFixed(2)}, the pulls at ${pulls.y.toFixed(2)}`);
     assert.ok(track.half > 0.008 && track.half < 0.02, kind);
     // Clear of the hollows, which are on the doors; of the filler flap, which it may run over the top of; and of the lamp.
     const [long, high] = pulls.cup.half;
@@ -1461,16 +1469,20 @@ test('a sliding door’s track is a slot in paint that faces out sideways, behin
       // the track ends) and far enough out for the slot to be drawn whole.
       for (const z of span(track.to, track.from, 33)) for (const y of [track.y - track.half * 0.9, track.y, track.y + track.half * 0.9]) {
         const [seen] = from(y, z).intersectObjects(close, false);
-        assert.equal(seen?.object, paint, `${kind}: at ${z.toFixed(2)} along its track there is ${seen?.object.name}`);
+        // (Not assert.equal: what it would print of two meshes that differ takes minutes.)
+        assert.ok(seen?.object === paint, `${kind}: at ${z.toFixed(2)} along its track there is ${seen?.object.name}`);
         assert.ok(side * seen.face.normal.x > 0.7 && Math.abs(seen.point.x) > 0.92 * k.W / 2, `${kind}: its track at ${seen.point.toArray().map((n) => n.toFixed(2))} is on paint that faces ${seen.face.normal.toArray().map((n) => n.toFixed(2))}`);
         const inside = Math.hypot(Math.max(Math.abs(z - (track.from + track.to) / 2) - ((track.from - track.to) / 2 - track.half), 0), y - track.y) < track.half;
         assert.equal(trackAt(k, track, seen.point), inside ? 1 : 0, `${kind}: the slot at ${z.toFixed(3)} along, ${(y - track.y).toFixed(3)} up`);
       }
       // No rail stands on the body, or shows through it, anywhere between the sliding door's
       // pull and the tail lamp: the paint is all there is to see under the shoulder there.
-      for (const z of span(pulls.at[1] - pulls.cup.half[0] - 0.02, -k.L / 2 + 0.3, 60)) for (const down of [0.07, 0.11]) {
-        const [seen] = from(k.belt - down, z).intersectObjects(close, false);
-        assert.equal(seen?.object, paint, `${kind}: ${down} under the sill at ${z.toFixed(2)} along there is ${seen?.object.name}`);
+      // (A van's load door has no pull, and its track is over its sills: from the corner of
+      // the load back, either side of the track, where its rail used to stand off the side.)
+      const begin = k.van ? doors.pillar - 0.15 : pulls.at[1] - pulls.cup.half[0] - 0.02;
+      for (const z of span(begin, -k.L / 2 + 0.3, 60)) for (const y of k.van ? [track.y - 0.07, track.y + 0.07] : [k.belt - 0.07, k.belt - 0.11]) {
+        const [seen] = from(y, z).intersectObjects(close, false);
+        assert.ok(seen?.object === paint, `${kind}: ${y.toFixed(2)} up at ${z.toFixed(2)} along there is ${seen?.object.name}`);
       }
     }
 
@@ -1498,6 +1510,67 @@ test('a sliding door’s track is a slot in paint that faces out sideways, behin
       assert.ok(lie.x * Math.sign(p.x) > 0.7 && p.z < trailing - 0.015, `${kind}: its track is drawn on paint at ${p.toArray().map((n) => n.toFixed(2))} that faces ${lie.toArray().map((n) => n.toFixed(2))}`);
     }
     assert.ok(slotted >= 4, `${kind}: its track is on ${slotted} triangles of its flanks`);
+  }
+});
+
+// ------------------------------------------------------------------ a van's load door
+
+/**
+ * How far a place on the paint is from the shut line round a van's load door, as the shader has
+ * it: one panel from its sill to its top, round at all four corners. Infinity where the flanks'
+ * lines are not drawn at all (the shader fades them out between 0.91 and 0.82 of the way out).
+ */
+function loadDoorEdge(k, doors, p) {
+  if (Math.abs(p.x) < 0.82 * k.W / 2) return Infinity;
+  const foot = doorFoot(k), top = doorTop(k);
+  const qz = Math.abs(p.z - (doors.rear + doors.pillar) / 2) - (doors.pillar - doors.rear) / 2 + 0.045;
+  const qy = Math.abs(p.y - (foot + top) / 2) - (top - foot) / 2 + 0.045;
+  return Math.abs(Math.hypot(Math.max(qz, 0), Math.max(qy, 0)) + Math.min(Math.max(qz, qy), 0) - 0.045);
+}
+
+test('a van’s load door is one panel from its sill to under the roof: closed over its top, on paint that faces out sideways, with nothing standing on its edges or on the side behind it', () => {
+  // Only a van's door stands higher than its window sill.
+  for (const kind of CAR_KINDS) assert.equal(doorTop(KINDS[kind]), KINDS[kind].van ? KINDS[kind].H - 0.2 : KINDS[kind].belt, kind);
+  const k = KINDS.van, doors = doorLines(k), foot = doorFoot(k), top = doorTop(k), wide = k.W / 2;
+  assert.equal(doors.sweep, 0);
+  assert.ok(top > k.belt + 1 && top < k.H - 0.15 && doors.pillar - doors.rear > 1, `a door from ${foot} to ${top}, ${doors.rear} to ${doors.pillar}`);
+  // Its corners are round: the line turns through each, and is not at the corner itself.
+  const turn = 0.045 * (1 - Math.SQRT1_2);
+  for (const [z, toward] of [[doors.rear, 1], [doors.pillar, -1]]) for (const [y, up] of [[foot, 1], [top, -1]]) {
+    assert.ok(loadDoorEdge(k, doors, new Vector3(wide, y + up * turn, z + toward * turn)) < 1e-9, `the corner at ${z}, ${y}`);
+    assert.ok(loadDoorEdge(k, doors, new Vector3(wide, y, z)) > 0.015, `the corner at ${z}, ${y}`);
+  }
+  const ray = new Raycaster();
+  const where = (hit) => (hit ? `${hit.object.name} at ${hit.point.toArray().map((v) => v.toFixed(2))}` : 'nothing');
+  // (The rub strip along the sills lies across the door, as it lies across the cab's.)
+  const strip = (y) => Math.abs(y - 0.67) < 0.09;
+  for (const level of [0, 1]) {
+    const car = makeCar(0, { kind: 'van' });
+    car.obj.updateMatrixWorld(true);
+    const meshes = drawn(car, level), paint = meshes.find((mesh) => mesh.name.split(':')[0] === 'paint');
+    for (const side of [-1, 1]) {
+      const from = (y, z) => { ray.set(new Vector3(side * (wide + 0.5), y, z), new Vector3(-side, 0, 0)); return ray.intersectObjects(meshes, false)[0]; };
+      // On the side, far enough out for the line to be drawn whole, and the line is there.
+      const onFlank = (hit, what) => {
+        assert.ok(hit?.object === paint && side * hit.face.normal.x > 0.7 && Math.abs(hit.point.x) > 0.91 * wide, `level ${level}: ${what} is on ${where(hit)}`);
+        assert.ok(loadDoorEdge(k, doors, hit.point) < 1e-6, `level ${level}: ${what}: no line at ${where(hit)}`);
+      };
+      // Its trailing edge, from the round of its lower corner to the round of its upper one:
+      // nothing stands on it. (A bar did, over the window sills' height.)
+      for (const y of span(foot + 0.06, top - 0.06, 33)) if (!strip(y)) onFlank(from(y, doors.rear), `its trailing edge at ${y.toFixed(2)}`);
+      // Its leading edge is the post behind the cab door as far up as that door goes; over
+      // it, the corner of the load.
+      for (const y of span(foot + 0.06, k.belt - 0.08, 9)) if (!strip(y)) onFlank(from(y, doors.pillar), `its leading edge at ${y.toFixed(2)}`);
+      // Its top edge, between its round corners, back from the corner of the load: on the
+      // side, under where the roof's edge begins to turn.
+      for (const z of span(doors.rear + 0.06, doors.pillar - 0.15, 17)) onFlank(from(top, z), `its top edge at ${z.toFixed(2)}`);
+      // Nothing stands on the side of the load, from its corner behind the cab back to where
+      // the tail begins to turn, over the height of the window sills: paint is all there is.
+      for (const z of span(doors.pillar - 0.15, -k.L / 2 + 0.45, 23)) for (const y of span(k.belt + 0.06, top - 0.04, 13)) {
+        const hit = from(y, z);
+        assert.ok(hit?.object === paint, `level ${level}: on the side of the load at ${z.toFixed(2)}, ${y.toFixed(2)} is ${where(hit)}`);
+      }
+    }
   }
 });
 

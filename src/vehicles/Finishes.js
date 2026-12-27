@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { KINDS, ROUNDING, backDoors, doorFoot, doorHandles, doorLines, flapHalf, fuelDoor, lidLines, roofLines, seamLines, slideTrack, tumblehome, wagonDoors } from './Kinds.js';
+import { KINDS, ROUNDING, backDoors, doorFoot, doorHandles, doorLines, doorTop, flapHalf, fuelDoor, lidLines, roofLines, seamLines, slideTrack, tumblehome, wagonDoors } from './Kinds.js';
 import { lampSpans } from './geometry/Lamps.js';
 import { TYRE } from './geometry/Wheels.js';
 
@@ -292,7 +292,7 @@ export function vehiclePaint(color, envMap, k) {
     shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
     shader.uniforms.doorWidth = { value: k.W / 2 };
     shader.uniforms.rearSweep = { value: sweep };
-    shader.uniforms.cargoTop = { value: k.van ? k.H - 0.20 : k.belt };
+    shader.uniforms.cargoTop = { value: doorTop(k) };
     shader.uniforms.doorHeights = { value: new THREE.Vector2(doorFoot(k), k.belt) };
     // The filler flap, on one side: where its middle is, and half its width and height (none: no flap).
     shader.uniforms.fuelFlap = { value: flap ? new THREE.Vector4(flap[0], flap[1], ...flapHalf(k)) : new THREE.Vector4(0, 0, 0, 0) };
@@ -359,6 +359,13 @@ export function vehiclePaint(color, envMap, k) {
         return shutLine(length(max(q,0.0)) + min(max(q.x,q.y),0.0) - 0.045);
       }
 
+      // A door that is one panel from its sill to its top (cargoTop), as a van's load door
+      // is: closed over its top as well, and as round there as at its foot.
+      float panelGap(vec2 p, float lo, float hi) {
+        vec2 q = abs(p - 0.5 * vec2(lo + hi, doorHeights.x + cargoTop)) - 0.5 * vec2(hi - lo, cargoTop - doorHeights.x) + 0.045;
+        return shutLine(length(max(q,0.0)) + min(max(q.x,q.y),0.0) - 0.045);
+      }
+
       // Where across the body and along it this was before its ends were rounded: drawn in
       // at the sides, swept back at the corners. How near the end it was (e, 0 to 1) is what
       // has to be found: the further out and the nearer the end, the further back it was
@@ -389,7 +396,7 @@ export function vehiclePaint(color, envMap, k) {
       float rear = doorEdges.x - rearSweep*rise;
       vec2 p = panelPosition.zy;
       float cab = doorGap(p,doorEdges.y,doorEdges.z) * (1.0-smoothstep(doorHeights.y-0.028,doorHeights.y,p.y));
-      float back = doorGap(p,rear,doorEdges.y) * (1.0-smoothstep(cargoTop-0.028,cargoTop,p.y));
+      float back = cargoTop > doorHeights.y ? panelGap(p,rear,doorEdges.y) : doorGap(p,rear,doorEdges.y) * (1.0-smoothstep(cargoTop-0.028,cargoTop,p.y));
       float gap = max(cab,back) * smoothstep(0.82,0.91,abs(panelPosition.x)/doorWidth);
       #ifdef WAGON_FUEL_DOOR
         float circle=abs(length(p-vec2(-1.19,.856))-.104);
