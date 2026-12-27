@@ -69,7 +69,10 @@ Where there isn't room for two (`Crowd.js`):
   roadway is never the one to wait.
 - **At a kerb.** Those waiting keep to their own half of the path, side by side and then in rows, so
   the other half is clear for whoever is coming over. An island in the road holds as many as fit on
-  its own half; nobody sets out for one with no room left.
+  its own half; nobody sets out for one with no room left. Whoever is in front goes first: nobody
+  sets out from behind someone stood at the kerb who hasn't, and someone who set out as they came
+  up, and finds those in front stopped there, waits with them. Nobody pushes past people who are
+  only waiting to cross.
 - **Where a path ends.** A person walks to the end on their own side of the path, stands a few
   seconds, turns where they are, and goes back. Someone who arrives to find another stood there (a
   player too) stops behind them, not beside, has their own few seconds where they've stopped, and
@@ -131,16 +134,22 @@ how people in that square are treated:
 |---|---|---|---|
 | near | 34 m | in full: steering, each other, the players | every limb, bag and hat; shadows |
 | middling | 90 m | the same | straight arms and legs |
-| far | 210 m | by themselves, along the path at the point they follow, with traffic still minded; with company, in full | two blocks and a ball |
+| far | 210 m | the same, but nobody is looked for while there's nobody within metres, and nobody stops for a stand | two blocks and a ball |
 | out of range | | not kept | |
 
+Everyone is walked the same way at any distance: after the point they follow, at their own pace,
+turning as fast as a person turns, round what stands on the path, waiting for the traffic.
+Someone far off goes round a corner as someone near does, and is never moved further in a frame
+than a step. What a square's tier changes is how its people are drawn, how often the ground
+under them is asked for, and the one thing that costs: looking for other people.
+
 Far off, **company** is anyone within seven metres: another of the crowd, or a player. Someone
-with company is walked exactly as someone near is, and so is whoever they're with, so two people
-never go through each other at any distance, a narrow place is taken one at a time, and the end
-of a path is queued at. A square coming nearer finds everyone in it where they'd be had it been
-near all along: nobody is found stood in somebody. Company is looked for a few times a second
-and lasts a second after the last of it has gone. Going from the one way of being walked to the
-other moves nobody: the point they follow is put where they are, not they where it is.
+with company looks for other people every frame, as someone near does, and so does whoever
+they're with, so two people never go through each other at any distance, a narrow place is taken
+one at a time, and the end of a path is queued at. Someone with no company doesn't look: there's
+nobody to find. Company is looked for a few times a second and lasts a second after the last of
+it has gone. A square coming nearer finds everyone in it exactly where they'd be had it been
+near all along: nobody is found stood in somebody, and nobody is moved.
 
 Most of those far off are by themselves most of the time, which is what keeps them cheap.
 
