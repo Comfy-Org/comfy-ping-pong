@@ -665,27 +665,28 @@ export function domeSkin() {
           g.restore();
         }
       }
-      // The broad, lighter recoated fields near the lantern step down
-      // the pitch in short runs. Stagger their limits and wrap the
-      // last field into the first so there is no straight radial seam.
-      for (let row = 0; row < 13; row++) {
-        const count = 18 + 6 * row, pitch = w / count;
-        const offset = 0.5 + 0.36 * Math.sin(4.6 * row);
-        for (let j = -1; j <= count; j++) {
+      // Near the vent, neighbouring spray passes overlap in broad
+      // pale arcs. Unroll the shell into courses of roughly constant
+      // width in world space. Carry partial arcs across the UV seam.
+      for (let row = 0; row < 16; row++) {
+        const count = 12 + 6 * row, pitch = w / count;
+        const y = row * 60, offset = 0.5 + 0.36 * Math.sin(4.6 * row);
+        for (let j = -3; j < count; j++) {
           const phase = (j + count) % count * 13.57 + row * 5.41;
           const light = Math.sin(phase) * Math.cos(phase * 7.43);
-          if (Math.abs(light) < 0.24) continue;
-          const x = (j + offset) * pitch, y = row * 73 + 18 * Math.cos(phase);
-          const length = 43 + 34 * Math.sin(phase * 0.73);
+          if (Math.abs(light) < 0.37) continue;
+          const x = (j + offset) * pitch;
+          const start = y + 23 * Math.cos(phase);
+          const length = 35 + 19 * Math.sin(phase * 0.73);
           const tint = light > 0 ? '#fff3df' : '#65594f';
-          const pass = g.createLinearGradient(x, y, x, y + length);
+          const pass = g.createLinearGradient(x, start, x, start + length);
           pass.addColorStop(0, tint + '00');
-          pass.addColorStop(0.14, tint);
-          pass.addColorStop(0.84, tint);
+          pass.addColorStop(0.09, tint);
+          pass.addColorStop(0.88, tint);
           pass.addColorStop(1, tint + '00');
           g.fillStyle = pass;
-          g.globalAlpha = (light > 0 ? 0.34 : 0.12) * Math.abs(light) * (1 - row / 16);
-          g.fillRect(x, y, pitch * (0.9 + 0.09 * Math.cos(phase)), length);
+          g.globalAlpha = (light > 0 ? 0.46 : 0.17) * Math.abs(light) * (1 - row / 18);
+          g.fillRect(x, start, pitch * (1.53 + 0.68 * Math.cos(phase)), length);
         }
       }
       // Narrower roller passes run down the pitch between successive
@@ -737,7 +738,7 @@ export function domeSkin() {
       // coating. Close each pass at its starting height across the
       // longitude seam and let it fade into the next one.
       for (let y = 9; y < h; y += 8 + 2 * Math.sin(y)) {
-        const strength = (0.047 + 0.074 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
+        const strength = (0.053 + 0.092 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
         for (const side of [-1, 1]) {
           g.beginPath();
           for (let j = 0; j <= 192; j++) {
