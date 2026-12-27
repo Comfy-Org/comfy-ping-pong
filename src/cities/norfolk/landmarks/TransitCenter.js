@@ -3,6 +3,7 @@ import { Flat } from '../geometry.js';
 import { STREET } from './Podium.js';
 import { carriagewayEdges } from '../Median.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
+import { pastEngineApron } from '../props/SaintPaulsApron.js';
 import { edgeFrame } from './Frontage.js';
 import { FRONTAGE, garageConcrete } from '../materials.js';
 
@@ -135,7 +136,9 @@ export function transitAprons({ brick, walks, grass, trees, white, bars },
   // arrival hall. The street edge tapers with the extra turn lane.
   const { right } = carriagewayEdges(roads.find(r => r.id === 1477357010));
   const bank = right.filter(at => at(0)[1] > 123 && at(0)[1] < 168);
-  sidewalkCurb(mass, bank, 0.32);
+  // The engine apron owns the lowered end through the station lawn.
+  // Keep the brick underlay continuous beneath the joint.
+  sidewalkCurb(mass, bank.filter(pastEngineApron), 0.32, true, false);
   const street = bank.map(at => at(0));
   brick.shape([...street, [254, 120.3], [274, 126], [287, 124], [288, 139],
     [312, 154], [298, 170]]);

@@ -1,6 +1,7 @@
-import { FRONTAGE, hedge, planting } from '../materials.js';
+import { FRONTAGE, hedge, leafTints, planting } from '../materials.js';
 import { building } from '../plan.js';
 import { curb } from '../PlazaApproach.js';
+import { engineApron } from '../props/SaintPaulsApron.js';
 import { edgeFrame } from './Frontage.js';
 import { STREET } from './Podium.js';
 import { around, brickFace, face } from './StreetFront.js';
@@ -69,7 +70,26 @@ function plinth(f, l, r, back) {
   f.panel(l, r, 1.26, 1.285, silver, 0.069);
 }
 
-function bays(bricks, glass, f, count, eave) {
+// The aluminium rails cast narrow shadows into the glazed sections.
+// Return the white head flashing around the guides at the jambs.
+function apronDoor({ band, panel }, l, r) {
+  for (const x of [l + 0.065, r - 0.065]) {
+    band(x - 0.065, x + 0.065, 0.07, 4.93, -0.22, slate, -0.46);
+    band(x - 0.046, x + 0.046, 0.07, 4.93, -0.18, silver, -0.23);
+  }
+  for (let i = 1; i < 7; i++) {
+    const y = 0.09 + i * 0.68;
+    band(l + 0.12, r - 0.12, y - 0.053, y + 0.047, -0.339, silver, -0.416);
+    panel(l + 0.12, r - 0.12, y - 0.048, y - 0.023, slate, -0.332);
+  }
+  band(l + 0.12, r - 0.12, 0.07, 0.144, -0.31, recess, -0.416);
+  band(l + 0.12, r - 0.12, 0.144, 0.225, -0.318, silver, -0.418);
+  band(l - 0.22, r + 0.22, 4.935, 5.28, 0.51, silver, 0.46);
+  band(l - 0.23, r + 0.23, 5.242, 5.304, 0.553, lintel, -0.1);
+  band(l, r, 4.895, 4.937, 0.495, slate, 0.421);
+}
+
+function bays(bricks, glass, f, count, eave, boulevard) {
   const { length: w, band } = f;
   const span = w / count, half = Math.min(2.33, span / 2 - 0.74);
   masonryPanel(bricks, f, 0, w, 4.93, eave);
@@ -86,6 +106,7 @@ function bays(bricks, glass, f, count, eave) {
     glazing(glass, f, l + 0.09, r - 0.09, 0.09, 4.85, 5, 7, -0.41);
     band(l, r, 0, 0.07, 0.05, cornice, -0.55);
     band(l - 0.21, r + 0.21, 4.93, 5.27, 0.49, lintel, -0.48);
+    if (boulevard) apronDoor(f, l, r);
     last = r;
   }
 }
@@ -185,7 +206,7 @@ export function fireStation(mass, bricks, glass, { ring }) {
     p(31.86, 20.31), p(31.86, 1.75), p(8, 2.02), p(8, 0.69)];
   mass.block(core, { top: 5.94, tone: brick });
   for (const [i, n] of [[6, 1], [4, 4], [9, 4]]) {
-    bays(bricks, glass, face(mass, ring[i], ring[i + 1]), n, 5.94);
+    bays(bricks, glass, face(mass, ring[i], ring[i + 1]), n, 5.94, i !== 9);
   }
   for (const i of [3, 5]) {
     const f = face(mass, ring[i], ring[i + 1]);
@@ -223,12 +244,11 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
     [-2.28, 16.64], [-0.68, 18.2], [-0.45, 28.18], [-3.42, 30.94], [-27.25, 30.1]]);
   shape(grass, [[-27.2, 34.3], [-2.7, 35.06], [-0.51, 37.32], [-0.32, 50.6],
     [-3.1, 53.7], [-24, 54.05], [-25.65, 48.68]]);
-  shape(paving, [[-3, -11.99], [34.3, -11.63], [32.44, 2.3], [-0.64, 1.2]]);
-  shape(walks, [[-2.96, -11.99], [34.29, -11.62], [31.8, -7.43], [31.8, 2.26],
+  shape(paving, [[-2.96, -10.4], [33.21, -10.5], [32.44, 2.3], [-0.64, 1.2]]);
+  shape(walks, [[-2.96, -10.4], [33.21, -10.5], [31.8, -7.43], [31.8, 2.26],
     [0, 1], [0, -7.34]]);
   shape(walks, [[-3.67, 14.14], [-1.78, 13.1], [0.4, 13.1], [0.4, 17.7], [-1.78, 17.7], [-3.67, 16.6]]);
-  rim([[-19.98, -12.22], [-6.12, -12.01], [-4.81, -11.99]]);
-  rim([[35.4, -11.5], [40, -11.46], [45, -11.45], [51.02, -11.6]]);
+  engineApron(avenues, p, ring, mass, kerbs, shadows);
   // Wood Street's splayed drive returns to a narrower service lane at
   // the side bay. Lift the stone only beyond the crossing sidewalk.
   rim([[-25.95, -6.45], [-26.76, 16.83], [-27.12, 27.9]]);
@@ -283,6 +303,23 @@ export function stationGround(avenues, kerbs, asphalt, mass, shadows) {
       });
       const [cx, cz] = p(t, d);
       shadows.pad(cx, STREET, cz, 1.19, 1.18, 0, 0.61, 0.55);
+      if (a > 32 && d < 0) {
+        // Stagger the clipped crowns on both sides of the public walk.
+        // Keep the low outer shoots inside the existing lawn beds.
+        const mound = (dx, dz, r, height, tint) => {
+          const row = scale => Array.from({ length: 9 }, (_, i) => {
+            const angle = i * 2 * Math.PI / 9 + t;
+            const w = r * scale * (1 + 0.07 * Math.sin(i * 4 + t));
+            return p(t + dx + w * Math.cos(angle), d + dz - w * Math.sin(angle));
+          });
+          mass.loft(row(0.76), row(1), 0.035, height * 0.44, leafTints[4]);
+          mass.loft(row(1), row(0.75), height * 0.44, height * 0.84, tint);
+          mass.loft(row(0.75), row(0.31), height * 0.84, height, tint, { cap: true });
+        };
+        mound(0, 0.16, 0.96, h + 0.22, leafTints[j % 3]);
+        for (const s of [-1, 1]) mound(s * 0.38, -0.59, 0.51, h * (0.64 + 0.09 * s), leafTints[(j + s + 2) % 3]);
+        continue;
+      }
       mass.loft(crown(0.89), crown(1), 0, h * 0.39, dark);
       mass.loft(crown(1), crown(0.8), h * 0.39, h * 0.79, leaves);
       mass.loft(crown(0.8), crown(0.43), h * 0.79, h, leaves, { cap: true });
