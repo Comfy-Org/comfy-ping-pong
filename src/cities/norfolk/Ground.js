@@ -460,7 +460,10 @@ export class Ground {
     this._lay(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92, STREET, trackRanges);
     this._lay(tracks.grooves, surface.asphalt(), 'Tide rail grooves', 1, STREET, trackRanges);
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25, STREET, walkRanges);
-    this._lay(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE);
+    // This layer spans the west and north walks and the Memorial court.
+    // Skip the gaps between visible stretches without changing paint order.
+    this._lay(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE, STREET,
+      { cullRanges: 'compact', rangeSize: 8 });
     this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8);
     this._lay(mosaic, surface.poolMosaic(), 'Brambleton court mosaic', 2.4);
@@ -482,9 +485,13 @@ export class Ground {
     this.chunks.addStatic('downtown-sidewalks', fittings, avenueProps);
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds', 1, STREET, markings);
-    this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6);
-    this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE);
-    this._lay(west.trim, surface.avenuePaving(), 'Freemason gutters and brick headers');
+    // A single pair of triangles can span a crossing. Trim these small
+    // batches in place and compact only the denser gutter and header runs.
+    const crossingRanges = { rangeSize: 2 };
+    this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6, STREET, crossingRanges);
+    this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE, STREET, crossingRanges);
+    this._lay(west.trim, surface.avenuePaving(), 'Freemason gutters and brick headers', 1, STREET,
+      { cullRanges: 'compact', rangeSize: 32 });
     this._lay(avenues.bars, surface.paint(), 'crossings', 1, STREET, markings);
     const signals = buildSignals(shadows);
     this.showSignals = signals.show;
