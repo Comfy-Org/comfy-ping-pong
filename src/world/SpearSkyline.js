@@ -269,54 +269,87 @@ function glazing(w, m, lo, hi, rows, columns, depth, filter) {
   }
 }
 
-// Both roofs stop at the mapped height. Setbacks and floor divisions are
-// estimates from the Main and Howard exterior views across the intersection.
-function roofScreen(corners, scale, base, top, batch, walls, m) {
-  const x = corners.reduce((sum, a) => sum + a[0], 0) / corners.length;
-  const z = corners.reduce((sum, a) => sum + a[1], 0) / corners.length;
-  const screen = corners.map(([u,v]) => [x + (u-x)*scale, z + (v-z)*scale]);
-  for (const w of walls(screen)) {
-    w.panel(m.fascia, 0, w.length, base, top);
-    w.panel(m.reveal, 0, w.length, base + .2, base + .65, .02);
+// The two roofs share a set-back service enclosure. CoStar's elevated
+// view shows two separate pale housings behind the bronze parapet and
+// a broad brick screen above the concrete cap across Howard. Fit the
+// estimated setbacks in the local axes of the surveyed quadrilateral.
+function roofHousing(corners, u0, u1, v0, v1, base, top, finish, batch, walls, m) {
+  const mix = (a,b,t) => a.map((x,i) => x+(b[i]-x)*t);
+  const point = (u,v) => mix(mix(corners[0],corners[1],u),mix(corners[3],corners[2],u),v);
+  const ring = [point(u0,v0),point(u1,v0),point(u1,v1),point(u0,v1)];
+  for (const w of walls(ring)) {
+    w.panel(m.reveal,0,w.length,base,base+.22);
+    w.panel(finish,0,w.length,base+.22,top-.12);
+    w.box(m.fascia,0,w.length,top-.12,top,-.22,.07);
   }
-  batch.floor(m.roof, screen, top);
+  batch.floor(m.roof,ring,top-.065);
 }
 
-// Main behind the warehouse. The survey describes seventeen storeys of
-// smoked glass and bronze aluminum. Thin fins run across the opaque bands.
+// The upper sixteen floors have nearly flush bronze spandrels and
+// slender full-height mullions. Group shades by bay so the dark glass
+// can still reflect the warehouse and the folded tower across Spear.
 function bronzeTower({ring, h}, batch, walls, m, solid) {
-  // Skip the survey points along the two almost straight side walls.
   const corners = [0, 2, 5, 7].map(i => ring[i]);
-  const bronze = solid('#796858', .28);
-  const fin = solid('#ac937f', .32);
-  const base = 5.6, roof = h - 1.9;
-  const pitch = (roof - base) / 16;
-  for (const w of walls(corners)) {
-    const L = w.length;
-    const panes = L > 45 ? 32 : 26;
-    glazing(w, m, 0, base, 1, panes, -.95, [.76,.64,.49]);
+  const bronze = solid('#594741', .39), fin = solid('#968780', .43);
+  // The opaque glass catches the same cool sky as the windows at
+  // grazing angles, but retains a warmer core when viewed face on.
+  bronze.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float angle = 1.0 - abs(dot(normal, normalize(vViewPosition)));
+      outgoingLight += vec3(.021,.017,.016) + vec3(.10,.18,.29)*angle*angle;
+      #include <opaque_fragment>
+    `);
+  };
+  fin.emissive.set('#433e39');
+  const base = 5.6, roof = h - 1.9, crown = roof - 2.92;
+  const pitch = (crown - base) / 16;
+  // Local, repeatable shade positions without changing scene randomness.
+  const shade = (bay, row, face) => {
+    const value = Math.sin(17*bay + 311*row + 73*face) * 43758.5453;
+    return value - Math.floor(value);
+  };
+  for (const [side,w] of walls(corners).entries()) {
+    const L = w.length, panes = L > 45 ? 40 : 32, unit = L / panes;
+    // Carry the dark transfer beam around the recessed ground floor.
+    glazing(w, m, 0, base - .85, 1, panes, -1.52, [.45,.35,.28]);
     for (let j = 0; j <= panes; j += 4) {
-      const u = j * L / panes;
-      w.box(m.stone, Math.max(0,u-.52), Math.min(L,u+.52), 0, base, -1.1, -.09);
+      const u = j * unit;
+      w.box(m.taupe, Math.max(0,u-.48), Math.min(L,u+.48), 0, base-.85, -1.65, -.56);
     }
-    w.box(m.reveal, 0, L, base - .28, base, -1.12, -.08);
-    m.glass.addPanel(w, [0,L], [base,roof], {
-      columns: [0,panes], rows: [0,16], depth: -.19, filter: [1.55,.84,.45], blindDrop: 0,
-    });
+    w.box(m.reveal, 0, L, base-.85, base, -1.62, 0);
     for (let i = 0; i < 16; i++) {
-      const y = base + i * pitch;
-      w.box(bronze, 0, L, y, y + pitch * .37, -.23, -.11);
-      w.panel(fin, 0, L, y + pitch * .37, y + pitch * .37 + .06, -.12);
+      const y = base+i*pitch, sill = y+pitch*(i ? .32 : .56), head = y+pitch;
+      w.box(bronze,0,L,y,sill,-.26,-.095);
+      w.panel(fin,0,L,sill-.045,sill,-.08);
+      // Recessed louvres replace a pair of opaque panels in the riser.
+      const u = (side%2 ? 6 : panes-9)*unit;
+      w.panel(m.reveal,u,u+2*unit,y+.08,sill-.09,-.075);
+      for (let j=0;j<5;j++) {
+        const slat = y+.16+.21*j;
+        w.panel(m.taupe,u,u+2*unit,slat,slat+.05,-.065);
+      }
+      for (let j=0;j<panes;j+=2) {
+        const key = shade(j,i,side);
+        const drop = key < .25 ? .16 + key*3.25 : 0;
+        m.glass.addPanel(w,[j*unit,(j+2)*unit],[sill,head],{
+          columns:[j,j+2], rows:[i,i+1], depth:-.12, blindDrop:drop,
+          filter:drop ? [.32,.25,.16] : [1.16,.69,.47],
+        });
+      }
     }
-    w.box(m.reveal, 0, L, roof - .98, roof, -.23, -.1);
-    for (let j = 0; j <= panes; j++) {
-      const u = j * L / panes, half = j === 0 || j === panes ? .25 : .047;
-      w.box(fin, Math.max(0,u-half), Math.min(L,u+half), base, roof, -.22, 0);
+    w.box(bronze,0,L,crown,roof-.16,-.34,-.095);
+    for (let j=0;j<=panes;j++) {
+      const u = j*unit, half = j===0 || j===panes ? .17 : .036;
+      w.box(fin,Math.max(0,u-half),Math.min(L,u+half),base,roof-.16,-.24,0);
     }
-    w.box(m.fascia, 0, L, roof, roof + .14, -.33, 0);
+    w.box(m.sash,0,L,roof-.16,roof,-.45,0);
   }
-  batch.floor(m.roof, corners, roof);
-  roofScreen(corners, .62, roof, h, batch, walls, m);
+  // Drop the membranes behind the coping so the cap and roof never
+  // compete for the same depth from the elevated waterfront views.
+  const deck = roof-.11;
+  batch.floor(m.roof,corners,deck);
+  roofHousing(corners,.21,.76,.14,.42,deck,h,m.stone,batch,walls,m);
+  roofHousing(corners,.32,.81,.51,.79,deck,h-.32,m.fascia,batch,walls,m);
 }
 
 // Ridge Capital exterior view across Howard. Eight four-light bays between
@@ -327,33 +360,39 @@ function howardTower({ring, h}, batch, walls, m) {
     const [x,,z] = w.point(u, 0, 0);
     return [x,z];
   }));
-  const base = 5.3, roof = h - 2.6;
+  const base = 5.3, roof = h - 2.95;
   const pitch = (roof - base) / 12;
   for (const w of walls(outline)) {
     const L = w.length;
-    w.box(m.stone, 0, L, roof - 1.08, roof, -.85, 0);
-    w.box(m.reveal, 0, L, roof - 1.32, roof - 1.08, -.75, -.23);
+    // Overhang the recessed ribbons while staying inside the chamfer.
+    w.box(m.stone, 0, L, roof - 1.24, roof, -1.32, 0);
+    w.box(m.reveal, 0, L, roof - 1.5, roof - 1.24, -1.32, -.12);
     if (L < 1) {
-      w.box(m.brick, 0, L, 0, roof - 1.08, -.32, 0);
+      w.box(m.brick, 0, L, 0, roof - 1.24, -.32, 0);
       continue;
     }
     const bay = (L - .88) / 8;
     glazing(w, m, 0, base, 1, 32, -.94, [.27,.23,.17]);
     w.box(m.sash, 0, L, 3.36, 3.54, -.98, -.78);
     w.box(m.reveal, 0, L, 0, .32, -.99, -.74);
-    m.glass.addPanel(w, [.44,L-.44], [base,roof], {
-      columns: [0,32], rows: [0,12], depth: -.55, filter: [.53,.56,.65],
-    });
+    // The glass and concrete turn behind the piers. Separate the
+    // spans at each opening so the four lights line up with the sash.
     for (let i = 0; i < 12; i++) {
       const y = base + i * pitch;
-      w.box(m.fascia, 0, L, y - .33, y + .98, -1, -.32);
-      w.panel(m.stone, 0, L, y + .83, y + .98, -.31);
-      w.panel(m.reveal, 0, L, y - .48, y - .33, -.49);
+      w.box(m.stone, 0, L, y - .33, y + .91, -1.05, -.45);
+      w.box(m.fascia, 0, L, y + .91, y + 1, -.86, -.39);
+      w.panel(m.reveal, 0, L, y - .44, y - .33, -.64);
     }
     for (let j = 0; j <= 8; j++) {
       const u = .44 + j * bay;
-      w.box(m.brick, Math.max(0,u-.52), Math.min(L,u+.52), 0, roof - 1.08, -1.04, -.06);
+      const left = Math.max(0,u-.48), right = Math.min(L,u+.48);
+      w.box(m.brick,left,right,0,roof-1.24,-1.06,-.06);
+      w.box(m.brick,left+.07,right-.07,0,roof-1.24,-.08,0);
       if (j === 8) break;
+      m.glass.addPanel(w,[u+.48,u+bay-.48],[base,roof-1.24],{
+        columns:[4*j,4*j+4], rows:[0,12-1.24/pitch], depth:-.74,
+        filter:[.45,.53,.70], blindDrop:0,
+      });
       // Paired diagonal braces in front of the recessed Main storefronts.
       if (w.tx > .9 && (j === 0 || j === 1 || j === 6 || j === 7)) {
         const foot = u + (j % 2 ? bay - .6 : .6), head = 2*u + bay - foot;
@@ -361,13 +400,14 @@ function howardTower({ring, h}, batch, walls, m) {
         batch.quad(m.sash, p(foot-.23,0), p(foot+.23,0), p(head+.23,base-.33), p(head-.23,base-.33));
       }
       for (let k = 1; k < 4; k++) {
-        const x = u + .52 + k * (bay - 1.04) / 4;
-        w.panel(m.fascia, x - .047, x + .047, base, roof - 1.08, -.5);
+        const x = u + .48 + k * (bay - .96) / 4;
+        w.panel(m.fascia, x - .035, x + .035, base, roof - 1.24, -.69);
       }
     }
   }
-  batch.floor(m.roof, outline, roof);
-  roofScreen(corners, .68, roof, h, batch, walls, m);
+  const deck = roof-.32;
+  batch.floor(m.roof, outline, deck);
+  roofHousing(corners,.085,.915,.09,.91,deck,h,m.brick,batch,walls,m);
 }
 
 // 221 Main exterior gallery and the left edge of Strada's courtyard

@@ -186,8 +186,15 @@ const RAMPS = [
   ['z', -17.1, 1, 10.8, 13.6], ['z', -35.2, -1, 10.8, 13.6],
   ['z', -17.1, 1, 31.4, 34.2], ['z', -35.2, -1, 31.4, 34.2],
 ];
-// The two Spear curbs pick up at the end of the eastern ramp flares.
-const SPEAR_CURB_START = Math.max(...RAMPS.filter(r => r[0] === 'x').map(r => r[4])) + RAMP_FLARE;
+// Use the same spans for the jointed granite and the cuts in the
+// background curb and gutter. Leave the full flares at all eight ramps.
+const frontageCurbs = RAMPS.map(([axis,street,side,start,end]) => {
+  const spear = axis === 'x';
+  const span = start < (spear ? HOWARD.far : SPEAR.near)
+    ? [spear ? WALK.west : HOWARD_JOIN, start - RAMP_FLARE]
+    : [end + RAMP_FLARE, spear ? WALK.east : WALK.north];
+  return { axis,street,side,span };
+});
 const SPEAR_ZONE = { id: 'street', name: 'Spear St' };
 // Poles at the ends of the bayward crossings. Signal heads and walk signs
 // share the same phases and materials as the Spear intersection.
@@ -2873,20 +2880,23 @@ export class Lobby {
       color:0xd1d4d7,roughness:.82,vertexColors:true
     });
     edging.onBeforeCompile=granite.mat.onBeforeCompile;
-    // Same straight course and gutter from the entrance to the end of
-    // the plaza. Keep the entrance joints registered with the paving.
-    spearCurb(this.group,edging,SPEAR_CURB_START,left,SPEAR.near,CURB_W,ROAD_Y,'Spear corner curb');
-    spearCurb(this.group,edging,left,right,SPEAR.near,CURB_W,ROAD_Y);
-    spearCurb(this.group,edging,right,WALK.east,SPEAR.near,CURB_W,ROAD_Y,'Spear garden curb');
-    spearCurb(this.group,edging,SPEAR_CURB_START,WALK.east,SPEAR.far,CURB_W,ROAD_Y,'Spear warehouse curb',1);
-    // Continue the granite and sloped gutter along both sides of Howard.
-    // Rotate the same curb section so local +x runs towards Spear (+z).
+    // Turn the same sloping gutter profile down Howard. Local +x
+    // becomes world +z, with the sidewalk side reversed.
     const howardCurbs = new THREE.Group();
     howardCurbs.rotation.y = -Math.PI / 2;
-    for (const [axis, street, side, start] of RAMPS) {
-      if (axis !== 'z' || start > SPEAR.near) continue;
-      spearCurb(howardCurbs, edging, HOWARD_JOIN, start - RAMP_FLARE, -street,
-        CURB_W, ROAD_Y, 'Howard frontage curb', -side);
+    for (const {axis,street,side,span:[a,b]} of frontageCurbs) {
+      if (axis === 'z') {
+        spearCurb(howardCurbs,edging,a,b,-street,CURB_W,ROAD_Y,'Howard frontage curb',-side);
+      } else if (a === WALK.west) {
+        spearCurb(this.group,edging,a,b,street,CURB_W,ROAD_Y,'Spear west curb',side);
+      } else if (street === SPEAR.far) {
+        spearCurb(this.group,edging,a,b,street,CURB_W,ROAD_Y,'Spear warehouse curb',side);
+      } else {
+        // Keep the joints registered with the entrance paving.
+        spearCurb(this.group,edging,a,left,street,CURB_W,ROAD_Y,'Spear corner curb');
+        spearCurb(this.group,edging,left,right,street,CURB_W,ROAD_Y);
+        spearCurb(this.group,edging,right,b,street,CURB_W,ROAD_Y,'Spear garden curb');
+      }
     }
     this.group.add(howardCurbs);
     const block = (x0, x1, z0, z1) => {
@@ -2990,15 +3000,18 @@ export class Lobby {
     for (const [ax, c, side, a, b] of lines) {
       // Split around the ramps on this line.
       const cuts = RAMPS.filter((r) => r[0] === ax && r[1] === c).map((r) => [r[3] - RAMP_FLARE, r[4] + RAMP_FLARE]);
-      // The jointed frontage curb occupies this span between the ramps.
-      if (ax === 'x') cuts.push([SPEAR_CURB_START, WALK.east]);
+      const [l,h] = frontageCurbs.find(f => f.axis === ax && f.street === c &&
+        f.span[0] < b && f.span[1] > a).span;
+      cuts.push([l,h]);
       let from = a;
       const spans = [];
-      for (const [r0, r1] of cuts.sort((p, q) => p[0] - q[0])) if (r1 > a && r0 < b) (spans.push([from, r0]), (from = r1));
-      spans.push([from, b]);
-      const howardRun = ax === 'z' && a === HOWARD_JOIN;
+      for (const [r0,r1] of cuts.sort((p,q) => p[0]-q[0])) {
+        if (r1 <= a || r0 >= b) continue;
+        spans.push([from,r0]);
+        from = r1;
+      }
+      spans.push([from,b]);
       for (const [u0, u1] of spans) {
-        if (howardRun && u0 === a) continue; // jointed section to the first ramp
         if (u1 - u0 < 0.01) continue;
         // Carry the eased granite nose along both axes to the corner returns.
         const lip = c + side * .025;
@@ -3006,13 +3019,10 @@ export class Lobby {
         band(returns, ax, u0, u1, c, -.025, lip, 0);
         band(returns, ax, u0, u1, lip, 0, c + side * CURB_W, 0);
       }
-      if (ax === 'x' && a > HOWARD.near) {
-        // The jointed granite section includes the entire gutter pan.
-        for (const [l,h] of [[a,SPEAR_CURB_START],[WALK.east,b]])
-          band(gutters, ax, l, h, c, ROAD_Y+.004, c-side*.44, ROAD_Y+.009);
-      } else {
-        const start = howardRun ? spans[0][1] : a;
-        band(gutters, ax, start, b, c, ROAD_Y+.004, c-side*.44, ROAD_Y+.009);
+      // The granite includes its own gutter. Keep the concrete pan
+      // through the ramp mouths and along the distant continuation.
+      for (const [start,end] of [[a,l],[h,b]]) {
+        if (end > start) band(gutters, ax, start, end, c, ROAD_Y+.004, c-side*.44, ROAD_Y+.009);
       }
     }
     // Ramps: a slope from the sidewalk down to the road, closed at the sides, a yellow tactile
