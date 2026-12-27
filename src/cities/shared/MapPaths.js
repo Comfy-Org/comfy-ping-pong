@@ -39,7 +39,7 @@ function readOffset(text, cursor) {
 function packPath(points) {
   if (!Array.isArray(points) || points.length < 2) return points;
   let offsets = '';
-  let x = 0, z = 0;
+  let x = 0, z = 0, last = 0;
   for (const point of points) {
     if (!Array.isArray(point) || point.length !== 2) return points;
     const u = point[0] * 10, v = point[1] * 10;
@@ -47,9 +47,15 @@ function packPath(points) {
     if (!Number.isSafeInteger(u) || !Number.isSafeInteger(v) ||
         (dx | 0) !== dx || (dz | 0) !== dz ||
         u / 10 !== point[0] || v / 10 !== point[1]) return points;
+    last = offsets.length;
     offsets += encodeOffset(dx) + encodeOffset(dz);
     x = u;
     z = v;
+  }
+  // A closed ring repeats its first pair. '!' is outside both the digit
+  // alphabet and the path separator, and replaces at least two digits.
+  if (points.length >= 4 && x === points[0][0] * 10 && z === points[0][1] * 10) {
+    return offsets.slice(0, last) + '!';
   }
   return offsets;
 }
@@ -174,11 +180,18 @@ export function projectPath(points, project) {
   if (typeof points !== 'string') return points.map(point => project(point));
   const out = [];
   const cursor = { i: 0 };
+  const closed = points.endsWith('!');
+  const end = closed ? points.length - 1 : points.length;
   let x = 0, z = 0;
-  while (cursor.i < points.length) {
+  while (cursor.i < end) {
     x += readOffset(points, cursor);
     z += readOffset(points, cursor);
     out.push(project([x / 10, z / 10]));
+  }
+  // Project a fresh pair, just as for an explicit closing vertex.
+  if (closed) {
+    cursor.i = 0;
+    out.push(project([readOffset(points, cursor) / 10, readOffset(points, cursor) / 10]));
   }
   return out;
 }
