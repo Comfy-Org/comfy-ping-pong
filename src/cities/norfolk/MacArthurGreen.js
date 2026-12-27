@@ -21,7 +21,12 @@ function roundel({ brick, walks }, paving, shadows) {
   brick.shape(ring(3.4));
   walks.shape(ring(6.25), [ring(2.87).reverse()]);
   paving.roundel(point);
-  shadows.disc(CX, STREET, CZ, 2.72, 0.24, 0.32, 48, 0.002);
+  // Keep the flower shade tight to the coping. A second, narrower
+  // falloff follows the two lips of the circular drain.
+  shadows.patch(0, STREET, 0, 0, [
+    [ring(2.72), 0.32], [ring(2.79), 0.15], [ring(2.96), 0],
+    [ring(3.03), 0], [ring(3.11), 0.19], [ring(3.22), 0.19], [ring(3.31), 0],
+  ], 0.002);
 }
 
 export function greenPaths(paths, avenues, shadows) {
@@ -103,7 +108,7 @@ export function greenPaths(paths, avenues, shadows) {
     // The two eastern approaches almost touch. Tighten the facing
     // curves to leave a strip of turf between their stone borders.
     const tight = id === 407973525 ? -1 : id === 407973530 ? 1 : 0;
-    const start = paving.flare(approach, CX, CZ, tight);
+    const start = paving.flare(approach, CX, CZ, tight, shadows);
     paving.walk(approach, start, shadows);
   }
   paving.verge(verge, length, 4, 34, t => depth(verge(t, 0)) / scale, shadows, ends);

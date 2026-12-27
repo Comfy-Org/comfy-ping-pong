@@ -147,18 +147,36 @@ export class GreenPaving extends Flat {
           color, light * (1 + 0.055 * Math.cos(i * 2.4 + inner)), bevel);
       course(2.72, 2.81, slate, 0.88, 0.014);
       course(2.81, 3.11, coping, 1.1);
-      course(3.11, 3.22, reveal, 0.54, 0.032);
-      course(3.22, 4.39, field, 1.1);
+      // Cross bars span the narrow drain between two continuous
+      // metal lips. Cut the slots on the chord of the coping stone
+      // so all six openings share its edges, even at the last joint.
+      course(3.11, 3.13, slate, 1.24, 0.004);
+      course(3.2, 3.22, slate, 1.24, 0.004);
+      const chord = (r, t) => {
+        const p = point(r, a), q = point(r, b);
+        return p.map((v, k) => v + (q[k] - v) * t);
+      };
+      for (let j = 0; j < 12; j++) {
+        const l = j / 12, r = (j + 1) / 12;
+        this.stone([chord(3.13, l), chord(3.13, r), chord(3.2, r), chord(3.2, l)],
+          slate, j % 2 ? 0.34 : 1.46, 0.005);
+      }
+      // Break the long radial joints at a shared polygon halfway
+      // through each course. Reverse the sweep across the brick band.
+      const flags = (inner, outer, skew, tone) => {
+        const mid = (inner + outer) / 2;
+        const l = point(mid, a + skew), r = point(mid, b + skew);
+        this.stone([point(inner, a), point(inner, b), r, l], field, tone + 0.08 * Math.cos(i * 2.4));
+        this.stone([l, r, point(outer, b), point(outer, a)], field, tone + 0.08 * Math.sin(i * 3.7));
+      };
+      flags(3.22, 4.39, (b - a) / 3, 1.12);
       course(4.39, 4.45, slate, 1.08, 0.009);
       course(4.65, 4.71, slate, 1.08, 0.009);
-      course(4.71, 5.92, field, 1);
-      course(5.92, RING, band, 0.91, 0.026);
+      flags(4.71, 5.92, (a - b) / 3, 1.04);
+      course(5.92, RING, i % 6 ? band : coping, i % 6 ? 0.91 : 1.23, 0.018);
       // Three pairs per wedge. Subdivide each chord, keeping the
       // band tight to the slate even where the joint turns radially.
-      this.basket((t, j) => {
-        const r = 4.45 + 0.2 * j, p = point(r, a), q = point(r, b);
-        return p.map((v, k) => v + (q[k] - v) * t / 3);
-      }, 3, 1);
+      this.basket((t, j) => chord(4.45 + 0.2 * j, t / 3), 3, 1);
     }
   }
 
@@ -217,7 +235,7 @@ export class GreenPaving extends Flat {
 
   // Tangent fillets run from the straight walk to the outer ring.
   // Measure each side independently because the paths miss the centre.
-  flare([[x, z], [u, v], next], cx, cz, tight) {
+  flare([[x, z], [u, v], next], cx, cz, tight, shadows) {
     const len = Math.hypot(u - x, v - z);
     const dx = (u - x) / len, dz = (v - z) / len;
     const along = (cx - x) * dx + (cz - z) * dz;
@@ -246,17 +264,25 @@ export class GreenPaving extends Flat {
       const ends = edges.map(({ side, radius, d, angle, t }) => {
         const at = r => point(start + (t - start) * k - r * Math.sin(angle * k),
           d - side * r * Math.cos(angle * k));
-        return [at(radius), at(radius - (HALF_WALK - HALF_FIELD))];
+        return [at(radius), at(radius - 0.042), at(radius - (HALF_WALK - HALF_FIELD))];
       });
-      const [[left, outerLeft], [right, outerRight]] = ends;
+      const [[left], [right]] = ends;
       const cut = i => left.map((v, n) => v + (right[n] - v) * i / cols);
-      return { cut, outerLeft, outerRight };
+      return { cut, ends };
     };
     let near = section(0);
     for (let j = 0; j < rows; j++) {
       const far = section(j + 1);
-      this.stone([far.outerLeft, near.outerLeft, near.cut(0), far.cut(0)], coping, 1.1);
-      this.stone([far.cut(cols), near.cut(cols), near.outerRight, far.outerRight], coping, 1.1);
+      // Follow the tangent with a slate fillet inside the granite.
+      // Reverse the left bank so both bevels face up.
+      for (const side of [0, 1]) {
+        const p = near.ends[side], q = far.ends[side];
+        for (let k = 0; k < 2; k++) {
+          const strip = [q[k], p[k], p[k + 1], q[k + 1]];
+          this.stone(side ? strip : strip.reverse(), k ? coping : slate, 1.1, k ? 0.014 : 0.007);
+        }
+        contact(shadows, p[2], q[2], 0.018, 0.19);
+      }
       for (let i = j % 2 ? -0.5 : 0; i < cols; i++) {
         const l = Math.max(0, i), r = Math.min(cols, i + 1);
         this.stone([far.cut(l), near.cut(l), near.cut(r), far.cut(r)],
