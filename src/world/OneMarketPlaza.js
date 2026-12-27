@@ -235,47 +235,55 @@ function steuartPottedTree(parent,w,m,u,depth){
 function steuartPodium(parent, w, m, glazing, entryHeight) {
   const width = w.length / 5;
   const floorPitch = (podiumHeight - entryHeight) / 4;
+  const shades = [.01,.05,.02,.23,.01,.17,.04,.09,.03,.38,.02];
   for (let bay = 0; bay < 5; bay++) {
     const left = bay * width, right = left + width;
-    const recessed = bay === 0;
-    const depth = recessed ? -1.65 : -.36;
+    const span = [left+.51,right-.51];
+    const pane = (span[1]-span[0])/5;
     for (let row = 0; row < 4; row++) {
       const sill = entryHeight + row * floorPitch;
       const head = sill + floorPitch;
-      const lo = sill + .22, hi = head - 1.02;
-      const span = [left+.51,right-.51];
-      // In the court view the flush bays reflect blue sky above the warm
-      // reflection in the lowest row. The open stack stays dark behind
-      // the concrete frame. Shade heights and transom depth are estimates.
-      const filter = recessed ? [.33,.39,.42] : row === 0 && bay === 3
-        ? [1.96,1.20,.68] : [.87,.99,1.06];
-      const drop = [.06,.29,.02,.18,.05][(bay*3+row*2)%5];
-      glazing.addPanel(w,span,[lo,hi],{
-        columns:[bay*5,(bay+1)*5], rows:[row,row+1], depth, filter,
-        blindDrop: recessed ? -1 : drop,
-      });
-      w.box(m.reveal,span[0],span[1],hi-.09,hi,depth-.01,.028);
-      // Continuous transom across the five tall panes.
-      w.box(m.sash,...span,hi-.66,hi-.60,depth,depth+.075);
-      if (recessed) {
-        w.box(m.sash,...span,lo+.83,lo+.89,-.22,-.16);
-        for(let i=1;i<5;i++){
-          const u=span[0]+i*(span[1]-span[0])/5;
-          w.box(m.sash,u-.022,u+.022,lo,lo+.83,-.22,-.17);
+      // Don Chee view: the terrace stack stops below a flush top floor.
+      // The open slabs project past the jambs, with a dark soffit and
+      // a glass guard well forward of the recessed window wall.
+      const terrace = bay === 0 && row < 3;
+      const depth = terrace ? -2.22 : -.21;
+      const edge = terrace ? .52 : .06;
+      const lo = sill+.19, hi = head-(terrace ? .81 : .93);
+      w.box(m.podiumStone,left,right,hi,head,depth-.10,edge);
+      w.box(m.podiumStone,left,right,sill,lo,depth-.10,bay===0 && row>0 ? .52 : .06);
+      w.box(terrace ? m.shopBacking : m.reveal,...span,hi-.074,hi,depth-.01,edge-.018);
+      if(terrace){
+        for(const u of span){
+          const dir=u===span[0]?1:-1;
+          w.box(m.lowerPier,u-.06,u+.06,lo,hi-.074,depth,.04);
+          w.box(m.sash,u+dir*.06-.028,u+dir*.06+.028,lo,hi-.074,depth,-1.85);
+        }
+        w.panel(m.arcadeReflection,...span,lo+.07,lo+1.04,.19);
+        w.box(m.podiumRail,...span,lo+1.04,lo+1.09,.15,.23);
+        w.box(m.podiumRail,...span,lo,lo+.08,.15,.23);
+      }
+      // Vary shades by window, keeping the glass on the same world-space
+      // reflection as the towers. The lower banks pick up warmer light.
+      const warm=row===0 && (bay===2 || bay===3);
+      const filter=terrace ? [.21,.20,.19] : row===0 ? [.74,.51,.33]
+        : row===1 ? [.81,.68,.53] : [1.04,.97,.81];
+      for(let i=0;i<5;i++){
+        const u=span[0]+i*pane;
+        const drop=shades[(bay*7+row*3+i)%shades.length];
+        glazing.addPanel(w,[u,u+pane],[lo,hi],{
+          columns:[bay*5+i,bay*5+i+1],rows:[row,row+1],depth,filter,
+          blindDrop:terrace ? 0 : drop,interiorGlow:warm ? .075+.085*i : 0,
+        });
+        if(i){
+          w.box(m.sash,u-.031,u+.031,lo,hi,depth-.008,depth+.094);
+          if(terrace)w.box(m.podiumRail,u-.022,u+.022,lo,lo+1.04,.16,.22);
         }
       }
-      for (let i=1; i<5; i++) {
-        const u = span[0]+i*(span[1]-span[0])/5;
-        w.panel(m.sash,u-.033,u+.033,lo,hi,depth+.035);
-      }
-      w.box(m.podiumStone,left,right,hi,head+.01,depth-.16,.06);
-      w.box(m.podiumStone,left,right,sill,lo,depth-.16,.06);
-      w.panel(m.sash,span[0],span[1],lo,lo+.085,depth+.04);
-      // Thin projecting sills throw a line of shade under each window bank.
-      w.box(m.sash,span[0]-.018,span[1]+.018,lo-.031,lo+.019,depth,.125);
+      w.box(m.sash,...span,hi-.58,hi-.53,depth,depth+.075);
+      w.box(m.sash,...span,lo,lo+.087,depth,terrace ? depth+.13 : edge+.033);
       const joint=(left+right)/2;
-      w.panel(m.podiumJoint,joint-.009,joint+.009,hi,head,.064);
-      w.panel(m.podiumJoint,joint-.009,joint+.009,sill,lo,.064);
+      w.panel(m.podiumJoint,joint-.009,joint+.009,hi,head,edge+.004);
     }
     // Glazed double-height street bays are set back behind the stone piers.
     const setback = -steuartThreshold.recess;
@@ -318,18 +326,26 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
     // spandrel. Its neighbours step forward above the storefront heads.
     const service=bay===3;
     const soffit=entryHeight-.88;
-    const face=service ? -1.16 : -.43;
-    w.box(m.podiumStone,a,b,soffit,entryHeight,setback,.06);
-    w.box(m.reveal,a,b,soffit-.095,soffit,setback,.015);
-    w.box(m.podiumStone,a,b,base,base+.57,setback,face+.12);
-    w.box(m.sash,a,b,base+.57,base+.67,setback,face+.13);
+    const face=service ? -1.46 : -.43;
+    const nose=service ? .46 : .06;
+    w.box(m.podiumStone,a,b,soffit,entryHeight,setback,nose);
+    w.box(m.reveal,a,b,soffit-.095,soffit,setback,nose-.045);
     if(service){
-      w.panel(m.shopBacking,a,b,base+.67,soffit-.09,face);
-      for(let j=0;j<=6;j++){
-        const u=a+.08+(b-a-.16)*j/6;
-        w.box(m.trim,u-.055,u+.055,base+.67,soffit-.09,face,face+.45);
+      // The pale projecting hood over the service wall frames a deep,
+      // dark upper opening with paired metal jambs in the streetcar photo.
+      const lower=base+.61, upper=soffit-.095;
+      w.box(m.lowerPier,a,b,base-.08,lower,setback,nose);
+      w.box(m.reveal,a,b,base-.14,base-.08,setback,nose);
+      w.panel(m.shopBacking,a,b,lower,upper,face);
+      for(const u of [a,b])w.box(m.lowerPier,u-.065,u+.065,lower,upper,face,nose);
+      for(let j=0;j<=5;j++){
+        const u=a+.16+(b-a-.32)*j/5;
+        for(const d of [-.074,.074])w.box(m.trim,u+d-.028,u+d+.028,lower,upper,-.49,.04);
       }
+      w.box(m.trim,a,b,lower,lower+.07,face,nose+.02);
     }else{
+      w.box(m.lowerPier,a,b,base,base+.57,setback,face+.12);
+      w.box(m.sash,a,b,base+.57,base+.67,setback,face+.13);
       const lo=base+.67,hi=soffit-.095;
       glazing.addPanel(w,[a,b],[lo,hi],{
         columns:[bay*4,bay*4+4],rows:[0,1],depth:face,
@@ -350,7 +366,7 @@ function steuartPodium(parent, w, m, glazing, entryHeight) {
     const foot = i >= 4 ? .55 : .285;
     w.box(i >= 4 ? m.pierFoot : m.podiumBase,left,right,.02,foot,-2.36,.10);
     w.box(m.lowerPier,left,right,foot,entryHeight,-2.36,.09);
-    w.box(m.lowerPier,left,right,entryHeight,podiumHeight,i<=1?-1.70:-.38,.09);
+    w.box(m.lowerPier,left,right,entryHeight,podiumHeight,i<=1?-2.24:-.38,.09);
     // Above the sidewalk, the pale fins stand proud of the floor bands.
     w.box(m.podiumStone,left,right,entryHeight,podiumHeight,.085,.22);
     for(let course=0;course<=4;course++){
@@ -887,6 +903,9 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
   // world coordinates as the visible scene. Use the railway building's main eave.
   const heights = new Map(towers.map(t => [t.name,t.height]));
   heights.set('Southern Pacific Building',44);
+  // Include the hotel opposite the plaza in the glass. Approximate its
+  // stepped roof by the 14.6 m height of the wing facing the platforms.
+  heights.set('1 Hotel San Francisco',14.6);
   const neighbors = ['The Spear','Federal Reserve Bank of San Francisco'];
   const bounds = buildings.filter(b => heights.has(b.n) || neighbors.includes(b.n)).map(b => {
     const box = new THREE.Box3();

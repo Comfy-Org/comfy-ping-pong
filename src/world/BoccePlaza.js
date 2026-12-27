@@ -212,23 +212,22 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   // One shared cross-section at each station keeps the battered face,
   // rounded lip and shallow concrete pan connected through the bend.
   // The existing ground triangles still own both grades and ramp ends.
-  const curb=(path,side)=>{
+  const curb=(path,side,flare)=>{
     let previous;
     for(const [i,[x,z]] of path.entries()){
       const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)];
       const dx=z===-80?0:b[0]-a[0],dz=x===west || x===east?0:b[1]-a[1];
       const scale=side/Math.hypot(dx,dz);
       const at=(d,y)=>[x+dz*scale*d,y,z-dx*scale*d];
+      // Bring the entire curb section down to the crossing. Narrow the
+      // back of the cap too, so it doesn't bury the edge of the flare.
+      const t=flare ? flare(x,z) : 1;
+      const top=roadY+(walkY-roadY)*t;
       const section=[
-        at(-.16,walkY+.002),at(.028,walkY+.006),at(.052,walkY-.012),
-        at(.068,roadY+.014),at(.14,roadY+.005),at(.53,roadY+.012),
+        at(-.16*t,top+.002),at(.028,top+.006),at(.052,top-.012*t+.003*(1-t)),
+        at(.068,roadY+.014*t+.001*(1-t)),at(.14,roadY+.005),at(.53,roadY+.012),
         at(.55,roadY),
       ];
-      // Close the exposed curb ends beside the sloping crosswalk.
-      if(x===west || x===east){
-        const foot=at(0,roadY);
-        for(let k=1;k<section.length;k++)batch.triangle(k<=3?lip:gutter,foot,section[k-1],section[k]);
-      }
       if(previous){
         for(let k=1;k<section.length;k++){
           batch.quad(k<=3?lip:gutter,previous[k-1],previous[k],section[k],section[k-1]);
@@ -264,9 +263,25 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   const outside=crossingRamp(outer,-1,5),inside=crossingRamp(inner,1,11);
   arcadePaving(batch,curb,brick,surround,road,white,solid,outside,inside);
   ground.floor(road,[...outer,...inner.toReversed()],roadY);
-  ground.floor(surround,[...outside.edge,[-403.25,-103.7],[-437.5,-103.9],[-437.5,-84.5],[-427.2,-84.5],[-427.3,-80]],walkY);
-  ground.floor(surround,[...inside.edge,[-403.25,-80]],walkY);
-  curb(outside.curb,-1);curb(inside.curb,1);
+  // Keep the full width of the marked crossing. Cut triangular wings
+  // from the adjacent sidewalks, using the bend's actual edge vertices.
+  // The flare widths (about 1.1 m) and the ramp run are estimates.
+  function flare(path,side){
+    const [x,z]=path[0], [u,v]=path.at(-1);
+    const crest=[x,z+side*run];
+    const fraction=(a,b)=>(a-x)/(u-x)*(1-(v-z)/(side*run))+(b-z)/(side*run);
+    ground.floor(concrete,[...path,crest],(a,b)=>roadY+(walkY-roadY)*fraction(a,b));
+    return {
+      crest,
+      curb:(a,b)=>Math.abs(a-x)>=Math.abs(u-x) ? 1 : fraction(a,b),
+    };
+  }
+  const outerFan=flare(outer.slice(-2).reverse(),-1);
+  const innerFan=flare(inner.slice(-3).reverse(),1);
+  ground.floor(surround,[...outside.edge.slice(0,-1),outerFan.crest,[west,-103.7],
+    [-437.5,-103.9],[-437.5,-84.5],[-427.2,-84.5],[-427.3,-80]],walkY);
+  ground.floor(surround,[...inside.edge.slice(0,-2),innerFan.crest,[west,-80]],walkY);
+  curb(outside.curb,-1,outerFan.curb);curb(inside.curb,1,innerFan.curb);
   // Two lighter poured bands follow the wheel paths through the bend.
   const poured=concrete.clone();
   poured.color.set('#bab9ad');
@@ -288,9 +303,6 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   for(const [z,side,back] of [[low,-1,-103.7],[high,1,-80]]){
     ground.floor(concrete,strip(z,z+side*run),(x,v)=>roadY+(walkY-roadY)*side*(v-z)/run);
     ground.floor(surround,strip(z+side*run,back),walkY);
-    for(const x of [west,east]){
-      batch.triangle(lip,[x,roadY,z],[x,walkY,z],[x,walkY,z+side*run]);
-    }
   }
   for(let i=0;i<9;i++){
     const z=low+.61+i*1.23;
@@ -317,9 +329,16 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   ground.floor(road,[...near,[-309.9,-105.6],[-295.1,-105.25],...returnCurb,...far.toReversed()],roadY);
   ground.floor(surround,[...returnCurb,[-230.65,-101.4],[-295.1,-102.24]],walkY);
   curb(returnCurb,-1);
-  ground.floor(surround,[...near,[-309.9,-102.8],[-331.2,-103.15],[-391.9,-103.2],[east,-103.7]],walkY);
-  ground.floor(surround,[...far,[-230.95,-82.16],[-331.2,-84.48],[east,-85.91]],walkY);
-  curb(near,-1);curb(far,1);
+  for(const [path,side,back] of [
+    [near,-1,[[-309.9,-102.8],[-331.2,-103.15],[-391.9,-103.2],[east,-103.7]]],
+    [far,1,[[-230.95,-82.16],[-331.2,-84.48],[east,-85.91]]],
+  ]){
+    const [a,b]=path;
+    const shoulder=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+    const wing=flare([a,shoulder],side);
+    ground.floor(surround,[wing.crest,shoulder,...path.slice(1),...back],walkY);
+    curb([a,shoulder,...path.slice(1)],side,wing.curb);
+  }
   // Follow the curb bevel down to the gutter, clear of its top surface.
   const paint=solid('#cbbb72');
   for(const [a,b] of [[-338.55,-333.46],[-333.43,-327.62],[-327.57,-320.95],[-320.92,-313.85]]){
