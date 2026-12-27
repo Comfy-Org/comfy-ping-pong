@@ -1,5 +1,25 @@
 import * as THREE from 'three';
 
+// Same batch and world-space aggregate on either side of the
+// Pier 9 / Pier 15 curb joint, including the lighter cycle shoulder.
+const carriageways=new WeakMap();
+export function promenadeAsphalt(roads){
+  if(carriageways.has(roads))return carriageways.get(roads);
+  const street=roads.clone();
+  street.map=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
+  street.map.colorSpace=THREE.SRGBColorSpace;
+  street.map.wrapS=street.map.wrapT=THREE.RepeatWrapping;
+  street.map.repeat.setScalar(.17);
+  street.map.anisotropy=8;
+  street.color.setRGB(.61,.62,.65);
+  street.userData.groundTiling=true;
+  const lane=street.clone();
+  lane.color.multiplyScalar(1.24);
+  const finish={street,lane};
+  carriageways.set(roads,finish);
+  return finish;
+}
+
 // Estimate the scoring pitch from the five-foot ribbon in Benoît Prieur's
 // Pier 23 café photo. Keep the saw cuts in the finish, including on flares.
 const pitch=1.524;

@@ -3,7 +3,7 @@
 // 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
 // records two bays per wing, the gabled pavilion and the industrial sash.
 import { GroundSunMask } from './GroundSunMask.js';
-import { promenadePaving } from './PromenadePaving.js';
+import { promenadeAsphalt, promenadePaving } from './PromenadePaving.js';
 import {warningPanel} from './CurbWarnings.js';
 import { surveyedTracks } from './ChestnutStreetcar.js';
 import { corniceMoulding, vaultLining } from './PierBulkhead.js';
@@ -1097,16 +1097,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   // Split the darker carriageway from the lighter strip beside the
   // loading islands. The Port street view shows the joint running with
   // the cycle track. Both pours share the existing crossing elevation.
-  const street=roads.clone();
-  street.map=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
-  street.map.colorSpace=THREE.SRGBColorSpace;
-  street.map.wrapS=street.map.wrapT=THREE.RepeatWrapping;
-  street.map.repeat.setScalar(.17);
-  street.map.anisotropy=8;
-  street.color.setRGB(.61,.62,.65);
-  street.userData.groundTiling=true;
-  const lane=street.clone();
-  lane.color.multiplyScalar(1.24);
+  const {street,lane}=promenadeAsphalt(roads);
   const sections=[north,...cycleBend,-466];
   const seam=u=>curb(u)-2.28-1.67*cycleShift(u);
   const railSide=u=>curb(u)-17.9;

@@ -3,6 +3,7 @@
 // Bay proportions and vertical dimensions are estimated from Michael Rivera's
 // 2012 elevation and the Port's June 2024 retrofit presentation, slide 20.
 import * as THREE from 'three';
+import { promenadeAsphalt } from './PromenadePaving.js';
 import { surveyedTracks } from './ChestnutStreetcar.js';
 import { palmMedianPaving } from './WaterfrontPalms.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
@@ -201,7 +202,20 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
     const side=wall(xy(platformLink[i-1]),xy(platformLink[i]));
     side.panel(edge,0,side.length,-.09,.122);
   }
-  ground.floor(roads,[[-389,-56],[end,-56],[end,curbAt(end)+.1],[-389,curbAt(-389)+.1]].map(xy),-.09);
+  // Continue the Pier 15 pours to Broadway with the seam outside
+  // the cycle stripe. Keep one walk plane across the material joints
+  // so an exact hit on a shared edge cannot fall through both rings.
+  const {street,lane:shoulder}=promenadeAsphalt(roads);
+  const roadBand=(inner,outer,pad=0)=>[inner(end-pad),outer(end-pad),
+    outer(-389+pad),inner(-389+pad)].map(xy);
+  const lipSide=u=>at(u,.10),stripe=u=>at(u,-3.95);
+  const railSide=u=>at(u,-17.9),roadLimit=u=>[u,-56];
+  // Overlap the adjacent asphalt by 1 mm for height queries only.
+  // The two blocks split their shared edges at different offsets.
+  ground.register(roadBand(lipSide,roadLimit,.001),-.09);
+  ground.batch.floor(shoulder,roadBand(lipSide,stripe),-.09);
+  ground.batch.floor(street,roadBand(stripe,railSide),-.09);
+  ground.batch.floor(roads,roadBand(railSide,roadLimit),-.09);
   // Carry the Green Street alignment to the car's southern limit, then
   // ease across to the existing Broadway rail ends beyond the palms.
   const tracks=surveyedTracks(end,-440);

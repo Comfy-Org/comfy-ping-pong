@@ -213,16 +213,26 @@ export const pier9Ring=[[-450.96,17.24],[-405.83,16.79],[-410.26,27.19],
 // The upper lights sit below a broad pale lintel in the Pier 7 view.
 // Keep the same sill, head and eave shadow around the inshore returns.
 const pier9Lights={sill:5.10,head:5.96};
+
+// The slip photograph shows a broad pale spandrel between the two
+// rows of glass. Run the concrete above the roof membrane, turning
+// the coping down on both sides. Parapet heights are estimates.
+function pier9Eaves(w,cast,m,level){
+  const L=w.length;
+  w.box(cast,0,L,level-.30,level+.12,-.29,0);
+  w.box(m.jamb,0,L,level+.12,level+.17,-.32,.035);
+  w.box(m.cap,0,L,level+.17,level+.28,-.38,.085);
+}
 function pier9CastMap(top){
-  const map=shedFinishMap(top,[
+  const map=shedFinishMap(top+.12,[
     [0,'#797973'],[.31,'#89867e'],[.72,'#d1ccc4'],[2.1,'#f7f4ee'],
     [4.78,'#fffefa'],[4.92,'#d8d6d1'],[5,'#85878a'],[5.10,'#fafaf8'],
-    [5.96,'#eeebe6'],[6.12,'#ffffff'],[top-.85,'#f4f2ef'],[top-.29,'#818590']]);
+    [5.96,'#d1cac2'],[6.05,'#f9f6f2'],[top-.54,'#ffffff'],[top-.13,'#ede6dc'],[top+.12,'#989591']]);
   // Horizontal casting lines on the Port's slip elevation. Use the
   // same course height around the higher returns. Spacing estimated.
   const ctx=map.image.getContext('2d');
   for(let y=.68;y<top-.32;y+=.39){
-    const row=Math.round(map.image.height*(1-y/top));
+    const row=Math.round(map.image.height*(1-y/(top+.12)));
     ctx.fillStyle='rgba(65,59,54,.16)';
     ctx.fillRect(0,row,map.image.width,1);
     ctx.fillStyle='rgba(255,255,255,.43)';
@@ -279,7 +289,7 @@ function pier9Elevation(w,m,south){
       const span=(b-a)/n;
       for(let k=0;k<n;k++){
         const l=a+k*span,r=l+span;
-        const jamb=.315;
+        const jamb=.39;
         w.box(cast,l,l+jamb,sill,lintel,-.29,0);
         w.box(cast,r-jamb,r,sill,lintel,-.29,0);
         w.panel(glass,l+jamb,r-jamb,sill,lintel,-.18);
@@ -291,14 +301,13 @@ function pier9Elevation(w,m,south){
       }
       // Project one continuous sill and hood. Return both to
       // the glass and stop each jamb between the two horizontal bands.
-      w.box(m.cap,a,b,bottom,sill,-.19,.085);
-      w.box(m.cap,a,b,lintel,top,-.19,.105);
+      w.box(cast,a,b,bottom,sill,-.19,.045);
+      w.box(cast,a,b,lintel,top,-.19,.035);
     };
     if(tall){lights(start,left,2);lights(right,end,2);}
     else lights(start,end,6);
   }
-  w.box(m.jamb,0,w.length,eave-.30,eave-.22,-.29,.15);
-  w.box(m.cap,0,w.length,eave-.22,eave+.04,-.29,.23);
+  pier9Eaves(w,cast,m,eave);
 }
 
 // Pier 7 sightline (Mike Peel, 2015). Set the wire glass behind grouped
@@ -318,7 +327,7 @@ function pier9Monitor(w,m,face,lo,hi){
     // The sill and head stay continuous across the joints. Keep the
     // sash inboard of the pier faces on both sides of the roof.
     const truss=i%3===0;
-    const left=a+(truss?.62:.30),right=i===groups-1?b-.31:b;
+    const left=a+(truss?.46:.18),right=i===groups-1?b-.23:b;
     box(m.fascia,a,left,lo+.21,hi-.22,-.14,truss?.31:.18);
     w.panel(sash,left,right,lo+.21,hi-.22,-.09*face);
     box(m.sash,left,right,rail-.035,rail+.035,-.09,.042);
@@ -327,7 +336,7 @@ function pier9Monitor(w,m,face,lo,hi){
       w.panel(m.sash,x-.041,x+.041,lo+.21,hi-.22,.045*face);
     }
   }
-  box(m.fascia,w.length-.31,w.length,lo+.21,hi-.22,-.14,.31);
+  box(m.fascia,w.length-.23,w.length,lo+.21,hi-.22,-.14,.31);
   box(m.jamb,0,w.length,lo,lo+.075,-.16,.21);
   box(m.fascia,0,w.length,lo+.075,lo+.21,-.16,.35);
   box(m.jamb,0,w.length,hi-.22,hi-.13,-.14,.32);
@@ -338,7 +347,7 @@ function pier9Monitor(w,m,face,lo,hi){
 
 // Port district nomination §7, pp. 119, 136. Six profiled concrete piers and
 // a gabled centre. Projections and the gate recess are estimates.
-function profiledBayEnd(batch,w,m,section){
+function profiledBayEnd(batch,w,m,section,upstand=0){
   const L=w.length,mid=L/2;
   const cast=m.endWall;
   const shoulder=section[2][0]*L;
@@ -358,10 +367,17 @@ function profiledBayEnd(batch,w,m,section){
   else w.panel(m.endDoor,mid-3,mid+3,.28,5.77,-.42);
   // Follow each rake with a projecting cap and a recessed shadow below.
   for(const i of [1,3,4,6]){
-    const [a,y]=section[i-1],[b,h]=section[i];
+    const [a,lo]=section[i-1],[b,hi]=section[i];
     const offset=i===3 || i===4 ? .13 : 0;
+    // Turn the side parapet up the two lower rakes. Close the
+    // inside faces down to the membrane behind the cap.
+    const lift=offset?0:upstand,y=lo+lift,h=hi+lift;
     const at=(t,h,d)=>w.point(t*L,h,offset+d);
     batch.quad(cast,at(a,eave,0),at(b,eave,0),at(b,h,0),at(a,y,0));
+    if(lift){
+      batch.quad(cast,at(a,lo,-.18),at(b,hi,-.18),at(b,h,-.18),at(a,y,-.18));
+      batch.quad(m.cap,at(a,y,-.18),at(b,h,-.18),at(b,h,0),at(a,y,0));
+    }
     if(offset)batch.quad(m.cap,at(a,y,-offset),at(b,h,-offset),at(b,h,0),at(a,y,0));
     const run=(mat,dy,depth,width)=>beam(batch,mat,
       at(a,y+dy,depth),at(b,h+dy,depth),width);
@@ -369,7 +385,7 @@ function profiledBayEnd(batch,w,m,section){
     run(m.cap,-.035,.055,.21);
   }
   for(const sign of [-1,1]){
-    for(const [t,h] of [[.014,eave],[.135,7.85],section[2]]){
+    for(const [t,h] of [[.014,eave+upstand],[.135,7.85+upstand],section[2]]){
       const x=mid+sign*(.5-t)*L;
       w.box(m.cap,x-.41,x+.41,.28,h+.11,-.15,.19);
       w.box(cast,x-.23,x+.23,.28,h+.11,.19,.33);
@@ -439,18 +455,25 @@ function pier9Roof(batch,m,solid){
     batch.surfaceUVs.get(mat).push(0,0,0,length,width,length,0,0,width,length,width,0);
   };
   m.roofPitch=(i,a,b,c,d)=>{
+    // Project the eave corners onto the straight monitor sill.
+    // This follows both changes of direction at each loading wing
+    // without a flat triangle along the length of the shed.
+    const station=(index,start,end)=>{
+      const [X,Z]=xy(pier9Ring[index]);
+      const dx=end[0]-start[0],dz=end[2]-start[2];
+      const t=((X-start[0])*dx+(Z-start[2])*dz)/(dx*dx+dz*dz);
+      return [mix(start,end,t),[X,eave,Z]];
+    };
     if(i===6){
       // The pale repair only wraps the inner part of the north aisle.
       const x=mix(a,b,.824),y=mix(d,c,.824);
       const l=mix(x,y,.33),r=mix(b,c,.33);
-      // On the inshore end a broad lighter run of felt meets the
-      // raised north return. Keep the seam on the real roof slope.
-      const end=26.1/Math.hypot(b[0]-a[0],b[2]-a[2]);
-      const p=mix(a,b,end),q=mix(d,c,end);
+      const [p,q]=station(7,a,b),[bend,edge]=station(6,a,b);
       const u=mix(a,d,.53),v=mix(p,q,.53);
       sheet(dark,a,p,v,u);
       sheet(bank,u,v,q,d);
-      sheet(dark,p,x,y,q);
+      sheet(dark,p,bend,edge,q);
+      sheet(dark,bend,x,y,edge);
       sheet(pale,x,b,r,l);
       sheet(dark,l,r,c,y);
     }
@@ -461,11 +484,15 @@ function pier9Roof(batch,m,solid){
         // Long strips of lighter felt on the inshore south slope.
         // Keep the joins parallel to the eaves through the taper.
         pier9Plant(batch,m,a,b,c,d);
+        const bays=[[d,a],station(2,d,c),station(3,d,c),[r,l]];
         const strips=[0,.04,.94,.97,1];
-        for(let j=1;j<strips.length;j++){
-          const t=strips[j-1],u=strips[j];
-          sheet([bank,pale,bank,dark][j-1],
-            mix(a,d,t),mix(l,r,t),mix(l,r,u),mix(a,d,u));
+        for(let k=1;k<bays.length;k++){
+          const [p,q]=bays[k-1],[s,t]=bays[k];
+          for(let j=1;j<strips.length;j++){
+            const lo=strips[j-1],hi=strips[j];
+            sheet([bank,pale,bank,dark][j-1],
+              mix(q,p,lo),mix(t,s,lo),mix(t,s,hi),mix(q,p,hi));
+          }
         }
       }else sheet(i===3?bank:dark,a,l,r,d);
       sheet(i===4?pale:patch,l,b,c,r);
@@ -486,7 +513,7 @@ function pier9Shoulder(w,m,top){
   const n=Math.max(1,Math.round(w.length/2.9));
   const {sill,head}=pier9Lights,pitch=w.length/n;
   w.box(cast,0,w.length,.05,sill,-.28,0);
-  w.box(cast,0,w.length,head,top,-.28,0);
+  w.box(cast,0,w.length,head,top-.30,-.28,0);
   for(let j=0;j<n;j++){
     const a=j*pitch,b=a+pitch,l=a+.45,r=b-.45;
     w.box(cast,a,l,sill,head,-.28,0);
@@ -502,8 +529,7 @@ function pier9Shoulder(w,m,top){
     if(j)w.panel(m.steel,a-.016,a+.016,.35,top-.17,.014);
   }
   w.box(m.steel,0,w.length,.28,.46,-.04,.043);
-  w.box(m.jamb,0,w.length,top-.30,top-.22,-.05,.08);
-  w.box(m.cap,0,w.length,top-.22,top+.04,-.3,.23);
+  pier9Eaves(w,cast,m,top);
 }
 
 // The Port's district survey (section 7, pp. 135–136) pairs this shed
@@ -522,7 +548,7 @@ export function buildPier9Shed(batch,wall,solid){
   m.fascia=solid('#f9f7ee');
   m.fascia.emissive.set('#b4b7bc');
   m.monitor=(w,face,lo,hi)=>pier9Monitor(w,m,face,lo,hi);
-  m.bayEnd=(w,section)=>profiledBayEnd(batch,w,m,section);
+  m.bayEnd=(w,section)=>profiledBayEnd(batch,w,m,section,.24);
   m.cap.color.set('#e0ded3');
   m.cap.emissive.set('#a6a297');
   m.cap.emissiveIntensity=.32;
@@ -552,18 +578,16 @@ export function buildPier9Shed(batch,wall,solid){
   pier9Elevation(edge(3,4),m,true);
   pier9Elevation(edge(5,6),m,false);
   // From across the slip the panel bank stands clear of the fascia.
-  // Lower the visible glass band and steepen the central pitch while
-  // keeping the eave line and both surveyed end widths.
-  const half=.155,sill=8.19,head=9.56,ridge=10.54;
+  // Fit the broader, shallower monitor to the Esri roof plan and
+  // the narrow strip of visible panels in the view from Pier 7.
+  const half=.172,sill=8.33,head=9.58,ridge=10.36;
   const section=[[0,eave],[.5-half,sill],[.5-half,head],[.5,ridge],
     [.5+half,head],[.5+half,sill],[1,eave]];
   shedRoof(batch,wall,far,m,near,section);
 
-  // The two infill roofs meet the long pitches at the low eaves.
+  // Only the short splay needs infill. The long slope now lands
+  // directly on the south wall from the first full bay to the end.
   batch.floor(m.roof,[xy(near[0]),ring[1],ring[2]],eave);
-  batch.floor(m.roof,[ring[2],ring[3],ring[4]],eave);
-  // The wing and taper meet at just one point. Triangulating them as a
-  // single ring can throw a triangle outside the wall over the water.
   // A shorter membrane runs across the north loading wing. Align
   // its edges with the step in the surveyed footprint.
   const inside=xy(near[1]);
@@ -572,11 +596,13 @@ export function buildPier9Shed(batch,wall,solid){
   const foot=seam(inside,ring[0],.41),tip=seam(ring[7],ring[8],.41);
   const strip=tar.clone();
   strip.color.set('#98968a');
-  batch.floor(strip,[inside,ring[7],tip,foot],northTop);
-  batch.floor(tar,[foot,tip,ring[8],ring[0]],northTop);
-  step.box(m.cast,0,step.length,eave,northTop,-.09,.09);
-  step.box(m.cap,0,step.length,northTop-.07,northTop+.045,-.12,.12);
-  batch.floor(tar,[ring[7],ring[5],ring[6]],eave);
+  const deck=northTop-.24;
+  batch.floor(strip,[inside,ring[7],tip,foot],deck);
+  batch.floor(tar,[foot,tip,ring[8],ring[0]],deck);
+  step.box(m.cast,0,step.length,eave,northTop+.12,-.14,.14);
+  step.box(m.jamb,0,step.length,northTop+.12,northTop+.17,-.18,.18);
+  step.box(m.cap,0,step.length,northTop+.17,northTop+.28,-.22,.22);
+
   for(const [a,b] of [[1,2],[2,3],[6,7],[7,8],[8,0]])
     pier9Shoulder(edge(a,b),m,a>=7?northTop:eave);
   // Close the back of the existing street wings on their own skew.
