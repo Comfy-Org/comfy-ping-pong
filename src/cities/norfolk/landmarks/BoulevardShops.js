@@ -1,6 +1,30 @@
 import { FRONTAGE as t } from '../materials.js';
 import { lights } from './StreetFront.js';
 
+// The low brick wing at the Llewellyn fork has two exposed walls
+// facing the boulevard. Fit steel sash and divided hopper lights to
+// the existing four panes, keeping each cast sill inside its bay.
+export function llewellynBay({ band, panel }, x, span, head) {
+  const l = x - span / 2, r = x + span / 2;
+  band(l - 0.12, r + 0.12, 0.81, 0.983, 0.232, t.precast);
+  band(l - 0.067, r + 0.067, 0.75, 0.811, 0.159, t.masonry[2]);
+  band(l - 0.09, r + 0.09, head, head + 0.231, 0.123, t.masonry[0]);
+  for (let j = 1; j < 18; j++) {
+    const u = l - 0.09 + (span + 0.18) * j / 18;
+    panel(u - 0.009, u + 0.009, head, head + 0.231, t.stone, 0.133);
+  }
+  for (let j = 0; j <= 4; j++) {
+    const u = l + span * j / 4;
+    band(u - 0.038, u + 0.038, 0.98, head, 0.164, t.slate);
+    if (j === 4) break;
+    const mid = u + span / 8;
+    panel(mid - 0.021, mid + 0.021, head - 0.7, head, t.slate, 0.118);
+  }
+  band(l, r, head - 0.788, head - 0.68, 0.179, t.slate);
+  band(l, r, 1.68, 1.76, 0.151, t.slate);
+  panel(l, r, 2.862, 2.912, t.slate, 0.103);
+}
+
 // A straight offset leaves a wedge open at every bend. Intersect the
 // adjacent offset lines once for each end of the full-width courses.
 export function curvedBands(mass, runs, i) {

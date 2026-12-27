@@ -35,9 +35,15 @@ export function dukeBay(f, a, b, dy, half, central, street) {
     band(x - half, x + half, y + 0.366, y + 0.48, 0.213, t.bronze);
     band(x - half, x + half, y + dy - 0.55, y + dy - 0.47, 0.18, t.bronze);
     if (!k) continue;
-    panel(x - half, x + half, y - 0.47, y + 0.366, t.masonry[1], 0.154, t.precast);
-    for (const offset of [-0.26, 0.16]) {
-      panel(x - half, x + half, y + offset, y + offset + 0.025, t.masonry[2], 0.16);
+    // In the Duke Grace exterior photos only the broad paired light
+    // has projecting buff spandrels. The side slots stay dark.
+    if (central) {
+      band(x - half, x + half, y - 0.47, y + 0.366, 0.318, t.stone);
+      band(x - half, x + half, y + 0.29, y + 0.366, 0.352, t.precast);
+      panel(x - 0.016, x + 0.016, y - 0.46, y + 0.29, t.cornice, 0.329);
+    } else {
+      panel(x - half, x + half, y - 0.47, y + 0.366, t.bronze, 0.154, t.windows[2]);
+      panel(x - half, x + half, y - 0.06, y + 0.008, t.tires, 0.168);
     }
   }
 }

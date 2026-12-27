@@ -21,12 +21,35 @@ function shade(mass, f, l, r, y, out, tone) {
   }
 }
 
+// Glazed pairs on the boulevard. Return the metal around the side
+// lights and support the fabric hood above the door swings.
+function shopEntry(mass, f, x, half, frame) {
+  const { band, panel, rect } = f;
+  band(x - half, x + half, 2.61, 2.7, 0.165, frame);
+  for (const s of [-1, 1]) {
+    const leaf = x + s * 0.485, edge = x + s * half;
+    const side = x + s * (half + 0.97) / 2, width = (half - 0.97) / 2;
+    band(leaf - 0.435, leaf + 0.435, 0.962, 1.047, 0.137, frame);
+    panel(leaf - 0.429, leaf + 0.429, 0.101, 0.223, t.silver, 0.132);
+    band(side - width, side + width, 0.087, 0.483, 0.162, frame);
+    panel(side - width + 0.086, side + width - 0.086, 0.148, 0.402, t.recess, 0.175);
+    band(side - width, side + width, 0.46, 0.53, 0.213, t.precast);
+    band(side - width, side + width, 0.964, 1.045, 0.151, frame);
+    const arm = d => rect(edge - 0.034, edge + 0.034, d, d - 0.08);
+    mass.loft(arm(0.161), arm(1.083), 2.66, 3.077, frame);
+    band(edge - 0.059, edge + 0.059, 3.022, 3.091, 1.21, frame);
+    band(edge - 0.064, edge + 0.064, 1.57, 2.38, 0.223, frame);
+    panel(edge - 0.044, edge + 0.044, 1.65, 2.29, t.shop, 0.234, t.lintel);
+  }
+}
+
 export function display(mass, f, id, l, r, high, frame, panes, entry) {
   const { panel, band, point } = f;
   const w = r - l, x = (l + r) / 2;
   const rounded = id === 407401734;
   if (entry) {
     doors(f, x, Math.min(0.97, w / 2), frame, high - 0.91);
+    if ([407402631, 407401767, 407402634].includes(id)) shopEntry(mass, f, x, w / 2, frame);
     if (rounded) shade(mass, f, l - 0.19, r + 0.19, 2.94, 1.82, t.patina);
   }
   if (rounded) {

@@ -1,7 +1,8 @@
 import { FRONTAGE } from '../materials.js';
 import { around, balcony, canopy, lights, sash, windowBay } from './StreetFront.js';
 import { yorkCanopy } from './BelmontTrim.js';
-import { dukeCourt, dukeReturn, fusionFront } from './Fusion.js';
+import { llewellynBay } from './BoulevardShops.js';
+import { dukeCourt, dukeReturn, fusionFront, fusionLevels } from './Fusion.js';
 import { belmontBay, deckGuard, dukeBay, dukeRoof } from './WestApartments.js';
 import { hallPorch, hallWindow, studioBay, studioFrame, studioScreen } from './WestCivic.js';
 import { corniceDrops, rowLight, sillBox, yarmouthWall } from './Yarmouth.js';
@@ -112,8 +113,9 @@ function apartments(mass, glass, f, id, h, front, edge) {
   const dukeStreet = duke && (edge === 2 || edge === 6);
   if (dukeStreet) dukeRoof(f, h);
   const belmont = york || id === 407403056 || id === 407401925;
-  const floors = york ? 7 : duke ? 5 : 4;
-  const dy = h / floors, split = york ? 3 : 1;
+  const levels = id === 1367399195 ? fusionLevels(h) : null;
+  const floors = levels ? levels.length - 1 : york ? 7 : duke ? 5 : 4;
+  const dy = levels ? levels[1] : h / floors, split = york ? 3 : 1;
   const n = Math.max(1, Math.round(w / (duke ? 3.26 : 4.35))), pitch = w / n;
   const door = front ? Math.floor(n / 2) : -1;
   for (let j = 0; j < n; j++) {
@@ -146,7 +148,8 @@ function apartments(mass, glass, f, id, h, front, edge) {
       if (belmont) yorkCanopy(mass, f, x, pitch);
     }
     for (let k = doorBay ? 1 : 0; k < floors; k++) {
-      const bottom = k * dy, head = bottom + dy - 0.55;
+      const bottom = levels ? levels[k] : k * dy;
+      const head = (levels ? levels[k + 1] : bottom + dy) - 0.55;
       if (rail && k >= split) {
         const half = Math.min(1.14, pitch * 0.35);
         lights(glass, f, x - half, x + half, bottom + 0.14, head, 2, bronze, k);
@@ -160,7 +163,7 @@ function apartments(mass, glass, f, id, h, front, edge) {
       }
     }
   }
-  band(0, w, split * dy - 0.17, split * dy + 0.04, 0.26, lintel);
+  if (!dukeStreet) band(0, w, split * dy - 0.17, split * dy + 0.04, 0.26, lintel);
   if (belmont) band(0, w, h - dy - 0.06, h - dy + 0.07, 0.16, precast);
 }
 
@@ -255,6 +258,7 @@ function workshop(mass, glass, f, h, front, id, i) {
       const top = dy - 0.7;
       lights(glass, f, x - span / 2, x + span / 2, sill, top, Math.max(2, Math.round(span)), slate, j);
       panel(x - span / 2, x + span / 2, top - 0.78, top - 0.69, slate, 0.108);
+      if (id === 407403206 && (i === 11 || i === 12)) llewellynBay(f, x, span, top);
     }
     for (let k = 1; k < floors; k++) windowBay(f, x, span * 0.79, dy * k + 0.73, dy - 1.46, j + k, 0, 3);
     if (id === 407402823 && i === 2) {

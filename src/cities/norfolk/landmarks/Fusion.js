@@ -19,22 +19,29 @@ function guard({ band, panel }, l, r, base, top, depth, bays, tone) {
   }
 }
 
+// Four residential storeys over a taller podium in the Virginia
+// Housing exterior view. Keep the mapped roof and entry heights.
+export function fusionLevels(top) {
+  const podium = top / 4, step = (top - podium) / 4;
+  return [0, podium, podium + step, podium + 2 * step, podium + 3 * step, top];
+}
+
 // Virginia Housing annual report, p. 43, and the NEON district's
 // exterior views. Keep the dark podium continuous under the pale
 // balcony frames. No setback or projection at the foot of a door.
-function balconyStack(glass, f, a, b, y, seed) {
+function balconyStack(glass, f, a, b, y, head, seed) {
   const { band, panel } = f;
   const x = (a + b) / 2, l = a + 0.17, r = b - 0.17;
-  panel(a, b, y, y + 3.82, t.precast, 0.054);
+  panel(a, b, y, head, t.precast, 0.054);
   const offset = seed % 2 ? 0.12 : -0.12;
   const left = a + 0.79 + offset, right = b - 0.79 + offset;
-  lights(glass, f, left, right, y + 0.13, y + 2.98, 3, t.tires, seed);
-  band(left - 0.07, right + 0.07, y + 2.94, y + 3.08, 0.166, t.tires);
+  lights(glass, f, left, right, y + 0.13, head - 0.54, 3, t.tires, seed);
+  band(left - 0.07, right + 0.07, head - 0.58, head - 0.45, 0.166, t.tires);
   for (let i = 0; i <= 3; i++) {
     const u = left + (right - left) * i / 3;
-    panel(u - 0.047, u + 0.047, y + 0.14, y + 2.96, t.tires, 0.095);
+    panel(u - 0.047, u + 0.047, y + 0.14, head - 0.54, t.tires, 0.095);
   }
-  panel(left, right, y + 2.36, y + 2.44, t.tires, 0.102);
+  panel(left, right, y + 2.02, y + 2.1, t.tires, 0.102);
   // Pale soffits with a thin dark fascia and a recessed light.
   band(l, r, y - 0.05, y + 0.14, 1.32, t.lintel);
   band(l, r, y - 0.065, y + 0.16, 1.35, t.tires, 1.29);
@@ -49,45 +56,48 @@ export function fusionCorner(mass, olney, side, top) {
   const a = olney.point(w, 1), b = side.point(0, 1);
   const bisector = a.map((v, i) => v + b[i] - 2 * origin[i]);
   const scale = 2 / (bisector[0] ** 2 + bisector[1] ** 2);
-  const ledge = (base, high, depth, tone) => {
+  const ledge = (base, high, depth, tone, bays) => {
     const tip = origin.map((v, i) => v + depth * scale * bisector[i]);
-    const l = w - w / 10, r = side.length * 2 / 9;
+    const l = w - bays * w / 20, r = side.length * bays / 9;
     const ring = [olney.point(l, depth), tip, side.point(r, depth), side.point(r), origin, olney.point(l)];
     mass.block(ring, { base, top: high, tone, edges: false, soffit: true });
   };
-  const dy = top / 4;
-  ledge(dy - 0.39, dy - 0.16, 1.21, t.tires);
-  ledge(dy - 0.16, dy - 0.08, 1.24, t.silver);
-  ledge(2 * dy - 0.41, 2 * dy + 0.07, 1.74, t.slate);
-  ledge(2 * dy + 0.07, 2 * dy + 0.19, 1.79, t.silver);
-  ledge(top - 0.26, top + 0.17, 0.74, t.lintel);
-  ledge(top + 0.17, top + 0.26, 0.78, t.slate);
+  const [, podium, brow] = fusionLevels(top);
+  ledge(podium - 0.39, podium - 0.16, 1.21, t.tires, 1);
+  ledge(podium - 0.16, podium - 0.08, 1.24, t.silver, 1);
+  ledge(brow - 0.41, brow + 0.07, 1.74, t.slate, 1.34);
+  ledge(brow + 0.07, brow + 0.19, 1.79, t.silver, 1.34);
+  ledge(top - 0.26, top + 0.17, 0.74, t.lintel, 2);
+  ledge(top + 0.17, top + 0.26, 0.78, t.slate, 2);
 }
 
 // The white frame at the intersection turns over a taller glass bay.
 // Two continuous dark bands join the glazing across the corner.
-function corner(glass, f, a, b, floor, seed, pier) {
+function corner(glass, f, a, b, levels, seed, pier) {
   const { band, panel } = f;
-  const l = a + 0.105, r = b - 0.105;
-  panel(a, b, 0.18, floor * 4 - 0.15, t.tires, 0.047);
-  for (let i = 0; i < 4; i++) {
-    const y = floor * i, sill = y + (i ? 0.21 : 0.31);
-    lights(glass, f, l, r, sill, y + floor - 0.36, 3, t.tires, seed + i);
-    // Mullions and spandrels stand proud of the reflective batch.
-    band(a, b, y + floor - 0.38, y + floor - 0.09, 0.28, t.tires);
-    panel(l, r, sill + 0.74, sill + 0.84, t.slate, 0.115);
-    for (let k = 0; k <= 3; k++) {
-      const d = l + (r - l) * k / 3;
-      band(d - 0.042, d + 0.042, sill, y + floor - 0.36, 0.147, t.slate);
+  const top = levels.at(-1), reveal = pier ? (b - a) * 0.34 : 0.105;
+  const l = a + reveal, r = b - reveal, panes = pier ? 2 : 4;
+  panel(a, b, 0.18, top - 0.15, t.tires, 0.047);
+  for (let i = 0; i < levels.length - 1; i++) {
+    const y = levels[i], head = levels[i + 1] - 0.37, sill = y + (i ? 0.21 : 0.31);
+    lights(glass, f, l, r, sill, head, panes, t.tires, seed + i);
+    band(l, r, head, head + 0.55, 0.164, t.tires);
+    panel(l, r, head + 0.26, head + 0.29, t.slate, 0.172);
+    for (const h of [sill + 0.45, head - 0.38]) panel(l, r, h, h + 0.063, t.tires, 0.115);
+    for (let k = 0; k <= panes; k++) {
+      const d = l + (r - l) * k / panes;
+      band(d - 0.042, d + 0.042, sill, head, 0.147, t.tires);
     }
   }
-  // Tall pale blades flank the upper corner. Below the projecting
-  // brow only the shallow wall trim comes down to the pavement.
+  // A narrow vertical window separates the white corner blade from
+  // the first balcony. The inner blade turns dark under the brow.
   if (pier) {
-    const u = pier < 0 ? a : b - 1.16;
-    band(u, u + 1.16, 0.06, floor * 2 - 0.41, 0.22, t.slate);
-    band(u, u + 1.16, floor * 2 + 0.19, floor * 4 - 0.26, 0.54, t.lintel);
-    panel(u, u + 1.16, floor * 3, floor * 3 + 0.035, t.cornice, 0.548);
+    for (const [u, v, inner] of [[a, l, pier > 0], [r, b, pier < 0]]) {
+      const base = levels[inner ? 2 : 1];
+      band(u, v, 0.06, base, 0.22, t.slate);
+      band(u, v, base, top - 0.26, 0.54, t.lintel);
+      for (const y of levels.slice(inner ? 3 : 2, -1)) panel(u, v, y, y + 0.035, t.cornice, 0.548);
+    }
   }
 }
 
@@ -128,44 +138,50 @@ function artPanel(mass, f, x, seed) {
 }
 
 // Only the three exposed street faces of the mapped Olney wing.
-// The west building and the L2 court returns retain their own rhythms.
 export function fusionFront(mass, glass, f, edge, top) {
   const { length: w, panel, band } = f;
   const n = edge === 5 ? 20 : edge === 6 ? 9 : 16;
-  const pitch = w / n, dy = top / 4;
-  band(0, w, 0, dy, 0.043, t.tires);
-  band(0, w, dy, top, 0.042, t.lintel);
+  const pitch = w / n, levels = fusionLevels(top), podium = levels[1];
+  band(0, w, 0, podium, 0.043, t.tires);
+  band(0, w, podium, top, 0.042, t.lintel);
   const start = edge === 6 ? 2 * pitch : 0, end = edge === 5 ? w - 2 * pitch : w;
   band(start, end, top - 0.26, top + 0.17, 0.72, t.lintel, -0.27);
   band(start, end, top + 0.17, top + 0.26, 0.76, t.slate, -0.31);
   for (let j = 0; j < n; j++) {
     const a = pitch * j, b = a + pitch, x = (a + b) / 2;
     if ((edge === 5 && j >= n - 2) || (edge === 6 && j < 2)) {
-      corner(glass, f, a, b, dy, j, j === n - 2 ? -1 : j === 1 ? 1 : 0);
+      corner(glass, f, a, b, levels, j, j === n - 2 ? -1 : j === 1 ? 1 : 0);
       continue;
     }
     const entry = edge === 7 && j === n / 2;
     const porch = j % 5 === 2 || j % 5 === 3;
     const mural = edge === 5 && j < 13;
     const l = a + 0.21, r = b - 0.21;
-    lights(glass, f, l, r, entry ? 0.06 : mural ? 2.12 : 0.54, dy - 0.52, 4, t.tires, j);
-    band(a, a + 0.19, 0.02, dy, 0.19, t.slate);
-    band(a, b, dy - 0.22, dy, 0.46, t.slate);
+    lights(glass, f, l, r, entry ? 0.06 : mural ? 2.12 : 0.54, podium - 0.52, 4, t.tires, j);
+    band(a, a + 0.19, 0.02, podium, 0.19, t.slate);
+    band(a, b, podium - 0.22, podium, 0.46, t.slate);
     if (mural) artPanel(mass, f, x, j);
     else if (entry) {
-      doors(f, x, (r - l) / 4, t.silver, 2.62);
-      band(l, r, 2.62, 2.71, 0.135, t.silver);
+      const pane = (r - l) / 4;
+      doors(f, x, pane, t.silver, 2.62);
+      band(l, r, 2.62, 2.71, 0.153, t.silver);
       for (const s of [-1, 1]) {
-        const u = x + s * (r - l) * 0.375;
-        const half = (r - l) / 8;
-        panel(u - half, u + half, 0.06, 0.32, t.slate, 0.103);
-        band(u - half, u + half, 0.94, 1.01, 0.124, t.silver);
+        const side = x + s * pane * 1.5, leaf = x + s * pane / 2;
+        const half = pane / 2;
+        panel(side - half, side + half, 0.06, 0.32, t.slate, 0.103);
+        band(side - half, side + half, 0.31, 0.387, 0.164, t.silver);
+        band(side - half, side + half, 0.94, 1.01, 0.124, t.silver);
+        band(leaf - half + 0.05, leaf + half - 0.05, 0.94, 1.01, 0.131, t.silver);
+        band(leaf - half + 0.05, leaf + half - 0.05, 0.28, 0.37, 0.146, t.silver);
+        const jamb = x + s * pane;
+        band(jamb - 0.043, jamb + 0.043, 2.71, 3.02, 0.158, t.silver);
       }
       band(l - 0.35, r + 0.35, 3.02, 3.27, 2.29, t.tires);
       band(l - 0.37, r + 0.37, 3.27, 3.35, 2.32, t.silver);
       for (const u of [l + 0.18, r - 0.18]) {
         band(u - 0.18, u + 0.18, 0.04, 3.02, 0.23, t.slate);
-        band(u - 0.077, u + 0.077, 1.51, 2.23, 0.275, t.shop, 0.22);
+        band(u - 0.103, u + 0.103, 1.41, 2.33, 0.281, t.tires, 0.22);
+        panel(u - 0.077, u + 0.077, 1.51, 2.23, t.shop, 0.293, t.lintel);
       }
       for (let k = -4; k <= 4; k++) {
         const u = x + k * 0.49;
@@ -179,27 +195,27 @@ export function fusionFront(mass, glass, f, edge, top) {
       panel(l, r, 2.54, 2.64, t.tires, 0.117);
     }
     if (porch) {
-      band(a, a + 0.15, dy, top, 1.31, t.lintel);
+      band(a, a + 0.15, podium, top, 1.31, t.lintel);
       // The paired white frames step down on alternate stacks.
-      const base = dy * (j % 5 === 2 ? 1 : 3);
+      const base = levels[j % 5 === 2 ? 1 : 4];
       band(a, b, base - 0.24, base + 0.02, 1.43, t.lintel, 1.31);
-      band(b - 0.15, b, dy, top, 1.31, t.lintel);
+      band(b - 0.15, b, podium, top, 1.31, t.lintel);
       band(a, b, top - 0.29, top + 0.17, 1.48, t.lintel);
       band(a, b, top + 0.17, top + 0.26, 1.51, t.slate);
     }
-    for (let i = 1; i < 4; i++) {
-      const y = i * dy;
-      if (porch) balconyStack(glass, f, a, b, y, j + i);
+    for (let i = 1; i < levels.length - 1; i++) {
+      const y = levels[i], head = levels[i + 1];
+      if (porch) balconyStack(glass, f, a, b, y, head, j + i);
       else {
         panel(a, b, y, y + 0.023, t.cornice, 0.052);
         for (const s of [-1, 1]) {
           const u = x + s * pitch * 0.224;
-          panel(u - 0.59, u + 0.59, y + 0.51, y + 3.22, t.slate, 0.048);
-          lights(glass, f, u - 0.51, u + 0.51, y + 0.57, y + 3.17, 1, t.tires, i + j);
-          panel(u - 0.52, u + 0.52, y + 2.42, y + 2.5, t.tires, 0.097);
-          panel(u - 0.52, u + 0.52, y + 1.05, y + 1.12, t.tires, 0.097);
-          panel(u - 0.081, u + 0.081, y + 3.45, y + 3.56, t.slate, 0.077);
-          band(u - 0.61, u + 0.61, y + 0.45, y + 0.57, 0.19, t.slate);
+          panel(u - 0.53, u + 0.53, y + 0.32, head - 0.473, t.slate, 0.048);
+          lights(glass, f, u - 0.45, u + 0.45, y + 0.38, head - 0.53, 1, t.tires, i + j);
+          panel(u - 0.46, u + 0.46, head - 0.89, head - 0.83, t.tires, 0.097);
+          panel(u - 0.46, u + 0.46, y + 0.77, y + 0.84, t.tires, 0.097);
+          panel(u - 0.081, u + 0.081, head - 0.41, head - 0.3, t.slate, 0.077);
+          band(u - 0.54, u + 0.54, y + 0.28, y + 0.38, 0.19, t.slate);
         }
       }
     }
@@ -212,6 +228,30 @@ function courtDeck(f, a, b, y, left, right, bays) {
   f.band(a, b, y - 0.19, y + 0.17, 0.51, t.stone);
   f.band(a, b, y - 0.18, y - 0.09, 0.545, t.bronze, 0.49);
   guard(f, left, right, y + 0.17, y + 1.13, 0.45, bays, t.bronze);
+}
+
+// The bronze frame returns under the canopy, leaving the centre of
+// the landing flush with the path. Keep the sidelights full height.
+function courtEntry(f, x, l, r) {
+  const { band, panel } = f;
+  doors(f, x, 0.9, t.bronze, 2.36);
+  band(l, r, 2.36, 2.45, 0.156, t.bronze);
+  band(l, r, 2.8, 2.91, 0.23, t.bronze);
+  band(l - 0.32, r + 0.32, 2.91, 3.11, 1.75, t.bronze);
+  band(l - 0.32, r + 0.32, 3.11, 3.21, 1.79, t.silver);
+  band(l - 0.28, r + 0.28, 2.875, 2.91, 1.66, t.stone, 0.24);
+  for (const s of [-1, 1]) {
+    const edge = s < 0 ? l : r, u = edge + s * 0.14;
+    const leaf = x + s * 0.45, lamp = x + s * 0.83, jamb = x + s * 0.9;
+    band(leaf - 0.39, leaf + 0.39, 0.94, 1.016, 0.134, t.bronze);
+    band(jamb - 0.04, jamb + 0.04, 2.45, 2.81, 0.147, t.bronze);
+    band(edge - 0.061, edge + 0.061, 0.05, 2.8, 0.204, t.bronze);
+    band(u - 0.14, u + 0.14, 0.02, 2.91, 0.247, t.stone);
+    band(u - 0.083, u + 0.083, 1.57, 2.27, 0.312, t.bronze);
+    panel(u - 0.059, u + 0.059, 1.65, 2.19, t.shop, 0.323, t.lintel);
+    band(u - 0.067, u + 0.067, 2.79, 2.91, 1.72, t.bronze, 0.22);
+    band(lamp - 0.12, lamp + 0.12, 2.842, 2.877, 1.19, t.shop, 0.93);
+  }
 }
 
 // At Duke Grace, the entrance lies in the right-hand bay of the
@@ -227,19 +267,7 @@ export function dukeCourt(glass, f, top) {
   lights(glass, f, l, x - 0.9, 0.11, 2.84, 1, t.bronze);
   lights(glass, f, x - 0.9, x + 0.9, 0.07, 2.84, 2, t.bronze);
   lights(glass, f, x + 0.9, r, 0.11, 2.84, 1, t.bronze);
-  doors(f, x, 0.9, t.bronze, 2.36);
-  band(l, r, 2.36, 2.45, 0.136, t.bronze);
-  band(l, r, 2.8, 2.91, 0.23, t.bronze);
-  band(l - 0.32, w, 2.91, 3.11, 1.75, t.bronze);
-  band(l - 0.32, w, 3.11, 3.21, 1.79, t.silver);
-  for (const u of [x - 0.83, x + 0.83]) {
-    band(u - 0.11, u + 0.11, 2.87, 2.92, 1.17, t.shop, 0.95);
-  }
-  for (const u of [l - 0.14, r + 0.14]) {
-    band(u - 0.14, u + 0.14, 0.02, 2.91, 0.247, t.stone);
-    band(u - 0.083, u + 0.083, 1.72, 2.18, 0.312, t.bronze);
-    panel(u - 0.059, u + 0.059, 1.76, 2.13, t.shop, 0.32);
-  }
+  courtEntry(f, x, l, r);
   band(0, w, top - 0.09, top + 0.09, 0.43, t.precast, -0.18);
   band(0, w, top + 0.09, top + 0.16, 0.47, t.slate, -0.19);
   for (let i = 1; i < 5; i++) {
@@ -262,8 +290,13 @@ export function dukeReturn(glass, f, edge, top) {
   const l = left ? 0 : b, r = left ? a : w;
   const bays = left ? 1 : 2, pitch = (r - l) / bays;
   band(l, r, 0.05, top + 0.04, 0.21, t.stone);
-  band(0, w, top - 0.09, top + 0.09, 0.43, t.precast, -0.18);
-  band(0, w, top + 0.09, top + 0.16, 0.47, t.slate, -0.19);
+  // Extend the solid cheek above the lower roof of the glazed notch.
+  const blade = left ? l : r - 0.39;
+  band(blade, blade + 0.39, 0.07, top + 0.42, 0.304, t.stone);
+  band(l, r, top + 0.04, top + 0.42, 0.23, t.stone, -0.26);
+  band(l, r, top + 0.42, top + 0.49, 0.339, t.precast, -0.31);
+  band(a, b, top - 0.09, top + 0.09, 0.43, t.precast, -0.18);
+  band(a, b, top + 0.09, top + 0.16, 0.47, t.slate, -0.19);
   for (let j = 0; j < 5; j++) {
     const y = dy * j;
     lights(glass, f, a, b, y + 0.26, y + dy - 0.46, 4, t.bronze, j);
@@ -274,6 +307,8 @@ export function dukeReturn(glass, f, edge, top) {
         panel(x - 0.82, x + 0.82, y + 0.42, y + dy - 0.48, t.bronze, 0.223);
         panel(x - 0.73, x + 0.73, y + 0.51, y + dy - 0.57, t.windows[2], 0.235, t.sky);
         panel(x - 0.73, x + 0.73, y + 2.53, y + 2.61, t.bronze, 0.245);
+        band(x - 0.046, x + 0.046, y + 0.44, y + dy - 0.48, 0.271, t.bronze, 0.22);
+        band(x - 0.834, x + 0.834, y + dy - 0.53, y + dy - 0.434, 0.264, t.bronze, 0.211);
         band(x - 0.87, x + 0.87, y + 0.32, y + 0.43, 0.29, t.precast);
       }
     }
