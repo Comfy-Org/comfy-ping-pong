@@ -1268,6 +1268,26 @@ test('compact batches skip hidden groups and keep visible ranges in order across
   assert.deepEqual(drawn(), Array.from({ length: positions.length / 3 }, (_, i) => i));
 });
 
+test('compact slots distinguish a gap of 65536 ranges from the original draw order', () => {
+  const last = 65536;
+  const positions = new Float32Array((last + 1) * 6);
+  positions[last * 6] = positions[last * 6 + 3] = 20;
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
+  const lines = new LineSegments(source), chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('lines', lines, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const { index, drawRange } = lines.geometry;
+  const view = new Box3(new Vector3(19, -1, -1), new Vector3(21, 1, 1));
+  chunks.update(at(20), view);
+  assert.equal(drawRange.count, 2);
+  assert.deepEqual([...index.array.slice(0, 2)], [last * 2, last * 2 + 1]);
+  const version = index.version;
+  chunks.update(at(20), view);
+  assert.equal(index.version, version);
+  chunks.update(at(0));
+  assert.deepEqual([...index.array.slice(0, 2)], [0, 1]);
+  assert.deepEqual(drawRange, source.drawRange);
+});
+
 test('compact indexed triangles copy a short final run without crossing the draw window', () => {
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
     0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
