@@ -264,42 +264,55 @@ function poolDrain(x, z, a, b, slabs, seams, shadows) {
 }
 
 // Fan the stone bands from the three aisles to the podium lights.
-// Each joint crosses the entire band on the same station, including
-// where the lamp line and the stair head have different bearings.
+// Cut each band across its own axis where the two bearings differ.
 export const podiumLights = [[-64.7, 48.6], [-59.6, 71.8]];
 
 function upperLanding(brick, slabs, seams) {
   const [bottom, top] = plan.paths.find(p => p.id === 400696224).pts;
   const stair = edgeFrame(top, bottom);
   const lamps = edgeFrame(...podiumLights);
-  const at = (i, t) => {
-    const [x, z] = stair.point(-0.24, (i - 2) * 5);
-    const [u, v] = lamps.point(i * lamps.length / 4);
-    return [x + (u - x) * t, z + (v - z) * t];
-  };
-  brick.shape([at(0, 0), at(4, 0), at(4, 1), at(0, 1)]);
+  const span = lamps.length;
+  const direction = (a, b) => new THREE.Vector2(...b).sub(new THREE.Vector2(...a)).normalize();
+  const axis = direction(...podiumLights), corner = 0.54;
+  const start = i => stair.point(-0.24, (i - 2) * 5);
+  const end = i => lamps.point(i * span / 4);
+  brick.shape([start(0), start(4), end(4), end(0)]);
   // Keep the outer beds continuous with the two stone cheeks.
   for (const i of [0, 1, 3, 4]) {
-    const width = i === 0 || i === 4 ? 0.84 : 0.54;
-    slabs.ribbon([at(i, 0), at(i, 1)], width, false);
-    seams.ribbon([at(i, 0), at(i, 1)], 0.044, false);
-    for (let j = 1; j <= 3; j++) {
-      const t = j / 4, d = width * 0.5 / (5 + t * (lamps.length / 4 - 5));
-      seams.ribbon([at(i - d, t), at(i + d, t)], 0.021, false);
+    const outer = i === 0 || i === 4;
+    const width = outer ? 0.84 : 0.54;
+    const run = edgeFrame(start(i), end(i));
+    slabs.ribbon([start(i), end(i)], width, false);
+    // Cut the fan square to its own axis. Stop the longitudinal joints
+    // at the octagonal sockets, including the skewed south cheek.
+    const fan = direction(start(i), end(i));
+    const u = Math.abs(fan.dot(axis)), v = Math.abs(fan.cross(axis));
+    const cut = outer ? 1 / Math.max(u, v, (u + v) / (1 + corner)) : 0.47 / v;
+    const length = run.length - cut;
+    seams.ribbon([start(i), run.point(length)], 0.03, false);
+    for (let j = 1; j < 4; j++) {
+      const t = length * j / 4;
+      seams.ribbon([run.point(t, -width / 2), run.point(t, width / 2)], 0.018, false);
     }
   }
-  const span = lamps.length;
   slabs.ribbon([lamps.point(-0.88), lamps.point(span + 0.88)], 0.94, false);
-  seams.ribbon(podiumLights, 0.044, false);
+  for (const v of [-0.47, 0, 0.47]) {
+    seams.ribbon([lamps.point(1, v), lamps.point(span - 1, v)], v ? 0.014 : 0.03, false);
+  }
   for (let i = 1; i < 16; i++) {
     const x = span * i / 16;
     seams.ribbon([lamps.point(x, -0.47), lamps.point(x, 0.47)], 0.021, false);
   }
   for (const x of [0, span]) {
-    const ring = [[-1, -0.54], [-0.54, -1], [0.54, -1], [1, -0.54],
-      [1, 0.54], [0.54, 1], [-0.54, 1], [-1, 0.54]].map(([u, v]) => lamps.point(x + u, v));
-    slabs.shape(ring);
-    seams.ribbon([...ring, ring[0]], 0.052, false);
+    // Eight mitred stones around a continuous socket and sealant ring.
+    const ring = r => [[-1, -corner], [-corner, -1], [corner, -1], [1, -corner],
+      [1, corner], [corner, 1], [-corner, 1], [-1, corner]].map(([u, v]) => lamps.point(x + u * r, v * r));
+    const edge = ring(1), socket = ring(0.52);
+    slabs.shape(edge);
+    seams.ribbon([...edge, edge[0]], 0.033, false);
+    seams.ribbon([...socket, socket[0]], 0.021, false);
+    for (let i = 0; i < 8; i++) seams.ribbon([edge[i], socket[i]], 0.014, false);
+    seams.disc(...lamps.point(x), 0.444, 24);
   }
 }
 

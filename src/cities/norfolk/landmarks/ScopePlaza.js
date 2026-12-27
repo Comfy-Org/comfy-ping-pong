@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { concrete, foam, granite, planting, pool, galleryShrubs, globe, aluminium, ribbed, flagColors, flagCloth, aeration, bronze, FRONTAGE } from '../materials.js';
+import { castStone, foam, granite, planting, pool, galleryShrubs, globe, aluminium, ribbed, flagColors, flagCloth, aeration, bronze, FRONTAGE } from '../materials.js';
 import { STREET } from './Podium.js';
 import { northGarden } from './NorthPlaza.js';
 import { exhibition } from './ExhibitionCanopy.js';
 import { garageVerge } from './ScopeGarage.js';
-import { flagMount, globeSocket } from './PlazaFittings.js';
+import { flagMount, globeStandard } from './PlazaFittings.js';
 import { jetStream, jetSpray } from './PoolJets.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
@@ -348,22 +348,13 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   // the approach to Chrysler Hall. Their bases sit inside the seat walls.
   for (const [px, pz, inBed] of [...podiumLights, [22.5, 49, true], [22.5, 84, true]]) {
     shadows.disc(px, 0, pz, 0.44, 1.54, 0.65);
-    stone.pier(px, pz, 0, [[0, 0.88, 0.88], [0.7, 0.46, 0.46], [5.7, 0.34, 0.34]]);
+    globeStandard({ stone, trim, dark, lamps }, px, pz);
     if (!inBed) barrier(px, pz, 0.85, 0.85, 'post');
-    globeSocket(trim, dark, px, pz, 5.7, true);
-    lamps.add(new THREE.SphereGeometry(0.5, 16, 10), px, 6.31, pz);
-    for (let j = 0; j < 6; j++) {
-      const angle = TAU * j / 6;
-      stone.pier(px, pz, angle, [[3.7, 0.24, 0.22], [4.79, 0.24, 0.48, 0, 1.66], [5.01, 0.24, 0.48, 0, 1.66]]);
-      const gx = px + 1.66 * Math.sin(angle), gz = pz + 1.66 * Math.cos(angle);
-      globeSocket(trim, dark, gx, gz, 5.01);
-      lamps.add(new THREE.SphereGeometry(0.44, 16, 10), gx, 5.56, gz);
-    }
   }
   group.add(planters.mesh(ribbed(), 'Fluted planters'),
     trim.mesh(bronze(), 'Plaza bronze fittings'), poles.mesh(aluminium(), 'Fountain flagpoles'), lamps.mesh(globe(), 'Podium globes'));
   terrace.build(group);
-  group.add(shrubs.mesh(galleryShrubs(), 'Plaza hedges'), stone.mesh(concrete(), 'Plaza light standards'),
+  group.add(shrubs.mesh(galleryShrubs(), 'Plaza hedges'), stone.mesh(castStone(), 'Plaza light standards'),
     dark.mesh(granite(), 'Basin and seat walls'), green.mesh(planting(), 'Garden beds'));
   return { group, colliders, trees, bands, lawns, paving, groundAt, update, surface: basin.surface };
 }

@@ -417,17 +417,22 @@ export function greenFlags() {
 /** Long pitch of the interlocking clay pavers on the plaza and stair landings. */
 export const PAVER = 0.22;
 const clay = ['#ad8166', '#bf9175', '#ae8069', '#b88b71', '#c4997d', '#b88d76'];
-const plazaClay = ['#ad8166', '#bf9175', '#a4836c', '#c4997d', '#b08c7c', '#b88d76'];
+// Dusty rose and buff pavers across the Scope terrace.
+const plazaClay = ['#a88172', '#b18c7d', '#a48376', '#b99481', '#aa887b', '#ae8677'];
 let paving;
 function plazaBrick() {
   if (!paving) {
-    paving = canvasMap(512, 512, (g, w, h) => {
-      g.fillStyle = '#775f56';
-      g.fillRect(0, 0, w, h);
+    paving = canvasMap(1024, 1024, (g, w, h) => {
+      // Work at twice the resolution of the setting-out grid. Preserve
+      // the pitch where the raised landings meet the flat brickwork.
+      const grid = 512;
+      g.scale(w / grid, h / grid);
+      g.fillStyle = '#594641';
+      g.fillRect(0, 0, grid, grid);
       // Half a course of stagger puts the projecting shoulders into
       // the next file's waist. Repeat the same cut units across each
       // tile edge, including the half bricks at the ends of odd files.
-      const files = 22, rows = 16, pitch = w / files, step = h / rows;
+      const files = 22, rows = 16, pitch = grid / files, step = grid / rows;
       const waist = pitch - 5;
       const tile = [[0, 0], [waist, 0], [waist, 5.5], [pitch, 10.5],
         [pitch, 21.5], [waist, 26.5], [waist, step], [0, step],
@@ -437,25 +442,42 @@ function plazaBrick() {
       for (let i = 0; i < files; i++) for (let j = 0; j < rows; j++) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         const x = i * pitch, y = (j + (i % 2) * 0.5) * step;
-        g.fillStyle = plazaClay[Math.floor(seed / 4294967296 * plazaClay.length)];
-        for (const u of i ? [x] : [x, w]) for (const v of y + step > h ? [y, y - h] : [y]) {
+        const clayTone = plazaClay[Math.floor(seed / 4294967296 * plazaClay.length)];
+        // Repeat the bevel too, including strokes straddling a tile edge.
+        const across = !i ? [x, grid] : i === files - 1 ? [x, x - grid] : [x];
+        const down = !y ? [y, grid] : j === rows - 1 ? [y, y - grid] : [y];
+        for (const u of across) for (const v of down) {
           g.beginPath();
           for (const [dx, dy] of tile) g.lineTo(u + dx, v + dy);
           g.closePath();
+          g.fillStyle = clayTone;
           g.fill();
-          g.lineWidth = 1.45;
-          g.strokeStyle = '#694e4580';
+          g.lineWidth = 2.05;
+          g.strokeStyle = '#694e458c';
+          g.stroke();
+          g.lineWidth = 0.88;
+          g.strokeStyle = '#594641b0';
           g.stroke();
           g.beginPath();
           for (const [dx, dy] of tile.slice(6)) g.lineTo(u + dx + 0.9, v + dy);
           g.lineTo(u + 0.9, v + 0.9);
           g.lineTo(u + waist, v + 0.9);
-          g.lineWidth = 0.85;
-          g.strokeStyle = '#e3d3bb80';
+          g.lineWidth = 0.72;
+          g.strokeStyle = '#e3d3bb99';
           g.stroke();
+          // Small exposed grains in the worn centre, with the same
+          // flecks on the two halves of a brick split by the repeat.
+          let fleck = seed;
+          for (let k = 0; k < 15; k++) {
+            fleck = (Math.imul(fleck, 1664525) + 1013904223) >>> 0;
+            g.fillStyle = k % 3 ? '#694e4559' : '#e3d3bb77';
+            const dx = 1 + (fleck & 255) / 255 * (waist - 3);
+            const dy = 1 + ((fleck >>> 8) & 255) / 255 * (step - 3);
+            g.fillRect(u + dx, v + dy, 0.5 + (fleck >>> 24) / 330, 0.74);
+          }
         }
       }
-      grain(g, w, h, 27);
+      grain(g, w, h, 36);
     });
     paving.wrapS = paving.wrapT = THREE.RepeatWrapping;
     paving.anisotropy = 8;

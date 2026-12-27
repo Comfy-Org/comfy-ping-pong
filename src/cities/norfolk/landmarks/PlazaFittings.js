@@ -2,12 +2,26 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { benchTimber, lampBrass, lampIron } from '../materials.js';
 import { section } from '../props/Bench.js';
+import { casting } from './parts.js';
 
 // Revolve the exposed faces only. The first and last edges die into
 // the pole, concrete arm or glass above the casting.
 function spun(batch, x, z, profile, sides = 20) {
   const points = profile.map(([r, y]) => new THREE.Vector2(r, y));
-  batch.add(new THREE.LatheGeometry(points, sides), x, 0, z);
+  const body = new THREE.LatheGeometry(points, sides);
+  // The centre casting is in shadow where the ribs project. Match
+  // the vertical formwork pitch on the arms and the shaft between them.
+  if (profile[0].length === 3) {
+    const { uv } = body.attributes;
+    const colors = [];
+    for (let i = 0; i < uv.count; i++) {
+      const [, y, tone] = profile[i % profile.length];
+      uv.setXY(i, uv.getX(i) * 0.5, y / 8);
+      colors.push(tone, tone, tone);
+    }
+    body.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  }
+  batch.add(body, x, 0, z);
 }
 
 export function flagMount(poles, trim, dark, x, z) {
@@ -35,14 +49,38 @@ export function flagMount(poles, trim, dark, x, z) {
   }
 }
 
-// The seven globes sit on short bronze cups. A flange bears on the
-// concrete, with a dark gasket at the neck of each glass diffuser.
-export function globeSocket(trim, dark, x, z, base, centre = false) {
-  const r = centre ? 0.168 : 0.121;
-  spun(trim, x, z, [[r, base - 0.012], [r, base + 0.017], [r * 0.73, base + 0.036],
-    [r * 0.73, base + 0.072], [r * 1.62, base + 0.137], [r * 1.62, base + 0.155],
-    [r, base + 0.155]]);
-  dark.add(new THREE.CylinderGeometry(r * 1.51, r * 1.51, 0.021, 20), x, base + 0.159, z);
+// On the west landing the six ribs rise straight from a shallow foot.
+// Each forks into a sloping arm and a short return to the centre light.
+export function globeStandard({ stone, trim, dark, lamps }, x, z) {
+  const socket = (px, pz, base, y, radius) => {
+    const neck = y - radius, r = radius * 0.27;
+    spun(trim, px, pz, [[r, base - 0.012], [r, base + 0.025],
+      [0.053, base + 0.047], [0.053, neck - 0.034],
+      [r * 1.47, neck + 0.003], [r * 1.47, neck + 0.023]]);
+    dark.add(new THREE.CylinderGeometry(r * 1.43, r * 1.43, 0.029, 20), px, neck + 0.036, pz);
+    lamps.add(new THREE.SphereGeometry(radius, 20, 12), px, y, pz);
+  };
+  // Keep the entire foot within the existing square post clearance.
+  spun(dark, x, z, [[0.42, 0], [0.42, 0.045], [0.39, 0.06]], 12);
+  spun(stone, x, z, [[0.417, 0.044, 0.55], [0.417, 0.092, 0.83], [0.385, 0.131, 1],
+    [0.292, 0.181, 0.49], [0.227, 4.05, 0.46], [0.16, 5.61, 0.63], [0.112, 5.61, 0.87]], 12);
+  const rib = casting([
+    [0.09, 0.19, 0.18, 0, 0.303], [0.22, 0.18, 0.175, 0, 0.295],
+    [4.04, 0.144, 0.123, 0, 0.212], [5.61, 0.105, 0.093, 0, 0.153],
+  ], 0.018, [0.6, 0.96, 0.95, 1]);
+  // Cast along local Z. The arms deepen where they bear on the ribs
+  // and terminate in a level pad below each slim metal stem.
+  const arm = casting([
+    [0.18, 0.155, 0.46, 0, -4.18], [0.34, 0.179, 0.413, 0, -4.252],
+    [1.54, 0.256, 0.249, 0, -4.735], [1.8, 0.263, 0.182, 0, -4.7685],
+  ], 0.018, [0.48, 0.81, 1, 0.92]).rotateX(Math.PI / 2);
+  socket(x, z, 5.61, 6.31, 0.5);
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 3;
+    stone.add(rib.clone(), x, 0, z, a);
+    stone.add(arm.clone(), x, 0, z, a);
+    socket(x + 1.66 * Math.sin(a), z + 1.66 * Math.cos(a), 4.8595, 5.56, 0.44);
+  }
 }
 
 // Seat planks share the adjoining benches' grain and eased long
