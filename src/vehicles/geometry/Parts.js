@@ -147,6 +147,69 @@ export function cbox(w, h, d, x, y, z, color, rx = 0) {
   return tint(geo, color);
 }
 
+/**
+ * A plain box in one colour, six faces and no more: for what is inside the body or under it and
+ * needn't bend with the skin.
+ */
+export function block(w, h, d, x, y, z, color, rx = 0) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  if (rx) geo.rotateX(rx);
+  geo.translate(x, y, z);
+  return tint(geo, color);
+}
+
+/** A [z, y] outline carried straight across the car, `w` wide about `x`, closed at both ends: a dashboard, an undertray. */
+export function prism(pts, w, x = 0) {
+  const shape = new THREE.Shape(pts.map(([z, y]) => new THREE.Vector2(z, y)));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, steps: 1 });
+  geo.rotateY(-Math.PI / 2).translate(x + w / 2, 0, 0);
+  geo.deleteAttribute('uv');
+  return geo;
+}
+
+/**
+ * A cushion `w` wide, `h` tall and `d` thick, standing on y = 0 about x = z = 0, with its top
+ * corners rounded off (`taper` narrows the top). Its normals lean out from its middle, so a
+ * couple of dozen flat triangles shade like something stuffed.
+ */
+export function pad(w, h, d, { taper = 1, round = 0.3, soft = 0.9 } = {}) {
+  const c = Math.min(w, h) * round, top = w / 2 * taper;
+  const outline = [[-w / 2, 0], [w / 2, 0], [top, h - c], [top - c * 0.3, h - c * 0.3], [top - c, h], [-top + c, h], [-top + c * 0.3, h - c * 0.3], [-top, h - c]];
+  const geo = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))), { depth: d, bevelEnabled: false, steps: 1 });
+  geo.translate(0, 0, -d / 2);
+  geo.deleteAttribute('uv');
+  const p = geo.attributes.position, n = geo.attributes.normal, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.set(p.getX(i) / (w / 2), (p.getY(i) - h / 2) / (h / 2), p.getZ(i) / (d / 2)).normalize().multiplyScalar(soft);
+    v.set(v.x + n.getX(i), v.y + n.getY(i), v.z + n.getZ(i)).normalize();
+    n.setXYZ(i, v.x, v.y, v.z);
+  }
+  return geo;
+}
+
+/** A straight bar from a to b ([x, y, z]), `w` wide and `t` thick, with its thickness along `up` as nearly as can be. */
+export function bar(a, b, w, t, color, up = [0, 1, 0]) {
+  const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b);
+  const along = to.clone().sub(from), length = along.length();
+  along.normalize();
+  const lift = new THREE.Vector3(...up);
+  const y = lift.addScaledVector(along, -along.dot(lift)).normalize();
+  const x = new THREE.Vector3().crossVectors(y, along);
+  const geo = new THREE.BoxGeometry(w, t, length);
+  geo.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, along).setPosition(from.add(to).multiplyScalar(0.5)));
+  return tint(geo, color);
+}
+
+/**
+ * A flat sheet facing down, in strips across the car so that it bends with the bumper's sweep: what
+ * closes the body's underside behind a bumper. (Nothing looks down on it, so it has no upper face.)
+ */
+export function undertray(w, d, y, z, color, strips = 8) {
+  const geo = new THREE.PlaneGeometry(w, d, strips, 1).rotateX(Math.PI / 2).translate(0, y, z);
+  geo.deleteAttribute('uv');
+  return tint(geo, color);
+}
+
 export function tint(geo, color) {
   const c = new THREE.Color(color);
   const n = geo.attributes.position.count;

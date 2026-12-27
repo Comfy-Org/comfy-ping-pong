@@ -13,7 +13,8 @@ import { standard, basic, phong } from '../../world/Materials.js';
  *     &dist=12        how far back the camera stands, metres
  *     &line=z &yaw=-60   stand them down the street instead of across it, each turned so many degrees
  *
- * `window.garage` has the cars and `look(view, dist, target)`, for taking pictures from a script.
+ * `window.garage` has the cars and `look(view, dist, target)`, for taking pictures from a script
+ * (`view` is one of the names above, or the direction to stand in as [x, y, z]).
  */
 const query = new URLSearchParams(location.search);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -85,7 +86,7 @@ const VIEWS = {
   nose: [0, .14, 1], tail: [0, .16, -1],
 };
 function look(view = 'front', dist = 12, at = [0, .75, 0]) {
-  const [x, y, z] = VIEWS[view] ?? VIEWS.front;
+  const [x, y, z] = Array.isArray(view) ? view : VIEWS[view] ?? VIEWS.front;
   const dir = new THREE.Vector3(x, y, z).normalize().multiplyScalar(dist);
   camera.position.set(at[0] + dir.x, at[1] + dir.y, at[2] + dir.z);
   camera.lookAt(at[0], at[1], at[2]);

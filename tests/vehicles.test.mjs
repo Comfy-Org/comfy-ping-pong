@@ -2,17 +2,21 @@
 //
 // The shared vehicles (src/vehicles): every kind builds at every level of detail, the levels change
 // with distance, the lamps answer to braking and turning, a street that drives on the right gets
-// mirrored vehicles, and nothing on any of them can carry a name, a badge or a plate number.
+// mirrored vehicles, and nothing on any of them can carry a name, a badge or a plate number. Then
+// what is seen close to: a cabin under the glass, doors and a filler flap cut where the body has
+// room for them, and all of it for fewer triangles than the close-up level cost before it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Group, PerspectiveCamera, Box3 } from 'three';
+import { Box3, Color, Group, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
-import { KINDS, SEQ, lampStyle } from '../src/vehicles/Kinds.js';
+import { KINDS, SEQ, axles, doorLines, fuelDoor, lampStyle } from '../src/vehicles/Kinds.js';
+import { mats, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
-import { RIMS, wheelFar, wheelGeo } from '../src/vehicles/geometry/Wheels.js';
+import { RIMS, brakeRoom, wheelFar, wheelGeo } from '../src/vehicles/geometry/Wheels.js';
+import { WELL, cabinTones, seatRows } from '../src/vehicles/geometry/Cabin.js';
 import { norfolkRoutes } from '../src/cities/norfolk/Traffic.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -290,4 +294,154 @@ test('nothing on a vehicle can be read: no textures on any body, lamp, plate or 
     assert.equal(hit, null, `${path.relative(ROOT, file)} names “${hit?.[0]}”`);
     assert.ok(!/CanvasTexture|fillText|TextGeometry|FontLoader/.test(readFileSync(file, 'utf8')) || /VehicleShadow\.js$/.test(file), `${path.relative(ROOT, file)} draws text or a canvas`);
   }
+});
+
+// ------------------------------------------------------------------ close to
+
+// What each kind cost in triangles, near | middle | far, when its close-up detail first went in
+// (261888f), the contact shadow counted. Nothing since may cost more.
+const BEFORE = {
+  sedan: [24990, 4952, 1424], compact: [24354, 4884, 1402], fastback: [24456, 5024, 1454], hatch: [24397, 5046, 1418],
+  suv: [25828, 5412, 1432], curbWagon: [40937, 10744, 1348], suvL: [26750, 5442, 1434], pickup: [27742, 6162, 1492],
+  sensorCar: [37298, 6366, 1360], van: [16383, 5566, 1248], bus: [20776, 6252, 1752], workPickup: [30138, 8926, 1484],
+  wagon: [27292, 5154, 1424], coupe: [25059, 5092, 1476], minivan: [25276, 5056, 1422], cityCar: [20223, 5202, 1666],
+  boxTruck: [18722, 4242, 1268], 'sedan at the kerb': [41704, 4952, 1424],
+};
+/** The corners a mesh has in `color`, as points. */
+function tinted(mesh, color) {
+  const want = new Color(color), position = mesh.geometry.attributes.position, c = mesh.geometry.attributes.color;
+  const points = [];
+  for (let i = 0; i < position.count; i++) {
+    if (Math.abs(c.getX(i) - want.r) < 1e-4 && Math.abs(c.getY(i) - want.g) < 1e-4 && Math.abs(c.getZ(i) - want.b) < 1e-4) points.push(new Vector3().fromBufferAttribute(position, i));
+  }
+  return points;
+}
+const lofted = CAR_KINDS.filter((kind) => !KINDS[kind].bus && !KINDS[kind].box && !KINDS[kind].van && kind !== 'curbWagon');
+
+test('the close-up level costs less than it did before it had a cabin, and the middle and far levels no more', () => {
+  assert.ok(Object.keys(BEFORE).length === CAR_KINDS.length + 1);
+  for (const [name, before] of Object.entries(BEFORE)) {
+    const car = makeCar(3, name in KINDS ? { kind: name } : { kind: 'sedan', parked: true, curbSedan: true });
+    const now = [0, 1, 2].map((level) => drawn(car, level).reduce((sum, mesh) => sum + triangles(mesh.geometry), 0));
+    for (const level of [0, 1, 2]) assert.ok(now[level] <= before[level], `${name}, level ${level}: ${now[level]} triangles, was ${before[level]}`);
+    // (The two fitted to photographs keep their own wheels, and two carry a load on the roof.)
+    if (!['curbWagon', 'sedan at the kerb'].includes(name)) assert.ok(now[0] <= before[0] * 0.85, `${name}: ${now[0]} triangles close to, was ${before[0]}`);
+  }
+  assert.ok(VEHICLE_DETAIL.mid <= 26 && VEHICLE_DETAIL.far <= 80, 'and neither level reaches further than it did');
+});
+
+test('a close-up wheel on a shared rim is under 2,200 triangles, and only an open one leaves room for a caliper', () => {
+  for (const style of RIMS) {
+    if (style === 'steel' || style === 'nine') continue; // (fitted to photographs)
+    const count = triangles(wheelGeo(0.34, 0.23, style));
+    assert.ok(count < 2200, `${style}: ${count}`);
+    const room = brakeRoom(0.23, style);
+    assert.equal(room !== null, !['cap', 'truck'].includes(style), style);
+    if (room) assert.ok(room.disc > 0 && room.room > 0.02 && room.disc + room.room < 0.23 / 2, `${style}: ${JSON.stringify(room)}`);
+  }
+  assert.ok(triangles(wheelGeo(0.34, 0.23, 'truck', { dual: true })) < 2400);
+});
+
+test('a caliper is the car’s and not the wheel’s: it is in the trim, close to only, one at each wheel', () => {
+  const k = KINDS.coupe, car = makeCar(0, { kind: 'coupe' });
+  const grips = tinted(car.obj.getObjectByName('trim'), k.caliper);
+  const [zf, zr] = axles(k);
+  const corner = (p) => `${Math.sign(p.x)}:${p.z > 0 ? 'front' : 'rear'}`;
+  const each = Map.groupBy(grips, corner);
+  assert.equal(each.size, 4, 'one at each wheel');
+  assert.ok([...each.values()].every((points) => points.length === grips.length / 4 && points.length >= 8), 'the same box at each');
+  for (const p of grips) {
+    assert.ok(Math.min(Math.abs(p.z - zf), Math.abs(p.z - zr)) < k.r * 0.75 && Math.abs(p.y - k.r) < k.r * 0.4, 'inside the rim');
+    assert.ok(Math.abs(p.x) < k.W / 2 - 0.02 && Math.abs(p.x) > k.W / 2 - k.tw, 'behind the spokes');
+  }
+  assert.equal(tinted(car.obj.getObjectByName('trim:mid'), k.caliper).length, 0);
+  for (const wheel of car.wheels) assert.equal(tinted(wheel, k.caliper).length, 0);
+});
+
+test('through the glass there is a cabin: a lined floor below the sills, seats in rows, and nothing through the roof', () => {
+  const down = new Vector3(0, -1, 0), ray = new Raycaster();
+  for (const kind of lofted) {
+    const k = KINDS[kind], car = makeCar(2, { kind }), tone = cabinTones(k);
+    const cowl = k.L / 2 - k.cowl, deck = k.L / 2 - k.deckZ, rows = seatRows(k, cowl, deck);
+    assert.equal(rows.length, k.workRack ? 1 : k.rows === 3 ? 3 : 2, kind);
+    assert.ok(rows.every((z, i) => z < cowl - 0.7 && z > deck + 0.3 && (!i || rows[i - 1] - z > 0.7)), `${kind}: rows at ${rows.map((z) => z.toFixed(2))} between ${deck.toFixed(2)} and ${cowl.toFixed(2)}`);
+    car.obj.updateMatrixWorld(true);
+    const paint = car.obj.getObjectByName('paint'), glass = car.obj.getObjectByName('glass'), trim = car.obj.getObjectByName('trim');
+    const inside = (p) => Math.abs(p.x) < k.W * 0.3 && p.z > rows.at(-1) + 0.1 && p.z < cowl - 0.45;
+
+    // The floor of the well is lining, and what used to be a painted deck at sill height is gone.
+    const lining = tinted(trim, tone.lining).filter(inside);
+    assert.ok(lining.some((p) => Math.abs(p.y - (k.belt - WELL)) < 0.06), `${kind}: a floor ${WELL} m below the sills`);
+    const position = paint.geometry.attributes.position;
+    for (let i = 0; i < position.count; i++) {
+      const p = new Vector3().fromBufferAttribute(position, i);
+      assert.ok(!(inside(p) && Math.abs(p.x) < k.W * 0.2 && p.y > k.belt - 0.12 && p.y < k.belt + 0.05), `${kind}: paint under the glass at ${p.toArray().map((v) => v.toFixed(2))}`);
+    }
+    // Across the street the well is closed over, in the same lining.
+    const lid = tinted(car.obj.getObjectByName('trim:mid'), tone.lining).filter(inside);
+    assert.ok(lid.length > 0 && lid.every((p) => p.y > k.belt - 0.12), `${kind}: the middle level has no well`);
+
+    // Seats: on each row, and under whatever is over them (the highest roof or glass at that spot).
+    const cloth = [...tinted(trim, tone.seat), ...tinted(trim, tone.base)].filter((p) => p.z > deck && p.z < cowl && p.y > k.belt - WELL - 0.01 && Math.abs(p.x) < k.W / 2);
+    for (const z of rows) assert.ok(cloth.some((p) => Math.abs(p.z - z) < 0.2 && p.y > k.belt + 0.05), `${kind}: a seat back at ${z.toFixed(2)}`);
+    const seen = new Set();
+    for (const p of cloth) {
+      if (p.y < k.belt + 0.12) continue;
+      const key = `${Math.round(p.x * 20)}:${Math.round(p.z * 20)}`; // one of each 5 cm is enough
+      if (seen.has(key)) continue;
+      seen.add(key);
+      ray.set(new Vector3(p.x, k.H + 1, p.z), down);
+      const [over] = ray.intersectObjects([paint, glass], false);
+      assert.ok(over && over.point.y >= p.y + 0.01, `${kind}: upholstery at ${p.toArray().map((v) => v.toFixed(2))} is ${over ? 'through the ' + over.object.name + ' at ' + over.point.y.toFixed(3) : 'under nothing'}`);
+    }
+    assert.ok(seen.size > 20, `${kind}: ${seen.size} places looked at`);
+  }
+});
+
+test('doors and the filler flap are cut where the body has room for them', () => {
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], doors = doorLines(k), flap = fuelDoor(k);
+    if (k.bus || k.box) { assert.equal(doors, null); assert.equal(flap, null); continue; }
+    const [zf, zr] = axles(k);
+    assert.ok(Object.values(doors).every((v) => v === null || Number.isFinite(v)), kind);
+    assert.ok(doors.front > doors.pillar && doors.pillar >= doors.rear && doors.front < k.L / 2 - k.cowl, `${kind}: ${JSON.stringify(doors)}`);
+    // (A van's cab door is over its wheel.)
+    assert.ok(k.van || (doors.front < zf - k.r + 0.05 && doors.rear > zr + k.r), `${kind}: its doors are between its wheels`);
+    if (doors.quarter != null) assert.ok(doors.quarter < doors.pillar - 0.4 && doors.quarter > k.L / 2 - k.deckZ + 0.3, `${kind}: a quarter light at ${doors.quarter.toFixed(2)}`);
+    if (kind === 'curbWagon') { assert.equal(flap, null); continue; }
+    // The flap: on the bodywork behind the last door, clear of the wheel opening, the sills and the tail.
+    const [z, y] = flap, w = k.van || k.pickup ? 0.085 : 0.075, h = k.van || k.pickup ? 0.075 : 0.062;
+    const last = Math.min(doors.rear - doors.sweep, doors.pillar);
+    assert.ok(z + w < last - 0.03, `${kind}: the flap at ${z.toFixed(2)} is behind the door at ${last.toFixed(2)}`);
+    assert.ok(z - w > -k.L / 2 + 0.12 && y + h < (k.van ? k.H : k.belt) - 0.03 && y - h > k.clr + 0.15, `${kind}: the flap at ${z.toFixed(2)}, ${y.toFixed(2)} is on the panel`);
+    const arch = k.r + 0.056;
+    for (const cz of [z - w, z + w]) for (const cy of [y - h, y + h]) assert.ok(Math.hypot(cz - zr, cy - k.r) > arch + 0.02, `${kind}: the flap is clear of the wheel opening`);
+  }
+});
+
+test('the paint’s shut lines are given finite numbers for every kind, and dark trim is matt', () => {
+  for (const kind of CAR_KINDS) {
+    const paint = vehiclePaint('#8e1c21', null, KINDS[kind]);
+    const shader = { uniforms: {}, vertexShader: '#include <begin_vertex>', fragmentShader: '#include <opaque_fragment> #include <normal_fragment_maps> #include <clearcoat_normal_fragment_maps>' };
+    paint.onBeforeCompile(shader, null);
+    for (const [name, uniform] of Object.entries(shader.uniforms)) {
+      const values = uniform.value?.toArray ? uniform.value.toArray() : [uniform.value];
+      assert.ok(values.every(Number.isFinite), `${kind}: ${name} = ${values}`);
+    }
+    if (KINDS[kind].bus || KINDS[kind].box) continue;
+    assert.equal('fuelFlap' in shader.uniforms, true, kind);
+    assert.equal(shader.uniforms.fuelFlap.value.z > 0, kind !== 'curbWagon', `${kind}: a flap`);
+    assert.ok(shader.fragmentShader.includes('fuelFlap'), kind);
+  }
+  const shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>' };
+  mats.trim.onBeforeCompile(shader, null);
+  assert.match(shader.fragmentShader, /roughnessFactor = mix\(0\.9\d*, roughnessFactor, bright\)/);
+  assert.equal(mats.trim.customProgramCacheKey(), 'vehicle-trim');
+  // The lining, the seats and the wheel wells are all on the dark side of that; chrome is not.
+  for (const tone of [cabinTones(KINDS.sedan), cabinTones(KINDS.minivan)]) {
+    const lining = new Color(tone.lining);
+    assert.ok(Math.max(lining.r, lining.g, lining.b) < 0.1);
+  }
+  const chrome = new Color('#b8bcc0');
+  assert.ok(Math.max(chrome.r, chrome.g, chrome.b) > 0.3);
 });

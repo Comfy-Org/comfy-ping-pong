@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { merge, soften, tint } from './Parts.js';
+import { merge, rim, soften, tint } from './Parts.js';
 
 // The curbside sedan in IMG_0212 has nine narrow cast spokes. Cutting the
 // openings from one face preserves the radiused web joining the rim and hub.
@@ -193,12 +193,42 @@ const FACES = {
 export const RIMS = [...Object.keys(FACES), 'cap', 'truck', 'steel', 'nine'];
 
 /**
+ * A disc with openings cut through it: its front face, and the wall of each opening. The back of
+ * a wheel's face is turned to the brake and its outer edge is inside the rim, so neither is made.
+ * Faces +z; `dish(radius)` is how far each point is pressed forward of the flat.
+ */
+function pierced(radius, openings, depth, dish, segments = 14) {
+  const face = new THREE.Shape();
+  face.absarc(0, 0, radius, 0, Math.PI * 2, false);
+  for (const outline of openings) face.holes.push(new THREE.Path().setFromPoints(outline.map(([x, y]) => new THREE.Vector2(x, y))));
+  const front = new THREE.ShapeGeometry(face, segments).translate(0, 0, depth).toNonIndexed();
+  front.deleteAttribute('uv');
+  front.deleteAttribute('normal');
+  const walls = openings.map((outline) => rim(outline, 0, depth, false, Infinity));
+  for (const wall of walls) wall.deleteAttribute('normal');
+  const casting = mergePositions([front, ...walls]);
+  const pos = casting.attributes.position;
+  for (let i = 0; i < pos.count; i++) pos.setZ(i, pos.getZ(i) + dish(Math.hypot(pos.getX(i), pos.getY(i))));
+  casting.computeVertexNormals();
+  return casting;
+}
+
+function mergePositions(list) {
+  const total = list.reduce((n, g) => n + g.attributes.position.count, 0);
+  const at = new Float32Array(total * 3);
+  let offset = 0;
+  for (const g of list) { at.set(g.attributes.position.array, offset); offset += g.attributes.position.array.length; }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(at, 3));
+  return out;
+}
+
+/**
  * One disc with the openings cut out of it, so every spoke keeps its thickness and the rim and
  * hub stay joined by it. Made facing +z in the wheel's plane; the caller lays it on the axle.
  */
 function castFace(ri, { count, root, tip, slot = 0, hub, dish }) {
-  const face = new THREE.Shape();
-  face.absarc(0, 0, ri - 0.002, 0, Math.PI * 2, false);
+  const openings = [];
   const r0 = Math.max(ri * hub, 0.074), r1 = ri - 0.013;
   const pitch = 2 * Math.PI / count;
   const half = (r) => root + (tip - root) * (r - r0) / (r1 - r0);
@@ -210,53 +240,55 @@ function castFace(ri, { count, root, tip, slot = 0, hub, dish }) {
     // Out along one spoke, round under the rim, back along the next, and round the hub.
     for (let j = 0; j <= 3; j++) { const r = r0 + (r1 - r0) * j / 3; outline.push(polar(r, a0 + lean(r))); }
     const span = pitch - 2 * lean(r1);
-    for (let j = 1; j < 5; j++) outline.push(polar(r1, a0 + lean(r1) + span * j / 5));
+    const arc = Math.max(2, Math.round(span / 0.26)); // a rim the eye takes for round, however wide the opening
+    for (let j = 1; j < arc; j++) outline.push(polar(r1, a0 + lean(r1) + span * j / arc));
     for (let j = 0; j <= 3; j++) { const r = r1 - (r1 - r0) * j / 3; outline.push(polar(r, a1 - lean(r))); }
     const back = pitch - 2 * lean(r0);
     for (let j = 1; j < 3; j++) outline.push(polar(r0, a1 - lean(r0) - back * j / 3));
-    face.holes.push(new THREE.Path().setFromPoints(soften(outline, 0.006).map(([x, y]) => new THREE.Vector2(x, y))));
+    openings.push(soften(outline, 0.006));
     if (slot) {
       const from = r0 + 0.028, to = r1 - 0.02;
       const groove = [];
       for (const [r, sign] of [[from, 1], [to, 1], [to, -1], [from, -1]]) groove.push(polar(r, a0 + sign * Math.asin(slot / r)));
-      face.holes.push(new THREE.Path().setFromPoints(soften(groove, 0.004).map(([x, y]) => new THREE.Vector2(x, y))));
+      openings.push(soften(groove, 0.004));
     }
   }
   for (let i = 0; i < 5; i++) { // seats for the five nuts
     const x = 0.052 * Math.sin(i * Math.PI * 0.4), y = 0.052 * Math.cos(i * Math.PI * 0.4);
-    const seat = Array.from({ length: 8 }, (_, j) => new THREE.Vector2(x + 0.0125 * Math.cos(j * Math.PI / 4), y - 0.0125 * Math.sin(j * Math.PI / 4)));
-    face.holes.push(new THREE.Path().setFromPoints(seat));
+    openings.push(Array.from({ length: 6 }, (_, j) => [x + 0.0125 * Math.cos(j * Math.PI / 3), y - 0.0125 * Math.sin(j * Math.PI / 3)]));
   }
-  // No bevel: the walls of the openings are a third of the triangles with one, and the wheel turns.
-  const casting = new THREE.ExtrudeGeometry(face, { depth: 0.014, bevelEnabled: false, curveSegments: 20, steps: 1 });
-  const pos = casting.attributes.position;
-  for (let i = 0; i < pos.count; i++) {
-    const radius = Math.hypot(pos.getX(i), pos.getY(i));
-    pos.setZ(i, pos.getZ(i) + dish * THREE.MathUtils.smoothstep(radius, r0, ri - 0.02));
-  }
-  casting.computeVertexNormals();
-  return casting;
+  return pierced(ri - 0.002, openings, 0.014, (radius) => dish * THREE.MathUtils.smoothstep(radius, r0, ri - 0.02));
 }
 
 const lathe = (profile, segments, color) => tint(new THREE.LatheGeometry(profile.map(([rad, y]) => new THREE.Vector2(rad, y)), segments), color);
 
-/** A tyre about the y axis: bead, a sidewall that bulges, a rounded shoulder and two grooves in the tread. */
-function tyre(r, ri, h, segments = 32) {
-  const tread = [[r, 0.46], [r, 0.3], [r - 0.008, 0.27], [r - 0.008, 0.18], [r, 0.15]];
-  const face = [[ri - 0.01, 0.8], [ri + 0.008, 0.86], [r * 0.76, 0.98], [r * 0.84, 1.02], [r * 0.91, 0.97], [r * 0.96, 0.86], [r * 0.989, 0.68], ...tread];
+/**
+ * A tyre about the y axis: bead, a sidewall that bulges, a rounded shoulder and two grooves in the
+ * tread. (Each groove is a V: from where a tyre is seen, its floor is under a pixel wide.)
+ */
+function tyre(r, ri, h, segments = 28) {
+  const tread = [[r, 0.46], [r, 0.31], [r - 0.009, 0.225], [r, 0.14]];
+  const face = [[ri - 0.01, 0.8], [ri + 0.008, 0.86], [r * 0.78, 0.99], [r * 0.87, 1.01], [r * 0.95, 0.9], [r * 0.989, 0.68], ...tread];
   // The inner sidewall is only ever seen edge on, under the car.
-  const inner = [[ri - 0.01, 0.8], [r * 0.84, 1.0], [r * 0.97, 0.8], ...tread];
+  const inner = [[ri - 0.01, 0.8], [r * 0.9, 0.97], ...tread];
   return lathe([...inner.map(([rad, w]) => [rad, -w * h]), ...face.slice().reverse().map(([rad, w]) => [rad, w * h])], segments, '#151515');
+}
+
+/** A wheel nut: six flats and a cap. (Its foot is in its seat.) */
+function nut(radius, height, x, y, z, color) {
+  const flats = new THREE.CylinderGeometry(radius, radius * 1.1, height, 6, 1, true);
+  const cap = new THREE.CircleGeometry(radius, 6).rotateX(-Math.PI / 2).translate(0, height / 2, 0);
+  return [tint(flats.translate(x, y, z), color), tint(cap.translate(x, y, z), color)];
 }
 
 /** What's behind any open face: the dark well, the barrel's inner wall, a brake disc on its hat, the rim's lip. */
 function rimWell(ri, h, tone, lip = true) {
-  const parts = [disc(ri, h * 0.08, '#17181a', 24)];
-  parts.push(lathe([[ri + 0.002, h * 0.88], [ri - 0.004, h * 0.84], [ri - 0.012, h * 0.5], [ri - 0.016, h * 0.1]], 32, tone.barrel));
-  parts.push(disc(ri * 0.8, h * 0.2, '#7d8185', 28));
-  parts.push(disc(ri * 0.5, h * 0.2 + 0.002, '#5a5e62', 20));
-  parts.push(lathe([[ri * 0.36, h * 0.2], [ri * 0.36, h * 0.4], [0, h * 0.4]], 16, '#4f5357'));
-  if (lip) parts.push(lathe([[ri - 0.012, h * 0.83], [ri - 0.005, h * 0.905], [ri + 0.003, h * 0.905], [ri + 0.006, h * 0.85], [ri + 0.004, h * 0.79]], 40, tone.face));
+  const parts = [disc(ri, h * 0.08, '#17181a', 20)];
+  parts.push(lathe([[ri + 0.002, h * 0.88], [ri - 0.01, h * 0.6], [ri - 0.016, h * 0.1]], 24, tone.barrel));
+  parts.push(disc(ri * 0.8, h * 0.2, '#7d8185', 24));
+  parts.push(disc(ri * 0.5, h * 0.2 + 0.002, '#5a5e62', 16));
+  parts.push(lathe([[ri * 0.36, h * 0.2], [ri * 0.36, h * 0.4], [0, h * 0.4]], 12, '#4f5357'));
+  if (lip) parts.push(lathe([[ri - 0.012, h * 0.83], [ri - 0.005, h * 0.905], [ri + 0.004, h * 0.9], [ri + 0.005, h * 0.8]], 36, tone.face));
   return parts;
 }
 
@@ -264,23 +296,31 @@ function alloy(ri, h, style, tone) {
   const parts = rimWell(ri, h, tone);
   const base = h * 0.905 - 0.018 - FACES[style].dish; // the hub sits back so the spokes' ends meet the lip
   parts.push(tint(castFace(ri, FACES[style]).rotateX(-Math.PI / 2).translate(0, base, 0), tone.face));
-  for (let i = 0; i < 5; i++) {
-    const nut = new THREE.CylinderGeometry(0.0085, 0.0095, 0.012, 6);
-    parts.push(tint(nut.translate(0.052 * Math.sin(i * Math.PI * 0.4), base + 0.006, -0.052 * Math.cos(i * Math.PI * 0.4)), tone.lug));
-  }
+  for (let i = 0; i < 5; i++) parts.push(...nut(0.0085, 0.012, 0.052 * Math.sin(i * Math.PI * 0.4), base + 0.006, -0.052 * Math.cos(i * Math.PI * 0.4), tone.lug));
   // A plain domed cap: nothing is marked on it.
-  parts.push(lathe([[0.034, base + 0.012], [0.032, base + 0.02], [0.02, base + 0.025], [0, base + 0.026]], 18, tone.cap));
+  parts.push(lathe([[0.034, base + 0.012], [0.03, base + 0.021], [0, base + 0.026]], 12, tone.cap));
   return parts;
+}
+
+/**
+ * How far out from a wheel's middle plane the brake disc stands, and how much room there is
+ * between it and the back of the spokes: where a caliper goes (it belongs to the car, not the
+ * wheel, so it is the car's to make). Null for a wheel whose face is closed.
+ */
+export function brakeRoom(tw, style) {
+  if (!FACES[style]) return null;
+  const h = tw / 2;
+  return { disc: h * 0.2, room: h * 0.905 - 0.018 - FACES[style].dish - h * 0.2 };
 }
 
 /** A steel wheel under a plain plastic cover: a shallow dome with a ring of vents near its edge. */
 function coveredSteel(ri, h) {
   const top = h * 0.9;
-  const parts = [disc(ri, h * 0.3, '#1b1c1e', 24)];
+  const parts = [];
   parts.push(lathe([[ri + 0.004, top - 0.03], [ri * 0.985, top - 0.017], [ri * 0.9, top - 0.008], [ri * 0.55, top - 0.001],
-    [ri * 0.28, top + 0.004], [ri * 0.2, top + 0.011], [0, top + 0.012]], 36, '#bfc3c6'));
+    [ri * 0.28, top + 0.004], [ri * 0.2, top + 0.011], [0, top + 0.012]], 28, '#bfc3c6'));
   for (let i = 0; i < 9; i++) {
-    const vent = new THREE.CircleGeometry(1, 10).scale(0.0115, 0.028, 1).rotateX(-Math.PI / 2);
+    const vent = new THREE.CircleGeometry(1, 8).scale(0.0115, 0.028, 1).rotateX(-Math.PI / 2);
     parts.push(tint(vent.translate(0, top - 0.0055, -ri * 0.74).rotateY(i * Math.PI * 2 / 9), '#2b2d2f'));
   }
   return parts;
@@ -288,32 +328,24 @@ function coveredSteel(ri, h) {
 
 /** A truck's steel disc: hand holes round a hub that stands proud (the steering axle) or sits deep (a driven pair). */
 function truckDisc(ri, h, deep) {
-  const face = new THREE.Shape();
-  face.absarc(0, 0, ri - 0.004, 0, Math.PI * 2, false);
+  const openings = [];
   for (let i = 0; i < 8; i++) {
     const a = i * Math.PI / 4 + Math.PI / 8;
-    const hole = new THREE.Path();
-    hole.absarc(ri * 0.66 * Math.cos(a), ri * 0.66 * Math.sin(a), ri * 0.115, 0, Math.PI * 2, true);
-    face.holes.push(hole);
+    openings.push(Array.from({ length: 10 }, (_, j) => [ri * 0.66 * Math.cos(a) + ri * 0.115 * Math.cos(-j * Math.PI / 5), ri * 0.66 * Math.sin(a) + ri * 0.115 * Math.sin(-j * Math.PI / 5)]));
   }
-  const plate = new THREE.ExtrudeGeometry(face, { depth: 0.008, bevelEnabled: false, curveSegments: 14 });
-  const pos = plate.attributes.position;
   const hubY = deep ? -0.075 : 0.03;
-  for (let i = 0; i < pos.count; i++) { // the disc is pressed into a cone between rim and hub
-    const radius = Math.hypot(pos.getX(i), pos.getY(i));
-    pos.setZ(i, pos.getZ(i) + hubY * (1 - THREE.MathUtils.smoothstep(radius, ri * 0.4, ri * 0.92)));
-  }
-  plate.computeVertexNormals();
+  // The disc is pressed into a cone between rim and hub.
+  const plate = pierced(ri - 0.004, openings, 0.008, (radius) => hubY * (1 - THREE.MathUtils.smoothstep(radius, ri * 0.4, ri * 0.92)));
   const y = h * 0.62;
   const steel = '#b7babb';
-  const parts = [disc(ri, h * 0.05, '#141516', 24), tint(plate.rotateX(-Math.PI / 2).translate(0, y, 0), steel)];
-  parts.push(lathe([[ri - 0.01, h * 0.8], [ri - 0.003, h * 0.9], [ri + 0.004, h * 0.9], [ri + 0.007, h * 0.84]], 36, steel));
-  parts.push(lathe([[ri + 0.002, h * 0.86], [ri - 0.006, y + 0.008]], 28, '#8f9294'));
+  const parts = [disc(ri, h * 0.05, '#141516', 20), tint(plate.rotateX(-Math.PI / 2).translate(0, y, 0), steel)];
+  parts.push(lathe([[ri - 0.01, h * 0.8], [ri - 0.003, h * 0.9], [ri + 0.004, h * 0.9], [ri + 0.007, h * 0.84]], 32, steel));
+  parts.push(lathe([[ri + 0.002, h * 0.86], [ri - 0.006, y + 0.008]], 24, '#8f9294'));
   const hub = y + hubY + 0.008;
-  parts.push(lathe([[ri * 0.34, hub], [ri * 0.33, hub + (deep ? 0.03 : 0.07)], [ri * 0.24, hub + (deep ? 0.045 : 0.1)], [0, hub + (deep ? 0.047 : 0.104)]], 20, '#6d7173'));
+  parts.push(lathe([[ri * 0.34, hub], [ri * 0.33, hub + (deep ? 0.03 : 0.07)], [ri * 0.24, hub + (deep ? 0.045 : 0.1)], [0, hub + (deep ? 0.047 : 0.104)]], 16, '#6d7173'));
   for (let i = 0; i < 10; i++) {
-    const nut = new THREE.CylinderGeometry(0.013, 0.015, 0.024, 6);
-    parts.push(tint(nut.translate(ri * 0.46, hub + 0.012, 0).rotateY(i * Math.PI / 5), '#8a8e90'));
+    const a = i * Math.PI / 5;
+    parts.push(...nut(0.013, 0.024, ri * 0.46 * Math.cos(a), hub + 0.012, ri * 0.46 * Math.sin(a), '#8a8e90'));
   }
   return parts;
 }
@@ -334,6 +366,7 @@ export function wheelGeo(r, tw, style = 'twin', { tone = 'silver', dual = false 
   if (truck) parts.push(...truckDisc(ri, h, dual));
   else if (style === 'cap') parts.push(...coveredSteel(ri, h));
   else parts.push(...alloy(ri, h, FACES[style] ? style : 'twin', TONES[tone] ?? TONES.silver));
+  // The inboard tyre of a pair is seen past the outer one: its tread and the gap between them.
   if (dual) parts.push(tyre(r, ri, h, 20).translate(0, -(tw + 0.035), 0), disc(ri, -(tw + 0.035) + h * 0.5, '#1a1b1c', 16));
   const g = merge(parts);
   g.rotateZ(-Math.PI / 2);
