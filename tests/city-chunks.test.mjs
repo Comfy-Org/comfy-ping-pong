@@ -460,6 +460,40 @@ test('instance blocks inherit crossing camera planes without clipping shadow-onl
   stop();
 });
 
+test('instance culling keeps separate camera and light rejection hints at each scale', () => {
+  const camera = new PerspectiveCamera();
+  const slice = near => new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-2, 2, 2, -2, near, near + 10));
+  const front = slice(1), back = slice(30);
+  let checks = 0;
+  for (const plane of [...front.planes, ...back.planes]) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  // The middle posts miss the front view's far plane and the back
+  // view's near plane. Repeat with individual posts, runs and blocks.
+  for (const size of [1, 8, 64]) {
+    const chunks = new CityChunks(new Group(), []);
+    const posts = new InstancedMesh(new BoxGeometry(), undefined, 8 * size);
+    posts.castShadow = true;
+    for (let i = 0; i < posts.count; i++) {
+      const z = i < 6 * size ? -20 : i < 7 * size ? -35 : -5;
+      posts.setMatrixAt(i, new Matrix4().makeTranslation(0, 0, z));
+    }
+    chunks.addStatic('posts', posts, { cullInstances: 'perPass' });
+    for (const [view, light, visibleZ, casterZ] of [[front, back, -5, -35], [back, front, -35, -5]]) {
+      checks = 0;
+      chunks.update(at(0), view, light, { camera });
+      assert.ok(checks < 60, 'adjacent misses should need one check per pass');
+      posts.onBeforeRender(null, null, camera);
+      assert.equal(posts.count, size);
+      assert.equal(posts.instanceMatrix.getComponent(0, 14), visibleZ);
+      posts.onAfterRender(null, null, camera);
+      assert.equal(posts.count, 2 * size);
+      assert.equal(posts.instanceMatrix.getComponent(size, 14), casterZ);
+    }
+  }
+});
+
 test('large instance batches resolve camera and sun planes once above their blocks', () => {
   const chunks = new CityChunks(new Group(), []);
   const posts = new InstancedMesh(new BoxGeometry(), undefined, 1025);

@@ -1,18 +1,14 @@
 import { Box3, DynamicDrawUsage, Matrix4, Object3D } from 'three';
 import { queueUpload } from './BufferUpdates.js';
 import { compactLevels, detailRadius } from './DistanceLOD.js';
-import { ALL_PLANES, clipMask, runBounds } from './RunBounds.js';
+import { ALL_PLANES, clipperFor, runBounds } from './RunBounds.js';
 
 const RUN = 8;
 const RUNS_PER_BLOCK = 8;
 const BLOCK = RUN * RUNS_PER_BLOCK;
 
-function groupMask(view, bounds, parentMask) {
-  return parentMask > 0 && bounds ? clipMask(view, bounds, parentMask) : parentMask;
-}
-
-function intersects(view, box, mask) {
-  return mask === 0 || (mask > 0 && clipMask(view, box, mask, true) >= 0);
+function groupMask(clip, view, bounds, parentMask, hint) {
+  return parentMask > 0 && bounds ? clip(view, bounds, parentMask, false, hint) : parentMask;
 }
 
 function distanceToBox(box, position, y) {
@@ -116,6 +112,7 @@ export function staticInstances(root, lod, perPass) {
     const reuse = revision !== undefined && preparedView === view && preparedRevision === revision;
     // Ground-only callers can omit Y even when the same manifest serves a flying camera.
     const y = lod?.includeHeight && Number.isFinite(position?.y) ? position.y : null;
+    const clip = clipperFor(view), clipSun = clipperFor(shadow);
     for (const batch of batches) {
       const { mesh, colors, boxes, runs, blocks, levels, shadowOnly } = batch;
       // Custom hooks and parent meshes keep their normal update path.
@@ -130,15 +127,20 @@ export function staticInstances(root, lod, perPass) {
       let count = 0, casters = 0;
       // Keep the camera and light independent. A rejected batch still
       // needs the normal empty-count and visibility update below.
-      const batchMask = view ? groupMask(view, batch.bounds, ALL_PLANES) : 0;
-      const sunBatchMask = batchMask !== 0 && shadow ? groupMask(shadow, batch.bounds, ALL_PLANES) : -1;
+      const batchMask = view ? groupMask(clip, view, batch.bounds, ALL_PLANES, 0) : 0;
+      const sunBatchMask = batchMask !== 0 && shadow ? groupMask(clipSun, shadow, batch.bounds, ALL_PLANES, 0) : -1;
       const limit = batchMask < 0 && sunBatchMask < 0 ? 0 : boxes.length;
       let blockMask = batchMask, sunBlockMask = sunBatchMask;
+      // Neighboring objects often miss the camera and the light on different
+      // planes. Each hint only changes test order within its active mask.
+      let cameraHint = 0, sunHint = 0;
       for (let start = 0, end; start < limit; start = end) {
         if (blocks.length && start % BLOCK === 0) {
           const block = blocks[start / BLOCK];
-          blockMask = groupMask(view, block, batchMask);
-          sunBlockMask = blockMask !== 0 ? groupMask(shadow, block, sunBatchMask) : -1;
+          blockMask = groupMask(clip, view, block, batchMask, cameraHint);
+          sunBlockMask = blockMask !== 0 ? groupMask(clipSun, shadow, block, sunBatchMask, sunHint) : -1;
+          if (blockMask < 0) cameraHint = -blockMask;
+          if (sunBlockMask < 0 && blockMask !== 0) sunHint = -sunBlockMask;
           if (blockMask < 0 && sunBlockMask < 0) {
             end = start + BLOCK;
             continue;
@@ -149,15 +151,25 @@ export function staticInstances(root, lod, perPass) {
         const bounds = runs[start / RUN];
         // Fully visible instances already belong to the camera prefix.
         // Keep measuring their LOD distance, but skip tests for extra casters.
-        const mask = groupMask(view, bounds, blockMask);
-        const sunMask = mask !== 0 ? groupMask(shadow, bounds, sunBlockMask) : -1;
+        const mask = groupMask(clip, view, bounds, blockMask, cameraHint);
+        const sunMask = mask !== 0 ? groupMask(clipSun, shadow, bounds, sunBlockMask, sunHint) : -1;
+        if (mask < 0) cameraHint = -mask;
+        if (sunMask < 0 && mask !== 0) sunHint = -sunMask;
         if (mask < 0 && sunMask < 0) continue;
         // A run can rule out finer detail, but only submitted members can select it.
         const measure = level && measureBlock && (!bounds || distanceToBox(bounds, position, y) <= radius);
         for (let i = start; i < end; i++) {
           const box = boxes[i];
-          const visible = intersects(view, box, mask);
-          if (!visible && !intersects(shadow, box, sunMask)) continue;
+          const hit = mask > 0 ? clip(view, box, mask, true, cameraHint) : mask;
+          if (hit < 0) {
+            cameraHint = -hit;
+            if (sunMask < 0) continue;
+            const caster = sunMask && clipSun(shadow, box, sunMask, true, sunHint);
+            if (caster < 0) {
+              sunHint = -caster;
+              continue;
+            }
+          }
           if (measure && level) {
             const distance = distanceToBox(box, position, y);
             while (level && distance <= radius) {
@@ -165,7 +177,7 @@ export function staticInstances(root, lod, perPass) {
               radius = level && detailRadius(level, batch.level, lod);
             }
           }
-          if (!visible && batch.pass) shadowOnly[casters++] = i;
+          if (hit < 0 && batch.pass) shadowOnly[casters++] = i;
           else place(batch, count++, i);
         }
       }
