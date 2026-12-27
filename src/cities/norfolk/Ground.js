@@ -726,13 +726,17 @@ export class Ground {
     if (benches.length) {
       this.chunks.addStatic('benches-chrysler', buildChryslerBenches(benches, shadows), avenueProps);
     }
+    // Trim the paving a panel at a time. The denser joint ribbons loop
+    // around the arena, so also skip hidden runs between visible arcs.
+    const panels = { rangeSize: 2 };
+    const joints = { cullRanges: 'compact', rangeSize: 64 };
     if (this.gardens) {
       this._lay(this.gardens.lawns, surface.greenTurf(), 'Monticello lawns', 8);
-      this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0);
+      this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0, panels);
       const { brick, slabs, seams } = this.gardens.paving;
-      this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0);
-      this._lay(slabs, surface.entranceStone(), 'Plaza stone bands', 1, 0);
-      this._lay(seams, surface.entranceInlay(), 'Plaza control joints', 1, 0);
+      this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0, panels);
+      this._lay(slabs, surface.entranceStone(), 'Plaza stone bands', 1, 0, panels);
+      this._lay(seams, surface.entranceInlay(), 'Plaza control joints', 1, 0, joints);
       // The pool UVs and flag positions change every frame. CityChunks
       // already excludes the spray points and instanced ripples.
       this.chunks.addStatic('plaza-gardens', this.gardens.group, {
@@ -741,8 +745,8 @@ export class Ground {
       });
     }
     if (this.arena) {
-      this._lay(this.arena.apron, surface.entranceStone(), 'Arena entry paving', 1, 0);
-      this._lay(this.arena.joints, surface.entranceInlay(), 'Arena entry inlays', 1, 0);
+      this._lay(this.arena.apron, surface.entranceStone(), 'Arena entry paving', 1, 0, panels);
+      this._lay(this.arena.joints, surface.entranceInlay(), 'Arena entry inlays', 1, 0, joints);
     }
   }
 
