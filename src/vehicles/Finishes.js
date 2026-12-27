@@ -11,6 +11,8 @@ export function ensureMaterials() {
     glass: new THREE.MeshStandardMaterial({ color: '#405464', emissive: '#17252f', roughness: .18, metalness: .32 }),
     cabinGlass: new THREE.MeshPhongMaterial({ color: '#52616a', transparent: true, opacity: 0.40, depthWrite: false }),
     trim: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3 }),
+    // A parked car's lamps, unlit: lenses of every colour with the gloss the trim's metal has.
+    lensOff: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.3 }),
     rackMetal: new THREE.MeshStandardMaterial({vertexColors:true,roughness:.28,metalness:.44,
       emissive:'#191b1c',envMapIntensity:1.10}),
     lights: new THREE.MeshBasicMaterial({ vertexColors: true }),
@@ -29,11 +31,14 @@ export function ensureMaterials() {
       '#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vGlow;');
   };
   mats.hull.customProgramCacheKey = () => 'vehicle-hull';
-  // Trim is rubber, moulded plastic and upholstery as well as bright metal, all in one mesh. The
-  // dark of it is matt: a wheel well, a seat or a scuttle in full sun mustn't shine like chrome.
+  // Trim is rubber, moulded plastic, upholstery and whoever is driving as well as bright metal,
+  // all in one mesh. The dark of it is matt: a wheel well, a seat or a scuttle in full sun mustn't
+  // shine like chrome. So is anything strongly coloured: that is paint, cloth or a hand, and the
+  // metal is all greys.
   mats.trim.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-      float bright = smoothstep(0.1, 0.3, max(max(vColor.r, vColor.g), vColor.b));
+      float most = max(max(vColor.r, vColor.g), vColor.b), least = min(min(vColor.r, vColor.g), vColor.b);
+      float bright = smoothstep(0.1, 0.3, most) * (1.0 - smoothstep(0.08, 0.16, most - least));
       roughnessFactor = mix(0.94, roughnessFactor, bright);
       metalnessFactor *= bright;`);
   };

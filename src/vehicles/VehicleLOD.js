@@ -3,7 +3,7 @@ import * as THREE from 'three';
 /**
  * How much of a vehicle is drawn, by how far away it is.
  *
- *   0  near    everything, a cabin under the glass included: nine draws or so, about 18,000
+ *   0  near    everything, a cabin under the glass and its driver included: nine draws or so, about 18,000
  *              triangles for a car, of which its four wheels are 7,500
  *   1  middle  a lighter body with its wheels and seats merged in: four draws, about 5,000
  *   2  far     one mesh of about 1,500 triangles, paint and lamps in its vertex colours

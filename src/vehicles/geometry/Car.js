@@ -8,7 +8,8 @@ import { deform, passengerBody } from './Shell.js';
 import { AMBER, headlamps, lampGeometry, taillamps } from './Lamps.js';
 import { wingMirrors } from './Mirrors.js';
 import { brakeRoom, wheelFar, wheelGeo } from './Wheels.js';
-import { WELL, cabinTones, furnish, seatRows } from './Cabin.js';
+import { WELL, cabinTones, furnish, helm, seatRise, seatRows } from './Cabin.js';
+import { FIGURES, driver, driverFar } from './Occupant.js';
 import { roofSensors, sensorCarFascia, wagonDoorHandle, workPickupRack } from './Specials.js';
 import { hull } from './Hull.js';
 import { blankPlate, noseOpenings, tailOpenings } from './Fascia.js';
@@ -307,6 +308,23 @@ export function buildCar(k, curbSedan = false, level = 0) {
     const [from, to] = k.van ? [deckZ + 0.05, z(k.roofF) - 0.1] : [z(k.roofR) + 0.18, z(k.roofF) - 0.18];
     trim.push(block(gw * 0.86, 0.012, to - from, 0, H - (k.van ? 0.11 : 0.06), (from + to) / 2, '#3c3f41'));
   }
+  // The height of the roof or the glass over a station, for what must stay under it.
+  const line = [...gh.slice(1), gh[0]]; // from the cowl, over the roof, to the foot of the back glass
+  const ceiling = (zz) => {
+    for (let i = 1; i < line.length; i++) {
+      const [z0, y0] = line[i - 1], [z1, y1] = line[i];
+      if (zz <= z0 && zz >= z1 && z0 > z1) return y0 + (y1 - y0) * (z0 - zz) / (z0 - z1);
+    }
+    return zz > line[0][0] ? line[0][1] : line.at(-1)[1];
+  };
+  // Whoever is driving (geometry/Occupant.js): one figure for each look it may have. They are kept
+  // apart from the trim, so that the same car parked can be drawn with nobody in it. (The sedan
+  // fitted to its photograph is only ever parked, and the driverless car drives itself.)
+  const sitters = far || curbSedan || k.autonomous ? null : FIGURES.map((look) => (near ? driver : driverFar)(look, {
+    ...helm(gw, k.belt, cowl), seat: rows[0], belt: k.belt, ceiling, rise: seatRise(k) - 0.05,
+    // On the seat's cushion; behind the solid deck of a van's cab there is nothing to sit it on.
+    hips: k.van ? null : wagon ? 0.66 : cabinFloor + 0.13,
+  }));
   if (wagon) {
     const dashboard = k.belt + 0.025;
     const frontSeatZ = rows[0];
@@ -356,15 +374,6 @@ export function buildCar(k, curbSedan = false, level = 0) {
     steering.rotateX(0.42).translate(-gw * 0.24, k.belt + 0.09, cowl - 0.51);
     fine.push(tint(steering, '#24282a'));
   } else {
-    // The height of the roof or the glass over a station, for what must stay under it.
-    const line = [...gh.slice(1), gh[0]]; // from the cowl, over the roof, to the foot of the back glass
-    const ceiling = (zz) => {
-      for (let i = 1; i < line.length; i++) {
-        const [z0, y0] = line[i - 1], [z1, y1] = line[i];
-        if (zz <= z0 && zz >= z1 && z0 > z1) return y0 + (y1 - y0) * (z0 - zz) / (z0 - z1);
-      }
-      return zz > line[0][0] ? line[0][1] : line.at(-1)[1];
-    };
     if (k.van) {
       // Its cab's deck, and the partition between the cab and the load behind it.
       trim.push(block(gw * 0.97, 0.012, cowl - deckZ - 0.06, 0, k.belt + 0.006, (cowl + deckZ) / 2, cabinTones(k).lining));
@@ -706,6 +715,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
     parts.glass.setAttribute('color',paneTint);
   }
   for (const key in parts) deform(parts[key], k);
+  if (sitters) parts.figures = sitters.map((figure) => deform(merge(figure), k));
   if(curbSedan && near){
     // The stationary caliper is visible beyond the openings. It belongs
     // to the axle, so spinning the wheel never rotates it with the spokes.

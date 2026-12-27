@@ -20,12 +20,25 @@ export const cabinTones = (k) => TONES[k.cabin] ?? TONES.dark;
 const LEAN = 0.15; // how far a seat's back is laid back, radians
 
 /**
+ * Where the driver sits and what they hold: the middle of the seat (x), the middle of the
+ * steering wheel's rim and its lean. (A street that drives on the right has the whole vehicle
+ * mirrored, and this with it.)
+ */
+export const helm = (gw, belt, cowl) => ({ x: -gw * 0.24, wheel: [-gw * 0.24, belt + 0.09, cowl - 0.51], rake: 0.42 });
+
+/**
+ * How far above the window sills a seat's back reaches. In a car the sills are at the shoulder;
+ * a van's screen starts lower than that, and its seats and whoever sits in them stand well above it.
+ */
+export const seatRise = (k) => (k.van ? 0.42 : Math.min(0.19, (k.H - k.belt) * 0.4));
+
+/**
  * Where each row of seats has its back, front to rear (z). The second row sits a legroom behind
  * the first whatever the tail does behind it, so a long-roofed car has a load space and a fastback
  * doesn't put its passengers' heads through the back glass.
  */
 export function seatRows(k, cowl, deck) {
-  const front = cowl - (k.van ? 0.78 : 0.93);
+  const front = cowl - (k.van ? 0.9 : 0.93); // (a van's cab is short: its seats are against the partition)
   if (k.van || k.workRack) return [front];
   const second = Math.max(deck + 0.61, front - 0.95);
   return k.rows === 3 ? [front, second, second - 0.85] : [front, second];
@@ -49,9 +62,9 @@ export function seatRows(k, cowl, deck) {
 export function furnish(k, { cowl, gw, belt, floor, rows, ceiling, mirror }, { trim, fine, rough }) {
   const tone = cabinTones(k);
   const sunk = belt - floor > 0.2;
-  const driver = -gw * 0.24; // (a street that drives on the right has the whole vehicle mirrored)
+  const { x: driver, wheel: at, rake } = helm(gw, belt, cowl);
   const span = k.H - belt;
-  const shoulder = belt + Math.min(0.19, span * 0.4);
+  const shoulder = belt + seatRise(k);
 
   for (const [row, z] of rows.entries()) {
     const bench = row > 0;
@@ -91,11 +104,10 @@ export function furnish(k, { cowl, gw, belt, floor, rows, ceiling, mirror }, { t
   }
 
   // The wheel on its column: a rim, a hub and a spoke across it.
-  const at = [driver, belt + 0.09, cowl - 0.51], rake = 0.42;
   const set = (geo) => geo.rotateX(rake).translate(...at);
-  fine.push(tint(set(new THREE.TorusGeometry(0.15, 0.017, 5, 14)), tone.wheel));
+  fine.push(tint(set(new THREE.TorusGeometry(0.15, 0.017, 4, 12)), tone.wheel));
   fine.push(tint(set(new THREE.BoxGeometry(0.27, 0.04, 0.018)), tone.wheel));
-  fine.push(tint(set(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 8).rotateX(Math.PI / 2)), tone.wheel));
+  fine.push(tint(set(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 6).rotateX(Math.PI / 2)), tone.wheel));
   const axis = [0, -Math.sin(rake), Math.cos(rake)];
   fine.push(bar(at, at.map((v, i) => v + axis[i] * 0.3), 0.055, 0.055, tone.dash, [0, 1, 0]));
 

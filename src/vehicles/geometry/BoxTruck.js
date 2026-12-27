@@ -1,13 +1,14 @@
 import * as THREE from 'three';
 import { axles } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
-import { bar, cbox, crossQuad, densify, extrudeProfile, lerp2, merge, sidePanel, sink, tint } from './Parts.js';
+import { bar, cbox, crossQuad, densify, extrudeProfile, flip, lerp2, merge, sidePanel, sink, tint } from './Parts.js';
 import { archLiners, sill } from './Arches.js';
 import { deform } from './Shell.js';
 import { AMBER, REVERSE, STOP, TAIL, lampGeometry } from './Lamps.js';
 import { wingMirrors } from './Mirrors.js';
 import { wheelFar, wheelGeo } from './Wheels.js';
 import { hull } from './Hull.js';
+import { FIGURES } from './Occupant.js';
 
 // ------------------------------------------------------------------ the box truck
 
@@ -40,6 +41,12 @@ export function buildBoxTruck(k, level = 0) {
   const box = { body: [], trim: far ? sink() : [], fine: near ? [] : sink() };
   const bulk = [];
   const lights = [], stops = [], plus = [], minus = [];
+  // Whoever is driving, for each look they may have (geometry/Occupant.js): as flat as the seats,
+  // and kept apart from the trim so that a parked truck can be drawn empty.
+  const figures = far ? null : FIGURES.map(() => []);
+  const face = (look) => new THREE.Color(look.skin).lerp(new THREE.Color(look.hair), 0.45);
+  // (Hair as dark as the cab behind it would leave half a head: it is lifted clear of that.)
+  const hair = (look) => new THREE.Color(look.hair).lerp(new THREE.Color('#77695c'), 0.4);
 
   cab.body.push(extrudeProfile(densify([
     [back, k.clr + 0.2], [back + 0.1, k.clr], ...sill(k, [zf]), [F - 0.14, k.clr], [F, k.clr + 0.13],
@@ -54,9 +61,25 @@ export function buildBoxTruck(k, level = 0) {
     cab.trim.push(tint(sidePanel(pane, s * (x + DARK[level]), s), CAB));
     // Through the door glass: the seat's back and head restraint, and the wheel edge on.
     const inside = (outline, color) => cab.fine.push(tint(sidePanel(outline, s * (x + SEATED), s), color));
-    inside([[back + 0.34, sill0], [back + 0.56, sill0], [back + 0.5, sill0 + 0.4], [back + 0.36, sill0 + 0.4]], CLOTH);
-    inside([[back + 0.36, sill0 + 0.42], [back + 0.5, sill0 + 0.42], [back + 0.48, sill0 + 0.58], [back + 0.38, sill0 + 0.58]], CLOTH);
+    inside([[F - 1.2, sill0], [F - 0.98, sill0], [F - 1.04, sill0 + 0.4], [F - 1.18, sill0 + 0.4]], CLOTH);
+    inside([[F - 1.18, sill0 + 0.42], [F - 1.04, sill0 + 0.42], [F - 1.06, sill0 + 0.58], [F - 1.16, sill0 + 0.58]], CLOTH);
     if (s < 0) inside([[F - 0.72, sill0], [F - 0.66, sill0], [F - 0.5, sill0 + 0.24], [F - 0.56, sill0 + 0.24]], '#1f2224');
+    // And the driver in profile, between the seat and the wheel: from either side, in the layer
+    // the seats are in (no outline here lies over another). From the kerb's side it is somebody
+    // across the cab, in its shade: half as strong, so it isn't a second person at this door.
+    if (figures) for (const [i, look] of FIGURES.entries()) {
+      const at = s * (x + (near ? SEATED : DARK[1] + 0.005));
+      const across = (color) => (s > 0 ? new THREE.Color(color).lerp(new THREE.Color(CAB), 0.5) : color);
+      const seen = (outline, color) => figures[i].push(tint(sidePanel(outline.map(([dz, dy]) => [F + dz, sill0 + dy]), at, s), across(color)));
+      const round = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => [-0.9 + 0.095 * Math.cos(Math.PI * (n + 0.5) / 4), 0.5 + 0.105 * Math.sin(Math.PI * (n + 0.5) / 4)]);
+      seen([[-0.97, 0], [-0.78, 0], [-0.8, 0.26], [-0.86, 0.35], [-0.97, 0.35]], look.top);
+      if (!near) { seen(round.filter((_, n) => n !== 2 && n !== 6), face(look)); continue; }
+      seen([[-0.93, 0.35], [-0.87, 0.35], [-0.87, 0.4], [-0.93, 0.4]], look.skin);
+      seen([round[4], round[5], round[6], round[7], round[0], round[1]], look.skin); // the face is forward and down
+      seen([round[1], round[2], round[3], round[4]], hair(look));
+      seen([[-0.9, 0.22], [-0.66, 0.1], [-0.66, 0.17], [-0.9, 0.3]], look.top);
+      seen([[-0.66, 0.1], [-0.655, 0.1], [-0.61, 0.17], [-0.66, 0.17]], look.skin);
+    }
     const post = (a, b, lo, hi, color = seam) => tint(sidePanel([[a, lo], [b, lo], [b, hi], [a, hi]], s * (x + proud + 0.01), s), color);
     cab.trim.push(post(back + 0.25, back + 0.3, sill0 - 0.04, head + 0.04), post(back + 0.25, F - 0.16, sill0 - 0.04, sill0), post(back + 0.25, F - 0.33, head, head + 0.04));
     cab.trim.push(tint(sidePanel([[F - 0.2, sill0], [F - 0.15, sill0], [F - 0.31, head + 0.04], [F - 0.36, head]], s * (x + proud + 0.01), s), seam));
@@ -75,10 +98,26 @@ export function buildBoxTruck(k, level = 0) {
     cab.fine.push(tint(crossQuad(up(0.02), up(0.5), 0.46, 0, 0.007).translate(xx, 0, 0), CLOTH), tint(crossQuad(up(0.52), up(0.68), 0.24, 0, 0.007).translate(xx, 0, 0), CLOTH));
   }
   cab.fine.push(tint(crossQuad(up(0.02), up(0.2), 0.36, 0, 0.01).translate(-0.5, 0, 0), '#1f2224'));
-  // Wipers: a blade along the foot of the screen, on the arm that sweeps it.
   const run = Math.hypot(brow[0] - foot[0], brow[1] - foot[1]);
   const out = [0, (foot[0] - brow[0]) / run, (brow[1] - foot[1]) / run]; // the way the screen faces
   const on = (xx, t, proud) => { const [zz, yy] = up(t); return [xx, yy + out[1] * proud, zz + out[2] * proud]; };
+  // The driver from the front, over the wheel and before the seat: shoulders, a neck, a head.
+  if (figures) for (const [i, look] of FIGURES.entries()) {
+    const seen = (outline, color) => {
+      const fan = new THREE.BufferGeometry();
+      fan.setAttribute('position', new THREE.Float32BufferAttribute(outline.flatMap(([dx, t]) => on(-0.5 + dx, t, near ? 0.01 : DARK[1] + 0.007)), 3));
+      fan.setIndex(outline.slice(2).flatMap((_, n) => [0, n + 1, n + 2]));
+      fan.computeVertexNormals();
+      if (fan.attributes.normal.getZ(0) < 0) flip(fan);
+      figures[i].push(tint(fan, color));
+    };
+    seen([[-0.23, 0.2], [0.23, 0.2], [0.21, 0.38], [0.15, 0.44], [-0.15, 0.44], [-0.21, 0.38]], look.top);
+    if (!near) { seen([[-0.04, 0.44], [0.04, 0.44], [0.08, 0.53], [0.08, 0.66], [0.045, 0.735], [-0.045, 0.735], [-0.08, 0.66], [-0.08, 0.53]], face(look)); continue; }
+    seen([[-0.045, 0.44], [0.045, 0.44], [0.04, 0.47], [-0.04, 0.47]], look.skin);
+    seen([[-0.04, 0.47], [0.04, 0.47], [0.08, 0.53], [0.08, 0.66], [-0.08, 0.66], [-0.08, 0.53]], look.skin);
+    seen([[-0.08, 0.66], [0.08, 0.66], [0.045, 0.735], [-0.045, 0.735]], hair(look));
+  }
+  // Wipers: a blade along the foot of the screen, on the arm that sweeps it.
   for (const xx of [-0.44, 0.44]) {
     cab.fine.push(bar(on(xx - 0.34, 0.07, lift + 0.012), on(xx + 0.34, 0.15, lift + 0.012), 0.024, 0.018, dark, out));
     cab.fine.push(bar(on(xx - 0.3, -0.05, lift + 0.01), on(xx + 0.03, 0.11, lift + 0.028), 0.018, 0.012, '#26292b', out));
@@ -154,6 +193,7 @@ export function buildBoxTruck(k, level = 0) {
     glass: deform(merge(cab.glass), cabSpec),
     trim: join([...cab.trim, ...(near ? cab.fine : [])], [...box.trim, ...(near ? box.fine : [])]),
   };
+  parts.figures = figures.map((figure) => deform(merge(figure), cabSpec));
   const lit = lampGeometry({ fixed: lights, stops, plus, minus }, { ...k, bus: true });
   if (!near) {
     const still = wheelAt.map(([xx, zz, dual]) => wheelFar(k.r, k.tw, 'truck', { dual }).rotateY(xx < 0 ? Math.PI : 0).translate(xx, k.r, zz));
