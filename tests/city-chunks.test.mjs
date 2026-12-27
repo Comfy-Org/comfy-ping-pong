@@ -502,6 +502,35 @@ test('return hysteresis keeps searching past the nominal near boundary for close
   assert.equal(row.geometry, source);
 });
 
+test('instance runs skip distances outside the next hysteresis boundary without losing nearer casters', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const source = panel(), posts = new InstancedMesh(source, undefined, 129);
+  for (let i = 0; i < posts.count; i++) {
+    const height = i < 64 ? 40 : i < 128 ? 18 : 8;
+    posts.setMatrixAt(i, new Matrix4().makeTranslation(0, height, 0));
+  }
+  chunks.addStatic('posts', posts, {
+    cullInstances: 'perPass',
+    instanceLOD: { midAt: 10, farAt: 20, distantAt: 30, hysteresis: 2, returnHysteresis: 3, includeHeight: true },
+  });
+  const view = new Box3(new Vector3(-1, 17, -1), new Vector3(2, 42, 1));
+  const sun = new Box3(new Vector3(-1, 7, -1), new Vector3(2, 9, 1));
+  let reads = 0;
+  const position = { get x() { reads++; return 0; }, y: 0, z: 0 };
+  chunks.update(position, view);
+  assert.equal(posts.count, 128);
+  assert.deepEqual([...posts.geometry.index.array], [0, 1, 2, 6, 7, 8]);
+  assert.ok(reads < 64, 'avoid checking the camera position for every post');
+  chunks.update(position, view, sun, { camera: new PerspectiveCamera() });
+  assert.equal(posts.count, 129);
+  assert.notEqual(posts.geometry, source); // 8 is still outside the return threshold of 7
+  position.y = 1;
+  chunks.update(position, view, sun, { camera: new PerspectiveCamera() });
+  assert.equal(posts.geometry, source);
+  chunks.update(position, view);
+  assert.notEqual(posts.geometry, source);
+});
+
 test('manifest LOD uses the closest submitted instance, including shadow-only casters', async () => {
   const mesh = new InstancedMesh(panel(), undefined, 2);
   const original = mesh.geometry;

@@ -1,6 +1,6 @@
 import { DynamicDrawUsage, Matrix4, Object3D } from 'three';
 import { queueUpload } from './BufferUpdates.js';
-import { compactLevels, levelAt, tierBoundary } from './DistanceLOD.js';
+import { compactLevels, detailRadius } from './DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from './RunBounds.js';
 
 const RUN = 8;
@@ -9,6 +9,13 @@ const BLOCK = RUN * RUNS_PER_BLOCK;
 
 function intersects(view, box, mask) {
   return mask === 0 || (mask > 0 && clipMask(view, box, mask, true) >= 0);
+}
+
+function distanceToBox(box, position, y) {
+  const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
+  const dy = y === null ? 0 : Math.max(box.min.y - y, 0, y - box.max.y);
+  const dz = Math.max(box.min.z - position.z, 0, position.z - box.max.z);
+  return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
 /**
@@ -88,9 +95,10 @@ export function staticInstances(root, lod, perPass) {
       const { mesh, colors, boxes, runs, blocks, levels, shadowOnly } = batch;
       batch.pass = shadowOnly && shadow ? pass : null;
       batch.end = 0;
-      // Stop measuring only once the current direction guarantees near detail.
-      const nearSquared = levels && tierBoundary(lod.midAt, 1, batch.level, lod) ** 2;
-      let nearest = Infinity;
+      // Start at the coarsest tier and narrow the search as nearer instances qualify.
+      let level = levels && position ? levels.length - 1 : 0;
+      let radius = level && detailRadius(level, batch.level, lod);
+      let measureBlock = true;
       let count = 0, casters = 0;
       let blockMask = view ? ALL_PLANES : 0;
       let sunBlockMask = view && shadow ? ALL_PLANES : -1;
@@ -105,6 +113,7 @@ export function staticInstances(root, lod, perPass) {
             end = start + BLOCK;
             continue;
           }
+          measureBlock = level && distanceToBox(block, position, y) <= radius;
         }
         end = Math.min(start + RUN, boxes.length);
         const bounds = runs[start / RUN];
@@ -114,15 +123,18 @@ export function staticInstances(root, lod, perPass) {
         const sunMask = mask !== 0 && sunBlockMask > 0 && bounds
           ? clipMask(shadow, bounds, sunBlockMask) : sunBlockMask;
         if (mask < 0 && sunMask < 0) continue;
+        // A run can rule out finer detail, but only submitted members can select it.
+        const measure = level && measureBlock && (!bounds || distanceToBox(bounds, position, y) <= radius);
         for (let i = start; i < end; i++) {
           const box = boxes[i];
           const visible = intersects(view, box, mask);
           if (!visible && !intersects(shadow, box, sunMask)) continue;
-          if (levels && position && nearest > nearSquared) {
-            const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
-            const dy = y === null ? 0 : Math.max(box.min.y - y, 0, y - box.max.y);
-            const dz = Math.max(box.min.z - position.z, 0, position.z - box.max.z);
-            nearest = Math.min(nearest, dx * dx + dy * dy + dz * dz);
+          if (measure && level) {
+            const distance = distanceToBox(box, position, y);
+            while (level && distance <= radius) {
+              level--;
+              radius = level && detailRadius(level, batch.level, lod);
+            }
           }
           if (!visible && batch.pass) shadowOnly[casters++] = i;
           else place(batch, count++, i);
@@ -141,8 +153,8 @@ export function staticInstances(root, lod, perPass) {
         batch.hidden = false;
       }
       if (levels && count) {
-        batch.level = position ? levelAt(Math.sqrt(nearest), batch.level, lod) : 0;
-        mesh.geometry = levels[batch.level];
+        batch.level = level;
+        mesh.geometry = levels[level];
       }
       if (batch.end) {
         queueUpload(mesh.instanceMatrix, batch.first, batch.end);
