@@ -32,12 +32,14 @@ import { Fade } from './Fade.js';
  *   floor        how high its floor is, or groundAt(x, z) where it isn't level
  *   surfaceAt?   what's underfoot at (x, z): 'carpet', 'wood' or 'concrete' (audio/Sfx.js)
  *   spots?       things to do in it ({ id, label, x, z, r, act })
+ *   canLeave?(position)   false where F at a door isn't to take you out: on a landing over one (storeys.js)
  *   update?(dt, manager, position)   each frame you're in it or near it, with where you are
  *   enter?(manager, position) leave?() dispose?()
  *
  * The lists are read once, as you go in, and Explore then walks by those very arrays: a room with a
  * great many walls can keep `camBlocks` to the few near you by changing that array in place, in its
- * update() (the camera asks every one of them many times a frame).
+ * update() (the camera asks every one of them many times a frame). A room on more than one storey
+ * does the same with all four, and its floor's height, as you go up and down its stairs (storeys.js).
  *
  * The frame's own clock drives it (game.on('tick')), so the street needn't call it.
  *
@@ -164,6 +166,11 @@ export class Interiors {
       // Round a door you're near, and the one you're in.
       if (s.loaded && (s.def === here || s.distance(w.pos) < s.def.loadWithin * 2)) s.result.update?.(dt, this, w.pos);
     }
+    // Explore's things to do are by where you are on the plan. Over a door isn't at it.
+    if (this.current) {
+      const out = this.current.result.canLeave?.(w.pos) ?? true;
+      for (const e of this.current.exits) e.r = out ? e.reach : 0;
+    }
     this.markers.update(dt, w.pos, here?.id ?? null, !!ex.cinematic?.photo);
   }
 
@@ -278,7 +285,7 @@ export class Interiors {
       /** What was on the list of things to do. */
       doing: [...ex.spots],
     };
-    const exits = def.portals.map((p) => ({ id: `leave:${def.id}:${p.id}`, label: p.leave, x: p.inside.x, z: p.inside.z, r: p.r, act: () => void this.leave(p.id) }));
+    const exits = def.portals.map((p) => ({ id: `leave:${def.id}:${p.id}`, label: p.leave, x: p.inside.x, z: p.inside.z, r: p.r, reach: p.r, act: () => void this.leave(p.id) }));
     Object.assign(ex, {
       colliders: result.colliders ?? [],
       rects: result.rects,
@@ -293,7 +300,7 @@ export class Interiors {
     ex.zoneAt = () => zone;
     ex.surfaceAt = result.surfaceAt ?? (() => result.surface ?? 'concrete');
     me.groundAt = ground;
-    this.current = { def, portal, result, was, ground };
+    this.current = { def, portal, result, was, ground, exits };
     this._stand(portal.arrive, ground);
     result.enter?.(this, this._walker().pos);
     g.emit?.('interiorEnter', { id: def.id, portal: portal.id });

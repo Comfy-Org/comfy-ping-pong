@@ -23,7 +23,9 @@ import { rows, turned, square } from './shapes.js';
  * the same: its footprint is given as rows of boxes (shapes.js).
  *
  * For a round room there are floors, carpets and ceilings laid over a ring or part of one
- * (ringFloor and the rest), with their pictures in metres like the square ones.
+ * (ringFloor and the rest), with their pictures in metres like the square ones. For a room on
+ * more than one storey (storeys.js) there's a railing that follows a stair, and `on()` to stand
+ * pieces on a landing and get back what stops you up there, apart from what stops you below.
  */
 
 /**
@@ -309,6 +311,46 @@ export class Fitout {
       this.colliders.push({ minX: Math.min(ax, bx) - 0.03, maxX: Math.max(ax, bx) + 0.03, minZ: Math.min(az, bz) - 0.03, maxZ: Math.max(az, bz) + 0.03, name: 'rope' });
     }
     return this;
+  }
+
+  /**
+   * A railing: a post at each point ([x, y, z], y the height of what the post stands on there:
+   * the scene's own, not above the fit-out's floor), and a rail from the top of each to the top of
+   * the next. So it follows a stair as it climbs, given a point on every few treads, and runs level
+   * along a landing's edge. `stop`: it stops a walker too (a box along each length of it, on the
+   * plan); leave it off where the floor's own edge does that already.
+   */
+  railing(points, { height = 1.02, surface = finish.brass, post = 0.07, rail = 0.09, stop = false } = {}) {
+    const batch = this.of(surface);
+    for (const [x, y, z] of points) batch.box(post, height, post, x, y, z);
+    for (let i = 1; i < points.length; i++) {
+      const [ax, ay, az] = points[i - 1];
+      const [bx, by, bz] = points[i];
+      const run = Math.hypot(bx - ax, bz - az);
+      const turn = Math.atan2(bx - ax, bz - az);
+      // (A little long, so that two lengths meeting at an angle close over the post between them.)
+      const length = Math.hypot(run, by - ay) + rail * 0.6;
+      batch.add(new THREE.BoxGeometry(rail, rail, length).rotateX(-Math.atan2(by - ay, run)), (ax + bx) / 2, (ay + by) / 2 + height, (az + bz) / 2, turn);
+      if (stop) this.colliders.push(...footprint((ax + bx) / 2, (az + bz) / 2, post, run + post, turn, 'rail'));
+    }
+    return this;
+  }
+
+  /**
+   * Pieces that stand on another level than the fit-out's own floor: a landing, a gallery.
+   * `furnish(fit)` adds them as usual, standing at `y`; what comes back is what stops a walker up
+   * there (taken out of `colliders`, which is what stops one on the floor below).
+   */
+  on(y, furnish) {
+    const floor = this.y;
+    const before = this.colliders.length;
+    this.y = y;
+    try {
+      furnish(this);
+    } finally {
+      this.y = floor;
+    }
+    return this.colliders.splice(before);
   }
 
   /**

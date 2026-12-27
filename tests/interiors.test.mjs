@@ -2,8 +2,9 @@
 //
 // The public interiors (src/cities/shared/interiors), without a browser: what a city may list, the
 // fetching and letting go on CityChunks, going in and out against a stand-in for Explore and for a
-// street of either city's shape, round walls as boxes, and Norfolk's two rooms (Chrysler Hall's foyer
-// and Scope Arena's concourse) as plans. tests/interiors-test.mjs walks the real thing.
+// street of either city's shape, round walls as boxes, rooms on more than one storey, and Norfolk's
+// two rooms (Chrysler Hall's foyer and Scope Arena's concourse) as plans. tests/interiors-test.mjs
+// walks the real thing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3, BoxGeometry, Group, Mesh, Vector3 } from 'three';
@@ -14,9 +15,10 @@ import { Interiors } from '../src/cities/shared/interiors/Interiors.js';
 import { openInteriors } from '../src/cities/shared/interiors/open.js';
 import { plainRoom, Fitout, FLOOR_FINISH } from '../src/cities/shared/interiors/kit.js';
 import { rows, band, turned, near, inside, square } from '../src/cities/shared/interiors/shapes.js';
+import { storeys, flight } from '../src/cities/shared/interiors/storeys.js';
 import * as finish from '../src/cities/shared/interiors/materials.js';
 import * as norfolk from '../src/cities/norfolk/materials.js';
-import { hallLobbyPlan, FLOOR, GALLERY } from '../src/cities/norfolk/interiors/hallLobbyPlan.js';
+import { hallLobbyPlan, FLOOR, GALLERY, STEP_ON, RAIL } from '../src/cities/norfolk/interiors/hallLobbyPlan.js';
 import { buildHallLobby } from '../src/cities/norfolk/interiors/HallLobby.js';
 import * as ARENA from '../src/cities/norfolk/interiors/arenaConcoursePlan.js';
 import { buildArenaConcourse } from '../src/cities/norfolk/interiors/ArenaConcourse.js';
@@ -445,6 +447,78 @@ test('the room stays while you’re in it, goes when you’ve left and walked of
   assert.deepEqual([made.built, it.state.interiors[0].loads, it.current.result === made.results[1]], [2, 2, true]);
 });
 
+test('in a room with a landing over its door, Explore walks by the landing’s lists once you’re up the stair, and F at the door underneath does nothing from up there', async () => {
+  const w = world();
+  // The usual room (x 20 to 28, z 0 to 6, its door on the west at z 3), with a stair along its south wall climbing west from (26, 5) to a landing over the door.
+  const steps = flight({ x: 26, z: 5, yaw: -Math.PI / 2, width: 1.4, steps: 12, run: 0.3, rise: 0.15, base: 1.2 });
+  let up;
+  const { spec } = room({
+    load: async () => ({
+      build() {
+        up = storeys({
+          levels: {
+            ground: {
+              rects: [{ minX: 20.3, maxX: 27.7, minZ: 0.3, maxZ: 5.7 }],
+              colliders: [{ minX: 22.4, maxX: 25, minZ: 4.3, maxZ: 5.7, name: 'stairs' }],
+              camRects: [{ minX: 20, maxX: 28, minZ: 0, maxZ: 6, top: 2.6 }],
+              groundAt: (x, z) => (x > 25 ? steps.heightAt(steps.along(x, z) ?? -1) : 1.2),
+            },
+            landing: {
+              rects: [{ minX: 22.2, maxX: 26.3, minZ: 4.6, maxZ: 5.4 }, { minX: 20.3, maxX: 22.6, minZ: 0.3, maxZ: 5.7 }],
+              camRects: [{ minX: 20, maxX: 28, minZ: 0, maxZ: 6, top: 7 }],
+              groundAt: (x, z) => (x < 22.4 ? steps.top : steps.heightAt(steps.along(x, z) ?? -1)),
+            },
+          },
+          stairs: [{ lower: 'ground', upper: 'landing', along: steps.along, at: 0.4 }],
+        });
+        return { group: new Group(), floor: 1.2, ...up.room() };
+      },
+    }),
+  });
+  const it = new Interiors(w.game, w.explore, w.street, [spec], { fade: w.fade });
+  w.walkTo(18, 3);
+  assert.equal(await w.until(it.enter('room')), true);
+  const lists = { rects: w.explore.rects, colliders: w.explore.colliders, camRects: w.explore.camRects, camBlocks: w.explore.camBlocks };
+  const same = () => assert.ok(Object.entries(lists).every(([k, list]) => w.explore[k] === list), 'Explore still holds the arrays it was given');
+  const [out] = w.explore.spots;
+  assert.ok(out.id === 'leave:room:front' && out.r > 1, 'F at the door takes you out');
+  assert.deepEqual([up.level, w.explore.rects.length, w.explore.colliders.length, w.me.groundAt(21, 3)], ['ground', 1, 1, 1.2]);
+
+  // To the foot of the stair, and a step up it: still downstairs. Another: upstairs.
+  for (const [x, level] of [[26.3, 'ground'], [25.8, 'ground'], [25.4, 'landing'], [23, 'landing']]) {
+    w.walkTo(x, 5);
+    w.tick();
+    assert.equal(up.level, level, `at x ${x}`);
+  }
+  same();
+  assert.deepEqual([w.explore.rects.length, w.explore.colliders.length, w.explore.camRects[0].top], [2, 0, 7]);
+  assert.ok(Math.abs(w.me.groundAt(23, 5) - (1.2 + 0.15 * 11)) < 1e-9, 'ten treads up, and the eleventh');
+  // Onto the landing, right over the door: you're still in the room, as high as the landing, and the door isn't at hand.
+  w.walkTo(21, 3);
+  w.tick();
+  assert.deepEqual([it.state.inside, up.level, w.me.groundAt(21, 3), out.r], ['room', 'landing', 3, 0]);
+  assert.equal(w.explore.spots.includes(out), true, 'it’s still on the list, for when you’re down again');
+
+  // Down again: the door's the door.
+  for (const x of [23, 25.4, 25.8]) {
+    w.walkTo(x, 5);
+    w.tick();
+  }
+  assert.deepEqual([up.level, out.r > 1, w.explore.rects.length, w.explore.colliders.length], ['ground', true, 1, 1]);
+  same();
+
+  // Taken out from upstairs (a cut to somewhere else): next time in, it's by the door, downstairs.
+  w.walkTo(25.4, 5);
+  w.tick();
+  assert.equal(up.level, 'landing');
+  w.walkTo(-40, 3);
+  w.tick();
+  assert.deepEqual([it.state.inside, up.level, w.explore.rects === w.street.rects], [null, 'ground', true]);
+  w.walkTo(18, 3);
+  assert.equal(await w.until(it.enter('room')), true);
+  assert.deepEqual([up.level, w.explore.rects.length, w.explore.spots[0].r > 1], ['ground', 1, true]);
+});
+
 test('if the street’s taken down while you’re inside, only what’s the interior’s is undone', async () => {
   const w = world();
   const { spec, made } = room();
@@ -754,6 +828,134 @@ test('the kit lays a floor, a carpet and a ceiling round a ring, and a piece tur
   assert.equal(inside(turnedBench, 30.75, 30.75), false, 'and not in the corner of the box round it');
 });
 
+// ------------------------------------------------------------------ rooms on more than one storey
+
+test('a flight of steps says how far up it a place is and how high you stand there, whichever way it climbs', () => {
+  // Twenty treads climbing east (+x) from (10, 4): 0.3 deep, 0.15 above the last, the first above a floor at 1.
+  const east = flight({ x: 10, z: 4, yaw: Math.PI / 2, width: 2, steps: 20, run: 0.3, rise: 0.15, base: 1 });
+  assert.ok(Math.abs(east.length - 6) < 1e-9 && Math.abs(east.top - 4) < 1e-9);
+  assert.ok(Math.abs(east.along(11.2, 4) - 1.2) < 1e-9 && Math.abs(east.along(9.5, 4.9) + 0.5) < 1e-9);
+  assert.equal(east.along(11.2, 5.2), null, 'off to one side of it');
+  assert.ok(Math.abs(east.along(11.2, 5.2, 0.3) - 1.2) < 1e-9, 'unless that much is allowed for');
+  assert.deepEqual([-0.2, 0, 0.29, 0.3, 1.2, 5.99, 6, 40].map((u) => +east.heightAt(u).toFixed(2)), [1, 1.15, 1.15, 1.3, 1.75, 4, 4, 4]);
+  // A tread's middle, and a place to the climber's left of it: for a rail's posts. (Facing +x, left is −z.)
+  const t = east.tread(3, 0.9);
+  assert.deepEqual([t.x, t.y, t.z].map((n) => +n.toFixed(3)), [11.05, 1.6, 3.1]);
+  assert.deepEqual(Object.values(east.place(6, -0.9)).map((n) => +n.toFixed(3)), [16, 4.9]);
+  // The same flight climbing south-west reads the same from its own foot.
+  const turned = flight({ x: -3, z: 7, yaw: -Math.PI * 0.75, width: 2, steps: 20, run: 0.3, rise: 0.15, base: 1 });
+  const at = turned.place(1.2, 0.5);
+  assert.ok(Math.abs(turned.along(at.x, at.z) - 1.2) < 1e-9 && turned.along(...Object.values(turned.place(1.2, 1.1))) === null);
+  assert.ok(at.x < -3 && at.z < 7, 'south-west of its foot');
+});
+
+test('a room on two storeys: Explore’s lists are the storey’s you’re on, changed in place a step or two up the stair, and nowhere else', () => {
+  const steps = flight({ x: 10, z: 4, yaw: Math.PI / 2, width: 2, steps: 20, run: 0.3, rise: 0.15, base: 0 });
+  const ground = {
+    rects: [{ minX: 0, maxX: 30, minZ: 0, maxZ: 8 }],
+    colliders: [{ minX: 11, maxX: 13, minZ: 3, maxZ: 5, name: 'stairs' }, { minX: 2, maxX: 3, minZ: 2, maxZ: 3, name: 'bench' }],
+    camRects: [{ minX: 0, maxX: 30, minZ: 0, maxZ: 8, top: 2.8 }],
+    camBlocks: [{ minX: 11, maxX: 13, minZ: 3, maxZ: 5 }],
+    groundAt: (x, z) => (steps.along(x, z) !== null && x < 11 ? steps.heightAt(x - 10) : 0),
+    surfaceAt: () => 'carpet',
+  };
+  const gallery = {
+    rects: [{ minX: 9.7, maxX: 16.5, minZ: 3.3, maxZ: 4.7 }, { minX: 16, maxX: 22, minZ: 1, maxZ: 7 }],
+    colliders: [],
+    camRects: [{ minX: 0, maxX: 30, minZ: 0, maxZ: 8, top: 9 }],
+    groundAt: (x, z) => steps.heightAt(steps.along(x, z, 9) ?? 0),
+  };
+  const up = storeys({ levels: { ground, gallery }, stairs: [{ lower: 'ground', upper: 'gallery', along: steps.along, at: 0.5 }] });
+  const room = up.room();
+  const lists = { rects: room.rects, colliders: room.colliders, camRects: room.camRects, camBlocks: room.camBlocks };
+  const same = () => assert.ok(Object.entries(lists).every(([k, list]) => room[k] === list && up[k] === list), 'the very arrays Explore was handed');
+  assert.equal(up.level, 'ground', 'the first storey named is the one its doors are on');
+  assert.deepEqual(room.rects, ground.rects);
+  assert.deepEqual(room.colliders, ground.colliders);
+  assert.notEqual(room.colliders, ground.colliders, 'copies: the storey’s own lists aren’t the ones that get emptied');
+  assert.equal(room.surfaceAt(5, 5), 'carpet');
+
+  // Up to the stair and onto its first tread: still the ground floor (and standing on the line doesn't flicker).
+  const at = (u, side = 0) => ({ x: 10 + u, z: 4 + side });
+  for (const u of [-2, -0.1, 0.2, 0.5, 0.59]) {
+    room.update(1 / 60, null, at(u));
+    assert.equal(up.level, 'ground', `${u} m up`);
+  }
+  assert.ok(Math.abs(room.groundAt(10.2, 4) - 0.15) < 1e-9);
+  // Past the place: the gallery's lists, in the same arrays.
+  room.update(1 / 60, null, at(0.65));
+  assert.equal(up.level, 'gallery');
+  same();
+  assert.deepEqual(room.rects, gallery.rects);
+  assert.deepEqual([room.colliders.length, room.camBlocks.length, room.camRects[0].top], [0, 0, 9], 'a list a storey doesn’t give is empty');
+  assert.ok(Math.abs(room.groundAt(10.65, 4) - 0.45) < 1e-9, 'the same tread, the same height: nothing jumps as the storeys change hands');
+  assert.equal(room.surfaceAt(5, 5), 'concrete', 'underfoot is concrete unless the storey says');
+  // On up, along the gallery, and back over the foot of the stair on the plan (you're above it): still the gallery.
+  for (const p of [at(3), at(6.5), { x: 20, z: 2 }, at(1.4), at(0.45)]) {
+    room.update(1 / 60, null, p);
+    assert.equal(up.level, 'gallery', JSON.stringify(p));
+  }
+  assert.equal(room.groundAt(20, 2), 3);
+  // Back down past the place: the ground floor again.
+  room.update(1 / 60, null, at(0.35));
+  assert.equal(up.level, 'ground');
+  same();
+  assert.deepEqual(room.colliders, ground.colliders);
+  // Under the flight further along, and beside the stair, you're nowhere near where they change hands.
+  for (const p of [at(4), at(1.7), at(0.7, 1.5), at(-3, 0)]) {
+    assert.equal(up.update(p), false);
+    assert.equal(up.level, 'ground', JSON.stringify(p));
+  }
+  // You come in on the storey the doors are on, whichever you were on when you left (or were taken out).
+  up.set('gallery');
+  room.leave();
+  assert.equal(up.level, 'ground');
+  up.set('gallery');
+  room.enter();
+  assert.equal(up.level, 'ground');
+  same();
+  assert.equal(storeys({ levels: { ground, gallery }, start: 'gallery' }).level, 'gallery');
+
+  assert.throws(() => storeys({ levels: {} }), /at least one/);
+  assert.throws(() => storeys({ levels: { ground }, start: 'roof' }), /No storey called "roof"/);
+  assert.throws(() => storeys({ levels: { ground, attic: { rects: [] } } }), /no floor to keep to/);
+  assert.throws(() => storeys({ levels: { ground, gallery }, stairs: [{ lower: 'ground', upper: 'roof', along: steps.along, at: 0.5 }] }), /between two storeys/);
+  assert.throws(() => storeys({ levels: { ground, gallery }, stairs: [{ lower: 'ground', upper: 'gallery', at: 0.5 }] }), /how far up it/);
+  assert.throws(() => up.set('roof'), /No storey called "roof"/);
+});
+
+test('the kit’s railing follows a stair and runs level along a landing; and what’s stood on a landing stops you up there, not underneath', () => {
+  const fit = new Fitout(0.2);
+  // Up a stair climbing +z: three posts, each on a tread 0.6 higher than the last.
+  fit.railing([[1, 0.2, 0], [1, 0.8, 2], [1, 1.4, 4]]);
+  const aloft = fit.on(5, (f) => {
+    f.bench(10, 10, 0, 2);
+    f.railing([[8, 5, 8], [10, 5, 8], [12, 5, 8]], { surface: finish.ironwork, stop: true, height: 1.1 });
+  });
+  fit.bench(20, 20, 0, 2);
+  assert.equal(fit.y, 0.2, 'and back on its own floor after');
+  assert.deepEqual(aloft.map((c) => c.name), ['bench', 'rail', 'rail']);
+  assert.deepEqual(fit.colliders.map((c) => c.name), ['bench'], 'a railing stops nobody unless it’s asked to');
+  const [, rail] = aloft;
+  assert.ok(rail.minX < 8 && rail.maxX > 10 && rail.maxZ - rail.minZ < 0.1, JSON.stringify(rail));
+  const group = fit.build('Stair');
+  const box = (surface) => new Box3().setFromObject(meshes(group).find((m) => m.name === `Stair: ${surface}`));
+  const iron = box('ironwork');
+  assert.ok(Math.abs(iron.min.y - 5) < 1e-6 && Math.abs(iron.max.y - (5 + 1.1 + 0.045)) < 1e-6, `${iron.min.y} to ${iron.max.y}`);
+  assert.ok(iron.min.x < 8 && iron.max.x > 12 && Math.abs((iron.min.z + iron.max.z) / 2 - 8) < 1e-6);
+  const cushions = box('upholstery');
+  assert.ok(Math.abs(cushions.min.y - (0.2 + 0.305)) < 1e-6 && Math.abs(cushions.max.y - (5 + 0.455)) < 1e-6, 'one bench on the floor, one on the landing');
+  // The stair's rail (brass, unless it says) climbs with it: as far over the last tread as over the first, and over the one between.
+  const rails = meshes(group).find((m) => m.name === 'Stair: brass').geometry.attributes.position;
+  const over = (z0) => {
+    let top = -Infinity;
+    for (let i = 0; i < rails.count; i++) if (Math.abs(rails.getX(i) - 1) < 0.1 && Math.abs(rails.getZ(i) - z0) < 0.12) top = Math.max(top, rails.getY(i));
+    return top;
+  };
+  const tops = [[0, 0.2], [2, 0.8], [4, 1.4]].map(([z0, tread]) => over(z0) - tread);
+  for (const t of tops) assert.ok(t > 1.02 && t < 1.02 + 0.1 && Math.abs(t - tops[0]) < 0.03, `the rail’s top is ${tops.map((n) => n.toFixed(3))} over the three treads`);
+});
+
 // ------------------------------------------------------------------ Norfolk: Chrysler Hall's foyer
 
 /** The hall's box on the ground (plan.js: building(CHRYSLER_HALL)). tests/interiors-test.mjs checks it against the built hall. */
@@ -837,7 +1039,11 @@ test('[norfolk] it’s the public foyer only: every door reaches every other on 
         assert.ok(x > west && z > north && z < south, `${what}: (${x.toFixed(1)}, ${z.toFixed(1)}) is outside the glass`);
         assert.ok(!(x > core.minX && z > core.minZ && z < core.maxZ), `${what}: (${x.toFixed(1)}, ${z.toFixed(1)}) is in the auditorium`);
       }
-    for (const f of plan.flights) assert.equal(r.has({ x: plan.west + 4, z: f.foot + f.dir * 1.5 }), false, `${what}: the stairs aren’t climbed`);
+    // The ground floor has the first treads of each flight and no more: past them it's the other storey's.
+    for (const f of plan.flights) {
+      assert.ok(r.has({ x: plan.west + 4, z: f.foot + f.dir * 0.4 }), `${what}: you can step onto the stair`);
+      assert.equal(r.has({ x: plan.west + 4, z: f.foot + f.dir * 1.5 }), false, `${what}: and no further on the ground floor’s walls`);
+    }
     assert.ok(r.area > 450 && r.area < 1000, `${what}: ${r.area.toFixed(0)} m² of floor`);
   }
 });
@@ -874,11 +1080,11 @@ test('[norfolk] the camera has room behind you at each door, and keeps under the
   assert.ok(top(west + 1.2, cz - 12) > 15 && top(west + 4, cz) > 15 && top(west + 3, north + 2) > 15);
 });
 
-test('[norfolk] the fit-out is a few meshes within the foyer, all of it at or under the dress circle', () => {
+test('[norfolk] the fit-out is a few meshes within the foyer, none of it higher than the guards on the landings', () => {
   const built = buildHallLobby(HALL);
   const { plan } = built;
   const all = meshes(built.group);
-  assert.ok(all.length >= 10 && all.length <= 16, `${all.length} meshes`);
+  assert.ok(all.length >= 10 && all.length <= 18, `${all.length} meshes`);
   const triangles = all.reduce((n, m) => n + m.geometry.attributes.position.count / 3, 0);
   assert.ok(triangles < 30000, `${triangles} triangles`);
   // One material a mesh, and each is the palette's own (a shared one: world/Materials.js), not one made for the occasion.
@@ -890,12 +1096,22 @@ test('[norfolk] the fit-out is a few meshes within the foyer, all of it at or un
   }
   // Where Norfolk has the surface already it's Norfolk's numbers to the last one, so the very material the hall
   // itself wears. (If one of Norfolk's is changed, this is where it says the interiors' copy has to follow.)
-  const same = { walnut: 'walnut', brass: 'satinMetal', bronze: 'bronze', stone: 'concreteDeep', honed: 'coping', foliage: 'planting', lamp: 'foyerLight' };
+  const same = { walnut: 'walnut', brass: 'satinMetal', bronze: 'bronze', ironwork: 'galleryMetal', stone: 'concreteDeep', honed: 'coping', foliage: 'planting', lamp: 'foyerLight' };
   for (const [ours, norfolks] of Object.entries(same)) assert.equal(finish[ours](), norfolk[norfolks](), `${ours} is Norfolk’s ${norfolks}`);
   const box = new Box3().setFromObject(built.group);
   assert.ok(box.min.x >= plan.west - 0.5 && box.max.x <= plan.east + 0.4, 'between the pool front and the end walls');
   assert.ok(box.min.z >= plan.north - 0.5 && box.max.z <= plan.south + 0.5, 'between the side glass');
-  assert.ok(box.min.y >= FLOOR - 1e-6 && box.max.y <= GALLERY + 1e-6, 'from the floor to the dress circle');
+  assert.ok(box.min.y >= FLOOR - 1e-6 && box.max.y <= GALLERY + 1.13, `from the floor to the guards on the landings (${box.max.y.toFixed(2)})`);
+  // Above the dress circle's level there's only what's on the two landings and the tops of the rails coming up to them: west of the lip.
+  for (const m of all) {
+    const { position } = m.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      if (position.getY(i) <= GALLERY + 1e-6) continue;
+      const [x, z] = [position.getX(i), position.getZ(i)];
+      assert.ok(x > plan.west && x < plan.lip - 0.1, `${m.name}: something on the dress circle, at x ${x.toFixed(2)}`);
+      assert.ok(plan.flights.some((f) => z > Math.min(f.far, f.foot) - 0.1 && z < Math.max(f.far, f.foot) + 0.1), `${m.name}: something up in the air at z ${z.toFixed(2)}`);
+    }
+  }
   // Nothing of it stands in a doorway.
   for (const p of plan.portals)
     for (const at of [p.inside, p.arrive])
@@ -908,6 +1124,113 @@ test('[norfolk] the fit-out is a few meshes within the foyer, all of it at or un
   assert.equal(built.surfaceAt(plan.west + 4, plan.cz), 'concrete');
   assert.ok(built.groundAt(...on) > built.groundAt(plan.west + 4, plan.cz));
   assert.ok(built.floor > FLOOR + 0.03, 'clear of the shade that’s painted on the hall’s own floor');
+});
+
+test('[norfolk] either flight is climbed to its landing and no further: a step at a time, between its rails, never onto the dress circle or off an edge', () => {
+  const built = buildHallLobby(HALL);
+  const { plan } = built;
+  const up = built.storeys;
+  const lists = [built.rects, built.colliders, built.camRects, built.camBlocks];
+  const free = (at) =>
+    built.rects.some((r) => at.x >= r.minX && at.x <= r.maxX && at.z >= r.minZ && at.z <= r.maxZ) &&
+    !built.colliders.some((c) => at.x > c.minX - RADIUS && at.x < c.maxX + RADIUS && at.z > c.minZ - RADIUS && at.z < c.maxZ + RADIUS);
+  assert.deepEqual(up.names, ['ground', 'landings']);
+  assert.equal(up.level, 'ground');
+  assert.ok(Math.abs(plan.rise * 36 - (GALLERY - FLOOR)) < 1e-9);
+
+  for (const f of plan.flights) {
+    built.enter();
+    const x = plan.west + 4;
+    const at = (s, dx = 0) => ({ x: x + dx, z: f.foot + f.dir * s });
+    // Up the middle of it in short steps, as Explore carries you.
+    let last = built.groundAt(x, at(-0.6).z);
+    assert.ok(Math.abs(last - built.floor) < 1e-9, 'you start on the foyer’s floor');
+    for (let s = -0.6; s <= f.stair.length + 2.5; s += 0.05) {
+      built.update(1 / 60, null, at(s));
+      assert.ok(free(at(s)), `${s.toFixed(2)} m up, on “${up.level}”: that’s somewhere you can be`);
+      const y = built.groundAt(x, at(s).z);
+      assert.ok(y >= last - 1e-9 && y - last <= plan.rise + 1e-9, `${s.toFixed(2)} m up: from ${last.toFixed(3)} to ${y.toFixed(3)} is one riser at the most`);
+      last = y;
+      if (s < STEP_ON - 0.11) assert.equal(up.level, 'ground', `${s.toFixed(2)} m up`);
+      if (s > STEP_ON + 0.11) assert.equal(up.level, 'landings', `${s.toFixed(2)} m up`);
+    }
+    assert.equal(last, GALLERY, 'the landing is level with the dress circle');
+    assert.deepEqual([built.rects, built.colliders, built.camRects, built.camBlocks], lists, 'in the same four arrays');
+    assert.equal(built.groundAt(plan.west + 1.5, f.head + f.dir * 2), GALLERY, 'and so is the part of it beside the stair');
+
+    // Everywhere you can get to up here: on the flight between its rails, or on the landing inside its guards.
+    const r = reach(at(f.stair.length + 2), built.rects, built.colliders, 0.1);
+    assert.ok(r.has({ x: plan.west + 1.6, z: f.far - f.dir * 1 }) && r.has(at(f.stair.length / 2)) && r.has(at(0.2)), 'the landing, the flight, and its foot');
+    const span = Math.ceil(30 / 0.1);
+    for (let i = -span; i <= span; i++)
+      for (let j = -span; j <= span; j++) {
+        const p = { x: Math.round(x / 0.1 + i) * 0.1, z: Math.round(f.foot / 0.1 + j) * 0.1 };
+        if (!r.has(p)) continue;
+        const s = (p.z - f.foot) * f.dir;
+        const where = `(${p.x.toFixed(1)}, ${p.z.toFixed(1)})`;
+        assert.ok(p.x < plan.lip - 0.15 - RADIUS + 1e-6, `${where} is through the guard along the dress circle’s lip`);
+        assert.ok(p.x > plan.west + 0.16 + RADIUS - 1e-6, `${where} is through the glass`);
+        assert.ok(s > -0.31 && s < f.stair.length + 4.3 - 0.08 - RADIUS + 1e-6, `${where} is off the end of the landing`);
+        if (s < f.stair.length + 0.08 + RADIUS - 1e-6) assert.ok(p.x > plan.west + RAIL.west + RADIUS - 1e-6 && p.x < plan.west + RAIL.east - RADIUS + 1e-6, `${where} is outside the flight’s rails`);
+        // And nothing up here takes you down but the foot of the stair.
+        up.set('landings');
+        up.update(p);
+        assert.equal(up.level, s < STEP_ON - 0.1 ? 'ground' : 'landings', where);
+      }
+    up.set('landings');
+    assert.ok(r.area > 30 && r.area < 60, `${r.area.toFixed(1)} m² of stair and landing`);
+    assert.equal(r.has({ x, z: plan.cz }), false, 'not the foyer floor between the two flights');
+    const [other] = plan.flights.filter((o) => o !== f);
+    assert.equal(r.has({ x, z: other.head }), false, 'not the other flight');
+    // The bench on the landing stops you there, and doesn't on the floor underneath it. (At its far end: under the rest of it is a door's vestibule.)
+    const bench = { x: plan.west + 0.72, z: f.head + f.dir * 3.4 };
+    assert.equal(free(bench), false);
+    assert.equal(built.canLeave(), false, 'and the doors under the landing aren’t yours to use from up here');
+
+    // The camera, stood at the head of the flight looking onto the landing: the length of the stair behind you is open to it.
+    const eye = GALLERY + 1.45;
+    const open = (c, y) => built.camRects.some((q) => c.x > q.minX && c.x < q.maxX && c.z > q.minZ && c.z < q.maxZ && q.top > y) && !built.camBlocks.some((q) => c.x > q.minX && c.x < q.maxX && c.z > q.minZ && c.z < q.maxZ);
+    for (let back = 0; back <= 3.05; back += 0.1) assert.ok(open(at(f.stair.length + 0.5 - back), eye + back * 0.33), `${back.toFixed(1)} m behind`);
+    // Stood at the glass looking out over the plaza, it has the width of the landing behind you; and it's never on the dress circle, in its slab or under it.
+    for (let back = 0; back <= 3.05; back += 0.1) assert.ok(open({ x: plan.west + 0.5 + back, z: f.head + f.dir * 0.8 }, eye + back * 0.33), `${back.toFixed(1)} m in from the glass`);
+    assert.ok(built.camRects.every((q) => q.maxX <= plan.lip - 0.15 + 1e-9 && q.minX >= plan.west + 0.1), 'between the glass and the dress circle’s fascia');
+
+    // And down again.
+    for (let s = f.stair.length + 2; s >= -0.6; s -= 0.05) {
+      built.update(1 / 60, null, at(s));
+      assert.ok(free(at(s)), `${s.toFixed(2)} m up on the way down, on “${up.level}”`);
+    }
+    assert.equal(up.level, 'ground');
+    assert.equal(built.canLeave(), true);
+    // Stepped off the stair, the camera's still behind you over its low treads: it isn't pulled in. Further up it, the flight's in its way as before.
+    for (let back = 0; back <= 3.05; back += 0.1) assert.ok(open(at(0.25 + back), built.floor + 1.45 + back * 0.33), `at the foot, ${back.toFixed(1)} m behind`);
+    assert.equal(open(at(4.6), 3), false);
+    assert.equal(free(bench), true, 'under the landing, where its bench is overhead');
+    assert.ok(Math.abs(built.groundAt(bench.x, bench.z) - built.floor) < 1e-9);
+  }
+
+  // On the ground floor, nowhere you can walk takes you upstairs but the foot of a flight: not under one, not under a landing.
+  built.enter();
+  const ground = reach(plan.portals[0].arrive, built.rects, built.colliders);
+  let under = 0;
+  for (let px = plan.west; px <= plan.lip + 1; px += 0.2)
+    for (let pz = plan.north; pz <= plan.south; pz += 0.2) {
+      const p = { x: Math.round(px / 0.2) * 0.2, z: Math.round(pz / 0.2) * 0.2 };
+      if (!ground.has(p)) continue;
+      // (Both flights are in the one line: it's the one this place is at the foot of, or under.)
+      const f = plan.flights.find((o) => o.stair.along(p.x, p.z) > -1 && o.stair.along(p.x, p.z) < o.stair.length + 1);
+      const s = f ? f.stair.along(p.x, p.z) : null;
+      up.set('ground');
+      up.update(p);
+      if (s !== null && s > STEP_ON + 0.1 && s < 1) assert.equal(up.level, 'landings');
+      else assert.equal(up.level, 'ground', `(${p.x.toFixed(1)}, ${p.z.toFixed(1)})`);
+      if (s !== null && s > 2) {
+        under++;
+        assert.ok(Math.abs(built.groundAt(p.x, p.z) - built.floor) < 0.03, 'under a flight the floor is the floor');
+      }
+    }
+  assert.ok(under > 50, `${under} places under the flights are walked on the ground floor`);
+  up.set('ground');
 });
 
 // ------------------------------------------------------------------ Norfolk: Scope Arena's concourse

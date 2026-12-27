@@ -3,8 +3,9 @@
 //   node tests/interiors-test.mjs [--url=…] [--only=norfolk,sf] [--shots]
 //
 //   norfolk   ?city=norfolk: nothing of Chrysler Hall's foyer is fetched on the plaza; it's fetched as you come up
-//             the steps; F at the door takes you in; you walk about in it and its walls hold; F takes you out; it's
-//             let go once you've walked away, and built again when you're back. And its plan still fits the hall.
+//             the steps; F at the door takes you in; you walk about in it and its walls hold; you climb a flight
+//             of its stairs to the landing and come down again; F takes you out; it's let go once you've walked
+//             away, and built again when you're back. And its plan still fits the hall.
 //             Then the same of Scope Arena's concourse: fetched at any of its five banks of doors and not between
 //             them; in by one bank, round the ring, out by another; and its plan still fits the arena.
 //   sf        San Francisco has no interiors: none of the system is fetched, and its street is as it was. Then the
@@ -17,6 +18,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 // (Numbers only: no three.js, nothing of the scene.)
 import * as ARENA from '../src/cities/norfolk/interiors/arenaConcoursePlan.js';
+import { hallLobbyPlan, GALLERY, STEP_ON } from '../src/cities/norfolk/interiors/hallLobbyPlan.js';
 
 const only = arg('only', 'norfolk,sf').split(',');
 const SHOTS = has('shots');
@@ -72,6 +74,9 @@ const look = (page) =>
       yaw: me.walk.yaw,
       y: me.root.position.y,
       zone: ex.zone,
+      // (A room on more than one storey says which you're on.)
+      level: it?.current?.result.storeys?.level ?? null,
+      lists: [ex.rects.length, ex.colliders.length],
       prompt: document.querySelector('.hud .prompt')?.textContent ?? '',
       held: !!ex.cinematic,
       dark: fade ? +fade.style.opacity : 0,
@@ -132,8 +137,30 @@ if (only.includes('norfolk')) {
         return { minX: b.min.x, maxX: b.max.x, minZ: b.min.z, maxZ: b.max.z, minY: b.min.y, maxY: b.max.y };
       };
       const [north, south, charlotte] = def.portals;
+      // The hall's own metalwork (its window frames, and the rails of its stairs and dress circle), corner by corner.
+      const metal = street.hall.group.getObjectByName('Window frames')?.geometry.attributes.position;
+      const corners = (keep) => {
+        const out = [];
+        for (let i = 0; metal && i < metal.count; i++) {
+          const c = [metal.getX(i), metal.getY(i), metal.getZ(i)];
+          if (keep(...c)) out.push(c);
+        }
+        return out;
+      };
+      const west = street.hall.box.minX + 5.3;
+      const cz = (street.hall.box.minZ + street.hall.box.maxZ) / 2;
+      // A post of the stair rail is 0.085 square, 2.5 m in from the glass: its foot is the tread it stands on.
+      const posts = new Map();
+      for (const [, y, z] of corners((x, y, z) => Math.abs(Math.abs(x - (west + 2.5)) - 0.0425) < 0.002 && y > 1 && y < 8 && Math.abs(z - cz) > 2.5 && Math.abs(z - cz) < 13)) {
+        const k = z.toFixed(3);
+        posts.set(k, Math.min(posts.get(k) ?? Infinity, y));
+      }
+      // The rail along the dress circle's lip is 0.11 wide, 5.6 m in, a metre over the gallery.
+      const guard = corners((x, y) => Math.abs(Math.abs(x - (west + 5.6)) - 0.055) < 0.002 && y > 6.9 && y < 7.1).map((c) => c[2]);
       return {
         hall: street.hall.box,
+        stairPosts: [...posts].map(([z, y]) => [+z, y]),
+        lipGuard: guard.length ? [Math.min(...guard), Math.max(...guard)] : null,
         lining: box('Auditorium lining'),
         doors: box('Recessed lobby glazing'),
         // The height of the ground where you stand at each door, and a stride further out.
@@ -151,6 +178,15 @@ if (only.includes('norfolk')) {
     // The hall's walnut is one mesh: the auditorium's box, its bowed front, and the fascia of the dress circle, which
     // is what reaches furthest west and furthest toward each side's glass.
     check('[norfolk] the hall still stands where the foyer’s plan has it: the dress circle’s lip, the back of the auditorium, the floor seven risers up, the roof', !!fit.lining && near(fit.lining.minX, west + 5.6 - 0.15) && near(fit.lining.maxX, core.maxX) && near(fit.lining.minZ, h.minZ + 5.3 + 1.4) && near(fit.lining.maxZ, h.maxZ - 5.3 - 1.4) && near(fit.lining.minY, 1.05) && near(fit.lining.maxY, 17) && fit.steps.every(([top, out]) => near(top, 1.05, 0.16) && out < 0.2), JSON.stringify({ lining: fit.lining, steps: fit.steps }));
+    // The plan from the hall as it's built, for where its stairs are.
+    const P = hallLobbyPlan(h);
+    const [nf, sf] = P.flights;
+    const treadAt = (z) => {
+      const f = z < cz ? nf : sf;
+      return f.stair.heightAt((z - f.foot) * f.dir);
+    };
+    check('[norfolk] the hall’s two flights are where the plan climbs them: each post of its own stair rail stands on the tread the plan has there, to the centimetre', fit.stairPosts.length === 48 && fit.stairPosts.every(([z, y]) => near(y, treadAt(z), 0.01)) && near(nf.stair.top, GALLERY, 1e-9), `${fit.stairPosts.length} post faces; the furthest out is ${Math.max(0, ...fit.stairPosts.map(([z, y]) => Math.abs(y - treadAt(z)))).toFixed(3)} m`);
+    check('[norfolk] and its own guard along the dress circle’s lip runs past both landings: they’re closed off from the dress circle', !!fit.lipGuard && fit.lipGuard[0] < nf.far - 1 && fit.lipGuard[1] > sf.far + 1, JSON.stringify({ guard: fit.lipGuard, landings: [nf.far, sf.far] }));
     check('[norfolk] and each door is a door: the hall’s own glazed vestibule is between where you stand outside and where you stand inside', !!fit.doors && fit.portals.every((p) => (p.id === 'charlotte' ? near(p.at.x, p.inside.x) && p.at.z > h.maxZ && p.inside.z < h.maxZ - 6.6 : near(p.at.z, p.inside.z) && p.at.x < h.minX && p.inside.x > west + 1.32)), JSON.stringify(fit.portals));
 
     // Walk into the wall without pressing F: a building still stops you.
@@ -189,6 +225,45 @@ if (only.includes('norfolk')) {
     const stage = h.maxX - 4.14 - 2.48;
     check('[norfolk] the side lobby is walked on carpet, and ends at a wall well short of the stage', lobby.state.inside === ID && along.at[0] > lobby.at[0] + 2 && Math.abs(along.at[1] - lobby.at[1]) < 0.5 && end.state.inside === ID && end.at[0] < stage - 8 && end.at[0] > core.minX + 30 && end.onFloor, `walked from x ${lobby.at[0].toFixed(1)} to ${along.at[0].toFixed(1)}; stopped at ${end.at[0].toFixed(2)}, ${(stage - end.at[0]).toFixed(1)} m short of the stage wall`);
     if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-lobby.png') });
+
+    // Up the north flight to its landing: the foyer's other storey.
+    const mid = P.west + 4;
+    await stand(page, { x: mid, z: nf.foot + 1.5, yaw: Math.PI });
+    await sleep(500);
+    const below = await look(page);
+    await walk(page, 2000);
+    const onIt = await look(page);
+    const up = (seen) => (nf.foot - seen.at[1]).toFixed(2);
+    check('[norfolk] the stairs are climbed: a few treads up you’re on the flight, as high as its treads, and walking by the landing’s walls', below.level === 'ground' && near(below.y, 1.1, 0.03) && below.lists[0] === 1 && onIt.state.inside === ID && onIt.level === 'landings' && nf.foot - onIt.at[1] > STEP_ON + 0.5 && near(onIt.y, treadAt(onIt.at[1]), 0.16) && onIt.y > below.y + 0.4 && onIt.lists.join() === '4,2' && onIt.onFloor && !onIt.inWall, `from ${up(below)} to ${up(onIt)} m up it; y ${below.y.toFixed(2)} to ${onIt.y.toFixed(2)} (the tread there is ${treadAt(onIt.at[1]).toFixed(2)}); on “${onIt.level}”; ${onIt.lists}`);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-stairs.png') });
+    await walk(page, 6500);
+    const landing = await look(page);
+    check('[norfolk] and on up to its landing, level with the dress circle, the camera up there with you and this side of the dress circle', landing.state.inside === ID && landing.level === 'landings' && landing.at[1] < nf.head - 0.5 && landing.at[1] > nf.far && near(landing.y, GALLERY, 0.03) && landing.cam[1] > GALLERY + 1 && landing.cam[0] < P.lip - 0.1 && landing.cam[0] > P.west + 0.1 && landing.onFloor, JSON.stringify({ at: landing.at, y: landing.y, cam: landing.cam, head: nf.head, far: nf.far }));
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-landing.png') });
+    await walk(page, 3000);
+    const edge = await look(page);
+    await stand(page, { x: P.west + 3, z: nf.head - 2.2, yaw: Math.PI / 2 });
+    await sleep(300);
+    await walk(page, 2500);
+    const lip = await look(page);
+    check('[norfolk] the landing’s guards hold: you’re stopped at its far edge, and at the dress circle’s lip, which you don’t cross', near(edge.at[1], nf.far + 0.4, 0.05) && near(edge.y, GALLERY, 0.03) && near(lip.at[0], P.lip - 0.15 - 0.26, 0.05) && near(lip.y, GALLERY, 0.03) && lip.level === 'landings' && lip.state.inside === ID, JSON.stringify({ edge: edge.at, far: nf.far, lip: lip.at, at: P.lip }));
+    // The north door is under this landing. Stood over it, F isn't the door's.
+    await stand(page, { x: door.inside.x, z: door.inside.z, yaw: -Math.PI / 2 });
+    await sleep(500);
+    const over = await look(page);
+    await page.keyboard.press('f');
+    await sleep(900);
+    const still = await look(page);
+    check('[norfolk] stood on the landing over a door, there’s no way out offered, and F does nothing', over.level === 'landings' && near(over.y, GALLERY, 0.03) && !/Step out|Enter/.test(over.prompt) && still.state.inside === ID && still.level === 'landings' && !still.held && still.dark === 0, `“${over.prompt}”; inside ${still.state.inside}`);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-landing-glass.png') });
+    // And down again.
+    await stand(page, { x: mid, z: nf.head - 0.8, yaw: 0 });
+    await sleep(400);
+    await walk(page, 4000);
+    const halfway = await look(page);
+    await walk(page, 4500);
+    const down = await look(page);
+    check('[norfolk] and down again to the foyer floor: its own walls, and its doors, are back', halfway.level === 'landings' && halfway.y < GALLERY - 1.5 && halfway.y > 2 && near(halfway.y, treadAt(halfway.at[1]), 0.16) && down.state.inside === ID && down.level === 'ground' && down.at[1] > nf.foot + 1 && near(down.y, 1.1, 0.03) && down.lists[0] === 1 && down.lists[1] > 100 && down.onFloor && !down.inWall && down.spots.join() === inside.spots.join(), JSON.stringify({ halfway: [halfway.at[1], halfway.y], down: [down.at, down.y, down.level, down.lists] }));
 
     // A fixed view taken now: nothing's drawn over it, and you're put back on the street for it.
     const view = await page.evaluate(async () => {
@@ -441,7 +516,7 @@ if (only.includes('sf')) {
   if (got) {
     await sleep(1500);
     // (All of it but open.js, which is the few lines the game itself has: world/Explore.js.)
-    const SYSTEM = /interiors\/(Interiors|Streamed|Portal|Fade|kit|materials|define|index|shapes)|cities\/norfolk\/interiors|\/assets\/(Interiors|HallLobby|ArenaConcourse)/;
+    const SYSTEM = /interiors\/(Interiors|Streamed|Portal|Fade|kit|materials|define|index|shapes|storeys)|cities\/norfolk\/interiors|\/assets\/(Interiors|HallLobby|ArenaConcourse)/;
     const before = await look(page);
     check('[sf] San Francisco lists no interiors: there’s no manager, no door on its street, and none of the system was fetched', before.state === null && !before.spots.some((s) => s.startsWith('interior:')) && !said.requests.some((r) => SYSTEM.test(r)), said.requests.filter((r) => SYSTEM.test(r)).join(', '));
 

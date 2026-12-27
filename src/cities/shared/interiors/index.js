@@ -24,7 +24,9 @@
  *      (Interiors.js lists all of it). kit.js has what a lobby's fitted out with, materials.js the
  *      surfaces, and kit.js's plainRoom() is a whole room to start from. A room needn't be square:
  *      shapes.js turns a round wall, or anything standing at an angle, into the boxes a walker is
- *      stopped by, and kit.js lays floors, carpets and ceilings round a ring.
+ *      stopped by, and kit.js lays floors, carpets and ceilings round a ring. Nor on one level:
+ *      storeys.js keeps a room with a stair up to a landing or a gallery, a set of lists to each
+ *      storey, and kit.js has the railing that follows the stair.
  *
  * That's all. Nothing in the city's street is edited: the marks at the doors, the F at each of
  * them, the fetching and the letting go are done from here, given the list. San Francisco and
@@ -42,8 +44,9 @@
  *   Interiors.js   the manager: the doors, going in and out, and Explore's walls while you're in
  *   Portal.js      the mark on the ground at a door
  *   Fade.js        the dip to dark as you go through one
- *   kit.js materials.js   floors, seats, planting, rope lines, doors that stay shut; and their surfaces
+ *   kit.js materials.js   floors, seats, planting, rope lines, railings, doors that stay shut; and their surfaces
  *   shapes.js      walls that aren't square to the scene, as boxes. No three.js
+ *   storeys.js     a room on more than one storey: which you're on, and a flight of steps. No three.js
  *
  * WHAT'S ALLOWED IN ONE
  *
@@ -61,3 +64,4 @@ export { Fade } from './Fade.js';
 export { Fitout, Batch, plainRoom, FLOOR_FINISH, CARPET_PILE } from './kit.js';
 export * as finish from './materials.js';
 export * as shapes from './shapes.js';
+export { storeys, flight } from './storeys.js';
