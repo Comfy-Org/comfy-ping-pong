@@ -8,6 +8,7 @@ import { Finishes, rerun, taken } from './finish.js';
  * the count) the list. When a mission or an Easter egg is finished, that line is its own for a few
  * seconds: a tick by its name, and a short note under it (finish.js). And what's been found can
  * be gone back to: its row in the list has a control for it, and the line then shows the way.
+ * The places have one more, at their head: the way to the nearest of them that isn't found yet.
  *
  * It's a layer inside the game's own HUD (ui/HUD.js: `.hud`), so whatever puts that away puts
  * this away with it. And it's never on the stream: Missions.js doesn't make one there, show()
@@ -22,7 +23,9 @@ import { Finishes, rerun, taken } from './finish.js';
  *   hud.way(way, back)                   which way that mission goes next, and how far (Missions.js: _way);
  *                                        and which way it is back to what's being gone back to
  *   hud.next(step)                       which of its steps that is, by name: { id, title } (Engine.next), or null
- *   hud.pin(find)                        what's being gone back to: { id, kind, title }, or null
+ *   hud.pin(find)                        what's being gone back to: { id, kind, title }, or null; or the
+ *                                        place that isn't found yet that's being made for ({ id, kind,
+ *                                        note, seek: true }: its hint, and no name)
  *   hud.recall(entry)                    …and the walker's there: it's said over again
  *   hud.found(entry, tally, current, took)  a find's toast; and, for a mission or an Easter egg, its line
  *                                        (with how long it took, if it was a race)
@@ -43,6 +46,9 @@ const GOING = 0.4;
 const WAITING = 4;
 /** The list's parts, in the order they're shown. */
 const PARTS = [['mission', 'Missions'], ['discovery', 'Places'], ['egg', 'Easter eggs']];
+
+/** The line at the head of the places, for the way to the nearest that isn't found yet: what it says, and what its control is called. */
+const NEW = { title: 'Somewhere new', note: 'The way to the nearest place not found yet.', ask: 'Show the way to the nearest place not found yet', stop: 'Stop showing the way to somewhere new' };
 
 /** Under this much left on a clock (s), it's shown as running out. */
 const HURRY = 10;
@@ -74,16 +80,19 @@ export class Hud {
    * (Engine.journal). `clock`: asks for the clock on the mission under way (Engine.clock).
    * `revisit`: asks to be shown the way back to something found, by its id, or to stop (null):
    * true if the way is being shown (Missions.js: revisit). `follow`: asks for a mission to be kept
-   * to, by its id, or for none (null): true if it's the one that is (Missions.js: follow).
+   * to, by its id, or for none (null): true if it's the one that is (Missions.js: follow). `seek`:
+   * asks to be shown the way to the nearest place that isn't found yet (true), or to stop (false):
+   * true if it's being shown (Missions.js: seek).
    */
-  constructor(root, { title = '', rows = () => [], clock = () => null, revisit = () => false, follow = () => false, env = globalThis, game = null } = {}) {
+  constructor(root, { title = '', rows = () => [], clock = () => null, revisit = () => false, follow = () => false, seek = () => false, env = globalThis, game = null } = {}) {
     this.env = env;
     this.game = game;
     this.rows = rows;
     this.clock = clock;
     this.revisit = revisit;
     this.follow = follow;
-    /** What's being gone back to ({ id, kind, title }), and whose the line is just now: 'pin' (that), 'mission', or nobody's. */
+    this.seek = seek;
+    /** What's being gone back to, or made for ({ id, kind, title, note, seek }), and whose the line is just now: 'pin' (that), 'mission', or nobody's. */
     this._pin = null;
     this._following = null;
     this._clock = '';
@@ -230,7 +239,8 @@ export class Hud {
 
   _name() {
     const mine = this._following === 'mission' && this._step && (this._current?.id === undefined || this._current.id === this._step.id);
-    const text = mine ? this._step.title : '';
+    // (Somewhere that isn't found yet has no name to give, and no steps: what's under "Somewhere new" is its hint.)
+    const text = mine ? this._step.title : this._following === 'pin' && this._pin?.seek ? (this._pin.note ?? '') : '';
     if (text === this._named) return;
     this._named = text;
     this.trackNext.textContent = text;
@@ -279,7 +289,7 @@ export class Hud {
   _line() {
     const done = this.finishes.now;
     const pin = !done && this._pin && !this.clock() ? this._pin : null;
-    const now = done ? { title: done.title, done: done.steps, total: done.steps } : pin ? { title: pin.title, done: 0, total: 0 } : this._current;
+    const now = done ? { title: done.title, done: done.steps, total: done.steps } : pin ? { title: pin.seek ? NEW.title : pin.title, done: 0, total: 0 } : this._current;
     const was = this._following;
     this._following = done || !now ? null : pin ? 'pin' : 'mission';
     // (Whose way it was is nobody's now: the next one is written when it's next worked out.)
@@ -287,6 +297,7 @@ export class Hud {
     this.track.hidden = !now;
     this.track.classList.toggle('done', !!done);
     this.track.classList.toggle('back', !!pin);
+    this.track.classList.toggle('seek', !!pin?.seek);
     if (done || pin) this.track.dataset.kind = (done ?? pin).kind;
     else delete this.track.dataset.kind;
     this.trackDone.textContent = done ? done.note : '';
@@ -302,7 +313,11 @@ export class Hud {
     this._name();
   }
 
-  /** What's being gone back to ({ id, kind, title }), or null for nothing: it has the line, and its row in the list says so. */
+  /**
+   * What's being gone back to ({ id, kind, title }), or null for nothing: it has the line, and its
+   * row in the list says so. Or a place that isn't found yet that's being made for (`seek`): the
+   * line is headed "Somewhere new", not by the place's name, with its hint (`note`) under.
+   */
   pin(find) {
     this._pin = find;
     this._line();
@@ -383,6 +398,8 @@ export class Hud {
       const h = el('h3', '', name);
       h.appendChild(el('span', '', `${mine.filter((r) => r.found).length}/${mine.length}`));
       part.appendChild(h);
+      // (While there's a place left that can be pointed at, the way to the nearest is there to be asked for.)
+      if (mine.some((r) => r.seek)) part.appendChild(this._new());
       let hidden = 0;
       for (const r of mine) {
         if (!r.title && !r.hint) {
@@ -430,6 +447,19 @@ export class Hud {
   }
 
   /**
+   * The line at the head of the places: show the way to the nearest of them that isn't found
+   * yet, or stop. It names none of them. Shown the way, the list shuts, as for the way back.
+   */
+  _new() {
+    const on = !!this._pin?.seek;
+    const row = el('div', `mh-new${on ? ' on' : ''}`);
+    const say = el('div', 'mh-say');
+    say.append(el('div', 'mh-name', NEW.title), el('div', 'mh-sub', NEW.note));
+    row.append(el('i', 'mh-gem'), say, this._arrow('mh-seek', on, on ? NEW.stop : NEW.ask, on ? 'Stop showing the way' : 'Show the way', () => this.seek(!on)));
+    return row;
+  }
+
+  /**
    * The control on the row of a mission that isn't done: follow it, or stop. Followed, it has
    * the tracker's line from the first, with the way to its next step, and keeps it while other
    * missions get further. The list shuts and stays open as it does for the way back.
@@ -474,7 +504,9 @@ export class Hud {
       way: this.track.hidden || this.trackWay.hidden ? null : { text: this.trackFar.textContent, turn: this.trackArrow.hidden ? null : this._turn },
       hurry: !this.track.hidden && this.track.classList.contains('hurry'),
       // (What's being gone back to, while it has the line.)
-      back: this.track.hidden || this._following !== 'pin' ? null : { id: this._pin.id, title: this.trackTitle.textContent },
+      back: this.track.hidden || this._following !== 'pin' || this._pin.seek ? null : { id: this._pin.id, title: this.trackTitle.textContent },
+      // (Somewhere that isn't found yet, while the way to it has the line: what it's headed, and the hint under that.)
+      seek: this.track.hidden || this._following !== 'pin' || !this._pin.seek ? null : { title: this.trackTitle.textContent, hint: this.trackNext.hidden ? null : this.trackNext.textContent },
       toast: this._now && !this._now.going ? { kind: this._now.kind, kicker: this._now.kicker, title: this._now.title } : null,
       waiting: this.queue.length,
       open: !this.list.hidden,

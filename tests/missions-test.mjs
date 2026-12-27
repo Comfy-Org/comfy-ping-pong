@@ -15,7 +15,8 @@
 //             ground (can it be made at a sprint?), the lap of the dome run against its clock with the time
 //             left read off the tracker, the time it took read off its line and kept, the lap run again slower
 //             and then faster for a new best, and the same lap the other way; the pool's two lengths followed to
-//             their mark, run, and run again; a clean console. With --shots each view
+//             their mark, run, and run again; the way to the nearest place that isn't found yet asked for from
+//             the list, stopped, and walked to; a clean console. With --shots each view
 //             is pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
@@ -278,6 +279,65 @@ const leads = (page) =>
       const n = r.querySelector('.mh-n')?.getBoundingClientRect();
       return { id: r.dataset.id, found: r.classList.contains('found'), waits: r.classList.contains('waits'), lead: !!lead, on: lead?.classList.contains('on') ?? false, pressed: lead?.getAttribute('aria-pressed') ?? null, label: lead?.getAttribute('aria-label') ?? null, w: b ? Math.round(b.width) : 0, h: b ? Math.round(b.height) : 0, within: !!b && b.left >= l.left && b.right <= l.right, clear: !!b && !!n && n.right <= b.left + 1 && n.left >= l.left, n: r.querySelector('.mh-n')?.textContent ?? null };
     });
+  });
+
+/**
+ * Somewhere new: the line at the head of the places in the list (if it's open), and the tracker's
+ * line while the way to a place that isn't found yet is being shown: what it's headed, its hollow
+ * diamond, the hint under it, and where the Engine says that place is, with how far its edge is
+ * from the walker. `named`: does that place's own name appear anywhere on the screen?
+ */
+const seeking = (page) =>
+  page.evaluate(() => {
+    const shown = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
+    const m = game.missions;
+    const hud = m.state.hud;
+    const w = game.players[game.localSide].walk.pos;
+    const track = document.querySelector('.mh-track');
+    const title = track.querySelector('.mh-track-title');
+    const under = track.querySelector('.mh-track-next');
+    const t = track.getBoundingClientRect();
+    const u = under.getBoundingClientRect();
+    const mark = getComputedStyle(title, '::before');
+    const to = m.seeking ? m.engine.place(m.seeking) : null;
+    const entry = m.seeking ? m.pack.entries.find((e) => e.id === m.seeking) : null;
+    const list = document.querySelector('.mh-list');
+    const l = list.getBoundingClientRect();
+    const lines = [...document.querySelectorAll('.mh-new')];
+    const line = lines[0] ?? null;
+    const ask = line?.querySelector('.mh-seek') ?? null;
+    const a = ask?.getBoundingClientRect();
+    return {
+      seeking: m.state.seeking,
+      revisiting: m.state.revisiting,
+      following: m.state.following,
+      found: m.state.tally.found,
+      seek: hud.seek,
+      back: hud.back,
+      track: hud.track,
+      way: hud.way,
+      open: hud.open,
+      is: shown(track) && track.classList.contains('seek') && track.classList.contains('back'),
+      // (No fill, and a rule round it: a browser draws one and a half pixels as one or as two.)
+      hollow: mark.backgroundColor === 'rgba(0, 0, 0, 0)' && mark.borderTopStyle === 'solid' && parseFloat(mark.borderTopWidth) >= 1,
+      count: shown(track.querySelector('.mh-track-count')),
+      bar: shown(track.querySelector('.mh-bar')),
+      under: shown(under) ? { text: under.textContent, below: u.top >= title.getBoundingClientRect().bottom - 1, inside: u.left >= t.left && u.right <= t.right + 0.5 && u.bottom <= t.bottom + 0.5, lines: Math.round(u.height / parseFloat(getComputedStyle(under).lineHeight)), cut: under.scrollWidth > under.clientWidth + 1 } : null,
+      inside: shown(track) && t.left >= 0 && t.right <= innerWidth && t.top >= 0 && t.bottom <= innerHeight,
+      box: { x: Math.round(t.left), y: Math.round(t.top), w: Math.round(t.width), h: Math.round(t.height) },
+      to: to ? { id: to.id, x: to.x, z: to.z, r: to.r, facing: to.facing } : null,
+      metres: to ? Math.max(0, Math.hypot(to.x - w.x, to.z - w.z) - to.r) : null,
+      kind: entry?.kind ?? null,
+      hint: entry?.hint ?? null,
+      trigger: entry ? { type: entry.trigger.type, at: entry.trigger.at ?? null, box: entry.trigger.box ?? null } : null,
+      // (Its own name is nowhere: not on its line, and not in the list, where it's still a hint.)
+      named: entry ? document.querySelector('.missions-hud').textContent.includes(entry.title) : false,
+      title: entry?.title ?? null,
+      lines: lines.length,
+      line: line
+        ? { part: line.parentElement.querySelector('h3')?.firstChild.textContent ?? null, first: line.previousElementSibling?.tagName === 'H3', name: line.querySelector('.mh-name')?.textContent ?? null, sub: line.querySelector('.mh-sub')?.textContent ?? null, on: ask?.classList.contains('on') ?? false, pressed: ask?.getAttribute('aria-pressed') ?? null, label: ask?.getAttribute('aria-label') ?? null, w: a ? Math.round(a.width) : 0, h: a ? Math.round(a.height) : 0, inside: !!a && a.left >= l.left && a.right <= l.right + 0.5 }
+        : null,
+    };
   });
 
 const apart = (a, b) => !a || !b || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
@@ -1051,6 +1111,77 @@ if (only.includes('norfolk')) {
     check('[norfolk] …and is found by standing on the river walk and looking into it, no sooner than it asks', shy && gold && stared >= 3500, `${stared} ms looked at`);
     await put(page, 30, 78, 300);
 
+    // Somewhere new: the places in the list have a line at their head that shows the way to the nearest of them that
+    // isn't found yet. Not by its name, which it hasn't got until it's found.
+    {
+      await settled(page, 12000);
+      await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 15000 }).catch(() => {});
+      await page.evaluate(() => (window.__said.length = 0));
+      const quiet = await seeking(page);
+      const nearest = await page.evaluate(() => {
+        const e = game.missions.engine;
+        const to = e.nearest();
+        const all = game.missions.pack.entries.filter((x) => x.kind === 'discovery' && !e.has(x.id)).map((x) => x.id);
+        return { id: to?.id ?? null, left: all.length, offered: e.journal().filter((r) => r.seek).map((r) => r.id).join() === all.join(), eggs: game.missions.pack.entries.filter((x) => x.kind === 'egg' && !e.has(x.id)).length };
+      });
+      await page.keyboard.press('j');
+      await sleep(250);
+      const offer = await seeking(page);
+      if (SHOTS) {
+        await page.evaluate(() => document.querySelector('.mh-new')?.scrollIntoView({ block: 'center' }));
+        await page.screenshot({ path: path.join(OUT, 'missions-somewhere-new-list.png') });
+      }
+      check('[norfolk] the places in the list have a line at their head for the way to the nearest that isn’t found yet; no other part has one, and it names nothing', offer.open && offer.lines === 1 && offer.line?.part === 'Places' && offer.line.first && offer.line.name === 'Somewhere new' && offer.line.sub === 'The way to the nearest place not found yet.' && !offer.line.on && offer.line.pressed === 'false' && offer.line.label === 'Show the way to the nearest place not found yet' && offer.line.w >= 24 && offer.line.h >= 24 && offer.line.inside && nearest.left >= 2 && nearest.offered && nearest.eggs >= 1 && offer.seeking === null, JSON.stringify({ line: offer.line, nearest }));
+      // The real mouse: the list shuts, and the line is the way there.
+      await page.click('.mh-new .mh-seek');
+      await sleep(500);
+      const shown = await seeking(page);
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-somewhere-new.png') });
+      check('[norfolk] a click on it shuts the list and gives the tracker’s line to the way there: “Somewhere new” with a hollow diamond, the arrow and how far, and no steps or bar', shown.seeking === nearest.id && shown.kind === 'discovery' && !shown.open && shown.is && shown.hollow && shown.track === 'Somewhere new' && shown.seek?.title === 'Somewhere new' && shown.back === null && shown.revisiting === null && !shown.count && !shown.bar && shown.inside && shown.way?.text === farAs(shown.metres) && shown.way.turn !== null, JSON.stringify({ seeking: shown.seeking, track: shown.track, way: shown.way, metres: shown.metres, hollow: shown.hollow }));
+      check('[norfolk] under it is that place’s hint, whole, as the list has it; and its name is nowhere on the screen', !!shown.hint && shown.under?.text === shown.hint && shown.seek.hint === shown.hint && shown.under.below && shown.under.inside && !shown.under.cut && shown.under.lines >= 1 && shown.under.lines <= 3 && !shown.named && !!shown.title, JSON.stringify({ hint: shown.hint, under: shown.under, named: shown.named }));
+      // In the list its control is lit. Going back to something found takes its place; asking again takes that one's.
+      await page.keyboard.press('j');
+      await sleep(250);
+      const lit = await seeking(page);
+      await page.click('.mh-row[data-id=great-dome] .mh-go');
+      await sleep(300);
+      const aside = await seeking(page);
+      await page.keyboard.press('j');
+      await sleep(250);
+      const unlit = await seeking(page);
+      await page.click('.mh-new .mh-seek');
+      await sleep(300);
+      const again = await seeking(page);
+      check('[norfolk] in the list its control is lit and says so; the way back to something found takes its place, and asking again takes that one’s: one or the other', lit.open && lit.line?.on && lit.line.pressed === 'true' && lit.line.label === 'Stop showing the way to somewhere new' && !lit.named && aside.seeking === null && aside.revisiting === 'great-dome' && aside.seek === null && aside.back?.id === 'great-dome' && aside.track === 'The Great Dome' && !aside.is && unlit.line && !unlit.line.on && again.seeking === nearest.id && again.revisiting === null && again.track === 'Somewhere new' && !again.open, JSON.stringify({ lit: lit.line, aside: [aside.seeking, aside.revisiting, aside.track], again: [again.seeking, again.revisiting, again.track] }));
+      // A click on it while it's lit stops: the list stays open, and the line is whose it was.
+      await page.keyboard.press('j');
+      await sleep(250);
+      await page.click('.mh-new .mh-seek');
+      await sleep(300);
+      const stopped = await seeking(page);
+      check('[norfolk] a click on it again stops, with the list left open, the line whose it was before, and nothing found by any of it', stopped.seeking === null && stopped.seek === null && stopped.open && stopped.line && !stopped.line.on && stopped.track === quiet.track && stopped.found === quiet.found, JSON.stringify({ seeking: stopped.seeking, track: [quiet.track, stopped.track], found: [quiet.found, stopped.found] }));
+      // Asked for once more, and walked to: it's found as any place is, and that's the end of it.
+      await page.click('.mh-new .mh-seek');
+      await sleep(300);
+      const off = await seeking(page);
+      const t = off.trigger;
+      const [sx, sz] = t?.box ? [(t.box[0] + t.box[2]) / 2, (t.box[1] + t.box[3]) / 2] : [off.to?.x ?? 30, off.to?.z ?? 78];
+      // (Nearly there first: the line says how far, to the nearest five metres.)
+      await put(page, sx + (off.to?.r ?? 0) + 12, sz, 400);
+      const nearly = await seeking(page);
+      await put(page, sx, sz, 300);
+      if (off.to?.facing) await face(page, ...off.to.facing);
+      const got = await page.waitForFunction((id) => window.__said.includes(`found ${id}`), off.seeking, { timeout: 15000 }).then(() => true, () => false);
+      const toast = await page.waitForFunction((title) => ((t) => t?.kicker === 'Discovered' && t.title === title)(game.missions.state.hud.toast), off.title, { timeout: 12000 }).then(() => true, () => false);
+      const there = await seeking(page);
+      const heard = await page.evaluate(() => [...window.__said]);
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-somewhere-new-found.png') });
+      check('[norfolk] walked to, it’s found as any place is: one more in the count, its name said for the first time in its toast, and nothing else found on the way', off.seeking === nearest.id && nearly.way?.text === farAs(nearly.metres) && nearly.metres > 5 && nearly.metres < 30 && got && toast && there.found === quiet.found + 1 && heard.filter((x) => x.startsWith('found ')).join() === `found ${nearest.id}`, JSON.stringify({ id: off.seeking, nearly: [nearly.way, nearly.metres], got, toast, found: [quiet.found, there.found], heard }));
+      check('[norfolk] and that’s the end of it: nothing’s made for any more, the line is whose it was, and the next nearest is another place', there.seeking === null && there.seek === null && there.track === quiet.track && (await page.evaluate((id) => ((to) => !to || to.id !== id)(game.missions.engine.nearest()), nearest.id)), JSON.stringify({ seeking: there.seeking, track: [quiet.track, there.track] }));
+      await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 12000 }).catch(() => {});
+      await put(page, 30, 78, 300);
+    }
+
     // Another visit.
     const leaving = await look(page);
     const total = leaving.state.tally.found;
@@ -1068,7 +1199,7 @@ if (only.includes('norfolk')) {
         })
       : null;
     check('[norfolk] and the lap’s best time is there on the next visit, to be bettered', !!lapKept && typeof leaving.kept.best?.['victory-lap'] === 'number' && JSON.stringify(visit.kept.best) === JSON.stringify(leaving.kept.best) && JSON.stringify(lapKept.best) === JSON.stringify(leaving.kept.best) && lapKept.row === `Best ${taken(leaving.kept.best['victory-lap'])}. Run it again from its start.`, JSON.stringify(lapKept));
-    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 26 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
+    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 27 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
   }
   check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | ') || `${said.warnings.length} warnings`);
   await context.close();
@@ -1199,6 +1330,24 @@ if (only.includes('phone')) {
     await sleep(300);
     const stopped = await going(page);
     check('[phone] and a tap on it again in the list stops it', stopped.revisiting === null && stopped.back === null && stopped.open && stopped.rows.every((r) => !r.on), JSON.stringify({ revisiting: stopped.revisiting, open: stopped.open }));
+    {
+      // Somewhere new, with a thumb: the line at the head of the places has a control as big, and a tap on it shuts the
+      // list and shows the way. With the list open again the hint gives its line up to it, as a step's name does.
+      const asked = await seeking(page);
+      await page.tap('.mh-new .mh-seek');
+      await sleep(400);
+      const made = await seeking(page);
+      const beside = await look(page);
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-somewhere-new.png') });
+      await page.tap('.mh-chip');
+      await sleep(300);
+      const over = await seeking(page);
+      await page.tap('.mh-new .mh-seek');
+      await sleep(300);
+      const let2 = await seeking(page);
+      check('[phone] the places’ line for somewhere new has a control big enough for a finger, inside the list; a tap on it shuts the list, and the way is in the line with the hint under it, on the screen and clear of the map and the options button', asked.open && asked.lines === 1 && asked.line?.w >= 40 && asked.line.h >= 40 && asked.line.inside && !asked.line.on && !!made.seeking && made.kind === 'discovery' && !made.open && made.is && made.track === 'Somewhere new' && made.inside && made.way?.text === farAs(made.metres) && made.under?.text === made.hint && made.under.inside && !made.under.cut && !made.named && apart(made.box, beside.map) && apart(made.box, beside.more), JSON.stringify({ line: asked.line, made: [made.seeking, made.track, made.way, made.under], box: made.box }));
+      check('[phone] with the list open the hint gives its line up to it, and the control is lit; a tap on it stops, and the list stays open', over.open && over.seeking === made.seeking && over.under === null && over.line?.on && over.line.pressed === 'true' && let2.seeking === null && let2.seek === null && let2.open && !let2.line?.on && let2.found === asked.found, JSON.stringify({ over: [over.seeking, over.under, over.line?.on], stopped: [let2.seeking, let2.open] }));
+    }
     await page.tap('.mh-chip');
     await sleep(200);
     // Following, with a thumb: a mission that isn't done has the same control, as big, with its count beside it.

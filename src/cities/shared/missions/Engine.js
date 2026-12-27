@@ -14,6 +14,8 @@
  *   engine.way();          // where the mission under way goes next: { id, x, z, r, facing }
  *   engine.next();         // …and which of its steps that is, by name: { id, index, title }
  *   engine.back(id);       // where something that's been found is, to go back to: the same
+ *   engine.nearest();      // the nearest place that isn't found yet, to be shown the way to: the same
+ *   engine.place(id);      // …and where one such place is, while it's still to find
  *   engine.follow(id);     // keep to this mission from here on (null: to none): `engine.chosen`
  *   engine.pass(seconds);  // time that went by with the walker off the street: a race's clock doesn't stop for it
  *   engine.best;           // how long each race took, at its best: { id: seconds }
@@ -25,6 +27,9 @@
  * The mission that's under way is the one that last got somewhere. One that's been chosen
  * (follow) is under way before any of it is done, and stays so while others get further: until
  * it's found, or another is chosen, or none. Only a race with its clock up comes before it.
+ *
+ * A place that isn't found can be pointed at (nearest, place): a place, and nothing else. An Easter
+ * egg is to be looked for, and where one is is never said; a mission is followed.
  *
  * An entry is live while it's unfound, everything it comes `after` is found, and the piece of the
  * city it belongs to (`chunk`) is built. Only live entries are asked anything, and only live
@@ -330,6 +335,8 @@ export class Engine {
         // (A mission that isn't done, and whose turn has come, can be followed. Is it the one that is?)
         follow: this._open({ entry }),
         followed: entry.id === this.chosen,
+        // (A place that isn't found, and can be pointed at: one of those the nearest is chosen from.)
+        seek: !found && !!this.place(entry.id),
         count: [done, total],
       };
     });
@@ -411,6 +418,36 @@ export class Engine {
     const it = id in this.found ? this.byId.get(id) : null;
     const to = it ? it.root.where(at, this._all) : null;
     return to ? { id, x: to.x, z: to.z, r: to.r, facing: to.facing } : null;
+  }
+
+  /**
+   * Where a place that isn't found yet is, to be shown the way to: { id, x, z, r, facing }. Only a
+   * place (a discovery) whose turn has come: null for what's found, for an Easter egg or a mission
+   * (asking says nothing of where those are), and for a place with no one place to make for (a
+   * zone that doesn't say where in it). A piece of the city that isn't built yet is no bar: it's
+   * built by the time the walker is near it.
+   */
+  place(id, at = this._at ?? ORIGIN) {
+    const it = this.byId.get(id);
+    if (!it || it.entry.kind !== 'discovery' || it.entry.id in this.found || !it.entry.after.every((a) => a in this.found)) return null;
+    const to = it.root.where(at, this._ctx);
+    return to ? { id, x: to.x, z: to.z, r: to.r, facing: to.facing } : null;
+  }
+
+  /**
+   * The nearest of those to `at` (to its edge: a wide place is near sooner than a small one), or
+   * null if there's none left to point at.
+   */
+  nearest(at = this._at ?? ORIGIN) {
+    let best = null;
+    let least = Infinity;
+    for (const { entry } of this.items) {
+      const to = this.place(entry.id, at);
+      if (!to) continue;
+      const d = Math.hypot(to.x - at.x, to.z - at.z) - to.r;
+      if (d < least) (least = d), (best = to);
+    }
+    return best;
   }
 
   /**

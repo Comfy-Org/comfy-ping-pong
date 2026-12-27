@@ -27,6 +27,10 @@
  * A mission can be followed from the list before any of it is done (follow): the tracker keeps
  * to it, and points the way to where it begins.
  *
+ * And the list can be asked for somewhere new (seek): the tracker shows the way to the nearest
+ * place that isn't found yet, without its name, until it's found. Only a place: where an Easter
+ * egg is, is never said.
+ *
  * A race that can be run again (schema.js: `again`) is, from its first step, once it's found. A
  * better time is made as much of as finding it was; a slower one is only said.
  *
@@ -75,9 +79,13 @@ export class Missions {
     this._begun = false;
     /** What the walker's being shown the way back to (an entry's id), or null. */
     this.revisiting = null;
+    /** …or the place that isn't found yet that they're being shown the way to (its id), or null. One or the other. */
+    this.seeking = null;
     this._at = { x: 0, z: 0, speed: 0, zone: '', lookX: 0, lookZ: 0, built: (id) => this._built(id) };
 
     this.engine.on('found', ({ entry, tally, took }) => {
+      // (The place the walker was being shown the way to: it's found, and that's the end of that.)
+      if (this.seeking === entry.id) this.seek(false);
       this._run(entry);
       this.hud?.found(entry, tally, this.engine.current(), took);
       game.emit?.('missionFound', { id: entry.id, kind: entry.kind, city: pack.city, tally });
@@ -98,6 +106,8 @@ export class Missions {
     this.engine.on('reset', ({ tally }) => {
       // (Nothing's gone back to that isn't found any more.)
       if (this.revisiting && !this.engine.has(this.revisiting)) this.revisit(null);
+      // (…and nowhere's made for that can't be any more: its turn may have gone with what was forgotten.)
+      if (this.seeking && !this.engine.place(this.seeking)) this.seek(false);
       this.hud?.forget?.();
       this.hud?.tally(tally, this.engine.current());
     });
@@ -148,6 +158,11 @@ export class Missions {
         hud?.recall?.(entry);
         back = null;
       }
+      // Or somewhere that isn't found yet: the way there, as to a mission's step (a view's place says where to look).
+      if (this.seeking) {
+        back = this._toward(this.engine.place(this.seeking, at), at);
+        if (!back) this.seek(false);
+      }
       hud?.way?.(this._way(at), back);
       // …and which of its steps that is, by name.
       hud?.next?.(this.engine.next(at));
@@ -167,7 +182,7 @@ export class Missions {
 
   _hud() {
     if (this.hud || !this.Hud) return this.hud;
-    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, rows: () => this.engine.journal(), clock: () => this.engine.clock(), revisit: (id) => this.revisit(id), follow: (id) => this.follow(id), env: this.env, game: this.game });
+    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, rows: () => this.engine.journal(), clock: () => this.engine.clock(), revisit: (id) => this.revisit(id), follow: (id) => this.follow(id), seek: (on) => this.seek(on), env: this.env, game: this.game });
     this.hud.tally(this.engine.tally(), this.engine.current());
     return this.hud;
   }
@@ -179,9 +194,31 @@ export class Missions {
    */
   revisit(id = null) {
     const entry = id && this.engine.back(id, this._at) ? this.engine.byId.get(id).entry : null;
+    // (Asked for somewhere to go back to, the walker's no longer after somewhere new. Asked to stop, that's left be.)
+    if (!entry && this.seeking) return false;
+    this.seeking = null;
     this.revisiting = entry ? entry.id : null;
     this.hud?.pin?.(entry ? { id: entry.id, kind: entry.kind, title: entry.title } : null);
     return !!entry;
+  }
+
+  /**
+   * Show the way to the nearest place that isn't found yet, or stop showing it (false). The
+   * tracker's line is then that place's, with no name to it ("Somewhere new", and its hint if
+   * the pack gave it one), the way there and how far. It's the place that was nearest when it
+   * was asked for, and stays that one until it's found: true if there was one to show the way
+   * to. Only a place (Engine.nearest). It isn't kept between visits.
+   */
+  seek(on = true) {
+    const to = on ? this.engine.nearest(this._at) : null;
+    // (Asked to stop with nothing sought, whatever's being gone back to is left be.)
+    if (!to && !this.seeking) return false;
+    this.revisiting = null;
+    this.seeking = to ? to.id : null;
+    const entry = to ? this.engine.byId.get(to.id).entry : null;
+    // (Its name isn't given: it hasn't been found. Its hint is what the list says of it already.)
+    this.hud?.pin?.(entry ? { id: entry.id, kind: entry.kind, note: entry.hint, seek: true } : null);
+    return !!to;
   }
 
   /**
@@ -192,8 +229,9 @@ export class Missions {
    */
   follow(id = null) {
     const on = this.engine.follow(id);
-    // (Whatever was being gone back to is let go of: the walker's asked for something else.)
+    // (Whatever was being gone back to, or made for, is let go of: the walker's asked for something else.)
     if (on && this.revisiting) this.revisit(null);
+    if (on && this.seeking) this.seek(false);
     this._shown = this.engine.rev;
     this.hud?.tally(this.engine.tally(), this.engine.current());
     return on;
@@ -308,6 +346,7 @@ export class Missions {
       current: this.engine.current(),
       following: this.engine.chosen,
       revisiting: this.revisiting,
+      seeking: this.seeking,
       spots: this._mine.map((s) => ({ id: s.find, label: s.label, x: s.x, z: s.z, r: s.r })),
       hud: this.hud?.state ?? null,
     };
