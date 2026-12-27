@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, Group,
+import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, Frustum, Group,
   InstancedBufferGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
   Scene, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
@@ -371,6 +371,35 @@ test('instance blocks inherit crossing camera planes without clipping shadow-onl
     assert.ok(checks() - before < 2 * xs.length, 'only one camera plane per post plus group checks');
   }
   stop();
+});
+
+test('moving sun skips resolved instance planes independently of the camera', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 131);
+  posts.castShadow = true;
+  // A solid block, a block straddling the sun's edge, then a short camera-visible tail.
+  const xs = Array.from({ length: posts.count }, (_, i) => i >= 128 ? 30 : i < 64 || i % 2 ? 0 : 12);
+  xs.forEach((x, i) => posts.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, -10)));
+  chunks.addStatic('posts', posts, { cullInstances: 'perPass' });
+  const camera = new PerspectiveCamera(), sun = new Frustum();
+  const view = new Box3(new Vector3(29, -1, -11), new Vector3(31, 1, -9));
+  let checks = 0;
+  for (const plane of sun.planes) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  const positions = () => Array.from({ length: posts.count }, (_, i) => posts.instanceMatrix.getComponent(i, 12));
+  for (const x of [0, 12, -10.25, 0]) {
+    sun.setFromProjectionMatrix(new Matrix4().makeOrthographic(x - 10, x + 10, 3, -3, 1, 30));
+    checks = 0;
+    chunks.update(at(30), view, sun, { camera });
+    const casters = xs.filter(p => Math.abs(p - x) <= 10.5);
+    assert.deepEqual(positions(), [30, 30, 30, ...casters]);
+    posts.onBeforeRender(null, null, camera);
+    assert.deepEqual(positions(), [30, 30, 30]);
+    posts.onAfterRender(null, null, camera);
+    assert.ok(checks < 2 * xs.length, 'only crossing shadow planes need further tests');
+  }
 });
 
 test('fully visible instance blocks and runs skip member checks and keep the shadow tail', () => {

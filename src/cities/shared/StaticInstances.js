@@ -7,6 +7,10 @@ const RUN = 8;
 const RUNS_PER_BLOCK = 8;
 const BLOCK = RUN * RUNS_PER_BLOCK;
 
+function intersects(view, box, mask) {
+  return mask === 0 || (mask > 0 && clipMask(view, box, mask, true) >= 0);
+}
+
 /**
  * Cull static, opaque InstancedMeshes without splitting a batch into more draws.
  * Snapshot after placement. The source matrices and optional colours stay in
@@ -88,15 +92,16 @@ export function staticInstances(root, lod, perPass) {
       const nearSquared = levels && tierBoundary(lod.midAt, 1, batch.level, lod) ** 2;
       let nearest = Infinity;
       let count = 0, casters = 0;
-      let blockMask = view ? ALL_PLANES : 0, blockInShadow = view && shadow;
+      let blockMask = view ? ALL_PLANES : 0;
+      let sunBlockMask = view && shadow ? ALL_PLANES : -1;
       for (let start = 0, end; start < boxes.length; start = end) {
         // Carry each pass's visibility down to the runs. Skip both levels
         // when neither the camera nor the sun needs this block.
         if (blocks.length && start % BLOCK === 0) {
           const block = blocks[start / BLOCK];
           blockMask = view ? clipMask(view, block, ALL_PLANES) : 0;
-          blockInShadow = blockMask !== 0 && shadow && shadow.intersectsBox(block);
-          if (blockMask < 0 && !blockInShadow) {
+          sunBlockMask = blockMask !== 0 && shadow ? clipMask(shadow, block, ALL_PLANES) : -1;
+          if (blockMask < 0 && sunBlockMask < 0) {
             end = start + BLOCK;
             continue;
           }
@@ -106,12 +111,13 @@ export function staticInstances(root, lod, perPass) {
         // Fully visible instances already belong to the camera prefix.
         // Keep measuring their LOD distance, but skip tests for extra casters.
         const mask = blockMask > 0 && bounds ? clipMask(view, bounds, blockMask) : blockMask;
-        const inShadow = mask !== 0 && blockInShadow && (!bounds || shadow.intersectsBox(bounds));
-        if (mask < 0 && !inShadow) continue;
+        const sunMask = mask !== 0 && sunBlockMask > 0 && bounds
+          ? clipMask(shadow, bounds, sunBlockMask) : sunBlockMask;
+        if (mask < 0 && sunMask < 0) continue;
         for (let i = start; i < end; i++) {
           const box = boxes[i];
-          const visible = mask === 0 || (mask > 0 && clipMask(view, box, mask, true) >= 0);
-          if (!visible && (!inShadow || !shadow.intersectsBox(box))) continue;
+          const visible = intersects(view, box, mask);
+          if (!visible && !intersects(shadow, box, sunMask)) continue;
           if (levels && position && nearest > nearSquared) {
             const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
             const dy = y === null ? 0 : Math.max(box.min.y - y, 0, y - box.max.y);
