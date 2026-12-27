@@ -101,6 +101,7 @@ export function pierOffset(i, bays, pitch) {
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }) {
   const level = gallery - 1.26;
+  const soffit = level - 0.018, westSoffit = { y: soffit, centres: [] };
   const shoulder = [1.42, 1.56, 0.25], head = [0.76, 0.76, 0.16];
   const column = shaft(floor, level, gallery, shoulder, head);
   const lamp = new THREE.BoxGeometry(0.44, 0.12, 0.84).rotateX(-0.57);
@@ -248,7 +249,8 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const n = Math.ceil(clear / 2.4), step = clear / n;
       for (let k = 0; k < n; k++) {
         const centre = u + 0.29 + (k + 0.5) * step;
-        box(shade, centre, (lip + inner) / 2, level - 0.018, step - 0.038, 0.11, lip - inner);
+        box(shade, centre, (lip + inner) / 2, soffit, step - 0.038, 0.11, lip - inner);
+        if (west && i > 0 && i < bays - 1) westSoffit.centres.push(centre);
       }
     }
     // Close the four outside corners beneath the wraparound gallery.
@@ -261,7 +263,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         const u = side * (beam + span / 2);
         box(stone, u, back + 0.16, level - 0.15, span, 0.3, 0.32);
         for (const t of [0.25, 0.75]) {
-          box(shade, u, lip - t * (depth - 0.32), level - 0.018,
+          box(shade, u, lip - t * (depth - 0.32), soffit,
             span - 0.038, 0.11, (depth - 0.32) / 2 - 0.038);
         }
       }
@@ -302,5 +304,5 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
 
   // The glazing uses these same bearings for the near reflections.
   return { x, z, level: gallery, top: PIER_H, shoulder, head,
-    plazaPitch, west: [w / 2, westInset, plazaPitch], side: [d / 2, flankInset, sidePitch] };
+    westSoffit, plazaPitch, west: [w / 2, westInset, plazaPitch], side: [d / 2, flankInset, sidePitch] };
 }
