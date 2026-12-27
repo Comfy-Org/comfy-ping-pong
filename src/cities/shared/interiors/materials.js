@@ -120,6 +120,8 @@ export const doorLeaf = () => standard({ color: '#4a2c20', roughness: 0.62, emis
 export const brass = () => standard({ color: '#ceb993', roughness: 0.36, metalness: 0.24 });
 /** Bronze sections round a door. (Norfolk's bronze().) */
 export const bronze = () => standard({ color: '#8a7152', roughness: 0.46, metalness: 0.25 });
+/** Dark painted metal: balustrades and handrails. (Norfolk's galleryMetal(), which Chrysler Hall's own stair rails are.) */
+export const ironwork = () => standard({ color: '#26323c', roughness: 0.46, metalness: 0.25 });
 /** Bench cushions, in dark green velvet. */
 export const upholstery = () => standard({ color: '#31503f', roughness: 0.92, emissive: '#0c1710' });
 /** The rope of a rope line. */

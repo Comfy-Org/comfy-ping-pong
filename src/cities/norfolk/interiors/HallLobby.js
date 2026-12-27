@@ -1,6 +1,7 @@
 import { Fitout, FLOOR_FINISH, CARPET_PILE } from '../../shared/interiors/kit.js';
 import * as finish from '../../shared/interiors/materials.js';
-import { hallLobbyPlan, FLOOR, GALLERY, SOFFIT, VESTIBULE, STAIR } from './hallLobbyPlan.js';
+import { storeys } from '../../shared/interiors/storeys.js';
+import { hallLobbyPlan, FLOOR, GALLERY, SOFFIT, VESTIBULE, STAIR, RAIL, LANDING } from './hallLobbyPlan.js';
 
 /**
  * Chrysler Hall's foyer, fitted out to be walked through.
@@ -10,8 +11,14 @@ import { hallLobbyPlan, FLOOR, GALLERY, SOFFIT, VESTIBULE, STAIR } from './hallL
  * auditorium, because all of it shows through the glass from the plaza. None of that is touched or
  * drawn again. This is what a foyer has that a view through a window doesn't need: a finished
  * floor and its carpets, a lit ceiling under the dress circle, somewhere to sit, planting, the
- * doors of the auditorium (shut), a rope across the foot of each stair, and a wall where the
- * public part of the building ends.
+ * doors of the auditorium (shut), and a wall where the public part of the building ends.
+ *
+ * The two flights are climbed, to their landings: a balcony each over the tall hall, against the
+ * glass. The hall draws the treads, a rail down the glass side of each flight, and the guard along
+ * the dress circle's lip, which closes the landings off from the dress circle itself. The foyer
+ * adds the rail down the other side of each flight and along the two edges of each landing that
+ * are open to the hall, and a bench up there by the glass. It's a room on two storeys
+ * (shared/interiors/storeys.js): the ground floor, and the flights with their landings.
  *
  * It stands where the building does, so what's through the glass from in here is the plaza itself.
  * Fetched when you come up to a door, and let go when you've walked away (shared/interiors).
@@ -31,19 +38,38 @@ export function buildHallLobby(footprint) {
   tallHall(fit, plan);
   underTheCircle(fit, plan);
   for (const side of [-1, 1]) sideLobby(fit, plan, side);
+  // What stands on the landings stops you up there, and not on the floor underneath them.
+  const aloft = fit.on(GALLERY, () => plan.flights.forEach((f) => landing(fit, plan, f)));
 
   const group = fit.build('Chrysler Hall foyer');
   const floor = FLOOR + FLOOR_FINISH;
   const onCarpet = (x, z) => carpets.some((c) => x > c.minX && x < c.maxX && z > c.minZ && z < c.maxZ);
+  const level = (x, z) => (onCarpet(x, z) ? floor + CARPET_PILE : floor);
+  const up = storeys({
+    start: 'ground',
+    levels: {
+      ground: {
+        rects: plan.rects,
+        colliders: [...plan.colliders, ...fit.colliders],
+        camRects: plan.camRects,
+        camBlocks: plan.camBlocks,
+        // (The first treads of each flight are the ground floor's too: they're the way onto it.)
+        groundAt: (x, z) => Math.max(level(x, z), plan.stairGround(x, z, true) ?? 0),
+        surfaceAt: (x, z) => (onCarpet(x, z) ? 'carpet' : 'concrete'),
+      },
+      landings: {
+        ...plan.upper,
+        colliders: [...plan.upper.colliders, ...aloft],
+        groundAt: (x, z) => Math.max(floor, plan.stairGround(x, z) ?? 0),
+      },
+    },
+    stairs: plan.stairs,
+  });
   return {
     group,
     floor,
-    groundAt: (x, z) => (onCarpet(x, z) ? floor + CARPET_PILE : floor),
-    surfaceAt: (x, z) => (onCarpet(x, z) ? 'carpet' : 'concrete'),
-    rects: plan.rects,
-    colliders: [...plan.colliders, ...fit.colliders],
-    camRects: plan.camRects,
-    camBlocks: plan.camBlocks,
+    // The lists (the ground floor's, until you're a step or two up a flight), and what keeps them.
+    ...up.room(),
     /** For the checks. */
     plan,
     carpets,
@@ -126,8 +152,8 @@ function ceilings(fit, plan) {
 }
 
 /**
- * The tall hall behind the pool front: a banquette along the back of the box office, a rope
- * across the foot of each flight, planting under the flights where there isn't the height to walk,
+ * The tall hall behind the pool front: a banquette along the back of the box office, a rail down
+ * the open side of each flight, planting under the flights where there isn't the height to walk,
  * and a bench and a planter in each of the two stone corners.
  */
 function tallHall(fit, plan) {
@@ -138,8 +164,14 @@ function tallHall(fit, plan) {
 
   const mid = west + (STAIR.from + STAIR.to) / 2;
   for (const f of flights) {
-    const line = f.foot - f.dir * 0.5;
-    fit.ropeLine([west + STAIR.from + 0.2, mid, west + STAIR.to - 0.2].map((x) => [x, line]));
+    // The hall's own rail is down the glass side: a post every third tread. The same down the other, to the top tread.
+    const side = (west + RAIL.east - f.stair.x) * (f.dir > 0 ? 1 : -1);
+    const posts = [];
+    for (const i of [...Array.from({ length: STAIR.steps / 3 }, (_, n) => n * 3), STAIR.steps - 1]) {
+      const t = f.stair.tread(i, side);
+      posts.push([t.x, t.y, t.z]);
+    }
+    fit.railing(posts, { surface: finish.ironwork, post: 0.085, rail: 0.12 });
     // From where there's a hand's clearance over the planting, to where you can walk under.
     const first = 12;
     const from = f.foot + f.dir * first * run;
@@ -153,6 +185,23 @@ function tallHall(fit, plan) {
     fit.planter(x, glass + side * 0.02, 3.4, 0.66, 0.55);
     fit.bench(x, glass - side * 2.7, 0, 2.4);
   }
+}
+
+/**
+ * A landing at the head of a flight: a guard along the two edges that are open to the hall (the
+ * far one, and the near one beside the head of the stair, as far as the hall's own rail), and a
+ * bench by the glass. (Stood on the landing: `fit.on(GALLERY, …)`.)
+ */
+function landing(fit, plan, f) {
+  const { west, lip } = plan;
+  const guard = (x0, x1, z) => {
+    const n = Math.max(1, Math.round((x1 - x0) / 1.15));
+    // (As high as the hall's own guard along the lip, which it meets.)
+    fit.railing(Array.from({ length: n + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / n, GALLERY, z]), { surface: finish.ironwork, height: 1.07, rail: 0.1 });
+  };
+  guard(west + 0.12, lip - 0.2, f.far - f.dir * 0.08);
+  guard(west + 0.12, west + RAIL.west - 0.09, f.head + f.dir * 0.08);
+  fit.bench(west + 0.72, f.head + f.dir * (LANDING.deep / 2 + 0.2), Math.PI / 2, 2.2);
 }
 
 /**
