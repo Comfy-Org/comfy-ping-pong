@@ -164,7 +164,7 @@ function channelledPier(w,m,a,b){
   }
 }
 
-function streetWing(w,m,doorBay,{start=0,stop=w.length,returnWall=false,count}={}){
+function streetWing(w,m,doorBay,{start=0,stop=w.length,returnWall=false,count,upper=w}={}){
   const n=count??Math.max(1,Math.round(w.length/5)),pitch=w.length/n,head=5.17;
   // Leave the wall in the reveals instead of placing glass on the plaster.
   const wall=(l,r,lo,hi)=>w.box(m.stucco,l,r,lo,hi,-.28,0);
@@ -177,10 +177,21 @@ function streetWing(w,m,doorBay,{start=0,stop=w.length,returnWall=false,count}={
     wall(x+half,b,.05,head);
     if(!door)wall(x-half,x+half,.05,lo);
     wingWindow(w,m,x,half,lo,head,false,door,door&&!returnWall&&j===0 ? .51 : 0);
-    wall(a,x-1.45,7.02,9.10);
-    wall(x-.39,x+.39,7.02,9.10);
-    wall(x+1.45,b,7.02,9.10);
-    for(const dx of [-.92,.92])wingWindow(w,m,x+dx,.53,7.02,9.10,true);
+  }
+  // The street elevation has close groups of four upper lights between
+  // the rusticated piers. Recess the entire band behind the head course,
+  // including the short two-light bay beside the main arch.
+  for(let j=0;j<n;j+=2){
+    const a=Math.max(start,j*pitch),b=Math.min(stop,(j+2)*pitch);
+    const lights=Math.min(n-j,2)*2,step=Math.min((b-a)/(lights+1.55),2.04);
+    let edge=a;
+    for(let k=0;k<lights;k++){
+      const x=(a+b)/2+(k-(lights-1)/2)*step;
+      upper.box(m.stucco,edge,x-.53,7.02,9.10,-.28,0);
+      wingWindow(upper,m,x,.53,7.02,9.10,true);
+      edge=x+.53;
+    }
+    upper.box(m.stucco,edge,b,7.02,9.10,-.28,0);
   }
   wall(start,stop,head,7.02);
   wall(start,stop,9.10,11.04);
@@ -192,6 +203,7 @@ function streetWing(w,m,doorBay,{start=0,stop=w.length,returnWall=false,count}={
     const half=besidePassage ? .36 : width/2;
     const axis=THREE.MathUtils.clamp(j*pitch,start,stop);
     const a=Math.max(start,axis-half),b=Math.min(stop,axis+half);
+    if(upper!==w)w.box(m.stucco,a,b,7.02,9.10,-.14,0);
     channelledPier(w,m,a,b);
   }
   wingCornice(w,m,start,stop);
@@ -199,7 +211,7 @@ function streetWing(w,m,doorBay,{start=0,stop=w.length,returnWall=false,count}={
     w.box(m.roof,start,stop,10.95,11.06,-9.56,-.28);
     // The north wing has a separate quay elevation. Set the other
     // backing blocks clear of the passage glazing and the window reveals.
-    if(stop===w.length)w.box(m.stucco,start+(start>0?.32:0),stop,.05,10.95,-9.30,-.30);
+    if(stop===w.length)w.box(m.stucco,start+(start>0?.32:0),stop,.05,10.95,-9.30,-.46);
   }
 }
 
@@ -338,18 +350,6 @@ function southWing(batch,wall,m){
 const passLeft=-130.61,passRight=-126.23,passFront=1.16,quay=10.81;
 
 function northWing(wall,m){
-  // Long low equipment screen seen over the north parapet in the
-  // Barreira and Rivera elevations. Fit it between the panel field and
-  // the pavilion. The 2.06 m rise and the landward setback are estimates.
-  const screen=wall(xy([-124.88,4.82]),xy([-116.64,4.82]));
-  const width=screen.length;
-  screen.box(m.iron,0,width,11.06,11.35,-3.45,0);
-  screen.box(m.reveal,0,width,11.35,13.04,-3.45,0);
-  screen.box(m.metal,-.065,width+.065,13.04,13.12,-3.51,.06);
-  for(let i=0;i<6;i++){
-    const a=i*width/6;
-    screen.panel(m.metal,a+.025,a+width/6-.025,11.39,13.01,.026);
-  }
   const corner=[-151.24,quay];
   for(const [a,b,door,count] of [[corner,[-151.24,1.25],0,1],[[passLeft,quay],corner,-1,4]]){
     const w=wall(xy(a),xy(b)),stucco=m.plaster.clone();
@@ -527,19 +527,47 @@ function pierThreeRoad(batch,ground,wall,m,concrete,asphalt){
   fill(asphalt,band(-45.1,-22,-48,-22.7),-.075);
   fill(asphalt,band(-22.1,-5.78,-23.2,-5.9),-.078);
   const paving=palmMedianPaving(concrete,pierThreePalms,{left:north,right:-67,near:-38,far:-19});
-  fill(paving,band(-32.2,-23.8,-33,-25.15),-.04);
-  for(const ring of [band(-35.5,-31.95,-37.2,-32.72),band(-24.28,-21.05,-25.45,-22.33)]){
-    fill(paving,ring,.065);
-    for(let j=0;j<4;j++){
-      const w=wall(xy(ring[j]),xy(ring[(j+1)%4]));
-      w.panel(m.reveal,0,w.length,-.09,.065);
+  // The tracks in the Barreira elevation sit in stone setts below
+  // the concrete palm islands. Continue the Pier 5 gauge and texture
+  // projection through the bend without shifting either street edge.
+  const bed=m.trim.clone();
+  bed.color.set('#b9b2ac');
+  bed.map=new THREE.TextureLoader().load(new URL('./textures/pier-31-setts.webp',import.meta.url).href);
+  bed.map.colorSpace=THREE.SRGBColorSpace;
+  bed.map.wrapS=bed.map.wrapT=THREE.RepeatWrapping;
+  bed.map.repeat.setScalar(.42);
+  bed.map.rotation=-Math.atan2(11,63.9);
+  bed.map.anisotropy=8;
+  bed.userData.groundTiling=true;
+  const west=[-31.95,-32.72],east=[-24.35,-25.45];
+  fill(bed,band(west[0],east[0],west[1],east[1]),-.04);
+  for(const [sign,[innerA,innerB],outerA,outerB,a,b] of [
+    [-1,west,-35.5,-37.2,-30,-30.4],[1,east,-21.05,-22.33,-26.3,-27.7],
+  ]){
+    // Form both lips and the granite caps from the same sections as
+    // the walking surface. The track edge has the shorter riser.
+    const section=(d,h,e=d)=>[[north,innerA+sign*d],[south,innerB+sign*e]].map(([u,v])=>{
+      const [x,z]=xy([u,v]);
+      return [x,h,z];
+    });
+    const widthA=(outerA-innerA)*sign,widthB=(outerB-innerB)*sign;
+    const outer=(d,h)=>section(widthA-d,h,widthB-d);
+    const profile=[section(0,-.04),section(0,.035),section(.03,.065),section(.26,.065),
+      outer(.26,.065),outer(.03,.065),outer(0,.035),outer(0,-.078)];
+    if(sign<0)profile.reverse();
+    for(let j=1;j<profile.length;j++){
+      const [l,r]=profile[j-1],[p,q]=profile[j];
+      if(j===1||j===7)batch.quad(gutter,l,r,q,p);
+      else ground.quad(j===4?paving:walkEdge,l,r,q,p);
     }
-  }
-  for(const [a,b] of [[-26.3,-27.7],[-30,-30.4]]){
-    for(const shift of [-.72,.72]){
+    // Close the free end of each island beyond the last palm.
+    const end=wall(xy([south,innerB]),xy([south,outerB]));
+    end.panel(gutter,0,end.length,-.078,.035);
+    batch.quad(walkEdge,profile[1][1],profile[2][1],profile[5][1],profile[6][1]);
+    for(const shift of [-.7175,.7175]){
       const path=[[north,a+shift],[south,b+shift]].map(xy);
-      batch.strip(m.sash,path,.145,-.032);
-      batch.strip(m.iron,path,.068,-.024);
+      batch.strip(m.sash,path,.166,-.032);
+      batch.strip(m.iron,path,.07,-.024);
     }
   }
   fill(asphalt,[[-70,-6.3],[-39.56,-6.7],[-34.5,-8.85],[-28.83,-8.94],
@@ -630,11 +658,12 @@ export function buildPierThree(batch,ground,wall,solid,parent,glass,concrete,asp
   const center=-102.19,front=wall(xy([center,.06]),xy([center+1,.06]));
   pierThreeFinishes(front,m);
   buildPierPavilion(batch,front,parent,m,3);
-  // Paired clerestories sit above tall, recessed lower windows in the wings.
+  // Continue the south wing clerestory setback on both sides of the arch.
   const street=(a,b,v)=>wall(xy([a,v]),xy([b,v]));
-  streetWing(street(-151.24,-129.66,1.25),m,-1,{stop:passLeft+151.24});
-  streetWing(street(-126.86,-114.29,1.10),m,2,{start:passRight+126.86});
-  streetWing(street(-89.09,-73,.70),m,0,{count:4});
+  const wing=(a,b,v,door,options)=>streetWing(street(a,b,v),m,door,{...options,upper:street(a,b,v+.14)});
+  wing(-151.24,-129.66,1.25,-1,{stop:passLeft+151.24});
+  wing(-126.86,-114.29,1.10,2,{start:passRight+126.86});
+  wing(-89.09,-73,.70,0,{count:4});
   southWing(batch,wall,m);
   passage(wall,m);
   northWing(wall,m);

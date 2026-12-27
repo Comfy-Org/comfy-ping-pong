@@ -246,6 +246,20 @@ function plantRoof(batch,wall,m){
   hood(-114.9,18.50,8.20,3.63,.92,.65,6.72,1.49);
   hood(-113.51,24.65,6.81,3.09,.61,.49,5.80,1.42);
 
+  // North of the gateway the gray roof shows just above the coping
+  // in Barreira's street view. Fit a shallow folded enclosure and its
+  // lower returns between the two solar banks and the raised pavilion.
+  // The west wing membrane is 12 cm above the main shed deck.
+  hood(-121.06,5.64,7.52,3.94,1.58,.52,6.76,2.42);
+  run([-124.26,7.54],[-124.26,9.48],1.36,1.14,11.06);
+  run([-124.83,9.46],[-116.26,9.46],1.38,1.13,11.06);
+  run([-116.79,9.01],[-116.79,4.67],1.32,1.14,11.06);
+  // The second run turns toward the quay on the far side of the
+  // panel field, leaving the passage roof and panel margins clear.
+  run([-149.84,9.34],[-140.32,9.34],1.08,1.04,11.06);
+  run([-140.82,8.88],[-140.82,5.71],1.04,1.03,11.06);
+  run([-141.28,6.19],[-146.13,6.19],1.01,.98,11.06);
+
   // Embarcadero elevation (A Space Development, Piers Project). The
   // rounded shoulders break the straight coping. Extend them back to
   // the low service runs on the shallower street wing in the aerial.
@@ -318,8 +332,8 @@ export function buildPierThreeShed(batch,wall,solid,front,materials,parent){
     }
   }
   const sun=GroundSunMask.fromTriangles([[casters,'#fff']],{
-    origin:xy([-134,0]),axisU:[front.tx,front.tz],axisV:[front.tz,-front.tx],
-    size:[106,49],referenceHeight:deck,throwPerMetre:[-.71,-.52],shade:[.43,.50,.60],
+    origin:xy([-152,0]),axisU:[front.tx,front.tz],axisV:[front.tz,-front.tx],
+    size:[124,49],referenceHeight:deck,throwPerMetre:[-.71,-.52],shade:[.43,.50,.60],
   },12);
   sun.apply(m.roof,new THREE.Vector3(1,0,0));
 }
