@@ -793,10 +793,93 @@ function freemasonTurn({ roads, paths, buildings }, brick, grass, walks, asphalt
   }
 }
 
+// The rear doors sit nearly on the edge of the mapped service aisle.
+// Keep its centreline open, trading the oversized shoulder for a walk
+// that follows the skew of the two rows right up to the turning head.
+function courtLane(roads, { walks, grass, brick, downtown, borders, trees }, asphalt, kerbs, mass) {
+  const drive = roads.find(r => r.id === 407837877).pts;
+  const spur = roads.find(r => r.id === 1477357004).pts;
+  const { point: p, length } = edgeFrame(drive[4], spur.at(-1));
+  const rim = line => {
+    banks(mass, borders, line, 0, [1]);
+    kerbs.ribbon(line, 0.56, false);
+  };
+  const path = (line, width) => {
+    walks.ribbon(line, width, false);
+    panels(downtown, line, width);
+  };
+  // The two drive mouths face one another across the court. Curve
+  // the stone into each throat and leave both pedestrian sills level.
+  const turn = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
+    const t = i / 8, s = 1 - t;
+    return a.map((v, j) => s * s * v + 2 * t * s * b[j] + t * t * c[j]);
+  });
+  const west = [[191.9, 203.99], [211, 203.68], [216.3, 203.52],
+    ...turn([223.22, 202.74], [226.88, 202.32], [226.44, 198.7])];
+  const gutter = 0.16, footway = 1.23;
+  const east = [...turn([234.04, 198.76], [234.39, 201.86], [237.46, 201.96]),
+    ...turn([239.19, 202.04], [241.18, 202.13], p(1.26, gutter))];
+  for (const line of [west, east]) {
+    asphalt.shape([...line, [line.at(-1)[0], 205.22], [line[0][0], 205.22]]);
+    rim(line);
+  }
+  // Wrap the blind end of the drive with a planted verge, leaving
+  // the whole south side open to the parking bays.
+  const cap = Array.from({ length: 13 }, (_, i) => {
+    const a = Math.PI * i / 12;
+    return [191.9 - 3.02 * Math.sin(a), 207.01 + 3.02 * Math.cos(a)];
+  });
+  rim(cap);
+  grass.shape([[175.6, 186], [181, 186], [181, 204.33], cap.at(-1),
+    ...cap.slice(0, -1).reverse(), [187.7, 211.18], [175.6, 211.18]]);
+  grass.shape([[181, 198], [218.32, 198], [218.32, 203.24], [181, 204.33]]);
+  brick.ribbon([[181, 201.84], [217.18, 201.84], [221, 200.98]], 3.3, false);
+  path([[181.36, 202.24], [198.97, 202.22], [217.98, 202.08], [222.86, 201.32]], 1.86);
+  walks.ribbon([[198.97, 199.44], [198.97, 202.22]], 3.68, false);
+
+  const end = length + 0.6;
+  const head = turn(p(end, gutter), p(end + 3.12, gutter), p(end + 3.12, -2.96));
+  // A continuous flush apron takes the place of the round asphalt
+  // caps against the walls. Break the kerb for the transverse paths.
+  asphalt.shape([p(1.26, gutter), ...head, p(end, -2.96), p(43.59, -2.5), p(1.26, -2.5)]);
+  walks.shape([p(1.26, gutter), p(end, gutter), p(end, 3.1), p(1.26, 3.1)]);
+  for (const [a, b] of [[1.26, 4.16], [7.5, 24.36], [27.64, 45.29], [48.6, end]]) {
+    rim([p(a, gutter), p(b, gutter)]);
+  }
+  rim(head);
+  path([[236.16, 200.59], [240, 200.88], p(2.08, footway),
+    p(end + 3.86, footway), [284.18, 256.25]], 1.54);
+  for (const t of [5.83, 46.95]) {
+    walks.ribbon([p(t, footway), p(t, 4.18)], 3.78, false);
+  }
+
+  // The two aisles converge beside the last parking bay. Round off
+  // the triangular verge so there is room to turn either way.
+  const island = [...turn([256.18, 231.44], [257.1, 229.17], [258.51, 230.91]),
+    ...turn([261.18, 234.26], [262.45, 235.86], [260.31, 236.14]),
+    ...turn([255.94, 236.89], [253.77, 237.21], [254.7, 235.02])];
+  grass.shape(island);
+  rim([island[0], ...island.slice(1).reverse(), island[0]]);
+  [[177.5, 191], [182.5, 206.8], [257.46, 234.6]].forEach((at, i) => {
+    trees.push({ id: -78130 - i, at, size: 1.09, spreading: true, clearance: 4.28 });
+  });
+
+  // Keep a clear passage between the two brick ends. The strips of
+  // planting stop inside the returns at both ends of the passage.
+  const centre = 26;
+  for (const side of [-1, 1]) {
+    const lawn = (d, t) => p(centre + d * side, t);
+    grass.shape([lawn(1.32, 3.12), lawn(2.93, 4.6), lawn(1.88, 6.32), lawn(1.88, 19.5),
+      lawn(2.25, 21.81), lawn(1.32, 22.38)]);
+  }
+  brick.ribbon([p(centre, 2.9), p(centre, 23.14)], 3.06, false);
+  path([p(centre, 2.86), p(centre, 23.14)], 1.96);
+}
+
 // The concrete walk follows a different line from the gutter. Keep
 // the joints square to the footway through both changes of bearing,
 // and cut back the grass and kerb before the Freemason landing.
-function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown, landings, borders, crossingBed }, asphalt, kerbs, mass) {
+function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown, landings, borders, crossingBed, trees }, asphalt, kerbs, mass) {
   const street = roads.find(r => r.id === 1064331019);
   const bank = carriagewayEdges(street).right.filter(at => at(0)[1] > 119 && at(0)[1] < 234.5);
   sidewalkCurb(mass, bank, 0.3);
@@ -908,6 +991,13 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
     // mapped sidewalk. The two rows of buildings are slightly skewed.
     const j = id === 407402128 ? 1 : 2;
     const edge = edgeFrame(walk[j], walk[j + 1]);
+    // Plant in the curb strip, clear of the full sidewalk and the
+    // crossing flare at Freemason. Stagger the crowns off the entries.
+    const sites = j === 1 ? [14, 35] : [8.6, 30];
+    sites.forEach((t, i) => trees.push({
+      id: -78100 - j * 10 - i, at: edge.point(t, 1.81), size: i === 1 ? 1.04 : 0.97,
+      clearance: i === 1 ? 5.15 : 4.65,
+    }));
     const [ax, az] = edge.point(0, -1.2), [bx, bz] = edge.point(1, -1.2);
     const distance = ([x, z]) => (x - ax) * (bz - az) - (z - az) * (bx - ax);
     function link(origin, width) {
@@ -997,6 +1087,7 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf) {
   const { roads, paths, buildings } = plan;
   const { brick, walks, grass } = avenues;
   courtWalk(plan, avenues, asphalt, kerbs, mass);
+  courtLane(roads, avenues, asphalt, kerbs, mass);
   // Fit both gutters to the changing lane widths. The outside edge
   // of the slip lane takes over as it separates from the boulevard.
   const edge = id => carriagewayEdges(roads.find(r => r.id === id)).right;

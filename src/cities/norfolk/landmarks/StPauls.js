@@ -22,34 +22,31 @@ function arch(mass, { rect }, x, y, r, depth) {
   }
 }
 
-function opening(mass, glass, f, x, floor, seed, round) {
-  const sill = floor * pitch + 0.72;
-  const head = sill + (round ? 1.54 : 1.97);
-  const r = 0.57;
-  f.panel(x - r, x + r, sill, head, tires, 0.055);
-  for (const [a, b] of [[sill + 0.075, sill + 0.67], [sill + 0.73, head - 0.075]]) {
-    glass.panel(f.point(x - r + 0.067), f.point(x + r - 0.067), a, b,
-      windows[seed % 3], 0.079, a > sill + 0.5 ? sky : windows[3]);
-  }
-  if (round) arch(mass, f, x, head, r, 0);
-  f.band(x - r - 0.07, x + r + 0.07, sill - 0.095, sill, 0.16, masonry[2]);
-}
-
-// Set the wall behind both entrances back into the building. Only
-// the brick piers and the spandrels between windows come out to the
-// surveyed face. All reveals share the same sill and head lines.
-const setback = 1.12;
-function entranceWall(mass, bricks, glass, f, tone, street) {
+// Return the brick to the glass on the ends as well as the entrance
+// walls. Keep the original survey line at the face of every pier.
+const setback = 1.12, reveal = 0.36;
+const baseBrick = FRONTAGE.brick[1];
+function courtWall(mass, bricks, glass, f, tone, index) {
   const { band, point, length: w } = f;
   const mid = w / 2;
+  const entry = index === 5 || index === 15, street = index === 5;
+  const end = index === 0 || index === 10;
+  const back = entry ? -setback : -reveal;
   function pier(l, r, y, h, color) {
     if (r <= l) return;
-    band(l, r, y, h, 0, color, -setback);
+    band(l, r, y, h, 0, color, back);
+    if (color === baseBrick) {
+      // Raked bands in the lighter ground storey stop at each opening.
+      for (let i = 1; i <= 5; i++) {
+        const line = i * 0.586;
+        if (line > y && line < h) f.panel(l, r, line, line + 0.032, masonry[2], 0.032);
+      }
+    }
     brickFace(bricks, point(l), point(r), h, color, y, { offset: l, rise: y });
   }
   function bay(l, r, sill, head, panes, seed) {
     const recess = panes === 3 ? 0.29 : 0.19;
-    band(l, r, sill, head, -recess, tires, -setback);
+    band(l, r, sill, head, -recess, tires, back);
     const step = (r - l) / panes;
     for (let i = 0; i < panes; i++) {
       const a = point(l + step * i + 0.046), b = point(l + step * (i + 1) - 0.046);
@@ -63,18 +60,27 @@ function entranceWall(mass, bricks, glass, f, tone, street) {
   for (let k = 0; k < 4; k++) {
     const base = k * pitch, top = k === 3 ? deck : base + pitch;
     const sill = base + 0.72, head = base + 2.69;
-    // Paired narrow lights over the doors, with tripartite picture
-    // windows at either side. The rear has one more sash at each end.
-    const side = street ? [0.16, 0.315] : [0.115, 0.25, 0.4];
     const openings = [];
-    for (const sign of [-1, 1]) {
-      if (k) openings.push([mid + sign * 1.24, 1.17, 1], [mid + sign * w * 0.323, 3.19, 3]);
-      else for (const u of side) openings.push([sign > 0 ? w * (1 - u) : w * u, 1.14, 1]);
-      if (k && !street) openings.push([mid + sign * w * 0.184, 1.16, 1]);
+    if (entry) {
+      // Narrow sash over the entrance, wider picture windows on either side.
+      const side = street ? [0.16, 0.315] : [0.105, 0.227, 0.354];
+      for (const sign of [-1, 1]) {
+        if (k) openings.push([mid + sign * 1.24, 1.17, 1], [mid + sign * w * 0.323, 3.19, 3]);
+        else for (const u of side) openings.push([sign > 0 ? w * (1 - u) : w * u, 1.14, 1]);
+        if (k && !street) openings.push([mid + sign * w * 0.184, 1.16, 1]);
+      }
+      if (!k) openings.push([mid, 3.56, 0]);
+      openings.sort((a, b) => a[0] - b[0]);
+    } else if (end) {
+      // Leave a broad brick spine between the two pairs of corner
+      // windows. The upper centre lights span the width of one room.
+      for (const u of [0.1, 0.26, 0.5, 0.74, 0.9]) {
+        openings.push([u * w, u === 0.5 && k ? 3.19 : 1.17, u === 0.5 && k ? 3 : 1]);
+      }
+    } else {
+      for (const u of [0.27, 0.73]) openings.push([u * w, 1.17, 1]);
     }
-    if (!k) openings.push([mid, 3.56, 0]);
-    openings.sort((a, b) => a[0] - b[0]);
-    const color = k ? tone : masonry[1];
+    const color = k ? tone : baseBrick;
     let left = 0;
     for (const [x, width, panes] of openings) {
       const l = x - width / 2, r = x + width / 2;
@@ -83,7 +89,7 @@ function entranceWall(mass, bricks, glass, f, tone, street) {
         pier(l, r, base, sill, color);
         // The two narrow top lights have arched heads. Return the
         // brick to the frame on both sides of the circular opening.
-        if (street && k === 3 && panes === 1) {
+        if ((street || (!entry && !end)) && k === 3 && panes === 1) {
           const spring = head - 0.46, radius = width / 2;
           bay(l, r, sill, spring, panes, k);
           arch(mass, f, x, spring, radius, -0.17);
@@ -92,7 +98,7 @@ function entranceWall(mass, bricks, glass, f, tone, street) {
             for (const sign of [-1, 1]) {
               const wing = t => {
                 const u = x + sign * Math.max(0.002, radius * Math.cos(t));
-                return sign < 0 ? f.rect(l - 0.003, u, 0, -setback) : f.rect(u, r + 0.003, 0, -setback);
+                return sign < 0 ? f.rect(l - 0.003, u, 0, back) : f.rect(u, r + 0.003, 0, back);
               };
               mass.loft(wing(a), wing(b), spring + radius * Math.sin(a),
                 spring + radius * Math.sin(b), tone);
@@ -109,6 +115,8 @@ function entranceWall(mass, bricks, glass, f, tone, street) {
     pier(left, w, base, top, color);
   }
 
+  if (!entry) return;
+
   // Bronze vestibule behind a shallow segmental metal hood. Sweep
   // the folded fascia in horizontal courses under the brick arch.
   const l = mid - 1.78, r = mid + 1.78;
@@ -120,7 +128,7 @@ function entranceWall(mass, bricks, glass, f, tone, street) {
   band(l, r, 2.52, 2.74, 0.09, slate, -setback);
   for (const a of [l, r - 0.16]) band(a, a + 0.16, 0, 2.56, 0.09, patina, -setback);
 
-  pier(l, r, 2.74, pitch, tone);
+  pier(l, r, 2.74, pitch, baseBrick);
   band(l, r, 2.74, 2.92, 0.115, FRONTAGE.wilsonSage);
   band(l, r, 2.7, 2.76, 0.185, silver, 0.072);
   // Two concentric segments leave a header course around the green metal.
@@ -139,11 +147,11 @@ function entranceWall(mass, bricks, glass, f, tone, street) {
 // against the brick, leaving a narrow slot between adjacent decks.
 function galleries(mass, glass, f) {
   const pitchX = f.length / 2;
-  const depth = 1.73;
+  const depth = 2.03;
   // The paired steel trays share an upright at their centre seam.
   // Anchor the supports on the first elevated deck above the patios.
   for (const x of [0.2, pitchX, f.length - 0.2]) {
-    f.band(x - 0.058, x + 0.058, pitch, 3 * pitch + 1.25, depth - 0.06, slate, depth - 0.19);
+    f.band(x - 0.072, x + 0.072, pitch, 3 * pitch + 1.25, depth - 0.04, slate, depth - 0.19);
   }
   for (let k = 0; k < 4; k++) {
     const y = 0.19 + pitch * k;
@@ -151,9 +159,15 @@ function galleries(mass, glass, f) {
     for (let j = 0; j < 2; j++) {
       const x = pitchX * (j + 0.5);
       lights(glass, f, x - 1.02, x + 1.02, y, y + 2.48, 3, tires, j + k);
+      f.band(x - 1.02, x + 1.02, y + 2.08, y + 2.16, 0.11, tires);
       f.band(x - 1.08, x + 1.08, y + 2.48, y + 2.63, 0.115, masonry[2]);
       if (!k) continue;
       const l = x - pitchX * 0.46, r = x + pitchX * 0.46;
+      // Steel outer frames and a dark reveal under each cantilever.
+      for (const u of [l, r]) {
+        f.band(u - 0.058, u + 0.058, y - 0.34, y, depth + 0.08, slate);
+        f.band(u - 0.048, u + 0.048, y + 0.93, y + 1.04, depth, silver);
+      }
       for (const t of [l + 0.13, x, r - 0.13]) {
         f.band(t - 0.056, t + 0.056, y - 0.35, y - 0.24, depth, slate);
       }
@@ -189,14 +203,16 @@ function parapet(bricks, f, height, tone) {
 
 export function stPaulsCourt(mass, bricks, glass, decks, { ring, id }) {
   const tone = id === 407402136 ? masonry[2] : masonry[0];
-  // Only inset the two long entrance walls. The original roof and
-  // the short balcony returns still use the surveyed corners.
-  const core = ring.slice();
-  for (const i of [5, 15]) {
-    const { point, length } = face(mass, ring[i], ring[i + 1]);
-    core[i] = point(0, -setback - 0.02);
-    core[i + 1] = point(length, -setback - 0.02);
-  }
+  // Keep a solid corner at each return. Cut a shallow recess behind
+  // the window bays and a deeper one behind each vestibule. The roof
+  // still reaches the outer faces of all the staggered parapets.
+  const recessed = [0, 1, 5, 9, 10, 13, 15, 17];
+  const core = ring.flatMap((a, i) => {
+    if (!recessed.includes(i)) return [a];
+    const { point, length } = face(mass, a, ring[i + 1]);
+    const depth = i === 5 || i === 15 ? setback : reveal;
+    return [a, point(0.45), point(0.45, -depth), point(length - 0.45, -depth), point(length - 0.45)];
+  });
   mass.block(core, { top: deck, tone, roof: roofs[1], edges: false });
   roofSheets(decks, ring, deck + 0.026, 5);
   around(mass, ring, (f, i) => {
@@ -205,7 +221,14 @@ export function stPaulsCourt(mass, bricks, glass, decks, { ring, id }) {
     const gallery = i === 3 || i === 7;
     const entry = i === 5 || i === 15;
     const cap = deck + (entry ? 0.96 : wing ? 1.38 : 0.49);
-    parapet(bricks, f, cap, tone);
+    if (i === 0 || i === 10) {
+      // Carry the raised wing around the corner, then step twice down
+      // to the lower roof between the boulevard and the rear court.
+      const stops = [0, 3.54, 4.48, w - 4.48, w - 3.54, w];
+      for (const [j, rise] of [1.38, 0.96, 0.49, 0.96, 1.38].entries()) {
+        parapet(bricks, face(mass, point(stops[j]), point(stops[j + 1])), deck + rise, tone);
+      }
+    } else parapet(bricks, f, cap, tone);
     if (wing) {
       // Project the two corbelled courses under the raised end caps.
       band(0, w, cap - 0.37, cap - 0.29, 0.084, masonry[2]);
@@ -214,25 +237,15 @@ export function stPaulsCourt(mass, bricks, glass, decks, { ring, id }) {
       band(0, w, cap, cap + 0.095, 0.198, slate, 0.074);
     }
     band(0, w, 3.17, 3.26, 0.034, masonry[2]);
-    if (entry) {
-      entranceWall(mass, bricks, glass, f, tone, i === 5);
+    if (recessed.includes(i)) {
+      courtWall(mass, bricks, glass, f, tone, i);
       return;
     }
     brickFace(bricks, point(0), point(w), deck, tone, 3.17, { rise: 3.17 });
     // Carry the warmer running bond around the ends, including
     // the low walls behind the paired decks.
-    brickFace(bricks, point(0), point(w), 3.17, masonry[1], 0, { scale: 1 });
-    if (w < 1.4) return;
-
-    if (gallery) {
-      galleries(mass, glass, f);
-      return;
-    }
-    const count = Math.max(1, Math.round(w / 2.69));
-    for (let j = 0; j < count; j++) {
-      const x = w * (j + 0.5) / count;
-      for (let k = 0; k < 4; k++) opening(mass, glass, f, x, k, i + j + k, wing && k === 3);
-    }
+    brickFace(bricks, point(0), point(w), 3.17, baseBrick, 0, { scale: 1 });
+    if (gallery) galleries(mass, glass, f);
   });
 
   // Set the stair heads behind the parapets, above the two return wings.
