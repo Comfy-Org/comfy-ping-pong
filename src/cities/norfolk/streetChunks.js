@@ -25,8 +25,11 @@ export const avenueProps = {
 // Keep coarser ranges on dense surfaces such as the dome and canopy.
 const plazaRanges = {
   cullRanges: true,
-  rangeSize({ geometry }) {
+  rangeSize({ geometry, material, castShadow }) {
     const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+    // A single box across separate entrances can cover the gaps between them.
+    // Test flat glass a pane at a time and the curved gallery in short runs.
+    if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
     return triangles <= 512 ? 12 : 192;
   },
 };
