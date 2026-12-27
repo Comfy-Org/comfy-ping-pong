@@ -52,7 +52,10 @@ function pathColumns(rows) {
     paths.push(p);
     refs.push(seen.get(key));
   }
-  return { deltas, paths, tags, refs };
+  // A dot is outside the offset alphabet. Share one pair of JSON quotes
+  // across the column unless it contains raw points or a literal separator.
+  const canJoin = paths.every(p => typeof p === 'string' && !p.includes('.'));
+  return { deltas, paths: canJoin ? paths.join('.') : paths, tags, refs };
 }
 
 // Map exports often list nearby IDs together. Start each collection at
@@ -79,8 +82,9 @@ function packFeatureIds(rows) {
 export function featureRows(rows) {
   if (Array.isArray(rows)) return rows;
   let id = 0;
-  if (rows.paths) {
-    const { deltas, paths, tags, refs } = rows;
+  if (rows.paths !== undefined) {
+    const { deltas, tags, refs } = rows;
+    const paths = typeof rows.paths === 'string' ? rows.paths.split('.') : rows.paths;
     return paths.map((p, i) => {
       id += deltas[i];
       return { id, p, ...tags[refs[i]] };

@@ -55,6 +55,26 @@ test('feature ID deltas are opt-in, reset per list and preserve repeated and dec
   assert.deepEqual(featureRows(roads), rows);
 });
 
+test('encoded paths share one string without losing feature boundaries', () => {
+  const roads = Array.from({ length: 12 }, (_, i) => ({
+    id: 9000000000 + i, kind: 'residential', p: [[i, -i - 1], [i + 1, 2]],
+  }));
+  const source = JSON.stringify({ roads });
+  const expected = pack(source).roads;
+  const packed = packIds(source).roads;
+  const paths = expected.map(row => row.p);
+  assert.equal(packed.paths, paths.join('.'));
+  assert.ok(JSON.stringify(packed).length < JSON.stringify({ ...packed, paths }).length);
+  assert.deepEqual(featureRows(packed), expected);
+  assert.deepEqual(featureRows({ ...packed, paths }), expected);
+
+  roads[3].p = 'literal.separator';
+  const mixed = JSON.stringify({ roads });
+  const fallback = packIds(mixed).roads;
+  assert.ok(Array.isArray(fallback.paths));
+  assert.deepEqual(featureRows(fallback), pack(mixed).roads);
+});
+
 test('path columns reuse scalar tags and keep row order, precise paths and nested data independent', () => {
   const streets = Array.from({ length: 12 }, (_, i) => ({
     id: 9000000000 - Math.floor(i / 2), p: [[i, 1], [i + 1, 2]],
@@ -66,6 +86,7 @@ test('path columns reuse scalar tags and keep row order, precise paths and neste
   const expected = pack(source).streets;
   const packed = packIds(source).streets;
   assert.equal(packed.tags.length, 4);
+  assert.ok(Array.isArray(packed.paths));
   assert.ok(JSON.stringify(packed).length < JSON.stringify(expected).length);
   const rows = featureRows(packed);
   assert.notEqual(rows[0].holes, rows[2].holes);
