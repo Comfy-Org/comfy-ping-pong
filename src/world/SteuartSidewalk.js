@@ -121,10 +121,14 @@ function steuartRoad(batch,ground,solid,curb,asphalt,concrete,walk){
     return [at(-.16,.004),at(-.026,.004),at(0,-.019),at(0,grade+.012),
       at(.33,grade+.004),at(.37,grade+.004),at(.37,grade)];
   }
+  // Keep the asphalt continuous through the parking bays to Howard.
+  // Meet both gutter pans at grade, leaving the loading bulb on a
+  // full road bed up to the first straight section beyond its taper.
+  const nearEdge=u=>point(u,u>=55 ? .38 : 0);
   for(let i=1;i<section.length;i++){
     const [a,wa]=section[i-1],[b,wb]=section[i];
     const start=point(a,wa),end=point(b,wb);
-    ground.floor(a<115?overlay:asphalt,[point(a,0),point(b,0),end,start],grade);
+    ground.floor(overlay,[nearEdge(a),nearEdge(b),point(b,wb-.37),point(a,wa-.37)],grade);
     // Use the back of the curb as the edge of the walk, so the flat
     // Annex slab cannot cover the sloping nose. Keep the joint at z=-78.
     const near=farEdge(a,wa),farSide=farEdge(b,wb);
@@ -244,7 +248,11 @@ export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site)
   function frontage({origin, tx, tz, length}) {
     return wall(origin, [origin[0]+tx*length, origin[1]+tz*length]);
   }
-  if (harbor) hotelApron(batch,frontage(harbor.front),solid,harbor,parent,shade);
+  if (harbor) {
+    hotelApron(batch,frontage(harbor.front),solid,harbor,parent,shade);
+    // The black canopy on the next parcel begins just past the hotel.
+    shade(harbor.front.point(harbor.front.length+1.97,0,.74),2.9,2.1,.57);
+  }
   if (griffon) {
     const mid = griffon.length*.455, canopy = frontage(griffon);
     const foot = solid('#574e48');

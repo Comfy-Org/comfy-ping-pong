@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { masonry } from './EmbarcaderoYMCA.js';
@@ -409,38 +410,103 @@ function lowFront(w,m,h){
   for(const y of [4.22,h-.52])w.box(m.green,0,L,y,y+.38,-.44,.32);
 }
 
-// SF Planning 2021-001636PTA, western elevation photo, p.32. Three
-// shallow metal oriels sit below gridded upper windows in a pink brick wall.
+// SF Planning 2021-001636PTA, p.32. Fit the western elevation to the
+// 13.9 m mapped frontage. The converging parapet and belt lines suggest
+// about 16–17 m to the coping, including the tall blind brick attic.
+// Heights, window splays and canopy projection are photo estimates.
+const gymHeight=16.7;
 function gymFront(w,m){
-  const L=w.length,bay=L/3;
-  w.box(m.rose,0,L,3.29,4.18,-.42,0);
-  w.box(m.trim,0,L,3.35,3.69,-.45,.18);
-  for(let i=0;i<3;i++){
-    const mid=bay*(i+.5),a=mid-1.51,b=mid+1.51;
-    for(const [x,z] of [[i*bay,a],[b,(i+1)*bay]])w.box(m.rose,x,z,-.13,10.8,-.44,0);
-    if(i===0)entry(w,m,a,b,3.29,m.metal);
-    else{
-      w.box(m.rose,a,b,-.13,.73,-.4,0);
-      glazing(w,m,a,b,.73,3.29,3,-.34,m.metal,0,m.darkGlass);
+  const L=w.length;
+  // Infill a course around real openings, retaining a solid return on
+  // each side of the reveal. All depths are relative to the brick face.
+  function course(mat,y,top,openings,back){
+    let start=0;
+    for(const [a,b] of openings){
+      w.panel(mat,start,a,y,top);
+      start=b;
+      if(!back)continue;
+      for(const u of [a,b]){
+        w.batch.quad(mat,w.point(u,y,0),w.point(u,y,back),w.point(u,top,back),w.point(u,top,0));
+      }
+      for(const h of [y,top]){
+        w.batch.quad(mat,w.point(a,h,0),w.point(b,h,0),w.point(b,h,back),w.point(a,h,back));
+      }
     }
-    w.box(m.rose,a,b,6.59,7.22,-.38,0);
-    glazing(w,m,a,b,7.22,9.1,3,-.24,m.pale,8.41,m.sky);
-    w.panel(m.pale,a,b,7.8,7.88,-.16);
-    w.box(m.rose,a,b,9.1,10.8,-.34,0);
-    const edges=[[a,0],[a+.62,.5],[b-.62,.5],[b,0]];
+    w.panel(mat,start,L,y,top);
+  }
+
+  // The public doors are in the first bay. The much smaller service
+  // recess occupies the last pier against the curved office building.
+  const base=[[.76,3.18],[4.89,6.95],[8.88,10.96],[L-1.48,L-.19]];
+  course(m.granite,-.13,3.12,base,-.52);
+  entry(w,m,...base[0],3.12,m.metal);
+  w.box(m.metal,.52,3.42,2.67,3.25,-.016,1.63);
+  w.panel(m.smoke,.52,3.42,2.67,3.25,1.64);
+  for(const [a,b] of base.slice(1,3)){
+    w.box(m.granite,a,b,-.13,1.02,-.54,0);
+    glazing(w,m,a,b,1.02,3.12,3,-.52,m.metal,2.77,m.tint);
+    w.box(m.sill,a,b,.96,1.04,-.52,.064);
+  }
+  const [a,b]=base[3];
+  w.box(m.granite,a,b,2.13,3.12,-.54,0);
+  w.panel(m.metal,a,b,-.12,2.13,-.52);
+  w.panel(m.door,a+.055,b-.055,.02,2.07,-.50);
+  w.box(m.sill,a,b,-.1,.025,-.54,0);
+
+  // Cut stone courses roll forward under the pale transfer band.
+  w.panel(m.granite,0,L,3.12,3.77);
+  for(let i=0;i<3;i++){
+    const h=3.17+i*.19;
+    w.box(m.granite,0,L,h,h+.15,-.04,.05+.047*i);
+  }
+  w.box(m.trim,0,L,3.77,4.10,-.05,.18);
+  const bays=[2.04,5.94,9.94].map(x=>[x-1.29,x+1.29]);
+  w.panel(m.rose,0,L,4.10,4.56);
+  course(m.rose,4.56,7.52,bays,0);
+  w.panel(m.rose,0,L,7.52,7.81);
+  course(m.rose,7.81,10.22,bays,0);
+  w.panel(m.rose,0,L,10.22,15.22);
+
+  for(const [a,b] of bays){
+    // Dark brick surrounds bevel inward to the metal sash.
+    const l=a+.17,r=b-.17;
+    for(const [y,top] of [[4.56,7.52],[7.81,10.22]]){
+      const surround=[[a,y],[b,y],[b,top],[a,top]];
+      const clear=[[l,y+.17],[r,y+.17],[r,top-.17],[l,top-.17]];
+      for(let j=0;j<4;j++){
+        const k=(j+1)%4;
+        w.batch.quad(m.recess,w.point(...surround[j],0),w.point(...surround[k],0),
+          w.point(...clear[k],-.20),w.point(...clear[j],-.20));
+      }
+    }
+    w.panel(m.sky,l,r,7.98,10.05,-.20);
+    for(const u of [l,l+.51,r-.55,r-.04])w.panel(m.pale,u,u+.04,7.98,10.05,-.165);
+    for(let i=0;i<=4;i++){
+      const y=7.98+i*.505;
+      w.panel(m.pale,l,r,y,y+.05,-.16);
+    }
+    // Three facets, with a projecting metal apron and head. The back
+    // corners meet the throat of the splayed opening.
+    const edges=[[l,-.20],[l+.53,.47],[r-.53,.47],[r,-.20]];
     for(let j=1;j<edges.length;j++){
       const [u,d]=edges[j-1],[v,e]=edges[j];
-      const pane=(mat,lo,hi,offset)=>w.batch.quad(mat,w.point(u,lo,d+offset),w.point(v,lo,e+offset),
+      const pane=(mat,lo,hi,offset=0)=>w.batch.quad(mat,w.point(u,lo,d+offset),w.point(v,lo,e+offset),
         w.point(v,hi,e+offset),w.point(u,hi,d+offset));
-      pane(m.glass,4.18,6.59,0);
-      for(const h of [4.27,5.08,5.97,6.47])pane(m.pale,h,h+.064,.018);
-      for(const h of [4.18,6.39])pane(m.trim,h,h+.20,.035);
+      pane(m.pale,4.73,5.06);
+      pane(m.glass,5.06,7.09);
+      pane(m.pale,7.09,7.35);
+      for(let i=0;i<=4;i++){
+        const y=5.06+i*.495;
+        pane(m.metal,y,y+.05,.014);
+      }
     }
-    for(const [u,d] of edges)w.box(m.pale,u-.04,u+.04,4.22,6.53,d-.03,d+.05);
-    for(const y of [4.18,6.59])w.batch.quad(m.sill,...edges.map(([u,d])=>w.point(u,y,d)));
+    for(const [u,d] of edges)w.box(m.pale,u-.033,u+.033,4.74,7.34,d-.022,d+.038);
+    for(const y of [4.73,7.35])w.batch.quad(m.sill,...edges.map(([u,d])=>w.point(u,y,d)));
   }
-  w.box(m.trim,0,L,10.29,10.8,-.48,.1);
-  w.box(m.pale,0,L,10.8,10.99,-.48,.21);
+  for(const y of [12.74,13.13,13.52])w.panel(m.loft,0,L,y,y+.09,.007);
+  w.box(m.trim,0,L,15.22,gymHeight-.13,-.55,.085);
+  for(const y of [15.26,15.48,gymHeight-.28])w.box(m.pale,0,L,y,y+.09,.07,.15);
+  w.box(m.trim,0,L,gymHeight-.13,gymHeight,-.56,.24);
 }
 
 export function buildSteuartRow(batch,parent,byId,footprint,sides,wall,solid,materials){
@@ -448,7 +514,9 @@ export function buildSteuartRow(batch,parent,byId,footprint,sides,wall,solid,mat
   brick.color.set('#e6e0df');brick.emissiveIntensity=.60;
   const red=brick.clone(),rose=brick.clone();
   red.color.set('#d1b2b4');red.emissiveIntensity=.52;
-  rose.color.set('#c9edf4');rose.emissive.set('#c2d4db');rose.emissiveIntensity=.53;
+  rose.color.set('#c2c7d8');
+  rose.emissive.set('#95868e');
+  rose.emissiveIntensity=.53;
   const m={brick,red,rose,metal:solid('#354042'),pale:solid('#aaa99f'),plaster:solid('#dcd9cd'),
     green:solid('#2b514a'),patina:solid('#597970'),sill:solid('#85786b'),trim:materials.trim,
     lining:solid('#8c8075'),roof:solid('#827d74'),paving:solid('#686660'),
@@ -478,6 +546,15 @@ export function buildSteuartRow(batch,parent,byId,footprint,sides,wall,solid,mat
   recess.color.set('#ac9991');
   recess.emissiveIntensity=.27;
   const bay={...m,panes,loft:loftBrick,recess,ashlar,inset:render,plaster:solid('#dfdcd4'),trim:solid('#efeee4')};
+  // Continue the stone module of the adjoining hotel in a deeper rose.
+  const granite=solid('#c89283',.56);
+  granite.map=new THREE.TextureLoader().load(new URL('./textures/ferry-west-stone.webp',import.meta.url).href);
+  granite.map.colorSpace=THREE.SRGBColorSpace;
+  granite.map.wrapS=granite.map.wrapT=THREE.RepeatWrapping;
+  granite.map.repeat.set(1/5.85,1/3.24);
+  granite.map.anisotropy=4;
+  granite.userData=render.userData;
+  granite.emissive.set('#4e3838');
   const sideStone=render.clone();
   sideStone.emissive.set('#716556');
   bay.trim.emissive.set('#a6a9a8');
@@ -488,7 +565,7 @@ export function buildSteuartRow(batch,parent,byId,footprint,sides,wall,solid,mat
     const ring=footprint(parcel),walls=sides(batch,ring);
     const front=walls.find(w=>w.tx>.94&&w.length>12);
     const rear=walls.find(w=>w.tx<-.94&&w.length>12);
-    const height=id===club?10.42:parcel.h;
+    const height=id===club?10.42:id===gym?gymHeight:parcel.h;
     const mat=id===club?m.plaster:id===gym?rose:id===offices?brick:red;
     // The mapped height includes the ridge cap. Keep the original
     // Steuart parapet and set the roof deck below it on this through lot.
@@ -538,7 +615,7 @@ export function buildSteuartRow(batch,parent,byId,footprint,sides,wall,solid,mat
     if(id===offices)ochreOffice(front,street,height);
     if(id===place)brickOffice(front,street,height);
     if(id===loft)loftFront(front,street,height);
-    if(id===gym)gymFront(front,street);
+    if(id===gym)gymFront(front,{...street,granite,recess,door:solid('#804331',.57)});
   }
   panes.finish(parent,'Pier 14 facing glass');
   batch.finish(parent,'Steuart waterfront row');
