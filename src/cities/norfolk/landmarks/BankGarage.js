@@ -37,6 +37,17 @@ function upperDeck(mass, ring, top, rise) {
       const z = 180 + i * 2.85;
       const y = top - rise * (z - 176) / 66;
       mass.block(rect(x, x + 5.3, z - 0.06, z + 0.06), { base: y - 0.01, top: y + 0.045, tone: lintel, edges: false });
+      if (i === 20) break;
+      // Sink the uphill end of each stop into the grade and pick
+      // out the two reflective inserts on the chamfered crown.
+      const u = x < 10 ? x + 0.91 : x + 4.39;
+      const level = y - rise * 1.425 / 66;
+      const stop = d => rect(u - 0.139 + d, u + 0.139 - d, z + 0.56 + d, z + 2.29 - d);
+      mass.loft(stop(0), stop(0.049), level - 0.053, level + 0.143, cornice, { cap: true });
+      for (const v of [z + 0.86, z + 1.99]) {
+        mass.block(rect(u - 0.095, u + 0.095, v - 0.09, v + 0.09),
+          { base: level + 0.127, top: level + 0.15, tone: lintel, edges: false });
+      }
     }
   }
   // Follow the actual incline on the two shoulder lines. The long
@@ -67,13 +78,34 @@ function upperDeck(mass, ring, top, rise) {
   garageDeck(mass, top);
 }
 
+// Four removable steel screens sit behind the sill of each bay.
+// Hold the diamond braces forward of the pickets, between two rails.
+function bayScreens(mass, { band, rect }, left, right) {
+  const pitch = (right - left - 0.26) / 4;
+  for (let j = 0; j <= 4; j++) {
+    const x = left + 0.13 + j * pitch;
+    band(x - 0.059, x + 0.059, 0.94, 3.62, -0.395, slate, -0.644);
+    band(x - 0.066, x + 0.066, 0.94, 1.18, -0.371, silver, -0.668);
+    if (j === 4) break;
+    const mid = x + pitch / 2;
+    for (let i = 1; i < 6; i++) {
+      const u = x + i * pitch / 6;
+      band(u - 0.025, u + 0.025, 1.071, 3.56, -0.553, silver, -0.624);
+    }
+    const brace = u => rect(u - 0.041, u + 0.041, -0.436, -0.503);
+    for (const end of [x + 0.051, x + pitch - 0.051]) {
+      mass.loft(brace(mid), brace(end), 2.593, 3.052, silver);
+      mass.loft(brace(end), brace(mid), 3.052, 3.511, silver);
+    }
+  }
+  for (const y of [1.03, 2.54, 3.48]) band(left, right, y, y + 0.09, -0.428, silver, -0.61);
+  band(left, right, 0.14, 0.208, -0.192, precast, -0.26);
+}
+
 // Split the precast spandrels at their bearings. The framing and
 // lights sit behind the outer guard so the openings keep their depth.
 function deckBay({ band, panel }, left, right, top, rise) {
   const mid = (left + right) / 2;
-  for (const x of [left + 0.136, right - 0.136]) {
-    band(x - 0.077, x + 0.077, 0.94, 3.62, -0.415, slate, -0.644);
-  }
   for (let j = 0; j < 4; j++) {
     const y = 3.68 + j * 0.132;
     band(left, right, y, y + 0.048, -0.112, roofs[1], -0.215);
@@ -102,7 +134,7 @@ function deckBay({ band, panel }, left, right, top, rise) {
 
 // A shaded parking aisle behind the precast frame, with a taller
 // ground floor. Keep all the slab returns inside the surveyed wall.
-function bays(f, count, top, rise) {
+function bays(mass, f, count, top, rise) {
   const { length: w, band, panel } = f;
   const pitch = w / count;
   band(0, w, 0, top - 0.39, -4.7, tires, -5);
@@ -137,15 +169,10 @@ function bays(f, count, top, rise) {
     if (i < count) {
       const right = Math.min(w - 0.51, (i + 1) * pitch);
       deckBay(f, x + 0.51, right - 0.51, top, rise);
+      bayScreens(mass, f, x + 0.51, right - 0.51);
       const mid = (x + right) / 2;
       band(mid - 0.24, mid + 0.24, 0, top - 0.4, -2.56, slate, -3.08);
       band(mid - 0.06, mid + 0.06, 4.36, top, -0.39, silver, -0.51);
-      const width = right - x - 1.02;
-      for (let j = 0; j <= 24; j++) {
-        const t = mid + (j / 24 - 0.5) * width;
-        panel(t - 0.039, t + 0.039, 0.92, 3.66, slate, -0.58, silver);
-      }
-      for (const y of [1.03, 2.56, 3.51]) band(mid - width / 2, mid + width / 2, y, y + 0.09, -0.49, silver, -0.61);
     }
   }
 }
@@ -192,6 +219,17 @@ function stair(mass, glass, formwork, footprint, top, rise, height) {
         const x = left + j * (right - left) / 4;
         band(x - 0.064, x + 0.064, 0, head - 0.31, 0.16, silver);
       }
+      // Return the curtain wall into deep jambs. Break the pale
+      // stone at the landings, with a shoe at the foot of each fin.
+      for (const x of [left - 0.21, right + 0.21]) {
+        band(x - 0.148, x + 0.148, 0, head - 0.33, 0.114, cornice);
+        band(x - 0.179, x + 0.179, 0, 0.414, 0.196, slate);
+        for (let k = 0; k <= 7; k++) {
+          const low = k ? top - (7 - k) * rise : 0.414;
+          const high = k === 7 ? head - 0.33 : top - (6 - k) * rise;
+          band(x - 0.121, x + 0.121, low + 0.028, high - 0.028, 0.239, lintel, 0.112);
+        }
+      }
     } else {
       band(0.8, w - 0.8, top + 0.3, head - 0.47, 0.05, slate);
       for (let y = top + 0.44; y < head - 0.5; y += 0.219) {
@@ -204,6 +242,15 @@ function stair(mass, glass, formwork, footprint, top, rise, height) {
   const f = face(mass, footprint[0], footprint[1]);
   f.band(0.42, f.length - 0.42, head, head + 0.95, -0.67, cornice, -3.07);
   f.band(0.3, f.length - 0.3, head + 0.95, head + 1.11, -0.55, lintel, -3.19);
+  // Two louvred ventilation bays below the oversailing cap.
+  for (const x of [f.length * 0.3, f.length * 0.7]) {
+    f.band(x - 1.38, x + 1.38, head + 0.17, head + 0.92, -0.627, slate, -0.68);
+    for (let j = 0; j < 4; j++) {
+      const y = head + 0.25 + j * 0.17;
+      const blade = d => f.rect(x - 1.31, x + 1.31, d, d - 0.045);
+      mass.loft(blade(-0.522), blade(-0.612), y, y + 0.084, silver, { cap: true, soffit: true });
+    }
+  }
 }
 
 export function bankGarage(mass, glass, formwork, { ring, top }) {
@@ -217,8 +264,8 @@ export function bankGarage(mass, glass, formwork, { ring, top }) {
     north.point(north.length, -4.91), ring[7], east.point(0, -4.91), east.point(east.length, -4.91)];
   mass.block(core, { top: top - rise, tone: cornice, roof: recess });
   const end = north.length - 8.1;
-  bays(face(mass, ring[5], north.point(end)), 7, top, rise);
-  bays(face(mass, ring[7], east.point(east.length - 8)), 4, top, rise);
+  bays(mass, face(mass, ring[5], north.point(end)), 7, top, rise);
+  bays(mass, face(mass, ring[7], east.point(east.length - 8)), 4, top, rise);
   stair(mass, glass, formwork, north.rect(end, north.length, 0, -8.1), top, rise, 3.45);
   stair(mass, glass, formwork, east.rect(east.length - 8, east.length, 0, -7.5), top, rise, 2.92);
   upperDeck(mass, ring, top, rise);

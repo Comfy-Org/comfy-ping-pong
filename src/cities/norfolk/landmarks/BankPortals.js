@@ -38,6 +38,30 @@ export function canopyTrim({ band }, centre, width, y, depth) {
   }
 }
 
+// The tiled return sits above a dark rub rail. Set each course back
+// into the jamb, leaving the painted lane clear all the way to the gate.
+function driveLining({ band }, centre, half, depth, bank) {
+  const inset = half - (bank ? 0.09 : 0.29);
+  const start = bank ? 0.49 : 0.6, pitch = (depth - start) / 5;
+  for (const sign of [-1, 1]) {
+    const wall = centre + sign * inset;
+    const trim = (a, b, low, high, projection, tone) => {
+      const edge = wall - sign * projection;
+      band(Math.min(wall, edge), Math.max(wall, edge), low, high, -a, tone, -b);
+    };
+    for (let i = 0; i < 5; i++) {
+      const a = start + i * pitch, b = a + pitch;
+      trim(a + 0.015, b - 0.015, 1.24, 2.04, 0.047, cornice);
+      trim(a + 0.015, b - 0.015, 2.07, 2.87, 0.047, FRONTAGE.precast);
+      trim(a + 0.09, a + 0.24, 0.71, 1.13, 0.136, slate);
+      trim(a + 0.12, a + 0.21, 0.86, 1.03, 0.148, amber);
+    }
+    trim(start, depth, 0.79, 1.07, 0.103, tires);
+    trim(start, depth, 1.07, 1.12, 0.112, silver);
+    trim(start, depth, 2.9, 3.04, 0.076, silver);
+  }
+}
+
 // Bank has a narrow stone arch. The wider Freemason pair have a
 // suspended beam. All equipment stays inside the cut in the plinth.
 export function garagePortal(f, centre, half, depth, bank) {
@@ -45,6 +69,7 @@ export function garagePortal(f, centre, half, depth, bank) {
   const clear = half - (bank ? 0.33 : 0.44), floor = bank ? 0.025 : 0.034;
   const l = centre - clear, r = centre + clear;
   const bar = bank ? 3.22 : 3.472, ceiling = bank ? 3.45 : 3.68;
+  driveLining(f, centre, half, depth, bank);
 
   // Keep the hanging bar clear of the jambs. Two small eyes pick it
   // up from the beam, with contrasting bands near either end.
@@ -88,13 +113,22 @@ export function garagePortal(f, centre, half, depth, bank) {
     band(centre - 1.24, centre + 1.24, h - 0.081, h, -d + 0.1, recess, -d - 0.1);
     band(centre - 1.15, centre + 1.15, h - 0.096, h - 0.081, -d + 0.06, lintel, -d - 0.06);
   }
+  // Recess the lattice between folded guides. A lighter leading edge
+  // picks out the drum cover and the weather seal at the threshold.
   const back = -depth + 0.138;
+  for (const x of [l, r]) {
+    band(x - 0.086, x + 0.086, floor, 3.24, back + 0.114, slate, back - 0.083);
+    panel(x - 0.05, x + 0.05, floor, 3.24, silver, back + 0.125);
+  }
+  band(l, r, floor, 0.16, back + 0.073, slate, back - 0.044);
+  band(l, r, 0.16, 0.216, back + 0.081, silver, back - 0.044);
   for (let i = 0; i <= 18; i++) {
     const x = l + i * (r - l) / 18;
     panel(x - 0.022, x + 0.022, floor, 3.3, recess, back, windows[1]);
   }
   for (let i = 1; i <= 10; i++) {
-    panel(l, r, i * 0.302, i * 0.302 + 0.041, windows[2], back + 0.014);
+    panel(l, r, i * 0.302, i * 0.302 + 0.041, windows[2], back + 0.014, silver);
   }
   band(l, r, 3.24, 3.48, back + 0.34, slate, back - 0.025);
+  band(l, r, 3.2, 3.265, back + 0.36, silver, back + 0.25);
 }
