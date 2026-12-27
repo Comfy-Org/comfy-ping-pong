@@ -84,9 +84,16 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   // the conservative range for other lights, passes and custom hooks.
   const groups = runBounds(boxes, RANGES_PER_RUN);
   const blocks = runBounds(groups, RUNS_PER_BLOCK);
-  let watched, lo, hi;
+  let watched, lo, hi, firstInView, lastInView;
+  // The union search tests the camera first. Reuse both endpoint results
+  // for this draw only. The light may have moved since the scene update.
+  let cameraHit;
+  function hit(i, view, shadow) {
+    cameraHit = view.intersectsBox(boxes[i]);
+    return cameraHit || shadow?.intersectsBox(boxes[i]);
+  }
   function beforeDraw(renderer, scene, camera) {
-    if (watched?.camera && camera === watched.camera) trim(watched.view);
+    if (watched?.camera && camera === watched.camera) trim(watched.view, firstInView, lastInView);
   }
   function afterDraw(renderer, scene, camera) {
     if (watched?.camera && camera === watched.camera) draw(lo, hi);
@@ -99,9 +106,9 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   }
   // Search in either direction up to (but excluding) stop. A per-pass
   // search can start or end inside a group, so clip skips to that window.
-  function seek(i, stop, direction, view, shadow) {
+  function seek(i, stop, direction, view, shadow, endpointHit) {
     // A visible endpoint needs only one test, even for very long batches.
-    if (i === stop || !outside(boxes[i], view, shadow)) return i;
+    if (i === stop || (endpointHit ?? hit(i, view, shadow))) return i;
     i += direction;
     let blockEnd = i;
     while (i !== stop) {
@@ -122,15 +129,16 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
         continue;
       }
       while (i !== next) {
-        if (!outside(boxes[i], view, shadow)) return i;
+        if (hit(i, view, shadow)) return i;
         i += direction;
       }
     }
     return stop;
   }
-  function trim(frustum) {
-    const first = seek(lo, hi, 1, frustum);
-    const last = first === hi ? hi : seek(hi - 1, first, -1, frustum) + 1;
+  function trim(frustum, startHit, endHit) {
+    if (startHit && endHit) return;
+    const first = seek(lo, hi, 1, frustum, null, startHit);
+    const last = first === hi ? hi : seek(hi - 1, first, -1, frustum, null, endHit) + 1;
     draw(first, last);
   }
   function draw(lo, hi) {
@@ -156,7 +164,11 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       mesh.onAfterShadow = afterShadow;
     }
     lo = seek(0, boxes.length, 1, view, shadow);
+    firstInView = watched?.view === view ? cameraHit : undefined;
     hi = lo === boxes.length ? lo : seek(boxes.length - 1, lo, -1, view, shadow) + 1;
+    lastInView = watched?.view === view ? cameraHit : undefined;
+    // A single surviving range isn't tested again by the reverse search.
+    if (hi === lo + 1) lastInView = firstInView;
     draw(lo, hi);
     return lo < hi;
   }

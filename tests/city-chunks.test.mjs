@@ -646,6 +646,39 @@ test('long batches skip hidden groups at both ends and trim within the camera an
   assert.deepEqual(mesh.geometry.drawRange, { start: tail * 6, count: 3 });
 });
 
+test('camera trims reuse endpoint hits and misses while a moving sun gets a fresh search', () => {
+  const positions = [0, 10, 20].flatMap(x => [x, 0, 0, x + 1, 0, 0, x, 1, 0]);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  mesh.castShadow = true;
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('walls', mesh, { cullRanges: true, rangeSize: 1 });
+  const camera = new PerspectiveCamera(), tested = [];
+  const view = { maxX: 0, intersectsBox(box) {
+    tested.push(box.min.x);
+    return box.min.x <= this.maxX;
+  } };
+  const shadow = new Box3(new Vector3(20, -1, -1), new Vector3(21, 1, 1));
+  const pass = { camera, view, sun: { getFrustum: () => shadow }, isSunDraw: () => true };
+  chunks.update(at(0), view, shadow, pass);
+  shadow.translate(new Vector3(-10, 0, 0));
+  mesh.onBeforeShadow(null, mesh, camera);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 3, count: 3 });
+  mesh.onAfterShadow(null, mesh, camera);
+  tested.length = 0;
+  mesh.onBeforeRender(null, null, camera);
+  assert.deepEqual(tested, [10]);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: 3 });
+  mesh.onAfterRender(null, null, camera);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: 9 });
+
+  view.maxX = 20;
+  chunks.update(at(0), view, shadow, pass);
+  tested.length = 0;
+  mesh.onBeforeRender(null, null, camera);
+  assert.deepEqual(tested, []);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: 9 });
+});
+
 test('fine ranges skip gaps in sparse ground without changing a shared default batch', () => {
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
     0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
