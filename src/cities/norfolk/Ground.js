@@ -416,6 +416,7 @@ export class Ground {
     screens.name = 'Monticello platform windbreaks';
     screens.position.y = STREET;
     this.chunks.addStatic('monticello-windbreaks', screens, SCREEN_RANGES);
+    this.chunks.addStatic('monticello-platform', platform.paving, avenueProps);
     monticelloNorth(plan, avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
