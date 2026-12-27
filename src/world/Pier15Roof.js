@@ -161,10 +161,7 @@ function photovoltaicFinish() {
   return new THREE.MeshStandardMaterial({map,roughness:.34,metalness:.14,side:THREE.DoubleSide});
 }
 
-export function buildPier15Roof(batch,wall,m,glazing){
-  const solar=photovoltaicFinish(),uv=[];
-  batch.surfaceUVs??=new Map();
-  batch.surfaceUVs.set(solar,uv);
+export function roofMembrane(m){
   const sheet=m.roof.clone();
   sheet.color.set('#c6cac6');
   sheet.map=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
@@ -172,6 +169,14 @@ export function buildPier15Roof(batch,wall,m,glazing){
   sheet.map.colorSpace=THREE.SRGBColorSpace;
   sheet.map.repeat.set(.18,.18);
   sheet.userData.groundTiling=true;
+  return sheet;
+}
+
+export function buildPier15Roof(batch,wall,m,glazing){
+  const solar=photovoltaicFinish(),uv=[];
+  batch.surfaceUVs??=new Map();
+  batch.surfaceUVs.set(solar,uv);
+  const sheet=m.membrane;
   const axis=wall(pierPoint([0,0]),pierPoint([1,0]));
   const block=(mat,a,b,v,w,lo,hi)=>axis.box(mat,a,b,lo,hi,-w,-v);
   // Set out whole modules in the rack's own plane, starting again at
@@ -213,26 +218,63 @@ export function buildPier15Roof(batch,wall,m,glazing){
     }
   }
 
-  // Behind the arch the two lower flat roofs return to the shed.
-  // Close the short gap between the street pavilion and the raised gable.
-  block(m.stucco,-548.25,-531.31,15.43,19.18,7.43,8.53);
-  block(m.trim,-548.25,-531.31,15.44,15.66,8.53,8.76);
-  // The west roof turns with the diagonal plaza wall. Carry the apron
-  // back to the street pavilion instead of leaving the flat sub-roof exposed.
+  // West headhouse. The overhead view shows a clear saddle behind
+  // the arch and a pale transverse break before the first full banks.
+  // Fold the monitor down onto the two wing decks. Heights and the
+  // profile under the flashing are estimated from the Port oblique.
   const northEdge=v=>-564.31+(v-15.49)*8.36/(36.51-15.49);
-  const a=at(northEdge(15.49),15.49,8.51),b=at(northEdge(19.15),19.15,8.51);
-  batch.quad(sheet,a,b,at(-548.25,19.15,8.51),at(-548.25,15.49,8.51));
-  batch.quad(m.precast,a,b,at(northEdge(19.15),19.15,7.47),at(-564.31,15.49,7.47));
-  batch.quad(m.reveal,b,at(-548.25,19.15,8.51),at(-548.25,19.15,skirt(-548.25-ridge(19.15))),
-    at(northEdge(19.15),19.15,skirt(northEdge(19.15)-ridge(19.15))));
-  for(const [a,b,d] of [[-565.45,-548.3,15.52],[-531.3,-510.46,18.68]]){
-    block(m.stucco,a,b,d-.12,d,7.4,8.53);
-    block(m.trim,a,b,d-.16,d+.02,8.53,8.71);
+  const west=12.20,join=19.15,deck=8.51;
+  const shoulder=5.35,serviceStart=13.35,serviceTop=skirt(serviceStart);
+  const crown=(x,v)=>at(ridge(v)+x,v,cap(x));
+  const fieldEdge=(x,v)=>at(ridge(v)+x,v,skirt(x));
+  const toe=(x,v)=>at(ridge(v)+x,v,deck);
+  for(const sign of [-1,1]){
+    const x=sign*shoulder;
+    batch.quad(sheet,crown(0,west),crown(x,west),crown(x,join),crown(0,join));
+    batch.quad(m.precast,toe(x,west),crown(x,west),crown(x,join),toe(x,join));
+    // Tuck the apron under the rake and carry the metal edge back
+    // into the stepped masonry. No solar panels over the arch.
+    const drip=sign*5.62;
+    batch.quad(sheet,crown(x,west),crown(drip,west),crown(drip,join),crown(x,join));
+    batch.quad(m.reveal,crown(drip,west),crown(drip,join),
+      at(ridge(join)+drip,join,9.47),at(ridge(west)+drip,west,9.47));
+    for(const offset of [.12,2.04,3.92]){
+      const seam=sign*offset;
+      beam(batch,m.roof,crown(seam,west),crown(seam,join),.055);
+    }
   }
-  const flat=()=>8.51;
-  bank(-24.3,-9.7,9.15,14.94,flat);
-  bank(9.4,27.5,8.82,15.74,flat);
-  bank(9.4,22.85,15.84,18.13,flat);
+  // A separate fan sits on the open part of the ridge.
+  const fan=19.3,u=ridge(fan),[fx,fz]=pierPoint([u,fan]);
+  block(m.reveal,u-1.05,u+1.05,fan-1.1,fan+1.1,10.02,10.28);
+  turned(batch,m.sash,fx,fz,[[10.28,.66],[10.74,.66]],12);
+  turned(batch,m.trim,fx,fz,[[10.72,.81],[10.91,.81],[11.04,.12],[11.04,0]],12);
+
+  // Match the two unequal back corners of the pavilion to the shed.
+  // The plaza return slopes into the diagonal eave instead of ending
+  // in a square projecting block above the upper sash.
+  const left=-548.25,right=-531.31;
+  batch.floor(sheet,[[left,west],[right,west],[right,join],[left,join]].map(pierPoint),deck);
+  const northWest=at(-564.31,15.49,deck),northEast=fieldEdge(northEdge(join)-ridge(join),join);
+  const hip=at(left,16,deck),valley=fieldEdge(left-ridge(join),join);
+  batch.quad(sheet,northWest,hip,valley,northEast);
+  batch.quad(m.precast,northWest,northEast,at(northEdge(join),join,7.47),at(-564.31,15.49,7.47));
+  batch.triangle(m.reveal,hip,valley,at(left,join,deck));
+  const south=at(-516.22,19.10,deck);
+  batch.quad(sheet,at(right,18.9,deck),south,at(-516.22,join,deck),at(right,join,deck));
+  // The last portion is level over the service court. Break the
+  // flashing at that fold so it cannot slice through the pitched roof.
+  const corner=ridge(join)+serviceStart;
+  for(const [a,b] of [[left,ridge(join)-shoulder],[ridge(join)+shoulder,corner],[corner,-516.22]]){
+    const height=x=>skirt(Math.min(x-ridge(join),serviceStart));
+    batch.quad(m.reveal,at(a,join,height(a)),at(b,join,height(b)),
+      at(b,join,deck),at(a,join,deck));
+  }
+  const flat=()=>deck;
+  bank(-24.3,-9.7,9.15,13.37,flat);
+  bank(-24.3,-11.8,13.5,15.08,flat);
+  bank(9.4,27.5,8.82,13.37,flat);
+  bank(11.65,27.5,13.5,15.74,flat);
+  bank(11.65,22.85,15.84,18.13,flat);
 
   // Run the skirts up to the clerestory. Break the surfaces at each
   // plan corner instead of stretching the PV grid diagonally across it.
@@ -245,8 +287,6 @@ export function buildPier15Roof(batch,wall,m,glazing){
   // In the Port south view the three-window service block stands
   // above the sloping freight eave. Level the last part of the skirt
   // where it meets the flat return and step down on the diagonal.
-  const serviceStart=13.35;
-  const serviceTop=skirt(serviceStart);
   for(const sign of [-1,1]){
     const stations=roofStations(sign);
     const edge=sign<0?1:2;
@@ -345,23 +385,44 @@ export function buildPier15Roof(batch,wall,m,glazing){
     }
   }
 
-  // Panel fields on the water side. The outer north row tilts up
-  // toward the lagoon in the NorCal Aerial Vision view from Pier 17.
+  const breakStart=23.25,breakEnd=25.05;
+  // Three separate light bands follow the two skirts and the raised
+  // ridge. Return the edges into the membrane at each change of pitch.
+  function cover(a,b,height){
+    const p=(x,v,h)=>at(ridge(v)+x,v,height(x)+h);
+    const corners=[[a,breakStart],[b,breakStart],[b,breakEnd],[a,breakEnd]];
+    const top=corners.map(([x,v])=>p(x,v,.125));
+    batch.quad(m.trim,...top);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      batch.quad(m.reveal,top[i],top[j],p(...corners[j],0),p(...corners[i],0));
+    }
+  }
+  for(const sign of [-1,1])cover(sign*.17,sign*5.27,cap);
+  cover(-20.02,-5.84,skirt);
+  cover(5.84,serviceStart,skirt);
+  cover(serviceStart,22.91,()=>serviceTop);
+  // The outer north row tilts up toward the lagoon in the NorCal aerial.
   const breaks=[55,91.5,128,164.5,201,237.5];
   const runs=[19.15,...breaks,258.2];
   for(let i=1;i<runs.length;i++){
     const v=runs[i-1]+.43,w=runs[i]-.43;
-    field(-14.2,-6.84,v,w,-14.2,-9.3,237.5,246,1);
+    field(-14.2,-6.84,i===1 ? breakEnd+.12 : v,w,-14.2,-9.3,237.5,246,1);
     if(i===1){
-      // Step complete rows away from the diagonal plaza parapet.
-      for(let j=0;j<4;j++){
-        const start=v+3.44*j;
-        bank(-20.8+j*1.35,-14.35,start,start+3.36,skirt);
+      // Short banks on the city side of the break, with stepped
+      // setbacks around the plaza and the splayed south loading wall.
+      bank(-20.83,-6.84,v,breakStart-.16,skirt);
+      for(let j=0;j<3;j++){
+        const start=breakEnd+.12+3.44*j;
+        bank(-18.76+j*1.38,-14.35,start,start+3.34,skirt);
       }
-      bank(6.8,serviceStart-.035,v,36.28,skirt);
-      bank(serviceStart+.035,22.45,v,36.28,()=>serviceTop);
-      bank(6.8,14.88,37.56,w,skirt);
-      bank(15.04,18.65,48.3,w,skirt);
+      for(const [start,stop] of [[v,breakStart-.16],[breakEnd+.12,36.28]]){
+        bank(6.8,serviceStart-.035,start,stop,skirt);
+        bank(serviceStart+.035,22.45,start,stop,()=>serviceTop);
+      }
+      bank(6.8,15.35,37.56,w,skirt);
+      for(const [start,end,limit] of [[39.55,42.87,16.18],[42.98,46.30,17.14],
+        [46.41,49.73,18.14],[49.84,w,18.8]])bank(15.49,limit,start,end,skirt);
     }else{
       // The long south edge is only about 21.15 m from the axis.
       // Leave a light strip of roof inside the gutter, including at
@@ -387,7 +448,7 @@ export function buildPier15Roof(batch,wall,m,glazing){
   const vents=[32.6,...breaks];
   for(const sign of [-1,1]){
     for(const [x,y,gap] of [[.24,1.94,4.15],[2.06,4.32,1.96],[4.45,5.11,.32]]){
-      let start=20.1;
+      let start=breakEnd+.12;
       for(const d of [...vents,257.55+gap]){
         bank(sign<0?-y:x,sign<0?-x:y,start,d-gap,cap);
         start=d+gap;

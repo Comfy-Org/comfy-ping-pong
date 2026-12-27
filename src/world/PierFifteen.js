@@ -9,7 +9,7 @@ import { surveyedTracks } from './ChestnutStreetcar.js';
 import { corniceMoulding, vaultLining } from './PierBulkhead.js';
 import { addTerraceLampColliders, buildTerraceRail } from './Pier15Terrace.js';
 import { buildShadowHouse } from './ShadowHouse.js';
-import { buildPier15Roof, buildPier15BayEnd, pier15End } from './Pier15Roof.js';
+import { roofMembrane, buildPier15Roof, buildPier15BayEnd, pier15End } from './Pier15Roof.js';
 import { buildPier15LoadingGallery } from './Pier15LoadingGallery.js';
 import { allowMuseumEntrance, buildMuseumEntrance, museumEntranceZone } from './ExploratoriumEntrance.js';
 import { greenStreetCurb as curb, quayCurbSection, allowPier17Front, buildPier17Front, pier17MedianPalms, pier17FrontZone } from './PierSeventeen.js';
@@ -501,15 +501,15 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
   const northJamb=center[0]-half,southJamb=center[0]+half;
   wing([[-565.62,15.47],leftCorner,[northJamb,frontAt(northJamb)]],1);
   wing([[southJamb,frontAt(southJamb)],rightCorner,[-510.25,18.61],[-516.22,19.10]],0);
-  for(const outline of [[leftCorner,[-548.25,8.45],[-548.25,16],[-565.62,15.47]],
+  for(const outline of [[leftCorner,[-548.25,8.45],[-548.25,16],[-564.31,15.49],[-565.62,15.47]],
     [[-531.31,8.18],rightCorner,[-510.25,18.61],[-516.22,19.10],[-531.31,18.9]]]){
-    batch.floor(m.roof,outline.map(xy),8.51);
+    batch.floor(m.membrane,outline.map(xy),8.51);
   }
   // In the Port street view the shoulder returns about half the depth
   // of the wing. The lower roof continues behind this raised parapet.
   const pavilionDepth=3.65;
   front.box(m.stucco,-half,half,10.15,shoulder,-pavilionDepth,-.07);
-  front.box(m.roof,-half,half,8.27,8.53,-6.95,-pavilionDepth);
+  // The raised monitor runs up to this wall from Pier15Roof.
   front.box(m.stucco,-half,half,8.50,10.15,-pavilionDepth,-pavilionDepth+.12);
   // The sidewalk follows the angled wings, while the portal is square
   // to the pier axis. Close the wedge beneath each jamb and plinth.
@@ -654,7 +654,9 @@ function southShedWall(w, m, glazing, kind) {
   }
   for (let bay = 0; bay < count; bay++) {
     const a = bay * pitch, b = a + pitch, mid = (a + b) / 2;
-    const sill = service ? 4.79 : 5.03, head = sill + (service ? 1.18 : .9);
+    // The three service lights sit high under the olive coping.
+    // The bank over the shutter is narrower and shaded by the return.
+    const sill = service ? 5.14 : 5.03, head = sill + (shutter ? .72 : .9);
     const face=freight && bay%3===1 ? m.patch : m.precast;
     // Narrow shadow joints remain visible in the oblique view down the slip.
     w.panel(m.sash, a-.002, b+.002, .055, 7.45, freight ? -.42 : -.26);
@@ -667,8 +669,8 @@ function southShedWall(w, m, glazing, kind) {
       const margin = (r - l) * (service ? .30 : .14);
       panel(i===0 ? l+.022 : l, l+margin, sill, head);
       panel(r-margin, i===lights-1 ? r-.022 : r, sill, head);
-      light(l + margin, r - margin, sill, head, service ? 5 : 4, service ? 3 : 2,
-        service ? [.84,.91,.77] : [1.20,1.38,1.32]);
+      light(l + margin, r - margin, sill, head, service ? 5 : 4, 2,
+        service ? [.94,1.04,.92] : shutter ? [.60,.63,.59] : [1.20,1.38,1.32]);
     }
     // The splayed bay has a closed roller shutter. The long wall has
     // green glazed openings with a broad transom over four tall leaves.
@@ -735,7 +737,8 @@ function southShedWall(w, m, glazing, kind) {
       // Paired panel joints and a recessed head distinguish the tall
       // glazed loading bays from the solid precast panels between them.
       for(const x of [a+.06,b-.06])w.box(m.base,x-.045,x+.045,.38,7.4,-.02,.065);
-      w.box(m.shadow,a,b,7.16,7.43,-.03,.048);
+      // Keep the concrete visible up to the folded metal coping.
+      w.box(m.reveal,a,b,7.38,7.43,-.03,.048);
     }
   }
 }
@@ -878,7 +881,7 @@ function transitShed(batch,wall,solid,m,parent){
     material.emissiveIntensity=.42;
     return material;
   }
-  const apron=concrete('#cbd0bc'),freight=concrete('#cbbfab');
+  const apron=concrete('#d4d6c3'),freight=concrete('#c9bda7');
   const patch=concrete('#ddd4c6'),base=concrete('#aaa69e');
   base.userData.wallBasis=[axis.tx-axis.tz,axis.tz+axis.tx];
   southServiceCourt(batch,wall,solid,{...m,base});
@@ -948,30 +951,33 @@ function transitShed(batch,wall,solid,m,parent){
   // The white pavilion already caps the transverse wall at ring[15].
   const {sections,course}=wallCourses(batch,wall,ring.slice(9,15).reverse(),m.reveal);
   function coping(h,face,run){
-    course([[7.41,-.18],[7.41,.036,m.reveal],[h-.21,.036,face],[h-.16,.15,m.shadow],
-      [h-.063,.15,m.sash],[h-.063,.21,m.roof],[h,.21,m.roof],[h,-.24,m.roof],
+    course([[7.41,-.18],[7.41,.036,m.reveal],[h-.145,.036,face],[h-.12,.12,m.shadow],
+      [h-.065,.12,m.sash],[h-.065,.18,m.reveal],[h,.18,m.roof],[h,-.24,m.roof],
       [7.41,-.24,m.reveal]],run);
   }
   coping(8.35,apron,sections.slice(0,3));
-  coping(7.74,base,sections.slice(2));
+  coping(7.78,freight,sections.slice(2));
   buildPier15Roof(batch,wall,m,glass);
   glass.finish(parent,'Pier 15 slip-side industrial glazing');
 }
 
-function southQuay(batch,ground,wall,m,roads){
+function southQuay(batch,ground,wall,m,roads,concrete){
   // Port slide 17. Partition the quay at the wing corner instead of
   // overlaying asphalt on the concrete. Interpolate the margin back
   // to the skew wall so all three surfaces have exactly the same grade.
   const end=quay.at(-3); // Back corner of the windowed return.
   const along=t=>rightCorner.map((v,i)=>v+t*(end[i]-v));
   const seam=along(.88/(end[1]-rightCorner[1]));
-  const asphalt=roads.clone();
-  asphalt.color.multiplyScalar(1.25);
-  const margin=roads.clone();
-  margin.color.multiplyScalar(2.05);
-  ground.floor(margin,[rightCorner,apronEdge,[join,8.18],seam].map(xy),.055);
-  ground.floor(asphalt,[seam,[join,8.18],...quay.slice(-3).reverse()].map(xy),.055);
+  // The slip photograph shows a straight pale concrete band between
+  // the inset glass and the asphalt. Match the grade at both edges.
   const w=wall(xy([join,5.48]),xy([-506.1,4.83]));
+  const {walk,cap}=promenadePaving(concrete,w);
+  const asphalt=promenadeAsphalt(roads).street.clone();
+  asphalt.color.multiplyScalar(1.13);
+  const nose=along(.73/(end[1]-rightCorner[1]));
+  ground.floor(walk,[rightCorner,apronEdge,[join,8.03],nose].map(xy),.055);
+  ground.floor(cap,[nose,[join,8.03],[join,8.18],seam].map(xy),.055);
+  ground.floor(asphalt,[seam,[join,8.18],...quay.slice(-3).reverse()].map(xy),.055);
   w.box(m.shadow,0,w.length,.055,.067,-.31,.31);
   for(let i=0;i<w.length;i+=.68){
     w.box(m.glassPaver,i,Math.min(i+.65,w.length),.067,.076,-.28,.28);
@@ -1069,17 +1075,18 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   for(const mat of [m.stucco,m.trim,m.shed]){
     mat.emissive.set('#b9c0ca');mat.emissiveIntensity=.23;
   }
+  m.membrane=roofMembrane(m);
   const bulkheadShade=renderBulkhead(batch,wall,parent,m,buildings,project);
   buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project);
   transitShed(batch,wall,solid,m,parent);
   buildBayObservatory(batch,ground,wall,solid,m,parent);
   ground.shadowHouse=buildShadowHouse(parent,solid,ground);
-  southQuay(batch,ground,wall,m,roads);
   const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
   const strip=(mat,a,b,width,h)=>batch.strip(mat,[xy(a),xy(b)],width,h);
   // Floor and walking bounds share the same surveyed outlines at their seam.
   const wharfConcrete=concrete.clone();
   wharfConcrete.color.set('#e6eaf4');
+  southQuay(batch,ground,wall,m,roads,wharfConcrete);
   buildBuckyball(parent,waterTime);
   buildFogBridge(batch,ground,wall,solid,parent,m,wharfConcrete,waterTime);
   buildPier17Front(batch,ground,wall,solid,parent,m,wharfConcrete,roads);
