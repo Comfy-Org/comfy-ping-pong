@@ -9,7 +9,7 @@ import { treeRow } from './TreeRow.js';
 // A fluted leader opens into a vase above the walk. Stagger the
 // laterals up the stem so the sky shows through between the forks.
 function boulevardTree(limb, cluster, underBranch, shoot) {
-  limb(14, [[0, 0, 0, 0.183], [0, 0.11, 0, 0.175], [-0.009, 0.32, 0.014, 0.148], [0.014, 0.56, 0, 0.142],
+  limb(14, [[0, 0, 0, 0.164], [0, 0.11, 0, 0.154], [-0.009, 0.32, 0.014, 0.14], [0.014, 0.56, 0, 0.142],
     [-0.012, 1.26, 0.021, 0.139], [-0.022, 1.54, 0.025, 0.153], [0.008, 1.77, 0.012, 0.135],
     [0.026, 2.16, 0, 0.128], [0.009, 2.38, -0.016, 0.142], [0.031, 2.65, -0.016, 0.123],
     [0, 2.92, 0, 0.124], [0, 3.18, 0, 0.146],
@@ -18,8 +18,8 @@ function boulevardTree(limb, cluster, underBranch, shoot) {
   // into the dark bed inside even the small crossing collars.
   for (let i = 0; i < 5; i++) {
     const height = 0.44 + 0.15 * Math.cos(i * 2.4);
-    limb(5, [[0.15, -0.026, 0, 0.031], [0.146, 0.085, 0, 0.038],
-      [0.133, 0.21, 0.009, 0.042], [0.092, height, 0.024, 0.032]], i * Math.PI * 0.4);
+    limb(5, [[0.135, -0.026, 0, 0.031], [0.13, 0.085, 0, 0.038],
+      [0.123, 0.21, 0.009, 0.042], [0.092, height, 0.024, 0.032]], i * Math.PI * 0.4);
   }
   // Raised lips of old pruning cuts taper back into the leader. The
   // instance rotation puts them on different sides along the walk.
@@ -128,8 +128,8 @@ function treeWell(radius) {
   const ring = (a, b, y, tint, start = 0, arc = Math.PI * 2, sides = n) => parts.push([
     new THREE.RingGeometry(a, b, sides, 1, start, arc).rotateX(-Math.PI / 2).translate(0, y, 0), tint,
   ]);
-  const profile = (points, tint) => parts.push([
-    new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), 16), tint,
+  const profile = (points, tint, sides = 16) => parts.push([
+    new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), sides), tint,
   ]);
   const rim = radius - (large ? 0.15 : guarded ? 0.088 : 0.068);
   parts.push([new THREE.CircleGeometry(radius - 0.005, n).rotateX(-Math.PI / 2).translate(0, 0.007, 0), tires]);
@@ -257,10 +257,36 @@ function treeWell(radius) {
     profile([[0.251, 1.048], [0.239, 1.037], [0.232, 1.017], [0.232, 0.97], [0.239, 0.945]], slate);
     profile([[0.232, 1.016], [0.229, 1.01], [0.232, 0.998]], brass);
   } else {
-    // Leave room for root flare in the shallow crossing wells.
-    profile([[0.225, 0.012], [0.222, 0.028], [0.213, 0.028], [0.21, 0.008]], bronze);
-    for (const a of [0, Math.PI]) ring(0.213, 0.222, 0.029, brass, a + 0.04, Math.PI - 0.08, 12);
+    // At crossings keep the ironwork below knee height and inside
+    // the trunk clearance. The flared foot meets the grate ribs.
     ribs(parts, 0.222, rim - lip, 24);
+    profile([[0.228, 0.009], [0.228, 0.027], [0.219, 0.041], [0.219, 0.068],
+      [0.214, 0.076], [0.202, 0.076], [0.202, 0.008]], bronze, 32);
+    profile([[0.2195, 0.047], [0.2195, 0.058]], brass, 32);
+    // Split each foot into two curved stays. Wrap them around the
+    // trunk so the chords never cut across the fluted bark.
+    const stations = [
+      // height, angular offset from foot, half-width in radians
+      [0.07, 0.068, 0.068], [0.13, 0.064, 0.045], [0.29, 0.12, 0.04],
+      [0.39, 0.24, 0.044], [0.44, 0.33, 0.062],
+    ];
+    for (let i = 0; i < 8; i++) {
+      for (const side of [-1, 1]) {
+        const stay = new THREE.BoxGeometry(2, 1, 0.012, 1, stations.length - 1, 1);
+        const pos = stay.attributes.position;
+        for (let j = 0; j < pos.count; j++) {
+          const [y, angle, width] = stations[Math.round((pos.getY(j) + 0.5) * (stations.length - 1))];
+          const a = i * bayAngle + side * angle + pos.getX(j) * width;
+          const r = 0.21 + pos.getZ(j);
+          pos.setXYZ(j, r * Math.sin(a), y, r * Math.cos(a));
+        }
+        stay.computeVertexNormals();
+        parts.push([stay, patina]);
+      }
+    }
+    profile([[0.202, 0.432], [0.218, 0.432], [0.219, 0.462], [0.214, 0.474],
+      [0.205, 0.474], [0.202, 0.467], [0.202, 0.432]], slate, 32);
+    profile([[0.2195, 0.445], [0.2195, 0.456]], brass, 32);
   }
   return casting(parts);
 }
@@ -273,6 +299,9 @@ function contour(r, flare) {
     return [d * Math.cos(a), d * Math.sin(a)];
   });
 }
+const crossingShade = [
+  [contour(0.205, 0), 0.72], [contour(0.226, 0.015), 0.42], [contour(0.267, 0.017), 0],
+];
 const guardShade = [
   [contour(0.309, 0), 0.69], [contour(0.348, 0.047), 0.32], [contour(0.425, 0.064), 0],
 ];
@@ -355,7 +384,7 @@ export function boulevardTrees(sites, groundAt, shadows) {
       // spokes. Keep the darkest part inside the stone on small wells.
       const reach = radius > 0.6 ? 0.34 : 0.19;
       shadows.patch(x + reach, y, z + 0.04, -0.12, guardFalloff, 0.039);
-    } else shadows.disc(x, y, z, 0.19, 0.085, 0.55, 16, 0.031);
+    } else shadows.patch(x, y, z, turn, crossingShade, 0.031);
   }
   if (aprons.length) {
     const mesh = new THREE.InstancedMesh(brickApron(), walkMetal(), aprons.length);

@@ -384,8 +384,9 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     const turn = bend(lip(11.4), [138.86, 62 + side * 7.26], [138.86, 62 + side * 9.54]);
     const rim = [...Array.from({ length: 10 }, (_, i) => lip(1 + 1.04 * i)), ...turn,
       [138.86, 62 + side * 16.5]];
+    // Turn the lawn in early to clear the square tree-well apron.
     const tail = side < 0
-      ? bend([138.86, 40.8], [138.86, 38.54], [133.7, end])
+      ? bend([138.86, 44.55], [138.86, 40.8], [133.7, end])
       : bend([138.86, 87.9], [138.86, end], [135.4, end]);
     rim.push(...tail);
     lawn([...rim, [126, end]]);
@@ -405,7 +406,8 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   // Wrap the waiting island with a bevelled stone curb inside its
   // perimeter. Keep the full width of both connecting paths at grade.
   const island = [...bend([155.9, 77.4], [155.9, 75.3], [158.1, 75.3]),
-    ...bend([161.9, 75.3], [163.4, 75.3], [164.4, 76.86]),
+    // Pull the corner inside the tree grate on the diagonal walk.
+    ...bend([160.8, 75.3], [162.3, 75.3], [163.3, 76.86]),
     ...bend([169.8, 85.1], [170.6, 86.7], [168.3, 88.28]),
     ...bend([165.1, 90.15], [163.8, 91.05], [161.95, 91.05]),
     ...bend([157.95, 91.05], [155.9, 91.05], [155.9, 88.9])];
