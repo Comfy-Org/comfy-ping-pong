@@ -212,7 +212,8 @@ export const HANDLE_CUP = { half: [0.115, 0.05], drop: 0.008, depth: 0.014, flus
  * behind each (`cup`: how high its middle is, half its length and height, its depth). The model
  * puts a pull at each (geometry/Car.js) and the paint shades the hollows (Finishes.js). Each is
  * on its own door with room for its hollow, by the edge the door opens at (a van's is where it
- * was, half way along its cab door).
+ * was, half way along its cab door). A door that slides opens at its leading edge, so its pull
+ * is there, across the post from the front door's.
  */
 export function doorHandles(k) {
   const doors = doorLines(k);
@@ -222,12 +223,34 @@ export function doorHandles(k) {
   if (k.workRack) return { at: [half - k.deckZ + 0.22], y, cup };
   if (k.van) return { at: [half - k.cowl - 0.55], y, cup };
   if (k.doors === 2) return { at: [pillar + 0.22], y, cup };
+  if (k.slider) return { at: [pillar + 0.22, pillar - 0.22], y, cup };
   // The rear door's: under the end of its glass where that ends at a post of its own. Else its
   // trailing edge leans back on its way up, and the pull is ahead of where that edge is at the
   // pull's own height (as the paint draws it), though no further back than a long door's would be.
+  return { at: [pillar + 0.22, doors.quarter == null ? Math.max(pillar - 0.75, doorTrail(k, doors, y) + 0.2) : doors.quarter + 0.2], y, cup };
+}
+
+/** Where the trailing edge of a kind's rear door is at a height: it leans back on its way up, as the paint draws it. */
+function doorTrail(k, doors, y) {
   const foot = doorFoot(k), rise = Math.min(1, Math.max(0, (y - foot) / (k.belt - foot)));
-  const trailing = doors.rear - doors.sweep * rise * rise * (3 - 2 * rise);
-  return { at: [pillar + 0.22, doors.quarter == null ? Math.max(pillar - 0.75, trailing + 0.2) : doors.quarter + 0.2], y, cup };
+  return doors.rear - doors.sweep * rise * rise * (3 - 2 * rise);
+}
+
+/**
+ * The track of a rear door that slides (`slider`), or null for a kind whose doors are hung: the
+ * slot in the bodywork behind the door that its arm runs back along. `from` its front end, just
+ * behind the door's trailing edge, back `to` its rear end, both as places on the side as it is
+ * built; how high its middle is, which is in the flat of the side under the roll of the
+ * shoulder, in line with the pulls; and half its own height. It is as long as a door of that
+ * width slides to clear its opening, and stops short of where the tail begins to turn the
+ * corner. The paint draws it (Finishes.js): it is a slot, and nothing stands on the body.
+ */
+export function slideTrack(k) {
+  if (!k.slider) return null;
+  const doors = doorLines(k), y = k.belt - 0.11;
+  const trailing = doorTrail(k, doors, y);
+  const from = trailing - 0.025;
+  return { from, to: Math.max(from - 0.62 * (doors.pillar - trailing), -k.L / 2 + 0.45), y, half: 0.011 };
 }
 
 /**

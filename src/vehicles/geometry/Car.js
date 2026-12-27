@@ -511,11 +511,6 @@ export function buildCar(k, curbSedan = false, level = 0) {
     fin.setIndex([0, 4, 1, 1, 4, 5, 1, 5, 2, 2, 5, 3, 3, 5, 0, 0, 5, 4]);
     fine.push(tint(fin.toNonIndexed(), '#16181a'));
   }
-  if (k.slider) {
-    // The track the rear door slides back along, under the quarter window.
-    const mid = doors.quarter == null ? bz - 1.2 : doors.quarter - 0.25;
-    for (const s of [-1, 1]) fine.push(cbox(0.012, 0.024, 1.15, s * (W / 2 + 0.004), k.belt - 0.07, mid, seam));
-  }
   if (k.van) {
     for (const s of [-1, 1]) {
       // Cargo box rub strip, C-pillar seam and upper clearance lamp.

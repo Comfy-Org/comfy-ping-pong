@@ -7,7 +7,7 @@
 // room for them, a bonnet and a boot lid cut in the paint of the panels they are and nowhere
 // else, a seam where each bumper meets its wing and along the top of the sill, a joint along
 // each edge of a roof that has no bars on it, a pull on each door with a hollow pressed into the
-// door behind it, the little lamps on the flanks clear of the wheels, somebody at the wheel of whatever is being driven, a body that moves on its
+// door behind it, behind a door that slides the slot it slides back along, the little lamps on the flanks clear of the wheels, somebody at the wheel of whatever is being driven, a body that moves on its
 // springs over wheels that stay on the road, and all of it for fewer triangles than the close-up
 // level cost before it.
 import test from 'node:test';
@@ -17,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Box3, Color, Group, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
-import { ARCH_ROOM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, doorFoot, doorHandles, doorLines, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
+import { ARCH_ROOM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, doorFoot, doorHandles, doorLines, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, slideTrack, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
 import { mats, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
 import { OVERSHOOT, Ride, rideOf } from '../src/vehicles/Ride.js';
@@ -463,6 +463,10 @@ test('the paint’s shut lines are given finite numbers for every kind, and dark
     assert.deepEqual(shader.uniforms.roofLean.value.toArray(), [KINDS[kind].H, tumblehome(KINDS[kind])], kind);
     assert.ok(shader.fragmentShader.includes('channel(abs(lid.x) / lean - roofSeam.x)') && shader.fragmentShader.includes('roofLean.y * clamp((panelPosition.y - doorHeights.y) / (roofLean.x - doorHeights.y), 0.0, 1.0)'), kind);
     assert.equal(shader.uniforms.doorHeights.value.x, doorFoot(KINDS[kind]), kind);
+    // The track of a door that slides: what slideTrack says, or noughts.
+    const track = slideTrack(KINDS[kind]);
+    assert.deepEqual(shader.uniforms.slideTrack.value.toArray(), track ? [track.from, track.to, track.y, track.half] : [0, 0, 0, 0], kind);
+    assert.ok(shader.fragmentShader.includes('vec2 off = vec2(max(abs(p.x - middle) - reach, 0.0), p.y - slideTrack.z);') && shader.fragmentShader.includes('slot(length(off), slideTrack.w) * smoothstep(0.84,0.92,abs(panelPosition.x)/doorWidth)'), kind);
     // The hollows behind the pulls: what doorHandles says. (The curb wagon's are behind its own levers, as they were.)
     const pulls = doorHandles(KINDS[kind]);
     assert.equal('handleCups' in shader.uniforms, kind !== 'curbWagon', kind);
@@ -1054,8 +1058,10 @@ test('each door has a pull, ahead of the edge it opens at, and the hollow behind
       for (const y of span(pulls.cup.y - high, pulls.cup.y + high, 5)) {
         const trailing = i ? doors.rear - doors.sweep * smooth(foot, k.belt, y) : doors.pillar, leading = i ? doors.pillar : doors.front;
         assert.ok(z - long > trailing + 0.04 && z + long < leading - 0.04, `${kind}: the hollow at ${z.toFixed(2)} is on a door from ${trailing.toFixed(2)} to ${leading.toFixed(2)} at ${y.toFixed(2)} up`);
-        // Nearer the edge the door opens at than the one it hangs by. (A van's is where it was, mid-door.)
-        assert.ok(k.van || z - trailing < leading - z, `${kind}: the pull at ${z.toFixed(2)} is by the edge at ${trailing.toFixed(2)}`);
+        // Nearer the edge the door opens at than the one it hangs by: its trailing edge, or
+        // the leading edge of one that slides back. (A van's is where it was, mid-door.)
+        const opens = i && k.slider ? leading - z : z - trailing;
+        assert.ok(k.van || opens < Math.abs(leading - trailing) / 2, `${kind}: the pull at ${z.toFixed(2)} is ${opens.toFixed(2)} from the edge its door opens at`);
       }
       // On the flat of the body, where the ends have not begun to round: where the model
       // builds it is where the paint finds it.
@@ -1072,9 +1078,14 @@ test('each door has a pull, ahead of the edge it opens at, and the hollow behind
     assert.ok(doorHandles(k).at[1] > pillar - 0.75 + 0.05, `${kind}: its rear pull is at ${doorHandles(k).at[1].toFixed(2)}`);
   }
   // And the rest are where they were.
-  for (const kind of ['pickup', 'suv', 'suvL', 'wagon', 'hatch', 'minivan']) {
+  for (const kind of ['pickup', 'suv', 'suvL', 'wagon', 'hatch']) {
     const k = KINDS[kind], { pillar, quarter } = doorLines(k);
     assert.deepEqual(doorHandles(k).at, [pillar + 0.22, quarter == null ? pillar - 0.75 : quarter + 0.2], kind);
+  }
+  // A door that slides is pulled back by its leading edge: its pull is across the post from the front door's.
+  for (const kind of CAR_KINDS.filter((name) => KINDS[name].slider)) {
+    const { pillar } = doorLines(KINDS[kind]);
+    assert.deepEqual(doorHandles(KINDS[kind]).at, [pillar + 0.22, pillar - 0.22], kind);
   }
 });
 
@@ -1142,6 +1153,100 @@ test('a pull stands off its door where doorHandles has it, and the hollow behind
       assert.ok(lie.x * Math.sign(p.x) > 0.25, `${kind}: a hollow is shaded on paint at ${p.toArray().map((n) => n.toFixed(2))} that faces ${lie.toArray().map((n) => n.toFixed(2))}`);
     }
     assert.ok(shaded >= 2 * pulls.at.length, `${kind}: ${shaded} triangles of its doors have a hollow on them`);
+  }
+});
+
+// ------------------------------------------------------------------ a door that slides
+
+/** How much of a place on the paint is inside a sliding door's track, as the shader has it close to. */
+function trackAt(k, track, p) {
+  const middle = (track.from + track.to) / 2, reach = (track.from - track.to) / 2 - track.half;
+  const off = Math.hypot(Math.max(Math.abs(p.z - middle) - reach, 0), p.y - track.y);
+  return (off < track.half ? 1 : 0) * smooth(0.84, 0.92, Math.abs(p.x) / (k.W / 2));
+}
+
+test('only a door that slides has a track: a slot in the bodywork behind it, in line with its pull, clear of the flap, the lamp and the corner', () => {
+  assert.deepEqual(CAR_KINDS.filter((kind) => KINDS[kind].slider), ['minivan']);
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], track = slideTrack(k);
+    assert.equal(track === null, !k.slider, kind);
+    if (!track) continue;
+    assert.ok(Object.values(track).every(Number.isFinite), kind);
+    const doors = doorLines(k), pulls = doorHandles(k), box = [track.to, track.from, track.y - track.half, track.y + track.half];
+    // It begins just behind the door's trailing edge, at every height of it, and none of it is on the door.
+    for (const y of [box[2], track.y, box[3]]) {
+      const trailing = doors.rear - doors.sweep * smooth(doorFoot(k), k.belt, y);
+      assert.ok(track.from < trailing - 0.015 && track.from > trailing - 0.05, `${kind}: its track begins at ${track.from.toFixed(3)}, behind a door that ends at ${trailing.toFixed(3)}`);
+    }
+    // It is as long as the door slides: more than half its width, and no more than its width.
+    const wide = doors.pillar - (doors.rear - doors.sweep * smooth(doorFoot(k), k.belt, track.y));
+    assert.ok(track.from - track.to > 0.5 * wide && track.from - track.to < wide, `${kind}: a track ${(track.from - track.to).toFixed(2)} long for a door ${wide.toFixed(2)} wide`);
+    // It stops short of where the tail turns its corner.
+    assert.ok(track.to >= -k.L / 2 + 0.45, `${kind}: its track ends at ${track.to.toFixed(2)}`);
+    // In the flat of the side under the roll of the shoulder, in line with the pulls.
+    assert.ok(box[3] < k.belt - 0.08 && Math.abs(track.y - pulls.y) < 0.03, `${kind}: its track is at ${track.y.toFixed(2)}, the pulls at ${pulls.y.toFixed(2)}`);
+    assert.ok(track.half > 0.008 && track.half < 0.02, kind);
+    // Clear of the hollows, which are on the doors; of the filler flap, which it may run over the top of; and of the lamp.
+    const [long, high] = pulls.cup.half;
+    for (const z of pulls.at) assert.ok(apart(box, [z - long, z + long, pulls.cup.y - high, pulls.cup.y + high]) > 0.3, `${kind}: its track and the hollow at ${z.toFixed(2)}`);
+    const [fz, fy] = fuelDoor(k), w = k.van || k.pickup ? 0.085 : 0.075, h = k.van || k.pickup ? 0.075 : 0.062;
+    assert.ok(apart(box, [fz - w, fz + w, fy - h, fy + h]) > 0.02, `${kind}: its track is ${apart(box, [fz - w, fz + w, fy - h, fy + h]).toFixed(3)} from the flap`);
+    assert.ok(box[2] > lampSpans(k).tail[1] + 0.05, `${kind}: its track is over the lamp, which stands ${lampSpans(k).tail[1].toFixed(2)} high`);
+  }
+});
+
+test('a sliding door’s track is a slot in paint that faces out sideways, behind the door and nowhere else, and nothing stands on the body there', () => {
+  const ray = new Raycaster();
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], track = slideTrack(k);
+    if (!track) continue;
+    const car = makeCar(0, { kind });
+    car.obj.updateMatrixWorld(true);
+    const close = drawn(car, 0), paint = car.obj.getObjectByName('paint'), doors = doorLines(k), pulls = doorHandles(k);
+    for (const side of [-1, 1]) {
+      const from = (y, z) => { ray.set(new Vector3(side * (k.W / 2 + 0.5), y, z), new Vector3(-side, 0, 0)); return ray; };
+      // All along it, from one end to the other: the paint is what is seen, facing out
+      // sideways more than any other way (the side begins to draw in towards the tail before
+      // the track ends) and far enough out for the slot to be drawn whole.
+      for (const z of span(track.to, track.from, 33)) for (const y of [track.y - track.half * 0.9, track.y, track.y + track.half * 0.9]) {
+        const [seen] = from(y, z).intersectObjects(close, false);
+        assert.equal(seen?.object, paint, `${kind}: at ${z.toFixed(2)} along its track there is ${seen?.object.name}`);
+        assert.ok(side * seen.face.normal.x > 0.7 && Math.abs(seen.point.x) > 0.92 * k.W / 2, `${kind}: its track at ${seen.point.toArray().map((n) => n.toFixed(2))} is on paint that faces ${seen.face.normal.toArray().map((n) => n.toFixed(2))}`);
+        const inside = Math.hypot(Math.max(Math.abs(z - (track.from + track.to) / 2) - ((track.from - track.to) / 2 - track.half), 0), y - track.y) < track.half;
+        assert.equal(trackAt(k, track, seen.point), inside ? 1 : 0, `${kind}: the slot at ${z.toFixed(3)} along, ${(y - track.y).toFixed(3)} up`);
+      }
+      // No rail stands on the body, or shows through it, anywhere between the sliding door's
+      // pull and the tail lamp: the paint is all there is to see under the shoulder there.
+      for (const z of span(pulls.at[1] - pulls.cup.half[0] - 0.02, -k.L / 2 + 0.3, 60)) for (const down of [0.07, 0.11]) {
+        const [seen] = from(k.belt - down, z).intersectObjects(close, false);
+        assert.equal(seen?.object, paint, `${kind}: ${down} under the sill at ${z.toFixed(2)} along there is ${seen?.object.name}`);
+      }
+    }
+
+    // Nowhere else: whatever paint the slot is drawn on faces out sideways and is behind the door.
+    const at = paint.geometry.attributes.position;
+    const [a, b, c, lie, p] = [0, 0, 0, 0, 0].map(() => new Vector3());
+    let slotted = 0;
+    for (let i = 0; i < at.count; i += 3) {
+      a.fromBufferAttribute(at, i);
+      b.fromBufferAttribute(at, i + 1);
+      c.fromBufferAttribute(at, i + 2);
+      if (Math.max(a.y, b.y, c.y) < track.y - track.half || Math.min(a.y, b.y, c.y) > track.y + track.half) continue;
+      if (Math.max(a.z, b.z, c.z) < track.to || Math.min(a.z, b.z, c.z) > track.from) continue;
+      if (Math.max(Math.abs(a.x), Math.abs(b.x), Math.abs(c.x)) < 0.84 * k.W / 2) continue;
+      lie.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+      const n = Math.min(120, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.004));
+      let on = false;
+      for (let u = 0; u <= n && !on; u++) for (let w = 0; w <= n - u && !on; w++) {
+        p.copy(a).addScaledVector(b, u / n).addScaledVector(a, -u / n).addScaledVector(c, w / n).addScaledVector(a, -w / n);
+        on = trackAt(k, track, p) > 0.02;
+      }
+      if (!on) continue;
+      slotted++;
+      const trailing = doors.rear - doors.sweep * smooth(doorFoot(k), k.belt, p.y);
+      assert.ok(lie.x * Math.sign(p.x) > 0.7 && p.z < trailing - 0.015, `${kind}: its track is drawn on paint at ${p.toArray().map((n) => n.toFixed(2))} that faces ${lie.toArray().map((n) => n.toFixed(2))}`);
+    }
+    assert.ok(slotted >= 4, `${kind}: its track is on ${slotted} triangles of its flanks`);
   }
 });
 
