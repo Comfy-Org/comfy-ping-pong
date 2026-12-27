@@ -452,7 +452,9 @@ export class Ground {
     this._lay(kerbs, surface.kerb(), 'kerbs', 1, STREET, pavingRanges);
     const streets = this._lay(roadway, surface.asphalt(), 'streets', 1, STREET, { cullRanges: 'compact', rangeSize: 32 });
     transit.concrete.renderOrder = streets.renderOrder + .5;
-    this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true, cullRanges: true, rangeSize: 16 });
+    // The loop and south apron share one draw. Skip hidden stretches
+    // between the visible bays without changing their paving order.
+    this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true, cullRanges: 'compact', rangeSize: 4 });
     this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');
     this._lay(ramp.paint, surface.yellow(), 'Scope garage divider');
     // Road markings from distant blocks share the same ordered paint layers.
@@ -533,7 +535,11 @@ export class Ground {
       n++;
       if (isTransitCenter(b.id)) {
         const shelter = transitCenter(mass, b, towerPanes, shadows, this.colliders);
-        this.chunks.addStatic(`transit-shelter-${b.id}`, shelter, { cullRanges: true });
+        // Trim the canopy panels in short runs on each side of the vaults.
+        // Nested bus meshes keep the default range size.
+        this.chunks.addStatic(`transit-shelter-${b.id}`, shelter, {
+          cullRanges: true, rangeSize: mesh => mesh.parent === shelter ? 64 : undefined,
+        });
         continue;
       }
       if (b.id === academyId) {
