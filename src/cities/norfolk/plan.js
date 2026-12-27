@@ -19,8 +19,8 @@
  *
  * Nothing here needs three.js, or a browser.
  */
-import data from './osm-scope.json?city-paths' with { type: 'json' };
-import { projectPath } from '../shared/MapPaths.js';
+import data from './osm-scope.json?city-paths&delta-ids' with { type: 'json' };
+import { featureRows, projectPath } from '../shared/MapPaths.js';
 import { toGame, WALK } from './frame.js';
 
 /** The two the scene is for: Norfolk Scope's arena and Chrysler Hall, by OpenStreetMap's ids. (They're built by hand: landmarks/.) */
@@ -146,7 +146,7 @@ const under = (s) => !!s.tunnel || s.covered === 'yes' || parseFloat(s.layer) < 
 
 function read() {
   const buildings = [];
-  for (const b of data.buildings) {
+  for (const b of featureRows(data.buildings)) {
     const outline = ring(b.p);
     if (outline.length < 3) continue;
     const area = Math.abs(area2(outline)) / 2;
@@ -157,7 +157,7 @@ function read() {
   }
   const roads = [];
   const paths = [];
-  for (const s of data.streets) {
+  for (const s of featureRows(data.streets)) {
     if ((under(s) && s.id !== MEWS.way) || s.p.length < 2) continue;
     const pts = projectPath(s.p, toGame);
     if (CAR[s.kind]) {
@@ -177,12 +177,12 @@ function read() {
   }
   roads.sort((a, b) => a.rank - b.rank || a.id - b.id);
   const areas = [];
-  for (const a of data.areas) {
+  for (const a of featureRows(data.areas)) {
     const outline = ring(a.p);
     if (outline.length < 3) continue;
     areas.push({ id: a.id, kind: a.kind, name: a.name ?? '', ring: outline, holes: (a.holes ?? []).map((h) => ring(h, -1)).filter((h) => h.length >= 3), box: boxOf(outline) });
   }
-  const trees = data.points.filter((p) => p.kind === 'tree').map((p) => ({ id: p.id, at: toGame(p.at) }));
+  const trees = featureRows(data.points).filter((p) => p.kind === 'tree').map((p) => ({ id: p.id, at: toGame(p.at) }));
   return { buildings, roads, paths, areas, trees };
 }
 

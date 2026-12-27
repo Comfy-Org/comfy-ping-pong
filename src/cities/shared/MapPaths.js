@@ -18,10 +18,37 @@ function packPath(points) {
   return offsets;
 }
 
+// Map exports often list nearby IDs together. Start each collection at
+// zero and keep the original order, including repeated and decreasing IDs.
+function packFeatureIds(rows) {
+  let previous = 0;
+  const idDeltas = [];
+  for (const row of rows) {
+    if (!Number.isSafeInteger(row?.id)) return rows;
+    const delta = row.id - previous;
+    if (!Number.isSafeInteger(delta)) return rows;
+    idDeltas.push({ ...row, id: delta });
+    previous = row.id;
+  }
+  const packed = { idDeltas };
+  return JSON.stringify(packed).length < JSON.stringify(rows).length ? packed : rows;
+}
+
+/** Read a feature list from an ordinary map or a build with &delta-ids. */
+export function featureRows(rows) {
+  if (Array.isArray(rows)) return rows;
+  let id = 0;
+  return rows.idDeltas.map(row => {
+    id += row.id;
+    return { ...row, id };
+  });
+}
+
 /**
- * Opt in with a .json?city-paths import. Pass each feature's p and each
- * ring in holes to projectPath. Only the production build packs paths,
- * before Vite's JSON plugin runs. Plain JSON imports stay unchanged.
+ * Opt in with a .json?city-paths import. Append &delta-ids to also pack
+ * top-level feature lists and read them with featureRows. Pass each
+ * feature's p and each ring in holes to projectPath. Only the production
+ * build packs data, before Vite's JSON plugin runs. Plain imports stay unchanged.
  */
 export function cityPaths() {
   return {
@@ -29,8 +56,15 @@ export function cityPaths() {
     apply: 'build',
     enforce: 'pre',
     transform(source, id) {
-      if (!id.endsWith('.json?city-paths')) return;
-      return JSON.stringify(JSON.parse(source), (key, value) => {
+      const deltaIds = id.endsWith('.json?city-paths&delta-ids');
+      if (!deltaIds && !id.endsWith('.json?city-paths')) return;
+      const data = JSON.parse(source);
+      if (deltaIds) {
+        for (const [key, rows] of Object.entries(data)) {
+          if (Array.isArray(rows)) data[key] = packFeatureIds(rows);
+        }
+      }
+      return JSON.stringify(data, (key, value) => {
         if (key === 'p') return packPath(value);
         if (key === 'holes' && Array.isArray(value)) return value.map(packPath);
         return value;

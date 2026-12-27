@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { cityPaths, projectPath } from '../src/cities/shared/MapPaths.js';
+import { cityPaths, featureRows, projectPath } from '../src/cities/shared/MapPaths.js';
 
 const pack = source => JSON.parse(cityPaths().transform(source, 'map.json?city-paths'));
+const packIds = source => JSON.parse(cityPaths().transform(source, 'map.json?city-paths&delta-ids'));
 const identity = point => point;
 
 test('only opted-in map imports pack paths, resetting offsets for each ring', () => {
@@ -32,10 +33,35 @@ test('short paths and paths that cannot be represented exactly keep their origin
   }
 });
 
+test('feature ID deltas are opt-in, reset per list and preserve repeated and decreasing IDs', () => {
+  const rows = [9000000001, 9000000001, 8999999998, 9000000003].map((id, piece) => ({ id, piece }));
+  const source = JSON.stringify({ roads: rows, lots: rows });
+  assert.deepEqual(pack(source).roads, rows);
+  const { roads, lots } = packIds(source);
+  assert.deepEqual(roads.idDeltas.map(row => row.id), [9000000001, 0, -3, 5]);
+  assert.deepEqual(featureRows(roads), rows);
+  assert.deepEqual(featureRows(lots), rows);
+  assert.deepEqual(featureRows(roads), rows);
+});
+
+test('feature lists stay plain when packing would lose precision or increase size', () => {
+  const max = Number.MAX_SAFE_INTEGER;
+  const data = {
+    short: [{ id: 1 }], mixed: [{ id: 'A' }, { id: 2 }], empty: [],
+    unsafe: [max, max, max, -max].map(id => ({ id })),
+  };
+  const packed = packIds(JSON.stringify(data));
+  assert.deepEqual(packed, data);
+  assert.equal(featureRows(packed.mixed), packed.mixed);
+});
+
 test('the full Norfolk map round-trips exactly, including holes and attribution', () => {
   const source = readFileSync(new URL('../src/cities/norfolk/osm-scope.json', import.meta.url), 'utf8');
-  const original = JSON.parse(source), packed = pack(source);
-  assert.ok(JSON.stringify(packed).length < JSON.stringify(original).length);
+  const original = JSON.parse(source), packed = packIds(source);
+  const pathsOnly = JSON.stringify(pack(source)).length;
+  assert.ok(JSON.stringify(packed).length < pathsOnly);
+  assert.ok(pathsOnly < JSON.stringify(original).length);
+  for (const key of ['buildings', 'streets', 'areas', 'points']) packed[key] = featureRows(packed[key]);
   for (const feature of [...packed.buildings, ...packed.streets, ...packed.areas]) {
     feature.p = projectPath(feature.p, identity);
     if (feature.holes) feature.holes = feature.holes.map(path => projectPath(path, identity));
