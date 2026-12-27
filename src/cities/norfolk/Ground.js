@@ -508,14 +508,18 @@ export class Ground {
     this.showSignals = signals.show;
     this.trafficTime = 0;
     this.trafficSignals = junctionPhase(0);
-    this.showSignals(this.trafficSignals);
-    signals.group.position.y = STREET;
-    // A fixed lens is a ten-triangle disc. Keep the denser steel in larger
-    // runs and leave the phase-controlled lenses out of static culling.
+    signals.group.position.y = signals.lights.position.y = STREET;
+    // A fixed lens is a ten-triangle disc. Keep the denser steel in larger runs.
     this.chunks.addStatic('traffic-signals', signals.group, {
-      ...avenueProps, cullRanges: mesh => signals.fixed.includes(mesh),
+      ...avenueProps, cullRanges: true,
       rangeSize: mesh => mesh === signals.spans ? 128 : 10,
     });
+    // Measure each moving disc at amber before setting the initial phase.
+    // Red and green sit one socket above and below that position.
+    this.chunks.addStatic('signal-lenses', signals.lights, {
+      cullRanges: true, rangeSize: 12, rangePadding: signals.lensStep,
+    });
+    this.showSignals(this.trafficSignals);
     this.colliders.push(...signals.colliders);
   }
 

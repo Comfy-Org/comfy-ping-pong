@@ -35,7 +35,7 @@ export function batchSizes(roots, select, size) {
  * Use fixed vertex positions. The draw window belongs to this object alone,
  * even if another object uses the original geometry or its vertex buffers.
  */
-export function staticRange(mesh, parentMatrix, rangeSize, compact = false) {
+export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0) {
   if (!eligible(mesh)) return;
   const source = mesh.geometry;
   const size = checkRangeSize(rangeSize);
@@ -55,7 +55,9 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false) {
     for (let i = first; i < stop; i++) {
       box.expandByPoint(point.fromBufferAttribute(position, index ? index.getX(i) : i));
     }
-    boxes.push(box.applyMatrix4(world));
+    box.applyMatrix4(world);
+    if (padding) box.expandByScalar(padding);
+    boxes.push(box);
     bounds.union(box);
   }
 
@@ -124,7 +126,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false) {
 
 // Keep each attached tier intact, including nested transforms, draw order and
 // initially hidden meshes. Only the chunk manager controls the root visibility.
-export function installedRanges(root, select, rangeSize, compact) {
+export function installedRanges(root, select, rangeSize, compact, padding) {
   root.updateWorldMatrix(true, true);
   const batches = [];
   root.traverse(mesh => {
@@ -134,7 +136,7 @@ export function installedRanges(root, select, rangeSize, compact) {
       size = rangeSize.get(mesh);
       if (size === undefined) return;
     } else if (select && (!(mesh.isMesh || mesh.isLineSegments) || !select(mesh))) return;
-    const range = staticRange(mesh, undefined, size, compact);
+    const range = staticRange(mesh, undefined, size, compact, padding);
     if (!range) return;
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });

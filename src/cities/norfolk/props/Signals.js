@@ -99,6 +99,7 @@ function symbol(walk) {
 
 export function buildSignals(shadows) {
   const group = new THREE.Group(), colliders = [];
+  const lights = new THREE.Group(), lensStep = 0.43;
   const steel = new Parts(), stop = new Parts(), go = new Parts();
   const circuits = new Map();
   const walk = new Parts();
@@ -133,7 +134,7 @@ export function buildSignals(shadows) {
       const t = 3.45 * (i + 1);
       steel.box(0.57, 1.42, 0.32, ...at(t, 5.39), yaw);
       for (const slot of [-1, 0, 1]) {
-        const y = 6.08 + slot * 0.43;
+        const y = 6.08 + slot * lensStep;
         steel.box(0.42, 0.07, 0.32, ...at(t, y + 0.18, 0.28), yaw);
         if (circuit && slot === 0) {
           circuits.get(circuit).add(new THREE.CircleGeometry(0.152, 12), ...at(t, y, 0.18), yaw);
@@ -145,22 +146,21 @@ export function buildSignals(shadows) {
   }
   const pedestrian = walk.mesh(walkLens(), 'Pedestrian walk signals');
   const spans = steel.mesh(granite(), 'Traffic signal spans');
-  const fixed = [pedestrian, spans, stop.mesh(stopLens(), 'Stop signals'), go.mesh(goLens(), 'Through signals')];
-  group.add(heads, ...fixed);
+  group.add(heads, pedestrian, spans, stop.mesh(stopLens(), 'Stop signals'), go.mesh(goLens(), 'Through signals'));
   // All heads on a circuit change together. Move just the lit discs over
   // the fixed dark sockets, one draw per direction for all three phases.
   const lenses = { r: stopLens(), y: amberLens(), g: goLens() };
   const headsByRoad = Array.from(circuits, ([road, parts]) => {
     const mesh = parts.mesh(lenses.r, road + ' signals');
-    group.add(mesh);
+    lights.add(mesh);
     return { road, mesh };
   });
   function show(phase) {
     for (const { road, mesh } of headsByRoad) {
       const light = phase[road];
       mesh.material = lenses[light];
-      mesh.position.y = light === 'r' ? 0.43 : light === 'g' ? -0.43 : 0;
+      mesh.position.y = light === 'r' ? lensStep : light === 'g' ? -lensStep : 0;
     }
   }
-  return { group, colliders, show, spans, fixed };
+  return { group, colliders, show, spans, lights, lensStep };
 }

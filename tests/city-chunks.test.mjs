@@ -611,6 +611,34 @@ function wallRuns() {
   return source.setIndex([...Array.from({ length: 512 * 3 }, (_, i) => i % 3), 3, 4, 5]);
 }
 
+test('range padding covers bounded motion in world units for single meshes and nested batches', () => {
+  for (const nested of [false, true]) {
+    const parent = new Group(), chunks = new CityChunks(parent, []);
+    parent.scale.y = 2;
+    const mesh = new Mesh(wallRuns()), root = nested ? new Group().add(mesh) : mesh;
+    chunks.addStatic('moving', root, { cullRanges: true, rangePadding: 0.5 });
+    const slice = (x, y) => new Box3(new Vector3(x, y, -1), new Vector3(x + 0.1, y + 0.01, 1));
+    mesh.position.y = 0.25;
+    chunks.update(at(0), slice(0, 2.49));
+    assert.equal(root.visible && mesh.visible, true);
+    assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: 512 * 3 });
+    mesh.position.y = -0.25;
+    chunks.update(at(10), slice(5, 0), slice(10, -0.5));
+    assert.equal(root.visible && mesh.visible, true);
+    assert.deepEqual(mesh.geometry.drawRange, { start: 512 * 3, count: 3 });
+    chunks.update(at(10), slice(10, -0.6));
+    assert.equal(root.visible, false);
+  }
+});
+
+test('invalid range padding cannot shrink or invalidate culling bounds', () => {
+  for (const rangePadding of [-1, NaN, Infinity]) {
+    const parent = new Group(), chunks = new CityChunks(parent, []);
+    assert.throws(() => chunks.addStatic('bad', new Mesh(wallRuns()), { cullRanges: true, rangePadding }), /Invalid city chunk/);
+    assert.equal(parent.children.length, 0);
+  }
+});
+
 test('nested static ranges cull independently, preserving order, shared buffers and hidden children', () => {
   const parent = new Group(), chunks = new CityChunks(parent, []);
   parent.position.x = 100;
