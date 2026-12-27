@@ -193,7 +193,16 @@ export class Ground {
     watersideWaterfront(mass, this._lay.bind(this));
     this._streets(shadows, mass);
     await this.chunks.preloadIds(['town-point-furniture']);
-    this.parkSpray = townPointFestival({ mass, group: this.group, colliders: this.colliders, shadows, street: STREET });
+    const festival = new THREE.Group();
+    this.parkSpray = townPointFestival({ mass, group: festival, colliders: this.colliders, shadows, street: STREET });
+    // Use each fountain's full spray envelope when CityChunks measures the
+    // group. Only the fixed canopy, rigging and water meshes get draw ranges.
+    festival.traverse(({ isPoints, geometry }) => {
+      if (isPoints && geometry.boundingSphere) {
+        geometry.boundingBox = geometry.boundingSphere.getBoundingBox(new THREE.Box3());
+      }
+    });
+    this.chunks.addStatic('town-point-festival', festival, { cullRanges: true, rangeSize: 36 });
     await breathe();
     this._buildings(shadows, mass);
     await breathe();
