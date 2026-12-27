@@ -3,6 +3,7 @@ import { FRONTAGE, hedge, planting } from './materials.js';
 import { Flat } from './geometry.js';
 import { building, plan } from './plan.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
+import { hagueId } from './landmarks/HagueCenter.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { medianIsland } from './Median.js';
@@ -2009,6 +2010,35 @@ function belmontApproach(avenues, kerbs, asphalt, mass, turf) {
   asphalt.shape([[-473.34, 53.6], ...turn, [-465.9, 56.2]]);
 }
 
+// One lane drops out towards Duke before the opposite turn lane
+// begins at Boush. Follow the shared divider through both width
+// changes instead of stepping each kerb at a different road node.
+export const dukeMedianRoads = new Set([1493522565, 1064302682, 1493522571, 555942060, 692049518, 1055305017]);
+
+function dukeDivider(runs, mass, kerbs, asphalt, yellow) {
+  const centre = x => {
+    const edges = runs.filter(r => x >= r.start && x < r.end).map(r => r.edge(x));
+    return (edges[0] + edges[1]) / 2;
+  };
+  const start = -462, end = -381;
+  const a = centre(-445), b = centre(-396);
+  const section = (x, scale) => {
+    const t = Math.min(1, Math.max(0, (x + 445) / 49));
+    const mid = t === 0 || t === 1 ? centre(x) : a + (b - a) * t;
+    const half = (0.51 - 0.19 * t) * scale;
+    return [[x, mid - half], [x, mid + half]];
+  };
+  // The stone strip is too narrow for a grass bed. Fill the gap
+  // between the original carriageways under the bevelled coping.
+  const [north, south] = medianIsland(start, end, section, kerbs, kerbs, mass);
+  const loop = [...north, ...south.slice(1, -1).reverse()];
+  mass.block(loop, { base: 0, top: 0.094, tone: FRONTAGE.cornice, roof: FRONTAGE.roofs[2], edges: false });
+  asphalt.ribbon([[start - 3, centre(start - 3)], [-445, a], [-396, b], [end + 3, centre(end + 3)]], 5);
+  for (const [edge, side] of [[north, -1], [south, 1]]) {
+    yellow.ribbon(edge.slice(6, -6).map(([x, z]) => [x, z + side * 0.59]), 0.14, false);
+  }
+}
+
 // Follow the narrowing median upstream of Duke. Pull the south bank
 // back gradually before each added lane instead of following the abrupt
 // change of road width at the survey node.
@@ -2090,8 +2120,79 @@ function courtFrontage({ downtown, brick, walks, borders, landings, grass }, ker
   landings.push({ length: 7.73, width: 11.44, files: 7, at: (t, d) => point(6.07 - d, t - 7.73) });
 }
 
+// Carry the Brambleton flags around Duke. The walk drifts towards
+// the carriageway at the drive, so narrow the gutter with it and
+// lower the granite before both branches of the corner crossing.
+function hagueApproach(avenues, kerbs, asphalt, mass, { shrubs, shadows, street }) {
+  const { downtown, grass, walks, brick, landings, borders } = avenues;
+  const { ring } = building(hagueId);
+  const { point } = edgeFrame(ring[7], ring[8]);
+  const duke = plan.paths.find(p => p.id === 400661288).pts;
+  const approach = [duke[0], point(-6.02, 1.71)];
+  panels(downtown, approach, 2.4);
+  brick.ribbon(approach, 3.12, false);
+  grass.shape([point(0, 0), point(33.36, 0), point(33.36, 1.5), point(2.8, 3.02),
+    point(-4.3, 1.64), point(-5.63, -29.85), ring[4], ring[5], ring[6]]);
+
+  const edge = [point(-7.52, 1.55), point(-8.66, -26.9), point(-8.72, -28.1)];
+  // Turn in towards the court with a quarter circle tangent to
+  // the drive. Keep the through path flush over the return.
+  const arc = Array.from({ length: 9 }, (_, i) => {
+    const a = i * Math.PI / 16;
+    return point(-3.29 - 5.43 * Math.cos(a), -28.1 - 5.43 * Math.sin(a));
+  });
+  const line = [...edge, ...arc.slice(1), point(26.6, -33.53)];
+  kerbs.ribbon(line, 0.66, false);
+  asphalt.shape([...arc, point(-3.29, -35.2), point(-10, -35.2), point(-10, -28.1)]);
+  walks.shape([...edge, ...arc.slice(1, 6), point(-5.26, -32.61), point(-4.58, 1.55)]);
+  banks(mass, borders, [...edge, arc[1], arc[2]], 0, [1]);
+  banks(mass, borders, [...arc.slice(7), line.at(-1)], 0, [1]);
+
+  const corner = [edge[0], point(-7.39, 3.56), point(-7.22, 4.63),
+    point(-6.7, 5.48), point(-5.86, 6.04), point(-4.91, 6.26), point(-3.36, 6.21)];
+  kerbs.ribbon(corner, 0.54, false);
+  asphalt.shape([point(-9, 1.55), ...corner, point(-3.36, 8), point(-9, 8)]);
+  walks.shape([...corner, point(-3.36, 1.55)]);
+  // A broad apron links the open drop-off to the avenue sidewalk.
+  const court = edgeFrame(ring[11], ring[2]);
+  const at = (t, d) => court.point(court.length / 2 - d, 3.3 + t);
+  walks.shape([at(0, -3.9), at(0, 3.9), at(5.72, 3.9), at(5.72, -3.9)]);
+  landings.push({ at, length: 5.72, width: 7.8, files: 6 });
+  const link = [court.point(0, 5.8), point(35.5, -8.2), point(35.5, 2.99)];
+  brick.ribbon(link, 3.35, false);
+  walks.ribbon(link, 2.4, false);
+  panels(downtown, link, 2.4);
+
+  // Return the drive edge around a tapered lawn. The narrow end
+  // stops short of the porch, leaving the whole side arch open.
+  const bed = round([[37.35, 1.1, 1.02], [37.35, -10.75, 1.12],
+    [43.86, -10.75, 1.21], [49.76, 1.1, 1.95]]).map(([t, d]) => point(t, d));
+  grass.shape(bed);
+  banks(mass, borders, [...bed, bed[0]], 0, [-1]);
+
+  // Low continuous planting follows the brick plinth, below the
+  // arched glazing. Break the row at the corner and the drive.
+  function hedgeRow(a, b) {
+    const { length, point: along } = edgeFrame(a, b);
+    const count = Math.ceil(length / 0.87);
+    for (let i = 0; i <= count; i++) {
+      const [x, z] = along(i * length / count, 0.06 * Math.cos(i * 1.6));
+      const h = 0.34 + 0.047 * Math.sin(i * 2.31);
+      shrubs.add(new IcosahedronGeometry(1, 1).rotateY(i * 1.84).scale(0.62, h, 0.58),
+        x, street + h * 0.71, z);
+      shadows.disc(x, street, z, 0.35, 0.52, 0.56);
+    }
+  }
+  hedgeRow(point(0.32, 0.93), point(16.08, 0.91));
+  hedgeRow(point(17.83, 0.89), point(30.66, 0.8));
+  hedgeRow(point(-1.08, -0.24), point(-1.08, -17.8));
+  hedgeRow(point(-4.51, -22.88), point(-4.51, -28.72));
+  hedgeRow(point(38.62, -9.13), point(38.62, -0.46));
+}
+
 export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) {
   const { grass, walks, brick, crossingBed } = avenues;
+  hagueApproach(avenues, kerbs, asphalt, mass, gardens);
   courtFrontage(avenues, kerbs, asphalt, mass);
   scopeCorner(roads, avenues, kerbs, asphalt, mass);
   buteCourt(roads, avenues, kerbs, asphalt, mass);
@@ -2155,6 +2256,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
 
   belmontApproach(avenues, kerbs, asphalt, mass, gardens.turf);
   belmontMedian(runs, mass, kerbs, asphalt, gardens.turf, avenues.yellow);
+  dukeDivider(runs, mass, kerbs, asphalt, avenues.yellow);
 
   // Leave the Boush, Granby, Monticello and St Paul's crossings open,
   // as well as the mouth of Posey Lane on East Brambleton.

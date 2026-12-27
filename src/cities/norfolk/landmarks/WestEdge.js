@@ -21,7 +21,6 @@ const blocks = new Map([
   [407402750, [7, 7.8, red]], [1273191022, [3, 4.2, brown]], [1180514588, [4, null, lintel, brown]],
   [407402909, [0, 7.6, clay]], [407403304, [3, 4.8, buff]],
   [407402585, [9, 6.4, red]], [1180514589, [2, 7.2, precast, red]],
-  [407401912, [6, 8.2, brown]],
   [407402968, [13, 7.3, clay]], [407403018, [17, 7.3, red]],
   // Two matching residential wings around the
   // parking deck, the recreation halls and the block facing Farragut.
@@ -206,7 +205,6 @@ export function westEdge(mass, bricks, b, glass, decks) {
       for (const x of [8, 37]) plantScreen(mass, decks, wall(entrance).rect(x, x + 6, -4, -7.7), top, 1.21);
       break;
     case 407402909: upper(7, 1, 11.7, 1, 35, 11.2, brown); break;
-    case 407401912: upper(7, 0.3, 29.4, 0.3, 29.4, 11.8, clay); break;
   }
   return true;
 }

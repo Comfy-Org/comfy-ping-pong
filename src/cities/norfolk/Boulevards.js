@@ -2,7 +2,7 @@ import { olneyFork, olneyCrossings, starkeRoad, approachWidth, hotelMouth } from
 import { plazaJunction, crossesFork } from './PlazaApproach.js';
 import { arcadeAxis, CIRCLE } from './MacArthurGreen.js';
 import { boulevardSection, stationBay } from './Median.js';
-import { arenaHalfWidth, brambletonSection, hotelAvenue } from './BrambletonStreet.js';
+import { arenaHalfWidth, brambletonSection, dukeMedianRoads, hotelAvenue } from './BrambletonStreet.js';
 import { clockApproach, flare, hotelSetback, studioApproach, studioFront } from './BoushStreet.js';
 import { Flat } from './geometry.js';
 import { CORE, WALK } from './frame.js';
@@ -67,7 +67,8 @@ function mark(seg, junctions, white, yellow) {
   const line = (flat, left, width, dash = false, pocket = false, split = 0) => {
     // Follow the tapered median at Belmont instead of stepping the
     // yellow stripe across each change in the number of lanes.
-    if (road.name === 'West Brambleton Avenue' && seg.x < -475 && left > 0 && !dash) return;
+    if (left > 0 && !dash && (dukeMedianRoads.has(road.id) ||
+      (road.name === 'West Brambleton Avenue' && seg.x < -475))) return;
     // The white edge follows the wider Charlotte fork in BoushStreet.
     if (road.id === 159589316 && seg.x < -239 && left < 0 && !dash) return;
     // The last short shoulder ends in the curved hotel landing.

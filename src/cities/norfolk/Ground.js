@@ -49,6 +49,7 @@ import { watersideDrive } from './WatersideDrive.js';
 import { hotelWalk } from './landmarks/MainHotel.js';
 import { financialWalk, libraryRoad, libraryWalk } from './AtlanticStreet.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
+import { hagueCenter, hagueId } from './landmarks/HagueCenter.js';
 import { westEdge } from './landmarks/WestEdge.js';
 import { northEdge } from './landmarks/NorthEdge.js';
 import { southEdge } from './landmarks/SouthEdge.js';
@@ -555,6 +556,10 @@ export class Ground {
       }
       if (b.id === 407246559) {
         eastCorner(mass, streetBrick, eastSurfaces, b.ring, shadows);
+        continue;
+      }
+      if (b.id === hagueId) {
+        hagueCenter(mass, streetBrick, b.ring, towerPanes, roofDecks, shadows);
         continue;
       }
       if (b.id === 407402659) {
