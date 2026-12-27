@@ -1,13 +1,13 @@
 /**
  * Norfolk's pack: what there is to find round Scope Plaza, on the way down to the river, and in
  * the parts of town built out since (cities/norfolk/index.js names this file as the city's
- * `missions`). Twenty places, seven Easter eggs and four missions.
+ * `missions`). Twenty-four places, eight Easter eggs and five missions.
  *
  * Everything is where the scene has it, in the scene's own frame (cities/norfolk/frame.js: +x
  * east-south-east, +z south-south-west, metres). Each point is on ground a walker can get to from
  * the plaza and out of doors, which tests/missions-test.mjs walks out and checks; most of the first
  * set are the stream's own stops (cities/norfolk/tour.js), and the second set was stood at and
- * looked at, one by one.
+ * looked at, one by one. The third set is views: a place to stand and a thing to look at from it.
  *
  * What it says is what's there, in plain words: "The Great Dome", not the building's name. No
  * business, no person, nothing lettered, no number (schema.js refuses a pack that has one).
@@ -42,6 +42,22 @@ const SECOND = {
   /** The two rings of jets in the paving at the market's landing: this far out is the outer ring and a stride. */
   jets: { type: 'near', at: [-74.8, 1037.7], r: 10 },
 };
+
+/**
+ * The third set: views. Each is a place to stand and a thing to look at from there, and is found by
+ * standing still at the one with the eye turned toward the other for a moment (a trigger's
+ * `facing`). Each was stood at and looked at; tests/missions-test.mjs --shots pictures them all, to
+ * be looked at again when what stands between the two has changed.
+ */
+const view = (at, r, facing) => ({ type: 'near', at, r, facing, arc: 25, dwell: 1.5, still: true });
+/** The river walk west of the inlet, from the kiosk to the bend: [minX, minZ, maxX, maxZ]. */
+const RIVER_WALK = [-325, 1036, -200, 1074];
+/**
+ * A point far out toward the sun from the middle of that walk (cities/norfolk/Ground.js: SUN, low
+ * and north of west). tests/missions-test.mjs holds this to the scene's own sun: move the sun, and
+ * the check says to move this.
+ */
+const SUNWARD = [-3236, 1445];
 
 export const pack = {
   city: 'norfolk',
@@ -187,6 +203,39 @@ export const pack = {
       trigger: { type: 'near', at: [-382, 898.6], r: 12 },
     },
 
+    // ------------------------------------------------------------ the third set: views
+
+    {
+      // South of the pool, on the plaza's axis: the dome whole, over the jets.
+      id: 'dome-over-water', kind: 'discovery', title: 'The Dome over the Water',
+      note: 'The whole shell on its buttresses, with the pool’s jets playing across the foot of it.',
+      hint: 'From the south end of the pool, looking back at the dome',
+      trigger: view([-15, 88], 5, DOME),
+      chunk: 'arena',
+    },
+    {
+      // The pavement at the head of the crossing, on the boulevard's far side from the hall.
+      id: 'hall-across-boulevard', kind: 'discovery', title: 'The Hall across the Boulevard',
+      note: 'The concert hall whole, over the width of the boulevard and a line of street trees.',
+      hint: 'From the far pavement of the boulevard, east of the hall',
+      trigger: view([196, 110], 5, [60, 62]),
+      chunk: 'hall',
+    },
+    {
+      // Halfway along the quay, with the ship's bow ahead.
+      id: 'ship-from-quay', kind: 'discovery', title: 'The Ship from the Quay',
+      note: 'The long guns and the grey tower over them, down the length of the quay.',
+      hint: 'From the quay by the museum, looking along it to the ship',
+      trigger: view([-345, 790], 6, [-461, 750]),
+    },
+    {
+      // At the rail where the inlet comes in, looking north over it.
+      id: 'town-over-inlet', kind: 'discovery', title: 'The Town over the Inlet',
+      note: 'Towers of glass and one old front of red brick among them, over still water.',
+      hint: 'From the rail at the inlet, looking back up into town',
+      trigger: view([-141, 1039], 5, [-176, 852]),
+    },
+
     // ------------------------------------------------------------ Easter eggs
 
     {
@@ -232,6 +281,13 @@ export const pack = {
       id: 'missed-the-tram', kind: 'egg', title: 'Missed the Tram',
       note: 'Stood at the stop long enough to have missed two.',
       trigger: { type: 'near', at: SECOND.station.at, r: 12, dwell: 8, still: true },
+    },
+    {
+      // Anywhere on the river walk, standing still with the eye turned into the sun over the water.
+      id: 'golden-hour', kind: 'egg', title: 'Golden Hour',
+      note: 'Stood on the river walk and looked straight into the low sun.',
+      trigger: { type: 'area', box: RIVER_WALK, facing: SUNWARD, arc: 12, dwell: 4, still: true },
+      effect: ['ding', 'gull'],
     },
     {
       id: 'seen-it-all', kind: 'egg', title: 'Seen It All',
@@ -283,6 +339,18 @@ export const pack = {
         { title: 'The station on the square', trigger: SECOND.station },
         { title: 'The footbridge', trigger: SECOND.footbridge },
         { title: 'The jets on the landing', trigger: SECOND.jets },
+      ],
+      effect: ['fanfare', 'confetti'],
+    },
+    {
+      // The third set: each step is one of the views above being found, in whatever order they're come to.
+      id: 'postcards', kind: 'mission', title: 'Postcards',
+      note: 'Views worth stopping for: stand where each is best, and look.',
+      steps: [
+        { title: 'The dome, over the water', trigger: { type: 'found', ids: ['dome-over-water'] } },
+        { title: 'The hall, across the boulevard', trigger: { type: 'found', ids: ['hall-across-boulevard'] } },
+        { title: 'The ship, from the quay', trigger: { type: 'found', ids: ['ship-from-quay'] } },
+        { title: 'The town, over the inlet', trigger: { type: 'found', ids: ['town-over-inlet'] } },
       ],
       effect: ['fanfare', 'confetti'],
     },

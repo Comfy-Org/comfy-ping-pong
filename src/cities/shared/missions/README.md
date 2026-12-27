@@ -15,14 +15,14 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `index.js` | `attach(game)`, and everything else re-exported |
 | `schema.js` | what a pack is: `definePack` checks one, fills it in and freezes it, or throws a `PackError` listing every problem |
 | `privacy.js` | what a pack's words may say: `lint(text)` |
-| `triggers.js` | near, area, zone, interact, found; all, any, sequence |
+| `triggers.js` | near, area, zone, interact, found; all, any, sequence; and `facing`, which way the eye is turned |
 | `Engine.js` | what's found and what's left. Nothing of the game or the browser in it |
 | `store.js` | what's found, kept in `localStorage` as `missions:<city>` |
 | `mode.js` | `onAir()`: is this the stream? `pictured()`: is a fixed view being photographed? |
 | `effects.js` | what a find does besides its toast: a sound, confetti, a dance |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
 | `Hud.js`, `missions.css` | the count in the corner, the mission tracker, the toast, the list |
-| `packs/norfolk.js` | Norfolk's pack: 20 places, 7 Easter eggs, 4 missions |
+| `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 8 Easter eggs, 5 missions |
 | `packs/sf.js` | a start on San Francisco's. Not switched on |
 
 No three.js anywhere in here, and nothing is added to the scene: no mesh, no material, no light.
@@ -72,8 +72,8 @@ Coordinates are metres on the ground in the street's own frame, `[x, z]`.
 
 | Trigger | Fires when the walker… |
 | --- | --- |
-| `{ type: 'near', at: [x, z], r }` | is within `r` of a point. `dwell: 4` for that long without leaving; `still: true` standing still the while |
-| `{ type: 'area', box: [minX, minZ, maxX, maxZ] }` | is inside a rectangle (`dwell`, `still` as above) |
+| `{ type: 'near', at: [x, z], r }` | is within `r` of a point. `dwell: 4` for that long without leaving; `still: true` standing still the while; `facing: [x, z]` looking toward that point the while |
+| `{ type: 'area', box: [minX, minZ, maxX, maxZ] }` | is inside a rectangle (`dwell`, `still`, `facing` as above) |
 | `{ type: 'zone', id }` | is in one of the street's named zones (`zoneAt`) |
 | `{ type: 'interact', at, r, label }` | presses F at a spot. The game's own prompt offers it |
 | `{ type: 'found', ids: [...] }` or `{ kind }` | has found those entries, or every entry of a kind |
@@ -82,6 +82,21 @@ Coordinates are metres on the ground in the street's own frame, `[x, z]`.
 | `{ type: 'sequence', of: [...], within }` | has done them in order. With `within`, the clock starts on leaving the first, and running out starts it again |
 
 Groups nest three deep. Progress through `all` and an untimed `sequence` is kept between visits; a timed one is a race, and isn't.
+
+### `facing`: a view
+
+A `near` or an `area` may also ask which way the walker is looking:
+
+```js
+{ type: 'near', at: [-15, 88], r: 5, facing: [-14.8, -37.1], arc: 25, dwell: 1.5, still: true }
+```
+
+That is a view: a place to stand, and a thing to look at from it. It fires when the eye is within `arc` degrees either side of the line from the walker to the `facing` point (30 if `arc` isn't given; 5 to 90). With `dwell` and `still` it has to be looked at for that long, standing: a glance in passing isn't it.
+
+- The eye is the game's camera, on the ground: `Missions.js` reads `game.camera` and nothing of a city. Looking up at a roof or down at the paving is still looking that way.
+- The `facing` point is what's looked at. It needn't be anywhere a walker can get to, and it isn't held to the pack's `bounds`: it can be a ship in the river, or the sun.
+- It must be at least twice `r` from `at` (and outside an `area`'s box), so that "toward it" is the same way from anywhere in the place. `definePack` refuses one that's nearer.
+- Nothing checks that the thing can be seen from there. Stand there and look; `tests/missions-test.mjs --shots` pictures every view as it's found (`missions-view-<id>.png`), to be looked at again when what's between the two has changed.
 
 ### `chunk`: pieces of the city that are built late
 
@@ -93,7 +108,7 @@ A street built in pieces (`cities/shared/CityChunks.js`) may not have a landmark
 
 ### Limits
 
-`LIMITS` in `schema.js`: 200 entries, 8 steps, titles of 40 characters, notes of 100, `near` radii of 1 to 80 m.
+`LIMITS` in `schema.js`: 200 entries, 8 steps, titles of 40 characters, notes of 100, `near` radii of 1 to 80 m, a `facing` arc of 5 to 90 degrees.
 
 ## What a pack may say
 
@@ -144,14 +159,21 @@ node --test tests/missions.test.mjs            # no browser: the rules, the trig
 node tests/missions-test.mjs --url=…           # the real game: Norfolk, the stream, San Francisco, a phone
 ```
 
-The browser check walks Norfolk's ground out from the start and fails if any point of the pack can't be reached, is where a public interior stands you once you're in, or names a zone or chunk that isn't there. Run it after moving anything in the scene that a pack points at.
+The browser check walks Norfolk's ground out from the start and fails if any point of the pack can't be reached, is where a public interior stands you once you're in, or names a zone or chunk that isn't there. It stands at each view with the camera turned away and then toward it, and holds the Easter egg for looking into the sun to where the scene has its sun. Run it after moving anything in the scene that a pack points at.
 
 ## Adding to a pack
 
-Norfolk's pack was written in two rounds, and the second is the pattern for a third:
+Norfolk's pack was written in three rounds. The second is the pattern for more places, and the third for more views:
 
 1. Stand at the place in the game and look at it. Write what's there, not what the map calls it.
 2. Give a place a `near` circle that doesn't overlap another place's (the unit check refuses two that do), so walking up to one thing finds one thing.
 3. If a mission walks between places, say each point once and use it for both the place and the step (`SECOND` in `packs/norfolk.js`).
 4. Name a `chunk` only for something built in its own time that the place is about (the avenue's trees).
 5. Run both checks. The browser one is what says a point is on ground that can be walked to, out of doors.
+
+For a view (`view()` in `packs/norfolk.js`):
+
+1. Find where the thing is best seen from, on a pavement and not in a road: a walker stands still there.
+2. Keep the place to stand small (`r` of 5 or 6), and clear of every other place's circle.
+3. Say in the `hint` where to stand and which way to look: "From the south end of the pool, looking back at the dome".
+4. Run the browser check with `--shots`, and look at the picture it takes of the view.

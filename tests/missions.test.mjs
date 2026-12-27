@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { definePack, checkPack, PackError, STREET, LIMITS } from '../src/cities/shared/missions/schema.js';
 import { lint, clean } from '../src/cities/shared/missions/privacy.js';
-import { compile } from '../src/cities/shared/missions/triggers.js';
+import { compile, ARC } from '../src/cities/shared/missions/triggers.js';
 import { Engine } from '../src/cities/shared/missions/Engine.js';
 import { Missions } from '../src/cities/shared/missions/Missions.js';
 import { EFFECTS } from '../src/cities/shared/missions/effects.js';
@@ -27,6 +27,11 @@ const press = (x, z, label = 'Look closer') => ({ type: 'interact', at: [x, z], 
 const find = (id, trigger, more = {}) => ({ id, kind: 'discovery', title: `Place ${id.replace(/-/g, ' ')}`, trigger, ...more });
 const packOf = (...entries) => definePack({ city: 'test', entries });
 const at = (x, z, more = {}) => ({ x, z, speed: 0, zone: '', ...more });
+/** There, with the eye turned toward (tx, tz), or so many degrees round from it. */
+const eyed = (x, z, tx, tz, { off = 0, ...more } = {}) => {
+  const a = Math.atan2(tx - x, tz - z) + (off * Math.PI) / 180;
+  return at(x, z, { lookX: Math.sin(a), lookZ: Math.cos(a), ...more });
+};
 /** A page that isn't the stream, unless it's told it is. */
 const page = ({ search = '', classes = [], streaming = false } = {}) => ({ location: { search }, lobby: { streaming }, document: { body: { classList: { contains: (c) => classes.includes(c) } } } });
 
@@ -128,6 +133,34 @@ test('a pack is for the street: nothing indoors, upstairs or on a roof, and noth
   assert.match(checkPack({ city: 'test', bounds, entries: [find('box', { type: 'area', box: [0, 0, 5, 50] })] })[0], /outside the pack's bounds/);
 });
 
+test('looking toward a point: asked for with a place to stand, and refused where it could not mean one way', () => {
+  const pack = packOf(
+    find('view', near(0, 0, 5, { facing: [0, -100], dwell: 1.5, still: true })),
+    find('wide', { type: 'area', box: [0, 0, 10, 10], facing: [300, 5], arc: 12 }),
+    find('plain', near(50, 50)),
+  );
+  assert.deepEqual(pack.entries[0].trigger, { type: 'near', at: [0, 0], r: 5, dwell: 1.5, still: true, facing: [0, -100], arc: ARC });
+  assert.deepEqual(pack.entries[1].trigger, { type: 'area', box: [0, 0, 10, 10], dwell: 0, still: false, facing: [300, 5], arc: 12 });
+  // (A trigger that doesn't ask is as it always was.)
+  assert.deepEqual(pack.entries[2].trigger, { type: 'near', at: [50, 50], r: 5, dwell: 0, still: false });
+  assert.equal(ARC, 30);
+  // What's looked at needn't be anywhere a walker can get to: only where it's looked at from is held to the pack's bounds.
+  const bounds = { minX: -10, maxX: 10, minZ: -10, maxZ: 10 };
+  assert.deepEqual(checkPack({ city: 'test', bounds, entries: [find('far', near(0, 0, 5, { facing: [-3000, 400] }))] }), []);
+  assert.match(checkPack({ city: 'test', bounds, entries: [find('far', near(0, 40, 5, { facing: [-3000, 400] }))] })[0], /outside the pack's bounds/);
+
+  const why = (trigger) => checkPack({ city: 'test', entries: [find('view', trigger)] }).join(' | ');
+  // Twice r off is the least: nearer, and "toward it" is a different way from each side of the circle.
+  assert.match(why(near(0, 0, 5, { facing: [0, -9.9] })), /too near/);
+  assert.equal(why(near(0, 0, 5, { facing: [0, -10] })), '');
+  assert.match(why({ type: 'area', box: [0, 0, 10, 10], facing: [5, 5] }), /inside the box/);
+  assert.match(why(near(0, 0, 5, { arc: 20 })), /arc: goes with facing/);
+  assert.match(why(near(0, 0, 5, { facing: [0, -90], arc: 120 })), /arc \(degrees either side\): 5 to 90/);
+  assert.match(why(near(0, 0, 5, { facing: [0, -90], arc: 2 })), /arc \(degrees either side\): 5 to 90/);
+  assert.match(why(near(0, 0, 5, { facing: 'north' })), /facing: \[x, z\]/);
+  assert.match(why(near(0, 0, 5, { facing: [0, NaN] })), /facing: \[x, z\]/);
+});
+
 test('what waits on what: a missing entry, itself, or a circle is refused', () => {
   const lost = checkPack({ city: 'test', entries: [find('a', near(0, 0), { after: ['b'] })] });
   assert.match(lost[0], /waits on "b", which isn't in the pack/);
@@ -170,6 +203,46 @@ test('near a point, in a box, in a zone; and for long enough, standing still', (
   for (let i = 0; i < 12; i++) assert.equal(still.test(at(1, 1, { speed: 1.5 }), 0.25, none), false);
   for (let i = 0; i < 3; i++) assert.equal(still.test(at(1, 1, { speed: 0.1 }), 0.25, none), false);
   assert.equal(still.test(at(1, 1, { speed: 0.1 }), 0.25, none), true);
+});
+
+test('looking toward a point: the eye within so many degrees of it, and for as long as is asked', () => {
+  // From (0, 0), at something a hundred metres up the street.
+  const view = node(near(0, 0, 5, { facing: [0, -100], arc: 25 }));
+  assert.equal(view.test(eyed(0, 0, 0, -100), 0.1, none), true);
+  assert.equal(view.test(eyed(0, 0, 0, -100, { off: 24 }), 0.1, none), true);
+  assert.equal(view.test(eyed(0, 0, 0, -100, { off: -24 }), 0.1, none), true);
+  assert.equal(view.test(eyed(0, 0, 0, -100, { off: 26 }), 0.1, none), false);
+  assert.equal(view.test(eyed(0, 0, 0, -100, { off: 180 }), 0.1, none), false);
+  // It's the way from where the walker stands, not from the middle of the place: a step to one side, and it's a little round.
+  assert.equal(view.test(eyed(4, 0, 0, -100, { off: 24 }), 0.1, none), true);
+  assert.equal(view.test(at(4, 0, { lookX: 0, lookZ: -1 }), 0.1, none), true); // (straight up the street: 2.3 degrees off it)
+  // Looking the right way from somewhere else is nothing.
+  assert.equal(view.test(eyed(0, 20, 0, -100), 0.1, none), false);
+  // A street that can't say which way the eye is turned has nothing looked at; and no way at all isn't toward anything.
+  assert.equal(view.test(at(0, 0), 0.1, none), false);
+  assert.equal(view.test(at(0, 0, { lookX: 0, lookZ: 0 }), 0.1, none), false);
+  // (Any length will do: it's a direction.)
+  assert.equal(view.test(at(0, 0, { lookX: 0, lookZ: -0.4 }), 0.1, none), true);
+  // With no arc said, it's thirty degrees either side.
+  const wide = node(near(0, 0, 5, { facing: [0, -100] }));
+  assert.equal(wide.test(eyed(0, 0, 0, -100, { off: 29 }), 0.1, none), true);
+  assert.equal(wide.test(eyed(0, 0, 0, -100, { off: 31 }), 0.1, none), false);
+
+  // Taken in: looked at for a second and a half, standing still. A glance, or a look away, starts it again.
+  const taken = node(near(0, 0, 5, { facing: [0, -100], arc: 25, dwell: 1.5, still: true }));
+  for (let i = 0; i < 5; i++) assert.equal(taken.test(eyed(0, 0, 0, -100), 0.25, none), false);
+  assert.equal(taken.test(eyed(0, 0, 0, -100, { off: 90 }), 0.25, none), false);
+  for (let i = 0; i < 5; i++) assert.equal(taken.test(eyed(0, 0, 0, -100), 0.25, none), false);
+  assert.equal(taken.test(eyed(0, 0, 0, -100, { speed: 1.5 }), 0.25, none), false); // (walked on, still looking)
+  for (let i = 0; i < 5; i++) assert.equal(taken.test(eyed(0, 0, 0, -100), 0.25, none), false);
+  assert.equal(taken.test(eyed(0, 0, 0, -100), 0.25, none), true);
+
+  // From anywhere in a box, toward something a long way off: the same way from all of it.
+  const sun = node({ type: 'area', box: [0, 0, 100, 20], facing: [-3000, 400], arc: 12 });
+  assert.equal(sun.test(eyed(5, 5, -3000, 400), 0.1, none), true);
+  assert.equal(sun.test(eyed(95, 15, -3000, 400, { off: 11 }), 0.1, none), true);
+  assert.equal(sun.test(eyed(95, 15, -3000, 400, { off: 14 }), 0.1, none), false);
+  assert.equal(sun.test(eyed(105, 15, -3000, 400), 0.1, none), false);
 });
 
 test('all of them in any order, any one of them, one after another', () => {
@@ -456,6 +529,29 @@ test('in the game: nothing until the welcome has had its say, then the walker is
   assert.deepEqual(m.state.tally.found, 1);
 });
 
+test('in the game: which way the eye is turned is which way the game’s camera is', () => {
+  const VIEW = packOf(find('view', near(0, 0, 5, { facing: [0, -100], arc: 20 })));
+  // A camera looks down its own -z: the third column of its matrix is the way it has its back to.
+  const camera = (x, y, z) => ({ matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, -x, -y, -z, 0, 0, 0, 0, 1] } });
+  const found = (cam) => {
+    const { game, walk, Hud, env } = world();
+    if (cam) game.camera = cam;
+    const m = new Missions(game, VIEW, { Hud, store: memoryStore(), env, grace: 0 });
+    Object.assign(walk.pos, { x: 0, z: 0 });
+    run(m, 0.5);
+    return m.state.tally.found;
+  };
+  assert.equal(found(camera(0, 0, -1)), 1);
+  assert.equal(found(camera(0, 0, 1)), 0);
+  assert.equal(found(camera(1, 0, 0)), 0);
+  // Looking down at the paving in front, or up at a roof, is still looking that way on the ground…
+  assert.equal(found(camera(0, -0.8, -0.6)), 1);
+  assert.equal(found(camera(0, 0.8, -0.6)), 1);
+  // …but straight down at one's own feet is no way at all; and neither is a game with no camera to ask.
+  assert.equal(found(camera(0, -1, 0)), 0);
+  assert.equal(found(null), 0);
+});
+
 test('in the game: its F spots go into the street’s list, follow it when the list is a new one, and leave with the walker', () => {
   const { game, walk, said, Hud, env } = world();
   const m = new Missions(game, PACK, { Hud, store: memoryStore(), env, grace: 0 });
@@ -626,8 +722,7 @@ const SECOND = ['avenue-of-trees', 'painted-walls', 'square-station', 'footbridg
 
 test('Norfolk’s second set: seven more places, two more Easter eggs and one more mission, none on top of another', () => {
   const pack = definePack(norfolkPack);
-  const count = (kind) => pack.entries.filter((e) => e.kind === kind).length;
-  assert.deepEqual([count('discovery'), count('egg'), count('mission')], [20, 7, 4]);
+  // (How many there are of each kind in all is counted with the newest set, below.)
   for (const id of [...SECOND, 'sail-roof', 'tail-fountain', 'soaked', 'missed-the-tram', 'crosstown']) assert.ok(pack.entries.some((e) => e.id === id), id);
   // Walking up to one place isn't walking up to another: no two places' circles overlap.
   const discs = pack.entries.filter((e) => e.kind === 'discovery' && e.trigger.type === 'near').map((e) => [e.id, e.trigger]);
@@ -711,6 +806,94 @@ test('Norfolk’s second set: its two Easter eggs are for standing still, in the
   // And every place there is to find still ends in the one egg that's for all of them.
   assert.equal(by['seen-it-all'].trigger.kind, 'discovery');
   assert.ok(!engine.has('seen-it-all'));
+});
+
+// The third set: views. A place to stand, and a thing to look at from it.
+const VIEWS = ['dome-over-water', 'hall-across-boulevard', 'ship-from-quay', 'town-over-inlet'];
+
+test('Norfolk’s third set: four views, one more Easter egg and one more mission; each view a place to stand and a thing well off to look at', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const count = (kind) => pack.entries.filter((e) => e.kind === kind).length;
+  assert.deepEqual([count('discovery'), count('egg'), count('mission')], [24, 8, 5]);
+  for (const id of VIEWS) {
+    const e = by[id];
+    assert.equal(e?.kind, 'discovery', id);
+    const t = e.trigger;
+    assert.equal(t.type, 'near', id);
+    // A small place to stand (the second set's test, above, has it clear of every other place's circle)…
+    assert.ok(t.r <= 6, `${id}: r ${t.r}`);
+    // …stood at, still, for a moment, with the eye toward the thing…
+    assert.ok(t.still && t.dwell >= 1 && t.dwell <= 3 && t.arc <= 30, `${id}: ${JSON.stringify(t)}`);
+    // …which is far enough off to be the same way from anywhere in that place, and near enough to be seen.
+    const d = Math.hypot(t.facing[0] - t.at[0], t.facing[1] - t.at[1]);
+    assert.ok(d >= 20 * t.r && d <= 250, `${id}: what it looks at is ${d.toFixed(0)} m off`);
+    // The list says where to stand and which way to look, before it's found.
+    assert.ok(e.hint.startsWith('From '), `${id}: "${e.hint}"`);
+  }
+  // The two that look at a piece of the city built in its own time wait for it.
+  assert.deepEqual([by['dome-over-water'].chunk, by['hall-across-boulevard'].chunk], ['arena', 'hall']);
+  // The mission is the four of them found, in whatever order.
+  const cards = by.postcards;
+  assert.equal(cards.trigger.type, 'all');
+  assert.deepEqual(cards.trigger.of, VIEWS.map((id) => ({ type: 'found', ids: [id] })));
+  assert.deepEqual(cards.steps.map((s) => s.title), ['The dome, over the water', 'The hall, across the boulevard', 'The ship, from the quay', 'The town, over the inlet']);
+  // The egg is for looking one way from anywhere along a walk: at something far out of the city.
+  const sun = by['golden-hour'].trigger;
+  assert.equal(by['golden-hour'].kind, 'egg');
+  assert.equal(sun.type, 'area');
+  assert.ok(sun.still && sun.dwell >= 3 && sun.arc <= 15, JSON.stringify(sun));
+  const { bounds } = pack;
+  assert.ok(sun.facing[0] < bounds.minX - 1000, `the sun is at (${sun.facing})`);
+});
+
+test('Norfolk’s third set: a view is found by standing still and looking, and Postcards is the four of them', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const said = [];
+  const engine = new Engine(pack);
+  engine.on('found', ({ entry }) => VIEWS.concat('postcards', 'golden-hour').includes(entry.id) && said.push(entry.id));
+  engine.on('step', ({ entry, done, total }) => entry.id === 'postcards' && said.push(`postcards ${done}/${total}`));
+  const stand = (id, seconds, more = {}) => {
+    const t = by[id].trigger;
+    for (let s = 0; s < seconds; s += 0.25) engine.update(0.25, eyed(t.at[0], t.at[1], t.facing[0], t.facing[1], more));
+  };
+
+  // The dome over the water: not with one's back to it, not walking through with it ahead, not at a glance…
+  stand('dome-over-water', 4, { off: 180 });
+  stand('dome-over-water', 4, { off: 40 });
+  stand('dome-over-water', 4, { speed: 1.5 });
+  stand('dome-over-water', 1.25);
+  stand('dome-over-water', 0.25, { off: 90 });
+  stand('dome-over-water', 1.25);
+  assert.deepEqual(said, []);
+  // …and not before the dome is up.
+  stand('dome-over-water', 4, { built: (id) => id !== 'arena' });
+  assert.deepEqual(said, []);
+  // Standing there, looking at it: found, and the first of the four.
+  stand('dome-over-water', 1.5);
+  assert.deepEqual(said, ['dome-over-water', 'postcards 1/4']);
+  // (The pool's own places aren't found from there: it's south of the pool's rim, and well off the dome's doors.)
+  assert.ok(!engine.has('reflecting-pool') && !engine.has('great-dome') && !engine.has('colonnade'));
+
+  // The rest, in no particular order.
+  stand('town-over-inlet', 2);
+  stand('ship-from-quay', 2);
+  assert.ok(!engine.has('battleship-pier') && !engine.has('riverfront'));
+  stand('hall-across-boulevard', 2);
+  assert.deepEqual(said, ['dome-over-water', 'postcards 1/4', 'town-over-inlet', 'postcards 2/4', 'ship-from-quay', 'postcards 3/4', 'hall-across-boulevard', 'postcards']);
+
+  // The sun: from either end of the river walk, looked into for four seconds on end; and from nowhere else.
+  const sun = by['golden-hour'].trigger;
+  const [x0, z0, x1, z1] = sun.box;
+  const gaze = (x, z, seconds, more = {}) => { for (let s = 0; s < seconds; s += 0.25) engine.update(0.25, eyed(x, z, sun.facing[0], sun.facing[1], more)); };
+  gaze(x0 + 2, z0 + 2, 6, { off: 20 });
+  gaze(x0 - 20, z0 + 2, 6);
+  gaze(x1 - 2, z1 - 2, 3.75);
+  assert.ok(!engine.has('golden-hour'));
+  gaze(x1 - 2, z1 - 2, 0.25);
+  assert.ok(engine.has('golden-hour'));
+  assert.equal(said.at(-1), 'golden-hour');
 });
 
 test('San Francisco’s start keeps to the street the stream walks, at places it already goes to', async () => {

@@ -14,6 +14,7 @@
  *   explore.lobby.chunks    the street's CityChunks, if it has them: get(id) says whether a piece
  *                           of the city is built yet (cities/shared/CityChunks.js)
  *   game.players[…].walk    where the walker is, and how fast
+ *   game.camera             which way the eye is turned (a trigger's `facing`: schema.js)
  *
  * None of it happens on the stream (mode.js: onAir), behind the curtain, off the street, or while
  * a picture's being taken; and none of it starts until the game's own welcome has had its say.
@@ -56,7 +57,7 @@ export class Missions {
     this._host = null;
     this._mine = [];
     this._rev = -1;
-    this._at = { x: 0, z: 0, speed: 0, zone: '', built: (id) => this._built(id) };
+    this._at = { x: 0, z: 0, speed: 0, zone: '', lookX: 0, lookZ: 0, built: (id) => this._built(id) };
 
     this.engine.on('found', ({ entry, tally }) => {
       this._run(entry);
@@ -96,6 +97,7 @@ export class Missions {
       at.z = w.pos.z;
       at.speed = w.speed ?? 0;
       at.zone = ex.zone ?? '';
+      this._look(at);
       this.engine.update(this._owed, at);
       this._owed = 0;
     }
@@ -115,6 +117,19 @@ export class Missions {
     this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, rows: () => this.engine.journal(), env: this.env, game: this.game });
     this.hud.tally(this.engine.tally(), this.engine.current());
     return this.hud;
+  }
+
+  /**
+   * Which way the eye is turned, on the ground: the game's camera, which looks down its own -z
+   * (the third column of its matrix, as it was last drawn). Straight up or down is no way at all.
+   */
+  _look(at) {
+    const m = this.game.camera?.matrixWorld?.elements;
+    const x = m ? -m[8] : 0;
+    const z = m ? -m[10] : 0;
+    const l = Math.hypot(x, z);
+    at.lookX = l > 0.05 ? x / l : 0;
+    at.lookZ = l > 0.05 ? z / l : 0;
   }
 
   /** Is that piece of the city up? (A street with no chunks has everything up.) */
