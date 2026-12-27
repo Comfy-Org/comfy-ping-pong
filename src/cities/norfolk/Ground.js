@@ -429,7 +429,10 @@ export class Ground {
     // layer while keeping the brick and concrete in their original order.
     const walkRanges = { cullRanges: 'compact', rangeSize: 64 };
     this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92, STREET, walkRanges);
-    this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE);
+    // Adjacent triangles can belong to separate blocks along Granby.
+    // Test them individually so a view between courts can skip the draw.
+    this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE,
+      STREET, { rangeSize: 1 });
     // Small grass patches on distant blocks share each layer. Short runs
     // let the camera skip the blocks between visible patches.
     const vergeRanges = { cullRanges: 'compact', rangeSize: 16 };
