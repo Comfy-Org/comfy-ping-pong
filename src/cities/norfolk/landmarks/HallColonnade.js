@@ -12,25 +12,34 @@ export const ROOF = PIER_H + LINTEL + 2.46;
 function shaft(floor, level, gallery, shoulder, head) {
   const rows = [];
   const add = (y, section, tint, reveal = 0) => rows.push({ y, section, tint, reveal });
+  // Recess the bed between lifts, with a narrow arris on either side.
+  // The same joint wraps the two edges of the gallery beam.
+  const joint = (y, section, tone) => {
+    add(y - 0.034, section, tone);
+    add(y - 0.011, section, 0.43, 0.014);
+    add(y + 0.011, section, 0.28, 0.014);
+    add(y + 0.034, section, tone);
+  };
   // Carry the blade out from a short narrow foot. The bearing is
   // widest at the balcony and tapers continuously above the guard.
-  add(floor, [0.56, 0.74, 0.12], 0.31);
   const foot = [0.57, 0.77, 0.125];
+  add(floor, foot, 0.2, 0.029);
+  add(floor + 0.035, foot, 0.27, 0.029);
+  add(floor + 0.061, foot, 0.56);
   add(floor + 0.18, foot, 0.64);
   // Sample the shadow without changing the slope at the beam.
   const fraction = 0.46 / (level - floor - 0.18);
   const taper = shoulder.map((v, i) => THREE.MathUtils.lerp(v, foot[i], fraction));
   add(level - 0.46, taper, 0.72);
-  add(level, shoulder, 0.6);
-  add(level + 0.18, shoulder, 0.78);
-  add(gallery - 0.26, shoulder, 0.81);
-  for (let i = 0; i < 4; i++) {
-    const t = i / 4, y = gallery + t * (PIER_H - gallery);
+  joint(level, shoulder, 0.63);
+  add(level + 0.18, shoulder, 0.72);
+  joint(gallery, shoulder, 0.75);
+  // Above the shoulder a short lower lift gives way to two taller
+  // pours. The head rounds out just below the soffit.
+  for (const t of [0.28, 0.64]) {
+    const y = gallery + t * (PIER_H - gallery);
     const section = shoulder.map((v, j) => THREE.MathUtils.lerp(v, head[j], t));
-    const tone = 0.83 - 0.12 * t;
-    add(y - 0.016, section, tone);
-    add(y, section, 0.62, 0.006);
-    add(y + 0.016, section, tone);
+    joint(y, section, 0.76 - 0.09 * t);
   }
   // Only the last lift turns into a circular neck. Seat it in a
   // shallow socket partly buried in the soffit.

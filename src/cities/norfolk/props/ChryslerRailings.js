@@ -7,7 +7,7 @@ export const RAIL_SILL = 0.87;
 
 // Straight runs are measured in plan. The top two members follow the
 // nosings on the stair, while the shoes stay on the stone bench return.
-function guard({ bronze, trim, bright, shadows }, a, b, base, bays, options = {}) {
+function guard({ bronze, trim, bright, shadows, pickets = bronze }, a, b, base, bays, options = {}) {
   const { start = base + HEIGHT, end = start, skipFirst, sillBreak } = options;
   const dx = b[0] - a[0], dz = b[1] - a[1];
   const length = Math.hypot(dx, dz), turn = Math.atan2(-dz, dx);
@@ -61,7 +61,7 @@ function guard({ bronze, trim, bright, shadows }, a, b, base, bays, options = {}
     for (let j = 1; j < divisions; j++) {
       const u = (i + j / divisions) / bays;
       const [px, pz] = at(u);
-      bronze.box(0.023, high(u) - 0.264 - low(u), 0.034, px, low(u) + 0.128, pz, turn);
+      pickets.box(0.023, high(u) - 0.264 - low(u), 0.034, px, low(u) + 0.128, pz, turn);
     }
   }
 }
@@ -95,22 +95,23 @@ function handrail({ bronze, bright }, x, z, side, run, start, end) {
   }
 }
 
-export function hallRailings({ frames, bands }, shadows, hall, stairs) {
+export function hallRailings({ frames, bands, mullions }, shadows, hall, stairs) {
   const { x0, x1, z0, z1, inset, floor, gallery, rail, span, west } = hall;
   const z = (z0 + z1) / 2;
   const bright = new Parts();
   const parts = { bronze: frames, trim: bands, bright, shadows };
 
-  // Four panels per column bay on the dress circle. Break the
-  // metalwork at the tapered piers and return the ends to the glass.
+  // Silver perimeter rails frame the darker pickets on the dress
+  // circle. Break at the tapered piers and return the ends to the glass.
+  const balcony = { ...parts, bronze: mullions, pickets: frames };
   const bay = span / 5;
   for (let i = 0; i < 5; i++) {
     const t = z - span / 2 + i * bay;
-    guard(parts, [rail, t + 0.19], [rail, t + bay - 0.19], gallery, 4);
+    guard(balcony, [rail, t + 0.19], [rail, t + bay - 0.19], gallery, 4);
   }
   for (const side of [-1, 1]) {
     const edge = z + side * (span / 2 - 0.19);
-    guard(parts, [rail + 0.54, edge], [west - 0.2, edge], gallery, 1);
+    guard(balcony, [rail + 0.54, edge], [west - 0.2, edge], gallery, 1);
 
     // Stay entirely on the two seat walls. The grip ends at the same
     // pitch break as the last riser, well outside the clear stair run.

@@ -7,6 +7,7 @@ import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Facade } from './Facade.js';
 import { colonnade, pierOffset, PIER_H, ROOF } from './HallColonnade.js';
+import { hallBalcony } from './HallBalcony.js';
 import { hallRoof, STAGE_TOP } from './HallRoof.js';
 
 const STEPS = 7, RISE = 0.15, TREAD = 0.54;
@@ -628,6 +629,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR, i => i === 2 ? 'counter' : 'entry', projection);
   ticketOffice(structure, facade, west, z, -Math.PI / 2, span / 5);
   const wing = x0 + shoulder;
+  hallBalcony(facade, shadows, { rail, glass: wing, z, gallery: GALLERY, bay: bearings.plazaPitch });
   // Keep the stone just behind the inside faces of the two pier
   // rows. Each return takes up the projection of its neighbour.
   const poolAdvance = 1.56, sideAdvance = 1.24;
