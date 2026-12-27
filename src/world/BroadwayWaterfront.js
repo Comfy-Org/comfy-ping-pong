@@ -856,8 +856,8 @@ function westFrontage(batch,ground,wall,solid,parent,concrete,roads){
       batch.quad(apron,seam,toe,at(-448,-56,hb),at(a,-56,ha));
     } else batch.quad(apron,front(a),front(b),at(b,-56,hb),at(a,-56,ha));
     batch.quad(border,at(a,-56,ha),at(b,-56,hb),at(b,-56,-.15),at(a,-56,-.15));
-    // Drop the road-facing curb at the existing signalised crossing.
-    if(b<=-561.09)continue;
+    // Pier 15 now carries its graded curb through to the Pier 9 joint.
+    if(b<=-466)continue;
     const w=wall(xy([a,backWalk(a)+4.3]),xy([b,backWalk(b)+4.3]));
     w.box(border,0,w.length,-.09,.052,-.04,.12);
   }

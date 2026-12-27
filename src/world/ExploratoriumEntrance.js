@@ -2,6 +2,7 @@
 // OSM entrance node 4386616844 and way 25478444 locate the doorway and angled café
 // wall. Portal height, canopy projection and door recess are fitted to Bruce Damonte's
 // frontal photograph for EHDD: https://ehdd.com/project/the-exploratorium-at-pier-15/
+import { GroundSunMask } from './GroundSunMask.js';
 import * as THREE from 'three';
 import { pierPoint, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
@@ -195,7 +196,10 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
   // returns and a stagger-free grid of square-edged rainscreen sheets on the face.
   const clad = (lo,hi,bottom,top,columns,rows) => {
     // Inset the backing so it cannot flicker through the lagoon return.
-    face.box(joint,lo===0 ? .045 : lo,hi,bottom,top,-recess-.15,-.018);
+    // Return the upper row into the parapet without filling the
+    // recessed membrane with a full-depth strip of backing.
+    const back=top===height?-.08:-recess-.15;
+    face.box(joint,lo===0 ? .045 : lo,hi,bottom,top,back,-.018);
     for (let i=0;i<columns;i++) for (let j=0;j<rows;j++) {
       const x=lo+(hi-lo)*i/columns, y=bottom+(top-bottom)*j/rows;
       const finish=aluminum[(i*3+j*2+Math.round(lo))%aluminum.length];
@@ -341,7 +345,8 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
   face.box(bronze,gap[0],post,4.88,4.98,-.71,-.59);
   beam(batch,bronze,point(gap[0],4.93,-.65),point(gap[0],5.82,doorPlane),.09);
   for(const x of [a+2.78,a+7.55])pendant(x,-.77,5.80,lintel,false);
-  entranceRoof(batch,face,m,aluminum,farGlass);
+  const canopyMask=entranceRoof(batch,face,m,aluminum,farGlass);
+  for(const mat of [paving,landing,aggregate])canopyMask.apply(mat,[1,0,0]);
   // Flush bronze cover to the right of the doors. Emboss the concentric ribs in
   // the albedo because their few millimetres of relief disappear at plaza scale.
   const coverCanvas=document.createElement('canvas');coverCanvas.width=coverCanvas.height=256;
@@ -372,6 +377,7 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
     }
     for(const dx of [-.17,.17])face.box(m.trim,-1.30+dx,-1.26+dx,sill,.17,d-.024,d+.024);
   }
+  return canopyMask;
 }
 
 // The portal turns the corner above the lagoon walk. The entrance photo
@@ -418,7 +424,14 @@ function entranceRoof(batch, face, m, aluminum, glazing) {
   const canvas=document.createElement('canvas');
   canvas.width=original.image.width;canvas.height=original.image.height;
   const ctx=canvas.getContext('2d');
-  ctx.drawImage(original.image,0,0);
+  // The corner has its own panel spacing. Do not project the front
+  // elevation's joints across these shorter sheets.
+  const zinc=ctx.createLinearGradient(0,0,0,canvas.height);
+  zinc.addColorStop(0,'#b6c2d1');
+  zinc.addColorStop(.26,'#90959a');
+  zinc.addColorStop(1,'#68696a');
+  ctx.fillStyle=zinc;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
   const falloff=ctx.createLinearGradient(0,0,0,canvas.height);
   falloff.addColorStop(0,'#20273500');
   falloff.addColorStop(.28,'#20273500');
@@ -432,7 +445,9 @@ function entranceRoof(batch, face, m, aluminum, glazing) {
   wash.offset.x=(-face.tz*face.origin[0]+face.tx*face.origin[1])/width;
   const side=aluminum.slice(0,3).map(mat=>{
     const panel=mat.clone();
-    panel.map=wash;
+    panel.map=panel.emissiveMap=wash;
+    panel.envMapIntensity=.36;
+    panel.roughness=.46;
     panel.userData.wallBasis=[face.tz,-face.tx];
     return panel;
   });
@@ -445,12 +460,18 @@ function entranceRoof(batch, face, m, aluminum, glazing) {
         point(x,d+dx-.012,y+dy-.012),point(x,d+dx-.012,y+.012));
     }
   }
-  skin(0,0,step,sill,lintel,4,4);
+  // Recess the shaded wall between the structural bays beside the
+  // racks. All supports remain behind the existing wall plane.
+  skin(.10,0,step,sill,lintel,4,4);
+  for(const d of [0,step/2,step-.12])face.box(m.iron,0,.14,sill,lintel,-d-.12,-d);
+  face.box(lining,0,.12,sill,.27,-step,0);
   skin(0,0,step,lintel,height-.045,4,2);
   face.box(m.iron,.14,inset+.15,sill,cap-.05,-step,-step+.10);
   face.box(m.iron,-.012,.14,sill,height-.045,-step-.018,-step+.032);
   face.box(m.iron,-.012,.055,sill,height-.045,-.052,.012);
-  skin(inset,step,end,sill,5.56,6,4);
+  skin(inset+.10,step,end,sill,5.56,6,4);
+  for(const d of [step,step+(end-step)/3,step+2*(end-step)/3,end-.14])
+    face.box(m.iron,inset,inset+.15,sill,5.56,-d-.14,-d);
   skin(inset,step,end,6.99,cap-.10,6,1);
   face.box(m.sash,inset+.18,inset+.23,5.55,7,-end,-step);
   batch.quad(glazing,point(inset+.15,step,5.56),point(inset+.15,step,6.99),
@@ -481,22 +502,59 @@ function entranceRoof(batch, face, m, aluminum, glazing) {
   const ring=outline.map(([x,d])=>pierPoint([left+x,front+d]));
   for(const [material,h] of [[roof,0],[metal,-.21]])
     batch.floor(material,ring,(x,z)=>top(pierCoordinates(x,z)[1]-front)+h);
-  for(let i=0;i<outline.length;i++){
-    const a=outline[i],b=outline[(i+1)%outline.length];
-    batch.quad(lining,p(...a,0),p(...b,0),p(...b,-.21),p(...a,-.21));
-    for(const h of [0,-.23])beam(batch,metal,p(...a,h),p(...b,h),.055);
-  }
-  face.box(m.trim,-projection,.02,6.63,6.79,-start-.16,-start+.02);
-  for(let i=0;i<=8;i++){
-    const d=start+.08+i*(end-1.51-start)/8;
-    const root=d<step?0:inset;
-    face.box(m.shadow,-projection+.06,root,top(d)-.32,top(d)-.20,-d-.038,-d+.038);
-    if(i%4===0){
-      const y=d<step?8.46:7.59;
-      face.box(m.iron,root-.09,root+.07,y-.13,y+.13,-d-.10,-d+.10);
-      beam(batch,metal,p(-projection+.89,d,0),point(root-.04,d,y),.064);
+  // The Architect plaza views show a pale box fascia with a dark
+  // recessed web. Sweep it around the free edge, returning along
+  // the diagonal to the first loading bay at the gallery's elevation.
+  const lip=.19;
+  const rim=[[0,start],[-projection,start],[-projection,end-1.35],[edge,end+1.35]];
+  const inner=[[0,start+lip],[-projection+lip,start+lip],
+    [-projection+lip,end-1.35-lip],[edge,end+1.35-lip]];
+  const profile=[[1,0],[1,.10,metal],[0,.10,metal],[0,-.09,metal],
+    [.39,-.09,lining],[.39,-.33,m.iron],[0,-.33,lining],[0,-.43,metal],
+    [1,-.43,metal],[1,-.21,lining]];
+  const section=(i,[t,h])=>{
+    const [x,d]=rim[i].map((v,j)=>THREE.MathUtils.lerp(v,inner[i][j],t));
+    return p(x,d,h);
+  };
+  for(let i=1;i<rim.length;i++){
+    for(let j=1;j<profile.length;j++){
+      const a=profile[j-1],b=profile[j];
+      batch.quad(b[2],section(i-1,a),section(i,a),section(i,b),section(i-1,b));
     }
   }
-  for(const x of [-4.52,-3.05,-1.58])
-    beam(batch,metal,p(x,start,-.29),p(x,end-1.35,-.29),.049);
+  // Deep web frames carry the soffit back to a continuous wall girder.
+  // Stop the last frame at the fold so nothing hangs across the turn.
+  const outer=-projection+lip;
+  for(const [a,b,x] of [[start,step,0],[step,end,inset]]){
+    for(const [h,k,mat] of [[-.21,-.54,lining],[-.54,-.59,metal]]){
+      const u=x-(k===-.59?.24:.18);
+      batch.quad(mat,p(u,a,h),p(u,b,h),p(u,b,k),p(u,a,k));
+    }
+    batch.quad(metal,p(x-.24,a,-.59),p(x-.24,b,-.59),p(x,b,-.59),p(x,a,-.59));
+  }
+  for(let i=0;i<=8;i++){
+    const d=start+lip+.09+i*(end-1.70-start-lip)/8;
+    const root=d<step?0:inset;
+    const y=top(d);
+    face.box(lining,outer,root,y-.375,y-.21,-d-.03,-d+.03);
+    face.box(metal,outer,root,y-.415,y-.375,-d-.072,-d+.072);
+    if(i%4===0){
+      const anchor=d<step?8.46:7.59;
+      face.box(m.iron,root-.09,root+.07,anchor-.13,anchor+.13,-d-.10,-d+.10);
+      const foot=outer+1.19;
+      face.box(metal,foot-.26,foot+.26,y-.035,y+.11,-d-.08,-d+.08);
+      beam(batch,metal,p(foot,d,.08),point(root-.04,d,anchor),.096);
+    }
+  }
+  for(const x of [-4.52,-3.05,-1.58]){
+    const stop=end-1.35+2.7*(x+projection)/(edge+projection)-lip;
+    beam(batch,metal,p(x,start+lip,-.32),p(x,stop,-.32),.066);
+  }
+  // Cast the canopy and return wall onto both plaza pours and the
+  // lagoon path. Use the same daylight direction as the west bulkhead.
+  return GroundSunMask.fromTriangles([[batch.parts.get(roof),'#fff'],
+    [batch.parts.get(metal),'#fff'],...side.map(mat=>[batch.parts.get(mat),'#fff'])],{
+    origin:pierPoint([left-12,front-6]),axisU:[face.tx,face.tz],axisV:[face.tz,-face.tx],
+    size:[30,20],referenceHeight:sill,throwPerMetre:[-.60,-.44],shade:[.45,.51,.61]
+  },24);
 }

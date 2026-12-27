@@ -1029,6 +1029,47 @@ function southQuay(batch,ground,wall,m,roads,concrete){
   }
 }
 
+// Inland end of the Green Street zebra. Keep the surveyed sidewalk
+// jog and fold the granite edge down to the asphalt across the full
+// crossing. The south section meets the Pier 9 curb and drainage pan.
+function inlandLanding(batch,ground,concrete,m){
+  const cut=[-562.52,-559.82], bend=sidewalk[4][0], run=1.78;
+  const line=(u,a,b)=>a[1]+(b[1]-a[1])*(u-a[0])/(b[0]-a[0]);
+  const edge=u=>u<bend?line(u,sidewalk[3],sidewalk[4]):line(u,sidewalk[4],sidewalk[5]);
+  const back=u=>u<bend?line(u,sidewalk[2],sidewalk[1]):line(u,sidewalk[1],sidewalk[0]);
+  const stations=[sidewalk[3][0],cut[0]-.83,cut[0],bend,cut[1],cut[1]+.83,-466];
+  const point=(u,d,h)=>{
+    const [x,z]=xy([u,edge(u)+d]);
+    return [x,h,z];
+  };
+  const profile=[[0,.052],[.045,.052],[.21,.052],[.245,.025],[.255,-.067],
+    [.31,-.082],[.69,-.076],[.74,-.09]];
+  const finishes=[m.joint,concrete,m.trim,m.reveal,m.joint,concrete,m.joint];
+  const section=u=>{
+    const rise=u>=cut[0]&&u<=cut[1]?0:1;
+    return profile.map(([d,h])=>point(u,d,THREE.MathUtils.lerp(-.09,h,rise)));
+  };
+  for(let i=1;i<stations.length;i++){
+    const a=stations[i-1],b=stations[i],left=section(a),right=section(b);
+    const landing=u=>point(u,-run,.052);
+    const inner=u=>point(u,back(u)-edge(u),.052);
+    ground.quad(concrete,inner(a),inner(b),landing(b),landing(a));
+    ground.quad(concrete,landing(a),landing(b),right[0],left[0]);
+    const crossing=a>=cut[0] && b<=cut[1];
+    if(crossing){
+      // Split the warning strip at the same bend as the graded walk.
+      const pad=(u,d)=>xy([u,edge(u)-d]);
+      warningPanel(batch,[pad(a,.12),pad(b,.12),pad(b,.72),pad(a,.72)],(x,z)=>{
+        const [u,v]=pierCoordinates(x,z);
+        return -.09+.142*(edge(u)-v)/run;
+      });
+      continue;
+    }
+    for(let j=0;j<finishes.length;j++)
+      ground.quad(finishes[j],left[j],right[j],right[j+1],left[j+1]);
+  }
+}
+
 function boardingIsland(batch,ground,wall,concrete,m){
   const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
   // The Green Street stripe runs through the tip of the boarding island.
@@ -1115,7 +1156,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   }
   m.membrane=roofMembrane(m);
   const bulkheadShade=renderBulkhead(batch,wall,parent,m,buildings,project);
-  buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project);
+  const plazaShade=buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project);
   transitShed(batch,wall,solid,m,parent);
   buildBayObservatory(batch,ground,wall,solid,m,parent);
   ground.shadowHouse=buildShadowHouse(parent,solid,ground);
@@ -1126,7 +1167,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   wharfConcrete.color.set('#e6eaf4');
   southQuay(batch,ground,wall,m,roads,wharfConcrete);
   buildBuckyball(parent,waterTime);
-  buildFogBridge(batch,ground,wall,solid,parent,m,wharfConcrete,waterTime);
+  buildFogBridge(batch,ground,wall,solid,parent,m,plazaShade.apply(wharfConcrete.clone(),[1,0,0]),waterTime);
   buildPier17Front(batch,ground,wall,solid,parent,m,wharfConcrete,roads);
   buildNorthHead(batch,ground,wall,solid,m,wharfConcrete,parent);
   // Cut the Green Street ramp into the walking surface itself. The
@@ -1145,7 +1186,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   const apronConcrete=concrete.clone();
   apronConcrete.color.set('#b6bcc0');
   fill(apronConcrete,southApron,.055);
-  fill(wharfConcrete,sidewalk,.052);
+  inlandLanding(batch,ground,wharfConcrete,m);
   promenadeRoad(fill,m,roads,flare);
   boardingIsland(batch,ground,wall,concrete,m);
   const grade=(x,z)=>{
