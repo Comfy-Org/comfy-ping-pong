@@ -233,6 +233,9 @@ function brambletonWalks(avenue, roads, paved, trees) {
     if (end - start > 1) kerbs.push([start, end]);
     runs.push({ at, length, half, side, kerbs, turn: Math.atan2(-v, u) });
   }
+  // The hotel drive returns flare beyond the mapped lane. Reserve
+  // their full splay plus the outer stone when sizing the tree seat.
+  const hotelCuts = cuts.filter(({ road }) => road.id === 407837866 || road.id === 407837867);
   // Only fit guards to street trees behind the kerb. Keep the entire
   // 64 cm guard outside the walk, including at cross streets.
   const wells = [], narrow = [], flush = [];
@@ -249,7 +252,8 @@ function brambletonWalks(avenue, roads, paved, trees) {
     });
     if (run) {
       tree.guardRadius = 0.32;
-      const tight = paths.some((p) => near(p, x, z, 0.76));
+      const tight = paths.some((p) => near(p, x, z, 0.76)) ||
+        hotelCuts.some(r => near(r, x, z, 1.48 + 0.73));
       (tight ? narrow : wells).push([x, z, run.turn]);
     } else {
       // Short returns and the western verge have no long slab run.

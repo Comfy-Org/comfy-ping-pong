@@ -1,9 +1,12 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { cycleStand, litterBasket, marginSites, sidewalkGrate } from './BoulevardWalk.js';
 import { treeGrate, planterBed, bollard } from './GranbyWalk.js';
 import { casting } from './Casting.js';
+import { Parts } from '../landmarks/parts.js';
+import { tuft } from './MonticelloPlanters.js';
 import { Flat } from '../geometry.js';
-import { avenueKerb, walkMetal, lampBrass, FRONTAGE } from '../materials.js';
+import { avenueKerb, walkMetal, lampBrass, avenueLeafTips, flagColors, FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 
 // Share the same bay stations between the pavement and the ironwork.
@@ -828,23 +831,46 @@ const ironRadius = fullRadius - 0.105, openRim = flushRadius - 0.086;
 // verges. The eight lighter keys follow the guard feet. The outer
 // bevel meets the grass and the joint bed sits below the headers.
 const borderRadius = 0.99;
+const headerPitch = Math.PI / 24;
+
+// Three headers between successive stone keys give way to a pocket
+// of soil. Leave the outer soldier course intact. Both fans share
+// their planting centres with the contact shadows under the leaves.
+const pockets = Array.from({ length: 8 }, (_, i) => {
+  const angle = (6 * i + 3) * headerPitch;
+  return [-1, 1].map(side => {
+    const a = angle + side * 0.084;
+    const r = 0.843 + 0.016 * side;
+    const size = 0.126 + 0.019 * Math.sin(2.4 * i + side);
+    return { x: r * Math.sin(a), z: r * Math.cos(a), size, seed: i * 2.7 + side,
+      flower: side > 0 && i % 3 === 0 ? flagColors[4] : null };
+  });
+}).flat();
+
+function vergePlanting() {
+  const plants = new Parts();
+  for (const { x, z, size, seed, flower } of pockets) tuft(plants, x, 0, z, size, seed, flower);
+  return mergeGeometries(plants.list).scale(1, 1.34, 1).translate(0, 0.003, 0);
+}
+
 function wellBorder() {
   const parts = [[new THREE.RingGeometry(fullRadius - 0.009, borderRadius - 0.012, 48)
     .rotateX(-Math.PI / 2).translate(0, 0.003, 0), FRONTAGE.bronze]];
-  const pitch = Math.PI / 24;
   const profile = [[fullRadius + 0.003, 0.004], [fullRadius + 0.018, 0.014],
     [borderRadius - 0.021, 0.014], [borderRadius, 0]];
+  const edging = [[0.938, 0.003], [0.946, 0.014], ...profile.slice(2)];
   for (let i = 0; i < 48; i++) {
+    const section = i % 6 >= 2 && i % 6 <= 4 ? edging : profile;
     const header = new THREE.PlaneGeometry(1, 1, 1, 3);
     const p = header.attributes.position;
-    for (const [j, [r, height]] of profile.entries()) {
-      const a = pitch / 2 - 0.004 / r;
+    for (const [j, [r, height]] of section.entries()) {
+      const a = headerPitch / 2 - 0.004 / r;
       p.setXYZ(j * 2, -r * Math.sin(a), height, r * Math.cos(a));
       p.setXYZ(j * 2 + 1, r * Math.sin(a), height, r * Math.cos(a));
     }
     header.computeVertexNormals();
     const tone = i % 6 === 0 ? FRONTAGE.precast : FRONTAGE.masonry[[0, 1, 0, 2, 1][i % 5]];
-    parts.push([header.rotateY(i * pitch), tone]);
+    parts.push([header.rotateY(i * headerPitch), tone]);
   }
   return casting(parts);
 }
@@ -1196,6 +1222,11 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
   for (const [x, z, turn] of wellBorders) {
     shadows.disc(x, STREET, z, borderRadius - 0.014, 0.112, 0.48, 48, 0.002);
     shadows.patch(x, STREET, z, turn, joint, 0.015);
+    const c = Math.cos(turn), s = Math.sin(turn);
+    for (const { x: u, z: v, size } of pockets) {
+      shadows.disc(x + c * u + s * v, STREET, z - s * u + c * v,
+        size * 0.36, size * 0.86, 0.6, 8, 0.016);
+    }
   }
   const rimShade = r => [[feet(r - 0.023, 0), 0], [feet(r, 0), 0.62], [feet(r + 0.053, 0), 0]];
   const reveal = rimShade(ironRadius), openReveal = rimShade(openRim);
@@ -1239,6 +1270,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
     [covers, accessCover(), walkMetal(), 'Downtown access covers'],
     [drains, inlet(), walkMetal(), 'Gutter grates'],
     [wellBorders, wellBorder(), walkMetal(), 'Brambleton radial brick tree borders'],
+    [wellBorders, vergePlanting(), avenueLeafTips(), 'Brambleton tree well planting'],
     [wells, guard(fullRadius), walkMetal(), 'Tree grates and guards'],
     [narrow, guard(narrowRadius), walkMetal(), 'Compact tree guards'],
     [flutes, guardFlutes(), walkMetal(), 'Central Brambleton guard flutes'],
