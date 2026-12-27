@@ -88,6 +88,41 @@ export function passengerDoorSpan(left,right){
   return [left+inset,right-inset];
 }
 
+// Seat each fixed post in a folded shoe. The sloping toe bridges the
+// ribbed thresholds on either side. Sections under the doors are estimates.
+function postShoe(w,m,l,r,footShade,shadeFace){
+  const x=(l+r)/2,half=(r-l)/2;
+  w.box(m.entryShade,l-.020,r+.020,.056,.075,-.29,-.154);
+  w.box(m.iron,l,r,.075,.156,-.25,-.211);
+  sill(w,l-.013,r+.013,-.25,[
+    [.073,.092,m.reveal],[.082,.083,m.lip],[.093,.058,m.reveal],
+    [.098,.058,m.lip],[.098,.045,m.reveal],[.154,.045,m.lip],
+    [.171,.038,m.trim],[.178,.018,m.reveal],[.178,0],
+  ],m.reveal);
+  shadeFace(x,.175,-.231,half-.006,.006,.018,.55);
+  footShade(x,-.154,half+.020,.076,.58);
+}
+
+// A smooth strike interrupts the tread under each meeting stile. Stop
+// both runs against the strike and close the ends above the bedding strip.
+function doorThreshold(w,m,mid,half,footShade){
+  const tread=[
+    [.056,0,m.iron],[.09,0,m.lip],[.09,.03,m.reveal],[.077,.043,m.iron],
+    [.077,.052,m.lip],[.085,.059,m.trim],[.085,.067,m.reveal],
+    [.073,.076,m.iron],[.073,.085,m.lip],[.081,.092,m.trim],
+    [.081,.10,m.reveal],[.065,.123,m.iron],[.056,.123],
+  ];
+  for(const [l,r] of [[mid-half,mid-.078],[mid+.078,mid+half]]){
+    sill(w,l,r,-.29,tread,m.reveal);
+  }
+  sill(w,mid-.078,mid+.078,-.29,[
+    [.056,0,m.iron],[.09,0,m.reveal],[.09,.018,m.lip],
+    [.087,.09,m.reveal],[.066,.127,m.iron],[.056,.127],
+  ],m.iron);
+  w.box(m.iron,mid-.024,mid+.024,.087,.091,-.265,-.228);
+  footShade(mid,-.163,.078,.068,.53);
+}
+
 // Three pairs under the transom lights. Extrusions and hinge positions
 // are estimates from the closed leaves in the street photos.
 function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight){
@@ -152,13 +187,15 @@ function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight)
     // A fixed post between pairs, with a dark toe and a projecting cover.
     const l=Math.max(left,x-.044),r=Math.min(right,x+.044);
     w.box(m.reveal,l,r,.057,2.328,-.32,-.25);
-    w.box(m.lip,l+.006,r-.006,.135,2.308,-.25,-.232);
-    w.box(m.iron,l,r,.056,.133,-.25,-.219);
-    footShade(x,-.219,.053);
-    if(j<6)sill(w,x+.044,x+2*pitch-.044,-.29,[
-      [.09,0,m.iron],[.09,.032,m.lip],[.086,.056,m.reveal],[.08,.063,m.lip],
-      [.08,.082,m.reveal],[.074,.089,m.lip],[.074,.108,m.reveal],[.056,.127],
-    ]);
+    // Recess the cover between the hinges. The two folded edges
+    // catch a narrow highlight as the viewer passes the door pair.
+    w.box(m.lip,l+.009,r-.009,.135,2.308,-.25,-.232);
+    for(const [u,side] of [[l,1],[r,-1]]){
+      const fold=(y,t)=>w.point(u+side*(.003+.006*t),y,-.249+.017*t);
+      w.batch.quad(m.trim,fold(.174,0),fold(.174,1),fold(2.308,1),fold(2.308,0));
+    }
+    postShoe(w,m,l,r,footShade,shadeFace);
+    if(j<6)doorThreshold(w,m,x+pitch,pitch-.062,footShade);
   }
   for(let j=0;j<6;j++){
     const a=left+j*pitch+.008,b=a+pitch-.016;
@@ -175,7 +212,11 @@ function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight)
     for(const u of [l+.016,r-.016])
       w.box(m.reveal,u-.008,u+.008,.122,.235,-.29,-.265);
     shadeFace((l+r)/2,.106,-.276,(r-l)/2,.008,.014,.56);
-    footShade((l+r)/2,-.163,(r-l)/2,.082);
+    // Recess the rubber sweep behind the kick rail. Carry a narrow
+    // strip of shade along the base under each leaf.
+    w.box(m.entryShade,l,r,.09,.113,-.289,-.273);
+    shadeFace((l+r)/2,.128,-.267,(r-l)/2-.012,.004,.016,.33);
+    footShade((l+r)/2,-.167,(r-l)/2,.082,.54);
     // Recessed rubber seals behind the sloping faces of the glazing beads.
     for(const [x,side] of [[l,1],[r,-1]]){
       w.box(m.lip,Math.min(x,x-side*.096),Math.max(x,x-side*.096),.09,2.30,-.42,-.279);
@@ -197,12 +238,18 @@ function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight)
       shadeFace(hinge,y-.008,-.278,.022,.066,.022,.52);
       hingeBarrel(w,m,hinge,y);
     }
-    // Sloped face of the exit bar, visible through the glazing.
+    // Separate the moving pad from the fixed end housings. The
+    // passenger view shows these as a continuous line behind the pulls.
     w.box(m.iron,l-.03,r+.03,.934,1.059,-.535,-.467);
-    sill(w,l,r,-.467,[
-      [.946,0,m.reveal],[.966,.025,m.lip],[1.027,.025,m.trim],[1.045,0],
-    ]);
-    for(const x of [l,r])w.box(m.reveal,x-.049,x+.049,.925,1.066,-.54,-.403);
+    sill(w,l+.068,r-.068,-.467,[
+      [.941,0,m.iron],[.947,.021,m.reveal],[.962,.033,m.lip],
+      [1.023,.033,m.trim],[1.039,.025,m.reveal],[1.05,0],
+    ],m.reveal);
+    for(const x of [l,r]){
+      w.box(m.reveal,x-.049,x+.049,.925,1.066,-.54,-.403);
+      w.box(m.iron,x-.058,x+.058,.94,1.052,-.47,-.425);
+      w.box(m.lip,x-.042,x+.042,.951,1.041,-.425,-.419);
+    }
     w.box(m.reveal,latch-.032,latch+.032,.85,1.22,-.28,-.267);
     w.panel(m.lip,latch-.025,latch+.025,.862,1.208,-.266);
     // Short overhead closer and its recessed slide rail behind the glass.
@@ -251,6 +298,18 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
       w.batch.triangle(m.lip,center,a,b);
     }
   }
+  // The rail bears against the curtain through a turned-back angle.
+  // Use the same fastener pitch for its seats and the lift brackets.
+  function railSeat(x,d){
+    shadeFace(x,.167,d+.055,.019,.017,.017,.68);
+    const ring=(i,r,z)=>w.point(x+r*Math.cos(i*Math.PI/5),.173+r*Math.sin(i*Math.PI/5),d+z);
+    for(let i=0;i<10;i++){
+      w.batch.quad(steel,ring(i,.024,.054),ring(i+1,.024,.054),
+        ring(i+1,.020,.062),ring(i,.020,.062));
+      w.batch.triangle(iron,w.point(x,.173,d+.062),ring(i,.020,.062),ring(i+1,.020,.062));
+    }
+    bolt(x,.173,d+.062,.015);
+  }
   // One continuous rolled section per curtain. Darken the underside of
   // each interlock and the strips shielded by the tracks and headbox.
   const profile=[[0,0,.38],[.16,.016,.93],[.87,.020,1],[1,0,.38]];
@@ -284,8 +343,14 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
     // Rubber skirt, rolled bottom angle and its continuous return.
     w.box(dark,a,b,.056,.117,d-.015,d+.042);
     w.box(iron,a,b,.105,bottom,d-.014,d+.054);
-    w.box(steel,a,b,.112,.139,d+.05,d+.081);
-    w.box(steel,a,b,.209,.231,d+.03,d+.065);
+    sill(w,a,b,d,[
+      [.105,.05,dark],[.109,.07,steel],[.118,.081,m.lip],
+      [.131,.081,steel],[.139,.067,iron],[.139,.054],
+    ]);
+    sill(w,a,b,d,[
+      [.203,.054,dark],[.212,.068,steel],[.23,.068,m.lip],
+      [.245,.032,iron],[.25,.008],
+    ]);
     // Galvanized receiver under the rubber skirt. Stop at the bearing plates.
     sill(w,a+.04,b-.04,d,[
       [.094,.04,steel],[.089,.072,iron],[.076,.079,dark],
@@ -317,9 +382,15 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
         w.batch.triangle(iron,...b);
         w.batch.quad(steel,a[0],b[0],b[2],a[2]);
       }
-      footShade(x,d+.185,.18);
+      // The projection of the grip reaches across the recessed
+      // receiver before fading on the pavement below the gussets.
+      for(const side of [-1,1]){
+        const u=x+side*.146;
+        footShade(u,d+.161,.03,.065,.38);
+      }
+      footShade(x,d+.185,.18,.125,.75);
     }
-    for(let i=0;i<=intervals;i++)bolt(a+.28+i*step,.173,d+.054,.015);
+    for(let i=0;i<=intervals;i++)railSeat(a+.28+i*step,d);
   }
   function track(x,d,top){
     w.box(dark,x-.092,x+.092,.058,top,d-.046,d+.043);
@@ -400,10 +471,10 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
     }
   }
   // Contact beneath each plate fades into the wider recess shadow.
-  function footShade(x,d,half,edge=.19){
+  function footShade(x,d,half,edge=.19,strength=1){
     const pad=(u,z,alpha)=>{
       shade.push(...w.point(x+u,.059,d+z));
-      opacity.push(.014,.019,.027,alpha);
+      opacity.push(.014,.019,.027,alpha*strength);
     };
     const rows=[[-.11,.66],[0,.88],[.025,.58],[.095,.23],[.26,0]];
     for(const side of [-1,1])for(let i=1;i<rows.length;i++){
