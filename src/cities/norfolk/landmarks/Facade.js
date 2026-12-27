@@ -41,12 +41,12 @@ export class Facade {
     upperBox(this.bands, 0, height - 1.36, -0.29, width, 1.14, 0.26);
     // The outer two lights turn back slightly at each pier. The
     // deep bronze uprights stand proud of the continuous transoms.
-    const fold = 0.085;
+    const fold = 0.038;
     const rails = [0.254, 0.605, 0.875].map(t => [gallery + t * upper, 0.082, 0.16]);
     for (let i = 0; i <= bays; i++) {
       const left = -width / 2 + i * bay, mid = left + bay / 2;
       box(this.bands, left, 0, 0.1, 0.18, gallery, 0.42);
-      upperBox(this.frames, left, gallery, -fold, 0.16, upper, 0.38);
+      upperBox(this.frames, left, gallery, -fold, 0.13, upper, 0.31);
       if (i === bays) break;
       for (let j = 0; j < 3; j++) {
         const u = left + j * pane;
@@ -54,7 +54,7 @@ export class Facade {
           projection - (j === 2 ? fold : 0), gallery, height, rails, this.glass);
         const uv = plate.attributes.uv;
         for (let k = 0; k < uv.count; k++) uv.setX(k, (3 * i + j + uv.getX(k)) / 8);
-        if (j) upperBox(this.frames, u, gallery, 0.09, 0.18, upper, 0.42);
+        if (j) upperBox(this.frames, u, gallery, 0.055, 0.11, upper, 0.3);
       }
       // Doors onto the dress circle sit in the centre light of
       // each end bay on the five-bay elevation facing the pool.

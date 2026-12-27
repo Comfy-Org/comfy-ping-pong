@@ -15,25 +15,29 @@ function shaft(floor, level, gallery, shoulder, head) {
   // Carry the blade out from a short narrow foot. The bearing is
   // widest at the balcony and tapers continuously above the guard.
   add(floor, [0.56, 0.74, 0.12], 0.31);
-  add(floor + 0.18, [0.57, 0.77, 0.125], 0.64);
-  add(level - 0.46, [1.17, 1.51, 0.21], 0.84);
-  add(level, [1.26, 1.62, 0.23], 0.8);
-  add(gallery - 0.26, shoulder, 0.87);
+  const foot = [0.57, 0.77, 0.125];
+  add(floor + 0.18, foot, 0.64);
+  // Sample the shadow without changing the slope at the beam.
+  const fraction = 0.46 / (level - floor - 0.18);
+  const taper = shoulder.map((v, i) => THREE.MathUtils.lerp(v, foot[i], fraction));
+  add(level - 0.46, taper, 0.72);
+  add(level, shoulder, 0.6);
+  add(level + 0.18, shoulder, 0.78);
+  add(gallery - 0.26, shoulder, 0.81);
   for (let i = 0; i < 4; i++) {
     const t = i / 4, y = gallery + t * (PIER_H - gallery);
     const section = shoulder.map((v, j) => THREE.MathUtils.lerp(v, head[j], t));
-    const tone = 0.91 - 0.13 * t;
+    const tone = 0.83 - 0.12 * t;
     add(y - 0.016, section, tone);
     add(y, section, 0.62, 0.006);
     add(y + 0.016, section, tone);
   }
-  // Turn the last lift into a round bearing and a short flared
-  // collar. Keep it in the shaft mesh so the grain follows the flare.
-  add(PIER_H - 0.48, head, 0.64);
-  add(PIER_H - 0.19, [0.79, 0.82, 0.16], 0.48);
-  add(PIER_H - 0.16, [0.81, 0.84, 0.16], 0.33);
-  add(PIER_H - 0.055, [1, 1, 0.16], 0.59);
-  add(PIER_H, [1, 1, 0.16], 0.44);
+  // Only the last lift turns into a circular neck. Seat it in a
+  // shallow socket partly buried in the soffit.
+  add(PIER_H - 0.48, head, 0.55);
+  add(PIER_H - 0.16, head, 0.36);
+  add(PIER_H - 0.13, [0.89, 0.89, 0.16], 0.56);
+  add(PIER_H, [0.89, 0.89, 0.16], 0.43);
 
   const sides = 32;
   const g = new THREE.PlaneGeometry(1, 1, sides, rows.length - 1);
@@ -43,15 +47,13 @@ function shaft(floor, level, gallery, shoulder, head) {
   // Duplicate it by reflection so the two axes can taper independently.
   for (const { y, section: [w, d, radius], tint, reveal } of rows.reverse()) {
     const a = w / 2 - reveal, b = d / 2 - reveal;
-    // Two folded faces meet at the centre joint. Closely spaced
-    // vertices at the arrises keep the facets flat under grazing light.
-    const r = radius, fold = r * 0.3, cut = r * 0.96;
-    const quarter = [[0, b - 0.009], [0.016, b], [a - r - 0.014, b - fold],
-      [a - r, b - fold - 0.003], [a - cut, b - fold - 0.014],
-      [a - fold - 0.014, b - cut], [a - fold, b - r], [a, 0.016], [a - 0.009, 0]];
-    // Ease the folded castings into a round neck just below the
-    // soffit. Keep the centre seam on the same axis through the turn.
-    const round = THREE.MathUtils.smoothstep(y, level, PIER_H - 2.7);
+    // Broad formwork faces on either side of the centre joint.
+    // Pin both ends of each bevel so the normals turn at its edges.
+    const r = radius;
+    const quarter = [[0, b - 0.006], [0.016, b], [a - r - 0.014, b],
+      [a - r, b - 0.002], [a - r / 2, b - r / 2], [a - 0.002, b - r],
+      [a, b - r - 0.014], [a, 0.016], [a - 0.006, 0]];
+    const round = THREE.MathUtils.smoothstep(y, gallery + (PIER_H - gallery) / 2, PIER_H - 0.48);
     for (let i = 0; i < quarter.length; i++) {
       const t = i * Math.PI / 16;
       const p = quarter[i];
@@ -99,7 +101,7 @@ export function pierOffset(i, bays, pitch) {
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }) {
   const level = gallery - 1.26;
-  const shoulder = [1.32, 1.68, 0.235], head = [0.79, 0.89, 0.16];
+  const shoulder = [1.42, 1.56, 0.25], head = [0.76, 0.76, 0.16];
   const column = shaft(floor, level, gallery, shoulder, head);
   const lamp = new THREE.BoxGeometry(0.44, 0.12, 0.84).rotateX(-0.57);
   const railInset = rail - (x - w / 2);
@@ -209,13 +211,13 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       concrete.add(column.clone(), px, 0, pz, turn);
       // The vertical returns stand proud of the upper fascia only.
       // Carry the lower course and its reveal straight past the column.
-      const [bx, bz] = at(u, 0.32);
+      const [bx, bz] = at(u, 0.37);
       concrete.add(casting([
-        [PIER_H + LINTEL + 0.03, 0.48, 0.51, 0, -0.075],
-        [PIER_H + LINTEL + 0.13, 0.54, 0.61, 0, 0],
-        [ROOF, 0.54, 0.61, 0, 0],
+        [PIER_H + LINTEL + 0.03, 0.62, 0.64, 0, -0.075],
+        [PIER_H + LINTEL + 0.13, 0.68, 0.76, 0, 0],
+        [ROOF, 0.68, 0.76, 0, 0],
       ], 0.04, [0.35, 0.82, 0.87]), bx, 0, bz, turn);
-      box(trim, u, 0.32, ROOF, 0.59, 0.085, 0.66);
+      box(trim, u, 0.37, ROOF, 0.73, 0.085, 0.8);
       box(trim, u, 0.39, ROOF - 0.05, 0.16, 0.33, 0.17);
       const [lx, lz] = at(u, 0.62);
       trim.add(lamp.clone(), lx, ROOF + 0.39, lz, turn);

@@ -346,41 +346,49 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
   // Brick fills the spaces between them, including the verge beside
   // the crossing. Turn the stone kerb down before the brick crossing.
   brick.shape([[-72, 95.88], [138, 94.75], [138, 104.42], [-72, 104.25]]);
-  // Continue the granite and the brick header beyond the stair.
-  // Swing both courses along the pavement to the Little Hall drive.
-  const edge = [[78.15, 104.39], [83.1, 104.32], [118.38, 104.38], [139.99, 104.43]];
+  // Ease the widened crossing head back into the Charlotte gutter.
+  // Carry the asphalt, granite and brick header around the same turn.
+  const edge = [[78.15, 104.39], [79.6, 104.34], [81.24, 104.16], [83.1, 104.04],
+    [90.4, 104.05], [107.6, 104.13], [118.38, 104.24], [139.99, 104.43]];
   const stations = edge.map(([x, z]) => d => [x, z + 0.15 - d]);
   kerbs.ribbon(edge, 0.68, false);
   sidewalkCurb(mass, stations, 0.3, false, true);
   avenues.borders.push({ stations, width: 0.3 });
-  asphalt.shape([...edge, [139.99, 105.13], [78.15, 105.23]]);
+  asphalt.shape([...stations.map(at => at(0)), [139.99, 105.13], [78.15, 105.23]]);
+  for (const i of [4, 6]) scupper(mass, stations[i](0), stations[i - 1](0));
 
-  for (const i of [1, 2]) scupper(mass, stations[i](0), stations[i - 1](0));
-
-  // Drop both ends of the curb outside the paint. Fan the scored
-  // apron from the through walk out to the width of the brick table.
-  // Wrap a bevelled granite wing around each side of the ramp.
-  // Its inner toe finishes clear of the paint. The raised shoulder
-  // runs back into the straight kerb, outside the scored field.
-  for (const [x, sign] of [[71, 1], [78.15, -1]]) {
-    const wing = (run, back, inset) => {
-      const z = 104.54 - inset;
-      const ring = [[x, z], [x, z - back], [x + sign * run, z - 0.3 + 2 * inset], [x + sign * run, z]];
-      return sign > 0 ? ring : ring.reverse();
-    };
-    const shoulder = wing(0.34, 0.44, 0);
-    mass.loft(wing(1.26, 1.66, 0), shoulder, 0, 0.081, cornice);
-    mass.loft(shoulder, wing(0.085, 0.248, 0.026), 0.081, 0.108, lintel, { cap: true });
-  }
-  const width = 4.28, length = 1.98;
+  // Fan out towards the centre of the stair, west of the crossing.
+  // Keep the final course square to the paint and the warning plate.
+  const width = 4.28, length = 1.98, half = width / 2;
   const at = (t, d) => {
-    const f = t / length, x = 74.54 + 0.04 * f + d * (1.34 - 0.34 * f);
-    return [x, 102.49 + t + Math.max(0, x - 74.54) * 0.01 * (1 - f)];
+    const f = Math.min(1, t / (length - 0.3));
+    const back = 74.32 + 2 * d;
+    const walk = 102.49 + (back < 72.7 ? (back - 72.7) * 0.008 : Math.max(0, back - 74.54) * 0.01);
+    return [back + f * (74.58 + d - back), 102.49 + t + (walk - 102.49) * (1 - f)];
   };
-  avenues.landings.push({ at, width, length });
+  avenues.landings.push({ at, width, length, files: 4 });
   avenues.brambleton.plates.push([...at(length - 0.82, 0), 0]);
-  walks.shape([[71, 104.39], [71, 102.5], [78.15, 102.53], [78.15, 104.39],
-    at(length, width / 2), at(length, -width / 2)]);
+  const fan = length - 0.3;
+  walks.shape([at(0, -half), at(0, half), at(fan, half), at(length, half),
+    at(length, -half), at(fan, -half)]);
+
+  // Roll the two granite shoulders down along the splay. Leave the
+  // full width between the outside edges of the stripes at grade.
+  for (const sign of [-1, 1]) {
+    const x = sign < 0 ? 71 : 78.15;
+    const z = sign < 0 ? 104.53 : 104.54;
+    const [tip, lip] = at(fan, sign * half);
+    const [back, walk] = at(0, sign * half);
+    const toe = tip + sign * 0.14;
+    const cut = walk + (x - back) * (lip - walk) / (toe - back);
+    const foot = [[x, z], [x, cut], [toe, lip], [toe, z]];
+    const hip = [[x, z], [x, 104.08], [x - sign * 0.38, 104.24], [x - sign * 0.38, z]];
+    const cap = [[x, z - 0.026], [x, z - 0.274],
+      [x - sign * 0.11, z - 0.25], [x - sign * 0.11, z - 0.026]];
+    if (sign > 0) for (const ring of [foot, hip, cap]) ring.reverse();
+    mass.loft(foot, hip, 0, 0.081, cornice);
+    mass.loft(hip, cap, 0.081, 0.108, lintel, { cap: true });
+  }
   brick.ribbon([[-66.8, 122.7], [10.6, 122.7]], 3.88, false);
   brick.ribbon([[65.7, 126], [65.7, 160]], 6.86, false);
   brick.ribbon([[90.15, 125], [89.7, 163.7]], 4.12, false);

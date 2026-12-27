@@ -251,7 +251,7 @@ export function hallRoof(structure, { x, z, w, d }, shadows) {
   // as datum. The bowed wall is well behind the pool-side arcade.
   const joint = x + w * 0.237;
   const width = w * 0.508;
-  const crown = ROOF + 5.52, depth = d * 0.66, rise = 1.38;
+  const crown = ROOF + 4.63, depth = d * 0.68, rise = 1.12;
   enclosure(structure, decks, shadows, {
     x: joint - width / 2, z, w: width, d: depth, top: crown, bow: 3.45, rise,
   });

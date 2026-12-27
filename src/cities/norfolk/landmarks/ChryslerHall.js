@@ -101,13 +101,11 @@ function foyer(group, facade, shade, x, z, w, d, bay, lights) {
 // Vein-cut stone turns the corners behind the two outermost piers.
 // Carry the vertical joints straight past the gallery. The back of the
 // recessed panel bed meets the solid return at the edge of the glass.
-function stoneScreen(panels, trim, x, z, turn, width, entrance) {
-  const columns = Math.ceil(width / 1.88), pitch = width / columns;
+function stoneScreen(panels, trim, x, z, turn, width, entrance, advance = 0, extension = 0) {
   const c = Math.cos(turn), s = Math.sin(turn);
   // Draw the ground floor back beneath the gallery. The upper
   // leaves sit on a continuous stone sill over a deep shadow joint.
   const sill = GALLERY + 0.14;
-  trim.box(width - 0.42, PIER_H - GALLERY, 0.48, x, GALLERY, z, turn);
   const box = (parts, u, v, w, depth, bottom, top) =>
     parts.box(w, top - bottom, depth, x + u * c + v * s, bottom, z - u * s + v * c, turn);
   // A deep lintel spans the lower wall, closing the joint between
@@ -141,14 +139,22 @@ function stoneScreen(panels, trim, x, z, turn, width, entrance) {
     box(trim, 0, -0.22, width - 0.04, 0.48, FLOOR, head);
     box(trim, 0, -0.19, width - 0.04, 0.5, FLOOR, FLOOR + 0.19);
   }
-  const course = (bottom, top, depth, out) =>
-    panels.box(width - 0.025, top - bottom, depth, x + out * s, bottom, z + out * c, turn);
-  course(GALLERY - 0.19, GALLERY + 0.02, 0.55, 0.24);
-  const levels = [[sill, PIER_H, 0.48]];
-  if (!entrance) levels.push([FLOOR + 0.19, head, 0.1]);
-  for (let i = 0; i < columns; i++) {
-    const u = (i + 0.5) * pitch - width / 2;
-    for (const [base, top, out] of levels) {
+  // The upper corner is cantilevered on the gallery. A signed
+  // extension wraps the outer edge while the glass jamb stays put.
+  const span = width + Math.abs(extension);
+  const centre = extension / 2;
+  box(trim, centre, advance / 2, span - 0.42, 0.48 + advance, GALLERY, PIER_H);
+  box(panels, centre, 0.24 + advance / 2, span - 0.025, 0.55 + advance, GALLERY - 0.19, GALLERY + 0.02);
+  if (advance) {
+    const jamb = -Math.sign(extension) * (width / 2 - 0.1);
+    box(panels, jamb, advance / 2 + 0.16, 0.2, advance + 0.32, GALLERY, PIER_H);
+  }
+  const levels = [[sill, PIER_H, 0.48 + advance, span, centre]];
+  if (!entrance) levels.push([FLOOR + 0.19, head, 0.1, width, 0]);
+  for (const [base, top, out, run, offset] of levels) {
+    const columns = Math.ceil(run / 1.88), pitch = run / columns;
+    for (let i = 0; i < columns; i++) {
+      const u = offset + (i + 0.5) * pitch - run / 2;
       const h = top - base;
       // Return both edges of each vein-cut panel into the bed.
       // Keep the seam narrow even when seen obliquely down the arcade.
@@ -157,7 +163,7 @@ function stoneScreen(panels, trim, x, z, turn, width, entrance) {
       for (let j = 0; j < p.count; j++) {
         const t = p.getX(j) / (pitch - 0.014);
         if (Math.abs(t) > 0.4) {
-          p.setZ(j, p.getZ(j) - 0.036);
+          p.setZ(j, p.getZ(j) - 0.012);
         } else if (t) p.setX(j, Math.sign(t) * (pitch / 2 - 0.044));
       }
       slab.computeVertexNormals();
@@ -167,7 +173,7 @@ function stoneScreen(panels, trim, x, z, turn, width, entrance) {
       for (let j = 0; j < p.count; j++) {
         const margin = pitch / 2 - Math.abs(p.getX(j));
         const reveal = THREE.MathUtils.smoothstep(margin, 0.006, 0.055);
-        const tone = (0.64 + 0.36 * reveal) * (base < GALLERY ? 0.66 : 0.9);
+        const tone = (0.76 + 0.24 * reveal) * (base < GALLERY ? 0.66 : 0.9);
         colors.push(tone, tone, tone);
       }
       slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -577,17 +583,22 @@ export function buildChryslerHall(footprint, shadows, benches) {
   facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR, i => i === 2 ? 'counter' : 'entry', projection);
   ticketOffice(structure, facade, west, z, -Math.PI / 2, span / 5);
   const wing = x0 + shoulder;
+  // Keep the stone just behind the inside faces of the two pier
+  // rows. Each return takes up the projection of its neighbour.
+  const poolAdvance = 1.56, sideAdvance = 1.24;
   for (const side of [-1, 1]) {
     // The leading edge covers the butt joint at each corner. Keep
     // the perpendicular slab ends behind it at both cladding depths.
     const wrap = endWidth + 0.5;
-    stoneScreen(panels, trim, wing, z + side * (span + wrap) / 2, -Math.PI / 2, wrap, facade);
+    stoneScreen(panels, trim, wing, z + side * (span + wrap) / 2, -Math.PI / 2, wrap, facade,
+      poolAdvance, side * sideAdvance);
     panels.box(projection, height, 0.34, (west + wing) / 2, FLOOR, z + side * (span / 2 + 0.17));
     const pz = z + side * (d / 2 - setback);
     const outer = z + side * (d / 2 - shoulder);
     const turn = side < 0 ? Math.PI : 0;
     const corner = wing - 0.41;
-    stoneScreen(panels, trim, (corner + lights.start) / 2, outer, turn, lights.start - corner);
+    stoneScreen(panels, trim, (corner + lights.start) / 2, outer, turn, lights.start - corner, null,
+      sideAdvance, -side * poolAdvance);
     for (const jamb of [lights.start - 0.17, end + 0.17]) {
       panels.box(0.34, height, projection, jamb, FLOOR, (pz + outer) / 2);
     }
