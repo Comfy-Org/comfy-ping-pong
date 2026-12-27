@@ -14,7 +14,7 @@ const { cornice, lintel, bronze, slate, silver, precast, recess, windows, masonr
 // shopfronts off the party walls and the loading courts behind them.
 const fronts = new Map([
   [408624584, [3, 2]], [408624583, [0, 4]], [408624582, [3, 2]], [408624581, [2, 3]],
-  [408624578, [3, 1]], [408624579, [0]], [408624580, [0]],
+  [408624579, [0]], [408624580, [0]],
   [408624577, [4, 3]], [408624576, [0]], [408624575, [4, 0]],
   [408721994, [0, 1, 2]], [408721990, [7, 1]],
 ]);

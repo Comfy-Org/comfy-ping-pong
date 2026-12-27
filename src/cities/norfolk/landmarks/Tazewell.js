@@ -6,7 +6,7 @@ import { bar, doors } from './NorthTrim.js';
 // Omit the corner returns onto Granby and the Market Street frontage.
 const shops = new Map([
   [408624584, [3, 2]], [408624583, [0, 4]], [408624582, [3]], [408624581, [2, 3]],
-  [408624578, [3]], [408624579, [0]], [408624580, [0]],
+  [408624579, [0]], [408624580, [0]],
 ]);
 
 export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors) {

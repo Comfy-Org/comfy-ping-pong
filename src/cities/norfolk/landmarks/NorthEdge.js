@@ -1,3 +1,4 @@
+import { brookeBays, rockefeller } from './Rockefeller.js';
 import { boushCourt } from './BoushCourt.js';
 import { artsEdge, artsFront } from './MonticelloArts.js';
 import { FRONTAGE } from '../materials.js';
@@ -30,7 +31,7 @@ const blocks = new Map([
   [408624594, [13.4, precast]],
   [408624584, [11.2, brown]], [408624583, [8.3, clay]],
   [408624582, [11.5, buff]], [408624581, [14.8, red]],
-  [408624578, [16.2, brick[0]]], [408624579, [11.7, brown]],
+  [408624579, [11.7, brown]],
   [408624580, [8.5, red]],
   [408624577, [8.4, brick[0]]], [408624576, [12.1, red]], [408624575, [18.5, brown]],
   // Arts block and theatre.
@@ -68,6 +69,10 @@ function ribbons(mass, ring, base, top, floors, span, spans) {
 }
 
 export function northEdge(mass, bricks, decks, b, glass) {
+  if (b.id === 408624578) {
+    rockefeller(mass, bricks, glass, decks, b.ring);
+    return true;
+  }
   if (b.id === 407401877) {
     boushCourt(mass, bricks, glass, decks, b.ring);
     return true;
@@ -100,7 +105,9 @@ export function northEdge(mass, bricks, decks, b, glass) {
     mass.panel(a, next, eaves - 0.44, eaves, cornice, 0.056, lintel);
   });
   const spans = northFronts(mass, glass, ring, id, eaves);
+  if (id === 408624579) brookeBays(glass, face(mass, ring[3], ring[4]), eaves);
   if (!garage) distantFront(mass, { ring, id, top: eaves }, 0, (i, j) => {
+    if (id === 408624579 && i === 3) return true;
     const detail = spans[i];
     if (!detail) return false;
     const pitch = detail.length / Math.round(detail.length / 5.5);
@@ -150,7 +157,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
       step(wall(6).rect(4, 12, -4, -21), 16.1, brown);
       parkingRows(wall(6), eaves, 14, 7, [2, 13.4, 18.5, 30]);
       break;
-    case 408624578: step(wall(12).rect(6, 28, -4, -29), 19.6, clay, 1); break;
     case 408624581: step(wall(3).rect(2, 26, -0.8, -10.3), 18.3, buff, 1); break;
     case 408624575: step(wall(3).rect(4, 30, -3, -22), 22.1, red, 1); break;
     case 408721994: step(wall(3).rect(5, 41, -3, -18), 19.2, buff, 1); break;

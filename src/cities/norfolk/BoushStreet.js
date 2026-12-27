@@ -1517,9 +1517,28 @@ function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, c
   const court = [[-312.04, 526.65], [-311.54, 530.31], [-311.12, 539.52], [-308.57, 601.9]];
   asphalt.shape([...court.slice(2), west[0], east[0], ...approach.slice().reverse(), [-294.27, 539.52]]);
   asphalt.shape([...court.slice(0, 3), [-306.03, 539.52], [-307, 526.65]]);
-  brick.shape([...approach, [-284, 599], [-284, 543]]);
-  gutter(approach.slice(0, 3).concat([[-292.58, 592]]), 1);
-  panels(downtown, [[-289.49, 543], [-288.37, 590.2]], 2.4);
+  // Turn the east gutter into Brooke on both sides of the crossing.
+  // The mapped path meets the two kerbs at a slight angle. Break both
+  // runs around that line and carry the brick all the way to the arch.
+  const north = [...approach.slice(0, 3), ...curve([-292.63, 590.86], [-292.48, 594.35], [-290.03, 594.18])];
+  const south = curve(east[0], [-292.42, 599.34], [-289.84, 599.17]);
+  const near = [[-286.08, 593.9], [-251.06, 591.47]];
+  const far = [[-285.9, 598.9], [-251.06, 596.48]];
+  const hall = building(408624578).ring;
+  brick.shape([...north, ...near, hall[8], hall[9], hall[10], hall[11], hall[12], [-284, 543]]);
+  brick.shape([...south, ...far, [-251.06, 601.8], [-282, 608], [-292.14, 606.6]]);
+  asphalt.shape([...north.slice(3), ...near, ...far.slice().reverse(), ...south.slice().reverse(),
+    [-294, 603], [-294, 590.86]]);
+  for (const [line, side] of [[north, 1], [near, 1], [south, -1], [far, -1]]) {
+    banks(mass, borders, line, 0, [side]);
+    kerbs.ribbon(line, 0.68, false);
+  }
+  const cross = edgeFrame([-288.07, 594.04], [-287.9, 599.04]);
+  paintLadder(crossingBed, bars, cross.point, 3.16, 0, cross.length);
+  panels(downtown, [[-289.49, 543], [-288.4, 588.89]], 2.4);
+  flags([[-289.48, 590.43], [-269.08, 587.51], [-251.14, 586.19]], 2.34);
+  flags([[-287.88, 599.09], [-287.8, 603.1]], 3.4);
+  flags([[-286.12, 602.84], [-251.21, 598.14]], 2.5);
 
   // Fill the apron up to the clipped entrance and carry the brick
   // around Brooke. Keep the two ramps level between the raised runs.
