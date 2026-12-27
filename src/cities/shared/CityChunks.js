@@ -17,9 +17,12 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  *
  * Chunk distances use the closest point of the XZ rectangle. Allow time to load
  * before detail is needed. The proxy can extend beyond loadWithin. Defaults
- * are full detail, unlimited reach and 5 units of outward hysteresis. Loaded
- * groups stay resident for backtracking. Keep collision data independent of
- * visibility. Supply minY/maxY too for optional camera + shadow frustum tests.
+ * are full detail, unlimited reach and 5 units of outward hysteresis.
+ * Optional returnHysteresis (default 0, at most the nearest tier distance)
+ * holds a coarser chunk tier that many units inside midAt or farAt on approach.
+ * It leaves first sight, loading, visibility and instanceLOD margins unchanged.
+ * Loaded groups stay resident for backtracking. Keep collision data independent
+ * of visibility. Supply minY/maxY too for optional camera + shadow frustum tests.
  * For layers that never cast shadows, cameraOnly: true skips the sun test.
  * For static opaque instances, cullInstances: true also filters individual
  * instances against both frustums (see StaticInstances.js for constraints).
@@ -55,12 +58,13 @@ export class CityChunks {
   }
 
   _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding = 0, cameraOnly = false,
-    loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, hysteresis = 5 }) {
+    loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, hysteresis = 5, returnHysteresis = 0 }) {
     const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
     const height = minY != null || maxY != null;
     if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
         minX > maxX || minZ > maxZ || (height && !(minY <= maxY)) || (cullRanges === 'compact' && !cameraOnly) ||
         !Number.isFinite(rangePadding) || rangePadding < 0 ||
+        !Number.isFinite(returnHysteresis) || returnHysteresis < 0 || returnHysteresis > Math.min(midAt, farAt) ||
         ![loadWithin, visibleWithin, midAt, farAt, hysteresis].every(n => n >= 0) ||
         (midAt !== Infinity && midAt > farAt)) {
       throw new Error(`Invalid city chunk: ${id}`);
@@ -76,7 +80,7 @@ export class CityChunks {
     }
     const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
     this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin, midAt, farAt, hysteresis,
-      tiered: midAt !== Infinity || farAt !== Infinity,
+      returnHysteresis, tiered: midAt !== Infinity || farAt !== Infinity,
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
