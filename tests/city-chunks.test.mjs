@@ -1822,6 +1822,31 @@ test('nested static ranges cull independently, preserving order, shared buffers 
   assert.deepEqual(right.geometry.drawRange, source.drawRange);
 });
 
+test('mixed chunks measure fixed and instanced siblings with one world matrix update', async t => {
+  const parent = new Group();
+  parent.position.x = 100;
+  const fixed = new Mesh(wallRuns()), seats = new InstancedMesh(new BoxGeometry(), undefined, 2);
+  seats.setMatrixAt(1, new Matrix4().makeTranslation(10, 0, 0));
+  const row = new Group().add(fixed, seats);
+  row.scale.x = 2;
+  const group = new Group().add(row);
+  group.position.x = 5;
+  const updates = t.mock.method(row, 'updateWorldMatrix');
+  const chunks = new CityChunks(parent, [{
+    id: 'mixed', bounds: { ...bounds, minX: 104, maxX: 128 },
+    cullInstances: 'perPass', cullRanges: true,
+    load: async () => ({}), build: () => ({ group }),
+  }]);
+  await chunks.preload();
+  assert.equal(updates.mock.callCount(), 1);
+  chunks.update(at(125), new Box3(new Vector3(124, -1, -1), new Vector3(127, 1, 1)));
+  assert.deepEqual(fixed.geometry.drawRange, { start: 512 * 3, count: 3 });
+  assert.equal(seats.count, 1);
+  const matrix = new Matrix4();
+  seats.getMatrixAt(0, matrix);
+  assert.equal(matrix.elements[12], 10);
+});
+
 test('range filters leave moving siblings alone alongside fixed ranges and instances', () => {
   const chunks = new CityChunks(new Group(), []);
   const source = wallRuns(), fixed = new Mesh(source), moving = new Mesh(source);
