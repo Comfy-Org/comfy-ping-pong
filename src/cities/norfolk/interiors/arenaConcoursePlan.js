@@ -23,6 +23,9 @@ import { flight } from '../../shared/interiors/storeys.js';
  * rail you see. And each storey says what's under the camera (`camFloor`): the line of a flight's
  * nosings, the gallery's floor behind its head. The camera stops short of those as it does of a wall.
  *
+ * At the head of each flight the gallery's floor is made good (`landing`): the arena leaves a
+ * wedge of its well open between the last tread and the floor, and the scene lays floor over it.
+ *
  * Nothing here needs three.js, or a browser: it's numbers, for the scene (ArenaConcourse.js), for
  * the city's list (index.js) and for the checks. The doors are worked out at once (the list wants
  * them when the game starts); the walls, of which a round room has a great many, only when asked
@@ -67,6 +70,12 @@ export const RAILS = { out: STAIR.at - STAIR.rail, in: STAIR.at + STAIR.rail - 0
 export const RAIL = { stair: 0.1, guard: 0.08 };
 /** The guard across a well's end stands this far back from the edge, over the foot of the flight (m). */
 const BACK = 0.33;
+/**
+ * How far the floor that's laid at the head of a flight laps over the gallery's own, past the edge
+ * of its well; and how far under the deck's edge on the other side of it (m). Enough that the two
+ * can't part, and no more: they're the same surface at the same height.
+ */
+const LAP = { head: 0.04, deck: 0.03 };
 /** A walker's own half-width, and how far behind it the camera rides (world/Explore.js). */
 const RADIUS = 0.26;
 const CAMERA = 3.1;
@@ -230,6 +239,23 @@ export function arenaConcoursePlan(footprint) {
           const p = stair.place(meets(side) + RAIL.stair / 2, side);
           return [p.x, p.z];
         }),
+        /**
+         * The gallery's floor, made good at its head. The arena builds the flight straight and
+         * cuts the well it comes up through along a line from its own centre, so the last tread
+         * and the edge of the floor part company: a wedge of open well a hand wide at the glass
+         * side, and a notch either side of the tread where the guards come in to their last posts.
+         * This is the outline of what closes it ([x, z] corners in order, for kit.js's plate()):
+         * the width of the well, from the nosing of the last tread to a little past the floor's
+         * edge. With it the last tread is a landing, and where you step off the flight there's
+         * floor under you.
+         */
+        landing: (() => {
+          // (Along the wall from the middle of the bay, the nosing of the last tread is this far: at()'s u.)
+          const nosing = -foot * (half - STAIR.run);
+          const onNosing = (depth) => at(b.a, R - Math.sqrt((R - depth) ** 2 - nosing ** 2), nosing);
+          const past = head + (foot * LAP.head) / (R - STAIR.at);
+          return [onNosing(WELL.to + LAP.deck), onNosing(WELL.from), at(past, WELL.from), at(past, WELL.to + LAP.deck)].map((p) => [p.x, p.z]);
+        })(),
         /** How high the underside of the flight is at a place along it (above the floor). */
         under: (u) => Math.max(0, (b.dir * u) / STAIR.run + (STAIR.steps - 1) / 2 + 1) * rise - STAIR.thick,
         /**

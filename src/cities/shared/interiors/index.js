@@ -31,7 +31,9 @@
  *      those near you (storeys.js: `near`). A rail that's drawn along a line of posts is walled
  *      along the same line (shapes.js: `fence`), so you're stopped where it's drawn; and a storey
  *      that says how high its floor is everywhere (`camFloor`) keeps the camera over its treads
- *      and decks when it's tilted low, as its walls keep it in.
+ *      and decks when it's tilted low, as its walls keep it in. Where the building's own floors
+ *      don't quite meet (a straight stair up to a landing cut on a curve), kit.js lays a plate
+ *      over any outline, flush or proud (`plate`), and shapes.js says what's on it (`within`).
  *
  * That's all. Nothing in the city's street is edited: the marks at the doors, the F at each of
  * them, the fetching and the letting go are done from here, given the list. San Francisco and
@@ -50,7 +52,8 @@
  *   Portal.js      the mark on the ground at a door
  *   Fade.js        the dip to dark as you go through one
  *   kit.js materials.js   floors, seats, planting, rope lines, railings, doors that stay shut; and their surfaces
- *   shapes.js      walls that aren't square to the scene, and rails along a line of posts, as boxes. No three.js
+ *   shapes.js      walls that aren't square to the scene, and rails along a line of posts, as boxes;
+ *                  and whether a place is on an outline. No three.js
  *   storeys.js     a room on more than one storey: which you're on, a flight of steps, which of its
  *                  walls the camera need ask about, and the floor it's kept over. No three.js
  *

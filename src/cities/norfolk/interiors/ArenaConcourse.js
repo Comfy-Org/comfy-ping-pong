@@ -1,7 +1,7 @@
 import { Fitout, FLOOR_FINISH, CARPET_PILE } from '../../shared/interiors/kit.js';
 import * as finish from '../../shared/interiors/materials.js';
 import { storeys } from '../../shared/interiors/storeys.js';
-import { arenaConcoursePlan, FLOOR, GALLERY, DECK, BOWL, PORTAL, REVEAL, SILL, RUNNER, GUARD, RAIL } from './arenaConcoursePlan.js';
+import { arenaConcoursePlan, FLOOR, GALLERY, DECK, BOWL, PORTAL, REVEAL, SILL, RUNNER, GUARD, RAIL, STAIR } from './arenaConcoursePlan.js';
 
 /**
  * Norfolk Scope's concourse, fitted out to be walked round.
@@ -18,9 +18,9 @@ import { arenaConcoursePlan, FLOOR, GALLERY, DECK, BOWL, PORTAL, REVEAL, SILL, R
  * And up any of the eight flights to the gallery, which is the same ring a storey higher, behind
  * the upper glass. The arena draws the flights, a handrail down the glass side of each, the
  * gallery's floor and the handrail that stands in from its glass. The concourse adds the rail down
- * the other side of each flight, a guard round the well each comes up through, and on the gallery
- * a carpet, seats and planting against the bowl's wall and a pair of doors, shut, in each of its
- * portals. It's a room on storeys (shared/interiors/storeys.js): the concourse, the gallery, and
+ * the other side of each flight, a guard round the well each comes up through, the piece of floor
+ * that's missing at the head of each, and on the gallery a carpet, seats and planting against the
+ * bowl's wall and a pair of doors, shut, in each of its portals. It's a room on storeys (shared/interiors/storeys.js): the concourse, the gallery, and
  * each flight between them.
  *
  * It stands where the building does, so what's through the glass from in here is the plaza itself.
@@ -189,7 +189,11 @@ function underFlight(fit, plan, f) {
  * Against the bowl's wall, what the concourse has: a pair of doors, shut, in each of its portals,
  * a seat between the two of a bay and planting under each fork. And round the well each flight
  * comes up through, a guard: across its end over the foot of the flight, along the edge of the
- * deck, and in to the head of each of the flight's rails.
+ * deck, and in to the head of each of the flight's rails. And at the head of each flight, floor:
+ * the arena's own stops at a line from its centre, a hand short of the last tread at the glass
+ * side, with the concourse to be seen through the gap. It's laid flush, in the concrete the treads
+ * and the floor are both cast in, as thick as a tread: from above there's floor, and from below
+ * the last tread reaches the slab.
  *
  * The arena's own handrail stands in from the upper glass, a post to every pane. Its two rails are
  * drawn to be seen from the plaza, through the glass, and from in here they aren't there at all:
@@ -204,7 +208,11 @@ function gallery(fit, plan) {
   fit.ringRail(finish.bronze, along, 0.18, { wide: 0.06, high: 0.08, every: step / 8 });
   // (Each along its line on the plan, which is also where you're stopped: arenaConcoursePlan.js, rails.)
   const guard = { ...METAL, height: GUARD.high, post: 0.075, rail: RAIL.guard };
-  for (const f of plan.flights) for (const line of [f.rails.guard, f.rails.head]) fit.railing(line, guard);
+  for (const f of plan.flights) {
+    for (const line of [f.rails.guard, f.rails.head]) fit.railing(line, guard);
+    // (finish.stone is the arena's own concrete, to the number: norfolk/materials.js, concreteDeep.)
+    fit.plate(finish.stone, f.landing, { lift: 0, thick: STAIR.thick, tile: 1 });
+  }
 }
 
 /**

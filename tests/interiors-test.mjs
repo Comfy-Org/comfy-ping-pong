@@ -7,9 +7,10 @@
 //             of its stairs to the landing and come down again; F takes you out; it's let go once you've walked
 //             away, and built again when you're back. And its plan still fits the hall.
 //             Then the same of Scope Arena's concourse: fetched at any of its five banks of doors and not between
-//             them; in by one bank, round the ring, up a flight to the gallery (stopped at its rails where
-//             they're drawn) and down again with the camera tilted low (over the treads, not in them), out by
-//             another; and its plan still fits the arena, flights and all.
+//             them; in by one bank, round the ring, up a flight to the gallery (floor under you at its head,
+//             where the arena leaves a gap; stopped at its rails where they're drawn) and down again with the
+//             camera tilted low (over the treads, not in them), out by another; and its plan still fits the
+//             arena, flights and all.
 //   sf        San Francisco has no interiors: none of the system is fetched, and its street is as it was. Then the
 //             same system is stood up beside its street with a plain room, to show it's the city's list and not
 //             the city that it runs on. (That part needs the dev server: a built game has no modules to ask for.)
@@ -524,6 +525,95 @@ if (only.includes('norfolk')) {
       JSON.stringify({ level: arrived.level, up: upIt(arrived.at), y: arrived.y, cam: arrived.cam, camBlocks: arrived.camBlocks, prompt: arrived.prompt }),
     );
     if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-arena-gallery.png') });
+
+    // At the head of each flight, what's underfoot: looked for straight down through the scene's own triangles, the
+    // arena's and then the concourse's with them, over everything from the nosing of the last tread to the gallery's
+    // floor, the width of the well. The arena builds its flights straight and cuts their wells along lines from its
+    // centre, so by itself it leaves a wedge open there; the concourse lays floor over it.
+    const heads = await page.evaluate(
+      ({ G, run }) => {
+        const room = game.explore.interiors.current.result;
+        const plan = room.plan;
+        const shown = (o) => {
+          for (let p = o; p; p = p.parent) if (!p.visible) return false;
+          return true;
+        };
+        /** Every level face about the gallery's height under a root, as a triangle on the plan, with the box round it. */
+        const level = (root) => {
+          const out = [];
+          root.updateWorldMatrix(true, true);
+          root.traverse((o) => {
+            if (!o.isMesh || o.isInstancedMesh || !shown(o)) return;
+            const p = o.geometry.attributes.position;
+            const index = o.geometry.index;
+            const m = o.matrixWorld.elements;
+            const corner = (k) => {
+              const i = index ? index.getX(k) : k;
+              const [x, y, z] = [p.getX(i), p.getY(i), p.getZ(i)];
+              return [m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]];
+            };
+            const flat = (c) => c[1] > G - 0.005 && c[1] < G + 0.03;
+            for (let k = 0, n = index ? index.count : p.count; k < n; k += 3) {
+              const a = corner(k);
+              if (!flat(a)) continue;
+              const [b, c] = [corner(k + 1), corner(k + 2)];
+              if (!flat(b) || !flat(c)) continue;
+              out.push({ t: [a[0], a[2], b[0], b[2], c[0], c[2]], minX: Math.min(a[0], b[0], c[0]), maxX: Math.max(a[0], b[0], c[0]), minZ: Math.min(a[2], b[2], c[2]), maxZ: Math.max(a[2], b[2], c[2]) });
+            }
+          });
+          return out;
+        };
+        const on = ({ t: [ax, az, bx, bz, cx, cz] }, x, z) => {
+          const d0 = (bx - ax) * (z - az) - (bz - az) * (x - ax);
+          const d1 = (cx - bx) * (z - bz) - (cz - bz) * (x - bx);
+          const d2 = (ax - cx) * (z - cz) - (az - cz) * (x - cx);
+          return (d0 >= -1e-7 && d1 >= -1e-7 && d2 >= -1e-7) || (d0 <= 1e-7 && d1 <= 1e-7 && d2 <= 1e-7);
+        };
+        const arena = level(game.explore.lobby.arena.group);
+        // What's laid is in the very concrete the arena's treads and the gallery's floor are cast in: of all the
+        // concourse's meshes, the one that wears the same material as theirs. (By the material, not by a name: a
+        // built game's names aren't the palette's.)
+        const cast = game.explore.lobby.arena.group.getObjectByName('Concourse frames and stairs');
+        const stone = room.group.children.find((o) => o.isMesh && o.material === cast?.material);
+        const fitted = stone ? level(stone) : [];
+        return {
+          same: !!stone,
+          flights: plan.flights.map((f) => {
+            const L = f.length;
+            const head = f.stair.place(L, 0);
+            const about = (list) => list.filter((b) => b.maxX > head.x - 3 && b.minX < head.x + 3 && b.maxZ > head.z - 3 && b.minZ < head.z + 3);
+            const [theirs, ours] = [about(arena), about(fitted)];
+            let [places, open, left, widest] = [0, 0, 0, 0];
+            // (Not along the very edge of a tread: which side of it a place on it falls is the last digit's to say.)
+            for (let s = L - run + 0.013; s < L + 0.5; s += 0.02)
+              for (let side = -1.8; side <= 1.8; side += 0.02) {
+                const { x, z } = f.stair.place(s, side);
+                const depth = plan.depthOf(x, z);
+                // (In from the edge of the bronze that trims the glass side, to a little way onto the deck.)
+                if (depth < 1.7 || depth > 4.9) continue;
+                places++;
+                if (theirs.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && on(b, x, z))) continue;
+                open++;
+                if (Math.abs(side) < 0.9) widest = Math.max(widest, s - L);
+                if (!ours.some((b) => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && on(b, x, z))) left++;
+              }
+            return { bay: f.bay, places, open, left, widest: +widest.toFixed(3), faces: [theirs.length, ours.length] };
+          }),
+        };
+      },
+      { G: ARENA.GALLERY, run: ARENA.STAIR.run },
+    );
+    check(
+      '[norfolk] at the head of every flight there’s floor underfoot: the arena by itself leaves a wedge of its well open past the last tread, a hand wide where you step off, and the concourse’s floor is laid over all of it, in the same concrete',
+      heads.same && heads.flights.length === 8 && heads.flights.every((h) => h.places > 4000 && h.open > 600 && h.widest > 0.14 && h.widest < 0.23 && h.left === 0),
+      JSON.stringify(heads),
+    );
+    // And stood on it, where the gap was: on the gallery's floor, not a finger lower or higher.
+    await stand(page, { ...upFlight(flight.length + 0.12), yaw: flight.stair.yaw });
+    await sleep(500);
+    const onJoint = await look(page);
+    check('[norfolk] stood where the gap was, you’re on the gallery’s floor', onJoint.state.inside === AID && onJoint.level === 'gallery' && near(onJoint.y, ARENA.GALLERY, 0.01) && near(upIt(onJoint.at), flight.length + 0.12, 0.05), JSON.stringify({ level: onJoint.level, y: onJoint.y, up: upIt(onJoint.at) }));
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-arena-flight-head.png') });
 
     // Over a bank of doors (the plaza's east bank is under the head of this flight): they're the concourse's, not yours up here.
     const doorsBelow = bank('plaza-east');
