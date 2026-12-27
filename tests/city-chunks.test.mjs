@@ -1288,6 +1288,22 @@ test('compact indexed triangles copy a short final run without crossing the draw
   assert.deepEqual(drawRange, source.drawRange);
 });
 
+test('range bounds and compact copies both honor custom index readers on packed positions', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0, 20, 0, 0, 21, 0, 0, 20, 1, 0,
+  ], 3)).setIndex([0, 1, 2, 3, 4, 5]);
+  source.index.getX = i => 5 - source.index.array[i];
+  const trimmed = new Mesh(source), packed = new Mesh(source);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('trim', trimmed, { cullRanges: true, rangeSize: 1 });
+  chunks.addStatic('pack', packed, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  chunks.update(at(0), new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1)));
+  assert.deepEqual(trimmed.geometry.drawRange, { start: 3, count: 3 });
+  assert.deepEqual(packed.geometry.drawRange, { start: 0, count: 3 });
+  assert.deepEqual([...packed.geometry.index.array.slice(0, 3)], [2, 1, 0]);
+  assert.deepEqual([...source.index.array], [0, 1, 2, 3, 4, 5]);
+});
+
 test('compact lazy lines preserve indexed slices, wide indices and the source buffer', async () => {
   const positions = new Float32Array(65538 * 3);
   positions[3] = 20;

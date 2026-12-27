@@ -70,9 +70,11 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const offset = new Vector3().setFromMatrixPosition(world);
   const translationOnly = world.equals(new Matrix4().makeTranslation(offset));
   const moved = offset.x !== 0 || offset.y !== 0 || offset.z !== 0;
-  // Keep the contiguous XYZ scan free of per-vertex format and index
-  // checks. Custom, interleaved and normalized attributes need their readers.
-  const packed = !index && position.itemSize === 3 && !position.normalized &&
+  // Choose the scan outside the vertex loop. Both packed paths read XYZ
+  // directly, but only ordinary single-component indices can bypass getX.
+  const indices = index && index.itemSize === 1 && !index.normalized &&
+    index.getX === BufferAttribute.prototype.getX && index.array;
+  const packed = position.itemSize === 3 && !position.normalized &&
     position.getX === BufferAttribute.prototype.getX && position.getY === BufferAttribute.prototype.getY &&
     position.getZ === BufferAttribute.prototype.getZ && position.array;
   const bounds = new Box3(), boxes = [];
@@ -81,8 +83,19 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // Accumulate local extrema in scalars and write the box once per range.
     let minX = Infinity, minY = Infinity, minZ = Infinity;
     let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-    if (packed) {
+    if (packed && !index) {
       for (let i = first * 3; i < stop * 3; i += 3) {
+        const x = packed[i], y = packed[i + 1], z = packed[i + 2];
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        minZ = Math.min(minZ, z);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+        maxZ = Math.max(maxZ, z);
+      }
+    } else if (packed && indices) {
+      for (let j = first; j < stop; j++) {
+        const i = indices[j] * 3;
         const x = packed[i], y = packed[i + 1], z = packed[i + 2];
         minX = Math.min(minX, x);
         minY = Math.min(minY, y);
@@ -119,7 +132,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   geometry.boundingSphere = source.boundingSphere;
   setWindow(geometry, start, drawRange.count);
   if (compact) {
-    return { bounds, geometry, update: compactDraw(geometry, bounds, boxes, start, end, step) };
+    return { bounds, geometry, update: compactDraw(geometry, bounds, boxes, start, end, step, indices) };
   }
 
   // Narrow the union only during the matching camera or sun draw. Keep
@@ -292,13 +305,12 @@ const COMPACT_BLOCK = COMPACT_RUN * COMPACT_RUNS_PER_BLOCK;
 
 // Camera-only batches can also skip gaps between visible runs. Keep one
 // private index and reuse its unchanged slots, including after a short draw.
-function compactDraw(geometry, bounds, boxes, start, end, step) {
+function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
   const { index, attributes: { position }, drawRange: { count } } = geometry;
   const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
   // Keep views into ordinary index buffers so a camera turn copies changed
   // runs in bulk, without allocating subarrays or decoding each index again.
-  const source = index && (index.getX === BufferAttribute.prototype.getX && index.itemSize === 1 && !index.normalized
-    ? index.array : ArrayType.from({ length: index.count }, (_, i) => index.getX(i)));
+  const source = indices || (index && ArrayType.from({ length: index.count }, (_, i) => index.getX(i)));
   const runs = source && boxes.map((_, i) => {
     const from = start + i * step;
     return source.subarray(from, Math.min(end, from + step));
