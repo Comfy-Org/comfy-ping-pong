@@ -420,7 +420,8 @@ export class Ground {
     monticelloNorth(plan, avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
-    rotundaApproach(plan, avenues, roadway, kerbs, mass, turf);
+    const cornerPaving = new Massing();
+    rotundaApproach(plan, avenues, roadway, kerbs, mass, turf, { paving: cornerPaving, shadows });
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
     kindredStreet(avenues, kerbs, roadway, mass);
     const west = westWalks(plan, avenues, mass, shrubs, shadows);
@@ -519,6 +520,11 @@ export class Ground {
     for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
     this.colliders.push(...boulevard.colliders);
     const fittings = buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby);
+    // The building depth bias hides flush stonework at walking height.
+    const flags = new THREE.Mesh(cornerPaving.geometry(), surface.planterFinish());
+    flags.name = 'Saint Pauls crossing flags';
+    flags.receiveShadow = true;
+    fittings.add(flags);
     this.chunks.addStatic('downtown-sidewalks', fittings, avenueProps);
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds', 1, STREET, markings);

@@ -748,10 +748,62 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   return ramp;
 }
 
+// Pair each kerb joint with a point on the walk. Share the cut between
+// adjacent flags, even where the brick course turns across the ramp.
+// Both the stone and the slotted iron finish below the tactile panels.
+function crossingFlags({ paving: mass, shadows }, sections, drains) {
+  const { masonry, precast, roofs, slate, tires, windows } = FRONTAGE;
+  const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const distance = ([x, z], [u, v]) => Math.hypot(u - x, v - z);
+  for (let i = 1; i < sections.length; i++) {
+    const [a, b] = sections[i - 1], [c, e] = sections[i];
+    const span = distance(a, c), depth = (distance(a, b) + distance(c, e)) / 2;
+    const point = (t, d) => mix(mix(a, c, t / span), mix(b, e, t / span), d / depth);
+    const box = (l, r, top, bottom) => [
+      point(l, top), point(r, top), point(r, bottom), point(l, bottom),
+    ];
+    const bed = d => box(-d, span + d, -d, depth + d);
+    mass.block(bed(0), { top: 0.002, tone: slate, roof: roofs[1], edges: false });
+    const bevel = (l, r, top, bottom, tone, gap) => {
+      const face = d => box(l + d, r - d, top + d, bottom - d);
+      mass.loft(face(0.003), face(gap), 0.002, 0.007, tone, { cap: true });
+    };
+
+    // Soldiers follow the chord, with a continuous narrow granite
+    // margin on the walk side. Replace one course with each inlet.
+    const lip = Math.min(0.225, depth * 0.36);
+    if (drains.includes(i)) {
+      const rim = d => box(d, span - d, d, lip - d);
+      mass.block(rim(0.006), { base: 0.002, top: 0.004, tone: slate, roof: tires, edges: false });
+      mass.block(rim(0.012), { holes: [rim(0.039).reverse()], base: 0.004,
+        top: 0.008, tone: tires, roof: slate, edges: false });
+      const n = Math.round((span - 0.078) / 0.056), step = (span - 0.078) / n;
+      for (let j = 1; j < n; j++) {
+        const x = 0.039 + j * step;
+        const web = w => box(x - w, x + w, 0.039, lip - 0.039);
+        mass.loft(web(0.017), web(0.012), 0.004, 0.008, windows[2], { cap: true });
+      }
+      shadows.patch(0, STREET, 0, 0, [[rim(0.041), 0.64], [rim(-0.034), 0]], 0.005);
+    } else {
+      const n = Math.round(span / 0.123);
+      for (let j = 0; j < n; j++) {
+        bevel(j * span / n, (j + 1) * span / n, 0, lip, masonry[(i + j) % 3], 0.008);
+      }
+    }
+    bevel(0, span, lip, depth - 0.128, i % 3 ? roofs[2] : masonry[4], 0.012);
+    bevel(0, span, depth - 0.128, depth, precast, 0.009);
+    // Fade from the granite toe across the brick. Stop at the joints
+    // so neighbouring shadows don't double up around the tight bend.
+    const shade = d => box(0, span, 0, d);
+    shadows.patch(0, STREET, 0, 0, [[shade(0.012), 0.64], [shade(0.045), 0.29],
+      [shade(0.135), 0]], 0.009);
+  }
+}
+
 // Freemason curves past two courts before the crossing at the Rotunda.
 // Lay both gutters normal to the road, with brick shoulders behind the
 // granite. Stop short of the two splayed pedestrian landings.
-function freemasonTurn({ roads, paths, buildings }, brick, grass, walks, asphalt, kerbs, mass) {
+function freemasonTurn({ roads, paths, buildings }, brick, grass, walks, asphalt, kerbs, mass, corners) {
   const way = roads.find(r => r.id === 1477357013);
   const line = way.pts.slice(0, 9);
   for (const side of [-1, 1]) {
@@ -782,15 +834,27 @@ function freemasonTurn({ roads, paths, buildings }, brick, grass, walks, asphalt
   // A tangent return joins the two flush ramps. Keep the granite
   // clear of the tactile panels at both sides of the corner.
   const turn = [315.72, 251.72];
-  const arc = Array.from({ length: 11 }, (_, i) => d => {
-    const t = i / 10;
-    const a = (1 - t) ** 2 * (2.63 + d), b = t * t * (3.42 + d);
-    return [turn[0] - a + b * 0.79, turn[1] + a * 0.8 + b];
+  // Offset normal to the bend so the kerb keeps its width where
+  // the curve straightens out alongside the crossing.
+  const arc = Array.from({ length: 11 }, (_, i) => {
+    const t = i / 10, s = 1 - t;
+    const a = s * s * 2.63, b = t * t * 3.42;
+    const x = turn[0] - a + b * 0.79, z = turn[1] + a * 0.8 + b;
+    const dx = s * 2.63 + t * 3.42 * 0.79, dz = t * 3.42 - s * 2.63 * 0.8;
+    const length = Math.hypot(dx, dz);
+    return d => [x - dz * d / length, z + dx * d / length];
   });
   // Cover the old square gutter on both sides of the curve.
   asphalt.shape([[311.93, 253.09], [315.85, 250.01], [319.46, 254.77], ...arc.map(p => p(0)).reverse()]);
   kerbs.ribbon(arc.map(p => p(0.12)), 0.52, false);
-  sidewalkCurb(mass, arc.slice(4), 0.33);
+  // Continue to the next ramp with the same setback from the paint.
+  const crossing = paths.find(p => p.id === 1477357006);
+  const { point } = edgeFrame(crossing.pts[0], crossing.pts.at(-1));
+  const lip = [...arc.slice(4), ...[20.35, 21.25, 22.18].map(t => d => point(t, 3.33 - d))];
+  sidewalkCurb(mass, lip, 0.29);
+  const joints = [[15.92, 1.62], [16.54, 1.63], [17.04, 1.63], [17.62, 1.63],
+    [18.17, 1.34], [18.78, 1.08], [19.47, 0.95], [20.35, 0.87], [21.25, 0.78], [22.11, 0.68]];
+  crossingFlags(corners, lip.map((at, i) => [at(0.29), point(...joints[i])]), [7, 8]);
 
   // Set the paths perpendicular to the paired doors and flare the ends
   // into the continuous public walk, leaving the porch steps clear.
@@ -903,7 +967,7 @@ function courtLane(roads, { walks, grass, brick, downtown, borders, trees }, asp
 // The concrete walk follows a different line from the gutter. Keep
 // the joints square to the footway through both changes of bearing,
 // and cut back the grass and kerb before the Freemason landing.
-function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown, landings, borders, crossingBed, trees }, asphalt, kerbs, mass) {
+function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown, landings, borders, crossingBed, trees }, asphalt, kerbs, mass, corners) {
   const street = roads.find(r => r.id === 1064331019);
   const bank = carriagewayEdges(street).right.filter(at => at(0)[1] > 119 && at(0)[1] < 234.5);
   sidewalkCurb(mass, bank, 0.3);
@@ -924,8 +988,6 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
     return d => [x - dz * d / length, z + dx * d / length];
   });
   crossingBed.shape([...bend.map(at => at(0)), [313, 244.4], [306.6, 235.12]]);
-  sidewalkCurb(mass, bend, 0.29);
-  borders.push({ stations: bend, width: 0.29 });
 
   function pave(pts) {
     for (let i = 1; i < pts.length; i++) {
@@ -955,6 +1017,22 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
     return a.map((u, i) => u + (b[i] - u) * t / linkLength);
   };
   landings.push({ at: fan, length: linkLength, width: crossing.width });
+
+  // Fit the other end to the skewed fan. Gather the short chords
+  // at the tight turn into wider flags before the dropped sill.
+  const p = ramp.point;
+  const returnEnd = d => p(-4.32, 2.94 - d);
+  sidewalkCurb(mass, [returnEnd, ...bend], 0.29);
+  const joints = [[returnEnd(0.29), p(-4.32, 1.23)]];
+  for (let i = 0; i <= 11; i++) {
+    const toe = bend[i](0.29);
+    const foot = i < 4 ? p([-3.59, -2.26, -1.02, 0.67][i], 1.23) :
+      i < 9 ? fan((i - 3) * linkLength / 5, 1.62) : p([5.29, 5.83, 6.26][i - 9], 1.62);
+    joints.push([toe, foot]);
+  }
+  joints.push([bend[13](0.29), p(6.7, 1.62)], [bend[16](0.29), p(7.14, 1.62)]);
+  crossingFlags(corners, joints, [6, 7]);
+
   // End the branch against the brick border of the through path.
   const start = edgeFrame(branch[0], branch[1]);
   const [x, z] = start.point(1);
@@ -1107,10 +1185,10 @@ function rotundaDrive({ roads, paths }, { walks, borders, landings }, asphalt, k
 
 // The boulevard curves tightly past the Rotunda. Follow the same
 // sampled edge as the asphalt, leaving the crosswalk and slip lane open.
-export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf) {
+export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf, corners) {
   const { roads, paths, buildings } = plan;
   const { brick, walks, grass } = avenues;
-  courtWalk(plan, avenues, asphalt, kerbs, mass);
+  courtWalk(plan, avenues, asphalt, kerbs, mass, corners);
   courtLane(roads, avenues, asphalt, kerbs, mass);
   // Fit both gutters to the changing lane widths. The outside edge
   // of the slip lane takes over as it separates from the boulevard.
@@ -1131,7 +1209,7 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf) {
   rotundaDrive(plan, avenues, asphalt, kerbs, mass, turf);
   verge(east, 247, 302, 1.24);
   verge(east, 311, 373, 1.24);
-  freemasonTurn({ roads, paths, buildings }, brick, grass, walks, asphalt, kerbs, mass);
+  freemasonTurn({ roads, paths, buildings }, brick, grass, walks, asphalt, kerbs, mass, corners);
   const walk = paths.find(p => p.id === 392769158);
   brick.ribbon(walk.pts.slice(1, 9), 4.35, false);
   brick.ribbon(walk.pts.slice(8), 3.65, false);
