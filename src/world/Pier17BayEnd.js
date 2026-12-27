@@ -398,17 +398,24 @@ function freightGate(w,solid,x,gap,trim,iron,dark) {
   const ctx=tile.getContext('2d');
   ctx.fillStyle='rgba(38,57,78,.76)';
   ctx.fillRect(0,0,128,128);
-  // Each wire hooks around its neighbour at the points of the diamond.
-  // Offset highlights separate the bends without a mesh per link.
-  ctx.lineJoin='round';
-  for(const [width,color,dy] of [[13,'#101d29',3],[8,'#667989',0],[3,'#bed0db',-2]]){
-    ctx.strokeStyle=color;
-    ctx.lineWidth=width;
-    for(const origin of [0,64,128]){
+  // A link bends around its neighbour at each knuckle. Draw the
+  // second strand over the first at the bend, including the edge
+  // copies, so the weave survives the repeat and mip filtering.
+  ctx.lineCap='round';
+  for(const side of [-1,1]){
+    const turn=row=>side*(row%2 ? -1 : 1);
+    for(const [width,color,dy] of [[11,'#101d29',2],[7,'#728799',0],[3,'#d0dfe5',-1.6]]){
+      ctx.lineWidth=width;
+      ctx.strokeStyle=color;
       ctx.beginPath();
-      for(let i=-2;i<=3;i++){
-        const y=i*64+dy, k=origin+((i+origin/64)%2 ? 30 : -30);
-        ctx.lineTo(k,y-5);ctx.lineTo(k,y+5);
+      for(const center of (side<0 ? [-32,96] : [32,160])){
+        const x=row=>center+turn(row)*40;
+        ctx.moveTo(x(-1),-64+dy);
+        for(let i=0;i<=3;i++){
+          const y=i*64+dy;
+          ctx.lineTo(x(i)-turn(i)*12,y-12);
+          ctx.bezierCurveTo(x(i),y-3,x(i),y+3,x(i)-turn(i)*12,y+12);
+        }
       }
       ctx.stroke();
     }
@@ -434,6 +441,9 @@ function freightGate(w,solid,x,gap,trim,iron,dark) {
     float hinges=min(abs(y-.37),min(abs(y-1.06),abs(y-2.02)));
     float strap=max(hinges-.03,gateHalf-.19-abs(u));
     float latch=max(abs(y-1.064)-.078,abs(u)-.134);
+    float clip=abs(mod(y-.258+.1545,.309)-.1545);
+    float tie=max(clip-.01,min(abs(abs(u)-.052),abs(abs(u)-gateHalf+.113))-.034);
+    outgoingLight*=mix(.34,1.,smoothstep(0.,.032,tie));
     outgoingLight*=mix(.29,1.,smoothstep(.0,.125,edge))
                   *mix(.36,1.,smoothstep(.0,.048,min(strap,latch)));
   `);
@@ -471,7 +481,17 @@ function freightGate(w,solid,x,gap,trim,iron,dark) {
       w.box(trim,bar-.006,bar+.006,.166,2.21,-.178,-.153);
       for(let i=0;i<7;i++){
         const y=.258+i*.309, center=edge+dir*.04;
-        w.box(zinc,center-.027,center+.027,y-.009,y+.009,-.154,-.128);
+        // A bent band wraps the round stile and folds back against
+        // the tension bar. The small return keeps the mesh captive.
+        const clip=(offset,d)=>w.point(center+dir*offset,y-.009,d);
+        const up=([x,h,z])=>[x,h+.018,z];
+        const path=[clip(-.037,-.17),clip(-.034,-.146),clip(-.019,-.141),
+          clip(.008,-.146),clip(.028,-.15),clip(.028,-.176)];
+        for(let j=1;j<path.length;j++){
+          const a=path[j-1],b=path[j];
+          w.batch.quad(j===1?iron:zinc,a,b,up(b),up(a));
+        }
+        gateStud(w,iron,center+dir*.017,y,-.147,.006);
       }
     }
     for(const y of [.37,1.06,2.02]){
@@ -533,43 +553,56 @@ function returnShutter(w,solid,l,r,metal,trim,dark) {
   curtain.emissive.set('#494937');
   // The olive curtain sits behind the bright siding. Let the head
   // and the return nearest the glass wing shade the slat faces.
-  curtain.onBeforeCompile=shader=>{
-    shader.uniforms.shutterAxis={value:new THREE.Vector4(...w.origin,w.tx,w.tz)};
-    shader.vertexShader='uniform vec4 shutterAxis; varying vec2 shutter;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>',`
-        #include <begin_vertex>
-        shutter=vec2(dot(position.xz-shutterAxis.xy,shutterAxis.zw),position.y);
-      `);
-    shader.fragmentShader='varying vec2 shutter;\n'+shader.fragmentShader.replace(
-      '#include <opaque_fragment>',`
-        float light=smoothstep(${l},${l+.62},shutter.x)*(1.-smoothstep(${r-.20},${r},shutter.x));
-        light*=smoothstep(.07,.47,shutter.y)*(1.-smoothstep(2.75,3.36,shutter.y));
-        outgoingLight*=mix(vec3(.29,.35,.43),vec3(1.18),light);
-        #include <opaque_fragment>
-      `);
-  };
-  const pitch=(3.36-.19)/26;
-  for(let i=0;i<26;i++){
-    const y=.19+i*pitch;
-    const point=(x,h,d)=>w.point(x,y+h,d);
-    w.batch.quad(curtain,point(l,0,-.349),point(r,0,-.349),
-      point(r,pitch-.014,-.338),point(l,pitch-.014,-.338));
-    w.batch.quad(metal,point(l,pitch-.014,-.338),point(r,pitch-.014,-.338),
-      point(r,pitch,-.349),point(l,pitch,-.349));
+  const count=26,pitch=(3.36-.19)/count;
+  gateFinish(curtain,w,(r-l)/2,`
+    float light=smoothstep(0.,.62,gateHalf+gatePos.x)*smoothstep(0.,.20,gateHalf-gatePos.x);
+    light*=smoothstep(.07,.47,gatePos.y)*(1.-smoothstep(2.75,3.36,gatePos.y));
+    // Rolled faces pick up the sky towards the crown and darken
+    // towards the seam. Let the fine lines fade at grazing angles.
+    float row=(gatePos.y-.19)/${pitch};
+    float phase=fract(row);
+    float relief=1.-smoothstep(.08,.55,fwidth(row));
+    float sheen=smoothstep(.16,.82,phase)*(1.-smoothstep(.82,.96,phase));
+    float tint=fract(sin(floor(row)*13.72)*193.1);
+    outgoingLight+=vec3(.044,.052,.059)*sheen*relief;
+    outgoingLight*=mix(1.,.94+.12*tint,relief)*mix(vec3(.29,.35,.43),vec3(1.12),light);
+  `);
+  // Crown the slats and roll the interlocks back into the reveal.
+  // Share the joint between rows and close the bottom against the hem.
+  const section=[[0,-.35],[.008,-.343],[.045,-.334],
+    [pitch-.023,-.337],[pitch-.011,-.343],[pitch-.006,-.353],[pitch,-.35]];
+  const finishes=[metal,curtain,curtain,curtain,metal,dark];
+  for(let i=0;i<count;i++){
+    const point=(x,[h,d])=>w.point(x,.19+i*pitch+h,d);
+    for(let j=0;j<finishes.length;j++){
+      const a=section[j],b=section[j+1];
+      w.batch.quad(finishes[j],point(l,a),point(r,a),point(r,b),point(l,b));
+    }
   }
   // Folded channels return all the way to the curtain. Repeating
   // mounting tabs and foot shoes stay inside the old guide footprint.
   for(const [x,side] of [[l,1],[r,-1]]){
-    const edge=x+.057*side;
-    w.box(dark,x-.072,x+.072,.056,3.6,-.48,.057);
-    w.box(metal,x-.048,x+.048,.068,3.59,.056,.079);
-    w.box(metal,edge-.008,edge+.008,.07,3.46,-.315,.068);
-    w.box(trim,edge-.014,edge+.014,.07,3.46,-.326,-.302);
-    w.box(trim,x-.055,x+.055,.056,.28,.078,.097);
+    // Leave the inside of the channel exposed between the return
+    // at the curtain and the lip on the street face. All offsets are
+    // measured into the opening from the guide centre.
+    const channel=(mat,a,b,lo,hi,back,front)=>{
+      const u=x+a*side,v=x+b*side;
+      w.box(mat,Math.min(u,v),Math.max(u,v),lo,hi,back,front);
+    };
+    channel(dark,-.072,.036,.056,3.60,-.48,.057);
+    channel(metal,.036,.045,.094,3.46,-.317,.054);
+    channel(trim,.036,.071,.094,3.46,-.322,-.297);
+    channel(metal,.036,.069,.094,3.46,.029,.068);
+    channel(metal,-.048,.048,.068,3.59,.056,.079);
+    channel(trim,-.055,.055,.094,.28,.078,.097);
+    channel(metal,-.072,.072,.056,.094,-.325,.098);
+    for(const y of [.14,.23])gateStud(w,dark,x,y,.097,.014);
     for(let j=0;j<6;j++){
       const y=.38+j*.565;
       w.box(trim,x-.051,x+.051,y-.038,y+.038,.078,.090);
-      w.box(dark,x-.012,x+.012,y-.012,y+.012,.09,.098);
+      gateStud(w,metal,x,y,.09,.022);
+      gateStud(w,trim,x,y,.092,.013);
+      channel(trim,.045,.057,y-.025,y+.025,-.24,-.18);
     }
   }
   // Compression seal and hemmed lower rail across the recessed opening.
@@ -604,26 +637,27 @@ function gateShadows(parent,front,gate,gap,step,radius) {
     }
     grid(xs.length,rows.length,vertex);
   }
-  // Fade around all four edges of the bolted shoes. Work in gate
-  // coordinates on the recessed sill, below the raised landing plates.
-  function footprint(u,back,frontEdge,half){
+  // Fade around all four edges of each shoe in its own sill frame.
+  function footprint(w,u,back,frontEdge,half,y){
     const axis=[-1.8,-1,1,1.8];
     const vertex=(i,j)=>{
       const d=axis[j];
       const z=(back+frontEdge)/2+d*(frontEdge-back)/2;
-      positions.push(...gate.point(u+axis[i]*half,.067,z));
+      positions.push(...w.point(u+axis[i]*half,y,z));
       colors.push(.009,.012,.018,Math.max(Math.abs(axis[i]),Math.abs(d))>1 ? 0 : .78);
     };
     grid(axis.length,axis.length,vertex);
   }
   const x=front.length/2,s=step.length/2;
   strip(gate,x-gap,x+gap,-.17,.86,.071);
-  footprint(x,-.215,-.054,.075);
+  footprint(gate,x,-.215,-.054,.075,.067);
+  strip(gate,x-.071,x+.071,-.054,.19,.067,.64);
   strip(front,x-gap,x+gap,.10,.29,.070,.32);
   for(const side of [-1,1]){
     const center=x+side*(gap+1.5);
     const post=x+side*gap;
-    footprint(post,-.26,-.036,.08);
+    footprint(gate,post,-.26,-.036,.08,.067);
+    strip(gate,post-.08,post+.08,-.036,.23,.067,.74);
     strip(front,post-.063,post+.063,.10,.47,.070,.56);
     strip(front,center-1.5,center+1.5,.10,.50,.058);
     strip(front,center-1.5,center+1.5,.14,.115,.059,.68);
@@ -634,11 +668,14 @@ function gateShadows(parent,front,gate,gap,step,radius) {
     strip(front,.10,plateEnd(side)-.026,x+side*.006,side*.039,.070,.62,true);
   }
   strip(front,plateEnd(-1),plateEnd(1),x+.006,-.07,.057,.7,true);
-  strip(step,s-radius,s+radius,-.314,.20,.059);
-  strip(step,s-radius,s+radius,-.15,.64,.059);
+  // Start both lobes at the rubber seal. Starting the broad shadow
+  // halfway out on the sill leaves an artificial dark stripe there.
+  strip(step,s-radius,s+radius,-.314,.135,.059,.84);
+  strip(step,s-radius,s+radius,-.314,.83,.059);
   for(const side of [-1,1]){
     const jamb=s+side*radius;
-    strip(step,jamb-.063,jamb+.063,.043,.22,.059);
+    footprint(step,jamb,-.325,.098,.072,.059);
+    strip(step,jamb-.072,jamb+.072,.098,.21,.059,.54);
     strip(step,-.32,.087,jamb-side*.072,-side*.23,.059,.84,true);
   }
   const geo=new THREE.BufferGeometry();
