@@ -110,8 +110,19 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
     box(fins, 0, 0.05, -0.257, 0.107, 2.44, 0.15);
     const m = leaf - 0.12;
     if (pool) {
-      // Inside the recess the mats sit on the raised threshold.
+      // Set the paired scraper grilles into the existing vestibule
+      // mats. Only the top of each tread shows above the bronze tray.
       box(frames, 0, 0.032, 0.52, 2 * m, 0.006, 1.24);
+      const tread = new THREE.PlaneGeometry(2 * m - 0.08, 0.052).rotateX(-Math.PI / 2);
+      for (let i = 0; i < 14; i++) fins.add(tread.clone(), ...at(0, 0.041, 0.008 + i * 0.082), a);
+      for (const u of [-m + 0.019, 0, m - 0.019]) box(metal, u, 0.038, 0.54, 0.038, 0.006, 1.2);
+      box(metal, 0, 0.038, 1.12, 2 * m, 0.006, 0.04);
+
+      // One annular downlight per door chord in the deep timber soffit.
+      const lamp = at(0, 3.103, 0.59);
+      fins.add(new THREE.CylinderGeometry(0.15, 0.14, 0.04, 16), ...lamp);
+      metal.add(new THREE.CylinderGeometry(0.13, 0.12, 0.013, 16), ...at(0, 3.079, 0.59));
+      light.add(new THREE.CylinderGeometry(0.099, 0.099, 0.006, 16), ...at(0, 3.071, 0.59));
     } else {
       const mat = [[-m, 0.19], [m, 0.19], [m, 1.45], [-m, 1.45]];
       joints.shape(mat.map(([u, d]) => {
@@ -121,6 +132,15 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
     }
     for (const side of [-1, 1]) {
       const centre = side * leaf / 2;
+      // Recess the top rail under the transom and return the hinge
+      // stile to the kick plate. The closer lies behind the glass.
+      const hinge = side * (leaf - 0.094);
+      box(fins, centre, 2.365, -0.26, leaf - 0.1, 0.115, 0.16);
+      box(fins, hinge, 0.31, -0.26, 0.066, 2.055, 0.16);
+      box(metal, hinge - side * 0.16, 2.345, -0.38, 0.31, 0.094, 0.09);
+      box(metal, hinge - side * 0.32, 2.453, -0.405, 0.39, 0.026, 0.04);
+      box(fins, hinge - side * 0.49, 2.468, -0.38, 0.06, 0.07, 0.09);
+      box(metal, hinge - side * 0.18, 2.432, -0.405, 0.036, 0.025, 0.036);
       box(fins, centre, 0.06, -0.26, leaf - 0.1, 0.25, 0.16);
       box(metal, centre, 0.08, -0.172, leaf - 0.13, 0.17, 0.022);
       box(metal, centre, 0.99, -0.359, leaf - 0.1, 0.072, 0.09);

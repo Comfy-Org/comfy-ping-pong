@@ -187,9 +187,21 @@ export function padStone({ apron, joints }, x, z, turn, shadows) {
     [edge(0.09), 0.48], [edge(0.42), 0]], 0.004);
   shadows.pad(x, 0, z, 1.64, 3.95, turn, 1.65, 0.4);
   const c = Math.cos(turn), s = Math.sin(turn);
-  const outline = [[-1.05, -2.7], [1.05, -2.7], [1.58, -2.17], [1.58, 2.17],
-    [1.05, 2.7], [-1.05, 2.7], [-1.58, 2.17], [-1.58, -2.17]]
-    .map(([u, v]) => [x + c * u + s * v, z - s * u + c * v]);
+  const at = ([u, v]) => [x + c * u + s * v, z - s * u + c * v];
+  const outline = mirror([[1.05, -2.7], [1.58, -2.17], [1.58, 2.17], [1.05, 2.7]]).map(at);
   apron.shape(outline);
   joints.ribbon([...outline, outline[0]], 0.024, false);
+  // A narrow mitred border surrounds the cut flags. Carry the cuts
+  // from the creases of the splayed shoe to the inside of the border.
+  const border = mirror([[0.99, -2.56], [1.44, -2.11], [1.44, 2.11], [0.99, 2.56]]).map(at);
+  joints.ribbon([...border, border[0]], 0.018, false);
+  const seal = edge(0.026).map(at);
+  joints.ribbon([...seal, seal[0]], 0.035, false);
+  for (const side of [-1, 1]) {
+    for (const [index, u, v] of [[0, 0.99, -2.56], [1, 1.44, -1.76],
+      [3, 1.44, -0.01], [4, 1.44, 1.05], [5, 1.44, 2.11]]) {
+      const [a, b] = foot[index];
+      joints.ribbon([at([side * a, b + 0.95]), at([side * u, v])], 0.016, false);
+    }
+  }
 }
