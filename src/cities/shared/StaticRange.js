@@ -92,9 +92,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const groups = runBounds(boxes, RANGES_PER_RUN);
   const blocks = runBounds(groups, RUNS_PER_BLOCK);
   let watched, lo, hi, firstInView, lastInView;
-  let preparedView, preparedRevision, hadShadow;
-  // Only camera endpoint hits survive the union search. The light may
-  // have moved since the scene update, so beforeShadow tests it live.
+  let preparedView, preparedRevision, hadShadow, cameraLo, cameraHi;
+  // The union search also records its camera endpoint hits.
   let cameraHit;
   function hit(i, view, shadow) {
     cameraHit = view.intersectsBox(boxes[i]);
@@ -145,8 +144,16 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   }
   function trim(frustum, startHit, endHit) {
     if (startHit && endHit) return;
+    // Only the watched camera stays fixed for the lifetime of the union.
+    // Three can update the sun's frustum between scene and shadow draws.
+    const cacheCamera = preparedView && frustum === preparedView;
+    if (cacheCamera && cameraLo !== undefined) return draw(cameraLo, cameraHi);
     const first = seek(lo, hi, 1, frustum, null, startHit);
     const last = first === hi ? hi : seek(hi - 1, first, -1, frustum, null, endHit) + 1;
+    if (cacheCamera) {
+      cameraLo = first;
+      cameraHi = last;
+    }
     draw(first, last);
   }
   function draw(lo, hi) {
@@ -176,6 +183,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // camera-only and union draws even when both frustums stay fixed.
     const revision = pass?.view === view ? (shadow ? pass.visibilityRevision : pass.viewRevision) : undefined;
     if (revision === undefined || view !== preparedView || revision !== preparedRevision || !!shadow !== hadShadow) {
+      cameraLo = undefined;
       lo = seek(0, boxes.length, 1, view, shadow);
       firstInView = watched?.view === view ? cameraHit : undefined;
       hi = lo === boxes.length ? lo : seek(boxes.length - 1, lo, -1, view, shadow) + 1;

@@ -1516,6 +1516,42 @@ test('fixed draw windows reuse range searches until the view or effective shadow
   stop();
 });
 
+test('repeat camera draws reuse the interior cut and still restore the live shadow union', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const positions = [0, 10, 20, 30].flatMap(x => [x, 0, 0, x + 1, 0, 0, x, 1, 0]);
+  const wall = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  wall.castShadow = light.castShadow = true;
+  chunks.addStatic('wall', wall, { cullRanges: true, rangeSize: 1 });
+  const stop = chunks.watch(scene, camera, light);
+  const checks = countCameraPlanes(chunks);
+  const draw = (x, start, count) => {
+    camera.position.set(x, 0, 5);
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera);
+    const union = { ...wall.geometry.drawRange };
+    const before = checks();
+    wall.onBeforeRender(null, scene, camera);
+    assert.deepEqual(wall.geometry.drawRange, { start, count });
+    wall.onAfterRender(null, scene, camera);
+    assert.deepEqual(wall.geometry.drawRange, union);
+    return checks() - before;
+  };
+  aimSun(light, 30);
+  assert.ok(draw(0, 0, 3) > 0);
+  assert.equal(draw(0, 0, 3), 0);
+  aimSun(light, 20); // The shadow draw can move after the scene update.
+  wall.onBeforeShadow(null, wall, camera, light.shadow.camera);
+  assert.deepEqual(wall.geometry.drawRange, { start: 6, count: 3 });
+  wall.onAfterShadow(null, wall, camera, light.shadow.camera);
+  assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 12 });
+  draw(30, 9, 3);
+  draw(15, 9, 0);
+  aimSun(light, 0);
+  draw(15, 3, 0);
+  stop();
+});
+
 test('a watched light includes offscreen casters only while shadows are enabled', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
