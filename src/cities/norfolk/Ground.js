@@ -660,8 +660,9 @@ export class Ground {
       decks.position.y = STREET;
       this.chunks.addStatic('roof-decks', decks, buildingRanges);
     }
+    const brickMaterial = surface.streetBrick();
     if (!streetBrick.empty) {
-      const brick = streetBrick.mesh(surface.streetBrick(), 'Downtown street masonry');
+      const brick = streetBrick.mesh(brickMaterial, 'Downtown street masonry');
       brick.position.y = STREET;
       this.chunks.addStatic('downtown-masonry', brick, buildingRanges);
     }
@@ -686,8 +687,16 @@ export class Ground {
     }
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
-    this.chunks.addStatic('granby-fronts', shops.group, buildingRanges);
-    this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), buildingRanges);
+    // A pair of triangles can cover a whole storefront or roof slope.
+    // Keep separate blocks out of the same box, retaining longer runs
+    // for Granby's cast panels, arches and lamps.
+    const panelRanges = { cullRanges: true, rangeSize: 2 };
+    this.chunks.addStatic('granby-fronts', shops.group, {
+      cullRanges: true,
+      rangeSize: mesh => mesh === shops.glass || mesh.material === brickMaterial
+        ? panelRanges.rangeSize : buildingRanges.rangeSize,
+    });
+    this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), panelRanges);
     const wheels = parkInLots(mass, this._parkingBays, shadows, this.colliders);
     if (wheels.count) this.chunks.addStatic('parking-wheels', wheels, streetProps);
     this._massed = n;
