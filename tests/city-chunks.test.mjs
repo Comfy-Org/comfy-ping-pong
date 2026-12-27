@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
 import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, Frustum, Group,
-  InstancedBufferGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
+  InstancedBufferGeometry, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LineSegments,
+  Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
   Scene, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { compactLevels, levelAt } from '../src/cities/shared/DistanceLOD.js';
@@ -1403,6 +1404,25 @@ test('indexed lines respect the original slice, camera-only mode and shared geom
   assert.equal(first.geometry.index, source.index);
   chunks.update(at(0));
   assert.deepEqual(first.geometry.drawRange, source.drawRange);
+});
+
+test('static ranges respect normalized interleaved coordinates and reflected world bounds', () => {
+  const data = new InterleavedBuffer(new Int8Array([
+    37, -127, 0, 0, 37, 0, -127, 0, 37, 0, 0, -127,
+    37, 0, 0, 0, 37, 127, 0, 0, 37, 0, 127, 127,
+  ]), 4);
+  const source = new BufferGeometry().setAttribute('position', new InterleavedBufferAttribute(data, 3, 1, true));
+  source.setIndex([3, 4, 5, 0, 1, 2]);
+  const mesh = new Mesh(source), chunks = new CityChunks(new Group(), []);
+  mesh.scale.set(-2, 3, 4);
+  mesh.position.set(10, 1, -2);
+  chunks.addStatic('panels', mesh, { cullRanges: true, rangeSize: 1 });
+  for (const [x, y, z, start] of [[8, 4, 2, 0], [12, -2, -6, 3]]) {
+    const corner = new Vector3(x, y, z);
+    chunks.update(at(x), new Box3(corner, corner));
+    assert.equal(mesh.visible, true);
+    assert.deepEqual(mesh.geometry.drawRange, { start, count: 3 });
+  }
 });
 
 test('custom instanced geometry keeps its original draw path', () => {

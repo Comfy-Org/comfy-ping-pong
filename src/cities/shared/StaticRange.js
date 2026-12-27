@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Object3D, Vector3 } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Object3D } from 'three';
 import { queueUpload } from './BufferUpdates.js';
 import { ALL_PLANES, clipperFor, rejectingPlane, runBounds } from './RunBounds.js';
 
@@ -65,12 +65,25 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   // Accumulate the chunk bounds here to avoid scanning the whole buffer twice.
   if (parentMatrix) mesh.updateWorldMatrix(false, false);
   const world = parentMatrix ? parentMatrix.clone().multiply(mesh.matrixWorld) : mesh.matrixWorld;
-  const bounds = new Box3(), boxes = [], point = new Vector3();
+  const bounds = new Box3(), boxes = [];
   for (let first = start; first < end; first += step) {
     const box = new Box3(), stop = Math.min(first + step, end);
+    // Accumulate local extrema in scalars and write the box once per range.
+    // Attribute accessors also handle normalized and interleaved positions.
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
     for (let i = first; i < stop; i++) {
-      box.expandByPoint(point.fromBufferAttribute(position, index ? index.getX(i) : i));
+      const vertex = index ? index.getX(i) : i;
+      const x = position.getX(vertex), y = position.getY(vertex), z = position.getZ(vertex);
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      minZ = Math.min(minZ, z);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+      maxZ = Math.max(maxZ, z);
     }
+    box.min.set(minX, minY, minZ);
+    box.max.set(maxX, maxY, maxZ);
     box.applyMatrix4(world);
     if (padding) box.expandByScalar(padding);
     boxes.push(box);
