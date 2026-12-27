@@ -11,8 +11,8 @@ import { Fade } from './Fade.js';
  * (define.js). For each interior on it:
  *
  *   outside   a mark on the ground at each of its doors, and F there to go in
- *   near      its geometry is fetched and built as you come up to a door, and let go when you've
- *             walked away (Streamed.js, on ../CityChunks.js)
+ *   near      its geometry is fetched and built as you come up to any of its doors, and let go
+ *             when you've walked away from all of them (Streamed.js, on ../CityChunks.js)
  *   inside    the walker, the camera and the edge pegs keep to the interior's own walls and floor
  *             in place of the street's; F at a door to go back out
  *
@@ -32,8 +32,12 @@ import { Fade } from './Fade.js';
  *   floor        how high its floor is, or groundAt(x, z) where it isn't level
  *   surfaceAt?   what's underfoot at (x, z): 'carpet', 'wood' or 'concrete' (audio/Sfx.js)
  *   spots?       things to do in it ({ id, label, x, z, r, act })
- *   update?(dt)  each frame you're in it or near it
- *   enter?() leave?() dispose?()
+ *   update?(dt, manager, position)   each frame you're in it or near it, with where you are
+ *   enter?(manager, position) leave?() dispose?()
+ *
+ * The lists are read once, as you go in, and Explore then walks by those very arrays: a room with a
+ * great many walls can keep `camBlocks` to the few near you by changing that array in place, in its
+ * update() (the camera asks every one of them many times a frame).
  *
  * The frame's own clock drives it (game.on('tick')), so the street needn't call it.
  *
@@ -158,7 +162,7 @@ export class Interiors {
     for (const s of this._streams.values()) {
       s.update(w.pos, dt, s.def === here || s.def === this._wanted);
       // Round a door you're near, and the one you're in.
-      if (s.loaded && (s.def === here || s.distance(w.pos) < s.def.loadWithin * 2)) s.result.update?.(dt, this);
+      if (s.loaded && (s.def === here || s.distance(w.pos) < s.def.loadWithin * 2)) s.result.update?.(dt, this, w.pos);
     }
     this.markers.update(dt, w.pos, here?.id ?? null, !!ex.cinematic?.photo);
   }
@@ -291,7 +295,7 @@ export class Interiors {
     me.groundAt = ground;
     this.current = { def, portal, result, was, ground };
     this._stand(portal.arrive, ground);
-    result.enter?.(this);
+    result.enter?.(this, this._walker().pos);
     g.emit?.('interiorEnter', { id: def.id, portal: portal.id });
   }
 

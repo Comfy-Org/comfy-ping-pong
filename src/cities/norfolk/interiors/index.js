@@ -1,6 +1,7 @@
 import { defineInterior } from '../../shared/interiors/define.js';
-import { building, CHRYSLER_HALL } from '../plan.js';
+import { building, CHRYSLER_HALL, SCOPE_ARENA } from '../plan.js';
 import { hallLobbyPlan } from './hallLobbyPlan.js';
+import { arenaConcoursePlan } from './arenaConcoursePlan.js';
 
 /**
  * Norfolk's public interiors: the rooms off its streets that you can walk into
@@ -25,6 +26,7 @@ function boxOf(ring) {
 
 const hall = building(CHRYSLER_HALL);
 const hallBox = hall && boxOf(hall.ring);
+const arena = building(SCOPE_ARENA);
 
 export const interiors = [
   hallBox &&
@@ -36,5 +38,16 @@ export const interiors = [
       portals: hallLobbyPlan(hallBox).portals,
       load: () => import('./HallLobby.js'),
       build: ({ buildHallLobby }) => buildHallLobby(hallBox),
+    }),
+  arena &&
+    defineInterior({
+      id: 'scope-arena-concourse',
+      name: 'Scope Arena',
+      kind: 'concourse',
+      zone: { id: 'scope-arena-concourse', name: 'Scope Arena concourse' },
+      // Its five banks of doors, all round the drum: it's fetched as you come up to any one of them.
+      portals: arenaConcoursePlan(arena.ring).portals,
+      load: () => import('./ArenaConcourse.js'),
+      build: ({ buildArenaConcourse }) => buildArenaConcourse(arena.ring),
     }),
 ].filter(Boolean);

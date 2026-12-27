@@ -2,21 +2,24 @@
 //
 // The public interiors (src/cities/shared/interiors), without a browser: what a city may list, the
 // fetching and letting go on CityChunks, going in and out against a stand-in for Explore and for a
-// street of either city's shape, and Norfolk's first room (Chrysler Hall's foyer) as a plan.
-// tests/interiors-test.mjs walks the real thing.
+// street of either city's shape, round walls as boxes, and Norfolk's two rooms (Chrysler Hall's foyer
+// and Scope Arena's concourse) as plans. tests/interiors-test.mjs walks the real thing.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Box3, BoxGeometry, Group, Mesh, Vector3 } from 'three';
 import { standard } from '../src/world/Materials.js';
-import { defineInterior, defineInteriors, distanceTo, PUBLIC_KINDS, LOAD_WITHIN, UNLOAD_BEYOND, LINGER } from '../src/cities/shared/interiors/define.js';
+import { defineInterior, defineInteriors, distanceTo, away, PUBLIC_KINDS, LOAD_WITHIN, UNLOAD_BEYOND, LINGER } from '../src/cities/shared/interiors/define.js';
 import { Streamed } from '../src/cities/shared/interiors/Streamed.js';
 import { Interiors } from '../src/cities/shared/interiors/Interiors.js';
 import { openInteriors } from '../src/cities/shared/interiors/open.js';
-import { plainRoom } from '../src/cities/shared/interiors/kit.js';
+import { plainRoom, Fitout, FLOOR_FINISH } from '../src/cities/shared/interiors/kit.js';
+import { rows, band, turned, near, inside, square } from '../src/cities/shared/interiors/shapes.js';
 import * as finish from '../src/cities/shared/interiors/materials.js';
 import * as norfolk from '../src/cities/norfolk/materials.js';
 import { hallLobbyPlan, FLOOR, GALLERY } from '../src/cities/norfolk/interiors/hallLobbyPlan.js';
 import { buildHallLobby } from '../src/cities/norfolk/interiors/HallLobby.js';
+import * as ARENA from '../src/cities/norfolk/interiors/arenaConcoursePlan.js';
+import { buildArenaConcourse } from '../src/cities/norfolk/interiors/ArenaConcourse.js';
 
 // ------------------------------------------------------------------ stand-ins
 
@@ -62,8 +65,8 @@ function room(more = {}) {
             camBlocks: [],
             surfaceAt: () => 'carpet',
             spots: [{ id: 'bell', label: 'Ring the bell', x: 26, z: 3, r: 1, act() {} }],
-            update: () => made.updates++,
-            enter: () => made.entered++,
+            update: (...given) => ((made.given = given), made.updates++),
+            enter: (...given) => ((made.enteredWith = given), made.entered++),
             leave: () => made.left++,
             dispose: () => made.freed++,
           };
@@ -183,6 +186,27 @@ test('an interior is filled in: its bounds are its doors’, you arrive at the d
   assert.equal(distanceTo(d.bounds, { x: 8, z: 5 }), 5);
 });
 
+test('how far off an interior is, is how far its nearest door is: not a box round all of them', () => {
+  // A round building with a door on each of four sides, fifty metres from its middle.
+  const portals = [[50, 0], [0, 50], [-50, 0], [0, -50]].map(([x, z], i) => ({ id: `d${i}`, at: { x: x * 1.04, z: z * 1.04 }, inside: { x: x * 0.9, z: z * 0.9 } }));
+  const d = defineInterior({ id: 'ring', kind: 'concourse', portals, load() {}, build() {} });
+  assert.equal(d.doors.length, 4);
+  assert.deepEqual(d.doors[0], { minX: 45, maxX: 52, minZ: 0, maxZ: 0 });
+  assert.equal(away(d, { x: 60, z: 0 }), 8);
+  assert.equal(away(d, { x: 48, z: 3 }), 3);
+  // In the middle of it, and outside it between two doors: inside the box round them all, and a long way from any.
+  assert.equal(distanceTo(d.bounds, { x: 0, z: 0 }), 0);
+  assert.equal(away(d, { x: 0, z: 0 }), 45);
+  assert.equal(distanceTo(d.bounds, { x: 40, z: 40 }), 0);
+  assert.ok(away(d, { x: 40, z: 40 }) > 40);
+  assert.ok(Object.isFrozen(d.doors) && Object.isFrozen(d.doors[0]));
+  // One that gives a box of its own is measured from that.
+  const boxed = defineInterior({ id: 'boxed', kind: 'hall', portals, bounds: { minX: -5, maxX: 5, minZ: -5, maxZ: 5 }, load() {}, build() {} });
+  assert.deepEqual(boxed.doors, [{ minX: -5, maxX: 5, minZ: -5, maxZ: 5 }]);
+  assert.equal(away(boxed, { x: 0, z: 0 }), 0);
+  assert.equal(away(boxed, { x: 50, z: 0 }), 45);
+});
+
 test('only public rooms are taken: a lobby, a concourse, an atrium, a foyer, an arcade, a hall', () => {
   const spec = (kind) => ({ id: 'a', kind, portals: [{ at: { x: 0, z: 0 }, inside: { x: 1, z: 0 } }], load() {}, build() {} });
   for (const kind of PUBLIC_KINDS) assert.equal(defineInterior(spec(kind)).kind, kind);
@@ -251,6 +275,29 @@ test('it’s let go once you’ve been far off for a while: its geometry freed, 
   s.update({ x: 17, z: 3 }, 0.1);
   assert.deepEqual([s.loaded, s.loads, made.fetched, made.built, parent.children.length], [true, 2, 2, 2, 1]);
   assert.notEqual(s.result, made.results[0]);
+});
+
+test('a room with doors all round its building is fetched at any one of them, and not for standing between two', async () => {
+  const { spec, made } = room({
+    portals: [[50, 0], [0, 50], [-50, 0], [0, -50]].map(([x, z], i) => ({ id: `d${i}`, at: { x: x * 1.04, z: z * 1.04 }, inside: { x: x * 0.9, z: z * 0.9 } })),
+  });
+  const s = new Streamed(new Group(), defineInterior(spec), {});
+  // Inside the box round its doors, and nowhere near one: the middle, and round the back between two.
+  for (const at of [{ x: 0, z: 0 }, { x: 40, z: 40 }, { x: 52 + LOAD_WITHIN + 1, z: 0 }]) {
+    for (let i = 0; i < 4; i++) s.update(at, 0.1);
+    await frames();
+    assert.deepEqual([made.fetched, s.loaded], [0, false], JSON.stringify(at));
+  }
+  // Coming up to the third door.
+  for (let i = 0; i < 3; i++) s.update({ x: -52 - LOAD_WITHIN + 1, z: 2 }, 0.1);
+  await frames();
+  s.update({ x: -60, z: 2 }, 0.1);
+  assert.deepEqual([made.fetched, made.built, s.loaded], [1, 1, true]);
+  // It stays as you walk round the outside to the next door (never 45 m from one), and goes when you leave them all behind.
+  for (let a = Math.PI; a < Math.PI * 1.5; a += 0.02) s.update({ x: Math.cos(a) * 60, z: Math.sin(a) * 60 }, 1);
+  assert.equal(s.loaded, true);
+  for (let i = 0; i < 3; i++) s.update({ x: 0, z: -52 - UNLOAD_BEYOND - 1 }, LINGER / 2);
+  assert.deepEqual([s.loaded, s.unloads], [false, 1]);
 });
 
 test('a fetch that fails is tried again; and one that lands after the street’s gone builds nothing', async () => {
@@ -344,12 +391,14 @@ for (const sf of [false, true]) {
     assert.ok(w.explore._camPos.x < 23.5 && Math.abs(w.explore._camPos.z - 3) < 1e-9, 'the camera is behind you');
     assert.ok(Math.abs(w.explore._camLook.y - (1.45 + 1.2)) < 1e-9);
     assert.equal(made.entered, 1);
+    assert.deepEqual([made.enteredWith[0], made.enteredWith[1]], [it, w.me.walk.pos], 'the room is told who let you in, and where you stand');
     assert.deepEqual(w.events.filter(([n]) => n.startsWith('interior')), [['interiorEnter', { id: 'room', portal: 'front' }]]);
     assert.equal(it.state.inside, 'room');
     // The mark outside is put away while you're in, and the one inside the door shows.
     w.tick();
     assert.deepEqual(it.markers.list.map((m) => [m.when, m.group.visible]), [['out', false], ['in', true]]);
     assert.ok(made.updates > 0);
+    assert.deepEqual([typeof made.given[0], made.given[1], made.given[2]], ['number', it, w.me.walk.pos], 'and each frame, where you are');
 
     // Out again, by the spot inside the door.
     w.walkTo(21.2, 3);
@@ -574,6 +623,137 @@ test('the kit’s plain room is a whole interior: walls to keep you in, a floor,
   assert.equal(d.build(), r);
 });
 
+// ------------------------------------------------------------------ walls that aren't square to the scene
+
+/** How far a point is from a shape's edge, outside it (0 on or in it): for a box, a disc, or a ring between two radii. */
+const beyondRing = (x, z, r0, r1) => Math.max(0, r0 - Math.hypot(x, z), Math.hypot(x, z) - r1);
+const corners = (b) => [[b.minX, b.minZ], [b.maxX, b.minZ], [b.minX, b.maxZ], [b.maxX, b.maxZ]];
+
+test('a wall square to the scene is one box; turned, it’s rows of them, and they stop you where it does', () => {
+  assert.deepEqual(rows(turned(3, 4, 2, 1, 0)), [{ minX: 2, maxX: 4, minZ: 3.5, maxZ: 4.5, name: 'wall' }]);
+  const quarter = rows(turned(3, 4, 2, 1, Math.PI / 2), { name: 'bench' });
+  assert.equal(quarter.length, 1);
+  assert.deepEqual([quarter[0].name, +quarter[0].minX.toFixed(9), +quarter[0].maxX.toFixed(9), +quarter[0].minZ.toFixed(9), +quarter[0].maxZ.toFixed(9)], ['bench', 2.5, 3.5, 3, 5]);
+  assert.ok(square(0) && square(Math.PI / 2) && square(-Math.PI) && !square(0.3) && !square(Math.PI / 4));
+
+  // A flight of stairs 8 m by 2.4 m, at an angle. A piece's own +z is turned to (sin, cos), its +x to (cos, −sin).
+  const turn = 0.7;
+  const step = 0.2;
+  const boxes = rows(turned(10, -5, 8, 2.4, turn), { step });
+  assert.ok(boxes.length > 20 && boxes.length < 45, `${boxes.length} boxes`);
+  const local = (x, z) => [(x - 10) * Math.cos(turn) - (z + 5) * Math.sin(turn), (x - 10) * Math.sin(turn) + (z + 5) * Math.cos(turn)];
+  // Everywhere on it is in a box…
+  for (let u = -4; u <= 4; u += 0.1)
+    for (let v = -1.2; v <= 1.2; v += 0.1) {
+      const x = 10 + u * Math.cos(turn) + v * Math.sin(turn);
+      const z = -5 - u * Math.sin(turn) + v * Math.cos(turn);
+      assert.ok(inside(boxes, x, z, 1e-3), `(${u.toFixed(1)}, ${v.toFixed(1)}) of it isn’t covered`);
+    }
+  // …and no box reaches further out from it than a row is high.
+  for (const b of boxes)
+    for (const [x, z] of corners(b)) {
+      const [u, v] = local(x, z);
+      assert.ok(Math.hypot(Math.max(0, Math.abs(u) - 4), Math.max(0, Math.abs(v) - 1.2)) <= step + 1e-6, `a box reaches ${u.toFixed(2)}, ${v.toFixed(2)}`);
+    }
+  // The box round the whole of it would stop you well short: that's what rows are for.
+  assert.equal(inside(boxes, 10 + 3.2, -5 + 2.2), false);
+});
+
+test('a round wall is rows of boxes too: all of the ring, none of the room inside it, and no further out than a row', () => {
+  const step = 0.25;
+  const ring = rows(band(0, 0, 9, 12), { step });
+  for (let a = 0; a < Math.PI * 2; a += 0.01) for (const r of [9.01, 10.5, 11.99]) assert.ok(inside(ring, Math.cos(a) * r, Math.sin(a) * r, 1e-3), `the wall at ${a.toFixed(2)}, ${r} isn’t covered`);
+  for (const b of ring) {
+    for (const [x, z] of corners(b)) assert.ok(beyondRing(x, z, 9, 12) <= step + 1e-6);
+    // (The nearest a box comes to the middle.)
+    const nx = Math.max(b.minX, Math.min(0, b.maxX));
+    const nz = Math.max(b.minZ, Math.min(0, b.maxZ));
+    assert.ok(Math.hypot(nx, nz) >= 9 - step - 1e-6, 'a box reaches into the room');
+  }
+  assert.equal(inside(ring, 0, 0), false);
+  assert.equal(inside(ring, 6, 6), false);
+  // A disc (the middle of a round building), and part of a ring (a bay of it).
+  const disc = rows(band(0, 0, 0, 10), { step });
+  assert.ok(inside(disc, 0, 0) && inside(disc, 7, 7) && !inside(disc, 7.5, 7.5));
+  const bay = rows(band(0, 0, 6, 10, 0.2, 0.5), { step });
+  const at = (a, r) => [Math.cos(a) * r, Math.sin(a) * r];
+  assert.ok(inside(bay, ...at(0.35, 8)) && inside(bay, ...at(0.21, 9.9)) && inside(bay, ...at(0.49, 6.1)));
+  assert.ok(!inside(bay, ...at(0.35, 5.6)) && !inside(bay, ...at(0.1, 8)) && !inside(bay, ...at(0.6, 8)));
+  // Finer rows, nearer the wall; and it doesn't take long however many there are.
+  assert.ok(rows(band(0, 0, 9, 12), { step: 0.1 }).length > ring.length * 2);
+  const t = performance.now();
+  const big = rows(band(0, 0, 50, 54), { step: 0.3 });
+  assert.ok(big.length > 500 && performance.now() - t < 200, `${big.length} boxes in ${(performance.now() - t).toFixed(0)} ms`);
+  // The few near you, of all of them.
+  const few = near(big, 52, 0, 8);
+  assert.ok(few.length > 10 && few.length < 80, `${few.length} near`);
+  assert.ok(few.every((b) => b.maxX > 44 && b.minZ < 8 && b.maxZ > -8));
+  const into = [1, 2, 3];
+  assert.equal(near(big, 0, 0, 5, into), into);
+  assert.equal(into.length, 0, 'nothing of the wall is within 5 m of the middle');
+});
+
+test('the kit lays a floor, a carpet and a ceiling round a ring, and a piece turned off the square stops you along its own edges', () => {
+  const fit = new Fitout(0.4);
+  const ring = { cx: 10, cz: -20, r0: 6, r1: 9 };
+  fit.ringFloor(finish.terrazzo, { ...ring, from: 0, to: Math.PI / 2 });
+  fit.ringCarpet({ ...ring, r0: 7, r1: 8 });
+  fit.ringCeiling(finish.plaster, ring, 3.4, 0.05);
+  // A bench at 45°, where the box round it would be nearly four times its size.
+  fit.bench(30, 30, Math.PI / 4, 2.4);
+  fit.bench(40, 30, 0, 2.4);
+  const group = fit.build('Round');
+  const named = (surface) => meshes(group).find((m) => m.name === `Round: ${surface}`);
+  const facing = (mesh) => {
+    const { position, normal, uv } = mesh.geometry.attributes;
+    const out = { up: 0, down: 0, side: 0, minY: Infinity, maxY: -Infinity, minR: Infinity, maxR: 0, metres: true };
+    for (let i = 0; i < position.count; i++) {
+      const ny = normal.getY(i);
+      out[ny > 0.5 ? 'up' : ny < -0.5 ? 'down' : 'side']++;
+      out.minY = Math.min(out.minY, position.getY(i));
+      out.maxY = Math.max(out.maxY, position.getY(i));
+      const r = Math.hypot(position.getX(i) - ring.cx, position.getZ(i) - ring.cz);
+      out.minR = Math.min(out.minR, r);
+      out.maxR = Math.max(out.maxR, r);
+      // The picture is laid in metres from the scene's own origin: a top face's u is its x over the tile.
+      if (ny > 0.5 && Math.abs(uv.getX(i) - position.getX(i) / finish.TERRAZZO_TILE) > 1e-5) out.metres = false;
+    }
+    return out;
+  };
+  const floor = facing(named('terrazzo'));
+  assert.ok(floor.up > 0 && floor.down === 0 && floor.side > 0, 'a floor has a top and edges, and no underside');
+  assert.ok(Math.abs(floor.maxY - (0.4 + FLOOR_FINISH)) < 1e-6 && Math.abs(floor.minY - 0.4) < 1e-6);
+  assert.ok(Math.abs(floor.minR - 6) < 1e-5 && Math.abs(floor.maxR - 9) < 1e-5 && floor.metres);
+  // A quarter of the ring: all of it in the quarter where both x and z are beyond the middle.
+  const quarter = new Box3().setFromObject(named('terrazzo'));
+  assert.ok(quarter.min.x >= ring.cx - 1e-6 && quarter.min.z >= ring.cz - 1e-6 && Math.abs(quarter.max.x - (ring.cx + 9)) < 1e-5);
+  const carpet = facing(named('carpet'));
+  const border = facing(named('carpetBorder'));
+  assert.ok(carpet.maxY > border.maxY && border.maxY > floor.maxY, 'the carpet lies on the floor, its field proud of its border');
+  assert.ok(Math.abs(border.minR - 7) < 1e-5 && Math.abs(border.maxR - 8) < 1e-5 && carpet.minR > 7.2 && carpet.maxR < 7.8);
+  const ceiling = facing(named('plaster'));
+  assert.ok(ceiling.down > 0 && ceiling.up === 0, 'a ceiling faces down');
+  assert.ok(Math.abs(ceiling.minY - 3.4) < 1e-6 && Math.abs(ceiling.maxY - 3.45) < 1e-6);
+  // Every triangle faces the way its normal says (none is inside out).
+  for (const mesh of [named('terrazzo'), named('carpet'), named('plaster')]) {
+    const { position, normal } = mesh.geometry.attributes;
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    for (let i = 0; i < position.count; i += 3) {
+      a.fromBufferAttribute(position, i);
+      b.fromBufferAttribute(position, i + 1).sub(a);
+      c.fromBufferAttribute(position, i + 2).sub(a);
+      b.cross(c);
+      assert.ok(b.x * normal.getX(i) + b.y * normal.getY(i) + b.z * normal.getZ(i) > 0, `${mesh.name}: triangle ${i / 3}`);
+    }
+  }
+  const turnedBench = fit.colliders.filter((c) => c.minX < 35);
+  const squareBench = fit.colliders.filter((c) => c.minX > 35);
+  assert.equal(squareBench.length, 1);
+  assert.ok(turnedBench.length > 6, `${turnedBench.length} rows`);
+  assert.ok(inside(turnedBench, 30.7, 29.3) && inside(turnedBench, 29.3, 30.7), 'along its length');
+  assert.equal(inside(turnedBench, 30.75, 30.75), false, 'and not in the corner of the box round it');
+});
+
 // ------------------------------------------------------------------ Norfolk: Chrysler Hall's foyer
 
 /** The hall's box on the ground (plan.js: building(CHRYSLER_HALL)). tests/interiors-test.mjs checks it against the built hall. */
@@ -582,9 +762,19 @@ const RADIUS = 0.26;
 
 /** Everywhere a walker can get to from `from`, on a grid: as world/Explore.js's collide() keeps you (in a rect, out of every box by your own width). */
 function reach(from, rects, colliders, step = 0.2) {
+  // (A round room has thousands of boxes: each place is asked only about the ones round about it.)
+  const SIDE = 2;
+  const round = new Map();
+  for (const c of colliders)
+    for (let i = Math.floor((c.minX - RADIUS) / SIDE); i <= Math.floor((c.maxX + RADIUS) / SIDE); i++)
+      for (let j = Math.floor((c.minZ - RADIUS) / SIDE); j <= Math.floor((c.maxZ + RADIUS) / SIDE); j++) {
+        const k = `${i},${j}`;
+        if (!round.has(k)) round.set(k, []);
+        round.get(k).push(c);
+      }
   const free = (x, z) =>
     rects.some((r) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) &&
-    !colliders.some((c) => x > c.minX - RADIUS && x < c.maxX + RADIUS && z > c.minZ - RADIUS && z < c.maxZ + RADIUS);
+    !(round.get(`${Math.floor(x / SIDE)},${Math.floor(z / SIDE)}`) ?? []).some((c) => x > c.minX - RADIUS && x < c.maxX + RADIUS && z > c.minZ - RADIUS && z < c.maxZ + RADIUS);
   const key = (i, j) => `${i},${j}`;
   const cell = (p) => [Math.round(p.x / step), Math.round(p.z / step)];
   const seen = new Set();
@@ -718,4 +908,213 @@ test('[norfolk] the fit-out is a few meshes within the foyer, all of it at or un
   assert.equal(built.surfaceAt(plan.west + 4, plan.cz), 'concrete');
   assert.ok(built.groundAt(...on) > built.groundAt(plan.west + 4, plan.cz));
   assert.ok(built.floor > FLOOR + 0.03, 'clear of the shade that’s painted on the hall’s own floor');
+});
+
+// ------------------------------------------------------------------ Norfolk: Scope Arena's concourse
+
+/** The arena's circle on the ground (plan.js: building(SCOPE_ARENA).ring, as landmarks/ScopeArena.js reads it). tests/interiors-test.mjs checks it against the built arena. */
+const SCOPE = { x: -14.755, z: -37.096, r: 52.729 };
+/** A place as the arena's bay sees it: how far in from the glass line along the bay's own axis, and how far along the wall. */
+const inBay = (plan, a, x, z) => {
+  const [dx, dz] = [x - plan.cx, z - plan.cz];
+  return { depth: plan.R - (dx * Math.cos(a) + dz * Math.sin(a)), u: dx * Math.sin(a) - dz * Math.cos(a) };
+};
+/** The bay a place is in. */
+const bayAt = (plan, x, z) => plan.bays[Math.round(plan.angleOf(x, z) / plan.step) % ARENA.BAYS];
+
+test('[norfolk] the arena’s concourse has five ways in: the arena’s own five banks of doors, each outside the glass and each leading in', () => {
+  const plan = ARENA.arenaConcoursePlan(SCOPE);
+  const d = defineInterior({ id: 'arena', name: 'Scope Arena', kind: 'concourse', portals: plan.portals, load: async () => ({}), build() {} });
+  assert.deepEqual(d.portals.map((p) => p.id), ['plaza-east', 'plaza', 'monticello', 'brambleton', 'east']);
+  assert.deepEqual(plan.doorBays.map((b) => b.i), [4, 6, 10, 16, 22]);
+  assert.deepEqual([5, 8, 11], ['door', 'stair', 'window'].map((kind) => plan.bays.filter((b) => b.kind === kind).length));
+  // The footprint the map gives is points round a circle: read as the arena reads it.
+  const ring = Array.from({ length: 40 }, (_, i) => [SCOPE.x + Math.cos(i * 0.157) * SCOPE.r, SCOPE.z + Math.sin(i * 0.157) * SCOPE.r]);
+  const read = ARENA.circle(ring);
+  assert.ok(Math.hypot(read.x - SCOPE.x, read.z - SCOPE.z) < 0.5 && Math.abs(read.r - SCOPE.r) < 0.05, JSON.stringify(read));
+  assert.deepEqual(ARENA.arenaConcoursePlan(ring).portals.map((p) => p.id), d.portals.map((p) => p.id));
+  // The bay that looks down the pool looks south (+z), toward the plaza.
+  const pool = plan.at(plan.bays[plan.pool].a, 0);
+  assert.ok(Math.abs(pool.x - SCOPE.x) < 1e-6 && Math.abs(pool.z - (SCOPE.z + SCOPE.r)) < 1e-6);
+
+  for (const [i, p] of d.portals.entries()) {
+    const b = plan.bays[plan.portals[i].bay];
+    assert.equal(b.kind, 'door', `${p.id}: it’s at a bank of doors`);
+    const line = plan.doorLine(b);
+    assert.ok(Math.abs(plan.depthOf(p.at.x, p.at.z) + 1.5) < 1e-6, `${p.id}: you stand on the paving outside the glass`);
+    assert.ok(plan.depthOf(p.mark.x, p.mark.z) < -0.5 && p.mark.y === ARENA.FLOOR, `${p.id}: the mark is on the paving in front of the doors`);
+    const inside = plan.depthOf(p.inside.x, p.inside.z);
+    assert.ok(inside > line + 0.8 && inside < plan.lane.from - 1, `${p.id}: inside is past both rows of doors (${inside.toFixed(2)} in; the inner row is at ${line.toFixed(2)})`);
+    const arrive = plan.depthOf(p.arrive.x, p.arrive.z);
+    assert.ok(arrive > plan.lane.to + 1 && arrive < plan.lane.from - 1, `${p.id}: you arrive in the middle of the way round`);
+    assert.ok(Math.hypot(p.inside.x - p.arrive.x, p.inside.z - p.arrive.z) <= 3.2, `${p.id}: a few steps from the door`);
+    // Going in you face the middle of the arena; arrived, you look along the concourse, not at the bowl's wall.
+    assert.ok(plan.depthOf(p.at.x + Math.sin(p.at.yaw) * 3, p.at.z + Math.cos(p.at.yaw) * 3) > 1.49, `${p.id}: it faces the doors`);
+    for (const ahead of [3, 6, 9]) {
+      const there = plan.depthOf(p.arrive.x + Math.sin(p.arrive.yaw) * ahead, p.arrive.z + Math.cos(p.arrive.yaw) * ahead);
+      assert.ok(there > plan.lane.to && there < plan.lane.from, `${p.id}: ${ahead} m ahead of you is still the concourse`);
+    }
+    assert.ok(!/office|staff|stage|back|\d/i.test(p.label + p.leave), `${p.id}: “${p.label}” / “${p.leave}”`);
+    // Each bank is a door of its own to be near.
+    assert.equal(away(d, p.at), 0);
+  }
+  assert.equal(d.doors.length, 5);
+  // Nothing's fetched for someone starting on the plaza (cities/norfolk/index.js: places.plaza), nor for standing at
+  // the glass between two banks of doors, nor on the far side of the plaza by the hall.
+  assert.ok(away(d, { x: 30, z: 78 }) > d.loadWithin + 5);
+  const between = plan.at(plan.bays[8].a, -2);
+  assert.ok(distanceTo(d.bounds, between) === 0 && away(d, between) > d.loadWithin + 5, `${away(d, between).toFixed(1)} m from a door`);
+  assert.ok(away(d, { x: 52, z: 50 }) > d.loadWithin + 5);
+});
+
+test('[norfolk] it’s the public concourse only: all the way round on foot from any door to any other, and never into the bowl, up a flight, through a vestibule or out through the glass', () => {
+  const plan = ARENA.arenaConcoursePlan(SCOPE);
+  const built = buildArenaConcourse(SCOPE);
+  const bare = plan.walls();
+  assert.ok(!built.spots?.length, 'there’s nothing to press F at in here but the ways out: no door in the bowl opens');
+  for (const [what, colliders] of [['bare', bare.colliders], ['furnished', built.colliders]]) {
+    const r = reach(plan.portals[0].arrive, bare.rects, colliders);
+    for (const p of plan.portals) for (const at of [p.inside, p.arrive]) assert.ok(r.has(at), `${what}: ${p.id} ${JSON.stringify(at)} is reached`);
+    // Every bay of the twenty-four: the way round in front of the bowl's doors, and up to the bowl's wall itself.
+    for (const b of plan.bays) {
+      assert.ok(r.has(plan.at(b.a, 6.9)), `${what}: bay ${b.i}, the way round`);
+      assert.ok(r.has(plan.at(b.a + plan.step / 4, 8)), `${what}: bay ${b.i}, at one of the bowl’s doors`);
+      // In a bay of windows, up to the benches at the glass.
+      if (b.kind === 'window') assert.ok(r.has(plan.at(b.a, 2.6)), `${what}: bay ${b.i}, by the windows`);
+    }
+    // (Where the frames of the bowl's doors stand; your own half-width short of it is as far as you go.)
+    const face = plan.lane.from;
+    let deepest = 0;
+    // (On the grid it was walked on.)
+    const span = Math.ceil((SCOPE.r + 3) / 0.2);
+    for (let i = -span; i <= span; i++)
+      for (let j = -span; j <= span; j++) {
+        const x = (Math.round(SCOPE.x / 0.2) + i) * 0.2;
+        const z = (Math.round(SCOPE.z / 0.2) + j) * 0.2;
+        if (!r.has({ x, z })) continue;
+        const depth = plan.depthOf(x, z);
+        const where = `${what}: (${x.toFixed(1)}, ${z.toFixed(1)}), ${depth.toFixed(2)} m in`;
+        deepest = Math.max(deepest, depth);
+        assert.ok(depth < face - RADIUS + 1e-6, `${where}: a shoulder is through one of the bowl’s doors`);
+        assert.ok(depth > ARENA.SILL + 0.1, `${where} is out through the glass`);
+        const b = bayAt(plan, x, z);
+        if (b.kind === 'door') assert.ok(inBay(plan, b.a, x, z).depth > plan.doorLine(b) + 0.14, `${where} is in bay ${b.i}’s vestibule`);
+      }
+    assert.ok(deepest > face - 0.26 - 0.3 - 0.2, `${what}: you can walk up to the bowl’s wall (${deepest.toFixed(2)} m in, of ${face})`);
+    for (const f of plan.flights) {
+      // Nowhere on its treads, from the foot to the head; nor past the rope at its foot.
+      for (let u = -f.half; u <= f.half; u += 0.35)
+        for (const depth of [ARENA.STAIR.at - 1, ARENA.STAIR.at, ARENA.STAIR.at + 1]) assert.equal(r.has(plan.at(f.a, depth, u)), false, `${what}: bay ${f.bay}’s flight is climbed (${u.toFixed(1)} along)`);
+      assert.equal(r.has(plan.at(f.a, ARENA.STAIR.at, f.rope)), false, `${what}: bay ${f.bay}’s rope is walked through`);
+      // But past its foot, the concourse goes on.
+      assert.ok(r.has(plan.at(f.a, 6.2, f.foot * (f.half + 2))), `${what}: bay ${f.bay}, beside the foot of the flight`);
+    }
+    assert.ok(r.area > 1400 && r.area < 2500, `${what}: ${r.area.toFixed(0)} m² of floor`);
+  }
+});
+
+test('[norfolk] in the ring the camera keeps under the deck, and is only given the walls near you: picked as you go in, again as you move, and dropped as you leave', () => {
+  const built = buildArenaConcourse(SCOPE);
+  const { plan } = built;
+  const blocks = built.camBlocks;
+  assert.equal(blocks.length, 0, 'none before you’re in');
+  built.update(1 / 60, null, plan.portals[0].arrive);
+  assert.equal(blocks.length, 0, 'nor for someone outside at the doors');
+  const eye = built.floor + 1.45;
+  const [roof] = built.camRects;
+  assert.ok(roof.top < ARENA.DECK && roof.top > eye + 1.5, `the deck is at ${ARENA.DECK}; the camera’s kept under ${roof.top}`);
+  const blocked = (x, z) => blocks.some((r) => x > r.minX && x < r.maxX && z > r.minZ && z < r.maxZ);
+  /** How far off a box is, east–west or north–south whichever is more: what "near" goes by. */
+  const off = (b, p) => Math.max(0, b.minX - p.x, p.x - b.maxX, b.minZ - p.z, p.z - b.maxZ);
+  for (const p of plan.portals) {
+    built.enter(null, p.arrive);
+    assert.equal(built.camBlocks, blocks, 'the one list, changed in place (it’s the one Explore was handed)');
+    assert.ok(blocks.length > 20 && blocks.length <= 110, `${p.id}: ${blocks.length} boxes for the camera to ask`);
+    // Every wall as near as the camera can ever be to you (6 m: world/Explore.js) is among them, and none is from further round the arena.
+    for (const b of built.camera) {
+      const d = distanceTo(b, p.arrive);
+      if (d < 9) assert.ok(blocks.includes(b), `${p.id}: a wall ${d.toFixed(1)} m off was left out`);
+    }
+    assert.ok(blocks.every((b) => off(b, p.arrive) < 9), `${p.id}: a wall more than 9 m off was kept`);
+    // (world/Explore.js: 3.2 m back and a little up, at its usual pitch.)
+    for (let back = 0; back <= 3.05; back += 0.1) {
+      const x = p.arrive.x - Math.sin(p.arrive.yaw) * back;
+      const z = p.arrive.z - Math.cos(p.arrive.yaw) * back;
+      assert.ok(roof.top > eye + back * 0.33 && !blocked(x, z) && x > roof.minX && x < roof.maxX && z > roof.minZ && z < roof.maxZ, `${p.id}: ${back.toFixed(1)} m behind`);
+    }
+    // A step or two: the same boxes. Round to the next bay: the walls there.
+    const kept = [...blocks];
+    built.update(1 / 60, null, { x: p.arrive.x + 0.8, z: p.arrive.z - 0.8 });
+    assert.deepEqual(blocks, kept);
+    const on = plan.at(plan.bays[p.bay].a + plan.step * 1.5, 6.9);
+    built.update(1 / 60, null, on);
+    assert.ok(blocks.length > 20 && blocks.every((b) => off(b, on) < 9) && blocks.some((b) => !kept.includes(b)), `${p.id}: picked again a bay and a half on`);
+    // However you've moved since they were picked, every wall within 6.5 m of you is still among them.
+    for (const [dx, dz] of [[1.9, 1.9], [-1.9, 1.9], [1.9, -1.9], [-1.9, -1.9]]) {
+      const moved = { x: on.x + dx, z: on.z + dz };
+      built.update(1 / 60, null, moved);
+      for (const b of built.camera) if (distanceTo(b, moved) < 6.5) assert.ok(blocks.includes(b), `${p.id}: moved ${dx}, ${dz}`);
+    }
+    built.leave();
+    assert.equal(blocks.length, 0);
+    built.update(1 / 60, null, on);
+    assert.equal(blocks.length, 0, 'and not picked for someone who’s left');
+  }
+  // The camera's walls are the walker's, cut coarser: fewer of them, and nowhere that the walker can stand.
+  assert.ok(built.camera.length < built.colliders.length / 2, `${built.camera.length} for the camera, ${built.colliders.length} for walking`);
+});
+
+test('[norfolk] the concourse’s fit-out is a few meshes between the bowl’s wall and the glass, all of it under the deck, with a shut door in every one of the bowl’s portals', () => {
+  const built = buildArenaConcourse(SCOPE);
+  const { plan } = built;
+  const all = meshes(built.group);
+  assert.ok(all.length >= 10 && all.length <= 18, `${all.length} meshes`);
+  const triangles = all.reduce((n, m) => n + m.geometry.attributes.position.count / 3, 0);
+  assert.ok(triangles < 50000, `${triangles} triangles`);
+  // One material a mesh, and each is the palette's own (a shared one: world/Materials.js), as the hall's foyer's are.
+  assert.equal(new Set(all.map((m) => m.material)).size, all.length);
+  for (const m of all) {
+    const surface = m.name.split(': ')[1];
+    assert.equal(typeof finish[surface], 'function', m.name);
+    assert.equal(m.material, finish[surface](), m.name);
+  }
+  const box = new Box3().setFromObject(built.group);
+  assert.ok(box.min.y >= ARENA.FLOOR - 1e-6 && box.max.y <= ARENA.DECK + 1e-6, `from the floor to the deck’s underside (${box.min.y.toFixed(2)} to ${box.max.y.toFixed(2)})`);
+  // Every corner of every piece: not behind the bowl's wall, not outside the glass, and not in a vestibule
+  // (which is the arena's own, with its own floor and mats).
+  for (const m of all) {
+    const { position } = m.geometry.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const [x, z] = [position.getX(i), position.getZ(i)];
+      const depth = plan.depthOf(x, z);
+      assert.ok(depth <= ARENA.BOWL && depth >= ARENA.SILL - 0.06, `${m.name}: a corner ${depth.toFixed(2)} m in`);
+      const b = bayAt(plan, x, z);
+      if (b.kind === 'door' && Math.abs(inBay(plan, b.a, x, z).u) < 6) assert.ok(depth > plan.doorLine(b) + 0.1, `${m.name}: a corner in bay ${b.i}’s vestibule, ${depth.toFixed(2)} m in`);
+    }
+  }
+  // The bowl's doors: a pair in each of its forty-eight portals, every leaf standing in the plane of the wall (shut).
+  const leaves = all.find((m) => m.name.endsWith(': doorLeaf')).geometry.attributes.position;
+  const face = ARENA.PORTAL.at - ARENA.PORTAL.deep / 2;
+  const portals = new Set();
+  for (let i = 0; i < leaves.count; i++) {
+    const [x, z] = [leaves.getX(i), leaves.getZ(i)];
+    const depth = plan.depthOf(x, z);
+    assert.ok(Math.abs(depth - face) < 0.12, `a door leaf stands ${depth.toFixed(2)} m in: the wall’s face is at ${face}`);
+    assert.ok(leaves.getY(i) <= ARENA.PORTAL.high + 1e-6, 'and fits under the portal’s head');
+    const along = plan.angleOf(x, z) / (plan.step / 2) - 0.5;
+    assert.ok(Math.abs(along - Math.round(along)) * (plan.step / 2) * (plan.R - face) < ARENA.PORTAL.wide / 2, 'and within its width');
+    portals.add(((Math.round(along) % 48) + 48) % 48);
+  }
+  assert.equal(portals.size, 48);
+  // Nothing of it stands where you come in.
+  for (const p of plan.portals)
+    for (const at of [p.inside, p.arrive])
+      assert.ok(!built.colliders.some((c) => at.x > c.minX - RADIUS && at.x < c.maxX + RADIUS && at.z > c.minZ - RADIUS && at.z < c.maxZ + RADIUS), `${p.id} is clear`);
+  // Carpet underfoot down the middle of the way round, and a finger higher.
+  const on = plan.at(0.3, (ARENA.RUNNER.from + ARENA.RUNNER.to) / 2);
+  const off = plan.at(0.3, 3);
+  assert.equal(built.surfaceAt(on.x, on.z), 'carpet');
+  assert.equal(built.surfaceAt(off.x, off.z), 'concrete');
+  assert.ok(built.groundAt(on.x, on.z) > built.groundAt(off.x, off.z));
+  assert.ok(built.floor > ARENA.FLOOR + 0.03 && built.floor === plan.floor, 'clear of the shade that’s painted on the arena’s own floor');
 });

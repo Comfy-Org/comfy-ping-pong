@@ -5,6 +5,8 @@
 //   norfolk   ?city=norfolk: nothing of Chrysler Hall's foyer is fetched on the plaza; it's fetched as you come up
 //             the steps; F at the door takes you in; you walk about in it and its walls hold; F takes you out; it's
 //             let go once you've walked away, and built again when you're back. And its plan still fits the hall.
+//             Then the same of Scope Arena's concourse: fetched at any of its five banks of doors and not between
+//             them; in by one bank, round the ring, out by another; and its plan still fits the arena.
 //   sf        San Francisco has no interiors: none of the system is fetched, and its street is as it was. Then the
 //             same system is stood up beside its street with a plain room, to show it's the city's list and not
 //             the city that it runs on. (That part needs the dev server: a built game has no modules to ask for.)
@@ -13,6 +15,8 @@
 import { launch, tally, arg, has, sleep, enter, URL, OUT } from './env.mjs';
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
+// (Numbers only: no three.js, nothing of the scene.)
+import * as ARENA from '../src/cities/norfolk/interiors/arenaConcoursePlan.js';
 
 const only = arg('only', 'norfolk,sf').split(',');
 const SHOTS = has('shots');
@@ -74,7 +78,8 @@ const look = (page) =>
       state: it?.state ?? null,
       street: ex.rects === ex.lobby.rects && ex.colliders === ex.lobby.colliders && ex.camRects === ex.lobby.camRects && ex.camBlocks === ex.lobby.camBlocks,
       spots: ex.spots.map((s) => s.id),
-      marks: it?.markers.list.map((m) => [m.when, m.group.visible]) ?? [],
+      marks: it?.markers.list.map((m) => [m.when, m.group.visible, m.owner]) ?? [],
+      camBlocks: ex.camBlocks.length,
       inWall: ex.colliders.some((c) => me.walk.pos.x > c.minX - 0.2 && me.walk.pos.x < c.maxX + 0.2 && me.walk.pos.z > c.minZ - 0.2 && me.walk.pos.z < c.maxZ + 0.2),
       onFloor: ex.rects.some((r) => me.walk.pos.x >= r.minX - 0.01 && me.walk.pos.x <= r.maxX + 0.01 && me.walk.pos.z >= r.minZ - 0.01 && me.walk.pos.z <= r.maxZ + 0.01),
       cam: g.camera.position.toArray(),
@@ -90,6 +95,11 @@ const settled = (page, inside, timeout = 20000) =>
 
 const HALL = /HallLobby/;
 const ID = 'chrysler-hall-foyer';
+// (The plan, arenaConcoursePlan, comes with the city's list: it's the doors. The concourse itself is this.)
+const CONCOURSE = /ArenaConcourse/;
+const AID = 'scope-arena-concourse';
+/** What the manager says of one interior. */
+const of = (seen, id) => seen.state?.interiors.find((i) => i.id === id);
 
 // ------------------------------------------------------------------ Norfolk: Chrysler Hall's foyer
 
@@ -104,9 +114,11 @@ if (only.includes('norfolk')) {
     await sleep(1500);
     const start = await look(page);
     const hall = start.state?.interiors.find((i) => i.id === ID);
-    check('[norfolk] the city lists one interior, a foyer, with three doors', start.state?.interiors.length === 1 && hall?.kind === 'foyer' && hall.portals.join() === 'plaza-north,plaza-south,charlotte', JSON.stringify(start.state?.interiors.map((i) => [i.id, i.kind, i.portals])));
+    const ring = of(start, AID);
+    check('[norfolk] the city lists two interiors: the hall’s foyer, with three doors, and the arena’s concourse, with five', start.state?.interiors.length === 2 && hall?.kind === 'foyer' && hall.portals.join() === 'plaza-north,plaza-south,charlotte' && ring?.kind === 'concourse' && ring.portals.join() === 'plaza-east,plaza,monticello,brambleton,east', JSON.stringify(start.state?.interiors.map((i) => [i.id, i.kind, i.portals])));
     check('[norfolk] on the plaza none of it is fetched or built: the door is over twenty metres off', hall && !hall.loaded && hall.loads === 0 && hall.distance > 20 && !said.requests.some((r) => HALL.test(r)), `${hall?.distance.toFixed(1)} m; ${said.requests.filter((r) => HALL.test(r)).join(', ')}`);
-    check('[norfolk] the street has a spot for each door, and you’re on the street’s own walls', start.street && start.spots.filter((s) => s.startsWith(`interior:${ID}:`)).length === 3 && !start.state.inside, start.spots.join(', '));
+    check('[norfolk] nor of the arena’s concourse: its nearest doors are seventy metres off', ring && !ring.loaded && ring.loads === 0 && ring.distance > 50 && !said.requests.some((r) => CONCOURSE.test(r)), `${ring?.distance.toFixed(1)} m; ${said.requests.filter((r) => CONCOURSE.test(r)).join(', ')}`);
+    check('[norfolk] the street has a spot for each door, and you’re on the street’s own walls', start.street && start.spots.filter((s) => s.startsWith(`interior:${ID}:`)).length === 3 && start.spots.filter((s) => s.startsWith(`interior:${AID}:`)).length === 5 && !start.state.inside, start.spots.join(', '));
 
     // Its plan is worked out from the same footprint as the hall is built on. Is the hall still where the plan says?
     const fit = await page.evaluate(async (id) => {
@@ -147,7 +159,7 @@ if (only.includes('norfolk')) {
     await walk(page, 6500);
     const top = await look(page);
     check('[norfolk] walking up the steps fetches it, and brings up the door’s prompt; but the wall still stops you without F', top.at[0] > h.minX - 0.6 && top.at[0] < h.minX + 0.2 && !top.state.inside && top.street && /Enter Chrysler Hall/.test(top.prompt) && top.state.interiors[0].loaded && top.state.interiors[0].loads === 1 && said.requests.some((r) => HALL.test(r)), `stopped at x ${top.at[0].toFixed(2)} (the wall is at ${h.minX.toFixed(2)}); "${top.prompt}"; loaded ${top.state.interiors[0].loaded}`);
-    check('[norfolk] a mark lies in front of each door (and none inside, from out here)', top.marks.filter(([when, shown]) => when === 'out' && shown).length === 3 && !top.marks.some(([when, shown]) => when === 'in' && shown), JSON.stringify(top.marks));
+    check('[norfolk] a mark lies in front of each door (and none inside, from out here)', top.marks.filter(([when, shown, owner]) => when === 'out' && shown && owner === ID).length === 3 && !top.marks.some(([when, shown]) => when === 'in' && shown), JSON.stringify(top.marks));
     if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-door.png') });
 
     // In.
@@ -227,11 +239,194 @@ if (only.includes('norfolk')) {
     await sleep(500);
     const away = await look(page);
     const left = await page.evaluate(() => ({ still: !!game.explore.lobby.group.getObjectByName('Chrysler Hall foyer'), freed: window.__freed }));
-    check('[norfolk] walked away, it’s let go: out of the scene, and every one of its meshes’ geometry freed', gone && !left.still && away.state.interiors[0].unloads === 1 && holds.meshes >= 10 && holds.meshes <= 16 && left.freed === holds.meshes && away.marks.length === 3, `${holds.meshes} meshes, ${left.freed} freed`);
+    check('[norfolk] walked away, it’s let go: out of the scene, and every one of its meshes’ geometry freed', gone && !left.still && away.state.interiors[0].unloads === 1 && holds.meshes >= 10 && holds.meshes <= 16 && left.freed === holds.meshes && away.marks.filter(([, , owner]) => owner === ID).length === 3, `${holds.meshes} meshes, ${left.freed} freed`);
     await stand(page, { x: h.minX - 4, z: south.at.z, yaw: Math.PI / 2 });
     const back = await page.waitForFunction((id) => game.explore.interiors.state.interiors.find((i) => i.id === id).loaded, ID, { timeout: 15000 }).then(() => true, () => false);
     const again = await look(page);
     check('[norfolk] and back at the steps it’s built again', back && again.state.interiors[0].loads === 2 && again.state.interiors[0].unloads === 1);
+
+    // ---------------------------------------------------------------- Scope Arena's concourse
+
+    // Its plan is worked out from the same circle as the arena is built on. Is the arena still as the plan has it?
+    const shell = await page.evaluate((id) => {
+      const street = game.explore.lobby;
+      const a = street.arena;
+      const { x: cx, z: cz } = a.centre;
+      const R = a.radius;
+      const step = Math.PI / 12;
+      /** A mesh of the arena's, corner by corner: how far in from the glass line, how high, and which bay. */
+      const corners = (name, keep) => {
+        const o = a.group.getObjectByName(name);
+        const out = [];
+        if (!o) return out;
+        o.updateWorldMatrix(true, false);
+        const p = o.geometry.attributes.position;
+        const m = o.matrixWorld.elements;
+        for (let i = 0; i < p.count; i++) {
+          const [lx, ly, lz] = [p.getX(i), p.getY(i), p.getZ(i)];
+          const x = m[0] * lx + m[4] * ly + m[8] * lz + m[12];
+          const y = m[1] * lx + m[5] * ly + m[9] * lz + m[13];
+          const z = m[2] * lx + m[6] * ly + m[10] * lz + m[14];
+          const c = { depth: R - Math.hypot(x - cx, z - cz), y, bay: Math.round(((Math.atan2(z - cz, x - cx) + Math.PI * 2) % (Math.PI * 2)) / step) % 24 };
+          if (keep(c)) out.push(c);
+        }
+        return out;
+      };
+      const span = (list, f) => (list.length ? [Math.min(...list.map(f)), Math.max(...list.map(f))] : null);
+      const byBay = (list, f) => {
+        const bays = {};
+        for (const c of list) (bays[c.bay] ??= []).push(c);
+        return Object.fromEntries(Object.entries(bays).map(([bay, mine]) => [bay, [mine.length, ...span(mine, f)]]));
+      };
+      const def = game.explore.interiors.def(id);
+      return {
+        centre: a.centre,
+        radius: R,
+        // The wall of the seating bowl, down where you walk.
+        lining: span(corners('Bowl lining', (c) => c.y < 3), (c) => c.depth),
+        // The frames of its portals: the nearest any of them comes, bay by bay.
+        frames: byBay(corners('Window frames', (c) => c.depth > 8 && c.y < 3.2), (c) => c.depth),
+        // The feet of the piers: their inner faces.
+        piers: byBay(corners('Concourse frames and stairs', (c) => c.y < 0.01 && c.depth > 4.9 && c.depth < 5.2), (c) => c.depth),
+        // What's overhead from the piers in to the bowl (clear of the flights by the glass): the underside of the gallery's deck.
+        deck: span(corners('Concourse frames and stairs', (c) => c.y > 2 && c.y < 3.7 && c.depth > 5.3), (c) => c.y),
+        // The outer row of each bank of doors.
+        glass: byBay(corners('Arena vestibule glass', () => true), (c) => c.depth),
+        ground: def.portals.map((p) => street.groundAt(p.at.x, p.at.z)),
+        portals: def.portals.map((p) => ({ id: p.id, at: p.at, inside: p.inside, arrive: p.arrive, mark: p.mark })),
+      };
+    }, AID);
+    const plan = ARENA.arenaConcoursePlan({ x: shell.centre.x, z: shell.centre.z, r: shell.radius });
+    const depth = (at) => plan.depthOf(at[0], at[1]);
+    const facing = (at, yaw, to) => Math.sin(yaw) * (to.x - at[0]) + Math.cos(yaw) * (to.z - at[1]);
+    const allBays = (bays, want, by = 0.04) => Object.keys(bays).length === ARENA.BAYS && Object.values(bays).every(([, low]) => near(low, want, by));
+    const banks = Object.entries(shell.glass).filter(([, [n]]) => n > 20);
+    check(
+      '[norfolk] the arena still stands where the concourse’s plan has it: the bowl’s wall, the frames of its portals, the piers, the deck overhead, and level with the plaza',
+      !!shell.lining && near(shell.lining[0], ARENA.BOWL, 0.02) && near(shell.lining[1], ARENA.BOWL, 0.02) && allBays(shell.frames, plan.lane.from) && allBays(shell.piers, plan.lane.to, 0.02) && !!shell.deck && near(shell.deck[0], ARENA.DECK, 0.02) && shell.ground.every((y) => near(y, ARENA.FLOOR, 0.06)),
+      JSON.stringify({ lining: shell.lining, frames: Object.values(shell.frames)[0], piers: Object.values(shell.piers)[0], deck: shell.deck, ground: shell.ground }),
+    );
+    check(
+      '[norfolk] and its five ways in are the arena’s own five banks of doors: each where the plan has it, standing in from the glass line by what the plan says',
+      banks.map(([bay]) => +bay).join() === plan.doorBays.map((b) => b.i).join() && banks.every(([bay, [, low, high]]) => low > plan.bays[bay].inset && high < plan.bays[bay].inset + 0.5) && shell.portals.length === 5 && shell.portals.every((p, i) => ['at', 'inside', 'arrive'].every((k) => Math.hypot(p[k].x - plan.portals[i][k].x, p[k].z - plan.portals[i][k].z) < 1e-6) && depth([p.at.x, p.at.z]) < -1 && depth([p.inside.x, p.inside.z]) > plan.doorLine(plan.bays[plan.portals[i].bay]) + 0.8),
+      JSON.stringify({ glass: shell.glass, portals: shell.portals.map((p) => [p.id, depth([p.at.x, p.at.z]).toFixed(2), depth([p.inside.x, p.inside.z]).toFixed(2)]) }),
+    );
+    const bank = (id) => {
+      const i = shell.portals.findIndex((p) => p.id === id);
+      return { ...shell.portals[i], bay: plan.bays[plan.portals[i].bay] };
+    };
+
+    // At the glass between two banks of doors: inside the box round all five, and near none of them.
+    const window8 = plan.bays[8];
+    await stand(page, { ...plan.at(window8.a, -2.5), yaw: plan.facingIn(window8.a) });
+    await walk(page, 2500);
+    const glass = await look(page);
+    check('[norfolk] at the arena’s glass between two banks of doors nothing’s fetched, nothing’s offered, and the glass stops you', !of(glass, AID).loaded && of(glass, AID).loads === 0 && of(glass, AID).distance > 20 && !said.requests.some((r) => CONCOURSE.test(r)) && !/Scope Arena/.test(glass.prompt) && depth(glass.at) < ARENA.SILL && !glass.state.inside, `${of(glass, AID).distance.toFixed(1)} m from a door; stopped ${depth(glass.at).toFixed(2)} m in; "${glass.prompt}"`);
+
+    // Up to the bank that looks down the pool.
+    const pool = bank('plaza');
+    await stand(page, { ...plan.at(pool.bay.a, -5), yaw: pool.at.yaw });
+    const fetched = await page.waitForFunction((id) => game.explore.interiors.state.interiors.find((i) => i.id === id).loaded, AID, { timeout: 20000 }).then(() => true, () => false);
+    await walk(page, 4500);
+    const doors = await look(page);
+    check('[norfolk] coming up to a bank of doors fetches the concourse and brings up the prompt; but the doors still stop you without F', fetched && of(doors, AID).loads === 1 && said.requests.some((r) => CONCOURSE.test(r)) && /Enter Scope Arena/.test(doors.prompt) && !doors.state.inside && doors.street && depth(doors.at) > -1.5 && depth(doors.at) < pool.bay.inset + 0.1 && !of(doors, ID).loaded, `stopped ${depth(doors.at).toFixed(2)} m in (the doors stand ${pool.bay.inset} in); "${doors.prompt}"`);
+    const marks = doors.marks.filter(([, , owner]) => owner === AID);
+    check('[norfolk] a mark lies in front of each bank (the near ones drawn), and one inside each now it’s built, not drawn from out here', marks.filter(([when]) => when === 'out').length === 5 && marks.filter(([when, shown]) => when === 'out' && shown).length >= 2 && marks.filter(([when]) => when === 'in').length === 5 && !marks.some(([when, shown]) => when === 'in' && shown), JSON.stringify(marks));
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-arena-doors.png') });
+
+    // In.
+    await page.keyboard.press('f');
+    const through = await settled(page, true);
+    await sleep(700);
+    const ringIn = await look(page);
+    check('[norfolk] F at the doors: you’re in the concourse, on its carpet, a few steps round from the doors and looking along it', through && ringIn.state.inside === AID && Math.hypot(ringIn.at[0] - pool.arrive.x, ringIn.at[1] - pool.arrive.z) < 0.3 && ringIn.zone === AID && ringIn.dark === 0 && !ringIn.held && ringIn.y > ARENA.FLOOR + 0.04 && ringIn.y < ARENA.FLOOR + 0.2 && near(ringIn.yaw, pool.arrive.yaw, 0.05), JSON.stringify({ at: ringIn.at, y: ringIn.y, yaw: ringIn.yaw, zone: ringIn.zone, dark: ringIn.dark }));
+    check('[norfolk] the walls are the concourse’s now, and the only things to do are its five ways out', !ringIn.street && ringIn.onFloor && !ringIn.inWall && ringIn.spots.join() === shell.portals.map((p) => `leave:${AID}:${p.id}`).join(), ringIn.spots.join(', '));
+    const camDepth = depth([ringIn.cam[0], ringIn.cam[2]]);
+    check('[norfolk] the camera is behind you in the ring, under the deck, with only the walls near you to ask about', Math.hypot(ringIn.cam[0] - ringIn.at[0], ringIn.cam[2] - ringIn.at[1]) > 1.5 && camDepth > ARENA.SILL && camDepth < plan.lane.from && ringIn.cam[1] > 1.2 && ringIn.cam[1] < ARENA.DECK && ringIn.camBlocks > 15 && ringIn.camBlocks <= 110, `${camDepth.toFixed(2)} m in, ${ringIn.cam[1].toFixed(2)} up; ${ringIn.camBlocks} boxes`);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-concourse.png') });
+
+    // Along the carpet, a bay round.
+    await walk(page, 5000);
+    const round = await look(page);
+    check('[norfolk] you walk on round the concourse', round.state.inside === AID && Math.hypot(round.at[0] - ringIn.at[0], round.at[1] - ringIn.at[1]) > 4 && round.onFloor && depth(round.at) > ARENA.SILL + 0.4 && depth(round.at) < plan.lane.from, `${Math.hypot(round.at[0] - ringIn.at[0], round.at[1] - ringIn.at[1]).toFixed(1)} m on, ${depth(round.at).toFixed(2)} m in`);
+
+    // At one of the bowl's doors, two bays round: it's shut, and stays shut.
+    const portalAt = plan.bays[8].a + plan.step / 4;
+    await stand(page, { ...plan.at(portalAt, 6.6), yaw: plan.facingIn(portalAt) });
+    await walk(page, 4000);
+    const bowl = await look(page);
+    check('[norfolk] the bowl’s doors are shut: you’re stopped at their frames, and nothing offers to open one', bowl.state.inside === AID && depth(bowl.at) > plan.lane.from - 0.26 - 0.4 && depth(bowl.at) < plan.lane.from - 0.26 + 0.02 && !/Enter|Open/.test(bowl.prompt) && bowl.onFloor, `stopped ${depth(bowl.at).toFixed(2)} m in (the frames are at ${plan.lane.from.toFixed(2)}); "${bowl.prompt}"`);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-bowl-door.png') });
+
+    // Toward the windows in the same bay: the benches along the glass, and the glass behind them.
+    await stand(page, { ...plan.at(window8.a, 4.6, 2.5), yaw: plan.facingIn(window8.a) + Math.PI });
+    await walk(page, 4000);
+    const windows = await look(page);
+    check('[norfolk] by the windows the benches stop you, short of the glass', windows.state.inside === AID && depth(windows.at) > ARENA.SILL + 0.4 && depth(windows.at) < 2.6 && windows.onFloor, `stopped ${depth(windows.at).toFixed(2)} m in`);
+
+    // The foot of a flight up to the gallery.
+    const flight = plan.flights[0];
+    const toFlight = { x: -flight.foot * Math.sin(flight.a), z: flight.foot * Math.cos(flight.a) };
+    await stand(page, { ...plan.at(flight.a, ARENA.STAIR.at, flight.foot * (flight.half + 2.2)), yaw: Math.atan2(toFlight.x, toFlight.z) });
+    await sleep(300);
+    const foot = await look(page);
+    await walk(page, 3500);
+    const stairs = await look(page);
+    const alongWall = (at) => (at[0] - plan.cx) * Math.sin(flight.a) - (at[1] - plan.cz) * Math.cos(flight.a);
+    check('[norfolk] the stairs to the gallery are roped off: you’re stopped at the foot, on the ground floor', stairs.state.inside === AID && flight.foot * alongWall(foot.at) > flight.foot * alongWall(stairs.at) + 0.4 && flight.foot * alongWall(stairs.at) > flight.half + 0.5 && stairs.y < ARENA.FLOOR + 0.2 && !/Enter|Open|Climb/.test(stairs.prompt), `from ${alongWall(foot.at).toFixed(2)} to ${alongWall(stairs.at).toFixed(2)} m along (the rope is at ${flight.rope.toFixed(2)}); y ${stairs.y.toFixed(2)}`);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'interiors-norfolk-stair-foot.png') });
+
+    // Out by another bank: Monticello Avenue's. Walking at its doors doesn't do it; F does.
+    const mont = bank('monticello');
+    await stand(page, { x: mont.inside.x, z: mont.inside.z, yaw: mont.inside.yaw + Math.PI });
+    await walk(page, 2500);
+    const atMont = await look(page);
+    const line = plan.doorLine(mont.bay);
+    await page.keyboard.press('f');
+    const outMont = await settled(page, false);
+    await sleep(600);
+    const street2 = await look(page);
+    check('[norfolk] the doors don’t let you walk out, and F at them does: you’re on the paving outside another bank, facing away, with the street’s lists back', atMont.state.inside === AID && depth(atMont.at) > line + 0.3 && /Step out to Monticello Avenue/.test(atMont.prompt) && outMont && street2.state.inside === null && street2.street && Math.hypot(street2.at[0] - mont.at.x, street2.at[1] - mont.at.z) < 0.3 && facing(street2.at, street2.yaw, { x: plan.cx, z: plan.cz }) < -50 && street2.dark === 0 && near(street2.y, ARENA.FLOOR, 0.1) && street2.camBlocks < 80 && street2.spots.filter((s) => !s.startsWith('find:')).join() === start.spots.filter((s) => !s.startsWith('find:')).join(), JSON.stringify({ stopped: depth(atMont.at).toFixed(2), line, prompt: atMont.prompt, at: street2.at, y: street2.y }));
+
+    // In again by a third, on the far side from the plaza.
+    const east = bank('east');
+    await stand(page, { x: east.at.x, z: east.at.z, yaw: east.at.yaw });
+    await sleep(500);
+    const atEast = await look(page);
+    await page.keyboard.press('f');
+    const inEast = await settled(page, true);
+    await sleep(500);
+    const eastIn = await look(page);
+    check('[norfolk] and in again by a third: the same concourse, not built a second time', /Enter Scope Arena/.test(atEast.prompt) && inEast && eastIn.state.inside === AID && Math.hypot(eastIn.at[0] - east.arrive.x, eastIn.at[1] - east.arrive.z) < 0.3 && of(eastIn, AID).loads === 1 && of(eastIn, AID).unloads === 0 && eastIn.onFloor && !eastIn.inWall, JSON.stringify({ at: eastIn.at, prompt: atEast.prompt, loads: of(eastIn, AID).loads }));
+    await stand(page, { x: east.inside.x, z: east.inside.z, yaw: east.inside.yaw + Math.PI });
+    await sleep(500);
+    await page.keyboard.press('f');
+    const outEast = await settled(page, false);
+    await sleep(500);
+
+    // Away, and it's let go; back at a bank, and it's built again.
+    const held = await page.evaluate(() => {
+      window.__ringFreed = 0;
+      let n = 0;
+      game.explore.lobby.group.getObjectByName('Scope Arena concourse').traverse((o) => {
+        if (!o.geometry) return;
+        n++;
+        o.geometry.addEventListener('dispose', () => window.__ringFreed++);
+      });
+      return n;
+    });
+    await stand(page, { x: 30, z: 78, yaw: 0 });
+    const ringGone = await page.waitForFunction((id) => !game.explore.interiors.state.interiors.find((i) => i.id === id).loaded, AID, { timeout: 15000 }).then(() => true, () => false);
+    await sleep(500);
+    const far = await look(page);
+    const ringLeft = await page.evaluate(() => ({ still: !!game.explore.lobby.group.getObjectByName('Scope Arena concourse'), freed: window.__ringFreed, shell: !!game.explore.lobby.arena.group.getObjectByName('Bowl lining') }));
+    check('[norfolk] walked away from all its doors, the concourse is let go: every mesh’s geometry freed, the arena itself untouched', outEast && ringGone && !ringLeft.still && ringLeft.shell && of(far, AID).unloads === 1 && held >= 10 && held <= 18 && ringLeft.freed === held && far.marks.filter(([, , owner]) => owner === AID).length === 5 && far.street, `${held} meshes, ${ringLeft.freed} freed`);
+    const brambleton = bank('brambleton');
+    await stand(page, { x: brambleton.at.x, z: brambleton.at.z, yaw: brambleton.at.yaw });
+    const ringBack = await page.waitForFunction((id) => game.explore.interiors.state.interiors.find((i) => i.id === id).loaded, AID, { timeout: 15000 }).then(() => true, () => false);
+    await sleep(400);
+    const again2 = await look(page);
+    check('[norfolk] and at another bank of doors it’s built again', ringBack && of(again2, AID).loads === 2 && of(again2, AID).unloads === 1 && /Enter Scope Arena/.test(again2.prompt), `"${again2.prompt}"`);
     check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
   }
   await context.close();
@@ -246,7 +441,7 @@ if (only.includes('sf')) {
   if (got) {
     await sleep(1500);
     // (All of it but open.js, which is the few lines the game itself has: world/Explore.js.)
-    const SYSTEM = /interiors\/(Interiors|Streamed|Portal|Fade|kit|materials|define|index)|cities\/norfolk\/interiors|\/assets\/(Interiors|HallLobby)/;
+    const SYSTEM = /interiors\/(Interiors|Streamed|Portal|Fade|kit|materials|define|index|shapes)|cities\/norfolk\/interiors|\/assets\/(Interiors|HallLobby|ArenaConcourse)/;
     const before = await look(page);
     check('[sf] San Francisco lists no interiors: there’s no manager, no door on its street, and none of the system was fetched', before.state === null && !before.spots.some((s) => s.startsWith('interior:')) && !said.requests.some((r) => SYSTEM.test(r)), said.requests.filter((r) => SYSTEM.test(r)).join(', '));
 

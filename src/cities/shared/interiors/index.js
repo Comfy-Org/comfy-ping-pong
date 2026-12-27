@@ -22,7 +22,9 @@
  *
  *   3. build() hands back the room: { group, rects, colliders, camRects, camBlocks, floor, … }
  *      (Interiors.js lists all of it). kit.js has what a lobby's fitted out with, materials.js the
- *      surfaces, and kit.js's plainRoom() is a whole room to start from.
+ *      surfaces, and kit.js's plainRoom() is a whole room to start from. A room needn't be square:
+ *      shapes.js turns a round wall, or anything standing at an angle, into the boxes a walker is
+ *      stopped by, and kit.js lays floors, carpets and ceilings round a ring.
  *
  * That's all. Nothing in the city's street is edited: the marks at the doors, the F at each of
  * them, the fetching and the letting go are done from here, given the list. San Francisco and
@@ -34,11 +36,14 @@
  *   open.js        called once by world/Explore.js as the street goes up: fetches the rest, for a city that asks
  *   define.js      the list, checked. No three.js: a map or a check can read it
  *   Streamed.js    one interior's geometry on ../CityChunks.js: fetched and built within `loadWithin`
- *                  of a door (14 m), let go `unloadBeyond` away (45 m) after `linger` seconds (4)
+ *                  of a door (14 m), let go `unloadBeyond` away (45 m) after `linger` seconds (4).
+ *                  It's the nearest door that counts: a building with doors all round it isn't
+ *                  near for standing between two of them
  *   Interiors.js   the manager: the doors, going in and out, and Explore's walls while you're in
  *   Portal.js      the mark on the ground at a door
  *   Fade.js        the dip to dark as you go through one
  *   kit.js materials.js   floors, seats, planting, rope lines, doors that stay shut; and their surfaces
+ *   shapes.js      walls that aren't square to the scene, as boxes. No three.js
  *
  * WHAT'S ALLOWED IN ONE
  *
@@ -47,7 +52,7 @@
  * offices, no back of house, no rooms behind a staff door; doors that would lead to them are drawn
  * shut and don't open. No lettering, numbers, logos or posters on anything; no people's likenesses.
  */
-export { defineInterior, defineInteriors, PUBLIC_KINDS, LOAD_WITHIN, UNLOAD_BEYOND, LINGER } from './define.js';
+export { defineInterior, defineInteriors, away, PUBLIC_KINDS, LOAD_WITHIN, UNLOAD_BEYOND, LINGER } from './define.js';
 export { openInteriors } from './open.js';
 export { Interiors } from './Interiors.js';
 export { Streamed, release } from './Streamed.js';
@@ -55,3 +60,4 @@ export { Markers } from './Portal.js';
 export { Fade } from './Fade.js';
 export { Fitout, Batch, plainRoom, FLOOR_FINISH, CARPET_PILE } from './kit.js';
 export * as finish from './materials.js';
+export * as shapes from './shapes.js';
