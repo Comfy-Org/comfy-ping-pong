@@ -9,8 +9,10 @@
 //             nothing over a picture that's being taken; put away at once if the page goes on air; the second
 //             set (the parts of town built out since) walked in its order, with its two Easter eggs; the third
 //             (views) stood at with the camera turned away and then toward each, and the Easter egg for looking
-//             into the sun held to where the scene has its sun; a clean console. With --shots each view is
-//             pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
+//             into the sun held to where the scene has its sun; every race in the pack measured on the real
+//             ground (can it be made at a sprint?), the lap of the dome run against its clock with the time
+//             left read off the tracker, and the same lap the other way; a clean console. With --shots each view
+//             is pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
 //   phone     a phone held upright: the count is clear of the map and the options button, and a tap opens the list
@@ -210,9 +212,83 @@ if (only.includes('norfolk')) {
           if (!(d <= need)) bad.push(`${e.id}: (${t.at}) is ${Number.isFinite(d) ? d.toFixed(1) : 'more than ' + need.toFixed(1)} m from ground that can be walked to, and its r is ${t.r}`);
         }
       }
-      return { cells: tail, points, bad, start: [at.x, at.z], rooms: new Set(rooms.map((r) => r.id)).size, doors: rooms.length };
+      // Against the clock: can each race be made? The shortest way on foot from each step to the next (eight ways from
+      // each metre, never across a corner), each leg begun where the last one ended. A standing start is left from its
+      // middle; any other from its edge, since the clock only starts as the walker leaves it (triggers.js: sequence).
+      const SPRINT = 5.2; // (world/Explore.js)
+      const dist = new Float32Array(W * H).fill(Infinity);
+      const way = (from, [bx, bz], br) => {
+        const touched = [];
+        const buckets = new Map();
+        const push = (i, d) => {
+          if (d >= dist[i]) return;
+          if (dist[i] === Infinity) touched.push(i);
+          dist[i] = d;
+          const k = Math.round(d * 10);
+          (buckets.get(k) ?? buckets.set(k, []).get(k)).push(i);
+        };
+        for (const i of from) push(i, 0);
+        let out = null;
+        for (let k = 0; k <= 30000 && !out; k++) {
+          const b = buckets.get(k);
+          if (!b) continue;
+          for (let n = 0; n < b.length && !out; n++) {
+            const i = b[n], d = dist[i];
+            if (Math.round(d * 10) !== k) continue;
+            const x = i % W, z = (i / W) | 0;
+            if ((x + X0 - bx) ** 2 + (z + Z0 - bz) ** 2 <= br * br) out = { metres: d, cell: i };
+            else
+              for (const [ox, oz, c] of [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]]) {
+                const nx = x + ox, nz = z + oz;
+                if (nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
+                const j = nz * W + nx;
+                if (!reach[j] || (c > 1 && (!reach[z * W + nx] || !reach[nz * W + x]))) continue;
+                push(j, d + c);
+              }
+          }
+        }
+        for (const i of touched) dist[i] = Infinity;
+        return out;
+      };
+      const disc = ([px, pz], r) => {
+        const out = [];
+        for (let dz = -Math.ceil(r); dz <= r; dz++)
+          for (let dx = -Math.ceil(r); dx <= r; dx++) {
+            const i = Math.round(pz + dz - Z0) * W + Math.round(px + dx - X0);
+            if (dx * dx + dz * dz <= r * r && reach[i]) out.push(i);
+          }
+        return out;
+      };
+      const timed = (t, name, out = []) => {
+        if (t.type === 'sequence' && t.within > 0) out.push([name, t]);
+        (t.of ?? []).forEach((c, i) => timed(c, `${name}/${i}`, out));
+        return out;
+      };
+      const races = [];
+      for (const e of g.missions.pack.entries)
+        for (const [name, t] of timed(e.trigger, e.id)) {
+          // (Only one that goes from point to point can be measured this way.)
+          if (!t.of.every((c) => c.type === 'near')) continue;
+          let from = t.of[0].still ? disc(t.of[0].at, 0.5) : disc(t.of[0].at, t.of[0].r - 0.5);
+          let metres = 0;
+          for (const next of t.of.slice(1)) {
+            const leg = from.length ? way(from, next.at, next.r - 0.5) : null;
+            if (!leg) {
+              metres = Infinity;
+              break;
+            }
+            metres += leg.metres;
+            from = [leg.cell];
+          }
+          const seconds = metres / SPRINT;
+          races.push({ name, metres: Math.round(metres), seconds: Math.round(seconds), within: t.within });
+          if (!(seconds <= t.within * 0.85)) bad.push(`${name}: ${Number.isFinite(metres) ? `${metres.toFixed(0)} m on foot, ${seconds.toFixed(0)} s at a sprint` : 'no way on foot from one step to the next'}, and it is given ${t.within} s`);
+        }
+      return { cells: tail, points, bad, races, start: [at.x, at.z], rooms: new Set(rooms.map((r) => r.id)).size, doors: rooms.length };
     });
     check('[norfolk] every point of the pack is on ground that can be walked to from where you begin, out of doors; every zone and piece of the city it names is there', ground.bad.length === 0 && ground.points >= 30 && ground.cells > 100000, ground.bad.join(' | ') || `${ground.points} points, on ${ground.cells} m² of ground walked out from (${ground.start}); none of them inside a public room (${ground.rooms}, by ${ground.doors} doors)`);
+    const lapOf = ground.races.find((r) => r.name === 'victory-lap');
+    check('[norfolk] every race against the clock can be made at a sprint with time to spare, by the shortest way on foot; and the lap of the dome can’t be made at a jog', ground.races.length >= 4 && ground.races.every((r) => r.seconds <= r.within * 0.85) && !!lapOf && lapOf.metres / 3.3 > lapOf.within, ground.races.map((r) => `${r.name}: ${r.metres} m, ${r.seconds} s of ${r.within}`).join('; '));
 
     // Walking up to things. (The walker's put there, as tests/norfolk-test.mjs puts it at the hall's wall.)
     await put(page, -14.8, 27);
@@ -322,6 +398,50 @@ if (only.includes('norfolk')) {
     const round = await page.evaluate(() => window.__said);
     check('[norfolk] once round the dome is the second mission, said a side at a time', round.join() === 'step full-circle 1/4,step full-circle 2/4,step full-circle 3/4,found full-circle', round.join(', '));
 
+    {
+      // The plaza's third, now that the second is done: the same lap against the clock, from a standing start. (The walker
+      // is put from side to side, so it's no race: it's the clock that's looked at.)
+      const LAP = [[-14.8, -101.1], [49.2, -37.1], [-14.8, 26.9], [-78.8, -37.1]];
+      const heardOf = (what, timeout = 15000) => page.waitForFunction((what) => window.__said.includes(what), what, { timeout }).then(() => true, () => false);
+      const hud = () => page.evaluate(() => ({ ...game.missions.state.hud, clock2: game.missions.engine.clock() }));
+      const seconds = (clock) => (clock ? Number(clock.split(':')[0]) * 60 + Number(clock.split(':')[1]) : NaN);
+      await page.evaluate(() => (window.__said.length = 0));
+      await put(page, ...LAP[0], 400);
+      const early = await page.evaluate(() => [...window.__said]);
+      const marks = await heardOf('step victory-lap 1/5', 6000);
+      await sleep(1500);
+      const ready = await hud();
+      check('[norfolk] the lap’s start is a second of standing on the dome’s north side: not sooner; and the tracker shows the whole of its time, held', early.length === 0 && marks && ready.track === 'Victory Lap 1/5' && ready.clock === '1:30' && !ready.hurry && ready.clock2?.left === 90, JSON.stringify({ early, track: ready.track, clock: ready.clock, left: ready.clock2?.left }));
+      const row = await page.evaluate(() => {
+        game.missions.hud.open(true);
+        const r = document.querySelector('.mh-row[data-id=victory-lap]');
+        const out = { race: r?.querySelector('.mh-race')?.textContent ?? null, steps: r?.querySelectorAll('.mh-steps li').length ?? 0, others: document.querySelectorAll('.mh-race').length };
+        game.missions.hud.open(false);
+        return out;
+      });
+      check('[norfolk] the list says it’s against the clock, and how long it’s given; no other mission says so', row.race === 'Against the clock: 1:30' && row.steps === 5 && row.others === 1, JSON.stringify(row));
+      await put(page, ...LAP[1], 300);
+      const off2 = await heardOf('step victory-lap 2/5', 6000);
+      const first = await hud();
+      await sleep(2300);
+      const later = await hud();
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-race.png') });
+      check('[norfolk] off the mark the clock runs: the tracker counts it down beside the mission’s name', off2 && later.track === 'Victory Lap 2/5' && first.clock2.left < 90 && seconds(first.clock) - seconds(later.clock) >= 2 && seconds(first.clock) - seconds(later.clock) <= 3 && Math.abs(later.clock2.left - seconds(later.clock)) <= 1, `${first.clock} then ${later.clock} (${later.clock2?.left.toFixed(1)} s by the engine)`);
+      for (const at of [LAP[2], LAP[3], LAP[0]]) await put(page, ...at, 300);
+      const lapped = await heardOf('found victory-lap', 6000);
+      const lap = await page.evaluate(() => window.__said);
+      const after = await hud();
+      check('[norfolk] back at the north side it’s done, said a side at a time, and the clock is gone', lapped && lap.join() === 'step victory-lap 1/5,step victory-lap 2/5,step victory-lap 3/5,step victory-lap 4/5,found victory-lap' && after.clock === null && after.clock2 === null, `${lap.join(', ')}; clock: ${after.clock}`);
+      // The other way round, from the same standing start: nothing said of it until it's done.
+      await page.evaluate(() => (window.__said.length = 0));
+      await put(page, 30, 78, 300);
+      await put(page, ...LAP[0], 1500);
+      for (const at of [LAP[3], LAP[2], LAP[1], LAP[0]]) await put(page, ...at, 300);
+      const wrong = await heardOf('found widdershins', 6000);
+      const west = await page.evaluate(() => window.__said);
+      check('[norfolk] the lap the other way round is an Easter egg, with nothing said on the way', wrong && west.join() === 'found widdershins', west.join(', '));
+    }
+
     // The second set: the parts of town built out since the first. Each is a long way off, so each is waited for.
     const PLACE = { 'avenue-of-trees': [128, -150], 'painted-walls': [-176, -188], 'square-station': [0.4, 675.6], footbridge: [95, 958], 'landing-jets': [-74.8, 1037.7] };
     const told = (what, timeout = 15000) => page.waitForFunction((what) => window.__said.includes(what), what, { timeout }).then(() => true, () => false);
@@ -426,7 +546,7 @@ if (only.includes('norfolk')) {
     const kept = again && (await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 30000 }).then(() => true, () => false));
     await sleep(1500);
     const visit = kept ? await look(page) : null;
-    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 23 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
+    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 25 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
   }
   check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | ') || `${said.warnings.length} warnings`);
   await context.close();

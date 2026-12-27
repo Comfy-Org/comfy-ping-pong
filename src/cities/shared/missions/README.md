@@ -22,7 +22,7 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `effects.js` | what a find does besides its toast: a sound, confetti, a dance |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
 | `Hud.js`, `missions.css` | the count in the corner, the mission tracker, the toast, the list |
-| `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 8 Easter eggs, 5 missions |
+| `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 6 missions (1 of them a race) |
 | `packs/sf.js` | a start on San Francisco's. Not switched on |
 
 No three.js anywhere in here, and nothing is added to the scene: no mesh, no material, no light.
@@ -79,7 +79,7 @@ Coordinates are metres on the ground in the street's own frame, `[x, z]`.
 | `{ type: 'found', ids: [...] }` or `{ kind }` | has found those entries, or every entry of a kind |
 | `{ type: 'all', of: [...] }` | has done each, in any order |
 | `{ type: 'any', of: [...] }` | has done any one |
-| `{ type: 'sequence', of: [...], within }` | has done them in order. With `within`, the clock starts on leaving the first, and running out starts it again |
+| `{ type: 'sequence', of: [...], within }` | has done them in order. With `within` it's a race: see below |
 
 Groups nest three deep. Progress through `all` and an untimed `sequence` is kept between visits; a timed one is a race, and isn't.
 
@@ -97,6 +97,25 @@ That is a view: a place to stand, and a thing to look at from it. It fires when 
 - The `facing` point is what's looked at. It needn't be anywhere a walker can get to, and it isn't held to the pack's `bounds`: it can be a ship in the river, or the sun.
 - It must be at least twice `r` from `at` (and outside an `area`'s box), so that "toward it" is the same way from anywhere in the place. `definePack` refuses one that's nearer.
 - Nothing checks that the thing can be seen from there. Stand there and look; `tests/missions-test.mjs --shots` pictures every view as it's found (`missions-view-<id>.png`), to be looked at again when what's between the two has changed.
+
+### `within`: a race
+
+A `sequence` with `within: seconds` is against the clock, and so is a mission with `order: 'sequence'` and `within`:
+
+```js
+{ id: 'victory-lap', kind: 'mission', title: 'Victory Lap', note: '…', order: 'sequence', within: 90,
+  steps: [{ title: 'On your marks', trigger: { type: 'near', at: START, r: 6, dwell: 1, still: true } }, … ] }
+```
+
+- The clock starts as the walker leaves the first step. Being at the first again is starting again, with all the time.
+- Running out of time is starting again too. A mission says so ("Out of time"), if it had got past its first step.
+- It may end where it began: a lap. Being there when that's the step that's due is the finish, not a new start.
+- A first step with `dwell` and `still` is a standing start: nobody begins the race by walking past, and the clock is held until the walker moves off.
+- While a mission against the clock is under way, the tracker shows its time left beside its name, and the list says how long it's given.
+- The clock doesn't stop when the walker steps off the street (into a public interior, say): `Missions.js` counts the time away and gives it to `Engine.pass()` on the way back.
+- A race isn't kept between visits: it's run in one go.
+
+Give it time by measuring, not by guessing: the browser check works out the shortest way on foot between a race's steps on the real ground, and fails one that a sprint (5.2 m/s) can't make with 15% of its time to spare.
 
 ### `chunk`: pieces of the city that are built late
 
@@ -144,7 +163,7 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - Nothing for the first 6 seconds on the street: the game's welcome has the screen.
 - Then a small count in the top right corner, under the status line (beside the options button on a phone).
 - A find is a toast under the count, off to the side, for about 4 seconds. Several take turns.
-- A mission under way has one line under the count: its name and how far along.
+- A mission under way has one line under the count: its name and how far along; and, if it's against the clock, its time left.
 - `J`, or a tap on the count, opens the list. `Esc` shuts it.
 - `H` hides the count with the game's other hints.
 - On a phone the open list stops above the game's own "drag to look" hint, and is where a find is seen: no toast is put under it. Both are rules in `missions.css`; the touch UI isn't touched.
@@ -159,11 +178,11 @@ node --test tests/missions.test.mjs            # no browser: the rules, the trig
 node tests/missions-test.mjs --url=…           # the real game: Norfolk, the stream, San Francisco, a phone
 ```
 
-The browser check walks Norfolk's ground out from the start and fails if any point of the pack can't be reached, is where a public interior stands you once you're in, or names a zone or chunk that isn't there. It stands at each view with the camera turned away and then toward it, and holds the Easter egg for looking into the sun to where the scene has its sun. Run it after moving anything in the scene that a pack points at.
+The browser check walks Norfolk's ground out from the start and fails if any point of the pack can't be reached, is where a public interior stands you once you're in, or names a zone or chunk that isn't there. It stands at each view with the camera turned away and then toward it, and holds the Easter egg for looking into the sun to where the scene has its sun. It measures every race on the ground, and runs the lap of the dome against its clock. Run it after moving anything in the scene that a pack points at.
 
 ## Adding to a pack
 
-Norfolk's pack was written in three rounds. The second is the pattern for more places, and the third for more views:
+Norfolk's pack was written in four rounds. The second is the pattern for more places, the third for more views, and the fourth for a race:
 
 1. Stand at the place in the game and look at it. Write what's there, not what the map calls it.
 2. Give a place a `near` circle that doesn't overlap another place's (the unit check refuses two that do), so walking up to one thing finds one thing.
@@ -177,3 +196,9 @@ For a view (`view()` in `packs/norfolk.js`):
 2. Keep the place to stand small (`r` of 5 or 6), and clear of every other place's circle.
 3. Say in the `hint` where to stand and which way to look: "From the south end of the pool, looking back at the dome".
 4. Run the browser check with `--shots`, and look at the picture it takes of the view.
+
+For a race (`lap()` in `packs/norfolk.js`):
+
+1. Make it of places that are already there and already checked (the lap goes by Full Circle's four sides), and put it `after` the mission that shows the way round.
+2. Give it a standing start in a small place off the usual way, so nobody is put on a clock by walking past.
+3. Run the browser check and read what it measures ("victory-lap: 361 m, 69 s of 90"). Set `within` so a sprint has time in hand and a jog (3.3 m/s) hasn't.

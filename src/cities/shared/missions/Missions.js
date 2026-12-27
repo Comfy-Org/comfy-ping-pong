@@ -57,6 +57,10 @@ export class Missions {
     this._host = null;
     this._mine = [];
     this._rev = -1;
+    /** What the tracker last showed of the Engine, and how long the walker's been off the street since it was last on it (s). */
+    this._shown = -1;
+    this._off = 0;
+    this._begun = false;
     this._at = { x: 0, z: 0, speed: 0, zone: '', lookX: 0, lookZ: 0, built: (id) => this._built(id) };
 
     this.engine.on('found', ({ entry, tally }) => {
@@ -84,8 +88,12 @@ export class Missions {
     // A public interior is off the street: its own doors are the only things F does in there.
     const inside = !!ex?.interiors?.state?.inside;
     const walking = !onAir(g, this.env) && !g.curtain && !!ex?.active && ex.world === this.pack.world && !ex.cinematic && !!w && !inside;
-    if (!walking) return void this._away();
+    if (!walking) return void this._away(dt);
     if ((this._since += dt) < this.grace) return;
+    // Back on the street: a race's clock ran on while the walker was off it.
+    if (this._off > 0) this.engine.pass(this._off);
+    this._off = 0;
+    this._begun = true;
     this.live = true;
     const hud = this._hud();
     hud?.show(!pictured(this.env));
@@ -100,12 +108,19 @@ export class Missions {
       this._look(at);
       this.engine.update(this._owed, at);
       this._owed = 0;
+      // Which mission is under way can change with nothing said (a race given up at its first step): the tracker follows.
+      if (hud && this._shown !== this.engine.rev) {
+        this._shown = this.engine.rev;
+        hud.tally(this.engine.tally(), this.engine.current());
+      }
     }
     this._offer(ex);
   }
 
   /** Nobody's walking the street (or it's the stream): nothing's shown, and no spot of ours is anywhere. */
-  _away() {
+  _away(dt = 0) {
+    // (Only once it's been going: nothing's on a clock before that. And no more than an hour of it is worth counting.)
+    if (this._begun) this._off = Math.min(3600, this._off + dt);
     if (!this.live && !this._host) return;
     this.live = false;
     this.hud?.show(false);
@@ -114,7 +129,7 @@ export class Missions {
 
   _hud() {
     if (this.hud || !this.Hud) return this.hud;
-    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, rows: () => this.engine.journal(), env: this.env, game: this.game });
+    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, rows: () => this.engine.journal(), clock: () => this.engine.clock(), env: this.env, game: this.game });
     this.hud.tally(this.engine.tally(), this.engine.current());
     return this.hud;
   }

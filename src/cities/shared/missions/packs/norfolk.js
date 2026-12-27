@@ -1,7 +1,7 @@
 /**
  * Norfolk's pack: what there is to find round Scope Plaza, on the way down to the river, and in
  * the parts of town built out since (cities/norfolk/index.js names this file as the city's
- * `missions`). Twenty-four places, eight Easter eggs and five missions.
+ * `missions`). Twenty-four places, nine Easter eggs and six missions.
  *
  * Everything is where the scene has it, in the scene's own frame (cities/norfolk/frame.js: +x
  * east-south-east, +z south-south-west, metres). Each point is on ground a walker can get to from
@@ -21,6 +21,19 @@ const ROUND = 64;
 const POOLSIDE = [-39.5, 44.5, 9.5, 78.5];
 /** A point on that walk, `quarter` quarter-turns round from its north side. */
 const side = (quarter) => [DOME[0] + Math.round(Math.sin((quarter * Math.PI) / 2)) * ROUND, DOME[1] - Math.round(Math.cos((quarter * Math.PI) / 2)) * ROUND];
+/**
+ * A lap of that walk against the clock: from a standing start on the north side (a second of
+ * standing there, which nobody does by walking past), by way of the other three, and back to
+ * where it began. `turn` is 1 by the east (as Full Circle names its sides) and -1 by the west.
+ * The whole way round is about 360 m on foot: a sprint has twenty seconds to spare, and a jog
+ * hasn't (tests/missions-test.mjs measures it on the real ground, and says if that stops being so).
+ */
+const LAP = 90;
+const lap = (turn) => [
+  { type: 'near', at: side(0), r: 6, dwell: 1, still: true },
+  ...[1, 2, 3].map((n) => ({ type: 'near', at: side(n * turn), r: 16 })),
+  { type: 'near', at: side(0), r: 16 },
+];
 /** The two ends of the concert hall's front, at the foot of its steps. */
 const FRONT = { north: [46, 38], south: [46, 88] };
 const end = (at) => ({ type: 'near', at, r: 5 });
@@ -283,6 +296,14 @@ export const pack = {
       trigger: { type: 'near', at: SECOND.station.at, r: 12, dwell: 8, still: true },
     },
     {
+      // The lap (below) the other way round: nothing says so, and it's as fast.
+      id: 'widdershins', kind: 'egg', title: 'Widdershins',
+      note: 'Round the dome the wrong way, from a standing start, and every bit as fast.',
+      trigger: { type: 'sequence', within: LAP, of: lap(-1) },
+      chunk: 'arena',
+      effect: ['ding', 'cheer'],
+    },
+    {
       // Anywhere on the river walk, standing still with the eye turned into the sun over the water.
       id: 'golden-hour', kind: 'egg', title: 'Golden Hour',
       note: 'Stood on the river walk and looked straight into the low sun.',
@@ -316,6 +337,16 @@ export const pack = {
       after: ['plaza-rounds'],
       steps: ['North side', 'East side', 'South side', 'West side'].map((title, quarter) => ({ title, trigger: { type: 'near', at: side(quarter), r: 16 } })),
       effect: ['fanfare', 'confetti'],
+    },
+    {
+      // The plaza's third: Full Circle again, against the clock. The list says how long; the tracker counts it down.
+      id: 'victory-lap', kind: 'mission', title: 'Victory Lap',
+      note: 'Once round the dome against the clock, from a standing start.',
+      after: ['full-circle'],
+      order: 'sequence',
+      within: LAP,
+      steps: ['On your marks: north side, standing', 'East side', 'South side', 'West side', 'North side again'].map((title, n) => ({ title, trigger: lap(1)[n] })),
+      effect: ['fanfare', 'cheer', 'confetti'],
     },
     {
       id: 'to-the-river', kind: 'mission', title: 'Down to the River',
