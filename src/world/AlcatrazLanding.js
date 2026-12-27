@@ -295,48 +295,69 @@ function visitorQueue(batch,wall,parent,m){
 // NPS embarkation EIS photo 11 and the Chronicle's August 2020 end view.
 // Keep the mapped wall line. The overhang, pitch and glazing depths are
 // estimated from the counter and the width of the street-facing end.
-const eave=.78,soffit=2.48,fascia=3.04;
+const eave=.78,soffit=2.48,fascia=2.99;
 function ticketOffice(batch,wall,solid,parent){
   const w=wall(xy(booth[2]),xy(booth[1])),len=w.length;
+  // Square the two returns to the counter. The mapped corners differ
+  // by a few centimetres, enough to detach the ribs from the cladding.
   const width=Math.hypot(booth[3][0]-booth[2][0],booth[3][1]-booth[2][1]);
-  const bronze=solid('#493e3b',.52),cap=solid('#726563',.43),dark=solid('#292929');
-  const teal=solid('#315457'),edge=solid('#658f8b',.48),sash=solid('#703f39',.58);
-  const metal=solid('#b0aaa1',.45);
+  const [ex,,ez]=w.point(0,0,-width);
+  const end=wall([ex,ez],w.origin);
+  const point=(x,d,h)=>w.point(x,h,d);
+  const bronze=solid('#403d3b',.48),cap=solid('#746f6d',.43),dark=solid('#222327');
+  const teal=solid('#365954'),edge=solid('#507a73',.42),sash=solid('#433432',.48);
+  const metal=solid('#9fa2a1',.37);
+  const sheet=new THREE.TextureLoader().load(new URL('./textures/bay-stop-aluminium.webp',import.meta.url).href);
+  sheet.wrapS=sheet.wrapT=THREE.RepeatWrapping;
+  sheet.repeat.set(.55,.55);
+  sheet.colorSpace=THREE.SRGBColorSpace;
+  sheet.anisotropy=4;
+  const basis=[w.tx-w.tz,w.tz+w.tx];
+  for(const material of [bronze,metal,teal]){
+    material.map=sheet;
+    material.userData={wallTiling:true,wallBasis:basis};
+  }
+  cap.map=sheet;
+  cap.userData.groundTiling=true;
+
   // Capture from the game looking over the counter at the Pier 31 shed.
   const probe=new RoomReflectionProbe(new URL('./textures/landing-ticket-reflection.webp',import.meta.url).href,{
     origin:w.origin,axis:[w.tx,w.tz],capture:[len/2,1.65,.42],min:[-16,0,-.22],max:[24,10,26],
   });
-  const glass=probe.apply(solid('#261d24',.38),{strength:.68,normalWeight:.48,blur:.82});
-  const boards=new THREE.TextureLoader().load(new URL('./textures/pier-17-lagoon-siding.webp',import.meta.url).href);
-  boards.wrapS=boards.wrapT=THREE.RepeatWrapping;
-  boards.repeat.set(.29,.45);
-  boards.colorSpace=THREE.SRGBColorSpace;
-  boards.anisotropy=4;
-  teal.map=boards;
-  teal.userData={wallTiling:true,wallBasis:[w.tx-w.tz,w.tz+w.tx]};
-  teal.color.set('#4b7377');
-  sash.emissive.set('#451f16');sash.emissiveIntensity=.38;
-  // The Chronicle's end view shows a broad folded counter below
-  // a recessed display. Omit the temporary advertising across the glass.
-  const fasciaMetal=solid('#706765',.45);
-  fasciaMetal.emissive.set('#393638');
-  const point=(x,d,h)=>w.point(x,h,d);
-  const end=wall(xy(booth[3]),xy(booth[2]));
+  const glass=probe.apply(solid('#283239',.27),{strength:.83,normalWeight:.64,blur:.45});
+  // The photo shows a dark fold beneath the hip flashing and a much
+  // lighter soffit. Sweep the folds around all four corners in one frame.
+  const rim=(d,y)=>[point(-d,d,y),point(len+d,d,y),point(len+d,-width-d,y),point(-d,-width-d,y)];
+  let lower=rim(.02,soffit+.058);
+  function fold(material,d,y){
+    const upper=rim(d,y);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      batch.quad(material,lower[i],lower[j],upper[j],upper[i]);
+    }
+    lower=upper;
+  }
+  fold(metal,eave-.065,soffit+.058);
+  fold(dark,eave-.065,soffit);
+  fold(bronze,eave,soffit);
+  fold(bronze,eave,fascia-.096);
+  fold(dark,eave-.045,fascia-.096);
+  fold(dark,eave-.045,fascia-.038);
+  fold(metal,eave+.012,fascia-.038);
+  fold(cap,eave+.012,fascia);
+  fold(cap,eave,fascia);
+  const labelY=(soffit+fascia-.096)/2;
 
   // Four standing-seam planes. Clip the ribs to the hips, then cover
   // their ends with the same raised section as the short ridge.
   const left=-eave,right=len+eave,mid=-width/2,run=width/2+eave;
-  const a=left+run,b=right-run,peak=fascia+.78;
-  w.box(fasciaMetal,left,right,soffit+.032,fascia-.04,-width-eave,eave);
-  w.box(dark,left-.02,right+.02,soffit,soffit+.036,-width-eave-.02,eave+.02);
-  // The recessed lining is visible over the counter from the queue.
-  w.panel(cap,left+.08,right-.08,soffit+.038,soffit+.076,eave+.006);
-  end.panel(cap,left+.08,width+eave-.08,soffit+.038,soffit+.076,eave+.006);
-  w.box(cap,left-.025,right+.025,fascia-.052,fascia,-width-eave-.025,eave+.025);
+  // The short end is foreshortened from the queue. Leave enough rise
+  // for the seam tops to show above the drip edge at walking height.
+  const a=left+run,b=right-run,peak=fascia+.96;
   const ridgeL=point(a,mid,peak),ridgeR=point(b,mid,peak);
   beam(batch,bronze,ridgeL,ridgeR,.094);
   function ribs(start,finish,at){
-    const n=Math.round((finish-start)/.52);
+    const n=Math.round((finish-start)/.65);
     for(let i=1;i<n;i++){
       const t=i*(finish-start)/n;
       const rise=Math.min(t,finish-start-t,run);
@@ -352,72 +373,75 @@ function ticketOffice(batch,wall,solid,parent){
     ribs(-width-eave,eave,(v,t,y)=>point(x-sign*t,v,y));
   }
 
-  // The body stops behind the glass. Two independent banks of sliding
-  // lights sit under the fascia, separated by a full-height metal post.
-  w.box(teal,.24,len,.06,soffit,-width,-.27);
-  w.box(teal,0,.24,.06,.964,-width,-.27);
-  w.box(teal,0,len,.06,.964,-.27,0);
-  w.box(dark,0,len,.06,.18,-width-.012,.018);
-  w.box(bronze,0,len,2.31,soffit,-.28,.015);
-  w.box(edge,-.095,len+.095,.935,1.01,-width-.07,.155);
-  w.box(dark,0,len,.897,.937,-.025,.055);
-  for(let i=1;i<12;i++){
-    const s=i*len/12;
-    w.box(teal,s-.028,s+.028,.18,.9,0,.026);
+  // Recess the glazing into the shell. Leave the corner open behind
+  // both banks so the two views share one continuous deep window reveal.
+  w.box(dark,.045,len-.045,.057,.176,-width+.045,-.045);
+  w.box(teal,0,len,.176,.94,-width,0);
+  w.box(dark,0,len,.94,.963,-width,.035);
+  w.box(edge,-counterDepth,len+.044,.963,1.047,-width-.045,counterDepth);
+  w.box(metal,-.155,len+.022,1.047,1.061,-width-.024,.16);
+  w.box(dark,-.028,len+.028,2.396,soffit+.062,-width-.028,.026);
+  w.box(bronze,.85,len-.14,1.061,2.396,-width+.13,-.88);
+  w.box(dark,.8,len-.14,1.061,1.31,-width+.13,-.83);
+  w.box(dark,len/2-.05,len/2+.05,1.061,2.396,-.88,-.29);
+  w.box(teal,.13,len,1.061,2.396,-width,-width+.13);
+  w.box(teal,len-.14,len,1.061,2.396,-width+.13,-.29);
+
+  // Vertical metal pans below the sill continue around the closed
+  // sides. The raised folds share the wall line at the bottom of each rib.
+  function siding(face,span,count,fullHeight=false){
+    for(let j=1;j<count;j++){
+      const x=span*j/count;
+      face.box(teal,x-.036,x+.036,.176,.94,0,.031);
+      if(fullHeight)face.box(teal,x-.036,x+.036,1.061,2.396,0,.031);
+    }
   }
-  for(const x of [.064,len/2,len-.064]){
-    w.box(metal,x-.064,x+.064,1.01,soffit,-.28,.026);
-    w.box(bronze,x-.072,x+.072,2.31,soffit,-.28,.046);
+  const [bx,,bz]=w.point(len,0,-width);
+  siding(w,len,17);
+  siding(end,width,8);
+  siding(wall([bx,bz],end.origin),len,17,true);
+  siding(wall(xy(booth[1]),[bx,bz]),width,8,true);
+
+  // Two shutter housings over bronze sliding lights, as in the oblique
+  // NPS view. Separate tracks let the meeting rails overlap in depth.
+  for(const x of [.078,len/2,len-.078]){
+    w.box(metal,x-.078,x+.078,1.061,2.396,-.29,.016);
   }
   for(let i=0;i<2;i++){
-    const l=i*len/2+(i===0 ? .128 : .064),r=(i+1)*len/2-(i===0 ? .064 : .128);
-    w.panel(glass,l,r,1.01,2.32,-.19);
-    for(let j=0;j<=12;j++){
-      const x=l+(r-l)*j/12,strong=j%2===0,half=strong ? .027 : .011;
-      w.box(sash,x-half,x+half,1.01,2.32,-.215,strong?-.086:-.156);
+    const l=i*len/2+(i===0 ? .156 : .078),r=(i+1)*len/2-(i===0 ? .078 : .156);
+    w.box(metal,l,r,2.236,2.396,-.24,.016);
+    w.box(dark,l,r,2.213,2.236,-.23,.008);
+    w.box(sash,l,r,1.061,1.104,-.22,-.064);
+    for(let j=0;j<6;j++){
+      const a=l+(r-l)*j/6,b=l+(r-l)*(j+1)/6,d=j%2?-.188:-.124;
+      w.panel(glass,a,b,1.104,2.213,d);
+      for(const x of [a+.018,b-.018])w.box(sash,x-.018,x+.018,1.104,2.213,d-.018,d+.035);
+      w.box(sash,a,b,1.91,1.929,d-.01,d+.02);
+      w.box(bronze,a,b,1.104,1.162,d-.012,d+.025);
     }
-    for(const y of [1.036,1.58,2.20]){
-      w.box(sash,l,r,y-.016,y+.016,-.20,-.142);
-    }
-    w.box(sash,l,r,2.266,2.338,-.23,-.052);
-    w.box(metal,l,r,1.014,1.038,-.22,.16);
-    const letters=facadeLettering(parent,w,i?'TICKETS':'WILL CALL',(l+r)/2,2.72,eave+.01,2.34,.452,'#f4f4eb','Arial');
+    const letters=facadeLettering(parent,w,i?'TICKETS':'WILL CALL',(l+r)/2,labelY,eave+.01,2.34,.452,'#f4f4eb','Arial');
     letters.material.emissiveMap=letters.material.map;
     letters.material.emissive.set('#87837d');
   }
-  // Wrap the kiosk around the street end, within the existing
-  // barrier. The display depth and concealed mullion spacing are estimates.
-  end.box(dark,0,width,1.01,soffit,-.29,-.21);
-  end.box(bronze,0,width,2.28,soffit,-.23,.016);
   // The approach faces the street at right angles to the long counter.
   // Use its own in-game view so the reflection follows that sightline.
   const street=new RoomReflectionProbe(new URL('./textures/landing-ticket-street.webp',import.meta.url).href,{
     origin:end.origin,axis:[end.tx,end.tz],capture:[end.length/2,1.68,.35],
     min:[-10,0,-.31],max:[17,11,23],
   });
-  const display=street.apply(solid('#152229',.32),{strength:.45,normalWeight:.54,blur:.70});
-  end.panel(display,.14,width-.14,1.08,2.28,-.145);
-  for(const x of [0,width-.14])end.box(metal,x,x+.14,1.01,soffit,-.29,.03);
-  for(let i=1;i<4;i++){
-    const x=.14+(width-.28)*i/4;
-    end.box(bronze,x-.027,x+.027,1.08,2.28,-.16,-.067);
+  const display=street.apply(solid('#172832',.32),{strength:.64,normalWeight:.62,blur:.55});
+  for(const pane of [glass,display]){
+    pane.transparent=true;
+    pane.opacity=.64;
+    pane.depthWrite=false;
+    pane.forceSinglePass=true;
   }
-  end.box(edge,-.07,width+.155,.94,1.08,.012,.17);
-  end.box(metal,-.07,width+.155,1.08,1.10,-.20,counterDepth);
-  end.box(dark,0,width,.87,.94,-.02,.099);
-  for(let i=1;i<6;i++){
-    const x=i*width/6;
-    end.box(teal,x-.035,x+.035,.18,.87,0,.03);
-  }
-  // The far end remains enclosed by painted boards.
-  w.box(bronze,len-.014,len+.014,1.015,soffit,-width+.045,-.088);
-  w.box(teal,len-.024,len+.024,1.09,2.37,-width+.13,-.17);
-  for(let j=0;j<=8;j++){
-    const x=.045+j*(len-.09)/8;
-    w.box(teal,x-.035,x+.035,.18,soffit,-width-.042,-width);
-  }
-  w.box(metal,0,len,2.38,soffit,-width-.045,-width);
-  facadeLettering(parent,end,'TICKETS',width/2,2.72,eave+.02,2.12,.46,'#f4f4eb','Arial');
+  // Retain the broad display opening without the temporary vinyl banner.
+  end.panel(display,.13,width-.29,1.142,2.339,-.153);
+  end.box(metal,0,.13,1.061,2.396,-.29,.02);
+  end.box(metal,.13,width-.29,1.061,1.142,-.21,-.052);
+  end.box(sash,.13,width-.29,2.339,2.396,-.2,-.062);
+  facadeLettering(parent,end,'TICKETS',width/2,labelY,eave+.02,2.12,.46,'#f4f4eb','Arial');
 }
 
 // OSM ways 314191288 and 740486822. The boarding float and its ramp
@@ -508,7 +532,7 @@ export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,pai
   m.rail.emissive.set('#676f76');m.rail.emissiveIntensity=.34;
   const {furniture:sunlight,paving:pavingLight,boarding}=courtSunlight();
   // Street View shows slab joints at the entry. The NPS court photograph
-  // shows exposed aggregate at the tables. The joint behind the kiosk is estimated.
+  // shows exposed aggregate at the tables. The picnic court boundary is estimated.
   const northJoint=blend(deck[5],deck[6],.34),southJoint=blend(deck[7],deck[8],.70);
   const entry=[...deck.slice(0,6),northJoint,southJoint,...deck.slice(8)];
   const picnicCourt=[northJoint,deck[6],deck[7],southJoint];
@@ -518,7 +542,12 @@ export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,pai
   const asphalt=solid('#fcf7ef');asphalt.map=aggregate;
   asphalt.emissive.set('#8b8075');asphalt.emissiveIntensity=.42;
   asphalt.userData.groundTiling=true;
-  ground.floor(pavingLight.apply(concrete.clone(),[1,0,0]),entry.map(xy),.057);
+  // Keep one walk plane beneath the scored sidewalk and the darker
+  // aggregate around the counters visible in the Chronicle street view.
+  const forecourt=asphalt.clone();
+  forecourt.color.set('#cecfd1');
+  forecourt.emissiveIntensity=.24;
+  ground.floor(pavingLight.apply(forecourt,[.93,0,.07]),entry.map(xy),.057);
   boardingCourt(ground,wall,solid,boarding,picnicCourt,boarding.apply(asphalt,[.93,0,.07]));
   buildLandingPaving(parent,pavingLight,entry,curb);
   const quayWall=wall(...quay.map(xy));

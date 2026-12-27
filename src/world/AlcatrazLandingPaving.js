@@ -66,7 +66,10 @@ export function buildLandingPaving(parent,sunlight,entry,curb){
     for(let k=1;k<points.length-1;k++)indices.push(first,first+k,first+k+1);
   }
   for(const face of faces){
-    strips(face.map(i=>perimeter[i]),0,(column,i)=>{
+    // End the concrete at a full joint before the ticket office. The
+    // eighth row is estimated. Clip each triangle to retain the curb bends.
+    const approach=clip(face.map(i=>perimeter[i]),1,8*pitch[1],-1);
+    strips(approach,0,(column,i)=>{
       strips(column,1,(cell,j)=>patch(cell,i,j));
     });
   }
