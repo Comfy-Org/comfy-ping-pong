@@ -8,6 +8,9 @@ import { turned } from './WaterfrontFixtures.js';
 // arrises and the clear pavement line fixed at the surveyed corners.
 const shafts=[[-16.45,-14.92],[-6.13,-4.51],[4.51,6.13],[14.92,16.45]];
 const hoodHalf=4.42,coursePitch=(9.34-.054)/14;
+const openings=[
+  [-14.92,-6.13,[-12.50,-8.65]],[-4.51,4.51,[-2.03,2.03]],[6.13,14.92,[8.53,12.62]]
+];
 
 // The sun shadow map stops short of Broadway. Project the cornice,
 // awning and pilaster shade onto the street elevation in local metres.
@@ -46,13 +49,29 @@ function streetPlaster(w,solid){
     fade(0,8.43,0,7.6,'#171729b0','#18152b00');
     ctx.fillRect(x,7.6,8.79,.83);
   }
-  ctx.fillStyle='#24203580';
+  fade(0,4.18,0,2.75,'#24203594','#24203500');
   ctx.beginPath();
   ctx.moveTo(-hoodHalf,8.68);ctx.lineTo(hoodHalf,8.68);
-  ctx.lineTo(3.38,3.12);ctx.lineTo(-6.06,3.12);
+  ctx.lineTo(3.38,2.75);ctx.lineTo(-6.06,2.75);
   ctx.fill();
   fade(0,5.25,0,.18,'#231f2ec0','#231f2e19');
   ctx.fillRect(-4.51,.18,9.02,5.07);
+  // Carry the deep doorway shadows around the full returns and
+  // separate the cast base and string course from the wall fields.
+  for(const [a,b,doors] of openings){
+    fade(0,5.04,0,4.74,'#30283290','#30283200');
+    ctx.fillRect(a,4.74,b-a,.30);
+    for(const x of doors){
+      fade(x-1,0,x-1.32,0,'#352c2a94','#352c2a00');
+      ctx.fillRect(x-1.32,0,.32,4.88);
+      fade(x+1,0,x+1.12,0,'#231d2770','#231d2700');
+      ctx.fillRect(x+1,0,.12,4.88);
+    }
+    fade(0,.75,0,.94,'#e9d4b524','#e9d4b500');
+    ctx.fillRect(a,.75,b-a,.19);
+    ctx.fillStyle='#48393672';
+    ctx.fillRect(a,.72,b-a,.024);
+  }
   const image=ctx.getImageData(0,0,canvas.width,canvas.height);
   let seed=32016321;
   for(let i=0;i<image.data.length;i+=4){
@@ -71,6 +90,38 @@ function streetPlaster(w,solid){
   mat.emissive.set('#777982');
   mat.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
   return mat;
+}
+
+// In Rivera's view the left high windows are in shade. Across the
+// other pair the raised shades expose a band of cool transmitted light.
+// Keep the backing in the glazing batch so reflections still move over it.
+export function broadwayWindowBacking(){
+  const tile=document.createElement('canvas');
+  tile.width=1024;tile.height=256;
+  const ctx=tile.getContext('2d');
+  for(const [i,drop] of [.74,.81,.41,.51].entries()){
+    const x=i*256,y=drop*256;
+    const glass=ctx.createLinearGradient(0,0,0,256);
+    glass.addColorStop(0,'#10131b');
+    glass.addColorStop(.76,i<2?'#273248':'#728fb0');
+    glass.addColorStop(1,'#263045');
+    ctx.fillStyle=glass;
+    ctx.globalAlpha=.58;
+    ctx.fillRect(x,0,256,256);
+    ctx.fillStyle='#141621';
+    ctx.fillRect(x,0,256,y);
+    ctx.fillStyle='#060911';
+    ctx.fillRect(x,y-4,256,6);
+    for(let j=0;j<3;j++){
+      ctx.fillStyle='rgba(9,14,22,.63)';
+      ctx.fillRect(x+18+j*85,y,4,256-y);
+    }
+    ctx.globalAlpha=1;
+  }
+  const map=new THREE.CanvasTexture(tile);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.anisotropy=4;
+  return map;
 }
 
 export function broadwayStorefront(batch,f,solid,glass,{sash,cloth,stone,iron}){
@@ -103,12 +154,14 @@ export function broadwayStorefront(batch,f,solid,glass,{sash,cloth,stone,iron}){
     for(const [l,r] of [[6.13,10.31],[10.74,14.92]]){
       const [a,b]=range(l,r);
       f.box(shade,a,b,6.31,8.39,-1.25,-.56);
-      glass.addPanel(f,[a,b],[6.31,8.39],{columns:[0,3],rows:[0,1],depth:-.51,filter:[.32,.38,.64]});
+      const index=(side<0?0:2)+(l===6.13?0:1);
+      glass.addPanel(f,[a,b],[6.31,8.39],{columns:[index*3,index*3+3],rows:[0,1],
+        depth:-.51,filter:[.32,.38,.64],backingRect:[(index+.01)/4,0,(index+.99)/4,1]});
       for(let j=0;j<=3;j++){
         const x=a+(b-a)*j/3;
         f.box(steel,x-.035,x+.035,6.31,8.39,-.53,-.42);
       }
-      for(const y of [6.31,7.17,8.29])f.box(steel,a,b,y,y+.065,-.53,-.41);
+      for(const y of [6.31,8.29])f.box(steel,a,b,y,y+.065,-.53,-.41);
       f.box(sill,a,b,6.24,6.32,-.57,-.04);
       f.box(sash,a,b,8.35,8.48,-.54,.49);
       f.box(steel,a,b,8.15,8.36,.39,.49);
@@ -117,51 +170,84 @@ export function broadwayStorefront(batch,f,solid,glass,{sash,cloth,stone,iron}){
 
   // In the Rivera view the outside pairs read as dark panelled
   // leaves, with light through the centre pair under the hood.
-  const panel=solid('#21212a',.65);
-  for(const [a,b,doors] of [
-    [-14.92,-6.13,[-12.72,-9.18]],[-4.51,4.51,[-1.98,1.98]],[6.13,14.92,[8.42,12.42]]
-  ]){
+  const panel=solid('#25242b',.65);
+  panel.emissive.set('#121117');
+  const reveal=solid('#83796e');
+  for(const [a,b,doors] of openings){
     const middle=a<0 && b>0;
     const face=middle?-.74:-.09, depth=middle?-1.15:-.52;
+    // Recess the lower field below a shallow projecting belt. The
+    // outside bays meet a heavier stone base in the street photo.
+    function field(l,r){
+      f.box(plaster,l,r,.054,4.985,-1.25,face);
+      if(!middle){
+        f.box(sill,l,r,.054,.19,face,face+.052);
+        f.box(plaster,l,r,.19,.72,face,face+.033);
+      }
+    }
+    if(!middle)f.box(trim,a,b,4.985,5.056,-.16,-.016);
     let left=a;
     for(const x of doors){
-      f.box(plaster,left,x-.92,.054,4.985,-1.25,face);
+      field(left,x-.92);
       f.box(plaster,x-.92,x+.92,4.76,4.985,-1.25,face);
       f.box(shade,x-.92,x+.92,.054,4.76,-1.25,depth-.06);
       const surround=middle?sill:trim;
       for(const s of [-1,1]){
+        // Splay the stone cheeks back to a narrower steel opening.
+        const outer=x+s*.92, inner=x+s*.837;
+        batch.quad(reveal,f.point(outer,.087,face+.045),f.point(inner,.087,depth+.05),
+          f.point(inner,4.76,depth+.05),f.point(outer,4.76,face+.045));
         const edge=x+s*.98;
         f.box(surround,edge-.07,edge+.07,.054,4.89,face-.03,face+.092);
-        f.box(steel,edge-.11,edge+.11,.054,4.76,depth-.06,depth+.067);
+        f.box(steel,inner-.039,inner+.039,.087,4.76,depth-.06,depth+.067);
       }
       f.box(surround,x-1.05,x+1.05,4.76,4.89,face-.03,face+.092);
+      f.box(shade,x-.92,x+.92,4.62,4.76,depth-.05,face+.022);
       f.box(sill,x-.92,x+.92,.054,.087,depth-.05,face+.055);
       if(middle){
-        glass.addPanel(f,[x-.91,x+.91],[.10,4.76],{columns:[0,2],rows:[0,2],depth,filter:[.11,.10,.12]});
+        glass.addPanel(f,[x-.91,x+.91],[.10,4.76],{columns:[0,2],rows:[0,2],depth,filter:[.21,.19,.18]});
         f.box(steel,x-.036,x+.036,.10,4.76,depth-.04,depth+.06);
-        for(const y of [.087,2.39,4.65])f.box(steel,x-.92,x+.92,y,y+.106,depth-.04,depth+.07);
+        for(const y of [.087,2.39,4.55])f.box(steel,x-.92,x+.92,y,y+.106,depth-.04,depth+.07);
       }else{
         f.box(steel,x-.92,x+.92,.087,4.76,depth-.07,depth);
         for(const dx of [-.43,.43]){
           const at=x+dx;
           for(const [lo,hi] of [[.25,1.42],[1.59,2.15],[2.37,4.55]]){
             f.box(sash,at-.36,at+.36,lo,hi,depth,depth+.037);
-            f.box(panel,at-.307,at+.307,lo+.055,hi-.055,depth+.037,depth+.064);
+            // The panel sits behind the four bevels, with the lower bevel
+            // catching daylight from the street.
+            const ring=(width,h,d)=>[[-width,lo+h],[width,lo+h],[width,hi-h],[-width,hi-h]]
+              .map(([u,y])=>f.point(at+u,y,d));
+            const outer=ring(.36,0,depth+.037),rim=ring(.337,.025,depth+.095);
+            const inset=ring(.285,.09,depth+.045);
+            batch.quad(panel,...inset);
+            for(let i=0;i<4;i++){
+              const j=(i+1)%4;
+              batch.quad(sash,outer[i],outer[j],rim[j],rim[i]);
+              batch.quad(i===0?iron:steel,rim[i],rim[j],inset[j],inset[i]);
+            }
           }
         }
         f.box(sash,x-.034,x+.034,.09,4.76,depth,depth+.073);
       }
       left=x+.92;
     }
-    f.box(plaster,left,b,.054,4.985,-1.25,face);
+    field(left,b);
   }
   f.box(plaster,-4.51,4.51,4.985,9.33,-1.25,-.13);
-  // Recess the head, shade the underside and turn the valance down
-  // across the street face. Clear height and throw are estimates.
-  const corner=(s,top)=>f.point(s*hoodHalf,top?8.68:5.23,top?-.08:2.34);
-  batch.quad(cloth,corner(-1,false),corner(1,false),corner(1,true),corner(-1,true));
+  // The dark canvas is taut at the head, with a shallow belly at
+  // the hem. Its cheeks close against the recessed wall at both ends.
+  const section=[[-.13,8.68],[.56,7.58],[1.42,6.36],[2.22,5.39],[2.34,5.23]];
+  const corner=(side,[d,y])=>f.point(side*hoodHalf,y,d);
+  cloth.color.set('#1a1921');
+  cloth.emissive.set('#0f0f18');
+  for(let i=1;i<section.length;i++){
+    const a=section[i-1],b=section[i];
+    batch.quad(cloth,corner(-1,b),corner(1,b),corner(1,a),corner(-1,a));
+    for(const s of [-1,1])
+      batch.triangle(cloth,f.point(s*hoodHalf,5.23,-.13),corner(s,b),corner(s,a));
+  }
   for(const s of [-1,1]){
-    batch.triangle(cloth,f.point(s*hoodHalf,5.23,-.1),corner(s,false),corner(s,true));
     const x=s*3.96;
     f.box(iron,x-.15,x+.15,3.18,3.66,-.76,-.32);
     f.box(stone,x-.11,x+.11,3.26,3.55,-.33,-.30);

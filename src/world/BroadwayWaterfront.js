@@ -8,7 +8,7 @@ import { pierCoordinates, pierPoint as xy, reflectionBox } from './PierOne.js';
 import { beam, parkBench, turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
-import { broadwayStorefront, broadwayEnds, broadwayRoof } from './BroadwayStorefront.js';
+import { broadwayStorefront, broadwayEnds, broadwayRoof, broadwayWindowBacking } from './BroadwayStorefront.js';
 import { arcadePaving, buildBroadwayCorner } from './BroadwayCorner.js';
 import { GroundSunMask } from './GroundSunMask.js';
 import { makeCar } from '../vehicles/Cars.js';
@@ -62,6 +62,9 @@ const seats=[[-290.02,13.09],[-290,12.38],[-292.77,13.12],[-292.73,12.32],
   [-280.73,12.76],[-280.83,12.13],[-283.60,12.88],[-283.56,12.07],[-274.60,11.89],
   [-274.63,12.69],[-271.87,11.95],[-271.77,12.58]];
 const pots=[-354.8,-345.35,-334.58];
+// Keep the pole base on the level island, between the boarding strip
+// and the clear 1.7 m walk. The old location straddled the incline.
+const platformLamp=[-365.7,-19.10];
 const zone={id:'broadway-waterfront',name:'Broadway · The Embarcadero'};
 export function broadwayWaterfrontZone(x,z){
   const [u,v]=pierCoordinates(x,z);
@@ -82,7 +85,7 @@ export function allowBroadwayWaterfront(extend,colliders){
   for(const path of [southCross,northCross,westWalk])pathFootprint(extend,path,1.56);
   pathFootprint(extend,[[-331.1,-28.28],[-326.50,-28.46]],.81);
   pathFootprint(extend,[[-358.37,-17.86],[-365,-17.69]],.83);
-  for(const [u,v,r,t] of [...seats.map(([u,v])=>[u,v,1,.30]),...pots.map(u=>[u,2.55,.49,.49]),[-286.45,12.38,.36,.36]]){
+  for(const [u,v,r,t] of [[...platformLamp,.22,.22],...seats.map(([u,v])=>[u,v,1,.30]),...pots.map(u=>[u,2.55,.49,.49]),[-286.45,12.38,.36,.36]]){
     const [x,z]=xy([u,v]);
     colliders.push({name:'Broadway promenade fixture',minX:x-r-.05,maxX:x+r+.05,minZ:z-t-r*.17,maxZ:z+t+r*.17});
   }
@@ -117,7 +120,7 @@ function facade(batch,wall,solid,parent,buildings,project){
     const [u,v]=pierCoordinates(...project(b.p[0]));return v<0 && Math.hypot(u-center,v)<140;
   }).map(b=>reflectionBox(b.p.map(project),b.h));
 
-  const glass=new CurtainWallGlazing(boxes,{steelSash:true,waterLevel:-2.2});
+  const glass=new CurtainWallGlazing(boxes,{steelSash:true,waterLevel:-2.2,backingMap:broadwayWindowBacking()});
   function pane(w,a,b,lo,hi,panes,depth=.012,filter=[.46,.48,.54]){
     w.panel(sash,a,b,lo,hi,depth);
     glass.addPanel(w,[a+.065,b-.065],[lo+.065,hi-.065],{columns:[Math.floor(a),Math.floor(a)+panes],rows:[0,1],
@@ -198,6 +201,12 @@ function facade(batch,wall,solid,parent,buildings,project){
       for(const [u,v] of [[l,l+inset],[r-inset,r]])
         bay.box(cast,u,v,.58,4.76,-.43,.055);
       pane(bay,l+inset,r-inset,3.10,4.76,2,-.32,[.31,.40,.46]);
+      // Let the two central doors pick up daylight through the two
+      // tiers of actual openings on the far side of the building.
+      if(i===1){
+        glass.addDaylightOpening(bay,l+inset,r-inset,3.10,4.76,2,1,-.32);
+        glass.addDaylightOpening(bay,l+inset,r-inset,.58,1.86,1,1,-.30);
+      }
       pane(bay,l+inset,r-inset,.58,1.86,1,-.30,[.28,.36,.42]);
       bay.box(cast,l+inset,r-inset,1.86,3.10,-.43,.01);
       bay.box(jamb,l+inset,r-inset,3.01,3.10,-.32,.08);
@@ -1308,13 +1317,16 @@ function broadwayTracks(batch,ground,wall,solid,concrete,warning){
     const far=t=>THREE.MathUtils.lerp(b,d,t)-bedHalf;
     for(let j=1;j<breaks.length;j++){
       const i=breaks[j-1],k=breaks[j];
-      const cross=crossingAxes.some(axis=>Math.abs(x((i+k)/2)-axis)<crossingHalf);
+      const crossing=crossingAxes.findIndex(axis=>Math.abs(x((i+k)/2)-axis)<crossingHalf);
+      const cross=crossing!==-1;
       const strip=(mat,from,to)=>ground.floor(mat,[
         [x(i),from(i)],[x(k),from(k)],[x(k),to(k)],[x(i),to(i)]
       ].map(xy),level);
       strip(cross?panel:bed,near,far);
       for(const [limit,sign] of [[near,1],[far,-1]]){
         strip(edge,limit,t=>limit(t)+sign*.21);
+        // The boarding side is poured as part of the landing below.
+        if(cross && (crossing===0?sign===1:sign===-1))continue;
         if(atPierSeven){
           // The Pier 5 bed is 1.95 m from each track axis and stands
           // above the road. Roll the shoulder into the asphalt instead
@@ -1387,15 +1399,50 @@ function broadwayTracks(batch,ground,wall,solid,concrete,warning){
   }
   for(const [a,b] of [[[-364.5,-19.66],[-387.4,-19.24]],[[-326.77,-27.80],[-302.41,-28.38]]])
     batch.strip(warning,[xy(a),xy(b)],.36,.126);
-  // Each boarding island used to have a flat, suspended connector.
-  for(const [a,b] of [[[-358.37,-17.86],[-364.52,-17.69]],[[-331.1,-28.28],[-326.76,-28.46]]]){
-    const w=wall(xy(a),xy(b));
-    const p=(s,d)=>w.point(s,0,d);
-    const grade=(x,z)=>-.076+.196*((x-w.origin[0])*w.tx+(z-w.origin[1])*w.tz)/w.length;
-    const ring=[p(0,-.85),p(w.length,-.85),p(w.length,.85),p(0,.85)];
-    ground.floor(concrete,ring.map(([x,,z])=>[x,z]),grade);
-    for(const d of [-.85,.85])batch.quad(edge,w.point(0,-.09,d),w.point(w.length,-.09,d),
-      w.point(w.length,.12,d),w.point(0,-.076,d));
+  // The street photo shows a continuous concrete table across the
+  // tracks. Keep the whole crossing flat. The grade up to the island
+  // starts at the edge of that table, clear of the through walk.
+  for(const [index,path] of [northCross,southCross].entries()){
+    const dir=index===0?-1:1, axis=path[4][0],at=axis+dir*crossingHalf;
+    const v=path[index===0?3:5][1],landing=v-dir*.95;
+    const limit=x=>trackLimits(x)[index]+dir*(shoulder-.21);
+    // Split the landing at the same change in rail tangent as the bed.
+    const stations=[axis-crossingHalf,axis+crossingHalf];
+    for(const [x] of railStations)if(Math.abs(x-axis)<crossingHalf)stations.push(x);
+    stations.sort((a,b)=>a-b);
+    for(let i=1;i<stations.length;i++){
+      const a=stations[i-1],b=stations[i];
+      // Match the ramp toe vertex for vertex to avoid a hairline
+      // crack when the world positions are rounded to GPU precision.
+      const section=x=>[limit(x),v+dir*.85,v,v-dir*.85,landing].map(d=>xy([x,d]));
+      const left=section(a),right=section(b);
+      for(let j=1;j<left.length;j++)
+        ground.floor(panel,[left[j-1],right[j-1],right[j],left[j]],-.086);
+    }
+
+    // Land on the two surveyed edges either side of the platform
+    // centre. Follow their skew rather than overlapping the platform.
+    const island=platforms[index],tip=island[0];
+    const point=([x,d],h)=>{const [px,pz]=xy([x,d]);return [px,h,pz];};
+    const center=point([at,v],-.086),end=point(tip,.12);
+    for(const side of [-1,1]){
+      const p=side>0?island[1]:island.at(-1);
+      const width=.85*side;
+      const start=point([at,v+width],-.086);
+      const finish=point([tip[0]+width*(p[0]-tip[0])/(p[1]-tip[1]),tip[1]+width],.12);
+      ground.quad(concrete,center,start,finish,end);
+      // Fill the strip between the north ramp and the track shoulder.
+      // Match the existing crossing and taper into the island's nose.
+      if(index===0 && side<0){
+        const toe=point([at,trackLimits(at)[index]],-.086);
+        const corner=point(island.at(-1),.12);
+        ground.quad(concrete,start,toe,corner,finish);
+        batch.quad(edge,point([at,trackLimits(at)[index]],-.09),point(island.at(-1),-.09),corner,toe);
+      }else{
+        const foot=([x,,z])=>[x,-.09,z];
+        batch.quad(edge,foot(start),foot(finish),finish,start);
+      }
+    }
   }
 }
 
@@ -1527,7 +1574,7 @@ function crossing(batch,ground,wall,solid,concrete,roads,frontage){
   for(const [path,pads] of [[southCross,southPads],[northCross,northPads]]){
     const u=path[4][0],[near,far]=trackLimits(u);
     // Stop 15 cm short of the 1.7 m wide boarding ramps.
-    ladder([pads.east,curb(pads.east)-.66],[u,path===northCross ? northCross[3][1]+1 : near+.16]);
+    ladder([pads.east,curb(pads.east)-.66],[u,path===northCross ? northCross[3][1]+1.05 : near+.16]);
     ladder([u,path===southCross ? southCross[5][1]-1.05 : far-.16],[pads.west,pads.limit+.72]);
   }
   // Stop bars on the two approaches, clear of the tram shoulders.
@@ -1545,9 +1592,9 @@ function crossing(batch,ground,wall,solid,concrete,roads,frontage){
     crossBroadway.box(white,j,j+.48,-.083,-.072,-1.36,1.36);
   broadwayTracks(batch,ground,wall,solid,concrete,warning);
   const lamp=solid('#637776'),plate=solid('#dad8cd');
-  for(const [u,v] of [[-350.2,1.35],[-363.1,-18.7]]){
+  for(const [u,v,base] of [[-350.2,1.35,.054],[...platformLamp,.12]]){
     const [x,z]=xy([u,v]);
-    turned(batch,lamp,x,z,[[.055,.23],[.14,.27],[.26,.18],[.8,.14],[3.72,.082],[3.90,.11]],12);
+    turned(batch,lamp,x,z,[[base,.23],[base+.085,.27],[base+.205,.18],[.8,.14],[3.72,.082],[3.90,.11]],12);
     const w=wall(xy([u,v]),xy([u+1,v]));
     w.box(lamp,-.37,.37,3.7,4.05,-.054,.054);
     w.panel(plate,-.29,.29,3.78,3.96,.057);
