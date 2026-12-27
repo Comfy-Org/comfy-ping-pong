@@ -87,8 +87,8 @@ export function buildScopeArena(footprint, shadows) {
   const intrados = 99.5 / 2;
   const beam = intrados + 4.5;
   const seatR = beam - 0.45;
-  const lip = beam + 1;
-  const springR = lip - 2.1;
+  const lip = beam + 1.44;
+  const springR = beam - 1.1;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
@@ -109,8 +109,8 @@ export function buildScopeArena(footprint, shadows) {
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
   // Back the open joints between precast sectors. Return the coping
   // over the sloping fascia and into the continuous recessed gutter.
-  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [lip - 0.86, SOFFIT + 0.04],
-    [lip - 0.76, SOFFIT + 0.28], [lip - 0.18, RIM_Y - 0.12]]);
+  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [lip - 1.3, SOFFIT + 0.04],
+    [lip - 1.15, SOFFIT + 0.28], [lip - 0.34, RIM_Y - 0.12]]);
   sweep(edges, [[lip - 0.16, RIM_Y - 0.14], [lip, RIM_Y - 0.1],
     [lip, RIM_Y + 0.025], [lip - 0.06, RIM_Y + 0.06],
     [lip - 0.42, RIM_Y + 0.04], [lip - 0.49, RIM_Y - 0.09]]);

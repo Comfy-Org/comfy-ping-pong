@@ -412,7 +412,7 @@ export class Ground {
     screens.position.y = STREET;
     this.chunks.addStatic('monticello-windbreaks', screens, SCREEN_RANGES);
     monticelloNorth(plan, avenues, kerbs, roadway, mass);
-    boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway);
+    boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
     rotundaApproach(plan, avenues, roadway, kerbs, mass, turf);
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
@@ -581,7 +581,7 @@ export class Ground {
         continue;
       }
       if (b.id === canopyId) {
-        this.colliders.push(...exhibitionCanopy(mass, b, shadows, towerPanes, STREET, roofDecks));
+        this.colliders.push(...exhibitionCanopy(mass, b, shadows, granby.glass, STREET, roofDecks));
         continue;
       }
       if (eastEdge(granby, eastSurfaces, b)) continue;

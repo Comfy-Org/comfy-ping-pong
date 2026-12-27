@@ -6,7 +6,7 @@ import { edgeFrame } from './Frontage.js';
 import { casting } from './parts.js';
 import { around, face } from './StreetFront.js';
 
-const { precast, cornice, lintel, roofs, bronze, tires, windows, slate, silver } = FRONTAGE;
+const { precast, cornice, lintel, roofs, bronze, slate, silver } = FRONTAGE;
 
 // Project the mapped canopy ends onto the straight St Paul's retaining
 // wall. The two flanking stairs are described in DHR 122-5968, §7.
@@ -197,26 +197,37 @@ export function stairGarden(parts, first, last, turn, street, shadows, colliders
 // structure is a solid parapet with a ribbed back and a continuous cap.
 function lowerHall(mass, glass) {
   const f = face(mass, point(start), point(end));
-  const { length: w, panel, band } = f;
+  const { length: w, band } = f;
+  const [x, z] = f.point(0), [u, v] = f.point(w);
+  const turn = Math.atan2(v - z, x - u);
   const pitch = w / 4;
   band(0, w, 0, 2.56, 0.046, slate, -0.17);
   band(0, w, 2.56, 2.73, 0.54, bronze, -0.14);
   band(0, w, 2.73, 2.94, 0.72, precast, -0.22);
   band(0, w, 2.94, 3.02, 0.75, lintel, -0.24);
+  // Recess the two door banks into the screen. Each bay gets one
+  // continuous reflected field across the transom and paired doors.
   for (let j = 0; j < 4; j++) {
     const left = j * pitch, right = left + pitch;
     const doors = j === 1 || j === 2;
     const sill = doors ? 0.065 : 0.42;
+    const depth = doors ? 0.072 : 0.139;
     const side = 0.4, pane = (pitch - 2 * side) / 4;
+    const [gx, gz] = f.point(left + pitch / 2, depth);
+    glass.add(new THREE.PlaneGeometry(pitch - 2 * side, 2.56 - sill), gx, (sill + 2.56) / 2, gz, turn);
     band(left + 0.22, right - 0.22, 0, sill, 0.18, doors ? cornice : precast);
     if (!doors) band(left + 0.22, right - 0.22, sill - 0.07, sill, 0.216, lintel);
-    band(left + 0.22, right - 0.22, 2.12, 2.23, 0.17, bronze);
-    for (let i = 0; i < 4; i++) {
-      const l = left + side + i * pane, r = l + pane;
-      glass.panel(f.point(l), f.point(r), sill, 2.12, windows[2], 0.093, windows[1]);
-      glass.panel(f.point(l), f.point(r), 2.23, 2.56, tires, 0.093, windows[3]);
-      if (i) band(l - 0.039, l + 0.039, sill, 2.56, 0.154, bronze);
-      if (doors) panel(l + 0.04, r - 0.04, 0.91, 0.966, silver, 0.18);
+    const frame = (l, r, y, top, projection = 0.058) => band(l, r, y, top, depth + projection, bronze, depth - 0.019);
+    frame(left + side, right - side, 2.12, 2.23);
+    for (let i = 0; i <= 4; i++) {
+      const a = left + side + i * pane;
+      const half = doors && i % 2 === 0 ? 0.062 : 0.036;
+      frame(a - half, a + half, sill, 2.56, 0.074);
+      if (!doors || i === 4) continue;
+      frame(a + 0.03, a + pane - 0.03, sill, sill + 0.16);
+      band(a + half, a + pane - 0.036, 0.91, 0.97, 0.16, silver, depth);
+      const pull = a + (i % 2 ? 0.12 : pane - 0.12);
+      band(pull - 0.018, pull + 0.018, 0.81, 1.32, 0.19, silver, 0.15);
     }
     // Splay each reveal into the header. The feet stay inside the
     // parapet strip, with the deeper projection above the glazing.

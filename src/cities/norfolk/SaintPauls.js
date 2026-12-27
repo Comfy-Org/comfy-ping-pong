@@ -6,7 +6,7 @@ import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js'
 import { cornerStair, garageStair, exhibition } from './landmarks/ExhibitionCanopy.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { FRONTAGE, leafTints } from './materials.js';
-import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
+import { arenaGutter, medianIsland, medianSection, carriagewayEdges } from './Median.js';
 
 // Stop the stone either side of the inlet. A bevelled bridge spans
 // the recessed throat, with three narrow iron webs over the opening.
@@ -89,14 +89,19 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
   const rim = curb.map(at => at(0.15));
   const inlets = inletPanels(curb);
   sidewalkKerb(rim, kerbs, mass, shadows, 0.16, 0.88, inlets);
-  // Cast a concrete gutter against the exhibition curb. Match the
-  // road samples at each joint, leaving the inlet pans intact.
+  // Dish the channel along the entire exhibition frontage. Keep
+  // the curb edge continuous and taper the outside pour back to
+  // the regular gutter at the two corners. Leave inlet pans open.
   for (let i = 1; i < curb.length; i++) {
-    const t = along(rim[i]);
-    if (t < stairs[0].t - 4 || t > stairs[1].t + 4 || inlets.includes(i)) continue;
-    const a = curb[i - 1], b = curb[i];
-    const joint = (p, q, d) => p(d).map((v, k) => v + (q(d)[k] - v) * 0.008);
-    walks.shape([joint(a, b, 0), joint(b, a, 0), joint(b, a, -0.47), joint(a, b, -0.47)]);
+    if (inlets.includes(i)) continue;
+    const joint = (j, k, inset) => {
+      const depth = Math.min(1, j / 4, (curb.length - 1 - j) / 4);
+      const d = -0.26 - 0.21 * depth + inset;
+      const p = curb[j](d), q = curb[k](d);
+      return p.map((v, axis) => v + (q[axis] - v) * 0.006);
+    };
+    const pour = inset => [joint(i - 1, i, inset), joint(i, i - 1, inset), curb[i](0), curb[i - 1](0)];
+    mass.loft(pour(0), pour(0.035), 0, 0.014, FRONTAGE.cornice, { cap: true });
   }
   // One-based panel numbers in traffic order. Pair the stands on
   // either side of the entrance and leave the stair and door fans clear.
@@ -285,7 +290,33 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
     [205.04, 64.65], [206.21, 68.34]]);
 }
 
-export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt) {
+// Match the channel on Brambleton, reversing the normals because
+// this island runs north to south along its west edge. Carry the
+// asphalt around the noses to close the gap between carriageways.
+function exhibitionMedian(section, turf, walks, kerbs, mass, asphalt) {
+  const channel = (batch, a, b) => arenaGutter(batch, d => b(-d), d => a(-d));
+  const [west, east] = medianIsland(-124, -19, section, turf, kerbs, mass, channel);
+  for (const south of [false, true]) {
+    const cut = bank => south ? bank.slice(-9) : bank.slice(0, 9).reverse();
+    const left = cut(west), right = cut(east);
+    const [x, z] = left.at(-1);
+    for (const [edge, sign] of [[left, -1], [right, 1]]) {
+      const [u, v] = edge[0];
+      asphalt.shape([...edge, [x + sign * 3, z], [u + sign * 3, v]]);
+    }
+    // Round each end of the turf into a concrete bullnose. Sample
+    // the actual skew and width of the median at every cut.
+    const arc = [];
+    for (let j = 1; j < 12; j++) {
+      const a = Math.PI * j / 12;
+      const [, q] = section(left[0][1] + (south ? 1 : -1) * 1.48 * Math.sin(a), Math.cos(a));
+      arc.push(q);
+    }
+    walks.shape([...left, ...right.slice(0, -1).reverse(), ...arc]);
+  }
+}
+
+export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt, turf) {
   const { grass } = avenues;
   const west = [], east = [];
   for (const road of roads) {
@@ -317,7 +348,8 @@ export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt) 
 
   // Leave the crossings, the garage turn and the mouths of Bute,
   // Charlotte, Freemason and Market flush with the roadway.
-  for (const [from, to] of [[-263, -180], [-124, -19], [14, 66], [106, 217], [264, 375]]) {
+  exhibitionMedian(section, turf, avenues.walks, kerbs, mass, asphalt);
+  for (const [from, to] of [[-263, -180], [14, 66], [106, 217], [264, 375]]) {
     medianIsland(from, to, section, grass, kerbs, mass);
   }
 }

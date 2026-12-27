@@ -44,6 +44,14 @@ export function medianIsland(start, end, section, grass, kerbs, mass, gutter) {
   return [left, right];
 }
 
+// Carry the dished channel around both noses. Use the kerb's mitres
+// so each pour meets its neighbour through the changing radius.
+export function arenaGutter(mass, start, end) {
+  const strip = (inner, outer) => [start(outer), end(outer), end(inner), start(inner)];
+  mass.loft(strip(0.15, 0.37), strip(0.15, 0.34), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
+  mass.loft(strip(0.15, 0.28), strip(0.13, 0.16), 0.012, 0.065, FRONTAGE.cornice, { cap: true });
+}
+
 // The Tide shares Monticello south of Charlotte. Tracks flare around
 // the boarding island, then come together again beyond Freemason.
 export const trackBedWidth = 3.04;

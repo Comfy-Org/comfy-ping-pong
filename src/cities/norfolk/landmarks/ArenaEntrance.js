@@ -63,8 +63,6 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
       fins.box(0.19, 3.19, 0.32, x, 0, z, turn + side * span / 2);
       for (const y of [0, 2.48]) fins.box(w, 0.14, 0.18, mid, y, depth, yaw);
     }
-    // The bronze header follows the drum above the splayed returns.
-    sweep(metal, -0.34, 0.04, 3.38, 0.49);
     sweep(decks, -inset - 0.28, 0, 0, 0.032, turn, opening);
   }
   // Spread the stone fan to the ends of the adjacent sills.

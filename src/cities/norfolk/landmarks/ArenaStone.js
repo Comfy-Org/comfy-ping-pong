@@ -24,18 +24,18 @@ function blade(side, radius, bearing, slope) {
     // arrises out to a deep, nearly horizontal seat at the collector.
     const cut = mix(0.035, 0.065, t);
     const back = mix(bearing.depth, 0.83, t) + 0.69 * depth;
-    const front = mix(bearing.depth, 0.7, t) + 0.16 * depth;
+    const front = mix(bearing.depth, 0.74, t);
     const point = (u, v) => [x + u * cos + v * sin, y + mix(slope, 0.09, t) * v, z + v * cos - u * sin];
     // The section goes from a rectangular pin to a folded kite and
     // back to a broad flat bearing. Pull the rear arrises together
     // under the blade, retaining the full depth down its spine.
     const keel = w - cut - 1.43 * depth * w;
     const cheek = back * (1 - 1.55 * depth);
-    const inside = front - 1.26 * depth, outside = front - 0.12 * depth;
+    const inside = front - 0.51 * depth, outside = front - 0.08 * depth;
     const left = side > 0 ? inside : outside, right = side > 0 ? outside : inside;
     return [point(-keel, -back), point(keel, -back),
       point(w, cut - cheek), point(w, right - cut), point(w - cut, right),
-      point(side * ridge * (w - cut), front + 0.68 * depth), point(cut - w, left),
+      point(side * ridge * (w - cut), front + 0.19 * depth), point(cut - w, left),
       point(-w, left - cut), point(-w, cut - cheek)];
   };
   // Turn the fold gradually across the face. The long, sunlit plane
@@ -62,7 +62,7 @@ function blade(side, radius, bearing, slope) {
       else uv.push(-span, length * t / 8, span, length * t / 8);
       const inside = side > 0 ? 5 : 4;
       const light = value * (i === 0 ? 0.46 : i === 2 || i === 7 ? 0.67 : i === inside ? 0.89 : 1);
-      for (let j = 0; j < 2; j++) colors.push(0.95 * light, light, 1.16 * light);
+      for (let j = 0; j < 2; j++) colors.push(light, light, 1.02 * light);
       if (row) triangles.push(k - 2, k, k + 1, k - 2, k + 1, k - 1);
     }
   }
@@ -124,16 +124,16 @@ function shoe(pin) {
 export function buttress(radius, seat, soffit, step) {
   // The pin sits above the splayed knee. Offset the upper plate
   // along the joint normal, keeping the toe on its original pad.
-  const heel = [2.54, 1.34, 1.18, 0, -1.63, 0.64, 0.035];
-  const neck = [2.595, 1.34, 1.18, 0, -1.68, 0.64, 0.035];
+  const heel = [2.95, 1.25, 1.18, 0, -1.97, 0.64, 0.035];
+  const neck = [3.005, 1.25, 1.18, 0, -2.02, 0.64, 0.035];
   const stone = [shoe(heel)];
   const joints = [casting([heel, neck], neck[6])];
-  // Centre the two seats just inside the quarter points. Leave
+  // Centre the two seats at the quarter points. Leave
   // visible soffit between the heads over each entrance.
   // Share the pin and head dimensions with the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.52, inner: seat, outer: radius + neck[4],
-    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step * 0.232),
-    halfWidth: 1.74, waist: 0.14, step };
+    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
+    halfWidth: 1.53, waist: 0.05, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -147,10 +147,10 @@ export function rimPanel(radius, lip, soffit, rim, span) {
   // The low seat runs out past the head of the fork. The fascia
   // sweeps up and out from a recessed drip to the pale rolled cap.
   const edge = lip - radius;
-  const seat = edge - 0.6;
-  const outline = [[0, 0], [seat - 0.15, 0], [seat, 0.08], [seat, 0.16],
-    [seat - 0.08, 0.2], [seat - 0.08, 0.265], [seat + 0.04, 0.265],
-    [edge - 0.19, 0.81], [edge - 0.065, h - 0.105], [edge - 0.33, h - 0.105],
+  const seat = edge - 1.04;
+  const outline = [[0, 0], [seat - 0.18, 0], [seat, 0.07], [seat, 0.16],
+    [seat - 0.06, 0.19], [seat - 0.06, 0.25], [seat + 0.18, 0.27],
+    [edge - 0.36, 0.65], [edge - 0.18, h - 0.24], [edge - 0.065, h - 0.105], [edge - 0.33, h - 0.105],
     [edge - 0.82, h - 0.39], [0, 0.67]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (lip - 0.3) * span - 0.025;

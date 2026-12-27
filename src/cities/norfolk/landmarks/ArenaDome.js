@@ -50,9 +50,9 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
     ) * coating(uv.getX(i) * Math.PI * 2, d, r) : 1;
     // The paler perimeter coating follows the roll of the shell.
     // Measure its width along the slope, independent of cap radius.
-    const band = opening ? 1 - THREE.MathUtils.smoothstep(d, 0.28, 0.65) : 0;
-    tint.setXYZ(i, light * (1.03 + 0.39 * band), light * (1.06 + 0.48 * band),
-      light * (1.17 + 0.55 * band));
+    const band = opening ? 1 - THREE.MathUtils.smoothstep(d, 3.42, 3.86) : 0;
+    tint.setXYZ(i, light * (1.22 + 0.61 * band), light * (1.18 + 0.78 * band),
+      light * (1.08 + 0.95 * band));
     if (opening) uv.setY(i, distance[row] / distance.at(-1));
     else {
       // Only a small patch of the coating fits on the raised vent lid.

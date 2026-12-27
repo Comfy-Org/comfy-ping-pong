@@ -6,7 +6,7 @@ import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { hagueId } from './landmarks/HagueCenter.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { banks, panels } from './props/WalkRuns.js';
-import { medianIsland } from './Median.js';
+import { arenaGutter, medianIsland } from './Median.js';
 
 // Fit both carriageways to the jointed kerbs opposite Scope. Offsets
 // are from the mapped road centre to the outside of the 2.4 m walk.
@@ -1866,14 +1866,6 @@ function avenueCorners(roads, kerbs, asphalt) {
   for (const id of [400696232, 400696233]) mouth(road(id), eastbound, east.width, 0, 1, 1.43);
   // Posey's last link crosses the median, one node past the south curb.
   mouth(road(20601335), eastbound, east.width, -2, -3, 4.55);
-}
-
-// Carry the dished channel around both noses. Use the kerb's mitres
-// so each pour meets its neighbour through the changing radius.
-function arenaGutter(mass, start, end) {
-  const strip = (inner, outer) => [start(outer), end(outer), end(inner), start(inner)];
-  mass.loft(strip(0.15, 0.37), strip(0.15, 0.34), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
-  mass.loft(strip(0.15, 0.28), strip(0.13, 0.16), 0.012, 0.065, FRONTAGE.cornice, { cap: true });
 }
 
 // The two carriageways diverge slightly in front of Scope. Wrap

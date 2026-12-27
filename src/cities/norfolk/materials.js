@@ -974,24 +974,22 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         float sky = smoothstep(-0.08, 0.29, ray.y);
         float gallery = smoothstep(3.4, 4.0, origin.y);
-        // One continuous smoked surface across the high rail. The
-        // lower tier stays clear enough to see the stairs behind it.
-        // Bronze solar glass under the cantilever. The plaza reflection
-        // is warm at the sill, turning neutral above the moving horizon.
+        // Bronze solar glass. Let the curved lining read through the
+        // upper tier, keeping the sky strongest at grazing angles.
         float shade = smoothstep(5.0, cone.y, origin.y);
         float mirror = mix(0.24, 0.36, sky) + 0.19 * grazing + gallery * 0.07;
-        vec3 smoke = mix(vec3(0.9, 0.72, 0.57), vec3(0.7, 0.78, 0.89), sky);
+        vec3 smoke = mix(vec3(0.94, 0.73, 0.54), vec3(0.9, 0.81, 0.69), sky);
         outgoingLight *= smoke * mirror * (1.0 - 0.26 * shade);
         // Cool sky above the warmer reflections from the brick apron.
         // Keep the stair glass below it clear in the shade of the deck.
-        outgoingLight += vec3(0.031, 0.033, 0.039) * sky * gallery;
-        diffuseColor.a = min(0.97, mix(0.73, 0.9, gallery) + 0.115 * grazing + 0.05 * shade);
+        outgoingLight += vec3(0.043, 0.035, 0.025) * sky * gallery;
+        diffuseColor.a = min(0.97, mix(0.73, 0.81, gallery) + 0.15 * grazing + 0.04 * shade);
         // A dark rear plane and a narrow lit return follow the taper
         // of each reflected blade all the way down to the bearing.
-        vec3 underside = vec3(0.013, 0.012, 0.015) * (1.0 - 0.48 * h);
+        vec3 underside = vec3(0.022, 0.019, 0.016) * (1.0 - 0.32 * h);
         float reveal = smoothstep(-min(0.44, width * 0.73), -0.065, edge);
         underside += vec3(0.046, 0.038, 0.027) * reveal * (1.0 - h) * (1.0 - 0.64 * shoe);
-        outgoingLight = mix(outgoingLight, underside, (0.85 + 0.13 * grazing) * mask);
+        outgoingLight = mix(outgoingLight, underside, (0.66 + 0.24 * grazing) * mask);
         // The projecting soffit blocks the sky in the heads of the panes.
         float ceiling = (cone.y - origin.y) / max(ray.y, 0.001);
         float eave = length(origin.xz + ray.xz * ceiling);
