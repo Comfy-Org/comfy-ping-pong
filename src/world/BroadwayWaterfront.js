@@ -550,7 +550,7 @@ function davisFrontage(batch,at,lotGrade,concrete,border,line,junction) {
   for(let i=1;i<stations.length;i++){
     const a=stations[i-1], b=stations[i];
     band(concrete,a,b,-.5,4.35,.17,.14);
-    band(border,a,b,4.35,4.42,.14,-.02);
+    band(border,a,b,4.35,4.42,.14,.024);
     band(concrete,a,b,4.42,4.86,.024);
     if(b<=65){
       band(border,a,b,12.7,12.78,-.02,.12);
@@ -571,11 +571,11 @@ function davisFrontage(batch,at,lotGrade,concrete,border,line,junction) {
   const apron=point(69,-3.45,.18);
   batch.triangle(concrete,point(68,-.5,.17),point(65,-.5,.17),apron);
   batch.triangle(concrete,point(68,-.5,.17),apron,inside);
-  const turn=[[point(68,4.35,.14),point(68,4.42,-.02),point(68,4.86,.024)]];
+  const turn=[[point(68,4.35,.14),point(68,4.42,.024),point(68,4.86,.024)]];
   for(let i=0;i<4;i++){
     const angle=i*Math.PI/8;
     const q=(dist,h)=>point(74.55+(1.69+dist)*Math.sin(angle),3.03+(1.32+dist)*Math.cos(angle),h);
-    turn.push([q(0,.14),q(.07,-.02),q(.51,.024)]);
+    turn.push([q(0,.14),q(.07,.024),q(.51,.024)]);
   }
   turn.push([joint,toe,point(76.75,3.03,.024)]);
   const back=point(68,-.5,.17);
@@ -587,18 +587,25 @@ function davisFrontage(batch,at,lotGrade,concrete,border,line,junction) {
   }
   batch.triangle(concrete,back,joint,inside);
   batch.quad(border,joint,inside,point(76.24,-2.75,-.22),toe);
-  const arc=[[1,4.35],[-.62,4.03],[-2,3.1],[-2.92,1.73],[-3.25,.1]];
+  // Carry the Davis crown and sloping gutter around Vallejo. Close the
+  // short straight before the tangent along the warehouse return.
   const corner=point(1,-.5,.17);
-  for(let i=1;i<arc.length;i++){
-    const a=arc[i-1],b=arc[i];
-    batch.triangle(concrete,corner,point(...a,.14),point(...b,.14));
-    batch.quad(border,point(...a,.14),point(...b,.14),point(...b,-.03),point(...a,-.03));
+  function curb(i){
+    const t=i*Math.PI/20;
+    const q=(r,h)=>i===11 ? point(1-r,-.5,h) : point(1-r*Math.sin(t),.1+r*Math.cos(t),h);
+    return [q(4.25,.14),q(4.32,.024),q(4.76,.024)];
   }
-  batch.triangle(concrete,corner,point(-3.25,.1,.14),point(-3.25,-.5,.14));
+  for(let i=1;i<=11;i++){
+    const [a,b,c]=curb(i-1),[d,e,f]=curb(i);
+    batch.triangle(concrete,corner,a,d);
+    batch.quad(border,a,b,e,d);
+    batch.quad(concrete,b,c,f,e);
+  }
   batch.quad(concrete,point(-3.25,-.5,.14),corner,point(1,-41.5,.17),point(-3.25,-41.5,.14));
-  end(-3.25,.1,-41.5,.14,.14);
+  batch.quad(border,point(-3.25,-.5,.14),point(-3.32,-.5,.024),
+    point(-3.32,-41.5,.024),point(-3.25,-41.5,.14));
   band(border,-3.25,1,-41.5,-41.5,.17,-.03);
-  band(concrete,-3.7,-3.25,-.5,-41.5,.025);
+  band(concrete,-3.76,-3.32,-.5,-41.5,.024);
 }
 
 function studioFrontage(batch,at,rear,lotGrade,concrete,border) {
@@ -665,6 +672,50 @@ function approachAsphalt(batch,roads,length){
   };
 }
 
+// Give the two grades of the triangular lot a single continuous asphalt
+// finish. The Davis lane bends into Vallejo inside the parking rows in
+// the Esri aerial. Widths and wheel bands are visual estimates.
+function davisAsphalt(roads){
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=768;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#59595a';ctx.fillRect(0,0,canvas.width,canvas.height);
+  // Eight texels per metre, aligned to the local Davis frontage.
+  ctx.setTransform(8,0,0,8,256,384);
+  function bend(radius,width,color){
+    ctx.beginPath();ctx.moveTo(75,.1+radius);ctx.lineTo(1,.1+radius);
+    ctx.arc(1,.1,radius,Math.PI/2,Math.PI);ctx.lineTo(1-radius,-42);
+    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+  }
+  bend(8.45,8.4,'#404247');
+  bend(8.45,7.2,'#505358');
+  for(const r of [5.8,7.6,9.4,11.2])bend(r,.62,'#494c50');
+  bend(12.42,.15,'#cac7b6');
+  // Blend into the incoming Vallejo pavement behind the warehouse.
+  const join=ctx.createLinearGradient(0,-41,0,-33);
+  join.addColorStop(0,'#5b5754');join.addColorStop(1,'rgba(91,87,84,0)');
+  ctx.fillStyle=join;ctx.fillRect(-14,-48,13,15);
+  const raster=ctx.getImageData(0,0,canvas.width,canvas.height);
+  let seed=25478371;
+  for(let i=0;i<raster.data.length;i+=4){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const grain=(seed/4294967296-.5)*21;
+    for(let j=i;j<i+3;j++)raster.data[j]+=grain;
+  }
+  ctx.putImageData(raster,0,0);
+  const mat=roads.clone(),map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  const [x,z]=xy([-458.91,-86.05]),[endX,endZ]=xy([-421.53,-105.26]);
+  const length=Math.hypot(endX-x,endZ-z),c=(endX-x)/length,s=(endZ-z)/length;
+  // SurfaceBatch tiles the ground in world (x,-z). The canvas starts
+  // at upper left, while texture v increases from the bottom.
+  map.matrixAutoUpdate=false;
+  map.matrix.set(c/128,-s/128,.25-(c*x+s*z)/128,
+    -s/96,-c/96,.5+(s*x-c*z)/96,0,0,1);
+  mat.map=map;
+  return mat;
+}
+
 // Meet the existing terrain behind the Broadway curb without extending
 // the navigation polygons. The north pad fronts OSM parking area 25478371.
 function westFrontage(batch,wall,solid,concrete,roads){
@@ -706,9 +757,10 @@ function westFrontage(batch,wall,solid,concrete,roads){
   };
   const lot=[[-459,-56],[-389,-56],[-389,-123],[-459,-87]];
   const lotHeight=(x,z)=>lotGrade(...pierCoordinates(x,z));
-  fill(roads,[lot[0],lot[1],lot[3]],lotHeight);
-  fill(roads,[lot[1],lot[2],lot[3]],lotHeight);
-  fill(roads,[[-486,-56],[-459,-56],[-459,-87],[-478,-124],[-497,-115],[-478,-76]],lotHeight);
+  const asphalt=davisAsphalt(roads);
+  fill(asphalt,[lot[0],lot[1],lot[3]],lotHeight);
+  fill(asphalt,[lot[1],lot[2],lot[3]],lotHeight);
+  fill(asphalt,[[-486,-56],[-459,-56],[-459,-87],[-478,-124],[-497,-115],[-478,-76]],lotHeight);
   // The asphalt across from the studio meets bare terrain partway
   // along the Cove block. Continue the same cross section to the far
   // corner of its existing footprint. This remains background scenery.
