@@ -103,7 +103,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   island(385, 417);
   island(766, 845);
   plumeApproach(avenues, kerbs, asphalt, mass, turf, shadows);
-  mainBlock(avenues, kerbs, asphalt, mass);
+  mainBlock(avenues, kerbs, asphalt, mass, shadows);
   watersideBend(roads, avenues, kerbs, asphalt, mass);
   for (const [a, b] of [[375, 385], [417, 427.6]]) {
     asphalt.shape([[-311, a], [-301, a], [-301, b], [-311, b]]);
@@ -1431,7 +1431,7 @@ function yorkBlock({ brick, walks, white }, kerbs, asphalt, mass) {
 
 // Plume to Main. The two carriageways taper independently. Carry
 // the approaches around the planted island to flush crossing beds.
-function mainBlock({ brick, walks, downtown, white, yellow, crossingBed, bars }, kerbs, asphalt, mass) {
+function mainBlock({ brick, walks, downtown, borders, white, yellow, crossingBed, bars }, kerbs, asphalt, mass, shadows) {
   // Fill the turn pockets between the two approaches up to the noses.
   asphalt.shape([[-315, 753], [-297, 753], [-297, 764], [-315, 764]]);
   const east = [[-296.7, 764], [-298.7, 844.3]];
@@ -1441,9 +1441,37 @@ function mainBlock({ brick, walks, downtown, white, yellow, crossingBed, bars },
     [-290.3, 843.7], [-288, 761], [-293, 761]]);
   walks.ribbon(spine, 3.8);
   panels(downtown, spine, 3.8);
-  panels(downtown, [[-289, 759.9], [-282, 759.9], [-272, 758.9], [-252, 757.9]], 2.6);
+  // Round the island of paving between the two ladder landings.
+  // Plume loses a half metre on its south side at the first drive.
+  const corner = curve([-296.63, 759.56], [-296.55, 758.03], [-294.55, 757.86]);
+  const gutter = [[-290.65, 757.51], [-282.64, 756.82], [-273.86, 755.62],
+    [-267.7, 755.08], [-259.04, 754.34], [-249.1, 753.42]];
+  brick.shape([east[0], ...corner, ...gutter, [-249.1, 767], [-289.12, 767], [-289.12, 764]]);
+  asphalt.shape([...corner, ...gutter, [-249.1, 749.46], [-301, 754], [-301, 759.56]]);
+  for (const line of [corner, gutter.slice(0, 2), gutter.slice(2, 4), gutter.slice(4)]) {
+    banks(mass, borders, line, 0, [-1]);
+    kerbs.ribbon(line, 0.68, false);
+  }
+  // Splay the two mouths out from the jambs. Run the scored path
+  // through both aprons at grade, with no kerb across either drive.
+  const { ring } = building(408473924);
+  for (const [i, left, right] of [[7, 1, 2], [8, 3, 4]]) {
+    const [x, z] = ring[i];
+    const a = gutter[left], b = gutter[right];
+    // Carry the service lanes past their round map ends to the back
+    // wall. Keep the concrete apron flush across the mouth.
+    asphalt.shape([[x - 4, z - 0.08], [x + 4, z - 0.08], [x + 4, z + 7.3], [x - 4, z + 7.3]]);
+    shadows.pad(x, STREET, z + 3.85, 7.18, 6.75, 0, 1.2, 0.73);
+    walks.shape([a, b, [x + 3.25, b[1] + 1.52], [x + 3.25, z + 0.2],
+      [x - 3.25, z + 0.2], [x - 3.25, a[1] + 1.52]]);
+  }
+  const path = [[-292, 762], [-291, 760.38], [-288.9, 759.97], [-278.3, 759.41],
+    [-263.39, 758.52], [-251.9, 757.42]];
+  walks.ribbon(path, 2.64, false);
+  panels(downtown, path, 2.64);
   panels(downtown, [[-291, 865.4], [-240, 865.1]], 3.3);
-  roundedCurb(east, kerbs, mass);
+  banks(mass, borders, east, 0, [1]);
+  kerbs.ribbon(east, 0.68, false);
   roundedCurb(west, kerbs, mass);
   roundedCurb([[-289, 853.9], [-249, 853.6]], kerbs, mass);
   roundedCurb([[-289, 862.9], [-240, 862.6]], kerbs, mass);
@@ -1582,7 +1610,10 @@ function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, c
   gutter([[-310.18, 703.2], [-314.63, 747.6]], -1);
   gutter([[-292.15, 606.6], east[1], east[2], [-292.86, 675.5]], 1);
   gutter([[-293.49, 699.4], east[5], east[6], [-297.54, 746]], 1);
-  roundedCurb([[-291.1, 749.06], [-278.3, 748], [-265, 747.4]], kerbs, mass);
+  const plume = [[-290.65, 749], [-278.3, 747.96], [-263.25, 747.12], [-250.18, 745.98]];
+  brick.shape([...plume, [-250.18, 743.6], [-290.65, 743.6]]);
+  banks(mass, borders, plume, 0, [1]);
+  kerbs.ribbon(plume, 0.68, false);
 
   // Split the paving at every landing and leave the garage apron flush.
   function flags(points, width) {
