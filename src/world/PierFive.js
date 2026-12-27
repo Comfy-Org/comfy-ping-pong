@@ -79,10 +79,34 @@ function bayReflection(w,m){
   outer.transparent=true;
   outer.depthWrite=false;
   outer.forceSinglePass=true;
-  outer.opacity=.29;
+  outer.opacity=.38;
   outer.color.set('#17202a');
-  probe.apply(outer,{strength:.78,blur:.28,normalWeight:.075});
+  probe.apply(outer,{strength:.87,blur:.28,normalWeight:.052});
   return outer;
+}
+
+// The Pier 7 view shows two lighter stacks flanking a dark central
+// screen. Set those lights into the back of the frame so the reveals
+// occlude them naturally when walking past. Depths are photo estimates.
+function galleryBacking(w,m,i,j,a,b,y,heads,inside){
+  const panel=(l,r,lo,hi,filter,depth=inside,head)=>{
+    m.glazing.addPanel(w,[l,r],[lo,hi],{head,columns:[(l-bayStart)*4/bayPitch,(r-bayStart)*4/bayPitch],
+      rows:[j*2,j*2+2],filter,depth});
+  };
+  if((i===1||i===4) && (j===0||j===2)){
+    const l=a+1.04,r=b-1.04,lo=y+.16,hi=heads[0]-.32;
+    const back=inside-.72;
+    for(const [x,z] of [[a,l],[r,b]])w.box(m.lining,x,z,y,heads[0],back,inside);
+    w.box(m.sash,l,r,y,lo,back,inside);
+    w.box(m.sash,l,r,hi,heads[0],back,inside);
+    panel(l,r,lo,hi,j===0?[1.6,1.53,1.37]:[1.4,1.33,1.17],back);
+    const mid=(a+b)/2;
+    w.box(m.sash,mid-.058,mid+.058,lo,hi,back,back+.14);
+    w.box(m.sash,l,r,hi-.66,hi-.56,back,back+.14);
+  }else{
+    const tint=j===3?[.24,.235,.23]:j===2?[.086,.096,.108]:[.04,.044,.056];
+    panel(a,b,y,heads[0],tint,inside,heads);
+  }
 }
 
 function bayPavilion(batch,w,m){
@@ -97,7 +121,7 @@ function bayPavilion(batch,w,m){
   w.box(m.sash,left,right,deck-.11,deck+.12,recess,.12);
   w.box(m.iron,left,right,deck+.12,deck+.18,recess,.14);
   w.box(m.sash,left,right,ceiling-.04,ceiling+.14,recess,.1);
-  for(const x of [left,right])w.box(m.fascia,x-.09,x+.09,deck+.18,ceiling,recess,0);
+  for(const x of [left,right])w.box(m.lining,x-.09,x+.09,deck+.18,ceiling-.31,recess,-.27);
   // Glazed guard spans the open gallery in front of the recessed wall.
   w.panel(m.outer,left,right,deck+.23,deck+1.23,.052);
   for(const y of [deck+.23,deck+1.23])w.box(m.aluminum,left,right,y,y+.055,.02,.09);
@@ -105,35 +129,38 @@ function bayPavilion(batch,w,m){
     const x=left+j*bayPitch/4;
     w.box(m.iron,x-.021,x+.021,deck+.23,deck+1.23,.028,.074);
   }
-  // Fit the rake to the gallery and the wing parapets in the Pier 7 view.
-  // Sweep three complete eaves so there are no caps through the main roof.
-  const step=1.27,high=j=>14.56-.76*Math.abs(j-3);
+  // The high ridge nearly hides the street crest from across the water.
+  // Hold the two low eaves at the wing parapets as the centre rises.
+  const step=1.94,high=j=>15.23-.76*Math.abs(j-3);
   const station=j=>bayStart+j*bayPitch;
   for(const [first,last,drop] of [[0,1,step],[1,5,0],[5,6,step]]){
     const edge=[];
     for(let j=first;j<=last;j++)edge.push([station(j),high(j)-drop]);
     corniceMoulding(batch,w,edge,
-      [[0,back],[0,1.12],[-.10,1.12],[-.13,1.08],[-.56,1.02],[-.65,.92],[-.72,.92],[-.72,back]],
-      [m.roof,m.aluminum,m.iron,m.fascia,m.sash,m.iron,m.lining,m.sash]);
+      [[0,back],[0,1.31],[-.095,1.31],[-.12,1.21],[-.53,1.21],[-.57,1.26],
+        [-.71,1.26],[-.75,1.04],[-.82,1.04],[-.82,back]],
+      [m.roof,m.iron,m.sash,m.fascia,m.iron,m.fascia,m.sash,m.iron,m.lining,m.sash]);
   }
-  // The dark spandrels mask floor plates behind the reflective skin.
-  // Set the transmitted-light layer back one structural bay (estimate).
-  // From the apron the ceiling and the inner frame then obscure the west
-  // light at oblique angles, especially below the recessed balcony.
+  // Set the inner lights one structural bay behind the reflective skin.
   const inside=-bayPitch;
+  // Give the exposed slab edges a continuous steel fascia and carry
+  // the deep shade of the deck through the full width of the curtain.
   for(const y of levels){
+    if(y>levels[0]){
+      w.box(m.lining,bayStart,bayEnd,y-.31,y-.015,inside,-.55);
+      w.box(m.fascia,bayStart,bayEnd,y-.18,y+.11,-.55,.07);
+    }
     // The balcony slab already fills the central recess at deck level.
-    const depth=y===deck?recess:y===levels[0]?-.49:-.52;
+    const depth=y===deck?recess:-.52;
     w.box(m.sash,bayStart,bayEnd,y-.015,y+.095,inside,depth);
     if(y===deck){
       w.box(m.sash,bayStart,left,y-.015,y+.095,recess,-.52);
       w.box(m.sash,right,bayEnd,y-.015,y+.095,recess,-.52);
     }
-    if(y>levels[0])w.box(m.sash,bayStart,bayEnd,y-.28,y-.015,-2.92,-2.58);
   }
   for(let i=0;i<=6;i++){
     const x=station(i),outerEnd=i===0||i===6;
-    const top=high(i)-(i<=1||i>=5?step:0);
+    const top=high(i)-(outerEnd?step:0);
     if(outerEnd){
       const side=(y,d)=>w.point(x,y,d);
       batch.quad(m.lining,side(.05,inside),side(.05,0),side(top,0),side(top,inside));
@@ -141,9 +168,6 @@ function bayPavilion(batch,w,m){
       // The inner frame returns to the street pavilion. Tie the floor
       // plates to the outer columns, leaving long views down the gallery.
       w.box(m.sash,x-.16,x+.16,.05,top-.36,-2.94,-2.56);
-      for(const y of levels.slice(1)){
-        w.box(m.lining,x-.15,x+.15,y-.32,y-.02,inside,-.43);
-      }
       w.box(m.lining,x-.14,x+.14,top-1.06,top-.68,inside,.85);
     }
   }
@@ -161,24 +185,18 @@ function bayPavilion(batch,w,m){
     }
     if(i===0||i===5){
       const x=i===0?b:a,y=Math.max(h,k);
-      w.box(m.lining,x-.09,x+.09,y-.70,y+step-.08,back,1.02);
-      w.box(m.fascia,x-.10,x+.10,y+step-.14,y+step,back,1.08);
+      w.box(m.lining,x-.09,x+.09,y-.79,y+step-.08,back,1.20);
+      w.box(m.fascia,x-.10,x+.10,y+step-.14,y+step,back,1.24);
       const end=i===0?a:b;
       w.box(m.stucco,end-.05,end+.05,Math.min(h,k)-.56,11.63,back,0);
     }
     for(let j=0;j<levels.length;j++){
       const gallery=j===2 && i>0 && i<5;
       const y=levels[j],top=levels[j+1],depth=gallery?recess:j===0?-.49:-.27;
-      const heads=top?[top,top]:[h-.58,k-.58];
-      // From Pier 7 the doorway reads through the middle two bays,
-      // with deep shade below the gallery and cooler high lights.
-      const throughDoor=j===0 && (i===2 || i===3);
-      const tint=throughDoor?[.38,.42,.44]:gallery?[.12,.15,.17]:
-        j===3?[.26,.25,.26]:[.057,.066,.08];
+      const heads=top?[top,top]:[h-.78,k-.78];
+      galleryBacking(w,m,i,j,a,b,y,heads,inside);
       const face=(x,y)=>w.point(x,y,depth+.034);
       batch.quad(m.outer,face(a,y),face(b,y),face(b,heads[1]),face(a,heads[0]));
-      m.glazing.addPanel(w,[a,b],[y,heads[0]],{head:heads,columns:[4*i,4*i+4],
-        rows:[2*j,2*j+2],filter:tint,depth:inside});
       if(!gallery){
         w.box(m.sash,a,b,y-.015,y+(j===0?.11:.32),-.52,.018);
         w.box(m.iron,a,b,y+.02,y+.08,.018,.058);
@@ -190,7 +208,7 @@ function bayPavilion(batch,w,m){
       }
       // One uninterrupted horizontal division crosses the raised gable.
       // The outer transoms drop under the two short slopes.
-      const rail=j===3 && !drop ? 11.89 : Math.min(y+(j===0?2.18:1.62),...heads.map(h=>h-.40));
+      const rail=j===3 && !drop ? 12.09 : Math.min(y+(j===0?2.18:1.62),...heads.map(h=>h-.40));
       w.box(m.sash,a,b,rail,rail+.115,depth,depth+.126);
     }
   }
@@ -976,31 +994,54 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
       [m.reveal,stone,stone,stone,stone,stone,gutter,gutter,gutter,m.reveal]);
     return edge;
   }
-  const curb=curbRun(eastV,1,.051,-235,-184.77,m.trim);
-  curbRun(eastV,1,.051,-177.77,-174.30,m.trim);
+  // Break the curb at the start of each curved return. The widths and
+  // tangent runs at Pacific are estimates within the existing road bed.
+  const eastCut=[-184.77,-177.77],westCut=[-173.24,-166.24],turn=.54;
+  const curb=curbRun(eastV,1,.051,-235,eastCut[0]-turn,m.trim);
+  curbRun(eastV,1,.051,eastCut[1]+turn,-174.30,m.trim);
   curbRun(eastV,1,.051,-174.30,-166.80,blueCurb);
   curbRun(eastV,1,.051,-166.80,-161.20,redCurb);
   curbRun(eastV,1,.051,-161.20,-151,m.trim);
-  curbRun(westV,-1,.045,-235,-173.24,m.reveal);
-  curbRun(westV,-1,.045,-166.24,-161,m.reveal);
+  curbRun(westV,-1,.045,-235,westCut[0]-turn,m.reveal);
+  curbRun(westV,-1,.045,westCut[1]+turn,-161,m.reveal);
   // Sloping concrete lips meet the staggered crossing on the road side
   // of both curb lines. The original promenade stays level throughout.
-  for(const [l,r,line,sign,height] of [[-184.77,-177.77,eastV,-1,.051],[-173.24,-166.24,westV,1,.045]]){
+  for(const [[l,r],line,sign,height,road] of [[eastCut,eastV,-1,.051,-.074],[westCut,westV,1,.045,-.075]]){
     const run=2.52;
-    const lip=(u,t)=>[u,line(u)+sign*t*run];
+    const lip=(u,d)=>[u,line(u)+sign*d];
     const slope=(x,z)=>{
       const [u,v]=pierCoordinates(x,z);
-      return height-(height+.074)*sign*(v-line(u))/run;
+      return height+(road-height)*sign*(v-line(u))/run;
     };
-    floor(sign<0?apron:concrete,[lip(l,0),lip(r,0),lip(r-.65,1),lip(l+.65,1)],slope);
-    if(sign<0){
-      for(const u of joints){
-        if(u>l+.65&&u<r-.65)score(lip(u,0),lip(u,1),height+.004,-.070);
+    // The curb top and the ramp share one plane, including the flares.
+    // Sweep the exposed face down to the asphalt along the same curve.
+    const side=(u,dir)=>{
+      const edge=[],inside=[];
+      // Start at the projecting nose of the straight curb. Turn both
+      // edges together so the stone keeps its width around the bend.
+      const radius=turn+.078;
+      for(let i=0;i<=6;i++){
+        const angle=i*Math.PI/12;
+        const rim=(r)=>lip(u+dir*(r*Math.sin(angle)-turn),radius-r*Math.cos(angle));
+        edge.push(rim(turn));
+        inside.push(rim(radius+.112*(1-Math.cos(angle))));
       }
-    }
-    for(const [u,dir] of [[l,1],[r,-1]]){
-      const [x,z]=xy(lip(u,0)),[a,b]=xy(lip(u+.65*dir,1));
-      batch.triangle(m.reveal,[x,height,z],[x,-.075,z],[a,-.074,b]);
+      edge.push(lip(u+dir*.65,run));
+      inside.push(lip(u+dir*.84,run));
+      floor(sign<0?m.trim:m.reveal,[...edge,...inside.slice().reverse()],slope);
+      const point=(site,h)=>{const [x,z]=xy(site);return [x,h??slope(x,z),z]};
+      for(let i=1;i<edge.length;i++){
+        const a=edge[i-1],b=edge[i];
+        const lo=point(a,road);
+        if(i===edge.length-1)batch.triangle(m.reveal,point(a),point(b),lo);
+        else batch.quad(m.reveal,point(a),point(b),point(b,road),lo);
+      }
+      return inside;
+    };
+    const left=side(l,1),right=side(r,-1);
+    floor(sign<0?apron:concrete,[...left,...right.reverse()],slope);
+    for(const u of joints){
+      if(u>l+.84&&u<r-.84)score(lip(u,0),lip(u,run),height+.004,road+.004);
     }
   }
   // The inset parking bay is pale pavement with a blue curb and wheelchair marking.
@@ -1133,7 +1174,7 @@ export function buildPierFive(batch,ground,wall,solid,parent,glass,concrete,asph
       m.glazing.addDaylightOpening(end,x-.98,x+.98,.75,4.95,4,6,-.46);
     }
   }
-  const lining=solid('#312d2d');
+  const lining=solid('#232129');
   lining.emissive.set('#292526');
   const waterfront={...wings,trim:m.trim,stucco:bayStucco,lining,outer:bayReflection(bay,m)};
   const membrane=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
