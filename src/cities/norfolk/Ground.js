@@ -124,6 +124,9 @@ const CELL = 24;
 // Test the two triangles of each glass face together. Trim the ends of the
 // draw in panel order, or skip it entirely when only the gaps are in view.
 const SCREEN_RANGES = { cameraOnly: true, cullRanges: true, rangeSize: 2 };
+// Dense paving can skip hidden stretches without changing the order of
+// visible slabs. Use the same runs for downtown sidewalks and Town Point.
+const PAVING_RANGES = { cullRanges: 'compact', rangeSize: 128 };
 // Capture the option before the game tidies the address, so ?npcs=0 skips the download.
 const WITH_PEDESTRIANS = new URLSearchParams(globalThis.location?.search ?? '').get('npcs') !== '0';
 
@@ -318,8 +321,9 @@ export class Ground {
    * One flat thing of one surface. They're drawn in the order they're laid, each over the last and
    * before anything that stands up (materials.js says why): `_laid` counts them.
    */
-  _lay(flat, material, name, tile = 1, y = STREET, { rangeSize, cullRanges = true } = {}) {
+  _lay(flat, material, name, tile = 1, y = STREET, ranges = flat instanceof AvenueSlabs ? PAVING_RANGES : {}) {
     if (flat.empty) return null;
+    const { rangeSize, cullRanges = true } = ranges;
     const mesh = new THREE.Mesh(flat.geometry(tile), material);
     mesh.name = name;
     mesh.position.y = y;
@@ -448,8 +452,7 @@ export class Ground {
     this.chunks.addStatic('street-planting', planting, { cullRanges: true, rangeSize: 80 });
     // Kerbs and detailed paving pack more triangles along each stretch
     // of road. Use coarser runs than the underlying sidewalk layer.
-    const pavingRanges = { cullRanges: 'compact', rangeSize: 128 };
-    this._lay(kerbs, surface.kerb(), 'kerbs', 1, STREET, pavingRanges);
+    this._lay(kerbs, surface.kerb(), 'kerbs', 1, STREET, PAVING_RANGES);
     const streets = this._lay(roadway, surface.asphalt(), 'streets', 1, STREET, { cullRanges: 'compact', rangeSize: 32 });
     transit.concrete.renderOrder = streets.renderOrder + .5;
     // The loop and south apron share one draw. Skip hidden stretches
@@ -473,7 +476,7 @@ export class Ground {
       { cullRanges: 'compact', rangeSize: 8 });
     // The paved paths radiate from the roundel. Skip hidden runs between
     // visible spokes while keeping the original order of the inlays.
-    this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3, STREET, pavingRanges);
+    this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3, STREET, PAVING_RANGES);
     // The small flagstone batch also includes the Brambleton hotel court.
     // A range crossing the join would span both districts.
     this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8, STREET, { rangeSize: 1 });
@@ -487,7 +490,7 @@ export class Ground {
     for (const plate of granby.plates) slabs.threshold(...plate);
     for (const plate of edgePlates) slabs.threshold(...plate);
     brambleton.plates.push(...edgePlates); // share the warning panel instances and contact shade
-    this._lay(slabs, surface.avenuePaving(), 'Downtown sidewalk paving', 1, STREET, pavingRanges);
+    this._lay(slabs, surface.avenuePaving(), 'Downtown sidewalk paving');
     const boulevard = boulevardWalk(saintPauls, shadows);
     boulevard.drains.push(...west.drains);
     for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
