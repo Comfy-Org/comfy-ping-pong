@@ -75,6 +75,32 @@ test('encoded paths share one string without losing feature boundaries', () => {
   assert.deepEqual(featureRows(fallback), pack(mixed).roads);
 });
 
+test('numeric path columns preserve signed ID steps and multi-digit tag references', () => {
+  const ids = [2147483647, 4294967294, 2147483646, 2147483646, 2147483645];
+  const streets = Array.from({ length: 120 }, (_, i) => ({
+    id: ids[i] ?? i, p: [[i, 1], [i + 1, 2]], kind: 'residential', name: i < 40 ? 'street ' + i : 'common',
+  }));
+  const source = JSON.stringify({ streets });
+  const expected = pack(source).streets;
+  const packed = packIds(source).streets;
+  assert.equal(typeof packed.deltas, 'string');
+  assert.equal(typeof packed.refs, 'string');
+  assert.equal(packed.tags[0].name, 'common');
+  assert.equal(packed.refs.length, streets.length + 9); // nine of the 41 tags need a second digit
+  assert.deepEqual(featureRows(packed), expected);
+  assert.deepEqual(featureRows(packed), expected);
+
+  // A single wide delta keeps the ID column numeric without disabling tag packing.
+  streets[0].id = Number.MAX_SAFE_INTEGER;
+  const wide = JSON.stringify({ streets });
+  const fallback = packIds(wide).streets;
+  assert.ok(Array.isArray(fallback.deltas));
+  assert.equal(typeof fallback.refs, 'string');
+  assert.deepEqual(featureRows(fallback), pack(wide).streets);
+  const refs = streets.map(row => fallback.tags.findIndex(tag => tag.name === row.name));
+  assert.deepEqual(featureRows({ ...fallback, refs }), pack(wide).streets);
+});
+
 test('path columns reuse scalar tags and keep row order, precise paths and nested data independent', () => {
   const streets = Array.from({ length: 12 }, (_, i) => ({
     id: 9000000000 - Math.floor(i / 2), p: [[i, 1], [i + 1, 2]],

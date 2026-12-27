@@ -5,13 +5,32 @@ const values = new Uint8Array(128);
 for (let i = 0; i < digits.length; i++) values[digits.charCodeAt(i)] = i;
 
 function encodeOffset(delta) {
-  let value = ((delta << 1) ^ (delta >> 31)) >>> 0;
+  return encodeUnsigned(((delta << 1) ^ (delta >> 31)) >>> 0);
+}
+
+function encodeUnsigned(value) {
   let out = '';
   while (value >= 32) {
     out += digits[(value & 31) | 32];
     value >>>= 5;
   }
   return out + digits[value];
+}
+
+// Read one value at a time, so paths and columns need no unpacked number arrays.
+function readUnsigned(text, cursor) {
+  let value = 0, shift = 0, digit;
+  do {
+    digit = values[text.charCodeAt(cursor.i++)];
+    value |= (digit & 31) << shift;
+    shift += 5;
+  } while (digit >= 32);
+  return value >>> 0;
+}
+
+function readOffset(text, cursor) {
+  const value = readUnsigned(text, cursor);
+  return (value >>> 1) ^ -(value & 1);
 }
 
 // Map paths use metres. Store signed 32-bit decimetre offsets from the
@@ -39,23 +58,35 @@ function packPath(points) {
 // name and lane count) only appear once. Keep nested data such as holes
 // private to its feature, even when two features have identical rings.
 function pathColumns(rows) {
-  const deltas = [], paths = [], tags = [], refs = [];
+  const deltas = [], paths = [], refs = [];
   const seen = new Map();
   for (const { id, p, ...fields } of rows) {
     const nested = Object.values(fields).some(v => v !== null && typeof v === 'object');
     const key = nested ? fields : JSON.stringify(fields);
-    if (!seen.has(key)) {
-      seen.set(key, tags.length);
-      tags.push(fields);
-    }
+    if (!seen.has(key)) seen.set(key, { fields, count: 0 });
+    const entry = seen.get(key);
+    entry.count++;
     deltas.push(id);
     paths.push(p);
-    refs.push(seen.get(key));
+    refs.push(entry);
   }
   // A dot is outside the offset alphabet. Share one pair of JSON quotes
   // across the column unless it contains raw points or a literal separator.
   const canJoin = paths.every(p => typeof p === 'string' && !p.includes('.'));
-  return { deltas, paths: canJoin ? paths.join('.') : paths, tags, refs };
+
+  // Give frequent tags the shortest codes. Only the dictionary moves,
+  // keeping every feature in its original position.
+  const entries = [...seen.values()];
+  if (entries.length > 32) entries.sort((a, b) => b.count - a.count);
+  entries.forEach((entry, i) => { entry.code = encodeUnsigned(i); });
+  // IDs can exceed 32 bits. Only their individual steps need to fit.
+  const small = deltas.every(n => (n | 0) === n);
+  return {
+    deltas: small ? deltas.map(encodeOffset).join('') : deltas,
+    paths: canJoin ? paths.join('.') : paths,
+    tags: entries.map(entry => entry.fields),
+    refs: refs.map(entry => entry.code).join(''),
+  };
 }
 
 // Map exports often list nearby IDs together. Start each collection at
@@ -84,10 +115,12 @@ export function featureRows(rows) {
   let id = 0;
   if (rows.paths !== undefined) {
     const { deltas, tags, refs } = rows;
+    const ids = { i: 0 }, links = { i: 0 };
     const paths = typeof rows.paths === 'string' ? rows.paths.split('.') : rows.paths;
     return paths.map((p, i) => {
-      id += deltas[i];
-      return { id, p, ...tags[refs[i]] };
+      id += typeof deltas === 'string' ? readOffset(deltas, ids) : deltas[i];
+      const ref = typeof refs === 'string' ? readUnsigned(refs, links) : refs[i];
+      return { id, p, ...tags[ref] };
     });
   }
   return rows.idDeltas.map(row => {
@@ -140,19 +173,11 @@ export function cityPaths() {
 export function projectPath(points, project) {
   if (typeof points !== 'string') return points.map(point => project(point));
   const out = [];
-  let x = 0, z = 0, i = 0;
-  function offset() {
-    let value = 0, shift = 0, digit;
-    do {
-      digit = values[points.charCodeAt(i++)];
-      value |= (digit & 31) << shift;
-      shift += 5;
-    } while (digit >= 32);
-    return (value >>> 1) ^ -(value & 1);
-  }
-  while (i < points.length) {
-    x += offset();
-    z += offset();
+  const cursor = { i: 0 };
+  let x = 0, z = 0;
+  while (cursor.i < points.length) {
+    x += readOffset(points, cursor);
+    z += readOffset(points, cursor);
     out.push(project([x / 10, z / 10]));
   }
   return out;
