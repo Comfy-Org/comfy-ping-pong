@@ -743,6 +743,32 @@ test('long batches skip hidden groups at both ends and trim within the camera an
   assert.deepEqual(mesh.geometry.drawRange, { start: tail * 6, count: 3 });
 });
 
+test('combined range searches remember different rejecting planes for the camera and light', () => {
+  const positions = [];
+  for (let i = 0; i < 32; i++) {
+    const x = i === 15 ? 12 : i === 16 ? -12 : 0;
+    positions.push(x, 0, 0, x, 1, 0, x, 0, 1);
+  }
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('panels', mesh, { cullRanges: true, rangeSize: 1 });
+  let checks = 0;
+  const view = new Frustum(), sun = new Frustum();
+  for (const plane of [...view.planes, ...sun.planes]) {
+    plane.setComponents(0, 1, 0, 100);
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  view.planes[4].setComponents(1, 0, 0, -10);
+  sun.planes[5].setComponents(-1, 0, 0, -10);
+  chunks.update(at(0), view, sun);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 45, count: 6 });
+  assert.ok(checks < 120, 'the two searches should not overwrite each other’s plane hint');
+  view.planes[4].constant = 1;
+  chunks.update(at(0), view, sun);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: 96 });
+});
+
 test('shadow trims try the last rejecting plane first in both search directions', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);

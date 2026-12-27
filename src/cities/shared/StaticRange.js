@@ -94,12 +94,19 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   let watched, lo, hi, firstInView, lastInView;
   let preparedView, preparedRevision, hadShadow, cameraLo, cameraHi;
   let sunLo, sunHi;
-  // The union search also records its camera endpoint hits.
-  let cameraHit, preferredPlane = 0;
+  // The camera and light often reject a row of boxes on different planes.
+  // Keep their search hints separate from each other and the per-pass trim.
+  let cameraHit, cameraPlane = 0, shadowPlane = 0, preferredPlane = 0;
   function hit(box, view, shadow) {
     if (shadow) {
-      cameraHit = view.intersectsBox(box);
-      return cameraHit || shadow.intersectsBox(box);
+      const cameraMiss = rejectingPlane(view, box, cameraPlane);
+      cameraHit = cameraMiss < 0;
+      if (cameraHit) return true;
+      cameraPlane = cameraMiss;
+      const shadowMiss = rejectingPlane(shadow, box, shadowPlane);
+      if (shadowMiss < 0) return true;
+      shadowPlane = shadowMiss;
+      return false;
     }
     // Adjacent ranges often lie beyond the same edge. Reuse only the
     // test order, never a visibility result from an earlier light pose.
