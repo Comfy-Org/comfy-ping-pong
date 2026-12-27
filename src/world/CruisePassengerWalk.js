@@ -1095,5 +1095,5 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     recessed.panel(soffit,a+.055,b-.055,base+.025,base+2.21,.064);
     recessed.box(trim,b-.19,b-.15,base+.88,base+1.12,.068,.103);
   }
-  return tactile;
+  return {tactile,slabs};
 }

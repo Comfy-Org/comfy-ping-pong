@@ -22,7 +22,10 @@ function site(x,d){
   return [origin[0]+x*across[0]+d*along[0],origin[1]+x*across[1]+d*along[1]];
 }
 const glassLine=3.05,westDepth=length,posts=[.7,7.9,15.1,22.3,27.3];
-const flowerBed={minX:3.65,maxX:14.25,near:-2.15,far:-.79};
+// The Public Works lawn views show eight front lights. Two are
+// closed doors above a clear landing beside the registration arcade.
+const stairBay=(15-glassLine)/8, stairFace=.25;
+const flowerBed={minX:glassLine+3*stairBay,maxX:14.25,near:-2.15,far:-.79};
 const arcade=[[-.82,-1.4],[glassLine,-1.4],[glassLine,westDepth],[-.82,westDepth]].map(([x,d])=>site(x,d));
 export function terminalZone(u,v,plazaZone){
   const x=(u-origin[0])*across[0]+(v-origin[1])*across[1];
@@ -46,6 +49,12 @@ export function allowTerminalArcade(extend,colliders){
     // Keep the rear boxes out of the aisle along the stair glass.
     obstacle(x,-.25,.285,'Terminal screen');
     if(x>15.08)for(const d of [.18,.61])obstacle(x,d,.285,'Terminal screen');
+  }
+  // The landing replaces the west end of the bed. Keep the closed
+  // glazing solid on both sides without extending into registration.
+  for(let i=0;i<=20;i++){
+    const x=glassLine+.12+i*(8.1-glassLine-.24)/20;
+    obstacle(x,stairFace-.025,.135,'Terminal stair glazing');
   }
   for(const d of posts)obstacle(.13,d,.19,'Terminal canopy column');
   for(let x=flowerBed.minX+.32;x<flowerBed.maxX;x+=.52)
@@ -86,7 +95,7 @@ function shadeCurtainWall(glass,frame){
           // the glazing lightens towards the transmitted quay daylight.
           float quay=stair ? 0. : smoothstep(24.,38.5,x);
           float exposed=1.-shade;
-          float pane=fract((x-(stair ? 3.05 : 19.1))/(stair ? 11.95/7. : 19.9/16.));
+          float pane=fract((x-(stair ? 3.05 : 19.1))/(stair ? ${stairBay} : 19.9/16.));
           float bow=(pane-.5)*.025;
           float horizon=smoothstep(.02,.16,eyeRay.y+bow);
           vec3 sky=mix(vec3(.007,.018,.021),vec3(.027,.068,.085),horizon);
@@ -98,9 +107,17 @@ function shadeCurtainWall(glass,frame){
             // The fence approach sees the open side of the arcade in
             // the lower glass, below the reflection of the west eave.
             float eastView=smoothstep(-.14,.18,-dot(eyeRay.xz,terminalAxis.zw));
-            float light=eastView*(1.-smoothstep(7.7,11.2,h));
-            outgoingLight+=plazaFace*light*vec3(.090,.215,.218);
-            frontAlpha=mix(frontAlpha,.57,light);
+            // Across the lawn the lobby mirrors the pale apron below
+            // a dark reflection of the low eave. Keep the stair visible
+            // through the shaded corner as the player comes closer.
+            float across=dot(eyeRay.xz,terminalAxis.zw);
+            float lawn=smoothstep(.28,.54,across);
+            float light=(1.-smoothstep(7.4,10.25,h+bow*15.))*max(lawn,eastView);
+            float door=1.-smoothstep(3.74,3.98,h);
+            vec3 apron=mix(vec3(.115,.241,.25),vec3(.128,.21,.22),lawn);
+            outgoingLight+=plazaFace*light*apron*(1.-.68*door);
+            frontAlpha=mix(.39,.84,smoothstep(3.85,10.7,h));
+            frontAlpha=mix(frontAlpha,.61,light*(1.-door));
           }else{
             // The high roof cuts off the reflected sky. Trace to its
             // outer edge so the dark band rises as the viewer steps back.
@@ -122,18 +139,23 @@ function shadeCurtainWall(glass,frame){
             float lawn=smoothstep(.02,.46,across);
             float endLight=quay*smoothstep(.04,.36,across);
             float base=1.-smoothstep(8.20,8.28,h);
-            float wash=base*(1.-smoothstep(-.09,.34,across))
-                            *(1.-smoothstep(.38,.79,eyeRay.y));
+            // The lower band continues across the taller lights in
+            // the oblique Public Works view. Blend at the head of the
+            // projected apron to keep the reflection moving at walking height.
+            float oblique=smoothstep(.32,.65,across);
+            float highWash=oblique*(1.-smoothstep(9.7,12.4,h+bow*18.))*(.87+bow*6.);
+            float wash=max(highWash,base*(1.-smoothstep(-.09,.34,across)))
+                      *(1.-smoothstep(.28,.66,eyeRay.y));
             float daylight=(1.-overhang)*horizon;
             vec3 blue=vec3(.025,.063,.127)*daylight*(1.-.86*lawn+bow*4.);
             vec3 faceLight=mix(outgoingLight*.32+blue,vec3(.004,.009,.018),overhang*.78);
             faceLight+=vec3(.008,.024,.014)*lawn;
-            faceLight=mix(faceLight,vec3(.18,.28,.30),wash*.87);
+            faceLight=mix(faceLight,vec3(.18,.28,.30),wash*.82);
             // Continue the diagonal edge of the eave across the full
             // glass height, even where it crosses a transom.
             vec3 litGlass=mix(vec3(.069,.136,.125),vec3(.22,.34,.34),wash);
             faceLight=mix(faceLight,litGlass,.86*sun);
-            float film=mix(.88,.78,lawn)+.08*overhang-.38*endLight;
+            float film=mix(.88,.67,lawn)+.08*overhang-.32*endLight+.16*highWash;
             float header=smoothstep(11.05,13.63,h);
             film=mix(film,.96,header);
             faceLight*=1.-.55*header;
@@ -255,9 +277,9 @@ function shadeQuay(glass,frame,roofEdgeX){
   };
 }
 
-function glassWall(w, materials, {sill, head, pitch, rows, baseLight}) {
+function glassWall(w, materials, {sill, head, pitch, rows, baseLight, bays}) {
   const {glass,seal,clamp} = materials;
-  const count = Math.ceil(w.length/pitch);
+  const count = bays ?? Math.ceil(w.length/pitch);
   const bay = w.length/count;
   const first = sill+(baseLight ?? (head-sill)/rows);
   const rise = rows>1 ? (head-first)/(rows-1) : 0;
@@ -594,26 +616,56 @@ function plazaDoors(frame, deck, finishes) {
   }
 }
 
-// Closed plaza doors below the second transom at the stair, separate
+// Closed plaza doors below the first transom at the stair, separate
 // from the open registration doors around the corner on the west arcade.
 function stairFront(local,deck,m,metal,shade){
-  const w=local(glassLine,.25,15,.25);
-  const bay=w.length/7, sill=deck+.05, top=11.96, head=3.76;
-  glassWall(w,m,{sill:head,head:top,pitch:1.8,rows:5});
-  w.panel(m.glass,0,w.length,sill,head);
-  for(let i=0;i<=7;i++){
-    const x=i*bay;
-    w.box(m.seal,x-.03,x+.03,sill,head,-.115,.023);
+  const w=local(glassLine,stairFace,15,stairFace);
+  const bay=stairBay, sill=deck+.05, top=11.96, head=3.94;
+  const left=bay,right=3*bay;
+  glassWall(w,m,{sill:head,head:top,bays:8,rows:5});
+  // Cut the opening out of the curtain wall. The outer frame projects
+  // over the landing, the two leaves sit back on the glass line.
+  for(const [a,b] of [[0,left],[right,w.length]]){
+    w.panel(m.glass,a,b,sill,head);
+    w.box(shade,a,b,deck-.01,sill+.08,-.09,.045);
+    w.box(m.seal,a,b,head-.046,head,-.115,.023);
   }
-  w.box(shade,0,w.length,head-.045,head+.042,-.12,.052);
-  w.box(shade,0,w.length,deck-.01,sill+.08,-.09,.045);
-  w.box(metal,bay-.09,3*bay+.09,head-.09,head+.095,-.12,.14);
+  for(let i=0;i<=8;i++){
+    const x=i*bay;
+    if(i!==2)w.box(m.seal,x-.03,x+.03,sill,head,-.115,.023);
+  }
+  w.box(shade,left-.14,right+.14,head-.15,head+.1,-.1,.24);
+  w.box(metal,left-.155,right+.155,head-.08,head+.11,.22,.27);
+  for(const jamb of [left,right]){
+    w.box(shade,jamb-.085,jamb+.085,sill,head-.15,-.10,.19);
+    w.box(metal,jamb-.085,jamb+.085,sill,head-.15,.19,.235);
+  }
   for(let i=1;i<=2;i++){
-    const x=i*bay;
-    for(const u of [x,x+bay-.089])w.box(metal,u,u+.089,sill,head,-.105,.086);
-    w.box(metal,x,x+bay,sill,sill+.15,-.09,.083);
-    w.box(metal,x+.086,x+bay-.09,sill+1,sill+1.052,-.071,.091);
+    const x=bay*i;
+    w.panel(m.glass,x,x+bay,sill+.17,head-.15);
+    for(const u of [x,x+bay-.046])w.box(metal,u,u+.046,sill,head-.15,-.055,.034);
+    w.box(metal,x,x+bay,sill,sill+.17,-.065,.043);
+    w.box(metal,x+.046,x+bay-.046,sill+1,sill+1.052,-.09,.068);
   }
+}
+
+// Carry the 45 mm arcade curb down to the plaza across the full
+// entrance. Share the flare triangles with the ground sampler. The
+// taper and joint positions are estimated from the lawn photograph.
+function stairLanding(ground,frame,deck,concrete){
+  const edge=flowerBed.minX, toe=flowerBed.near;
+  const at=(x,d,h)=>frame.point(x,deck+h,-d);
+  const grade=d=>.003+.047*(d-toe)/(stairFace-toe);
+  const corner=at(glassLine,-1.4,.045);
+  const join=at(edge,-1.4,grade(-1.4));
+  ground.quad(concrete,at(-.82,toe,.003),at(glassLine,toe,.003),corner,at(-.82,-1.4,.045));
+  ground.quad(concrete,at(glassLine,toe,.003),at(edge,toe,.003),join,corner);
+  ground.quad(concrete,corner,join,at(edge,stairFace,.05),at(glassLine,stairFace,.05));
+  // Close the curb ends without registering their vertical faces as floors.
+  ground.batch.quad(concrete,at(-.82,toe,.003),at(-.82,-1.4,.045),
+    at(-.82,-1.4,-.008),at(-.82,toe,-.008));
+  ground.batch.quad(concrete,at(edge,toe,.003),at(edge,stairFace,.05),
+    at(edge,stairFace,0),at(edge,toe,0));
 }
 
 function flaxBed(batch,frame,solid,deck){
@@ -624,7 +676,7 @@ function flaxBed(batch,frame,solid,deck){
   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
   // Folded flax leaves rise in fans and curl forward over the lip.
   for(let i=0;i<27;i++){
-    const x=minX+.22+(maxX-minX-.44)*i/26,d=1.04+.77*rand(),h=1.38+1.07*rand(),axis=rand()*Math.PI;
+    const x=minX+.44+(maxX-minX-.88)*i/26,d=1.04+.77*rand(),h=1.38+1.07*rand(),axis=rand()*Math.PI;
     for(let j=0;j<20;j++){
       const a=axis+(j%2)*Math.PI+(rand()-.5)*1.35,c=Math.cos(a),s=Math.sin(a);
       const reach=.24+rand()*.69,height=h*(.48+.62*rand()),w=.050+.068*rand(),tint=tones[Math.floor(rand()*tones.length)];
@@ -710,7 +762,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
     : {...upperHall,pitch:1.71});
   buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,trim,sidingMetal,plaza,concrete,membrane},quayWindows,hallRight);
   const driveSurface=pickupAsphalt(apronAsphalt,frame);
-  const tactile=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth,
+  const {tactile,slabs}=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth,
     {asphalt:driveSurface,parking:apronAsphalt,concrete},arcade.map(xy));
   const registrationGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#235754',roughness:.19,
     transparent:true,opacity:.51,side:THREE.DoubleSide,depthWrite:false}),
@@ -722,6 +774,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   buildParkingWalk(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,apronAsphalt,tactile,driveSurface);
   buildWaitingCourt(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,parent,instanceFixture,banner,deck,tactile);
   stairFront(local,deck,westMaterials,metal,shade);
+  stairLanding(ground,frame,deck,slabs);
   frame.box(concrete,glassLine,15,deck-.14,deck,-.25,0);
   const {start,end}=registrationDoor;
   glassWall(local(glassLine,start,glassLine,.25),westMaterials,{sill:deck+.05,head:11.53,pitch:1.78,rows:8});
@@ -810,15 +863,21 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   // behind the joints. Run the fins down to the floor and align
   // every fourth blade with a structural bay.
   const hallBays=16, bayWidth=eastFront.length/hallBays;
-  glassWall(eastFront,materials,{...upperHall,pitch:bayWidth});
+  glassWall(eastFront,materials,{...upperHall,bays:hallBays});
   const sideBays=12;
   glassWall(eastSide,{...materials,glass:sideGlazing},{...upperHall,pitch:eastSide.length/sideBays});
   const fin=solid('#20363e'),bayLight=solid('#92aeb7');
   bayLight.emissive.set('#88afbc');
+  // Leave the thin laminated fins translucent between the deep
+  // structural webs. The exposed edges pick up the brighter quay.
+  const blade=new THREE.MeshStandardMaterial({color:'#498786',roughness:.26,
+    transparent:true,opacity:.32,depthWrite:false,side:THREE.DoubleSide});
+  blade.forceSinglePass=true;
   for(let i=1;i<hallBays;i++){
-    const u=i*bayWidth,depth=i%4===0?.85:.42;
-    eastFront.box(fin,u-.035,u+.035,upperHall.sill,13.53,-depth,-.09);
-    eastFront.box(clamp,u-.035,u+.035,upperHall.sill,13.53,-depth-.04,-depth);
+    const u=i*bayWidth,main=i%4===0,depth=main ? .85 : .48;
+    if(main)eastFront.box(fin,u-.045,u+.045,upperHall.sill,13.53,-depth,-.09);
+    else local(19.1+u,faceD+.1,19.1+u,faceD+depth).panel(blade,0,depth-.1,6.68,13.53);
+    eastFront.box(main ? clamp : bayLight,u-.024,u+.024,6.68,13.53,-depth-.04,-depth);
   }
   // Floor edge behind the glass, with a recessed shoe for the blades.
   eastFront.box(fin,0,eastFront.length,6.44,6.65,-1.14,-.10);
@@ -985,7 +1044,14 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
         float course=screenY*9.4;
         float rib=cos(course*6.283185);
         float resolved=1.-smoothstep(.27,.65,fwidth(course));
-        outgoingLight*=1.+resolved*(.19*rib-.13*max(0.,-rib));
+        // Keep the wider panel courses legible across the lawn.
+        float seam=mod(screenY-1.06+.46,.92)-.46;
+        float aa=max(.004,fwidth(screenY));
+        float joint=1.-smoothstep(.01,.01+aa,abs(seam));
+        float lip=1.-smoothstep(.02,.02+aa,abs(seam-.048));
+        outgoingLight*=1.+resolved*(.19*rib-.13*max(0.,-rib))
+                       +(.18*lip-.42*joint)*(.04/(.04+aa));
+        outgoingLight*=.67+.33*smoothstep(1.06,1.5,screenY);
         #include <opaque_fragment>
       `);
   };
