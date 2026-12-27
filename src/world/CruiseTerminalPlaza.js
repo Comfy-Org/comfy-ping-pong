@@ -103,11 +103,12 @@ export function allowCruisePlaza(extend,colliders){
 // SF Public Works plaza and stepped walk views. Section widths, chamfers
 // and pour lengths are estimated. Keep the original 55 mm outside face,
 // taking the extra coping width from the gravel side of each perimeter.
-function planterWalls(parent){
+function planterWalls(parent,grain,arrival){
   const stone={position:[],color:[],uv:[]},shade={position:[],color:[]};
   const pourColor=new THREE.Color('#abb0b0');
-  const soil=deck+.14;
-  for(const ring of [bed,...raisedBeds]){
+  const soil=arrival ? arrival.soil : deck+.14;
+  const rings=arrival ? plan.arrivalBeds : [bed,...raisedBeds];
+  for(const ring of rings){
     const points=ring.map(p=>new THREE.Vector2(...p));
     const sign=Math.sign(THREE.ShapeUtils.area(points));
     const edges=points.map((a,i)=>points[(i+1)%points.length].clone().sub(a));
@@ -118,12 +119,12 @@ function planterWalls(parent){
       return m.divideScalar(m.dot(n));
     });
     const streetWall=ring===bed;
-    const top=deck+(streetWall ? .215 : .265);
+    const top=arrival ? arrival.top : deck+(streetWall ? .215 : .265);
     for(const [i,a] of points.entries()){
       const next=(i+1)%points.length,len=edges[i].length();
       // The road-facing run and two end returns retain the upper lawn.
       const low=streetWall && (i<10 || next===0);
-      const base=low?street:deck;
+      const base=arrival ? arrival.base : low ? street : deck;
       const point=(t,d,y)=>{
         const u=a.x+t*edges[i].x+d*THREE.MathUtils.lerp(miters[i].x,miters[next].x,t);
         const v=a.y+t*edges[i].y+d*THREE.MathUtils.lerp(miters[i].y,miters[next].y,t);
@@ -131,15 +132,24 @@ function planterWalls(parent){
         return [x,y,z];
       };
       // A narrow recessed toe below the face, then a bevel into the cap.
-      const profile=[
+      // The taller arrival beds keep the old 86 mm outside cap line.
+      // Widen the coping over the soil and tuck a drip below its bevel.
+      const profile=arrival ? [
+        [.041,base-.008,.29],[.041,base+.04,.47],[.065,base+.059,.79],
+        [.065,base+.13,.97],[.065,top-.079,1.08],[.053,top-.067,.49],
+        [.053,top-.057,.39],[.086,top-.048,.85],[.086,top-.014,1.16],
+        [.072,top,1.55],[-.148,top,1.48],[-.162,top-.014,.82],[-.162,soil-.01,.45],
+      ] : [
         [.042,base-.01,.32],[.042,base+.032,.53],[.055,base+.044,.81],
         [.055,top-.014,1],[.041,top,1.47],[-.122,top,1.39],
         [-.136,top-.014,.78],[-.136,soil-.008,.4],
       ];
-      const count=Math.max(1,Math.round(len/(low ? 1.85 : 2.35)));
+      // Keep paired runs in phase even on slightly skewed survey edges.
+      const opposite=edges[(i+2)%edges.length].length();
+      const count=arrival ? Math.round((len+opposite)/3.6) : Math.max(1,Math.round(len/(low ? 1.85 : 2.35)));
       const section=(t,recess,light)=>profile.map(([d,h,tint],k)=>{
         const depth=d-Math.sign(d)*recess;
-        const y=h-(k>=3 && k<=6 ? recess : 0);
+        const y=h-(k>=3 && k<profile.length-1 ? recess : 0);
         return {p:point(t,depth,y),uv:[len*t,y-depth],value:tint*light};
       });
       const span=(left,right)=>{
@@ -168,18 +178,16 @@ function planterWalls(parent){
           shade.color.push(.014,.018,.024,d===inner?opacity:0);
         }
       };
-      fade(soil,-.135,-.28,.54);
-      if(!streetWall || (i!==9 && next!==0)){
+      fade(soil,arrival ? -.161 : -.135,arrival ? -.36 : -.28,.54);
+      if(arrival){
+        fade(base,.04,.123,.58);
+        fade(base,.04,.34,.32);
+      }else if(!streetWall || (i!==9 && next!==0)){
         fade(base,.04,.107,.49);
         fade(base,.04,low ? .32 : .21,.29);
       }
     }
   }
-  const grain=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
-  grain.colorSpace=THREE.SRGBColorSpace;
-  grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
-  grain.repeat.setScalar(.55);
-  grain.anisotropy=4;
   const cast=new THREE.MeshStandardMaterial({map:grain,vertexColors:true,side:THREE.DoubleSide,roughness:.91});
   const contact=new THREE.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,side:THREE.DoubleSide});
   contact.forceSinglePass=true;
@@ -192,16 +200,17 @@ function planterWalls(parent){
       geometry.computeVertexNormals();
     }
     const mesh=new THREE.Mesh(geometry,material);
-    mesh.name='Cruise plaza planter '+label;
+    mesh.name=(arrival ? 'Cruise arrival planter ' : 'Cruise plaza planter ')+label;
     mesh.receiveShadow=mesh.castShadow=material===cast;
     parent.add(mesh);
   }
+  return cast;
 }
 
 function plazaPlants(batch,solid,parent){
   let seed=27231;
   const rand=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
-  buildOrnamentalBeds(parent,[...plants,...plan.arrivalBeds.map((ring,i)=>({ring,kind:'green',accent:i%2?'straw':'bronze',spacing:i%2?.67:.73,height:1.61}))],xy,deck+.145);
+  buildOrnamentalBeds(parent,[...plants,...plan.arrivalBeds.map((ring,i)=>({ring,kind:'green',accent:i%2?'straw':'bronze',spacing:i%2?.67:.73,inset:i%2 ? .45 : .41,height:1.60}))],xy,deck+.145);
   const bark=solid('#68594c'),needles=['#394f3b','#495e41','#55694b'].map(c=>solid(c));
   for(const p of plan.trees){
     const [x,z]=xy(p),h=5.4+rand()*1.6;
@@ -524,7 +533,12 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
     face.panel(lowerConcrete,0,face.length,street-.01,deck);
   }
   for(const ring of [bed,...raisedBeds])fill(ring,deck+.14,soil);
-  planterWalls(parent);
+  const planterGrain=new THREE.TextureLoader().load(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
+  planterGrain.colorSpace=THREE.SRGBColorSpace;
+  planterGrain.wrapS=planterGrain.wrapT=THREE.RepeatWrapping;
+  planterGrain.repeat.setScalar(.55);
+  planterGrain.anisotropy=4;
+  planterWalls(parent,planterGrain);
   for(let i=0;i<6;i++){
     const ring=strip(...steps,2.7,i/6,(i+1)/6),y=street+(deck-street)*(i+1)/6;
     fill(ring,y,stairConcrete);
@@ -587,7 +601,9 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
   const bannerMaterial=pierSignFace(true);
   const flags=new THREE.InstancedMesh(printPlane,bannerMaterial,banners.length);
   banners.forEach((matrix,i)=>flags.setMatrixAt(i,matrix));parent.add(flags);
-  const apronAsphalt=buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil});
+  const apronAsphalt=buildArrivalPlaza(batch,ground,wall,solid,parent,{
+    concrete,soil,buildPlanters:section=>planterWalls(parent,planterGrain,section),
+  });
   berthDrive(batch,ground,w(plan.apron[1],plan.apron[0]),solid,iron,lowerConcrete,lowerMask,apronAsphalt);
   plazaPlants(batch,solid,parent);
   buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck,instanceFixture,bannerMaterial,apronAsphalt);

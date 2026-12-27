@@ -185,7 +185,7 @@ function freightCrossingRamp(batch,ground,concrete,edge){
   skirt(top(inner),top(inset[1]));
 }
 
-export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}){
+export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil,buildPlanters}){
   const f=(a,b)=>wall(xy(a),xy(b)),iron=solid('#868c87'),cap=solid('#bcc0b7'),dark=solid('#596058');
   const edge=solid('#93958b'),bark=solid('#777166'),joint=solid('#868982');
   const floor=(mat,ring,h)=>ground.floor(mat,ring.map(xy),h);
@@ -294,17 +294,9 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
         w.point(a+.014,bedBase+.019,2.35),w.point(a,bedBase+.019,2.35));
     }
   }
-  for(const ring of plan.arrivalBeds){
-    floor(soil,ring,rim-.036);
-    ring.forEach((a,i)=>{
-      const w=f(a,ring[(i+1)%ring.length]),n=Math.ceil(w.length/1.8);
-      for(let j=0;j<n;j++){
-        const lo=j*w.length/n,hi=(j+1)*w.length/n;
-        w.box(edge,lo+.006,hi-.006,bedBase,rim,-.065,.065);
-        w.box(cap,lo+.008,hi-.008,rim-.038,rim+.012,-.086,.086);
-      }
-    });
-  }
+  const section={base:bedBase,soil:rim-.036,top:rim+.012};
+  for(const ring of plan.arrivalBeds)floor(soil,ring,section.soil);
+  const planterStone=buildPlanters(section);
   orchard(batch,parent,bark,shadow);
   for(const p of lights){
     const [x,z]=xy(p),base=inside(p,court)?grade(p):bedBase;
@@ -318,6 +310,6 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil}
       w.panel(cap,Math.min(a,b),Math.max(a,b),base+4.87,base+4.90,.118);
     }
   }
-  shadow.apply([pavement,sidewalk,asphalt,parking,drive,gutter,edge]);
+  shadow.apply([pavement,sidewalk,asphalt,parking,drive,gutter,edge,planterStone]);
   return parking;
 }
