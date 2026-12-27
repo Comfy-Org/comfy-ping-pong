@@ -1983,6 +1983,29 @@ test('sun draws trim the compacted instance tail without a second upload or losi
   stop();
 });
 
+test('sun trims skip hidden runs across gaps but stop at the last packed caster', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 25);
+  row.castShadow = true;
+  for (let i = 0; i < row.count; i++) {
+    // Only even slots are packed. The first run straddles the light's near plane.
+    row.setMatrixAt(i, new Matrix4().makeTranslation(i % 2 ? 100 : 0, 0, i < 6 ? 0 : 12));
+  }
+  chunks.addStatic('row', row, { cullInstances: 'perPass' });
+  camera.position.z = 20;
+  camera.updateMatrixWorld();
+  aimSun(light, 0);
+  const stop = chunks.watch(scene, camera, light.shadow);
+  scene.onBeforeRender(null, scene, camera);
+  assert.equal(row.count, 13);
+  row.onBeforeShadow(null, row, camera, light.shadow.camera);
+  assert.equal(row.count, 3);
+  row.onAfterShadow(null, row, camera, light.shadow.camera);
+  assert.equal(row.count, 13);
+  stop();
+});
+
 test('long instance shadow trims reuse the count until the light moves or the batch repacks', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
@@ -2015,6 +2038,10 @@ test('long instance shadow trims reuse the count until the light moves or the ba
   assert.equal(draw(6), 0);
   aimSun(light, 14); // Move between scene preparation and the shadow draw.
   assert.ok(draw(17) > 0);
+  // All 17 camera-visible posts now miss only the light's near plane.
+  light.shadow.getFrustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-1, 17, 1, -1, 1, 10));
+  const misses = draw(0);
+  assert.ok(misses > 0 && misses <= 3 * 6, 'test two hidden runs and the single trailing post');
   aimSun(light, 0);
   assert.equal(draw(6), 0);
   aimSun(light, -10);

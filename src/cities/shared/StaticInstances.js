@@ -1,4 +1,4 @@
-import { Box3, DynamicDrawUsage, Matrix4, Object3D } from 'three';
+import { Box3, DynamicDrawUsage, Frustum, Matrix4, Object3D } from 'three';
 import { queueUpload } from './BufferUpdates.js';
 import { compactLevels, detailRadius } from './DistanceLOD.js';
 import { ALL_PLANES, clipperFor, runBounds } from './RunBounds.js';
@@ -24,6 +24,29 @@ function distanceToBox(box, position, y) {
   const dy = y === null ? 0 : Math.max(box.min.y - y, 0, y - box.max.y);
   const dz = Math.max(box.min.z - position.z, 0, position.z - box.max.z);
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// Without a shadow-only tail, packed slots follow source order but may
+// have gaps. Test a run once if at least half its members remain together.
+function shadowPrefix(shadow, count, slots, boxes, runs) {
+  const grouped = runs.length && shadow.intersectsBox === Frustum.prototype.intersectsBox;
+  const minimum = RUN / 2;
+  let first = Infinity;
+  while (count) {
+    const source = slots[count - 1];
+    if (grouped && source < first && count >= minimum) {
+      const run = Math.floor(source / RUN);
+      first = run * RUN;
+      if (slots[count - minimum] >= first && !shadow.intersectsBox(runs[run])) {
+        count -= minimum;
+        while (count && slots[count - 1] >= first) count--;
+        continue;
+      }
+    }
+    if (shadow.intersectsBox(boxes[source])) break;
+    count--;
+  }
+  return count;
 }
 
 /**
@@ -99,7 +122,7 @@ export function staticInstances(root, lod, perPass) {
             mesh.count = batch.shadowCount;
             return;
           }
-          while (mesh.count && !shadow.intersectsBox(boxes[slots[mesh.count - 1]])) mesh.count--;
+          mesh.count = shadowPrefix(shadow, mesh.count, slots, boxes, runs);
           // For short tails, scanning again can cost less than comparing six planes.
           if (prepared && batch.shadowCount === undefined &&
               batch.totalCount - mesh.count >= RUN && pass.matchesSun?.(shadow)) {
