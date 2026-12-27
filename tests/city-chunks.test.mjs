@@ -5,7 +5,7 @@ import { setImmediate } from 'node:timers/promises';
 import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, Frustum, Group,
   InstancedBufferGeometry, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LineSegments,
   Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
-  Scene, Vector3, VSMShadowMap } from 'three';
+  Scene, Uint16BufferAttribute, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { compactLevels, levelAt } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask } from '../src/cities/shared/RunBounds.js';
@@ -930,6 +930,21 @@ test('indexed LOD preserves the source prefix and winding across collapsed faces
   const partial = panel().setIndex([2, 1, 0, 7, 8, 6]);
   partial.index.count = 3;
   assert.equal(compactLevels(partial, true), null, 'unused buffer capacity is not a second face');
+});
+
+test('indexed LOD copies packed corners without narrowing the primitive restart index', () => {
+  for (const last of [65534, 65535]) {
+    const positions = new Float32Array(65536 * 3);
+    positions.set([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2, 0]);
+    positions[last * 3] = 2;
+    const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
+    source.setIndex(new Uint16BufferAttribute([0, 1, 2, 3, 4, last], 1));
+    const [, mid, far] = compactLevels(source);
+    assert.equal(mid, source);
+    assert.equal(far.index.array.constructor, last === 65535 ? Uint32Array : Uint16Array);
+    assert.deepEqual([...far.index.array], [0, 1, 2, 0, 4, last]);
+    assert.deepEqual([...source.index.array], [0, 1, 2, 3, 4, last]);
+  }
 });
 
 test('building multiple LOD tiers enumerates the source attributes once', () => {

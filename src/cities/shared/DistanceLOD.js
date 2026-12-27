@@ -154,8 +154,11 @@ export function levelsThrough(geometry, tier) {
           // straight into its final buffer without mutating the prior tier.
           if (!result) result = indexPrefix(length, null, narrow);
           else if (result === indices) {
-            if (narrow) result = new Uint16Array(indices);
-            else result = Array.isArray(indices) ? indices.slice() : Array.from(indices);
+            // A remap can only pick existing indices. Keep packed 16-bit
+            // data unless Three may need to widen it for primitive restart.
+            if (narrow || (indices instanceof Uint16Array && !indices.includes(65535))) {
+              result = new Uint16Array(indices);
+            } else result = Array.isArray(indices) ? indices.slice() : Array.from(indices);
           }
           result[j] = match;
         }
@@ -191,7 +194,10 @@ export function levelsThrough(geometry, tier) {
     }
     levels = [geometry, indices ? variant(indices) : geometry];
     prepared[1].set(geometry, levels);
-    indices ??= source;
+    // On a camera cut, use the already packed mid tier for a packed source.
+    // Keep custom readers' decoded values on the ordinary array path.
+    if (source instanceof Uint16Array) indices = levels[1].index.array;
+    else indices ??= source;
   }
 
   // Resume from the last prepared index. On a camera cut the intermediate
