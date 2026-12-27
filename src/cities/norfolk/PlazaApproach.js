@@ -148,14 +148,14 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
   } });
   brick.shape([[-94.39, 45.44], [-88.7, 42], [-83.2, 68], [-76.2, 95.9],
     [-69.4, 95.9], [-69.4, 104.47], ...east.slice().reverse()]);
-  // The station lane flares towards the junction. Turn its tangent
-  // onto Charlotte, sharing one bank between road, stone and paving.
-  // Keep both zebra heads flush, with raised granite only on the nose.
+  // Follow the lane flare and the Charlotte gutter at the two
+  // tangencies. Keep the bend outside the tree well between them.
   const corner = Array.from({ length: 25 }, (_, i) => {
     const t = i / 24, s = 1 - t;
-    const x = -75.44 * s * s - 2 * 76.76 * s * t - 67.38 * t * t;
-    const z = 128.09 * s * s + 2 * 120.05 * s * t + 120.13 * t * t;
-    const dx = -1.32 * s + 9.38 * t, dz = -8.04 * s + 0.08 * t;
+    const x = -75.44 * s ** 3 - 3 * 76.48 * s * s * t - 3 * 76.35 * s * t * t - 67.38 * t ** 3;
+    const z = 128.09 * s ** 3 + 3 * 121.8 * s * s * t + 3 * 120.05 * s * t * t + 120.13 * t ** 3;
+    const dx = -1.04 * s * s + 0.26 * s * t + 8.97 * t * t;
+    const dz = -6.29 * s * s - 3.5 * s * t + 0.08 * t * t;
     const scale = 1 / Math.hypot(dx, dz);
     return d => [x - dz * scale * d, z + dx * scale * d];
   });
@@ -163,9 +163,21 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
     [-67.04, 125.07], [-67.5, 163.91], [-74.12, 164], [-74.7, 133]]);
   road.shape([[-78.4, 128.09], ...corner.map(p => p(0)), [-67.38, 118.74], [-78.4, 118.74]]);
   kerbs.ribbon(corner.map(p => p(0)), 0.72, false);
-  sidewalkCurb(mass, corner.slice(9, 19), 0.29);
+  sidewalkCurb(mass, corner.slice(8, 18), 0.29);
   borders.push({ stations: corner, width: 0.29 });
-  walks.shape([corner[2](0.3), corner[8](0.3), [-70.93, 123.52], [-70.93, 126.28]]);
+  // Splay the scored flags across the full zebra head, stopping at
+  // the clay border. The inside cut meets the straight station walk.
+  const sill = corner.slice(2, 8).map(at => at(0.51));
+  const landing = (t, d) => {
+    const k = (1.6 - d) * (sill.length - 1) / 3.2;
+    const i = Math.min(Math.floor(k), sill.length - 2);
+    const [x, z] = sill[i], [u, v] = sill[i + 1];
+    const f = t / 4.2;
+    return [-71.04 * (1 - f) + (x + (u - x) * (k - i)) * f,
+      (125.17 + d) * (1 - f) + (z + (v - z) * (k - i)) * f];
+  };
+  walks.shape([...sill, landing(0, -1.6), landing(0, 1.6)]);
+  landings.push({ length: 4.2, width: 3.2, at: landing });
 
   // The turning pocket tapers out before the zebra crossing.
   white.ribbon([[-107.55, 69.35], [-104.88, 78], [-102.26, 90], [-101.7, 95]], 0.14, false);

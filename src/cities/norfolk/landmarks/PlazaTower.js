@@ -422,11 +422,54 @@ function blueWall(glass, f, base, top, rows) {
   }
 }
 
-// Freestanding fins continue past the ends of the roof glazing.
-// The setback leaves a view through each corner under the metal eave.
+// The station side steps back by two structural bays at each end.
+// The glass returns face the resulting terraces. Keep the slab noses
+// and the deep fins on the same grid all the way around both corners.
+function upperGlass(glass, f, base, top) {
+  const { length: w, band, panel } = f;
+  const bays = Math.round(w / 1.62), pitch = w / bays, rise = (top - base) / 6;
+  for (let i = 0; i < bays; i++) {
+    const a = i * pitch, b = a + pitch;
+    for (let j = 0; j < 6; j++) {
+      const y = base + j * rise;
+      const tint = (i + 3 * j) % 7 ? officeGlass[1] : officeGlass[3];
+      pane(glass, f, a, b, y + 0.12, y + rise - 0.78, tint, sky, 0.09);
+      pane(glass, f, a, b, y + rise - 0.75, y + rise - 0.08, windows[2], officeGlass[0], 0.09);
+    }
+    const depth = i % 3 ? 0.21 : 0.51;
+    band(a - 0.055, a + 0.055, base, top, depth, slate);
+    panel(a - 0.052, a + 0.052, base, top, i % 3 ? windows[3] : silver, depth + 0.008);
+  }
+  band(w - 0.1, w + 0.1, base, top, 0.25, silver, -0.1);
+  for (let j = 1; j < 6; j++) {
+    const y = base + rise * j;
+    band(0, w, y - 0.09, y + 0.13, 0.31, slate);
+    panel(0, w, y + 0.04, y + 0.13, silver, 0.32);
+  }
+  band(-0.35, w + 0.35, top - 0.28, top + 0.16, 0.44, lintel, -0.33);
+}
+
+// Continuous stone decks across the gap between the end bays and
+// the curtain wall. The outer edge sits behind the projecting eave.
+function balcony(mass, decks, ring, base, end) {
+  mass.block(ring, { base, top: base + 0.11, tone: cornice, edges: false });
+  roofSheets(decks, ring, base + 0.14, 0, 1.32);
+  around(mass, ring, ({ length: w, band }, i) => {
+    if (i !== 2 && i !== end) return;
+    band(0, w, base, base + 0.38, 0.06, precast, -0.29);
+    band(0, w, base + 0.38, base + 1.18, 0.02, officeGlass[0], -0.07);
+    const count = Math.ceil(w / 1.75);
+    for (let j = 0; j <= count; j++) {
+      const x = w * j / count;
+      band(x - 0.04, x + 0.04, base + 0.38, base + 1.22, 0.07, silver, -0.12);
+    }
+    band(-0.08, w + 0.08, base + 1.18, base + 1.25, 0.09, silver, -0.13);
+  });
+}
+
+// Square the roof to its own skewed walls. The lower lantern has
+// shallow returns to keep the curtain wall continuous below the eave.
 function lantern(mass, glass, decks, ring, base, top) {
-  // Offset the whole skewed rectangle at once so the four sloping
-  // soffits meet at a single arris, even on the long rear bar.
   const length = edgeFrame(ring[0], ring[1]).length;
   const depth = edgeFrame(ring[1], ring[2]).length;
   const outline = d => ring.map(([x, z], i) => {
@@ -434,30 +477,31 @@ function lantern(mass, glass, decks, ring, base, top) {
     return [x + d * ((x - a[0]) / length + (x - b[0]) / depth),
       z + d * ((z - a[1]) / length + (z - b[1]) / depth)];
   });
-  const eave = top - base > 6 ? 2.43 : 1.65;
-  const roof = outline(eave);
-  const screen = outline(-1.17);
-  mass.block(screen, { base, top: top - 0.79, tone: slate, edges: false });
-  mass.loft(outline(0.81), roof, top - 0.86, top - 0.34, bronze, { soffit: true });
-  mass.block(roof, { base: top - 0.34, top: top - 0.13, tone: cornice, edges: false });
-  mass.loft(roof, outline(eave - 0.15), top - 0.13, top, slate, { cap: true });
-  roofSheets(decks, outline(eave - 0.41), top + 0.023, 0);
-  around(mass, ring, f => {
-    const { length: w, band } = f;
-    const n = Math.round(w / 1.65), pitch = w / n;
-    for (let j = 0; j < n; j++) {
-      const x = j * pitch;
-      band(x - 0.062, x + 0.062, base, top - 0.83, 0.21, silver, -0.09);
-      if (!j) continue;
-      band(x - 0.053, x + 0.053, top - 1.22, top - 0.91, 0.16, slate, -1.25);
-    }
-    for (const y of [base + 0.6, top - 1.48]) band(0, w, y, y + 0.13, 0.07, slate, -0.1);
-  });
+  const tall = top - base > 6, eave = tall ? 2.12 : 1.82;
+  const roof = outline(eave), screen = outline(tall ? -0.46 : -0.16);
+  mass.block(screen, { base, top: top - 0.59, tone: slate, edges: false });
   around(mass, screen, f => {
-    const split = top - 2.15;
-    pane(glass, f, 0, f.length, base, split, officeGlass[2], officeGlass[0]);
-    pane(glass, f, 0, f.length, split, top - 0.86, officeGlass[0], slate);
-    f.panel(0, f.length, split - 0.08, split + 0.08, bronze, 0.2);
+    const { length: w, band, panel } = f;
+    const count = Math.round(w / 1.61);
+    const rail = top - (tall ? 2.46 : 1.44);
+    for (let i = 0; i < count; i++) {
+      const x = w * i / count, r = w * (i + 1) / count;
+      pane(glass, f, x, r, base, rail, officeGlass[0], i % 4 ? officeGlass[2] : sky);
+      pane(glass, f, x, r, rail, top - 0.59, windows[2], officeGlass[1]);
+      const out = tall ? 0.56 : 0.22;
+      band(x - 0.06, x + 0.06, base, top - 0.59, out, slate);
+      panel(x - 0.04, x + 0.04, base, top - 0.59, silver, out + 0.012);
+    }
+    band(0, w, rail - 0.06, rail + 0.065, 0.13, slate);
+    if (tall) band(0, w, base + 0.31, base + 0.44, 0.19, silver);
+  });
+  mass.loft(outline(0.63), roof, top - 0.61, top - 0.19, cornice, { soffit: true });
+  mass.block(roof, { base: top - 0.19, top, tone: lintel, roof: slate, edges: false });
+  // White membrane inside a continuous recessed drainage channel.
+  const field = outline(eave - 1.28);
+  roofSheets(decks, field, top + 0.037, 0, 2.65);
+  around(mass, roof, ({ length: w, band }) => {
+    band(0, w, top, top + 0.15, 0, precast, -0.34);
   });
 }
 
@@ -498,7 +542,7 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   const shoulder = head - storey;
   // Offset the glass crown behind the end bays. The stone return,
   // screen and its recessed roof must meet on the same grid line.
-  const setback = 0.086;
+  const setback = 0.20, far = 0.807;
   // The long wing steps down one storey across the glazed joint.
   // Keep the floors aligned up to the base of the lower lantern.
   function frontWing(l, r, bays) {
@@ -518,9 +562,9 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
       }
       if (i === 2) {
         // The rear penthouse stops short of both end walls.
-        const reveal = l === 0 ? setback : 0.082;
+        const reveal = l === 0 ? setback : 1 - far;
         const start = l === 0 ? reveal : 1;
-        offices(glass, stone, south(start - reveal, start, seam), terrace, shoulder, 5, l === 0 ? 2 : 1);
+        offices(glass, stone, south(start - reveal, start, seam), terrace, shoulder, 5, 3);
         return;
       }
       offices(glass, stone, f, arcade, crown, floors, i === 0 ? bays : 4);
@@ -593,22 +637,21 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
     roofSheets(decks, cap, terrace + 0.04, 0);
   }
 
-  // The continuous glass upper block projects over the centre bays.
-  // Set the final row back under a separate, lighter roof blade.
-  const upper = plan(setback, seam, 0.918, 0.982);
+  // Two full-width terraces open towards Monticello and Bank.
+  // The stepped glass volume bears on the centre of the station wing.
+  balcony(mass, decks, plan(0.026, seam, setback, 0.976), terrace, 3);
+  balcony(mass, decks, plan(far, seam, 0.967, 0.976), terrace, 1);
+  const upper = plan(setback, seam, far, 0.985);
   mass.block(upper, { base: terrace, top: shoulder, tone: slate, edges: false });
   around(mass, upper, (f, i) => {
     if (!i) return;
-    // Return the folded metal sill over the lower station roof.
-    blueWall(glass, f, terrace, shoulder, 5);
-    f.band(0, f.length, terrace, terrace + 0.49, 0.48, slate, -0.18);
-    f.band(0, f.length, terrace + 0.49, terrace + 0.61, 0.51, silver, -0.18);
-    f.band(-0.35, f.length + 0.35, shoulder - 0.36, shoulder + 0.16, 0.45, lintel, -0.27);
+    upperGlass(glass, f, terrace, shoulder);
+    f.band(0, f.length, terrace, terrace + 0.32, 0.48, slate, -0.18);
+    f.band(0, f.length, terrace + 0.32, terrace + 0.43, 0.51, silver, -0.18);
   });
   roofSheets(decks, upper, shoulder + 0.04, 0);
-  lantern(mass, glass, decks, plan(setback + 0.013, seam + 0.037, 0.905, 0.96), shoulder, head + 0.44);
-  for (const [l, r] of [[0, setback + 0.013], [0.905, 1]]) {
-    const wall = south(l, r, seam);
-    curtain(glass, wall, shoulder + 0.54, head, 1, Math.round(wall.length / 1.67));
-  }
+  lantern(mass, glass, decks, plan(setback + 0.003, seam + 0.046, far - 0.003, 0.979), shoulder, head + 0.44);
+  // Only the taller pavilion rises above the rear lantern's sill.
+  const wall = south(0, setback + 0.003, seam);
+  curtain(glass, wall, shoulder + 0.54, head, 1, Math.round(wall.length / 1.67));
 }
