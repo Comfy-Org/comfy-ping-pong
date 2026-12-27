@@ -43,6 +43,32 @@ test('distance to the box, one request, proxy until ready and no stale reveal af
   assert.equal(loads, 1);
 });
 
+test('unlimited chunks stop measuring distance after loading while bounded chunks still update', async () => {
+  const parent = new Group();
+  const chunks = new CityChunks(parent, [{
+    id: 'lazy', bounds, loadWithin: 5,
+    load: async () => ({}), build: () => ({ group: group('loaded') }),
+  }, {
+    id: 'bounded', bounds, visibleWithin: 10, hysteresis: 2,
+    load: async () => ({}), build: () => ({ group: group('bounded') }),
+  }]);
+  chunks.addStatic('fixed', group('fixed').add(new Mesh(new BoxGeometry())));
+  await chunks.preloadIds(['bounded']);
+  const draw = x => {
+    let reads = 0;
+    chunks.update({ get x() { reads++; return x; }, z: 0 });
+    return reads;
+  };
+  assert.equal(draw(6), 2);
+  assert.deepEqual(visible(parent), ['fixed', 'bounded']);
+  assert.equal(draw(5), 2);
+  await setImmediate();
+  assert.equal(draw(12), 1);
+  assert.deepEqual(visible(parent), ['fixed', 'bounded', 'loaded']);
+  assert.equal(draw(13), 1);
+  assert.deepEqual(visible(parent), ['fixed', 'loaded']);
+});
+
 test('near, mid, far and hidden hold their thresholds on return, including jumps', async () => {
   const parent = new Group();
   const chunks = new CityChunks(parent, [{
