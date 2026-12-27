@@ -91,7 +91,7 @@ export function buildGreenBenches(paths, { brick, walks }, shadows, paving) {
       point(1.18, -0.72), point(1.47, -0.43), point(1.47, 1.64)];
     brick.shape(rim);
     walks.ribbon(rim, 0.12, false);
-    paving.seatBay(point);
+    paving.seatBay(point, shadows);
     // Narrow strips hug the rotated seat instead of blocking the corners
     // of a diagonal bench's bounding box.
     const half = LENGTH / 2;

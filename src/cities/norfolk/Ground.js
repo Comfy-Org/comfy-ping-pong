@@ -396,7 +396,7 @@ export class Ground {
     const turf = new Flat(), shrubs = new Parts();
     const marketPlates = marketStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
     const paths = greenPaths(plan.paths, avenues, shadows);
-    for (const [x, z] of greenLampSites()) paths.lampCollar(x, z);
+    for (const [x, z] of greenLampSites()) paths.lampCollar(x, z, shadows);
     const terrace = greenTerrace(avenues, paths, shadows);
     greenStreets(avenues, kerbs, roadway, mass, turf);
     bankStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });

@@ -24,6 +24,7 @@ export class GreenPaving extends Flat {
   tones = [];
   indices = [];
   openings = [];
+  banks = [];
 
   // Continuous bed below the cut stones.
   _tri(...args) {
@@ -521,24 +522,53 @@ export class GreenPaving extends Flat {
     contact(shadows, b, d, 0.024, 0.22);
   }
 
-  // The lantern footing sits on a dark socket surrounded by eight
-  // flush wedge stones. Leave the iron's contact shade over both courses.
-  lampCollar(x, z) {
-    const point = (i, r) => {
+  // Fit the lantern apron to the actual mitred edge of the flags.
+  // Only the lawn side keeps the clipped corners. A pair of square
+  // shoulders closes the strip of turf between the iron and the walk.
+  lampCollar(x, z, shadows) {
+    const half = 0.5;
+    let gap = Infinity, nx, nz;
+    for (const [[a, b], [u, v]] of this.banks) {
+      const dx = u - a, dz = v - b;
+      const t = ((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz);
+      // Both corners must land on this same straight edge.
+      if (Math.min(t, 1 - t) * Math.hypot(dx, dz) < half) continue;
+      const h = a + t * dx - x, k = b + t * dz - z;
+      const distance = Math.hypot(h, k);
+      if (distance >= gap) continue;
+      gap = distance;
+      nx = h / gap;
+      nz = k / gap;
+    }
+    // Don't stretch a footing across the lawn if a lantern moves.
+    if (!(gap > 0.3 && gap < 0.9)) return;
+    const point = (u, v) => [x + nz * u + nx * v, z - nx * u + nz * v];
+    const ring = r => Array.from({ length: 8 }, (_, i) => {
       const a = (i + 0.5) * Math.PI / 4;
-      return [x + r * Math.cos(a), z + r * Math.sin(a)];
+      return point(r * Math.cos(a), r * Math.sin(a));
+    });
+    const socket = ring(0.19), lip = ring(0.26);
+    const outline = inset => {
+      const w = half - inset, rear = w - 0.21;
+      return [point(w, 0.14), point(w, gap), point(-w, gap), point(-w, 0.14),
+        point(-w, -rear), point(-rear, -w), point(rear, -w), point(w, -rear)];
     };
-    this.shape(Array.from({ length: 8 }, (_, i) => point(i, 0.26)));
+    const border = outline(0.078), edge = outline(0);
+    this.shape(lip);
     for (let i = 0; i < 8; i++) {
-      const course = (r, s) => [point(i, r), point(i + 1, r), point(i + 1, s), point(i, s)];
-      this.stone(course(0.19, 0.26), slate, 0.86, 0.01);
-      this.stone(course(0.26, 0.49), coping, i % 2 ? 1 : 1.1, 0.016);
+      const j = (i + 1) % 8;
+      const course = (a, b) => [a[i], a[j], b[j], b[i]];
+      this.stone(course(socket, lip), slate, 0.86, 0.009);
+      this.stone(course(lip, border), coping, i % 2 ? 1 : 1.1, 0.016);
+      if (i === 1) continue; // The walk supplies the front border.
+      this.stone(course(border, edge), band, 0.95, 0.011);
+      contact(shadows, edge[i], edge[j], 0.02, 0.24);
     }
   }
 
   // The two rows of bearing stones sit under the cast feet. Clip the
   // rear returns inside the existing brick bay and stop at the walk edge.
-  seatBay(point) {
+  seatBay(point, shadows) {
     const block = (l, r, back, front, color, light) => this.stone([
       point(l, back), point(l, front), point(r, front), point(r, back),
     ], color, light, 0.015);
@@ -548,7 +578,13 @@ export class GreenPaving extends Flat {
       block(l, l + 0.58, -0.46, 0, band, i % 2 ? 0.83 : 0.91);
       block(l, l + 0.58, 0, 0.43, band, i % 2 ? 0.94 : 0.86);
     }
+    // Settle the exposed back and cheeks into the turf. The front
+    // receives the running shadow along the walk itself.
+    contact(shadows, point(-1.16, -0.72), point(1.16, -0.72), 0.09, 0.31);
     for (const side of [-1, 1]) {
+      const corner = point(side * 1.47, -0.43);
+      contact(shadows, point(side * 1.18, -0.72), corner, 0.09, 0.31);
+      contact(shadows, corner, point(side * 1.47, 0.73), 0.09, 0.26);
       const mitre = [point(1.16 * side, -0.66), point(1.16 * side, -0.35),
         point(1.41 * side, -0.35), point(1.41 * side, -0.41)];
       this.stone(side > 0 ? mitre : mitre.reverse(), coping, 1.04, 0.014);
@@ -680,6 +716,7 @@ export class GreenPaving extends Flat {
     // runs. Sharp returns are concealed by the granite terrace landings.
     const angles = pts.slice(1).map(([x, z], i) => Math.atan2(z - pts[i][1], x - pts[i][0]));
     const cut = angle => Math.abs(angle) < 0.5 ? Math.tan(angle / 2) : 0;
+    let sinceBand = Infinity;
     for (const [i, angle] of angles.entries()) {
       const [x, z] = pts[i], [u, v] = pts[i + 1];
       const length = Math.hypot(u - x, v - z);
@@ -698,7 +735,9 @@ export class GreenPaving extends Flat {
         this.stone([point(a, l), point(b, l), point(b, r), point(a, r)], color, tone, bevel);
 
       for (const d of [-HALF_WALK, HALF_WALK]) {
-        contact(shadows, point(begin, d), point(length, d), 0.018, 0.19);
+        const bank = [point(begin, d), point(length, d)];
+        this.banks.push(bank);
+        contact(shadows, ...bank, 0.025, 0.27);
       }
       // One cross course every four flags, with a half bond down the centre.
       const bays = Math.max(1, Math.round((length - begin) / 6));
@@ -706,22 +745,42 @@ export class GreenPaving extends Flat {
       for (let j = 0; j < bays; j++) {
         const a = begin + j * step, b = a + step;
         const count = Math.max(1, Math.round(step / 1.5));
-        for (let k = 0; k < count * 2; k++) {
-          const s = a + k * step / (count * 2), t = a + (k + 1) * step / (count * 2);
-          const tone = 1.12 + 0.065 * Math.cos(k * 2.3);
-          slab(s, t, -HALF_WALK, -HALF_FIELD, coping, tone, 0.032);
-          slab(s, t, HALF_FIELD, HALF_WALK, coping, tone, 0.032);
+        // Several short chords make the south bend. Carry the bond
+        // across their mitres until there is room for another band.
+        const joint = sinceBand < 4 ? 0 : 0.32, inner = HALF_FIELD - 0.12;
+        sinceBand = joint ? step : sinceBand + step;
+        const run = step - joint;
+        const bricks = Math.max(1, Math.round(run / 0.24));
+        // Carry the slate line out of the flares. The lighter granite
+        // keys line up with the transverse brick bands on both sides.
+        for (const side of [-1, 1]) {
+          const strip = (s, t, l, r, color, tone, bevel) =>
+            slab(s, t, side < 0 ? -r : l, side < 0 ? -l : r, color, tone, bevel);
+          const fillet = HALF_FIELD + 0.042;
+          if (joint) strip(a, a + joint, HALF_FIELD, HALF_WALK, pale, 1.15, 0.016);
+          for (let k = 0; k < count * 2; k++) {
+            const s = a + joint + k * run / (count * 2), t = s + run / (count * 2);
+            strip(s, t, fillet, HALF_WALK, coping, 1.12 + 0.065 * Math.cos(k * 2.3), 0.016);
+            strip(s, t, HALF_FIELD, fillet, slate, 1.1, 0.007);
+          }
+          // Fit full stretchers between the two headers, even on the
+          // short runs at the bend. Leave the walking plane continuous.
+          for (let k = 0; k < bricks; k++) {
+            const s = a + joint + k * run / bricks;
+            strip(s, s + run / bricks, inner, HALF_FIELD, clay[(k + j) % 3],
+              0.94 + 0.075 * Math.cos(2.3 * k + j), 0.009);
+          }
         }
-        // Echo the basket weave at the cross joints. Rotate the
-        // local frame so the long run now crosses the walking line.
-        const joint = 0.32;
-        for (const t of [a, a + joint - 0.05]) {
-          slab(t, t + 0.05, -HALF_FIELD, HALF_FIELD, slate, 1.13, 0.009);
+        if (joint) {
+          // Turn the basket weave across the walking line.
+          for (const t of [a, a + joint - 0.05]) {
+            slab(t, t + 0.05, -HALF_FIELD, HALF_FIELD, slate, 1.13, 0.009);
+          }
+          this.basket((u, v) => point(a + 0.05 + v * 0.22, HALF_FIELD * (1 - u / 6)), 12, 1);
         }
-        this.basket((u, v) => point(a + 0.05 + v * 0.22, HALF_FIELD * (1 - u / 6)), 12, 1);
-        const size = (step - joint) / count;
+        const size = run / count;
         for (let row = -1; row <= 1; row++) {
-          const width = 2 * HALF_FIELD / 3, l = (row - 0.5) * width;
+          const width = 2 * inner / 3, l = (row - 0.5) * width;
           for (let k = row ? 0 : -0.5; k < count; k++) {
             const s = a + joint + k * size;
             slab(Math.max(s, a + joint), Math.min(s + size, b), l, l + width,
