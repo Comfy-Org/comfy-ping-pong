@@ -2,8 +2,8 @@
 //
 // The people on a city's sidewalks (src/cities/shared/npcs): the graph they walk, how they get round
 // what's in the way and round each other (in the open, at a narrow place, in a queue at the kerb),
-// what they do when they can't get on, when they cross a road, and how many of them there are by
-// how far off they are. No browser: a crowd is walked for minutes at a time, in a second or two.
+// what they do when they can't get on, where they stop for a stand, when they cross a road, and how
+// many of them there are by how far off they are. No browser: a crowd is walked for minutes at a time, in a second or two.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as nodeModule from 'node:module';
@@ -231,6 +231,29 @@ test('someone turned shoulder first is drawn turned, with the same parts', () =>
   figures.dispose();
 });
 
+test('a figure’s feet go as fast as the ground goes by: a step sideways is steps, and none are taken on the spot', () => {
+  const figures = new Figures(new Group(), { max: 2 });
+  const person = (speed, step, phase) => ({ id: 0, active: true, seed: 9, x: 0, y: 0, z: 0, heading: 0.3, speed, step, pref: 1.3, phase, look: 0, turn: 0, tier: 0, waiting: false });
+  const drawn = (speed, step, phase) => {
+    figures.draw([person(speed, step, phase)], 1);
+    return Array.from(figures.blocks.instanceMatrix.array.slice(0, figures.blocks.count * 16));
+  };
+  const differ = (a, b) => a.some((v, i) => Math.abs(v - b[i]) > 0.01);
+  assert.equal(differ(drawn(0, 0, 0.4), drawn(0, 0, 1.9)), false, 'standing: the same, wherever in a stride they stopped');
+  assert.equal(differ(drawn(0, 0.36, 0.4), drawn(0, 0.36, 1.9)), true, 'stepping aside: their legs are going');
+  assert.equal(differ(drawn(1.3, 0, 0.4), drawn(1.3, 0, 1.9)), false, 'up against a wall: no striding on the spot');
+  // (Someone given with only a speed is drawn by that, as before.)
+  const plain = (phase) => {
+    const a = person(1.3, 0, phase);
+    delete a.step;
+    figures.draw([a], 1);
+    return Array.from(figures.blocks.instanceMatrix.array.slice(0, figures.blocks.count * 16));
+  };
+  assert.equal(differ(plain(0.4), plain(1.9)), true);
+  assert.equal(differ(plain(0.4), drawn(1.3, 1.3, 0.4)), false);
+  figures.dispose();
+});
+
 // ------------------------------------------------------------------ each other
 
 /** Two walkers on one straight sidewalk; returns the nearest they came and where they ended. */
@@ -422,6 +445,147 @@ test('someone held up by a player in a narrow place goes back; the player is nev
   walk(crowd, 40, { walls, people: [person], each: () => (nearest = Math.min(nearest, apart(a, person))) });
   assert.ok(nearest > 0.6, `nearest ${nearest.toFixed(2)} m`);
   assert.ok(a.x < 30, `gone back: ${a.x.toFixed(1)}`);
+});
+
+// ------------------------------------------------------------------ a stand
+
+/** A long straight sidewalk, and a crowd with a great deal of standing about in it (or none). */
+function promenade({ linger = 12, width = 2.4, pts = [[0, 0], [600, 0]] } = {}) {
+  const graph = new WalkGraph([sidewalk(1, pts, { width })]);
+  return { graph, crowd: new Crowd({ graph, seed: 3, linger }) };
+}
+
+test('now and then someone steps to the side of the path and stands a while, facing it and looking about, then walks on', () => {
+  const { graph, crowd } = promenade();
+  const a = crowd.spawn(graph.edges[0], 10, 1);
+  a.pref = 1.3;
+  a.side = 0.33; // (so there's a step to take to the side)
+  const stands = [];
+  let now = null;
+  walk(crowd, 150, {
+    each: (list, t) => {
+      const still = a.stand > 0 && a.speed < 0.05;
+      if (a.stand > 0 && !now) now = { from: t, stood: 0, z: 0, turn: 0, look: 0, shuffle: 0, x: a.x };
+      if (now && a.stand > 0) now.shuffle = Math.max(now.shuffle, a.speed < 0.3 ? a.step : 0);
+      if (still) {
+        now.stood += 1 / 60;
+        now.z = a.z;
+        now.turn = Math.max(now.turn, a.turn);
+        now.look = Math.max(now.look, Math.abs(a.look));
+        assert.ok(Math.abs(a.x - now.x) < 2.5, 'stood where they stopped');
+      } else if (now && a.stand <= 0) {
+        stands.push(now);
+        now = null;
+      }
+    },
+  });
+  assert.ok(stands.length >= 3, `${stands.length} stands in two and a half minutes`);
+  assert.equal(crowd.events.lingered, stands.length + (now ? 1 : 0));
+  for (const s of stands) {
+    assert.ok(s.stood > 5.5 && s.stood < 19, `for a while: ${s.stood.toFixed(1)} s`);
+    // (Walking east, their right is +z; the path is clear out to 0.9, and they stand a little in from that.)
+    assert.ok(s.z > 0.74 && s.z < 0.86, `at the side of the path: z ${s.z.toFixed(2)}`);
+    assert.ok(s.turn > 1.2 && s.turn < 1.3, `turned to face it: ${s.turn.toFixed(2)}`);
+    assert.ok(s.look > 0.3, `looking about: ${s.look.toFixed(2)}`);
+    assert.ok(s.shuffle > 0.1, `with steps to get there: ${s.shuffle.toFixed(2)} m/s of them`);
+  }
+  assert.ok(a.x > 60, `and on between times: x ${a.x.toFixed(0)}`);
+  // With none of it asked for, nobody ever does.
+  const none = promenade({ linger: 0 });
+  const b = none.crowd.spawn(none.graph.edges[0], 10, 1);
+  b.pref = 1.3;
+  walk(none.crowd, 150);
+  assert.equal(none.crowd.events.lingered, 0);
+  assert.ok(b.x > 10 + 1.3 * 148, `walked the whole time: x ${b.x.toFixed(0)}`);
+});
+
+test('someone standing at the side is gone round with room to spare, and moves on if someone can’t get by', () => {
+  // Left to stand: two come up behind and one the other way, and all three go by.
+  let { graph, crowd } = promenade({ linger: 1 });
+  let a = crowd.spawn(graph.edges[0], 40, 1);
+  a.lingerIn = 0;
+  crowd.update(1 / 60, {});
+  assert.ok(a.stand > 0, 'stopped for a stand, with nobody near');
+  const all = a.stand;
+  const others = [crowd.spawn(graph.edges[0], 26, 1), crowd.spawn(graph.edges[0], 20, 1), crowd.spawn(graph.edges[0], 62, -1)];
+  for (const o of others) {
+    o.lingerIn = Infinity;
+    o.pref = 1.3;
+  }
+  let stood = 0;
+  let nearest = walk(crowd, 24, { each: () => a.stand > 0 && a.speed < 0.05 && (stood += 1 / 60) });
+  assert.ok(nearest > 0.55, `nearest ${nearest.toFixed(2)} m`);
+  assert.ok(stood > all - 1, `stood their time out: ${stood.toFixed(1)} of ${all.toFixed(1)} s`);
+  assert.ok(others[0].x > 44 && others[1].x > 44 && others[2].x < 36, `and all three are by: ${others.map((o) => o.x.toFixed(0))}`);
+  assert.equal(crowd.events.wentBack + crowd.events.gaveWay + crowd.events.jammed, 0, JSON.stringify(crowd.events));
+  // In the way: a player stops beside them, and there's no getting between the two. On, then.
+  ({ graph, crowd } = promenade({ linger: 1 }));
+  a = crowd.spawn(graph.edges[0], 40, 1);
+  a.lingerIn = 0;
+  crowd.update(1 / 60, {});
+  a.stand = 18;
+  const b = crowd.spawn(graph.edges[0], 28, 1);
+  b.lingerIn = Infinity;
+  b.side = 0.6;
+  const player = { x: 40.2, z: -0.3 };
+  let until = Infinity;
+  nearest = walk(crowd, 20, { people: [player], each: (list, t) => a.stand <= 0 && until === Infinity && (until = t) });
+  assert.ok(until < 14, `moved on before their time: after ${until.toFixed(1)} s of 18`);
+  assert.ok(nearest > 0.5, `nearest ${nearest.toFixed(2)} m`);
+  assert.ok(a.x > 44 && b.x > 41, `both on their way: ${a.x.toFixed(1)}, ${b.x.toFixed(1)}`);
+  assert.equal(crowd.events.wentBack, 0);
+});
+
+test('nobody stops for a stand where they’d be in the way: a narrow path, a crossing or the way up to it, a corner, or beside anyone', () => {
+  // A path with room for two and no more.
+  let { graph, crowd } = promenade({ linger: 40, width: 1.9 });
+  crowd.spawn(graph.edges[0], 10, 1);
+  walk(crowd, 90);
+  assert.equal(crowd.events.lingered, 0, 'not on a narrow path');
+  // Two walking together.
+  ({ graph, crowd } = promenade({ linger: 40 }));
+  for (const s of [10, 12]) crowd.spawn(graph.edges[0], s, 1).pref = 1.3;
+  walk(crowd, 90);
+  assert.equal(crowd.events.lingered, 0, 'not with someone at their heels');
+  // A player walking along with them.
+  ({ graph, crowd } = promenade({ linger: 40 }));
+  const beside = crowd.spawn(graph.edges[0], 10, 1);
+  beside.pref = 1.3;
+  const player = { x: 0, z: -2 };
+  walk(crowd, 60, { people: [player], each: () => (player.x = beside.x + 1.5) });
+  assert.equal(crowd.events.lingered, 0, 'not in front of a player');
+  // Round a corner, and over a road with a light: wherever they do stand is none of those places.
+  const road = (x, z) => z > 50 && z < 62;
+  const paths = [sidewalk('a', [[0, 0], [60, 0]]), sidewalk('b', [[60, 0], [60, 48]]), crossing('over', [[60, 48], [60, 64]], { signal: 'main' }), sidewalk('c', [[60, 64], [60, 160]])];
+  const town = new WalkGraph(paths);
+  const lanes = new Lanes([], { signalAt: () => 'r' });
+  lanes.mark(town);
+  town.kerbs(road);
+  crowd = new Crowd({ graph: town, lanes, seed: 5, linger: 40 });
+  const a = crowd.spawn(town.edges.find((e) => e.way === 'a'), 4, 1);
+  a.pref = 1.3;
+  const where = [];
+  walk(crowd, 240, {
+    each: () => {
+      if (!(a.stand > 0)) return;
+      where.push([a.x, a.z]);
+      assert.ok(Math.hypot(a.x - 60, a.z) > 2.6, `not at the corner: ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
+      assert.ok(a.z < 39 || a.z > 66.5, `not on the crossing, nor on the way up to it: z ${a.z.toFixed(1)}`);
+    },
+  });
+  assert.ok(crowd.events.lingered >= 4, `stood ${crowd.events.lingered} times on the way`);
+  assert.ok(where.some(([, z]) => z < 2) && where.some(([x]) => x > 58), 'on both streets');
+});
+
+test('who stops when is each person’s own affair: the crowd walks the same with it or without, till someone does', () => {
+  const walked = (linger) => {
+    const graph = new WalkGraph([sidewalk(1, [[0, 0], [300, 0]]), sidewalk(2, [[150, -80], [150, 80]])]);
+    const crowd = new Crowd({ graph, seed: 11, linger });
+    for (let i = 0; i < 12; i++) crowd.spawn(graph.edges[i % graph.edges.length], 8 + i * 7, i % 2 ? 1 : -1);
+    for (let t = 0; t < 14 * 60; t++) crowd.update(1 / 60, {});
+    return active(crowd).map((a) => [a.x, a.z, a.heading, a.seed]);
+  };
+  assert.deepEqual(walked(1), walked(0));
 });
 
 // ------------------------------------------------------------------ traffic

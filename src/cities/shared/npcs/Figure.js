@@ -137,8 +137,9 @@ function leg(phase, gait, reach) {
  * Writes one figure into `t`.
  *
  * @param a the person (Crowd.js): where they are (x, y, z), which way they're going (`heading`) and
- *   how far round from that they've turned to get by someone (`turn`), how fast they're going,
- *   where they are in their stride (`phase`), which way they're looking (`look`)
+ *   how far round from that they've turned to get by someone or to stand (`turn`), how fast their
+ *   feet are going (`step`; `speed` if that's all there is), where they are in their stride
+ *   (`phase`), which way they're looking (`look`)
  * @param who their looks (looks())
  * @param tier how much of them to write (above)
  * @param time seconds, for the little movements of someone standing
@@ -147,15 +148,16 @@ export function pose(t, a, who, tier, time = 0) {
   X = a.x;
   Y = a.y;
   Z = a.z;
-  const turned = a.turn || 0; // shoulder first through a gap
+  const turned = a.turn || 0; // shoulder first through a gap, or stood facing the path
+  const going = a.step ?? a.speed; // (over the ground: a step sideways is steps too, and none are taken against a wall)
   YAW = a.heading + turned;
   SIN = Math.sin(YAW);
   COS = Math.cos(YAW);
   const k = who.k;
   const wide = who.build;
   // 0 standing … 1 walking. (Sideways, it's a shuffle: the legs hardly swing.)
-  const gait = Math.min(1, a.speed / 0.7) * (1 - 0.65 * Math.min(1, Math.abs(turned)));
-  const reach = 0.3 + 0.13 * Math.min(2.6, a.speed); // how far a leg swings
+  const gait = Math.min(1, going / 0.7) * (1 - 0.65 * Math.min(1, Math.abs(turned)));
+  const reach = 0.3 + 0.13 * Math.min(2.6, going); // how far a leg swings
   const hip = 0.92 * k;
   const p = a.phase;
 
@@ -169,10 +171,10 @@ export function pose(t, a, who, tier, time = 0) {
 
   const sway = 0.012 * (1 - gait) * Math.sin(time * 1.3 + a.id); // standing, a shift of weight
   const twist = 0.07 * gait * Math.sin(p);
-  const lean = 0.03 + 0.022 * a.speed;
+  const lean = 0.03 + 0.022 * going;
   const hx = 0.088 * k * (0.9 + 0.1 * wide);
   const shoulder = 0.18 * wide * k + 0.045 * k;
-  const arm = 0.36 * gait * who.swing * Math.min(1.3, 0.6 + 0.3 * a.speed);
+  const arm = 0.36 * gait * who.swing * Math.min(1.3, 0.6 + 0.3 * going);
   const sleeve = who.sleeves ? who.top : who.skin;
   let drop = 0;
 

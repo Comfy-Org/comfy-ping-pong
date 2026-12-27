@@ -19,6 +19,7 @@ import { seeded, chance } from './random.js';
  *     signalAt,     // (name, seconds) → 'g' | 'y' | 'r': a traffic light, now or later (optional)
  *     people,       // () => [{ x, z }]: who else is walking about, the players (optional)
  *     density,      // people to a metre of sidewalk
+ *     linger,       // how much standing about there is: 1 as it comes, 0 for none (Crowd.js)
  *     max,          // the most there are at once
  *     lod,          // { size, near, mid, far }: Cells.js
  *   });
@@ -39,14 +40,14 @@ import { seeded, chance } from './random.js';
  * and tries again: Crowd.js).
  */
 export class Pedestrians {
-  constructor(parent, { paths, inside = null, colliders = null, groundAt = null, road = null, lanes = null, signalAt = null, people = null, density = 1 / 60, max = 64, lod = {}, seed = 7, shadows = true, enabled = true } = {}) {
+  constructor(parent, { paths, inside = null, colliders = null, groundAt = null, road = null, lanes = null, signalAt = null, people = null, density = 1 / 60, max = 64, lod = {}, seed = 7, linger = 1, shadows = true, enabled = true } = {}) {
     this.graph = new WalkGraph(paths, { inside });
     if (groundAt) this.graph.level(groundAt);
     this.obstacles = colliders ? new Obstacles(colliders) : null;
     this.lanes = lanes || signalAt ? new Lanes(lanes ?? [], { signalAt }) : null;
     this.gates = this.lanes?.mark(this.graph) ?? 0;
     this.graph.kerbs(road);
-    this.crowd = new Crowd({ graph: this.graph, obstacles: this.obstacles, lanes: this.lanes, groundAt, max, seed });
+    this.crowd = new Crowd({ graph: this.graph, obstacles: this.obstacles, lanes: this.lanes, groundAt, max, seed, linger });
     this.cells = new Cells(this.graph, {
       ...lod,
       // A square's paths are measured for what stands on them as it first comes near.
@@ -176,6 +177,7 @@ export class Pedestrians {
     let crossing = 0;
     let givingWay = 0;
     let resting = 0;
+    let lingering = 0;
     for (const a of this.crowd.agents) {
       if (!a.active) continue;
       tiers[a.tier]++;
@@ -183,6 +185,7 @@ export class Pedestrians {
       if (a.crossing) crossing++;
       if (a.yielding) givingWay++;
       if (a.rest > 0) resting++;
+      if (a.stand > 0) lingering++;
     }
     const cells = [0, 0, 0, 0];
     for (const c of this.cells.list) cells[c.tier]++;
@@ -190,8 +193,8 @@ export class Pedestrians {
       nodes: this.graph.nodes.length, edges: this.graph.edges.length, metres: Math.round(this.graph.length), pieces: this.graph.pieces,
       gates: this.gates, obstacles: this.obstacles?.count ?? 0,
       shut: this.graph.edges.reduce((n, e) => n + (e.open ? 0 : 1), 0), measured: this.graph.edges.reduce((n, e) => n + (e.lo ? 1 : 0), 0),
-      cells, people: this.crowd.count, wanted: this._wanted ?? 0, max: this.max, tiers, waiting, crossing, givingWay, resting, inRoad: this.crowd.inRoad.length,
-      // (Since it began: how often someone waited for another at a narrow place, went by one shoulder first, went back, stood stuck.)
+      cells, people: this.crowd.count, wanted: this._wanted ?? 0, max: this.max, tiers, waiting, crossing, givingWay, resting, lingering, inRoad: this.crowd.inRoad.length,
+      // (Since it began: how often someone waited for another at a narrow place, went by one shoulder first, went back, stood stuck, stopped for a look about.)
       events: { ...this.crowd.events },
       drawn: [this.figures.blocks.count, this.figures.balls.count, this.figures.farBlocks.count, this.figures.farBalls.count],
     };
