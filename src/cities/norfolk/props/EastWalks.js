@@ -1,5 +1,6 @@
 import { eastCorners, eastGutter, eastLadders, serviceApron, sillStones } from './EastCorners.js';
 import { apartmentWalk, marinerWalk, postalWalk } from './EastEntries.js';
+import { churchFront, postalVerge } from './ChurchVerges.js';
 import { eastPlanting } from './EastPlanting.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
@@ -214,10 +215,12 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   brick.ribbon(westBank.slice(5), 5.5, false);
   brick.ribbon(path(1324828291), 5.3, false);
   pave([[432.25, -106.24], [436.57, -107.36]]);
-  pave([[443.75, -109.24], ...westBank.slice(6)]);
+  pave([[443.75, -109.24], ...westBank.slice(6, -1)]);
+  // Plain concrete through the planted stretches on both banks.
+  panels(downtown, westBank.slice(-2), 2.4);
   drive(1418193021, road(1418193021).slice(-3));
   pave(path(1324828291));
-  pave([[512, -118.3], [525.55, -171.3]]);
+  panels(downtown, [[512, -118.3], [525.55, -171.3]], 2.4);
   pave([...path(1324828281).slice(0, 5), [529.64, -184.23], [530.14, -181.87]]);
   // Cross the parking aisle to the covered entry, stopping the
   // concrete at the drive on each side of the mapped approach.
@@ -230,7 +233,11 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   const plates = postalWalk(mass, avenues, lobby, edgeFrame(postal[16], postal[17]), pave);
   apartmentWalk(mass, avenues, plan.buildings.find(b => b.id === 1390753087).ring, pave);
   drive(407555118, road(407555118).slice(0, 4));
-  curb(20604983, [[517.22, -231.5], [490.52, -124.25]], [-1, 1]);
+  const bank = [[517.22, -231.5], [490.52, -124.25]];
+  const firstDrain = drains.length;
+  curb(20604983, bank, [-1, 1]);
+  churchFront(avenues, mass, shadows, bank, roads.get(20604983).width, drains.slice(firstDrain));
+  postalVerge(avenues, mass, shadows, roads.get(407555119));
   curb(20604942, [[507.2, -122.92], [520.35, -173.33]], [-1, 1], false);
   curb(20604942, [[524.81, -190.65], [536.35, -236]], [-1, 1]);
   curb(20604983, [...out.slice(8, 17), [497.64, -19.24]], [-1, 1]);
