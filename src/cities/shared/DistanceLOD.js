@@ -24,6 +24,12 @@ export function levelAt(distance, previous, lod) {
   return distance > detailRadius(1, previous, lod) ? 1 : 0;
 }
 
+// Power-of-two sizes allow masking. Keep the ring large enough for the
+// full lookback window plus the triangle currently being inserted.
+const DISTANT_FACES = 16;
+const BUCKETS = 512;
+const RING = 64;
+
 // Tier zero is the source. Each subsequent tier caches its own prefix.
 const prepared = [null, new WeakMap(), new WeakMap(), new WeakMap()];
 
@@ -84,14 +90,14 @@ export function levelsThrough(geometry, tier) {
   // A bounded window keeps setup linear. Reuse only a complete match,
   // including normals, UVs, colours and any custom vertex attributes.
   function reuse(indices, faces) {
-    // For the distant tier, link corners in the same position bucket.
-    // Store bucket heads one-based so zero means empty without a fill.
-    // The ring holds the search window plus the triangle being inserted.
-    const latest = faces > 1 && typeof positions[0] === 'number' ? new Int32Array(512) : null;
-    const previous = latest && new Int32Array((faces + 1) * 3);
+    const length = indices?.length ?? count;
+    // Store one-based corner offsets (zero means empty) in a single table:
+    // bucket heads first, followed by the ring of links to older corners.
+    // The number of corners can exceed the number of distinct vertices.
+    const OffsetArray = length <= 65535 ? Uint16Array : Uint32Array;
+    const links = faces > 1 && typeof positions[0] === 'number' ? new OffsetArray(BUCKETS + RING) : null;
     // Unindexed corners already have their source order. Materialize that
     // order only if a match changes it, then search the remapped corners.
-    const length = indices?.length ?? count;
     let result = indices;
     for (let face = 0; face < length; face += 3) {
       const start = Math.max(0, face - faces * 3);
@@ -99,16 +105,17 @@ export function levelsThrough(geometry, tier) {
         const vertex = indices ? indices[j] : j, offset = vertex * 3;
         const x = positions[offset], y = positions[offset + 1], z = positions[offset + 2];
         let k = face - 1, match = vertex;
-        if (latest) {
+        if (links) {
           // Use distinct scales so small offsets and diagonal edges spread
           // across buckets. Exact coordinates and attributes still decide.
-          const key = (x * 13007 + y * 7919 + z * 3571) & (latest.length - 1);
-          k = latest[key] - 1;
-          previous[j % previous.length] = k;
-          latest[key] = j + 1;
+          const key = (x * 13007 + y * 7919 + z * 3571) & (BUCKETS - 1);
+          const head = links[key];
+          links[BUCKETS + (j & (RING - 1))] = head;
+          links[key] = j + 1;
+          k = head - 1;
         }
         // Walk newest to oldest, keeping the earliest match as before.
-        for (; k >= start; k = previous ? previous[k % previous.length] : k - 1) {
+        for (; k >= start; k = links ? links[BUCKETS + (k & (RING - 1))] - 1 : k - 1) {
           if (k >= face) continue;
           const candidate = result ? result[k] : k;
           // An original reference wins even if its corner was remapped.
@@ -173,7 +180,7 @@ export function levelsThrough(geometry, tier) {
   while (levels.length <= tier) {
     const previous = levels.at(-1);
     if (!indices && previous.index) indices = readIndices(previous.index);
-    const next = reuse(indices, levels.length === 2 ? 1 : 16);
+    const next = reuse(indices, levels.length === 2 ? 1 : DISTANT_FACES);
     levels = [...levels, next === indices ? previous : variant(next)];
     prepared[levels.length - 1].set(geometry, levels);
     indices = next;

@@ -2640,20 +2640,36 @@ test('distant LOD keeps an existing source index when its earlier corner was rem
   assert.deepEqual([...source.index.array], indices);
 });
 
+test('distant LOD tracks corner offsets beyond 16 bits even with a small vertex pool', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+    2, 0, 0, 3, 0, 0, 2, 1, 0,
+    2, 0, 0, 2, 2, 0, 3, 1, 0,
+  ], 3));
+  const indices = Array.from({ length: 65535 }, (_, i) => i % 3);
+  // The one-based link to vertex 3 is 65536. Vertex 6 reuses it two faces later.
+  source.setIndex([...indices, 3, 4, 5, 0, 1, 2, 6, 7, 8]);
+  const [, , far, distant] = compactLevels(source, true);
+  assert.equal(far, source);
+  assert.deepEqual([...distant.index.array.slice(-3)], [3, 7, 8]);
+  assert.deepEqual([...source.index.array.slice(-3)], [6, 7, 8]);
+});
+
 test('distant LOD resolves position bucket collisions across a rolling 16-face window', () => {
   const source = new BufferGeometry(), positions = [];
   // Multiples of 512 put all corners in one bucket, through two ring wraps.
-  for (let face = 0; face < 36; face++) {
+  const faces = 48;
+  for (let face = 0; face < faces; face++) {
     const x = face * 512;
     positions.push(x, 0, 0, x, 512, 0, x, 0, 512);
   }
   // The final face repeats corners from 16 and 17 faces ago respectively.
-  positions.push(20 * 512, 0, 0, 19 * 512, 512, 0, 36 * 512, 0, 512);
+  positions.push((faces - 16) * 512, 0, 0, (faces - 17) * 512, 512, 0, faces * 512, 0, 512);
   source.setAttribute('position', new Float32BufferAttribute(positions, 3));
   const levels = compactLevels(source, true);
   assert.equal(levels[2], source);
-  const expected = Array.from({ length: 37 * 3 }, (_, i) => i);
-  expected[36 * 3] = 20 * 3;
+  const expected = Array.from({ length: (faces + 1) * 3 }, (_, i) => i);
+  expected[faces * 3] = (faces - 16) * 3;
   assert.deepEqual([...levels[3].index.array], expected);
 });
 
