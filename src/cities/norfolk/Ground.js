@@ -516,7 +516,7 @@ export class Ground {
     brambleton.plates.push(...edgePlates); // share the warning panel instances and contact shade
     this._lay(slabs, surface.avenuePaving(), 'Downtown sidewalk paving');
     const boulevard = boulevardWalk(saintPauls, shadows);
-    boulevard.drains.push(...west.drains);
+    boulevard.drains.push(...west.drains, ...platform.drains);
     for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
     this.colliders.push(...boulevard.colliders);
     const fittings = buildSidewalkDetails(brambleton, crossings, shadows, boulevard, granby);
