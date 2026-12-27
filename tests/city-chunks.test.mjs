@@ -341,6 +341,48 @@ function countCameraPlanes(chunks) {
   return () => checks;
 }
 
+test('watched chunk boxes reuse visible and hidden results while new chunks still get tested', async () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, [{
+    id: 'late', bounds: { ...bounds, minY: -1, maxY: 1 }, loadWithin: 10,
+    proxy: group('proxy'), load: async () => ({}), build: () => ({ group: group('ready') }),
+  }]);
+  const wall = new Mesh(new BoxGeometry());
+  wall.position.x = 20;
+  chunks.addStatic('wall', wall);
+  const stop = chunks.watch(scene, camera, light);
+  const checks = countCameraPlanes(chunks);
+  const draw = () => {
+    const before = checks();
+    scene.onBeforeRender(null, scene, camera);
+    return checks() - before;
+  };
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  light.castShadow = true;
+  aimSun(light, 0);
+  assert.ok(draw() > 6);
+  assert.deepEqual(visible(scene), ['proxy']);
+  await setImmediate();
+  assert.equal(draw(), 0);
+  assert.deepEqual(visible(scene), ['ready']);
+  const added = new Mesh(new BoxGeometry());
+  added.position.x = 40;
+  chunks.addStatic('added', added);
+  assert.ok(draw() > 0);
+  assert.equal(added.visible, false);
+  assert.equal(draw(), 0);
+  aimSun(light, 20);
+  assert.ok(draw() > 0);
+  assert.equal(wall.visible, true);
+  assert.equal(added.visible, false);
+  chunks.update(at(0));
+  assert.equal(added.visible, true);
+  assert.ok(draw() > 0);
+  assert.equal(added.visible, false);
+  stop();
+});
+
 test('instance blocks inherit crossing camera planes without clipping shadow-only posts', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(90, 1, 1, 100);
   const chunks = new CityChunks(scene, []);
@@ -803,7 +845,7 @@ test('compact draws reuse a fixed camera until a cut, zoom, reset or new watcher
   };
   const { index, drawRange } = mesh.geometry;
   assert.ok(draw(20) > 6);
-  assert.equal(draw(20), 6, 'only the chunk box needs testing again');
+  assert.equal(draw(20), 0, 'reuse the chunk box and compact draw');
   assert.deepEqual([...index.array.slice(0, drawRange.count)], [3, 4, 5]);
   chunks.update(at(20));
   assert.equal(drawRange.count, Infinity);
@@ -811,7 +853,7 @@ test('compact draws reuse a fixed camera until a cut, zoom, reset or new watcher
   assert.deepEqual([...index.array.slice(0, drawRange.count)], [3, 4, 5]);
   draw(10);
   assert.equal(mesh.visible, false);
-  assert.equal(draw(10), 6);
+  assert.equal(draw(10), 0);
   assert.equal(mesh.visible, false);
   camera.zoom = 0.4;
   camera.updateProjectionMatrix();
@@ -1429,7 +1471,7 @@ test('fixed instance draws reuse camera and caster lists until the light, view o
   const positions = () => Array.from({ length: row.count }, (_, i) => row.instanceMatrix.getComponent(i, 12));
   aimSun(light, 20);
   assert.ok(draw(0) > 6);
-  assert.equal(draw(0), 6, 'only the chunk box needs retesting');
+  assert.equal(draw(0), 0, 'reuse the chunk box and instance lists');
   row.onBeforeRender(null, scene, camera);
   assert.deepEqual(positions(), [0]);
   row.onAfterRender(null, scene, camera);
@@ -1495,7 +1537,7 @@ test('fixed draw windows reuse range searches until the view or effective shadow
   camera.updateMatrixWorld();
   aimSun(light, 10);
   assert.ok(draw(both) > 6);
-  assert.equal(draw(both), 6, 'only the chunk box needs retesting');
+  assert.equal(draw(both), 0, 'reuse the chunk box and draw window');
   wall.onBeforeRender(null, scene, camera);
   assert.equal(wall.geometry.drawRange.count, near);
   wall.onAfterRender(null, scene, camera);
@@ -1512,7 +1554,7 @@ test('fixed draw windows reuse range searches until the view or effective shadow
   camera.position.x = 5; // Both runs lie outside the view, but their union intersects it.
   camera.updateMatrixWorld();
   draw(0);
-  assert.equal(draw(0), 6);
+  assert.equal(draw(0), 0);
   stop();
 });
 

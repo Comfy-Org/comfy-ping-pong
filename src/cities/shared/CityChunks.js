@@ -79,7 +79,7 @@ export class CityChunks {
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
-      inRange: false, visible: true, shown: proxy });
+      inRange: undefined, visible: true, shown: proxy });
     if (proxy) this.parent.add(proxy);
     return this.chunks.get(id);
   }
@@ -163,12 +163,20 @@ export class CityChunks {
   }
 
   update(position, view, shadow, pass) {
+    // Only watch() tracks both frustums. Manual updates and a new watcher
+    // must retest the boxes even if the revision numbers happen to match.
+    const revision = view && pass?.view === view ? pass.visibilityRevision : undefined;
+    const reuse = revision !== undefined && view === this._lastView && revision === this._lastRevision;
     for (const c of this.chunks.values()) {
       const sun = c.cameraOnly ? null : shadow;
       const d = distance(c.bounds, position);
       const h = c.hysteresis;
-      c.inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
-      c.visible = c.inRange && (!view || !c.box || view.intersectsBox(c.box) || sun?.intersectsBox(c.box));
+      const inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
+      // A newly registered chunk has no previous distance result.
+      if (!reuse || inRange !== c.inRange) {
+        c.inRange = inRange;
+        c.visible = inRange && (!view || !c.box || view.intersectsBox(c.box) || sun?.intersectsBox(c.box));
+      }
       c.level = levelAt(d, c.level, c);
       show(c);
       // Three still issues a draw for a zero-length range. Keep the tier
@@ -186,6 +194,8 @@ export class CityChunks {
         }).finally(() => { c.loading = false; });
       }
     }
+    this._lastView = revision === undefined ? undefined : view;
+    this._lastRevision = revision;
   }
 
   /**
