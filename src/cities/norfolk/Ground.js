@@ -712,7 +712,14 @@ export class Ground {
     this.colliders.push(...this.chunks.get('pavilion').colliders);
     if (PLAZA) {
       this.podium = buildPodium(PLAZA, plan.paths, this.hall?.box, shadows);
-      this.chunks.addStatic('plaza-podium', this.podium.group, { cullRanges: true });
+      // Each material spans separate entrances. Test one landing panel or
+      // folded stair slab at a time, keeping longer runs for rails and walls.
+      const stairRanges = new Map([
+        [surface.landingBrick(), 2], [surface.landingStone(), 2], [surface.stairStone(), 10],
+      ]);
+      this.chunks.addStatic('plaza-podium', this.podium.group, {
+        cullRanges: true, rangeSize: mesh => stairRanges.get(mesh.material) ?? 128,
+      });
       this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0);
     }
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);
