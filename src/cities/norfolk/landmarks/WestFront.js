@@ -132,19 +132,15 @@ function apartments(mass, glass, f, id, h, front) {
       panel(a, b, dy, h - 0.23, j % 4 === 0 ? precast : lintel, 0.03);
       band(a, a + 0.22, dy, h - 0.19, 0.23, duke ? lintel : cornice);
     }
-    if (duke) dukeBay(f, a, b, dy, front, j === Math.floor(n / 2));
+    if (duke) dukeBay(f, a, b, dy, j === Math.floor(n / 2));
     if (belmont) belmontBay(f, a, b, dy, floors, split, tower, rail, doorBay);
     if (doorBay) {
-      entry(glass, f, x, Math.min(pitch - 0.61, 3.6), 2.97, slate, duke ? null : bronze);
+      entry(glass, f, x, Math.min(pitch - 0.61, 3.6), 2.97, slate, bronze);
       if (belmont) yorkCanopy(mass, f, x, pitch);
     }
     for (let k = doorBay ? 1 : 0; k < floors; k++) {
       const bottom = k * dy, head = bottom + dy - 0.55;
-      if (duke && front && w < 9 && k > 0) {
-        lights(glass, f, a + 0.12, b - 0.12, bottom + 0.14, head, 3, slate, k);
-        band(a, b, bottom + 0.04, bottom + 0.17, 0.49, lintel);
-        panel(a + 0.14, b - 0.14, bottom + 0.22, bottom + 1.08, windows[1], 0.46, silver);
-      } else if (rail && k >= split) {
+      if (rail && k >= split) {
         const half = Math.min(1.14, pitch * 0.35);
         lights(glass, f, x - half, x + half, bottom + 0.14, head, 2, bronze, k);
         balcony(f, x, half * 2 + 0.16, bottom + 0.15, 0.32);
@@ -288,7 +284,7 @@ function workshop(mass, glass, f, h, front, id, i) {
 export function westWall(mass, glass, f, id, i, h, front, home) {
   if (shared.get(id)?.includes(i)) return;
   if (id === 1180514588) {
-    if (front) dukeCourt(f, h);
+    if (front) return dukeCourt(glass, f, h);
     if (i === 3 || i === 5) return dukeReturn(glass, f, i, h);
   }
   if (id === 1367399195 && i >= 5) return fusionFront(mass, glass, f, i, h);

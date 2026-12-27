@@ -3,20 +3,9 @@ import { FRONTAGE as t } from '../materials.js';
 // The Duke/Grace wings have pale masonry blades in front of continuous
 // narrow strips of dark glazing. Inside the notch the spandrels wrap
 // onto the balconies instead. Keep the supports out of the entry.
-export function dukeBay(f, a, b, dy, court, central) {
+export function dukeBay(f, a, b, dy, central) {
   const { band, panel } = f;
   const top = dy * 5, x = (a + b) / 2;
-  if (court) {
-    for (let k = 1; k < 5; k++) {
-      const y = k * dy;
-      band(a, b, y - 0.19, y + 0.04, 0.53, t.stone);
-      band(a, b, y + 1.07, y + 1.13, 0.49, t.bronze, 0.41);
-      for (const d of [a + 0.16, x, b - 0.16]) {
-        band(d - 0.025, d + 0.025, y + 0.16, y + 1.1, 0.49, t.bronze, 0.425);
-      }
-    }
-    return;
-  }
   const half = Math.min(0.685, (b - a) * 0.31);
   for (const s of [-1, 1]) {
     const l = s < 0 ? a : x + half, r = s < 0 ? x - half : b;
