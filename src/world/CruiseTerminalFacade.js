@@ -177,10 +177,32 @@ function shadeCurtainWall(glass,frame){
             // glass and the bright strip of sky below the canopy, with
             // the gallery and doors still visible through the reflection.
             float endPane=(1.-west)*smoothstep(28.8,29.1,d);
-            float skyGap=(1.-cover)*smoothstep(2.4,4.,h);
-            vec3 tint=mix(vec3(.006,.044,.026),vec3(.026,.16,.21),skyGap);
-            outgoingLight=mix(outgoingLight,outgoingLight*.44+tint,endPane);
-            diffuseColor.a=mix(diffuseColor.a,.40+.26*cover,endPane);
+            if(endPane>.5){
+              // Project the adjoining silver wall into the glass. Its
+              // reflection narrows as the viewer moves toward the drive.
+              float run=(${passengerSlot.inner}-x)/max(.001,slope.x);
+              float wallD=d+run*slope.y;
+              float wallH=h+run*bounce.y;
+              float wall=step(.001,slope.x)*smoothstep(1.1,1.3,wallH)
+                        *(1.-smoothstep(10.6,11.56,wallH))
+                        *(1.-smoothstep(41.,43.8,wallD));
+              // The eave and columns shade the reflected wall as well
+              // as the real one. Fade the narrow shadows at grazing angles.
+              float post=abs(mod(wallD-.31*(${passengerSlot.inner}-.15)-28.8+3.,6.)-3.);
+              float aa=clamp(fwidth(wallD),.015,1.);
+              float sun=(1.-smoothstep(5.7,7.4,wallH))*smoothstep(30.6,31.1,wallD)
+                       *smoothstep(.14,.23+aa,post);
+              float ribs=cos((wallH-1.11)*89.76)*(1.-smoothstep(.014,.058,fwidth(wallH)));
+              vec3 silver=mix(vec3(.024,.064,.06),vec3(.23,.36,.31),sun)*(1.+.16*ribs);
+              // Daylight from the open drive crosses the outer pane
+              // below the deep shadow of the canopy and gallery.
+              float skyGap=(1.-cover)*smoothstep(2.4,4.,h)*(1.-reveal);
+              float side=(1.-smoothstep(3.4,5.3,x))*smoothstep(3.7,4.5,h)
+                        *(1.-smoothstep(5.6,6.4,h));
+              vec3 tint=mix(vec3(.005,.038,.024),vec3(.048,.21,.31),max(side,skyGap));
+              outgoingLight=mix(outgoingLight*.33+tint,silver,wall*.69);
+              diffuseColor.a=.39+.32*cover+.07*wall;
+            }
           }
         }
         #include <opaque_fragment>
@@ -289,37 +311,49 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
   panel(front(registrationDoor.end,23.65),1.68);
   portal(front(23.65,27.35),4);
   panel(front(27.35,corner),1.03);
-  const back=(a,b)=>local(b,corner,a,corner);
-  // The closed pair occupies just under half the return in the
-  // colonnade view. Fit one sidelight on each side of the door frame.
-  const width=passengerSlot.inner-glassLine;
-  const left=glassLine+width*.28,right=passengerSlot.inner-width*.28;
-  // Flush joints and point fixings on the three wide panes. Keep the
-  // head grid continuous and the single closed door below it unobstructed.
-  const end=back(glassLine,passengerSlot.inner);
-  const a=passengerSlot.inner-right,b=passengerSlot.inner-left;
-  end.panel(glass,0,width,doorTop,head);
+  // The Public Works colonnade view puts the portal slightly to
+  // the wall side of the two glass fins. Estimate the widths against
+  // the existing return and keep the pitched spandrel above it.
+  const end=local(passengerSlot.inner,corner,glassLine,corner);
+  const width=end.length, a=width*.225,b=width*.72;
+  const transom=sill+.27*(head-sill);
+  end.panel(glass,0,width,transom,head);
   for(const [l,r] of [[0,a],[b,width]]){
-    end.panel(glass,l,r,sill,doorTop);
-    end.box(seal,l,r,(sill+doorTop)/2-.015,(sill+doorTop)/2+.015,-.022,.013);
+    end.panel(glass,l,r,sill,transom);
+    end.box(clamp,l,r,sill,sill+.14,-.08,.025);
+    end.box(seal,l,r,sill+1.37,sill+1.406,-.022,.013);
   }
-  for(const x of [0,a,b,width])end.box(seal,x-.019,x+.019,sill,head,-.023,.015);
-  for(let i=2;i<8;i++){
-    const y=sill+(head-sill)*i/8;
-    end.box(seal,0,width,y-.016,y+.016,-.024,.013);
+  for(const x of [0,width])end.box(seal,x-.023,x+.023,sill,head,-.09,.016);
+  end.box(shade,0,width,head-.12,head+.015,-.16,.025);
+  end.box(metal,0,width,head-.13,head-.095,-.17,.035);
+  for(let i=0;i<6;i++){
+    const y=transom+(head-transom)*i/6;
+    end.box(seal,0,width,y-.018,y+.018,-.024,.013);
   }
-  for(const x of [a,b])end.box(shade,x-.05,x+.05,sill,doorTop,-.13,.08);
-  end.box(metal,a-.06,b+.06,doorTop-.09,doorTop+.04,-.14,.09);
-  end.box(clamp,a,b,sill,sill+.14,-.11,.04);
-  end.panel(glass,a,b,sill+.14,doorTop-.09,-.06);
-  for(const x of [left,right]){
-    frame.box(materials.blade,x-.028,x+.028,doorTop+.12,head,-corner+.12,-corner+.61);
-    frame.box(materials.edge,x-.037,x+.037,doorTop+.12,head,-corner+.58,-corner+.63);
-    for(let i=1;i<8;i++){
-      const y=sill+(head-sill)*i/8;
-      if(i!==2)frame.box(metal,x-.065,x+.065,y-.061,y+.061,-corner-.068,-corner-.012);
+  for(const x of [width*.29,width*.706]){
+    end.box(seal,x-.026,x+.026,transom,head,-.09,.02);
+    end.box(materials.edge,x+.016,x+.047,transom,head,-.074,.024);
+    end.box(materials.blade,x-.032,x+.032,transom+.06,head,-.62,-.09);
+    end.box(materials.edge,x-.04,x+.04,transom+.06,head,-.64,-.60);
+    for(let i=1;i<6;i++){
+      const y=transom+(head-transom)*i/6;
+      end.box(metal,x-.072,x+.072,y-.066,y+.066,.024,.078);
     }
   }
+  // Recess the closed leaves behind a folded header. Keep all the
+  // depth on the hall side of the boundary at the covered walk.
+  for(const l of [a,b-.115]){
+    end.box(shade,l,l+.115,sill,transom,-.26,.032);
+    end.box(metal,l,l+.036,sill,transom,-.07,.039);
+  }
+  end.box(shade,a-.05,b+.05,transom-.135,transom-.045,-.29,.036);
+  end.box(metal,a-.06,b+.06,transom-.045,transom+.055,-.07,.04);
+  const mid=(a+b)/2;
+  for(const [l,r] of [[a+.115,mid],[mid,b-.115]]){
+    end.panel(glass,l,r,sill+.21,transom-.135,-.205);
+    end.box(clamp,l,r,sill,sill+.21,-.25,-.165);
+  }
+  end.box(seal,mid-.012,mid+.012,sill,transom-.135,-.22,-.19);
   frame.box(shade,glassLine,passengerSlot.inner,deck,sill,-29.26,-29.04);
   frame.box(metal,glassLine,passengerSlot.inner,sill-.045,sill,-29.28,-corner);
   frame.box(shade,glassLine-.06,glassLine+.09,deck,sill,-corner,-.25);

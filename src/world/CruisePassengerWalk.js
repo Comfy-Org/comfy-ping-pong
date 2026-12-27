@@ -177,13 +177,19 @@ function warningTile(solid){
 // show groups of deep aluminum flutes separated by smooth courses.
 // Project one height tile in metres so the folds continue around the
 // door reveals. Shade the lower plinth and the band under the canopy.
-export function passengerMetal(solid,base,top){
+export function passengerMetal(solid,base,top,folded=false){
   const height=2048, pixels=new Uint8Array(4*height);
   for(let i=0;i<height;i++){
     const y=(i+.5)/height*(top-base), t=y%.81;
     const rib=t<.56?Math.cos(t/.07*Math.PI*2):0;
     const shade=1-.36*Math.exp(-y*5)-.45*Math.exp((y+base-top)*.74);
-    const v=Math.round((t<.016?130:218+27*rib)*shade);
+    // The pickup elevation catches a narrow highlight on the upper
+    // fold and a deeper shadow under each lip. Bake both into the
+    // mip chain to keep the grooves stable from across the drive.
+    const phase=(t%.07)/.07;
+    const fold=phase<.15?136:phase<.34?181:phase<.76?228:253;
+    const face=folded ? (t<.56?fold:222) : 218+27*rib;
+    const v=Math.round((t<.016?130:face)*shade);
     pixels.set([v,v,v,255],i*4);
   }
   const map=new THREE.DataTexture(pixels,1,height);
@@ -880,8 +886,9 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     box(tactile,curb+.10,curb+.80,a+.3,b-.3,base,base+.009);
   // Continuous white edge of the pickup lane in the curbside view,
   // parallel to the pan with a break at each pedestrian crossing.
-  box(paint,curb-.99,curb-.88,ramp.at(-1)[1],112,deck+.005,deck+.009);
-  box(paint,-10.75,-10.645,46.6,112,deck+.005,deck+.009);
+  const laneStart=ramp.at(-1)[1];
+  box(paint,curb-.73,curb-.58,laneStart,112,deck+.005,deck+.009);
+  box(paint,-10.75,-10.645,laneStart,112,deck+.005,deck+.009);
   for(let d=48;d<110;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
   for(let d=54.1;d<110;d+=6.1)box(paint,-13.75,-13.66,d,d+2.1,deck+.005,deck+.009);
   // Far crossing and taper visible at the canopy break in the aerial.
@@ -954,12 +961,14 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const face=local(wallX,end,wallX,canopyCrest);
   const recessed=local(inner,end,inner,canopyCrest);
   const u=d=>end-d;
-  const cladding=passengerMetal(solid,base,canopy);
+  const cladding=passengerMetal(solid,base,canopy,true);
   canopyShade(cladding,frame,canopy);
   const head=base+3.34, sill=base+4.0;
   // Positions and recess depths estimated from the columns in the
   // curbside view. The widest pair sits opposite the waiting court.
-  const openings=[[32.6,35.8,.36,slot],[38.1,40.6,.36,steel],[44.4,49.8,.94,cladding]];
+  // Leave the fluted corner uninterrupted below the two louvers,
+  // grouping the closed pairs near the step in the low wing.
+  const openings=[[37.36,39.68,.32,slot],[40.12,41.86,.36,steel],[44.4,49.8,.94,cladding]];
   function skin(near,far,lo,hi,inset=0){
     face.box(cladding,u(far),u(near),lo,hi,-.14-inset,-inset);
     for(let d=30;d<far;d+=5.4){
@@ -1001,7 +1010,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     for(const x of [a,b-.13])entry.box(cladding,x,x+.13,base,head,-depth,.026);
     entry.box(joint,a,b,head-.28,head,-depth,.07);
     // Only the service leaves project a hood into the colonnade.
-    // Keep the glass pair flush beneath the high louver.
+    // Keep the glass pair flush with the adjacent wall.
     if(leaf!==slot){
       entry.box(trim,a-.20,b+.20,head-.14,head+.10,-.05,.54);
       entry.panel(steel,a-.20,b+.20,head-.14,head-.095,.546);
