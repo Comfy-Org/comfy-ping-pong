@@ -174,6 +174,37 @@ test('static batches keep camera and shadow instances in order, including shared
   assert.deepEqual(entries(b), entries(a));
 });
 
+test('instance uploads cover changed slots and preserve pending data across camera cuts', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 5);
+  for (let i = 0; i < row.count; i++) {
+    row.setMatrixAt(i, new Matrix4().makeTranslation(10 * i, 0, 0));
+    row.setColorAt(i, new Color(i / 8, 0, 0));
+  }
+  row.castShadow = true;
+  chunks.addStatic('posts', row, { cullInstances: 'perPass' });
+  const slice = (x, end = x) => new Box3(new Vector3(x, -1, -1), new Vector3(end + 1, 1, 1));
+  const { instanceMatrix, instanceColor } = row;
+  const ranges = (start, count) => {
+    assert.deepEqual(instanceMatrix.updateRanges, [{ start: start * 16, count: count * 16 }]);
+    assert.deepEqual(instanceColor.updateRanges, [{ start: start * 3, count: count * 3 }]);
+  };
+  const pass = { camera: new PerspectiveCamera() };
+  chunks.update(at(0), slice(0, 10), slice(40), pass);
+  ranges(2, 1); // only the shadow tail moved
+  const version = instanceMatrix.version;
+  chunks.update(at(0), slice(0, 10), null, pass);
+  assert.equal(instanceMatrix.version, version); // shortening needs no upload
+  chunks.update(at(30), slice(30), null, pass);
+  ranges(0, 3); // the previous tail has not reached the GPU yet
+  instanceMatrix.clearUpdateRanges();
+  instanceColor.clearUpdateRanges();
+  chunks.update(at(30), slice(30), slice(0), pass);
+  ranges(1, 1);
+  assert.equal(instanceMatrix.getComponent(1, 12), 0);
+  assert.equal(instanceColor.getX(1), 0);
+});
+
 test('empty instance batches leave the render list and return for either camera or sun', () => {
   const chunks = new CityChunks(new Group(), []);
   const row = new InstancedMesh(new BoxGeometry(), undefined, 2);

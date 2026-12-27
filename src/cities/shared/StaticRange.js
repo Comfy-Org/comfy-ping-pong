@@ -1,4 +1,5 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Object3D, Vector3 } from 'three';
+import { queueUpload } from './BufferUpdates.js';
 
 // A material batch often contains many consecutive triangles from the same
 // block. Trim only its two ends so even overlapping surfaces stay in order.
@@ -188,17 +189,7 @@ function compactDraw(geometry, boxes, start, end, step) {
       slot++;
       next += length;
     }
-    if (first < last) {
-      // A second camera update can arrive before Three uploads the first.
-      const pending = packed.updateRanges[0];
-      if (pending) {
-        first = Math.min(first, pending.start);
-        last = Math.max(last, pending.start + pending.count);
-        packed.clearUpdateRanges();
-      }
-      packed.addUpdateRange(first, last - first);
-      packed.needsUpdate = true;
-    }
+    if (first < last) queueUpload(packed, first, last);
     geometry.setDrawRange(start, view ? next - start : count);
     return slot > 0;
   };

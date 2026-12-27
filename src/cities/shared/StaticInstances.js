@@ -1,4 +1,5 @@
 import { Box3, DynamicDrawUsage, Matrix4, Object3D } from 'three';
+import { queueUpload } from './BufferUpdates.js';
 import { compactLevels, levelAt, tierBoundary } from './DistanceLOD.js';
 
 // Nearby instances are often authored together. Reject a whole run before
@@ -86,7 +87,7 @@ export function staticInstances(root, lod, perPass) {
     for (const batch of batches) {
       const { mesh, colors, boxes, runs, levels, shadowOnly } = batch;
       batch.pass = shadowOnly && shadow ? pass : null;
-      batch.changed = false;
+      batch.end = 0;
       // Stop measuring only once the current direction guarantees near detail.
       const nearSquared = levels && tierBoundary(lod.midAt, 1, batch.level, lod) ** 2;
       let nearest = Infinity;
@@ -125,9 +126,9 @@ export function staticInstances(root, lod, perPass) {
         batch.level = position ? levelAt(Math.sqrt(nearest), batch.level, lod) : 0;
         mesh.geometry = levels[batch.level];
       }
-      if (batch.changed) {
-        mesh.instanceMatrix.needsUpdate = true;
-        if (colors) mesh.instanceColor.needsUpdate = true;
+      if (batch.end) {
+        queueUpload(mesh.instanceMatrix, batch.first, batch.end);
+        if (colors) queueUpload(mesh.instanceColor, batch.first, batch.end);
       }
     }
   };
@@ -139,5 +140,7 @@ function place(batch, slot, source) {
   slots[slot] = source;
   mesh.instanceMatrix.copyAt(slot, matrices, source);
   if (colors) mesh.instanceColor.copyAt(slot, colors, source);
-  batch.changed = true;
+  // Camera slots and the shadow-only tail are filled in increasing order.
+  if (!batch.end) batch.first = slot;
+  batch.end = slot + 1;
 }
