@@ -887,6 +887,53 @@ export function bowlLining() {
 export const satinMetal = () => standard({ color: '#ceb993', roughness: 0.36, metalness: 0.24 });
 /** The warm light behind the foyer's transoms. */
 export const foyerLight = () => basic({ color: '#ffe8a6' });
+// Four adjacent vein cuts for the tall screens on the street sides
+// of Chrysler Hall. Each quarter spans three courses from sill to head.
+let upperTravertine;
+export function hallScreenStone() {
+  if (upperTravertine) return upperTravertine;
+  const map = canvasMap(1024, 1024, (g, w, h) => {
+    const pitch = w / 4, rise = h / 3;
+    g.fillStyle = '#f1ede3';
+    g.fillRect(0, 0, w, h);
+    // Broad, slightly wandering mineral beds with narrow splits inside
+    // them. Each leaf can be flipped to book-match its neighbour.
+    for (let i = 0; i < 470; i++) {
+      const x = (i * 173) % w;
+      const broad = i % 7 === 0;
+      const wave = y => x + 3 * Math.sin(y * 0.012 + x * 0.021) + 1.2 * Math.sin(y * 0.037 + x * 0.063);
+      g.strokeStyle = broad ? (i % 3 ? '#99735a1f' : '#ffffff99') : '#8e776422';
+      g.lineWidth = broad ? 9 + i % 19 : 0.7 + i % 3;
+      g.beginPath();
+      for (let y = 0; y <= h; y += 8) g.lineTo(wave(y), y);
+      g.stroke();
+      g.fillStyle = '#795e4a42';
+      for (let j = 0; j < 13; j++) {
+        const y = (i * 127 + j * 193 + i * j) % h;
+        g.fillRect(wave(y) + (j * 3 + i) % 7, y, 0.9 + i % 2, 1 + (i + j) % 7);
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 3; j++) {
+        const x = i * pitch, y = j * rise;
+        g.fillStyle = ['#92735a10', '#ffffff3a', '#7790a00f', '#b79a7d12'][(i + j * 3) % 4];
+        g.fillRect(x, y, pitch, rise);
+        // Narrow dark bed and light arris. Split the joint across both
+        // tiles so it closes at mirrored edges and around each return.
+        g.strokeStyle = '#736657ad';
+        g.lineWidth = 2.6;
+        g.strokeRect(x, y, pitch, rise);
+        g.fillStyle = '#ffffffbf';
+        g.fillRect(x + 2, y + 1.5, pitch - 4, 1.4);
+      }
+    }
+    grain(g, w, h, 18);
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  upperTravertine = standard({ map, bumpMap: map, bumpScale: 0.022, roughness: 0.76, vertexColors: true });
+  return upperTravertine;
+}
+
 /** Light travertine screens at the ends of Chrysler Hall's glass walls. */
 let hallTravertine;
 export function travertine() {

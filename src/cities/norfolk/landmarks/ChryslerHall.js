@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { castStone, concrete, concreteDeep, coping, travertine, granite, bowlLining, landingStone, stairStone } from '../materials.js';
+import { castStone, concrete, concreteDeep, coping, travertine, hallScreenStone, granite, bowlLining, landingStone, stairStone } from '../materials.js';
 import { Parts, roofSheets } from './parts.js';
 import { STREET } from './Podium.js';
 import { stairSlab } from './PlazaSteps.js';
@@ -101,7 +101,7 @@ function foyer(group, facade, shade, x, z, w, d, bay, lights) {
 // Vein-cut stone turns the corners behind the two outermost piers.
 // Carry the vertical joints straight past the gallery. The back of the
 // recessed panel bed meets the solid return at the edge of the glass.
-function stoneScreen(panels, trim, x, z, turn, width, entrance, advance = 0, extension = 0) {
+function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advance = 0, extension = 0) {
   const c = Math.cos(turn), s = Math.sin(turn);
   // Draw the ground floor back beneath the gallery. The upper
   // leaves sit on a continuous stone sill over a deep shadow joint.
@@ -177,6 +177,9 @@ function stoneScreen(panels, trim, x, z, turn, width, entrance, advance = 0, ext
         colors.push(tone, tone, tone);
       }
       slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      // Only the upper wings along the two side streets. Keep the
+      // pool elevation and the masonry below the gallery on their old cut.
+      if (base === sill && turn !== -Math.PI / 2) cuts.set(slab, { leaf: i, row: 0, courses: 3 });
       const v = out - 0.16;
       panels.add(slab, x + u * c + v * s, base + h / 2, z - u * s + v * c, turn);
     }
@@ -185,16 +188,28 @@ function stoneScreen(panels, trim, x, z, turn, width, entrance, advance = 0, ext
 
 // Use a uniform cut of stone across tall wings, the stage wall and
 // shallow lintels. Shade the courses tucked beneath both overhangs.
-function cladding(panels) {
+function cladding({ panels, cuts, group }) {
+  // Keep the original panel order through the shade calculation. The
+  // position in this list seeds the tint on all the other elevations.
+  const screens = new Parts();
   for (const [i, g] of panels.list.entries()) {
     const { position, normal, uv, color } = g.attributes;
     const tint = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+    const cut = cuts.get(g);
     const offset = (i * 0.376) % 1;
     for (let k = 0; k < position.count; k++) {
       const x = position.getX(k), y = position.getY(k), z = position.getZ(k);
-      const u = Math.abs(normal.getX(k)) > 0.5 ? z : x;
-      const v = Math.abs(normal.getY(k)) > 0.5 ? z : y;
-      uv.setXY(k, u / 3.3 + offset, v / 3.8);
+      if (cut) {
+        // Box UVs run edge to edge even at the folded jambs. Pair the
+        // two halves of a vein and carry it across all three courses.
+        const { leaf, row, courses } = cut;
+        const u = leaf % 2 ? 1 - uv.getX(k) : uv.getX(k);
+        uv.setXY(k, (Math.floor(leaf / 2) % 4 + u) / 4, (row + courses * uv.getY(k)) / 3);
+      } else {
+        const u = Math.abs(normal.getX(k)) > 0.5 ? z : x;
+        const v = Math.abs(normal.getY(k)) > 0.5 ? z : y;
+        uv.setXY(k, u / 3.3 + offset, v / 3.8);
+      }
       // Above the soffit the shade falls away from the foot of the drum.
       const eave = y > PIER_H
         ? 0.66 - 0.42 * THREE.MathUtils.smoothstep(y, ROOF - 0.3, ROOF + 2)
@@ -202,10 +217,19 @@ function cladding(panels) {
       const beam = 1 - THREE.MathUtils.smoothstep(Math.abs(y - GALLERY + 0.52), 0, 1.9);
       const exposure = color?.getX(k) ?? 1;
       const tone = exposure * (0.89 + 0.11 * offset) * (1 - 0.59 * eave - 0.4 * beam);
-      tint.setXYZ(k, tone, tone, tone);
+      if (cut) {
+        // Cool reflected light at the sill gives way to warmer bounced
+        // light beneath the soffit. Keep the folded reveals in shade.
+        const height = THREE.MathUtils.smoothstep(y, GALLERY, PIER_H);
+        const light = tone * (1.08 - 0.18 * Math.abs(normal.getY(k)));
+        tint.setXYZ(k, light * (0.94 + 0.12 * height), light, light * (1.06 - 0.17 * height));
+      } else tint.setXYZ(k, tone, tone, tone);
     }
     g.setAttribute('color', tint);
+    if (cut) screens.list.push(g);
   }
+  panels.list = panels.list.filter(g => !cuts.has(g));
+  group.add(screens.mesh(hallScreenStone(), 'Upper hall cladding'));
 }
 
 // Full-depth travertine returns around three punched ticket openings.
@@ -242,7 +266,7 @@ function ticketOffice({ panels, trim, caps }, { doors, frames, light }, x, z, tu
 // The stage stays blind behind the east colonnade. Draw the centre
 // three bays back under the loft, leaving the stone shoulders forward.
 // The dark bed closes every joint, including the slots beside each fin.
-function stageWall(panels, trim, frames, wall, z, depth, bay) {
+function stageWall({ panels, trim, cuts }, frames, wall, z, depth, bay) {
   const head = PIER_H - 0.34, back = wall - 2.48, nose = wall + 0.43;
   trim.box(0.54, PIER_H - FLOOR, depth, back - 0.24, FLOOR, z);
   trim.box(nose - back, PIER_H - head, depth, (nose + back) / 2, head, z);
@@ -279,7 +303,7 @@ function stageWall(panels, trim, frames, wall, z, depth, bay) {
     const rise = (head - 0.92 - GALLERY - 0.22) / 3;
     for (let j = -1; j <= 1; j++) {
       const u = t + j * pitch;
-      const slab = (base, h, front) => {
+      const slab = (base, h, front, row) => {
         const thickness = front - back;
         const g = new THREE.BoxGeometry(thickness, h, pitch - 0.038, 1, 5, 3);
         // Shade the stone where it turns into the deep reveals. This
@@ -291,9 +315,10 @@ function stageWall(panels, trim, frames, wall, z, depth, bay) {
           colors.push(tone, tone, tone);
         }
         g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        if (row !== undefined) cuts.set(g, { leaf: 3 * (i + 3) + j + 1, row, courses: 1 });
         panels.add(g, back + thickness / 2, base + h / 2, u);
       };
-      for (let k = 0; k < 3; k++) slab(GALLERY + 0.22 + rise * k, rise - 0.04, face - (j ? 0 : 0.16));
+      for (let k = 0; k < 3; k++) slab(GALLERY + 0.22 + rise * k, rise - 0.04, face - (j ? 0 : 0.16), k);
       if (!centre) slab(FLOOR + 0.19, GALLERY - FLOOR - 0.6, face - 0.32);
     }
     if (centre) {
@@ -313,8 +338,9 @@ function stageWall(panels, trim, frames, wall, z, depth, bay) {
 // Saint Pauls faces the travertine screen and the lower-level Little
 // Hall entrance. Keep the bronze doors and ticket windows behind the
 // established edge of the podium. Only the overhead hood projects.
-function eastFront({ panels, shade, trim, caps, decks }, facade, edge, wall, z, depth, bay) {
-  stageWall(panels, trim, facade.frames, wall, z, depth, bay);
+function eastFront(structure, facade, edge, wall, z, depth, bay) {
+  const { panels, shade, trim, caps, decks } = structure;
+  stageWall(structure, facade.frames, wall, z, depth, bay);
   const width = 3 * bay, height = FLOOR - STREET;
   const limit = depth / 2 + (edge - wall);
   const axes = [width / 2, 2.5 * bay, pierOffset(7, 7, bay), limit];
@@ -485,7 +511,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const inset = 2.6, setback = 5.3;
   const entryWidth = (d - 2 * inset) * 3 / 7;
   const panels = new Parts();
-  const structure = { group, shade, trim, caps, stone, panels, concrete: new Parts(), decks: new Parts() };
+  const structure = { group, shade, trim, caps, stone, panels, cuts: new Map(), concrete: new Parts(), decks: new Parts() };
   const pitch = (w - 2 * inset) / 9;
   const dockDepth = northDock(structure, facade.frames, x0, x1, z0, pitch);
   // Set the flag course into the existing podium. Its top stays
@@ -590,14 +616,14 @@ export function buildChryslerHall(footprint, shadows, benches) {
     // The leading edge covers the butt joint at each corner. Keep
     // the perpendicular slab ends behind it at both cladding depths.
     const wrap = endWidth + 0.5;
-    stoneScreen(panels, trim, wing, z + side * (span + wrap) / 2, -Math.PI / 2, wrap, facade,
+    stoneScreen(structure, wing, z + side * (span + wrap) / 2, -Math.PI / 2, wrap, facade,
       poolAdvance, side * sideAdvance);
     panels.box(projection, height, 0.34, (west + wing) / 2, FLOOR, z + side * (span / 2 + 0.17));
     const pz = z + side * (d / 2 - setback);
     const outer = z + side * (d / 2 - shoulder);
     const turn = side < 0 ? Math.PI : 0;
     const corner = wing - 0.41;
-    stoneScreen(panels, trim, (corner + lights.start) / 2, outer, turn, lights.start - corner, null,
+    stoneScreen(structure, (corner + lights.start) / 2, outer, turn, lights.start - corner, null,
       sideAdvance, -side * poolAdvance);
     for (const jamb of [lights.start - 0.17, end + 0.17]) {
       panels.box(0.34, height, projection, jamb, FLOOR, (pz + outer) / 2);
@@ -607,11 +633,11 @@ export function buildChryslerHall(footprint, shadows, benches) {
     // exit bay under the gallery. Close the step behind the pier.
     const step = end + pitch, back = x1 - stageInset + 0.36;
     const stage = z + side * (d / 2 - stageInset);
-    stoneScreen(panels, trim, (end + step) / 2, outer, turn, pitch, facade);
+    stoneScreen(structure, (end + step) / 2, outer, turn, pitch, facade);
     // The public side lobby ends at this pier. Back the recess
     // with a stone lining on the existing one-metre sill boundary.
     panels.box(pitch, GALLERY - FLOOR, 0.74, (end + step) / 2, FLOOR, pz - side * 0.63);
-    stoneScreen(panels, trim, (step + back) / 2, stage, turn, back - step);
+    stoneScreen(structure, (step + back) / 2, stage, turn, back - step);
     panels.box(0.32, height, Math.abs(stage - pz), step + 0.14, FLOOR, (stage + pz) / 2);
 
     // Keep the doors on the stair axis even though the glass shifts west.
@@ -622,9 +648,9 @@ export function buildChryslerHall(footprint, shadows, benches) {
     }, projection);
     if (side > 0) ticketOffice(structure, facade, x, pz, turn, pitch);
   }
-  cladding(panels);
+  cladding(structure);
   // The roof screens supply their own sweep coordinates. Add them
-  // after projecting the vertical cuts, keeping a single stone batch.
+  // after projecting the vertical cuts on the walls below.
   hallRoof(structure, plan, shadows);
   group.add(panels.mesh(travertine(), 'Travertine screens and ticket windows'));
   foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback, bearings.plazaPitch, lights);
