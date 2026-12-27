@@ -132,9 +132,13 @@ const xy=(s,d)=>[ox+tx*s-tz*d,oz+tz*s+tx*d];
 const start=outline.at(-1),southShoulder=outline[12];
 const width=s=>THREE.MathUtils.lerp(across(start),across(southShoulder),
   (s-station(start))/(station(southShoulder)-station(start)));
-const gate=2.4, level=22.4, apronY=.10;
+// The boardwalk starts flush with the promenade. Take up the whole
+// rise inside the concrete cheeks instead of stepping up at the turn.
+const gate=2.4, level=22.4, apronY=missionLandingY;
 const grade=s=>apronY+(deckY-apronY)*THREE.MathUtils.clamp((s-gate)/(level-gate),0,1);
-const posts=[.37,width(gate)-.37].map(d=>xy(gate,d));
+const postOffsets=[.37,width(gate)-.37];
+const posts=postOffsets.map(d=>xy(gate,d));
+const portalHeight=.90*(width(gate)-.01),lintelDepth=.84;
 
 // Only the view from the open span needs the longer atmospheric range.
 // Use the pier frame so the transition follows the walk in either direction.
@@ -148,6 +152,64 @@ export function pierVisibility({x,z}) {
     (1-THREE.MathUtils.smoothstep(s,length+12,length+30));
 }
 
+// The approach sits outside the moving shadow map. Bake the portal
+// and guard shadows in pier coordinates, then drape them over both
+// grades without registering a second walking surface.
+function approachShade(batch,apron,ramp){
+  const canvas=document.createElement('canvas');
+  canvas.width=1024;canvas.height=384;
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(canvas.width/26,0,0,canvas.height/8,canvas.width*2/26,canvas.height/8);
+  const stroke=(points,size)=>{
+    ctx.lineWidth=size;
+    ctx.beginPath();
+    for(const [s,d] of points)ctx.lineTo(s,d);
+    ctx.stroke();
+  };
+  // Project the eastward shadow of the header and the two uprights.
+  const w=width(gate),run=.45*portalHeight,shift=.76*portalHeight;
+  ctx.globalAlpha=.35;
+  ctx.beginPath();
+  for(const d of postOffsets){
+    const x=gate-.365,y=d-.365;
+    ctx.moveTo(x,y);ctx.lineTo(x+.73,y);ctx.lineTo(x+run+.73,y+shift);
+    ctx.lineTo(x+run+.73,y+shift+.73);ctx.lineTo(x+run,y+shift+.73);
+    ctx.lineTo(x,y+.73);ctx.closePath();
+  }
+  // Sweep the lintel from its underside to the crown along the same
+  // light direction as the posts. Fill their union once at the joints.
+  const x=gate+run-.365,y=shift,dx=.45*lintelDepth,dy=.76*lintelDepth;
+  ctx.moveTo(x-dx,y-dy);ctx.lineTo(x-dx+.73,y-dy);
+  ctx.lineTo(x+.73,y);ctx.lineTo(x+.73,y+w);
+  ctx.lineTo(x,y+w);ctx.lineTo(x-dx,y+w-dy);ctx.closePath();
+  ctx.fill();
+  for(const d of postOffsets){
+    ctx.globalAlpha=.65;
+    ctx.shadowBlur=6;ctx.shadowColor='#000';
+    ctx.fillRect(gate-.355,d-.355,.71,.71);
+    ctx.shadowBlur=0;
+  }
+  ctx.globalAlpha=.32;
+  const projection=(s,h)=>[s+h*.45,(deckY-grade(s)+h)*.76+railOffset(h)];
+  for(const h of railHeights)stroke([projection(gate,h),projection(level,h)],h===1.16?.084:.033);
+  for(let s=gate+.37;s<level;s+=1.44)stroke(railSection.map(([h])=>projection(s,h)),.047);
+  ctx.globalAlpha=.24;
+  stroke([[gate,.25],[level,0]],.51);
+  ctx.globalAlpha=.18;
+  stroke([[gate,w],[level,width(level)]],.51);
+  const map=new THREE.CanvasTexture(canvas);
+  map.flipY=false;
+  map.matrixAutoUpdate=false;
+  map.matrix.set(tx/26,-tz/26,(station([0,0])+2)/26,
+    -tz/8,-tx/8,(across([0,0])+1)/8,0,0,1);
+  const mat=new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,
+    side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+  mat.forceSinglePass=true;
+  mat.userData.groundTiling=true;
+  batch.floor(mat,apron,apronY);
+  batch.floor(mat,ramp,(x,z)=>grade(station([x,z])));
+}
+
 function concreteDeck(){
   // The stamped squares and expansion joints run with the pier, independent
   // of the promenade's staggered pavers. Bake the edge shade into each repeat.
@@ -159,7 +221,8 @@ function concreteDeck(){
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     const joint=x%256<2?38:x%64===0||y%64===0?12:0;
     const stamp=Math.sin(Math.PI*(x%64)/64)*Math.sin(Math.PI*(y%64)/64);
-    const tone=178+((seed>>>24)-128)*.13+stamp*7-joint;
+    const slab=Math.sin(x*.028)*Math.cos(y*.037)*2.5;
+    const tone=172+((seed>>>24)-128)*.15+stamp*12+slab-joint;
     const i=(y*1024+x)*4;
     pixels.data[i]=tone;pixels.data[i+1]=tone-5;pixels.data[i+2]=tone-12;pixels.data[i+3]=255;
   }
@@ -174,34 +237,84 @@ function concreteDeck(){
   for(const [stop,alpha] of [[0,.25],[.08,0],[.92,0],[1,.25]])
     edge.addColorStop(stop,'rgba(39,37,34,'+alpha+')');
   shade.fillStyle=edge;shade.fillRect(0,0,1024,512);
-  // Low-contrast projection of the horizontal bars onto the sunward edge.
-  shade.fillStyle='rgba(39,42,49,.16)';
-  for(let i=0;i<=10;i++)shade.fillRect(0,512-10-i*8,1024,i===10?6:3);
+  // Match the shadow spacing to the raked guard. The bend near the
+  // foot compresses the lower bars and opens up the upper ones.
+  shade.fillStyle='rgba(39,42,49,.32)';
+  for(const h of railHeights){
+    shade.fillRect(0,512-(h*.76+railOffset(h))*512/5.2,1024,h===1.16?8:3);
+  }
+  shade.fillStyle='rgba(39,42,49,.24)';
+  for(let i=-1;i<7;i++){
+    const x=i*1024/7;
+    shade.beginPath();
+    shade.moveTo(x,512);shade.lineTo(x+5,512);shade.lineTo(x+57,412);
+    shade.lineTo(x+52,412);shade.fill();
+  }
   const map=new THREE.CanvasTexture(span);
   map.wrapS=map.wrapT=THREE.RepeatWrapping;map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
   // SurfaceBatch supplies ground coordinates (x,-z).
-  map.matrixAutoUpdate=false;
-  map.matrix.set(tx/10.4,-tz/10.4,station([0,0])/10.4,
+  plain.matrixAutoUpdate=false;
+  plain.matrix.set(tx/10.4,-tz/10.4,station([0,0])/10.4,
     -tz/5.2,-tx/5.2,across([0,0])/5.2,0,0,1);
   const mat=new THREE.MeshStandardMaterial({map,roughness:.92,side:THREE.DoubleSide});
-  mat.userData.groundTiling=true;
   plain.wrapS=plain.wrapT=THREE.RepeatWrapping;plain.colorSpace=THREE.SRGBColorSpace;
-  plain.anisotropy=8;plain.matrixAutoUpdate=false;plain.matrix.copy(map.matrix);
-  const landing=mat.clone();landing.map=plain;
+  plain.anisotropy=8;
+  const landing=mat.clone();landing.map=plain;landing.userData.groundTiling=true;
   return {landing,span:mat};
 }
 
 function entryPortal(batch,wall,parent,m){
-  const face=wall(...posts);
-  const w=face.length;
+  const face=wall(...posts),w=face.length;
+  // The front elevation is nearly square. Scale the two tall courses
+  // and the deep lintel to the existing post spacing (photo estimates).
+  const crown=apronY+portalHeight,soffit=crown-lintelDepth;
+  const joint=(.41+soffit)/2;
+  const panel=(a,b,lo,hi)=>{
+    // Fold the faces into the recessed joints on all four sides.
+    const ring=(y,inset)=>[[a+inset,-.365+inset],[b-inset,-.365+inset],
+      [b-inset,.365-inset],[a+inset,.365-inset]].map(([x,d])=>face.point(x,y,d));
+    const layers=[ring(lo,.016),ring(lo+.016,0),ring(hi-.016,0),ring(hi,.016)];
+    for(let i=1;i<layers.length;i++){
+      const lower=layers[i-1],upper=layers[i];
+      for(let j=0;j<4;j++){
+        const k=(j+1)%4;
+        batch.quad(m.clad,lower[j],lower[k],upper[k],upper[j]);
+      }
+    }
+    batch.quad(m.clad,...layers[0]);
+    batch.quad(m.clad,...layers[3]);
+  };
   for(const d of [0,w]){
-    face.box(m.shadow,d-.345,d+.345,apronY,4.08,-.345,.345);
-    for(const [lo,hi] of [[.10,.40],[.42,1.86],[1.884,3.36],[3.38,4.09]])
-      face.box(lo===.10?m.base:m.clad,d-.365,d+.365,lo,hi,-.365,.365);
+    face.box(m.shadow,d-.335,d+.335,apronY,crown-.04,-.335,.335);
+    face.box(m.base,d-.361,d+.361,apronY,.39,-.361,.361);
+    for(const [lo,hi] of [[.41,joint-.009],[joint+.009,soffit-.012],[soffit+.01,crown]])
+      panel(d-.365,d+.365,lo,hi);
   }
-  face.box(m.shadow,.34,w-.34,3.36,4.08,-.345,.345);
-  face.box(m.clad,.383,w-.383,3.38,4.09,-.365,.365);
-  facadeLettering(parent,face,'PIER 14',w/2,3.74,.377,1.54,.36,'#464541','Georgia',{weight:500});
+  face.box(m.shadow,.33,w-.33,soffit-.07,crown-.04,-.30,.30);
+  panel(.38,w-.38,soffit+.01,crown);
+  face.box(m.base,.361,w-.361,soffit-.077,soffit-.068,-.19,.19);
+  facadeLettering(parent,face,'PIER 14',w/2,crown-.42,.377,1.83,.44,'#464541','Georgia',{weight:500});
+}
+
+// Carry the light precast coping past the darker recessed spandrel and
+// turn the bottom flange back under the span. The inside face stays at
+// the existing ramp edge. Section depths are estimated from the bay view.
+function spanEdge(w,m){
+  const bottom=apronY-.48,top=deckY-.003;
+  const run=(material,y0,y1,d0,d1)=>w.box(material,0,w.length,y0,y1,d0,d1);
+  run(m.base,bottom,.012,.058,.25);
+  run(m.cast,.012,.148,-.016,.25);
+  run(m.base,.148,.18,.017,.25);
+  run(m.cast,.18,top-.128,.003,.25);
+  run(m.base,top-.128,top-.102,.018,.25);
+  run(m.cast,top-.102,top,-.016,.25);
+  const bays=Math.round(w.length/3.05);
+  for(let i=1;i<bays;i++){
+    const u=i*w.length/bays;
+    w.panel(m.base,u-.013,u+.013,.18,top-.128,-.001);
+    w.panel(m.base,u-.013,u+.013,top-.102,top,-.019);
+    w.panel(m.base,u-.013,u+.013,.18,top,.252);
+  }
 }
 
 function substructure(batch,wall,m){
@@ -299,12 +412,14 @@ function joinedEdge(edges,i){
 }
 
 // The steel fins kick out near the foot and turn back under the rolled cap.
+const railHeights=[...Array.from({length:10},(_,i)=>.09+i*.108),1.16];
+const railSection=[[0,.065],[.32,-.17],[1.16,.13]];
+function railOffset(h){
+  const i=h<.32?0:1,[lo,d]=railSection[i],[hi,e]=railSection[i+1];
+  return THREE.MathUtils.lerp(d,e,(h-lo)/(hi-lo));
+}
 function guard(batch,w,m,a,b,y,head=false){
-  const section=[[0,.065],[.32,-.17],[1.16,.13]];
-  const offset=h=>{
-    const i=h<.32?0:1,[lo,d]=section[i],[hi,e]=section[i+1];
-    return THREE.MathUtils.lerp(d,e,(h-lo)/(hi-lo));
-  };
+  const section=railSection;
   const count=head?1:Math.ceil((b-a)/1.45);
   for(let i=0;i<count;i++){
     const u=a+(b-a)*i/count;
@@ -316,8 +431,8 @@ function guard(batch,w,m,a,b,y,head=false){
       for(let j=0;j<4;j++)batch.quad(m.plate,p[j],p[(j+1)%4],q[(j+1)%4],q[j]);
     }
   }
-  for(let i=0;i<10;i++){
-    const h=.09+i*.108,d=offset(h);
+  for(const h of railHeights.slice(0,-1)){
+    const d=railOffset(h);
     w.box(m.steel,a,b,y+h-.016,y+h+.016,d-.017,d+.017);
   }
   const cap=(x,j)=>w.point(x,y+1.16+.052*Math.cos(j*Math.PI/4),.13+.052*Math.sin(j*Math.PI/4));
@@ -332,7 +447,10 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent,shore
   grain.wrapS=grain.wrapT=THREE.RepeatWrapping;grain.colorSpace=THREE.SRGBColorSpace;
   grain.repeat.set(.22,.53);cast.map=grain;cast.userData.wallTiling=true;cast.userData.wallBasis=[tx,tz];
   const m={steel:finish('#c5c5bf',.24,.34),plate:finish('#a8aaa8',.16,.47),
-    clad:finish('#c1c4c6'),base:finish('#716f64'),wet:finish('#4b4b40'),shadow:dark,cast};
+    clad:finish('#d2d8df'),base:finish('#716f64'),wet:finish('#4b4b40'),shadow:dark,cast};
+  // Project the aggregate across the portal and along its returns.
+  m.clad.map=grain;
+  m.clad.userData={wallTiling:true,wallBasis:[tx-tz,tz+tx]};
   // Skylight on the exposed fascia above the darker tidal panels.
   cast.emissive.set('#585956');
   cast.emissiveMap=grain;
@@ -350,10 +468,21 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent,shore
   };
   const {landing,span}=concreteDeck();
   ground.floor(paving,plaza,missionLandingY);
-  ground.floor(landing,[deck[0],deck[1],deck[2],xy(gate,0),xy(gate,width(gate)),start],apronY);
-  ground.floor(landing,[xy(gate,0),xy(level,0),xy(level,width(level)),xy(gate,width(gate))],
-    (x,z)=>grade(station([x,z])));
-  ground.floor(span,[xy(level,0),outline[3],southShoulder,xy(level,width(level))],deckY);
+  const apron=[deck[0],deck[1],deck[2],xy(gate,0),xy(gate,width(gate)),start];
+  const ramp=[xy(gate,0),xy(level,0),xy(level,width(level)),xy(gate,width(gate))];
+  ground.floor(landing,apron,apronY);
+  ground.floor(landing,ramp,(x,z)=>grade(station([x,z])));
+  approachShade(batch,apron,ramp);
+  const spanRing=[xy(level,0),outline[3],southShoulder,xy(level,width(level))];
+  ground.floor(span,spanRing,deckY);
+  // Keep the edge shade on the curb as the mapped span narrows.
+  const uv=[],vertices=batch.parts.get(span);
+  for(let i=0;i<vertices.length;i+=3){
+    const pt=[vertices[i],vertices[i+2]],s=station(pt);
+    uv.push(s/10.4,across(pt)/width(s));
+  }
+  batch.surfaceUVs??=new Map();
+  batch.surfaceUVs.set(span,uv);
   ground.floor(landing,headPoints,deckY);
   entryPortal(batch,wall,parent,m);
   substructure(batch,wall,m);
@@ -398,13 +527,7 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent,shore
   const edges=rim.slice(1).map((p,i)=>wall(rim[i],p));
   for(const north of [true,false]){
     const w=joinedEdge(edges,north?0:edges.length-1);
-    w.box(m.cast,0,w.length,apronY-.48,deckY-.003,-.016,.25);
-    w.box(m.base,0,w.length,apronY-.51,apronY-.42,-.026,.22);
-    const n=Math.round(w.length/3.05);
-    for(let i=1;i<n;i++){
-      const u=i*w.length/n;
-      w.panel(m.base,u-.013,u+.013,apronY-.42,deckY,-.019);
-    }
+    spanEdge(w,m);
     guard(batch,w,m,north ? .37:0,north?w.length:w.length-.37,deckY);
   }
   for(let i=1;i<edges.length-1;i++){
