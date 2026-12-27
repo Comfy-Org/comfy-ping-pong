@@ -26,6 +26,15 @@ function boardingPanel(half, pitch) {
       course(1.344, 0.35, i * pitch / 6 + 0.007, (i + 1) * pitch / 6 - 0.007, FRONTAGE.brick[i % 3]);
     }
     for (const x of [1.566, half - 0.034]) course(x, 0.063, 0.012, pitch - 0.012, lintel);
+    // Return the nosing down the island face. The face joints follow
+    // the flags on both grades, disappearing below the ramp toes.
+    const riser = (bottom, top, gap, depth, tone) => {
+      const plane = new PlaneGeometry(pitch - gap, top - bottom).rotateY(sign * Math.PI / 2);
+      pieces.push([plane.translate(sign * (half + depth), (bottom + top) / 2, pitch / 2), tone]);
+    };
+    riser(-0.28, 0.002, 0, 0.002, recess);
+    riser(-0.27, -0.094, 0.02, 0.005, roofs[2]);
+    riser(-0.073, 0.006, 0.024, 0.008, precast);
     const edge = sign * (half - 0.25);
     for (let j = 0; j < 2; j++) {
       const a = j * pitch / 2, b = a + pitch / 2;
