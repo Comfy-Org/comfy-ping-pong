@@ -219,25 +219,31 @@ function southWing(batch,wall,m){
       w.point(x,4.73,-12.6),w.point(x,4.73,-1.02));
   }
   const plane=(a,b,y,h)=>w.box(skin,a,b,y,h,-.32,0);
+  const upper=wall(xy([0,.84]),xy([1,.84]));
+  const spandrel=(a,b)=>upper.box(skin,a,b,7.02,9.10,-.32,0);
   // Four tall lights between each pair of channelled piers. Set the
   // backing wall behind the glazing and leave the coping proud of the deck.
-  w.box(skin,first,last,5.32,10.64,-12.26,-.32);
+  w.box(skin,first,last,5.32,10.64,-12.26,-.46);
   w.box(m.roof,first,last,10.64,10.76,-12.32,-.31);
-  plane(first,last,5.32,7.02);
+  w.box(skin,first,last,5.32,7.02,-.46,0);
   // The clamped south edge of the street map carries the same cornice shadow.
-  w.box(m.stucco,first,last,9.10,11.04,-.32,0);
+  w.box(m.stucco,first,last,9.10,11.04,-.46,0);
   for(let i=1;i<stations.length;i++){
-    const a=stations[i-1],b=stations[i],pitch=(b-a)*.195;
+    const a=stations[i-1],b=stations[i],pitch=(b-a)*.181;
     let edge=a;
     for(let j=0;j<4;j++){
       const x=(a+b)/2+(j-1.5)*pitch;
-      plane(edge,x-.53,7.02,9.10);
-      wingWindow(w,m,x,.53,7.02,9.10,true);
+      spandrel(edge,x-.53);
+      wingWindow(upper,m,x,.53,7.02,9.10,true);
       edge=x+.53;
     }
-    plane(edge,b,7.02,9.10);
+    spandrel(edge,b);
+    // Return the full-height piers to the inset upper window wall.
+    if(i<stations.length-1)w.box(skin,b-.76,b+.76,7.02,9.10,-.14,0);
     if(i<stations.length-1)channelledPier(w,m,b-.76,b+.76);
   }
+  w.box(skin,first,first+.70,7.02,9.10,-.14,0);
+  w.box(skin,last-.36,last,7.02,9.10,-.14,0);
   channelledPier(w,m,first,first+.70);
   wingCornice(w,{...m,stucco:skin},first,last);
 
@@ -324,14 +330,6 @@ function southWing(batch,wall,m){
   corner.box(m.sash,0,corner.length,11.68,11.81,-.4,.09);
   corner.box(m.trim,0,corner.length,9.88,10.14,-.13,.14);
   corner.box(m.reveal,0,corner.length,.05,.43,-.12,.045);
-  for(const x of [-66.4,-51.1]){
-    w.box(m.iron,x-1.30,x+1.30,10.76,11.81,-3.22,-1.09);
-    const hood=(i,d)=>w.point(x+1.24*Math.cos(i*Math.PI/12),11.81+.83*Math.sin(i*Math.PI/12),d);
-    for(let i=0;i<12;i++){
-      batch.quad(m.metal,hood(i,-3.15),hood(i+1,-3.15),hood(i+1,-1.17),hood(i,-1.17));
-      for(const d of [-3.15,-1.17])batch.triangle(m.iron,hood(i,d),hood(i+1,d),w.point(x,11.81,d));
-    }
-  }
 }
 
 // North corner door and paired upper sash from the oblique street view.

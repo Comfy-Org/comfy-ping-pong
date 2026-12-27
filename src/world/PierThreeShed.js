@@ -3,6 +3,8 @@
 // Heights and setbacks estimated from the view across La Mar's terrace
 // (media.eventective.com/4410879_lg.jpg) and the shadow in the aerial.
 import * as THREE from 'three';
+import { GroundSunMask } from './GroundSunMask.js';
+import { turned } from './WaterfrontFixtures.js';
 import { pierPoint as xy, reflectionBox } from './PierOne.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 
@@ -28,6 +30,8 @@ function shedMaterials(solid,front,m){
   skin.userData={wallTiling:true,wallBasis:[front.tx,front.tz]};
   const cap=finish(solid('#dce2e3'),new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href,.14);
   cap.userData.groundTiling=true;
+  const zinc=finish(solid('#79838d',.56),new URL('./textures/bay-stop-aluminium.webp',import.meta.url).href,.67);
+  zinc.userData.groundTiling=true;
   // The slip sees the neighboring bulkheads, the terrace canopy and
   // the long Pier 1 shed. Use the same water response as their steel sash.
   const bounds=[
@@ -41,7 +45,7 @@ function shedMaterials(solid,front,m){
   skin.emissive.set('#404043');
   const flank=skin.clone();
   flank.userData.wallBasis=[-front.tz,front.tx];
-  return {...m,skin,flank,pierFace,cap,glazing,frame:solid('#32393a'),shade:solid('#767978'),
+  return {...m,skin,flank,pierFace,cap,zinc,glazing,frame:solid('#32393a'),shade:solid('#767978'),
     soffit:solid('#534c45'),flashing:solid('#62696d',.56),panel:solid('#444f58',.42)};
 }
 
@@ -187,20 +191,79 @@ function monitor(batch,wall,m,northFoot,southFoot){
   }
 }
 
-// The aerial shows a low dogleg screen beside the south panel bank.
-// Its height and the shape of the two enclosed plant groups are estimates.
-function plantScreen(wall,m){
-  const outline=[[-84.2,22.7],[-84.2,33.5],[-90.6,34.1]];
-  for(let i=1;i<outline.length;i++){
-    const w=wall(xy(outline[i-1]),xy(outline[i]));
-    w.box(m.skin,-.09,w.length+.09,deck,deck+1.12,-.09,.09);
-    w.box(m.flashing,-.12,w.length+.12,deck+1.12,deck+1.21,-.12,.12);
+// The silhouette in the terrace photograph steps up to a low hipped
+// housing at the bend, then down again before the monitor. Plan positions
+// follow the dark runs in the aerial. Section sizes and heights are estimates.
+function plantRoof(batch,wall,m){
+  const at=(u,v,h)=>{
+    const [x,z]=xy([u,v]);
+    return [x,deck+h,z];
+  };
+  // Connect the lower and upper rectangles with four folded metal slopes.
+  // The narrow neck carries the mast. The housings stand on a recessed curb.
+  function hood(u,v,width,length,base,rise,topWidth,topLength){
+    const ring=(a,b,y)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([i,j])=>at(u+i*a/2,v+j*b/2,y));
+    let lower=ring(width-.42,length-.42,0);
+    function course(w,d,y,mat){
+      const upper=ring(w,d,y);
+      for(let j=0;j<4;j++){
+        const k=(j+1)%4;
+        batch.quad(mat,lower[j],lower[k],upper[k],upper[j]);
+      }
+      lower=upper;
+    }
+    course(width-.42,length-.42,base-.18,m.frame);
+    course(width,length,base-.12,m.flashing);
+    course(width,length,base,m.metal);
+    course(topWidth,topLength,base+rise,m.zinc);
+    course(topWidth,topLength,base+rise+.13,m.flashing);
+    batch.quad(m.cap,...lower);
   }
-  for(const v of [24.6,30.1]){
-    const w=wall(xy([-91,v]),xy([-85.9,v]));
-    w.box(m.shade,0,w.length,deck,deck+.26,-1.29,1.29);
-    w.box(m.cap,.12,w.length-.12,deck+.26,deck+.94,-1.17,1.17);
+  const mast=[-84.65,22.38];
+  hood(...mast,4.84,6.18,.96,1.02,1.78,2.54);
+  const [x,z]=xy(mast);
+  turned(batch,m.flashing,x,z,[[deck+2.11,.28],[deck+2.43,.20],[deck+2.52,.067],[deck+6.22,.037],[deck+6.22,0]],10);
+
+  // The metal runs turn back into the deck at the ends. From the quay
+  // they peek above the concrete parapet on either side of the hip.
+  function run(a,b,h,width,floor=deck){
+    const w=wall(xy(a),xy(b)),end=w.length,r=width/2;
+    w.box(m.frame,.06,end-.06,floor,deck+h-.52,-r+.08,r-.08);
+    w.box(m.zinc,0,end,deck+h-.52,deck+h-.09,-r,r);
+    w.box(m.flashing,0,end,deck+h-.09,deck+h,-r-.035,r+.035);
   }
+  run([-83.41,25.36],[-83.41,33.74],1.34,1.16);
+  run([-82.86,33.74],[-91.45,34.17],1.31,1.08);
+  run([-84.58,19.33],[-84.58,16.67],1.39,1.12);
+  run([-84.02,16.67],[-94.32,16.67],1.42,1.1);
+  for(const v of [24.6,30.1])hood(-89.61,v,4.76,2.63,.74,.29,4.12,1.83);
+
+  // Two staggered returns on the north haunch. Stop short of the
+  // clerestory and the panel strip along the north slope of the slip.
+  run([-120.75,15.36],[-108.95,15.36],1.15,1.28);
+  run([-109.55,15.78],[-109.55,21.55],1.13,1.22);
+  run([-109.55,21.55],[-119.05,21.55],1.12,1.15);
+  hood(-114.9,18.50,8.20,3.63,.92,.65,6.72,1.49);
+  hood(-113.51,24.65,6.81,3.09,.61,.49,5.80,1.42);
+
+  // Embarcadero elevation (A Space Development, Piers Project). The
+  // rounded shoulders break the straight coping. Extend them back to
+  // the low service runs on the shallower street wing in the aerial.
+  const street=wall(xy([0,0]),xy([1,0])),floor=10.76;
+  for(const [x,r,end] of [[-66.4,1.46,6.62],[-51.1,1.76,7.32]]){
+    const start=1.94,spring=12.08;
+    street.box(m.frame,x-r+.18,x+r-.18,floor,11.67,-end+.12,-start-.12);
+    street.box(m.flashing,x-r,x+r,11.67,spring,-end,-start);
+    const curve=(j,v)=>street.point(x+r*Math.cos(j*Math.PI/12),spring+.87*Math.sin(j*Math.PI/12),-v);
+    for(let j=0;j<12;j++){
+      batch.quad(m.zinc,curve(j,end),curve(j+1,end),curve(j+1,start),curve(j,start));
+      for(const v of [start,end])batch.triangle(m.flashing,curve(j,v),curve(j+1,v),street.point(x,spring,-v));
+    }
+    run([x,end],[x,10.3],1.03,1.62,floor);
+  }
+  run([-67.2,10.30],[-48.36,10.30],1.07,1.28,floor);
+  run([-40.52,10.30],[-32.05,10.30],1.03,1.41,floor);
+  run([-32.74,10.30],[-32.74,3.16],1.06,1.38,floor);
 }
 
 export function buildPierThreeShed(batch,wall,solid,front,materials,parent){
@@ -211,7 +274,7 @@ export function buildPierThreeShed(batch,wall,solid,front,materials,parent){
   // Keep the roof out of the glass, returning around the raised centre.
   const southFoot=[-96.88,21.56],northFoot=[-105.86,21.56];
   const corners=[start,northJoin,northBend,north,left,northFoot,southFoot,right,south,southBend,southJoin,corner,end];
-  batch.floor(m.cap,corners.map(xy),deck);
+  batch.floor(m.roof,corners.map(xy),deck);
   for(const [a,b,n] of [[left,north,3],[south,right,3],
     [north,northBend,5],[northBend,northJoin,4],[southBend,south,6],[southJoin,southBend,2]]){
     elevation(wall(xy(a),xy(b)),m,n,Math.abs(a[1]-b[1])>Math.abs(a[0]-b[0]));
@@ -231,7 +294,7 @@ export function buildPierThreeShed(batch,wall,solid,front,materials,parent){
     }
   }
   monitor(batch,wall,m,northFoot,southFoot);
-  plantScreen(wall,m);
+  plantRoof(batch,wall,m);
   m.glazing.finish(parent,'Pier 3 transit shed glazing');
   // Two more dark banks sit across the north passage in the overhead
   // view. Use the wing slab elevation here, above the raised crossing.
@@ -244,4 +307,19 @@ export function buildPierThreeShed(batch,wall,solid,front,materials,parent){
       return [x,y+h,z];
     },cols,rows);
   }
+  // The wings and shed share one membrane material. Project the metal
+  // surfaces onto both deck heights without shading the monitor itself.
+  const casters=[];
+  for(const mat of [m.flashing,m.zinc,m.panel,m.cap]){
+    const vertices=batch.parts.get(mat);
+    for(let i=0;i<vertices.length;i+=9){
+      if(Math.min(vertices[i+1],vertices[i+4],vertices[i+7])<deck)continue;
+      casters.push(...vertices.slice(i,i+9));
+    }
+  }
+  const sun=GroundSunMask.fromTriangles([[casters,'#fff']],{
+    origin:xy([-134,0]),axisU:[front.tx,front.tz],axisV:[front.tz,-front.tx],
+    size:[106,49],referenceHeight:deck,throwPerMetre:[-.71,-.52],shade:[.43,.50,.60],
+  },12);
+  sun.apply(m.roof,new THREE.Vector3(1,0,0));
 }
