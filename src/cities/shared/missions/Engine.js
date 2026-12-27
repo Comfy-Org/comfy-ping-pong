@@ -11,6 +11,7 @@
  *   engine.press(key);     // …and F was pressed at one of them
  *   engine.journal();      // every entry as the list shows it (what's waiting on another says which: `waits`)
  *   engine.clock();        // the clock on the mission under way, if it's against one: { id, left, within }
+ *   engine.way();          // where the mission under way goes next: { id, x, z, r, facing }
  *   engine.pass(seconds);  // time that went by with the walker off the street: a race's clock doesn't stop for it
  *
  * An entry is live while it's unfound, everything it comes `after` is found, and the piece of the
@@ -32,6 +33,17 @@ export class Engine {
     this.rev = 0;
     this._at = null;
     this._has = (what) => (Array.isArray(what) ? what : this._ofKind(what)).every((id) => id in this.found);
+    /**
+     * What a node needs to say where it's to be done (triggers.js: where). An Easter egg has no
+     * place to give: a step that waits for one is to be looked for, as the egg is, not pointed at.
+     */
+    this._ctx = {
+      has: (id) => id in this.found,
+      of: (id) => {
+        const it = this.byId.get(id);
+        return it && it.entry.kind !== 'egg' ? it.root : null;
+      },
+    };
     this._load();
   }
 
@@ -233,6 +245,21 @@ export class Engine {
       if (!best || done / total > best.done / best.total) best = { id: entry.id, title: entry.title, done, total };
     }
     return best;
+  }
+
+  /**
+   * Where the mission that's under way goes next, for the tracker to point at: the place of its
+   * next step (or of whichever step is nearest to `at`, if they're in no order), as { id, x, z, r,
+   * facing }. Null if nothing's under way, if the mission asks not to be shown the way (`guide:
+   * false`), or if what's next has no one place (a zone) or is an Easter egg, which is to be looked
+   * for. `at`: where the walker is (as it was last told, if it isn't said).
+   */
+  way(at = this._at) {
+    const now = at ? this.current() : null;
+    const it = now ? this.byId.get(now.id) : null;
+    if (!it || it.entry.guide === false) return null;
+    const to = it.root.where(at, this._ctx);
+    return to ? { id: now.id, x: to.x, z: to.z, r: to.r, facing: to.facing } : null;
   }
 
   /** The clock on the mission that's under way, if it's against one: { id, left, within } in seconds, or null. */

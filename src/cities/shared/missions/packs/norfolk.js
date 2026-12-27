@@ -9,6 +9,9 @@
  * set are the stream's own stops (cities/norfolk/tour.js), and the second set was stood at and
  * looked at, one by one. The third set is views: a place to stand and a thing to look at from it.
  *
+ * Every step of every mission here is a place (or waits for one), so the tracker can point the way
+ * to each of them: nothing is written for that below (README.md: the way).
+ *
  * What it says is what's there, in plain words: "The Great Dome", not the building's name. No
  * business, no person, nothing lettered, no number (schema.js refuses a pack that has one).
  * Nothing's placed indoors: the city is its streets.
