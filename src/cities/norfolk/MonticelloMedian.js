@@ -1,5 +1,6 @@
 import { IcosahedronGeometry } from 'three';
-import { plan } from './plan.js';
+import { plan, strips } from './plan.js';
+import { macArthurSquare, squareRise, squareTracks } from './MacArthurSquare.js';
 import { towerEntries } from './landmarks/PlazaTower.js';
 import { stationEntries } from './landmarks/MonticelloApartments.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -22,6 +23,7 @@ const rect = (l, r, a, b) => [at(l, a), at(r, a), at(r, b), at(l, b)];
 const first = 202, last = 264.9, run = 4.7, rise = 0.3, half = 2.04;
 
 export function platformRise(x, z) {
+  if (z > 640) return squareRise(x, z);
   if (z <= first || z >= last || Math.abs(x - at(0, z)[0]) > half) return 0;
   return rise * Math.min(1, (z - first) / run, (last - z) / run);
 }
@@ -39,13 +41,12 @@ function boardingIsland(mass) {
   }
 }
 
-function shelter(mass, shadows) {
-  const colliders = [], screens = new Massing();
-  const start = 235.4, end = 248.6;
+function shelter(mass, shadows, { screens, colliders }, at, start, end, rise, turn, outside) {
+  const rect = (l, r, a, b) => [at(l, a), at(r, a), at(r, b), at(l, b)];
   const box = (l, r, a, b, base, top, tone) =>
     mass.block(rect(l, r, a, b), { base: base + rise, top: top + rise, tone, soffit: true, edges: false });
   const [cx, cz] = at(0, (start + end) / 2);
-  shadows.pad(cx, STREET + rise, cz, 2.84, end - start, 0.0126, 0.61, 0.3);
+  shadows.pad(cx, STREET + rise, cz, 2.84, end - start, turn, 0.61, 0.3);
   for (const s of [-1, 1]) {
     const x = 1.36 * s;
     for (let j = 0; j <= 4; j++) {
@@ -55,11 +56,13 @@ function shelter(mass, shadows) {
         [0.22, 0, 0.16, cornice], [0.186, 0.16, 0.32, lintel], [0.143, 0.32, 3.09, lintel],
         [0.18, 3.09, 3.18, precast], [0.228, 3.18, 3.34, lintel],
       ]) box(x - d, x + d, z - d, z + d, base, top, tone);
-      shadows.pad(px, STREET + rise, pz, 0.43, 0.43, 0, 0.43);
+      shadows.pad(px, STREET + rise, pz, 0.43, 0.43, turn, 0.43);
       colliders.push({ name: 'post', minX: px - 0.224, maxX: px + 0.224, minZ: pz - 0.22, maxZ: pz + 0.22 });
       if (s === 1) box(-1.38, 1.38, z - 0.094, z + 0.094, 3.24, 3.45, precast);
     }
     box(x - 0.155, x + 0.155, start - 0.36, end + 0.36, 3.32, 3.58, lintel);
+    // Side platforms have a clear boarding edge and glass only at the back.
+    if (outside && s !== outside) continue;
     // Stagger the windbreaks. Each occupies one bay between posts,
     // leaving both ends open and an uninterrupted route down the middle.
     const pitch = (end - start) / 4;
@@ -70,7 +73,8 @@ function shelter(mass, shadows) {
       const z = a + j * pitch / 4;
       box(x - 0.057, x + 0.057, z - 0.043, z + 0.043, 0.27, 3.16, lintel);
     }
-    colliders.push({ name: 'screen', minX: at(x, a)[0] - 0.07, maxX: at(x, b)[0] + 0.07, minZ: a, maxZ: b });
+    if (outside) colliders.push(...strips(rect(x - 0.07, x + 0.07, a, b), { step: 0.3, name: 'screen' }));
+    else colliders.push({ name: 'screen', minX: at(x, a)[0] - 0.07, maxX: at(x, b)[0] + 0.07, minZ: a, maxZ: b });
   }
   // The gable ends project beyond both rows of columns. The seams
   // climb the two pitches from the eaves to the capped ridge.
@@ -91,7 +95,6 @@ function shelter(mass, shadows) {
     }
   }
   box(-0.12, 0.12, start - 0.64, end + 0.64, 4.82, 4.97, patina);
-  return { colliders, screens };
 }
 
 export const assemblyDrive = 408722016;
@@ -362,16 +365,10 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows) {
 function cityHallBend(offset) {
   const radius = 24.5 - offset;
   const bend = Array.from({ length: 25 }, (_, i) => {
-    const a = (Math.PI / 2 + 0.275) * i / 24;
+    const a = Math.PI / 2 * i / 24;
     return [-56 - radius * Math.cos(a), 620 + radius * Math.sin(a)];
   });
-  // Tangent into the reserved strip between the two carriageways.
-  for (const [x, z, slope] of [[-38, 640.42, 0.278], [-27, 637.48, 0.26], [-12, 633.1, 0.32],
-    [1, 628.48, 0.37], [17.8, 622.08, 0.38]]) {
-    const d = offset / Math.hypot(1, slope);
-    bend.push([x - d * slope, z - d]);
-  }
-  return bend;
+  return bend.concat(squareTracks(offset));
 }
 
 // Circular paving inset in the corner apron. Segment the two stone
@@ -590,5 +587,9 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
     }
 
   }
-  return shelter(mass, shadows);
+  const platform = { colliders: [], screens: new Massing() };
+  shelter(mass, shadows, platform, at, 235.4, 248.6, rise, 0.0126);
+  macArthurSquare(roads, avenues, kerbs, roadway, mass, platform.colliders,
+    (...args) => shelter(mass, shadows, platform, ...args));
+  return platform;
 }

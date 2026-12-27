@@ -323,8 +323,62 @@ function plumeRange(mass, bricks, glass, decks, { ring, id, top }) {
   mass.block(f.rect(6.8, 24.2, -5.8, -16.2), { base: top + 2.64, top: top + 2.9, tone: slate });
 }
 
+// Atlantic at Plume. Cut the entrance back inside the acute corner
+// and turn the shop windows onto both streets. The stepped service
+// wall at the rear follows the individual jogs in the lot.
+function atlanticCorner(mass, bricks, glass, decks, { ring, top }) {
+  const [a, corner, b] = ring;
+  const east = face(mass, corner, a), south = face(mass, corner, b);
+  const walls = [a, east.point(2.55), south.point(2.55), ...ring.slice(2)];
+  mass.block(walls, { top, tone: masonry[0], roof: roofs[1], edges: false });
+  roofSheets(decks, walls, top + 0.02, 0);
+  around(mass, walls, (f, i) => {
+    const { length: w, band, point } = f;
+    const street = i <= 2, entry = i === 1;
+    const cap = top + (entry ? 1.35 : street ? 0.64 : 0.19);
+    const tone = street ? masonry[3] : masonry[0];
+    brickFace(bricks, point(0), point(w), top, tone);
+    band(0, w, top, cap, 0.035, tone, -0.38);
+    band(-0.06, w + 0.06, cap, cap + 0.14, 0.16, lintel, -0.48);
+    if (w < 2.5) return;
+    if (street) {
+      band(0, w, 3.68, 4.13, 0.16, precast);
+      band(-0.1, w + 0.1, 4.13, 4.29, 0.35, lintel);
+      band(-0.1, w + 0.1, top - 0.53, top - 0.22, 0.27, cornice);
+      band(-0.22, w + 0.22, top - 0.22, top, 0.49, lintel);
+    }
+    const n = entry ? 1 : Math.max(1, Math.round(w / 4.4));
+    const pitch = w / n;
+    for (let j = 0; j < n; j++) {
+      const l = j * pitch, r = l + pitch, x = (l + r) / 2;
+      if (street) {
+        lights(glass, f, l + 0.32, r - 0.32, entry ? 0.06 : 0.52, 3.68, entry ? 2 : 4, bronze, j);
+        if (entry) {
+          doors(f, x, 1.02, bronze);
+          band(l, r, 3.01, 3.22, 1.21, slate);
+        } else band(l, r, 0, 0.52, 0.12, cornice);
+        for (const u of [l, r - 0.32]) band(u, u + 0.32, 0, 3.68, 0.16, precast);
+        band(l + 0.32, r - 0.32, 2.73, 2.83, 0.13, bronze);
+      }
+      for (let k = 0; k < 2; k++) {
+        const y = 4.79 + k * (top - 4.29) / 2;
+        for (const dx of street && !entry ? [-0.79, 0.79] : [0]) {
+          sash(glass, f, x + dx, 1.22, y, y + 2.24, i + j + k);
+        }
+        const h = street && !entry ? 1.58 : 0.84;
+        band(x - h, x + h, y - 0.15, y, 0.21, lintel);
+        band(x - h, x + h, y + 2.34, y + 2.51, 0.14, precast);
+      }
+    }
+  });
+  const back = face(mass, ring[7], ring[8]);
+  mass.block(back.rect(3, 9, -0.8, -4.2), { base: top, top: top + 2.08, tone: masonry[0] });
+  mass.block(back.rect(2.85, 9.15, -0.65, -4.35), { base: top + 2.08, top: top + 2.28, tone: slate });
+}
+
 export function cityHallApproach(mass, b, bricks, glass, decks, formwork) {
   if (b.id === 407401854) granbyTower(mass, glass, decks, formwork, b);
+  else if (b.id === 407401699) atlanticCorner(mass, bricks, glass, decks, b);
   else if (row.has(b.id)) historicBlock(mass, bricks, glass, decks, formwork, b);
   else if (b.id === 407403026 || b.id === 1417436128) plumeRange(mass, bricks, glass, decks, b);
   else return false;
