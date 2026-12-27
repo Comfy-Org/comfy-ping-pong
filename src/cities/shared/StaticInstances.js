@@ -1,7 +1,7 @@
 import { DynamicDrawUsage, Matrix4, Object3D } from 'three';
 import { queueUpload } from './BufferUpdates.js';
 import { compactLevels, levelAt, tierBoundary } from './DistanceLOD.js';
-import { runBounds } from './RunBounds.js';
+import { ALL_PLANES, clipMask, runBounds } from './RunBounds.js';
 
 const RUN = 8;
 const RUNS_PER_BLOCK = 8;
@@ -88,16 +88,15 @@ export function staticInstances(root, lod, perPass) {
       const nearSquared = levels && tierBoundary(lod.midAt, 1, batch.level, lod) ** 2;
       let nearest = Infinity;
       let count = 0, casters = 0;
-      let blockInView = true, blockFullyVisible = !view, blockInShadow = view && shadow;
+      let blockMask = view ? ALL_PLANES : 0, blockInShadow = view && shadow;
       for (let start = 0, end; start < boxes.length; start = end) {
         // Carry each pass's visibility down to the runs. Skip both levels
         // when neither the camera nor the sun needs this block.
         if (blocks.length && start % BLOCK === 0) {
           const block = blocks[start / BLOCK];
-          blockInView = !view || view.intersectsBox(block);
-          blockFullyVisible = !view || (blockInView && view.containsBox?.(block));
-          blockInShadow = !blockFullyVisible && shadow && shadow.intersectsBox(block);
-          if (!blockInView && !blockInShadow) {
+          blockMask = view ? clipMask(view, block, ALL_PLANES) : 0;
+          blockInShadow = blockMask !== 0 && shadow && shadow.intersectsBox(block);
+          if (blockMask < 0 && !blockInShadow) {
             end = start + BLOCK;
             continue;
           }
@@ -106,13 +105,12 @@ export function staticInstances(root, lod, perPass) {
         const bounds = runs[start / RUN];
         // Fully visible instances already belong to the camera prefix.
         // Keep measuring their LOD distance, but skip tests for extra casters.
-        const inView = blockInView && (blockFullyVisible || !bounds || view.intersectsBox(bounds));
-        const fullyVisible = blockFullyVisible || (inView && bounds && view.containsBox?.(bounds));
-        const inShadow = !fullyVisible && blockInShadow && (!bounds || shadow.intersectsBox(bounds));
-        if (!inView && !inShadow) continue;
+        const mask = blockMask > 0 && bounds ? clipMask(view, bounds, blockMask) : blockMask;
+        const inShadow = mask !== 0 && blockInShadow && (!bounds || shadow.intersectsBox(bounds));
+        if (mask < 0 && !inShadow) continue;
         for (let i = start; i < end; i++) {
           const box = boxes[i];
-          const visible = fullyVisible || (inView && view.intersectsBox(box));
+          const visible = mask === 0 || (mask > 0 && clipMask(view, box, mask, true) >= 0);
           if (!visible && (!inShadow || !shadow.intersectsBox(box))) continue;
           if (levels && position && nearest > nearSquared) {
             const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);

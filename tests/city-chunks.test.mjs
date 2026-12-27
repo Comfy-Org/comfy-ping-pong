@@ -327,6 +327,52 @@ test('each pass skips runs and instances in blocks outside its own frustum', () 
   assert.deepEqual(positions(), [10, 0]);
 });
 
+function countCameraPlanes(chunks) {
+  let checks = 0;
+  const update = chunks.update.bind(chunks);
+  chunks.update = (position, view, ...rest) => {
+    for (const plane of view.planes) {
+      const distance = plane.distanceToPoint.bind(plane);
+      plane.distanceToPoint = point => { checks++; return distance(point); };
+    }
+    chunks.update = update;
+    update(position, view, ...rest);
+  };
+  return () => checks;
+}
+
+test('instance blocks inherit crossing camera planes without clipping shadow-only posts', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(90, 1, 1, 100);
+  const chunks = new CityChunks(scene, []);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 131);
+  posts.castShadow = true;
+  const xs = [];
+  for (let i = 0; i < posts.count; i++) {
+    const x = i % 2 === 0 ? 0 : i < 64 ? 12 : -12;
+    xs.push(x);
+    posts.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, -10));
+  }
+  chunks.addStatic('posts', posts, { cullInstances: 'perPass' });
+  const sun = new Box3(new Vector3(11, -1, -11), new Vector3(13, 1, -9));
+  const stop = chunks.watch(scene, camera, sun);
+  const checks = countCameraPlanes(chunks);
+  const positions = () => Array.from({ length: posts.count }, (_, i) => posts.instanceMatrix.getComponent(i, 12));
+  for (const x of [0, -12, 12, 0]) {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    const before = checks();
+    scene.onBeforeRender(null, scene, camera);
+    const visible = xs.filter(p => p === x);
+    const casters = xs.filter(p => p !== x && p === 12);
+    posts.onBeforeRender(null, scene, camera);
+    assert.deepEqual(positions(), visible);
+    posts.onAfterRender(null, scene, camera);
+    assert.deepEqual(positions(), [...visible, ...casters]);
+    assert.ok(checks() - before < 2 * xs.length, 'only one camera plane per post plus group checks');
+  }
+  stop();
+});
+
 test('fully visible instance blocks and runs skip member checks and keep the shadow tail', () => {
   const chunks = new CityChunks(new Group(), []);
   const posts = new InstancedMesh(new BoxGeometry(), undefined, 82);
@@ -671,25 +717,16 @@ test('compact ranges inherit only crossing camera planes from their own block', 
   const chunks = new CityChunks(scene, []);
   chunks.addStatic('panels', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
   const stop = chunks.watch(scene, camera);
-  let checks = 0;
-  const update = chunks.update.bind(chunks);
-  chunks.update = (position, view, ...rest) => {
-    for (const plane of view.planes) {
-      const distance = plane.distanceToPoint.bind(plane);
-      plane.distanceToPoint = point => { checks++; return distance(point); };
-    }
-    chunks.update = update;
-    update(position, view, ...rest);
-  };
+  const checks = countCameraPlanes(chunks);
   for (const x of [0, 12, -12, 0]) {
     camera.position.x = x;
     camera.updateMatrixWorld();
-    checks = 0;
+    const before = checks();
     scene.onBeforeRender(null, scene, camera);
     const { index, drawRange } = mesh.geometry;
     const expected = xs.flatMap((p, i) => p === x ? [3 * i, 3 * i + 1, 3 * i + 2] : []);
     assert.deepEqual([...index.array.slice(0, drawRange.count)], expected);
-    assert.ok(checks < 2 * xs.length, 'only one plane per triangle plus group checks');
+    assert.ok(checks() - before < 2 * xs.length, 'only one plane per triangle plus group checks');
   }
   stop();
 });

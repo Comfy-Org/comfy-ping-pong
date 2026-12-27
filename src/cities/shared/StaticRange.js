@@ -1,6 +1,6 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Object3D, Vector3 } from 'three';
 import { queueUpload } from './BufferUpdates.js';
-import { runBounds } from './RunBounds.js';
+import { ALL_PLANES, clipMask, runBounds } from './RunBounds.js';
 
 // A material batch often contains many consecutive triangles from the same
 // block. Trim only its two ends so even overlapping surfaces stay in order.
@@ -199,15 +199,6 @@ function outside(box, view, shadow) {
 const COMPACT_RUN = 8;
 const COMPACT_RUNS_PER_BLOCK = 8;
 const COMPACT_BLOCK = COMPACT_RUN * COMPACT_RUNS_PER_BLOCK;
-const ALL_PLANES = 0x3f;
-
-// -1 rejects the box, 0 accepts all descendants. Custom views can still
-// use plain intersection tests without exposing individual camera planes.
-function clipMask(view, box, mask, leaf = false) {
-  if (view.clipBox) return view.clipBox(box, mask, leaf);
-  if (!view.intersectsBox(box)) return -1;
-  return !leaf && view.containsBox?.(box) ? 0 : mask;
-}
 
 // Camera-only batches can also skip gaps between visible runs. Keep one
 // private index and reuse its unchanged slots, including after a short draw.

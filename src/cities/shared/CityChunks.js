@@ -23,16 +23,6 @@ class CameraFrustum extends Frustum {
     }
     return mask;
   }
-
-  // Test the corner with the smallest signed distance to each plane.
-  containsBox({ min, max }) {
-    for (const plane of this.planes) {
-      const { x, y, z } = plane.normal;
-      this.corner.set(x > 0 ? min.x : max.x, y > 0 ? min.y : max.y, z > 0 ? min.z : max.z);
-      if (plane.distanceToPoint(this.corner) < 0) return false;
-    }
-    return true;
-  }
 }
 
 /**

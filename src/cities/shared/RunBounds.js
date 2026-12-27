@@ -12,3 +12,13 @@ export function runBounds(boxes, size) {
   }
   return runs;
 }
+
+export const ALL_PLANES = 0x3f;
+
+// -1 rejects the box, 0 accepts all descendants. Custom views can still
+// use plain intersection tests without exposing individual camera planes.
+export function clipMask(view, box, mask, leaf = false) {
+  if (view.clipBox) return view.clipBox(box, mask, leaf);
+  if (!view.intersectsBox(box)) return -1;
+  return !leaf && view.containsBox?.(box) ? 0 : mask;
+}
