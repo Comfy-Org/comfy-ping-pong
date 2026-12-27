@@ -23,7 +23,8 @@ import { rows, turned, square, fence } from './shapes.js';
  * the same: its footprint is given as rows of boxes (shapes.js).
  *
  * For a round room there are floors, carpets and ceilings laid over a ring or part of one
- * (ringFloor and the rest), with their pictures in metres like the square ones. For a room on
+ * (ringFloor and the rest), with their pictures in metres like the square ones; and a plate over
+ * any outline at all (plate), for where a floor wants making good between the two. For a room on
  * more than one storey (storeys.js) there's a railing that follows a stair, a rail that follows
  * a curve, and `on()` to stand pieces on a landing and get back what stops you up there, apart
  * from what stops you below.
@@ -104,6 +105,50 @@ function slab(minX, maxX, minZ, maxZ, y, thick, tile) {
 const TURN = Math.PI * 2;
 
 /**
+ * Flat faces, gathered to be one geometry: each a triangle or four corners, with the way it looks,
+ * and its picture laid in metres as slab()'s is (`tile` metres to a repeat, from the scene's own
+ * origin).
+ */
+function faces(tile) {
+  const position = [];
+  const normal = [];
+  const uv = [];
+  /** Three corners, which look toward (ox, oy, oz): put the right way round for that. */
+  const tri = (a, b, c, ox, oy, oz) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const length = Math.hypot(nx, ny, nz) || 1;
+    nx /= length, ny /= length, nz /= length;
+    if (nx * ox + ny * oy + nz * oz < 0) {
+      [b, c] = [c, b];
+      nx = -nx, ny = -ny, nz = -nz;
+    }
+    const side = Math.abs(ny) < 0.5;
+    for (const p of [a, b, c]) {
+      position.push(p[0], p[1], p[2]);
+      normal.push(nx, ny, nz);
+      uv.push((p[0] + (side ? p[1] : 0)) / tile, (p[2] + (side ? p[1] : 0)) / tile);
+    }
+  };
+  return {
+    tri,
+    /** Four corners in order round the face, which looks toward (ox, oy, oz). */
+    face(a, b, c, d, ox, oy, oz) {
+      tri(a, b, c, ox, oy, oz);
+      tri(a, c, d, ox, oy, oz);
+    },
+    geometry() {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      return g;
+    },
+  };
+}
+
+/**
  * A slab over a ring between two radii, or the part of it from angle a0 to a1 (a point at angle a
  * is at (cx + cos a · r, cz + sin a · r)): from y up to y + thick, its picture laid in metres as
  * slab()'s is, so a round floor and a square one beside it match. `unseen`: the face nobody will
@@ -112,31 +157,7 @@ const TURN = Math.PI * 2;
 function ringSlab(cx, cz, r0, r1, a0, a1, y, thick, tile, every = Math.PI / 96, unseen = null) {
   const whole = Math.abs(a1 - a0) >= TURN - 1e-9;
   const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / every - 1e-9));
-  const position = [];
-  const normal = [];
-  const uv = [];
-  const tri = (a, b, c, nx, ny, nz) => {
-    const side = Math.abs(ny) < 0.5;
-    for (const p of [a, b, c]) {
-      position.push(p[0], p[1], p[2]);
-      normal.push(nx, ny, nz);
-      uv.push((p[0] + (side ? p[1] : 0)) / tile, (p[2] + (side ? p[1] : 0)) / tile);
-    }
-  };
-  /** Four corners in order round the face, which looks toward (ox, oy, oz). */
-  const face = (a, b, c, d, ox, oy, oz) => {
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
-    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const length = Math.hypot(nx, ny, nz) || 1;
-    nx /= length, ny /= length, nz /= length;
-    if (nx * ox + ny * oy + nz * oz < 0) {
-      [b, d] = [d, b];
-      nx = -nx, ny = -ny, nz = -nz;
-    }
-    tri(a, b, c, nx, ny, nz);
-    tri(a, c, d, nx, ny, nz);
-  };
+  const { face, geometry } = faces(tile);
   const at = (i, r, h) => {
     const a = a0 + ((a1 - a0) * i) / n;
     return [cx + Math.cos(a) * r, h, cz + Math.sin(a) * r];
@@ -156,11 +177,34 @@ function ringSlab(cx, cz, r0, r1, a0, a1, y, thick, tile, every = Math.PI / 96, 
       const turn = Math.sign(a1 - a0) * way;
       face(at(i, r0, y), at(i, r1, y), at(i, r1, top), at(i, r0, top), -Math.sin(a) * turn, 0, Math.cos(a) * turn);
     }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  return g;
+  return geometry();
+}
+
+/**
+ * A slab over any outline on the plan ([x, z] corners in order, either way round): from y up to
+ * y + thick, with an edge to every side of it, its picture laid in metres as slab()'s is. The
+ * outline may turn in on itself (an L, a U) so long as it doesn't cross itself. `unseen`: as
+ * ringSlab()'s.
+ */
+function outlineSlab(outline, y, thick, tile, unseen = null) {
+  const { tri, face, geometry } = faces(tile);
+  const top = y + thick;
+  const corners = outline.map(([x, z]) => new THREE.Vector2(x, z));
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(corners, [])) {
+    const [p, q, r] = [outline[a], outline[b], outline[c]];
+    if (unseen !== 'top') tri([p[0], top, p[1]], [q[0], top, q[1]], [r[0], top, r[1]], 0, 1, 0);
+    if (unseen !== 'bottom') tri([p[0], y, p[1]], [q[0], y, q[1]], [r[0], y, r[1]], 0, -1, 0);
+  }
+  // Which way round it was given says which side of each edge is out.
+  let area = 0;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) area += outline[j][0] * outline[i][1] - outline[i][0] * outline[j][1];
+  const out = Math.sign(area) || 1;
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [ax, az] = outline[j];
+    const [bx, bz] = outline[i];
+    face([ax, y, az], [bx, y, bz], [bx, top, bz], [ax, top, az], (bz - az) * out, 0, -(bx - ax) * out);
+  }
+  return geometry();
 }
 
 export class Fitout {
@@ -205,6 +249,21 @@ export class Fitout {
   downlight(x, y, z, r = 0.1, sides = 16) {
     this.of(finish.bronze).add(new THREE.CylinderGeometry(r + 0.035, r + 0.035, 0.03, sides), x, y - 0.015, z);
     this.of(finish.lamp).add(new THREE.CylinderGeometry(r, r, 0.012, sides), x, y - 0.034, z);
+    return this;
+  }
+
+  /**
+   * A plate over any outline on the plan: `outline` is its corners in order ([x, z], either way
+   * round; an L or a U will do, so long as it doesn't cross itself), its top `lift` above what the
+   * fit-out stands on and `thick` deep. It's what makes a floor good where two things built square
+   * to different lines meet: the head of a straight stair and a landing cut on a curve, the saddle
+   * in a doorway, the lid on a joint. Laid flush (`lift: 0`) in the floor's own surface, lapped a
+   * little over both edges, it isn't seen at all: there's just floor. Proud, in brass or stone,
+   * it's a threshold. It's floor either way and doesn't stop you (if it stands proud, whoever says
+   * how high the ground is says so for it: shapes.js, within()).
+   */
+  plate(surface, outline, { thick = FLOOR_FINISH, lift = thick, tile = finish.TERRAZZO_TILE, unseen = null } = {}) {
+    this.of(surface).add(outlineSlab(outline, this.y + lift - thick, thick, tile, unseen));
     return this;
   }
 

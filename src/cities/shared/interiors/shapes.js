@@ -10,6 +10,7 @@
  *   rows(band(cx, cz, r - 1, r + 2), { step: 0.3 })           // a round wall, all the way round
  *   rows(band(cx, cz, r - 4, r, a0, a1), { step: 0.3 })       // part of one
  *   fence(points, { wide: 0.08 })                             // a rail or a guard, post to post
+ *   within(outline, x, z)                                     // is a place on a plate, a mat, a landing?
  *
  * Nothing here needs three.js, or a browser: a plan and a check can use it. Angles are measured as
  * the scene's are: a point at angle `a` on a circle is (cx + cos a · r, cz + sin a · r).
@@ -168,6 +169,23 @@ export function near(boxes, x, z, reach, into = []) {
   into.length = 0;
   for (const b of boxes) if (b.maxX > x - reach && b.minX < x + reach && b.maxZ > z - reach && b.minZ < z + reach) into.push(b);
   return into;
+}
+
+/**
+ * Is a place within a shape: an outline ([x, z] points in order), or several (as rows() has them:
+ * one inside another is a hole)? For what's laid over an outline rather than stood on it (kit.js:
+ * plate()): where the ground is that much higher, or the floor's another surface.
+ */
+export function within(shape, x, z) {
+  const outlines = typeof shape[0]?.[0] === 'number' ? [shape] : shape;
+  let inside = false;
+  for (const outline of outlines)
+    for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+      const [ax, az] = outline[j];
+      const [bx, bz] = outline[i];
+      if (az > z !== bz > z && x < ax + ((z - az) / (bz - az)) * (bx - ax)) inside = !inside;
+    }
+  return inside;
 }
 
 /** Is a point in any of these boxes (or on the edge of one: rows share theirs), give or take `margin`? */

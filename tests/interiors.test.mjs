@@ -14,7 +14,7 @@ import { Streamed } from '../src/cities/shared/interiors/Streamed.js';
 import { Interiors } from '../src/cities/shared/interiors/Interiors.js';
 import { openInteriors } from '../src/cities/shared/interiors/open.js';
 import { plainRoom, Fitout, FLOOR_FINISH } from '../src/cities/shared/interiors/kit.js';
-import { rows, band, turned, near, inside, square, fence } from '../src/cities/shared/interiors/shapes.js';
+import { rows, band, turned, near, inside, within, square, fence } from '../src/cities/shared/interiors/shapes.js';
 import { storeys, flight } from '../src/cities/shared/interiors/storeys.js';
 import * as finish from '../src/cities/shared/interiors/materials.js';
 import * as norfolk from '../src/cities/norfolk/materials.js';
@@ -826,6 +826,90 @@ test('the kit lays a floor, a carpet and a ceiling round a ring, and a piece tur
   assert.ok(turnedBench.length > 6, `${turnedBench.length} rows`);
   assert.ok(inside(turnedBench, 30.7, 29.3) && inside(turnedBench, 29.3, 30.7), 'along its length');
   assert.equal(inside(turnedBench, 30.75, 30.75), false, 'and not in the corner of the box round it');
+});
+
+/** Is a place in a triangle on the plan ([ax, az, bx, bz, cx, cz]), or on its edge? */
+const inTriangle = ([ax, az, bx, bz, cx, cz], x, z) => {
+  const d0 = (bx - ax) * (z - az) - (bz - az) * (x - ax);
+  const d1 = (cx - bx) * (z - bz) - (cz - bz) * (x - bx);
+  const d2 = (ax - cx) * (z - cz) - (az - cz) * (x - cx);
+  return (d0 >= -1e-9 && d1 >= -1e-9 && d2 >= -1e-9) || (d0 <= 1e-9 && d1 <= 1e-9 && d2 <= 1e-9);
+};
+/** A mesh's level faces that look up, at a height: each a triangle on the plan. */
+const topsAt = (mesh, y) => {
+  const { position, normal } = mesh.geometry.attributes;
+  const out = [];
+  for (let i = 0; i < position.count; i += 3)
+    if (normal.getY(i) > 0.5 && [0, 1, 2].every((k) => Math.abs(position.getY(i + k) - y) < 1e-6)) out.push([0, 1, 2].flatMap((k) => [position.getX(i + k), position.getZ(i + k)]));
+  return out;
+};
+
+test('the kit lays a plate over any outline, flush or proud: all of it and no more, an edge to every side, whichever way round it’s given; and within() says what’s on it', () => {
+  // An L (it turns in on itself), a wedge given the other way round, and the L again, backwards, as a thin thing with no underside.
+  const ell = [[0, 0], [4, 0], [4, 1], [1, 1], [1, 3], [0, 3]];
+  const wedge = [[10, 0], [10, 2], [13, 0.5], [13, 0]];
+  const back = ell.map(([x, z]) => [x + 20, z]).reverse();
+  const area = (outline) => Math.abs(outline.reduce((sum, [x, z], i) => sum + x * outline[(i + 1) % outline.length][1] - outline[(i + 1) % outline.length][0] * z, 0)) / 2;
+  assert.deepEqual([area(ell), area(wedge), area(back)], [6, 3.75, 6]);
+  const fit = new Fitout(2);
+  fit.plate(finish.stone, ell, { lift: 0, thick: 0.3 });
+  fit.plate(finish.brass, wedge);
+  fit.plate(finish.honed, back, { lift: 0.02, thick: 0.02, tile: 1, unseen: 'bottom' });
+  // It's floor: nothing of it stops you.
+  assert.equal(fit.colliders.length, 0);
+  const group = fit.build('Plates');
+  const named = (surface) => meshes(group).find((m) => m.name === `Plates: ${surface}`);
+  for (const [surface, outline, top, bottom, tile, under] of [['stone', ell, 2, 1.7, finish.TERRAZZO_TILE, true], ['brass', wedge, 2 + FLOOR_FINISH, 2, finish.TERRAZZO_TILE, true], ['honed', back, 2.02, 2, 1, false]]) {
+    const mesh = named(surface);
+    const { position, normal, uv } = mesh.geometry.attributes;
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    const count = { up: 0, down: 0, side: 0 };
+    let [above, below] = [0, 0];
+    for (let i = 0; i < position.count; i += 3) {
+      a.fromBufferAttribute(position, i);
+      b.fromBufferAttribute(position, i + 1);
+      c.fromBufferAttribute(position, i + 2);
+      const middle = [(a.x + b.x + c.x) / 3, (a.z + b.z + c.z) / 3];
+      const [nx, ny, nz] = [normal.getX(i), normal.getY(i), normal.getZ(i)];
+      const cross = b.clone().sub(a).cross(c.clone().sub(a));
+      // Every triangle faces the way its normal says, and its three corners say the same.
+      assert.ok(cross.x * nx + cross.y * ny + cross.z * nz > 0, `${surface}: triangle ${i / 3} is inside out`);
+      for (const k of [1, 2]) assert.deepEqual([normal.getX(i + k), normal.getY(i + k), normal.getZ(i + k)], [nx, ny, nz]);
+      for (const v of [a, b, c]) assert.ok(Math.abs(v.y - top) < 1e-6 || Math.abs(v.y - bottom) < 1e-6, `${surface}: a corner at ${v.y}`);
+      if (Math.abs(ny) > 0.5) {
+        count[ny > 0 ? 'up' : 'down']++;
+        for (const v of [a, b, c]) assert.ok(Math.abs(v.y - (ny > 0 ? top : bottom)) < 1e-6);
+        if (ny > 0) above += cross.length() / 2;
+        else below += cross.length() / 2;
+        // Within the outline, all of it.
+        assert.ok(within(outline, ...middle), `${surface}: a face of it at ${middle} is off the outline`);
+        // Its picture is laid in metres from the scene's own origin, as every floor's is.
+        for (let k = 0; k < 3; k++) assert.ok(Math.abs(uv.getX(i + k) - position.getX(i + k) / tile) < 1e-5 && Math.abs(uv.getY(i + k) - position.getZ(i + k) / tile) < 1e-5);
+      } else {
+        count.side++;
+        // An edge: upright, looking out of the outline from the side of it it's on.
+        assert.ok(Math.abs(ny) < 1e-9 && Math.abs(Math.hypot(nx, nz) - 1) < 1e-6);
+        assert.ok(!within(outline, middle[0] + nx * 0.01, middle[1] + nz * 0.01) && within(outline, middle[0] - nx * 0.01, middle[1] - nz * 0.01), `${surface}: an edge at ${middle} looks in`);
+      }
+    }
+    // A triangle less two to a corner on top, the same underneath (unless it's never seen), and two to each side.
+    assert.deepEqual(count, { up: outline.length - 2, down: under ? outline.length - 2 : 0, side: outline.length * 2 }, surface);
+    assert.ok(Math.abs(above - area(outline)) < 1e-6 && Math.abs(below - (under ? area(outline) : 0)) < 1e-6, `${surface}: ${above} m² of it on top, of ${area(outline)}`);
+    // And every place on the outline is on it.
+    const tops = topsAt(mesh, top);
+    const box = new Box3().setFromObject(mesh);
+    for (let x = box.min.x - 0.25; x < box.max.x + 0.3; x += 0.1)
+      for (let z = box.min.z - 0.25; z < box.max.z + 0.3; z += 0.1) assert.equal(tops.some((t) => inTriangle(t, x, z)), within(outline, x, z), `${surface}: at ${x.toFixed(2)}, ${z.toFixed(2)}`);
+  }
+  // within(): the L's inside corner is off it; an outline in another is a hole in it; and a single outline needn't be wrapped.
+  assert.deepEqual([within(ell, 0.5, 2.5), within(ell, 3.5, 0.5), within(ell, 2, 2), within(ell, -0.1, 0.5), within(ell, 0.5, 3.1)], [true, true, false, false, false]);
+  const holed = [[[0, 0], [6, 0], [6, 6], [0, 6]], [[2, 2], [4, 2], [4, 4], [2, 4]]];
+  assert.deepEqual([within(holed, 1, 1), within(holed, 3, 3), within(holed, 5, 3), within(holed, 7, 3), within([holed[0]], 3, 3)], [true, false, true, false, true]);
+  // Stood on another level, it's laid on that one (the fit-out's own floor is as it was after).
+  const laid = new Fitout(0);
+  laid.on(5, () => laid.plate(finish.stone, wedge, { lift: 0, thick: 0.2 }));
+  const spread = new Box3().setFromObject(laid.build('Laid'));
+  assert.ok(Math.abs(spread.min.y - 4.8) < 1e-6 && Math.abs(spread.max.y - 5) < 1e-6 && laid.y === 0);
 });
 
 // ------------------------------------------------------------------ rooms on more than one storey
@@ -1794,7 +1878,11 @@ test('[norfolk] the concourse’s fit-out is a few meshes between the bowl’s w
       const b = bayAt(plan, x, z);
       if (!upstairs(y) && b.kind === 'door' && Math.abs(inBay(plan, b.a, x, z).u) < 6) assert.ok(depth > plan.doorLine(b) + 0.1, `${m.name}: a corner in bay ${b.i}’s vestibule, ${depth.toFixed(2)} m in`);
       if (upstairs(y)) assert.ok(depth > ARENA.GUARD.at - 0.06, `${m.name}: something beyond the gallery’s handrail, ${depth.toFixed(2)} m in`);
-      if (upstairs(y) && y < ARENA.GALLERY - 0.02) assert.ok(b.kind === 'stair' && depth > ARENA.WELL.from && depth < ARENA.WELL.to && /bronze|brass/.test(m.name), `${m.name}: something in the deck, ${depth.toFixed(2)} m in at ${y.toFixed(2)}`);
+      if (upstairs(y) && y < ARENA.GALLERY - 0.02) {
+        // (And the floor that's laid at the head of each flight, as thick as a tread: its corners are its outline's.)
+        const landing = /stone/.test(m.name) && plan.flights.some((f) => f.landing.some(([lx, lz]) => Math.hypot(lx - x, lz - z) < 1e-4)) && y > ARENA.GALLERY - ARENA.STAIR.thick - 1e-6;
+        assert.ok(b.kind === 'stair' && (landing || (depth > ARENA.WELL.from && depth < ARENA.WELL.to && /bronze|brass/.test(m.name))), `${m.name}: something in the deck, ${depth.toFixed(2)} m in at ${y.toFixed(2)}`);
+      }
     }
   }
   // The bowl's doors: a pair in each of its forty-eight portals on each floor, every leaf standing in the plane of the wall (shut).
@@ -2192,4 +2280,90 @@ test('[norfolk] and on the hall’s two flights: coming down with the camera til
     built.leave();
   }
   assert.ok(stops > 2 * 150, `${stops} frames with the camera stopped short`);
+});
+
+test('[norfolk] at the head of each of the arena’s flights there’s floor: what the arena leaves open between its last tread and the edge of the gallery’s floor is laid over, flush, and none of the well below it is', () => {
+  const built = buildArenaConcourse(SCOPE);
+  const { plan } = built;
+  const { run, wide, thick } = ARENA.STAIR;
+  const stone = meshes(built.group).find((m) => m.name.endsWith(': stone'));
+  // It's laid in the arena's own concrete, which the treads and the gallery's floor are cast in: the very same surface (world/Materials.js hands out one for the two names).
+  assert.equal(stone.material, norfolk.concreteDeep());
+  // What's laid at the gallery's height, looking up: the eight of them and nothing else (a planter stands on the floor; it isn't one).
+  const tops = topsAt(stone, ARENA.GALLERY);
+  assert.equal(tops.length, 8 * 2);
+  const laid = (x, z) => tops.some((t) => inTriangle(t, x, z));
+  /** How far round from the middle of its bay a place is (toward higher angles). */
+  const round = (f, x, z) => Math.atan2(Math.sin(plan.angleOf(x, z) - f.a), Math.cos(plan.angleOf(x, z) - f.a));
+  for (const f of plan.flights) {
+    const L = f.length;
+    // The arena's own floor about the head of a flight, by its own numbers (landmarks/ArenaGallery.js, kept in step with
+    // the building by tests/interiors-test.mjs): its bronze fascia in from the glass, its deck from the well's inner
+    // edge, the gallery's floor from a line out from the arena's centre past each end of the well, and the treads.
+    const gap = Math.atan(f.half / (plan.R - ARENA.WELL.to));
+    assert.ok(Math.abs(Math.abs(f.head - f.a) - gap) < 1e-12 && Math.sign(f.head - f.a) === f.foot);
+    const ownAt = (x, z) => {
+      const depth = plan.depthOf(x, z);
+      const s = f.stair.along(x, z, 9);
+      const side = (x - f.stair.x) * Math.cos(f.stair.yaw) - (z - f.stair.z) * Math.sin(f.stair.yaw);
+      // (Any tread is something to stand on: the one behind you as you step onto the last is the flight's own.)
+      return depth <= 1.68 || depth >= ARENA.WELL.to || Math.abs(round(f, x, z)) >= gap || (s >= 0 && s <= L && Math.abs(side) <= wide / 2);
+    };
+    const own = (s, side) => ownAt(...Object.values(f.stair.place(s, side)));
+    // From the nosing of the last tread on, the width of the well and more: wherever the arena has no floor, there's this.
+    let [open, widest, corner] = [0, 0, 0];
+    for (let s = L - run + 0.003; s < L + 0.7; s += 0.01)
+      for (let side = -1.9; side <= 1.9; side += 0.01) {
+        if (own(s, side)) continue;
+        const p = f.stair.place(s, side);
+        open++;
+        assert.ok(laid(p.x, p.z) && within(f.landing, p.x, p.z), `bay ${f.bay}: nothing underfoot ${s.toFixed(2)} m up the flight, ${side.toFixed(2)} m to the left`);
+        // (Between the flight's rails, past its last tread: where you step off it. And beside the tread, where the guards come in to their posts.)
+        if (Math.abs(side) < ARENA.STAIR.rail - RADIUS) widest = Math.max(widest, s - L);
+        else if (s < L) corner++;
+      }
+    // (A hundredth of a metre square to a sample: a third of a square metre of it, a hand wide where you step off, and a notch either side of the tread.)
+    assert.ok(open > 3000 && open < 6000 && widest > 0.15 && widest < 0.22 && corner > 400, `bay ${f.bay}: ${open} cm² × 100 open, ${widest.toFixed(3)} m wide between the rails, ${corner} beside the tread`);
+    // And no more than that. Its outline is four corners: on the line of the last tread's nosing, the width of the
+    // well (lapped a little under the deck's edge), and a little past the edge of the gallery's floor.
+    assert.equal(f.landing.length, 4);
+    for (const [x, z] of f.landing) {
+      const [s, depth] = [f.stair.along(x, z, 9), plan.depthOf(x, z)];
+      assert.ok(s > L - run - 1e-9 && s < L + 0.3, `bay ${f.bay}: a corner ${s.toFixed(3)} m up`);
+      assert.ok(depth > ARENA.WELL.from - 1e-9 && depth < ARENA.WELL.to + 0.031, `bay ${f.bay}: a corner ${depth.toFixed(3)} m in`);
+      const past = (Math.abs(round(f, x, z)) - gap) * (plan.R - depth);
+      assert.ok(past < 0.045, `bay ${f.bay}: a corner ${past.toFixed(3)} m past the floor’s edge`);
+    }
+    assert.equal(f.landing.filter(([x, z]) => Math.abs(f.stair.along(x, z, 9) - (L - run)) < 1e-9).length, 2);
+    assert.equal(f.landing.filter(([x, z]) => (Math.abs(round(f, x, z)) - gap) * (plan.R - ARENA.STAIR.at) > 0.03).length, 2);
+    // None of it roofs the flight: over the treads below the last, and beside them, the well's as open as it was.
+    for (let s = L - run - 0.003; s > -0.5; s -= 0.05) for (let side = -1.9; side <= 1.9; side += 0.05) assert.ok(!laid(...Object.values(f.stair.place(s, side))), `bay ${f.bay}: floor over the flight ${s.toFixed(2)} m up`);
+    // It's as thick as a tread, its top the gallery's floor: nothing to step up onto, on the gallery or coming off the flight.
+    const { position } = stone.geometry.attributes;
+    const ys = new Set();
+    for (let i = 0; i < position.count; i++) if (f.landing.some(([x, z]) => Math.hypot(position.getX(i) - x, position.getZ(i) - z) < 1e-4)) ys.add(+position.getY(i).toFixed(6));
+    assert.deepEqual([...ys].sort(), [+(ARENA.GALLERY - thick).toFixed(6), ARENA.GALLERY]);
+    for (const level of ['gallery', f.level]) {
+      built.storeys.set(level);
+      for (const s of [L - 0.2, L + 0.05, L + 0.15, L + 0.4]) assert.equal(built.groundAt(...Object.values(f.stair.place(s, 0))), ARENA.GALLERY, `bay ${f.bay}: the ground ${s.toFixed(2)} m up, on ${level}`);
+    }
+    built.storeys.reset();
+    // So wherever you can stand about the head of the flight, on the gallery or on its last tread, there's floor under
+    // the whole of you, shoulder to shoulder: the arena's, or this. (Without it there isn't, where you step off.)
+    const about = Object.values(f.stair.place(L, 0));
+    const walls = near(built.walls.gallery.colliders(), ...about, 4);
+    let [stood, bare] = [0, 0];
+    for (let s = L - run; s < L + 0.7; s += 0.04)
+      for (let side = -1.9; side <= 1.9; side += 0.04) {
+        const at = f.stair.place(s, side);
+        if (touches(walls, at.x, at.z)) continue;
+        stood++;
+        for (let turn = 0; turn < 8; turn++) {
+          const [x, z] = [at.x + Math.cos((turn * Math.PI) / 4) * RADIUS, at.z + Math.sin((turn * Math.PI) / 4) * RADIUS];
+          assert.ok(ownAt(x, z) || laid(x, z), `bay ${f.bay}: stood ${s.toFixed(2)} m up and ${side.toFixed(2)} m to the left, a foot’s over the well`);
+          if (!ownAt(x, z)) bare++;
+        }
+      }
+    assert.ok(stood > 300 && bare > 100, `bay ${f.bay}: ${stood} places to stand, ${bare} of their edges over what the arena leaves open`);
+  }
 });
