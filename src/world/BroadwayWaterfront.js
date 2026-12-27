@@ -49,6 +49,10 @@ const northCross=[[-357.96,-.74],[-358.08,-5.93],[-358.15,-9.09],[-358.37,-17.86
 // their paint. The north return has only a short flare beside Broadway.
 const northPads={east:-358.04,west:-359.29,limit:-40.75};
 const southPads={east:-330.75,west:-331.34,limit:-42.7};
+// Use the same landings and grade for the ramp, its flares and the stripes.
+const broadwayRamps=[{u:-357.25,v:-43.08,dir:1,pad:northPads},{u:-337,v:-45.89,dir:-1,pad:southPads}];
+const broadwayRampRun=1.55, broadwayRampSkew=.215;
+const rampGrade=(u,dir)=>(x,z)=>.045-.13*dir*(pierCoordinates(x,z)[0]-u)/broadwayRampRun;
 const westWalk=[[-373,-42.5],[-358.73,-42.88],[-346.11,-44.87],[-336.7,-45.89],[-331.34,-44.56],[-313,-44.83]];
 const platforms=[
   [[-364.48,-17.69],[-364.49,-16.47],[-387.29,-16.04],[-387.41,-19.51],[-364.5,-19.93]],
@@ -723,7 +727,7 @@ function davisAsphalt(roads){
 
 // Meet the existing terrain behind the Broadway curb without extending
 // the navigation polygons. The north pad fronts OSM parking area 25478371.
-function westFrontage(batch,wall,solid,concrete,roads){
+function westFrontage(batch,ground,wall,solid,concrete,roads){
   const border=solid('#98958a'),line=solid('#d7d4c1'),yellow=solid('#be994d'),turf=solid('#768157');
   const rise=(x,z)=>approachGrade(...pierCoordinates(x,z));
   const fill=(mat,points,y)=>batch.floor(mat,points.map(xy),y);
@@ -965,22 +969,26 @@ function westFrontage(batch,wall,solid,concrete,roads){
   fill(concrete,rect(-295,-235,-56,-49),rise);
   // Roll the Broadway returns down into the diagonal crossing. Keep
   // both throats at full width and taper the pan outside each ramp.
-  for(const [u,dir,center,pad] of [[-357.25,1,5.92,northPads],[-337,-1,3.11,southPads]]){
+  for(const {u,v,dir,pad} of broadwayRamps){
+    const center=49+v;
     const end=49+pad.limit;
     const w=wall(xy([u,-49]),xy([u,-41]));
     for(const [a,b,ramp] of [[0,center-1.45,1],[center+1.45,end,-1]]){
       const section=[[0,.045],[.055,.018],[.09,-.074],[.42,-.074],[.45,-.09]];
       const joint=ramp>0?b-.65:a+.65;
       const base=ramp>0?a:b, toe=ramp>0?b:a;
-      // The diagonal ramp begins at full sidewalk elevation. Keep the
-      // arris there and taper only the gutter out along the ramp edge.
       const face=(s,k)=>w.point(s,section[k][1],dir*section[k][0]);
+      // Splay the gutter into the low corners and register each
+      // sloping cheek at the same grade as the diagonal ramp.
+      const endPoint=w.point(toe-dir*broadwayRampSkew,-.085,dir*broadwayRampRun);
+      const plan=([x,,z])=>[x,z];
+      ground.floor(concrete,[face(joint,0),face(toe,0),endPoint].map(plan),rampGrade(u,dir));
       for(let j=1;j<section.length;j++){
         const mat=j===3?concrete:border;
         batch.quad(mat,face(base,j-1),face(base,j),face(joint,j),face(joint,j-1));
-        batch.triangle(mat,face(joint,j-1),face(joint,j),face(toe,0));
+        batch.triangle(mat,face(joint,j-1),face(joint,j),endPoint);
       }
-      w.panel(border,a,b,-.09,.045,0);
+      w.panel(border,Math.min(base,joint),Math.max(base,joint),-.09,.045,0);
       if(ramp>0)continue;
       // Turn the pan through a quarter circle from the Broadway lip
       // to the Embarcadero. At the north flare it meets a dropped curb.
@@ -1397,18 +1405,12 @@ function crossing(batch,ground,wall,solid,concrete,roads,frontage){
     batch.strip(white,[xy([u,v]),xy([u,w])],.32,-.076);
   // The diagonal crossing connects the two west pads. Follow its axis
   // for the grade as well as the paint so the ends meet both curbs.
-  const start=[-357.25,-43.08],finish=[-337,-45.89];
-  for(const [[u,v],dir] of [[start,1],[finish,-1]]){
-    const grade=(x,z)=>.045-.13*dir*(pierCoordinates(x,z)[0]-u)/1.55;
-    const end=u+dir*1.55,delta=-dir*.215;
+  for(const {u,v,dir} of broadwayRamps){
+    const end=u+dir*broadwayRampRun,delta=-dir*broadwayRampSkew;
     const ramp=[[u,v-1.45],[end,v-1.45+delta],[end,v+1.45+delta],[u,v+1.45]].map(xy);
-    ground.floor(concrete,ramp,grade);
-    for(const [i,j] of [[0,1],[3,2]]){
-      const [x,z]=ramp[i],[ex,ez]=ramp[j];
-      batch.triangle(concrete,[x,.045,z],[x,-.09,z],[ex,-.085,ez]);
-    }
+    ground.floor(concrete,ramp,rampGrade(u,dir));
   }
-  const crossBroadway=wall(xy(start),xy(finish));
+  const crossBroadway=wall(...broadwayRamps.map(({u,v})=>xy([u,v])));
   for(let j=2;j<crossBroadway.length-2.2;j+=1.14)
     crossBroadway.box(white,j,j+.48,-.083,-.072,-1.36,1.36);
   broadwayTracks(batch,ground,wall,solid,concrete,warning);
@@ -1427,7 +1429,7 @@ export function buildBroadwayWaterfront(batch,ground,wall,solid,parent,concrete,
   const paving=arcadePaving(concrete);
   const frontage=concrete.clone();
   crossing(batch,ground,wall,solid,paving,roads,frontage);
-  westFrontage(batch,wall,solid,paving,roads);
+  westFrontage(batch,ground,wall,solid,paving,roads);
   buildBroadwayCorner(batch,wall,solid,parent,footprint.map(xy),approachGrade);
   // The promenade lies beyond the dynamic shadow map. Project just
   // this building's opaque surfaces onto its original sidewalk mesh.

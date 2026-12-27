@@ -105,23 +105,41 @@ export function broadwayBrick(solid,axis){
 // Leave the map translucent so the existing water and sky still reflect.
 function terraceShades(){
   const tile=document.createElement('canvas');
-  tile.width=tile.height=256;
+  tile.width=256;tile.height=512;
   const ctx=tile.getContext('2d');
+  const shadeCloth=(x,light,dark)=>{
+    const cloth=ctx.createLinearGradient(x,0,x+64,0);
+    for(const t of [0,.5,1])cloth.addColorStop(t,dark);
+    for(const t of [.16,.36,.64,.84])cloth.addColorStop(t,light);
+    return cloth;
+  };
   for(let i=0;i<4;i++){
-    const x=i*64,drop=[232,137,62,198][i];
-    const shade=ctx.createLinearGradient(x,0,x+64,0);
-    shade.addColorStop(0,'#7c7a72');
-    shade.addColorStop(.24,'#cecdc0');
-    shade.addColorStop(.83,'#c0c2be');
-    shade.addColorStop(1,'#787e82');
-    ctx.globalAlpha=.73;
-    ctx.fillStyle=shade;
+    const x=i*64,drop=[245,161,89,216][i];
+    ctx.globalAlpha=.81;
+    ctx.fillStyle=shadeCloth(x,'#d2ccba','#77746e');
     ctx.fillRect(x,0,64,drop);
     ctx.globalAlpha=.31;
     ctx.fillStyle='#42474a';
     for(let y=0;y<drop;y+=8)ctx.fillRect(x,y,64,2);
     ctx.globalAlpha=.56;
     ctx.fillRect(x,drop,64,4);
+  }
+  // The arcade has darker glass under a continuous projecting slab.
+  // Keep the reflected sky visible at the sill and the head in shade.
+  for(const x of [0,128]){
+    const shadow=ctx.createLinearGradient(x,256,x,512);
+    shadow.addColorStop(0,'rgba(15,12,11,.92)');
+    shadow.addColorStop(.35,'rgba(25,18,15,.50)');
+    shadow.addColorStop(.82,'rgba(46,33,26,.24)');
+    shadow.addColorStop(1,'rgba(18,16,14,.68)');
+    ctx.globalAlpha=1;
+    ctx.fillStyle=shadow;
+    ctx.fillRect(x,256,64,256);
+    if(x===128){
+      ctx.globalAlpha=.67;
+      ctx.fillStyle=shadeCloth(x,'#b9925c','#806449');
+      ctx.fillRect(x,256,64,146);
+    }
   }
   const map=new THREE.CanvasTexture(tile);
   map.colorSpace=THREE.SRGBColorSpace;
@@ -134,9 +152,9 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   const brick=broadwayBrick(solid,sides[0]);
   // Keep the arcade's warm brick separate from the Davis skyline.
   brick.color.set('#ffefe6');
-  brick.emissive.set('#796969');
+  brick.emissive.set('#99837a');
   const blue=solid('#37607c',.45),frame=solid('#242326'),lintel=solid('#c4b49d'),roof=solid('#776b62');
-  blue.emissive.set('#152b44');
+  blue.emissive.set('#1f4564');
   const reveal=brick.clone();
   reveal.color.set('#7e7265');
   reveal.emissive.set('#332c29');
@@ -154,14 +172,17 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
     w.panel(frame,a,a+.07,y+.08,h-.08,d);
     w.panel(frame,b-.07,b,y+.08,h-.08,d);
     const seed=w.origin[0]+a*17+y*37;
-    const shade=blind==null && y>8 && Math.sin(seed)>-.14;
+    const shade=blind==null && y>8 && Math.sin(seed)>-.52;
     const bank=Math.floor(Math.abs(seed)*7)%4;
+    const backing=y<8 ? (y>=4 && tint[0]>.5 ? 2 : 0) : shade ? bank : -1;
+    const bottom=y<8 ? 0 : .5;
     glass.addPanel(w,[a+.07,b-.07],[y+.08,h-.08],{
       depth:d,columns:[0,n],rows:[0,1],filter:tint,
       // Vary the blind by bay in world space, including the small
       // oriel faces whose local coordinates all start at zero.
       blindDrop:blind ?? 0,
-      backingRect:shade ? [(bank+.06)/4,.01,(bank+.94)/4,.99] : undefined,
+      backingRect:backing<0 ? undefined :
+        [(backing+.06)/4,bottom+.005,(backing+.94)/4,bottom+.495],
       interiorGlow:glow,
     });
     for(let i=1;i<n;i++){
@@ -243,7 +264,7 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
         lights(w,left,right,4.78,7.42,-.67,1,i%4===2 ? [.67,.49,.34]:[.23,.18,.16],0);
         w.box(frame,left,right,4.78,4.87,-.65,-.09);
       }
-      arch(w,l,r,6.43,.78,7.78,0,.64,false,masonry);
+      arch(w,l,r,6.33,.62,7.78,0,.67,false,masonry);
     }
   }
 
@@ -261,7 +282,7 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
 
   // Window boxes project out of the brick, with a glazed return at
   // either end. A bronze-framed lean-to runs back to the upper sill.
-  const bronze=solid('#836548',.52),skylight=solid('#abb7b8',.31);
+  const bronze=solid('#836548',.52),skylight=solid('#937e61',.42);
   function sunroom(w,l,r,lo,hi,back,front,rise){
     const slope=(x,t)=>w.point(x,hi+t*rise,front+.045+(back-front-.045)*t);
     roofLights(slope,l,r,skylight);
@@ -279,10 +300,17 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   // the intersection of each pair of offset lines at every fold so
   // the outside face and underside share the same silhouette.
   function terrace(runs){
+    // The corner balcony oversails both sets of arches in the street
+    // photograph. Return the deeper slab into the adjoining masonry.
+    const projection=runs.length>1 ? .72 : 0;
     const mitre=(w,next,d)=>next ? d*(w.tx*next.tz-w.tz*next.tx)/(1+w.tx*next.tx+w.tz*next.tz) : 0;
     for(const [i,[w,a,b]] of runs.entries()){
       const prior=runs[i-1]?.[0],next=runs[i+1]?.[0];
-      const line=(d,h)=>[w.point(a-mitre(w,prior,d),h,d),w.point(b-mitre(w,next,d),h,d)];
+      const offset=d=>d<0 ? d : d+projection;
+      const line=(depth,h)=>{
+        const d=offset(depth);
+        return [w.point(a-mitre(w,prior,d),h,d),w.point(b-mitre(w,next,d),h,d)];
+      };
       const masonry=w===chamfer?corner:brick;
       const fold=profile=>{
         for(let j=1;j<profile.length;j++){
@@ -296,16 +324,16 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
       fold([[.35,9.05],[.35,9.14,blue],[.43,9.14,blue],[.43,9.05,blue],[.35,9.05,blue]]);
       // Close the two exposed slab ends at the transition to the bays.
       for(const [x,open] of [[a,!prior],[b,!next]]){
-        if(open)batch.quad(soffit,w.point(x,7.76,-.12),w.point(x,7.76,.53),
-          w.point(x,7.98,.53),w.point(x,7.98,-.12));
+        if(open)batch.quad(soffit,w.point(x,7.76,-.12),w.point(x,7.76,offset(.53)),
+          w.point(x,7.98,offset(.53)),w.point(x,7.98,-.12));
       }
       const count=Math.ceil((b-a)/2.3);
       for(let j=0;j<=count;j++){
         const x=a+.08+(b-a-.16)*j/count;
-        w.box(blue,x-.03,x+.03,8.81,9.06,.37,.42);
+        w.box(blue,x-.03,x+.03,8.81,9.06,offset(.37),offset(.42));
       }
-      if(!prior)w.box(brick,a,a+.12,8,8.805,-.26,.48);
-      if(!next)w.box(brick,b-.12,b,8,8.805,-.26,.48);
+      if(!prior)w.box(brick,a,a+.12,7.98,8.81,-.26,offset(.49));
+      if(!next)w.box(brick,b-.12,b,7.98,8.81,-.26,offset(.49));
     }
   }
 
@@ -341,7 +369,7 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
         sunroom(w,l,r,8,10.42,-1.94,-.54,1.02);
         // Repeat the end gable along the wing. Its ridge runs parallel
         // to the street, behind the taller brick portal and chimney.
-        const endWall=gableRoof(w,i ? a : .08,stack+.95);
+        const endWall=gableRoof(w,i ? a : .08,stack+.95,i ? 0 : 3.85);
         if(!i)gable(endWall);
         continue;
       }
@@ -410,26 +438,38 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
 
   // The exposed end of each wing turns back over the arcade with a
   // projecting oriel and a short pitched roof behind the brick gable.
-  function gableRoof(side,a,b){
+  function gableRoof(side,a,b,step){
     const point=d=>{const [x,,z]=side.point(a,0,d);return [x,z];};
     const w=wall(point(-9.7),point(-1.94));
-    pitchedRoof(w,0,w.length,14.52,15.99,0,a-b);
-    side.box(shadow,a,b,14.21,14.52,-9.7,-2.02);
-    side.box(soffit,a,b,14.41,14.53,-2.04,-1.74);
+    if(step){
+      // The short rear pitch dies into the taller stair volume.
+      pitchedRoof(w,0,step,14.52,15.35,-2.1,a-b);
+      w.box(shadow,0,step,14.21,14.52,a-b,-2.1);
+      w.box(brick,step,step+.22,14.03,14.52,-2.1,0);
+    }
+    pitchedRoof(w,step,w.length,14.52,15.99,step ? .18 : 0,a-b);
+    w.box(shadow,step,w.length,14.21,14.52,a-b,0);
+    side.box(soffit,a,b,14.35,14.52,-2.04,-1.57);
     return w;
   }
   function gable(w){
-    // At the exposed end the two-storey stair rises above the adjoining
-    // bay. Keep the main gable behind its lower glazed projection.
     const edge=w.length-.36;
-    w.box(brick,0,2.42,8,15.53,-2.1,.47);
+    // The stair head steps up independently of the sunroom gable.
+    // Set the stair glass into the brick and cut back the roof between
+    // the two ridges to leave the recessed landing visible from below.
+    piercedWall(w,0,2.42,8,15.53,-2.1,.47,.56,1.69,[[9.12,12.32],[13.76,15.14]]);
     pitchedRoof(w,0,2.42,15.53,16.19,.47,-2.1);
-    lights(w,.46,1.85,13.85,15.18,.49,2,[1.12,1.15,1.06]);
-    lights(w,.82,1.55,9.12,12.32,.49,1,[1.08,1.17,1.12],.62);
-    w.box(brick,2.42,3.85,8,14.48,0,.23);
-    lights(w,2.82,3.47,9.26,14.15,.24,1,[1.16,1.25,1.19],.45);
-    w.box(blue,2.42,3.85,14.48,14.58,.01,.29);
+    lights(w,.56,1.69,13.76,15.14,.29,2,[1.12,1.15,1.06],.96);
+    lights(w,.56,1.69,9.12,12.32,.29,1,[1.08,1.17,1.12],.62);
+    piercedWall(w,2.42,3.85,8,14.03,-1.1,.23,2.78,3.46,[[9.26,13.64]]);
+    lights(w,2.78,3.46,9.26,13.64,.08,1,[1.16,1.25,1.19],.45);
+    w.box(blue,2.42,3.85,14.03,14.17,-.2,.29);
+    w.box(shadow,2.42,3.85,14.17,15.22,-2.16,-2.10);
+    w.box(blue,2.42,3.85,15.19,15.31,-2.16,.20);
+    // Continue the gable face down to the sloping glass. The roof
+    // support behind this face would otherwise show above the window.
     const l=4.05,r=edge-.48;
+    piercedWall(w,3.85,w.length,11.34,14.52,.012,.18,l+.1,r-.09,[[11.76,13.5]]);
     w.box(lintel,l,r,7.85,8.01,0,1.12);
     w.box(brick,l,r,8.01,8.73,0,1.08);
     sunroom(w,l,r,8.73,10.54,.01,1.08,.83);
@@ -498,9 +538,10 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
       '#include <begin_vertex>', '#include <begin_vertex>\n arcadeY=position.y;');
     shader.fragmentShader='varying float arcadeY;\n'+shader.fragmentShader.replace(
       '#include <opaque_fragment>',`
-      float upperShade=smoothstep(6.86,7.76,arcadeY)*(1.-step(7.91,arcadeY));
+      float upperShade=smoothstep(6.47,7.76,arcadeY)*(1.-step(7.91,arcadeY));
       float shopShade=smoothstep(2.8,3.84,arcadeY)*(1.-step(4.,arcadeY));
-      outgoingLight*=1.-.37*upperShade-.29*shopShade;
+      float eaves=smoothstep(13.5,14.45,arcadeY)*(1.-step(14.52,arcadeY));
+      outgoingLight*=1.-.68*upperShade-.48*shopShade-.13*eaves;
       #include <opaque_fragment>`);
   };
   // The clipped corner runs close to perpendicular to the ordinary
