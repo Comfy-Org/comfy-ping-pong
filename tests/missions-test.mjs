@@ -7,7 +7,7 @@
 //             doors, every zone and piece of the city it names there; places found by walking up to them, a
 //             mission's steps, F at a spot (with the real key), the list (J), what's kept for the next visit;
 //             a mission followed from its row in the list before any of it is done, kept to while another gets
-//             further, and stopped;
+//             further, and stopped; the step that's next named under the mission's name in the tracker;
 //             nothing over a picture that's being taken; put away at once if the page goes on air; the second
 //             set (the parts of town built out since) walked in its order, with its two Easter eggs; the third
 //             (views) stood at with the camera turned away and then toward each, and the Easter egg for looking
@@ -113,6 +113,13 @@ const pointing = (page) =>
       drawn: shown(arrow) && mt ? (Math.round((Math.atan2(+mt[2], +mt[1]) * 180) / Math.PI) + 360) % 360 : shown(arrow) ? 0 : null,
       hud: m.state.hud.way,
       track: m.state.hud.track,
+      // The step that's named: what the screen says it's written, and how it sits (under the mission's name, the whole of it inside the line).
+      next: m.state.hud.next,
+      named: ((n) => {
+        if (!shown(n)) return null;
+        const b = n.getBoundingClientRect();
+        return { text: n.textContent, under: b.top >= title.getBoundingClientRect().bottom - 1, inside: b.left >= t.left && b.right <= t.right && b.bottom <= t.bottom, cut: n.scrollWidth > n.clientWidth };
+      })(track.querySelector('.mh-track-next')),
       inside: shown(way) && r.left >= t.left && r.right <= t.right && t.left >= 0 && t.right <= innerWidth,
       title: Math.round(title.getBoundingClientRect().width),
       cut: title.scrollWidth > title.clientWidth,
@@ -490,6 +497,25 @@ if (only.includes('norfolk')) {
       const nearer = others.sort((a, b) => a.metres - b.metres)[0];
       check('[norfolk] with a mission under way the tracker points the way: to the nearer of the plaza’s other two, and how far it is', !!first.to && first.to.id === 'plaza-rounds' && others.length === 2 && nearer.metres > 5 && Math.abs(first.metres - nearer.metres) < 0.01 && ahead.text === said(nearer.metres) && ahead.inside && ahead.track === 'Plaza Rounds 1/3', `${ahead.track}, “${ahead.text}” for ${nearer.metres.toFixed(1)} m to ${nearer.id} (${others.map((o) => `${o.id} ${o.metres.toFixed(1)} m`).join(', ')}); in its line: ${ahead.inside}`);
       check('[norfolk] its arrow is turned from straight ahead as the place is from where the camera looks: up when it’s ahead, right, left, and down when it’s behind', ahead.arrow && offBy(ahead.drawn, 0) <= 6 && offBy(right.drawn, 90) <= 6 && offBy(left.drawn, 270) <= 6 && offBy(behind.drawn, 180) <= 6 && [ahead, right, left, behind].every((w) => w.hud?.turn === w.drawn), [ahead, right, left, behind].map((w) => `camera ${w.by}° off: arrow ${w.drawn}°`).join('; '));
+      // …and says which of the mission's steps that is, under its name.
+      const called = await page.evaluate((id) => ((e) => e.steps[e.trigger.of.findIndex((t) => t.ids?.[0] === id)]?.title ?? null)(game.missions.pack.entries.find((e) => e.id === 'plaza-rounds')), nearer.id);
+      check('[norfolk] and it names the step the arrow is to, under the mission’s name: the whole of it, inside the line', !!called && first.next === called && first.named?.text === called && first.named.under && first.named.inside && !first.named.cut && ahead.next === called && behind.next === called, JSON.stringify({ called, next: first.next, named: first.named }));
+      // Every step of every mission may be the one that's named: each is written there in its turn, and has to fit whole.
+      const fits = await page.evaluate(() => {
+        const n = document.querySelector('.mh-track-next');
+        const was = n.textContent;
+        const cut = [];
+        let steps = 0;
+        for (const e of game.missions.pack.entries)
+          for (const st of e.steps ?? []) {
+            steps++;
+            n.textContent = st.title;
+            if (n.scrollWidth > n.clientWidth) cut.push(`${e.id}: ${st.title}`);
+          }
+        n.textContent = was;
+        return { steps, cut, room: n.clientWidth };
+      });
+      check('[norfolk] every step of every mission has a name that fits that line whole', fits.steps >= 20 && fits.room > 200 && fits.cut.length === 0, `${fits.steps} steps in ${fits.room} px${fits.cut.length ? `; cut: ${fits.cut.join(' | ')}` : ''}`);
       if (SHOTS) {
         await off(-0.9);
         await page.screenshot({ path: path.join(OUT, 'missions-way.png') });
@@ -617,7 +643,7 @@ if (only.includes('norfolk')) {
     {
       await page.evaluate(() => (window.__said.length = 0));
       const hears = (what, timeout = 6000) => page.waitForFunction((what) => window.__said.includes(what), what, { timeout }).then(() => true, () => false);
-      const now = () => page.evaluate(() => ({ following: game.missions.state.following, current: game.missions.state.current, revisiting: game.missions.state.revisiting, open: game.missions.state.hud.open, track: game.missions.state.hud.track, back: game.missions.state.hud.back, found: game.missions.state.tally.found }));
+      const now = () => page.evaluate(() => ({ following: game.missions.state.following, current: game.missions.state.current, revisiting: game.missions.state.revisiting, open: game.missions.state.hud.open, track: game.missions.state.hud.track, next: game.missions.state.hud.next, back: game.missions.state.hud.back, found: game.missions.state.tally.found }));
       await page.keyboard.press('j');
       await sleep(250);
       const rows0 = await leads(page);
@@ -640,6 +666,7 @@ if (only.includes('norfolk')) {
       await sleep(300);
       const kept = await pointing(page);
       const still = await now();
+      check('[norfolk] the line of a mission that’s followed names where it sets out, and goes on naming it while another mission gets further', led.next === 'Theatre Row' && !!led.named?.under && led.named.inside && !led.named.cut && kept.next === 'Theatre Row', JSON.stringify({ led: led.named, kept: kept.next }));
       check('[norfolk] another mission’s step is said as that mission’s, in its toast and on the bus, and the line stays with the one that’s followed', stepped && toasted && still.following === 'to-the-river' && still.current?.id === 'to-the-river' && kept.track === 'Down to the River 0/3' && kept.to?.id === 'to-the-river' && kept.text === farAs(kept.metres), JSON.stringify({ stepped, toasted, still, track: kept.track }));
       // In the list its control is lit. A click on it again stops: the line is the mission that last got somewhere.
       await page.keyboard.press('j');
@@ -668,6 +695,7 @@ if (only.includes('norfolk')) {
       await page.evaluate(() => game.missions.revisit(null));
       await sleep(300);
       const resumed2 = await now();
+      check('[norfolk] the step that’s named is the line’s own mission’s: a side of the dome for the one that last got somewhere, a view for the one that’s followed next; and the way back to something names none', ['North side', 'South side'].includes(stopped.next) && typeof swapped.next === 'string' && /,/.test(swapped.next) && swapped.next === resumed2.next && turned2.next === null, JSON.stringify({ stopped: stopped.next, swapped: swapped.next, back: turned2.next, resumed: resumed2.next }));
       check('[norfolk] following a mission lets go of what was being gone back to; going back afterwards has the line for as long as it lasts, and the mission is still followed', aside.revisiting === 'great-dome' && swapped.revisiting === null && swapped.back === null && swapped.following === 'postcards' && !swapped.open && swapped.track === 'Postcards 0/4' && turned2.following === 'postcards' && turned2.back?.id === 'great-dome' && turned2.track === 'The Great Dome' && resumed2.track === 'Postcards 0/4' && resumed2.back === null, JSON.stringify({ aside: aside.revisiting, swapped, turned: turned2.track, resumed: resumed2.track }));
       // As it was, for what comes after: nothing followed, and the dome's east side still to walk to.
       await page.evaluate(() => (game.missions.follow(null), game.missions.reset(['full-circle'])));
@@ -775,13 +803,16 @@ if (only.includes('norfolk')) {
       const later = await hud();
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-race.png') });
       check('[norfolk] off the mark the clock runs: the tracker counts it down beside the mission’s name', off2 && later.track === 'Victory Lap 2/5' && first.clock2.left < 90 && seconds(first.clock) - seconds(later.clock) >= 2 && seconds(first.clock) - seconds(later.clock) <= 3 && Math.abs(later.clock2.left - seconds(later.clock)) <= 1.5, `${first.clock} then ${later.clock} (${later.clock2?.left.toFixed(1)} s by the engine)`);
+      check('[norfolk] the lap’s line names each side as it’s due: the east from its marks, and the south from there', ready.next === 'East side' && later.next === 'South side', JSON.stringify({ marks: ready.next, off: later.next }));
       for (const at of [LAP[2], LAP[3], LAP[0]]) await put(page, ...at, 300);
       const lapped = await heardOf('found victory-lap', 6000);
       const lap = await page.evaluate(() => window.__said);
       const after = await hud();
       check('[norfolk] back at the north side it’s done, said a side at a time, and the clock is gone', lapped && lap.join() === 'step victory-lap 1/5,step victory-lap 2/5,step victory-lap 3/5,step victory-lap 4/5,found victory-lap' && after.clock === null && after.clock2 === null, `${lap.join(', ')}; clock: ${after.clock}`);
       const won = await finished(page);
+      const wonNext = await page.evaluate(() => [game.missions.state.hud.next, getComputedStyle(document.querySelector('.mh-track-next')).display]);
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-done-race.png') });
+      check('[norfolk] what’s finished has its own note under its name, and no step named', wonNext[0] === null && wonNext[1] === 'none', JSON.stringify(wonNext));
       check('[norfolk] the race that’s run has the line itself: all five steps, and its note where its clock was', won.done?.id === 'victory-lap' && won.track === 'Victory Lap 5/5' && won.note === lines['victory-lap'] && won.note === 'Round in time, with breath to spare.' && won.inside && won.tick === MINT && won.clock === null && won.way === null, JSON.stringify({ done: won.done, track: won.track, inside: won.inside, tick: won.tick }));
       // How long it took is on its line, where its clock was; and it's kept, for the lap is one that can be run again.
       const wonAt = Date.now();
@@ -1128,6 +1159,13 @@ if (only.includes('phone')) {
     const line = await going(page);
     const beside4 = await look(page);
     if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-follow.png') });
+    // The step that's named is a second line: on the screen with the rest, and given up to the list while that's open.
+    await page.tap('.mh-chip');
+    await sleep(300);
+    const listing = await page.evaluate(() => ({ next: getComputedStyle(document.querySelector('.mh-track-next')).display, bottom: Math.round(document.querySelector('.mh-list').getBoundingClientRect().bottom) }));
+    await page.tap('.mh-chip');
+    await sleep(300);
+    check('[phone] the mission’s line names its next step under its name, all of it on the screen and clear of the map and the options button; with the list open it gives its line up, and the list is where it was', ledBy.next === 'Theatre Row' && !!ledBy.named?.under && ledBy.named.inside && !ledBy.named.cut && apart(line.box, beside4.map) && apart(line.box, beside4.more) && listing.next === 'none' && listing.bottom === open.bottom, JSON.stringify({ named: ledBy.named, box: line.box, listing, was: open.bottom }));
     check('[phone] each mission that isn’t done has a control to follow it, big enough for a finger, inside the list and clear of its count; a tap on one shuts the list, and its line is on the screen with the way, clear of the map and the options button', thumbs.length >= 3 && thumbs.every((r) => r.w >= 40 && r.h >= 40 && r.within && r.clear) && beside4.state.following === 'to-the-river' && !line.open && ledBy.track === 'Down to the River 0/3' && !!ledBy.text && ledBy.arrow && ledBy.inside && !ledBy.cut && apart(line.box, beside4.map) && apart(line.box, beside4.more), JSON.stringify({ thumbs: thumbs.map((r) => [r.id, r.w, r.h, r.within, r.clear]), following: beside4.state.following, track: ledBy.track, text: ledBy.text, inside: ledBy.inside, cut: ledBy.cut, box: line.box }));
     await page.evaluate(() => game.missions.follow(null));
     // A race's line has its time as well, which is one thing more to fit. (The lap's a long way round for a thumb: the

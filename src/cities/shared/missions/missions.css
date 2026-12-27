@@ -57,6 +57,10 @@ body.hints-off .mh-chip, body.hints-off .mh-track { display: none; }
 .mh-track.hurry .mh-track-clock { color: var(--warm); }
 .mh-bar { position: absolute; left: 12px; right: 12px; bottom: 4px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.14); }
 .mh-bar b { display: block; height: 100%; width: 0; border-radius: 1px; background: var(--sky); transition: width 0.4s ease; }
+/* A mission under way says which of its steps is next, under its name: the one the arrow is to. */
+.mh-track.next { flex-wrap: wrap; row-gap: 1px; }
+.mh-track-next { flex: 0 0 100%; min-width: 0; font-size: 11.5px; font-weight: 500; line-height: 1.35; opacity: 0.78; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mh-track-next[hidden] { display: none; }
 /* A mission or an Easter egg that's just been finished has the line for a few seconds (finish.js): a tick by its name,
    its bar full, and a short note under it. Mint for a mission, gold for an egg, as the list and the toasts have them. */
 .mh-track-count[hidden], .mh-track-done[hidden] { display: none; }
@@ -70,8 +74,9 @@ body.hints-off .mh-chip, body.hints-off .mh-track { display: none; }
 .mh-track.done[data-kind='egg'] .mh-track-clock { color: var(--gold); }
 .mh-track.done[data-kind='egg'] .mh-bar b { background: var(--gold); }
 .mh-track-done { flex: 0 0 100%; min-width: 0; font-size: 11.5px; font-weight: 500; line-height: 1.35; opacity: 0.82; text-wrap: pretty; }
-/* On a phone the open list has what room there is (it stops short of the game's own hint, below): the note gives its line up. */
-body.touch .missions-hud.listing .mh-track-done { display: none; }
+/* On a phone the open list has what room there is (it stops short of the game's own hint, below): the note gives its line up,
+   and so does the name of the step that's next (the list has every step). */
+body.touch .missions-hud.listing .mh-track-done, body.touch .missions-hud.listing .mh-track-next { display: none; }
 /* Somewhere that's being gone back to (chosen in the list) has the line: a find's gold diamond by its name, and the way
    to it. It has no steps, so no bar. */
 .mh-track.back { padding-bottom: 5px; opacity: 1; }
