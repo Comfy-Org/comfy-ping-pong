@@ -262,6 +262,47 @@ function pier19Frontage(batch,ground,wall,fill,strip,concrete,green,m){
   freightFrontageShade(batch,top,{center,halfWidth,gateDepth,wingSetback,faceAt});
 }
 
+// The opposite pavement bends at two survey stations. Use the
+// actual walk edge for the curb, gutter and cycle strip so the
+// asphalt never shows between them. Keep the Pier 17 joint fixed.
+function inlandFrontage(batch,ground,wall,fill,strip,concrete,green,m){
+  const path=[[south,west(south)],...westPath.slice(1)];
+  const axis=wall(xy(path.at(-1)),xy(path[0]));
+  const finish=promenadePaving(concrete,axis);
+  const walk=(a,b,mat)=>fill(mat,[[a[0],a[1]-1.94],[b[0],b[1]-1.94],
+    [b[0],b[1]+1.94],[a[0],a[1]+1.94]],.055);
+  walk(westPath[0],path[0],concrete);
+
+  // Pitch the stone lip into a narrow concrete pan. Taper the
+  // section to the adjoining straight curb and painted edge.
+  const edge=([u,v])=>{
+    const join=u===south;
+    const point=(offset,y)=>{
+      const [x,z]=xy([u,v+offset]);
+      return [x,y,z];
+    };
+    return [point(1.94,.055),point(join?2.005:2.09,.055),
+      point(join?2.01:2.13,.024),point(join?2.01:2.14,-.06),
+      point(join?2.01:2.19,-.086),point(join?2.01:2.41,-.077),
+      point(3.81,-.077)];
+  };
+  const stations=[path[0],[south-2,west(south-2)],...path.slice(1)];
+  const materials=[finish.cap,finish.cap,finish.face,m.frame,concrete,green];
+  for(let i=1;i<stations.length;i++){
+    const a=stations[i-1],b=stations[i];
+    walk(a,b,finish.walk);
+    const from=edge(a),to=edge(b);
+    materials.forEach((mat,j)=>ground.quad(mat,from[j],to[j],to[j+1],from[j+1]));
+    strip(m.trim,[a[0],a[1]+3.81],[b[0],b[1]+3.81],.095,-.055);
+  }
+  // Rivera's view across the tracks shows a broken lane divider
+  // in the foreground. Match the repeat of the pier-side markings.
+  for(let u=-675;u>=north;u-=12){
+    const line=x=>[x,west(x)+7.25];
+    strip(m.trim,line(u),line(u+3),.12,-.063);
+  }
+}
+
 // Follow both kerbs in pier metres. Rivera's view shows a paler
 // travel surface away from the gutters. Keep the original aggregate
 // and ease the wear to zero at the Pier 17 and 23 pavement joints.
@@ -296,7 +337,6 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
     frame:solid('#4a504f'),sash:solid('#788685'),iron:solid('#526062'),lamp:solid('#e8e9d8')};
   freightShed(batch,wall,m,solid,concrete);
   const fill=(material,ring,y)=>ground.floor(material,ring.map(xy),y);
-  fill(concrete,landSide,.055);
   fill(frontageAsphalt(roads),[[north,-44],[south,-44],[south,curb(south)],[north,curb(north)]],-.09);
   // The asphalt parking aisle between Piers 17 and 19 ends at the seawall.
   const lot=[[-669.25,8.22],[-717.4,10.22],[-723.05,12.58],[-723.19,21.15],
@@ -326,8 +366,7 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
   green.polygonOffset=true;green.polygonOffsetUnits=-1;
   pier19Frontage(batch,ground,wall,fill,strip,concrete,green,
     {...m,joint:solid('#777574'),reveal:solid('#535257')});
-  fill(green,[[north,west(north)+1.99],[south,west(south)+1.99],
-    [south,west(south)+3.81],[north,west(north)+3.81]],-.077);
+  inlandFrontage(batch,ground,wall,fill,strip,concrete,green,m);
   const trackStart=-666;
   const median=palmMedianPaving(paving,pierNineteenPalms,{left:north,right:trackStart,near:-25,far:-5});
   const roadBand=(from,to)=>[[north,rail(north)+from],[trackStart,rail(trackStart)+from],
