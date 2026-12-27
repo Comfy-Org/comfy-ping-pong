@@ -7,18 +7,37 @@ import { doors } from './NorthTrim.js';
 export function postalFront(mass, f, pitch) {
   const { band, panel, rect } = f;
   const left = 3, right = left + 8 * pitch;
-  band(left - 0.23, right + 0.3, 4.08, 4.19, 0.96, t.silver);
+  // Fold the soffit down over the dark blue transom. Slim white
+  // uprights carry the fascia beyond the last pane at either end.
+  band(left - 0.24, right + 0.31, 4.06, 4.16, 1.54, t.windows[1], 0.36);
+  band(left - 0.26, right + 0.33, 4.13, 4.26, 1.58, t.lintel, 0.91);
   band(left - 0.24, right + 0.31, 6.5, 6.62, 1.02, t.lintel, -0.45);
   band(left, right, 3.91, 4.08, 0.36, t.tires);
+  for (let j = 0; j <= 8; j++) {
+    const x = left + j * pitch;
+    band(x - 0.079, x + 0.079, 0, 4.08, 0.446, t.paint[0]);
+    band(x - 0.113, x + 0.113, 0, 0.31, 0.47, t.roofs[1]);
+    band(x - 0.097, x + 0.097, 3.94, 4.07, 1.49, t.silver, 0.29);
+  }
   for (let j = 0; j < 8; j++) {
     const a = left + pitch * j, b = a + pitch;
     panel(a, a + 0.036, 4.21, 6.49, t.cornice, 0.92);
-    band(a, b, 2.74, 2.84, 0.143, t.slate);
+    const door = j === 4 || j === 5;
+    band(a, b, 2.74, 2.85, door ? 0.143 : 0.29, door ? t.slate : t.silver);
+    for (let k = 0; k < 4; k++) {
+      const u = a + pitch * k / 4, v = u + pitch / 4;
+      panel(u + 0.045, v - 0.045, 2.86, 3.9, t.awnings[2], 0.103, t.paint[4]);
+      if (!door) panel(u + 0.04, v - 0.04, 0.76, 1.08, t.glass, 0.091);
+    }
+    for (let k = 1; k < 5; k++) {
+      const u = a + pitch * k / 5;
+      panel(u, u + 0.023, 4.29, 6.47, t.cornice, 0.921);
+    }
     for (let k = 1; k <= 3; k++) {
       const x = a + k * pitch / 4;
       band(x - 0.034, x + 0.034, 0.69, 3.91, 0.118, t.slate);
     }
-    if (j === 4 || j === 5) {
+    if (door) {
       const x = (a + b) / 2;
       doors(f, x, pitch / 4, t.silver, 2.74);
       band(a, b, 0, 0.052, 0.38, t.cornice);
@@ -27,10 +46,10 @@ export function postalFront(mass, f, pitch) {
         band(d - 0.12, d + 0.12, 0, 0.42, 0.48, t.cornice);
       }
     } else {
-      band(a + 0.19, b, 0.29, 0.47, 0.174, t.slate);
+      band(a, b, 1.08, 1.14, 0.136, t.silver, 0.074);
+      band(a, b, 0.29, 0.47, 0.174, t.slate);
     }
   }
-  band(right - 0.18, right, 0, 4.08, 0.32, t.lintel);
   // Retain both entry bays over the centreline of the plaza walk.
   // The projecting aluminium hood is hung clear of the landing.
   const l = left + 4 * pitch, r = l + pitch * 2;
@@ -86,5 +105,20 @@ export function clerestory({ length: w, band, panel }, end) {
       const x = 1 + (w - 2) * i / 8;
       band(x - 0.08, x + 0.08, 6.5, 7.73, 0.24, t.lintel);
     }
+  }
+}
+
+// Keep the long brick return blind. Rain heads and narrow straps sit
+// on alternate expansion joints, below the pale folded parapet cap.
+export function postalReturn(mass, { band, rect, length }) {
+  band(0, length, 5.73, 5.85, 0.17, t.masonry[1]);
+  band(0, length, 5.85, 5.91, 0.24, t.bronze);
+  for (let x = 8; x < length - 1; x += 16) {
+    band(x - 0.04, x + 0.2, 0.29, 5.14, 0.244, t.bronze);
+    for (const h of [0.45, 2.25, 4.65]) band(x - 0.085, x + 0.245, h, h + 0.083, 0.27, t.roofs[1]);
+    mass.loft(rect(x - 0.04, x + 0.2, 0.24, 0), rect(x - 0.34, x + 0.5, 0.41, 0),
+      5.12, 5.46, t.bronze);
+    band(x - 0.34, x + 0.5, 5.46, 5.83, 0.41, t.bronze);
+    band(x - 0.38, x + 0.54, 5.77, 5.85, 0.44, t.cornice);
   }
 }
