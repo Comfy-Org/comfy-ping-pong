@@ -121,7 +121,8 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   });
   for (let i = 1; i < rows.length; i++) section(rows[i - 1], rows[i]);
   slab.pour([...grove, ...rows.map(at => at(-1)).reverse()], 0.83);
-  slab.pour([...dock, ...rows.map(at => at(1)).reverse()], 0.83);
+  const gutter = rows.map(at => at(1));
+  slab.pour([...dock, ...gutter.slice().reverse()], 0.83);
   // Take both gutters into the narrow neck of the drive. From the
   // court to the asphalt the two kerbs flare at different rates, so
   // fit the lane edges independently on each side of the divider.
@@ -150,7 +151,7 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     const stripe = [...line, ...neck.slice(1)].map(p => [p.x, p.y + offset]);
     paint.ribbon([at(mid + offset, 0), ...stripe], 0.094, false);
   }
-  return { slab: slope(slab), paint: slope(paint) };
+  return { slab: slope(slab), paint: slope(paint), gutter };
 }
 
 // The planted return above the grove runs from the exhibition stairs

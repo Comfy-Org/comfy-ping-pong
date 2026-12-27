@@ -1002,16 +1002,18 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
 // The probe misses the near side of the colonnade. Project each reflected
 // ray onto the row of piers in front of its pane. An octagon projects to
 // the wider of its two visible pairs of corners, even at a grazing angle.
-function pierReflections(surface, { x, z, level, top, shoulder, head, west, side }) {
+function pierReflections(surface, { x, z, level, top, shoulder, head, west, side, sideGlass }) {
   const plate = surface.clone();
   plate.onBeforeCompile = shader => {
     shader.uniforms.hall = { value: new THREE.Vector4(x, z, level, top) };
     shader.uniforms.westRow = { value: new THREE.Vector3(...west) };
+    shader.uniforms.sideGlass = { value: new THREE.Vector2(...sideGlass) };
     shader.uniforms.sideRow = { value: new THREE.Vector3(...side) };
     shader.uniforms.shoulder = { value: new THREE.Vector3(...shoulder) };
     shader.uniforms.head = { value: new THREE.Vector3(...head) };
     shader.fragmentShader = `
       uniform vec4 hall;
+      uniform vec2 sideGlass;
       uniform vec3 westRow, sideRow, shoulder, head;
     ` + shader.fragmentShader.replace('#include <envmap_fragment>', `
       #include <envmap_fragment>
@@ -1044,21 +1046,20 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         float sky = smoothstep(-0.07, 0.31, ray.y);
         // The deep gallery and stone cheeks shade the ends of each
         // glazed elevation even outside the moving shadow map.
-        float bays = west ? 2.5 : 3.5;
-        float jamb = bays * row.z - abs(west ? pane.z : pane.x);
+        float jamb = west ? 2.5 * row.z - abs(pane.z) : sideGlass.y - abs(pane.x - sideGlass.x);
         float reveal = smoothstep(0.0, 1.45, jamb) * smoothstep(0.0, 2.1, hall.w - pane.y);
         // Broad sky reflections on the upper glass, falling away at
         // the reflected roof edge. The gallery stays visible below.
         float grazing = 1.0 - clamp(forward, 0.0, 1.0);
-        outgoingLight *= mix(vec3(0.38, 0.36, 0.39), vec3(0.55, 0.64, 0.84), sky);
-        outgoingLight += vec3(0.009, 0.014, 0.025) * sky * (1.0 + grazing);
+        outgoingLight *= mix(vec3(0.38, 0.36, 0.39), vec3(0.65, 0.59, 0.76), sky);
+        outgoingLight += vec3(0.037, 0.027, 0.052) * sky * (1.0 + grazing);
         // The gallery shades the foot of every light. Keep the
         // reflected shafts distinct from the darker bronze glazing.
         float sill = smoothstep(hall.z + 0.55, hall.z + 2.7, pane.y);
         outgoingLight *= (1.0 - 0.81 * ceiling) * mix(0.34, 0.82, reveal) * mix(0.58, 1.0, sill);
         // The central panes pick up warm light from the curved wall.
         // The bronze reads almost opaque along the two side walks.
-        diffuseColor.a = mix(0.985, 0.74, reveal * forward * forward);
+        diffuseColor.a = mix(0.985, west ? 0.74 : 0.84, reveal * forward * forward);
         vec3 stone = vec3(0.032, 0.029, 0.026) * (1.0 + 1.4 * smoothstep(-0.26, 0.0, edge));
         outgoingLight = mix(outgoingLight, stone, mask * 0.8);
       #endif

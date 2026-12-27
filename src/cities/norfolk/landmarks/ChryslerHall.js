@@ -15,7 +15,7 @@ const GALLERY = FLOOR + 4.9;
 
 /** A warm auditorium core, a wraparound gallery and twin flights in
  * the deep west lobby. All dimensions start at the inside of the glass. */
-function foyer(group, facade, shade, x, z, w, d, bay) {
+function foyer(group, facade, shade, x, z, w, d, bay, lights) {
   const wood = new Parts();
   const { frames, light } = facade;
   const west = x - w / 2;
@@ -85,8 +85,8 @@ function foyer(group, facade, shade, x, z, w, d, bay) {
         light.box(0.115, 0.59, 0.115, px + r * Math.cos(a), y - 0.6, pz + r * Math.sin(a), a);
       }
     }
-    for (let i = -2; i <= 2; i++) {
-      const x0 = x + i * w / 8, z0 = z + side * (d / 2 - 2.4);
+    for (let i = 0; i < lights.count; i++) {
+      const x0 = lights.start + (i + 0.5) * lights.pitch, z0 = z + side * (d / 2 - 2.4);
       frames.box(0.068, 3.65, 0.068, x0, PIER_H - 3.65, z0);
       frames.add(new THREE.CylinderGeometry(0.58, 0.58, 0.13, 12), x0, PIER_H - 3.65, z0);
       for (let j = 0; j < 10; j++) {
@@ -557,7 +557,12 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const rail = x0 + 1.7;
   const plan = { x, z, w, d, floor: FLOOR, gallery: GALLERY, inset, rail };
   const bearings = colonnade(structure, shadows, plan);
-  const sideSpan = pitch * 7;
+  // The long walls have nine bays. The foyer occupies the five
+  // immediately after the west corner. The stage closes the last three.
+  const lights = { start: x - 3.5 * pitch, pitch, count: 5 };
+  const sideSpan = pitch * lights.count;
+  const centre = lights.start + sideSpan / 2, end = lights.start + sideSpan;
+  bearings.sideGlass = [centre - x, sideSpan / 2];
   // Travertine at the corners and across the back frames the three glass
   // elevations. The central west bay has a ticket booth under the balcony.
   const west = x0 + setback, height = PIER_H - FLOOR;
@@ -566,7 +571,6 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // shadow at the outside piers. Recess the doors under the gallery.
   const projection = 0.62, shoulder = setback - projection;
   const endWidth = (d - 2 * shoulder - span) / 2;
-  const cheek = (w - 2 * shoulder - sideSpan) / 2;
   const stageInset = 4.14;
   eastFront(structure, facade, x1, x1 - stageInset, z, d - 2 * stageInset, entryWidth / 3);
   group.add(structure.concrete.mesh(castStone(), 'Chrysler Hall piers and beams'));
@@ -581,25 +585,38 @@ export function buildChryslerHall(footprint, shadows, benches) {
     panels.box(projection, height, 0.34, (west + wing) / 2, FLOOR, z + side * (span / 2 + 0.17));
     const pz = z + side * (d / 2 - setback);
     const outer = z + side * (d / 2 - shoulder);
-    for (const dir of [-1, 1]) {
-      const width = cheek + (dir < 0 ? 0.41 : shoulder - stageInset + 0.36);
-      const edge = dir < 0 ? outer : z + side * (d / 2 - stageInset);
-      stoneScreen(panels, trim, x + dir * (sideSpan + width) / 2, edge, side < 0 ? Math.PI : 0, width);
-      panels.box(0.34, height, Math.abs(edge - pz), x + dir * (sideSpan / 2 + 0.17), FLOOR, (pz + edge) / 2);
-    }
     const turn = side < 0 ? Math.PI : 0;
-    facade.run(x, FLOOR, pz, turn, sideSpan, height, 7, GALLERY - FLOOR, i => {
-      if (side > 0 && i === 3) return 'counter';
-      return Math.abs(i - 3) === 1 ? 'entry' : 'window';
+    const corner = wing - 0.41;
+    stoneScreen(panels, trim, (corner + lights.start) / 2, outer, turn, lights.start - corner);
+    for (const jamb of [lights.start - 0.17, end + 0.17]) {
+      panels.box(0.34, height, projection, jamb, FLOOR, (pz + outer) / 2);
+    }
+
+    // Turn the stone forward at the stage, leaving a full recessed
+    // exit bay under the gallery. Close the step behind the pier.
+    const step = end + pitch, back = x1 - stageInset + 0.36;
+    const stage = z + side * (d / 2 - stageInset);
+    stoneScreen(panels, trim, (end + step) / 2, outer, turn, pitch, facade);
+    // The public side lobby ends at this pier. Back the recess
+    // with a stone lining on the existing one-metre sill boundary.
+    panels.box(pitch, GALLERY - FLOOR, 0.74, (end + step) / 2, FLOOR, pz - side * 0.63);
+    stoneScreen(panels, trim, (step + back) / 2, stage, turn, back - step);
+    panels.box(0.32, height, Math.abs(stage - pz), step + 0.14, FLOOR, (stage + pz) / 2);
+
+    // Keep the doors on the stair axis even though the glass shifts west.
+    facade.run(centre, FLOOR, pz, turn, sideSpan, height, lights.count, GALLERY - FLOOR, i => {
+      const column = side > 0 ? i : lights.count - 1 - i;
+      if (side > 0 && column === 3) return 'counter';
+      return Math.abs(column - 3) === 1 ? 'entry' : 'window';
     }, projection);
-    if (side > 0) ticketOffice(structure, facade, x, pz, turn, sideSpan / 7);
+    if (side > 0) ticketOffice(structure, facade, x, pz, turn, pitch);
   }
   cladding(panels);
   // The roof screens supply their own sweep coordinates. Add them
   // after projecting the vertical cuts, keeping a single stone batch.
   hallRoof(structure, plan, shadows);
   group.add(panels.mesh(travertine(), 'Travertine screens and ticket windows'));
-  foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback, bearings.plazaPitch);
+  foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback, bearings.plazaPitch, lights);
   const colliders = [];
   const returnOffset = 21.7, wallOffset = returnOffset - BENCH_DEPTH / 2;
   for (const side of [-1, 1]) {

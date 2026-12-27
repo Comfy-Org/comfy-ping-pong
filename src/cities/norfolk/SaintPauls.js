@@ -452,8 +452,9 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   garageBays(mass, STREET);
   // Roll the two curb returns into the walk. The fan of concrete
   // tapers from the gutter to the dock without a lip across its mouth.
+  const dockAxis = 96.15, halfDock = 6.5;
   const southLip = [
-    ...bend([89.65, 28.46], [88.8, 26.9], [86.4, 26.9]),
+    ...bend([dockAxis - halfDock, 28.7], [88.89, 26.9], [85.7, 26.9]),
     ...bend([80.5, 26.9], [76.2, 26.9], [72.1, 27.25]), southJamb,
   ];
   const grove = [
@@ -465,8 +466,8 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     [cx - 1, cz - throat],
   ];
   const dock = [
-    ...bend([102.65, 28.46], [103.5, 26.9], [104.56, 26.9]),
-    ...bend([104.8, 26.9], [108.6, 26.9], [110.6, 22.5]),
+    ...bend([dockAxis + halfDock, 28.7], [103.41, 26.9], [105.45, 26.9]),
+    ...bend([105.68, 26.9], [108.6, 26.9], [110.6, 22.5]),
   ];
   const exitLip = bend([112.6, 18.1], [114.7, 13.5], [cx, cz + throat]);
   // Carry the concrete into each curb return. The seam crosses the
@@ -497,19 +498,20 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   grass.shape([[57, 15.56], ...shoulder,
     ...grove.slice().reverse().map(([x, z]) => [x, z - 0.19]), [60.1, 15.31]]);
   kerbs.ribbon(shoulder, 0.24, false);
-  // Separate the poured dock apron from the ramp. Leave the full
-  // width of the east-west walk level in front of the service door.
-  // Taper the slab field gently to the drive. Each outer course
-  // lands just inside a lowered kerb, with a continuous level sill
-  // meeting the long walk at the foot of the north colonnade.
+  // Fan the dock paving all the way to the curved lane gutter. Use
+  // its actual segments so the short west courses and the long east
+  // courses meet the same edge. Keep the sill square to the footway.
+  const width = 15.6, length = 8.5;
   const apron = (t, d) => {
-    const flare = Math.min(1, t / 4.4);
-    return [96.15 + d * (1 - 0.13 * flare), 23.64 + t];
+    const u = t / length;
+    const x = dockAxis + d * 1.16;
+    const i = ramp.gutter.findIndex(p => p[0] >= x);
+    const [a, b] = ramp.gutter[i - 1], [c, e] = ramp.gutter[i];
+    const edge = b + (e - b) * (x - a) / (c - a);
+    const sill = dockAxis + d * (halfDock - 0.26) * 2 / width;
+    return [x + u * (sill - x), edge + u * (28.7 - edge)];
   };
-  const width = 14.14, length = 5.4;
-  walks.shape([apron(0, -width / 2), apron(0, width / 2),
-    apron(length, width / 2), apron(length, -width / 2)]);
-  landings.push({ at: apron, width, length, files: 5 });
+  landings.push({ at: apron, width, length, files: 7 });
   // Carry the gutters through the bends and let the last stone
   // slope to grade on each side of the service opening.
   function dockKerb(edge, side) {

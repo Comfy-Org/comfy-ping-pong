@@ -3,7 +3,9 @@ import { casting } from './parts.js';
 
 // The window heads meet the soffit. The roof edge also sets the deck elevations.
 export const PIER_H = 17;
-export const ROOF = PIER_H + 2.48;
+// A fascia about one third of a long bay, over a separate lintel.
+const LINTEL = 0.5;
+export const ROOF = PIER_H + LINTEL + 2.46;
 
 // The two tapers meet a straight-sided bearing through the entire
 // depth of the gallery. Keep the base narrow at the arcade floor.
@@ -146,8 +148,8 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       // bottom returns leave a continuous dark reveal over the piers.
       const [px, pz] = at(mid, -0.105);
       const face = casting([
-        [PIER_H + 0.39, panel - 0.08, 0.43, 0, -0.055],
-        [PIER_H + 0.47, panel, 0.54, 0, 0],
+        [PIER_H + LINTEL + 0.04, panel - 0.08, 0.43, 0, -0.055],
+        [PIER_H + LINTEL + 0.12, panel, 0.54, 0, 0],
         [ROOF - 0.25, panel, 0.54, 0, 0],
         [ROOF - 0.18, panel, 0.51, 0, 0],
       ], 0.035, [0.38, 0.76, 0.81, 0.62]);
@@ -160,13 +162,13 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const lintel = casting([
         [PIER_H - 0.065, panel - 0.064, 0.44, 0, 0],
         [PIER_H + 0.025, panel, 0.51, 0, 0.035],
-        [PIER_H + 0.35, panel, 0.51, 0, 0.035],
+        [PIER_H + LINTEL, panel, 0.51, 0, 0.035],
       ], 0.022, [0.37, 0.75, 0.67]);
       const [lx, lz] = at(mid, -0.335);
       concrete.add(lintel, lx, 0, lz, turn);
       // A recessed line under the cap separates the beam from the
       // board-formed overhang, all the way around the end bays.
-      box(trim, mid, -0.018, PIER_H + 0.35, panel, 0.04, 0.12);
+      box(trim, mid, -0.018, PIER_H + LINTEL, panel, 0.04, 0.12);
       // Carry the short faces through the corners, stopping the long
       // panels where they meet. Dark gaps expose the support above.
       const end = bays === 7 ? 0.46 : 4.96;
@@ -209,8 +211,8 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       // Carry the lower course and its reveal straight past the column.
       const [bx, bz] = at(u, 0.32);
       concrete.add(casting([
-        [PIER_H + 0.38, 0.48, 0.51, 0, -0.075],
-        [PIER_H + 0.48, 0.54, 0.61, 0, 0],
+        [PIER_H + LINTEL + 0.03, 0.48, 0.51, 0, -0.075],
+        [PIER_H + LINTEL + 0.13, 0.54, 0.61, 0, 0],
         [ROOF, 0.54, 0.61, 0, 0],
       ], 0.04, [0.35, 0.82, 0.87]), bx, 0, bz, turn);
       box(trim, u, 0.32, ROOF, 0.59, 0.085, 0.66);

@@ -54,11 +54,11 @@ export class Facade {
           projection - (j === 2 ? fold : 0), gallery, height, rails, this.glass);
         const uv = plate.attributes.uv;
         for (let k = 0; k < uv.count; k++) uv.setX(k, (3 * i + j + uv.getX(k)) / 8);
-        if (j) upperBox(this.frames, u, gallery, 0.065, 0.138, upper, 0.36);
+        if (j) upperBox(this.frames, u, gallery, 0.09, 0.18, upper, 0.42);
       }
       // Doors onto the dress circle sit in the centre light of
       // each end bay on the five-bay elevation facing the pool.
-      if (bays === 5 && (i === 0 || i === bays - 1)) {
+      if (turn === -Math.PI / 2 && (i === 0 || i === bays - 1)) {
         const h = 0.254 * upper;
         upperBox(this.bands, mid, gallery + h - 0.08, 0.122, pane, 0.18, 0.27);
         for (const side of [-1, 1]) {
