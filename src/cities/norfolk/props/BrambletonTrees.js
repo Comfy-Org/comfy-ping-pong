@@ -55,6 +55,16 @@ function avenueTree(limb, cluster, underBranch, shoot, central = false) {
     const reach = r + 0.86, rise = y + 1.46 + 0.21 * Math.sin(a);
     limb(7, [[0, y, 0, 0.127], [0.19, y + 0.21, 0.026, 0.111], [0.34, y + 0.39, 0.048, 0.086],
       [...elbow, 0.074], [r, y + 1.81, 0, 0.024]], a);
+    // Sparse inner forks break up the bare underside seen from the
+    // walk. Start each inside the scaffold and stay above its base.
+    if (j % 2 === 0) {
+      const side = j === 2 ? -1 : 1;
+      const spur = [1.05, y + 0.32, side * 0.78];
+      limb(5, [[0.34, y + 0.39, 0.048, 0.044], [0.65, y + 0.49, side * 0.32, 0.026],
+        [...spur, 0.013]], a);
+      shoot(limb, a, spur, [1.45, y + 0.19, side * 1.07]);
+      shoot(limb, a, spur, [0.86, y + 0.22, side * 1.22]);
+    }
     limb(5, [[...elbow, 0.054], [1.26, y + 1.24, 0.52, 0.039],
       [1.53, y + 2.13, 1.12, 0.017]], a);
     // A low fork carries two tapering sprays clear of the larger crown.
