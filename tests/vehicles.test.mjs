@@ -25,6 +25,7 @@ import { OVERSHOOT, Ride, rideOf } from '../src/vehicles/Ride.js';
 import { RIMS, TYRE, brakeRoom, fittedFace, tyreFace, tyreWall, wheelFar, wheelGeo } from '../src/vehicles/geometry/Wheels.js';
 import { WELL, cabinTones, helm, seatRows } from '../src/vehicles/geometry/Cabin.js';
 import { FIGURES } from '../src/vehicles/geometry/Occupant.js';
+import { DOOR } from '../src/vehicles/geometry/BoxTruck.js';
 import { LINING } from '../src/vehicles/geometry/Arches.js';
 import { deform, passengerBody } from '../src/vehicles/geometry/Shell.js';
 import { lampSpans } from '../src/vehicles/geometry/Lamps.js';
@@ -1489,6 +1490,73 @@ test('a sliding door’s track is a slot in paint that faces out sideways, behin
       assert.ok(lie.x * Math.sign(p.x) > 0.7 && p.z < trailing - 0.015, `${kind}: its track is drawn on paint at ${p.toArray().map((n) => n.toFixed(2))} that faces ${lie.toArray().map((n) => n.toFixed(2))}`);
     }
     assert.ok(slotted >= 4, `${kind}: its track is on ${slotted} triangles of its flanks`);
+  }
+});
+
+// ------------------------------------------------------------------ the door of a box
+
+test('a box truck’s door closes the back of its box: set into the rear frame under a header, in hinged panels close to and one sheet from further off', () => {
+  const k = KINDS.boxTruck, B = -k.L / 2, zd = B + DOOR.set, sill = k.floor + 0.09, wide = k.W - 0.12;
+  const car = makeCar(0, { kind: 'boxTruck' });
+  car.obj.updateMatrixWorld(true);
+  const ray = new Raycaster();
+  const near = (a, b) => Math.abs(a - b) < 1e-5;
+  for (const level of [0, 1, 2]) {
+    const meshes = drawn(car, level);
+    const part = (name) => meshes.find((mesh) => mesh.name.split(':')[0] === name);
+    const skin = part(level === 2 ? 'hull' : 'trim'), paint = part('paint');
+    assert.ok(skin && (level === 2) === !paint, `level ${level}`);
+    // (From far away there is no header: the sheet goes up to the rail.)
+    const head = k.H - 0.07 - (level === 2 ? 0 : DOOR.head);
+    // Its sheet is on one plane, set into the frame, as wide and as high as the opening and tucked into the frame all round.
+    const sheet = tinted(skin, level === 2 ? DOOR.far : DOOR.sheet);
+    assert.equal(sheet.length, level === 0 ? DOOR.panels * 6 : 6, `level ${level}: the door’s sheet`);
+    const { min, max } = new Box3().setFromPoints(sheet);
+    assert.ok(near(min.z, zd) && near(max.z, zd) && near(max.x, wide / 2 + DOOR.tuck) && near(min.x, -max.x) && near(min.y, sill - DOOR.tuck) && near(max.y, head + DOOR.tuck), `level ${level}: ${min.toArray()} to ${max.toArray()}`);
+    assert.ok(DOOR.set > 0.02 && DOOR.set < 0.06 - DOOR.tuck, 'within the depth of its frame');
+    // From behind, what is seen in the opening is the door and what is on it, and never the box’s paint.
+    for (const x of span(-(wide / 2 - 0.005), wide / 2 - 0.005, 13)) for (const y of span(sill + 0.005, head - 0.005, 17)) {
+      ray.set(new Vector3(x, y, B - 1), new Vector3(0, 0, 1));
+      const [hit] = ray.intersectObjects(meshes, false);
+      assert.ok(hit && hit.object === skin && hit.point.z > B - 0.016 && hit.point.z < zd + DOOR.deep + 1e-5, `level ${level}: behind ${x.toFixed(2)}, ${y.toFixed(2)} is ${hit ? `${hit.object.name} at ${(hit.point.z - B).toFixed(3)}` : 'nothing'}`);
+    }
+    // (The box has no back of its own: the only paint that faces backwards is the cab’s.)
+    if (paint) {
+      const g = paint.geometry, at = (i) => new Vector3().fromBufferAttribute(g.attributes.position, g.index ? g.index.getX(i) : i);
+      let backs = 0;
+      for (let i = 0; i < triangles(g) * 3; i += 3) {
+        const [a, b, c] = [at(i), at(i + 1), at(i + 2)];
+        if (b.clone().sub(a).cross(c.clone().sub(a)).normalize().z > -0.5) continue;
+        backs++;
+        assert.ok(Math.min(a.z, b.z, c.z) > k.L / 2 - k.cabL - 0.01, `level ${level}: paint faces backwards at ${a.toArray().map((v) => v.toFixed(2))}`);
+      }
+      assert.ok(backs > 0);
+    }
+    const [shade, lip, bolts, rubber, strap] = [DOOR.shade, DOOR.lip, DOOR.bolts, DOOR.rubber, DOOR.strap].map((colour) => tinted(skin, colour));
+    if (level) { assert.deepEqual([shade, lip, bolts, rubber, strap].map((points) => points.length), [0, 0, 0, 0, 0], `level ${level}`); continue; }
+    // Close to, it is in panels of one height. Between two is a groove: dark under the upper one’s edge, and no deeper than it says.
+    const each = (head - sill) / DOOR.panels, joints = Array.from({ length: DOOR.panels - 1 }, (_, n) => head - (n + 1) * each);
+    assert.ok(each > 0.25 && each < 0.4, `${each}`);
+    for (const [flank, side] of [[shade, 1], [lip, -1]]) {
+      assert.equal(flank.length, joints.length * 6);
+      for (const p of flank) {
+        const joint = joints.find((y) => Math.abs(p.y - y) < DOOR.gap);
+        assert.ok(joint !== undefined && (near(p.y, joint) ? near(p.z, zd + DOOR.deep) : near(p.y, joint + side * DOOR.gap / 2) && near(p.z, zd)), `${p.toArray()}`);
+      }
+    }
+    for (const p of sheet) assert.ok(near(p.y, head + DOOR.tuck) || near(p.y, sill - DOOR.tuck) || joints.some((y) => near(Math.abs(p.y - y), DOOR.gap / 2)), `${p.y}`);
+    // Either side of a groove are the bolts of four hinges: on the door, between its seals, and standing off it by less than the frame does.
+    assert.equal(bolts.length, joints.length * DOOR.hinges.length * 2 * 6);
+    for (const p of bolts) {
+      assert.ok(near(p.z, zd - 0.003) && DOOR.hinges.some((share) => Math.abs(p.x - share * wide / 2) < 0.0071) && Math.abs(p.x) < wide / 2 - 0.02, `${p.toArray()}`);
+      assert.ok(joints.some((y) => Math.abs(Math.abs(p.y - y) - DOOR.bolt) < 0.0071) && DOOR.bolt > DOOR.gap / 2 + 0.007, `${p.y}`);
+    }
+    // A seal down each post and one along its foot, all within the frame; and the strap hangs over the sill, short of the bumper.
+    assert.equal(rubber.length, 3 * 36);
+    for (const p of rubber) assert.ok(p.z > B + 0.01 && p.z < zd + 1e-6 && Math.abs(p.x) < wide / 2 + 1e-6 && p.y > sill - 1e-6 && p.y < head + 1e-6, `${p.toArray()}`);
+    assert.equal(strap.length, 2 * 36);
+    const hung = new Box3().setFromPoints(strap);
+    assert.ok(hung.max.x - hung.min.x < 0.04 && hung.max.y < sill + 0.06 && hung.min.y > k.floor - 0.34 && hung.min.z > B - 0.012 && hung.max.z < zd, `${hung.min.toArray()} to ${hung.max.toArray()}`);
   }
 });
 

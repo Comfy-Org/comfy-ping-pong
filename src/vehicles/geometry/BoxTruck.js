@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { axles } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
-import { bar, cbox, crossQuad, densify, extrudeProfile, flip, lerp2, merge, sidePanel, sink, tint } from './Parts.js';
+import { bar, block, cbox, crossQuad, densify, extrudeProfile, flip, lerp2, merge, sidePanel, sink, tint } from './Parts.js';
 import { archLiners, sill } from './Arches.js';
 import { deform } from './Shell.js';
 import { AMBER, REVERSE, STOP, TAIL, lampGeometry } from './Lamps.js';
@@ -22,8 +22,23 @@ const PROUD = [0.009, 0.02, 0.05], DARK = [0.003, 0.008], SEATED = 0.006;
 const CAB = '#131517', CLOTH = '#2c2f31';
 
 /**
+ * The door that closes the back of the box, and rolls up under its roof: how far into the rear
+ * frame it is set, the header it goes up behind, and the panels it is hinged in. Between two
+ * panels is a groove (`gap` high, `deep` at its root), with the bolts of four hinges either side
+ * of it (`hinges`: how far from the middle, as a share of half the door; `bolt`: how far from the
+ * groove). It is tucked a little way into the frame all round, so that no light shows past it.
+ * (`far` is its sheet's colour far away: what the far level is drawn in has no metal in it, and
+ * shows the same colour lighter than the trim does.)
+ */
+export const DOOR = {
+  set: 0.03, head: 0.08, panels: 6, gap: 0.009, deep: 0.005, tuck: 0.01, hinges: [-0.94, -0.33, 0.33, 0.94], bolt: 0.03,
+  sheet: '#e4e5e3', far: '#c1c2c0', shade: '#6e7274', lip: '#b3b6b6', bolts: '#9a9d9e', rubber: '#14161a', strap: '#a8892b',
+};
+
+/**
  * A low-cab-forward delivery truck: a flat-nosed cab over the steering axle, and a plain box on the
- * frame behind it with a roll-up door. The box's sides are blank: no name, no number, no lettering.
+ * frame behind it with a roll-up door (DOOR). The box's sides are blank: no name, no number, no
+ * lettering, and nor has its door.
  * Levels of detail as geometry/Car.js: 0 near, 1 middle, 2 far.
  */
 export function buildBoxTruck(k, level = 0) {
@@ -153,9 +168,12 @@ export function buildBoxTruck(k, level = 0) {
     box.fine.push(cbox(0.58, 0.03, 2 * k.r + 0.3, s * (W / 2 - 0.3), k.floor - 0.035, zr, '#1c1e20'));
   }
 
-  // The box: painted sheet between aluminium rails and corner posts.
+  // The box: painted sheet between aluminium rails and corner posts. It has no back of its own:
+  // its door closes it. (A box's faces are made +x, −x, +y, −y, +z, −z, and the last is left out.)
   const len = boxF - B, mid = (boxF + B) / 2, top = H, floor = k.floor;
-  box.body.push(new THREE.BoxGeometry(W - 0.03, top - floor - 0.03, len - 0.03).translate(0, (top + floor) / 2, mid));
+  const walls = new THREE.BoxGeometry(W - 0.03, top - floor - 0.03, len - 0.03).translate(0, (top + floor) / 2, mid);
+  walls.setIndex([...walls.index.array].slice(0, 30));
+  box.body.push(walls);
   const edge = far ? bulk : box.trim;
   for (const s of [-1, 1]) {
     edge.push(cbox(0.03, 0.09, len, s * (W / 2 - 0.006), floor + 0.045, mid, rail), cbox(0.03, 0.07, len, s * (W / 2 - 0.006), top - 0.035, mid, rail));
@@ -166,10 +184,33 @@ export function buildBoxTruck(k, level = 0) {
     lights.push(cbox(0.02, 0.04, 0.09, s * (W / 2 + 0.012), floor + 0.045, boxF - 0.3, '#ff9b2e'), cbox(0.02, 0.04, 0.09, s * (W / 2 + 0.012), floor + 0.045, B + 0.2, '#a8101a'));
   }
   for (const zz of [boxF - 0.03, B + 0.03]) edge.push(cbox(W, 0.07, 0.06, 0, top - 0.035, zz, rail), cbox(W, 0.09, 0.06, 0, floor + 0.045, zz, rail));
-  // Roll-up door: a panel of slats set into the rear frame, a latch at its foot.
-  (far ? bulk : box.trim).push(cbox(W - 0.16, top - floor - 0.2, 0.02, 0, (top + floor) / 2 - 0.01, B + 0.035, '#e4e5e3'));
-  for (let yy = floor + 0.36; yy < top - 0.2; yy += 0.3) box.fine.push(cbox(W - 0.18, 0.008, 0.012, 0, yy, B + 0.022, '#9a9d9e'));
-  box.fine.push(cbox(0.28, 0.04, 0.05, 0, floor + 0.16, B + 0.01, '#3a3d3f'), cbox(0.04, 0.2, 0.03, 0.12, floor + 0.22, B + 0.015, '#3a3d3f'));
+  // Roll-up door: set into the rear frame, between its posts, from the sill up to a header that
+  // it goes up behind. From further off it is one sheet (and from far away there is no header).
+  const zd = B + DOOR.set, sillY = floor + 0.09, headY = top - 0.07 - (far ? 0 : DOOR.head), wide = W - 0.12;
+  const across = (y0, y1, z0 = zd, z1 = zd, color = DOOR.sheet) => tint(crossQuad([z0, y0], [z1, y1], wide + 2 * DOOR.tuck, 0, 0), color);
+  if (!far) box.trim.push(block(wide + 2 * DOOR.tuck, DOOR.head + DOOR.tuck, 0.04, 0, top - 0.07 + (DOOR.tuck - DOOR.head) / 2, B + 0.03, rail));
+  if (!near) (far ? bulk : box.trim).push(across(headY + DOOR.tuck, sillY - DOOR.tuck, zd, zd, far ? DOOR.far : DOOR.sheet));
+  if (near) {
+    // Close to, its panels: each a flat sheet, and between two of them the groove they fold at,
+    // dark under the upper one's edge. Either side of a groove are the bolts of the hinges behind it.
+    const each = (headY - sillY) / DOOR.panels, half = DOOR.gap / 2;
+    for (let n = 0; n < DOOR.panels; n++) {
+      const y1 = headY - n * each, y0 = y1 - each;
+      box.fine.push(across(n ? y1 - half : y1 + DOOR.tuck, n < DOOR.panels - 1 ? y0 + half : y0 - DOOR.tuck));
+      if (!n) continue;
+      box.fine.push(across(y1 + half, y1, zd, zd + DOOR.deep, DOOR.shade), across(y1, y1 - half, zd + DOOR.deep, zd, DOOR.lip));
+      for (const share of DOOR.hinges) for (const s of [-1, 1]) {
+        box.fine.push(tint(crossQuad([zd, y1 + s * DOOR.bolt + 0.007], [zd, y1 + s * DOOR.bolt - 0.007], 0.014, 0, 0.003).translate(share * wide / 2, 0, 0), DOOR.bolts));
+      }
+    }
+    // A rubber seal down each post, where the door runs; along its foot a rail, and the seal that sits on the sill.
+    for (const s of [-1, 1]) box.fine.push(block(0.02, headY - sillY, 0.014, s * (wide / 2 - 0.01), (headY + sillY) / 2, zd - 0.007, DOOR.rubber));
+    box.fine.push(block(wide - 0.04, 0.015, 0.016, 0, sillY + 0.0075, zd - 0.008, DOOR.rubber), block(wide - 0.04, 0.035, 0.012, 0, sillY + 0.0325, zd - 0.006, steel));
+    // The latch at its foot, and a strap to pull it down by: off the rail, over the sill, and hanging.
+    box.fine.push(cbox(0.28, 0.04, 0.05, 0, floor + 0.16, B + 0.01, '#3a3d3f'), cbox(0.04, 0.2, 0.03, 0.12, floor + 0.22, B + 0.015, '#3a3d3f'));
+    const hang = [-0.3, sillY - 0.01, B - 0.008];
+    box.fine.push(bar([hang[0], sillY + 0.04, zd - 0.014], hang, 0.035, 0.004, DOOR.strap, [0, 0, -1]), bar(hang, [hang[0], floor - 0.2, hang[2]], 0.035, 0.004, DOOR.strap, [0, 0, -1]));
+  }
   if (near) for (const xx of [-0.3, 0, 0.3]) lights.push(cbox(0.07, 0.035, 0.03, xx, top - 0.035, B - 0.005, '#c9141f'));
   // The step bumper below it, on two hangers, with the lamps and a blank plate.
   box.trim.push(cbox(W - 0.1, 0.12, 0.1, 0, floor - 0.46, B + 0.06, '#2a2c2e'));
