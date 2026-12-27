@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { KINDS, axles } from '../Kinds.js';
+import { KINDS, ROUNDING, axles, tumblehome } from '../Kinds.js';
 import { flip, merge, tint } from './Parts.js';
 import { wagonPlatePocket } from './Specials.js';
 
@@ -7,17 +7,18 @@ import { wagonPlatePocket } from './Specials.js';
  * Rounds a kind's flat-sided parts: the corners pull in towards the nose and tail (rounded in plan),
  * the sides tuck in at the sill and the shoulder, and the greenhouse leans in towards the roof.
  * Applied the same way to body, glass, trim and lights so everything stays on the skin.
+ * (How far and by how much is ROUNDING, in Kinds.js: the paint's shut lines are laid out by it.)
  */
 export function deform(geo, k) {
   const p = geo.attributes.position;
   const half = k.L / 2;
   const normals = geo.attributes.normal;
   const normal = new THREE.Vector3();
-  const rz = k.bus ? 0.45 : 0.8, pz = k.bus ? 0.05 : 0.12;
+  const rz = k.bus ? 0.45 : ROUNDING.reach, pz = k.bus ? 0.05 : ROUNDING.tuck;
   const belt = k.belt, top = k.H;
   const axlesZ = k.van || k.bus ? null : axles(k);
   const stamp = new THREE.Vector3();
-  const lean = k.bus ? 0.025 : k.van || k.lights==='pillar' ? 0.08 : 0.14;
+  const lean = tumblehome(k);
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i), z = p.getZ(i);
     const e = Math.min(1, Math.max(0, (Math.abs(z) - (half - rz)) / rz));
@@ -37,7 +38,7 @@ export function deform(geo, k) {
     const x = p.getX(i), side = x / (k.W / 2);
     // A curved bumper sweeps back at the corners. Bend the lights and trim
     // with the same profile and rotate their surface normals for reflections.
-    const sweep = k.bus ? 0 : 0.23 * Math.sign(z) * e * e;
+    const sweep = k.bus ? 0 : ROUNDING.sweep * Math.sign(z) * e * e;
     p.setXYZ(i, x * s, y, z - sweep * side * side);
     normal.fromBufferAttribute(normals, i);
     normal.x = (normal.x + normal.z * 2 * sweep * side / (k.W / 2)) / s;

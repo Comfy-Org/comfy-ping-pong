@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { KINDS, axles, doorLines, wagonDoors } from '../Kinds.js';
+import { GREENHOUSE, KINDS, axles, doorLines, railed, sideMarkers, tailPlate, wagonDoors } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
 import { bar, block, cbox, clipZ, densify, extrudeProfile, flip, glassStrip, inset, lerp2, merge, prism, reveal, sidePanel, sink, tint, undertray } from './Parts.js';
 import { archLiners, archLips, sill } from './Arches.js';
 import { deform, passengerBody } from './Shell.js';
-import { AMBER, headlamps, lampGeometry, taillamps } from './Lamps.js';
+import { AMBER, headTop, headlamps, lampGeometry, tailTop, taillamps } from './Lamps.js';
 import { wingMirrors } from './Mirrors.js';
 import { brakeRoom, wheelFar, wheelGeo } from './Wheels.js';
 import { WELL, cabinTones, furnish, helm, seatRise, seatRows } from './Cabin.js';
@@ -65,15 +65,16 @@ export function buildCar(k, curbSedan = false, level = 0) {
   const plus = [], minus = []; // the flashers on the +x and −x sides
 
   // Greenhouse: cowl → up the windshield → roof → down the back glass to the deck.
-  const gw = W * (k.van ? 0.95 : 0.9);
+  const gw = W * (k.van ? 0.95 : GREENHOUSE.width);
   let gh;
   if (k.van) {
     gh = [[deckZ, k.belt], [cowl, k.belt], [z(k.roofF), H - 0.05], [deckZ, H - 0.05]];
   } else {
     const roofF = z(k.roofF), roofR = z(k.roofR);
-    gh = [[deckZ,k.belt], [cowl,k.belt], [roofF+0.16,H-0.12], [roofF+0.04,H-0.051],
+    const [ahead, under] = GREENHOUSE.front, [behind, below] = GREENHOUSE.rear;
+    gh = [[deckZ,k.belt], [cowl,k.belt], [roofF+ahead,H-under], [roofF+0.04,H-0.051],
         [roofF-0.16,H-0.014], [(roofF+roofR)/2,H], [roofR+0.16,H-0.018],
-        [roofR-0.018,H-0.057], [roofR-0.15,H-0.13]];
+        [roofR-0.018,H-0.057], [roofR-behind,H-below]];
   }
   const sideX = gw / 2;
   const doors = doorLines(k);
@@ -159,7 +160,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
     const w = Math.max(0, (Math.abs(u) - 0.8) / 0.2);
     return 0.032 * (1 - u * u) + 0.026 * Math.sqrt(Math.max(0, 1 - w * w));
   };
-  const PANE = 0.89; // the screens reach this far across; the pillars are outside it
+  const PANE = GREENHOUSE.pane; // the screens reach this far across; the pillars are outside it
   const across = near ? [-1, -0.985, -0.95, -PANE, -0.67, -0.45, -0.22, 0, 0.22, 0.45, 0.67, PANE, 0.95, 0.985, 1]
     : far ? [-1, -PANE, 0, PANE, 1] : [-1, -0.96, -PANE, -0.45, 0, 0.45, PANE, 0.96, 1];
   const edges = [];
@@ -174,7 +175,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
       const [z, y] = lerp2(a, b, v);
       return [u * sideX, y + crown(u) * Math.max(0, (y - k.belt) / (H - k.belt)) - set * ny, z - set * nz];
     };
-    edges.push({ glazed, run, point, normal: [0, ny, nz], bands: glazed ? [0, 0.06, 0.93, 1] : [0, 1] });
+    edges.push({ glazed, run, point, normal: [0, ny, nz], bands: glazed ? [0, ...GREENHOUSE.glass, 1] : [0, 1] });
   }
   {
     // One grid over all of it: a row at each end of each band, a column at each cut.
@@ -438,11 +439,12 @@ export function buildCar(k, curbSedan = false, level = 0) {
   } else {
     // (A van's nose leans forward a little: its lamps and grille stand on the foremost of it.)
     const face = k.van ? F + 0.02 : F;
-    const hy = headlamps(k, face, k.nose - (k.van ? 0.21 : 0.1), lamps, level);
+    const hy = headlamps(k, face, headTop(k), lamps, level);
     noseOpenings(k, face, hy, lamps, level);
   }
   // A small repeater on each front wing flashes with them.
-  if (!far) for (const s of [-1, 1]) (s > 0 ? plus : minus).push(cbox(0.02, 0.035, 0.07, s * (W / 2 + 0.002), k.clr + 0.3, F - 0.35, AMBER));
+  const markers = sideMarkers(k);
+  if (!far) for (const s of [-1, 1]) (s > 0 ? plus : minus).push(cbox(0.02, 0.035, 0.07, s * (W / 2 + 0.002), markers.front[1], markers.front[0], AMBER));
 
   if(wagon){
     // A moulded lower valance rolls under the bumper below the plate.
@@ -462,7 +464,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
     valance.setIndex(faces);valance.computeVertexNormals();trim.push(tint(valance,'#4c5050'));
   } else {
     // The valance under the boot and the rear plate, blank in its pocket.
-    tailOpenings(k, B, k.van ? 0.75 : k.pickup ? k.deck - 0.42 : k.deck - 0.37, lamps, level, { pipe: !ev });
+    tailOpenings(k, B, tailPlate(k), lamps, level, { pipe: !ev });
   }
 
   if (curbSedan) {
@@ -491,7 +493,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
       trim.push(cbox(0.03, 0.13, k.wb - 2 * k.r - 0.25, s * (W / 2 + 0.005), k.clr + 0.07, (zf + zr) / 2, dark));
     }
   }
-  if (k.lights === 'suv' || k.rails) {
+  if (railed(k)) {
     const rf = z(k.roofF), rr = z(k.roofR);
     for (const s of [-1, 1]) {
       trim.push(cbox(0.045, 0.035, (rf - rr) * 0.9, s * gw * 0.36, H + 0.075, (rf + rr) / 2, dark));
@@ -613,7 +615,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
   const tail = '#a8101a', tailHi = '#821a25', rev = '#d6d6d6'; // (the two fitted to a photograph keep their own reds)
   const custom = k.lights === 'pillar' || k.pickup;
   const ty = custom ? k.deck - 0.1
-    : k.van ? taillamps(k, B, 1.384, lamps, 'column', level) : taillamps(k, B, k.deck - 0.15, lamps, undefined, level);
+    : k.van ? taillamps(k, B, 1.384, lamps, 'column', level) : taillamps(k, B, tailTop(k), lamps, undefined, level);
   for (const s of [-1, 1]) {
     if (k.lights==='pillar') {
       // Red lens wraps from the side stamping onto the sloped hatch edge.
@@ -694,7 +696,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
       continue;
     }
     // A red marker on each rear quarter, as the amber one on each front wing.
-    if (!k.van && !far) lights.push(cbox(0.02, 0.035, 0.09, s * (W / 2 + 0.002), k.clr + 0.3, B + 0.36, '#c9141f'));
+    if (!k.van && !far) lights.push(cbox(0.02, 0.035, 0.09, s * (W / 2 + 0.002), markers.rear[1], markers.rear[0], '#c9141f'));
   }
   if (k.van) stops.push(cbox(0.3, 0.04, 0.03, 0, H - 0.1, B - 0.01, tailHi)); // third brake light
 
