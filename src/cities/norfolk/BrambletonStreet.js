@@ -626,7 +626,98 @@ function westLanding(hotel, loop, { brick, walks, borders, landings }, kerbs, ma
     front.point(mid + 3.48, -1.62), front.point(mid + 4.06)]);
 }
 
-function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
+// At the Saint Pauls bend the hotel drive runs almost into the
+// ballroom corner. Fit its apron to the facade, then fan back to the
+// surveyed loop on either side. Keep the walk through the mouth level.
+function boulevardDrive(hotel, loop, avenues, kerbs, asphalt, mass, { turf, shadows, street }) {
+  const { walks, downtown, landings } = avenues;
+  const { point, length } = edgeFrame(hotel[5], hotel[6]);
+  const court = [point(-2.1, 2.68), point(length, 2.68), point(length + 1.48, 2.21),
+    point(length + 2.34, 1.14), point(length + 2.44, -1.05)];
+  const west = plan.paths.find(p => p.id === 1018874679).pts;
+  const east = plan.paths.find(p => p.id === 1018874678).pts;
+  const throat = west[21];
+  const drive = edgeFrame(loop[34], throat);
+  const shoulder = round([loop[37], [...point(-10, 7.73), 4.6], [...point(length, 8.53), 5.2],
+    [...drive.point(4.1, 3), 3], drive.point(2.93, -3)]);
+  asphalt.shape([...shoulder, loop[34], ...court.slice().reverse(), loop[36]]);
+  walks.shape([hotel[4], ...court, hotel[6], point(length, -2.04), point(0, -2.04)]);
+  const turn = Math.atan2(hotel[5][1] - hotel[6][1], hotel[6][0] - hotel[5][0]);
+  const [x, z] = point(length / 2, -0.36);
+  shadows.pad(x, street, z, 14.8, 1.62, turn, 0.92, 0.56);
+  shadows.pad(x, street, z, 7.86, 3.42, turn, 1.18, 0.35);
+  landings.push({ at: (t, d) => point(t, d + 1.26), width: 2.52, length, files: 2 });
+  const lip = court.slice(0, -1).map((p, i) => {
+    const [x, z] = p, [a, b] = court[Math.max(i - 1, 0)], [u, v] = court[i + 1];
+    const len = Math.hypot(u - a, v - b);
+    return d => [x - d * (v - b) / len, z + d * (u - a) / len];
+  });
+  sidewalkCurb(mass, lip, 0.26);
+  kerbs.ribbon(court, 0.56, false);
+
+  // Order both mapped paths towards Brambleton. Keep the full clear
+  // width between the brick margins and drop both ends at the drive.
+  const tie = i => edgeFrame(throat, west[i]).point(4.68);
+  function boulevardBank(pts, side) {
+    const start = downtown.length;
+    panels(downtown, pts, 2.4);
+    for (const run of downtown.slice(start)) run.promenade = true;
+    // The scored panels already have a brick edge. Use only the
+    // raised stones here, on the traffic side of that border.
+    const curbLine = [];
+    banks(mass, curbLine, pts, 2.4, [side]);
+    const [{ stations }] = curbLine;
+    // The lane changes width twice. Carry its asphalt right up to
+    // the same mitres that define the back of the concrete gutter.
+    const strip = d => stations.map(at => at(d));
+    asphalt.shape([...strip(0.32), ...strip(2.08).reverse()]);
+    kerbs.ribbon(strip(0.22), 0.54, false);
+    walks.ribbon(pts, 2.54, false);
+  }
+  boulevardBank([...west.slice(22, 27).reverse(), tie(22)], 1);
+  boulevardBank([tie(20), ...west.slice(13, 21).reverse()], 1);
+  boulevardBank(east.slice(1, 9), -1);
+
+  // Continue the lawn around the west ends of the two terrace
+  // rows. Link the existing court walks to the bend without running
+  // their smaller flags over the edge course of the public sidewalk.
+  turf.shape([...east.slice(1, 7), [121, -268], [110, -296], [42, -298], [33, -329]]);
+  for (const [id, i] of [[407247036, 3], [407247099, 4]]) {
+    const [a, b] = building(id).ring;
+    const start = edgeFrame(b, a).point(0, -4.6);
+    const bank = edgeFrame(east[i], east[i + 1]);
+    const end = bank.point(bank.length / 2, 1.2);
+    walks.ribbon([start, end], 1.35);
+    panels(downtown, [start, end], 1.35);
+  }
+
+  // Two rounded planting strips separate the service lane from
+  // the through walk. Leave a break aligned with the recessed doors.
+  for (const [a, b] of [[-15, length / 2 - 2.24], [length / 2 + 2.24, 26]]) {
+    const bed = round([[...point(a, 8.84), 1.23], [...point(b, 8.84), 1.23],
+      [...point(b, 12.03), 1.32], [...point(a, 12.03), 1.32]]);
+    turf.shape(bed);
+    curb([...bed, bed[0]], kerbs, mass);
+  }
+  const link = [point(length / 2, 8.32), point(length / 2, 13.74)];
+  walks.ribbon(link, 2.72, false);
+  panels(downtown, link, 2.72);
+  // The concrete driveway crossing lands on the sidewalk axis.
+  // Use the same two tangents as the lowered stones on either side.
+  const north = tie(22), south = tie(20);
+  walks.ribbon([north, throat, south], 2.54, false);
+  panels(downtown, [north, throat, south], 2.4);
+  for (const dir of [-1, 1]) {
+    const corner = round([drive.point(dir > 0 ? 4.06 : 7.4, dir * 3), [...drive.point(drive.length - 1.54, dir * 3), 1.58],
+      drive.point(drive.length - 1.54, dir * 4.68)]);
+    const foot = dir > 0 ? north : south;
+    walks.shape([...corner, foot, drive.point(dir > 0 ? 4.06 : 7.4, dir * 4.68)]);
+    curb(corner, kerbs, mass);
+  }
+}
+
+function hotelCourt(roads, avenues, kerbs, asphalt, mass, gardens) {
+  const { turf } = gardens;
   const { walks, white, borders } = avenues;
   // Close the two squared-off junctions with flared, paved throats.
   // The turning radius tightens at the west end of the parking row.
@@ -706,6 +797,7 @@ function hotelCourt(roads, avenues, kerbs, asphalt, mass, turf) {
   // at the garden paths. Leave the flagstones free of crossing seams.
   const hotel = building(407402442).ring;
   westLanding(hotel, loop, avenues, kerbs, mass);
+  boulevardDrive(hotel, loop, avenues, kerbs, asphalt, mass, gardens);
   walks.shape([hotel[8], [4.22, -236.32], [-10.2, -236.76], hotel[9]]);
   walks.shape([hotel[11], hotel[12], [-66.85, -223.8], [-58.08, -223.68], left[3]]);
   const westHead = [-58.08, -224.92], eastHead = [-9.66, -238.1];
@@ -1941,7 +2033,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
   terminalCourt(roads, avenues, kerbs, asphalt, mass);
   terminalShelter(mass, walks, asphalt, gardens);
   hotelDrives(roads, avenues, kerbs, asphalt, mass, gardens.turf);
-  hotelCourt(roads, avenues, kerbs, asphalt, mass, gardens.turf);
+  hotelCourt(roads, avenues, kerbs, asphalt, mass, gardens);
   churchCourt(roads, avenues, kerbs, asphalt, mass);
   for (const road of roads) {
     if (road.id === northCourt) arenaCourt(road, avenues, kerbs, asphalt, mass);

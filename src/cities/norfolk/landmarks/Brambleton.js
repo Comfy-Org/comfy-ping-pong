@@ -86,7 +86,14 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
   // The two solid ballroom ends bridge recessed ribbons of glass.
   // Cut them into the ground plan, leaving the door piers on the
   // original line. Return the windows at the corners above the lawn.
-  const terrace = ring.slice(0, 7);
+  // The boulevard drive pinches against the east corner. Fold the
+  // ground floor behind the survey line, with the outer two piers
+  // still on it. The ballroom above bridges the entire recess.
+  const drive = wall(mass, ring[5], ring[6]);
+  const inset = (s, d) => drive.point(drive.w / 2 + s, -d);
+  const bay = [inset(-7.62, 0), inset(-6.62, 0.93), inset(-3.43, 0.93),
+    inset(-2.68, 2.04), inset(2.68, 2.04), inset(3.43, 0.93), inset(6.62, 0.93), inset(7.62, 0)];
+  const terrace = [...ring.slice(0, 6), ...bay, ring[6]];
   function pavilion(i) {
     const f = wall(mass, ring[i], ring[i + 1]);
     const { point, w } = f;
@@ -300,10 +307,66 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
     }
   }
 
+  function boulevardFront({ point, w, band }) {
+    for (let i = 1; i < bay.length; i++) {
+      const f = wall(mass, bay[i - 1], bay[i]);
+      if (i === 4) {
+        entry(f, f.w / 2, f.w, { hooded: false });
+        continue;
+      }
+      if (i === 1 || i === bay.length - 1) {
+        brickFace(formwork, f.point(0), f.point(f.w), plinth, pale, 0, { scale: 1.32 });
+        continue;
+      }
+      const n = Math.round(f.w / 1.1);
+      f.band(0, f.w, 0.04, plinth, 0.04, darkBronze);
+      for (let j = 0; j < n; j++) {
+        const l = j * f.w / n, r = (j + 1) * f.w / n;
+        panes.panel(f.point(l + 0.05), f.point(r - 0.05), 0.32, plinth - 0.17,
+          FRONTAGE.lancet, 0.08, silver);
+        f.band(l, l + 0.075, 0.23, plinth, 0.17, bronze);
+      }
+      f.band(0, f.w, 0, 0.26, 0.18, cornice);
+    }
+    const pier = w / 2 - 7.62;
+    for (const l of [0, w - pier]) {
+      brickFace(formwork, point(l), point(l + pier), plinth, pale, 0, { scale: 1.32 });
+      band(l, l + pier, 0, 0.32, 0.11, cornice);
+    }
+    // An uninterrupted concrete beam rests on the two end piers.
+    // Step the formed panels up towards the tower, leaving the upper
+    // coping and the two lower shoulders visible from the avenue.
+    band(0, w, plinth, plinth + 0.24, 0.32, darkBronze);
+    const high = lobby + 1.46;
+    for (const [a, b, h] of [[0, 3.14, lobby], [3.14, w - 3.14, high], [w - 3.14, w, lobby]]) {
+      const depth = h === high ? 0.46 : 0.12;
+      band(a, b, plinth + 0.24, sill, depth, cornice);
+      brickFace(formwork, point(a, depth), point(b, depth), sill, pale, plinth + 0.24, { scale: 1.32 });
+      band(a, b, sill, h, depth + 0.12, lintel, -0.52);
+      brickFace(formwork, point(a, depth + 0.12), point(b, depth + 0.12), h, pale, sill, { scale: 1.32 });
+      const count = Math.round((b - a) / 2.9);
+      for (let j = 1; j < count; j++) {
+        const t = a + (b - a) * j / count;
+        band(t - 0.024, t + 0.024, sill, h, depth + 0.15, cornice, depth);
+      }
+      band(a, b, sill, sill + 0.14, depth + 0.21, lintel);
+      band(a, b, h, h + 0.16, depth + 0.23, slate, -0.61);
+    }
+    // Return a dark folded hood into the soffit over the doors.
+    const hood = (a, b, d, back) => [inset(a, -d), inset(b, -d), inset(b, -back), inset(a, -back)];
+    band(pier, w - pier, plinth - 0.09, plinth, 0.19, bronze, -2.05);
+    mass.loft(hood(-4.26, 4.26, 2.12, 0), hood(-4.26, 4.26, 0.56, 0),
+      3.51, 5.29, FRONTAGE.tires, { cap: true, soffit: true });
+    mass.loft(hood(-1.42, 1.42, 2.15, 2.09), hood(-1.42, 1.42, 0.59, 0.53),
+      3.51, 5.29, silver, { cap: true });
+    band(w / 2 - 4.26, w / 2 + 4.26, 3.38, 3.51, 2.15, slate);
+  }
+
   around(mass, ring, (f, i) => {
     const { band, point, w } = f;
     if (i === 9 || i === 10) return;
     if (i === 14) return avenueFront(f);
+    if (i === 5) return boulevardFront(f);
     if (i === 13) {
       ribbon(f, w / 2, 5.6);
       band(0, w, 0, 0.32, 0.11, cornice);
