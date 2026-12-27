@@ -1,9 +1,9 @@
 import { eastCorners, eastGutter, eastLadders, serviceApron, sillStones } from './EastCorners.js';
-import { apartmentWalk, postalWalk } from './EastEntries.js';
+import { apartmentWalk, marinerWalk, postalWalk } from './EastEntries.js';
 import { eastPlanting } from './EastPlanting.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
-import { eastRow, rowDoors } from '../landmarks/YoungTerrace.js';
+import { eastRow, rowDoors, rowLayout } from '../landmarks/YoungTerrace.js';
 
 // These mapped crossings continue past the walk square, within the
 // retained survey. Split the paint at the gutters and the refuges.
@@ -95,7 +95,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   };
   // Drain both sides of Lincoln and the outside lanes of Church.
   // Use the same bank direction and tangents as the curb stones.
-  const twoWay = new Set([310313898, 1055331188, 1478676475, 1478676476, 1223132194]);
+  const twoWay = new Set([20602390, 310313898, 1055331188, 1478676475, 1478676476, 1223132194]);
   const curb = (id, pts, sides, raised = true) => {
     const width = roads.get(id).width;
     banks(mass, borders, pts, width, sides, raised);
@@ -128,22 +128,29 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   curb(310313898, [[435.97, -366.05], lincoln[3], [428.27, -408.4]], [-1], false);
   for (const id of [407247097, 407247163]) {
     const row = eastRow(plan.buildings.find(b => b.id === id));
+    const { walls, lincoln: layout, direction, setback } = rowLayout({ id, ring: row });
     const offset = id === 407247163 ? 3.45 : 4.1;
     const verge = offset + 0.84;
     for (const i of [1, 3]) {
       const { point, length } = edgeFrame(row[i], row[(i + 1) % 4]);
       grass.shape([point(-2), point(length + 2), point(length + 1.6, verge), point(-1.6, verge)]);
       pave([point(-1.5, offset), point(length + 1.5, offset)], 1.4);
-      const pairs = rowDoors(length);
+      const court = edgeFrame(walls[i], walls[(i + 1) % 4]);
+      const pairs = rowDoors(court.length, layout.pairs);
       for (const x of pairs) for (const s of [-1, 1]) {
-        const t = x + s * length / pairs.length * 0.18;
+        const t = setback + x + s * court.length / pairs.length * 0.18;
         pave([point(t), point(t, offset - 0.7)], 1.35);
       }
     }
     for (const i of [0, 2]) {
       const { point, length } = edgeFrame(row[i], row[i + 1]);
       pave([point(-offset, 1.5), point(length + offset, 1.5)], 1.4);
-      pave([point(length / 2, -1.13), point(length / 2, 0.8)], 1.72);
+      const end = edgeFrame(walls[i], walls[i + 1]);
+      pave([end.point(end.length / 2, -0.43), point(length / 2, 0.8)], 1.56);
+      // Branch around the wall to the foot of the stair. Keep the
+      // existing crosswalk along the gable clear of the first riser.
+      const foot = direction > 0 ? 0 : length;
+      pave([point(foot - direction * 0.71, -setback), point(foot - direction * 0.71, 0.8)], 1.54);
     }
   }
   pave([[404.4, -439.4], [405, -431.32]], 1.64);
@@ -328,6 +335,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   brick.shape([[410, 307], [444, 310], [434, 343], [414, 347]]);
   pave([[425.58, 310.52], [425.98, 306.1]], 2.75);
   pave([[425.82, 308.52], [431.81, 309.11], [433.25, 310.89], [432.22, 320.72], [442.46, 321.92]], 2.2);
+  marinerWalk(mass, avenues, plan.buildings.find(b => b.id === 407401930).ring, pave);
   // The Mariner court has two flush exits on the inside of the
   // service bend. Stop the stonework at each side of both paths.
   banks(mass, borders, [[444.46, 310.79], [442.86, 320.61]], 0, [-1]);
@@ -356,7 +364,16 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   pave([[469.3, 301.8], [467.35, 300.58], [455.28, 300.12], [453.68, 298.49],
     [aisle[0], aisle[1] + 2.3]], 2.13);
   pave(path(1324831936));
-  pave([[487.6, 312.14], [483.4, 311.67], [482.15, 311.55], ...turn.slice(3)]);
+  // Pick up the next mapped sidewalk across the service drive.
+  // Run the scored apron through the mouth, with both curbs dropped.
+  const lane = roads.get(1581841728);
+  const mouth = edgeFrame(lane.pts[3], lane.pts[2]);
+  const continuation = edgeFrame(...path(1324831934).slice(0, 2));
+  const near = [502.38, 313.51], far = continuation.point(3.62, -0.59);
+  pave([near, [487.6, 312.14], [483.4, 311.67], [482.15, 311.55], ...turn.slice(3)]);
+  serviceApron(avenues, { pts: [mouth.point(10), mouth.point(0)], width: lane.width }, near, far);
+  pave([far, continuation.point(23.3, -0.59)]);
+  curb(20601560, [[509.42, 308.58], [528.94, 310.18]], [-1, 1], false);
   pave([[455.06, 370.7], path(1324826938)[1]]);
   curb(20602390, [[486.8, 192], [475.55, 301.3]], [-1, 1]);
   curb(20602390, [[473.48, 311.2], fen[2], fen[3], [451.54, 366.2]], [-1, 1], false);

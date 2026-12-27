@@ -2,8 +2,7 @@ import { FRONTAGE as t } from '../materials.js';
 import { face } from './StreetFront.js';
 import { rowDoors } from './YoungTerrace.js';
 
-// Stay behind the jambs. The two end landings are deeper than the
-// recesses along the courts, so measure from the back of each opening.
+// Fit the storm doors to the back of each recess, clear of the stair landing.
 function leaf({ band, panel }, x, y, out, side) {
   const pull = x + side * 0.37;
   for (const s of [-1, 1]) {
@@ -23,26 +22,28 @@ function muntins({ panel }, x, y, w, h) {
   for (const u of [x - w / 4, x + w / 4]) panel(u - 0.022, u + 0.022, y, y + h, t.lintel, 0.129);
 }
 
-function gable(f) {
+// Trim the stacked entries in the same frame as the cast landing
+// and open steel flight. Leave the lower stair-side wall unglazed.
+function gable(f, direction) {
   const { length: w, band, panel } = f;
   const x = w / 2;
-  for (const y of [0, 2.94]) leaf(f, x, y, -0.919, 1);
-  band(x - 1.56, x + 1.56, 5.68, 5.84, 0.42, t.cornice);
-  band(x - 0.51, x + 0.51, 6.22, 7.15, 0.421, t.lintel, 0.34);
-  panel(x - 0.419, x + 0.419, 6.29, 7.08, t.recess, 0.434);
+  for (const y of [0, 2.94]) {
+    leaf(f, x, y, -0.26, direction);
+    const lamp = x + direction * 0.63;
+    band(lamp - 0.064, lamp + 0.064, y + 1.74, y + 2.13, -0.19, t.bronze, -0.4);
+    panel(lamp - 0.046, lamp + 0.046, y + 1.8, y + 2.07, t.shop, -0.179);
+  }
+  band(x - 0.46, x + 0.46, 6.18, 7.03, 0.107, t.lintel);
+  panel(x - 0.38, x + 0.38, 6.25, 6.96, t.recess, 0.116);
   for (let j = 0; j < 6; j++) {
-    const y = 6.32 + 0.13 * j;
-    band(x - 0.411, x + 0.411, y, y + 0.069, 0.49, t.precast, 0.423);
+    const y = 6.26 + 0.12 * j;
+    band(x - 0.374, x + 0.374, y, y + 0.059, 0.16, t.precast, 0.109);
   }
   for (const s of [-1, 1]) {
-    const a = x + 1.48 * s;
-    band(a - 0.11, a + 0.11, 0, 5.67, 0.18, t.masonry[2]);
-    band(a - 0.14, a + 0.14, 2.75, 2.94, 0.24, t.lintel);
-    for (const y of [1.14, 4.11]) {
-      const d = x + s * (x + 1.46) / 2;
-      muntins(f, d, y, 1.85, 1.21);
-      band(d - 1.01, d + 1.01, y + 1.21, y + 1.39, 0.16, t.masonry[0]);
-    }
+    const d = x + s * (x + 0.71) / 2;
+    muntins(f, d, 4.1, 1.96, 1.22);
+    if (s === direction) muntins(f, d, 1.06, 1.96, 1.25);
+    band(d - 1.04, d + 1.04, 5.32, 5.49, 0.16, t.masonry[0]);
   }
 }
 
@@ -64,12 +65,12 @@ function rainwater(mass, { length: w, band, rect }, count) {
 
 // Only the two northern rows added by EastEdge. Their long walls
 // start at nodes 1 and 3, even on the cropped Olney footprint.
-export function lincolnRows(mass, ring) {
+export function lincolnRows(mass, { walls: ring, lincoln, direction }) {
   ring.forEach((p, i) => {
     const f = face(mass, p, ring[(i + 1) % 4]);
-    if (i % 2 === 0) return gable(f);
+    if (i % 2 === 0) return gable(f, direction);
     const { length: w, band, rect, panel } = f;
-    const pairs = rowDoors(w), pitch = w / pairs.length;
+    const pairs = rowDoors(w, lincoln.pairs), pitch = w / pairs.length;
     rainwater(mass, f, pairs.length);
     for (const [j, x] of pairs.entries()) {
       // Surface-mounted service boxes and conduit on the party piers.
@@ -84,14 +85,15 @@ export function lincolnRows(mass, ring) {
         band(lamp - 0.092, lamp + 0.092, 1.78, 2.14, 0.151, t.bronze);
         panel(lamp - 0.065, lamp + 0.065, 1.84, 2.09, t.shop, 0.162);
         band(door - 1.21, door + 1.21, 2.68, 2.74, 1.44, t.lintel, 1.36);
-        for (const d of [door - 0.884, door + 0.884]) {
+        const support = pitch < 10 ? 0.7 : 0.884;
+        for (const d of [door - support, door + support]) {
           const arm = z => rect(d - 0.041, d + 0.041, z, z - 0.128);
           mass.loft(arm(0.135), arm(1.16), 2.18, 2.63, t.bronze);
         }
         const a = x + s * pitch * 0.36;
-        muntins(f, a, 0.91, 1.91, 1.43);
-        muntins(f, x + s * pitch * 0.275, 3.9, 1.54, 1.61);
-        const u = x + s * pitch * 0.45;
+        muntins(f, a, 0.91, lincoln.lowerWidth, 1.43);
+        muntins(f, x + s * lincoln.upperOffset, 3.9, 1.54, 1.61);
+        const u = x + s * (pitch / 2 - 0.86);
         panel(u - 0.022, u + 0.022, 4.08, 5.44, t.lintel, 0.129);
         if ((j * 2 + i + s) % 3 === 0) {
           band(u - 0.36, u + 0.36, 4.07, 4.54, 0.47, t.precast);
