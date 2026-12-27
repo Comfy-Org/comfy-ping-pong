@@ -272,8 +272,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
 
 // Keep each attached tier intact, including nested transforms, draw order and
 // initially hidden meshes. Only the chunk manager controls the root visibility.
-export function installedRanges(root, select, rangeSize, compact, padding) {
-  root.updateWorldMatrix(true, true);
+export function installedRanges(root, select, rangeSize, compact, padding, worldReady = false) {
+  if (!worldReady) root.updateWorldMatrix(true, true);
   const batches = [];
   root.traverse(mesh => {
     if (mesh !== root && !mesh.visible) return;
