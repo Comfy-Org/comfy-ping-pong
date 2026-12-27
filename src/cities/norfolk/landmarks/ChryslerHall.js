@@ -101,18 +101,51 @@ function foyer(group, facade, shade, x, z, w, d, bay) {
 // Vein-cut stone turns the corners behind the two outermost piers.
 // Carry the vertical joints straight past the gallery. The back of the
 // recessed panel bed meets the solid return at the edge of the glass.
-function stoneScreen(panels, trim, x, z, turn, width) {
+function stoneScreen(panels, trim, x, z, turn, width, entrance) {
   const columns = Math.ceil(width / 1.88), pitch = width / columns;
   const c = Math.cos(turn), s = Math.sin(turn);
   // Draw the ground floor back beneath the gallery. The upper
   // leaves sit on a continuous stone sill over a deep shadow joint.
   const sill = GALLERY + 0.14;
   trim.box(width - 0.42, PIER_H - GALLERY, 0.48, x, GALLERY, z, turn);
-  trim.box(width - 0.42, GALLERY - FLOOR, 0.48, x - 0.22 * s, FLOOR, z - 0.22 * c, turn);
+  const box = (parts, u, v, w, depth, bottom, top) =>
+    parts.box(w, top - bottom, depth, x + u * c + v * s, bottom, z - u * s + v * c, turn);
+  // A deep lintel spans the lower wall, closing the joint between
+  // the recessed ground storey and the projecting gallery sill.
+  const head = GALLERY - 1.26;
+  box(trim, 0, -0.32, width - 0.04, 0.72, head, GALLERY);
+  if (entrance) {
+    // The pair of pale doors at either end of the pool front sits
+    // inside the masonry. Splay both jambs back to the metal frame.
+    const opening = 2.48, leaf = 1.03, top = FLOOR + 2.68;
+    const cheek = (width - opening) / 2;
+    for (const sign of [-1, 1]) {
+      const u = sign * (width - cheek) / 2;
+      box(trim, u, -0.41, cheek - 0.04, 0.88, FLOOR, FLOOR + 0.17);
+      box(panels, u, -0.4, cheek, 1, FLOOR + 0.17, head);
+      const jamb = new THREE.BoxGeometry(0.21, head - FLOOR, 0.92);
+      const pos = jamb.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getZ(i) > 0) pos.setX(i, pos.getX(i) + sign * 0.18);
+      }
+      jamb.computeVertexNormals();
+      const centre = sign * (leaf + 0.105);
+      panels.add(jamb, x + centre * c - 0.38 * s, (head + FLOOR) / 2,
+        z - centre * s - 0.38 * c, turn);
+      box(entrance.mullions, sign * leaf / 2, -0.71, leaf - 0.034, 0.09, FLOOR + 0.04, top);
+      box(entrance.frames, sign * 0.12, -0.63, 0.042, 0.08, FLOOR + 0.84, FLOOR + 1.45);
+    }
+    box(entrance.frames, 0, -0.81, opening, 0.15, FLOOR, head);
+    box(panels, 0, -0.36, opening, 0.84, top + 0.09, head);
+  } else {
+    box(trim, 0, -0.22, width - 0.04, 0.48, FLOOR, head);
+    box(trim, 0, -0.19, width - 0.04, 0.5, FLOOR, FLOOR + 0.19);
+  }
   const course = (bottom, top, depth, out) =>
     panels.box(width - 0.025, top - bottom, depth, x + out * s, bottom, z + out * c, turn);
   course(GALLERY - 0.19, GALLERY + 0.02, 0.55, 0.24);
-  const levels = [[FLOOR + 0.19, GALLERY - 0.55, 0.1], [sill, PIER_H, 0.48]];
+  const levels = [[sill, PIER_H, 0.48]];
+  if (!entrance) levels.push([FLOOR + 0.19, head, 0.1]);
   for (let i = 0; i < columns; i++) {
     const u = (i + 0.5) * pitch - width / 2;
     for (const [base, top, out] of levels) {
@@ -544,7 +577,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
     // The leading edge covers the butt joint at each corner. Keep
     // the perpendicular slab ends behind it at both cladding depths.
     const wrap = endWidth + 0.5;
-    stoneScreen(panels, trim, wing, z + side * (span + wrap) / 2, -Math.PI / 2, wrap);
+    stoneScreen(panels, trim, wing, z + side * (span + wrap) / 2, -Math.PI / 2, wrap, facade);
     panels.box(projection, height, 0.34, (west + wing) / 2, FLOOR, z + side * (span / 2 + 0.17));
     const pz = z + side * (d / 2 - setback);
     const outer = z + side * (d / 2 - shoulder);

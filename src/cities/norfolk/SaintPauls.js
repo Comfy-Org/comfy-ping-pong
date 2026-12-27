@@ -601,21 +601,23 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   brick.shape([[148.12, 99.64], [153, 99.4], [155.5, 90], [164.2, 90.68],
     [170.2, 87.32], [174.1, 92.04], [171.2, 94.2], [167.6, 97.91], [157.4, 101.61],
     [151.54, 104.1], [148.12, 103.18]]);
-  // The Charlotte steps sit off axis from the crossing. Widen the
-  // landing around both cheek walls and ease the two kerb ends back
-  // into it. The sloping sides of the fan stay flush across the walk.
-  walks.shape([[66.95, 99.58], [78.53, 99.58], [80.1, 102.92], [80.1, 104.37],
-    [67, 104.37], [67, 102.92]]);
-  kerbs.ribbon([...bend([65.64, 104.36], [67.12, 104.36], [67.76, 103.04]),
-    [68.5, 100.8]], 0.64, false);
-  kerbs.ribbon([...bend([81.6, 104.33], [80.1, 104.33], [79.55, 103.04]),
-    [78.4, 100.8]], 0.64, false);
-  // The tree row occupies the narrow band between the retaining wall
-  // and the mapped footway. Leave brick passages between planting beds.
-  for (const [l, r] of [[52.4, 65.7], [80, 97.45], [99.55, 112.45], [114.55, 124.35], [127.15, 138.35]]) {
-    const a = 96.52, b = 99.76;
-    lawn([...bend([l, a + 1], [l, a], [l + 1, a]), ...bend([r - 1, a], [r, a], [r, a + 1]),
-      ...bend([r, b - 1], [r, b], [r - 1, b]), ...bend([l + 1, b], [l, b], [l, b - 1])]);
+  // The flight is wider than the crossing and sits to its west.
+  // Join the full stone foot course to the through walk, keeping
+  // the clay verge and both gutter returns on the road side of it.
+  walks.shape([[64.78, 99.58], [80.74, 99.58], [81.1, 100.25], [64.42, 100.25]]);
+  // Set the five planting islands back from the stair cheeks. Cut
+  // concentric stones around the ends so the kerb stays entirely
+  // inside the grass outline, including at the short brick passages.
+  for (const [l, r] of [[52.4, 64.38], [81.14, 97.45], [99.55, 112.45], [114.55, 124.35], [127.15, 138.35]]) {
+    const stations = [];
+    for (const [i, [x, z]] of [[l + 1, 97.52], [r - 1, 97.52], [r - 1, 98.76], [l + 1, 98.76]].entries()) {
+      for (let j = 0; j <= 5; j++) {
+        const angle = (i - 2 + j / 5) * Math.PI / 2;
+        stations.push(d => [x + (1 - d) * Math.cos(angle), z + (1 - d) * Math.sin(angle)]);
+      }
+    }
+    lawn(stations.map(at => at(0)));
+    sidewalkCurb(mass, [...stations, stations[0]], 0.2, false, false);
   }
   // PlazaApproach and Charlotte already build the north kerb up to
   // the west flare. Resume on the east side and follow the road bend.

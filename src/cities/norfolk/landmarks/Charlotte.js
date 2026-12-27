@@ -293,8 +293,19 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
 
   // Drop both ends of the curb outside the paint. Fan the scored
   // apron from the through walk out to the width of the brick table.
-  taper(71, 104.39, 1, 1.24, mass);
-  taper(78.15, 104.39, -1, 1.24, mass);
+  // Wrap a bevelled granite wing around each side of the ramp.
+  // Its inner toe finishes clear of the paint. The raised shoulder
+  // runs back into the straight kerb, outside the scored field.
+  for (const [x, sign] of [[71, 1], [78.15, -1]]) {
+    const wing = (run, back, inset) => {
+      const z = 104.54 - inset;
+      const ring = [[x, z], [x, z - back], [x + sign * run, z - 0.3 + 2 * inset], [x + sign * run, z]];
+      return sign > 0 ? ring : ring.reverse();
+    };
+    const shoulder = wing(0.34, 0.44, 0);
+    mass.loft(wing(1.26, 1.66, 0), shoulder, 0, 0.081, cornice);
+    mass.loft(shoulder, wing(0.085, 0.248, 0.026), 0.081, 0.108, lintel, { cap: true });
+  }
   const width = 4.28, length = 1.98;
   const at = (t, d) => {
     const f = t / length, x = 74.54 + 0.04 * f + d * (1.34 - 0.34 * f);

@@ -14,20 +14,24 @@ function shaft(floor, level, gallery, shoulder, head) {
   // widest at the balcony and tapers continuously above the guard.
   add(floor, [0.56, 0.74, 0.12], 0.31);
   add(floor + 0.18, [0.57, 0.77, 0.125], 0.64);
-  add(level - 0.46, [0.96, 1.34, 0.19], 0.84);
-  add(level, [1.02, 1.46, 0.21], 0.8);
+  add(level - 0.46, [1.17, 1.51, 0.21], 0.84);
+  add(level, [1.26, 1.62, 0.23], 0.8);
   add(gallery - 0.26, shoulder, 0.87);
   for (let i = 0; i < 4; i++) {
     const t = i / 4, y = gallery + t * (PIER_H - gallery);
     const section = shoulder.map((v, j) => THREE.MathUtils.lerp(v, head[j], t));
-    const tone = 0.86 - 0.12 * t;
+    const tone = 0.91 - 0.13 * t;
     add(y - 0.016, section, tone);
-    add(y, section, 0.46, 0.009);
+    add(y, section, 0.62, 0.006);
     add(y + 0.016, section, tone);
   }
-  add(PIER_H - 0.74, head, 0.65);
-  add(PIER_H - 0.12, head, 0.41);
-  add(PIER_H, head, 0.29);
+  // Turn the last lift into a round bearing and a short flared
+  // collar. Keep it in the shaft mesh so the grain follows the flare.
+  add(PIER_H - 0.48, head, 0.64);
+  add(PIER_H - 0.19, [0.79, 0.82, 0.16], 0.48);
+  add(PIER_H - 0.16, [0.81, 0.84, 0.16], 0.33);
+  add(PIER_H - 0.055, [1, 1, 0.16], 0.59);
+  add(PIER_H, [1, 1, 0.16], 0.44);
 
   const sides = 32;
   const g = new THREE.PlaneGeometry(1, 1, sides, rows.length - 1);
@@ -39,7 +43,7 @@ function shaft(floor, level, gallery, shoulder, head) {
     const a = w / 2 - reveal, b = d / 2 - reveal;
     // Two folded faces meet at the centre joint. Closely spaced
     // vertices at the arrises keep the facets flat under grazing light.
-    const r = radius, fold = r * 0.19, cut = r * 0.96;
+    const r = radius, fold = r * 0.3, cut = r * 0.96;
     const quarter = [[0, b - 0.009], [0.016, b], [a - r - 0.014, b - fold],
       [a - r, b - fold - 0.003], [a - cut, b - fold - 0.014],
       [a - fold - 0.014, b - cut], [a - fold, b - r], [a, 0.016], [a - 0.009, 0]];
@@ -92,8 +96,8 @@ export function pierOffset(i, bays, pitch) {
 // On each elevation +Z points out of the building. Stop the two rows
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }) {
-  const level = gallery - 1.17;
-  const shoulder = [1.06, 1.48, 0.215], head = [0.69, 0.92, 0.16];
+  const level = gallery - 1.26;
+  const shoulder = [1.32, 1.68, 0.235], head = [0.79, 0.89, 0.16];
   const column = shaft(floor, level, gallery, shoulder, head);
   const lamp = new THREE.BoxGeometry(0.44, 0.12, 0.84).rotateX(-0.57);
   const railInset = rail - (x - w / 2);
@@ -201,15 +205,6 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       shadows.pad(px, floor, pz, 0.56, 0.74, turn, 1.18);
       shadows.pad(px, floor, pz, 0.58, 0.65, turn, 0.32, 0.66);
       concrete.add(column.clone(), px, 0, pz, turn);
-      // Keep a full-depth projecting seat over each round neck.
-      // Its splayed sides return into the recessed soffit without
-      // extending through the dark slot below the upper fascia.
-      const [hx, hz] = at(u, -line);
-      concrete.add(casting([
-        [PIER_H - 0.18, 0.91, 0.97, 0, 0],
-        [PIER_H - 0.11, 1.03, 1.06, 0, 0],
-        [PIER_H, 1.14, 1.24, 0, 0],
-      ], 0.13, [0.29, 0.43, 0.62]), hx, 0, hz, turn);
       // The vertical returns stand proud of the upper fascia only.
       // Carry the lower course and its reveal straight past the column.
       const [bx, bz] = at(u, 0.32);
@@ -250,6 +245,21 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       for (let k = 0; k < n; k++) {
         const centre = u + 0.29 + (k + 0.5) * step;
         box(shade, centre, (lip + inner) / 2, level - 0.018, step - 0.038, 0.11, lip - inner);
+      }
+    }
+    // Close the four outside corners beneath the wraparound gallery.
+    // The end runs own the full turn, from the flank fascia to the
+    // first cross beam. Carry the soffit back to the stone return.
+    if (bays === 7) {
+      const outer = half + front - 0.35, beam = bearing(bays) + 0.29;
+      const span = outer - beam, depth = lip - back;
+      for (const side of [-1, 1]) {
+        const u = side * (beam + span / 2);
+        box(stone, u, back + 0.16, level - 0.15, span, 0.3, 0.32);
+        for (const t of [0.25, 0.75]) {
+          box(shade, u, lip - t * (depth - 0.32), level - 0.018,
+            span - 0.038, 0.11, (depth - 0.32) / 2 - 0.038);
+        }
       }
     }
     // Return the facing over the ends of the short slabs at the corners.
