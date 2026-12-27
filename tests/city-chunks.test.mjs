@@ -6,7 +6,7 @@ import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32Buff
   InstancedBufferGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
   Scene, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
-import { levelAt } from '../src/cities/shared/DistanceLOD.js';
+import { compactLevels, levelAt } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask } from '../src/cities/shared/RunBounds.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
@@ -2107,6 +2107,41 @@ test('distant instances reuse non-adjacent corners without crossing seams or cha
     } else assert.equal(extended.geometry, source);
   }
   assert.equal(source.index, null);
+});
+
+test('distant LOD keeps an existing source index when its earlier corner was remapped', () => {
+  const source = new BufferGeometry(), positions = [];
+  for (let face = 0; face < 18; face++) {
+    const x = face === 2 ? 0 : face;
+    positions.push(x, 0, 0, face, 1, 0, face, 0, 1);
+  }
+  const indices = Array.from({ length: 54 }, (_, i) => i);
+  indices[51] = 6; // The last face uses the first corner of face 2.
+  source.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  source.setIndex(indices);
+  const distant = compactLevels(source, true)[3];
+  // Face 2 can reuse corner 0. By face 17, face 0 has left the search
+  // window and the original reference to corner 6 still takes priority.
+  assert.equal(distant.index.getX(6), 0);
+  assert.equal(distant.index.getX(51), 6);
+  assert.deepEqual([...source.index.array], indices);
+});
+
+test('distant LOD resolves position bucket collisions across a rolling 16-face window', () => {
+  const source = new BufferGeometry(), positions = [];
+  // Multiples of 128 put all corners in one bucket, through two ring wraps.
+  for (let face = 0; face < 36; face++) {
+    const x = face * 128;
+    positions.push(x, 0, 0, x, 128, 0, x, 0, 128);
+  }
+  // The final face repeats corners from 16 and 17 faces ago respectively.
+  positions.push(20 * 128, 0, 0, 19 * 128, 128, 0, 36 * 128, 0, 128);
+  source.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  const levels = compactLevels(source, true);
+  assert.equal(levels[2], source);
+  const expected = Array.from({ length: 37 * 3 }, (_, i) => i);
+  expected[36 * 3] = 20 * 3;
+  assert.deepEqual([...levels[3].index.array], expected);
 });
 
 test('distant LOD validates its optional threshold and follows shadow-only instances', async () => {

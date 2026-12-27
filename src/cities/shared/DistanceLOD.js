@@ -41,16 +41,13 @@ export function compactLevels(geometry, distant = false) {
   if (!p || p.itemSize !== 3 || drawRange.start || drawRange.count !== Infinity ||
       Object.keys(morphAttributes).length || attrs.some(a => a.isInterleavedBufferAttribute)) return null;
   const count = index ? index.count : p.count;
-  // Most candidates differ in position. Check the three components once
-  // before walking the other attributes of a possible match.
   const positions = p.array;
   function samePosition(a, b) {
     const i = a * 3, j = b * 3;
     return positions[i] === positions[j] && positions[i + 1] === positions[j + 1] &&
       positions[i + 2] === positions[j + 2];
   }
-  function sameVertex(a, b) {
-    if (!samePosition(a, b)) return false;
+  function sameOtherAttributes(a, b) {
     for (const attr of attrs) {
       if (attr === p) continue;
       const { array, itemSize } = attr;
@@ -72,18 +69,36 @@ export function compactLevels(geometry, distant = false) {
   // A bounded window keeps setup linear. Reuse only a complete match,
   // including normals, UVs, colours and any custom vertex attributes.
   function reuse(indices, faces) {
+    // For the distant tier, link corners in the same position bucket.
+    // The ring holds the search window plus the triangle being inserted.
+    const latest = faces > 1 && typeof positions[0] === 'number' ? new Int32Array(128).fill(-1) : null;
+    const previous = latest && new Int32Array((faces + 1) * 3);
     let result = indices;
-    for (let face = 3; face < indices.length; face += 3) {
+    for (let face = 0; face < indices.length; face += 3) {
       const start = Math.max(0, face - faces * 3);
       for (let j = face; j < face + 3; j++) {
-        const vertex = indices[j];
-        for (let k = start; k < face; k++) {
-          const candidate = result[k];
-          if (indices[k] === vertex || candidate === vertex) break;
-          if (!sameVertex(vertex, candidate)) continue;
+        const vertex = indices[j], offset = vertex * 3;
+        const x = positions[offset], y = positions[offset + 1], z = positions[offset + 2];
+        let k = face - 1, match = vertex;
+        if (latest) {
+          // Mix all axes so flat surfaces spread across buckets. Collisions
+          // only add candidates: exact coordinates and attributes decide.
+          const key = (x * 997 + y * 991 + z * 983) & (latest.length - 1);
+          k = latest[key];
+          previous[j % previous.length] = k;
+          latest[key] = j;
+        }
+        // Walk newest to oldest, keeping the earliest match as before.
+        for (; k >= start; k = previous ? previous[k % previous.length] : k - 1) {
+          if (k >= face) continue;
+          const candidate = result[k], at = candidate * 3;
+          if (positions[at] !== x || positions[at + 1] !== y || positions[at + 2] !== z) continue;
+          if (indices[k] === vertex || candidate === vertex) match = vertex;
+          else if (sameOtherAttributes(vertex, candidate)) match = candidate;
+        }
+        if (match !== vertex) {
           if (result === indices) result = indices.slice();
-          result[j] = candidate;
-          break;
+          result[j] = match;
         }
       }
     }
