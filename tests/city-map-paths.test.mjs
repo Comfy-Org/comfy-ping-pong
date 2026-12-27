@@ -25,6 +25,24 @@ test('only opted-in map imports pack paths, resetting offsets for each ring', ()
   assert.equal(packed.name, feature.name);
 });
 
+test('closed rings restore a fresh final point in joined paths and holes', () => {
+  const ring = [[-123.4, 56.7], [2, 4], [8, -3], [-123.4, 56.7]];
+  const open = [...ring.slice(0, -1), [-123.3, 56.7]];
+  const areas = Array.from({ length: 12 }, (_, i) => ({
+    id: i + 1, kind: 'park', p: i % 2 ? open : ring,
+  }));
+  const packed = packIds(JSON.stringify({ areas, holes: [ring] }));
+  assert.equal(typeof packed.areas.paths, 'string');
+  const rows = featureRows(packed.areas);
+  assert.ok(rows[0].p.endsWith('!'));
+  assert.ok(!rows[1].p.endsWith('!'));
+  for (const [i, { p }] of rows.entries()) assert.deepEqual(projectPath(p, identity), areas[i].p);
+  assert.equal(packed.holes[0], rows[0].p);
+  const vertices = projectPath(packed.holes[0], identity);
+  assert.deepEqual(vertices, ring);
+  assert.notEqual(vertices[0], vertices.at(-1));
+});
+
 test('variable-length offsets preserve sign, digit boundaries and full-width sums', () => {
   const p = [[214748364.7, -214748364.8], [429496729.4, -429496729.6], [214748364.6, -214748364.9]];
   const short = [[0, 0], [1.5, -1.6], [3.1, -3.3], [3.1, -3.3]];
