@@ -74,9 +74,10 @@ export class AvenueSlabs extends Flat {
     // An unmatched end gets a transverse return into the corner paving.
     const matches = ([x, z], [u, v]) => Math.hypot(u - x, v - z) < 0.001;
     for (const run of runs) {
-      const { at, half, length, turn, endCut, kerbs, promenade } = run;
+      const { at, half, length, turn, endCut, kerbs, promenade, driveStart, driveEnd } = run;
       const boulevardSide = boulevard?.runs.includes(run) && run.side;
-      const keyed = kerbs || promenade || boulevardSide;
+      const driveway = driveStart || driveEnd;
+      const keyed = kerbs || promenade || boulevardSide || driveway;
       const first = at(0, 0), last = at(length, 0);
       const prev = runs.find(r => matches(first, r.at(r.length, 0)));
       const next = runs.find(r => matches(last, r.at(0, 0)));
@@ -85,9 +86,9 @@ export class AvenueSlabs extends Flat {
       const cutB = endCut ?? (next ? Math.tan((turn - next.turn) / 2) : 0);
       const n = bayCount(length), step = length / n;
       const inner = half * (1 - 2 * BORDER);
-      // Continue the scored files through the western bends at Boush,
-      // Pilot and Granby. Leave the straight eastern driveway link plain.
-      if (corners.includes(run) && last[0] < 120) {
+      // Carry the scored files around the bends. The straight eastern
+      // link instead shares its last two bays with a driveway.
+      if (corners.includes(run) && !driveway) {
         // On the west bends the last mitre runs under the tactile sill.
         // Put the full transverse course at the clear end of that panel.
         const west = last[0] < -100;
@@ -120,6 +121,9 @@ export class AvenueSlabs extends Flat {
       if (kerbs) valveSites(run, (t, d, i) => valves.set(i, [t, d]));
       let stagger = 0;
       for (let i = 0; i < n; i++) {
+        // The inlay occupies the end bay and part of its neighbour.
+        // Keep the existing transverse header on the far side.
+        if ((driveStart && i === 0) || (driveEnd && i === n - 1)) continue;
         let start = i * step, end = (i + 1) * step;
         const joint = header(i, n);
         if (joint && keyed) {
@@ -136,15 +140,27 @@ export class AvenueSlabs extends Flat {
           band(end - 0.22, end);
           end -= 0.22;
         }
-        if (kerbs) {
+        const atStart = driveStart && i === 1;
+        if (atStart || (driveEnd && i === n - 2)) {
+          if (atStart) {
+            start = driveStart;
+            this.drivePaving(point, 0, start, true, inner, shadows);
+          } else {
+            end = length - driveEnd;
+            this.drivePaving(point, end, length, false, inner, shadows);
+          }
+          this.brambletonPanel(point, start, end, inner, i, { divisions: Math.max(1, Math.round((end - start) / 0.95)) });
+          continue;
+        }
+        if (kerbs || driveway) {
           // A small clay key between successive cross bands. Keep it
           // on a full pour, away from the curb drops and valve bays.
           const mid = (start + end) / 2;
-          if (i % 4 === 1 && i < n - 1 && !valves.has(i) &&
+          if (kerbs && i % 4 === 1 && i < n - 1 && !valves.has(i) &&
               kerbs.some(([a, b]) => mid > a + 1.6 && mid < b - 1.6)) {
             this.inlaidPanel(point, start, end, inner, i, at, shadows);
           } else {
-            this.brambletonPanel(point, start, end, inner, i, { valve: valves.get(i) });
+            this.brambletonPanel(point, start, end, inner, i, { valve: valves?.get(i) });
           }
           continue;
         }
@@ -206,6 +222,59 @@ export class AvenueSlabs extends Flat {
       }
     }
     if (valve) this.socket(point, ...valve);
+  }
+
+  // Flush herringbone between two files of granite. The paired half
+  // stones at the drive axis follow the same mitre as the outer walk.
+  drivePaving(point, start, end, atStart, inner, shadows) {
+    const a = start + (atStart ? 0.07 : 0.2);
+    const b = end - (atStart ? 0.2 : 0.07);
+    const rows = 10, pitch = 0.105, span = rows * pitch / 2;
+    const cols = Math.round((b - a) / pitch);
+    const stone = (l, r, top, bottom, light) => {
+      const edge = (s, tone, y) => {
+        const p = (t, d) => point(t, d, 0.5 + (t - (l + r) / 2) * 0.4, 0.5 + d * 0.34, tone, y);
+        return [p(l + s, top - s), p(r - s, top - s), p(r - s, bottom + s), p(l + s, bottom + s)];
+      };
+      this.bevel(edge(0, 0.19, -0.006), edge(0.008, light, 0));
+    };
+    stone(start, a, inner, -inner, atStart ? 0.46 : 0.74);
+    stone(b, end, inner, -inner, atStart ? 0.74 : 0.46);
+    const count = Math.round((b - a) / 0.65);
+    for (let i = 0; i < count; i++) {
+      const l = a + i * (b - a) / count, r = a + (i + 1) * (b - a) / count;
+      const tone = i % 2 ? 0.79 : 0.86;
+      stone(l, r, inner, span, tone);
+      stone(l, r, -span, -inner, tone);
+    }
+
+    // Each diagonal repeats two stretchers and two headers. Include
+    // the half bricks cut by the frame on all four sides.
+    for (let j = -1; j < rows; j++) for (let i = -1; i < cols; i++) {
+      if ((i + j) % 2) continue;
+      const along = (i + j) % 4 === 0;
+      const left = Math.max(0, i), right = Math.min(cols, i + (along ? 2 : 1));
+      const top = Math.max(0, j), bottom = Math.min(rows, j + (along ? 1 : 2));
+      if (left === right || top === bottom) continue;
+      const brick = (s, tone, y) => {
+        const p = (u, v) => {
+          const x = u ? right : left, z = v ? bottom : top;
+          const short = along ? v : u, long = along ? x - i : z - j;
+          return point(a + x * (b - a) / cols + (u ? -s : s), span - z * pitch + (v ? s : -s),
+            (i + 3 * j + 0.08 + short * 0.84) / 20, (0.16 + long * 0.34) * BORDER, tone, y);
+        };
+        return [p(0, 0), p(1, 0), p(1, 1), p(0, 1)];
+      };
+      this.bevel(brick(0, 0.27, -0.005), brick(0.005, 1, 0));
+    }
+    if (shadows) {
+      const rim = s => [[a - s, span + s], [b + s, span + s], [b + s, -span - s], [a - s, -span - s]]
+        .map(([t, d]) => {
+          const [x, , z] = point(t, d);
+          return [x, z];
+        });
+      shadows.patch(0, STREET, 0, 0, [[rim(-0.024), 0], [rim(0), 0.38], [rim(0.045), 0]], 0.001);
+    }
   }
 
   // Clip the four adjoining flags to the same diamond. The extra

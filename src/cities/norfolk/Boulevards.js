@@ -273,6 +273,18 @@ function brambletonWalks(avenue, roads, paved, trees) {
   });
   const corners = segments(returns).map(({ at, length, road, u, v }) =>
     ({ at, length, half: road.width / 2, turn: Math.atan2(-v, u) }));
+  // A through driveway splits the sidewalk at its centreline. Pair
+  // only the long, straight approaches with room for two bays on
+  // either side. This includes the short link east of Saint Pauls.
+  const approaches = [...runs, ...corners].filter(r => r.length >= 7);
+  for (const { road, x, z } of cuts) {
+    if (road.kind !== 'service') continue;
+    const atDrive = ([u, v]) => Math.hypot(u - x, v - z) < 0.01;
+    const before = approaches.find(r => atDrive(r.at(r.length, 0)));
+    const after = approaches.find(r => atDrive(r.at(0, 0)));
+    if (!before || !after) continue;
+    before.driveEnd = after.driveStart = road.width / 2;
+  }
   // Reserve a metre for the radial brick course plus the edge of
   // the adjoining flags. Keep the narrower wells in their fitted seats.
   const wellBorders = wells.filter(([x, z]) =>
