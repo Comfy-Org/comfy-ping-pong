@@ -28,13 +28,19 @@ export function treeWellCasting(round=false,court=false,segments=96){
       quad(color,inner(start,r,h),inner(end,r,h),outer(end,s,k),outer(start,s,k));
     };
     // Shallow ridges of earth under the casting's bevel.
-    band('#302a20',.15,.005,.34,.005);
     if(court){
-      // Uneven earth sits just below the rolled inner ring.
-      const soil=t=>point(t,.373,.009+.002*Math.sin(17*t)+.002*Math.cos(5*t));
-      quad('#503d2e',point(a,.34,.005),point(b,.34,.005),soil(b),soil(a));
-      quad('#3b3024',soil(a),soil(b),point(b,.404,.006),point(a,.404,.006));
-    }else band('#574734',.34,.005,.404,.006);
+      // Break up the smooth bowl under the root flares. Shallow
+      // facets catch light before dropping into shadow under the iron.
+      const earth=(t,r,h)=>point(t,r,h+.002*Math.sin(17*t+35*r)+.002*Math.cos(9*t-49*r));
+      const soil=(r,h,s,k,color)=>quad(color,earth(a,r,h),earth(b,r,h),earth(b,s,k),earth(a,s,k));
+      soil(.15,.006,.292,.007,'#392f23');
+      soil(.292,.007,.347,.011,'#594332');
+      soil(.347,.011,.38,.009,'#4a3b30');
+      soil(.38,.009,.404,.006,'#32291f');
+    }else{
+      band('#302a20',.15,.005,.34,.005);
+      band('#574734',.34,.005,.404,.006);
+    }
     band(recess,.404,.006,.404,.008);
     band(recess,.404,.005,.644,.005,point,round ? point : square);
     band(edge,.404,.008,.415,.015);
@@ -163,7 +169,7 @@ function treeShade(trees){
     const value=Math.round(174*(1-THREE.MathUtils.smoothstep(y,1.4,6.2)));
     return 'rgb('+value+','+value+','+value+')';
   };
-  for(const {x,z,branches,foot} of trees){
+  for(const {x,z,branches,foot,trunk} of trees){
     ctx.save();
     ctx.beginPath();ctx.rect(-2,-6.5,8,8);ctx.clip();
     // Project the same branches as the mesh. Keep the root shadow
@@ -174,6 +180,21 @@ function treeShade(trees){
       return [a-x+sunX*rise,b-z+sunZ*rise,r];
     };
     ctx.globalCompositeOperation='lighten';
+    // The sculpted bole is narrower than the stock tube and flares
+    // unevenly. Project its actual faces as one silhouette, keeping one
+    // winding so the two sides cannot cancel in the canvas fill.
+    const pos=trunk.attributes.position,indices=trunk.index.array;
+    const points=Array.from({length:pos.count},(_,i)=>project([pos.getX(i),pos.getY(i),pos.getZ(i)]));
+    ctx.beginPath();
+    for(let i=0;i<indices.length;i+=3){
+      const [ax,az]=points[indices[i]],[bx,bz]=points[indices[i+1]],[cx,cz]=points[indices[i+2]];
+      if((bx-ax)*(cz-az)<=(bz-az)*(cx-ax))continue;
+      ctx.moveTo(ax,az);ctx.lineTo(bx,bz);ctx.lineTo(cx,cz);ctx.closePath();
+    }
+    const trunkShade=ctx.createLinearGradient(0,0,6*sunX,6*sunZ);
+    for(let y=0;y<=6;y++)trunkShade.addColorStop(y/6,intensity(y));
+    ctx.fillStyle=trunkShade;ctx.filter='blur(.85px)';ctx.fill();
+
     for(const path of branches){
       // Fill one union per limb so bends do not darken from overlapping
       // strokes. Taper each segment to the actual radius at the next node.
@@ -234,10 +255,16 @@ function treeShade(trees){
     ctx.beginPath();
     for(const [a,b] of foot)ctx.lineTo(a,b);
     ctx.closePath();
-    // Two contact distances follow the actual flared outline. The
-    // diffuse edge reaches the ring only where a root touches it.
+    // Keep a dark contact edge against the shaded sides of the toes.
+    // The sun-facing hollows retain a sliver of visible soil.
+    ctx.save();
+    ctx.shadowOffsetX=.018*sunX*scale;ctx.shadowOffsetY=.018*sunZ*scale;
+    ctx.shadowColor='white';
+    ctx.filter='blur(1.15px)';
+    ctx.fillStyle='rgba(255,255,255,.82)';ctx.fill();
+    ctx.restore();
     ctx.fillStyle='white';ctx.fill();
-    for(const [width,blur,alpha] of [[.13,2.4,.46],[.038,.56,.91]]){
+    for(const [width,blur,alpha] of [[.088,1.78,.49],[.026,.52,.96]]){
       ctx.filter='blur('+blur+'px)';
       ctx.strokeStyle='rgba(255,255,255,'+alpha+')';
       ctx.lineJoin='round';ctx.lineWidth=width;ctx.stroke();
