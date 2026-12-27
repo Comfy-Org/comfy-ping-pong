@@ -4,7 +4,7 @@
 import { surveyedTracks } from './ChestnutStreetcar.js';
 import * as THREE from 'three';
 import {contactPatches} from './CycleGeometry.js';
-import {promenadePaving} from './PromenadePaving.js';
+import {promenadeAsphalt, promenadePaving} from './PromenadePaving.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
 import { pier17EndRoof, pier17EndCorners, pier17RoofFinish } from './Pier17BayEnd.js';
 import { wingRoof } from './Pier17WingRoof.js';
@@ -517,10 +517,21 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     const t=i/10,u=-610+10*t;
     flare.push([u,curb(u)-1.91*t*t*(3-2*t)]);
   }
-  flare.push([-579,curb(-579)-1.91],[south,greenStreetCurb(south)]);
+  // Ease back onto the Green Street tangent over the last 14 m.
+  // Both the pan and the cycle strip follow the same stations.
+  const bend=-586;
+  for(let i=0;i<=12;i++){
+    const t=i/12,u=THREE.MathUtils.lerp(bend,south,t);
+    flare.push([u,THREE.MathUtils.lerp(curb(u)-1.91,greenStreetCurb(u),t*t*(3-2*t))]);
+  }
   // The roadway starts at the Pier 19 seam two metres before the
   // track-bed joint. Align both sides to the existing median there.
-  fill(roads,[[a,outbound(a)+4.3],...quay,...flare.slice().reverse(),[a,curb(a)]],-.09);
+  // Continue the museum roadway pours to the freight driveway.
+  // Split along the cycle strip rather than across the carriageway.
+  const {street,lane}=promenadeAsphalt(roads);
+  const edge=[[a,curb(a)],...flare].map(([u,v])=>[u,v-2.28]);
+  fill(street,[[a,outbound(a)+4.3],...quay,...edge.slice().reverse()],-.09);
+  fill(lane,[[a,curb(a)],...flare,...edge.slice().reverse()],-.09);
   // The driveway and triangular returns have the same grade for feet and
   // visible paving. Estimated dimensions from the aerial and street views.
   const toe=crossing.map(u=>[u,curb(u)]);
@@ -572,7 +583,8 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   });
   const approach=[...before,...rampSamples(0),...toe,...rampSamples(1).reverse(),...after];
   const rise=u=>Math.min(1,Math.max(0,crossing[0]-u,u-crossing[1])/splay);
-  const pan=u=>u===a ? .15 : .26+.10*THREE.MathUtils.smoothstep(rise(u),0,1);
+  const blend=u=>THREE.MathUtils.smoothstep(u,bend,south);
+  const pan=u=>u===a ? .15 : .26+.10*THREE.MathUtils.smoothstep(rise(u),0,1)-.013*blend(u);
   let previous;
   for(const [u,v] of approach){
     const width=pan(u);
@@ -581,7 +593,7 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
       // the flares produced an overlapping lip at the lowered driveway.
       const offset=d<0 ? 0 : d<=.115 ? d : .115+(d-.115)*(width-.115)/(.36-.115);
       const [x,z]=xy([u,v-offset]);
-      const top=d<0 ? apronY : d===.36 && u===south ? -.084 : h;
+      const top=d<0 ? apronY : d===.36 ? h-.005*blend(u) : h;
       return [x,THREE.MathUtils.lerp(-.077,top,rise(u)),z];
     });
     if(previous)for(let i=1;i<profile.length;i++){
@@ -592,22 +604,28 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   }
   const land=wall(xy([-668,west(-668)+1.94]),xy([south,west(south)+1.94]));
   ground.slab(land,m.trim,0,land.length,-.10,.055,-.07,.07);
-  const green=roads.clone();green.color.set('#97e6c2').multiplyScalar(1.55);green.emissive.set('#244538');
+  const green=roads.clone();green.color.set('#97e6c2').multiplyScalar(1.55);green.emissive.set('#305e4b');
   green.polygonOffset=true;green.polygonOffsetUnits=-1;
   const inlandLane=band(a,-589,west,1.99,3.81);
   fill(green,inlandLane,-.077);
   line(m.white,inlandLane[2],inlandLane[3],.095,-.055);
   // Use the same cross sections for the painted way and the pan.
   // Keep the lane clear of the gutter, with a continuous road edge.
-  for(let i=1;i<approach.length-1;i++){
+  const outside=(u,v)=>[u,v-1.93-.02*blend(u)];
+  const inside=(u,v)=>[u,v-pan(u)-.083*blend(u)];
+  const laneGrade=(x,z)=>-.077+.003*blend(pierCoordinates(x,z)[0]);
+  for(let i=1;i<approach.length;i++){
     const [u,v]=approach[i-1],[x,y]=approach[i];
-    fill(green,[[u,v-pan(u)],[u,v-1.93],[x,y-1.93],[x,y-pan(x)]],-.077);
-    line(m.white,[u,v-1.93],[x,y-1.93],.095,-.055);
+    const l=outside(u,v),r=outside(x,y);
+    fill(green,[inside(u,v),l,r,inside(x,y)],laneGrade);
+    line(m.white,[u,l[1]-.04],[x,r[1]-.04],.08,-.068);
+    if(u>=bend)line(m.white,[u,v-.39],[x,y-.39],.08,-.068);
   }
   // Start the divider's shift before the curb flares, keeping
   // an estimated 3.3 m traffic lane beside the cycle lane at the throat.
-  const dash=u=>[u,curb(u)-6.55-.59*THREE.MathUtils.smoothstep(u,-616,-600)];
-  for(let u=-663;u<-581;u+=12)line(m.white,dash(u),dash(u+3),.12,-.063);
+  const dash=u=>[u,THREE.MathUtils.lerp(curb(u)-6.55-.59*THREE.MathUtils.smoothstep(u,-616,-600),
+    greenStreetCurb(u)-6.04,blend(u))];
+  for(let u=-663;u<south;u+=12)line(m.white,dash(u),dash(u+3),.12,-.063);
   const brick=palmMedianPaving(concrete,pier17MedianPalms,{left:north,right:south,near:-26,far:-7});
   fill(brick,[...inland,...quay.reverse()],-.081);
   for(const offset of islands){

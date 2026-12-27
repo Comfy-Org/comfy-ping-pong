@@ -98,6 +98,11 @@ export function allowPierFifteen(extend,colliders){
   allowPier17Front(extend,colliders);
   allowMuseumEntrance(extend,colliders);
   for(const ring of [quay,southApronWalk,northHeadWalk,sidewalk,cross,island])allowFootprint(ring.map(xy),extend,.13,.24);
+  // Both quay footprints inset their common edge. The Fog Bridge
+  // walk already overlaps them inland. Join the curb side on the
+  // existing sidewalk too, clear of the gutter and bike lane.
+  const seam=[north-1,north+1];
+  allowFootprint([[seam[0],0],[seam[1],0],[seam[1],3.4],[seam[0],3.4]].map(xy),extend,.13,.24);
   allowFootprint([[-599,259],[-596.8,259],[-596.8,262.5],[-599,262.5]].map(xy),extend,.13);
   // Bridge the two paving polygons across their coincident survey edge.
   // The seam bridge must also stop short of the mechanical screen.
@@ -1015,13 +1020,15 @@ function greenStreetLanes(batch,ground,wall,m,roads,paving,track){
   const green=roads.clone();
   green.color.set('#97e6c2').multiplyScalar(1.55);
   green.emissive.set('#305e4b');
-  const path=[-559.83,...cycleBend,-466];
+  // Pick up Pier 17 at the shared curb joint. Leave the Green Street
+  // crossing and both ramp flares free of the coloured surface.
+  const stretches=[[north,-563.68],[-559.83,...cycleBend,-466]];
   const band=(u,offset)=>{
     const shift=cycleShift(u);
     return xy([u,curb(u)-1.19-1.67*shift-offset]);
   };
   const lateral=(u,d,y)=>{const [x,z]=band(u,d);return [x,y,z];};
-  for(let i=1;i<path.length;i++){
+  for(const path of stretches)for(let i=1;i<path.length;i++){
     const a=path[i-1],b=path[i];
     for(const [mat,lo,hi,h] of [[green,-.76,.76,-.074],[m.white,-.84,-.76,-.068],[m.white,.76,.84,-.068]])
       batch.quad(mat,lateral(a,lo,h),lateral(b,lo,h),lateral(b,hi,h),lateral(a,hi,h));

@@ -102,6 +102,15 @@ export function pier17RoofFinish(solid,w,gable,setback,bays) {
       ctx.fillRect(valley,y,width,1);
     }
   }
+  // The valley on the long lower pitch reads as a broad, cool
+  // streak in the aerial. Taper the wash with the fall of the sheet.
+  const runoff=ctx.createLinearGradient(valley-26,0,valley+18,0);
+  runoff.addColorStop(0,'rgba(49,63,76,0)');
+  runoff.addColorStop(.53,'rgba(49,63,76,.12)');
+  runoff.addColorStop(.59,'rgba(49,63,76,.48)');
+  runoff.addColorStop(1,'rgba(49,63,76,0)');
+  ctx.fillStyle=runoff;
+  ctx.fillRect(valley-26,0,44,sheet.height);
   const ao=new THREE.CanvasTexture(sheet);
   const [x,z]=w.origin;
   ao.matrixAutoUpdate=false;
@@ -849,11 +858,20 @@ export function wingSiding(w,solid,{start=wingCap,end=start,shaded=false}={}) {
     shader.fragmentShader='uniform vec4 roofLine;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 p=vMapUv/vec2(${paint.map.repeat.x},${paint.map.repeat.y});
       float wash=texture2D(map,vMapUv*vec2(2.7,.19)).r;
-      float tone=fract(sin(floor(p.y/${pitch})*41.3)*347.1);
+      float board=p.y/${pitch};
+      float tone=fract(sin(floor(board)*41.3)*347.1);
+      float lap=1.-smoothstep(.01,.20,fract(board));
+      float resolved=1.-smoothstep(.16,1.,fwidth(board));
+      // Break up the long laps without projecting a second set
+      // of board joints down the wall. Soften at distance.
+      float grain=texture2D(map,vMapUv*vec2(1.13,1.47)+vec2(tone,.0)).g;
       float top=roofLine.x-p.x*roofLine.y;
       float edge=smoothstep(.08,.60,top-p.y)*smoothstep(.05,.56,p.y);
       float corner=roofLine.w*(1.-smoothstep(0.,1.05,roofLine.z-p.x));
-      outgoingLight*=mix(.56,1.,edge)*(.40+.72*wash+.15*tone)*(1.-.42*corner);
+      float weather=mix(.75,1.13,smoothstep(.46,.93,wash));
+      float base=mix(.66,1.,smoothstep(.68,2.65,p.y));
+      outgoingLight*=mix(.48,1.,edge)*weather*base
+        *(1.-.45*corner)*(1.+resolved*(.21*(tone-.5)+.31*(grain-.78)-.36*lap));
       #include <opaque_fragment>
     `);
   };
@@ -874,12 +892,17 @@ function glassBay(batch,w,solid) {
   const cap=wingCap;
   const roof=x=>8.02-.90*x/w.length;
   const door=11.43, stop=12.49;
+  // The darker concrete stem wraps below the painted laps at the
+  // apron. Its exposed height and colour are estimated from 0496.
+  cement.map=surfaceMap(new URL('./textures/ferry-promenade-concrete.webp',import.meta.url).href);
+  cement.map.repeat.set(.31,.42);
+  cement.userData={wallTiling:true,wallBasis:[w.tx,w.tz]};
   siding(0,left,.79,cap);
   siding(left,right,head,cap);
   siding(right,door,.79,cap);
   siding(door,stop,2.24,cap);
   siding(stop,w.length,.79,cap);
-  cement.emissive.set('#545d65');
+  cement.emissive.set('#35434e');
   for(const [a,b] of [[0,left],[right,door],[stop,w.length]]){
     w.box(cement,a,b,.045,.79,-.22,.01);
     w.box(flashing,a,b,.78,.825,-.01,.048);
@@ -906,14 +929,25 @@ function glassBay(batch,w,solid) {
   w.box(lining,right-.05,right,.08,head,-3.68,-.26);
   w.box(lining,left,right,head,head+.05,-3.68,-.24);
   w.box(oak,left+.12,right-.12,.12,.27,-3.65,-3.55);
-  for(const y of [2.65,3.63])w.box(lining,left,right,y,y+.08,-3.64,-3.53);
+  // The upper lights in the oblique pick up the bright lagoon on
+  // the right and the darker interior structure on the left. Set the
+  // borrowed light behind the door so it moves in parallax on foot.
+  const bounce=solid('#315154');
+  bounce.emissive.set('#387577');
+  w.box(bounce,left+2.16,right-.15,1.16,head-.38,-3.65,-3.61);
+  for(const y of [1.56,2.65,3.63])w.box(lining,left,right,y,y+.11,-3.60,-3.48);
+  for(const x of [left+2.18,left+4.46,right-.81]){
+    w.box(lining,x-.09,x+.09,sill,head,-3.58,-3.32);
+    w.box(lining,x-.07,x+.07,head-.42,head,-3.4,-.57);
+  }
+  w.box(lining,left,right,head-.28,head,-1.08,-.74);
   const probe=new RoomReflectionProbe(new URL('./textures/pier-17-bay-door-reflection.webp',import.meta.url).href,{
     origin:xy([-614.97,255.85]),axis:[1,0],min:[-70,-2.2,-70],max:[70,32,70],capture:[0,2.35,0],
   });
   const pane=solid('#092f36',.21);
   pane.emissive.set('#10302c');
-  pane.transparent=true; pane.opacity=.84; pane.depthWrite=false;
-  probe.apply(pane,{strength:.46,blur:.19,normalWeight:.22});
+  pane.transparent=true; pane.opacity=.66; pane.depthWrite=false;
+  probe.apply(pane,{strength:.43,blur:.11,normalWeight:.16});
   // Six separately framed bands across the opening in the east elevation.
   // Recess the glass in the rails. Slight changes of tilt break the single
   // broad reflection into the sky and water bands visible from the apron.
@@ -927,7 +961,7 @@ function glassBay(batch,w,solid) {
       float h=(vRoomWorld.y-${sill})/${rowHeight};
       float shade=smoothstep(.0,.085,fract(h))*(1.-smoothstep(.79,1.,fract(h)));
       float sky=smoothstep(0.,.7,h)*(1.-smoothstep(4.4,6.,h));
-      outgoingLight*=vec3(.51,.85,.88)*(.50+.50*shade)*(.52+.48*sky);
+      outgoingLight*=vec3(.41,.86,.75)*(.40+.60*shade)*(.40+.60*sky);
       #include <opaque_fragment>
     `);
   };

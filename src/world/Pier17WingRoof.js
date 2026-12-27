@@ -7,7 +7,7 @@ export const dockBayCount=length=>Math.round(length/9.5);
 // membrane, lower wing and shed meet along a single valley.
 // Heights between the two gables and sizes of the flashings are estimates.
 export function wingRoof(batch, front, dock, stepWall, gable, setback, bays, membrane, m) {
-  const patch=28/bays, last=64/bays, step=(bays-2)/bays;
+  const lastTruss=64, patch=28/bays, last=lastTruss/bays, step=(bays-2)/bays;
   const count=dockBayCount(dock.length);
   const covered=(count-2)*(dock.length/count);
   const western=membrane.clone();
@@ -47,13 +47,36 @@ export function wingRoof(batch, front, dock, stepWall, gable, setback, bays, mem
   batch.triangle(western,high,curb(0),start);
   batch.triangle(m.reveal,high,curb(0),front.point(front.length,6.65,0));
   beam(batch,lead,high,curb(0),.115);
-  for(let i=0;i<bays-2;i++){
+  for(let i=0;i<lastTruss;i++){
     const a=i/bays,b=(i+1)/bays;
     strip(a<patch?western:membrane,a,b,0,1,0);
     // A dark channel, with a folded upstand along the lower roof.
     strip(m.sash,a,b,0,.026,.022);
     strip(lead,a,b,.026,.034,.065);
     batch.quad(lead,cross(a,.026),cross(b,.026),lift(cross(b,.026),.065),lift(cross(a,.026),.065));
+  }
+  // The parapet climbs above the canopy at the last two dock bays.
+  // Here the roof reverses fall. Fold two planes along the high diagonal
+  // visible in 0496 instead of twisting six strips through the transition.
+  const hip=curb(step),low=curb(last);
+  const apron=membrane.clone();
+  apron.color.set('#d7e1ee');
+  apron.emissive.set('#afbdcc');
+  batch.triangle(apron,join,low,hip);
+  batch.triangle(membrane,join,hip,corner);
+  const fold=(a,b,halfWidth,h,mat)=>{
+    const dx=b[0]-a[0],dz=b[2]-a[2],f=halfWidth/Math.hypot(dx,dz);
+    const lip=([x,y,z],side)=>[x+side*dz*f,y+h,z-side*dx*f];
+    batch.quad(mat,lip(a,-1),lip(b,-1),lip(b,1),lip(a,1));
+  };
+  fold(join,hip,.17,.033,western);
+  fold(join,corner,.24,.039,lead);
+  // Carry the low wing's sheet joints into the hip from the straight
+  // run. Stop each one on the fold, clear of the parapet returns.
+  for(let i=1;i<4;i++){
+    const t=i/4;
+    fold(mix(join,low,t),mix(join,hip,t),.042,.016,lead);
+    fold(mix(join,hip,t),mix(corner,hip,t),.042,.016,lead);
   }
   strip(lead,patch-.002,patch,.034,1,.028);
   beam(batch,lead,west,start,.24);
