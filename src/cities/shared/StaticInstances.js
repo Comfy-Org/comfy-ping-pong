@@ -1,6 +1,6 @@
 import { Box3, DynamicDrawUsage, Frustum, Matrix4, Object3D } from 'three';
 import { queueUpload } from './BufferUpdates.js';
-import { compactLevels, detailRadius } from './DistanceLOD.js';
+import { detailRadius, levelsThrough } from './DistanceLOD.js';
 import { ALL_PLANES, clipperFor, runBounds } from './RunBounds.js';
 
 const RUN = 8;
@@ -38,7 +38,7 @@ function instanceBounds(box, matrix) {
 // Keep the first tier's original index so each real change retains its
 // distance and the previous level stays on the same side of that boundary.
 function firstTier(levels, tier) {
-  while (tier > 0 && levels[tier] === levels[tier - 1]) tier--;
+  while (tier > 0 && tier < levels.length && levels[tier] === levels[tier - 1]) tier--;
   return tier;
 }
 
@@ -240,17 +240,14 @@ export function staticInstances(root, lod, perPass) {
               radius = level && detailRadius(level, batch.level, lod);
             }
           }
-          // Resolve identical tiers immediately so the rest of the batch
-          // can skip distance checks below the finest distinct geometry.
+          // Resolve the mid boundary first. When it shares the source,
+          // a mid-range instance ends the search for finer geometry.
           if (pending) {
             if (level || mesh.geometry !== pending) {
-              const distant = lod.distantAt !== undefined;
-              // Even a source with no adjacent matches may share vertices
-              // across a longer strip. Keep that boundary until first use.
-              levels = batch.levels = compactLevels(pending) ?? (distant ? [pending, pending, pending] : null);
+              levels = batch.levels = levelsThrough(pending, 1);
               batch.pending = null;
-              batch.coarsest = distant ? 3 : levels ? firstTier(levels, 2) : 0;
-              level = levels ? firstTier(levels, level) : 0;
+              if (levels) level = firstTier(levels, level);
+              else level = batch.coarsest = 0;
               radius = level && detailRadius(level, batch.level, lod);
             }
             pending = null; // Later instances can only narrow this frame's search.
@@ -275,11 +272,12 @@ export function staticInstances(root, lod, perPass) {
         mesh.visible = true;
         batch.hidden = false;
       }
-      // Wait for the nearest submitted instance, including shadow casters,
-      // before doing the wider search. A nearer one can cancel it mid-batch.
-      if (count && level === 3 && levels.length === 3) {
-        levels = batch.levels = compactLevels(levels[0], true);
-        level = batch.coarsest = levels ? firstTier(levels, 3) : 0;
+      // A nearer draw or shadow caster can cancel either vertex search.
+      // Build only through the tier selected after applying hysteresis.
+      if (count && levels && level >= levels.length) {
+        levels = batch.levels = levelsThrough(levels[0], level);
+        level = firstTier(levels, level);
+        batch.coarsest = firstTier(levels, batch.coarsest);
       }
       // A near draw starts outward hysteresis even before compaction.
       // Hidden batches keep nominal thresholds until first submission.

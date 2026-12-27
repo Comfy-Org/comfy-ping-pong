@@ -785,6 +785,38 @@ test('instance LOD defers the index scan through near draws and the outward marg
   assert.equal(reads.mock.callCount(), source.index.count);
 });
 
+test('a mid-range shadow caster defers adjacent-face reuse through the far hysteresis margin', () => {
+  const source = panel();
+  const uv = source.attributes.uv, values = uv.array;
+  let reads = 0;
+  Object.defineProperty(uv, 'array', { get() { reads++; return values; } });
+  const row = new InstancedMesh(source, undefined, 2);
+  row.setMatrixAt(0, new Matrix4().makeTranslation(100, 0, 0));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('panels', row, {
+    instanceLOD: { midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3 },
+  });
+  const view = new Box3(new Vector3(99, -1, -1), new Vector3(102, 2, 1));
+  const sun = view.clone().translate(new Vector3(-100, 0, 0));
+  chunks.update(at(-15), view, sun);
+  const mid = row.geometry;
+  assert.deepEqual([...mid.index.array], [0, 1, 2, 6, 7, 8]);
+  chunks.update(at(-22), view, sun);
+  assert.equal(row.geometry, mid);
+  assert.equal(reads, 0);
+  chunks.update(at(-23), view, sun);
+  const far = row.geometry, scanned = reads;
+  assert.ok(scanned > 0);
+  assert.deepEqual([...far.index.array], [0, 1, 2, 1, 7, 8]);
+  chunks.update(at(-18), view, sun);
+  assert.equal(row.geometry, far);
+  chunks.update(at(-17), view, sun);
+  assert.equal(row.geometry, mid);
+  chunks.update(at(-17), view);
+  assert.equal(row.geometry, far);
+  assert.equal(reads, scanned);
+});
+
 test('hidden instances defer LOD and use nominal thresholds on their first shadow draw', t => {
   const source = panel().setIndex([0, 1, 2, 2, 2, 6, 6, 7, 8]);
   const reads = t.mock.method(source.index, 'getX');
