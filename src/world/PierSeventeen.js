@@ -627,18 +627,47 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     greenStreetCurb(u)-6.04,blend(u))];
   for(let u=-663;u<south;u+=12)line(m.white,dash(u),dash(u+3),.12,-.063);
   const brick=palmMedianPaving(concrete,pier17MedianPalms,{left:north,right:south,near:-26,far:-7});
-  fill(brick,[...inland,...quay.reverse()],-.081);
+  // Carry the Pier 19 stone track bed through to the Green Street
+  // taper. Keep the warmer brick on the raised palm islands only.
+  const bed=roads.clone();
+  bed.map=new THREE.TextureLoader().load(new URL('./textures/marina-cobbles.webp',import.meta.url).href);
+  bed.map.colorSpace=THREE.SRGBColorSpace;
+  bed.map.wrapS=bed.map.wrapT=THREE.RepeatWrapping;
+  bed.map.anisotropy=8;
+  bed.color.set('#fffaf2');
+  bed.userData.groundTiling=true;
+  const axis=wall(xy(quay[0]),xy(quay[1]));
+  const txBed=axis.tx*.51,tzBed=axis.tz*.51;
+  bed.map.matrixAutoUpdate=false;
+  bed.map.matrix.set(txBed,-tzBed,0,tzBed,txBed,0,0,0,1);
+  // The asphalt shoulders finish just inside the island edges.
+  for(const [side,margin] of [[inland,.61],[quay,-.11]]){
+    const inner=side.slice(0,2).map(([u,v])=>[u,v+margin]);
+    fill(street,[side[0],side[1],side[2],...inner.slice().reverse()],-.082);
+    side.splice(0,2,...inner);
+  }
+  fill(bed,[...inland,...quay.reverse()],-.082);
   for(const offset of islands){
     // Leave at least 1.47 m from each car centreline to its island.
     const tip=-588,lo=-1.35,hi=offset<0 ? .82 : 1.35;
-    const ring=[[north,lo],[tip-1.6,lo],[tip-.82,lo+.09],[tip-.25,lo+.34],[tip,lo+.78],
-      [tip,hi-.78],[tip-.25,hi-.34],[tip-.82,hi-.09],[tip-1.6,hi],[north,hi]]
-      .map(([u,d])=>[u,outbound(u)+offset+d]);
-    fill(brick,ring,.082);
-    for(let i=1;i<ring.length;i++){
-      const edge=wall(xy(ring[i-1]),xy(ring[i]));
-      edge.panel(m.reveal,0,edge.length,-.09,.014);
-      edge.panel(m.trim,0,edge.length,.014,.082);
+    // Parallel granite courses turn around each nose, following the
+    // same outline at rail level. Widths match the Pier 19 section.
+    const ring=d=>[[north,lo+d],[tip-1.6,lo+d],[tip-.82-.26*d,lo+.09+.96*d],
+      [tip-.25-.65*d,lo+.34+.80*d],[tip-d,lo+.78+.24*d],
+      [tip-d,hi-.78-.24*d],[tip-.25-.65*d,hi-.34-.80*d],
+      [tip-.82-.26*d,hi-.09-.96*d],[tip-1.6,hi-d],[north,hi-d]]
+      .map(([u,v])=>[u,outbound(u)+offset+v]);
+    fill(brick,ring(.19),.085);
+    const course=(d,h)=>ring(d).map(loc=>{
+      const [x,z]=xy(loc);
+      return [x,h,z];
+    });
+    let inner=course(.19,.085);
+    for(const [d,h,mat] of [[.035,.085,paving.cap],[0,.055,paving.cap],[0,-.082,paving.face]]){
+      const outer=course(d,h);
+      for(let i=1;i<outer.length;i++)
+        ground.quad(mat,inner[i-1],inner[i],outer[i],outer[i-1]);
+      inner=outer;
     }
   }
   // Diagonal painted buffer on the landward side at the island end.
@@ -663,7 +692,7 @@ const monitorBays=72;
 // The lagoon-side infill ends beyond the membrane change and before
 // the first ladder in the NorCal 0496 oblique. Fit to the truss grid.
 const lagoonInfill=46;
-function monitorLights(batch,solid) {
+function monitorLights(batch,solid,frame) {
   const sheet=document.createElement('canvas');
   const tiles=17;
   sheet.width=tiles*128; sheet.height=96;
@@ -676,7 +705,7 @@ function monitorLights(batch,solid) {
   for(let i=0;i<16;i++){
     const x=i*128;
     const open=i===vent, cols=open?3:6,rows=open?2:3;
-    fill('#a7b5b6',x,0,128,96);
+    fill('#d1dede',x,0,128,96);
     if(i===blank){
       fill('#c2ced4',x+3,3,122,90);
       continue;
@@ -687,8 +716,11 @@ function monitorLights(batch,solid) {
         const height=87/rows,v=5+row*height;
         const pane=ctx.createLinearGradient(u,v,u+3,v+height);
         pane.addColorStop(0,tones[(i+col*5+row)%6]);
+        pane.addColorStop(.42,tones[(i+Math.floor(col/2)+row)%6]);
         pane.addColorStop(1,tones[(i*3+col+row*2)%6]);
         fill(pane,u,v,width-2,height-2);
+        fill('rgba(201,229,249,.21)',u,v,3,height-2);
+        if(col%2===1)fill('#c7d3d4',u-3,v,3,height);
         fill('rgba(15,31,41,.40)',u,v,width-2,3);
         fill('rgba(20,28,28,.31)',u,v,2,height-2);
       }
@@ -720,7 +752,8 @@ function monitorLights(batch,solid) {
   }
   const shade=ctx.createLinearGradient(0,0,0,96);
   shade.addColorStop(0,'rgba(18,23,24,.65)');
-  shade.addColorStop(.19,'rgba(18,23,24,.05)');
+  shade.addColorStop(.23,'rgba(18,23,24,.12)');
+  shade.addColorStop(.71,'rgba(18,23,24,0)');
   shade.addColorStop(1,'rgba(210,222,218,.11)');
   fill(shade,0,0,sheet.width,96);
   const mat=solid('#ffffff',.48),map=new THREE.CanvasTexture(sheet);
@@ -744,30 +777,38 @@ function monitorLights(batch,solid) {
       const point=(x,h,d)=>edgeAt((i+x)/monitorBays,h,d);
       const panel=(material,l,r,lo,hi,d,e=d)=>batch.quad(material,
         point(l,lo,d),point(r,lo,d),point(r,hi,e),point(l,hi,e));
-      // Seat the opening sash below its projecting head, with a deep
-      // sill and folded cheeks. Keep the fixed lights behind the posts.
-      const setback=tile===louvre ? -.086 : 0;
-      const bottom=tile===vent ? .19 : setback,top=tile===vent ? .065 : setback;
-      panel(mat,0,1,.042,.94,bottom,top);
+      // NorCal bay view. Deep fixed lights alternate with propped
+      // sashes. Reveal and rail depths estimated from the shadow line.
+      const fixed=tile<vent,open=tile===vent;
+      const depth=tile===louvre ? -.21 : fixed ? -.14 : -.035;
+      const bottom=open ? .19 : depth,top=open ? .065 : depth;
+      const lo=.052,hi=.94;
+      panel(mat,0,1,lo,hi,bottom,top);
       const l=(tile+.015)/tiles,r=(tile+.985)/tiles;
       uv.push(l,0,r,0,r,1,l,0,r,1,l,1);
-      if(tile===louvre){
-        for(const x of [0,1])
-          batch.quad(iron,point(x,.042,0),point(x,.042,setback),point(x,.94,setback),point(x,.94,0));
-        for(const y of [.042,.94])
-          batch.quad(trim,point(0,y,0),point(1,y,0),point(1,y,setback),point(0,y,setback));
+      for(const x of [0,1]){
+        batch.quad(frame,point(x,lo,0),point(x,lo,bottom),point(x,hi,top),point(x,hi,0));
+        if(open)panel(trim,x-.018,x+.018,lo,hi,bottom+.012,top+.012);
       }
-      if(tile===vent){
-        for(const x of [0,1]){
-          batch.quad(iron,point(x,.042,0),point(x,.042,bottom),point(x,.94,top),point(x,.94,0));
-          panel(trim,x-.018,x+.018,.042,.94,bottom+.012,top+.012);
-        }
-        panel(trim,0,1,.042,.096,bottom+.012,bottom+.005);
-        panel(trim,0,1,.87,.94,top+.02,top+.012);
-        panel(iron,0,1,.042,.045,0,bottom);
+      for(const [y,d] of [[lo,bottom],[hi,top]]){
+        batch.quad(y===lo?trim:frame,point(0,y,0),point(1,y,0),point(1,y,d),point(0,y,d));
+      }
+      if(open){
+        panel(trim,0,1,lo,.105,bottom+.012,bottom+.006);
+        panel(trim,0,1,.87,hi,top+.02,top+.012);
+      }
+      // The main steel transom catches daylight even across the
+      // lagoon. Keep the smaller pane divisions in the filtered map.
+      if(fixed || open){
+        const v=(open?47.5:33)/96;
+        const h=hi-(hi-lo)*v,d=top+(bottom-top)*v;
+        const lip=open ? d+.048 : -.026;
+        panel(trim,0,1,h-.018,h+.018,lip);
+        for(const y of [h-.018,h+.018])
+          batch.quad(y<h?frame:iron,point(0,y,d-.009),point(1,y,d-.009),point(1,y,lip),point(0,y,lip));
       }
       const post=i===first || bay%4===3 || tile===blank;
-      beam(batch,post?trim:iron,point(0,.04,.03),point(0,.93,.03),post ? .135 : .065);
+      beam(batch,post?trim:iron,point(0,lo,.015),point(0,hi,.015),post ? .135 : .078);
     }
   };
 }
@@ -1024,7 +1065,7 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   const dock=wall(xy(right),xy(pier17EndCorners[0]));
   const stepWall=wall(xy(pier17EndCorners[1]),xy(pier17EndCorners[2]));
   const wing=wingRoof(batch,w,dock,stepWall,gable,setback,monitorBays,membrane,m);
-  const lights=monitorLights(batch,solid);
+  const lights=monitorLights(batch,solid,frame);
   const monitorSkin=solid('#737d82',.72);
   // Nine overlapping galvanized sheets per repeat. Bake the broad
   // shade of the head flashing and sill into the corrugations so they
@@ -1044,6 +1085,12 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   monitorSkin.userData={wallTiling:true,wallBasis:[-w.tz,w.tx]};
   const westReturn=monitorSkin.clone();
   westReturn.userData.wallBasis=[w.tx,w.tz];
+  // The west return climbs higher than the side lights. Carry the
+  // ribs up through the triangle instead of stretching the last row.
+  const siding=ribs.clone();
+  siding.repeat.y=1/(ridge-shoulder);
+  siding.offset.y=-shoulder*siding.repeat.y;
+  westReturn.map=westReturn.bumpMap=westReturn.emissiveMap=siding;
   const infill=monitorSkin.clone();
   infill.color.set('#bfcfd6');
   infill.emissive.set('#aab7bc');
@@ -1052,6 +1099,14 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
   // The lower street gable conceals the first portion of the monitor.
   // Project the upper sheet past the sash on a continuous folded eave.
   const drip=.43,drop=(ridge-monitorEave)*drip/halfMonitor;
+  // Turn the projecting drip around the gable above the short roof.
+  // Use the same slope on the rake so its skirt meets both soffits.
+  const span=halfMonitor+drip+.035;
+  const tip=ridge-(ridge-monitorEave)*span/halfMonitor;
+  corniceMoulding(batch,w,[[mid-span,tip],[mid,ridge],[mid+span,tip]],
+    [[.042,-setback-.10],[.042,-setback+.29],[-.055,-setback+.29],
+      [-.185,-setback+.23],[-.185,-setback-.035]],
+    [seamMetal,frame,seamMetal,m.shadow,frame]);
   for(const hand of [-1,1]) {
     const outer=mid+hand*mid, inner=mid+hand*halfMonitor;
     const farOuter=end.length*(1+hand)/2, farInner=end.length/2+hand*halfMonitor;
@@ -1065,8 +1120,13 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
       p(frontInner,9.2,-setback),edgeBack);
     batch.quad(monitorSkin,p(frontInner,9.2,-.07),p(frontInner,10.8,-.07),
       p(frontInner,10.8,-setback),p(frontInner,9.2,-setback));
-    batch.quad(membrane,p(frontInner,10.8,-.07),p(mid,11.54,-.07),
-      p(mid,11.54,-setback),p(frontInner,10.8,-setback));
+    const nose=frontInner+hand*.28,lip=10.8-.28*.74/2.25;
+    batch.quad(membrane,p(nose,lip,-.34),p(mid,11.54,-.34),
+      p(mid,11.54,-setback),p(nose,lip,-setback));
+    batch.quad(seamMetal,p(nose,lip,-.34),p(nose,lip,-setback),
+      p(nose,lip-.13,-setback),p(nose,lip-.13,-.34));
+    batch.quad(frame,p(nose,lip-.13,-.34),p(nose,lip-.13,-setback),
+      p(frontInner,lip-.13,-setback),p(frontInner,lip-.13,-.34));
     // Close the step where the narrow west roof joins the higher
     // monitor. The return is vertical siding, not a patch of roofing.
     const step=(u,y)=>p(u,y,-setback);
@@ -1075,7 +1135,9 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
     batch.quad(westReturn,step(inner,oldPitch),step(inner,monitorEave),
       step(mid,ridge),step(mid,9.2));
     beam(batch,seamMetal,step(inner,oldPitch),step(inner,monitorEave),.15);
-    beam(batch,frame,step(inner,monitorEave),step(mid,ridge),.15);
+    // Flash both abutments along the change in pitch.
+    beam(batch,seamMetal,edgeBack,step(inner,oldPitch),.17);
+    beam(batch,frame,step(nose,lip),step(mid,11.54),.135);
     // Each roof section spans one truss bay between the two gables.
     const lerp=(a,b,t)=>a.map((v,i)=>THREE.MathUtils.lerp(v,b[i],t));
     const feet=p(inner,shoulder,-setback), farFeet=end.point(farInner,shoulder,.04);
@@ -1112,6 +1174,11 @@ export function buildPier17Front(batch,ground,wall,solid,parent,m,concrete,roads
       batch.quad(infill,light(a,0),light(b,0),light(b,1),light(a,1));
     }
     lights(edgeAt,closed,m.trim,seamMetal,south);
+    // A continuous head channel ties the recessed openings back to
+    // the folded soffit, including over the alternating louvres.
+    const head=closed/bays;
+    batch.quad(frame,edgeAt(head,.93,.024),edgeAt(1,.93,.024),
+      edgeAt(1,.968,.024),edgeAt(head,.968,.024));
     // Cut the service strips into the sheets. The last bays twist as
     // the valley steps in, so a flat overlay would dip below the roof.
     const bands=south ? [[wing.patch,.30,m.trim],[51/bays,.105,m.iron],

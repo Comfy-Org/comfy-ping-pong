@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { beam } from './WaterfrontFixtures.js';
 
 export const dockBayCount=length=>Math.round(length/9.5);
@@ -15,9 +16,38 @@ export function wingRoof(batch, front, dock, stepWall, gable, setback, bays, mem
   // Only the upper pitch has a dark repair in the September aerial.
   western.color.set('#c8cfd0');
   western.emissive.set('#84909b');
+  // The repaired pitch looks blue-grey in the aerial. Project the
+  // rolls across the slope from the valley, with a darker upstand
+  // under the monitor. Course sizes and lap widths are estimated.
   const asphalt=membrane.clone();
-  asphalt.color.set('#505562');
-  asphalt.emissive.set('#333745');
+  const rolls=document.createElement('canvas');
+  rolls.width=512;rolls.height=512;
+  const ctx=rolls.getContext('2d');
+  for(let j=0;j<8;j++){
+    const x=64*j,tone=184+12*Math.sin(j*5);
+    const wash=ctx.createLinearGradient(x,0,x+64,0);
+    for(const [t,k] of [[0,-54],[.045,16],[.13,4],[.96,0],[1,-18]]){
+      const v=tone+k;
+      wash.addColorStop(t,'rgb('+v+','+v+','+v+')');
+    }
+    ctx.fillStyle=wash;
+    ctx.fillRect(x,0,64,512);
+    ctx.fillStyle='rgba(38,48,58,.42)';
+    ctx.fillRect(x,(j*197)%512,64,3);
+  }
+  const map=new THREE.CanvasTexture(rolls);
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.anisotropy=8;
+  const {tx,tz,origin:[x,z]}=front;
+  map.matrixAutoUpdate=false;
+  map.matrix.set(-tx/9,tz/9,(gable+tx*x+tz*z)/9,
+    tz/13,tx/13,(tx*z-tz*x)/13,0,0,1);
+  asphalt.color.set('#8997a6');
+  asphalt.emissive.set('#546578');
+  asphalt.map=asphalt.emissiveMap=map;
+  asphalt.bumpMap=membrane.map;
+  asphalt.bumpScale=.021;
   const lead=m.iron.clone();
   lead.color.set('#67747c');
   const mix=(a,b,t)=>a.map((x,i)=>x+(b[i]-x)*t);
