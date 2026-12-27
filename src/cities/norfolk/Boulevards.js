@@ -46,6 +46,11 @@ function near({ x, z, u, v, length, road }, px, pz, clearance) {
  * spacing continuous round bends, including very short pieces of a curve. */
 function mark(seg, junctions, white, yellow) {
   const { at, road, length, travelled } = seg;
+  // The four short Brambleton links and the Monticello link between
+  // them are inside one junction. The gap between carriageways was
+  // long enough for isolated lane dashes and double yellow stubs.
+  if (road.id === 1070277179 || (road.name === 'West Brambleton Avenue' &&
+    Math.abs(seg.x + seg.u * length / 2 + 104) < 10)) return;
   const half = road.width / 2;
   // The undivided stretch south of Olney has one centre stripe pair.
   const monticello = road.name === 'Monticello Avenue' && road.width === 9.5;
@@ -125,7 +130,7 @@ function mark(seg, junctions, white, yellow) {
           // Keep the short paint fragments at Bank off the wider
           // brick crossing and the dropped curb at Chrysler Hall.
           if (r.road.id === 1478676484) return near(r, x, z, 2.5);
-          const stop = dash && (saintPaulsCuts.has(r.road.id) || crossesBrambleton(r.road.id, r.v, r.z));
+          const stop = dash && (saintPaulsCuts.has(r.road.id) || crossesBrambleton(r.road.id));
           return near(r, x, z, stop ? 3.4 : 1);
         })) {
           if (open !== null) {
@@ -643,7 +648,7 @@ export function boulevards(plan, plaza) {
     1324737886, 1324738440, 1478676485, 1492972451, 1492972452, // Scope Plaza
     ...downtownCrossings,
   ]);
-  for (const { road, at, length, v, z } of crossings) {
+  for (const { road, at, length } of crossings) {
     // WatersideDrive splits the ladders at the two refuge islands.
     if (road.id === 408075476 || road.id === 612811015 || road.id === 408075475 || road.id === 1493619919) continue;
     if (road.id === 408624563 || road.id === 392769160) continue; // continuous ladders at the Tide bend in MonticelloMedian
@@ -662,7 +667,7 @@ export function boulevards(plan, plaza) {
     if (road.id >= 1272229008 && road.id <= 1272229011) continue; // four Olney ladders in GranbyStreet
     if (road.id === 1140671179) continue; // fitted to the Magazine Lane return in BrambletonStreet
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
-    if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id, v, z)) continue;
+    if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id)) continue;
     const pts = [at(0, 0), at(length, 0)];
     // The north-south leg across the tracks is a single ladder
     // between the two fitted sills. Keep the east-west leg here.

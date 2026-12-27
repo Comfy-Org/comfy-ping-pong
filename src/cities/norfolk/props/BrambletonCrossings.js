@@ -28,10 +28,9 @@ const crossings = [
   { from: 'north', stop: 10.3, points: [[94.09, -169.53], [99.4, -145.67]] },
 ];
 
-export function crossesBrambleton(id, dz, z) {
-  // Only the southern leg of the Monticello loop uses generic paint.
+export function crossesBrambleton(id) {
   return id === 392769138 || id === 1304315917 || id === 1304315918 ||
-    id === 1304315922 || (id === 392769149 && (Math.abs(dz) > 0.8 || z < -120)) ||
+    id === 1304315922 || id === 392769149 ||
     id === 1304460573 || id === 1018874675 || id === 1018874676;
 }
 
@@ -204,6 +203,34 @@ function scopeMedian({ walks, crossingBed }, mass) {
   }
 }
 
+// The southern crossing runs obliquely across Monticello. The survey
+// splits it on the centreline, but the asphalt and ladder are continuous
+// between the courthouse and the arena's service entrance.
+function arenaApproach({ bars, walks, crossingBed, borders, landings }, mass, shadows, plates) {
+  const { length, point } = edgeFrame([-112.74, -92.04], [-95.18, -93.74]);
+  paintLadder(crossingBed, bars, point, half * 2, 0, length);
+  bars.ribbon([point(length - 1, -3.36), point(length - 7.2, -3.36)], 0.38, false);
+  for (const [end, sign, depth] of [[0, -1, 4.22], [length, 1, 3.72]]) {
+    const [x, z] = point(end);
+    const at = (t, d) => [x + sign * t, z - sign * (0.097 * t + d)];
+    walks.shape([at(0, -half), at(depth, -half), at(depth, half), at(0, half)]);
+    landings.push({ at, length: depth, width: half * 2 });
+    threshold(at, 1.04, plates, mass, shadows);
+  }
+  // Ease the short corner between the two ramps. Trim the underlying
+  // walk back to the outer edge and drop both ends to pavement level.
+  const bend = Array.from({ length: 13 }, (_, i) => {
+    const angle = i * Math.PI / 24;
+    return d => [-93.46 - (1.72 - d) * Math.cos(angle), -96.61 - (1.72 - d) * Math.sin(angle)];
+  });
+  bend.unshift(d => [-95.18 + d, -95.42]);
+  const arc = bend.map(at => at(0));
+  crossingBed.shape([...arc, [-93.46, -99.67], [-96.1, -99.67], [-96.1, -95.42]]);
+  walks.shape([...arc, [-91.35, -97.65], [-91.46, -94.06]]);
+  sidewalkCurb(mass, bend, 0.29);
+  borders.push({ stations: bend, width: 0.29 });
+}
+
 export function brambletonCrossings(avenues, road, mass, shadows) {
   const { brambleton, bars, walks } = avenues;
   // The Monticello loop turns well behind the two eastern sills.
@@ -212,6 +239,7 @@ export function brambletonCrossings(avenues, road, mass, shadows) {
   walks.shape([[-90.7, -127.47], [-87.51, -127.25], [-87.71, -129.21], [-90.12, -129.21]]);
   const cornerPlates = [];
   arenaCorner(avenues, mass, shadows, cornerPlates);
+  arenaApproach(avenues, mass, shadows, cornerPlates);
   scopeMedian(avenues, mass);
   brambleton.plates = [];
   brambleton.aprons = [];

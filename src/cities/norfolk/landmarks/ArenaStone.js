@@ -23,8 +23,8 @@ function blade(side, radius, bearing, slope) {
     // Start with the exact inclined pin section. Spread the two
     // arrises out to a deep, nearly horizontal seat at the collector.
     const cut = mix(0.035, 0.065, t);
-    const back = mix(bearing.depth, 0.87, t) + 0.72 * depth;
-    const front = mix(bearing.depth, 0.72, t) + 0.32 * depth;
+    const back = mix(bearing.depth, 0.84, t) + 0.57 * depth;
+    const front = mix(bearing.depth, 0.66, t) + 0.21 * depth;
     const point = (u, v) => [x + u * cos + v * sin, y + mix(slope, 0.09, t) * v, z + v * cos - u * sin];
     // The section goes from a rectangular pin to a folded kite and
     // back to a broad flat bearing. Pull the rear arrises together
@@ -41,9 +41,9 @@ function blade(side, radius, bearing, slope) {
   // Turn the fold gradually across the face. The long, sunlit plane
   // fans out from the pin and runs flush into the underside of the lip.
   const stations = [[0, -0.92, 0, 0.8], [0.035, -0.9, 0.031, 1.04],
-    [0.18, -0.87, 0.21, 1.19], [0.39, -0.83, 0.35, 1.22],
-    [0.63, -0.77, 0.43, 1.24], [0.81, -0.66, 0.34, 1.18],
-    [0.92, -0.36, 0.18, 1.04], [0.975, 0.21, 0.025, 0.89], [1, 0.64, 0, 0.48]];
+    [0.18, -0.78, 0.21, 1.19], [0.39, -0.57, 0.35, 1.22],
+    [0.63, -0.38, 0.4, 1.24], [0.81, -0.19, 0.31, 1.18],
+    [0.92, 0.02, 0.17, 1.04], [0.975, 0.35, 0.025, 0.89], [1, 0.64, 0, 0.48]];
   const loops = stations.map(args => section(...args));
   // Share normals along each ruled face, keeping a sharp crease where
   // adjacent faces meet. The foot matches the bevel on the pin.
@@ -61,8 +61,8 @@ function blade(side, radius, bearing, slope) {
         (b[0] - centre) / 4, length * t / 8);
       else uv.push(-span, length * t / 8, span, length * t / 8);
       const inside = side > 0 ? 5 : 4;
-      const light = value * (i === 0 ? 0.46 : i === 2 || i === 7 ? 0.72 : i === inside ? 0.84 : 1);
-      colors.push(light, light, light, light, light, light);
+      const light = value * (i === 0 ? 0.46 : i === 2 || i === 7 ? 0.67 : i === inside ? 0.76 : 1);
+      for (let j = 0; j < 2; j++) colors.push(0.95 * light, light, 1.09 * light);
       if (row) triangles.push(k - 2, k, k + 1, k - 2, k + 1, k - 1);
     }
   }
@@ -103,12 +103,12 @@ function shoe(pin) {
       for (const t of [low, high, high, low, high, low]) colors.push(t, t, t);
     }
   }
-  // A low toe course follows the existing pad. The two outer
-  // facets turn in sharply to meet the narrow upper articulation.
-  const sole = level(0.055, 1), shoulder = level(0.21, 1);
-  const knee = mirror([[0.52, 1.16, -2.87], [0.84, 1.2, -2.63],
-    [0.9, 1.27, -1.46], [0.82, 1.32, -1.22], [0.72, 1.36, -0.88],
-    [0.55, 1.42, 0.22], [0.39, 1.42, 0.43]]);
+  // Run the central ramp right down to the toe. Set the shoulders
+  // back from it to cut the two triangular folds into the shoe.
+  const sole = level(0.055, 1), shoulder = level(0.14, 1);
+  const knee = mirror([[0.46, 1.16, -2.87], [0.73, 1.2, -2.63],
+    [0.82, 1.27, -1.46], [0.71, 1.33, -1.16], [0.59, 1.38, -0.88],
+    [0.41, 1.46, -0.24], [0.29, 1.46, 0.46]]);
   course(level(0, 0.96), sole, 0.21, 0.38);
   course(sole, shoulder, 0.34, 0.49);
   course(shoulder, knee, 1.03, 1.13);
@@ -130,8 +130,8 @@ export function buttress(radius, seat, soffit, step) {
   const joints = [casting([heel, neck], neck[6])];
   // Reuse the pin and head dimensions in the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.52, inner: seat, outer: radius + neck[4],
-    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step * 0.218),
-    halfWidth: 1.61, waist: 0.38, step };
+    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step * 0.244),
+    halfWidth: 1.53, waist: 0.66, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -147,7 +147,7 @@ export function rimPanel(radius, lip, soffit, rim, span) {
   const edge = lip - radius;
   const outline = [[0.24, 0], [1.83, 0], [2.02, 0.06], [2.12, 0.14],
     [2.12, 0.19], [2.05, 0.22], [2.05, 0.28], [2.23, 0.28],
-    [edge - 0.64, 0.39], [edge - 0.38, 0.57], [edge - 0.19, 0.79],
+    [edge - 0.53, 0.4], [edge - 0.24, 0.56], [edge - 0.1, 0.74],
     [edge - 0.07, h - 0.105], [edge - 0.29, h - 0.105],
     [edge - 0.83, h - 0.4], [0.24, 0.69]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
@@ -167,7 +167,7 @@ export function rimPanel(radius, lip, soffit, rim, span) {
     const warmth = THREE.MathUtils.smoothstep(r - radius, 2.09, 2.7);
     const light = (Math.abs(u) > length / 2 - 0.01 ? 0.89 : 1) *
       (y < 0.17 ? 0.77 : y <= 0.27 ? 0.35 : 0.84 + 0.48 * y / h);
-    tone.push(light * (1 + 0.25 * warmth), light * (1 - 0.12 * warmth), light * (1 - 0.44 * warmth));
+    tone.push(light * (1 + 0.08 * warmth), light * (1 - 0.08 * warmth), light * (1 - 0.24 * warmth));
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
   g.computeVertexNormals();

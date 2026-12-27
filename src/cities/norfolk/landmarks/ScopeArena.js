@@ -8,11 +8,11 @@ import { buildGallery } from './ArenaGallery.js';
 
 /** Norfolk Scope. The mapped circle is the drum inside the supports. */
 const BUTTRESSES = 24;
-// Adapt the section in Segal & Adriaenssens (2013), fig. 13, to
-// the mapped gallery radius and the existing plaza datum.
-const RIM_Y = 14.94;
+// Keep the outer collector above the bearing and the upper lights.
+// The mapped glass line is outside the clear span of the shell.
+const SOFFIT = 12.96;
+const RIM_Y = SOFFIT + 1.12;
 const FOOT_R = 67;
-const SOFFIT = 13.75;
 
 /** The middle of a ring of points, and how far out they are. */
 function circle(ring) {
@@ -85,7 +85,7 @@ export function buildScopeArena(footprint, shadows) {
   // outside it and the folded lip projects beyond the head of each V.
   const lip = R + 3.18;
   const seatR = lip - 1.96;
-  const springR = lip - 2.68;
+  const springR = lip - 1.58;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
@@ -114,9 +114,9 @@ export function buildScopeArena(footprint, shadows) {
   sweep(edges, [[lip - 0.13, RIM_Y - 0.17], [lip, RIM_Y - 0.11],
     [lip, RIM_Y + 0.025], [lip - 0.07, RIM_Y + 0.06],
     [lip - 0.47, RIM_Y + 0.028], [lip - 0.54, RIM_Y - 0.08]]);
-  sweep(trim, [[lip - 0.45, RIM_Y + 0.022], [lip - 0.6, RIM_Y - 0.18],
-    [lip - 1.12, RIM_Y - 0.25], [springR + 0.85, RIM_Y - 0.255],
-    [springR + 0.8, RIM_Y - 0.19]]);
+  sweep(trim, [[lip - 0.48, RIM_Y + 0.02], [lip - 0.54, RIM_Y - 0.08],
+    [lip - 0.59, RIM_Y - 0.18], [springR + 0.74, RIM_Y - 0.19],
+    [springR + 0.69, RIM_Y - 0.12]]);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);

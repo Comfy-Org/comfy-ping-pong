@@ -665,26 +665,28 @@ export function domeSkin() {
           g.restore();
         }
       }
-      // The work on the lower shell runs up from the bearing bays.
-      // Feather broad radial passes into the concentric lifts, losing
-      // their edges before they converge at the crown.
-      const bay = w / 48;
-      for (let i = -1; i <= 48; i++) {
-        const phase = (i + 48) % 48 * 7.13;
-        const x = i * bay, offset = 0.23 * bay * Math.cos(phase);
-        const wash = g.createLinearGradient(0, h, 0, h * (0.16 + 0.12 * Math.cos(phase)));
-        wash.addColorStop(0, '#c0895100');
-        wash.addColorStop(0.19, '#bd7a47');
-        wash.addColorStop(0.61, '#b27448');
-        wash.addColorStop(1, '#b2744800');
-        g.globalAlpha = 0.085 + 0.055 * Math.sin(phase);
-        g.fillStyle = wash;
-        g.beginPath();
-        g.moveTo(x, h);
-        g.lineTo(x + offset, 0);
-        g.lineTo(x + offset + bay, 0);
-        g.lineTo(x + bay, h);
-        g.fill();
+      // The broad, lighter recoated fields near the lantern step down
+      // the pitch in short runs. Stagger their limits and wrap the
+      // last field into the first so there is no straight radial seam.
+      for (let row = 0; row < 13; row++) {
+        const count = 18 + 6 * row, pitch = w / count;
+        const offset = 0.5 + 0.36 * Math.sin(4.6 * row);
+        for (let j = -1; j <= count; j++) {
+          const phase = (j + count) % count * 13.57 + row * 5.41;
+          const light = Math.sin(phase) * Math.cos(phase * 7.43);
+          if (Math.abs(light) < 0.24) continue;
+          const x = (j + offset) * pitch, y = row * 73 + 18 * Math.cos(phase);
+          const length = 43 + 34 * Math.sin(phase * 0.73);
+          const tint = light > 0 ? '#fff3df' : '#65594f';
+          const pass = g.createLinearGradient(x, y, x, y + length);
+          pass.addColorStop(0, tint + '00');
+          pass.addColorStop(0.14, tint);
+          pass.addColorStop(0.84, tint);
+          pass.addColorStop(1, tint + '00');
+          g.fillStyle = pass;
+          g.globalAlpha = (light > 0 ? 0.31 : 0.15) * Math.abs(light) * (1 - row / 15);
+          g.fillRect(x, y, pitch * (0.9 + 0.09 * Math.cos(phase)), length);
+        }
       }
       // Shallow concentric lifts show in raking light. Vary the gap
       // between sweeps, and fade the lap at the end of each spray run.
