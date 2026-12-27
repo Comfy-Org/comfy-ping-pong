@@ -21,6 +21,7 @@ import { Finishes, rerun, taken } from './finish.js';
  *   hud.tally(tally, current)            the count, and the mission under way
  *   hud.way(way, back)                   which way that mission goes next, and how far (Missions.js: _way);
  *                                        and which way it is back to what's being gone back to
+ *   hud.next(step)                       which of its steps that is, by name: { id, title } (Engine.next), or null
  *   hud.pin(find)                        what's being gone back to: { id, kind, title }, or null
  *   hud.recall(entry)                    …and the walker's there: it's said over again
  *   hud.found(entry, tally, current, took)  a find's toast; and, for a mission or an Easter egg, its line
@@ -88,6 +89,9 @@ export class Hud {
     this._clock = '';
     this._far = '';
     this._turn = null;
+    /** The step that's next for the mission under way, as it was last told ({ id, title }, or null), and what's written of it. */
+    this._step = null;
+    this._named = '';
     /** The mission under way, as it was last told (Engine.current), and what's just been finished. */
     this._current = null;
     this.finishes = new Finishes();
@@ -110,8 +114,9 @@ export class Hud {
     this.trackWay.append((this.trackArrow = el('i', 'mh-arrow')), (this.trackFar = el('span', 'mh-far')));
     this.trackWay.hidden = this.trackArrow.hidden = true;
     this.trackDone = el('span', 'mh-track-done');
-    this.track.append((this.trackTitle = el('span', 'mh-track-title')), (this.trackCount = el('span', 'mh-track-count')), this.trackWay, (this.trackClock = el('span', 'mh-track-clock')), this.trackDone, el('i', 'mh-bar'));
-    this.trackClock.hidden = this.trackDone.hidden = true;
+    this.trackNext = el('span', 'mh-track-next');
+    this.track.append((this.trackTitle = el('span', 'mh-track-title')), (this.trackCount = el('span', 'mh-track-count')), this.trackWay, (this.trackClock = el('span', 'mh-track-clock')), this.trackDone, this.trackNext, el('i', 'mh-bar'));
+    this.trackClock.hidden = this.trackDone.hidden = this.trackNext.hidden = true;
     this.trackBar = this.track.lastChild.appendChild(el('b'));
     this.card = el('div', 'mh-toast');
     this.card.setAttribute('role', 'status');
@@ -213,6 +218,26 @@ export class Hud {
     if (turn !== null) this.trackArrow.style.setProperty('--turn', `${turn}deg`);
   }
 
+  /**
+   * Which step is next for the mission under way, under its name: `step` is { id, title }
+   * (Engine.next), or null for nothing. It's that mission's line it's written on, and no other's:
+   * not what's just been finished, and not the way back to something.
+   */
+  next(step) {
+    this._step = step;
+    this._name();
+  }
+
+  _name() {
+    const mine = this._following === 'mission' && this._step && (this._current?.id === undefined || this._current.id === this._step.id);
+    const text = mine ? this._step.title : '';
+    if (text === this._named) return;
+    this._named = text;
+    this.trackNext.textContent = text;
+    this.trackNext.hidden = !text;
+    this.track.classList.toggle('next', !!text);
+  }
+
   _put(t) {
     this._now = { ...t, left: STAYS[t.kind] ?? 3, going: false };
     this.card.dataset.kind = t.kind;
@@ -274,6 +299,7 @@ export class Hud {
       this.trackBar.style.width = `${now.total ? Math.round((now.done / now.total) * 100) : done ? 100 : 0}%`;
     }
     this._tick();
+    this._name();
   }
 
   /** What's being gone back to ({ id, kind, title }), or null for nothing: it has the line, and its row in the list says so. */
@@ -440,6 +466,8 @@ export class Hud {
       track: this.track.hidden ? null : `${this.trackTitle.textContent} ${this.trackCount.textContent}`.trim(),
       // (What's just been finished, while it has the line: as it's written there.)
       done: this.track.hidden || !this.finishes.now ? null : { id: this.finishes.now.id, kind: this.finishes.now.kind, title: this.trackTitle.textContent, note: this.trackDone.textContent, time: this.trackClock.hidden ? null : this.trackClock.textContent },
+      // (Which step is next, as it's written under the mission's name.)
+      next: this.track.hidden || this.trackNext.hidden ? null : this.trackNext.textContent,
       // (A clock that's running down: how long a finished race took is in `done`, above.)
       clock: this.track.hidden || this.trackClock.hidden || this.finishes.now ? null : this.trackClock.textContent,
       // (Which way, as it's drawn: degrees round to the right from straight ahead, or null with no arrow.)

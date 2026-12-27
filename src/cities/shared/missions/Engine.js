@@ -12,6 +12,7 @@
  *   engine.journal();      // every entry as the list shows it (what's waiting on another says which: `waits`)
  *   engine.clock();        // the clock on the mission under way, if it's against one: { id, left, within }
  *   engine.way();          // where the mission under way goes next: { id, x, z, r, facing }
+ *   engine.next();         // …and which of its steps that is, by name: { id, index, title }
  *   engine.back(id);       // where something that's been found is, to go back to: the same
  *   engine.follow(id);     // keep to this mission from here on (null: to none): `engine.chosen`
  *   engine.pass(seconds);  // time that went by with the walker off the street: a race's clock doesn't stop for it
@@ -373,6 +374,31 @@ export class Engine {
     if (!it || it.entry.guide === false) return null;
     const to = it.root.where(at, this._ctx);
     return to ? { id: now.id, x: to.x, z: to.z, r: to.r, facing: to.facing } : null;
+  }
+
+  /**
+   * Which step is next for the mission that's under way, for the tracker to name: { id, index,
+   * title }, or null if nothing's under way. It's the one the way leads to (way()): in order,
+   * the step that's due; in any order, whichever of those still to do is nearest to `at`. With
+   * no way to show (the mission asks not to be shown it, or nothing that's left has a place) it's
+   * the first that's still to do, which says nothing of where. A step is named whether or not it
+   * has a place: a mission says what its steps are from the start.
+   */
+  next(at = this._at) {
+    const now = this.current();
+    const it = now ? this.byId.get(now.id) : null;
+    if (!it) return null;
+    const { entry, root } = it;
+    const todo = entry.steps.map((s, i) => i).filter((i) => !root.has(i));
+    if (!todo.length) return null;
+    let index = todo[0];
+    if (entry.trigger.type !== 'sequence' && entry.guide !== false && at) {
+      // (The same place way() has: whose it is, is asked of each step that's left.)
+      const to = root.where(at, this._ctx);
+      const mine = to ? todo.find((i) => ((p) => !!p && p.x === to.x && p.z === to.z)(root.kids?.[i]?.where(at, this._ctx))) : undefined;
+      if (mine !== undefined) index = mine;
+    }
+    return { id: now.id, index, title: entry.steps[index].title };
   }
 
   /**

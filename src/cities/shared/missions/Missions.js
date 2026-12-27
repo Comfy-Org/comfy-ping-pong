@@ -149,6 +149,8 @@ export class Missions {
         back = null;
       }
       hud?.way?.(this._way(at), back);
+      // …and which of its steps that is, by name.
+      hud?.next?.(this.engine.next(at));
     }
     this._offer(ex);
   }

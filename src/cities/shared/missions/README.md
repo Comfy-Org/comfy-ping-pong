@@ -22,7 +22,7 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `effects.js` | what a find does besides its toast: a sound, confetti, a dance |
 | `finish.js` | what the tracker says when a mission or an Easter egg is finished (or a race is run again), for how long, and whose turn it is |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
-| `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, time left; and what's just been finished), the toast, the list (with its arrows: back to a find, or to follow a mission) |
+| `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, which step is next, time left; and what's just been finished), the toast, the list (with its arrows: back to a find, or to follow a mission) |
 | `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 6 missions (1 of them a race, to be run again) |
 | `packs/sf.js` | a start on San Francisco's. Not switched on |
 
@@ -153,6 +153,15 @@ A mission under way is pointed out: the tracker has an arrow and a distance besi
 - An Easter egg is never pointed at, even as a mission's step. It's to be looked for.
 - `guide: false` on a mission turns it off for that mission: one that's meant to be worked out from its steps' names.
 
+The step the arrow is to is named under the mission's name ("Theatre Row", "South side"): `Engine.next()` says which, and it's the step's own `title`, so nothing more is written for it.
+
+- In order, it's the step that's due. In any order, it's the one the way leads to: the nearest still to do.
+- With no way to show (`guide: false`, or nothing that's left has a place), it's the first step still to do, as they're written: that says nothing of where.
+- A step is named whether or not it has a place. A mission says what its steps are from the start, in the list; an Easter egg that's a step is named there too, and still never pointed at.
+- It's on the mission's own line only: not on what's just been finished, and not on the way back to something.
+- Keep a step's `title` short enough for one line there. The browser check writes every step of the pack on that line in turn, and fails one that's cut.
+- On a phone with the list open it gives its line up to the list, which has every step.
+
 The arrow is turned from straight up by as much as the place is round from where the camera looks: up is ahead, down is behind. It's a compass, not a route: it points through walls, and the way round is the walker's to find. `Missions.js` works the turn out from `game.camera` and nothing of a city, so another city's missions are pointed out the same way with nothing added.
 
 ### Following a mission
@@ -251,7 +260,7 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - Nothing for the first 6 seconds on the street: the game's welcome has the screen.
 - Then a small count in the top right corner, under the status line (beside the options button on a phone).
 - A find is a toast under the count, off to the side, for about 4 seconds. Several take turns.
-- A mission under way has one line under the count: its name and how far along; which way its next step is and how far ("20 m", "1.2 km", "here", "look"); and, if it's against the clock, its time left.
+- A mission under way has one line under the count: its name and how far along; which way its next step is and how far ("20 m", "1.2 km", "here", "look"); and, if it's against the clock, its time left. Under its name is which step that is.
 - A mission or an Easter egg that's just been finished has that line for a few seconds: a tick by its name, and its `done` note under it. On a phone with the list open, the note gives its line up to the list.
 - A race that's been run says how long it took, on that line and in the list. One that can be run again says so in the list, with its best time.
 - `J`, or a tap on the count, opens the list. `Esc` shuts it.
