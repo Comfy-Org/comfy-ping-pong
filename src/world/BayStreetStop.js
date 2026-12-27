@@ -224,7 +224,9 @@ export function buildBayStop(batch,ground,wall,point,coordinates,parent,solid,ma
   roof.name='Bay Street shelter glazing';
   const glass=new THREE.MeshBasicMaterial({color:'#bcc5bb',transparent:true,opacity:.31,depthWrite:false,side:THREE.DoubleSide});
   const draw=(polygon,h,mat)=>ground.floor(mat,polygon.map(p=>point(...p)),h);
-  draw(crossing,road,roads);
+  // Share the adjoining asphalt finish and shelter shadow across the stripes.
+  const asphalt=roads.clone();
+  draw(crossing,road,asphalt);
   // The aprons meet the raised sidewalk at its lip and fall to road level
   // over the first metre of each marked crossing, leaving the gutter continuous.
   for(const [lip,run] of [[7.10,1.18],[42.05,-1.18]]){
@@ -282,5 +284,5 @@ export function buildBayStop(batch,ground,wall,point,coordinates,parent,solid,ma
   const mask=shelterSun(batch,point,{glass,roof,metal,seat,frame:shelterFrame});
   const receive=mat=>mask.apply(mat,new THREE.Vector3(1,0,0));
   for(const mat of [...slabs,cover,curb,yellow,joint])receive(mat);
-  return {road:receive(roads.clone()),median:receive(paving.clone())};
+  return {road:receive(asphalt),median:receive(paving.clone())};
 }
