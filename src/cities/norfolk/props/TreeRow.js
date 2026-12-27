@@ -125,6 +125,9 @@ export function treeRow(sites, groundAt, shadows, name, draw) {
   crowns.name = name + ' leaf clusters';
   crown.computeBoundingBox();
   const lowLeaf = crown.boundingBox.min.y;
+  // The soft edges of the two shade discs can reach past the leaves.
+  const reach = shade.reduce((r, [x, z, tx, tz]) => Math.max(r,
+    Math.hypot(x, z) + 0.54 + 1.37, Math.hypot(tx, tz) + 0.31 + 0.86), 4.6);
   const m = new THREE.Matrix4(), scale = new THREE.Vector3();
   sites.forEach(({ at: [x, z], size, id, clearance = 0 }, i) => {
     const y = groundAt(x, z);
@@ -132,7 +135,7 @@ export function treeRow(sites, groundAt, shadows, name, draw) {
     const turn = k * 2 * Math.PI;
     // Tuck the last crown and its shade inside the east map edge.
     const margin = Math.min(x - CORE.minX, CORE.maxX - x, z - CORE.minZ, CORE.maxZ - z);
-    const width = Math.min(size, margin / 4.6);
+    const width = Math.min(size, margin / reach);
     // The existing four-size rhythm alternates taller, narrower
     // leaders with broader low crowns along each row.
     const depth = width * (0.8 + 0.19 * k);

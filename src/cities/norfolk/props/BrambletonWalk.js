@@ -760,7 +760,7 @@ function inlet() {
 }
 
 const fullRadius = 0.73, narrowRadius = 0.39, flushRadius = 0.48;
-const ironRadius = fullRadius - 0.105;
+const ironRadius = fullRadius - 0.105, openRim = flushRadius - 0.086;
 
 // A radial brick course between the cast stone and the turf on broad
 // verges. The eight lighter keys follow the guard feet. The outer
@@ -794,7 +794,7 @@ function guard(radius, upright = true) {
   };
   const brass = lampBrass().color;
   const compact = radius < fullRadius;
-  const rim = compact ? radius : ironRadius;
+  const rim = upright ? (compact ? radius : ironRadius) : openRim;
   const lip = rim - (compact ? 0.024 : 0.054);
   const facets = radius === narrowRadius ? 24 : 32;
   const ring = (a, b, h, color) => {
@@ -830,24 +830,9 @@ function guard(radius, upright = true) {
       parts.push([g.rotateY(i * pitch), main ? windows[1] : windows[2]]);
     }
   };
-  if (!upright) {
-    // Open root well at short returns. Two concentric hoops bind
-    // the radial bars without projecting above the grate.
-    spokes(0.249, lip, 32);
-    collar([[0.268, 0.01], [0.263, 0.026], [0.235, 0.026], [0.224, 0.007]], slate, facets);
-    ring(0.237, 0.248, 0.027, brass);
-    collar([[0.405, 0.01], [0.397, 0.028], [0.351, 0.028], [0.343, 0.01]], windows[1], facets);
-    for (let i = 0; i < 8; i++) fastener(i * Math.PI / 4, 0.374, 0.029);
-    return casting(parts);
-  }
-  if (compact) spokes(0.3, lip, 24);
-  else {
-    spokes(0.3, 0.489, 24);
-    ring(0.483, 0.518, 0.027, slate);
-    spokes(0.513, lip, 48);
-    ring(rim - 0.034, rim - 0.024, 0.024, windows[1]);
-    // Seat the full grates in eight radial stone cuts. A recessed
-    // backing closes the saw joints and the reveal beside the iron.
+  // Seat both castings in eight radial stone cuts. A recessed
+  // backing closes the saw joints and the reveal beside the iron.
+  if (rim < radius) {
     ring(rim - 0.01, radius - 0.006, 0.006, FRONTAGE.recess);
     collar([[radius, 0], [radius - 0.009, 0.017], [radius - 0.016, 0.021]], FRONTAGE.cornice, facets);
     for (let i = 0; i < 8; i++) {
@@ -857,9 +842,28 @@ function guard(radius, upright = true) {
         angle + 0.009, Math.PI / 4 - 0.018);
       parts.push([stone.rotateX(-Math.PI / 2).translate(0, 0.021, 0),
         i % 2 ? FRONTAGE.cornice : FRONTAGE.precast]);
-      parts.push([new THREE.CircleGeometry(0.013, 6).rotateX(-Math.PI / 2)
+      if (upright) parts.push([new THREE.CircleGeometry(0.013, 6).rotateX(-Math.PI / 2)
         .translate(0, 0.025, rim - 0.031).rotateY(angle), brass]);
     }
+  }
+  if (!upright) {
+    // Keep the outer stone within the original grille footprint.
+    // Bind the shorter spokes with a bevelled hoop and recess the
+    // eight locks halfway between the joints in the surround.
+    spokes(0.249, lip, 32);
+    collar([[0.268, 0.01], [0.263, 0.026], [0.235, 0.026], [0.224, 0.007]], slate, facets);
+    ring(0.237, 0.248, 0.027, brass);
+    collar([[0.347, 0.01], [0.341, 0.028], [0.296, 0.028], [0.29, 0.01]], windows[1], facets);
+    ring(0.365, 0.374, 0.024, windows[1]);
+    for (let i = 0; i < 8; i++) fastener((i + 0.5) * Math.PI / 4, 0.318, 0.029);
+    return casting(parts);
+  }
+  if (compact) spokes(0.3, lip, 24);
+  else {
+    spokes(0.3, 0.489, 24);
+    ring(0.483, 0.518, 0.027, slate);
+    spokes(0.513, lip, 48);
+    ring(rim - 0.034, rim - 0.024, 0.024, windows[1]);
   }
   collar([[0.304, 0.01], [0.29, 0.073], [0.237, 0.073], [0.225, 0.008]], slate);
   // Roll the top lip of the shoe ring. Catch the light on its
@@ -1131,8 +1135,8 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
     shadows.disc(x, STREET, z, borderRadius - 0.014, 0.112, 0.48, 48, 0.002);
     shadows.patch(x, STREET, z, turn, joint, 0.015);
   }
-  const reveal = [[feet(ironRadius - 0.023, 0), 0], [feet(ironRadius, 0), 0.62],
-    [feet(ironRadius + 0.053, 0), 0]];
+  const rimShade = r => [[feet(r - 0.023, 0), 0], [feet(r, 0), 0.62], [feet(r + 0.053, 0), 0]];
+  const reveal = rimShade(ironRadius), openReveal = rimShade(openRim);
   const flutes = [];
   // Follow the hexagonal anchor pads with eight short, feathered
   // shadows. The high points reach the rib tops but stay below the bolts.
@@ -1146,17 +1150,16 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
       ? [[feet(0.25, 0), 0], [feet(0.264, 0), 0.57], [feet(0.306, 0), 0]]
       : [[feet(0.294, toe), 0.68], [feet(0.317, toe), 0.33], [feet(0.368, toe), 0]];
     for (const [x, z, turn] of sites) {
-      if (sites !== flush && Math.abs(x) < 300) {
-        flutes.push([x, z, turn]);
-        if (sites === wells) {
-          for (let i = 0; i < 8; i++) {
-            const a = turn + i * Math.PI / 4;
-            shadows.patch(x + 0.322 * Math.sin(a), STREET, z + 0.322 * Math.cos(a), a, shoe, 0.028);
-          }
+      if (sites !== flush && Math.abs(x) < 300) flutes.push([x, z, turn]);
+      if (sites === flush) shadows.patch(x, STREET, z, turn, openReveal, 0.025);
+      if (sites === wells) {
+        shadows.patch(x, STREET, z, turn, reveal, 0.025);
+        for (let i = 0; i < 8; i++) {
+          const a = turn + i * Math.PI / 4;
+          shadows.patch(x + 0.322 * Math.sin(a), STREET, z + 0.322 * Math.cos(a), a, shoe, 0.028);
         }
       }
       shadows.patch(x, STREET, z, turn, shade, 0.03);
-      if (sites === wells) shadows.patch(x, STREET, z, turn, reveal, 0.025);
       // Hard contact at the iron rim, then a wider penumbra. Keep
       // both below the grate and darken only the mulch at the stem.
       shadows.disc(x, STREET, z, radius - 0.012, 0.079, 0.74, 32, 0.005);

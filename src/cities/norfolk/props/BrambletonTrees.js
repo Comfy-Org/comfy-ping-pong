@@ -18,6 +18,17 @@ function avenueTree(limb, cluster, underBranch, shoot, central = false) {
     limb(6, [[0.156, -0.018, 0, 0.036], [0.145, 0.106, 0.005, 0.043],
       [0.127, h * 0.61, 0.024, 0.036], [0.09, h, 0.037, 0.024]], i * Math.PI * 0.4);
   }
+  if (!central) {
+    // Buttresses twist back into the stem. Even at the largest
+    // planting scale the toes stay inside the open iron collar.
+    for (let i = 0; i < 5; i++) {
+      const angle = (i + 0.5) * Math.PI * 0.4;
+      const h = 0.83 + 0.27 * Math.sin(2 * angle);
+      limb(7, [[0.156, -0.04, 0, 0.034], [0.15, 0.066, 0, 0.045],
+        [0.128, 0.2, -0.036, 0.048], [0.126, h * 0.6, -0.072, 0.032],
+        [0.104, h, -0.041, 0.019]], angle);
+    }
+  }
   // Old branch collars on opposite sides of the clear stem. The
   // instance rotation staggers their profiles down the avenue.
   limb(9, [[-0.056, 1.44, 0, 0.074], [-0.124, 1.67, 0.028, 0.068],
@@ -85,6 +96,23 @@ function avenueTree(limb, cluster, underBranch, shoot, central = false) {
       shoot(limb, a, low, [1.69, low[1] - 0.29, side * 1.39]);
       shoot(limb, a, high, [2.84, high[1] - 0.29, side * 0.13]);
       underBranch(a, low[0], low[2], high[0], high[2]);
+    } else {
+      // Fork back beneath the broad end clusters. Alternate the
+      // hanging tips so the lower edge opens up between trees.
+      const side = j % 2 ? -1 : 1;
+      const crook = [1.31, y + 0.45, side * 0.33];
+      const low = [1.98, y + 0.26 + 0.13 * Math.sin(a), side * 0.72];
+      const high = [2.56, y + 0.72, side * 0.31];
+      limb(5, [[...elbow, 0.052], [...crook, 0.034], [...low, 0.02], [...high, 0.009]], a);
+      const spur = [1.65, y + 0.52, side * 1.14];
+      limb(4, [[...crook, 0.025], [...spur, 0.012]], a);
+      cluster(...low, 0.46, 0.29, a, true);
+      cluster(...high, 0.51, 0.34, a, true);
+      cluster(...spur, 0.35, 0.23, a, true);
+      shoot(limb, a, spur, [1.41, y + 0.12, side * 1.56]);
+      shoot(limb, a, low, [2.35, low[1] - 0.39, side * 1.12]);
+      shoot(limb, a, high, [3.07, y + 0.44, side * 0.19]);
+      underBranch(a, low[0], low[2], high[0], high[2]);
     }
     // Let a few lower laterals sweep out into the light between
     // scaffolds. The fork and its two sprays stay above the walk.
@@ -122,7 +150,7 @@ function avenueTree(limb, cluster, underBranch, shoot, central = false) {
 }
 
 export function brambletonTrees(sites, groundAt, shadows) {
-  // Keep the original profiles on the edge blocks and open grilles.
+  // The more open verge trees share a lower, spreading silhouette.
   const centre = [], ends = [];
   for (const site of sites) {
     if (site.guardRadius && Math.abs(site.at[0]) < 300) centre.push(site);
