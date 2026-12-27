@@ -16,7 +16,7 @@ const west=[
 
 // The two landings are offset by nearly seven metres. Flare the ramps
 // into the sidewalk and keep the top of the north promenade ramp clear.
-function sidewalk(batch,fill,w,edge,side,center,material,lip,inside){
+function sidewalk(batch,ground,fill,edge,side,center,material,lip,inside){
   const run=1.75,half=2.05,flare=1.35;
   const i=edge.findIndex(([u])=>u<center);
   const [a,b]=edge[i-1],[c,d]=edge[i];
@@ -37,30 +37,36 @@ function sidewalk(batch,fill,w,edge,side,center,material,lip,inside){
   fill([...low,high[1],high[0]],grade,material);
   fill([low[1],end,high[1]],grade,material);
   const curb=[...edge.slice(0,i),start,...low,end,...edge.slice(i)];
+  // Carry the curb into the flares. The reveal and bevel collapse
+  // at each corner of the level mouth, leaving the ramp unobstructed.
+  const section=p=>{
+    const [u,v]=p,scale=low.includes(p)?0:1;
+    return [[0,walk],[.065,walk],[.09,walk-.026],[.09,road]].map(([d,y])=>{
+      const [x,z]=xy([u,v-side*d*scale]);
+      return [x,road+scale*(y-road),z];
+    });
+  };
   for(let j=1;j<curb.length;j++){
     const p=curb[j-1],q=curb[j];
     if(p===low[0] && q===low[1])continue;
-    const face=w(p,q);
-    if(q===low[0] || p===low[1]){
-      const tip=p===low[1]?0:face.length,back=face.length-tip;
-      batch.triangle(lip,face.point(tip,road,0),face.point(back,road,0),face.point(back,walk,0));
-    }else face.box(lip,0,face.length,road,walk+.002,-.09,.09);
+    const a=section(p),b=section(q);
+    for(let k=1;k<a.length;k++){
+      if(k===3)batch.quad(lip,a[k-1],b[k-1],b[k],a[k]);
+      else ground.quad(lip,a[k-1],b[k-1],b[k],a[k]);
+    }
   }
+  return curb;
 }
 
-export function buildCruiseStreet(batch,fill,w,solid,curb,inside,palms,{roads,paving,concrete,lowerConcrete,grass}){
+export function buildCruiseStreet(batch,ground,fill,w,solid,curb,inside,palms,{roads,paving,concrete,lowerConcrete,grass}){
   const paint=solid('#e2dfcd'),lip=solid('#b7b1a4'),gutter=solid('#938f87');
   const iron=solid('#555a58'),steel=solid('#bcbab2',.35),yellow=solid('#d5a651');
-  const cycle=roads.clone();
-  cycle.color.set('#93c6ac');
-  cycle.emissive.set('#305e47');
-  cycle.emissiveIntensity=.47;
+  const cycle=solid('#789782');
   const median=palmMedianPaving(paving,palms,{left:north,right:south,near:-24,far:0});
   const stripe=(mat,a,b,width,y=-.067)=>batch.strip(mat,[xy(a),xy(b)],width,y);
-  const band=([u,v],[x,z],lo,hi)=>[[u,v+lo],[x,z+lo],[x,z+hi],[u,v+hi]];
   const apron=west.map(([u,v])=>[u,v-(u===south?3.8:3.5)]);
-  sidewalk(batch,fill,w,curb,1,-1047.88,lowerConcrete,lip,inside);
-  sidewalk(batch,fill,w,west,-1,-1040.97,concrete,lip,apron.toReversed());
+  const front=sidewalk(batch,ground,fill,curb,1,-1047.88,lowerConcrete,lip,inside);
+  sidewalk(batch,ground,fill,west,-1,-1040.97,concrete,lip,apron.toReversed());
 
   // The cut in the terrain extends behind the inland sidewalk. Return
   // the verge to the cut edge, closing the daylight gap over the bay.
@@ -95,21 +101,37 @@ export function buildCruiseStreet(batch,fill,w,solid,curb,inside,palms,{roads,pa
     batch.triangle(gutter,f.point(0,walk,0),f.point(f.length,walk,0),f.point(f.length,sample(crest,u),0));
   }
 
-  const front=[[south,5.55],...curb.slice(1,-1),[north,.79]];
-  fill([...front,...west.toReversed()],road,roads);
-  for(let i=1;i<front.length;i++){
-    const a=front[i-1],b=front[i];
-    batch.floor(cycle,band(a,b,-1.87,-.18).map(xy),-.078);
-    batch.floor(gutter,band(a,b,-.18,0).map(xy),-.08);
-    const offset=([u,v],d)=>[u,v-d];
-    stripe(paint,offset(a,1.93),offset(b,1.93),.11);
+  // Follow the surveyed curb through the Lombard cut. Taper the lane
+  // into Pier 29 and drop the channel to road grade at the crossing.
+  const laneEdge=([u,v],width)=>[u,v-width];
+  const width=([u])=>u===north?1.72:1.87;
+  const joints=[[south,5.55],...front.slice(1,-1),[north,.79]];
+  fill([...joints,...west.toReversed()],road,roads);
+  for(let i=1;i<joints.length;i++){
+    const a=joints[i-1],b=joints[i];
+    const start=laneEdge(a,width(a)),end=laneEdge(b,width(b));
+    const left=laneEdge(a,.18),right=laneEdge(b,.18);
+    fill([start,end,right,left],-.077,cycle);
+    const invert=(x,z)=>{
+      const [u,v]=pierCoordinates(x,z);
+      const depth=a[1]+(b[1]-a[1])*(u-a[0])/(b[0]-a[0])-v;
+      return road+.013*depth/.18;
+    };
+    fill([left,right,b,a],invert,gutter);
+    if(i<joints.length-3)stripe(paint,laneEdge(start,.06),laneEdge(end,.06),.11);
   }
 
   // Split the old continuous median around the turning channel. The rails
   // remain embedded in the lower slab, including through the crossing.
   const [inland,bay]=surveyedTracks(north,south).map(line=>line.map(p=>pierCoordinates(...p)));
   const shift=(line,d)=>line.map(([u,v])=>[u,v+d]);
-  fill([...shift(inland,-1.65),...shift(bay,1.65).reverse()],-.08,median);
+  // Change from the palm median to the concrete track slab at the
+  // south edge of the zebra. Both pours share the same surveyed rails.
+  const join=-1041.8;
+  const cut=([a,b])=>[join,a[1]+(b[1]-a[1])*(join-a[0])/(b[0]-a[0])];
+  const bed=(a,b,mat)=>fill([...shift(a,-1.65),...shift(b,1.65).reverse()],-.08,mat);
+  bed([inland[0],cut(inland)],[bay[0],cut(bay)],paving);
+  bed([cut(inland),...inland.slice(1)],[cut(bay),...bay.slice(1)],median);
   for(const line of [inland,bay]){
     for(let i=1;i<line.length;i++){
       const f=w(line[i-1],line[i]);

@@ -8,7 +8,7 @@ import { courtPlazaPalms } from './BoccePlaza.js';
 import { ANNEX_ID, buildRinconAnnex } from './RinconAnnex.js';
 import {northPointPalms} from './NorthPointMedian.js';
 import {alcatrazSlipReflections,buildNorthPointFront,northPointCut} from './PierTwentyNine.js';
-import { buildCruisePlaza, cruiseMedianPalms, cruiseTerrainCut } from './CruiseTerminalPlaza.js';
+import { buildCruisePlaza, cruiseReflectors, cruiseMedianPalms, cruiseTerrainCut } from './CruiseTerminalPlaza.js';
 import { buildPier23, cafeGardenPalms, pier23Palms, pier23TerrainCuts } from './PierTwentyThree.js';
 import { pier19Reflections, pier23Reflections } from './PierTransitSheds.js';
 import { buildPierNineteen, pierNineteenPalms, pier19TerrainCuts } from './PierNineteen.js';
@@ -671,6 +671,7 @@ export class HowardFrontage {
       {faces:pierSevenReflectors(),distance:55},
       {faces:lagoonReflectors(),distance:94},
       {faces:pier19Reflections(),distance:120},
+      {faces:cruiseReflectors(),distance:94},
       {faces:pier23Reflections(),distance:95},
       {faces:pierNineReflectors(bay?.buildings ?? [],project),distance:150},
     ]);
@@ -706,8 +707,9 @@ export class HowardFrontage {
       ],
       -0.17,
     );
-    batch.quad(sea, [-1550,-2.2,HOWARD_JOIN], [1200,-2.2,HOWARD_JOIN],
-      [1200,-2.2,-1200], [-1550,-2.2,-1200]);
+    const waterEdge=-1550;
+    batch.quad(sea, [waterEdge,-2.2,HOWARD_JOIN], [1200,-2.2,HOWARD_JOIN],
+      [1200,-2.2,-1200], [waterEdge,-2.2,-1200]);
     this.ground.strip(
       walk,
       [
@@ -743,7 +745,7 @@ export class HowardFrontage {
     buildBroadwayWaterfront(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,instanceFixture);
     buildPierNine(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,bay?.buildings ?? [],project,paving);
     buildNorthPointFront(batch,this.ground,waterfrontWall,solid,this.parent,{roads,concrete,paving,sea});
-    buildCruisePlaza(batch,this.ground,waterfrontWall,solid,this.parent,instanceFixture,{concrete,roads,paving});
+    buildCruisePlaza(batch,this.ground,waterfrontWall,solid,this.parent,instanceFixture,{concrete,roads,paving,sea,waterEdge});
     buildPier23(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
     buildPierNineteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project);
     buildPierFifteen(batch,this.ground,waterfrontWall,solid,this.parent,concrete,roads,paving,bay?.buildings ?? [],project,this.waterTime);

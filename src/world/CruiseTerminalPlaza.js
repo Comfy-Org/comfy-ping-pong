@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import {pickupAsphalt} from './CruisePassengerWalk.js';
 import {buildArrivalPlaza,allowArrivalPlaza,arrivalZone} from './CruiseArrivalPlaza.js';
+import {uprightReflection} from './WaterfrontReflections.js';
 import {GroundSunMask} from './GroundSunMask.js';
 import {buildCruiseTerminal, allowTerminalArcade, terminalZone} from './CruiseTerminalFacade.js';
 import {buildOrnamentalBeds} from './OrnamentalBeds.js';
@@ -252,6 +253,42 @@ export const berthSun={
   casterCutoffs:[.10,.10,.10],shade:[.32,.43,.55],
 };
 
+// The terminal water patch crosses the edge of the main bay mesh.
+// Clip it there in world space so the two share one moving surface.
+function berthWater(batch,sea,waterEdge){
+  const [south,north,farNorth,farSouth]=[[-908,6],[-1240,-1],[-1240,650],[-908,650]].map(xy);
+  const join=(a,b)=>[waterEdge,THREE.MathUtils.lerp(a[1],b[1],(waterEdge-a[0])/(b[0]-a[0]))];
+  batch.floor(sea,[join(south,north),north,farNorth,join(farSouth,farNorth)],-2.2);
+}
+
+export function cruiseReflectors(){
+  const [tip,foot]=plan.apron;
+  const shore=plan.terminal[15],step=plan.terminal[13],end=plan.terminal[12];
+  return [
+    uprightReflection(xy(foot),xy(tip),-2.2,.05,'#383e40'),
+    uprightReflection(xy(shore),xy(step),.05,6.4,'#a0a8a7'),
+    uprightReflection(xy(shore),xy(step),6.4,13.96,'#405863'),
+    uprightReflection(xy(step),xy(end),5.8,9.9,'#829da3'),
+  ];
+}
+
+// The raised plaza has one continuous lawn opening. A second full slab
+// 14 mm below the grass breaks through it in long views across the bay.
+function plazaDeck(batch,ground,pavement,grass,edge,wall){
+  const contour=ring=>ring.map(p=>new THREE.Vector2(...xy(p)));
+  const rim=contour(upper),lawn=contour(plan.grass);
+  const points=[...rim,...lawn].map(p=>[p.x,deck,p.y]);
+  for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(rim,[lawn])){
+    batch.triangle(pavement,points[c],points[b],points[a]);
+  }
+  ground.register(upper.map(xy),deck);
+  ground.floor(grass,plan.grass.map(xy),deck+.014);
+  for(const [i,p] of plan.grass.entries()){
+    const side=wall(p,plan.grass[(i+1)%plan.grass.length]);
+    side.panel(edge,0,side.length,deck,deck+.014);
+  }
+}
+
 // Split the working drive out of the apron along the surveyed berth.
 // Measure in from the water, so the concrete cap and both edge lines
 // follow the same slight skew all the way past the plaza fence.
@@ -272,12 +309,14 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
   const t=(293-station(a))/(station(b)-station(a));
   const cut=a.map((v,i)=>v+(b[i]-v)*t);
   const seam=[corner(257,inner),corner(257,35),corner(293,35),cut];
+  // Pick up the garden corner and sidewalk of Pier 23 at the south tip.
   ground.floor(concrete,[...seam.toReversed(),corner(start,inner),corner(start,0),
-    ...wharf.slice(1,-1)],grade);
+    wharf[1],xy([-906.18,21.86]),xy([-908,23.55]),...wharf.slice(2,-1)],grade);
   const yard=sun.apply(pickupAsphalt(asphalt),channel);
   ground.floor(yard,[wharf[0],corner(end,0),corner(end,inner),...seam,b],grade);
-  // Leave the original wharf face on either side of the drive.
-  for(const [a,b] of [[0,start],[end,edge.length]])edge.box(iron,a,b,-1.92,grade,-.12,.12);
+  // Continue the open structure past both ends of the painted drive.
+  // Keep the original bay spacing along the drive so the joints in the
+  // fascia still register with the pours and the gallery supports.
   // The berth photograph shows daylight between pile bents below a
   // continuous concrete coping. Keep the entire section inboard of the
   // surveyed edge, including the wide pile heads. Pitch and depth estimated.
@@ -285,23 +324,27 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
   const count=Math.round((end-start)/4.5),pitch=(end-start)/count;
   // The bay plane lies at -2.2 m. Shade the water under the deck
   // without projecting the shadow past the edge of the wharf.
-  batch.floor(solid('#253c41'),[corner(start,0),corner(end,0),
-    corner(end,3.72),corner(start,3.72)],-2.17);
-  edge.panel(under,start,end,-2.45,-.46,-3.7);
-  edge.box(under,start,end,-.61,.036,-3.74,-.53);
-  edge.box(iron,start,end,-.49,.115,-.56,-.055);
-  for(let i=0;i<count;i++){
-    const a=start+i*pitch,u=a+pitch/2;
-    // A continuous pale cap above the recessed tidal band. Align the
-    // joints with the pile bents and return the fascia beneath the lip.
-    edge.box(cap,a+.018,a+pitch-.018,-.63,.035,-.56,-.06);
-    edge.box(pile,a+.018,a+pitch-.018,-.83,-.63,-.56,-.12);
-    edge.box(pile,u-.65,u+.65,-1.04,-.61,-3.68,-.16);
-    edge.box(under,u-.34,u+.34,-2.43,-.85,-3.46,-2.82);
-    const [x,,z]=edge.point(u,0,-.67);
-    turned(batch,pile,x,z,[[-2.45,.34],[-1.14,.34],[-.86,.49]],8);
+  batch.floor(solid('#253c41'),[corner(0,0),corner(edge.length,0),
+    corner(edge.length,3.72),corner(0,3.72)],-2.17);
+  edge.panel(under,0,edge.length,-2.45,-.46,-3.7);
+  edge.box(under,0,edge.length,-.61,-.22,-3.74,-.53);
+  edge.panel(iron,0,edge.length,-.63,grade,-.055);
+  for(const [lo,hi] of [[0,start],[start,end],[end,edge.length]]){
+    const bays=Math.round((hi-lo)/pitch),span=(hi-lo)/bays;
+    for(let i=0;i<bays;i++){
+      const a=lo+i*span,u=a+span/2;
+      // The face of the cap must sit outside the dark joint backing.
+      const l=a+.018,r=a+span-.018;
+      edge.panel(cap,l,r,-.63,grade,-.008);
+      edge.box(cap,l,r,-.63,-.58,-.56,-.008);
+      edge.box(pile,l,r,-.83,-.63,-.56,-.12);
+      edge.box(pile,u-.65,u+.65,-1.04,-.61,-3.68,-.16);
+      edge.box(under,u-.34,u+.34,-2.43,-.85,-3.46,-2.82);
+      const [x,,z]=edge.point(u,0,-.67);
+      turned(batch,pile,x,z,[[-2.45,.34],[-1.14,.34],[-.86,.49]],8);
+    }
   }
-  edge.box(cap,start,end,.035,.12,-.56,0);
+  edge.box(cap,start,end,-.04,.12,-.56,0);
   edge.box(iron,start,end,.12,.17,-.51,-.055);
 
   const aggregate=new THREE.TextureLoader().load(new URL('./textures/transit-concrete.webp',import.meta.url).href);
@@ -402,7 +445,7 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
   }
 }
 
-export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,{concrete,roads,paving}){
+export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,{concrete,roads,paving,sea,waterEdge}){
   const w=(a,b)=>wall(xy(a),xy(b)),fill=(ring,y,mat=concrete)=>ground.floor(mat,ring.map(xy),y);
   const iron=solid('#76817f'),edge=solid('#aaa99c'),blue=solid('#2f6893'),soil=solid('#ffffff');
   const grass=solid('#ffffff');
@@ -463,26 +506,34 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
   sun.apply(pavement,deckMask);sun.apply(grass,deckMask);sun.apply(soil,bedMask);
   const lowerConcrete=sun.apply(concrete.clone(),lowerMask);
   const stairConcrete=sun.apply(concrete.clone(),deckMask);
-  buildCruiseStreet(batch,fill,w,solid,curb,lower.slice(curb.length),cruiseMedianPalms,
+  buildCruiseStreet(batch,ground,fill,w,solid,curb,lower.slice(curb.length),cruiseMedianPalms,
     {roads,paving,concrete,lowerConcrete,grass});
-  batch.floor(solid('#71929b'),[[-908,6],[-1240,-1],[-1240,650],[-908,650]].map(xy),-2.2);
-  for(let i=1;i<plan.apron.length;i++){
+  berthWater(batch,sea,waterEdge);
+  // The former diagonal wall cut through the sidewalk. The apron now
+  // joins the two Pier 23 sidewalk vertices at the garden railing.
+  for(let i=2;i<plan.apron.length;i++){
     const edgeWall=w(plan.apron[i],plan.apron[(i+1)%plan.apron.length]);
     edgeWall.box(iron,0,edgeWall.length,-1.92,street-.01,-.12,.12);
   }
-  fill(entry,street,lowerConcrete);fill(upper,deck,pavement);
+  fill(entry,street,lowerConcrete);
+  plazaDeck(batch,ground,pavement,grass,edge,w);
   // Return the raised plaza edge down to the working apron beneath
   // the bay fence and across the recessed terminal entrance.
-  for(let i=1;i<=2;i++){
+  for(let i=0;i<=2;i++){
     const face=w(upper[i],upper[i+1]);
     face.panel(lowerConcrete,0,face.length,street-.01,deck);
   }
-  fill(plan.grass,deck+.014,grass);
   for(const ring of [bed,...raisedBeds])fill(ring,deck+.14,soil);
   planterWalls(parent);
   for(let i=0;i<6;i++){
     const ring=strip(...steps,2.7,i/6,(i+1)/6),y=street+(deck-street)*(i+1)/6;
-    fill(ring,y,stairConcrete);const f=w(ring[3],ring[0]);f.box(edge,0,f.length,street,y,-.025,.025);
+    fill(ring,y,stairConcrete);
+    const front=w(ring[3],ring[0]);
+    front.panel(edge,0,front.length,street+i*(deck-street)/6,y);
+    for(const [a,b] of [[0,1],[2,3]]){
+      const side=w(ring[a],ring[b]);
+      side.panel(stairConcrete,0,side.length,street,y);
+    }
   }
   const cheek=w([-928.68,13.72],[-924.25,13.57]);
   cheek.box(edge,0,cheek.length,street,deck+.31,-.38,.07);
