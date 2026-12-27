@@ -43,12 +43,24 @@ export function clipMask(view, box, mask, leaf = false) {
     return !leaf && view.containsBox?.(box) ? 0 : mask;
   }
 
-  // Reject first so hidden groups never need nearest-corner tests.
-  // Both loops visit only active planes, lowest set bit first.
+  return Math.max(-1, clipPlanes(view, box, mask, leaf, 0));
+}
+
+// Select once for a batch. Native frustums report the negated separating
+// bit on rejection so siblings can try it first. Custom views ignore hints.
+export function clipperFor(view) {
+  return view && !view.clipBox && view.intersectsBox === Frustum.prototype.intersectsBox ? clipPlanes : clipMask;
+}
+
+function clipPlanes(view, box, mask, leaf, hint) {
+  // A sibling's separating plane only changes test order. The parent
+  // may already have resolved it, and containment still needs every bit.
   const { min, max } = box;
-  for (let bits = mask; bits; bits &= bits - 1) {
-    const i = 31 - Math.clz32(bits & -bits);
-    if (outsidePlane(view.planes[i], min, max)) return -1;
+  const first = mask & hint;
+  if (first && outsidePlane(view.planes[31 - Math.clz32(first)], min, max)) return -first;
+  for (let bits = mask ^ first; bits; bits &= bits - 1) {
+    const bit = bits & -bits;
+    if (outsidePlane(view.planes[31 - Math.clz32(bit)], min, max)) return -bit;
   }
   if (leaf) return mask;
 

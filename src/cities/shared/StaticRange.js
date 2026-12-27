@@ -1,6 +1,6 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Object3D, Vector3 } from 'three';
 import { queueUpload } from './BufferUpdates.js';
-import { ALL_PLANES, clipMask, rejectingPlane, runBounds } from './RunBounds.js';
+import { ALL_PLANES, clipperFor, rejectingPlane, runBounds } from './RunBounds.js';
 
 // A material batch often contains many consecutive triangles from the same
 // block. Trim only its two ends so even overlapping surfaces stay in order.
@@ -284,17 +284,22 @@ function compactDraw(geometry, bounds, boxes, start, end, step) {
       setWindow(geometry, start, packedCount);
       return packedCount > 0;
     }
+    const clip = clipperFor(view);
+    // A clipped run can end on a different edge than its neighboring
+    // blocks. Keep each level's plane hint local to this traversal.
+    let blockHint = 0, runHint = 0, rangeHint = 0;
     let slot = 0, next = start, first = Infinity, last = 0;
     // On large batches, resolve common planes once using the bounds already
     // measured at installation. Small batches start at the block level.
     const batchMask = !view ? 0 : blocks.length > COMPACT_RUNS_PER_BLOCK
-      ? clipMask(view, bounds, ALL_PLANES) : ALL_PLANES;
+      ? clip(view, bounds, ALL_PLANES) : ALL_PLANES;
     const limit = batchMask < 0 ? 0 : boxes.length;
     let blockMask = batchMask;
     for (let base = 0, stop; base < limit; base = stop) {
       if (batchMask && blocks.length && base % COMPACT_BLOCK === 0) {
-        blockMask = clipMask(view, blocks[base / COMPACT_BLOCK], batchMask);
+        blockMask = clip(view, blocks[base / COMPACT_BLOCK], batchMask, false, blockHint);
         if (blockMask < 0) {
+          blockHint = -blockMask;
           stop = base + COMPACT_BLOCK;
           continue;
         }
@@ -302,10 +307,19 @@ function compactDraw(geometry, bounds, boxes, start, end, step) {
       // A contained block can go straight to the ordered index copy.
       stop = Math.min(base + (blockMask ? COMPACT_RUN : COMPACT_BLOCK), boxes.length);
       const mask = blockMask && groups.length
-        ? clipMask(view, groups[base / COMPACT_RUN], blockMask) : blockMask;
-      if (mask < 0) continue;
+        ? clip(view, groups[base / COMPACT_RUN], blockMask, false, runHint) : blockMask;
+      if (mask < 0) {
+        runHint = -mask;
+        continue;
+      }
       for (let i = base; i < stop; i++) {
-        if (mask && clipMask(view, boxes[i], mask, true) < 0) continue;
+        if (mask) {
+          const hit = clip(view, boxes[i], mask, true, rangeHint);
+          if (hit < 0) {
+            rangeHint = -hit;
+            continue;
+          }
+        }
         const from = start + i * step, length = Math.min(step, end - from);
         if (slots[slot] !== i) {
           slots[slot] = i;

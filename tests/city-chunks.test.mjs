@@ -1076,6 +1076,33 @@ test('compact ranges inherit only crossing camera planes from their own block', 
   stop();
 });
 
+test('compact blocks, runs and ranges try their own last rejecting plane first', () => {
+  const positions = [];
+  // Seven hidden blocks, seven hidden runs, then a run crossing both
+  // side edges and the far plane. Only the last triangle is in view.
+  for (let i = 0; i < 512; i++) {
+    const x = i === 509 ? -20 : i === 510 ? 20 : 0;
+    const z = i < 509 ? -30 : -10;
+    positions.push(x, x, z, x + 1, x, z, x, x + 1, z);
+  }
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('panels', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const view = new Frustum(), checks = countCameraPlanes(chunks);
+  const draw = (near, far, first, count) => {
+    view.setFromProjectionMatrix(new Matrix4().makeOrthographic(-5, 5, 5, -5, near, far));
+    const before = checks();
+    chunks.update(at(0), view);
+    const { index, drawRange } = mesh.geometry;
+    assert.equal(drawRange.count, count * 3);
+    assert.deepEqual([...index.array.slice(0, drawRange.count)], Array.from({ length: count * 3 }, (_, i) => first * 3 + i));
+    return checks() - before;
+  };
+  assert.ok(draw(1, 20, 511, 1) < 80, 'adjacent far-plane misses take one check');
+  draw(20, 40, 0, 509);
+  draw(1, 20, 511, 1);
+});
+
 test('large compact batches resolve shared planes once and restore the full index after a cut', () => {
   const positions = [];
   for (let i = 0; i < 1025; i++) {
