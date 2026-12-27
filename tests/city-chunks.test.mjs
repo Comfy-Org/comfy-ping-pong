@@ -1417,23 +1417,34 @@ test('compact slots distinguish a gap of 65536 ranges from the original draw ord
   assert.deepEqual(drawRange, source.drawRange);
 });
 
-test('compact indexed triangles copy a short final run without crossing the draw window', () => {
+test('compact indexed triangles cache only copied runs within the draw window', t => {
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
     0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
   ], 3));
   source.setIndex([0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0, 3, 5, 4]).setDrawRange(3, 9);
+  const views = t.mock.method(source.index.array, 'subarray');
   const mesh = new Mesh(source), chunks = new CityChunks(new Group(), []);
   chunks.addStatic('patches', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 2 });
   const { index, drawRange } = mesh.geometry;
   const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(0));
+  chunks.update(at(10), slice(10)); // hidden between the two runs
+  chunks.update(at(20), slice(20)); // the first run is already in place
+  assert.equal(views.mock.callCount(), 0);
+  assert.equal(index.version, 0);
   chunks.update(at(0), slice(0));
+  assert.deepEqual(views.mock.calls[0].arguments, [9, 12]);
   assert.deepEqual(drawRange, { start: 3, count: 3 });
   assert.deepEqual(index.updateRanges, [{ start: 3, count: 3 }]);
   assert.deepEqual([...index.array], [0, 1, 2, 2, 1, 0, 5, 4, 3, 2, 1, 0, 3, 5, 4]);
   chunks.update(at(20), slice(20));
   assert.deepEqual(drawRange, { start: 3, count: 6 });
   assert.deepEqual(index.array, source.index.array);
+  assert.deepEqual(views.mock.calls[1].arguments, [3, 9]);
+  chunks.update(at(0), slice(0));
   chunks.update(at(0));
+  assert.equal(views.mock.callCount(), 2);
+  assert.deepEqual(index.array, source.index.array);
   assert.deepEqual(drawRange, source.drawRange);
 });
 
