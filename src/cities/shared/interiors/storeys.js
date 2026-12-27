@@ -18,7 +18,7 @@
  *     },
  *     stairs: [{ lower: 'ground', upper: 'landing', along: steps.along, at: 0.4 }],
  *   });
- *   return { group, ...up.room() };    // the lists, groundAt, surfaceAt, and enter, leave and update
+ *   return up.room({ group });         // with the lists, groundAt, surfaceAt, and enter, leave and update
  *
  * You change storey on a stair, at one place along it: `at`, in metres from its foot (a step or two
  * up is right). Short of it you're still on the lower storey, past it on the upper. That asks two
@@ -29,66 +29,136 @@
  * and of the floor at its foot: it's over the low treads as you step off them, and over the floor
  * as you step on. Where they don't it's pulled in to you as the storeys change hands.
  *
+ * A stair can pass through more than two: a flight up through a hole in a deck has the floor it
+ * starts from, the deck it comes up onto, and in between a storey of its own, where the camera's
+ * room is the well it climbs in. Storeys that differ only in that share their walls: hand both the
+ * same arrays.
+ *
  * A landing can hang over a door. The room's doors are the storey's you came in on, unless a
  * storey says otherwise (`doors: true`, or false): on the others F doesn't take you out
  * (`canLeave`, which the manager asks).
  *
  * Nothing here needs three.js, or a browser: a plan and a check can use it.
  */
+import { near } from './shapes.js';
 
 const LISTS = ['rects', 'colliders', 'camRects', 'camBlocks'];
+const NONE = [];
 
 /**
- * @param levels  each storey by name: { rects, colliders, camRects, camBlocks, groundAt(x, z) or floor, surfaceAt?, doors? }
+ * @param levels  each storey by name: { rects, colliders, camRects, camBlocks, groundAt(x, z) or floor, surfaceAt?, doors? }.
+ *                Any of the four lists can be a function that gives it, called the first time the
+ *                storey's walked on: a room with a great many walls needn't work them out until someone's in it.
  * @param start   the storey its doors are on (the first, unless it says)
  * @param stairs  [{ lower, upper, along(x, z) → metres up it from its foot, or null beside it, at, reach? }]
  * @param slack   how far past `at` you go before the storey changes, either way (m): standing on the line doesn't flicker
+ * @param near    for a room with a great many walls: the camera's given only those of a storey's
+ *                camBlocks that come within this far of you (m; or { reach, moved }: picked again
+ *                when you've moved that far, 2 m unless it says). It asks every one it's given
+ *                about every step of its line of sight, and only looks a few metres from you.
  */
-export function storeys({ levels, start, stairs = [], slack = 0.1 }) {
+export function storeys({ levels, start, stairs = [], slack = 0.1, near: nearby = null }) {
   const names = Object.keys(levels ?? {});
   if (!names.length) throw new Error('A room with storeys needs at least one');
   start ??= names[0];
   if (!levels[start]) throw new Error(`No storey called "${start}" to start on`);
-  for (const name of names) if (!Array.isArray(levels[name].rects) || !levels[name].rects.length) throw new Error(`Storey "${name}" has no floor to keep to (rects)`);
+  const floored = (name, rects) => {
+    if (!Array.isArray(rects) || !rects.length) throw new Error(`Storey "${name}" has no floor to keep to (rects)`);
+  };
+  for (const name of names) if (typeof levels[name].rects !== 'function') floored(name, levels[name].rects);
   for (const s of stairs) {
     if (!levels[s.lower] || !levels[s.upper] || s.lower === s.upper) throw new Error(`A stair goes between two storeys of the room: "${s.lower}" to "${s.upper}" isn't that`);
     if (typeof s.along !== 'function' || !Number.isFinite(s.at)) throw new Error('A stair says how far up it a place is (along), and where its storeys change hands (at)');
   }
+  const reach = nearby ? (typeof nearby === 'number' ? nearby : (nearby.reach ?? 9)) : 0;
+  const moved = (nearby && typeof nearby === 'object' ? nearby.moved : null) ?? 2;
 
   const live = Object.fromEntries(LISTS.map((k) => [k, []]));
-  let level = null;
-  const set = (name) => {
-    if (!levels[name]) throw new Error(`No storey called "${name}"`);
-    if (name === level) return false;
+  /** Which list of a storey's each of Explore's was last filled from: two storeys that share one (the walls, say, and differ in the camera's room) don't copy it. */
+  const from = {};
+  let level = start;
+  let filled = false;
+  /** Where the camera's walls were last picked round. */
+  let picked = null;
+  /** A storey's list, worked out if it hasn't been. */
+  const list = (name, k) => {
+    const of = levels[name];
+    if (typeof of[k] === 'function') {
+      of[k] = of[k]();
+      if (k === 'rects') floored(name, of[k]);
+    }
+    return of[k] ?? NONE;
+  };
+  const fill = (name) => {
     level = name;
     for (const k of LISTS) {
+      const source = list(name, k);
+      if (from[k] === source) continue;
+      from[k] = source;
+      picked = k === 'camBlocks' ? null : picked;
       const into = live[k];
       into.length = 0;
-      for (const item of levels[name][k] ?? []) into.push(item);
+      // (The camera's walls, of a great many, are the ones near you: look() puts them in.)
+      if (k === 'camBlocks' && reach) continue;
+      for (const item of source) into.push(item);
     }
+  };
+  /** Nothing's worked out, or put in Explore's lists, until something asks. */
+  const ensure = () => {
+    if (filled) return;
+    filled = true;
+    fill(level);
+  };
+  /** The camera's walls round a place; with none, it has none (you've left). */
+  const look = (position) => {
+    if (!reach) return;
+    if (!position) {
+      live.camBlocks.length = 0;
+      picked = null;
+      return;
+    }
+    if (picked && Math.abs(picked.x - position.x) < moved && Math.abs(picked.z - position.z) < moved) return;
+    ensure();
+    picked = { x: position.x, z: position.z };
+    near(from.camBlocks, position.x, position.z, reach, live.camBlocks);
+  };
+  /** Onto a storey, wherever you are. With where that is, the camera's walls are picked at once. */
+  const set = (name, position = null) => {
+    if (!levels[name]) throw new Error(`No storey called "${name}"`);
+    ensure();
+    if (name === level) return false;
+    fill(name);
+    look(position);
     return true;
   };
-  set(start);
 
   /** Where you are now. On a stair, past the place its storeys change hands, you're on the other one: true if that's just happened. */
   const update = (position) => {
+    ensure();
+    let changed = false;
     for (const s of stairs) {
       if (level !== s.lower && level !== s.upper) continue;
       const u = s.along(position.x, position.z);
       // (Only by passing the place itself: under the top of the flight, or over its foot on a landing, you're nowhere near it.)
       if (u === null || u === undefined || Math.abs(u - s.at) > (s.reach ?? 1)) continue;
-      if (level === s.lower && u > s.at + slack) return set(s.upper);
-      if (level === s.upper && u < s.at - slack) return set(s.lower);
+      if (level === s.lower && u > s.at + slack) changed = set(s.upper, position);
+      else if (level === s.upper && u < s.at - slack) changed = set(s.lower, position);
+      if (changed) break;
     }
-    return false;
+    look(position);
+    return changed;
   };
   const reset = () => set(start);
   const groundAt = (x, z) => levels[level].groundAt?.(x, z) ?? levels[level].floor ?? 0;
   const surfaceAt = (x, z) => levels[level].surfaceAt?.(x, z) ?? 'concrete';
   const canLeave = () => levels[level].doors ?? level === start;
+  /** Explore's four lists, as getters: reading one is what works a storey's out. */
+  const lists = (onto) => {
+    for (const k of LISTS) Object.defineProperty(onto, k, { enumerable: true, get: () => (ensure(), live[k]) });
+    return onto;
+  };
 
-  const up = {
-    ...live,
+  const up = lists({
     /** The storey you're on. */
     get level() {
       return level;
@@ -101,20 +171,35 @@ export function storeys({ levels, start, stairs = [], slack = 0.1 }) {
     surfaceAt,
     canLeave,
     /**
-     * All of it as a room hands it back to the manager (Interiors.js): spread it into the result
-     * beside `group`. You come in on the storey the doors are on, whichever you left from.
+     * All of it as a room hands it back to the manager (Interiors.js), with whatever else the room
+     * has: `return up.room({ group, floor })`. (Or spread into a result, `...up.room()`, which
+     * reads the lists there and then.) You come in on the storey the doors are on, whichever you
+     * left from; and nothing changes hands unless you're in the room.
      */
-    room: () => ({
-      ...live,
-      groundAt,
-      surfaceAt,
-      canLeave,
-      enter: () => void reset(),
-      leave: () => void reset(),
-      update: (dt, manager, position) => void (position && update(position)),
-      storeys: up,
-    }),
-  };
+    room: (more = {}) => {
+      let inside = false;
+      return Object.assign(
+        lists({
+          groundAt,
+          surfaceAt,
+          canLeave,
+          enter: (manager, position) => {
+            inside = true;
+            reset();
+            look(position ?? null);
+          },
+          leave: () => {
+            inside = false;
+            reset();
+            look(null);
+          },
+          update: (dt, manager, position) => void (inside && position && update(position)),
+          storeys: up,
+        }),
+        more
+      );
+    },
+  });
   return up;
 }
 
