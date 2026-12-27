@@ -80,7 +80,10 @@ export class CityChunks {
       ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
       inRange: undefined, visible: true, shown: proxy });
-    if (proxy) this.parent.add(proxy);
+    if (proxy) {
+      proxy.userData.cityChunkRole = 'proxy';
+      this.parent.add(proxy);
+    }
     return this.chunks.get(id);
   }
 
@@ -147,8 +150,11 @@ export class CityChunks {
     const tiers = [group, mid, far];
     const sizes = c.ranges && typeof c.rangeSize === 'function'
       ? batchSizes(tiers, c.rangeFilter, c.rangeSize) : c.rangeSize;
-    for (const object of tiers) {
+    for (const [tier, object] of tiers.entries()) {
       if (!object) continue;
+      // Before the chunk hides or trims anything, remember what it was built with: the world
+      // stats count the full built city, not what's drawn from where the walker stands.
+      rememberBuilt(object, tier === 0 ? 'full' : 'detail');
       object.visible = false;
       this.parent.add(object);
       c.instances?.set(object, staticInstances(object, c.instanceLOD, c.perPass));
@@ -284,4 +290,18 @@ function show(c) {
   if (c.shown) c.shown.visible = false;
   if (next) next.visible = true;
   c.shown = next;
+}
+
+/**
+ * Tag a chunk's tier with what it is ('full' for the full-detail group, 'detail' for its mid and
+ * far stand-ins) and record, for each mesh in it, whether it was visible when built and how many
+ * instances it had. Chunk visibility, range culling and instance culling change visibility and
+ * InstancedMesh.count as the camera moves; the built values don't change.
+ */
+function rememberBuilt(root, role) {
+  root.userData.cityChunkRole = role;
+  root.traverse((o) => {
+    if (!o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) return;
+    o.userData.built = { visible: o.visible !== false, instances: o.isInstancedMesh ? o.count : 1 };
+  });
 }

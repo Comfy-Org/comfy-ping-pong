@@ -70,6 +70,7 @@ import { upNext, BUILDING_NEXT, FROM_CHAT } from './Queue.js';
 import { EMOTES, EMOTE, ACK, builtAs, readAction, readCommands, readAcks } from './Emotes.js';
 import { PROMPTS, pool, trio } from './Prompts.js';
 import { CITY_STREAM, streamFile } from './CityStream.js';
+import { countSceneObjects } from './sceneCount.js';
 
 /**
  * The strip along the top of the walk. What's up next in it is as many of the queue's lines as fit
@@ -439,19 +440,13 @@ export class Overlay {
     }
   }
 
-  /** What's in the live scene: every mesh drawn, instances counted one by one. */
+  /** What's in the live scene: every mesh, instances counted one by one, as the city was built (sceneCount.js). */
   _sceneCount(now) {
     const st = this.stats;
     const scene = this.game?.scene;
     if (!scene || now - st.sceneAt < STATS.scene) return;
     st.sceneAt = now;
-    let meshes = 0;
-    scene.traverse((o) => {
-      if ((!o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh) || o.visible === false) return;
-      if (o.geometry?.type === 'SphereGeometry' && o.material?.side === 1) return; // (the sky)
-      meshes += o.isInstancedMesh ? o.count : 1;
-    });
-    st.scene = { meshes };
+    st.scene = { meshes: countSceneObjects(scene) };
   }
 
   _statsDraw(now) {
