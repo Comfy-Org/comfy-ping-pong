@@ -110,10 +110,16 @@ export function levelsThrough(geometry, tier) {
         // Walk newest to oldest, keeping the earliest match as before.
         for (; k >= start; k = previous ? previous[k % previous.length] : k - 1) {
           if (k >= face) continue;
-          const candidate = result ? result[k] : k, at = candidate * 3;
-          if (positions[at] !== x || positions[at + 1] !== y || positions[at + 2] !== z) continue;
-          if (candidate === vertex || (indices && indices[k] === vertex)) match = vertex;
-          else if (sameOtherAttributes(vertex, candidate)) match = candidate;
+          const candidate = result ? result[k] : k;
+          // An original reference wins even if its corner was remapped.
+          // Otherwise, repeated references to the current match are proven.
+          if (candidate === vertex || (indices && indices[k] === vertex)) {
+            match = vertex;
+          } else if (candidate !== match) {
+            const at = candidate * 3;
+            if (positions[at] !== x || positions[at + 1] !== y || positions[at + 2] !== z) continue;
+            if (sameOtherAttributes(vertex, candidate)) match = candidate;
+          }
           // Collapsed triangles are gone, so the adjacent face has at most
           // one corner at this position, even when its attributes differ.
           if (faces === 1) break;

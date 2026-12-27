@@ -2603,10 +2603,28 @@ test('distant instances reuse non-adjacent corners without crossing seams or cha
   assert.equal(source.index, null);
 });
 
+test('distant LOD skips repeated attribute checks for the current match', () => {
+  const positions = [];
+  for (let i = 0; i < 5; i++) {
+    // Every other face shares a corner, beyond the adjacent-face search.
+    positions.push(i % 2 ? i : 0, 0, 0, i, 1, 0, i, 0, 1);
+  }
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
+  const uv = new Float32BufferAttribute(new Float32Array(30), 2);
+  const values = uv.array;
+  let reads = 0;
+  Object.defineProperty(uv, 'array', { get() { reads++; return values; } });
+  source.setAttribute('uv', uv);
+  const [, , far, distant] = compactLevels(source, true);
+  assert.equal(far, source);
+  assert.deepEqual([...distant.index.array], [0, 1, 2, 3, 4, 5, 0, 7, 8, 9, 10, 11, 0, 13, 14]);
+  assert.equal(reads, 2);
+});
+
 test('distant LOD keeps an existing source index when its earlier corner was remapped', () => {
   const source = new BufferGeometry(), positions = [];
   for (let face = 0; face < 18; face++) {
-    const x = face === 2 ? 0 : face;
+    const x = face === 2 || face === 4 ? 0 : face;
     positions.push(x, 0, 0, face, 1, 0, face, 0, 1);
   }
   const indices = Array.from({ length: 54 }, (_, i) => i);
@@ -2614,9 +2632,10 @@ test('distant LOD keeps an existing source index when its earlier corner was rem
   source.setAttribute('position', new Float32BufferAttribute(positions, 3));
   source.setIndex(indices);
   const distant = compactLevels(source, true)[3];
-  // Face 2 can reuse corner 0. By face 17, face 0 has left the search
-  // window and the original reference to corner 6 still takes priority.
+  // By face 17, face 0 has left the window. Face 4 matches corner 0,
+  // but face 2's original reference to 6 wins despite the same remap.
   assert.equal(distant.index.getX(6), 0);
+  assert.equal(distant.index.getX(12), 0);
   assert.equal(distant.index.getX(51), 6);
   assert.deepEqual([...source.index.array], indices);
 });
