@@ -51,6 +51,7 @@ function house(mass, glass, f, id, i, h, front) {
   const width = Math.min(pitch * 0.59, front && bays <= 2 ? 1.64 : 1.32);
   const trim = id % 2 ? lintel : precast;
   const detailed = yarmouthWall(id, i);
+  const row = detailed && (id === 407401933 || id === 407403176);
   if (detailed && w >= 5) corniceDrops(mass, f, h, units);
   if (front) {
     band(0, w, h - 0.46, h - 0.31, 0.16, trim);
@@ -69,9 +70,12 @@ function house(mass, glass, f, id, i, h, front) {
       const door = front && j === (unit > 11 ? Math.floor(bays / 2) : id % 2 ? 0 : bays - 1);
       if (door) {
         const half = Math.min(0.77, pitch * 0.34);
+        // Each jog in the Yarmouth row has its own front door. On
+        // the straight terrace the doors repeat along a single face.
+        const paint = row ? [bronze, patina, slate][(i + u) % 3] : id % 3 ? bronze : patina;
         const head = Math.min(2.63, dy - 0.52);
         band(x - half, x + half, 0, head, 0.084, trim);
-        panel(x - half + 0.12, x + half - 0.12, 0.09, head - 0.11, id % 3 ? bronze : patina, 0.106);
+        panel(x - half + 0.12, x + half - 0.12, 0.09, head - 0.11, paint, 0.106);
         panel(x - half + 0.2, x + half - 0.2, 1.15, 2.03, recess, 0.125, windows[3]);
         panel(x - half + 0.12, x + half - 0.12, 2.17, head - 0.07, slate, 0.13, silver);
         if (id % 2) canopy(mass, f, x - half - 0.19, x + half + 0.19, head + 0.13, head + 0.42, 0.8, slate);
@@ -80,7 +84,7 @@ function house(mass, glass, f, id, i, h, front) {
           band(x - half - 0.19, x + half + 0.19, head, head + 0.22, 0.67, trim);
           band(x - half - 0.23, x + half + 0.23, head + 0.22, head + 0.31, 0.74, lintel);
         }
-        houseEntry(mass, f, id, x, half, head, trim, detailed);
+        houseEntry(mass, f, id, x, half, head, trim, detailed, paint);
       }
       for (let k = door ? 1 : 0; k < floors; k++) {
         const sill = k * dy + (k ? 0.65 : 0.79), head = (k + 1) * dy - 0.68;
@@ -90,7 +94,7 @@ function house(mass, glass, f, id, i, h, front) {
         if (detailed) rowLight(mass, f, x, width, sill, head, front, trim);
         if (!front) continue;
         band(l - 0.12, r + 0.12, head + 0.07, head + 0.21, 0.14, trim);
-        historicWindow(mass, f, id, l, r, sill, head, pitch, trim);
+        historicWindow(mass, f, id, l, r, sill, head, pitch, trim, row);
       }
     }
   }

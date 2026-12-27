@@ -1,4 +1,4 @@
-import { stoopTrim } from './Yarmouth.js';
+import { stoopTrim, transom } from './Yarmouth.js';
 import { FRONTAGE as t } from '../materials.js';
 
 // Side-lit Federal doors and the bracketed hoods of the later rows.
@@ -9,11 +9,10 @@ const stoops = new Set([407401913, 407401914, 407401917, 407401919, 407401920,
 const shutters = new Set([407401913, 407401917, 407401920, 407401918, 407401937,
   407401941, 407401953, 407403066, 407403176, 407401933]);
 
-export function houseEntry(mass, f, id, x, half, head, trim, detailed) {
+export function houseEntry(mass, f, id, x, half, head, trim, detailed, paint) {
   const { panel, band, rect } = f;
   const wide = half > 0.65, stoop = stoops.has(id);
   const leaf = Math.min(0.49, half - 0.14);
-  const paint = id % 3 ? t.bronze : t.patina;
   const base = stoop ? 0.42 : 0.09;
   // Raised lower panels, narrow upper lights and a brass backplate.
   panel(x - leaf, x + leaf, base, 2.16, paint, 0.135);
@@ -32,9 +31,15 @@ export function houseEntry(mass, f, id, x, half, head, trim, detailed) {
     band(j - 0.115, j + 0.115, head - 0.13, head, 0.21, t.lintel);
   }
   band(x + leaf - 0.1, x + leaf - 0.048, 1.07, 1.26, 0.184, t.shop, 0.134);
-  for (let k = -1; k <= 1; k++) {
-    const a = x + k * (half - 0.11) / 2;
-    panel(a - 0.017, a + 0.017, 2.16, head - 0.07, trim, 0.15);
+  if (detailed && stoop) {
+    transom(mass, f, x, half, head, trim, id % 2 === 1);
+    band(x - 0.159, x + 0.159, 1.083, 1.164, 0.173, t.shop, 0.134);
+    panel(x - 0.124, x + 0.124, 1.105, 1.14, t.bronze, 0.18);
+  } else {
+    for (let k = -1; k <= 1; k++) {
+      const a = x + k * (half - 0.11) / 2;
+      panel(a - 0.017, a + 0.017, 2.16, head - 0.07, trim, 0.15);
+    }
   }
   if (detailed) stoopTrim(mass, f, x, half, head, stoop && id % 2 === 0, trim);
   if (!stoop) return;
@@ -75,7 +80,7 @@ export function houseEntry(mass, f, id, x, half, head, trim, detailed) {
 
 // The small lights, stone keys and louvres read from the opposite
 // sidewalk. Use the existing sash and sill as the datum for each.
-export function historicWindow(mass, f, id, l, r, sill, head, pitch, trim) {
+export function historicWindow(mass, f, id, l, r, sill, head, pitch, trim, row) {
   const { band, rect, panel } = f;
   const x = (l + r) / 2;
   for (const t of [0.2, 0.38, 0.78]) {
@@ -89,6 +94,18 @@ export function historicWindow(mass, f, id, l, r, sill, head, pitch, trim) {
     const a = x + s * ((r - l) / 2 + 0.277);
     const tone = id % 2 ? t.slate : t.patina;
     band(a - 0.16, a + 0.16, sill, head, 0.084, tone, 0.046);
+    // Solid fielded panels below the louvred shutters of the two rows.
+    if (row && sill < 1) {
+      const mid = sill + (head - sill) * 0.56;
+      for (const [bottom, top] of [[sill, mid], [mid, head]]) {
+        panel(a - 0.13, a + 0.13, bottom + 0.047, top - 0.047, t.tires, 0.093);
+        band(a - 0.103, a + 0.103, bottom + 0.083, top - 0.083, 0.115, tone, 0.081);
+      }
+      for (const y of [sill + 0.16, head - 0.16]) {
+        panel(a - 0.146, a + 0.146, y, y + 0.043, t.tires, 0.124);
+      }
+      continue;
+    }
     for (let k = 1; k < 12; k++) {
       const y = sill + (head - sill) * k / 12;
       panel(a - 0.122, a + 0.122, y - 0.014, y + 0.014, t.tires, 0.089);

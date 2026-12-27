@@ -11,6 +11,45 @@ export function yarmouthWall(id, side) {
   return houses.has(id) || (id === 407401933 && (side <= 6 || side >= 14));
 }
 
+// A low elliptical fan fits between the door rail and the existing hood.
+// Cut the glazing at equal angles so the outer panes stay narrow at the crown.
+export function transom(mass, f, x, half, head, trim, hood) {
+  const { band, panel, rect } = f;
+  const spring = 2.175, rise = head - spring - 0.062, radius = half - 0.131;
+  const section = a => {
+    const r = Math.max(0.005, radius * Math.cos(a));
+    return rect(x - r, x + r, 0.178, 0.145);
+  };
+  band(x - half, x + half, 2.12, head, 0.158, trim, 0.12);
+  for (let i = 0; i < 6; i++) {
+    const a = i * Math.PI / 12, b = (i + 1) * Math.PI / 12;
+    mass.loft(section(a), section(b), spring + rise * Math.sin(a), spring + rise * Math.sin(b), t.lancet);
+  }
+  for (let j = 1; j < 6; j++) {
+    const a = j * Math.PI / 6;
+    bar(mass, f, x, spring, x + radius * Math.cos(a), spring + rise * Math.sin(a), 0.026, 0.198, trim);
+  }
+  band(x - half, x + half, 2.111, spring, 0.215, trim, 0.123);
+  band(x - 0.074, x + 0.074, spring, spring + 0.046, 0.208, t.shop, 0.171);
+  for (const s of [-1, 1]) {
+    const u = x + s * half;
+    for (const dx of [-0.034, 0.034]) {
+      panel(u + dx - 0.01, u + dx + 0.01, 0.715, head - 0.15, t.cornice, 0.179);
+    }
+    band(u - 0.106, u + 0.106, 0.665, 0.717, 0.207, trim);
+  }
+  if (hood) {
+    // Fold the slate over a painted fascia and carry the standing seams
+    // up to the flashing. The braces meet the back of the fascia.
+    band(x - half - 0.16, x + half + 0.16, head - 0.084, head + 0.009, 0.815, trim, 0.67);
+    for (let k = -2; k <= 2; k++) {
+      const a = x + k * (half + 0.19) / 2.5;
+      const seam = d => rect(a - 0.014, a + 0.014, d + 0.04, d - 0.025);
+      mass.loft(seam(0.8), seam(0.14), head + 0.13, head + 0.42, t.tires, { cap: true });
+    }
+  }
+}
+
 // Keep the gutter and straps on the masonry piers. The drops on
 // the longer terraces divide the units, clear of the entrance rails.
 export function corniceDrops(mass, f, h, units) {
