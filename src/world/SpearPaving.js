@@ -22,22 +22,47 @@ function courses(parent, material, field=null) {
     color.push(light,light,light);
   }
   const joint=field ? -.003 : -.0005, face=field ? -.0013 : .003;
-  function slab(x0,x1,z0,z1,u0,u1,v0,v1,bevel,shade) {
-    const start = position.length/3;
-    for (const inset of [0,bevel]) {
-      const du = inset*(u1-u0)/(x1-x0), dv = inset*(v1-v0)/(z1-z0);
-      const y = inset ? face : joint, light = inset ? 1 : shade;
-      corner(x0+inset,y,z0+inset,u0+du,v0+dv,light);
-      corner(x0+inset,y,z1-inset,u0+du,v1-dv,light);
-      corner(x1-inset,y,z1-inset,u1-du,v1-dv,light);
-      corner(x1-inset,y,z0+inset,u1-du,v0+dv,light);
+  // Wind nested rectangles from the bedding joint to the face. Each
+  // loop shares its outer edge with the previous profile segment.
+  function slab(x0,x1,z0,z1,u0,u1,v0,v1,profile,cut=null) {
+    const first=position.length/3;
+    const du=(u1-u0)/(x1-x0),dv=(v1-v0)/(z1-z0);
+    function ring(l,r,near,far,y,k) {
+      const t=position.length/3;
+      for(const [x,z] of [[l,near],[l,far],[r,far],[r,near]])
+        corner(x,y,z,u0+(x-x0)*du,v0+(z-z0)*dv,k);
+      if(t===first)return;
+      for(let i=0;i<4;i++){
+        const a=t-4+i,b=t-4+(i+1)%4;
+        indices.push(a,b,b+4,a,b+4,a+4);
+      }
     }
-    for (let i=0;i<4;i++) {
-      const a=start+i, b=start+(i+1)%4;
-      indices.push(a,b,b+4,a,b+4,a+4);
+    for(const [d,y,k] of profile)ring(x0+d,x1-d,z0+d,z1-d,y,k);
+    if(cut){
+      // Leave a genuine opening. Roll the cut edge down into the
+      // seal instead of drawing a plate over an unbroken tile.
+      const [l,r,a,b]=cut;
+      for(const [d,y,k] of [[.009,face,.96],[.005,face-.0006,.78],[.003,joint,.25],[0,joint,.14]])
+        ring(l-d,r+d,a-d,b+d,y,k);
+    }else{
+      const t=position.length/3-4;
+      indices.push(t,t+1,t+2,t,t+2,t+3);
     }
-    const t=start+4;
-    indices.push(t,t+1,t+2,t,t+2,t+3);
+  }
+  // A narrow mortar bed and a two-stage eased edge on the three
+  // courses of limestone. Keep the seven-column inlay pattern fixed.
+  function flag(x0,x1,z0,z1,u0,u1,v0,v1,cut) {
+    const gap=.0016+.0006*noise();
+    const tone=.88+.18*noise();
+    const shoulder=gap+.0024+.0012*noise();
+    // Turn individual pieces within their own patch of stone so the
+    // grain does not repeat across the doorway with the inlay pattern.
+    if(noise()<.5)[u0,u1]=[u1,u0];
+    if(noise()<.5)[v0,v1]=[v1,v0];
+    slab(x0,x1,z0,z1,u0,u1,v0,v1,[
+      [0,joint,.24],[gap,joint,.34],[shoulder,face-.0007,.74*tone],
+      [shoulder+.002,face,tone]
+    ],cut);
   }
   // The close view in IMG_0208 shows splayed sand joints and worn
   // corners. Keep the shared bed rectangular and vary only the face.
@@ -91,15 +116,15 @@ function courses(parent, material, field=null) {
     parent.add(mesh);
     return geometry;
   }
-  return {slab,sett,finish};
+  return {slab,flag,sett,finish};
 }
 
 // Bake contact at the brick returns and the edge of the channel once.
 // A second UV set keeps this falloff independent of the repeating inlays.
-function apronContact(geometry,left,right,front,piers) {
+function apronContact(geometry,left,right,front,piers,doors) {
   const canvas=document.createElement('canvas');
-  canvas.width=1536;
-  canvas.height=128;
+  canvas.width=3072;
+  canvas.height=256;
   const ctx=canvas.getContext('2d');
   ctx.scale(canvas.width/(right-left),canvas.height/apronDepth);
   ctx.translate(-left,0);
@@ -119,13 +144,19 @@ function apronContact(geometry,left,right,front,piers) {
     }
   }
   // Follow the brick all the way back to the glass on both exposed ends.
-  for (const path of piers) shade([[path[0][0],0],...path,[path.at(-1)[0],0]],.46);
+  for (const path of piers) {
+    const outline=[[path[0][0],0],...path,[path.at(-1)[0],0]];
+    shade(outline,.58);
+    shade(outline,.084);
+  }
   // The end piers are centred on the limits of the tiled apron.
   // Follow their exposed half-width and the return to the shop glass.
   for(const [x,dx] of [[left,.63],[right,-.63]])
     shade([[x,.64],[x+dx,.64],[x+dx,0]],.52);
-  shade([[left,.071],[right,.071]],.34);
-  shade([[left,apronDepth],[right,apronDepth]],.126);
+  // The fixed glazing sits on a slimmer shoe than the metal sill.
+  shade([[left,.048],[right,.048]],.28);
+  shade([[doors.x0,.09],[doors.x1,.09]],.16);
+  shade([[left,apronDepth],[right,apronDepth]],.15);
   const position=geometry.getAttribute('position'), uv=[];
   for (let i=0;i<position.count;i++) {
     uv.push((position.getX(i)-left)/(right-left),1-(position.getZ(i)-front)/apronDepth);
@@ -193,7 +224,7 @@ function channelPanels(parent,grate,left,right,channel) {
   const far=new THREE.Group();
   const drain=courses(far,grate);
   for(let i=0;i<count;i++)drain.slab(left+i*pitch,left+(i+1)*pitch,
-    channel,channel+drainWidth,i/3,(i+1)/3,1,0,.004,.22);
+    channel,channel+drainWidth,i/3,(i+1)/3,1,0,[[0,-.0005,.22],[.004,.003,1]]);
   drain.finish();
   const lod=new THREE.LOD();
   lod.position.set((left+right)/2,0,channel+drainWidth/2);
@@ -221,9 +252,12 @@ function graniteFinish(material,lighting,border) {
   };
 }
 
-export function spearPaving(parent, {left,right,front,center,piers,tileWidth,stone,grate,header}) {
+export function spearPaving(parent, {left,right,front,doors,piers,stone,grate,header,socket}) {
   const channel = front+apronDepth, border = channel+drainWidth;
+  const center=(doors.x0+doors.x1)/2, tileWidth=(doors.x1-doors.x0)/12;
   const limestone = courses(parent,stone);
+  const {x:cx,z:cz,width,depth}=socket;
+  const opening=[cx-width/2,cx+width/2,cz-depth/2,cz+depth/2];
   // Clip the end tiles to the piers. The seven-column texture starts on
   // the door centreline, except for two plain tiles below the fern bowl.
   const first = Math.floor((left-center)/tileWidth);
@@ -235,11 +269,21 @@ export function spearPaving(parent, {left,right,front,center,piers,tileWidth,sto
     const origin=col===11 || col===12 ? center+11*tileWidth : center;
     for (let row=0;row<3;row++) {
       const z=front+row*apronDepth/3;
-      limestone.slab(x0,x1,z,z+apronDepth/3,(x0-origin)/(7*tileWidth),(x1-origin)/(7*tileWidth),
-        1-row/3,1-(row+1)/3,.0026,.28);
+      const cut=cx>=x0&&cx<x1&&cz>=z&&cz<z+apronDepth/3;
+      limestone.flag(x0,x1,z,z+apronDepth/3,(x0-origin)/(7*tileWidth),(x1-origin)/(7*tileWidth),
+        1-row/3,1-(row+1)/3,cut?opening:null);
     }
   }
-  stone.aoMap=apronContact(limestone.finish(),left,right,front,piers);
+  stone.aoMap=apronContact(limestone.finish(),left,right,front,piers,doors);
+
+  // Fold the metal rim and inset the cover at the painted 12 and 19 px
+  // boundaries of the 128 px socket map. Stay inside the paving profile.
+  const lid=courses(parent,socket.material);
+  lid.slab(...opening,0,1,1,0,[
+    [0,-.0005,.26],[.002,.0028,1.12],[width*12/128,.0028,.98],
+    [width*15/128,-.0018,.36],[width*19/128,-.0018,.44],[width*21/128,.0004,.94]
+  ]);
+  lid.finish();
 
   // The contact map also attenuates the direct fill under the canopy.
   stone.onBeforeCompile=shader=>{

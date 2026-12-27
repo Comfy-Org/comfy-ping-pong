@@ -3586,10 +3586,11 @@ export class Lobby {
         THREE.ClampToEdgeWrapping),roughness:.78});
     const header=frontageGranite(true);
     header.name='Entrance granite header';
-    spearPaving(this.group,{left,right,front:FRONT_Z,center:DOOR_MID,piers:[LEFT_ENTRY,RIGHT_ENTRY],
-      tileWidth:(DOORS.x1-DOORS.x0)/12,stone,grate:entranceGrateMaterial(),header});
-    const socket=this._flat(.147,.151,entranceSocketMaterial(),9.42,10.39,.004);
-    socket.name='Spear pier pavement socket';
+    const cover=entranceSocketMaterial();
+    cover.name='Spear pier pavement socket';
+    spearPaving(this.group,{left,right,front:FRONT_Z,doors:DOORS,piers:[LEFT_ENTRY,RIGHT_ENTRY],
+      socket:{x:9.42,z:10.39,width:.147,depth:.151,material:cover},
+      stone,grate:entranceGrateMaterial(),header});
   }
 
   /**
