@@ -18,25 +18,26 @@ export function crabBedRing(radius){
 function planterShade(parent,w,faces,feet){
   const positions=[],colors=[],indices=[];
   const axes=crabBedRing(1).map(([u,d])=>[u*w.tx-d*w.tz,u*w.tz+d*w.tx]);
-  function patch([x,,z],stops){
+  function patch([x,,z],stops,outline=axes){
+    const count=outline.length;
     const center=positions.length/3;
     let start=center;
     positions.push(x,.080,z);
     colors.push(1,1,1,stops[0][1]);
     for(const [radius,alpha] of stops){
       const ring=positions.length/3;
-      for(let i=0;i<8;i++){
-        const [dx,dz]=axes[i];
+      for(let i=0;i<count;i++){
+        const [dx,dz]=outline[i];
         positions.push(x+radius*dx,.080,z+radius*dz);
         colors.push(1,1,1,alpha);
-        const j=(i+1)%8;
+        const j=(i+1)%count;
         if(start===center)indices.push(center,ring+j,ring+i);
         else indices.push(start+i,start+j,ring+j,start+i,ring+j,ring+i);
       }
       start=ring;
     }
   }
-  patch(w.point(0,0,0),[[2.03,.83],[2.18,.66],[2.56,.40],[2.84,.14],[3.13,0]]);
+  patch(w.point(0,0,0),[[2.05,.94],[2.16,.78],[2.32,.49],[2.60,.34],[2.84,.12],[3.10,0]]);
   // Project a short, feathered seat shadow from each mitred section.
   // Keep the breaks at the corners and light between the paired feet.
   function strip(a,b,halfWidth,alpha){
@@ -52,16 +53,19 @@ function planterShade(parent,w,faces,feet){
     }
   }
   const cast=([x,y,z])=>[x+.47*(y-.077),.080,z-.32*(y-.077)];
-  for(const {at} of faces){
+  for(const {at,len} of faces){
     for(let j=0;j<5;j++){
       const r=2.303+j*.101;
-      strip(cast(at(.016,.492,r)),cast(at(.984,.492,r)),.057,.23);
+      const y=.492+j*.0035,end=.031/(r*len);
+      strip(cast(at(end,y,r)),cast(at(1-end,y,r)),.057,.32);
     }
   }
-  const falloff=[[.052,.88],[.094,.43],[.19,0]];
-  for(const [foot,head] of feet){
-    patch(foot,falloff);
-    strip(foot,cast(head),.049,.51);
+  // Scale from the actual four corners so the tight dark contact follows
+  // the splay of the shoe. The broader penumbra falls between the feet.
+  for(const {foot,head,corners} of feet){
+    const outline=corners.toReversed().map(([x,,z])=>[x-foot[0],z-foot[2]]);
+    patch(foot,[[1,.96],[1.27,.62],[1.85,.19],[2.68,0]],outline);
+    strip(foot,cast(head),.054,.60);
   }
   const geo=new THREE.BufferGeometry();
   geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
@@ -132,14 +136,17 @@ function planterJoinery(batch,w,solid,parent,soil){
       [inner+b,hi],[inner,hi-b],[inner,lo+b]].map(([r,y])=>[r+lean*(y-lo),y]);
   }
   function strap({at,len},t,path,width){
-    const dt=width/(2*len*path[0][0]);
-    for(let j=1;j<path.length;j++){
-      const [a,h]=path[j-1],[b,k]=path[j];
-      const point=(side,r,y)=>at(t+side*dt,y,r);
-      const thickness=.016;
-      batch.quad(metal,point(-1,a,h),point(1,a,h),point(1,b,k),point(-1,b,k));
-      batch.quad(metal,point(1,a-thickness,h),point(-1,a-thickness,h),point(-1,b-thickness,k),point(1,b-thickness,k));
-      for(const side of [-1,1])batch.quad(metal,point(side,a,h),point(side,b,k),point(side,b-thickness,k),point(side,a-thickness,h));
+    // Sweep the strap over the last slat and down behind it. Keep a
+    // constant width and turn the inner edge with the outer bend.
+    let prev;
+    for(const [r,y,inside=r-.016,h=y] of path){
+      const dt=width/(2*len*r);
+      const next=[at(t-dt,y,r),at(t+dt,y,r),at(t+dt,h,inside),at(t-dt,h,inside)];
+      if(prev)for(let j=0;j<4;j++){
+        const k=(j+1)%4;
+        batch.quad(metal,prev[j],prev[k],next[k],next[j]);
+      }
+      prev=next;
     }
   }
   function fastener({at,len},t,y,r,size){
@@ -152,13 +159,13 @@ function planterJoinery(batch,w,solid,parent,soil){
   // the paving. The profile and base width are estimated below the seat.
   const feet=[];
   function shoe(f,t,r,head){
-    feet.push([f.at(t,.077,r),head]);
     const rim=(width,y)=>{
       const dt=width/(r*f.len);
       return [f.at(t-dt,y,r-width),f.at(t+dt,y,r-width),
         f.at(t+dt,y,r+width),f.at(t-dt,y,r+width)];
     };
     let bottom=rim(.052,.077);
+    feet.push({foot:f.at(t,.077,r),head,corners:bottom});
     for(const [width,y] of [[.052,.092],[.036,.107]]){
       const top=rim(width,y);
       for(let j=0;j<4;j++){
@@ -175,7 +182,7 @@ function planterJoinery(batch,w,solid,parent,soil){
     const r=2.255+i*.101,h=.492+i*.0035;
     boards(outside,section(r,r+.096,h-.043,h),.031,i);
     const lo=.502+i*.080,back=2.31-.27*(lo-.502);
-    boards(outside,section(back-.035,back,lo,lo+.068,-.27),.043,i+3);
+    boards(outside,section(back-.035,back,lo,lo+.068,-.27),.021,i+3);
   }
   for(const f of outside){
     for(const t of [.11,.89]){
@@ -186,9 +193,12 @@ function planterJoinery(batch,w,solid,parent,soil){
         beam(batch,metal,pt(r,.096),head,width);
       }
       beam(batch,metal,pt(2.24,.444),pt(2.70,.456),.050);
-      strap(f,t,[[2.25,.438],[2.32,.50],[2.22,.878]],.042);
+      strap(f,t,[[2.25,.438],[2.323,.502],[2.22,.884],
+        [2.212,.897,2.201,.886],[2.198,.903,2.196,.889],
+        [2.166,.903,2.168,.889],[2.151,.895,2.164,.885],
+        [2.146,.88,2.162,.878],[2.18,.752,2.196,.752]],.045);
       for(let j=0;j<5;j++){
-        const h=.535+j*.08;fastener(f,t,h,2.31-.27*(h-.502)+.012,.010);
+        const h=.535+j*.08;fastener(f,t,h,2.31-.27*(h-.502)+.014,.010);
       }
     }
   }
@@ -226,6 +236,52 @@ function planterJoinery(batch,w,solid,parent,soil){
   timber.name='Pier 39 topiary · planter and bench timber';timber.castShadow=true;timber.receiveShadow=true;parent.add(timber);
 }
 
+// The plaza photographs show rounded heads among the tall spikes.
+// Reuse one small dome of folded florets across the eight planting beds.
+function flowerHeads(parent,clusters){
+  const positions=[],colors=[],indices=[];
+  function vertex(x,y,z,light){
+    positions.push(x,y,z);
+    colors.push(light,light,light);
+    return positions.length/3-1;
+  }
+  // The darker underside sinks into the leaf crown. It also closes
+  // the spaces between petals when seen from across the plaza.
+  const root=vertex(0,-.54,0,.18);
+  const rim=[];
+  for(let i=0;i<7;i++){
+    const a=i*tau/6,c=Math.cos(a),s=Math.sin(a);
+    const spread=i===0 ? 0 : .57;
+    const h=i===0 ? .48 : .15+.06*Math.cos(a*3);
+    const center=vertex(spread*c,h,spread*s,.59);
+    if(i>0)rim.push(center);
+    for(let k=0;k<10;k++){
+      const phi=k*tau/10+a*.5,r=k%2 ? .33 : .45;
+      const u=r*Math.cos(phi),v=r*Math.sin(phi);
+      vertex(c*(spread+u)-s*v,h+.32*r-(i===0 ? 0 : .76*u),s*(spread+u)+c*v,k%2 ? .83 : 1.28);
+      indices.push(center,center+(k+1)%10+1,center+k+1);
+    }
+  }
+  rim.forEach((v,i)=>indices.push(root,v,rim[(i+1)%rim.length]));
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mat=new THREE.MeshStandardMaterial({vertexColors:true,side:THREE.DoubleSide});
+  const mesh=new THREE.InstancedMesh(geo,mat,clusters.length);
+  const matrix=new THREE.Matrix4(),scale=new THREE.Vector3();
+  clusters.forEach(({point,angle,size,tint},i)=>{
+    matrix.makeRotationY(angle).scale(scale.setScalar(size));
+    matrix.setPosition(...point);
+    mesh.setMatrixAt(i,matrix);
+    mesh.setColorAt(i,tint);
+  });
+  mesh.name='Pier 39 topiary · clustered flowers';
+  mesh.receiveShadow=true;
+  parent.add(mesh);
+}
+
 export function buildCrabTopiary(batch,w,solid,parent,environment){
   const p=(x,y,d)=>w.point(x,y,d);
   const iron=solid('#57585a',.56),bronze=solid('#77766d',.47),stud=solid('#adb0a2',.39);
@@ -242,7 +298,8 @@ export function buildCrabTopiary(batch,w,solid,parent,environment){
   const petals=['#fff9df','#d72a40','#f999bc','#ef283a'].map(c=>new THREE.Color(c));
   let seed=39;
   const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
-  const greens=['#517337','#456932','#769449','#365d2d'].map(c=>new THREE.Color(c));
+  const greens=['#3c642d','#284f28','#799942','#214424'].map(c=>new THREE.Color(c));
+  const clusters=[];
   const {sprig,finish}=pierBedding(p,.714);
   // Plant in the corners of the octagonal trough as well as along each face.
   // Flower heads sit at different heights on a continuous bed of green foliage.
@@ -254,7 +311,8 @@ export function buildCrabTopiary(batch,w,solid,parent,environment){
     // Lower the cream border and group the taller, red blooms
     // behind it, leaving sightlines to the timber pedestal.
     const high=.5+.5*Math.sin(5*a+1.1*Math.cos(4*d));
-    const h=.83+.11*random()+.13*high+.06*(1-r/outer);
+    const border=r>outer*.83;
+    const h=.84+.10*random()+(border ? .055 : .155)*high+.07*(1-r/outer);
     const size=.15+.11*random();
     const clear=Math.abs(d)>.86 || Math.abs(x)>1.24-.52*Math.abs(d);
     if(clear){
@@ -265,15 +323,23 @@ export function buildCrabTopiary(batch,w,solid,parent,environment){
     }
     if(i%3===0)continue;
     const patch=Math.floor(7*a/tau+1.7*Math.cos(x*3-d));
-    const petal=r>outer*.89 ? petals[0] : high>.63 ? petals[i%2?1:3]
+    const petal=border ? petals[0] : high>.63 ? petals[i%2?1:3]
       : petals[THREE.MathUtils.euclideanModulo(patch,petals.length)];
     for(let j=0;j<4;j++){
       const angle=j*tau/4+a;
       const height=h+.064+.054*random()-.714,width=.033+.022*random();
       if(!clear)continue;
       const fx=x+.042*Math.cos(angle),fd=d+.042*Math.sin(angle);
-      sprig(fx,fd,angle,.056,height,width*1.24,petal,greens[i%4]);
-      sprig(fx,fd,angle+1.5,.048,height*.94,width,petal,greens[(i+1)%4]);
+      // Vary the spaces between groups without consuming any more
+      // random samples from the sculpture's seeded sequence.
+      if(border && Math.cos(a*9+.8*Math.sin(4*d))<-.14)continue;
+      if(j===0 || (border && j===2)){
+        sprig(fx,fd,angle,.062,height,width,null,greens[i%4]);
+        const point=p(fx+.062*Math.cos(angle),.714+height-.024,fd+.062*Math.sin(angle));
+        clusters.push({point,angle,size:width+(border ? .008 : .025),tint:petal});
+      }else{
+        sprig(fx,fd,angle,.056,height-.044,width,petal,greens[i%4]);
+      }
     }
   }
   // Low foliage fills the trough lip below the taller flowering stems.
@@ -281,7 +347,13 @@ export function buildCrabTopiary(batch,w,solid,parent,environment){
     const angle=tau*(i+1.5)/8,bx=2.04*Math.cos(angle),bd=2.04*Math.sin(angle);
     for(let j=0;j<16;j++){
       const t=(j+.5)/16,fx=x+(bx-x)*t,fd=d+(bd-d)*t;
-      for(let k=0;k<3;k++)sprig(fx,fd,angle+k*tau/3+j,.092,.16+.047*Math.sin(j+i),.084,null,greens[(i+j+k)%4]);
+      const outward=angle-tau/16;
+      const rise=.18+.052*Math.sin(1.3*j+i);
+      for(let k=0;k<3;k++)sprig(fx,fd,outward+k*tau/3+j,.092,rise,.084,null,greens[(i+j+k)%4]);
+      if(j<2 || j>13){
+        // Low trailers turn over the timber at the octagon corners.
+        sprig(fx,fd,outward+.33*Math.sin(j+i),.205,.28,.077,null,greens[i%4],.124);
+      }
     }
   }
   // Rivera's plaza photo shows a low skirt of small cream flowers with
@@ -311,6 +383,7 @@ export function buildCrabTopiary(batch,w,solid,parent,environment){
     }
   }
   finish(parent,'Pier 39 topiary · bedding plants');
+  flowerHeads(parent,clusters);
   // Sweep oval cross sections along each forged limb. The arms flare on
   // approach to the hinged jaws, then end in separate, flattened curved tips.
   const parts=new Map();
