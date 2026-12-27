@@ -62,6 +62,7 @@ function heightOf(b, area) {
   // The kept heights for these three are estimates from level counts.
   // Architectural heights include the glazed crowns and mechanical floors.
   if (b.id === 833942976) return 91; // 440 Monticello, Skyscraper Center
+  if (b.id === 407401854) return 84; // Granby at City Hall, Skyscraper Center architectural height
   if (b.id === 408722029) return 49.5; // 500 Boush, SKYDB
   // St Paul's Apartment Homes. Three residential levels behind
   // the low clubhouse on the clipped corner at Wood Street.

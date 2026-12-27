@@ -5,115 +5,187 @@ import { bar, doors, fanlight } from './NorthTrim.js';
 
 const { masonry, precast, lintel, cornice, roofs, slate, recess, silver, bronze, officeGlass } = FRONTAGE;
 
-// The central three bays of the Granby entrance rise uninterrupted through
-// the mezzanine. Keep the piers close to the mapped wall below the canopy.
-function portico(mass, glass, f, pitch) {
-  const { band, length: w } = f;
-  const l = (w - 3 * pitch) / 2, r = w - l;
-  for (let i = 0; i < 3; i++) {
-    const a = l + i * pitch, x = a + pitch / 2;
-    lights(glass, f, a + 0.36, a + pitch - 0.36, 0.04, 8.3, 4, slate, i);
-    doors(f, x, 1.14, silver);
-    for (const y of [3.1, 4.8, 6.4]) band(a, a + pitch, y, y + 0.075, 0.115, silver);
-    for (const s of [-1, 1]) {
-      bar(mass, f, x, 7.72, x + s * 1.12, 6.46, 0.09, 0.15, lintel);
-      bar(mass, f, x, 5.2, x + s * 1.12, 6.46, 0.09, 0.15, lintel);
+// Granby at City Hall. Use the developer's elevations for the three
+// glazed bays, tall granite base and the two diamond grilles. Recess
+// the entrance and all five risers inside the mapped building line.
+function portico(mass, glass, front, pitch) {
+  const l = 3 * pitch, r = 6 * pitch, mid = (l + r) / 2;
+  const back = 2.45;
+  const f = face(mass, front.point(l, -back), front.point(r, -back));
+  for (let j = 0; j < 3; j++) {
+    const a = j * pitch, x = a + pitch / 2;
+    lights(glass, f, a + 0.48, a + pitch - 0.48, 0.8, 8.26, 4, silver, j);
+    for (const y of [3.52, 4.77, 6.38]) f.band(a, a + pitch, y, y + 0.074, 0.125, silver);
+    if (j === 1) {
+      const raised = draw => (l, r, y, h, ...args) => draw(l, r, y + 0.8, h + 0.8, ...args);
+      doors({ band: raised(f.band), panel: raised(f.panel) }, x, 1.58, silver, 2.48);
+    } else for (const sign of [-1, 1]) {
+      bar(mass, f, x, 7.73, x + sign * 1.2, 6.42, 0.096, 0.16, lintel);
+      bar(mass, f, x, 5.11, x + sign * 1.2, 6.42, 0.096, 0.16, lintel);
     }
+  }
+  const { band } = front;
+  for (const [a, b] of [[l, mid - 2.8], [mid + 2.8, r]]) {
+    band(a, b, 0, 1.12, 0.16, FRONTAGE.tires, -back);
+    band(a, b, 1.12, 1.24, 0.21, slate, -back);
+  }
+  for (let i = 0; i < 5; i++) {
+    band(mid - 2.8, mid + 2.8, 0, 0.16 * (i + 1), -i * 0.32, slate, i < 4 ? -(i + 1) * 0.32 : -back);
   }
   for (let i = 0; i <= 3; i++) {
     const x = l + i * pitch;
-    band(x - 0.51, x + 0.51, 0, 1.13, 0.21, slate);
-    band(x - 0.45, x + 0.45, 1.13, 3.47, 0.19, precast);
-    band(x - 0.45, x + 0.45, 3.47, 8.3, 0.61, lintel);
+    band(x - 0.64, x + 0.64, 0, 1.52, 0.22, FRONTAGE.tires, -back);
+    band(x - 0.55, x + 0.55, 1.52, 4.01, 0.17, precast, -back);
+    band(x - 0.55, x + 0.55, 4.01, 8.3, 0.49, lintel, -back);
   }
-  band(l - 0.48, r + 0.48, 3.47, 3.8, 2.46, slate);
-  band(l - 0.48, r + 0.48, 3.8, 3.89, 2.51, silver);
-  band(l - 0.57, r + 0.57, 8.3, 9.48, 0.68, precast);
-  band(l - 0.72, r + 0.72, 9.48, 9.78, 0.84, lintel);
+  band(l - 0.56, r + 0.56, 3.61, 4.01, 2.48, slate, -back);
+  band(l - 0.56, r + 0.56, 4.01, 4.1, 2.54, silver, -back);
+  band(l - 0.57, r + 0.57, 8.26, 9.51, 0.68, precast, -back);
+  band(l - 0.72, r + 0.72, 9.51, 9.82, 0.84, lintel);
 }
 
-// Pale stone shoulders either side of the longer vertical lights. On
-// the short elevations the centre carries right up into the attic.
-function towerFace(glass, formwork, f, base, top, bays, attic = false) {
-  const { length: w, band, point, panel } = f;
-  const pitch = w / bays, rows = attic ? 2 : 13, rise = (top - base - 0.84) / rows;
-  brickFace(formwork, point(0), point(w), top, lintel, base, { scale: 1.8 });
+// The seven enclosed deck levels have shallower openings than the
+// twelve floors above. Keep the vertical lights continuous across the
+// upper spandrels, interrupted only by the two projecting string courses.
+function towerFace(glass, formwork, f, levels, bays, centre, attic = false) {
+  const { length: w, point, panel, band } = f;
+  const pitch = w / bays, left = (bays - centre) / 2;
+  const bottom = levels[0], top = levels.at(-1);
+  brickFace(formwork, point(0), point(w), top, FRONTAGE.exchangeStone, bottom, { scale: 1.8 });
   for (let j = 0; j < bays; j++) {
     const a = j * pitch, b = a + pitch;
-    const tall = bays > 1 && Math.abs(j - (bays - 1) / 2) <= 1;
-    const inset = tall ? 0.52 : 0.63;
-    if (tall) panel(a, b, base, top - 0.49, slate, 0.03, officeGlass[0]);
-    for (let k = 0; k < rows; k++) {
-      const y = base + k * rise;
-      const through = tall && k !== 0;
-      const sill = y + (through ? 0.07 : 0.68);
-      const head = y + rise - (tall ? 0.055 : 0.77);
-      lights(glass, f, a + inset, b - inset, sill, head, 2, silver, j + k);
-      if (through && (k === 5 || k === 10)) panel(a, b, y - 0.25, y + 0.28, cornice, 0.09);
-    }
-    if (tall || j === (bays + 3) / 2 || j === 1 || j === bays - 1) {
-      const half = tall ? 0.49 : 0.38;
-      band(a - half, a + half, base, top - 0.26, tall ? 0.42 : 0.26, lintel);
-    }
-  }
-  if (!attic && bays > 1) {
-    const l = (w - 3 * pitch) / 2;
-    for (const k of [5, 10]) {
-      const y = base + k * rise;
-      for (const a of [0, w - l]) band(a, a + l, y - 0.24, y + 0.14, 0.34, precast);
+    const tall = j >= left && j < left + centre;
+    const edge = !attic && (j === 0 || j === bays - 1);
+    const gap = tall ? 0.48 : 0.71;
+    if (tall) panel(a, b, bottom, top - 0.4, slate, 0.035, officeGlass[0]);
+    for (let k = 0; k < levels.length - 1; k++) {
+      const deck = !attic && k < 7;
+      const strip = tall && (attic || k > 0);
+      const sill = levels[k] + (strip ? 0.04 : deck ? 0.61 : 0.73);
+      const head = levels[k + 1] - (tall ? 0.04 : deck ? 0.63 : 0.75);
+      const l = a + gap, r = b - gap;
+      panel(l - 0.08, r + 0.08, sill - 0.06, head + 0.06, recess, 0.05);
+      glass.panel(point(l), point(r), sill, head, deck ? slate : officeGlass[j % 4],
+        0.083, deck ? FRONTAGE.windows[0] : FRONTAGE.sky);
+      panel((a + b) / 2 - 0.04, (a + b) / 2 + 0.04, sill, head, silver, 0.106);
+      if (tall || attic || edge) panel(l, r, head - 0.66, head - 0.6, silver, 0.11);
+      if (!strip) {
+        band(l - 0.12, r + 0.12, sill - 0.16, sill, 0.26, lintel);
+        panel(a, b, levels[k] + 0.15, levels[k] + 0.19, cornice, 0.04);
+      }
     }
   }
-  band(0, w, top - 0.84, top - 0.59, 0.27, cornice);
-  band(-0.18, w + 0.18, top - 0.59, top, 0.56, lintel);
+  for (let j = 0; j <= bays; j++) {
+    const x = j * pitch;
+    const pier = centre > 0 && j >= left && j <= left + centre;
+    const half = pier ? 0.54 : j === 1 || j === bays - 1 ? 0.6 : 0.32;
+    band(Math.max(0, x - half), Math.min(w, x + half), bottom, top - 0.32,
+      pier ? 0.57 : 0.235, lintel);
+  }
+  if (!attic) for (const k of [7, 14]) {
+    band(0, w, levels[k] - 0.21, levels[k] + 0.17, 0.62, lintel);
+  }
+  band(0, w, top - 0.54, top - 0.31, 0.41, cornice);
+  band(-0.12, w + 0.12, top - 0.31, top + 0.13, 0.61, lintel, -0.24);
+}
+
+// The aerial shows four clipped pediments, metal slopes and an open
+// plant court. Mitre the hips on the diagonals of the inset roof so
+// the two ends of each slope share the next one's rake.
+function towerRoof(mass, decks, ring, base, top) {
+  roofSheets(decks, ring, base + 0.022, 0);
+  around(mass, ring, (f, i) => {
+    const { length: w, rect, point, band, panel } = f;
+    const half = w / 2, span = i % 2 ? w * 0.33 : w * 0.277;
+    const slope = (d, t) => [point(d, -d), point(w - d, -d), point(w - t, -t), point(t, -t)];
+    const ridge = top - 1.29;
+    mass.loft(slope(1, 10.6), slope(10.3, 10.6), base, ridge, slate, { cap: true });
+    // Standing seams run up the pitch and terminate at the hip.
+    for (let j = 2; j < w - 1.2; j += 1.18) {
+      const end = Math.min(j - 0.1, w - j - 0.1, 10.3);
+      const seam = d => rect(j - 0.026, j + 0.026, 0.05 - d, -d - 0.04);
+      mass.loft(seam(1), seam(end), base, base + (ridge - base) * (end - 1) / 9.3, roofs[1]);
+    }
+    const screen = r => rect(half - r, half + r, 0.16, -1.15);
+    const spring = base + 2.34, flat = span * 0.34;
+    mass.loft(screen(span), screen(span), base, spring, lintel);
+    mass.loft(screen(span), screen(flat), spring, top, lintel, { cap: true });
+    for (const s of [-1, 1]) {
+      bar(mass, f, half + s * span, spring, half + s * flat, top - 0.08, 0.18, 0.28, precast);
+    }
+    band(half - flat, half + flat, top - 0.18, top, 0.28, precast, -1.17);
+    panel(half - span, half + span, base + 1.98, base + 2.04, cornice, 0.18);
+  });
+  // Two low banks sit below the ridges, visible from above only.
+  const court = face(mass, ring[0], ring[1]);
+  for (const d of [14, 23]) {
+    court.band(13, court.length - 13, base, base + 2.35, -d, roofs[1], -d - 5.4);
+    for (let j = 0; j < 5; j++) {
+      const x = 13 + j * (court.length - 26) / 5;
+      court.band(x + 0.12, x + (court.length - 26) / 5 - 0.12,
+        base + 2.35, base + 2.59, -d - 0.22, recess, -d - 5.18);
+    }
+  }
 }
 
 function granbyTower(mass, glass, decks, formwork, { ring, top }) {
-  const lobby = 9.1, shoulder = top - 13, attic = top - 5.4;
-  mass.block(ring, { top: lobby, tone: precast, edges: false });
+  const front = face(mass, ring[2], ring[3]), pitch = front.length / 9;
+  const lobby = 9.1, shoulder = top - 15.4, attic = top - 7;
+  const opening = front.rect(3 * pitch, 6 * pitch, 0, -2.45);
+  const base = [...ring.slice(0, 3), opening[0], opening[3], opening[2], opening[1], ...ring.slice(3)];
+  mass.block(base, { top: lobby, tone: lintel, edges: false });
+  portico(mass, glass, front, pitch);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
-    if (i === 2) {
-      band(0, w / 3, 0, 1.13, 0.123, slate);
-      band(2 * w / 3, w, 0, 1.13, 0.123, slate);
-    } else band(0, w, 0, 1.13, 0.123, slate);
-    band(0, w, 8.58, lobby, 0.38, lintel);
-    if (w < 3) return;
+    if (w < 3) {
+      band(0, w, 0, 1.14, 0.18, FRONTAGE.tires);
+      return;
+    }
     const bays = i === 2 ? 9 : Math.round(w / 5);
-    const pitch = w / bays;
     for (let j = 0; j < bays; j++) {
       if (i === 2 && j >= 3 && j <= 5) continue;
-      const a = j * pitch, b = a + pitch;
-      lights(glass, f, a + 0.44, b - 0.44, 1.13, 5.16, 3, silver, j);
-      lights(glass, f, a + 0.44, b - 0.44, 5.54, 8.33, 3, silver, j + 1);
-      band(a, b, 5.16, 5.54, 0.17, lintel);
-      band(a, a + 0.41, 1.13, 8.58, 0.19, lintel);
-      band(b - 0.41, b, 1.13, 8.58, 0.19, lintel);
+      const a = j * w / bays, b = (j + 1) * w / bays;
+      band(a, b, 0, 1.14, 0.18, FRONTAGE.tires);
+      lights(glass, f, a + 0.53, b - 0.53, 1.14, 5.02, 3, silver, j);
+      lights(glass, f, a + 0.53, b - 0.53, 5.46, 8.31, 3, silver, j + 1);
+      band(a, b, 5.02, 5.46, 0.28, lintel);
+      band(a, a + 0.49, 1.14, 8.59, 0.19, lintel);
+      band(b - 0.49, b, 1.14, 8.59, 0.19, lintel);
+      band(a, b, 8.59, lobby, 0.34, lintel);
     }
-    if (i === 2) portico(mass, glass, f, pitch);
   });
 
-  // Straighten the shallow jogs above the City Hall storefronts. The
-  // narrow returns on Granby still run all the way up to the shoulders.
   const shaft = [...ring.slice(0, 6), ring[9], ring[10]];
+  const levels = Array.from({ length: 18 }, (_, k) => k <= 7
+    ? lobby + 3 * k : lobby + 21 + (shoulder - lobby - 21) * (k - 7) / 10);
   mass.block(shaft, { base: lobby, top: shoulder, tone: lintel, roof: roofs[1], soffit: true, edges: false });
   roofSheets(decks, shaft, shoulder + 0.02, 2);
   around(mass, shaft, (f, i) => {
     if (f.length < 3) return;
     const bays = f.length < 5 ? 1 : i === 6 ? 11 : 9;
-    towerFace(glass, formwork, f, lobby, shoulder, bays);
+    towerFace(glass, formwork, f, levels, bays, bays === 1 ? 0 : i === 6 ? 5 : 3);
   });
 
-  const front = face(mass, ring[2], ring[3]);
-  const box = (a, b, near, far) => front.rect(a, b, -near, -far);
-  const upper = box(0, front.length, 2.1, 42);
+  // Pull the attic back from the corners, continuing the vertical
+  // glazing up through a projecting two-storey gallery on each face.
+  const upper = front.rect(0, front.length, -2.85, -43.35);
   mass.block(upper, { base: shoulder, top: attic, tone: lintel, roof: roofs[1], edges: false });
-  around(mass, upper, f => towerFace(glass, formwork, f, shoulder, attic, 9, true));
-  roofSheets(decks, upper, attic + 0.02, 0);
-  // Low metal slopes flanking the clipped stone gables.
-  mass.loft(box(1, 43, 3, 41), box(1, 43, 19, 25), attic, top - 1.1, slate, { cap: true });
-  for (const a of [0.6, 41.7]) {
-    mass.loft(box(a, a + 2.1, 11, 33), box(a, a + 2.1, 17.5, 26.5), attic, top, precast, { cap: true });
-  }
+  around(mass, upper, (f, i) => {
+    const sides = i % 2 ? 2 : 3, centre = i % 2 ? 5 : 3;
+    const span = f.length / (2 * sides + centre);
+    const l = span * sides, r = f.length - l;
+    const out = i % 2 ? 1.72 : 1.98;
+    const gallery = f.rect(l, r, out, -0.03);
+    mass.block(gallery, { base: shoulder, top: attic - 1.52, tone: lintel, edges: false });
+    const upperLevels = [shoulder, shoulder + 4.2, attic - 1.52];
+    for (const [a, b, n, tall] of [[f.point(0), f.point(l), sides, 0], [gallery[0], gallery[1], centre, centre],
+      [f.point(r), f.point(f.length), sides, 0]]) {
+      towerFace(glass, formwork, face(mass, a, b), upperLevels, n, tall, true);
+    }
+    f.band(l - 0.28, r + 0.28, attic - 1.56, attic - 1.25, out + 0.47, lintel);
+    f.band(0, f.length, attic - 0.35, attic + 0.12, 0.33, lintel, -0.24);
+  });
+  towerRoof(mass, decks, upper, attic, top);
 }
 
 // West of Granby, keep the open light courts between the three Plume

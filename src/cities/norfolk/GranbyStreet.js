@@ -1455,13 +1455,54 @@ function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossi
 
 // Continue the brick aprons around the Granby blocks to City Hall.
 // The mapped walks cut independent scored runs through the herringbone.
-function cityHallWalk(paths, { promenade, walks, downtown, borders }, mass) {
+function cityHallWalk(paths, avenues, mass, kerbs, tower, shadows, street) {
+  const { promenade, walks, downtown, borders, landings, crossingBed, white } = avenues;
   promenade.shape([[-244, 684], [-169, 671], [-73, 656], [-34, 651],
     [-31, 669], [-65, 675], [-62, 721], [-39, 719], [-37, 732], [-245, 749]]);
   for (const id of [392769159, 611709203, 613609596, 613609597]) {
     const { pts, width } = paths.find(p => p.id === id);
     walks.ribbon(pts, width, false);
     panels(downtown, pts, width);
+  }
+
+  // Carry the entrance landing out to the through walk. Its inner
+  // edge is square to the steps, its outer edge follows the survey
+  // line, which diverges slightly from the base of the tower.
+  const { point, length } = edgeFrame(tower[2], tower[3]);
+  const [a, b] = paths.find(p => p.id === 613609597).pts.slice(-3);
+  const walk = edgeFrame(a, b);
+  const width = length / 3;
+  const [x, z] = point(length / 2);
+  const [px, pz] = walk.point(0, -1.2);
+  const nx = (b[1] - a[1]) / walk.length, nz = (a[0] - b[0]) / walk.length;
+  const distance = (u, v) => (px - u) * nx + (pz - v) * nz;
+  const run = distance(x, z);
+  const at = (t, d) => {
+    const [u, v] = point(length / 2 - d);
+    const shift = distance(u, v) * t / run;
+    return [u + shift * nx, v + shift * nz];
+  };
+  landings.push({ width, length: run, files: 9, at });
+  shadows.pad(x, street, z, width + 1.04, 0.34, Math.atan2(tower[2][1] - tower[3][1],
+    tower[3][0] - tower[2][0]), 0.86, 0.5);
+
+  // The Granby and City Hall gutters meet at an offset junction.
+  // Fit the south returns to the two ramp openings and keep the
+  // paint in the road, clear of the scored sidewalk on the corner.
+  granbyReturn(mass, borders, kerbs, crossingBed, -171.57, 671.94, -1, 1, 0.155, 2.06);
+  granbyReturn(mass, borders, kerbs, crossingBed, -164.06, 672.8, 1, 1, -0.01, 1.78);
+  granbyCrossing(avenues, [-171.57, 675.34], [-164.06, 674.29], 3.68, 2.08);
+  // The northern crossing node is in the turn lane. Carry the
+  // ladder across both carriageways to the joint at the curb, then
+  // turn the stone into the existing median approach on City Hall.
+  granbyReturn(mass, borders, kerbs, crossingBed, -164.09, 660.44, 1, -1, -0.63, 2.24, true);
+  granbyCrossing(avenues, [-159.42, 657.45], [-160.45, 672.8], 3.45, 1.89);
+  const turn = [[-157.24, 656.13], [-155.91, 655.39], [-153, 654.86]];
+  banks(mass, borders, turn, 0, [1]);
+  kerbs.ribbon(turn, 0.58, false);
+  const bank = edgeFrame([-167.85, 677.6], [-168.65, 728.5]);
+  for (const side of [-1, 1]) {
+    white.ribbon([bank.point(0, side * 3.42), bank.point(bank.length, side * 3.42)], 0.12, false);
   }
 
   // Drop both banks before the mid-block crossing and leave the
@@ -1586,7 +1627,8 @@ function brookeWalk(paths, avenues, kerbs, asphalt, mass) {
   }
   panels(downtown, [[-174.25, 596.37], [-174.25, 614], [-174.74, 620], [-174.74, 661.61]], 2.4);
   banks(mass, borders, [[-167.26, 596.83], [-167.71, 651.33]], 7.5);
-  banks(mass, borders, [[-167.77, 656.02], [-167.86, 660.55]], 7.5);
+  banks(mass, borders, [[-167.77, 656.02], [-167.86, 660.55]], 7.5, [-1]);
+  banks(mass, borders, [[-167.77, 656.02], [-167.84, 658.2]], 7.5, [1]);
   banks(mass, borders, [[-176.83, 590.87], [-196.11, 590.61], [-212.9, 591.38]], 5, [1]);
   banks(mass, borders, [[-213.13, 674.67], [-179.2, 669.33], [-176.94, 668.95]], 7.5, [1]);
 
@@ -1610,7 +1652,8 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
     [-125.7, 405.23], [-157, 405.3], [-157, 429.87], [-164.4, 429.87]]);
   avenues.promenade = promenade;
   mainWalk(roads, avenues, kerbs, asphalt, mass);
-  cityHallWalk(paths, avenues, mass);
+  cityHallWalk(paths, avenues, mass, kerbs, buildings.find(b => b.id === 407401854).ring,
+    garden.shadows, garden.street);
   plumeCorners(avenues, kerbs, mass);
   civicWalk(avenues, kerbs, asphalt, mass, garden, buildings);
   brookeWalk(paths, avenues, kerbs, asphalt, mass);
