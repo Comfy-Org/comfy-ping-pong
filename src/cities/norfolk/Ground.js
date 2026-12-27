@@ -443,7 +443,9 @@ export class Ground {
     poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
     this._lay(turf, surface.greenTurf(), 'Scope verge', 8, STREET, vergeRanges);
     const planting = shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting');
-    this.chunks.addStatic('street-planting', planting, { cullRanges: true });
+    // Each shrub or trailing vine is an 80-triangle icosphere. Keep the
+    // camera and shadow ranges from straddling gaps between planting beds.
+    this.chunks.addStatic('street-planting', planting, { cullRanges: true, rangeSize: 80 });
     // Kerbs and detailed paving pack more triangles along each stretch
     // of road. Use coarser runs than the underlying sidewalk layer.
     const pavingRanges = { cullRanges: 'compact', rangeSize: 128 };
