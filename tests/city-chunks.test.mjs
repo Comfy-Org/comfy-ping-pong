@@ -174,6 +174,43 @@ test('static batches keep camera and shadow instances in order, including shared
   assert.deepEqual(entries(b), entries(a));
 });
 
+test('empty instance batches leave the render list and return for either camera or sun', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 2);
+  row.castShadow = true;
+  row.setMatrixAt(1, new Matrix4().makeTranslation(20, 0, 0));
+  chunks.addStatic('row', row, { cullInstances: 'perPass' });
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  // The gap intersects the chunk bounds but neither individual instance.
+  chunks.update(at(10), slice(10));
+  assert.equal(row.visible, false);
+  chunks.update(at(10), slice(10), slice(20));
+  assert.equal(row.visible, true);
+  assert.equal(row.count, 1);
+  assert.equal(row.instanceMatrix.array[12], 20);
+  chunks.update(at(10), slice(10));
+  assert.equal(row.visible, false);
+  chunks.update(at(0), slice(0));
+  assert.equal(row.visible, true);
+  assert.equal(row.instanceMatrix.array[12], 0);
+});
+
+test('empty instance culling preserves hidden siblings, children and custom hooks', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const batch = () => new InstancedMesh(new BoxGeometry(), undefined, 1);
+  const plain = batch(), hidden = batch(), parent = batch(), render = batch(), shadow = batch();
+  hidden.visible = false;
+  parent.add(new Mesh(new BoxGeometry().translate(10, 0, 0)));
+  render.onBeforeRender = () => {};
+  shadow.onAfterShadow = () => {};
+  const row = new Group().add(plain, hidden, parent, render, shadow);
+  chunks.addStatic('row', row, { cullInstances: 'perPass' });
+  chunks.update(at(10), new Box3(new Vector3(9, -1, -1), new Vector3(11, 1, 1)));
+  assert.deepEqual(row.children.map(m => m.visible), [false, false, true, true, true]);
+  chunks.update(at(0));
+  assert.deepEqual(row.children.map(m => m.visible), [true, false, true, true, true]);
+});
+
 test('procedural groups keep build order and use world bounds for camera and shadow cuts', async () => {
   const parent = new Group(), fittings = group('fittings');
   parent.position.x = 100;

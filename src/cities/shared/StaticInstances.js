@@ -11,6 +11,8 @@ const RUN = 32;
  * authored order. In perPass mode camera instances retain that order and
  * shadow-only instances follow them, also in source order. Custom render
  * hooks keep the combined draw. Use order-independent shadow materials.
+ * Plain leaf batches are hidden while empty. Keep their visibility,
+ * children and render hooks fixed after installation.
  * Instance indices can change, so keep picking and collisions independent.
  */
 export function staticInstances(root, lod, perPass) {
@@ -45,9 +47,13 @@ export function staticInstances(root, lod, perPass) {
     mesh.instanceMatrix = matrices.clone().setUsage(DynamicDrawUsage);
     if (colors) mesh.instanceColor = colors.clone().setUsage(DynamicDrawUsage);
     const levels = lod && !mesh.material.wireframe && compactLevels(geometry, lod.distantAt !== undefined);
-    const batch = { mesh, matrices, colors, boxes, slots, runs, levels };
-    if (perPass && mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
-        mesh.onAfterRender === Object3D.prototype.onAfterRender) {
+    const plainRender = mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
+      mesh.onAfterRender === Object3D.prototype.onAfterRender;
+    const plainShadow = mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
+      mesh.onAfterShadow === Object3D.prototype.onAfterShadow;
+    const batch = { mesh, matrices, colors, boxes, slots, runs, levels,
+      hideEmpty: plainRender && plainShadow && !mesh.children.length, hidden: false };
+    if (perPass && plainRender) {
       // Pack camera instances first, then the remaining casters. Only the
       // count changes between passes, so both use a single buffer upload.
       batch.shadowOnly = new Uint32Array(mesh.count);
@@ -57,8 +63,7 @@ export function staticInstances(root, lod, perPass) {
       mesh.onAfterRender = (renderer, scene, camera) => {
         if (camera && batch.pass?.camera === camera) mesh.count = batch.totalCount;
       };
-      if (mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
-          mesh.onAfterShadow === Object3D.prototype.onAfterShadow) {
+      if (plainShadow) {
         // A shadow-only tail already ends with a caster. Otherwise trim
         // camera-only instances from the end without disturbing their order.
         mesh.onBeforeShadow = (renderer, object, camera, lightCamera) => {
@@ -107,6 +112,15 @@ export function staticInstances(root, lod, perPass) {
       batch.cameraCount = count;
       for (let i = 0; i < casters; i++) place(batch, count++, shadowOnly[i]);
       mesh.count = batch.totalCount = count;
+      // Three queues and prepares a zero-count batch before skipping the
+      // draw. Hide only empty leaves, and restore only ones we hid ourselves.
+      if (batch.hideEmpty && !count && mesh.visible) {
+        mesh.visible = false;
+        batch.hidden = true;
+      } else if (count && batch.hidden) {
+        mesh.visible = true;
+        batch.hidden = false;
+      }
       if (levels && count) {
         batch.level = position ? levelAt(Math.sqrt(nearest), batch.level, lod) : 0;
         mesh.geometry = levels[batch.level];
