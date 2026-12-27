@@ -1,5 +1,6 @@
 import { brookeBays, rockefeller } from './Rockefeller.js';
 import { boushCourt } from './BoushCourt.js';
+import { collegeShops } from './CollegeShops.js';
 import { artsEdge, artsFront } from './MonticelloArts.js';
 import { FRONTAGE } from '../materials.js';
 import { bellTower, churchyard } from './SaintPaulsChurch.js';
@@ -69,6 +70,7 @@ function ribbons(mass, ring, base, top, floors, span, spans) {
 }
 
 export function northEdge(mass, bricks, decks, b, glass) {
+  if (collegeShops(mass, bricks, decks, b, glass)) return true;
   if (b.id === 408624578) {
     rockefeller(mass, bricks, glass, decks, b.ring);
     return true;

@@ -38,6 +38,29 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   // Keep the original asphalt visible across the through walks.
   const drive = (r, points = r.pts) => crossingBed.ribbon(points, r.width, false);
 
+  // College Place. Carry the Granby flags to the splayed entrance,
+  // then change to clay where the shallow west thresholds pinch the walk.
+  const college = road(20612320), service = road(408624590);
+  const dogleg = [[-265.3, 428.49], ...college.pts.slice(2, 5).reverse(), [-204, 426.32]];
+  apron(college, dogleg, 7.6);
+  apron(service, service.pts, 1.32);
+  pave(path(1492978535).slice(1, 5));
+  pave([[-224.5, 430.98], [-204, 431.02]]);
+  shop([[-265.3, 432.55], [-234.23, 432.12], [-230.75, 431.57]], 1.94);
+  brick.shape([[-224, 432], [-204, 432], [-204, 438], [-224, 438]]);
+  // Turn the two granite gutters down the lane. Offset the bends
+  // independently as the west bank sits higher on the dogleg.
+  banks(mass, borders, [[-265.3, 430.99], [-234.23, 430.52], [-231.52, 430.09],
+    [-230.99, 430.18], [-230.7, 430.58], [-230.56, 431.86], [-229.98, 462]], 0, [-1]);
+  banks(mass, borders, [[-223.98, 462], [-224.56, 431.86], [-224.65, 429.98],
+    [-224.5, 429.41], [-224.1, 429.01], [-223.48, 428.77], [-204, 428.82]], 0, [-1]);
+  curb(college, [dogleg[0], dogleg[1], [-231.12, 427.52]], 1);
+  curb(college, [[-224.45, 426.43], dogleg[3], [-214.56, 426.29]], 1);
+  drive(college, dogleg);
+  drive(service);
+  const opposite = road(625191259);
+  drive(opposite, opposite.pts.slice(0, 3));
+
   // West Tazewell. Carry the return from Duke to the paired crossings,
   // leaving the drive through the middle of the block at street level.
   const court = road(605622385), c = court.pts;
