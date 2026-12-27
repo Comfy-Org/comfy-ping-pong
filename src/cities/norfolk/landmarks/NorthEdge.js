@@ -3,6 +3,7 @@ import { boushCourt } from './BoushCourt.js';
 import { collegeShops } from './CollegeShops.js';
 import { FRONTAGE } from '../materials.js';
 import { bellTower, churchyard } from './SaintPaulsChurch.js';
+import { parishHall } from './ParishHall.js';
 import { granbyTazewell } from './GranbyTazewell.js';
 import { northFronts, wellsTheatre } from './NorthFronts.js';
 import { distantFront } from './Frontage.js';
@@ -67,6 +68,7 @@ function ribbons(mass, ring, base, top, floors, span, spans) {
 }
 
 export function northEdge(mass, bricks, decks, b, glass) {
+  if (parishHall(mass, bricks, decks, b, glass)) return true;
   if (collegeShops(mass, bricks, decks, b, glass)) return true;
   if (b.id === 408624578) {
     rockefeller(mass, bricks, glass, decks, b.ring);

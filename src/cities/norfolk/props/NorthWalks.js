@@ -293,10 +293,26 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   drive(west, [stop, ...w.slice(4)]);
   drive(east, [e[0], e[1], row[0]]);
 
-  // Follow the churchyard paths through the lawn, from the two
-  // Cumberland crossings to the west door and the transept.
-  grass.shape([[305, 445], [355, 442], [369, 466], [367, 496],
+  // Carry the grass to the back of the boulevard walk. The diagonal
+  // fork and both crossing landings sit on the same brick corner.
+  const yardFork = path(1324826981);
+  grass.shape([[305, 445], [306, 416], [315, 405], [349.8, 411.2],
+    yardFork[0], yardFork[2], yardFork[3], [372, 491], [367, 496],
     [353, 508], [334, 518], [309, 518]]);
+  const marketLip = [[328.2, 398.3], [340.9, 401.15], [348.7, 402.25],
+    [366.8, 404.08], [373.45, 404.8]];
+  const marketCorner = [[378.22, 405.3], [379.31, 405.98], [379.9, 407.1], [380.2, 410.1]];
+  const boulevardLip = [[380.53, 415.18], [380.88, 421.6], [381.38, 431.9],
+    [381.38, 443.74], [380.78, 453.85], [379.84, 465.26]];
+  for (const run of [marketLip, marketCorner, boulevardLip]) banks(mass, borders, run, 0, [-1]);
+  brick.shape([[315, 397.4], [320.6, 395.9], ...marketLip, ...marketCorner, ...boulevardLip,
+    [375.9, 464.6], [376.7, 428], [363.5, 419.1], [349.2, 412.4], [318.8, 405.95]]);
+  for (const id of [1324826983, 1324826982, 1324826980, 1490883836, 1490883837]) pave(path(id));
+  pave(yardFork.slice(0, 3));
+  pave(yardFork.slice(2, 5), 2.8);
+  pave(path(1324826954));
+  pave(path(1324826953));
+  shop([path(1324826953)[1], [312, 423.2], [309.8, 434.8], path(1324826954)[1]], 2.12);
   const yard = road(1493526849);
   curb(yard, [[303.04, 514.9], ...yard.pts.slice(1)], -1);
   pave([[306.96, 517.35], path(1216905207)[1]]);
@@ -304,6 +320,13 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   pave([path(1216905201)[1], [312.3, 533.37]]);
   for (let id = 1324826955; id < 1324826959; id++) pave(path(id), 2.4);
   for (let id = 1324826959; id <= 1324826979; id++) shop(path(id), 1.92);
+  // Pick up the ends of the surveyed garden walks. Keep the brick
+  // thresholds level all the way to the public sidewalk.
+  shop([[334.5, 455.14], path(1324826973)[0]], 2.9);
+  shop([path(1324826973).at(-1), [357.2, 453.6], [367, 451.5], [376.4, 451.5]], 2.4);
+  shop([path(1324826979).at(-1), [343, 441.2], [343.7, 437.9], [346, 435.5],
+    [350, 433.2], [352.6, 430.4], [356, 424.8], [363.4, 418.95]], 2.4);
+  shop([[345.47, 430.7], [345.94, 435.5]], 1.92);
   const church = plan.buildings.find(b => b.id === 407401875).ring;
   const entry = edgeFrame(church[6], church[7]);
   shop([entry.point(entry.length / 2, 2.12), entry.point(entry.length / 2)], 2.34);
@@ -319,6 +342,7 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
     [273, 461], [273, 475], [273, 489], [274, 504],
     [316, 466], [315, 490], [316, 498], [326, 512], [326, 470],
     [345, 462], [358, 468], [346, 504],
+    [320, 415], [331, 424], [338, 416], [360, 431], [367, 439], [361, 460],
   ];
   grove.forEach((at, i) => plant(at, i < 9 ? 0.81 : 1.03, i + 17));
   return northCorners({ path, pave, northCrossings, landings, borders, brick, grass }, mass);

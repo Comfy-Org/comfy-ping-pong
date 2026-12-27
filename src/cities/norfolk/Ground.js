@@ -52,6 +52,7 @@ import { financialWalk, libraryRoad, libraryWalk } from './AtlanticStreet.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
 import { hagueCenter, hagueId } from './landmarks/HagueCenter.js';
 import { westEdge } from './landmarks/WestEdge.js';
+import { parishFootprint, parishId } from './landmarks/ParishHall.js';
 import { northEdge } from './landmarks/NorthEdge.js';
 import { southEdge } from './landmarks/SouthEdge.js';
 import { eastEdge, marinerReturn } from './landmarks/EastEdge.js';
@@ -634,7 +635,8 @@ export class Ground {
         shadows.pad(-283, STREET, (MEWS.north + MEWS.south) / 2, 14, MEWS.south - MEWS.north, 0, 2.1);
       }
       if (street || (b.top > 6 && !b.base && b.kind !== 'roof' && Math.abs(b.box.minX) < 235 && Math.abs(b.box.minZ) < 300)) {
-        const walls = b.id === bankId ? bankFootprint(b.ring) : bendFootprint(b);
+        const walls = b.id === parishId ? parishFootprint(b.ring) :
+          b.id === bankId ? bankFootprint(b.ring) : bendFootprint(b);
         for (let i = 0; i < walls.length; i++) {
           const [x, z] = walls[i], [u, v] = walls[(i + 1) % walls.length];
           const length = Math.hypot(u - x, v - z);
@@ -811,7 +813,8 @@ export class Ground {
         this.colliders.push(...strips(kindredFootprint(b), { step: 0.75 }));
         continue;
       }
-      const walls = b.id === bankId ? bankFootprint(b.ring) :
+      const walls = b.id === parishId ? parishFootprint(b.ring) :
+        b.id === bankId ? bankFootprint(b.ring) :
         b.id === 407402930 ? hotelFootprint(b.ring) : bendFootprint(b);
       for (const box of strips(walls)) {
         if (!inSquare(box)) continue;
