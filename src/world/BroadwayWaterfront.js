@@ -20,6 +20,8 @@ const shore=[[-262.69,14.65],[-317.84,15.5],[-317.87,19.25],[-329.19,19.54],
   [-343.7,28.4],[-343.65,27.5],[-351.69,25.91],[-351.73,20.22],[-364.49,20.66],
   [-364.62,16.69],[-373.5,16.85]];
 const curb=u=>-5.52-(u+263)*.016;
+// Use the apron edge at both ends of the Pier 7 bend.
+const pierSevenCurb=u=>-5.52-(u+263)*.13/28;
 const roadHeight=u=>-.09+.016*THREE.MathUtils.clamp((u+261)/26,0,1);
 const rect=(a,b,v,w)=>[[a,v],[b,v],[b,w],[a,w]];
 const quayOrigin=xy([-572.18,-56]),along=xy([-571.18,-56]),out=xy([-572.18,-55]);
@@ -433,7 +435,7 @@ function sidewalk(batch,ground,wall,solid,concrete,frontage){
       // At Pier 7 carry the pan through to the Pier 5 section over the
       // final six metres. All driveway flares elsewhere stay flush.
       const join=b===-235;
-      const pierFive=[[-.17,.057],[.035,.057],[.064,.047],[.078,-.059],
+      const pierFive=[[-.19,.057],[.035,.057],[.064,.047],[.078,-.059],
         [.18,-.069],[.32,-.069],[.37,-.074]];
       const taper=Math.min(.7,w.length/3);
       const section=(x,j)=>{
@@ -452,11 +454,14 @@ function sidewalk(batch,ground,wall,solid,concrete,frontage){
         const fade=Math.min(1,x/taper,(w.length-x)/taper);
         return w.point(x,d>.11 && d<.59?-.076+(y+.076)*fade:y,sign*d);
       };
+      // Pier 7 has a continuous graded channel. Register the same
+      // triangles for the ramped crown, gutter and sloping return.
+      const surface=join?ground:batch;
       const stations=join?[0,2,w.length-6,w.length-3,w.length]:[0,taper,w.length-taper,w.length];
       for(let i=1;i<stations.length;i++){
         const a=stations[i-1],b=stations[i];
         for(let j=0;j<finishes.length;j++){
-          batch.quad(finishes[j],section(a,j),section(b,j),section(b,j+1),section(a,j+1));
+          surface.quad(finishes[j],section(a,j),section(b,j),section(b,j+1),section(a,j+1));
         }
       }
       for(const x of [0,w.length]){
@@ -512,7 +517,7 @@ function sidewalk(batch,ground,wall,solid,concrete,frontage){
 
   // Carry the rolled curb and concrete pan through the full pier mouth.
   // Match the apron endpoints between the Broadway and Pier 5 curb lines.
-  run(-263,-235,u=>-5.52-(u+263)*.13/28,[],null,.054,1);
+  run(-263,-235,pierSevenCurb,[],null,.054,1);
   for(const [a,b] of [[-352,-337],[-388,-364]]){
     const lane=wall(xy([a,curb(a)-6.2]),xy([b,curb(b)-6.2]));
     for(let x=0;x+3<lane.length;x+=9)lane.box(lip,x,x+3,-.089,-.078,-.057,.057);
@@ -1321,7 +1326,11 @@ function crossing(batch,ground,wall,solid,concrete,roads,frontage){
   // Pier 5. The tracks above interpolate between the two existing pairs
   // of rail heads. Leave the road outside the walking polygons.
   const grade=(x,z)=>roadHeight(pierCoordinates(x,z)[0]);
-  ground.floor(asphalt,rect(-261,-235,-42.7,-5.55).map(xy),grade);
+  // Follow the curb skew instead of cutting horizontally across the
+  // lower lip. Terminate the asphalt beneath the stone return.
+  const approach=[[-261,-42.7],[-235,-42.7],[-235,pierSevenCurb(-235)+.02],
+    [-261,pierSevenCurb(-261)+.02]].map(xy);
+  ground.floor(asphalt,approach,grade);
   const border=solid('#98958a');
   // Carry the inland gutter from the Broadway walk to the start of
   // the Pier 5 curb. Match the graded asphalt along its whole length.

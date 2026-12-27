@@ -71,14 +71,23 @@ function towerElevations(batch) {
     ctx.fillStyle=colour;
     ctx.fillRect(x,y,w,h);
   };
-  rect('#d0d0cc',0,0,384,1024);
+  rect('#fffaf1',0,0,384,1024);
   rect('#292a2d',384,0,640,1024);
   for(let row=0;row<44;row++){
     const y=28+22*row;
-    rect('#525969',0,y,384,2);
-    rect('#faf9ef',0,y+13,384,1);
-    // Let the sloping edges trim the outermost pane of each row.
-    for(let j=0;j<26;j++)rect(panes[(j*3+row)%5],11+j*14,y+2,12,11);
+    // From the outer platform the light quartz webs separate banks
+    // of narrow punched lights even high up the taper. Set the heads
+    // in shadow and leave a solid margin at each raking corner.
+    const margin=10+Math.round((43-row)*130/44);
+    rect('#e0dcd4',margin,y,384-2*margin,2);
+    const bays=Math.floor((384-2*margin)/14);
+    for(let j=0;j<bays;j++){
+      const x=192+(j-bays/2)*14;
+      rect('#bdbab5',x,y+2,12,12);
+      rect('#283139',x+1,y+2,10,11);
+      rect(panes[(j*3+row)%5],x+2,y+4,9,9);
+      rect('#8e979e',x+2,y+12,9,1);
+    }
   }
   // Six storeys to each large steel cross. Keep the dark bronze
   // spandrels and reflected window banks in the same filtered tile.
@@ -152,7 +161,7 @@ function pyramid(batch, ring, base, height, m, inset, windows) {
   shell(batch,crown,square(12.45),shoulder,shoulder+.8,band);
   shell(batch,square(12.45),neck,shoulder+.8,shoulder+4.1,m.steel);
   const start=shoulder+4.1;
-  const dark=finish('#56606b'),light=finish('#a4aab1');
+  const dark=finish('#424957'),light=finish('#c4c6c4');
   for(let i=0;i<4;i++){
     const fold=(row,t,y,depth)=>{
       const [x,z]=row[i],[u,v]=row[(i+1)%4],len=Math.hypot(u-x,v-z);
@@ -170,12 +179,25 @@ function pyramid(batch, ring, base, height, m, inset, windows) {
   const dx = ring[2][0]-ring[1][0], dz = ring[2][1]-ring[1][1];
   const length = Math.hypot(dx,dz), ux = dx/length, uz = dz/length;
   for (const side of [-1, 1]) {
-    const wing = [[5,-3.6],[13.8,-3.6],[13.8,3.6],[5,3.6]].map(([u,v]) =>
+    // The exposed shaft rises cleanly through the sloping wall,
+    // ending in a shadowed step below the metal crown. Side returns
+    // are in shade in the landward Pier Fishing photograph. Estimate
+    // the projection and width from the adjacent window modules.
+    const plan=(reach,half)=>[[5,-half],[reach,-half],[reach,half],[5,half]].map(([u,v]) =>
       [cx + side*u*ux - v*uz, cz + side*u*uz + v*ux]);
-    const ledge=shoulder-1.7;
-    shell(batch, wing, wing, base+102, ledge, band);
-    shell(batch, wing, wing, ledge, ledge+.58, seam);
-    shell(batch, wing, wing, ledge+.58, shoulder-.4, quartz, m.aluminum);
+    const shaft=plan(14.4,4.12),lip=plan(14.78,4.38);
+    const ledge=shoulder-2.5;
+    // Start inside the taper. The intersection supplies the sloping
+    // bottom of the returns without a horizontal shelf in the glass.
+    const foot=base+84;
+    for(const i of [0,1,2]){
+      const [x,z]=shaft[i],[a,b]=shaft[i+1];
+      batch.quad(i===1?quartz:band,[x,foot,z],[a,foot,b],[a,ledge,b],[x,ledge,z]);
+    }
+    shell(batch,shaft,lip,ledge,ledge+.55,seam);
+    shell(batch,lip,lip,ledge+.55,shoulder-.83,quartz,m.aluminum);
+    const step=plan(13.95,3.84);
+    shell(batch,step,step,shoulder-.83,shoulder-.3,band,m.steel);
   }
 }
 
