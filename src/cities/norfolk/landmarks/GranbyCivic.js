@@ -11,16 +11,21 @@ const { bronze, cornice, exchangeStone, lintel, masonry, recess, roofs,
 function ribbon(glass, f, low, high, bays, panes, seed, entrance = -1) {
   const { point, length: w, panel } = f;
   const pitch = w / bays, step = (pitch - 0.44) / panes;
-  panel(0.16, w - 0.16, low, high, silver, 0.034);
+  const upper = low > 8;
+  const y = low + (upper ? 0.32 : 0.63) * (high - low);
+  panel(0.16, w - 0.16, low, high, slate, 0.034);
   for (let i = 0; i < bays; i++) {
     if (i === entrance) continue;
     for (let j = 0; j < panes; j++) {
       const a = pitch * i + 0.22 + step * j;
-      glass.panel(point(a + 0.035), point(a + step - 0.035), low + 0.06, high - 0.06,
-        lancet, 0.057, officeGlass[(i + seed + Math.floor(j / 3)) % 4]);
+      // The deeper top lights sit in the shadow of the slab. Keep
+      // the moving reflections in the strip below the aluminium rail.
+      const tone = officeGlass[(i + seed + Math.floor(j / 3)) % 4];
+      glass.panel(point(a + 0.035), point(a + step - 0.035), low + 0.06, y, lancet, 0.057, tone);
+      panel(a + 0.035, a + step - 0.035, y, high - 0.06, upper ? lancet : tone, 0.05, FRONTAGE.tires);
+      if (j) panel(a - 0.032, a + 0.032, low, high, silver, 0.066);
     }
   }
-  const y = low + 0.48 * (high - low);
   if (entrance < 0) panel(0.17, w - 0.17, y - 0.035, y + 0.035, silver, 0.075);
   else {
     panel(0.17, entrance * pitch, y - 0.035, y + 0.035, silver, 0.075);
@@ -31,6 +36,55 @@ function ribbon(glass, f, low, high, bays, panes, seed, entrance = -1) {
 function parapet(f, top) {
   f.band(-0.08, f.length + 0.08, top, top + 0.39, 0.06, lintel, -0.27);
   f.band(-0.11, f.length + 0.11, top + 0.39, top + 0.5, 0.11, silver, -0.32);
+}
+
+// Fold the lower glazing back under both wings. The re-entrant corner
+// belongs to both runs, so their glass meets at the same inside arris.
+// The stone frame stays on the surveyed wall line.
+function monticelloArcade(mass, formwork, glass, ring, core, terrace) {
+  for (const i of [0, 1, 2, 3]) {
+    const front = face(mass, ring[i], ring[i + 1]);
+    const back = face(mass, core[i], core[i + 1]);
+    const { length: w, point, band } = front;
+    const bays = [7, 2, 5, 3][i], pitch = w / bays;
+    const depth = [1.36, 1.58, 2.58, 3.26][i];
+    // Align the vestibule with the cross walk between the lawns.
+    const door = i === 2 ? 2 : -1;
+    ribbon(glass, back, 0.12, 3.92, bays, 5, i, door);
+    ribbon(glass, back, 4.18, 7.66, bays, 5, i + 2);
+    back.band(0, back.length, 3.88, 4.22, 0.13, slate);
+    back.band(0, back.length, 7.59, terrace, 0.15, recess);
+    // The deep end of the tower has a two-storey portico. Return
+    // the upper beam into the glazing and set its soffit in shadow.
+    for (const [y, head] of [[3.74, 4.46], [7.48, terrace - 0.22]]) {
+      if (i === 3 && y < 4) continue;
+      band(0, w, y + 0.015, y + 0.11, -0.38, slate, -depth - 0.1);
+      band(0, w, y, head, 0, lintel, -0.38);
+      if (i === 2) band(w - 0.84, w, y, head, -0.38, lintel, -depth - 0.1);
+      brickFace(formwork, point(0), point(w), head, exchangeStone, y, { scale: 1.8 });
+    }
+    band(-0.26, w + 0.26, terrace - 0.27, terrace - 0.1, 0.26, slate, -0.41);
+    // Keep both feet of each corner column inside the mapped ring.
+    for (let j = 0; j <= bays; j++) {
+      if (j === bays && i !== 3) continue;
+      const l = j === bays ? w - 0.84 : Math.max(0, j * pitch - 0.39);
+      const r = j === 0 ? 0.84 : Math.min(w, j * pitch + 0.39);
+      // A single pier turns the inside corner into the garden.
+      const rear = i === 2 && !j ? -0.82 : -1.03;
+      band(l, r, 0, 0.22, 0, cornice, rear);
+      band(l, r, 0.22, terrace - 0.26, -0.025, lintel, rear);
+      brickFace(formwork, point(l, -0.025), point(r, -0.025), terrace - 0.26,
+        exchangeStone, 0.22, { offset: l, rise: 0.22 });
+    }
+    if (door < 0) continue;
+    const mid = back.length / 2;
+    lights(glass, back, mid - 4.3, mid + 4.3, 0.02, 3.84, 8, bronze, 1);
+    for (const d of [-1.1, 1.1]) doors(back, mid + d, 1.05, silver, 2.74);
+    const centre = w / 2;
+    band(centre - 3.16, centre + 3.16, 3.21, 3.38, 2.44, slate, -depth);
+    band(centre - 3.22, centre + 3.22, 3.38, 3.76, 2.52, lintel, -depth);
+    band(centre - 3.25, centre + 3.25, 3.76, 3.84, 2.55, silver, -depth);
+  }
 }
 
 // The mapped shoulders locate the two low wings. Continue the narrow
@@ -45,10 +99,14 @@ export function federalBuilding({ mass, formwork }, { ring, top }, glass, decks)
   // Leave the original vertices at the ends of the two wings.
   const forecourt = face(mass, corner, nw);
   const inset = 2.14;
-  const base = [ne, east, se, south, sw, west,
-    forecourt.point(0, -inset), forecourt.point(forecourt.length, -inset)];
+  const base = [[ne[0] - 1.36, ne[1]], [east[0] - 1.36, east[1] - 1.58],
+    [se[0] - 2.58, se[1] - 1.58], [south[0] - 2.58, south[1] - 3.26],
+    [sw[0], sw[1] - 3.26], west, forecourt.point(0, -inset), forecourt.point(forecourt.length, -inset)];
   mass.block(base, { top: terrace, tone: recess, roof: roofs[1] });
+  mass.block(tower, { base: terrace - 0.19, top: terrace, tone: slate, soffit: true, edges: false });
+  monticelloArcade(mass, formwork, glass, ring, base, terrace);
   around(mass, base, (f, i) => {
+    if (i < 4) return;
     const { length: w, band, point } = f;
     const facade = i === 6;
     const n = facade ? 9 : Math.max(1, Math.round(w / 8.32));
@@ -94,22 +152,45 @@ export function federalBuilding({ mass, formwork }, { ring, top }, glass, decks)
     const { length: w, point, band } = f;
     const n = i % 2 ? 12 : 3;
     for (let k = 0; k < 7; k++) {
-      const y = terrace + pitch * k, sill = y + 1.61;
-      band(-0.18, w + 0.18, y, sill, 0.18, lintel, -0.2);
-      brickFace(formwork, point(0, 0.18), point(w, 0.18), sill, exchangeStone, y, { scale: 1.9 });
+      // Run the first glass band down to the projecting podium.
+      // Higher up, precast panels span each bay above a deep drip.
+      const y = terrace + pitch * k, sill = y + (k ? 1.52 : 0.26);
+      band(-0.36, w + 0.36, y, y + 0.13, 0.36, slate, -0.04);
+      band(-0.39, w + 0.39, y + 0.13, sill, 0.39, lintel, -0.04);
+      if (k) {
+        for (let j = 0; j < n; j++) {
+          const a = w * j / n + 0.28, b = w * (j + 1) / n - 0.28;
+          brickFace(formwork, point(a, 0.39), point(b, 0.39), sill, exchangeStone,
+            y + 0.13, { offset: a, rise: y, scale: 1.9 });
+          f.panel((a + b) / 2 - 0.018, (a + b) / 2 + 0.018, y + 0.13, sill, cornice, 0.42);
+        }
+      }
       ribbon(glass, f, sill, y + pitch, n, 5, k);
     }
     for (let j = 0; j <= n; j++) {
       const x = w * j / n;
-      band(Math.max(-0.16, x - 0.22), Math.min(w + 0.16, x + 0.22), terrace, top, 0.22, lintel);
+      const l = j === 0 ? -0.42 : x - 0.28, r = j === n ? w + 0.42 : x + 0.28;
+      band(l, r, terrace, top, 0.43, lintel);
     }
-    parapet(f, top);
+    band(-0.52, w + 0.52, top, top + 0.17, 0.52, slate, -0.24);
+    band(-0.62, w + 0.62, top + 0.17, top + 0.65, 0.62, lintel, -0.27);
+    band(-0.68, w + 0.68, top + 0.65, top + 0.76, 0.68, silver, -0.31);
   });
 
   // Recess the long rooftop plant screen on all four sides. Split
   // the louvres into banks separated by broad pale end cheeks.
   const spine = face(mass, sw, l);
-  const screen = spine.rect(9.4, spine.length - 9.4, -4.3, -21.61);
+  // Pull the ventilated screen forward over the long elevations and
+  // step its narrow end houses down behind the parapet.
+  const screen = spine.rect(15.6, spine.length - 15.6, -2.48, -23.46);
+  for (const a of [5.8, spine.length - 15.6]) {
+    const end = spine.rect(a, a + 9.8, -5.28, -20.66);
+    mass.block(end, { base: top, top: top + 1.82, tone: cornice });
+    roofSheets(decks, end, top + 1.84, 1);
+    around(mass, end, (f, i) => {
+      if (!(i % 2)) parapet(f, top + 1.82);
+    });
+  }
   mass.block(screen, { base: top, top: top + 3.03, tone: lintel, roof: roofs[0] });
   roofSheets(decks, screen, top + 3.06, 0);
   around(mass, screen, f => {

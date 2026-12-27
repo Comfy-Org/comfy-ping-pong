@@ -8,7 +8,7 @@ import { panels } from './props/WalkRuns.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { Massing } from './geometry.js';
 import { FRONTAGE } from './materials.js';
-import { tideAlignment, trackBedWidth, carriagewayEdges } from './Median.js';
+import { medianIsland, tideAlignment, trackBedWidth, carriagewayEdges } from './Median.js';
 import { STREET } from './landmarks/Podium.js';
 
 const { lintel, cornice, precast, patina, slate, silver } = FRONTAGE;
@@ -455,10 +455,111 @@ function southWalks({ brick, downtown, white, landings, borders, trees, grass, w
     grass.disc(...at, 1.35, 24);
     trees.push({ id: -62680 - i, at, size: 1.12 });
   }
-  // The opposite setback is a planted forecourt between the wings.
-  grass.shape([[-109.6, 591.1], [-98.41, 591.1], [-97.9, 607.26], [-109.52, 607.26]]);
-  grass.shape([[-109.52, 613.9], [-97.73, 613.9], [-97.6, 631.1], [-109.51, 631.1]]);
-  panels(downtown, [[-110.83, 610.6], [-92, 610.29]], 3.86);
+}
+
+// The deep portico faces the outside of the Tide turn. Return the
+// brick under the columns and connect the garden aisle to the doors.
+function civicCourt({ brick, downtown, landings, walks, grass }, shrubs, shadows) {
+  brick.shape([[-101.1, 532.4], [-99, 532.4], [-99, 588], [-97, 588],
+    [-97, 634], [-112, 634], [-114, 631], [-114, 586.6], [-101.1, 586.6]]);
+  brick.shape([[-156, 635], [-137, 635], [-137, 630.9], [-110, 630.9], [-88, 634],
+    [-88, 641.9], [-123, 648.8], [-155, 655.8]]);
+  // Score the stone beneath the portico on the structural grid.
+  landings.push({ width: 3.54, length: 26, at: (t, d) => [-136.91 + t, 633.19 - d] });
+  landings.push({ width: 4.14, length: 21.6, at: (t, d) => [-113.62 + t, 610.75 - t * 0.022 - d] });
+  shadows.pad(-123.95, STREET, 632.74, 25.88, 3.56, 0, 1.14, 0.59);
+  shadows.pad(-112.27, STREET, 609.5, 2.64, 44.1, 0, 0.95, 0.56);
+  shadows.pad(-100.03, STREET, 560.45, 1.49, 55.9, 0, 0.73, 0.51);
+  // Follow the mapped walk into the two staggered crossing sills.
+  const path = plan.paths.find(p => p.id === 1217203288);
+  const [east, west] = path.pts;
+  const line = x => east[1] + (x - east[0]) * (west[1] - east[1]) / (west[0] - east[0]);
+  // Ease the middle panels away from the return at the lane taper.
+  const forecourt = x => line(x) - Math.min(0.68, (x - west[0]) * 0.055, (east[0] - x) * 0.055);
+  panels(downtown, [east, ...[-101, -146].map(x => [x, forecourt(x)]), west], path.width);
+  // Continue the outer piers as flush stone bands across the brick,
+  // opening a broad paved approach in the centre bay.
+  for (let i = 0; i <= 3; i++) {
+    const x = -136.91 + 26 * i / 3;
+    walks.ribbon([[x, 634.94], [x, forecourt(x) - 1.16]], 0.38, false);
+  }
+  const width = 4.24, axis = -123.91, length = forecourt(axis) - 636.21;
+  landings.push({ width, length, at(t, d) {
+    const x = axis + d * (1 + 0.42 * t / length);
+    return [x, 634.95 + (forecourt(x) - 636.21) * t / length];
+  } });
+  for (const [z, end, reverse] of [[591.1, 607.2, false], [613.9, 631.04, true]]) {
+    const bottom = z + 0.82;
+    const bed = [[-109.62, bottom], [-108.8, z], [-99.47, z], [-98.44, bottom],
+      [-98.23, end - 1.16], [-99.24, end], [-108.78, end], [-109.62, end - 0.84]];
+    grass.shape(bed);
+    walks.ribbon([...bed, bed[0]], 0.24, false);
+    // Keep the planting on the building side of the lawn. The two
+    // returns frame the cross walk without narrowing the clear path.
+    for (let j = 0; j < 17; j++) {
+      const x = -108.34 + Math.max(0, j - 11) * 1.22;
+      const v = Math.min(j, 11) / 11;
+      const station = z + 1.33 + (end - z - 2.66) * (reverse ? 1 - v : v);
+      const h = 0.47 + Math.cos(1.87 * j) * 0.07;
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.81, h, 0.86), x, STREET + 0.64 * h, station, j);
+      shadows.disc(x, STREET, station, 0.52, 0.68, 0.53);
+    }
+  }
+}
+
+// Short westbound turn pocket at the end of the tracks. Fit the
+// taper to the two different carriageway slopes. Stop the nose
+// before the continuous north-south crossing.
+function civicTurn(roads, { walks, borders, yellow, white }, kerbs, roadway, mass) {
+  const road = id => roads.find(r => r.id === id).pts;
+  const near = [...road(1492977180), road(1492977179)[1]].reverse();
+  const far = [...road(1492977173), ...road(1492977174).slice(1)];
+  const height = (line, x) => {
+    const i = line.findIndex(p => p[0] > x);
+    const [a, z] = line[i - 1], [b, v] = line[i];
+    return z + (v - z) * (x - a) / (b - a);
+  };
+  const section = (x, scale) => {
+    const a = height(near, x) + 3.99, b = height(far, x) - 5.67;
+    const mid = (a + b) / 2, half = (b - a) * scale / 2;
+    return [[x, mid - half], [x, mid + half]];
+  };
+  const [north, south] = medianIsland(-124, -91.4, section, walks, kerbs, mass);
+  // Fill the triangular pieces between the round ends and the lane
+  // ribbons. The island paving is in the later sidewalk layer.
+  const cut = [-153, -136, -123, -113.65, -108, -105.76, -91.4, -88];
+  const strip = (line, d) => cut.map(x => [x, height(line, x) + d]);
+  roadway.shape([...strip(near, 3.55), ...strip(far, -5.22).reverse()]);
+  // Curve the yellow edges around the two tips. Continue the pair
+  // along the flush taper where there is no room for a raised island.
+  for (const [edge, sign] of [[north, -1], [south, 1]]) {
+    const stripe = [-152, -136, -127].map(x => [x, section(x, 0)[0][1] + sign * 0.15]);
+    for (let i = 0; i < edge.length; i++) {
+      const [x, z] = edge[i];
+      const [a, b] = edge[Math.max(i - 1, 0)], [c, d] = edge[Math.min(i + 1, edge.length - 1)];
+      const k = sign * 0.46 / Math.hypot(c - a, d - b);
+      stripe.push([x - k * (d - b), z + k * (c - a)]);
+    }
+    yellow.ribbon(stripe, 0.12, false);
+  }
+  // Two lanes beside the colonnade and three across the median.
+  for (const [line, offset] of [[near, 0], [far, -1.82], [far, 1.82]]) {
+    for (let x = -151; x < -94; x += 9) {
+      white.ribbon([x, x + 3.1].map(t => [t, height(line, t) + offset]), 0.14, false);
+    }
+  }
+  // Carry the diagonal channel to the lowered landing. Keep both
+  // zebra crossings and the rail bed clear of raised granite.
+  const bank = strip(near, -3.84);
+  const stations = bank.slice(0, -1).map(([x, z]) => d => [x, z - d]);
+  sidewalkCurb(mass, stations, 0.31);
+  borders.push({ stations, width: 0.31 });
+  kerbs.ribbon(bank, 0.61, false);
+  white.ribbon(stations.map(at => at(-0.41)), 0.14, false);
+  white.ribbon(strip(far, 5.08).slice(0, -1), 0.14, false);
+  // Cap the short divider beyond the crossing where the through
+  // lanes converge on the track bed.
+  roadway.shape([[-85.4, 649.12], [-73.2, 647.1], [-73, 650.3], [-85, 652.42]]);
 }
 
 export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, shadows, shrubs) {
@@ -467,6 +568,8 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   warehouseCourt(roads.find(r => r.id === warehouseDrive), avenues, kerbs, roadway, mass);
   boardingIsland(mass);
   southWalks(avenues, kerbs, roadway, mass);
+  civicCourt(avenues, shrubs, shadows);
+  civicTurn(roads, avenues, kerbs, roadway, mass);
   const { bars } = avenues;
   // Fill between the rails up to each end of the island. Stop
   // before the yellow edge strips so the brick cannot bury them.
