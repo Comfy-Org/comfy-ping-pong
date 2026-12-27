@@ -1648,7 +1648,18 @@ function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, c
     kerbs.ribbon(points, 0.72, false);
     borders.push({ stations, width: 0.31 });
   }
-  gutter([[-308.32, 615], west[1], west[2]], -1);
+  // Round the south side of the Brooke turn into Boush. The gap
+  // between the two banks is the full width of the marked crossing.
+  const bank = [[-347.48, 613.85], [-314.65, 613.1]];
+  const bend = curve([-311.01, 613.1], [-308.37, 613.1], [-308.32, 617.81]);
+  asphalt.shape([...bank, ...bend, [-305, 617.81], [-305, 610.55], [-347.48, 610.55]]);
+  brick.shape([...bank, ...bend, west[1], [-317.84, 622.84], [-323.8, 622.82],
+    [-323.85, 617.22], [-347.48, 617.15]]);
+  for (const run of [bank, [...bend, west[1], west[2]]]) {
+    banks(mass, borders, run, 0, [-1]);
+    kerbs.ribbon(run, 0.72, false);
+  }
+  flags([[-347.48, 615.66], [-314.23, 614.94]], 2.42);
   gutter([[-310.18, 703.2], [-314.63, 747.6]], -1);
   gutter([[-292.15, 606.6], east[1], east[2], [-292.86, 675.5]], 1);
   gutter([[-293.49, 699.4], east[5], east[6], [-297.54, 746]], 1);
@@ -1708,6 +1719,23 @@ function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, c
   // deck. The top and bottom of this run meet the two ladder landings.
   flags([[-312.8, 614.9], [-312.19, 623], [-312.31, 669.92], [-311.8, 679.7],
     [-312.7, 701.3], [-314.42, 706.35], [-318.8, 707.8], [-321.5, 708]], 2.86);
+  // Turn off the through walk into the two inset stair courts.
+  const quay = building(407401872).ring;
+  for (const i of [7, 11]) {
+    const { point, length } = edgeFrame(quay[i], quay[i + 1]);
+    const [x, z] = point(length / 2);
+    const end = i === 7 ? -313.84 : -313.59;
+    flags([[x, z], [end, z]], 2.96);
+    shadows.pad(x + 0.74, STREET, z, 2.84, length - 0.35, 0, 0.9, 0.57);
+  }
+  const deck = edgeFrame(quay[9], quay[10]);
+  for (let j = 0; j < 6; j++) {
+    const a = deck.length * j / 6 + 0.43, b = deck.length * (j + 1) / 6 - 0.43;
+    const p = deck.point;
+    turf.shape([p(a), p(a, 1.37), p(a + 0.58, 1.95), p(b - 0.58, 1.95), p(b, 1.37), p(b)]);
+    const [x, z] = p((a + b) / 2, 0.15);
+    shadows.pad(x, STREET, z, 0.78, b - a, 0, 0.72, 0.56);
+  }
   gutter([[-309.02, 681.45], [-309.68, 698.22]], -1);
   for (const [a, b] of [[[-308.47, 604.59], [-292.32, 603.4]],
     [[-308.95, 679.45], [-293, 677.98]], [[-309.8, 700.41], [-293.34, 695.7]],
