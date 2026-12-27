@@ -122,17 +122,20 @@ export const headTop = (k) => k.nose - (k.van ? 0.21 : 0.1);
 export const tailTop = (k) => k.deck - 0.15;
 /** (And by this much below it.) */
 const HEAD_DROP = 0.012, TAIL_DROP = 0.014;
+/** A van's tail lamps are not its family's: a column each side of its back doors, hung from this high. */
+export const VAN_TAIL = { style: 'column', top: 1.384 };
 
 /**
  * Where a kind's headlamps and tail lamps are, each as [lowest, highest, how far in from the car's
  * side it begins]: where headlamps() and taillamps() put the clusters of its style. (For a kind
- * with lamps of its own, at one end or both, this is where a family's would have been.)
+ * with lamps of its own, at one end or both, this is where a family's would have been; a van's
+ * tail lamps are its columns.)
  */
 export function lampSpans(k) {
   const style = lampStyle(k);
-  const face = (FACES[style.face] ?? FACES.twin).outline, tail = (TAILS[style.tail] ?? TAILS.wedge).outline;
+  const face = (FACES[style.face] ?? FACES.twin).outline, tail = (TAILS[k.van ? VAN_TAIL.style : style.tail] ?? TAILS.wedge).outline;
   const [faceLow, faceHigh] = reach(face), [tailLow, tailHigh] = reach(tail);
-  const hy = headTop(k) - faceHigh - HEAD_DROP, ty = tailTop(k) - tailHigh - TAIL_DROP;
+  const hy = headTop(k) - faceHigh - HEAD_DROP, ty = (k.van ? VAN_TAIL.top : tailTop(k)) - tailHigh - TAIL_DROP;
   const near = (outline) => Math.min(...outline.map(([u]) => u));
   return { head: [hy + faceLow, hy + faceHigh, near(face)], tail: [ty + tailLow, ty + tailHigh, near(tail)] };
 }
