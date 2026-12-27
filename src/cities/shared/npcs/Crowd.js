@@ -27,6 +27,8 @@ import { wet } from './WalkGraph.js';
  * moment there, and turns back from there: nobody crowds in to the end, or moves up as those in
  * front leave. All of them on their own side of the path, as at a kerb, so the other side is clear
  * for those leaving. Till a person turns, ahead of them is still the end and whoever's at it.
+ * Where the end is too narrow for two to pass in, nobody follows another into it: they stop at the
+ * last of the room before it, and the one inside comes out past them.
  *
  * A NARROW PLACE (a tree in the sidewalk, a post, a gap between a wall and a bench) takes one at a
  * time. Whoever's in it comes through; whoever isn't waits at its mouth, to one side, till they're
@@ -55,6 +57,14 @@ import { wet } from './WalkGraph.js';
  * the city has given a light of its own (`signal` on the path) is waited at the same way.
  * `inRoad` is the people on a carriageway that isn't held at a red: the list a city hands its
  * traffic, so that cars stop for them as they do for a player.
+ *
+ * FAR OFF (`tierAt`, from Cells.js). Someone far off and by themselves is walked the cheap way:
+ * they are the point they follow, with no steps of their own, and mind nothing but the traffic.
+ * With anyone within a few metres (`COMPANY`: another of the crowd, or a player) they're walked
+ * exactly as someone near is, and so is whoever that is. So all of the above holds at any distance,
+ * and a street coming nearer has nobody in it stood in anybody. Changing from one way of being
+ * walked to the other moves nobody: with company, the point runs on ahead of where they are; by
+ * themselves again, the point comes back to where they are.
  */
 
 /** How far ahead of a person the point they follow runs (m). */
@@ -84,6 +94,11 @@ const INSET = 0.1;
 const STAND = ROOM + PASSING + INSET + 0.02;
 /** How far round from the way they were going someone standing at the side of a path turns, to face it (radians). */
 const FACE = 1.25;
+/**
+ * Far off, anyone this near is company: the two are walked with as much care as anyone near (m).
+ * (Further than anyone is taken notice of, `SEEN`: by the time it matters, both are.)
+ */
+const COMPANY = 7;
 /** Held up by someone this near the end of a path, a person has come as far as they're going (m). */
 const ENDS = 3;
 /** How far before the nearest lane the wait is, when there's no kerb to wait at (m). */
@@ -174,6 +189,9 @@ export class Crowd {
     a.turnTo = 1;
     a.queued = a.yielding = a.giveWay = a.tight = a.kerb = a.beside = a.ends = false;
     a.roomRight = a.roomLeft = Infinity;
+    a.company = 0;
+    a.cared = false;
+    a.toEnd = Infinity;
     a.w = edge.half * 2;
     a.scanned = -1;
     a.pinchAt = a.pinchW = Infinity;
@@ -468,7 +486,7 @@ export class Crowd {
       const fz = Math.cos(a.heading);
       let there = 0;
       for (const o of this.agents) {
-        if (!o.active || o === a || o.tier > 1 || fx * Math.sin(o.heading) + fz * Math.cos(o.heading) < 0.3) continue;
+        if (!o.active || o === a || o.tier > 2 || fx * Math.sin(o.heading) + fz * Math.cos(o.heading) < 0.3) continue;
         const to = o.crossing?.island;
         if (to ? Math.abs(to.x - island.x) + Math.abs(to.z - island.z) < 1 : !o.crossing && (o.x - island.x) ** 2 + (o.z - island.z) ** 2 < island.reach * island.reach) there++;
       }
@@ -631,6 +649,22 @@ export class Crowd {
 
     // Standing, or going my way: round them on the side there's room, behind them if there's none.
     if (still ? facing > -0.5 : going > 0.6 * pace) {
+      // Gone on into a narrow place that goes nowhere, where I'm going too: they'll be back out
+      // of it, and it's one at a time. No further than the last of the room before it, then, hard
+      // over to my own side. (Which, this near the end of a path, is as far as I'm going: `ENDS`,
+      // in `_step`. And the same while they're turning round in there, before they're facing me.)
+      if (!person && a.toEnd < SEEN + 1 && (o.ends || (still && o.turned > 0)) && !a.tight && !a.crossing && f > 0 && f <= SEEN && off < 2.5) {
+        this._narrows(a);
+        if (f > a.pinchAt - 0.3) {
+          a.shift = 9;
+          const v = Math.max(0, (Math.min(a.mouthAt, a.pinchAt - 0.6) - 0.25) * 1.5);
+          if (v < a.top) {
+            a.top = v;
+            a.blocker = who;
+          }
+          return;
+        }
+      }
       if (f > 3.2 || off >= room) return;
       // In a queue for the same crossing: behind them, and no going round.
       const queue = !person && a.kerb && (o.waiting || o.queued) && f > 0.1 && off < beside && facing > 0.5;
@@ -787,8 +821,10 @@ export class Crowd {
    * @param time the city's clock for its lights (s); its own count of seconds if none is given
    * @param people who else is about, to be kept clear of: [{ x, z }] (the players). Holes in the list are passed over
    * @param tierAt (x, z) → 0 near, 1, 2 far, 3 out of sight: how much care each person is walked
-   *   with (Cells.js). Far off they keep to the middle of the path and mind only the traffic; out of
-   *   sight they stand still (whoever looks after the crowd takes them away). Without it, everyone's near.
+   *   with (Cells.js). Far off and by themselves they keep to the middle of the path and mind only
+   *   the traffic; with anyone within a few metres they're walked as anyone near is, so nobody goes
+   *   through anybody at any distance. Out of sight they stand still (whoever looks after the crowd
+   *   takes them away). Without it, everyone's near.
    */
   update(dt, { time, people = null, tierAt = null } = {}) {
     if (!(dt > 0)) return;
@@ -815,7 +851,7 @@ export class Crowd {
     for (const a of this.agents) {
       if (!a.active) continue;
       a.tier = tierAt ? tierAt(a.x, a.z) : 0;
-      if (a.tier > 1) continue;
+      if (a.tier > 2) continue;
       const key = Math.floor(a.x / 3) * 65536 + Math.floor(a.z / 3);
       const list = hash.get(key);
       if (list) list.push(a);
@@ -824,12 +860,54 @@ export class Crowd {
     for (const a of this.agents) if (a.active && a.tier < 3) this._step(a, dt);
   }
 
+  /**
+   * Has someone far off anyone near them: another of the crowd within a few metres, or a player?
+   * Looked for a few times a second, and before anyone who's had company is left to themselves;
+   * it lasts a second after the last of them has gone, so it isn't on and off.
+   */
+  _company(a, dt) {
+    a.company = Math.max(0, a.company - dt);
+    if ((this._frame + a.id) % 8 && !(a.cared && a.company <= 0)) return a.company > 0;
+    const reach = Math.ceil(COMPANY / 3);
+    const ci = Math.floor(a.x / 3);
+    const cj = Math.floor(a.z / 3);
+    let found = false;
+    scan: for (let i = ci - reach; i <= ci + reach; i++)
+      for (let j = cj - reach; j <= cj + reach; j++) {
+        const list = this._hash.get(i * 65536 + j);
+        if (!list) continue;
+        for (const o of list)
+          if (o !== a && (o.x - a.x) ** 2 + (o.z - a.z) ** 2 < COMPANY * COMPANY) {
+            found = true;
+            break scan;
+          }
+      }
+    if (!found) for (const o of this._people) if ((o.x - a.x) ** 2 + (o.z - a.z) ** 2 < COMPANY * COMPANY) found = true;
+    if (found) a.company = 1;
+    return a.company > 0;
+  }
+
   _step(a, dt) {
-    const near = a.tier < 2;
+    // Far off and by themselves, a person is just the point they follow: nothing about them is
+    // walked with any care. With company they're walked as anyone near is, so nobody goes through
+    // anybody at any distance, and nobody's found stood in somebody as they come nearer.
+    let near = a.tier < 2 || this._company(a, dt);
     const r = this.random;
     this._extend(a);
     a.latMin = -Infinity;
     a.latMax = Infinity;
+    if (!near && a.cared) {
+      // By themselves again. The point they follow comes back to where they are; they don't go to
+      // it, a pace on and across the path. (Round a corner from it, they walk till they're round.)
+      const { edge, dir, start } = a.plan[0];
+      const along = (a.x - edge.ax) * edge.ex + (a.z - edge.az) * edge.ez;
+      if (along < 0 || along > edge.len) near = true;
+      else {
+        a.odo = clamp(start + (dir > 0 ? along : edge.len - along), start, a.odo);
+        a.lat = dir * ((a.z - edge.az) * edge.ex - (a.x - edge.ax) * edge.ez);
+      }
+    }
+    a.cared = near;
     this._carrot(a);
     let dx = this._p.x - a.x;
     let dz = this._p.z - a.z;
@@ -897,7 +975,8 @@ export class Crowd {
     // (Coming up to it, or stood at it: on their own side of the path, as at a kerb, so whoever's
     // turned back has the other side to leave by. Not someone on their way over a road, though:
     // they've the whole width of the crossing, and don't stop in it behind anyone.)
-    a.ends = dead - here < 6 && !a.crossing;
+    a.toEnd = dead - here;
+    a.ends = a.toEnd < 6 && !a.crossing;
 
     // Each other.
     let top = pace;
@@ -932,7 +1011,7 @@ export class Crowd {
         if (a.speed < 0.1) a.stand -= dt;
         // (In someone's way after all, and they've had to stop for it: on, then.)
         if (a.inWay >= this._frame - 1 && (a.bother += dt) > 1) a.stand = 0;
-      } else if ((a.lingerIn -= dt) <= 0) {
+      } else if (a.tier < 2 && (a.lingerIn -= dt) <= 0) {
         if (this._mayStand(a, here, along, others)) {
           a.stand = 6 + 12 * roll(a);
           a.bother = 0;
@@ -1111,7 +1190,7 @@ export class Crowd {
 
     // The ground under them. (Far off, only every few frames: it's a long question in a big city.)
     if (this.groundAt) {
-      if (near || (this._frame + a.id) % 8 === 0) a.ground = this.groundAt(a.x, a.z) || 0;
+      if (a.tier < 2 || (this._frame + a.id) % 8 === 0) a.ground = this.groundAt(a.x, a.z) || 0;
       a.y += ((a.ground ?? a.y) - a.y) * Math.min(1, dt * 14);
     } else {
       const step = a.plan[0];
