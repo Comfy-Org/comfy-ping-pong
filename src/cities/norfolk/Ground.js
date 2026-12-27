@@ -429,9 +429,10 @@ export class Ground {
     this._lay(turf, surface.greenTurf(), 'Scope verge', 8, STREET, vergeRanges);
     const planting = shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting');
     this.chunks.addStatic('street-planting', planting, { cullRanges: true });
-    // The kerb layer packs more triangles along each stretch of road.
-    // Use coarser runs there to limit index updates as the camera turns.
-    this._lay(kerbs, surface.kerb(), 'kerbs', 1, STREET, { cullRanges: 'compact', rangeSize: 128 });
+    // Kerbs and detailed paving pack more triangles along each stretch
+    // of road. Use coarser runs than the underlying sidewalk layer.
+    const pavingRanges = { cullRanges: 'compact', rangeSize: 128 };
+    this._lay(kerbs, surface.kerb(), 'kerbs', 1, STREET, pavingRanges);
     const streets = this._lay(roadway, surface.asphalt(), 'streets', 1, STREET, { cullRanges: 'compact', rangeSize: 32 });
     transit.concrete.renderOrder = streets.renderOrder + .5;
     this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true, cullRanges: true, rangeSize: 16 });
@@ -460,7 +461,7 @@ export class Ground {
     for (const plate of granby.plates) slabs.threshold(...plate);
     for (const plate of edgePlates) slabs.threshold(...plate);
     brambleton.plates.push(...edgePlates); // share the warning panel instances and contact shade
-    this._lay(slabs, surface.avenuePaving(), 'Downtown sidewalk paving');
+    this._lay(slabs, surface.avenuePaving(), 'Downtown sidewalk paving', 1, STREET, pavingRanges);
     const boulevard = boulevardWalk(saintPauls, shadows);
     boulevard.drains.push(...west.drains);
     for (const drain of boulevard.drains) inletSeat(drain, crossingBed, mass, shadows);
