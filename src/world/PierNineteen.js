@@ -79,7 +79,7 @@ export const pier19TerrainCuts=[
     p=>{const [u,v]=pierCoordinates(p[0],p[2]);return west(u)+2-v;}]
 ];
 
-function freightShed(batch,wall,m,solid,roads){
+function freightShed(batch,wall,m,solid,concrete){
   // The postwar connector turns north at the back of the bulkhead. Follow
   // the south shed to the bay rather than carrying a rectangular block across the slip.
   const shed=[[-723.19,21.15],[-729.98,33.43],[-722.11,264.63],[-757.09,265.14],
@@ -90,7 +90,11 @@ function freightShed(batch,wall,m,solid,roads){
   // overlapping end panel showed through the parking-side plaster.
   const t=(shed[7][1]-shed[0][1])/(shed[1][1]-shed[0][1]);
   const join=[shed[0][0]+(shed[1][0]-shed[0][0])*t,shed[7][1]];
-  buildPier19Shed(batch,wall,shed,solid,roads,join);
+  // Meet the asphalt at the first seawall segment. The wharf beyond
+  // is a continuous concrete deck, including the triangular shoulder.
+  const deck=promenadePaving(concrete,wall(xy(shed[1]),xy(shed[2]))).walk;
+  deck.color.set('#cbcdd0');
+  buildPier19Shed(batch,wall,shed,solid,deck,join);
   batch.floor(m.roof,[join,shed[1],[-730.34,23.05]].map(xy),7.55);
   // Only close the exposed ends and the back of the bulkhead here.
   // The shared freight hall supplies the entire street wall and lower roof.
@@ -295,13 +299,13 @@ export function buildPierNineteen(batch,ground,wall,solid,parent,concrete,roads,
   buildFreightBulkhead(batch,wall,solid,parent,buildings,project,{center,face,faceAt,halfWidth,wingSetback,number:19,rollerDoor:true,gateDepth});
   const m={roof:solid('#9b9c97'),shed:solid('#b0afa4'),trim:solid('#d3d0c5'),
     frame:solid('#4a504f'),sash:solid('#788685'),iron:solid('#526062'),lamp:solid('#e8e9d8')};
-  freightShed(batch,wall,m,solid,roads);
+  freightShed(batch,wall,m,solid,concrete);
   const fill=(material,ring,y)=>ground.floor(material,ring.map(xy),y);
   fill(concrete,landSide,.055);
   fill(frontageAsphalt(roads),[[north,-44],[south,-44],[south,curb(south)],[north,curb(north)]],-.09);
   // The asphalt parking aisle between Piers 17 and 19 ends at the seawall.
   const lot=[[-669.25,8.22],[-717.4,10.22],[-723.05,12.58],[-723.19,21.15],
-    [-729.98,33.43],[-721.67,43.17],[-720.78,36.36],[-719.25,29.77],[-716.58,23.50],[-669.55,22.82]];
+    [-716.58,23.50],[-669.55,22.82]];
   const surface=(url,repeat,tint)=>{
     const mat=roads.clone();
     mat.map=new THREE.TextureLoader().load(url.href);

@@ -84,7 +84,12 @@ function freightSide(w,m,south,enlargedBays){
     ]);
     for(const [a,b] of [[edge,left],[right,next]]){
       w.box(cast,a,b,.048,sill,-.27,0);
-      if(south && i<4)w.panel(patch,a,b,.055,2.05,.012);
+      if(south && i<5){
+        // The repair rises in steps between shutters, then dies out
+        // below the first run of covered lights (survey fig. 27).
+        const height=[2.23,2.36,2.18,2.32,2.02][i];
+        w.panel(patch,a,b,.055,height,.012);
+      }
       if(enlarged){
         lights(a,b,centres);
         w.box(cast,a,b,top,head,-.27,0);
@@ -97,7 +102,12 @@ function freightSide(w,m,south,enlargedBays){
     w.box(cast,edge,next,Math.max(head,top),eave,-.27,0);
     w.panel(m.jamb,left,right,.048,head,-.268);
     w.panel(door,left+.09,right-.09,.10,head-.09,-.25);
+    // Turn the shutter reveal back into its tracks. Keep the lintel
+    // shade on the shutter even beyond the outdoor shadow camera.
+    for(const u of [left,right])w.box(m.steel,u-.07,u+.07,.06,head,-.26,.025);
+    w.panel(m.jamb,left+.07,right-.07,head-.27,head-.08,-.24);
     w.box(m.steel,left-.09,right+.09,head-.085,head+.10,-.27,.10);
+    w.box(m.jamb,left+.07,right-.07,.055,.16,-.27,-.16);
     edge=next;
   });
   w.box(m.cap,0,w.length,eave-.20,eave+.04,-.12,.13);
@@ -175,18 +185,7 @@ function apron(batch,wall,shed,m,paving,rim,returnEdge){
       side.box(m.pile,x-.25,x+.25,-2.95,-1.0,-.49,.02);
     }
   }
-  if(rim===rim23)return quay23(batch,wall,m);
-  for(let i=1;i<rim.length;i++){
-    const w=wall(xy(rim[i-1]),xy(rim[i]));
-    w.box(m.beam,0,w.length,-.53,.048,-.39,.02);
-    const n=Math.floor(w.length/3.15);
-    for(let j=0;j<n;j++){
-      const x=(j+.5)*w.length/n;
-      w.box(m.beam,x-.28,x+.28,-.74,-.46,-2.6,.04);
-      w.box(m.pile,x-.18,x+.18,-2.7,-.65,-.36,0);
-      w.box(m.pile,x-.17,x+.17,-2.7,-.66,-2.38,-2.04);
-    }
-  }
+  quayEdge(batch,wall,m,rim);
 }
 
 function shedMaterials(solid){
@@ -649,8 +648,13 @@ export function buildPier9Shed(batch,wall,solid){
 // Common eave between the Pier 19 shed and the higher connecting hall.
 export const pier19LinkEdge=[[-765.80,23.24],[-764.01,72.69]];
 
-export function buildPier19Shed(batch,wall,shed,solid,roads,join){
+export function buildPier19Shed(batch,wall,shed,solid,concrete,join){
   const m=shedMaterials(solid);
+  m.monitorFrame=m.cap;
+  m.patch.color.set('#e4e3df');
+  m.patch.emissive.set('#ccced0');
+  m.cast.color.set('#cec9ab');
+  m.cast.emissive.set('#a69e81');
   m.roof=solid('#f0ece2');
   m.roof.map=tile(new URL('./textures/pier-19-roof.webp',import.meta.url).href,.095,.042);
   m.roof.userData.groundTiling=true;
@@ -658,16 +662,16 @@ export function buildPier19Shed(batch,wall,shed,solid,roads,join){
   // parking-side wall, up to the back of the street pavilion.
   // Keep the cast joints and eave shade at full storey height even
   // around the oblique return. Door positions stay on 44 ft centres.
-  m.wallMap=shedFinishMap(eave,[[0,'#686665'],[.44,'#adaeab'],[1.7,'#eeeeea'],
-    [5.1,'#f9f8f3'],[6.95,'#e1e0db'],[7.34,'#878680'],[eave,'#626466']],6);
+  m.wallMap=shedFinishMap(eave,[[0,'#686665'],[.35,'#babbb9'],[1.35,'#efefec'],
+    [5.1,'#fcfbf7'],[6.62,'#f5f3ef'],[7.12,'#c2c1ba'],[7.34,'#72716b'],[eave,'#626466']],6);
   const splay=wall(xy(join),xy(shed[1]));
   splay.box(wallSurface(splay,m.cast,m.wallMap),0,splay.length,.055,eave,-.21,0);
-  splay.box(wallSurface(splay,m.patch,m.wallMap),0,splay.length,.055,2.05,0,.012);
+  splay.box(wallSurface(splay,m.patch,m.wallMap),0,splay.length,.055,2.23,0,.012);
   splay.box(m.cap,0,splay.length,eave-.20,eave+.04,-.12,.13);
   freightSide(wall(xy(shed[1]),xy(shed[2])),m,true,[4,6,10]);
   freightSide(wall(xy(shed[3]),xy(shed[4])),m,false,[]);
   shedRoof(batch,wall,wall(xy(shed[2]),xy(shed[3])),m,[[-730.34,23.05],pier19LinkEdge[0]]);
-  apron(batch,wall,shed,m,roads,rim19,shed.slice(0,5).reverse());
+  apron(batch,wall,shed,m,concrete,rim19,shed.slice(0,5).reverse());
 }
 
 // Share one map across walls with the same section. Each wall still
@@ -714,17 +718,19 @@ function shedFinish(w,base,height,stops,panels=0,glass=false){
 // The terrace view shows a pale continuous deck on a dark, closely
 // spaced line of piles. Section depths and the second bent are estimates.
 // Recess the shaded underside inside the existing quay polygon.
-function quay23(batch,wall,m){
+function quayEdge(batch,wall,m,rim){
   // Sweep the layered edge through the short facets at the head and
   // the splayed corner opposite the café, sharing one mitre per bend.
-  const path=rim23.map(xy);
+  const path=rim.map(xy);
   const axes=path.slice(1).map((p,i)=>new THREE.Vector2(p[0]-path[i][0],p[1]-path[i][1]).normalize());
   const section=[[0,.05,m.cap],[0,-.22,m.cap],[.06,-.22,m.beam],[.06,-.39,m.jamb],
     [.01,-.39,m.beam],[.01,-.64,m.jamb],[.5,-.64,m.underDeck],[.5,-.42,m.underDeck],
     [2.7,-.42,m.underDeck],[2.7,-2.9]];
   // Carry one pitch around the whole edge. Several corner facets
   // are shorter than half a bay and would lose their supports otherwise.
-  const pitch=2.65;
+  // Both slips show closely spaced bents. Fit the spacing at 19
+  // to the count between shutters in the Port survey.
+  const pitch=rim===rim19 ? doorPitch/5 : 2.65;
   let last,station=pitch/2;
   for(const [i,[x,z]] of path.entries()){
     const prev=axes[i-1]??axes[0],next=axes[i]??prev;

@@ -869,8 +869,8 @@ function steppedFreightRoof(w,m,halfWidth,setback,parapetDepth,landing){
 // Esri roof plan, scaled to the width of the freight opening. Only
 // the two square shoulders return the full 3.5 m. The pitched facade
 // stands clear of the dark flat roof between them. Thicknesses estimated.
-function pierNineCrown(w,m,depth){
-  const top=pier9Crest[0][1];
+// Use the same estimated return depth behind Pier 19's taller crest.
+function freightShoulders(w,m,depth,top){
   for(const sign of [-1,1]){
     const span=(a,b)=>sign>0?[a,b]:[-b,-a];
     w.box(m.cast,...span(6.65,10.55),11.72,top-.12,-3.5,-depth);
@@ -879,9 +879,6 @@ function pierNineCrown(w,m,depth){
     w.batch.quad(m.cast,w.point(x,11.62,0),w.point(x,top,0),
       w.point(x,top,-depth),w.point(x,11.62,-depth));
   }
-  // The flagstaff is set back from the gable face on a masonry spine.
-  w.box(m.cast,-.53,.53,11.72,14.46,-1.18,-depth);
-  w.box(m.trim,-.61,.61,14.46,14.90,-1.24,-depth);
 }
 
 // The two low wings in Rivera's west view have a continuous rendered
@@ -1034,6 +1031,45 @@ function freightBase(batch,w,m,plaster,a,b){
     [m.reveal,m.granite??plaster,m.trim,m.granite??plaster,m.trim,m.trim,plaster]);
 }
 
+// In Rivera's west elevation, borrowed light breaks through the upper
+// panes toward the exposed corner. Keep the street reflections over it.
+// Three strips share a texture, from the shaded entry to the outside sash.
+function pier19Daylight(){
+  const canvas=document.createElement('canvas');
+  canvas.width=384;canvas.height=384;
+  const ctx=canvas.getContext('2d');
+  for(let i=0;i<3;i++){
+    const x=i*128;
+    const light=ctx.createLinearGradient(x,0,x,384);
+    for(const [y,color] of [[0,'#161a20bf'],[.07,'#8994a351'],[.26,'#565d6433'],
+      [.29,'#27252670'],[.40,'#44444743'],[.83,'#897c6440'],[1,'#191b2061']])
+      light.addColorStop(y,color);
+    ctx.fillStyle=light;ctx.fillRect(x,0,128,384);
+    // Light from the side return reaches across the two outer windows.
+    // Keep the far glazing behind the heavier foreground steel grid.
+    if(i){
+      const width=i===1 ? 42 : 105;
+      ctx.fillStyle='#acbcc376';
+      ctx.fillRect(x+118-width,15,width,59);
+      ctx.fillStyle='#272c36ac';
+      for(let u=116;u>118-width;u-=13)ctx.fillRect(x+u,15,2,59);
+      for(let y=23;y<74;y+=16)ctx.fillRect(x+118-width,y,width,2);
+      if(i===2){
+        ctx.fillStyle='#c1c4af64';
+        ctx.fillRect(x+13,103,103,13);
+        ctx.fillRect(x+65,119,51,25);
+      }
+    }
+    const edge=ctx.createLinearGradient(x,0,x+128,0);
+    for(const [u,color] of [[0,'#161923ad'],[.21,'#16192300'],[.89,'#16192300'],[1,'#1619238c']])
+      edge.addColorStop(u,color);
+    ctx.fillStyle=edge;ctx.fillRect(x,0,128,384);
+  }
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+  return map;
+}
+
 function freightSash(batch,w,m,glass,iron,bronze,x,width,sill,head,door,recess,cols=5){
   const a=x-width/2,b=x+width/2,d=-recess+.04;
   // The sash sits within a second, lighter rebate visible from across
@@ -1062,20 +1098,28 @@ function freightSash(batch,w,m,glass,iron,bronze,x,width,sill,head,door,recess,c
   }
   // The short opening lights project in front of the fixed lower sash.
   // Keep the steel meeting rail continuous through the angled jambs.
-  const meeting=4.62;
+  // Estimate the outward swing at the foot of Pier 19's upper lights.
+  const meeting=4.62,swing=cols===5 ? .135 : 0;
+  const strip=door ? 0 : Math.abs(x)<19 ? 1 : 2;
   for(const [lo,hi,rows] of [[bottom,meeting-.07,door?4:5],[meeting+.07,head-.06,2]]){
     const hopper=lo>meeting;
     const dz=hopper ? d+.085 : d+.012;
-    if(hopper)w.box(iron,a,b,lo-.01,head,d,dz);
-    glass.addPanel(w,[left,right],[lo,hi],{columns:[0,cols],rows:[0,rows],
+    let sash=w;
+    if(hopper && swing){
+      sash=Object.create(w);
+      sash.point=(u,y,z)=>w.point(u,y,z+swing*(hi-y)/(hi-lo));
+    }
+    if(hopper)sash.box(iron,a,b,lo-.01,head,d,dz);
+    const backingRect=cols===5 ? [(strip+.01)/3,hopper ? .75 : 0,(strip+.99)/3,hopper ? 1 : .75] : undefined;
+    glass.addPanel(sash,[left,right],[lo,hi],{columns:[0,cols],rows:[0,rows],backingRect,
       depth:dz+.004,filter:hopper ? [.24,.25,.32] : [.27,.24,.22]});
     for(let i=1;i<cols;i++){
       const u=left+(right-left)*i/cols;
-      w.box(iron,u-.019,u+.019,lo,hi,dz,dz+.046);
+      sash.box(iron,u-.019,u+.019,lo,hi,dz,dz+.046);
     }
     for(let i=1;i<rows;i++){
       const y=lo+(hi-lo)*i/rows;
-      w.box(iron,left,right,y-.021,y+.021,dz,dz+.052);
+      sash.box(iron,left,right,y-.021,y+.021,dz,dz+.052);
     }
   }
   // Rivera's Pier 23 elevation shows a short inset vent centered
@@ -1085,7 +1129,7 @@ function freightSash(batch,w,m,glass,iron,bronze,x,width,sill,head,door,recess,c
     for(const u of [l,r])w.box(m.cast,u-.034,u+.034,meeting+.075,head-.12,d+.13,d+.165);
     for(const y of [meeting+.105,head-.15])w.box(m.cast,l,r,y-.03,y+.03,d+.13,d+.165);
   }
-  w.box(iron,a,b,meeting-.07,meeting+.07,d,d+.136);
+  w.box(iron,a,b,meeting-.07,meeting+.07,d,d+.136+swing);
 }
 
 // The connector hides the facing ends of 19 and 23. The two outside
@@ -1194,7 +1238,7 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
   const glass=new CurtainWallGlazing(buildings.filter(b=>!b.part && b.p.length).filter(b=>{
     const [u,v]=pierCoordinates(...project(b.p[0]));return v<0 && Math.hypot(u-center,v)<170;
   }).map(b=>reflectionBox(b.p.map(project),b.h)),{steelSash:true,waterLevel:-2.2,
-    backingMap:number===9 ? pierNineShades() : undefined});
+    backingMap:number===9 ? pierNineShades() : number===19 ? pier19Daylight() : undefined});
   const recess = number===19 ? .43 : number===23 ? .41 : .24;
   // Keep the vault at its surveyed threshold. Both flanking window walls
   // sit behind its shoulders in the street view. Keep the rear seam fixed.
@@ -1416,15 +1460,20 @@ export function buildFreightBulkhead(batch,wall,solid,parent,buildings,project,s
     batch.quad(m.trim,w.point(a,lo,d),w.point(b,hi,d),w.point(b,hi,0),w.point(a,lo,0));
   }
   const shoulderTop=crest[0][1];
-  if(number===9)pierNineCrown(w,m,parapetDepth);
-  if(number===19 || number===23){
+  if(number===9 || number===19){
+    freightShoulders(w,m,parapetDepth,shoulderTop);
+    // Set the flagstaff back on a masonry spine below the raised block.
+    const cap=number===9 ? 14.90 : crest[4][1];
+    w.box(m.cast,-.53,.53,11.72,cap-.44,-1.18,-parapetDepth);
+    w.box(m.trim,-.61,.61,cap-.44,cap,-1.24,-parapetDepth);
+  }else if(number===23){
     for(const side of [-1,1]){
       const ends=(a,b)=>side>0 ? [a,b] : [-b,-a];
       w.box(m.cast,...ends(10.12,10.54),11.70,shoulderTop,-3.5,-parapetDepth);
       w.box(m.reveal,...ends(6.71,10.12),11.70,shoulderTop-.42,-3.5,-3.21);
       w.box(m.trim,...ends(6.67,10.12),shoulderTop-.42,shoulderTop-.34,-3.54,-3.17);
     }
-    w.box(m.cast,-.27,.27,11.70,number===19 ? crest[4][1]-.12 : 14.46,-.90,-parapetDepth);
+    w.box(m.cast,-.27,.27,11.70,14.46,-.90,-parapetDepth);
   }
   const coping = solid(steppedRoof ? '#a5a6a2' : '#797e80');
   const parapet=steppedRoof ? mitredWing(mitredWing(w,-10.55,-1),10.55,1) : w;
