@@ -124,7 +124,7 @@ function serviceCourt(box,base,{shade,metal,dark,trim,panels}){
   box(trim,left,right,tip-.18,tip,pad+1.86,pad+1.96);
 }
 
-export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows){
+export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows,hallRight){
   const {metal,shade,dark,trim,sidingMetal,plaza,membrane}=materials;
   const apron=.045, end=132, top=13.96;
   const box=(m,x1,x2,d1,d2,y1,y2)=>frame.box(m,x1,x2,y1,y2,-d2,-d1);
@@ -162,7 +162,10 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
                       : local(39-inset,end-inset,19.1,end-inset);
     // Wrap the glass around the north corner under a common soffit.
     quayWindows(recess,true);
-    w.box(shade,0,length,13.68,top,-2.24,.02);
+    // The recessed sash and front glass have different setbacks.
+    // Measure the bearing from the sash to the inside of the new lip.
+    const reach=side ? hallRight-39+inset-.40 : 1.68;
+    w.box(shade,0,length,13.68,top,-2.24,0);
     w.box(dark,0,length,13.42,13.68,-1.65,-.48);
     w.box(metal,0,length,13.39,13.44,-.61,-.36);
     // Continue the opaque sill on the glass module, returning it into
@@ -185,7 +188,10 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
         recess.box(shade,u-.083,u+.083,8.25,13.58,-1.56,-.13);
         recess.box(metal,u-.095,u+.095,8.25,13.58,-.14,-.09);
         // Support the projecting edge back to the same structural bays.
-        recess.box(dark,u-.067,u+.067,13.32,13.69,.08,side ? 1.98 : 1.68);
+        if(!side || i>0){
+          recess.box(dark,u-.067,u+.067,13.38,13.68,.045,reach);
+          recess.box(shade,u-.116,u+.116,13.34,13.39,.045,reach);
+        }
       }else{
         recess.box(shade,u-.035,u+.035,8.25,13.58,-.46,-.09);
       }

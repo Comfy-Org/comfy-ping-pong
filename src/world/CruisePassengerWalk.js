@@ -370,11 +370,16 @@ export function pickupAsphalt(road,frame){
         vec2 pos=vec2(dot(delta,laneAxis.zw),dot(delta,vec2(laneAxis.w,-laneAxis.z)));
         vec2 bend=(pos-vec2(-19.45,40.52))/vec2(17.30,14.70);
         float offset=pos.y<40.52 ? (1.-length(bend))*17.30 : -2.15-pos.x;
-        float lane=abs(mod(offset-.94,3.79)-1.895);
-        float wheel=1.-smoothstep(.06,.60,abs(lane-.83));
+        // The pickup strip and through lanes have
+        // different widths. Centre the tyre bands between actual lines.
+        float dist=offset<3.225 ? abs(offset-1.91) :
+                   offset<8.55 ? abs(offset-5.89) :
+                   abs(offset-10.05);
+        float wheel=(1.-smoothstep(.055,.61,abs(dist-.83)))*(1.-smoothstep(11.,11.55,offset));
         float run=smoothstep(-19.45,-12.,pos.x)*(1.-smoothstep(108.,119.,pos.y));
-        float margin=1.-smoothstep(.48,.95,offset);
-        outgoingLight*=1.-run*(.20*margin+.095*wheel*(.39+wear));
+        float gutter=min(offset,13.30-offset);
+        float margin=(1.-smoothstep(.48,1.18,gutter))*smoothstep(.02,.35,gutter);
+        outgoingLight*=1.-run*(.29*margin+.135*wheel*(.39+wear));
         ` : ''}
         #include <opaque_fragment>
       `);
@@ -817,22 +822,27 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   // use the same end points and heights as the walkable ramp triangles.
   const gutter=yard.clone();
   gutter.color.set('#929da9');
-  const finishes=[trim,trim,joint,gutter,joint,joint];
+  // A single sloping pan runs between the pickup ramp and the
+  // north crossing. Round its low point into the upright curb face.
+  const finishes=[trim,trim,joint,gutter,gutter,joint,joint];
   const row=(d,t)=>{
     const p=(x,h)=>apronPoint(curb+x,d,deck+.004+t*h);
+    // At the tangent the new crease starts on the flat turn pan.
+    const low=d===bendEnd ? .007+.009*(.19-.12)/(.49-.12) : .005;
     return [p(.09*t,.046),p(-.084*t,.046),p(-.12*t,.023),
-      p(-.12*t,.007),p(-.49,.016),p(-.52,.006),p(-.52,0)];
+      p(-.12*t,.007),p(-.19,low),p(-.49,.016),p(-.52,.006),p(-.52,0)];
   };
   let previous=row(bendEnd,1);
   function continuePan(d,t){
     const next=row(d,t);
     // Walk the bevel and pan down to the asphalt. Vertical joints have no tread.
     finishes.forEach((mat,i)=>{
-      const surface=i===2 || i===5 ? frame.batch : ground;
+      const surface=i===2 || i===6 ? frame.batch : ground;
       surface.quad(mat,previous[i],next[i],next[i+1],previous[i+1]);
     });
     previous=next;
   }
+  continuePan(bendEnd+.60,1);
   for(const [a,b,c,d] of [ramp,northRamp]){
     continuePan(a[1],1);
     continuePan(b[1],0);
@@ -848,8 +858,8 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   // Sweep the same cross section into the taller service curb. Two
   // extra faces close its back as the yard falls away from the lip.
   const section=[[.11,.004],[.11,.098],[.084,.132],[-.092,.132],
-    [-.118,.103],[-.14,.017],[-.49,.010],[-.55,.009],[-.55,.004]];
-  const loading=[joint,trim,yellow,yellow,yellow,gutter,joint,joint];
+    [-.118,.103],[-.14,.017],[-.21,.008],[-.49,.010],[-.55,.009],[-.55,.004]];
+  const loading=[joint,trim,yellow,yellow,yellow,gutter,gutter,joint,joint];
   previous=[apronPoint(curb+.09,end,deck+.004),previous[0],...previous];
   // Carry the bevel and drainage pan through the return. Sample the
   // slope at each offset, then drop the curb flush at the yard mouth.
@@ -875,7 +885,9 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   for(let d=48;d<110;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
   for(let d=54.1;d<110;d+=6.1)box(paint,-13.75,-13.66,d,d+2.1,deck+.005,deck+.009);
   // Far crossing and taper visible at the canopy break in the aerial.
-  box(paint,-15.28,curb-.22,112,112.34,deck+.005,deck+.009);
+  // Stop at the asphalt joint. A higher paint box over the gutter
+  // left a broken white edge where the pan rose through it.
+  box(paint,-15.28,curb-.52,112,112.34,deck+.005,deck+.009);
   for(let x=-15.05;x<curb-.42;x+=.92)box(paint,x,x+.42,...northCrossing,deck+.005,deck+.009);
   for(let d=119;d<150;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
   // Two through lanes survive the painted merge. The striped
