@@ -7,6 +7,7 @@ import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32Buff
   Scene, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelAt } from '../src/cities/shared/DistanceLOD.js';
+import { ALL_PLANES, clipMask } from '../src/cities/shared/RunBounds.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
 const at = x => ({ x, z: 0 });
@@ -407,6 +408,24 @@ test('watched chunk boxes reuse visible and hidden results while new chunks stil
   assert.ok(draw() > 0);
   assert.equal(added.visible, false);
   stop();
+});
+
+test('rejected groups skip containment checks and surviving groups pass on only crossing planes', () => {
+  const view = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-2, 2, 2, -2, 1, 10));
+  let checks = 0;
+  for (const plane of view.planes) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  const box = new Box3(new Vector3(-1, -1, 0), new Vector3(1, 1, 1));
+  assert.equal(clipMask(view, box, ALL_PLANES), -1);
+  assert.equal(checks, 6, 'only the farthest corner is needed before near-plane rejection');
+  box.min.z = -3;
+  const mask = clipMask(view, box, ALL_PLANES);
+  assert.equal(mask, 1 << 5);
+  box.max.z = -1;
+  assert.equal(clipMask(view, box, mask), 0);
+  assert.equal(clipMask(view, box, mask, true), mask);
 });
 
 test('instance blocks inherit crossing camera planes without clipping shadow-only posts', () => {

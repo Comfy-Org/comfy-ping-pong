@@ -43,16 +43,19 @@ export function clipMask(view, box, mask, leaf = false) {
     return !leaf && view.containsBox?.(box) ? 0 : mask;
   }
 
-  // Read the camera or light's live planes without modifying its frustum.
-  // Reject on the farthest corner. A plane containing even the nearest
-  // corner cannot clip any child. Leaves need only the rejection test.
+  // Reject first so hidden groups never need nearest-corner tests.
+  // Both loops visit only active planes, lowest set bit first.
   const { min, max } = box;
-  for (let i = 0; i < 6; i++) {
-    const bit = 1 << i;
-    if (!(mask & bit)) continue;
-    const plane = view.planes[i];
-    if (outsidePlane(plane, min, max)) return -1;
-    if (leaf) continue;
+  for (let bits = mask; bits; bits &= bits - 1) {
+    const i = 31 - Math.clz32(bits & -bits);
+    if (outsidePlane(view.planes[i], min, max)) return -1;
+  }
+  if (leaf) return mask;
+
+  // Children can skip every plane that contains the whole group.
+  for (let bits = mask; bits; bits &= bits - 1) {
+    const bit = bits & -bits;
+    const plane = view.planes[31 - Math.clz32(bit)];
     const { x, y, z } = plane.normal;
     corner.set(x > 0 ? min.x : max.x, y > 0 ? min.y : max.y, z > 0 ? min.z : max.z);
     if (plane.distanceToPoint(corner) >= 0) mask &= ~bit;
