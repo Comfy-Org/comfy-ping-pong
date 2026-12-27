@@ -1035,6 +1035,34 @@ test('compact ranges inherit only crossing camera planes from their own block', 
   stop();
 });
 
+test('large compact batches resolve shared planes once and restore the full index after a cut', () => {
+  const positions = [];
+  for (let i = 0; i < 1025; i++) {
+    const x = i < 512 ? 0 : 12;
+    positions.push(x, 0, -10, x, 1, -10, x, 0, -11);
+  }
+  const scene = new Scene(), camera = new PerspectiveCamera(90, 1, 1, 100);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(scene, []);
+  chunks.addStatic('panels', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const stop = chunks.watch(scene, camera);
+  const checks = countCameraPlanes(chunks);
+  const draw = (x, first, count) => {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    const before = checks();
+    scene.onBeforeRender(null, scene, camera);
+    const { index, drawRange } = mesh.geometry;
+    assert.equal(drawRange.count, count * 3);
+    assert.deepEqual([...index.array.slice(0, drawRange.count)], Array.from({ length: count * 3 }, (_, i) => first * 3 + i));
+    return checks() - before;
+  };
+  assert.ok(draw(12, 512, 513) < 60, 'blocks only need the crossing plane');
+  assert.equal(draw(6, 0, 1025), 18, 'only the chunk and batch boxes need testing');
+  assert.ok(draw(0, 0, 512) < 60);
+  stop();
+});
+
 test('compact batches accept a whole visible block between a hidden block and a clipped tail', () => {
   const positions = [];
   for (let i = 0; i < 133; i++) positions.push(i, 0, 0, i, 1, 0, i, 0, 1);

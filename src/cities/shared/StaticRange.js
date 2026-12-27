@@ -84,7 +84,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   geometry.boundingSphere = source.boundingSphere;
   setWindow(geometry, start, drawRange.count);
   if (compact) {
-    return { bounds, geometry, update: compactDraw(geometry, boxes, start, end, step) };
+    return { bounds, geometry, update: compactDraw(geometry, bounds, boxes, start, end, step) };
   }
 
   // Narrow the union only during the matching camera or sun draw. Keep
@@ -257,7 +257,7 @@ const COMPACT_BLOCK = COMPACT_RUN * COMPACT_RUNS_PER_BLOCK;
 
 // Camera-only batches can also skip gaps between visible runs. Keep one
 // private index and reuse its unchanged slots, including after a short draw.
-function compactDraw(geometry, boxes, start, end, step) {
+function compactDraw(geometry, bounds, boxes, start, end, step) {
   const { index, attributes: { position }, drawRange: { count } } = geometry;
   const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
   // Keep views into ordinary index buffers so a camera turn copies changed
@@ -285,10 +285,15 @@ function compactDraw(geometry, boxes, start, end, step) {
       return packedCount > 0;
     }
     let slot = 0, next = start, first = Infinity, last = 0;
-    let blockMask = view ? ALL_PLANES : 0;
-    for (let base = 0, stop; base < boxes.length; base = stop) {
-      if (view && blocks.length && base % COMPACT_BLOCK === 0) {
-        blockMask = clipMask(view, blocks[base / COMPACT_BLOCK], ALL_PLANES);
+    // On large batches, resolve common planes once using the bounds already
+    // measured at installation. Small batches start at the block level.
+    const batchMask = !view ? 0 : blocks.length > COMPACT_RUNS_PER_BLOCK
+      ? clipMask(view, bounds, ALL_PLANES) : ALL_PLANES;
+    const limit = batchMask < 0 ? 0 : boxes.length;
+    let blockMask = batchMask;
+    for (let base = 0, stop; base < limit; base = stop) {
+      if (batchMask && blocks.length && base % COMPACT_BLOCK === 0) {
+        blockMask = clipMask(view, blocks[base / COMPACT_BLOCK], batchMask);
         if (blockMask < 0) {
           stop = base + COMPACT_BLOCK;
           continue;
