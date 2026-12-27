@@ -11,7 +11,7 @@ import { boulevardIslands, hallApproach, hallDrive, garageDrive, rotundaApproach
 import { paveApproach } from './Median.js';
 import { arenaGardens, arenaRoad, brambletonStreet, hotelTerrace, courtDrive, hotelLoop, northCourt, poseyDrive,
   pressAisle, hotelAvenue, scopeAvenue, westboundApproach, scopeDrives, stationDrive } from './BrambletonStreet.js';
-import { monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
+import { hotelVerge, monticelloNorth, olneyFork, starkeRoad } from './MonticelloNorth.js';
 import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
 import { kindredStreet, poseyLane } from './KindredStreet.js';
@@ -435,6 +435,7 @@ export class Ground {
     this._lay(lots.paving, surface.bayAsphalt(), 'Parking asphalt', 1, STREET, parking);
     // Use the avenue distance tiers without a shadow pass for these small fittings.
     this.chunks.addStatic('parking-fittings', lots.fittings, { instanceLOD: avenueProps.instanceLOD, cameraOnly: true });
+    hotelVerge(plan, avenues, kerbs, roadway, mass);
     marketApproach(plan.roads, avenues, mass, kerbs, roadway, turf);
     promenade(avenues, { mass, shrubs, shadows, street: STREET });
     hotelWalk(mass, avenues, kerbs, roadway);

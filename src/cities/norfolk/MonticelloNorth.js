@@ -18,6 +18,59 @@ export function approachWidth(z) {
   return { halfWidth: 4.75 + 4.025 * ease, turn: 1.755 * ease };
 }
 
+// The hotel loop pulls away from the avenue between two rows of
+// parking. Follow the footway on one side and the ends of the stalls
+// on the other. Keep the two links across the verge flush with the walk.
+export function hotelVerge({ paths, roads }, { brick, grass, borders, walks, landings }, kerbs, road, mass) {
+  const { pts, width } = paths.find(p => p.id === 1304315914);
+  const walk = z => {
+    const i = z < pts[2][1] ? 2 : 1;
+    const [x, a] = pts[i], [u, b] = pts[i + 1];
+    return x + (u - x) * (z - a) / (b - a) + width / 2;
+  };
+  const loop = roads.find(r => r.id === 407837853);
+  const [a, b] = loop.pts.slice(10, 12);
+  const gutter = z => a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) - loop.width / 2;
+  const verge = edge => {
+    const stations = edge.map(([x, z]) => d => [x - d, z]);
+    kerbs.ribbon(stations.map(at => at(0.14)), 0.36, false);
+    sidewalkCurb(mass, stations, 0.28);
+    borders.push({ stations, width: 0.28 });
+    // Leave a clay margin around the lawn, wider at the clipped ends.
+    const bank = (street, j) => {
+      const [x, z] = edge[j];
+      const end = j === 0 ? 1 : j === edge.length - 1 ? -1 : 0;
+      const u = street ? walk(z) + 0.38 : x - 0.62;
+      return end ? [u + (street ? 0.46 : -0.46), z + end * 0.46] : [u, z];
+    };
+    grass.shape([...edge.map((_, j) => bank(false, j)), ...edge.map((_, j) => bank(true, j)).reverse()]);
+  };
+  const link = (z, x, skew) => {
+    const width = 3.6, length = x - walk(z - skew);
+    const at = (t, d) => {
+      const u = t / length, start = z - skew - d;
+      return [walk(start) * (1 - u) + x * u, start + skew * u];
+    };
+    const half = width / 2;
+    walks.shape([at(0, half), at(length, half), at(length, -half), at(0, -half)]);
+    landings.push({ length, width, at });
+  };
+  // Offset the northern landing south of the last stall. The second
+  // opening faces Starke. Ease the aisle back to the next row of cars.
+  const north = -89.62, south = -87.24;
+  const bend = [[gutter(-211), -211], [-82.44, -209.8], [-82.98, -208.78],
+    [-85.94, -206.6], [-86.8, -205.72], [-87.18, -204.75], [south, -203.9]];
+  const stalls = [[north, -263.4], [north, -262.2], [north, -247.4], [north, -245.5]];
+  const aisle = [-241, -239.4, -217.9, -216.3].map(z => [gutter(z), z]);
+  const garden = [[gutter(-212.46), -212.46], ...bend, [south, -181], [south, -155], [south, -153.4]];
+  const lip = [...stalls, [gutter(-244), -244], ...aisle, ...garden];
+  brick.shape([...lip, ...lip.map(([, z]) => [walk(z) - 0.12, z]).reverse()]);
+  road.shape([[gutter(-244), -244], ...bend, b, a]);
+  for (const edge of [stalls, aisle, garden]) verge(edge);
+  link(-242.94, gutter(-242.94), 2.16);
+  link(-214.38, gutter(-214.38), 0);
+}
+
 // The hotel drive meets Monticello on a bend. Fillet both corners
 // from the avenue gutter to the driveway edge, leaving the footway
 // at the surveyed middle node level across the full opening.

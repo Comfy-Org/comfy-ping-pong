@@ -632,6 +632,18 @@ function westLanding(hotel, loop, { brick, walks, borders, landings }, kerbs, ma
   sidewalkCurb(mass, stations, 0.28, false);
   kerbs.ribbon(stations.map(f => f(0.14)), 0.34, false);
   borders.push({ stations, width: 0.28 });
+  // Carry the side landing out to the crossing opposite Monticello.
+  // Fan the joints between the loop and the walk along the ballroom.
+  const court = edgeFrame(hotel[12], hotel[13]);
+  const back = outer(depth, 0), inner = court.point(court.length - 4.98, 2.89);
+  const toe = edgeFrame(loop[10], loop[11]).point(3.16, 3);
+  const turn = court.point(court.length - 10.42, 2.89);
+  brick.shape([back, inner, turn, toe]);
+  const length = inner[0] - back[0], width = 6.4;
+  landings.push({ length, width, files: 4, at(t, d) {
+    const u = t / length, v = 0.5 - d / width;
+    return back.map((x, i) => (x + u * (inner[i] - x)) * (1 - v) + (toe[i] + u * (turn[i] - toe[i])) * v);
+  } });
   // Continue the threshold into the inset. Its sides share the
   // chamfer of the glass, with no raised edge at the public walk.
   walks.shape([front.point(mid - 4.06), front.point(mid - 3.48, -1.62),
