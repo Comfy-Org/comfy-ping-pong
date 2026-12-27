@@ -1,29 +1,12 @@
 import { FRONTAGE as t } from '../materials.js';
-import { around } from './StreetFront.js';
-import { bar } from './NorthTrim.js';
+import { around, lights } from './StreetFront.js';
+import { doors } from './NorthTrim.js';
 
-// A second recessed curve follows the spokes of the annex fanlights.
-// The radial joints stop at the spring blocks and the projecting key.
-function archivolt(mass, f, x) {
-  const y = 6.57;
-  const pt = (r, a) => [x + r * Math.cos(a), y + r * Math.sin(a)];
-  for (let j = 0; j < 12; j++) {
-    const a = j * Math.PI / 12, b = (j + 1) * Math.PI / 12;
-    bar(mass, f, ...pt(0.61, a), ...pt(0.61, b), 0.032, 0.213, t.lintel);
-    if (j && j !== 6) bar(mass, f, ...pt(1.041, a), ...pt(1.194, a), 0.021, 0.143, t.cornice);
-  }
-  for (const s of [-1, 1]) {
-    const u = x + s * 1.103;
-    f.band(u - 0.075, u + 0.075, 4.52, 4.727, 0.211, t.precast);
-    f.band(u - 0.106, u + 0.106, 6.438, 6.495, 0.216, t.cornice);
-  }
-}
-
-// Stonework and joinery on the three approaches east of the memorial.
+// Stonework and joinery on the short City Hall frontage.
 // The return walls are already shortened to the survey chord by NorthFronts.
-export function entranceLights({ band, panel }, x, pitch, museum) {
+export function entranceLights({ band, panel }, x, pitch) {
   const half = pitch / 2, leaf = Math.min(1.13, half - 0.25);
-  const metal = museum ? t.bronze : t.slate;
+  const metal = t.slate;
   for (const sign of [-1, 1]) {
     const u = x + sign * (half - 0.253);
     band(u - 0.091, u + 0.091, 1.58, 2.19, 0.347, metal, 0.187);
@@ -32,10 +15,6 @@ export function entranceLights({ band, panel }, x, pitch, museum) {
     const d = x + sign * leaf / 2;
     panel(d - leaf * 0.45, d + leaf * 0.45, 0.29, 0.416, metal, 0.128);
     panel(d - leaf * 0.45, d + leaf * 0.45, 0.89, 0.962, metal, 0.132);
-    if (museum) {
-      panel(d - 0.021, d + 0.021, 0.4, 2.42, metal, 0.144);
-      panel(d - leaf * 0.45, d + leaf * 0.45, 1.71, 1.755, metal, 0.137);
-    }
     // Tall matching sidelights above a solid kickplate.
     const l = x + sign * (leaf + 0.03), r = x + sign * (half - 0.394);
     const a = Math.min(l, r), b = Math.max(l, r);
@@ -52,69 +31,75 @@ export function entranceLights({ band, panel }, x, pitch, museum) {
   band(x - leaf - 0.18, x + leaf + 0.18, 0, 0.036, 0.76, t.precast, 0.53);
 }
 
-// The tall arched lights of the annex take the same divided lower
-// sashes as the memorial across the court. Fluted pilasters rise to
-// a dentil course, with recessed panels below the display windows.
-export function annexBay(mass, f, x, pitch, door) {
-  const { band, panel, rect } = f;
-  const half = pitch / 2;
-  archivolt(mass, f, x);
-  for (const s of [-1, 1]) {
-    const d = x + s * 0.51;
-    panel(d - 0.023, d + 0.023, 4.51, 6.56, t.lintel, 0.143);
-    const u = x + s * (half - 0.277);
-    band(u - 0.16, u + 0.16, 4.19, 8.14, 0.255, t.precast);
-    for (const offset of [-0.081, 0, 0.081]) {
-      panel(u + offset - 0.014, u + offset + 0.014, 4.61, 7.81, t.cornice, 0.264);
-    }
-    for (const h of [4.2, 7.92]) band(u - 0.205, u + 0.205, h, h + 0.168, 0.316, t.lintel);
-    band(u - 0.224, u + 0.224, 8.09, 8.21, 0.35, t.cornice);
+// The visitor centre photographs show an uninterrupted metal roof
+// above a glazed clerestory. The long ridge behind it is a separate
+// volume. Keep the tip and the rear corners inside the survey.
+export function annexRoof(mass, { length, rect, band }, base) {
+  const x = length / 2;
+  const rim = d => rect(x - 5.23 - d, x + 5.23 + d, 3.09 + d, -4.22 - d);
+  mass.loft(rim(0), rim(0.36), base - 0.19, base + 0.13, t.silver, { soffit: true });
+  mass.block(rim(0.36), { base: base + 0.13, top: base + 0.24, tone: t.patina, edges: false });
+  band(x - 5.59, x + 5.59, base + 0.16, base + 0.214, 3.486, t.silver, 3.42);
+  for (let j = -12; j <= 12; j++) {
+    const u = x + j * 0.422;
+    band(u - 0.016, u + 0.016, base - 0.221, base - 0.187, 3.09, t.patina, 0.13);
   }
-  for (const y of [5.06, 6.09]) panel(x - 1.03, x + 1.03, y, y + 0.037, t.lintel, 0.144);
-  for (let i = 0; i < 10; i++) {
-    const u = x - half + pitch * (i + 0.5) / 10;
-    band(u - 0.094, u + 0.094, 8.2, 8.38, 0.281, t.lintel, 0.089);
-  }
-  if (door) {
-    // Tapered bronze brackets and small boxed lanterns beneath the
-    // entrance hood. The steps and both door leaves stay clear.
-    for (const s of [-1, 1]) {
-      const u = x + s * (half - 0.427);
-      const brace = d => rect(u - 0.067, u + 0.067, d, d - 0.143);
-      mass.loft(brace(0.269), brace(1.109), 2.716, 3.292, t.bronze);
-      band(u - 0.089, u + 0.089, 2.64, 3.31, 0.248, t.bronze);
-      const lamp = x + s * 0.907;
-      band(lamp - 0.21, lamp + 0.21, 3.215, 3.3, 1.04, t.bronze, 0.62);
-      band(lamp - 0.161, lamp + 0.161, 3.163, 3.215, 0.991, t.shop, 0.669);
-    }
-    return;
-  }
-  const n = Math.max(2, Math.round((pitch - 0.78) / 1.42)), span = (pitch - 0.78) / n;
-  for (let j = 0; j < n; j++) {
-    const a = x - half + 0.39 + j * span, b = a + span;
-    panel(a, b, 0.06, 0.43, t.bronze, 0.116);
-    panel(a + 0.081, b - 0.081, 0.134, 0.36, t.stone, 0.128);
-    panel(a + span / 2 - 0.021, a + span / 2 + 0.021, 0.5, 3.47, t.bronze, 0.14);
-    for (const h of [1.21, 2.03]) panel(a, b, h, h + 0.045, t.bronze, 0.136);
-  }
-  band(x - half + 0.26, x + half - 0.26, 0.395, 0.528, 0.204, t.precast);
 }
 
-// A shallow folded-metal roof over the forward projection. The
-// original higher hip continues inland behind the short return.
-export function annexRoof(mass, { length, rect, band }, base) {
-  const y = base + 0.19;
-  mass.loft(rect(0.17, length - 0.17, 0.12, -4.58), rect(2.52, length - 2.52, -2.13, -2.33),
-    y, y + 1.16, t.slate, { cap: true });
-  band(0.08, length - 0.08, base + 0.04, y, -0.035, t.slate, -4.58);
-  band(2.39, length - 2.39, y + 1.11, y + 1.23, -2.06, t.bronze, -2.39);
-  for (let i = 0; i <= 14; i++) {
-    const x = 2.52 + i * (length - 5.04) / 14;
-    const fold = d => rect(x - 0.024, x + 0.024, d + 0.052, d - 0.042);
-    for (const d of [0.12, -4.58]) {
-      mass.loft(fold(d), fold(d > 0 ? -2.13 : -2.33), y + 0.016, y + 1.176, t.tires);
+// Preserve the model's level approach. Pale metal surrounds divide the
+// entrance from the tall display lights, which carry no text or imagery.
+export function visitorFront(glass, f, front, top) {
+  const { length: w, band, panel } = f, x = w / 2;
+  const left = x - 3.21, right = x + 3.21;
+  panel(0, w, 0.04, top, t.paint[0], 0.029);
+  band(0, w, 4.89, 5.08, front ? 1.57 : 0.291, t.lintel);
+  band(0, w, 5.08, 5.18, front ? 1.61 : 0.322, t.silver);
+  const wing = (a, b) => {
+    const count = Math.max(1, Math.round((b - a) / 2.27)), pitch = (b - a) / count;
+    band(a, b, 0.07, 0.53, 0.159, t.cornice);
+    band(a, b, 5.18, top - 0.09, 0.124, t.precast);
+    band(a, b, top - 0.09, top + 0.07, 0.186, t.silver, -0.14);
+    for (let j = 0; j < count; j++) {
+      const u = a + j * pitch, l = u + 0.215, r = u + pitch - 0.215;
+      lights(glass, f, l, r, 0.64, 4.51, 2, t.silver, j);
+      band(l - 0.076, r + 0.076, 0.51, 0.658, 0.29, t.lintel);
+      band(l - 0.076, r + 0.076, 4.49, 4.601, 0.252, t.precast);
+      const mid = (l + r) / 2;
+      band(mid - 0.032, mid + 0.032, 0.66, 4.5, 0.118, t.silver);
+      band(l, r, 3.894, 3.96, 0.147, t.silver);
+      band(l - 0.089, l, 0.66, 4.53, 0.144, t.lintel);
+      band(r, r + 0.089, 0.66, 4.53, 0.144, t.lintel);
+      for (const d of [u, u + pitch / 2]) panel(d, d + 0.028, 5.19, top - 0.09, t.cornice, 0.136);
+    }
+  };
+  if (!front) return wing(0, w);
+  wing(0, left);
+  wing(right, w);
+  lights(glass, f, left, right, 5.18, top - 0.18, 8, t.silver, 1);
+  for (const y of [5.64, top - 0.73]) band(left, right, y, y + 0.075, 0.15, t.silver);
+  for (let j = 0; j <= 8; j++) {
+    const u = left + (right - left) * j / 8;
+    band(u - 0.031, u + 0.031, 5.18, top - 0.19, 0.158, t.silver);
+  }
+  for (const s of [-1, 1]) {
+    const post = x + s * 2.408, side = x + s * 2.147;
+    band(post - 0.108, post + 0.108, 5.18, top - 0.19, 0.751, t.paint[0], 0.534);
+    lights(glass, f, side - 1.046, side + 1.046, 0.19, 4.85, 2, t.silver, 2);
+    band(side - 1.046, side + 1.046, 0.06, 0.22, 0.176, t.silver);
+    band(post - 0.105, post + 0.105, 0.04, 4.92, 0.262, t.lintel);
+    const leaf = x + s * 0.55;
+    band(leaf - 0.494, leaf + 0.494, 0.962, 1.046, 0.134, t.silver);
+    band(leaf - 0.494, leaf + 0.494, 0.263, 0.357, 0.152, t.silver);
+    band(side - 1.046, side + 1.046, 2.62, 2.702, 0.158, t.silver);
+    for (const d of [0.81, 2.19]) {
+      const u = x + s * d;
+      band(u - 0.101, u + 0.101, 4.85, 4.897, 1.14, t.shop, 0.929);
     }
   }
+  lights(glass, f, x - 1.1, x + 1.1, 0.05, 4.85, 2, t.silver);
+  doors(f, x, 1.1, t.silver, 2.62);
+  band(x - 1.161, x + 1.161, 2.69, 2.82, 0.187, t.lintel);
+  for (const y of [3.15, 4.22]) band(left, right, y, y + 0.074, 0.142, t.silver);
 }
 
 // Keep the hotel plant back from the street parapet, on the short
@@ -139,7 +124,7 @@ export function hotelRoof(mass, { rect }, top) {
 
 // The hotel base has paired sash windows over larger display panes.
 // Course the masonry around the piers without covering any glass.
-export function hotelPodium({ band, panel }, x, pitch, door) {
+export function hotelPodium({ band, panel }, x, pitch) {
   const a = x - pitch / 2, b = x + pitch / 2;
   for (const s of [-1, 1]) {
     const u = x + s * pitch * 0.2, r = pitch * 0.15;
@@ -150,7 +135,6 @@ export function hotelPodium({ band, panel }, x, pitch, door) {
     band(p - 0.126, p + 0.126, 7.19, 7.42, 0.248, t.precast);
   }
   for (const y of [4.51, 7.32]) panel(a, b, y, y + 0.039, t.cornice, 0.043);
-  if (door) return;
   band(a + 0.27, b - 0.27, 0.59, 0.692, 0.214, t.lintel);
   const n = Math.max(2, Math.round((pitch - 0.78) / 1.42));
   for (let k = 1; k < n; k++) {

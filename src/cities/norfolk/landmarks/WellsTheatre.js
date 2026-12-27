@@ -16,9 +16,11 @@ function marquee(mass, f, centre) {
     const lip = (out, back) => [point(centre + a, front(a) + out), point(centre + b, front(b) + out),
       point(centre + b, back ?? front(b) - 0.12), point(centre + a, back ?? front(a) - 0.12)];
     mass.block(lip(0, 1.94), { base: 3.31, top: 3.84, tone: t.bronze, soffit: true, edges: false });
-    for (const h of [3.28, 3.76]) {
-      mass.block(lip(0.072), { base: h, top: h + 0.1, tone: t.precast, edges: false, soffit: true });
-    }
+    // Rolled metal moulding between a narrow top bead and the fringe.
+    mass.block(lip(0.068), { base: 3.28, top: 3.37, tone: t.bronze, edges: false, soffit: true });
+    mass.loft(lip(0.018), lip(0.134), 3.37, 3.55, t.slate);
+    mass.loft(lip(0.134), lip(0.052), 3.55, 3.77, t.roofs[1]);
+    mass.block(lip(0.092), { base: 3.77, top: 3.86, tone: t.silver, edges: false });
     const x = (a + b) / 2, u = centre + x, z = front(x);
     const tip = r => rect(u - r, u + r, z + r, z - r);
     mass.loft(tip(0.021), tip(0.117), 3.08, 3.29, t.shop);
@@ -28,12 +30,18 @@ function marquee(mass, f, centre) {
         f.band(u - 0.091, u + 0.091, 3.208, 3.254, d + 0.089, t.lintel, d - 0.089);
       }
     }
-    f.band(u - 0.067, u + 0.067, 3.44, 3.58, z + 0.047, t.lintel, z - 0.043);
+    mass.loft(tip(0.089), tip(0.026), 3.86, 3.986, t.bronze, { cap: true });
   }
-  for (const offset of [-4.22, -2.02, 2.02, 4.22]) {
+  // Two chain stays land on the stone bosses above the bronze screen.
+  for (const offset of [-3.18, 3.18]) {
     const x = centre + offset;
     const link = z => rect(x - 0.028, x + 0.028, z + 0.039, z - 0.039);
-    mass.loft(link(front(offset) - 0.12), link(0.37), 3.82, 7.18, t.bronze);
+    const anchor = front(offset) - 0.12;
+    mass.loft(link(anchor), link(0.37), 3.82, 7.18, t.slate);
+    for (let i = 1; i < 22; i++) {
+      const d = anchor + (0.37 - anchor) * i / 22, y = 3.82 + 3.36 * i / 22;
+      f.band(x - 0.04, x + 0.04, y - 0.028, y + 0.028, d + 0.051, t.silver, d - 0.051);
+    }
     roundel(mass, f, x, 7.18, 0.19, 0.406, t.precast, 10);
   }
 }

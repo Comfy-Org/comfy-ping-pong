@@ -1,9 +1,9 @@
 import { FRONTAGE as t } from '../materials.js';
 import { bar, roundel } from './NorthTrim.js';
+import { face } from './StreetFront.js';
 
-// The Tazewell entrance photograph shows one broad, shallow arch
-// above the marquee. The lower panels of the bronze screen are plain,
-// with crossed bars in the smaller panels under the curved head.
+// The transom bows over the marquee. Follow the curve with the
+// panelled lower lights, crossed upper grilles and fluted uprights.
 export function bronzeScreen(mass, f, centre) {
   const { band, panel, rect } = f;
   const spring = 6.02, radius = 4.22;
@@ -19,22 +19,43 @@ export function bronzeScreen(mass, f, centre) {
       mass.loft(cut(a), cut(b), height(a) + extra, height(b) + extra, tone);
     }
   }
+  const bow = u => f.point(centre + u, 0.117 + 0.61 * (1 - (u / radius) ** 2));
   for (let i = 0; i < bays; i++) {
-    const a = centre - radius + i * pitch, b = a + pitch;
-    const y = height(a - centre), h = height(b - centre);
-    const lo = Math.min(y, h);
-    panel(a + 0.061, b - 0.061, 4.02, 5.48, t.slate, 0.097, t.windows[2]);
-    panel(a + 0.112, b - 0.112, 4.08, 5.41, t.recess, 0.112, t.slate);
-    band(a - 0.041, a + 0.041, 3.85, y, 0.173, t.bronze);
+    const a = -radius + i * pitch, b = a + pitch;
+    const bay = face(mass, bow(a), bow(b)), w = bay.length;
+    const lo = Math.min(height(a), height(b));
+    bay.band(0, w, 3.83, lo, 0, t.recess, -0.68);
+    bay.panel(0.04, w - 0.04, 3.94, 5.48, t.windows[2], 0.016, t.silver);
+    for (const y of [4.02, 4.76]) {
+      bay.panel(0.078, w - 0.078, y, y + 0.652, t.recess, 0.03, t.windows[0]);
+    }
+    bay.band(0, w, 5.43, 5.55, 0.096, t.bronze);
+    bar(mass, bay, 0, height(a), w, height(b), 0.082, 0.087, t.slate);
+    const x = w / 2;
     for (const s of [-1, 1]) {
-      const x = (a + b) / 2;
-      bar(mass, f, x + s * 0.3, 5.62, x - s * 0.3, lo - 0.082, 0.045, 0.157, t.slate);
+      bar(mass, bay, x + s * 0.3, 5.57, x - s * 0.3, lo - 0.044, 0.039, 0.07, t.roofs[1]);
+    }
+    bay.panel(0, w, 5.772, 5.806, t.roofs[1], 0.078);
+    bay.band(-0.035, 0.035, 3.85, height(a), 0.082, t.bronze);
+    if (i === 4 || i === 8) {
+      bay.band(-0.126, 0.126, 3.86, height(a), 0.134, t.slate);
+      for (const u of [-0.072, 0, 0.072]) {
+        bay.panel(u - 0.019, u + 0.019, 4.04, height(a) - 0.12, t.roofs[1], 0.144);
+      }
+      bay.band(-0.157, 0.157, 5.39, 5.55, 0.172, t.precast);
     }
   }
-  band(centre - radius, centre + radius, 5.47, 5.61, 0.19, t.bronze);
   for (const s of [-1, 1]) {
     const x = centre + s * radius;
     band(x - 0.08, x + 0.08, 3.84, spring, 0.235, t.masonry[1]);
+    // The brickwork around the opening changes direction at the
+    // jambs. Keep the raised tile bosses proud of the diagonal bond.
+    const pier = centre + s * 4.72;
+    for (let j = 0; j < 10; j++) {
+      const y = 3.94 + j * 0.263;
+      bar(mass, f, pier - 0.363, y, pier, y + 0.228, 0.022, 0.066, t.stone);
+      bar(mass, f, pier + 0.363, y, pier, y + 0.228, 0.022, 0.066, t.stone);
+    }
     for (const [dx, y] of [[4.77, 4.55], [4.77, 5.72], [4.37, 6.53], [1.43, 7.12]]) {
       const u = centre + s * dx;
       const tile = r => rect(u - r, u + r, 0.219, 0.032);

@@ -1,7 +1,8 @@
 import { FRONTAGE } from '../materials.js';
 import { deckExit, oriel, shopReturn, tazewellTrim } from './Tazewell.js';
-import { annexBay, entranceLights, hotelPodium } from './CityHallDetails.js';
+import { entranceLights, hotelPodium, visitorFront } from './CityHallDetails.js';
 import { civicBay, civicEntry, garageBays, hotelTrim } from './CityHallFronts.js';
+import { hotelEntrance } from './CityHallHotel.js';
 import { doors, fanlight } from './NorthTrim.js';
 import { parishDoor } from './SaintPaulsChurch.js';
 import { bronzeScreen } from './WellsEntrance.js';
@@ -271,43 +272,32 @@ function upper(mass, glass, f, id, base, top, floors) {
 
 function podium(mass, glass, f, id, i, top) {
   const { length: w, band, panel } = f;
-  const museum = id === 407402097, hotel = id === 407402202;
-  const entrance = i === ({ 407402097: 13, 407402144: 2, 407402202: 3 })[id];
+  if (id === 407402097) return visitorFront(glass, f, i === 13, top);
+  const hotel = id === 407402202;
+  const entrance = i === ({ 407402144: 2, 407402202: 3 })[id];
   const n = Math.max(1, Math.round(w / (hotel ? 4.7 : 5.6))), pitch = w / n;
   const floors = Math.max(1, Math.round((top - 4.3) / 3.35)), dy = (top - 4.3) / floors;
   if (hotel) {
-    panel(0, w, 0.58, top - 0.43, stone, 0.024);
-    // Break the plinth at the actual paired doors.
     if (entrance) {
-      const x = (Math.floor(n / 2) + 0.5) * pitch;
-      band(0, x - 1.19, 0.3, 0.61, 0.13, precast);
-      band(x + 1.19, w, 0.3, 0.61, 0.13, precast);
-    } else band(0, w, 0.3, 0.61, 0.13, precast);
+      hotelEntrance(mass, glass, f, (Math.floor(n / 2) + 0.5) * pitch, top);
+      coping(f, top, precast);
+      return;
+    }
+    panel(0, w, 0.58, top - 0.43, stone, 0.024);
+    band(0, w, 0.3, 0.61, 0.13, precast);
   }
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * pitch, door = entrance && j === Math.floor(n / 2);
     const l = x - pitch * 0.41, r = x + pitch * 0.41;
     shop(glass, f, x, pitch - 0.78, door, j + id);
     if (door) {
-      civicEntry(mass, f, id, x, pitch, top);
-      entranceLights(f, x, pitch, museum);
+      civicEntry(f, x, pitch, top);
+      entranceLights(f, x, pitch);
     }
     for (let k = 0; k < floors; k++) {
       const y = 4.3 + dy * k;
-      if (museum) {
-        annexBay(mass, f, x, pitch, door);
-        sash(glass, f, x, 2.08, y + 0.2, y + 2.27, j);
-        arch(mass, f, x, 1.04, y + 2.27, lintel);
-        fanlight(mass, f, x, y + 2.27, 1.04, lintel);
-        band(x - 1.18, x + 1.18, y + 0.05, y + 0.19, 0.218, lintel);
-        for (const s of [-1, 1]) {
-          const d = x + s * 1.095;
-          band(d - 0.049, d + 0.049, y + 0.19, y + 2.27, 0.174, lintel);
-          band(d - 0.118, d + 0.118, y + 2.21, y + 2.34, 0.23, precast);
-        }
-        band(x - 0.145, x + 0.145, y + 3.23, y + 3.59, 0.246, lintel);
-      } else if (hotel) {
-        hotelPodium(f, x, pitch, door);
+      if (hotel) {
+        hotelPodium(f, x, pitch);
         for (const sign of [-1, 1]) sash(glass, f, x + sign * pitch * 0.2, pitch * 0.3, y + 0.46, y + dy - 0.92, j);
       } else {
         civicBay(f, x, pitch, y + dy, door);

@@ -37,42 +37,6 @@ export function hotelTrim(mass, f, base, top, floors, n, half) {
   band(0, w, base - 0.09, base + 0.048, 0.41, t.cornice);
 }
 
-// The hotel canopy is cantilevered. Its tapered soffit, three copper
-// fascias and inset lights stay above the pinched end of the walk.
-function hotelCanopy(mass, { rect, band }, x, pitch) {
-  const width = Math.min(4.52, pitch * 0.88);
-  const l = x - width, r = x + width;
-  const rim = (d, z) => rect(l - d, r + d, z, 0.02);
-  mass.loft(rim(0, 2.32), rim(0.14, 2.46), 3.13, 3.34, t.bronze, { soffit: true });
-  band(l - 0.14, r + 0.14, 3.34, 3.71, 2.46, t.patina);
-  band(l - 0.17, r + 0.17, 3.37, 3.42, 2.5, t.silver);
-  band(l - 0.22, r + 0.22, 3.7, 3.83, 2.56, t.lintel);
-  // Fold the copper back to a short flat ridge below the paired
-  // windows. The seams on the two hips converge at the ridge ends.
-  const roof = (a, b, d) => rect(a, b, d, 0.08);
-  mass.loft(roof(l - 0.16, r + 0.16, 2.49), roof(l + 1.32, r - 1.32, 1.01),
-    3.83, 4.456, t.patina, { cap: true });
-  band(l + 1.25, r - 1.25, 4.451, 4.513, 1.079, t.bronze, 0.06);
-  const fold = (u, d) => rect(u - 0.022, u + 0.022, d + 0.049, d - 0.022);
-  for (let i = -6; i <= 6; i++) {
-    const v = i * (width + 0.16) / 6;
-    const u = Math.max(1.32 - width, Math.min(width - 1.32, v));
-    mass.loft(fold(x + v, 2.49), fold(x + u, 1.01), 3.83, 4.465, t.bronze);
-    band(x + v - 0.019, x + v + 0.019, 3.426, 3.704, 2.488, t.bronze, 2.45);
-  }
-  for (const s of [-1, 1]) {
-    const u = x + s * (pitch / 2 - 0.237);
-    const brace = d => rect(u - 0.073, u + 0.073, d, d - 0.192);
-    mass.loft(brace(0.316), brace(1.754), 2.632, 3.141, t.bronze);
-    band(u - 0.128, u + 0.128, 2.54, 3.14, 0.263, t.bronze);
-  }
-  for (let i = -3; i <= 3; i++) {
-    const a = x + i * (width - 0.25) / 3;
-    band(a - 0.04, a + 0.04, 3.07, 3.14, 2.31, t.bronze, 0.15);
-    for (const z of [0.72, 1.9]) band(a - 0.102, a + 0.102, 3.04, 3.075, z + 0.08, t.shop, z - 0.08);
-  }
-}
-
 // A stone frame around the short City Hall projection. The upper
 // triplets have fixed sun blades and a dark sill course. Align the
 // divisions in the lower lights to the existing glass, including
@@ -110,11 +74,9 @@ export function civicBay({ band, panel }, x, pitch, head, door) {
   band(l - 0.069, r + 0.069, 3.474, 3.609, 0.26, t.precast);
 }
 
-// Only the surveyed street faces. The museum and office returns
-// run out of the circle before the rear of their respective blocks.
-export function civicEntry(mass, f, id, x, pitch, top) {
+// The short civic projection at the survey edge.
+export function civicEntry(f, x, pitch, top) {
   const { band, panel } = f;
-  const hotel = id === 407402202;
   const w = pitch / 2;
   doors(f, x, Math.min(1.13, w - 0.25), t.bronze);
   for (const s of [-1, 1]) {
@@ -123,21 +85,17 @@ export function civicEntry(mass, f, id, x, pitch, top) {
     band(d - 0.21, d + 0.21, 0.02, 0.61, 0.229, t.cornice);
     band(d - 0.218, d + 0.218, 3.01, 3.3, 0.24, t.precast);
   }
-  if (hotel) hotelCanopy(mass, f, x, pitch);
-  else {
-    band(x - pitch * 0.41 - 0.2, x + pitch * 0.41 + 0.2, 3.29, 3.61, 1.23, t.bronze);
-    band(x - pitch * 0.41 - 0.28, x + pitch * 0.41 + 0.28, 3.61, 3.76, 1.3, t.lintel);
-    // Restrained classical surround on the annex. Keep both end
-    // pilasters and their capitals within the surveyed frontage.
-    for (const s of [-1, 1]) {
-      const d = x + s * (w - 0.265);
-      band(d - 0.158, d + 0.158, 4.16, top - 0.55, 0.218, t.lintel);
-      band(d - 0.217, d + 0.217, top - 0.91, top - 0.62, 0.265, t.precast);
-    }
-    for (let i = 0; i < 10; i++) {
-      const a = x - w * 0.87 + i * w * 0.19;
-      panel(a, a + 0.146, 3.48, 3.62, t.lintel, 1.239);
-    }
+  band(x - pitch * 0.41 - 0.2, x + pitch * 0.41 + 0.2, 3.29, 3.61, 1.23, t.bronze);
+  band(x - pitch * 0.41 - 0.28, x + pitch * 0.41 + 0.28, 3.61, 3.76, 1.3, t.lintel);
+  // Keep the pilasters and capitals within the surveyed frontage.
+  for (const s of [-1, 1]) {
+    const d = x + s * (w - 0.265);
+    band(d - 0.158, d + 0.158, 4.16, top - 0.55, 0.218, t.lintel);
+    band(d - 0.217, d + 0.217, top - 0.91, top - 0.62, 0.265, t.precast);
+  }
+  for (let i = 0; i < 10; i++) {
+    const a = x - w * 0.87 + i * w * 0.19;
+    panel(a, a + 0.146, 3.48, 3.62, t.lintel, 1.239);
   }
 }
 
