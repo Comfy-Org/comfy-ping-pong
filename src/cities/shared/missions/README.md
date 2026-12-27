@@ -22,7 +22,7 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `effects.js` | what a find does besides its toast: a sound, confetti, a dance |
 | `finish.js` | what the tracker says when a mission or an Easter egg is finished (or a race is run again), for how long, and whose turn it is |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
-| `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, time left; and what's just been finished), the toast, the list |
+| `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, time left; and what's just been finished), the toast, the list (with its arrows: back to a find, or to follow a mission) |
 | `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 6 missions (1 of them a race, to be run again) |
 | `packs/sf.js` | a start on San Francisco's. Not switched on |
 
@@ -155,6 +155,21 @@ A mission under way is pointed out: the tracker has an arrow and a distance besi
 
 The arrow is turned from straight up by as much as the place is round from where the camera looks: up is ahead, down is behind. It's a compass, not a route: it points through walls, and the way round is the walker's to find. `Missions.js` works the turn out from `game.camera` and nothing of a city, so another city's missions are pointed out the same way with nothing added.
 
+### Following a mission
+
+A mission can be taken up from the list before any of it is done. Nothing is written for it in a pack: it's the same line and the same arrow, given to the mission that's asked for.
+
+- In the list, each mission that isn't done and whose turn has come has a small arrow at its right, beside the count of its steps. A click or a tap on it shuts the list and gives the tracker's line to that mission: its name, "0/3", and the way to its next step.
+- Where that is, is as it is for any mission under way: where one that's walked in order sets out, or the nearest step of one that's done in any order. A mission with `guide: false`, or whose next step has no one place, has the line without the arrow.
+- It keeps the line while other missions get further. Their steps are still said, in their toasts: only the line stays where it was put.
+- A race that's on its marks has the line while its clock is up, as it has over everything else. The followed mission has it again afterwards.
+- The arrow is lit in the list while the mission's followed. A click on it again stops, and leaves the list open for another to be chosen. Then the line is the mission that last got somewhere, as it was before.
+- It's let go of when the mission's done. A mission that waits on another (`after`) can't be followed until its turn comes, and nothing that isn't a mission can be at all.
+- Following a mission lets go of what was being gone back to. Going back to something afterwards is a turn aside: the way back has the line until the walker's there, and then the mission has it again.
+- It isn't kept between visits, and like the rest of the HUD it's never on the stream.
+
+From the console it's `game.missions.follow('an-id')`, and `game.missions.follow(null)` to stop. In the Engine it's `engine.follow(id)` and `engine.chosen`, and `Engine.current()` is what answers to it: the tracker, the way and the clock all ask that.
+
 ### `done`: a line for when it's finished
 
 When a mission or an Easter egg is finished, the tracker's line is its own for a few seconds: its name with a tick, every step counted, and a short note under it.
@@ -241,11 +256,12 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - A race that's been run says how long it took, on that line and in the list. One that can be run again says so in the list, with its best time.
 - `J`, or a tap on the count, opens the list. `Esc` shuts it.
 - In the list, what's found has an arrow to be shown the way back to it: the tracker's line is then that find's, until the walker's there. (With the mouse held for looking, `Esc` frees it first.)
+- In the list, a mission that isn't done has the same arrow to follow it: the tracker's line is then that mission's from the first, with the way to where it begins.
 - `H` hides the count with the game's other hints.
 - On a phone the open list stops above the game's own "drag to look" hint, and is where a find is seen: no toast is put under it. Both are rules in `missions.css`; the touch UI isn't touched.
 - Evaluated 15 times a second, only on the street, never behind the curtain or during a scripted camera.
 
-`game.missions` from the console: `.state`, `.reset()`, `.reset(['an-id'])`, `.revisit('an-id')`, `.destroy()`, and `.engine.best` for the times. The game's bus says `missionFound`, `missionStep` and `missionAgain`.
+`game.missions` from the console: `.state`, `.reset()`, `.reset(['an-id'])`, `.revisit('an-id')`, `.follow('an-id')`, `.destroy()`, and `.engine.best` for the times. The game's bus says `missionFound`, `missionStep` and `missionAgain`.
 
 ## Checking it
 

@@ -24,6 +24,9 @@
  * until the walker arrives, and says the find over again when it does. Nothing is put in the
  * scene for it.
  *
+ * A mission can be followed from the list before any of it is done (follow): the tracker keeps
+ * to it, and points the way to where it begins.
+ *
  * A race that can be run again (schema.js: `again`) is, from its first step, once it's found. A
  * better time is made as much of as finding it was; a slower one is only said.
  *
@@ -87,7 +90,8 @@ export class Missions {
     });
     this.engine.on('step', ({ entry, done, total, step }) => {
       game.sfx?.ready?.();
-      this.hud?.step(entry, done, total, step);
+      // (The line stays with the mission that's followed, if that's another: the toast says whose step it was.)
+      this.hud?.step(entry, done, total, step, this.engine.current());
       game.emit?.('missionStep', { id: entry.id, city: pack.city, done, total });
     });
     this.engine.on('lapse', ({ entry }) => this.hud?.lapse(entry, this.engine.current()));
@@ -161,7 +165,7 @@ export class Missions {
 
   _hud() {
     if (this.hud || !this.Hud) return this.hud;
-    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, rows: () => this.engine.journal(), clock: () => this.engine.clock(), revisit: (id) => this.revisit(id), env: this.env, game: this.game });
+    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, rows: () => this.engine.journal(), clock: () => this.engine.clock(), revisit: (id) => this.revisit(id), follow: (id) => this.follow(id), env: this.env, game: this.game });
     this.hud.tally(this.engine.tally(), this.engine.current());
     return this.hud;
   }
@@ -176,6 +180,21 @@ export class Missions {
     this.revisiting = entry ? entry.id : null;
     this.hud?.pin?.(entry ? { id: entry.id, kind: entry.kind, title: entry.title } : null);
     return !!entry;
+  }
+
+  /**
+   * Keep to one mission from here on (its id), or to none (null): the tracker's line is that
+   * mission's, with the way to its next step, before any of it is done; and it stays with it
+   * while other missions get further (Engine.follow). Only a mission that isn't done, and whose
+   * turn has come: true if it's the one that's kept to. It isn't kept between visits.
+   */
+  follow(id = null) {
+    const on = this.engine.follow(id);
+    // (Whatever was being gone back to is let go of: the walker's asked for something else.)
+    if (on && this.revisiting) this.revisit(null);
+    this._shown = this.engine.rev;
+    this.hud?.tally(this.engine.tally(), this.engine.current());
+    return on;
   }
 
   /**
@@ -285,6 +304,7 @@ export class Missions {
       onAir: onAir(this.game, this.env),
       tally: this.engine.tally(),
       current: this.engine.current(),
+      following: this.engine.chosen,
       revisiting: this.revisiting,
       spots: this._mine.map((s) => ({ id: s.find, label: s.label, x: s.x, z: s.z, r: s.r })),
       hud: this.hud?.state ?? null,
