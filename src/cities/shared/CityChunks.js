@@ -181,19 +181,30 @@ export class CityChunks {
       const d = !c.result || c.tiered || c.visibleWithin !== Infinity ? distance(c.bounds, position) : 0;
       const h = c.hysteresis;
       const inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
+      const wasVisible = c.visible;
       // A newly registered chunk has no previous distance result.
       if (!reuse || inRange !== c.inRange) {
         c.inRange = inRange;
         c.visible = inRange && (!view || !c.box || view.intersectsBox(c.box) || sun?.intersectsBox(c.box));
       }
-      c.level = c.tiered ? levelAt(d, c.level, c) : 0;
-      show(c);
-      // Three still issues a draw for a zero-length range. Keep the tier
-      // selected so a turn can reveal it again without crossing its bounds.
-      const range = c.ranges?.get(c.shown);
-      if (range) c.shown.visible = range(view, sun, pass);
-      c.instances?.get(c.shown)?.(view, sun, position, pass);
-      if (c.result || c.loading) continue;
+      // Track the tier even while hidden for hysteresis and pending loads.
+      // Installation selects the new group itself when a proxy is replaced.
+      const level = c.tiered ? levelAt(d, c.level, c) : 0;
+      if (level !== c.level || wasVisible !== c.visible) {
+        c.level = level;
+        show(c);
+      }
+      if (c.result) {
+        const shown = c.shown;
+        if (!shown) continue;
+        // Three still issues a draw for a zero-length range. Keep the tier
+        // selected so a turn can reveal it again without crossing its bounds.
+        const range = c.ranges?.get(shown);
+        if (range) shown.visible = range(view, sun, pass);
+        c.instances?.get(shown)?.(view, sun, position, pass);
+        continue;
+      }
+      if (c.loading) continue;
       if (d > c.loadWithin + h) c.failed = false;
       if (d <= c.loadWithin && !c.failed) {
         c.loading = true;
