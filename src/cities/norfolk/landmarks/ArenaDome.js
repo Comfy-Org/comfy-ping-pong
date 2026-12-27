@@ -5,8 +5,8 @@ import { Parts } from './parts.js';
 // Segal & Adriaenssens, Table 2, measures both the crown and the
 // underside of the ring from the plaza. The upper surface starts at
 // the collector, above that datum. Allow for the outer coating here.
-const CROWN = 29.7 + 0.38;
-const VENT = 5.2;
+const CROWN = 29.7 + 0.19;
+const VENT = 5.72;
 
 // Break up the even concentric bands with broad radial fields. Carry
 // the same grain through the longitude seam and vary its reach up the
@@ -16,19 +16,34 @@ function coating(angle, distance, radius) {
   const course = Math.sin(distance * 3.85 + 0.48 * drift + Math.sin(distance * 0.73));
   const sweep = Math.cos(11 * angle + drift) * Math.cos(0.19 * distance + 0.5 * drift);
   const spray = Math.sin(angle * 39 + 0.13 * distance) * Math.cos(0.4 * distance + drift);
-  return 1 + THREE.MathUtils.smoothstep(radius, VENT, 21) * (0.032 * course + 0.017 * sweep + 0.013 * spray);
+  // Wide radial recoating passes break at different heights. Blend
+  // their boundaries so the finished surface stays continuous.
+  const field = Math.tanh(3 * Math.sin(24 * angle + 0.18 * drift));
+  const patch = Math.cos(0.34 * distance + 4 * Math.sin(7 * angle));
+  return 1 + THREE.MathUtils.smoothstep(radius, VENT, 21) *
+    (0.016 * course + 0.024 * sweep + 0.012 * spray + 0.043 * field * patch);
 }
 
-// Revolve a spherical cap between two radii. Distribute the coating
-// uniformly along the slope, with a single continuous normal at the seam.
+// Keep the spherical crown and flatten the haunch into the broad
+// skirt seen in the plaza elevation. The correction vanishes at the
+// gutter and lantern, with zero slope at the lantern. Use its radial
+// derivative for the normals so the highlight follows the new profile.
 function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
   const rho = (radius * radius + rise * rise) / (2 * rise);
   const centre = rim + rise - rho;
   const foot = Math.asin(radius / rho), head = Math.asin(opening / rho);
+  const span = radius - opening;
+  // t²(1−t) peaks at 4/27. Normalize to the estimated drop at
+  // two thirds of the run. The smaller vent lid stays spherical.
+  const drop = opening ? 0.052 * rise * 27 / 4 : 0;
+  const slopes = [];
   const profile = skirt.map(([r, y]) => new THREE.Vector2(r, y));
   for (let i = 0; i <= rows; i++) {
     const a = foot + (head - foot) * (i / rows);
-    profile.push(new THREE.Vector2(rho * Math.sin(a), centre + rho * Math.cos(a)));
+    const r = rho * Math.sin(a), t = (r - opening) / span;
+    const sag = drop * t * t * (1 - t);
+    slopes.push(Math.atan(Math.tan(a) + drop * t * (2 - 3 * t) / span));
+    profile.push(new THREE.Vector2(r, centre + rho * Math.cos(a) - sag));
   }
   const g = new THREE.LatheGeometry(profile, sides);
   // Measure the curved apron too. Pinning its UVs to the last
@@ -50,9 +65,9 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
     ) * coating(uv.getX(i) * Math.PI * 2, d, r) : 1;
     // The paler perimeter coating follows the roll of the shell.
     // Measure its width along the slope, independent of cap radius.
-    const band = opening ? 1 - THREE.MathUtils.smoothstep(d, 3.42, 3.86) : 0;
-    tint.setXYZ(i, light * (1.22 + 0.61 * band), light * (1.18 + 0.78 * band),
-      light * (1.08 + 0.95 * band));
+    const band = opening ? 1 - THREE.MathUtils.smoothstep(d, 1.23, 1.85) : 0;
+    tint.setXYZ(i, light * (1.27 + 0.21 * band), light * (1.22 + 0.23 * band),
+      light * (1.16 + 0.26 * band));
     if (opening) uv.setY(i, distance[row] / distance.at(-1));
     else {
       // Only a small patch of the coating fits on the raised vent lid.
@@ -61,8 +76,8 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
     if (row < skirt.length) continue;
     // Low concentric ridges catch grazing light. Fade them out at
     // both flashings so the normals still meet the rolled edges.
-    const slope = Math.asin(r / rho);
-    const relief = opening ? 0.018 * Math.sin(3.85 * d + Math.sin(0.73 * d)) *
+    const slope = slopes[row - skirt.length];
+    const relief = opening ? 0.008 * Math.sin(3.85 * d + Math.sin(0.73 * d)) *
       THREE.MathUtils.smoothstep(d, 1.4, 4) * THREE.MathUtils.smoothstep(r, VENT, 16) : 0;
     const radial = r ? Math.sin(slope + relief) / r : 0;
     normal.setXYZ(i, position.getX(i) * radial, Math.cos(slope + relief), position.getZ(i) * radial);
@@ -73,13 +88,11 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
 
 export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   const shell = new Parts();
-  // The collector sits outside the bearing. Roll the last metre
-  // of the coating down into it instead of extending the sphere out
-  // to the gutter. The spring tangent meets the cove at the ring.
+  // Turn the shell into the gutter on a short concave radius.
   const dome = cap(radius, CROWN - rim, rim, VENT, 152, 240, [
-    [radius + 1.26, rim - 0.25], [radius + 1.22, rim - 0.155],
-    [radius + 1.12, rim - 0.12], [radius + 0.55, rim - 0.12],
-    [radius + 0.23, rim - 0.1], [radius + 0.1, rim - 0.065],
+    [radius + 0.86, rim - 0.24], [radius + 0.77, rim - 0.17],
+    [radius + 0.42, rim - 0.13], [radius + 0.19, rim - 0.08],
+    [radius + 0.08, rim - 0.038],
   ]);
   shell.add(dome.geometry, cx, 0, cz);
 
@@ -100,7 +113,7 @@ export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   }
   collar(trim, [[-0.07, 0.94], [0.6, 0.86], [0.91, 0.95], [0.91, 1.02]]);
   collar(edges, [[0.85, 0.95], [0.98, 0.98], [0.98, 1.04], [0.88, 1.07]]);
-  const lid = cap(VENT, 0.43, curb + 1.17, 0, 12, 96, [
+  const lid = cap(VENT, 0.72, curb + 1.17, 0, 12, 96, [
     [VENT + 0.96, curb + 1.03], [VENT + 0.88, curb + 1.09],
     [VENT + 0.64, curb + 1.12], [VENT + 0.32, curb + 1.14],
   ]);

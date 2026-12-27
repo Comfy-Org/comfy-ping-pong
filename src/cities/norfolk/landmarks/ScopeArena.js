@@ -88,7 +88,7 @@ export function buildScopeArena(footprint, shadows) {
   const beam = intrados + 4.5;
   const seatR = beam - 0.45;
   const lip = beam + 1.44;
-  const springR = beam - 1.1;
+  const springR = beam - 0.36;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
@@ -115,7 +115,7 @@ export function buildScopeArena(footprint, shadows) {
     [lip, RIM_Y + 0.025], [lip - 0.06, RIM_Y + 0.06],
     [lip - 0.42, RIM_Y + 0.04], [lip - 0.49, RIM_Y - 0.09]]);
   sweep(trim, [[lip - 0.48, RIM_Y - 0.06], [lip - 0.53, RIM_Y - 0.21],
-    [springR + 1.25, RIM_Y - 0.23], [springR + 1.13, RIM_Y - 0.12]]);
+    [springR + 0.82, RIM_Y - 0.23], [springR + 0.69, RIM_Y - 0.15]]);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);

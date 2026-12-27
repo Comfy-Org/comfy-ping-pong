@@ -974,15 +974,15 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         float sky = smoothstep(-0.08, 0.29, ray.y);
         float gallery = smoothstep(3.4, 4.0, origin.y);
-        // Bronze solar glass. Let the curved lining read through the
-        // upper tier, keeping the sky strongest at grazing angles.
+        // The deep ring casts a blue-grey shadow across the upper
+        // ribbon. Retain the warm plaza reflection below the fascia.
         float shade = smoothstep(5.0, cone.y, origin.y);
         float mirror = mix(0.24, 0.36, sky) + 0.19 * grazing + gallery * 0.07;
-        vec3 smoke = mix(vec3(0.94, 0.73, 0.54), vec3(0.9, 0.81, 0.69), sky);
-        outgoingLight *= smoke * mirror * (1.0 - 0.26 * shade);
+        vec3 smoke = mix(vec3(0.94, 0.73, 0.54), vec3(0.76, 0.88, 0.97), sky);
+        outgoingLight *= smoke * mirror * (1.0 - 0.32 * shade);
         // Cool sky above the warmer reflections from the brick apron.
         // Keep the stair glass below it clear in the shade of the deck.
-        outgoingLight += vec3(0.043, 0.035, 0.025) * sky * gallery;
+        outgoingLight += vec3(0.018, 0.034, 0.052) * sky * gallery;
         diffuseColor.a = min(0.97, mix(0.73, 0.81, gallery) + 0.15 * grazing + 0.04 * shade);
         // A dark rear plane and a narrow lit return follow the taper
         // of each reflected blade all the way down to the bearing.

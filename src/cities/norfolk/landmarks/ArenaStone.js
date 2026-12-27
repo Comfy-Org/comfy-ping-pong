@@ -23,19 +23,19 @@ function blade(side, radius, bearing, slope) {
     // Start with the exact inclined pin section. Spread the two
     // arrises out to a deep, nearly horizontal seat at the collector.
     const cut = mix(0.035, 0.065, t);
-    const back = mix(bearing.depth, 0.83, t) + 0.69 * depth;
+    const back = mix(bearing.depth, 0.83, t) + 1.12 * depth;
     const front = mix(bearing.depth, 0.74, t);
     const point = (u, v) => [x + u * cos + v * sin, y + mix(slope, 0.09, t) * v, z + v * cos - u * sin];
     // The section goes from a rectangular pin to a folded kite and
     // back to a broad flat bearing. Pull the rear arrises together
     // under the blade, retaining the full depth down its spine.
-    const keel = w - cut - 1.43 * depth * w;
+    const keel = w - cut - 2.44 * depth * w;
     const cheek = back * (1 - 1.55 * depth);
-    const inside = front - 0.51 * depth, outside = front - 0.08 * depth;
+    const inside = front - 0.82 * depth, outside = front - 0.14 * depth;
     const left = side > 0 ? inside : outside, right = side > 0 ? outside : inside;
     return [point(-keel, -back), point(keel, -back),
       point(w, cut - cheek), point(w, right - cut), point(w - cut, right),
-      point(side * ridge * (w - cut), front + 0.19 * depth), point(cut - w, left),
+      point(side * ridge * (w - cut), front + 0.47 * depth), point(cut - w, left),
       point(-w, left - cut), point(-w, cut - cheek)];
   };
   // Turn the fold gradually across the face. The long, sunlit plane
@@ -76,8 +76,8 @@ function blade(side, radius, bearing, slope) {
 }
 
 // One half in plan, from the gallery out to the plaza.
-const foot = [[0.66, -3.42], [1.18, -2.92], [1.24, -1.06],
-  [1.2, -0.64], [1.04, -0.22], [0.63, 1.31], [0.47, 1.55]];
+const foot = [[0.49, -3.42], [1.13, -2.71], [1.21, -1.64],
+  [1.12, -0.96], [0.79, -0.54], [0.46, 1.39], [0.38, 1.55]];
 const mirror = half => [...half, ...half.slice().reverse().map(([x, ...rest]) => [-x, ...rest])];
 const pad = mirror(foot);
 
@@ -106,9 +106,9 @@ function shoe(pin) {
   // Run the central ramp right down to the toe. Set the shoulders
   // back from it to cut the two triangular folds into the shoe.
   const sole = level(0.055, 1), shoulder = level(0.14, 1);
-  const knee = mirror([[0.62, 0.95, -2.92], [0.94, 1.01, -2.56],
-    [1.02, 1.1, -1.56], [0.89, 1.22, -1.24], [0.73, 1.31, -0.92],
-    [0.64, 1.34, -0.31], [0.54, 1.35, 0.35]]);
+  const knee = mirror([[0.48, 0.76, -2.97], [0.89, 0.72, -2.45],
+    [0.97, 0.86, -1.68], [0.82, 0.8, -1.29], [0.53, 0.87, -1.05],
+    [0.49, 1.09, -0.41], [0.44, 1.12, 0.28]]);
   course(level(0, 0.96), sole, 0.21, 0.38);
   course(sole, shoulder, 0.34, 0.49);
   course(shoulder, knee, 1.03, 1.13);
@@ -124,8 +124,8 @@ function shoe(pin) {
 export function buttress(radius, seat, soffit, step) {
   // The pin sits above the splayed knee. Offset the upper plate
   // along the joint normal, keeping the toe on its original pad.
-  const heel = [2.95, 1.25, 1.18, 0, -1.97, 0.64, 0.035];
-  const neck = [3.005, 1.25, 1.18, 0, -2.02, 0.64, 0.035];
+  const heel = [2.12, 1.02, 1.12, 0, -1.72, 0.64, 0.035];
+  const neck = [2.175, 1.02, 1.12, 0, -1.77, 0.64, 0.035];
   const stone = [shoe(heel)];
   const joints = [casting([heel, neck], neck[6])];
   // Centre the two seats at the quarter points. Leave
@@ -133,7 +133,7 @@ export function buttress(radius, seat, soffit, step) {
   // Share the pin and head dimensions with the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.52, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
-    halfWidth: 1.53, waist: 0.05, step };
+    halfWidth: 1.71, waist: 0.39, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -148,9 +148,10 @@ export function rimPanel(radius, lip, soffit, rim, span) {
   // sweeps up and out from a recessed drip to the pale rolled cap.
   const edge = lip - radius;
   const seat = edge - 1.04;
-  const outline = [[0, 0], [seat - 0.18, 0], [seat, 0.07], [seat, 0.16],
-    [seat - 0.06, 0.19], [seat - 0.06, 0.25], [seat + 0.18, 0.27],
-    [edge - 0.36, 0.65], [edge - 0.18, h - 0.24], [edge - 0.065, h - 0.105], [edge - 0.33, h - 0.105],
+  const outline = [[0, 0], [seat - 0.16, 0], [seat, 0.06], [seat, 0.16],
+    [seat - 0.06, 0.19], [seat - 0.06, 0.25], [seat + 0.16, 0.27],
+    [edge - 0.42, 0.58], [edge - 0.26, 0.77], [edge - 0.08, h - 0.18],
+    [edge - 0.065, h - 0.105], [edge - 0.33, h - 0.105],
     [edge - 0.82, h - 0.39], [0, 0.67]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (lip - 0.3) * span - 0.025;

@@ -1901,11 +1901,13 @@ function arenaDivider(left, right, asphalt, walks, { shrubs, shadows, street }) 
     for (let j = -4; j <= 4; j++) {
       const k = i + Math.floor(j / 2), t = j % 2 ? 0.5 : 0;
       const x = left[k][0] + t * (left[k + 1][0] - left[k][0]);
-      const z = centre(k) + t * (centre(k + 1) - centre(k)) + 0.23 * Math.cos(j * 2.6);
+      const half = (right[k][1] - left[k][1]) / 2;
+      const spread = Math.min(1, (half - 0.21) / 0.94);
+      const z = centre(k) + t * (centre(k + 1) - centre(k)) + 0.23 * spread * Math.cos(j * 2.6);
       const h = 0.43 - 0.042 * Math.abs(j);
-      const crown = new IcosahedronGeometry(1, 1).rotateY(i + j).scale(0.87, h, 0.71);
+      const crown = new IcosahedronGeometry(1, 1).rotateY(i + j).scale(0.87, h, 0.71 * spread);
       shrubs.add(crown, x, street + h * 0.68, z);
-      shadows.pad(x, street, z, 1.18, 0.96, 0.24, 0.49, 0.52);
+      shadows.pad(x, street, z, 1.18, 0.96 * spread, 0.24, 0.49, 0.52);
     }
   }
 }
@@ -2287,7 +2289,10 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
   // as well as the mouth of Posey Lane on East Brambleton.
   const islands = [[-347, -221], [-190, -123], [-86, 57], [104, 274], [288, 420]];
   for (const [from, to] of islands) {
-    const scope = from === -86;
+    // The west approach to Monticello narrows opposite the court.
+    // Carry the asphalt returns and dished gutters through both
+    // halves of the junction, stopping each at its own crossing.
+    const scope = from === -86 || to === -123;
     const [left, right] = medianIsland(from, to, (x, scale) => {
       const edges = runs.filter((r) => x >= r.start && x < r.end).map((r) => r.edge(x));
       if (edges.length !== 2) return;
