@@ -200,11 +200,12 @@ export class CityChunks {
    */
   watch(scene, camera, source) {
     const view = new Frustum(), matrix = new Matrix4(), position = new Vector3();
+    const previous = new Matrix4();
     const light = source?.isDirectionalLight ? source : null;
     const shadow = light ? light.shadow : source;
     const sun = shadow?.isDirectionalLightShadow ? shadow : null;
     const pass = {
-      camera, view, sun,
+      camera, view, sun, viewRevision: 0,
       isSunDraw(current, lightCamera) {
         return this.sun && current === this.camera && lightCamera === this.sun.camera;
       },
@@ -214,7 +215,14 @@ export class CityChunks {
       before.call(scene, renderer, root, current, target);
       if (current !== camera) return;
       pass.castersOnly = renderer?.isWebGLRenderer && renderer.shadowMap.type !== VSMShadowMap;
-      view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      // The same camera can render many frames at a fixed viewpoint.
+      // Use exact equality so even a small move or projection change counts.
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      if (!pass.viewRevision || !matrix.equals(previous)) {
+        view.setFromProjectionMatrix(matrix);
+        previous.copy(matrix);
+        pass.viewRevision++;
+      }
       // A quality change can switch shadows off or back on between draws.
       const disabled = renderer?.shadowMap?.enabled === false || (light && (!light.visible || !light.castShadow));
       const casters = disabled ? null : sun ? sun.getFrustum() : shadow;

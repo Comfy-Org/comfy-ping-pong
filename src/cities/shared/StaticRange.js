@@ -239,7 +239,15 @@ function compactDraw(geometry, boxes, start, end, step) {
   const slots = Uint32Array.from(boxes.keys());
   const groups = runBounds(boxes, COMPACT_RUN);
   const blocks = runBounds(groups, COMPACT_RUNS_PER_BLOCK);
-  return view => {
+  // Static camera-only indices depend solely on the watched frustum.
+  // A manual update or reset must invalidate the previous packed order.
+  let packedView, packedRevision, packedCount;
+  return (view, shadow, pass) => {
+    const revision = view && pass?.view === view ? pass.viewRevision : undefined;
+    if (revision !== undefined && view === packedView && revision === packedRevision) {
+      setWindow(geometry, start, packedCount);
+      return packedCount > 0;
+    }
     let slot = 0, next = start, first = Infinity, last = 0;
     let blockMask = view ? ALL_PLANES : 0;
     for (let base = 0, stop; base < boxes.length; base = stop) {
@@ -270,7 +278,10 @@ function compactDraw(geometry, boxes, start, end, step) {
       }
     }
     if (first < last) queueUpload(packed, first, last);
-    setWindow(geometry, start, view ? next - start : count);
+    packedView = revision === undefined ? undefined : view;
+    packedRevision = revision;
+    packedCount = view ? next - start : count;
+    setWindow(geometry, start, packedCount);
     return slot > 0;
   };
 }

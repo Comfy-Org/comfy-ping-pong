@@ -786,6 +786,49 @@ test('compact ground skips interior gaps in order and reuses a stable index on t
   assert.equal(mesh.geometry.attributes.position, source.attributes.position);
 });
 
+test('compact draws reuse a fixed camera until a cut, zoom, reset or new watcher', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(60, 1, 1, 100);
+  const chunks = new CityChunks(scene, []);
+  const positions = [0, 20].flatMap(x => [x, 0, -10, x + 1, 0, -10, x, 1, -10]);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  chunks.addStatic('paint', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const stop = chunks.watch(scene, camera);
+  const checks = countCameraPlanes(chunks);
+  const draw = x => {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    const before = checks();
+    scene.onBeforeRender(null, scene, camera);
+    return checks() - before;
+  };
+  const { index, drawRange } = mesh.geometry;
+  assert.ok(draw(20) > 6);
+  assert.equal(draw(20), 6, 'only the chunk box needs testing again');
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], [3, 4, 5]);
+  chunks.update(at(20));
+  assert.equal(drawRange.count, Infinity);
+  assert.ok(draw(20) > 6);
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], [3, 4, 5]);
+  draw(10);
+  assert.equal(mesh.visible, false);
+  assert.equal(draw(10), 6);
+  assert.equal(mesh.visible, false);
+  camera.zoom = 0.4;
+  camera.updateProjectionMatrix();
+  draw(10);
+  assert.equal(drawRange.count, 6);
+  stop();
+
+  const detach = chunks.watch(scene, camera);
+  draw(0);
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], [0, 1, 2]);
+  detach();
+  const rewatch = chunks.watch(scene, camera);
+  draw(20); // both watchers start at revision one
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], [3, 4, 5]);
+  rewatch();
+});
+
 test('compact runs inside the camera skip member checks while crossing runs still clip on turns', () => {
   const positions = [];
   for (let i = 0; i < 35; i++) {
