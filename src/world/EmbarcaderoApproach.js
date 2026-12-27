@@ -3,7 +3,7 @@
 // Widths, curb heights and paint are estimates from the plaza aerials.
 import * as THREE from 'three';
 import {GroundSunMask} from './GroundSunMask.js';
-import { marketLanding, plazaLimits } from './HarryBridgesPlaza.js';
+import { marketLanding, plazaLimits, plazaRoadEdge, plazaPalms } from './HarryBridgesPlaza.js';
 import {hotelTrees} from './SteuartStreetTrees.js';
 import {missionBikeLink,missionLandingY,offsetPath} from './MissionCrossing.js';
 import {missionHotelWalk,missionCrosswalks} from './MissionSteuart.js';
@@ -199,7 +199,7 @@ function hotelFrontage(batch,ground,landward,{asphalt,concrete,white,stone,gutte
   }
 }
 
-export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks,{asphalt,concrete,paving,white,roadbed}){
+export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks,{asphalt,concrete,paving,white,roadbed,shade}){
   // Lighter pavement through the Market crossing in the Hyatt view.
   // Keep the material change between the two cycle-lane tapers.
   const marketRoad=asphalt.clone();
@@ -473,39 +473,117 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
 
   hotelFrontage(batch,ground,landward,{asphalt,concrete,white,stone,gutter});
 
-  // Two lanes wrap the inland side of the island. Follow the mapped
-  // curve and leave the Market and Don Chee crossings clear of paint.
-  for(let x=-327;x>-520;x-=9){
-    if(Math.abs(x-1.5+414)<7)continue;
-    line(x,x-3,landward,.5,.13,-.056);
-  }
+  // The aerial from Steuart Tower shows a continuous sweep between
+  // the palm walk and the island. Split at every change in either rim.
   const curb=x=>landward(x)+5.4;
-  for(const [a,b] of [[-325,-407],[-421,-523]]){
-    const path=[a,...inland.map(([x])=>x).filter(x=>x<a && x>b),b];
-    for(let i=1;i<path.length;i++){
-      const l=path[i-1],r=path[i];
-      const z0=curb(l),z1=curb(r);
-      ground.floor(paving,ring(l,r,curb,x=>curb(x)+5.2),.01);
-      batch.quad(stone,[l,-.17,z0],[r,-.17,z1],[r,.01,z1],[l,.01,z0]);
-      paint(gutter,l,r,x=>curb(x)-.33,curb,-.071);
-      line(l,r,curb,-1.97,.105,-.057);
-    }
+  const plaza=x=>pathZ(plazaRoadEdge,x);
+  const south=-325,northEnd=-523,streetY=.05-marketLanding.drop;
+  const corner=1.55,west=marketLanding.left-1,east=marketLanding.right+1;
+  const breaks=new Set([south,northEnd,west-corner,west,marketLanding.left,marketLanding.right,east,east+corner]);
+  for(const [x] of [...inland,...plazaRoadEdge])if(x<south&&x>northEnd)breaks.add(x);
+  const knots=[...breaks].sort((a,b)=>b-a);
+  // Match the perpendicular end cuts of the unchanged road strips.
+  function tie(path,x){
+    ground.strip(asphalt,path,10.8,streetY);
+    const [a,b]=path.at(-1),[u,v]=path.at(-2);
+    const k=5.4*Math.sign(u-a)/Math.hypot(u-a,v-b);
+    const edge=t=>[a+(b-v)*k*t,b+(u-a)*k*t];
+    ground.floor(asphalt,[edge(-1),edge(1),[x,curb(x)],[x,plaza(x)]],streetY);
   }
+  tie(inland.filter(([x])=>x>south),south);
+  // Skip the vertex just 0.7 m beyond the north cut. Its skew end
+  // crosses back over the cut and would leave a folded road polygon.
+  tie(inland.filter(([x])=>x<northEnd-5.4).reverse(),northEnd);
 
-  // Market Street's inland curb drops across the full painted crossing.
-  const approach=(x,z)=>-.081+.091*(z-curb(x))/run;
-  for(const [a,b] of [[-407,-413.6],[-413.6,-421]]){
-    ground.floor(concrete,ring(a,b,curb,x=>curb(x)+run),approach);
-    ground.floor(paving,ring(a,b,x=>curb(x)+run,x=>curb(x)+5.2),.01);
+  const red=new THREE.Vector3(1,0,0);
+  const shaded=mat=>shade.apply(mat.clone(),red);
+  const pavement=shaded(paving),cap=shaded(stone),drain=shaded(gutter);
+  pavement.color.set('#edf0f1');
+  pavement.bumpMap=pavement.map;
+  pavement.bumpScale=.0025;
+  const landing=shaded(concrete),lane=shaded(marketRoad),crossing=shaded(crossingSurface);
+  lane.color.multiplyScalar(.78);
+  const height=x=>streetY+(.012-streetY)*Math.min(1,Math.max(0,x-east,west-x)/corner);
+  // The sloping forecourt and the palm strip share their last edge.
+  // Leave the basin apron and court paths on the inland side intact.
+  const back=x=>Math.min(-141.4,curb(x)+13.25);
+  for(let i=1;i<knots.length;i++){
+    const a=knots[i-1],b=knots[i],mid=(a+b)/2;
+    const mouth=mid>west&&mid<east;
+    const ramp=mid>marketLanding.left && mid<marketLanding.right;
+    const start=x=>plaza(x)+(ramp?marketLanding.run:0);
+    ground.floor(mouth?crossing:lane,ring(a,b,start,curb),streetY);
+    const section=x=>{
+      const z=curb(x),y=height(x),rise=y-streetY;
+      return [[x,streetY+.002,z-.38],[x,streetY+.002,z-.5*rise],
+        [x,y-.16*rise,z-.28*rise],[x,y,z],[x,y,z+.26],
+        [x,.012,z+run],[x,.012,back(x)]];
+    };
+    const l=section(a),r=section(b);
+    batch.quad(drain,l[0],r[0],r[1],l[1]);
+    if(!mouth)for(let j=1;j<3;j++)batch.quad(cap,l[j],r[j],r[j+1],l[j+1]);
+    ground.quad(cap,l[3],r[3],r[4],l[4]);
+    ground.quad(mouth?landing:pavement,l[4],r[4],r[5],l[5]);
+    ground.quad(pavement,l[5],r[5],r[6],l[6]);
+    if(mid<west-corner || mid>east+corner)line(a,b,curb,-1.97,.105,streetY+.004);
   }
-  // Start the bars at the actual edge of the plaza's stone landing.
+  // Keep both the lane dashes and stop bars outside the full ramp.
+  for(let x=-327;x>northEnd+3;x-=9){
+    if(x>=west-1 && x-3<=east+1)continue;
+    line(x,x-3,landward,.5,.13,streetY+.004);
+  }
+  for(const [x,sign] of [[west,-1],[east,1]]){
+    paint(stripe,x+sign*.78,x+sign*1.12,t=>plaza(t)+.25,t=>curb(t)-.45,streetY+.004);
+  }
+  // Tie the paint to the actual toes of the two ramps, including
+  // the bend of the inland curb within the surveyed crossing.
   for(const {a,b,rim} of marketLanding.sections){
+    const cuts=[a,...knots.filter(x=>x>a&&x<b).reverse(),b];
     const toe=x=>rim(x)+marketLanding.run;
-    for(let i=0;i<6;i++){
-      const at=t=>x=>toe(x)+(curb(x)-toe(x))*t/6;
-      paint(white,a,b,at(i+.25),at(i+.68),-.053);
-    }
+    const at=t=>x=>toe(x)+(curb(x)-toe(x))*t/6;
+    for(let k=1;k<cuts.length;k++)for(let i=0;i<6;i++)
+      paint(stripe,cuts[k-1],cuts[k],at(i+.25),at(i+.68),streetY+.004);
   }
+  palmLawns(batch,ground,shaded,solid,curb,northEnd);
   // The station paving meets the same surveyed roadway as the cycle lane.
   return stops.filter(x=>x>=plazaLimits[0] && x<=plazaLimits[1]).map(x=>[x,railEdge(x)]);
+}
+
+// In the Steuart Tower aerial the inland row divides the lawn into
+// scalloped panels. Fit each to its actual pair of palms. Estimated
+// widths, flush stone border and shallow cutbacks, all off the crossing.
+function palmLawns(batch,ground,shaded,solid,curb,northEnd){
+  const turf=shaded(solid('#d6d2a5',.98));
+  turf.map=new THREE.TextureLoader().load(new URL('./textures/bocce-lawn.webp',import.meta.url).href);
+  turf.map.colorSpace=THREE.SRGBColorSpace;
+  turf.map.wrapS=turf.map.wrapT=THREE.RepeatWrapping;
+  turf.map.repeat.setScalar(.42);turf.map.anisotropy=8;
+  turf.userData.groundTiling=true;
+  const border=shaded(solid('#c8bda4'));
+  const row=plazaPalms.filter(([x,z])=>z-curb(x)>8);
+  for(let i=1;i<row.length;i++){
+    const [x,z]=row[i-1],[u,v]=row[i];
+    const length=Math.hypot(u-x,v-z);
+    if(length>11 || u<northEnd)continue;
+    const point=(s,d)=>[x+(s*(u-x)-d*(v-z))/length,z+(s*(v-z)+d*(u-x))/length];
+    const outline=inset=>{
+      const points=[];
+      for(const side of [1,-1]){
+        for(let j=0;j<=8;j++){
+          const t=j*Math.PI/8,d=1.64+side*(1.43-inset)*Math.cos(t);
+          const cut=.24+inset+1.22*Math.sin(t);
+          points.push(point(side>0?cut:length-cut,d));
+        }
+      }
+      return points;
+    };
+    const outer=outline(0),inner=outline(.14);
+    for(let j=0;j<outer.length;j++){
+      const k=(j+1)%outer.length;
+      batch.floor(border,[outer[j],outer[k],inner[k],inner[j]],.016);
+    }
+    batch.floor(turf,inner,.016);
+    // One level support per panel, including its flush stone edging.
+    ground.register(outer,.016);
+  }
 }

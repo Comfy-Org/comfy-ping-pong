@@ -25,6 +25,8 @@ function landing(left,right,run,drop){
   const sides=[left,right].map(x=>[x,sections.find(({a,b})=>a<=x&&x<=b).rim(x)]);
   return {left,right,run,drop,sections,sides};
 }
+// Inland rim between the two pointed ends, ordered south to north.
+export const plazaRoadEdge=island.slice(13,23);
 export const marketLanding=landing(-420,-408,1.45,.131);
 const trackLanding=landing(-425,-414,-1.4,.123);
 

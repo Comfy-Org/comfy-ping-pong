@@ -243,7 +243,9 @@ export function buildBasinPlaza(batch,ground,wall,solid,parent) {
   for(const ring of lawnBeds)batch.floor(turf,ring,.009);
   buildBasinTrees(parent,batch,solid);
   for(const polygon of brickField)ground.floor(brick,polygon,grade-.008);
-  ground.strip(brick,approach,5.85,grade);
+  // Stop the brick link inside the west edge of the Market bands.
+  // The old square end crossed the sloping stone joints at walking height.
+  ground.strip(brick,[[-420.25,-138.65],...approach.slice(1)],5.85,grade);
   basin.forEach((a,i)=>{
     const j=next(i),f=wall(a,basin[j]);
     ground.floor(i===1 || i===3?inlay:brick,[a,basin[j],apron[j],apron[i]],grade);

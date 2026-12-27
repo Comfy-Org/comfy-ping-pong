@@ -1,4 +1,4 @@
-import { buildCourtPlaza, buildPlayingSurfaces } from './BoccePlaza.js';
+import { plazaShade, buildCourtPlaza, buildPlayingSurfaces } from './BoccePlaza.js';
 import { buildEmbarcaderoApproach, northRoadJoin, northTrackBed } from './EmbarcaderoApproach.js';
 import { allowBasinPlaza, basinTerrainCut, buildBasinPlaza, inBasinPlaza } from './EmbarcaderoBasin.js';
 import { postalLobbyZone } from './RinconPostalLobby.js';
@@ -19,7 +19,7 @@ import { allowPierSeven, pierSevenZone } from './PierSeven.js';
 import { allowPierFive, pierFiveZone } from './PierFive.js';
 import { allowPierThree, pierThreeZone } from './PierThree.js';
 import { allowFerryBuilding, buildFerryBuilding, ferryBuildingZone } from './FerryBuilding.js';
-import { buildHarryBridgesPlaza, allowHarryBridgesPlaza, onHarryBridgesPlaza } from './HarryBridgesPlaza.js';
+import { plazaPalms, buildHarryBridgesPlaza, allowHarryBridgesPlaza, onHarryBridgesPlaza } from './HarryBridgesPlaza.js';
 // © OpenStreetMap contributors (ODbL). Local metres. Herb Caen Way 162324916,
 // signalized crossing 779448260–263 / 196662105 and plaza walks 196662077–110.
 // Carriageway widths, path widths, court edging and lamp dimensions are estimates.
@@ -314,8 +314,10 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   ground.floor(concrete,[[-310,-218.8],[-416.1,-237.4],[-522.6,-255.8],[-540,-258.8],[-540,-100],[-435,-80],[-435,8],[-310,8]],-.18);
   ground.floor(concrete,[[-530,-256],[-695,-282.5],[-701,-230],[-535,-191]],-.17);
   batch.cutPlanes(basinTerrainCut);
-  const plazaEdge=buildEmbarcaderoApproach(batch,ground,solid,roads,tracks,{asphalt,concrete,paving,white,roadbed});
+  const shade=plazaShade(plazaPalms);
+  const plazaEdge=buildEmbarcaderoApproach(batch,ground,solid,roads,tracks,{asphalt,concrete,paving,white,roadbed,shade});
   for(const [i,path] of roads.entries()){
+    if(i===1)continue; // The palm promenade owns the inland carriageway.
     const segment=i===0 ? path.filter(([x])=>x<=northRoadJoin) : path;
     ground.strip(asphalt,segment,i<2 ? 10.8 : 8.4,-.081);
   }
@@ -333,9 +335,9 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   for(const path of walks){
     // The waterfront slabs own these walks, including the turn onto the
     // Mission ramp. A full strip there would cover the first painted bar.
-    if(path===ferryLanding || path===promenade || path===missionHotelWalk)continue;
-    const finish=path===buildingWalk||path===marketPromenade ? paving : terracePaths.includes(path) ? courtWalkway : walk;
-    ground.strip(finish,path,path===marketPromenade?8:4.3,.012);
+    if(path===marketPromenade || path===ferryLanding || path===promenade || path===missionHotelWalk)continue;
+    const finish=path===buildingWalk ? paving : terracePaths.includes(path) ? courtWalkway : walk;
+    ground.strip(finish,path,4.3,.012);
   }
   ground.floor(paving,entranceApron,.024);
   for(const path of crossings) {
@@ -370,7 +372,7 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
   buildHarryBridgesPlaza(batch,ground,wall,solid,parent,plazaEdge);
   buildBocceTerrace(parent,ground,wall,solid,lawn,courts,courtWalkway);
   const brick=buildBasinPlaza(batch,ground,wall,solid,parent);
-  buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white},tracks[2],tracks[3]);
+  buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white,shade},tracks[2],tracks[3]);
   centerApron(batch,concrete,brick,solid,white);
   buildPlayingSurfaces(ground,wall,solid,courts);
   const post=solid('#303f48'), streetPost=solid('#344b59',.47), seam=solid('#879398',.52);

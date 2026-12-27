@@ -15,22 +15,27 @@ export const courtPlazaPalms=[
   [-397.1,-110.8],[-425.2,-129.8],[-433.4,-129.9],[-425.5,-113.1],[-433.7,-113.3],
 ];
 
-function palmShade(){
+// One projection across the court, the double palm walk and its curb.
+export function plazaShade(palms){
   const canvas=document.createElement('canvas');
-  canvas.width=canvas.height=1024;
+  canvas.width=2048;canvas.height=1024;
   const ctx=canvas.getContext('2d'),stamp=palmShadowStamp('#fff');
   ctx.fillStyle='#000';
-  ctx.fillRect(0,0,1024,1024);
-  ctx.strokeStyle='#999';
-  ctx.lineWidth=9;
-  for(const [x,z] of courtPlazaPalms){
-    const u=(x+448)*16,v=(-95-z)*16;
-    ctx.beginPath();ctx.moveTo(u,v);ctx.lineTo(u-81,v-46);ctx.stroke();
-    ctx.drawImage(stamp,u-153,v-118,144,144);
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle='#bbb';
+  ctx.lineWidth=6;
+  for(const [x,z] of [...courtPlazaPalms,...palms]){
+    const u=(x+540)*10,v=(-90-z)*10;
+    const h=1+.12*Math.sin(x*.34-z*.22);
+    ctx.beginPath();ctx.moveTo(u,v);ctx.lineTo(u-51*h,v-29*h);ctx.stroke();
+    ctx.drawImage(stamp,u-51*h-45,v-29*h-45,90,90);
+    const contact=ctx.createRadialGradient(u,v,3,u,v,14);
+    contact.addColorStop(0,'white');contact.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=contact;ctx.fillRect(u-14,v-14,28,28);
   }
   return new GroundSunMask(new THREE.CanvasTexture(canvas),{
-    origin:[-448,-159],axisU:[1,0],axisV:[0,1],size:[64,64],
-    referenceHeight:.04,throwPerMetre:[0,0],shade:[.48,.55,.63]
+    origin:[-540,-192.4],axisU:[1,0],axisV:[0,1],size:[204.8,102.4],
+    referenceHeight:.04,throwPerMetre:[0,0],shade:[.34,.41,.50]
   });
 }
 
@@ -68,8 +73,8 @@ function plazaStone(concrete){
   return mat;
 }
 
-function promenade(ground,brick,concrete){
-  const mask=palmShade(),red=new THREE.Vector3(1,0,0);
+function promenade(ground,brick,concrete,mask){
+  const red=new THREE.Vector3(1,0,0);
   const stone=colour=>{
     const material=concrete.clone();
     material.color.set(colour);
@@ -187,9 +192,9 @@ function arcadePaving(batch,curb,brick,concrete,asphalt,white,solid,outerRamp,in
   batch.strip(white,[[-413.5,-78.1],[-414.8,-18.4],[-412.66,-15.6]],.12,roadY+.012);
 }
 
-export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white},westTrack,eastTrack){
+export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white,shade},westTrack,eastTrack){
   const plaza=plazaStone(concrete);
-  promenade(ground,brick,plaza);
+  promenade(ground,brick,plaza,shade);
   buildCourtStop(batch,ground,wall,concrete,plaza,solid,westTrack,eastTrack);
   const lip=solid('#b0aa9d'),gutter=concrete.clone();
   gutter.color.set('#96948e');
