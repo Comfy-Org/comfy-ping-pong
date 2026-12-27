@@ -7,7 +7,6 @@ import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Facade } from './Facade.js';
 import { colonnade, pierOffset, PIER_H, ROOF } from './HallColonnade.js';
-import { westPortico } from './HallPortico.js';
 import { hallRoof, STAGE_TOP } from './HallRoof.js';
 
 const STEPS = 7, RISE = 0.15, TREAD = 0.54;
@@ -32,30 +31,18 @@ function foyer(group, facade, shade, x, z, w, d, bay, lights) {
       const pz = z + dir * (3 + (i + 0.5) * run);
       const y = FLOOR + rise * (i + 1);
       shade.box(3.15, 0.48, run, west + 4, y - 0.48, pz);
-      // The full posts carry the rail. Thin intermediate bars land
-      // on the inclined shoe, keeping their heads on the same rake.
-      const post = i % 3 === 0;
-      const size = post ? 0.062 : 0.025;
-      frames.box(size, post ? 1.04 : 0.88, size, west + 2.5, y + (post ? 0 : 0.16), pz);
-      frames.box(0.025, 0.88, 0.025, west + 2.5, y + 0.16 + rise / 2, pz + dir * run / 2);
+      if (i % 3 === 0) frames.box(0.085, 1.02, 0.085, west + 2.5, y, pz);
     }
     // Continuous stringers carry both flights up to the gallery.
     // The landing joins the stair to the slab behind the curved wall.
     const slope = Math.atan2(rise, run), length = steps * Math.hypot(rise, run);
     const centre = z + dir * (3 + steps * run / 2);
-    const rake = (batch, t, y, width, h) => batch.add(
-      new THREE.BoxGeometry(width, h, length).rotateX(-dir * slope),
-      west + t, (balcony + FLOOR) / 2 + y, centre);
-    for (const t of [2.41, 5.59]) rake(frames, t, -0.19, 0.16, 0.45);
-    // Close the sawtooth below the steps with a continuous soffit.
-    // The cap and shoe run between newels at the foot and landing.
-    rake(shade, 4, -0.41, 3.16, 0.16);
-    rake(frames, 2.5, 0.23, 0.05, 0.072);
-    rake(frames, 2.5, 1.09, 0.086, 0.09);
-    rake(facade.mullions, 2.5, 1.154, 0.091, 0.032);
-    for (const end of [0, steps]) {
-      frames.box(0.093, 1.15, 0.093, west + 2.5, FLOOR + rise * end, z + dir * (3 + end * run));
+    for (const t of [2.41, 5.59]) {
+      frames.add(new THREE.BoxGeometry(0.16, 0.45, length).rotateX(-dir * slope),
+        west + t, (balcony + FLOOR) / 2 - 0.19, centre);
     }
+    frames.add(new THREE.BoxGeometry(0.12, 0.13, length).rotateX(-dir * slope),
+      west + 2.5, (balcony + FLOOR) / 2 + 1.1, centre);
     shade.box(5.78, 0.46, 4.3, west + 2.89, balcony - 0.46, z + dir * (3 + steps * run + 2.15));
   }
   // A continuous dress-circle fascia closes the gap between the
@@ -223,7 +210,7 @@ function cladding(panels) {
 
 // Full-depth travertine returns around three punched ticket openings.
 // Local +Z faces out to the plaza or Charlotte Street.
-function ticketOffice({ panels, trim, caps }, { doors, frames, light }, x, z, turn, width, fitCounter) {
+function ticketOffice({ panels, trim, caps }, { doors, frames, light }, x, z, turn, width) {
   const c = Math.cos(turn), s = Math.sin(turn);
   const box = (parts, u, v, w, depth, y, height) =>
     parts.box(w, height, depth, x + u * c + v * s, FLOOR + y, z - u * s + v * c, turn);
@@ -239,9 +226,7 @@ function ticketOffice({ panels, trim, caps }, { doors, frames, light }, x, z, tu
   }
   // One continuous counter under the three deep slots. Keep the
   // dark back wall well behind the glass so the reveals catch light.
-  const shelf = pitch * 2 + slot + 0.34;
-  box(caps, 0, 1.69, shelf, 1.06, sill - 0.105, 0.12);
-  fitCounter?.({ pitch, slot, sill, head, depth, shelf, width });
+  box(caps, 0, 1.69, pitch * 2 + slot + 0.34, 1.06, sill - 0.105, 0.12);
   for (const u of [-pitch, 0, pitch]) {
     box(frames, u, 1.04, slot, 0.15, sill, head - sill);
     for (const side of [-1, 1]) {
@@ -595,11 +580,8 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const stageInset = 4.14;
   eastFront(structure, facade, x1, x1 - stageInset, z, d - 2 * stageInset, entryWidth / 3);
   group.add(structure.concrete.mesh(castStone(), 'Chrysler Hall piers and beams'));
-  const portico = westPortico(facade, west, z, FLOOR, bearings.westSoffit);
-  facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR,
-    i => i === 2 ? 'counter' : 'entry', projection, portico.entry);
-  ticketOffice(structure, facade, west, z, -Math.PI / 2, span / 5, portico.counter);
-  portico.build(group);
+  facade.run(west, FLOOR, z, -Math.PI / 2, span, height, 5, GALLERY - FLOOR, i => i === 2 ? 'counter' : 'entry', projection);
+  ticketOffice(structure, facade, west, z, -Math.PI / 2, span / 5);
   const wing = x0 + shoulder;
   // Keep the stone just behind the inside faces of the two pier
   // rows. Each return takes up the projection of its neighbour.
