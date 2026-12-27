@@ -1443,6 +1443,26 @@ function wallRuns() {
   return source.setIndex([...Array.from({ length: 512 * 3 }, (_, i) => i % 3), 3, 4, 5]);
 }
 
+test('range bounds compose parent and mesh translations without dropping small shears', () => {
+  for (const shear of [0, 1e-8]) {
+    const parent = new Group(), chunks = new CityChunks(parent, []);
+    parent.position.set(100, -7, 4);
+    const mesh = new Mesh(wallRuns());
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.makeTranslation(-80, 10, -12);
+    mesh.matrix.elements[4] = shear;
+    chunks.addStatic('wall', mesh, { cullRanges: true, rangePadding: 0.25 });
+    const corner = new Vector3(29.75, 2.75, -8.25);
+    chunks.update(at(30), new Box3(corner, corner));
+    assert.equal(mesh.visible, true);
+    assert.deepEqual(mesh.geometry.drawRange, { start: 512 * 3, count: 3 });
+    // Only the sheared box extends past the translated and padded edge.
+    corner.set(31.25 + 5e-9, 4, -8);
+    chunks.update(at(31), new Box3(corner, corner));
+    assert.equal(mesh.visible, shear !== 0);
+  }
+});
+
 test('range padding covers bounded motion in world units for single meshes and nested batches', () => {
   for (const nested of [false, true]) {
     const parent = new Group(), chunks = new CityChunks(parent, []);

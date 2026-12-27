@@ -1,4 +1,4 @@
-import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Object3D } from 'three';
+import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Object3D, Vector3 } from 'three';
 import { queueUpload } from './BufferUpdates.js';
 import { ALL_PLANES, clipperFor, rejectingPlane, runBounds } from './RunBounds.js';
 
@@ -65,6 +65,11 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   // Accumulate the chunk bounds here to avoid scanning the whole buffer twice.
   if (parentMatrix) mesh.updateWorldMatrix(false, false);
   const world = parentMatrix ? parentMatrix.clone().multiply(mesh.matrixWorld) : mesh.matrixWorld;
+  // Test the composed transform once. A translation preserves the two
+  // extrema, so these ranges can skip transforming all eight corners.
+  const offset = new Vector3().setFromMatrixPosition(world);
+  const translationOnly = world.equals(new Matrix4().makeTranslation(offset));
+  const moved = offset.x !== 0 || offset.y !== 0 || offset.z !== 0;
   const bounds = new Box3(), boxes = [];
   for (let first = start; first < end; first += step) {
     const box = new Box3(), stop = Math.min(first + step, end);
@@ -84,7 +89,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     }
     box.min.set(minX, minY, minZ);
     box.max.set(maxX, maxY, maxZ);
-    box.applyMatrix4(world);
+    if (!translationOnly) box.applyMatrix4(world);
+    else if (moved) box.translate(offset);
     if (padding) box.expandByScalar(padding);
     boxes.push(box);
     bounds.union(box);
