@@ -6,7 +6,8 @@ import { Finishes } from './finish.js';
  * What's on the screen of all this, and it isn't much: a small count in the top right corner, a
  * line under it while a mission's under way, a toast when something's found, and (J, or a tap on
  * the count) the list. When a mission or an Easter egg is finished, that line is its own for a few
- * seconds: a tick by its name, and a short note under it (finish.js).
+ * seconds: a tick by its name, and a short note under it (finish.js). And what's been found can
+ * be gone back to: its row in the list has a control for it, and the line then shows the way.
  *
  * It's a layer inside the game's own HUD (ui/HUD.js: `.hud`), so whatever puts that away puts
  * this away with it. And it's never on the stream: Missions.js doesn't make one there, show()
@@ -18,7 +19,10 @@ import { Finishes } from './finish.js';
  *   hud.update(dt)                       each frame it's showing (the toasts keep the game's time, and
  *                                        a mission against the clock has its time left beside its name)
  *   hud.tally(tally, current)            the count, and the mission under way
- *   hud.way(way)                         which way that mission goes next, and how far (Missions.js: _way)
+ *   hud.way(way, back)                   which way that mission goes next, and how far (Missions.js: _way);
+ *                                        and which way it is back to what's being gone back to
+ *   hud.pin(find)                        what's being gone back to: { id, kind, title }, or null
+ *   hud.recall(entry)                    …and the walker's there: it's said over again
  *   hud.found(entry, tally, current)     a find's toast; and, for a mission or an Easter egg, its line
  *   hud.forget()                         what's found was forgotten: nothing's finished after all
  *   hud.step(entry, done, total, step)   a mission's getting somewhere
@@ -63,12 +67,18 @@ export class Hud {
   /**
    * `root`: the game's HUD element. `title`: what the list is headed. `rows`: asks for the list
    * (Engine.journal). `clock`: asks for the clock on the mission under way (Engine.clock).
+   * `revisit`: asks to be shown the way back to something found, by its id, or to stop (null):
+   * true if the way is being shown (Missions.js: revisit).
    */
-  constructor(root, { title = '', rows = () => [], clock = () => null, env = globalThis, game = null } = {}) {
+  constructor(root, { title = '', rows = () => [], clock = () => null, revisit = () => false, env = globalThis, game = null } = {}) {
     this.env = env;
     this.game = game;
     this.rows = rows;
     this.clock = clock;
+    this.revisit = revisit;
+    /** What's being gone back to ({ id, kind, title }), and whose the line is just now: 'pin' (that), 'mission', or nobody's. */
+    this._pin = null;
+    this._following = null;
     this._clock = '';
     this._far = '';
     this._turn = null;
@@ -164,7 +174,7 @@ export class Hud {
 
   /** The time left to the mission under way, if it's against the clock: beside its name, and written again only when it's another second. */
   _tick() {
-    const c = this.track.hidden || this.finishes.now ? null : this.clock();
+    const c = this.track.hidden || this._following !== 'mission' ? null : this.clock();
     const text = c ? time(c.left) : '';
     if (text === this._clock) return;
     this._clock = text;
@@ -179,9 +189,9 @@ export class Hud {
    * null for nothing. In the place it's "here"; in a view's place it's "look", and the arrow is
    * to what's looked at. Written again only when what it says has changed.
    */
-  way(way) {
-    // (Nowhere to go for what's finished: the line is its own just now.)
-    if (this.finishes.now) way = null;
+  way(way, back = null) {
+    // (Nowhere to go for what's finished: the line is its own just now. Otherwise it's the way of whatever has the line.)
+    way = this.finishes.now ? null : this._following === 'pin' ? back : this._following === 'mission' ? way : null;
     const text = !way ? '' : way.look ? 'look' : way.here ? 'here' : far(way.metres);
     const turn = way && way.turn !== null && way.turn !== undefined ? (Math.round((way.turn * 180) / Math.PI / TURN) * TURN + 360) % 360 : null;
     if (text === this._far && turn === this._turn) return;
@@ -227,14 +237,22 @@ export class Hud {
 
   /**
    * The line under the count. What's just been finished has it for a few seconds: its name with a
-   * tick, all its steps counted, and its note underneath. Otherwise it's the mission under way's.
+   * tick, all its steps counted, and its note underneath. After that a race that's under way has
+   * it, for its clock; then whatever's being gone back to, with the way there; and then the
+   * mission under way.
    */
   _line() {
     const done = this.finishes.now;
-    const now = done ? { title: done.title, done: done.steps, total: done.steps } : this._current;
+    const pin = !done && this._pin && !this.clock() ? this._pin : null;
+    const now = done ? { title: done.title, done: done.steps, total: done.steps } : pin ? { title: pin.title, done: 0, total: 0 } : this._current;
+    const was = this._following;
+    this._following = done || !now ? null : pin ? 'pin' : 'mission';
+    // (Whose way it was is nobody's now: the next one is written when it's next worked out.)
+    if (was !== this._following) this.way(null);
     this.track.hidden = !now;
     this.track.classList.toggle('done', !!done);
-    if (done) this.track.dataset.kind = done.kind;
+    this.track.classList.toggle('back', !!pin);
+    if (done || pin) this.track.dataset.kind = (done ?? pin).kind;
     else delete this.track.dataset.kind;
     this.trackDone.textContent = done ? done.note : '';
     this.trackDone.hidden = !done;
@@ -243,10 +261,21 @@ export class Hud {
       // (An Easter egg has no steps to count.)
       this.trackCount.textContent = now.total ? `${now.done}/${now.total}` : '';
       this.trackCount.hidden = !now.total;
-      this.trackBar.style.width = `${now.total ? Math.round((now.done / now.total) * 100) : 100}%`;
+      this.trackBar.style.width = `${now.total ? Math.round((now.done / now.total) * 100) : done ? 100 : 0}%`;
     }
-    if (done || !now) this.way(null);
     this._tick();
+  }
+
+  /** What's being gone back to ({ id, kind, title }), or null for nothing: it has the line, and its row in the list says so. */
+  pin(find) {
+    this._pin = find;
+    this._line();
+    if (!this.list.hidden) this._draw();
+  }
+
+  /** The walker's got back to it: it's said over again, as when it was found. (Not over a race's clock.) */
+  recall(entry) {
+    if (!this.clock() && this.finishes.add(entry, true)) this._line();
   }
 
   found(entry, tally, current = null) {
@@ -323,12 +352,35 @@ export class Hud {
         }
         row.append(el('i', 'mh-gem'), say);
         if (r.steps && !r.found && !waits) row.appendChild(el('span', 'mh-n', `${r.count[0]}/${r.count[1]}`));
+        // (What's found, and has a place to be, can be gone back to.)
+        if (r.found && r.back) row.appendChild(this._go(r));
         part.appendChild(row);
       }
       if (hidden) part.appendChild(el('div', 'mh-more', hidden === mine.length ? `${hidden} to find` : `and ${hidden} more to find`));
       out.push(part);
     }
     this.list.replaceChildren(...out);
+  }
+
+  /**
+   * The control on a found row: show the way back to it, or stop showing it. Shown the way, the
+   * list is in the way of it, and shuts; stopped, it stays open for another to be chosen.
+   */
+  _go(r) {
+    const on = this._pin?.id === r.id;
+    const go = el('button', `mh-go${on ? ' on' : ''}`);
+    go.type = 'button';
+    go.setAttribute('aria-pressed', String(on));
+    go.setAttribute('aria-label', on ? `Stop showing the way to ${r.title}` : `Show the way back to ${r.title}`);
+    go.title = on ? 'Stop showing the way' : 'Show the way back';
+    go.appendChild(el('i', 'mh-arrow'));
+    // (A press on it is ours, not the camera's or the stick's.)
+    go.addEventListener('pointerdown', (e) => e.stopPropagation());
+    go.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.revisit(on ? null : r.id)) this.open(false);
+    });
+    return go;
   }
 
   // ------------------------------------------------------------------ for the checks
@@ -345,6 +397,8 @@ export class Hud {
       // (Which way, as it's drawn: degrees round to the right from straight ahead, or null with no arrow.)
       way: this.track.hidden || this.trackWay.hidden ? null : { text: this.trackFar.textContent, turn: this.trackArrow.hidden ? null : this._turn },
       hurry: !this.track.hidden && this.track.classList.contains('hurry'),
+      // (What's being gone back to, while it has the line.)
+      back: this.track.hidden || this._following !== 'pin' ? null : { id: this._pin.id, title: this.trackTitle.textContent },
       toast: this._now && !this._now.going ? { kind: this._now.kind, kicker: this._now.kicker, title: this._now.title } : null,
       waiting: this.queue.length,
       open: !this.list.hidden,

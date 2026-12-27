@@ -12,6 +12,7 @@
  *   engine.journal();      // every entry as the list shows it (what's waiting on another says which: `waits`)
  *   engine.clock();        // the clock on the mission under way, if it's against one: { id, left, within }
  *   engine.way();          // where the mission under way goes next: { id, x, z, r, facing }
+ *   engine.back(id);       // where something that's been found is, to go back to: the same
  *   engine.pass(seconds);  // time that went by with the walker off the street: a race's clock doesn't stop for it
  *
  * An entry is live while it's unfound, everything it comes `after` is found, and the piece of the
@@ -22,6 +23,8 @@
  */
 import { compile } from './triggers.js';
 import { memoryStore } from './store.js';
+
+const ORIGIN = Object.freeze({ x: 0, z: 0 });
 
 export class Engine {
   constructor(pack, { store = memoryStore(), now = () => Date.now() } = {}) {
@@ -44,6 +47,11 @@ export class Engine {
         return it && it.entry.kind !== 'egg' ? it.root : null;
       },
     };
+    /**
+     * …and to say where something that's found is, to go back to: the whole of it, done or not,
+     * and only by way of what's found (an Easter egg that isn't is still nobody's to point at).
+     */
+    this._all = { all: true, has: () => false, of: (id) => (id in this.found ? (this.byId.get(id)?.root ?? null) : null) };
     this._load();
   }
 
@@ -227,6 +235,8 @@ export class Engine {
         note: open ? entry.note : '',
         hint: found ? '' : entry.hint,
         steps: entry.steps ? entry.steps.map((s, i) => ({ title: s.title, done: found || root.has(i) })) : null,
+        // (Can it be gone back to? Only what's found, and has one place to be.)
+        back: found && !!this.back(entry.id),
         // (A mission against the clock says how long it's given.)
         within: entry.steps ? (entry.trigger.within ?? 0) : 0,
         count: [done, total],
@@ -260,6 +270,18 @@ export class Engine {
     if (!it || it.entry.guide === false) return null;
     const to = it.root.where(at, this._ctx);
     return to ? { id: now.id, x: to.x, z: to.z, r: to.r, facing: to.facing } : null;
+  }
+
+  /**
+   * Where something that's been found is, to go back to: { id, x, z, r, facing }. A place or an
+   * Easter egg is where it was found. A mission is where it began, if it was done in order, or
+   * else whichever of its steps is nearest to `at`. Null for what isn't found (nothing is given
+   * away by asking), and for what has no one place.
+   */
+  back(id, at = this._at ?? ORIGIN) {
+    const it = id in this.found ? this.byId.get(id) : null;
+    const to = it ? it.root.where(at, this._all) : null;
+    return to ? { id, x: to.x, z: to.z, r: to.r, facing: to.facing } : null;
   }
 
   /** The clock on the mission that's under way, if it's against one: { id, left, within } in seconds, or null. */

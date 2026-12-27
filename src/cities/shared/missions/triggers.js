@@ -15,7 +15,9 @@
  *   node.where(at, ctx)      where on the ground it's to be done, for whoever points the way: the
  *                            nearest place to `at` that's still to do, as { x, z, r, facing } (a
  *                            box is the nearest point of itself, with no r), or null if it has
- *                            no one place (a zone). `ctx`: { has(id), of(id) }: is
+ *                            no one place (a zone that doesn't say where in it to make for). With `ctx.all` it's where the whole of it
+ *                            is, done or not: the nearest of all its places, or where it begins
+ *                            if it's done in order (Engine.back). `ctx`: { has(id), of(id) }: is
  *                            that entry found, and its own node (a 'found' is done at the places
  *                            of the entries it waits for)
  *
@@ -103,7 +105,11 @@ const LEAF = {
       where: (at) => ({ x: clamp(at.x, minX, maxX), z: clamp(at.z, minZ, maxZ), r: 0, facing: spec.facing ?? null }),
     };
   },
-  zone: (spec) => ({ ...once, test: (at) => at.zone === spec.id }),
+  zone(spec) {
+    // (No one place, unless it says where in it to make for.)
+    const place = spec.at ? Object.freeze({ x: spec.at[0], z: spec.at[1], r: spec.r, facing: null }) : null;
+    return { ...once, test: (at) => at.zone === spec.id, where: () => place };
+  },
   found: (spec) => ({
     ...once,
     test: (at, dt, has) => has(spec.ids ?? spec.kind),
@@ -143,7 +149,7 @@ const GROUP = {
       },
       count: () => [done.size, kids.length],
       has: (i) => done.has(i),
-      where: (at, ctx) => nearest(at, kids.map((k, i) => (done.has(i) ? null : k.where(at, ctx)))),
+      where: (at, ctx) => nearest(at, kids.map((k, i) => (done.has(i) && !ctx?.all ? null : k.where(at, ctx)))),
       waiting: () => kids.flatMap((k, i) => (done.has(i) ? [] : k.waiting())),
       keep: () => (done.size ? [...done].sort((a, b) => a - b) : undefined),
       take(v) {
@@ -204,7 +210,7 @@ const GROUP = {
         return i >= kids.length;
       },
       left: () => (timed && i > 0 && i < kids.length ? Math.max(0, spec.within - t) : null),
-      where: (at, ctx) => (i < kids.length ? kids[i].where(at, ctx) : null),
+      where: (at, ctx) => (ctx?.all ? kids[0].where(at, ctx) : i < kids.length ? kids[i].where(at, ctx) : null),
       pass(dt) {
         if (timed && i > 0 && i < kids.length && dt > 0) t += dt;
       },

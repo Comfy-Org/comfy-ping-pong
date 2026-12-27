@@ -19,6 +19,11 @@
  * None of it happens on the stream (mode.js: onAir), behind the curtain, off the street, or while
  * a picture's being taken; and none of it starts until the game's own welcome has had its say.
  *
+ * Something that's been found can be gone back to: the list has a control for it (Hud.js), which
+ * asks revisit(id). The tracker then shows the way there, as it does for a mission's next step,
+ * until the walker arrives, and says the find over again when it does. Nothing is put in the
+ * scene for it.
+ *
  * What's found is also said on the game's own bus, for anything else that cares to listen:
  * game.on('missionFound', ({ id, kind, city, tally }) => …), and 'missionStep'.
  */
@@ -61,6 +66,8 @@ export class Missions {
     this._shown = -1;
     this._off = 0;
     this._begun = false;
+    /** What the walker's being shown the way back to (an entry's id), or null. */
+    this.revisiting = null;
     this._at = { x: 0, z: 0, speed: 0, zone: '', lookX: 0, lookZ: 0, built: (id) => this._built(id) };
 
     this.engine.on('found', ({ entry, tally }) => {
@@ -75,6 +82,8 @@ export class Missions {
     });
     this.engine.on('lapse', ({ entry }) => this.hud?.lapse(entry, this.engine.current()));
     this.engine.on('reset', ({ tally }) => {
+      // (Nothing's gone back to that isn't found any more.)
+      if (this.revisiting && !this.engine.has(this.revisiting)) this.revisit(null);
       this.hud?.forget?.();
       this.hud?.tally(tally, this.engine.current());
     });
@@ -116,7 +125,16 @@ export class Missions {
         this._shown = this.engine.rev;
         hud.tally(this.engine.tally(), this.engine.current());
       }
-      hud?.way?.(this._way(at));
+      // Somewhere to go back to: the way there, until the walker's in the place; and then it's said over again.
+      let back = this.revisiting ? this._toward(this.engine.back(this.revisiting, at), at, false) : null;
+      if (back?.here) {
+        const { entry } = this.engine.byId.get(this.revisiting);
+        this.revisit(null);
+        this.game.sfx?.ready?.();
+        hud?.recall?.(entry);
+        back = null;
+      }
+      hud?.way?.(this._way(at), back);
     }
     this._offer(ex);
   }
@@ -133,9 +151,21 @@ export class Missions {
 
   _hud() {
     if (this.hud || !this.Hud) return this.hud;
-    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, rows: () => this.engine.journal(), clock: () => this.engine.clock(), env: this.env, game: this.game });
+    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, rows: () => this.engine.journal(), clock: () => this.engine.clock(), revisit: (id) => this.revisit(id), env: this.env, game: this.game });
     this.hud.tally(this.engine.tally(), this.engine.current());
     return this.hud;
+  }
+
+  /**
+   * Show the way back to something that's been found (its id), or stop showing it (null). Only
+   * what's found and has one place to be can be gone back to: true if the way is being shown.
+   * It's let go of when the walker gets there.
+   */
+  revisit(id = null) {
+    const entry = id && this.engine.back(id, this._at) ? this.engine.byId.get(id).entry : null;
+    this.revisiting = entry ? entry.id : null;
+    this.hud?.pin?.(entry ? { id: entry.id, kind: entry.kind, title: entry.title } : null);
+    return !!entry;
   }
 
   /**
@@ -145,11 +175,15 @@ export class Missions {
    * it's `here`; and if the place is a view, the way is to what's looked at from it (`look`).
    */
   _way(at) {
-    const to = this.engine.way(at);
+    return this._toward(this.engine.way(at), at);
+  }
+
+  /** The same of any place (`to`: { id, x, z, r, facing }, or null). `views`: is a view's place somewhere to look from, or only somewhere to be? */
+  _toward(to, at, views = true) {
     if (!to) return null;
     const d = Math.hypot(to.x - at.x, to.z - at.z);
     const here = d <= to.r;
-    const look = here && !!to.facing;
+    const look = views && here && !!to.facing;
     const dx = (look ? to.facing[0] : to.x) - at.x;
     const dz = (look ? to.facing[1] : to.z) - at.z;
     // (To the right of the way the eye is turned (x, z) is (-z, x): the camera's own +x.)
@@ -241,6 +275,7 @@ export class Missions {
       onAir: onAir(this.game, this.env),
       tally: this.engine.tally(),
       current: this.engine.current(),
+      revisiting: this.revisiting,
       spots: this._mine.map((s) => ({ id: s.find, label: s.label, x: s.x, z: s.z, r: s.r })),
       hud: this.hud?.state ?? null,
     };

@@ -89,7 +89,8 @@ export const pack = {
     {
       id: 'the-plaza', kind: 'discovery', title: 'The Plaza',
       note: 'A stone terrace a few steps above the street, between the arena and the concert hall.',
-      trigger: { type: 'zone', id: 'scope-plaza' },
+      // (Found anywhere on the terrace; gone back to where the game sets you down on it.)
+      trigger: { type: 'zone', id: 'scope-plaza', at: [30, 78], r: 8 },
     },
     {
       id: 'great-dome', kind: 'discovery', title: 'The Great Dome',
@@ -126,7 +127,8 @@ export const pack = {
       id: 'the-green', kind: 'discovery', title: 'The Green',
       note: 'A lawn in the middle of downtown, its paths meeting at a ring of flowers.',
       hint: 'A lawn, some blocks south',
-      trigger: { type: 'zone', id: 'macarthur-center-green' },
+      // (Found anywhere on the lawn; gone back to the middle of it, where the paths meet.)
+      trigger: { type: 'zone', id: 'macarthur-center-green', at: [-32, 326], r: 10 },
     },
     {
       id: 'light-rail', kind: 'discovery', title: 'Light Rail Platform',
