@@ -51,34 +51,46 @@ export function cupola(mass, centre, eaves) {
   drum(4.87, 17.02, 17.23, stone);
   const lantern = circle(centre, 4.13, 16);
   mass.block(lantern, { base: 17.23, top: 21.59, tone: granite, edges: false });
-  around(mass, lantern, ({ length: w, band, panel }) => {
-    panel(0.08, w - 0.08, 17.44, 20.24, roofs[1], 0.025);
+  around(mass, lantern, ({ length: w, band, panel, point }) => {
+    // Recess the blades between the stiles. A two-point section gives
+    // each sloping louvre an underside visible from the steps.
+    panel(0.08, w - 0.08, 17.44, 20.24, slate, 0.025);
+    const cut = d => [point(0.1, d), point(w - 0.1, d)];
+    const lip = cut(0.109), back = cut(0.033);
     for (let j = 0; j < 18; j++) {
       const y = 17.48 + j * 0.15;
-      panel(0.1, w - 0.1, y, y + 0.13, granite, 0.052, silver);
+      mass.loft(lip, back, y, y + 0.122, silver);
     }
-    band(w / 2 - 0.04, w / 2 + 0.04, 17.4, 20.26, 0.11, lintel);
-    for (const y of [17.36, 18.78, 20.18]) band(0, w, y, y + 0.105, 0.13, lintel);
-    panel(0.13, w - 0.13, 20.47, 21.31, cornice, 0.033);
-    panel(0.19, w - 0.19, 20.5, 21.23, stone, 0.049);
+    for (const x of [0.08, w / 2, w - 0.08]) band(x - 0.041, x + 0.041, 17.4, 20.26, 0.147, lintel);
+    for (const y of [17.36, 18.78, 20.18]) band(0, w, y, y + 0.105, 0.161, lintel);
+    band(0, w, 20.285, 20.39, 0.191, stone);
+    panel(0.13, w - 0.13, 20.47, 21.31, roofs[1], 0.033);
+    band(0.18, w - 0.18, 20.5, 21.25, 0.091, stone);
+    band(0, w, 21.34, 21.46, 0.168, lintel);
   });
   for (const p of circle(centre, 4.64, 16)) {
     const rim = r => circle(p, r, 10);
     mass.block(rim(0.33), { base: 17.18, top: 17.39, tone: lintel, edges: false });
-    mass.loft(rim(0.265), rim(0.223), 17.39, 21.32, stucco);
+    mass.loft(rim(0.314), rim(0.265), 17.39, 17.49, granite);
+    mass.loft(rim(0.265), rim(0.223), 17.49, 21.22, stucco);
+    mass.block(rim(0.254), { base: 21.22, top: 21.32, tone: stone, soffit: true, edges: false });
     mass.loft(rim(0.24), rim(0.34), 21.32, 21.48, granite, { soffit: true });
     mass.block(rim(0.35), { base: 21.48, top: 21.59, tone: lintel, edges: false });
   }
-  drum(4.99, 21.59, 21.88, stone);
-  drum(5.09, 21.88, 22.01, cornice);
+  // A deep shadow line separates the column heads from the attic.
+  drum(4.99, 21.59, 21.77, stone);
+  drum(5.03, 21.77, 21.84, lintel);
+  drum(4.97, 21.84, 21.93, roofs[1]);
+  drum(5.09, 21.93, 22.01, cornice);
   drum(5.19, 22.01, 22.17, lintel);
   drum(4.91, 22.17, 22.77, granite);
   around(mass, circle(centre, 4.91, 16), ({ length, panel }) => {
-    panel(0.13, length - 0.13, 22.23, 22.7, cornice, 0.026);
-    panel(0.18, length - 0.18, 22.26, 22.64, stucco, 0.043);
+    panel(0.13, length - 0.13, 22.23, 22.7, roofs[1], 0.026);
+    panel(0.18, length - 0.18, 22.26, 22.65, stucco, 0.043);
   });
   drum(5, 22.77, 22.89, lintel);
-  drum(4.78, 22.89, 23.04, silver, 48);
+  drum(4.78, 22.89, 22.98, roofs[1], 48);
+  drum(4.84, 22.98, 23.04, silver, 48);
 
   // The seams and their shell use identical latitudes and meet at
   // the round cap. Ease each raised seam into a wider foot at the skirt.
@@ -92,7 +104,14 @@ export function cupola(mass, centre, eaves) {
       mass.loft(section(a), section(b), y(a), y(b), tone, { cap: i === 9 });
     }
   };
-  course(rim, stucco);
+  // Lap joints follow the shell's actual facets. The standing seams
+  // pass over them, uninterrupted from the spring line to the collar.
+  course(rim, FRONTAGE.exchangeStone);
+  for (let j = 1; j < 10; j += 2) {
+    const a = j * crown / 10, b = (j + 1) * crown / 10;
+    const joint = t => circle(centre, radius(a) + 0.009 + t * (radius(b) - radius(a)), 48);
+    mass.loft(joint(0), joint(0.045), y(a), y(a) + 0.045 * (y(b) - y(a)), silver);
+  }
   for (let i = 0; i < 16; i++) {
     const u = Math.cos(i * Math.PI / 8), v = Math.sin(i * Math.PI / 8);
     const at = (r, d) => [centre[0] + u * r - v * d, centre[1] + v * r + u * d];
@@ -103,7 +122,8 @@ export function cupola(mass, centre, eaves) {
   }
   const cap = y(crown);
   drum(1.11, cap, cap + 0.12, granite);
-  drum(0.99, cap + 0.12, cap + 0.56, stucco);
+  drum(0.99, cap + 0.12, cap + 0.48, stucco);
+  drum(1.04, cap + 0.48, cap + 0.56, roofs[1]);
   drum(1.13, cap + 0.56, cap + 0.7, lintel);
   mass.loft(circle(centre, 1.12, 16), circle(centre, 0.18, 16), cap + 0.7, cap + 0.88, silver, { cap: true });
   drum(0.062, cap + 0.88, cap + 6.86, lintel, 8);

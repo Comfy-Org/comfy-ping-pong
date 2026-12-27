@@ -1,0 +1,110 @@
+import { FRONTAGE as t, TONES } from '../materials.js';
+import { circle } from './MemorialDome.js';
+
+const [stone, granite, stucco] = TONES.commercial;
+
+// The register views show smooth, gently tapering shafts with a
+// fine joint below mid-height. Turn the mouldings around the same
+// axis as the shaft so the highlights continue through the neck.
+export function porticoColumn(mass, { point, rect, band }, x, landing, beam) {
+  const centre = point(x, -2.13);
+  const ring = radius => circle(centre, radius, 32);
+  const square = rect(x - 1, x + 1, -1.13, -3.13);
+  mass.block(square, { base: landing, top: landing + 0.3, tone: stone, edges: false });
+  const profile = (y, r, courses) => {
+    for (const [height, radius, tone] of courses) {
+      mass.loft(ring(r), ring(radius), y, y + height, tone);
+      y += height;
+      r = radius;
+    }
+  };
+  profile(landing + 0.3, 0.94, [
+    [0.04, 0.985, granite], [0.064, 0.99, t.lintel], [0.058, 0.949, stone],
+    [0.035, 0.897, t.cornice], [0.045, 0.927, granite], [0.045, 0.909, stucco],
+    [0.033, 0.88, stone],
+  ]);
+  // A slight convexity above the plinth softens the taper.
+  const foot = landing + 0.62, height = beam - 0.82 - foot;
+  const radius = u => 0.88 - 0.12 * u + 0.036 * Math.sin(Math.PI * u);
+  const cuts = [0, 0.211, 0.214, 0.5, 0.75, 1];
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1], b = cuts[i];
+    mass.loft(ring(radius(a)), ring(radius(b)), foot + a * height, foot + b * height,
+      i === 2 ? t.cornice : t.precast);
+  }
+  profile(beam - 0.82, 0.76, [
+    [0.033, 0.811, stone], [0.045, 0.811, t.lintel], [0.022, 0.765, t.cornice],
+    [0.134, 0.765, t.precast], [0.04, 0.822, granite], [0.042, 0.822, t.lintel],
+    [0.036, 0.794, t.cornice], [0.114, 0.945, stone], [0.062, 0.98, stucco],
+    [0.052, 0.98, t.lintel],
+  ]);
+  mass.block(square, { base: beam - 0.24, top: beam, tone: stone, soffit: true, edges: false });
+  band(x - 0.88, x + 0.88, beam - 0.17, beam, -0.29, stone, -1.13);
+}
+
+// Each bronze rail bends over the bottom riser and levels out on
+// the landing. Elliptical cuts keep the inclined handhold as thick
+// as the upright where it turns. The sockets stay on the treads.
+export function stairRail(mass, { point, rect }, x, landing) {
+  const section = (d, radius, stretch = 1) => Array.from({ length: 10 }, (_, i) => {
+    const a = Math.PI * i / 5;
+    return point(x + radius * Math.cos(a), d - radius * stretch * Math.sin(a));
+  });
+  for (const [d, base] of [[-0.1, landing / 6], [-1.49, landing]]) {
+    const socket = (r, y, h, tone) => mass.block(section(d, r), {
+      base: base + y, top: base + y + h, tone, edges: false,
+    });
+    socket(0.079, 0, 0.039, t.bronze);
+    socket(0.058, 0.039, 0.068, t.shop);
+    socket(0.034, 0.107, 0.746, t.bronze);
+    socket(0.044, 0.823, 0.052, t.shop);
+  }
+  const grip = (d, stretch) => section(d, 0.034, stretch);
+  mass.loft(grip(-0.1, 1), grip(-0.119, 1.12), 1.064, 1.113, t.bronze);
+  mass.loft(grip(-0.119, 1.12), grip(-0.154, 1.4), 1.113, 1.153, t.bronze);
+  mass.loft(grip(-0.154, 1.4), grip(-1.168, 1.4), 1.153, 2.145, t.bronze);
+  mass.loft(grip(-1.168, 1.4), grip(-1.224, 1.85), 2.145, 2.18, t.bronze, { cap: true });
+  const level = r => rect(x - r, x + r, -1.18, -1.526);
+  mass.loft(level(0.019), level(0.034), 2.139, 2.163, t.bronze, { soffit: true });
+  mass.loft(level(0.034), level(0.02), 2.163, 2.202, t.bronze, { cap: true });
+  mass.loft(grip(-1.49, 1), grip(-1.49, 1), 2.12, 2.165, t.bronze);
+}
+
+// The joinery sits inside the existing doorway, behind the outer
+// stone jambs. The garden doors have a lower sill and shorter leaves.
+export function doorTrim({ panel, band }, x, garden) {
+  const d = garden ? 0.126 : -0.28;
+  const half = garden ? 0.88 : 1.08, head = garden ? 3.11 : 4.76;
+  const bottom = garden ? 0.09 : 1.34, transom = garden ? 3.87 : 5.91;
+  const rail = (l, r, y, h, tone) => band(l, r, y, y + h, d, tone, d - 0.07);
+  rail(x - half, x + half, head - 0.055, 0.068, t.bronze);
+  rail(x - half, x + half, transom, 0.061, t.stationBrick);
+  for (const s of [-1, 1]) {
+    const u = x + s * half;
+    rail(u - 0.043, u + 0.043, bottom, head - bottom, t.bronze);
+    const a = x + s * half / 2;
+    const w = garden ? 0.31 : 0.38, y = garden ? 1.62 : 2.39;
+    for (const z of [y, head - 0.17]) rail(a - w, a + w, z - 0.034, 0.048, t.bronze);
+    for (const v of [a - w, a + w]) panel(v - 0.022, v + 0.022, y, head - 0.17, t.bronze, d);
+    if (garden) {
+      const pull = x + s * 0.102;
+      rail(a - 0.41, a + 0.41, 0.09, 0.126, t.shop);
+      for (const h of [1.03, 1.49]) rail(pull - 0.039, pull + 0.039, h, 0.059, t.bronze);
+      band(pull - 0.022, pull + 0.022, 1.04, 1.54, 0.165, t.shop, 0.118);
+    } else {
+      // Inner red casing and returns in the deep stone reveal.
+      band(u - 0.045, u + 0.045, head, transom, -0.24, t.stationBrick, -0.44);
+      const jamb = x + s * 1.194;
+      band(jamb - 0.063, jamb + 0.063, bottom, 6.06, -0.085, t.stationBrick, -0.46);
+      rail(a - 0.4, a + 0.4, 2.21, 0.052, t.bronze);
+      for (const h of [2.24, 2.84]) {
+        const pull = x + s * 0.116;
+        band(pull - 0.064, pull + 0.064, h, h + 0.124, -0.27, t.bronze, -0.405);
+      }
+    }
+  }
+  for (let i = -1; i <= 1; i++) {
+    const a = x + i * half / 2;
+    rail(a - 0.025, a + 0.025, head + 0.07, transom - head - 0.07, t.stationBrick);
+  }
+}
