@@ -6,15 +6,22 @@ import { beam, turned } from './WaterfrontFixtures.js';
 // Local +z faces the walk. The gaps above the pavement stay open.
 const bay=2.46;
 const uprightStart=.33,uprightPitch=.20;
-const ironBay=1.84,ironStart=.046,ironPitch=(ironBay-2*ironStart)/16;
+// A plain interval separates the first full cross from each post.
+const ironBay=1.84,ironStart=.048,crosses=8;
+const intervals=2*crosses+2,ironPitch=(ironBay-2*ironStart)/intervals;
 
 function railPanel(batch,stone) {
   // Sweep the sill and coping between posts. Their ends are buried
   // inside the posts, including where the run turns by the piazza.
+  const ends=[.12,.26,bay-.26,bay-.12];
   function sweep(profile) {
     for(let i=0;i<profile.length;i++){
       const [d,y]=profile[i],[e,h]=profile[(i+1)%profile.length];
-      batch.quad(stone,[.08,y,d],[bay-.08,y,d],[bay-.08,h,e],[.08,h,e]);
+      // The shorter end facets carry the contact shade at each socket.
+      for(let j=1;j<ends.length;j++){
+        const a=ends[j-1],b=ends[j];
+        batch.quad(stone,[a,y,d],[b,y,d],[b,h,e],[a,h,e]);
+      }
     }
   }
   // Recessed joint under the bevel of the lower rail, visible from
@@ -25,8 +32,8 @@ function railPanel(batch,stone) {
     [.114,1.041],[0,1.046],[-.114,1.041],[-.127,1.027],[-.127,.966],[-.115,.956]]);
   // Short flared sockets ease the chamfered uprights into the sill.
   // Split below the coping to confine its shade to the upper ends.
-  const corners=[[-.048,-.065],[.048,-.065],[.048,.059],[.040,.067],[-.040,.067],[-.048,.059]];
-  const rings=[[.25,1.16],[.29,1],[.825,1],[.927,1]];
+  const corners=[[-.046,-.064],[.046,-.064],[.046,.055],[.035,.066],[-.035,.066],[-.046,.055]];
+  const rings=[[.25,1.23],[.275,1.23],[.302,1],[.825,1],[.927,1]];
   for(let i=0;i<10;i++){
     const u=uprightStart+i*uprightPitch;
     for(let j=0;j<corners.length;j++){
@@ -45,7 +52,9 @@ function railPost(batch,stone) {
     [r-.014,r],[-r+.014,r],[-r,r-.014],[-r,-r+.014]].map(([x,z])=>[x,y,z]);
   // Continue the footing into the lower apron beyond the public paving.
   let rim=section(-.21,.169);
-  for(const [y,r] of [[.056,.169],[.087,.154],[.174,.154],[1.029,.154],[1.033,.147],[1.044,.147],[1.05,.154],[1.067,.154],[1.083,.138]]){
+  for(const [y,r] of [[.042,.169],[.067,.169],[.083,.157],[.092,.157],[.097,.154],
+    [.179,.154],[.94,.154],[1.016,.154],[1.022,.145],[1.034,.145],
+    [1.041,.161],[1.067,.161],[1.084,.138]]){
     const next=section(y,r);
     for(let j=0;j<8;j++){
       const k=(j+1)%8;
@@ -75,11 +84,15 @@ function contactTile(iron=false){
     const z=(j+.5)/96*(front+rear)-rear,d=Math.abs(z);
     const dx=x-first-Math.max(0,Math.round((x-first)/pitch))*pitch;
     const foot=Math.hypot(Math.max(0,Math.abs(x)-radius),Math.max(0,d-radius));
-    const sill=iron ? .21*Math.exp(-d*d*90) : .32*Math.exp(-d*d*29);
-    const bar=.075*Math.exp(-((dx/pitch)**2*13+d*d*(iron ? 70 : 26)));
+    // Contact at the plate, softer skylight occlusion below the rail.
+    // Let the faint upright shadows fall just forward of the sill.
+    const core=Math.exp(-foot*(iron ? 47 : 34));
+    const ambient=Math.exp(-foot*(iron ? 13 : 10));
+    const sill=iron ? .26*Math.exp(-d*d*117) : .38*Math.exp(-d*d*37);
+    const bar=(iron ? .075 : .093)*Math.exp(-((dx/pitch)**2*9+(z-.07)**2*(iron ? 72 : 40)));
     const fade=THREE.MathUtils.smoothstep(z,-rear,-rear*.68);
     const weight=iron ? THREE.MathUtils.smoothstep(x,-bleed,bleed) : 1;
-    const alpha=weight*fade*(.67*Math.exp(-foot*(iron ? 24 : 17))+sill+bar);
+    const alpha=weight*fade*(.64*core+.28*ambient+sill+bar);
     pixels.data.set([24,23,22,255*alpha],4*(j*256+i));
   }
   ctx.putImageData(pixels,0,0);
@@ -107,7 +120,7 @@ function install(batch,parent,name,placements,build,finish){
   const pos=geo.getAttribute('position'),colors=new Float32Array(pos.count*3);
   const gray=new THREE.Color();
   for(let i=0;i<pos.count;i++){
-    const tint=finish(pos.getY(i),pos.getZ(i));
+    const tint=finish(pos.getY(i),pos.getZ(i),pos.getX(i));
     const color=typeof tint==='number' ? gray.setScalar(tint) : tint;
     color.toArray(colors,i*3);
   }
@@ -159,15 +172,19 @@ export function buildEmbarcaderoRailing(parent,batch,wall,ground,solid,shore){
   }
   stone.vertexColors=true;
   install(batch,parent,'Embarcadero concrete posts',posts,cast(railPost),y=>{
-    if(y<.17)return y<.06 ? .43 : .74;
-    if(y>1.03 && y<1.05)return .38;
-    return 1;
+    if(y<.05)return .34;
+    if(y<.09)return .86;
+    if(y<.17)return .58;
+    if(y>1.02 && y<1.04)return .35;
+    return y>1.012 && y<1.02 ? .67 : 1;
   });
-  install(batch,parent,'Embarcadero open panels',panels,cast(railPanel),(y,z)=>{
-    if(y<.20)return y<.185 ? .78 : .32;
-    if(y<.26)return Math.abs(z)<.085 ? .54 : .88;
-    if(y>.92 && y<.96)return Math.abs(z)<.085 ? .37 : .61;
-    return 1;
+  install(batch,parent,'Embarcadero open panels',panels,cast(railPanel),(y,z,x)=>{
+    const end=Math.min(x,bay-x)<.13 ? .49 : 1;
+    if(y<.20)return end*(y<.185 ? .78 : .32);
+    if(y<.26)return end*(Math.abs(z)<.085 ? .37 : .88);
+    if(y<.28)return .73;
+    if(y>.92 && y<.96)return end*(Math.abs(z)<.085 ? .35 : .61);
+    return end;
   });
   batch.instanceFixture(parent,'Embarcadero rail contact',shadows,b=>contactPanel(b));
 }
@@ -177,8 +194,8 @@ export function buildEmbarcaderoRailing(parent,batch,wall,ground,solid,shore){
 function grille(batch,w,metal){
   const pitch=ironPitch;
   const rail=(x,y,u,h,r,d=0)=>beam(batch,metal,[x,y,d],[u,h,d],r);
-  rail(0,.108,ironBay,.108,.036);
-  rail(0,.843,ironBay,.843,.032);
+  rail(0,.108,ironBay,.108,.028);
+  rail(0,.843,ironBay,.843,.024);
   rail(0,.966,ironBay,.966,.018);
   rail(0,1.072,ironBay,1.072,.032);
   // Rounded crown, rolled lips and a flat underside seated on the carrier.
@@ -188,13 +205,15 @@ function grille(batch,w,metal){
     const [z,y]=profile[i],[d,h]=profile[(i+1)%profile.length];
     batch.quad(metal,[.03,y,z],[ironBay-.03,y,z],[ironBay-.03,h,d],[.03,h,d]);
   }
-  for(let i=1;i<16;i++){
+  for(let i=1;i<intervals;i++){
     const x=ironStart+i*pitch;
-    rail(x,.11,x,1.08,.019);
-    if(i%2===0)continue;
-    rail(x-pitch,.85,x+pitch,1.08,.021,-.003);
-    rail(x+pitch,.85,x-pitch,1.08,.021,.003);
-    w.box(metal,x-.023,x+.023,.943,.989,-.022,.022);
+    rail(x,.11,x,1.08,.016);
+    if(i%2)continue;
+    // Offset the two flat straps and seat their crossing in a raised boss.
+    rail(x-pitch,.85,x+pitch,1.08,.017,-.005);
+    rail(x+pitch,.85,x-pitch,1.08,.017,.005);
+    w.box(metal,x-.021,x+.021,.945,.987,-.019,.019);
+    w.panel(metal,x-.014,x+.014,.952,.98,.0205);
   }
 }
 
@@ -215,27 +234,35 @@ export function buildApronRail(parent,batch,wall,runs){
       if(endPost && i===path.length-1)posts.push(place(w.length));
     }
   }
-  const enamel=new THREE.Color('#284d49'),recess=new THREE.Color('#193332');
-  const brown=new THREE.Color('#80482e'),lip=new THREE.Color('#55301f'),crown=new THREE.Color('#a06d47');
+  const enamel=new THREE.Color('#174449'),recess=new THREE.Color('#10282d');
+  const edge=new THREE.Color('#396469'),band=new THREE.Color('#1e3438');
+  const brown=new THREE.Color('#73432e'),lip=new THREE.Color('#482820'),crown=new THREE.Color('#b58056');
   install(batch,parent,'Embarcadero iron posts',posts,(part,w)=>{
     w.box(metal,-.073,.073,-.06,.022,-.073,.073);
     for(const x of [-.052,.052])for(const z of [-.052,.052]){
       turned(part,metal,x,z,[[.022,.011],[.032,.011],[.034,0]],6);
     }
-    turned(part,metal,0,0,[[.022,.062],[.043,.062],[.051,.058],[.077,.048],
-      [.087,.048],[.091,.053],[.124,.053],[.129,.048],[.817,.048],[.82,.054],[.87,.054],
-      [.874,.048],[1.06,.048],[1.065,.057],[1.126,.057],[1.133,.047],[1.147,.047],
-      [1.152,.066],[1.16,.066],[1.164,.063],[1.19,.063],[1.198,.055],[1.213,.024],[1.216,0]],12);
+    turned(part,metal,0,0,[[.022,.064],[.038,.064],[.045,.059],[.052,.059],[.075,.048],
+      [.087,.048],[.091,.054],[.124,.054],[.129,.048],[.817,.048],[.82,.055],[.87,.055],
+      [.874,.048],[1.036,.048],[1.044,.057],[1.114,.057],[1.12,.048],[1.144,.048],
+      [1.148,.064],[1.155,.064],[1.159,.061],[1.187,.061],[1.194,.056],[1.216,0]],12);
   },y=>{
-    if(y>1.195)return crown;
-    if(y>1.162)return brown;
-    if(y>1.155)return lip;
-    return y>1.13 || y<.025 ? recess : enamel;
+    if(y>1.192)return crown;
+    if(y>1.157)return brown;
+    if(y>1.146)return lip;
+    if(y>1.118 || y<.025)return recess;
+    // Shade the lower faces of both collars and pick out the rolled rims.
+    if(y>1.04)return y>1.11 ? edge : band;
+    if(y>.818 && y<.872)return y>.86 ? edge : band;
+    if(y<.049)return y<.04 ? band : edge;
+    return enamel;
   });
   install(batch,parent,'Embarcadero cross panels',panels,(part,w)=>grille(part,w,metal),(y,z)=>{
     if(y>1.124)return crown;
     if(y>1.096)return brown;
-    return y>1.087 && Math.abs(z)>.025 ? lip : enamel;
+    if(y>1.087 && Math.abs(z)>.025)return lip;
+    if(y>.94 && y<.99 && z>.018)return z>.020 ? edge : recess;
+    return y<.124 ? band : enamel;
   });
   batch.instanceFixture(parent,'Embarcadero iron contact',panels,b=>contactPanel(b,true));
 }
