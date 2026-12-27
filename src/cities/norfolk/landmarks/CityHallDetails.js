@@ -1,5 +1,23 @@
 import { FRONTAGE as t } from '../materials.js';
 import { around } from './StreetFront.js';
+import { bar } from './NorthTrim.js';
+
+// A second recessed curve follows the spokes of the annex fanlights.
+// The radial joints stop at the spring blocks and the projecting key.
+function archivolt(mass, f, x) {
+  const y = 6.57;
+  const pt = (r, a) => [x + r * Math.cos(a), y + r * Math.sin(a)];
+  for (let j = 0; j < 12; j++) {
+    const a = j * Math.PI / 12, b = (j + 1) * Math.PI / 12;
+    bar(mass, f, ...pt(0.61, a), ...pt(0.61, b), 0.032, 0.213, t.lintel);
+    if (j && j !== 6) bar(mass, f, ...pt(1.041, a), ...pt(1.194, a), 0.021, 0.143, t.cornice);
+  }
+  for (const s of [-1, 1]) {
+    const u = x + s * 1.103;
+    f.band(u - 0.075, u + 0.075, 4.52, 4.727, 0.211, t.precast);
+    f.band(u - 0.106, u + 0.106, 6.438, 6.495, 0.216, t.cornice);
+  }
+}
 
 // Stonework and joinery on the three approaches east of the memorial.
 // The return walls are already shortened to the survey chord by NorthFronts.
@@ -37,9 +55,10 @@ export function entranceLights({ band, panel }, x, pitch, museum) {
 // The tall arched lights of the annex take the same divided lower
 // sashes as the memorial across the court. Fluted pilasters rise to
 // a dentil course, with recessed panels below the display windows.
-export function annexBay(f, x, pitch, door) {
-  const { band, panel } = f;
+export function annexBay(mass, f, x, pitch, door) {
+  const { band, panel, rect } = f;
   const half = pitch / 2;
+  archivolt(mass, f, x);
   for (const s of [-1, 1]) {
     const d = x + s * 0.51;
     panel(d - 0.023, d + 0.023, 4.51, 6.56, t.lintel, 0.143);
@@ -56,7 +75,20 @@ export function annexBay(f, x, pitch, door) {
     const u = x - half + pitch * (i + 0.5) / 10;
     band(u - 0.094, u + 0.094, 8.2, 8.38, 0.281, t.lintel, 0.089);
   }
-  if (door) return;
+  if (door) {
+    // Tapered bronze brackets and small boxed lanterns beneath the
+    // entrance hood. The steps and both door leaves stay clear.
+    for (const s of [-1, 1]) {
+      const u = x + s * (half - 0.427);
+      const brace = d => rect(u - 0.067, u + 0.067, d, d - 0.143);
+      mass.loft(brace(0.269), brace(1.109), 2.716, 3.292, t.bronze);
+      band(u - 0.089, u + 0.089, 2.64, 3.31, 0.248, t.bronze);
+      const lamp = x + s * 0.907;
+      band(lamp - 0.21, lamp + 0.21, 3.215, 3.3, 1.04, t.bronze, 0.62);
+      band(lamp - 0.161, lamp + 0.161, 3.163, 3.215, 0.991, t.shop, 0.669);
+    }
+    return;
+  }
   const n = Math.max(2, Math.round((pitch - 0.78) / 1.42)), span = (pitch - 0.78) / n;
   for (let j = 0; j < n; j++) {
     const a = x - half + 0.39 + j * span, b = a + span;

@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
-import { face } from './StreetFront.js';
+import { face, lights, sash } from './StreetFront.js';
+import { rainPipe } from './SouthRows.js';
 import { bar, doors } from './NorthTrim.js';
 
 // Short commercial lots on West Tazewell and the service lane behind
@@ -10,7 +11,84 @@ const shops = new Map([
   [408624579, [0]], [408624580, [0]],
 ]);
 
-export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors) {
+// The narrow passage between the brick and buff shops has only
+// high service lights at grade. Keep the drain shoes against the
+// wall and carry the brick heads across the smaller upper sashes.
+export function shopReturn(mass, glass, f, top) {
+  const { length, rect, band, panel } = f;
+  for (const u of [0.57, length - 0.57]) {
+    rainPipe(f, u, top - 0.63);
+    const hopper = r => rect(u - r, u + r, r + 0.116, 0.043);
+    mass.loft(hopper(0.057), hopper(0.181), top - 1.03, top - 0.699, t.bronze);
+    band(u - 0.209, u + 0.209, top - 0.713, top - 0.569, 0.322, t.slate);
+  }
+  for (let j = 0; j < 5; j++) {
+    const x = (j + 0.5) * length / 5;
+    const head = top - 1.42, sill = head - 1.996;
+    sash(glass, f, x, 1.225, sill, head, j);
+    for (const y of [sill + 0.54, head - 0.456]) panel(x - 0.596, x + 0.596, y, y + 0.033, t.lintel, 0.117);
+    band(x - 0.741, x + 0.741, sill - 0.129, sill, 0.177, t.precast);
+    const lintel = r => rect(x - r, x + r, 0.149, 0.034);
+    mass.loft(lintel(0.706), lintel(0.845), head + 0.062, head + 0.329, t.masonry[2], { cap: true });
+    if (j % 2) {
+      panel(x - 0.471, x + 0.471, 0.094, 0.492, t.bronze, 0.08);
+      for (let i = 0; i < 5; i++) {
+        const y = 0.132 + i * 0.072;
+        panel(x - 0.419, x + 0.419, y, y + 0.032, t.cornice, 0.094);
+      }
+      continue;
+    }
+    lights(glass, f, x - 1.072, x + 1.072, 2.052, 3.238, 4, t.slate, j);
+    band(x - 1.175, x + 1.175, 1.93, 2.066, 0.183, t.cornice);
+    band(x - 1.146, x + 1.146, 3.225, 3.429, 0.13, t.masonry[2]);
+    panel(x - 1.069, x + 1.069, 2.591, 2.65, t.slate, 0.125);
+  }
+}
+
+// A shallow, two-storey oriel at the centre of the buff corner. The
+// canted sides carry their own lights. Stop the apron above the shop beam.
+export function oriel(mass, glass, f, x, top, floors) {
+  const outline = (d, w) => [f.point(x - w, 0.04), f.point(x - w + 0.49, d),
+    f.point(x + w - 0.49, d), f.point(x + w, 0.04)];
+  const body = outline(0.725, 1.32), lip = outline(0.84, 1.393);
+  const dy = (top - 4.1) / floors;
+  mass.loft(outline(0.29, 1.13), lip, 4.058, 4.47, t.cornice, { soffit: true });
+  mass.block(body, { base: 4.47, top: top - 0.723, tone: t.patina, edges: false });
+  for (let k = 0; k < floors; k++) {
+    const y = 4.1 + k * dy, sill = y + dy * 0.19, head = y + dy * 0.76;
+    mass.block(lip, { base: sill - 0.175, top: sill - 0.078, tone: t.lintel, edges: false, soffit: true });
+    for (let i = 0; i < 3; i++) {
+      const side = face(mass, body[i], body[i + 1]), w = side.length;
+      sash(glass, side, w / 2, w - 0.194, sill, head, i + k);
+      side.band(0, w, head + 0.046, head + 0.118, 0.124, t.precast);
+      if (k) {
+        side.panel(0.086, w - 0.086, y - 0.64, y + 0.392, t.slate, 0.032);
+        side.panel(0.148, w - 0.148, y - 0.574, y + 0.326, t.patina, 0.052);
+      }
+    }
+  }
+  mass.block(lip, { base: top - 0.73, top: top - 0.61, tone: t.lintel, soffit: true, edges: false });
+  mass.loft(lip, outline(0.23, 1.02), top - 0.61, top - 0.297, t.slate, { cap: true });
+}
+
+// Fabric drops below the sloping cover, with a narrow return at each
+// end. The valance and folding arms stay well above head height.
+function shade(mass, { rect, band, panel }, l, r, tone) {
+  const n = 4 * Math.round((r - l) / 1.44) - 1;
+  for (let j = 0; j < n; j++) {
+    const a = l + j * (r - l) / n, b = l + (j + 1) * (r - l) / n;
+    const cloth = j % 4 === 1 ? t.precast : tone;
+    const fold = (d, inset = 0) => rect(a + inset, b - inset, d, d - 0.063);
+    mass.loft(fold(1.17), fold(0.18), 2.99, 3.52, cloth, { cap: true });
+    panel(a, b, 2.815, 2.992, cloth, 1.17);
+    mass.loft(fold(1.17, 0.054), fold(1.17), 2.752, 2.817, cloth, { soffit: true });
+  }
+  for (const u of [l + 0.072, r - 0.072]) {
+    band(u - 0.031, u + 0.031, 2.797, 2.858, 1.109, t.bronze, 0.113);
+  }
+}
+
+export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors, bayWindow) {
   if (!shops.get(id)?.includes(edge)) return;
   const { length: w, panel, band } = f;
   const bay = w / count, pitch = w / n, dy = (top - 4.1) / floors;
@@ -20,12 +98,20 @@ export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors) {
     const a = j * bay + 0.29, b = (j + 1) * bay - 0.29, x = (a + b) / 2;
     const door = entry && j === Math.floor(count / 2);
     shopTrim(mass, f, x, (b - a) / 2, door, frame, stone);
+    if (door && id % 3) shade(mass, f, x - bay * 0.46, x + bay * 0.46, id % 2 ? t.patina : t.slate);
     const panes = door ? 2 : Math.max(2, Math.round((b - a) / 1.42));
     const spacing = (b - a) / panes;
     // Individual transom lights over a framed timber stall riser.
     for (let i = 0; i < panes; i++) {
       const d = a + i * spacing;
       panel(d + spacing / 2 - 0.022, d + spacing / 2 + 0.022, 2.82, 3.47, frame, 0.118);
+      if (stone && entry) {
+        const mid = d + spacing / 2;
+        for (const y of [2.875, 3.409]) {
+          bar(mass, f, d, 3.142, mid, y, 0.026, 0.149, t.shop);
+          bar(mass, f, d + spacing, 3.142, mid, y, 0.026, 0.149, t.shop);
+        }
+      }
       if (i) band(d - 0.039, d + 0.039, 0.1, 3.52, 0.123, frame);
       if (door) continue;
       panel(d, d + spacing, 0.04, 0.36, frame, 0.104);
@@ -47,6 +133,7 @@ export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors) {
   }
   const half = Math.min(0.89, pitch * 0.31);
   for (let j = 0; j < n; j++) {
+    if (j === bayWindow) continue;
     const x = (j + 0.5) * pitch;
     for (let k = 0; k < floors; k++) {
       const sill = 4.1 + dy * (k + 0.19), head = 4.1 + dy * (k + 0.76);
