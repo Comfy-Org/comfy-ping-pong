@@ -17,7 +17,7 @@ import { collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, hotelLaneId, ma
 import { kindredStreet, poseyLane } from './KindredStreet.js';
 import { poseyCourts } from './PoseyLane.js';
 import { boushStreet, harbourDrive, bankLanes, exchangeLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
-import { GREEN, garageLane, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
+import { GREEN, garageLane, greenCrossing, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
 import { boulevards } from './Boulevards.js';
 import { Shadows } from './Shadows.js';
@@ -400,6 +400,7 @@ export class Ground {
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
     kindredStreet(avenues, kerbs, roadway, mass);
     const west = westWalks(plan, avenues, mass, shrubs, shadows);
+    greenCrossing(avenues, west, mass);
     const edgePlates = northWalks(plan, avenues, mass, west.clay);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
     edgePlates.push(...cornerPlates, ...marketPlates, ...transit.plates, ...west.plates);

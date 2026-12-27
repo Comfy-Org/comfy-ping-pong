@@ -9,13 +9,13 @@ import { around, windowBay, storefront, balcony } from './StreetFront.js';
 
 const { lintel, cornice, precast, slate } = FRONTAGE;
 
-function station(mass, bricks, { ring }, glass, decks) {
+function station(mass, bricks, { ring }, glass, decks, limestone) {
   stationBase(mass, bricks, ring, decks);
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;
     const street = i >= 12;
     if (i >= 12 && i <= 15) {
-      stationFront(mass, glass, f, i);
+      stationFront(mass, glass, f, i, limestone);
       return;
     }
     band(0, w, 0, 4.46, 0.046, precast);
@@ -57,7 +57,7 @@ export function addMonticello(mass, building, bricks, glass, washed, decks, lime
     case 722606830: southAnchor(mass, bricks, glass, decks, limestone, building); break;
     case 407402277: courthouse(mass, bricks, glass, building, decks, limestone); break;
     case 6108879:
-      if (building.box.minX < 0) station(mass, bricks, building, glass, decks);
+      if (building.box.minX < 0) station(mass, bricks, building, glass, decks, limestone);
       else bankWing(mass, bricks, building, glass, decks);
       break;
     case 408721998: norva(mass, bricks, building, glass, decks); break;

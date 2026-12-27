@@ -382,6 +382,10 @@ function greenCorner({ walks, crossingBed }, mass) {
   walks.shape([...edge, [-65.2, 277.92], [-67.25, 277.92], [-67.25, 280.34],
     [-70.54, 280.51], [-71.16, 282.36]]);
   crossingBed.shape([...edge, [-65.2, 275.88], [-74.27, 275.88], [-74.27, 282.36]]);
+  flushCurb(mass, sill);
+}
+
+function flushCurb(mass, sill) {
   for (let i = 1; i < sill.length; i++) {
     const a = sill[i - 1], b = sill[i];
     const [x, z] = a(0), [u, v] = b(0);
@@ -396,6 +400,37 @@ function greenCorner({ walks, crossingBed }, mass) {
       mass.loft(block(0.003), block(0.016), 0, 0.009, FRONTAGE.cornice, { cap: true });
     }
   }
+}
+
+// A herringbone crossing connects the Green to the corner shop. Its
+// ends follow the two gutters, while the white edges follow the skew
+// of the walk. Use the same paving batches as the other brick tables.
+export function greenCrossing({ crossingBed, walks, landings, bars }, { tables, trim, plates }, mass) {
+  const turn = Array.from({ length: 9 }, (_, i) => d => {
+    const a = i * Math.PI / 16;
+    return [-69.69 - (3.74 - d) * Math.cos(a), 265.37 + (3.74 - d) * Math.sin(a)];
+  });
+  const sill = [...turn, d => [-66.4, 269.11 - d]];
+  flushCurb(mass, sill);
+  // Trim the rectangular asphalt and the end of the rail crossing
+  // back to the same curve as the granite fan.
+  crossingBed.shape([...sill.map(at => at(0)), [-66.4, 270], [-74, 270], [-74, 265.37]]);
+  const ends = [[-68.82, 269.11], [-69.77, 276.45]];
+  const sides = d => ends.map(([x, z]) => [x + d, z]);
+  const half = 1.88;
+  tables.shape([...sides(-half), ...sides(half).reverse()]);
+  for (const s of [-1, 1]) {
+    bars.ribbon(sides(s * (half - 0.095)), 0.19, false);
+    trim.curbBorder({ width: 0, stations: ends.map(([x, z]) =>
+      d => [x + s * (half - 0.19 - d), z]) });
+    const [x, z] = ends[s < 0 ? 0 : 1];
+    const length = s < 0 ? 1.98 : 2.86;
+    const at = (t, d) => [x - s * d, z + s * (length - t)];
+    walks.shape([at(0, -half), at(length, -half), at(length, half), at(0, half)]);
+    landings.push({ at, length, width: 2 * half, files: 3 });
+    plates.push([x, z + s * 0.91, 0]);
+  }
+  bars.ribbon([[-65.81, 269.5], [-65.81, 272.37]], 0.36, false);
 }
 
 // Rounded returns at Freemason, with brick bordering the mapped sidewalks.

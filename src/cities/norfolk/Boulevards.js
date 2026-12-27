@@ -664,11 +664,12 @@ export function boulevards(plan, plaza) {
   const splitCrossings = new Set([
     ...crossingDrives.keys(),
     1304315908, // Granby at Starke
-    392769156, 1454030440, 1454030438, 1454030443, 407973508, 625191248, // Freemason
+    392769156, 1454030440, 1454030438, 407973508, 625191248, // Freemason
     1324737886, 1324738440, 1478676485, 1492972451, 1492972452, // Scope Plaza
     ...downtownCrossings,
   ]);
   for (const { road, at, length } of crossings) {
+    if (road.id === 1454030443) continue; // brick table between the Green and the station
     // YoungWalks fits both Olney crossings to the skewed curb lines.
     if (road.id === 1304456980 || road.id === 1304458828 || road.id === 1304458829) continue;
     if (road.id === 611704390 || road.id === 1158057042) continue; // Bank and Plume refuge in AtlanticStreet
