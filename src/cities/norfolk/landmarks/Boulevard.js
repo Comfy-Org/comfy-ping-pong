@@ -7,8 +7,7 @@ const { masonry, lintel, cornice, slate, recess, bronze, roofs, sky, patina } = 
 
 // Complete footprints along Olney and east of the school, clear of the map boundary.
 // The short end of each row is first in the retained plan.
-const terrace = new Set([407246908, 407247073, 407247039, 407247014, 407247111, 407246951,
-  407246926, 407246953]);
+const terrace = new Set([407247111, 407246951, 407246926, 407246953]);
 
 // These five Olney rows already have a backing block. Continue their
 // brick, entrance rhythm and court paths through the far gables.

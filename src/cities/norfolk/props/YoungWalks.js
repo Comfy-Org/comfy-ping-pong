@@ -1,10 +1,12 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { centerBays, schoolBays } from '../landmarks/YoungSchool.js';
+import { paintLadder } from './SaintPaulsCrossings.js';
 import { panels, banks } from './WalkRuns.js';
 
 // The school, its drop-off loop and the surrounding rows all have
 // different bearings. Follow the surveyed paths to their shared ends.
-export function youngWalks(plan, { downtown, borders, grass, brick, walks, trees, landings, crossingBed }, mass) {
+export function youngWalks(plan, avenues, mass, turf) {
+  const { downtown, borders, grass, brick, walks, trees, landings, crossingBed } = avenues;
   const roads = new Map(plan.roads.map(r => [r.id, r]));
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
   const path = id => paths.get(id);
@@ -15,6 +17,8 @@ export function youngWalks(plan, { downtown, borders, grass, brick, walks, trees
     const { point, length } = edgeFrame(f.point(x, 0.1), f.point(x, d));
     landings.push({ at: point, length, width });
   };
+
+  olneyCourts(plan.buildings, roads, path, avenues, mass, turf, pave);
 
   // The brick walk around the gym meets the Olney and Whitaker
   // crossings. Split the curbs independently at the two diagonal drives.
@@ -109,4 +113,96 @@ export function youngWalks(plan, { downtown, borders, grass, brick, walks, trees
   grove(20588152, 0.91, [[100.5, -367.6], [113.3, -307.9], [141, -345], [144, -329], [147.3, -306.6],
     [152, -288], [142, -278], [165, -275], [192, -279.7], [211.2, -272.8], [207.8, -251.3],
     [234, -257], [259, -270], [288, -292.5], [315, -300], [337.1, -305.5], [365, -314]]);
+}
+
+function olneyCourts(buildings, roads, path, avenues, mass, turf, pave) {
+  const { walks, bars, borders, landings, crossingBed } = avenues;
+  // On the west side the survey splits a diagonal crossing at the
+  // centreline. Keep the paint continuous and both sills parallel to Olney.
+  const [start, centre, finish] = path(1304456980);
+  const westRoad = roads.get(675149190);
+  const westBank = edgeFrame(centre, westRoad.pts.at(-2));
+  const skew = (t, d) => westBank.point(0.71 * t + d, -t);
+  const lip = westRoad.width / 2;
+  paintLadder(crossingBed, bars, skew, 3.8, -lip, lip);
+  for (const side of [-1, 1]) {
+    const outer = side < 0 ? start : finish;
+    const sill = skew(side * lip, 0);
+    const { length } = edgeFrame(outer, sill);
+    const at = (t, d) => {
+      const [x, z] = skew(side * lip, -side * d);
+      return [x + (outer[0] - sill[0]) * (1 - t / length), z + (outer[1] - sill[1]) * (1 - t / length)];
+    };
+    walks.shape([at(0, -1.9), at(length, -1.9), at(length, 1.9), at(0, 1.9)]);
+    landings.push({ at, length, width: 3.8 });
+  }
+  for (const id of [1272229020, 1272229021, 1304456981, 1304456982]) pave(path(id));
+
+  // The eastern mouth of Olney meets the boulevard obliquely. Turn
+  // across the gutters at right angles between the two existing trees.
+  const road = roads.get(20613447);
+  const bank = edgeFrame(road.pts[2], road.pts[3]);
+  const half = road.width / 2;
+  const across = (t, d) => bank.point(1.6 + d, half - t);
+  paintLadder(crossingBed, bars, across, 3.2, 0, road.width);
+  for (const side of [-1, 1]) {
+    const length = side === 1 ? 4.45 : 2.35;
+    const at = (t, d) => bank.point(1.6 + side * d, side * (half + length - t));
+    landings.push({ at, length, width: 3.2 });
+    walks.ribbon([at(0, 0), at(length, 0)], 3.2, false);
+  }
+  banks(mass, borders, [bank.point(3.5), ...road.pts.slice(3, 5), [64, -371.18]], road.width);
+  pave([...path(1272231937).slice(0, 2), [63, -377.53]]);
+  const avenue = path(1018874678);
+  const corner = [bank.point(1.6, -half - 2.35), avenue[0]];
+  const south = [avenue[0], [-5.8, -347.5], [-3.3, -351.6], [1.3, -354.7],
+    [10.1, -356.5], [41.9, -362.34], [66, -366.47]];
+  for (const pts of [corner, south]) {
+    walks.ribbon(pts, 2.4);
+    pave(pts);
+  }
+  walks.ribbon([south.at(-1), path(1304456983).at(-1)], 1.86);
+  banks(mass, borders, corner, 2.4, [-1]);
+
+  // Join the staggered gable walks across the lawn. The two links to
+  // Saint Pauls pass between trees and meet the inside of the brick band.
+  turf.shape([...south, [103.5, -373.9], [116, -301], [109, -296],
+    [45, -288], ...avenue.slice(1, 4).reverse()]);
+  turf.shape([corner[0], bank.point(3.5, -half), ...road.pts.slice(3, 7), [103.5, -373.9], ...south.slice().reverse()]);
+  turf.shape([...path(1272229022), [-25.4, -364.9], [-24.9, -360.6], bank.point(0), ...road.pts.slice(3, 6),
+    [102.44, -378.31], [97, -424], [-40, -424]]);
+  const link = (a, b) => {
+    walks.ribbon([a, b], 1.35);
+    pave([a, b], 1.35);
+  };
+  const row = id => buildings.find(b => b.id === id).ring;
+  const west = row(407247073), middle = row(407247039), east = row(407247014);
+  const end = (ring, i) => edgeFrame(ring[i], ring[i + 1]);
+  const toOlney = (ring, i, target) => {
+    const f = end(ring, i);
+    link(f.point(f.length / 2, 2.18), target);
+  };
+  toOlney(row(407246908), 0, [-15.3, -366.5]);
+  toOlney(west, 2, [36.5, -361.35]);
+  toOlney(middle, 2, [62.7, -365.9]);
+  toOlney(east, 2, [93.2, -371.9]);
+  // Carry the existing narrow side paths of the opposite rows to
+  // the north walk rather than leaving their ends in the grass.
+  const [, a, b] = path(1272231937);
+  const north = edgeFrame(a, b);
+  for (const id of [407247216, 407247192, 407247132, 407247116]) {
+    const f = end(row(id), 0);
+    for (const t of [-5.1, f.length + 5.1]) {
+      const [x, z] = f.point(t);
+      const station = ((x - a[0]) * (b[0] - a[0]) + (z - a[1]) * (b[1] - a[1])) / north.length;
+      link([x, z], north.point(station));
+    }
+  }
+  let previous = [28.37, -296.53];
+  for (const ring of [west, middle, east]) {
+    const f = end(ring, 0);
+    link(previous, f.point(f.length + 2.42, 2.18));
+    previous = f.point(-2.42, 2.18);
+  }
+  link(end(west, 1).point(28, 4.6), [6.3, -326.5]);
 }

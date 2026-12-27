@@ -544,6 +544,8 @@ export function boulevards(plan, plaza) {
   // The mapped sidewalk crosses the mouth of Posey Lane as one way.
   // End the paving and the soldier courses at the two curb ramps.
   const paved = plan.paths.flatMap(p => {
+    // YoungWalks follows the turn into Olney, clear of the gutter.
+    if (p.id === 1304456983) return [];
     // GranbyStreet fits the narrow walks between the Plume shop
     // fronts and the gutter. Keep only the continuations beyond them.
     if (p.id === 611709199) return [{ ...p, pts: p.pts.slice(0, -1) }];
@@ -667,6 +669,8 @@ export function boulevards(plan, plaza) {
     ...downtownCrossings,
   ]);
   for (const { road, at, length } of crossings) {
+    // YoungWalks fits both Olney crossings to the skewed curb lines.
+    if (road.id === 1304456980 || road.id === 1304458828 || road.id === 1304458829) continue;
     if (road.id === 611704390 || road.id === 1158057042) continue; // Bank and Plume refuge in AtlanticStreet
     // WatersideDrive splits the ladders at the two refuge islands.
     if (road.id === 408075476 || road.id === 612811015 || road.id === 408075475 || road.id === 1493619919) continue;

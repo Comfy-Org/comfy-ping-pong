@@ -9,6 +9,10 @@ const eaves = 5.96, landing = 2.94;
 export const terraceRows = new Set([407247021, 407247034, 407247099, 407247036, 407246978, 407247067,
   407247103, 407247050, 407247019, 407247032, 407246934, 407247183, 407247120, 407247076]);
 
+// Both gables face public paths on the Saint Pauls bend. The shorter
+// row across Olney has one fewer pair of entrances on each side.
+export const boulevardRows = new Set([407246908, 407247073, 407247039, 407247014]);
+
 // Four complete rows behind the east bend face the interior courts.
 export const courtRows = new Set([407246942, 407246967, 407247063, 407247124]);
 
@@ -35,7 +39,7 @@ function sash({ panel, band }, x, y, w, h, tone) {
 
 // Cut the paired entries back into the footprint. Keep the sill flush
 // and the full width of the court path clear under each existing hood.
-function courtWall(mass, bricks, f, tone, seed, outline, avenue) {
+function courtWall(mass, bricks, f, tone, seed, outline, avenue, boulevard) {
   const { length: w, point, rect, band, panel } = f;
   const pairs = rowDoors(w), half = w / pairs.length / 2;
   const depth = 0.42, head = 2.61;
@@ -59,7 +63,14 @@ function courtWall(mass, bricks, f, tone, seed, outline, avenue) {
       const door = x + side * half * 0.36;
       const light = (j + seed) % 3 ? sky : windows[3];
       sash(f, x + side * half * 0.72, 0.91, 1.91, 1.43, light);
-      if (avenue) {
+      if (boulevard) {
+        // The narrow upper lights sit in pairs between the porch roofs.
+        const centre = x + side * half * 0.66;
+        for (const dx of [-0.57, 0.57]) {
+          sash(f, centre + dx, 4.06, 1.02, 1.49, light);
+          panel(centre + dx - 0.024, centre + dx + 0.024, 4.1, 5.5, lintel, 0.12);
+        }
+      } else if (avenue) {
         sash(f, x + side * half * 0.64, 4.16, 1.95, 1.44, light);
       } else {
         sash(f, x + side * half * 0.55, 3.9, 1.54, 1.61, light);
@@ -78,8 +89,15 @@ function courtWall(mass, bricks, f, tone, seed, outline, avenue) {
       if (avenue) panel(door - 0.43, door + 0.43, 0.22, 0.9, recess, 0.1 - depth, windows[1]);
       else panel(door - 0.43, door + 0.43, 1.6, 1.66, slate, 0.12 - depth);
       const hood = (r, d) => rect(door - r, door + r, d, 0);
-      band(door - 1.18, door + 1.18, 2.61, 2.77, 1.41, bronze);
-      mass.loft(hood(1.18, 1.41), hood(0.39, 0.12), 2.77, 3.45, slate, { cap: true });
+      if (boulevard) {
+        // A shallow hip over each white surround with a continuous
+        // fascia and a much shorter ridge against the brick.
+        band(door - 1.29, door + 1.29, 2.61, 2.74, 1.54, bronze);
+        mass.loft(hood(1.29, 1.54), hood(0.26, 0.17), 2.74, 3.49, slate, { cap: true });
+      } else {
+        band(door - 1.18, door + 1.18, 2.61, 2.77, 1.41, bronze);
+        mass.loft(hood(1.18, 1.41), hood(0.39, 0.12), 2.77, 3.45, slate, { cap: true });
+      }
     }
   }
   pier(w);
@@ -112,8 +130,8 @@ function endWall(bricks, f, tone) {
 
 // Measure the two roof slopes in metres so the courses keep their scale
 // as the rows turn and the long ridges step back from the avenue.
-function roof(mass, bricks, shingles, sides, tone, front) {
-  const ridge = eaves + (front ? 1.49 : 1.83);
+function roof(mass, bricks, shingles, sides, tone, stairs) {
+  const ridge = eaves + (stairs.length ? 1.49 : 1.83);
   const ends = [sides[1], sides[3]];
   const points = ends.map(({ length: w, point }) => {
     const x = w / 2;
@@ -124,7 +142,7 @@ function roof(mass, bricks, shingles, sides, tone, front) {
   mass.loft(strip(0.21), strip(0.05), ridge - 0.08, ridge + 0.045, slate, { cap: true });
   // Close the gables and the soffits under the two shingled faces.
   const gables = ends.map(f => {
-    const d = f === front ? 0 : 0.37;
+    const d = stairs.includes(f) ? 0 : 0.37;
     return radius => [-1, 1].map(sign => f.point(f.length / 2 + sign * radius, d));
   });
   const base = gables.map((at, i) => at(ends[i].length / 2 + 0.48));
@@ -135,7 +153,7 @@ function roof(mass, bricks, shingles, sides, tone, front) {
   for (const end of ends) {
     const { length: w, band, rect, point } = end;
     const x = w / 2;
-    if (end === front) {
+    if (stairs.includes(end)) {
       // Cut the running bond at the two rakes. Keep the brick courses
       // aligned to the wall and leave the shingle verge projecting.
       const height = ridge - eaves - 0.08;
@@ -182,8 +200,14 @@ export function eastRow({ id, ring }) {
 // exposed flight across the gable. Reserve its depth *inside* the
 // mapped footprint. The court paths use the same shortened walls.
 export function rowLayout({ ring, id }) {
-  if (!terraceRows.has(id)) return { walls: ring };
   const setback = 1.45;
+  if (boulevardRows.has(id)) {
+    // Shorten along the two long edges so the stair feet and landings
+    // stay inside the original footprint even on skewed end walls.
+    const walls = ring.map((p, i) => edgeFrame(p, ring[3 - i]).point(setback));
+    return { walls, stairEnds: [0, 2], setback, direction: id % 2 ? 1 : -1 };
+  }
+  if (!terraceRows.has(id)) return { walls: ring, stairEnds: [] };
   const ends = ring.map((a, i) => edgeFrame(a, ring[(i + 1) % 4]));
   const front = ends.reduce((best, f) => {
     if (f.length > 20) return best;
@@ -192,7 +216,7 @@ export function rowLayout({ ring, id }) {
   const walls = ring.slice(), stair = ends.indexOf(front);
   walls[stair] = front.point(0, -setback);
   walls[(stair + 1) % 4] = front.point(front.length, -setback);
-  return { walls, stair, setback, direction: id % 2 ? 1 : -1 };
+  return { walls, stairEnds: [stair], setback, direction: id % 2 ? 1 : -1 };
 }
 
 function stairEnd(mass, bricks, f, tone, direction) {
@@ -240,24 +264,25 @@ function stairEnd(mass, bricks, f, tone, direction) {
 
 export function youngTerrace(mass, bricks, shingles, building) {
   const { id } = building;
-  const { walls: ring, stair, direction } = rowLayout(building);
+  const { walls: ring, stairEnds, direction } = rowLayout(building);
   const length = i => edgeFrame(ring[i], ring[i + 1]).length;
   const loop = length(0) > length(1) ? ring : [...ring.slice(1), ring[0]];
   const sides = loop.map((a, i) => face(mass, a, loop[(i + 1) % 4]));
   const tone = [masonry[0], brick[2], masonry[0], masonry[2]][id % 4];
   const outline = [];
-  let front;
+  const boulevard = boulevardRows.has(id);
+  const stairs = [];
   for (const [i, f] of sides.entries()) {
     outline.push(loop[i]);
-    if (stair !== undefined && loop[i] === ring[stair]) {
-      front = f;
+    if (stairEnds.some(end => loop[i] === ring[end])) {
+      stairs.push(f);
       stairEnd(mass, bricks, f, tone, direction);
     } else if (i % 2) {
       const x = f.length / 2;
       outline.push(f.point(x - bay), f.point(x - bay, -inset), f.point(x + bay, -inset), f.point(x + bay));
       endWall(bricks, f, tone);
-    } else courtWall(mass, bricks, f, tone, id + i, outline, stair !== undefined);
+    } else courtWall(mass, bricks, f, tone, id + i, outline, stairEnds.length > 0, boulevard);
   }
   mass.block(outline, { top: eaves, tone, edges: false });
-  roof(mass, bricks, shingles, sides, tone, front);
+  roof(mass, bricks, shingles, sides, tone, stairs);
 }

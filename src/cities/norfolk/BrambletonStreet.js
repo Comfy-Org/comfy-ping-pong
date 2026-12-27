@@ -670,7 +670,7 @@ function boulevardDrive(hotel, loop, avenues, kerbs, asphalt, mass, { turf, shad
   // Order both mapped paths towards Brambleton. Keep the full clear
   // width between the brick margins and drop both ends at the drive.
   const tie = i => edgeFrame(throat, west[i]).point(4.68);
-  function boulevardBank(pts, side) {
+  function boulevardBank(pts, side, reach = 2.08) {
     const start = downtown.length;
     panels(downtown, pts, 2.4);
     for (const run of downtown.slice(start)) run.promenade = true;
@@ -682,13 +682,22 @@ function boulevardDrive(hotel, loop, avenues, kerbs, asphalt, mass, { turf, shad
     // The lane changes width twice. Carry its asphalt right up to
     // the same mitres that define the back of the concrete gutter.
     const strip = d => stations.map(at => at(d));
-    asphalt.shape([...strip(0.32), ...strip(2.08).reverse()]);
+    asphalt.shape([...strip(0.32), ...strip(reach).reverse()]);
     kerbs.ribbon(strip(0.22), 0.54, false);
     walks.ribbon(pts, 2.54, false);
   }
   boulevardBank([...west.slice(22, 27).reverse(), tie(22)], 1);
   boulevardBank([tie(20), ...west.slice(13, 21).reverse()], 1);
-  boulevardBank(east.slice(1, 9), -1);
+  boulevardBank(east.slice(0, 9), -1);
+
+  // The north shoulder widens into Olney. Follow the same brick edge
+  // all the way to the tangent, then turn the curb short of the ramp.
+  const olneyWalk = plan.paths.find(p => p.id === 1272229022).pts;
+  boulevardBank(olneyWalk, -1, 4.25);
+  const side = edgeFrame(...olneyWalk);
+  const arc = round([side.point(side.length, -1.52), [-25.16, -360.46, 3.36], [-18.5, -361.12]]);
+  asphalt.shape([...arc, [-18.5, -357.1], [-31.6, -356.1], side.point(side.length, -5.45)]);
+  curb(arc, kerbs, mass);
 
   // Continue the lawn around the west ends of the two terrace
   // rows. Link the existing court walks to the bend without running

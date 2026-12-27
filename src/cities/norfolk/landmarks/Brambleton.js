@@ -9,7 +9,7 @@ import { queenStreet } from './QueenStreet.js';
 import { communityCenter, youngSchool } from './YoungSchool.js';
 import { pilotPlace, pilotAnnex } from './PilotPlace.js';
 import { Parts, brickPanel, roofSheets } from './parts.js';
-import { courtRows, terraceRows, rowLayout, rowDoors, youngTerrace } from './YoungTerrace.js';
+import { boulevardRows, courtRows, terraceRows, rowLayout, rowDoors, youngTerrace } from './YoungTerrace.js';
 
 const { windows, recess, slate, lintel, cornice, roofs, sky, shop } = FRONTAGE;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -610,8 +610,9 @@ export function brambletonGround(plan, { grass, walks, downtown }, shadows) {
   const northWalk = plan.paths.find(p => p.id === 1018874678).pts.filter(([x]) => x > 98 && x < 425);
   for (const b of plan.buildings) {
     const courtRow = courtRows.has(b.id);
-    if (!courtRow && !terraceRows.has(b.id)) continue;
-    const { walls, stair, direction, setback } = rowLayout(b);
+    const boulevardRow = boulevardRows.has(b.id);
+    if (!courtRow && !boulevardRow && !terraceRows.has(b.id)) continue;
+    const { walls, stairEnds, direction, setback } = rowLayout(b);
     for (let i = 0; i < walls.length; i++) {
       const a = walls[i], c = walls[(i + 1) % walls.length];
       const { length: w, point } = edgeFrame(a, c);
@@ -623,7 +624,7 @@ export function brambletonGround(plan, { grass, walks, downtown }, shadows) {
         grass.shape([point(0), point(w), point(w, verge), point(0, verge)]);
         // Carry both long walks round the end landing, set back from
         // the trees in the verge and the through walk on Brambleton.
-        if (i === stair) {
+        if (stairEnds.includes(i)) {
           // Pass the foot of the stair, then turn into both courts.
           // Keep the front path on its original line across the lawn.
           const path = [point(-4.6, setback), point(-turn, depth + setback),
@@ -656,7 +657,7 @@ export function brambletonGround(plan, { grass, walks, downtown }, shadows) {
           walks.shape([point(t - 1.12), point(t + 1.12), point(t + 1.12, 1.52), point(t - 1.12, 1.52)]);
         }
       }
-      if (courtRow) continue;
+      if (courtRow || boulevardRow) continue;
       for (const end of ends) {
         const [x, z] = end;
         // Meet the retained paths between the last three pairs of
@@ -695,7 +696,7 @@ export class Brambleton {
     else if (b.id === 407403104) pilotPlace(this.mass, this.brickwork, panes, decks, b);
     else if (b.id === 407402895) pilotAnnex(this.mass, this.brickwork, this.limestone, panes, decks, b);
     else if (b.id === 407247220) queenStreet(this.mass, streetBrick, this.shingles, b.ring, panes, decks);
-    else if ((terraceRows.has(b.id) || courtRows.has(b.id)) && b.ring.length === 4) youngTerrace(this.mass, shops.brick, this.shingles, b);
+    else if ((terraceRows.has(b.id) || courtRows.has(b.id) || boulevardRows.has(b.id)) && b.ring.length === 4) youngTerrace(this.mass, shops.brick, this.shingles, b);
     else return false;
     return true;
   }
