@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { casting } from './parts.js';
 
 // Stack rectangular sections [height, width, depth] with sharp arrises.
 // The sloping versions follow the stair cheeks, including their flat landings.
@@ -142,22 +143,41 @@ export function parapet(parts, point, first, length, turn, base, lawn = false) {
 
 // The long sides run through the corners. Stop the two short returns
 // just inside them, leaving the granite bed visible between stones.
+export const COPING_DEPTH = 1.06;
 export function poolCoping(batch, x, z, w, d, pitch) {
-  const depth = 1.06;
+  const depth = COPING_DEPTH, courses = [];
   for (const end of [false, true]) {
     const length = end ? d - 2 * depth : w;
     const offset = ((end ? w : d) - depth) / 2;
     const count = Math.round(length / pitch), span = length / count;
+    courses.push({ length, span });
+
+    // A small undercut above the fascia and two eased edges round the
+    // sawn top. Confine the aggregate to the middle of the texture since
+    // the gaps between these blocks already form the mortar joints.
+    const unit = casting([
+      [0.283, span - 0.034, depth - 0.072, 0, 0],
+      [0.305, span - 0.02, depth - 0.026, 0, 0],
+      [0.315, span - 0.02, depth - 0.026, 0, 0],
+      [0.323, span - 0.016, depth, 0, 0],
+      [0.413, span - 0.016, depth, 0, 0],
+      [0.43, span - 0.028, depth - 0.018, 0, 0],
+      [0.438, span - 0.05, depth - 0.044, 0, 0],
+    ], 0.012);
+    const { position, normal, uv } = unit.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const u = Math.abs(normal.getX(i)) > 0.7 ? position.getZ(i) / depth : position.getX(i) / span;
+      const v = Math.abs(normal.getY(i)) > 0.7 ? position.getZ(i) / depth : (position.getY(i) - 0.36) * 2;
+      uv.setXY(i, 0.5 + 0.92 * u, 0.5 + 0.92 * v);
+    }
     for (let i = 0; i < count; i++) {
       const u = (i + 0.5) * span - length / 2;
       for (const v of [-offset, offset]) {
-        cast(batch, x + (end ? v : u), 0, z + (end ? u : v), end ? Math.PI / 2 : 0, [
-          [0.283, span - 0.034, depth - 0.044], [0.304, span - 0.016, depth],
-          [0.414, span - 0.016, depth], [0.438, span - 0.054, depth - 0.048],
-        ]);
+        batch.add(unit.clone(), x + (end ? v : u), 0, z + (end ? u : v), end ? Math.PI / 2 : 0);
       }
     }
   }
+  return courses;
 }
 
 // Turn the profile of the tree wells around the trunk. The radial

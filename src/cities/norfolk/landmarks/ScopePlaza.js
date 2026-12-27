@@ -1,10 +1,11 @@
 import * as THREE from 'three';
-import { concrete, foam, granite, planting, pool, spray, ripples, galleryShrubs, globe, aluminium, ribbed, flagColors, flagCloth, aeration, bronze, FRONTAGE } from '../materials.js';
+import { concrete, foam, granite, planting, pool, galleryShrubs, globe, aluminium, ribbed, flagColors, flagCloth, aeration, bronze, FRONTAGE } from '../materials.js';
 import { STREET } from './Podium.js';
 import { northGarden } from './NorthPlaza.js';
 import { exhibition } from './ExhibitionCanopy.js';
 import { garageVerge } from './ScopeGarage.js';
 import { flagMount, globeSocket } from './PlazaFittings.js';
+import { jetStream, jetSpray } from './PoolJets.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
 import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, groveAisle, grovePaving, groveCourses, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
@@ -42,7 +43,7 @@ function reflectingPool(w, d, a, b) {
 
 function fountain(group, x, z, w, d, trim) {
   const streams = new Parts(), nozzles = new Parts(), froth = new Parts();
-  const jets = [], splash = [];
+  const jets = [];
   const a = w * 0.32, b = d * 0.295;
   const surface = reflectingPool(w, d, a, b);
   surface.position.set(x, LEVEL, z);
@@ -54,7 +55,8 @@ function fountain(group, x, z, w, d, trim) {
     const rise = 0.18;
     const duration = Math.sqrt(2 * peak / 9.81) + Math.sqrt(2 * (peak + rise) / 9.81);
     const height = 9.81 * duration ** 2 / 8;
-    jets.push({ cx, cz, dx, dz, height, range, rise, duration });
+    const size = 0.45 + 0.06 * peak;
+    jets.push({ cx, cz, dx, dz, height, range, rise, size });
     // Flared feet break the waterline. The two compression rings
     // frame the tapered riser beneath each stream.
     nozzles.add(new THREE.CylinderGeometry(0.102, 0.136, 0.05, 12), cx, LEVEL + 0.018, cz);
@@ -64,21 +66,9 @@ function fountain(group, x, z, w, d, trim) {
     const start = new THREE.Vector3(cx, LEVEL + rise, cz);
     const end = new THREE.Vector3(cx + dx * range, LEVEL, cz + dz * range);
     const control = start.clone().lerp(end, 0.5).setY(LEVEL + rise / 2 + 2 * height);
-    const curve = new THREE.QuadraticBezierCurve3(start, control, end);
-    const tube = new THREE.TubeGeometry(curve, 16, 0.045, 5);
-    const { position, normal } = tube.attributes;
-    const offset = new THREE.Vector3();
-    for (let i = 0; i < position.count; i++) {
-      const h = (position.getY(i) - LEVEL) / height;
-      offset.fromBufferAttribute(normal, i).multiplyScalar(0.065 * h ** 3);
-      position.setXYZ(i, position.getX(i) + offset.x, position.getY(i) + offset.y, position.getZ(i) + offset.z);
-    }
-    streams.add(tube);
-    const size = 0.45 + 0.06 * peak;
-    splash.push([end.x, end.z, size]);
+    jetStream(streams, start, control, end, size, jets.length);
     froth.add(new THREE.PlaneGeometry(size * 3.9, size * 5.1).rotateX(-Math.PI / 2),
       end.x, LEVEL + 0.011, end.z, Math.atan2(dx, dz));
-    streams.add(new THREE.SphereGeometry(size * 0.51, 7, 4).scale(1, 0.41, 1), end.x, LEVEL, end.z);
   }
   // Keep the outer curtain below the gallery transom from the flag
   // walk. A wide, still margin picks up the dome and colonnade.
@@ -104,27 +94,12 @@ function fountain(group, x, z, w, d, trim) {
   water.castShadow = false;
   const churn = froth.mesh(aeration(), 'White water');
   churn.castShadow = false;
-  group.add(churn);
-  const count = 56 * jets.length;
-  const geom = new THREE.BufferGeometry();
-  const pos = new THREE.BufferAttribute(new Float32Array(3 * count), 3).setUsage(THREE.DynamicDrawUsage);
-  geom.setAttribute('position', pos);
-  const drops = new THREE.Points(geom, spray());
-  drops.name = 'Fountain spray';
-  const rings = new THREE.InstancedMesh(new THREE.RingGeometry(0.962, 1, 32).rotateX(-Math.PI / 2), ripples(), 2 * splash.length);
-  rings.name = 'Expanding ripples';
-  rings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const m = new THREE.Matrix4();
-  // Transparent layers must keep their order from both sides of the pool.
+  // Keep the two transparent water layers interleaved with the
+  // expanding rings and spray from either side of the pool.
   churn.renderOrder = 1;
-  rings.renderOrder = 2;
   water.renderOrder = 3;
-  drops.renderOrder = 4;
-  group.add(water, drops, rings);
-  // Fixed offsets for each droplet, so a held view can always show the same instant.
-  const seeds = Array.from({ length: count }, (_, i) => ({
-    phase: (i * 0.618034) % 1, dx: Math.sin(i * 27.1), dz: Math.cos(i * 43.7), rise: 0.85 + 0.3 * ((i * 0.371) % 1),
-  }));
+  group.add(churn, water);
+  const updateSpray = jetSpray(group, jets, LEVEL);
   const { uv } = surface.geometry.attributes;
   uv.setUsage(THREE.DynamicDrawUsage);
   const still = uv.array.slice();
@@ -132,21 +107,7 @@ function fountain(group, x, z, w, d, trim) {
     const du = (time * 0.021) % 1, dv = (time * 0.034) % 1;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, still[2 * i] + du, still[2 * i + 1] + dv);
     uv.needsUpdate = true;
-    for (let i = 0; i < count; i++) {
-      const j = jets[i % jets.length], seed = seeds[i];
-      const t = (time / j.duration + seed.phase) % 1;
-      const r = t * j.range;
-      const drift = t * (0.24 + 0.092 * j.height);
-      pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + (j.rise + 4 * j.height * seed.rise * t) * (1 - t), j.cz + j.dz * r + drift * seed.dz);
-    }
-    pos.needsUpdate = true;
-    for (let i = 0; i < rings.count; i++) {
-      const [px, pz, size] = splash[Math.floor(i / 2)];
-      const phase = (time * 0.56 + (i % 2) / 2 + Math.floor(i / 2) * 0.29) % 1;
-      const r = size * (0.53 + 1.77 * phase);
-      rings.setMatrixAt(i, m.makeScale(r, 1, r).setPosition(px, LEVEL + 0.016, pz));
-    }
-    rings.instanceMatrix.needsUpdate = true;
+    updateSpray(time);
   }
   return { surface, update };
 }

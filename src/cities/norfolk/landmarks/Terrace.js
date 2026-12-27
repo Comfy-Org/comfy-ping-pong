@@ -3,7 +3,7 @@ import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { plan } from '../plan.js';
 import { edgeFrame } from './Frontage.js';
 import { Flat } from '../geometry.js';
-import { poolCoping } from './PlazaStone.js';
+import { COPING_DEPTH, poolCoping } from './PlazaStone.js';
 import { Parts } from './parts.js';
 import { seatSlats } from './PlazaFittings.js';
 import { tuft } from '../props/MonticelloPlanters.js';
@@ -16,7 +16,7 @@ export const FLAG_COUNT = 16, FLAG_SPACING = 2.65;
 // Fold the section around a rectangle, optionally clipping the corners.
 // The profile is [inset from the outer edge, elevation]. Each run has
 // whole slabs so the joints return cleanly across the mitres.
-function course(batch, x, z, w, d, cut, profile) {
+function course(batch, x, z, w, d, cut, profile, courses) {
   const corners = (inset) => {
     const a = w / 2 - inset, b = d / 2 - inset;
     if (!cut) return [[-a, -b], [a, -b], [a, b], [-a, b]];
@@ -39,6 +39,18 @@ function course(batch, x, z, w, d, cut, profile) {
     }
   }
   const folded = g.toNonIndexed();
+  // Project the pool joints independently on each side of the mitre.
+  // Keeping the same horizontal scale at every inset prevents a joint
+  // from zigzagging across the triangles of a broad flat tread.
+  if (courses) {
+    const { position, uv } = folded.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const end = Math.floor(i / 6) % 2;
+      const { length, span } = courses[end];
+      const along = end ? position.getZ(i) : position.getX(i);
+      uv.setX(i, (along + length / 2) / span);
+    }
+  }
   folded.computeVertexNormals();
   batch.add(folded, x, 0, z);
 }
@@ -48,10 +60,13 @@ function course(batch, x, z, w, d, cut, profile) {
 export const POOL_STEP = 0.035, POOL_APRON = 0.44;
 export function poolTerrace(x, z, w, d, { stone, fascia }, dark, shadows) {
   const width = w + 2 * POOL_APRON, depth = d + 2 * POOL_APRON;
+  const courses = poolCoping(stone, x, z, w - 0.3, d - 0.3, SLAB);
   shadows.pad(x, 0, z, width, depth, 0, 0.48);
   course(stone, x, z, width, depth, 0, [
-    [0, 0], [0, 0.015], [0.022, POOL_STEP], [POOL_APRON + 0.25, POOL_STEP],
-  ]);
+    [0, 0], [0, 0.015], [0.022, POOL_STEP], [0.127, POOL_STEP],
+    [0.133, 0.029], [0.148, 0.029], [0.154, POOL_STEP], [POOL_APRON + 0.25, POOL_STEP],
+  ], courses);
+  course(dark, x, z, width, depth, 0, [[0.131, 0.032], [0.15, 0.032]]);
   shadows.pad(x, POOL_STEP, z, w - 0.46, d - 0.46, 0, 0.45);
   // Recess the aggregate face under the wide cap. Carry the inner
   // return down past the water so the rim reads in the reflection.
@@ -59,8 +74,11 @@ export function poolTerrace(x, z, w, d, { stone, fascia }, dark, shadows) {
   course(fascia, x, z, w - 0.3, d - 0.3, 0, [
     [0.08, POOL_STEP], [0.027, 0.071], [0.027, 0.11], [0.081, 0.127],
     [0.081, 0.254], [0.106, 0.265], [0.106, 0.304],
+  ], courses);
+  // A wet return at the waterline, mitred under the pale lip.
+  course(dark, x, z, w - 0.3, d - 0.3, 0, [
+    [COPING_DEPTH - 0.003, 0.38], [COPING_DEPTH + 0.009, 0.371], [COPING_DEPTH + 0.009, 0.312],
   ]);
-  poolCoping(stone, x, z, w - 0.3, d - 0.3, SLAB);
 }
 
 // Flush square iron frame with six openings between ribs.
