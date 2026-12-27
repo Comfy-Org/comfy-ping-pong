@@ -932,6 +932,24 @@ test('indexed LOD preserves the source prefix and winding across collapsed faces
   assert.equal(compactLevels(partial, true), null, 'unused buffer capacity is not a second face');
 });
 
+test('building multiple LOD tiers enumerates the source attributes once', () => {
+  const source = panel();
+  const attrs = source.attributes;
+  let scans = 0;
+  source.attributes = new Proxy(attrs, {
+    ownKeys(target) { scans++; return Reflect.ownKeys(target); },
+  });
+  const [, mid, far] = compactLevels(source);
+  assert.equal(scans, 1);
+  assert.notEqual(mid, source);
+  assert.notEqual(far, mid);
+  for (const tier of [mid, far]) {
+    assert.notEqual(tier.attributes, source.attributes);
+    assert.equal(tier.attributes.position, attrs.position);
+    assert.equal(tier.attributes.uv, attrs.uv);
+  }
+});
+
 test('indexed instance LOD preserves depth and tangent seams when reusing corners', () => {
   const source = new BufferGeometry();
   const tangents = new Float32Array(6 * 4).fill(1);

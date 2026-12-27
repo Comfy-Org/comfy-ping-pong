@@ -77,10 +77,18 @@ export function levelsThrough(geometry, tier) {
   const cached = prepared[tier].get(geometry);
   if (cached) return cached;
   const { index, attributes, drawRange, morphAttributes } = geometry;
-  const attrs = Object.values(attributes);
   const p = attributes.position;
   if (!p || p.itemSize !== 3 || drawRange.start || drawRange.count !== Infinity ||
-      Object.keys(morphAttributes).length || attrs.some(a => a.isInterleavedBufferAttribute)) return null;
+      Object.keys(morphAttributes).length) return null;
+  // Each variant shares every attribute. Only the non-position attributes
+  // need comparing after two corners have matched on XYZ.
+  const names = Object.keys(attributes);
+  const otherAttrs = tier > 1 ? [] : null;
+  for (const name of names) {
+    const attr = attributes[name];
+    if (attr.isInterleavedBufferAttribute) return null;
+    if (attr !== p) otherAttrs?.push(attr);
+  }
   const count = index ? index.count : p.count;
   const positions = p.array;
   function samePosition(a, b) {
@@ -89,9 +97,8 @@ export function levelsThrough(geometry, tier) {
       positions[i + 2] === positions[j + 2];
   }
   function sameOtherAttributes(a, b) {
-    for (const attr of attrs) {
-      if (attr === p) continue;
-      const { array, itemSize } = attr;
+    for (let i = 0; i < otherAttrs.length; i++) {
+      const { array, itemSize } = otherAttrs[i];
       for (let j = 0; j < itemSize; j++) {
         if (array[a * itemSize + j] !== array[b * itemSize + j]) return false;
       }
@@ -164,7 +171,7 @@ export function levelsThrough(geometry, tier) {
   const narrow = !index && count <= 65535;
   function variant(indices) {
     const g = new BufferGeometry();
-    for (const [name, attr] of Object.entries(attributes)) g.setAttribute(name, attr);
+    for (const name of names) g.setAttribute(name, attributes[name]);
     if (indices instanceof Uint16Array) g.setIndex(new BufferAttribute(indices, 1));
     else g.setIndex(narrow ? new Uint16BufferAttribute(indices, 1) : indices);
     return g;
