@@ -27,7 +27,7 @@ import { Parts } from './landmarks/parts.js';
 import { assemblyDrive, monticelloMedian, platformRise, warehouseDrive } from './MonticelloMedian.js';
 import { addMonticello } from './landmarks/Monticello.js';
 import { addCharlotte, charlottePaving } from './landmarks/Charlotte.js';
-import { streetChunks, propLOD, streetProps, avenueProps } from './streetChunks.js';
+import { streetChunks, streetProps, avenueProps } from './streetChunks.js';
 import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
@@ -128,6 +128,12 @@ const SHADOWS = 120;
 /** The camera never needs to know of a wall further from you than this (m). */
 const NEAR = 18;
 const CELL = 24;
+// Test the two triangles of each glass face together. Trim the ends of the
+// draw in panel order, or skip it entirely when only the gaps are in view.
+const SCREEN_RANGES = { cameraOnly: true, cullRanges: true, rangeSize: 2 };
+// Dense paving can skip hidden stretches without changing the order of
+// visible slabs. Use the same runs for downtown sidewalks and Town Point.
+const PAVING_RANGES = { cullRanges: 'compact', rangeSize: 128 };
 // Capture the option before the game tidies the address, so ?npcs=0 skips the download.
 const WITH_PEDESTRIANS = new URLSearchParams(globalThis.location?.search ?? '').get('npcs') !== '0';
 
@@ -202,7 +208,16 @@ export class Ground {
     watersideWaterfront(mass, this._lay.bind(this));
     this._streets(shadows, mass);
     await this.chunks.preloadIds(['town-point-furniture']);
-    this.parkSpray = townPointFestival({ mass, group: this.group, colliders: this.colliders, shadows, street: STREET });
+    const festival = new THREE.Group();
+    this.parkSpray = townPointFestival({ mass, group: festival, colliders: this.colliders, shadows, street: STREET });
+    // Use each fountain's full spray envelope when CityChunks measures the
+    // group. Only the fixed canopy, rigging and water meshes get draw ranges.
+    festival.traverse(({ isPoints, geometry }) => {
+      if (isPoints && geometry.boundingSphere) {
+        geometry.boundingBox = geometry.boundingSphere.getBoundingBox(new THREE.Box3());
+      }
+    });
+    this.chunks.addStatic('town-point-festival', festival, { cullRanges: true, rangeSize: 36 });
     await breathe();
     this._buildings(shadows, mass);
     await breathe();
@@ -211,7 +226,9 @@ export class Ground {
     await breathe();
     await this.chunks.preloadIds(['lamps-downtown', 'railings-granby', 'railings-quay']);
     await this.chunks.preloadIds(['trees-downtown', 'trees-brambleton', 'trees-saint-pauls']);
-    this.chunks.addStatic('contact-shade', shadows.mesh(), { cameraOnly: true, cullRanges: true });
+    // Pads and discs from distant streets interleave. Skip hidden runs
+    // inside the shared draw while keeping overlapping gradients in order.
+    this.chunks.addStatic('contact-shade', shadows.mesh(), { cameraOnly: true, cullRanges: 'compact', rangeSize: 128 });
     await breathe();
     this._walls();
     await breathe();
@@ -313,8 +330,9 @@ export class Ground {
    * One flat thing of one surface. They're drawn in the order they're laid, each over the last and
    * before anything that stands up (materials.js says why): `_laid` counts them.
    */
-  _lay(flat, material, name, tile = 1, y = STREET, { rangeSize, cullRanges = true } = {}) {
+  _lay(flat, material, name, tile = 1, y = STREET, ranges = flat instanceof AvenueSlabs ? PAVING_RANGES : {}) {
     if (flat.empty) return null;
+    const { rangeSize, cullRanges = true } = ranges;
     const mesh = new THREE.Mesh(flat.geometry(tile), material);
     mesh.name = name;
     mesh.position.y = y;
@@ -392,7 +410,7 @@ export class Ground {
     const screens = new THREE.Mesh(platform.screens.geometry(), surface.entranceGlass());
     screens.name = 'Monticello platform windbreaks';
     screens.position.y = STREET;
-    this.chunks.addStatic('monticello-windbreaks', screens, { cameraOnly: true });
+    this.chunks.addStatic('monticello-windbreaks', screens, SCREEN_RANGES);
     monticelloNorth(plan, avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
@@ -415,8 +433,8 @@ export class Ground {
     // Skip offscreen lots within each layer without reordering the asphalt and paint.
     const parking = { cullRanges: 'compact', rangeSize: 32 };
     this._lay(lots.paving, surface.bayAsphalt(), 'Parking asphalt', 1, STREET, parking);
-    // The small fittings receive sun shadows and have baked contact shade.
-    this.chunks.addStatic('parking-fittings', lots.fittings, { ...propLOD, cameraOnly: true });
+    // Use the avenue distance tiers without a shadow pass for these small fittings.
+    this.chunks.addStatic('parking-fittings', lots.fittings, { instanceLOD: avenueProps.instanceLOD, cameraOnly: true });
     marketApproach(plan.roads, avenues, mass, kerbs, roadway, turf);
     promenade(avenues, { mass, shrubs, shadows, street: STREET });
     hotelWalk(mass, avenues, kerbs, roadway);
@@ -430,7 +448,10 @@ export class Ground {
     // layer while keeping the brick and concrete in their original order.
     const walkRanges = { cullRanges: 'compact', rangeSize: 64 };
     this._lay(avenues.brick, surface.granbyPavers(), 'Brick walks and shop aprons', 1.92, STREET, walkRanges);
-    this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE);
+    // Adjacent triangles can belong to separate blocks along Granby.
+    // Test them individually so a view between courts can skip the draw.
+    this._lay(avenues.promenade, surface.promenadeBrick(), 'Waterside walk herringbone', surface.PROMENADE_TILE,
+      STREET, { rangeSize: 1 });
     // Small grass patches on distant blocks share each layer. Short runs
     // let the camera skip the blocks between visible patches.
     const vergeRanges = { cullRanges: 'compact', rangeSize: 16 };
@@ -441,13 +462,17 @@ export class Ground {
     poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
     this._lay(turf, surface.greenTurf(), 'Scope verge', 8, STREET, vergeRanges);
     const planting = shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting');
-    this.chunks.addStatic('street-planting', planting, { cullRanges: true });
-    // The kerb layer packs more triangles along each stretch of road.
-    // Use coarser runs there to limit index updates as the camera turns.
-    this._lay(kerbs, surface.kerb(), 'kerbs', 1, STREET, { cullRanges: 'compact', rangeSize: 128 });
+    // Each shrub or trailing vine is an 80-triangle icosphere. Keep the
+    // camera and shadow ranges from straddling gaps between planting beds.
+    this.chunks.addStatic('street-planting', planting, { cullRanges: true, rangeSize: 80 });
+    // Kerbs and detailed paving pack more triangles along each stretch
+    // of road. Use coarser runs than the underlying sidewalk layer.
+    this._lay(kerbs, surface.kerb(), 'kerbs', 1, STREET, PAVING_RANGES);
     const streets = this._lay(roadway, surface.asphalt(), 'streets', 1, STREET, { cullRanges: 'compact', rangeSize: 32 });
     transit.concrete.renderOrder = streets.renderOrder + .5;
-    this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true, cullRanges: true, rangeSize: 16 });
+    // The loop and south apron share one draw. Skip hidden stretches
+    // between the visible bays without changing their paving order.
+    this.chunks.addStatic('transit-boarding', transit.concrete, { cameraOnly: true, cullRanges: 'compact', rangeSize: 4 });
     this._lay(ramp.slab, surface.garageConcrete(), 'Scope garage ramp');
     this._lay(ramp.paint, surface.yellow(), 'Scope garage divider');
     // Road markings from distant blocks share the same ordered paint layers.
@@ -460,9 +485,16 @@ export class Ground {
     this._lay(tracks.bed, surface.granbyPavers(), 'Tide track paving', 1.92, STREET, trackRanges);
     this._lay(tracks.grooves, surface.asphalt(), 'Tide rail grooves', 1, STREET, trackRanges);
     this._lay(avenues.walks, surface.sidewalk(), 'sidewalks', 2.25, STREET, walkRanges);
-    this._lay(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE);
-    this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
-    this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8);
+    // This layer spans the west and north walks and the Memorial court.
+    // Skip the gaps between visible stretches without changing paint order.
+    this._lay(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE, STREET,
+      { cullRanges: 'compact', rangeSize: 8 });
+    // The paved paths radiate from the roundel. Skip hidden runs between
+    // visible spokes while keeping the original order of the inlays.
+    this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3, STREET, PAVING_RANGES);
+    // The small flagstone batch also includes the Brambleton hotel court.
+    // A range crossing the join would span both districts.
+    this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8, STREET, { rangeSize: 1 });
     this._lay(mosaic, surface.poolMosaic(), 'Brambleton court mosaic', 2.4);
     const { brambleton, saintPauls } = avenues;
     const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners, ...brambleton.aprons,
@@ -482,22 +514,30 @@ export class Ground {
     this.chunks.addStatic('downtown-sidewalks', fittings, avenueProps);
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds', 1, STREET, markings);
-    this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6);
-    this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE);
-    this._lay(west.trim, surface.avenuePaving(), 'Freemason gutters and brick headers');
+    // A single pair of triangles can span a crossing. Trim these small
+    // batches in place and compact only the denser gutter and header runs.
+    const crossingRanges = { rangeSize: 2 };
+    this._lay(west.setts, surface.freemasonStone(), 'Freemason stone paving', 3.6, STREET, crossingRanges);
+    this._lay(west.tables, surface.promenadeBrick(), 'Brick crossings', surface.PROMENADE_TILE, STREET, crossingRanges);
+    this._lay(west.trim, surface.avenuePaving(), 'Freemason gutters and brick headers', 1, STREET,
+      { cullRanges: 'compact', rangeSize: 32 });
     this._lay(avenues.bars, surface.paint(), 'crossings', 1, STREET, markings);
     const signals = buildSignals(shadows);
     this.showSignals = signals.show;
     this.trafficTime = 0;
     this.trafficSignals = junctionPhase(0);
-    this.showSignals(this.trafficSignals);
-    signals.group.position.y = STREET;
-    // A fixed lens is a ten-triangle disc. Keep the denser steel in larger
-    // runs and leave the phase-controlled lenses out of static culling.
+    signals.group.position.y = signals.lights.position.y = STREET;
+    // A fixed lens is a ten-triangle disc. Keep the denser steel in larger runs.
     this.chunks.addStatic('traffic-signals', signals.group, {
-      ...avenueProps, cullRanges: mesh => signals.fixed.includes(mesh),
+      ...avenueProps, cullRanges: true,
       rangeSize: mesh => mesh === signals.spans ? 128 : 10,
     });
+    // Measure each moving disc at amber before setting the initial phase.
+    // Red and green sit one socket above and below that position.
+    this.chunks.addStatic('signal-lenses', signals.lights, {
+      cullRanges: true, rangeSize: 12, rangePadding: signals.lensStep,
+    });
+    this.showSignals(this.trafficSignals);
     this.colliders.push(...signals.colliders);
   }
 
@@ -518,7 +558,11 @@ export class Ground {
       n++;
       if (isTransitCenter(b.id)) {
         const shelter = transitCenter(mass, b, towerPanes, shadows, this.colliders);
-        this.chunks.addStatic(`transit-shelter-${b.id}`, shelter, { cullRanges: true });
+        // Trim the canopy panels in short runs on each side of the vaults.
+        // Nested bus meshes keep the default range size.
+        this.chunks.addStatic(`transit-shelter-${b.id}`, shelter, {
+          cullRanges: true, rangeSize: mesh => mesh.parent === shelter ? 64 : undefined,
+        });
         continue;
       }
       if (b.id === customHouseId) {
@@ -532,7 +576,7 @@ export class Ground {
       }
       if (b.id === 408624596) {
         this.andrews = andrews(mass, streetBrick, towerPanes, roofDecks, b, shadows);
-        this.chunks.addStatic('andrews-glazing', this.andrews.screens, { cameraOnly: true });
+        this.chunks.addStatic('andrews-glazing', this.andrews.screens, SCREEN_RANGES);
         continue;
       }
       if (b.id === canopyId) {
@@ -637,25 +681,29 @@ export class Ground {
         greenFront(granby, streetBrick, b, roofDecks, shadows);
       } else if (nearby) addFrontage(mass, b, granby);
     }
+    // Fronts and roofs from separate blocks share materials. Runs of three
+    // boxes (36 triangles) let the camera and sun trim each batch separately.
+    const buildingRanges = { cullRanges: true, rangeSize: 36 };
     if (!roofDecks.empty) {
       const decks = roofDecks.mesh(surface.roofDeck(), 'St Pauls and MacArthur roof decks');
       decks.position.y = STREET;
-      this.chunks.addStatic('roof-decks', decks, { cullRanges: true });
+      this.chunks.addStatic('roof-decks', decks, buildingRanges);
     }
+    const brickMaterial = surface.streetBrick();
     if (!streetBrick.empty) {
-      const brick = streetBrick.mesh(surface.streetBrick(), 'Downtown street masonry');
+      const brick = streetBrick.mesh(brickMaterial, 'Downtown street masonry');
       brick.position.y = STREET;
-      this.chunks.addStatic('downtown-masonry', brick, { cullRanges: true });
+      this.chunks.addStatic('downtown-masonry', brick, buildingRanges);
     }
     if (!limestone.empty) {
       const stone = limestone.mesh(surface.courtLimestone(), 'Monticello limestone');
       stone.position.y = STREET;
-      this.chunks.addStatic('monticello-limestone', stone, { cullRanges: true });
+      this.chunks.addStatic('monticello-limestone', stone, buildingRanges);
     }
     if (!washedBrick.empty) {
       const warehouse = washedBrick.mesh(surface.limewash(), 'Monticello warehouse masonry');
       warehouse.position.y = STREET;
-      this.chunks.addStatic('warehouse-masonry', warehouse, { cullRanges: true });
+      this.chunks.addStatic('warehouse-masonry', warehouse, buildingRanges);
     }
     if (!towerPanes.empty) {
       const panes = new THREE.Mesh(towerPanes.geometry(), surface.towerGlass());
@@ -668,8 +716,16 @@ export class Ground {
     }
     const shops = granby.build(STREET);
     this._shopGlass = shops.glass;
-    this.chunks.addStatic('granby-fronts', shops.group, { cullRanges: true });
-    this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), { cullRanges: true });
+    // A pair of triangles can cover a whole storefront or roof slope.
+    // Keep separate blocks out of the same box, retaining longer runs
+    // for Granby's cast panels, arches and lamps.
+    const panelRanges = { cullRanges: true, rangeSize: 2 };
+    this.chunks.addStatic('granby-fronts', shops.group, {
+      cullRanges: true,
+      rangeSize: mesh => mesh === shops.glass || mesh.material === brickMaterial
+        ? panelRanges.rangeSize : buildingRanges.rangeSize,
+    });
+    this.chunks.addStatic('brambleton-fronts', brambleton.build(STREET), panelRanges);
     const wheels = parkInLots(mass, this._parkingBays, shadows, this.colliders);
     if (wheels.count) this.chunks.addStatic('parking-wheels', wheels, streetProps);
     this._massed = n;
@@ -694,25 +750,41 @@ export class Ground {
     this.colliders.push(...this.chunks.get('pavilion').colliders);
     if (PLAZA) {
       this.podium = buildPodium(PLAZA, plan.paths, this.hall?.box, shadows);
-      this.chunks.addStatic('plaza-podium', this.podium.group, { cullRanges: true });
+      // Each material spans separate entrances. Test one landing panel or
+      // folded stair slab at a time, keeping longer runs for rails and walls.
+      const stairRanges = new Map([
+        [surface.landingBrick(), 2], [surface.landingStone(), 2], [surface.stairStone(), 10],
+      ]);
+      this.chunks.addStatic('plaza-podium', this.podium.group, {
+        cullRanges: true, rangeSize: mesh => stairRanges.get(mesh.material) ?? 128,
+      });
       this._plaza = this._lay(new Flat().shape(PLAZA.ring, PLAZA.holes), surface.plaza(), 'Scope Plaza', surface.PAVER * 16, 0);
     }
     this.gardens = PLAZA && buildScopePlaza(PLAZA, this.arena, shadows, benches);
     if (benches.length) {
-      this.chunks.addStatic('benches-chrysler', buildChryslerBenches(benches, shadows), streetProps);
+      this.chunks.addStatic('benches-chrysler', buildChryslerBenches(benches, shadows), avenueProps);
     }
+    // Trim the paving a panel at a time. The denser joint ribbons loop
+    // around the arena, so also skip hidden runs between visible arcs.
+    const panels = { rangeSize: 2 };
+    const joints = { cullRanges: 'compact', rangeSize: 64 };
     if (this.gardens) {
       this._lay(this.gardens.lawns, surface.greenTurf(), 'Monticello lawns', 8);
-      this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0);
+      this._lay(this.gardens.bands, surface.inlay(), 'Plaza bands', 1, 0, panels);
       const { brick, slabs, seams } = this.gardens.paving;
-      this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0);
-      this._lay(slabs, surface.entranceStone(), 'Plaza stone bands', 1, 0);
-      this._lay(seams, surface.entranceInlay(), 'Plaza control joints', 1, 0);
-      this.group.add(this.gardens.group);
+      this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0, panels);
+      this._lay(slabs, surface.entranceStone(), 'Plaza stone bands', 1, 0, panels);
+      this._lay(seams, surface.entranceInlay(), 'Plaza control joints', 1, 0, joints);
+      // The pool UVs and flag positions change every frame. CityChunks
+      // already excludes the spray points and instanced ripples.
+      this.chunks.addStatic('plaza-gardens', this.gardens.group, {
+        cullRanges: mesh => Object.values(mesh.geometry.attributes).every(a => a.usage === THREE.StaticDrawUsage),
+        rangeSize: 36,
+      });
     }
     if (this.arena) {
-      this._lay(this.arena.apron, surface.entranceStone(), 'Arena entry paving', 1, 0);
-      this._lay(this.arena.joints, surface.entranceInlay(), 'Arena entry inlays', 1, 0);
+      this._lay(this.arena.apron, surface.entranceStone(), 'Arena entry paving', 1, 0, panels);
+      this._lay(this.arena.joints, surface.entranceInlay(), 'Arena entry inlays', 1, 0, joints);
     }
   }
 
@@ -828,7 +900,7 @@ export class Ground {
     for (const c of this._hidden) c.visible = false;
     this.group.visible = true;
     this._reflections();
-    this._stopWatching = this.chunks.watch(g.scene, g.camera, this.sun.shadow);
+    this._stopWatching = this.chunks.watch(g.scene, g.camera, this.sun);
     // Keep moving cars out of the static reflection probes. Reuse the fleet on re-entry.
     if (!this.traffic) {
       const finishes = surface.trafficFinishes(this._streetProbe.texture);

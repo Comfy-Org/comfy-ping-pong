@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { cityPaths, featureRows, projectPath } from '../src/cities/shared/MapPaths.js';
+
+const pack = source => JSON.parse(cityPaths().transform(source, 'map.json?city-paths'));
+const packIds = source => JSON.parse(cityPaths().transform(source, 'map.json?city-paths&delta-ids'));
+const identity = point => point;
+
+test('only opted-in map imports pack paths, resetting offsets for each ring', () => {
+  const feature = {
+    p: [[-1.2, 3], [0, 3], [-1.2, 3]],
+    holes: [[[1, -1], [1, -1], [1.4, -2]], [[4, 5], [2, 6]]],
+    at: [1, 2], name: 'Court',
+  };
+  const source = JSON.stringify(feature);
+  assert.equal(cityPaths().transform(source, 'map.json'), undefined);
+  assert.equal(cityPaths().transform(source, 'map.json?raw'), undefined);
+  const packed = pack(source);
+  assert.equal(packed.p, 'X8BYAXA');
+  assert.deepEqual(packed.holes.map(ring => projectPath(ring, identity)), feature.holes);
+  const rotate = ([x, z]) => [-z, x];
+  assert.deepEqual(projectPath(packed.p, rotate), projectPath(feature.p, rotate));
+  assert.deepEqual(packed.at, feature.at);
+  assert.equal(packed.name, feature.name);
+});
+
+test('variable-length offsets preserve sign, digit boundaries and full-width sums', () => {
+  const p = [[214748364.7, -214748364.8], [429496729.4, -429496729.6], [214748364.6, -214748364.9]];
+  const short = [[0, 0], [1.5, -1.6], [3.1, -3.3], [3.1, -3.3]];
+  for (const points of [p, short]) {
+    const packed = pack(JSON.stringify({ p: points })).p;
+    assert.match(packed, /^[A-Za-z0-9_-]+$/);
+    assert.deepEqual(projectPath(packed, identity), points);
+  }
+});
+
+test('short paths and paths that cannot be represented exactly keep their original points', () => {
+  for (const p of [[], [[3, 4]], [[1, 2], [1.23, 4]], [[-5e14, 0], [5e14, 1]],
+    [[-0.1, 0], [214748364.7, 1]], [[0.1, 0], [-214748364.8, 1]]]) {
+    const packed = pack(JSON.stringify({ p }));
+    assert.deepEqual(packed.p, p);
+    assert.deepEqual(projectPath(packed.p, identity), p);
+  }
+});
+
+test('feature ID deltas are opt-in, reset per list and preserve repeated and decreasing IDs', () => {
+  const rows = [9000000001, 9000000001, 8999999998, 9000000003].map((id, piece) => ({ id, piece }));
+  const source = JSON.stringify({ roads: rows, lots: rows });
+  assert.deepEqual(pack(source).roads, rows);
+  const { roads, lots } = packIds(source);
+  assert.deepEqual(roads.idDeltas.map(row => row.id), [9000000001, 0, -3, 5]);
+  assert.deepEqual(featureRows(roads), rows);
+  assert.deepEqual(featureRows(lots), rows);
+  assert.deepEqual(featureRows(roads), rows);
+});
+
+test('encoded paths share one string without losing feature boundaries', () => {
+  const roads = Array.from({ length: 12 }, (_, i) => ({
+    id: 9000000000 + i, kind: 'residential', p: [[i, -i - 1], [i + 1, 2]],
+  }));
+  const source = JSON.stringify({ roads });
+  const expected = pack(source).roads;
+  const packed = packIds(source).roads;
+  const paths = expected.map(row => row.p);
+  assert.equal(packed.paths, paths.join('.'));
+  assert.ok(JSON.stringify(packed).length < JSON.stringify({ ...packed, paths }).length);
+  assert.deepEqual(featureRows(packed), expected);
+  assert.deepEqual(featureRows({ ...packed, paths }), expected);
+
+  roads[3].p = 'literal.separator';
+  const mixed = JSON.stringify({ roads });
+  const fallback = packIds(mixed).roads;
+  assert.ok(Array.isArray(fallback.paths));
+  assert.deepEqual(featureRows(fallback), pack(mixed).roads);
+});
+
+test('numeric path columns preserve signed ID steps and multi-digit tag references', () => {
+  const ids = [2147483647, 4294967294, 2147483646, 2147483646, 2147483645];
+  const streets = Array.from({ length: 120 }, (_, i) => ({
+    id: ids[i] ?? i, p: [[i, 1], [i + 1, 2]], kind: 'residential', name: i < 40 ? 'street ' + i : 'common',
+  }));
+  const source = JSON.stringify({ streets });
+  const expected = pack(source).streets;
+  const packed = packIds(source).streets;
+  assert.equal(typeof packed.deltas, 'string');
+  assert.equal(typeof packed.refs, 'string');
+  assert.equal(packed.tags[0].name, 'common');
+  assert.equal(packed.refs.length, streets.length + 9); // nine of the 41 tags need a second digit
+  assert.deepEqual(featureRows(packed), expected);
+  assert.deepEqual(featureRows(packed), expected);
+
+  // A single wide delta keeps the ID column numeric without disabling tag packing.
+  streets[0].id = Number.MAX_SAFE_INTEGER;
+  const wide = JSON.stringify({ streets });
+  const fallback = packIds(wide).streets;
+  assert.ok(Array.isArray(fallback.deltas));
+  assert.equal(typeof fallback.refs, 'string');
+  assert.deepEqual(featureRows(fallback), pack(wide).streets);
+  const refs = streets.map(row => fallback.tags.findIndex(tag => tag.name === row.name));
+  assert.deepEqual(featureRows({ ...fallback, refs }), pack(wide).streets);
+});
+
+test('path columns reuse scalar tags and keep row order, precise paths and nested data independent', () => {
+  const streets = Array.from({ length: 12 }, (_, i) => ({
+    id: 9000000000 - Math.floor(i / 2), p: [[i, 1], [i + 1, 2]],
+    kind: 'residential', name: 'Long Street', lanes: i % 2 ? '2' : 2,
+  }));
+  streets[3].p[0][0] = 3.125;
+  for (const i of [0, 2]) streets[i].holes = [[[1, 1], [2, 1], [1, 2]]];
+  const source = JSON.stringify({ streets });
+  const expected = pack(source).streets;
+  const packed = packIds(source).streets;
+  assert.equal(packed.tags.length, 4);
+  assert.ok(Array.isArray(packed.paths));
+  assert.ok(JSON.stringify(packed).length < JSON.stringify(expected).length);
+  const rows = featureRows(packed);
+  assert.notEqual(rows[0].holes, rows[2].holes);
+  assert.deepEqual(rows, expected);
+  rows[1].name = 'Changed';
+  assert.equal(rows[5].name, 'Long Street');
+  assert.deepEqual(featureRows(packed), expected);
+});
+
+test('feature lists stay plain when packing would lose precision or increase size', () => {
+  const max = Number.MAX_SAFE_INTEGER;
+  const data = {
+    short: [{ id: 1 }], path: [{ id: 1, p: [[0, 0]] }], mixed: [{ id: 'A' }, { id: 2 }], empty: [],
+    unsafe: [max, max, max, -max].map(id => ({ id })),
+  };
+  const packed = packIds(JSON.stringify(data));
+  assert.deepEqual(packed, data);
+  assert.equal(featureRows(packed.mixed), packed.mixed);
+});
+
+test('only named tags on feature rows are omitted, with or without ID packing', () => {
+  const roads = [9000000001, 9000000002, 9000000003].map(id => ({ id, footway: 'crossing' }));
+  const data = {
+    source: { ref: 'survey' }, ref: 'map', notes: [null, { ref: 'note' }],
+    roads: roads.map(row => ({ ...row, crossing: 'marked', ref: 'route' })),
+  };
+  const source = JSON.stringify(data);
+  assert.deepEqual(featureRows(packIds(source).roads), data.roads);
+  for (const suffix of ['', '&delta-ids']) {
+    const packed = JSON.parse(cityPaths().transform(source, `map.json?city-paths${suffix}&omit=crossing,ref`));
+    assert.deepEqual({ ...packed, roads: featureRows(packed.roads) }, { ...data, roads });
+  }
+});
+
+test('the full Norfolk map round-trips exactly, including holes and attribution', () => {
+  const source = readFileSync(new URL('../src/cities/norfolk/osm-scope.json', import.meta.url), 'utf8');
+  const original = JSON.parse(source), packed = packIds(source);
+  const pathsOnly = JSON.stringify(pack(source)).length;
+  assert.ok(JSON.stringify(packed).length < pathsOnly);
+  assert.ok(pathsOnly < JSON.stringify(original).length);
+  for (const key of ['buildings', 'streets', 'areas', 'points']) packed[key] = featureRows(packed[key]);
+  for (const feature of [...packed.buildings, ...packed.streets, ...packed.areas]) {
+    feature.p = projectPath(feature.p, identity);
+    if (feature.holes) feature.holes = feature.holes.map(path => projectPath(path, identity));
+  }
+  assert.deepEqual(packed, original);
+});

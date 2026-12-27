@@ -19,7 +19,10 @@
  *
  * Nothing here needs three.js, or a browser.
  */
-import data from './osm-scope.json';
+// Keep survey tags unused by read() in the source map only. Crossing and
+// sidewalk classification comes from footway, and h already includes levels.
+import data from './osm-scope.json?city-paths&delta-ids&omit=surface,crossing,waterfront,sidewalk,ref,levels,access' with { type: 'json' };
+import { featureRows, projectPath } from '../shared/MapPaths.js';
 import { toGame, WALK } from './frame.js';
 
 /** The two the scene is for: Norfolk Scope's arena and Chrysler Hall, by OpenStreetMap's ids. (They're built by hand: landmarks/.) */
@@ -35,7 +38,7 @@ const area2 = (ring) => {
 
 /** A run of the data's [east, north] points that comes back to where it began → the scene's [x, z], once round, the same way round every time. */
 function ring(points, turn = 1) {
-  const out = points.map(toGame);
+  const out = projectPath(points, toGame);
   if (out.length > 1 && Math.hypot(out[0][0] - out.at(-1)[0], out[0][1] - out.at(-1)[1]) < 0.05) out.pop();
   if (Math.sign(area2(out)) !== turn) out.reverse();
   return out;
@@ -146,7 +149,7 @@ const under = (s) => !!s.tunnel || s.covered === 'yes' || parseFloat(s.layer) < 
 
 function read() {
   const buildings = [];
-  for (const b of data.buildings) {
+  for (const b of featureRows(data.buildings)) {
     const outline = ring(b.p);
     if (outline.length < 3) continue;
     const area = Math.abs(area2(outline)) / 2;
@@ -157,9 +160,9 @@ function read() {
   }
   const roads = [];
   const paths = [];
-  for (const s of data.streets) {
+  for (const s of featureRows(data.streets)) {
     if ((under(s) && s.id !== MEWS.way) || s.p.length < 2) continue;
-    const pts = s.p.map(toGame);
+    const pts = projectPath(s.p, toGame);
     if (CAR[s.kind]) {
       const lanes = laneCount(s, pts);
       roads.push({ id: s.id, name: s.name ?? '', kind: s.kind, service: s.service ?? '', pts, width: roadWidth(s, lanes), lanes, oneWay: s.oneway === 'yes', rank: RANK.indexOf(s.kind) });
@@ -177,12 +180,12 @@ function read() {
   }
   roads.sort((a, b) => a.rank - b.rank || a.id - b.id);
   const areas = [];
-  for (const a of data.areas) {
+  for (const a of featureRows(data.areas)) {
     const outline = ring(a.p);
     if (outline.length < 3) continue;
     areas.push({ id: a.id, kind: a.kind, name: a.name ?? '', ring: outline, holes: (a.holes ?? []).map((h) => ring(h, -1)).filter((h) => h.length >= 3), box: boxOf(outline) });
   }
-  const trees = data.points.filter((p) => p.kind === 'tree').map((p) => ({ id: p.id, at: toGame(p.at) }));
+  const trees = featureRows(data.points).filter((p) => p.kind === 'tree').map((p) => ({ id: p.id, at: toGame(p.at) }));
   return { buildings, roads, paths, areas, trees };
 }
 

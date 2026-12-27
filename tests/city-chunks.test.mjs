@@ -2,8 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, Group,
-  InstancedBufferGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, Frustum, Group,
+  InstancedBufferGeometry, InstancedMesh, LineSegments, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
+  Scene, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { levelAt } from '../src/cities/shared/DistanceLOD.js';
 
@@ -173,6 +174,74 @@ test('static batches keep camera and shadow instances in order, including shared
   assert.deepEqual(entries(b), entries(a));
 });
 
+test('instance uploads cover changed slots and preserve pending data across camera cuts', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 5);
+  for (let i = 0; i < row.count; i++) {
+    row.setMatrixAt(i, new Matrix4().makeTranslation(10 * i, 0, 0));
+    row.setColorAt(i, new Color(i / 8, 0, 0));
+  }
+  row.castShadow = true;
+  chunks.addStatic('posts', row, { cullInstances: 'perPass' });
+  const slice = (x, end = x) => new Box3(new Vector3(x, -1, -1), new Vector3(end + 1, 1, 1));
+  const { instanceMatrix, instanceColor } = row;
+  const ranges = (start, count) => {
+    assert.deepEqual(instanceMatrix.updateRanges, [{ start: start * 16, count: count * 16 }]);
+    assert.deepEqual(instanceColor.updateRanges, [{ start: start * 3, count: count * 3 }]);
+  };
+  const pass = { camera: new PerspectiveCamera() };
+  chunks.update(at(0), slice(0, 10), slice(40), pass);
+  ranges(2, 1); // only the shadow tail moved
+  const version = instanceMatrix.version;
+  chunks.update(at(0), slice(0, 10), null, pass);
+  assert.equal(instanceMatrix.version, version); // shortening needs no upload
+  chunks.update(at(30), slice(30), null, pass);
+  ranges(0, 3); // the previous tail has not reached the GPU yet
+  instanceMatrix.clearUpdateRanges();
+  instanceColor.clearUpdateRanges();
+  chunks.update(at(30), slice(30), slice(0), pass);
+  ranges(1, 1);
+  assert.equal(instanceMatrix.getComponent(1, 12), 0);
+  assert.equal(instanceColor.getX(1), 0);
+});
+
+test('empty instance batches leave the render list and return for either camera or sun', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 2);
+  row.castShadow = true;
+  row.setMatrixAt(1, new Matrix4().makeTranslation(20, 0, 0));
+  chunks.addStatic('row', row, { cullInstances: 'perPass' });
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  // The gap intersects the chunk bounds but neither individual instance.
+  chunks.update(at(10), slice(10));
+  assert.equal(row.visible, false);
+  chunks.update(at(10), slice(10), slice(20));
+  assert.equal(row.visible, true);
+  assert.equal(row.count, 1);
+  assert.equal(row.instanceMatrix.array[12], 20);
+  chunks.update(at(10), slice(10));
+  assert.equal(row.visible, false);
+  chunks.update(at(0), slice(0));
+  assert.equal(row.visible, true);
+  assert.equal(row.instanceMatrix.array[12], 0);
+});
+
+test('empty instance culling preserves hidden siblings, children and custom hooks', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const batch = () => new InstancedMesh(new BoxGeometry(), undefined, 1);
+  const plain = batch(), hidden = batch(), parent = batch(), render = batch(), shadow = batch();
+  hidden.visible = false;
+  parent.add(new Mesh(new BoxGeometry().translate(10, 0, 0)));
+  render.onBeforeRender = () => {};
+  shadow.onAfterShadow = () => {};
+  const row = new Group().add(plain, hidden, parent, render, shadow);
+  chunks.addStatic('row', row, { cullInstances: 'perPass' });
+  chunks.update(at(10), new Box3(new Vector3(9, -1, -1), new Vector3(11, 1, 1)));
+  assert.deepEqual(row.children.map(m => m.visible), [false, false, true, true, true]);
+  chunks.update(at(0));
+  assert.deepEqual(row.children.map(m => m.visible), [true, false, true, true, true]);
+});
+
 test('procedural groups keep build order and use world bounds for camera and shadow cuts', async () => {
   const parent = new Group(), fittings = group('fittings');
   parent.position.x = 100;
@@ -204,9 +273,10 @@ test('procedural groups keep build order and use world bounds for camera and sha
   assert.equal(posts.count, 2);
 });
 
-test('long static batches skip offscreen runs and retain individual casters and the partial tail', () => {
+test('long instance batches skip offscreen blocks and retain individual casters and the partial tail', () => {
   const chunks = new CityChunks(new Group(), []);
-  const posts = new InstancedMesh(new BoxGeometry(), undefined, 259);
+  const count = 2403, tail = (count - 1) * 2;
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, count);
   for (let i = 0; i < posts.count; i++) posts.setMatrixAt(i, new Matrix4().makeTranslation(i * 2, 0, 0));
   chunks.addStatic('posts', posts, { cullInstances: true });
   let tests = 0;
@@ -217,13 +287,189 @@ test('long static batches skip offscreen runs and retain individual casters and 
     },
   });
   const positions = () => Array.from({ length: posts.count }, (_, i) => posts.instanceMatrix.array[16 * i + 12]);
-  chunks.update(at(516), slice(516), slice(12));
-  assert.deepEqual(positions(), [12, 516]);
-  assert.ok(tests < 259, 'reject distant runs before testing their members');
+  chunks.update(at(tail), slice(tail), slice(12));
+  assert.deepEqual(positions(), [12, tail]);
+  assert.ok(tests < 300, 'reject distant blocks before testing their runs');
   chunks.update(at(200), slice(200));
   assert.deepEqual(positions(), [200]);
   chunks.update(at(0));
-  assert.deepEqual(positions(), Array.from({ length: 259 }, (_, i) => i * 2));
+  assert.deepEqual(positions(), Array.from({ length: count }, (_, i) => i * 2));
+});
+
+test('each pass skips runs and instances in blocks outside its own frustum', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 96);
+  posts.castShadow = true;
+  for (let i = 0; i < posts.count; i++) posts.setMatrixAt(i, new Matrix4().makeTranslation(i * 10, 0, 0));
+  chunks.addStatic('posts', posts, { cullInstances: 'perPass' });
+  const slice = x => ({
+    members: [], runs: [],
+    intersectsBox(box) {
+      const width = box.max.x - box.min.x;
+      if (width === 1) this.members.push(box.min.x + 0.5);
+      if (width === 71) this.runs.push(box.min.x + 0.5); // eight unit posts at 10 m intervals
+      return box.min.x <= x && x <= box.max.x;
+    },
+  });
+  const camera = new PerspectiveCamera(), view = slice(950), shadow = slice(0);
+  chunks.update(at(950), view, shadow, { camera });
+  assert.ok(view.runs.includes(880) && !view.runs.includes(0));
+  assert.ok(shadow.runs.includes(0) && !shadow.runs.includes(880));
+  assert.ok(view.members.includes(950) && !view.members.includes(0));
+  assert.ok(shadow.members.includes(0) && !shadow.members.includes(940));
+  const positions = () => Array.from({ length: posts.count }, (_, i) => posts.instanceMatrix.getComponent(i, 12));
+  assert.deepEqual(positions(), [950, 0]);
+  posts.onBeforeRender(null, null, camera);
+  assert.deepEqual(positions(), [950]);
+  posts.onAfterRender(null, null, camera);
+  assert.deepEqual(positions(), [950, 0]);
+  chunks.update(at(10), slice(10), slice(0), { camera }); // both passes touch the same run
+  assert.deepEqual(positions(), [10, 0]);
+});
+
+function countCameraPlanes(chunks) {
+  let checks = 0;
+  const update = chunks.update.bind(chunks);
+  chunks.update = (position, view, ...rest) => {
+    for (const plane of view.planes) {
+      const distance = plane.distanceToPoint.bind(plane);
+      plane.distanceToPoint = point => { checks++; return distance(point); };
+    }
+    chunks.update = update;
+    update(position, view, ...rest);
+  };
+  return () => checks;
+}
+
+test('watched chunk boxes reuse visible and hidden results while new chunks still get tested', async () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, [{
+    id: 'late', bounds: { ...bounds, minY: -1, maxY: 1 }, loadWithin: 10,
+    proxy: group('proxy'), load: async () => ({}), build: () => ({ group: group('ready') }),
+  }]);
+  const wall = new Mesh(new BoxGeometry());
+  wall.position.x = 20;
+  chunks.addStatic('wall', wall);
+  const stop = chunks.watch(scene, camera, light);
+  const checks = countCameraPlanes(chunks);
+  const draw = () => {
+    const before = checks();
+    scene.onBeforeRender(null, scene, camera);
+    return checks() - before;
+  };
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  light.castShadow = true;
+  aimSun(light, 0);
+  assert.ok(draw() > 6);
+  assert.deepEqual(visible(scene), ['proxy']);
+  await setImmediate();
+  assert.equal(draw(), 0);
+  assert.deepEqual(visible(scene), ['ready']);
+  const added = new Mesh(new BoxGeometry());
+  added.position.x = 40;
+  chunks.addStatic('added', added);
+  assert.ok(draw() > 0);
+  assert.equal(added.visible, false);
+  assert.equal(draw(), 0);
+  aimSun(light, 20);
+  assert.ok(draw() > 0);
+  assert.equal(wall.visible, true);
+  assert.equal(added.visible, false);
+  chunks.update(at(0));
+  assert.equal(added.visible, true);
+  assert.ok(draw() > 0);
+  assert.equal(added.visible, false);
+  stop();
+});
+
+test('instance blocks inherit crossing camera planes without clipping shadow-only posts', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(90, 1, 1, 100);
+  const chunks = new CityChunks(scene, []);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 131);
+  posts.castShadow = true;
+  const xs = [];
+  for (let i = 0; i < posts.count; i++) {
+    const x = i % 2 === 0 ? 0 : i < 64 ? 12 : -12;
+    xs.push(x);
+    posts.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, -10));
+  }
+  chunks.addStatic('posts', posts, { cullInstances: 'perPass' });
+  const sun = new Box3(new Vector3(11, -1, -11), new Vector3(13, 1, -9));
+  const stop = chunks.watch(scene, camera, sun);
+  const checks = countCameraPlanes(chunks);
+  const positions = () => Array.from({ length: posts.count }, (_, i) => posts.instanceMatrix.getComponent(i, 12));
+  for (const x of [0, -12, 12, 0]) {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    const before = checks();
+    scene.onBeforeRender(null, scene, camera);
+    const visible = xs.filter(p => p === x);
+    const casters = xs.filter(p => p !== x && p === 12);
+    posts.onBeforeRender(null, scene, camera);
+    assert.deepEqual(positions(), visible);
+    posts.onAfterRender(null, scene, camera);
+    assert.deepEqual(positions(), [...visible, ...casters]);
+    assert.ok(checks() - before < 2 * xs.length, 'only one camera plane per post plus group checks');
+  }
+  stop();
+});
+
+test('moving sun skips resolved instance planes independently of the camera', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 131);
+  posts.castShadow = true;
+  // A solid block, a block straddling the sun's edge, then a short camera-visible tail.
+  const xs = Array.from({ length: posts.count }, (_, i) => i >= 128 ? 30 : i < 64 || i % 2 ? 0 : 12);
+  xs.forEach((x, i) => posts.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, -10)));
+  chunks.addStatic('posts', posts, { cullInstances: 'perPass' });
+  const camera = new PerspectiveCamera(), sun = new Frustum();
+  const view = new Box3(new Vector3(29, -1, -11), new Vector3(31, 1, -9));
+  let checks = 0;
+  for (const plane of sun.planes) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  const positions = () => Array.from({ length: posts.count }, (_, i) => posts.instanceMatrix.getComponent(i, 12));
+  for (const x of [0, 12, -10.25, 0]) {
+    sun.setFromProjectionMatrix(new Matrix4().makeOrthographic(x - 10, x + 10, 3, -3, 1, 30));
+    checks = 0;
+    chunks.update(at(30), view, sun, { camera });
+    const casters = xs.filter(p => Math.abs(p - x) <= 10.5);
+    assert.deepEqual(positions(), [30, 30, 30, ...casters]);
+    posts.onBeforeRender(null, null, camera);
+    assert.deepEqual(positions(), [30, 30, 30]);
+    posts.onAfterRender(null, null, camera);
+    assert.ok(checks < 2 * xs.length, 'only crossing shadow planes need further tests');
+  }
+});
+
+test('fully visible instance blocks and runs skip member checks and keep the shadow tail', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 82);
+  posts.castShadow = true;
+  for (let i = 0; i < posts.count; i++) posts.setMatrixAt(i, new Matrix4().makeTranslation(i * 2, 0, 0));
+  chunks.addStatic('posts', posts, { cullInstances: 'perPass' });
+  const camera = new PerspectiveCamera();
+  const view = new Box3(new Vector3(-1, -1, -1), new Vector3(145, 1, 1));
+  const shadow = new Box3(new Vector3(157, -1, -1), new Vector3(161, 1, 1));
+  const tested = [];
+  view.intersectsBox = box => {
+    tested.push(box.min.x + 0.5);
+    return Box3.prototype.intersectsBox.call(view, box);
+  };
+  // The first block and the next run fit. The camera cuts through the
+  // following run and the sun also needs a post from the short final run.
+  chunks.update(at(0), view, shadow, { camera });
+  assert.ok(!tested.includes(16) && !tested.includes(130) && tested.includes(146));
+  const positions = () => Array.from({ length: posts.count }, (_, i) => posts.instanceMatrix.getComponent(i, 12));
+  const visible = Array.from({ length: 73 }, (_, i) => i * 2);
+  assert.deepEqual(positions(), [...visible, 158, 160]);
+  posts.onBeforeRender(null, null, camera);
+  assert.deepEqual(positions(), visible);
+  posts.onAfterRender(null, null, camera);
+  chunks.update(at(160), shadow, view, { camera });
+  assert.deepEqual(positions(), [158, 160, ...visible]);
 });
 
 function panel() {
@@ -296,6 +542,35 @@ test('return hysteresis keeps searching past the nominal near boundary for close
   chunks.update(camera, view, view.clone().translate(new Vector3(0, -2, 0)));
   assert.equal(row.count, 2);
   assert.equal(row.geometry, source);
+});
+
+test('instance runs skip distances outside the next hysteresis boundary without losing nearer casters', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const source = panel(), posts = new InstancedMesh(source, undefined, 129);
+  for (let i = 0; i < posts.count; i++) {
+    const height = i < 64 ? 40 : i < 128 ? 18 : 8;
+    posts.setMatrixAt(i, new Matrix4().makeTranslation(0, height, 0));
+  }
+  chunks.addStatic('posts', posts, {
+    cullInstances: 'perPass',
+    instanceLOD: { midAt: 10, farAt: 20, distantAt: 30, hysteresis: 2, returnHysteresis: 3, includeHeight: true },
+  });
+  const view = new Box3(new Vector3(-1, 17, -1), new Vector3(2, 42, 1));
+  const sun = new Box3(new Vector3(-1, 7, -1), new Vector3(2, 9, 1));
+  let reads = 0;
+  const position = { get x() { reads++; return 0; }, y: 0, z: 0 };
+  chunks.update(position, view);
+  assert.equal(posts.count, 128);
+  assert.deepEqual([...posts.geometry.index.array], [0, 1, 2, 6, 7, 8]);
+  assert.ok(reads < 64, 'avoid checking the camera position for every post');
+  chunks.update(position, view, sun, { camera: new PerspectiveCamera() });
+  assert.equal(posts.count, 129);
+  assert.notEqual(posts.geometry, source); // 8 is still outside the return threshold of 7
+  position.y = 1;
+  chunks.update(position, view, sun, { camera: new PerspectiveCamera() });
+  assert.equal(posts.geometry, source);
+  chunks.update(position, view);
+  assert.notEqual(posts.geometry, source);
 });
 
 test('manifest LOD uses the closest submitted instance, including shadow-only casters', async () => {
@@ -403,6 +678,78 @@ test('static ranges trim only whole triangle runs and include distant shadow cas
   assert.equal(mesh.geometry.attributes.position, source.attributes.position);
 });
 
+test('long batches skip hidden groups at both ends and trim within the camera and sun union', () => {
+  // The visible endpoints sit on opposite sides of several whole blocks.
+  const first = 1023, last = 3072, tail = 4096;
+  const positions = [];
+  for (let i = 0; i < tail * 2 + 1; i++) {
+    const x = Math.floor(i / 2) * 10;
+    positions.push(x, 0, 0, x + 1, 0, 0, x, 1, 0);
+  }
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  mesh.castShadow = true;
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('walls', mesh, { cullRanges: true, rangeSize: 2 });
+  let tests = 0;
+  const slice = x => ({ intersectsBox(box) {
+    tests++;
+    return box.min.x <= x && box.max.x >= x;
+  } });
+  const view = slice(first * 10), shadow = slice(last * 10), camera = new PerspectiveCamera();
+  const pass = { camera, view, sun: { getFrustum: () => shadow }, isSunDraw: () => true };
+  chunks.update(at(first * 10), view, shadow, pass);
+  const union = { start: first * 6, count: (last - first + 1) * 6 };
+  assert.deepEqual(mesh.geometry.drawRange, union);
+  assert.ok(tests < 200, 'skip blocks on both sides of the visible window');
+  tests = 0;
+  mesh.onBeforeRender(null, null, camera);
+  assert.deepEqual(mesh.geometry.drawRange, { start: first * 6, count: 6 });
+  mesh.onAfterRender(null, null, camera);
+  assert.deepEqual(mesh.geometry.drawRange, union);
+  mesh.onBeforeShadow(null, mesh, camera);
+  assert.deepEqual(mesh.geometry.drawRange, { start: last * 6, count: 6 });
+  mesh.onAfterShadow(null, mesh, camera);
+  assert.deepEqual(mesh.geometry.drawRange, union);
+  assert.ok(tests < 130, 'skip blocks inside the union for each pass');
+  chunks.update(at(675), slice(675));
+  assert.equal(mesh.visible, false);
+  chunks.update(at(tail * 10), slice(tail * 10));
+  assert.deepEqual(mesh.geometry.drawRange, { start: tail * 6, count: 3 });
+});
+
+test('camera trims reuse endpoint hits and misses while a moving sun gets a fresh search', () => {
+  const positions = [0, 10, 20].flatMap(x => [x, 0, 0, x + 1, 0, 0, x, 1, 0]);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  mesh.castShadow = true;
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('walls', mesh, { cullRanges: true, rangeSize: 1 });
+  const camera = new PerspectiveCamera(), tested = [];
+  const view = { maxX: 0, intersectsBox(box) {
+    tested.push(box.min.x);
+    return box.min.x <= this.maxX;
+  } };
+  const shadow = new Box3(new Vector3(20, -1, -1), new Vector3(21, 1, 1));
+  const pass = { camera, view, sun: { getFrustum: () => shadow }, isSunDraw: () => true };
+  chunks.update(at(0), view, shadow, pass);
+  shadow.translate(new Vector3(-10, 0, 0));
+  mesh.onBeforeShadow(null, mesh, camera);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 3, count: 3 });
+  mesh.onAfterShadow(null, mesh, camera);
+  tested.length = 0;
+  mesh.onBeforeRender(null, null, camera);
+  assert.deepEqual(tested, [10]);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: 3 });
+  mesh.onAfterRender(null, null, camera);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: 9 });
+
+  view.maxX = 20;
+  chunks.update(at(0), view, shadow, pass);
+  tested.length = 0;
+  mesh.onBeforeRender(null, null, camera);
+  assert.deepEqual(tested, []);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: 9 });
+});
+
 test('fine ranges skip gaps in sparse ground without changing a shared default batch', () => {
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
     0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
@@ -421,6 +768,33 @@ test('fine ranges skip gaps in sparse ground without changing a shared default b
   assert.deepEqual(fine.geometry.drawRange, { start: 3, count: 3 });
   chunks.update(at(0));
   assert.deepEqual(fine.geometry.drawRange, source.drawRange);
+});
+
+test('unchanged draw windows skip writes while equal-length cuts still update indices and offsets', t => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
+  ], 3));
+  const trimmed = new Mesh(source), packed = new Mesh(source);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('wall', trimmed, { cullRanges: true, rangeSize: 1 });
+  chunks.addStatic('paint', packed, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const trim = t.mock.method(trimmed.geometry, 'setDrawRange');
+  const pack = t.mock.method(packed.geometry, 'setDrawRange');
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(0), slice(0));
+  chunks.update(at(0), slice(0));
+  chunks.update(at(20), slice(20));
+  assert.equal(trim.mock.callCount(), 2);
+  assert.equal(pack.mock.callCount(), 1);
+  assert.deepEqual(trimmed.geometry.drawRange, { start: 3, count: 3 });
+  assert.deepEqual([...packed.geometry.index.array.slice(0, 3)], [3, 4, 5]);
+  assert.deepEqual(packed.geometry.index.updateRanges, [{ start: 0, count: 3 }]);
+  chunks.update(at(0));
+  chunks.update(at(0));
+  assert.equal(trim.mock.callCount(), 3);
+  assert.equal(pack.mock.callCount(), 2);
+  assert.deepEqual(trimmed.geometry.drawRange, source.drawRange);
+  assert.deepEqual(packed.geometry.drawRange, source.drawRange);
 });
 
 test('compact ground skips interior gaps in order and reuses a stable index on turns', () => {
@@ -452,6 +826,188 @@ test('compact ground skips interior gaps in order and reuses a stable index on t
   assert.deepEqual(drawn(), Array.from({ length: 15 }, (_, i) => i));
   assert.equal(source.index, null);
   assert.equal(mesh.geometry.attributes.position, source.attributes.position);
+});
+
+test('compact draws reuse a fixed camera until a cut, zoom, reset or new watcher', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(60, 1, 1, 100);
+  const chunks = new CityChunks(scene, []);
+  const positions = [0, 20].flatMap(x => [x, 0, -10, x + 1, 0, -10, x, 1, -10]);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  chunks.addStatic('paint', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const stop = chunks.watch(scene, camera);
+  const checks = countCameraPlanes(chunks);
+  const draw = x => {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    const before = checks();
+    scene.onBeforeRender(null, scene, camera);
+    return checks() - before;
+  };
+  const { index, drawRange } = mesh.geometry;
+  assert.ok(draw(20) > 6);
+  assert.equal(draw(20), 0, 'reuse the chunk box and compact draw');
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], [3, 4, 5]);
+  chunks.update(at(20));
+  assert.equal(drawRange.count, Infinity);
+  assert.ok(draw(20) > 6);
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], [3, 4, 5]);
+  draw(10);
+  assert.equal(mesh.visible, false);
+  assert.equal(draw(10), 0);
+  assert.equal(mesh.visible, false);
+  camera.zoom = 0.4;
+  camera.updateProjectionMatrix();
+  draw(10);
+  assert.equal(drawRange.count, 6);
+  stop();
+
+  const detach = chunks.watch(scene, camera);
+  draw(0);
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], [0, 1, 2]);
+  detach();
+  const rewatch = chunks.watch(scene, camera);
+  draw(20); // both watchers start at revision one
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], [3, 4, 5]);
+  rewatch();
+});
+
+test('compact runs inside the camera skip member checks while crossing runs still clip on turns', () => {
+  const positions = [];
+  for (let i = 0; i < 35; i++) {
+    const x = i - 7.75;
+    positions.push(x, 0, -10, x + 0.25, 0, -10, x, 1, -10);
+  }
+  const scene = new Scene(), camera = new PerspectiveCamera(90, 1, 1, 100);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(scene, []);
+  chunks.addStatic('panels', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const stop = chunks.watch(scene, camera);
+  const draw = (x, first, count) => {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera);
+    const { index, drawRange } = mesh.geometry;
+    assert.equal(drawRange.count, 3 * count);
+    assert.deepEqual([...index.array.slice(0, drawRange.count)], Array.from({ length: 3 * count }, (_, i) => 3 * first + i));
+  };
+  draw(0, 0, 18);
+  draw(16, 14, 20);
+  draw(30, 28, 7);
+  stop();
+
+  const view = new Box3(new Vector3(-10, -10, -20), new Vector3(10, 10, 0));
+  let tests = 0;
+  view.intersectsBox = box => {
+    tests++;
+    return Box3.prototype.intersectsBox.call(view, box);
+  };
+  chunks.update(at(0), view);
+  assert.ok(tests < 25, 'only the run crossing the edge needs individual range tests');
+  assert.equal(mesh.geometry.drawRange.count, 18 * 3);
+});
+
+test('compact ranges inherit only crossing camera planes from their own block', () => {
+  const positions = [], xs = [];
+  for (let i = 0; i < 128; i++) {
+    // Alternate visible and clipped triangles. The second block crosses
+    // the opposite side of the view, so it needs a fresh set of planes.
+    const x = i % 2 === 0 ? 0 : i < 64 ? 12 : -12;
+    xs.push(x);
+    positions.push(x, 0, -10, x, 1, -10, x, 0, -11);
+  }
+  const scene = new Scene(), camera = new PerspectiveCamera(90, 1, 1, 100);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(scene, []);
+  chunks.addStatic('panels', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const stop = chunks.watch(scene, camera);
+  const checks = countCameraPlanes(chunks);
+  for (const x of [0, 12, -12, 0]) {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    const before = checks();
+    scene.onBeforeRender(null, scene, camera);
+    const { index, drawRange } = mesh.geometry;
+    const expected = xs.flatMap((p, i) => p === x ? [3 * i, 3 * i + 1, 3 * i + 2] : []);
+    assert.deepEqual([...index.array.slice(0, drawRange.count)], expected);
+    assert.ok(checks() - before < 2 * xs.length, 'only one plane per triangle plus group checks');
+  }
+  stop();
+});
+
+test('compact batches accept a whole visible block between a hidden block and a clipped tail', () => {
+  const positions = [];
+  for (let i = 0; i < 133; i++) positions.push(i, 0, 0, i, 1, 0, i, 0, 1);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('panels', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const view = new Box3(new Vector3(64, -1, -1), new Vector3(130, 2, 2));
+  const tested = [];
+  view.intersectsBox = box => {
+    tested.push([box.min.x, box.max.x]);
+    return Box3.prototype.intersectsBox.call(view, box);
+  };
+  chunks.update(at(64), view);
+  assert.ok(tested.some(([lo, hi]) => lo === 64 && hi === 127));
+  assert.ok(!tested.some(([lo, hi]) => lo >= 64 && hi <= 127 && hi - lo < 63));
+  const { index, drawRange } = mesh.geometry;
+  const drawn = () => [...index.array.slice(0, drawRange.count)];
+  assert.deepEqual(drawn(), Array.from({ length: 67 * 3 }, (_, i) => 64 * 3 + i));
+  view.min.x = 128;
+  view.max.x = 132;
+  chunks.update(at(128), view);
+  assert.deepEqual(drawn(), Array.from({ length: 5 * 3 }, (_, i) => 128 * 3 + i));
+  chunks.update(at(0));
+  assert.deepEqual(drawn(), Array.from({ length: 133 * 3 }, (_, i) => i));
+});
+
+test('compact batches skip hidden groups and keep visible ranges in order across a short tail', () => {
+  const first = 255, tail = 4096;
+  const positions = [];
+  for (let i = 0; i < tail * 2 + 1; i++) {
+    const x = Math.floor(i / 2) * 10;
+    positions.push(x, 0, 0, x + 1, 0, 0, x, 0, 1);
+  }
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 2 });
+  const { index, drawRange } = mesh.geometry;
+  const drawn = () => [...index.array.slice(0, drawRange.count)];
+  let tests = 0;
+  const view = { intersectsBox(box) {
+    tests++;
+    return [first * 10, (first + 1) * 10, tail * 10].some(x => box.min.x <= x && box.max.x >= x);
+  } };
+  chunks.update(at(first * 10), view);
+  assert.ok(tests < 131, 'skip whole blocks before testing individual ranges');
+  assert.deepEqual(drawn(), [...Array.from({ length: 12 }, (_, i) => first * 6 + i), tail * 6, tail * 6 + 1, tail * 6 + 2]);
+  const version = index.version;
+  chunks.update(at(first * 10), view);
+  assert.equal(index.version, version);
+  chunks.update(at(5), new Box3(new Vector3(4, -1, -1), new Vector3(6, 1, 1)));
+  assert.equal(mesh.visible, false); // inside a group but between its members
+  chunks.update(at(0));
+  assert.equal(mesh.visible, true);
+  assert.deepEqual(drawn(), Array.from({ length: positions.length / 3 }, (_, i) => i));
+});
+
+test('compact indexed triangles copy a short final run without crossing the draw window', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
+  ], 3));
+  source.setIndex([0, 1, 2, 3, 4, 5, 5, 4, 3, 2, 1, 0, 3, 5, 4]).setDrawRange(3, 9);
+  const mesh = new Mesh(source), chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('patches', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 2 });
+  const { index, drawRange } = mesh.geometry;
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(0), slice(0));
+  assert.deepEqual(drawRange, { start: 3, count: 3 });
+  assert.deepEqual(index.updateRanges, [{ start: 3, count: 3 }]);
+  assert.deepEqual([...index.array], [0, 1, 2, 2, 1, 0, 5, 4, 3, 2, 1, 0, 3, 5, 4]);
+  chunks.update(at(20), slice(20));
+  assert.deepEqual(drawRange, { start: 3, count: 6 });
+  assert.deepEqual(index.array, source.index.array);
+  chunks.update(at(0));
+  assert.deepEqual(drawRange, source.drawRange);
 });
 
 test('compact lazy lines preserve indexed slices, wide indices and the source buffer', async () => {
@@ -590,6 +1146,34 @@ function wallRuns() {
   return source.setIndex([...Array.from({ length: 512 * 3 }, (_, i) => i % 3), 3, 4, 5]);
 }
 
+test('range padding covers bounded motion in world units for single meshes and nested batches', () => {
+  for (const nested of [false, true]) {
+    const parent = new Group(), chunks = new CityChunks(parent, []);
+    parent.scale.y = 2;
+    const mesh = new Mesh(wallRuns()), root = nested ? new Group().add(mesh) : mesh;
+    chunks.addStatic('moving', root, { cullRanges: true, rangePadding: 0.5 });
+    const slice = (x, y) => new Box3(new Vector3(x, y, -1), new Vector3(x + 0.1, y + 0.01, 1));
+    mesh.position.y = 0.25;
+    chunks.update(at(0), slice(0, 2.49));
+    assert.equal(root.visible && mesh.visible, true);
+    assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: 512 * 3 });
+    mesh.position.y = -0.25;
+    chunks.update(at(10), slice(5, 0), slice(10, -0.5));
+    assert.equal(root.visible && mesh.visible, true);
+    assert.deepEqual(mesh.geometry.drawRange, { start: 512 * 3, count: 3 });
+    chunks.update(at(10), slice(10, -0.6));
+    assert.equal(root.visible, false);
+  }
+});
+
+test('invalid range padding cannot shrink or invalidate culling bounds', () => {
+  for (const rangePadding of [-1, NaN, Infinity]) {
+    const parent = new Group(), chunks = new CityChunks(parent, []);
+    assert.throws(() => chunks.addStatic('bad', new Mesh(wallRuns()), { cullRanges: true, rangePadding }), /Invalid city chunk/);
+    assert.equal(parent.children.length, 0);
+  }
+});
+
 test('nested static ranges cull independently, preserving order, shared buffers and hidden children', () => {
   const parent = new Group(), chunks = new CityChunks(parent, []);
   parent.position.x = 100;
@@ -708,6 +1292,34 @@ test('an empty leaf tier stays culled through hysteresis and reappears on a turn
   chunks.update(at(34));
   assert.equal(far.visible, true);
   assert.equal(far.geometry.drawRange.count, Infinity);
+});
+
+test('watched WebGL ranges skip offscreen receivers except for variance shadows', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const chunks = new CityChunks(scene, []);
+  const frame = new Mesh(wallRuns()), glass = new Mesh(wallRuns());
+  frame.castShadow = glass.receiveShadow = true;
+  chunks.addStatic('front', new Group().add(frame, glass), { cullRanges: true });
+  const shadow = new Box3(new Vector3(10, -1, -1), new Vector3(11, 1, 1));
+  const stop = chunks.watch(scene, camera, shadow);
+  const renderer = { isWebGLRenderer: true, shadowMap: { type: PCFSoftShadowMap } };
+  camera.position.z = -5;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender(renderer, scene, camera);
+  assert.equal(frame.visible, true);
+  assert.equal(glass.visible, false);
+  renderer.shadowMap.type = VSMShadowMap;
+  scene.onBeforeRender(renderer, scene, camera);
+  assert.equal(glass.visible, true);
+  assert.deepEqual(glass.geometry.drawRange, { start: 512 * 3, count: 3 });
+  renderer.shadowMap.type = PCFSoftShadowMap;
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  scene.onBeforeRender(renderer, scene, camera);
+  assert.deepEqual(glass.geometry.drawRange, { start: 0, count: 512 * 3 });
+  scene.onBeforeRender(null, scene, camera);
+  assert.deepEqual(glass.geometry.drawRange, { start: 0, count: 512 * 3 + 3 });
+  stop();
 });
 
 test('watched draws omit shadow-only runs and restore the union for other passes', () => {
@@ -838,6 +1450,180 @@ function aimSun(light, x) {
   light.target.updateMatrixWorld();
   light.shadow.updateMatrices(light);
 }
+
+test('fixed instance draws reuse camera and caster lists until the light, view or shadow settings change', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 3);
+  row.castShadow = light.castShadow = true;
+  [0, 20, 40].forEach((x, i) => row.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0)));
+  chunks.addStatic('row', row, { cullInstances: 'perPass' });
+  const stop = chunks.watch(scene, camera, light);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const checks = countCameraPlanes(chunks);
+  const draw = x => {
+    camera.position.set(x, 0, 5);
+    camera.updateMatrixWorld();
+    const before = checks();
+    scene.onBeforeRender(renderer, scene, camera);
+    return checks() - before;
+  };
+  const positions = () => Array.from({ length: row.count }, (_, i) => row.instanceMatrix.getComponent(i, 12));
+  aimSun(light, 20);
+  assert.ok(draw(0) > 6);
+  assert.equal(draw(0), 0, 'reuse the chunk box and instance lists');
+  row.onBeforeRender(null, scene, camera);
+  assert.deepEqual(positions(), [0]);
+  row.onAfterRender(null, scene, camera);
+  assert.deepEqual(positions(), [0, 20]);
+  aimSun(light, 40);
+  draw(0);
+  assert.deepEqual(positions(), [0, 40]);
+  renderer.shadowMap.enabled = false;
+  draw(0);
+  assert.deepEqual(positions(), [0]);
+  renderer.shadowMap.enabled = true;
+  draw(0);
+  assert.deepEqual(positions(), [0, 40]);
+  draw(20);
+  assert.deepEqual(positions(), [20, 40]);
+  chunks.update(at(20));
+  assert.deepEqual(positions(), [0, 20, 40]);
+  draw(20);
+  assert.deepEqual(positions(), [20, 40]);
+  stop();
+});
+
+test('instance LOD follows the camera position even with an unchanged projection-view matrix', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const chunks = new CityChunks(scene, []);
+  const source = panel(), row = new InstancedMesh(source, undefined, 1);
+  chunks.addStatic('panels', row, { instanceLOD: { midAt: 10, farAt: 20 } });
+  const stop = chunks.watch(scene, camera);
+  const draw = x => {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    camera.projectionMatrix.makeTranslation(x, 0, 0); // cancels the inverse translation
+    scene.onBeforeRender(null, scene, camera);
+    assert.equal(row.count, 1);
+  };
+  draw(0);
+  assert.equal(row.geometry, source);
+  draw(40);
+  assert.notEqual(row.geometry, source);
+  draw(0);
+  assert.equal(row.geometry, source);
+  stop();
+});
+
+test('fixed draw windows reuse range searches until the view or effective shadow changes', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const wall = new Mesh(wallRuns());
+  wall.castShadow = light.castShadow = true;
+  chunks.addStatic('wall', wall, { cullRanges: true });
+  const stop = chunks.watch(scene, camera, light);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const checks = countCameraPlanes(chunks);
+  const draw = expected => {
+    const before = checks();
+    scene.onBeforeRender(renderer, scene, camera);
+    assert.equal(wall.geometry.drawRange.count, expected);
+    assert.equal(wall.visible, expected > 0);
+    return checks() - before;
+  };
+  const near = 512 * 3, both = near + 3;
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  aimSun(light, 10);
+  assert.ok(draw(both) > 6);
+  assert.equal(draw(both), 0, 'reuse the chunk box and draw window');
+  wall.onBeforeRender(null, scene, camera);
+  assert.equal(wall.geometry.drawRange.count, near);
+  wall.onAfterRender(null, scene, camera);
+  wall.castShadow = false;
+  draw(near);
+  renderer.shadowMap.type = VSMShadowMap;
+  draw(both);
+  aimSun(light, 0);
+  draw(near);
+  chunks.update(at(0));
+  assert.equal(wall.geometry.drawRange.count, Infinity);
+  assert.ok(draw(near) > 6);
+  renderer.shadowMap.enabled = false;
+  camera.position.x = 5; // Both runs lie outside the view, but their union intersects it.
+  camera.updateMatrixWorld();
+  draw(0);
+  assert.equal(draw(0), 0);
+  stop();
+});
+
+test('repeat camera draws reuse the interior cut and still restore the live shadow union', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const positions = [0, 10, 20, 30].flatMap(x => [x, 0, 0, x + 1, 0, 0, x, 1, 0]);
+  const wall = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  wall.castShadow = light.castShadow = true;
+  chunks.addStatic('wall', wall, { cullRanges: true, rangeSize: 1 });
+  const stop = chunks.watch(scene, camera, light);
+  const checks = countCameraPlanes(chunks);
+  const draw = (x, start, count) => {
+    camera.position.set(x, 0, 5);
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera);
+    const union = { ...wall.geometry.drawRange };
+    const before = checks();
+    wall.onBeforeRender(null, scene, camera);
+    assert.deepEqual(wall.geometry.drawRange, { start, count });
+    wall.onAfterRender(null, scene, camera);
+    assert.deepEqual(wall.geometry.drawRange, union);
+    return checks() - before;
+  };
+  aimSun(light, 30);
+  assert.ok(draw(0, 0, 3) > 0);
+  assert.equal(draw(0, 0, 3), 0);
+  aimSun(light, 20); // The shadow draw can move after the scene update.
+  wall.onBeforeShadow(null, wall, camera, light.shadow.camera);
+  assert.deepEqual(wall.geometry.drawRange, { start: 6, count: 3 });
+  wall.onAfterShadow(null, wall, camera, light.shadow.camera);
+  assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 12 });
+  draw(30, 9, 3);
+  draw(15, 9, 0);
+  aimSun(light, 0);
+  draw(15, 3, 0);
+  stop();
+});
+
+test('a watched light includes offscreen casters only while shadows are enabled', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const wall = new Mesh(wallRuns());
+  wall.castShadow = true;
+  chunks.addStatic('wall', wall, { cullRanges: true });
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  aimSun(light, 10);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const stop = chunks.watch(scene, camera, light);
+  const draw = () => {
+    scene.onBeforeRender(renderer, scene, camera);
+    return wall.geometry.drawRange.count;
+  };
+  const near = 512 * 3, both = near + 3;
+  assert.equal(draw(), near);
+  light.castShadow = true;
+  assert.equal(draw(), both);
+  light.visible = false;
+  assert.equal(draw(), near);
+  light.visible = true;
+  renderer.shadowMap.enabled = false;
+  assert.equal(draw(), near);
+  renderer.shadowMap.enabled = true;
+  assert.equal(draw(), both);
+  light.castShadow = false;
+  assert.equal(draw(), near);
+  stop();
+});
 
 test('only the watched sun trims static ranges, restoring the union before the camera draw', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();

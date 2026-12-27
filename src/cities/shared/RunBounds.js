@@ -1,0 +1,44 @@
+import { Box3, Frustum, Vector3 } from 'three';
+
+// Nearby objects and faces are often authored together. One conservative
+// box per run lets us reject its members without sorting the source.
+export function runBounds(boxes, size) {
+  const runs = [];
+  if (boxes.length <= size) return runs;
+  for (let start = 0; start < boxes.length; start += size) {
+    const bounds = new Box3(), end = Math.min(start + size, boxes.length);
+    for (let i = start; i < end; i++) bounds.union(boxes[i]);
+    runs.push(bounds);
+  }
+  return runs;
+}
+
+export const ALL_PLANES = 0x3f;
+const corner = new Vector3();
+
+// -1 rejects the box, 0 accepts all descendants. Custom views can still
+// use plain intersection tests without exposing individual camera planes.
+export function clipMask(view, box, mask, leaf = false) {
+  if (view.clipBox) return view.clipBox(box, mask, leaf);
+  if (view.intersectsBox !== Frustum.prototype.intersectsBox) {
+    if (!view.intersectsBox(box)) return -1;
+    return !leaf && view.containsBox?.(box) ? 0 : mask;
+  }
+
+  // Read the camera or light's live planes without modifying its frustum.
+  // Reject on the farthest corner. A plane containing even the nearest
+  // corner cannot clip any child. Leaves need only the rejection test.
+  const { min, max } = box;
+  for (let i = 0; i < 6; i++) {
+    const bit = 1 << i;
+    if (!(mask & bit)) continue;
+    const plane = view.planes[i];
+    const { x, y, z } = plane.normal;
+    corner.set(x > 0 ? max.x : min.x, y > 0 ? max.y : min.y, z > 0 ? max.z : min.z);
+    if (plane.distanceToPoint(corner) < 0) return -1;
+    if (leaf) continue;
+    corner.set(x > 0 ? min.x : max.x, y > 0 ? min.y : max.y, z > 0 ? min.z : max.z);
+    if (plane.distanceToPoint(corner) >= 0) mask &= ~bit;
+  }
+  return mask;
+}

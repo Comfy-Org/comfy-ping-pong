@@ -1,4 +1,4 @@
-import { Box3, Frustum, Matrix4, Vector3 } from 'three';
+import { Box3, Frustum, Matrix4, Vector3, VSMShadowMap } from 'three';
 import { levelAt } from './DistanceLOD.js';
 import { staticInstances } from './StaticInstances.js';
 import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
@@ -42,8 +42,10 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
  * A rangeSize(mesh) callback runs once per selected batch at installation.
  * Return a positive integer or undefined for the default.
  * For mixed groups, cullRanges: mesh => ... selects fixed batches once at
- * installation. Selected meshes need static transforms, vertices and visibility.
- * Keep moving children within the chunk bounds.
+ * installation. Selected meshes need fixed vertices and visibility. For
+ * bounded translation, rangePadding expands each box by the maximum travel
+ * from the installation pose in world units. Include the full motion in
+ * manifest bounds. addStatic expands its measured bounds automatically.
  */
 export class CityChunks {
   constructor(parent, manifest) {
@@ -52,12 +54,13 @@ export class CityChunks {
     for (const entry of manifest) this._register(entry);
   }
 
-  _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, rangeSize, cameraOnly = false,
+  _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding = 0, cameraOnly = false,
     loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, hysteresis = 5 }) {
     const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
     const height = minY != null || maxY != null;
     if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
         minX > maxX || minZ > maxZ || (height && !(minY <= maxY)) || (cullRanges === 'compact' && !cameraOnly) ||
+        !Number.isFinite(rangePadding) || rangePadding < 0 ||
         ![loadWithin, visibleWithin, midAt, farAt, hysteresis].every(n => n >= 0) ||
         (midAt !== Infinity && midAt > farAt)) {
       throw new Error(`Invalid city chunk: ${id}`);
@@ -74,9 +77,9 @@ export class CityChunks {
     const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
     this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin, midAt, farAt, hysteresis,
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
-      ranges: cullRanges ? new Map() : null, rangeSize, compact: cullRanges === 'compact',
+      ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
-      inRange: false, visible: true, shown: proxy });
+      inRange: undefined, visible: true, shown: proxy });
     if (proxy) this.parent.add(proxy);
     return this.chunks.get(id);
   }
@@ -88,15 +91,15 @@ export class CityChunks {
    * Use cullRanges for a single static batch or a group of them. Each
    * keeps its own draw window without splitting or reordering the meshes.
    */
-  addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly, cullRanges, rangeSize } = {}) {
+  addStatic(id, group, { cullInstances = false, instanceLOD, cameraOnly, cullRanges, rangeSize, rangePadding = 0 } = {}) {
     if (group.parent) throw new Error(`City chunk already attached: ${id}`);
     this.parent.updateWorldMatrix(true, false);
     // Leave callbacks to the normal installation path, including a lone mesh.
     const range = (cullRanges === true || cullRanges === 'compact') && typeof rangeSize !== 'function' &&
-      staticRange(group, this.parent.matrixWorld, rangeSize, cullRanges === 'compact');
-    const { min, max } = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld);
+      staticRange(group, this.parent.matrixWorld, rangeSize, cullRanges === 'compact', rangePadding);
+    const { min, max } = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld).expandByScalar(rangePadding);
     const bounds = { minX: min.x, maxX: max.x, minY: min.y, maxY: max.y, minZ: min.z, maxZ: max.z };
-    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeSize, cameraOnly, build: () => ({ group }) });
+    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding, cameraOnly, build: () => ({ group }) });
     if (range) {
       group.geometry = range.geometry;
       chunk.ranges.set(group, range.update);
@@ -150,7 +153,7 @@ export class CityChunks {
       this.parent.add(object);
       c.instances?.set(object, staticInstances(object, c.instanceLOD, c.perPass));
       // addStatic already measured single batches to derive their chunk bounds.
-      if (c.ranges && !c.ranges.has(object)) c.ranges.set(object, installedRanges(object, c.rangeFilter, sizes, c.compact));
+      if (c.ranges && !c.ranges.has(object)) c.ranges.set(object, installedRanges(object, c.rangeFilter, sizes, c.compact, c.rangePadding));
     }
     c.result = result;
     // Builders can close over large, temporary geometry batches.
@@ -160,12 +163,20 @@ export class CityChunks {
   }
 
   update(position, view, shadow, pass) {
+    // Only watch() tracks both frustums. Manual updates and a new watcher
+    // must retest the boxes even if the revision numbers happen to match.
+    const revision = view && pass?.view === view ? pass.visibilityRevision : undefined;
+    const reuse = revision !== undefined && view === this._lastView && revision === this._lastRevision;
     for (const c of this.chunks.values()) {
       const sun = c.cameraOnly ? null : shadow;
       const d = distance(c.bounds, position);
       const h = c.hysteresis;
-      c.inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
-      c.visible = c.inRange && (!view || !c.box || view.intersectsBox(c.box) || sun?.intersectsBox(c.box));
+      const inRange = d <= c.visibleWithin + (c.inRange ? h : 0);
+      // A newly registered chunk has no previous distance result.
+      if (!reuse || inRange !== c.inRange) {
+        c.inRange = inRange;
+        c.visible = inRange && (!view || !c.box || view.intersectsBox(c.box) || sun?.intersectsBox(c.box));
+      }
       c.level = levelAt(d, c.level, c);
       show(c);
       // Three still issues a draw for a zero-length range. Keep the tier
@@ -183,21 +194,29 @@ export class CityChunks {
         }).finally(() => { c.loading = false; });
       }
     }
+    this._lastView = revision === undefined ? undefined : view;
+    this._lastRevision = revision;
   }
 
   /**
    * Optional render-time update for a Three scene. Camera cuts and turns can
    * happen after the street ticks. Include offscreen casters for the sun.
-   * Pass a live shadow frustum or the directional light's shadow object.
-   * Update it whenever the light moves. With the object, static batches can
-   * trim each camera's draw independently. Other passes retain the union.
+   * Pass a directional light to follow visibility and castShadow changes,
+   * or supply its shadow object or a live frustum. Update the frustum when
+   * the light moves. With a light or shadow object, static batches can trim
+   * each camera's draw independently. Other passes retain the union.
+   * WebGL shadow maps need only casters, except VSM also draws receivers.
    * Call the returned function when leaving the street.
    */
-  watch(scene, camera, shadow) {
+  watch(scene, camera, source) {
     const view = new Frustum(), matrix = new Matrix4(), position = new Vector3();
+    const previous = new Matrix4(), previousPosition = new Vector3();
+    let previousSun;
+    const light = source?.isDirectionalLight ? source : null;
+    const shadow = light ? light.shadow : source;
     const sun = shadow?.isDirectionalLightShadow ? shadow : null;
     const pass = {
-      camera, view, sun,
+      camera, view, sun, viewRevision: 0, visibilityRevision: 0,
       isSunDraw(current, lightCamera) {
         return this.sun && current === this.camera && lightCamera === this.sun.camera;
       },
@@ -206,8 +225,35 @@ export class CityChunks {
     const render = (renderer, root, current, target) => {
       before.call(scene, renderer, root, current, target);
       if (current !== camera) return;
-      view.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-      this.update(position.setFromMatrixPosition(camera.matrixWorld), view, sun ? sun.getFrustum() : shadow, pass);
+      pass.castersOnly = renderer?.isWebGLRenderer && renderer.shadowMap.type !== VSMShadowMap;
+      // The same camera can render many frames at a fixed viewpoint.
+      // Use exact equality so even a small move or projection change counts.
+      matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      const viewChanged = !pass.viewRevision || !matrix.equals(previous);
+      if (viewChanged) {
+        view.setFromProjectionMatrix(matrix);
+        previous.copy(matrix);
+        pass.viewRevision++;
+      }
+      // A quality change can switch shadows off or back on between draws.
+      const disabled = renderer?.shadowMap?.enabled === false || (light && (!light.visible || !light.castShadow));
+      const casters = disabled ? null : sun ? sun.getFrustum() : shadow;
+      // Instance LOD also depends on camera position. Three mutates the
+      // light's frustum in place, so compare its planes once per watcher.
+      // Custom intersection tests can change without exposing their state.
+      position.setFromMatrixPosition(camera.matrixWorld);
+      const standard = casters?.intersectsBox === Frustum.prototype.intersectsBox;
+      const sameCamera = !viewChanged && position.equals(previousPosition);
+      const sameSun = casters
+        ? sameCamera && standard && previousSun && previousSun.planes.every((p, i) => p.equals(casters.planes[i]))
+        : previousSun === null;
+      if (!sameCamera || !sameSun) {
+        previousPosition.copy(position);
+        if (standard) (previousSun ??= new Frustum()).copy(casters);
+        else previousSun = casters ? undefined : null; // untracked or disabled
+        pass.visibilityRevision++;
+      }
+      this.update(position, view, casters, pass);
     };
     scene.onBeforeRender = render;
     return () => {

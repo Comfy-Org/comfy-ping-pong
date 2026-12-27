@@ -1,9 +1,25 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Object3D, Vector3 } from 'three';
+import { queueUpload } from './BufferUpdates.js';
+import { ALL_PLANES, clipMask, runBounds } from './RunBounds.js';
 
 // A material batch often contains many consecutive triangles from the same
 // block. Trim only its two ends so even overlapping surfaces stay in order.
 // Interior gaps cost some triangles, but no extra draws or index uploads.
 const PRIMITIVES = 512;
+const RANGES_PER_RUN = 16;
+const RUNS_PER_BLOCK = 16;
+const RANGES_PER_BLOCK = RANGES_PER_RUN * RUNS_PER_BLOCK;
+
+function nextBoundary(group, size, stop, direction) {
+  return direction > 0 ? Math.min(stop, (group + 1) * size) : Math.max(stop, group * size - 1);
+}
+
+// Consecutive frames and pass restores often share a draw window. Compare
+// the live range so an index upload can still change what occupies it.
+function setWindow(geometry, start, count) {
+  const range = geometry.drawRange;
+  if (range.start !== start || range.count !== count) geometry.setDrawRange(start, count);
+}
 
 export function checkRangeSize(size = PRIMITIVES) {
   if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('Invalid city chunk rangeSize');
@@ -35,7 +51,7 @@ export function batchSizes(roots, select, size) {
  * Use fixed vertex positions. The draw window belongs to this object alone,
  * even if another object uses the original geometry or its vertex buffers.
  */
-export function staticRange(mesh, parentMatrix, rangeSize, compact = false) {
+export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0) {
   if (!eligible(mesh)) return;
   const source = mesh.geometry;
   const size = checkRangeSize(rangeSize);
@@ -55,7 +71,9 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false) {
     for (let i = first; i < stop; i++) {
       box.expandByPoint(point.fromBufferAttribute(position, index ? index.getX(i) : i));
     }
-    boxes.push(box.applyMatrix4(world));
+    box.applyMatrix4(world);
+    if (padding) box.expandByScalar(padding);
+    boxes.push(box);
     bounds.union(box);
   }
 
@@ -64,16 +82,25 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false) {
   geometry.setIndex(index);
   geometry.boundingBox = source.boundingBox;
   geometry.boundingSphere = source.boundingSphere;
-  geometry.setDrawRange(start, drawRange.count);
+  setWindow(geometry, start, drawRange.count);
   if (compact) {
     return { bounds, geometry, update: compactDraw(geometry, boxes, start, end, step) };
   }
 
   // Narrow the union only during the matching camera or sun draw. Keep
   // the conservative range for other lights, passes and custom hooks.
-  let watched, lo, hi;
+  const groups = runBounds(boxes, RANGES_PER_RUN);
+  const blocks = runBounds(groups, RUNS_PER_BLOCK);
+  let watched, lo, hi, firstInView, lastInView;
+  let preparedView, preparedRevision, hadShadow, cameraLo, cameraHi;
+  // The union search also records its camera endpoint hits.
+  let cameraHit;
+  function hit(i, view, shadow) {
+    cameraHit = view.intersectsBox(boxes[i]);
+    return cameraHit || shadow?.intersectsBox(boxes[i]);
+  }
   function beforeDraw(renderer, scene, camera) {
-    if (watched?.camera && camera === watched.camera) trim(watched.view);
+    if (watched?.camera && camera === watched.camera) trim(watched.view, firstInView, lastInView);
   }
   function afterDraw(renderer, scene, camera) {
     if (watched?.camera && camera === watched.camera) draw(lo, hi);
@@ -84,20 +111,62 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false) {
   function afterShadow(renderer, object, camera, lightCamera) {
     if (watched?.isSunDraw(camera, lightCamera)) draw(lo, hi);
   }
-  function trim(frustum) {
-    let first = lo, last = hi;
-    while (first < last && !frustum.intersectsBox(boxes[first])) first++;
-    while (last > first + 1 && !frustum.intersectsBox(boxes[last - 1])) last--;
+  // Search in either direction up to (but excluding) stop. A per-pass
+  // search can start or end inside a group, so clip skips to that window.
+  function seek(i, stop, direction, view, shadow, endpointHit) {
+    // A visible endpoint needs only one test, even for very long batches.
+    if (i === stop || (endpointHit ?? hit(i, view, shadow))) return i;
+    i += direction;
+    let blockEnd = i;
+    while (i !== stop) {
+      // For long batches, reject whole blocks of runs before descending.
+      // Test each block just once, even when starting partway through it.
+      if (blocks.length && i === blockEnd) {
+        const block = Math.floor(i / RANGES_PER_BLOCK);
+        blockEnd = nextBoundary(block, RANGES_PER_BLOCK, stop, direction);
+        if (outside(blocks[block], view, shadow)) {
+          i = blockEnd;
+          continue;
+        }
+      }
+      const group = Math.floor(i / RANGES_PER_RUN);
+      const next = nextBoundary(group, RANGES_PER_RUN, stop, direction);
+      if (groups.length && outside(groups[group], view, shadow)) {
+        i = next;
+        continue;
+      }
+      while (i !== next) {
+        if (hit(i, view, shadow)) return i;
+        i += direction;
+      }
+    }
+    return stop;
+  }
+  function trim(frustum, startHit, endHit) {
+    if (startHit && endHit) return;
+    // Only the watched camera stays fixed for the lifetime of the union.
+    // Three can update the sun's frustum between scene and shadow draws.
+    const cacheCamera = preparedView && frustum === preparedView;
+    if (cacheCamera && cameraLo !== undefined) return draw(cameraLo, cameraHi);
+    const first = seek(lo, hi, 1, frustum, null, startHit);
+    const last = first === hi ? hi : seek(hi - 1, first, -1, frustum, null, endHit) + 1;
+    if (cacheCamera) {
+      cameraLo = first;
+      cameraHi = last;
+    }
     draw(first, last);
   }
   function draw(lo, hi) {
     const first = Math.min(end, start + lo * step);
-    geometry.setDrawRange(first, Math.min(end, start + hi * step) - first);
+    setWindow(geometry, first, Math.min(end, start + hi * step) - first);
   }
   function update(view, shadow, pass) {
+    // A mixed group can contain both a solid frame and non-casting glass.
+    if (pass?.castersOnly && !mesh.castShadow) shadow = null;
     watched = shadow && pass;
     if (!view) {
-      geometry.setDrawRange(start, drawRange.count);
+      preparedView = undefined;
+      setWindow(geometry, start, drawRange.count);
       return true;
     }
     if (watched && mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
@@ -110,10 +179,21 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false) {
       mesh.onBeforeShadow = beforeShadow;
       mesh.onAfterShadow = afterShadow;
     }
-    lo = 0;
-    hi = boxes.length;
-    while (lo < hi && outside(boxes[lo], view, shadow)) lo++;
-    while (hi > lo + 1 && outside(boxes[hi - 1], view, shadow)) hi--;
+    // Changing castShadow or the shadow map type can switch a mesh between
+    // camera-only and union draws even when both frustums stay fixed.
+    const revision = pass?.view === view ? (shadow ? pass.visibilityRevision : pass.viewRevision) : undefined;
+    if (revision === undefined || view !== preparedView || revision !== preparedRevision || !!shadow !== hadShadow) {
+      cameraLo = undefined;
+      lo = seek(0, boxes.length, 1, view, shadow);
+      firstInView = watched?.view === view ? cameraHit : undefined;
+      hi = lo === boxes.length ? lo : seek(boxes.length - 1, lo, -1, view, shadow) + 1;
+      lastInView = watched?.view === view ? cameraHit : undefined;
+      // A single surviving range isn't tested again by the reverse search.
+      if (hi === lo + 1) lastInView = firstInView;
+      preparedView = revision === undefined ? undefined : view;
+      preparedRevision = revision;
+      hadShadow = !!shadow;
+    }
     draw(lo, hi);
     return lo < hi;
   }
@@ -122,7 +202,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false) {
 
 // Keep each attached tier intact, including nested transforms, draw order and
 // initially hidden meshes. Only the chunk manager controls the root visibility.
-export function installedRanges(root, select, rangeSize, compact) {
+export function installedRanges(root, select, rangeSize, compact, padding) {
   root.updateWorldMatrix(true, true);
   const batches = [];
   root.traverse(mesh => {
@@ -132,7 +212,7 @@ export function installedRanges(root, select, rangeSize, compact) {
       size = rangeSize.get(mesh);
       if (size === undefined) return;
     } else if (select && (!(mesh.isMesh || mesh.isLineSegments) || !select(mesh))) return;
-    const range = staticRange(mesh, undefined, size, compact);
+    const range = staticRange(mesh, undefined, size, compact, padding);
     if (!range) return;
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });
@@ -151,42 +231,75 @@ function outside(box, view, shadow) {
   return !view.intersectsBox(box) && !shadow?.intersectsBox(box);
 }
 
+// Compaction visits interior gaps as well as the ends. Smaller groups
+// keep a single crossing range from forcing tests across a long stretch.
+const COMPACT_RUN = 8;
+const COMPACT_RUNS_PER_BLOCK = 8;
+const COMPACT_BLOCK = COMPACT_RUN * COMPACT_RUNS_PER_BLOCK;
+
 // Camera-only batches can also skip gaps between visible runs. Keep one
 // private index and reuse its unchanged slots, including after a short draw.
 function compactDraw(geometry, boxes, start, end, step) {
   const { index, attributes: { position }, drawRange: { count } } = geometry;
   const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
-  const data = new ArrayType(index ? index.count : position.count);
-  for (let i = 0; i < data.length; i++) data[i] = index ? index.getX(i) : i;
+  // Keep views into ordinary index buffers so a camera turn copies changed
+  // runs in bulk, without allocating subarrays or decoding each index again.
+  const source = index && (index.getX === BufferAttribute.prototype.getX && index.itemSize === 1 && !index.normalized
+    ? index.array : ArrayType.from({ length: index.count }, (_, i) => index.getX(i)));
+  const runs = source && boxes.map((_, i) => {
+    const from = start + i * step;
+    return source.subarray(from, Math.min(end, from + step));
+  });
+  const data = new ArrayType(source ?? position.count);
+  if (!source) for (let i = 0; i < data.length; i++) data[i] = i;
   const packed = new BufferAttribute(data, 1).setUsage(DynamicDrawUsage);
   geometry.setIndex(packed);
   const slots = Uint32Array.from(boxes.keys());
-  return view => {
+  const groups = runBounds(boxes, COMPACT_RUN);
+  const blocks = runBounds(groups, COMPACT_RUNS_PER_BLOCK);
+  // Static camera-only indices depend solely on the watched frustum.
+  // A manual update or reset must invalidate the previous packed order.
+  let packedView, packedRevision, packedCount;
+  return (view, shadow, pass) => {
+    const revision = view && pass?.view === view ? pass.viewRevision : undefined;
+    if (revision !== undefined && view === packedView && revision === packedRevision) {
+      setWindow(geometry, start, packedCount);
+      return packedCount > 0;
+    }
     let slot = 0, next = start, first = Infinity, last = 0;
-    for (let i = 0; i < boxes.length; i++) {
-      if (view && !view.intersectsBox(boxes[i])) continue;
-      const from = start + i * step, length = Math.min(step, end - from);
-      if (slots[slot] !== i) {
-        slots[slot] = i;
-        for (let j = 0; j < length; j++) data[next + j] = index ? index.getX(from + j) : from + j;
-        first = Math.min(first, next);
-        last = next + length;
+    let blockMask = view ? ALL_PLANES : 0;
+    for (let base = 0, stop; base < boxes.length; base = stop) {
+      if (view && blocks.length && base % COMPACT_BLOCK === 0) {
+        blockMask = clipMask(view, blocks[base / COMPACT_BLOCK], ALL_PLANES);
+        if (blockMask < 0) {
+          stop = base + COMPACT_BLOCK;
+          continue;
+        }
       }
-      slot++;
-      next += length;
-    }
-    if (first < last) {
-      // A second camera update can arrive before Three uploads the first.
-      const pending = packed.updateRanges[0];
-      if (pending) {
-        first = Math.min(first, pending.start);
-        last = Math.max(last, pending.start + pending.count);
-        packed.clearUpdateRanges();
+      // A contained block can go straight to the ordered index copy.
+      stop = Math.min(base + (blockMask ? COMPACT_RUN : COMPACT_BLOCK), boxes.length);
+      const mask = blockMask && groups.length
+        ? clipMask(view, groups[base / COMPACT_RUN], blockMask) : blockMask;
+      if (mask < 0) continue;
+      for (let i = base; i < stop; i++) {
+        if (mask && clipMask(view, boxes[i], mask, true) < 0) continue;
+        const from = start + i * step, length = Math.min(step, end - from);
+        if (slots[slot] !== i) {
+          slots[slot] = i;
+          if (runs) data.set(runs[i], next);
+          else for (let j = 0; j < length; j++) data[next + j] = from + j;
+          first = Math.min(first, next);
+          last = next + length;
+        }
+        slot++;
+        next += length;
       }
-      packed.addUpdateRange(first, last - first);
-      packed.needsUpdate = true;
     }
-    geometry.setDrawRange(start, view ? next - start : count);
+    if (first < last) queueUpload(packed, first, last);
+    packedView = revision === undefined ? undefined : view;
+    packedRevision = revision;
+    packedCount = view ? next - start : count;
+    setWindow(geometry, start, packedCount);
     return slot > 0;
   };
 }

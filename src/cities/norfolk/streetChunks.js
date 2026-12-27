@@ -5,20 +5,33 @@ import { STREET } from './landmarks/Podium.js';
 import { waterfront } from './landmarks/WatersideWaterfront.js';
 import { building, SCOPE_ARENA, CHRYSLER_HALL } from './plan.js';
 
-// Keep the authored buffers nearby and compact repeated detail at distance.
-// The same indices are safe for the sun, camera cuts and long-lens photos.
-export const propLOD = { instanceLOD: { midAt: 80, farAt: 220, hysteresis: 12 } };
+// Count camera height so an aerial view can reuse vertices even on props
+// directly below it. Hold each tier for 12 m on either side of a cut.
+export const propLOD = {
+  instanceLOD: { midAt: 80, farAt: 220, includeHeight: true, hysteresis: 12, returnHysteresis: 12 },
+};
 
 // These opaque fittings can share a buffer between the sun and camera
 // while leaving offscreen casters out of the camera draw.
 export const streetProps = { ...propLOD, cullInstances: 'perPass' };
 
-// The aerial view can be directly above a row of small street details.
-// Use the height above each batch as well as the distance along the ground.
-// Hold each compact index until the camera comes 12 m back inside the cut.
+// Avenue batches also reuse matching vertices across longer runs of faces.
 export const avenueProps = {
   ...streetProps,
-  instanceLOD: { ...propLOD.instanceLOD, distantAt: 320, includeHeight: true, returnHysteresis: 12 },
+  instanceLOD: { ...propLOD.instanceLOD, distantAt: 320 },
+};
+
+// Small batches of steps, frames and glazing can span several entrances.
+// Keep coarser ranges on dense surfaces such as the dome and canopy.
+const plazaRanges = {
+  cullRanges: true,
+  rangeSize({ geometry, material, castShadow }) {
+    const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+    // A single box across separate entrances can cover the gaps between them.
+    // Test flat glass a pane at a time and the curved gallery in short runs.
+    if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
+    return triangles <= 512 ? 12 : 192;
+  },
 };
 
 // The plaza, lamps, railings and tree rows contribute to the initial reflection
@@ -69,19 +82,19 @@ export function streetChunks(street, shadows, benches, mass) {
       },
     },
     arena && {
-      id: 'arena', cullRanges: true,
+      id: 'arena', ...plazaRanges,
       bounds: { minX: -84, maxX: 55, minZ: -107, maxZ: 32, minY: -2, maxY: 36 },
       load: () => import('./landmarks/ScopeArena.js'),
       build: ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows),
     },
     {
-      id: 'pavilion', cullRanges: true,
+      id: 'pavilion', ...plazaRanges,
       bounds: { minX: 15, maxX: 67, minZ: 130, maxZ: 158, minY: -2, maxY: 12 },
       load: () => import('./landmarks/PerryPavilion.js'),
       build: ({ buildPavilion }) => buildPavilion(shadows),
     },
     hall && {
-      id: 'hall', cullRanges: true,
+      id: 'hall', ...plazaRanges,
       bounds: { minX: 47, maxX: 131, minZ: 30, maxZ: 95, minY: -2, maxY: 30 },
       load: () => import('./landmarks/ChryslerHall.js'),
       build: ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches),

@@ -7,11 +7,17 @@ export function tierBoundary(at, tier, previous, lod) {
   return previous < tier ? at + lod.hysteresis : at - (lod.returnHysteresis ?? 0);
 }
 
+// The outermost distance at which another instance could need a finer
+// tier. Hysteresis always uses the last frame, not the current candidate.
+export function detailRadius(tier, previous, lod) {
+  const at = tier === 3 ? lod.distantAt ?? Infinity : tier === 2 ? lod.farAt : lod.midAt;
+  return tierBoundary(at, tier, previous, lod);
+}
+
 export function levelAt(distance, previous, lod) {
-  const { midAt, farAt, distantAt = Infinity } = lod;
-  if (distance > tierBoundary(distantAt, 3, previous, lod)) return 3;
-  if (distance > tierBoundary(farAt, 2, previous, lod)) return 2;
-  if (distance > tierBoundary(midAt, 1, previous, lod)) return 1;
+  if (distance > detailRadius(3, previous, lod)) return 3;
+  if (distance > detailRadius(2, previous, lod)) return 2;
+  if (distance > detailRadius(1, previous, lod)) return 1;
   return 0;
 }
 
