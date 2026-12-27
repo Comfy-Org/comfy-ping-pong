@@ -953,6 +953,89 @@ test('a race that does not say so is run once; one found before times were kept 
   assert.deepEqual(first, [[8, 8, null, true]]);
 });
 
+test('a mission can be followed before any of it is done: it has the tracker and the way, and keeps them while others get further', () => {
+  const step = (title, trigger) => ({ title, trigger });
+  const pack = packOf(
+    { id: 'walk', kind: 'mission', title: 'The Walk', order: 'sequence', steps: [step('Out', near(100, 0)), step('Further', near(200, 0))] },
+    { id: 'rounds', kind: 'mission', title: 'Rounds', steps: [step('One', near(0, 50)), step('Two', near(0, 100))] },
+    { id: 'later', kind: 'mission', title: 'Later', after: ['walk'], steps: [step('A', near(-100, 0)), step('B', near(-200, 0))] },
+    { id: 'race', kind: 'mission', title: 'The Race', order: 'sequence', within: 30, steps: [step('Off', near(300, 0, 5, { dwell: 1, still: true })), step('Home', near(350, 0))] },
+    find('dome', near(500, 500)),
+    { id: 'egg', kind: 'egg', title: 'Egg', trigger: near(-500, -500) },
+  );
+  const store = memoryStore();
+  const engine = new Engine(pack, { store });
+  const said = [];
+  engine.on('step', ({ entry, done, total }) => said.push(`step ${entry.id} ${done}/${total}`));
+  engine.on('found', ({ entry }) => said.push(`found ${entry.id}`));
+  const tick = (x, z, seconds = 0.2) => { for (let t = 0; t < seconds - 1e-9; t += 0.1) engine.update(0.1, at(x, z)); };
+  const rows = () => Object.fromEntries(engine.journal().map((r) => [r.id, [r.follow, r.followed]]));
+  const WALK0 = { id: 'walk', title: 'The Walk', done: 0, total: 2 };
+  const ROUNDS1 = { id: 'rounds', title: 'Rounds', done: 1, total: 2 };
+  tick(600, 600);
+  assert.deepEqual([engine.chosen, engine.current(), engine.way()], [null, null, null]);
+  // A mission that isn't done and whose turn has come can be followed; nothing else.
+  assert.deepEqual(rows(), { walk: [true, false], rounds: [true, false], later: [false, false], race: [true, false], dome: [false, false], egg: [false, false] });
+
+  // Followed, it's under way with nothing of it done, and its first step is pointed at. (Whoever keeps a copy is told.)
+  const before = engine.rev;
+  assert.equal(engine.follow('walk'), true);
+  assert.ok(engine.rev > before);
+  assert.deepEqual([engine.chosen, engine.current()], ['walk', WALK0]);
+  assert.deepEqual([engine.way().id, engine.way().x, engine.way().z, engine.clock()], ['walk', 100, 0, null]);
+  assert.deepEqual([rows().walk, rows().rounds], [[true, true], [true, false]]);
+  const same = engine.rev;
+  assert.equal(engine.follow('walk'), true);
+  assert.equal(engine.rev, same);
+  // Another mission gets further: it's said, and it's still the walk that's under way.
+  tick(0, 50);
+  assert.deepEqual(said, ['step rounds 1/2']);
+  assert.deepEqual(engine.current(), WALK0);
+  assert.equal(engine.way().x, 100);
+  // Let go of, it's the one that got somewhere that's under way; taken up again, it's the walk.
+  assert.equal(engine.follow(null), false);
+  assert.deepEqual([engine.chosen, engine.current()], [null, ROUNDS1]);
+  assert.equal(engine.follow('walk'), true);
+  // A race on its marks has its clock up, and comes first for as long as it has: then it's the walk again.
+  tick(300, 0, 1.2);
+  assert.deepEqual([engine.current(), engine.clock()?.id, engine.chosen], [{ id: 'race', title: 'The Race', done: 1, total: 2 }, 'race', 'walk']);
+  tick(600, 600, 31);
+  assert.deepEqual([engine.current(), engine.clock()], [WALK0, null]);
+  // Its own steps are counted as ever, and the way moves on.
+  tick(100, 0);
+  assert.deepEqual([engine.current(), engine.way().x], [{ ...WALK0, done: 1 }, 200]);
+  // Done, it's nobody's choice any more: the tracker is the next one's. What waited on it can be followed now.
+  said.length = 0;
+  tick(200, 0);
+  assert.deepEqual(said, ['found walk']);
+  assert.deepEqual([engine.chosen, engine.current()], [null, ROUNDS1]);
+  assert.deepEqual([rows().walk, rows().later], [[false, false], [true, false]]);
+
+  // Asking for what can't be followed (it's done, it isn't a mission, there's no such thing) is asking for none.
+  for (const id of ['walk', 'dome', 'egg', 'nothing-of-the-kind']) {
+    assert.equal(engine.follow('later'), true);
+    assert.equal(engine.follow(id), false, id);
+    assert.equal(engine.chosen, null, id);
+  }
+  // …and so is asking for one whose turn hasn't come.
+  const fresh = new Engine(pack);
+  assert.deepEqual([fresh.follow('later'), fresh.chosen, fresh.current()], [false, null, null]);
+  // Forgetting: it stays chosen if it still can be, and not if its turn has gone again.
+  engine.follow('later');
+  engine.reset(['dome']);
+  assert.deepEqual([engine.chosen, engine.current()], ['later', { id: 'later', title: 'Later', done: 0, total: 2 }]);
+  engine.reset(['walk']);
+  assert.deepEqual([engine.chosen, engine.current()?.id], [null, 'rounds']);
+  engine.follow('rounds');
+  engine.reset();
+  assert.deepEqual([engine.chosen, engine.current()], ['rounds', { id: 'rounds', title: 'Rounds', done: 0, total: 2 }]);
+  // It isn't kept: what's kept is as it was, and the next visit follows nothing.
+  tick(0, 50);
+  assert.deepEqual(Object.keys(store.load()).sort(), ['found', 'parts', 'v']);
+  const next = new Engine(pack, { store });
+  assert.deepEqual([next.chosen, next.current()], [null, ROUNDS1]);
+});
+
 test('going back: the Engine says where something found is, and nothing of what is not', () => {
   const step = (title, trigger) => ({ title, trigger });
   const pack = packOf(
@@ -1398,6 +1481,86 @@ test('in the game: something found can be gone back to: the way is shown until t
   Object.assign(plain.walk.pos, { x: 0, z: 0 });
   run(quiet, 0.2);
   assert.doesNotThrow(() => (quiet.revisit('dome'), run(quiet, 0.2)));
+});
+
+test('in the game: a mission is followed from the list: the line is its own from the first, another’s step is said without taking it, and what was being gone back to is let go of', () => {
+  const step = (title, trigger) => ({ title, trigger });
+  const pack = packOf(
+    find('dome', near(0, 0, 10)),
+    { id: 'walk', kind: 'mission', title: 'The Walk', order: 'sequence', steps: [step('Out', near(100, 0)), step('Further', near(200, 0))] },
+    { id: 'rounds', kind: 'mission', title: 'Rounds', steps: [step('One', near(0, 50)), step('Two', near(0, 100))] },
+  );
+  const camera = (x, z) => ({ matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, -x, 0, -z, 0, 0, 0, 0, 1] } });
+  const { game, walk, Hud, env } = world();
+  const seen = [];
+  class Showing extends Hud {
+    constructor(root, options) {
+      super(root, options);
+      this.options = options;
+    }
+    tally(tally, current) { this.current = current; }
+    step(entry, done, total, step, current) {
+      seen.push(['step', entry.id, done, total, current?.id ?? null]);
+      this.current = current;
+    }
+    pin(find) { seen.push(['pin', find?.id ?? null]); }
+    way(way, back) { this.ways = [way, back]; }
+    recall() {}
+  }
+  const m = new Missions(game, pack, { Hud: Showing, store: memoryStore(), env, grace: 0 });
+  game.camera = camera(1, 0);
+  const go = (x, z, seconds = 0.2) => {
+    Object.assign(walk.pos, { x, z });
+    run(m, seconds);
+  };
+  go(0, 0);
+  go(0, -40);
+  assert.ok(m.engine.has('dome'));
+  assert.deepEqual([m.state.following, m.hud.current, m.hud.ways[0]], [null, null, null]);
+  // The list's control is the screen's way of asking: it's handed follow. The line is the mission's at once, with nothing of it done…
+  assert.equal(m.hud.options.follow('walk'), true);
+  assert.deepEqual([m.state.following, m.hud.current, m.state.current], ['walk', { id: 'walk', title: 'The Walk', done: 0, total: 2 }, { id: 'walk', title: 'The Walk', done: 0, total: 2 }]);
+  // …and the way to its first step is worked out like any other: to the edge of the place, and how far round from where the eye is turned.
+  go(0, -40);
+  const way = m.hud.ways[0];
+  assert.equal(way.id, 'walk');
+  assert.ok(Math.abs(way.metres - (Math.hypot(100, 40) - 5)) < 1e-6 && way.turn > 0 && way.turn < Math.PI / 2, JSON.stringify(way));
+  // Another mission's step is said as that mission's, and the line stays with the one that's followed.
+  seen.length = 0;
+  go(0, 50);
+  assert.deepEqual(seen, [['step', 'rounds', 1, 2, 'walk']]);
+  assert.deepEqual([m.hud.current.id, m.hud.ways[0].id], ['walk', 'walk']);
+  // Going back to something is a turn aside: the mission's still followed. Following a mission lets go of what was being gone back to.
+  seen.length = 0;
+  assert.equal(m.revisit('dome'), true);
+  assert.deepEqual([m.revisiting, m.state.following], ['dome', 'walk']);
+  assert.equal(m.follow('rounds'), true);
+  assert.deepEqual([m.revisiting, m.state.following, m.hud.current], [null, 'rounds', { id: 'rounds', title: 'Rounds', done: 1, total: 2 }]);
+  assert.deepEqual(seen, [['pin', 'dome'], ['pin', null]]);
+  // Stopped, the line is whichever got somewhere last; and what can't be followed isn't, with nothing said of why.
+  assert.equal(m.follow(null), false);
+  assert.deepEqual([m.state.following, m.hud.current.id], [null, 'rounds']);
+  assert.deepEqual([m.follow('dome'), m.follow('nothing-of-the-kind'), m.state.following], [false, false, null]);
+  // (Stopping doesn't let go of what's being gone back to: nothing else was asked for.)
+  m.revisit('dome');
+  m.follow(null);
+  assert.equal(m.revisiting, 'dome');
+  // A screen that knows nothing of any of it isn't upset by it.
+  const plain = world();
+  const quiet = new Missions(plain.game, pack, { Hud: plain.Hud, store: memoryStore(), env: plain.env, grace: 0 });
+  Object.assign(plain.walk.pos, { x: 0, z: -40 });
+  run(quiet, 0.2);
+  assert.doesNotThrow(() => {
+    quiet.follow('walk');
+    Object.assign(plain.walk.pos, { x: 0, z: 50 });
+    run(quiet, 0.2);
+  });
+  assert.equal(quiet.state.current.id, 'walk');
+  // …and before there's a screen at all, it's still a choice the Engine keeps.
+  const early = world();
+  const unseen = new Missions(early.game, pack, { Hud: early.Hud, store: memoryStore(), env: early.env, grace: 5 });
+  assert.equal(unseen.follow('walk'), true);
+  assert.equal(unseen.state.following, 'walk');
 });
 
 test('in the game: a race run again is said to the screen and on the bus; a better time is made as much of as finding it was', () => {
@@ -2052,6 +2215,40 @@ test('Norfolk: the lap of the dome is the one race that can be run again; its ti
   go(5.2, -1);
   assert.deepEqual([said.length - before, engine.tally().found], [0, count + 1]);
   assert.deepEqual([engine.journal().find((r) => r.id === 'widdershins').again, engine.journal().find((r) => r.id === 'widdershins').best], [false, engine.best.widdershins]);
+});
+
+test('Norfolk: every mission whose turn has come can be followed from the first, and each is then pointed somewhere inside the city’s walk', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const from = at(30, 78);
+  const having = (...ids) => new Engine(pack, { store: memoryStore({ v: 1, found: Object.fromEntries(ids.map((id) => [id, 1])), parts: {} }) });
+  const can = (engine) => engine.journal().filter((r) => r.follow).map((r) => r.id);
+  /** Where a step is done: its own place, or the place of what it waits for. (Null for a place that's a box: the pool is anywhere along its edge.) */
+  const spots = (e) => e.trigger.of.map((t) => (t.type === 'found' ? by[t.ids[0]].trigger.at : t.at) ?? null);
+  const fresh = having();
+  // At the start: the plaza's first, and the three walks. The dome's two wait their turn.
+  assert.deepEqual(can(fresh), ['plaza-rounds', 'to-the-river', 'crosstown', 'postcards']);
+  for (const id of can(fresh)) {
+    assert.equal(fresh.follow(id), true, id);
+    assert.deepEqual(fresh.current(), { id, title: by[id].title, done: 0, total: by[id].steps.length });
+    const to = fresh.way(from);
+    assert.ok(to && to.id === id && to.x >= WALK.minX && to.x <= WALK.maxX && to.z >= WALK.minZ && to.z <= WALK.maxZ, `${id}: ${JSON.stringify(to)}`);
+    // One that's walked in order is pointed at where it sets out; one in any order at one of its own places.
+    const places = spots(by[id]);
+    if (by[id].trigger.type === 'sequence') assert.deepEqual([to.x, to.z], places[0], id);
+    else assert.ok(places.some((p) => !p || (p[0] === to.x && p[1] === to.z)), `${id}: ${JSON.stringify(to)}`);
+  }
+  // The dome's two, as their turns come: round it by its nearest side; and the lap from its standing start, with no clock until the walker's on it.
+  assert.equal(fresh.follow('full-circle'), false);
+  const second = having('plaza-rounds');
+  assert.deepEqual(can(second), ['full-circle', 'to-the-river', 'crosstown', 'postcards']);
+  assert.equal(second.follow('full-circle'), true);
+  assert.ok(by['full-circle'].trigger.of.some((t) => t.at[0] === second.way(from).x && t.at[1] === second.way(from).z));
+  const third = having('plaza-rounds', 'full-circle');
+  assert.equal(third.follow('victory-lap'), true);
+  const mark = by['victory-lap'].trigger.of[0];
+  assert.deepEqual([third.way(from).x, third.way(from).z, third.way(from).r, third.clock()], [mark.at[0], mark.at[1], mark.r, null]);
+  assert.deepEqual(third.current(), { id: 'victory-lap', title: 'Victory Lap', done: 0, total: 5 });
 });
 
 test('Norfolk: everything found can be gone back to but the one Easter egg that is nowhere, and each is somewhere inside the city’s walk', () => {

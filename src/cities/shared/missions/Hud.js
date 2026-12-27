@@ -28,7 +28,8 @@ import { Finishes, rerun, taken } from './finish.js';
  *   hud.again(entry, run, current)       a race that was found already has been run again: its time,
  *                                        and how that stands to its best (Engine.js: 'again')
  *   hud.forget()                         what's found was forgotten: nothing's finished after all
- *   hud.step(entry, done, total, step)   a mission's getting somewhere
+ *   hud.step(entry, done, total, step, current)  a mission's getting somewhere (`current`: the one
+ *                                        whose line it is, if another's being followed)
  *   hud.lapse(entry, current)            …or running out of time
  */
 
@@ -71,14 +72,16 @@ export class Hud {
    * `root`: the game's HUD element. `title`: what the list is headed. `rows`: asks for the list
    * (Engine.journal). `clock`: asks for the clock on the mission under way (Engine.clock).
    * `revisit`: asks to be shown the way back to something found, by its id, or to stop (null):
-   * true if the way is being shown (Missions.js: revisit).
+   * true if the way is being shown (Missions.js: revisit). `follow`: asks for a mission to be kept
+   * to, by its id, or for none (null): true if it's the one that is (Missions.js: follow).
    */
-  constructor(root, { title = '', rows = () => [], clock = () => null, revisit = () => false, env = globalThis, game = null } = {}) {
+  constructor(root, { title = '', rows = () => [], clock = () => null, revisit = () => false, follow = () => false, env = globalThis, game = null } = {}) {
     this.env = env;
     this.game = game;
     this.rows = rows;
     this.clock = clock;
     this.revisit = revisit;
+    this.follow = follow;
     /** What's being gone back to ({ id, kind, title }), and whose the line is just now: 'pin' (that), 'mission', or nobody's. */
     this._pin = null;
     this._following = null;
@@ -300,8 +303,9 @@ export class Hud {
     this.toast({ kind: entry.kind, id: entry.id, kicker: SAID[entry.kind], title: entry.title, note: entry.note });
   }
 
-  step(entry, done, total, step = '') {
-    this.tally(this._tally, { title: entry.title, done, total });
+  /** `current`: the mission that's under way now (Engine.current), if that may be another than the one that's got further. */
+  step(entry, done, total, step = '', current = undefined) {
+    this.tally(this._tally, current === undefined ? { title: entry.title, done, total } : current);
     this.toast({ kind: 'step', id: entry.id, kicker: `${entry.title} · ${done} of ${total}`, title: step || entry.title });
   }
 
@@ -379,8 +383,9 @@ export class Hud {
         }
         row.append(el('i', 'mh-gem'), say);
         if (r.steps && !r.found && !waits) row.appendChild(el('span', 'mh-n', `${r.count[0]}/${r.count[1]}`));
-        // (What's found, and has a place to be, can be gone back to.)
+        // (What's found, and has a place to be, can be gone back to. A mission that isn't done, and whose turn has come, can be followed.)
         if (r.found && r.back) row.appendChild(this._go(r));
+        else if (r.follow) row.appendChild(this._lead(r));
         part.appendChild(row);
       }
       if (hidden) part.appendChild(el('div', 'mh-more', hidden === mine.length ? `${hidden} to find` : `and ${hidden} more to find`));
@@ -395,17 +400,32 @@ export class Hud {
    */
   _go(r) {
     const on = this._pin?.id === r.id;
-    const go = el('button', `mh-go${on ? ' on' : ''}`);
+    return this._arrow('mh-go', on, on ? `Stop showing the way to ${r.title}` : `Show the way back to ${r.title}`, on ? 'Stop showing the way' : 'Show the way back', () => this.revisit(on ? null : r.id));
+  }
+
+  /**
+   * The control on the row of a mission that isn't done: follow it, or stop. Followed, it has
+   * the tracker's line from the first, with the way to its next step, and keeps it while other
+   * missions get further. The list shuts and stays open as it does for the way back.
+   */
+  _lead(r) {
+    const on = !!r.followed;
+    return this._arrow('mh-lead', on, on ? `Stop following ${r.title}` : `Follow ${r.title}`, on ? 'Stop following' : 'Follow', () => this.follow(on ? null : r.id));
+  }
+
+  /** A row's arrow: lit while it's `on`, and `ask`ed on a click. If what's asked for is under way, the list shuts. */
+  _arrow(cls, on, label, title, ask) {
+    const go = el('button', `${cls}${on ? ' on' : ''}`);
     go.type = 'button';
     go.setAttribute('aria-pressed', String(on));
-    go.setAttribute('aria-label', on ? `Stop showing the way to ${r.title}` : `Show the way back to ${r.title}`);
-    go.title = on ? 'Stop showing the way' : 'Show the way back';
+    go.setAttribute('aria-label', label);
+    go.title = title;
     go.appendChild(el('i', 'mh-arrow'));
     // (A press on it is ours, not the camera's or the stick's.)
     go.addEventListener('pointerdown', (e) => e.stopPropagation());
     go.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (this.revisit(on ? null : r.id)) this.open(false);
+      if (ask()) this.open(false);
     });
     return go;
   }

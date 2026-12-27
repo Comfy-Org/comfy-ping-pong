@@ -13,12 +13,17 @@
  *   engine.clock();        // the clock on the mission under way, if it's against one: { id, left, within }
  *   engine.way();          // where the mission under way goes next: { id, x, z, r, facing }
  *   engine.back(id);       // where something that's been found is, to go back to: the same
+ *   engine.follow(id);     // keep to this mission from here on (null: to none): `engine.chosen`
  *   engine.pass(seconds);  // time that went by with the walker off the street: a race's clock doesn't stop for it
  *   engine.best;           // how long each race took, at its best: { id: seconds }
  *
  * A race (a mission in order, against the clock) is timed: 'found' says how long it `took`. One
  * that says it can be run `again` is asked again after it's found, from its first step, and each
  * time it's run says 'again': { entry, took, best, was, better }. It's found once all the same.
+ *
+ * The mission that's under way is the one that last got somewhere. One that's been chosen
+ * (follow) is under way before any of it is done, and stays so while others get further: until
+ * it's found, or another is chosen, or none. Only a race with its clock up comes before it.
  *
  * An entry is live while it's unfound, everything it comes `after` is found, and the piece of the
  * city it belongs to (`chunk`) is built. Only live entries are asked anything, and only live
@@ -59,6 +64,8 @@ export class Engine {
      * and only by way of what's found (an Easter egg that isn't is still nobody's to point at).
      */
     this._all = { all: true, has: () => false, of: (id) => (id in this.found ? (this.byId.get(id)?.root ?? null) : null) };
+    /** The mission that's been asked for by name (its id), or null: follow(). It isn't kept between visits. */
+    this.chosen = null;
     this._load();
   }
 
@@ -94,6 +101,8 @@ export class Engine {
     this.byId = new Map(this.items.map((it) => [it.entry.id, it]));
     /** The mission that last got somewhere: the one the tracker shows. */
     this._going = null;
+    // (What was chosen stays chosen if it still can be: it isn't found, and its turn hasn't gone again.)
+    if (this.chosen && !this._open(this.byId.get(this.chosen))) this.chosen = null;
     this._spots = [];
     this._keys = '';
     this.rev++;
@@ -120,6 +129,27 @@ export class Engine {
 
   _live(it, at) {
     return !(it.entry.id in this.found) && it.entry.after.every((id) => id in this.found) && (!it.entry.chunk || !at?.built || at.built(it.entry.chunk) !== false);
+  }
+
+  /** Can it be followed: is it a mission that isn't done, whose turn has come? */
+  _open(it) {
+    return !!it?.entry.steps && !(it.entry.id in this.found) && it.entry.after.every((id) => id in this.found);
+  }
+
+  /**
+   * Keep to one mission from here on (its id), or to none (null). It's then the one under way,
+   * for the tracker and the way to its next step, though none of it is done yet; and it stays
+   * so while other missions get further. Only a mission that isn't done, and whose turn has
+   * come: true if it's the one that's kept to. (Asking for anything else is asking for none.)
+   */
+  follow(id = null) {
+    const it = id ? this.byId.get(id) : null;
+    const chosen = it && this._open(it) ? it.entry.id : null;
+    if (chosen !== this.chosen) {
+      this.chosen = chosen;
+      this.rev++;
+    }
+    return !!chosen;
   }
 
   /** Is it a race that's been run, and can be run again? */
@@ -194,6 +224,7 @@ export class Engine {
     if (took !== null) this.best[entry.id] = took;
     for (const n of it.nodes) n.rest();
     if (this._going === entry.id) this._going = null;
+    if (this.chosen === entry.id) this.chosen = null;
     this.rev++;
     this._emit('found', { entry, tally: this.tally(), took });
   }
@@ -295,6 +326,9 @@ export class Engine {
         // (A race that's been run: how long it took at its best, and whether it can be run again.)
         best: found ? (this.best[entry.id] ?? null) : null,
         again: found && entry.again,
+        // (A mission that isn't done, and whose turn has come, can be followed. Is it the one that is?)
+        follow: this._open({ entry }),
+        followed: entry.id === this.chosen,
         count: [done, total],
       };
     });
@@ -302,21 +336,28 @@ export class Engine {
 
   /**
    * The mission that's under way, for the tracker: { id, title, done, total }, or null. The one
-   * that last got somewhere; failing that, the furthest along. A race that's being run again is
-   * under way like any other (`again`: true).
+   * that's been chosen (follow), though none of it is done; or else the one that last got
+   * somewhere; failing that, the furthest along. A race that last got somewhere comes before
+   * the one that's chosen while its clock is up: that's not to be lost sight of. A race that's
+   * being run again is under way like any other (`again`: true).
    */
   current() {
     let best = null;
+    let going = null;
+    let chosen = null;
     for (const { entry, root } of this.items) {
       const again = entry.id in this.found;
       if (!entry.steps || (again && !entry.again)) continue;
       const [done, total] = root.count();
-      if (!done) continue;
+      const mine = entry.id === this.chosen;
+      if (!done && !mine) continue;
       const now = again ? { id: entry.id, title: entry.title, done, total, again } : { id: entry.id, title: entry.title, done, total };
-      if (entry.id === this._going) return now;
-      if (!best || done / total > best.done / best.total) best = now;
+      if (mine) chosen = now;
+      if (entry.id === this._going) going = { now, racing: (root.left?.() ?? null) !== null };
+      if (done && (!best || done / total > best.done / best.total)) best = now;
     }
-    return best;
+    if (going && (!chosen || going.racing)) return going.now;
+    return chosen ?? best;
   }
 
   /**

@@ -6,6 +6,8 @@
 //             first find; every point of Norfolk's pack on ground that can be walked to from the plaza, out of
 //             doors, every zone and piece of the city it names there; places found by walking up to them, a
 //             mission's steps, F at a spot (with the real key), the list (J), what's kept for the next visit;
+//             a mission followed from its row in the list before any of it is done, kept to while another gets
+//             further, and stopped;
 //             nothing over a picture that's being taken; put away at once if the page goes on air; the second
 //             set (the parts of town built out since) walked in its order, with its two Easter eggs; the third
 //             (views) stood at with the camera turned away and then toward each, and the Easter egg for looking
@@ -254,6 +256,22 @@ const look = (page) =>
     };
   });
 
+/**
+ * The list's rows (it's open), as to following: which have the control, what each says and whether
+ * it's lit, how big it is, whether it's inside the list, and whether the count of the mission's
+ * steps is beside it and clear of it.
+ */
+const leads = (page) =>
+  page.evaluate(() => {
+    const l = document.querySelector('.mh-list').getBoundingClientRect();
+    return [...document.querySelectorAll('.mh-row')].map((r) => {
+      const lead = r.querySelector('.mh-lead');
+      const b = lead?.getBoundingClientRect();
+      const n = r.querySelector('.mh-n')?.getBoundingClientRect();
+      return { id: r.dataset.id, found: r.classList.contains('found'), waits: r.classList.contains('waits'), lead: !!lead, on: lead?.classList.contains('on') ?? false, pressed: lead?.getAttribute('aria-pressed') ?? null, label: lead?.getAttribute('aria-label') ?? null, w: b ? Math.round(b.width) : 0, h: b ? Math.round(b.height) : 0, within: !!b && b.left >= l.left && b.right <= l.right, clear: !!b && !!n && n.right <= b.left + 1 && n.left >= l.left, n: r.querySelector('.mh-n')?.textContent ?? null };
+    });
+  });
+
 const apart = (a, b) => !a || !b || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
 const found = (s, id) => !!s.kept?.found && id in s.kept.found;
 
@@ -265,13 +283,7 @@ if (only.includes('norfolk')) {
   const t0 = Date.now();
   check('[norfolk] you’re let in on Scope Plaza', got);
   if (got) {
-    // Nothing at first: the game's own welcome has the screen.
-    await sleep(1500);
-    const early = await look(page);
-    check('[norfolk] for the first seconds there’s nothing of it on the screen', !early.layer?.shown && !early.state?.live && early.mine.length === 0, JSON.stringify(early.state?.tally ?? null));
-    const up = await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 30000 }).then(() => true, () => false);
-    const waited = Date.now() - t0;
-    check('[norfolk] then the count comes up in the corner, no sooner than the welcome is over', up && waited >= 5500, `${waited} ms after you’re let in`);
+    // (Listening on the game's bus from the first: the first find can come in the very frame the count comes up.)
     await page.evaluate(() => {
       window.__said = [];
       game.on('missionFound', (e) => __said.push(`found ${e.id}`));
@@ -280,6 +292,13 @@ if (only.includes('norfolk')) {
       window.__again = [];
       game.on('missionAgain', (e) => __again.push(e));
     });
+    // Nothing at first: the game's own welcome has the screen.
+    await sleep(1500);
+    const early = await look(page);
+    check('[norfolk] for the first seconds there’s nothing of it on the screen', !early.layer?.shown && !early.state?.live && early.mine.length === 0, JSON.stringify(early.state?.tally ?? null));
+    const up = await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 30000 }).then(() => true, () => false);
+    const waited = Date.now() - t0;
+    check('[norfolk] then the count comes up in the corner, no sooner than the welcome is over', up && waited >= 5500, `${waited} ms after you’re let in`);
     const first = await page.waitForFunction(() => game.missions.state.hud.toast?.title === 'The Plaza', null, { timeout: 8000 }).then(() => true, () => false);
     const s = await look(page);
     check('[norfolk] and the first find is where you stand: “Discovered · The Plaza”', first && s.state.tally.found === 1 && s.state.hud.toast?.kicker === 'Discovered' && found(s, 'the-plaza'), JSON.stringify(s.state.hud));
@@ -591,6 +610,71 @@ if (only.includes('norfolk')) {
       const heard = await page.evaluate(() => [...window.__said]);
       check('[norfolk] a place gone back to is said over again by its note, all of it on the screen; and nothing was found, or forgotten, by any of this', turn && again.done?.kind === 'discovery' && again.track === 'The Colonnade' && again.note === note && again.under && again.inside && !again.cut && again.lines >= 1 && again.lines <= 3 && again.tick === MINT && heard.length === 0 && let2.found === 6 && (await going(page)).found === 6, JSON.stringify({ done: again.done, lines: again.lines, inside: again.inside, heard }));
       await settled(page, 12000);
+    }
+
+    // Following: a mission that isn't done has the same arrow on its row in the list, and choosing it gives it the
+    // tracker's line from the first, before any of it is done.
+    {
+      await page.evaluate(() => (window.__said.length = 0));
+      const hears = (what, timeout = 6000) => page.waitForFunction((what) => window.__said.includes(what), what, { timeout }).then(() => true, () => false);
+      const now = () => page.evaluate(() => ({ following: game.missions.state.following, current: game.missions.state.current, revisiting: game.missions.state.revisiting, open: game.missions.state.hud.open, track: game.missions.state.hud.track, back: game.missions.state.hud.back, found: game.missions.state.tally.found }));
+      await page.keyboard.press('j');
+      await sleep(250);
+      const rows0 = await leads(page);
+      const offered = rows0.filter((r) => r.lead);
+      const lap0 = rows0.find((r) => r.id === 'victory-lap');
+      check('[norfolk] in the list each mission that isn’t done, and whose turn has come, has a control to follow it, named for it, beside the count of its steps; nothing else has one', offered.map((r) => r.id).join() === 'full-circle,to-the-river,crosstown,postcards' && offered.every((r) => !r.found && !r.waits && !r.on && r.pressed === 'false' && r.within && r.clear && r.w >= 24 && r.h >= 24 && /^0\/\d$/.test(r.n ?? '')) && offered.find((r) => r.id === 'to-the-river')?.label === 'Follow Down to the River' && !!lap0?.waits && !lap0.lead && (await now()).following === null, JSON.stringify(rows0.filter((r) => r.lead || r.id === 'victory-lap')));
+      // The real mouse, on the walk to the river: the list shuts, and the line is the walk's, with the way to where it sets out.
+      await page.click('.mh-row[data-id=to-the-river] .mh-lead');
+      await sleep(500);
+      const led = await pointing(page);
+      const chosen = await now();
+      const setsOut = await page.evaluate(() => game.missions.pack.entries.find((e) => e.id === 'to-the-river').trigger.of[0].at);
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-follow.png') });
+      check('[norfolk] a click on one shuts the list and gives the tracker’s line to that mission with none of it done: its name, its steps to do, and the way to where it sets out', chosen.following === 'to-the-river' && !chosen.open && chosen.current?.done === 0 && led.track === 'Down to the River 0/3' && led.to?.id === 'to-the-river' && led.to.x === setsOut[0] && led.to.z === setsOut[1] && led.metres > 100 && led.text === farAs(led.metres) && led.arrow && led.inside && !led.cut && (await page.evaluate(() => window.__said.length)) === 0, JSON.stringify({ chosen, track: led.track, to: led.to, text: led.text, metres: Math.round(led.metres) }));
+      // Another mission gets further meanwhile (the dome's east side is a step of the plaza's second): it's said as that
+      // mission's, and the line stays the walk's.
+      await put(page, 49.2, -37.1, 500);
+      const stepped = await hears('step full-circle 1/4');
+      const toasted = await page.waitForFunction(() => /^Full Circle/.test(game.missions.state.hud.toast?.kicker ?? ''), null, { timeout: 8000 }).then(() => true, () => false);
+      await sleep(300);
+      const kept = await pointing(page);
+      const still = await now();
+      check('[norfolk] another mission’s step is said as that mission’s, in its toast and on the bus, and the line stays with the one that’s followed', stepped && toasted && still.following === 'to-the-river' && still.current?.id === 'to-the-river' && kept.track === 'Down to the River 0/3' && kept.to?.id === 'to-the-river' && kept.text === farAs(kept.metres), JSON.stringify({ stepped, toasted, still, track: kept.track }));
+      // In the list its control is lit. A click on it again stops: the line is the mission that last got somewhere.
+      await page.keyboard.press('j');
+      await sleep(250);
+      const rows1 = await leads(page);
+      const lit = rows1.find((r) => r.id === 'to-the-river');
+      if (SHOTS) {
+        await page.evaluate(() => document.querySelector('.mh-row[data-id=to-the-river]').scrollIntoView({ block: 'center' }));
+        await page.screenshot({ path: path.join(OUT, 'missions-follow-list.png') });
+      }
+      await page.click('.mh-row[data-id=to-the-river] .mh-lead');
+      await sleep(300);
+      const stopped = await now();
+      const rows2 = await leads(page);
+      check('[norfolk] in the list its control is lit and says so; a click on it stops, the list stays open, and the line is the mission that last got somewhere', !!lit?.on && lit.pressed === 'true' && lit.label === 'Stop following Down to the River' && rows1.filter((r) => r.on).length === 1 && stopped.following === null && stopped.open && stopped.track === 'Full Circle 1/4' && rows2.every((r) => !r.on) && rows2.find((r) => r.id === 'to-the-river')?.label === 'Follow Down to the River', JSON.stringify({ lit, stopped }));
+      // Following a mission lets go of what was being gone back to. Going back to something afterwards is a turn aside:
+      // the way back has the line, and the mission has it again when that's let go of.
+      await page.evaluate(() => game.missions.revisit('great-dome'));
+      const aside = await now();
+      await page.click('.mh-row[data-id=postcards] .mh-lead');
+      await sleep(300);
+      const swapped = await now();
+      await page.evaluate(() => game.missions.revisit('great-dome'));
+      await sleep(300);
+      const turned2 = await now();
+      await page.evaluate(() => game.missions.revisit(null));
+      await sleep(300);
+      const resumed2 = await now();
+      check('[norfolk] following a mission lets go of what was being gone back to; going back afterwards has the line for as long as it lasts, and the mission is still followed', aside.revisiting === 'great-dome' && swapped.revisiting === null && swapped.back === null && swapped.following === 'postcards' && !swapped.open && swapped.track === 'Postcards 0/4' && turned2.following === 'postcards' && turned2.back?.id === 'great-dome' && turned2.track === 'The Great Dome' && resumed2.track === 'Postcards 0/4' && resumed2.back === null, JSON.stringify({ aside: aside.revisiting, swapped, turned: turned2.track, resumed: resumed2.track }));
+      // As it was, for what comes after: nothing followed, and the dome's east side still to walk to.
+      await page.evaluate(() => (game.missions.follow(null), game.missions.reset(['full-circle'])));
+      await put(page, 46, 62, 300);
+      await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 12000 }).catch(() => {});
+      const after = await now();
+      check('[norfolk] and none of it found anything, or is kept: stopped, there’s no line, and what’s kept has no word of what was followed', after.following === null && after.track === null && after.current === null && after.found === 6 && Object.keys((await look(page)).kept).sort().join() === 'found,parts,v', JSON.stringify(after));
     }
 
     // H: the game's hints go, and the count with them.
@@ -1033,6 +1117,19 @@ if (only.includes('phone')) {
     check('[phone] and a tap on it again in the list stops it', stopped.revisiting === null && stopped.back === null && stopped.open && stopped.rows.every((r) => !r.on), JSON.stringify({ revisiting: stopped.revisiting, open: stopped.open }));
     await page.tap('.mh-chip');
     await sleep(200);
+    // Following, with a thumb: a mission that isn't done has the same control, as big, with its count beside it.
+    await page.tap('.mh-chip');
+    await sleep(300);
+    const thumbs = (await leads(page)).filter((r) => r.lead);
+    await page.tap('.mh-row[data-id=to-the-river] .mh-lead');
+    await settled(page, 12000);
+    await sleep(400);
+    const ledBy = await pointing(page);
+    const line = await going(page);
+    const beside4 = await look(page);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-follow.png') });
+    check('[phone] each mission that isn’t done has a control to follow it, big enough for a finger, inside the list and clear of its count; a tap on one shuts the list, and its line is on the screen with the way, clear of the map and the options button', thumbs.length >= 3 && thumbs.every((r) => r.w >= 40 && r.h >= 40 && r.within && r.clear) && beside4.state.following === 'to-the-river' && !line.open && ledBy.track === 'Down to the River 0/3' && !!ledBy.text && ledBy.arrow && ledBy.inside && !ledBy.cut && apart(line.box, beside4.map) && apart(line.box, beside4.more), JSON.stringify({ thumbs: thumbs.map((r) => [r.id, r.w, r.h, r.within, r.clear]), following: beside4.state.following, track: ledBy.track, text: ledBy.text, inside: ledBy.inside, cut: ledBy.cut, box: line.box }));
+    await page.evaluate(() => game.missions.follow(null));
     // A race's line has its time as well, which is one thing more to fit. (The lap's a long way round for a thumb: the
     // screen is told of a run as the game would tell it.)
     await settled(page, 12000);
