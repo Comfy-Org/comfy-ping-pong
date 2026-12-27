@@ -52,7 +52,12 @@ function shutterFinish(w, metal, left, width, portal) {
   ctx.fillStyle=zinc;
   ctx.fillRect(-width/2,0,width,height);
   if(portal){
-    ctx.fillStyle='#383a43';
+    const transom=ctx.createLinearGradient(0,6.05,0,9.75);
+    transom.addColorStop(0,'#3b3939');
+    transom.addColorStop(.13,'#525259');
+    transom.addColorStop(.58,'#424350');
+    transom.addColorStop(1,'#242631');
+    ctx.fillStyle=transom;
     ctx.fillRect(-width/2,6.05,width,height-6.05);
   }
   // A broad vertical roll in each leaf, then the horizontal steel ribs.
@@ -95,20 +100,32 @@ function shutterFinish(w, metal, left, width, portal) {
   if(portal){
     ctx.save();
     ctx.beginPath();ctx.rect(-width/2,6.05,width,height);ctx.clip();
-    shade(ctx.createRadialGradient(0,4.85,2.88,0,4.85,4.91),.94);
+    // The recessed leaf follows the flatter rear ellipse. Offset the
+    // cast shadow onto the right-hand return, below the steel seat.
+    shade(ctx.createRadialGradient(-.72,4.85,2.04,-.50,4.85,5.07),.88);
     ctx.restore();
     ctx.save();
     ctx.beginPath();ctx.rect(-width/2,0,width,6.05);ctx.clip();
     shade(ctx.createLinearGradient(0,5.44,0,6.05),.39);
     // The splayed reveal shades most of the right curtain in the
     // frontal photograph. Let daylight reach the far foot of that leaf.
-    const reveal=ctx.createLinearGradient(-2,0,4,5);
-    reveal.addColorStop(0,'rgba(236,230,211,.14)');
-    reveal.addColorStop(.48,'rgba(226,222,208,.095)');
-    reveal.addColorStop(.60,'rgba(38,38,52,.18)');
-    reveal.addColorStop(1,'rgba(23,23,34,.32)');
+    const reveal=ctx.createLinearGradient(-3,0,3.3,2.6);
+    reveal.addColorStop(0,'rgba(201,198,194,.038)');
+    reveal.addColorStop(.48,'rgba(167,166,161,.034)');
+    reveal.addColorStop(.60,'rgba(39,39,52,.12)');
+    reveal.addColorStop(1,'rgba(23,23,34,.37)');
     ctx.fillStyle=reveal;
     ctx.fillRect(-width/2,0,width,6.05);
+    // Rolled ends darken beside the centre channel. Use the pitch of
+    // the slats so the reflection stays continuous across both leaves.
+    for(let y=0;y<6.05;y+=pitch){
+      const run=.16+.19*(.5+.5*Math.sin(y*63))+.07*Math.cos(y*11);
+      const edge=ctx.createLinearGradient(.1,y,run+.14,y);
+      edge.addColorStop(0,'rgba(13,17,28,.49)');
+      edge.addColorStop(1,'rgba(17,21,24,0)');
+      ctx.fillStyle=edge;
+      ctx.fillRect(.1,y,run+.04,pitch*.77);
+    }
     ctx.restore();
   }else shade(ctx.createLinearGradient(0,7.41,0,8.37),.55);
   const mat=metal.clone(), map=new CanvasTexture(canvas);
@@ -290,12 +307,19 @@ export function pier29Facade(w,shared,truckStart,truckPitch){
   for(const side of [-1,1]){
     paint.save();
     paint.scale(side,1);
-    shadow(0,15.03,1,-2.92/7.89,8.08,1.02);
-    shadow(8.08,12.35,1,0,4.47,.74);
+    shadow(0,14.78,1,-2.92/7.89,8.08,1.31);
+    shadow(8.08,12.07,1,0,4.47,1.08);
     shadow(7.96,10.80,1,0,4.59,.50);
     shadow(8.16,10.78,-.02,-1,8.82,.54);
     paint.restore();
   }
+  // The projecting stone ring shelters the face above the arch.
+  const halo=paint.createRadialGradient(0,4.85,7.30,0,4.85,7.88);
+  halo.addColorStop(0,'rgba(56,51,53,.34)');
+  halo.addColorStop(.47,'rgba(68,61,62,.11)');
+  halo.addColorStop(1,'rgba(61,63,66,0)');
+  paint.fillStyle=halo;
+  paint.fillRect(-8,4.85,16,8);
   portalMap.repeat.x=1/25.6;
   portalMap.offset.x=.5-(w.origin[0]*w.tx+w.origin[1]*w.tz)/25.6;
   portalPlaster.color.set('#dce0e6');
@@ -328,11 +352,73 @@ export function pier29Facade(w,shared,truckStart,truckPitch){
     freight:shutterFinish(w,shared.shutter,truckStart,truckPitch,false)};
 }
 
+// The street elevation shows the opening flattening at the back, with a
+// pale north jamb and shaded south jamb. Depths are estimates. Keep the
+// surveyed clear width at grade and bring the crown down to about 9.7 m.
+function entranceVault(batch,w,m,radius,rise,spring){
+  // Width inset, crown inset and depth from the street face.
+  const profile=[
+    [.088,.088,.106],[.10,.10,.035],[.10,.10,-.055],[.14,.14,-.10],
+    [.18,.22,-.26],[.25,.38,-.66],[.34,.57,-1.14],[.43,.79,-1.61],
+    [.51,.97,-1.95],[.55,1.065,-2.10],[.565,1.085,-2.17],
+    [.565,1.085,-2.20],[.60,1.16,-2.24],[.60,1.16,-2.59]
+  ];
+  // Unwrap from jamb to jamb via the crown. Let reflected pavement
+  // light fade with height and carry the same shading around the curve.
+  const map=document.createElement('canvas');
+  map.width=128;map.height=256;
+  const ctx=map.getContext('2d');
+  for(let i=0;i<map.height;i++){
+    const t=i/(map.height-1);
+    const side=Math.cos(Math.PI*Math.max(0,Math.min(1,(t-.18)/.64)));
+    const bounce=Math.pow(Math.abs(2*t-1),4);
+    const light=139-79*side+46*bounce;
+    const ramp=ctx.createLinearGradient(0,0,map.width,0);
+    for(const [stop,v] of [[0,222],[.10,light*.53+99],[.42,light],[.79,light*.81],[.86,light*.65],[1,23]]){
+      ramp.addColorStop(stop,'rgb('+v+','+v+','+(v+6-12*bounce)+')');
+    }
+    ctx.fillStyle=ramp;
+    ctx.fillRect(0,i,map.width,1);
+  }
+  const liner=m.stone.clone();
+  liner.map=liner.emissiveMap=new CanvasTexture(map);
+  liner.map.colorSpace=SRGBColorSpace;
+  liner.emissiveIntensity=.66;
+  const uv=[];
+  batch.surfaceUVs??=new Map();
+  batch.surfaceUVs.set(liner,uv);
+  function section([dx,dy,z]){
+    const side=radius-dx;
+    const points=[w.point(side,.055,z)];
+    for(let i=0;i<=64;i++){
+      const a=i*Math.PI/64;
+      points.push(w.point(side*Math.cos(a),spring+(rise-dy)*Math.sin(a),z));
+    }
+    points.push(w.point(-side,.055,z));
+    return points;
+  }
+  const v=i=>i===0?1:i===66?0:.82-.64*(i-1)/64;
+  const depth=i=>(.106-profile[i][2])/2.696;
+  let prev=section(profile[0]);
+  for(let i=1;i<profile.length;i++){
+    const next=section(profile[i]),steel=i>=profile.length-2;
+    const a=depth(i-1),b=depth(i);
+    for(let j=1;j<next.length;j++){
+      batch.quad(steel?m.iron:liner,prev[j-1],prev[j],next[j],next[j-1]);
+      if(!steel)uv.push(a,v(j-1),a,v(j),b,v(j),a,v(j-1),b,v(j),b,v(j-1));
+    }
+    prev=next;
+  }
+}
+
 function recessedPortal(w,m,radius) {
   // The crown is one recessed curtain. The paired leaves below sit
   // farther forward, with their centre guide at the existing walk limit.
   w.panel(m.gate,-radius,radius,6.05,11.1,-2.57);
-  w.box(m.iron,-5.26,5.26,5.97,6.14,-2.62,-2.16);
+  // Recess the lintel into the cheeks. A deeper beam across the top
+  // of the lower leaves should not project through the curved reveal.
+  w.box(m.iron,-5.10,5.10,5.97,6.12,-2.62,-2.31);
+  w.box(m.frame,-5.10,5.10,6.095,6.135,-2.54,-2.28);
   for(const side of [-1,1]){
     const a=side<0?-5.27:.11;
     const b=side<0?-.11:5.27;
@@ -346,41 +432,17 @@ function recessedPortal(w,m,radius) {
 
 export function buildPier29Stonework(batch,w,m,radius,rise,spring){
   archedBay(batch,w,m,0,radius,rise,spring,12.90,.14,0);
-  // The CAST front view shows a single broad plaster return. The
-  // December oblique view puts the narrow steel reveal at the shutter,
-  // well behind the lip. Retain the original jamb clearance at grade.
-  // Keep the radial beds and the straight jamb courses in the same
-  // shadow. The outer plaster bead stays light against the deeper bevels.
+  // The 29 radial joints and broad key follow the CAST front elevation.
+  // Finish the stone bead here, then carry one continuous vault from
+  // the lip to the shutter instead of overlapping two arched shells.
   const bevel=m.edge.clone();
   bevel.color.set('#a7a9ac');
   bevel.emissiveIntensity=.18;
   northPointArchStones(batch,w,{...m,joint:m.shadowStone,edge:bevel},{
     count:29,keyWidth:1.34,keyHeight:1.83,
-    profile:[[.065,.16],[.024,.185],[-.042,.166],[-.088,.106],[-.10,.035],
-      [-.10,-.04],[-.135,-.08],[-.23,-.28],[-.39,-.80],[-.52,-1.41],
-      [-.60,-1.97],[-.60,-2.59]],
-    liningStops:[[0,'#f7f3ea'],[.16,'#eeeae4'],[.54,'#c8c7c5'],[.80,'#84838a'],[1,'#323139']],
+    profile:[[.065,.16],[.024,.185],[-.042,.166],[-.088,.106]],
   });
-  // The CAST elevation puts the shutter head at about 9.7 m, well
-  // below the outer 10.9 m arch. Roll the plaster into a lower ellipse
-  // with a narrow steel seat. Only the head changes, above the lintel.
-  const head=[
-    [.58,.58,-1.91],[.61,.74,-2.04],[.65,.99,-2.19],
-    [.68,1.10,-2.28],[.76,1.19,-2.28],[.76,1.19,-2.58]
-  ];
-  const section=([dx,dy,d],t)=>{
-    const start=Math.asin((6.05-spring)/(rise-dy));
-    const angle=start+t*(Math.PI-2*start);
-    return w.point((radius-dx)*Math.cos(angle),spring+(rise-dy)*Math.sin(angle),d);
-  };
-  const finishes=[m.joint,m.sashReveal,m.shadowStone,m.frame,m.iron];
-  let last=head.map(row=>section(row,0));
-  for(let i=1;i<=48;i++){
-    const next=head.map(row=>section(row,i/48));
-    for(let j=0;j<finishes.length;j++)
-      batch.quad(finishes[j],last[j],next[j],next[j+1],last[j+1]);
-    last=next;
-  }
+  entranceVault(batch,w,m,radius,rise,spring);
   recessedPortal(w,m,radius);
   const course=(spring-1.96)/4;
   for(const side of [-1,1]){
@@ -395,7 +457,7 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
     // Sweep the sloping coping back, closing both the outer return and
     // the short face above the wing roof without a projecting square box.
     const cap=[[8.13,12.96],[12.54,12.96],[12.54,13.03],
-      [12.39,13.30],[12.28,13.93],[12.32,13.93],[12.32,14.04],[8.24,14.04],[8.13,13.88]];
+      [12.39,13.30],[12.28,13.76],[12.32,13.76],[12.32,13.87],[8.24,13.87],[8.13,13.71]];
     const outline=d=>cap.map(([u,y])=>w.point(u*side,y,d));
     const front=outline(-.62),rear=outline(-3.44);
     for(let i=1;i<cap.length;i++){
@@ -406,11 +468,6 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
     batch.triangle(m.stone,rear[4],rear[5],rear[6]);
     batch.triangle(m.stone,rear[4],rear[6],rear[7]);
     w.box(m.stucco,...ends(8.13,12.54),10.93,12.89,-.62,-.40);
-    // Continue the heavy projecting cornice back along each shoulder.
-    w.box(m.shadowStone,...ends(8.10,12.57),12.24,12.62,-3.47,-.62);
-    w.box(m.edge,...ends(8.05,12.73),12.59,12.73,-3.57,-.32);
-    w.box(m.stone,...ends(8.05,12.81),12.73,12.96,-3.64,-.29);
-    w.box(m.stone,...ends(8.08,12.65),12.13,12.24,-3.52,-.44);
     for(const [lo,hi,d] of [[.91,.96,.26],[1.58,1.64,.195],[1.735,1.78,.325]])
       w.panel(m.joint,...ends(radius,12.55),lo,hi,d);
     for(let i=1;i<4;i++){
@@ -425,18 +482,31 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
 
   // Battered shoulder caps step in from the cornice. Keep the back
   // aligned with the return on the wing side of each projecting pier.
-  const halfCrest=[[1.48,16.47],[1.48,16.02],[7.89,13.59],[8.24,14.04],
-    [12.29,14.04],[12.40,13.30],[12.55,13.03]];
+  const halfCrest=[[1.54,16.47],[1.54,15.96],[7.89,13.42],[8.24,13.87],
+    [12.29,13.87],[12.40,13.30],[12.55,13.03]];
   const crest=[...halfCrest.toReversed().map(([x,y])=>[-x,y]),...halfCrest];
-  const rake=[[-12.63,12.91],[-8.14,12.91],[-7.89,12.72],[0,15.64],
-    [7.89,12.72],[8.14,12.91],[12.63,12.91]];
-  dentilledPediment(batch,w,{...m,joint:m.shadowStone},crest,rake);
+  cappedParapet(batch,w,m,crest);
+
+  // The projecting rake turns the corner below the shoulder caps. Unfold
+  // both returns into the same run to mitre every course, including the
+  // shadow bed. The oblique crossing view gives an estimated 3.44 m return.
+  const half=12.54,back=half+3.44;
+  const rake=[[-back,12.64],[-half,12.64],[-8.14,12.64],[-7.89,12.45],[0,15.37],
+    [7.89,12.45],[8.14,12.64],[half,12.64],[back,12.64]];
+  const folded={
+    point(u,y,d){
+      const turn=Math.abs(u)-half;
+      if(turn<0)return w.point(u,y,d);
+      return w.point(Math.sign(u)*(half+.5*d),y,turn===0?d:-turn);
+    }
+  };
+  dentilledCornice(batch,folded,{...m,joint:m.shadowStone},rake,rake);
 
   // The aligned aerial shows the ridge running all the way to the
   // green freight roof. Keep the tall shoulders at the street and
   // step down to the wing deck on both sides of the full-depth vault.
   // Depth is fitted to the shed joint. Ridge and coping are estimates.
-  const rear=-23.25,eave=13.23,peak=16.12,deck=10.95;
+  const rear=-23.25,eave=13.04,peak=15.96,deck=10.95;
   const p=(x,y,d)=>w.point(x,y,d);
   for(const side of [-1,1]){
     const x=side*8.13;
@@ -450,6 +520,11 @@ export function buildPier29Stonework(batch,w,m,radius,rise,spring){
 // Both bulkheads use a capped parapet and a separate dentilled rake.
 // Pier 33 samples the curves for the masonry, but spaces teeth by full run.
 export function dentilledPediment(batch,w,m,crest,rake,profile=rake){
+  cappedParapet(batch,w,m,crest);
+  dentilledCornice(batch,w,m,rake,profile);
+}
+
+function cappedParapet(batch,w,m,crest){
   const thickness=.62;
   for(let i=1;i<crest.length;i++){
     const [a,h]=crest[i-1],[b,k]=crest[i];
@@ -465,7 +540,9 @@ export function dentilledPediment(batch,w,m,crest,rake,profile=rake){
   }
   corniceMoulding(batch,w,crest,[[.025,-.69],[.025,.09],[-.072,.11],[-.105,.015],[-.105,-.69]],
     [m.stone,m.stone,m.edge,m.stucco,m.roof]);
+}
 
+function dentilledCornice(batch,w,m,rake,profile){
   const moulding=[[.07,-.03],[.07,.54],[0,.60],[-.14,.60],[-.21,.46],[-.26,.36],
     [-.29,.27],[-.50,.16],[-.54,.22],[-.63,.21],[-.66,-.03]];
   corniceMoulding(batch,w,profile,moulding,

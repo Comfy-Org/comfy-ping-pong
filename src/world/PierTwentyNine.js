@@ -751,10 +751,12 @@ function chestnutWest(batch,ground,concrete,ramp,white){
   }
 }
 
+const chestnutMouth=curb.find(([u])=>u===-1158.98);
+
 // Chestnut crossing at the bend in the surveyed curb. The 3.1 m mouth
 // follows the stripes. The 1.85 m run and flared returns are estimates.
 function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb, paving, landingWalk) {
-  const index=curb.findIndex(([u])=>u===-1158.98);
+  const index=curb.indexOf(chestnutMouth);
   const [u0,v0]=curb[index];
   const half=1.55, flare=1.12, run=1.85, low=-.063, high=.055;
   const edge=s=>{
@@ -853,7 +855,11 @@ function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb
       lip(point(half+flare),point(half),high,low);
     }else if(a===curb[index]){
       lip(point(-half),point(-half-flare),low,high);
-      lip(point(-half-flare),b,high,high);
+      // The December view also shows a short red return on the
+      // arch side, ending before the call box. Length is estimated.
+      const stop=point(-half-flare-3.4);
+      lip(point(-half-flare),stop,high,high,true);
+      lip(stop,b,high,high);
     }else lip(a,b,high,high);
   };
 }
@@ -1103,7 +1109,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     }else{
       const lane=oppositeArch?street:cycleway;
       if(alongLanding)fill(pavingBand(-1.65,-.38),-.077,landingLane);
-      else fill(band(-1.72,-.16),-.077,lane);
+      else fill(band(oppositeArch?-1.96:-1.72,oppositeArch?-.64:-.16),-.077,lane);
     }
     if(oppositeArch){
       // Trim the two stripes perpendicular to the Chestnut crossing.
@@ -1123,8 +1129,11 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       }
       crossingStripe(-1.96,-1.84,-.065);
       // Concrete drainage channel and asphalt seam along the bulkhead.
-      course(-.50,-.077,-.45,-.074,m.iron);
-      course(-.45,-.074,-.254,-.063,channel);
+      // A shallow V returns the asphalt edge to the granite toe.
+      // Keep the low point above the lane and the ramp landing flush.
+      course(-.64,-.077,-.60,-.075,m.iron);
+      course(-.60,-.075,-.36,-.076,channel);
+      course(-.36,-.076,-.254,-.063,channel);
       fill(band(-.254,0),-.063,channel);
       // The white lane divider breaks into dashes beyond Chestnut.
       if(a[0]===-1216.55){
@@ -1210,14 +1219,22 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     return -.063+.188*THREE.MathUtils.clamp((u+1153.5)/4.9,0,1);
   },concrete);
   fill(platform,.125,concrete);fill(inboundPlatform,.125,concrete);fill(platformWalk,-.082,street);
-  // The two parallel edges and the bars run perpendicular to the platform.
-  const crossingFace=wall(xy([-1158.95,-19.29]),xy([-1156.94,-29.24]));
-  for(const offset of [-1.52,1.52])
-    crossingFace.box(m.trim,0,crossingFace.length,-.059,-.053,offset-.06,offset+.06);
+  // Use one axis from the centre of the flared cut to the platform.
+  // Trim the side lines to the two curb tangents. The bars stop inside
+  // these lines rather than overlapping at their ends.
+  const crossingFace=wall(xy(chestnutMouth),xy([-1156.94,-29.24]));
+  const start=curb.indexOf(chestnutMouth);
+  const paint=(a,b,x,y)=>batch.quad(m.trim,crossingFace.point(a,-.059,x),
+    crossingFace.point(b,-.059,x),crossingFace.point(b,-.059,y),crossingFace.point(a,-.059,y));
+  for(const side of [-1,1]){
+    const [u,v]=xy(curb[start+side]),[x,z]=crossingFace.origin;
+    const along=(u-x)*crossingFace.tx+(v-z)*crossingFace.tz;
+    const across=(v-z)*crossingFace.tx-(u-x)*crossingFace.tz;
+    paint(.38+1.52*along/Math.abs(across),crossingFace.length,side*1.46,side*1.58);
+  }
   for(let j=0;j<7;j++){
-    const v=-19.75-j*1.48,u=-1158.86+j*.30;
-    const w=wall(xy([u-1.48,v-.29]),xy([u+1.48,v+.29]));
-    w.box(m.trim,0,w.length,-.057,-.052,-.245,.245);
+    const center=.78+j*(crossingFace.length-1.34)/6;
+    paint(center-.245,center+.245,-1.46,1.46);
   }
   for(const ring of [platform,inboundPlatform]){
     for(let i=0;i<ring.length;i++){
