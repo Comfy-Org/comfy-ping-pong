@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { castStone, concreteDeep, granite, coping, galleryShrubs, ribbed } from '../materials.js';
+import { castStone, concreteDeep, granite, coping, galleryShrubs, ribbed, flagColors, planterFinish } from '../materials.js';
 import { strips } from '../plan.js';
+import { tuft } from '../props/MonticelloPlanters.js';
 import { Parts } from './parts.js';
 import { buttress, padStone, rimPanel } from './ArenaStone.js';
 import { arenaDome } from './ArenaDome.js';
@@ -28,34 +29,50 @@ function circle(ring) {
 
 // Bow the south beds to follow the glass. The ends draw in under the
 // forks so the whole section fits inside the old rectangular seat wall.
-function galleryBed({ trim, beds, edges, leaves }, x, z, turn, radius, length) {
+function galleryBed({ trim, beds, edges, leaves, flowers }, point, turn, radius, length) {
+  const [x, z] = point(0, 0);
   const half = length / 2;
   const bow = u => 0.16 - u * u / (2 * radius);
   const taper = u => 1 - 0.46 * Math.max(0, (Math.abs(u) - half + 1.72) / 1.72) ** 2;
   // Sweep the base, fluted wall and recessed planting independently.
   // Keep the coping open in the middle, with solid end stones.
   function slab(batch, start, end, inner, outer, y, h, segments) {
-    const piece = new THREE.BoxGeometry(1, h, 1, segments);
+    // Chamfer both arrises around each seat stone, including its end
+    // returns. Keep the facets sharp across the break in slope.
+    const profile = batch === edges
+      ? [[0, 0.016], [0.016, 0], [h - 0.026, 0], [h, 0.026]]
+      : [[0, 0], [h, 0]];
+    const rows = profile.length - 1;
+    const piece = new THREE.BoxGeometry(1, 1, 1, segments, rows);
     const p = piece.attributes.position;
     for (let i = 0; i < p.count; i++) {
-      const u = start + (end - start) * (p.getX(i) + 0.5);
-      const v = inner + (outer - inner) * (p.getZ(i) + 0.5);
-      p.setXYZ(i, u, p.getY(i), bow(u) + v * taper(u));
-      if (batch === beds && Math.abs(piece.attributes.normal.getX(i)) > 0.5) {
-        piece.attributes.uv.setX(i, piece.attributes.uv.getX(i) * 0.13);
+      const [rise, cut] = profile[Math.round((p.getY(i) + 0.5) * rows)];
+      const u = start + cut + (end - start - 2 * cut) * (p.getX(i) + 0.5);
+      const v = inner + cut + (outer - inner - 2 * cut) * (p.getZ(i) + 0.5);
+      p.setXYZ(i, u, rise, bow(u) + v * taper(u));
+      if (batch === beds) {
+        const scale = Math.abs(piece.attributes.normal.getX(i)) > 0.5 ? 0.13 : (end - start) / length;
+        piece.attributes.uv.setX(i, piece.attributes.uv.getX(i) * scale);
       }
     }
-    piece.computeVertexNormals();
-    batch.add(piece, x, y + h / 2, z, turn);
+    const stone = batch === edges ? piece.toNonIndexed() : piece;
+    stone.computeVertexNormals();
+    batch.add(stone, x, y, z, turn);
   }
   slab(trim, -half + 0.1, half - 0.1, -1.35, 1.35, 0, 0.11, 32);
-  slab(beds, -half, half, -1.42, 1.42, 0.11, 0.34, 32);
+  // Recess a dark backing behind the vertical precast panel joints.
+  slab(trim, -half + 0.04, half - 0.04, -1.39, 1.39, 0.11, 0.34, 32);
+  const pitch = (length - 1.16) / 8;
+  for (let j = 0; j < 4; j++) {
+    const start = j === 0 ? -half : (2 * j - 4) * pitch + 0.012;
+    const end = j === 3 ? half : (2 * j - 2) * pitch - 0.012;
+    slab(beds, start, end, -1.42, 1.42, 0.11, 0.34, 12);
+  }
   slab(trim, -half, half, -1.38, 1.38, 0.45, 0.055, 32);
   slab(leaves, -half + 0.57, half - 0.57, -1.1, 1.1, 0.505, 0.032, 32);
   for (const side of [-1, 1]) {
     const end = side * (half - 0.26);
     slab(edges, end - 0.32, end + 0.32, -1.53, 1.53, 0.505, 0.13, 4);
-    const pitch = (length - 1.16) / 8;
     for (let j = 0; j < 8; j++) {
       const u = -half + 0.58 + j * pitch;
       slab(edges, u + 0.009, u + pitch - 0.009, side * 1.27 - 0.26, side * 1.27 + 0.26, 0.505, 0.13, 4);
@@ -68,6 +85,19 @@ function galleryBed({ trim, beds, edges, leaves }, x, z, turn, radius, length) {
       const shrub = new THREE.IcosahedronGeometry(1, 1).rotateY(j * 1.7)
         .scale(0.69, h, 0.62 * taper(u)).translate(u, 0.58, v);
       leaves.add(shrub, x, 0, z, turn);
+    }
+    // Small drifts of strap leaves spill over the inner lip on both
+    // walks. Leave the clipped hedge visible between the tree wells.
+    for (const centre of [-3.9, 0, 3.9]) {
+      for (let i = -2; i <= 2; i++) {
+        const seed = turn + centre * 3 + i * 2.4 + side;
+        const u = centre + 0.46 * i + 0.05 * Math.sin(seed);
+        const v = bow(u) + side * (0.84 + 0.07 * Math.cos(seed)) * taper(u);
+        const size = 0.35 - Math.abs(i) * 0.034 + 0.032 * Math.cos(2 * seed);
+        const bloom = Math.abs(i) === 1 ? flagColors[centre ? 4 : 3] : null;
+        const [px, pz] = point(u, v);
+        tuft(flowers, px, 0.536, pz, size, seed, bloom);
+      }
     }
   }
 }
@@ -92,7 +122,7 @@ export function buildScopeArena(footprint, shadows) {
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
-  const edges = new Parts(), beds = new Parts(), leaves = new Parts();
+  const edges = new Parts(), beds = new Parts(), leaves = new Parts(), flowers = new Parts();
   const colliders = [], trees = [];
   shadows.disc(cx, 0, cz, R, 11, 0.73, 96);
   const ring = (parts, r, y, h, sides = 144) =>
@@ -136,7 +166,7 @@ export function buildScopeArena(footprint, shadows) {
       const [gx, , gz] = around(r, a);
       const point = (u, v) => [gx + u * Math.cos(radial) + v * Math.sin(radial), gz - u * Math.sin(radial) + v * Math.cos(radial)];
       const length = width - 1.25;
-      galleryBed({ trim, beds, edges, leaves }, gx, gz, radial, r, length);
+      galleryBed({ trim, beds, edges, leaves, flowers }, point, radial, r, length);
       shadows.pad(gx, 0, gz, length, 3.2, radial);
       const ends = length / 2;
       colliders.push(...strips([point(-ends, -1.6), point(ends, -1.6), point(ends, 1.6), point(-ends, 1.6)], { name: 'planter', step: 0.64 }));
@@ -167,6 +197,7 @@ export function buildScopeArena(footprint, shadows) {
 
   const { mesh, top } = arenaDome(cx, cz, springR, RIM_Y, { sweep, trim, edges });
   group.add(beds.mesh(ribbed(), 'Gallery planting walls'), leaves.mesh(galleryShrubs(), 'Gallery gardens'),
+    flowers.mesh(planterFinish(), 'Gallery border planting'),
     mesh, edges.mesh(coping(), 'Rim and gallery coping'),
     solid.mesh(castStone(), 'Scope Arena structure'), shade.mesh(concreteDeep(), 'Bearing pads and soffit'),
     trim.mesh(granite(), 'Reveals and lantern'));
