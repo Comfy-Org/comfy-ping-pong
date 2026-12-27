@@ -220,11 +220,11 @@ function arcadeBays(w, m) {
   // Solid stone columns frame a darker clerestory above the shop windows.
   for (let i = 0; i <= count; i++) {
     const u = pitch * i;
-    coursed(w, m, u, u + pier, 0, arcade, -1.16, 0, 5);
+    w.box(m.pierStone, u, u + pier, 0, arcade, -1.16, 0);
     if (i === count) break;
     const a = u + pier, b = u + pitch;
     w.box(m.travertineShade, a, b, 0, .38, -1.15, -.93);
-    w.panel(m.glass, a, b, .38, 3.43, -1.12);
+    w.panel(m.shop, a, b, .38, 3.43, -1.12);
     w.box(m.dark, a, b, 3.43, 3.63, -1.15, -.24);
     w.box(m.travertineShade, a, b, 3.63, 4.28, -1.15, -.31);
     w.panel(m.sash, a, b, 4.28, arcade, -1.12);
@@ -262,76 +262,132 @@ function entry(w, m, roof) {
   const mid = length / 2, radius = 5.86, spring = 15.2;
   const left = mid - radius, right = mid + radius;
   const arch = x => spring + Math.sqrt(Math.max(0, radius ** 2 - (x - mid) ** 2));
-  // A single arched screen replaces the generic office bays across this opening.
-  for (const [a, b] of [[0, left], [right, length]]) coursed(w, m, a, b, 0, roof, -1.24, 0, 14);
+  // The Howard street view shows one tall silver grid between the two
+  // setbacks. Estimate the masonry reveal and mullion depths from the
+  // side view. Carry the shadow of the canopy into the lowest panes.
+  const recess = -.56, head = 3.55;
+  const silver = m.trim.clone();
+  silver.color.set('#b7c4cd');
+  silver.emissive.set('#626970');
   const screen = m.blueGlass.clone();
-  screen.color.set('#567591');
-  screen.reflectivity = .26;
-  const point = (u, d) => w.point(u, arch(u), d);
-  for (let i = 0; i < 36; i++) {
-    const a = mid - radius * Math.cos(Math.PI * i / 36);
-    const b = mid - radius * Math.cos(Math.PI * (i + 1) / 36);
-    batch.quad(screen, w.point(a, 3.5, -.26), w.point(b, 3.5, -.26), point(b, -.26), point(a, -.26));
-    batch.quad(m.stone, point(a, 0), point(b, 0), w.point(b, roof, 0), w.point(a, roof, 0));
-    batch.quad(m.joint, point(a, 0), point(a, -.26), point(b, -.26), point(b, 0));
-    beam(batch, m.trim, point(a, .04), point(b, .04), .23);
+  screen.color.set('#6f93ab');
+  screen.reflectivity = .36;
+  shadeArcade(screen, `
+    float sky = smoothstep(3.7, 17., arcadeHeight);
+    outgoingLight *= mix(vec3(.33,.42,.45), vec3(1.24,1.27,1.32), sky);
+  `);
+  for (const [a, b] of [[0, left], [right, length]])
+    coursed(w, m, a, b, 0, roof, -1.36, 0, 14);
+
+  // Sweep the same stepped reveal round the arch and down the jambs.
+  // The inner channel seats the glass behind the pale stone arris.
+  const profile = [[0,recess],[0,-.36],[.085,-.36],[.085,-.09],
+    [.145,.025],[.33,.025],[.33,0]];
+  const finishes = [m.dark,m.frame,m.travertineShade,m.stone,m.trim,m.joint];
+  const ring = (theta, y = spring) => profile.map(([dr,d]) =>
+    w.point(mid - (radius+dr)*Math.cos(theta), y + (radius+dr)*Math.sin(theta), d));
+  const join = (a,b) => finishes.forEach((mat,j) =>
+    batch.quad(mat,a[j],b[j],b[j+1],a[j+1]));
+  for (const angle of [0,Math.PI]) join(ring(angle,0),ring(angle));
+  const crown = u => w.point(u,arch(u),recess);
+  for (let i = 0; i < 48; i++) {
+    const t = Math.PI*i/48, next = Math.PI*(i+1)/48;
+    const a = mid-radius*Math.cos(t), b = mid-radius*Math.cos(next);
+    batch.quad(screen, w.point(a,head,recess), w.point(b,head,recess), crown(b), crown(a));
+    batch.quad(m.stone, w.point(a,arch(a),0), w.point(b,arch(b),0), w.point(b,roof,0), w.point(a,roof,0));
+    join(ring(t),ring(next));
   }
   for (let i = 0; i <= 12; i++) {
     const u = left + i * radius / 6;
-    w.box(m.frame, u - .044, u + .044, 3.5, arch(u), -.27, -.14);
+    const edge = i % 3 === 0;
+    const width = edge ? .066 : .035;
+    const lip = edge ? -.23 : -.37;
+    w.box(m.frame, u-width, u+width, head, arch(u), recess-.02, lip);
+    w.panel(silver, u-width, u+width, head, arch(u), lip+.004);
   }
   for (let y = 5.4; y < spring + radius; y += 1.64) {
-    const half = Math.sqrt(radius ** 2 - Math.max(0, y + .07 - spring) ** 2);
-    w.panel(m.frame, mid - half, mid + half, y, y + .07, -.2);
+    const half = Math.sqrt(radius ** 2 - Math.max(0, y + .05 - spring) ** 2);
+    w.box(m.frame, mid-half, mid+half, y-.036, y+.036, recess-.02, -.41);
   }
-  w.box(m.dark, left, right, 3.2, 3.5, -1.24, -.18);
+  // A continuous dark header bridges the inset door pair. Turn the
+  // fascia back to the glass at both ends, above the walking envelope.
+  w.box(m.dark, left, right, 2.91, head, -1.25, .18);
+  w.box(m.frame, left, right, 2.86, 2.91, -1.22, .21);
   const door = radius / 5;
-  w.panel(m.sash, left, mid - door, 0, 3.2, -1.18);
-  w.panel(m.sash, mid + door, right, 0, 3.2, -1.18);
-  w.panel(m.blueGlass, mid - door, mid + door, 0, 3.2, -1.18);
-  for (const side of [-1, 1]) {
-    const u = mid + side * door;
-    w.box(m.frame, u - .09, u + .09, 0, 2.71, -1.2, -.94);
+  const doors = m.blueGlass.clone();
+  doors.color.set('#385353');
+  doors.reflectivity = .15;
+  for (const side of [-1,1]) {
+    const edge = mid + side * door;
+    const outer = mid + side * radius;
+    const a = Math.min(edge,outer), b = Math.max(edge,outer);
+    w.panel(m.shop, a, b, .18, 2.86, -.78);
+    w.box(m.dark, a, b, 0, .18, -.83, -.63);
+    w.box(m.travertineShade, edge-.115, edge+.115, 0, 2.86, -1.28, -.58);
+    w.box(m.trim, edge-.115, edge+.115, 0, 2.86, -.58, -.55);
+    for (let i=1; i<4; i++) {
+      const u = edge + side*i*door;
+      w.box(m.frame, u-.041, u+.041, .18, 2.86, -.79, -.68);
+    }
+    w.box(m.frame, a, b, 2.36, 2.44, -.8, -.66);
     const pull = mid + side * .16;
-    w.box(m.trim, pull - .026, pull + .026, .64, 1.84, -1.18, -1.02);
+    w.box(m.trim, pull-.026, pull+.026, .64, 1.84, -1.18, -1.02);
   }
-  for (let i = -4; i <= 4; i++) {
-    if (Math.abs(i) === 1) continue;
-    const u = mid + i * door;
-    w.box(m.frame, u - .045, u + .045, 0, 3.2, -1.2, -1.08);
-  }
-  w.box(m.frame, left, right, 2.62, 2.71, -1.2, -1.07);
-  for (const u of [left, mid + door]) w.box(m.dark, u, u + radius - door, 0, .19, -1.2, -1.03);
-  canopy(w, m, mid);
+  w.panel(doors, mid-door, mid+door, 0, 2.86, -1.18);
+  w.box(m.frame, mid-.038, mid+.038, 0, 2.45, -1.2, -1.11);
+  w.box(m.frame, mid-door, mid+door, 2.36, 2.45, -1.2, -1.04);
+  canopy(w, m, mid, recess);
 }
 
-function canopy(w, m, mid) {
-  // Three glazed slopes share the hip rafters. Keep the eave inside the curb.
-  const high = 6.94, low = 3.81, depth = 4.36;
-  const back = -.24;
-  const top = u => w.point(mid + u, high, back);
-  const edge = u => w.point(mid + u, low, depth);
+function canopy(w, m, mid, back) {
+  // The mapped street edge spans about 10.4 m. In the view from Spear
+  // the outer rafters follow the hips and the central bars run parallel.
+  // Estimate the fall and fascia from the ground-floor openings.
+  const high = 6.94, low = 3.81, depth = 4.46;
+  const half = 5.2, step = half / 5;
   const glass = m.blueGlass.clone();
-  glass.color.set('#9fb9c9');
-  glass.reflectivity = .3;
+  glass.color.set('#89acbf');
+  glass.reflectivity = .42;
+  glass.transparent = true;
+  glass.opacity = .53;
+  glass.depthWrite = false;
+  glass.forceSinglePass = true;
   const { batch } = w;
-  const bar = (a, b) => beam(batch, m.frame, a, b, .087);
-  batch.quad(glass, top(-3.3), top(3.3), edge(5.3), edge(-5.3));
-  for (let i = -4; i <= 4; i++) bar(top(i * 3.3 / 4), edge(i * 5.3 / 4));
-  for (const side of [-1, 1]) {
-    const apex = top(side * 3.3);
-    const hip = d => w.point(mid + side * 5.3, low, d);
-    batch.triangle(glass, apex, hip(back), hip(depth));
-    for (let i = 0; i < 4; i++) bar(apex, hip(back + i * (depth - back) / 4));
-    bar(hip(back), hip(depth));
+  const pane = (x,t,d=t) => w.point(mid+x, high+(low-high)*t, back+(depth-back)*d);
+  const bar = (a,b,size=.078,mat=m.frame) => beam(batch,mat,a,b,size);
+  const width = t => (3+2*t)*step;
+  batch.quad(glass,pane(-width(0),0),pane(width(0),0),pane(half,1),pane(-half,1));
+  for (let i=-3;i<=3;i++) {
+    const x = i*step;
+    bar(pane(x,0),pane(x,1),i%3===0 ? .14 : .084);
   }
-  for (const t of [.25,.5,.75]) {
-    const u = 3.3 + 2 * t, y = high + (low - high) * t, d = back + (depth - back) * t;
-    bar(w.point(mid - u, y, d), w.point(mid + u, y, d));
-    for (const x of [mid - u, mid + u]) bar(w.point(x, y, back), w.point(x, y, d));
+  for (const side of [-1,1]) {
+    const x = side*half;
+    const apex = pane(side*width(0),0);
+    batch.triangle(glass,apex,pane(x,1,0),pane(x,1));
+    bar(apex,pane(x,1),.16);
+    bar(apex,pane(x,1,0),.14);
+    bar(pane(side*4*step,.5),pane(side*4*step,1));
+    for (let j=1;j<5;j++) {
+      const t = j/5;
+      bar(pane(side*width(t),t),pane(x,1,t));
+    }
+    // Exposed triangular end frames carry the outer edge back to
+    // the building. No supports descend onto the public sidewalk.
+    const u = mid+x;
+    w.box(m.dark,u-.098,u+.098,low-.31,low+.024,back,depth);
+    w.box(m.frame,u-.11,u+.11,low-.315,low-.25,back,depth);
+    bar(pane(x,1,0),pane(side*width(.5),.5),.15,m.dark);
+    bar(pane(side*width(.5),.5),pane(x,1,.5),.14,m.dark);
   }
-  w.box(m.frame, mid - 5.37, mid + 5.37, low - .22, low + .03, depth - .14, depth + .05);
-  w.box(m.dark, mid - 5.37, mid + 5.37, low - .26, low - .22, depth - .16, depth + .06);
+  for (let j=1;j<5;j++) {
+    const t = j/5;
+    bar(pane(-width(t),t),pane(width(t),t));
+    for (const side of [-1,1])
+      bar(pane(side*width(t),t,0),pane(side*width(t),t));
+  }
+  w.box(m.dark, mid-half-.1, mid+half+.1, low-.31, low+.03, depth-.18, depth+.05);
+  w.box(m.frame, mid-half-.11, mid+half+.11, low-.315, low-.25, depth-.19, depth+.065);
 }
 
 // Silver sash, transoms and differently drawn blinds in the curved

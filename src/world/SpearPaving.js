@@ -360,3 +360,56 @@ export function spearCurb(parent,material,left,right,street,width,roadY,name='Sp
   curb.receiveShadow=true;
   parent.add(curb);
 }
+
+// Follow the same capsule as Howard's cycle divider in groundAt. The
+// concrete pours share a continuous toe with rolled shoulders and rounded
+// ends. Joint spacing and profile below the walking surface are estimates.
+export function howardDivider(parent, material, x, radius, from, to, road) {
+  const position = [], uv = [], color = [], indices = [];
+  const section = [[0,.12,1],[radius-.06,.12,1],[radius-.018,.12,.94],
+    [radius-.006,.117,.81],[radius,.111,.62],[radius,.025,.38],[radius,0,.14]];
+  const start = from+radius, end = to-radius;
+  const count = Math.round((end-start)/3.6), pitch = (end-start)/count;
+  let previous, previousZ;
+  function station(z, angle, joint = false) {
+    const base = position.length/3;
+    const dx = Math.cos(angle), dz = Math.sin(angle);
+    for (const [i,[r,h,shade]] of section.entries()) {
+      const px = x+r*dx, pz = z+r*dz;
+      position.push(px,road+h*(joint ? .96 : 1),pz);
+      uv.push(px+dx*(.12-h),pz+dz*(.12-h));
+      const light = joint ? .31*shade : shade;
+      color.push(light,light,light);
+      if (previous !== undefined && i > 0) {
+        const a = previous+i, b = base+i;
+        // At a rounded end the centre vertices coincide. Emit one fan triangle.
+        if (i>1 || previousZ!==z) indices.push(a-1,b-1,b);
+        indices.push(a-1,b,a);
+      }
+    }
+    previous = base;
+    previousZ = z;
+  }
+  for (const side of [0,1]) {
+    const angle = side*Math.PI, dir = side ? -1 : 1;
+    const a = side ? end : start, b = side ? start : end;
+    if (!side) station(a,angle);
+    for (let i=1; i<count; i++) {
+      const z = a+dir*i*pitch;
+      station(z-dir*.021,angle);
+      station(z,angle,true);
+      station(z+dir*.021,angle);
+    }
+    for (let i=0; i<=32; i++) station(b,angle+i*Math.PI/32);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
+  geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+  geo.setAttribute('color',new THREE.Float32BufferAttribute(color,3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const divider = new THREE.Mesh(geo,material);
+  divider.name = 'Howard cycle divider';
+  divider.receiveShadow = true;
+  parent.add(divider);
+}

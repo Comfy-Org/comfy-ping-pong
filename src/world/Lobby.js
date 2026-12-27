@@ -22,7 +22,7 @@ import { receptionParcels, staffChairMat } from './ReceptionParcels.js';
 import { receptionChair } from './ReceptionTaskChair.js';
 import { folgerArchBrickwork, folgerArchInfill } from './FolgerArch.js';
 import { folgerCurbMarker } from './FolgerCurbMarker.js';
-import { spearPaving, spearSetts, spearCurb, apronDepth, drainWidth, headerDepth, settWidth } from './SpearPaving.js';
+import { spearPaving, spearSetts, spearCurb, howardDivider, apronDepth, drainWidth, headerDepth, settWidth } from './SpearPaving.js';
 import { entranceTreeWells } from './EntranceTreeWells.js';
 import { receptionCart } from './ReceptionCart.js';
 import { receptionOrchid } from './ReceptionOrchid.js';
@@ -2960,25 +2960,12 @@ export class Lobby {
     const width = x - radius - .08 - edge, length = to - from;
     this._cyclePaint(width, length, edge + width / 2, (from + to) / 2);
 
-    // Estimated nose radius and rolled concrete shoulders. Preserve the
-    // 0.8 m wide, 0.12 m high crossing surface used by groundAt.
-    const end = length / 2 - radius, inset = radius - .03;
-    const plan = new THREE.Shape();
-    plan.absarc(0, -end, inset, Math.PI, 2 * Math.PI, false);
-    plan.absarc(0, end, inset, 0, Math.PI, false);
-    plan.closePath();
-    const divider = new THREE.ExtrudeGeometry(plan, {
-      depth: .06, bevelThickness: .03, bevelSize: .03, bevelSegments: 3, curveSegments: 8,
-    });
     const concrete = new THREE.TextureLoader().load(new URL('./textures/transit-concrete.webp', import.meta.url).href);
     concrete.colorSpace = THREE.SRGBColorSpace;
     concrete.wrapS = concrete.wrapT = THREE.RepeatWrapping;
     concrete.repeat.set(.32, .32);
-    const mesh = new THREE.Mesh(divider, new THREE.MeshStandardMaterial({ map: concrete, roughness: .88 }));
-    mesh.rotation.x = -Math.PI / 2;
-    mesh.position.set(x, ROAD_Y + .03, (from + to) / 2);
-    mesh.receiveShadow = true;
-    this.group.add(mesh);
+    const finish = new THREE.MeshStandardMaterial({ map: concrete, roughness: .88, vertexColors: true });
+    howardDivider(this.group, finish, x, radius, from, to, ROAD_Y);
   }
 
   /** Granite curbs a curb's height above the road, a concrete gutter, and the curb ramps. */
