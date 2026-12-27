@@ -74,7 +74,10 @@ export class Missions {
       game.emit?.('missionStep', { id: entry.id, city: pack.city, done, total });
     });
     this.engine.on('lapse', ({ entry }) => this.hud?.lapse(entry, this.engine.current()));
-    this.engine.on('reset', ({ tally }) => this.hud?.tally(tally, this.engine.current()));
+    this.engine.on('reset', ({ tally }) => {
+      this.hud?.forget?.();
+      this.hud?.tally(tally, this.engine.current());
+    });
   }
 
   /** Each frame (the game's 'tick'). */
