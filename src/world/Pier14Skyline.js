@@ -246,7 +246,42 @@ function courtHotel(batch,solid,base,pitch) {
     face(cast,a,edge,base,h);
     windows(edge,b,h,2,.74);
   }
-  return {marketWing,terrace};
+  // On the plaza elevation the balconies turn the corner of the
+  // atrium. Each successive OSM terrace loses one room on the long
+  // run. Estimate the lintel and sloping dividers from the QCon view.
+  function atriumStep(ring,h){
+    for(let i=0;i<2;i++){
+      const a=ring[i],b=ring[i+1],c=ring[5-i],d=ring[4-i];
+      const bays=i===0 ? 6 : Math.round(span(a,b)/5);
+      const above=bays+i;
+      glass(a,b,h-pitch,h-.58,0,bays);
+      face(cast,a,b,h-.58,h+.16);
+      face(reveal,a,b,h+.94,h+1.04);
+      for(let j=0;j<=bays;j++){
+        if(i===0 && j===bays)continue; // Shared corner blade.
+        const p=between(a,b,j/bays),q=between(c,d,j/above);
+        const edge=j===bays ? j-.04 : j+.04;
+        const u=between(a,b,edge/bays),v=between(c,d,edge/above);
+        // Rising party wall with an exposed precast edge and a
+        // narrow sunlit cap. Keep both ends tied to the surveyed roofs.
+        batch.quad(reveal,lift(p,h),lift(q,h),lift(q,h+pitch),lift(p,h+1.04));
+        batch.quad(cast,lift(p,h+1.04),lift(q,h+pitch),lift(v,h+pitch),lift(u,h+1.04));
+        face(cast,p,u,h+.16,h+.94);
+      }
+    }
+  }
+  function core(ring,top){
+    // The last row of rooms continues around the inside corner at
+    // the foot of the drum. The other three sides are solid.
+    const head=base+17*pitch;
+    for(let i=0;i<3;i++)face(cast,ring[i],ring[i+1],base,top);
+    const [a,,,b]=ring;
+    face(cast,a,b,base,head-pitch);
+    glass(a,b,head-pitch,head-.58,0,6);
+    face(cast,a,b,head-.58,top);
+    batch.floor(cast,ring,top);
+  }
+  return {marketWing,terrace,atriumStep,core};
 }
 
 export function buildPierSkyline(batch, street, bay, project, solid) {
@@ -349,19 +384,13 @@ export function buildPierSkyline(batch, street, bay, project, solid) {
           return [cx+13.7*Math.cos(angle),cz+13.7*Math.sin(angle)];
         });
         podium(ring);
-        belt(ring,base,h-9,precast);
+        hotel.core(ring,h-9);
         skin(drum,drum,h-9,h-2,green,7,1.5);
         belt(drum,h-2,h,steel);
       }else if(ring.length===6 && h<65.6){
-        // Each lower strip abuts the previous one on edges 3 and 4.
-        for(const i of [0,1,2,5]){
-          const a=ring[i], c=ring[(i+1)%6], y=i<2?h-pitch:0;
-          if(i===2){
-            hotel.terrace(a,c,h);
-          }else{
-            batch.quad(i===5?precast:dark,lift(a,y),lift(c,y),lift(c,h),lift(a,h));
-          }
-        }
+        hotel.atriumStep(ring,h);
+        hotel.terrace(ring[2],ring[3],h);
+        batch.quad(precast,lift(ring[5],0),lift(ring[0],0),lift(ring[0],h),lift(ring[5],h));
         batch.floor(stone,ring,h);
       }else if(h<12){
         // The plaza-facing infill shares the room wing's glazing.

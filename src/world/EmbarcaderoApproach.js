@@ -24,6 +24,16 @@ const market=[-418,11.9];
 const crossings=[[-315.9,2.05],market,[-519.8,2.1]];
 const lip=1.58, run=1.62;
 
+// From the Ferry Building and Pier 1 the upper downtown facades are
+// several hundred metres behind the hotel. Feather the longer sightline
+// along the waterfront and back to the usual street haze inland.
+export function promenadeVisibility({x,z}){
+  const {smoothstep}=THREE.MathUtils;
+  const along=smoothstep(x,-835,-650)*(1-smoothstep(x,-305,-142));
+  const inland=z-(.17*x-145);
+  return along*(1-smoothstep(inland,55,165));
+}
+
 // All survey lines run north (decreasing x). Intersect each at the same
 // stations so the sloping gutter never cuts diagonally across a bike bend.
 function pathZ(path,x){

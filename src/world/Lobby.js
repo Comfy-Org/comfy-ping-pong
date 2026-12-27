@@ -32,6 +32,7 @@ import { broadwaySignals } from './BroadwayWaterfront.js';
 import { marketApproachZone } from './MarketApproach.js';
 import { AGRICULTURE_BUILDING } from './AgricultureBuilding.js';
 import { ferryZone } from './SouthFerryTerminal.js';
+import { promenadeVisibility } from './EmbarcaderoApproach.js';
 import { pierSevenVisibility } from './PierSeven.js';
 import { pierZone, pierVisibility } from './Pier14.js';
 import { waterbarZone } from './Waterbar.js';
@@ -3837,7 +3838,9 @@ export class Lobby {
     this.frontage?.ground.shadowHouse?.update(this._t);
     if (this.frontage?.waterTime) this.frontage.waterTime.value = this._t;
     this._skyMesh?.position.copy(g.camera.position);
-    g.scene.fog.far = 430 + Math.max(1450 * pierVisibility(g.camera.position), 650 * pierSevenVisibility(g.camera.position));
+    const eye = g.camera.position;
+    g.scene.fog.far = 430 + Math.max(1450 * pierVisibility(eye),
+      650 * pierSevenVisibility(eye), 1220 * promenadeVisibility(eye));
     // The glass doors part for anyone close (a little before you reach them).
     const near = g.players.some((p) => {
       const q = p.walk?.pos;

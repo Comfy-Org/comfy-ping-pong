@@ -37,35 +37,39 @@ function facade(batch,finish){
   for(let i=0;i<16;i++){
     const x=i*32;
     const tone=(i*7%9)-4;
-    rect(tint(199,201,197,tone),x,0,32,2048);
+    // The April oblique view shows pale vertical ribs, blue-grey
+    // spandrels and groups of panes reflecting the same patch of sky.
+    rect(tint(190,199,203,tone),x,0,32,2048);
+    const reflectionLine=11+5*Math.cos(i*Math.PI/8)+3*Math.sin(i*Math.PI/4);
     for(let j=4;j<45;j++){
       const y=40*j;
-      const sky=Math.min(26,Math.floor((j-4)*.9));
-      const light=sky+tone+((i*5+j*7+i*j)%13)-6;
-      const reflection=j<9+Math.floor(i/4)*3 ? -13 : 0;
-      rect(tint(182,188,188,tone),x+5,y,22,40);
-      rect('#a4acae',x+5,y,22,1);
-      // Baked side shadows keep the deep reveals legible on the
-      // oblique long elevations without subdividing every storey.
-      rect('#879299',x+5,y+5,22,30);
-      rect('#354757',x+25,y+5,2,30);
-      rect('#131f2a',x+7,y+5,18,30);
-      rect(tint(31,50,73,light+reflection),x+8,y+6,16,26);
-      rect(tint(25,43,56,light),x+8,y+29,16,3);
+      const sky=THREE.MathUtils.smoothstep(j,reflectionLine-1,reflectionLine+2);
+      const light=tone+Math.round(22*sky+.6*j)+((i*5+j*7+i*j)%9)-4;
+      const blue=Math.round(17*sky);
+      rect(tint(143,160,174,tone+Math.round(9*sky)),x+5,y,22,40);
+      rect('#768b9a',x+5,y,22,1);
+      rect('#344e62',x+5,y+5,22,30);
+      rect('#162839',x+7,y+5,18,30);
+      rect(tint(19,36,51+blue,light),x+8,y+6,16,26);
+      rect(tint(15,28,42+blue,light),x+8,y+29,16,3);
       if((13*i+7*j)%17<3){
         const drop=5+(i*j)%15;
-        rect(tint(88,105,115,light),x+8,y+32-drop,16,drop);
+        rect(tint(70,90,109,light),x+8,y+32-drop,16,drop);
       }
-      rect('#e0e0d8',x+2,y,3,40);
-      rect('#939fa5',x+27,y,3,40);
     }
+    // Carry the lit arris and shaded reveal past the floor bands.
+    rect('#dce2df',x+2,160,3,1640);
+    rect('#899ca8',x+5,160,2,1640);
+    rect('#253b51',x+25,160,2,1640);
+    rect('#91a4b4',x+27,160,3,1640);
     // Tall blind flutes share the pier centres of the office bays.
     for(const [y,h] of [[120,40],[1800,64]]){
       rect('#455560',x,y,32,h);
       rect(tint(195,199,198,tone),x+3,y,23,h);
       rect('#dedfd9',x+3,y,4,h);
       rect('#9ba7ad',x+26,y,3,h);
-      rect('#575e62',x,y+h-2,32,2);
+      rect('#425566',x,y+h-4,32,2);
+      rect('#d7dedd',x,y+h-2,32,2);
     }
     for(let j=0;j<3;j++){
       const y=j*40;
@@ -122,10 +126,9 @@ function facade(batch,finish){
   mat.emissive.set('#a1aab2');
   const uv=[];
   batch.surfaceUVs.set(mat,uv);
-  // Fold the same UV strip around Four's six plaza-facing ends.
-  // Each reveal runs the full height of the glazing. The long sides
-  // and distant towers use a single quad per elevation or setback.
-  return (w,lo,hi,first,last,count,depth=0,recess=0)=>{
+  // Fold the UV strip into the window reveals. On the long walls
+  // limit the folds to the bays framing the silhouette.
+  return (w,lo,hi,first,last,count,depth=0,recess=0,edgeBays=count)=>{
     const a=first/2048,b=last/2048;
     const span=(u,v,d,e)=>{
       const left=u*w.length/count,right=v*w.length/count;
@@ -136,12 +139,16 @@ function facade(batch,finish){
     if(!recess)return span(0,count,depth,depth);
     const back=depth-recess;
     span(0,5/32,depth,depth);
-    for(let i=0;i<count;i++){
+    const bay=i=>{
       span(i+5/32,i+7/32,depth,back);
       span(i+7/32,i+25/32,back,back);
       span(i+25/32,i+27/32,back,depth);
       span(i+27/32,Math.min(i+1+5/32,count),depth,depth);
-    }
+    };
+    const lastRun=Math.max(count-edgeBays,edgeBays);
+    for(let i=0;i<edgeBays;i++)bay(i);
+    if(lastRun>edgeBays)span(edgeBays+5/32,lastRun+5/32,depth,depth);
+    for(let i=lastRun;i<count;i++)bay(i);
   };
 }
 
@@ -153,8 +160,8 @@ export function centerTowers(batch,wall,project,finish,roof){
     const nearest=id===4;
     // The high screen spans about two window pitches in the oblique
     // photograph. Only a low coping runs along the two lower shoulders.
-    const screen=nearest ? 7.6 : 2.8;
-    const coping=nearest ? .54 : 1.6;
+    const screen=nearest ? 7.6 : levels===45 ? 6.6 : 5.4;
+    const coping=nearest ? .54 : .8;
     const pitch=(height-screen)/levels;
     const at=(u,v)=>project([e+.988*u-.155*v,n+.155*u+.988*v]);
     const floor=j=>base+j*pitch;
@@ -187,12 +194,12 @@ export function centerTowers(batch,wall,project,finish,roof){
         }else w.panel(shadow,0,w.length,lo,deck);
         panel(w,deck,ceiling,1953,2008,bays);
       }
-      if(end){
-        // Four bays per stepped face. The fins end at the mapped
-        // footprint, with estimated glass setbacks of 24 to 29 cm.
-        const depth=Math.min(.29,.18*w.length/bays);
+      if(!below && (end || w.length>20)){
+        // The four-window ends meet the broad shoulders at a solid
+        // corner. Keep the glass inside the half-fin width there.
+        const depth=Math.min(end ? .29 : .19,(end ? .18 : .13)*w.length/bays);
         panel(w,ceiling,floor(4),120,160,bays);
-        panel(w,floor(4),head,160,top*40,bays,0,depth);
+        panel(w,floor(4),head,160,top*40,bays,0,depth,end ? bays : 4);
         for(const y of [floor(4),head]){
           batch.quad(y===head ? soffit : shadow,w.point(0,y,0),w.point(w.length,y,0),
             w.point(w.length,y,-depth),w.point(0,y,-depth));
@@ -201,7 +208,12 @@ export function centerTowers(batch,wall,project,finish,roof){
         const sill=below ? lo : ceiling;
         panel(w,sill,head,(sill-base)*40/pitch,top*40,bays);
       }
-      if(top===levels)panel(w,head,cap,1801,1863,bays);
+      // Keep a continuous shadow below the fluted screen and a
+      // narrow, solid lip above the louvres, inside the roof outline.
+      if(top===levels){
+        w.panel(shadow,0,w.length,head,head+.26);
+        panel(w,head+.26,cap,1801,1864,bays);
+      }
       else w.panel(concrete,0,w.length,head,cap);
     };
     if(nearest){
