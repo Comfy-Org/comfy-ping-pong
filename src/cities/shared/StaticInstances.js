@@ -1,9 +1,8 @@
-import { Box3, DynamicDrawUsage, Matrix4, Object3D } from 'three';
+import { DynamicDrawUsage, Matrix4, Object3D } from 'three';
 import { queueUpload } from './BufferUpdates.js';
 import { compactLevels, levelAt, tierBoundary } from './DistanceLOD.js';
+import { runBounds } from './RunBounds.js';
 
-// Nearby instances are often authored together. Reject a whole run before
-// testing its members, without sorting the source or adding a draw call.
 const RUN = 32;
 
 /**
@@ -30,19 +29,13 @@ export function staticInstances(root, lod, perPass) {
     if (!geometry.boundingBox) geometry.computeBoundingBox();
     // Keep the original sphere for Three's sorting and per-pass culling.
     if (!mesh.boundingSphere) mesh.computeBoundingSphere();
-    const boxes = [], slots = [], runs = [];
+    const boxes = [], slots = [];
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, transform);
       boxes.push(geometry.boundingBox.clone().applyMatrix4(transform.premultiply(mesh.matrixWorld)));
       slots.push(i);
     }
-    if (boxes.length > RUN) {
-      for (let start = 0; start < boxes.length; start += RUN) {
-        const bounds = new Box3();
-        for (let i = start; i < Math.min(start + RUN, boxes.length); i++) bounds.union(boxes[i]);
-        runs.push(bounds);
-      }
-    }
+    const runs = runBounds(boxes, RUN);
     // Several meshes can share a source buffer but have different extents.
     const { instanceMatrix: matrices, instanceColor: colors } = mesh;
     mesh.instanceMatrix = matrices.clone().setUsage(DynamicDrawUsage);

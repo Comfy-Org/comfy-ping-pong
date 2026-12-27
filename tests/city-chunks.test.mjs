@@ -523,6 +523,35 @@ test('compact ground skips interior gaps in order and reuses a stable index on t
   assert.equal(mesh.geometry.attributes.position, source.attributes.position);
 });
 
+test('compact batches skip hidden groups and keep visible ranges in order across a short tail', () => {
+  const positions = [];
+  for (let i = 0; i < 261; i++) {
+    const x = Math.floor(i / 2) * 10;
+    positions.push(x, 0, 0, x + 1, 0, 0, x, 0, 1);
+  }
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 2 });
+  const { index, drawRange } = mesh.geometry;
+  const drawn = () => [...index.array.slice(0, drawRange.count)];
+  let tests = 0;
+  const view = { intersectsBox(box) {
+    tests++;
+    return [630, 640, 1300].some(x => box.min.x <= x && box.max.x >= x);
+  } };
+  chunks.update(at(630), view);
+  assert.ok(tests < 131, 'skip whole groups before testing individual ranges');
+  assert.deepEqual(drawn(), [...Array.from({ length: 12 }, (_, i) => 378 + i), 780, 781, 782]);
+  const version = index.version;
+  chunks.update(at(630), view);
+  assert.equal(index.version, version);
+  chunks.update(at(5), new Box3(new Vector3(4, -1, -1), new Vector3(6, 1, 1)));
+  assert.equal(mesh.visible, false); // inside a group but between its members
+  chunks.update(at(0));
+  assert.equal(mesh.visible, true);
+  assert.deepEqual(drawn(), Array.from({ length: 783 }, (_, i) => i));
+});
+
 test('compact indexed triangles copy a short final run without crossing the draw window', () => {
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
     0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,

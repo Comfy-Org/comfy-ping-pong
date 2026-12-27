@@ -1,10 +1,12 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Object3D, Vector3 } from 'three';
 import { queueUpload } from './BufferUpdates.js';
+import { runBounds } from './RunBounds.js';
 
 // A material batch often contains many consecutive triangles from the same
 // block. Trim only its two ends so even overlapping surfaces stay in order.
 // Interior gaps cost some triangles, but no extra draws or index uploads.
 const PRIMITIVES = 512;
+const RANGES_PER_RUN = 16;
 
 export function checkRangeSize(size = PRIMITIVES) {
   if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('Invalid city chunk rangeSize');
@@ -174,20 +176,26 @@ function compactDraw(geometry, boxes, start, end, step) {
   const packed = new BufferAttribute(data, 1).setUsage(DynamicDrawUsage);
   geometry.setIndex(packed);
   const slots = Uint32Array.from(boxes.keys());
+  const groups = runBounds(boxes, RANGES_PER_RUN);
   return view => {
     let slot = 0, next = start, first = Infinity, last = 0;
-    for (let i = 0; i < boxes.length; i++) {
-      if (view && !view.intersectsBox(boxes[i])) continue;
-      const from = start + i * step, length = Math.min(step, end - from);
-      if (slots[slot] !== i) {
-        slots[slot] = i;
-        if (runs) data.set(runs[i], next);
-        else for (let j = 0; j < length; j++) data[next + j] = from + j;
-        first = Math.min(first, next);
-        last = next + length;
+    for (let base = 0; base < boxes.length; base += RANGES_PER_RUN) {
+      const bounds = groups[base / RANGES_PER_RUN];
+      if (view && bounds && !view.intersectsBox(bounds)) continue;
+      const stop = Math.min(base + RANGES_PER_RUN, boxes.length);
+      for (let i = base; i < stop; i++) {
+        if (view && !view.intersectsBox(boxes[i])) continue;
+        const from = start + i * step, length = Math.min(step, end - from);
+        if (slots[slot] !== i) {
+          slots[slot] = i;
+          if (runs) data.set(runs[i], next);
+          else for (let j = 0; j < length; j++) data[next + j] = from + j;
+          first = Math.min(first, next);
+          last = next + length;
+        }
+        slot++;
+        next += length;
       }
-      slot++;
-      next += length;
     }
     if (first < last) queueUpload(packed, first, last);
     geometry.setDrawRange(start, view ? next - start : count);
