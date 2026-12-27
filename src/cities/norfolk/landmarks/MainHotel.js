@@ -1,8 +1,8 @@
 // Main and Atlantic. The hotel, meeting wing and deck share party walls,
-// but the tall slab follows Atlantic, not the angled back of the block.
+// with the tower wings following Atlantic and Main above the podium.
 import { FRONTAGE } from '../materials.js';
 import { banks, panels } from '../props/WalkRuns.js';
-import { around, face, lights } from './StreetFront.js';
+import { around, brickFace, face, lights } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
 const { lintel, precast, cornice, slate, bronze, recess, windows, officeGlass, sky, roofs } = FRONTAGE;
@@ -13,60 +13,116 @@ function volume(mass, ring, base, top, tone, decks) {
   if (decks) roofSheets(decks, ring, top + 0.02, 0);
 }
 
-// Alternate fields of individual punched lights with paired, continuous
-// blue spandrel bays. Keep the piers continuous through the floor lines.
-function shaft(glass, f, shoulder) {
+// The long elevations turn into a sheltered court on the river side.
+// The two short ends have a broad, almost blind central stone panel.
+function shaft(glass, formwork, f, shoulder, bays, end) {
   const { length: w, point, band, panel } = f;
-  const count = w > 35 ? 9 : 6, step = w / count;
-  const rise = (shoulder - terrace) / 17;
+  const floors = 17, rise = (shoulder - terrace) / floors;
+  const step = (w - 1.12) / bays;
+  const stone = (l, r, depth) => {
+    band(l, r, terrace, shoulder, depth, lintel);
+    brickFace(formwork, point(l, depth), point(r, depth), shoulder, FRONTAGE.exchangeStone,
+      terrace, { scale: 1.68, offset: l });
+  };
   let pier = 0;
-  for (let j = 0; j < count; j++) {
-    const l = j * step, r = l + step;
-    const paired = j === 2 || j === 3 || (count === 9 && (j === 5 || j === 6));
-    const inset = paired ? 0.56 : 0.83;
-    const a = l + inset, b = r - inset;
-    band(pier, a, terrace, shoulder, 0.39, lintel);
+  for (let j = 0; j < bays; j++) {
+    if (end && j > 0 && j < bays - 1) continue;
+    // The tall blue-green bays read in pairs between paler punched
+    // windows. Recess the panes behind the coursed outer piers.
+    const paired = !end && (j === 2 || j === 3 || j === bays - 3 || j === bays - 4);
+    const half = step * (paired ? 0.382 : 0.293);
+    const x = 0.56 + (j + 0.5) * step, a = x - half, b = x + half;
+    stone(pier, a, end && j ? 0.56 : 0.36);
     pier = b;
     panel(a, b, terrace, shoulder, paired ? slate : cornice, 0.03);
-    for (let i = 0; i < 17; i++) {
-      const y = terrace + i * rise;
-      const head = y + rise - 0.36, sill = y + (paired ? 0.56 : 1.02);
+    for (let i = 0; i < floors; i++) {
+      const y = terrace + i * rise, head = y + rise - 0.32;
+      const sill = y + (paired ? 0.53 : 1.02);
       const tint = officeGlass[(j + Math.floor(i / 3)) % 4];
       glass.panel(point(a + 0.06), point(b - 0.06), sill, head, windows[(i + j) % 3], 0.072, paired ? tint : sky);
-      if (!paired) panel(a, b, y, sill - 0.09, precast, 0.22);
+      panel(a, b, y, sill - 0.07, paired ? windows[2] : precast, 0.13, paired ? sky : lintel);
+      panel(a, b, sill - 0.08, sill, lintel, 0.25);
+      panel(a, b, head - 0.59, head - 0.53, slate, 0.12);
     }
-    panel((a + b) / 2 - 0.05, (a + b) / 2 + 0.05, terrace, shoulder, recess, 0.16);
+    panel(x - 0.044, x + 0.044, terrace, shoulder, recess, 0.16);
   }
-  band(pier, w, terrace, shoulder, 0.39, lintel);
-  for (let i = 1; i <= 17; i++) {
+  stone(pier, w, 0.36);
+  for (let i = 1; i <= floors; i++) {
     const y = terrace + i * rise;
-    if (i % 3 === 0 || i === 17) band(-0.4, w + 0.4, y - 0.32, y, 0.52, lintel);
-    else panel(0, w, y - 0.12, y, cornice, 0.41);
+    if (i === floors || i === floors - 1 || i === 1) {
+      band(-0.37, w + 0.37, y - 0.36, y, 0.71, lintel);
+      band(-0.39, w + 0.39, y - 0.42, y - 0.36, 0.64, cornice);
+    } else if (end) {
+      panel(0, w, y - 0.1, y, cornice, 0.39);
+      panel(step, w - step, y - 0.09, y, cornice, 0.59);
+    } else panel(0, w, y - 0.1, y, cornice, 0.39);
   }
 }
 
-function tower(mass, glass, decks, { rect }, top) {
+function tower(mass, glass, decks, formwork, { point, rect }, top) {
   const shoulder = top - 9.4;
-  const slab = rect(1.3, 44, -1.3, -29.2);
+  // Set out both wings from the mapped Atlantic corner. Carry the
+  // notch through the roof slab and the coping around both end walls.
+  const wings = d => [[1 - d, 1 - d], [45 + d, 1 - d], [45 + d, 18.7 + d],
+    [18.6 + d, 18.7 + d], [18.6 + d, 36 + d], [1 - d, 36 + d]].map(([s, v]) => point(s, -v));
+  const slab = wings(0);
   volume(mass, slab, terrace, shoulder, precast);
-  around(mass, slab, f => shaft(glass, f, shoulder));
-  volume(mass, rect(0.72, 44.58, -0.72, -29.78), shoulder, shoulder + 0.52, cornice, decks);
+  around(mass, slab, (f, i) => shaft(glass, formwork, f, shoulder, [11, 5, 7, 5, 5, 9][i], i === 1 || i === 4));
+  volume(mass, wings(0.65), shoulder, shoulder + 0.4, cornice);
+  volume(mass, wings(0.74), shoulder + 0.4, shoulder + 0.62, lintel, decks);
 
-  // High, off-centre service crown towards Main. Two receding shoulders
-  // leave the long run of ballasted roof visible from across the river.
-  const low = shoulder + 0.52;
-  volume(mass, rect(2.2, 22, -3, -27.5), low, low + 2.6, precast, decks);
-  const house = rect(3.4, 19.4, -4.7, -25.8);
-  volume(mass, house, low + 2.6, top - 0.6, lintel);
-  around(mass, house, ({ length: w, panel, band }) => {
-    const mid = w / 2;
-    for (const x of [mid - 2.55, mid + 2.55]) {
-      panel(x - 2, x + 2, low + 2.6, top - 2.1, slate, 0.06);
-      for (let j = -1; j <= 1; j++) band(x + j - 0.09, x + j + 0.09, low + 2.6, top - 2.1, 0.27, bronze);
+  // The high cross-shaped lantern sits over the elbow, with lower
+  // shoulders towards each end. Deep paired vents face all four streets.
+  const base = shoulder + 0.62;
+  for (const p of [rect(21, 40, -3.5, -16), rect(3, 16.5, -21, -32)]) {
+    volume(mass, p, base, base + 1.35, precast, decks);
+    around(mass, p, ({ length, panel }) => panel(0.36, length - 0.36, base + 0.22, base + 1.13, slate, 0.04));
+  }
+  const crown = d => [[2 - d, 5 - d], [5 - d, 5 - d], [5 - d, 2 - d], [16 + d, 2 - d], [16 + d, 5 - d],
+    [20 + d, 5 - d], [20 + d, 16 + d], [16 + d, 16 + d], [16 + d, 20 + d], [5 - d, 20 + d],
+    [5 - d, 16 + d], [2 - d, 16 + d]].map(([s, v]) => point(s, -v));
+  const house = crown(0);
+  volume(mass, house, base, top - 0.85, lintel);
+  around(mass, house, (f, i) => {
+    const { length: w, panel, band } = f;
+    brickFace(formwork, house[i], house[(i + 1) % house.length], top - 0.85,
+      FRONTAGE.exchangeStone, base, { scale: 1.6 });
+    if (w < 5) return;
+    for (const x of [w / 2 - 2.22, w / 2 + 2.22]) {
+      panel(x - 1.72, x + 1.72, base, top - 3.45, recess, 0.05);
+      for (let j = 0; j < 9; j++) {
+        const y = base + 0.28 + j * 0.49;
+        panel(x - 1.72, x + 1.72, y, y + 0.11, windows[1], 0.08);
+      }
+      for (const d of [-1.76, 0, 1.76]) band(x + d - 0.09, x + d + 0.09, base, top - 3.4, 0.22, bronze);
     }
-    band(-0.14, w + 0.14, top - 1, top - 0.6, 0.16, cornice);
   });
-  volume(mass, rect(2.83, 19.97, -4.13, -26.37), top - 0.6, top, lintel, decks);
+  volume(mass, crown(0.22), top - 0.85, top - 0.45, cornice);
+  volume(mass, crown(0.58), top - 0.45, top, lintel, decks);
+}
+
+// A pitched glass enclosure rises above the sheltered terrace in
+// the notch. The exposed frames wrap both slopes and the ridge.
+function roofGallery(mass, glass, { rect }) {
+  const plinth = rect(20.9, 32.3, -22, -48);
+  const sill = terrace + 2.8, eave = sill + 2.68;
+  volume(mass, plinth, terrace, sill, precast);
+  around(mass, plinth, f => {
+    const w = f.length;
+    lights(glass, f, 0.32, w - 0.32, terrace + 0.48, sill - 0.46, Math.round(w / 2), bronze);
+    f.band(-0.15, w + 0.15, sill - 0.38, sill, 0.24, lintel);
+    lights(glass, f, 0, w, sill, eave, Math.round(w / 1.45), slate);
+    f.band(-0.24, w + 0.24, eave - 0.14, eave, 0.27, FRONTAGE.silver);
+  });
+  volume(mass, plinth, sill, eave, slate);
+  const pitch = (a, b, extra, tone) => mass.loft(
+    rect(20.65 - extra, 32.55 + extra, -a, -b), rect(26.5, 26.7, -a, -b),
+    eave, eave + 3.42 + extra, tone, { cap: true });
+  pitch(21.78, 48.22, 0, sky);
+  for (let i = 0; i <= 16; i++) {
+    const v = 21.78 + i * 26.44 / 16;
+    pitch(v - 0.061, v + 0.061, 0.08, FRONTAGE.silver);
+  }
 }
 
 // Deep spandrel above a double-height stone arcade. Only the upper
@@ -116,52 +172,93 @@ function podium(mass, glass, decks, ring, wing) {
   }
 }
 
-// The river side is a separate garage. Bring the slab noses and piers
-// forward of a shaded core, with two stair enclosures above deck level.
-function garage(mass, glass, decks, { ring, top }) {
-  // Exposed concrete, without the membrane used on the hotel roofs.
-  volume(mass, ring, 0, top, slate);
+// Recess the backing walls behind the concrete decks. The two garage
+// drives meet the short return on Atlantic, under a shared deep beam.
+function garage(mass, glass, decks, formwork, { ring, top }) {
   const front = face(mass, ring[5], ring[7]);
-  // Leave cross aisles at both ends and a clear apron at each stair.
+  const east = face(mass, ring[0], ring[3]);
+  const west = face(mass, ring[9], ring[13]);
+  const first = 4.65, rise = (top - first) / 3;
+  const ramp = front.rect(32, 63, -12, -22.5);
+  volume(mass, front.rect(6, 108, -5.6, -29), 0, top - rise - 0.33, recess);
+  // Extend the backing up to the open ramp well without filling it.
+  volume(mass, front.rect(6, 108, -5.6, -10.7), top - rise, top - 0.32, recess);
+  volume(mass, front.rect(6, 108, -24, -29), top - rise, top - 0.32, recess);
+  // Leave a real opening in the last slab. The previous floor is
+  // visible down the slope from the high end of the ramp.
+  for (let i = 0; i < 4; i++) {
+    const y = first + i * rise;
+    mass.block(ring, { base: y - 0.32, top: y, holes: i === 3 ? [ramp.slice().reverse()] : [],
+      edges: false, soffit: true, tone: slate, roof: i === 3 ? roofs[0] : recess });
+    for (const f of [front, east, west]) {
+      const w = f.length, h = y + (i === 3 ? 1.06 : 0.84);
+      const bottom = y - (i ? 0.33 : 0.69);
+      f.band(0, w, bottom, h, 0.06, precast, -0.4);
+      brickFace(formwork, f.point(0, 0.06), f.point(w, 0.06), h,
+        FRONTAGE.exchangeStone, bottom, { rise: bottom, scale: 1.54 });
+      f.band(0, w, h, h + 0.11, 0.12, lintel, -0.42);
+      f.band(0, w, y - 0.65, y - 0.32, -1.22, recess, -1.54);
+    }
+  }
+  for (const f of [front, east, west]) {
+    const bays = Math.round(f.length / 8.1);
+    for (let j = 0; j <= bays; j++) {
+      const x = j * f.length / bays;
+      // Position piers between the two mapped mouths, never across them.
+      const base = f === east && j === 1 ? first : 0;
+      f.band(Math.max(0, x - 0.37), Math.min(f.length, x + 0.37), base, top + 1.17, 0.17, lintel, -0.88);
+      if (j && j < bays) f.band(x - 0.3, x + 0.3, base, top, -3.5, cornice, -4.2);
+    }
+  }
+  east.band(7.97, 8.96, 0, first, 0.16, lintel, -4.35);
+  // The short return is offset from the long street wall at both
+  // ends. Wrap the piers over the clipped corners of the slabs.
+  for (const s of [0, east.length]) east.band(s - 0.6, s + 0.58, 0, top + 1.18, 0.21, lintel, -1.13);
+  for (const s of [1.73, 6.6, 10.63, 15.44]) {
+    east.band(s, s + 0.32, 0, first - 0.68, -0.12, cornice, -3.68);
+  }
+  front.band(0, front.length, top, top + 1, -35.5, precast, -35.9);
+  // A pair of bays rising to the central aisle, behind low guards.
+  mass.loft(ramp, front.rect(62.96, 63, -12, -22.5), top - rise, top, roofs[2], { cap: true });
+  for (const d of [12, 17.1, 22.2]) {
+    front.band(32, 63, top - rise, top + 0.85, -d, precast, -d - 0.3);
+    front.band(32, 63, top + 0.85, top + 0.94, -d, lintel, -d - 0.3);
+  }
   for (const offset of [1, 12.6, 18, 29.6]) {
     for (let x = 8; x <= front.length - 8; x += 2.65) {
       if (offset === 1 && (x < 18 || x > front.length - 18)) continue;
+      if (offset > 1 && offset < 29 && x > 29 && x < 66) continue;
       const stripe = front.rect(x, x + 0.11, -offset, -offset - 5);
       mass.loft(stripe, stripe, top, top + 0.025, lintel, { cap: true });
     }
   }
-  front.band(0, front.length, top, top + 1, -35.5, precast, -35.9);
-  for (const f of [front, face(mass, ring[0], ring[3]), face(mass, ring[9], ring[13])]) {
-    const { length: w, band, panel } = f;
-    const bays = Math.round(w / 7.6);
-    for (let i = 0; i < 4; i++) {
-      const y = (i + 1) * top / 4;
-      panel(0, w, y - 2.8, y - 0.32, windows[2], 0.085, recess);
-      band(0, w, y - 0.4, y + 0.88, 0.49, precast);
-      band(0, w, y + 0.88, y + 1, 0.54, lintel);
-    }
-    for (let j = 0; j <= bays; j++) {
-      const x = j * w / bays;
-      band(Math.max(0, x - 0.46), Math.min(w, x + 0.46), 0, top + 1, 0.15, lintel);
-    }
-  }
   for (const x of [12, front.length - 12]) {
     const stair = front.rect(x - 4.5, x + 4.5, 0.64, -7);
-    volume(mass, stair, 3.5, top + 3.6, cornice);
-    lights(glass, face(mass, stair[0], stair[1]), 2, 7, 3.8, top + 2.7, 5, slate);
+    const entry = front.rect(x - 4.5, x + 4.5, 0, -7);
+    volume(mass, entry, 0, first - 0.68, cornice);
+    lights(glass, face(mass, entry[0], entry[1]), 2, 7, 0.12, first - 0.7, 5, bronze);
+    volume(mass, stair, first - 0.68, top + 3.6, cornice);
+    const wall = face(mass, stair[0], stair[1]);
+    lights(glass, wall, 2, 7, first, top + 2.7, 5, slate);
+    for (let i = 0; i < 4; i++) {
+      const y = first + i * rise;
+      wall.band(1.92, 7.08, y - 0.29, y, 0.14, lintel);
+    }
     volume(mass, front.rect(x - 4.8, x + 4.8, 1, -7.3), top + 3.6, top + 4.1, lintel, decks);
   }
 }
 
-export function mainHotel(mass, b, glass, decks) {
+export function mainHotel(mass, b, glass, decks, formwork) {
   const { id, ring, top } = b;
   if (id === 408470347 && ring.length === 11) {
     podium(mass, glass, decks, ring, false);
-    tower(mass, glass, decks, face(mass, ring[6], ring[7]), top);
+    const atlantic = face(mass, ring[6], ring[7]);
+    tower(mass, glass, decks, formwork, atlantic, top);
+    roofGallery(mass, glass, atlantic);
   } else if (id === 408470348 && ring.length === 13) {
     podium(mass, glass, decks, ring, true);
   } else if (id === 407402141 && ring.length === 16) {
-    garage(mass, glass, decks, b);
+    garage(mass, glass, decks, formwork, b);
   } else return false;
   return true;
 }
@@ -175,13 +272,36 @@ export function hotelWalk(mass, { walks, downtown, borders, brick }, kerbs, road
   const turn = [[22.4, 845.7], [26.3, 844.3], [28.1, 844], [29.6, 844.4], [30.9, 845.6], [31.6, 847.4]];
   const atlantic = [[33.1, 851.1], [52.6, 900.8]];
   const edge = [...west, ...main, ...turn, ...atlantic];
+  // The two narrow lanes fan out where they meet Atlantic. Use
+  // rounded returns on the outside and a low, blunt splitter between
+  // them. The walk runs straight through both drives at road level.
+  const entry = [atlantic[1], [52.76, 901.25], [52.58, 901.78], [52.04, 902.13],
+    [51.28, 902.24], [49.55, 902.39]];
+  const exit = [[53.58, 913.78], [55.72, 913.58], [56.75, 913.61], [57.46, 913.95], [57.98, 914.74]];
+  const nose = [[50.36, 905.27], [53.24, 905.03], [54.03, 905.19], [54.56, 905.78],
+    [55.3, 907.78], [55.31, 908.54], [54.96, 909.14], [54.13, 909.43], [51.77, 909.64]];
+  brick.shape([[36.8, 899], atlantic[1], ...nose, exit.at(-1), [62.85, 927.14],
+    [65.15, 934.7], [63.82, 947.5], [40.03, 942.45]]);
+  // Continue the driving surface below the open bays. Keep the
+  // cobbled island and the continuous concrete walk above the asphalt.
+  roadway.shape([[36.9, 900.2], [40, 935.1], [-74.8, 945.3], [-77.9, 909.9]]);
+  roadway.shape([[36.72, 902.48], ...entry.slice().reverse(), [55.5, 900.42], [57.5, 904.64],
+    ...nose.slice(0, 4).reverse(), [37.01, 906.34]]);
+  roadway.shape([[37.42, 911.32], ...nose.slice(4).reverse(), [59.15, 907.44], [61.3, 915.63],
+    ...exit.slice().reverse(), [37.74, 915.23]]);
+  const divider = [[39.12, 906.05], [46.55, 905.38], [48.27, 909.98],
+    [39.52, 910.81], [39.12, 906.05]];
+  for (const line of [entry, nose, exit, divider]) {
+    kerbs.ribbon(line, 0.53, false);
+    banks(mass, borders, line, 0, [-1]);
+  }
   roadway.shape([[32.13, 836.15], ...turn]);
   brick.shape([...edge, [37, 899], [25.8, 850], [-8.6, 862.8], [-8, 866.6], [-79.3, 873]]);
   kerbs.ribbon(edge, 0.7, false);
   for (const line of [west, main, turn, atlantic]) banks(mass, borders, line, 0, [-1]);
   for (const pts of [
     [[-78.65, 869.48], [-61, 869.24], [-43, 867.08], [-30, 864.4], [-5.6, 858], [22, 848.5]],
-    [[29.27, 848.9], [49.75, 901.3]],
+    [[29.27, 848.9], [47.8, 903.6], [51, 912.1]],
   ]) {
     walks.ribbon(pts, 3.2, false);
     panels(downtown, pts, 3.2);
