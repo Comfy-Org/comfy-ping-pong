@@ -92,8 +92,9 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const groups = runBounds(boxes, RANGES_PER_RUN);
   const blocks = runBounds(groups, RUNS_PER_BLOCK);
   let watched, lo, hi, firstInView, lastInView;
-  // The union search tests the camera first. Reuse both endpoint results
-  // for this draw only. The light may have moved since the scene update.
+  let preparedView, preparedRevision, hadShadow;
+  // Only camera endpoint hits survive the union search. The light may
+  // have moved since the scene update, so beforeShadow tests it live.
   let cameraHit;
   function hit(i, view, shadow) {
     cameraHit = view.intersectsBox(boxes[i]);
@@ -157,6 +158,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     if (pass?.castersOnly && !mesh.castShadow) shadow = null;
     watched = shadow && pass;
     if (!view) {
+      preparedView = undefined;
       setWindow(geometry, start, drawRange.count);
       return true;
     }
@@ -170,12 +172,20 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       mesh.onBeforeShadow = beforeShadow;
       mesh.onAfterShadow = afterShadow;
     }
-    lo = seek(0, boxes.length, 1, view, shadow);
-    firstInView = watched?.view === view ? cameraHit : undefined;
-    hi = lo === boxes.length ? lo : seek(boxes.length - 1, lo, -1, view, shadow) + 1;
-    lastInView = watched?.view === view ? cameraHit : undefined;
-    // A single surviving range isn't tested again by the reverse search.
-    if (hi === lo + 1) lastInView = firstInView;
+    // Changing castShadow or the shadow map type can switch a mesh between
+    // camera-only and union draws even when both frustums stay fixed.
+    const revision = pass?.view === view ? (shadow ? pass.visibilityRevision : pass.viewRevision) : undefined;
+    if (revision === undefined || view !== preparedView || revision !== preparedRevision || !!shadow !== hadShadow) {
+      lo = seek(0, boxes.length, 1, view, shadow);
+      firstInView = watched?.view === view ? cameraHit : undefined;
+      hi = lo === boxes.length ? lo : seek(boxes.length - 1, lo, -1, view, shadow) + 1;
+      lastInView = watched?.view === view ? cameraHit : undefined;
+      // A single surviving range isn't tested again by the reverse search.
+      if (hi === lo + 1) lastInView = firstInView;
+      preparedView = revision === undefined ? undefined : view;
+      preparedRevision = revision;
+      hadShadow = !!shadow;
+    }
     draw(lo, hi);
     return lo < hi;
   }

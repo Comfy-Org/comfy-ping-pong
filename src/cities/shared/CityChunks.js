@@ -206,7 +206,7 @@ export class CityChunks {
     const shadow = light ? light.shadow : source;
     const sun = shadow?.isDirectionalLightShadow ? shadow : null;
     const pass = {
-      camera, view, sun, viewRevision: 0, instanceRevision: 0,
+      camera, view, sun, viewRevision: 0, visibilityRevision: 0,
       isSunDraw(current, lightCamera) {
         return this.sun && current === this.camera && lightCamera === this.sun.camera;
       },
@@ -241,7 +241,7 @@ export class CityChunks {
         previousPosition.copy(position);
         if (standard) (previousSun ??= new Frustum()).copy(casters);
         else previousSun = casters ? undefined : null; // untracked or disabled
-        pass.instanceRevision++;
+        pass.visibilityRevision++;
       }
       this.update(position, view, casters, pass);
     };

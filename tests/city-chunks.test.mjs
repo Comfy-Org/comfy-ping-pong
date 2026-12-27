@@ -1474,6 +1474,48 @@ test('instance LOD follows the camera position even with an unchanged projection
   stop();
 });
 
+test('fixed draw windows reuse range searches until the view or effective shadow changes', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const wall = new Mesh(wallRuns());
+  wall.castShadow = light.castShadow = true;
+  chunks.addStatic('wall', wall, { cullRanges: true });
+  const stop = chunks.watch(scene, camera, light);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const checks = countCameraPlanes(chunks);
+  const draw = expected => {
+    const before = checks();
+    scene.onBeforeRender(renderer, scene, camera);
+    assert.equal(wall.geometry.drawRange.count, expected);
+    assert.equal(wall.visible, expected > 0);
+    return checks() - before;
+  };
+  const near = 512 * 3, both = near + 3;
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  aimSun(light, 10);
+  assert.ok(draw(both) > 6);
+  assert.equal(draw(both), 6, 'only the chunk box needs retesting');
+  wall.onBeforeRender(null, scene, camera);
+  assert.equal(wall.geometry.drawRange.count, near);
+  wall.onAfterRender(null, scene, camera);
+  wall.castShadow = false;
+  draw(near);
+  renderer.shadowMap.type = VSMShadowMap;
+  draw(both);
+  aimSun(light, 0);
+  draw(near);
+  chunks.update(at(0));
+  assert.equal(wall.geometry.drawRange.count, Infinity);
+  assert.ok(draw(near) > 6);
+  renderer.shadowMap.enabled = false;
+  camera.position.x = 5; // Both runs lie outside the view, but their union intersects it.
+  camera.updateMatrixWorld();
+  draw(0);
+  assert.equal(draw(0), 6);
+  stop();
+});
+
 test('a watched light includes offscreen casters only while shadows are enabled', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);

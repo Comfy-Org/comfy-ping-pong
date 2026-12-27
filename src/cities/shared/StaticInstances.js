@@ -92,7 +92,7 @@ export function staticInstances(root, lod, perPass) {
   return (view, shadow, position, pass) => {
     // Only a watched render tracks all inputs. Manual updates invalidate
     // the packed camera prefix and shadow tail, even for the same camera.
-    const revision = view && pass?.view === view ? pass.instanceRevision : undefined;
+    const revision = view && pass?.view === view ? pass.visibilityRevision : undefined;
     const reuse = revision !== undefined && preparedView === view && preparedRevision === revision;
     // Ground-only callers can omit Y even when the same manifest serves a flying camera.
     const y = lod?.includeHeight && Number.isFinite(position?.y) ? position.y : null;
