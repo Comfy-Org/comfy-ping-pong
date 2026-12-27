@@ -18,7 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Box3, Color, Group, MeshPhongMaterial, PerspectiveCamera, Raycaster, ShaderLib, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
-import { ARCH_ROOM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, backDoorFoot, doorFoot, doorHandles, doorLines, flapHalf, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, slideTrack, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
+import { ARCH_ROOM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, backDoorFoot, backDoors, doorFoot, doorHandles, doorLines, flapHalf, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, slideTrack, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
 import { TURNING, VehicleFinishes, mats, tyreTurning, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
 import { OVERSHOOT, Ride, rideOf } from '../src/vehicles/Ride.js';
@@ -661,7 +661,13 @@ test('the paint’s shut lines are given finite numbers for every kind, and dark
     const track = slideTrack(KINDS[kind]);
     assert.deepEqual(shader.uniforms.slideTrack.value.toArray(), track ? [track.from, track.to, track.y, track.half] : [0, 0, 0, 0], kind);
     assert.ok(shader.fragmentShader.includes('vec2 off = vec2(max(abs(p.x - middle) - reach, 0.0), p.y - slideTrack.z);') && shader.fragmentShader.includes('slot(length(off), slideTrack.w) * smoothstep(0.84,0.92,abs(panelPosition.x)/doorWidth)'), kind);
-    // The hollows behind the pulls: what doorHandles says. (The curb wagon's are behind its own levers, as they were.)
+    // A van's back doors: what backDoors says, or noughts; and its tail found the way the test of them finds it.
+    const pair = backDoors(KINDS[kind]);
+    assert.deepEqual(shader.uniforms.backDoors.value.toArray(), pair ? [pair.half, pair.foot, pair.top] : [0, 0, 0], kind);
+    assert.ok(shader.fragmentShader.includes('float aside = panelPosition.x / ((1.0 - panelRounding.x) * lean);') && shader.fragmentShader.includes('float tail = panelRounding.y * aside*aside / (panelEnds.z*panelEnds.z) - panelEnds.x - panelEnds.y;'), kind);
+    assert.ok(shader.fragmentShader.includes('vec2 q = vec2(abs(aside) - backDoors.x, panelPosition.y - backDoors.z) + 0.045;') && shader.fragmentShader.includes('shutLine(aside) * step(panelPosition.y, backDoors.z)') && shader.fragmentShader.includes('step(backDoors.y, panelPosition.y) * step(panelPosition.z, tail + 0.05)'), kind);
+    // (No word the shading language keeps for itself names anything in it: such a shader draws no paint at all.)
+    assert.equal(/\b(?:float|vec[234]|int|bool)\s+(?:out|in|inout|input|output|sample|filter|common|partition|active|flat|smooth|layout|patch|centroid|precise|buffer|shared|resource|attribute|varying|uniform|const|lowp|mediump|highp|precision|half|fixed|long|short|double|unsigned|superp|asm|class|union|enum|typedef|template|this|goto|inline|noinline|public|static|extern|external|interface|volatile|sizeof|cast|namespace|using)\b\s*[=;,)]/.exec(shader.fragmentShader)?.[0], undefined, kind);
     const pulls = doorHandles(KINDS[kind]);
     assert.equal('handleCups' in shader.uniforms, kind !== 'curbWagon', kind);
     assert.equal('gripCenters' in shader.uniforms, kind === 'curbWagon', kind);
@@ -1024,7 +1030,8 @@ test('the seams of a flank are on its paint, where it is seen, and on nothing th
       assert.ok(edges[name] < 0.025, `${kind}: and the paint draws the ${name} seam there: ${edges[name].toFixed(3)} off`);
     }
     // A van's rear seam, looked at from behind: it runs the whole width of the tail, on paint
-    // that is seen, and the line between the two doors comes down to it and no further.
+    // that is seen, and the line between the two doors comes down to it and no further (the
+    // paint draws that too: backDoors).
     if (k.van) {
       const y = seams.tail[3];
       assert.ok(underLamp(k), kind);
@@ -1037,7 +1044,8 @@ test('the seams of a flank are on its paint, where it is seen, and on nothing th
         assert.ok(edges.tail < 0.015, `${kind}: and the paint draws it there: ${edges.tail.toFixed(3)} off`);
       }
       const between = (dy) => { ray.set(new Vector3(0, y + dy, -half - 2), new Vector3(0, 0, 1)); return ray.intersectObjects(meshes, false)[0]; };
-      assert.ok(between(0.02) && between(0.02).object !== paint && between(-0.02)?.object === paint, `${kind}: over the seam between the doors is ${where(between(0.02))}, under it ${where(between(-0.02))}`);
+      assert.ok(between(0.02)?.object === paint && between(-0.02)?.object === paint, `${kind}: over the seam between the doors is ${where(between(0.02))}, under it ${where(between(-0.02))}`);
+      assert.ok(backDoorEdges(k, backDoors(k), between(0.02).point).split < 1e-6 && backDoorEdges(k, backDoors(k), between(-0.02).point).split === Infinity, kind);
     }
     // A saloon's rear seam that passes under its lamp, looked at from behind: it runs on across
     // the tail, on paint that is seen, as far as the side of the boot lid and no further.
@@ -1491,6 +1499,115 @@ test('a sliding door’s track is a slot in paint that faces out sideways, behin
     }
     assert.ok(slotted >= 4, `${kind}: its track is on ${slotted} triangles of its flanks`);
   }
+});
+
+// ------------------------------------------------------------------ a van's back doors
+
+/**
+ * How far a place on the paint is from the shut lines of a van's back doors, as the shader has
+ * it: from the hung edge or the top of either (`hung`), and from the line the two shut on
+ * (`split`). Infinity where it draws none of that line at all; `off` is how far in front of the
+ * tail, as the shader reckons the tail, the place is.
+ */
+function backDoorEdges(k, doors, p) {
+  const lean = 1 - tumblehome(k) * unit((p.y - k.belt) / (k.H - k.belt));
+  const aside = p.x / ((1 - ROUNDING.tuck) * lean);
+  const off = p.z - (ROUNDING.sweep * aside * aside / (k.W / 2) ** 2 - k.L / 2);
+  if (p.y < doors.foot || off > 0.05) return { off, hung: Infinity, split: Infinity };
+  const qx = Math.abs(aside) - doors.half + 0.045, qy = p.y - doors.top + 0.045;
+  const edge = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - 0.045;
+  return { off, hung: Math.abs(edge), split: p.y <= doors.top ? Math.abs(aside) : Infinity };
+}
+
+test('a van’s back doors are a pair on its tail: hung inboard of the lamps, shut on each other down the middle, the plate on one and the handle on the other', () => {
+  for (const kind of CAR_KINDS) if (!KINDS[kind].van) assert.equal(backDoors(KINDS[kind]), null, kind);
+  const k = KINDS.van, doors = backDoors(k), half = k.L / 2, lamps = lampSpans(k).tail;
+  // As they are laid out: from the bumper's seam up to under the stop lamp over them, on the flat of the tail.
+  assert.equal(doors.foot, backDoorFoot(k));
+  assert.ok(doors.top < k.H - 0.12 - 0.03 && doors.top > k.H - 0.3, `${doors.top}`);
+  assert.ok(doors.half < k.W / 2 - 0.1 - 0.05 && doors.half > k.W / 2 * 0.6, `${doors.half}`);
+  // The plate (its pocket is 0.2 either side of its middle, in a surround) is all on one door, and the handle on the other, by the line between them.
+  assert.ok(doors.plate < 0 && -doors.plate - 0.213 > 0.05 && -doors.plate + 0.213 < doors.half - 0.05, `${doors.plate}`);
+  assert.ok(doors.handle[0] > 0.06 && doors.handle[0] < 0.2 && doors.handle[1] > 0.9 && doors.handle[1] < 1.3 && doors.handle[1] - 0.1 > tailPlate(k) + 0.118, `${doors.handle}`);
+  // Three hinges to a door, apart, and none at the height of a lamp.
+  assert.equal(doors.hinges.length, 3);
+  assert.ok(doors.hinges.every((y, n) => y > doors.foot + 0.1 && y < doors.top - 0.1 && (y + 0.02 < lamps[0] || y - 0.02 > lamps[1]) && (!n || y - doors.hinges[n - 1] > 0.5)), `${doors.hinges}, lamps ${lamps}`);
+
+  const ray = new Raycaster();
+  // Where a place on the tail as it is laid out is when the tail is rounded off and the sides lean in.
+  const built = (x0, y) => x0 * (1 - ROUNDING.tuck) * (1 - tumblehome(k) * unit((y - k.belt) / (k.H - k.belt)));
+  const where = (hit) => (hit ? `${hit.object.name} at ${hit.point.toArray().map((v) => v.toFixed(2))}` : 'nothing');
+  for (const level of [0, 1]) {
+    const car = makeCar(0, { kind: 'van' });
+    car.obj.updateMatrixWorld(true);
+    const meshes = drawn(car, level), part = (name) => meshes.find((mesh) => mesh.name.split(':')[0] === name);
+    const paint = part('paint'), trim = part('trim');
+    const behind = (x, y) => { ray.set(new Vector3(x, y, -half - 2), new Vector3(0, 0, 1)); return ray.intersectObjects(meshes, false)[0]; };
+    const onTail = (hit, at) => assert.ok(hit?.object === paint && hit.face.normal.z < -0.4, `level ${level}: ${at} is on ${where(hit)}`);
+    let furthest = -Infinity;
+    // The line the two shut on, from their foot to their top: on paint that is seen from behind, with nothing standing on it and the plate clear of it.
+    for (const y of span(doors.foot + 0.01, doors.top - 0.005, 41)) {
+      const hit = behind(0, y);
+      onTail(hit, `the line between the doors at ${y.toFixed(2)}`);
+      const edges = backDoorEdges(k, doors, hit.point);
+      assert.ok(edges.split < 1e-6, `level ${level}: no line between the doors at ${y.toFixed(2)} (${edges.off.toFixed(3)} off the tail)`);
+      furthest = Math.max(furthest, edges.off);
+    }
+    // It stops at their foot and at their top.
+    for (const y of [doors.foot - 0.02, doors.top + 0.03]) {
+      const hit = behind(0, y);
+      assert.ok(hit?.object === paint && backDoorEdges(k, doors, hit.point).split === Infinity && backDoorEdges(k, doors, hit.point).hung > 0.02, `level ${level}: ${y.toFixed(2)}`);
+    }
+    // Each hung edge, leaning in with its side: on paint, inboard of the lamp all the way up (but under its own hinges, close to).
+    for (const side of [-1, 1]) for (const y of span(doors.foot + 0.01, doors.top - 0.05, 41)) {
+      if (!level && doors.hinges.some((hinge) => Math.abs(hinge - y) < 0.03)) continue;
+      const hit = behind(built(side * doors.half, y), y);
+      onTail(hit, `a door’s hung edge at ${y.toFixed(2)}`);
+      const edges = backDoorEdges(k, doors, hit.point);
+      assert.ok(edges.hung < 1e-4, `level ${level}: no hung edge at ${y.toFixed(2)} (${edges.off.toFixed(3)} off the tail)`);
+      furthest = Math.max(furthest, edges.off);
+    }
+    // And across their top, between its round corners.
+    for (const x0 of span(-(doors.half - 0.05), doors.half - 0.05, 31)) {
+      const hit = behind(built(x0, doors.top), doors.top);
+      onTail(hit, `the doors’ top ${x0.toFixed(2)} out`);
+      const edges = backDoorEdges(k, doors, hit.point);
+      assert.ok(edges.hung < 1e-4, `level ${level}: no top edge ${x0.toFixed(2)} out (${edges.off.toFixed(3)} off the tail)`);
+      furthest = Math.max(furthest, edges.off);
+    }
+    // (The paint takes the tail to be where the rounding puts it, and allows 5 cm: the body as it is built is well inside that.)
+    assert.ok(furthest < 0.03, `level ${level}: the tail is ${furthest.toFixed(3)} from where the paint takes it to be`);
+    // Nothing of them is drawn on the roof or on the sides.
+    for (const x0 of span(-0.85, 0.85, 11)) for (const z of span(-half + 0.02, -half + 1.2, 9)) {
+      ray.set(new Vector3(x0, k.H + 2, z), new Vector3(0, -1, 0));
+      const hit = ray.intersectObjects([paint], false)[0];
+      if (hit) assert.ok(Math.min(backDoorEdges(k, doors, hit.point).hung, backDoorEdges(k, doors, hit.point).split) > 0.02, `level ${level}: on the roof at ${where(hit)}`);
+    }
+    let sides = 0;
+    for (const side of [-1, 1]) for (const y of span(doors.foot + 0.05, doors.top, 9)) for (const z of span(-half + 0.03, -half + 1.2, 9)) {
+      ray.set(new Vector3(side * 3, y, z), new Vector3(-side, 0, 0));
+      const hit = ray.intersectObjects([paint], false)[0];
+      // (Through a wheel opening there is no side to hit, and past the corner it is the tail that is hit.)
+      if (!hit || Math.abs(hit.face.normal.x) < 0.7) continue;
+      assert.ok(Math.min(backDoorEdges(k, doors, hit.point).hung, backDoorEdges(k, doors, hit.point).split) > 0.02, `level ${level}: on the side at ${where(hit)}`);
+      sides++;
+    }
+    assert.ok(sides >= 100, `level ${level}: ${sides} places on the sides`);
+    // The plate is on its door at every level, and the handle and the hinges are there close to: on the hung edges, clear of the lamps.
+    const plate = behind(built(doors.plate, tailPlate(k)), tailPlate(k));
+    assert.ok(plate?.object === trim && plate.point.z < -half + 0.12, `level ${level}: at the plate is ${where(plate)}`);
+    const handle = behind(built(doors.handle[0], doors.handle[1]), doors.handle[1]);
+    assert.ok(handle?.object === (level ? paint : trim), `level ${level}: at the handle is ${where(handle)}`);
+    for (const side of [-1, 1]) for (const y of doors.hinges) {
+      const hinge = behind(built(side * doors.half, y), y), outer = behind(built(side * (doors.half + 0.04), y), y);
+      assert.ok(hinge?.object === (level ? paint : trim) && outer?.object === (level ? paint : trim), `level ${level}: at a hinge is ${where(hinge)}, at its outer end ${where(outer)}`);
+      for (const dy of [-0.04, 0.04]) assert.ok(behind(built(side * (doors.half + 0.04), y), y + dy)?.object === paint, `level ${level}: beside a hinge at ${y}`);
+    }
+  }
+  // Far away there are no lines, and the plate is where it is close to.
+  const hull = drawn(makeCar(0, { kind: 'van' }), 2).find((mesh) => mesh.name === 'hull');
+  const blank = tinted(hull, '#ecebe4').filter((p) => p.z < 0);
+  assert.ok(blank.length > 0 && blank.every((p) => Math.abs(p.x - built(doors.plate, tailPlate(k))) < 0.16), `${blank.length}`);
 });
 
 // ------------------------------------------------------------------ the door of a box

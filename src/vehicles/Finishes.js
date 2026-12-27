@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { KINDS, ROUNDING, doorFoot, doorHandles, doorLines, flapHalf, fuelDoor, lidLines, roofLines, seamLines, slideTrack, tumblehome, wagonDoors } from './Kinds.js';
+import { KINDS, ROUNDING, backDoors, doorFoot, doorHandles, doorLines, flapHalf, fuelDoor, lidLines, roofLines, seamLines, slideTrack, tumblehome, wagonDoors } from './Kinds.js';
 import { lampSpans } from './geometry/Lamps.js';
 import { TYRE } from './geometry/Wheels.js';
 
@@ -257,8 +257,9 @@ export function finishesFor(reflections) {
 // across the tail under a van's doors, and the top of the sill from one wheel opening to the
 // other; and the joints of the roof with the sides (roofLines), a channel along each edge of
 // it. Behind the pull of each door a hollow is pressed into it for the fingers (doorHandles),
-// and behind a door that slides is the slot its arm runs back along (slideTrack). None of it
-// is a triangle.
+// and behind a door that slides is the slot its arm runs back along (slideTrack). A van's back
+// doors are a pair on its tail (backDoors): each one's hung edge and its top, and the line they
+// shut on down the middle. None of it is a triangle.
 
 // How a hollow tips what the paint reflects. From `recess`, which is how far in the paint is
 // here (metres, negative inwards), this leaves `tilt`: the slope of it, as it is seen.
@@ -286,6 +287,7 @@ export function vehiclePaint(color, envMap, k) {
   const roof = roofLines(k);
   const pulls = doorHandles(k);
   const track = slideTrack(k);
+  const pair = backDoors(k);
   material.onBeforeCompile = shader => {
     shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
     shader.uniforms.doorWidth = { value: k.W / 2 };
@@ -315,6 +317,8 @@ export function vehiclePaint(color, envMap, k) {
     // The track of a door that slides: its front end and its rear end along the car, how high it is, and
     // half its own height (noughts: none).
     shader.uniforms.slideTrack = { value: track ? new THREE.Vector4(track.from, track.to, track.y, track.half) : new THREE.Vector4(0, 0, 0, 0) };
+    // A van's back doors: how far out each is hung, their foot and their top (noughts: none).
+    shader.uniforms.backDoors = { value: pair ? new THREE.Vector3(pair.half, pair.foot, pair.top) : new THREE.Vector3(0, 0, 0) };
     shader.vertexShader = 'varying vec3 panelPosition;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n panelPosition = position;');
     shader.fragmentShader = `
@@ -326,7 +330,7 @@ export function vehiclePaint(color, envMap, k) {
       uniform vec3 panelEnds;
       uniform vec2 panelRounding;
       uniform vec4 lidNose, lidTail, seamNose, seamTail, roofSeam, slideTrack;
-      uniform vec3 seamSill;
+      uniform vec3 seamSill, backDoors;
       uniform vec2 seamEnds, roofLean;
 
       // A gap 3.5 mm wide where dist is nought: how much of this pixel it takes up.
@@ -432,6 +436,20 @@ export function vehiclePaint(color, envMap, k) {
           float lean = 1.0 - roofLean.y * clamp((panelPosition.y - doorHeights.y) / (roofLean.x - doorHeights.y), 0.0, 1.0);
           gap = max(gap, channel(abs(lid.x) / lean - roofSeam.x) * step(roofSeam.y, panelPosition.z) * step(panelPosition.z, roofSeam.z) * step(roofSeam.w, panelPosition.y));
         }
+      }
+      if (backDoors.x > 0.0) {
+        // A van's back doors, from behind: a pair, open downwards (they shut on the bumper,
+        // whose seam is their foot), round at their upper corners, and shut on each other down
+        // the middle. The tail is the very end of the body: all of the rounding has drawn it in,
+        // and above the sills the sides lean in as well, so that each hung edge leans with the
+        // side it is beside. Only on the tail, which is swept back by how far out this is.
+        float lean = 1.0 - roofLean.y * clamp((panelPosition.y - doorHeights.y) / (roofLean.x - doorHeights.y), 0.0, 1.0);
+        float aside = panelPosition.x / ((1.0 - panelRounding.x) * lean);
+        float tail = panelRounding.y * aside*aside / (panelEnds.z*panelEnds.z) - panelEnds.x - panelEnds.y;
+        vec2 q = vec2(abs(aside) - backDoors.x, panelPosition.y - backDoors.z) + 0.045;
+        float edge = length(max(q,0.0)) + min(max(q.x,q.y),0.0) - 0.045;
+        float pair = max(shutLine(edge), shutLine(aside) * step(panelPosition.y, backDoors.z));
+        gap = max(gap, pair * step(backDoors.y, panelPosition.y) * step(panelPosition.z, tail + 0.05));
       }
       outgoingLight *= 1.0 - 0.80*gap;
       #include <opaque_fragment>

@@ -273,14 +273,29 @@ export function fuelDoor(k) {
 /** Half the filler flap's width and half its height: a van's and a pickup's are the larger. */
 export const flapHalf = (k) => (k.van || k.pickup ? [0.085, 0.075] : [0.075, 0.062]);
 
-/** How high the middle of the rear plate stands: in a van's doors or a pickup's tailgate, under the lamps of anything else. */
+/** How high the middle of the rear plate stands: on one of a van's back doors or in a pickup's tailgate, under the lamps of anything else. */
 export const tailPlate = (k) => (k.van ? 0.75 : k.pickup ? k.deck - 0.42 : k.deck - 0.37);
 
 /**
  * How high the foot of a van's back doors is: the line between the two of them comes down to
- * here (geometry/Car.js), under the plate, and the rear bumper's upper edge is here (seamLines).
+ * here (backDoors), and the rear bumper's upper edge is here (seamLines).
  */
 export const backDoorFoot = (k) => k.clr + 0.25;
+
+/**
+ * A van's back doors, or null for any other kind: a pair, each hung at its outer edge, that shut
+ * on each other down the middle of the tail and down on to the rear bumper. `half` is how far
+ * out each is hung, as the tail is laid out (before its corners are rounded off: ROUNDING),
+ * inboard of the lamps; above the window sills that edge leans in with the sides (tumblehome).
+ * `foot` and `top` are their lower and upper edges. The paint draws their shut lines
+ * (Finishes.js). `hinges` is how high each of a door's hinges is, clear of the lamps; one door
+ * carries the plate (`plate`: how far out its middle is), so that the line between the two does
+ * not cross it, and the other the handle that opens them (`handle`: how far out, how high).
+ */
+export function backDoors(k) {
+  if (!k.van) return null;
+  return { half: k.W / 2 * 0.75, foot: backDoorFoot(k), top: k.H - 0.17, hinges: [0.76, 1.62, 2.34], plate: -k.W / 2 * 0.38, handle: [0.1, 1.12] };
+}
 
 /**
  * How every body but a bus's is rounded off (geometry/Shell.js, `deform`): over the last `reach`

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { GREENHOUSE, KINDS, axles, doorHandles, doorLines, railed, sideMarkers, tailPlate, wagonDoors } from '../Kinds.js';
+import { GREENHOUSE, KINDS, axles, backDoors, doorHandles, doorLines, railed, sideMarkers, tailPlate, wagonDoors } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
 import { bar, block, cbox, clipZ, densify, extrudeProfile, flip, glassStrip, inset, lerp2, merge, prism, reveal, sidePanel, sink, tint, undertray } from './Parts.js';
 import { archLiners, archLips, sill } from './Arches.js';
@@ -464,7 +464,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
     valance.setIndex(faces);valance.computeVertexNormals();trim.push(tint(valance,'#4c5050'));
   } else {
     // The valance under the boot and the rear plate, blank in its pocket.
-    tailOpenings(k, B, tailPlate(k), lamps, level, { pipe: !ev });
+    tailOpenings(k, B, tailPlate(k), lamps, level, { pipe: !ev, plate: backDoors(k)?.plate });
   }
 
   if (curbSedan) {
@@ -519,7 +519,11 @@ export function buildCar(k, curbSedan = false, level = 0) {
       lights.push(cbox(.05, .055, .12, s * W / 2, H - .18, B + .32, '#a8101a'));
       fine.push(cbox(0.012, 0.04, 1.1, s * (W / 2 + 0.006), k.belt + 0.25, deckZ - 1.95, seam)); // sliding-door rail
     }
-    fine.push(cbox(0.02, H - k.clr - 0.4, 0.02, 0, (H + k.clr) / 2 + 0.05, B - 0.012, seam));
+    // Its back doors are a pair, and the paint draws their edges (backDoors, in Kinds.js). On
+    // them, close to: the hinges each is hung by, and the handle of the one that opens first.
+    const doors = backDoors(k);
+    for (const s of [-1, 1]) for (const y of doors.hinges) fine.push(cbox(0.1, 0.034, 0.018, s * doors.half, y, B - 0.007, '#1d1f22'));
+    fine.push(cbox(0.07, 0.2, 0.006, doors.handle[0], doors.handle[1], B - 0.002, '#2c2f33'), cbox(0.026, 0.15, 0.022, doors.handle[0], doors.handle[1], B - 0.012, seam));
   }
 
   // Rear-facing stamps use the same bumper sweep as their surrounding sheet metal.
