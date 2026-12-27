@@ -327,6 +327,34 @@ test('each pass skips runs and instances in blocks outside its own frustum', () 
   assert.deepEqual(positions(), [10, 0]);
 });
 
+test('fully visible instance blocks and runs skip member checks and keep the shadow tail', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 82);
+  posts.castShadow = true;
+  for (let i = 0; i < posts.count; i++) posts.setMatrixAt(i, new Matrix4().makeTranslation(i * 2, 0, 0));
+  chunks.addStatic('posts', posts, { cullInstances: 'perPass' });
+  const camera = new PerspectiveCamera();
+  const view = new Box3(new Vector3(-1, -1, -1), new Vector3(145, 1, 1));
+  const shadow = new Box3(new Vector3(157, -1, -1), new Vector3(161, 1, 1));
+  const tested = [];
+  view.intersectsBox = box => {
+    tested.push(box.min.x + 0.5);
+    return Box3.prototype.intersectsBox.call(view, box);
+  };
+  // The first block and the next run fit. The camera cuts through the
+  // following run and the sun also needs a post from the short final run.
+  chunks.update(at(0), view, shadow, { camera });
+  assert.ok(!tested.includes(16) && !tested.includes(130) && tested.includes(146));
+  const positions = () => Array.from({ length: posts.count }, (_, i) => posts.instanceMatrix.getComponent(i, 12));
+  const visible = Array.from({ length: 73 }, (_, i) => i * 2);
+  assert.deepEqual(positions(), [...visible, 158, 160]);
+  posts.onBeforeRender(null, null, camera);
+  assert.deepEqual(positions(), visible);
+  posts.onAfterRender(null, null, camera);
+  chunks.update(at(160), shadow, view, { camera });
+  assert.deepEqual(positions(), [158, 160, ...visible]);
+});
+
 function panel() {
   const g = new BufferGeometry();
   // A collapsed triangle between two faces. The second shared corner has

@@ -88,14 +88,15 @@ export function staticInstances(root, lod, perPass) {
       const nearSquared = levels && tierBoundary(lod.midAt, 1, batch.level, lod) ** 2;
       let nearest = Infinity;
       let count = 0, casters = 0;
-      let blockInView = true, blockInShadow = view && shadow;
+      let blockInView = true, blockFullyVisible = !view, blockInShadow = view && shadow;
       for (let start = 0, end; start < boxes.length; start = end) {
         // Carry each pass's visibility down to the runs. Skip both levels
         // when neither the camera nor the sun needs this block.
         if (blocks.length && start % BLOCK === 0) {
           const block = blocks[start / BLOCK];
           blockInView = !view || view.intersectsBox(block);
-          blockInShadow = view && shadow && shadow.intersectsBox(block);
+          blockFullyVisible = !view || (blockInView && view.containsBox?.(block));
+          blockInShadow = !blockFullyVisible && shadow && shadow.intersectsBox(block);
           if (!blockInView && !blockInShadow) {
             end = start + BLOCK;
             continue;
@@ -103,12 +104,15 @@ export function staticInstances(root, lod, perPass) {
         }
         end = Math.min(start + RUN, boxes.length);
         const bounds = runs[start / RUN];
-        const inView = blockInView && (!view || !bounds || view.intersectsBox(bounds));
-        const inShadow = blockInShadow && (!bounds || shadow.intersectsBox(bounds));
+        // Fully visible instances already belong to the camera prefix.
+        // Keep measuring their LOD distance, but skip tests for extra casters.
+        const inView = blockInView && (blockFullyVisible || !bounds || view.intersectsBox(bounds));
+        const fullyVisible = blockFullyVisible || (inView && bounds && view.containsBox?.(bounds));
+        const inShadow = !fullyVisible && blockInShadow && (!bounds || shadow.intersectsBox(bounds));
         if (!inView && !inShadow) continue;
         for (let i = start; i < end; i++) {
           const box = boxes[i];
-          const visible = !view || (inView && view.intersectsBox(box));
+          const visible = fullyVisible || (inView && view.intersectsBox(box));
           if (!visible && (!inShadow || !shadow.intersectsBox(box))) continue;
           if (levels && position && nearest > nearSquared) {
             const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
