@@ -7,7 +7,7 @@ import { bar, doors } from './NorthTrim.js';
 // them. The corner across Granby is built with the civic block.
 // Omit the corner returns onto Granby and the Market Street frontage.
 const shops = new Map([
-  [408624584, [3, 2]], [408624583, [0, 4]], [408624582, [3]], [408624581, [2, 3]],
+  [408624584, [3, 2]], [408624583, [0, 4]], [408624581, [3]],
   [408624579, [0]], [408624580, [0]],
 ]);
 
@@ -45,32 +45,6 @@ export function shopReturn(mass, glass, f, top) {
   }
 }
 
-// A shallow, two-storey oriel at the centre of the buff corner. The
-// canted sides carry their own lights. Stop the apron above the shop beam.
-export function oriel(mass, glass, f, x, top, floors) {
-  const outline = (d, w) => [f.point(x - w, 0.04), f.point(x - w + 0.49, d),
-    f.point(x + w - 0.49, d), f.point(x + w, 0.04)];
-  const body = outline(0.725, 1.32), lip = outline(0.84, 1.393);
-  const dy = (top - 4.1) / floors;
-  mass.loft(outline(0.29, 1.13), lip, 4.058, 4.47, t.cornice, { soffit: true });
-  mass.block(body, { base: 4.47, top: top - 0.723, tone: t.patina, edges: false });
-  for (let k = 0; k < floors; k++) {
-    const y = 4.1 + k * dy, sill = y + dy * 0.19, head = y + dy * 0.76;
-    mass.block(lip, { base: sill - 0.175, top: sill - 0.078, tone: t.lintel, edges: false, soffit: true });
-    for (let i = 0; i < 3; i++) {
-      const side = face(mass, body[i], body[i + 1]), w = side.length;
-      sash(glass, side, w / 2, w - 0.194, sill, head, i + k);
-      side.band(0, w, head + 0.046, head + 0.118, 0.124, t.precast);
-      if (k) {
-        side.panel(0.086, w - 0.086, y - 0.64, y + 0.392, t.slate, 0.032);
-        side.panel(0.148, w - 0.148, y - 0.574, y + 0.326, t.patina, 0.052);
-      }
-    }
-  }
-  mass.block(lip, { base: top - 0.73, top: top - 0.61, tone: t.lintel, soffit: true, edges: false });
-  mass.loft(lip, outline(0.23, 1.02), top - 0.61, top - 0.297, t.slate, { cap: true });
-}
-
 // Fabric drops below the sloping cover, with a narrow return at each
 // end. The valance and folding arms stay well above head height.
 function shade(mass, { rect, band, panel }, l, r, tone) {
@@ -88,12 +62,12 @@ function shade(mass, { rect, band, panel }, l, r, tone) {
   }
 }
 
-export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors, bayWindow) {
+export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors) {
   if (!shops.get(id)?.includes(edge)) return;
   const { length: w, panel, band } = f;
   const bay = w / count, pitch = w / n, dy = (top - 4.1) / floors;
   const frame = id % 2 ? t.bronze : t.slate;
-  const stone = id === 408624582 || id === 408624584;
+  const stone = id === 408624584;
   for (let j = 0; j < count; j++) {
     const a = j * bay + 0.29, b = (j + 1) * bay - 0.29, x = (a + b) / 2;
     const door = entry && j === Math.floor(count / 2);
@@ -133,7 +107,6 @@ export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors, ba
   }
   const half = Math.min(0.89, pitch * 0.31);
   for (let j = 0; j < n; j++) {
-    if (j === bayWindow) continue;
     const x = (j + 0.5) * pitch;
     for (let k = 0; k < floors; k++) {
       const sill = 4.1 + dy * (k + 0.19), head = 4.1 + dy * (k + 0.76);

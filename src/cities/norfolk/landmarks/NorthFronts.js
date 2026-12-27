@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
-import { deckExit, oriel, shopReturn, tazewellTrim } from './Tazewell.js';
+import { deckExit, shopReturn, tazewellTrim } from './Tazewell.js';
+import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, hotelPodium, visitorFront } from './CityHallDetails.js';
 import { civicBay, civicEntry, garageBays, hotelTrim } from './CityHallFronts.js';
 import { hotelEntrance } from './CityHallHotel.js';
@@ -70,13 +71,8 @@ function street(mass, glass, f, id, top, entry, edge) {
   band(0, w, 3.96, 4.08, 0.34, lintel);
   const floors = Math.max(1, Math.round((top - 4.1) / 3.63)), h = (top - 4.1) / floors;
   const n = Math.max(1, Math.round(w / (id % 2 ? 2.86 : 3.44))), pitch = w / n;
-  const bayWindow = id === 408624582 && edge === 3 ? 1 : -1;
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * pitch, half = Math.min(0.89, pitch * 0.31);
-    if (j === bayWindow) {
-      oriel(mass, glass, f, x, top, floors);
-      continue;
-    }
     for (let i = 0; i < floors; i++) {
       const y = 4.1 + i * h, sill = y + h * 0.19, head = y + h * 0.76;
       sash(glass, f, x, half * 2, sill, head, id + j + i * 2);
@@ -85,7 +81,7 @@ function street(mass, glass, f, id, top, entry, edge) {
     }
     if (id % 3 === 1) band(x - 0.17, x + 0.17, top - 0.81, top - 0.29, 0.33, trim);
   }
-  tazewellTrim(mass, f, id, edge, top, entry, count, n, floors, bayWindow);
+  tazewellTrim(mass, f, id, edge, top, entry, count, n, floors);
   coping(f, top, trim);
 }
 
@@ -321,7 +317,9 @@ export function northFronts(mass, glass, ring, id, top, base = 0, floors = 0) {
     const { wall: f } = span;
     if (base) upper(mass, glass, f, id, base, top, floors);
     else if (shops) {
-      if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
+      if (id === 408624581 && i === 2) paintedFront(mass, glass, f, top);
+      else if (id === 408624582 && i === 3) stoneFront(mass, glass, f, top);
+      else if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
       else if (f.length > 4) {
         if (id === 408624583 && i === 1) shopReturn(mass, glass, f, top);
         coping(f, top, cornice);

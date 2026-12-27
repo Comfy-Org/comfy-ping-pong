@@ -96,6 +96,8 @@ export function northEdge(mass, bricks, decks, b, glass) {
   ring.forEach((a, i) => {
     const next = ring[(i + 1) % ring.length];
     if (Math.hypot(next[0] - a[0], next[1] - a[1]) < 0.1) return;
+    if (id === 408624581 && i === 2) return brickFace(bricks, a, next, eaves, FRONTAGE.paint[3]);
+    if (id === 408624582 && i === 3) return brickFace(bricks, a, next, eaves, brown);
     if (masonryWall) brickFace(bricks, a, next, eaves, tone);
     const foot = masonryWall ? stone : brown;
     mass.panel(a, next, 0, 0.58, bronze, 0.056, foot);
@@ -154,7 +156,10 @@ export function northEdge(mass, bricks, decks, b, glass) {
       step(wall(6).rect(4, 12, -4, -21), 16.1, brown);
       parkingRows(wall(6), eaves, 14, 7, [2, 13.4, 18.5, 30]);
       break;
-    case 408624581: step(wall(3).rect(2, 26, -0.8, -10.3), 18.3, buff, 1); break;
+    case 408624581:
+      // Keep the upper addition behind the low painted cornice on Tazewell.
+      step(wall(3).rect(11, 26, -0.8, -10.3), 18.3, buff, 1);
+      break;
     case 407402097:
       hip(2, 0.3, 39.3, 0.2, 18.4, 12.6);
       annexRoof(mass, wall(13), eaves);
