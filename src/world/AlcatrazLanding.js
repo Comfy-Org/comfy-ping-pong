@@ -286,7 +286,7 @@ function visitorQueue(batch,wall,parent,m){
     }
     w.box(m.rail,0,w.length,1.09,1.135,-.028,.028);
     w.box(m.banner,.10,w.length-.10,.27,1.08,-.015,.015);
-    facadeLettering(parent,w,['ALCATRAZ ISLAND','DEPARTURES','ALCATRAZ CRUISES'][i],w.length/2,.73,.026,
+    facadeLettering(parent,w,['ALCATRAZ ISLAND','DEPARTURES','BOARDING'][i],w.length/2,.73,.026,
       Math.min(3.2,w.length-.4),.29,'#f3f6d9','Arial');
     w.panel(m.white,.12,w.length-.12,.32,.34,.021);
   }
@@ -582,7 +582,7 @@ export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,pai
       for(let i=0;i<3;i++){
         const a=w.length*i/3+.08,b=w.length*(i+1)/3-.08;
         w.box(i===1?m.white:m.navy,a,b,.27,1.07,-.035,.035);
-        facadeLettering(parent,w,['ALCATRAZ CITY CRUISES','PIER 33','ALCATRAZ LANDING'][i],(a+b)/2,.68,.045,b-a-.36,.27,i===1?'#28416a':'#ffffff','Arial');
+        facadeLettering(parent,w,['FERRY BOARDING','PIER 33','ALCATRAZ LANDING'][i],(a+b)/2,.68,.045,b-a-.36,.27,i===1?'#28416a':'#ffffff','Arial');
       }
     }
   }

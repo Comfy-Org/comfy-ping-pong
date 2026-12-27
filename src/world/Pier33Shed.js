@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { freightQuay } from './PierFreightShed.js';
+import { freightQuay, wiredPanel } from './PierFreightShed.js';
 import { archedBay } from './PierOne.js';
 
 // Keep the aggregate on the diffuse channel. Modulate the courtyard
@@ -52,16 +52,28 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
   const at=(w,x,d)=>{const [u,,v]=w.point(x,0,d);return [u,v]};
   const raised=([x,z],h)=>[x,h,z];
   const {concrete,frame:sill,reveal:shade,shutter,slat:sash,cap,roof,apron}=finish;
+  // In the boarding view the high lights catch the sky above the
+  // dark rollers. Reuse the port's fluted glass, with heavier vent bars.
+  const wired=finish.wired.clone();
+  wired.color.set('#a6b7c6');
+  wired.emissive.set('#8998a3');
   function lights(w,left,right,lo,hi,column,rows=3,frame=sash){
-    glass.addPanel(w,[left,right],[lo,hi],{columns:[column,column+5],rows:[0,rows],
-      depth:-.16,filter:rows===4?[.54,.53,.50]:[.66,.70,.67]});
+    if(rows===4){
+      wiredPanel(w,wired,(x,y)=>w.point(x,y,-.19),left,right,lo,lo,hi,column,5,rows);
+      const vent=lo+(hi-lo)*.75;
+      w.box(frame,left,right,vent-.045,vent+.045,-.185,-.045);
+      for(const x of [left,right])w.box(frame,x-.044,x+.044,lo,hi,-.21,-.065);
+    }else{
+      glass.addPanel(w,[left,right],[lo,hi],{columns:[column,column+5],rows:[0,rows],
+        depth:-.16,filter:[.66,.70,.67]});
+    }
     for(let i=0;i<=5;i++){
       const x=left+(right-left)*i/5;
       w.panel(frame,x-.023,x+.023,lo,hi,-.12);
     }
     for(let j=0;j<=rows;j++){
       const y=lo+(hi-lo)*j/rows;
-      w.panel(frame,left,right,y-.025,y+.025,-.12);
+      w.panel(frame,left,right,y-.025,y+.025,-.115);
     }
   }
   // The queue looks directly at the Pier 31 loading wall. The 2019
@@ -70,11 +82,37 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
   // In the boarding-line photograph, the sash pairs sit over the piers
   // between shutters. The half pairs at the two ends keep the same pitch.
   // Door colours and the height of the dark inset panels are estimates.
-  const oxide=finish.darkDoor.clone(),faded=shutter.clone();
-  oxide.color.set('#584541');
-  oxide.emissive.set('#442529');
-  faded.color.set('#78635b');
-  faded.emissive.set('#573832');
+  // Use the existing steel rib profile at a constant pitch, with
+  // edge occlusion running from the guides to the middle of each roll.
+  // Horizontal UVs span a door and vertical UVs stay in metres.
+  const rollFinish=(color,bounce)=>{
+    const mat=shutter.clone();
+    mat.color.set(color);
+    mat.emissive.set(bounce);
+    mat.onBeforeCompile=shader=>{
+      shader.vertexShader='varying vec2 rollUV;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\n rollUV=uv;');
+      shader.fragmentShader='varying vec2 rollUV;\n'+shader.fragmentShader.replace(
+        '#include <opaque_fragment>',`
+          float jamb=min(rollUV.x,1.-rollUV.x);
+          float course=floor(rollUV.y/.146);
+          float tone=fract(sin(course*17.23)*1937.);
+          outgoingLight*=(.92+.14*tone)*mix(.38,1.,smoothstep(0.,.105,jamb))
+                        *mix(.32,1.,smoothstep(.12,1.08,rollUV.y));
+          #include <opaque_fragment>`);
+    };
+    return mat;
+  };
+  function curtain(w,mat,left,right,bottom,head,d){
+    w.panel(mat,left,right,bottom,head,d);
+    batch.surfaceUVs??=new Map();
+    if(!batch.surfaceUVs.has(mat))batch.surfaceUVs.set(mat,[]);
+    const height=head-bottom;
+    batch.surfaceUVs.get(mat).push(0,height,1,height,1,0,0,height,1,0,0,0);
+  }
+  const oxide=rollFinish('#845047','#6a3c35');
+  const faded=rollFinish('#906d60','#67463d');
+  const grey=rollFinish('#656564','#454344');
   const courses=courtFinish(eave);
   // SF Tourism Tips boarding-line photo. The closed bays read as
   // alternating bands of weathered steel below a deep lintel shadow.
@@ -83,7 +121,7 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
   // The approach looks straight across at the darker lower band of
   // Pier 31. Carry the lintel shadow and sill returns across each bay.
   const steel=sash.clone();
-  steel.color.set('#393c3d');
+  steel.color.set('#343a3b');
   steel.emissive.set('#393432');
   const band=concrete.clone();
   band.color.set('#918c81');
@@ -92,25 +130,20 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
     // Full depth jambs, grouped four-high lights and an inset upper
     // vent. The head and sill project past the face of the concrete.
     lights(w,a,b,low,high,column,4,steel);
-    const split=low+(high-low)*.75;
-    w.box(steel,a,b,split-.048,split+.048,-.155,-.055);
-    for(const x of [a,b])w.box(steel,x-.044,x+.044,low,high,-.20,-.065);
     w.box(recess,a,b,high-.095,high,-.24,.015);
     w.box(sill,a-.08,b+.08,low-.12,low,-.23,.16);
     w.panel(shade,a-.06,b+.06,low-.20,low-.12,.016);
   }
-  const grey=shutter.clone();
-  grey.color.set('#534c48');
-  grey.emissive.set('#403d3c');
   function loadingDoor(w,left,right,head,index){
     const bottom=.15,top=head-.42;
-    w.box(recess,left,right,.12,head,-.65,-.57);
-    const panels=[bottom,1.28,2.44,3.57,top];
-    for(let j=1;j<panels.length;j++){
-      const y=panels[j-1];
-      const panel=index%5===2 ? grey : (j+index)%4===0 ? faded : oxide;
-      w.panel(panel,left,right,y,panels[j],-.53);
-      w.box(recess,left,right,y,y+.095,-.54,-.39);
+    const panel=index%5===2 ? grey : index%3===0 ? faded : oxide;
+    curtain(w,panel,left,right,bottom,top,-.53);
+    w.box(steel,left,right,bottom,bottom+.105,-.55,-.36);
+    // Wide, faded belt across the older red doors. Leave the replacement
+    // grey curtains uninterrupted, as in the view across the slip.
+    if(panel!==grey){
+      w.panel(band,left,right,1.16,1.45,-.51);
+      w.box(recess,left,right,1.13,1.18,-.54,-.43);
     }
     w.box(recess,left,right,top,head,-.55,-.21);
     w.box(steel,left+.33,right-.33,head-.095,head,-.25,.045);
@@ -127,8 +160,8 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
     const skin=loading?concrete.clone():concrete;
     if(loading){
       skin.emissiveMap=courses;
-      skin.color.set('#98988d');
-      skin.emissive.set('#989283');
+      skin.color.set('#9da09c');
+      skin.emissive.set('#94938d');
       skin.userData.wallBasis=[w.tx,w.tz];
       // Shade the head of the continuous concrete pour below the
       // coping. Keep the bay and formwork pattern in wall metres.
@@ -152,7 +185,9 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
       // high openings in the shadow of the continuous eave.
       w.box(band,0,w.length,eave-.52,eave-.22,-.02,.06);
       w.box(shade,0,w.length,eave-.22,eave-.18,-.02,.20);
-      w.box(band,0,w.length,head,head+.16,-.02,.058);
+      w.box(band,0,w.length,head,head+.19,-.02,.115);
+      w.box(sill,0,w.length,head+.19,head+.26,-.02,.14);
+      w.panel(shade,0,w.length,head+.26,head+.29,.01);
     }else w.box(sill,0,w.length,low-.12,low,-.25,.12);
     w.box(sill,0,w.length,eave-.18,eave-.085,-.25,.15);
     w.box(cap,0,w.length,eave-.085,eave+.055,-.26,.25);
@@ -182,7 +217,7 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
         batch.quad(shade,w.point(x,head-bevel,0),w.point(x+dx,head,0),
           w.point(x+dx,head,depth),w.point(x,head-bevel,depth));
       }
-      const width=loading?2.06:pitch*.245;
+      const width=loading?2.31:pitch*.245;
       const margin=loading?.42:(pitch-width*2-.48)/2;
       const l=a+margin,r=b-margin;
       for(const [start,stop] of [[a,l],[l+width,r-width],[r,b]])
@@ -198,7 +233,7 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
   function courtWall(w){
     const recess=shade.clone();
     recess.color.set('#252427');
-    const cast=concrete.clone(), paint=concrete.clone(), pale=shutter.clone();
+    const cast=concrete.clone(), paint=concrete.clone();
     cast.color.set('#a29d90');
     cast.emissive.set('#a7a294');
     cast.emissiveIntensity=.53;
@@ -206,14 +241,9 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
     paint.color.set('#f3f2ee');
     paint.emissive.set('#c7c8cb');
     paint.emissiveIntensity=.53;
-    pale.color.set('#d0cfcd');
-    pale.emissive.set('#bdbcb9');
-    const roll=shutter.clone(), steel=sash.clone();
-    roll.color.set('#736d6d');
-    roll.emissive.set('#736966');
-    steel.color.set('#494745');
-    steel.emissive.set('#3e3937');
-    for(const mat of [cast,paint,pale,roll])mat.userData.wallBasis=[w.tx,w.tz];
+    const pale=rollFinish('#d0cfcd','#bdbcb9');
+    const roll=rollFinish('#827d79','#736966');
+    for(const mat of [cast,paint])mat.userData.wallBasis=[w.tx,w.tz];
     const bays=18, pitch=w.length/bays, low=5.06, high=7.33;
     w.box(cast,0,w.length,high,eave,-.28,0);
     w.panel(shade,0,w.length,eave-.31,eave-.17,.01);
@@ -259,9 +289,17 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
       // Set the roll behind a deep return and carry the lintel shade
       // down the first few courses. Only the court door is part open.
       const bottom=i===1?1.94:.13;
-      if(i===1)w.panel(recess,left,right,.12,bottom,-.67);
+      if(i===1){
+        // Return the partially raised opening into the shed. The
+        // service recess stays entirely behind the public wall line.
+        const back=-3.4;
+        w.box(band,left,right,.04,.125,back,-.68);
+        w.box(recess,left,right,bottom,bottom+.16,back,-.59);
+        for(const x of [left,right])w.box(band,x-.05,x+.05,.12,bottom,back,-.66);
+        curtain(w,grey,left,right,.12,bottom,back);
+      }
       w.box(shade,left,right,.04,.13,-.69,.01);
-      w.panel(i===2?pale:roll,left,right,bottom,head,-.58);
+      curtain(w,i===2?pale:roll,left,right,bottom,head,-.58);
       w.box(recess,left,right,bottom,bottom+.09,-.60,-.48);
       w.box(recess,left,right,head-.21,head,-.62,-.13);
       w.panel(finish.darkDoor,left,right,head-.56,head-.21,-.566);
@@ -275,7 +313,17 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
           batch.quad(shade,w.point(x,head-.29,0),w.point(x+dx,head,0),
             w.point(x+dx,head,-.58),w.point(x,head-.29,-.58));
         }
-        w.box(shade,x-.055,x+.055,.13,head,-.61,-.14);
+        // The white dado runs into the chamfered returns, stopping
+        // at the steel guides rather than stretching across openings.
+        const guide=x+dx*.54;
+        const bevel=(mat,lo,hi)=>batch.quad(mat,w.point(x,lo,0),w.point(guide,lo,-.42),
+          w.point(guide,hi,-.42),w.point(x,hi,0));
+        if(x>=28.5 && x<=72){
+          bevel(cast,.13,.34);
+          bevel(paint,.34,3.14);
+          bevel(cast,3.14,head-.29);
+        }else bevel(cast,.13,head-.29);
+        w.box(steel,guide-.055,guide+.055,.13,head-.29,-.61,-.41);
       }
     }
     infill(jamb,w.length);
@@ -331,30 +379,31 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
     // The low monitors of Pier 31 clear the coping from the queue.
     // Fit their two glazed banks and projecting caps to the dock view.
     const half=pier33?4.65:5.13, top=crown+(pier33?3.02:2.92);
-    const base=top-(pier33?1.04:1.56), lip=pier33 ? .34 : .63;
-    const corners=[[-half,half],[half,half],[half,-half],[-half,-half]].map(([x,d])=>at(axis,x,d));
+    const base=top-(pier33?1.34:1.56), lip=pier33 ? .34 : .63;
+    const square=r=>[[-r,r],[r,r],[r,-r],[-r,-r]].map(([x,d])=>at(axis,x,d));
+    const corners=square(half), drip=square(half+lip), hip=square(half*.45);
+    // A single shallow hipped cap replaces the intersecting box
+    // strips. Mitre the soffit and fascia at the same four corners.
+    const rise=.34;
     for(let j=0;j<4;j++){
-      const w=wall(corners[j],corners[(j+1)%4]);
+      const k=(j+1)%4,w=wall(corners[j],corners[k]);
+      const ring=(mat,inner,y,outer,h)=>batch.quad(mat,raised(inner[j],y),
+        raised(inner[k],y),raised(outer[k],h),raised(outer[j],h));
+      ring(shade,corners,top-.17,drip,top-.17);
+      ring(cap,drip,top-.17,drip,top);
+      ring(roof,drip,top,hip,top+rise);
       w.box(concrete,0,w.length,crown-.32,base,-.12,0);
       w.box(sill,0,w.length,base-.13,base,-.19,.13);
-      w.box(shade,0,w.length,top-.26,top-.13,-.17,.20);
-      if(pier33)lights(w,.12,w.length-.12,base,top-.1,5*j);
-      else{
-        const c=w.length/2;
-        w.box(concrete,c-.36,c+.36,base,top-.13,-.24,0);
-        lights(w,.12,c-.36,base,top-.26,10*j,3,steel);
-        lights(w,c+.36,w.length-.12,base,top-.26,10*j+5,3,steel);
-        w.box(shade,0,w.length,top-.31,top-.13,.20,lip-.12);
-        w.box(sill,-lip,w.length+lip,top-.18,top-.13,lip-.12,lip+.035);
+      w.box(shade,0,w.length,top-.32,top-.17,-.20,.025);
+      const c=w.length/2,post=pier33?.12:.22;
+      for(const x of [0,c,w.length]){
+        w.box(cap,Math.max(0,x-post),Math.min(w.length,x+post),base,top-.17,-.22,0);
       }
-      const divisions=pier33?4:2;
-      for(let k=0;k<=divisions;k++){
-        const x=.09+(w.length-.18)*k/divisions;
-        w.box(cap,x-.09,x+.09,base-.04,top,-.19,.015);
+      for(const [a,b] of [[post,c-post],[c+post,w.length-post]]){
+        lights(w,a,b,base,top-.32,10*j+(a>c?5:0),2,steel);
       }
-      w.box(cap,-lip,w.length+lip,top-.13,top,-.18,lip);
     }
-    batch.floor(roof,corners,top);
+    batch.floor(roof,hip,top+rise);
   }
 
   // Pier 33 steps up over a freight door. Pier 31 has three equal windows

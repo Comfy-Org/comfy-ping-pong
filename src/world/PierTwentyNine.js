@@ -1112,7 +1112,16 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   }
   // Continue the street cross section around the landing bend. The
   // cycle lane meets the concrete pan at the same grade at both ends.
-  const inside=curb.slice(first-1,last+1).reverse().map(([u,v])=>[u,v-.38]);
+  // Street view shows a pale concrete apron between the green lane
+  // and red return. Widen the pan through the bend, tapering to the
+  // original gutter at the two straight joints. Widths are estimates.
+  const pan=ramp.clone();
+  pan.color.set('#c4bdb0');
+  const panEdge=i=>{
+    const [u,v]=curb[i];
+    return [u,v-(i===first-1 || i===last ? .38 : .69)];
+  };
+  const inside=curb.slice(first-1,last+1).map((_,i)=>panEdge(first-1+i)).reverse();
   fill([...outside.map(([u,v])=>[u,v+.07]),...inside],-.077,landingLane);
   // Carry the asphalt shoulder and both slopes of the stripe along
   // the actual curved edge instead of leaving a raised painted ribbon.
@@ -1162,10 +1171,18 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     // the red landing return. Keep its toe inside the curb profile and
     // carry the lane grade to the joint without a raised outside lip.
     const landingBend=i>=first && i<=last;
+    if(landingBend){
+      const [start,stop]=band(-.38,0);
+      const strip=[start,stop];
+      if(i<last)strip.push(panEdge(i));
+      if(i>first)strip.push(panEdge(i-1));
+      fill(strip,-.077,pan);
+    }
     if(alongLanding || landingBend){
-      course(-.38,-.077,-.33,-.079,channel);
-      course(-.33,-.079,-.18,-.085,channel);
-      course(-.18,-.085,0,-.055,channel);
+      const gutter=landingBend?pan:channel;
+      course(-.38,-.077,-.33,-.079,gutter);
+      course(-.33,-.079,-.18,-.085,gutter);
+      course(-.18,-.085,0,-.055,gutter);
     }
     if(!landingBend && !besidePier35){
       // At the landing bend the green lane already follows the spline.

@@ -62,7 +62,7 @@ function wiredGlass(solid){
 
 // Each window shares one material. A sloped sill clips the lower edge
 // of the texture while the top of the sash stays level.
-function wiredPanel(w,mat,point,a,b,lo,hi,head,column,cols,rows){
+export function wiredPanel(w,mat,point,a,b,lo,hi,head,column,cols,rows){
   const u=(column%16)/16,v=u+cols/16,t=rows/5;
   const scale=t/(head-Math.min(lo,hi));
   const l=t-(head-lo)*scale,r=t-(head-hi)*scale;
