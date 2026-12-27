@@ -76,6 +76,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
 
   // Narrow the union only during the matching camera or sun draw. Keep
   // the conservative range for other lights, passes and custom hooks.
+  const groups = runBounds(boxes, RANGES_PER_RUN);
   let watched, lo, hi;
   function beforeDraw(renderer, scene, camera) {
     if (watched?.camera && camera === watched.camera) trim(watched.view);
@@ -89,10 +90,30 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   function afterShadow(renderer, object, camera, lightCamera) {
     if (watched?.isSunDraw(camera, lightCamera)) draw(lo, hi);
   }
+  // Search in either direction up to (but excluding) stop. A per-pass
+  // search can start or end inside a group, so clip skips to that window.
+  function seek(i, stop, direction, view, shadow) {
+    // A visible endpoint needs only one test, even for very long batches.
+    if (i === stop || !outside(boxes[i], view, shadow)) return i;
+    i += direction;
+    while (i !== stop) {
+      const group = Math.floor(i / RANGES_PER_RUN);
+      const next = direction > 0 ? Math.min(stop, (group + 1) * RANGES_PER_RUN)
+        : Math.max(stop, group * RANGES_PER_RUN - 1);
+      if (groups.length && outside(groups[group], view, shadow)) {
+        i = next;
+        continue;
+      }
+      while (i !== next) {
+        if (!outside(boxes[i], view, shadow)) return i;
+        i += direction;
+      }
+    }
+    return stop;
+  }
   function trim(frustum) {
-    let first = lo, last = hi;
-    while (first < last && !frustum.intersectsBox(boxes[first])) first++;
-    while (last > first + 1 && !frustum.intersectsBox(boxes[last - 1])) last--;
+    const first = seek(lo, hi, 1, frustum);
+    const last = first === hi ? hi : seek(hi - 1, first, -1, frustum) + 1;
     draw(first, last);
   }
   function draw(lo, hi) {
@@ -117,10 +138,8 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       mesh.onBeforeShadow = beforeShadow;
       mesh.onAfterShadow = afterShadow;
     }
-    lo = 0;
-    hi = boxes.length;
-    while (lo < hi && outside(boxes[lo], view, shadow)) lo++;
-    while (hi > lo + 1 && outside(boxes[hi - 1], view, shadow)) hi--;
+    lo = seek(0, boxes.length, 1, view, shadow);
+    hi = lo === boxes.length ? lo : seek(boxes.length - 1, lo, -1, view, shadow) + 1;
     draw(lo, hi);
     return lo < hi;
   }

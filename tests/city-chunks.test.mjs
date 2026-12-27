@@ -472,6 +472,43 @@ test('static ranges trim only whole triangle runs and include distant shadow cas
   assert.equal(mesh.geometry.attributes.position, source.attributes.position);
 });
 
+test('long batches skip hidden groups at both ends and trim within the camera and sun union', () => {
+  const positions = [];
+  for (let i = 0; i < 521; i++) {
+    const x = Math.floor(i / 2) * 10;
+    positions.push(x, 0, 0, x + 1, 0, 0, x, 1, 0);
+  }
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  mesh.castShadow = true;
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('walls', mesh, { cullRanges: true, rangeSize: 2 });
+  let tests = 0;
+  const slice = x => ({ intersectsBox(box) {
+    tests++;
+    return box.min.x <= x && box.max.x >= x;
+  } });
+  const view = slice(670), shadow = slice(1970), camera = new PerspectiveCamera();
+  const pass = { camera, view, sun: { getFrustum: () => shadow }, isSunDraw: () => true };
+  chunks.update(at(670), view, shadow, pass);
+  const union = { start: 67 * 6, count: 131 * 6 };
+  assert.deepEqual(mesh.geometry.drawRange, union);
+  assert.ok(tests < 130, 'skip groups on both sides of the visible window');
+  tests = 0;
+  mesh.onBeforeRender(null, null, camera);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 67 * 6, count: 6 });
+  mesh.onAfterRender(null, null, camera);
+  assert.deepEqual(mesh.geometry.drawRange, union);
+  mesh.onBeforeShadow(null, mesh, camera);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 197 * 6, count: 6 });
+  mesh.onAfterShadow(null, mesh, camera);
+  assert.deepEqual(mesh.geometry.drawRange, union);
+  assert.ok(tests < 130, 'skip groups inside the union for each pass');
+  chunks.update(at(675), slice(675));
+  assert.equal(mesh.visible, false);
+  chunks.update(at(2600), slice(2600));
+  assert.deepEqual(mesh.geometry.drawRange, { start: 260 * 6, count: 3 });
+});
+
 test('fine ranges skip gaps in sparse ground without changing a shared default batch', () => {
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
     0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
