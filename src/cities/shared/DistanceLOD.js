@@ -85,8 +85,9 @@ export function levelsThrough(geometry, tier) {
   // including normals, UVs, colours and any custom vertex attributes.
   function reuse(indices, faces) {
     // For the distant tier, link corners in the same position bucket.
+    // Store bucket heads one-based so zero means empty without a fill.
     // The ring holds the search window plus the triangle being inserted.
-    const latest = faces > 1 && typeof positions[0] === 'number' ? new Int32Array(128).fill(-1) : null;
+    const latest = faces > 1 && typeof positions[0] === 'number' ? new Int32Array(512) : null;
     const previous = latest && new Int32Array((faces + 1) * 3);
     // Unindexed corners already have their source order. Materialize that
     // order only if a match changes it, then search the remapped corners.
@@ -99,12 +100,12 @@ export function levelsThrough(geometry, tier) {
         const x = positions[offset], y = positions[offset + 1], z = positions[offset + 2];
         let k = face - 1, match = vertex;
         if (latest) {
-          // Mix all axes so flat surfaces spread across buckets. Collisions
-          // only add candidates: exact coordinates and attributes decide.
-          const key = (x * 997 + y * 991 + z * 983) & (latest.length - 1);
-          k = latest[key];
+          // Use distinct scales so small offsets and diagonal edges spread
+          // across buckets. Exact coordinates and attributes still decide.
+          const key = (x * 13007 + y * 7919 + z * 3571) & (latest.length - 1);
+          k = latest[key] - 1;
           previous[j % previous.length] = k;
-          latest[key] = j;
+          latest[key] = j + 1;
         }
         // Walk newest to oldest, keeping the earliest match as before.
         for (; k >= start; k = previous ? previous[k % previous.length] : k - 1) {
