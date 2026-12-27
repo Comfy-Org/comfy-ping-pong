@@ -32,6 +32,7 @@ import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
+import { fountainId, fountainPark } from './landmarks/FountainPark.js';
 import { addDowntown } from './landmarks/Downtown.js';
 import { marketDrives, marketStreet } from './MarketStreet.js';
 import { cinemaFootprint, greenFront, greenPaving, marketFootprint, marketFront } from './landmarks/MacArthur.js';
@@ -612,7 +613,8 @@ export class Ground {
       const tone = pick(nearby ? wallTones(b, tones) : tones, b.id);
       const distant = !nearby && b.area > 110 && b.top >= 5 && !base && b.kind !== 'roof';
       const roof = nearby || distant ? pick(surface.FRONTAGE.roofs, b.id) : null;
-      const outline = b.id === 722606829 ? marketFootprint(b.ring) :
+      const fountain = b.id === fountainId && fountainPark(mass, b, eastSurfaces);
+      const outline = fountain ? fountain.outline : b.id === 722606829 ? marketFootprint(b.ring) :
         b.id === 407402658 ? cinemaFootprint(b.ring) :
         b.id === 407402930 ? hotelFootprint(b.ring) : b.ring;
       mass.block(outline, { holes: b.holes, base, top: b.top, tone, roof, soffit: b.kind === 'roof' });
@@ -620,7 +622,7 @@ export class Ground {
         bendFront(mass, streetBrick, b);
         marinerReturn(mass, streetBrick, roofDecks, b);
       } else if (distant) {
-        const covered = olneyFront(mass, streetBrick, b);
+        const covered = fountain ? fountain.covered : olneyFront(mass, streetBrick, b);
         distantFront(mass, b, b.id === 722606829 ? 15 : 0, covered);
       }
       if (b.id === 722606829) {

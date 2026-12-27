@@ -1,4 +1,5 @@
 import { edgeFrame } from './landmarks/Frontage.js';
+import { fountainFrame, fountainId } from './landmarks/FountainPark.js';
 import { banks, panels } from './props/WalkRuns.js';
 
 const plume = 81975320, atlantic = 807445342, bankSouth = 20587030;
@@ -120,8 +121,8 @@ export function libraryWalk(plan, { walks, downtown, borders, brick, landings },
 }
 
 // The walk around the tower and the lower Plume Street row.
-export function financialWalk({ paths, roads }, { walks, brick, downtown, borders, yellow, white },
-  mass, kerbs, asphalt) {
+export function financialWalk({ paths, roads, buildings }, avenues, mass, kerbs, asphalt) {
+  const { walks, brick, downtown, borders, yellow, white } = avenues;
   const path = id => paths.find(p => p.id === id).pts;
   const flags = (line, width = 2.4) => {
     walks.ribbon(line, width, false);
@@ -144,7 +145,7 @@ export function financialWalk({ paths, roads }, { walks, brick, downtown, border
   const axis = edgeFrame(bank.pts[2], bank.pts[3]);
   const span = d => [axis.point(0, d), axis.point(axis.length, d)];
   banks(mass, borders, span(bankWest), 0, [1]);
-  banks(mass, borders, span(-bank.width / 2), 0, [-1]);
+  fountainWalk(buildings, bank, axis, avenues, mass, kerbs, asphalt, flags);
   for (const d of [-0.14, 0.14]) yellow.ribbon(span(d), 0.115, false);
   for (const d of [bankWest - 0.39, 0.39 - bank.width / 2]) white.ribbon(span(d), 0.13, false);
 
@@ -162,4 +163,52 @@ export function financialWalk({ paths, roads }, { walks, brick, downtown, border
   const main = edgeFrame([45.48, 831.14], [72.56, 821.89]);
   banks(mass, borders, [main.point(0), main.point(main.length)], 10.85);
   for (const d of [-0.14, 0.14]) yellow.ribbon([main.point(0, d), main.point(main.length, d)], 0.115, false);
+}
+
+function fountainWalk(buildings, bank, axis, { borders, landings, brick, walks, bars }, mass, kerbs, asphalt, flags) {
+  // Break the east curb across the two recessed Fountain Park drives.
+  const gutter = t => axis.point(axis.length - t, -bank.width / 2);
+  banks(mass, borders, [gutter(10), gutter(axis.length)], 0, [1]);
+  const at = fountainFrame(buildings.find(b => b.id === fountainId));
+  const corner = [gutter(0), at(-1.28, -5.19), at(-2.8, -4.92),
+    at(-3.9, -4.39), at(-4.53, -3.42), at(-4.88, -1.54)];
+
+  // Keep both crossings level. Follow the south gutter round Plume
+  // until it meets the next street segment.
+  const plumeEdge = [at(-4.56, 2.42), at(-3.19, 16.1), at(-3.06, 17.55)];
+  kerbs.ribbon([...corner, plumeEdge[0]], 0.58, false);
+  asphalt.shape([...corner, plumeEdge[0], at(-7.14, 2.42), bank.pts[5], bank.pts[4]]);
+  banks(mass, borders, plumeEdge, 0, [-1]);
+  brick.shape([...corner, ...plumeEdge, at(0, 17.55), at(0, 0.18),
+    at(44.51, 0.18), gutter(42.16)]);
+  // The apron fans out from the building line to the angled gutter.
+  // Measure its joints in metres and keep the through flags flush.
+  const [x, z] = gutter(0), [u, v] = gutter(axis.length);
+  const depth = a => {
+    const [p, q] = at(a, 0), [r, s] = at(a, -1);
+    return ((x - p) * (v - z) - (z - q) * (u - x)) / ((r - p) * (v - z) - (s - q) * (u - x));
+  };
+  for (const [start, end] of [[0.9, 6.1], [6.1, 11.5]]) {
+    const width = depth((start + end) / 2);
+    const apron = (t, d) => at(start + t, (d / width - 0.5) * depth(start + t));
+    landings.push({ length: end - start, width, files: 3, at: apron });
+    walks.shape([at(start, 0), at(start, -depth(start)), at(end, -depth(end)), at(end, 0)]);
+  }
+  flags([at(-2.83, -3.74), at(-2.64, 2.44), at(-1.97, 17.46)], 2.33);
+  flags([at(-1.66, -2.71), at(0.9, -2.71)], 3.28);
+  flags([at(11.5, -3.34), at(44.51, -5.87)], 3.42);
+  flags([at(14.3, -1.85), at(14.3, 1.41)], 3.7);
+
+  // One ladder per carriageway, stopping at the granite and leaving
+  // a clear refuge in the tapered median between the two Plume lanes.
+  bars.stripes([at(-0.93, -15.98), at(-1.31, -5.26)], 3.2);
+  bars.stripes([at(-5.37, -1.06), at(-9.84, 0.11)], 3.2);
+  bars.stripes([at(-13.21, 0.9), at(-18.28, 2.17)], 3.2);
+  const island = [at(-12.89, -2.48), at(-12.4, -3.37), at(-11.63, -3.54),
+    at(-11.13, -3.16), at(-10.03, 0.3), at(-8.3, 16.11),
+    at(-8.16, 17.6), at(-12.98, 17.6)];
+  brick.shape(island);
+  flags([at(-9.92, -0.14), at(-13.3, 0.69)], 3.21);
+  banks(mass, borders, [at(-9.76, 2.2), at(-8.3, 16.11), at(-8.16, 17.6)], 0, [1]);
+  banks(mass, borders, [at(-13.24, 2.71), island.at(-1)], 0, [-1]);
 }
