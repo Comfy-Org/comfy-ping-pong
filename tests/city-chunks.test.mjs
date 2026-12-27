@@ -625,6 +625,25 @@ test('instance LOD keeps exact seams and holds both tiers on outward motion', ()
   assert.equal(original.index, null);
 });
 
+test('indexed instance LOD preserves depth and tangent seams when reusing corners', () => {
+  const source = new BufferGeometry();
+  const tangents = new Float32Array(6 * 4).fill(1);
+  tangents[5 * 4 + 3] = -1;
+  source.setAttribute('tangent', new Float32BufferAttribute(tangents, 4));
+  source.setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+    0, 0, 1, 1, 0, 0, 0, 1, 0,
+  ], 3));
+  source.setIndex([0, 1, 2, 3, 4, 5]);
+  const row = new InstancedMesh(source, undefined, 1);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', row, { instanceLOD: { midAt: 10, farAt: 20, distantAt: 30 } });
+  chunks.update(at(-40));
+  // Corner 3 differs only in Z, 4 matches exactly and 5 flips handedness.
+  assert.deepEqual([...row.geometry.index.array], [0, 1, 2, 3, 1, 5]);
+  assert.deepEqual([...source.index.array], [0, 1, 2, 3, 4, 5]);
+});
+
 test('instance LOD skips identical tiers and keeps hysteresis at the actual geometry change', () => {
   const chunks = new CityChunks(new Group(), []);
   // Only the far tier changes this box. Mid keeps the original vertices

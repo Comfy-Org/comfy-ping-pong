@@ -41,19 +41,31 @@ export function compactLevels(geometry, distant = false) {
   if (!p || p.itemSize !== 3 || drawRange.start || drawRange.count !== Infinity ||
       Object.keys(morphAttributes).length || attrs.some(a => a.isInterleavedBufferAttribute)) return null;
   const count = index ? index.count : p.count;
-  const same = (attr, a, b) => {
-    const { array, itemSize } = attr;
-    for (let j = 0; j < itemSize; j++) {
-      if (array[a * itemSize + j] !== array[b * itemSize + j]) return false;
+  // Most candidates differ in position. Check the three components once
+  // before walking the other attributes of a possible match.
+  const positions = p.array;
+  function samePosition(a, b) {
+    const i = a * 3, j = b * 3;
+    return positions[i] === positions[j] && positions[i + 1] === positions[j + 1] &&
+      positions[i + 2] === positions[j + 2];
+  }
+  function sameVertex(a, b) {
+    if (!samePosition(a, b)) return false;
+    for (const attr of attrs) {
+      if (attr === p) continue;
+      const { array, itemSize } = attr;
+      for (let j = 0; j < itemSize; j++) {
+        if (array[a * itemSize + j] !== array[b * itemSize + j]) return false;
+      }
     }
     return true;
-  };
+  }
   const mid = [];
   for (let i = 0; i < count; i += 3) {
     const a = index ? index.getX(i) : i;
     const b = index ? index.getX(i + 1) : i + 1;
     const c = index ? index.getX(i + 2) : i + 2;
-    if (same(p, a, b) || same(p, b, c) || same(p, c, a)) continue;
+    if (samePosition(a, b) || samePosition(b, c) || samePosition(c, a)) continue;
     mid.push(a, b, c);
   }
 
@@ -68,7 +80,7 @@ export function compactLevels(geometry, distant = false) {
         for (let k = start; k < face; k++) {
           const candidate = result[k];
           if (indices[k] === vertex || candidate === vertex) break;
-          if (!same(p, vertex, candidate) || !attrs.every(attr => same(attr, vertex, candidate))) continue;
+          if (!sameVertex(vertex, candidate)) continue;
           if (result === indices) result = indices.slice();
           result[j] = candidate;
           break;
