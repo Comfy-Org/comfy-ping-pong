@@ -88,7 +88,7 @@ export function allowFerryBuilding(extend,colliders) {
 }
 
 const archSegments=16;
-function arch(batch,w,m,u,base,spring,r,top,depth,glazed,verticalBars=false,{wing=false}={}) {
+function arch(batch,w,m,u,base,spring,r,top,depth,glazed,verticalBars=false) {
   // True opening with a recessed reveal. Upper windows have fanlights.
   const p=(x,y,d)=>w.point(x,y,-d);
   const arc=(a,radius,d)=>p(u+radius*Math.cos(a),spring+radius*Math.sin(a),d);
@@ -97,8 +97,8 @@ function arch(batch,w,m,u,base,spring,r,top,depth,glazed,verticalBars=false,{win
     const a=i*Math.PI/segments,b=(i+1)*Math.PI/segments;
     const A=arc(a,r,depth), B=arc(b,r,depth);
     batch.quad(m.stone,A,B,p(u+r*Math.cos(b),top,depth),p(u+r*Math.cos(a),top,depth));
-    if(!wing || glazed)batch.quad(m.reveal,A,B,arc(b,r,depth+.43),arc(a,r,depth+.43));
-    if(!wing)batch.quad(m.trim,arc(a,r,depth-.06),arc(b,r,depth-.06),arc(b,r+.16,depth-.06),arc(a,r+.16,depth-.06));
+    batch.quad(m.reveal,A,B,arc(b,r,depth+.43),arc(a,r,depth+.43));
+    batch.quad(m.trim,arc(a,r,depth-.06),arc(b,r,depth-.06),arc(b,r+.16,depth-.06),arc(a,r+.16,depth-.06));
     if(glazed) {
       batch.triangle(m.glass,p(u,spring,depth+.36),arc(a,r,depth+.36),arc(b,r,depth+.36));
       if(!verticalBars && i%2===0) batch.triangle(m.sash,p(u,spring,depth+.33),arc(a,r,depth+.33),arc(a+.025,r,depth+.33));
@@ -199,55 +199,83 @@ function fanlightGrid(batch,w,m,u,y,r,depth,columns,drop=0) {
   }
 }
 
-// TEF's north arcade view shows three tall sashes below each grille.
-// The pale spandrels sit back between the uprights.
+// TEF's north arcade view shows a second stone arch set inside the
+// opening. Carry its section down both jambs to a continuous sill.
+// Depths, sash heights and blind drops are estimates from the plaza.
 function westWingWindow(batch,w,m,u,r,d,index) {
-  const sill=6.19, head=9.42, spring=10.55, face=-d;
-  const left=u-r, right=u+r;
-  fanlightGrid(batch,w,m,u,spring,r,d+.21,6);
-  const bay=(2*r-.12)/3;
+  const sill=6.19, head=9.17, spring=10.55, face=-d, inner=r-.16;
+  const left=u-inner, right=u+inner;
+  // From the window out to the face of the wall, in radius and depth.
+  const section=[[inner,-.62],[inner,-.32],[inner+.04,-.27],[r,-.27],[r,0]];
+  for(let i=0;i<archSegments;i++) {
+    const a=Math.PI*i/archSegments,b=Math.PI*(i+1)/archSegments;
+    const at=(angle,[radius,z])=>w.point(u+radius*Math.cos(angle),
+      spring+radius*Math.sin(angle),face+z);
+    batch.triangle(m.glass,w.point(u,spring,face-.60),at(a,[inner,-.60]),at(b,[inner,-.60]));
+    for(let k=1;k<section.length;k++)
+      batch.quad(k===1?m.reveal:m.stone,at(a,section[k-1]),at(b,section[k-1]),
+        at(b,section[k]),at(a,section[k]));
+  }
+  for(const side of [-1,1]){
+    const jamb=([radius,z],y)=>w.point(u+side*radius,y,face+z);
+    // The outside wall already closes the last, full-radius return.
+    for(let k=1;k<section.length-1;k++)
+      batch.quad(k===1?m.reveal:m.stone,jamb(section[k-1],sill),jamb(section[k],sill),
+        jamb(section[k],spring),jamb(section[k-1],spring));
+  }
+  fanlightGrid(batch,w,m,u,spring,inner,d+.51,6);
+  const bay=(2*inner-.12)/3;
   for(let j=0;j<3;j++) {
     const x=left+.06+j*bay;
     const drop=(index*3+j*2)%11<6 ? [.48,.77,1.14][(index+j)%3] : 0;
-    w.panel(m.glass,x,x+bay,sill,head-drop,face-.43);
-    if(drop)w.panel(m.wingBlind,x,x+bay,head-drop,head,face-.43);
-    w.panel(m.stone,x,x+bay,head,spring,face-.235);
+    w.panel(m.glass,x,x+bay,sill,head-drop,face-.60);
+    if(drop)w.panel(m.wingBlind,x,x+bay,head-drop,head,face-.60);
+    w.panel(m.stone,x,x+bay,head,spring,face-.54);
   }
-  for(const y of [sill+1.73,head,spring-.05]) {
-    w.box(m.reveal,left,right,y-.065,y+.065,face-.45,face-.12);
-    w.panel(m.trim,left,right,y-.032,y+.043,face-.11);
+  for(const y of [sill+1.78,head,spring-.06]) {
+    const front=y<head ? face-.48 : face-.33;
+    w.box(m.reveal,left,right,y-.062,y+.062,face-.61,front);
+    w.panel(m.trim,left,right,y-.032,y+.043,front+.012);
   }
   for(let j=0;j<=3;j++) {
     const x=left+.06+j*bay;
-    w.box(m.reveal,x-.073,x+.073,sill,spring,face-.45,face-.08);
-    w.box(m.stone,x-.051,x+.051,sill,spring,face-.083,face-.016);
+    w.box(m.reveal,x-.073,x+.073,sill,spring,face-.62,face-.415);
+    w.box(m.stone,x-.049,x+.049,sill,spring,face-.42,face-.365);
     for(const y of [head,spring-.10])
-      w.box(m.plinth,x-.081,x+.081,y-.053,y+.053,face-.095,face-.01);
+      w.box(m.plinth,x-.081,x+.081,y-.053,y+.053,face-.41,face-.32);
   }
-  w.box(m.trim,left-.045,right+.045,sill-.11,sill+.015,face-.43,face+.14);
+  w.box(m.trim,u-r,u+r,6.06,sill,face-.65,face+.105);
 }
 
 // The arcade photograph shows a horizontal springing course on each pier
 // and a second raised rim above the upper windows. Both follow the arch in 3D.
-function westWingArch(batch,w,m,u,spring,r,d,upper) {
+function westWingArch(batch,w,m,u,spring,r,top,d,upper) {
   // Use the opening's own facets for the intrados. A mismatched
   // subdivision leaves slivers of sky between the rim and the soffit.
-  const profile=upper ? [[0,0],[0,.12],[.065,.22],[.16,.22],[.22,.12],[.27,0]]
-    : [[0,-.43],[0,.06],[.14,.075],[.245,.036],[.25,0]];
+  const profile=upper ? [[0,0],[0,.055],[.24,.055],[.27,.12],[.32,.12],[.36,0]]
+    : [[0,-.66],[0,.035],[.095,.035],[.105,.018],[.39,.018],[.40,0]];
   const segments=archSegments;
   for(let i=0;i<segments;i++) {
     const a=Math.PI*i/segments,b=Math.PI*(i+1)/segments;
     const vertex=(angle,[rad,depth])=>w.point(u+(r+rad)*Math.cos(angle),
       spring+(r+rad)*Math.sin(angle),-d+depth);
-    for(let j=1;j<profile.length;j++)
-      batch.quad(j===1 ? m.trim : m.stone,vertex(a,profile[j-1]),vertex(b,profile[j-1]),
-        vertex(b,profile[j]),vertex(a,profile[j]));
+    const head=(angle,z)=>w.point(u+r*Math.cos(angle),top,z);
+    batch.quad(m.stone,vertex(a,[0,0]),vertex(b,[0,0]),head(b,-d),head(a,-d));
+    for(let j=1;j<profile.length;j++) {
+      const prev=profile[j-1],next=profile[j];
+      // The lower ring is laid in broad radial stones with narrow
+      // joints. Split the face itself so there is no overlay at distance.
+      if(!upper && j===4) {
+        const seam=a+.007;
+        batch.quad(m.plinth,vertex(a,prev),vertex(seam,prev),vertex(seam,next),vertex(a,next));
+        batch.quad(m.stone,vertex(seam,prev),vertex(b,prev),vertex(b,next),vertex(seam,next));
+      } else {
+        batch.quad(j===1 ? m.trim : m.stone,vertex(a,prev),vertex(b,prev),vertex(b,next),vertex(a,next));
+      }
+    }
     if(!upper) {
-      // Carry the barrel back to the inner face of the ground-floor
-      // arcade. Close the spandrel above it from the gallery side.
-      const rear=angle=>w.point(u+r*Math.cos(angle),5.18,-d-.66);
-      batch.quad(m.trim,vertex(a,[0,-.43]),vertex(b,[0,-.43]),vertex(b,[0,-.66]),vertex(a,[0,-.66]));
-      batch.quad(m.stone,vertex(a,[0,-.66]),vertex(b,[0,-.66]),rear(b),rear(a));
+      // Close the spandrel above the walk on the gallery side too.
+      batch.quad(m.stone,vertex(a,profile[0]),vertex(b,profile[0]),head(b,-d-.66),head(a,-d-.66));
     }
   }
 }
@@ -273,7 +301,7 @@ function westElevationFinishes(solid, base) {
   const wingGlass=glass.clone();
   wingGlass.color.set('#171d23');
   wingGlass.specular.set('#20272c');
-  wingGlass.reflectivity=.042;
+  wingGlass.reflectivity=.155;
   return { ...base, stone, glass, wingGlass, trim: solid('#aebcc2'), reveal: solid('#626f77'),
     sash: solid('#455055', .6), wingBlind: solid('#89959a'), plinth: solid('#717d82') };
 }
@@ -559,8 +587,33 @@ function westPortal(w,m,u,pitch,d) {
   w.box(m.stone,a,b,5.17,5.30,face+.02,face+.46);
 }
 
+// Keep the shadow cast by the long projecting cornice on the two
+// arcade wings. Deep returns lose skylight towards the inner arch.
+const wingDepth=8.9;
+function wingStone(base) {
+  const stone=base.clone();
+  stone.onBeforeCompile=shader=>{
+    shader.uniforms.wingFrame={value:new THREE.Vector4(...origin,cs,sn)};
+    shader.vertexShader='uniform vec4 wingFrame; varying vec2 wingPos;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 p=(modelMatrix*vec4(position,1.)).xz-wingFrame.xy;
+        wingPos=vec2(position.y,dot(p,vec2(-wingFrame.w,wingFrame.z))+${wingDepth});
+      `);
+    shader.fragmentShader='varying vec2 wingPos;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float h=wingPos.x, z=wingPos.y;
+      float crown=smoothstep(12.65,13.83,h-z)*(1.-smoothstep(13.86,14.06,h));
+      float sill=smoothstep(5.03,5.5,h-z)*(1.-smoothstep(5.48,5.67,h));
+      float inset=(1.-smoothstep(-.61,.01,z))*smoothstep(6.1,6.4,h);
+      float shade=max(max(crown*.79,sill*.65),inset*.54);
+      outgoingLight*=mix(vec3(1.08,1.03,.98),vec3(.24,.27,.34),shade);
+      #include <opaque_fragment>`);
+  };
+  return stone;
+}
+
 function westWing(batch,w,m,a,b) {
-  const count=18, pitch=(b-a)/count, d=8.9;
+  const count=18, pitch=(b-a)/count, d=wingDepth;
   const firstOpen=a===marketBounds[0]?restaurantBays:0;
   const start=a+firstOpen*pitch;
   if(firstOpen){
@@ -586,7 +639,7 @@ function westWing(batch,w,m,a,b) {
   w.box(m.stone,a-.08,b+.08,5.66,5.76,-d-.6,-d+.17);
   for(let i=0;i<count;i++) {
     const u=a+(i+.5)*pitch, r=pitch*.40;
-    for(const [base,spring,radius,top,glazed] of [[0,2.7,r,5.18,false],[6.06,10.55,r*.87,13.55,true]]) {
+    for(const [base,spring,radius,top,glazed] of [[0,2.7,r,5.18,false],[6.06,10.55,r*.945,13.55,true]]) {
       if(!glazed && isPortalCenter(u+pitch/2)){
         westPortal(w,m,u+pitch/2,pitch,d);
         continue;
@@ -595,8 +648,7 @@ function westWing(batch,w,m,a,b) {
       w.box(m.stone,u-pitch/2,u-radius,base,top,-d-.66,-d);
       w.box(m.stone,u+radius,u+pitch/2,base,top,-d-.66,-d);
       // The lower rectangular sash has three openings and its own grid.
-      arch(batch,w,glazed ? upper : m,u,glazed ? spring : base,spring,radius,top,d,glazed,true,{wing:true});
-      westWingArch(batch,w,m,u,spring,radius,d,glazed);
+      westWingArch(batch,w,m,u,spring,radius,top,d,glazed);
       if(!glazed && i<firstOpen)restaurantWindow(batch,w,m,u,radius,d);
       if(glazed) westWingWindow(batch,w,upper,u,radius,d,i);
       // The springing courses stop at each opening, leaving the route under it clear.
@@ -619,7 +671,7 @@ function westWing(batch,w,m,a,b) {
   w.box(m.trim,a,b,5.98,6.08,-d-.5,-d+.17);
   // Project the crown above the recessed dentil course and carry the
   // coping back to the low roof. Depths estimated from the oblique view.
-  w.box(m.trim,a,b,12.72,12.82,-d-.09,-d+.12);
+  w.box(m.trim,a,b,12.88,12.98,-d-.09,-d+.12);
   w.box(m.plinth,a,b,13.22,13.46,-d-.04,-d+.018);
   w.box(m.stone,a,b,13.55,14.8,-d-.7,-d);
   w.box(m.reveal,a,b,13.46,13.86,-d-.15,-d+.10);
@@ -1311,12 +1363,13 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   ground.floor(paving,rectangle(-14,14,8.7,58.5),.045);
   const west = westElevationFinishes(solid, m);
   west.shop=west.glass.clone();
-  west.shop.color.set('#524637');
+  west.shop.color.set('#302927');
   west.shop.emissive.set('#644327');
-  west.shop.emissiveIntensity=.43;
-  west.shop.reflectivity=.19;
-  westWing(batch,w,west,marketBounds[0],bays[0]);
-  westWing(batch,w,west,bays.at(-1),100.8);
+  west.shop.emissiveIntensity=.17;
+  west.shop.reflectivity=.31;
+  const wings={...west,stone:wingStone(west.stone)};
+  westWing(batch,w,wings,marketBounds[0],bays[0]);
+  westWing(batch,w,wings,bays.at(-1),100.8);
   // Rear shell, raised centre roof and the long gabled skylight of the nave.
   const endStone=west.stone.clone();
   endStone.emissive.set('#747879');
@@ -1350,16 +1403,19 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   buildBaysideWalk(batch,ground,wall,solid,point,rectangle,parent,aggregate);
   slab(m.roof,-100.8,100.8,8.85,19,14.78);
   slab(m.roof,-100.8,100.8,32,56.2,14.78);
-  for(const [v,h,d,k] of [[19,14.8,19,17.45],[19,17.45,25.5,19.45],[25.5,19.45,32,17.45],[32,17.45,32,14.8]]) {
+  // The Hyatt view shows a low, dark glazed strip behind the light
+  // parapet. Recess the window bank below the folded roof edge.
+  for(const [v,h,d,k] of [[19,17.45,25.5,19.45],[25.5,19.45,32,17.45],[32,17.45,32,14.8]]) {
     batch.quad(v===d?m.glass:m.roof,w.point(-100,h,-v),w.point(100,h,-v),w.point(100,k,-d),w.point(-100,k,-d));
   }
-  // A high strip of divided clerestory glazing breaks up the dark
-  // nave roof behind the two street wings (Steuart Tower view).
-  w.box(west.trim,-100,100,17.31,17.52,-19.22,-18.69);
+  w.panel(west.wingGlass,-100,100,15.04,17.37,-19.13);
+  w.box(west.reveal,-100,100,17.26,17.46,-19.21,-18.62);
+  w.box(west.trim,-100,100,17.46,17.55,-19.38,-18.55);
   w.box(west.reveal,-100,100,14.77,15.12,-19.15,-18.75);
-  for(let i=-65;i<=65;i++){
-    const x=i*1.53;
-    w.box(west.trim,x-.087,x+.087,15.11,17.32,-19.04,-18.79);
+  w.box(west.sash,-100,100,16.57,16.65,-19.15,-18.98);
+  for(let i=0;i<=130;i++){
+    const x=-100+i*200/130;
+    w.box(i%5===0?west.trim:west.sash,x-.055,x+.055,15.11,17.29,-19.18,-18.89);
   }
   // The west wings and clock tower have separate lighting.
   const porticoFinish={...west,stone:porticoStone(west.stone)};

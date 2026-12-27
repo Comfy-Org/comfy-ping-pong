@@ -18,12 +18,12 @@ const survey=[
   [-447,-223],[-450.3,-224.4],[-502.9,-233.8],[-515.6,-232.5],
   [-519.8,-233.3],[-524.8,-234.2],[-535.9,-239.7],[-558.7,-241.397],
 ];
-// The WETA loading pocket and the Don Chee turn have swept returns.
+// The WETA and Ferry loading pockets and the Don Chee turn have swept returns.
 // Blend the survey chords over a few metres, keeping the original
 // station for the parking stripes. The ramps retain their straight
 // bearings. Drive the curb mesh, walk heights and apron from one line.
 const cycle=survey.flatMap(([x,z],i)=>{
-  if(![-233.9,-246.3,-293.7,-301.2,-307.1,-320.8,-332.1].includes(x))return [[x,z]];
+  if(![-233.9,-246.3,-293.7,-301.2,-307.1,-320.8,-332.1,-384.7,-398.7,-436.2,-450.3,-502.9].includes(x))return [[x,z]];
   const [ax,az]=survey[i-1],[bx,bz]=survey[i+1];
   const span=Math.min(3.8,.4*(ax-x),.4*(x-bx));
   const left=span*(az-z)/(ax-x),right=span*(bz-z)/(x-bx);
@@ -229,8 +229,8 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   crossingSurface.color.setRGB(1.83,1.81,1.78);
   // Carry the textured wearing course up to the plaza. Keep the
   // south lane darker than the concrete through the Market crossing.
-  const southRoad=marketRoad.clone();
-  southRoad.color.multiplyScalar(.47);
+  const flankRoad=marketRoad.clone();
+  flankRoad.color.multiplyScalar(.47);
   const green=asphalt.clone(),gutter=solid('#928e84'),stone=solid('#b7b2a4');
   green.color.set('#a3ffcd');
   green.emissive.set('#35614c');
@@ -282,8 +282,10 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     // Stop the new wearing course at the Mission track joint. The
     // short overlap south of it is paved by the Mission road strips.
     const byHotel=mid> -384.7 && mid< -235;
+    // Continue the wearing course and rolled curb to the Pier 1 crossing.
+    const byNorthWing=mid< -447 && mid>apronStart;
     const roadway=marketDistance(mid)<=0 ? crossingSurface : byMarket ? marketRoad :
-      byHotel ? southRoad : asphalt;
+      byHotel || byNorthWing ? flankRoad : asphalt;
     ground.floor(roadway,ring(a,b,edge,railEdge),roadY);
     if(medianWidth(mid)>0){
       // Taper both ends before the switches. Scale the curb width too,
@@ -327,7 +329,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     const back=mid<apronStart ? x=>pathZ(apronLine,x) : x=>edge(x)-7.5;
     ground.floor(paving,ring(a,b,back,top),walkY);
     if(h0>roadY || h1>roadY){
-      if(byMarket || byHotel){
+      if(byMarket || byHotel || byNorthWing){
         // Roll the curb face into the gutter. Its projection falls to
         // zero at each end of the existing flush accessible crossing.
         const lip=(x,h)=>{
