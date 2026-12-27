@@ -1455,7 +1455,7 @@ function mainWalk(roads, { promenade, walks, downtown, borders, landings, crossi
 
 // Continue the brick aprons around the Granby blocks to City Hall.
 // The mapped walks cut independent scored runs through the herringbone.
-function cityHallWalk(paths, { promenade, walks, downtown, borders }, kerbs, asphalt, mass) {
+function cityHallWalk(paths, { promenade, walks, downtown, borders }, mass) {
   promenade.shape([[-244, 684], [-169, 671], [-73, 656], [-34, 651],
     [-31, 669], [-65, 675], [-62, 721], [-39, 719], [-37, 732], [-245, 749]]);
   for (const id of [392769159, 611709203, 613609596, 613609597]) {
@@ -1474,18 +1474,35 @@ function cityHallWalk(paths, { promenade, walks, downtown, borders }, kerbs, asp
   banks(mass, borders, [[-235.2, 748.69], [-178, 745.17]], 7.5, [1]);
   banks(mass, borders, [[-160.5, 743.66], [-146.5, 741.6], [-121.9, 739.3], [-84.1, 736.54]], 8.5, [1]);
   banks(mass, borders, [[-78, 736.06], [-46.5, 733.57]], 8.5, [1]);
+}
 
-  // Round off the two northern Plume corners in plan. Use the same
-  // tangent points for the asphalt and the flush granite returns.
-  for (const side of [-1, 1]) {
-    const x = -168.87 + side * 6.25, z = side < 0 ? 738.73 : 737.4;
-    const corner = radius => [[-168.87, z], ...Array.from({ length: 9 }, (_, j) => {
-      const theta = j * Math.PI / 16;
-      return [x - side * radius * Math.cos(theta), z + radius * Math.sin(theta)];
-    }), [x, 744.9], [-168.87, 744.9]];
-    kerbs.shape(corner(2.19));
-    asphalt.shape(corner(2.5));
-  }
+// The side streets meet Granby at different angles. Keep the stone
+// flush through the paired ramps, then lift the two straight banks
+// past the ends of the ladders. Fit the concrete walks into the narrow
+// space between the south gutter and the two historic shop corners.
+function plumeCorners(avenues, kerbs, mass) {
+  const { promenade, walks, downtown, borders, crossingBed } = avenues;
+  promenade.shape([[-236, 749], [-168, 745], [-103, 738], [-103, 748],
+    [-149, 751], [-149, 755], [-178, 756], [-206, 755], [-236, 758]]);
+  const pave = (line, width) => {
+    walks.ribbon(line, width, false);
+    panels(downtown, line, width);
+  };
+  pave([[-235.9, 756.2], [-207.4, 752.77], [-191.1, 751.52], [-175, 750.77]], 2.05);
+  pave([[-163.05, 749.43], [-146, 747.32], [-122, 745.12], [-102.75, 743.63]], 2.18);
+  pave([[-162.1, 730.84], [-162.64, 737.7]], 2.4);
+  banks(mass, borders, [[-236, 748.75], [-177.51, 745.14]], 7.5, [-1]);
+  banks(mass, borders, [[-160.29, 743.63], [-146.5, 741.6], [-121.9, 739.3], [-103, 738]], 8.5, [-1]);
+
+  const turn = (...args) => granbyReturn(mass, borders, kerbs, crossingBed, ...args);
+  turn(-172.57, 741.08, -1, -1, -0.06, 2.33);
+  turn(-165.08, 740.03, 1, -1, 0.147, 2.11);
+  turn(-172.66, 748.74, -1, 1, 0.06, 1.88);
+  turn(-165.16, 748.64, 1, 1, -0.147, 1.91);
+  granbyCrossing(avenues, [-172.49, 732.08], [-164.98, 731.17], 2.53, 2.91);
+  granbyCrossing(avenues, [-175.32, 741.26], [-175.32, 748.77], 3.22, 2.62);
+  granbyCrossing(avenues, [-162.64, 739.68], [-162.64, 748.27], 3.21, 2.13);
+  granbyCrossing(avenues, [-172.69, 751.12], [-165.19, 751.12], 2.47, 2.01);
 }
 
 // Fit the radius to the skew of the side street. Only raise the
@@ -1593,7 +1610,8 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
     [-125.7, 405.23], [-157, 405.3], [-157, 429.87], [-164.4, 429.87]]);
   avenues.promenade = promenade;
   mainWalk(roads, avenues, kerbs, asphalt, mass);
-  cityHallWalk(paths, avenues, kerbs, asphalt, mass);
+  cityHallWalk(paths, avenues, mass);
+  plumeCorners(avenues, kerbs, mass);
   civicWalk(avenues, kerbs, asphalt, mass, garden, buildings);
   brookeWalk(paths, avenues, kerbs, asphalt, mass);
   eastCourts({ buildings, roads }, avenues, kerbs, asphalt, mass);

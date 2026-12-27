@@ -544,6 +544,11 @@ export function boulevards(plan, plaza) {
   // The mapped sidewalk crosses the mouth of Posey Lane as one way.
   // End the paving and the soldier courses at the two curb ramps.
   const paved = plan.paths.flatMap(p => {
+    // GranbyStreet fits the narrow walks between the Plume shop
+    // fronts and the gutter. Keep only the continuations beyond them.
+    if (p.id === 611709199) return [{ ...p, pts: p.pts.slice(0, -1) }];
+    if (p.id === 611709207) return [{ ...p, pts: p.pts.slice(6) }];
+    if (p.id === 611709205 || p.id === 611709206 || p.id === 613609600) return [];
     if (p.id === 392769217) {
       return [{ ...p, pts: [...p.pts.slice(0, 3), ...arcadeAxis, ...p.pts.slice(3)] }];
     }
@@ -644,7 +649,7 @@ export function boulevards(plan, plaza) {
   // cut at each carriageway, including both sides of City Hall Avenue.
   const outerCrossings = new Set([...westCrossings, ...eastCrossings, ...northCrossings, ...southCrossings,
     392769136, 1493522566, 1493522567, 1493522570, // Duke at Brambleton
-    611709187, 392769202, // Granby at Main and Plume
+    611709187, // Granby at Main
     611704396, 1493526846, 1493526847, 1493526848]);
   const downtownCrossings = new Set([
     1304456984, 1304456986, 1304456988, 1304456989, 1304456990, // Olney and Whitaker
@@ -671,6 +676,7 @@ export function boulevards(plan, plaza) {
     if (olneyCrossings.has(road.id)) continue; // fitted to the refuge islands in MonticelloNorth
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
     if (road.id === 408624565 || road.id === 1492977175 || road.id === 1492977177) continue; // Brooke to City Hall in GranbyStreet
+    if (road.id === 392769202 || road.id === 1413495035) continue; // Plume corners in GranbyStreet
     if (road.id === 611709190) continue; // skew ladder between the Main Street kerbs in GranbyStreet
     if (road.id === 625191254 || road.id === 625191256) continue; // fitted to the campus gutters in GranbyStreet
     if (road.id === 1215394612) continue; // paired Yarmouth parking cuts in WestWalks

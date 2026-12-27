@@ -2,7 +2,8 @@
 // at grade. The hotel survey includes the much lower meeting halls,
 // the atrium and the accommodation tower in one outline.
 import { FRONTAGE } from '../materials.js';
-import { around, brickFace, face, lights, sash } from './StreetFront.js';
+import { doors, fanlight } from './NorthTrim.js';
+import { around, canopy, brickFace, face, lights, sash } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
 const { slate, recess, bronze, silver, lintel, cornice, masonry, precast, roofs, sky, officeGlass } = FRONTAGE;
@@ -336,29 +337,186 @@ function garage({ mass, brick }, { ring, top }, glass, decks) {
   });
 }
 
-// Low shop wings on Plume, stepped parapets against the taller halls.
-function shops({ mass, brick }, { ring, top, id }, glass, decks) {
-  const east = id === 407402952;
-  const tone = east ? masonry[0] : masonry[3];
-  volume(mass, ring, 0, top, tone, decks);
+// The Law Building. Fit the grouped bays of the city elevations to
+// the shorter mapped frontages. The Plume door is in the second narrow
+// bay, under the return of the stone belt around the corner.
+function lawBuilding({ mass, brick, formwork }, { ring }, glass, decks) {
+  const base = 4.86, floor = 3.34, head = base + 6 * floor, top = head + 0.84;
+  const buff = masonry[3];
+  volume(mass, ring, 0, top, buff, decks);
   around(mass, ring, (f, i) => {
-    const { length: w, band, point } = f;
-    if (w < 4 || (east && i === 3)) return;
-    brickFace(brick, point(0), point(w), top, tone);
-    const n = Math.max(1, Math.round(w / 6));
-    for (let j = 0; j < n; j++) {
-      const a = j * w / n, b = (j + 1) * w / n;
-      lights(glass, f, a + 0.38, b - 0.38, 0.3, 3.88, 4, bronze, j);
-      band(a + 0.18, b - 0.18, 3.88, 4.13, 1.04, slate);
-      for (let y = 5; y < top - 2.5; y += 3.4) {
-        for (const t of [0.28, 0.72]) sash(glass, f, a + t * (b - a), 1.58, y, y + 2.32, j);
+    const { length: w, point, band, panel } = f;
+    if (w < 3) return;
+    const street = i === 8 || i === 9;
+    brickFace(brick, point(0), point(w), top, buff, street ? base : 0);
+    // Continue the punched lights above the lower neighbouring deck.
+    if (!street) {
+      const count = Math.floor(w / 2.5);
+      for (let j = 0; j < count; j++) {
+        const x = w * (j + 0.5) / count;
+        for (let k = 0; k < 6; k++) {
+          const y = base + k * floor;
+          if (y < 18 && i === 5) continue;
+          lights(glass, f, x - 0.52, x + 0.52, y + 0.64, y + 2.74, 1, bronze, k + j);
+        }
       }
-      if (!(j % 3)) band(a, a + 0.45, 4.2, top + 0.48, 0.21, tone);
+      band(0, w, head + 0.26, head + 0.52, 0.42, lintel);
+      return;
     }
-    band(0, w, 4.12, 4.38, 0.32, lintel);
-    band(0, w, top - 0.91, top - 0.61, 0.41, precast);
-    band(0, w, top - 0.04, top + 0.16, 0.24, lintel);
+
+    const groups = i === 8 ? [4, 2, 4, 2, 4] : [6];
+    const pier = 0.73, pitch = (w - pier * (groups.length + 1)) / groups.reduce((a, b) => a + b);
+    let start = pier;
+    for (const [j, count] of groups.entries()) {
+      const end = start + count * pitch;
+      const entry = i === 8 && j === 1;
+      const shops = Math.ceil(count / 2);
+      for (let n = 0; n < shops; n++) {
+        const span = (end - start) / shops, a = start + span * n;
+        const door = entry || (i === 9 && n === 1);
+        lights(glass, f, a, a + span, door ? 0.04 : 0.37, 4.24, door ? 4 : 3, bronze, j + n);
+        if (door) doors(f, a + span / 2, span / 4, bronze, 2.7);
+        else band(a, a + span, 0, 0.37, 0.12, slate);
+        band(a, a + span, 3.12, 3.19, 0.16, bronze);
+        if (n) band(a - 0.12, a + 0.12, 0, 4.28, 0.21, cornice);
+      }
+      if (entry) {
+        band(start - 0.18, end + 0.18, 3.68, 4.05, 0.62, lintel);
+        band(start - 0.24, end + 0.24, 4.05, 4.16, 0.72, cornice);
+      } else canopy(mass, f, start, end, 2.98, 3.83, 0.93, slate);
+
+      for (let n = 0; n < count; n++) {
+        const x = start + (n + 0.5) * pitch, half = pitch * 0.34;
+        for (let k = 0; k < 6; k++) {
+          const y = base + k * floor;
+          lights(glass, f, x - half, x + half, y + 0.57, y + 2.76, 1, bronze, j + n + k);
+          panel(x - half, x + half, y + 1.75, y + 1.84, bronze, 0.09);
+          band(x - half - 0.07, x + half + 0.07, y + 0.44, y + 0.57, 0.19, precast);
+        }
+        band(x - half, x + half, head - 0.58, head - 0.13, 0.29, lintel);
+      }
+      start = end + pier;
+    }
+    let u = 0;
+    for (let j = 0; j <= groups.length; j++) {
+      band(u, u + pier, 0, head, 0.15, precast);
+      brickFace(formwork, point(u, 0.15), point(u + pier, 0.15), head, lintel, 0, { scale: 0.5 });
+      for (let k = 0; k < 6; k++) {
+        const y = base + k * floor;
+        band(u - 0.05, u + pier + 0.05, y, y + 0.23, 0.22, lintel);
+      }
+      if (j < groups.length) u += pier + groups[j] * pitch;
+    }
+    band(-0.34, w + 0.34, 4.23, base - 0.14, 0.34, precast);
+    band(-0.52, w + 0.52, base - 0.14, base, 0.52, lintel);
+    band(-0.24, w + 0.24, head - 0.14, head + 0.18, 0.24, cornice);
+    band(-0.79, w + 0.79, head + 0.18, head + 0.48, 0.79, lintel);
+    band(-0.35, w + 0.35, head + 0.48, top, 0.35, precast);
   });
+  const plume = face(mass, ring[8], ring[9]);
+  const stair = plume.rect(5.1, 13.8, -4.6, -9.2);
+  volume(mass, stair, top, top + 1.82, buff, decks);
+  around(mass, stair, ({ point, band, length }) => {
+    brickFace(brick, point(0), point(length), top + 1.82, buff, top, { rise: top });
+    band(-0.13, length + 0.13, top + 1.66, top + 1.84, 0.13, slate);
+  });
+  volume(mass, plume.rect(5.55, 7.25, -5.1, -6.61), top + 1.82, top + 3.19, masonry[2]);
+}
+
+// A single mapped outline takes in the Albemarle corner, the narrow
+// terra cotta front and the four related brick stores in the district
+// survey. Divide both long edges so the roofs meet along party walls.
+function plumeRow({ mass, brick, formwork }, { ring }, glass, decks) {
+  const front = face(mass, ring[0], ring[1]);
+  const back = face(mass, ring[3], ring[2]);
+  const cuts = [0, 0.17, 0.32, 0.46, 0.62, 0.76, 1];
+  const heights = [12.3, 11.72, 11.72, 12.3, 13.06, 12.46];
+  const tones = [masonry[1], masonry[2], masonry[0], masonry[1], precast, masonry[0]];
+  for (const [i, top] of heights.entries()) {
+    const a = cuts[i], b = cuts[i + 1], tone = tones[i];
+    const l = a * front.length, r = b * front.length;
+    const far = back.point(b * back.length), near = back.point(a * back.length);
+    const row = [front.point(l), front.point(r), far, near];
+    const f = face(mass, row[0], row[1]);
+    const { length: w, point, band } = f;
+    // Fold the ground floor into a shallow entrance bay. The original
+    // wall line and clear sidewalk width stay fixed at each jamb.
+    const mid = w / 2, jamb = 1.26;
+    const base = [row[0], point(mid - jamb), point(mid - 1, -0.76),
+      point(mid + 1, -0.76), point(mid + jamb), ...row.slice(1)];
+    volume(mass, base, 0, 3.18, slate);
+    volume(mass, row, 3.18, top, tone, decks);
+    for (let j = 0; j < 5; j++) {
+      const bay = face(mass, base[j], base[j + 1]);
+      const outer = j === 0 || j === 4;
+      const inset = outer ? 0.18 : 0.01;
+      lights(glass, bay, inset, bay.length - inset, j === 2 ? 0 : 0.31, 3.14,
+        outer ? Math.ceil(bay.length / 1.32) : j === 2 ? 2 : 1, bronze, i + j);
+      if (j === 2) doors(bay, 1, 0.94, bronze);
+      if (outer) bay.band(0, bay.length, 0, 0.31, 0.12, cornice);
+    }
+    band(0, w, 3.18, 4.22, 0.11, i % 2 ? bronze : slate);
+    if (i === 2) {
+      // Round-headed fanlight above the central entry.
+      roundHead(mass, f, mid, 3.18, 1.18, 0.96, 0.16, lintel);
+      fanlight(mass, f, mid, 3.18, 0.96, bronze, 0.22);
+    } else canopy(mass, f, 0.26, w - 0.26, 3.02, 3.81, 1.05, i % 2 ? slate : bronze);
+    band(0, w, 4.23, 4.46, 0.33, lintel);
+    brickFace(i === 4 ? formwork : brick, row[0], row[1], top, tone, 4.46, { rise: 4.46 });
+    brickFace(brick, far, near, top, tone);
+    const count = i === 5 ? 5 : 4;
+    const span = (w - (i === 4 ? 2.28 : 1.04)) / count;
+    for (let j = 0; j < count; j++) {
+      const x = mid + (j - (count - 1) / 2) * span, half = Math.min(0.76, span * 0.35);
+      for (let k = 0; k < 2; k++) {
+        const sill = 4.91 + k * 3.18;
+        sash(glass, f, x, 2 * half, sill, sill + 2.31, i + j + k);
+        band(x - half - 0.14, x + half + 0.14, sill - 0.16, sill, 0.23, lintel);
+        if (!k && i < 4) roundHead(mass, f, x, sill + 2.31, half, 0.28, 0.09, cornice);
+        else band(x - half - 0.13, x + half + 0.13, sill + 2.32, sill + 2.54, 0.19, precast);
+      }
+      if (i === 4) band(x - half, x + half, 7.52, 7.89, 0.13, cornice);
+    }
+    for (const x of [0.17, w - 0.17]) {
+      band(x - 0.17, x + 0.17, 0, top, 0.19, i === 4 ? lintel : tone);
+    }
+    band(0, w, 10.86, 11.03, 0.19, cornice);
+    band(0, w, top - 0.58, top - 0.34, i === 4 ? 0.64 : 0.39, lintel);
+    // Turn each parapet back to the alley with a single cap at
+    // the higher roof wherever two stores share a wall.
+    band(0, w, top, top + 0.17, 0.24, precast, -0.22);
+    const party = face(mass, row[1], far);
+    const cap = Math.max(top, heights[i + 1] ?? top);
+    party.band(0, party.length, cap, cap + 0.22, 0, cornice, -0.24);
+    party.band(0, party.length, cap + 0.22, cap + 0.31, 0.025, precast, -0.27);
+    if (cap > top) party.band(0, party.length, top, cap, 0, tones[i + 1], -0.24);
+    if (i === 5) {
+      brickFace(brick, row[1], far, top, tone, 3.18);
+      for (let j = 0; j < 4; j++) {
+        const x = party.length * (j + 0.5) / 4;
+        lights(glass, party, x - 1.25, x + 1.25, 0.3, 3.14, 2, bronze, j);
+        for (const y of [4.91, 8.09]) sash(glass, party, x, 1.53, y, y + 2.31, j);
+      }
+      party.band(0, party.length, 4.23, 4.46, 0.33, lintel);
+      party.band(0, party.length, top - 0.58, top - 0.34, 0.39, lintel);
+    }
+  }
+}
+
+// Nested half ellipses leave a stone hood around the dark transom.
+function roundHead(mass, f, x, y, radius, rise, depth, tone) {
+  for (const [r, h, out, tint] of [[radius + 0.14, rise + 0.14, depth, tone],
+    [radius, rise, depth + 0.018, FRONTAGE.windows[2]]]) {
+    const cut = a => {
+      const half = Math.max(0.002, r * Math.cos(a));
+      return f.rect(x - half, x + half, out, 0);
+    };
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 12, b = (i + 1) * Math.PI / 12;
+      mass.loft(cut(a), cut(b), y + h * Math.sin(a), y + h * Math.sin(b), tint);
+    }
+  }
+  f.band(x - 0.11, x + 0.11, y + rise - 0.03, y + rise + 0.23, depth + 0.07, lintel);
 }
 
 export function granbyMain(granby, b, glass, decks) {
@@ -366,8 +524,8 @@ export function granbyMain(granby, b, glass, decks) {
     case 408470351: hotel(granby, b, glass, decks); break;
     case 333925718: garage(granby, b, glass, decks); break;
     case 407401716: bank(granby, b, glass, decks); break;
-    case 407401797:
-    case 407402952: shops(granby, b, glass, decks); break;
+    case 407401797: lawBuilding(granby, b, glass, decks); break;
+    case 407402952: plumeRow(granby, b, glass, decks); break;
     default: return false;
   }
   return true;
