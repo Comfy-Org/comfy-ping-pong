@@ -55,10 +55,30 @@ test('feature ID deltas are opt-in, reset per list and preserve repeated and dec
   assert.deepEqual(featureRows(roads), rows);
 });
 
+test('path columns reuse scalar tags and keep row order, precise paths and nested data independent', () => {
+  const streets = Array.from({ length: 12 }, (_, i) => ({
+    id: 9000000000 - Math.floor(i / 2), p: [[i, 1], [i + 1, 2]],
+    kind: 'residential', name: 'Long Street', lanes: i % 2 ? '2' : 2,
+  }));
+  streets[3].p[0][0] = 3.125;
+  for (const i of [0, 2]) streets[i].holes = [[[1, 1], [2, 1], [1, 2]]];
+  const source = JSON.stringify({ streets });
+  const expected = pack(source).streets;
+  const packed = packIds(source).streets;
+  assert.equal(packed.tags.length, 4);
+  assert.ok(JSON.stringify(packed).length < JSON.stringify(expected).length);
+  const rows = featureRows(packed);
+  assert.notEqual(rows[0].holes, rows[2].holes);
+  assert.deepEqual(rows, expected);
+  rows[1].name = 'Changed';
+  assert.equal(rows[5].name, 'Long Street');
+  assert.deepEqual(featureRows(packed), expected);
+});
+
 test('feature lists stay plain when packing would lose precision or increase size', () => {
   const max = Number.MAX_SAFE_INTEGER;
   const data = {
-    short: [{ id: 1 }], mixed: [{ id: 'A' }, { id: 2 }], empty: [],
+    short: [{ id: 1 }], path: [{ id: 1, p: [[0, 0]] }], mixed: [{ id: 'A' }, { id: 2 }], empty: [],
     unsafe: [max, max, max, -max].map(id => ({ id })),
   };
   const packed = packIds(JSON.stringify(data));

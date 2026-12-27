@@ -35,6 +35,26 @@ function packPath(points) {
   return offsets;
 }
 
+// Split path features into parallel lists so repeated tags (e.g. a street
+// name and lane count) only appear once. Keep nested data such as holes
+// private to its feature, even when two features have identical rings.
+function pathColumns(rows) {
+  const deltas = [], paths = [], tags = [], refs = [];
+  const seen = new Map();
+  for (const { id, p, ...fields } of rows) {
+    const nested = Object.values(fields).some(v => v !== null && typeof v === 'object');
+    const key = nested ? fields : JSON.stringify(fields);
+    if (!seen.has(key)) {
+      seen.set(key, tags.length);
+      tags.push(fields);
+    }
+    deltas.push(id);
+    paths.push(p);
+    refs.push(seen.get(key));
+  }
+  return { deltas, paths, tags, refs };
+}
+
 // Map exports often list nearby IDs together. Start each collection at
 // zero and keep the original order, including repeated and decreasing IDs.
 function packFeatureIds(rows) {
@@ -47,7 +67,11 @@ function packFeatureIds(rows) {
     idDeltas.push({ ...row, id: delta });
     previous = row.id;
   }
-  const packed = { idDeltas };
+  let packed = { idDeltas };
+  if (rows.every(row => typeof row.p === 'string' || Array.isArray(row.p))) {
+    const columns = pathColumns(idDeltas);
+    if (JSON.stringify(columns).length < JSON.stringify(packed).length) packed = columns;
+  }
   return JSON.stringify(packed).length < JSON.stringify(rows).length ? packed : rows;
 }
 
@@ -55,6 +79,13 @@ function packFeatureIds(rows) {
 export function featureRows(rows) {
   if (Array.isArray(rows)) return rows;
   let id = 0;
+  if (rows.paths) {
+    const { deltas, paths, tags, refs } = rows;
+    return paths.map((p, i) => {
+      id += deltas[i];
+      return { id, p, ...tags[refs[i]] };
+    });
+  }
   return rows.idDeltas.map(row => {
     id += row.id;
     return { ...row, id };
@@ -63,7 +94,8 @@ export function featureRows(rows) {
 
 /**
  * Opt in with a .json?city-paths import. Append &delta-ids to also pack
- * top-level feature lists and read them with featureRows. An optional
+ * top-level feature lists and share repeated path tags when smaller.
+ * Read those lists with featureRows. An optional
  * &omit=tag1,tag2 suffix drops source-only tags from features with IDs,
  * leaving map metadata intact. Pass each feature's p and each ring in
  * holes to projectPath. Only the production build packs data, before
@@ -79,7 +111,12 @@ export function cityPaths() {
       if (!match) return;
       const [, deltaIds, omit] = match;
       const tags = omit?.split(',');
-      const data = JSON.parse(source);
+      // Pack paths before comparing row and column sizes.
+      const data = JSON.parse(source, (key, value) => {
+        if (key === 'p') return packPath(value);
+        if (key === 'holes' && Array.isArray(value)) return value.map(packPath);
+        return value;
+      });
       for (const [key, rows] of Object.entries(data)) {
         if (!Array.isArray(rows)) continue;
         if (tags) {
@@ -90,11 +127,7 @@ export function cityPaths() {
         }
         if (deltaIds) data[key] = packFeatureIds(rows);
       }
-      return JSON.stringify(data, (key, value) => {
-        if (key === 'p') return packPath(value);
-        if (key === 'holes' && Array.isArray(value)) return value.map(packPath);
-        return value;
-      });
+      return JSON.stringify(data);
     },
   };
 }
