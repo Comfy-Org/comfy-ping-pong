@@ -1,8 +1,8 @@
 /**
  * What's been found of a pack, and what's left to find: the part of this that knows nothing of the
  * game. It's told where the walker is (update) and when F is pressed at one of its spots (press);
- * it says what's happened (on: 'found', 'step', 'lapse'), and keeps what's been found for the next
- * visit (store.js).
+ * it says what's happened (on: 'found', 'step', 'lapse', 'open'), and keeps what's been found for
+ * the next visit (store.js).
  *
  *   const engine = new Engine(definePack(pack), { store: localStore('norfolk') });
  *   engine.on('found', ({ entry, tally }) => …);
@@ -23,6 +23,10 @@
  * A race (a mission in order, against the clock) is timed: 'found' says how long it `took`. One
  * that says it can be run `again` is asked again after it's found, from its first step, and each
  * time it's run says 'again': { entry, took, best, was, better }. It's found once all the same.
+ *
+ * A mission that waits on something (`after`) has its turn when the last of what it waits on is
+ * found, and that's said, once, there and then: 'open', { entries, by }. Only a mission: a place or
+ * an Easter egg that waits is nobody's business until it's found.
  *
  * The mission that's under way is the one that last got somewhere. One that's been chosen
  * (follow) is under way before any of it is done, and stays so while others get further: until
@@ -233,6 +237,9 @@ export class Engine {
     if (this.chosen === entry.id) this.chosen = null;
     this.rev++;
     this._emit('found', { entry, tally: this.tally(), took });
+    // What was waiting on it, and waits on nothing now: the missions whose turn has come, in the pack's order.
+    const entries = this.items.filter((o) => o.entry.after.includes(entry.id) && this._open(o)).map((o) => o.entry);
+    if (entries.length) this._emit('open', { entries, by: entry });
   }
 
   /** A race that was found already has been run again: its time, and whether that's a better one. */

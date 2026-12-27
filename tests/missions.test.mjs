@@ -1454,6 +1454,100 @@ test('in the game: what is finished is handed to the screen with its line, and w
   assert.doesNotThrow(() => quiet.reset());
 });
 
+test('a mission whose turn has come is said, once, when the last of what it waited on is found; a place or an Easter egg that waits is not', () => {
+  const steps = (x) => [{ title: 'Out', trigger: near(x, 0, 5) }, { title: 'Back', trigger: near(x, 50, 5) }];
+  const pack = packOf(
+    find('dome', near(0, 0, 10)),
+    find('arch', near(200, 0, 10)),
+    find('gate', near(0, 400, 5), { after: ['dome'] }),
+    { id: 'wish', kind: 'egg', title: 'A Wish', trigger: near(0, 420, 5), after: ['dome'] },
+    { id: 'first', kind: 'mission', title: 'The First', steps: steps(600) },
+    { id: 'second', kind: 'mission', title: 'The Second', after: ['first'], steps: steps(700) },
+    { id: 'third', kind: 'mission', title: 'The Third', after: ['second'], steps: steps(800) },
+    { id: 'round', kind: 'mission', title: 'The Round', after: ['dome'], steps: steps(900) },
+    { id: 'both', kind: 'mission', title: 'Both', after: ['dome', 'arch'], steps: steps(1000) },
+    { id: 'lap', kind: 'mission', title: 'The Lap', after: ['dome'], steps: steps(1100) },
+  );
+  const walker = (found = {}) => {
+    const engine = new Engine(pack, { store: memoryStore({ v: 1, found, parts: {} }) });
+    const said = [];
+    engine.on('found', ({ entry }) => said.push(`found ${entry.id}`));
+    engine.on('open', ({ entries, by }) => said.push(`open ${entries.map((e) => e.id).join('+')} by ${by.id}`));
+    return { engine, said, go: (x, z) => engine.update(0.25, at(x, z)) };
+  };
+  const a = walker();
+  // The dome: two missions waited on it and on nothing else, and are said together, in the pack's order, after the find
+  // itself. The one that waits on the arch as well isn't. The place and the Easter egg that waited are nobody's business.
+  a.go(0, 0);
+  assert.deepEqual(a.said, ['found dome', 'open round+lap by dome']);
+  // The arch: the last of what that one waited on.
+  a.go(200, 0);
+  assert.deepEqual(a.said.slice(2), ['found arch', 'open both by arch']);
+  // The gate and the egg, whose turns came with the dome: found, and nothing was ever said of their turns.
+  a.go(0, 400);
+  a.go(0, 420);
+  assert.deepEqual(a.said.slice(4), ['found gate', 'found wish']);
+  // A chain: each mission done says the next, and the last says nothing.
+  for (const x of [600, 700, 800]) {
+    a.go(x, 0);
+    a.go(x, 50);
+  }
+  assert.deepEqual(a.said.slice(6), ['found first', 'open second by first', 'found second', 'open third by second', 'found third']);
+  // What it says is the mission as the pack has it: its name and its note are there for whoever shows it.
+  const b = walker();
+  let heard = null;
+  b.engine.on('open', (e) => (heard = e));
+  b.go(0, 0);
+  assert.deepEqual([heard.by.id, heard.entries.map((e) => [e.id, e.title, e.kind])], ['dome', [['round', 'The Round', 'mission'], ['lap', 'The Lap', 'mission']]]);
+  // On the next visit nothing's said of it again: it was said when it happened.
+  const c = walker({ dome: 1, first: 1 });
+  c.go(500, 500);
+  assert.deepEqual(c.said, []);
+  assert.deepEqual(c.engine.journal().filter((r) => r.follow).map((r) => r.id), ['second', 'round', 'lap']);
+  // One that's already done isn't said when what it once waited on is found over again (after a reset of that alone).
+  const d = walker({ dome: 1, round: 1 });
+  d.engine.reset(['dome']);
+  d.go(0, 0);
+  assert.deepEqual(d.said, ['found dome', 'open lap by dome']);
+});
+
+test('in the game: a mission whose turn has come is told to the screen, after the find, and said on the game’s bus', () => {
+  const steps = (x) => [{ title: 'Out', trigger: near(x, 0, 5) }, { title: 'Back', trigger: near(x, 50, 5) }];
+  const pack = packOf(
+    find('dome', near(0, 0, 10)),
+    { id: 'round', kind: 'mission', title: 'The Round', note: 'All the way round.', after: ['dome'], steps: steps(900) },
+    { id: 'lap', kind: 'mission', title: 'The Lap', after: ['round'], steps: steps(1100) },
+  );
+  const { game, walk, said, Hud, env } = world();
+  const seen = [];
+  class Showing extends Hud {
+    found(entry) { seen.push(['found', entry.id]); }
+    step() {}
+    opened(entries) { seen.push(['opened', entries.map((e) => [e.id, e.title, e.note])]); }
+  }
+  const m = new Missions(game, pack, { Hud: Showing, store: memoryStore(), env, grace: 0 });
+  const go = (x, z) => {
+    Object.assign(walk.pos, { x, z });
+    run(m, 0.2);
+  };
+  go(0, 0);
+  assert.deepEqual(seen, [['found', 'dome'], ['opened', [['round', 'The Round', 'All the way round.']]]]);
+  assert.deepEqual(said.filter((x) => x.startsWith('emit mission')), ['emit missionFound dome', 'emit missionOpen round']);
+  // The bus has what it waited on, too.
+  const heard = [];
+  game.emit = (name, data) => void heard.push([name, data]);
+  go(900, 0);
+  go(900, 50);
+  assert.deepEqual(heard.filter(([name]) => name === 'missionOpen'), [['missionOpen', { id: 'lap', city: 'test', after: 'round' }]]);
+  assert.deepEqual(seen.slice(2), [['found', 'round'], ['opened', [['lap', 'The Lap', '']]]]);
+  // A screen that knows nothing of it isn't asked.
+  const plain = world();
+  const quiet = new Missions(plain.game, pack, { Hud: plain.Hud, store: memoryStore(), env: plain.env, grace: 0 });
+  Object.assign(plain.walk.pos, { x: 0, z: 0 });
+  assert.doesNotThrow(() => run(quiet, 0.2));
+  assert.ok(plain.said.includes('emit missionOpen round'));
+});
+
 test('the nearest place that is not found can be pointed at: a place only, never an Easter egg or a mission; and one whose turn has not come is not', () => {
   const pack = packOf(
     find('dome', near(0, 0, 10), { hint: 'A round roof' }),
@@ -2582,6 +2676,28 @@ test('Norfolk: asked for somewhere new over and over, every place is led to, eac
   assert.equal(engine.nearest(here), null);
   assert.deepEqual(engine.journal().filter((r) => r.seek), []);
   assert.ok(pack.entries.some((e) => e.kind === 'egg' && !engine.has(e.id)));
+});
+
+test('Norfolk: each mission that waits has its turn said when the one before it is done: the dome’s chain, the pool’s race, and the shore', () => {
+  const pack = definePack(norfolkPack);
+  /** Everything found but these (and whatever waits on them): then each is found in turn, by being told so. */
+  const opens = {};
+  const order = ['plaza-rounds', 'full-circle', 'victory-lap', 'two-lengths', 'to-the-river', 'along-the-shore', 'crosstown', 'postcards'];
+  const waiting = pack.entries.filter((e) => e.after.length);
+  // What waits in Norfolk is missions, each on one mission; nothing else waits on anything.
+  assert.deepEqual(waiting.map((e) => [e.id, e.kind, e.after]), [['full-circle', 'mission', ['plaza-rounds']], ['victory-lap', 'mission', ['full-circle']], ['two-lengths', 'mission', ['plaza-rounds']], ['along-the-shore', 'mission', ['to-the-river']]]);
+  // Found one at a time, through the Engine's own finding (a store that has all its steps' places, and the mission to do).
+  const found = {};
+  for (const id of order) {
+    const engine = new Engine(pack, { store: memoryStore({ v: 1, found: { ...found }, parts: {} }) });
+    engine.on('open', ({ entries, by }) => (opens[by.id] = entries.map((e) => e.title)));
+    engine._find(engine.byId.get(id));
+    found[id] = 1;
+  }
+  assert.deepEqual(opens, { 'plaza-rounds': ['Full Circle', 'Two Lengths'], 'full-circle': ['Victory Lap'], 'to-the-river': ['Along the Shore'] });
+  // Two named together fit a toast's title, and every one has a note to say under its name when it's the only one.
+  for (const titles of Object.values(opens)) assert.ok(titles.join(' · ').length <= 40, titles.join(' · '));
+  for (const e of waiting) assert.ok(e.note.length > 0, e.id);
 });
 
 test('Norfolk: Along the Shore comes after the walk down to the river, and is six of the shore’s places in order, by their own points', () => {

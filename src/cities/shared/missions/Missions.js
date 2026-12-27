@@ -34,9 +34,12 @@
  * A race that can be run again (schema.js: `again`) is, from its first step, once it's found. A
  * better time is made as much of as finding it was; a slower one is only said.
  *
+ * A mission that was waiting on something has its turn when that's found, and a toast says so.
+ *
  * What's found is also said on the game's own bus, for anything else that cares to listen:
- * game.on('missionFound', ({ id, kind, city, tally }) => …), 'missionStep', and 'missionAgain'
- * ({ id, city, took, best, better }) for a race that's run again.
+ * game.on('missionFound', ({ id, kind, city, tally }) => …), 'missionStep', 'missionAgain'
+ * ({ id, city, took, best, better }) for a race that's run again, and 'missionOpen' ({ id, city,
+ * after }) for a mission whose turn has come.
  */
 import { Engine } from './Engine.js';
 import { onAir, pictured } from './mode.js';
@@ -103,6 +106,11 @@ export class Missions {
       game.emit?.('missionStep', { id: entry.id, city: pack.city, done, total });
     });
     this.engine.on('lapse', ({ entry }) => this.hud?.lapse(entry, this.engine.current()));
+    // Missions whose turn has come, now that what they waited on is found: said together, after the find itself.
+    this.engine.on('open', ({ entries, by }) => {
+      this.hud?.opened?.(entries);
+      for (const entry of entries) game.emit?.('missionOpen', { id: entry.id, city: pack.city, after: by.id });
+    });
     this.engine.on('reset', ({ tally }) => {
       // (Nothing's gone back to that isn't found any more.)
       if (this.revisiting && !this.engine.has(this.revisiting)) this.revisit(null);

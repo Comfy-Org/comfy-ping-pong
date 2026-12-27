@@ -17,7 +17,7 @@
 //             and then faster for a new best, and the same lap the other way; the pool's two lengths followed to
 //             their mark, run, and run again; the way to the nearest place that isn't found yet asked for from
 //             the list, stopped, and walked to; the walk down to the river and then the one along its shore,
-//             which waits for it; a clean console. With --shots each view
+//             which waits for it; each mission's turn said as it comes; a clean console. With --shots each view
 //             is pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
@@ -360,6 +360,23 @@ if (only.includes('norfolk')) {
       // (A race that's run again is said apart: it's nothing found.)
       window.__again = [];
       game.on('missionAgain', (e) => __again.push(e));
+      // (…and so is a mission whose turn has come: it's nothing found either.)
+      window.__opened = [];
+      game.on('missionOpen', (e) => __opened.push(e));
+      // Every toast as it's shown, in the order they have their turns: what it's headed, what it says, its diamond, and whether it's on the screen.
+      window.__toasts = [];
+      setInterval(() => {
+        const c = document.querySelector('.mh-toast.show');
+        if (!c) return;
+        const kind = c.dataset.kind;
+        const title = c.querySelector('.mh-title').textContent;
+        const last = __toasts.at(-1);
+        if (last && last.kind === kind && last.title === title) return;
+        const r = c.getBoundingClientRect();
+        const gem = getComputedStyle(c.querySelector('.mh-gem'));
+        const note = c.querySelector('.mh-note');
+        __toasts.push({ kind, kicker: c.querySelector('.mh-kicker').textContent, title, note: note.hidden ? '' : note.textContent, hollow: gem.backgroundColor === 'rgba(0, 0, 0, 0)' && gem.borderTopStyle === 'solid', rim: gem.borderTopColor, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, w: Math.round(r.width) });
+      }, 80);
     });
     // Nothing at first: the game's own welcome has the screen.
     await sleep(1500);
@@ -651,6 +668,12 @@ if (only.includes('norfolk')) {
     // The toasts take turns, and are gone again.
     const quiet = await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0 && !document.querySelector('.mh-toast.show'), null, { timeout: 40000 }).then(() => true, () => false);
     check('[norfolk] the toasts take their turns and go: the corner is the count again', quiet);
+    // The plaza's first is done: two missions were waiting on it, and their turn has come. That's said, once, in a toast
+    // of its own after the mission's, and on the game's bus.
+    const turn1 = await page.evaluate(() => ({ toasts: window.__toasts.map((t) => `${t.kind}:${t.title}`), open: window.__toasts.filter((t) => t.kind === 'open'), bus: [...window.__opened] }));
+    const SKY = 'rgb(141, 184, 255)';
+    check('[norfolk] with the plaza’s first mission done, the two that waited on it are named together in a toast of their own, after that mission’s: a hollow blue diamond, on the screen', turn1.open.length === 1 && turn1.open[0].kicker === 'New missions' && turn1.open[0].title === 'Full Circle · Two Lengths' && turn1.open[0].note === '' && turn1.open[0].hollow && turn1.open[0].rim === SKY && turn1.open[0].inside && turn1.open[0].w <= 300 && turn1.toasts.indexOf('mission:Plaza Rounds') >= 0 && turn1.toasts.indexOf('open:Full Circle · Two Lengths') === turn1.toasts.indexOf('mission:Plaza Rounds') + 1, JSON.stringify({ open: turn1.open, toasts: turn1.toasts }));
+    check('[norfolk] and the game’s bus says each of them, with what it waited on', JSON.stringify(turn1.bus) === JSON.stringify([{ id: 'full-circle', city: 'norfolk', after: 'plaza-rounds' }, { id: 'two-lengths', city: 'norfolk', after: 'plaza-rounds' }]), JSON.stringify(turn1.bus));
 
     // The list.
     await page.keyboard.press('j');
@@ -1235,6 +1258,16 @@ if (only.includes('norfolk')) {
       const landed = await turnOf(page, 'to-the-river');
       const arrived = await finished(page);
       const opened = await rowOf('along-the-shore');
+      // Its turn has come, and that's said: a toast with its name and its note, when the walk's own has had its turn.
+      const told2 = await page.waitForFunction(() => game.missions.state.hud.toast?.kind === 'open' && game.missions.state.hud.toast.title === 'Along the Shore', null, { timeout: 25000 }).then(() => true, () => false);
+      await sleep(450);
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-new-mission.png') });
+      const turn2 = await page.evaluate(() => ({ toasts: window.__toasts.map((t) => `${t.kind}:${t.title}`), open: window.__toasts.filter((t) => t.kind === 'open'), bus: [...window.__opened] }));
+      const shoreNote = await page.evaluate(() => game.missions.pack.entries.find((e) => e.id === 'along-the-shore').note);
+      const said2 = turn2.open.at(-1);
+      check('[norfolk] and that its turn has come is said: a toast after the walk’s own, “New mission”, with its name and its note, on the screen; and on the game’s bus', told2 && said2?.kicker === 'New mission' && said2.title === 'Along the Shore' && said2.note === shoreNote && said2.hollow && said2.inside && turn2.toasts.lastIndexOf('mission:Down to the River') >= 0 && turn2.toasts.lastIndexOf('open:Along the Shore') > turn2.toasts.lastIndexOf('mission:Down to the River') && JSON.stringify(turn2.bus.at(-1)) === JSON.stringify({ id: 'along-the-shore', city: 'norfolk', after: 'to-the-river' }), JSON.stringify({ toast: said2, bus: turn2.bus.at(-1) }));
+      // Each was said once, as its turn came, and nothing else ever was: the dome's third when its second was done.
+      check('[norfolk] every mission that waited has been said once, as its turn came, and nothing that didn’t wait ever was', turn2.bus.map((e) => `${e.id}<${e.after}`).join() === 'full-circle<plaza-rounds,two-lengths<plaza-rounds,victory-lap<full-circle,along-the-shore<to-the-river' && turn2.open.map((t) => `${t.kicker}: ${t.title}`).join() === 'New missions: Full Circle · Two Lengths,New mission: Victory Lap,New mission: Along the Shore', JSON.stringify({ bus: turn2.bus.map((e) => e.id), toasts: turn2.open.map((t) => t.title) }));
       check('[norfolk] down to the river in its three steps, with its own line at the end; and the walk along the shore is then there to follow, with its six steps', down.every(Boolean) && landed && arrived.track === 'Down to the River 3/3' && arrived.note === lines['to-the-river'] && arrived.inside && !!opened && !opened.waits && opened.lead && opened.steps === 6 && opened.n === '0/6', JSON.stringify({ down, line: arrived.done, row: opened }));
       await settled(page, 12000);
       // Followed from the list where that walk ended: it's pointed back east, at the marina.

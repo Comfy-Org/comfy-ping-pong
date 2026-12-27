@@ -35,14 +35,16 @@ import { Finishes, rerun, taken } from './finish.js';
  *   hud.step(entry, done, total, step, current)  a mission's getting somewhere (`current`: the one
  *                                        whose line it is, if another's being followed)
  *   hud.lapse(entry, current)            …or running out of time
+ *   hud.opened(entries)                  missions whose turn has come, now that what they waited on is
+ *                                        found (Engine.js: 'open'): a toast names them
  */
 
 /** What a toast is headed, for each kind of thing. */
-const SAID = { discovery: 'Discovered', egg: 'Easter egg', mission: 'Mission complete', step: 'Mission', lapse: 'Out of time', better: 'New best', again: 'Run again' };
+const SAID = { discovery: 'Discovered', egg: 'Easter egg', mission: 'Mission complete', step: 'Mission', lapse: 'Out of time', better: 'New best', again: 'Run again', open: 'New mission', opens: 'New missions' };
 /** How long each stays (s), and how long one takes to go (s). */
-const STAYS = { discovery: 4.2, egg: 5, mission: 5.5, step: 2.6, lapse: 2.6 };
+const STAYS = { discovery: 4.2, egg: 5, mission: 5.5, step: 2.6, lapse: 2.6, open: 4.2 };
 const GOING = 0.4;
-/** No more than this many wait their turn: a step's toast gives way first. */
+/** No more than this many wait their turn: a step's toast gives way first, and then one for a mission whose turn has come (the list has it). */
 const WAITING = 4;
 /** The list's parts, in the order they're shown. */
 const PARTS = [['mission', 'Missions'], ['discovery', 'Places'], ['egg', 'Easter eggs']];
@@ -264,7 +266,8 @@ export class Hud {
     if (t.kind === 'mission' || t.kind === 'lapse') this.queue = this.queue.filter((q) => !(q.kind === 'step' && q.id === t.id));
     if (this.queue.length >= WAITING) {
       const step = this.queue.findIndex((q) => q.kind === 'step');
-      this.queue.splice(step >= 0 ? step : 0, 1);
+      const open = this.queue.findIndex((q) => q.kind === 'open');
+      this.queue.splice(step >= 0 ? step : open >= 0 ? open : 0, 1);
     }
     this.queue.push(t);
   }
@@ -365,6 +368,17 @@ export class Hud {
     if (!this._raced()) this.finishes.say(line);
     this.tally(this._tally, current);
     this.toast({ kind: 'mission', id: entry.id, kicker: run.better ? SAID.better : SAID.again, title: entry.title, note: `Done in ${taken(run.took)}.` });
+  }
+
+  /**
+   * Missions whose turn has come, now that what they waited on is found: a toast names them, after
+   * the find's own. One has its note under its name; several are named together. (In the list
+   * their rows have their steps and their arrows from now on.)
+   */
+  opened(entries) {
+    if (!entries?.length) return;
+    const one = entries.length === 1 ? entries[0] : null;
+    this.toast({ kind: 'open', id: entries[0].id, kicker: one ? SAID.open : SAID.opens, title: entries.map((e) => e.title).join(' · '), note: one ? one.note : '' });
   }
 
   /** What's found was forgotten (Missions.js: reset): nothing's finished after all. */

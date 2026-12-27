@@ -141,6 +141,19 @@ A mission against the clock can say it's worth running twice:
 
 The Engine says `'again'` with `{ entry, took, best, was, better }`, and `'found'` carries `took` for a race. The game's bus says `missionAgain` with `{ id, city, took, best, better }`.
 
+### `after`: one thing after another
+
+An entry that says `after: ['another-id']` isn't live until everything it names is found.
+
+- A mission that waits is in the list from the start, by name, with what it waits for ("After Down to the River") and no steps or arrow. Walking its places meanwhile finds them as places, and does nothing for it.
+- When the last of what it waits on is found, its turn has come, and that's said once, there and then: a toast, "New mission", with its name and its `note`, after the toast of the find that did it. Its row in the list has its steps and its arrow from then on.
+- Several whose turn comes at once are named together in one toast: "New missions", "Full Circle · Two Lengths".
+- **Only a mission.** A place or an Easter egg that waits on something is nobody's business until it's found: nothing says its turn has come.
+- It isn't said again on a later visit. If toasts are piling up (no more than four wait), a step's gives way first and then this one: the list has it either way.
+- Give a mission that waits a `note`: it's what that toast has under its name.
+
+The Engine says `'open'` (`{ entries, by }`), and the game's bus `missionOpen` (`{ id, city, after }`) for each.
+
 ### The way: where a mission goes next
 
 A mission under way is pointed out: the tracker has an arrow and a distance beside its name. Nothing is written for it in a pack. Every trigger can say where it's done (`node.where()` in `triggers.js`), and `Engine.way()` asks the mission that's under way:
@@ -279,6 +292,7 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - Then a small count in the top right corner, under the status line (beside the options button on a phone).
 - A find is a toast under the count, off to the side, for about 4 seconds. Several take turns.
 - A mission under way has one line under the count: its name and how far along; which way its next step is and how far ("20 m", "1.2 km", "here", "look"); and, if it's against the clock, its time left. Under its name is which step that is.
+- A mission that was waiting on something has a toast of its own when its turn comes: "New mission", its name and its note.
 - A mission or an Easter egg that's just been finished has that line for a few seconds: a tick by its name, and its `done` note under it. On a phone with the list open, the note gives its line up to the list.
 - A race that's been run says how long it took, on that line and in the list. One that can be run again says so in the list, with its best time.
 - `J`, or a tap on the count, opens the list. `Esc` shuts it.
@@ -289,7 +303,7 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - On a phone the open list stops above the game's own "drag to look" hint, and is where a find is seen: no toast is put under it. Both are rules in `missions.css`; the touch UI isn't touched.
 - Evaluated 15 times a second, only on the street, never behind the curtain or during a scripted camera.
 
-`game.missions` from the console: `.state`, `.reset()`, `.reset(['an-id'])`, `.revisit('an-id')`, `.follow('an-id')`, `.seek()`, `.destroy()`, and `.engine.best` for the times. The game's bus says `missionFound`, `missionStep` and `missionAgain`.
+`game.missions` from the console: `.state`, `.reset()`, `.reset(['an-id'])`, `.revisit('an-id')`, `.follow('an-id')`, `.seek()`, `.destroy()`, and `.engine.best` for the times. The game's bus says `missionFound`, `missionStep`, `missionAgain` and `missionOpen`.
 
 ## Checking it
 
@@ -337,7 +351,7 @@ For a race (`lap()` and `lengths` in `packs/norfolk.js`):
 
 For a walk that comes after another ("Along the Shore", after "Down to the River"):
 
-1. Say `after: ['the-first']`. Until that's done its row in the list says "After …" and has no steps or arrow, and nothing of it is done by walking its places: they're found as places, and no more.
+1. Say `after: ['the-first']`. Until that's done its row in the list says "After …" and has no steps or arrow, and nothing of it is done by walking its places: they're found as places, and no more. When the first is done a toast says the second's turn has come.
 2. Begin it near where the first ends, and take it one way: the unit check holds the shore walk to going west and then north, a stroll from each step to the next.
 3. Read what the browser check measures ("along-the-shore: 663 m on foot, 606 m as the crow flies"). It fails a walk whose way on foot is half as far again as the straight line, which is a walk that's led a dance.
 4. Give it a `done` line about the walking of it, as every mission has.
