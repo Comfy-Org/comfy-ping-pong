@@ -16,7 +16,8 @@
 //             left read off the tracker, the time it took read off its line and kept, the lap run again slower
 //             and then faster for a new best, and the same lap the other way; the pool's two lengths followed to
 //             their mark, run, and run again; the way to the nearest place that isn't found yet asked for from
-//             the list, stopped, and walked to; a clean console. With --shots each view
+//             the list, stopped, and walked to; the walk down to the river and then the one along its shore,
+//             which waits for it; a clean console. With --shots each view
 //             is pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
@@ -522,12 +523,32 @@ if (only.includes('norfolk')) {
           races.push({ name, metres: Math.round(metres), seconds: Math.round(seconds), within: t.within });
           if (!(seconds <= t.within * 0.85)) bad.push(`${name}: ${Number.isFinite(metres) ? `${metres.toFixed(0)} m on foot, ${seconds.toFixed(0)} s at a sprint` : 'no way on foot from one step to the next'}, and it is given ${t.within} s`);
         }
-      return { cells: tail, points, bad, races, start: [at.x, at.z], rooms: new Set(rooms.map((r) => r.id)).size, doors: rooms.length };
+      // A walk in order that isn't against the clock: how far it is on foot, the same way, beside how far it is from
+      // one step's middle to the next as the crow flies. (A walk that's named for the way it goes shouldn't be led a dance.)
+      const walks = [];
+      for (const e of g.missions.pack.entries) {
+        const t = e.trigger;
+        if (e.kind !== 'mission' || t.type !== 'sequence' || t.within > 0 || !t.of.every((c) => c.type === 'near')) continue;
+        let from = disc(t.of[0].at, t.of[0].r - 0.5);
+        let metres = 0;
+        let crow = 0;
+        t.of.slice(1).forEach((next, i) => {
+          const leg = from.length ? way(from, next.at, next.r - 0.5) : null;
+          metres += leg ? leg.metres : Infinity;
+          from = leg ? [leg.cell] : [];
+          crow += Math.hypot(next.at[0] - t.of[i].at[0], next.at[1] - t.of[i].at[1]);
+        });
+        walks.push({ name: e.id, metres: Math.round(metres), crow: Math.round(crow), steps: t.of.length });
+      }
+      return { cells: tail, points, bad, races, walks, start: [at.x, at.z], rooms: new Set(rooms.map((r) => r.id)).size, doors: rooms.length };
     });
     check('[norfolk] every point of the pack is on ground that can be walked to from where you begin, out of doors; every zone and piece of the city it names is there', ground.bad.length === 0 && ground.points >= 30 && ground.cells > 100000, ground.bad.join(' | ') || `${ground.points} points, on ${ground.cells} m² of ground walked out from (${ground.start}); none of them inside a public room (${ground.rooms}, by ${ground.doors} doors)`);
     const lapOf = ground.races.find((r) => r.name === 'victory-lap');
     const poolOf = ground.races.find((r) => r.name === 'two-lengths');
     check('[norfolk] every race against the clock can be made at a sprint with time to spare, by the shortest way on foot; and neither the lap of the dome nor the pool’s two lengths can be made at a jog', ground.races.length >= 5 && ground.races.every((r) => r.seconds <= r.within * 0.85) && !!lapOf && lapOf.metres / 3.3 > lapOf.within && !!poolOf && poolOf.metres / 3.3 > poolOf.within, ground.races.map((r) => `${r.name}: ${r.metres} m, ${r.seconds} s of ${r.within}`).join('; '));
+
+    const shoreOf = ground.walks.find((w) => w.name === 'along-the-shore');
+    check('[norfolk] every walk in order can be walked from each step to the next; and the one along the shore is no further on foot than half as far again as the crow flies', ground.walks.length >= 3 && ground.walks.every((w) => Number.isFinite(w.metres) && w.metres > 0) && !!shoreOf && shoreOf.steps === 6 && shoreOf.metres <= shoreOf.crow * 1.5 && shoreOf.metres > 400 && shoreOf.metres < 1200, ground.walks.map((w) => `${w.name}: ${w.metres} m on foot, ${w.crow} m as the crow flies`).join('; '));
 
     // Walking up to things. (The walker's put there, as tests/norfolk-test.mjs puts it at the hall's wall.)
     await put(page, -14.8, 27);
@@ -1182,6 +1203,71 @@ if (only.includes('norfolk')) {
       await put(page, 30, 78, 300);
     }
 
+    // The river's pair: the walk down to it, and then the walk along its shore, which waits for the first.
+    {
+      await page.evaluate(() => (window.__said.length = 0));
+      const hears = (what, timeout = 8000) => page.waitForFunction((what) => window.__said.includes(what), what, { timeout }).then(() => true, () => false);
+      const quiet = () => page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 20000 }).catch(() => {});
+      const walk = await page.evaluate(() => Object.fromEntries(['to-the-river', 'along-the-shore'].map((id) => [id, game.missions.pack.entries.find((e) => e.id === id).trigger.of.map((t) => t.at)])));
+      const SHORE = ['marina', 'riverfront', 'sail-roof', 'festival-lawn', 'tail-fountain', 'battleship-pier'];
+      const has = () => page.evaluate((ids) => ({ found: game.missions.state.tally.found, following: game.missions.state.following, places: ids.filter((id) => game.missions.engine.has(id)), down: game.missions.engine.has('to-the-river'), shore: game.missions.engine.has('along-the-shore') }), SHORE);
+      const rowOf = (id) =>
+        page.evaluate((id) => {
+          game.missions.hud.open(true);
+          const r = document.querySelector(`.mh-row[data-id=${id}]`);
+          const out = r ? { waits: r.classList.contains('waits'), found: r.classList.contains('found'), sub: r.querySelector('.mh-sub')?.textContent ?? null, lead: !!r.querySelector('.mh-lead'), steps: r.querySelectorAll('.mh-steps li').length, n: r.querySelector('.mh-n')?.textContent ?? null } : null;
+          game.missions.hud.open(false);
+          return out;
+        }, id);
+      const before = await has();
+      const waiting = await rowOf('along-the-shore');
+      // Its first place, before its turn: nothing of it is done.
+      await put(page, ...walk['along-the-shore'][0], 500);
+      await sleep(300);
+      const early = await page.evaluate(() => window.__said.filter((x) => x.includes('along-the-shore')));
+      check('[norfolk] the walk along the shore waits for the walk down to the river: its row says so, and standing at its first place does nothing for it', !before.down && !before.shore && !!waiting?.waits && waiting.sub === 'After Down to the River' && !waiting.lead && waiting.steps === 0 && early.length === 0 && (await has()).places.includes('marina'), JSON.stringify({ waiting, early }));
+      // Down to the river, a step at a time.
+      const down = [];
+      for (const [i, at] of walk['to-the-river'].entries()) {
+        await put(page, ...at, 300);
+        down.push(await hears(i < 2 ? `step to-the-river ${i + 1}/3` : 'found to-the-river'));
+      }
+      const landed = await turnOf(page, 'to-the-river');
+      const arrived = await finished(page);
+      const opened = await rowOf('along-the-shore');
+      check('[norfolk] down to the river in its three steps, with its own line at the end; and the walk along the shore is then there to follow, with its six steps', down.every(Boolean) && landed && arrived.track === 'Down to the River 3/3' && arrived.note === lines['to-the-river'] && arrived.inside && !!opened && !opened.waits && opened.lead && opened.steps === 6 && opened.n === '0/6', JSON.stringify({ down, line: arrived.done, row: opened }));
+      await settled(page, 12000);
+      // Followed from the list where that walk ended: it's pointed back east, at the marina.
+      await page.keyboard.press('j');
+      await sleep(250);
+      await page.click('.mh-row[data-id=along-the-shore] .mh-lead');
+      await sleep(500);
+      const led = await pointing(page);
+      check('[norfolk] followed from where that walk ended, its line has the way back east to the marina, where it begins', (await has()).following === 'along-the-shore' && led.track === 'Along the Shore 0/6' && led.to?.x === walk['along-the-shore'][0][0] && led.to.z === walk['along-the-shore'][0][1] && led.next === 'The marina' && led.text === farAs(led.metres) && led.metres > 100 && led.metres < 160, JSON.stringify({ track: led.track, to: led.to, next: led.next, text: led.text }));
+      // Along the shore, a step at a time: each said, and the line on to the next.
+      const along = [];
+      let mid = null;
+      for (const [i, at] of walk['along-the-shore'].entries()) {
+        await put(page, ...at, 300);
+        along.push(await hears(i < 5 ? `step along-the-shore ${i + 1}/6` : 'found along-the-shore'));
+        if (i === 2) {
+          await sleep(300);
+          mid = await pointing(page);
+          if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-along-the-shore.png') });
+        }
+      }
+      const done = await turnOf(page, 'along-the-shore');
+      const end = await finished(page);
+      const after = await has();
+      const heard = await page.evaluate(() => window.__said.filter((x) => x.startsWith('found ')).map((x) => x.slice(6)));
+      const kinds = await page.evaluate((ids) => Object.fromEntries(ids.map((id) => [id, game.missions.pack.entries.find((e) => e.id === id).kind])), heard);
+      check('[norfolk] along the shore in its six steps, from the marina to the ship: each said as it’s done, and the line on to the next by name', along.every(Boolean) && mid?.track === 'Along the Shore 3/6' && mid.next === 'The great lawn' && mid.to?.x === walk['along-the-shore'][3][0] && mid.to.z === walk['along-the-shore'][3][1] && mid.text === farAs(mid.metres) && !mid.named?.cut, JSON.stringify({ along, mid: mid && [mid.track, mid.next, mid.text] }));
+      check('[norfolk] at the ship it’s done: its own line, every place along it found on the way, nothing else finished but the two walks, and it’s no longer followed', done && end.done?.id === 'along-the-shore' && end.track === 'Along the Shore 6/6' && end.note === lines['along-the-shore'] && end.note === 'The river on the left hand, all the way to the ship.' && end.inside && end.tick === MINT && after.places.length === 6 && after.down && after.shore && after.following === null && after.found === before.found + heard.length && heard.filter((id) => kinds[id] === 'mission').join() === 'to-the-river,along-the-shore' && heard.filter((id) => kinds[id] === 'discovery').length === 6 - before.places.length + heard.filter((id) => kinds[id] === 'discovery' && !SHORE.includes(id)).length, JSON.stringify({ line: end.done, heard, found: [before.found, after.found], had: before.places }));
+      await settled(page, 12000);
+      await quiet();
+      await put(page, 30, 78, 300);
+    }
+
     // Another visit.
     const leaving = await look(page);
     const total = leaving.state.tally.found;
@@ -1199,7 +1285,7 @@ if (only.includes('norfolk')) {
         })
       : null;
     check('[norfolk] and the lap’s best time is there on the next visit, to be bettered', !!lapKept && typeof leaving.kept.best?.['victory-lap'] === 'number' && JSON.stringify(visit.kept.best) === JSON.stringify(leaving.kept.best) && JSON.stringify(lapKept.best) === JSON.stringify(leaving.kept.best) && lapKept.row === `Best ${taken(leaving.kept.best['victory-lap'])}. Run it again from its start.`, JSON.stringify(lapKept));
-    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 27 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
+    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 36 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
   }
   check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | ') || `${said.warnings.length} warnings`);
   await context.close();

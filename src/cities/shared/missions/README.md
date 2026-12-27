@@ -23,7 +23,7 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `finish.js` | what the tracker says when a mission or an Easter egg is finished (or a race is run again), for how long, and whose turn it is |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
 | `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, which step is next, time left; and what's just been finished), the toast, the list (with its arrows: back to a find, to follow a mission, or to the nearest place not found yet) |
-| `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 7 missions (2 of them races, to be run again) |
+| `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 8 missions (2 of them races, to be run again) |
 | `packs/sf.js` | a start on San Francisco's. Not switched on |
 
 No three.js anywhere in here, and nothing is added to the scene: no mesh, no material, no light.
@@ -306,7 +306,7 @@ Norfolk's pack was written in four rounds. The second is the pattern for more pl
 
 1. Stand at the place in the game and look at it. Write what's there, not what the map calls it.
 2. Give a place a `near` circle that doesn't overlap another place's (the unit check refuses two that do), so walking up to one thing finds one thing.
-3. If a mission walks between places, say each point once and use it for both the place and the step (`SECOND` in `packs/norfolk.js`).
+3. If a mission walks between places, say each point once and use it for both the place and the step (`SECOND` and `SHORE` in `packs/norfolk.js`). A walk can be made of places the pack already has: move their triggers into one such table, and nothing about the places changes.
 4. Name a `chunk` only for something built in its own time that the place is about (the avenue's trees).
 5. Run both checks. The browser one is what says a point is on ground that can be walked to, out of doors.
 6. Give a place a `hint` that says roughly where it is and what, without its name. It's what the list has for it until it's found, and what the tracker has under "Somewhere new" when the way to it is shown.
@@ -334,3 +334,10 @@ For a race (`lap()` and `lengths` in `packs/norfolk.js`):
 3. Run the browser check and read what it measures ("victory-lap: 361 m, 69 s of 90"). Set `within` so a sprint has time in hand and a jog (3.3 m/s) hasn't.
 4. Say `again: true` if a better time is worth coming back for: a lap, a dash. Leave it off a race that's a journey, which is done when it's done.
 5. A city can have more than one. Give each a mark of its own, out of reach of every other entry's place, so that standing on it starts that race and nothing else (the unit check holds Norfolk's second, along the pool's rim, to that). Each keeps its own best time and has its own line in the list.
+
+For a walk that comes after another ("Along the Shore", after "Down to the River"):
+
+1. Say `after: ['the-first']`. Until that's done its row in the list says "After …" and has no steps or arrow, and nothing of it is done by walking its places: they're found as places, and no more.
+2. Begin it near where the first ends, and take it one way: the unit check holds the shore walk to going west and then north, a stroll from each step to the next.
+3. Read what the browser check measures ("along-the-shore: 663 m on foot, 606 m as the crow flies"). It fails a walk whose way on foot is half as far again as the straight line, which is a walk that's led a dance.
+4. Give it a `done` line about the walking of it, as every mission has.

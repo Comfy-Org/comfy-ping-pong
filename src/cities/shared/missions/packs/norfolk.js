@@ -1,7 +1,7 @@
 /**
  * Norfolk's pack: what there is to find round Scope Plaza, on the way down to the river, and in
  * the parts of town built out since (cities/norfolk/index.js names this file as the city's
- * `missions`). Twenty-four places, nine Easter eggs and seven missions.
+ * `missions`). Twenty-four places, nine Easter eggs and eight missions.
  *
  * Everything is where the scene has it, in the scene's own frame (cities/norfolk/frame.js: +x
  * east-south-east, +z south-south-west, metres). Each point is on ground a walker can get to from
@@ -14,6 +14,9 @@
  *
  * Each mission and each Easter egg has a line of its own for the tracker to say when it's finished
  * (`done`): short, and about the doing of it, where its `note` is about the thing.
+ *
+ * The walk along the shore comes after the walk down to the river, as the dome's missions come one
+ * after another: the river's are a pair. Its steps are six of the places above, by their own points.
  *
  * The two races can be run again (`again`): the lap of the dome, and the length of the pool and
  * back. Each has its best time kept, and said in the list. The lap the other way round is an
@@ -81,6 +84,26 @@ const SECOND = {
   footbridge: { type: 'near', at: [95, 958], r: 14 },
   /** The two rings of jets in the paving at the market's landing: this far out is the outer ring and a stride. */
   jets: { type: 'near', at: [-74.8, 1037.7], r: 10 },
+};
+
+/**
+ * The shore, from the marina in the east to the ship in the west: six places the pack has had since
+ * its first two sets. Each is said once here, and is both a place to find and a step of the walk
+ * along the water ("Along the Shore", below), as the second set's are of Crosstown.
+ */
+const SHORE = {
+  /** The basin's quay, behind its breakwater. */
+  marina: { type: 'near', at: [16, 1073], r: 16 },
+  /** The rail at the foot of the city, where the street down through town gives out. */
+  rail: { type: 'near', at: [-129, 1073], r: 16 },
+  /** On the lawn in front of the stage, which faces west down the park. */
+  roof: { type: 'near', at: [-268, 1024.6], r: 12 },
+  /** The middle of the park's great lawn. */
+  lawn: { type: 'near', at: [-373, 958], r: 22 },
+  /** The ring of jets at the park's north gate. */
+  fountain: { type: 'near', at: [-382, 898.6], r: 12 },
+  /** The pier beside the hull, where the river walk ends. */
+  ship: { type: 'near', at: [-427.5, 777], r: 16 },
 };
 
 /**
@@ -176,25 +199,25 @@ export const pack = {
       id: 'riverfront', kind: 'discovery', title: 'The Riverfront',
       note: 'Open water at the foot of the city, and a rail to lean on.',
       hint: 'Where downtown runs out',
-      trigger: { type: 'near', at: [-129, 1073], r: 16 },
+      trigger: SHORE.rail,
     },
     {
       id: 'marina', kind: 'discovery', title: 'The Marina',
       note: 'A basin cut into the shore, behind its breakwater.',
       hint: 'East along the water',
-      trigger: { type: 'near', at: [16, 1073], r: 16 },
+      trigger: SHORE.marina,
     },
     {
       id: 'festival-lawn', kind: 'discovery', title: 'Festival Lawn',
       note: 'A great sweep of grass facing the river.',
       hint: 'Grass by the river, to the west',
-      trigger: { type: 'near', at: [-373, 958], r: 22 },
+      trigger: SHORE.lawn,
     },
     {
       id: 'battleship-pier', kind: 'discovery', title: 'Battleship Pier',
       note: 'A grey hull longer than the block it is moored beside.',
       hint: 'Past the lawn, where the river walk ends',
-      trigger: { type: 'near', at: [-427.5, 777], r: 16 },
+      trigger: SHORE.ship,
     },
 
     // ------------------------------------------------------------ the second set: built out since
@@ -232,17 +255,16 @@ export const pack = {
       trigger: SECOND.jets,
     },
     {
-      // On the lawn in front of the stage, which faces west down the park.
       id: 'sail-roof', kind: 'discovery', title: 'The Sail Roof',
       note: 'A stage under a white roof drawn up to two peaks, facing the lawn.',
       hint: 'A white roof by the river, like a tent',
-      trigger: { type: 'near', at: [-268, 1024.6], r: 12 },
+      trigger: SHORE.roof,
     },
     {
       id: 'tail-fountain', kind: 'discovery', title: 'The Tail Fountain',
       note: 'A split tail in weathered metal, rising out of a ring of jets.',
       hint: 'Water at the north gate of the riverside park',
-      trigger: { type: 'near', at: [-382, 898.6], r: 12 },
+      trigger: SHORE.fountain,
     },
 
     // ------------------------------------------------------------ the third set: views
@@ -413,6 +435,24 @@ export const pack = {
         { title: 'Theatre Row', trigger: { type: 'near', at: [-168, 274], r: 16 } },
         { title: 'The old high street', trigger: { type: 'near', at: [-176, 852], r: 16 } },
         { title: 'The water’s edge', trigger: { type: 'near', at: [-129, 1073], r: 18 } },
+      ],
+      effect: ['fanfare', 'gull'],
+    },
+    {
+      // The river's second: it isn't asked for until the walk down to the water is done. West along the shore from the
+      // marina, past the rail that walk ended at, through the park, and north to the ship: about half a mile on foot.
+      id: 'along-the-shore', kind: 'mission', title: 'Along the Shore',
+      note: 'West along the water from the marina, as far as the ship.',
+      done: 'The river on the left hand, all the way to the ship.',
+      after: ['to-the-river'],
+      order: 'sequence',
+      steps: [
+        { title: 'The marina', trigger: SHORE.marina },
+        { title: 'The rail at the water', trigger: SHORE.rail },
+        { title: 'The white roof', trigger: SHORE.roof },
+        { title: 'The great lawn', trigger: SHORE.lawn },
+        { title: 'The fountain at the gate', trigger: SHORE.fountain },
+        { title: 'The ship', trigger: SHORE.ship },
       ],
       effect: ['fanfare', 'gull'],
     },

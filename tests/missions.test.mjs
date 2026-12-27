@@ -2261,7 +2261,7 @@ test('Norfolk’s fourth set: a lap of the dome against the clock, the same lap 
   const pack = definePack(norfolkPack);
   const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
   const count = (kind) => pack.entries.filter((e) => e.kind === kind).length;
-  assert.deepEqual([count('discovery'), count('egg'), count('mission')], [24, 9, 7]);
+  assert.deepEqual([count('discovery'), count('egg'), count('mission')], [24, 9, 8]);
 
   const lap = by['victory-lap'];
   const circle = by['full-circle'].trigger.of.map((t) => t.at);
@@ -2403,7 +2403,7 @@ test('Norfolk: every mission and every Easter egg has a line of its own for when
     assert.ok(!lines.has(e.done), `${e.id} says what ${lines.get(e.done)} says`);
     lines.set(e.done, e.id);
   }
-  assert.equal(lines.size, 16);
+  assert.equal(lines.size, 17);
   // A mission's line says how many steps it had; an egg has none to count.
   assert.deepEqual([finish(pack.entries.find((e) => e.id === 'victory-lap')).steps, finish(pack.entries.find((e) => e.id === 'widdershins')).steps], [5, 0]);
 });
@@ -2584,6 +2584,70 @@ test('Norfolk: asked for somewhere new over and over, every place is led to, eac
   assert.ok(pack.entries.some((e) => e.kind === 'egg' && !engine.has(e.id)));
 });
 
+test('Norfolk: Along the Shore comes after the walk down to the river, and is six of the shore’s places in order, by their own points', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const shore = by['along-the-shore'];
+  const PLACES = ['marina', 'riverfront', 'sail-roof', 'festival-lawn', 'tail-fountain', 'battleship-pier'];
+  // The river's second, as the dome has a second and a third: in order, and no race.
+  assert.deepEqual([shore.kind, shore.after, shore.trigger.type, shore.trigger.within ?? null, shore.again, shore.guide], ['mission', ['to-the-river'], 'sequence', null, false, true]);
+  assert.deepEqual(shore.steps.map((st) => st.title), ['The marina', 'The rail at the water', 'The white roof', 'The great lawn', 'The fountain at the gate', 'The ship']);
+  // Each step is a place's own point and reach: said once in the pack, so moving the place moves the step.
+  assert.deepEqual(shore.trigger.of.map((t) => [t.type, t.at, t.r]), PLACES.map((id) => ['near', by[id].trigger.at, by[id].trigger.r]));
+  // It goes one way: west along the water (the frame's +x is east), then north from the park to the ship (+z is south).
+  const at_ = shore.trigger.of.map((t) => t.at);
+  for (let i = 1; i < at_.length; i++) assert.ok(at_[i][0] < at_[i - 1][0], `${PLACES[i]} isn’t west of ${PLACES[i - 1]}`);
+  for (let i = 3; i < at_.length; i++) assert.ok(at_[i][1] < at_[i - 1][1], `${PLACES[i]} isn’t north of ${PLACES[i - 1]}`);
+  // A stroll between each and the next, and about half a mile in all, as the crow flies.
+  const legs = at_.slice(1).map((p, i) => Math.hypot(p[0] - at_[i][0], p[1] - at_[i][1]));
+  assert.ok(legs.every((d) => d > 40 && d < 200), legs.map(Math.round).join());
+  const whole = legs.reduce((a, b) => a + b, 0);
+  assert.ok(whole > 500 && whole < 800, `${Math.round(whole)} m`);
+  // It begins a short way east of where the walk down to the river ends, and passes that spot second.
+  const ends = by['to-the-river'].trigger.of.at(-1).at;
+  assert.deepEqual(ends, at_[1]);
+
+  const walker = (found = {}) => {
+    const engine = new Engine(pack, { store: memoryStore({ v: 1, found, parts: {} }) });
+    const said = [];
+    engine.on('found', ({ entry }) => said.push(`found ${entry.id}`));
+    engine.on('step', ({ entry, done, total, step }) => said.push(`step ${entry.id} ${done}/${total} ${step}`));
+    return { engine, said, go: (id) => engine.update(0.25, at(...by[id].trigger.at)) };
+  };
+  // Before the walk down to the river is done it isn't asked for: the places are found, and no step is.
+  const early = walker();
+  for (const id of PLACES) early.go(id);
+  assert.deepEqual(early.said, PLACES.map((id) => `found ${id}`));
+  assert.deepEqual(early.engine.journal().find((r) => r.id === 'along-the-shore').waits, ['Down to the River']);
+  assert.equal(early.engine.follow('along-the-shore'), false);
+  // With that done, and the places found already: followed, it's pointed at the marina, and the first step is named.
+  const found = Object.fromEntries(['to-the-river', ...PLACES].map((id) => [id, 1]));
+  const second = walker(found);
+  const row = second.engine.journal().find((r) => r.id === 'along-the-shore');
+  assert.deepEqual([row.waits, row.follow, row.count, row.within], [[], true, [0, 6], 0]);
+  assert.equal(second.engine.follow('along-the-shore'), true);
+  const from = at(-129, 1073);
+  assert.deepEqual([second.engine.way(from).x, second.engine.way(from).z, second.engine.next(from).title, second.engine.clock()], [16, 1073, 'The marina', null]);
+  // The wrong way round is no way: from the ship back to the marina only the first step is done, at the very end.
+  for (const id of [...PLACES].reverse()) second.go(id);
+  assert.deepEqual(second.said, ['step along-the-shore 1/6 The marina']);
+  // In order, each step is said as it's done, the way is to the next, and the last finishes it.
+  for (const [i, id] of PLACES.entries()) {
+    if (i === 0) continue;
+    assert.deepEqual([second.engine.way(from).x, second.engine.way(from).z, second.engine.next(from).title], [...by[id].trigger.at, shore.steps[i].title], id);
+    second.go(id);
+  }
+  assert.deepEqual(second.said.slice(1), [...[2, 3, 4, 5].map((n) => `step along-the-shore ${n}/6 ${shore.steps[n - 1].title}`), 'found along-the-shore']);
+  assert.ok(second.engine.has('along-the-shore') && second.engine.chosen === null && second.engine.current() === null);
+  // Its line, for the tracker: what was done, and how many steps it had.
+  assert.deepEqual([finish(shore).note, finish(shore).steps], ['The river on the left hand, all the way to the ship.', 6]);
+  // Walked for the first time, with nothing found: each place is found as its step is done.
+  const fresh = walker({ 'to-the-river': 1 });
+  for (const id of PLACES) fresh.go(id);
+  assert.deepEqual(fresh.said.filter((x) => x.startsWith('found ')), [...PLACES.map((id) => `found ${id}`), 'found along-the-shore']);
+  assert.equal(fresh.said.filter((x) => x.startsWith('step ')).length, 5);
+});
+
 test('Norfolk: every mission whose turn has come can be followed from the first, and each is then pointed somewhere inside the city’s walk', () => {
   const pack = definePack(norfolkPack);
   const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
@@ -2623,6 +2687,12 @@ test('Norfolk: every mission whose turn has come can be followed from the first,
   assert.deepEqual([second.way(from).x, second.way(from).z, second.next(from).title, second.clock()], [...by['two-lengths'].trigger.of[0].at, 'On your marks: west end, standing', null]);
   assert.equal(second.follow('full-circle'), true);
   assert.ok(by['full-circle'].trigger.of.some((t) => t.at[0] === second.way(from).x && t.at[1] === second.way(from).z));
+  // The river's second, when the walk down to it is done: from the marina.
+  assert.equal(fresh.follow('along-the-shore'), false);
+  const river = having('to-the-river');
+  assert.deepEqual(can(river), ['plaza-rounds', 'along-the-shore', 'crosstown', 'postcards']);
+  assert.equal(river.follow('along-the-shore'), true);
+  assert.deepEqual([river.way(from).x, river.way(from).z, river.next(from).title], [...by.marina.trigger.at, 'The marina']);
   const third = having('plaza-rounds', 'full-circle');
   assert.equal(third.follow('victory-lap'), true);
   const mark = by['victory-lap'].trigger.of[0];
