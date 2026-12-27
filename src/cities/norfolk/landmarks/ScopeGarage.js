@@ -173,6 +173,24 @@ function flutedBay(walls, x, z, turn, sections) {
   walls.add(panel, x, 0, z, turn);
 }
 
+// Return the first bay around the stair head. The coping wraps the
+// outer corner, but the foot stays on the existing wall strip. Stop
+// at the side of the cheek so the two sloping rails remain open.
+export function garageReturn({ trim, walls, stone, cap }, point, start, end, turn, street) {
+  const [x, z] = point((start + end) / 2);
+  const span = end - start, head = rim(0);
+  trim.box(span, 0.28, 0.43, x, street, z, turn);
+  const section = (y, overhang, inset) =>
+    [y, span + overhang - inset, 0.44, (overhang + inset) / 2, 0];
+  flutedBay(walls, x, z, turn, [
+    section(street + 0.28, 0.02, 0.04), section(street + 0.51, 0.02, 0.04),
+    section(head - 0.59, 0.82, 0.015), section(head - 0.21, 0.82, 0.015),
+  ]);
+  stone.add(casting([section(head - 0.21, 0.82, 0), section(head - 0.12, 0.85, 0)], 0.07), x, 0, z, turn);
+  cap.add(casting([section(head - 0.12, 0.88, 0), section(head - 0.025, 0.88, 0),
+    section(head, 0.85, 0.024)], 0.08), x, 0, z, turn);
+}
+
 export function garageWall({ walls, cap, trim, stone }, turn, street) {
   for (let i = 0; i < bays; i++) {
     const [x, z] = garden.point((i + 0.5) * pitch);

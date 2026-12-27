@@ -3,7 +3,7 @@ import { banks, panels } from './props/WalkRuns.js';
 import { inletPanels } from './props/BoulevardWalk.js';
 import { STREET } from './landmarks/Podium.js';
 import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js';
-import { cornerStair, exhibition } from './landmarks/ExhibitionCanopy.js';
+import { cornerStair, garageStair, exhibition } from './landmarks/ExhibitionCanopy.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { FRONTAGE, leafTints } from './materials.js';
 import { medianIsland, medianSection, carriagewayEdges } from './Median.js';
@@ -91,7 +91,15 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
   // One-based panel numbers in traffic order. Pair the stands on
   // either side of the entrance and leave the stair and door fans clear.
   saintPauls.margins.push({ bank: curb, start: 0.31, end: 1.28, bins: [4, 19, 34, 49], racks: [11, 12, 41, 42] });
-  brick.shape([point(0, 0), point(1, 14.9), ...rim, point(115, 10.6), point(117, 0)]);
+  // Continue the gutter to the garage curve, breaking the raised
+  // stones at the Bute ramp and its inlet. The brick bed runs behind
+  // the whole bend, under both approaches to the crossing.
+  const tail = bank.map(at => at(0.15)).filter(([, z]) => z >= -21 && z < 3.8);
+  sidewalkKerb([rim.at(-1), ...tail.filter(([, z]) => z < -6)], kerbs, mass, shadows);
+  sidewalkKerb([...tail.filter(([, z]) => z > -1.1), [125.1, 3.8]], kerbs, mass, shadows);
+  brick.shape([point(0, 0), point(1, 14.9), ...rim, ...tail, [125.1, 3.8],
+    [124.21, 6.96], [117.4, 7.57], [112.6, 6.64], [109.4, 5.12], [105.88, -4.85],
+    point(121.5, 0)]);
   // Roll the two lawn corners away from the stairs. Stay inside the
   // verge between the retaining wall and the through sidewalk.
   const curve = (a, b, c) => Array.from({ length: 9 }, (_, i) => {
@@ -114,27 +122,46 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
     const a = at(0, -half), b = at(length, -half);
     return { a, b, left: along(a), right: along(b) };
   });
+  const mix = (a, b, u) => a.map((x, i) => x + u * (b[i] - x));
   const join = t => {
     // Extend the nearer segment through small gaps at the bends.
     const distance = s => Math.max(s.left - t, t - s.right, 0);
     const { a, b, left, right } = inner.reduce((p, q) => distance(p) <= distance(q) ? p : q);
     const f = (t - left) / (right - left);
-    return [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1])];
+    return mix(a, b, f);
   };
-  const approach = (axis, width, base, flare = 0, edge = join) => {
+  const approach = (axis, width, base, flare = 0, edge = join, files = 2) => {
     const [x, z] = point(axis, base), [u, v] = edge(axis);
     const length = Math.hypot(u - x, v - z);
     const at = (t, d) => {
       // Start square to the last tread. Fan both halves to the walk,
       // sharing the centre joint all the way to the granite sill.
       const a = point(axis - d, base), b = edge(axis - d * (1 + 2 * flare / width));
-      return a.map((value, i) => value + (b[i] - value) * t / length);
+      return mix(a, b, t / length);
     };
-    landings.push({ at, width, length });
+    landings.push({ at, width, length, files });
   };
   for (const { t, width } of stairs) {
     approach(t, width, run, 1.1);
   }
+  // Fan the last slab clear of the tree grate. The inner sidewalk
+  // changes bearing here, so fit the two ends to their own segments.
+  approach(garageStair.t, garageStair.width, garageStair.run, 0.26, join, 3);
+
+  // Return the landing along the inside of the walk to the Bute
+  // crossing. Make the outer corners follow the sidewalk bank
+  // and ease the inner border around the grove, one slab at a time.
+  const wing = garageStair.width / 2 + 0.52;
+  const stop = inner.find(s => s.left < garageStair.t && s.right > garageStair.t);
+  const finish = stop.right - garageStair.t;
+  const margin = t => 3.24 + 1.62 * (1 - t / finish) ** 2;
+  const returnWalk = (t, d) => {
+    const station = garageStair.t + wing + t;
+    const next = point(station, margin(wing + t));
+    return mix(next, join(station), 0.5 + d / 3.6);
+  };
+  landings.push({ at: returnWalk, width: 3.6, length: finish - wing });
+
   // Cut a separate pair of flags to each aisle of the corner stair.
   // The far sill follows the skew sidewalk, leaving the signal and
   // first tree in the brick margin on opposite sides of the apron.
@@ -144,7 +171,6 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
   // Sweep the Brambleton walk around the signal. The last full slab
   // and its granite band share a straight edge with the north aisle.
   const span = 8.3, width = 3.2, bend = (span - 0.3) * 4 / 5;
-  const mix = (a, b, u) => a.map((x, i) => x + u * (b[i] - x));
   const fan = (t, d) => {
     const u = Math.min(t, bend) / span, v = d / width + 0.5;
     const x = 66.55 + 3.15 * v, z = -129.79 + 0.59 * v;
@@ -437,8 +463,17 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   landings.push({ at: apronEdge, width: 3, length: 2 * throat });
   // Keep the turf behind the whole sweeping curb. The grove sits in
   // the widening wedge between the ramp and the diagonal plaza wall.
-  grass.shape([[57, 15.56], [105.88, -4.85], [110.9, 4.93],
+  // Sweep the planted corner out from the return wall towards the
+  // approach flags, then turn it back inside the garage gutter.
+  const verge = (t, d) => exhibition.point(garageStair.t + t, d);
+  const shoulder = [
+    ...bend(verge(4.56, -0.16), verge(4.56, 2.6), verge(8.6, 2.6)),
+    ...bend(verge(13.9, 2.6), verge(16.42, 2.6), verge(16.42, 0.62)),
+    verge(16.42, 0.26),
+  ];
+  grass.shape([[57, 15.56], ...shoulder,
     ...grove.slice().reverse().map(([x, z]) => [x, z - 0.19]), [60.1, 15.31]]);
+  kerbs.ribbon(shoulder, 0.24, false);
   // Separate the poured dock apron from the ramp. Leave the full
   // width of the east-west walk level in front of the service door.
   // Taper the slab field gently to the drive. Each outer course

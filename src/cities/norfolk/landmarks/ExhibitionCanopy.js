@@ -34,6 +34,13 @@ const axis = 2.2, cornerRun = 7.56;
 export const cornerStair = {
   t: axis, width: 8.4, run: cornerRun, landing: 3.36, top: point(axis), bottom: point(axis, cornerRun),
 };
+// At the garage turn the survey line runs to the middle of the
+// sidewalk. Keep the north cheek against the tree and widen towards
+// the return, ending the lower flight behind the concrete through walk.
+const foot = length + 0.4, garageRun = 5.2;
+export const garageStair = {
+  t: foot, width: 4.8, run: garageRun, top: point(foot), bottom: point(foot, garageRun),
+};
 export const exhibition = { rim, stairs, point, along, start, end, run, landing: 3.52 };
 
 // Both inverted shells bear on square fluted plinths. Build these
@@ -137,8 +144,8 @@ export function exhibitionWall({ walls, cap, trim, stone, border }, point, first
   }
 }
 
-// A second, lower line of planting follows the long lawn between
-// the corner stair and the exhibition steps. Step it down at both
+// A second, lower line of planting follows the lawns on either
+// side of the exhibition entrance. Step it down at both
 // ends, clipping the returns back behind the stair approaches.
 export function stairGarden(parts, first, last, turn, street, shadows, colliders) {
   const { walls, trim, cap, stone, border } = parts;

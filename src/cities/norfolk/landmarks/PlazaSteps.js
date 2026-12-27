@@ -88,18 +88,22 @@ export function tier(f, parts, back, front, level, width, axis) {
   }
 }
 
-export function entranceStep(f, parts, back, front, end, level, y, rise) {
+export function entranceStep(f, parts, back, front, end, level, y, rise, onTerrace) {
   const rail = railAxis(f), bed = f.charlotte ? 0.24 : 0.18;
-  const cuts = f.corner ? [-f.width / 2, -bed, bed, f.width / 2]
-    : [-f.width / 2, -rail - bed, -rail + bed, rail - bed, rail + bed, f.width / 2];
+  // Along Saint Pauls the granite follows the outer cheeks instead of
+  // an interior rail. Keep the rest level and carry brick over the head.
+  const half = f.width / 2;
+  const cuts = onTerrace ? [-half, -half + 0.24, half - 0.24, half]
+    : f.corner ? [-half, -bed, bed, half]
+    : [-half, -rail - bed, -rail + bed, rail - bed, rail + bed, half];
   for (let i = 1; i < cuts.length; i++) {
     const width = cuts[i] - cuts[i - 1], axis = cuts[i] - width / 2;
-    const granite = i % 2 === 0;
+    const granite = i % 2 === (onTerrace ? 1 : 0);
     const [x, z] = f.at(0, axis);
     const slab = stairSlab(front, end, level, y, rise, width);
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
     if (front <= back) continue;
-    if ((f.grand || f.corner) && !granite) tier(f, parts, back, front, level, width, axis);
+    if ((f.grand || f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
     else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
 }

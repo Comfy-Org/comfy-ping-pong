@@ -3,9 +3,9 @@ import { within, strips } from '../plan.js';
 import { Flat } from '../geometry.js';
 import { concrete, coping, granite, ribbed, bronze, landingBrick, landingStone, stairStone, planterFinish, PAVER } from '../materials.js';
 import { cheekStones, parapet } from './PlazaStone.js';
-import { westGarden, grandStair, tier, entranceStep, footCourse, stoneLanding, stairSlab, entranceRails, charlotteWall } from './PlazaSteps.js';
-import { cornerStair, exhibition, exhibitionSupports, exhibitionWall, stairGarden } from './ExhibitionCanopy.js';
-import { garageDrop, garagePortal, garageWall } from './ScopeGarage.js';
+import { westGarden, grandStair, entranceStep, footCourse, stoneLanding, stairSlab, entranceRails, charlotteWall } from './PlazaSteps.js';
+import { cornerStair, garageStair, exhibition, exhibitionSupports, exhibitionWall, stairGarden } from './ExhibitionCanopy.js';
+import { garageDrop, garagePortal, garageReturn, garageWall } from './ScopeGarage.js';
 import { northWall } from './NorthPlaza.js';
 import { Parts } from './parts.js';
 
@@ -16,16 +16,16 @@ export const STREET = -RISERS * RISE;
 
 /** Each mapped flight runs from the sidewalk to a vertex of the plaza.
  * The broad Monticello approach has two landings between its three runs. */
-function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand = false, corner = false, north = false } = {}) {
+function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand = false, corner = false, garage = false, north = false } = {}) {
   const dx = bottom[0] - top[0], dz = bottom[1] - top[1];
   const length = Math.hypot(dx, dz);
   const u = dx / length, v = dz / length;
   const at = (along, across = 0) => [top[0] + along * u + across * v, top[1] + along * v - across * u];
   const end = length - clearance;
-  const breaks = end > 14 ? [4, 7] : end > 6 ? [6] : [];
+  const breaks = end > 14 ? [4, 7] : (garage || end > 6) ? [6] : [];
   // Spread the three shallow runs down Monticello, keeping the full
   // through walk beyond the last riser and the same eleven rises.
-  const tread = grand ? 0.48 : charlotte ? 0.34 : breaks.length === 2 ? 0.46 : 0.38;
+  const tread = grand ? 0.48 : (charlotte || garage) ? 0.34 : breaks.length === 2 ? 0.46 : 0.38;
   const run = Math.min(tread, end / RISERS);
   const spare = end - RISERS * run;
   // Divide the extra depth between the head and the intermediate terraces.
@@ -42,7 +42,7 @@ function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand 
     steps.push({ start, end: t, y, landing: extra > 0 });
   }
   profile.push([end, steps.at(-1).y]);
-  return { top, u, v, at, steps, width, grand, charlotte, corner, north, end, run, profile, turn: Math.atan2(u, v) };
+  return { top, u, v, at, steps, width, grand, charlotte, corner, garage, north, end, run, profile, turn: Math.atan2(u, v) };
 }
 
 // Fold one sheet over each tread. World-space depth and the height returned
@@ -59,12 +59,11 @@ function stairs(f, parts, shadows, onTerrace) {
     const back = start ? start - 0.024 : upperLanding;
     const level = start ? y : 0.006;
     const front = landing ? end - run : back;
-    if (f.grand || f.charlotte || f.corner) {
-      entranceStep(f, parts, back, front, end, level, y, RISE);
+    if (f.grand || f.charlotte || f.corner || onTerrace) {
+      entranceStep(f, parts, back, front, end, level, y, RISE, onTerrace);
       continue;
     }
-    if (landing && onTerrace) tier(f, parts, back, front, level, width, 0);
-    else if (landing && f.north) stoneLanding(f, parts.flags, back, front, level);
+    if (landing && f.north) stoneLanding(f, parts.flags, back, front, level);
     else if (landing) {
       const depth = front - back;
       const border = PAVER;
@@ -173,6 +172,9 @@ export function buildPodium(plaza, paths, hall, shadows) {
     } else if (path.id === 400696227) {
       const { bottom, top, width } = cornerStair;
       flights.push(flight(bottom, top, width, { clearance: 0, corner: true }));
+    } else if (path.id === 400696228) {
+      const { bottom, top, width } = garageStair;
+      flights.push(flight(bottom, top, width, { clearance: 0, garage: true }));
     } else if (path.id === 400696225) {
       // Stop the last riser on the plaza side of each through walk.
       flights.push(flight(bottom, top, 4.8, { clearance: 1.57, north: true }));
@@ -182,11 +184,11 @@ export function buildPodium(plaza, paths, hall, shadows) {
   // openings drive the parapet, collision strips and stepped surface.
   const rim = plaza.ring.slice();
   const [north, south] = exhibition.stairs;
-  rim.splice(exhibition.rim + 1, 0, cornerStair.top, north.top, south.top);
+  rim.splice(exhibition.rim + 1, 1, cornerStair.top, north.top, south.top, garageStair.top);
   for (const { bottom, top, width } of exhibition.stairs) flights.push(flight(bottom, top, width, { clearance: 0 }));
   for (const f of flights) {
     const { width } = f;
-    const onTerrace = f.top === north.top || f.top === south.top;
+    const onTerrace = f.garage || f.top === north.top || f.top === south.top;
     stairs(f, parts, shadows, onTerrace);
     if (f.grand || f.charlotte) footCourse(f, terraceWalk, parts.flags, STREET);
     if (f.charlotte || f.corner) entranceRails(f, parts, shadows, colliders);
@@ -195,9 +197,9 @@ export function buildPodium(plaza, paths, hall, shadows) {
       const offset = side * (width / 2 + 0.22);
       cheek(f, offset, parts, shadows);
       const sideWall = [f.at(0, offset - 0.22), f.at(f.end, offset - 0.22), f.at(f.end, offset + 0.22), f.at(0, offset + 0.22)];
-      // The Charlotte walk passes directly across the ends. Limit
-      // outward rounding of these collision strips to ten centimetres.
-      colliders.push(...strips(sideWall, { step: f.charlotte ? 0.1 : 0.55 }));
+      // Keep the angled cheek boxes close to the stone where the
+      // through walk passes directly across the bottom of the stair.
+      colliders.push(...strips(sideWall, { step: f.charlotte || f.garage ? 0.1 : 0.55 }));
     }
   }
 
@@ -228,10 +230,22 @@ export function buildPodium(plaza, paths, hall, shadows) {
     }
     const left = opening(a), right = len - opening(b);
     if (right <= left) continue;
-    const edge = [point(left, -0.24), point(right, -0.24), point(right, 0.24), point(left, 0.24)];
-    colliders.push(...strips(edge, { step: 0.8 }));
+    // Narrow the collision strips at the two jambs only. Rounding
+    // the diagonal wall to whole bays pinches the upper landing.
+    const wallStrip = (l, r, step) => {
+      const edge = [point(l, -0.24), point(r, -0.24), point(r, 0.24), point(l, 0.24)];
+      colliders.push(...strips(edge, { step }));
+    };
+    if (b === garageStair.top) {
+      wallStrip(left, right - 1.6, 0.8);
+      wallStrip(right - 1.6, right, 0.1);
+    } else wallStrip(left, right, a === garageStair.top ? 0.1 : 0.8);
     if (a === plaza.ring[10]) {
       northWall(parts, point, len, turn, STREET, shadows, colliders, plaza);
+      continue;
+    }
+    if (a === garageStair.top) {
+      garageReturn(parts, point, left + 0.44, len, turn, STREET);
       continue;
     }
     if (a === plaza.ring[16]) {
@@ -251,6 +265,10 @@ export function buildPodium(plaza, paths, hall, shadows) {
     if (last <= first) continue;
     if (a === cornerStair.top) {
       stairGarden(parts, cornerStair.t + first + 0.42, north.t - north.width / 2 - 0.46, turn, STREET, shadows, colliders);
+    }
+    if (a === south.top) {
+      stairGarden(parts, south.t + south.width / 2 + 0.46, garageStair.t - garageStair.width / 2 - 0.46,
+        turn, STREET, shadows, colliders);
     }
     if (b === north.top || a === south.top) {
       exhibitionWall(parts, point, first, last - first, turn, STREET, shadows);
