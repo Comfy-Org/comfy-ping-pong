@@ -71,25 +71,50 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
   // between shutters. The half pairs at the two ends keep the same pitch.
   // Door colours and the height of the dark inset panels are estimates.
   const oxide=finish.darkDoor.clone(),faded=shutter.clone();
-  oxide.color.set('#603f39');
+  oxide.color.set('#584541');
   oxide.emissive.set('#442529');
-  faded.color.set('#745b52');
+  faded.color.set('#78635b');
   faded.emissive.set('#573832');
   const courses=courtFinish(eave);
   // SF Tourism Tips boarding-line photo. The closed bays read as
   // alternating bands of weathered steel below a deep lintel shadow.
   const recess=shade.clone();
   recess.color.set('#282529');
+  // The approach looks straight across at the darker lower band of
+  // Pier 31. Carry the lintel shadow and sill returns across each bay.
+  const steel=sash.clone();
+  steel.color.set('#393c3d');
+  steel.emissive.set('#393432');
+  const band=concrete.clone();
+  band.color.set('#918c81');
+  band.emissive.set('#807c75');
+  function freightLights(w,a,b,low,high,column){
+    // Full depth jambs, grouped four-high lights and an inset upper
+    // vent. The head and sill project past the face of the concrete.
+    lights(w,a,b,low,high,column,4,steel);
+    const split=low+(high-low)*.75;
+    w.box(steel,a,b,split-.048,split+.048,-.155,-.055);
+    for(const x of [a,b])w.box(steel,x-.044,x+.044,low,high,-.20,-.065);
+    w.box(recess,a,b,high-.095,high,-.24,.015);
+    w.box(sill,a-.08,b+.08,low-.12,low,-.23,.16);
+    w.panel(shade,a-.06,b+.06,low-.20,low-.12,.016);
+  }
+  const grey=shutter.clone();
+  grey.color.set('#534c48');
+  grey.emissive.set('#403d3c');
   function loadingDoor(w,left,right,head,index){
     const bottom=.15,top=head-.42;
     w.box(recess,left,right,.12,head,-.65,-.57);
-    const panels=[bottom,1.5,2.64,3.68,top];
+    const panels=[bottom,1.28,2.44,3.57,top];
     for(let j=1;j<panels.length;j++){
       const y=panels[j-1];
-      w.panel((j+index)%4===0?faded:oxide,left,right,y,panels[j],-.53);
+      const panel=index%5===2 ? grey : (j+index)%4===0 ? faded : oxide;
+      w.panel(panel,left,right,y,panels[j],-.53);
       w.box(recess,left,right,y,y+.095,-.54,-.39);
     }
     w.box(recess,left,right,top,head,-.55,-.21);
+    w.box(steel,left+.33,right-.33,head-.095,head,-.25,.045);
+    w.box(shade,left,right,.095,.15,-.54,.014);
     for(const [x,dx] of [[left,.11],[right,-.11]]){
       w.panel(recess,x-.075,x+.075,.12,head,-.16);
       batch.quad(shade,w.point(x,.12,-.56),w.point(x+dx,.12,-.15),
@@ -97,28 +122,49 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
     }
   }
   function side(w,loading=false){
-    const bays=Math.round(w.length/9.45), pitch=w.length/bays, head=loading?4.83:5.1;
-    const low=loading?5.46:5.76, high=loading?7.32:7.51;
+    const bays=Math.round(w.length/9.45), pitch=w.length/bays, head=loading?4.55:5.1;
+    const low=loading?5.18:5.76, high=loading?7.26:7.51;
     const skin=loading?concrete.clone():concrete;
     if(loading){
       skin.emissiveMap=courses;
-      skin.color.set('#aba99e');
-      skin.emissive.set('#aba599');
+      skin.color.set('#98988d');
+      skin.emissive.set('#989283');
       skin.userData.wallBasis=[w.tx,w.tz];
+      // Shade the head of the continuous concrete pour below the
+      // coping. Keep the bay and formwork pattern in wall metres.
+      skin.onBeforeCompile=shader=>{
+        shader.vertexShader='varying vec2 loadingUV;\n'+shader.vertexShader.replace(
+          '#include <begin_vertex>','#include <begin_vertex>\n loadingUV=uv;');
+        shader.fragmentShader='varying vec2 loadingUV;\n'+shader.fragmentShader.replace(
+          '#include <opaque_fragment>',`
+            float eaves=smoothstep(7.48,8.21,loadingUV.y);
+            float foot=1.-smoothstep(.39,1.65,loadingUV.y);
+            float course=fract(loadingUV.y*1.28);
+            float form=fract(sin(floor(loadingUV.x*.38)+floor(loadingUV.y*1.28)*19.)*317.);
+            outgoingLight*=.98+.07*form-.45*eaves-.22*foot-.06*(1.-smoothstep(0.,.12,course));
+            #include <opaque_fragment>`);
+      };
     }
     w.box(skin,0,w.length,head,low,-.26,0);
     w.box(skin,0,w.length,high,eave,-.26,0);
-    w.box(sill,0,w.length,low-.12,low,-.25,.12);
+    if(loading){
+      // Step the head back under the light projecting cap. Keep the
+      // high openings in the shadow of the continuous eave.
+      w.box(band,0,w.length,eave-.52,eave-.22,-.02,.06);
+      w.box(shade,0,w.length,eave-.22,eave-.18,-.02,.20);
+      w.box(band,0,w.length,head,head+.16,-.02,.058);
+    }else w.box(sill,0,w.length,low-.12,low,-.25,.12);
     w.box(sill,0,w.length,eave-.18,eave-.085,-.25,.15);
     w.box(cap,0,w.length,eave-.085,eave+.055,-.26,.25);
     for(let i=0;i<bays;i++){
       const a=i*pitch,b=a+pitch,center=(a+b)/2;
-      const halfDoor=loading?2.13:(i%4===1?1.66:2.23), left=center-halfDoor,right=center+halfDoor;
+      const halfDoor=loading?1.86:(i%4===1?1.66:2.23), left=center-halfDoor,right=center+halfDoor;
       for(const [start,stop] of [[a,left],[right,b]]){
         w.box(skin,start,stop,.052,head,loading?-.60:-.33,0);
         w.box(sill,start,stop,.067,.48,-.10,.10);
         if(loading){
-          w.panel(sill,start,stop,4.18,4.23,.012);
+          w.box(band,start,stop,.48,1.12,-.02,.04);
+          w.panel(sill,start,stop,3.98,4.03,.012);
           w.panel(sill,start,stop,1.93,1.96,.012);
         }
       }
@@ -130,25 +176,20 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
         w.box(shade,left,right,head-.17,head,-.30,-.025);
         for(const x of [left,right])w.box(sash,x-.042,x+.042,.054,head,-.29,-.11);
       }
-      const bevel=loading?.39:.30,depth=loading?-.53:-.29;
+      const bevel=loading?.31:.30,depth=loading?-.53:-.29;
       for(const [x,dx] of [[left,bevel],[right,-bevel]]){
         batch.triangle(skin,w.point(x,head,0),w.point(x,head-bevel,0),w.point(x+dx,head,0));
         batch.quad(shade,w.point(x,head-bevel,0),w.point(x+dx,head,0),
           w.point(x+dx,head,depth),w.point(x,head-bevel,depth));
       }
-      const width=loading?2.18:pitch*.245;
-      const margin=loading?.51:(pitch-width*2-.48)/2;
+      const width=loading?2.06:pitch*.245;
+      const margin=loading?.42:(pitch-width*2-.48)/2;
       const l=a+margin,r=b-margin;
-      if(loading){
-        for(const x of [l,r-width]){
-          w.box(shade,x,x+width,high-.10,high,-.19,.025);
-          w.box(sash,x-.06,x+width+.06,low-.075,low,-.19,.17);
-        }
-      }
       for(const [start,stop] of [[a,l],[l+width,r-width],[r,b]])
         w.box(skin,start,stop,low,high,-.26,0);
-      lights(w,l,l+width,low,high,10*i);
-      lights(w,r-width,r,low,high,10*i+5);
+      const bank=loading ? freightLights : lights;
+      bank(w,l,l+width,low,high,10*i);
+      bank(w,r-width,r,low,high,10*i+5);
     }
   }
   // NPS visitor court view, looking past the white tensile roof. The
@@ -289,8 +330,8 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
     const axis=wall(p,[p[0]+south.tx,p[1]+south.tz]);
     // The low monitors of Pier 31 clear the coping from the queue.
     // Fit their two glazed banks and projecting caps to the dock view.
-    const half=4.65, top=crown+(pier33?3.02:2.76);
-    const base=top-(pier33?1.04:1.31), lip=pier33 ? .34 : .37;
+    const half=pier33?4.65:5.13, top=crown+(pier33?3.02:2.92);
+    const base=top-(pier33?1.04:1.56), lip=pier33 ? .34 : .63;
     const corners=[[-half,half],[half,half],[half,-half],[-half,-half]].map(([x,d])=>at(axis,x,d));
     for(let j=0;j<4;j++){
       const w=wall(corners[j],corners[(j+1)%4]);
@@ -301,8 +342,10 @@ export function buildSlipShed(batch,wall,glass,finish,near,far,quayCorner,connec
       else{
         const c=w.length/2;
         w.box(concrete,c-.36,c+.36,base,top-.13,-.24,0);
-        lights(w,.12,c-.36,base,top-.26,10*j);
-        lights(w,c+.36,w.length-.12,base,top-.26,10*j+5);
+        lights(w,.12,c-.36,base,top-.26,10*j,3,steel);
+        lights(w,c+.36,w.length-.12,base,top-.26,10*j+5,3,steel);
+        w.box(shade,0,w.length,top-.31,top-.13,.20,lip-.12);
+        w.box(sill,-lip,w.length+lip,top-.18,top-.13,lip-.12,lip+.035);
       }
       const divisions=pier33?4:2;
       for(let k=0;k<=divisions;k++){

@@ -1089,12 +1089,16 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     const road=oppositeArch ? street : (i>=first-2 && i<=last+1) ? landingRoad : roads;
     fill(band(-48,0),-.09,besidePier35?baySurface.road:road);
     if(i<=palmEnd)fill(band(-23,-10.9),-.08,paving);
-    // December 2024 view toward Chestnut. A continuous white line follows
-    // the plain asphalt cycle lane across the station approach.
-    if(i>=first && i<=last){
-      course(-.38,-.077,-.21,-.071,channel);
-      course(-.21,-.071,0,-.055,channel);
-    }else if(besidePier35){
+    // Use the same shallow trough on the straight approach and around
+    // the red landing return. Keep its toe inside the curb profile and
+    // carry the lane grade to the joint without a raised outside lip.
+    const landingBend=i>=first && i<=last;
+    if(alongLanding || landingBend){
+      course(-.38,-.077,-.33,-.079,channel);
+      course(-.33,-.079,-.18,-.085,channel);
+      course(-.18,-.085,0,-.055,channel);
+    }
+    if(!landingBend && besidePier35){
       // In the March 2026 Bay stop view the cycle lane is asphalt.
       // Estimated gutter and stripe widths. Keep the crossing and sloped
       // apron above these courses and the stop's shadow receiver exposed.
@@ -1106,7 +1110,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       }
       course(-.54,-.09,-.46,-.075,m.iron);
       course(-.46,-.075,0,-.054,channel);
-    }else{
+    }else if(!landingBend){
+      // At the landing bend the green lane already follows the spline.
       const lane=oppositeArch?street:cycleway;
       if(alongLanding)fill(pavingBand(-1.65,-.38),-.077,landingLane);
       else fill(band(oppositeArch?-1.96:-1.72,oppositeArch?-.64:-.16),-.077,lane);
@@ -1153,8 +1158,6 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       course(-2.18,-.09,-1.85,-.073,landingRoad);
       fill(pavingBand(-1.85,-1.72),-.073,m.trim);
       course(-1.72,-.073,-1.65,-.077,landingLane);
-      course(-.38,-.077,-.21,-.071,channel);
-      course(-.21,-.071,0,-.055,channel);
     }else if(besidePier35){
       // Break the curb at the Bay Street ramp. Keep the visible lip
       // continuous with the scored concrete where the road bends.

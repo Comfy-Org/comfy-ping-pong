@@ -166,6 +166,8 @@ function courtSunlight(){
   const mask=new THREE.CanvasTexture(canvas);
   const frame={origin,axisU:axis(1,0),axisV:axis(0,1),size,throwPerMetre:[-.73,.35],referenceHeight:.057};
   return {furniture:new GroundSunMask(mask,{...frame,shade:[.35,.41,.52]}),
+    // Translucent sailcloth lets more daylight through than the kiosk.
+    boarding:new GroundSunMask(mask,{...frame,shade:[.35,.38,.42]}),
     paving:new GroundSunMask(mask,{...frame,shade:[.07,.09,.14]})};
 }
 
@@ -471,12 +473,40 @@ function boardingFloat(batch,wall,solid,m){
   }
 }
 
+// The boarding photograph shows transverse planks in the queue and
+// aggregate around the picnic tables. Estimate the deck limits from
+// the canopy column rows. Keep all five faces flush with the approach.
+function boardingCourt(ground,wall,solid,mask,court,aggregate){
+  const span=wall(xy(canopyPoint(0,0)),xy(canopyPoint(37,0)));
+  const {tx,tz,origin:[x,z]}=span;
+  const boards=new THREE.TextureLoader().load(new URL('./textures/pier-39-deck-boards.webp',import.meta.url).href);
+  boards.wrapS=boards.wrapT=THREE.RepeatWrapping;
+  boards.colorSpace=THREE.SRGBColorSpace;
+  boards.anisotropy=8;
+  // Ground UVs are (x,-z). Twelve boards per repeat along the aisle.
+  const width=4.08,run=2.04;
+  boards.matrixAutoUpdate=false;
+  boards.matrix.set(-tz/width,-tx/width,.5+(tz*x-tx*z)/width,
+    tx/run,-tz/run,-(tx*x+tz*z)/run,0,0,1);
+  const timber=solid('#edede9',.78);
+  timber.map=timber.emissiveMap=boards;
+  timber.emissive.set('#817971');
+  timber.userData.groundTiling=true;
+  const inner=[[0,3.57],[0,-3.57],[span.length,-3.57],[span.length,3.57]].map(([s,d])=>xy(canopyPoint(s,d)));
+  const outer=court.map(xy);
+  ground.floor(mask.apply(timber,[.93,0,.07]),inner,.057);
+  for(let i=0;i<4;i++){
+    const j=(i+1)%4;
+    ground.floor(aggregate,[outer[i],outer[j],inner[j],inner[i]],.057);
+  }
+}
+
 export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,paint,curb){
   const m={white:paint,steel:solid('#69777b'),navy:solid('#304d77'),fabric:solid('#f1eee1'),
     parasol:solid('#43434b'),banner:solid('#708744'),rail:solid('#bec5c8',.48)};
   m.fabric.emissive.set('#c2bfb2');m.fabric.emissiveIntensity=.57;
   m.rail.emissive.set('#676f76');m.rail.emissiveIntensity=.34;
-  const {furniture:sunlight,paving:pavingLight}=courtSunlight();
+  const {furniture:sunlight,paving:pavingLight,boarding}=courtSunlight();
   // Street View shows slab joints at the entry. The NPS court photograph
   // shows exposed aggregate at the tables. The joint behind the kiosk is estimated.
   const northJoint=blend(deck[5],deck[6],.34),southJoint=blend(deck[7],deck[8],.70);
@@ -489,12 +519,30 @@ export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,pai
   asphalt.emissive.set('#8b8075');asphalt.emissiveIntensity=.42;
   asphalt.userData.groundTiling=true;
   ground.floor(pavingLight.apply(concrete.clone(),[1,0,0]),entry.map(xy),.057);
-  ground.floor(pavingLight.apply(asphalt,[.93,0,.07]),picnicCourt.map(xy),.057);
+  boardingCourt(ground,wall,solid,boarding,picnicCourt,boarding.apply(asphalt,[.93,0,.07]));
   buildLandingPaving(parent,pavingLight,entry,curb);
-  // Return the wall under both apron beams so sky cannot show
-  // between the end pile and the head of the slip at low angles.
   const quayWall=wall(...quay.map(xy));
-  quayWall.box(m.steel,0,quayWall.length,-2.35,.054,-.10,3.05);
+  // Keep the same outer line and deck height. Carry the edge beam
+  // over recessed pile bays instead of closing the slip with a slab.
+  const shadow=solid('#20282a'),cast=solid('#99978c');
+  const bays=Math.round(quayWall.length/4.5),pitch=quayWall.length/bays;
+  // The slip water ends exactly at this wall. Close the waterline
+  // behind the piles with a shaded continuation under the wharf.
+  const tide=solid('#284046');
+  batch.quad(tide,quayWall.point(0,-2.18,-.06),quayWall.point(quayWall.length,-2.18,-.06),
+    quayWall.point(quayWall.length,-2.18,2.84),quayWall.point(0,-2.18,2.84));
+  quayWall.box(shadow,0,quayWall.length,-2.35,-.45,2.76,3.05);
+  quayWall.box(m.steel,0,quayWall.length,-.56,.054,.02,2.77);
+  for(let i=0;i<bays;i++){
+    const a=i*pitch;
+    quayWall.box(cast,a+.012,a+pitch-.012,-.39,.054,-.10,.03);
+    quayWall.box(shadow,a+.03,a+pitch-.03,-.51,-.39,-.04,.04);
+    const u=a+pitch/2;
+    quayWall.box(m.steel,u-.52,u+.52,-.78,-.54,.05,2.81);
+    quayWall.box(shadow,u-.33,u+.33,-2.35,-.78,.24,.91);
+  }
+  for(const u of [0,quayWall.length-.15])
+    quayWall.box(shadow,u,u+.15,-2.35,-.55,.02,2.77);
   function railing(a,b,banner){
     const w=wall(xy(a),xy(b)),n=Math.ceil(w.length/1.8);
     for(let j=0;j<=n;j++){
