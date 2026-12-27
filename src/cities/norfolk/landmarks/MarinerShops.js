@@ -43,6 +43,38 @@ export function pairedSills(f, x, pitch, sill, wood) {
   }
 }
 
+// Pick up the bronze and green panels of the Mariner corner on the
+// smaller Fenchurch entrance. The two centre panes are the door leaves.
+export function marinerEntry({ band, panel }, x, width) {
+  const pane = width / 4;
+  band(x - pane, x + pane, 2.34, 2.46, 0.179, t.bronze);
+  band(x - 0.047, x + 0.047, 0.06, 2.35, 0.167, t.bronze);
+  for (const s of [-1, 1]) {
+    const jamb = x + s * pane, side = x + s * pane * 1.5;
+    // Carry the kick rail above the brick base behind the glass.
+    const leaf = x + s * pane / 2;
+    panel(leaf - pane / 2, leaf + pane / 2, 0.27, 0.462, t.bronze, 0.149);
+    band(jamb - 0.053, jamb + 0.053, 0.05, 2.76, 0.186, t.bronze);
+    band(side - pane / 2, side + pane / 2, 2.34, 2.408, 0.162, t.bronze);
+    panel(side - pane * 0.39, side + pane * 0.39, 0.137, 0.352, t.patina, 0.171);
+    for (const a of [side, leaf]) {
+      panel(a - 0.024, a + 0.024, 2.4, 2.75, t.bronze, 0.126);
+    }
+    const pier = x + s * (width / 2 + 0.072);
+    band(pier - 0.137, pier + 0.137, 0.11, 3.09, 0.241, t.precast);
+    band(pier - 0.164, pier + 0.164, 0.03, 0.5, 0.273, t.cornice);
+    band(pier - 0.162, pier + 0.162, 2.93, 3.1, 0.308, t.cornice);
+    band(pier - 0.091, pier + 0.091, 1.53, 2.39, 0.309, t.bronze, 0.226);
+    panel(pier - 0.064, pier + 0.064, 1.62, 2.3, t.shop, 0.321, t.lintel);
+  }
+  // Return the folded leading edge down both sides of the hung hood.
+  const half = width / 2 + 0.15;
+  band(x - half, x + half, 3.095, 3.163, 1.66, t.patina, 1.59);
+  for (const u of [x - half, x + half]) {
+    band(u - 0.023, u + 0.023, 3.095, 3.163, 1.65, t.patina);
+  }
+}
+
 // Brick piers and blind panels above the upper lights turn around
 // the two Mariner returns. Keep the original corner tower intact.
 export function marinerBays(f, top, pitch) {
@@ -57,6 +89,9 @@ export function marinerBays(f, top, pitch) {
     band(a + 0.23, b - 0.23, 4.92, 5.05, 0.23, t.cornice);
     const centre = a + pitch / 2;
     band(centre - 0.055, centre + 0.055, 5.12, 7.18, 0.146, t.slate);
+    for (const u of [a + pitch * 0.25, b - pitch * 0.25]) {
+      panel(u - 0.032, u + 0.032, 6.48, 7.14, t.slate, 0.111);
+    }
     for (const u of [a + 0.26, b - 0.26]) {
       band(u - 0.067, u + 0.067, 5.04, 7.18, 0.184, t.masonry[2]);
     }

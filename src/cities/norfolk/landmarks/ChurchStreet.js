@@ -52,6 +52,31 @@ function towerEntry({ band, panel }, x, w) {
   }
 }
 
+// The light panel returns frame the dark balcony stacks in the Aspire
+// elevation. Wrap the end posts down to the first projecting slab.
+function balconyStack({ band, length: w }) {
+  for (const u of [0.08, w - 0.08]) {
+    band(u - 0.076, u + 0.076, 3.46, 13.89, 1.17, t.silver);
+    band(u - 0.087, u + 0.087, 3.46, 13.89, 1.211, t.paint[0], 1.14);
+  }
+  band(0, w, 13.68, 13.89, 1.23, t.precast);
+  band(0, w, 13.89, 14.04, 1.33, t.slate);
+}
+
+function balconyDoor({ band, panel, length: w }, y) {
+  const x = w / 2, l = w * 0.26, r = w - l;
+  // Sliding leaf and fixed light share a track below the transom.
+  band(l, r, y + 0.05, y + 0.16, 0.19, t.silver);
+  band(x - 0.047, x + 0.047, y + 0.16, y + 2.68, 0.133, t.silver);
+  band(x - 0.154, x - 0.111, y + 0.94, y + 1.37, 0.166, t.slate, 0.062);
+  band(l - 0.26, r + 0.26, y + 2.68, y + 2.8, 0.33, t.tires);
+  const u = r + 0.387;
+  band(u - 0.092, u + 0.092, y + 1.65, y + 2.11, 0.167, t.tires);
+  panel(u - 0.07, u + 0.07, y + 1.72, y + 2.04, t.shop, 0.18, t.lintel);
+  band(0.16, w - 0.16, y - 0.155, y - 0.035, 1.204, t.slate, 1.163);
+  band(0.16, w - 0.16, y + 1.093, y + 1.132, 1.089, t.silver, 0.965);
+}
+
 // The corner rendering in the Aspire study (p. 17) has a pale first
 // residential storey under the red brick tower. The canopy turns with
 // the street. Keep its piers on the wall behind the sidewalk.
@@ -91,11 +116,7 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset)
     f.band(x - 1.04, x + 1.04, 0.72, 0.87, 0.189, t.precast);
     f.band(x - 1.07, x + 1.07, 2.99, 3.16, 0.126, t.masonry[3]);
     if (porch) {
-      band(0.04, w - 0.04, 13.68, 13.89, 1.23, t.cornice);
-      band(0, w, 13.89, 14.04, 1.33, t.slate);
-      for (const u of [0.16, w - 0.16]) {
-        band(u - 0.054, u + 0.054, 3.62, 13.68, 1.12, t.slate, 1.01);
-      }
+      balconyStack(high);
     } else if (!clay) {
       for (const d of [0.09, w - 0.09]) band(d - 0.042, d + 0.042, 3.71, top, 0.093, t.precast);
     }
@@ -106,15 +127,7 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset)
     panel(a, b, head - 0.68, head - 0.614, frame, 0.102);
     for (const u of [a, b]) band(u - 0.051, u + 0.051, foot, head, 0.136, frame);
     if (porch) {
-      // The short ends of the balcony rails turn back to the doors.
-      for (const side of [-1, 1]) {
-        const u = x + side * (x - 0.14);
-        for (let k = 1; k < 6; k++) {
-          const d = k * 0.17;
-          band(u - 0.023, u + 0.023, y, y + 1.06, d, t.slate, d - 0.043);
-        }
-      }
-      band(a - 0.26, b + 0.26, head, head + 0.12, 0.33, t.tires);
+      balconyDoor(high, y);
     } else {
       band(a - 0.102, b + 0.102, foot - 0.09, foot, 0.196, frame);
       band(a - 0.102, b + 0.102, head, head + 0.093, 0.129, frame);

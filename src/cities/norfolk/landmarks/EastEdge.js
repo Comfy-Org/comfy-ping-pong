@@ -6,7 +6,7 @@ import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
 import { displayFrame } from './MarinerCorner.js';
-import { displayBay, marinerBays, pairedSills } from './MarinerShops.js';
+import { displayBay, marinerBays, marinerEntry, pairedSills } from './MarinerShops.js';
 import { clerestory, postalFront, postalReturn, shutter } from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, face, lights, sash, storefront, windowBay } from './StreetFront.js';
@@ -260,6 +260,7 @@ export function marinerReturn(mass, brick, decks, { ring, top }) {
       if (i === 2 && j === 2) {
         storefront(f, x, pitch - 0.51, true, slate);
         displayBay(mass, f, x, pitch - 0.51, true, slate);
+        marinerEntry(f, x, pitch - 0.51);
       } else {
         displayFrame(f, x, pitch - 0.59, 3, 0.74);
         windowBay(f, x, pitch - 0.59, 0.74, 2.56, j, 0, 3);

@@ -24,12 +24,29 @@ function postalEntry({ band, panel }, x, pane) {
   }
 }
 
+function colonnade({ band }, left, pitch) {
+  // A folded beam runs behind the lip on either side of the lower
+  // entrance hood. Stop short of the stays that tie back to the fascia.
+  for (const [start, end] of [[0, 4], [6, 8]]) {
+    const a = left + start * pitch, b = left + end * pitch;
+    band(a, b, 3.88, 4.08, 1.94, t.paint[0], 1.51);
+    band(a, b, 4.03, 4.14, 2.04, t.lintel, 1.46);
+    band(a, b, 3.94, 4.03, 1.97, t.silver, 1.9);
+    for (let i = start; i < end; i++) {
+      const x = left + (i + 0.5) * pitch;
+      band(x - 1.23, x + 1.23, 3.98, 4.07, 1.15, t.slate, 0.83);
+      band(x - 1.15, x + 1.15, 3.95, 3.98, 1.09, t.lintel, 0.89);
+    }
+  }
+}
+
 // Church Street photographs in the Virginia Housing Aspire study, p. 22.
 // The narrow white piers run right up to the deep fascia. Its shadow
 // line turns the corner, but the adjacent long brick wall stays solid.
 export function postalFront(mass, f, pitch) {
   const { band, panel, rect } = f;
   const left = 3, right = left + 8 * pitch;
+  colonnade(f, left, pitch);
   // Fold the soffit down over the dark blue transom. Slim white
   // uprights carry the fascia beyond the last pane at either end.
   band(left - 0.24, right + 0.31, 4.06, 4.16, 1.54, t.windows[1], 0.36);
@@ -40,9 +57,18 @@ export function postalFront(mass, f, pitch) {
   band(left, right, 3.91, 4.08, 0.36, t.tires);
   for (let j = 0; j <= 8; j++) {
     const x = left + j * pitch;
-    band(x - 0.079, x + 0.079, 0, 4.08, 0.446, t.paint[0]);
-    band(x - 0.113, x + 0.113, 0, 0.31, 0.47, t.roofs[1]);
-    band(x - 0.097, x + 0.097, 3.94, 4.07, 1.49, t.silver, 0.29);
+    // Stand the white posts forward of the glazing only within the
+    // three existing hedge beds. Leave the brick apron open at the doors.
+    if ([1, 2, 3, 7].includes(j)) {
+      band(x - 0.102, x + 0.102, 0.25, 3.92, 1.65, t.paint[0], 1.43);
+      band(x - 0.145, x + 0.145, 0.26, 0.74, 1.7, t.cornice, 1.38);
+      band(x - 0.136, x + 0.136, 3.84, 3.96, 1.73, t.silver, 1.36);
+      band(x - 0.034, x + 0.034, 0.69, 3.91, 0.118, t.slate);
+    } else {
+      band(x - 0.079, x + 0.079, 0, 4.08, 0.446, t.paint[0]);
+      band(x - 0.113, x + 0.113, 0, 0.31, 0.47, t.roofs[1]);
+    }
+    band(x - 0.097, x + 0.097, 3.94, 4.07, 1.53, t.silver, 0.29);
     band(x - 0.043, x + 0.043, 4.341, 6.383, 0.982, t.lintel, 0.896);
   }
   for (let j = 0; j < 8; j++) {

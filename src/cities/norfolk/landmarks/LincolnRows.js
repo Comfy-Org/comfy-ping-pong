@@ -93,6 +93,45 @@ function rainwater(mass, { length: w, band, rect }, count) {
   }
 }
 
+// Narrow window units sit on steel angles below the raised sash.
+// The sleeve returns are visible from the paired door approaches.
+function windowUnit(mass, { band, panel, rect }, x) {
+  band(x - 0.36, x + 0.36, 4.07, 4.54, 0.51, t.paint[0]);
+  band(x - 0.409, x + 0.409, 4.54, 4.609, 0.177, t.lintel);
+  panel(x - 0.319, x + 0.319, 4.11, 4.49, t.recess, 0.522);
+  for (let k = 0; k < 5; k++) {
+    const y = 4.13 + k * 0.074;
+    panel(x - 0.32, x + 0.32, y, y + 0.03, t.silver, 0.531);
+  }
+  for (const s of [-1, 1]) {
+    const a = x + s * 0.269;
+    const angle = d => rect(a - 0.024, a + 0.024, d, d - 0.061);
+    mass.loft(angle(0.066), angle(0.488), 3.704, 4.032, t.slate);
+    band(a - 0.031, a + 0.031, 4.018, 4.07, 0.524, t.slate);
+    const side = x + s * 0.36;
+    for (const d of [0.26, 0.338, 0.416]) {
+      band(side - 0.013, side + 0.013, 4.14, 4.448, d, t.roofs[1], d - 0.044);
+    }
+  }
+}
+
+// Paired metal covers and surface conduit on the brick between the
+// hoods, as in the north-facing court photographs (Aspire, p. 22).
+function serviceBox({ band, panel }, x) {
+  band(x - 0.034, x + 0.034, 0.16, 5.81, 0.214, t.bronze, 0.12);
+  for (const y of [0.66, 2.13, 3.48, 5.29]) {
+    band(x - 0.079, x + 0.079, y, y + 0.057, 0.228, t.silver, 0.137);
+  }
+  band(x - 0.277, x + 0.277, 1.19, 1.84, 0.33, t.roofs[1], 0.098);
+  for (const u of [x - 0.133, x + 0.133]) {
+    panel(u - 0.122, u + 0.122, 1.219, 1.814, t.silver, 0.345);
+    panel(u - 0.018, u + 0.018, 1.27, 1.343, t.slate, 0.357);
+    band(u - 0.022, u + 0.022, 1.89, 2.54, 0.147, t.silver, 0.081);
+    band(u - 0.073, u + 0.073, 2.49, 2.658, 0.168, t.roofs[1]);
+  }
+  band(x - 0.303, x + 0.303, 1.84, 1.89, 0.38, t.slate);
+}
+
 // Only the two northern rows added by EastEdge. Their long walls
 // start at nodes 1 and 3, even on the cropped Olney footprint.
 export function lincolnRows(mass, { walls: ring, lincoln, direction }) {
@@ -103,11 +142,7 @@ export function lincolnRows(mass, { walls: ring, lincoln, direction }) {
     const pairs = rowDoors(w, lincoln.pairs), pitch = w / pairs.length;
     rainwater(mass, f, pairs.length);
     for (const [j, x] of pairs.entries()) {
-      // Surface-mounted service boxes and conduit on the party piers.
-      band(x - 0.034, x + 0.034, 0.16, 5.81, 0.214, t.bronze, 0.12);
-      band(x - 0.23, x + 0.23, 1.19, 1.84, 0.33, t.silver, 0.098);
-      panel(x - 0.18, x + 0.18, 1.24, 1.78, t.cornice, 0.345);
-      band(x - 0.26, x + 0.26, 1.84, 1.89, 0.38, t.slate);
+      serviceBox(f, x);
       for (const s of [-1, 1]) {
         const door = x + s * pitch * 0.18;
         leaf(f, door, 0, -0.306, -s);
@@ -126,14 +161,7 @@ export function lincolnRows(mass, { walls: ring, lincoln, direction }) {
         muntins(f, x + s * lincoln.upperOffset, 3.9, 1.54, 1.61);
         const u = x + s * (pitch / 2 - 0.86);
         panel(u - 0.022, u + 0.022, 4.08, 5.44, t.lintel, 0.129);
-        if ((j * 2 + i + s) % 3 === 0) {
-          band(u - 0.36, u + 0.36, 4.07, 4.54, 0.47, t.precast);
-          panel(u - 0.32, u + 0.32, 4.11, 4.49, t.recess, 0.482);
-          for (let k = 0; k < 5; k++) {
-            const y = 4.13 + k * 0.074;
-            panel(u - 0.32, u + 0.32, y, y + 0.03, t.silver, 0.49);
-          }
-        }
+        if ((j * 2 + i + s) % 3 === 0) windowUnit(mass, f, u);
         band(a - 0.42, a + 0.42, 0.33, 0.58, 0.081, t.recess);
         for (const y of [0.37, 0.46]) panel(a - 0.41, a + 0.41, y, y + 0.03, t.cornice, 0.09);
       }
