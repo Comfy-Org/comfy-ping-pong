@@ -2127,6 +2127,23 @@ test('distant LOD keeps an existing source index when its earlier corner was rem
   assert.deepEqual([...source.index.array], indices);
 });
 
+test('distant LOD resolves position bucket collisions across a rolling 16-face window', () => {
+  const source = new BufferGeometry(), positions = [];
+  // Multiples of 128 put all corners in one bucket, through two ring wraps.
+  for (let face = 0; face < 36; face++) {
+    const x = face * 128;
+    positions.push(x, 0, 0, x, 128, 0, x, 0, 128);
+  }
+  // The final face repeats corners from 16 and 17 faces ago respectively.
+  positions.push(20 * 128, 0, 0, 19 * 128, 128, 0, 36 * 128, 0, 128);
+  source.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  const levels = compactLevels(source, true);
+  assert.equal(levels[2], source);
+  const expected = Array.from({ length: 37 * 3 }, (_, i) => i);
+  expected[36 * 3] = 20 * 3;
+  assert.deepEqual([...levels[3].index.array], expected);
+});
+
 test('distant LOD validates its optional threshold and follows shadow-only instances', async () => {
   const mesh = new InstancedMesh(panel(), undefined, 2);
   const original = mesh.geometry;

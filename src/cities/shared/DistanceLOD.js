@@ -69,22 +69,36 @@ export function compactLevels(geometry, distant = false) {
   // A bounded window keeps setup linear. Reuse only a complete match,
   // including normals, UVs, colours and any custom vertex attributes.
   function reuse(indices, faces) {
+    // For the distant tier, link corners in the same position bucket.
+    // The ring holds the search window plus the triangle being inserted.
+    const latest = faces > 1 && typeof positions[0] === 'number' ? new Int32Array(128).fill(-1) : null;
+    const previous = latest && new Int32Array((faces + 1) * 3);
     let result = indices;
-    for (let face = 3; face < indices.length; face += 3) {
+    for (let face = 0; face < indices.length; face += 3) {
       const start = Math.max(0, face - faces * 3);
       for (let j = face; j < face + 3; j++) {
-        // Load the target once for the whole window. Most candidates
-        // differ in position, so only matching ones need the source index.
         const vertex = indices[j], offset = vertex * 3;
         const x = positions[offset], y = positions[offset + 1], z = positions[offset + 2];
-        for (let k = start; k < face; k++) {
+        let k = face - 1, match = vertex;
+        if (latest) {
+          // Mix all axes so flat surfaces spread across buckets. Collisions
+          // only add candidates: exact coordinates and attributes decide.
+          const key = (x * 997 + y * 991 + z * 983) & (latest.length - 1);
+          k = latest[key];
+          previous[j % previous.length] = k;
+          latest[key] = j;
+        }
+        // Walk newest to oldest, keeping the earliest match as before.
+        for (; k >= start; k = previous ? previous[k % previous.length] : k - 1) {
+          if (k >= face) continue;
           const candidate = result[k], at = candidate * 3;
           if (positions[at] !== x || positions[at + 1] !== y || positions[at + 2] !== z) continue;
-          if (indices[k] === vertex || candidate === vertex) break;
-          if (!sameOtherAttributes(vertex, candidate)) continue;
+          if (indices[k] === vertex || candidate === vertex) match = vertex;
+          else if (sameOtherAttributes(vertex, candidate)) match = candidate;
+        }
+        if (match !== vertex) {
           if (result === indices) result = indices.slice();
-          result[j] = candidate;
-          break;
+          result[j] = match;
         }
       }
     }
