@@ -34,12 +34,14 @@ import { Fade } from './Fade.js';
  *   spots?       things to do in it ({ id, label, x, z, r, act })
  *   canLeave?(position)   false where F at a door isn't to take you out: on a landing over one (storeys.js)
  *   update?(dt, manager, position)   each frame you're in it or near it, with where you are
+ *                (and the manager for what else it can say: `sight()`, where the camera's looking from)
  *   enter?(manager, position) leave?() dispose?()
  *
  * The lists are read once, as you go in, and Explore then walks by those very arrays: a room with a
  * great many walls can keep `camBlocks` to the few near you by changing that array in place, in its
  * update() (the camera asks every one of them many times a frame). A room on more than one storey
- * does the same with all four, and its floor's height, as you go up and down its stairs (storeys.js).
+ * does the same with all four, and its floor's height, as you go up and down its stairs, and with
+ * a box in `camBlocks` keeps the camera off the treads behind you (storeys.js).
  *
  * The frame's own clock drives it (game.on('tick')), so the street needn't call it.
  *
@@ -128,6 +130,28 @@ export class Interiors {
   _walker() {
     const g = this.game;
     return g.players?.[g.localSide]?.walk ?? null;
+  }
+
+  /**
+   * The camera's line, as world/Explore.js is about to draw it: from your eyes ({ x, y, z }), the
+   * way to the camera ({ dx, dy, dz }, a length of 1) and how far off it rides (`far`). For a room
+   * that keeps the camera off a floor Explore knows nothing of: the treads of a stair behind you
+   * (storeys.js). The one object each time: read it, don't keep it.
+   */
+  sight() {
+    const ex = this.explore;
+    const w = this._walker();
+    if (!w || !Number.isFinite(ex.yaw) || !Number.isFinite(ex.pitch) || !(ex.dist > 0)) return null;
+    const flat = Math.cos(ex.pitch);
+    return Object.assign((this._sight ??= {}), {
+      x: w.pos.x,
+      y: EYE + (w._ground ?? 0),
+      z: w.pos.z,
+      dx: Math.sin(ex.yaw) * flat,
+      dy: Math.sin(ex.pitch),
+      dz: Math.cos(ex.yaw) * flat,
+      far: ex.dist,
+    });
   }
 
   _changed(def, result) {

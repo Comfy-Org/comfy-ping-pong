@@ -9,6 +9,7 @@
  *   rows(turned(x, z, 8, 2.4, turn), { step: 0.25 })          // a flight of stairs at an angle
  *   rows(band(cx, cz, r - 1, r + 2), { step: 0.3 })           // a round wall, all the way round
  *   rows(band(cx, cz, r - 4, r, a0, a1), { step: 0.3 })       // part of one
+ *   fence(points, { wide: 0.08 })                             // a rail or a guard, post to post
  *
  * Nothing here needs three.js, or a browser: a plan and a check can use it. Angles are measured as
  * the scene's are: a point at angle `a` on a circle is (cx + cos a · r, cz + sin a · r).
@@ -93,9 +94,28 @@ export function rows(shape, { step = 0.25, name = 'wall' } = {}) {
     // Looked at along both edges of the row, through its middle, and either side of any corner in
     // it: between those the outline is straight, so the widest of them is the widest anywhere.
     const lines = [z0 + eps, (z0 + z1) / 2, z1 - eps];
-    for (const e of through[k]) if (e[1] > z0 + 2 * eps && e[1] < z1 - 2 * eps) lines.push(e[1] - eps, e[1] + eps);
+    const corners = [];
+    for (const e of through[k])
+      if (e[1] > z0 + 2 * eps && e[1] < z1 - 2 * eps) {
+        lines.push(e[1] - eps, e[1] + eps);
+        corners.push(e[1]);
+      }
+    lines.sort((p, q) => p - q);
     const found = [];
-    for (const z of lines) across(through[k], z, found);
+    let before = null;
+    let last = -Infinity;
+    for (const z of lines) {
+      const here = [];
+      across(through[k], z, here);
+      for (const run of here) found.push([run[0], run[1]]);
+      // Something thinner than the row is high, and slanting, is in a different place on each of
+      // those lines, with none of it under the next: what's between two of them (straight, no
+      // corner between) is in the box round the pair.
+      if (before && before.length === here.length && !corners.some((c) => c > last && c < z))
+        for (let i = 0; i < here.length; i++) if (here[i][0] > before[i][1] || before[i][0] > here[i][1]) found.push([Math.min(before[i][0], here[i][0]), Math.max(before[i][1], here[i][1])]);
+      before = here;
+      last = z;
+    }
     found.sort((p, q) => p[0] - q[0]);
     const runs = [];
     for (const run of found) {
@@ -116,6 +136,29 @@ export function rows(shape, { step = 0.25, name = 'wall' } = {}) {
       next.push(box);
     }
     open = next;
+  }
+  return out;
+}
+
+/**
+ * A rail, a guard or a kerb as the boxes that stop a walker along it: a line of points on the plan
+ * ([x, z], or [x, y, z] as kit.js's railing() takes them, a post at each), `wide` across, each
+ * length of it running half that past its ends so that two meeting at a corner close it. Cut fine
+ * (`step`): it's a thing you walk up to and lean on, and where you're stopped should be where it
+ * is. Hand the same points to what draws the rail and the two can't come apart.
+ */
+export function fence(points, { wide = 0.08, step = 0.08, name = 'rail' } = {}) {
+  const out = [];
+  for (let i = 1; i < points.length; i++) {
+    const [ax, az] = [points[i - 1][0], points[i - 1].at(-1)];
+    const [bx, bz] = [points[i][0], points[i].at(-1)];
+    const run = Math.hypot(bx - ax, bz - az);
+    if (!(run > 1e-6)) continue;
+    // (Each length on its own: two that lap over each other at a corner would be a hole there, to rows().)
+    const turn = Math.atan2(bx - ax, bz - az);
+    const shape = turned((ax + bx) / 2, (az + bz) / 2, wide, run + wide, turn);
+    if (!square(turn)) out.push(...rows(shape, { step, name }));
+    else out.push({ minX: Math.min(...shape.map((p) => p[0])), maxX: Math.max(...shape.map((p) => p[0])), minZ: Math.min(...shape.map((p) => p[1])), maxZ: Math.max(...shape.map((p) => p[1])), name });
   }
   return out;
 }

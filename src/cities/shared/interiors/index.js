@@ -28,7 +28,10 @@
  *      level: storeys.js keeps a room with a stair up to a landing or a gallery, a set of lists to
  *      each storey, and kit.js has the railing that follows the stair. Nor small: a storey's walls
  *      can be worked out when it's first walked on, and of a great many the camera's handed only
- *      those near you (storeys.js: `near`).
+ *      those near you (storeys.js: `near`). A rail that's drawn along a line of posts is walled
+ *      along the same line (shapes.js: `fence`), so you're stopped where it's drawn; and a storey
+ *      that says how high its floor is everywhere (`camFloor`) keeps the camera over its treads
+ *      and decks when it's tilted low, as its walls keep it in.
  *
  * That's all. Nothing in the city's street is edited: the marks at the doors, the F at each of
  * them, the fetching and the letting go are done from here, given the list. San Francisco and
@@ -47,9 +50,9 @@
  *   Portal.js      the mark on the ground at a door
  *   Fade.js        the dip to dark as you go through one
  *   kit.js materials.js   floors, seats, planting, rope lines, railings, doors that stay shut; and their surfaces
- *   shapes.js      walls that aren't square to the scene, as boxes. No three.js
- *   storeys.js     a room on more than one storey: which you're on, a flight of steps, and which of
- *                  its walls the camera need ask about. No three.js
+ *   shapes.js      walls that aren't square to the scene, and rails along a line of posts, as boxes. No three.js
+ *   storeys.js     a room on more than one storey: which you're on, a flight of steps, which of its
+ *                  walls the camera need ask about, and the floor it's kept over. No three.js
  *
  * WHAT'S ALLOWED IN ONE
  *

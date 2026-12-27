@@ -1,7 +1,7 @@
 import { Fitout, FLOOR_FINISH, CARPET_PILE } from '../../shared/interiors/kit.js';
 import * as finish from '../../shared/interiors/materials.js';
 import { storeys } from '../../shared/interiors/storeys.js';
-import { arenaConcoursePlan, FLOOR, GALLERY, DECK, BOWL, PORTAL, REVEAL, SILL, RUNNER, STAIR, WELL, GUARD, RAILS } from './arenaConcoursePlan.js';
+import { arenaConcoursePlan, FLOOR, GALLERY, DECK, BOWL, PORTAL, REVEAL, SILL, RUNNER, GUARD, RAIL } from './arenaConcoursePlan.js';
 
 /**
  * Norfolk Scope's concourse, fitted out to be walked round.
@@ -72,6 +72,8 @@ export function buildArenaConcourse(footprint) {
         // (The first treads of each flight are the concourse's too: they're the way onto it.)
         groundAt: (x, z) => Math.max(onCarpet(x, z) ? floor + CARPET_PILE : floor, plan.stairGround.concourse(x, z) ?? 0),
         surfaceAt,
+        // (Stepped off a flight with the camera tilted low, it's behind you over the treads.)
+        camFloor: plan.camFloor.concourse,
       },
       gallery: {
         rects: walls.rects,
@@ -82,11 +84,15 @@ export function buildArenaConcourse(footprint) {
         surfaceAt,
       },
       // On a flight you walk by the gallery's walls (the flight's own rails are among them), and
-      // the camera keeps under the deck or in the well the flight climbs in.
+      // the camera keeps under the deck or in the well the flight climbs in, and off the treads
+      // and the deck behind you as you come down.
       ...Object.fromEntries(
         plan.flights.map((f) => {
           const tread = plan.stairGround.on(f);
-          return [f.level, { rects: walls.rects, colliders: walls.gallery.colliders, camRects: () => walls.stairs.camRects(f), camBlocks: walls.stairs.camera, groundAt: (x, z) => Math.max(floor, tread(x, z) ?? GALLERY) }];
+          return [
+            f.level,
+            { rects: walls.rects, colliders: walls.gallery.colliders, camRects: () => walls.stairs.camRects(f), camBlocks: walls.stairs.camera, groundAt: (x, z) => Math.max(floor, tread(x, z) ?? GALLERY), camFloor: plan.camFloor.on(f) },
+          ];
         })
       ),
     },
@@ -172,12 +178,8 @@ function underFlight(fit, plan, f) {
     const p = plan.at(f.a, depth, u);
     return [p.x, p.z];
   };
-  const posts = [];
-  for (let t = 0; t < STAIR.steps; t += 2) {
-    const p = f.stair.tread(t, f.inner * (RAILS.in - STAIR.at));
-    posts.push([p.x, p.y, p.z]);
-  }
-  fit.railing(posts, { ...METAL, height: 1.05, post: 0.07, rail: 0.1 });
+  // Its rail on the concourse's side, a post on every other tread (where the plan has it, and stops you at it).
+  fit.railing(f.rails.inner, { ...METAL, height: 1.05, post: 0.07, rail: RAIL.stair });
   fit.planter(...spot(3.7, 0), 2.1, 0.7, 0.4, plan.outward(f.a));
   fit.banquette(...spot(4.05, -f.foot * 2.55), plan.inward(f.a), 2.7);
 }
@@ -200,24 +202,9 @@ function gallery(fit, plan) {
   const along = { cx, cz, r: R - GUARD.at };
   fit.ringRail(finish.brass, along, GUARD.high, { wide: 0.09, high: 0.08, every: step / 8 });
   fit.ringRail(finish.bronze, along, 0.18, { wide: 0.06, high: 0.08, every: step / 8 });
-  const guard = { ...METAL, height: GUARD.high, post: 0.075, rail: 0.08 };
-  const edge = WELL.to + 0.04;
-  for (const f of plan.flights) {
-    const point = (angle, depth) => {
-      const p = plan.at(angle, depth);
-      return [p.x, GALLERY, p.z];
-    };
-    const top = (side) => {
-      const p = f.stair.tread(STAIR.steps - 1, side);
-      return [p.x, GALLERY, p.z];
-    };
-    // A third of a metre back from the well's end, where the flight's foot is below.
-    const end = f.over - (f.foot * 0.33) / (R - STAIR.at);
-    const across = Array.from({ length: 4 }, (_, i) => point(end, GUARD.at + ((edge - GUARD.at) * i) / 3));
-    const round = Array.from({ length: 7 }, (_, i) => point(end + ((f.head - end) * (i + 1)) / 7, edge));
-    fit.railing([...across, ...round, top(f.inner * (RAILS.in - STAIR.at))], guard);
-    fit.railing([point(f.head, GUARD.at), top(-f.inner * STAIR.rail)], guard);
-  }
+  // (Each along its line on the plan, which is also where you're stopped: arenaConcoursePlan.js, rails.)
+  const guard = { ...METAL, height: GUARD.high, post: 0.075, rail: RAIL.guard };
+  for (const f of plan.flights) for (const line of [f.rails.guard, f.rails.head]) fit.railing(line, guard);
 }
 
 /**
