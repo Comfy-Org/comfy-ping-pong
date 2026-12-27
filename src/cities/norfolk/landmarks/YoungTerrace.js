@@ -248,7 +248,7 @@ export function rowLayout({ ring, id }) {
 // A straight flight stands clear of the brick at the avenue end.
 // Cut both doors into the shell and carry the upper landing back to
 // the jambs. Everything stays within the original stair setback.
-function avenueEnd(mass, bricks, f, tone, dir, outline) {
+function avenueEnd(mass, bricks, f, tone, dir, outline, lincoln) {
   const { length: w, point, band, rect, panel } = f;
   const x = w / 2, l = x - 0.71, r = x + 0.71, back = -0.43;
   outline.push(point(l), point(l, back), point(r, back), point(r));
@@ -292,6 +292,16 @@ function avenueEnd(mass, bricks, f, tone, dir, outline) {
   slope(0.1, 0.09, -0.13, 0.19);
   slope(1.11, 0.09, -0.13, 0.19);
   slope(1.14, 0.07, 1.01, 0.11);
+  // Keep the wall rail on the two northern rows parallel to the
+  // outer guard. Tie the brackets to every fourth tread.
+  if (lincoln) {
+    slope(0.136, 0.058, 0.912, 0.081);
+    for (let i = 0; i <= 16; i += 4) {
+      const u = at(i), y = (i + 1) * rise + 0.912;
+      band(u - 0.049, u + 0.049, y - 0.067, y + 0.059, 0.075, bronze);
+      band(u - 0.027, u + 0.027, y - 0.029, y + 0.029, 0.168, slate);
+    }
+  }
   for (let i = 0; i < 16; i++) {
     const y = (i + 1) * rise, t = at(i);
     band(...span(t, at(i + 1)), y - 0.096, y, 1.26, cornice, 0.04);
@@ -365,7 +375,7 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
     outline.push(loop[i]);
     if (stairEnds.some(end => loop[i] === ring[end])) {
       stairs.push(f);
-      if (terrace || lincoln) avenueEnd(mass, bricks, f, tone, direction, outline);
+      if (terrace || lincoln) avenueEnd(mass, bricks, f, tone, direction, outline, lincoln);
       else stairEnd(mass, bricks, f, tone, direction);
     } else if (i % 2) {
       const x = f.length / 2;

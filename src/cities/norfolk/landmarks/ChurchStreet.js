@@ -2,6 +2,56 @@ import { FRONTAGE as t } from '../materials.js';
 import { balcony, brickFace, lights } from './StreetFront.js';
 import { bar, doors, roundel } from './NorthTrim.js';
 
+// On Church the light siding stops against dark metal reveals. Keep
+// the horizontal laps out of the window openings and behind the trim.
+function siding({ panel, band, length: w }, a, b, y) {
+  for (let i = 1; i < 14; i++) {
+    const h = y + 0.236 * i;
+    if (h < y + 0.55 || h > y + 2.78) {
+      panel(0.13, w - 0.13, h, h + 0.018, t.cornice, 0.032);
+    } else {
+      panel(0.13, a - 0.05, h, h + 0.018, t.cornice, 0.032);
+      panel(b + 0.05, w - 0.13, h, h + 0.018, t.cornice, 0.032);
+    }
+  }
+  band(a - 0.132, b + 0.132, y + 2.766, y + 2.81, 0.201, t.silver, 0.041);
+}
+
+// Continue the street finish around the two exposed ends only.
+export function streetFinish(f, y, clay, corner) {
+  const { band, panel, length: w } = f;
+  const a = w * 0.26, b = w - a;
+  if (!clay) return siding(f, a, b, y);
+  const foot = y + 0.65, head = y + 2.68;
+  // Upright brick heads over the paired sashes. Keep a thin
+  // sill shadow beneath the pale cast trim on the corner.
+  const tone = corner && y < 7 ? t.cornice : t.masonry[2];
+  band(a - 0.091, b + 0.091, head + 0.093, head + 0.276, 0.081, tone);
+  for (let i = 1; i < 12; i++) {
+    const u = a - 0.091 + i * (b - a + 0.182) / 12;
+    panel(u - 0.009, u + 0.009, head + 0.097, head + 0.274, t.stone, 0.089);
+  }
+  band(a - 0.113, b + 0.113, foot - 0.138, foot - 0.09, 0.149, t.cornice);
+}
+
+// A folded metal frame around the glazed entrance. The broad head
+// tucks into the underside of the white wraparound canopy.
+function towerEntry({ band, panel }, x, w) {
+  const r = (w - 0.48) / 4;
+  band(x - r - 0.159, x + r + 0.159, 2.626, 2.74, 0.303, t.silver);
+  for (const s of [-1, 1]) {
+    const u = x + s * (r + 0.072);
+    band(u - 0.063, u + 0.063, 0.024, 2.631, 0.232, t.slate);
+    band(u - 0.025, u + 0.025, 0.07, 2.631, 0.255, t.silver, 0.18);
+    const d = x + s * r / 2;
+    band(d - r * 0.46, d + r * 0.46, 0.929, 1.004, 0.136, t.silver);
+    const side = x + s * r * 1.5;
+    panel(side - r * 0.414, side + r * 0.414, 0.086, 0.44, t.slate, 0.1);
+    band(side - r * 0.425, side + r * 0.425, 0.426, 0.48, 0.15, t.silver);
+    for (const v of [u, side]) band(v - 0.031, v + 0.031, 2.88, 3.39, 0.136, t.bronze);
+  }
+}
+
 // The corner rendering in the Aspire study (p. 17) has a pale first
 // residential storey under the red brick tower. The canopy turns with
 // the street. Keep its piers on the wall behind the sidewalk.
@@ -21,6 +71,7 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset)
     f.band(0.24, w - 0.24, 2.61, 2.74, 0.17, t.bronze);
     if (entrance) {
       doors(f, x, (w - 0.48) / 4, t.silver, 2.56);
+      towerEntry(f, x, w);
       for (const u of [0.19, w - 0.19]) {
         f.band(u - 0.087, u + 0.087, 1.37, 2.29, 0.272, t.slate);
         f.panel(u - 0.051, u + 0.051, 1.48, 2.2, t.lintel, 0.281, t.shop);
@@ -31,6 +82,9 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset)
       f.band(u - 0.039, u + 0.039, 3.3, 3.39, 2.29, t.slate);
     }
     if (inset) return;
+    // Step the last two brick courses out to meet the metal cap.
+    band(0, w, top - 0.424, top - 0.306, 0.16, t.masonry[2]);
+    band(0, w, top - 0.306, top - 0.191, 0.29, t.masonry[0]);
     for (const y of [6.89, 13.55]) band(0, w, y, y + 0.18, 0.16, t.lintel);
     band(0, w, top - 0.19, top, 0.41, t.tires);
   } else {
