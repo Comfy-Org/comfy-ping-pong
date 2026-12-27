@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { concrete, foam, granite, planting, pool, spray, ripples, galleryShrubs, globe, aluminium, ribbed, flagColors, flagCloth, aeration } from '../materials.js';
+import { concrete, foam, granite, planting, pool, spray, ripples, galleryShrubs, globe, aluminium, ribbed, flagColors, flagCloth, aeration, bronze, FRONTAGE } from '../materials.js';
 import { STREET } from './Podium.js';
 import { northGarden } from './NorthPlaza.js';
 import { exhibition } from './ExhibitionCanopy.js';
 import { garageVerge } from './ScopeGarage.js';
+import { flagMount, globeSocket } from './PlazaFittings.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
 import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, groveAisle, grovePaving, groveCourses, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
@@ -39,7 +40,7 @@ function reflectingPool(w, d, a, b) {
   return surface;
 }
 
-function fountain(group, x, z, w, d) {
+function fountain(group, x, z, w, d, trim) {
   const streams = new Parts(), nozzles = new Parts(), froth = new Parts();
   const jets = [], splash = [];
   const a = w * 0.32, b = d * 0.295;
@@ -54,7 +55,12 @@ function fountain(group, x, z, w, d) {
     const duration = Math.sqrt(2 * peak / 9.81) + Math.sqrt(2 * (peak + rise) / 9.81);
     const height = 9.81 * duration ** 2 / 8;
     jets.push({ cx, cz, dx, dz, height, range, rise, duration });
-    nozzles.add(new THREE.CylinderGeometry(0.052, 0.075, rise, 8), cx, LEVEL + rise / 2, cz);
+    // Flared feet break the waterline. The two compression rings
+    // frame the tapered riser beneath each stream.
+    nozzles.add(new THREE.CylinderGeometry(0.102, 0.136, 0.05, 12), cx, LEVEL + 0.018, cz);
+    nozzles.add(new THREE.CylinderGeometry(0.052, 0.075, rise, 12), cx, LEVEL + rise / 2, cz);
+    trim.add(new THREE.CylinderGeometry(0.085, 0.093, 0.034, 12), cx, LEVEL + 0.058, cz);
+    trim.add(new THREE.CylinderGeometry(0.062, 0.068, 0.028, 12), cx, LEVEL + rise - 0.015, cz);
     const start = new THREE.Vector3(cx, LEVEL + rise, cz);
     const end = new THREE.Vector3(cx + dx * range, LEVEL, cz + dz * range);
     const control = start.clone().lerp(end, 0.5).setY(LEVEL + rise / 2 + 2 * height);
@@ -147,13 +153,17 @@ function fountain(group, x, z, w, d) {
 
 // A shared grid for the row of cloth flags. Pin each hoist to its staff,
 // propagating the gust along the free edge with a little sag at the tip.
-function flags(group, poles, shadows, barrier, x, z) {
-  const count = FLAG_COUNT, cols = 12, rows = 6;
+function flags(group, { poles, trim, dark }, shadows, barrier, x, z) {
+  // Narrow strips for the woven hoist and doubled hems, all in the
+  // same moving mesh so the stitched edges follow the cloth.
+  const across = [0, 0.026, 0.031, ...Array.from({ length: 11 }, (_, i) => (i + 1) / 12), 0.98, 1];
+  const drop = [0, 0.024, ...Array.from({ length: 5 }, (_, i) => (i + 1) / 6), 0.976, 1];
+  const count = FLAG_COUNT, cols = across.length - 1, rows = drop.length - 1;
+  const tape = new THREE.Color(FRONTAGE.lintel);
   const colors = [], indices = [], mounts = [];
   for (let i = 0; i < count; i++) {
     const px = x + (i - (count - 1) / 2) * FLAG_SPACING;
-    // Low spun covers inside the paving sockets, tapered down to the stone.
-    poles.add(new THREE.CylinderGeometry(0.088, 0.196, 0.038, 24, 1, true), px, 0.019, z);
+    flagMount(poles, trim, dark, px, z);
     poles.add(new THREE.CylinderGeometry(0.047, 0.096, 10.6, 8), px, 5.3, z);
     poles.add(new THREE.SphereGeometry(0.115, 8, 5), px, 10.64, z);
     barrier(px, z, 0.21, 0.21, 'post');
@@ -162,7 +172,9 @@ function flags(group, poles, shadows, barrier, x, z) {
     const color = new THREE.Color(flagColors[i % flagColors.length]);
     for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
       const a = colors.length / 3;
-      colors.push(color.r, color.g, color.b);
+      const tint = c < 2 ? tape : color;
+      const shade = c === cols || !r || r === rows ? 0.64 : 1;
+      colors.push(tint.r * shade, tint.g * shade, tint.b * shade);
       if (c && r) indices.push(a - cols - 2, a - 1, a, a, a - cols - 1, a - cols - 2);
     }
   }
@@ -179,11 +191,24 @@ function flags(group, poles, shadows, barrier, x, z) {
     let i = 0;
     for (const px of mounts) {
       const gust = time * 3.7 - px * 0.53;
-      for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
-        const u = c / cols, v = r / rows;
-        const curl = u * Math.sin(7 * u - gust + v);
-        pos.setXYZ(i++, px + 1.64 * u + 0.14 * curl, 10.38 - v * 1.28 - 0.57 * u + 0.18 * curl,
-          z + 0.69 * u + 0.26 * curl + u * 0.3 * Math.cos(gust * 0.35));
+      const wind = 0.4 + 0.14 * Math.cos(gust * 0.35);
+      // Integrate along each row at fixed arc length. A gust rolls
+      // the fabric without stretching the fly away from the hoist.
+      for (const v of drop) {
+        let fx = px + 0.061, fy = 10.38 - v * 1.28, fz = z;
+        pos.setXYZ(i++, fx, fy, fz);
+        for (let c = 1; c <= cols; c++) {
+          const u = (across[c] + across[c - 1]) / 2;
+          const length = 1.94 * (across[c] - across[c - 1]);
+          const curl = Math.sin(7 * u - gust + v);
+          const yaw = wind + 0.5 * curl + 0.19 * u * Math.sin(14 * u - 1.43 * gust + v);
+          const fall = 0.21 + 0.2 * u + 0.115 * curl;
+          const reach = length * Math.cos(fall);
+          fx += reach * Math.cos(yaw);
+          fy -= length * Math.sin(fall);
+          fz += reach * Math.sin(yaw);
+          pos.setXYZ(i++, fx, fy, fz);
+        }
       }
     }
     pos.needsUpdate = true;
@@ -261,9 +286,9 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     const outside = Math.max(Math.abs(px - x) - w / 2, Math.abs(pz - z) - d / 2);
     return outside <= POOL_APRON ? POOL_STEP : 0;
   };
-  const basin = fountain(group, x, z, w, d);
-  const poles = new Parts(), lamps = new Parts();
-  const wave = flags(group, poles, shadows, barrier, x, flagsZ);
+  const poles = new Parts(), lamps = new Parts(), trim = new Parts();
+  const basin = fountain(group, x, z, w, d, trim);
+  const wave = flags(group, { poles, trim, dark }, shadows, barrier, x, flagsZ);
   const update = (time) => {
     basin.update(time);
     wave(time);
@@ -364,15 +389,18 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     shadows.disc(px, 0, pz, 0.44, 1.54, 0.65);
     stone.pier(px, pz, 0, [[0, 0.88, 0.88], [0.7, 0.46, 0.46], [5.7, 0.34, 0.34]]);
     if (!inBed) barrier(px, pz, 0.85, 0.85, 'post');
-    lamps.add(new THREE.SphereGeometry(0.5, 16, 10), px, 6.11, pz);
+    globeSocket(trim, dark, px, pz, 5.7, true);
+    lamps.add(new THREE.SphereGeometry(0.5, 16, 10), px, 6.31, pz);
     for (let j = 0; j < 6; j++) {
       const angle = TAU * j / 6;
       stone.pier(px, pz, angle, [[3.7, 0.24, 0.22], [4.79, 0.24, 0.48, 0, 1.66], [5.01, 0.24, 0.48, 0, 1.66]]);
-      lamps.add(new THREE.SphereGeometry(0.44, 14, 9), px + 1.66 * Math.sin(angle), 5.43, pz + 1.66 * Math.cos(angle));
+      const gx = px + 1.66 * Math.sin(angle), gz = pz + 1.66 * Math.cos(angle);
+      globeSocket(trim, dark, gx, gz, 5.01);
+      lamps.add(new THREE.SphereGeometry(0.44, 16, 10), gx, 5.56, gz);
     }
   }
   group.add(planters.mesh(ribbed(), 'Fluted planters'),
-    poles.mesh(aluminium(), 'Fountain flagpoles'), lamps.mesh(globe(), 'Podium globes'));
+    trim.mesh(bronze(), 'Plaza bronze fittings'), poles.mesh(aluminium(), 'Fountain flagpoles'), lamps.mesh(globe(), 'Podium globes'));
   terrace.build(group);
   group.add(shrubs.mesh(galleryShrubs(), 'Plaza hedges'), stone.mesh(concrete(), 'Plaza light standards'),
     dark.mesh(granite(), 'Basin and seat walls'), green.mesh(planting(), 'Garden beds'));
