@@ -1,11 +1,12 @@
 import { FRONTAGE } from '../materials.js';
 import { building } from '../plan.js';
 import { apartmentBay, chapelFront, woodBay } from './ChurchStreet.js';
+import { airBank, apartmentCorner } from './EastRoofs.js';
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
 import { displayBay, marinerBays, pairedSills } from './MarinerShops.js';
-import { clerestory, postalFront, shutter } from './PostalHall.js';
+import { clerestory, postalFront, postalReturn, shutter } from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, face, lights, sash, storefront, windowBay } from './StreetFront.js';
 import { eastRow, youngTerrace } from './YoungTerrace.js';
@@ -61,7 +62,6 @@ function postalHall(shops, { glass, decks }, r) {
         const l = 3 + j * pitch, h = l + pitch;
         const door = j === 4 || j === 5;
         lights(glass, f, l, h, door ? 0.07 : 0.69, 4.23, 4, slate, j);
-        band(l, l + 0.19, 0, 4.22, 0.32, lintel);
         if (!door) band(l, h, 0.47, 0.69, 0.26, precast);
       }
       band(2.8, w - 10.7, 4.18, 6.57, 0.91, lintel, -0.4);
@@ -71,6 +71,7 @@ function postalHall(shops, { glass, decks }, r) {
       const n = Math.round(w / 6.4);
       for (let j = 0; j < n; j++) loadingDoor(f, (j + 0.5) * w / n, 1.88);
     } else if (i === 6) {
+      postalReturn(shops.mass, f);
       for (let x = 8; x < w; x += 8) band(x, x + 0.16, 0.38, 5.89, 0.1, bronze);
     }
   });
@@ -78,6 +79,9 @@ function postalHall(shops, { glass, decks }, r) {
   const upper = front.rect(6, 57, -8, -36);
   shops.mass.block(upper, { base: 6.28, top: 7.91, tone: cornice, roof: roofs[0] });
   roofSheets(decks, upper, 7.94, 0);
+  for (const x of [16, 47]) airBank(shops.mass, front, x, 22, 7.94, 3);
+  const court = face(shops.mass, r[18], r[19]);
+  for (const x of [14, 45]) airBank(shops.mass, court, x, 17, 6.3, 2);
   around(shops.mass, upper, (f, i) => {
     clerestory(f, i % 2);
     if (i % 2 === 0) lights(glass, f, 1, f.length - 1, 6.53, 7.56, 24, slate);
@@ -90,6 +94,10 @@ function postalHall(shops, { glass, decks }, r) {
 function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
   mass.block(ring, { top: 13.87, tone: precast, roof: roofs[1], edges: false });
   roofSheets(decks, ring, 13.9, 10);
+  const street = face(mass, ring[10], ring[0]);
+  const towerDepth = 2 * street.length / Math.round(street.length / 4.36);
+  apartmentCorner(mass, decks, face(mass, ring[9], ring[10]), towerDepth);
+  for (const x of [18, 46, 73, 94]) airBank(mass, street, x, 10, 13.9, 2);
   around(mass, ring, (f, i) => {
     const { length: w, point, band } = f;
     const n = Math.round(w / 4.36), pitch = w / n;
@@ -146,6 +154,8 @@ function woodCourt(shops, glass, wedge) {
 // street elevation. The deeper Bute shops turn into the service court.
 function shopsAndFlats(shops, { glass, decks }, ring, wood) {
   const top = wood ? 10.87 : 8.14;
+  const wall = face(shops.mass, ring[wood ? 10 : 13], ring[wood ? 11 : 14]);
+  for (const x of wood ? [6, 28] : [7, 15]) airBank(shops.mass, wall, x, wood ? 4.4 : 8, top + 0.024, wood ? 2 : 1);
   shell(shops, decks, ring, top, wood ? masonry[2] : masonry[0], wood ? 10 : 21, (f, i) => {
     const { length: w, band } = f;
     if (w < 3.6) return;
@@ -233,6 +243,7 @@ export function marinerReturn(mass, brick, decks, { ring, top }) {
     brickFace(brick, ring[i], next, top, masonry[0]);
     band(0, w, 0, 0.44, 0.1, cornice);
     const pitch = w / 4;
+    if (i === 2) airBank(mass, f, w * 0.64, 6.4, top + 0.025, 2);
     marinerBays(f, top, pitch);
     for (let j = 0; j < 4; j++) {
       const x = pitch * (j + 0.5);

@@ -1,4 +1,5 @@
 import { eastCorners, eastGutter, eastLadders, serviceApron, sillStones } from './EastCorners.js';
+import { apartmentWalk, postalWalk } from './EastEntries.js';
 import { eastPlanting } from './EastPlanting.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
@@ -16,8 +17,7 @@ export const eastCrossings = new Set([
 
 // Use the same gutter cuts as the zebra paint. The two halves of a
 // refuge share a centre joint, with a dropped sill facing each roadway.
-function crossingDetails({ eastRamps, landings, borders, crossingBed }, mass) {
-  const plates = [];
+function crossingDetails({ eastRamps, landings, borders, crossingBed }, mass, plates) {
   // Offset stone seats within the apron at the four skew corners.
   // Each pair is measured towards the left, facing the road.
   const offsets = new Map([
@@ -214,11 +214,14 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   pave([...path(1324828281).slice(0, 5), [529.64, -184.23], [530.14, -181.87]]);
   // Cross the parking aisle to the covered entry, stopping the
   // concrete at the drive on each side of the mapped approach.
-  const lobby = edgeFrame(...plan.buildings.find(b => b.id === 407246556).ring.slice(18, 20));
+  const postal = plan.buildings.find(b => b.id === 407246556).ring;
+  const lobby = edgeFrame(postal[18], postal[19]);
   const entry = lobby.point(34.6, 0.17);
   pave([[531.4, -180.3], [547.75, -175.45]]);
   pave([[554.1, -173.52], entry], 3.2);
   brick.ribbon([lobby.point(0, 3), lobby.point(lobby.length, 3)], 6, false);
+  const plates = postalWalk(mass, avenues, lobby, edgeFrame(postal[16], postal[17]), pave);
+  apartmentWalk(mass, avenues, plan.buildings.find(b => b.id === 1390753087).ring, pave);
   drive(407555118, road(407555118).slice(0, 4));
   curb(20604983, [[517.22, -231.5], [490.52, -124.25]], [-1, 1]);
   curb(20604942, [[507.2, -122.92], [520.35, -173.33]], [-1, 1], false);
@@ -324,14 +327,19 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   grass.shape([[477, 306], [506, 310], [490, 374], [450, 366]]);
   brick.shape([[410, 307], [444, 310], [434, 343], [414, 347]]);
   pave([[425.58, 310.52], [425.98, 306.1]], 2.75);
-  pave([[425.82, 308.52], [431.81, 309.11], [433.25, 310.89], [432.22, 320.72], [439.7, 321.6]], 2.2);
+  pave([[425.82, 308.52], [431.81, 309.11], [433.25, 310.89], [432.22, 320.72], [442.46, 321.92]], 2.2);
+  // The Mariner court has two flush exits on the inside of the
+  // service bend. Stop the stonework at each side of both paths.
+  banks(mass, borders, [[444.46, 310.79], [442.86, 320.61]], 0, [-1]);
+  banks(mass, borders, [[442.16, 323.27], [438.89, 335.47], [436.66, 339.68]], 0, [-1]);
+  curb(20593724, [[416.37, 302.44], [419.51, 302.4], [424.14, 302.76]], [-1]);
+  curb(20593724, [[427.73, 303.03], [432.74, 303.41], [443.37, 304.21]], [-1]);
   // The two parts of the shop walk meet the service drive on
   // opposite banks. Keep the full mouth flush, with no curb across it.
   pave([[431.81, 309.11], [444.46, 309.48]], 2.12);
   pave([[451.08, 309.86], [468.6, 310.2]], 2.12);
   brick.shape([[431.7, 305.74], [444.86, 306.96], [444.12, 312.35], [431.6, 311.92]]);
   brick.shape([[451.52, 307.22], [470.82, 308.16], [469.12, 312.87], [450.83, 311.81]]);
-  curb(20593724, [[432.74, 303.41], [443.37, 304.21]], [-1]);
   curb(20593724, [[452.59, 304.92], [454.99, 305.11], [467.83, 305.59]], [-1]);
   // Bend the stone returns away from both ends of the Mariner zebra.
   banks(mass, borders, [[467.91, 307.97], [469.45, 308.29], [469.98, 309.14],
@@ -359,5 +367,5 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
   eastPlanting(plan, mass, shrubs, shadows, lobby, portal);
-  return crossingDetails(avenues, mass);
+  return crossingDetails(avenues, mass, plates);
 }
