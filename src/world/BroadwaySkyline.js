@@ -373,13 +373,26 @@ function skylineGlazing(batch,finish) {
   screen.addColorStop(.43,'#3c4546');
   screen.addColorStop(1,'#222829');
   ctx.fillStyle=screen;
-  ctx.fillRect(328,136,176,112);
-  for(let x=330;x<504;x+=6){
+  ctx.fillRect(328,136,76,112);
+  for(let x=330;x<402;x+=4){
     ctx.fillStyle=(x-330)%42 ? '#666966' : '#99998f';
     ctx.fillRect(x,136,2,112);
   }
   ctx.fillStyle='#151f26';
-  for(const y of [139,165,231])ctx.fillRect(328,y,176,5);
+  for(const y of [139,165,231])ctx.fillRect(328,y,76,5);
+  // Share the Davis screen tile with the adjoining painted masonry.
+  // Shade the wall under the sill band and overhanging cornice.
+  const stucco=ctx.createImageData(96,112);
+  for(let y=0;y<112;y++){
+    const h=(111-y)/14;
+    const shadow=edge=>h<edge?Math.exp((h-edge)*3.8):0;
+    const light=1-.28*shadow(7.41)-.21*shadow(3.62)-.2*shadow(1.28);
+    for(let x=0;x<96;x++){
+      const n=5*Math.sin(x*19.73+y*37.41+3*Math.cos(x*y));
+      stucco.data.set([228*light+n,215*light+n,193*light+n,255],4*(96*y+x));
+    }
+  }
+  ctx.putImageData(stucco,408,136);
   precastPanels(ctx);
   davisElevation(ctx);
   loftWindows(ctx);
@@ -518,7 +531,12 @@ function skylineGlazing(batch,finish) {
   }
   function grille(w,a,b,lo,hi,d) {
     w.panel(mat,a,b,lo,hi,d);
-    tileUV(328,136,176,112);
+    tileUV(328,136,76,112);
+  }
+  function masonry(w,a,b,lo,hi,base){
+    w.panel(mat,a,b,lo,hi);
+    const top=248-14*(hi-base),bottom=248-14*(lo-base);
+    tileUV(408,top-1,96,bottom-top+2);
   }
   function loftLight(w,a,b,lo,hi,d,tile) {
     w.panel(mat,a,b,lo,hi,d);
@@ -526,7 +544,7 @@ function skylineGlazing(batch,finish) {
     else if(tile==='factory')tileUV(928,68,96,88);
     else tileUV(928+32*tile,0,32,64);
   }
-  return {glazing,sashStack,strip,davis,grille,loftLight,concrete,ribbonBand,studioBay};
+  return {glazing,sashStack,strip,davis,grille,masonry,loftLight,concrete,ribbonBand,studioBay};
 }
 
 // Match unnamed OSM outlines by their first east/north vertex, independent
@@ -544,7 +562,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
   const glass = ['#4e6671','#79929b','#445464','#61757e'].map(finish);
   let brick;
 
-  const {glazing,sashStack,strip,davis,grille,loftLight,concrete,ribbonBand,studioBay}=skylineGlazing(batch,finish);
+  const {glazing,sashStack,strip,davis,grille,masonry,loftLight,concrete,ribbonBand,studioBay}=skylineGlazing(batch,finish);
   function windowBay(w,a,b,lo,hi,sign,tone,depth=0) {
     glazing(w,a,b,lo,hi,depth+.16*sign,b-a>1.6 ? 1 : 0,tone%4);
   }
@@ -1079,51 +1097,93 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     }
   }
 
-  // The one-storey return at Davis sits in front of Broadway Cove.
-  // The street photo shows a high solid fascia over a shaded service
-  // frontage. Roof setbacks and the depth of the canopy are estimates.
-  function lowCorner(ring,base) {
-    const face=wall(ring[0],ring[3]);
-    const top=base+5.05,head=base+3.16;
-    const stucco=finish('#d6c7b1'), shade=finish('#454543');
-    const serviceLine=u=>{
-      const [x,,z]=face.point(u,0,-2.55);
-      return [x,z];
-    };
-    const roof=[serviceLine(0),ring[1],ring[2],serviceLine(face.length)];
-    // Set the dark service bays behind the fascia, leaving space for
-    // a continuous projecting roof over the entry.
-    for(let i=0;i<3;i++){
-      const w=wall(roof[i],roof[i+1]);
-      w.panel(stucco,0,w.length,-.2,top);
-    }
-    batch.floor(shade,roof,top-.09);
+  // SF Planning 2016-007850ENV, figures 10 and 11. The Broadway
+  // elevation is two storeys, with a lower service court on Davis.
+  // Fit the narrow upper lights and projecting bands to the OSM lot.
+  function broadwayReturn(ring,base) {
+    const [corner,west,rear,east]=ring;
+    const street=wall(west,corner),end=wall(corner,east);
+    const L=end.length,turn=L*.55;
+    const plan=(w,x,d)=>{const [u,,v]=w.point(x,0,d);return [u,v];};
+    // Cut back the north end at the yard instead of stretching the
+    // upper storey to the passage. The yard depth is estimated.
+    const fold=plan(end,turn,0),inside=plan(end,turn,-5.8),gate=plan(end,L,-5.8);
+    const parapet=base+7.96, belt=base+3.86, deck=parapet-.34;
+    const shade=finish('#685f58'),cap=finish('#f4ede0');
 
-    const L=face.length;
-    face.panel(shade,0,L,-.2,head,-2.1);
-    face.box(stucco,0,L,head,top,-2.7,0);
-    face.box(trim,-.06,L+.06,top,top+.13,-2.8,.06);
-    face.box(plaster,0,L,head,head+.14,0,.10);
-    for(let i=1;i<6;i++){
-      const x=L*i/6;
-      face.panel(trim,x-.023,x+.023,head+.14,top,.035);
+    // Miter the bands on the actual oblique corner. The two street
+    // faces share an edge, with caps only at the far end of each run.
+    const miter=(street.tz*end.tx-street.tx*end.tz)/(1+street.tx*end.tx+street.tz*end.tz);
+    function courses(w){
+      const len=w.length;
+      w.panel(trim,0,len,-.2,base+1.05);
+      const left=(y,d)=>w.point(w===street?0:-miter*d,y,d);
+      const right=(y,d)=>w.point(w===street?len+miter*d:len,y,d);
+      const capEnd=w===street?left:right;
+      for(const [mat,y,h,d] of [[cap,belt-.24,.18,.19],[stone,parapet-.55,.23,.21],
+        [cap,parapet-.32,.13,.34]]){
+        batch.quad(mat,left(y,d),right(y,d),right(y+h,d),left(y+h,d));
+        batch.quad(shade,left(y,0),right(y,0),right(y,d),left(y,d));
+        batch.quad(mat,left(y+h,0),right(y+h,0),right(y+h,d),left(y+h,d));
+        batch.quad(mat,capEnd(y,0),capEnd(y,d),capEnd(y+h,d),capEnd(y+h,0));
+      }
+      w.panel(trim,0,len,parapet-.19,parapet);
     }
-    face.box(steel,0,L,head-.21,head,-2.62,.48);
-    for(const x of [0,L*.34,L*.65,L-.44]){
-      face.box(stucco,x,x+.44,-.2,head-.21,-2.6,0);
+    // Three tall upper lights over each pair of broader openings.
+    function elevation(w,openings){
+      const len=w.length;
+      function course(lo,hi,sill,head,lights){
+        masonry(w,0,len,lo,sill,base);
+        masonry(w,0,len,head,hi,base);
+        let start=0;
+        for(const [i,[x,width]] of lights.entries()){
+          const a=x-width/2,b=x+width/2;
+          masonry(w,start,a,sill,head,base);
+          // The inland half is only seen at a distance from the public
+          // crossing. Keep the openings but use the atlas for their shade.
+          const d=w===street&&x<len/2?0:-.27;
+          if(d){
+            const p=(u,y,z)=>w.point(u,y,z);
+            for(const u of [a,b])batch.quad(stone,p(u,sill,0),p(u,sill,d),p(u,head,d),p(u,head,0));
+            for(const y of [sill,head])
+              batch.quad(y===head?shade:stone,p(a,y,d),p(b,y,d),p(b,y,0),p(a,y,0));
+          }
+          glazing(w,a,b,sill,head,d,width>1.75?1:0,(i+1)%4);
+          start=b;
+        }
+        masonry(w,start,len,sill,head,base);
+      }
+      course(base+1.05,belt,base+1.32,base+3.37,openings[0]);
+      course(belt,parapet-.19,base+4.42,base+6.76,openings[1]);
+      courses(w);
     }
-    for(const [a,b] of [[.44,L*.34],[L*.34+.44,L*.65],[L*.65+.44,L-.44]]){
-      grille(face,a,b,base+.06,head-.28,-1.88);
+    const pitch=street.length/4,lower=[],upper=[];
+    for(let i=0;i<4;i++){
+      const x=i*pitch;
+      lower.push([x+.24*pitch,1.34],[x+.71*pitch,2.48]);
+      upper.push([x+.20*pitch,1.18],[x+.55*pitch,1.18],[x+.79*pitch,1.18]);
     }
-    // The Broadway wall follows the angled lot line back to the
-    // planted court. Leave the parapet uninterrupted above the bays.
-    const side=wall(roof[1],roof[0]),run=side.length;
-    side.box(plaster,0,run,top-.18,top+.09,-.13,.11);
-    for(let j=0;j<6;j++){
-      const a=j*run/6,b=(j+1)*run/6;
-      windowBay(side,a+.53,b-.53,base+.73,head,1,j);
-      side.panel(trim,a,a+.26,base,top-.18,.12);
+    elevation(street,[lower,upper]);
+    elevation(wall(corner,fold),[[[1.07,1.04],[turn-2.58,2.57]],[[2.15,1.1],[turn-2.35,1.1]]]);
+    const outline=[fold,inside,gate,rear,west];
+    for(let i=1;i<outline.length;i++){
+      const w=wall(outline[i-1],outline[i]);
+      w.panel(plaster,0,w.length,-.2,parapet);
     }
+    batch.floor(trim,[corner,...outline],deck);
+    // A thin cantilever shades the recessed service gates visible in
+    // the Davis photograph. Leave the rest of the court open to the sky.
+    const roof=base+3.58;
+    const slab=(mat,y,a,b)=>batch.quad(mat,end.point(turn,y,a),end.point(L,y,a),
+      end.point(L,y,b),end.point(turn,y,b));
+    slab(trim,base+.14,-5.8,0);
+    end.panel(trim,turn,L,-.2,base+.14);
+    slab(steel,roof-.23,-5.8,-1.4);
+    slab(trim,roof,-5.8,-1.4);
+    end.panel(stone,turn,L,roof-.23,roof,-1.4);
+    grille(end,turn,L,base+.14,roof-.23,-1.59);
+    const yard=wall(gate,east);
+    yard.panel(plaster,0,yard.length-1.4,-.2,roof);
   }
 
   // Figure 11 of SF Planning 2016-007850ENV gives the two elevations
@@ -1278,7 +1338,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     else if (kind==='bayCommons') bayCommons(ring,base);
     else if (kind==='commons') commons(ring,base,h);
     else if (kind==='cove' || kind==='davis') housing(ring,base,kind==='cove');
-    else if (kind==='low') lowCorner(ring,base);
+    else if (kind==='low') broadwayReturn(ring,base);
     else loft(ring,base);
     return true;
   };

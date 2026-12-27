@@ -580,7 +580,18 @@ function davisFrontage(batch,at,lotGrade,concrete,border,line,junction) {
   function end(a,d,e,h,k) {
     batch.quad(border,point(a,d,h),point(a,e,k),point(a,e,-.03),point(a,d,-.03));
   }
-  for(const a of [1,65])end(a,12.78,18.2,.12,.052);
+  end(1,12.78,18.2,.12,.052);
+  // Continue the parking apron to the Broadway sidewalk. Its two
+  // corners meet courtEdge at v=-108.10 and -103.21 respectively.
+  const landing=[[65,.12],[68,.12],[69.4,.024],[72.8,.024]];
+  for(let i=1;i<landing.length;i++){
+    const [a,h]=landing[i-1],[b,k]=landing[i];
+    batch.quad(border,point(a,12.7,-.02),point(b,12.7,-.02),point(b,12.78,k),point(a,12.78,h));
+    batch.quad(concrete,point(a,12.78,h),point(b,12.78,k),point(b,18.2,.052),point(a,18.2,.052));
+  }
+  batch.quad(concrete,point(72.8,12.78,.024),point(72.956,12.7,0),
+    point(72.963,18.2,0),point(72.8,18.2,.052));
+  band(border,65,72.8,18.2,18.2,.052,-.03);
   // Carry the Davis sidewalk past the court to the angled service
   // frontage. Meet the Broadway turn at its actual joint, where the
   // painted gutter ends. The corner radius and driveway fall are estimates.
@@ -589,8 +600,17 @@ function davisFrontage(batch,at,lotGrade,concrete,border,line,junction) {
   const apron=point(69,-3.45,.18);
   batch.triangle(concrete,point(68,-.5,.17),point(65,-.5,.17),apron);
   batch.triangle(concrete,point(68,-.5,.17),apron,inside);
-  const turn=[[point(68,4.35,.14),point(68,4.42,.024),point(68,4.86,.024)]];
-  for(let i=0;i<4;i++){
+  // The Davis crossing in the aerial lines up with the end of the
+  // parking row. Drop the lip over its width and flare back to the turn.
+  const turn=[];
+  for(const [a,h] of [[68,.14],[69.4,.024],[72.8,.024],[74.55,.14]]){
+    turn.push([point(a,4.35,h),point(a,4.42,.024),point(a,4.86,.024)]);
+  }
+  for(let i=0;i<7;i++){
+    const d=5.05+i*1.12;
+    band(line,69.4,72.8,d,d+.52,.013);
+  }
+  for(let i=1;i<4;i++){
     const angle=i*Math.PI/8;
     const q=(dist,h)=>point(74.55+(1.69+dist)*Math.sin(angle),3.03+(1.32+dist)*Math.cos(angle),h);
     turn.push([q(0,.14),q(.07,.024),q(.51,.024)]);
@@ -962,7 +982,12 @@ function westFrontage(batch,ground,wall,solid,parent,concrete,roads){
   // asphalt under the parking stripe on both diagonals of each quad.
   for(let remaining=18;remaining>0;remaining-=3)
     sections.push(mix(bend,davis,1-remaining/(bend[0]-davis[0])));
+  // Split the verge at the ends of the Davis landing, and where
+  // the parking court plane meets the straight edge of the lot.
+  for(const v of [-103.21,-108.10,-109.622])
+    sections.push(mix(bend,davis,(v-bend[0])/(davis[0]-bend[0])));
   sections.push(davis);
+  sections.sort((a,b)=>b[0]-a[0]);
   // Join each cross section exactly at the curb faces. Use the same
   // longitudinal slope for paint, carriageway, gutter and sidewalk.
   const point=([v],u,lift)=>{
@@ -1021,7 +1046,7 @@ function westFrontage(batch,ground,wall,solid,parent,concrete,roads){
       const joint=([v])=>at(-389,v,lotGrade(-389,v));
       batch.quad(asphalt,joint(a),joint(b),edgeB,edgeA);
     }
-    batch.quad(turf,edgeA,edgeB,sidewalk(b),sidewalk(a));
+    batch.quad(a[0]<=-103.20 ? concrete : turf,edgeA,edgeB,sidewalk(b),sidewalk(a));
     for (const [edge,dir] of [[low,1],[high,-1]]) {
       // Continue the rolled crossing curb into the bend, with a separate
       // concrete gutter and a continuous reveal at the asphalt joint.
@@ -1179,27 +1204,76 @@ function broadwayBackdrop(batch,at,roads,concrete,border,yellow,line) {
   }
   const north=s=>s.left,south=s=>s.right;
   const outside=()=>-14*cos,inside=()=>24*cos;
-  for (const [a,b,crossing] of [[start,junction,true],[junction,turn,false],
-    [turn,tangent,false],[tangent,near,false],
-    [near,far,false],[end,back,true],[inland,last,false]]) {
-    strip(roads,a,b,north,south,-.13);
+  // Continue the crowned approach past the Davis crosswalk. Fade it
+  // out at both ends so the transverse paint and the Front turn stay
+  // on their original planes. Use the same profile for the gutter,
+  // lane stripes and running surface.
+  const length=far.s-near.s;
+  const asphalt=approachAsphalt(batch,roads,length);
+  function straight(a,b) {
+    const middle=(near.left+near.right)/2,half=(near.right-near.left)/2;
+    const point=(s,d,lift)=>{
+      const rise=.084*Math.min(1,(s.s-near.s)/10,(far.s-s.s)/10);
+      return s.point(d,-.13+rise*(1-Math.abs(d-middle)/half)+lift);
+    };
+    const band=(mat,l,r,h=0,k=h)=>{
+      batch.quad(mat,point(a,l,h),point(b,l,h),point(b,r,k),point(a,r,k));
+    };
+    const surface=(l,r)=>asphalt(l,r,a.s-near.s,b.s-near.s);
+    band(surface(-10,0),a.left,middle);
+    band(surface(0,10),middle,a.right);
+    for(const [edge,dir] of [[a.left,1],[a.right,-1]]){
+      band(border,edge,edge+dir*.07,.13,.014);
+      band(concrete,edge+dir*.07,edge+dir*.48,.014,.009);
+      band(line,edge+dir*2.35,edge+dir*2.47,.013);
+      band(yellow,middle+dir*.08,middle+dir*.20,.013);
+    }
+  }
+  const along=s=>section(s,near.y+(s-near.s)*(far.y-near.y)/length,near.left,near.right);
+  const approach=along(near.s+10),exit=along(far.s-10);
+  for(const [a,b] of [[start,junction],[junction,turn],[turn,tangent],[tangent,near],
+    [near,approach],[approach,exit],[exit,far],[end,back],[inland,last]]){
+    const crossing=a===start||a===end;
+    const ramp=a===junction||a===turn||a===tangent;
+    const run=a===near||a===approach||a===exit;
+    // Short strips through each changing crown keep the paint on
+    // the triangles below it. The constant middle needs just one.
+    if(run){
+      const n=a===approach?1:8;
+      let prev=a;
+      for(let i=1;i<=n;i++){
+        const next=i===n?b:along(a.s+(b.s-a.s)*i/n);
+        straight(prev,next);
+        prev=next;
+      }
+    }else strip(roads,a,b,north,south,-.13);
     const shoulder=crossing?roads:concrete;
     const h=crossing?-.13:0;
-    strip(shoulder,a,b,outside,north,h);
-    strip(shoulder,a,b,south,inside,h);
-    for (const edge of [outside,inside]) strip(border,a,b,edge,edge,h,-1);
-    if (crossing) continue;
-    const crosswalk=b===turn || b===tangent || b===near;
-    for (const [edge,dir] of [[north,1],[south,-1]]) {
-      strip(border,a,b,edge,edge,-.13,0);
-      strip(border,a,b,edge,s=>edge(s)+dir*.42,-.122);
-      if(!crosswalk)strip(line,a,b,s=>edge(s)+dir*2.35,s=>edge(s)+dir*2.47,-.11);
+    for(const [edge,limit,dir] of [[north,outside,1],[south,inside,-1]]){
+      strip(border,a,b,limit,limit,h,-1);
+      if(ramp){
+        // Lower just the ramp at each end of the zebra crossing.
+        // Keep the sidewalk against the buildings at full height.
+        const row=s=>{
+          const lip=s===turn||s===tangent?-.116:0;
+          return [s.point(limit(s),0),s.point(edge(s)-1.85*dir,0),s.point(edge(s),lip),
+            s.point(edge(s)+.07*dir,-.116),s.point(edge(s)+.48*dir,-.121)];
+        };
+        const left=row(a),right=row(b);
+        for(let i=0;i<4;i++)batch.quad(i===2?border:concrete,left[i],right[i],right[i+1],left[i+1]);
+      }else strip(shoulder,a,b,limit,edge,h);
     }
-    if(crosswalk){
+    if(crossing||run)continue;
+    if(ramp){
       for(let x=-.45;x<16;x+=1.22)strip(line,a,b,()=>x,()=>x+.56,-.118);
       continue;
     }
-    for (const offset of [-.14,.14]) {
+    for(const [edge,dir] of [[north,1],[south,-1]]){
+      strip(border,a,b,edge,edge,-.13,0);
+      strip(border,a,b,edge,s=>edge(s)+dir*.42,-.122);
+      strip(line,a,b,s=>edge(s)+dir*2.35,s=>edge(s)+dir*2.47,-.11);
+    }
+    for(const offset of [-.14,.14]){
       const middle=s=>(s.left+s.right)*.5+offset;
       strip(yellow,a,b,s=>middle(s)-.06,s=>middle(s)+.06,-.11);
     }
