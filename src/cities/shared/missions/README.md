@@ -17,13 +17,13 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `privacy.js` | what a pack's words may say: `lint(text)` |
 | `triggers.js` | near, area, zone, interact, found; all, any, sequence; `facing`, which way the eye is turned; and where each is done |
 | `Engine.js` | what's found and what's left. Nothing of the game or the browser in it |
-| `store.js` | what's found, kept in `localStorage` as `missions:<city>` |
+| `store.js` | what's found, and a race's best time, kept in `localStorage` as `missions:<city>` |
 | `mode.js` | `onAir()`: is this the stream? `pictured()`: is a fixed view being photographed? |
 | `effects.js` | what a find does besides its toast: a sound, confetti, a dance |
-| `finish.js` | what the tracker says when a mission or an Easter egg is finished, for how long, and whose turn it is |
+| `finish.js` | what the tracker says when a mission or an Easter egg is finished (or a race is run again), for how long, and whose turn it is |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
 | `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, time left; and what's just been finished), the toast, the list |
-| `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 6 missions (1 of them a race) |
+| `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 6 missions (1 of them a race, to be run again) |
 | `packs/sf.js` | a start on San Francisco's. Not switched on |
 
 No three.js anywhere in here, and nothing is added to the scene: no mesh, no material, no light.
@@ -117,8 +117,29 @@ A `sequence` with `within: seconds` is against the clock, and so is a mission wi
 - While a mission against the clock is under way, the tracker shows its time left beside its name, and the list says how long it's given.
 - The clock doesn't stop when the walker steps off the street (into a public interior, say): `Missions.js` counts the time away and gives it to `Engine.pass()` on the way back.
 - A race isn't kept between visits: it's run in one go.
+- A race is timed, from leaving its first step to its last (the wait on the mark is no part of it). The time is said to the tenth of a second ("1:09.4"): on its finished line where its clock was, and in the list ("Done in 1:09.4."). An Easter egg against the clock has one too.
 
 Give it time by measuring, not by guessing: the browser check works out the shortest way on foot between a race's steps on the real ground, and fails one that a sprint (5.2 m/s) can't make with 15% of its time to spare.
+
+### `again`: a race to run again
+
+A mission against the clock can say it's worth running twice:
+
+```js
+{ id: 'victory-lap', kind: 'mission', title: 'Victory Lap', order: 'sequence', within: 90, again: true, steps: [ … ] }
+```
+
+- It's found once, like anything else: the count doesn't go up for a second run, and `missionFound` isn't said again.
+- After that it's run again from its first step, by the same rules: the same standing start, the same clock in the tracker, the same arrow to its next step, "Out of time" if the clock wins. A run that isn't finished loses nothing.
+- Its best time is kept between visits (`best` in what `store.js` keeps: an id and a number of seconds). A run under way isn't, as the first wasn't.
+- Each run that's finished has the tracker's line, with its time where the clock was: "A new best. It was 1:12.0." or "Not this time. Best is still 1:09.4." (`RERUN` in `finish.js`), and a toast: "New best" or "Run again".
+- A better time has the mission's effects over again. A slower one has the small sound a step has.
+- In the list its row says "Best 1:09.4. Run it again from its start.", and the row's arrow shows the way back to that start.
+- One that was found before times were kept has none: its next run is its first on record ("A time to beat.").
+- While its own last time is on the line, standing on the mark again doesn't hurry it off: it stays to be read until the walker sets off. A run under way gives the line for a moment to anything found for the first time.
+- Only a mission with `within` may say it. A place and an Easter egg are found once.
+
+The Engine says `'again'` with `{ entry, took, best, was, better }`, and `'found'` carries `took` for a race. The game's bus says `missionAgain` with `{ id, city, took, best, better }`.
 
 ### The way: where a mission goes next
 
@@ -149,6 +170,7 @@ When a mission or an Easter egg is finished, the tracker's line is its own for a
 - Write it about the doing, where `note` is about the thing: "Not a soul clapped. A fine bow, all the same."
 - It stays 6 seconds. Two things finished at once take turns, and no more than three wait.
 - A race keeps its clock: nothing finished while one is running takes the line, and a race that starts while a line is up has it back after 2.5 seconds, long enough for the line to be read.
+- A race's own line has how long it took, where its clock was.
 - The toast is as it was. The line says what was done; the toast says what the thing is.
 - Like the rest of the HUD it's never on the stream, and never over a fixed view that's being pictured.
 
@@ -159,7 +181,7 @@ What's been found can be gone back to. Nothing is written for it in a pack, and 
 - In the list, each found row that has a place has a small arrow at its right. A click or a tap on it shuts the list and gives the tracker's line to the way back: the find's name with a gold diamond, the arrow, and how far.
 - The arrow is lit in the list while the way is being shown. A click on it again stops, and leaves the list open for another to be chosen.
 - When the walker gets there, it's let go of and said over again in the tracker for a few seconds: a mission's or an Easter egg's `done` line as it was, and a place's own `note`.
-- Where "there" is (`Engine.back(id)`): a place or an Easter egg is where it was found. A mission done in order is where it began. A mission, or an Easter egg, made of other places is whichever of them is nearest.
+- Where "there" is (`Engine.back(id)`): a place or an Easter egg is where it was found. A mission done in order is where it began (so a race that can be run again is gone back to at its mark). A mission, or an Easter egg, made of other places is whichever of them is nearest.
 - Only what's found can be asked for. Asking for anything else says nothing of where it is, an Easter egg least of all.
 - A place found by `zone` can only be gone back to if its trigger says where in the zone to make for (`at`). It's still found anywhere in the zone.
 - A race keeps the line while it's run, for its clock. What was being gone back to has it again afterwards.
@@ -216,13 +238,14 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - A find is a toast under the count, off to the side, for about 4 seconds. Several take turns.
 - A mission under way has one line under the count: its name and how far along; which way its next step is and how far ("20 m", "1.2 km", "here", "look"); and, if it's against the clock, its time left.
 - A mission or an Easter egg that's just been finished has that line for a few seconds: a tick by its name, and its `done` note under it. On a phone with the list open, the note gives its line up to the list.
+- A race that's been run says how long it took, on that line and in the list. One that can be run again says so in the list, with its best time.
 - `J`, or a tap on the count, opens the list. `Esc` shuts it.
 - In the list, what's found has an arrow to be shown the way back to it: the tracker's line is then that find's, until the walker's there. (With the mouse held for looking, `Esc` frees it first.)
 - `H` hides the count with the game's other hints.
 - On a phone the open list stops above the game's own "drag to look" hint, and is where a find is seen: no toast is put under it. Both are rules in `missions.css`; the touch UI isn't touched.
 - Evaluated 15 times a second, only on the street, never behind the curtain or during a scripted camera.
 
-`game.missions` from the console: `.state`, `.reset()`, `.reset(['an-id'])`, `.revisit('an-id')`, `.destroy()`. The game's bus says `missionFound` and `missionStep`.
+`game.missions` from the console: `.state`, `.reset()`, `.reset(['an-id'])`, `.revisit('an-id')`, `.destroy()`, and `.engine.best` for the times. The game's bus says `missionFound`, `missionStep` and `missionAgain`.
 
 ## Checking it
 
@@ -264,3 +287,4 @@ For a race (`lap()` in `packs/norfolk.js`):
 1. Make it of places that are already there and already checked (the lap goes by Full Circle's four sides), and put it `after` the mission that shows the way round.
 2. Give it a standing start in a small place off the usual way, so nobody is put on a clock by walking past.
 3. Run the browser check and read what it measures ("victory-lap: 361 m, 69 s of 90"). Set `within` so a sprint has time in hand and a jog (3.3 m/s) hasn't.
+4. Say `again: true` if a better time is worth coming back for: a lap, a dash. Leave it off a race that's a journey, which is done when it's done.

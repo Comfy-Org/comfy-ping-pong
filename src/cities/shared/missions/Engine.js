@@ -14,6 +14,11 @@
  *   engine.way();          // where the mission under way goes next: { id, x, z, r, facing }
  *   engine.back(id);       // where something that's been found is, to go back to: the same
  *   engine.pass(seconds);  // time that went by with the walker off the street: a race's clock doesn't stop for it
+ *   engine.best;           // how long each race took, at its best: { id: seconds }
+ *
+ * A race (a mission in order, against the clock) is timed: 'found' says how long it `took`. One
+ * that says it can be run `again` is asked again after it's found, from its first step, and each
+ * time it's run says 'again': { entry, took, best, was, better }. It's found once all the same.
  *
  * An entry is live while it's unfound, everything it comes `after` is found, and the piece of the
  * city it belongs to (`chunk`) is built. Only live entries are asked anything, and only live
@@ -25,6 +30,8 @@ import { compile } from './triggers.js';
 import { memoryStore } from './store.js';
 
 const ORIGIN = Object.freeze({ x: 0, z: 0 });
+/** A time, to the tenth of a second it's said to. */
+const tenth = (seconds) => Math.round(seconds * 10) / 10;
 
 export class Engine {
   constructor(pack, { store = memoryStore(), now = () => Date.now() } = {}) {
@@ -73,6 +80,8 @@ export class Engine {
     const kept = this.store.load() ?? {};
     /** id → when it was found (s since 1970). (An id that's no longer in the pack is kept: it may come back.) */
     this.found = { ...(kept.found ?? {}) };
+    /** id → how long a race took at its best (s, to the tenth). */
+    this.best = { ...(kept.best ?? {}) };
     const parts = kept.parts ?? {};
     this.items = this.pack.entries.map((entry) => {
       const nodes = [];
@@ -99,7 +108,10 @@ export class Engine {
         if (v !== undefined) parts[n.key] = v;
       }
     }
-    this.store.save({ v: 1, found: this.found, parts });
+    // (A race being run again isn't kept, any more than one being run the first time: it's run in one go.)
+    const state = { v: 1, found: this.found, parts };
+    if (Object.keys(this.best).length) state.best = this.best;
+    this.store.save(state);
   }
 
   has(id) {
@@ -108,6 +120,16 @@ export class Engine {
 
   _live(it, at) {
     return !(it.entry.id in this.found) && it.entry.after.every((id) => id in this.found) && (!it.entry.chunk || !at?.built || at.built(it.entry.chunk) !== false);
+  }
+
+  /** Is it a race that's been run, and can be run again? */
+  _again(it, at) {
+    return it.entry.again && it.entry.id in this.found && (!it.entry.chunk || !at?.built || at.built(it.entry.chunk) !== false);
+  }
+
+  /** Is it asked anything: is it still to find, or to run again? */
+  _asked(it, at) {
+    return this._live(it, at) || this._again(it, at);
   }
 
   /**
@@ -119,14 +141,16 @@ export class Engine {
     this._at = at;
     let saved = false;
     for (const it of this.items) {
-      if (!this._live(it, at)) continue;
+      if (!this._asked(it, at)) continue;
+      const again = it.entry.id in this.found;
       const before = it.root.count()[0];
       if (it.root.test(at, dt, this._has)) {
-        this._find(it);
-        saved = true;
+        saved = this._done(it) || saved;
         continue;
       }
-      saved = this._moved(it, before) || saved;
+      // (How far along a race being run again is, isn't kept: only its time, when it's a better one.)
+      const moved = this._moved(it, before);
+      saved = (moved && !again) || saved;
     }
     if (saved) this._save();
     this._offer(at);
@@ -156,19 +180,48 @@ export class Engine {
     return true;
   }
 
+  /** It's happened: found, or (a race that's found already) run again. True if there's something new to keep. */
+  _done(it) {
+    if (!(it.entry.id in this.found)) return this._find(it), true;
+    return this._ran(it);
+  }
+
   _find(it) {
     const { entry } = it;
+    // (A race says how long it took, and that's its best so far.)
+    const took = this._took(it);
     this.found[entry.id] = Math.round(this.now() / 1000);
+    if (took !== null) this.best[entry.id] = took;
     for (const n of it.nodes) n.rest();
     if (this._going === entry.id) this._going = null;
     this.rev++;
-    this._emit('found', { entry, tally: this.tally() });
+    this._emit('found', { entry, tally: this.tally(), took });
+  }
+
+  /** A race that was found already has been run again: its time, and whether that's a better one. */
+  _ran(it) {
+    const { entry } = it;
+    const took = this._took(it);
+    const was = this.best[entry.id] ?? null;
+    const better = took !== null && (was === null || took < was);
+    if (better) this.best[entry.id] = took;
+    for (const n of it.nodes) n.rest();
+    if (this._going === entry.id) this._going = null;
+    this.rev++;
+    this._emit('again', { entry, took, best: this.best[entry.id] ?? null, was, better });
+    return better;
+  }
+
+  /** How long it took, if it's a race that's just been done: seconds, to the tenth. (Asked before it's rested.) */
+  _took(it) {
+    const took = it.root.took?.() ?? null;
+    return took === null ? null : Math.max(0.1, tenth(took));
   }
 
   /** Which spots are live just now. (Worked out as the entries are asked: `rev` says when it's changed.) */
   _offer(at) {
     const spots = [];
-    for (const it of this.items) if (this._live(it, at)) for (const n of it.root.waiting()) spots.push({ ...n.spot, id: it.entry.id });
+    for (const it of this.items) if (this._asked(it, at)) for (const n of it.root.waiting()) spots.push({ ...n.spot, id: it.entry.id });
     const keys = spots.map((s) => s.key).join(' ');
     if (keys === this._keys) return;
     this._keys = keys;
@@ -184,13 +237,13 @@ export class Engine {
   /** F was pressed at the spot `key`. It's answered there and then, not at the next asking. True if it was a live one. */
   press(key) {
     for (const it of this.items) {
-      if (!this._live(it, this._at)) continue;
+      if (!this._asked(it, this._at)) continue;
       const node = it.root.waiting().find((n) => n.key === key);
       if (!node) continue;
       node.pressed = true;
       const before = it.root.count()[0];
       const at = this._at ?? { x: node.spot.x, z: node.spot.z, speed: 0, zone: '' };
-      if (it.root.test(at, 0, this._has)) this._find(it);
+      if (it.root.test(at, 0, this._has)) this._done(it);
       else this._moved(it, before);
       this._save();
       this._offer(this._at);
@@ -239,20 +292,29 @@ export class Engine {
         back: found && !!this.back(entry.id),
         // (A mission against the clock says how long it's given.)
         within: entry.steps ? (entry.trigger.within ?? 0) : 0,
+        // (A race that's been run: how long it took at its best, and whether it can be run again.)
+        best: found ? (this.best[entry.id] ?? null) : null,
+        again: found && entry.again,
         count: [done, total],
       };
     });
   }
 
-  /** The mission that's under way, for the tracker: { id, title, done, total }, or null. The one that last got somewhere; failing that, the furthest along. */
+  /**
+   * The mission that's under way, for the tracker: { id, title, done, total }, or null. The one
+   * that last got somewhere; failing that, the furthest along. A race that's being run again is
+   * under way like any other (`again`: true).
+   */
   current() {
     let best = null;
     for (const { entry, root } of this.items) {
-      if (!entry.steps || entry.id in this.found) continue;
+      const again = entry.id in this.found;
+      if (!entry.steps || (again && !entry.again)) continue;
       const [done, total] = root.count();
       if (!done) continue;
-      if (entry.id === this._going) return { id: entry.id, title: entry.title, done, total };
-      if (!best || done / total > best.done / best.total) best = { id: entry.id, title: entry.title, done, total };
+      const now = again ? { id: entry.id, title: entry.title, done, total, again } : { id: entry.id, title: entry.title, done, total };
+      if (entry.id === this._going) return now;
+      if (!best || done / total > best.done / best.total) best = now;
     }
     return best;
   }
@@ -284,12 +346,16 @@ export class Engine {
     return to ? { id, x: to.x, z: to.z, r: to.r, facing: to.facing } : null;
   }
 
-  /** The clock on the mission that's under way, if it's against one: { id, left, within } in seconds, or null. */
+  /**
+   * The clock on the mission that's under way, if it's against one: { id, left, within } in
+   * seconds, or null. (`again`: true, if it's a race that's being run again.)
+   */
   clock() {
     const now = this.current();
     const root = now ? this.byId.get(now.id).root : null;
     const left = root?.left?.() ?? null;
-    return left === null ? null : { id: now.id, left, within: root.within };
+    if (left === null) return null;
+    return now.again ? { id: now.id, left, within: root.within, again: true } : { id: now.id, left, within: root.within };
   }
 
   /**
@@ -298,13 +364,14 @@ export class Engine {
    */
   pass(seconds) {
     if (!(seconds > 0)) return;
-    for (const it of this.items) if (!(it.entry.id in this.found)) for (const n of it.nodes) n.pass?.(seconds);
+    // (What's found and isn't run again has nothing on a clock: its nodes are at rest.)
+    for (const it of this.items) for (const n of it.nodes) n.pass?.(seconds);
   }
 
   /** Forgets everything that's been found (or just the entries named), and starts again. */
   reset(ids = null) {
-    if (ids) for (const id of ids) delete this.found[id];
-    else this.found = {};
+    if (ids) for (const id of ids) delete this.found[id], delete this.best[id];
+    else (this.found = {}), (this.best = {});
     const keep = ids ? new Set(ids) : null;
     for (const it of this.items) if (!keep || keep.has(it.entry.id)) for (const n of it.nodes) n.rest();
     this._going = null;

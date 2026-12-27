@@ -15,6 +15,9 @@
  * Each mission and each Easter egg has a line of its own for the tracker to say when it's finished
  * (`done`): short, and about the doing of it, where its `note` is about the thing.
  *
+ * The lap of the dome is the one race that can be run again (`again`): its best time is kept, and
+ * said in the list. The same lap the other way is an Easter egg, and is found once.
+ *
  * What it says is what's there, in plain words: "The Great Dome", not the building's name. No
  * business, no person, nothing lettered, no number (schema.js refuses a pack that has one).
  * Nothing's placed indoors: the city is its streets.
@@ -365,6 +368,8 @@ export const pack = {
       after: ['full-circle'],
       order: 'sequence',
       within: LAP,
+      // (Once it's run it can be run again, from the same standing start, for a better time.)
+      again: true,
       steps: ['On your marks: north side, standing', 'East side', 'South side', 'West side', 'North side again'].map((title, n) => ({ title, trigger: lap(1)[n] })),
       effect: ['fanfare', 'cheer', 'confetti'],
     },

@@ -1,6 +1,6 @@
 import './missions.css';
 import { onAir } from './mode.js';
-import { Finishes } from './finish.js';
+import { Finishes, rerun, taken } from './finish.js';
 
 /**
  * What's on the screen of all this, and it isn't much: a small count in the top right corner, a
@@ -23,14 +23,17 @@ import { Finishes } from './finish.js';
  *                                        and which way it is back to what's being gone back to
  *   hud.pin(find)                        what's being gone back to: { id, kind, title }, or null
  *   hud.recall(entry)                    …and the walker's there: it's said over again
- *   hud.found(entry, tally, current)     a find's toast; and, for a mission or an Easter egg, its line
+ *   hud.found(entry, tally, current, took)  a find's toast; and, for a mission or an Easter egg, its line
+ *                                        (with how long it took, if it was a race)
+ *   hud.again(entry, run, current)       a race that was found already has been run again: its time,
+ *                                        and how that stands to its best (Engine.js: 'again')
  *   hud.forget()                         what's found was forgotten: nothing's finished after all
  *   hud.step(entry, done, total, step)   a mission's getting somewhere
  *   hud.lapse(entry, current)            …or running out of time
  */
 
 /** What a toast is headed, for each kind of thing. */
-const SAID = { discovery: 'Discovered', egg: 'Easter egg', mission: 'Mission complete', step: 'Mission', lapse: 'Out of time' };
+const SAID = { discovery: 'Discovered', egg: 'Easter egg', mission: 'Mission complete', step: 'Mission', lapse: 'Out of time', better: 'New best', again: 'Run again' };
 /** How long each stays (s), and how long one takes to go (s). */
 const STAYS = { discovery: 4.2, egg: 5, mission: 5.5, step: 2.6, lapse: 2.6 };
 const GOING = 0.4;
@@ -158,7 +161,9 @@ export class Hud {
   update(dt) {
     if (this._fresh > 0 && (this._fresh -= dt) <= 0) this.chip.classList.remove('fresh');
     // What's just been finished has the line for a while; a race that's under way has it back sooner.
-    if (this.finishes.now && this.clock()) this.finishes.hurry();
+    // (Not for standing on its own mark again, though: a race's time stays to be read until it's set off on once more.)
+    const racing = this.finishes.now ? this.clock() : null;
+    if (racing && !(racing.id === this.finishes.now.id && racing.left >= racing.within)) this.finishes.hurry();
     if (this.finishes.update(dt)) this._line();
     if (!this.track.hidden) this._tick();
     const now = this._now;
@@ -175,7 +180,9 @@ export class Hud {
   /** The time left to the mission under way, if it's against the clock: beside its name, and written again only when it's another second. */
   _tick() {
     const c = this.track.hidden || this._following !== 'mission' ? null : this.clock();
-    const text = c ? time(c.left) : '';
+    // (Where a race's clock was, when it's finished: how long it took.)
+    const took = this.track.hidden ? null : (this.finishes.now?.time ?? null);
+    const text = took !== null ? taken(took) : c ? time(c.left) : '';
     if (text === this._clock) return;
     this._clock = text;
     this.trackClock.textContent = text;
@@ -278,9 +285,15 @@ export class Hud {
     if (!this.clock() && this.finishes.add(entry, true)) this._line();
   }
 
-  found(entry, tally, current = null) {
+  /** Is the line a race's, for its clock? Not if it's one that's being run again: that gives way, for a moment, to what's new. */
+  _raced() {
+    const c = this.clock();
+    return !!c && !c.again;
+  }
+
+  found(entry, tally, current = null, took = null) {
     // (A race that's under way keeps the line: its clock isn't covered. The toast says what's found all the same.)
-    if (!this.clock()) this.finishes.add(entry);
+    if (!this._raced()) this.finishes.add(entry, false, took);
     this.tally(tally, current);
     this.chip.classList.add('fresh');
     this._fresh = 6;
@@ -295,6 +308,18 @@ export class Hud {
   lapse(entry, current = null) {
     this.tally(this._tally, current);
     this.toast({ kind: 'lapse', id: entry.id, kicker: SAID.lapse, title: entry.title, note: 'Back to the start to try again.' });
+  }
+
+  /**
+   * A race that was found already has been run again. Nothing more is found, so the count is as
+   * it was: the line says its time and how that stands to its best, and so does a toast.
+   * `run`: { took, best, was, better }.
+   */
+  again(entry, run, current = null) {
+    const line = rerun(entry, run);
+    if (!this._raced()) this.finishes.say(line);
+    this.tally(this._tally, current);
+    this.toast({ kind: 'mission', id: entry.id, kicker: run.better ? SAID.better : SAID.again, title: entry.title, note: `Done in ${taken(run.took)}.` });
   }
 
   /** What's found was forgotten (Missions.js: reset): nothing's finished after all. */
@@ -341,8 +366,10 @@ export class Hud {
         say.appendChild(el('div', 'mh-name', r.title ?? r.hint));
         if (waits) say.appendChild(el('div', 'mh-sub', r.waits[0] ? `After ${r.waits[0]}` : 'Something else comes first'));
         else if (r.title && (r.note || r.hint)) say.appendChild(el('div', 'mh-sub', r.found ? r.note : r.hint || r.note));
-        // (One that's against the clock says so, and how long it's given, until it's done.)
+        // (One that's against the clock says so, and how long it's given, until it's done. Then it says how long it
+        // took at its best; and if it can be run again, that it can, and where from.)
         if (r.within > 0 && !r.found && !waits) say.appendChild(el('div', 'mh-sub mh-race', `Against the clock: ${time(r.within)}`));
+        else if (r.found && (r.best !== null || r.again)) say.appendChild(el('div', 'mh-sub mh-best', [r.best !== null ? `${r.again ? 'Best' : 'Done in'} ${taken(r.best)}.` : '', r.again ? 'Run it again from its start.' : ''].filter(Boolean).join(' ')));
         if (waits) {
           // (Its turn hasn't come: no steps to tick off yet.)
         } else if (r.steps && !r.found) {
@@ -392,8 +419,9 @@ export class Hud {
       count: this.count.textContent,
       track: this.track.hidden ? null : `${this.trackTitle.textContent} ${this.trackCount.textContent}`.trim(),
       // (What's just been finished, while it has the line: as it's written there.)
-      done: this.track.hidden || !this.finishes.now ? null : { id: this.finishes.now.id, kind: this.finishes.now.kind, title: this.trackTitle.textContent, note: this.trackDone.textContent },
-      clock: this.track.hidden || this.trackClock.hidden ? null : this.trackClock.textContent,
+      done: this.track.hidden || !this.finishes.now ? null : { id: this.finishes.now.id, kind: this.finishes.now.kind, title: this.trackTitle.textContent, note: this.trackDone.textContent, time: this.trackClock.hidden ? null : this.trackClock.textContent },
+      // (A clock that's running down: how long a finished race took is in `done`, above.)
+      clock: this.track.hidden || this.trackClock.hidden || this.finishes.now ? null : this.trackClock.textContent,
       // (Which way, as it's drawn: degrees round to the right from straight ahead, or null with no arrow.)
       way: this.track.hidden || this.trackWay.hidden ? null : { text: this.trackFar.textContent, turn: this.trackArrow.hidden ? null : this._turn },
       hurry: !this.track.hidden && this.track.classList.contains('hurry'),
