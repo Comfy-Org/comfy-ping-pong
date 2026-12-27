@@ -625,6 +625,31 @@ test('instance LOD keeps exact seams and holds both tiers on outward motion', ()
   assert.equal(original.index, null);
 });
 
+test('instance LOD skips identical tiers and keeps hysteresis at the actual geometry change', () => {
+  const chunks = new CityChunks(new Group(), []);
+  // Only the far tier changes this box. Mid keeps the original vertices
+  // and distant finds no additional matches across the face seams.
+  const source = new BoxGeometry().toNonIndexed();
+  const row = new InstancedMesh(source, undefined, 8);
+  chunks.addStatic('row', row, {
+    instanceLOD: { midAt: 10, farAt: 20, distantAt: 30, hysteresis: 2, returnHysteresis: 3 },
+  });
+  let reads = 0;
+  const draw = distance => {
+    reads = 0;
+    chunks.update({ get x() { reads++; return distance + 0.5; }, z: 0 });
+    return row.geometry;
+  };
+  assert.equal(draw(15), source);
+  assert.ok(reads <= 2, 'the first instance already selects the finest distinct geometry');
+  assert.equal(draw(22), source);
+  const far = draw(23);
+  assert.notEqual(far, source);
+  assert.equal(draw(40), far);
+  assert.equal(draw(18), far);
+  assert.equal(draw(17), source);
+});
+
 test('return hysteresis holds compact tiers on approach without delaying cuts or first sight', () => {
   const lod = { midAt: 10, farAt: 20, distantAt: 30, hysteresis: 2, returnHysteresis: 3 };
   for (const [tier, edge] of [[1, 10], [2, 20], [3, 30]]) {

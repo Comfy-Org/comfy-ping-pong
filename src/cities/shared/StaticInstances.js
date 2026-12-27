@@ -11,6 +11,14 @@ function groupMask(clip, view, bounds, parentMask, hint) {
   return parentMask > 0 && bounds ? clip(view, bounds, parentMask, false, hint) : parentMask;
 }
 
+// Adjacent tiers can share geometry when compaction finds no more matches.
+// Keep the first tier's original index so each real change retains its
+// distance and the previous level stays on the same side of that boundary.
+function firstTier(levels, tier) {
+  while (tier > 0 && levels[tier] === levels[tier - 1]) tier--;
+  return tier;
+}
+
 function distanceToBox(box, position, y) {
   const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
   const dy = y === null ? 0 : Math.max(box.min.y - y, 0, y - box.max.y);
@@ -59,11 +67,12 @@ export function staticInstances(root, lod, perPass) {
     mesh.instanceMatrix = matrices.clone().setUsage(DynamicDrawUsage);
     if (colors) mesh.instanceColor = colors.clone().setUsage(DynamicDrawUsage);
     const levels = lod && !mesh.material.wireframe && compactLevels(geometry, lod.distantAt !== undefined);
+    const coarsest = levels ? firstTier(levels, levels.length - 1) : 0;
     const plainRender = mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
       mesh.onAfterRender === Object3D.prototype.onAfterRender;
     const plainShadow = mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
       mesh.onAfterShadow === Object3D.prototype.onAfterShadow;
-    const batch = { mesh, matrices, colors, boxes, slots, runs, blocks, bounds, levels,
+    const batch = { mesh, matrices, colors, boxes, slots, runs, blocks, bounds, levels, coarsest,
       plainLeaf: plainRender && plainShadow && !mesh.children.length, hidden: false };
     if (perPass && plainRender) {
       // Pack camera instances first, then the remaining casters. Only the
@@ -121,7 +130,7 @@ export function staticInstances(root, lod, perPass) {
       batch.shadowCount = undefined;
       batch.end = 0;
       // Start at the coarsest tier and narrow the search as nearer instances qualify.
-      let level = levels && position ? levels.length - 1 : 0;
+      let level = position ? batch.coarsest : 0;
       let radius = level && detailRadius(level, batch.level, lod);
       let blockDistance = 0;
       let count = 0, casters = 0;
@@ -175,7 +184,7 @@ export function staticInstances(root, lod, perPass) {
           if (level && runDistance <= radius) {
             const distance = distanceToBox(box, position, y);
             while (level && distance <= radius) {
-              level--;
+              level = firstTier(levels, level - 1);
               radius = level && detailRadius(level, batch.level, lod);
             }
           }
