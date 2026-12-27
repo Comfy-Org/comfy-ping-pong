@@ -4,6 +4,7 @@
 // estimated from Esri World Imagery, aligned to the two crosswalks.
 import * as THREE from 'three';
 import {GroundSunMask} from './GroundSunMask.js';
+import {offsetPath} from './MissionCrossing.js';
 import {beam} from './WaterfrontFixtures.js';
 import {islandShelter} from './BayStreetStop.js';
 import {palmShadowStamp} from './WaterfrontPalms.js';
@@ -384,22 +385,49 @@ function trackStones(concrete){
   const canvas=document.createElement('canvas');
   canvas.width=canvas.height=512;
   const ctx=canvas.getContext('2d');
-  ctx.fillStyle='#bebaba';
+  ctx.fillStyle='#c2bcb4';
   ctx.fillRect(0,0,512,512);
   let seed=669627686;
   const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+  // Small aggregate in the exposed cement between stones.
+  for(let i=0;i<24000;i++){
+    ctx.fillStyle=i%2?'rgba(66,56,48,.19)':'rgba(251,247,238,.29)';
+    ctx.fillRect(rand()*512,rand()*512,1.5,1.5);
+  }
+  // Separate the rounded relief from the albedo so dark cobbles rise
+  // out of the concrete. Keep the mortar visible between staggered rows.
+  const relief=document.createElement('canvas');
+  relief.width=relief.height=512;
+  const height=relief.getContext('2d');
+  height.fillStyle='#303030';
+  height.fillRect(0,0,512,512);
   for(let row=0;row<16;row++)for(let col=0;col<14;col++){
-    const x=(col+.31+.38*(row%2)+.14*(rand()-.5))*512/14;
-    const y=(row+.38+.25*rand())*32,r=9+rand()*4;
-    const shade=ctx.createLinearGradient(x-r,y-r,x+r,y+r);
-    shade.addColorStop(0,'#383639');
-    shade.addColorStop(.35,rand()>.5?'#555358':'#75726e');
-    shade.addColorStop(.78,'#aba9a2');
-    shade.addColorStop(1,'#e8e0d8');
-    ctx.fillStyle=shade;
-    ctx.beginPath();
-    ctx.ellipse(x,y,r,r*.72,rand()*Math.PI,0,Math.PI*2);
-    ctx.fill();
+    const x=(col+.28+.44*(row%2)+.12*(rand()-.5))*512/14;
+    const y=12+(row+.5+.15*(rand()-.5))*30.5;
+    const r=10+rand()*4,angle=rand()*Math.PI;
+    const tone=rand()>.48?'#58585d':'#777570';
+    for(const cx of x<16?[x,x+512]:x>496?[x,x-512]:[x]){
+      for(const g of [ctx,height]){
+        g.save();
+        g.translate(cx,y);
+        g.rotate(angle);
+        g.scale(r,r*.79);
+        // Keep the light on the same side as the stones rotate.
+        const dx=.32*Math.cos(angle)-.42*Math.sin(angle);
+        const dy=-.42*Math.cos(angle)-.32*Math.sin(angle);
+        const shade=g===ctx ? g.createRadialGradient(dx,dy,.06,0,0,1)
+          : g.createRadialGradient(0,0,.05,0,0,1);
+        shade.addColorStop(0,g===ctx?'#dbd8d2':'#f0f0f0');
+        shade.addColorStop(.41,g===ctx?'#949599':'#dadada');
+        shade.addColorStop(.76,g===ctx?tone:'#a3a3a3');
+        shade.addColorStop(1,g===ctx?'#413f42':'#303030');
+        g.fillStyle=shade;
+        g.beginPath();
+        g.arc(0,0,1,0,Math.PI*2);
+        g.fill();
+        g.restore();
+      }
+    }
   }
   // Transverse cast strips at the panel breaks, visible across the
   // full track bed in the stop photograph. Keep the rails continuous.
@@ -407,13 +435,16 @@ function trackStones(concrete){
   ctx.fillStyle='#78736e';ctx.fillRect(0,0,512,3);
   ctx.fillStyle='#d1cac1';ctx.fillRect(0,3,512,2);
   const mat=concrete.clone(),map=new THREE.CanvasTexture(canvas);
-  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  mat.map=map;
+  mat.bumpMap=new THREE.CanvasTexture(relief);
+  for(const texture of [map,mat.bumpMap]){
+    texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+    texture.anisotropy=8;
+    texture.repeat.setScalar(1/2.6);
+  }
   map.colorSpace=THREE.SRGBColorSpace;
-  map.anisotropy=8;
-  map.repeat.setScalar(1/2.6);
   mat.color.set('#e0e1df');
-  mat.map=mat.bumpMap=map;
-  mat.bumpScale=.018;
+  mat.bumpScale=.032;
   return mat;
 }
 
@@ -542,21 +573,30 @@ function buildCourtStop(batch,ground,wall,concrete,plaza,solid,westTrack,eastTra
     return {z,west,east,left:west-1.58,right:east+1.62};
   });
   const bed=-.066,level=.018;
+  // Use MarketApproach's exact offset rail lines through the curve.
+  // Slope each concrete shoulder up to the existing 14 cm channel.
+  const channels=[westTrack,eastTrack].flatMap(path=>
+    [-.7175,.7175].map(offset=>offsetPath(path,offset)));
+  const edgeProfile=[[-.205,bed],[-.17,-.059],[-.089,-.054],[-.069,-.061],
+    [.069,-.061],[.089,-.054],[.17,-.059],[.205,bed]];
   for(let i=1;i<rows.length;i++){
     const a=rows[i-1],b=rows[i];
     ground.floor(stone,[[a.left,a.z],[a.right,a.z],[b.right,b.z],[b.left,b.z]],bed);
-    for(const key of ['west','east']){
-      for(const side of [-.7175,.7175]){
-        const x=a[key]+side,u=b[key]+side;
-        ground.floor(lip,[[x-.16,a.z],[x+.16,a.z],[u+.16,b.z],[u-.16,b.z]],bed+.004);
+    for(const path of channels){
+      const x=trackX(path,a.z),u=trackX(path,b.z);
+      const atA=([d,h])=>[x+d,h,a.z],atB=([d,h])=>[u+d,h,b.z];
+      for(let j=1;j<edgeProfile.length;j++){
+        const p=edgeProfile[j-1],q=edgeProfile[j];
+        if(j===4)continue; // The running rail and groove own the centre.
+        ground.quad(j===3||j===5?shade:lip,atA(p),atB(p),atB(q),atA(q));
       }
     }
     for(const [edge,sign] of [['left',-1],['right',1]]){
       const point=(row,d,h)=>[row[edge]+sign*d,h,row.z];
-      const section=[[0,bed],[.024,level-.024],[.06,level],[.29,level],[.31,level-.006]];
+      const section=[[-.16,bed],[-.014,bed+.009],[.005,level-.019],[.036,level],[.29,level],[.31,.016]];
       for(let j=1;j<section.length;j++){
         const p=section[j-1],q=section[j];
-        ground.quad(j===1?shade:lip,point(a,...p),point(b,...p),point(b,...q),point(a,...q));
+        ground.quad(j===2?shade:lip,point(a,...p),point(b,...p),point(b,...q),point(a,...q));
       }
     }
   }

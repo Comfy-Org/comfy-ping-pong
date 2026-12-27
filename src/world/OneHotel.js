@@ -66,10 +66,16 @@ function roomLights(batch){
   const uv=[];
   batch.surfaceUVs??=new Map();
   batch.surfaceUVs.set(mat,uv);
-  return (w,a,b,lo,hi,d,index)=>{
-    w.panel(mat,a,b,lo,hi,d);
+  // The inner rooms face the shaded courtyard. Share the same atlas
+  // but attenuate the sky reflection behind the deeper brick reveals.
+  const shaded=mat.clone(),shadeUV=[];
+  shaded.color.set('#8e8585');
+  shaded.emissive.set('#716767');
+  batch.surfaceUVs.set(shaded,shadeUV);
+  return (w,a,b,lo,hi,d,index,inShade=false)=>{
+    w.panel(inShade?shaded:mat,a,b,lo,hi,d);
     const u=(index%8)/8,v=u+1/8;
-    uv.push(u,0,v,0,v,1,u,0,v,1,u,1);
+    (inShade?shadeUV:uv).push(u,0,v,0,v,1,u,0,v,1,u,1);
   };
 }
 
@@ -330,18 +336,19 @@ function steuartWing(w,m,top){
 // entrance faces Steuart. Opening widths and reveals are estimates.
 function courtWing(w,m,top){
   const L=w.length,tracks=w.tz>.95,street=w.tx>.95;
-  const stone=m.plinth,brick=m.clay;
+  const stone=m.plinth,brick=street?m.clay:m.courtBrick;
+  const recess=street ? .145 : .34;
   const bay=(a,b,lo,hi,index)=>{
-    const wide=hi-lo>2;
-    const mid=(a+b)/2;
-    w.box(m.frame,a,b,lo,hi,-.23,-.16);
-    m.room(w,a+.065,b-.065,lo+.07,hi-.07,-.145,index);
+    const wide=hi-lo>2,mid=(a+b)/2;
+    w.box(m.frame,a,b,lo,hi,-recess-.09,-recess-.015);
+    const shaded=!street && !tracks && index%5!==0 && index!==6;
+    m.room(w,a+.065,b-.065,lo+.07,hi-.07,-recess,shaded && index%2 ? 6 : index,shaded);
     if(wide){
       for(const u of [mid-(b-a)*.24,mid+(b-a)*.24])
-        w.panel(m.frame,u-.033,u+.033,lo,hi,-.122);
-      w.panel(m.frame,a,b,hi-.53,hi-.47,-.12);
+        w.panel(m.frame,u-.033,u+.033,lo,hi,.023-recess);
+      w.panel(m.frame,a,b,hi-.53,hi-.47,.025-recess);
     }
-    w.box(m.sash,a-.04,b+.04,lo-.075,lo,-.21,.045);
+    w.box(m.sash,a-.04,b+.04,lo-.075,lo,-recess-.06,.045);
   };
   const doors=street?[.125,.375,.625,.875]:tracks?[.824]:[];
   const pier=(a,b)=>{
@@ -361,35 +368,43 @@ function courtWing(w,m,top){
   const bays=tracks?[.145,.824]:Array.from({length:5},(_,i)=>(i+.5)/5);
   for(const [row,lo,hi,sill,head] of [[0,4,7.52,4.78,6.39],
     [1,7.52,10.84,7.86,10.29],[2,10.84,top,11.21,13.64]]){
-    w.box(brick,0,L,lo,sill,-.23,0);
-    w.box(brick,0,L,head,hi,-.23,0);
+    w.box(brick,0,L,lo,sill,-recess-.07,0);
+    w.box(brick,0,L,head,hi,-recess-.07,0);
     w.panel(m.joint,0,L,lo-.024,lo+.024,.012);
     let start=0;
     for(const [i,t] of bays.entries()){
+      // The projecting case occupies both upper openings at the corner.
+      if(tracks && row && !i)continue;
       const mid=t*L,half=row?1.04:.72;
-      w.box(brick,start,mid-half,sill,head,-.23,0);
+      w.box(brick,start,mid-half,sill,head,-recess-.07,0);
       bay(mid-half,mid+half,sill,head,i+row);
       start=mid+half;
+      if(!tracks && !street && (i===0 || i===2 || i===4)){
+        const u=i*L/5+.23;
+        w.box(m.frame,u-.16,u+.16,head-.95,head-.55,-.04,.018);
+        for(let j=0;j<3;j++)w.panel(m.vent,u-.14,u+.14,head-.89+j*.115,head-.86+j*.115,.032);
+      }
     }
-    w.box(brick,start,L,sill,head,-.23,0);
+    w.box(brick,start,L,sill,head,-recess-.07,0);
   }
   if(tracks){
-    // The two-storey oriel shades the square opening below it.
-    const a=.48,b=3.90;
-    w.box(m.frame,a,b,7.27,top-.63,-.025,.87);
-    for(const y of [7.52,10.78]){
-      for(let j=0;j<4;j++){
-        const x=a+.09+j*(b-a-.18)/4;
-        m.room(w,x,x+(b-a-.18)/4-.064,y+.08,y+2.99,.89,j+(y>10?4:0));
+    // Two stacked glass cases with continuous returns and a recessed waist.
+    const a=.58,b=3.46,depth=1.02;
+    w.box(m.frame,a,b,7.32,top-.55,0,depth);
+    for(const [i,y] of [7.58,10.86].entries()){
+      const hi=y+3.02;
+      m.room(w,a+.085,b-.085,y,hi,depth+.016,2+i);
+      for(const x of [a+.08,b-.08,a+(b-a)*.28,b-(b-a)*.28])
+        w.box(m.sash,x-.034,x+.034,y,hi,depth,depth+.078);
+      for(const [x,sign] of [[a,-1],[b,1]]){
+        const pt=(d,h)=>w.point(x+sign*.016,h,d);
+        w.batch.quad(m.lights[1],pt(.075,y),pt(depth-.08,y),pt(depth-.08,hi),pt(.075,hi));
       }
-      for(const x of [a-.014,b+.014]){
-        const side=(z,h)=>w.point(x,h,z);
-        w.batch.quad(m.lights[1],side(.07,y+.08),side(.79,y+.08),
-          side(.79,y+2.99),side(.07,y+2.99));
-      }
-      w.box(m.frame,a,b,y+.58,y+.67,.89,.94);
+      for(const h of [y+.55,hi-.54])
+        w.box(m.frame,a-.043,b+.043,h,h+.062,0,depth+.084);
     }
-    w.box(m.frame,a-.06,b+.06,top-.64,top-.54,0,1.03);
+    for(const y of [7.27,10.66,top-.63])
+      w.box(m.frame,a-.06,b+.06,y,y+.115,0,depth+.12);
   }
   w.box(m.cap,0,L,top-.11,top,-.23,.055);
   // Open terrace above the railway frontage, below the taller wing.
@@ -473,19 +488,37 @@ function courtScreen(wall,m){
   }
 }
 
+// The stop view shows a deep brick frame above the low courtyard deck.
+// Follow its mapped edge between the taller wings. The three openings
+// are clear through to the recessed elevation behind the terrace.
+function courtLoggia(w,m){
+  const L=w.length,top=14.6,brick=m.courtBrick;
+  w.box(brick,0,L,base,11.56,-.52,0);
+  w.box(brick,0,L,13.52,top,-.52,0);
+  for(let i=0;i<=3;i++){
+    const x=i*L/3;
+    w.box(brick,Math.max(0,x-.51),Math.min(L,x+.51),11.56,13.52,-.52,0);
+  }
+  w.box(m.cap,0,L,11.49,11.59,-.56,.048);
+  w.box(m.cap,0,L,top-.085,top,-.56,.048);
+  w.panel(m.joint,0,L,10.82,10.87,.012);
+}
+
 // The courtyard rises behind the museum terrace in pale steps. Keep
 // the existing floor heights and use the brick header as a shadow line.
 function courtReturn(w,m,low,top){
   const l=w.length,count=Math.max(1,Math.round(l/3.45));
+  // The lowest step wraps two pale floors around the museum terrace.
+  const stoneLine=top<=brickTop+.01 ? top-2*pitch : brickTop;
   if(low<base){
-    w.panel(m.clay,0,l,low,base);
+    w.panel(m.courtBrick,0,l,low,base);
     w.box(m.plinth,0,l,low,1,-.04,.05);
   }
   for(let y=base;y<top-.3;y+=pitch){
     const hi=Math.min(top,y+pitch);
     if(hi<=low)continue;
     const sill=Math.max(y+.36,low),head=hi-.53;
-    const mat=y>=brickTop-.01 || low>=14 ? m.stone : m.clay;
+    const mat=y>=stoneLine-.01 || low>=14 ? m.stone : m.courtBrick;
     if(sill>=head){
       w.panel(mat,0,l,low,hi);
       continue;
@@ -506,6 +539,7 @@ function courtReturn(w,m,low,top){
     }
   }
   w.box(m.cap,0,l,top-.055,top+.09,-.19,.08);
+  if(top===base && w.tz>.95)courtLoggia(w,m);
 }
 
 // Preserve the small running bond at eye level while shading the
@@ -768,6 +802,10 @@ export function buildOneHotel(buildings,project,batch,walls,wall,solid,reflectiv
   m.clay=masonry(solid,['#bc9083','#b48b80','#c49a8b','#ad8478','#bf9384'],
     '#d2bcaa',.238,.081);
   m.clay.emissiveIntensity=.61;
+  // Cooler, more muted running bond in the shaded courtyard.
+  m.courtBrick=m.clay.clone();
+  m.courtBrick.color.set('#e1d9e1');
+  m.courtBrick.emissiveIntensity=.45;
   m.terraceBrick=terraceFinish(m.clay);
   m.plinth.emissive.set('#837f75');
   m.lights=['#445765','#607f93','#96b1c0'].map(color=>{
