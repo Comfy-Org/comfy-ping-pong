@@ -13,6 +13,36 @@ const STEPS = 7, RISE = 0.15, TREAD = 0.54;
 const FLOOR = STEPS * RISE;
 const GALLERY = FLOOR + 4.9;
 
+// Seen through the pool windows, the pendants flare gradually from
+// the suspension and then close to a point below the widest hoop.
+function chandelier({ frames, light, mullions }, x, z) {
+  const top = PIER_H - 1.73;
+  frames.add(new THREE.CylinderGeometry(0.27, 0.18, 0.16, 16), x, PIER_H - 0.08, z);
+  frames.box(0.06, PIER_H - top, 0.06, x, top, z);
+  const radii = [0.23, 0.31, 0.41, 0.55, 0.73, 0.91, 0.72, 0.43, 0.17];
+  const drop = 0.555;
+  const prisms = [drop, drop + 0.075].map(h => {
+    const profile = [[0, -h], [0.081, -h + 0.12], [0.063, -0.065], [0.022, 0]];
+    const prism = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 5).toNonIndexed();
+    prism.computeVertexNormals();
+    return prism;
+  });
+  for (const [tier, r] of radii.entries()) {
+    const y = top - tier * drop;
+    const count = Math.round(2 * Math.PI * r / 0.225);
+    // The central light links the tiers. Alternate lit and silvered
+    // facets around it so the individual drops show even from the plaza.
+    const next = radii[tier + 1] ?? 0.02;
+    light.add(new THREE.CylinderGeometry(r * 0.54, next * 0.54, drop, count), x, y - drop / 2, z);
+    mullions.add(new THREE.CylinderGeometry(r + 0.035, r + 0.01, 0.035, count), x, y, z);
+    for (let i = 0; i < count; i++) {
+      const angle = (i + 0.5 * (tier % 2)) * 2 * Math.PI / count;
+      const crystal = prisms[i % 2].clone();
+      (i % 3 ? light : mullions).add(crystal, x + r * Math.sin(angle), y, z + r * Math.cos(angle), angle);
+    }
+  }
+}
+
 /** A warm auditorium core, a wraparound gallery and twin flights in
  * the deep west lobby. All dimensions start at the inside of the glass. */
 function foyer(group, facade, shade, x, z, w, d, bay, lights) {
@@ -73,18 +103,7 @@ function foyer(group, facade, shade, x, z, w, d, bay, lights) {
   // Two tapered chandeliers in the tall central lobby. The smaller
   // side pendants follow the spacing of the long glass elevations.
   for (const side of [-1, 1]) {
-    const px = west + 3.9, pz = z + side * bay;
-    frames.box(0.075, 1.92, 0.075, px, PIER_H - 1.92, pz);
-    for (let j = 0; j < 8; j++) {
-      const y = PIER_H - 1.9 - j * 0.64;
-      const r = 0.44 + 0.106 * Math.min(j, 5) - Math.max(0, j - 5) * 0.26;
-      frames.add(new THREE.CylinderGeometry(r, r, 0.07, 16), px, y, pz);
-      const n = 8 + 2 * Math.round(6 * r);
-      for (let i = 0; i < n; i++) {
-        const a = (i + j % 2 * 0.5) * 2 * Math.PI / n;
-        light.box(0.115, 0.59, 0.115, px + r * Math.cos(a), y - 0.6, pz + r * Math.sin(a), a);
-      }
-    }
+    chandelier(facade, west + 3.9, z + side * bay);
     for (let i = 0; i < lights.count; i++) {
       const x0 = lights.start + (i + 0.5) * lights.pitch, z0 = z + side * (d / 2 - 2.4);
       frames.box(0.068, 3.65, 0.068, x0, PIER_H - 3.65, z0);
@@ -588,7 +607,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
 
   const rail = x0 + 1.7;
   const plan = { x, z, w, d, floor: FLOOR, gallery: GALLERY, inset, rail };
-  const bearings = colonnade(structure, shadows, plan);
+  const bearings = colonnade(structure, shadows, plan, facade);
   // The long walls have nine bays. The foyer occupies the five
   // immediately after the west corner. The stage closes the last three.
   const lights = { start: x - 3.5 * pitch, pitch, count: 5 };
