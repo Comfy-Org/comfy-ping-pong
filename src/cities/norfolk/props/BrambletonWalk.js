@@ -134,7 +134,15 @@ export class AvenueSlabs extends Flat {
           end -= 0.22;
         }
         if (kerbs) {
-          this.brambletonPanel(point, start, end, inner, i, { valve: valves.get(i) });
+          // A small clay key between successive cross bands. Keep it
+          // on a full pour, away from the curb drops and valve bays.
+          const mid = (start + end) / 2;
+          if (i % 4 === 1 && i < n - 1 && !valves.has(i) &&
+              kerbs.some(([a, b]) => mid > a + 1.6 && mid < b - 1.6)) {
+            this.inlaidPanel(point, start, end, inner, i, at, shadows);
+          } else {
+            this.brambletonPanel(point, start, end, inner, i, { valve: valves.get(i) });
+          }
           continue;
         }
         if (promenade) {
@@ -195,6 +203,60 @@ export class AvenueSlabs extends Flat {
       }
     }
     if (valve) this.socket(point, ...valve);
+  }
+
+  // Clip the four adjoining flags to the same diamond. The extra
+  // point on the far edge divides each face into two convex quads.
+  inlaidPanel(point, start, end, inner, index, at, shadows) {
+    const mid = (start + end) / 2, half = mid - start, radius = 0.286;
+    for (const along of [-1, 1]) for (const side of [-1, 1]) {
+      const outline = (s, tone, y) => {
+        const cut = radius + (Math.SQRT2 - 1) * s;
+        const corners = [[s, cut], [cut, s], [half - s, s], [half - s, inner / 2],
+          [half - s, inner - s], [s, inner - s]];
+        if (along === side) corners.reverse();
+        return corners.map(([t, d]) => point(mid + along * t, side * d,
+          t / half, BORDER + d / inner * (1 - 2 * BORDER), tone, y));
+      };
+      const light = 0.93 + 0.054 * Math.sin(3.7 * index + (along > 0 ? 1.9 : 0) + side);
+      const seam = outline(0, 0.27, -0.005), face = outline(0.009, light, 0);
+      this.quad(face[0], face[1], face[2], face[3]);
+      this.quad(face[3], face[4], face[5], face[0]);
+      for (let i = 0; i < 6; i++) {
+        const j = (i + 1) % 6;
+        this.quad(seam[i], seam[j], face[j], face[i]);
+      }
+    }
+
+    // Four mitred granite pieces enclose a three-by-three module.
+    // Rotate each two-unit clay stretcher around a single slate sett.
+    const seat = 0.222, unit = seat * Math.SQRT1_2 / 3;
+    for (let i = 0; i < 4; i++) {
+      const a = (i + 0.5) * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+      const tile = (x, z, u, v, tone, y) =>
+        point(mid + x * c - z * s, x * s + z * c, u, v, tone, y);
+      const rim = (gap, tone, y) => {
+        const r = radius * Math.SQRT1_2 - gap, h = 3 * unit + gap;
+        const corner = (x, z) => tile(x, z, 0.5 + x, 0.5 + z, tone, y);
+        return [corner(-r + gap, r), corner(r - gap, r), corner(h - gap, h), corner(-h + gap, h)];
+      };
+      this.bevel(rim(0, 0.2, -0.005), rim(0.008, i % 2 ? 0.74 : 0.81, 0));
+      const brick = (gap, tone, y) => {
+        const corner = (u, v) => tile((4 * u - 3) * unit + (1 - 2 * u) * gap,
+          (3 - 2 * v) * unit + (2 * v - 1) * gap, (i + 0.08 + v * 0.84) / 20,
+          (0.16 + u * 0.68) * BORDER, tone, y);
+        return [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)];
+      };
+      this.bevel(brick(0, 0.22, -0.005), brick(0.005, 1, 0));
+    }
+    const diamond = r => [[mid - r, 0], [mid, r], [mid + r, 0], [mid, -r]];
+    const centre = (r, tone, y) => diamond(r).map(([t, d]) => point(t, d, 0.5 + t - mid, 0.5 + d, tone, y));
+    this.bevel(centre(seat / 3, 0.13, -0.005), centre(seat / 3 - 0.008, 0.26, 0));
+    if (shadows) {
+      const edge = r => diamond(r).map(([t, d]) => at(t, d));
+      shadows.patch(0, STREET, 0, 0, [[edge(radius - 0.018), 0],
+        [edge(radius), 0.4], [edge(radius + 0.048), 0]], 0.001);
+    }
   }
 
   // Pave the strip between the hotel walk and the parking row. Keep
