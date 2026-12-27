@@ -684,16 +684,35 @@ export function domeSkin() {
           pass.addColorStop(0.84, tint);
           pass.addColorStop(1, tint + '00');
           g.fillStyle = pass;
-          g.globalAlpha = (light > 0 ? 0.31 : 0.15) * Math.abs(light) * (1 - row / 15);
+          g.globalAlpha = (light > 0 ? 0.44 : 0.18) * Math.abs(light) * (1 - row / 16);
           g.fillRect(x, y, pitch * (0.9 + 0.09 * Math.cos(phase)), length);
         }
+      }
+      // Narrower roller passes run down the pitch between successive
+      // bearings. Vary their ends, wrapping the last pass to the first
+      // longitude to avoid a seam on the plaza side.
+      const pitch = w / 96;
+      for (let j = -1; j < 96; j++) {
+        const i = (j + 96) % 96;
+        const x = (j + 0.5) * pitch;
+        const light = Math.cos(i * 2.47) * Math.sin(i * 0.84);
+        const tint = light > 0 ? '#fff3df' : '#65594f';
+        const pass = g.createLinearGradient(x, 0, x + pitch, 0);
+        pass.addColorStop(0, tint + '00');
+        pass.addColorStop(0.13, tint);
+        pass.addColorStop(0.94, tint);
+        pass.addColorStop(1, tint + '00');
+        g.fillStyle = pass;
+        g.globalAlpha = 0.085 * Math.abs(light);
+        const start = h * (0.22 + 0.16 * Math.cos(i * 1.8));
+        g.fillRect(x, start, pitch, h - start - 24);
       }
       // Shallow concentric lifts show in raking light. Vary the gap
       // between sweeps, and fade the lap at the end of each spray run.
       // Shorter courses near the vent need fewer runs around the ring.
       for (let y = 0; y < h; ) {
-        const height = 14 + 5 * Math.cos(0.34 * y);
-        const sectors = Math.round(12 + 68 * y / h);
+        const height = 11 + 4 * Math.cos(0.34 * y);
+        const sectors = Math.round(16 + 110 * y / h);
         const pitch = w / sectors;
         const offset = 0.5 + 0.45 * Math.cos(y);
         for (let j = -1; j < sectors; j++) {

@@ -10,8 +10,8 @@ import { buildGallery } from './ArenaGallery.js';
 const BUTTRESSES = 24;
 // Keep the outer collector above the bearing and the upper lights.
 // The mapped glass line is outside the clear span of the shell.
-const SOFFIT = 12.96;
-const RIM_Y = SOFFIT + 1.12;
+const SOFFIT = 12.6;
+const RIM_Y = SOFFIT + 1.18;
 const FOOT_R = 67;
 
 /** The middle of a ring of points, and how far out they are. */
@@ -83,8 +83,8 @@ export function buildScopeArena(footprint, shadows) {
   group.name = 'Scope Arena';
   // The glass follows the mapped drum. The bearing line is just
   // outside it and the folded lip projects beyond the head of each V.
-  const lip = R + 3.18;
-  const seatR = lip - 1.96;
+  const seatR = R + 1.22;
+  const lip = seatR + 1.68;
   const springR = lip - 1.58;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
@@ -107,8 +107,8 @@ export function buildScopeArena(footprint, shadows) {
   // Close the radial seams behind the curved panels with the dark
   // continuous ring. Return the pale edge over the collector channel.
   sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.82, SOFFIT + 0.04],
-    [lip - 1.14, SOFFIT + 0.21], [lip - 1.1, SOFFIT + 0.38],
-    [lip - 0.36, SOFFIT + 0.79], [lip - 0.17, RIM_Y - 0.16]]);
+    [R + 1.88, SOFFIT + 0.21], [R + 1.94, SOFFIT + 0.38],
+    [lip - 0.41, SOFFIT + 0.79], [lip - 0.17, RIM_Y - 0.16]]);
   // Only a narrow pale lip is visible against the dome. Drop the
   // inner half of the coping to a dark gutter below the spring line.
   sweep(edges, [[lip - 0.13, RIM_Y - 0.17], [lip, RIM_Y - 0.11],
