@@ -295,6 +295,33 @@ test('long static batches skip offscreen runs and retain individual casters and 
   assert.deepEqual(positions(), Array.from({ length: 259 }, (_, i) => i * 2));
 });
 
+test('each pass skips individual instances in runs outside its own frustum', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 96);
+  posts.castShadow = true;
+  for (let i = 0; i < posts.count; i++) posts.setMatrixAt(i, new Matrix4().makeTranslation(i * 10, 0, 0));
+  chunks.addStatic('posts', posts, { cullInstances: 'perPass' });
+  const slice = x => ({
+    members: [],
+    intersectsBox(box) {
+      if (box.max.x - box.min.x === 1) this.members.push(box.min.x + 0.5);
+      return box.min.x <= x && x <= box.max.x;
+    },
+  });
+  const camera = new PerspectiveCamera(), view = slice(950), shadow = slice(0);
+  chunks.update(at(950), view, shadow, { camera });
+  assert.ok(view.members.includes(950) && !view.members.includes(0));
+  assert.ok(shadow.members.includes(0) && !shadow.members.includes(940));
+  const positions = () => Array.from({ length: posts.count }, (_, i) => posts.instanceMatrix.getComponent(i, 12));
+  assert.deepEqual(positions(), [950, 0]);
+  posts.onBeforeRender(null, null, camera);
+  assert.deepEqual(positions(), [950]);
+  posts.onAfterRender(null, null, camera);
+  assert.deepEqual(positions(), [950, 0]);
+  chunks.update(at(10), slice(10), slice(0), { camera }); // both passes touch the same run
+  assert.deepEqual(positions(), [10, 0]);
+});
+
 function panel() {
   const g = new BufferGeometry();
   // A collapsed triangle between two faces. The second shared corner has

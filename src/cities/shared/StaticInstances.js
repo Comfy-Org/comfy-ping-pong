@@ -3,7 +3,7 @@ import { queueUpload } from './BufferUpdates.js';
 import { compactLevels, levelAt, tierBoundary } from './DistanceLOD.js';
 import { runBounds } from './RunBounds.js';
 
-const RUN = 32;
+const RUN = 12;
 
 /**
  * Cull static, opaque InstancedMeshes without splitting a batch into more draws.
@@ -87,12 +87,16 @@ export function staticInstances(root, lod, perPass) {
       let count = 0, casters = 0;
       for (let start = 0; start < boxes.length; start += RUN) {
         const bounds = runs[start / RUN];
-        if (view && bounds && !view.intersectsBox(bounds) && !shadow?.intersectsBox(bounds)) continue;
+        // A run can be visible to just one pass. Only test its members
+        // against frustums that intersect the enclosing box.
+        const inView = !view || !bounds || view.intersectsBox(bounds);
+        const inShadow = view && shadow && (!bounds || shadow.intersectsBox(bounds));
+        if (!inView && !inShadow) continue;
         const end = Math.min(start + RUN, boxes.length);
         for (let i = start; i < end; i++) {
           const box = boxes[i];
-          const visible = !view || view.intersectsBox(box);
-          if (!visible && !shadow?.intersectsBox(box)) continue;
+          const visible = !view || (inView && view.intersectsBox(box));
+          if (!visible && (!inShadow || !shadow.intersectsBox(box))) continue;
           if (levels && position && nearest > nearSquared) {
             const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
             const dy = y === null ? 0 : Math.max(box.min.y - y, 0, y - box.max.y);
