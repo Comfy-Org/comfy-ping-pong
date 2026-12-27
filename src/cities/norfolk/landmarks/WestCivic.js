@@ -200,8 +200,12 @@ export function studioFrame(mass, f, i, a, b) {
   // the entrance bay and its neighbouring lights free of planting.
   const pitch = w / Math.round(w / 4.7);
   const bays = i === 2 ? [[0.4, 3 * pitch], [3 * pitch + 1, 6 * pitch]] : [[2, 12], [16, 29], [31, 41]];
+  studioBeds(mass, f, bays, i === 2 ? 0.87 : 1.68);
+}
+
+export function studioBeds(mass, f, bays, depth) {
+  const { band } = f;
   for (const [l, r] of bays) {
-    const depth = i === 2 ? 0.87 : 1.68;
     band(l, r, 0, 0.44, depth, t.cornice);
     band(l, r, 0.44, 0.49, depth + 0.04, t.precast);
     band(l + 0.12, r - 0.12, 0.49, 0.51, depth - 0.09, t.bronze, 0.1);

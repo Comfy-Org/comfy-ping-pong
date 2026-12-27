@@ -6,6 +6,7 @@ import { around, brickFace, face, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import { rowDormer, yarmouthWall } from './Yarmouth.js';
+import { gardenTower, originalStudio, studioPiers } from './GlassStudio.js';
 import { studioCorner } from './WestCivic.js';
 import { westUpper, westWall } from './WestFront.js';
 
@@ -149,9 +150,16 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const base = foot === tone ? 0 : top / Math.max(2, Math.round(top / 3.65));
   const home = Boolean(hip) || b.kind === 'residential';
   const wall = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
+  const tower = id === 1180514589 && gardenTower(mass, bricks, glass, wall(3), wall(4), top);
   for (const loop of [ring, ...holes]) {
     around(mass, loop, (f, i) => {
-      const start = loop[i], end = loop[(i + 1) % loop.length];
+      if (id === 407402585 && i >= 7 && i <= 11) return originalStudio(mass, glass, bricks, f, i, top);
+      let start = loop[i], end = loop[(i + 1) % loop.length];
+      if (tower && (i === 3 || i === 4)) {
+        if (i === 3) end = tower.garden;
+        else start = tower.side;
+        f = face(mass, start, end);
+      }
       brickFace(bricks, start, end, base || top, foot);
       if (base && (tone === red || (tone === brick[0] && yarmouthWall(id, i)))) {
         brickFace(bricks, start, end, top, tone, base);
@@ -194,17 +202,13 @@ export function westEdge(mass, bricks, b, glass, decks) {
       upper(15, 1, 47.7, 1, 53.2, 13.4, red);
       upper(15, 55.6, 75.1, 0, 45.8, 11.6, clay);
       break;
-    case 407402585: {
-      upper(9, 8.7, 26.2, 0.7, 21.6, 9.8, bronze);
-      // Low, four-sided rooflight over the older studio entrance.
-      const { rect } = wall(9);
-      mass.block(rect(1.5, 7.1, -1.9, -7.5), { base: top, top: top + 0.36, tone: slate });
-      mass.loft(rect(1.4, 7.2, -1.8, -7.6), rect(4.18, 4.42, -4.58, -4.82),
-        top + 0.36, top + 1.51, officeGlass[3], { cap: true });
+    case 407402585:
+      // The high screen sits behind the court, clear of the entry lantern.
+      upper(9, 17.6, 26.1, 6.8, 21.6, 9.8, bronze);
       break;
-    }
     case 1180514589:
       studioCorner(mass, wall(2), wall(3));
+      studioPiers(bricks, wall(2));
       upper(3, 4, 41, 9, 33, 11.8, officeGlass[2]);
       break;
     case 407403206: upper(7, 3, 18.9, 3, 42.6, 8.9, buff); break;

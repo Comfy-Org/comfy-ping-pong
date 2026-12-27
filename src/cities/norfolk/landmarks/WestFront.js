@@ -183,11 +183,11 @@ function parking(f, h) {
   }
 }
 
-// The original brick studio has high industrial lights. On the addition
-// a pale frame wraps the dark walls, turning the corner above the entry.
+// A pale frame wraps the addition, turning the corner above the entry.
 function studio(mass, glass, f, i, w, front) {
   const { panel, band } = f;
-  const a = i === 2 || i === 3 ? 0 : w * 0.15, b = w - a;
+  const a = i === 1 || i === 5 ? w * 0.15 : 0;
+  const b = i === 2 || i === 3 ? w : w * 0.85;
   panel(0, w, 0.36, 7.16, slate, 0.03);
   band(a, b, 3.28, 3.89, 0.49, lintel);
   band(a, b, 6.64, 7.21, 0.49, lintel);
@@ -199,6 +199,7 @@ function studio(mass, glass, f, i, w, front) {
   const n = Math.round(w / 4.7);
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * w / n;
+    if (i === 2 && j === 1) continue; // Full brick pier on Duke.
     if (i === 2 || i === 3) studioBay(glass, f, x, w / n, front && j === n - 2, j);
     else if (j % 4 !== 1) lights(glass, f, x - 1.73, x + 1.73, 0.52, 3.12, 3, recess, j);
   }
@@ -265,28 +266,12 @@ function workshop(mass, glass, f, h, front, id, i) {
       // Sun hoods along the low building facing the park.
       canopy(mass, f, a + 0.17, a + pitch - 0.17, 3.13, 3.58, 0.95, patina);
     }
-    if (industrial && door) {
-      // The older studio's pale entrance bay steps up to the rooflight.
-      band(x - 2.33, x + 2.33, 3.36, h + 0.19, 0.42, lintel);
-      band(x - 2.44, x + 2.44, 3.24, 3.42, 1.21, precast);
-      band(x - 2.36, x + 2.36, h + 0.19, h + 0.28, 0.47, silver);
-      for (const dx of [-0.62, 0, 0.62]) {
-        panel(x + dx - 0.092, x + dx + 0.092, 4.1, 5.68, recess, 0.43, windows[2]);
-      }
-    }
     if (front && !door) {
       const l = x - span / 2, r = x + span / 2;
-      const y = industrial ? 1.58 : 0.42;
+      const y = 0.42;
       band(l - 0.087, r + 0.087, y - 0.096, y, 0.17, precast);
-      band(l - 0.087, r + 0.087, dy - 0.7, dy - 0.52, 0.17, industrial ? stationBrick : cornice);
+      band(l - 0.087, r + 0.087, dy - 0.7, dy - 0.52, 0.17, cornice);
       for (const d of [l, r]) band(d - 0.055, d + 0.055, y, dy - 0.7, 0.126, bronze);
-      if (industrial) {
-        for (let k = 1; k < 8; k++) {
-          const d = l + k * span / 8;
-          panel(d - 0.022, d + 0.022, y, dy - 0.7, bronze, 0.113);
-        }
-        panel(l, r, y + 1.08, y + 1.15, bronze, 0.109);
-      }
     }
     if (j) band(a - 0.16, a + 0.16, 0.29, h - 0.34, 0.128, industrial ? red : cornice);
   }
