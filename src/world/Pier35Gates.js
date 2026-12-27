@@ -92,17 +92,26 @@ export function passengerDoorSpan(left,right){
 // are estimates from the closed leaves in the street photos.
 function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight){
   const [left,right]=passengerDoorSpan(outerLeft,outerRight);
-  for(const [a,b] of [[outerLeft,left],[right,outerRight]]){
-    // Recessed infill with folded returns, a heel plate and a shadow gap.
-    w.box(m.iron,a,b,.056,2.38,-.43,-.34);
-    w.box(m.lip,a+.042,b-.042,.17,2.30,-.342,-.308);
-    w.box(m.reveal,a,b,.061,.164,-.345,-.279);
-    w.box(m.lip,a,b,.115,.155,-.28,-.263);
-    for(const x of [a+.019,b-.019]){
-      w.box(m.lip,x-.019,x+.019,.164,2.34,-.343,-.268);
-      w.panel(m.trim,x-.012,x-.005,.173,2.33,-.266);
+  // The shelter view shows a narrow light above each fixed panel.
+  // Return the side panels behind the cast feet (estimated 21 cm reveal).
+  for(const [a,b,post] of [[outerLeft+.09,left,left],[right,outerRight-.09,right]]){
+    w.box(m.iron,a,b,.056,2.38,-.54,-.50);
+    w.box(m.lip,a+.036,b-.036,.17,2.30,-.503,-.477);
+    sill(w,a,b,-.50,[
+      [.056,0,m.iron],[.056,.033,m.reveal],[.112,.033,m.lip],
+      [.122,.041,m.lip],[.154,.041,m.trim],[.164,0],
+    ]);
+    for(const x of [a+.016,b-.016]){
+      w.box(m.reveal,x-.016,x+.016,.164,2.34,-.50,-.293);
+      w.box(m.lip,x-.016,x+.016,.164,2.34,-.293,-.267);
+      shadeFace(x,1.23,-.474,.015,1.06,.058,.48);
     }
-    footShade((a+b)/2,-.26,(b-a)/2);
+    footShade((a+b)/2,-.459,(b-a)/2,.08);
+    for(const [lo,hi] of [[2.78,5.20],[5.27,7.46]]){
+      w.box(m.entryShade,post-.048,post+.048,lo,hi,-.421,-.364);
+      w.box(m.lip,post-.033,post+.033,lo,hi,-.365,-.301);
+      w.panel(m.trim,post-.028,post+.028,lo,hi,-.298);
+    }
   }
   w.box(m.reveal,outerLeft,outerRight,2.30,2.38,-.432,-.301);
   sill(w,outerLeft,outerRight,-.25,[
@@ -112,7 +121,8 @@ function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight)
   // Mirror it at the obscured end. The flanges stay behind the wall plane.
   // Keep the entire foot inside the reveal. Cast bead and flange
   // sections are estimates. The collars share the guard's tapered body.
-  for(const station of [outerLeft+.222,outerRight-.222]){
+  const setback=.30;
+  for(const station of [outerLeft+setback,outerRight-setback]){
     const [x,,z]=w.point(station,0,-.24);
     turned(w.batch,m.iron,x,z,[
       [.056,.212],[.088,.212],[.099,.202],[.099,.184],[.139,.175],
@@ -121,11 +131,20 @@ function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight)
     ]);
     turned(w.batch,m.frame,x,z,[[.113,.183],[.132,.183],[.141,.174]]);
     turned(w.batch,m.frame,x,z,[[.393,.112],[.398,.121],[.413,.121],[.419,.116]]);
-    guardShade(station,-.24);
+    guardShade(station,-.24,setback);
   }
   const pitch=(right-left)/6;
   w.box(m.iron,left,right,.056,.09,-.42,-.262);
-  w.box(m.lip,left,right,2.328,2.375,-.31,-.262);
+  // Three folded head covers tuck under the drip. Leave the sliding
+  // joint at each intermediate post visible from below.
+  for(let i=0;i<3;i++){
+    const a=left+2*i*pitch,b=a+2*pitch;
+    sill(w,a+.005,b-.005,-.307,[
+      [2.312,0,m.iron],[2.312,.062,m.reveal],[2.321,.072,m.lip],
+      [2.365,.072,m.trim],[2.375,.058,m.lip],[2.375,0],
+    ],m.reveal);
+    shadeFace((a+b)/2,2.30,-.276,pitch-.048,.009,.046,.49);
+  }
   for(let j=0;j<=6;j++){
     const x=left+j*pitch;
     w.box(m.iron,Math.max(left,x-.012),Math.min(right,x+.012),.08,2.31,-.394,-.307);
@@ -170,6 +189,9 @@ function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight)
       w.batch.quad(side>0?m.trim:m.reveal,w.point(l,y,-.29),w.point(r,y,-.29),
         w.point(r,y+side*.014,-.334),w.point(l,y+side*.014,-.334));
     }
+    // Plain white bands on the two outside lights, behind the glazing
+    // beads and clear of the angled panes. Height estimated from the pulls.
+    if(j===0||j===5)w.panel(m.trim,l+.019,r-.019,1.435,1.74,-.382);
     // Separate pivot knuckles at the jambs and a push bar inside each leaf.
     for(const y of [.34,1.19,2.08]){
       shadeFace(hinge,y-.008,-.278,.022,.066,.022,.52);
@@ -347,21 +369,34 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
     // Keep the shadow tight to the bearing plate at the pavement.
     if(x!==0)footShade(x,d+.213,.136,.065);
   }
-  // Fan the contact shadow around the exposed half of the circular
-  // foot. Trim its outer falloff to the jamb until it reaches the walk.
-  function guardShade(x,d){
+  // Carry the contact behind the foot into the recessed side panel.
+  // Limit the falloff to the heel plate and the masonry return.
+  function guardShade(x,d,setback){
     const side=x<(south[0]+south[1])/2?-1:1;
     const rings=[[.20,.86],[.225,.66],[.29,.26],[.44,0]];
     const vertex=(i,j)=>{
       const [r,alpha]=rings[j],angle=i*Math.PI/16;
-      const z=d+r*Math.sin(angle);
-      const u=Math.min(r*Math.cos(angle),.222+Math.max(0,z));
+      const z=Math.max(-.459,d+r*Math.sin(angle));
+      const u=Math.min(r*Math.cos(angle),setback+Math.max(0,z));
       shade.push(...wing.point(x+side*u,.059,z));
       opacity.push(.014,.019,.027,alpha);
     };
-    for(let i=0;i<16;i++)for(let j=1;j<rings.length;j++){
+    for(let i=0;i<32;i++)for(let j=1;j<rings.length;j++){
       vertex(i,j-1);vertex(i+1,j-1);vertex(i,j);
       vertex(i+1,j-1);vertex(i+1,j);vertex(i,j);
+    }
+    // Taper the shade on the vertical panel with the casting. The
+    // rounded cap stands farther from the panel than the flared foot.
+    const rows=[[.17,.148,.63],[.30,.113,.37],[.45,.121,.28],[.52,.067,.15],[.60,0,0]];
+    const back=(i,t)=>{
+      const [y,r,alpha]=rows[i];
+      shade.push(...wing.point(x+t*(r+.098),y,-.474));
+      opacity.push(.014,.019,.027,alpha*(1-t*t));
+    };
+    for(let i=1;i<rows.length;i++)for(const a of [-1,-.5,0,.5]){
+      const b=a+.5;
+      back(i-1,a);back(i-1,b);back(i,b);
+      back(i-1,a);back(i,b);back(i,a);
     }
   }
   // Contact beneath each plate fades into the wider recess shadow.
@@ -394,6 +429,9 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
     // Only the soft outer penumbra scales with the depth of the recess.
     const lip=d===shadeStart ? .164 : .067;
     const rows=[[0,.86],[lip,.74],[lip+.042,.51],[lip+.14,.31],[reach*.62,.12],[reach,0]];
+    // Close the strip of pavement between the recessed side panels
+    // and the passenger threshold. The centre is hidden by the doors.
+    if(shadeStart>d)rows.unshift([d-.07-shadeStart,.86]);
     // Once clear of the two wing jambs, carry the shade sideways onto
     // the walk. Fade to zero beyond each corner instead of clipping it
     // to a straight line down the length of the sidewalk.
@@ -403,7 +441,7 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
       rows.splice(i,0,[-shadeStart,a0+(a1-a0)*(-shadeStart-z0)/(z1-z0)]);
     }
     function vertex(i,j,outer=false){
-      const x=xs[i],[offset,a]=rows[j],t=offset/reach;
+      const x=xs[i],[offset,a]=rows[j],t=Math.max(0,offset/reach);
       const edge=Math.min(x-left,right-x,split?Math.abs(x):Infinity);
       const contact=.68*Math.exp(-edge/.18)*(1-t)**3;
       // Follow the widening arch lining all the way to the wall foot.
