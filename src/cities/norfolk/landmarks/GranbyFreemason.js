@@ -123,7 +123,7 @@ function hotelShops({ mass, glass: shops, formwork }, glass, f, onGranby, base) 
 
 // Open flights run behind the outside rails. Landings align with the
 // narrow second window and the top gallery, clear of the corner stone.
-function escapeFlights(mass, f, x, base, floor) {
+export function escapeFlights(mass, f, x, base, floor) {
   const { rect, band } = f;
   for (let k = 0; k < 6; k++) {
     const y = base + floor * k + 0.24;
