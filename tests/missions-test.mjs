@@ -3,10 +3,11 @@
 //   node tests/missions-test.mjs [--url=…] [--only=norfolk,stream,sf,phone,adapter] [--shots]
 //
 //   norfolk   ?city=norfolk: nothing until the welcome's had its say, then the count in the corner and the
-//             first find; every point of Norfolk's pack on ground that can be walked to from the plaza, every
-//             zone and piece of the city it names there; places found by walking up to them, a mission's
-//             steps, F at a spot (with the real key), the list (J), what's kept for the next visit; nothing
-//             over a picture that's being taken; put away at once if the page goes on air; a clean console
+//             first find; every point of Norfolk's pack on ground that can be walked to from the plaza, out of
+//             doors, every zone and piece of the city it names there; places found by walking up to them, a
+//             mission's steps, F at a spot (with the real key), the list (J), what's kept for the next visit;
+//             nothing over a picture that's being taken; put away at once if the page goes on air; the second
+//             set (the parts of town built out since) walked in its order, with its two Easter eggs; a clean console
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
 //   phone     a phone held upright: the count is clear of the map and the options button, and a tap opens the list
@@ -180,21 +181,35 @@ if (only.includes('norfolk')) {
       const leaves = (t) => (t.of ? t.of.flatMap(leaves) : [t]);
       const bad = [];
       let points = 0;
+      // Out of doors: the walk began on the street, so all it reaches is street (a public room is only got into by
+      // its door, with F); and no point is where one of those rooms stands you once you're in.
+      const within = ex.interiors?.state?.inside ?? null;
+      if (within) bad.push(`the walk began inside "${within}"`);
+      const rooms = (ex.interiors?.defs ?? []).flatMap((d) => (d.portals ?? []).filter((q) => q.inside).map((q) => ({ id: d.id, x: q.inside.x, z: q.inside.z })));
       for (const e of g.missions.pack.entries) {
         if (e.chunk && !street.chunks.get(e.chunk)) bad.push(`${e.id}: no piece of the city called "${e.chunk}" is built`);
         for (const t of leaves(e.trigger)) {
           if (t.type === 'zone' && !zones.has(t.id)) bad.push(`${e.id}: no zone "${t.id}" can be walked into`);
+          if (t.box) {
+            let n = 0;
+            for (let z = Math.ceil(t.box[1]); z <= t.box[3]; z++) for (let x = Math.ceil(t.box[0]); x <= t.box[2]; x++) if (reach[(z - Z0) * W + (x - X0)]) n++;
+            if (!n) bad.push(`${e.id}: none of its box (${t.box}) can be walked to`);
+            const room = rooms.find((r) => r.x >= t.box[0] && r.x <= t.box[2] && r.z >= t.box[1] && r.z <= t.box[3]);
+            if (room) bad.push(`${e.id}: its box (${t.box}) takes in the inside of "${room.id}"`);
+          }
           if (!t.at) continue;
           points++;
+          const room = rooms.find((r) => Math.hypot(r.x - t.at[0], r.z - t.at[1]) < Math.max(3, t.type === 'interact' ? t.r : 0));
+          if (room) bad.push(`${e.id}: (${t.at}) is inside "${room.id}"`);
           // (The walker's own middle has to come within r: less a little for a spot, where F is only offered inside it.)
           const need = t.type === 'interact' ? t.r - 0.3 : t.r - 0.5;
           const d = off(t.at[0], t.at[1], need);
           if (!(d <= need)) bad.push(`${e.id}: (${t.at}) is ${Number.isFinite(d) ? d.toFixed(1) : 'more than ' + need.toFixed(1)} m from ground that can be walked to, and its r is ${t.r}`);
         }
       }
-      return { cells: tail, points, bad, start: [at.x, at.z] };
+      return { cells: tail, points, bad, start: [at.x, at.z], rooms: new Set(rooms.map((r) => r.id)).size, doors: rooms.length };
     });
-    check('[norfolk] every point of the pack is on ground that can be walked to from where you begin; every zone and piece of the city it names is there', ground.bad.length === 0 && ground.points >= 20 && ground.cells > 100000, ground.bad.join(' | ') || `${ground.points} points, on ${ground.cells} m² of ground walked out from (${ground.start})`);
+    check('[norfolk] every point of the pack is on ground that can be walked to from where you begin, out of doors; every zone and piece of the city it names is there', ground.bad.length === 0 && ground.points >= 30 && ground.cells > 100000, ground.bad.join(' | ') || `${ground.points} points, on ${ground.cells} m² of ground walked out from (${ground.start}); none of them inside a public room (${ground.rooms}, by ${ground.doors} doors)`);
 
     // Walking up to things. (The walker's put there, as tests/norfolk-test.mjs puts it at the hall's wall.)
     await put(page, -14.8, 27);
@@ -303,6 +318,41 @@ if (only.includes('norfolk')) {
     for (const [x, z] of [[-14.8, -101.1], [49.2, -37.1], [-14.8, 26.9], [-78.8, -37.1]]) await put(page, x, z, 350);
     const round = await page.evaluate(() => window.__said);
     check('[norfolk] once round the dome is the second mission, said a side at a time', round.join() === 'step full-circle 1/4,step full-circle 2/4,step full-circle 3/4,found full-circle', round.join(', '));
+
+    // The second set: the parts of town built out since the first. Each is a long way off, so each is waited for.
+    const PLACE = { 'avenue-of-trees': [128, -150], 'painted-walls': [-176, -188], 'square-station': [0.4, 675.6], footbridge: [95, 958], 'landing-jets': [-74.8, 1037.7] };
+    const told = (what, timeout = 15000) => page.waitForFunction((what) => window.__said.includes(what), what, { timeout }).then(() => true, () => false);
+    const go = (id, wait = 200) => put(page, ...PLACE[id], wait);
+    await page.evaluate(() => (window.__said.length = 0));
+    // The wrong end first: a place found, and not a step of the walk that passes it.
+    await go('footbridge');
+    const bridge = await told('found footbridge');
+    await sleep(400);
+    const before2 = await page.evaluate(() => [...window.__said]);
+    check('[norfolk] the footbridge, come to first: a place found, and no step of the walk that passes under it', bridge && before2.join() === 'found footbridge', before2.join(', '));
+    // Then the walk in its order.
+    await go('avenue-of-trees');
+    const one = await told('step crosstown 1/5');
+    await go('painted-walls');
+    const two = await told('step crosstown 2/5');
+    await go('square-station');
+    const three = await told('step crosstown 3/5');
+    const stood = Date.now();
+    const tram = await told('found missed-the-tram', 20000);
+    const waited2 = Date.now() - stood;
+    const sofar = await page.evaluate(() => [...window.__said]);
+    check('[norfolk] Crosstown: the avenue of trees, the painted walls and the station on the square, each a place and a step', one && two && three && ['found avenue-of-trees', 'found painted-walls', 'found square-station'].every((w) => sofar.includes(w)), sofar.join(', '));
+    check('[norfolk] standing at the stop is its Easter egg, and not before a tram might have come', tram && waited2 >= 7000, `${waited2} ms stood there`);
+    await go('footbridge');
+    const four = await told('step crosstown 4/5');
+    await go('landing-jets');
+    const done5 = await told('found crosstown');
+    const jets = await page.evaluate(() => window.__said.includes('found landing-jets') && !window.__said.includes('found soaked'));
+    const soaked = await told('found soaked', 10000);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-second.png') });
+    const walk = await page.evaluate(() => window.__said.filter((w) => w.includes('crosstown')));
+    check('[norfolk] …then under the footbridge and into the jets: the mission’s done, said a step at a time', four && done5 && walk.join() === 'step crosstown 1/5,step crosstown 2/5,step crosstown 3/5,step crosstown 4/5,found crosstown', walk.join(', '));
+    check('[norfolk] the jets are found from their edge; standing in the middle of them is the other Easter egg', jets && soaked);
     await put(page, 30, 78, 300);
 
     // Another visit.
@@ -312,7 +362,7 @@ if (only.includes('norfolk')) {
     const kept = again && (await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 30000 }).then(() => true, () => false));
     await sleep(1500);
     const visit = kept ? await look(page) : null;
-    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 9 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
+    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 17 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
   }
   check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | ') || `${said.warnings.length} warnings`);
   await context.close();
@@ -389,18 +439,26 @@ if (only.includes('phone')) {
     const view = page.viewportSize();
     check('[phone] the count is on the screen, clear of the map and of the options button, and big enough for a finger', !!s && s.chip.shown && s.chip.h >= 40 && s.chip.x >= 0 && s.chip.x + s.chip.w <= view.width && apart(s.chip, s.map) && apart(s.chip, s.more) && !!s.more, s && JSON.stringify({ chip: s.chip, map: s.map, more: s.more }));
     if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone.png') });
+    // A mission under way has its line under the count: the list is at its lowest then.
+    await put(page, -14.8, 27, 900);
     await page.tap('.mh-chip');
     await sleep(300);
     const open = await page.evaluate(() => {
       const l = document.querySelector('.mh-list');
       const r = l.getBoundingClientRect();
-      return { open: !l.hidden, fits: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, rows: l.querySelectorAll('.mh-row').length };
+      // The game's own hint to drag, which is up until the first drag (ui/touch.css): ours to keep clear of, not to move.
+      const coach = document.querySelector('.tc-coach.look');
+      const c = coach?.getBoundingClientRect();
+      const up = !!coach && getComputedStyle(coach).display !== 'none' && !coach.classList.contains('done') && c.width > 0;
+      return { open: !l.hidden, fits: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, rows: l.querySelectorAll('.mh-row').length, scrolls: l.scrollHeight > l.clientHeight, track: game.missions.state.hud.track, bottom: Math.round(r.bottom), coach: up ? Math.round(c.top) : null, toast: game.missions.state.hud.toast?.title ?? null, toastShown: getComputedStyle(document.querySelector('.mh-toast')).display !== 'none' };
     });
     check('[phone] a tap on it opens the list, all of it on the screen', open.open && open.fits && open.rows > 0, JSON.stringify(open));
+    check('[phone] the list is long enough to scroll, and stops short of the game’s own “drag to look” rather than running under it', open.scrolls && !!open.track && open.coach !== null && open.bottom < open.coach, `list ends at ${open.bottom}, the hint begins at ${open.coach}; ${open.track}`);
+    check('[phone] while the list is open it’s the list that shows a find: no toast is pushed down under it', !!open.toast && !open.toastShown, `“${open.toast}” has its turn; shown: ${open.toastShown}`);
     if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-list.png') });
     await page.tap('.mh-chip');
     await sleep(300);
-    check('[phone] and another shuts it', await page.evaluate(() => document.querySelector('.mh-list').hidden));
+    check('[phone] and another shuts it, and the toast is where it was', await page.evaluate(() => document.querySelector('.mh-list').hidden && getComputedStyle(document.querySelector('.mh-toast')).display !== 'none'));
   }
   check('[phone] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
   await context.close();

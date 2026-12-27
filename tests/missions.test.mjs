@@ -620,6 +620,99 @@ test('Norfolk’s is inside the city’s walk, and isn’t switched on for San F
   assert.equal(CITIES.sf.missions, undefined);
 });
 
+// The second set (the parts of town built out since the first): walked through here as the Engine walks them,
+// with nothing of the game. tests/missions-test.mjs checks the same points against the real ground.
+const SECOND = ['avenue-of-trees', 'painted-walls', 'square-station', 'footbridge', 'landing-jets'];
+
+test('Norfolk’s second set: seven more places, two more Easter eggs and one more mission, none on top of another', () => {
+  const pack = definePack(norfolkPack);
+  const count = (kind) => pack.entries.filter((e) => e.kind === kind).length;
+  assert.deepEqual([count('discovery'), count('egg'), count('mission')], [20, 7, 4]);
+  for (const id of [...SECOND, 'sail-roof', 'tail-fountain', 'soaked', 'missed-the-tram', 'crosstown']) assert.ok(pack.entries.some((e) => e.id === id), id);
+  // Walking up to one place isn't walking up to another: no two places' circles overlap.
+  const discs = pack.entries.filter((e) => e.kind === 'discovery' && e.trigger.type === 'near').map((e) => [e.id, e.trigger]);
+  for (const [a, ta] of discs)
+    for (const [b, tb] of discs) {
+      if (a >= b) continue;
+      const d = Math.hypot(ta.at[0] - tb.at[0], ta.at[1] - tb.at[1]);
+      assert.ok(d > ta.r + tb.r, `${a} and ${b} are ${d.toFixed(0)} m apart, and their circles are ${ta.r} and ${tb.r}`);
+    }
+  // Only the kinds of trigger there already were, and nothing asks for F that the first set didn't.
+  const leaves = (t) => (t.of ? t.of.flatMap(leaves) : [t]);
+  const second = pack.entries.filter((e) => [...SECOND, 'sail-roof', 'tail-fountain', 'soaked', 'missed-the-tram', 'crosstown'].includes(e.id));
+  assert.deepEqual([...new Set(second.flatMap((e) => leaves(e.trigger)).map((t) => t.type))].sort(), ['near']);
+});
+
+test('Norfolk’s second set: Crosstown is its places one after another, and only in that order', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const crosstown = by.crosstown;
+  assert.equal(crosstown.trigger.type, 'sequence');
+  assert.equal(crosstown.trigger.within, undefined); // (a walk, not a race)
+  assert.deepEqual(crosstown.steps.map((s) => s.title), ['The avenue of trees', 'The painted walls', 'The station on the square', 'The footbridge', 'The jets on the landing']);
+  // Each step is the place itself: the same point and the same reach.
+  SECOND.forEach((id, i) => assert.deepEqual(crosstown.trigger.of[i], by[id].trigger, id));
+  // It ends at the river, a long way south of where it begins: about a mile, a leg at a time.
+  const legs = crosstown.trigger.of.slice(1).map((t, i) => Math.hypot(t.at[0] - crosstown.trigger.of[i].at[0], t.at[1] - crosstown.trigger.of[i].at[1]));
+  const metres = legs.reduce((a, b) => a + b, 0);
+  assert.ok(metres > 1200 && metres < 2200, `${metres.toFixed(0)} m`);
+  assert.ok(crosstown.trigger.of.at(-1).at[1] - crosstown.trigger.of[0].at[1] > 1000);
+
+  const engine = new Engine(pack);
+  const said = [];
+  engine.on('step', ({ entry, done, total }) => said.push(`${entry.id} ${done}/${total}`));
+  engine.on('found', ({ entry }) => said.push(entry.id));
+  const stand = (id, seconds = 0.2, more = {}) => {
+    const [x, z] = by[id].trigger.at;
+    for (let t = 0; t < seconds; t += 0.1) engine.update(0.1, at(x, z, more));
+  };
+  // The wrong end first: the places are found, but the walk hasn't begun.
+  stand('landing-jets');
+  stand('footbridge');
+  assert.deepEqual(said, ['landing-jets', 'footbridge']);
+  assert.equal(engine.current(), null);
+  // The avenue isn't there to be found until its trees are (and the street says when).
+  stand('avenue-of-trees', 0.2, { built: (id) => id !== 'trees-brambleton' });
+  assert.ok(!engine.has('avenue-of-trees'));
+  // (The mission's own step isn't a piece of the city: it's the ground, and the ground is there.)
+  assert.deepEqual(said.slice(2), ['crosstown 1/5']);
+  said.length = 0;
+  for (const id of SECOND) stand(id);
+  assert.deepEqual(said, ['avenue-of-trees', 'painted-walls', 'crosstown 2/5', 'square-station', 'crosstown 3/5', 'crosstown 4/5', 'crosstown']);
+  assert.ok(engine.has('crosstown'));
+});
+
+test('Norfolk’s second set: its two Easter eggs are for standing still, in the jets and at the stop', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const engine = new Engine(pack);
+  const [jx, jz] = by['landing-jets'].trigger.at;
+  const [sx, sz] = by['square-station'].trigger.at;
+  const wait = (x, z, seconds, speed = 0) => { for (let t = 0; t < seconds; t += 0.25) engine.update(0.25, at(x, z, { speed })); };
+
+  // The jets: found from their edge; the egg is for the middle, and for stopping there.
+  wait(jx + 8, jz, 5);
+  assert.ok(engine.has('landing-jets') && !engine.has('soaked'));
+  wait(jx, jz, 5, 3.3); // (run through the middle, round and round)
+  assert.ok(!engine.has('soaked'));
+  wait(jx + 0.5, jz - 0.5, 1.75);
+  assert.ok(!engine.has('soaked'));
+  wait(jx + 0.5, jz - 0.5, 0.5);
+  assert.ok(engine.has('soaked'));
+
+  // The stop: eight seconds of standing anywhere at it, and walking about starts the count again.
+  wait(sx - 6, sz + 4, 7.5);
+  assert.ok(engine.has('square-station') && !engine.has('missed-the-tram'));
+  wait(sx - 5, sz + 4, 0.5, 1.5);
+  wait(sx - 5, sz + 4, 7.5);
+  assert.ok(!engine.has('missed-the-tram'));
+  wait(sx - 5, sz + 4, 0.5);
+  assert.ok(engine.has('missed-the-tram'));
+  // And every place there is to find still ends in the one egg that's for all of them.
+  assert.equal(by['seen-it-all'].trigger.kind, 'discovery');
+  assert.ok(!engine.has('seen-it-all'));
+});
+
 test('San Francisco’s start keeps to the street the stream walks, at places it already goes to', async () => {
   const { TOUR, BORDER } = await import('../src/stream/Tour.js');
   assert.deepEqual(sfPack.bounds, { ...BORDER });

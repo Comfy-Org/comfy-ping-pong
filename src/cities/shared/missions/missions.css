@@ -74,6 +74,12 @@ body.hints-off .mh-chip, body.hints-off .mh-track { display: none; }
   padding: 12px 14px 10px; border-radius: 14px; background: rgba(10, 12, 18, 0.86); -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
 .mh-list[hidden] { display: none; }
+/* On a phone held upright the game's own "drag to look" sits 58% of the way down until the first drag (ui/touch.css:
+   .tc-coach.look). The list stops short of it, under the count and a mission's line, rather than running underneath. */
+@media (orientation: portrait) { body.touch .mh-list { max-height: min(440px, max(200px, calc(58vh - 145px))); } }
+/* …and on a phone the open list is where a find is seen (its row is named and turns gold): a toast under it would be
+   on that same hint, or off the bottom of a phone held sideways. It has its turn all the same, and is there if the list is shut. */
+body.touch .mh-list:not([hidden]) ~ .mh-toast { display: none; }
 .mh-head { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
 .mh-key { display: inline-block; min-width: 1.3em; padding: 0 6px; border-radius: 5px; background: #fff; color: #10131a; font: 800 11px/18px system-ui, sans-serif;
   text-align: center; }

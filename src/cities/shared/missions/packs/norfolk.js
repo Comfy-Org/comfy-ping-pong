@@ -1,12 +1,13 @@
 /**
- * Norfolk's pack: what there is to find round Scope Plaza and on the way down to the river
- * (cities/norfolk/index.js names this file as the city's `missions`). A start on it, not the whole
- * of it: thirteen places, five Easter eggs and three missions.
+ * Norfolk's pack: what there is to find round Scope Plaza, on the way down to the river, and in
+ * the parts of town built out since (cities/norfolk/index.js names this file as the city's
+ * `missions`). Twenty places, seven Easter eggs and four missions.
  *
  * Everything is where the scene has it, in the scene's own frame (cities/norfolk/frame.js: +x
  * east-south-east, +z south-south-west, metres). Each point is on ground a walker can get to from
- * the plaza, which tests/missions-test.mjs walks out and checks; most are the stream's own stops
- * (cities/norfolk/tour.js).
+ * the plaza and out of doors, which tests/missions-test.mjs walks out and checks; most of the first
+ * set are the stream's own stops (cities/norfolk/tour.js), and the second set was stood at and
+ * looked at, one by one.
  *
  * What it says is what's there, in plain words: "The Great Dome", not the building's name. No
  * business, no person, nothing lettered, no number (schema.js refuses a pack that has one).
@@ -23,6 +24,24 @@ const side = (quarter) => [DOME[0] + Math.round(Math.sin((quarter * Math.PI) / 2
 /** The two ends of the concert hall's front, at the foot of its steps. */
 const FRONT = { north: [46, 38], south: [46, 88] };
 const end = (at) => ({ type: 'near', at, r: 5 });
+
+/**
+ * The second set: places the city has built out since the first. Each is said once here, and is
+ * both a place to find and a step of the walk between them ("Crosstown", below): move one, and
+ * the mission moves with it.
+ */
+const SECOND = {
+  /** The south walk of the avenue north of the dome, east of the boulevard: a tree in every bay. */
+  avenue: { type: 'near', at: [128, -150], r: 16 },
+  /** The lot under the painted side walls, where the shopping street runs north. */
+  painted: { type: 'near', at: [-176, -188], r: 14 },
+  /** The middle of the light-rail stop on the square: both platforms and the rails between. */
+  station: { type: 'near', at: [0.4, 675.6], r: 14 },
+  /** Under the bridge from the market to the far side of the drive. */
+  footbridge: { type: 'near', at: [95, 958], r: 14 },
+  /** The two rings of jets in the paving at the market's landing: this far out is the outer ring and a stride. */
+  jets: { type: 'near', at: [-74.8, 1037.7], r: 10 },
+};
 
 export const pack = {
   city: 'norfolk',
@@ -120,6 +139,54 @@ export const pack = {
       trigger: { type: 'near', at: [-427.5, 777], r: 16 },
     },
 
+    // ------------------------------------------------------------ the second set: built out since
+
+    {
+      // (Not until its trees are up: they're a piece of the city that's built in its own time.)
+      id: 'avenue-of-trees', kind: 'discovery', title: 'The Avenue of Trees',
+      note: 'Street trees down both walks, each in an iron collar with flowers at its foot.',
+      hint: 'Shade, along the wide road north of the dome',
+      trigger: SECOND.avenue,
+      chunk: 'trees-brambleton',
+    },
+    {
+      id: 'painted-walls', kind: 'discovery', title: 'The Painted Walls',
+      note: 'Blank side walls done over in folded bands of colour.',
+      hint: 'Colour, where the shopping street runs north',
+      trigger: SECOND.painted,
+    },
+    {
+      id: 'square-station', kind: 'discovery', title: 'Station on the Square',
+      note: 'White-columned shelters either side of the rails, where the line turns the corner.',
+      hint: 'Where the rails come off the avenue, to the south',
+      trigger: SECOND.station,
+    },
+    {
+      id: 'footbridge', kind: 'discovery', title: 'The Footbridge',
+      note: 'A trussed bridge over the drive, from the market to the far side.',
+      hint: 'Over the road, on the town side of the market',
+      trigger: SECOND.footbridge,
+    },
+    {
+      id: 'landing-jets', kind: 'discovery', title: 'The Landing Jets',
+      note: 'Rings of jets straight up out of the paving, with room to stand between.',
+      hint: 'Water with no pool to hold it, by the river',
+      trigger: SECOND.jets,
+    },
+    {
+      // On the lawn in front of the stage, which faces west down the park.
+      id: 'sail-roof', kind: 'discovery', title: 'The Sail Roof',
+      note: 'A stage under a white roof drawn up to two peaks, facing the lawn.',
+      hint: 'A white roof by the river, like a tent',
+      trigger: { type: 'near', at: [-268, 1024.6], r: 12 },
+    },
+    {
+      id: 'tail-fountain', kind: 'discovery', title: 'The Tail Fountain',
+      note: 'A split tail in weathered metal, rising out of a ring of jets.',
+      hint: 'Water at the north gate of the riverside park',
+      trigger: { type: 'near', at: [-382, 898.6], r: 12 },
+    },
+
     // ------------------------------------------------------------ Easter eggs
 
     {
@@ -152,6 +219,19 @@ export const pack = {
       id: 'blue-tiles', kind: 'egg', title: 'Blue Tiles',
       note: 'Stood still on a court of blue tile that most people walk straight past.',
       trigger: { type: 'near', at: [-29, -208], r: 5, dwell: 3, still: true },
+    },
+    {
+      // Standing still inside the inner ring of the landing's jets.
+      id: 'soaked', kind: 'egg', title: 'Soaked',
+      note: 'Stood in the middle of the jets until there was no point in leaving.',
+      trigger: { type: 'near', at: SECOND.jets.at, r: 1.6, dwell: 2, still: true },
+      effect: ['ding', 'cheer'],
+    },
+    {
+      // Standing still anywhere at the stop on the square, for as long as a tram might take.
+      id: 'missed-the-tram', kind: 'egg', title: 'Missed the Tram',
+      note: 'Stood at the stop long enough to have missed two.',
+      trigger: { type: 'near', at: SECOND.station.at, r: 12, dwell: 8, still: true },
     },
     {
       id: 'seen-it-all', kind: 'egg', title: 'Seen It All',
@@ -191,6 +271,20 @@ export const pack = {
         { title: 'The water’s edge', trigger: { type: 'near', at: [-129, 1073], r: 18 } },
       ],
       effect: ['fanfare', 'gull'],
+    },
+    {
+      // The second set, one after another, from the avenue by the dome down to the river: about a mile on foot.
+      id: 'crosstown', kind: 'mission', title: 'Crosstown',
+      note: 'From the avenue of trees to the jets by the river, the long way.',
+      order: 'sequence',
+      steps: [
+        { title: 'The avenue of trees', trigger: SECOND.avenue },
+        { title: 'The painted walls', trigger: SECOND.painted },
+        { title: 'The station on the square', trigger: SECOND.station },
+        { title: 'The footbridge', trigger: SECOND.footbridge },
+        { title: 'The jets on the landing', trigger: SECOND.jets },
+      ],
+      effect: ['fanfare', 'confetti'],
     },
   ],
 };

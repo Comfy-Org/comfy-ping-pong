@@ -22,7 +22,7 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `effects.js` | what a find does besides its toast: a sound, confetti, a dance |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
 | `Hud.js`, `missions.css` | the count in the corner, the mission tracker, the toast, the list |
-| `packs/norfolk.js` | Norfolk's pack: 13 places, 5 Easter eggs, 3 missions |
+| `packs/norfolk.js` | Norfolk's pack: 20 places, 7 Easter eggs, 4 missions |
 | `packs/sf.js` | a start on San Francisco's. Not switched on |
 
 No three.js anywhere in here, and nothing is added to the scene: no mesh, no material, no light.
@@ -132,6 +132,7 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - A mission under way has one line under the count: its name and how far along.
 - `J`, or a tap on the count, opens the list. `Esc` shuts it.
 - `H` hides the count with the game's other hints.
+- On a phone the open list stops above the game's own "drag to look" hint, and is where a find is seen: no toast is put under it. Both are rules in `missions.css`; the touch UI isn't touched.
 - Evaluated 15 times a second, only on the street, never behind the curtain or during a scripted camera.
 
 `game.missions` from the console: `.state`, `.reset()`, `.reset(['an-id'])`, `.destroy()`. The game's bus says `missionFound` and `missionStep`.
@@ -143,4 +144,14 @@ node --test tests/missions.test.mjs            # no browser: the rules, the trig
 node tests/missions-test.mjs --url=…           # the real game: Norfolk, the stream, San Francisco, a phone
 ```
 
-The browser check walks Norfolk's ground out from the start and fails if any point of the pack can't be reached, or a zone or chunk it names isn't there. Run it after moving anything in the scene that a pack points at.
+The browser check walks Norfolk's ground out from the start and fails if any point of the pack can't be reached, is where a public interior stands you once you're in, or names a zone or chunk that isn't there. Run it after moving anything in the scene that a pack points at.
+
+## Adding to a pack
+
+Norfolk's pack was written in two rounds, and the second is the pattern for a third:
+
+1. Stand at the place in the game and look at it. Write what's there, not what the map calls it.
+2. Give a place a `near` circle that doesn't overlap another place's (the unit check refuses two that do), so walking up to one thing finds one thing.
+3. If a mission walks between places, say each point once and use it for both the place and the step (`SECOND` in `packs/norfolk.js`).
+4. Name a `chunk` only for something built in its own time that the place is about (the avenue's trees).
+5. Run both checks. The browser one is what says a point is on ground that can be walked to, out of doors.
