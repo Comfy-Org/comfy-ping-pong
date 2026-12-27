@@ -14,7 +14,7 @@ export class Facade {
 
   // Chrysler Hall's tall panes start at the gallery beam. The street
   // doors use clear glass and sit behind the fixed side lights.
-  run(x, base, z, turn, width, height, bays, gallery, opening, projection = 0) {
+  run(x, base, z, turn, width, height, bays, gallery, opening, projection = 0, fitEntry) {
     const bay = width / bays, pane = bay / 3;
     const c = Math.cos(turn), s = Math.sin(turn);
     const box = (parts, u, y, offset, w, h, d) =>
@@ -108,8 +108,9 @@ export class Facade {
         box(this.frames, edge, 0, -back, 0.14, soffit, 0.19);
         clear(leaf, -back, door, head);
         box(this.frames, leaf, 0.04, -back, door, 0.22, 0.15);
-        box(this.frames, mid + side * 0.17, 0.79, 0.13 - back, 0.053, 0.96, 0.115);
+        if (!fitEntry) box(this.frames, mid + side * 0.17, 0.79, 0.13 - back, 0.053, 0.96, 0.115);
       }
+      fitEntry?.({ mid, bay, jamb, door, back, mouth, head, soffit });
       clear(mid, -back, jamb * 2, soffit - head - 0.18, head);
       box(this.frames, mid, 0, -back, 0.115, head, 0.19);
       box(this.bands, mid, soffit, -0.38, bay, gallery - soffit - 0.35, 0.34);
