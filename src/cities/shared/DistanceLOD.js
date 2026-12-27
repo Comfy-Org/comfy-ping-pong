@@ -35,8 +35,8 @@ function readIndices(attr) {
   return Array.from({ length: attr.count }, (_, i) => attr.getX(i));
 }
 
-function indexPrefix(count, source) {
-  const indices = new Array(count);
+function indexPrefix(count, source, narrow = false) {
+  const indices = narrow ? new Uint16Array(count) : new Array(count);
   for (let i = 0; i < count; i++) indices[i] = source ? source[i] : i;
   return indices;
 }
@@ -118,8 +118,13 @@ export function levelsThrough(geometry, tier) {
           if (faces === 1) break;
         }
         if (match !== vertex) {
-          if (!result) result = indexPrefix(length);
-          else if (result === indices) result = Array.isArray(indices) ? indices.slice() : Array.from(indices);
+          // Remapping keeps the length fixed, so a narrow tier can write
+          // straight into its final buffer without mutating the prior tier.
+          if (!result) result = indexPrefix(length, null, narrow);
+          else if (result === indices) {
+            if (narrow) result = new Uint16Array(indices);
+            else result = Array.isArray(indices) ? indices.slice() : Array.from(indices);
+          }
           result[j] = match;
         }
       }
@@ -134,7 +139,8 @@ export function levelsThrough(geometry, tier) {
   function variant(indices) {
     const g = new BufferGeometry();
     for (const [name, attr] of Object.entries(attributes)) g.setAttribute(name, attr);
-    g.setIndex(narrow ? new Uint16BufferAttribute(indices, 1) : indices);
+    if (indices instanceof Uint16Array) g.setIndex(new BufferAttribute(indices, 1));
+    else g.setIndex(narrow ? new Uint16BufferAttribute(indices, 1) : indices);
     return g;
   }
 

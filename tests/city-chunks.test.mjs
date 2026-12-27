@@ -899,6 +899,21 @@ test('unindexed LOD preserves the prefix before a late match and follows remappe
   assert.equal(distant, far);
 });
 
+test('promoting an unindexed mesh keeps the cached far buffer intact', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+    0, 1, 0, 1, 1, 0, 0, 2, 0,
+    0, 0, 0, 2, 0, 0, 2, 1, 0,
+  ], 3));
+  const [, mid, far] = compactLevels(source);
+  const levels = compactLevels(source, true);
+  assert.equal(mid, source);
+  assert.equal(source.index, null);
+  assert.equal(levels[2], far);
+  assert.deepEqual(far.index.array, new Uint16Array([0, 1, 2, 2, 4, 5, 6, 7, 8]));
+  assert.deepEqual(levels[3].index.array, new Uint16Array([0, 1, 2, 2, 4, 5, 0, 7, 8]));
+});
+
 test('indexed LOD preserves the source prefix and winding across collapsed faces', () => {
   const order = [2, 1, 0, 3, 4, 5, 7, 8, 6];
   for (const custom of [false, true]) {
