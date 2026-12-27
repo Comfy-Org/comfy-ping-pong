@@ -10,6 +10,8 @@
  *   engine.spots();        // where F does something just now: [{ key, label, x, z, r }]
  *   engine.press(key);     // …and F was pressed at one of them
  *   engine.journal();      // every entry as the list shows it (what's waiting on another says which: `waits`)
+ *   engine.clock();        // the clock on the mission under way, if it's against one: { id, left, within }
+ *   engine.pass(seconds);  // time that went by with the walker off the street: a race's clock doesn't stop for it
  *
  * An entry is live while it's unfound, everything it comes `after` is found, and the piece of the
  * city it belongs to (`chunk`) is built. Only live entries are asked anything, and only live
@@ -115,6 +117,9 @@ export class Engine {
     const [done, total] = it.root.count();
     if (it.root.lapsed) {
       it.root.lapsed = false;
+      if (this._going === it.entry.id) this._going = null;
+      // (Whoever shows which mission is under way has something new to show.)
+      this.rev++;
       // (Only a mission says so, and only one that had got somewhere: an egg's clock is its own business.)
       if (before > 1 && it.entry.steps) this._emit('lapse', { entry: it.entry, total });
       return false;
@@ -210,6 +215,8 @@ export class Engine {
         note: open ? entry.note : '',
         hint: found ? '' : entry.hint,
         steps: entry.steps ? entry.steps.map((s, i) => ({ title: s.title, done: found || root.has(i) })) : null,
+        // (A mission against the clock says how long it's given.)
+        within: entry.steps ? (entry.trigger.within ?? 0) : 0,
         count: [done, total],
       };
     });
@@ -226,6 +233,23 @@ export class Engine {
       if (!best || done / total > best.done / best.total) best = { id: entry.id, title: entry.title, done, total };
     }
     return best;
+  }
+
+  /** The clock on the mission that's under way, if it's against one: { id, left, within } in seconds, or null. */
+  clock() {
+    const now = this.current();
+    const root = now ? this.byId.get(now.id).root : null;
+    const left = root?.left?.() ?? null;
+    return left === null ? null : { id: now.id, left, within: root.within };
+  }
+
+  /**
+   * Time that went by with nobody asking (the walker was off the street: indoors, say). A race's
+   * clock doesn't stop for it: one that's run out says so the next time it's asked.
+   */
+  pass(seconds) {
+    if (!(seconds > 0)) return;
+    for (const it of this.items) if (!(it.entry.id in this.found)) for (const n of it.nodes) n.pass?.(seconds);
   }
 
   /** Forgets everything that's been found (or just the entries named), and starts again. */

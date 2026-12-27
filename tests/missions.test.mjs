@@ -296,6 +296,65 @@ test('one after another against the clock: it starts as the first is left, and r
   assert.equal(slow.test(at(40, 0), 0.1, none), true);
 });
 
+test('a lap against the clock: from a standing start, back to where it began, with a clock that can be read', () => {
+  const lap = () => node({ type: 'sequence', within: 20, of: [near(0, 0, 3, { dwell: 1, still: true }), near(50, 0, 5), near(50, 50, 5), near(0, 0, 8)] });
+  const run = lap();
+  assert.equal(run.within, 20);
+  // Running through the start isn't starting: nothing's on a clock.
+  for (let i = 0; i < 8; i++) run.test(at(0, 0, { speed: 5 }), 0.25, none);
+  assert.deepEqual(run.count(), [0, 4]);
+  assert.equal(run.left(), null);
+  // A second of standing there is. The clock is held for as long as the standing goes on…
+  for (let i = 0; i < 4; i++) run.test(at(0, 0), 0.25, none);
+  assert.deepEqual(run.count(), [1, 4]);
+  for (let i = 0; i < 40; i++) run.test(at(0, 0), 0.25, none);
+  assert.equal(run.left(), 20);
+  // …and runs from the moment of moving off, still inside the start.
+  run.test(at(1, 0, { speed: 5 }), 0.25, none);
+  assert.equal(run.left(), 19.75);
+  run.test(at(50, 0, { speed: 5 }), 5, none);
+  run.test(at(50, 50, { speed: 5 }), 5, none);
+  assert.deepEqual(run.count(), [3, 4]);
+  assert.equal(run.left(), 9.75);
+  // Back where it began is the finish, at a run: not another start.
+  assert.equal(run.test(at(4, 4, { speed: 5 }), 5, none), true);
+  assert.equal(run.left(), null);
+
+  // Stopping at the start again part of the way round is starting again, with all its time.
+  const again = lap();
+  for (let i = 0; i < 4; i++) again.test(at(0, 0), 0.25, none);
+  again.test(at(50, 0, { speed: 5 }), 6, none);
+  assert.deepEqual([again.count()[0], again.left()], [2, 14]);
+  for (let i = 0; i < 3; i++) again.test(at(0, 0), 0.25, none);
+  assert.deepEqual([again.count()[0], again.left()], [2, 13.25]); // (not yet a second of standing)
+  again.test(at(0, 0), 0.25, none);
+  assert.deepEqual([again.count()[0], again.left()], [1, 20]);
+
+  // Time that went by with nobody asking is time gone; and gone altogether, it's over at the next asking.
+  const away = lap();
+  for (let i = 0; i < 4; i++) away.test(at(0, 0), 0.25, none);
+  away.pass(60); // (not while it's still standing at the start: that clock hasn't begun… but it's counted from here)
+  away.test(at(0, 0), 0.25, none);
+  assert.equal(away.left(), 20);
+  away.test(at(50, 0, { speed: 5 }), 4, none);
+  away.pass(10);
+  assert.equal(away.left(), 6);
+  away.pass(-5);
+  assert.equal(away.left(), 6);
+  away.pass(10);
+  assert.equal(away.left(), 0);
+  assert.equal(away.test(at(50, 50, { speed: 5 }), 0.25, none), false);
+  assert.equal(away.lapsed, true);
+  assert.deepEqual(away.count(), [0, 4]);
+  // One that isn't against the clock has no clock, and nothing to pass.
+  const stroll = node({ type: 'sequence', of: [near(0, 0), near(50, 0)] });
+  stroll.test(at(0, 0), 0.25, none);
+  assert.equal(stroll.left(), null);
+  assert.equal(stroll.within, 0);
+  stroll.pass(100);
+  assert.equal(stroll.test(at(50, 0), 0.25, none), true);
+});
+
 // ------------------------------------------------------------------ the engine
 
 test('a place is found once, said once, and remembered by the next visit', () => {
@@ -391,6 +450,50 @@ test('a mission against the clock says when time has run out, once it had got so
   for (let i = 0; i < 40; i++) engine.update(0.1, at(70, 0));
   assert.deepEqual(said, ['1 Off', '1 Off', '2 Half way', 'lapse race']);
   assert.equal(engine.current(), null);
+});
+
+test('a mission against the clock: how long is left can be asked, the list says how long it is given, and time off the street counts', () => {
+  const race = { id: 'race', kind: 'mission', title: 'The Race', order: 'sequence', within: 30, steps: [{ title: 'Off', trigger: near(0, 0) }, { title: 'Half way', trigger: near(50, 0) }, { title: 'Home', trigger: near(100, 0) }] };
+  const stroll = { id: 'stroll', kind: 'mission', title: 'The Stroll', order: 'sequence', steps: [{ title: 'Here', trigger: near(0, 200) }, { title: 'There', trigger: near(0, 260) }] };
+  const engine = new Engine(packOf(race, stroll, find('far', near(500, 500))));
+  const said = [];
+  engine.on('lapse', ({ entry }) => said.push(`lapse ${entry.id}`));
+  assert.deepEqual(engine.journal().map((r) => r.within), [30, 0, 0]);
+  assert.equal(engine.clock(), null);
+  // At the start: all of its time, and not running.
+  engine.update(0.5, at(0, 0));
+  engine.update(0.5, at(0, 0));
+  assert.deepEqual(engine.clock(), { id: 'race', left: 30, within: 30 });
+  // Off: it runs.
+  for (let i = 0; i < 8; i++) engine.update(0.5, at(20, 0));
+  assert.deepEqual(engine.clock(), { id: 'race', left: 26, within: 30 });
+  engine.update(0.5, at(50, 0));
+  assert.deepEqual(engine.current(), { id: 'race', title: 'The Race', done: 2, total: 3 });
+  // Indoors for ten seconds: nobody asked anything, but the clock didn't stop.
+  engine.pass(10);
+  assert.equal(engine.clock().left, 15.5);
+  // A mission that isn't against one has none, when it's the one under way.
+  engine.update(0.5, at(0, 200));
+  assert.deepEqual(engine.current(), { id: 'stroll', title: 'The Stroll', done: 1, total: 2 });
+  assert.equal(engine.clock(), null);
+  // (The race's own clock ran on meanwhile.)
+  engine.update(0.5, at(70, 0));
+  engine.pass(20);
+  const rev = engine.rev;
+  assert.deepEqual(said, []);
+  engine.update(0.5, at(70, 0));
+  assert.deepEqual(said, ['lapse race']);
+  assert.ok(engine.rev > rev, 'whoever shows the mission under way is told it has changed');
+  assert.deepEqual(engine.current(), { id: 'stroll', title: 'The Stroll', done: 1, total: 2 });
+  // Found, it has no clock; and passing time does nothing to what's found or isn't timed.
+  engine.update(0.5, at(0, 0));
+  engine.update(0.5, at(50, 0));
+  engine.update(0.5, at(100, 0));
+  assert.ok(engine.has('race'));
+  engine.pass(1000);
+  engine.update(0.5, at(0, 260));
+  assert.ok(engine.has('stroll'));
+  assert.equal(engine.clock(), null);
 });
 
 test('the list: a mission says what it is; a place or an egg has no name until it is found', () => {
@@ -550,6 +653,56 @@ test('in the game: which way the eye is turned is which way the game’s camera 
   // …but straight down at one's own feet is no way at all; and neither is a game with no camera to ask.
   assert.equal(found(camera(0, -1, 0)), 0);
   assert.equal(found(null), 0);
+});
+
+test('in the game: a race’s clock runs on while the walker is indoors, and the tracker lets go of one that is over', () => {
+  const RACE = packOf({ id: 'race', kind: 'mission', title: 'The Race', order: 'sequence', within: 10, steps: [{ title: 'Off', trigger: near(0, 0) }, { title: 'Half way', trigger: near(50, 0) }, { title: 'Home', trigger: near(100, 0) }] });
+  const { game, walk, said, Hud, env } = world();
+  // (A HUD that also notes which mission it's been told is under way, a lapse, and what it's given to ask the time with.)
+  let clock = null;
+  class Noting extends Hud {
+    constructor(root, options) {
+      super();
+      clock = options.clock;
+    }
+    tally(tally, current) { this.tracked = current?.id ?? null; }
+    lapse(entry) { said.push(`lapse ${entry.id}`); }
+  }
+  game.explore.interiors = { state: { inside: null } };
+  const m = new Missions(game, RACE, { Hud: Noting, store: memoryStore(), env, grace: 0 });
+  Object.assign(walk.pos, { x: 0, z: 0 });
+  run(m, 0.5);
+  assert.equal(m.hud.tracked, 'race');
+  assert.deepEqual(clock(), { id: 'race', left: 10, within: 10 });
+  Object.assign(walk.pos, { x: 50, z: 0 });
+  run(m, 1);
+  assert.ok(Math.abs(clock().left - 9) < 0.11, `${clock().left} s left`);
+  // Through a door for four seconds: nothing's asked in there, and nothing's shown…
+  game.explore.interiors.state.inside = 'a-foyer';
+  run(m, 4);
+  assert.equal(m.live, false);
+  game.explore.interiors.state.inside = null;
+  run(m, 0.2);
+  // …but the clock didn't stop for it.
+  assert.ok(Math.abs(clock().left - 4.8) < 0.16, `${clock().left} s left`);
+  assert.ok(!said.includes('lapse race'));
+  // In again, for longer than is left: out of time, said on coming out, and the tracker has nothing under way.
+  game.explore.interiors.state.inside = 'a-foyer';
+  run(m, 6);
+  game.explore.interiors.state.inside = null;
+  run(m, 0.2);
+  assert.ok(said.includes('lapse race'));
+  assert.equal(clock(), null);
+  assert.equal(m.hud.tracked, null);
+  // One given up at its first step says nothing, and the tracker lets go of it all the same.
+  Object.assign(walk.pos, { x: 0, z: 0 });
+  run(m, 0.3);
+  assert.equal(m.hud.tracked, 'race');
+  Object.assign(walk.pos, { x: 20, z: 0 });
+  const before = said.filter((w) => w === 'lapse race').length;
+  run(m, 10.5);
+  assert.equal(said.filter((w) => w === 'lapse race').length, before);
+  assert.equal(m.hud.tracked, null);
 });
 
 test('in the game: its F spots go into the street’s list, follow it when the list is a new one, and leave with the walker', () => {
@@ -814,8 +967,8 @@ const VIEWS = ['dome-over-water', 'hall-across-boulevard', 'ship-from-quay', 'to
 test('Norfolk’s third set: four views, one more Easter egg and one more mission; each view a place to stand and a thing well off to look at', () => {
   const pack = definePack(norfolkPack);
   const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
-  const count = (kind) => pack.entries.filter((e) => e.kind === kind).length;
-  assert.deepEqual([count('discovery'), count('egg'), count('mission')], [24, 8, 5]);
+  // (How many there are of each kind in all is counted with the newest set, below.)
+  for (const id of [...VIEWS, 'golden-hour', 'postcards']) assert.ok(by[id], id);
   for (const id of VIEWS) {
     const e = by[id];
     assert.equal(e?.kind, 'discovery', id);
@@ -894,6 +1047,109 @@ test('Norfolk’s third set: a view is found by standing still and looking, and 
   gaze(x1 - 2, z1 - 2, 0.25);
   assert.ok(engine.has('golden-hour'));
   assert.equal(said.at(-1), 'golden-hour');
+});
+
+// The fourth: a race. Round the dome against the clock, and (unsaid) the other way.
+const DOME = [-14.8, -37.1];
+/** Round the dome at a steady speed from its north side, `turn` 1 by the east: where the runner is each quarter-second, until they're back. */
+function* round(speed, turn = 1, radius = 64) {
+  const laps = (2 * Math.PI * radius) / speed;
+  for (let t = 0.25; t <= laps + 0.25; t += 0.25) {
+    const a = turn * Math.min(2 * Math.PI, (t * speed) / radius);
+    yield at(DOME[0] + Math.sin(a) * radius, DOME[1] - Math.cos(a) * radius, { speed });
+  }
+}
+
+test('Norfolk’s fourth set: a lap of the dome against the clock, the same lap the other way as an Easter egg; and the pack’s totals', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const count = (kind) => pack.entries.filter((e) => e.kind === kind).length;
+  assert.deepEqual([count('discovery'), count('egg'), count('mission')], [24, 9, 6]);
+
+  const lap = by['victory-lap'];
+  const circle = by['full-circle'].trigger.of.map((t) => t.at);
+  assert.equal(lap.kind, 'mission');
+  // It's the plaza's third, after Full Circle, and goes by Full Circle's own four sides in the order it names them.
+  assert.deepEqual(lap.after, ['full-circle']);
+  assert.equal(lap.trigger.type, 'sequence');
+  assert.deepEqual(lap.trigger.of.map((t) => t.at), [...circle, circle[0]]);
+  assert.deepEqual(lap.steps.map((s) => s.title), ['On your marks: north side, standing', 'East side', 'South side', 'West side', 'North side again']);
+  // A standing start, in a small place nobody stands in by walking past; and a finish that's run through.
+  const [start, , , , finish] = lap.trigger.of;
+  assert.deepEqual([start.r, start.dwell, start.still], [6, 1, true]);
+  assert.deepEqual([finish.r, finish.dwell, finish.still], [16, 0, false]);
+  // The time: more than a sprint needs for the whole circle (5.2 m/s: world/Explore.js), and less than a jog needs for the shortest way round (3.3).
+  const all = 2 * Math.PI * 64;
+  const least = 2 * Math.PI * (64 - 16);
+  assert.ok(lap.trigger.within > (all / 5.2) * 1.1 && lap.trigger.within < least / 3.3, `${lap.trigger.within} s for ${all.toFixed(0)} m`);
+
+  // The egg is the same lap by the west, in the same time; and nothing says it's there.
+  const egg = by.widdershins;
+  assert.equal(egg.kind, 'egg');
+  assert.equal(egg.hint, '');
+  assert.equal(egg.trigger.within, lap.trigger.within);
+  assert.deepEqual(egg.trigger.of.map((t) => t.at), [circle[0], circle[3], circle[2], circle[1], circle[0]]);
+  assert.deepEqual(egg.trigger.of.map((t) => [t.r, t.dwell]), lap.trigger.of.map((t) => [t.r, t.dwell]));
+});
+
+test('Norfolk’s fourth set: Victory Lap is run at a sprint from a standing start, and not at a jog; the other way round is Widdershins', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const within = by['victory-lap'].trigger.within;
+  const north = by['victory-lap'].trigger.of[0].at;
+  // (The plaza's first two are done: the lap is its third.)
+  const fresh = () => {
+    const engine = new Engine(pack, { store: memoryStore({ v: 1, found: { 'plaza-rounds': 1, 'full-circle': 1 }, parts: {} }) });
+    const said = [];
+    engine.on('found', ({ entry }) => ['victory-lap', 'widdershins'].includes(entry.id) && said.push(entry.id));
+    engine.on('step', ({ entry, done, total }) => entry.id === 'victory-lap' && said.push(`${done}/${total}`));
+    engine.on('lapse', ({ entry }) => said.push(`lapse ${entry.id}`));
+    return { engine, said };
+  };
+  const stand = (engine, seconds) => { for (let t = 0; t < seconds; t += 0.25) engine.update(0.25, at(north[0], north[1])); };
+  const go = (engine, speed, turn = 1) => { for (const where of round(speed, turn)) engine.update(0.25, where); };
+
+  // A flying start is no start: round at a sprint with nobody having stood, and nothing's happened.
+  const flying = fresh();
+  go(flying.engine, 5.2);
+  assert.deepEqual(flying.said, []);
+
+  // On your marks, and round by the east at a sprint: done, with time in hand.
+  const sprint = fresh();
+  stand(sprint.engine, 1);
+  assert.deepEqual(sprint.said, ['1/5']);
+  assert.deepEqual(sprint.engine.clock(), { id: 'victory-lap', left: within, within });
+  stand(sprint.engine, 5); // (the clock waits for the off)
+  assert.equal(sprint.engine.clock().left, within);
+  go(sprint.engine, 5.2);
+  assert.deepEqual(sprint.said, ['1/5', '2/5', '3/5', '4/5', 'victory-lap']);
+  assert.ok(!sprint.engine.has('widdershins'));
+  assert.equal(sprint.engine.clock(), null);
+
+  // At a jog the clock wins, somewhere on the last side: said once, and it's all to do again.
+  const jog = fresh();
+  stand(jog.engine, 1);
+  go(jog.engine, 3.3);
+  assert.deepEqual(jog.said, ['1/5', '2/5', '3/5', '4/5', 'lapse victory-lap']);
+  assert.ok(!jog.engine.has('victory-lap'));
+  assert.equal(jog.engine.current(), null);
+
+  // By the west it's the egg. The mission goes by the east: it takes the east side for its second step when the runner
+  // gets there, three quarters of the way round the wrong way, and then runs out of time with nothing more done.
+  const west = fresh();
+  stand(west.engine, 1);
+  go(west.engine, 5.2, -1);
+  assert.deepEqual(west.said, ['1/5', '2/5', 'widdershins']);
+  assert.ok(!west.engine.has('victory-lap'));
+  for (let t = 0; t < 30; t += 0.25) west.engine.update(0.25, at(north[0] + 30, north[1], { speed: 1.5 }));
+  assert.deepEqual(west.said, ['1/5', '2/5', 'widdershins', 'lapse victory-lap']);
+
+  // And before Full Circle is done the lap isn't asked for at all, though the egg can be had.
+  const early = new Engine(pack);
+  stand(early, 1);
+  assert.equal(early.current(), null);
+  go(early, 5.2, -1);
+  assert.ok(early.has('widdershins') && !early.has('victory-lap'));
 });
 
 test('San Francisco’s start keeps to the street the stream walks, at places it already goes to', async () => {

@@ -13,6 +13,12 @@
  *                            sequence aren't: they start again.)
  *   node.rest()              forget everything
  *
+ * A sequence against the clock also has:
+ *
+ *   node.within              how long it's given (s)
+ *   node.left()              how long is left on its clock (s), or null if it isn't running
+ *   node.pass(dt)            time that went by with nobody asking (the walker was off the street)
+ *
  * Nothing here needs a browser, or anything of the game.
  */
 
@@ -134,7 +140,8 @@ const GROUP = {
   /**
    * One after another. With `within`, the clock starts as the walker leaves the first (being
    * there again is starting again), and running out of time is starting again too: `lapsed` says
-   * that's just happened, to whoever asks, once.
+   * that's just happened, to whoever asks, once. It may end where it began (a lap): being there
+   * when that's the one that's due is finishing, not starting again.
    */
   sequence(spec, key, all) {
     const kids = spec.of.map((c, i) => compile(c, `${key}/${i}`, all));
@@ -144,19 +151,30 @@ const GROUP = {
     const node = {
       kids,
       lapsed: false,
+      within: timed ? spec.within : 0,
       test(at, dt, has) {
-        if (timed && i > 0 && i < kids.length) {
-          if (kids[0].test(at, dt, has)) {
+        if (i >= kids.length) return true;
+        // (The one that's due and the first are each asked once, whatever the other says: a dwell's clock is its own, and has to be kept.)
+        const due = kids[i].test(at, dt, has);
+        if (timed && i > 0) {
+          const back = kids[0].test(at, dt, has);
+          if (back && !due) {
             i = 1;
             t = 0;
-          } else if ((t += dt) > spec.within) {
+            return false;
+          }
+          if ((t += dt) > spec.within) {
             node.rest();
             node.lapsed = true;
             return false;
           }
         }
-        if (i < kids.length && kids[i].test(at, dt, has)) i++;
+        if (due) i++;
         return i >= kids.length;
+      },
+      left: () => (timed && i > 0 && i < kids.length ? Math.max(0, spec.within - t) : null),
+      pass(dt) {
+        if (timed && i > 0 && i < kids.length && dt > 0) t += dt;
       },
       count: () => [i, kids.length],
       has: (k) => k < i,

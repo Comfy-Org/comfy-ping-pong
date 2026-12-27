@@ -13,7 +13,8 @@ import { onAir } from './mode.js';
  * Every word a pack gives it is put on the page as text, never as markup.
  *
  *   hud.show(on)                         the whole layer
- *   hud.update(dt)                       each frame it's showing (the toasts keep the game's time)
+ *   hud.update(dt)                       each frame it's showing (the toasts keep the game's time, and
+ *                                        a mission against the clock has its time left beside its name)
  *   hud.tally(tally, current)            the count, and the mission under way
  *   hud.found(entry, tally, current)     a find's toast
  *   hud.step(entry, done, total, step)   a mission's getting somewhere
@@ -30,6 +31,14 @@ const WAITING = 4;
 /** The list's parts, in the order they're shown. */
 const PARTS = [['mission', 'Missions'], ['discovery', 'Places'], ['egg', 'Easter eggs']];
 
+/** Under this much left on a clock (s), it's shown as running out. */
+const HURRY = 10;
+/** Seconds as a clock has them: 90 is 1:30. (Rounded up: 0:00 is when it's over.) */
+export const time = (seconds) => {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -38,11 +47,16 @@ const el = (tag, cls, text) => {
 };
 
 export class Hud {
-  /** `root`: the game's HUD element. `title`: what the list is headed. `rows`: asks for the list (Engine.journal). */
-  constructor(root, { title = '', rows = () => [], env = globalThis, game = null } = {}) {
+  /**
+   * `root`: the game's HUD element. `title`: what the list is headed. `rows`: asks for the list
+   * (Engine.journal). `clock`: asks for the clock on the mission under way (Engine.clock).
+   */
+  constructor(root, { title = '', rows = () => [], clock = () => null, env = globalThis, game = null } = {}) {
     this.env = env;
     this.game = game;
     this.rows = rows;
+    this.clock = clock;
+    this._clock = '';
     this.queue = [];
     this._now = null;
     this._fresh = 0;
@@ -58,7 +72,8 @@ export class Hud {
     this.chip.append(el('i', 'mh-gem'), (this.count = el('span', 'mh-count', '0/0')));
     this.track = el('div', 'mh-track');
     this.track.hidden = true;
-    this.track.append((this.trackTitle = el('span', 'mh-track-title')), (this.trackCount = el('span', 'mh-track-count')), el('i', 'mh-bar'));
+    this.track.append((this.trackTitle = el('span', 'mh-track-title')), (this.trackCount = el('span', 'mh-track-count')), (this.trackClock = el('span', 'mh-track-clock')), el('i', 'mh-bar'));
+    this.trackClock.hidden = true;
     this.trackBar = this.track.lastChild.appendChild(el('b'));
     this.card = el('div', 'mh-toast');
     this.card.setAttribute('role', 'status');
@@ -107,9 +122,10 @@ export class Hud {
     if (!show) this.open(false);
   }
 
-  /** Each frame it's showing: the toasts take their turns. */
+  /** Each frame it's showing: the toasts take their turns, and a clock runs down. */
   update(dt) {
     if (this._fresh > 0 && (this._fresh -= dt) <= 0) this.chip.classList.remove('fresh');
+    if (!this.track.hidden) this._tick();
     const now = this._now;
     if (now) {
       now.left -= dt;
@@ -119,6 +135,17 @@ export class Hud {
       } else if (now.left <= -GOING) this._now = null;
     }
     if (!this._now && this.queue.length) this._put(this.queue.shift());
+  }
+
+  /** The time left to the mission under way, if it's against the clock: beside its name, and written again only when it's another second. */
+  _tick() {
+    const c = this.track.hidden ? null : this.clock();
+    const text = c ? time(c.left) : '';
+    if (text === this._clock) return;
+    this._clock = text;
+    this.trackClock.textContent = text;
+    this.trackClock.hidden = !text;
+    this.track.classList.toggle('hurry', !!c && c.left <= HURRY);
   }
 
   _put(t) {
@@ -154,6 +181,7 @@ export class Hud {
       this.trackCount.textContent = `${current.done}/${current.total}`;
       this.trackBar.style.width = `${Math.round((current.done / current.total) * 100)}%`;
     }
+    this._tick();
     if (!this.list.hidden) this._draw();
   }
 
@@ -211,6 +239,8 @@ export class Hud {
         say.appendChild(el('div', 'mh-name', r.title ?? r.hint));
         if (waits) say.appendChild(el('div', 'mh-sub', r.waits[0] ? `After ${r.waits[0]}` : 'Something else comes first'));
         else if (r.title && (r.note || r.hint)) say.appendChild(el('div', 'mh-sub', r.found ? r.note : r.hint || r.note));
+        // (One that's against the clock says so, and how long it's given, until it's done.)
+        if (r.within > 0 && !r.found && !waits) say.appendChild(el('div', 'mh-sub mh-race', `Against the clock: ${time(r.within)}`));
         if (waits) {
           // (Its turn hasn't come: no steps to tick off yet.)
         } else if (r.steps && !r.found) {
@@ -236,6 +266,8 @@ export class Hud {
       shown,
       count: this.count.textContent,
       track: this.track.hidden ? null : `${this.trackTitle.textContent} ${this.trackCount.textContent}`,
+      clock: this.track.hidden || this.trackClock.hidden ? null : this.trackClock.textContent,
+      hurry: !this.track.hidden && this.track.classList.contains('hurry'),
       toast: this._now && !this._now.going ? { kind: this._now.kind, kicker: this._now.kicker, title: this._now.title } : null,
       waiting: this.queue.length,
       open: !this.list.hidden,
