@@ -60,6 +60,8 @@ import { northWalks } from './props/NorthWalks.js';
 import { youngWalks } from './props/YoungWalks.js';
 import { eastWalks } from './props/EastWalks.js';
 import { southWalks } from './props/SouthWalks.js';
+import { customHouse, customHouseId } from './landmarks/CustomHouse.js';
+import { martinsLane } from './landmarks/MartinsLane.js';
 import { academyId, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
@@ -164,6 +166,8 @@ export class Ground {
   groundAt(x, z) {
     const platform = platformRise(x, z);
     if (platform) return STREET + platform;
+    const step = this.customHouse?.groundAt(x, z);
+    if (step != null) return step;
     return this.andrews?.groundAt(x, z) || this.academy?.groundAt(x, z) || this.hall?.groundAt(x, z) ||
       this.gardens?.groundAt(x, z) || this.podium?.groundAt(x, z) || 0;
   }
@@ -513,6 +517,10 @@ export class Ground {
         this.chunks.addStatic(`transit-shelter-${b.id}`, shelter, { cullRanges: true });
         continue;
       }
+      if (b.id === customHouseId) {
+        this.customHouse = customHouse(mass, b.ring, limestone, towerPanes);
+        continue;
+      }
       if (b.id === academyId) {
         this.academy = buildAcademy(mass, b, granby, towerPanes, shadows, STREET);
         this.colliders.push(...this.academy.colliders);
@@ -558,7 +566,8 @@ export class Ground {
         martin(mass, streetBrick, towerPanes, b, shadows, roofDecks);
         continue;
       }
-      const street = addBoush(mass, b, streetBrick, eastSurfaces) ||
+      const street = martinsLane(mass, b, streetBrick, towerPanes, roofDecks) ||
+        addBoush(mass, b, streetBrick, eastSurfaces) ||
         northEdge(mass, streetBrick, roofDecks, b, towerPanes) ||
         southEdge(mass, streetBrick, roofDecks, b, towerPanes, brambleton.shingles) ||
         addMonticello(mass, b, streetBrick, towerPanes, washedBrick, roofDecks, limestone) ||

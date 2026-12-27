@@ -19,6 +19,14 @@ function marketMedian({ grass, yellow }, mass, kerbs, asphalt) {
     }
     return north;
   };
+  // Between Granby and Martins Lane the riverside carriageway widens
+  // a lane. Taper the planting before the split and leave the turn open.
+  const west = island(-168, -108, x => [
+    968.43 - 0.05 * (x + 100),
+    Math.min(979.55, 974.15 - 0.086 * (x + 101)),
+  ]);
+  asphalt.shape([west[0], [-168, 968], [-174, 968], [-174, 983.5], [-168, 983.5]]);
+  asphalt.shape([west.at(-1), [-108, 964], [-83, 963], [-83, 978], [-108, 980]]);
   // Allow for the full outer lane width until the wider road cap
   // clears the tapered planting. Follow the bend at the drop-off.
   const north = island(-58, 51.6, x => [
@@ -52,6 +60,42 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
   };
 
   marketMedian(avenues, mass, kerbs, asphalt);
+  // Join the Custom House steps and the river walk via Martins Lane.
+  // Follow the skew service drives, dropping the granite at each cut.
+  const main = [[-161, 865], [-142, 865.29], [-134, 865.48], [-104, 866.15]];
+  const lane = [[-96.1, 871.5], [-97.6, 890], [-100.17, 918.81]];
+  const court = [[-101, 926.52], [-102.49, 941.65], [-102.84, 944.13]];
+  const drive = [[-171, 964.12], [-108.4, 960.93], [-106.42, 960.44],
+    [-104.83, 959.21], [-104.14, 957.25]];
+  promenade.shape([...main, [-96, 866.3], ...lane, ...court, ...drive.slice().reverse(),
+    [-174, 964], [-171, 922], [-164, 922]]);
+  asphalt.shape([...drive, [-99, 956], [-99, 964.52], [-171, 968]]);
+  curb(main.slice(0, 2), -1);
+  curb(main.slice(2), -1);
+  curb(lane, -1);
+  curb(court, -1);
+  curb(drive, 1);
+  curb([[-95.14, 956.83], [-94.77, 958.16], [-93.71, 959.31], [-92.17, 959.9],
+    [-83.3, 959.24]], 1);
+  path([[-171.12, 948.05], [-134.19, 946.28], [-114.47, 945.8], [-109.22, 945.14],
+    [-107.72, 943.55], [-106.72, 941.51], [-104.25, 922.41], [-104.79, 915.6],
+    [-97.97, 868.83]], 2.4);
+  path([[-174.29, 869.59], [-157.51, 867.51], [-138.26, 867.98], [-97.97, 868.83]], 2.4);
+  crossing([-109.22, 945.14], [-87.2, 947.1]);
+  crossing([-97.97, 868.83], [-83, 869.6]);
+  // Square off the service aprons. The two through walks continue at
+  // grade across the mouths, with curbs only on the uninterrupted runs.
+  asphalt.shape([[-169, 947], [-163, 947], [-161.5, 956.52], [-169.6, 957.13]]);
+  asphalt.shape([[-137.3, 945.8], [-131.3, 945.8], [-130.36, 954.67], [-139.4, 955.33]]);
+  asphalt.shape([[-167.8, 934.15], [-146.7, 933.62], [-146.7, 941.51], [-167.8, 940.26]]);
+  curb([[-162.73, 933.91], [-146.7, 933.62], [-146.7, 941.51], [-162.66, 940.56]], 1);
+  curb([[-131.05, 943.49], [-129.42, 926.51], [-128.91, 925.02],
+    [-127.46, 924.22], [-118.72, 924.8]], -1);
+  curb([[-110.13, 939.12], [-109.57, 928.12], [-108.91, 926.55], [-107.16, 925.79]], -1);
+  path([[-162.83, 930.15], [-146.43, 929.86], [-141.38, 933.44], [-142, 946.54]], 2.8);
+  path([[-141.38, 933.44], [-139.24, 920.63], [-137.31, 917.55], [-133.92, 916.18],
+    [-109.76, 917.1], [-104.79, 915.6]], 2.8);
+
   // The east side of the refuge rounds back before the turning lane.
   const nose = [[59.1, 956.38], [67.62, 955.77], [68.55, 955.99],
     [69.31, 956.68], [69.58, 957.68], [69.24, 958.62], [68.44, 959.25],
@@ -132,7 +176,8 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
     [80.6, 935.7], [85.7, 937.3], [115.5, 934.38]], 2.8);
   path([[62.5, 889.6], [76, 884.4]], 3);
   // Match the lane taper. No paint continues into the crossings.
-  for (const [a, b] of [[[-56, 961], [5, 956.6]], [[-56, 975.42], [42, 966.58]],
+  for (const [a, b] of [[[-168, 967.91], [-108, 964.9]], [[-168, 983.5], [-150, 983.64]],
+    [[-56, 961], [5, 956.6]], [[-56, 975.42], [42, 966.58]],
     [[88, 949.86], [125, 946.03]], [[91, 962.64], [125, 960.27]]]) {
     const { length, point } = edgeFrame(a, b);
     for (let t = 0; t + 3 < length; t += 9) white.ribbon([point(t), point(t + 3)], 0.13, false);
