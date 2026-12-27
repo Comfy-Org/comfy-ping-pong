@@ -3,6 +3,7 @@
 // widths are estimated from Esri World Imagery. Heights are approximate.
 import {beam, bikeHoop, finishPierTimber, turned} from './WaterfrontFixtures.js';
 
+import {pier39Courses} from './Pier39WestEntrance.js';
 import {buildBayVoyager} from './BayVoyager.js';
 import {facadeLettering} from './FacadeLettering.js';
 
@@ -136,25 +137,17 @@ export function buildWestMarina(batch,parent,front,point,wall,solid,glass,timber
   // Building E spans the promenade. Its ground-floor west wall sits back
   // under the upper floor, leaving a continuous aisle to the gate.
   batch.floor(boards,[[-26.23,-15.10],[-18.80,-15.28],[-1.54,-15.28],[.03,-15.68],[15,-15.64],[15,0],[-26.23,0]].map(([u,d])=>point(u,d)),.052);
-  // The window bay projects over the lower boardwalk, breaking the long
-  // marina elevation into a center face and angled returns.
-  const bay=[[-18.8,-21.71],[-12.9,-21.73],[-11.32,-22.95],[-6.64,-22.84],[-5.32,-21.38],[-1.56,-21.38]];
-  for(let i=1;i<bay.length;i++){
-    const side=wall(point(...bay[i-1]),point(...bay[i]));
-    const end=side.length,count=Math.max(1,Math.round(end/1.12));
-    side.box(board,0,end,3.50,6.90,-.096,.04);
-    side.box(fascia,0,end,4.13,4.29,-.15,-.01);
-    side.box(fascia,0,end,6.45,6.58,-.15,-.01);
-    for(let j=0;j<count;j++){
-      const left=j*end/count,right=(j+1)*end/count;
-      side.panel(glass,left+.09,right-.09,4.29,6.44,-.116);
-      side.box(fascia,left+.09,right-.09,6.01,6.08,-.155,-.09);
-      side.box(fascia,left,left+.09,4.13,6.57,-.15,-.08);
-    }
-    const ridgeA=front.point(bay[i-1][0],7.91,-17.26),ridgeB=front.point(bay[i][0],7.91,-17.26);
-    batch.quad(roof,side.point(0,6.93,-.12),side.point(end,6.93,-.12),ridgeB,ridgeA);
+  // The upper bay and its soffit use Building E's footprint. This
+  // recessed lower wall follows the ground-level promenade boundary.
+  const lining=pier39Courses(solid,front,false);
+  lining.color.set('#98816f');lining.emissive.set('#56483d');
+  front.box(lining,-18.80,-1.54,.048,3.53,-15.22,-15.13);
+  front.box(timber,-18.80,-1.54,.06,.33,-15.27,-15.19);
+  front.box(fascia,-18.80,-1.54,2.92,3.13,-15.27,-15.19);
+  for(let i=0;i<=8;i++){
+    const u=-18.74+17.14*i/8;
+    front.box(timber,u-.06,u+.06,.32,3.32,-15.27,-15.2);
   }
-  front.box(board,-18.80,-1.54,.048,3.53,-15.27,-15.13);
   front.box(timber,-18.8,-1.54,3.32,3.53,-21.40,-15.13);
   for(const u of [-17.95,-12.35,-6.75,-2.20]){
     front.box(timber,u-.13,u+.13,.083,3.37,-20.97,-20.71);

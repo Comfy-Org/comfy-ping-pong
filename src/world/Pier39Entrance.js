@@ -16,6 +16,7 @@ import {buildCrepeCafe,cafeBoardwalk,cafeEntry} from './Pier39CrepeCafe.js';
 import {addMagicIsland,buildMagicShop,magicWalk} from './Pier39MagicShop.js';
 import {addLolaFixtures,buildLola,lolaWalk} from './Pier39Lola.js';
 import {buildApparelCorner} from './Pier39Apparel.js';
+import {buildPier39BuildingE} from './Pier39BuildingE.js';
 import {buildPier39BuildingD} from './Pier39BuildingD.js';
 import {buildPier39BuildingP,pier39DisplayGlass} from './Pier39BuildingP.js';
 import {buildBendShops} from './Pier39BendShops.js';
@@ -205,27 +206,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
   const shopAxis=wall(xy(plan.buildingP[10]),xy(plan.buildingP[11]));
   const displayGlass=pier39DisplayGlass(glass,shopAxis);
   buildPier39BuildingD(batch,wall,xy,solid,plan.buildingD,glass,displayGlass);
-  const paint=solid('#bca789');
-  shell(plan.buildingE,6.91,paint,[0,1,3,6,7,8,9,10,11,12]);
-  // Layer-one Building E bridges the west-side footway at Gate I.
-  for(let i=6;i<=12;i++){
-    const side=wall(xy(plan.buildingE[i]),xy(plan.buildingE[i+1]));
-    side.panel(paint,0,side.length,3.53,6.91);
-    if(i===6)side.panel(paint,0,.52,.048,3.53);
-    if(i===12)side.panel(paint,6.18,side.length,.048,3.53);
-  }
-  // Building E faces the lower lane beneath the timber upper-level walk.
-  for(const i of [0,1,2,3,4]){
-    const f=wall(xy(plan.buildingE[i+1]),xy(plan.buildingE[i]));
-    if(i<2 || i===3){
-      f.panel(paint,0,f.length,3.04,6.91);
-    }
-    const bays=Math.max(1,Math.round(f.length/2.4)),bay=f.length/bays;
-    for(let j=0;j<bays;j++){
-      if(i===2 || i===4)windows(f,j*bay+.12,(j+1)*bay-.12,.23,2.56,.065);
-      windows(f,j*bay+.20,(j+1)*bay-.20,4.16,6.19,.07);
-    }
-  }
+  buildPier39BuildingE(batch,wall,xy,solid,glass,displayGlass);
   buildApparelCorner(batch,parent,wall,xy,solid,glass);
   buildLola(batch,parent,ground,wall,xy,solid,glass,courtBoards);
   buildMagicShop(batch,parent,ground,wall,xy,solid,glass,courtBoards);
