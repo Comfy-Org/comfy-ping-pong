@@ -1388,6 +1388,35 @@ function arenaCourt({ pts, width }, { grass, brick, walks }, kerbs, asphalt, mas
   kerbs.ribbon([...island, island[0]], 0.29, false);
 }
 
+function vergeStones(outline, mass) {
+  // Joint the stones through both round ends. Use the bisector
+  // at each corner so consecutive lengths have the same cut face.
+  const normal = outline.map(([x, z], i) => {
+    const [u, v] = outline[(i + 1) % outline.length];
+    const len = Math.hypot(u - x, v - z);
+    return [(z - v) / len, (u - x) / len];
+  });
+  const edges = outline.map(([x, z], i) => {
+    const [u, v] = normal[(i + normal.length - 1) % normal.length], [r, s] = normal[i];
+    const k = 1 / (1 + u * r + v * s);
+    return d => [x + (u + r) * k * d, z + (v + s) * k * d];
+  });
+  for (let i = 0; i < edges.length; i++) {
+    const start = edges[i], end = edges[(i + 1) % edges.length];
+    const [x, z] = start(0), [u, v] = end(0);
+    const count = Math.max(1, Math.round(Math.hypot(x - u, z - v) / 1.25));
+    const point = (t, d) => {
+      const [l, m] = start(d), [r, n] = end(d);
+      return [l + (r - l) * t / count, m + (n - m) * t / count];
+    };
+    for (let j = 0; j < count; j++) {
+      const block = (k, d) => [point(j + k, -d), point(j + 1 - k, -d),
+        point(j + 1 - k, d), point(j + k, d)];
+      mass.loft(block(0.004, 0.13), block(0.015, 0.116), 0, 0.024, FRONTAGE.cornice, { cap: true });
+    }
+  }
+}
+
 // The Monticello walk and the podium diverge below the south forks.
 // Follow both edges, breaking the low verge at each paved connection.
 // The long street side has a narrow, flush border of sawn stone.
@@ -1417,32 +1446,7 @@ export function arenaGardens(grass, shrubs, mass, shadows, street) {
     };
     const outline = [...end(a, 1), ...end(b, -1).reverse()];
     grass.shape(outline);
-    // Joint the stones through both round ends. Use the bisector
-    // at each corner so consecutive lengths have the same cut face.
-    const normal = outline.map(([x, z], i) => {
-      const [u, v] = outline[(i + 1) % outline.length];
-      const len = Math.hypot(u - x, v - z);
-      return [(z - v) / len, (u - x) / len];
-    });
-    const edges = outline.map(([x, z], i) => {
-      const [u, v] = normal[(i + normal.length - 1) % normal.length], [r, s] = normal[i];
-      const k = 1 / (1 + u * r + v * s);
-      return d => [x + (u + r) * k * d, z + (v + s) * k * d];
-    });
-    for (let i = 0; i < edges.length; i++) {
-      const start = edges[i], end = edges[(i + 1) % edges.length];
-      const [x, z] = start(0), [u, v] = end(0);
-      const count = Math.max(1, Math.round(Math.hypot(x - u, z - v) / 1.25));
-      const point = (t, d) => {
-        const [l, m] = start(d), [r, n] = end(d);
-        return [l + (r - l) * t / count, m + (n - m) * t / count];
-      };
-      for (let j = 0; j < count; j++) {
-        const block = (k, d) => [point(j + k, -d), point(j + 1 - k, -d),
-          point(j + 1 - k, d), point(j + k, d)];
-        mass.loft(block(0.004, 0.13), block(0.015, 0.116), 0, 0.024, FRONTAGE.cornice, { cap: true });
-      }
-    }
+    vergeStones(outline, mass);
     // Stagger two rows along the podium, tapering the canopy down at
     // each opening. Keep the entire outer half clear to the sidewalk.
     const count = Math.round((b - a - 2) / 1.18);
@@ -1515,7 +1519,7 @@ function arenaVerge({ walks, landings, downtown }, north, south) {
 // Fan the scored granite from the two door bays into the through walk.
 // The grass follows the narrowing roadway, leaving a brick header on
 // both sides and a full break at each apron.
-function courtWalk({ landings, grass }, court) {
+function courtWalk({ landings }, court, turf, mass) {
   const { ring } = building(407402277);
   const front = edgeFrame(ring[4], ring[6]);
   const { pts, width } = plan.paths.find(p => p.id === 392769146);
@@ -1543,12 +1547,14 @@ function courtWalk({ landings, grass }, court) {
       const left = side(v), right = curb(v) - 0.55;
       return [(left + right + sign * (left - right) * Math.cos(t)) / 2, v];
     });
-    grass.shape([...tip(a, 1), ...line.slice(1, -1).map(z => [curb(z) - 0.55, z]),
-      ...tip(b, -1), ...line.slice(1, -1).reverse().map(z => [side(z), z])]);
+    const outline = [...tip(a, 1), ...line.slice(1, -1).map(z => [curb(z) - 0.55, z]),
+      ...tip(b, -1), ...line.slice(1, -1).reverse().map(z => [side(z), z])];
+    turf.shape(outline);
+    vergeStones(outline, mass);
   }
 }
 
-function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
+function scopeCorner(roads, avenues, kerbs, asphalt, mass, turf) {
   const { brick } = avenues;
   const north = [-95.17, -85.22], south = [-95.17, -81.04];
   arenaVerge(avenues, north, south);
@@ -1610,8 +1616,14 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
           const ring = [at(j + 0.003, r), at(j + 0.003, l), at(j + 0.997, l), at(j + 0.997, r)];
           return side > 0 ? ring : ring.reverse();
         };
-        mass.loft(strip(0, 0.24), strip(0, 0.19), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
-        mass.loft(strip(0, 0.17), strip(0, 0.035), 0.012, 0.043, FRONTAGE.roofs[2], { cap: true });
+        // Broaden the channel into the asphalt. A low road-side
+        // bevel and steeper curb-side return leave a recessed invert.
+        // Taper at the stair cut so the landing stays level.
+        const scale = line === court ? 1 : Math.min(1, Math.abs((z + v) / 2 + 83.13) / 4);
+        mass.loft(strip(0, 0.46 * scale), strip(0, 0.41 * scale), 0, 0.01, FRONTAGE.roofs[1], { cap: true });
+        mass.loft(strip(0.23 * scale, 0.41 * scale), strip(0.37 * scale, 0.41 * scale),
+          0.01, 0.018, FRONTAGE.roofs[2], { cap: true });
+        mass.loft(strip(0, 0.18 * scale), strip(0, 0.034), 0.01, 0.043 * scale, FRONTAGE.roofs[2], { cap: true });
       }
     }
   }
@@ -1619,7 +1631,7 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass) {
   brick.shape([...court, [-117.7, 40], [-116.08, 26], [-116.43, -87.18]]);
   brick.shape([[-119.8, -69.89], [-116.37, -70], [-116.08, 26],
     [-119.3, 36.4], [-124.7, 36.72], [-124.8, 28.31], [-120.3, 27.31]]);
-  courtWalk(avenues, court);
+  courtWalk(avenues, court, turf, mass);
   const turn = Array.from({ length: 13 }, (_, i) => {
     const t = i / 12;
     return [-112.74 - 4.61 * t * t, -93.61 + 4.91 * (1 - t) ** 2 + 1.31 * t * t];
@@ -2203,7 +2215,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
   const { grass, walks, brick, crossingBed } = avenues;
   hagueApproach(avenues, kerbs, asphalt, mass, gardens);
   courtFrontage(avenues, kerbs, asphalt, mass);
-  scopeCorner(roads, avenues, kerbs, asphalt, mass);
+  scopeCorner(roads, avenues, kerbs, asphalt, mass, gardens.turf);
   buteCourt(roads, avenues, kerbs, asphalt, mass);
   terminalCourt(roads, avenues, kerbs, asphalt, mass);
   terminalShelter(mass, walks, asphalt, gardens);

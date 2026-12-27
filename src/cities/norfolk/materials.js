@@ -607,11 +607,11 @@ export function domeSkin() {
   if (!shell) {
     shell = canvasMap(3072, 1024, (g, w, h) => {
       const finish = g.createLinearGradient(0, 0, 0, h);
-      finish.addColorStop(0, '#c2ad93');
-      finish.addColorStop(0.06, '#d0bca1');
-      finish.addColorStop(0.57, '#bca587');
-      finish.addColorStop(0.96, '#b59e83');
-      finish.addColorStop(1, '#91816f');
+      finish.addColorStop(0, '#c6b5a4');
+      finish.addColorStop(0.06, '#d2c0ac');
+      finish.addColorStop(0.57, '#bdaa96');
+      finish.addColorStop(0.96, '#b6a290');
+      finish.addColorStop(1, '#998776');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
       // Broad fields of coating run up the slope between the forks.
@@ -633,7 +633,7 @@ export function domeSkin() {
           const coat = g.createRadialGradient(0, 0, 0.26, 0, 0, 1);
           coat.addColorStop(0, tint);
           coat.addColorStop(1, tint + '00');
-          g.globalAlpha = 0.14 * Math.abs(level);
+          g.globalAlpha = 0.095 * Math.abs(level);
           g.fillStyle = coat;
           g.fillRect(-1, -1, 2, 2);
           g.restore();
@@ -684,7 +684,7 @@ export function domeSkin() {
           pass.addColorStop(0.84, tint);
           pass.addColorStop(1, tint + '00');
           g.fillStyle = pass;
-          g.globalAlpha = (light > 0 ? 0.44 : 0.18) * Math.abs(light) * (1 - row / 16);
+          g.globalAlpha = (light > 0 ? 0.34 : 0.12) * Math.abs(light) * (1 - row / 16);
           g.fillRect(x, y, pitch * (0.9 + 0.09 * Math.cos(phase)), length);
         }
       }
@@ -703,7 +703,7 @@ export function domeSkin() {
         pass.addColorStop(0.94, tint);
         pass.addColorStop(1, tint + '00');
         g.fillStyle = pass;
-        g.globalAlpha = 0.085 * Math.abs(light);
+        g.globalAlpha = 0.052 * Math.abs(light);
         const start = h * (0.22 + 0.16 * Math.cos(i * 1.8));
         g.fillRect(x, start, pitch, h - start - 24);
       }
@@ -737,17 +737,17 @@ export function domeSkin() {
       // coating. Close each pass at its starting height across the
       // longitude seam and let it fade into the next one.
       for (let y = 9; y < h; y += 8 + 2 * Math.sin(y)) {
-        const strength = (0.026 + 0.038 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
+        const strength = (0.047 + 0.074 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
         for (const side of [-1, 1]) {
           g.beginPath();
           for (let j = 0; j <= 192; j++) {
             const a = j * Math.PI / 96;
             const drift = 2.4 * Math.sin(5 * a + y * 0.015) + 1.2 * Math.sin(19 * a + y);
-            g.lineTo(w * j / 192, y + drift + side * 0.86);
+            g.lineTo(w * j / 192, y + drift + side * 1.21);
           }
           g.globalAlpha = strength;
           g.strokeStyle = side > 0 ? '#ffefd5' : '#634c3e';
-          g.lineWidth = side > 0 ? 1.3 : 2;
+          g.lineWidth = side > 0 ? 1.9 : 2.8;
           g.stroke();
         }
       }
@@ -980,11 +980,11 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         // is warm at the sill, turning neutral above the moving horizon.
         float shade = smoothstep(5.0, cone.y, origin.y);
         float mirror = mix(0.24, 0.36, sky) + 0.19 * grazing + gallery * 0.07;
-        vec3 smoke = mix(vec3(0.9, 0.72, 0.57), vec3(0.88, 0.71, 0.61), sky);
+        vec3 smoke = mix(vec3(0.9, 0.72, 0.57), vec3(0.7, 0.78, 0.89), sky);
         outgoingLight *= smoke * mirror * (1.0 - 0.26 * shade);
-        // The sky falls across the upper row in a broad bronze band.
+        // Cool sky above the warmer reflections from the brick apron.
         // Keep the stair glass below it clear in the shade of the deck.
-        outgoingLight += vec3(0.036, 0.029, 0.019) * sky * gallery;
+        outgoingLight += vec3(0.031, 0.033, 0.039) * sky * gallery;
         diffuseColor.a = min(0.97, mix(0.73, 0.9, gallery) + 0.115 * grazing + 0.05 * shade);
         // A dark rear plane and a narrow lit return follow the taper
         // of each reflected blade all the way down to the bearing.

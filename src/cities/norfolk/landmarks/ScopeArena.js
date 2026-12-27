@@ -81,11 +81,14 @@ export function buildScopeArena(footprint, shadows) {
   const { x: cx, z: cz, r: R } = circle(footprint);
   const group = new THREE.Group();
   group.name = 'Scope Arena';
-  // The glass follows the mapped drum. The bearing line is just
-  // outside it and the folded lip projects beyond the head of each V.
-  const seatR = R + 1.22;
-  const lip = seatR + 1.68;
-  const springR = lip - 1.58;
+  // Set out the ring from the surveyed clear span and beam width
+  // (Segal & Adriaenssens, Table 2). Keep the mapped gallery independent
+  // of the structural spring. The gutter projects beyond the beam.
+  const intrados = 99.5 / 2;
+  const beam = intrados + 4.5;
+  const seatR = beam - 0.45;
+  const lip = beam + 1;
+  const springR = lip - 2.1;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
@@ -104,19 +107,15 @@ export function buildScopeArena(footprint, shadows) {
   // The concrete flares out beyond the fork heads. Keep the backing
   // inside the panel profile so it only shows in the radial joints.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
-  // Close the radial seams behind the curved panels with the dark
-  // continuous ring. Return the pale edge over the collector channel.
-  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [R + 1.82, SOFFIT + 0.04],
-    [R + 1.88, SOFFIT + 0.21], [R + 1.94, SOFFIT + 0.38],
-    [lip - 0.41, SOFFIT + 0.79], [lip - 0.17, RIM_Y - 0.16]]);
-  // Only a narrow pale lip is visible against the dome. Drop the
-  // inner half of the coping to a dark gutter below the spring line.
-  sweep(edges, [[lip - 0.13, RIM_Y - 0.17], [lip, RIM_Y - 0.11],
-    [lip, RIM_Y + 0.025], [lip - 0.07, RIM_Y + 0.06],
-    [lip - 0.47, RIM_Y + 0.028], [lip - 0.54, RIM_Y - 0.08]]);
-  sweep(trim, [[lip - 0.48, RIM_Y + 0.02], [lip - 0.54, RIM_Y - 0.08],
-    [lip - 0.59, RIM_Y - 0.18], [springR + 0.74, RIM_Y - 0.19],
-    [springR + 0.69, RIM_Y - 0.12]]);
+  // Back the open joints between precast sectors. Return the coping
+  // over the sloping fascia and into the continuous recessed gutter.
+  sweep(trim, [[R + 0.15, SOFFIT + 0.04], [lip - 0.86, SOFFIT + 0.04],
+    [lip - 0.76, SOFFIT + 0.28], [lip - 0.18, RIM_Y - 0.12]]);
+  sweep(edges, [[lip - 0.16, RIM_Y - 0.14], [lip, RIM_Y - 0.1],
+    [lip, RIM_Y + 0.025], [lip - 0.06, RIM_Y + 0.06],
+    [lip - 0.42, RIM_Y + 0.04], [lip - 0.49, RIM_Y - 0.09]]);
+  sweep(trim, [[lip - 0.48, RIM_Y - 0.06], [lip - 0.53, RIM_Y - 0.21],
+    [springR + 1.25, RIM_Y - 0.23], [springR + 1.13, RIM_Y - 0.12]]);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
@@ -124,7 +123,7 @@ export function buildScopeArena(footprint, shadows) {
   // Keep the whole bay clear, including the walk along the glass.
   const poolBay = BUTTRESSES / 4;
   const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES, { ...support.bearing, lip }, poolBay);
-  const panel = rimPanel(R, lip, SOFFIT, RIM_Y, step / 2);
+  const panel = rimPanel(intrados, lip, SOFFIT, RIM_Y, step / 2);
   const lamp = new THREE.BoxGeometry(0.39, 0.095, 0.49).rotateX(-0.58);
   for (let i = 0; i < BUTTRESSES; i++) {
     const a = i * step;
