@@ -121,6 +121,9 @@ const SHADOWS = 120;
 /** The camera never needs to know of a wall further from you than this (m). */
 const NEAR = 18;
 const CELL = 24;
+// Test the two triangles of each glass face together. Trim the ends of the
+// draw in panel order, or skip it entirely when only the gaps are in view.
+const SCREEN_RANGES = { cameraOnly: true, cullRanges: true, rangeSize: 2 };
 // Capture the option before the game tidies the address, so ?npcs=0 skips the download.
 const WITH_PEDESTRIANS = new URLSearchParams(globalThis.location?.search ?? '').get('npcs') !== '0';
 
@@ -393,7 +396,7 @@ export class Ground {
     const screens = new THREE.Mesh(platform.screens.geometry(), surface.entranceGlass());
     screens.name = 'Monticello platform windbreaks';
     screens.position.y = STREET;
-    this.chunks.addStatic('monticello-windbreaks', screens, { cameraOnly: true });
+    this.chunks.addStatic('monticello-windbreaks', screens, SCREEN_RANGES);
     monticelloNorth(plan, avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
@@ -524,7 +527,7 @@ export class Ground {
       }
       if (b.id === 408624596) {
         this.andrews = andrews(mass, streetBrick, towerPanes, roofDecks, b, shadows);
-        this.chunks.addStatic('andrews-glazing', this.andrews.screens, { cameraOnly: true });
+        this.chunks.addStatic('andrews-glazing', this.andrews.screens, SCREEN_RANGES);
         continue;
       }
       if (b.id === canopyId) {
