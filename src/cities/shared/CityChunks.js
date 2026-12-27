@@ -6,6 +6,24 @@ import { batchSizes, checkRangeSize, installedRanges, staticRange } from './Stat
 class CameraFrustum extends Frustum {
   corner = new Vector3();
 
+  // A bit per plane still crossing the parent box. Reject on the farthest
+  // corner, or clear the bit if even the nearest corner is inside. Leaves
+  // only need rejection. Keep Three's strict comparison at the boundary.
+  clipBox({ min, max }, mask, leaf) {
+    for (let i = 0; i < 6; i++) {
+      const bit = 1 << i;
+      if (!(mask & bit)) continue;
+      const plane = this.planes[i];
+      const { x, y, z } = plane.normal;
+      this.corner.set(x > 0 ? max.x : min.x, y > 0 ? max.y : min.y, z > 0 ? max.z : min.z);
+      if (plane.distanceToPoint(this.corner) < 0) return -1;
+      if (leaf) continue;
+      this.corner.set(x > 0 ? min.x : max.x, y > 0 ? min.y : max.y, z > 0 ? min.z : max.z);
+      if (plane.distanceToPoint(this.corner) >= 0) mask &= ~bit;
+    }
+    return mask;
+  }
+
   // Test the corner with the smallest signed distance to each plane.
   containsBox({ min, max }) {
     for (const plane of this.planes) {

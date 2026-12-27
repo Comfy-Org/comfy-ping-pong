@@ -199,6 +199,15 @@ function outside(box, view, shadow) {
 const COMPACT_RUN = 8;
 const COMPACT_RUNS_PER_BLOCK = 8;
 const COMPACT_BLOCK = COMPACT_RUN * COMPACT_RUNS_PER_BLOCK;
+const ALL_PLANES = 0x3f;
+
+// -1 rejects the box, 0 accepts all descendants. Custom views can still
+// use plain intersection tests without exposing individual camera planes.
+function clipMask(view, box, mask, leaf = false) {
+  if (view.clipBox) return view.clipBox(box, mask, leaf);
+  if (!view.intersectsBox(box)) return -1;
+  return !leaf && view.containsBox?.(box) ? 0 : mask;
+}
 
 // Camera-only batches can also skip gaps between visible runs. Keep one
 // private index and reuse its unchanged slots, including after a short draw.
@@ -222,28 +231,22 @@ function compactDraw(geometry, boxes, start, end, step) {
   const blocks = runBounds(groups, COMPACT_RUNS_PER_BLOCK);
   return view => {
     let slot = 0, next = start, first = Infinity, last = 0;
+    let blockMask = view ? ALL_PLANES : 0;
     for (let base = 0, stop; base < boxes.length; base = stop) {
-      let inside = !view;
       if (view && blocks.length && base % COMPACT_BLOCK === 0) {
-        const block = blocks[base / COMPACT_BLOCK];
-        if (!view.intersectsBox(block)) {
+        blockMask = clipMask(view, blocks[base / COMPACT_BLOCK], ALL_PLANES);
+        if (blockMask < 0) {
           stop = base + COMPACT_BLOCK;
           continue;
         }
-        inside = view.containsBox?.(block);
       }
       // A contained block can go straight to the ordered index copy.
-      // Views without containsBox still test each intersecting run.
-      if (inside) {
-        stop = Math.min(base + COMPACT_BLOCK, boxes.length);
-      } else {
-        stop = Math.min(base + COMPACT_RUN, boxes.length);
-        const bounds = groups[base / COMPACT_RUN];
-        if (bounds && !view.intersectsBox(bounds)) continue;
-        inside = bounds && view.containsBox?.(bounds);
-      }
+      stop = Math.min(base + (blockMask ? COMPACT_RUN : COMPACT_BLOCK), boxes.length);
+      const mask = blockMask && groups.length
+        ? clipMask(view, groups[base / COMPACT_RUN], blockMask) : blockMask;
+      if (mask < 0) continue;
       for (let i = base; i < stop; i++) {
-        if (!inside && !view.intersectsBox(boxes[i])) continue;
+        if (mask && clipMask(view, boxes[i], mask, true) < 0) continue;
         const from = start + i * step, length = Math.min(step, end - from);
         if (slots[slot] !== i) {
           slots[slot] = i;

@@ -657,6 +657,43 @@ test('compact runs inside the camera skip member checks while crossing runs stil
   assert.equal(mesh.geometry.drawRange.count, 18 * 3);
 });
 
+test('compact ranges inherit only crossing camera planes from their own block', () => {
+  const positions = [], xs = [];
+  for (let i = 0; i < 128; i++) {
+    // Alternate visible and clipped triangles. The second block crosses
+    // the opposite side of the view, so it needs a fresh set of planes.
+    const x = i % 2 === 0 ? 0 : i < 64 ? 12 : -12;
+    xs.push(x);
+    positions.push(x, 0, -10, x, 1, -10, x, 0, -11);
+  }
+  const scene = new Scene(), camera = new PerspectiveCamera(90, 1, 1, 100);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(scene, []);
+  chunks.addStatic('panels', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const stop = chunks.watch(scene, camera);
+  let checks = 0;
+  const update = chunks.update.bind(chunks);
+  chunks.update = (position, view, ...rest) => {
+    for (const plane of view.planes) {
+      const distance = plane.distanceToPoint.bind(plane);
+      plane.distanceToPoint = point => { checks++; return distance(point); };
+    }
+    chunks.update = update;
+    update(position, view, ...rest);
+  };
+  for (const x of [0, 12, -12, 0]) {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    checks = 0;
+    scene.onBeforeRender(null, scene, camera);
+    const { index, drawRange } = mesh.geometry;
+    const expected = xs.flatMap((p, i) => p === x ? [3 * i, 3 * i + 1, 3 * i + 2] : []);
+    assert.deepEqual([...index.array.slice(0, drawRange.count)], expected);
+    assert.ok(checks < 2 * xs.length, 'only one plane per triangle plus group checks');
+  }
+  stop();
+});
+
 test('compact batches accept a whole visible block between a hidden block and a clipped tail', () => {
   const positions = [];
   for (let i = 0; i < 133; i++) positions.push(i, 0, 0, i, 1, 0, i, 0, 1);
