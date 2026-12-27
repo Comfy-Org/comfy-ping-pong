@@ -688,7 +688,12 @@ export class Ground {
       this._lay(brick, surface.terraceBrick(), 'Pool apron', surface.PAVER * 16, 0);
       this._lay(slabs, surface.entranceStone(), 'Plaza stone bands', 1, 0);
       this._lay(seams, surface.entranceInlay(), 'Plaza control joints', 1, 0);
-      this.group.add(this.gardens.group);
+      // The pool UVs and flag positions change every frame. CityChunks
+      // already excludes the spray points and instanced ripples.
+      this.chunks.addStatic('plaza-gardens', this.gardens.group, {
+        cullRanges: mesh => Object.values(mesh.geometry.attributes).every(a => a.usage === THREE.StaticDrawUsage),
+        rangeSize: 36,
+      });
     }
     if (this.arena) {
       this._lay(this.arena.apron, surface.entranceStone(), 'Arena entry paving', 1, 0);
