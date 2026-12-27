@@ -5,7 +5,8 @@
 // mirrored vehicles, and nothing on any of them can carry a name, a badge or a plate number. Then
 // what is seen close to: a cabin under the glass, doors and a filler flap cut where the body has
 // room for them, a bonnet and a boot lid cut in the paint of the panels they are and nowhere
-// else, somebody at the wheel of whatever is being driven, a body that moves on its
+// else, a seam where each bumper meets its wing and along the top of the sill, the little lamps
+// on the flanks clear of the wheels, somebody at the wheel of whatever is being driven, a body that moves on its
 // springs over wheels that stay on the road, and all of it for fewer triangles than the close-up
 // level cost before it.
 import test from 'node:test';
@@ -15,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Box3, Color, Group, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
-import { ARCH_ROOM, KINDS, ROUNDING, SEQ, axles, doorLines, fuelDoor, lampStyle, lidLines, tailPlate } from '../src/vehicles/Kinds.js';
+import { ARCH_ROOM, KINDS, ROUNDING, SEQ, axles, doorFoot, doorLines, fuelDoor, lampStyle, lidLines, seamLines, sideMarkers, tailPlate } from '../src/vehicles/Kinds.js';
 import { mats, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
 import { OVERSHOOT, Ride, rideOf } from '../src/vehicles/Ride.js';
@@ -24,6 +25,7 @@ import { WELL, cabinTones, helm, seatRows } from '../src/vehicles/geometry/Cabin
 import { FIGURES } from '../src/vehicles/geometry/Occupant.js';
 import { LINING } from '../src/vehicles/geometry/Arches.js';
 import { deform, passengerBody } from '../src/vehicles/geometry/Shell.js';
+import { lampSpans } from '../src/vehicles/geometry/Lamps.js';
 import { norfolkRoutes } from '../src/cities/norfolk/Traffic.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -446,7 +448,15 @@ test('the paint’s shut lines are given finite numbers for every kind, and dark
     assert.deepEqual(shader.uniforms.panelRounding.value.toArray(), [ROUNDING.tuck, ROUNDING.sweep]);
     assert.deepEqual(shader.uniforms.panelEnds.value.toArray(), [KINDS[kind].L / 2 - ROUNDING.reach, ROUNDING.reach, KINDS[kind].W / 2]);
     // (What the tests below work out for themselves, the shader works out the same way.)
-    assert.ok(shader.fragmentShader.includes('for (int i = 0; i < 5; i++)') && shader.fragmentShader.includes('lid.y - lidNose.y) + 0.06') && shader.fragmentShader.includes('lidTail.y - panelPosition.y) + 0.045'), kind);
+    assert.ok(shader.fragmentShader.includes('for (int i = 0; i < 3; i++)') && shader.fragmentShader.includes('lid.y - lidNose.y) + 0.06') && shader.fragmentShader.includes('lidTail.y - panelPosition.y) + 0.045'), kind);
+    assert.ok(shader.fragmentShader.includes('step(along, len + 0.05) * smoothstep(-0.004, 0.004, across - stop)') && shader.fragmentShader.includes('smoothstep(0.82,0.91,abs(lid.x)/panelEnds.z)'), kind);
+    // The seams of the flanks: what seamLines says, or noughts.
+    const seams = seamLines(KINDS[kind], lampSpans(KINDS[kind]));
+    assert.deepEqual(shader.uniforms.seamNose.value.toArray(), seams?.nose ?? [0, 0, 0, 0], kind);
+    assert.deepEqual(shader.uniforms.seamTail.value.toArray(), seams?.tail ?? [0, 0, 0, 0], kind);
+    assert.deepEqual(shader.uniforms.seamSill.value.toArray(), seams?.sill ?? [0, 0, 0], kind);
+    assert.deepEqual(shader.uniforms.seamEnds.value.toArray(), seams?.ends ?? [0, 0], kind);
+    assert.equal(shader.uniforms.doorHeights.value.x, doorFoot(KINDS[kind]), kind);
   }
   const shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>' };
   mats.trim.onBeforeCompile(shader, null);
@@ -471,16 +481,18 @@ function rounded(k, x0, z0) {
   const e = nearEnd(k, z0);
   return [x0 * (1 - ROUNDING.tuck * e * e), z0 - Math.sign(z0) * ROUNDING.sweep * e * e * (x0 / (k.W / 2)) ** 2];
 }
-/** And back: the sums the paint's shader does (`unrounded`, in Finishes.js), turn for turn. */
+/** And back: the sums the paint's shader does (`unrounded`, in Finishes.js), step for step. */
 function unrounded(k, x, zAt) {
-  let z = zAt, e = 0;
-  for (let i = 0; i < 5; i++) {
-    e = nearEnd(k, z);
-    const side = x / ((1 - ROUNDING.tuck * e * e) * (k.W / 2));
-    z = zAt + Math.sign(zAt) * ROUNDING.sweep * e * e * side * side;
+  const from = k.L / 2 - ROUNDING.reach, along = Math.abs(zAt) - from;
+  const swept = ROUNDING.sweep * x * x / (k.W / 2) ** 2;
+  let e = unit(along / ROUNDING.reach);
+  for (let i = 0; i < 3; i++) {
+    const tuck = 1 - ROUNDING.tuck * e * e;
+    const back = e * e / (tuck * tuck), rate = 2 * e / (tuck * tuck) + 4 * ROUNDING.tuck * e ** 3 / tuck ** 3;
+    e = unit(e - (ROUNDING.reach * e - swept * back - along) / (ROUNDING.reach - swept * rate));
   }
-  e = nearEnd(k, z);
-  return [x / (1 - ROUNDING.tuck * e * e), z];
+  const tuck = 1 - ROUNDING.tuck * e * e;
+  return [x / tuck, zAt + Math.sign(zAt) * swept * e * e / (tuck * tuck)];
 }
 /**
  * How far a place on the paint is from the bonnet's shut line and from the boot lid's, as the
@@ -526,13 +538,13 @@ test('a bonnet is cut in every lofted body and a boot lid in a saloon’s, with 
 test('the paint finds where on the body it is: it undoes the rounding of the ends, and the rounding is the body’s own', () => {
   for (const kind of ['sedan', 'coupe', 'cityCar', 'suvL', 'pickup']) {
     const k = KINDS[kind], { bonnet } = lidLines(k);
-    // Out and back, over both ends as far out as a lid goes: within three millimetres.
+    // Out and back, over both ends and right out to the flanks: within a millimetre.
     let off = 0;
-    for (const end of [-1, 1]) for (const x0 of span(-bonnet.half, bonnet.half, 41)) for (const z0 of span(k.L / 2 - 1.2, k.L / 2 + 0.03, 60)) {
+    for (const end of [-1, 1]) for (const x0 of span(-k.W / 2 * 1.04, k.W / 2 * 1.04, 43)) for (const z0 of span(k.L / 2 - 1.2, k.L / 2 + 0.03, 60)) {
       const [x, z] = unrounded(k, ...rounded(k, x0, end * z0));
       off = Math.max(off, Math.abs(x - x0), Math.abs(z - end * z0));
     }
-    assert.ok(off < 0.003, `${kind}: off by ${(off * 1000).toFixed(1)} mm`);
+    assert.ok(off < 0.001, `${kind}: off by ${(off * 1000).toFixed(2)} mm`);
     // And what it undoes is what `deform` did to the skin: the same ends, drawn in and swept
     // back as much. (The skin is also tucked a little by its height and stamped at the wheels,
     // which moves a line by a couple of centimetres and bends none.)
@@ -627,6 +639,235 @@ test('the shut lines of a bonnet and a boot lid are on paint that is seen, on th
       if (crossed[1]) onLid++;
     }
     assert.ok(onBonnet > 60 && (onLid > 40) === Boolean(tail) && (onLid > 0) === Boolean(tail), `${kind}: its lines cross ${onBonnet} and ${onLid} triangles`);
+  }
+});
+
+// ------------------------------------------------------------------ the seams of a flank
+
+const seamed = CAR_KINDS.filter((kind) => seamLines(KINDS[kind], lampSpans(KINDS[kind])));
+const smooth = (from, to, v) => { const t = unit((v - from) / (to - from)); return t * t * (3 - 2 * t); };
+/** Whether a kind's rear seam passes under its tail lamp (and so runs on to its boot lid) instead of into it. */
+const underLamp = (k) => { const spans = lampSpans(k), { tail } = seamLines(k, spans); return Boolean(tail) && tail[3] < spans.tail[0]; };
+/**
+ * How far a place on the paint is from each seam of a flank, as the shader has it (Infinity: no
+ * part of that seam), and how far along a bumper's it is.
+ */
+function seamEdges(k, seams, p) {
+  const [x0, z0] = unrounded(k, p.x, p.z);
+  const off = (seam, stop) => {
+    if (!seam) return [Infinity, 0];
+    const [az, ay, bz, by] = seam, len = Math.hypot(bz - az, by - ay);
+    const along = ((z0 - az) * (bz - az) + (p.y - ay) * (by - ay)) / len;
+    const drawn = along >= 0 && along <= len + 0.05 && Math.abs(x0) >= stop;
+    return [drawn ? Math.abs((z0 - az) * (by - ay) - (p.y - ay) * (bz - az)) / len : Infinity, along];
+  };
+  const [nose, noseAlong] = off(seams.nose, seams.ends[0]), [tail, tailAlong] = off(seams.tail, seams.ends[1]);
+  const flank = smooth(0.82, 0.91, Math.abs(x0) / (k.W / 2)) > 0.5;
+  return {
+    x0, z0, nose, noseAlong, tail, tailAlong,
+    sill: seams.sill && flank && z0 >= seams.sill[0] && z0 <= seams.sill[1] ? Math.abs(p.y - seams.sill[2]) : Infinity,
+  };
+}
+/**
+ * How far a seam [z, y, z, y] passes from a box [z, z, y, y]: the least of it, tried every
+ * centimetre. `swept` takes a place along the seam to where it is on the car.
+ */
+function seamToBox([az, ay, bz, by], [z0, z1, y0, y1], swept) {
+  let least = Infinity;
+  const n = Math.ceil(Math.hypot(bz - az, by - ay) / 0.01);
+  for (let i = 0; i <= n; i++) {
+    const z = swept(az + (bz - az) * i / n), y = ay + (by - ay) * i / n;
+    least = Math.min(least, Math.hypot(Math.max(z0 - z, 0, z - z1), Math.max(y0 - y, 0, y - y1)));
+  }
+  return least;
+}
+
+test('lamps stand where lampSpans says: the heights a bumper’s seam is aimed at are the built lamps’ own', () => {
+  for (const kind of seamed) {
+    const k = KINDS[kind], spans = lampSpans(k), trim = makeCar(0, { kind }).obj.getObjectByName('trim');
+    // (The dark panel at the back of each cluster is its whole outline. A round lamp's flasher
+    // has a surround of its own beside it, which hangs a few millimetres lower.)
+    const heights = (points) => [Math.min(...points.map((p) => p.y)), Math.max(...points.map((p) => p.y))];
+    const head = heights(tinted(trim, '#171c21').filter((p) => p.z > k.L / 2 - 0.5));
+    assert.ok(head[0] < spans.head[0] + 0.002 && head[0] > spans.head[0] - 0.008 && Math.abs(head[1] - spans.head[1]) < 0.002, `${kind}: headlamps from ${head.map((v) => v.toFixed(3))}, not ${spans.head.map((v) => v.toFixed(3))}`);
+    // Each begins a little way in from the side of the car.
+    for (const lamp of [spans.head, spans.tail]) assert.ok(lamp[2] >= 0.03 && lamp[2] < 0.13, `${kind}: a lamp ${lamp[2]} in from the side`);
+    if (k.pickup) continue; // (its tail lamps are its own, on the ends of its bed)
+    const tail = heights(tinted(trim, '#4a0c12').filter((p) => p.z < -k.L / 2 + 0.5));
+    assert.ok(Math.abs(tail[0] - spans.tail[0]) < 0.002 && Math.abs(tail[1] - spans.tail[1]) < 0.002, `${kind}: tail lamps from ${tail.map((v) => v.toFixed(3))}, not ${spans.tail.map((v) => v.toFixed(3))}`);
+  }
+});
+
+test('each bumper’s seam runs from its wheel opening to its lamp, or under it to the boot lid, near level and clear of the flap; the sill’s from one opening to the other', () => {
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], spans = lampSpans(k), seams = seamLines(k, spans);
+    // (A bus, a truck and a van have their own models; the curb wagon is as its photograph has
+    // it, and the driverless car's flanks are taken up with its sensors.)
+    if (k.bus || k.box || k.van || k.autonomous || kind === 'curbWagon') { assert.equal(seams, null, kind); continue; }
+    const half = k.L / 2, wide = k.W / 2, [zf, zr] = axles(k), R = k.r + 0.05;
+    const flap = fuelDoor(k), markers = sideMarkers(k), lid = lidLines(k).tail;
+    // All as they are on the car, its ends rounded off: the paint draws the flap there, and the
+    // little lamps and the seams are swept round with the body.
+    const swept = (z0) => rounded(k, wide, z0)[1];
+    const boxes = [
+      [flap[0] - 0.075, flap[0] + 0.075, flap[1] - 0.062, flap[1] + 0.062],
+      [swept(markers.front[0] - 0.035), swept(markers.front[0] + 0.035), markers.front[1] - 0.0175, markers.front[1] + 0.0175],
+      [swept(markers.rear[0] - 0.045), swept(markers.rear[0] + 0.045), markers.rear[1] - 0.0175, markers.rear[1] + 0.0175],
+    ];
+    assert.equal(seams.tail === null, Boolean(k.pickup), `${kind}: a rear bumper’s seam`);
+    for (const [seam, stop, axle, towards, lamp, name] of [[seams.nose, seams.ends[0], zf, 1, spans.head, 'front'], [seams.tail, seams.ends[1], zr, -1, spans.tail, 'rear']]) {
+      if (!seam) { assert.equal(stop, 0, kind); continue; }
+      const [az, ay, bz, by] = seam;
+      assert.ok([...seam, stop].every(Number.isFinite), `${kind}: ${seam}`);
+      // From the edge of the opening, on its shoulder and on the side towards that end of the car, to the corner.
+      const up = Math.atan2(ay - k.r, (az - axle) * towards) * 180 / Math.PI;
+      assert.ok(Math.abs(Math.hypot(az - axle, ay - k.r) - R) < 1e-9 && up > 10 - 1e-6 && up < 60 + 1e-6, `${kind}: the ${name} seam leaves the opening ${up.toFixed(0)}° up`);
+      assert.equal(bz, towards * half);
+      const under = by < lamp[0];
+      // Three saloons have the flap beside the tail lamp: only their rear seams pass under.
+      assert.equal(under, towards < 0 && ['compact', 'fastback', 'coupe'].includes(kind), `${kind}: the ${name} seam ends at ${by.toFixed(3)}, the lamp is ${lamp.map((v) => v.toFixed(3))}`);
+      if (!under) {
+        // Into the lamp, not at its very top or bottom, and it stops under the lamp's edge.
+        assert.ok(by > lamp[0] + 0.01 - 1e-9 && by < lamp[1] - (lamp[1] - lamp[0]) * 0.15, `${kind}: the ${name} seam ends at ${by.toFixed(3)}, the lamp is ${lamp.map((v) => v.toFixed(3))}`);
+        assert.ok(stop < wide - lamp[2] - 0.015 && stop > wide - lamp[2] - 0.16 && stop > wide * 0.7, `${kind}: the ${name} seam stops ${(wide - stop).toFixed(3)} in from the side, the lamp begins ${lamp[2]} in`);
+      } else {
+        // Under the lamp because the flap is in the way of it: the flap's foot is no higher than the lamp's.
+        assert.ok(flap[1] - 0.062 - 0.035 < lamp[0] + 0.01, kind);
+        assert.ok(by < lamp[0] - 0.04 && by > lamp[0] - 0.13, `${kind}: the rear seam passes ${(lamp[0] - by).toFixed(3)} under the lamp`);
+        // And on to the side of the boot lid, well clear of the lid's corners.
+        assert.equal(stop, lid.half);
+        assert.ok(by > lid.low + 0.1 && by < lid.high - 0.1, `${kind}: it meets the lid at ${by.toFixed(3)}, the lid is from ${lid.low.toFixed(3)} to ${lid.high.toFixed(3)}`);
+      }
+      // Long enough to be seen, and never steep: a front one, and one that passes under, are all but level.
+      const run = Math.abs(bz - az), climb = Math.atan2(by - ay, run) * 180 / Math.PI;
+      assert.ok(run > 0.35 && climb > -3 && climb < (towards > 0 ? 10 : under ? 3 : 15), `${kind}: the ${name} seam is ${run.toFixed(2)} long and climbs ${climb.toFixed(0)}°`);
+      for (const box of boxes) assert.ok(seamToBox(seam, box, swept) > 0.03, `${kind}: the ${name} seam passes ${(seamToBox(seam, box, swept) * 100).toFixed(1)} cm from ${box.map((v) => v.toFixed(2))}`);
+    }
+    // The sill: at the foot of the doors, from the edge of one opening to the edge of the other;
+    // none where a moulding lies along it.
+    assert.equal(seams.sill === null, k.lights === 'suv' || Boolean(k.pickup), `${kind}: a sill’s seam`);
+    if (!seams.sill) continue;
+    const [from, to, y] = seams.sill;
+    assert.equal(y, doorFoot(k));
+    for (const [end, axle] of [[from, zr], [to, zf]]) {
+      const out = Math.abs(end - axle);
+      assert.ok(Math.abs((y <= k.r ? out : Math.hypot(out, y - k.r)) - R) < 1e-9, `${kind}: the sill’s seam ends ${out.toFixed(3)} from an axle`);
+    }
+    assert.ok(from > zr && to < zf && to - from > 1.5, kind);
+    const doors = doorLines(k);
+    // (A minivan's front door shuts on the wheel opening itself.)
+    assert.ok(to > doors.front - 0.04 && from < Math.min(doors.rear, doors.pillar), `${kind}: it runs the length of the doors`);
+  }
+});
+
+test('the seams of a flank are on its paint, where it is seen, and on nothing that does not face out sideways but the corner they end round', () => {
+  const ray = new Raycaster();
+  for (const kind of seamed) {
+    const k = KINDS[kind], seams = seamLines(k, lampSpans(k)), half = k.L / 2, wide = k.W / 2;
+    const car = makeCar(0, { kind });
+    car.obj.updateMatrixWorld(true);
+    const meshes = drawn(car, 0), paint = car.obj.getObjectByName('paint');
+    const where = (hit) => (hit ? `${hit.object.name} at ${hit.point.toArray().map((v) => v.toFixed(2))}` : 'nothing');
+    // Looked at from each side: a few places along each seam, clear of its ends (a pickup's
+    // arches have flares round them, and the corner is the lamp's).
+    const places = [];
+    for (const [name, seam] of [['nose', seams.nose], ['tail', seams.tail]]) {
+      if (!seam) continue;
+      const [az, ay, bz, by] = seam, len = Math.hypot(bz - az, by - ay);
+      for (const along of span(0.2, len - 0.08, 5)) places.push([name, az + (bz - az) * along / len, ay + (by - ay) * along / len]);
+    }
+    if (seams.sill) for (const z0 of span(seams.sill[0] + 0.08, seams.sill[1] - 0.08, 9)) places.push(['sill', z0, seams.sill[2]]);
+    for (const side of [-1, 1]) for (const [name, z0, y] of places) {
+      const [, z] = rounded(k, side * wide, z0);
+      ray.set(new Vector3(side * 3, y, z), new Vector3(-side, 0, 0));
+      const hit = ray.intersectObjects(meshes, false)[0];
+      assert.ok(hit?.object === paint && hit.face.normal.x * side > 0.4, `${kind}: the ${name} seam at ${z0.toFixed(2)}, ${y.toFixed(2)} is on ${where(hit)}`);
+      // (Aimed at as if the body were only rounded off; its panels are pressed in and out as
+      // well, so the paint's own line is an inch off at the most, where a seam climbs.)
+      const edges = seamEdges(k, seams, hit.point);
+      assert.ok(edges[name] < 0.025, `${kind}: and the paint draws the ${name} seam there: ${edges[name].toFixed(3)} off`);
+    }
+    // A rear seam that passes under its lamp, looked at from behind: it runs on across the
+    // tail, on paint that is seen, as far as the side of the boot lid and no further.
+    if (underLamp(k)) {
+      const y = seams.tail[3], stop = seams.ends[1], lid = lidLines(k).tail;
+      for (const side of [-1, 1]) {
+        for (const x0 of span(stop + 0.02, wide - 0.1, 5)) {
+          const [x, z] = rounded(k, side * x0, -half);
+          ray.set(new Vector3(x, y, z - 2), new Vector3(0, 0, 1));
+          const hit = ray.intersectObjects(meshes, false)[0];
+          assert.ok(hit?.object === paint && hit.face.normal.z < -0.4, `${kind}: the rear seam ${x0.toFixed(2)} out across the tail is on ${where(hit)}`);
+          const edges = seamEdges(k, seams, hit.point);
+          assert.ok(edges.tail < 0.015, `${kind}: and the paint draws it there: ${edges.tail.toFixed(3)} off`);
+        }
+        // Where it stops, the lid's own shut line is: the one runs into the other.
+        const [x, z] = rounded(k, side * stop, -half);
+        ray.set(new Vector3(x, y, z - 2), new Vector3(0, 0, 1));
+        const hit = ray.intersectObjects(meshes, false)[0];
+        assert.ok(hit?.object === paint && lidEdges(k, lidLines(k), hit.point).tail < 0.012, `${kind}: the rear seam stops on ${where(hit)}, ${hit ? lidEdges(k, lidLines(k), hit.point).tail.toFixed(3) : '?'} from the lid’s line`);
+        // And inside the lid there is none of it.
+        const [xi, zi] = rounded(k, side * (lid.half - 0.05), -half);
+        ray.set(new Vector3(xi, y, zi - 2), new Vector3(0, 0, 1));
+        const inside = ray.intersectObjects(meshes, false)[0];
+        assert.ok(inside?.object === paint && seamEdges(k, seams, inside.point).tail === Infinity, `${kind}: the rear seam goes on into the lid at ${where(inside)}`);
+      }
+    }
+
+    // Nowhere else: whatever paint a seam crosses faces out sideways, or is the bit of the nose
+    // or the tail that it runs on round the corner over. (The bead on the edge of a wheel
+    // opening turns under where a seam begins, and a level seam leaves the shoulder of the
+    // opening at a slant: the first two inches are not looked at.)
+    const at = paint.geometry.attributes.position;
+    const [a, b, c, lie, p] = [0, 0, 0, 0, 0].map(() => new Vector3());
+    const STEP = 0.025, crossed = { nose: 0, tail: 0, sill: 0 };
+    for (let i = 0; i < at.count; i += 3) {
+      a.fromBufferAttribute(at, i);
+      b.fromBufferAttribute(at, i + 1);
+      c.fromBufferAttribute(at, i + 2);
+      if (Math.min(a.y, b.y, c.y) > k.belt) continue;
+      lie.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+      const n = Math.min(40, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / STEP));
+      const on = new Set();
+      for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) {
+        p.copy(a).addScaledVector(b, u / n).addScaledVector(a, -u / n).addScaledVector(c, v / n).addScaledVector(a, -v / n);
+        const edges = seamEdges(k, seams, p);
+        if (edges.nose < STEP / 2 && edges.noseAlong > 0.05) on.add('nose');
+        if (edges.tail < STEP / 2 && edges.tailAlong > 0.05) on.add('tail');
+        if (edges.sill < STEP / 2 && edges.z0 > seams.sill[0] + 0.03 && edges.z0 < seams.sill[1] - 0.03) on.add('sill');
+        if (on.size && !(Math.abs(lie.x) > 0.25 || Math.abs(edges.z0) > half - 0.06)) assert.fail(`${kind}: the ${[...on]} seam crosses paint at ${p.toArray().map((v) => v.toFixed(2))} that faces ${lie.toArray().map((v) => v.toFixed(2))}`);
+      }
+      for (const name of on) crossed[name]++;
+    }
+    for (const name of ['nose', 'tail', 'sill']) assert.equal(crossed[name] > 20, Boolean(seams[name]), `${kind}: the ${name} seam crosses ${crossed[name]} triangles`);
+  }
+});
+
+test('the little lamps on the flanks are where they were, but for a city car’s, and none is over a wheel opening', () => {
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind];
+    if (k.bus || k.box) continue;
+    const half = k.L / 2, { front, rear } = sideMarkers(k);
+    assert.ok(front[1] === k.clr + 0.3 && rear[1] === k.clr + 0.3, kind);
+    assert.equal(Math.abs(front[0] - (half - 0.35)) < 1e-12 && Math.abs(rear[0] - (-half + 0.36)) < 1e-12, kind !== 'cityCar', `${kind}: at ${front[0].toFixed(3)} and ${rear[0].toFixed(3)}`);
+    // Clear of the openings and still on the car.
+    const [zf, zr] = axles(k), R = k.r + 0.05;
+    for (const [[z, y], long, axle] of [[front, 0.035, zf], [rear, 0.045, zr]]) {
+      for (const dz of [-long, long]) for (const dy of [-0.0175, 0.0175]) assert.ok(Math.hypot(z + dz - axle, y + dy - k.r) > R + 0.01, `${kind}: the lamp at ${z.toFixed(2)} is ${(Math.hypot(z + dz - axle, y + dy - k.r) - R).toFixed(3)} off the opening`);
+      assert.ok(Math.abs(z) + long < half - 0.1, `${kind}: and ${(half - Math.abs(z) - long).toFixed(2)} from the end`);
+    }
+    if (k.van) continue;
+    // And the car is built with them there: its lamps have corners at both, on both flanks.
+    const lamps = makeCar(0, { kind }).obj.getObjectByName('lamps').geometry.attributes.position;
+    for (const [[z0, y], name] of [[front, 'repeater'], [rear, 'marker']]) {
+      // (A pickup's and the curb wagon's rear lamps are their own, round the corner.)
+      if (name === 'marker' && (k.pickup || kind === 'curbWagon')) continue;
+      for (const side of [-1, 1]) {
+        const [x, z] = rounded(k, side * k.W / 2, z0);
+        let near = Infinity;
+        for (let i = 0; i < lamps.count; i++) near = Math.min(near, Math.hypot(lamps.getX(i) - x, lamps.getY(i) - y, lamps.getZ(i) - z));
+        assert.ok(near < 0.08, `${kind}: no ${name} within ${near.toFixed(2)} of ${[x, y, z].map((v) => v.toFixed(2))}`);
+      }
+    }
   }
 });
 

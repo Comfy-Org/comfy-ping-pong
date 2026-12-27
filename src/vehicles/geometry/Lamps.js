@@ -117,6 +117,26 @@ export const LAYERS = [
 /** How far below the cluster's middle its lowest point is, and above it its highest. */
 const reach = (outline) => outline.reduce(([lo, hi], [, y]) => [Math.min(lo, y), Math.max(hi, y)], [0, 0]);
 
+/** The highest a car's or a van's nose stays flat, and its tail: their lamp clusters hang from there. */
+export const headTop = (k) => k.nose - (k.van ? 0.21 : 0.1);
+export const tailTop = (k) => k.deck - 0.15;
+/** (And by this much below it.) */
+const HEAD_DROP = 0.012, TAIL_DROP = 0.014;
+
+/**
+ * Where a kind's headlamps and tail lamps are, each as [lowest, highest, how far in from the car's
+ * side it begins]: where headlamps() and taillamps() put the clusters of its style. (For a kind
+ * with lamps of its own, at one end or both, this is where a family's would have been.)
+ */
+export function lampSpans(k) {
+  const style = lampStyle(k);
+  const face = (FACES[style.face] ?? FACES.twin).outline, tail = (TAILS[style.tail] ?? TAILS.wedge).outline;
+  const [faceLow, faceHigh] = reach(face), [tailLow, tailHigh] = reach(tail);
+  const hy = headTop(k) - faceHigh - HEAD_DROP, ty = tailTop(k) - tailHigh - TAIL_DROP;
+  const near = (outline) => Math.min(...outline.map(([u]) => u));
+  return { head: [hy + faceLow, hy + faceHigh, near(face)], tail: [ty + tailLow, ty + tailHigh, near(tail)] };
+}
+
 /** How far in from the car's side a headlamp shape reaches, and how far below and above its middle. */
 export function headlampReach(style) {
   const { outline } = FACES[style] ?? FACES.twin;
@@ -131,7 +151,7 @@ export function headlampReach(style) {
 export function headlamps(k, F, top, { body, trim, fine, fixed, plus, minus }, level = 0) {
   const face = FACES[lampStyle(k).face] ?? FACES.twin;
   const [, hi] = reach(face.outline);
-  const hy = top - hi - 0.012;
+  const hy = top - hi - HEAD_DROP;
   const at0 = LAYERS[level];
   for (const side of [-1, 1]) {
     const at = ([u, dy]) => [side * (k.W / 2 - u), hy + dy];
@@ -221,7 +241,7 @@ const TAILS = {
 export function taillamps(k, B, top, { body, trim, fixed, stops, plus, minus }, style = lampStyle(k).tail, level = 0) {
   const tail = TAILS[style] ?? TAILS.wedge;
   const [, hi] = reach(tail.outline);
-  const ty = top - hi - 0.014;
+  const ty = top - hi - TAIL_DROP;
   const at0 = LAYERS[level];
   const rear = (outline, lift, holes) => facePanel(outline, B - lift, -1, holes);
   for (const side of [-1, 1]) {

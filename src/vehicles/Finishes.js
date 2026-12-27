@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { KINDS, ROUNDING, doorLines, fuelDoor, lidLines, wagonDoors } from './Kinds.js';
+import { KINDS, ROUNDING, doorFoot, doorLines, fuelDoor, lidLines, seamLines, wagonDoors } from './Kinds.js';
+import { lampSpans } from './geometry/Lamps.js';
 
 /** What the vehicles are finished in: the materials every car shares, and a street's own paints and glass. */
 
@@ -122,7 +123,9 @@ export function finishesFor(reflections) {
 // The doors and the filler flap are on the flat of a side, and are laid out where they are.
 // The bonnet and a saloon's boot lid cross the rounded ends of the body (lidLines, in
 // Kinds.js), so the paint first finds where it was before the ends were rounded, and their
-// edges are straight lines there. None of it is a triangle.
+// edges are straight lines there. So are the seams along a flank (seamLines): each bumper's
+// upper edge, from its wheel opening round the corner to its lamp or to the boot lid, and the
+// top of the sill from one wheel opening to the other. None of it is a triangle.
 export function vehiclePaint(color, envMap, k) {
   if (k.bus) return new THREE.MeshStandardMaterial({
     color, metalness: envMap ? .4 : .14, roughness: 0.24, envMap: envMap ?? null, envMapIntensity: 0.85,
@@ -137,12 +140,13 @@ export function vehiclePaint(color, envMap, k) {
   const { front, pillar, rear, sweep } = doorLines(k);
   const flap = fuelDoor(k);
   const lids = lidLines(k);
+  const seams = seamLines(k, lampSpans(k));
   material.onBeforeCompile = shader => {
     shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
     shader.uniforms.doorWidth = { value: k.W / 2 };
     shader.uniforms.rearSweep = { value: sweep };
     shader.uniforms.cargoTop = { value: k.van ? k.H - 0.20 : k.belt };
-    shader.uniforms.doorHeights = { value: new THREE.Vector2(k.clr + 0.14, k.belt) };
+    shader.uniforms.doorHeights = { value: new THREE.Vector2(doorFoot(k), k.belt) };
     // The filler flap, on one side: where its middle is, and half its width and height (none: no flap).
     shader.uniforms.fuelFlap = { value: flap ? new THREE.Vector4(flap[0], flap[1], k.van || k.pickup ? 0.085 : 0.075, k.van || k.pickup ? 0.075 : 0.062) : new THREE.Vector4(0, 0, 0, 0) };
     // Where the ends of the body begin to round and for how far, and half its width; then by how much.
@@ -152,6 +156,13 @@ export function vehiclePaint(color, envMap, k) {
     shader.uniforms.lidNose = { value: lids ? new THREE.Vector4(lids.bonnet.half, lids.bonnet.lead, lids.bonnet.cowl, lids.bonnet.floor) : new THREE.Vector4(0, 0, 0, 0) };
     // The boot lid: half its width, its lower edge, the highest it stands, how far forward it runs (likewise).
     shader.uniforms.lidTail = { value: lids?.tail ? new THREE.Vector4(lids.tail.half, lids.tail.low, lids.tail.high, lids.tail.reach) : new THREE.Vector4(0, 0, 0, 0) };
+    // The bumpers' upper edges on a flank, each from (z, y) at its wheel opening to (z, y) at its corner, and how
+    // far out from the middle each stops once round it; and the top of the sill, from z to z at height y. (All
+    // noughts: none.)
+    shader.uniforms.seamNose = { value: new THREE.Vector4(...(seams?.nose ?? [0, 0, 0, 0])) };
+    shader.uniforms.seamTail = { value: new THREE.Vector4(...(seams?.tail ?? [0, 0, 0, 0])) };
+    shader.uniforms.seamEnds = { value: new THREE.Vector2(...(seams?.ends ?? [0, 0])) };
+    shader.uniforms.seamSill = { value: new THREE.Vector3(...(seams?.sill ?? [0, 0, 0])) };
     shader.vertexShader = 'varying vec3 panelPosition;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n panelPosition = position;');
     shader.fragmentShader = `
@@ -162,7 +173,9 @@ export function vehiclePaint(color, envMap, k) {
       uniform vec4 fuelFlap;
       uniform vec3 panelEnds;
       uniform vec2 panelRounding;
-      uniform vec4 lidNose, lidTail;
+      uniform vec4 lidNose, lidTail, seamNose, seamTail;
+      uniform vec3 seamSill;
+      uniform vec2 seamEnds;
 
       // A gap 3.5 mm wide where dist is nought: how much of this pixel it takes up.
       float shutLine(float dist) {
@@ -179,17 +192,29 @@ export function vehiclePaint(color, envMap, k) {
       }
 
       // Where across the body and along it this was before its ends were rounded: drawn in
-      // at the sides, swept back at the corners. (Each turn takes the last one's answer for
-      // how near the end it is; after five it is within three millimetres wherever a lid is.)
+      // at the sides, swept back at the corners. How near the end it was (e, 0 to 1) is what
+      // has to be found: the further out and the nearer the end, the further back it was
+      // swept. Three of Newton's steps from where it stands now are within a millimetre.
       vec2 unrounded(vec3 at) {
-        float z = at.z, e = 0.0;
-        for (int i = 0; i < 5; i++) {
-          e = clamp((abs(z) - panelEnds.x) / panelEnds.y, 0.0, 1.0);
-          float side = at.x / ((1.0 - panelRounding.x*e*e) * panelEnds.z);
-          z = at.z + sign(at.z) * panelRounding.y*e*e * side*side;
+        float along = abs(at.z) - panelEnds.x;
+        float swept = panelRounding.y * at.x*at.x / (panelEnds.z*panelEnds.z);
+        float e = clamp(along / panelEnds.y, 0.0, 1.0);
+        for (int i = 0; i < 3; i++) {
+          float tuck = 1.0 - panelRounding.x*e*e;
+          float back = e*e / (tuck*tuck), rate = 2.0*e / (tuck*tuck) + 4.0*panelRounding.x*e*e*e / (tuck*tuck*tuck);
+          e = clamp(e - (panelEnds.y*e - swept*back - along) / (panelEnds.y - swept*rate), 0.0, 1.0);
         }
-        e = clamp((abs(z) - panelEnds.x) / panelEnds.y, 0.0, 1.0);
-        return vec2(at.x / (1.0 - panelRounding.x*e*e), z);
+        float tuck = 1.0 - panelRounding.x*e*e;
+        return vec2(at.x / tuck, at.z + sign(at.z) * swept*e*e / (tuck*tuck));
+      }
+
+      // A seam straight along a flank from s.xy to s.zw (each z, y), and on round the corner
+      // it ends at, level across the nose or the tail, as far in as 'stop' is out from the
+      // middle of the car ('across' is how far out this is).
+      float flankSeam(vec2 at, vec4 s, float across, float stop) {
+        vec2 run = s.zw - s.xy, to = at - s.xy;
+        float len = length(run), along = dot(to, run) / len;
+        return shutLine((to.x*run.y - to.y*run.x) / len) * step(0.0, along) * step(along, len + 0.05) * smoothstep(-0.004, 0.004, across - stop);
       }
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       float rise = smoothstep(doorHeights.x, doorHeights.y, panelPosition.y);
@@ -225,6 +250,11 @@ export function vehiclePaint(color, envMap, k) {
           edge = length(max(q,0.0)) + min(max(q.x,q.y),0.0) - 0.045;
           gap = max(gap, shutLine(edge) * step(lid.y, lidTail.w) * step(panelPosition.y, lidTail.z));
         }
+        // The flanks. (The sill's seam only on what faces out sideways, as the doors are.)
+        vec2 flank = vec2(lid.y, panelPosition.y);
+        if (seamNose.z != 0.0) gap = max(gap, flankSeam(flank, seamNose, abs(lid.x), seamEnds.x));
+        if (seamTail.z != 0.0) gap = max(gap, flankSeam(flank, seamTail, abs(lid.x), seamEnds.y));
+        if (seamSill.x != seamSill.y) gap = max(gap, shutLine(flank.y - seamSill.z) * step(seamSill.x, flank.x) * step(flank.x, seamSill.y) * smoothstep(0.82,0.91,abs(lid.x)/panelEnds.z));
       }
       outgoingLight *= 1.0 - 0.80*gap;
       #include <opaque_fragment>

@@ -251,5 +251,112 @@ export function lidLines(k) {
   };
 }
 
+/** How high the foot of a door is: the top of the sill it shuts on. */
+export const doorFoot = (k) => k.clr + 0.14;
+
+/** How far out from an axle the edge of a lofted body's wheel opening is, fore or aft, at height y. */
+function archEdge(k, y) {
+  const R = k.r + 0.05;
+  return y <= k.r ? R : Math.sqrt(Math.max(0, R * R - (y - k.r) ** 2));
+}
+
+/**
+ * The small lamps on a car's flanks, as [z, y] of their middles: an amber repeater on each front
+ * wing and a red marker on each rear quarter, a hand's breadth over the sill. Each stands where
+ * it always did unless that is on the wheel opening or all but (a city car's wheels are that
+ * near its ends): then it moves along to stand clear of the opening.
+ */
+export function sideMarkers(k) {
+  const half = k.L / 2, [zf, zr] = axles(k), y = k.clr + 0.3;
+  // (From an end of the car to the edge of the opening, at the lamp's height.)
+  const ahead = half - zf - archEdge(k, y), behind = zr + half - archEdge(k, y);
+  const place = (usual, room) => (usual <= room - 0.055 ? usual : room - 0.07);
+  return { front: [half - place(0.35, ahead), y], rear: [-half + place(0.36, behind), y] };
+}
+
+/**
+ * Where along the body a place on its flank was before its ends were rounded off: the ends of a
+ * flank are swept back (deform, in geometry/Shell.js), the more the nearer the end.
+ */
+function unswept(k, z) {
+  const from = k.L / 2 - ROUNDING.reach;
+  let z0 = Math.abs(z);
+  for (let i = 0; i < 16; i++) z0 = Math.abs(z) + ROUNDING.sweep * Math.min(1, Math.max(0, (z0 - from) / ROUNDING.reach)) ** 2;
+  return Math.sign(z) * z0;
+}
+
+/**
+ * The seams along a kind's flanks, or null for a kind whose flanks are its own model's (a bus, a
+ * truck, a van, the curb wagon, the driverless car with its sensors): where each bumper ends and
+ * the wing over it begins, and the top of the sill. Like lidLines', these are places on the body
+ * before it is rounded off, [z, y] on its side, and the paint draws them (Finishes.js).
+ *
+ *   nose  [z, y, z, y]: the front bumper's upper edge, from the wheel opening forward to the
+ *         corner of the nose, and on round it into the headlamp
+ *   tail  the rear bumper's likewise, back to the tail lamp; or, where the filler flap is beside
+ *         the lamp and in the way of that, under both and on round the corner to the edge of
+ *         the boot lid. Null on a pickup, whose bed has no bumper to it
+ *   ends  [x, x]: how far out from the middle of the car the nose's and the tail's stop, once
+ *         round their corners: under the lamp, or at the lid
+ *   sill  [z, z, y]: from one wheel opening to the other at the foot of the doors; null where a
+ *         moulding lies over it (an SUV's cladding, a pickup's step)
+ *
+ * `lamps` is where its lamps are (lampSpans, in geometry/Lamps.js). A bumper's edge is as near
+ * level as it can be and still meet its lamp, and it leaves the wheel opening no higher than
+ * lets it pass clear of the filler flap and of the little lamp on that flank.
+ */
+export function seamLines(k, lamps) {
+  if (k.bus || k.box || k.van || k.autonomous || k === KINDS.curbWagon) return null;
+  const half = k.L / 2, wide = k.W / 2, [zf, zr] = axles(k), R = k.r + 0.05;
+  const flap = fuelDoor(k), markers = sideMarkers(k);
+  // What a seam keeps off, as [z, z, y, y]: the flap (0.075 by 0.062 either way of its middle; the paint draws
+  // it on the body as it is, rounded off) and the two lamps (which are rounded off with the body).
+  const keepOff = [
+    flap && [unswept(k, flap[0] - 0.075), unswept(k, flap[0] + 0.075), flap[1] - 0.062, flap[1] + 0.062],
+    [markers.front[0] - 0.035, markers.front[0] + 0.035, markers.front[1] - 0.0175, markers.front[1] + 0.0175],
+    [markers.rear[0] - 0.045, markers.rear[0] + 0.045, markers.rear[1] - 0.0175, markers.rear[1] + 0.0175],
+  ].filter(Boolean);
+  const bumper = (axle, towards, lamp, lid) => {
+    const corner = towards * half;
+    // To a height at the corner, from as high on the wheel opening as passes clear of all that.
+    const to = (end) => {
+      for (let degrees = 60; degrees >= 10; degrees -= 2) {
+        const a = degrees * Math.PI / 180, z = axle + towards * R * Math.cos(a), y = k.r + R * Math.sin(a);
+        if (y > end + 0.02) continue; // (never downhill to the corner by more than that)
+        const at = (station) => y + (end - y) * (station - z) / (corner - z);
+        const clear = keepOff.every(([from, till, low, high]) => {
+          const a0 = Math.max(from - 0.03, Math.min(z, corner)), a1 = Math.min(till + 0.03, Math.max(z, corner));
+          return a0 >= a1 || Math.max(at(a0), at(a1)) < low - 0.035 || Math.min(at(a0), at(a1)) > high + 0.035;
+        });
+        if (clear) return [z, y, corner, end];
+      }
+      return null;
+    };
+    // Into the lamp: level with the shoulder of the wheel opening if the lamp is there, the nearest of the
+    // lamp if not, and lower in it if the flap is in the way of that. It stops under the lamp's edge.
+    const shoulder = k.r + R * Math.sin(38 * Math.PI / 180), inset = 0.2 * (lamp[1] - lamp[0]);
+    for (let end = Math.min(Math.max(shoulder, lamp[0] + inset), lamp[1] - inset); end > lamp[0] + 0.01; end -= 0.01) {
+      const line = to(end);
+      if (line) return { line, stop: Math.min(0.86 * wide, wide - lamp[2] - 0.02) };
+    }
+    // Or under the lamp and the flap both, and on to the edge of the lid: the nearest to level that there is,
+    // and of those the highest.
+    let best = null;
+    if (lid) for (let end = lamp[0] - 0.045; end > lid.low + 0.1; end -= 0.01) {
+      const line = to(end);
+      if (line && (!best || Math.abs(line[3] - line[1]) < Math.abs(best[3] - best[1]) - 1e-9)) best = line;
+    }
+    return best && { line: best, stop: lid.half };
+  };
+  const foot = doorFoot(k);
+  const nose = bumper(zf, 1, lamps.head), tail = k.pickup ? null : bumper(zr, -1, lamps.tail, lidLines(k)?.tail);
+  return {
+    nose: nose?.line ?? null,
+    tail: tail?.line ?? null,
+    ends: [nose?.stop ?? 0, tail?.stop ?? 0],
+    sill: k.lights === 'suv' || k.pickup ? null : [zr + archEdge(k, foot), zf - archEdge(k, foot), foot],
+  };
+}
+
 /** The top of the load carried over the work pickup's cab. */
 export const WORK_RACK_TOP=2.17;

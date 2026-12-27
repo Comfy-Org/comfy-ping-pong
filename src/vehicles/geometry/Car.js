@@ -1,11 +1,11 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { KINDS, axles, doorLines, tailPlate, wagonDoors } from '../Kinds.js';
+import { KINDS, axles, doorLines, sideMarkers, tailPlate, wagonDoors } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
 import { bar, block, cbox, clipZ, densify, extrudeProfile, flip, glassStrip, inset, lerp2, merge, prism, reveal, sidePanel, sink, tint, undertray } from './Parts.js';
 import { archLiners, archLips, sill } from './Arches.js';
 import { deform, passengerBody } from './Shell.js';
-import { AMBER, headlamps, lampGeometry, taillamps } from './Lamps.js';
+import { AMBER, headTop, headlamps, lampGeometry, tailTop, taillamps } from './Lamps.js';
 import { wingMirrors } from './Mirrors.js';
 import { brakeRoom, wheelFar, wheelGeo } from './Wheels.js';
 import { WELL, cabinTones, furnish, helm, seatRise, seatRows } from './Cabin.js';
@@ -438,11 +438,12 @@ export function buildCar(k, curbSedan = false, level = 0) {
   } else {
     // (A van's nose leans forward a little: its lamps and grille stand on the foremost of it.)
     const face = k.van ? F + 0.02 : F;
-    const hy = headlamps(k, face, k.nose - (k.van ? 0.21 : 0.1), lamps, level);
+    const hy = headlamps(k, face, headTop(k), lamps, level);
     noseOpenings(k, face, hy, lamps, level);
   }
   // A small repeater on each front wing flashes with them.
-  if (!far) for (const s of [-1, 1]) (s > 0 ? plus : minus).push(cbox(0.02, 0.035, 0.07, s * (W / 2 + 0.002), k.clr + 0.3, F - 0.35, AMBER));
+  const markers = sideMarkers(k);
+  if (!far) for (const s of [-1, 1]) (s > 0 ? plus : minus).push(cbox(0.02, 0.035, 0.07, s * (W / 2 + 0.002), markers.front[1], markers.front[0], AMBER));
 
   if(wagon){
     // A moulded lower valance rolls under the bumper below the plate.
@@ -613,7 +614,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
   const tail = '#a8101a', tailHi = '#821a25', rev = '#d6d6d6'; // (the two fitted to a photograph keep their own reds)
   const custom = k.lights === 'pillar' || k.pickup;
   const ty = custom ? k.deck - 0.1
-    : k.van ? taillamps(k, B, 1.384, lamps, 'column', level) : taillamps(k, B, k.deck - 0.15, lamps, undefined, level);
+    : k.van ? taillamps(k, B, 1.384, lamps, 'column', level) : taillamps(k, B, tailTop(k), lamps, undefined, level);
   for (const s of [-1, 1]) {
     if (k.lights==='pillar') {
       // Red lens wraps from the side stamping onto the sloped hatch edge.
@@ -694,7 +695,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
       continue;
     }
     // A red marker on each rear quarter, as the amber one on each front wing.
-    if (!k.van && !far) lights.push(cbox(0.02, 0.035, 0.09, s * (W / 2 + 0.002), k.clr + 0.3, B + 0.36, '#c9141f'));
+    if (!k.van && !far) lights.push(cbox(0.02, 0.035, 0.09, s * (W / 2 + 0.002), markers.rear[1], markers.rear[0], '#c9141f'));
   }
   if (k.van) stops.push(cbox(0.3, 0.04, 0.03, 0, H - 0.1, B - 0.01, tailHi)); // third brake light
 
