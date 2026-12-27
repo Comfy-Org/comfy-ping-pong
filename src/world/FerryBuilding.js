@@ -166,42 +166,36 @@ function capitalLeaves(batch, material, x, z) {
   }
 }
 
-// The entrance fanlights have cast metal clathri screens. Clip intersecting
-// bars to the semicircle so the pattern terminates at the stone surround.
-function fanlightGrid(batch,w,m,u,y,r,depth=.29,wing=false) {
-  function bar(x1,y1,x2,y2) {
+// Square cast grilles in the west fanlights. The broad arches share
+// seven divisions with the sash below. The short arches have five.
+// Clip both diagonal families to the curved rim above the spring line.
+function fanlightGrid(batch,w,m,u,y,r,depth,columns,drop=0) {
+  const rail=columns===6 ? .018 : .031;
+  function bar(x1,y1,x2,y2,half=.018) {
     const len=Math.hypot(x2-x1,y2-y1);
     if (len<.03) return;
-    const scale=(wing ? .018 : .028)/len;
-    const dx=-(y2-y1)*scale, dy=(x2-x1)*scale;
+    const dx=-(y2-y1)*half/len, dy=(x2-x1)*half/len;
     const p=(x,h)=>w.point(u+x,y+h,-depth);
     batch.quad(m.sash,p(x1+dx,y1+dy),p(x2+dx,y2+dy),p(x2-dx,y2-dy),p(x1-dx,y1-dy));
   }
-  // Each triplet has six square lights across the spring line. Keep
-  // the diagonals centred on the intersections all the way to the rim.
-  if(wing) {
-    const step=r/3;
-    for(let i=-2;i<=2;i++) {
-      const x=i*step, h=Math.sqrt(r*r-x*x);
-      bar(x,0,x,h);
-      if(i>0) bar(-h,x,h,x);
-    }
-    for(let i=-2;i<=4;i++) {
-      const k=i*step, half=Math.sqrt(2*r*r-k*k)/2;
-      const start=Math.max(-k,-k/2-half),end=-k/2+half;
-      for(const sign of [-1,1])bar(sign*start,start+k,sign*end,end+k);
-    }
-    return;
+  const pitch=2*r/columns;
+  for(let i=1;i<columns;i++){
+    const x=-r+i*pitch;
+    bar(x,-drop,x,Math.sqrt(r*r-x*x),rail);
   }
-  for (let x=-r+.3;x<r;x+=.53) bar(x,0,x,Math.sqrt(r*r-x*x));
-  for (let h=.48;h<r;h+=.56) {
-    const span=Math.sqrt(r*r-h*h);bar(-span,h,span,h);
+  for(let h=pitch-drop;h<r-.001;h+=pitch){
+    const span=Math.sqrt(r*r-h*h);
+    bar(-span,h,span,h,rail);
   }
-  for (const slope of [-1,1]) for (let k=-r;k<r*1.42;k+=.80) {
-    const root=Math.sqrt(2*r*r-k*k);
-    let a=(-slope*k-root)/2, b=(-slope*k+root)/2;
-    if (slope>0) a=Math.max(a,-k); else b=Math.min(b,k);
-    if (b>a) bar(a,slope*a+k,b,slope*b+k);
+  // y = x + k, mirrored about the centre of the arch. Where the
+  // first row starts below the spring it also meets the straight jamb.
+  for(let i=1;i<columns*1.5;i++){
+    const k=i*pitch-r-drop;
+    if(k>=Math.SQRT2*r)break;
+    const half=Math.sqrt(2*r*r-k*k)/2;
+    const x0=k<r ? Math.max(-r,-drop-k) : -k/2-half;
+    const x1=-k/2+half;
+    for(const sign of [-1,1])bar(sign*x0,x0+k,sign*x1,x1+k);
   }
 }
 
@@ -210,7 +204,7 @@ function fanlightGrid(batch,w,m,u,y,r,depth=.29,wing=false) {
 function westWingWindow(batch,w,m,u,r,d,index) {
   const sill=6.19, head=9.42, spring=10.55, face=-d;
   const left=u-r, right=u+r;
-  fanlightGrid(batch,w,m,u,spring,r,d+.21,true);
+  fanlightGrid(batch,w,m,u,spring,r,d+.21,6);
   const bay=(2*r-.12)/3;
   for(let j=0;j<3;j++) {
     const x=left+.06+j*bay;
@@ -1179,6 +1173,64 @@ function westApron(ground,paving) {
   }
 }
 
+// Keep the deep cornice shade and window reveals local to the
+// portico. The stepped ends cast the same band on the two returns.
+function porticoStone(base) {
+  const stone=base.clone();
+  stone.onBeforeCompile=shader=>{
+    shader.uniforms.porticoFrame={value:new THREE.Vector4(...origin,cs,sn)};
+    shader.vertexShader='uniform vec4 porticoFrame; varying vec3 porticoPos;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 p=(modelMatrix*vec4(position,1.)).xz-porticoFrame.xy;
+        porticoPos=vec3(dot(p,porticoFrame.zw),position.y,dot(p,vec2(-porticoFrame.w,porticoFrame.z)));
+      `);
+    shader.fragmentShader='varying vec3 porticoPos;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float u=abs(porticoPos.x), h=porticoPos.y;
+      float depth=max(porticoPos.z,u-${returnFace});
+      float pier=min(abs(u-4.9),min(abs(u-14.2),abs(u-21.9)));
+      float projection=.19+.36*(1.-smoothstep(1.05,1.12,pier));
+      float shadow=smoothstep(12.44,13.42,h+.94*(projection-depth))*(1.-smoothstep(13.93,14.36,h));
+      float recess=(1.-smoothstep(-.4,.18,depth))*(1.-smoothstep(11.6,12.6,h));
+      float shaft=(1.-smoothstep(.36,.64,abs(pier-.51)))*smoothstep(2.52,2.9,h)
+                 *(1.-smoothstep(12.4,12.7,h))*(1.-smoothstep(.09,.49,depth));
+      float cover=max(shadow*.92,max(recess*.64,shaft*.57));
+      outgoingLight*=mix(vec3(1.04,.99,.94),vec3(.23,.25,.30),cover);
+      #include <opaque_fragment>`);
+  };
+  return stone;
+}
+
+// The plaza reflection fades under the arch soffit. Each of the
+// seven lights takes a slightly different reflection behind the grille.
+// Only the three broad fanlights use this finish.
+function westFanlightGlass(base, spring, bottom) {
+  const glass=base.clone();
+  const centerRadius=bays[3]-1.15, sideRadius=(bays[2]-bays[1])/2-1.15;
+  glass.onBeforeCompile=shader=>{
+    shader.uniforms.frame={value:new THREE.Vector4(...origin,cs,sn)};
+    shader.uniforms.archSize={value:new THREE.Vector4(centerRadius,sideRadius,spring,bottom)};
+    shader.vertexShader='uniform vec4 frame; varying vec2 archPos;\n'+
+      shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec3 pt=(modelMatrix*vec4(position,1.)).xyz;
+        archPos=vec2(dot(pt.xz-frame.xy,frame.zw),pt.y);
+      `);
+    shader.fragmentShader='uniform vec4 archSize; varying vec2 archPos;\n'+
+      shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float u=abs(archPos.x);
+        float r=u<archSize.x+.01 ? archSize.x : archSize.y;
+        float x=u<archSize.x+.01 ? archPos.x : (u-${-(bays[1]+bays[2])/2})*sign(archPos.x);
+        float inset=r-length(vec2(x,max(0.,archPos.y-archSize.z)));
+        float light=smoothstep(.02,.46,inset)*smoothstep(archSize.w,archSize.w+.21,archPos.y);
+        float pane=floor(3.5+3.5*x/r);
+        float reflection=.83+.21*cos(pane*4.5)+.08*cos(archPos.y*2.);
+        outgoingLight*=mix(.18,reflection,light);
+        #include <opaque_fragment>`);
+  };
+  return glass;
+}
+
 // From the Steuart Tower view the projecting cornice wraps both
 // returns, with a low roof inside a raised parapet. Heights and offsets
 // are estimated from the paired capitals in the 2026 Hyatt photograph.
@@ -1215,10 +1267,15 @@ function porticoCrown(batch,w,m) {
       prev=next;
     }
   };
+  // The projecting die over each column pair steps back above the
+  // main cornice. Keep a continuous bed mould below the dark soffit.
+  course([[12.45,0],[12.53,.09,m.reveal],[12.65,.11,m.trim],[12.71,0,m.stone]]);
   course([[12.79,0],[12.85,.16,m.reveal],[12.98,.16,m.trim],[13.03,0,m.stone]]);
-  course([[13.78,0],[13.9,.22,m.plinth],[14.11,.89,m.reveal],
+  course([[13.70,0],[13.78,.17,m.plinth],[13.92,.18,m.reveal],[13.97,.35,m.trim],
+    [14.02,.38,m.plinth],[14.11,.89,m.reveal],
     [14.19,.96,m.plinth],[14.36,.96,m.trim],[14.43,1.05,m.stone],
     [14.55,1.05,m.trim],[14.98,.16,m.stone],[15.12,.09,m.trim],[15.18,0,m.stone]]);
+  course([[15.36,0],[15.39,.05,m.reveal],[15.46,.05,m.trim],[15.49,0,m.stone]]);
   course([[16.13,0],[16.2,.115,m.reveal],[16.41,.115,m.trim],[16.42,-.06,m.stone],[16.34,-.06,m.trim]]);
 }
 
@@ -1304,18 +1361,20 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     const x=i*1.53;
     w.box(west.trim,x-.087,x+.087,15.11,17.32,-19.04,-18.79);
   }
+  // The west wings and clock tower have separate lighting.
+  const porticoFinish={...west,stone:porticoStone(west.stone)};
   // The 2026 Hyatt elevation puts the pedestal shoulders about
   // one sixth of the way up the portico. Keep the entire base in the
   // existing 1.54 m collision width. The paired shafts spread above it.
   for(const u of bays) {
-    w.box(west.stone,u-.72,u+.72,0,12.56,-.77,.39);
+    w.box(porticoFinish.stone,u-.72,u+.72,0,12.56,-.77,.39);
     w.box(west.trim,u-.77,u+.77,.035,.33,-.77,1);
-    w.box(west.stone,u-.74,u+.74,.33,2.11,-.76,.87);
+    w.box(porticoFinish.stone,u-.74,u+.74,.33,2.11,-.76,.87);
     w.box(west.plinth,u-.76,u+.76,2.11,2.21,-.76,.94);
     w.box(west.trim,u-.77,u+.77,2.21,2.35,-.77,1);
-    w.box(west.stone,u-.94,u+.94,2.35,2.57,-.77,1.04);
+    w.box(porticoFinish.stone,u-.94,u+.94,2.35,2.57,-.77,1.04);
     w.box(west.trim,u-1.04,u+1.04,2.57,2.68,-.8,1.14);
-    w.box(west.stone,u-1.15,u+1.15,4.32,12.56,-.77,.09);
+    w.box(porticoFinish.stone,u-1.15,u+1.15,4.32,12.56,-.77,.09);
     w.box(west.trim,u-1.08,u+1.08,12.43,12.59,-.74,1.23);
     for(const offset of [-.51,.51]) {
       const [x,z]=point(u+offset,-.72);
@@ -1335,38 +1394,53 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     [.25,.27,.26,.27,.26,.27,.27],
     [.53,1,1,1,1,1,1]
   ];
-  const transomFrame = solid('#82948e');
+  // The plaza photograph shows the diagonal grille continuing down
+  // to the sash, with deep shadow behind the smaller triplets.
+  const transomFrame=solid('#817e71',.53);
+  const screen={...porticoFinish,sash:transomFrame,glass:west.glass.clone()};
+  screen.glass.color.set('#16171a');
+  screen.glass.reflectivity=.083;
+  const springLine=8.12, sashHead=7.81;
+  const mainScreen={...screen,glass:westFanlightGlass(screen.glass,springLine,sashHead)};
   const transomGlass = west.glass.clone();
-  transomGlass.reflectivity=.12;
-  const transomBlind = [solid('#b4c6c4'),solid('#95a9ab'),solid('#c4c6bb')];
+  transomGlass.reflectivity=.052;
+  const transomBlind = [solid('#9fabaa'),solid('#868e88'),solid('#b6b5a8')];
   // The same small arch and triplet turn the corner onto both short faces.
   function endBay(w,a,b) {
     const u=(a+b)/2,r=(b-a)/2;
     const spring=4.74;
-    arch(batch,w,west,u,spring,spring,r,8.35,.02,true,true);
+    arch(batch,w,screen,u,spring,spring,r,8.35,.02,true,true);
     westArchMolding(batch,w,west.trim,u,r,spring);
-    fanlightGrid(batch,w,west,u,spring,r);
+    fanlightGrid(batch,w,screen,u,spring,r,.24,5);
     // A projecting sill separates the glazed semicircle from the open passage.
     w.box(west.reveal,a,b,spring-.39,spring-.25,-.68,.09);
     w.box(west.trim,a-.04,b+.04,spring-.25,spring-.10,-.70,.20);
-    w.box(west.stone,a,b,spring-.10,spring+.035,-.70,.25);
+    w.box(porticoFinish.stone,a,b,spring-.10,spring+.035,-.70,.25);
     // The end bays have three deep rectangular lights under a heavy lintel.
-    const sill=8.82, head=11.53, margin=.24, post=.34;
-    w.box(west.stone,a,b,8.35,sill,-.73,.04);
-    w.box(west.stone,a,b,head,12.59,-.73,.04);
+    const sill=8.82, head=11.53, margin=.40, post=.41;
+    w.box(porticoFinish.stone,a,b,8.35,sill,-.73,.04);
+    w.box(porticoFinish.stone,a,b,head,12.59,-.73,.04);
     w.box(west.trim,a,b,8.48,8.64,-.26,.20);
     w.box(west.plinth,a,b,sill-.27,sill-.16,-.74,.11);
     w.box(west.trim,a,b,sill-.16,sill,-.74,.26);
-    w.box(west.stone,a,a+margin,sill,head,-.73,.04);
-    w.box(west.stone,b-margin,b,sill,head,-.73,.04);
+    w.box(porticoFinish.stone,a,a+margin,sill,head,-.73,.04);
+    w.box(porticoFinish.stone,b-margin,b,sill,head,-.73,.04);
     const pane=(b-a-2*margin-2*post)/3;
     for(let j=0;j<3;j++){
       const left=a+margin+j*(pane+post), right=left+pane;
-      w.panel(west.glass,left,right,sill,head,-.72);
+      w.panel(transomGlass,left,right,sill,head,-.72);
       w.box(west.reveal,left,right,head-.14,head,-.72,.05);
-      w.box(m.sash,left,right,sill+1.77,sill+1.84,-.72,-.66);
-      w.box(m.sash,left+pane/2-.025,left+pane/2+.025,sill,head,-.72,-.66);
-      if(j<2) w.box(west.stone,right,right+post,sill,head,-.73,.04);
+      // Two stacked crosses in each deep light on both returns.
+      const mid=(sill+head-.14)/2;
+      w.box(transomFrame,left,right,mid-.034,mid+.034,-.68,-.55);
+      for(const h of [sill,mid]){
+        const p=(x,y)=>w.point(x,y,-.57);
+        const top=h+mid-sill;
+        for(const [lo,hi] of [[h,top],[top,h]]){
+          batch.quad(transomFrame,p(left,lo),p(left+.06,lo),p(right,hi),p(right-.06,hi));
+        }
+      }
+      if(j<2) w.box(porticoFinish.stone,right,right+post,sill,head,-.73,.04);
     }
   }
   for(let i=0;i<5;i++) {
@@ -1374,36 +1448,44 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     if (i===0 || i===4) {
       endBay(w,a,b);
     } else {
-      const spring=8.12;
-      arch(batch,w,west,u,spring,spring,r,12.59,.02,true,true);
+      const spring=springLine, bottom=5.71, head=sashHead;
+      arch(batch,w,mainScreen,u,spring,spring,r,12.59,.02,true,true);
       westArchMolding(batch,w,west.trim,u,r,spring);
-      fanlightGrid(batch,w,west,u,spring,r);
-      w.panel(west.stone,a,b,5.18,spring,-.18);
-      const bottom = 5.82, head = 7.96, inset = .11;
-      const pitch = (b-a-2*inset)/blinds[i-1].length;
-      w.box(transomFrame,a+.04,b-.04,bottom-.07,head+.07,-.18,-.105);
-      for (const [j,covered] of blinds[i-1].entries()) {
-        const left = a+inset+j*pitch, right = left+pitch-.057;
-        const hem = head-(head-bottom)*covered;
-        if (hem > bottom) w.panel(transomGlass,left,right,bottom,hem,-.086);
-        w.panel(transomBlind[i-1],left,right,hem,head,-.084);
-        if (hem > bottom) w.panel(transomFrame,left,right,hem,hem+.035,-.078);
+      const leaves=blinds[i-1],pitch=(b-a)/leaves.length;
+      fanlightGrid(batch,w,screen,u,spring,r,.24,leaves.length,spring-head);
+      // The lights and the arched glass share one recessed plane.
+      // Return the stone down the sides to the projecting sill.
+      w.panel(mainScreen.glass,a,b,head,spring,-.38);
+      w.box(porticoFinish.stone,a,b,5.32,bottom,-.73,.01);
+      w.box(west.trim,a,b,bottom-.15,bottom,-.48,.16);
+      for(const x of [a,b-.105]){
+        w.box(west.trim,x,x+.105,bottom,spring,-.42,.02);
+        w.box(west.trim,x-.06,x+.165,spring-.19,spring,-.4,.15);
       }
-      w.box(west.reveal,a,b,7.95,8.04,-.37,.075);
-      w.box(west.trim,a,b,8.04,8.14,-.38,.21);
-      w.box(west.reveal,a-.44,b+.44,4.32,4.76,-.77,.08);
+      w.box(transomFrame,a,b,head-.045,head+.045,-.39,-.21);
+      for (const [j,covered] of leaves.entries()) {
+        const left=a+j*pitch,right=left+pitch;
+        const hem=head-(head-bottom)*covered;
+        if(hem>bottom)w.panel(transomGlass,left,right,bottom,hem,-.38);
+        w.panel(transomBlind[i-1],left,right,hem,head,-.38);
+        if(j)w.box(transomFrame,left-.033,left+.033,bottom,head,-.39,-.24);
+        if(hem>bottom)w.panel(transomFrame,left,right,hem,hem+.035,-.37);
+      }
+      // A continuous pale lintel projects above the shaded opening.
+      w.box(porticoFinish.stone,a-.44,b+.44,4.32,4.76,-.77,.08);
+      w.box(west.trim,a-.44,b+.44,4.32,4.43,-.81,.16);
       w.box(west.reveal,a,b,4.76,4.91,-.76,.16);
-      w.box(west.stone,a,b,4.91,5.33,-.73,.14);
+      w.box(porticoFinish.stone,a,b,4.91,5.33,-.73,.14);
       w.box(west.trim,a,b,5.29,5.40,-.73,.27);
       w.box(west.trim,a,b,5.49,5.63,-.37,.08);
     }
   }
-  porticoCrown(batch,w,west);
+  porticoCrown(batch,w,porticoFinish);
   // Carry each pier line across the ceiling to the glazed back wall.
   // The paired returns stay open and the central bay has no ground posts.
   slab(west.reveal,-21.9,21.9,-.06,9.1,4.79);
   for(const u of bays.slice(1,-1)){
-    w.box(west.stone,u-.39,u+.39,4.38,4.81,-8.95,-.73);
+    w.box(porticoFinish.stone,u-.39,u+.39,4.38,4.81,-8.95,-.73);
     w.box(west.trim,u-.44,u+.44,4.29,4.39,-8.95,-.73);
   }
   w.box(west.plinth,-21.9,21.9,4.34,4.81,-8.95,-8.53);
@@ -1414,9 +1496,9 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     const side=wall(point(sign*returnFace,0),point(sign*returnFace,sign));
     const [a,b]=sign>0 ? [returnStart,returnEnd] : [-returnEnd,-returnStart];
     endBay(side,a,b);
-    side.box(west.stone,a,b,12.59,13.85,-.74,.04);
+    side.box(porticoFinish.stone,a,b,12.59,13.85,-.74,.04);
     const [l,r]=sign>0 ? [returnEnd,8.96] : [-8.96,-returnEnd];
-    side.box(west.stone,l,r,0,13.85,-.74,.035);
+    side.box(porticoFinish.stone,l,r,0,13.85,-.74,.035);
     side.box(west.reveal,a,b,4.73,4.81,-.74,-.39);
     side.box(west.plinth,l,r,.035,.97,-.74,.095);
     side.box(west.trim,l,r,.97,1.17,-.74,.14);
@@ -1424,10 +1506,12 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   }
   // Lift and stair bays flank the central opening. Set the outboard doorways
   // back at the second column line per the Port's existing-conditions plan.
-  const vestibuleShade=solid('#242c32');
+  const vestibuleShade=solid('#191f24');
+  const innerFrame=solid('#424746');
   const entryGlass=west.glass.clone();
-  entryGlass.reflectivity=.105;
-  entryGlass.transparent=true;entryGlass.opacity=.64;entryGlass.depthWrite=false;
+  entryGlass.color.set('#11181b');
+  entryGlass.reflectivity=.035;
+  entryGlass.transparent=true;entryGlass.opacity=.78;entryGlass.depthWrite=false;
   for(const [a,b] of [[-21.9,-1.12],[1.12,21.9]]) {
     w.panel(entryGlass,a,b,0,4.79,-8.96);
     // Return the back wall to the edge of the glazing inside the recess.
@@ -1450,16 +1534,16 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     // Keep the sidelights against the fixed glazing, clear of the doorway.
     for(const u of [4.6,14.2]){
       const x=sign*u;
-      w.box(west.trim,x-.12,x+.12,.05,4.34,-9.06,-8.88);
+      w.box(innerFrame,x-.12,x+.12,.05,4.34,-9.06,-8.88);
     }
     const [a,b]=sign<0 ? [-21.8,-1.12] : [1.12,21.8];
-    w.box(west.plinth,a,b,.045,.26,-9.02,-8.88);
+    w.box(vestibuleShade,a,b,.045,.26,-9.02,-8.88);
   }
-  w.box(west.trim,-21.8,21.8,2.75,2.91,-9.06,-8.82);
+  w.box(innerFrame,-21.8,21.8,2.75,2.91,-9.06,-8.82);
   w.box(m.sash,-21.9,21.9,2.64,2.75,-9.06,-8.90);
   // The stairs are entirely under the deep portico. Keep their existing
   // dimensions and landing edge in the shade of the southern opening.
-  const tread=solid('#596064'),riser=solid('#3e474d');
+  const tread=solid('#424545'),riser=solid('#22272b');
   for(let j=0;j<13;j++){
     const front=-3.10-j*.42, top=(j+1)*.15;
     w.box(riser,5.7,13.3,0,top-.048,front-.42,front);

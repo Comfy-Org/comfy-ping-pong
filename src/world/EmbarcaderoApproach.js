@@ -199,6 +199,10 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   marketRoad.map.repeat.setScalar(.19);
   marketRoad.map.anisotropy=8;
   marketRoad.color.setRGB(1.28,1.25,1.19);
+  // In the overhead plaza photograph the pale rectangle ends at
+  // the two Market side lines. Keep the flanking travel lanes dark.
+  const crossingSurface=marketRoad.clone();
+  crossingSurface.color.setRGB(1.83,1.81,1.78);
   const green=asphalt.clone(),gutter=solid('#928e84'),stone=solid('#b7b2a4');
   green.color.set('#a3ffcd');
   green.emissive.set('#35614c');
@@ -247,7 +251,8 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   for(let i=1;i<stops.length;i++){
     const a=stops[i-1],b=stops[i],mid=(a+b)/2;
     const byMarket=mid>=-447 && mid<=-384.7;
-    ground.floor(byMarket?marketRoad:asphalt,ring(a,b,edge,railEdge),roadY);
+    const roadway=marketDistance(mid)<=0 ? crossingSurface : byMarket ? marketRoad : asphalt;
+    ground.floor(roadway,ring(a,b,edge,railEdge),roadY);
     if(medianWidth(mid)>0){
       // Taper both ends before the switches. Scale the curb width too,
       // so the cap never crosses itself or overlaps the running rails.
@@ -304,7 +309,8 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
       }
     }
     if(h0>roadY || h1>roadY || marketDistance(mid)<=0){
-      paint(gutter,a,b,edge,x=>edge(x)+.17,roadY+.004);
+      const pan=byMarket ? .32 : .17;
+      paint(gutter,a,b,edge,x=>edge(x)+pan,roadY+.004);
       // Follow the loading pockets south of Don Chee Way as well.
       // Carry the cap down the flares to each flush crossing.
       const cap=(x,z)=>[x,grade(x,z)+.004,z];
@@ -411,11 +417,14 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     // across Market. The exact widths are estimates from the photograph.
     const isMarket=c===market[0];
     const n=isMarket ? 10 : Math.round((railEdge(c)-edge(c)-.4)/1.28);
-    const at=t=>x=>edge(x)+.2+t*(railEdge(x)-edge(x)-.4);
+    const margin=isMarket ? .35 : .2;
+    const at=t=>x=>edge(x)+margin+t*(railEdge(x)-edge(x)-margin-.2);
     if(isMarket){
       for(const x of [left,right+.16])paint(stripe,x,x-.16,at(0),at(1),roadY+.003);
     }
-    const barStart=isMarket ? .34 : .23, barEnd=isMarket ? .64 : .68;
+    // A wider unpainted concrete pan separates the first bar from
+    // the warning strip. Both endpoints follow the flush ramp.
+    const barStart=isMarket ? .38 : .23, barEnd=isMarket ? .62 : .68;
     const lo=isMarket ? left-.16 : left, hi=isMarket ? right+.16 : right;
     const split=[lo,...stops.filter(x=>x<lo && x>hi),hi];
     for(let i=1;i<split.length;i++){
