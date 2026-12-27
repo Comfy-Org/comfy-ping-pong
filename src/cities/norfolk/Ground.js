@@ -464,8 +464,12 @@ export class Ground {
     // Skip the gaps between visible stretches without changing paint order.
     this._lay(west.clay, surface.promenadeBrick(), 'Historic brick walks', surface.PROMENADE_TILE, STREET,
       { cullRanges: 'compact', rangeSize: 8 });
-    this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3);
-    this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8);
+    // The paved paths radiate from the roundel. Skip hidden runs between
+    // visible spokes while keeping the original order of the inlays.
+    this._lay(paths, surface.greenAggregate(), 'MacArthur Green paths', 3, STREET, pavingRanges);
+    // The small flagstone batch also includes the Brambleton hotel court.
+    // A range crossing the join would span both districts.
+    this._lay(terrace, surface.greenFlags(), 'MacArthur Green terraces', 4.8, STREET, { rangeSize: 1 });
     this._lay(mosaic, surface.poolMosaic(), 'Brambleton court mosaic', 2.4);
     const { brambleton, saintPauls } = avenues;
     const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners, ...brambleton.aprons,
