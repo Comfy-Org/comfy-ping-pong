@@ -194,6 +194,12 @@ function outside(box, view, shadow) {
   return !view.intersectsBox(box) && !shadow?.intersectsBox(box);
 }
 
+// Compaction visits interior gaps as well as the ends. Smaller groups
+// keep a single crossing range from forcing tests across a long stretch.
+const COMPACT_RUN = 8;
+const COMPACT_RUNS_PER_BLOCK = 8;
+const COMPACT_BLOCK = COMPACT_RUN * COMPACT_RUNS_PER_BLOCK;
+
 // Camera-only batches can also skip gaps between visible runs. Keep one
 // private index and reuse its unchanged slots, including after a short draw.
 function compactDraw(geometry, boxes, start, end, step) {
@@ -212,24 +218,32 @@ function compactDraw(geometry, boxes, start, end, step) {
   const packed = new BufferAttribute(data, 1).setUsage(DynamicDrawUsage);
   geometry.setIndex(packed);
   const slots = Uint32Array.from(boxes.keys());
-  const groups = runBounds(boxes, RANGES_PER_RUN);
-  const blocks = runBounds(groups, RUNS_PER_BLOCK);
+  const groups = runBounds(boxes, COMPACT_RUN);
+  const blocks = runBounds(groups, COMPACT_RUNS_PER_BLOCK);
   return view => {
     let slot = 0, next = start, first = Infinity, last = 0;
     for (let base = 0, stop; base < boxes.length; base = stop) {
-      if (view && blocks.length && base % RANGES_PER_BLOCK === 0 &&
-          !view.intersectsBox(blocks[base / RANGES_PER_BLOCK])) {
-        stop = base + RANGES_PER_BLOCK;
-        continue;
+      let inside = !view;
+      if (view && blocks.length && base % COMPACT_BLOCK === 0) {
+        const block = blocks[base / COMPACT_BLOCK];
+        if (!view.intersectsBox(block)) {
+          stop = base + COMPACT_BLOCK;
+          continue;
+        }
+        inside = view.containsBox?.(block);
       }
-      stop = Math.min(base + RANGES_PER_RUN, boxes.length);
-      const bounds = groups[base / RANGES_PER_RUN];
-      if (view && bounds && !view.intersectsBox(bounds)) continue;
-      // Once the whole run is inside, its members need no more plane tests.
-      // Custom views that only provide intersectsBox still test each range.
-      const inside = bounds && view?.containsBox?.(bounds);
+      // A contained block can go straight to the ordered index copy.
+      // Views without containsBox still test each intersecting run.
+      if (inside) {
+        stop = Math.min(base + COMPACT_BLOCK, boxes.length);
+      } else {
+        stop = Math.min(base + COMPACT_RUN, boxes.length);
+        const bounds = groups[base / COMPACT_RUN];
+        if (bounds && !view.intersectsBox(bounds)) continue;
+        inside = bounds && view.containsBox?.(bounds);
+      }
       for (let i = base; i < stop; i++) {
-        if (view && !inside && !view.intersectsBox(boxes[i])) continue;
+        if (!inside && !view.intersectsBox(boxes[i])) continue;
         const from = start + i * step, length = Math.min(step, end - from);
         if (slots[slot] !== i) {
           slots[slot] = i;

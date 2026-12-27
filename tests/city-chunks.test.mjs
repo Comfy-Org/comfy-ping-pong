@@ -653,8 +653,34 @@ test('compact runs inside the camera skip member checks while crossing runs stil
     return Box3.prototype.intersectsBox.call(view, box);
   };
   chunks.update(at(0), view);
-  assert.ok(tests < 25, 'only the middle run needs individual range tests');
+  assert.ok(tests < 25, 'only the run crossing the edge needs individual range tests');
   assert.equal(mesh.geometry.drawRange.count, 18 * 3);
+});
+
+test('compact batches accept a whole visible block between a hidden block and a clipped tail', () => {
+  const positions = [];
+  for (let i = 0; i < 133; i++) positions.push(i, 0, 0, i, 1, 0, i, 0, 1);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('panels', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const view = new Box3(new Vector3(64, -1, -1), new Vector3(130, 2, 2));
+  const tested = [];
+  view.intersectsBox = box => {
+    tested.push([box.min.x, box.max.x]);
+    return Box3.prototype.intersectsBox.call(view, box);
+  };
+  chunks.update(at(64), view);
+  assert.ok(tested.some(([lo, hi]) => lo === 64 && hi === 127));
+  assert.ok(!tested.some(([lo, hi]) => lo >= 64 && hi <= 127 && hi - lo < 63));
+  const { index, drawRange } = mesh.geometry;
+  const drawn = () => [...index.array.slice(0, drawRange.count)];
+  assert.deepEqual(drawn(), Array.from({ length: 67 * 3 }, (_, i) => 64 * 3 + i));
+  view.min.x = 128;
+  view.max.x = 132;
+  chunks.update(at(128), view);
+  assert.deepEqual(drawn(), Array.from({ length: 5 * 3 }, (_, i) => 128 * 3 + i));
+  chunks.update(at(0));
+  assert.deepEqual(drawn(), Array.from({ length: 133 * 3 }, (_, i) => i));
 });
 
 test('compact batches skip hidden groups and keep visible ranges in order across a short tail', () => {
