@@ -10,6 +10,11 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance) {
   if (corner) {
     f.band(0, w, 3.39, 3.47, 2.35, t.slate);
     f.band(0, w, 3.64, 3.72, 2.38, t.lintel);
+    f.band(0.12, w - 0.12, 3.33, 3.4, 2.21, t.cornice, 2.06);
+    for (const u of [x * 0.5, x * 1.5]) {
+      f.band(u - 0.13, u + 0.13, 3.35, 3.4, 1.65, t.silver, 1.16);
+      f.band(u - 0.09, u + 0.09, 3.33, 3.35, 1.6, t.shop, 1.21);
+    }
     f.band(0.11, 0.28, 0, 3.42, 0.21, t.precast);
     f.band(w - 0.28, w - 0.11, 0, 3.42, 0.21, t.precast);
     f.band(0.24, w - 0.24, 2.61, 2.74, 0.17, t.bronze);
@@ -20,7 +25,13 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance) {
   } else {
     f.band(x - 1.04, x + 1.04, 0.72, 0.87, 0.189, t.precast);
     f.band(x - 1.07, x + 1.07, 2.99, 3.16, 0.126, t.masonry[3]);
-    if (!clay && !porch) {
+    if (porch) {
+      band(0.04, w - 0.04, 13.68, 13.89, 1.23, t.cornice);
+      band(0, w, 13.89, 14.04, 1.33, t.slate);
+      for (const u of [0.16, w - 0.16]) {
+        band(u - 0.054, u + 0.054, 3.62, 13.68, 1.12, t.slate, 1.01);
+      }
+    } else if (!clay) {
       for (const d of [0.09, w - 0.09]) band(d - 0.042, d + 0.042, 3.71, top, 0.093, t.precast);
     }
   }

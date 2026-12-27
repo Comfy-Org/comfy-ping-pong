@@ -56,5 +56,5 @@ export function freemasonGardens(mass, shrubs, shadows) {
     }
     shadows.disc(x, STREET, z, 0.47, 0.43, 0.74, 24, 0.011);
   }
-  return { frontGarden, well };
+  return { bed, frontGarden, well };
 }

@@ -1,0 +1,59 @@
+import { FRONTAGE as t } from '../materials.js';
+import { roofSheets } from './parts.js';
+import { around } from './StreetFront.js';
+
+// Low screened plant behind the parapets. The roof curbs, louvre
+// blades and fan rings share the local axes of the membrane sheets.
+export function airBank(mass, face, x, depth, y, count) {
+  const { rect, point } = face;
+  const left = x - count * 1.19, right = x + count * 1.19;
+  const casing = d => rect(left - d, right + d, -depth + 1.13 + d, -depth - 1.13 - d);
+  const block = (ring, base, top, tone) => mass.block(ring, { base: y + base, top: y + top,
+    tone, roof: tone, edges: false });
+  block(casing(0.21), 0, 0.18, t.slate);
+  block(casing(0), 0.18, 1.28, t.windows[1]);
+  block(casing(0.07), 1.28, 1.4, t.silver);
+  around(mass, casing(0), ({ band, length }) => {
+    for (let j = 0; j < 6; j++) {
+      const h = y + 0.33 + j * 0.166;
+      band(0.11, length - 0.11, h, h + 0.064, 0.05, t.silver);
+    }
+  });
+  for (let j = 0; j < count; j++) {
+    const u = left + (j + 0.5) * 2.38;
+    const ring = r => Array.from({ length: 16 }, (_, i) =>
+      point(u + r * Math.cos(i * Math.PI / 8), -depth - r * Math.sin(i * Math.PI / 8)));
+    block(ring(0.93), 1.4, 1.51, t.roofs[1]);
+    block(ring(0.81), 1.51, 1.53, t.recess);
+    for (let k = -3; k <= 3; k++) {
+      const a = k * 0.21, w = Math.sqrt(0.82 ** 2 - a * a);
+      block(rect(u - w, u + w, -depth + a + 0.024, -depth + a - 0.024), 1.53, 1.57, t.paint[1]);
+    }
+    block(ring(0.19), 1.57, 1.61, t.silver);
+  }
+}
+
+// The higher brick corner in the Aspire rendering wraps the entire
+// entrance bay. Close the open mitre from the canopy to the roof and
+// give the taller portion its own recessed deck and perimeter flashing.
+export function apartmentCorner(mass, decks, f, depth) {
+  const { length: w, band, rect } = f;
+  const wrap = (d, lo, hi, tone) => band(w, w + d, lo, hi, d, tone, -0.02);
+  wrap(2.35, 3.39, 3.47, t.slate);
+  wrap(2.32, 3.47, 3.64, t.lintel);
+  wrap(2.38, 3.64, 3.72, t.lintel);
+  wrap(0.89, 3.72, 6.89, t.masonry[4]);
+  wrap(1.05, 6.89, 7.07, t.lintel);
+  wrap(0.89, 7.07, 13.55, t.masonry[0]);
+  wrap(1.05, 13.55, 13.73, t.lintel);
+  wrap(0.89, 13.73, 15.34, t.masonry[0]);
+  wrap(1.3, 15.34, 15.53, t.tires);
+  wrap(1.53, 15.53, 15.79, t.slate);
+  const deck = rect(0, w, 0, -depth);
+  mass.block(deck, { base: 13.87, top: 15.17, tone: t.masonry[2], roof: t.roofs[1], edges: false });
+  roofSheets(decks, deck, 15.19, 0);
+  band(0, w, 15.17, 15.62, -depth + 0.29, t.masonry[2], -depth);
+  band(-0.08, w + 0.08, 15.62, 15.73, -depth + 0.36, t.slate, -depth - 0.08);
+  band(0, 0.27, 15.17, 15.62, 0, t.masonry[2], -depth);
+  band(-0.08, 0.33, 15.62, 15.73, 0, t.slate, -depth);
+}

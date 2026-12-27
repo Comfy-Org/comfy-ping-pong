@@ -15,13 +15,14 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `index.js` | `attach(game)`, and everything else re-exported |
 | `schema.js` | what a pack is: `definePack` checks one, fills it in and freezes it, or throws a `PackError` listing every problem |
 | `privacy.js` | what a pack's words may say: `lint(text)` |
-| `triggers.js` | near, area, zone, interact, found; all, any, sequence; and `facing`, which way the eye is turned |
+| `triggers.js` | near, area, zone, interact, found; all, any, sequence; `facing`, which way the eye is turned; and where each is done |
 | `Engine.js` | what's found and what's left. Nothing of the game or the browser in it |
 | `store.js` | what's found, kept in `localStorage` as `missions:<city>` |
 | `mode.js` | `onAir()`: is this the stream? `pictured()`: is a fixed view being photographed? |
 | `effects.js` | what a find does besides its toast: a sound, confetti, a dance |
+| `finish.js` | what the tracker says when a mission or an Easter egg is finished, for how long, and whose turn it is |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
-| `Hud.js`, `missions.css` | the count in the corner, the mission tracker, the toast, the list |
+| `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, time left; and what's just been finished), the toast, the list |
 | `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 6 missions (1 of them a race) |
 | `packs/sf.js` | a start on San Francisco's. Not switched on |
 
@@ -61,6 +62,8 @@ export const pack = {
 
     { id: 'full-circle', kind: 'mission', title: 'Full Circle', note: '…',
       order: 'any',                                   // or 'sequence'; with 'sequence', `within: seconds`
+      guide: false,                                   // optional: the tracker isn't to point the way (see below)
+      done: 'Every buttress passed.',                 // optional, and for an egg too: said when it's finished (see below)
       steps: [{ title: 'North side', trigger: { … } }, … ] },
   ],
 };
@@ -117,6 +120,38 @@ A `sequence` with `within: seconds` is against the clock, and so is a mission wi
 
 Give it time by measuring, not by guessing: the browser check works out the shortest way on foot between a race's steps on the real ground, and fails one that a sprint (5.2 m/s) can't make with 15% of its time to spare.
 
+### The way: where a mission goes next
+
+A mission under way is pointed out: the tracker has an arrow and a distance beside its name. Nothing is written for it in a pack. Every trigger can say where it's done (`node.where()` in `triggers.js`), and `Engine.way()` asks the mission that's under way:
+
+- In order (`order: 'sequence'`), it's the step that's due. In any order, it's whichever step still to do is nearest the walker.
+- A `near` or `interact` is its point, and the distance is to its edge. An `area` is the nearest point of the box.
+- A step that waits for other entries (`found` with `ids`) is done where they are: the nearest of them not yet found. So a mission made of places follows the places if they move.
+- In the place with something still to do (a `dwell`), it says "here". In a view's place it says "look", and the arrow is to what's looked at (`facing`).
+- A `zone`, and `found` with a `kind`, have no one place: nothing is shown for a step like that.
+- An Easter egg is never pointed at, even as a mission's step. It's to be looked for.
+- `guide: false` on a mission turns it off for that mission: one that's meant to be worked out from its steps' names.
+
+The arrow is turned from straight up by as much as the place is round from where the camera looks: up is ahead, down is behind. It's a compass, not a route: it points through walls, and the way round is the walker's to find. `Missions.js` works the turn out from `game.camera` and nothing of a city, so another city's missions are pointed out the same way with nothing added.
+
+### `done`: a line for when it's finished
+
+When a mission or an Easter egg is finished, the tracker's line is its own for a few seconds: its name with a tick, every step counted, and a short note under it.
+
+```js
+{ id: 'victory-lap', kind: 'mission', title: 'Victory Lap', note: 'Once round the dome against the clock, from a standing start.',
+  done: 'Round in time, with breath to spare.', … }
+```
+
+- `done` is that note. It's optional: a mission without one says "Mission complete", and an Easter egg "Easter egg found" (`FINISHED` in `finish.js`), so a pack that says nothing still has the line.
+- It's 60 characters at most, and held to every rule the pack's other words are held to (below). A pack with a `done` that breaks one is refused whole.
+- A place has no `done`: it's found, not finished, and its `note` is what's said.
+- Write it about the doing, where `note` is about the thing: "Not a soul clapped. A fine bow, all the same."
+- It stays 6 seconds. Two things finished at once take turns, and no more than three wait.
+- A race keeps its clock: nothing finished while one is running takes the line, and a race that starts while a line is up has it back after 2.5 seconds, long enough for the line to be read.
+- The toast is as it was. The line says what was done; the toast says what the thing is.
+- Like the rest of the HUD it's never on the stream, and never over a fixed view that's being pictured.
+
 ### `chunk`: pieces of the city that are built late
 
 A street built in pieces (`cities/shared/CityChunks.js`) may not have a landmark up yet. An entry that names a `chunk` isn't live until the street's `chunks.get(id)` answers. `Missions.js` only calls that public method; `CityChunks.js` isn't changed and needs no hook. A street with no chunks counts everything as built.
@@ -127,11 +162,11 @@ A street built in pieces (`cities/shared/CityChunks.js`) may not have a landmark
 
 ### Limits
 
-`LIMITS` in `schema.js`: 200 entries, 8 steps, titles of 40 characters, notes of 100, `near` radii of 1 to 80 m, a `facing` arc of 5 to 90 degrees.
+`LIMITS` in `schema.js`: 200 entries, 8 steps, titles of 40 characters, notes of 100, `done` lines of 60, `near` radii of 1 to 80 m, a `facing` arc of 5 to 90 degrees.
 
 ## What a pack may say
 
-The scene is broadcast, and the rules for it are the pack's rules too, although the pack is never on the stream. `definePack` refuses a pack whose words (titles, notes, hints, step titles, F labels) have in them:
+The scene is broadcast, and the rules for it are the pack's rules too, although the pack is never on the stream. `definePack` refuses a pack whose words (titles, notes, hints, `done` lines, step titles, F labels) have in them:
 
 - a brand or a business
 - a real person, or a building by the person it's named for
@@ -163,7 +198,8 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - Nothing for the first 6 seconds on the street: the game's welcome has the screen.
 - Then a small count in the top right corner, under the status line (beside the options button on a phone).
 - A find is a toast under the count, off to the side, for about 4 seconds. Several take turns.
-- A mission under way has one line under the count: its name and how far along; and, if it's against the clock, its time left.
+- A mission under way has one line under the count: its name and how far along; which way its next step is and how far ("20 m", "1.2 km", "here", "look"); and, if it's against the clock, its time left.
+- A mission or an Easter egg that's just been finished has that line for a few seconds: a tick by its name, and its `done` note under it. On a phone with the list open, the note gives its line up to the list.
 - `J`, or a tap on the count, opens the list. `Esc` shuts it.
 - `H` hides the count with the game's other hints.
 - On a phone the open list stops above the game's own "drag to look" hint, and is where a find is seen: no toast is put under it. Both are rules in `missions.css`; the touch UI isn't touched.
@@ -178,7 +214,7 @@ node --test tests/missions.test.mjs            # no browser: the rules, the trig
 node tests/missions-test.mjs --url=…           # the real game: Norfolk, the stream, San Francisco, a phone
 ```
 
-The browser check walks Norfolk's ground out from the start and fails if any point of the pack can't be reached, is where a public interior stands you once you're in, or names a zone or chunk that isn't there. It stands at each view with the camera turned away and then toward it, and holds the Easter egg for looking into the sun to where the scene has its sun. It measures every race on the ground, and runs the lap of the dome against its clock. Run it after moving anything in the scene that a pack points at.
+The browser check walks Norfolk's ground out from the start and fails if any point of the pack can't be reached, is where a public interior stands you once you're in, or names a zone or chunk that isn't there. It stands at each view with the camera turned away and then toward it, and holds the Easter egg for looking into the sun to where the scene has its sun. It measures every race on the ground, and runs the lap of the dome against its clock. It turns the camera a quarter at a time and reads the tracker's arrow off the screen, and reads "look" at each view. It finishes an Easter egg, a mission and a race, and reads each one's line off the tracker: its words, its tick, that it's all on the screen (on a phone too), and that a race has the line back from it. Run it after moving anything in the scene that a pack points at.
 
 ## Adding to a pack
 
@@ -196,6 +232,11 @@ For a view (`view()` in `packs/norfolk.js`):
 2. Keep the place to stand small (`r` of 5 or 6), and clear of every other place's circle.
 3. Say in the `hint` where to stand and which way to look: "From the south end of the pool, looking back at the dome".
 4. Run the browser check with `--shots`, and look at the picture it takes of the view.
+
+For a `done` line:
+
+1. Say what was done, in a few words, and not the name or the note over again. The unit check holds Norfolk's to that, and to there being one for every mission and Easter egg.
+2. No figures in it, and nothing the map names: the unit check puts every line by this module's rules, the stream's own two, and the names in the city's map data.
 
 For a race (`lap()` in `packs/norfolk.js`):
 

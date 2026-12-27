@@ -621,10 +621,22 @@ function bankEntrance(mass, glass, f, centre) {
     band(x - 0.04, x + 0.04, soffit, 5.56, 0.19, lintel);
   }
   const arch = t => rect(left + (centre - left) * t, right - (right - centre) * t, 0.26, -0.3);
+  const rise = v => 4.24 + 0.65 * v * (2 - v);
   for (let j = 0; j < 10; j++) {
     const t = j / 10, u = (j + 1) / 10;
-    const rise = v => 4.24 + 0.65 * v * (2 - v);
     mass.loft(arch(t), arch(u), rise(t), rise(u), precast);
+  }
+  // Raked joints divide the stone above the lintel. The cuts fan
+  // out from the lower bed toward the curve of the transom.
+  for (const side of [-1, 1]) {
+    const joint = x => rect(x - 0.014, x + 0.014, 0.273, 0.25);
+    for (let j = 1; j <= 5; j++) {
+      const t = j / 6, end = centre + side * (right - centre) * (1 - t);
+      mass.loft(joint(end - side * (1 - t) * 0.21), joint(end), 4.24, rise(t), cornice);
+    }
+    const x = centre + side * (right - centre);
+    band(x - 0.379, x + 0.379, 3.86, 4.24, 0.284, lintel, -0.38);
+    band(x - 0.403, x + 0.403, 4.24, 4.329, 0.327, cornice, -0.41);
   }
   band(left, right, 3.96, 4.24, 0.26, lintel, -0.36);
   const key = half => rect(centre - half, centre + half, 0.317, 0.23);

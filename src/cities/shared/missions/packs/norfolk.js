@@ -9,6 +9,12 @@
  * set are the stream's own stops (cities/norfolk/tour.js), and the second set was stood at and
  * looked at, one by one. The third set is views: a place to stand and a thing to look at from it.
  *
+ * Every step of every mission here is a place (or waits for one), so the tracker can point the way
+ * to each of them: nothing is written for that below (README.md: the way).
+ *
+ * Each mission and each Easter egg has a line of its own for the tracker to say when it's finished
+ * (`done`): short, and about the doing of it, where its `note` is about the thing.
+ *
  * What it says is what's there, in plain words: "The Great Dome", not the building's name. No
  * business, no person, nothing lettered, no number (schema.js refuses a pack that has one).
  * Nothing's placed indoors: the city is its streets.
@@ -255,6 +261,7 @@ export const pack = {
       // F at the pool's south rim.
       id: 'wishing-pool', kind: 'egg', title: 'Wishing Pool',
       note: 'A wish made at the water, and ripples to carry it.',
+      done: 'It won’t come true if it’s told.',
       trigger: { type: 'interact', at: [-15, 76.8], r: 1.6, label: 'Make a wish' },
       effect: 'ding',
     },
@@ -262,6 +269,7 @@ export const pack = {
       // F under the middle of the pavilion's roof.
       id: 'curtain-call', kind: 'egg', title: 'Curtain Call',
       note: 'A bow under the pavilion roof, to an empty plaza.',
+      done: 'Not a soul clapped. A fine bow, all the same.',
       trigger: { type: 'interact', at: [41, 144], r: 1.6, label: 'Take a bow' },
       chunk: 'pavilion',
       effect: ['ding', 'cheer', 'confetti'],
@@ -270,6 +278,7 @@ export const pack = {
       // One end of the hall's front to the other, either way, at a run: the clock starts as you leave the first.
       id: 'overture', kind: 'egg', title: 'Late for the Overture',
       note: 'The length of the colonnade at a dead run.',
+      done: 'At the doors with a moment in hand.',
       trigger: { type: 'any', of: [
         { type: 'sequence', within: 10, of: [end(FRONT.north), end(FRONT.south)] },
         { type: 'sequence', within: 10, of: [end(FRONT.south), end(FRONT.north)] },
@@ -280,12 +289,14 @@ export const pack = {
       // Standing still on the court of blue tile north of the avenue.
       id: 'blue-tiles', kind: 'egg', title: 'Blue Tiles',
       note: 'Stood still on a court of blue tile that most people walk straight past.',
+      done: 'Most people never look down.',
       trigger: { type: 'near', at: [-29, -208], r: 5, dwell: 3, still: true },
     },
     {
       // Standing still inside the inner ring of the landing's jets.
       id: 'soaked', kind: 'egg', title: 'Soaked',
       note: 'Stood in the middle of the jets until there was no point in leaving.',
+      done: 'Dry again by the far side of town, with luck.',
       trigger: { type: 'near', at: SECOND.jets.at, r: 1.6, dwell: 2, still: true },
       effect: ['ding', 'cheer'],
     },
@@ -293,12 +304,14 @@ export const pack = {
       // Standing still anywhere at the stop on the square, for as long as a tram might take.
       id: 'missed-the-tram', kind: 'egg', title: 'Missed the Tram',
       note: 'Stood at the stop long enough to have missed two.',
+      done: 'There’ll be another along. There always is.',
       trigger: { type: 'near', at: SECOND.station.at, r: 12, dwell: 8, still: true },
     },
     {
       // The lap (below) the other way round: nothing says so, and it's as fast.
       id: 'widdershins', kind: 'egg', title: 'Widdershins',
       note: 'Round the dome the wrong way, from a standing start, and every bit as fast.',
+      done: 'Against the grain, and none the slower for it.',
       trigger: { type: 'sequence', within: LAP, of: lap(-1) },
       chunk: 'arena',
       effect: ['ding', 'cheer'],
@@ -307,12 +320,14 @@ export const pack = {
       // Anywhere on the river walk, standing still with the eye turned into the sun over the water.
       id: 'golden-hour', kind: 'egg', title: 'Golden Hour',
       note: 'Stood on the river walk and looked straight into the low sun.',
+      done: 'Worth the squint.',
       trigger: { type: 'area', box: RIVER_WALK, facing: SUNWARD, arc: 12, dwell: 4, still: true },
       effect: ['ding', 'gull'],
     },
     {
       id: 'seen-it-all', kind: 'egg', title: 'Seen It All',
       note: 'Every place downtown has to show, found on foot.',
+      done: 'Nothing left to find but the odd surprise.',
       hint: 'For whoever finds every place',
       trigger: { type: 'found', kind: 'discovery' },
       effect: ['fanfare', 'confetti', 'dance'],
@@ -323,6 +338,7 @@ export const pack = {
     {
       id: 'plaza-rounds', kind: 'mission', title: 'Plaza Rounds',
       note: 'The three things the plaza is for.',
+      done: 'Dome, pool and colonnade: the plaza, all of it.',
       // (Each step is one of the places above being found: move the place, and the mission moves with it.)
       steps: [
         { title: 'The dome', trigger: { type: 'found', ids: ['great-dome'] } },
@@ -334,6 +350,7 @@ export const pack = {
       // The plaza's second mission: it isn't asked for until the first is done.
       id: 'full-circle', kind: 'mission', title: 'Full Circle',
       note: 'All the way round the dome, outside its buttresses.',
+      done: 'Every buttress passed, and back where it began.',
       after: ['plaza-rounds'],
       steps: ['North side', 'East side', 'South side', 'West side'].map((title, quarter) => ({ title, trigger: { type: 'near', at: side(quarter), r: 16 } })),
       effect: ['fanfare', 'confetti'],
@@ -342,6 +359,7 @@ export const pack = {
       // The plaza's third: Full Circle again, against the clock. The list says how long; the tracker counts it down.
       id: 'victory-lap', kind: 'mission', title: 'Victory Lap',
       note: 'Once round the dome against the clock, from a standing start.',
+      done: 'Round in time, with breath to spare.',
       after: ['full-circle'],
       order: 'sequence',
       within: LAP,
@@ -351,6 +369,7 @@ export const pack = {
     {
       id: 'to-the-river', kind: 'mission', title: 'Down to the River',
       note: 'South through downtown until the street gives out.',
+      done: 'Nothing further south but water.',
       order: 'sequence',
       steps: [
         { title: 'Theatre Row', trigger: { type: 'near', at: [-168, 274], r: 16 } },
@@ -363,6 +382,7 @@ export const pack = {
       // The second set, one after another, from the avenue by the dome down to the river: about a mile on foot.
       id: 'crosstown', kind: 'mission', title: 'Crosstown',
       note: 'From the avenue of trees to the jets by the river, the long way.',
+      done: 'Right across town, and every step of it on foot.',
       order: 'sequence',
       steps: [
         { title: 'The avenue of trees', trigger: SECOND.avenue },
@@ -377,6 +397,7 @@ export const pack = {
       // The third set: each step is one of the views above being found, in whatever order they're come to.
       id: 'postcards', kind: 'mission', title: 'Postcards',
       note: 'Views worth stopping for: stand where each is best, and look.',
+      done: 'Four views, and not a camera between them.',
       steps: [
         { title: 'The dome, over the water', trigger: { type: 'found', ids: ['dome-over-water'] } },
         { title: 'The hall, across the boulevard', trigger: { type: 'found', ids: ['hall-across-boulevard'] } },

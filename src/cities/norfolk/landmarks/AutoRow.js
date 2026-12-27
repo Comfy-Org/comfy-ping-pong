@@ -255,42 +255,146 @@ function olneyHall({ mass, brick, glass }, { ring, top }, panes, decks) {
   frame.band(-0.14, frame.length + 0.14, top + 1.06, top + 1.18, 0.22, silver, -0.69);
 }
 
-// 751. The smaller former service station has a broad floating slab
-// over two service bays and a glazed office turning the south corner.
-function serviceStation({ mass, brick }, { ring, top }) {
-  brickBlock(mass, brick, ring, top, masonry[4]);
-  around(mass, ring, (f, i) => {
-    const { length: w, band, panel } = f;
-    if (i === 3) {
-      for (const x of [2.98, 8.24]) overheadDoor(f, x, 4.39);
-      shopWindows(f, w - 3.8, 6.79, true);
-    } else if (i === 0) {
-      shopWindows(f, w * 0.4, w * 0.72, false);
-      band(0.19, w * 0.79, 0, 0.44, 0.16, slate);
-    } else {
-      const n = i === 1 ? 4 : 2;
-      for (let j = 0; j < n; j++) windowBay(f, (j + 0.5) * w / n, 3.3, 2.12, 1.13, j, 0, 4);
+// The former service station looks across a drive to Monticello. Keep
+// the high workshop separate from the low glass return under its eaves.
+function serviceStation({ mass, brick, formwork }, { ring, top }, glass, decks) {
+  const front = face(mass, ring[3], ring[0]);
+  const { length: w, point, band } = front;
+  const split = 11.06, inset = 1.12;
+  const hall = [point(0), point(split), point(split, -8.92), ring[2]];
+  const back = face(mass, point(0, -inset), point(split, -inset));
+  mass.block([back.point(0), back.point(split), hall[2], hall[3]],
+    { top, tone: masonry[4], roof: roofs[1], edges: false });
+
+  // Two recessed sectional doors behind a continuous concrete header.
+  // Wrap the pale facing around the jambs, including the central pier.
+  for (const x of [0.39, split / 2, split - 0.39]) {
+    const l = x - 0.39, r = x + 0.39;
+    band(l, r, 0, 0.34, 0.06, slate, -inset);
+    band(l, r, 0.34, 3.94, 0, lintel, -inset);
+    brickFace(formwork, point(l), point(r), 3.94, FRONTAGE.exchangeStone, 0.34, { scale: 1.34 });
+  }
+  for (const x of [split / 4 + 0.195, split * 0.75 - 0.195]) {
+    const half = split / 4 - 0.64;
+    back.band(x - half, x + half, 0, 3.94, 0.035, tires);
+    for (let j = 0; j < 6; j++) {
+      const y = 0.06 + j * 0.64;
+      if (j === 0 || j === 5) back.panel(x - half, x + half, y, y + 0.6, silver, 0.094, cornice);
+      else lights(glass, back, x - half, x + half, y, y + 0.64, 5, slate, j);
+      back.band(x - half, x + half, y - 0.04, y + 0.018, 0.129, silver, 0.04);
     }
-    band(0, w, top - 0.45, top, 0.18, slate);
-    const d = i === 3 ? 2.36 : 0.64;
-    const l = i === 0 ? -2.36 : -0.64, r = i === 2 ? w + 2.36 : w + 0.64;
-    band(l, r, top, top + 0.36, d, lintel, -0.36);
-    band(l, r, top + 0.36, top + 0.49, d + 0.04, recess, -0.4);
-    panel(0, w, top - 0.33, top - 0.2, silver, 0.2);
+    band(x - half, x + half, 3.79, 3.94, -0.04, slate, -inset);
+  }
+  band(0, split, 3.94, top, 0, lintel, -inset);
+  brickFace(formwork, point(0), point(split), top, FRONTAGE.exchangeStone, 3.94, { scale: 1.34 });
+  for (const i of [2, 3]) {
+    const wall = face(mass, hall[i], hall[(i + 1) % 4]);
+    const { length, point: at } = wall;
+    brickFace(brick, at(0), at(length), top, masonry[4]);
+    wall.band(0, length, 0, 0.34, 0.065, slate);
+    for (let j = 0; j < 2; j++) {
+      const x = length * (0.25 + 0.5 * j), half = length * 0.19;
+      lights(glass, wall, x - half, x + half, 2.44, 3.83, 5, slate, j);
+      wall.band(x - half, x + half, 3.09, 3.16, 0.092, silver);
+      wall.band(x - half - 0.12, x + half + 0.12, 2.33, 2.44, 0.22, lintel);
+    }
+  }
+  // A thin canopy over the doors, with the taller parapet set back
+  // from its lip. Return the coping around the exposed end walls.
+  band(-0.28, split + 0.13, 3.94, 4.14, 1.47, slate);
+  band(-0.28, split + 0.13, 4.14, 4.24, 1.49, silver);
+  around(mass, hall, (f, i) => {
+    f.band(0, f.length, top, top + 0.56, 0.025, i ? masonry[4] : lintel, -0.3);
+    f.band(-0.14, f.length + 0.14, top + 0.56, top + 0.69, 0.14, silver, -0.36);
   });
-  const f = face(mass, ring[3], ring[0]);
-  f.band(11.1, 17.85, top, top + 1.23, -0.54, slate, -7.9);
-  f.band(10.89, 18.06, top + 1.23, top + 1.39, -0.34, lintel, -8.08);
+  roofSheets(decks, hall, top + 0.036, 0);
+
+  // Fold the shopfront back to the doors, then wrap the glazing
+  // around the clipped corner. Keep the threshold on the apron.
+  const shop = [point(split, -1.37), point(12.38, -1.37), point(12.38, -0.26),
+    point(w - 1.07, -0.26), point(w, -1.33), point(w, -6.71), ring[1], hall[2]];
+  mass.block(shop, { top: 3.58, tone: recess, edges: false });
+  around(mass, shop, (f, i) => {
+    if (i === 7) return;
+    if (i >= 5) {
+      brickFace(brick, f.point(0), f.point(f.length), 3.58, masonry[4], 0, { scale: 1 });
+      f.band(0, f.length, 0, 0.34, 0.065, slate);
+      return;
+    }
+    if (!i) f.band(0.19, 0.25, 0.87, 1.61, 0.18, silver);
+    const sill = i ? 0.45 : 0;
+    lights(glass, f, 0, f.length, sill, 3.55, i === 2 || i === 4 ? 4 : 1, bronze, i);
+    if (sill) f.band(0, f.length, 0, sill, 0.09, slate);
+    f.band(0, f.length, sill, sill + 0.09, 0.16, silver);
+    f.band(0, f.length, 2.58, 2.67, 0.11, silver);
+    f.band(-0.057, 0.057, 0, 3.58, 0.12, bronze, -0.06);
+  });
+  const canopy = [point(split, 2.54), point(w - 0.55, 2.54), point(w + 1.21, 0.78),
+    point(w + 1.21, -8.96), point(split, -8.96)];
+  mass.block(canopy, { base: 3.58, top: 3.78, tone: lintel, soffit: true, edges: false });
+  mass.block(canopy, { base: 3.78, top: 4.44, tone: FRONTAGE.patina, roof: roofs[1], edges: false });
+  around(mass, canopy, (f, i) => {
+    if (i === 4) return;
+    f.band(-0.06, f.length + 0.06, 4.44, 4.52, 0.08, silver, -0.18);
+  });
+  roofSheets(decks, canopy, 4.468, 0);
 }
 
-// Olney workshops. The long elevation looks across the service court
-// to Monticello. Carry the stepped parapet round to the narrow street end.
-function workshops({ mass, brick }, { ring, top }) {
-  brickBlock(mass, brick, ring, top, masonry[0]);
+// The long brick workshop faces Monticello across the station court.
+// Cut the backing away behind the whole row. Return the masonry piers
+// to the roller doors and carry a shallower bank of steel lights above.
+function workshopFront(mass, brick, glass, f, top, depth) {
+  const { point, band, length: w } = f;
+  const pitch = w / 7;
+  const wall = (l, r, base, head, out = 0) => {
+    band(l, r, base, head, out, masonry[0], -depth);
+    brickFace(brick, point(l, out), point(r, out), head, masonry[0], base,
+      { offset: l, rise: base });
+  };
+  const frames = face(mass, point(0, -depth), point(w, -depth));
+  const upper = face(mass, point(0, -0.38), point(w, -0.38));
+  for (let i = 0; i <= 7; i++) {
+    const x = i * pitch;
+    const l = Math.max(0, x - 0.51), r = Math.min(w, x + 0.51);
+    wall(l, r, 0.27, top + 0.94, 0.16);
+    band(l, r, 0, 0.27, 0.21, masonry[2], -depth);
+    band(l - 0.07, r + 0.07, top + 0.94, top + 1.16, 0.31, cornice, -0.49);
+    if (i === 7) break;
+    const end = x + pitch - 0.51, mid = (r + end) / 2;
+    if (!i) {
+      shopWindows(frames, mid, end - r, true);
+      band(r, end, 3.62, 3.88, 1.16, slate, -depth);
+    } else if (i < 5) {
+      overheadDoor(frames, mid, end - r);
+    } else {
+      wall(r, end, 0, 1.02);
+      lights(glass, frames, r, end, 1.02, 3.94, 4, slate, i);
+      band(r, end, 0.93, 1.02, 0.18, lintel, -depth);
+    }
+    wall(r, end, 3.94, 4.51);
+    band(r, end, 4.28, 4.51, 0.21, precast, -depth);
+    band(r, end, 4.51, 5.92, -0.39, slate, -depth);
+    lights(glass, upper, r, end, 4.51, 5.92, 6, slate, i);
+    upper.band(r, end, 5.34, 5.42, 0.11, silver);
+    wall(r, end, 5.92, top + 0.68);
+    band(r, end, top + 0.68, top + 0.84, 0.17, cornice, -0.43);
+  }
+}
+
+function workshops({ mass, brick }, { ring, top }, glass, decks) {
+  const front = face(mass, ring[0], ring[1]);
+  const { point, rect, band, length } = front;
+  const depth = 0.96;
+  const core = [point(0, -depth), point(length, -depth), ...ring.slice(2)];
+  mass.block(core, { top, tone: masonry[0], roof: roofs[1], edges: false });
+  roofSheets(decks, ring, top + 0.024, 0);
+  workshopFront(mass, brick, glass, front, top, depth);
   around(mass, ring, (f, i) => {
+    if (!i) return;
+    brickFace(brick, f.point(0), f.point(f.length), top, masonry[0]);
     const { length: w, band, panel } = f;
     if (w < 1) return;
-    const high = i === 9 || i === 0;
+    const high = i === 9;
     const cap = top + (high ? 0.94 : 0.42);
     band(0, w, top, cap, 0.04, masonry[2], -0.42);
     band(0, w, cap, cap + 0.17, 0.23, lintel, -0.53);
@@ -298,11 +402,10 @@ function workshops({ mass, brick }, { ring, top }) {
     const n = Math.round(w / 6.24), pitch = w / n;
     for (let j = 0; j < n; j++) {
       const x = pitch * (j + 0.5);
-      if (i === 9 || (i === 0 && j === 0)) {
+      if (high) {
         shopWindows(f, x, pitch - 1.04, true);
         band(x - 2.36, x + 2.36, 3.68, 3.9, 1.12, slate);
-      } else if (i === 0 && j < 5) overheadDoor(f, x, pitch - 1.06);
-      else windowBay(f, x, pitch - 1.38, 1.1, 2.55, i + j, 0, 4);
+      } else windowBay(f, x, pitch - 1.38, 1.1, 2.55, i + j, 0, 4);
       windowBay(f, x, pitch - 1.22, 4.62, 1.21, i + j, 0, 6);
       band(x - pitch / 2, x - pitch / 2 + 0.37, 0, cap, 0.21, masonry[2]);
       band(x - pitch / 2 - 0.06, x - pitch / 2 + 0.43, cap, cap + 0.22, 0.33, cornice);
@@ -311,7 +414,6 @@ function workshops({ mass, brick }, { ring, top }) {
     band(0, w, 4.21, 4.39, 0.24, precast);
     band(0, w, top - 0.26, top, 0.31, masonry[2]);
   });
-  const { rect, band } = face(mass, ring[0], ring[1]);
   for (const a of [3.3, 12.6, 21.9, 31.2]) {
     // North lights just behind the low edge of the warehouse roof.
     // The first bay backs onto the chamfered alley wall.
@@ -336,8 +438,8 @@ export function addAutoRow(granby, b, glass, decks) {
     case 407402956: renova(granby, b, glass); break;
     case 407402598: olneyHall(granby, b, glass, decks); break;
     case 407402600: showroom(granby, b, glass, decks); break;
-    case 407402594: serviceStation(granby, b); break;
-    case 407401826: workshops(granby, b); break;
+    case 407402594: serviceStation(granby, b, glass, decks); break;
+    case 407401826: workshops(granby, b, glass, decks); break;
     default: return false;
   }
   return true;

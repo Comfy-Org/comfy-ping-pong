@@ -1,4 +1,4 @@
-import { banks } from './props/WalkRuns.js';
+import { banks, panels } from './props/WalkRuns.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { FRONTAGE } from './materials.js';
@@ -390,6 +390,96 @@ function olneyTriangle({ paths, areas }, avenues, kerbs, road, mass) {
   ]) curb(edge, kerbs, mass);
 }
 
+// The three drives meet the west gutter at different angles. Keep
+// the footway continuous through their mouths, returning the granite
+// around the grass only, well short of the scored concrete.
+function stationCourt({ buildings, roads, paths }, { walks, grass, brick, downtown, borders }, kerbs, road, mass) {
+  const walk = paths.find(p => p.id === 1304312513).pts;
+  const mouths = [1215394619, 776895754, 776895753].map(id => {
+    const { pts, width } = roads.find(r => r.id === id);
+    const run = id === 776895753 ? [pts[1], pts[0]] : pts.slice(-2);
+    return { ...edgeFrame(...run), half: width / 2 };
+  });
+  for (const i of [0, 1]) {
+    const a = mouths[i], b = mouths[i + 1];
+    const start = a.point(a.length - 4.75, -a.half);
+    const end = b.point(b.length - 4.75, b.half);
+    const gutter = edgeFrame(start, end);
+    const radius = 1.86;
+    const turn = (drive, sign, corner, t) => Array.from({ length: 9 }, (_, j) => {
+      const u = j / 8, v = 1 - u;
+      const lip = drive.point(drive.length - 4.75 - radius, sign * drive.half);
+      const side = gutter.point(t);
+      return corner.map((x, k) => v * v * lip[k] + 2 * u * v * x + u * u * side[k]);
+    });
+    const edge = [a.point(1.94, -a.half), ...turn(a, -1, start, radius),
+      ...turn(b, 1, end, gutter.length - radius).reverse(), b.point(1.94, b.half)];
+    grass.shape(edge);
+    banks(mass, borders, edge, 0, [-1]);
+    kerbs.ribbon(edge, 0.56, false);
+    road.shape([...edge, b.point(1.94), b.point(b.length), a.point(a.length), a.point(1.94)]);
+  }
+
+  // Lay each apron perpendicular to the building. The two broad
+  // pours meet the garage thresholds. A separate path through the
+  // brick apron ties the recessed door into the avenue sidewalk.
+  const { ring } = buildings.find(b => b.id === 407402594);
+  const { point: p, length } = edgeFrame(ring[3], ring[0]);
+  const pour = (a, b, width) => {
+    walks.ribbon([a, b], width, false);
+    panels(downtown, [a, b], width);
+  };
+  const foot = edgeFrame(walk[5], walk[6]);
+  const door = p(11.72, -1.41);
+  const [x, z] = walk[5], [u, v] = foot.point(1);
+  const along = (door[0] - x) * (u - x) + (door[1] - z) * (v - z);
+  const crossing = foot.point(along, -1.2);
+
+  // Turn back around the inside of the service lane. The smaller
+  // returns face the flat pedestrian crossing opposite the door.
+  for (const [a, b] of [[2.51, along - 1.44], [along + 1.44, foot.length - 2.72]]) {
+    const bend = (t, sign) => Array.from({ length: 9 }, (_, i) => {
+      const angle = Math.PI * i / 16;
+      return foot.point(t + sign * (1 - Math.cos(angle)), -3.35 - Math.sin(angle));
+    });
+    const edge = [foot.point(a, -1.92), ...bend(a, 1), ...bend(b, -1).reverse(), foot.point(b, -1.92)];
+    grass.shape(edge);
+    banks(mass, borders, edge, 0, [1]);
+    kerbs.ribbon(edge, 0.53, false);
+  }
+  const side = length + 2.06;
+  brick.shape([p(10.51, -1.42), p(10.51, 6.24), p(side + 1.26, 6.24),
+    p(side + 1.26, -9.28), p(length, -9.28), p(length, -1.42)]);
+  for (const t of [2.7, 8.1]) pour(p(t, -1.15), p(t, 6.24), 5.4);
+  pour(door, crossing, 2.16);
+  pour(p(12.8, 1.32), p(side, 1.32), 1.96);
+  pour(p(side, 0.34), p(side, -8.93), 1.96);
+  // The side path meets the workshop alley. Keep a brick margin
+  // behind the shop and carry the scored flags around the short end.
+  brick.shape([p(-1.82, -11.19), p(side + 1.26, -11.19),
+    p(side + 1.26, -8.64), p(-1.82, -8.64)]);
+  pour(p(side, -9.94), p(-0.94, -9.94), 2.04);
+  walks.shape([p(12.72, 0.44), p(length + 0.44, 0.44), p(length + 0.44, -1.47),
+    p(length - 1.34, -1.47), p(length - 1.34, -0.32), p(12.72, -0.32)]);
+
+  // Finish the other side of the court against the Starke wall.
+  // Sweep the drive into the rear alley, leaving the south walk
+  // uninterrupted from Monticello to the workshop end.
+  const apron = [p(side + 1.26, -11.19), p(side + 1.26, 7.22),
+    [-126.4, -270.58], [-125.8, -266.94], [-146.8, -265.04],
+    [-149.21, -265.42], [-151.44, -267.22], [-152.3, -269.86],
+    [-152.12, -272.78], [-149.4, -273.37], [-145.96, -276.1]];
+  road.shape(apron);
+  const lip = apron.slice(3, 9);
+  kerbs.ribbon(lip, 0.56, false);
+  banks(mass, borders, lip, 0, [1]);
+  grass.shape([...lip, [-153.83, -271.98], [-154.1, -262.87], [-125.8, -265.23]]);
+  const south = [[-154.8, -261.24], [-121.38, -264.25], [-118.65, -264.25]];
+  brick.ribbon(south, 3.03, false);
+  pour(south[0], south[1], 2.08);
+  pour(south[1], south[2], 2.08);
+}
+
 export function monticelloNorth(plan, avenues, kerbs, road, mass) {
   const { roads } = plan;
   olneyTriangle(plan, avenues, kerbs, road, mass);
@@ -448,8 +538,7 @@ export function monticelloNorth(plan, avenues, kerbs, road, mass) {
   verge([[-126.66, -373.68], [-123.52, -358.7]], -1, 2.28);
   verge(outside[0].slice(1, -1), -1, 2.73);
   verge(outside[1].slice(2, -1), 1, 2.26);
-  verge([[-115.05, -313.34], [-113.53, -296.22]], -1, 5.51);
-  verge([[-113.19, -288.21], [-111.83, -273.62]], -1, 5.51);
+  stationCourt(plan, avenues, kerbs, road, mass);
   verge([[-105.66, -313.44], [-102.39, -279.3]], 1, 5.49);
   // Aprons from the service court to the dispatch office and workshop.
   walks.shape([[-146.27, -291.1], [-135.91, -292.27], [-134.09, -273.46],

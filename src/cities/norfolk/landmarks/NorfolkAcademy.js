@@ -1,55 +1,103 @@
 import * as THREE from 'three';
-import { FRONTAGE, hedge, planting } from '../materials.js';
-import { curb, sidewalkCurb } from '../PlazaApproach.js';
-import { around, brickFace, sash } from './StreetFront.js';
+import { building } from '../plan.js';
+import { FRONTAGE, planting } from '../materials.js';
+import { panels } from '../props/WalkRuns.js';
+import { edgeFrame } from './Frontage.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
+import { around, face } from './StreetFront.js';
 
 export const academyId = 407402140;
-const { lintel, cornice, precast, slate, bronze, recess, windows, exchangeStone } = FRONTAGE;
+const { lintel, cornice, precast, slate, bronze, recess, windows, stationBrick: red } = FRONTAGE;
+const stucco = FRONTAGE.paint[0];
+const field = new THREE.Color(stucco).lerp(new THREE.Color(FRONTAGE.silver), 0.52);
 const steps = 7, rise = 0.15, tread = 0.32, floor = steps * rise;
 const deck = 15.75, foot = deck + steps * tread, span = 5.66;
 
 const rect = (x, z, a, b) => [[x - a, z - b], [x + a, z - b], [x + a, z + b], [x - a, z + b]];
 
-// Old Norfolk Academy, Virginia DHR 122-0018. Eight bays between
-// pilasters on Charlotte, with blind panels between the two sashes.
+// Virginia DHR, Norfolk Academy, side elevation and portico photographs.
+// The Charlotte elevation shows a shallow blind recess
+// between the two red sashes. The taller bottom light has a fine grid
+// behind its meeting rail. The upper sash is a single light each way.
+function academySash(f, glass, x, sill, head, lower) {
+  const { panel, band, point } = f;
+  const l = x - 0.65, r = x + 0.65, mid = (sill + head) / 2;
+  panel(l - 0.04, r + 0.04, sill - 0.04, head + 0.04, recess, 0.036);
+  band(l, r, sill, head, 0.064, red);
+  glass.panel(point(l + 0.075), point(r - 0.075), sill + 0.079, head - 0.075,
+    lower ? windows[2] : windows[0], 0.079, FRONTAGE.sky);
+  band(l, r, mid - 0.036, mid + 0.036, 0.131, red, 0.063);
+  if (lower) {
+    for (const s of [-1, 1]) {
+      const u = x + s * 0.191, y = mid + s * (head - sill) / 4;
+      panel(u - 0.017, u + 0.017, sill + 0.075, head - 0.075, bronze, 0.122);
+      panel(l + 0.07, r - 0.07, y - 0.017, y + 0.017, bronze, 0.123);
+    }
+    band(l - 0.09, r + 0.09, sill - 0.134, sill - 0.036, 0.26, lintel);
+    panel(l - 0.075, r + 0.075, sill - 0.15, sill - 0.134, cornice, 0.22);
+  }
+  for (const a of [l - 0.105, r + 0.025]) band(a, a + 0.08, sill - 0.035, head + 0.12, 0.15, stucco);
+  band(l - 0.105, r + 0.105, head + 0.024, head + 0.12, 0.15, stucco);
+}
+
 function sideWall(f, glass) {
   const { band, panel, length } = f;
-  const pitch = (length - 0.76) / 8;
-  band(0, length, floor, 1.46, 0.14, precast);
+  const pitch = (length - 0.92) / 8;
   for (let i = 0; i <= 8; i++) {
-    const p = 0.38 + i * pitch;
-    band(p - 0.38, p + 0.38, floor, 8.18, 0.36, lintel);
-    band(p - 0.44, p + 0.44, 8.04, 8.17, 0.44, precast);
-    band(p - 0.49, p + 0.49, 8.17, 8.36, 0.51, lintel);
+    const p = 0.46 + i * pitch;
+    band(p - 0.46, p + 0.46, floor, 7.98, 0.36, stucco);
+    for (const [y, h, w, d, tone] of [
+      [7.98, 8.04, 0.49, 0.39, cornice], [8.04, 8.12, 0.52, 0.42, lintel],
+      [8.12, 8.22, 0.49, 0.39, stucco], [8.22, 8.3, 0.56, 0.46, lintel],
+      [8.3, 8.36, 0.58, 0.48, stucco],
+    ]) band(p - w, p + w, y, h, d, tone);
     if (i === 8) break;
     const u = p + pitch / 2;
-    for (const [bottom, top] of [[1.93, 4.32], [6.07, 7.65]]) {
-      sash(glass, f, u, 1.04, bottom, top, i);
-      band(u - 0.66, u + 0.66, bottom - 0.16, bottom - 0.057, 0.23, lintel);
-      for (const j of [-1, 1]) {
-        const t = u + j * 0.62;
-        band(t - 0.06, t + 0.06, bottom - 0.06, top + 0.12, 0.16, lintel);
-      }
+    academySash(f, glass, u, 2.11, 4.56, true);
+    academySash(f, glass, u, 6.19, 7.59, false);
+    const a = u - 0.675, b = u + 0.675;
+    panel(a, b, 4.88, 5.92, cornice, 0.03);
+    panel(a + 0.032, b - 0.032, 4.91, 5.84, field, 0.046);
+    band(a, b, 5.92, 6.15, 0.15, stucco);
+    band(a, b, 4.66, 4.88, 0.15, stucco);
+    // Grilled basement lights set in the exposed strip of plinth.
+    panel(a, b, 0.43, 0.855, recess, 0.478);
+    for (let j = 0; j <= 6; j++) {
+      const t = a + j * (b - a) / 6;
+      panel(t - 0.021, t + 0.021, 0.43, 0.855, red, 0.488);
     }
-    panel(u - 0.61, u + 0.61, 4.66, 5.62, cornice, 0.05);
-    panel(u - 0.55, u + 0.55, 4.69, 5.55, lintel, 0.073, precast);
+    for (const y of [0.445, 0.63, 0.823]) panel(a, b, y, y + 0.031, red, 0.493);
   }
 }
 
-function entrance({ length, band, panel, point }, glass) {
+// The deep red opening has two leaves folded against the wall on
+// either side. Recess the panels behind rails and stiles throughout.
+function entrance({ length, band, panel }) {
   const c = length / 2;
-  panel(c - 1.3, c + 1.3, floor, 6.91, recess, 0.047);
-  for (const j of [-1, 1]) {
-    const p = c + j * 1.41;
-    band(p - 0.13, p + 0.13, floor, 6.91, 0.23, lintel);
-    const u = c + j * 0.61;
-    band(u - 0.595, u + 0.595, floor, 3.8, 0.12, bronze);
-    panel(u - 0.45, u + 0.45, 1.28, 2.04, recess, 0.139, bronze);
-    glass.panel(point(u - 0.45), point(u + 0.45), 2.23, 3.62, windows[2], 0.15, windows[3]);
+  band(c - 1.23, c + 1.23, floor, 7.03, 0.048, recess);
+  const leaf = (x, y, h, depth) => {
+    const l = x - 0.573, r = x + 0.573;
+    band(l, r, y, h, depth, red);
+    for (const a of [l, r - 0.106]) band(a, a + 0.106, y, h, depth + 0.044, red, depth);
+    for (const a of [y, (y + h) / 2 - 0.06, h - 0.12]) {
+      band(l + 0.106, r - 0.106, a, a + 0.12, depth + 0.043, red, depth);
+    }
+    for (const a of [y + 0.14, (y + h) / 2 + 0.08]) {
+      panel(l + 0.13, r - 0.13, a, a + (h - y) / 2 - 0.22, bronze, depth + 0.008, red);
+    }
+  };
+  for (const side of [-1, 1]) {
+    leaf(c + side * 0.59, floor + 0.025, 4.22, 0.082);
+    leaf(c + side * 0.59, 4.24, 6.97, 0.08);
+    leaf(c + side * 1.82, floor + 0.075, 4.22, 0.095);
+    const p = c + side * 0.112;
+    band(p - 0.026, p + 0.026, 1.98, 2.39, 0.192, cornice, 0.12);
+    for (const y of [1.42, 2.62, 3.83]) {
+      const hinge = c + side * 1.215;
+      band(hinge - 0.12, hinge + 0.12, y, y + 0.058, 0.155, bronze, 0.074);
+    }
   }
-  band(c - 1.6, c + 1.6, 6.91, 7.12, 0.34, lintel);
-  band(c - 1.33, c + 1.33, 3.8, 4, 0.22, cornice);
-  panel(c - 1.19, c + 1.19, 4.12, 6.81, precast, 0.084, cornice);
+  band(c - 1.23, c + 1.23, floor, floor + 0.021, 0.226, slate);
 }
 
 // Deep horizontal cornices and separate sloping rakes cast a shadow
@@ -66,61 +114,113 @@ function pediments(mass, x, z, ridge) {
       mass.loft(rect(x, z + j * 7.42, a, b), rect(x, z, a, b),
         h, ridge + h - 10.1, tone, { cap: true, soffit: true });
     };
-    slope(15.95, 0.46, 9.9, precast);
+    slope(15.86, 0.53, 9.87, field);
+    slope(15.95, 0.46, 9.9, lintel);
     slope(16.06, 0.32, 10, lintel);
-    slope(15.97, 0.12, 10.1, slate);
+    slope(16.09, 0.29, 10.065, stucco);
+    slope(16.11, 0.15, 10.12, slate);
+    // Fine seams follow the fall of each roof plane to the drip.
+    for (let i = -21; i <= 21; i++) {
+      const u = x + i * 0.742;
+      mass.loft(rect(u, z + j * 7.57, 0.018, 0.048), rect(u, z + j * 0.15, 0.018, 0.048),
+        10.13, ridge + 0.03, windows[3], { cap: true });
+    }
+    const stack = (a, b) => rect(x + j * 6.29, z - 3.57, a, b);
+    for (const [a, b, low, high, tone] of [
+      [0.63, 0.48, 10.98, 11.64, slate], [0.54, 0.39, 11.64, 12.81, stucco],
+      [0.58, 0.43, 12.81, 12.89, cornice], [0.63, 0.47, 12.89, 13.03, lintel],
+      [0.49, 0.34, 13.03, 13.06, recess],
+    ]) mass.block(stack(a, b), { base: low, top: high, tone, edges: false });
+  }
+}
+
+// Keep the hedge low across the basement lights and group the taller
+// evergreen crowns at the ends, behind the stone cheeks of the stairs.
+export function academyGarden(shrubs, shadows, street) {
+  const { box } = building(academyId);
+  const x = (box.minX + box.maxX) / 2, z = (box.minZ + box.maxZ) / 2;
+  for (const sign of [-1, 1]) {
+    const bed = z + sign * 8.47;
+    const tuft = (u, v, a, h, b) => {
+      const crown = new THREE.IcosahedronGeometry(1, 1).scale(a, h, b);
+      shrubs.add(crown, x + u, street + 0.37 + h * 0.61, bed + v, u * 2.7);
+      shadows.disc(x + u, street + 0.355, bed + v, b * 0.56, b * 0.65, 0.57);
+    };
+    for (let i = -14; i <= 14; i++) {
+      tuft(0.7 * i, sign * 0.8, 0.44, 0.118 + 0.038 * Math.cos(i * 2), 0.32);
+    }
+    for (const s of [-1, 1]) {
+      tuft(s * 13.21, 0, 1.15, 1.32, 0.94);
+      tuft(s * 13.57, 0.16, 0.79, 1.58, 0.74);
+      tuft(s * 14.84, -sign * 0.28, 0.91, 0.61, 0.68);
+      tuft(s * 16.43, 0, 1.04, 0.76, 0.91);
+      for (let i = 0; i < 6; i++) tuft(s * (10.37 + i * 0.97), sign * 0.59, 0.61, 0.28 + i * 0.031, 0.42);
+    }
+  }
+}
+
+// A shallow coursed wall and separately bedded caps. Set the weeps
+// in the bottom course, just above the grade of the lawn.
+function gardenWall(mass, x, bed, sign) {
+  const p = u => [x - sign * u, bed + sign * 1.32];
+  const { band, panel } = face(mass, p(-foot), p(foot));
+  const pitch = foot / 12;
+  for (let i = 0; i < 24; i++) {
+    const a = pitch * i, b = a + pitch;
+    band(a + 0.006, b - 0.006, 0.012, 0.136, 0.014, stucco);
+    for (const start of [a, a + pitch / 2]) band(start + 0.005, start + pitch / 2 - 0.005, 0.15, 0.279, 0.018, stucco);
+    band(a + 0.006, b - 0.006, 0.29, 0.404, 0.052, lintel, -0.2);
+    if (i % 4 === 1) panel(a + 0.17, a + 0.26, 0.043, 0.094, recess, 0.022);
   }
 }
 
 // The survey includes the porticoes. Leave both of them open, with a
 // wall only behind the colonnade and along the two raised side edges.
-export function buildAcademy(mass, { box, top }, { stone, formwork }, glass, shadows, street) {
+export function buildAcademy(mass, { box, top }, { stone }, glass, shadows, street) {
   const x = (box.minX + box.maxX) / 2, z = (box.minZ + box.maxZ) / 2;
   const colliders = [];
   const wall = (u, v, a, b) => colliders.push({ name: 'wall', minX: u - a, maxX: u + a, minZ: v - b, maxZ: v + b });
   const slab = (u, v, a, b, base, top, tone) =>
     mass.block(rect(u, v, a, b), { base, top, tone, edges: false });
-  slab(x, z, deck, 7.14, 0, floor - 0.17, cornice);
+  slab(x, z, deck, 7.14, 0, floor - 0.17, stucco);
   slab(x, z, deck, 7.2, floor - 0.17, floor, lintel);
   shadows.pad(x, street, z, deck * 2, 14.28, 0, 2.3);
   const core = rect(x, z, 12.3, 6.68);
-  mass.block(core, { base: floor, top: 8.36, tone: lintel, edges: false });
+  mass.block(core, { base: floor, top: 8.36, tone: field, edges: false });
   wall(x, z, 12.53, 7.04);
   around(mass, core, (f, i) => {
-    brickFace(formwork, f.point(0), f.point(f.length), 8.36, exchangeStone, floor, { scale: 0.68 });
-    if (i % 2) entrance(f, glass);
+    if (i % 2) entrance(f);
     else sideWall(f, glass);
   });
   pediments(mass, x, z, top);
+  slab(x, z, 16.12, 0.165, top, top + 0.082, slate);
 
   // Low planted terraces step down from the plinth to the two lawns.
   // Stop at the ends of the cheek walls, clear of the axial walks.
-  const green = planting().color, leaves = hedge().color;
+  const green = planting().color;
   for (const sign of [-1, 1]) {
     const bed = z + sign * 8.47;
-    slab(x, bed, foot, 1.32, 0, 0.47, precast);
-    slab(x, bed, foot + 0.04, 1.36, 0.47, 0.59, lintel);
-    slab(x, bed, foot - 0.23, 1.1, 0.59, 0.62, green);
+    slab(x, bed, foot, 1.32, 0, 0.29, cornice);
+    slab(x, bed, foot, 1.31, 0.29, 0.37, lintel);
+    slab(x, bed, foot - 0.21, 1.13, 0.37, 0.378, green);
+    gardenWall(mass, x, bed, sign);
     wall(x, bed, foot, 1.32);
     shadows.pad(x, street, bed, 2 * foot, 2.64, 0, 1.12, 0.4);
-    for (let j = -9; j <= 9; j++) {
-      const h = 1.23 + 0.12 * Math.cos(j * 1.72) + (Math.abs(j) === 8 ? 0.38 : 0);
-      const crown = r => Array.from({ length: 9 }, (_, k) => {
-        const a = k * 2 * Math.PI / 9 + j;
-        return [x + j * 1.84 + 1.14 * r * Math.cos(a), bed + 0.94 * r * Math.sin(a)];
-      });
-      mass.loft(crown(0.92), crown(1), 0.62, 0.91, green);
-      mass.loft(crown(1), crown(0.61), 0.91, h, leaves, { cap: true });
-    }
 
     const u = x + sign * 15;
+    // Stone joints continue under the columns to the front edge.
+    for (let i = -2; i <= 2; i++) {
+      slab(x + sign * 14.14, z + i * 2.54, 1.59, 0.009, floor, floor + 0.004, cornice);
+    }
     for (let i = 0; i < 6; i++) {
       const v = z + (i - 2.5) * 2.54;
       const drum = (low, high, r, s) =>
         stone.add(new THREE.CylinderGeometry(s, r, high - low, 28), u, (low + high) / 2, v);
       drum(floor, 7.85, 0.6, 0.49);
-      drum(7.85, 7.94, 0.54, 0.54);
-      drum(7.94, 8.14, 0.51, 0.66);
+      drum(7.85, 7.89, 0.523, 0.523);
+      drum(7.89, 7.94, 0.505, 0.532);
+      drum(7.94, 8.06, 0.532, 0.638);
+      drum(8.06, 8.14, 0.638, 0.66);
       slab(u, v, 0.69, 0.69, 8.14, 8.36, lintel);
       shadows.disc(u, street + floor, v, 0.56, 0.48, 0.47);
       wall(u, v, 0.55, 0.55);
@@ -129,13 +229,20 @@ export function buildAcademy(mass, { box, top }, { stone, formwork }, glass, sha
     for (let i = 0; i < steps; i++) {
       const h = (steps - i) * rise;
       const t = x + sign * (deck + (i + 0.5) * tread);
-      slab(t, z, tread / 2, span, 0, h - 0.05, cornice);
-      slab(t, z, tread / 2, span, h - 0.05, h, lintel);
+      slab(t, z, tread / 2, span, 0, h - 0.05, FRONTAGE.roofs[0]);
+      // Stagger the joints and ease the leading edge without moving a tread.
+      const count = 5 + i % 2;
+      for (let j = 0; j < count; j++) {
+        const v = z + ((2 * j + 1) / count - 1) * span;
+        mass.loft(rect(t, v, tread / 2, span / count - 0.004),
+          rect(t, v, tread / 2 - 0.009, span / count - 0.009), h - 0.05, h,
+          j % 2 ? FRONTAGE.roofs[2] : cornice, { cap: true });
+      }
     }
     shadows.pad(mid, street, z, foot - deck, span * 2, 0, 0.76, 0.34);
     for (const side of [-1, 1]) {
       const v = z + side * (span + 0.74);
-      slab(mid, v, (foot - deck) / 2, 0.74, 0, floor, precast);
+      slab(mid, v, (foot - deck) / 2, 0.74, 0, floor, FRONTAGE.roofs[2]);
       slab(mid, v, (foot - deck) / 2 + 0.05, 0.79, floor, floor + 0.12, lintel);
       wall(mid, v, (foot - deck) / 2, 0.74);
       wall(x + sign * 14, z + side * 7.07, 1.75, 0.12);
@@ -150,27 +257,53 @@ export function buildAcademy(mass, { box, top }, { stone, formwork }, glass, sha
   return { groundAt, colliders };
 }
 
+// Joint both banks of the flags at the same points as the granite.
+// Offset each station along the bisector so the joints stay closed
+// as Charlotte curves away from the garden towards the boulevard.
+function gardenBend({ downtown, borders }, edge, kerbs, mass, scupper) {
+  const angles = edge.slice(1).map(([x, z], i) => Math.atan2(z - edge[i][1], x - edge[i][0]));
+  const stations = edge.map(([x, z], i) => {
+    const before = angles[i - 1] ?? angles[0], after = angles[i] ?? before;
+    const angle = (before + after) / 2;
+    const scale = 1 / Math.cos((after - before) / 2);
+    return d => [x - (d - 0.15) * scale * Math.sin(angle), z + (d - 0.15) * scale * Math.cos(angle)];
+  });
+  kerbs.ribbon(edge, 0.68, false);
+  sidewalkCurb(mass, stations, 0.3, false, false);
+  borders.push({ stations, width: 0.3 });
+  for (const i of [1, 3, 7]) {
+    const { point, length } = edgeFrame(stations[i](0), stations[i + 1](0));
+    scupper(mass, point(length - 2.6), point(length - 0.6));
+  }
+  // Start at the last joint of the arts centre walk. Bow the flags
+  // around the signal base to meet the diagonal path beyond it.
+  const points = [[141, 121.7], ...stations.slice(3, -1).map(at => at(1.5)),
+    [180.34, 113.92], [182.63, 113.63], [184.9, 111.83], [187.24, 108.4]];
+  const first = downtown.length;
+  panels(downtown, points, 1.94);
+  for (const run of downtown.slice(first)) run.promenade = true;
+  return stations;
+}
+
 // Turn the south gutter of East Charlotte towards St Paul's. Leave the
 // crossing at Bank and the diagonal across the boulevard at grade.
-export function academyGround({ brick, walks, grass }, kerbs, asphalt, mass, corner) {
+export function academyGround(avenues, kerbs, asphalt, mass, corner, scupper) {
+  const { brick, walks, grass, landings, downtown } = avenues;
   // Bow the gutter outward at the glazed stair to leave the full
   // width of the Charlotte flags clear on the way to the garden.
   const edge = [corner, [115, 120.05], [141, 120.44], [150, 120.05],
     [156, 119.4], [162.6, 118.17], [167, 116.83], [171.2, 115.42], [177, 112.76], [182.4, 109.96]];
-  const frontage = edge.slice(0, 3);
-  kerbs.ribbon(frontage, 0.68, false);
-  sidewalkCurb(mass, frontage.map(([x, z]) => d => [x, z - 0.15 + d]), 0.3, false, false);
-  curb(edge.slice(2), kerbs, mass);
+  const stations = gardenBend(avenues, edge, kerbs, mass, scupper);
   asphalt.shape([...edge, [181.3, 108.1], [169.1, 114.51], [162, 116.76], [150, 118.5], [90.14, 118.6]]);
-  walks.shape([...edge.map(([u, v]) => [u, v + 0.14]), [183, 111.89], [172.9, 117.4],
-    [160.5, 121], [147, 122.4], [115, 123.07], [90.14, 123.28]]);
+  walks.shape([...stations.map(at => at(0.29)), [184.15, 111.08], [185.82, 112.48],
+    [183.16, 114.66], [180.41, 115.08], ...stations.slice(2, -1).reverse().map(at => at(3.08)),
+    [115, 123.07], [90.14, 123.28]]);
 
-  // A brick court at each portico. The two walks around the block run
-  // uninterrupted between the lawns and meet the flared stair landings.
+  // Brick courts connect the two porticoes to the garden walks.
   brick.shape([[116, 122], [152, 121], [169, 116.7], [189, 107.6], [204, 121],
     [225, 149], [201, 166], [116, 165.9]]);
   grass.shape([[117, 124.6], [147, 124.03], [161, 122.63], [173.6, 118.69],
-    [190, 110.45], [193, 111.42], [200.36, 120.62], [190.21, 128.73], [117, 129.84]]);
+    [178.4, 116.54], [181, 115.62], [183.42, 115.17], [186.21, 113.1], [190, 110.45], [193, 111.42], [200.36, 120.62], [190.21, 128.73], [117, 129.84]]);
   grass.shape([[189, 133.27], [192, 133.23], [203.1, 124.63], [219.4, 144.52],
     [218.22, 145.84], [190.3, 145.1], [189, 143.8]]);
   grass.shape([[189.22, 151.38], [190.49, 150.08], [218.4, 150.69], [199, 163.1], [189.25, 162.88]]);
@@ -178,11 +311,17 @@ export function academyGround({ brick, walks, grass }, kerbs, asphalt, mass, cor
     [178.2, 141.62], [175.85, 139.29], [146.14, 139.29], [143.91, 141.52], [142, 141.52]]);
   grass.shape([[141.3, 153.73], [143.97, 153.73], [146.2, 156], [175.8, 156],
     [178.13, 153.73], [182, 153.73], [184.61, 156.34], [184.61, 162.96], [141.3, 162.5]]);
-  // Close the gaps between the mapped path ends and the landings.
   // At the boulevard the pavement passes south of the existing tree.
   walks.ribbon([[210.15, 148.05], [226.1, 148.4]], 2.4, false);
-  walks.ribbon([[141.34, 147.33], [142.6, 147.72]], 2.4, false);
+  // Carry the garden walks to the stair sills. The long files go
+  // through each junction and the branches stop on their brick edge.
+  panels(downtown, [[116.46, 131.91], [190.93, 130.9], [202.24, 122.1]], 2.4);
+  panels(downtown, [[186.42, 132.16], [186.55, 146.34]], 2.4);
+  panels(downtown, [[186.58, 148.74], [186.8, 163.63]], 2.4);
+  panels(downtown, [[180.34, 147.72], [186.56, 147.54], [210.15, 148.05]], 2.4);
   for (const [u, sign] of [[143, -1], [179, 1]]) {
-    walks.ribbon([[u, 147.72], [u + sign * 1.34, 147.72]], span * 2, false);
+    const length = sign < 0 ? 1.66 : 1.34;
+    landings.push({ length, width: span * 2, files: 6,
+      at: (t, d) => [u + sign * (length - t), 147.72 + sign * d] });
   }
 }

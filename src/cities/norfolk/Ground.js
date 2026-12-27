@@ -65,7 +65,7 @@ import { eastWalks } from './props/EastWalks.js';
 import { southWalks } from './props/SouthWalks.js';
 import { customHouse, customHouseId } from './landmarks/CustomHouse.js';
 import { martinsLane } from './landmarks/MartinsLane.js';
-import { academyId, buildAcademy } from './landmarks/NorfolkAcademy.js';
+import { academyId, academyGarden, buildAcademy } from './landmarks/NorfolkAcademy.js';
 import { canopyId, exhibitionCanopy } from './landmarks/ExhibitionCanopy.js';
 import { addBoulevard, bendFront, olneyFront, terraceLawns } from './landmarks/Boulevard.js';
 import { addEastBrambleton, eastCorner } from './landmarks/EastBrambleton.js';
@@ -464,6 +464,7 @@ export class Ground {
     arenaGardens(turf, shrubs, mass, shadows, STREET);
     const mosaic = hotelTerrace(avenues.walks, terrace, shrubs, shadows, STREET);
     garagePlanting(shrubs);
+    academyGarden(shrubs, shadows, STREET);
     poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
     this._lay(turf, surface.greenTurf(), 'Scope verge', 8, STREET, vergeRanges);
     const planting = shrubs.mesh(surface.galleryShrubs(), 'Scope podium planting');

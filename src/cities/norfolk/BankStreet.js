@@ -61,6 +61,47 @@ function garageWalks(roads, paths, { landings, downtown, brambleton }, station) 
   landings.push({ at: (t, d) => [x + t * span(d) / length, z - d], length, width });
 }
 
+// Fold the flags around the brick bay at the end of the service lane.
+// The two runs share a diagonal cut, with the granite following the
+// tighter inside radius. Both ends of the kerb drop to the apron.
+function garageCourt(mass, kerbs, { brick, landings, borders }, through) {
+  const corner = [54.79, 225.21], stair = [37.84, 250.02];
+  const join = section(through.pts.slice().reverse(), 1);
+  const edge = z => join(z, -through.width / 2)[0];
+  const width = 2.82, half = width / 2;
+  // Return the brick around the parking strip. The narrow row of
+  // flags at the deck wall follows the skew of the precast piers.
+  // Brick reserves space in the parking planner. Cut out the bay
+  // row and its drive, right up to the inside edge of the kerb.
+  brick.shape([[37.3, 214.74], [54.4, 214.74], [54.4, 254.2], [37.6, 254.2]],
+    [[[40.15, 217.92], [39.89, 243.68], [52.45, 243.85], [52.38, 218.08]]]);
+  const cross = (x, z, width) => {
+    const length = edge(z) - x;
+    landings.push({ width, length, at: (t, d) => [x + t * (edge(z - d) - x) / length, z - d] });
+  };
+  cross(...stair, width);
+  cross(71, 235.23, 3.92);
+  const start = stair[1] - half, run = start - corner[1];
+  landings.push({ width: 1.87, length: start - 214.82, files: 1,
+    at: (t, d) => [38.57 + t * 0.0145 + d, 214.82 + t] });
+  landings.push({ width: 2.16, length: run, files: 1, at: (t, d) => [
+    corner[0] + 0.21 * (1 - t / run) - d, start - t - d * t / run,
+  ] });
+  const end = 225.47, length = edge(end) - corner[0];
+  landings.push({ width: 2.16, length, files: 1, at: (t, d) => [
+    corner[0] + t - d * (1 - t / length), corner[1] + (end - corner[1]) * t / length - d,
+  ] });
+  const stations = [d => [52.45 + d, 240.8]];
+  for (let i = 0; i <= 10; i++) {
+    const a = i * Math.PI / 20;
+    stations.push(d => [54.42 - (2.04 - d) * Math.cos(a), 225.08 - (2.04 - d) * Math.sin(a)]);
+  }
+  stations.push(d => [72.65, 223.39 + d]);
+  kerbs.ribbon(stations.map(at => at(0.16)), 0.68, false);
+  sidewalkCurb(mass, stations, 0.32);
+  borders.push({ stations, width: 0.32 });
+}
+
 // Small clipped beds on either side of the court. Each paving joint
 // bisects the corner so the return stones meet along a single mitre.
 function stationBed(mass, plot, sign, { shrubs, shadows, street }) {
@@ -116,8 +157,14 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
   for (const [x, z, length, width] of [[66.25, 175.87, 7.6, 3.62], [50.11, 196, 24.34, 3.65]]) {
     landings.push({ at: (t, d) => [x + t, z - d], length, width });
   }
-  walks.ribbon([[59.02, 190], [59.35, 202.1]], 2.95, false);
   for (const sign of [-1, 1]) {
+    // Splay the last flags under the two door hoods, stopping each
+    // run at the border of the main path through the garden.
+    const length = 4.175;
+    landings.push({ width: 2.95, length, at: (t, d) => [
+      59.17 + sign * (0.16 * t / length + d * (1 + 0.38 * t / length)),
+      196 + sign * (1.825 + t),
+    ] });
     const plot = [[62, 2.29], [71.6, 2.29], [72.4, 3.09], [72.4, 4.16],
       [71.6, 4.96], [62, 4.96], [61.26, 4.22], [61.26, 3.03]].map(([x, d]) => [x, 196 + sign * d]);
     grass.shape(plot);
@@ -126,7 +173,6 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
   }
   brick.shape([[77, 279], [159, 279], [160, 291], [105, 292], [86, 308], [77, 305]]);
   walks.ribbon([[90.63, 184.27], [91.5, 204], [91.72, 221], [92.19, 269.24]], 2.46, false);
-  walks.ribbon([[71, 235.23], [77.23, 235.23]], 3.92, false);
   walks.shape([[102.5, 261.8], [114.6, 261.8], [114.6, 266.7], [118.7, 272.94],
     [98.4, 272.5], [102.5, 266.7]]);
   walks.ribbon([[92.1, 260.4], [103, 265.8]], 2.08, false);
@@ -139,9 +185,7 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
 
   // Wrap the paved court behind the projecting brick bay. Turn the
   // inside of the parking aisle without raising the through walk.
-  walks.ribbon([[55, 246.5], [54.79, 225.21], [72, 225.47], [76.86, 225.47]], 2.16, false);
-  curb([[54.77, 223.23], [72.65, 223.56]], kerbs, mass);
-  curb([[52.56, 225.43], [52.65, 240.8]], kerbs, mass);
+  garageCourt(mass, kerbs, avenues, paths.find(p => p.id === 407973506));
   turn((u, v) => [52.38 + u, 223.04 + v], 2.04);
   parishCourt(roads.find(r => r.id === 20587469), { brick, grass, walks }, kerbs, asphalt, mass, cross, lane);
 

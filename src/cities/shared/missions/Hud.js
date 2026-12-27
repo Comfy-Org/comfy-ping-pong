@@ -1,10 +1,12 @@
 import './missions.css';
 import { onAir } from './mode.js';
+import { Finishes } from './finish.js';
 
 /**
  * What's on the screen of all this, and it isn't much: a small count in the top right corner, a
  * line under it while a mission's under way, a toast when something's found, and (J, or a tap on
- * the count) the list.
+ * the count) the list. When a mission or an Easter egg is finished, that line is its own for a few
+ * seconds: a tick by its name, and a short note under it (finish.js).
  *
  * It's a layer inside the game's own HUD (ui/HUD.js: `.hud`), so whatever puts that away puts
  * this away with it. And it's never on the stream: Missions.js doesn't make one there, show()
@@ -16,7 +18,9 @@ import { onAir } from './mode.js';
  *   hud.update(dt)                       each frame it's showing (the toasts keep the game's time, and
  *                                        a mission against the clock has its time left beside its name)
  *   hud.tally(tally, current)            the count, and the mission under way
- *   hud.found(entry, tally, current)     a find's toast
+ *   hud.way(way)                         which way that mission goes next, and how far (Missions.js: _way)
+ *   hud.found(entry, tally, current)     a find's toast; and, for a mission or an Easter egg, its line
+ *   hud.forget()                         what's found was forgotten: nothing's finished after all
  *   hud.step(entry, done, total, step)   a mission's getting somewhere
  *   hud.lapse(entry, current)            …or running out of time
  */
@@ -39,6 +43,15 @@ export const time = (seconds) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
+/** How far, as it's said: to the nearest 5 m close by, 10 m further off, and a tenth of a kilometre beyond that. */
+export const far = (metres) => {
+  if (metres >= 995) return `${(metres / 1000).toFixed(1)} km`;
+  const step = metres < 100 ? 5 : 10;
+  return `${Math.max(step, Math.round(metres / step) * step)} m`;
+};
+/** The arrow turns in steps of this many degrees: no finer than can be seen, so it isn't written on every frame. */
+const TURN = 5;
+
 const el = (tag, cls, text) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -57,6 +70,11 @@ export class Hud {
     this.rows = rows;
     this.clock = clock;
     this._clock = '';
+    this._far = '';
+    this._turn = null;
+    /** The mission under way, as it was last told (Engine.current), and what's just been finished. */
+    this._current = null;
+    this.finishes = new Finishes();
     this.queue = [];
     this._now = null;
     this._fresh = 0;
@@ -72,8 +90,12 @@ export class Hud {
     this.chip.append(el('i', 'mh-gem'), (this.count = el('span', 'mh-count', '0/0')));
     this.track = el('div', 'mh-track');
     this.track.hidden = true;
-    this.track.append((this.trackTitle = el('span', 'mh-track-title')), (this.trackCount = el('span', 'mh-track-count')), (this.trackClock = el('span', 'mh-track-clock')), el('i', 'mh-bar'));
-    this.trackClock.hidden = true;
+    this.trackWay = el('span', 'mh-track-way');
+    this.trackWay.append((this.trackArrow = el('i', 'mh-arrow')), (this.trackFar = el('span', 'mh-far')));
+    this.trackWay.hidden = this.trackArrow.hidden = true;
+    this.trackDone = el('span', 'mh-track-done');
+    this.track.append((this.trackTitle = el('span', 'mh-track-title')), (this.trackCount = el('span', 'mh-track-count')), this.trackWay, (this.trackClock = el('span', 'mh-track-clock')), this.trackDone, el('i', 'mh-bar'));
+    this.trackClock.hidden = this.trackDone.hidden = true;
     this.trackBar = this.track.lastChild.appendChild(el('b'));
     this.card = el('div', 'mh-toast');
     this.card.setAttribute('role', 'status');
@@ -125,6 +147,9 @@ export class Hud {
   /** Each frame it's showing: the toasts take their turns, and a clock runs down. */
   update(dt) {
     if (this._fresh > 0 && (this._fresh -= dt) <= 0) this.chip.classList.remove('fresh');
+    // What's just been finished has the line for a while; a race that's under way has it back sooner.
+    if (this.finishes.now && this.clock()) this.finishes.hurry();
+    if (this.finishes.update(dt)) this._line();
     if (!this.track.hidden) this._tick();
     const now = this._now;
     if (now) {
@@ -139,13 +164,33 @@ export class Hud {
 
   /** The time left to the mission under way, if it's against the clock: beside its name, and written again only when it's another second. */
   _tick() {
-    const c = this.track.hidden ? null : this.clock();
+    const c = this.track.hidden || this.finishes.now ? null : this.clock();
     const text = c ? time(c.left) : '';
     if (text === this._clock) return;
     this._clock = text;
     this.trackClock.textContent = text;
     this.trackClock.hidden = !text;
     this.track.classList.toggle('hurry', !!c && c.left <= HURRY);
+  }
+
+  /**
+   * Which way the mission under way goes next, beside its name: an arrow turned from straight
+   * ahead (up is the way the eye is turned), and how far. `way`: { metres, turn, here, look }, or
+   * null for nothing. In the place it's "here"; in a view's place it's "look", and the arrow is
+   * to what's looked at. Written again only when what it says has changed.
+   */
+  way(way) {
+    // (Nowhere to go for what's finished: the line is its own just now.)
+    if (this.finishes.now) way = null;
+    const text = !way ? '' : way.look ? 'look' : way.here ? 'here' : far(way.metres);
+    const turn = way && way.turn !== null && way.turn !== undefined ? (Math.round((way.turn * 180) / Math.PI / TURN) * TURN + 360) % 360 : null;
+    if (text === this._far && turn === this._turn) return;
+    this._far = text;
+    this._turn = turn;
+    this.trackWay.hidden = !text;
+    this.trackFar.textContent = text;
+    this.trackArrow.hidden = turn === null;
+    if (turn !== null) this.trackArrow.style.setProperty('--turn', `${turn}deg`);
   }
 
   _put(t) {
@@ -175,17 +220,38 @@ export class Hud {
     this.count.textContent = `${tally.found}/${tally.total}`;
     this.chip.setAttribute('aria-label', `${this.heading}: ${tally.found} of ${tally.total} found. Press J for the list.`);
     this.chip.classList.toggle('all', tally.total > 0 && tally.found === tally.total);
-    this.track.hidden = !current;
-    if (current) {
-      this.trackTitle.textContent = current.title;
-      this.trackCount.textContent = `${current.done}/${current.total}`;
-      this.trackBar.style.width = `${Math.round((current.done / current.total) * 100)}%`;
-    }
-    this._tick();
+    this._current = current;
+    this._line();
     if (!this.list.hidden) this._draw();
   }
 
+  /**
+   * The line under the count. What's just been finished has it for a few seconds: its name with a
+   * tick, all its steps counted, and its note underneath. Otherwise it's the mission under way's.
+   */
+  _line() {
+    const done = this.finishes.now;
+    const now = done ? { title: done.title, done: done.steps, total: done.steps } : this._current;
+    this.track.hidden = !now;
+    this.track.classList.toggle('done', !!done);
+    if (done) this.track.dataset.kind = done.kind;
+    else delete this.track.dataset.kind;
+    this.trackDone.textContent = done ? done.note : '';
+    this.trackDone.hidden = !done;
+    if (now) {
+      this.trackTitle.textContent = now.title;
+      // (An Easter egg has no steps to count.)
+      this.trackCount.textContent = now.total ? `${now.done}/${now.total}` : '';
+      this.trackCount.hidden = !now.total;
+      this.trackBar.style.width = `${now.total ? Math.round((now.done / now.total) * 100) : 100}%`;
+    }
+    if (done || !now) this.way(null);
+    this._tick();
+  }
+
   found(entry, tally, current = null) {
+    // (A race that's under way keeps the line: its clock isn't covered. The toast says what's found all the same.)
+    if (!this.clock()) this.finishes.add(entry);
     this.tally(tally, current);
     this.chip.classList.add('fresh');
     this._fresh = 6;
@@ -202,12 +268,19 @@ export class Hud {
     this.toast({ kind: 'lapse', id: entry.id, kicker: SAID.lapse, title: entry.title, note: 'Back to the start to try again.' });
   }
 
+  /** What's found was forgotten (Missions.js: reset): nothing's finished after all. */
+  forget() {
+    if (this.finishes.clear()) this._line();
+  }
+
   // ------------------------------------------------------------------ the list
 
   open(on) {
     on = !!on && !this.el.hidden;
     if (this.list.hidden === !on) return;
     this.list.hidden = !on;
+    // (missions.css: on a phone the open list has the room, and a finished thing's note gives it up.)
+    this.el.classList.toggle('listing', on);
     this.chip.setAttribute('aria-expanded', String(on));
     if (on) this._draw();
   }
@@ -265,8 +338,12 @@ export class Hud {
     return {
       shown,
       count: this.count.textContent,
-      track: this.track.hidden ? null : `${this.trackTitle.textContent} ${this.trackCount.textContent}`,
+      track: this.track.hidden ? null : `${this.trackTitle.textContent} ${this.trackCount.textContent}`.trim(),
+      // (What's just been finished, while it has the line: as it's written there.)
+      done: this.track.hidden || !this.finishes.now ? null : { id: this.finishes.now.id, kind: this.finishes.now.kind, title: this.trackTitle.textContent, note: this.trackDone.textContent },
       clock: this.track.hidden || this.trackClock.hidden ? null : this.trackClock.textContent,
+      // (Which way, as it's drawn: degrees round to the right from straight ahead, or null with no arrow.)
+      way: this.track.hidden || this.trackWay.hidden ? null : { text: this.trackFar.textContent, turn: this.trackArrow.hidden ? null : this._turn },
       hurry: !this.track.hidden && this.track.classList.contains('hurry'),
       toast: this._now && !this._now.going ? { kind: this._now.kind, kicker: this._now.kicker, title: this._now.title } : null,
       waiting: this.queue.length,

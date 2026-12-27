@@ -68,6 +68,101 @@ const put = (page, x, z, wait = 500) =>
     await new Promise((r) => setTimeout(r, wait));
   }, [x, z, wait]);
 
+/** Turn the eye toward a point, or so far round from it (radians; more is further round to the left), as a drag would: the camera's behind the walker, looking along -(sin yaw, cos yaw). */
+const face = (page, x, z, off = 0) =>
+  page.evaluate(([x, z, off]) => {
+    const w = game.players[game.localSide].walk;
+    game.explore.yaw = Math.atan2(w.pos.x - x, w.pos.z - z) + off;
+    game.explore.pitch = 0.1;
+  }, [x, z, off]);
+/** How far the game's own camera is turned from a point, as it was last drawn (degrees). */
+const turned = (page, x, z) =>
+  page.evaluate(([x, z]) => {
+    const m = game.camera.matrixWorld.elements;
+    const w = game.players[game.localSide].walk;
+    const a = Math.atan2(-m[8], -m[10]) - Math.atan2(x - w.pos.x, z - w.pos.z);
+    return Math.round(Math.abs(((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * (180 / Math.PI));
+  }, [x, z]);
+/**
+ * Which way the tracker points, as it's on the screen: what it says, how far round its arrow is
+ * drawn (degrees to the right of straight up, from the arrow's own computed transform), whether
+ * it's inside the tracker's line and the line inside the screen; and where the Engine says the
+ * mission under way goes next, with how far that is from the walker.
+ */
+const pointing = (page) =>
+  page.evaluate(() => {
+    const m = game.missions;
+    const w = game.players[game.localSide].walk;
+    const to = m.engine.way();
+    const shown = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
+    const track = document.querySelector('.mh-track');
+    const way = document.querySelector('.mh-track-way');
+    const arrow = document.querySelector('.mh-arrow');
+    const title = document.querySelector('.mh-track-title');
+    const t = track.getBoundingClientRect();
+    const r = way.getBoundingClientRect();
+    const mt = /matrix\(([^,]+),([^,]+)/.exec(getComputedStyle(arrow).transform);
+    return {
+      to,
+      metres: to ? Math.hypot(to.x - w.pos.x, to.z - w.pos.z) - to.r : null,
+      text: shown(way) ? way.textContent : null,
+      arrow: shown(arrow),
+      drawn: shown(arrow) && mt ? (Math.round((Math.atan2(+mt[2], +mt[1]) * 180) / Math.PI) + 360) % 360 : shown(arrow) ? 0 : null,
+      hud: m.state.hud.way,
+      track: m.state.hud.track,
+      inside: shown(way) && r.left >= t.left && r.right <= t.right && t.left >= 0 && t.right <= innerWidth,
+      title: Math.round(title.getBoundingClientRect().width),
+      cut: title.scrollWidth > title.clientWidth,
+    };
+  });
+/**
+ * The tracker's line as it's on the screen while something that's just been finished has it: what
+ * it says (its name, its count if it has one, its note), whether its tick and its full bar are
+ * drawn and in what colour, and whether all of it is inside the line and the line inside the
+ * screen with nothing cut. `done` is what Hud.js says it's showing (null if nothing is).
+ */
+const finished = (page) =>
+  page.evaluate(() => {
+    const shown = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
+    const hud = game.missions.state.hud;
+    const track = document.querySelector('.mh-track');
+    const title = track.querySelector('.mh-track-title');
+    const count = track.querySelector('.mh-track-count');
+    const note = track.querySelector('.mh-track-done');
+    const bar = track.querySelector('.mh-bar');
+    const t = track.getBoundingClientRect();
+    const n = note.getBoundingClientRect();
+    const tick = getComputedStyle(title, '::before');
+    return {
+      done: hud.done,
+      track: hud.track,
+      clock: hud.clock,
+      way: hud.way,
+      is: shown(track) && track.classList.contains('done'),
+      kind: track.dataset.kind ?? null,
+      title: title.textContent,
+      count: shown(count) ? count.textContent : null,
+      note: shown(note) ? note.textContent : null,
+      // (Under the name, not beside it; the whole of it, inside the line; and the line on the screen.)
+      under: shown(note) && n.top >= title.getBoundingClientRect().bottom - 1,
+      inside: t.left >= 0 && t.right <= innerWidth && t.top >= 0 && (!shown(note) || (n.left >= t.left && n.right <= t.right && n.bottom <= t.bottom && note.scrollWidth <= note.clientWidth)),
+      cut: title.scrollWidth > title.clientWidth,
+      lines: shown(note) ? Math.round(n.height / parseFloat(getComputedStyle(note).lineHeight)) : 0,
+      tick: tick.content !== 'none' && tick.borderBottomStyle === 'solid' ? tick.borderBottomColor : null,
+      bar: Math.round((bar.firstChild.getBoundingClientRect().width / bar.getBoundingClientRect().width) * 100),
+      box: { x: Math.round(t.left), y: Math.round(t.top), w: Math.round(t.width), h: Math.round(t.height) },
+    };
+  });
+/** Whatever's just been finished has had its say: the tracker's line is the mission under way's again (or gone). */
+const settled = (page, timeout = 20000) => page.waitForFunction(() => !game.missions.state.hud.done, null, { timeout }).then(() => true, () => false);
+/** …or it's the turn of this one. */
+const turnOf = (page, id, timeout = 12000) => page.waitForFunction((id) => game.missions.state.hud.done?.id === id, id, { timeout }).then(() => true, () => false);
+const MINT = 'rgb(124, 247, 197)';
+const GOLD = 'rgb(255, 198, 58)';
+
+/** How far round one bearing is from another (degrees, both 0 to 360). */
+const offBy = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+
 /** What's on the screen of it, and what it knows. */
 const look = (page) =>
   page.evaluate(() => {
@@ -294,6 +389,39 @@ if (only.includes('norfolk')) {
     await put(page, -14.8, 27);
     const dome = await look(page);
     check('[norfolk] walking up to the dome finds it and nothing else, and is the first of the plaza’s three', found(dome, 'great-dome') && dome.state.tally.found === 2 && dome.state.current?.id === 'plaza-rounds' && dome.state.current.done === 1 && dome.state.hud.track === 'Plaza Rounds 1/3', JSON.stringify([dome.state.tally.found, dome.state.current, dome.state.hud.track]));
+    // The tracker points the way: to whichever of the plaza's other two is nearer, round from where the camera's turned.
+    {
+      const said = (metres) => (metres >= 995 ? `${(metres / 1000).toFixed(1)} km` : `${Math.max(metres < 100 ? 5 : 10, Math.round(metres / (metres < 100 ? 5 : 10)) * (metres < 100 ? 5 : 10))} m`);
+      const first = await pointing(page);
+      const at = first.to ? [first.to.x, first.to.z] : [0, 0];
+      const off = async (by) => {
+        await face(page, ...at, by);
+        await sleep(450);
+        return { ...(await pointing(page)), by: await turned(page, ...at) };
+      };
+      const ahead = await off(0);
+      const right = await off(Math.PI / 2); // (the camera turned a quarter round to the left: what was ahead is on the right)
+      const left = await off(-Math.PI / 2);
+      const behind = await off(Math.PI);
+      // How far it is to each of the other two from here, worked out again from the pack: to the edge of a round place, or of a box.
+      const others = await page.evaluate(() => {
+        const w = game.players[game.localSide].walk.pos;
+        return game.missions.pack.entries.filter((e) => ['reflecting-pool', 'colonnade'].includes(e.id)).map(({ id, trigger: t }) => {
+          if (t.type === 'near') return { id, metres: Math.hypot(t.at[0] - w.x, t.at[1] - w.z) - t.r };
+          const [x0, z0, x1, z1] = t.box;
+          return { id, metres: Math.hypot(Math.min(x1, Math.max(x0, w.x)) - w.x, Math.min(z1, Math.max(z0, w.z)) - w.z) };
+        });
+      });
+      const nearer = others.sort((a, b) => a.metres - b.metres)[0];
+      check('[norfolk] with a mission under way the tracker points the way: to the nearer of the plaza’s other two, and how far it is', !!first.to && first.to.id === 'plaza-rounds' && others.length === 2 && nearer.metres > 5 && Math.abs(first.metres - nearer.metres) < 0.01 && ahead.text === said(nearer.metres) && ahead.inside && ahead.track === 'Plaza Rounds 1/3', `${ahead.track}, “${ahead.text}” for ${nearer.metres.toFixed(1)} m to ${nearer.id} (${others.map((o) => `${o.id} ${o.metres.toFixed(1)} m`).join(', ')}); in its line: ${ahead.inside}`);
+      check('[norfolk] its arrow is turned from straight ahead as the place is from where the camera looks: up when it’s ahead, right, left, and down when it’s behind', ahead.arrow && offBy(ahead.drawn, 0) <= 6 && offBy(right.drawn, 90) <= 6 && offBy(left.drawn, 270) <= 6 && offBy(behind.drawn, 180) <= 6 && [ahead, right, left, behind].every((w) => w.hud?.turn === w.drawn), [ahead, right, left, behind].map((w) => `camera ${w.by}° off: arrow ${w.drawn}°`).join('; '));
+      if (SHOTS) {
+        await off(-0.9);
+        await page.screenshot({ path: path.join(OUT, 'missions-way.png') });
+      }
+      // Walked into the place with nothing more to do there but be found: by then the mission has moved on to the next.
+      await face(page, ...at, 0);
+    }
     // The plaza's second mission waits for its first: the list says so, and standing on its first step does nothing.
     await page.keyboard.press('j');
     await sleep(250);
@@ -312,11 +440,27 @@ if (only.includes('norfolk')) {
     await sleep(400);
     const wished = await look(page);
     check('[norfolk] F (the real key) finds the Easter egg, and its spot is gone', found(wished, 'wishing-pool') && !wished.mine.includes('Make a wish') && !/Make a wish/.test(wished.prompt), `prompt: “${wished.prompt}”; spots: ${wished.mine.join(', ') || 'none'}`);
+    // Finished, it has the tracker's line for a few seconds: its name with a tick, and its own short note under it.
+    const lines = await page.evaluate(() => Object.fromEntries(game.missions.pack.entries.filter((e) => e.done).map((e) => [e.id, e.done])));
+    const egg = await finished(page);
+    check('[norfolk] an Easter egg that’s finished has the tracker’s line: its name with a gold tick, no steps to count, and its own note under it, all on the screen', egg.done?.id === 'wishing-pool' && egg.done.kind === 'egg' && egg.is && egg.kind === 'egg' && egg.title === 'Wishing Pool' && egg.track === 'Wishing Pool' && egg.count === null && egg.note === lines['wishing-pool'] && egg.note === 'It won’t come true if it’s told.' && egg.under && egg.inside && !egg.cut && egg.tick === GOLD && egg.bar === 100 && egg.way === null && egg.clock === null, JSON.stringify(egg));
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-done-egg.png') });
     await put(page, 46, 62);
     const hall = await look(page);
     const heard = await page.evaluate(() => window.__said);
     check('[norfolk] the colonnade is the third: the mission’s done, and the game’s bus has said every step', found(hall, 'colonnade') && found(hall, 'plaza-rounds') && heard.join() === 'found the-plaza,found great-dome,step plaza-rounds 1/3,found reflecting-pool,step plaza-rounds 2/3,found wishing-pool,found colonnade,found plaza-rounds', heard.join(', '));
     check('[norfolk] what’s kept is ids and times, and nothing else', !!hall.kept && hall.kept.v === 1 && Object.keys(hall.kept).sort().join() === 'found,parts,v' && Object.values(hall.kept.found).every((v) => Number.isInteger(v)) && Object.keys(hall.kept.found).length === hall.state.tally.found && hall.state.tally.found === 6, JSON.stringify(hall.kept));
+
+    // The mission's done while the egg still has the line: it waits its turn, has it, and gives it up.
+    const still = await finished(page);
+    const turn = await turnOf(page, 'plaza-rounds');
+    await sleep(300);
+    const rounds = await finished(page);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-done.png') });
+    check('[norfolk] a mission that’s finished has it in its turn: its name with a mint tick, every step counted, its bar full, and its own note', still.done?.id === 'wishing-pool' && turn && rounds.done?.kind === 'mission' && rounds.is && rounds.kind === 'mission' && rounds.track === 'Plaza Rounds 3/3' && rounds.count === '3/3' && rounds.note === lines['plaza-rounds'] && rounds.note === 'Dome, pool and colonnade: the plaza, all of it.' && rounds.under && rounds.inside && !rounds.cut && rounds.lines === 1 && rounds.tick === MINT && rounds.bar === 100 && rounds.way === null, JSON.stringify(rounds));
+    const gone = await settled(page, 12000);
+    const bare = await finished(page);
+    check('[norfolk] and then the line is gone: no mission is under way, and nothing more is said of the one that’s done', gone && bare.done === null && bare.track === null && !bare.is && bare.note === null, JSON.stringify({ done: bare.done, track: bare.track, is: bare.is, note: bare.note }));
 
     // The toasts take turns, and are gone again.
     const quiet = await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0 && !document.querySelector('.mh-toast.show'), null, { timeout: 40000 }).then(() => true, () => false);
@@ -396,6 +540,8 @@ if (only.includes('norfolk')) {
     await page.evaluate(() => (window.__said.length = 0));
     for (const [x, z] of [[-14.8, -101.1], [49.2, -37.1], [-14.8, 26.9], [-78.8, -37.1]]) await put(page, x, z, 350);
     const round = await page.evaluate(() => window.__said);
+    const circled = Date.now();
+    const circle = await finished(page);
     check('[norfolk] once round the dome is the second mission, said a side at a time', round.join() === 'step full-circle 1/4,step full-circle 2/4,step full-circle 3/4,found full-circle', round.join(', '));
 
     {
@@ -409,6 +555,10 @@ if (only.includes('norfolk')) {
       await put(page, ...LAP[0], 400);
       const early = await page.evaluate(() => [...window.__said]);
       const marks = await heardOf('step victory-lap 1/5', 6000);
+      // Full Circle has the line when the race's clock comes up: it's read, and then the race has it, sooner than the line would have gone of itself.
+      const gave = await settled(page, 6000);
+      const gaveIn = Date.now() - circled;
+      check('[norfolk] a race that’s next has the line back as soon as its clock is up: what’s finished stays to be read, and no longer', circle.done?.id === 'full-circle' && circle.track === 'Full Circle 4/4' && circle.note === lines['full-circle'] && gave && gaveIn < 5500, `“${circle.note}” (${circle.track}) gave way ${gaveIn} ms after it was read`);
       await sleep(1500);
       const ready = await hud();
       check('[norfolk] the lap’s start is a second of standing on the dome’s north side: not sooner; and the tracker shows the whole of its time, held', early.length === 0 && marks && ready.track === 'Victory Lap 1/5' && ready.clock === '1:30' && !ready.hurry && ready.clock2?.left === 90, JSON.stringify({ early, track: ready.track, clock: ready.clock, left: ready.clock2?.left }));
@@ -432,6 +582,9 @@ if (only.includes('norfolk')) {
       const lap = await page.evaluate(() => window.__said);
       const after = await hud();
       check('[norfolk] back at the north side it’s done, said a side at a time, and the clock is gone', lapped && lap.join() === 'step victory-lap 1/5,step victory-lap 2/5,step victory-lap 3/5,step victory-lap 4/5,found victory-lap' && after.clock === null && after.clock2 === null, `${lap.join(', ')}; clock: ${after.clock}`);
+      const won = await finished(page);
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-done-race.png') });
+      check('[norfolk] the race that’s run has the line itself: all five steps, and its note where its clock was', won.done?.id === 'victory-lap' && won.track === 'Victory Lap 5/5' && won.note === lines['victory-lap'] && won.note === 'Round in time, with breath to spare.' && won.inside && won.tick === MINT && won.clock === null && won.way === null, JSON.stringify({ done: won.done, track: won.track, inside: won.inside, tick: won.tick }));
       // The other way round, from the same standing start: nothing said of it until it's done.
       await page.evaluate(() => (window.__said.length = 0));
       await put(page, 30, 78, 300);
@@ -440,6 +593,9 @@ if (only.includes('norfolk')) {
       const wrong = await heardOf('found widdershins', 6000);
       const west = await page.evaluate(() => window.__said);
       check('[norfolk] the lap the other way round is an Easter egg, with nothing said on the way', wrong && west.join() === 'found widdershins', west.join(', '));
+      const second = await turnOf(page, 'widdershins');
+      const egg2 = await finished(page);
+      check('[norfolk] and it has the line after the lap that was run the right way: one at a time', second && egg2.kind === 'egg' && egg2.track === 'Widdershins' && egg2.note === lines.widdershins && egg2.inside && egg2.tick === GOLD, JSON.stringify({ done: egg2.done, track: egg2.track, inside: egg2.inside }));
     }
 
     // The second set: the parts of town built out since the first. Each is a long way off, so each is waited for.
@@ -479,37 +635,27 @@ if (only.includes('norfolk')) {
 
     // The third set: views. A place to stand and a thing to look at from it (a trigger's `facing`).
     const views = await page.evaluate(() => game.missions.pack.entries.filter((e) => e.kind === 'discovery' && e.trigger.facing).map((e) => ({ id: e.id, at: e.trigger.at, facing: e.trigger.facing, arc: e.trigger.arc })));
-    /** Turn the eye toward a point, or so far round from it (radians), as a drag would: the camera's behind the walker, looking along -(sin yaw, cos yaw). */
-    const face = (x, z, off = 0) =>
-      page.evaluate(([x, z, off]) => {
-        const w = game.players[game.localSide].walk;
-        game.explore.yaw = Math.atan2(w.pos.x - x, w.pos.z - z) + off;
-        game.explore.pitch = 0.1;
-      }, [x, z, off]);
-    /** How far the game's own camera is turned from a point, as it was last drawn (degrees). */
-    const turned = (x, z) =>
-      page.evaluate(([x, z]) => {
-        const m = game.camera.matrixWorld.elements;
-        const w = game.players[game.localSide].walk;
-        const a = Math.atan2(-m[8], -m[10]) - Math.atan2(x - w.pos.x, z - w.pos.z);
-        return Math.round(Math.abs(((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * (180 / Math.PI));
-      }, [x, z]);
     await page.evaluate(() => (window.__said.length = 0));
+    // (Crosstown and the egg in the jets have just been finished: the line is theirs until they've had their say.)
+    await settled(page, 20000);
     const seen = [];
     for (const v of views) {
       // Stood there with the eye turned well away: nothing, for as long as would have found it twice over.
       await put(page, ...v.at, 100);
-      await face(...v.facing, 1.9);
+      await face(page, ...v.facing, 1.9);
       await sleep(3200);
-      const away = { by: await turned(...v.facing), found: await page.evaluate((id) => window.__said.includes(`found ${id}`), v.id) };
+      const away = { by: await turned(page, ...v.facing), found: await page.evaluate((id) => window.__said.includes(`found ${id}`), v.id), way: await pointing(page) };
       // Turned toward it: found.
-      await face(...v.facing);
+      await face(page, ...v.facing);
       const got = await told(`found ${v.id}`, 10000);
-      const by = await turned(...v.facing);
+      const by = await turned(page, ...v.facing);
       if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-view-${v.id}.png`) });
-      seen.push({ id: v.id, ok: got && !away.found && away.by > v.arc && by < v.arc, say: `${v.id}: nothing ${away.by}° off, ${got ? 'found' : 'NOT FOUND'} ${by}° off` });
+      seen.push({ id: v.id, ok: got && !away.found && away.by > v.arc && by < v.arc, say: `${v.id}: nothing ${away.by}° off, ${got ? 'found' : 'NOT FOUND'} ${by}° off`, way: away.way, by: away.by });
     }
     check('[norfolk] a view is nothing with the eye turned away from it, and found with the eye turned toward it: all four', views.length === 4 && seen.every((v) => v.ok), seen.map((v) => v.say).join('; '));
+    // (With the first of them found, Postcards is under way: stood in the place of another with the eye turned away, the tracker says to look, and where.)
+    const looks = seen.slice(1);
+    check('[norfolk] stood in a view’s place with the eye turned away, the tracker says to look, and its arrow is to what’s looked at from there', looks.length === 3 && looks.every((v) => v.way.to?.id === 'postcards' && v.way.text === 'look' && v.way.arrow && Math.abs(offBy(v.way.drawn, 0) - v.by) <= 6), looks.map((v) => `${v.id}: “${v.way.text}”, arrow ${v.way.drawn}° with the camera ${v.by}° off (${v.way.track})`).join('; '));
     const cards = await page.evaluate(() => window.__said.filter((w) => w.includes('postcards')));
     check('[norfolk] and the four of them are Postcards, said a view at a time', cards.join() === 'step postcards 1/4,step postcards 2/4,step postcards 3/4,found postcards', cards.join(', '));
 
@@ -528,10 +674,10 @@ if (only.includes('norfolk')) {
     check('[norfolk] the Easter egg for looking into the sun looks where the scene has its sun', sun.off < 3, `${sun.off.toFixed(1)}° off the scene’s own sun (if the sun’s been moved, move SUNWARD in packs/norfolk.js)`);
     // On the river walk, looking a little along the shore: nothing. Into the sun, for as long as it asks: found.
     await put(page, sun.box[0] + 7, sun.box[1] + 7, 100);
-    await face(...sun.facing, 0.7);
+    await face(page, ...sun.facing, 0.7);
     await sleep(5200);
     const shy = await page.evaluate(() => !window.__said.includes('found golden-hour'));
-    await face(...sun.facing);
+    await face(page, ...sun.facing);
     const since = Date.now();
     const gold = await told('found golden-hour', 12000);
     const stared = Date.now() - since;
@@ -625,6 +771,8 @@ if (only.includes('phone')) {
     if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone.png') });
     // A mission under way has its line under the count: the list is at its lowest then.
     await put(page, -14.8, 27, 900);
+    const way = await pointing(page);
+    check('[phone] the mission’s line has its name whole, how far along, and which way, all of it on the screen', way.track === 'Plaza Rounds 1/3' && !!way.text && way.arrow && way.inside && !way.cut && way.title > 40, JSON.stringify({ track: way.track, way: way.text, arrow: way.drawn, inside: way.inside, title: way.title, cut: way.cut }));
     await page.tap('.mh-chip');
     await sleep(300);
     const open = await page.evaluate(() => {
@@ -643,6 +791,25 @@ if (only.includes('phone')) {
     await page.tap('.mh-chip');
     await sleep(300);
     check('[phone] and another shuts it, and the toast is where it was', await page.evaluate(() => document.querySelector('.mh-list').hidden && getComputedStyle(document.querySelector('.mh-toast')).display !== 'none'));
+    // The mission finished: its line is two lines deep for a few seconds, and has to fit beside the options button.
+    await put(page, -15, 76.5, 500);
+    await put(page, 46, 62, 600);
+    const won = await finished(page);
+    const beside = await look(page);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-done.png') });
+    check('[phone] a mission that’s finished has its name, its count and its note in the line, all of it on the screen and clear of the map and the options button', won.done?.id === 'plaza-rounds' && won.track === 'Plaza Rounds 3/3' && won.note === 'Dome, pool and colonnade: the plaza, all of it.' && won.under && won.inside && !won.cut && won.lines >= 1 && won.lines <= 2 && apart(won.box, beside.map) && apart(won.box, beside.more), JSON.stringify({ done: won.done, track: won.track, inside: won.inside, cut: won.cut, lines: won.lines, box: won.box }));
+    // With the list open the note gives its line up: the list is no lower than it was, and still stops short of the game's hint.
+    await page.tap('.mh-chip');
+    await sleep(300);
+    const listed = await page.evaluate(() => {
+      const l = document.querySelector('.mh-list').getBoundingClientRect();
+      const coach = document.querySelector('.tc-coach.look');
+      const up = !!coach && getComputedStyle(coach).display !== 'none' && !coach.classList.contains('done') && coach.getBoundingClientRect().width > 0;
+      return { done: game.missions.state.hud.done?.id ?? null, note: getComputedStyle(document.querySelector('.mh-track-done')).display, bottom: Math.round(l.bottom), coach: up ? Math.round(coach.getBoundingClientRect().top) : null, row: document.querySelector('.mh-row[data-id=plaza-rounds]')?.classList.contains('found') ?? false };
+    });
+    check('[phone] with the list open the note gives its line up to it: the list is where it was, short of the game’s own hint, and has the mission as found', listed.done === 'plaza-rounds' && listed.note === 'none' && listed.bottom === open.bottom && (listed.coach === null || listed.bottom < listed.coach) && listed.row, JSON.stringify(listed));
+    await page.tap('.mh-chip');
+    await sleep(200);
   }
   check('[phone] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
   await context.close();

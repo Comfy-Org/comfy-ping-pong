@@ -24,8 +24,9 @@ import { rows, turned, square } from './shapes.js';
  *
  * For a round room there are floors, carpets and ceilings laid over a ring or part of one
  * (ringFloor and the rest), with their pictures in metres like the square ones. For a room on
- * more than one storey (storeys.js) there's a railing that follows a stair, and `on()` to stand
- * pieces on a landing and get back what stops you up there, apart from what stops you below.
+ * more than one storey (storeys.js) there's a railing that follows a stair, a rail that follows
+ * a curve, and `on()` to stand pieces on a landing and get back what stops you up there, apart
+ * from what stops you below.
  */
 
 /**
@@ -231,6 +232,16 @@ export class Fitout {
     return this;
   }
 
+  /**
+   * A rail round a ring or part of one, `r` out from its middle: a handrail along a curved guard,
+   * a kerb, a skirting. `wide` across and `high` deep, its underside `up` above what the fit-out
+   * stands on, and every face of it there to be looked at. (Posts are railing()'s, or the building's.)
+   */
+  ringRail(surface, { cx, cz, r, from = 0, to = TURN }, up, { wide = 0.08, high = 0.08, every } = {}) {
+    this.of(surface).add(ringSlab(cx, cz, r - wide / 2, r + wide / 2, from, to, this.y + up, high, 1, every));
+    return this;
+  }
+
   // ---------------------------------------------------------------- what stands on the floor
 
   /** A backless bench: a walnut plinth, a cushion, a brass shoe. `length` along its own x. */
@@ -317,12 +328,14 @@ export class Fitout {
    * A railing: a post at each point ([x, y, z], y the height of what the post stands on there:
    * the scene's own, not above the fit-out's floor), and a rail from the top of each to the top of
    * the next. So it follows a stair as it climbs, given a point on every few treads, and runs level
-   * along a landing's edge. `stop`: it stops a walker too (a box along each length of it, on the
-   * plan); leave it off where the floor's own edge does that already.
+   * along a landing's edge. `top`: the rail's own surface, where it isn't the posts' (a brass rail
+   * on bronze posts). `stop`: it stops a walker too (a box along each length of it, on the plan);
+   * leave it off where the floor's own edge does that already.
    */
-  railing(points, { height = 1.02, surface = finish.brass, post = 0.07, rail = 0.09, stop = false } = {}) {
-    const batch = this.of(surface);
-    for (const [x, y, z] of points) batch.box(post, height, post, x, y, z);
+  railing(points, { height = 1.02, surface = finish.brass, top = surface, post = 0.07, rail = 0.09, stop = false } = {}) {
+    const posts = this.of(surface);
+    const batch = this.of(top);
+    for (const [x, y, z] of points) posts.box(post, height, post, x, y, z);
     for (let i = 1; i < points.length; i++) {
       const [ax, ay, az] = points[i - 1];
       const [bx, by, bz] = points[i];

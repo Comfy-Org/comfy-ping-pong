@@ -1,5 +1,6 @@
 import { brookeBays, rockefeller } from './Rockefeller.js';
 import { boushCourt } from './BoushCourt.js';
+import { annexRoof, hotelRoof } from './CityHallDetails.js';
 import { collegeShops } from './CollegeShops.js';
 import { FRONTAGE } from '../materials.js';
 import { bellTower, churchyard } from './SaintPaulsChurch.js';
@@ -154,7 +155,10 @@ export function northEdge(mass, bricks, decks, b, glass) {
       parkingRows(wall(6), eaves, 14, 7, [2, 13.4, 18.5, 30]);
       break;
     case 408624581: step(wall(3).rect(2, 26, -0.8, -10.3), 18.3, buff, 1); break;
-    case 407402097: hip(2, 0.3, 39.3, 0.2, 18.4, 12.6); break;
+    case 407402097:
+      hip(2, 0.3, 39.3, 0.2, 18.4, 12.6);
+      annexRoof(mass, wall(13), eaves);
+      break;
     case 407402144:
       step(wall(2).rect(0.7, 21, -19.5, -60), b.top, buff, 8);
       break;
@@ -165,6 +169,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
       const tower = [[2, 1], [18.7, 1], [18.7, 9.6], [25.8, 9.6], [25.8, 56.6],
         [50, 56.6], [50, 76.4], [2, 76.4]].map(([s, d]) => point(s, -d));
       step(tower, b.top, buff, 6, 6.6);
+      hotelRoof(mass, wall(3), b.top);
       around(mass, tower, ({ length, panel }) => {
         panel(0, length, b.top - 0.72, b.top, cornice, 0.06, lintel);
       });

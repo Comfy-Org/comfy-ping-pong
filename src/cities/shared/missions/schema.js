@@ -23,10 +23,17 @@
  *                                the street's CityChunks, cities/shared/CityChunks.js: get(id))
  *     effect: 'chime' }          what happens when it's found (effects.js; optional, or a list)
  *
+ *   A mission or an Easter egg may also have
+ *     done: 'a short line'       what the tracker says for a few seconds when it's finished
+ *                                (optional: finish.js has a plain line for one that doesn't say).
+ *                                A place has no such line: its note is what's said when it's found
+ *
  *   { id: 'full-circle', kind: 'mission', title: 'Full Circle', note: '…',
  *     steps: [{ title: 'North side', trigger: { … } }, … ],
- *     order: 'any' | 'sequence', within: 90 }   in any order (the default), or in this one; and,
+ *     order: 'any' | 'sequence', within: 90,    in any order (the default), or in this one; and,
  *                                               in order, within so many seconds of the first
+ *     guide: false }                            the tracker isn't to point the way to its next
+ *                                               step, as it does for any other (optional)
  *
  * A trigger says when. All distances are metres on the ground, in the street's own frame (x, z):
  *
@@ -66,7 +73,7 @@ export const LEAVES = Object.freeze(['near', 'area', 'zone', 'interact', 'found'
 export const GROUPS = Object.freeze(['all', 'any', 'sequence']);
 /** How much of anything a pack may have. (r, dwell, within: metres and seconds.) */
 export const LIMITS = Object.freeze({
-  entries: 200, title: 40, note: 100, hint: 70, label: 26, steps: 8, group: 8, depth: 3,
+  entries: 200, title: 40, note: 100, hint: 70, done: 60, label: 26, steps: 8, group: 8, depth: 3,
   near: [1, 80], interact: [0.6, 3], dwell: 30, within: 3600, effects: 4, arc: [5, 90],
 });
 
@@ -143,8 +150,10 @@ function entry(e, where, { ids, bounds, bad }) {
     title: words(e.title, `${where}.title`, LIMITS.title, bad),
     note: own(e, 'note') ? words(e.note, `${where}.note`, LIMITS.note, bad) : '',
     hint: own(e, 'hint') ? words(e.hint, `${where}.hint`, LIMITS.hint, bad) : '',
+    done: '',
     after: [],
     chunk: null,
+    guide: true,
     effect: null,
     steps: null,
     trigger: null,
@@ -157,6 +166,14 @@ function entry(e, where, { ids, bounds, bad }) {
   if (own(e, 'chunk')) {
     if (typeof e.chunk !== 'string' || !e.chunk) bad(where, 'chunk: the id of a piece of the city (the street’s CityChunks)');
     else out.chunk = e.chunk;
+  }
+  if (own(e, 'done')) {
+    if (e.kind === 'discovery') bad(where, 'done: only a mission or an Easter egg is finished (a place is found, and its note says so)');
+    else out.done = words(e.done, `${where}.done`, LIMITS.done, bad);
+  }
+  if (own(e, 'guide')) {
+    if (e.kind !== 'mission' || typeof e.guide !== 'boolean') bad(where, 'guide: true or false, and only on a mission (is the tracker to point the way to its next step?)');
+    else out.guide = e.guide;
   }
   if (own(e, 'effect')) {
     const effect = typeof e.effect === 'string' ? [e.effect] : e.effect;

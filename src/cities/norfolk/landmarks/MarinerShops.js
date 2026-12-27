@@ -50,8 +50,20 @@ export function marinerBays(f, top, pitch) {
   band(0, w, 4.01, 4.13, 0.59, t.precast);
   band(0, w, 7.41, 7.53, 0.183, t.cornice);
   band(0, w, top - 0.88, top - 0.65, 0.24, t.masonry[2]);
+  band(0, w, top - 0.68, top - 0.55, 0.34, t.cornice);
   for (let i = 0; i < 4; i++) {
     const a = i * pitch, b = a + pitch;
+    // Recess the paired upper lights behind a deep brick reveal.
+    band(a + 0.23, b - 0.23, 4.92, 5.05, 0.23, t.cornice);
+    const centre = a + pitch / 2;
+    band(centre - 0.055, centre + 0.055, 5.12, 7.18, 0.146, t.slate);
+    for (const u of [a + 0.26, b - 0.26]) {
+      band(u - 0.067, u + 0.067, 5.04, 7.18, 0.184, t.masonry[2]);
+    }
+    for (let k = 0; k < 6; k++) {
+      const u = a + (k + 0.5) * pitch / 6;
+      band(u - 0.11, u + 0.11, top - 0.49, top - 0.23, 0.338, t.precast, 0.24);
+    }
     for (const x of [a + 0.36, b - 0.36]) {
       band(x - 0.13, x + 0.13, 3.38, 3.7, 0.46, t.slate);
       band(x - 0.08, x + 0.08, 4.13, 4.92, 0.145, t.masonry[2]);
