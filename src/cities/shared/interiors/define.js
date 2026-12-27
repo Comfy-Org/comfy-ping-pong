@@ -13,7 +13,8 @@
  *       // and, if wanted: arrive: { x, z, yaw } (where you're stood going in, if not at the door), r (how near, 1.6),
  *       // label, leave (what F says, out and in), marker: false, mark: { x, z, y }
  *     }],
- *     // and, if wanted: zone: { id, name }, loadWithin, unloadBeyond, linger, bounds
+ *     // and, if wanted: zone: { id, name }, loadWithin, unloadBeyond, linger,
+ *     // bounds (a box to measure how far off it is from, in place of its doors)
  *     load: () => import('./HallLobby.js'),             // its own chunk: nothing of it is fetched until you're near
  *     build: (module, context) => module.buildHallLobby(context),
  *   })
@@ -43,7 +44,7 @@ function place(p, what, yaw = 0) {
   return Object.freeze({ x: p.x, z: p.z, yaw: finite(p.yaw) ? p.yaw : yaw, ...(finite(p.pitch) ? { pitch: p.pitch } : {}) });
 }
 
-/** A box on the ground round every place a portal names, for measuring how far off the interior is. */
+/** A box on the ground round every place these portals name. */
 export function boundsOf(portals) {
   const b = { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
   for (const p of portals)
@@ -61,6 +62,17 @@ export function distanceTo(b, { x, z }) {
   const dx = Math.max(b.minX - x, 0, x - b.maxX);
   const dz = Math.max(b.minZ - z, 0, z - b.maxZ);
   return Math.hypot(dx, dz);
+}
+
+/**
+ * How far off an interior is: from the nearest of its doors, 0 at one. (Not from a box round all of
+ * them: a concourse with a door on each side of its building is no nearer for your standing between
+ * two of them, round the back.)
+ */
+export function away(def, position) {
+  let d = Infinity;
+  for (const door of def.doors) d = Math.min(d, distanceTo(door, position));
+  return d;
 }
 
 /** Is a point inside any of these rectangles, give or take `margin`? */
@@ -119,6 +131,8 @@ export function defineInterior(spec) {
   if (!finite(bounds.minX, bounds.maxX, bounds.minZ, bounds.maxZ) || bounds.minX > bounds.maxX || bounds.minZ > bounds.maxZ) {
     throw new Error(`Interior ${id}: bounds`);
   }
+  /** What it's measured from (away()): the box it gave, or else each door's own, round where you stand outside it and in. */
+  const doors = spec.bounds ? [{ ...bounds }] : portals.map((p) => boundsOf([p]));
 
   return Object.freeze({
     defined: defineInterior,
@@ -128,7 +142,9 @@ export function defineInterior(spec) {
     /** What the place is called as you walk in (world/Explore.js: zoneAt). */
     zone: Object.freeze({ id: spec.zone?.id ?? id, name: spec.zone?.name ?? name }),
     portals: Object.freeze(portals),
+    /** The box round all of it on the ground. */
     bounds: Object.freeze({ ...bounds }),
+    doors: Object.freeze(doors.map((d) => Object.freeze(d))),
     loadWithin,
     unloadBeyond,
     linger,

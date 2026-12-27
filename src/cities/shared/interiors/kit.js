@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import * as finish from './materials.js';
+import { rows, turned, square } from './shapes.js';
 
 /**
  * What a lobby is fitted out with, for any city's interior to use: floors laid in metres, benches,
@@ -18,7 +19,11 @@ import * as finish from './materials.js';
  * bench is a plinth and a cushion.
  *
  * `turn` is about the upright, as everywhere in the scene: a piece's own +z is turned to
- * (sin turn, cos turn).
+ * (sin turn, cos turn). A piece that isn't square to the scene stops you along its own edges all
+ * the same: its footprint is given as rows of boxes (shapes.js).
+ *
+ * For a round room there are floors, carpets and ceilings laid over a ring or part of one
+ * (ringFloor and the rest), with their pictures in metres like the square ones.
  */
 
 /**
@@ -71,13 +76,14 @@ export class Batch {
   }
 }
 
-/** The box round a w × d footprint at (x, z) once it's turned. */
+/** What a w × d footprint at (x, z) stops a walker with once it's turned: the box round it if it's square to the scene, rows of them if not. */
 function footprint(x, z, w, d, turn, name) {
+  if (!square(turn)) return rows(turned(x, z, w, d, turn), { step: 0.16, name });
   const c = Math.abs(Math.cos(turn));
   const s = Math.abs(Math.sin(turn));
   const hx = (w * c + d * s) / 2;
   const hz = (w * s + d * c) / 2;
-  return { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, name };
+  return [{ minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, name }];
 }
 
 /** A slab whose picture is laid in metres: `tile` metres to a repeat, from the scene's own origin, so two slabs side by side match. */
@@ -89,6 +95,68 @@ function slab(minX, maxX, minZ, maxZ, y, thick, tile) {
     const side = Math.abs(normal.getY(i)) < 0.5;
     uv.setXY(i, (position.getX(i) + (side ? position.getY(i) : 0)) / tile, (position.getZ(i) + (side ? position.getY(i) : 0)) / tile);
   }
+  return g;
+}
+
+const TURN = Math.PI * 2;
+
+/**
+ * A slab over a ring between two radii, or the part of it from angle a0 to a1 (a point at angle a
+ * is at (cx + cos a · r, cz + sin a · r)): from y up to y + thick, its picture laid in metres as
+ * slab()'s is, so a round floor and a square one beside it match. `unseen`: the face nobody will
+ * ever look at ('bottom' of a floor, 'top' of a ceiling), which is then left out.
+ */
+function ringSlab(cx, cz, r0, r1, a0, a1, y, thick, tile, every = Math.PI / 96, unseen = null) {
+  const whole = Math.abs(a1 - a0) >= TURN - 1e-9;
+  const n = Math.max(1, Math.ceil(Math.abs(a1 - a0) / every - 1e-9));
+  const position = [];
+  const normal = [];
+  const uv = [];
+  const tri = (a, b, c, nx, ny, nz) => {
+    const side = Math.abs(ny) < 0.5;
+    for (const p of [a, b, c]) {
+      position.push(p[0], p[1], p[2]);
+      normal.push(nx, ny, nz);
+      uv.push((p[0] + (side ? p[1] : 0)) / tile, (p[2] + (side ? p[1] : 0)) / tile);
+    }
+  };
+  /** Four corners in order round the face, which looks toward (ox, oy, oz). */
+  const face = (a, b, c, d, ox, oy, oz) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const length = Math.hypot(nx, ny, nz) || 1;
+    nx /= length, ny /= length, nz /= length;
+    if (nx * ox + ny * oy + nz * oz < 0) {
+      [b, d] = [d, b];
+      nx = -nx, ny = -ny, nz = -nz;
+    }
+    tri(a, b, c, nx, ny, nz);
+    tri(a, c, d, nx, ny, nz);
+  };
+  const at = (i, r, h) => {
+    const a = a0 + ((a1 - a0) * i) / n;
+    return [cx + Math.cos(a) * r, h, cz + Math.sin(a) * r];
+  };
+  const top = y + thick;
+  for (let i = 0; i < n; i++) {
+    const mid = a0 + ((a1 - a0) * (i + 0.5)) / n;
+    const ox = Math.cos(mid), oz = Math.sin(mid);
+    if (unseen !== 'top') face(at(i, r0, top), at(i, r1, top), at(i + 1, r1, top), at(i + 1, r0, top), 0, 1, 0);
+    if (unseen !== 'bottom') face(at(i, r0, y), at(i, r1, y), at(i + 1, r1, y), at(i + 1, r0, y), 0, -1, 0);
+    face(at(i, r1, y), at(i + 1, r1, y), at(i + 1, r1, top), at(i, r1, top), ox, 0, oz);
+    if (r0 > 0) face(at(i, r0, y), at(i + 1, r0, y), at(i + 1, r0, top), at(i, r0, top), -ox, 0, -oz);
+  }
+  if (!whole)
+    for (const [i, way] of [[0, -1], [n, 1]]) {
+      const a = a0 + ((a1 - a0) * i) / n;
+      const turn = Math.sign(a1 - a0) * way;
+      face(at(i, r0, y), at(i, r1, y), at(i, r1, top), at(i, r0, top), -Math.sin(a) * turn, 0, Math.cos(a) * turn);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g;
 }
 
@@ -130,10 +198,34 @@ export class Fitout {
     return this;
   }
 
-  /** A round downlight set into a ceiling whose underside is at `y`. */
-  downlight(x, y, z, r = 0.1) {
-    this.of(finish.bronze).add(new THREE.CylinderGeometry(r + 0.035, r + 0.035, 0.03, 16), x, y - 0.015, z);
-    this.of(finish.lamp).add(new THREE.CylinderGeometry(r, r, 0.012, 16), x, y - 0.034, z);
+  /** A round downlight set into a ceiling whose underside is at `y`. (`sides`: fewer for one of a great many.) */
+  downlight(x, y, z, r = 0.1, sides = 16) {
+    this.of(finish.bronze).add(new THREE.CylinderGeometry(r + 0.035, r + 0.035, 0.03, sides), x, y - 0.015, z);
+    this.of(finish.lamp).add(new THREE.CylinderGeometry(r, r, 0.012, sides), x, y - 0.034, z);
+    return this;
+  }
+
+  // ---------------------------------------------------------------- the same, for a round room
+
+  /**
+   * A floor finish over a ring, or part of one: `ring` is { cx, cz, r0, r1 } and, for a part,
+   * `from` and `to` (angles: a point at angle a is at (cx + cos a · r, cz + sin a · r)).
+   */
+  ringFloor(surface, { cx, cz, r0, r1, from = 0, to = TURN }, { thick = FLOOR_FINISH, lift = thick, tile = finish.TERRAZZO_TILE, every } = {}) {
+    this.of(surface).add(ringSlab(cx, cz, r0, r1, from, to, this.y + lift - thick, thick, tile, every, 'bottom'));
+    return this;
+  }
+
+  /** A carpet laid round a ring: its field, and a plain band `border` wide along both its edges, a little lower. */
+  ringCarpet(ring, { border = 0.22, lift = FLOOR_FINISH + CARPET_PILE, every } = {}) {
+    this.ringFloor(finish.carpetBorder, ring, { thick: 0.02, lift: lift - 0.01, tile: 1, every });
+    this.ringFloor(finish.carpet, { ...ring, r0: ring.r0 + border, r1: ring.r1 - border }, { thick: 0.02, lift, tile: finish.CARPET_TILE, every });
+    return this;
+  }
+
+  /** A flat soffit over a ring or part of one, facing down at height `y` (above the scene's zero, not the floor). */
+  ringCeiling(surface, { cx, cz, r0, r1, from = 0, to = TURN }, y, thick = 0.06, every) {
+    this.of(surface).add(ringSlab(cx, cz, r0, r1, from, to, y, thick, 1, every, 'top'));
     return this;
   }
 
@@ -145,7 +237,7 @@ export class Fitout {
     this.of(finish.brass).box(length - 0.16, 0.035, depth - 0.16, x, y, z, turn);
     this.of(finish.walnut).box(length - 0.1, 0.27, depth - 0.1, x, y + 0.035, z, turn);
     this.of(finish.upholstery).box(length, 0.15, depth, x, y + 0.305, z, turn);
-    this.colliders.push(footprint(x, z, length, depth, turn, 'bench'));
+    this.colliders.push(...footprint(x, z, length, depth, turn, 'bench'));
     return this;
   }
 
@@ -159,7 +251,7 @@ export class Fitout {
     this.of(finish.upholstery).box(length - 0.04, 0.14, depth - 0.14, x + 0.07 * s, y + 0.3, z + 0.07 * c, turn);
     this.of(finish.upholstery).box(length - 0.04, 0.52, 0.12, x + back * s, y + 0.44, z + back * c, turn);
     this.of(finish.walnut).box(length, 0.05, 0.16, x + back * s, y + 0.96, z + back * c, turn);
-    this.colliders.push(footprint(x, z, length, depth, turn, 'bench'));
+    this.colliders.push(...footprint(x, z, length, depth, turn, 'bench'));
     return this;
   }
 
@@ -184,7 +276,7 @@ export class Fitout {
         this.of(finish.foliage).add(shrub, x + u * c + v * s, y + h + tall * 0.72, z - u * s + v * c, turn);
       }
     }
-    this.colliders.push(footprint(x, z, w + 0.05, d + 0.05, turn, 'planter'));
+    this.colliders.push(...footprint(x, z, w + 0.05, d + 0.05, turn, 'planter'));
     return this;
   }
 
