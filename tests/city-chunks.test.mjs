@@ -884,6 +884,24 @@ test('non-indexed LOD trims collapsed faces and reserves the 16-bit restart inde
   }
 });
 
+test('indexed LOD preserves the source prefix and winding across collapsed faces', () => {
+  const order = [2, 1, 0, 3, 4, 5, 7, 8, 6];
+  for (const custom of [false, true]) {
+    const raw = custom ? [...order].reverse() : order;
+    const source = panel().setIndex(raw);
+    if (custom) source.index.getX = i => source.index.array[raw.length - 1 - i];
+    const [, mid, far] = compactLevels(source);
+    assert.deepEqual([...mid.index.array], [2, 1, 0, 7, 8, 6]);
+    assert.deepEqual([...far.index.array], [2, 1, 0, 7, 8, 1]);
+    assert.deepEqual([...source.index.array], raw);
+  }
+  const collapsed = panel().setIndex([3, 4, 5]);
+  assert.equal(compactLevels(collapsed)[1].index.count, 0);
+  const partial = panel().setIndex([2, 1, 0, 7, 8, 6]);
+  partial.index.count = 3;
+  assert.equal(compactLevels(partial, true), null, 'unused buffer capacity is not a second face');
+});
+
 test('indexed instance LOD preserves depth and tangent seams when reusing corners', () => {
   const source = new BufferGeometry();
   const tangents = new Float32Array(6 * 4).fill(1);

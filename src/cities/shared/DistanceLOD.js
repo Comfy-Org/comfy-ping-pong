@@ -27,9 +27,17 @@ export function levelAt(distance, previous, lod) {
 // Tier zero is the source. Each subsequent tier caches its own prefix.
 const prepared = [null, new WeakMap(), new WeakMap(), new WeakMap()];
 
-function sequentialIndices(count) {
+// Read ordinary packed indices in place. Other layouts and custom readers
+// need their decoded values in the same order as the source.
+function readIndices(attr) {
+  if (attr.itemSize === 1 && !attr.normalized && attr.getX === BufferAttribute.prototype.getX &&
+      attr.array.length === attr.count) return attr.array;
+  return Array.from({ length: attr.count }, (_, i) => attr.getX(i));
+}
+
+function indexPrefix(count, source) {
   const indices = new Array(count);
-  for (let i = 0; i < count; i++) indices[i] = i;
+  for (let i = 0; i < count; i++) indices[i] = source ? source[i] : i;
   return indices;
 }
 
@@ -128,30 +136,26 @@ export function levelsThrough(geometry, tier) {
 
   let levels = prepared[2].get(geometry) ?? prepared[1].get(geometry), indices;
   if (!levels) {
-    // An unindexed mesh needs no mid index until the first collapsed face.
-    if (index) indices = [];
+    // Keep the source untouched. Copy its prefix only on the first removal.
+    const source = index && readIndices(index);
     for (let i = 0; i < count; i += 3) {
-      const a = index ? index.getX(i) : i;
-      const b = index ? index.getX(i + 1) : i + 1;
-      const c = index ? index.getX(i + 2) : i + 2;
+      const a = source ? source[i] : i;
+      const b = source ? source[i + 1] : i + 1;
+      const c = source ? source[i + 2] : i + 2;
       if (samePosition(a, b) || samePosition(b, c) || samePosition(c, a)) {
-        indices ??= sequentialIndices(i);
+        indices ??= indexPrefix(i, source);
       } else indices?.push(a, b, c);
     }
-    levels = [geometry, indices && indices.length !== count ? variant(indices) : geometry];
+    levels = [geometry, indices ? variant(indices) : geometry];
     prepared[1].set(geometry, levels);
+    indices ??= source;
   }
 
   // Resume from the last prepared index. On a camera cut the intermediate
   // indices are still local, so each pass can feed the next directly.
   while (levels.length <= tier) {
     const previous = levels.at(-1);
-    if (!indices) {
-      const attr = previous.index;
-      if (!attr) indices = sequentialIndices(count);
-      else if (attr.itemSize === 1 && !attr.normalized && attr.getX === BufferAttribute.prototype.getX) indices = attr.array;
-      else indices = Array.from({ length: attr.count }, (_, i) => attr.getX(i));
-    }
+    indices ??= previous.index ? readIndices(previous.index) : indexPrefix(count);
     const next = reuse(indices, levels.length === 2 ? 1 : 16);
     levels = [...levels, next === indices ? previous : variant(next)];
     prepared[levels.length - 1].set(geometry, levels);
