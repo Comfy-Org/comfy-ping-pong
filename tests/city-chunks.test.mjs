@@ -227,6 +227,33 @@ test('static batches keep camera and shadow instances in order, including shared
   assert.deepEqual(entries(b), entries(a));
 });
 
+test('sibling batches keep independent shadow tails when the smaller batch packs first', () => {
+  const chunks = new CityChunks(new Group(), []);
+  function row(xs) {
+    const mesh = new InstancedMesh(new BoxGeometry(), undefined, xs.length);
+    xs.forEach((x, i) => mesh.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0)));
+    return mesh;
+  }
+  const a = row([20, 0]), b = row([30, 10, 0, 20, 40]);
+  chunks.addStatic('rows', new Group().add(a, b), { cullInstances: 'perPass' });
+  const pass = { camera: new PerspectiveCamera() };
+  const view = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  const sun = new Box3(new Vector3(9, -1, -1), new Vector3(41, 1, 1));
+  const xs = mesh => Array.from({ length: mesh.count }, (_, i) => mesh.instanceMatrix.getComponent(i, 12));
+  chunks.update(at(0), view, null, pass);
+  assert.deepEqual(xs(b), [0]);
+  chunks.update(at(0), view, sun, pass);
+  for (const [mesh, expected] of [[a, [0, 20]], [b, [0, 30, 10, 20, 40]]]) {
+    mesh.onBeforeRender(null, null, pass.camera);
+    assert.deepEqual(xs(mesh), [0]);
+    mesh.onAfterRender(null, null, pass.camera);
+    assert.deepEqual(xs(mesh), expected);
+  }
+  chunks.update(at(20), sun, view, pass);
+  assert.deepEqual(xs(a), [20, 0]);
+  assert.deepEqual(xs(b), [30, 10, 20, 40, 0]);
+});
+
 test('wide instance IDs survive camera and shadow swaps without aliasing the first slot', () => {
   const last = 65536;
   const row = new InstancedMesh(new BoxGeometry(), undefined, last + 1);
