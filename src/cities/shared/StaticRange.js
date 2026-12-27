@@ -70,22 +70,38 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const offset = new Vector3().setFromMatrixPosition(world);
   const translationOnly = world.equals(new Matrix4().makeTranslation(offset));
   const moved = offset.x !== 0 || offset.y !== 0 || offset.z !== 0;
+  // Keep the contiguous XYZ scan free of per-vertex format and index
+  // checks. Custom, interleaved and normalized attributes need their readers.
+  const packed = !index && position.itemSize === 3 && !position.normalized &&
+    position.getX === BufferAttribute.prototype.getX && position.getY === BufferAttribute.prototype.getY &&
+    position.getZ === BufferAttribute.prototype.getZ && position.array;
   const bounds = new Box3(), boxes = [];
   for (let first = start; first < end; first += step) {
     const box = new Box3(), stop = Math.min(first + step, end);
     // Accumulate local extrema in scalars and write the box once per range.
-    // Attribute accessors also handle normalized and interleaved positions.
     let minX = Infinity, minY = Infinity, minZ = Infinity;
     let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-    for (let i = first; i < stop; i++) {
-      const vertex = index ? index.getX(i) : i;
-      const x = position.getX(vertex), y = position.getY(vertex), z = position.getZ(vertex);
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      minZ = Math.min(minZ, z);
-      maxX = Math.max(maxX, x);
-      maxY = Math.max(maxY, y);
-      maxZ = Math.max(maxZ, z);
+    if (packed) {
+      for (let i = first * 3; i < stop * 3; i += 3) {
+        const x = packed[i], y = packed[i + 1], z = packed[i + 2];
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        minZ = Math.min(minZ, z);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+        maxZ = Math.max(maxZ, z);
+      }
+    } else {
+      for (let i = first; i < stop; i++) {
+        const vertex = index ? index.getX(i) : i;
+        const x = position.getX(vertex), y = position.getY(vertex), z = position.getZ(vertex);
+        minX = Math.min(minX, x);
+        minY = Math.min(minY, y);
+        minZ = Math.min(minZ, z);
+        maxX = Math.max(maxX, x);
+        maxY = Math.max(maxY, y);
+        maxZ = Math.max(maxZ, z);
+      }
     }
     box.min.set(minX, minY, minZ);
     box.max.set(maxX, maxY, maxZ);

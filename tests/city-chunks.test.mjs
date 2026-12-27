@@ -1406,6 +1406,31 @@ test('indexed lines respect the original slice, camera-only mode and shared geom
   assert.deepEqual(first.geometry.drawRange, source.drawRange);
 });
 
+test('non-indexed range bounds respect draw offsets, short tails and custom position readers', () => {
+  for (const shift of [0, 100]) {
+    const position = new Float32BufferAttribute([
+      -10, 0, 0, -9, 0, 0, -10, 1, 0,
+      0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0, 0, 3, 0, 0, 3, 1, 0,
+      10, 0, 0, 11, 0, 0, 10, 1, 2,
+      20, 0, 0, 21, 0, 0, 20, 1, 0,
+    ], 3);
+    if (shift) position.getZ = i => position.array[i * 3 + 2] + shift;
+    const source = new BufferGeometry().setAttribute('position', position);
+    source.setDrawRange(3, 9);
+    const mesh = new Mesh(source), chunks = new CityChunks(new Group(), []);
+    chunks.addStatic('panels', mesh, { cullRanges: true, rangeSize: 2 });
+    for (const [x, y, z, start, count] of [[3, 1, 0, 3, 6], [11, 1, 2, 9, 3]]) {
+      const corner = new Vector3(x, y, z + shift);
+      chunks.update(at(x), new Box3(corner, corner));
+      assert.equal(mesh.visible, true);
+      assert.deepEqual(mesh.geometry.drawRange, { start, count });
+    }
+    const excluded = new Vector3(20, 0, shift);
+    chunks.update(at(20), new Box3(excluded, excluded));
+    assert.equal(mesh.visible, false);
+  }
+});
+
 test('static ranges respect normalized interleaved coordinates and reflected world bounds', () => {
   const data = new InterleavedBuffer(new Int8Array([
     37, -127, 0, 0, 37, 0, -127, 0, 37, 0, 0, -127,
