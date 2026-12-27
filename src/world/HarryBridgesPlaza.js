@@ -284,6 +284,68 @@ function pavingMaterial(solid,tile,side){
   return mat;
 }
 
+// The six benches follow the narrowing end of the island. Begin on a
+// full colour change, so the mesh joints line up with the flat tile.
+const benchStart=pitchChange+2.75*outerPitch;
+function benchWalk(batch,section,mat,mask){
+  const ring=clip(section,benchStart,1);
+  const end=benchStart+3*outerPitch;
+  const near=-4*rowPitch-rowOffset,far=rowPitch-rowOffset;
+  const field=clip(ring,end,-1);
+  const red=new THREE.Vector3(1,0,0);
+  // Shade the pitched sides of the joint with the same foot and seat
+  // projection as the top, keeping the grain continuous through the cut.
+  const edge=mat.clone();
+  edge.color.multiplyScalar(.61);
+  mask.apply(edge,red);
+  mask.apply(mat,red);
+  // A recessed mortar bed bridges the staggered T joints. Carry it
+  // just past the cut lines so rounding world vertices to float32
+  // cannot open hairline gaps where a long edge meets several keys.
+  const bed=clip(clip(section,benchStart-.02,1),end+.02,-1);
+  batch.floor(edge,clip(clip(bed,near-.02,1,across),far+.02,-1,across),.046);
+  batch.floor(mat,clip(ring,end,1),.05);
+  batch.floor(mat,clip(field,near,-1,across),.05);
+  batch.floor(mat,clip(field,far,1,across),.05);
+
+  // Both inland curb segments turn inwards here. Trim tops and bevels
+  // against their half planes, including the short stones at the bend.
+  const boundaries=[13,14].map(i=>{
+    const [x,z]=island[i],[u,v]=island[i+1];
+    return ([a,,b])=>(u-x)*(b-z)-(v-z)*(a-x);
+  });
+  const point=(u,v,y)=>[origin[0]+cs*u-sn*v,y,origin[1]+sn*u+cs*v];
+  function face(material,vertices){
+    for(const distance of boundaries){
+      if(vertices.every(p=>distance(p)>=0))continue;
+      vertices=clip(vertices,0,1,distance);
+      if(vertices.length<3)return;
+    }
+    for(let i=2;i<vertices.length;i++)
+      batch.triangle(material,vertices[0],vertices[i-1],vertices[i]);
+  }
+  const pitch=outerPitch/32,depth=rowPitch/8;
+  function stone(col,row,width,height){
+    const a=benchStart+col*pitch,b=a+width*pitch;
+    const c=row*depth-rowOffset,d=c+height*depth;
+    const corners=(s,y)=>[point(a+s,c+s,y),point(a+s,d-s,y),
+      point(b-s,d-s,y),point(b-s,c+s,y)];
+    const top=corners(.011,.05),joint=corners(0,.046);
+    face(mat,top);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      face(edge,[joint[i],joint[j],top[j],top[i]]);
+    }
+  }
+  for(let band=0;band<6;band++)
+    for(let row=-4;row<1;row++)stoneBand(band,row,stone);
+  // Close the four millimetre drop where the field meets a flat course.
+  for(const u of [benchStart,end])
+    face(edge,[point(u,near,.05),point(u,far,.05),point(u,far,.046),point(u,near,.046)]);
+  for(const v of [near,far])
+    face(edge,[point(benchStart,v,.05),point(end,v,.05),point(end,v,.046),point(benchStart,v,.046)]);
+}
+
 function plazaPavement(batch,ground,solid,mask,benchMask){
   const tile=stoneTile();
   for(const side of [-1,0,1]){
@@ -291,12 +353,15 @@ function plazaPavement(batch,ground,solid,mask,benchMask){
     const ring=pavingSection(island,side);
     // Switch masks beyond the shelter without changing grade or stone UVs.
     const red=new THREE.Vector3(1,0,0);
-    if(side===1)ground.floor(benchMask.apply(mat.clone(),red),clip(ring,54,1),.05);
+    if(side===1){
+      ground.register(clip(ring,benchStart,1),.05);
+      benchWalk(batch,ring,mat.clone(),benchMask);
+    }
     mask.apply(mat,red);
     if(side===0){
       ground.register(ring,.05);
       crossingStones(batch,mat,ring);
-    }else ground.floor(mat,side===1?clip(ring,54,-1):ring,.05);
+    }else ground.floor(mat,side===1?clip(ring,benchStart,-1):ring,.05);
   }
 }
 
