@@ -10,6 +10,8 @@ import { standard, basic, phong } from '../../world/Materials.js';
  *     &view=front|rear|side|top|low   where the camera stands (default: front)
  *     &brake=1 &turn=-1|1             lamp states
  *     &kerb=right     as a street that drives on the right has them
+ *     &parked=1       as they stand at the kerb: lamps unlit, nobody in them
+ *     &driver=none|0|1|2…  nobody at the wheel, or which figure (default: by the vehicle's place in the row)
  *     &dist=12        how far back the camera stands, metres
  *     &line=z &yaw=-60   stand them down the street instead of across it, each turned so many degrees
  *
@@ -70,7 +72,8 @@ await loadCars();
 const kinds = (query.get('kind') ?? CAR_KINDS.join(',')).split(',').filter(k => CAR_KINDS.includes(k));
 const spacing = +(query.get('gap') ?? 3.4);
 const cars = kinds.map((kind, i) => {
-  const car = makeCar(i, { kind, finishes, color: query.get('color') ?? undefined, parked: query.get('parked') === '1', kerb: query.get('kerb') ?? undefined });
+  const car = makeCar(i, { kind, finishes, color: query.get('color') ?? undefined, parked: query.get('parked') === '1', kerb: query.get('kerb') ?? undefined,
+    driver: query.get('driver') === 'none' ? false : query.has('driver') ? +query.get('driver') : undefined });
   car.obj.position[query.get('line') === 'z' ? 'z' : 'x'] = (i - (kinds.length - 1) / 2) * spacing;
   car.obj.rotation.y = THREE.MathUtils.degToRad(+(query.get('yaw') ?? 0));
   scene.add(car.obj);

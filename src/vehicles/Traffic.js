@@ -9,7 +9,8 @@ const SIGNAL_FOR = 0.6, SIGNAL_OVER = 14, FLASH = 0.72;
 //
 // A route may say which side its street keeps to (`kerb: 'right'`): its vehicles are then made
 // with their driver on the left and their doors to the right. `indicators: false` leaves the
-// turn signals dark.
+// turn signals dark. Whatever else a fleet entry says (`kind`, `color`, `driver`) is the vehicle's
+// own business: it goes to `makeVehicle` as it is.
 export class Traffic {
   constructor(parent, routes, { enabled = true, makeVehicle = makeCar, indicators = true } = {}) {
     this.vehicles = [];

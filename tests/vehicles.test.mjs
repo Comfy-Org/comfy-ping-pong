@@ -4,7 +4,8 @@
 // with distance, the lamps answer to braking and turning, a street that drives on the right gets
 // mirrored vehicles, and nothing on any of them can carry a name, a badge or a plate number. Then
 // what is seen close to: a cabin under the glass, doors and a filler flap cut where the body has
-// room for them, and all of it for fewer triangles than the close-up level cost before it.
+// room for them, somebody at the wheel of whatever is being driven, and all of it for fewer
+// triangles than the close-up level cost before it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -16,7 +17,8 @@ import { KINDS, SEQ, axles, doorLines, fuelDoor, lampStyle } from '../src/vehicl
 import { mats, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
 import { RIMS, brakeRoom, wheelFar, wheelGeo } from '../src/vehicles/geometry/Wheels.js';
-import { WELL, cabinTones, seatRows } from '../src/vehicles/geometry/Cabin.js';
+import { WELL, cabinTones, helm, seatRows } from '../src/vehicles/geometry/Cabin.js';
+import { FIGURES } from '../src/vehicles/geometry/Occupant.js';
 import { norfolkRoutes } from '../src/cities/norfolk/Traffic.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -444,4 +446,115 @@ test('the paint’s shut lines are given finite numbers for every kind, and dark
   }
   const chrome = new Color('#b8bcc0');
   assert.ok(Math.max(chrome.r, chrome.g, chrome.b) > 0.3);
+});
+
+// ------------------------------------------------------------------ whoever is driving
+
+/** The corners of a driven vehicle's figure: what its trim draws that the same trim with nobody in it does not. */
+function figureOf(kind, level = 0, driver = 0) {
+  const name = level ? 'trim:mid' : 'trim';
+  const driven = makeCar(0, { kind, driver }).obj.getObjectByName(name).geometry;
+  const empty = makeCar(0, { kind, driver: false }).obj.getObjectByName(name).geometry;
+  const position = driven.attributes.position, color = driven.attributes.color;
+  const corners = [];
+  for (let i = empty.index.count; i < driven.index.count; i++) {
+    const at = driven.index.getX(i);
+    corners.push({ p: new Vector3().fromBufferAttribute(position, at), c: new Color().fromBufferAttribute(color, at) });
+  }
+  return { driven, empty, corners };
+}
+const driven = CAR_KINDS.filter((kind) => !KINDS[kind].bus && !KINDS[kind].autonomous);
+
+test('whatever is in traffic has a driver; a parked vehicle, a driverless one and a bus behind its dark glass have none', () => {
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], moving = makeCar(5, { kind }), nobody = makeCar(5, { kind, driver: false });
+    assert.equal(moving.driver !== null, driven.includes(kind), kind);
+    assert.equal(nobody.driver, null, kind);
+    if (!k.bus) assert.equal(makeCar(5, { kind, parked: true }).driver, null, `${kind}, parked`);
+    if (moving.driver === null) continue;
+    assert.equal(moving.driver, 5 % FIGURES.length, `${kind}: which figure goes by the vehicle's number`);
+    for (const level of [0, 1]) {
+      // The same draws either way: the figure is part of the trim, and the two share one set of buffers.
+      assert.equal(drawn(moving, level).length, drawn(nobody, level).length, `${kind}, level ${level}: draws`);
+      const { driven: withOne, empty, corners } = figureOf(kind, level, moving.driver);
+      assert.notEqual(withOne, empty);
+      for (const name of ['position', 'normal', 'color']) assert.equal(withOne.attributes[name], empty.attributes[name], `${kind}, level ${level}: one ${name} buffer`);
+      const cost = corners.length / 3;
+      assert.ok(level ? cost >= 4 && cost <= 30 : cost >= 30 && cost <= 200, `${kind}, level ${level}: ${cost} triangles of driver`);
+      assert.ok(corners.every(({ p }) => p.toArray().every(Number.isFinite)));
+    }
+  }
+  // A few figures between them, and the same one every time it is asked for.
+  const sedans = [0, 1, 2, 3, -1].map((i) => makeCar(i, { kind: 'sedan' }));
+  assert.deepEqual(sedans.map((car) => car.driver), [0, 1, 2, 3, FIGURES.length - 1]);
+  assert.equal(new Set(sedans.slice(0, 4).map((car) => car.obj.getObjectByName('trim').geometry)).size, 4);
+  assert.equal(makeCar(9, { kind: 'sedan', driver: 2 }).obj.getObjectByName('trim').geometry, sedans[2].obj.getObjectByName('trim').geometry);
+  assert.equal(makeCar(9, { kind: 'sedan', parked: true }).obj.getObjectByName('trim').geometry, makeCar(4, { kind: 'sedan', driver: false }).obj.getObjectByName('trim').geometry);
+  // Their looks differ, and not one of them is the colour of a seat (so the two can be told apart here).
+  assert.ok(FIGURES.length >= 3 && new Set(FIGURES.map((look) => look.top)).size === FIGURES.length);
+  const seats = [KINDS.sedan, KINDS.minivan].flatMap((k) => Object.values(cabinTones(k)));
+  for (const look of FIGURES) for (const tone of [look.top, look.hair, look.skin]) assert.ok(!seats.includes(tone));
+});
+
+test('a driver is inside the vehicle: under its roof, within its glass, on its own side, hands at the wheel', () => {
+  const ray = new Raycaster();
+  for (const kind of driven) {
+    const k = KINDS[kind], car = makeCar(0, { kind, driver: 1 });
+    car.obj.updateMatrixWorld(true);
+    const paint = car.obj.getObjectByName('paint'), glass = car.obj.getObjectByName('glass');
+    // (The window seals are trim: the same car's, with nobody in it.)
+    const seals = makeCar(0, { kind, driver: false }).obj.getObjectByName('trim');
+    seals.updateMatrixWorld(true);
+    const { corners } = figureOf(kind, 0, 1);
+    const skin = new Color(FIGURES[1].skin);
+    assert.ok(corners.some(({ p }) => p.y > k.belt + 0.25), `${kind}: a head above the sills`);
+    if (k.box) {
+      // (Its cab is solid: the figure is drawn flat on it, under the panes, in profile on each
+      // door's and from the front on the screen's, where it is on the driver's side.)
+      const back = k.L / 2 - k.cabL;
+      assert.ok(corners.every(({ p }) => p.z > back && p.z < k.L / 2 + 0.03 && p.y > k.belt && p.y < k.cabH && Math.abs(p.x) < k.cabW / 2 + 0.012), kind);
+      const onScreen = corners.filter(({ p }) => Math.abs(p.x) < k.cabW / 2 - 0.05);
+      assert.ok(onScreen.length > 0 && onScreen.every(({ p }) => p.x < -0.2), kind);
+      continue;
+    }
+    assert.ok(corners.every(({ p }) => p.x < 0.02), `${kind}: the driver sits on the model's −x side (a street that drives on the right mirrors it)`);
+    const seen = new Set();
+    for (const { p } of corners) {
+      const key = p.toArray().map((v) => Math.round(v * 50)).join(':');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      ray.set(new Vector3(p.x, k.H + 1, p.z), new Vector3(0, -1, 0));
+      const [over] = ray.intersectObjects([paint, glass], false);
+      assert.ok(over && over.point.y >= p.y + 0.01, `${kind}: the driver at ${p.toArray().map((v) => v.toFixed(2))} is ${over ? 'through the ' + over.object.name + ' at ' + over.point.y.toFixed(3) : 'under nothing'}`);
+      ray.set(new Vector3(-k.W, p.y, p.z), new Vector3(1, 0, 0));
+      const [beside] = ray.intersectObjects([paint, glass, seals], false);
+      assert.ok(beside && beside.point.x <= p.x - 0.01, `${kind}: the driver at ${p.toArray().map((v) => v.toFixed(2))} is through the door`);
+    }
+    // Both hands are on the rim, and nothing of the figure is past it.
+    const gw = k.W * (k.van ? 0.95 : 0.9), { wheel } = helm(gw, k.belt, k.L / 2 - k.cowl);
+    const hands = corners.filter(({ p, c }) => Math.abs(c.r - skin.r) < 1e-4 && Math.abs(c.g - skin.g) < 1e-4 && p.z > wheel[2] - 0.12);
+    assert.ok(hands.some(({ p }) => p.x < wheel[0] - 0.08) && hands.some(({ p }) => p.x > wheel[0] + 0.08), `${kind}: a hand each side of the wheel`);
+    assert.ok(hands.every(({ p }) => Math.hypot(p.x - wheel[0], p.y - wheel[1], p.z - wheel[2]) < 0.24), `${kind}: on its rim`);
+    assert.ok(corners.every(({ p }) => p.z < wheel[2] + 0.14), `${kind}: nothing reaches past the wheel`);
+  }
+});
+
+test('a coat, a hand and a head are matt: the trim’s material takes only pale greys for metal', () => {
+  // (As Finishes.js has it for the trim, on the colours as the material is given them.)
+  const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const metal = (hex) => { const c = new Color(hex), most = Math.max(c.r, c.g, c.b), least = Math.min(c.r, c.g, c.b); return step(0.1, 0.3, most) * (1 - step(0.08, 0.16, most - least)); };
+  const shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <metalnessmap_fragment>' };
+  mats.trim.onBeforeCompile(shader, null);
+  assert.match(shader.fragmentShader, /smoothstep\(0\.1, 0\.3, most\) \* \(1\.0 - smoothstep\(0\.08, 0\.16, most - least\)\)/);
+  for (const look of FIGURES) {
+    assert.ok(metal(look.top) < 0.2, `a coat in ${look.top}: ${metal(look.top).toFixed(2)}`);
+    assert.ok(metal(look.skin) < 0.05, `a hand in ${look.skin}: ${metal(look.skin).toFixed(2)}`);
+  }
+  assert.ok(metal('#b8bcc0') > 0.95 && metal('#b9bcbd') > 0.95, 'chrome and steel are still metal');
+  assert.ok(metal('#17191b') === 0 && metal('#8f1d1a') < 0.05, 'lining and a painted caliper are not');
+  // A parked car's unlit lamps keep their gloss: they have a material of their own.
+  const parked = makeCar(0, { kind: 'sedan', parked: true });
+  assert.equal(parked.obj.getObjectByName('lamps').material, mats.lensOff);
+  assert.notEqual(mats.lensOff, mats.trim);
+  assert.equal(mats.lensOff.onBeforeCompile.toString(), new mats.lensOff.constructor().onBeforeCompile.toString(), 'and no shading of its own');
 });

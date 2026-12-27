@@ -7,7 +7,7 @@ import { LIT } from './geometry/Lamps.js';
 import { buildCar } from './geometry/Car.js';
 import { buildBus } from './geometry/Bus.js';
 import { buildBoxTruck } from './geometry/BoxTruck.js';
-import { atLevel } from './geometry/Parts.js';
+import { atLevel, merge } from './geometry/Parts.js';
 
 /**
  * Shared procedural street vehicles. Models are built on demand and reused across scenes and
@@ -21,6 +21,11 @@ import { atLevel } from './geometry/Parts.js';
  * hangs from it, and a cabin under the glass: a sunk floor, rows of seats, a dashboard and a wheel)
  * is merged by material into vertex-coloured meshes. Door shut lines and the filler flap are drawn
  * by the paint (Finishes.js) and cost no geometry.
+ *
+ * A vehicle in traffic has a driver: a plain figure with no face, one of a few (geometry/
+ * Occupant.js), drawn with the trim, so it is no draw of its own, and seen where the street's
+ * glass is clear. A parked one is empty, and so are one that drives itself and a bus, whose glass
+ * is dark.
  *
  * Close to, a car is nine draw calls: contact shadow, body, glass, trim, lamps and four wheels.
  * Further off it is five, and far away two (VehicleLOD.js). Geometry is built once per kind and
@@ -47,12 +52,13 @@ export async function loadCars() {
 export const CAR_KINDS = Object.keys(KINDS);
 
 /**
- * Car number `i`: { obj, wheels, wheelbase, len, width, height, kind, detail, setBraking, setIndicator }.
+ * Car number `i`: { obj, wheels, wheelbase, len, width, height, kind, detail, driver, setBraking, setIndicator }.
  * `obj` faces +Z with its wheels on y = 0. Its wheels are child meshes (`userData.wheel`,
  * `userData.radius`) that spin about local x.
  *
  *   opts.kind     forces a kind (one of CAR_KINDS)
- *   opts.parked   never gives a bus, and the lamps are unlit
+ *   opts.parked   never gives a bus, the lamps are unlit and nobody is in it
+ *   opts.driver   false for nobody at the wheel, or a number to say which figure (by `i` otherwise)
  *   opts.color    overrides the paint
  *   opts.finishes a street's own paints and glass (or opts.reflections, to make them)
  *   opts.kerb     'right' for a street that drives on the right: the driver sits on the left and
@@ -71,6 +77,10 @@ export function makeCar(i, opts = {}) {
   const k = KINDS[kind];
   const curbSedan = kind === 'sedan' && opts.parked && opts.curbSedan;
   const g = geoFor(kind, curbSedan);
+  // Who is at the wheel: nobody in a parked car, in one that has no seat to be seen in (a bus's
+  // glass is dark), or where the caller says so.
+  const looks = g.cabin.looks;
+  const driver = opts.parked || opts.driver === false || !looks ? null : ((Math.trunc(opts.driver ?? i) % looks) + looks) % looks;
 
   const color = opts.color ?? (k.autonomous ? '#fafaf7' : k.bus ? BUS_SILVER : (k.van || k.box) && i % 3 !== 0 ? VAN_WHITE : PAINT[((i * 5 + 3) % PAINT.length + PAINT.length) % PAINT.length]);
   const obj = new VehicleDetail();
@@ -87,7 +97,7 @@ export function makeCar(i, opts = {}) {
     : (k.autonomous || k.pickup) ? finishes?.tintedGlass : finishes?.glass;
   const glazing = (k.bus ? finishes?.busGlass : cabinGlass) ?? (opts.parked ? mats.cabinGlass : mats.glass);
   const trimMetal = curbSedan ? finishes?.curbAlloy ?? mats.trim : mats.trim;
-  const parkedLens=k.lights==='pillar' ? finishes?.parkedLens ?? mats.trim : mats.trim;
+  const parkedLens=k.lights==='pillar' ? finishes?.parkedLens ?? mats.lensOff : mats.lensOff;
   const lens = opts.parked ? parkedLens : mats.lights;
   const solid = (geometry, material) => {
     const mesh = new THREE.Mesh(geometry, material);
@@ -97,7 +107,7 @@ export function makeCar(i, opts = {}) {
 
   const body = solid(g.body, paint);
   const glass = new THREE.Mesh(g.glass, glazing);
-  const trim = solid(g.trim, trimMetal);
+  const trim = solid(g.cabin.with(driver), trimMetal);
   const lights = new THREE.Mesh(g.lights, lens);
   if (!g.shadowMaterial) {
     g.shadowMaterial = mats.shadow.clone();
@@ -149,7 +159,7 @@ export function makeCar(i, opts = {}) {
   }
 
   // The middle distance: the same paint, glass and lamps on lighter geometry, the wheels in the trim.
-  const mid = { body: solid(g.mid.body, paint), glass: new THREE.Mesh(g.mid.glass, glazing), trim: solid(g.mid.trim, mats.trim), lights: new THREE.Mesh(g.mid.lights, lens) };
+  const mid = { body: solid(g.mid.body, paint), glass: new THREE.Mesh(g.mid.glass, glazing), trim: solid(g.mid.cabin.with(driver), mats.trim), lights: new THREE.Mesh(g.mid.lights, lens) };
   mid.body.name = 'paint:mid';
   mid.glass.name = 'glass:mid';
   mid.trim.name = 'trim:mid';
@@ -172,6 +182,7 @@ export function makeCar(i, opts = {}) {
   return {
     obj, wheels, wheelbase: k.wb, len: k.L, width: k.W, height: k.workRack ? WORK_RACK_TOP : k.H + (k.autonomous ? 0.62 : 0), kind,
     detail: obj,
+    driver,
     setBraking(active) {
       if (braking === !!active) return;
       braking = !!active;
@@ -200,9 +211,45 @@ function geoFor(kind, curbSedan = false) {
     g = build(0);
     g.mid = build(1);
     g.far = build(2).hull;
+    g.cabin = occupied(g.trim, g.figures);
+    g.mid.cabin = occupied(g.mid.trim, g.mid.figures);
     geoCache.set(key, g);
   }
   return g;
+}
+
+/**
+ * A kind's trim with any one of its figures in it, or none, without a second mesh and without a
+ * second copy of the trim: the trim's corners and every figure's are in one set of buffers, and
+ * each choice is a geometry that shares them and has its own list of which to draw. `with(n)`
+ * gives the trim and figure n, `with(null)` the trim alone; `looks` is how many figures there are.
+ */
+function occupied(trim, figures) {
+  if (!figures?.length) return { looks: 0, with: () => trim };
+  const all = merge([trim, ...figures]);
+  const own = trim.attributes.position.count;
+  const starts = [own];
+  for (const figure of figures) starts.push(starts.at(-1) + figure.attributes.position.count);
+  const Index = all.attributes.position.count > 65535 ? Uint32Array : Uint16Array;
+  const made = new Map();
+  return {
+    looks: figures.length,
+    with(n) {
+      const key = n ?? -1;
+      if (!made.has(key)) {
+        const [from, to] = n == null ? [own, own] : [starts[n], starts[n + 1]];
+        const index = new Index(own + to - from);
+        for (let i = 0; i < own; i++) index[i] = i;
+        for (let i = from; i < to; i++) index[own + i - from] = i;
+        const geometry = new THREE.BufferGeometry();
+        for (const name in all.attributes) geometry.setAttribute(name, all.attributes[name]);
+        geometry.setIndex(new THREE.BufferAttribute(index, 1));
+        geometry.boundingSphere = all.boundingSphere;
+        made.set(key, geometry);
+      }
+      return made.get(key);
+    },
+  };
 }
 
 const hullCache = new Map();
