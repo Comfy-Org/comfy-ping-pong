@@ -26,6 +26,8 @@
  *   node.within              how long it's given (s)
  *   node.left()              how long is left on its clock (s), or null if it isn't running
  *   node.pass(dt)            time that went by with nobody asking (the walker was off the street)
+ *   node.took()              how long it took, once it's done (s, from leaving the first of them
+ *                            to the last): until it's rested. Null before, and for one that isn't timed
  *
  * Nothing here needs a browser, or anything of the game.
  */
@@ -210,6 +212,7 @@ const GROUP = {
         return i >= kids.length;
       },
       left: () => (timed && i > 0 && i < kids.length ? Math.max(0, spec.within - t) : null),
+      took: () => (timed && i >= kids.length ? t : null),
       where: (at, ctx) => (ctx?.all ? kids[0].where(at, ctx) : i < kids.length ? kids[i].where(at, ctx) : null),
       pass(dt) {
         if (timed && i > 0 && i < kids.length && dt > 0) t += dt;

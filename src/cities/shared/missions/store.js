@@ -1,7 +1,8 @@
 /**
  * Where what's been found is kept between visits: this browser's localStorage, a city to a key.
  *
- *   { v: 1, found: { id: when (s since 1970) }, parts: { 'mission-id': [0, 2] } }
+ *   { v: 1, found: { id: when (s since 1970) }, parts: { 'mission-id': [0, 2] },
+ *     best: { 'race-id': seconds } }          (only once a race has been run)
  *
  * Ids and times, and nothing else: no name, nothing typed, nowhere it's sent. A browser that won't
  * keep anything (private windows, storage switched off) is one where finds last as long as the page.
@@ -19,7 +20,11 @@ function sound(kept) {
   if (kept.found && typeof kept.found === 'object')
     for (const [id, when] of Object.entries(kept.found).slice(0, 2000)) if (typeof when === 'number' && Number.isFinite(when)) found[id] = when;
   const parts = kept.parts && typeof kept.parts === 'object' && !Array.isArray(kept.parts) ? { ...kept.parts } : {};
-  return { v: 1, found, parts };
+  // The best time for each race that's been run (s): there only if there is one.
+  const best = {};
+  if (kept.best && typeof kept.best === 'object' && !Array.isArray(kept.best))
+    for (const [id, took] of Object.entries(kept.best).slice(0, 2000)) if (typeof took === 'number' && Number.isFinite(took) && took > 0) best[id] = took;
+  return Object.keys(best).length ? { v: 1, found, parts, best } : { v: 1, found, parts };
 }
 
 /** Kept for as long as the page is: for a browser with no storage, and for the checks. */

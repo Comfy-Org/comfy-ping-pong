@@ -24,8 +24,12 @@
  * until the walker arrives, and says the find over again when it does. Nothing is put in the
  * scene for it.
  *
+ * A race that can be run again (schema.js: `again`) is, from its first step, once it's found. A
+ * better time is made as much of as finding it was; a slower one is only said.
+ *
  * What's found is also said on the game's own bus, for anything else that cares to listen:
- * game.on('missionFound', ({ id, kind, city, tally }) => …), and 'missionStep'.
+ * game.on('missionFound', ({ id, kind, city, tally }) => …), 'missionStep', and 'missionAgain'
+ * ({ id, city, took, best, better }) for a race that's run again.
  */
 import { Engine } from './Engine.js';
 import { onAir, pictured } from './mode.js';
@@ -70,10 +74,16 @@ export class Missions {
     this.revisiting = null;
     this._at = { x: 0, z: 0, speed: 0, zone: '', lookX: 0, lookZ: 0, built: (id) => this._built(id) };
 
-    this.engine.on('found', ({ entry, tally }) => {
+    this.engine.on('found', ({ entry, tally, took }) => {
       this._run(entry);
-      this.hud?.found(entry, tally, this.engine.current());
+      this.hud?.found(entry, tally, this.engine.current(), took);
       game.emit?.('missionFound', { id: entry.id, kind: entry.kind, city: pack.city, tally });
+    });
+    this.engine.on('again', ({ entry, took, best, was, better }) => {
+      if (better) this._run(entry);
+      else game.sfx?.ready?.();
+      this.hud?.again?.(entry, { took, best, was, better }, this.engine.current());
+      game.emit?.('missionAgain', { id: entry.id, city: pack.city, took, best, better });
     });
     this.engine.on('step', ({ entry, done, total, step }) => {
       game.sfx?.ready?.();

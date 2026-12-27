@@ -65,6 +65,9 @@ body.hints-off .mh-chip, body.hints-off .mh-track { display: none; }
   border: solid var(--mint); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .mh-track.done .mh-bar b { background: var(--mint); }
 .mh-track.done[data-kind='egg'] .mh-track-title::before { border-color: var(--gold); }
+/* A race that's finished has how long it took where its clock was. */
+.mh-track.done .mh-track-clock { min-width: 0; color: var(--mint); }
+.mh-track.done[data-kind='egg'] .mh-track-clock { color: var(--gold); }
 .mh-track.done[data-kind='egg'] .mh-bar b { background: var(--gold); }
 .mh-track-done { flex: 0 0 100%; min-width: 0; font-size: 11.5px; font-weight: 500; line-height: 1.35; opacity: 0.82; text-wrap: pretty; }
 /* On a phone the open list has what room there is (it stops short of the game's own hint, below): the note gives its line up. */
@@ -124,6 +127,8 @@ body.touch .mh-key { display: none; }
 .mh-row.waits .mh-name { opacity: 0.5; }
 .mh-row.waits .mh-gem { border-style: dotted; }
 .mh-sub { margin-top: 1px; font-size: 11.5px; font-weight: 450; line-height: 1.35; opacity: 0.62; }
+/* A race's best time, under its note. */
+.mh-best { font-variant-numeric: tabular-nums; opacity: 0.78; }
 .mh-n { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; opacity: 0.7; }
 /* On a found row: show the way back to it (the tracker's arrow, turned to point off up the street). Lit while it's being shown. */
 .mh-go { all: unset; box-sizing: border-box; flex: none; display: grid; place-items: center; width: 26px; height: 26px; margin: -1px -4px 0 0;

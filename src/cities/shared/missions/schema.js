@@ -32,8 +32,10 @@
  *     steps: [{ title: 'North side', trigger: { … } }, … ],
  *     order: 'any' | 'sequence', within: 90,    in any order (the default), or in this one; and,
  *                                               in order, within so many seconds of the first
- *     guide: false }                            the tracker isn't to point the way to its next
+ *     guide: false,                             the tracker isn't to point the way to its next
  *                                               step, as it does for any other (optional)
+ *     again: true }                             a mission against the clock (`within`) that can be
+ *                                               run again once it's done, for a better time (optional)
  *
  * A trigger says when. All distances are metres on the ground, in the street's own frame (x, z):
  *
@@ -156,6 +158,7 @@ function entry(e, where, { ids, bounds, bad }) {
     after: [],
     chunk: null,
     guide: true,
+    again: false,
     effect: null,
     steps: null,
     trigger: null,
@@ -201,8 +204,14 @@ function entry(e, where, { ids, bounds, bad }) {
       else if (!num(e.within) || e.within < 1 || e.within > LIMITS.within) bad(where, `within: seconds, 1 to ${LIMITS.within}`);
       else out.trigger.within = e.within;
     }
+    if (own(e, 'again')) {
+      if (typeof e.again !== 'boolean') bad(where, 'again: true or false (can it be run again once it is done, for a better time?)');
+      else if (e.again && !out.trigger.within) bad(where, 'again: only a mission against the clock (`within`) is run again: it is for a better time');
+      else out.again = e.again;
+    }
   } else {
     if (own(e, 'steps')) bad(where, `only a mission has steps: a ${e.kind} has a trigger`);
+    if (own(e, 'again')) bad(where, 'again: only a mission against the clock is run again');
     out.trigger = trigger(e.trigger, where, 0, at);
     if (!out.trigger) return null;
   }

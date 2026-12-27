@@ -31,7 +31,7 @@ export { Engine } from './Engine.js';
 export { Missions } from './Missions.js';
 export { onAir, pictured, declined } from './mode.js';
 export { EFFECTS } from './effects.js';
-export { Finishes, finish, FINISHED } from './finish.js';
+export { Finishes, finish, recall, rerun, taken, FINISHED } from './finish.js';
 export { localStore, memoryStore, keyFor } from './store.js';
 
 /**
