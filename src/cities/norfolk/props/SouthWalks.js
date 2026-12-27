@@ -1,6 +1,8 @@
+import { FRONTAGE } from '../materials.js';
 import { boulevardRamps, salterWalk, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { southCourts } from './SouthCourts.js';
+import { sillStones } from './EastCorners.js';
 import { southCorners } from './SouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
@@ -60,6 +62,39 @@ function courts(buildings, grass, walks) {
   grass.shape([[2, -572], [103, -598], [115, -553], [12, -537]]);
 }
 
+// The two carriageways meet at a sharp angle. A full asphalt ribbon
+// on the diagonal would paint over the tip of the pedestrian island.
+function llewellyn(mass, cross, fork, island, { borders, crossingBed, landings }) {
+  const { point: at } = edgeFrame(cross[1], cross[2]);
+  const [a, b] = island.pts, half = island.width / 2;
+  const { point, length } = edgeFrame(a, b);
+  const nose = [at(5.88, -1.85), at(6.41, -2.45), at(7.6, -2.45), at(8.12, -1.85)];
+  const turn = edgeFrame(fork.pts[1], fork.pts[2]), kerb = fork.width / 2;
+  crossingBed.ribbon(fork.pts.slice(0, 2), fork.width, false);
+  crossingBed.disc(...fork.pts[1], kerb);
+  crossingBed.shape([turn.point(0, -kerb), turn.point(turn.length, -kerb),
+    turn.point(turn.length, kerb), nose[0], at(5.88, 1.62), turn.point(0, kerb)]);
+  crossingBed.shape([point(0, -half), point(length, -half), point(length, half),
+    at(8.12, 1.66), ...nose.slice().reverse(), point(0, half)]);
+  crossingBed.ribbon([b, [-537, -302.34]], island.width, false);
+  // Close the wedge between the dropped kerbs with a chamfered cap.
+  const cap = [at(5.88, -1.6), ...nose, at(8.12, -1.6)];
+  mass.block(cap.reverse(), { top: 0.055, tone: FRONTAGE.cornice, roof: FRONTAGE.precast, edges: false });
+  banks(mass, borders, nose, 0, [1]);
+  banks(mass, borders, [at(6.26, 1.67), at(8.02, 1.67)], 0, [1]);
+
+  // Leave the full painted width open. Face the warning strips away
+  // from the centre joint and keep the stone surrounds off the bars.
+  const plates = [];
+  const centre = at(7);
+  for (const end of [at(5.83), at(8.15)]) {
+    const ramp = edgeFrame(centre, end);
+    landings.push({ at: ramp.point, length: ramp.length, width: 3.2 });
+    plates.push([...ramp.point(0.56), Math.atan2(end[0] - centre[0], end[1] - centre[1])]);
+  }
+  return plates;
+}
+
 export function southWalks(plan, { downtown, borders, landings, trees, walks, brick, grass, crossingBed }, mass, shrubs, shadows) {
   const roads = new Map(plan.roads.map(r => [r.id, r]));
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
@@ -92,9 +127,9 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
 
   // Llewellyn fork. The mapped walk grazes the wider carriageway.
   // Pull the panels behind the gutter and turn back at the zebra.
-  const fork = road(1107313689), island = road(690905428);
+  const fork = road(1107313689), island = roads.get(690905428);
   brick.shape([[-552, -279], fork[0], fork[1], [-516, -286], [-552, -272]]);
-  grass.shape([[-544, -286], [-543, -297], island[1], [-522, -301], fork[1]]);
+  grass.shape([[-544, -286], [-543, -297], island.pts[1], [-522, -301], fork[1]]);
   grass.shape([[-554, -274], [-531, -283], [-519, -288], [-512, -276], [-554, -255]]);
   pave([[-552, -274.9], [-541.2, -278.6], [-529, -284.15], [-519.1, -288.6]]);
   landing([-519.1, -288.6], [-520.2, -289.85]);
@@ -103,8 +138,8 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   curb(690905428, [[-531, -305.2], [-545, -298.53]], 1);
   curb(690905428, [[-531, -305.2], [-537, -302.34]], -1, false);
   // Restore the asphalt under the split crossing at the fork.
-  drive(1107313689, fork);
-  drive(690905428, [island[0], island[1], [-537, -302.34]]);
+  const forkPlates = llewellyn(mass, path(1304305175), roads.get(1107313689), island,
+    { borders, crossingBed, landings });
 
   // Short Llewellyn return above the crossing and the two existing
   // apartment frontages at Grace. Follow the paths around the courts.
@@ -213,7 +248,9 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   grass.shape([[143, -394], [146, -435], [169, -458], [217, -460], [227, -405]]);
   brick.shape([[140, -393], [146, -389], [220, -401], [224, -416], [156, -407]]);
   southCorners(plan, { trees, grass, brick, roads, path, pave, curb, drive });
-  southCourts(plan, { mass, shrubs, shadows, pave, brick, grass, landing });
+  southCourts(plan, { mass, shrubs, shadows, pave, brick, grass });
   const refugePlates = salterWalk(roads, path, { downtown, grass, brick, borders, landings }, mass);
-  return [...refugePlates, ...boulevardRamps({ landings })];
+  const plates = [...forkPlates, ...refugePlates, ...boulevardRamps({ landings })];
+  sillStones(mass, plates);
+  return plates;
 }

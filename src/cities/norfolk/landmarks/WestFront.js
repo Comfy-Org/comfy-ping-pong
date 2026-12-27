@@ -1,7 +1,7 @@
 import { FRONTAGE } from '../materials.js';
 import { around, balcony, canopy, lights, sash, windowBay } from './StreetFront.js';
 import { yorkCanopy } from './BelmontTrim.js';
-import { dukeCourt, fusionFront } from './Fusion.js';
+import { dukeCourt, dukeReturn, fusionFront } from './Fusion.js';
 import { belmontBay, deckGuard, dukeBay } from './WestApartments.js';
 import { hallPorch, studioFrame, studioScreen } from './WestCivic.js';
 import { corniceDrops, rowLight, yarmouthWall } from './Yarmouth.js';
@@ -131,7 +131,7 @@ function apartments(mass, glass, f, id, h, front) {
     if (duke) dukeBay(f, a, b, dy, front, j === Math.floor(n / 2));
     if (belmont) belmontBay(f, a, b, dy, floors, split, tower, rail, doorBay);
     if (doorBay) {
-      entry(glass, f, x, Math.min(pitch - 0.61, 3.6), 2.97, slate, bronze);
+      entry(glass, f, x, Math.min(pitch - 0.61, 3.6), 2.97, slate, duke ? null : bronze);
       if (belmont) yorkCanopy(mass, f, x, pitch);
     }
     for (let k = doorBay ? 1 : 0; k < floors; k++) {
@@ -283,7 +283,10 @@ function workshop(mass, glass, f, h, front, id, i) {
 
 export function westWall(mass, glass, f, id, i, h, front, home) {
   if (shared.get(id)?.includes(i)) return;
-  if (id === 1180514588 && front) dukeCourt(f, h);
+  if (id === 1180514588) {
+    if (front) dukeCourt(f, h);
+    if (i === 3 || i === 5) return dukeReturn(glass, f, i, h);
+  }
   if (id === 1367399195 && i >= 5) return fusionFront(mass, glass, f, i, h);
   const { length: w, panel, band } = f;
   if (w < 0.24) return;
