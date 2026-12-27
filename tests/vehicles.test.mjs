@@ -531,11 +531,11 @@ function lidEdges(k, { bonnet, tail }, p) {
 }
 const span = (from, to, n) => Array.from({ length: n }, (_, i) => from + (to - from) * i / (n - 1));
 
-test('a bonnet is cut in every lofted body and a boot lid in a saloon’s, with room round each', () => {
+test('a bonnet is cut in every car, pickup and van, and a boot lid in a saloon’s, with room round each', () => {
   for (const kind of CAR_KINDS) {
     const k = KINDS[kind], lids = lidLines(k);
-    // (A bus, a truck and a van have their own models, and the curb wagon is as its photograph has it.)
-    if (k.bus || k.box || k.van || kind === 'curbWagon') { assert.equal(lids, null, kind); continue; }
+    // (A bus and a truck have their own models, and the curb wagon is as its photograph has it.)
+    if (k.bus || k.box || kind === 'curbWagon') { assert.equal(lids, null, kind); continue; }
     const half = k.L / 2, { bonnet, tail } = lids;
     assert.ok([...Object.values(bonnet), ...Object.values(tail ?? {})].every(Number.isFinite), kind);
     // The bonnet: between the wings (the skin rolls over into them from 0.9 of the way out),
@@ -544,8 +544,10 @@ test('a bonnet is cut in every lofted body and a boot lid in a saloon’s, with 
     assert.equal(bonnet.cowl, half - k.cowl);
     assert.ok(bonnet.lead < half - 0.08 && bonnet.lead > half - 0.25 && bonnet.lead - bonnet.cowl > 0.6, `${kind}: a bonnet ${(bonnet.lead - bonnet.cowl).toFixed(2)} long`);
     assert.ok(bonnet.floor < k.nose - 0.1, kind);
-    // A hatch's tailgate and a pickup's are in their models already: no second line round them.
-    assert.equal(tail === null, Boolean(k.hatch || k.pickup), `${kind}: ${tail ? 'a boot lid' : 'no boot lid'}`);
+    // A van's nose is short and falls away steeply: its bonnet stops further back than a car's.
+    assert.equal(bonnet.lead, half - (k.van ? 0.17 : 0.14), kind);
+    // A hatch's tailgate, a pickup's and a van's doors are in their models already: no second line round them.
+    assert.equal(tail === null, Boolean(k.hatch || k.pickup || k.van), `${kind}: ${tail ? 'a boot lid' : 'no boot lid'}`);
     if (!tail) continue;
     // The lid's lower edge: under the plate's pocket, over the valance and the reflectors.
     const plate = tailPlate(k);
@@ -608,7 +610,8 @@ test('the shut lines of a bonnet and a boot lid are on paint that is seen, on th
     for (const [x0, z0] of above) {
       const [x, z] = rounded(k, x0, z0);
       const hit = first(new Vector3(x, k.H + 1, z), down);
-      assert.ok(hit?.object === paint && hit.face.normal.y > 0.3, `${kind}: the bonnet’s line at ${x.toFixed(2)}, ${z.toFixed(2)} is on ${where(hit)}`);
+      // (A van's is all on the slope of its nose, short of the brow it falls away from over the grille.)
+      assert.ok(hit?.object === paint && hit.face.normal.y > (k.van ? 0.8 : 0.3), `${kind}: the bonnet’s line at ${x.toFixed(2)}, ${z.toFixed(2)} is on ${where(hit)}`);
       assert.ok(lidEdges(k, lids, hit.point).bonnet < NEAR, `${kind}: and the paint draws it there, at ${where(hit)}`);
     }
     if (tail) {
@@ -649,7 +652,9 @@ test('the shut lines of a bonnet and a boot lid are on paint that is seen, on th
       for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) {
         p.copy(a).addScaledVector(b, u / n).addScaledVector(a, -u / n).addScaledVector(c, v / n).addScaledVector(a, -v / n);
         const edges = lidEdges(k, lids, p);
-        if (edges.bonnet < STEP / 2) crossed[0] = true;
+        // (The bonnet's sides end at the foot of the screen. What stands on that foot, as the painted
+        // frame of a van's screen does, is touched by their ends and not crossed.)
+        if (edges.bonnet < STEP / 2 && edges.z0 > bonnet.cowl + 0.005) crossed[0] = true;
         if (edges.tail < STEP / 2 && !(lie.y > 0.2 || lie.z < -0.3 || edges.z0 < -k.L / 2 + 0.06)) assert.fail(`${kind}: the lid’s line crosses paint at ${p.toArray().map((v) => v.toFixed(2))} that faces ${lie.toArray().map((v) => v.toFixed(2))}`);
         if (edges.tail < STEP / 2) crossed[1] = true;
       }
@@ -660,7 +665,8 @@ test('the shut lines of a bonnet and a boot lid are on paint that is seen, on th
       }
       if (crossed[1]) onLid++;
     }
-    assert.ok(onBonnet > 60 && (onLid > 40) === Boolean(tail) && (onLid > 0) === Boolean(tail), `${kind}: its lines cross ${onBonnet} and ${onLid} triangles`);
+    // (A van's nose is a few flat panels, where a car's is lofted from many.)
+    assert.ok(onBonnet > (k.van ? 20 : 60) && (onLid > 40) === Boolean(tail) && (onLid > 0) === Boolean(tail), `${kind}: its lines cross ${onBonnet} and ${onLid} triangles`);
   }
 });
 
