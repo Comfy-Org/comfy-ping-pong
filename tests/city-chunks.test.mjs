@@ -789,6 +789,29 @@ test('instance LOD writes geometry only on a change and restores a replaced tier
   assert.equal(writes, 3);
 });
 
+test('non-indexed LOD trims collapsed faces and reserves the 16-bit restart index', () => {
+  for (const count of [65535, 65538]) {
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = i;
+      positions[i * 3 + 1] = i % 3 === 2 ? 1 : 0;
+    }
+    positions[3] = 0; // Collapse the first face.
+    positions[18] = 3; // The third face can reuse the second face's first corner.
+    const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
+    const [, mid, far] = compactLevels(source);
+    for (const tier of [mid, far]) {
+      const indices = tier.index.array;
+      assert.equal(indices.constructor, count === 65535 ? Uint16Array : Uint32Array);
+      assert.equal(indices.length, count - 3);
+      assert.deepEqual([...indices.slice(-3)], [count - 3, count - 2, count - 1]);
+    }
+    assert.deepEqual([...mid.index.array.slice(0, 6)], [3, 4, 5, 6, 7, 8]);
+    assert.deepEqual([...far.index.array.slice(0, 6)], [3, 4, 5, 3, 7, 8]);
+    assert.equal(source.index, null);
+  }
+});
+
 test('indexed instance LOD preserves depth and tangent seams when reusing corners', () => {
   const source = new BufferGeometry();
   const tangents = new Float32Array(6 * 4).fill(1);

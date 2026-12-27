@@ -1,4 +1,4 @@
-import { BufferGeometry } from 'three';
+import { BufferGeometry, Uint16BufferAttribute } from 'three';
 
 // First sight uses the nominal distance. Apply each boundary independently
 // so a cut can cross several tiers without stepping through them.
@@ -98,6 +98,9 @@ export function compactLevels(geometry, distant = false) {
           if (positions[at] !== x || positions[at + 1] !== y || positions[at + 2] !== z) continue;
           if (indices[k] === vertex || candidate === vertex) match = vertex;
           else if (sameOtherAttributes(vertex, candidate)) match = candidate;
+          // Collapsed triangles are gone, so the adjacent face has at most
+          // one corner at this position, even when its attributes differ.
+          if (faces === 1) break;
         }
         if (match !== vertex) {
           if (result === indices) result = indices.slice();
@@ -108,10 +111,14 @@ export function compactLevels(geometry, distant = false) {
     return result;
   }
 
+  // Non-indexed triangles can only reference vertices 0 through count - 1.
+  // Reserve 65535 for primitive restart. Skip Three's full index-width scan
+  // for each tier when even the original vertex list fits in 16 bits.
+  const narrow = !index && count <= 65535;
   function variant(indices) {
     const g = new BufferGeometry();
     for (const [name, attr] of Object.entries(attributes)) g.setAttribute(name, attr);
-    g.setIndex(indices);
+    g.setIndex(narrow ? new Uint16BufferAttribute(indices, 1) : indices);
     return g;
   }
   const middle = mid.length === count ? geometry : variant(mid);
