@@ -114,6 +114,30 @@ if (only.includes('norfolk')) {
       check('[norfolk] for a fraction of a frame', cost.frames > 30 && cost.each < 2, `${cost.each.toFixed(2)} ms a frame over ${cost.frames} frames, ${cost.worst.toFixed(1)} ms the worst`);
       check('[norfolk] no two of them in the same place, and nobody in view taken away', cost.nearest > 0.4 && cost.vanished === 0 && !!cost.events && cost.events.squeezed === 0, `nearest ${cost.nearest.toFixed(2)} m, ${cost.vanished} gone, ${JSON.stringify(cost.events)}`);
       check('[norfolk] what the scene holds of them is the same from frame to frame, whoever is near or far', cost.same && JSON.parse(cost.held).length === 4, cost.held);
+      // A stand at the side of the path: everyone in view is made due for one, and those with a
+      // place for it take it.
+      const stands = await page.evaluate(async () => {
+        const st = game.explore.lobby;
+        const p = st.pedestrians;
+        const due = () => p.crowd.agents.forEach((a) => a.active && a.tier < 2 && !(a.stand > 0) && (a.lingerIn = 0));
+        due();
+        await new Promise((r) => setTimeout(r, 4500));
+        due();
+        await new Promise((r) => setTimeout(r, 4500));
+        const inRect = (x, z) => st.rects.some((r) => x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ);
+        const inBox = (x, z, r) => st.colliders.some((c) => x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r);
+        const road = st.plan?.lay?.().road ?? null;
+        const standing = p.crowd.agents.filter((a) => a.active && a.stand > 0 && a.speed < 0.05);
+        return {
+          count: standing.length,
+          said: p.stats.lingering,
+          lingered: p.stats.events.lingered,
+          ok: standing.every((a) => inRect(a.x, a.z) && !inBox(a.x, a.z, 0.2) && !a.crossing && !a.plan[0].edge.gates.length && a.plan[0].edge.kind !== 'crossing'),
+          turned: standing.filter((a) => a.turn > 1).length,
+          alone: standing.every((a) => p.crowd.agents.every((o) => o === a || !o.active || !(o.stand > 0) || Math.hypot(o.x - a.x, o.z - a.z) > 1)),
+        };
+      });
+      check('[norfolk] asked to, some stop for a stand at the side of the path: on the sidewalk, clear of everything, turned to face it', stands.count >= 1 && stands.ok && stands.alone && stands.lingered >= stands.count && stands.said >= stands.count && stands.turned >= 1, JSON.stringify(stands));
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'npcs-norfolk.png') });
 
       // A car stops for someone in the road. (Someone made up, a few lengths ahead of the first car that's moving.)

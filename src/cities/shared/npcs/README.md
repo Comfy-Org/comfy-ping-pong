@@ -24,6 +24,7 @@ const people = new Pedestrians(street.group, {
   people,     // () => [{ x, z }]                        optional: the players, to be gone round
   max,        // the most at once (64)
   density,    // people to a metre of sidewalk (1 / 60)
+  linger,     // how much standing about: 1 as it comes, 0 for none
   lod,        // { size, near, mid, far }: Cells.js
 });
 
@@ -82,7 +83,27 @@ held up by another person for longer than they'll put up with turns back too.
 Nobody is ever taken away for being stuck. People leave only when their square goes out of range,
 where they can't be seen going. `people.stats.events` counts, since the start: `waited` (for another
 at a gap), `sidled`, `gaveWay` (went back out of a gap), `wentBack` (held up too long), `jammed`,
-`rested`, `squeezed` (shoulder first on a roadway), `gaveUp` (a crossing that never cleared).
+`rested`, `squeezed` (shoulder first on a roadway), `gaveUp` (a crossing that never cleared),
+`lingered` (stopped for a stand).
+
+## A stand
+
+Not everyone is always walking. Now and then a person steps to the side of the path, turns to face
+it, stands for six to eighteen seconds looking about, and walks on. About one in twenty of those in
+view is doing it at any time; `linger` scales that (0 for none).
+
+They only stop where they're in nobody's way: where the clear width is enough that two can still
+pass each other beside them; not on a crossing or within twelve metres of the kerb before one; not
+within three metres of a corner; not before a narrow place; not on roadway or up against anything;
+and not with anyone within three and a half metres, a player included, so nobody stops short in
+front of someone. If someone does end up held up by them, they move on.
+
+When each person stops, and for how long, comes from that person's own number and not from the
+crowd's run of chances. With `linger: 0` the crowd walks exactly as it would have: a check that
+measures one behaviour can turn this one off and change nothing else.
+
+Feet go as fast as the ground goes by (`step` on the person, which `Figure.js` draws from): a step
+to the side is taken as steps, and someone pressed up against a wall isn't striding on the spot.
 
 ## How far off, and how many
 
