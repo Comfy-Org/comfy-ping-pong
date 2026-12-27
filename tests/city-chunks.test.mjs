@@ -2640,6 +2640,30 @@ test('distant LOD keeps an existing source index when its earlier corner was rem
   assert.deepEqual([...source.index.array], indices);
 });
 
+test('a nested distant LOD search leaves the outer lookup table intact', () => {
+  const triangles = x => new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    x, 0, 0, x + 1, 0, 0, x, 1, 0,
+    x + 2, 0, 0, x + 3, 0, 0, x + 2, 1, 0,
+    x, 0, 0, x + 1, 0, 0, x, 1, 0,
+  ], 3));
+  const indices = geometry => [...compactLevels(geometry, true)[3].index.array];
+  const expected = [0, 1, 2, 3, 4, 5, 0, 1, 2];
+  assert.deepEqual(indices(triangles(0)), expected); // Leave a spare table.
+
+  const outer = triangles(0);
+  const uv = new Float32BufferAttribute(new Float32Array(18), 2);
+  const values = uv.array;
+  let nested;
+  Object.defineProperty(uv, 'array', { get() {
+    // Interrupt the first match while two more corners still need the table.
+    nested ??= indices(triangles(10));
+    return values;
+  } });
+  outer.setAttribute('uv', uv);
+  assert.deepEqual(indices(outer), expected);
+  assert.deepEqual(nested, expected);
+});
+
 test('distant LOD tracks corner offsets beyond 16 bits even with a small vertex pool', () => {
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
     0, 0, 0, 1, 0, 0, 0, 1, 0,

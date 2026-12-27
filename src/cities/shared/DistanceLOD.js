@@ -30,6 +30,17 @@ const DISTANT_FACES = 16;
 const BUCKETS = 512;
 const RING = 64;
 
+// Keep one spare per offset width. An attribute getter can start a nested
+// search, so the active table must stay out of the pool until we're done.
+const spareLinks = new Map();
+function takeLinks(OffsetArray) {
+  const links = spareLinks.get(OffsetArray);
+  if (!links) return new OffsetArray(BUCKETS + RING);
+  spareLinks.set(OffsetArray, null);
+  // Clearing the heads makes every old ring entry unreachable.
+  return links.fill(0, 0, BUCKETS);
+}
+
 // Tier zero is the source. Each subsequent tier caches its own prefix.
 const prepared = [null, new WeakMap(), new WeakMap(), new WeakMap()];
 
@@ -95,7 +106,7 @@ export function levelsThrough(geometry, tier) {
     // bucket heads first, followed by the ring of links to older corners.
     // The number of corners can exceed the number of distinct vertices.
     const OffsetArray = length <= 65535 ? Uint16Array : Uint32Array;
-    const links = faces > 1 && typeof positions[0] === 'number' ? new OffsetArray(BUCKETS + RING) : null;
+    const links = faces > 1 && typeof positions[0] === 'number' ? takeLinks(OffsetArray) : null;
     // Unindexed corners already have their source order. Materialize that
     // order only if a match changes it, then search the remapped corners.
     let result = indices;
@@ -143,6 +154,7 @@ export function levelsThrough(geometry, tier) {
         }
       }
     }
+    if (links) spareLinks.set(OffsetArray, links);
     return result;
   }
 
