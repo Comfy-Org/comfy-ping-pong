@@ -32,8 +32,13 @@
  *
  *   { type: 'near', at: [x, z], r: 12 }                   within r of a point; and with
  *        dwell: 4                                         for that many seconds without leaving;
- *        still: true                                      standing still the while
- *   { type: 'area', box: [minX, minZ, maxX, maxZ] }       inside a rectangle (dwell, still as above)
+ *        still: true                                      standing still the while;
+ *        facing: [x, z], arc: 25                          looking toward that point the while: the
+ *                                                         eye within so many degrees either side of
+ *                                                         it (30, if `arc` isn't given). The point is
+ *                                                         what's looked at, wherever it is: it needn't
+ *                                                         be anywhere a walker can get to
+ *   { type: 'area', box: [minX, minZ, maxX, maxZ] }       inside a rectangle (dwell, still, facing as above)
  *   { type: 'zone', id: 'scope-plaza' }                   in one of the street's named zones (zoneAt)
  *   { type: 'interact', at: [x, z], r: 1.4, label: '…' }  F, at a spot the game prompts for
  *   { type: 'found', ids: ['a', 'b'] }                    when those entries have been found; or
@@ -52,6 +57,7 @@
  * Nothing here needs a browser, or anything of the game.
  */
 import { lint } from './privacy.js';
+import { ARC } from './triggers.js';
 
 export const KINDS = Object.freeze(['discovery', 'egg', 'mission']);
 /** The world a pack is in: the street. (It's called 'lobby' wherever the game says which world you're in.) */
@@ -61,7 +67,7 @@ export const GROUPS = Object.freeze(['all', 'any', 'sequence']);
 /** How much of anything a pack may have. (r, dwell, within: metres and seconds.) */
 export const LIMITS = Object.freeze({
   entries: 200, title: 40, note: 100, hint: 70, label: 26, steps: 8, group: 8, depth: 3,
-  near: [1, 80], interact: [0.6, 3], dwell: 30, within: 3600, effects: 4,
+  near: [1, 80], interact: [0.6, 3], dwell: 30, within: 3600, effects: 4, arc: [5, 90],
 });
 
 const ID = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -198,6 +204,23 @@ function trigger(t, where, depth, at) {
     if (own(t, 'dwell')) out.dwell = within(t.dwell, [0, LIMITS.dwell], 'dwell (seconds)') ?? 0;
     if (own(t, 'still')) out.still = t.still === true ? true : t.still === false ? false : (bad(here, 'still: true or false'), false);
     if (out.still && !out.dwell) bad(here, 'still: goes with a dwell (how long to stand there)');
+    return looking(out);
+  };
+  // What's looked at from there. It has to be far enough off to be the same way from wherever in the place the walker stands.
+  const looking = (out) => {
+    if (!own(t, 'facing')) {
+      if (own(t, 'arc')) bad(here, 'arc: goes with facing (the point looked toward)');
+      return out;
+    }
+    const f = t.facing;
+    if (!Array.isArray(f) || f.length !== 2 || !f.every(num)) {
+      bad(here, 'facing: [x, z], the point looked toward');
+      return out;
+    }
+    if (out.at && Math.hypot(f[0] - out.at[0], f[1] - out.at[1]) < 2 * out.r) bad(here, `facing: (${f}) is too near (${out.at}) to be the same way from everywhere within ${out.r} m of it: at least twice r off`);
+    if (out.box && f[0] >= out.box[0] && f[0] <= out.box[2] && f[1] >= out.box[1] && f[1] <= out.box[3]) bad(here, `facing: (${f}) is inside the box it is looked at from`);
+    out.facing = [f[0], f[1]];
+    out.arc = own(t, 'arc') ? (within(t.arc, LIMITS.arc, 'arc (degrees either side)') ?? ARC) : ARC;
     return out;
   };
   switch (t.type) {

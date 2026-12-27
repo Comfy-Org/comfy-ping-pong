@@ -6,7 +6,7 @@
  *
  *   const engine = new Engine(definePack(pack), { store: localStore('norfolk') });
  *   engine.on('found', ({ entry, tally }) => …);
- *   engine.update(dt, { x, z, speed, zone, built: (chunk) => true });   // every so often
+ *   engine.update(dt, { x, z, speed, zone, lookX, lookZ, built: (chunk) => true });   // every so often
  *   engine.spots();        // where F does something just now: [{ key, label, x, z, r }]
  *   engine.press(key);     // …and F was pressed at one of them
  *   engine.journal();      // every entry as the list shows it (what's waiting on another says which: `waits`)
@@ -89,8 +89,9 @@ export class Engine {
   }
 
   /**
-   * Asks every live entry whether it's happened. `at`: { x, z, speed, zone, built(chunk) } (the
-   * walker, and the street's word on which of its pieces are up); `dt`: seconds since the last time.
+   * Asks every live entry whether it's happened. `at`: { x, z, speed, zone, lookX, lookZ,
+   * built(chunk) } (the walker, which way the eye is turned on the ground, and the street's word on
+   * which of its pieces are up); `dt`: seconds since the last time.
    */
   update(dt, at) {
     this._at = at;

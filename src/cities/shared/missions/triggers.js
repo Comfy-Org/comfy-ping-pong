@@ -3,9 +3,9 @@
  * happened yet? Each is a node; a group's nodes are its `kids`.
  *
  *   node.test(at, dt, has)   has it happened? Asked every so often while its entry is unfound
- *                            (Engine.js). `at`: where the walker is and how fast ({ x, z, speed,
- *                            zone }); `dt`: seconds since it was last asked; `has(id)`: is that
- *                            entry found?
+ *                            (Engine.js). `at`: where the walker is, how fast, and which way the
+ *                            eye is turned on the ground ({ x, z, speed, zone, lookX, lookZ });
+ *                            `dt`: seconds since it was last asked; `has(id)`: is that entry found?
  *   node.count()             [how many of its parts are done, of how many]
  *   node.waiting()           the F spots it's waiting on just now (an 'interact' that's live)
  *   node.keep() / take(v)    what of it is worth remembering between visits, and that given back:
@@ -18,6 +18,8 @@
 
 /** Slower than this (m/s) is standing still. (A walker that's stopped eases down through it.) */
 export const STILL = 0.25;
+/** How far either side of a point is still looking toward it (degrees), where a trigger doesn't say. */
+export const ARC = 30;
 
 /** The node for a trigger, and (by way of `all`) every node under it. `key`: its own name in the pack ("great-dome", "full-circle/2"). */
 export function compile(spec, key, all = []) {
@@ -28,12 +30,31 @@ export function compile(spec, key, all = []) {
   return node;
 }
 
-/** Stays true for `dwell` seconds on end (and, if it's asked, without moving) before it counts. */
+/**
+ * Is the eye turned toward a point: within `arc` degrees either side of the line to it from where
+ * the walker stands? (`at.lookX`, `at.lookZ`: which way the eye's turned, on the ground. A street
+ * that can't say has nothing looked at.)
+ */
+function turned(spec) {
+  const [fx, fz] = spec.facing;
+  const least = Math.cos(((spec.arc ?? ARC) * Math.PI) / 180);
+  return (at) => {
+    const lx = at.lookX ?? 0;
+    const lz = at.lookZ ?? 0;
+    const dx = fx - at.x;
+    const dz = fz - at.z;
+    const n = Math.hypot(lx, lz) * Math.hypot(dx, dz);
+    return n > 0 && (lx * dx + lz * dz) / n >= least;
+  };
+}
+
+/** Stays true for `dwell` seconds on end (and, if it's asked, without moving, or looking the right way) before it counts. */
 function held(spec, inside) {
   let t = 0;
+  const toward = spec.facing ? turned(spec) : null;
   return {
     test(at, dt) {
-      const on = inside(at) && (!spec.still || (at.speed ?? 0) <= STILL);
+      const on = inside(at) && (!spec.still || (at.speed ?? 0) <= STILL) && (!toward || toward(at));
       if (!spec.dwell) return on;
       t = on ? t + dt : 0;
       return t >= spec.dwell;

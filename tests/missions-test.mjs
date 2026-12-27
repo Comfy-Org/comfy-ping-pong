@@ -7,7 +7,10 @@
 //             doors, every zone and piece of the city it names there; places found by walking up to them, a
 //             mission's steps, F at a spot (with the real key), the list (J), what's kept for the next visit;
 //             nothing over a picture that's being taken; put away at once if the page goes on air; the second
-//             set (the parts of town built out since) walked in its order, with its two Easter eggs; a clean console
+//             set (the parts of town built out since) walked in its order, with its two Easter eggs; the third
+//             (views) stood at with the camera turned away and then toward each, and the Easter egg for looking
+//             into the sun held to where the scene has its sun; a clean console. With --shots each view is
+//             pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
 //   phone     a phone held upright: the count is clear of the map and the options button, and a tap opens the list
@@ -353,6 +356,67 @@ if (only.includes('norfolk')) {
     const walk = await page.evaluate(() => window.__said.filter((w) => w.includes('crosstown')));
     check('[norfolk] …then under the footbridge and into the jets: the mission’s done, said a step at a time', four && done5 && walk.join() === 'step crosstown 1/5,step crosstown 2/5,step crosstown 3/5,step crosstown 4/5,found crosstown', walk.join(', '));
     check('[norfolk] the jets are found from their edge; standing in the middle of them is the other Easter egg', jets && soaked);
+
+    // The third set: views. A place to stand and a thing to look at from it (a trigger's `facing`).
+    const views = await page.evaluate(() => game.missions.pack.entries.filter((e) => e.kind === 'discovery' && e.trigger.facing).map((e) => ({ id: e.id, at: e.trigger.at, facing: e.trigger.facing, arc: e.trigger.arc })));
+    /** Turn the eye toward a point, or so far round from it (radians), as a drag would: the camera's behind the walker, looking along -(sin yaw, cos yaw). */
+    const face = (x, z, off = 0) =>
+      page.evaluate(([x, z, off]) => {
+        const w = game.players[game.localSide].walk;
+        game.explore.yaw = Math.atan2(w.pos.x - x, w.pos.z - z) + off;
+        game.explore.pitch = 0.1;
+      }, [x, z, off]);
+    /** How far the game's own camera is turned from a point, as it was last drawn (degrees). */
+    const turned = (x, z) =>
+      page.evaluate(([x, z]) => {
+        const m = game.camera.matrixWorld.elements;
+        const w = game.players[game.localSide].walk;
+        const a = Math.atan2(-m[8], -m[10]) - Math.atan2(x - w.pos.x, z - w.pos.z);
+        return Math.round(Math.abs(((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * (180 / Math.PI));
+      }, [x, z]);
+    await page.evaluate(() => (window.__said.length = 0));
+    const seen = [];
+    for (const v of views) {
+      // Stood there with the eye turned well away: nothing, for as long as would have found it twice over.
+      await put(page, ...v.at, 100);
+      await face(...v.facing, 1.9);
+      await sleep(3200);
+      const away = { by: await turned(...v.facing), found: await page.evaluate((id) => window.__said.includes(`found ${id}`), v.id) };
+      // Turned toward it: found.
+      await face(...v.facing);
+      const got = await told(`found ${v.id}`, 10000);
+      const by = await turned(...v.facing);
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-view-${v.id}.png`) });
+      seen.push({ id: v.id, ok: got && !away.found && away.by > v.arc && by < v.arc, say: `${v.id}: nothing ${away.by}° off, ${got ? 'found' : 'NOT FOUND'} ${by}° off` });
+    }
+    check('[norfolk] a view is nothing with the eye turned away from it, and found with the eye turned toward it: all four', views.length === 4 && seen.every((v) => v.ok), seen.map((v) => v.say).join('; '));
+    const cards = await page.evaluate(() => window.__said.filter((w) => w.includes('postcards')));
+    check('[norfolk] and the four of them are Postcards, said a view at a time', cards.join() === 'step postcards 1/4,step postcards 2/4,step postcards 3/4,found postcards', cards.join(', '));
+
+    // The Easter egg for looking into the sun: it looks where the scene has its sun (the street's own light, or the strongest there is).
+    const sun = await page.evaluate(() => {
+      const t = game.missions.pack.entries.find((e) => e.id === 'golden-hour').trigger;
+      let light = game.explore.lobby.sun ?? null;
+      if (!light?.isDirectionalLight) {
+        light = null;
+        game.scene.traverse((o) => void (o.isDirectionalLight && (!light || o.intensity > light.intensity) && (light = o)));
+      }
+      const mid = [(t.box[0] + t.box[2]) / 2, (t.box[1] + t.box[3]) / 2];
+      const a = light ? Math.atan2(t.facing[0] - mid[0], t.facing[1] - mid[1]) - Math.atan2(light.position.x - light.target.position.x, light.position.z - light.target.position.z) : NaN;
+      return { box: t.box, facing: t.facing, arc: t.arc, off: Math.abs(((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * (180 / Math.PI) };
+    });
+    check('[norfolk] the Easter egg for looking into the sun looks where the scene has its sun', sun.off < 3, `${sun.off.toFixed(1)}° off the scene’s own sun (if the sun’s been moved, move SUNWARD in packs/norfolk.js)`);
+    // On the river walk, looking a little along the shore: nothing. Into the sun, for as long as it asks: found.
+    await put(page, sun.box[0] + 7, sun.box[1] + 7, 100);
+    await face(...sun.facing, 0.7);
+    await sleep(5200);
+    const shy = await page.evaluate(() => !window.__said.includes('found golden-hour'));
+    await face(...sun.facing);
+    const since = Date.now();
+    const gold = await told('found golden-hour', 12000);
+    const stared = Date.now() - since;
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-golden-hour.png') });
+    check('[norfolk] …and is found by standing on the river walk and looking into it, no sooner than it asks', shy && gold && stared >= 3500, `${stared} ms looked at`);
     await put(page, 30, 78, 300);
 
     // Another visit.
@@ -362,7 +426,7 @@ if (only.includes('norfolk')) {
     const kept = again && (await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 30000 }).then(() => true, () => false));
     await sleep(1500);
     const visit = kept ? await look(page) : null;
-    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 17 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
+    check('[norfolk] the next visit begins with what was found, and says none of it again', !!visit && total === 23 && visit.state.tally.found === total && visit.state.hud.count === `${total}/${visit.state.tally.total}` && !visit.state.hud.toast && visit.state.hud.waiting === 0, visit && JSON.stringify(visit.state.hud));
   }
   check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | ') || `${said.warnings.length} warnings`);
   await context.close();
