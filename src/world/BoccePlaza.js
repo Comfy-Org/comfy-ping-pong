@@ -327,7 +327,13 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   const returnCurb=[[-295.1,-101.55],[-294.42,-100],[-293.2,-98.76],[-291.7,-97.94],[-288.2,-97.8],
     [-235.9,-96.84],[-233.65,-97.08],[-232.2,-97.79],[-231.3,-98.98],[-230.65,-100.24]];
   ground.floor(road,[...near,[-309.9,-105.6],[-295.1,-105.25],...returnCurb,...far.toReversed()],roadY);
-  ground.floor(surround,[...returnCurb,[-230.65,-101.4],[-295.1,-102.24]],walkY);
+  // Blend the curb apron into the hotel walk over the last 60 cm.
+  // The straight joint stays clear of the ramp at either end.
+  const start=[-295.1,-102.24],end=[-230.65,-101.4];
+  const shoulder=([x,z])=>[x,z+.6];
+  ground.floor(surround,[...returnCurb,shoulder(end),shoulder(start)],walkY);
+  const edge=([x,z])=>[x,.012,z],crest=([x,z])=>[x,walkY,z+.6];
+  ground.quad(surround,edge(start),crest(start),crest(end),edge(end));
   curb(returnCurb,-1);
   for(const [path,side,back] of [
     [near,-1,[[-309.9,-102.8],[-331.2,-103.15],[-391.9,-103.2],[east,-103.7]]],

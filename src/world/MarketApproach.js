@@ -336,7 +336,8 @@ export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concr
     // The waterfront slabs own these walks, including the turn onto the
     // Mission ramp. A full strip there would cover the first painted bar.
     if(path===marketPromenade || path===ferryLanding || path===promenade || path===missionHotelWalk)continue;
-    const finish=path===buildingWalk ? paving : terracePaths.includes(path) ? courtWalkway : walk;
+    const finish=path===buildingWalk ? paving : path===missionSidewalk ? concrete :
+      terracePaths.includes(path) ? courtWalkway : walk;
     ground.strip(finish,path,4.3,.012);
   }
   ground.floor(paving,entranceApron,.024);

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { masonry } from './EmbarcaderoYMCA.js';
 
 // 8 Mission Street. The seven OSM building parts establish the terrace outlines.
@@ -231,6 +232,98 @@ function terrace(w,m,top){
   }
 }
 
+// The museum photos show segmental brick heads and dark recessed
+// transoms over a light stone base. Continue the module onto Steuart.
+// Use the street reflection only on panes facing the opposite block.
+function steuartArch(w,m,a,b,street){
+  const mid=(a+b)/2,half=(b-a)/2,spring=3.03;
+  const crown=x=>spring+.47*(1-((x-mid)/half)**2);
+  const at=(u,y,d)=>w.point(u,y,d);
+  const depth=street?-.34:-.22;
+  const pane=street?m.shop:m.lights[0];
+  w.panel(pane,a,b,.01,spring,depth);
+  for(let i=0;i<12;i++){
+    const u=a+(b-a)*i/12,v=a+(b-a)*(i+1)/12;
+    const y=crown(u),h=crown(v);
+    // Separate the row of header bricks from the running bond above.
+    const rise=street?.18:0;
+    if(street)w.batch.quad(m.brick,at(u,y,0),at(v,h,0),at(v,h+rise,0),at(u,y+rise,0));
+    w.batch.quad(m.clay,at(u,y+rise,0),at(v,h+rise,0),at(v,4,0),at(u,4,0));
+    w.batch.quad(m.frame,at(u,y,0),at(v,h,0),at(v,h,depth),at(u,y,depth));
+    w.batch.triangle(street?pane:m.lights[1],at(mid,spring,depth),at(u,y,depth),at(v,h,depth));
+  }
+  w.box(m.frame,a,b,2.33,2.44,depth,depth+.13);
+  for(const u of [a+.055,mid-half*.48,mid+half*.48,b-.055])
+    w.box(m.frame,u-.05,u+.05,.01,crown(u),depth,depth+.11);
+  w.box(m.frame,mid-.035,mid+.035,.01,2.34,depth,depth+.11);
+  if(street){
+    w.box(m.frame,a,b,.012,.14,depth,depth+.12);
+    w.box(m.cap,a,b,-.13,.026,depth,0);
+  }
+}
+
+// Three mapped steps between the museum and the Mission chamfer.
+// Steuart opening widths, sill heights and setbacks are estimates from
+// the Don Chee stop views and the hotel's adjoining Mission elevation.
+function steuartWing(w,m,top){
+  const L=w.length,count=Math.round(L/3.85),bay=L/count;
+  const brick=m.clay;
+  const pier=(a,b)=>{
+    w.box(m.plinth,a,b,-.18,1,-.39,0);
+    w.box(brick,a,b,1,4,-.39,0);
+  };
+  for(let i=0;i<count;i++){
+    const mid=(i+.5)*bay,half=count===1?1.68:1.37,a=mid-half,b=mid+half;
+    pier(i*bay,a);
+    steuartArch(w,m,a,b,true);
+    pier(b,(i+1)*bay);
+  }
+
+  // Punched windows with brick returns. The room texture and curtains
+  // sit behind a continuous steel stop and a projecting lower sill.
+  function storey(row,lo,hi,sill,head,half){
+    const upper=lo>=brickTop,finish=upper?m.stone:brick;
+    const face=upper?-.42:0,back=face-.29;
+    const wall=(l,r,y,t)=>w.box(finish,l,r,y,t,back-.04,face);
+    wall(0,L,lo,sill);
+    wall(0,L,head,hi);
+    let start=0;
+    for(let i=0;i<count;i++){
+      const mid=(i+.5)*bay,a=mid-half,b=mid+half;
+      wall(start,a,sill,head);
+      w.box(m.frame,a,b,sill,head,back,back+.05);
+      m.room(w,a+.068,b-.068,sill+.072,head-.065,back+.058,i+row*3);
+      if(row){
+        const rail=head-.55;
+        for(const u of [a+.49,b-.49])w.box(m.sash,u-.033,u+.033,sill,head,back+.05,face-.11);
+        w.box(m.frame,a,b,rail,rail+.066,back+.05,face-.105);
+      }
+      w.box(m.sash,a-.024,b+.024,sill-.085,sill,back,face+.055);
+      start=b;
+    }
+    wall(start,L,sill,head);
+    w.panel(upper?m.cap:m.joint,0,L,lo-.014,lo+.026,face+.003);
+  }
+  storey(0,4,base,4.78,6.39,.72);
+  for(let i=0;i<4;i++){
+    const y=base+i*pitch;
+    storey(i+1,y,y+pitch,y+.38,y+pitch-.51,1.12);
+  }
+  // Set the pale upper rooms back behind the brick shoulders. Return
+  // the stone at both ends so a view along the walk cannot see inside.
+  if(top>brickTop){
+    w.box(m.cap,0,L,brickTop-.126,brickTop+.024,-.78,.1);
+    for(const x of [0,L-.18])w.box(m.stone,x,x+.18,brickTop,top-.14,-.42,0);
+    for(let i=0;i<Math.round((top-brickTop)/pitch);i++){
+      const y=brickTop+i*pitch;
+      storey(5+i,y,y+pitch,y+.18,Math.min(top-.76,y+pitch-.18),1.22);
+    }
+    w.box(m.stone,0,L,top-.62,top-.11,-.42,-.16);
+    w.box(m.frame,0,L,top-.69,top-.62,-.43,-.20);
+  }
+  terrace(w,m,top);
+}
+
 // Don Chee Way, seen from the court steps. The 2017 and 2019 stop
 // photos show two floors of rooms above the small square windows,
 // with a single steel bay turning towards the tracks. The museum
@@ -250,34 +343,17 @@ function courtWing(w,m,top){
     }
     w.box(m.sash,a-.04,b+.04,lo-.075,lo,-.21,.045);
   };
-  // A shallow segmental arch cut through the wall above each transom.
-  function shop(a,b){
-    const mid=(a+b)/2,half=(b-a)/2,spring=3.03;
-    const crown=x=>spring+.47*(1-((x-mid)/half)**2);
-    const at=(u,y,d)=>w.point(u,y,d);
-    w.panel(m.lights[0],a,b,0,spring,-.22);
-    for(let i=0;i<12;i++){
-      const u=a+(b-a)*i/12,v=a+(b-a)*(i+1)/12;
-      const y=crown(u),h=crown(v);
-      w.batch.quad(brick,at(u,y,0),at(v,h,0),at(v,4,0),at(u,4,0));
-      w.batch.quad(m.frame,at(u,y,0),at(v,h,0),at(v,h,-.22),at(u,y,-.22));
-      w.batch.triangle(m.lights[1],at(mid,spring,-.22),at(u,y,-.22),at(v,h,-.22));
-    }
-    w.box(m.frame,a,b,2.33,2.44,-.22,-.09);
-    for(const u of [a+.055,mid-half*.48,mid+half*.48,b-.055])
-      w.box(m.frame,u-.05,u+.05,.01,crown(u),-.22,-.11);
-    w.box(m.frame,mid-.035,mid+.035,.01,2.34,-.22,-.11);
-  }
   const doors=street?[.125,.375,.625,.875]:tracks?[.824]:[];
   const pier=(a,b)=>{
-    w.box(stone,a,b,-.18,1,-.24,0);
-    w.box(brick,a,b,1,4,-.24,0);
+    const back=street?-.39:-.24;
+    w.box(stone,a,b,-.18,1,back,0);
+    w.box(brick,a,b,1,4,back,0);
   };
   let last=0;
   for(const t of doors){
     const mid=t*L,half=tracks?1.49:1.37;
     pier(last,mid-half);
-    shop(mid-half,mid+half);
+    steuartArch(w,m,mid-half,mid+half,street);
     last=mid+half;
   }
   pier(last,L);
@@ -700,6 +776,11 @@ export function buildOneHotel(buildings,project,batch,walls,wall,solid,reflectiv
     glass.emissiveIntensity=.31;
     return glass;
   });
+  // In-game capture looking across Steuart at One Market.
+  const street=new RoomReflectionProbe(new URL('./textures/steuart-hotel-reflection.webp',import.meta.url).href,{
+    origin:[-255,-104.12],axis:[1,0],capture:[0,2.68,0],min:[-51,0,-3],max:[44,30,26],
+  });
+  m.shop=street.apply(solid('#1b2a30',.32),{strength:.76,normalWeight:.56,blur:.66});
   m.room=roomLights(batch);
   m.arcade=arcadeGlass(batch);
   courtScreen(wall,m);
@@ -737,6 +818,9 @@ export function buildOneHotel(buildings,project,batch,walls,wall,solid,reflectiv
         const span=wall([x0,z0],[x1,z1]);
         if(arc.length && span.tz<-.95 && span.length>25 && bottom<0)missionFront(span,m,top);
         else if(section.museum && bottom<0 && span.length>14)courtWing(span,m,top);
+        // Follow the three Steuart fronts and the diagonal return up
+        // to the narrow blind pier on Mission. Leave the turret alone.
+        else if(bottom<0 && z> -110 && span.tx>.4 && span.length>5)steuartWing(span,m,top);
         // Select the three exposed court returns by midpoint and
         // outward normal. Keep the Mission and bay elevations intact.
         else if(span.length>3 && x< -244 && z> -148 &&
