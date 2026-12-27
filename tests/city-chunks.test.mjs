@@ -743,6 +743,36 @@ test('long batches skip hidden groups at both ends and trim within the camera an
   assert.deepEqual(mesh.geometry.drawRange, { start: tail * 6, count: 3 });
 });
 
+test('shadow trims try the last rejecting plane first in both search directions', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const positions = [];
+  for (let i = 0; i < 32; i++) {
+    // Only the two middle triangles are in front of the light.
+    const z = i === 15 || i === 16 ? 0 : 12;
+    positions.push(0, 0, z, 1, 0, z, 0, 1, z);
+  }
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  mesh.castShadow = light.castShadow = true;
+  chunks.addStatic('panels', mesh, { cullRanges: true, rangeSize: 1 });
+  const stop = chunks.watch(scene, camera, light);
+  camera.position.z = 20;
+  camera.updateMatrixWorld();
+  aimSun(light, 0);
+  scene.onBeforeRender(null, scene, camera);
+  let checks = 0;
+  for (const plane of light.shadow.getFrustum().planes) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  mesh.onBeforeShadow(null, mesh, camera, light.shadow.camera);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 45, count: 6 });
+  assert.ok(checks <= 60, 'adjacent misses should usually take one plane check');
+  mesh.onAfterShadow(null, mesh, camera, light.shadow.camera);
+  assert.deepEqual(mesh.geometry.drawRange, { start: 0, count: 96 });
+  stop();
+});
+
 test('camera trims reuse endpoint hits and misses while a moving sun gets a fresh search', () => {
   const positions = [0, 10, 20].flatMap(x => [x, 0, 0, x + 1, 0, 0, x, 1, 0]);
   const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));

@@ -1,6 +1,6 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Object3D, Vector3 } from 'three';
 import { queueUpload } from './BufferUpdates.js';
-import { ALL_PLANES, clipMask, runBounds } from './RunBounds.js';
+import { ALL_PLANES, clipMask, rejectingPlane, runBounds } from './RunBounds.js';
 
 // A material batch often contains many consecutive triangles from the same
 // block. Trim only its two ends so even overlapping surfaces stay in order.
@@ -94,10 +94,18 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   let watched, lo, hi, firstInView, lastInView;
   let preparedView, preparedRevision, hadShadow, cameraLo, cameraHi;
   // The union search also records its camera endpoint hits.
-  let cameraHit;
-  function hit(i, view, shadow) {
-    cameraHit = view.intersectsBox(boxes[i]);
-    return cameraHit || shadow?.intersectsBox(boxes[i]);
+  let cameraHit, preferredPlane = 0;
+  function hit(box, view, shadow) {
+    if (shadow) {
+      cameraHit = view.intersectsBox(box);
+      return cameraHit || shadow.intersectsBox(box);
+    }
+    // Adjacent ranges often lie beyond the same edge. Reuse only the
+    // test order, never a visibility result from an earlier light pose.
+    const plane = rejectingPlane(view, box, preferredPlane);
+    if (plane < 0) return true;
+    preferredPlane = plane;
+    return false;
   }
   function beforeDraw(renderer, scene, camera) {
     if (watched?.camera && camera === watched.camera) trim(watched.view, firstInView, lastInView);
@@ -115,7 +123,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   // search can start or end inside a group, so clip skips to that window.
   function seek(i, stop, direction, view, shadow, endpointHit) {
     // A visible endpoint needs only one test, even for very long batches.
-    if (i === stop || (endpointHit ?? hit(i, view, shadow))) return i;
+    if (i === stop || (endpointHit ?? hit(boxes[i], view, shadow))) return i;
     i += direction;
     let blockEnd = i;
     while (i !== stop) {
@@ -124,19 +132,19 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       if (blocks.length && i === blockEnd) {
         const block = Math.floor(i / RANGES_PER_BLOCK);
         blockEnd = nextBoundary(block, RANGES_PER_BLOCK, stop, direction);
-        if (outside(blocks[block], view, shadow)) {
+        if (!hit(blocks[block], view, shadow)) {
           i = blockEnd;
           continue;
         }
       }
       const group = Math.floor(i / RANGES_PER_RUN);
       const next = nextBoundary(group, RANGES_PER_RUN, stop, direction);
-      if (groups.length && outside(groups[group], view, shadow)) {
+      if (groups.length && !hit(groups[group], view, shadow)) {
         i = next;
         continue;
       }
       while (i !== next) {
-        if (hit(i, view, shadow)) return i;
+        if (hit(boxes[i], view, shadow)) return i;
         i += direction;
       }
     }
@@ -225,10 +233,6 @@ export function installedRanges(root, select, rangeSize, compact, padding) {
     }
     return true;
   };
-}
-
-function outside(box, view, shadow) {
-  return !view.intersectsBox(box) && !shadow?.intersectsBox(box);
 }
 
 // Compaction visits interior gaps as well as the ends. Smaller groups

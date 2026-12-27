@@ -16,6 +16,24 @@ export function runBounds(boxes, size) {
 export const ALL_PLANES = 0x3f;
 const corner = new Vector3();
 
+function outsidePlane(plane, min, max) {
+  const { x, y, z } = plane.normal;
+  corner.set(x > 0 ? max.x : min.x, y > 0 ? max.y : min.y, z > 0 ? max.z : min.z);
+  return plane.distanceToPoint(corner) < 0;
+}
+
+// Return the separating plane, or -1 if the box intersects. A hint can
+// reject a box early, but accepting it always requires all six planes.
+export function rejectingPlane(view, box, first) {
+  if (view.intersectsBox !== Frustum.prototype.intersectsBox) return view.intersectsBox(box) ? -1 : 0;
+  const { min, max } = box;
+  if (outsidePlane(view.planes[first], min, max)) return first;
+  for (let i = 0; i < 6; i++) {
+    if (i !== first && outsidePlane(view.planes[i], min, max)) return i;
+  }
+  return -1;
+}
+
 // -1 rejects the box, 0 accepts all descendants. Custom views can still
 // use plain intersection tests without exposing individual camera planes.
 export function clipMask(view, box, mask, leaf = false) {
@@ -33,10 +51,9 @@ export function clipMask(view, box, mask, leaf = false) {
     const bit = 1 << i;
     if (!(mask & bit)) continue;
     const plane = view.planes[i];
-    const { x, y, z } = plane.normal;
-    corner.set(x > 0 ? max.x : min.x, y > 0 ? max.y : min.y, z > 0 ? max.z : min.z);
-    if (plane.distanceToPoint(corner) < 0) return -1;
+    if (outsidePlane(plane, min, max)) return -1;
     if (leaf) continue;
+    const { x, y, z } = plane.normal;
     corner.set(x > 0 ? min.x : max.x, y > 0 ? min.y : max.y, z > 0 ? min.z : max.z);
     if (plane.distanceToPoint(corner) >= 0) mask &= ~bit;
   }
