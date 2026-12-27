@@ -9,7 +9,7 @@ import { queenStreet } from './QueenStreet.js';
 import { communityCenter, youngSchool } from './YoungSchool.js';
 import { pilotPlace, pilotAnnex } from './PilotPlace.js';
 import { Parts, brickPanel, roofSheets } from './parts.js';
-import { boulevardRows, courtRows, terraceRows, rowLayout, rowDoors, youngTerrace } from './YoungTerrace.js';
+import { avenueRows, boulevardRows, courtRows, terraceRows, rowLayout, rowDoors, youngTerrace } from './YoungTerrace.js';
 
 const { windows, recess, slate, lintel, cornice, roofs, sky, shop } = FRONTAGE;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -640,12 +640,24 @@ function hotel(mass, { ring, top }, formwork, panes, decks) {
 }
 
 /** Flat paving keeps the entire hotel court and residential paths open. */
-export function brambletonGround(plan, { grass, walks, downtown }, shadows) {
+export function brambletonGround(plan, { grass, walks, downtown, trees }, shadows) {
   grass.shape([[-51, -227], [-19, -237], [4, -191], [-49, -178]]);
   // A continuous lawn from the loop road to the north sidewalk.
   // Terminate the paths on the walk, short of its roadside paver strip.
   grass.shape([[89, -175], [62, -235], [123, -277], [142, -266], [160, -264],
     [357, -316], [395, -323], [416, -262], [343, -239], [99, -173]]);
+  // Stagger shade trees between the parallel court walks. The three
+  // eastern courts have a through path down the centre instead.
+  const rows = avenueRows.map(id => plan.buildings.find(b => b.id === id).ring);
+  for (let i = 1; i < rows.length - 3; i++) {
+    const a = edgeFrame(rows[i - 1][0], rows[i - 1][3]);
+    const b = edgeFrame(rows[i][1], rows[i][2]);
+    const sites = i % 2 ? [10, 28, 44] : [13, 34];
+    sites.forEach((t, j) => trees.push({
+      id: -77000 - i * 10 - j, at: mix(a.point(t), b.point(t), 0.5),
+      size: j === 1 ? 1.27 : 1.18, spreading: true, clearance: 4.1,
+    }));
+  }
   const northWalk = plan.paths.find(p => p.id === 1018874678).pts.filter(([x]) => x > 98 && x < 425);
   for (const b of plan.buildings) {
     const courtRow = courtRows.has(b.id);
@@ -673,6 +685,15 @@ export function brambletonGround(plan, { grass, walks, downtown }, shadows) {
           const [x, z] = point(w / 2 - direction * (w / 4 - 0.46), 0.63);
           shadows.pad(x, STREET, z, w / 2 + 0.46, 1.25, yaw, 0.83, 0.62);
           shadows.pad((a[0] + c[0]) / 2, STREET, (a[1] + c[1]) / 2, w, 0.2, yaw, 1.12);
+          if (avenueRows.includes(b.id)) {
+            const mid = w / 2;
+            for (const side of [-1, 1]) {
+              const [u, v] = point(mid + side * 0.92, 0.58);
+              shadows.pad(u, STREET, v, 0.38, 1.34, yaw, 0.85);
+            }
+            walks.ribbon([point(mid, -0.43), point(mid, depth + setback)], 1.55, false);
+            panels(downtown, [point(mid, 1.23), point(mid, depth + setback - 0.675)], 1.55);
+          }
           walks.ribbon(path, 1.35);
           panels(downtown, path, 1.35);
           walks.ribbon([point(foot, 0), point(foot, depth + setback)], 1.56, false);

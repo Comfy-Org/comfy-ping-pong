@@ -6,8 +6,10 @@ import { edgeFrame } from './Frontage.js';
 
 const { masonry, brick, slate, lintel, cornice, windows, bronze, sky, recess, lancet } = FRONTAGE;
 const eaves = 5.96, landing = 2.94;
-export const terraceRows = new Set([407247021, 407247034, 407247099, 407247036, 407246978, 407247067,
-  407247103, 407247050, 407247019, 407247032, 407246934, 407247183, 407247120, 407247076]);
+// The long rows perpendicular to East Brambleton, in street order.
+export const avenueRows = [407246978, 407247067, 407247103, 407247050, 407247019,
+  407247032, 407246934, 407247183, 407247120, 407247076];
+export const terraceRows = new Set([407247021, 407247034, 407247099, 407247036, ...avenueRows]);
 
 // Both gables face public paths on the Saint Pauls bend. The shorter
 // row across Olney has one fewer pair of entrances on each side.
@@ -39,7 +41,7 @@ function sash({ panel, band }, x, y, w, h, tone) {
 
 // Cut the paired entries back into the footprint. Keep the sill flush
 // and the full width of the court path clear under each existing hood.
-function courtWall(mass, bricks, f, tone, seed, outline, avenue, boulevard) {
+function courtWall(mass, bricks, f, tone, seed, outline, avenue, boulevard, terrace) {
   const { length: w, point, rect, band, panel } = f;
   const pairs = rowDoors(w), half = w / pairs.length / 2;
   const depth = 0.42, head = 2.61;
@@ -52,7 +54,16 @@ function courtWall(mass, bricks, f, tone, seed, outline, avenue, boulevard) {
   for (const [j, x] of pairs.entries()) {
     // A darker panel of running bond spans the space between paired
     // upper windows. The centre party wall separates the two entrances.
-    if (!avenue) {
+    if (terrace) {
+      // The darker bond runs between the two double lights over a
+      // pair of doors. Align its beds with the main wall on both sides.
+      const span = half * 0.39;
+      brickFace(bricks, point(x - span, 0.028), point(x + span, 0.028), eaves - 0.12,
+        FRONTAGE.stationBrick, 3.83, { offset: x - span, rise: 3.83 });
+      band(x - span, x + span, 3.74, 3.83, 0.09, masonry[2]);
+      const drain = x - half + 0.12;
+      band(drain - 0.06, drain + 0.06, 0.17, eaves - 0.09, 0.15, bronze);
+    } else if (!avenue) {
       const span = half * 0.41;
       brickFace(bricks, point(x - span, 0.031), point(x + span, 0.031), eaves, masonry[2], 3.43);
       band(x - 0.11, x + 0.11, 0, eaves, 0.14, masonry[2]);
@@ -70,6 +81,10 @@ function courtWall(mass, bricks, f, tone, seed, outline, avenue, boulevard) {
           sash(f, centre + dx, 4.06, 1.02, 1.49, light);
           panel(centre + dx - 0.024, centre + dx + 0.024, 4.1, 5.5, lintel, 0.12);
         }
+      } else if (terrace) {
+        const centre = x + side * (half * 0.39 + 0.89);
+        sash(f, centre, 3.96, 1.78, 1.57, light);
+        sash(f, x + side * half * 0.82, 4.08, 0.87, 1.45, windows[1]);
       } else if (avenue) {
         sash(f, x + side * half * 0.64, 4.16, 1.95, 1.44, light);
       } else {
@@ -130,8 +145,8 @@ function endWall(bricks, f, tone) {
 
 // Measure the two roof slopes in metres so the courses keep their scale
 // as the rows turn and the long ridges step back from the avenue.
-function roof(mass, bricks, shingles, sides, tone, stairs) {
-  const ridge = eaves + (stairs.length ? 1.49 : 1.83);
+function roof(mass, bricks, shingles, sides, tone, stairs, terrace) {
+  const ridge = eaves + (terrace ? 0.94 : stairs.length ? 1.49 : 1.83);
   const ends = [sides[1], sides[3]];
   const points = ends.map(({ length: w, point }) => {
     const x = w / 2;
@@ -142,7 +157,7 @@ function roof(mass, bricks, shingles, sides, tone, stairs) {
   mass.loft(strip(0.21), strip(0.05), ridge - 0.08, ridge + 0.045, slate, { cap: true });
   // Close the gables and the soffits under the two shingled faces.
   const gables = ends.map(f => {
-    const d = stairs.includes(f) ? 0 : 0.37;
+    const d = terrace || stairs.includes(f) ? 0 : 0.37;
     return radius => [-1, 1].map(sign => f.point(f.length / 2 + sign * radius, d));
   });
   const base = gables.map((at, i) => at(ends[i].length / 2 + 0.48));
@@ -153,7 +168,7 @@ function roof(mass, bricks, shingles, sides, tone, stairs) {
   for (const end of ends) {
     const { length: w, band, rect, point } = end;
     const x = w / 2;
-    if (stairs.includes(end)) {
+    if (terrace || stairs.includes(end)) {
       // Cut the running bond at the two rakes. Keep the brick courses
       // aligned to the wall and leave the shingle verge projecting.
       const height = ridge - eaves - 0.08;
@@ -173,7 +188,8 @@ function roof(mass, bricks, shingles, sides, tone, stairs) {
   }
   for (const i of [0, 1]) {
     const { length: w, band } = sides[i * 2];
-    band(-0.35, w + 0.35, eaves - 0.21, eaves - 0.09, 0.46, cornice);
+    if (terrace) band(-0.37, w + 0.37, eaves - 0.24, eaves - 0.11, 0.49, lintel);
+    else band(-0.35, w + 0.35, eaves - 0.21, eaves - 0.09, 0.46, cornice);
     band(-0.37, w + 0.37, eaves - 0.11, eaves, 0.51, bronze);
     const a = points[i], b = points[1 - i];
     const plane = new PlaneGeometry();
@@ -217,6 +233,69 @@ export function rowLayout({ ring, id }) {
   walls[stair] = front.point(0, -setback);
   walls[(stair + 1) % 4] = front.point(front.length, -setback);
   return { walls, stairEnds: [stair], setback, direction: id % 2 ? 1 : -1 };
+}
+
+// A straight flight stands clear of the brick at the avenue end.
+// Cut both doors into the shell and carry the upper landing back to
+// the jambs. Everything stays within the original stair setback.
+function avenueEnd(mass, bricks, f, tone, dir, outline) {
+  const { length: w, point, band, rect, panel } = f;
+  const x = w / 2, l = x - 0.71, r = x + 0.71, back = -0.43;
+  outline.push(point(l), point(l, back), point(r, back), point(r));
+  for (const [a, b] of [[0, l], [r, w]]) {
+    brickFace(bricks, point(a), point(b), eaves, tone, 0, { offset: a });
+    band(a, b, 0, 0.19, 0.05, masonry[2]);
+    const mid = (a + b) / 2;
+    sash(f, mid, 4.1, 1.96, 1.22, windows[3]);
+    if ((mid - x) * dir > 0) sash(f, mid, 1.06, 1.96, 1.25, sky);
+  }
+  for (const y of [0, landing]) {
+    const top = y ? eaves : landing;
+    band(l, r, y + 2.38, top, 0, tone, back);
+    brickFace(bricks, point(l), point(r), top, tone, y + 2.38, { rise: y + 2.38 });
+    band(x - 0.58, x + 0.58, y, y + 2.38, back + 0.11, lintel, back);
+    panel(x - 0.49, x + 0.49, y + 0.13, y + 2.27, bronze, back + 0.13);
+    panel(x - 0.44, x + 0.44, y + 1.04, y + 2.21, recess, back + 0.15, windows[3]);
+    panel(x - 0.44, x + 0.44, y + 0.92, y + 1.04, lintel, back + 0.16);
+  }
+  // Cast landings carried by two brick cheeks and inclined stringers.
+  const toe = x - dir * 0.92, edge = x + dir * 0.92;
+  const span = (a, b) => [Math.min(a, b), Math.max(a, b)];
+  for (const p of [toe, edge]) {
+    band(p - 0.12, p + 0.12, 0, landing - 0.17, 1.17, tone);
+    const cheek = rect(p - 0.12, p + 0.12, 1.17, 0);
+    for (const i of [3, 0, 1]) {
+      brickFace(bricks, cheek[i], cheek[(i + 1) % 4], landing - 0.17, tone, 0, { offset: i === 0 ? p - 0.12 : 0 });
+    }
+  }
+  band(x - 1.05, x + 1.05, landing - 0.17, landing, 1.3, cornice, back);
+  band(x - 1.11, x + 1.11, 5.43, 5.56, 1.35, bronze);
+  mass.loft(rect(x - 1.11, x + 1.11, 1.35, 0), rect(x - 0.28, x + 0.28, 0.18, 0),
+    5.56, 6.07, slate, { cap: true });
+  const rise = landing / 17, pitch = (x - 1.04) / 16;
+  const at = i => toe + (i - 16) * dir * pitch;
+  const slope = (d, width, y, thickness) => {
+    const slice = t => rect(t - thickness / 2, t + thickness / 2, d + width, d);
+    mass.loft(slice(at(0)), slice(toe), rise + y, landing + y, slate, { cap: true, soffit: true });
+  };
+  band(...span(at(0), at(1)), 0, rise - 0.096, 1.22, slate, 0.07);
+  slope(0.1, 0.09, -0.13, 0.19);
+  slope(1.11, 0.09, -0.13, 0.19);
+  slope(1.14, 0.07, 1.01, 0.11);
+  for (let i = 0; i < 16; i++) {
+    const y = (i + 1) * rise, t = at(i);
+    band(...span(t, at(i + 1)), y - 0.096, y, 1.26, cornice, 0.04);
+    band(t - 0.022, t + 0.022, y, y + 1.03, 1.2, slate, 1.15);
+  }
+  band(...span(toe, edge), landing + 0.98, landing + 1.05, 1.21, slate, 1.14);
+  for (let i = 0; i <= 10; i++) {
+    const t = toe + dir * 0.184 * i;
+    band(t - 0.02, t + 0.02, landing, landing + 1, 1.2, slate, 1.15);
+  }
+  for (let j = 1; j < 7; j++) {
+    band(edge - 0.021, edge + 0.021, landing, landing + 1, j * 0.165 + 0.045, slate, j * 0.165);
+  }
+  band(edge - 0.04, edge + 0.04, landing + 0.98, landing + 1.05, 1.15, slate);
 }
 
 function stairEnd(mass, bricks, f, tone, direction) {
@@ -270,19 +349,20 @@ export function youngTerrace(mass, bricks, shingles, building) {
   const sides = loop.map((a, i) => face(mass, a, loop[(i + 1) % 4]));
   const tone = [masonry[0], brick[2], masonry[0], masonry[2]][id % 4];
   const outline = [];
-  const boulevard = boulevardRows.has(id);
+  const boulevard = boulevardRows.has(id), terrace = avenueRows.includes(id);
   const stairs = [];
   for (const [i, f] of sides.entries()) {
     outline.push(loop[i]);
     if (stairEnds.some(end => loop[i] === ring[end])) {
       stairs.push(f);
-      stairEnd(mass, bricks, f, tone, direction);
+      if (terrace) avenueEnd(mass, bricks, f, tone, direction, outline);
+      else stairEnd(mass, bricks, f, tone, direction);
     } else if (i % 2) {
       const x = f.length / 2;
       outline.push(f.point(x - bay), f.point(x - bay, -inset), f.point(x + bay, -inset), f.point(x + bay));
       endWall(bricks, f, tone);
-    } else courtWall(mass, bricks, f, tone, id + i, outline, stairEnds.length > 0, boulevard);
+    } else courtWall(mass, bricks, f, tone, id + i, outline, stairEnds.length > 0, boulevard, terrace);
   }
   mass.block(outline, { top: eaves, tone, edges: false });
-  roof(mass, bricks, shingles, sides, tone, stairs);
+  roof(mass, bricks, shingles, sides, tone, stairs, terrace);
 }

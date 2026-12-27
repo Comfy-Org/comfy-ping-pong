@@ -2285,6 +2285,16 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
   belmontMedian(runs, mass, kerbs, asphalt, gardens.turf, avenues.yellow);
   dukeDivider(runs, mass, kerbs, asphalt, avenues.yellow);
 
+  // Carry the dished gutter and lane edge round the Posey noses.
+  // Use the kerb mitres for both edges of the stripe so its width
+  // stays constant through the short turns into the median break.
+  const eastGutter = (mass, p, q) => {
+    const x = p(0)[0];
+    if (x < 202) return;
+    arenaGutter(mass, p, q);
+    if (x >= 247 && x <= 313) avenues.yellow.shape([p(0.41), q(0.41), q(0.55), p(0.55)]);
+  };
+
   // Leave the Boush, Granby, Monticello and St Paul's crossings open,
   // as well as the mouth of Posey Lane on East Brambleton.
   const islands = [[-347, -221], [-190, -123], [-86, 57], [104, 274], [288, 420]];
@@ -2298,7 +2308,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       if (edges.length !== 2) return;
       const mid = (edges[0] + edges[1]) / 2, half = Math.abs(edges[1] - edges[0]) * scale / 2;
       return [[x, mid - half], [x, mid + half]];
-    }, scope ? gardens.turf : grass, kerbs, mass, scope ? arenaGutter : undefined);
+    }, scope ? gardens.turf : grass, kerbs, mass, scope ? arenaGutter : from > 0 ? eastGutter : undefined);
     if (from === 104) {
       // Flush concrete between the two bevels through the narrow
       // section, giving way to lawn as the turning pockets close.
@@ -2317,12 +2327,18 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
     // At Posey the lane between carriageways is narrower than the
     // median break. Fill the shoulders right up to both rounded tips.
     if (to === 274 || from === 288) {
-      const nose = line => to === 274 ? line.slice(-7) : line.slice(0, 7).reverse();
-      const tip = nose(left).at(-1);
+      // A solid concrete apron protects the lawn at each turn. Return
+      // its inside edge in a shallow arc across the planting bed.
+      const cap = line => to === 274 ? line.slice(-10).reverse() : line.slice(0, 10);
+      const north = cap(left), south = cap(right);
+      const centre = north[8].map((v, i) => (v + south[8][i]) / 2);
+      walks.shape([...north.slice(0, -1), ...bend(north.at(-1), centre, south.at(-1)),
+        ...south.slice(1, -1).reverse()]);
+      const tip = north[0];
       const x = to === 274 ? 281 : 280;
       const z = tip[1] - 0.267 * (x - tip[0]);
-      for (const [line, side] of [[left, -1], [right, 1]]) {
-        const arc = nose(line);
+      for (const [line, side] of [[north, -1], [south, 1]]) {
+        const arc = line.slice(0, 7).reverse();
         asphalt.shape([...arc, [x, z], [x, z + side * 3], [arc[0][0], arc[0][1] + side * 3]]);
       }
     }

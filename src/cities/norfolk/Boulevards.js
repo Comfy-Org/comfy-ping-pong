@@ -128,6 +128,9 @@ function mark(seg, junctions, white, yellow) {
         // The inner pair starts inside the open pocket so the lines
         // never cross or double back through the undivided stretch.
         const closed = hotelSetback(road.id, x, z) ||
+          // The island gutter carries the inner stripe around Posey Lane.
+          (!dash && left > 0 && x > 251 && x < 309 &&
+            (road.id === 1360818083 || road.id === 20606327 || road.id === 690929534)) ||
           // Break the southbound edge stripe across the station service apron.
           (road.id === 794634701 && left < 0 && !dash && z > 199.3 && z < 208.55) ||
           // Stop the exchange approach stripes before the skew Bute crossing.
