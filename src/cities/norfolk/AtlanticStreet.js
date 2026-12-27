@@ -1,3 +1,4 @@
+import { plumeAprons, plumeDrives } from './landmarks/MainDecks.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { fountainFrame, fountainId } from './landmarks/FountainPark.js';
 import { banks, panels } from './props/WalkRuns.js';
@@ -17,6 +18,7 @@ const east = [[2.62, 732.4], [4.5, 738.02], [14.46, 769], [18.38, 784.7],
   [24.29, 803.6], [29.18, 815.4], [31.77, 821.78], [36.17, 835.2]];
 
 export function libraryRoad(r, kerbs, roadway) {
+  if (plumeDrives.includes(r.id)) return true;
   if (r.id === bankSouth) {
     // Hold the opposite edge of Bank fixed. Recover the narrow
     // walk past the glass bays and flare back into both crossings.
@@ -59,7 +61,7 @@ export function libraryRoad(r, kerbs, roadway) {
   return true;
 }
 
-export function libraryWalk(plan, { walks, downtown, borders, brick, landings }, mass, kerbs, asphalt) {
+export function libraryWalk(plan, { walks, downtown, borders, brick, landings, promenade }, mass, kerbs, asphalt) {
   const path = id => plan.paths.find(p => p.id === id).pts;
   const ring = plan.buildings.find(b => b.id === 407402672).ring;
   const pave = (pts, width) => {
@@ -76,7 +78,8 @@ export function libraryWalk(plan, { walks, downtown, borders, brick, landings },
   // level. A brick fan reaches the inset wall behind the glass forum.
   brick.shape([...south, [-4.35, 733.76], ring[13], ...ring.slice(8, 13).reverse(),
     ...ring.slice(0, 8).reverse(), [-62.86, 743.23], [-97.81, 744.83], [-103.34, 744.9]]);
-  curb(south.slice(0, 3), -1);
+  const lastDrive = plumeAprons(plan, { promenade, borders }, mass, kerbs, asphalt);
+  curb([lastDrive, ...south.slice(1, 3)], -1);
   curb(south.slice(3), -1);
   const front = path(611709207);
   pave([[-102.75, 743.63], ...front.slice(7, 10), ...front.slice(11)], 2.53);
