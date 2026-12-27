@@ -136,6 +136,11 @@ const width=s=>THREE.MathUtils.lerp(across(start),across(southShoulder),
 // rise inside the concrete cheeks instead of stepping up at the turn.
 const gate=2.4, level=22.4, apronY=missionLandingY;
 const grade=s=>apronY+(deckY-apronY)*THREE.MathUtils.clamp((s-gate)/(level-gate),0,1);
+// Seven guard bays per texture repeat keeps the projected fins at
+// their actual stations all the way out to the shoulder.
+const guardRun=length-gate-.37;
+const guardPitch=guardRun/Math.ceil(guardRun/1.45);
+const repeatLength=7*guardPitch;
 const postOffsets=[.37,width(gate)-.37];
 const posts=postOffsets.map(d=>xy(gate,d));
 const portalHeight=.90*(width(gate)-.01),lintelDepth=.84;
@@ -192,7 +197,7 @@ function approachShade(batch,apron,ramp){
   ctx.globalAlpha=.32;
   const projection=(s,h)=>[s+h*.45,(deckY-grade(s)+h)*.76+railOffset(h)];
   for(const h of railHeights)stroke([projection(gate,h),projection(level,h)],h===1.16?.084:.033);
-  for(let s=gate+.37;s<level;s+=1.44)stroke(railSection.map(([h])=>projection(s,h)),.047);
+  for(let s=gate+.37;s<level;s+=guardPitch)stroke(railSection.map(([h])=>projection(s,h)),.047);
   ctx.globalAlpha=.24;
   stroke([[gate,.25],[level,0]],.51);
   ctx.globalAlpha=.18;
@@ -210,7 +215,63 @@ function approachShade(batch,apron,ramp){
   batch.floor(mat,ramp,(x,z)=>grade(station([x,z])));
 }
 
-function concreteDeck(){
+// Continue the span's stamp across the flare. Project the guard in the
+// same light as the portal, following the mitres around the whole head.
+function overlookMap(canvas,edges){
+  const tile=document.createElement('canvas');
+  tile.width=tile.height=1024;
+  const ctx=tile.getContext('2d'),scale=tile.width/12;
+  const s0=length-1,d0=-3.5;
+  ctx.setTransform(scale,0,0,-scale,-s0*scale,tile.height+d0*scale);
+  ctx.save();
+  ctx.scale(1,-1);
+  const pitch=width(length);
+  for(let j=-1;j<2;j++)for(let i=-1;i<=1;i++)
+    ctx.drawImage(canvas,length+i*repeatLength,-(j+1)*pitch,repeatLength,pitch);
+  ctx.restore();
+  const rim=edges.map((_,i)=>joinedEdge(edges,i));
+  const project=(w,u,d,h)=>{
+    const [x,,z]=w.point(u,0,d);
+    return [station([x,z])+.45*h,across([x,z])+.76*h];
+  };
+  function trace(d,h,size,alpha){
+    ctx.beginPath();
+    for(const w of rim)ctx.lineTo(...project(w,0,d,h));
+    const last=rim.at(-1);
+    ctx.lineTo(...project(last,last.length,d,h));
+    ctx.strokeStyle='rgba(35,32,43,'+alpha+')';
+    ctx.lineWidth=size;
+    ctx.stroke();
+  }
+  trace(.05,0,.31,.15);
+  trace(.22,0,.024,.42);
+  for(const h of railHeights)trace(railOffset(h),h,h===1.16?.09:.032,.43);
+  ctx.lineWidth=.052;
+  for(const w of rim.slice(1)){
+    ctx.beginPath();
+    for(const [h,d] of railSection)ctx.lineTo(...project(w,0,d,h));
+    ctx.stroke();
+  }
+  for(const [x,z] of seats.slice(-4)){
+    const s=station([x,z]),d=across([x,z]);
+    ctx.fillStyle='rgba(34,30,42,.48)';
+    ctx.beginPath();
+    ctx.ellipse(s,d,.16,.16,0,0,2*Math.PI);
+    ctx.moveTo(s+.06,d);ctx.lineTo(s+.29,d+.41);
+    ctx.lineTo(s+.16,d+.41);ctx.lineTo(s-.06,d);
+    ctx.moveTo(s+.24+.34*Math.cos(.55),d+.44-.34*Math.sin(.55));
+    ctx.ellipse(s+.24,d+.44,.34,.44,-.55,0,2*Math.PI);
+    ctx.fill();
+  }
+  const map=new THREE.CanvasTexture(tile);
+  map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
+  map.matrixAutoUpdate=false;
+  map.matrix.set(tx/12,-tz/12,(station([0,0])-s0)/12,
+    -tz/12,-tx/12,(across([0,0])-d0)/12,0,0,1);
+  return map;
+}
+
+function concreteDeck(edges){
   // The stamped squares and expansion joints run with the pier, independent
   // of the promenade's staggered pavers. Bake the edge shade into each repeat.
   const canvas=document.createElement('canvas');
@@ -219,16 +280,16 @@ function concreteDeck(){
   let seed=14;
   for(let y=0;y<512;y++)for(let x=0;x<1024;x++){
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    const joint=x%256<2?38:x%64===0||y%64===0?12:0;
-    const stamp=Math.sin(Math.PI*(x%64)/64)*Math.sin(Math.PI*(y%64)/64);
+    const joint=x%256<2?57:x%32===0||y%32===0?15:0;
+    const stamp=Math.sin(Math.PI*(x%32)/32)*Math.sin(Math.PI*(y%32)/32);
     const slab=Math.sin(x*.028)*Math.cos(y*.037)*2.5;
-    const tone=172+((seed>>>24)-128)*.15+stamp*12+slab-joint;
+    const tone=174+((seed>>>24)-128)*.16+stamp*16+slab-joint;
     const i=(y*1024+x)*4;
     pixels.data[i]=tone;pixels.data[i+1]=tone-5;pixels.data[i+2]=tone-12;pixels.data[i+3]=255;
   }
   ctx.putImageData(pixels,0,0);
   const plain=new THREE.CanvasTexture(canvas);
-  // Shade the long span only. The throat flares onto a wider, clear disk.
+  // Use a repeating shadow along the straight run.
   const span=document.createElement('canvas');
   span.width=canvas.width;span.height=canvas.height;
   const shade=span.getContext('2d');
@@ -239,28 +300,32 @@ function concreteDeck(){
   shade.fillStyle=edge;shade.fillRect(0,0,1024,512);
   // Match the shadow spacing to the raked guard. The bend near the
   // foot compresses the lower bars and opens up the upper ones.
-  shade.fillStyle='rgba(39,42,49,.32)';
+  shade.fillStyle='rgba(35,32,43,.43)';
   for(const h of railHeights){
-    shade.fillRect(0,512-(h*.76+railOffset(h))*512/5.2,1024,h===1.16?8:3);
+    const size=h===1.16?9:3;
+    shade.fillRect(0,512-(h*.76+railOffset(h))*512/width(length)-size/2,1024,size);
   }
-  shade.fillStyle='rgba(39,42,49,.24)';
-  for(let i=-1;i<7;i++){
-    const x=i*1024/7;
+  shade.strokeStyle='rgba(35,32,43,.43)';
+  shade.lineWidth=5;
+  for(let i=0;i<7;i++){
     shade.beginPath();
-    shade.moveTo(x,512);shade.lineTo(x+5,512);shade.lineTo(x+57,412);
-    shade.lineTo(x+52,412);shade.fill();
+    for(const [h,d] of railSection)
+      shade.lineTo((i*guardPitch+.45*h)*1024/repeatLength,512-(d+.76*h)*512/width(length));
+    shade.stroke();
   }
   const map=new THREE.CanvasTexture(span);
   map.wrapS=map.wrapT=THREE.RepeatWrapping;map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=8;
   // SurfaceBatch supplies ground coordinates (x,-z).
   plain.matrixAutoUpdate=false;
-  plain.matrix.set(tx/10.4,-tz/10.4,station([0,0])/10.4,
+  plain.matrix.set(tx/repeatLength,-tz/repeatLength,(station([0,0])-length)/repeatLength,
     -tz/5.2,-tx/5.2,across([0,0])/5.2,0,0,1);
   const mat=new THREE.MeshStandardMaterial({map,roughness:.92,side:THREE.DoubleSide});
   plain.wrapS=plain.wrapT=THREE.RepeatWrapping;plain.colorSpace=THREE.SRGBColorSpace;
   plain.anisotropy=8;
   const landing=mat.clone();landing.map=plain;landing.userData.groundTiling=true;
-  return {landing,span:mat};
+  const overlook=landing.clone();
+  overlook.map=overlookMap(canvas,edges);
+  return {landing,span:mat,overlook};
 }
 
 function entryPortal(batch,wall,parent,m){
@@ -317,6 +382,62 @@ function spanEdge(w,m){
   }
 }
 
+// The waterline crosses the concrete panels below the overhang. Keep
+// the gradient at the same absolute height on both sides of the wall.
+function breakwaterMaterial(){
+  const canvas=document.createElement('canvas');
+  canvas.width=512;canvas.height=128;
+  const ctx=canvas.getContext('2d'),image=ctx.createImageData(512,128);
+  let seed=17;
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>24)/255;
+  for(let x=0;x<512;x++){
+    const wash=7*random()+4*Math.sin(x*.17)+3*Math.sin(x*.038);
+    for(let y=0;y<128;y++){
+      const wet=THREE.MathUtils.smoothstep(y+wash*.55+random()*4,61,81);
+      const light=THREE.MathUtils.smoothstep(y,6,30);
+      const tone=109+light*65-wet*89-wash+24*(random()-.5);
+      const i=(y*512+x)*4;
+      image.data.set([tone,tone-7+wet*9,tone-13-wet*11,255],i);
+    }
+  }
+  ctx.putImageData(image,0,0);
+  const map=new THREE.CanvasTexture(canvas);
+  map.colorSpace=THREE.SRGBColorSpace;map.wrapS=THREE.RepeatWrapping;
+  map.repeat.set(1/11,1/2.27);map.offset.y=2.55/2.27;
+  const mat=new THREE.MeshStandardMaterial({map,roughness:.93,side:THREE.DoubleSide});
+  mat.userData={wallTiling:true,wallBasis:[tx,tz]};
+  return mat;
+}
+
+// The outer lip is much thinner than the bearing depth in ROMA's
+// oblique view. Return the chamfer into a recessed ring over the caps.
+function overlookRim(batch,edges,m){
+  const section=[
+    [0,0],[-.016,.003],[-.016,.105],[.014,.13],[.014,.28],
+    [.13,.39],[.31,.415],[.31,.59],[.59,.64],
+  ];
+  const plan=([x,,z])=>[x,z];
+  const soffit=[];
+  for(let i=1;i<edges.length-1;i++){
+    const w=joinedEdge(edges,i);
+    const profile=u=>section.map(([d,drop])=>w.point(u,deckY-drop,d));
+    const a=profile(0),b=profile(w.length);
+    for(let j=1;j<a.length;j++)
+      batch.quad(j<=5?m.cast:m.base,a[j-1],b[j-1],b[j],a[j]);
+    // Close the two cut ends where the ring meets the square girders.
+    if(i===1||i===edges.length-2){
+      const profileEnd=i===1?a:b;
+      const [x,,z]=profileEnd[0],corner=[x,deckY-.64,z];
+      for(let j=1;j<profileEnd.length;j++)
+        batch.triangle(m.base,corner,profileEnd[j-1],profileEnd[j]);
+    }
+    soffit.push(plan(a.at(-1)));
+    if(i===edges.length-2)soffit.push(plan(b.at(-1)));
+    guard(batch,w,m,0,w.length,deckY,true);
+  }
+  batch.floor(m.shadow,[outline[3],...soffit,southShoulder],deckY-.64);
+}
+
 function substructure(batch,wall,m){
   // The ferry terminal expansion study describes a 500 ft breakwater
   // with a separate open flushing span at the landward end.
@@ -349,13 +470,12 @@ function substructure(batch,wall,m){
   abutment.panel(m.base,0,abutment.length,-2.5,apronY);
   batch.floor(m.shadow,[...deck.slice(0,2),outline[2],xy(gate,0),xy(gate,width(gate)),start],apronY-.48);
   batch.floor(m.shadow,[xy(gate,0),outline[3],southShoulder,xy(gate,width(gate))],apronY-.48);
-  batch.floor(m.shadow,headPoints,deckY-.64);
+  const tidal=breakwaterMaterial();
   for(const side of [0,1]){
     const edge=s=>xy(s,side*width(s));
     const base=wall(edge(first),edge(length));
     const inward=(a,b)=>side?[-b,-a]:[a,b];
-    base.box(m.wet,0,base.length,-2.55,-1.48,...inward(.24,.59));
-    base.box(m.cast,0,base.length,-1.49,-.28,...inward(.25,.58));
+    base.box(tidal,0,base.length,-2.55,-.28,...inward(.24,.59));
     const bays=36;
     for(let j=0;j<bays;j++){
       const u=base.length*j/bays;
@@ -388,15 +508,18 @@ function substructure(batch,wall,m){
       [4.91,.61],[4.96,.56],[5.69,.018]],16);
   }
   const end=wall(xy(length,0),xy(length,width(length)));
-  end.box(m.wet,.23,end.length-.23,-2.55,-.38,0,.22);
+  end.box(tidal,.23,end.length-.23,-2.55,-.38,0,.22);
   const throat=wall(outline[3],southShoulder);
-  throat.box(m.base,0,throat.length,apronY-.48,deckY-.64,-.08,.11);
+  throat.box(m.base,0,throat.length,apronY-.48,deckY-.005,-.08,.11);
   const [cx,cz]=xy(length+4.45,2.44);
 
   for(const dir of [-1,1]){
+    const x=cx+dir*2.12;
+    const cap=wall([x,cz-2.52],[x,cz+2.52]);
+    cap.box(m.base,0,cap.length,-.22,deckY-.62,-.39,.39);
     for(const side of [-1,1]){
-      const x=cx+dir*2.12,z=cz+side*2.12;
-      beam(batch,m.base,[x,deckY-.54,z],[x+dir*.53,-2.55,z+side*.53],.48);
+      const z=cz+side*2.12;
+      beam(batch,m.wet,[x,-.14,z],[x+dir*.53,-2.55,z+side*.53],.48);
     }
   }
 }
@@ -466,7 +589,9 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent,shore
       #include <opaque_fragment>
     `);
   };
-  const {landing,span}=concreteDeck();
+  const rim=[xy(gate,0),...headPoints,xy(gate,width(gate))];
+  const edges=rim.slice(1).map((p,i)=>wall(rim[i],p));
+  const {landing,span,overlook}=concreteDeck(edges);
   ground.floor(paving,plaza,missionLandingY);
   const apron=[deck[0],deck[1],deck[2],xy(gate,0),xy(gate,width(gate)),start];
   const ramp=[xy(gate,0),xy(level,0),xy(level,width(level)),xy(gate,width(gate))];
@@ -479,11 +604,11 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent,shore
   const uv=[],vertices=batch.parts.get(span);
   for(let i=0;i<vertices.length;i+=3){
     const pt=[vertices[i],vertices[i+2]],s=station(pt);
-    uv.push(s/10.4,across(pt)/width(s));
+    uv.push((s-length)/repeatLength,across(pt)/width(s));
   }
   batch.surfaceUVs??=new Map();
   batch.surfaceUVs.set(span,uv);
-  ground.floor(landing,headPoints,deckY);
+  ground.floor(overlook,headPoints,deckY);
   entryPortal(batch,wall,parent,m);
   substructure(batch,wall,m);
 
@@ -523,18 +648,12 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent,shore
     {path:exit.slice(2),y:missionLandingY},
   ]);
   // The side girders stay level while the entrance path rises between them.
-  const rim=[xy(gate,0),...headPoints,xy(gate,width(gate))];
-  const edges=rim.slice(1).map((p,i)=>wall(rim[i],p));
   for(const north of [true,false]){
     const w=joinedEdge(edges,north?0:edges.length-1);
     spanEdge(w,m);
     guard(batch,w,m,north ? .37:0,north?w.length:w.length-.37,deckY);
   }
-  for(let i=1;i<edges.length-1;i++){
-    const w=joinedEdge(edges,i);
-    w.box(m.cast,0,w.length,deckY-.64,deckY-.003,-.016,.14);
-    guard(batch,w,m,0,w.length,deckY,true);
-  }
+  overlookRim(batch,edges,m);
   for(const [x,z,a] of seats)swivelChair(batch,m.steel,x,z,a);
   turned(batch,dark,...bin,[[deckY,.23],[deckY+.06,.28],[deckY+.83,.27],[deckY+.86,.31],[deckY+.91,.31],[deckY+.91,.15]]);
 }
