@@ -1409,6 +1409,71 @@ function aimSun(light, x) {
   light.shadow.updateMatrices(light);
 }
 
+test('fixed instance draws reuse camera and caster lists until the light, view or shadow settings change', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 3);
+  row.castShadow = light.castShadow = true;
+  [0, 20, 40].forEach((x, i) => row.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0)));
+  chunks.addStatic('row', row, { cullInstances: 'perPass' });
+  const stop = chunks.watch(scene, camera, light);
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const checks = countCameraPlanes(chunks);
+  const draw = x => {
+    camera.position.set(x, 0, 5);
+    camera.updateMatrixWorld();
+    const before = checks();
+    scene.onBeforeRender(renderer, scene, camera);
+    return checks() - before;
+  };
+  const positions = () => Array.from({ length: row.count }, (_, i) => row.instanceMatrix.getComponent(i, 12));
+  aimSun(light, 20);
+  assert.ok(draw(0) > 6);
+  assert.equal(draw(0), 6, 'only the chunk box needs retesting');
+  row.onBeforeRender(null, scene, camera);
+  assert.deepEqual(positions(), [0]);
+  row.onAfterRender(null, scene, camera);
+  assert.deepEqual(positions(), [0, 20]);
+  aimSun(light, 40);
+  draw(0);
+  assert.deepEqual(positions(), [0, 40]);
+  renderer.shadowMap.enabled = false;
+  draw(0);
+  assert.deepEqual(positions(), [0]);
+  renderer.shadowMap.enabled = true;
+  draw(0);
+  assert.deepEqual(positions(), [0, 40]);
+  draw(20);
+  assert.deepEqual(positions(), [20, 40]);
+  chunks.update(at(20));
+  assert.deepEqual(positions(), [0, 20, 40]);
+  draw(20);
+  assert.deepEqual(positions(), [20, 40]);
+  stop();
+});
+
+test('instance LOD follows the camera position even with an unchanged projection-view matrix', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera();
+  const chunks = new CityChunks(scene, []);
+  const source = panel(), row = new InstancedMesh(source, undefined, 1);
+  chunks.addStatic('panels', row, { instanceLOD: { midAt: 10, farAt: 20 } });
+  const stop = chunks.watch(scene, camera);
+  const draw = x => {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    camera.projectionMatrix.makeTranslation(x, 0, 0); // cancels the inverse translation
+    scene.onBeforeRender(null, scene, camera);
+    assert.equal(row.count, 1);
+  };
+  draw(0);
+  assert.equal(row.geometry, source);
+  draw(40);
+  assert.notEqual(row.geometry, source);
+  draw(0);
+  assert.equal(row.geometry, source);
+  stop();
+});
+
 test('a watched light includes offscreen casters only while shadows are enabled', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);

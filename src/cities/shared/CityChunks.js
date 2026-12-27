@@ -200,12 +200,13 @@ export class CityChunks {
    */
   watch(scene, camera, source) {
     const view = new Frustum(), matrix = new Matrix4(), position = new Vector3();
-    const previous = new Matrix4();
+    const previous = new Matrix4(), previousPosition = new Vector3();
+    let previousSun;
     const light = source?.isDirectionalLight ? source : null;
     const shadow = light ? light.shadow : source;
     const sun = shadow?.isDirectionalLightShadow ? shadow : null;
     const pass = {
-      camera, view, sun, viewRevision: 0,
+      camera, view, sun, viewRevision: 0, instanceRevision: 0,
       isSunDraw(current, lightCamera) {
         return this.sun && current === this.camera && lightCamera === this.sun.camera;
       },
@@ -218,7 +219,8 @@ export class CityChunks {
       // The same camera can render many frames at a fixed viewpoint.
       // Use exact equality so even a small move or projection change counts.
       matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      if (!pass.viewRevision || !matrix.equals(previous)) {
+      const viewChanged = !pass.viewRevision || !matrix.equals(previous);
+      if (viewChanged) {
         view.setFromProjectionMatrix(matrix);
         previous.copy(matrix);
         pass.viewRevision++;
@@ -226,7 +228,22 @@ export class CityChunks {
       // A quality change can switch shadows off or back on between draws.
       const disabled = renderer?.shadowMap?.enabled === false || (light && (!light.visible || !light.castShadow));
       const casters = disabled ? null : sun ? sun.getFrustum() : shadow;
-      this.update(position.setFromMatrixPosition(camera.matrixWorld), view, casters, pass);
+      // Instance LOD also depends on camera position. Three mutates the
+      // light's frustum in place, so compare its planes once per watcher.
+      // Custom intersection tests can change without exposing their state.
+      position.setFromMatrixPosition(camera.matrixWorld);
+      const standard = casters?.intersectsBox === Frustum.prototype.intersectsBox;
+      const sameCamera = !viewChanged && position.equals(previousPosition);
+      const sameSun = casters
+        ? sameCamera && standard && previousSun && previousSun.planes.every((p, i) => p.equals(casters.planes[i]))
+        : previousSun === null;
+      if (!sameCamera || !sameSun) {
+        previousPosition.copy(position);
+        if (standard) (previousSun ??= new Frustum()).copy(casters);
+        else previousSun = casters ? undefined : null; // untracked or disabled
+        pass.instanceRevision++;
+      }
+      this.update(position, view, casters, pass);
     };
     scene.onBeforeRender = render;
     return () => {

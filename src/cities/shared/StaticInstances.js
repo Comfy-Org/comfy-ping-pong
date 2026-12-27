@@ -60,7 +60,7 @@ export function staticInstances(root, lod, perPass) {
     const plainShadow = mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
       mesh.onAfterShadow === Object3D.prototype.onAfterShadow;
     const batch = { mesh, matrices, colors, boxes, slots, runs, blocks, levels,
-      hideEmpty: plainRender && plainShadow && !mesh.children.length, hidden: false };
+      plainLeaf: plainRender && plainShadow && !mesh.children.length, hidden: false };
     if (perPass && plainRender) {
       // Pack camera instances first, then the remaining casters. Only the
       // count changes between passes, so both use a single buffer upload.
@@ -88,11 +88,18 @@ export function staticInstances(root, lod, perPass) {
     batches.push(batch);
   });
 
+  let preparedView, preparedRevision;
   return (view, shadow, position, pass) => {
+    // Only a watched render tracks all inputs. Manual updates invalidate
+    // the packed camera prefix and shadow tail, even for the same camera.
+    const revision = view && pass?.view === view ? pass.instanceRevision : undefined;
+    const reuse = revision !== undefined && preparedView === view && preparedRevision === revision;
     // Ground-only callers can omit Y even when the same manifest serves a flying camera.
     const y = lod?.includeHeight && Number.isFinite(position?.y) ? position.y : null;
     for (const batch of batches) {
       const { mesh, colors, boxes, runs, blocks, levels, shadowOnly } = batch;
+      // Custom hooks and parent meshes keep their normal update path.
+      if (reuse && batch.plainLeaf && mesh.count === batch.totalCount && (mesh.count || !mesh.visible)) continue;
       batch.pass = shadowOnly && shadow ? pass : null;
       batch.end = 0;
       // Start at the coarsest tier and narrow the search as nearer instances qualify.
@@ -145,7 +152,7 @@ export function staticInstances(root, lod, perPass) {
       mesh.count = batch.totalCount = count;
       // Three queues and prepares a zero-count batch before skipping the
       // draw. Hide only empty leaves, and restore only ones we hid ourselves.
-      if (batch.hideEmpty && !count && mesh.visible) {
+      if (batch.plainLeaf && !count && mesh.visible) {
         mesh.visible = false;
         batch.hidden = true;
       } else if (count && batch.hidden) {
@@ -161,6 +168,8 @@ export function staticInstances(root, lod, perPass) {
         if (colors) queueUpload(mesh.instanceColor, batch.first, batch.end);
       }
     }
+    preparedView = revision === undefined ? undefined : view;
+    preparedRevision = revision;
   };
 }
 
