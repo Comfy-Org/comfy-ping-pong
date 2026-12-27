@@ -123,7 +123,7 @@ export function staticInstances(root, lod, perPass) {
       // Start at the coarsest tier and narrow the search as nearer instances qualify.
       let level = levels && position ? levels.length - 1 : 0;
       let radius = level && detailRadius(level, batch.level, lod);
-      let measureBlock = true;
+      let blockDistance = 0;
       let count = 0, casters = 0;
       // Keep the camera and light independent. A rejected batch still
       // needs the normal empty-count and visibility update below.
@@ -145,7 +145,7 @@ export function staticInstances(root, lod, perPass) {
             end = start + BLOCK;
             continue;
           }
-          measureBlock = level && distanceToBox(block, position, y) <= radius;
+          if (level) blockDistance = distanceToBox(block, position, y);
         }
         end = Math.min(start + RUN, boxes.length);
         const bounds = runs[start / RUN];
@@ -156,8 +156,10 @@ export function staticInstances(root, lod, perPass) {
         if (mask < 0) cameraHint = -mask;
         if (sunMask < 0 && mask !== 0) sunHint = -sunMask;
         if (mask < 0 && sunMask < 0) continue;
-        // A run can rule out finer detail, but only submitted members can select it.
-        const measure = level && measureBlock && (!bounds || distanceToBox(bounds, position, y) <= radius);
+        // Recheck the group's minimum distance against the current radius.
+        // A submitted instance can narrow the search partway through a run.
+        const runDistance = level && bounds && blockDistance <= radius
+          ? distanceToBox(bounds, position, y) : blockDistance;
         for (let i = start; i < end; i++) {
           const box = boxes[i];
           const hit = mask > 0 ? clip(view, box, mask, true, cameraHint) : mask;
@@ -170,7 +172,7 @@ export function staticInstances(root, lod, perPass) {
               continue;
             }
           }
-          if (measure && level) {
+          if (level && runDistance <= radius) {
             const distance = distanceToBox(box, position, y);
             while (level && distance <= radius) {
               level--;

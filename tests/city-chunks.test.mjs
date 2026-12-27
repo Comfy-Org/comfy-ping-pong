@@ -682,7 +682,9 @@ test('instance runs skip distances outside the next hysteresis boundary without 
   chunks.update(position, view);
   assert.equal(posts.count, 128);
   assert.deepEqual([...posts.geometry.index.array], [0, 1, 2, 6, 7, 8]);
-  assert.ok(reads < 64, 'avoid checking the camera position for every post');
+  // The first 18 m post narrows the search to 10 m, ruling out its
+  // remaining neighbors. The next block can still contain a closer caster.
+  assert.ok(reads <= 8, 'only measure two blocks, one run and its first post');
   chunks.update(position, view, sun, { camera: new PerspectiveCamera() });
   assert.equal(posts.count, 129);
   assert.notEqual(posts.geometry, source); // 8 is still outside the return threshold of 7
