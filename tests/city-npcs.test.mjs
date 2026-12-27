@@ -477,6 +477,107 @@ test('someone who turns back a step from a corner goes round it by the path: the
   assert.ok(a.x < 38 && a.z < -5, `round both corners and away: ${a.x.toFixed(1)}, ${a.z.toFixed(1)}`);
 });
 
+// ------------------------------------------------------------------ round what stands on the path
+
+/**
+ * One person walked along some paths with something stood on them: for how many frames they were up
+ * against it (within a couple of centimetres), or at less than a stroll, and how often they had to
+ * make for the middle of the path to get on.
+ */
+function past({ paths, boxes, from, seconds, far = false }) {
+  const graph = new WalkGraph(paths);
+  const walls = new Obstacles(boxes);
+  const crowd = new Crowd({ graph, obstacles: walls, seed: 3, linger: 0 });
+  const a = crowd.spawn(graph.edges.find((e) => e.way === from.way), from.s, from.dir);
+  a.pref = 1.3;
+  const out = { a, crowd, against: 0, slow: 0, mids: 0 };
+  let mid = 0;
+  walk(crowd, seconds, {
+    walls,
+    tierAt: far ? FAR : null,
+    each: () => {
+      if (walls.blocked(a.x, a.z, 0.3)) out.against++;
+      if (a.speed < 0.6) out.slow++;
+      if (a.mid > 0 && mid <= 0) out.mids++;
+      mid = a.mid;
+    },
+  });
+  return out;
+}
+
+test('nobody walks into what the path goes round: the end of a wall a step past a corner, a post where two stretches meet, near or far off', () => {
+  const went = (which, r, got) => {
+    assert.equal(r.mids, 0, `${which}: never stuck on it, to have to make for the middle`);
+    assert.deepEqual(Object.values(r.crowd.events).filter(Boolean), [], `${which}: ${JSON.stringify(r.crowd.events)}`);
+    assert.ok(r.against < 60, `${which}: up against it for ${(r.against / 60).toFixed(1)} s`);
+    assert.ok(r.slow < 90, `${which}: at less than a stroll for ${(r.slow / 60).toFixed(1)} s`);
+    assert.ok(got, `${which}: and past it: ${r.a.x.toFixed(1)}, ${r.a.z.toFixed(1)}`);
+  };
+  for (const far of [false, true]) {
+    const where = far ? ', far off' : '';
+    // Round a corner to the right, and a wall out from that side a step or two on: the short way
+    // round the corner is across where the wall is.
+    for (const [x0, x1, z] of [[38.6, 39.9, 2], [38.6, 39.7, 2.5], [38.6, 40, 1.2]]) {
+      const r = past({
+        paths: [sidewalk(1, [[0, 0], [40, 0]]), sidewalk(2, [[40, 0], [40, 40]])],
+        boxes: [{ minX: x0, maxX: x1, minZ: z, maxZ: z + 0.25 }],
+        from: { way: 1, s: 30, dir: 1 },
+        seconds: 30,
+        far,
+      });
+      went(`a wall out to ${x1}, ${z} m past the corner${where}`, r, r.a.z > 20);
+    }
+    // A post on the very point two stretches meet at, the way bending there or not: each stretch
+    // has its own say of which side of it is clear, and the person is on one while the point they
+    // follow is on the other.
+    for (const [bz, ez] of [[0, -13], [0.1, 25], [0, 0]]) {
+      const paths = [sidewalk(1, [[0, 0], [50, 0]]), sidewalk(2, [[50, 0], [100, ez]])];
+      const boxes = [{ minX: 49.72, maxX: 50.28, minZ: bz - 0.28, maxZ: bz + 0.28 }];
+      const on = past({ paths, boxes, from: { way: 1, s: 40, dir: 1 }, seconds: 20, far });
+      went(`a post where the path turns toward ${ez}${where}`, on, on.a.x > 60);
+      const back = past({ paths, boxes, from: { way: 2, s: 10, dir: -1 }, seconds: 20, far });
+      went(`the same post, coming back${where}`, back, back.a.x < 40);
+    }
+  }
+});
+
+test('a stand at the side of the path is one place to stop at, though the side is further in a step on: they stop, stand their time, and walk on', () => {
+  // A wall along the right of the path from fifty metres up it; someone stops for a stand a step
+  // or two before, where the point they follow is beside the wall already and they aren't.
+  for (const [at, z] of [[48.8, 0.6], [47.6, 0.3]]) {
+    const graph = new WalkGraph([sidewalk(1, [[0, 0], [90, 0]])]);
+    const walls = new Obstacles([{ minX: 50, maxX: 52, minZ: z, maxZ: 2 }]);
+    const crowd = new Crowd({ graph, obstacles: walls, seed: 3, linger: 0 });
+    const a = crowd.spawn(graph.edges[0], 40, 1);
+    a.pref = 1.3;
+    let began = false;
+    let stood = 0;
+    let still = 0;
+    let mids = 0;
+    let mid = 0;
+    for (let t = 0; t < 40 * 60; t++) {
+      if (!began && a.x >= at) {
+        began = true;
+        a.stand = 6; // (as when the moment comes round by itself: `lingerIn`)
+        a.bother = 0;
+      }
+      crowd.update(1 / 60, {});
+      if (a.stand > 0) {
+        stood++;
+        if (a.speed < 0.05) still++;
+      }
+      if (a.mid > 0 && mid <= 0) mids++;
+      mid = a.mid;
+      assert.equal(walls.blocked(a.x, a.z, 0.2), false, `in the wall at ${a.x.toFixed(2)}, ${a.z.toFixed(2)}`);
+    }
+    const which = `a stand begun at ${at}, the wall ${z} m from the middle`;
+    assert.deepEqual(Object.values(crowd.events).filter(Boolean), [], `${which}: ${JSON.stringify(crowd.events)}`);
+    assert.equal(mids, 0, `${which}: never taken for stuck`);
+    assert.ok(still > 5.5 * 60 && stood < 9 * 60, `${which}: still for ${(still / 60).toFixed(1)} s of the ${(stood / 60).toFixed(1)} s it took`);
+    assert.ok(a.x > 60 && a.speed > 1, `${which}: and on past the wall: ${a.x.toFixed(1)}, at ${a.speed.toFixed(2)} m/s`);
+  }
+});
+
 // ------------------------------------------------------------------ the end of a path
 
 /** A sidewalk ninety metres long that stops, and so many people on their way up it, one behind another. */
@@ -609,6 +710,8 @@ test('nobody follows another into the end of a path too narrow to pass in: they 
     let both = 0;
     let first = 0;
     let stoodAt = null;
+    let mids = 0;
+    let mid = 0;
     const nearest = walk(crowd, 60, {
       walls,
       tierAt,
@@ -616,6 +719,8 @@ test('nobody follows another into the end of a path too narrow to pass in: they 
         if (a.x > from && b.x > from) both++;
         first = Math.max(first, a.x);
         if (stoodAt === null && b.pause > 0 && b.speed < 0.05) stoodAt = b.x;
+        if (Math.max(a.mid, b.mid) > 0 && mid <= 0) mids++;
+        mid = Math.max(a.mid, b.mid);
       },
     });
     const which = `walls from ${from}, the second ${behind} m behind${tierAt ? ', far off' : ''}`;
@@ -623,6 +728,9 @@ test('nobody follows another into the end of a path too narrow to pass in: they 
     assert.equal(both, 0, `${which}: both in the narrow part at once, for ${(both / 60).toFixed(1)} s`);
     assert.ok(stoodAt !== null && stoodAt < from - 0.3 && stoodAt > from - 3, `${which}: the second stood before it, at ${stoodAt?.toFixed(2)}`);
     assert.ok(nearest > 0.55, `${which}: nearest ${nearest.toFixed(2)} m`);
+    // (Stood aside for someone is not stuck: the second never makes for the middle of the path,
+    // which is where the first is coming out.)
+    assert.equal(mids, 0, `${which}: neither is taken for stuck`);
     assert.ok(a.x < 60 && b.x < 60, `${which}: and both went back: ${a.x.toFixed(1)}, ${b.x.toFixed(1)}`);
     assert.equal(crowd.events.sidled + crowd.events.gaveWay + crowd.events.squeezed + crowd.events.jammed, 0, JSON.stringify(crowd.events));
   }

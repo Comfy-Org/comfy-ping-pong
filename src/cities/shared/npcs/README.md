@@ -57,6 +57,19 @@ is one way from end to end. A way round that is off the path is room for two if 
 allows (the city's `inside`, and not its `road` unless there's no other way). A path with no joined-up
 way through is shut, and nobody is sent down it.
 
+The point a person follows keeps to that clear run, and begins to go round a thing a few metres
+before it. The person is a step behind the point and comes after it by the short way, which round a
+corner, or past the end of a wall, is across the thing itself. So each person minds what stands on
+the path for themselves too (`_astray` in `Crowd.js`, from what `clear` measured at each station
+before any rounding off, `edge.free`): clear of it where they are, and in line for it for three
+metres ahead, on the stretch they're on and round a bend onto the next. Out of line, they step
+over as they walk, and slow for it, instead of walking on into the end of the thing and sliding
+along it. Where a post stands on the very point two stretches meet at, it's the stretch ahead that
+says which side of it the way goes. Only what stands on a path counts: with nothing on it, its side
+is only where the map says the paving stops, and a corner cut a foot wide of that is left alone.
+All of this is for walking on. Someone stood, held to a stand by someone else, or in the last step
+to where they're stopping is left where they are.
+
 Where there isn't room for two (`Crowd.js`):
 
 - **One at a time.** Whoever is in the gap comes through. Whoever isn't waits before it, over to
@@ -86,6 +99,11 @@ Where there isn't room for two (`Crowd.js`):
   as behind anyone stood at an end; further back, they wait there and go in when it's free.
 - **Beside.** Nobody steps or drifts sideways into someone alongside them: a step aside goes only
   as far as leaves passing room, and waits for the rest.
+- **How far along.** Where a person is along their way is measured along the path, not by how far
+  off the point they follow is. Someone stood at the side for another is level with that point, not
+  a step short of it, so the narrow place ahead of them is as near as it is: they know they're at
+  its mouth, and wait there for whoever is coming out instead of meeting them in it. (At a bend,
+  where the two are much the same, it's still how far off the point is.)
 - **Nobody walks through anybody.** The one exception is a person held up on a roadway, who goes by
   shoulder first rather than stand in front of the traffic.
 
@@ -97,6 +115,16 @@ stand. If they are stopped again straight after, they stand for a few seconds an
 held up by another person for longer than they'll put up with turns back too. Wherever someone
 turns back, the point they follow starts beside them and stays within the stretch that's planned: a
 turn a step from a corner goes round the corner by the path.
+
+This is for what nothing else allows for (a thing put on a path after it was measured), and it
+should be rare: on Norfolk's map, four hundred people walked far off for ten minutes don't come to
+it once. Two things keep it so. What the path's width did allow for is gone round by the person as
+well as by the point they follow (above). And someone who has stopped where they meant to stop
+isn't walking: wherever a person stops there is one place they're stopping at. Stepping aside for
+somebody, they walk only what's left along the path and the step takes them across it; stopping
+for a stand, the side they stop at is the side of what's clear both where they are and a step on.
+(Two places, one for the person and one for the point they follow, and they'd go at one and step
+back to the other for as long as they stood, with their time there never beginning.)
 
 Nobody is ever taken away for being stuck. People leave only when their square goes out of range,
 where they can't be seen going. `people.stats.events` counts, since the start: `waited` (for another

@@ -30,7 +30,7 @@ const PASS = 1.2;
 /** How far apart across a path its clear width is felt for (m). */
 const FEEL = 0.15;
 /** How fast the clear width may narrow or widen along a path (m a metre): people begin to go round a post before they reach it. */
-const FUNNEL = 0.7;
+export const FUNNEL = 0.7;
 /** What it costs a way along a path that one station's clear run doesn't lead into the next's: more than any path's worth of good runs. */
 const APART = 1e9;
 
@@ -219,6 +219,11 @@ export class WalkGraph {
    * before and after, so people drift round. An edge with no way through at all is shut
    * (`edge.open` false), and nobody is sent down it.
    *
+   * What's clear at each station and no more, before that drifting is allowed for, is kept beside
+   * it where anything stands on the edge at all (`edge.free`: lo and hi in pairs, station by
+   * station). `lo` and `hi` are where the point a person follows may run; `free` is what the person
+   * is clear of themselves, a step behind it (Crowd.js, `_astray`).
+   *
    * Where what's left of the path is too narrow for two to pass, the open ground beside it is taken
    * in as well, as much as two need and no more: off the side of the path, but not onto a roadway
    * (kerbs), nor off the ground the city says people can be on (`inside`), unless that's the only
@@ -338,11 +343,15 @@ export class WalkGraph {
       edge.open = false;
       return false;
     }
+    let any = false;
     for (let i = n; i >= 0; i--) {
       lo[i] = free[i * 2] = run.lo;
       hi[i] = free[i * 2 + 1] = run.hi;
+      if (run.lo > 1e-3 - H || run.hi < H - 1e-3) any = true;
       run = run.prev;
     }
+    // (Kept as it is too, before any rounding off, where anything stands on the edge at all.)
+    edge.free = any ? free : null;
     // Begin to go round before the thing is reached.
     const slack = (FUNNEL * edge.len) / n;
     for (let i = 1; i <= n; i++) {

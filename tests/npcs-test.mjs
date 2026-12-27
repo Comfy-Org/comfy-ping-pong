@@ -274,6 +274,41 @@ if (only.includes('norfolk')) {
         far.threes >= 8 && far.met >= far.threes - 1 && far.nearest > 0.45 && far.through === 0 && far.asNear > 0.45 && far.moved < 0.1 && far.step < 0.06 && far.turned < 0.11,
         JSON.stringify(far),
       );
+      // And far off for longer, on every part of the map. A third crowd of its own: someone on
+      // every third of Norfolk's longer sidewalks, all kept at the far tier, walked for three
+      // minutes. Nobody is stuck on what stands on a path (the end of a wall round a corner, a post
+      // where two stretches meet), to make for the middle of it or go back the way they came.
+      const stuck = await page.evaluate(() => {
+        const p = game.explore.lobby.pedestrians;
+        const { graph, obstacles } = p;
+        const Crowd = p.crowd.constructor;
+        // (All of it measured, as each square of it is when it comes into range.)
+        for (const edge of graph.edges) graph.clear(edge, obstacles, 0.28);
+        const crowd = new Crowd({ graph, obstacles, seed: 5, linger: 0, max: 400 });
+        const list = [];
+        let k = 0;
+        for (const edge of graph.edges) {
+          if (edge.kind !== 'sidewalk' || edge.len < 12 || edge.open === false || k++ % 3) continue;
+          const a = crowd.spawn(edge, edge.len / 2, list.length % 2 ? 1 : -1);
+          if (a) list.push(a);
+        }
+        const out = { people: list.length, mids: 0, inWall: 0, gone: 0, events: crowd.events };
+        for (let t = 0; t < 180 * 60; t++) {
+          const was = list.map((a) => a.mid);
+          crowd.update(1 / 60, { tierAt: () => 2 });
+          list.forEach((a, i) => {
+            if (a.mid > 0 && was[i] <= 0) out.mids++;
+          });
+        }
+        out.inWall = list.filter((a) => obstacles.blocked(a.x, a.z, 0.2)).length;
+        out.gone = list.filter((a) => !a.active).length;
+        return out;
+      });
+      check(
+        '[norfolk] far off on every part of the map for three minutes, nobody is stuck on what stands on a path: none goes back for it, and hardly one has to make for the middle',
+        stuck.people >= 100 && stuck.events.jammed === 0 && stuck.events.rested === 0 && stuck.mids <= 2 && stuck.inWall === 0 && stuck.gone === 0,
+        JSON.stringify(stuck),
+      );
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'npcs-norfolk.png') });
 
       // A car stops for someone in the road. (Someone made up, a few lengths ahead of the first car that's moving.)
