@@ -460,6 +460,47 @@ test('instance blocks inherit crossing camera planes without clipping shadow-onl
   stop();
 });
 
+test('large instance batches resolve camera and sun planes once above their blocks', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 1025);
+  posts.castShadow = true;
+  for (let i = 0; i < posts.count; i++) {
+    posts.setMatrixAt(i, new Matrix4().makeTranslation(i < 512 ? 0 : 12, 0, -10));
+  }
+  const neighbor = new Mesh(new BoxGeometry());
+  neighbor.position.set(50, 0, -10);
+  chunks.addStatic('posts', new Group().add(posts, neighbor), { cullInstances: 'perPass' });
+  const camera = new PerspectiveCamera(), view = new Frustum(), sun = new Frustum();
+  let checks = 0;
+  for (const plane of [...view.planes, ...sun.planes]) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  const aim = (f, x) => f.setFromProjectionMatrix(new Matrix4().makeOrthographic(x - 8, x + 8, 2, -2, 1, 30));
+  aim(view, 12);
+  aim(sun, 0);
+  chunks.update(at(12), view, sun, { camera });
+  assert.ok(checks < 80, 'each block only needs the planes crossing its batch');
+  assert.equal(posts.count, 1025);
+  posts.onBeforeRender(null, null, camera);
+  assert.equal(posts.count, 513);
+  assert.equal(posts.instanceMatrix.getComponent(0, 12), 12);
+  posts.onAfterRender(null, null, camera);
+  assert.equal(posts.instanceMatrix.getComponent(513, 12), 0);
+  aim(view, 50); // Only the neighboring mesh keeps the chunk in view.
+  aim(sun, 50);
+  chunks.update(at(50), view, sun, { camera });
+  assert.equal(posts.count, 0);
+  assert.equal(posts.visible, false);
+  aim(view, 6);
+  checks = 0;
+  chunks.update(at(6), view, sun, { camera });
+  assert.equal(checks, 18, 'the whole batch fits the camera and needs no shadow tests');
+  assert.equal(posts.visible, true);
+  assert.equal(posts.count, 1025);
+  assert.equal(posts.instanceMatrix.getComponent(0, 12), 0);
+});
+
 test('moving sun skips resolved instance planes independently of the camera', () => {
   const chunks = new CityChunks(new Group(), []);
   const posts = new InstancedMesh(new BoxGeometry(), undefined, 131);

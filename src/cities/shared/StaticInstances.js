@@ -1,4 +1,4 @@
-import { DynamicDrawUsage, Matrix4, Object3D } from 'three';
+import { Box3, DynamicDrawUsage, Matrix4, Object3D } from 'three';
 import { queueUpload } from './BufferUpdates.js';
 import { compactLevels, detailRadius } from './DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from './RunBounds.js';
@@ -6,6 +6,10 @@ import { ALL_PLANES, clipMask, runBounds } from './RunBounds.js';
 const RUN = 8;
 const RUNS_PER_BLOCK = 8;
 const BLOCK = RUN * RUNS_PER_BLOCK;
+
+function groupMask(view, bounds, parentMask) {
+  return parentMask > 0 && bounds ? clipMask(view, bounds, parentMask) : parentMask;
+}
 
 function intersects(view, box, mask) {
   return mask === 0 || (mask > 0 && clipMask(view, box, mask, true) >= 0);
@@ -51,6 +55,9 @@ export function staticInstances(root, lod, perPass) {
     }
     const runs = runBounds(boxes, RUN);
     const blocks = runBounds(runs, RUNS_PER_BLOCK);
+    // Only add a batch-level test when enough blocks can share the result.
+    const bounds = blocks.length > RUNS_PER_BLOCK ? new Box3() : null;
+    if (bounds) for (const block of blocks) bounds.union(block);
     // Several meshes can share a source buffer but have different extents.
     const { instanceMatrix: matrices, instanceColor: colors } = mesh;
     mesh.instanceMatrix = matrices.clone().setUsage(DynamicDrawUsage);
@@ -60,7 +67,7 @@ export function staticInstances(root, lod, perPass) {
       mesh.onAfterRender === Object3D.prototype.onAfterRender;
     const plainShadow = mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
       mesh.onAfterShadow === Object3D.prototype.onAfterShadow;
-    const batch = { mesh, matrices, colors, boxes, slots, runs, blocks, levels,
+    const batch = { mesh, matrices, colors, boxes, slots, runs, blocks, bounds, levels,
       plainLeaf: plainRender && plainShadow && !mesh.children.length, hidden: false };
     if (perPass && plainRender) {
       // Pack camera instances first, then the remaining casters. Only the
@@ -121,15 +128,17 @@ export function staticInstances(root, lod, perPass) {
       let radius = level && detailRadius(level, batch.level, lod);
       let measureBlock = true;
       let count = 0, casters = 0;
-      let blockMask = view ? ALL_PLANES : 0;
-      let sunBlockMask = view && shadow ? ALL_PLANES : -1;
-      for (let start = 0, end; start < boxes.length; start = end) {
-        // Carry each pass's visibility down to the runs. Skip both levels
-        // when neither the camera nor the sun needs this block.
+      // Keep the camera and light independent. A rejected batch still
+      // needs the normal empty-count and visibility update below.
+      const batchMask = view ? groupMask(view, batch.bounds, ALL_PLANES) : 0;
+      const sunBatchMask = batchMask !== 0 && shadow ? groupMask(shadow, batch.bounds, ALL_PLANES) : -1;
+      const limit = batchMask < 0 && sunBatchMask < 0 ? 0 : boxes.length;
+      let blockMask = batchMask, sunBlockMask = sunBatchMask;
+      for (let start = 0, end; start < limit; start = end) {
         if (blocks.length && start % BLOCK === 0) {
           const block = blocks[start / BLOCK];
-          blockMask = view ? clipMask(view, block, ALL_PLANES) : 0;
-          sunBlockMask = blockMask !== 0 && shadow ? clipMask(shadow, block, ALL_PLANES) : -1;
+          blockMask = groupMask(view, block, batchMask);
+          sunBlockMask = blockMask !== 0 ? groupMask(shadow, block, sunBatchMask) : -1;
           if (blockMask < 0 && sunBlockMask < 0) {
             end = start + BLOCK;
             continue;
@@ -140,9 +149,8 @@ export function staticInstances(root, lod, perPass) {
         const bounds = runs[start / RUN];
         // Fully visible instances already belong to the camera prefix.
         // Keep measuring their LOD distance, but skip tests for extra casters.
-        const mask = blockMask > 0 && bounds ? clipMask(view, bounds, blockMask) : blockMask;
-        const sunMask = mask !== 0 && sunBlockMask > 0 && bounds
-          ? clipMask(shadow, bounds, sunBlockMask) : sunBlockMask;
+        const mask = groupMask(view, bounds, blockMask);
+        const sunMask = mask !== 0 ? groupMask(shadow, bounds, sunBlockMask) : -1;
         if (mask < 0 && sunMask < 0) continue;
         // A run can rule out finer detail, but only submitted members can select it.
         const measure = level && measureBlock && (!bounds || distanceToBox(bounds, position, y) <= radius);
