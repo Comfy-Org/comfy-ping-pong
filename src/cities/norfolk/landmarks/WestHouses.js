@@ -1,3 +1,4 @@
+import { stoopTrim } from './Yarmouth.js';
 import { FRONTAGE as t } from '../materials.js';
 
 // Side-lit Federal doors and the bracketed hoods of the later rows.
@@ -8,7 +9,7 @@ const stoops = new Set([407401913, 407401914, 407401917, 407401919, 407401920,
 const shutters = new Set([407401913, 407401917, 407401920, 407401918, 407401937,
   407401941, 407401953, 407403066, 407403176, 407401933]);
 
-export function houseEntry(mass, f, id, x, half, head, trim) {
+export function houseEntry(mass, f, id, x, half, head, trim, detailed) {
   const { panel, band, rect } = f;
   const wide = half > 0.65, stoop = stoops.has(id);
   const leaf = Math.min(0.49, half - 0.14);
@@ -35,6 +36,7 @@ export function houseEntry(mass, f, id, x, half, head, trim) {
     const a = x + k * (half - 0.11) / 2;
     panel(a - 0.017, a + 0.017, 2.16, head - 0.07, trim, 0.15);
   }
+  if (detailed) stoopTrim(mass, f, x, half, head, stoop && id % 2 === 0, trim);
   if (!stoop) return;
 
   // Keep the masonry landing inside the existing front garden.
