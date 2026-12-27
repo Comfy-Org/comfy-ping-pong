@@ -2,6 +2,8 @@ import { artsCentre } from './ArtsCentre.js';
 import { fireStation, stationGround, stationId } from './FireStation.js';
 import { academyGround } from './NorfolkAcademy.js';
 import { curb, sidewalkCurb } from '../PlazaApproach.js';
+import { edgeFrame } from './Frontage.js';
+import { banks, panels } from '../props/WalkRuns.js';
 import { building } from '../plan.js';
 import { charlotteEntries } from './PlazaTower.js';
 import { FRONTAGE } from '../materials.js';
@@ -268,6 +270,69 @@ function pavilionWalk({ walks, brick, landings, borders }, kerbs, asphalt, mass)
   }
 }
 
+// At the end of the festival frontage the service lane comes in on
+// a skew. Fit the apron to its two tangents, not a square cut through
+// Bank. The middle of each return is flush under the through walk.
+function festivalDrive(roads, { brick, walks, downtown, borders, landings }, mass, kerbs, asphalt) {
+  const drive = roads.find(r => r.id === 407837887);
+  const [, lot, crossing, centre] = drive.pts;
+  const lane = edgeFrame(crossing, lot);
+  const half = drive.width / 2;
+  const bank = roads.find(r => r.id === 20587031);
+  const edges = [];
+  for (const side of [-1, 1]) {
+    const road = edgeFrame(centre, bank.pts[side < 0 ? 1 : 3]);
+    const street = t => road.point(t, side * bank.width / 2);
+    const verge = t => lane.point(t, -side * half);
+    const start = street(side < 0 ? 6.24 : 7.76);
+    const finish = verge(3.11);
+    const control = street(side * (verge(-2.2)[1] - centre[1]));
+    const arc = Array.from({ length: 13 }, (_, i) => {
+      const t = i / 12, s = 1 - t;
+      return start.map((p, j) => s * s * p + 2 * s * t * control[j] + t * t * finish[j]);
+    });
+    const edge = [...arc, verge(lane.length - 0.94)];
+    kerbs.ribbon(edge, 0.63, false);
+    banks(mass, borders, edge.slice(0, 4), 0, [-side]);
+    banks(mass, borders, edge.slice(11), 0, [-side]);
+    edges.push(edge);
+  }
+  asphalt.shape([...edges[0], ...edges[1].slice().reverse()]);
+
+  // Close the wedges between the asphalt, the Academy garden and the
+  // side wall. Carry the lane's heading through the paving joints.
+  const [north, south] = edges;
+  brick.shape([[87.6, 163.64], [110, 162.9], [116, 162.9], [116, 167.87],
+    [105, 167.87], ...north.slice().reverse()]);
+  brick.shape([...south, [104.3, 178.4], [104.3, 185.3], [88, 185.3]]);
+  // Cut the flags on the two curves rather than rotating the path
+  // perpendicular to the drive. Each course starts where the last ends.
+  const meet = (edge, x) => {
+    const i = edge.findIndex(p => p[0] >= x);
+    const [u, a] = edge[i - 1], [v, b] = edge[i];
+    return [x, a + (b - a) * (x - u) / (v - u)];
+  };
+  const cuts = [d => [89.72 + d, 163.8], d => meet(north, 89.71 + d),
+    d => meet(south, 90.09 + d), d => [90.65 + d, 184.34]];
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1], b = cuts[i], length = b(0)[1] - a(0)[1];
+    landings.push({ length, width: 2.4, at(t, d) {
+      const [x, z] = a(d), [u, v] = b(d);
+      return [x + (u - x) * t / length, z + (v - z) * t / length];
+    } });
+  }
+
+  // The two cross paths join the long walk down the glazed stair.
+  // End each run at the edge of the next set of flags.
+  const garden = [[115.04, 122.33], [115.26, 131.93], [115.6, 147.38], [115.99, 164.54]];
+  panels(downtown, garden, 2.4);
+  panels(downtown, [[116.8, 147.38], [141.34, 147.33]], 2.4);
+  panels(downtown, [[117.19, 164.55], [142, 164.66]], 2.4);
+  const link = [[90.91, 166.05], [99.7, 166.21], [110.26, 165.6], [114.79, 164.54]];
+  walks.ribbon(link, 2.18, false);
+  panels(downtown, link, 2.18);
+}
+
 // Brick borders around the mapped concrete walks, below the crossings.
 // Keep the three broad stairs and the drive at the east end in stone.
 export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
@@ -276,6 +341,7 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
   serviceCourts(avenues, kerbs, asphalt, mass);
   const corner = bankJunction(roads, avenues, kerbs, asphalt, mass);
   academyGround(avenues, kerbs, asphalt, mass, corner);
+  festivalDrive(roads, avenues, mass, kerbs, asphalt);
   // The stair aprons are cut to the actual flight widths in Podium.
   // Brick fills the spaces between them, including the verge beside
   // the crossing. Turn the stone kerb down before the brick crossing.

@@ -381,7 +381,7 @@ function downtownWalks(paths) {
   pave(crossing.pts.slice(1, 4).reverse(), crossing.width);
   // Wrap the arts centre, keeping the brick edge clear of the stair.
   pave([[90, 124.7], [89.72, 163.8]]);
-  pave([[92.6, 121.88], [114.92, 121.73], [141, 121.7]], 1.8);
+  pave([[92.6, 121.88], [114.92, 121.36], [141, 121.7]], 1.94);
   pave([mapped.get(400685159).pts[0], mapped.get(400685158).pts[2]]);
   return runs;
 }

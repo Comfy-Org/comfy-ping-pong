@@ -150,11 +150,6 @@ export function festivalCorner(mass, north, bank, doors, stair, turn) {
       bank.band(x - 0.126, x + 0.126, y - 0.044, y + 0.044, 0.87, silver, 0.62);
     }
   }
-  for (const y of [6.03, 10.31]) {
-    north.band(2.03, north.length - 2.02, y - 0.056, y + 0.025, 0.969, silver, 0.85);
-    north.band(2.08, north.length - 2.07, y + 1.21, y + 1.25, 0.76, cornice, 0.12);
-  }
-
   // Metal sun shelves wrap the glazed stair. Taper their
   // brackets back to the vertical rails below each projecting nose.
   for (const [f, bays] of [[stair, 3], [turn, 4]]) {

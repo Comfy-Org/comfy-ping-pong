@@ -153,7 +153,9 @@ export function buildAcademy(mass, { box, top }, { stone, formwork }, glass, sha
 // Turn the south gutter of East Charlotte towards St Paul's. Leave the
 // crossing at Bank and the diagonal across the boulevard at grade.
 export function academyGround({ brick, walks, grass }, kerbs, asphalt, mass, corner) {
-  const edge = [corner, [115, 120.56], [141, 120.44], [150, 120.05],
+  // Bow the gutter outward at the glazed stair to leave the full
+  // width of the Charlotte flags clear on the way to the garden.
+  const edge = [corner, [115, 120.05], [141, 120.44], [150, 120.05],
     [156, 119.4], [162.6, 118.17], [167, 116.83], [171.2, 115.42], [177, 112.76], [182.4, 109.96]];
   const frontage = edge.slice(0, 3);
   kerbs.ribbon(frontage, 0.68, false);
