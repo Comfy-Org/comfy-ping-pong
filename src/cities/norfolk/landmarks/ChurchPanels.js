@@ -1,0 +1,148 @@
+import { FRONTAGE as t } from '../materials.js';
+import { balcony, face, lights, sash } from './StreetFront.js';
+import { doors } from './NorthTrim.js';
+import { balconyDoor } from './ChurchStreet.js';
+
+// The completed Church Street building has coloured sheet panels around
+// the window pairs and recessed balconies, with pale lap siding between
+// groups. Dimensions follow the mapped bay widths on the two long faces.
+const floors = [3.64, 7.02, 10.4];
+
+export function panelJoints({ length: w, panel }, base, top) {
+  // Align the vertical joints with the jambs. The short joint between
+  // paired lights stops outside the glass at each sill and head.
+  for (const x of [w * 0.24, w * 0.76, w - 0.018]) {
+    panel(x - 0.014, x + 0.014, base, top, t.silver, 0.029);
+  }
+  let seam = base;
+  for (const y of floors) {
+    if (y < base) continue;
+    for (const h of [y + 0.6, y + 2.73]) panel(0, w, h, h + 0.028, t.silver, 0.03);
+    panel(w / 2 - 0.013, w / 2 + 0.013, seam, y + 0.6, t.silver, 0.029);
+    seam = y + 2.73;
+  }
+  panel(w / 2 - 0.013, w / 2 + 0.013, seam, top, t.silver, 0.029);
+}
+
+// A continuous metal surround crosses the roof and drops down both
+// exposed edges of the red tower. The canopy below turns with the glass.
+export function towerFrame(f, edge, j, top) {
+  const { length: w, band } = f;
+  const outer = j === 1;
+  if (outer) {
+    const l = edge === 9 ? 0 : w - 0.37;
+    band(l, l + 0.37, 3.7, top - 0.66, 1.37, t.slate);
+    band(l, l + 0.37, 3.7, top - 0.66, 1.41, t.tires, 1.36);
+  }
+  if (edge === 9 && j === 0) {
+    // The last red bay sits behind the dark frame next to the siding.
+    band(0, w, top - 0.09, top, 0.93, t.slate);
+  } else {
+    band(0, w, top - 0.66, top, 1.42, t.slate);
+    band(0, w, top - 0.71, top - 0.66, 1.45, t.tires);
+  }
+  band(0, w, 3.45, 3.64, 2.367, t.slate, 2.3);
+  if (edge !== 9 || j !== 1) {
+    for (const u of [0.24, w - 0.24]) band(u - 0.047, u + 0.047, 0.41, 3.33, 0.224, t.lintel);
+    for (let k = 1; k <= 2; k++) {
+      const u = 0.24 + (w - 0.48) * k / 3;
+      band(u - 0.031, u + 0.031, 0.41, 3.33, 0.124, t.silver);
+    }
+    band(0.18, w - 0.18, 0.37, 0.46, 0.22, t.precast);
+  }
+}
+
+// The shorter frontage centres paired balconies between blue panels.
+// On Church, alternate those groups with balconies flanking a gold bay.
+const blueGroup = ['blue', 'bluePorch', 'bluePorch', 'blue'];
+const goldGroup = ['goldPorch', 'gold', 'goldPorch'];
+const repeat = ['siding', ...blueGroup, 'siding', 'siding', ...goldGroup, 'siding'];
+const groups = {
+  7: ['siding', ...blueGroup, 'siding'],
+  8: ['siding'],
+  10: [...repeat, ...repeat],
+};
+
+function publicGlass(glass, f, door) {
+  const { length: w, panel, band } = f;
+  const l = door ? w / 2 - 1.82 : 0.43, r = w - l;
+  lights(glass, f, l, r, door ? 0.06 : 0.42, 3.22, door ? 4 : 3, t.silver);
+  band(l - 0.11, r + 0.11, 3.21, 3.33, 0.18, t.lintel);
+  for (const x of [l, r]) band(x - 0.055, x + 0.055, 0.33, 3.22, 0.143, t.lintel);
+  panel(l, r, 2.46, 2.54, t.lintel, 0.116);
+  if (door) doors(f, w / 2, (r - l) / 4, t.slate, 2.46);
+  else band(l - 0.08, r + 0.08, 0.31, 0.42, 0.17, t.precast);
+}
+
+export function panelCount(edge) {
+  return groups[edge].length + (edge === 10 ? 2 : 0);
+}
+
+export function panelWing(mass, glass, grade, edge, j) {
+  const { length: w, band, point } = grade;
+  const type = groups[edge][edge === 10 ? j - 2 : j];
+  const porch = type === 'bluePorch' || type === 'goldPorch';
+  const pale = type === 'siding', yellow = type === 'gold' || type === 'goldPorch';
+  const tone = pale ? t.lintel : yellow ? t.masonry[3] : t.rotundaGreen;
+  const d = pale ? 0.42 : 0.79;
+  const wall = face(mass, point(0, d), point(w, d));
+  const top = 14.56;
+  band(0, w, 13.8, top, 0, tone, -1.19);
+  band(0, w, top, top + 0.105, d + 0.075, t.slate, -1.22);
+  band(0, w, 3.44, 3.64, d + 0.11, t.lintel);
+  if (edge === 7 || edge === 8 || j === 2 || type === 'blue') {
+    publicGlass(glass, grade, edge === 7 && j === 2);
+  } else {
+    sash(glass, grade, w / 2, 1.83, 0.88, 2.95, j);
+    band(w / 2 - 1.04, w / 2 + 1.04, 0.72, 0.87, 0.189, t.precast);
+  }
+  if (!pale) {
+    band(0, w, 13.47, 14.12, 1.43, t.slate);
+    band(0, w, 14.12, top, d, t.lintel);
+    band(0, w, 13.4, 13.47, 1.48, t.tires);
+  }
+  if (porch) {
+    // The back of the recess stays on the footprint. Only the floor
+    // slabs and slender pickets project past the coloured returns.
+    grade.panel(0, w, 3.64, 13.47, yellow ? t.cornice : t.glass, 0.036);
+    for (const x of [0, w - 0.126]) band(x, x + 0.126, 3.64, 13.4, 1.14, tone);
+    for (const y of floors) {
+      lights(glass, grade, w * 0.26, w * 0.74, y + 0.09, y + 2.68, 2, t.slate, j);
+      grade.panel(w * 0.26, w * 0.74, y + 2, y + 2.066, t.silver, 0.101);
+      balconyDoor(grade, y + 0.13);
+      balcony(grade, w / 2, w - 0.43, y + 0.13, 1.09);
+    }
+    return;
+  }
+  band(0, w, 3.64, pale ? top : 13.4, d, tone);
+  if (pale) {
+    for (let k = 1; k * 0.23 < top - 3.64; k++) {
+      const y = 3.64 + k * 0.23;
+      wall.panel(0, w, y, y + 0.016, t.precast, 0.021);
+    }
+  } else panelJoints(wall, 3.64, 13.4);
+  const half = pale && edge !== 8 ? 0.63 : w * 0.26;
+  const l = w / 2 - half, r = w / 2 + half;
+  for (const y of floors) {
+    lights(glass, wall, l, r, y + 0.65, y + 2.68, half < 0.8 ? 1 : 2, t.lintel, j);
+    wall.panel(l, r, y + 1.94, y + 2.006, t.lintel, 0.098);
+    for (const x of [l, r]) wall.band(x - 0.037, x + 0.037, y + 0.65, y + 2.68, 0.103, t.lintel);
+    wall.band(l - 0.065, r + 0.065, y + 0.565, y + 0.65, 0.147, t.lintel);
+  }
+}
+
+// Split the low curved seat wall at the entry walk. The two arcs sit
+// within the existing grass beds, on the street side of the shrubs.
+export function cornerBeds(mass, { length: w, point }) {
+  for (const s of [-1, 1]) {
+    const arc = (i, depth) => {
+      const a = (i / 8 - 0.5) * 0.91;
+      return point(w / 2 + s * 3.88 + (2.64 + depth) * Math.sin(a), 3.61 + (2.64 + depth) * Math.cos(a));
+    };
+    for (let i = 0; i < 8; i++) {
+      const strip = r => [arc(i, r), arc(i + 1, r), arc(i + 1, -r), arc(i, -r)];
+      mass.block(strip(0.19), { base: 0, top: 0.44, tone: t.cornice, edges: false });
+      mass.block(strip(0.23), { base: 0.44, top: 0.52, tone: t.lintel, edges: false });
+    }
+  }
+}

@@ -63,7 +63,7 @@ function balconyStack({ band, length: w }) {
   band(0, w, 13.89, 14.04, 1.33, t.slate);
 }
 
-function balconyDoor({ band, panel, length: w }, y) {
+export function balconyDoor({ band, panel, length: w }, y) {
   const x = w / 2, l = w * 0.26, r = w - l;
   // Sliding leaf and fixed light share a track below the transom.
   band(l, r, y + 0.05, y + 0.16, 0.19, t.silver);
@@ -77,9 +77,8 @@ function balconyDoor({ band, panel, length: w }, y) {
   band(0.16, w - 0.16, y + 1.093, y + 1.132, 1.089, t.silver, 0.965);
 }
 
-// The corner rendering in the Aspire study (p. 17) has a pale first
-// residential storey under the red brick tower. The canopy turns with
-// the street. Keep its piers on the wall behind the sidewalk.
+// The first residential storey retains pale brick below the red panels.
+// Keep the canopy piers on the wall behind the sidewalk.
 export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset) {
   const { length: w, band, panel } = high;
   const x = w / 2, a = w * 0.26, b = w - a;
@@ -107,11 +106,7 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset)
       f.band(u - 0.039, u + 0.039, 3.3, 3.39, 2.29, t.slate);
     }
     if (inset) return;
-    // Step the last two brick courses out to meet the metal cap.
-    band(0, w, top - 0.424, top - 0.306, 0.16, t.masonry[2]);
-    band(0, w, top - 0.306, top - 0.191, 0.29, t.masonry[0]);
-    for (const y of [6.89, 13.55]) band(0, w, y, y + 0.18, 0.16, t.lintel);
-    band(0, w, top - 0.19, top, 0.41, t.tires);
+    band(0, w, 6.89, 7.07, 0.16, t.lintel);
   } else {
     f.band(x - 1.04, x + 1.04, 0.72, 0.87, 0.189, t.precast);
     f.band(x - 1.07, x + 1.07, 2.99, 3.16, 0.126, t.masonry[3]);
@@ -137,7 +132,7 @@ export function apartmentBay(f, high, corner, porch, clay, top, entrance, inset)
 }
 
 // The Church elevation of the tower has a dark balcony opening
-// behind its brick jambs. The outer face stays even with the corner
+// behind its panelled jambs. The outer face stays even with the corner
 // windows, with the balcony doors set back on the footprint.
 export function towerPorch(brick, glass, f, depth, top) {
   const { band, panel, length: w, point } = f;
@@ -149,7 +144,7 @@ export function towerPorch(brick, glass, f, depth, top) {
   };
   for (const a of [0, w - pier]) {
     brickwork(a, a + pier, 3.66, 7.02, t.masonry[4]);
-    brickwork(a, a + pier, 7.02, 13.55, t.masonry[0]);
+    band(a, a + pier, 7.02, 13.55, depth, t.paint[3]);
     band(a, a + pier, 6.89, 7.07, depth + 0.16, t.lintel);
   }
   for (const y of [3.64, 7.02, 10.4]) {
@@ -158,9 +153,11 @@ export function towerPorch(brick, glass, f, depth, top) {
     balcony(f, w / 2, w - 2 * pier - 0.13, y + 0.14, depth - 0.17);
     band(pier, w - pier, y - 0.055, y + 0.12, depth - 0.024, t.slate, depth - 0.11);
   }
-  brickwork(0, w, 13.55, top, t.masonry[0]);
-  band(0, w, 13.52, 13.73, depth + 0.16, t.lintel);
-  band(0, w, top - 0.19, top, depth + 0.41, t.tires);
+  band(0, w, 13.55, top - 0.71, depth, t.paint[3]);
+  for (let j = 1; j < 4; j++) {
+    const x = w * j / 4;
+    panel(x - 0.014, x + 0.014, 13.55, top - 0.71, t.silver, depth + 0.029);
+  }
 }
 
 // Applied only to the east wing along Wood and Church. Use the actual

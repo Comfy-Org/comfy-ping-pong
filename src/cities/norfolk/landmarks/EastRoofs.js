@@ -33,21 +33,21 @@ export function airBank(mass, face, x, depth, y, count) {
   }
 }
 
-// The higher brick corner in the Aspire rendering wraps the entire
+// The charcoal frame on Church Street wraps the entire
 // entrance bay. Close the open mitre from the canopy to the roof and
 // give the taller portion its own recessed deck and perimeter flashing.
 export function apartmentCorner(mass, decks, f, depth) {
   const { length: w, band, rect } = f;
   const wrap = (d, lo, hi, tone) => band(w, w + d, lo, hi, d, tone, -0.02);
   wrap(2.35, 3.39, 3.47, t.slate);
-  wrap(2.32, 3.47, 3.64, t.lintel);
+  wrap(2.367, 3.47, 3.64, t.slate);
   wrap(2.38, 3.64, 3.72, t.lintel);
   wrap(0.89, 3.72, 6.89, t.masonry[4]);
   wrap(1.05, 6.89, 7.07, t.lintel);
-  wrap(0.89, 7.07, 13.55, t.masonry[0]);
-  wrap(1.05, 13.55, 13.73, t.lintel);
-  wrap(0.89, 13.73, 15.34, t.masonry[0]);
-  wrap(1.3, 15.34, 15.53, t.tires);
+  wrap(0.89, 7.07, 14.82, t.paint[3]);
+  for (const y of [7.62, 9.75, 11, 13.13]) wrap(0.92, y, y + 0.028, t.silver);
+  wrap(1.45, 14.82, 14.87, t.tires);
+  wrap(1.42, 14.87, 15.53, t.slate);
   wrap(1.53, 15.53, 15.79, t.slate);
   const deck = rect(0, w, 0, -depth);
   mass.block(deck, { base: 13.87, top: 15.17, tone: t.masonry[2], roof: t.roofs[1], edges: false });
