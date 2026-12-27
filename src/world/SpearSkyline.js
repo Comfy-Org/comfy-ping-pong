@@ -54,7 +54,7 @@ export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap, p
     modeled.add(SPEAR_HIGH).add(SPEAR_LOW);
   }
   if (byId.has(TOWER) && byId.has(PODIUM)) {
-    buildMira(byId.get(TOWER), byId.get(PODIUM), batch, walls, solid);
+    buildMira(byId.get(TOWER), byId.get(PODIUM), batch, walls, solid, glass);
     modeled.add(MIRA).add(TOWER).add(PODIUM);
   }
   if (byId.has(SPEAR_CORNER)) {

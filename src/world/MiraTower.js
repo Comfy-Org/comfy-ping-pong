@@ -1,20 +1,22 @@
-// Studio Gang's MIRA elevations repeat over eleven stories. The plan stays
-// inside the two mapped parts. Bay travel, balcony depth and crown setback
-// are estimates from the Spear and Folsom street photographs.
-export function buildMira(tower, podium, batch, walls, solid) {
+// Studio Gang's MIRA, from Jason O'Rear's Folsom and Spear elevations.
+// The bay pattern repeats over eleven floors. Splays, screen height and
+// recess depths are estimates inside the two mapped parts.
+export function buildMira(tower, podium, batch, walls, solid, glass) {
   const finish = (color, glow, roughness) => {
     const mat = solid(color, roughness);
     mat.emissive.set(color);
     mat.emissiveIntensity = glow;
     return mat;
   };
-  const white = finish('#f3f6ff', .37, .52);
-  const soffit = finish('#a3acbc', .13);
-  const recess = finish('#263447', .12);
-  const glass = ['#243e5e', '#365879', '#50789e', '#77a5c2', '#a1c7d9']
-    .map(c => finish(c, .32, .26));
+  const white = finish('#eef1f5', .38, .52);
+  const soffit = finish('#9ca4ad', .17);
+  const recess = finish('#26303b', .12);
+  const rail = finish('#879196', .38, .4);
+  const guard = finish('#819bad', .23, .29);
+  guard.transparent = true;
+  guard.opacity = .32;
+  guard.depthWrite = false;
 
-  // Use the same clockwise edges for the inset walls and the folded bands.
   function inset(ring, scale) {
     const points = walls(ring).map(w => w.origin);
     const cx = points.reduce((sum, p) => sum + p[0], 0) / points.length;
@@ -22,94 +24,151 @@ export function buildMira(tower, podium, batch, walls, solid) {
     return points.map(([x, z]) => [cx + (x - cx) * scale, cz + (z - cz) * scale]);
   }
 
-  const base = 5;
-  const floors = 39;
+  const base = 5, floors = 39;
   const roof = tower.h - 6;
   const pitch = (roof - base) / floors;
   const core = inset(tower.ring, .86);
   const perimeter = walls(core);
-  batch.floor(soffit, core, roof);
   const bayCount = w => Math.round(w.length / 5.8);
-  for (const w of perimeter) {
-    const count = bayCount(w);
-    const step = w.length / count;
-    w.panel(recess, 0, w.length, 0, base, 0);
-    for (let i = 0; i < count; i++) {
-      const x = i * step;
-      w.box(white, x, x + .55, 0, base - .35, 0, 1.3);
-      for (let k = 0; k < 3; k++) {
-        const left = x + .55 + k * (step - .55) / 3;
-        const right = left + (step - .55) / 3 - .1;
-        w.panel(glass[1], left, right, .16, 3.45, .04);
-        w.panel(glass[2], left, right, 3.57, base - .35, .04);
-      }
+  const windows = [1.19, 1.04, .92], shaded = [.52, .53, .50];
+  // Above the adjacent roofs more skylight reaches the upper windows.
+  const daylight = Array.from({length: floors}, (_, i) => {
+    const t = i / (floors - 1);
+    return [1.19 + .81 * t, 1.04 + .57 * t, .92 + .32 * t];
+  });
+  // Reuse the Spear glass batch. Each fold gets its own reflection normal,
+  // while panes in the same bay share a ceiling and room lighting.
+  function lights(w, a, b, lo, hi, depth, column, row, filter, glow = 0) {
+    const panes = Math.max(1, Math.round((b - a) / 1.58));
+    glass.addPanel(w, [a, b], [lo, hi], {
+      columns: [column, column + panes], rows: [row, row + 1],
+      depth, filter, interiorGlow: glow,
+    });
+    for (let j = 1; j < panes; j++) {
+      const u = a + (b - a) * j / panes;
+      w.panel(recess, u - .027, u + .027, lo, hi, depth + .035);
     }
-    w.box(white, 0, w.length, base - .35, base - .02, 0, 1.3);
   }
 
-  // Cap only the projecting triangles. The glass and balcony backs close
-  // the core between levels without a stack of full footprint slabs.
-  const lift = (p, h) => [p[0], p[1] + h, p[2]];
+  // Tall retail lights return around the corner behind a continuous
+  // white brow. The piers sit forward of the recessed window line.
+  for (const w of perimeter) {
+    const count = bayCount(w), step = w.length / count;
+    for (let i = 0; i < count; i++) {
+      const x = i * step;
+      w.box(white, x, x + .51, 0, base - .36, -.24, .73);
+      w.box(recess, x + .51, x + step, 0, .22, -.22, .04);
+      lights(w, x + .51, x + step, .22, base - .36, -.14, 5 * i, 0, shaded, i % 3 === 1 ? .31 : .04);
+      w.panel(recess, x + .51, x + step, 3.32, 3.44, -.09);
+    }
+    w.box(white, 0, w.length, base - .36, base, -.24, 1.16);
+    w.panel(soffit, 0, w.length, roof, roof + .87);
+  }
+
+  function facade(w, turn, level, bay, balcony) {
+    const y = base + pitch * level, end = w.length;
+    if (balcony) {
+      w.panel(white, 0, end, y, y + .29);
+      w.panel(guard, 0, end, y + .29, y + 1.26);
+      w.panel(rail, 0, end, y + 1.26, y + 1.31);
+      w.panel(rail, 0, .038, y + .29, y + 1.26, .012);
+      return;
+    }
+    // Narrow returns have more opaque cladding as the bay swings past.
+    // A folded sill and two jambs enclose each recessed glass plane.
+    const jamb = Math.min(end * .52, .15 + Math.max(0, -turn) * 1.02);
+    const a = jamb, b = end - .052;
+    const lo = y + .89, hi = y + pitch - .053;
+    w.panel(white, 0, end, y, lo);
+    w.panel(white, 0, a, lo, hi);
+    w.panel(white, b, end, lo, hi);
+    w.panel(soffit, 0, end, hi, y + pitch);
+    const lip = (u, h, v, k) => batch.quad(recess,
+      w.point(u, h, 0), w.point(v, k, 0), w.point(v, k, -.105), w.point(u, h, -.105));
+    lip(a, lo, b, lo);
+    lip(b, lo, b, hi);
+    lip(b, hi, a, hi);
+    lip(a, hi, a, lo);
+    lights(w, a, b, lo, hi, -.105, bay, level + 1, turn < -.55 ? shaded : daylight[level]);
+  }
+
+  // End bays on adjoining elevations share a moving corner. The roof
+  // parapet follows the last fold, including the balcony openings.
+  batch.floor(soffit, core, roof);
   for (let level = 0; level < floors; level++) {
     const y = base + pitch * level;
+    const phase = 2 * Math.PI * level / 11;
+    const corners = inset(tower.ring, .936 + .023 * Math.cos(phase));
+    const outline = [], facets = [];
     perimeter.forEach((w, side) => {
-      const count = bayCount(w);
-      const width = w.length / count;
-      const angle = 2 * Math.PI * level / 11 + side * Math.PI / 2;
+      const count = bayCount(w), width = w.length / count;
+      const angle = phase + side * Math.PI / 2;
       const travel = Math.sin(angle);
-      const depth = 1.8 + .65 * Math.cos(angle);
+      const depth = 1.9 + .48 * Math.cos(angle);
+      const plan = (u, d) => {
+        const [x, , z] = w.point(u, 0, d);
+        return [x, z];
+      };
       for (let i = 0; i < count; i++) {
-        const a = w.point(i * width, y, 0);
-        const b = w.point((i + .5 + .38 * travel) * width, y, depth);
-        const c = w.point((i + 1) * width, y, 0);
+        const first = i === 0, last = i === count - 1;
+        const a = first ? corners[side] : plan(i * width, 0);
+        const b = plan((i + .5 + .34 * travel) * width, depth);
+        const c = last ? corners[(side + 1) % perimeter.length] : plan((i + 1) * width, 0);
         const balcony = i === 1 || i === count - 2;
-        // Short returns reflect the darker neighboring walls. The long
-        // faces pick up progressively more sky above the surrounding roofs.
-        const tint = Math.floor((level + (i % 3) * 3) / 16) + (i % 3 === 0 ? 1 : 0);
-        facet(a, b, travel, tint, balcony);
-        facet(b, c, -travel, tint, balcony);
-        batch.triangle(soffit, a, b, c);
-        const top = balcony ? .26 : pitch - .025;
-        batch.triangle(soffit, lift(a, top), lift(c, top), lift(b, top));
-        if (balcony) w.panel(glass[0], i * width, (i + 1) * width, y + top, y + pitch, 0);
+        const column = 5 * (side * 8 + i);
+        outline.push(a, b);
+        facets.push([travel, column, balcony], [-travel, column + 3, balcony]);
+
+        // Close just the projecting parts between floors. The corner
+        // triangles join the two end bays back to the inset slab.
+        const cap = (h, mat) => {
+          const at = ([x, z]) => [x, h, z];
+          batch.triangle(mat, at(a), at(b), at(c));
+          if (first || last) batch.triangle(mat, at(a), at(c), w.point(first ? 0 : w.length, h, 0));
+        };
+        cap(y, soffit);
+        cap(y + (balcony ? .29 : pitch - .02), recess);
+        if (level === floors - 1) {
+          if (balcony) cap(roof, soffit);
+          cap(roof + .87, white);
+        }
+        if (balcony) {
+          lights(w, i * width, (i + 1) * width, y + .29, y + pitch, 0, column, level + 1, shaded);
+        }
       }
+    });
+    walls(outline).forEach((w, i) => {
+      const [turn, column, balcony] = facets[i];
+      facade(w, turn, level, column, balcony);
+      if (level === floors - 1) w.panel(white, 0, w.length, roof, roof + .87);
     });
   }
 
-  function facet(a, b, turn, tint, balcony) {
-    const strip = (mat, low, high, left = a, right = b) =>
-      batch.quad(mat, lift(left, low), lift(right, low), lift(right, high), lift(left, high));
-    if (balcony) {
-      strip(white, 0, .26);
-      strip(glass[2], .26, 1.13);
-      strip(white, 1.13, 1.2);
-      return;
-    }
-    const split = t => [a[0] + t * (b[0] - a[0]), a[1], a[2] + t * (b[2] - a[2])];
-    const pane = glass[tint + (turn > 0 ? 1 : 0)];
-    const jamb = split(turn < -.6 ? .3 : .065);
-    strip(white, 0, .96);
-    strip(white, .96, pitch, a, jamb);
-    strip(pane, .96, pitch, jamb, split(.55));
-    strip(recess, .96, pitch, split(.55), split(.575));
-    strip(pane, .96, pitch, split(.575), b);
-  }
-
-  // Recessed rooftop screen and the lower, straight-sided residential wing.
+  // A light screen, recessed ventilation strips and a separate coping
+  // keep the plant inside the mapped roof height.
   const crown = inset(tower.ring, .68);
   for (const w of walls(crown)) {
-    w.panel(soffit, 0, w.length, roof, tower.h, 0);
+    w.panel(soffit, 0, w.length, roof, tower.h);
     for (let i = 0; i < 6; i++) {
       w.panel(recess, (i + .08) * w.length / 6, (i + .92) * w.length / 6, roof + .6, tower.h - .6, .06);
     }
+    w.box(white, 0, w.length, tower.h - .43, tower.h, 0, .22);
   }
   batch.floor(soffit, crown, tower.h);
+
+  // The straight wing shares the same glazing behind its white frame.
   const wing = inset(podium.ring, .95);
   for (const w of walls(wing)) {
     const step = w.length / 8;
     for (let i = 0; i < 8; i++) {
-      w.panel(glass[i % 3], i * step, (i + 1) * step, 0, podium.h, 0);
-      w.panel(white, i * step, i * step + .52, 0, podium.h, .05);
+      glass.addPanel(w, [i * step, (i + 1) * step], [0, podium.h], {
+        columns: [i * 4, i * 4 + 4], rows: [0, 11], depth: 0, filter: windows,
+      });
+      w.box(white, i * step, i * step + .52, 0, podium.h, 0, .24);
+      for (let j = 1; j < 4; j++) {
+        const u = (i + j / 4) * step;
+        w.panel(recess, u - .034, u + .034, 0, podium.h, .05);
+      }
     }
     for (let i = 1; i <= 11; i++) {
       const top = podium.h * i / 11;
