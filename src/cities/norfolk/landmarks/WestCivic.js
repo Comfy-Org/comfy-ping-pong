@@ -1,3 +1,5 @@
+import { doors } from './NorthTrim.js';
+import { lights } from './StreetFront.js';
 import { FRONTAGE as t, leafTints } from '../materials.js';
 
 // The Blocker hall has a second, recessed gable inside its red-edged
@@ -62,6 +64,113 @@ export function hallPorch(mass, { band, rect, point, panel }, x) {
   }
 }
 
+// The court windows have a deep lintel, a continuous stone drip and
+// smaller opening lights above the fixed panes. Recess the upper grille
+// between the heads and the coping, clear of the porch returns.
+export function hallWindow({ band, panel }, l, r) {
+  const x = (l + r) / 2;
+  band(l - 0.11, r + 0.11, 1.21, 1.31, 0.21, t.cornice);
+  band(l - 0.17, r + 0.17, 5.49, 5.57, 0.27, t.precast);
+  band(l, r, 3.73, 3.87, 0.167, t.bronze);
+  for (let i = 1; i < 4; i++) {
+    const a = l + (r - l) * i / 4;
+    band(a - 0.045, a + 0.045, 1.42, 5.29, 0.137, t.bronze, 0.06);
+  }
+  panel(l, r, 4.49, 4.54, t.bronze, 0.122);
+  for (const s of [-1, 1]) {
+    const u = x + s * (r - l) * 0.37;
+    band(u - 0.18, u + 0.18, 5.57, 6.96, 0.114, t.precast);
+    panel(u - 0.105, u + 0.105, 5.75, 6.77, t.stone, 0.121);
+  }
+  panel(x - 0.86, x + 0.86, 5.92, 6.64, t.bronze, 0.055);
+  for (let j = 0; j < 6; j++) {
+    const y = 5.96 + 0.11 * j;
+    panel(x - 0.81, x + 0.81, y, y + 0.071, t.masonry[2], 0.08, t.cornice);
+  }
+  band(x - 0.94, x + 0.94, 5.84, 5.93, 0.158, t.precast);
+}
+
+// Continue the two ceramic bands across the open outside corner.
+// The outer mitre is the intersection of the offset wall planes.
+export function studioCorner(mass, duke, garden) {
+  const origin = garden.point(0);
+  const a = duke.point(duke.length, 1), b = garden.point(0, 1);
+  const bisector = a.map((v, i) => v + b[i] - 2 * origin[i]);
+  const scale = 2 / (bisector[0] ** 2 + bisector[1] ** 2);
+  function joint(base, top, depth, tone) {
+    const tip = origin.map((v, i) => v + depth * scale * bisector[i]);
+    const ring = [duke.point(duke.length, depth), tip, garden.point(0, depth), origin];
+    mass.block(ring, { base, top, tone, edges: false, soffit: true });
+  }
+  joint(0.34, 3.21, 0.14, t.slate);
+  joint(3.21, 3.28, 0.5, t.recess);
+  joint(3.28, 3.89, 0.49, t.lintel);
+  joint(3.89, 6.64, 0.152, t.slate);
+  joint(6.64, 7.21, 0.49, t.lintel);
+  joint(7.21, 7.29, 0.52, t.silver);
+}
+
+// Dark folded screens alternate with the low windows behind the
+// rain garden. Keep the paired entry flush with the gap in the beds.
+export function studioBay(glass, f, x, pitch, entrance, j) {
+  const { band, panel } = f;
+  if (entrance) {
+    const l = x - 1.92, r = x + 1.92;
+    lights(glass, f, l, r, 0.065, 2.95, 4, t.slate);
+    doors(f, x, 0.96, t.silver, 2.32);
+    band(l, r, 2.32, 2.41, 0.136, t.silver);
+    band(l - 0.32, r + 0.32, 2.94, 3.13, 1.65, t.slate);
+    band(l - 0.36, r + 0.36, 3.13, 3.21, 1.7, t.silver);
+    for (const s of [-1, 1]) {
+      const u = x + s * 2.09, lamp = x + s * 0.92;
+      band(u - 0.17, u + 0.17, 0.035, 2.94, 0.207, t.slate);
+      band(u - 0.054, u + 0.054, 1.46, 2.22, 0.238, t.shop, 0.2);
+      band(lamp - 0.19, lamp + 0.19, 2.91, 2.94, 1.32, t.shop, 1.17);
+    }
+  } else if (j % 4 === 1) {
+    const l = x - pitch / 2, r = x + pitch / 2;
+    panel(l, r, 0.36, 3.21, t.recess, 0.063);
+    for (let k = 0; k < 24; k++) {
+      const a = l + pitch * k / 24;
+      panel(a, a + pitch / 32, 0.36, 3.21, t.slate, 0.089, t.windows[2]);
+    }
+    for (const u of [l, x, r]) band(u - 0.036, u + 0.036, 0.36, 3.21, 0.157, t.tires);
+  } else {
+    lights(glass, f, x - 1.73, x + 1.73, 0.52, 3.12, 3, t.tires, j);
+    band(x - 1.81, x + 1.81, 0.41, 0.52, 0.16, t.slate);
+    panel(x - 1.73, x + 1.73, 2.42, 2.5, t.tires, 0.098);
+    for (const s of [-1, 1]) {
+      const u = x + s * 1.75;
+      band(u - 0.048, u + 0.048, 0.52, 3.21, 0.133, t.tires);
+    }
+  }
+}
+
+// A sheltered gallery above the Duke entrance. Align the cheeks and
+// fascia joints with the seven upper lights behind the open guard.
+function gallery({ band, panel }, end, pitch) {
+  const l = end - 8 * pitch, r = end - pitch;
+  for (const [bottom, top] of [[3.28, 3.89], [6.64, 7.21]]) {
+    band(l, r, bottom, top, 1.42, t.lintel, 0.48);
+    for (let j = 1; j < 7; j++) {
+      const u = l + j * pitch;
+      panel(u - 0.014, u + 0.014, bottom, top, t.cornice, 1.427);
+    }
+  }
+  band(l, r, 7.21, 7.29, 1.46, t.silver, 0.51);
+  band(l, r, 3.21, 3.28, 1.42, t.recess, 0.49);
+  for (const u of [l + 0.092, r - 0.092]) band(u - 0.092, u + 0.092, 3.89, 6.64, 1.42, t.lintel);
+  for (let j = 1; j < 7; j++) {
+    const u = l + j * pitch;
+    band(u - 0.032, u + 0.032, 3.89, 4.96, 1.35, t.slate, 1.28);
+  }
+  for (let k = 1; k < 7; k++) {
+    const y = 3.89 + k * 0.148;
+    panel(l + 0.18, r - 0.18, y, y + 0.024, t.slate, 1.317);
+  }
+  band(l + 0.18, r - 0.18, 4.92, 4.99, 1.37, t.slate, 1.26);
+}
+
 // On Duke, the light terracotta belt turns the corner above a dark
 // glazed base. Break the cladding into individual panels with a narrow
 // recessed joint. The second elevation faces the rain garden.
@@ -82,6 +191,7 @@ export function studioFrame(mass, f, i, a, b) {
   band(a, b, 3.21, 3.28, 0.5, t.recess);
   const l = i === 2 ? 2.6 : 0.32, r = i === 2 ? b - 0.32 : b - 2.6;
   const n = Math.round((r - l) / 1.48);
+  if (i === 2) gallery(f, r, (r - l) / n);
   for (let j = 1; j < n; j++) {
     const x = l + j * (r - l) / n;
     band(x - 0.034, x + 0.034, 3.89, 6.64, j % 4 ? 0.148 : 0.39, t.slate, 0.051);

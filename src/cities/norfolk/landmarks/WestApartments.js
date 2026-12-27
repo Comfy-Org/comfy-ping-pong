@@ -3,10 +3,9 @@ import { FRONTAGE as t } from '../materials.js';
 // The Duke/Grace wings have pale masonry blades in front of continuous
 // narrow strips of dark glazing. Inside the notch the spandrels wrap
 // onto the balconies instead. Keep the supports out of the entry.
-export function dukeBay(f, a, b, dy, central) {
+export function dukeBay(f, a, b, dy, half, central, street) {
   const { band, panel } = f;
   const top = dy * 5, x = (a + b) / 2;
-  const half = Math.min(0.685, (b - a) * 0.31);
   for (const s of [-1, 1]) {
     const l = s < 0 ? a : x + half, r = s < 0 ? x - half : b;
     // Butt the blades together along the centreline of each pier.
@@ -18,12 +17,40 @@ export function dukeBay(f, a, b, dy, central) {
       panel(l, r, y, y + 0.026, t.cornice, 0.246);
     }
   }
-  for (let k = 1; k < 5; k++) {
-    const y = k * dy;
-    panel(x - half, x + half, y - 0.55, y + 0.48, t.bronze, 0.079, t.stone);
-    band(x - half, x + half, y - 0.14, y + 0.14, 0.137, t.cornice);
-  }
   if (central) band(a, b, top - 0.18, top + 0.19, 0.57, t.lintel);
+  if (!street) {
+    for (let k = 1; k < 5; k++) {
+      const y = k * dy;
+      panel(x - half, x + half, y - 0.55, y + 0.48, t.bronze, 0.079, t.stone);
+      band(x - half, x + half, y - 0.14, y + 0.14, 0.137, t.cornice);
+    }
+    return;
+  }
+  // Narrow lights with bronze reveals and folded sill flashings.
+  for (const u of [x - half, x + half]) {
+    band(u - 0.047, u + 0.047, 0.22, top - 0.18, 0.193, t.bronze);
+  }
+  for (let k = 0; k < 5; k++) {
+    const y = k * dy;
+    band(x - half, x + half, y + 0.366, y + 0.48, 0.213, t.bronze);
+    band(x - half, x + half, y + dy - 0.55, y + dy - 0.47, 0.18, t.bronze);
+    if (!k) continue;
+    panel(x - half, x + half, y - 0.47, y + 0.366, t.masonry[1], 0.154, t.precast);
+    for (const offset of [-0.26, 0.16]) {
+      panel(x - half, x + half, y + offset, y + offset + 0.025, t.masonry[2], 0.16);
+    }
+  }
+}
+
+export function dukeRoof({ band, length }, top) {
+  // Set the maintenance rail back from the parapet on both short wings.
+  const end = length - 0.42, n = Math.ceil((end - 0.42) / 1.65);
+  band(0, length, top + 0.035, top + 0.116, 0.339, t.silver, -0.25);
+  for (let j = 0; j <= n; j++) {
+    const u = 0.42 + j * (end - 0.42) / n;
+    band(u - 0.022, u + 0.022, top, top + 0.96, -0.49, t.slate, -0.54);
+  }
+  for (const y of [top + 0.52, top + 0.94]) band(0.42, end, y, y + 0.047, -0.48, t.slate, -0.55);
 }
 
 // The York end pavilions sit on a two-storey brick base. Recessed
@@ -41,7 +68,21 @@ export function belmontBay(f, a, b, dy, floors, split, tower, rail, door) {
   }
   for (let k = door ? 1 : 0; k < floors; k++) {
     const y = k * dy;
-    if (rail && k >= split) continue;
+    if (rail && k >= split) {
+      // Paired full-height casements behind the Juliet rails. The
+      // projecting hood and stop ends cast a shadow over the transom.
+      const half = Math.min(1.14, pitch * 0.35), head = y + dy - 0.55;
+      band(x - half - 0.15, x + half + 0.15, head, head + 0.138, 0.233, t.precast);
+      panel(x - half, x + half, head - 0.51, head - 0.439, t.bronze, 0.107);
+      for (const u of [x - half, x, x + half]) {
+        band(u - 0.042, u + 0.042, y + 0.15, head, 0.124, t.bronze, 0.052);
+      }
+      for (const s of [-1, 1]) {
+        const u = x + s * 0.105;
+        panel(u - 0.022, u + 0.022, y + 1.26, y + 1.54, t.shop, 0.132);
+      }
+      continue;
+    }
     const head = y + dy - 0.55;
     band(x - half - 0.13, x + half + 0.13, y + 0.747, y + 0.87, 0.2, t.precast);
     for (const dx of [-0.49, 0.49]) {

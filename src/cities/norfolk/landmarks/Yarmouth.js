@@ -1,4 +1,4 @@
-import { FRONTAGE as t } from '../materials.js';
+import { FRONTAGE as t, leafTints } from '../materials.js';
 import { bar } from './NorthTrim.js';
 
 // The brick rows at the Mews and the detached houses around the bend.
@@ -9,6 +9,34 @@ const houses = new Set([407403176, 407401937, 407401941, 407403066, 407401918,
 
 export function yarmouthWall(id, side) {
   return houses.has(id) || (id === 407401933 && (side <= 6 || side >= 14));
+}
+
+// Painted boxes hang from the second-storey sills, clear of the
+// basement vents and the stoop roofs. Taper the ends and the iron
+// brackets back to the wall below the rolled lip.
+export function sillBox(mass, { band, rect, point }, x, width, sill, seed) {
+  const half = width / 2 + 0.045, y = sill - 0.12;
+  const box = (w, d) => rect(x - w, x + w, d, 0.088);
+  mass.loft(box(half - 0.068, 0.32), box(half, 0.41), y - 0.26, y, t.patina, { soffit: true });
+  band(x - half - 0.03, x + half + 0.03, y - 0.044, y + 0.008, 0.432, t.slate, 0.079);
+  for (const s of [-1, 1]) {
+    const u = x + s * half * 0.67;
+    const brace = d => rect(u - 0.036, u + 0.036, d, 0.024);
+    mass.loft(brace(0.098), brace(0.34), y - 0.45, y - 0.26, t.tires);
+  }
+  for (let j = 0; j < 7; j++) {
+    const u = x + (j - 3) * width / 7, h = y + 0.145 + 0.055 * Math.sin(3 * seed + 2 * j);
+    const crown = (d, r) => Array.from({ length: 6 }, (_, k) => {
+      const a = k * Math.PI / 3 + j;
+      return point(u + r * Math.cos(a), d - r * Math.sin(a));
+    });
+    mass.loft(crown(0.25, 0.112), crown(0.31, 0.161), y, h - 0.068, leafTints[4]);
+    mass.loft(crown(0.31, 0.161), crown(0.33, 0.084), h - 0.068, h, leafTints[j % 4], { cap: true });
+    if ((seed + j) % 3) {
+      mass.loft(crown(0.35, 0.034), crown(0.36, 0.066), h - 0.014, h + 0.048,
+        seed % 2 ? t.paint[3] : t.lintel, { cap: true });
+    }
+  }
 }
 
 // A low elliptical fan fits between the door rail and the existing hood.
