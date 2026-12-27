@@ -1,7 +1,8 @@
 import { FRONTAGE as t } from '../materials.js';
-import { brickFace, face } from './StreetFront.js';
+import { loggiaLamp, theatreDoors } from './WellsEntrance.js';
+import { brickFace, canopy, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
-import { bar, doors, fanlight, roundel } from './NorthTrim.js';
+import { doors, fanlight, roundel } from './NorthTrim.js';
 
 // Virginia DHR survey 122-0067 and the theatre's historic entrance
 // photographs. The curved, suspended marquee projects from the tower.
@@ -21,6 +22,12 @@ function marquee(mass, f, centre) {
     const x = (a + b) / 2, u = centre + x, z = front(x);
     const tip = r => rect(u - r, u + r, z + r, z - r);
     mass.loft(tip(0.021), tip(0.117), 3.08, 3.29, t.shop);
+    if (i % 2) {
+      f.band(u - 0.028, u + 0.028, 3.25, 3.319, z - 0.14, t.slate, 0.12);
+      for (const d of [0.79, z - 0.37]) {
+        f.band(u - 0.091, u + 0.091, 3.208, 3.254, d + 0.089, t.lintel, d - 0.089);
+      }
+    }
     f.band(u - 0.067, u + 0.067, 3.44, 3.58, z + 0.047, t.lintel, z - 0.043);
   }
   for (const offset of [-4.22, -2.02, 2.02, 4.22]) {
@@ -43,6 +50,18 @@ export function wellsFront(mass, f, left, top) {
   for (let i = 0; i < 11; i++) {
     const x = (i + 0.5) * pitch;
     if (i % 4 === 2) doors(f, x, 0.79, t.bronze);
+    else {
+      // Pairs of sloping canvas shades over the shop windows in the
+      // early Tazewell view. Leave the entrances open between runs.
+      const l = x - pitch / 2 + 0.05, r = x + pitch / 2 - 0.05;
+      canopy(mass, f, l, r, 2.86, 3.64, 1.26, t.patina);
+      for (const u of [l + 0.09, r - 0.09]) {
+        const strut = d => rect(u - 0.026, u + 0.026, d, d - 0.064);
+        mass.loft(strut(0.12), strut(1.21), 2.45, 2.84, t.bronze);
+      }
+      band(l, r, 0.06, 0.37, 0.126, t.bronze);
+      panel(l + 0.144, r - 0.144, 0.11, 0.3, t.recess, 0.141);
+    }
     fanlight(mass, f, x, 6.31, 0.77, t.precast);
     for (const y of [4.79, 5.48]) panel(x - 0.78, x + 0.78, y, y + 0.048, t.bronze, 0.194);
     for (const s of [-1, 1]) {
@@ -67,26 +86,17 @@ export function wellsFront(mass, f, left, top) {
   for (let j = 0; j < 3; j++) {
     const x = left + (j + 0.5) * tower;
     doors(f, x, 0.92, t.bronze);
-    for (const y of [4.2, 8.09]) {
-      fanlight(mass, f, x, y + 2, 1.3, t.bronze);
-      for (const d of [-0.63, 0, 0.63]) panel(x + d - 0.035, x + d + 0.035, y, y + 2, t.bronze, 0.186);
-      panel(x - 1.29, x + 1.29, y + 1.29, y + 1.35, t.bronze, 0.191);
-    }
+    theatreDoors(f, x);
+    loggiaLamp(mass, f, x);
     for (let k = -6; k <= 6; k++) {
       const a = x + k * 0.2;
       panel(a - 0.036, a + 0.036, 8.1, 8.81, t.bronze, 0.422);
     }
     band(x - 1.36, x + 1.36, 8.77, 8.86, 0.46, t.bronze, 0.36);
-    roundel(mass, f, x, 8.98, 0.16, 0.449, t.lintel, 10);
   }
   for (let j = 0; j <= 3; j++) {
     const x = left + j * tower;
     for (const d of [-0.147, 0.147]) bracket(mass, f, x + d, top, 0.92);
-    for (const y of [4.5, 5.74, 7.17]) {
-      const diamond = r => rect(x - r, x + r, 0.428, 0.3);
-      mass.loft(diamond(0.008), diamond(0.26), y - 0.26, y, t.lintel);
-      mass.loft(diamond(0.26), diamond(0.008), y, y + 0.26, t.precast);
-    }
   }
   // Hipped tower cap in front of the taller auditorium ridge.
   band(left - 0.55, w + 0.5, top, top + 0.26, 1.03, t.cornice, -5.7);
@@ -96,6 +106,12 @@ export function wellsFront(mass, f, left, top) {
     const rib = (x, d) => rect(x - 0.055, x + 0.055, d, d - 0.116);
     mass.loft(rib(centre + j * 0.422, 1.12), rib(centre + j * 0.224, -2.18),
       top + 0.26, top + 2.8, t.masonry[0], { cap: true });
+  }
+  band(left + 1.97, w - 1.97, top + 2.77, top + 2.94, -2.14, t.masonry[0], -2.54);
+  for (const s of [-1, 1]) {
+    const section = (x, d) => rect(x - 0.106, x + 0.106, d, d - 0.232);
+    mass.loft(section(centre + s * 5.75, 1.16), section(centre + s * 3.13, -2.19),
+      top + 0.28, top + 2.89, t.masonry[1], { cap: true });
   }
   marquee(mass, f, centre);
 }
@@ -126,6 +142,7 @@ export function wellsBlock(mass, bricks, decks, ring) {
   brickFace(bricks, ring[3], front.point(tower), arcade, t.masonry[3]);
   brickFace(bricks, corner, ring[3], arcade, t.masonry[3]);
   brickFace(bricks, ring[4], end, top, t.masonry[3]);
+  brickFace(bricks, front.point(tower), ring[4], top, t.brick[0]);
 
   // A full-depth brick frame around each inset field. The piers
   // carry through the string course on the tall street elevation.
