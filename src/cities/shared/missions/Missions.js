@@ -113,6 +113,7 @@ export class Missions {
         this._shown = this.engine.rev;
         hud.tally(this.engine.tally(), this.engine.current());
       }
+      hud?.way?.(this._way(at));
     }
     this._offer(ex);
   }
@@ -132,6 +133,25 @@ export class Missions {
     this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, rows: () => this.engine.journal(), clock: () => this.engine.clock(), env: this.env, game: this.game });
     this.hud.tally(this.engine.tally(), this.engine.current());
     return this.hud;
+  }
+
+  /**
+   * Which way the mission under way goes next, as the tracker shows it: how far it is to the edge
+   * of the place (`metres`), and how far round from where the eye is turned it lies (`turn`:
+   * radians, to the right; null if there's no saying). In the place, with the step still to do,
+   * it's `here`; and if the place is a view, the way is to what's looked at from it (`look`).
+   */
+  _way(at) {
+    const to = this.engine.way(at);
+    if (!to) return null;
+    const d = Math.hypot(to.x - at.x, to.z - at.z);
+    const here = d <= to.r;
+    const look = here && !!to.facing;
+    const dx = (look ? to.facing[0] : to.x) - at.x;
+    const dz = (look ? to.facing[1] : to.z) - at.z;
+    // (To the right of the way the eye is turned (x, z) is (-z, x): the camera's own +x.)
+    const seen = (at.lookX !== 0 || at.lookZ !== 0) && (!here || look);
+    return { id: to.id, metres: Math.max(0, d - to.r), here, look, turn: seen ? Math.atan2(dz * at.lookX - dx * at.lookZ, dx * at.lookX + dz * at.lookZ) : null };
   }
 
   /**

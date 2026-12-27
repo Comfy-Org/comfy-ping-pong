@@ -12,6 +12,12 @@
  *                            which of a group's parts are done. (A dwell's clock and a timed
  *                            sequence aren't: they start again.)
  *   node.rest()              forget everything
+ *   node.where(at, ctx)      where on the ground it's to be done, for whoever points the way: the
+ *                            nearest place to `at` that's still to do, as { x, z, r, facing } (a
+ *                            box is the nearest point of itself, with no r), or null if it has
+ *                            no one place (a zone). `ctx`: { has(id), of(id) }: is
+ *                            that entry found, and its own node (a 'found' is done at the places
+ *                            of the entries it waits for)
  *
  * A sequence against the clock also has:
  *
@@ -69,26 +75,49 @@ function held(spec, inside) {
   };
 }
 
-const once = { count: () => [0, 1], waiting: () => [], keep: () => undefined, take() {}, rest() {} };
+const once = { count: () => [0, 1], waiting: () => [], keep: () => undefined, take() {}, rest() {}, where: () => null };
+
+/** How far `at` is from the edge of a place (less than nothing, inside it). */
+const short = (at, p) => Math.hypot(p.x - at.x, p.z - at.z) - p.r;
+/** The nearest of some places (any that are null aren't places), or null. */
+function nearest(at, places) {
+  let best = null;
+  for (const p of places) if (p && (!best || short(at, p) < short(at, best))) best = p;
+  return best;
+}
 
 const LEAF = {
   near(spec) {
     const [x, z] = spec.at;
     const r2 = spec.r * spec.r;
-    return { ...once, ...held(spec, (at) => (at.x - x) ** 2 + (at.z - z) ** 2 <= r2) };
+    const place = Object.freeze({ x, z, r: spec.r, facing: spec.facing ?? null });
+    return { ...once, ...held(spec, (at) => (at.x - x) ** 2 + (at.z - z) ** 2 <= r2), where: () => place };
   },
   area(spec) {
     const [minX, minZ, maxX, maxZ] = spec.box;
-    return { ...once, ...held(spec, (at) => at.x >= minX && at.x <= maxX && at.z >= minZ && at.z <= maxZ) };
+    const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+    return {
+      ...once,
+      ...held(spec, (at) => at.x >= minX && at.x <= maxX && at.z >= minZ && at.z <= maxZ),
+      // (The nearest of it to whoever asks: a long box is a long way from its middle to its end.)
+      where: (at) => ({ x: clamp(at.x, minX, maxX), z: clamp(at.z, minZ, maxZ), r: 0, facing: spec.facing ?? null }),
+    };
   },
   zone: (spec) => ({ ...once, test: (at) => at.zone === spec.id }),
-  found: (spec) => ({ ...once, test: (at, dt, has) => has(spec.ids ?? spec.kind) }),
+  found: (spec) => ({
+    ...once,
+    test: (at, dt, has) => has(spec.ids ?? spec.kind),
+    // (Every entry of a kind is no one place: only those it names are somewhere to go.)
+    where: (at, ctx) => (spec.ids && ctx ? nearest(at, spec.ids.map((id) => (ctx.has(id) ? null : (ctx.of(id)?.where(at, ctx) ?? null)))) : null),
+  }),
   /** F at a spot. `pressed` is set by whoever hears the key (Engine.press), and used up by the asking. */
   interact(spec, key) {
+    const place = Object.freeze({ x: spec.at[0], z: spec.at[1], r: spec.r, facing: null });
     const node = {
       ...once,
       pressed: false,
       spot: Object.freeze({ key, label: spec.label, x: spec.at[0], z: spec.at[1], r: spec.r }),
+      where: () => place,
       test() {
         const was = node.pressed;
         node.pressed = false;
@@ -114,6 +143,7 @@ const GROUP = {
       },
       count: () => [done.size, kids.length],
       has: (i) => done.has(i),
+      where: (at, ctx) => nearest(at, kids.map((k, i) => (done.has(i) ? null : k.where(at, ctx)))),
       waiting: () => kids.flatMap((k, i) => (done.has(i) ? [] : k.waiting())),
       keep: () => (done.size ? [...done].sort((a, b) => a - b) : undefined),
       take(v) {
@@ -133,6 +163,7 @@ const GROUP = {
       kids,
       // (Every one of them is asked each time: a press that was meant for one isn't left waiting.)
       test: (at, dt, has) => kids.map((k) => k.test(at, dt, has)).some(Boolean),
+      where: (at, ctx) => nearest(at, kids.map((k) => k.where(at, ctx))),
       waiting: () => kids.flatMap((k) => k.waiting()),
       rest: () => kids.forEach((k) => k.rest()),
     };
@@ -173,6 +204,7 @@ const GROUP = {
         return i >= kids.length;
       },
       left: () => (timed && i > 0 && i < kids.length ? Math.max(0, spec.within - t) : null),
+      where: (at, ctx) => (i < kids.length ? kids[i].where(at, ctx) : null),
       pass(dt) {
         if (timed && i > 0 && i < kids.length && dt > 0) t += dt;
       },

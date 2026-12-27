@@ -68,6 +68,56 @@ const put = (page, x, z, wait = 500) =>
     await new Promise((r) => setTimeout(r, wait));
   }, [x, z, wait]);
 
+/** Turn the eye toward a point, or so far round from it (radians; more is further round to the left), as a drag would: the camera's behind the walker, looking along -(sin yaw, cos yaw). */
+const face = (page, x, z, off = 0) =>
+  page.evaluate(([x, z, off]) => {
+    const w = game.players[game.localSide].walk;
+    game.explore.yaw = Math.atan2(w.pos.x - x, w.pos.z - z) + off;
+    game.explore.pitch = 0.1;
+  }, [x, z, off]);
+/** How far the game's own camera is turned from a point, as it was last drawn (degrees). */
+const turned = (page, x, z) =>
+  page.evaluate(([x, z]) => {
+    const m = game.camera.matrixWorld.elements;
+    const w = game.players[game.localSide].walk;
+    const a = Math.atan2(-m[8], -m[10]) - Math.atan2(x - w.pos.x, z - w.pos.z);
+    return Math.round(Math.abs(((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * (180 / Math.PI));
+  }, [x, z]);
+/**
+ * Which way the tracker points, as it's on the screen: what it says, how far round its arrow is
+ * drawn (degrees to the right of straight up, from the arrow's own computed transform), whether
+ * it's inside the tracker's line and the line inside the screen; and where the Engine says the
+ * mission under way goes next, with how far that is from the walker.
+ */
+const pointing = (page) =>
+  page.evaluate(() => {
+    const m = game.missions;
+    const w = game.players[game.localSide].walk;
+    const to = m.engine.way();
+    const shown = (e) => !!e && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
+    const track = document.querySelector('.mh-track');
+    const way = document.querySelector('.mh-track-way');
+    const arrow = document.querySelector('.mh-arrow');
+    const title = document.querySelector('.mh-track-title');
+    const t = track.getBoundingClientRect();
+    const r = way.getBoundingClientRect();
+    const mt = /matrix\(([^,]+),([^,]+)/.exec(getComputedStyle(arrow).transform);
+    return {
+      to,
+      metres: to ? Math.hypot(to.x - w.pos.x, to.z - w.pos.z) - to.r : null,
+      text: shown(way) ? way.textContent : null,
+      arrow: shown(arrow),
+      drawn: shown(arrow) && mt ? (Math.round((Math.atan2(+mt[2], +mt[1]) * 180) / Math.PI) + 360) % 360 : shown(arrow) ? 0 : null,
+      hud: m.state.hud.way,
+      track: m.state.hud.track,
+      inside: shown(way) && r.left >= t.left && r.right <= t.right && t.left >= 0 && t.right <= innerWidth,
+      title: Math.round(title.getBoundingClientRect().width),
+      cut: title.scrollWidth > title.clientWidth,
+    };
+  });
+/** How far round one bearing is from another (degrees, both 0 to 360). */
+const offBy = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+
 /** What's on the screen of it, and what it knows. */
 const look = (page) =>
   page.evaluate(() => {
@@ -294,6 +344,39 @@ if (only.includes('norfolk')) {
     await put(page, -14.8, 27);
     const dome = await look(page);
     check('[norfolk] walking up to the dome finds it and nothing else, and is the first of the plaza’s three', found(dome, 'great-dome') && dome.state.tally.found === 2 && dome.state.current?.id === 'plaza-rounds' && dome.state.current.done === 1 && dome.state.hud.track === 'Plaza Rounds 1/3', JSON.stringify([dome.state.tally.found, dome.state.current, dome.state.hud.track]));
+    // The tracker points the way: to whichever of the plaza's other two is nearer, round from where the camera's turned.
+    {
+      const said = (metres) => (metres >= 995 ? `${(metres / 1000).toFixed(1)} km` : `${Math.max(metres < 100 ? 5 : 10, Math.round(metres / (metres < 100 ? 5 : 10)) * (metres < 100 ? 5 : 10))} m`);
+      const first = await pointing(page);
+      const at = first.to ? [first.to.x, first.to.z] : [0, 0];
+      const off = async (by) => {
+        await face(page, ...at, by);
+        await sleep(450);
+        return { ...(await pointing(page)), by: await turned(page, ...at) };
+      };
+      const ahead = await off(0);
+      const right = await off(Math.PI / 2); // (the camera turned a quarter round to the left: what was ahead is on the right)
+      const left = await off(-Math.PI / 2);
+      const behind = await off(Math.PI);
+      // How far it is to each of the other two from here, worked out again from the pack: to the edge of a round place, or of a box.
+      const others = await page.evaluate(() => {
+        const w = game.players[game.localSide].walk.pos;
+        return game.missions.pack.entries.filter((e) => ['reflecting-pool', 'colonnade'].includes(e.id)).map(({ id, trigger: t }) => {
+          if (t.type === 'near') return { id, metres: Math.hypot(t.at[0] - w.x, t.at[1] - w.z) - t.r };
+          const [x0, z0, x1, z1] = t.box;
+          return { id, metres: Math.hypot(Math.min(x1, Math.max(x0, w.x)) - w.x, Math.min(z1, Math.max(z0, w.z)) - w.z) };
+        });
+      });
+      const nearer = others.sort((a, b) => a.metres - b.metres)[0];
+      check('[norfolk] with a mission under way the tracker points the way: to the nearer of the plaza’s other two, and how far it is', !!first.to && first.to.id === 'plaza-rounds' && others.length === 2 && nearer.metres > 5 && Math.abs(first.metres - nearer.metres) < 0.01 && ahead.text === said(nearer.metres) && ahead.inside && ahead.track === 'Plaza Rounds 1/3', `${ahead.track}, “${ahead.text}” for ${nearer.metres.toFixed(1)} m to ${nearer.id} (${others.map((o) => `${o.id} ${o.metres.toFixed(1)} m`).join(', ')}); in its line: ${ahead.inside}`);
+      check('[norfolk] its arrow is turned from straight ahead as the place is from where the camera looks: up when it’s ahead, right, left, and down when it’s behind', ahead.arrow && offBy(ahead.drawn, 0) <= 6 && offBy(right.drawn, 90) <= 6 && offBy(left.drawn, 270) <= 6 && offBy(behind.drawn, 180) <= 6 && [ahead, right, left, behind].every((w) => w.hud?.turn === w.drawn), [ahead, right, left, behind].map((w) => `camera ${w.by}° off: arrow ${w.drawn}°`).join('; '));
+      if (SHOTS) {
+        await off(-0.9);
+        await page.screenshot({ path: path.join(OUT, 'missions-way.png') });
+      }
+      // Walked into the place with nothing more to do there but be found: by then the mission has moved on to the next.
+      await face(page, ...at, 0);
+    }
     // The plaza's second mission waits for its first: the list says so, and standing on its first step does nothing.
     await page.keyboard.press('j');
     await sleep(250);
@@ -479,37 +562,25 @@ if (only.includes('norfolk')) {
 
     // The third set: views. A place to stand and a thing to look at from it (a trigger's `facing`).
     const views = await page.evaluate(() => game.missions.pack.entries.filter((e) => e.kind === 'discovery' && e.trigger.facing).map((e) => ({ id: e.id, at: e.trigger.at, facing: e.trigger.facing, arc: e.trigger.arc })));
-    /** Turn the eye toward a point, or so far round from it (radians), as a drag would: the camera's behind the walker, looking along -(sin yaw, cos yaw). */
-    const face = (x, z, off = 0) =>
-      page.evaluate(([x, z, off]) => {
-        const w = game.players[game.localSide].walk;
-        game.explore.yaw = Math.atan2(w.pos.x - x, w.pos.z - z) + off;
-        game.explore.pitch = 0.1;
-      }, [x, z, off]);
-    /** How far the game's own camera is turned from a point, as it was last drawn (degrees). */
-    const turned = (x, z) =>
-      page.evaluate(([x, z]) => {
-        const m = game.camera.matrixWorld.elements;
-        const w = game.players[game.localSide].walk;
-        const a = Math.atan2(-m[8], -m[10]) - Math.atan2(x - w.pos.x, z - w.pos.z);
-        return Math.round(Math.abs(((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * (180 / Math.PI));
-      }, [x, z]);
     await page.evaluate(() => (window.__said.length = 0));
     const seen = [];
     for (const v of views) {
       // Stood there with the eye turned well away: nothing, for as long as would have found it twice over.
       await put(page, ...v.at, 100);
-      await face(...v.facing, 1.9);
+      await face(page, ...v.facing, 1.9);
       await sleep(3200);
-      const away = { by: await turned(...v.facing), found: await page.evaluate((id) => window.__said.includes(`found ${id}`), v.id) };
+      const away = { by: await turned(page, ...v.facing), found: await page.evaluate((id) => window.__said.includes(`found ${id}`), v.id), way: await pointing(page) };
       // Turned toward it: found.
-      await face(...v.facing);
+      await face(page, ...v.facing);
       const got = await told(`found ${v.id}`, 10000);
-      const by = await turned(...v.facing);
+      const by = await turned(page, ...v.facing);
       if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-view-${v.id}.png`) });
-      seen.push({ id: v.id, ok: got && !away.found && away.by > v.arc && by < v.arc, say: `${v.id}: nothing ${away.by}° off, ${got ? 'found' : 'NOT FOUND'} ${by}° off` });
+      seen.push({ id: v.id, ok: got && !away.found && away.by > v.arc && by < v.arc, say: `${v.id}: nothing ${away.by}° off, ${got ? 'found' : 'NOT FOUND'} ${by}° off`, way: away.way, by: away.by });
     }
     check('[norfolk] a view is nothing with the eye turned away from it, and found with the eye turned toward it: all four', views.length === 4 && seen.every((v) => v.ok), seen.map((v) => v.say).join('; '));
+    // (With the first of them found, Postcards is under way: stood in the place of another with the eye turned away, the tracker says to look, and where.)
+    const looks = seen.slice(1);
+    check('[norfolk] stood in a view’s place with the eye turned away, the tracker says to look, and its arrow is to what’s looked at from there', looks.length === 3 && looks.every((v) => v.way.to?.id === 'postcards' && v.way.text === 'look' && v.way.arrow && Math.abs(offBy(v.way.drawn, 0) - v.by) <= 6), looks.map((v) => `${v.id}: “${v.way.text}”, arrow ${v.way.drawn}° with the camera ${v.by}° off (${v.way.track})`).join('; '));
     const cards = await page.evaluate(() => window.__said.filter((w) => w.includes('postcards')));
     check('[norfolk] and the four of them are Postcards, said a view at a time', cards.join() === 'step postcards 1/4,step postcards 2/4,step postcards 3/4,found postcards', cards.join(', '));
 
@@ -528,10 +599,10 @@ if (only.includes('norfolk')) {
     check('[norfolk] the Easter egg for looking into the sun looks where the scene has its sun', sun.off < 3, `${sun.off.toFixed(1)}° off the scene’s own sun (if the sun’s been moved, move SUNWARD in packs/norfolk.js)`);
     // On the river walk, looking a little along the shore: nothing. Into the sun, for as long as it asks: found.
     await put(page, sun.box[0] + 7, sun.box[1] + 7, 100);
-    await face(...sun.facing, 0.7);
+    await face(page, ...sun.facing, 0.7);
     await sleep(5200);
     const shy = await page.evaluate(() => !window.__said.includes('found golden-hour'));
-    await face(...sun.facing);
+    await face(page, ...sun.facing);
     const since = Date.now();
     const gold = await told('found golden-hour', 12000);
     const stared = Date.now() - since;
@@ -625,6 +696,8 @@ if (only.includes('phone')) {
     if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone.png') });
     // A mission under way has its line under the count: the list is at its lowest then.
     await put(page, -14.8, 27, 900);
+    const way = await pointing(page);
+    check('[phone] the mission’s line has its name whole, how far along, and which way, all of it on the screen', way.track === 'Plaza Rounds 1/3' && !!way.text && way.arrow && way.inside && !way.cut && way.title > 40, JSON.stringify({ track: way.track, way: way.text, arrow: way.drawn, inside: way.inside, title: way.title, cut: way.cut }));
     await page.tap('.mh-chip');
     await sleep(300);
     const open = await page.evaluate(() => {
