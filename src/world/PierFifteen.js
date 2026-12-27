@@ -2,6 +2,7 @@
 // 659132373 and 405280553. Heights and setbacks are fitted to the Port's June
 // 2024 street photograph (slide 18). NPS district nomination, section 7, p.133,
 // records two bays per wing, the gabled pavilion and the industrial sash.
+import { GroundSunMask } from './GroundSunMask.js';
 import { promenadePaving } from './PromenadePaving.js';
 import {warningPanel} from './CurbWarnings.js';
 import { surveyedTracks } from './ChestnutStreetcar.js';
@@ -588,6 +589,16 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
   exitDoors(front,m,glass,r);
   archedDisplay(parent,batch,front,m,r,spring,rise);
   glass.finish(parent,'Pier 15 recessed industrial sash');
+
+  // Bake just this elevation before the shed and apron join the batch.
+  // The glazed arch sits behind the reveal in a separate reflection mesh.
+  const pane=(x,y)=>front.point(x,y,-doorDepth);
+  const inset=[pane(-r,0),pane(r,0),pane(r,spring),pane(-r,0),pane(r,spring),pane(-r,spring)].flat();
+  const casters=[plaster,trim,bevel,m.sash,m.roof].map(mat=>[batch.parts.get(mat),'#fff']);
+  return GroundSunMask.fromTriangles([...casters,[inset,'#fff']],{
+    origin:xy([-579,-2]),axisU:[front.tx,front.tz],axisV:[front.tz,-front.tx],
+    size:[72,23],referenceHeight:.055,throwPerMetre:[-.60,-.44],shade:[.53,.59,.67]
+  },16);
 }
 
 // The Port's aerial shows pale translucent infill below the shaded
@@ -1051,7 +1062,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   for(const mat of [m.stucco,m.trim,m.shed]){
     mat.emissive.set('#b9c0ca');mat.emissiveIntensity=.23;
   }
-  renderBulkhead(batch,wall,parent,m,buildings,project);
+  const bulkheadShade=renderBulkhead(batch,wall,parent,m,buildings,project);
   buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project);
   transitShed(batch,wall,solid,m,parent);
   buildBayObservatory(batch,ground,wall,solid,m,parent);
@@ -1076,13 +1087,35 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   // The existing sidewalk and both ramp flares retain their ground planes.
   const apron=promenadePaving(wharfConcrete,wall(xy([north,curb(north)]),xy([-466,curb(-466)])));
   apron.walk.color.set('#efefee');
+  bulkheadShade.apply(apron.walk,[1,0,0]);
   fill(apron.walk,[quay[0],flare[0],...landing,flare[1],...quay.slice(1,-3),apronEdge],.055);
   // The slip-side apron is a darker concrete pour than the promenade.
   const apronConcrete=concrete.clone();
   apronConcrete.color.set('#b6bcc0');
   fill(apronConcrete,southApron,.055);
   fill(wharfConcrete,sidewalk,.052);
-  fill(roads,[[-466,-56],[north,-56],[north,curb(north)+.08],[-466,curb(-466)+.08]],-.09);
+  // Split the darker carriageway from the lighter strip beside the
+  // loading islands. The Port street view shows the joint running with
+  // the cycle track. Both pours share the existing crossing elevation.
+  const street=roads.clone();
+  street.map=new THREE.TextureLoader().load(new URL('./textures/herb-caen-asphalt.webp',import.meta.url).href);
+  street.map.colorSpace=THREE.SRGBColorSpace;
+  street.map.wrapS=street.map.wrapT=THREE.RepeatWrapping;
+  street.map.repeat.setScalar(.17);
+  street.map.anisotropy=8;
+  street.color.setRGB(.61,.62,.65);
+  street.userData.groundTiling=true;
+  const lane=street.clone();
+  lane.color.multiplyScalar(1.24);
+  const sections=[north,...cycleBend,-466];
+  const seam=u=>curb(u)-2.28-1.67*cycleShift(u);
+  const railSide=u=>curb(u)-17.9;
+  const walkSide=u=>curb(u)+.08;
+  for(let i=1;i<sections.length;i++){
+    const a=sections[i-1],b=sections[i];
+    for(const [mat,inner,outer] of [[lane,walkSide,seam],[street,seam,railSide],[roads,railSide,()=>-56]])
+      fill(mat,[[a,inner(a)],[a,outer(a)],[b,outer(b)],[b,inner(b)]],-.09);
+  }
   boardingIsland(batch,ground,wall,concrete,m);
   const grade=(x,z)=>{
     const [u,v]=pierCoordinates(x,z);
@@ -1142,8 +1175,11 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   for(const [a,b] of loadingIslands){
     const w=wall(xy([a,islandV(a)]),xy([b,islandV(b)]));
     const L=w.length;
-    const section=[[0,.19,-.09],[.32,.39,-.026],[.93,.48,loadingTop],
-      [L-.93,.48,loadingTop],[L-.32,.39,-.026],[L,.19,-.09]];
+    // The pale sloping noses round off in plan and die into the road.
+    // Keep the cap under each lamp level and use it for foot placement.
+    const nose=[[0,.05,-.09],[.06,.23,-.081],[.19,.36,-.057],[.38,.445,-.015],
+      [.69,.48,.054],[.93,.48,loadingTop]];
+    const section=[...nose,...nose.toReversed().map(([x,r,h])=>[L-x,r,h])];
     for(let i=1;i<section.length;i++){
       const [x,r,h]=section[i-1],[y,s,k]=section[i];
       ground.quad(m.trim,w.point(x,h,-r+.045),w.point(x,h,r-.045),w.point(y,k,s-.045),w.point(y,k,-s+.045));

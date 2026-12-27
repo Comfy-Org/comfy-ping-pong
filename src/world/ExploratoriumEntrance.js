@@ -5,10 +5,9 @@
 import * as THREE from 'three';
 import { pierPoint, pierCoordinates } from './PierOne.js';
 import { allowFootprint } from './WalkableFootprint.js';
-import { facadeLettering } from './FacadeLettering.js';
 import { RoomReflectionProbe } from './RoomReflectionProbe.js';
 import { StreetReflections } from './StreetReflections.js';
-import { beam } from './WaterfrontFixtures.js';
+import { beam, turned } from './WaterfrontFixtures.js';
 
 const left = -573.31, front = 34.95;
 const width = 16.95, height = 9.1, sill = 0.063;
@@ -86,6 +85,33 @@ function plazaPaving(face) {
   mat.userData.groundTiling=true;return mat;
 }
 
+// The bronze-door view shows the round opening continuing through
+// the left wall. Cut the cladding at the reveal and return the sleeve
+// into the recess. Its depth and the unseen backing are estimates.
+function circularLight(batch,face,skin,lining,rim,glass){
+  const x=2.25,y=2.5,r=.78,steps=48;
+  const outline=[[.018,sill],[opening[0],sill],[opening[0],lintel],[.018,lintel]]
+    .map(([u,h])=>new THREE.Vector2(u,h));
+  const circle=Array.from({length:steps},(_,i)=>{
+    const angle=i*2*Math.PI/steps;
+    return new THREE.Vector2(x+r*Math.cos(angle),y+r*Math.sin(angle));
+  });
+  const points=[...outline,...circle].map(v=>face.point(v.x,v.y,.002));
+  for(const tri of THREE.ShapeUtils.triangulateShape(outline,[circle]))
+    batch.triangle(skin,...tri.map(i=>points[i]));
+  const section=[[r,.002],[r,.08],[r-.067,.08],[r-.067,-.09],[r-.094,-.16],[r-.094,-.63]];
+  const ring=v=>section.map(([radius,d])=>face.point(x+(v.x-x)*radius/r,y+(v.y-y)*radius/r,d));
+  let last=ring(circle.at(-1));
+  for(const v of circle){
+    const next=ring(v);
+    for(let i=1;i<next.length;i++)
+      batch.quad(i<=2?rim:lining,last[i-1],next[i-1],next[i],last[i]);
+    batch.triangle(glass,face.point(x,y,-.63),last.at(-1),next.at(-1));
+    last=next;
+  }
+  face.box(lining,.045,opening[0],sill,lintel,-recess-.15,-.69);
+}
+
 export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project) {
   const face = wall(pierPoint([left,front]),pierPoint([left+width,front]));
   const point = (u,y,d) => face.point(u,y,d);
@@ -115,8 +141,9 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
   // The adjacent shed shades the right end of the rainscreen. One facade-sized
   // light wash keeps the shadow continuous across the individual metal sheets.
   const finishCanvas=document.createElement('canvas');
-  finishCanvas.width=512;finishCanvas.height=256;
+  finishCanvas.width=1024;finishCanvas.height=512;
   const brush=finishCanvas.getContext('2d');
+  brush.scale(2,2);
   const skyWash=brush.createLinearGradient(0,0,38,256);
   skyWash.addColorStop(0,'#d6e4fb');skyWash.addColorStop(.43,'#b4c0d1');
   skyWash.addColorStop(.71,'#a4a4a7');skyWash.addColorStop(1,'#9c9c96');
@@ -130,6 +157,27 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
   shade.addColorStop(0,'rgba(30,41,57,0)');shade.addColorStop(.78,'rgba(30,41,57,.20)');
   shade.addColorStop(.81,'rgba(30,41,57,.40)');shade.addColorStop(1,'rgba(30,41,57,.50)');
   brush.fillStyle=shade;brush.fillRect(0,0,512,256);
+  // Vertical sheets pick up different bands of sky. Carry the same
+  // panel pitch over the round opening and into the lintel.
+  for(const [lo,hi,n] of [[0,a,3],[a,b,9],[b,width,3]]){
+    const dx=(hi-lo)*512/(n*width);
+    for(let i=0;i<n;i++){
+      const x=lo*512/width+i*dx;
+      const sheen=brush.createLinearGradient(x,0,x+dx,0);
+      sheen.addColorStop(0,'rgba(255,250,236,.14)');
+      sheen.addColorStop(.5,'rgba(248,248,250,.03)');
+      sheen.addColorStop(1,'rgba(20,24,30,.09)');
+      brush.fillStyle=sheen;brush.fillRect(x,0,dx,256);
+      brush.fillStyle='#38393d';brush.fillRect(x,0,.54,256);
+    }
+  }
+  const line=h=>256*(1-h/height);
+  for(const h of [lintel,(height+lintel)/2])brush.fillRect(0,line(h),512,.46);
+  for(let i=1;i<4;i++)brush.fillRect(0,line(sill+(lintel-sill)*i/4),512,.46);
+  const glint=brush.createRadialGradient(112,4,2,112,4,167);
+  glint.addColorStop(0,'rgba(255,250,239,.56)');
+  glint.addColorStop(1,'rgba(255,250,239,0)');
+  brush.fillStyle=glint;brush.fillRect(0,0,512,256);
   const panelMap=new THREE.CanvasTexture(finishCanvas);panelMap.colorSpace=THREE.SRGBColorSpace;
   panelMap.repeat.set(1/width,1/height);
   panelMap.offset.x=-(face.origin[0]*face.tx+face.origin[1]*face.tz)/width;
@@ -140,7 +188,9 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
     mat.userData.wallBasis=[face.tx,face.tz];
     return mat;
   });
-  const frame = m.iron, joint = m.shadow;
+  const frame=m.iron.clone(),joint=m.shadow.clone();
+  frame.color.set('#3d3833');
+  joint.color.set('#373535');
   // A full-depth jamb on each side of the sheltered landing, with folded panel
   // returns and a stagger-free grid of square-edged rainscreen sheets on the face.
   const clad = (lo,hi,bottom,top,columns,rows) => {
@@ -152,12 +202,26 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
       face.panel(finish,x+.009,x+(hi-lo)/columns-.009,y+.009,y+(top-bottom)/rows-.009,.002);
     }
   };
-  clad(0,a,sill,lintel,3,4);
+  const rim=new THREE.MeshStandardMaterial({color:'#f6f5f0',emissive:'#aba9a3',side:THREE.DoubleSide});
+  const port=reflections.glass('plaza',{color:'#152226',reflectivity:.35,side:THREE.DoubleSide});
+  circularLight(batch,face,aluminum[1],joint,rim,port);
   clad(b,width,sill,lintel,3,4);
   for(const [lo,hi,count] of [[0,a,3],[a,b,9],[b,width,3]])clad(lo,hi,lintel,height,count,2);
   // Short return against the angled wall of the shed.
   face.box(aluminum[1],width-.10,width,sill,height,-3.2,-recess);
 
+  // Fold the reveals back to the two different glass planes. The
+  // right cheek ends at the angled sidelight, well forward of the doors.
+  const reveal=m.iron.clone();
+  reveal.color.set('#393839');
+  for(const [x,d,sign] of [[a,recess,1],[b,jambDepth,-1]]){
+    for(let i=0;i<4;i++){
+      const y=sill+i*(lintel-sill)/4;
+      face.box(reveal,x-.012,x+.012,y+.008,y+(lintel-sill)/4-.008,-d,0);
+    }
+    face.box(frame,x-.022,x+.022,sill,lintel,-d-.015,-d+.07);
+    face.box(aluminum[2],Math.min(x,x+sign*.035),Math.max(x,x+sign*.035),sill,lintel,-.075,.009);
+  }
   const doorPlane = -recess;
   const doorTop = 2.68;
   // Project a capture of the in-game plaza in the plane of the entrance.
@@ -165,18 +229,37 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
     origin:face.origin,axis:[face.tx,face.tz],min:[-32,0,-4],max:[28,17,31],capture:[8.4,3,.4],
   });
   const glass=probe.apply(new THREE.MeshStandardMaterial({
-    color:'#27353a',roughness:.23,transparent:true,opacity:.56,side:THREE.DoubleSide,depthWrite:false,
-  }),{strength:.88,blur:.82,normalWeight:.61,backOpacity:.25});
+    color:'#182226',roughness:.18,transparent:true,opacity:.41,side:THREE.DoubleSide,depthWrite:false,
+  }),{strength:.82,blur:.41,normalWeight:.55,backOpacity:.25});
   glass.forceSinglePass=true;
-  face.panel(glass,a,turn,doorTop+.30,lintel,doorPlane);
+  // The glass under the roof reflects the dark underside, while
+  // the lower panes and the outward turn catch the brighter apron.
+  const highGlass=probe.apply(glass.clone(),{strength:.40,blur:.52,normalWeight:.20,backOpacity:.23});
+  highGlass.opacity=.53;
+  highGlass.forceSinglePass=true;
+  const railY=doorTop+.33;
+  face.panel(highGlass,a,turn,railY,lintel,doorPlane);
   // The doors reveal the shaded structure of the entrance hall: exposed steel,
   // suspended lights, glazed inner leaves and a pale floor catching daylight.
-  const bronze=new THREE.MeshStandardMaterial({color:'#806852',emissive:'#291e16',roughness:.41,metalness:.32,side:THREE.DoubleSide});
+  const bronze=new THREE.MeshStandardMaterial({color:'#675347',emissive:'#201812',roughness:.41,metalness:.32,side:THREE.DoubleSide});
   const interior=new THREE.MeshStandardMaterial({color:'#252b2f',emissive:'#14181a',side:THREE.DoubleSide});
   face.box(interior,a,b,sill,lintel,-11,-10.9);
   face.box(interior,b-.015,b+.15,.061,lintel,-11,doorPlane-.025);
   face.box(interior,a-.15,a+.015,.061,lintel,-11,doorPlane-.025);
-  face.box(bronze,a,b,5.88,6.12,-10.9,doorPlane-.04);
+  // Dark exposed deck and shallow steel trusses are visible through
+  // the tall transom. Keep the lower chord above the exit sightline.
+  face.box(interior,a,b,6.09,lintel,-10.9,doorPlane);
+  for(let i=0;i<22;i++){
+    const d=doorPlane-.16-i*.42;
+    face.box(frame,a,b,6.005,6.09,d-.10,d);
+  }
+  for(const x of [gap[0],gap[1],turn]){
+    face.box(frame,x-.058,x+.058,5.13,5.26,-10.86,doorPlane);
+    for(let j=0;j<8;j++){
+      const d=doorPlane-1.15*j;
+      beam(batch,frame,point(x,j%2?5.2:6,d),point(x,j%2?6:5.2,d-1.15),.074);
+    }
+  }
   const insideFloor=new THREE.MeshStandardMaterial({color:'#838383',roughness:.69,side:THREE.DoubleSide});
   ground.floor(insideFloor,vestibule.map(pierPoint),sill);
   face.box(insideFloor,a,b,.05,.062,-10.9,-innerDepth);
@@ -184,15 +267,22 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
   face.box(insert,gap[0]-.52,gap[1]+.52,sill,sill+.005,-innerDepth+.30,doorPlane-.1);
   for(let i=0;i<5;i++){
     const x=a+.33+i*2.40;
-    face.box(bronze,x+.2,x+.225,5.4,5.76,-5.55,-5.53);
     face.box(frame,x-.06,x+.06,.062,5.86,-7.98,-7.80);
     face.box(bronze,x-.06,x+.06,5.78,5.90,-10.85,doorPlane);
-    face.box(m.lamp,x+.31,x+.60,5.36,5.39,-5.75,-5.34);
-    face.box(m.roof,x+.29,x+.62,5.39,5.48,-5.76,-5.33);
   }
+  const diffuser=new THREE.MeshStandardMaterial({color:'#ffeac8',emissive:'#ffcc80',emissiveIntensity:1.45,side:THREE.DoubleSide});
+  const pendant=(u,d,y,ceiling,lit)=>{
+    const [x,,z]=point(u,y,d);
+    turned(batch,frame,x,z,[[y+.23,.018],[ceiling,.018]],10);
+    turned(batch,m.roof,x,z,[[y,.24],[y+.036,.24],[y+.19,.125],[y+.21,.071],[y+.30,.071],[y+.30,.012]]);
+    turned(batch,lit?diffuser:m.lamp,x,z,[[y-.04,0],[y,.23]]);
+  };
+  for(const x of [a+1.48,a+4.7,a+8.12])pendant(x,-5.53,4.32,6.09,true);
   for(let j=0;j<3;j++)face.box(frame,a,b,5.61,5.81,-4.2-2.6*j,-4.07-2.6*j);
   const farGlass=reflections.glass('plaza',{color:'#26383c',reflectivity:.24});
-  face.panel(farGlass,a,b,sill,3.7,-innerDepth);
+  const innerGlass=reflections.glass('plaza',{color:'#536059',emissive:'#5a6255',reflectivity:.35});
+  face.panel(innerGlass,a,b,sill,3.7,-innerDepth);
+  face.box(frame,a,b,3.68,3.78,-innerDepth-.06,-innerDepth+.08);
   face.box(bronze,a,b,2.62,2.72,-innerDepth-.03,-innerDepth+.085);
   for(let i=1;i<8;i++){
     const x=a+i*(b-a)/8;
@@ -206,10 +296,11 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
   face.box(bronze,a,firstLeaf,sill,.18,doorPlane-.03,doorPlane+.045);
   ground.floor(insideFloor,[corner,jamb,[left+b,front+recess]].map(pierPoint),sill);
   const bay=wall(pierPoint(corner),pierPoint(jamb));
-  bay.panel(glass,0,bay.length,.18,lintel,0);
+  bay.panel(glass,0,bay.length,.18,railY,0);
+  bay.panel(highGlass,0,bay.length,railY,lintel,0);
   for(const x of [0,bay.length/2,bay.length])bay.box(frame,x-.04,x+.04,sill,lintel,-.10,.025);
   bay.box(bronze,0,bay.length,sill,.19,-.12,.02);
-  bay.box(frame,0,bay.length,3.08,3.16,-.08,.03);
+  bay.box(frame,0,bay.length,railY-.045,railY+.045,-.08,.03);
   bay.box(frame,0,bay.length,lintel-.18,lintel,-.14,.03);
   // Three pairs share the transom. The centre pair is held inward on its hinges.
   for(let i=0;i<6;i++){
@@ -238,25 +329,18 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
     face.box(bronze,x-radius,x+radius,sill,lintel,doorPlane-.12,doorPlane+.064);
     beam(batch,frame,point(x,4.68,doorPlane-.12),point(x,5.84,-3.2),.12);
   }
-  face.box(bronze,a,turn,doorTop,doorTop+.30,doorPlane-.12,doorPlane+.11);
-  facadeLettering(parent,face,'THE EXPLORATORIUM  A COMMUNITY MUSEUM DEDICATED TO AWARENESS',
-    a+3.26,doorTop+.15,doorPlane+.115,6.42,.147,'#d9d5c8','Arial, sans-serif');
-  for(const x of [a+2.1,a+5.3,a+8.65]){
-    face.box(m.shadow,x-.19,x+.19,lintel-.12,lintel-.04,-.94,-.61);
-    face.box(m.lamp,x-.15,x+.15,lintel-.14,lintel-.12,-.91,-.64);
-  }
-  // The O in the vertical wordmark is a dark circular window with a bright reveal.
-  const logoX=2.25,logoY=2.50;
-  const circle = new THREE.Mesh(new THREE.CircleGeometry(.78,56),
-    new THREE.MeshStandardMaterial({color:'#212936',roughness:.15,metalness:.76,envMap:environment,envMapIntensity:.89}));
-  circle.rotation.y=-Math.atan2(face.tz,face.tx);
-  circle.position.fromArray(point(logoX,logoY,.022));parent.add(circle);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(.725,.806,56),new THREE.MeshBasicMaterial({color:'#e8e8dc'}));
-  ring.rotation.copy(circle.rotation);ring.position.fromArray(point(logoX,logoY,.032));parent.add(ring);
-  for(const [letters,y,extent] of [['expl',.91,1.48],['ratorium',4.94,2.94]]){
-    const sign=facadeLettering(parent,face,letters,logoX,y,.04,extent,.67,'#f2f2ea','Arial, sans-serif');
-    sign.rotateZ(Math.PI/2);
-  }
+  face.box(bronze,a,turn,doorTop,railY,doorPlane-.20,doorPlane+.16);
+  face.box(frame,a,turn,railY,railY+.065,doorPlane-.22,doorPlane+.19);
+  face.box(frame,a,turn,lintel-.14,lintel,doorPlane-.15,doorPlane+.08);
+  // Carry the door header into the roof on the deep central bracket
+  // seen in the oblique entrance view. Keep the landing open below.
+  const post=gap[1];
+  face.box(bronze,post-.105,post+.105,4.87,lintel,-.80,-.59);
+  face.box(bronze,post-.09,post+.09,4.87,5.01,doorPlane,-.79);
+  beam(batch,bronze,point(post,5.28,-.6),point(post,6.19,-.08),.12);
+  face.box(bronze,gap[0],post,4.88,4.98,-.71,-.59);
+  beam(batch,bronze,point(gap[0],4.93,-.65),point(gap[0],5.82,doorPlane),.09);
+  for(const x of [a+2.78,a+7.55])pendant(x,-.77,5.80,lintel,false);
   entranceRoof(batch,face,m,aluminum,farGlass);
   // Flush bronze cover to the right of the doors. Emboss the concentric ribs in
   // the albedo because their few millimetres of relief disappear at plaza scale.
