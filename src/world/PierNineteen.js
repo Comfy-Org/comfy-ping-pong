@@ -271,7 +271,7 @@ function inlandFrontage(batch,ground,wall,fill,strip,concrete,green,m){
   const finish=promenadePaving(concrete,axis);
   const walk=(a,b,mat)=>fill(mat,[[a[0],a[1]-1.94],[b[0],b[1]-1.94],
     [b[0],b[1]+1.94],[a[0],a[1]+1.94]],.055);
-  walk(westPath[0],path[0],concrete);
+  // Pier 17 draws the walk south of this joint through to Green Street.
 
   // Pitch the stone lip into a narrow concrete pan. Taper the
   // section to the adjoining straight curb and painted edge.
