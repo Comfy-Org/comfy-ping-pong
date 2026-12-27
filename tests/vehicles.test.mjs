@@ -5,8 +5,8 @@
 // mirrored vehicles, and nothing on any of them can carry a name, a badge or a plate number. Then
 // what is seen close to: a cabin under the glass, doors and a filler flap cut where the body has
 // room for them, a bonnet and a boot lid cut in the paint of the panels they are and nowhere
-// else, a seam where each bumper meets its wing and along the top of the sill, the little lamps
-// on the flanks clear of the wheels, somebody at the wheel of whatever is being driven, a body that moves on its
+// else, a seam where each bumper meets its wing and along the top of the sill, a joint along
+// each edge of a roof that has no bars on it, the little lamps on the flanks clear of the wheels, somebody at the wheel of whatever is being driven, a body that moves on its
 // springs over wheels that stay on the road, and all of it for fewer triangles than the close-up
 // level cost before it.
 import test from 'node:test';
@@ -16,7 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Box3, Color, Group, PerspectiveCamera, Raycaster, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
-import { ARCH_ROOM, KINDS, ROUNDING, SEQ, axles, doorFoot, doorLines, fuelDoor, lampStyle, lidLines, seamLines, sideMarkers, tailPlate } from '../src/vehicles/Kinds.js';
+import { ARCH_ROOM, GREENHOUSE, KINDS, ROUNDING, SEQ, axles, doorFoot, doorLines, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
 import { mats, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
 import { OVERSHOOT, Ride, rideOf } from '../src/vehicles/Ride.js';
@@ -456,6 +456,11 @@ test('the paint’s shut lines are given finite numbers for every kind, and dark
     assert.deepEqual(shader.uniforms.seamTail.value.toArray(), seams?.tail ?? [0, 0, 0, 0], kind);
     assert.deepEqual(shader.uniforms.seamSill.value.toArray(), seams?.sill ?? [0, 0, 0], kind);
     assert.deepEqual(shader.uniforms.seamEnds.value.toArray(), seams?.ends ?? [0, 0], kind);
+    // The roof's joints: what roofLines says, or noughts; and how the greenhouse leans in, to find them by.
+    const roof = roofLines(KINDS[kind]);
+    assert.deepEqual(shader.uniforms.roofSeam.value.toArray(), roof ? [roof.out, roof.from, roof.to, roof.floor] : [0, 0, 0, 0], kind);
+    assert.deepEqual(shader.uniforms.roofLean.value.toArray(), [KINDS[kind].H, tumblehome(KINDS[kind])], kind);
+    assert.ok(shader.fragmentShader.includes('channel(abs(lid.x) / lean - roofSeam.x)') && shader.fragmentShader.includes('roofLean.y * clamp((panelPosition.y - doorHeights.y) / (roofLean.x - doorHeights.y), 0.0, 1.0)'), kind);
     assert.equal(shader.uniforms.doorHeights.value.x, doorFoot(KINDS[kind]), kind);
   }
   const shader = { uniforms: {}, vertexShader: '', fragmentShader: '#include <roughnessmap_fragment>\n#include <metalnessmap_fragment>' };
@@ -868,6 +873,136 @@ test('the little lamps on the flanks are where they were, but for a city car’s
         assert.ok(near < 0.08, `${kind}: no ${name} within ${near.toFixed(2)} of ${[x, y, z].map((v) => v.toFixed(2))}`);
       }
     }
+  }
+});
+
+// ------------------------------------------------------------------ the joints of a roof
+
+/** How far a place on the paint is from a joint of the roof, as the shader has it (Infinity: no part of one). */
+function roofEdge(k, roof, p) {
+  if (p.z < roof.from || p.z > roof.to || p.y < roof.floor) return Infinity;
+  const [x0] = unrounded(k, p.x, p.z);
+  const lean = 1 - tumblehome(k) * unit((p.y - k.belt) / (k.H - k.belt));
+  return Math.abs(Math.abs(x0) / lean - roof.out);
+}
+
+test('a roof has a joint along each edge of it, as long as the roof and in from its edge; a roof with bars on it has none', () => {
+  // (The bars lie where the joints are. These are the kinds that have them.)
+  assert.deepEqual(CAR_KINDS.filter((kind) => railed(KINDS[kind])).sort(), ['suv', 'suvL', 'wagon']);
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], roof = roofLines(k), half = k.L / 2;
+    // (A bus, a truck and a van have their own models, and the curb wagon is as its photograph has it.)
+    assert.equal(roof === null, Boolean(k.bus || k.box || k.van || kind === 'curbWagon' || railed(k)), kind);
+    if (!roof) continue;
+    assert.ok(Object.values(roof).every(Number.isFinite), kind);
+    // In line with the sides of the screens: inside the edge of the greenhouse, by the width of a pillar.
+    const edge = GREENHOUSE.width * k.W / 2;
+    assert.ok(Math.abs(roof.out - edge * GREENHOUSE.pane) < 1e-12, kind);
+    assert.ok(edge - roof.out > 0.06 && edge - roof.out < 0.12, `${kind}: ${(edge - roof.out).toFixed(3)} in from the edge`);
+    // From the head of the windscreen, which is between the cowl and the roof proper, to the
+    // head of the rear screen, which is behind the roof; or to a tailgate's lip, which is over
+    // the end of it.
+    assert.ok(roof.to < half - k.cowl - 0.3 && roof.to > half - k.roofF, `${kind}: its front end at ${roof.to.toFixed(2)}`);
+    // (Places along the car as they are on it: a roof that runs on to the tail is swept round with it.)
+    const rear = half - k.roofR, swept = (z0) => rounded(k, roof.out, z0)[1];
+    assert.ok(k.hatch ? roof.from > swept(rear + 0.02) && roof.from < swept(rear + 0.12) : roof.from < swept(rear - GREENHOUSE.rear[0]) && roof.from > swept(rear - 0.3), `${kind}: its rear end at ${roof.from.toFixed(2)}, the roof’s at ${swept(rear).toFixed(2)}`);
+    assert.ok(roof.to - roof.from > 1, `${kind}: ${(roof.to - roof.from).toFixed(2)} long`);
+    // Nothing of it below the roof: the floor is under the screens' heads and well over the belt.
+    assert.ok(roof.floor < k.H - Math.max(GREENHOUSE.front[1], GREENHOUSE.rear[1]) - 0.04 && roof.floor > k.belt + 0.1, `${kind}: nothing under ${roof.floor.toFixed(2)}`);
+  }
+});
+
+test('the joints of a roof are on its paint, in line with the sides of its screens, and on nothing but the roof', () => {
+  const ray = new Raycaster();
+  const down = new Vector3(0, -1, 0);
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], roof = roofLines(k);
+    if (!roof) continue;
+    const car = makeCar(0, { kind });
+    car.obj.updateMatrixWorld(true);
+    const paint = car.obj.getObjectByName('paint'), glass = car.obj.getObjectByName('glass');
+    // (A driverless car carries its sensors over the middle of its roof, and a working pickup
+    // its ladders: what is looked for is the roof under them, so only the paint is asked.)
+    const onto = (x, z) => { ray.set(new Vector3(x, k.H + 1, z), down); return ray.intersectObject(paint, false)[0]; };
+    /** Where across the car, at a place along it, the paint draws the joint: found by looking. */
+    const joint = (side, z) => {
+      let best = null;
+      for (let x = roof.out * 0.7; x < roof.out; x += 0.002) {
+        const hit = onto(side * x, z);
+        const off = hit ? roofEdge(k, roof, hit.point) : Infinity;
+        if (!best || off < best.off) best = { hit, off };
+      }
+      return best;
+    };
+    for (const side of [-1, 1]) {
+      const heights = [];
+      for (const z of span(roof.from + 0.04, roof.to - 0.04, 9)) {
+        const { hit, off } = joint(side, z);
+        assert.ok(off < 0.002, `${kind}: no joint at ${z.toFixed(2)} along: ${off.toFixed(4)} off at the nearest`);
+        // On the top of the roof, where it begins to roll over into the side (or, at an end, on
+        // the strip of it that slopes down to the head of a screen).
+        assert.ok(hit.face.normal.y > 0.6 && Math.abs(hit.face.normal.x) < 0.3 && hit.point.y > roof.floor + 0.05, `${kind}: the joint at ${hit.point.toArray().map((v) => v.toFixed(2))} is on paint that faces ${hit.face.normal.toArray().map((v) => v.toFixed(2))}`);
+        // And narrower than the greenhouse was at the sills by its lean: less the rounding of a
+        // tail, or a little wider over the head of a screen, where the roof is lower and leans less.
+        const out = Math.abs(hit.point.x) / (roof.out * (1 - tumblehome(k)));
+        assert.ok(out > 1 - ROUNDING.tuck - 0.01 && out < 1.05, `${kind}: the joint is ${Math.abs(hit.point.x).toFixed(3)} out at ${z.toFixed(2)} along`);
+        heights.push(hit.point.y);
+      }
+      // Its front end is at the head of the windscreen's glass, at the glass's corner: the
+      // nearest of the glass to it is an inch away at the most, and no further out than it.
+      const at = glass.geometry.attributes.position, v = new Vector3();
+      const corner = (end) => {
+        const { hit } = joint(side, end);
+        let near = Infinity, where = null;
+        for (let i = 0; i < at.count; i++) {
+          v.fromBufferAttribute(at, i);
+          if (v.distanceTo(hit.point) < near) { near = v.distanceTo(hit.point); where = v.clone(); }
+        }
+        return { near, where, hit };
+      };
+      const front = corner(roof.to - 0.005);
+      assert.ok(front.near < 0.03 && Math.abs(front.where.x) < Math.abs(front.hit.point.x) + 0.012, `${kind}: the joint’s front end is ${front.near.toFixed(3)} from the windscreen’s corner at ${front.where.toArray().map((n) => n.toFixed(2))}`);
+      if (!k.hatch) {
+        // A saloon's rear end, and a pickup's, likewise at the head of the rear screen. (The
+        // back of a pickup's cab is upright, so its screen's corner is under the end, not behind it.)
+        const back = corner(roof.from + 0.005);
+        assert.ok(back.near < 0.045 && Math.abs(back.where.x) < Math.abs(back.hit.point.x) + 0.012, `${kind}: the joint’s rear end is ${back.near.toFixed(3)} from the rear screen’s corner at ${back.where.toArray().map((n) => n.toFixed(2))}`);
+      } else {
+        // Over a tailgate there is a lip, which stands up off the roof: the joint stops short
+        // of it, by an inch or so.
+        const roofAt = onto(joint(side, roof.from + 0.02).hit.point.x, roof.from + 0.02).point.y;
+        let lip = null;
+        for (let back = 0; back < 0.15 && lip === null; back += 0.005) {
+          const hit = onto(joint(side, roof.from + 0.02).hit.point.x, roof.from - back);
+          if (hit && hit.point.y > roofAt + 0.012) lip = back;
+        }
+        assert.ok(lip !== null && lip > 0.004 && lip < 0.06, `${kind}: the lip begins ${lip === null ? 'nowhere' : lip.toFixed(3)} behind the joint’s end`);
+      }
+    }
+
+    // Nowhere else: whatever paint a joint crosses is the top of the roof, or the strip of it
+    // over the head of a screen, which slopes as the screen does, a pickup's steeply. (A pillar comes up to each
+    // end of a joint at a corner: the last centimetre of each end is not looked at.)
+    const at = paint.geometry.attributes.position;
+    const [a, b, c, lie, p] = [0, 0, 0, 0, 0].map(() => new Vector3());
+    let crossed = 0;
+    for (let i = 0; i < at.count; i += 3) {
+      a.fromBufferAttribute(at, i);
+      b.fromBufferAttribute(at, i + 1);
+      c.fromBufferAttribute(at, i + 2);
+      if (Math.max(a.y, b.y, c.y) < roof.floor) continue;
+      lie.crossVectors(b.clone().sub(a), c.clone().sub(a)).normalize();
+      const n = Math.min(60, Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / 0.01));
+      let on = false;
+      for (let u = 0; u <= n && !on; u++) for (let w = 0; w <= n - u && !on; w++) {
+        p.copy(a).addScaledVector(b, u / n).addScaledVector(a, -u / n).addScaledVector(c, w / n).addScaledVector(a, -w / n);
+        on = roofEdge(k, roof, p) < 0.004 && p.z > roof.from + 0.01 && p.z < roof.to - 0.01;
+      }
+      if (!on) continue;
+      crossed++;
+      assert.ok(lie.y > 0.5 && Math.abs(lie.x) < 0.3 && Math.min(a.y, b.y, c.y) > roof.floor + 0.03, `${kind}: a joint of the roof crosses paint at ${p.toArray().map((n) => n.toFixed(2))} that faces ${lie.toArray().map((n) => n.toFixed(2))}`);
+    }
+    assert.ok(crossed >= 8, `${kind}: the joints cross ${crossed} triangles of the roof`);
   }
 });
 

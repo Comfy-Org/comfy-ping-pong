@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { KINDS, ROUNDING, doorFoot, doorLines, fuelDoor, lidLines, seamLines, wagonDoors } from './Kinds.js';
+import { KINDS, ROUNDING, doorFoot, doorLines, fuelDoor, lidLines, roofLines, seamLines, tumblehome, wagonDoors } from './Kinds.js';
 import { lampSpans } from './geometry/Lamps.js';
 
 /** What the vehicles are finished in: the materials every car shares, and a street's own paints and glass. */
@@ -125,7 +125,8 @@ export function finishesFor(reflections) {
 // Kinds.js), so the paint first finds where it was before the ends were rounded, and their
 // edges are straight lines there. So are the seams along a flank (seamLines): each bumper's
 // upper edge, from its wheel opening round the corner to its lamp or to the boot lid, and the
-// top of the sill from one wheel opening to the other. None of it is a triangle.
+// top of the sill from one wheel opening to the other; and the joints of the roof with the
+// sides (roofLines), a channel along each edge of it. None of it is a triangle.
 export function vehiclePaint(color, envMap, k) {
   if (k.bus) return new THREE.MeshStandardMaterial({
     color, metalness: envMap ? .4 : .14, roughness: 0.24, envMap: envMap ?? null, envMapIntensity: 0.85,
@@ -141,6 +142,7 @@ export function vehiclePaint(color, envMap, k) {
   const flap = fuelDoor(k);
   const lids = lidLines(k);
   const seams = seamLines(k, lampSpans(k));
+  const roof = roofLines(k);
   material.onBeforeCompile = shader => {
     shader.uniforms.doorEdges = { value: new THREE.Vector3(rear, pillar, front) };
     shader.uniforms.doorWidth = { value: k.W / 2 };
@@ -163,6 +165,10 @@ export function vehiclePaint(color, envMap, k) {
     shader.uniforms.seamTail = { value: new THREE.Vector4(...(seams?.tail ?? [0, 0, 0, 0])) };
     shader.uniforms.seamEnds = { value: new THREE.Vector2(...(seams?.ends ?? [0, 0])) };
     shader.uniforms.seamSill = { value: new THREE.Vector3(...(seams?.sill ?? [0, 0, 0])) };
+    // The roof's joints with the sides: how far out each is before the greenhouse leans in, from where to where
+    // along the car, and nothing lower than this (noughts: none); then the height of the roof, and the lean.
+    shader.uniforms.roofSeam = { value: roof ? new THREE.Vector4(roof.out, roof.from, roof.to, roof.floor) : new THREE.Vector4(0, 0, 0, 0) };
+    shader.uniforms.roofLean = { value: new THREE.Vector2(k.H, tumblehome(k)) };
     shader.vertexShader = 'varying vec3 panelPosition;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n panelPosition = position;');
     shader.fragmentShader = `
@@ -173,15 +179,21 @@ export function vehiclePaint(color, envMap, k) {
       uniform vec4 fuelFlap;
       uniform vec3 panelEnds;
       uniform vec2 panelRounding;
-      uniform vec4 lidNose, lidTail, seamNose, seamTail;
+      uniform vec4 lidNose, lidTail, seamNose, seamTail, roofSeam;
       uniform vec3 seamSill;
-      uniform vec2 seamEnds;
+      uniform vec2 seamEnds, roofLean;
 
       // A gap 3.5 mm wide where dist is nought: how much of this pixel it takes up.
       float shutLine(float dist) {
         float pixel = max(fwidth(dist),0.0001);
         float halfGap = 0.00175;
         return clamp((min(dist+pixel*0.5,halfGap)-max(dist-pixel*0.5,-halfGap))/pixel,0.0,1.0);
+      }
+
+      // A channel 8 mm wide, likewise: a joint that is sealed, where a shut line is a gap.
+      float channel(float dist) {
+        float pixel = max(fwidth(dist),0.0001);
+        return clamp((min(dist+pixel*0.5,0.004)-max(dist-pixel*0.5,-0.004))/pixel,0.0,1.0);
       }
 
       float doorGap(vec2 p, float lo, float hi) {
@@ -255,6 +267,11 @@ export function vehiclePaint(color, envMap, k) {
         if (seamNose.z != 0.0) gap = max(gap, flankSeam(flank, seamNose, abs(lid.x), seamEnds.x));
         if (seamTail.z != 0.0) gap = max(gap, flankSeam(flank, seamTail, abs(lid.x), seamEnds.y));
         if (seamSill.x != seamSill.y) gap = max(gap, shutLine(flank.y - seamSill.z) * step(seamSill.x, flank.x) * step(flank.x, seamSill.y) * smoothstep(0.82,0.91,abs(lid.x)/panelEnds.z));
+        // The roof: its edges are where the greenhouse was that far out before it leaned in.
+        if (roofSeam.x > 0.0) {
+          float lean = 1.0 - roofLean.y * clamp((panelPosition.y - doorHeights.y) / (roofLean.x - doorHeights.y), 0.0, 1.0);
+          gap = max(gap, channel(abs(lid.x) / lean - roofSeam.x) * step(roofSeam.y, panelPosition.z) * step(panelPosition.z, roofSeam.z) * step(roofSeam.w, panelPosition.y));
+        }
       }
       outgoingLight *= 1.0 - 0.80*gap;
       #include <opaque_fragment>

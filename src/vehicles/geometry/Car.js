@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { KINDS, axles, doorLines, sideMarkers, tailPlate, wagonDoors } from '../Kinds.js';
+import { GREENHOUSE, KINDS, axles, doorLines, railed, sideMarkers, tailPlate, wagonDoors } from '../Kinds.js';
 import { vehicleShadowGeometry } from '../VehicleShadow.js';
 import { bar, block, cbox, clipZ, densify, extrudeProfile, flip, glassStrip, inset, lerp2, merge, prism, reveal, sidePanel, sink, tint, undertray } from './Parts.js';
 import { archLiners, archLips, sill } from './Arches.js';
@@ -65,15 +65,16 @@ export function buildCar(k, curbSedan = false, level = 0) {
   const plus = [], minus = []; // the flashers on the +x and −x sides
 
   // Greenhouse: cowl → up the windshield → roof → down the back glass to the deck.
-  const gw = W * (k.van ? 0.95 : 0.9);
+  const gw = W * (k.van ? 0.95 : GREENHOUSE.width);
   let gh;
   if (k.van) {
     gh = [[deckZ, k.belt], [cowl, k.belt], [z(k.roofF), H - 0.05], [deckZ, H - 0.05]];
   } else {
     const roofF = z(k.roofF), roofR = z(k.roofR);
-    gh = [[deckZ,k.belt], [cowl,k.belt], [roofF+0.16,H-0.12], [roofF+0.04,H-0.051],
+    const [ahead, under] = GREENHOUSE.front, [behind, below] = GREENHOUSE.rear;
+    gh = [[deckZ,k.belt], [cowl,k.belt], [roofF+ahead,H-under], [roofF+0.04,H-0.051],
         [roofF-0.16,H-0.014], [(roofF+roofR)/2,H], [roofR+0.16,H-0.018],
-        [roofR-0.018,H-0.057], [roofR-0.15,H-0.13]];
+        [roofR-0.018,H-0.057], [roofR-behind,H-below]];
   }
   const sideX = gw / 2;
   const doors = doorLines(k);
@@ -159,7 +160,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
     const w = Math.max(0, (Math.abs(u) - 0.8) / 0.2);
     return 0.032 * (1 - u * u) + 0.026 * Math.sqrt(Math.max(0, 1 - w * w));
   };
-  const PANE = 0.89; // the screens reach this far across; the pillars are outside it
+  const PANE = GREENHOUSE.pane; // the screens reach this far across; the pillars are outside it
   const across = near ? [-1, -0.985, -0.95, -PANE, -0.67, -0.45, -0.22, 0, 0.22, 0.45, 0.67, PANE, 0.95, 0.985, 1]
     : far ? [-1, -PANE, 0, PANE, 1] : [-1, -0.96, -PANE, -0.45, 0, 0.45, PANE, 0.96, 1];
   const edges = [];
@@ -174,7 +175,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
       const [z, y] = lerp2(a, b, v);
       return [u * sideX, y + crown(u) * Math.max(0, (y - k.belt) / (H - k.belt)) - set * ny, z - set * nz];
     };
-    edges.push({ glazed, run, point, normal: [0, ny, nz], bands: glazed ? [0, 0.06, 0.93, 1] : [0, 1] });
+    edges.push({ glazed, run, point, normal: [0, ny, nz], bands: glazed ? [0, ...GREENHOUSE.glass, 1] : [0, 1] });
   }
   {
     // One grid over all of it: a row at each end of each band, a column at each cut.
@@ -492,7 +493,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
       trim.push(cbox(0.03, 0.13, k.wb - 2 * k.r - 0.25, s * (W / 2 + 0.005), k.clr + 0.07, (zf + zr) / 2, dark));
     }
   }
-  if (k.lights === 'suv' || k.rails) {
+  if (railed(k)) {
     const rf = z(k.roofF), rr = z(k.roofR);
     for (const s of [-1, 1]) {
       trim.push(cbox(0.045, 0.035, (rf - rr) * 0.9, s * gw * 0.36, H + 0.075, (rf + rr) / 2, dark));

@@ -279,11 +279,12 @@ export function sideMarkers(k) {
  * flank are swept back (deform, in geometry/Shell.js), the more the nearer the end.
  */
 function unswept(k, z) {
-  const from = k.L / 2 - ROUNDING.reach;
   let z0 = Math.abs(z);
-  for (let i = 0; i < 16; i++) z0 = Math.abs(z) + ROUNDING.sweep * Math.min(1, Math.max(0, (z0 - from) / ROUNDING.reach)) ** 2;
+  for (let i = 0; i < 16; i++) z0 = Math.abs(z) + ROUNDING.sweep * nearEnd(k, z0) ** 2;
   return Math.sign(z) * z0;
 }
+/** How near an end of the body a place along it is: nought where the rounding begins, one at the very end. */
+const nearEnd = (k, z) => Math.min(1, Math.max(0, (Math.abs(z) - (k.L / 2 - ROUNDING.reach)) / ROUNDING.reach));
 
 /**
  * The seams along a kind's flanks, or null for a kind whose flanks are its own model's (a bus, a
@@ -356,6 +357,48 @@ export function seamLines(k, lamps) {
     ends: [nose?.stop ?? 0, tail?.stop ?? 0],
     sill: k.lights === 'suv' || k.pickup ? null : [zr + archEdge(k, foot), zf - archEdge(k, foot), foot],
   };
+}
+
+/**
+ * The greenhouse of a car (geometry/Car.js builds it over the body; a van's and a bus's are
+ * their own): how wide it is at the window sills, as a part of the body's width; how far across
+ * it the two screens reach, the pillars and the edges of the roof being outside that; where the
+ * plane of each screen ends at the roof, as [how far along from that end of the roof, how far
+ * below its height]; and how far along a screen's plane its glass begins and ends, there being
+ * metal at its foot and at its head.
+ */
+export const GREENHOUSE = { width: 0.9, pane: 0.89, front: [0.16, 0.12], rear: [0.15, 0.13], glass: [0.06, 0.93] };
+
+/** By how much of its width a body is narrower at its roof than at its window sills. */
+export const tumblehome = (k) => (k.bus ? 0.025 : k.van || k.lights === 'pillar' ? 0.08 : 0.14);
+
+/** Whether a kind has bars along its roof. */
+export const railed = (k) => k.lights === 'suv' || Boolean(k.rails);
+
+/**
+ * The joints of a kind's roof with its sides, or null where there are none to draw: a kind with
+ * a model of its own (a bus, a truck, a van, the curb wagon), and one with bars on its roof,
+ * which lie along them. Each is a channel along an edge of the roof, in line with the sides of
+ * the two screens: from the top of the windscreen back to the top of the rear screen, or as far
+ * as the lip over a tailgate. The paint draws them (Finishes.js).
+ *
+ *   out    how far out from the middle of the car, on the greenhouse before it leans in
+ *          (tumblehome) and before the ends of the body are rounded off
+ *   from, to   where along the car it runs, back to front, on the body as it is
+ *   floor  lower than any of that roof: nothing under this height is drawn on
+ */
+export function roofLines(k) {
+  if (k.bus || k.box || k.van || k === KINDS.curbWagon || railed(k)) return null;
+  const half = k.L / 2, across = GREENHOUSE.pane * GREENHOUSE.width;
+  const cowl = half - k.cowl, deck = half - k.deckZ, front = half - k.roofF, rear = half - k.roofR;
+  const [foot, head] = GREENHOUSE.glass;
+  // The top of the windscreen's glass; and the top of the rear screen's, or just ahead of the lip.
+  const to = cowl + (front + GREENHOUSE.front[0] - cowl) * head;
+  const top = rear - GREENHOUSE.rear[0];
+  const from = k.hatch ? rear + 0.1 : top + (deck - top) * foot;
+  // (A roof that runs on to the tail is swept round with it.)
+  const swept = (z) => z - Math.sign(z) * ROUNDING.sweep * nearEnd(k, z) ** 2 * across * across;
+  return { out: across * k.W / 2, from: swept(from), to: swept(to), floor: k.H - 0.2 };
 }
 
 /** The top of the load carried over the work pickup's cab. */

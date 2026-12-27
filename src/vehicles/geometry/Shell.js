@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { KINDS, ROUNDING, axles } from '../Kinds.js';
+import { KINDS, ROUNDING, axles, tumblehome } from '../Kinds.js';
 import { flip, merge, tint } from './Parts.js';
 import { wagonPlatePocket } from './Specials.js';
 
@@ -18,7 +18,7 @@ export function deform(geo, k) {
   const belt = k.belt, top = k.H;
   const axlesZ = k.van || k.bus ? null : axles(k);
   const stamp = new THREE.Vector3();
-  const lean = k.bus ? 0.025 : k.van || k.lights==='pillar' ? 0.08 : 0.14;
+  const lean = tumblehome(k);
   for (let i = 0; i < p.count; i++) {
     const y = p.getY(i), z = p.getZ(i);
     const e = Math.min(1, Math.max(0, (Math.abs(z) - (half - rz)) / rz));
