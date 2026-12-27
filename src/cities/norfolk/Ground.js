@@ -371,6 +371,9 @@ export class Ground {
     const kerbs = new Flat();
     const roadway = new Flat();
     for (const r of plan.roads) {
+      // The short City Hall link lies wholly inside the Boush junction.
+      // Its round end would extend beyond the new west gutter.
+      if (r.id === 690929580) continue;
       if (libraryRoad(r, kerbs, roadway)) continue;
       if (r.id === scopeAvenue || r.id === hotelAvenue) {
         arenaRoad(r, kerbs, roadway, mass);

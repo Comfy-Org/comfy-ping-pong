@@ -701,6 +701,7 @@ export function boulevards(plan, plaza) {
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
     if (road.id === 408624565 || road.id === 1492977175 || road.id === 1492977177) continue; // Brooke to City Hall in GranbyStreet
     if (road.id === 1492977176 || road.id === 392769208) continue; // tower corner in GranbyStreet
+    if (road.id === 392769204) continue; // all three City Hall ladders follow the Boush returns
     if (road.id === 392769202 || road.id === 1413495035) continue; // Plume corners in GranbyStreet
     if (road.id === 611709190) continue; // skew ladder between the Main Street kerbs in GranbyStreet
     if (road.id === 625191254 || road.id === 625191256) continue; // fitted to the campus gutters in GranbyStreet

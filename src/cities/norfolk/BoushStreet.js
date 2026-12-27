@@ -1632,7 +1632,46 @@ function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, c
   flags([[-287.8, 603.1], [-286.1, 633.5], [-286.3, 677.4]], 3.4);
   flags([[-289.1, 694.5], [-291.7, 711.8], [-296.1, 739.8], [-292.6, 745], [-289.6, 747], [-258, 745.4]], 2.5);
   flags([[-289.5, 696.7], [-253, 689.5]], 2.85);
-  flags([[-286.3, 677.4], [-278.4, 678], [-249, 674.2]], 2.45);
+  // Complete the two returns at City Hall. Keep the skew crossing on
+  // its mapped centreline and lower both banks at the garage entrance.
+  const bendIn = curve([-292.86, 675.5], [-293.24, 683.74], [-289.61, 682.78]);
+  const bendOut = curve([-291.13, 694.25], [-293.26, 694.66], [-293.49, 699.4]);
+  const northBank = [[-285.24, 682], [-274.8, 679.99], [-257.42, 676.66]];
+  const eastBank = [[-239.48, 675.12], [-226.3, 673], [-213.74, 670.97]];
+  const southBank = [[-286.61, 693.36], [-264, 689.02], [-252.5, 686.82]];
+  const edge = (points, side, raised = true) => {
+    kerbs.ribbon(points, 0.66, false);
+    if (raised) banks(mass, borders, points, 0, [side]);
+  };
+  edge(bendIn, 1, false);
+  edge(bendOut, 1, false);
+  edge(northBank, 1);
+  edge(eastBank, 1);
+  edge(southBank, -1);
+  const drive = [northBank.at(-1), eastBank[0]];
+  // Terminate the paving at the jambs. Let the mapped through walk
+  // continue across the apron with no lip or step at either side.
+  const garage = building(407402959).ring;
+  const front = edgeFrame(garage[8], garage[0]);
+  const jamb = j => front.point(j * front.length / 7);
+  const wall = [jamb(5), jamb(3)];
+  brick.shape([...northBank, ...eastBank, [-214, 666], garage[8], garage[0], [-276, 675]]);
+  asphalt.shape([...bendIn, ...northBank, ...eastBank, [-214, 675], [-248, 680.4],
+    ...southBank.slice().reverse(), ...bendOut, [-296, 699.4], [-296, 675.5]]);
+  walks.shape([drive[0], ...wall, drive[1]]);
+  // Join each ladder to the through walk on both sides of the road.
+  for (const landing of [
+    [[-311.8, 679.7], [-308.95, 679.45]], [[-312.7, 701.3], [-309.8, 700.41]],
+    [[-293, 677.98], [-286.3, 677.4], [-287.04, 682.35]],
+    [[-293.34, 695.7], [-289.1, 694.5], [-289.02, 693.84]],
+  ]) walks.ribbon(landing, 3.2, false);
+  const crosswalk = edgeFrame([-287.04, 682.35], [-289.02, 693.84]);
+  paintLadder(crossingBed, bars, crosswalk.point, 3.2, 0, crosswalk.length);
+  // Carry the opposite walk around the full length of the smaller
+  // deck. The top and bottom of this run meet the two ladder landings.
+  flags([[-312.8, 614.9], [-312.19, 623], [-312.31, 669.92], [-311.8, 679.7],
+    [-312.7, 701.3], [-314.42, 706.35], [-318.8, 707.8], [-321.5, 708]], 2.86);
+  gutter([[-309.02, 681.45], [-309.68, 698.22]], -1);
   for (const [a, b] of [[[-308.47, 604.59], [-292.32, 603.4]],
     [[-308.95, 679.45], [-293, 677.98]], [[-309.8, 700.41], [-293.34, 695.7]],
     [[-312.94, 608.1], [-312.83, 613.1]]]) {
