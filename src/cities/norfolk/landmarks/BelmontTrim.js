@@ -2,6 +2,50 @@ import { FRONTAGE as t } from '../materials.js';
 import { doors } from './NorthTrim.js';
 import { lights } from './StreetFront.js';
 
+// The York soldier courses turn onto the narrower end windows. Splay
+// the centre stone and leave the joints on either side of it exposed.
+export function brickHead(mass, { rect, panel, band }, x, head) {
+  band(x - 0.94, x + 0.94, head + 0.075, head + 0.295, 0.118, t.masonry[2]);
+  for (let j = 1; j <= 5; j++) {
+    for (const s of [-1, 1]) {
+      const a = x + s * j * 0.169;
+      panel(a - 0.011, a + 0.011, head + 0.079, head + 0.291, t.stone, 0.126);
+    }
+  }
+  const cut = w => rect(x - w, x + w, 0.171, 0.035);
+  mass.loft(cut(0.089), cut(0.147), head + 0.032, head + 0.343, t.precast, { cap: true, soffit: true });
+}
+
+// Fluted reveals frame the four-light windows in the rusticated base.
+export function baseWindow({ band, panel }, x, sill, head) {
+  for (const s of [-1, 1]) {
+    const a = x + s * 0.908;
+    band(a - 0.076, a + 0.076, sill - 0.08, head + 0.083, 0.148, t.lintel);
+    panel(a - 0.021, a + 0.021, sill, head, t.cornice, 0.154);
+    const u = x + s * 0.414;
+    panel(u - 0.018, u + 0.018, sill + 0.061, head - 0.064, t.lintel, 0.133);
+  }
+  band(x - 1.025, x + 1.025, head + 0.075, head + 0.202, 0.187, t.lintel);
+  band(x - 0.996, x + 0.996, sill - 0.14, sill - 0.077, 0.185, t.cornice);
+}
+
+// The projecting ochre pairs have inset panels between floors and
+// louvred side panels. The deeper heads line up with the loggia lintels.
+export function towerWindow({ band, panel }, x, sill, head, first) {
+  for (const s of [-1, 1]) {
+    const u = x + s * 1.2;
+    panel(u - 0.16, u + 0.16, sill, head, t.masonry[1], 0.048);
+    for (let j = 1; j < 12; j++) {
+      const y = sill + j * (head - sill) / 12;
+      panel(u - 0.124, u + 0.124, y, y + 0.037, t.masonry[2], 0.06);
+    }
+  }
+  band(x - 1.01, x + 1.01, head + 0.074, head + 0.19, 0.172, t.precast);
+  if (first) return;
+  panel(x - 0.911, x + 0.911, sill - 0.925, sill - 0.123, t.stone, 0.043);
+  panel(x - 0.818, x + 0.818, sill - 0.829, sill - 0.219, t.masonry[3], 0.056);
+}
+
 // The end elevations in Clancy & Theys' Belmont exterior views have
 // a small entrance between the middle pair of windows. Keep both
 // thresholds flush with the path and the canopy above the door lights.
@@ -70,6 +114,21 @@ export function endBay({ band, panel }, x, y, side) {
 // the brick piers, with a folded edge and lights under the outer beam.
 export function yorkCanopy(mass, { band, panel, rect }, x, pitch) {
   const w = pitch / 2;
+  // A narrow glazed strip runs above the paired bronze doors. Line
+  // the soffit from the back beam to the folded outer edge.
+  for (let i = -3; i <= 3; i++) {
+    const u = x + i * 0.433;
+    panel(u - 0.019, u + 0.019, 2.39, 2.92, t.bronze, 0.126);
+    if (Math.abs(i) !== 2) band(u - 0.026, u + 0.026, 2.878, 2.915, 1.52, t.cornice, 0.21);
+  }
+  band(x - 0.92, x + 0.92, 2.28, 2.415, 0.17, t.bronze);
+  for (const s of [-1, 1]) {
+    const jamb = x + s * 0.86, side = x + s * 1.32;
+    band(jamb - 0.052, jamb + 0.052, 0.06, 2.33, 0.164, t.bronze);
+    panel(side - 0.395, side + 0.395, 0.86, 0.941, t.bronze, 0.125);
+    panel(side - 0.395, side + 0.395, 0.234, 0.85, t.lancet, 0.113, t.windows[2]);
+    band(side - 0.408, side + 0.408, 0.19, 0.26, 0.176, t.silver);
+  }
   band(x - w, x + w, 2.97, 3.13, 1.62, t.bronze, 0.93);
   band(x - w, x + w, 3.13, 3.22, 1.67, t.silver, 0.96);
   band(x - w, x + w, 2.914, 2.98, 1.58, t.precast, 0.19);

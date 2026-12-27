@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { around, balcony, brickFace, face, lights, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
-import { dormerHead, endBay, endPortal, mansardSeams } from './BelmontTrim.js';
+import { baseWindow, brickHead, dormerHead, endBay, endPortal, mansardSeams, towerWindow } from './BelmontTrim.js';
 import { westWall } from './WestFront.js';
 
 const { masonry, stationBrick, bronze, cornice, slate, recess, roofs, lintel, precast } = FRONTAGE;
@@ -59,7 +59,8 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
         const sill = k * dy + 0.72, head = (k + 1) * dy - 0.53;
         sash(glass, f, x, 1.65, sill, head, j + k, 0.02);
         band(x - 0.925, x + 0.925, sill - 0.09, sill, 0.144, precast);
-        if (k) f.panel(x - 0.88, x + 0.88, head + 0.08, head + 0.26, masonry[2], 0.05);
+        if (k) brickHead(mass, f, x, head);
+        else baseWindow(f, x, sill, head);
       }
     }
     // Rusticated base below the two storeys of dark brick.
@@ -95,10 +96,16 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
       f.band(0, 0.24, base, height, -depth, precast);
       f.band(pitch - 0.24, pitch, base, height, -depth, precast);
       for (let k = 3; k < 7; k++) {
-        lights(glass, f, 0.39, pitch - 0.39, k * dy + 0.17, (k + 1) * dy - 0.54, 2, bronze, k);
-        balcony(f, pitch / 2, pitch - 0.49, k * dy + 0.14, -depth - 0.09);
-        f.band(0.24, pitch - 0.24, k * dy - 0.12, k * dy + 0.08, -depth + 0.07, lintel, -depth - 0.16);
-        f.band(0.36, pitch - 0.36, (k + 1) * dy - 0.54, (k + 1) * dy - 0.45, 0.21, precast);
+        const y = k * dy;
+        lights(glass, f, 0.39, pitch - 0.39, y + 0.17, y + dy - 0.54, 2, bronze, k);
+        // Glazed transoms and deep jambs sit behind the existing rail.
+        f.band(0.36, pitch - 0.36, y + 2.18, y + 2.26, 0.116, bronze);
+        for (const u of [0.362, pitch - 0.362]) {
+          f.band(u - 0.051, u + 0.051, y + 0.14, y + dy - 0.51, 0.153, bronze);
+        }
+        balcony(f, pitch / 2, pitch - 0.49, y + 0.14, -depth - 0.09);
+        f.band(0.24, pitch - 0.24, y - 0.12, y + 0.08, -depth + 0.07, lintel, -depth - 0.16);
+        f.band(0.36, pitch - 0.36, y + dy - 0.54, y + dy - 0.45, 0.21, precast);
       }
     } else {
       f.panel(0, pitch, base, height, tower ? buff : lintel, 0.02);
@@ -108,9 +115,7 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
         const x = pitch / 2, sill = k * dy + 0.66;
         sash(glass, f, x, 1.79, sill, (k + 1) * dy - 0.53, j + k, 0.02);
         f.band(x - 0.99, x + 0.99, sill - 0.1, sill, 0.158, precast);
-        if (tower) for (const u of [x - 1.2, x + 1.2]) {
-          f.panel(u - 0.16, u + 0.16, sill, sill + 1.97, masonry[1], 0.048);
-        }
+        if (tower) towerWindow(f, x, sill, (k + 1) * dy - 0.53, k === 3);
       }
     }
   }
