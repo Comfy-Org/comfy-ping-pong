@@ -70,6 +70,19 @@ Where there isn't room for two (`Crowd.js`):
 - **At a kerb.** Those waiting keep to their own half of the path, side by side and then in rows, so
   the other half is clear for whoever is coming over. An island in the road holds as many as fit on
   its own half; nobody sets out for one with no room left.
+- **Where a path ends.** A person walks to the end on their own side of the path, stands a few
+  seconds, turns where they are, and goes back. Someone who arrives to find another stood there (a
+  player too) stops behind them, not beside, has their own few seconds where they've stopped, and
+  turns back from there: nobody crowds in to the end, or moves up as those in front leave. Up to
+  three metres from the end counts; anyone held up further back than that turns back as for any
+  hold-up. Everyone standing keeps to their own half, as at a kerb, so the other half is clear for
+  those leaving. Someone on their way over a road isn't held to this: they have the whole crossing.
+- **Where it ends too narrow for two.** Nobody follows another into the end of a path that's too
+  narrow to pass in. They stop at the last of the room before it, hard over to their own side,
+  and the one inside comes out past them. Within three metres of the end that's as far as they go,
+  as behind anyone stood at an end; further back, they wait there and go in when it's free.
+- **Beside.** Nobody steps or drifts sideways into someone alongside them: a step aside goes only
+  as far as leaves passing room, and waits for the rest.
 - **Nobody walks through anybody.** The one exception is a person held up on a roadway, who goes by
   shoulder first rather than stand in front of the traffic.
 
@@ -78,7 +91,9 @@ Where there isn't room for two (`Crowd.js`):
 Someone walking into something the path's measured width didn't allow for (three seconds of steps
 and no ground gained) makes for the middle of the clear width first, then turns back from where they
 stand. If they are stopped again straight after, they stand for a few seconds and try again. Someone
-held up by another person for longer than they'll put up with turns back too.
+held up by another person for longer than they'll put up with turns back too. Wherever someone
+turns back, the point they follow starts beside them and stays within the stretch that's planned: a
+turn a step from a corner goes round the corner by the path.
 
 Nobody is ever taken away for being stuck. People leave only when their square goes out of range,
 where they can't be seen going. `people.stats.events` counts, since the start: `waited` (for another
@@ -116,8 +131,18 @@ how people in that square are treated:
 |---|---|---|---|
 | near | 34 m | in full: steering, each other, the players | every limb, bag and hat; shadows |
 | middling | 90 m | the same | straight arms and legs |
-| far | 210 m | along the middle of the path; traffic still minded | two blocks and a ball |
+| far | 210 m | by themselves, along the path at the point they follow, with traffic still minded; with company, in full | two blocks and a ball |
 | out of range | | not kept | |
+
+Far off, **company** is anyone within seven metres: another of the crowd, or a player. Someone
+with company is walked exactly as someone near is, and so is whoever they're with, so two people
+never go through each other at any distance, a narrow place is taken one at a time, and the end
+of a path is queued at. A square coming nearer finds everyone in it where they'd be had it been
+near all along: nobody is found stood in somebody. Company is looked for a few times a second
+and lasts a second after the last of it has gone. Going from the one way of being walked to the
+other moves nobody: the point they follow is put where they are, not they where it is.
+
+Most of those far off are by themselves most of the time, which is what keeps them cheap.
 
 A square that comes into range gets its share of people at once, while it's too far off to see
 them arrive. A square that goes out gives its people up. Nobody appears close to. However many

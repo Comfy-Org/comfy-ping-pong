@@ -47,7 +47,7 @@ const look = (page) =>
     const inBox = (x, z, r) => st.colliders.some((c) => x > c.minX - r && x < c.maxX + r && z > c.minZ - r && z < c.maxZ + r);
     const cam = g.camera.position;
     const people = p.crowd.agents.filter((a) => a.active).map((a) => ({
-      id: a.id, x: a.x, y: a.y, z: a.z, tier: a.tier, speed: a.speed,
+      id: a.id, seed: a.seed, x: a.x, y: a.y, z: a.z, tier: a.tier, speed: a.speed,
       far: Math.hypot(a.x - cam.x, a.z - cam.z),
       ground: st.groundAt(a.x, a.z),
       onGround: inRect(a.x, a.z),
@@ -109,7 +109,9 @@ if (only.includes('norfolk')) {
         return { each: spent / Math.max(1, frames), worst, frames, nearest, vanished, same, held, events: p.stats.events };
       });
       const b = await look(page);
-      const moved = b.people.map((p) => [p, a.people.find((q) => q.id === p.id)]).filter(([, q]) => q).map(([p, q]) => Math.hypot(p.x - q.x, p.z - q.z));
+      // (The same person both times: `seed` is theirs. A place in the crowd's list is given up by
+      // whoever walks out of range and taken by the next to arrive, anywhere in range, who hasn't walked there.)
+      const moved = b.people.map((p) => [p, a.people.find((q) => q.id === p.id && q.seed === p.seed)]).filter(([, q]) => q).map(([p, q]) => Math.hypot(p.x - q.x, p.z - q.z));
       check('[norfolk] and they’re walking, at a walk', moved.filter((d) => d > 2).length > moved.length * 0.6 && Math.max(...moved) < 6.5 * 4.6, `${moved.filter((d) => d > 2).length} of ${moved.length} went more than 2 m in a few seconds, the furthest ${Math.max(...moved).toFixed(1)} m`);
       check('[norfolk] for a fraction of a frame', cost.frames > 30 && cost.each < 2, `${cost.each.toFixed(2)} ms a frame over ${cost.frames} frames, ${cost.worst.toFixed(1)} ms the worst`);
       check('[norfolk] no two of them in the same place, and nobody in view taken away', cost.nearest > 0.4 && cost.vanished === 0 && !!cost.events && cost.events.squeezed === 0, `nearest ${cost.nearest.toFixed(2)} m, ${cost.vanished} gone, ${JSON.stringify(cost.events)}`);
@@ -138,6 +140,111 @@ if (only.includes('norfolk')) {
         };
       });
       check('[norfolk] asked to, some stop for a stand at the side of the path: on the sidewalk, clear of everything, turned to face it', stands.count >= 1 && stands.ok && stands.alone && stands.lingered >= stands.count && stands.said >= stands.count && stands.turned >= 1, JSON.stringify(stands));
+      // The end of a path. A crowd of its own (nobody on the street is moved for it), walked on
+      // Norfolk's own sidewalks and round what stands on them: four sent up each of its dead ends.
+      const ends = await page.evaluate(() => {
+        const p = game.explore.lobby.pedestrians;
+        const { graph, obstacles } = p;
+        const Crowd = p.crowd.constructor;
+        const out = { ends: 0, tried: 0, nearest: Infinity, brushes: 0, inWall: 0, stillThere: 0, stood: 0 };
+        for (let k = 0; k < graph.nodes.length && out.tried < 16; k++) {
+          const node = graph.nodes[k];
+          if (!node || node.edges.length !== 1) continue;
+          out.ends++;
+          const edge = node.edges[0];
+          if (edge.kind === 'crossing' || edge.len < 12 || !graph.clear(edge, obstacles, 0.28)) continue;
+          const dir = edge.b === k ? 1 : -1;
+          const crowd = new Crowd({ graph, obstacles, seed: 3 + out.tried, linger: 0, max: 4 });
+          const list = [];
+          for (let i = 0; i < 4; i++) {
+            const a = crowd.spawn(edge, dir > 0 ? edge.len - 5 - i * 1.2 : 5 + i * 1.2, dir);
+            if (a) list.push(a);
+          }
+          if (list.length < 2) continue;
+          out.tried++;
+          const ex = edge.ax + (dir > 0 ? edge.ex * edge.len : 0);
+          const ez = edge.az + (dir > 0 ? edge.ez * edge.len : 0);
+          const stood = new Set();
+          for (let t = 0; t < 40 * 60; t++) {
+            crowd.update(1 / 60, {});
+            for (let i = 0; i < list.length; i++) {
+              if (list[i].pause > 0 && list[i].speed < 0.05) stood.add(i);
+              if (obstacles?.blocked(list[i].x, list[i].z, 0.2)) out.inWall++;
+              for (let j = i + 1; j < list.length; j++) {
+                const d = Math.hypot(list[i].x - list[j].x, list[i].z - list[j].z);
+                if (d < out.nearest) out.nearest = d;
+                if (d < 0.5) out.brushes++;
+              }
+            }
+          }
+          out.stood += stood.size;
+          out.stillThere += list.filter((a) => Math.hypot(a.x - ex, a.z - ez) < 4).length;
+        }
+        out.nearest = +out.nearest.toFixed(2);
+        return out;
+      });
+      check(
+        '[norfolk] at the end of a path: four sent up each of its dead ends stand a moment clear of each other, in nobody’s wall, and all come back',
+        ends.tried >= 6 && ends.stood >= ends.tried * 2 && ends.nearest > 0.4 && ends.brushes <= ends.tried * 5 && ends.inWall === 0 && ends.stillThere === 0,
+        JSON.stringify(ends),
+      );
+      // Far off. Another crowd of its own, every one of them kept at the far tier: in threes on
+      // sixteen of Norfolk's longer sidewalks, someone quick behind someone slow, and a third
+      // coming the other way. Then all of them near at once, as when the player comes up the street.
+      const far = await page.evaluate(() => {
+        const p = game.explore.lobby.pedestrians;
+        const { graph, obstacles } = p;
+        const Crowd = p.crowd.constructor;
+        const out = { threes: 0, met: 0, nearest: Infinity, through: 0, asNear: Infinity, moved: 0 };
+        const crowd = new Crowd({ graph, obstacles, seed: 5, linger: 0, max: 48 });
+        const threes = [];
+        for (const edge of graph.edges) {
+          if (threes.length >= 16) break;
+          if (edge.kind !== 'sidewalk' || edge.len < 30 || edge.half < 0.8 || !graph.clear(edge, obstacles, 0.28)) continue;
+          const mid = graph.point(edge, edge.len / 2, 0, {});
+          if (threes.some((t) => Math.hypot(t.x - mid.x, t.z - mid.z) < 60)) continue;
+          const quick = crowd.spawn(edge, 4, 1);
+          const slow = crowd.spawn(edge, 8, 1);
+          const other = crowd.spawn(edge, 24, -1);
+          if (!quick || !slow || !other) break;
+          quick.pref = 1.6;
+          slow.pref = 0.8;
+          other.pref = 1.3;
+          threes.push({ x: mid.x, z: mid.z, list: [quick, slow, other], met: false });
+        }
+        out.threes = threes.length;
+        for (let t = 0; t < 20 * 60; t++) {
+          crowd.update(1 / 60, { tierAt: () => 2 });
+          for (const three of threes) {
+            const { list } = three;
+            for (let i = 0; i < 3; i++) {
+              for (let j = i + 1; j < 3; j++) {
+                const d = Math.hypot(list[i].x - list[j].x, list[i].z - list[j].z);
+                if (d < out.nearest) out.nearest = d;
+                if (d < 1.2) three.met = true;
+                if (d < 0.4) out.through++;
+              }
+            }
+          }
+        }
+        out.met = threes.filter((t) => t.met).length;
+        const all = crowd.agents.filter((a) => a.active);
+        const was = all.map((a) => [a.x, a.z]);
+        crowd.update(1 / 60, { tierAt: () => 1 });
+        all.forEach((a, i) => {
+          out.moved = Math.max(out.moved, Math.hypot(a.x - was[i][0], a.z - was[i][1]));
+          for (let j = i + 1; j < all.length; j++) out.asNear = Math.min(out.asNear, Math.hypot(a.x - all[j].x, a.z - all[j].z));
+        });
+        out.nearest = +out.nearest.toFixed(2);
+        out.asNear = +out.asNear.toFixed(2);
+        out.moved = +out.moved.toFixed(3);
+        return out;
+      });
+      check(
+        '[norfolk] far off, nobody walks through anybody, and coming near finds them where they were: threes on its longer sidewalks, one overtaking and one coming the other way',
+        far.threes >= 8 && far.met >= far.threes - 1 && far.nearest > 0.45 && far.through === 0 && far.asNear > 0.45 && far.moved < 0.1,
+        JSON.stringify(far),
+      );
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'npcs-norfolk.png') });
 
       // A car stops for someone in the road. (Someone made up, a few lengths ahead of the first car that's moving.)
