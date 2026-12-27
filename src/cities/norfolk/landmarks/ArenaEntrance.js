@@ -2,12 +2,13 @@ import * as THREE from 'three';
 
 // Local +Z faces the plaza. The fascia and apron follow the drum, but
 // each pair of doors is flat and set on its own chord of the circle.
-export function addEntrance(parts, cx, cz, radius, turn, span, ceiling) {
+export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   const { facade, fins, decks, metal, canopy, doors, apron, joints } = parts;
   const { frames, bands, light } = facade;
   const pairs = 6;
-  const pitch = span / pairs;
-  const inset = 0.34;
+  const inset = pool ? 1.34 : 0.34;
+  const opening = pool ? span - 2 * 0.88 / radius : span;
+  const pitch = opening / pairs;
   const point = (a, d) => [cx + (radius + d) * Math.sin(a), cz + (radius + d) * Math.cos(a)];
 
   // Bend the slab in plan, closing the ends of the projecting fascia.
@@ -25,9 +26,9 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling) {
 
   // A single recessed canopy ties the six door chords together.
   // Return the head through the deep reveal to the inner door line.
-  sweep(fins, -0.94, 0.24, 3.19, 0.13);
+  sweep(fins, -inset - 0.6, 0.24, 3.19, 0.13);
   sweep(frames, 0.18, 0.26, 3.22, 0.075);
-  sweep(canopy, -4.28, 0.2, 3.12, 0.08);
+  sweep(canopy, -inset - 3.94, 0.2, 3.12, 0.08);
   sweep(light, -0.18, -0.11, 3.095, 0.03);
   sweep(light, -2.34, -2.1, 3.095, 0.03);
 
@@ -48,25 +49,48 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling) {
     frames.add(new THREE.CylinderGeometry(0.42, 0.42, 0.045, 14, 1, true), x, y - 0.14, z);
   }
 
-  // A shallow fan of stone slabs leads up to the door banks. The
-  // joints and dark entrance mats are painted flush with the paving.
-  const edge = turn - span / 2;
-  // Fan the joints from each jamb towards the plaza, spreading
-  // the outer course to the ends of the adjacent stone sills.
-  const flag = (u, d) => point(turn + (u - 0.5) * (span + 0.008 * Math.max(0, d - 0.63)), d);
+  const edge = turn - opening / 2;
+  if (pool) {
+    // Fold the end lights into the deeper plaza vestibule. The
+    // outer edges meet the adjacent stair windows at the shared post.
+    for (const side of [-1, 1]) {
+      const [x, z] = point(turn + side * span / 2, -0.64);
+      const [u, v] = point(turn + side * opening / 2, -inset - 0.3);
+      const w = Math.hypot(x - u, z - v);
+      const yaw = Math.atan2(side * (v - z), side * (x - u));
+      const mid = (x + u) / 2, depth = (z + v) / 2;
+      doors.add(new THREE.PlaneGeometry(w, 3.1), mid, 1.57, depth, yaw);
+      fins.box(0.19, 3.19, 0.32, x, 0, z, turn + side * span / 2);
+      for (const y of [0, 2.48]) fins.box(w, 0.14, 0.18, mid, y, depth, yaw);
+    }
+    // The bronze header follows the drum above the splayed returns.
+    sweep(metal, -0.34, 0.04, 3.38, 0.49);
+    sweep(decks, -inset - 0.28, 0, 0, 0.032, turn, opening);
+  }
+  // Spread the stone fan to the ends of the adjacent sills.
+  // Follow the same radial cuts through each course to the doors.
+  const reach = pool ? 8.6 : 5.5;
+  const flag = (u, d) => {
+    const spread = pool ? (span - opening) * Math.min(1, d / 1.65) : 0;
+    return point(turn + (u - 0.5) * (opening + spread + 0.008 * Math.max(0, d - 0.63)), d);
+  };
   const arc = d => Array.from({ length: pairs * 4 + 1 }, (_, i) => flag(i / (pairs * 4), d));
-  apron.shape([...arc(0), flag(1, 0.63), ...arc(5.5).reverse(), flag(0, 0.63)]);
-  for (const d of [1.65, 3.08, 4.51, 5.24]) joints.ribbon(arc(d), d === 5.24 ? 0.12 : 0.026);
+  const courses = pool ? [1.65, 3.32, 4.99, 6.66] : [1.65, 3.08, 4.51];
+  const stops = [0, 0.63, ...courses, reach];
+  const ray = u => stops.map(d => flag(u, d));
+  apron.shape([...arc(0), ...ray(1).slice(1, -1), ...arc(reach).reverse(), ...ray(0).slice(1, -1).reverse()]);
+  for (const d of courses) joints.ribbon(arc(d), 0.026);
+  joints.ribbon(arc(reach - 0.26), 0.12);
   for (let i = 0; i <= pairs; i++) {
-    joints.ribbon([0, 0.63, 5.5].map(d => flag(i / pairs, d)), 0.034, false);
+    joints.ribbon(ray(i / pairs), 0.034, false);
     const a = edge + i * pitch;
-    const [x, z] = point(a, -0.52);
+    const [x, z] = point(a, -inset - 0.18);
     // The centre and two end posts carry the gallery grid. The
     // lighter intermediate stiles divide the broad glazed openings.
     const pier = i % (pairs / 2) === 0;
     const depth = pier ? 0.93 : 0.45;
     fins.box(pier ? 0.16 : 0.096, 3.13, depth, x, 0, z, a);
-    const [sx, sz] = point(a, depth / 2 - 0.52);
+    const [sx, sz] = point(a, depth / 2 - inset - 0.18);
     frames.box(pier ? 0.12 : 0.08, 3.13, 0.05, sx, 0, sz, a);
   }
 
@@ -87,11 +111,16 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling) {
     box(metal, 0, 0.015, -0.19, w, 0.047, 0.31);
     box(fins, 0, 0.05, -0.257, 0.107, 2.44, 0.15);
     const m = leaf - 0.12;
-    const mat = [[-m, 0.19], [m, 0.19], [m, 1.45], [-m, 1.45]];
-    joints.shape(mat.map(([u, d]) => {
-      const [x, , z] = at(u, 0, d + inset);
-      return [x, z];
-    }));
+    if (pool) {
+      // Inside the recess the mats sit on the raised threshold.
+      box(frames, 0, 0.032, 0.52, 2 * m, 0.006, 1.24);
+    } else {
+      const mat = [[-m, 0.19], [m, 0.19], [m, 1.45], [-m, 1.45]];
+      joints.shape(mat.map(([u, d]) => {
+        const [x, , z] = at(u, 0, d + inset);
+        return [x, z];
+      }));
+    }
     for (const side of [-1, 1]) {
       const centre = side * leaf / 2;
       box(fins, centre, 0.06, -0.26, leaf - 0.1, 0.25, 0.16);

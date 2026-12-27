@@ -417,7 +417,7 @@ export function greenFlags() {
 /** Long pitch of the interlocking clay pavers on the plaza and stair landings. */
 export const PAVER = 0.22;
 const clay = ['#ad8166', '#bf9175', '#ae8069', '#b88b71', '#c4997d', '#b88d76'];
-const plazaClay = ['#9f7b6b', '#af8a77', '#a4836c', '#ad8675', '#b08c7c', '#ab8472'];
+const plazaClay = ['#ad8166', '#bf9175', '#a4836c', '#c4997d', '#b08c7c', '#b88d76'];
 let paving;
 function plazaBrick() {
   if (!paving) {
@@ -979,10 +979,13 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         // Bronze solar glass under the cantilever. The plaza reflection
         // is warm at the sill, turning neutral above the moving horizon.
         float shade = smoothstep(5.0, cone.y, origin.y);
-        float mirror = mix(0.28, 0.38, sky) + 0.22 * grazing + gallery * 0.075;
+        float mirror = mix(0.24, 0.36, sky) + 0.19 * grazing + gallery * 0.07;
         vec3 smoke = mix(vec3(0.9, 0.72, 0.57), vec3(0.88, 0.71, 0.61), sky);
         outgoingLight *= smoke * mirror * (1.0 - 0.26 * shade);
-        diffuseColor.a = min(0.97, mix(0.81, 0.92, gallery) + 0.115 * grazing + 0.05 * shade);
+        // The sky falls across the upper row in a broad bronze band.
+        // Keep the stair glass below it clear in the shade of the deck.
+        outgoingLight += vec3(0.036, 0.029, 0.019) * sky * gallery;
+        diffuseColor.a = min(0.97, mix(0.73, 0.9, gallery) + 0.115 * grazing + 0.05 * shade);
         // A dark rear plane and a narrow lit return follow the taper
         // of each reflected blade all the way down to the bearing.
         vec3 underside = vec3(0.013, 0.012, 0.015) * (1.0 - 0.48 * h);

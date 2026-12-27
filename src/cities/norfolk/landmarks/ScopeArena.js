@@ -120,7 +120,10 @@ export function buildScopeArena(footprint, shadows) {
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
-  const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES, { ...support.bearing, lip });
+  // The pool axis runs through a bank of doors between two forks.
+  // Keep the whole bay clear, including the walk along the glass.
+  const poolBay = BUTTRESSES / 4;
+  const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES, { ...support.bearing, lip }, poolBay);
   const panel = rimPanel(R, lip, SOFFIT, RIM_Y, step / 2);
   const lamp = new THREE.BoxGeometry(0.39, 0.095, 0.49).rotateX(-0.58);
   for (let i = 0; i < BUTTRESSES; i++) {
@@ -128,7 +131,8 @@ export function buildScopeArena(footprint, shadows) {
     const radial = Math.PI / 2 - a;
     // Planting recessed under the south gallery, clear of the doors.
     // Follow the chords between bearings to keep a walk along the glass.
-    if ([3, 5, 6, 7, 9].includes(i)) {
+    const garden = [3, 5, poolBay, 7, 9].indexOf(i);
+    if (garden >= 0 && i !== poolBay) {
       const r = R + 5.6;
       const [gx, , gz] = around(r, a);
       const point = (u, v) => [gx + u * Math.cos(radial) + v * Math.sin(radial), gz - u * Math.sin(radial) + v * Math.cos(radial)];
@@ -137,9 +141,10 @@ export function buildScopeArena(footprint, shadows) {
       shadows.pad(gx, 0, gz, length, 3.2, radial);
       const ends = length / 2;
       colliders.push(...strips([point(-ends, -1.6), point(ends, -1.6), point(ends, 1.6), point(-ends, 1.6)], { name: 'planter', step: 0.64 }));
-      for (const u of [-3.9, 0, 3.9]) {
+      // Preserve the tree seeds on both sides of the open bay.
+      for (const [j, u] of [-3.9, 0, 3.9].entries()) {
         const at = point(u, 0);
-        trees.push({ id: -3000 - trees.length, at, size: u ? 0.31 : 0.41, spreading: true });
+        trees.push({ id: -3000 - 3 * garden - j, at, size: u ? 0.31 : 0.41, spreading: true });
       }
     }
 

@@ -128,12 +128,12 @@ export function buttress(radius, seat, soffit, step) {
   const neck = [2.595, 0.83, 1.02, 0, -1.68, 0.64, 0.035];
   const stone = [shoe(heel)];
   const joints = [casting([heel, neck], neck[6])];
-  // The two heads spread over three fifths of a bay. This leaves a
-  // narrower slot between adjoining forks than the opening inside one.
+  // Centre the two seats just outside the quarter points. Leave
+  // visible soffit between the heads over each entrance.
   // Share the pin and head dimensions with the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.52, inner: seat, outer: radius + neck[4],
-    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step * 0.298),
-    halfWidth: 1.74, waist: 0.41, step };
+    root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step * 0.27),
+    halfWidth: 1.62, waist: 0.36, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }
@@ -149,8 +149,8 @@ export function rimPanel(radius, lip, soffit, rim, span) {
   const edge = lip - radius;
   const outline = [[0.24, 0], [1.83, 0], [1.98, 0.04], [2.06, 0.11],
     [2.06, 0.18], [2, 0.21], [2, 0.27], [2.13, 0.27],
-    [edge - 0.56, 0.35], [edge - 0.33, 0.48], [edge - 0.16, 0.69],
-    [edge - 0.08, 0.88], [edge - 0.065, h - 0.105], [edge - 0.28, h - 0.105],
+    [edge - 0.54, 0.34], [edge - 0.31, 0.41], [edge - 0.17, 0.54],
+    [edge - 0.095, 0.68], [edge - 0.075, 0.8], [edge - 0.065, h - 0.105], [edge - 0.28, h - 0.105],
     [edge - 0.83, h - 0.4], [0.24, 0.69]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (radius + 2.1) * span - 0.025;

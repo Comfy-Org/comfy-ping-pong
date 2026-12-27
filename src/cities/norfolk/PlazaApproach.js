@@ -1,3 +1,4 @@
+import { plan } from './plan.js';
 import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -297,6 +298,53 @@ function tide(rails) {
   return { bed, grooves };
 }
 
+// The two broad stair approaches on Charlotte meet the same through
+// sidewalk. Flare a flush strip of granite from each stair axis to the
+// gutter, leaving the full width of the scored walk behind the ramp.
+function terraceLandings(avenues, kerbs, road, mass, north, level) {
+  const walk = plan.paths.find(p => p.id === 400696218);
+  const frontage = walk.pts.slice(14, 20);
+  const curbLine = x => level(north, x) - 3.9;
+  let bank = [[-70, 104.32]];
+  function finish(lowerStart) {
+    kerbs.ribbon(bank, 0.72, false);
+    const stations = bank.map(([x, z]) => d => [x, z + 0.15 - d]);
+    sidewalkCurb(mass, stations, 0.3, lowerStart, true);
+    avenues.borders.push({ stations, width: 0.3 });
+    avenues.brick.shape([[bank[0][0], 102.2], [bank.at(-1)[0], 102.2], ...bank.slice().reverse()]);
+  }
+
+  for (const [index, half] of [[1, 4.5], [3, 5.25]]) {
+    const [axis] = frontage[index];
+    const lip = x => curbLine(x) - 0.38;
+    // Ease the gutter inward, with zero slope at both ends. The
+    // straight lower course meets the last stones of both returns.
+    const shoulder = sign => Array.from({ length: 7 }, (_, i) => {
+      const t = i / 6, x = axis + sign * (half + 6 * t);
+      return [x, lip(x) + 0.38 * t * t * (3 - 2 * t)];
+    });
+    const west = shoulder(-1).reverse();
+    bank.push(...north.filter(([x]) => x > bank.at(-1)[0] && x < axis - half - 6)
+      .map(([x]) => [x, curbLine(x)]), ...west);
+    finish(index !== 1);
+    const left = bank.at(-1);
+    bank = shoulder(1);
+    const gutter = [...west, ...bank];
+    kerbs.ribbon([left, bank[0]], 0.72, false);
+    road.shape([...gutter.map(([x, z]) => [x, z + 0.15]),
+      [bank.at(-1)[0], curbLine(bank.at(-1)[0]) + 0.4], [west[0][0], curbLine(west[0][0]) + 0.4]]);
+    const back = x => level(frontage, x) + walk.width / 2;
+    const length = lip(axis) + 0.15 - back(axis);
+    const at = (t, d) => {
+      const u = t / length, x = axis + d * (1 + 0.18 * (1 - u));
+      return [x, back(x) * (1 - u) + (lip(x) + 0.15) * u];
+    };
+    avenues.landings.push({ at, width: 2 * half, length, files: 6 });
+  }
+  bank.push([71, curbLine(71)]);
+  finish(true);
+}
+
 export function plazaApproach(avenues, kerbs, road, mass) {
   monticello(avenues, kerbs, road, mass);
   buteLanding(avenues, kerbs, road, mass);
@@ -304,7 +352,6 @@ export function plazaApproach(avenues, kerbs, road, mass) {
   // between them opens up for two short crossovers by the lobby.
   const north = [[-73.37, 108.22], [-68.53, 108.16], [-31.98, 108.06], [-11.72, 108.11], [6.13, 108.08], [74.62, 108.29]];
   const south = [[-71.31, 116.34], [-11.89, 116.84], [5.49, 117], [18.62, 117.09], [74.69, 116.81]];
-  const rim = north.map(([x, z]) => [x, z - 3.9]);
   // Beyond the plaza crossing the two lanes converge slightly. Stop
   // the narrow island short of the drive opposite the Academy.
   north.push([83.14, 108.22], [145.86, 108.33]);
@@ -334,13 +381,7 @@ export function plazaApproach(avenues, kerbs, road, mass) {
   for (const [l, r] of [[-77, -68], [-15.6, -8], [2.25, 9.5], [71, 89.8], [142.8, 150.4]]) {
     road.ribbon([[l, 112.5], [r, 112.5]], 3.4, false);
   }
-  rim[0][0] = -70;
-  rim[rim.length - 1][0] = 71;
-  kerbs.ribbon(rim, 0.72, false);
-  const terrace = rim.map(([x, z]) => d => [x, z + 0.15 - d]);
-  sidewalkCurb(mass, terrace, 0.3, true, false);
-  avenues.borders.push({ stations: terrace, width: 0.3 });
-  avenues.brick.shape([[-71, 102.2], [71, 102.2], ...rim.slice().reverse()]);
+  terraceLandings(avenues, kerbs, road, mass, north, level);
   // Follow the south carriageway to the loading apron at 440. Keep the
   // two crossing heads flush and drop the last stone at the driveway.
   const bank = [-67, -32, -14.7].map(x => d => [x, level(south, x) + 3.75 + d]);

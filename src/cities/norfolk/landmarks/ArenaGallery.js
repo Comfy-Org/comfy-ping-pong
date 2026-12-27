@@ -10,7 +10,7 @@ import { Parts } from './parts.js';
 const GALLERY = 3.96;
 const PANES = 8; // panes between successive forks
 
-export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
+export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolBay) {
   const facade = new Facade();
   const { frames, bands: reveals, light, glass: panes } = facade;
   const decks = new Parts(), lining = new Parts(), metal = new Parts(), canopy = new Parts();
@@ -98,7 +98,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     return new THREE.ExtrudeGeometry(outline, { depth: bladeHead - GALLERY, bevelEnabled: false })
       .rotateX(-Math.PI / 2).translate(0, GALLERY, 0);
   }
-  const major = blade(0.11, 0.105);
+  const major = blade(0.15, 0.14);
   const minor = blade(0.078, -0.045);
 
   // Two low horizontal rails return into the posts behind the lower
@@ -107,9 +107,10 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     0.073, PANES, 1, true, -step / 2, step);
   const floor = [[4.61, -0.52], [1.66, -0.52], [1.66, 0], [4.61, 0]]
     .map(([depth, dy]) => new THREE.Vector2(radius - depth, GALLERY + dy));
+  const hasDoors = i => i === poolBay || i % 6 === 4;
   for (let i = 0; i < bays; i++) {
     const axis = i * step, turn = Math.PI / 2 - axis;
-    const entry = i % 6 === 4;
+    const entry = hasDoors(i);
     const start = axis - step / 2;
     // Bronze backing above the walk, lighter satin panels over the
     // doors. Both sit behind the same uninterrupted smoked glass.
@@ -134,7 +135,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     // Set the lower wall behind the slab edge, bringing the last
     // light back out to each entrance. Keep the gallery continuous.
     const jamb = j => {
-      const atDoor = (i % 6 === 3 && j === PANES) || (i % 6 === 5 && j === 0);
+      const atDoor = (hasDoors(i + 1) && j === PANES) || (hasDoors(i - 1) && j === 0);
       return atDoor ? 0.64 : 0.78;
     };
     for (let j = 0; j < PANES; j++) {
@@ -150,9 +151,9 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
       const [x, , z] = at(a, 0, 0);
       fins.add((primary ? major : minor).clone(), x, 0, z, Math.PI / 2 - a);
       pane(a, 0.32, 0.32, head + 0.08, GALLERY - 0.07, entry ? 1.1 : 0.54);
-      const nose = primary ? -0.105 : 0.045;
-      box(fins, a, (nose + 0.4) / 2, head, primary ? 0.11 : 0.078, GALLERY - head, 0.4 - nose);
-      box(frames, a, nose, head, primary ? 0.094 : 0.061, bladeHead - head, 0.032);
+      const nose = primary ? -0.14 : 0.045;
+      box(fins, a, (nose + 0.4) / 2, head, primary ? 0.15 : 0.078, GALLERY - head, 0.4 - nose);
+      box(frames, a, nose, head, primary ? 0.13 : 0.061, bladeHead - head, 0.032);
       box(frames, a, 1.18, GALLERY, 0.075, 1.07, 0.075);
       if (!entry) {
         pane(a, jamb(j), jamb(j + 1), 0.2, head, tint * 0.68, true);
@@ -217,7 +218,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing) {
     }
 
     if (!entry) continue;
-    addEntrance({ facade, fins, decks, metal, canopy, doors, apron, joints }, cx, cz, radius, turn, step, height);
+    addEntrance({ facade, fins, decks, metal, canopy, doors, apron, joints }, cx, cz, radius, turn, step, height, i === poolBay);
   }
 
   const glass = doors.mesh(entranceGlass(), 'Arena vestibule glass');
