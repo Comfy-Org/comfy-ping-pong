@@ -67,9 +67,8 @@ function railAxis(f) {
   return f.charlotte ? 5.18 : f.width / 4;
 }
 
-// The three stages at Monticello carry the plaza brick down between
-// the flights. Continue the stone margins beside each cheek and rail,
-// with a recessed joint between the limestone and the clay field.
+// Where the plaza brick continues onto a landing, frame the field
+// with limestone margins and a recessed joint against the clay.
 export function tier(f, parts, back, front, level, width, axis) {
   const inset = 0.42, joint = 0.055;
   const outline = d => {
@@ -89,7 +88,9 @@ export function tier(f, parts, back, front, level, width, axis) {
 }
 
 export function entranceStep(f, parts, back, front, end, level, y, rise, onTerrace) {
-  const rail = railAxis(f), bed = f.charlotte ? 0.24 : 0.18;
+  // At Monticello keep the whole flight in pale stone, with just
+  // two broad granite bands running continuously under the rails.
+  const rail = railAxis(f), bed = f.grand ? 0.31 : f.charlotte ? 0.24 : 0.18;
   // Along Saint Pauls the granite follows the outer cheeks instead of
   // an interior rail. Keep the rest level and carry brick over the head.
   const half = f.width / 2;
@@ -103,7 +104,7 @@ export function entranceStep(f, parts, back, front, end, level, y, rise, onTerra
     const slab = stairSlab(front, end, level, y, rise, width);
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
     if (front <= back) continue;
-    if ((f.grand || f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
+    if ((f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
     else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
 }
@@ -143,6 +144,7 @@ function barrier(f, colliders, name, a, b, offset, half) {
 // actual stepped surface, including the final drop to street level.
 function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
   const inset = f.charlotte ? 0.11 : 0.33;
+  const stringer = f.charlotte || f.grand;
   const profile = f.profile.map(([t, y]) => [Math.max(inset, Math.min(f.end - inset, t)), y]);
   barrier(f, colliders, 'rail', inset, f.end - inset, offset, f.charlotte ? 0.17 : 0.1);
   for (let i = 1; i < profile.length; i++) {
@@ -154,7 +156,12 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
       batch.add(casting([[h + bottom, width, len, 0, 0, slope], [h + top, width, len, 0, 0, slope]], 0.008),
         x, 0, z, f.turn);
     };
-    if (f.charlotte) {
+    if (f.grand) {
+      // Set the dark plinth into the steps. Keep the projecting
+      // shoulder inside the footprint of the existing divider.
+      beam(trim, 0.17, -0.16, 0.21);
+      beam(stone, 0.2, 0.21, 0.26);
+    } else if (f.charlotte) {
       // Sloping cast stringers carry the rail down the two side aisles.
       // Cut the wedges down into the steps to close each sawtooth.
       beam(stone, 0.29, -0.16, 0.16);
@@ -169,11 +176,11 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
       // Set sockets back from the nosing so their whole base bears on stone.
       const station = a + j * len / n;
       const step = f.steps.find(s => station <= s.end);
-      const t = f.charlotte ? station : Math.min(step.end - 0.105, Math.max(step.start + 0.105, station));
+      const t = stringer ? station : Math.min(step.end - 0.105, Math.max(step.start + 0.105, station));
       const [px, pz] = f.at(t, offset);
-      const y = f.charlotte ? y0 + slope * (t - a) + 0.26 : step.y;
+      const y = stringer ? y0 + slope * (t - a) + 0.26 : step.y;
       rails.box(0.079, y0 + slope * (t - a) + 0.8 - y, 0.087, px, y, pz, f.turn);
-      if (f.charlotte) {
+      if (stringer) {
         trim.add(casting([[y - 0.014, 0.18, 0.18, 0, 0, slope], [y + 0.054, 0.18, 0.18, 0, 0, slope]], 0.01),
           px, 0, pz, f.turn);
       } else {
@@ -186,7 +193,7 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
     const a = Math.max(inset, start), b = Math.min(end, f.end - inset);
     if (b <= a) continue;
     const [x, z] = f.at((a + b) / 2, offset);
-    shadows.pad(x, y, z, f.charlotte ? 0.3 : 0.12, b - a, f.turn, 0.25, f.charlotte ? 0.52 : 0.28);
+    shadows.pad(x, y, z, stringer ? 0.3 : 0.12, b - a, f.turn, 0.25, stringer ? 0.52 : 0.28);
   }
 }
 
@@ -272,6 +279,17 @@ function wing(f, side, parts, colliders, shadows, street) {
       [sill - 0.11, span, len - 0.02, 0, 0],
       [sill - 0.025, span, len - 0.02, 0, 0],
       [sill, span - 0.05, len - 0.07, 0, 0]]);
+    // The garden side is one continuous retaining wall. Its sloped
+    // coping descends from the previous terrace to this planter rim.
+    // Carry the web down to the footing inside the existing lawn edge.
+    const rake = ((levels[i - 1]?.y ?? y) - y) / len;
+    const crown = rim + 0.08 + rake * len / 2;
+    const edge = side * (span / 2 - 0.36);
+    const course = (h, w) => [crown + h, w, len, edge, 0, -rake];
+    const wall = (batch, sections) => batch.add(casting(sections, 0.035), px, 0, pz, f.turn);
+    wall(stone, [[street, 0.52, len, edge, 0], course(-0.24, 0.61)]);
+    wall(trim, [course(-0.24, 0.55), course(-0.17, 0.55)]);
+    wall(cap, [course(-0.17, 0.68), course(-0.04, 0.68), course(0, 0.6)]);
     // Splay each fluted face from a recessed granite foot.
     box(trim, width - 0.49, len - 0.55, sill, sill + 0.065);
     const fascia = casting([

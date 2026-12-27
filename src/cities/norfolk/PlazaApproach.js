@@ -79,6 +79,10 @@ function terraceCurb(edge) {
   });
 }
 
+// Shared control points at the toe of the grand stair. Continue the
+// apron past the turn without introducing a seam at the road join.
+const stairBend = [[-90.68, 65.86], [-88.52, 74], [-84.51, 87]];
+
 function monticello({ brick, white, yellow, borders, walks, landings, bars }, kerbs, road, mass) {
   const west = [[-107.86, 69.42], [-105.2, 78], [-102.6, 90], [-101.55, 99],
     [-101.72, 101.3], [-102.5, 103.3], [-104.1, 105.1], [-106.94, 106.2]];
@@ -89,7 +93,7 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
     const t = i / 16, s = 1 - t;
     return [-81.22 * s * s - 2 * 79.51 * s * t - 73.37 * t * t, 104.32 - 5.92 * s * s];
   });
-  const east = [[-90.68, 65.86], [-88.52, 74], [-84.51, 87], [-82.54, 93.8], ...bend, [-70, 104.32]];
+  const east = [...stairBend, [-82.54, 93.8], ...bend, [-70, 104.32]];
   // The inside of the Tide bend opens onto two separate crossings.
   // Swing the lane out from Charlotte on a tangent and meet the
   // surveyed west bank of Monticello before the second landing.
@@ -208,28 +212,53 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
 // Bute meets the grand stair obliquely. Follow the fan of the
 // five-lane road, leaving both ends of the marked crossing flush.
 function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, kerbs, road, mass) {
-  const approach = [[-94.26, 45.43], [-93.8, 48], [-92.85, 53.31], [-92.56, 55.08],
-    [-91.79, 59.91], [-91.64, 60.8], [-90.68, 65.86]];
+  // Ease the carriageway into the dropped stones at the crossing.
+  // Cut the gutter and the asphalt from the same two shoulders.
+  const approach = [[-94.26, 45.43], [-93.8, 48], [-93.36, 50.6], [-92.94, 52.2],
+    [-92.53, 53.43], [-92.3, 54.75], [-91.42, 60.24], [-91.31, 61.24],
+    [-91.28, 62.6], [-91.08, 64], stairBend[0]];
   const bank = terraceCurb(approach);
+  road.shape([[-96, 45.43], ...approach, [-96, 65.86]]);
   kerbs.ribbon(approach, 0.66, false);
-  // Drop both ends towards the zebra. Return the clay soldier courses
-  // along the backs of the new units, clear of the flush granite sill.
-  for (const [stations, before] of [[bank.slice(0, 4), true], [bank.slice(4), false]]) {
-    sidewalkCurb(mass, stations, 0.3, !before, before);
-    borders.push({ stations, width: 0.3 });
+  const north = bank.slice(0, 6), south = bank.slice(6);
+  sidewalkCurb(mass, north, 0.3, false, true);
+  sidewalkCurb(mass, south, 0.3, true, false);
+  for (const stations of [north, south]) borders.push({ stations, width: 0.3 });
+
+  // Cut a full-width stone forecourt between the mapped sidewalk
+  // and the clay margin. The three bays splay independently around
+  // the bend. Only the middle one reaches over the lowered kerb.
+  const walk = plan.paths.find(p => p.id === 400696218);
+  const back = walk.pts.slice(5, 10);
+  function apron(stations, files, crossing = false) {
+    const edge = stations.map(at => at(0.52));
+    const width = edge.at(-1)[1] - edge[0][1], length = 3.4;
+    landings.push({ length, width, files, at(t, d) {
+      const target = edge[0][1] + width / 2 + d;
+      let i = 1;
+      while (i < edge.length - 1 && edge[i][1] < target) i++;
+      const [l, m] = edge[i - 1], [r, n] = edge[i];
+      const lip = l + (r - l) * (target - m) / (n - m);
+      // Rake the joints back from the gutter on the same bearing as
+      // the stair cheeks. Fit the inner cut to each sidewalk segment.
+      const z = target - 0.74;
+      const j = back.findIndex(([, h]) => h > z);
+      const [a, b] = back[j - 1], [c, e] = back[j];
+      const slope = (c - a) / (e - b);
+      const x = a + slope * (z - b) - walk.width / 2 * Math.hypot(1, slope);
+      // Extend the last granite course through the missing curb.
+      if (crossing && t > length - 0.3) {
+        const u = (t - length + 0.3) / 0.3, v = (target - m) / (n - m);
+        const [p, q] = stations[0](0.15), [r, s] = stations[1](0.15);
+        return [lip + (p + v * (r - p) - lip) * u, target + (q + v * (s - q) - target) * u];
+      }
+      const u = t / (crossing ? length - 0.3 : length);
+      return [x + (lip - x) * u, z + (target - z) * u];
+    } });
   }
-  // Cut the first row at the bend in the through walk. Splay the outer
-  // row to the road so the flags stay inside the lowered opening.
-  const [x0, z0] = approach[3], [x1, z1] = approach[4];
-  const length = 3.48, width = 3.6;
-  landings.push({ length, width, at(t, d) {
-    const x = -88.68 + (d < 0 ? 0.174 : 0.234) * d;
-    const u = t / length;
-    // Span the full dropped kerb between the two sloping returns.
-    const v = 0.5 + d / width;
-    const lip = x0 + (x1 - x0) * v, z = 57.37 + d;
-    return [x + (lip - x) * u, z + (z0 + (z1 - z0) * v - z) * u];
-  } });
+  apron(north.slice(-3), 2);
+  apron([north.at(-1), south[0]], 4, true);
+  apron([...south, terraceCurb(stairBend)[1]], 11);
   // The mapped link splits mid-lane. Run a single ladder between
   // the Bute gutters with flags cut to the two sidewalk tangents.
   const axis = edgeFrame([-120.74, 43.91], [-119.06, 51.32]);
@@ -243,7 +272,7 @@ function buteLanding({ brick, walks, borders, landings, crossingBed, bars }, ker
   } });
   landings.push({ length: 4.1, width: 3.2, at: (t, d) => axis.point(axis.length + 4.1 - t, -d) });
   // Match the far end of the grand stair crossing to the dropped kerb.
-  landings.push({ length: 4.1, width, at: (t, d) => [-114.23 + t - 0.22 * d, 58.58 - d] });
+  landings.push({ length: 4.1, width: 3.6, at: (t, d) => [-114.23 + t - 0.22 * d, 58.58 - d] });
   kerbs.ribbon([[-109.53, 62.1], [-107.86, 69.42]], 0.66, false);
   // GranbyStreet builds the shared Bute mouth and the opposite
   // gutter from the mapped service lane. Keep a single carriageway.

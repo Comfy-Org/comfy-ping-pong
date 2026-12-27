@@ -343,8 +343,9 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
 
   // Shade trees stop at the ends of the stepped beds. Leave the
   // view across all three landings open from the Bute crossing.
-  for (const [px, pz] of [[-81, 19], [-79, 28], [-77.5, 37], [-71.5, 83], [-70, 91]]) {
-    tree(px, pz, 1.26, 4.96);
+  for (const [px, pz, size] of [[-81, 19, 1.46], [-79, 28, 1.68], [-77.5, 37, 1.56],
+    [-71.5, 83, 1.62], [-70, 91, 1.48]]) {
+    tree(px, pz, size, 4.96);
   }
 
   // The row beside the garage follows the diagonal retaining wall
