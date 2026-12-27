@@ -308,20 +308,15 @@ const COMPACT_BLOCK = COMPACT_RUN * COMPACT_RUNS_PER_BLOCK;
 function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
   const { index, attributes: { position }, drawRange: { count } } = geometry;
   const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
-  // Keep views into ordinary index buffers so a camera turn copies changed
-  // runs in bulk, without allocating subarrays or decoding each index again.
+  // Keep the original indices available for restoring displaced ranges.
   const source = indices || (index && ArrayType.from({ length: index.count }, (_, i) => index.getX(i)));
-  const runs = source && boxes.map((_, i) => {
-    const from = start + i * step;
-    return source.subarray(from, Math.min(end, from + step));
-  });
   const data = new ArrayType(source ?? position.count);
   if (!source) for (let i = 0; i < data.length; i++) data[i] = i;
   const packed = new BufferAttribute(data, 1).setUsage(DynamicDrawUsage);
   geometry.setIndex(packed);
-  // Ranges stay in source order. Store how many ranges were skipped before
-  // each slot, so a zero-filled buffer already describes the initial draw.
-  const offsets = boxes.length <= 65536 ? new Uint16Array(boxes.length) : new Uint32Array(boxes.length);
+  // Until a range moves, every slot has zero skipped ranges before it.
+  // Hidden batches and draws of an unchanged prefix need no tracking.
+  let offsets, runs;
   const groups = runBounds(boxes, COMPACT_RUN);
   const blocks = runBounds(groups, COMPACT_RUNS_PER_BLOCK);
   // Static camera-only indices depend solely on the watched frustum.
@@ -371,10 +366,19 @@ function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
         }
         const from = start + i * step, length = Math.min(step, end - from);
         const skipped = i - slot;
-        if (offsets[slot] !== skipped) {
+        if ((offsets?.[slot] ?? 0) !== skipped) {
+          if (!offsets) {
+            offsets = boxes.length <= 65536 ? new Uint16Array(boxes.length) : new Uint32Array(boxes.length);
+            if (source) runs = new Array(boxes.length);
+          }
           offsets[slot] = skipped;
-          if (runs) data.set(runs[i], next);
-          else for (let j = 0; j < length; j++) data[next + j] = from + j;
+          if (runs) {
+            // Cache a view only on the first bulk copy of this source range.
+            runs[i] ??= source.subarray(from, from + length);
+            data.set(runs[i], next);
+          } else {
+            for (let j = 0; j < length; j++) data[next + j] = from + j;
+          }
           first = Math.min(first, next);
           last = next + length;
         }
