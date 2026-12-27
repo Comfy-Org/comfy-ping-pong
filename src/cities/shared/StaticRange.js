@@ -14,6 +14,13 @@ function nextBoundary(group, size, stop, direction) {
   return direction > 0 ? Math.min(stop, (group + 1) * size) : Math.max(stop, group * size - 1);
 }
 
+// Consecutive frames and pass restores often share a draw window. Compare
+// the live range so an index upload can still change what occupies it.
+function setWindow(geometry, start, count) {
+  const range = geometry.drawRange;
+  if (range.start !== start || range.count !== count) geometry.setDrawRange(start, count);
+}
+
 export function checkRangeSize(size = PRIMITIVES) {
   if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('Invalid city chunk rangeSize');
   return size;
@@ -75,7 +82,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   geometry.setIndex(index);
   geometry.boundingBox = source.boundingBox;
   geometry.boundingSphere = source.boundingSphere;
-  geometry.setDrawRange(start, drawRange.count);
+  setWindow(geometry, start, drawRange.count);
   if (compact) {
     return { bounds, geometry, update: compactDraw(geometry, boxes, start, end, step) };
   }
@@ -143,14 +150,14 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   }
   function draw(lo, hi) {
     const first = Math.min(end, start + lo * step);
-    geometry.setDrawRange(first, Math.min(end, start + hi * step) - first);
+    setWindow(geometry, first, Math.min(end, start + hi * step) - first);
   }
   function update(view, shadow, pass) {
     // A mixed group can contain both a solid frame and non-casting glass.
     if (pass?.castersOnly && !mesh.castShadow) shadow = null;
     watched = shadow && pass;
     if (!view) {
-      geometry.setDrawRange(start, drawRange.count);
+      setWindow(geometry, start, drawRange.count);
       return true;
     }
     if (watched && mesh.onBeforeRender === Object3D.prototype.onBeforeRender &&
@@ -263,7 +270,7 @@ function compactDraw(geometry, boxes, start, end, step) {
       }
     }
     if (first < last) queueUpload(packed, first, last);
-    geometry.setDrawRange(start, view ? next - start : count);
+    setWindow(geometry, start, view ? next - start : count);
     return slot > 0;
   };
 }

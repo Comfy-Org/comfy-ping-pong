@@ -699,6 +699,33 @@ test('fine ranges skip gaps in sparse ground without changing a shared default b
   assert.deepEqual(fine.geometry.drawRange, source.drawRange);
 });
 
+test('unchanged draw windows skip writes while equal-length cuts still update indices and offsets', t => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 0, 1, 20, 0, 0, 21, 0, 0, 20, 0, 1,
+  ], 3));
+  const trimmed = new Mesh(source), packed = new Mesh(source);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('wall', trimmed, { cullRanges: true, rangeSize: 1 });
+  chunks.addStatic('paint', packed, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const trim = t.mock.method(trimmed.geometry, 'setDrawRange');
+  const pack = t.mock.method(packed.geometry, 'setDrawRange');
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(0), slice(0));
+  chunks.update(at(0), slice(0));
+  chunks.update(at(20), slice(20));
+  assert.equal(trim.mock.callCount(), 2);
+  assert.equal(pack.mock.callCount(), 1);
+  assert.deepEqual(trimmed.geometry.drawRange, { start: 3, count: 3 });
+  assert.deepEqual([...packed.geometry.index.array.slice(0, 3)], [3, 4, 5]);
+  assert.deepEqual(packed.geometry.index.updateRanges, [{ start: 0, count: 3 }]);
+  chunks.update(at(0));
+  chunks.update(at(0));
+  assert.equal(trim.mock.callCount(), 3);
+  assert.equal(pack.mock.callCount(), 2);
+  assert.deepEqual(trimmed.geometry.drawRange, source.drawRange);
+  assert.deepEqual(packed.geometry.drawRange, source.drawRange);
+});
+
 test('compact ground skips interior gaps in order and reuses a stable index on turns', () => {
   const positions = [];
   for (const x of [0, 0, 20, 20, 1]) positions.push(x, 0, 0, x + 1, 0, 0, x, 0, 1);
