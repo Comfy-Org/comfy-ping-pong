@@ -225,8 +225,11 @@ function compactDraw(geometry, boxes, start, end, step) {
       stop = Math.min(base + RANGES_PER_RUN, boxes.length);
       const bounds = groups[base / RANGES_PER_RUN];
       if (view && bounds && !view.intersectsBox(bounds)) continue;
+      // Once the whole run is inside, its members need no more plane tests.
+      // Custom views that only provide intersectsBox still test each range.
+      const inside = bounds && view?.containsBox?.(bounds);
       for (let i = base; i < stop; i++) {
-        if (view && !view.intersectsBox(boxes[i])) continue;
+        if (view && !inside && !view.intersectsBox(boxes[i])) continue;
         const from = start + i * step, length = Math.min(step, end - from);
         if (slots[slot] !== i) {
           slots[slot] = i;

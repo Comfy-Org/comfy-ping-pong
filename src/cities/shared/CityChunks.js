@@ -3,6 +3,20 @@ import { levelAt } from './DistanceLOD.js';
 import { staticInstances } from './StaticInstances.js';
 import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
 
+class CameraFrustum extends Frustum {
+  corner = new Vector3();
+
+  // Test the corner with the smallest signed distance to each plane.
+  containsBox({ min, max }) {
+    for (const plane of this.planes) {
+      const { x, y, z } = plane.normal;
+      this.corner.set(x > 0 ? min.x : max.x, y > 0 ? min.y : max.y, z > 0 ? min.z : max.z);
+      if (plane.distanceToPoint(this.corner) < 0) return false;
+    }
+    return true;
+  }
+}
+
 /**
  * One manifest per street, in world coordinates. The parent owns the meshes.
  *
@@ -199,7 +213,7 @@ export class CityChunks {
    * Call the returned function when leaving the street.
    */
   watch(scene, camera, source) {
-    const view = new Frustum(), matrix = new Matrix4(), position = new Vector3();
+    const view = new CameraFrustum(), matrix = new Matrix4(), position = new Vector3();
     const light = source?.isDirectionalLight ? source : null;
     const shadow = light ? light.shadow : source;
     const sun = shadow?.isDirectionalLightShadow ? shadow : null;

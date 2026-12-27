@@ -594,6 +594,41 @@ test('compact ground skips interior gaps in order and reuses a stable index on t
   assert.equal(mesh.geometry.attributes.position, source.attributes.position);
 });
 
+test('compact runs inside the camera skip member checks while crossing runs still clip on turns', () => {
+  const positions = [];
+  for (let i = 0; i < 35; i++) {
+    const x = i - 7.75;
+    positions.push(x, 0, -10, x + 0.25, 0, -10, x, 1, -10);
+  }
+  const scene = new Scene(), camera = new PerspectiveCamera(90, 1, 1, 100);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(scene, []);
+  chunks.addStatic('panels', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const stop = chunks.watch(scene, camera);
+  const draw = (x, first, count) => {
+    camera.position.x = x;
+    camera.updateMatrixWorld();
+    scene.onBeforeRender(null, scene, camera);
+    const { index, drawRange } = mesh.geometry;
+    assert.equal(drawRange.count, 3 * count);
+    assert.deepEqual([...index.array.slice(0, drawRange.count)], Array.from({ length: 3 * count }, (_, i) => 3 * first + i));
+  };
+  draw(0, 0, 18);
+  draw(16, 14, 20);
+  draw(30, 28, 7);
+  stop();
+
+  const view = new Box3(new Vector3(-10, -10, -20), new Vector3(10, 10, 0));
+  let tests = 0;
+  view.intersectsBox = box => {
+    tests++;
+    return Box3.prototype.intersectsBox.call(view, box);
+  };
+  chunks.update(at(0), view);
+  assert.ok(tests < 25, 'only the middle run needs individual range tests');
+  assert.equal(mesh.geometry.drawRange.count, 18 * 3);
+});
+
 test('compact batches skip hidden groups and keep visible ranges in order across a short tail', () => {
   const first = 255, tail = 4096;
   const positions = [];
