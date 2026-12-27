@@ -75,7 +75,8 @@ export function promenade({ walks, downtown, crossingBed, bars, trees }, garden)
   pave([[-174, 676], [-175, 742]]);
   // The narrower Granby run south of Plume follows the garage in GranbyStreet.
   pave([[-317, 427], [-317, 478], [-317, 513]]);
-  pave([[-315, 526], [-310, 602], [-311, 681]]);
+  // The Boush court walk and its Brooke crossing are fitted in BoushStreet.
+  pave([[-310.19, 617.2], [-311, 681]]);
   pave([[-312, 700], [-317, 752], [-319, 852]]);
   pave([[-296, 852], [-235, 852], [-176, 853]]);
   pave([[-317, 789], [-348, 790], [-375, 790], [-428, 790]], 4);

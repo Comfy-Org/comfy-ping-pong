@@ -1,4 +1,4 @@
-import { panels } from './props/WalkRuns.js';
+import { banks, panels } from './props/WalkRuns.js';
 import { charlotteDoors } from './landmarks/CharlotteApartments.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -102,7 +102,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   island(282, 375);
   island(385, 417);
   island(766, 845);
-  plumeApproach(avenues, kerbs, asphalt, mass);
+  plumeApproach(avenues, kerbs, asphalt, mass, turf, shadows);
   mainBlock(avenues, kerbs, asphalt, mass);
   watersideBend(roads, avenues, kerbs, asphalt, mass);
   for (const [a, b] of [[375, 385], [417, 427.6]]) {
@@ -1506,7 +1506,7 @@ function watersideBend(roads, { grass, brick, downtown, walks, yellow, white, ba
 // Join the two retained one-way centrelines from Brooke to the
 // Plume crossing. The through lanes bend along the harbour. Run the
 // turn pocket out on the tower side, where the footway pinches.
-function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, crossingBed }, kerbs, asphalt, mass) {
+function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, crossingBed }, kerbs, asphalt, mass, turf, shadows) {
   const west = [[-308.46, 603], [-308.24, 627.6], [-308.9, 677], [-309.86, 700], [-314.98, 751.2]];
   const east = [[-292.4, 603], [-291.22, 620], [-291.83, 655], [-292.98, 678],
     [-293.25, 696.4], [-295.54, 725], [-298.04, 740], [-297.1, 751.2]];
@@ -1514,14 +1514,41 @@ function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, c
   // Carry the asphalt up to the tip of the Tazewell median. The
   // east lane drops in width as it approaches the Brooke turning.
   const approach = [[-294.11, 543], [-293.48, 559.5], [-293.12, 579], [-292.34, 597]];
-  asphalt.shape([[-310, 539.52], [-296, 539.52], ...approach, east[0], west[0]]);
+  const court = [[-312.04, 526.65], [-311.54, 530.31], [-311.12, 539.52], [-308.57, 601.9]];
+  asphalt.shape([...court.slice(2), west[0], east[0], ...approach.slice().reverse(), [-294.27, 539.52]]);
+  asphalt.shape([...court.slice(0, 3), [-306.03, 539.52], [-307, 526.65]]);
   brick.shape([...approach, [-284, 599], [-284, 543]]);
-  brick.shape([[-310.5, 542], [-308.37, 603], [-317, 603], [-320, 542]]);
   gutter(approach.slice(0, 3).concat([[-292.58, 592]]), 1);
-  gutter([[-310.99, 542], [-308.57, 601.9]], -1);
   panels(downtown, [[-289.49, 543], [-288.37, 590.2]], 2.4);
+
+  // Fill the apron up to the clipped entrance and carry the brick
+  // around Brooke. Keep the two ramps level between the raised runs.
+  const turn = [court.at(-1), ...curve([-308.53, 605], [-308.39, 608.13], [-311.2, 608.13])];
+  const brooke = [[-380, 608.46], [-364.47, 608.38], [-315.04, 608.15]];
+  asphalt.shape([...turn, [-311.2, 610.6], [-306, 610.6], [-306, 601.9]]);
+  brick.shape([[-358, 521.94], [-312.15, 521.94], ...court, ...turn.slice(1), ...brooke.slice().reverse(),
+    [-380, 596], [-321, 596], [-321, 527.8], [-358, 531.2]]);
+  for (const [line, side] of [[court, -1], [brooke, 1]]) {
+    banks(mass, borders, line, 0, [side]);
+    kerbs.ribbon(line, 0.72, false);
+  }
+  kerbs.ribbon(turn, 0.72, false);
+  flags([[-377.8, 602.1], [-369.82, 602.92], [-314.14, 604.72]], 2.86);
+  flags([[-317.24, 526], [-311.95, 603]], 3);
+  // Planting runs along the wall, on the far side of both clear walks.
+  // Leave full brick aprons at the entrance, breaks in the bays and corners.
+  const { ring } = building(407401877);
+  const { point: p } = edgeFrame(ring[18], ring[19]);
+  const angle = Math.atan2(ring[19][0] - ring[18][0], ring[19][1] - ring[18][1]);
+  for (const [a, b] of [[0.6, 7.9], [10.1, 17.2], [19.6, 31], [34.3, 45.6], [48.4, 54.6]]) {
+    turf.shape([p(a, 0), p(a, 1.5), p(a + 0.47, 1.97), p(b - 0.47, 1.97), p(b, 1.5), p(b, 0)]);
+    const [x, z] = p((a + b) / 2, 0.16);
+    shadows.pad(x, STREET, z, 0.42, b - a, angle, 0.78, 0.55);
+  }
+  // Connect the return to the south walk without painting over the ladder.
+  flags([[-312.76, 614.1], [-310.19, 617.2]], 2.46);
   // The brick field extends to the walls. The scored slabs on the
-  // west side are part of the continuous walk to the museum quay.
+  // west side continue to the museum quay.
   brick.shape([...west, [-323, 751.2], [-319, 704], [-314, 695], [-316, 676], [-325, 676], [-325, 617], [-312, 617]]);
   brick.shape([...east, [-254, 748], [-254, 744], [-289, 742], [-281, 694],
     [-258, 687], [-258, 669], [-276, 655], [-278, 602]]);
@@ -1539,10 +1566,10 @@ function plumeApproach({ brick, walks, downtown, borders, white, yellow, bars, c
   roundedCurb([[-291.1, 749.06], [-278.3, 748], [-265, 747.4]], kerbs, mass);
 
   // Split the paving at every landing and leave the garage apron flush.
-  const flags = (points, width) => {
+  function flags(points, width) {
     panels(downtown, points, width);
     walks.ribbon(points, width, false);
-  };
+  }
   // Stop the paving just short of the water. A continuous length
   // of flags ties the river side of the utility house to Plume.
   flags([[-321.5, 708], [-325.4, 742], [-325.5, 751]], 2.8);

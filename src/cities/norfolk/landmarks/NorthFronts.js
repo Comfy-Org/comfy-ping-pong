@@ -323,7 +323,7 @@ export function northFronts(mass, glass, ring, id, top, base = 0, floors = 0) {
     } else if (id === 408624594) {
       deck(glass, f, top, 4, i === 6);
     } else if (id === 407401875) church(mass, glass, f, i);
-    else if (id !== 407401877) podium(mass, glass, f, id, i, top);
+    else podium(mass, glass, f, id, i, top);
   });
   return spans;
 }

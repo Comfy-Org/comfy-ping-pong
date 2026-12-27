@@ -1,3 +1,4 @@
+import { boushCourt } from './BoushCourt.js';
 import { artsEdge, artsFront } from './MonticelloArts.js';
 import { FRONTAGE } from '../materials.js';
 import { bellTower, churchyard } from './SaintPaulsChurch.js';
@@ -25,8 +26,8 @@ function parkingRows({ band }, top, start, count, depths) {
 // heights are estimates by use and storey count where OSM has no height.
 // A null height takes the mapped top, less any rise given for the roof.
 const blocks = new Map([
-  // Court apartments, garage and the narrow lots either side of Tazewell.
-  [407401877, [null, red, 2.6]], [408624594, [13.4, precast]],
+  // Garage and the narrow lots either side of Tazewell.
+  [408624594, [13.4, precast]],
   [408624584, [11.2, brown]], [408624583, [8.3, clay]],
   [408624582, [11.5, buff]], [408624581, [14.8, red]],
   [408624578, [16.2, brick[0]]], [408624579, [11.7, brown]],
@@ -68,6 +69,10 @@ function ribbons(mass, ring, base, top, floors, span, spans) {
 }
 
 export function northEdge(mass, bricks, decks, b, glass) {
+  if (b.id === 407401877) {
+    boushCourt(mass, bricks, glass, decks, b.ring);
+    return true;
+  }
   if (granbyTazewell(mass, bricks, decks, b, glass)) return true;
   if (b.id === 408721995) {
     wellsTheatre(mass, bricks, glass, decks, b.ring);
@@ -82,7 +87,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
   const masonryWall = [red, clay, brown, buff, ...brick].includes(tone);
 
   // The foundation, main wall and cap all follow the original polygon,
-  // including the inner faces of the apartment court and the arts recess.
+  // including the inner faces of the arts recess.
   const arts = artsEdge(id);
   if (arts >= 0) artsFront(mass, bricks, glass, ring, arts, eaves, tone);
   else mass.block(ring, { top: eaves, tone, roof: roofs[1] });
@@ -95,17 +100,14 @@ export function northEdge(mass, bricks, decks, b, glass) {
     mass.panel(a, next, 0, 0.58, bronze, 0.056, foot);
     mass.panel(a, next, eaves - 0.44, eaves, cornice, 0.056, lintel);
   });
-  if (id === 407401877) ribbons(mass, ring, 0, eaves, 3, 5.5);
-  else {
-    const spans = northFronts(mass, glass, ring, id, eaves);
-    if (!garage) distantFront(mass, { ring, id, top: eaves }, 0, (i, j) => {
-      const detail = spans[i];
-      if (!detail) return false;
-      const pitch = detail.length / Math.round(detail.length / 5.5);
-      return (j + 1) * pitch > detail.start && j * pitch < detail.end;
-    });
-  }
-  if (b.area > 450 && !garage && id !== 407401877 && id !== 407401875) {
+  const spans = northFronts(mass, glass, ring, id, eaves);
+  if (!garage) distantFront(mass, { ring, id, top: eaves }, 0, (i, j) => {
+    const detail = spans[i];
+    if (!detail) return false;
+    const pitch = detail.length / Math.round(detail.length / 5.5);
+    return (j + 1) * pitch > detail.start && j * pitch < detail.end;
+  });
+  if (b.area > 450 && !garage && id !== 407401875) {
     roofSheets(decks, ring, eaves + 0.035, 0, 0.92);
   }
 
@@ -145,12 +147,6 @@ export function northEdge(mass, bricks, decks, b, glass) {
       base, high, slate, { cap: true });
   };
   switch (id) {
-    case 407401877: // Keep the courtyard open between the four roof runs.
-      hip(25, 0.3, 15.2, 0.1, 66.2, b.top);
-      hip(25, 15.2, 43.2, 53.2, 68.3, b.top);
-      hip(25, 43.2, 58.4, 1.5, 68.3, b.top);
-      hip(25, 24.3, 43.2, 1.5, 16.6, b.top);
-      break;
     case 408624594:
       step(wall(6).rect(4, 12, -4, -21), 16.1, brown);
       parkingRows(wall(6), eaves, 14, 7, [2, 13.4, 18.5, 30]);
