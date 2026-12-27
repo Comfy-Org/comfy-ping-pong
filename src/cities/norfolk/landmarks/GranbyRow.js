@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { marquee, theatreDoors, theatrePier } from './GranbyTheatre.js';
 import { FRONTAGE } from '../materials.js';
 import { roofSheets } from './parts.js';
 import { around, lights, brickBlock, brickFace, canopy, face, shopWindows, windowBay } from './StreetFront.js';
@@ -579,7 +580,7 @@ function stageHouse({ mass, brick }, ring, f, top, decks) {
 // Granby Theater. The three bays sit behind the four stone piers.
 // Cut the centre right back to the doors under the projecting marquee.
 function theatre(granby, { ring, top }, panes, decks, limestone) {
-  const { mass, lamps, stone } = granby;
+  const { mass, stone } = granby;
   const f = face(mass, ring[1], ring[2]);
   const { point, band, panel, length: w } = f;
   const c = w / 2, half = 2.91, l = c - half, r = c + half;
@@ -595,21 +596,18 @@ function theatre(granby, { ring, top }, panes, decks, limestone) {
     point(r - reveal, back), point(r, inset), point(w, inset)];
   mass.block([ring[0], ...cut, ...ring.slice(3, 6)], { top, tone: precast, roof: roofs[1], edges: false });
   const entry = face(mass, cut[2], cut[3]);
-  const pitch = entry.length / 4;
   for (const i of [1, 3]) {
     const cheek = face(mass, cut[i], cut[i + 1]);
     brickFace(limestone, cut[i], cut[i + 1], 3.24, lintel, 0, { scale: 5 });
     cheek.band(0, cheek.length, 0, 0.36, 0.07, slate);
     cheek.band(0, cheek.length, 3.14, 3.29, 0.13, bronze);
+    // Empty bronze cases on the two returns, clear of the doors.
+    const mid = cheek.length / 2;
+    cheek.band(mid - 0.52, mid + 0.52, 0.76, 2.49, 0.113, bronze);
+    cheek.panel(mid - 0.481, mid + 0.481, 0.802, 2.45, shop, 0.121);
+    panes.panel(cheek.point(mid - 0.46), cheek.point(mid + 0.46), 0.824, 2.426, tires, 0.129, recess);
   }
-  entry.band(0, entry.length, 0, 3.45, 0.04, tires);
-  lights(panes, entry, 0, entry.length, 0.16, 2.58, 4, bronze);
-  lights(panes, entry, 0, entry.length, 2.58, 3.42, 4, bronze, 2);
-  for (let i = 0; i <= 4; i++) {
-    const x = i * pitch;
-    entry.band(x - 0.057, x + 0.057, 0, 3.42, 0.15, bronze);
-    if (i % 2) for (const t of [x - 0.18, x + 0.18]) entry.band(t - 0.025, t + 0.025, 0.81, 1.63, 0.24, silver);
-  }
+  theatreDoors(panes, entry);
   mass.block(cut.slice(1, 5).reverse(), { base: 3.42, top, tone: recess, soffit: true, edges: false });
   band(l, r, 3.23, 4.21, 0.09, lintel, inset);
   brickFace(limestone, point(l, 0.09), point(r, 0.09), 4.21, lintel, 3.23, { scale: 6 });
@@ -620,29 +618,32 @@ function theatre(granby, { ring, top }, panes, decks, limestone) {
     const wall = face(mass, point(start, inset), point(end, inset));
     const pitch = wall.length / 3;
     lights(panes, wall, 0, wall.length, 0.31, 2.56, 3, lintel, 2);
-    for (const [y, head] of [[2.67, 4.19], [5.19, 7.13]]) {
-      lights(panes, wall, 0, wall.length, y, head, 9, lintel, 1);
-      for (let k = 1; k < 3; k++) {
-        const h = y + (head - y) * k / 3;
-        wall.band(0, wall.length, h - 0.026, h + 0.026, 0.12, lintel);
-      }
+    // A clear pane under each six-light transom. The upper sashes
+    // have twelve lights apiece, divided by a heavier meeting rail.
+    lights(panes, wall, 0, wall.length, 2.67, 3.36, 3, lintel, 1);
+    lights(panes, wall, 0, wall.length, 3.36, 4.19, 9, lintel, 1);
+    lights(panes, wall, 0, wall.length, 5.19, 7.13, 9, lintel, 1);
+    for (const h of [3.36, 3.775, 5.675, 6.16, 6.645]) {
+      const rail = h === 3.36 || h === 6.16 ? 0.043 : 0.018;
+      wall.band(0, wall.length, h - rail, h + rail, 0.12, lintel);
     }
+    for (const x of [0, wall.length - 0.084]) wall.band(x, x + 0.084, 0.31, 7.13, 0.21, lintel);
     for (const x of [pitch, 2 * pitch]) wall.band(x - 0.07, x + 0.07, 0.31, 7.13, 0.19, lintel);
     for (const [base, head] of [[0, 0.31], [2.56, 2.67], [4.19, 5.19], [7.13, 7.92]]) {
       band(start, end, base, head, -0.07, lintel, inset);
       brickFace(limestone, point(start, -0.07), point(end, -0.07), head, lintel, base, { scale: 6 });
       band(start, end, head - 0.1, head, 0.08, precast, -0.1);
     }
+    for (const y of [7.2, 7.71]) band(start, end, y, y + 0.054, 0.02, lintel, -0.08);
+    for (const a of [start, end - 0.05]) band(a, a + 0.05, 7.25, 7.71, 0.02, lintel, -0.08);
   }
   for (const x of [0.39, l - 0.39, r + 0.39, w - 0.39]) {
     band(x - 0.39, x + 0.39, 0, 7.39, 0.12, cornice, inset);
     brickFace(limestone, point(x - 0.39, 0.12), point(x + 0.39, 0.12), 7.39, lintel, 0, { scale: 6 });
     band(x - 0.39, x + 0.39, 0, 0.52, 0.21, precast);
-    band(x - 0.43, x + 0.43, 7.27, 7.49, 0.38, cornice);
-    band(x - 0.51, x + 0.51, 7.49, 7.92, 0.48, precast);
+    theatrePier(granby, f, put, x, x < 1 || x > w - 1);
     for (const s of [-1, 1]) {
       band(x + s * 0.31 - 0.046, x + s * 0.31 + 0.046, 0.52, 7.27, 0.2, lintel);
-      put(stone, new THREE.TorusGeometry(0.145, 0.062, 6, 14), x + s * 0.26, 7.67, 0.5);
     }
   }
 
@@ -671,7 +672,14 @@ function theatre(granby, { ring, top }, panes, decks, limestone) {
   band(0, w, 7.92, 8.21, 0.44, lintel, inset);
   band(0, w, 8.21, 8.86, 0.19, cornice, inset);
   brickFace(limestone, point(0, 0.19), point(w, 0.19), 8.86, lintel, 8.21, { scale: 6 });
-  band(0, w, 8.86, 9.04, 0.52, precast, inset);
+  band(0, w, 8.86, 9.04, 0.43, slate, inset);
+  // Fine dentils below the deeper modillions, with a continuous lip
+  // casting a thin shadow over both orders.
+  for (let i = 0; i < 110; i++) {
+    const x = (i + 0.5) * w / 110;
+    band(x - 0.044, x + 0.044, 8.86, 9.02, 0.526, lintel, 0.419);
+  }
+  band(0, w, 8.997, 9.052, 0.57, precast, 0.4);
   band(0, w, 9.04, 9.39, 0.39, bronze, inset);
   for (let x = 0.19; x < w; x += 0.38) band(x - 0.095, x + 0.095, 9.04, 9.39, 0.79, lintel, 0.37);
   band(0, w, 9.39, 9.61, 0.94, lintel, inset);
@@ -683,25 +691,5 @@ function theatre(granby, { ring, top }, panes, decks, limestone) {
   band(0, w, top + 0.42, top + 0.56, 0.28, lintel, -0.64);
   stageHouse(granby, ring, f, top, decks);
 
-  // The silver drum projects beyond the two reader boards. The
-  // folded wings leave a clear pocket beside the existing tree.
-  const rim = d => {
-    const outline = [point(l - d, 1.36 + d)];
-    for (let i = -6; i <= 6; i++) {
-      const a = i * Math.PI / 16;
-      outline.push(point(c + (0.71 + d) * Math.sin(a), 2.76 + (0.71 + d) * Math.cos(a)));
-    }
-    return [...outline, point(r + d, 1.36 + d), point(r + d, inset), point(l - d, inset)];
-  };
-  for (const [base, height, depth, tone] of [
-    [4.11, 4.26, 0.14, bronze], [4.26, 4.43, 0.18, silver],
-    [4.43, 5.97, 0, lintel], [5.97, 6.06, 0.12, slate], [6.06, 6.21, 0.17, silver],
-  ]) mass.block(rim(depth), { base, top: height, tone, soffit: true, edges: false });
-  for (const y of [4.92, 5.43]) mass.block(rim(0.036), { base: y, top: y + 0.058, tone: slate, edges: false });
-  mass.block(rim(0.093).slice(1, 14), { base: 4.32, top: 6.15, tone: silver, edges: false });
-  for (let j = -5; j <= 5; j++) {
-    for (const d of [-1.7, 0.1, 0.83, 2.63 - Math.abs(j) * 0.3]) {
-      put(lamps, new THREE.SphereGeometry(0.075, 8, 5), c + j * 0.46, d < 0 ? 3.4 : 4.09, d);
-    }
-  }
+  marquee(granby, f, put, l, r, inset);
 }
