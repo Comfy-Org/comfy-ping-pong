@@ -16,7 +16,7 @@ const fronts = new Map([
   [408624584, [3, 2]], [408624583, [0, 4]], [408624582, [3, 2]], [408624581, [2, 3]],
   [408624578, [3, 1]], [408624579, [0]], [408624580, [0]],
   [408624577, [4, 3]], [408624576, [0]], [408624575, [4, 0]],
-  [408721994, [0, 1, 2]], [408721990, [7, 1]], [408721992, [2, 1]],
+  [408721994, [0, 1, 2]], [408721990, [7, 1]],
 ]);
 
 // A few complete OSM polygons continue beyond the survey circle.
@@ -259,7 +259,7 @@ function upper(mass, glass, f, id, base, top, floors) {
 function podium(mass, glass, f, id, i, top) {
   const { length: w, band, panel } = f;
   const museum = id === 407402097, hotel = id === 407402202;
-  const entrance = i === ({ 407402097: 13, 407402144: 2, 407402202: 3, 407402951: 7 })[id];
+  const entrance = i === ({ 407402097: 13, 407402144: 2, 407402202: 3 })[id];
   const n = Math.max(1, Math.round(w / (hotel ? 4.7 : 5.6))), pitch = w / n;
   const floors = Math.max(1, Math.round((top - 4.3) / 3.35)), dy = (top - 4.3) / floors;
   if (hotel) {

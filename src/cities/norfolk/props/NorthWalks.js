@@ -228,7 +228,7 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
     yellow.ribbon(line(0.135), 0.115, false);
     white.ribbon(line(spine.width / 2 - 0.32), 0.14, false);
   }
-  curb(spine, [shops[0], [-167.12, 531.8]]);
+  // GranbyStreet fits the next run to the two offset Brooke ramps.
   curb(west, [stop, [-178.4, 520]]);
   curb(east, [[-157.1, 525.89], row[0]], 1);
   curb(east, [[-157.1, 525.89], [-137.5, 525]], -1);
@@ -241,11 +241,11 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   shop([[-159.64, 529.68], [-151.5, 530.28]]);
   pave(path(613609610).slice(0, 3));
   pave([[-173.06, 452], [-172.84, 511.9], path(1492977167).at(-1)]);
-  pave([[-174.49, 529.23], [-173.39, 532], [-173.38, 581]]);
-  pave([path(1217203290)[0], [-159.71, 581]]);
+  pave([[-174.49, 529.23], [-173.39, 532], [-173.49, 582.8], [-175.22, 586.39]]);
+  pave(path(1217203290));
   // Only trim pavement inside the staggered junction. The straight
   // shop block already has a full road bed and painted lane lines.
-  drive(spine, [...shops.slice(0, -1), endShop]);
+  drive(spine, [...spine.pts.slice(4, 7), endShop]);
   drive(west, [stop, ...w.slice(4)]);
   drive(east, [e[0], e[1], row[0]]);
 

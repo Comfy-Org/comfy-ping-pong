@@ -57,7 +57,7 @@ function hotelCanopy(mass, { rect, band }, x, width) {
 // run out of the circle before the rear of their respective blocks.
 export function civicEntry(mass, f, id, x, pitch, top) {
   const { band, panel } = f;
-  const hotel = id === 407402202, federal = id === 407402951;
+  const hotel = id === 407402202;
   const w = pitch / 2;
   doors(f, x, Math.min(1.13, w - 0.25), t.bronze);
   for (const s of [-1, 1]) {
@@ -67,19 +67,7 @@ export function civicEntry(mass, f, id, x, pitch, top) {
     band(d - 0.218, d + 0.218, 3.01, 3.3, 0.24, t.precast);
   }
   if (hotel) hotelCanopy(mass, f, x, Math.min(4.52, pitch * 0.88));
-  else if (federal) {
-    band(x - pitch * 1.56, x + pitch * 1.56, 3.22, 3.48, 1.94, t.slate);
-    band(x - pitch * 1.56, x + pitch * 1.56, 3.48, 3.68, 1.98, t.silver);
-    for (let i = -4; i <= 4; i++) {
-      const d = x + i * pitch / 3;
-      band(d - 0.052, d + 0.052, 3.14, 3.23, 1.89, t.bronze);
-      band(d - 0.081, d + 0.081, 3.12, 3.15, 1.36, t.shop, 1.14);
-    }
-    for (const s of [-1, 1]) {
-      const d = x + s * pitch * 1.47;
-      band(d - 0.18, d + 0.18, 0, 3.22, 1.52, t.precast, 1.12);
-    }
-  } else {
+  else {
     band(x - pitch * 0.41 - 0.2, x + pitch * 0.41 + 0.2, 3.29, 3.61, 1.23, t.bronze);
     band(x - pitch * 0.41 - 0.28, x + pitch * 0.41 + 0.28, 3.61, 3.76, 1.3, t.lintel);
     // Restrained classical surround on the annex. Keep both end

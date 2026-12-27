@@ -1471,6 +1471,75 @@ function cityHallWalk(paths, { promenade, walks, downtown, borders }, kerbs, asp
   }
 }
 
+// Fit the radius to the skew of the side street. Only raise the
+// lip where the curve lies entirely between pedestrian landings.
+function granbyReturn(mass, borders, kerbs, surface, x, z, sx, sz, slope, radius, raised = false) {
+  const at = (u, v) => [x + sx * u, z + sz * v + slope * u];
+  const arc = Array.from({ length: 9 }, (_, j) => {
+    const angle = j * Math.PI / 16;
+    return d => at(radius - (radius - d) * Math.cos(angle), radius - (radius - d) * Math.sin(angle));
+  });
+  const patch = d => [at(-0.45, -0.45), at(-0.45, radius), ...arc.map(p => p(d)), at(radius, -0.45)];
+  kerbs.shape(patch(0.36));
+  surface.shape(patch(0));
+  if (raised) sidewalkCurb(mass, arc, 0.31);
+  borders.push({ stations: arc, width: raised ? 0.31 : 0 });
+}
+
+// The shop walk is narrow, but the opposite side opens into a brick
+// forecourt. Keep the cross aisles on the same grid as the colonnade.
+function civicWalk({ promenade, walks, downtown, borders, yellow, white, crossingBed },
+  kerbs, asphalt, mass, { turf, shrubs, shadows, street }, buildings) {
+  const { ring } = buildings.find(b => b.id === 407402951);
+  const { point, length } = edgeFrame(ring[6], ring[7]);
+  const bay = length / 9;
+  promenade.shape([[-163.7, 528.3], [-100, 525.9], [-100, 533], [-146.9, 533],
+    [-146.9, 604.5], [-135.6, 604.5], [-135.6, 636.2], [-156, 636.2], [-156, 594], [-163.7, 594]]);
+  promenade.shape([[-214.1, 584], [-178.4, 582], [-178.4, 533], [-171, 531],
+    [-171, 588.54], [-214.1, 589.22]]);
+  const slabs = [];
+  panels(slabs, [[-212.9, 586.06], [-196.1, 585.41], [-177.03, 585.87]], 2.47);
+  for (const run of slabs) downtown.push({ ...run, promenade: true });
+  for (let j = 0; j <= 9; j++) {
+    walks.ribbon([point(j * bay, -2.24), point(j * bay, 8.75)], j === 4 || j === 5 ? 0.52 : 0.28, false);
+  }
+  // Two flanking gardens, with a full bay left open in front of
+  // the entrance canopy. Keep the long through path clear of both.
+  for (const [start, end] of [[0.2, 2.78], [6.22, 8.8]]) {
+    const a = bay * start, b = bay * end;
+    const lawn = [point(a, 2.68), point(a, 7.3), point(a + 0.78, 8.08),
+      point(b - 0.78, 8.08), point(b, 7.3), point(b, 2.68)];
+    turf.shape(lawn);
+    walks.ribbon([...lawn, lawn[0]], 0.34, false);
+    for (let j = 0; j < 15; j++) {
+      const [x, z] = point(a + 1.2 + j * (b - a - 2.4) / 14, 3.9 + 0.18 * Math.cos(j * 2));
+      const h = 0.48 + 0.1 * Math.cos(j);
+      shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(0.84, h, 1.02), x, street + h * 0.54, z, j);
+      shadows.disc(x, street, z, 0.55, 0.92, 0.58);
+    }
+  }
+  turf.shape([[-154.37, 611.5], [-151.5, 608.63], [-140, 608.63],
+    [-140, 632.9], [-154.37, 632.9]]);
+  const [x, z] = point(length / 2, 1.45);
+  shadows.pad(x, street, z, 3.35, 8.1, 0, 1.76, 0.52);
+
+  // Granby runs straight through the stagger at Tazewell. Carry
+  // the centre and edge lines up to the two zebra crossings.
+  const line = (a, b, offset = 0) => [[-167.09 + offset, a], [-167.18 + offset, b]];
+  for (const side of [-1, 1]) {
+    yellow.ribbon(line(532.4, 585.56, 0.135 * side), 0.115, false);
+    white.ribbon(line(532.4, side > 0 ? 592.55 : 585.56, 3.43 * side), 0.14, false);
+    banks(mass, borders, line(531.81, side > 0 ? 592.67 : 585.93), 7.5, [side]);
+  }
+  banks(mass, borders, [[-212.9, 591.38], [-196.11, 590.61], [-177.18, 590.87]], 5, [1]);
+
+  granbyReturn(mass, borders, kerbs, crossingBed, -170.91, 519.15, -1, -1, -0.324, 1.72);
+  granbyReturn(mass, borders, kerbs, crossingBed, -170.91, 524.38, -1, 1, -0.324, 1.97);
+  granbyReturn(mass, borders, kerbs, crossingBed, -163.41, 521.9, 1, -1, 0.436, 1.37);
+  granbyReturn(mass, borders, kerbs, crossingBed, -163.41, 527.37, 1, 1, 0.436, 1.45);
+  granbyReturn(mass, borders, kerbs, asphalt, -170.93, 588.43, -1, -1, -0.01, 2.5, true);
+}
+
 // Turn the shop aprons into Brooke and City Hall. Keep the scored
 // through path inside the brick and the two diagonal landings flush.
 function brookeWalk(paths, avenues, kerbs, asphalt, mass) {
@@ -1487,23 +1556,8 @@ function brookeWalk(paths, avenues, kerbs, asphalt, mass) {
   banks(mass, borders, [[-176.83, 590.87], [-196.11, 590.61], [-212.9, 591.38]], 5, [1]);
   banks(mass, borders, [[-213.13, 674.67], [-179.2, 669.33], [-176.94, 668.95]], 7.5, [1]);
 
-  // The tangent at City Hall follows its skew. Stop at the start
-  // of each apron instead of running a raised lip across the ramps.
-  function turn(x, z, sign, slope, radius) {
-    const at = (u, v) => [x - u, z + sign * v + slope * u];
-    const arc = Array.from({ length: 9 }, (_, j) => {
-      const a = j * Math.PI / 16;
-      return d => at(radius - (radius - d) * Math.cos(a), radius - (radius - d) * Math.sin(a));
-    });
-    const shape = d => [at(-0.5, -0.5), at(-0.5, radius), ...arc.map(p => p(d)), at(radius, -0.5)];
-    kerbs.shape(shape(0.35));
-    asphalt.shape(shape(0));
-    // At Brooke the two ramps meet. Carry only flush stone between them.
-    if (sign < 0) sidewalkCurb(mass, arc, 0.31);
-    borders.push({ stations: arc, width: sign < 0 ? 0.31 : 0 });
-  }
-  turn(-170.98, 593.43, 1, -0.01, 1.72);
-  turn(-171.65, 664.28, -1, 0.16, 1.47);
+  granbyReturn(mass, borders, kerbs, asphalt, -170.98, 593.43, -1, 1, -0.01, 1.72);
+  granbyReturn(mass, borders, kerbs, asphalt, -171.65, 664.28, -1, -1, 0.16, 1.47, true);
 
   granbyCrossing(avenues, [-175.12, 588.38], [-174.79, 593.4], 3.9, 1.77);
   granbyCrossing(avenues, [-170.99, 595.08], [-163.49, 594.93], 3.26, 3.88);
@@ -1523,6 +1577,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   avenues.promenade = promenade;
   mainWalk(roads, avenues, kerbs, asphalt, mass);
   cityHallWalk(paths, avenues, kerbs, asphalt, mass);
+  civicWalk(avenues, kerbs, asphalt, mass, garden, buildings);
   brookeWalk(paths, avenues, kerbs, asphalt, mass);
   eastCourts({ buildings, roads }, avenues, kerbs, asphalt, mass);
   olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);

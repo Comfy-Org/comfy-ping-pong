@@ -1,3 +1,4 @@
+import { federalBuilding, shulman } from './GranbyCivic.js';
 import { granbyBrooke } from './GranbyBrooke.js';
 import { granbyMain } from './GranbyMain.js';
 import { northShowrooms, wilsonCorner } from './GranbyNorth.js';
@@ -10,6 +11,14 @@ import { roofSheets } from './parts.js';
 const { masonry, lintel, precast, cornice, slate, silver, recess, roofs } = FRONTAGE;
 
 export function addGranbyApproach(granby, b, glass, decks) {
+  if (b.id === 407402951) {
+    federalBuilding(granby, b, glass, decks);
+    return true;
+  }
+  if (b.id === 408721992) {
+    shulman(granby, b.ring, glass, decks);
+    return true;
+  }
   if (granbyBrooke(granby, b, glass, decks)) return true;
   if (granbyMain(granby, b, glass, decks)) return true;
   if (b.id === 407402935) {

@@ -2,11 +2,11 @@ import { FRONTAGE as t } from '../materials.js';
 import { bar, doors } from './NorthTrim.js';
 
 // Short commercial lots on West Tazewell and the service lane behind
-// them. Use the side of the Wells block facing East Tazewell only.
+// them. The corner across Granby is built with the civic block.
 // Omit the corner returns onto Granby and the Market Street frontage.
 const shops = new Map([
   [408624584, [3, 2]], [408624583, [0, 4]], [408624582, [3]], [408624581, [2, 3]],
-  [408624578, [3]], [408624579, [0]], [408624580, [0]], [408721992, [1]],
+  [408624578, [3]], [408624579, [0]], [408624580, [0]],
 ]);
 
 export function tazewellTrim(mass, f, id, edge, top, entry, count, n, floors) {

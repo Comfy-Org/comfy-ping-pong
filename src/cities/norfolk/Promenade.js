@@ -71,7 +71,8 @@ export function promenade({ walks, downtown, crossingBed, bars, trees }, garden)
   };
   // Granby and Boush to Main. Break the paving at cross streets.
   pave([[-174, 427], [-173, 512]]);
-  pave([[-173, 526], [-173, 590], [-174, 661]]);
+  // NorthWalks carries the Granby flags to the Brooke ramp.
+  pave([[-174.79, 594.98], [-174, 661]]);
   pave([[-174, 676], [-175, 742]]);
   // The narrower Granby run south of Plume follows the garage in GranbyStreet.
   pave([[-317, 427], [-317, 478], [-317, 513]]);
