@@ -244,9 +244,12 @@ export function staticInstances(root, lod, perPass) {
           // can skip distance checks below the finest distinct geometry.
           if (pending) {
             if (level || mesh.geometry !== pending) {
-              levels = batch.levels = compactLevels(pending, lod.distantAt !== undefined);
+              const distant = lod.distantAt !== undefined;
+              // Even a source with no adjacent matches may share vertices
+              // across a longer strip. Keep that boundary until first use.
+              levels = batch.levels = compactLevels(pending) ?? (distant ? [pending, pending, pending] : null);
               batch.pending = null;
-              batch.coarsest = levels ? firstTier(levels, levels.length - 1) : 0;
+              batch.coarsest = distant ? 3 : levels ? firstTier(levels, 2) : 0;
               level = levels ? firstTier(levels, level) : 0;
               radius = level && detailRadius(level, batch.level, lod);
             }
@@ -271,6 +274,12 @@ export function staticInstances(root, lod, perPass) {
       } else if (count && batch.hidden) {
         mesh.visible = true;
         batch.hidden = false;
+      }
+      // Wait for the nearest submitted instance, including shadow casters,
+      // before doing the wider search. A nearer one can cancel it mid-batch.
+      if (count && level === 3 && levels.length === 3) {
+        levels = batch.levels = compactLevels(levels[0], true);
+        level = batch.coarsest = levels ? firstTier(levels, 3) : 0;
       }
       // A near draw starts outward hysteresis even before compaction.
       // Hidden batches keep nominal thresholds until first submission.

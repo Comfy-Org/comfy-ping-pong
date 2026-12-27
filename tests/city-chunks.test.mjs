@@ -2413,6 +2413,57 @@ test('long instance shadow trims reuse the count until the light moves or the ba
   stop();
 });
 
+test('distant search waits for the whole submitted batch to cross its hysteresis boundary', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+    2, 0, 0, 3, 0, 0, 2, 1, 0,
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+  ], 3));
+  // Only the wider search has matching positions to compare.
+  const uv = new Float32BufferAttribute(new Float32Array(18), 2);
+  const values = uv.array;
+  let reads = 0;
+  Object.defineProperty(uv, 'array', { get() { reads++; return values; } });
+  source.setAttribute('uv', uv);
+  const row = new InstancedMesh(source, undefined, 2);
+  row.setMatrixAt(0, new Matrix4().makeTranslation(100, 0, 0));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('posts', row, {
+    instanceLOD: { midAt: 10, farAt: 20, distantAt: 30, hysteresis: 2, returnHysteresis: 3 },
+  });
+  const view = new Box3(new Vector3(99, -1, -1), new Vector3(104, 2, 1));
+  const sun = view.clone().translate(new Vector3(-100, 0, 0));
+  chunks.update(at(-25), view, sun);
+  chunks.update(at(-32), view, sun);
+  assert.equal(row.geometry, source);
+  assert.equal(reads, 0);
+  chunks.update(at(-33), view, sun);
+  const distant = row.geometry, scanned = reads;
+  assert.ok(scanned > 0);
+  assert.deepEqual([...distant.index.array], [0, 1, 2, 3, 4, 5, 0, 1, 2]);
+  chunks.update(at(-28), view, sun);
+  assert.equal(row.geometry, distant);
+  chunks.update(at(-27), view, sun);
+  assert.equal(row.geometry, source);
+  chunks.update(at(-27), view);
+  assert.equal(row.geometry, distant);
+  assert.equal(reads, scanned);
+});
+
+test('three- and four-tier batches share their compact geometry in either request order', t => {
+  for (const distantFirst of [false, true]) {
+    const source = panel().setIndex([0, 1, 2, 2, 2, 6, 6, 7, 8]);
+    const reads = t.mock.method(source.index, 'getX');
+    const first = compactLevels(source, distantFirst);
+    const second = compactLevels(source, !distantFirst);
+    assert.equal(first.length, distantFirst ? 4 : 3);
+    assert.equal(second.length, distantFirst ? 3 : 4);
+    assert.equal(first[1], second[1]);
+    assert.equal(first[2], second[2]);
+    assert.equal(reads.mock.callCount(), source.index.count);
+  }
+});
+
 test('distant instances reuse non-adjacent corners without crossing seams or changing other batches', () => {
   const source = new BufferGeometry();
   source.setAttribute('position', new Float32BufferAttribute([

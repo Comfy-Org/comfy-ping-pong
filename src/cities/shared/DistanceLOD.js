@@ -1,4 +1,4 @@
-import { BufferGeometry, Uint16BufferAttribute } from 'three';
+import { BufferAttribute, BufferGeometry, Uint16BufferAttribute } from 'three';
 
 // First sight uses the nominal distance. Apply each boundary independently
 // so a cut can cross several tiers without stepping through them.
@@ -60,15 +60,6 @@ export function compactLevels(geometry, distant = false) {
     }
     return true;
   }
-  const mid = [];
-  for (let i = 0; i < count; i += 3) {
-    const a = index ? index.getX(i) : i;
-    const b = index ? index.getX(i + 1) : i + 1;
-    const c = index ? index.getX(i + 2) : i + 2;
-    if (samePosition(a, b) || samePosition(b, c) || samePosition(c, a)) continue;
-    mid.push(a, b, c);
-  }
-
   // A bounded window keeps setup linear. Reuse only a complete match,
   // including normals, UVs, colours and any custom vertex attributes.
   function reuse(indices, faces) {
@@ -103,7 +94,7 @@ export function compactLevels(geometry, distant = false) {
           if (faces === 1) break;
         }
         if (match !== vertex) {
-          if (result === indices) result = indices.slice();
+          if (result === indices) result = Array.isArray(indices) ? indices.slice() : Array.from(indices);
           result[j] = match;
         }
       }
@@ -121,14 +112,37 @@ export function compactLevels(geometry, distant = false) {
     g.setIndex(narrow ? new Uint16BufferAttribute(indices, 1) : indices);
     return g;
   }
-  const middle = mid.length === count ? geometry : variant(mid);
-  const far = reuse(mid, 1);
-  const levels = [geometry, middle, far === mid ? middle : variant(far)];
-  if (distant) {
-    const last = reuse(far, 16);
-    levels.push(last === far ? levels[2] : variant(last));
+
+  // Share the first three tiers between batches. A later distant request
+  // can search the far index directly, without repeating either earlier pass.
+  let levels = standard.get(geometry), far;
+  if (levels === undefined) {
+    const mid = [];
+    for (let i = 0; i < count; i += 3) {
+      const a = index ? index.getX(i) : i;
+      const b = index ? index.getX(i + 1) : i + 1;
+      const c = index ? index.getX(i + 2) : i + 2;
+      if (samePosition(a, b) || samePosition(b, c) || samePosition(c, a)) continue;
+      mid.push(a, b, c);
+    }
+    const middle = mid.length === count ? geometry : variant(mid);
+    far = reuse(mid, 1);
+    levels = [geometry, middle, far === mid ? middle : variant(far)];
+    const result = levels[2] === geometry ? null : levels;
+    standard.set(geometry, result);
+    if (!distant) return result;
   }
-  const result = levels.at(-1) === geometry ? null : levels;
-  cache.set(geometry, result);
+
+  if (!far) {
+    levels ??= [geometry, geometry, geometry];
+    const attr = levels[2].index;
+    // An unchanged source may have a custom index reader or no index.
+    far = attr && attr.itemSize === 1 && !attr.normalized && attr.getX === BufferAttribute.prototype.getX
+      ? attr.array : Array.from({ length: count }, (_, i) => attr ? attr.getX(i) : i);
+  }
+  const last = reuse(far, 16);
+  const result = last === far && levels[2] === geometry ? null :
+    [...levels, last === far ? levels[2] : variant(last)];
+  extended.set(geometry, result);
   return result;
 }
