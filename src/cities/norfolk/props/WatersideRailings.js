@@ -7,6 +7,7 @@ import { casting } from './Casting.js';
 import { granbyLampRows } from './LampSites.js';
 
 const BAY = 1.96, FOOT = 0.092, GRIP = 1.035;
+const SHOE_WIDTH = 0.174, SHOE_DEPTH = 0.14;
 
 const lathe = (outline, sides = 10) => new THREE.LatheGeometry(
   outline.map(([r, y]) => new THREE.Vector2(r, y)), sides);
@@ -94,19 +95,44 @@ function quayInfill(parts, side, { iron, edge, brass }, sill, head) {
   const swell = new THREE.CubicBezierCurve3(point(0.1, mid + 0.099), point(0.36, 0.39),
     point(0.64, 0.47), point(BAY / 2 - 0.06, head - 0.016));
   parts.push([new THREE.TubeGeometry(swell, 15, 0.021, 6), iron]);
+  // Split the load below each saddle. Both leaves spring from a
+  // through-pin on the same upright as the saddle above the rail.
+  const foot = swell.getPoint(4 / 7);
+  for (const s of [-1, 1]) {
+    const leaf = new THREE.QuadraticBezierCurve3(foot,
+      point(0.55 + s * 0.018, head - 0.116), point(0.55 + s * 0.177, head));
+    parts.push([new THREE.TubeGeometry(leaf, 5, 0.014, 4), iron]);
+  }
+  // A bent knee carries the eye to the sill. Terminate the first
+  // picket on the knee, leaving the space above the foot open.
+  const knee = new THREE.QuadraticBezierCurve3(point(0.083, mid - 0.113),
+    point(0.148, 0.239), point(0.29, sill + 0.012));
+  parts.push([new THREE.TubeGeometry(knee, 8, 0.017, 6), iron]);
   for (let j = 1; j < 7; j++) {
     const { x, y } = swell.getPoint(j / 7);
-    const h = y - sill;
-    parts.push([new THREE.BoxGeometry(0.024, h, 0.03).translate(x, sill + h / 2, 0), edge]);
+    const low = j === 1 ? knee.getPoint(0.7).y : sill;
+    const h = (j === 6 ? head : y) - low;
+    parts.push([new THREE.BoxGeometry(0.024, h, 0.03).translate(x, low + h / 2, 0), edge]);
+    if (j === 4 || j === 6) {
+      // A dark through-pin projects just beyond the brass at each fork.
+      const pin = (r, depth) => new THREE.CylinderGeometry(r, r, depth, 8)
+        .rotateX(Math.PI / 2).translate(x, y, 0);
+      parts.push([pin(0.036, 0.052), brass]);
+      if (j === 4) parts.push([pin(0.021, 0.066), edge]);
+    }
   }
-  // Tie the outer picket back to the head. A short diagonal brace
-  // carries the lower rim of the eye down to the bottom channel.
-  const brace = new THREE.QuadraticBezierCurve3(point(0.083, mid - 0.113),
-    point(0.18, 0.218), point(0.39, sill + 0.012));
-  parts.push([new THREE.TubeGeometry(brace, 8, 0.017, 6), iron]);
-  const { x, y } = swell.getPoint(6 / 7);
-  parts.push([new THREE.BoxGeometry(0.024, head - y, 0.03).translate(x, (y + head) / 2, 0), edge],
-    [new THREE.CylinderGeometry(0.034, 0.034, 0.052, 10).rotateX(Math.PI / 2).translate(x, y, 0), brass]);
+}
+
+// A short flared shoe under the centre of each river panel. The
+// casting stays narrower than the posts, even on the longest span.
+function sillFoot(parts, { iron, edge, brass }, sill) {
+  parts.push(
+    [new THREE.BoxGeometry(SHOE_WIDTH, 0.021, SHOE_DEPTH).translate(0, 0.0105, 0), edge],
+    [lathe([[0.068, 0.021], [0.068, 0.038], [0.042, 0.065], [0.042, 0.108],
+      [0.056, 0.136]], 8), iron],
+    [lathe([[0.042, 0.074], [0.047, 0.078], [0.047, 0.093], [0.042, 0.097]], 8), brass],
+    [new THREE.BoxGeometry(0.196, 0.038, 0.124).translate(0, sill - 0.023, 0), iron],
+  );
 }
 
 // A hollow iron eye with a rolled brass lining, identical on both faces.
@@ -129,6 +155,7 @@ function panel(metal, quay = false) {
     [eye([[0.131, 0.028], [0.122, 0.036], [0.103, 0.036], [0.098, 0.026],
       [0.098, -0.026], [0.103, -0.036], [0.122, -0.036], [0.131, -0.028]]), brass],
   ];
+  if (quay) sillFoot(parts, metal, sill);
   for (const x of [-1, 1]) {
     // Pair the grip supports with the scroll crests below. The
     // turned shoulder meets the underside of the round rail.
@@ -239,6 +266,14 @@ function quayRails(shadows, colliders) {
         const [cx, cz] = at((i - 0.5) / bays);
         panels.push([cx, cz, turn, pitch / BAY]);
         sillShade(shadows, cx, cz, turn, pitch);
+        // Match the rectangular footprint after stretching the bay.
+        // Keep the narrow contact distinct from the higher sill's shade.
+        const plate = pad => {
+          const a = SHOE_WIDTH * pitch / (2 * BAY) + pad, b = SHOE_DEPTH / 2 + pad;
+          return [[-a, -b], [a, -b], [a, b], [-a, b]];
+        };
+        shadows.patch(cx, STREET, cz, turn, [[plate(0), 0.79],
+          [plate(0.018), 0.41], [plate(0.094), 0]], 0.003);
       }
       // Short boxes around the diagonal returns leave the adjacent
       // paving usable. Subdivide by drift across the dominant axis.
