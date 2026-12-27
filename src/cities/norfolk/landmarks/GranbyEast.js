@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
-import { around, brickFace, face, windowBay } from './StreetFront.js';
+import { around, brickFace, face, lights, windowBay } from './StreetFront.js';
+import { roofSheets } from './parts.js';
 import { display } from './GranbyRow.js';
 
 const { bronze, cornice, lintel, masonry, neonHouse, precast, recess, roofs, silver, slate, studioPaint, windows } = FRONTAGE;
@@ -92,68 +93,169 @@ export function telegraph(granby, { ring, top }) {
   }
 }
 
-// The 1923 showroom at 746 has four bays of paired upper windows.
-// The deep cornice returns only a short way along the rendered sides.
-export function showroom(granby, { ring, top }) {
-  const { mass, brick, formwork } = granby;
-  const f = frontage(granby, ring, top, 0.72, masonry[2]);
-  const { length: w, band, point, rect } = f;
-  const head = top - 0.59;
-  brickFace(brick, point(0), point(w), head, masonry[2], 3.87);
-  const pitch = (w - 0.86) / 4;
-  for (let j = 0; j <= 4; j++) {
-    const t = 0.43 + j * pitch;
-    band(t - 0.23, t + 0.23, 4.09, head, 0.21, masonry[2]);
-    band(t - 0.17, t + 0.17, head - 0.31, head, 0.29, lintel);
-    if (j === 4) break;
-    const x = t + pitch / 2;
-    const l = t + 0.29, r = t + pitch - 0.29;
-    for (const y of [5.42, 10.04]) {
-      brickFace(brick, point(l, 0.04), point(r, 0.04), y + 2.98, masonry[0], y - 0.29);
-      for (const dx of [-0.69, 0.69]) {
-        const a = x + dx;
-        f.panel(a - 0.59, a + 0.59, y, y + 2.51, bronze, 0.09);
-        f.panel(a - 0.52, a + 0.52, y + 0.08, y + 2.43, recess, 0.12, windows[(j + (dx > 0 ? 1 : 0)) % 4]);
-        band(a - 0.59, a + 0.59, y - 0.12, y, 0.22, cornice);
+// An original field of broken ribbons on the court wall. Rotate the
+// narrow stripes between runs and let neighbouring panels share edges.
+function courtPaint(mass, { length, rect }, top) {
+  const tones = [...studioPaint, neonHouse, lintel, FRONTAGE.paint[0], slate];
+  const rows = 6, cols = 8, pitch = length / cols;
+  const cuts = Array.from({ length: rows + 1 }, (_, j) =>
+    Array.from({ length: cols + 1 }, (_, k) => {
+      const shift = 0.33 * Math.sin(j * 2.3 + k * 0.91);
+      return pitch * (k + (k && k < cols ? shift : 0));
+    }));
+  for (let j = 0; j < rows; j++) {
+    const y = t => 0.18 + (top - 0.18) * (j + t) / rows;
+    for (let k = 0; k < cols; k++) {
+      const index = 7 * k + j * 3;
+      const stripe = (t, a, b) => {
+        const at = n => cuts[j][n] * (1 - t) + cuts[j + 1][n] * t;
+        const l = at(k), w = at(k + 1) - l;
+        return rect(l + w * a, l + w * b, 0.043, 0);
+      };
+      const n = 3 + (j + k) % 3;
+      for (let i = 0; i < n; i++) {
+        const a = i / n, b = (i + 1) / n;
+        const tone = tones[(index + (i % 2 ? 4 + j % 3 : 0)) % tones.length];
+        if (index % 3 === 0) mass.loft(stripe(a, 0, 1), stripe(b, 0, 1), y(a), y(b), tone);
+        else mass.loft(stripe(0, a, b), stripe(1, a, b), y(0), y(1), tone);
       }
     }
-    f.panel(l + 0.11, r - 0.11, 8.85, 9.39, precast, 0.09);
-    f.panel(l + 0.18, r - 0.18, 8.92, 9.32, masonry[2], 0.12);
   }
-  band(0, w, 3.86, 4.1, 1.78, cornice, -0.82);
-  band(0, w, 4.1, 4.25, 1.81, silver);
-  band(0, w, head, top, 0.39, bronze);
-  band(-0.19, w + 0.19, head + 0.09, head + 0.26, 0.63, precast);
-  band(-0.26, w + 0.26, top - 0.16, top + 0.13, 0.78, lintel, -0.45);
-  around(mass, ring, (wall, i) => {
-    if (i === 2) return;
-    const { length, point, band } = wall;
-    band(0, length, 0, 0.18, 0.11, cornice);
-    band(0, length, top - 0.16, top + 0.27, 0.06, cornice, -0.34);
-    band(0, length, top + 0.27, top + 0.36, 0.12, lintel, -0.42);
-    if (i === 1) {
-      folds(mass, wall, top - 0.34, [...studioPaint, lintel, slate, neonHouse, lintel], 17, [-0.42, 0.56, -0.23, 0.64, -0.37]);
-      return;
+}
+
+// The paired Granby sashes and the groups facing The Plot sit back
+// inside the brickwork. Share the sill and lintel across each group.
+function showroomBays({ mass, brick }, glass, wall, end, bays, count, top) {
+  const { band, point } = wall;
+  const pitch = end / bays;
+  const stone = FRONTAGE.paint[0];
+  function course(l, r, bottom, head) {
+    band(l, r, bottom, head, 0, masonry[2], -0.62);
+    brickFace(brick, point(l), point(r), head, masonry[2], bottom, { offset: l, rise: bottom });
+  }
+  course(0, end, 4.43, 5.48);
+  course(0, end, 8.01, 9.84);
+  course(0, end, 12.37, top);
+  for (let j = 0; j < bays; j++) {
+    const a = j * pitch, b = a + pitch, mid = (a + b) / 2;
+    const l = mid - count * 0.61, r = mid + count * 0.61;
+    const back = face(mass, point(l, -0.36), point(r, -0.36));
+    for (const y of [5.48, 9.84]) {
+      course(a, l, y, y + 2.53);
+      course(r, b, y, y + 2.53);
+      lights(glass, back, 0, r - l, y, y + 2.53, count, stone, j);
+      for (let k = 0; k <= count; k++) {
+        const x = l + 1.22 * k;
+        band(x - 0.064, x + 0.064, y, y + 2.53, -0.18, stone, -0.38);
+        if (k < count) {
+          for (const dx of [0.42, 0.8]) back.panel(x - l + dx - 0.019, x - l + dx + 0.019,
+            y + 0.05, y + 2.48, stone, 0.092);
+        }
+      }
+      for (const dy of [0.73, 1.48, 1.98]) {
+        const h = dy === 1.48 ? 0.095 : 0.044;
+        back.panel(0, r - l, y + dy, y + dy + h, stone, 0.1);
+      }
+      band(l - 0.14, r + 0.14, y - 0.14, y, 0.22, lintel, -0.41);
+      band(l - 0.1, r + 0.1, y + 2.53, y + 2.73, 0.08, masonry[0], -0.42);
     }
-    brickFace(formwork, point(0), point(length), top - 0.16, FRONTAGE.exchangeStone);
-    for (const y of [5.44, 10.06]) {
-      for (let j = 0; j < (i ? 6 : 3); j++) windowBay(wall, 2.6 + j * 4.6, 1.95, y, 1.92, j);
+    // Projecting brick pilasters with a corbelled head and pale keys.
+    for (const x of j ? [a] : [0.24, end - 0.24]) {
+      band(x - 0.24, x + 0.24, 4.43, top, 0.16, masonry[2]);
+      brickFace(brick, point(x - 0.24, 0.16), point(x + 0.24, 0.16), top,
+        masonry[2], 4.43, { offset: x - 0.24, rise: 4.43 });
+      band(x - 0.3, x + 0.3, top - 0.37, top - 0.18, 0.24, lintel);
+      band(x - 0.16, x + 0.16, 8.77, 9.08, 0.2, precast);
     }
-    if (!i) {
-      band(5.5, 9.6, 0, 3.7, 0.1, slate);
-      band(5.2, 9.9, 3.67, 3.88, 1.1, bronze);
-    }
-  });
+    band(l, r, 8.54, 9.26, 0.054, masonry[0]);
+    wall.panel(l + 0.11, r - 0.11, 8.65, 9.15, masonry[2], 0.071);
+  }
+  band(0, end, 4.31, 4.56, 0.25, lintel, -0.65);
+  // The front cornice carries across the ends of the returns.
+  const overhang = count === 2 ? 0.54 : 0;
+  band(-overhang, end + overhang, top, top + 0.18, 0.31, cornice, -0.62);
+  mass.loft(wall.rect(-overhang, end + overhang, 0.31, -0.46),
+    wall.rect(-overhang, end + overhang, 0.54, -0.46),
+    top + 0.18, top + 0.41, lintel, { cap: true });
+  band(-overhang, end + overhang, top + 0.41, top + 0.54, 0.58, stone, -0.5);
+  band(0, end, top + 0.54, top + 1.09, 0, masonry[2], -0.46);
+  band(0, end, top + 1.09, top + 1.2, 0.14, cornice, -0.54);
+}
+
+// A high wraparound brick front and a lower service roof behind it.
+// Follow the slight skew of the court rather than squaring off the lot.
+export function showroom(granby, { ring, top }, glass, decks) {
+  const { mass, brick, formwork } = granby;
+  const front = face(mass, ring[2], ring[3]);
+  const north = face(mass, ring[3], ring[0]);
+  const south = face(mass, ring[1], ring[2]);
+  const rear = face(mass, ring[0], ring[1]);
+  const { length: w, point, rect, band } = front;
+  const split = 18.36, crown = top - 1.04, roof = top - 1.46;
+  const seam = [south.point(south.length - split), north.point(split)];
+  const main = [seam[0], ring[2], ring[3], seam[1]];
+  const workshop = [ring[0], ring[1], ...seam];
+  const inner = [seam[0], point(0, -0.58), point(w - 0.58, -0.58), north.point(split, -0.58)];
+  mass.block(inner, { base: 4.42, top: crown, roof: roofs[1], tone: recess, edges: false });
+  mass.block(workshop, { top: roof, tone: masonry[4], roof: roofs[1], edges: false });
+  roofSheets(decks, main, crown + 0.018, 1, 0.48);
+  roofSheets(decks, workshop, roof + 0.018, 2, 0.48);
+  showroomBays(granby, glass, front, w, 4, 2, crown);
+  showroomBays(granby, glass, north, split, 3, 3, crown);
+
+  // Twin display cases, splayed returns and a deep central vestibule.
+  const mid = w / 2, l = mid - 2.12, r = mid + 2.12;
+  const shop = [point(0, -0.67), point(l - 0.48, -0.67), point(l, -1.76),
+    point(r, -1.76), point(r + 0.48, -0.67), point(w, -0.67)];
+  mass.block([seam[0], ...shop, seam[1]], { top: 4.43, tone: bronze, edges: false });
+  for (let j = 1; j < shop.length; j++) {
+    const f = face(mass, shop[j - 1], shop[j]);
+    display(granby.glass, f, f.length / 2, f.length, j === 3);
+    f.band(0, f.length, 3.83, 4.43, 0.11, bronze);
+  }
+  for (const x of [0.31, l - 0.6, r + 0.6, w - 0.31]) {
+    band(x - 0.31, x + 0.31, 0, 4.43, 0, masonry[2], -0.89);
+    brickFace(brick, point(x - 0.31), point(x + 0.31), 4.43, masonry[2], 0, { offset: x });
+    band(x - 0.31, x + 0.31, 0, 0.48, 0.06, slate);
+  }
+  band(0, w, 3.91, 4.43, 0.09, masonry[2], -1.82);
+  band(l - 0.92, r + 0.92, 3.64, 3.86, 1.22, bronze, -1.79);
+  band(l - 0.96, r + 0.96, 3.86, 3.96, 1.26, lintel, -1.81);
+
+  // Pale stucco below the brickwork on the lane side. Keep the high window
+  // groups on the street half and drop the coping at the roof joint.
+  const plaster = FRONTAGE.exchangeStone;
+  north.band(0, split, 0, 4.43, 0.02, plaster, -0.09);
+  brickFace(formwork, north.point(0, 0.02), north.point(split, 0.02), 4.43, plaster);
+  brickFace(brick, seam[1], ring[0], roof, FRONTAGE.paint[5]);
+  north.band(split - 0.12, split + 0.12, 0.32, roof, 0.09, cornice);
+  north.band(north.length - 0.41, north.length, 0.32, roof, 0.09, cornice);
+  north.band(0, north.length, 0, 0.32, 0.074, slate);
+  north.band(split, north.length, roof, roof + 0.34, 0.036, plaster, -0.39);
+  north.band(split, north.length, roof + 0.34, roof + 0.46, 0.12, lintel, -0.45);
+  brickFace(brick, ring[0], ring[1], roof, masonry[2]);
+  rear.band(0, rear.length, roof, roof + 0.44, 0.06, cornice, -0.41);
+  for (let i = 0; i < 3; i++) {
+    const x = (i + 0.5) * rear.length / 3;
+    for (const y of [5.48, 9.84]) windowBay(rear, x, 2.41, y, 2.22, i, 0, 3);
+  }
+  rear.band(5.5, 9.6, 0, 3.7, 0.1, slate);
+  rear.band(5.2, 9.9, 3.67, 3.88, 1.1, bronze);
+
+  // The painted wall is continuous past the change in roof height.
+  south.band(0, south.length, 0, crown + 0.62, 0, masonry[2], -0.36);
+  south.band(0, south.length, crown + 0.62, crown + 0.74, 0.09, lintel, -0.41);
+  south.band(0, south.length, 0, 0.18, 0.11, cornice);
+  courtPaint(mass, south, crown + 0.62);
+
   const stair = rect(1.18, 6.75, -23, -30.3);
-  mass.block(stair, { base: top, top: top + 2.16, tone: masonry[2], roof: roofs[0] });
+  mass.block(stair, { base: roof, top: roof + 2.16, tone: masonry[2], roof: roofs[0] });
   around(mass, stair, ({ length, point, band, panel }) => {
-    brickFace(brick, point(0), point(length), top + 2.16, masonry[2], top);
+    brickFace(brick, point(0), point(length), roof + 2.16, masonry[2], roof);
     for (let i = 0; i < 6; i++) {
-      const y = top + 0.62 + i * 0.17;
+      const y = roof + 0.62 + i * 0.17;
       panel(0.85, length - 0.85, y, y + 0.11, slate, 0.056);
     }
-    band(-0.14, length + 0.14, top + 2.13, top + 2.32, 0.16, lintel, -0.27);
+    band(-0.14, length + 0.14, roof + 2.13, roof + 2.32, 0.16, lintel, -0.27);
   });
-  band(0, w, top, top + 0.36, 0, masonry[2], -0.47);
-  band(0, w, top + 0.36, top + 0.48, 0.06, lintel, -0.53);
 }

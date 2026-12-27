@@ -1056,7 +1056,7 @@ function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass) 
 
 // Distances north along Granby and east into the two yards. Use the
 // actual lot lines so the walks terminate at the recessed entrances.
-function eastCourts({ buildings, roads }, { brick, walks, grass, borders }, kerbs, asphalt, mass) {
+function eastCourts({ buildings, roads }, { brick, walks, grass, borders, landings }, kerbs, asphalt, mass) {
   const lot = id => {
     const { ring } = buildings.find(b => b.id === id);
     const { point } = edgeFrame(ring[2], ring[3]);
@@ -1071,6 +1071,32 @@ function eastCourts({ buildings, roads }, { brick, walks, grass, borders }, kerb
     walks.shape(apron(at, 0, 15.2, -1.97, 1.24));
     walks.shape(apron(at, 5.16, 10.05, depth, 0));
   }
+
+  // Continue the two files of concrete through the drive. Follow the
+  // mapped skew of the walk and flare the inset to meet the deeper doors.
+  landings.push({ length: 28.6, width: 2.4, at: (t, d) => motor(t - 4.85, -1.53 - 0.009 * t - d) });
+  landings.push({ length: 1.92, width: 4.24, at: (t, d) => {
+    const half = 2.65 - 0.53 * t / 1.92;
+    return motor(7.57 + d * half / 2.12, -0.44 + t);
+  } });
+
+  // Ease the loading lane into the first parking aisle. Keep the
+  // returns behind the through walk and drop them at the open ends.
+  const bend = curve(motor(17.99, 6.31), motor(18.31, 12.78), motor(24.14, 12.74));
+  const lip = [motor(17.59, -0.31), ...bend, motor(25.3, 12.76)];
+  asphalt.shape([...lip, motor(25.3, 8.3), motor(21.98, 7.84), motor(21.98, -0.31)]);
+  // Stop the header before the first perpendicular stall.
+  brick.shape([...lip, motor(25.3, 13.32), motor(15.1, 13.32), motor(15.15, -0.31)]);
+  const stations = lip.map(([x, z], i) => {
+    const [a, b] = lip[Math.max(0, i - 1)], [u, v] = lip[Math.min(lip.length - 1, i + 1)];
+    const length = Math.hypot(u - a, v - b);
+    return d => [x + (b - v) * d / length, z + (u - a) * d / length];
+  });
+  kerbs.ribbon(lip, 0.54, false);
+  sidewalkCurb(mass, stations, 0.28);
+  borders.push({ stations, width: 0.28 });
+  landings.push({ length: 7.63, width: 1.66, files: 1,
+    at: (t, d) => motor(16.13 + 0.048 * t + d, -0.3 + t) });
 
   // Break up the uninterrupted strip between the office and Starke.
   // Each raised return stops before the north-south sidewalk.
