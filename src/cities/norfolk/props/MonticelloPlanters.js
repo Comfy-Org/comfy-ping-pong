@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FRONTAGE, flagColors, leafTints, planterFinish } from '../materials.js';
+import { FRONTAGE, flagColors, lampBrass, leafTints, planterFinish } from '../materials.js';
 import { Parts } from '../landmarks/parts.js';
 
 const TAU = Math.PI * 2;
@@ -283,6 +283,53 @@ function grasses(pieces, shadows, x, base, z, phase) {
   pieces.add(coloredGeometry(points, colors), x, base + 0.53, z);
 }
 
+// Eight open iron bays inside the flowers, on the same radii as the
+// coping joints. The uprights pull in at the waist, then flare into
+// the rolled top rail. Leave the trunk clear even on the largest tree.
+function treeGuard(pieces, shadows, x, base, z, ring) {
+  const brass = lampBrass().color;
+  const pitch = TAU / 8;
+  const radial = (r, h, a = 0) => new THREE.Vector3(r * Math.sin(a), h, r * Math.cos(a));
+  const upright = new THREE.CatmullRomCurve3([
+    radial(0.317, 0.55), radial(0.29, 1.03), radial(0.302, 1.34), radial(0.34, 1.59),
+  ]);
+  const arch = new THREE.CatmullRomCurve3([
+    radial(0.299, 1.29, -pitch / 2), radial(0.318, 1.46, -0.28),
+    radial(0.338, 1.574), radial(0.318, 1.46, 0.28), radial(0.299, 1.29, pitch / 2),
+  ]);
+  const post = tinted(new THREE.TubeGeometry(upright, 6, 0.018, 6), slate);
+  const bow = tinted(new THREE.TubeGeometry(arch, 12, 0.012, 5), FRONTAGE.windows[2]);
+  const foot = tinted(new THREE.CylinderGeometry(0.027, 0.056, 0.108, 8), bronze);
+  const bolt = tinted(new THREE.SphereGeometry(0.021, 8, 4).scale(1, 1, 0.62), brass);
+  for (let j = 0; j < 8; j++) {
+    const a = j * pitch, u = Math.sin(a), v = Math.cos(a);
+    pieces.add(foot.clone(), x + u * 0.317, base + 0.58, z + v * 0.317);
+    pieces.add(post.clone(), x, base, z, a);
+    pieces.add(bow.clone(), x, base, z, a + pitch / 2);
+    pieces.add(bolt.clone(), x + u * 0.328, base + 1.289, z + v * 0.328, a);
+    shadows.disc(x + u * 0.317, base + 0.536, z + v * 0.317, 0.052, 0.065, 0.77, 8, 0.008);
+  }
+  ring([[0.28, 1.26], [0.321, 1.26], [0.328, 1.27], [0.328, 1.31],
+    [0.28, 1.31], [0.28, 1.26]], slate);
+  ring([[0.316, 1.565], [0.358, 1.565], [0.366, 1.576], [0.366, 1.604],
+    [0.316, 1.604], [0.316, 1.565]], slate);
+  ring([[0.366, 1.604], [0.359, 1.617], [0.322, 1.617], [0.316, 1.604]], brass);
+}
+
+// Contact shade below the four trailing clusters. Bake it directly
+// into the vertical stone faces, fading out below the longest leaves.
+function runnerShade(geometry) {
+  const { position, color } = geometry.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const a = Math.atan2(position.getX(i), position.getZ(i));
+    const spread = Math.max(0, 1 - Math.abs(Math.cos(2 * a)) * 1.78);
+    const fall = THREE.MathUtils.smoothstep(position.getY(i), 0.21, 0.57);
+    const light = 1 - 0.59 * spread * fall;
+    color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
+  }
+  return geometry;
+}
+
 // Four round-bottomed flutes per capstone. The recess tapers out
 // below the shoulder, with a short shadow return under the coping.
 function bowl() {
@@ -305,19 +352,20 @@ function bowl() {
   }
   const flat = shell.toNonIndexed();
   flat.computeVertexNormals();
-  return flat;
+  return runnerShade(flat);
 }
 
 export function monticelloWells(sites, groundAt, shadows) {
   const pieces = new Parts(), casting = bowl(), bed = settingBed();
   for (const [index, { at: [x, z], id, guardRadius: r }] of sites.entries()) {
     const base = groundAt(x, z), soil = base + 0.536;
-    const ring = (section, tint, start = 0, span = TAU, n = 48) => {
+    const turned = (section, tint, start = 0, span = TAU, n = 48) => {
       const path = section.map(([radius, h]) => new THREE.Vector2(radius, h));
       const lathe = new THREE.LatheGeometry(path, n, start, span).toNonIndexed();
       lathe.computeVertexNormals();
-      pieces.add(tinted(lathe, tint), x, base, z);
+      return tinted(lathe, tint);
     };
+    const ring = (profile, tint) => pieces.add(turned(profile, tint), x, base, z);
     // The coping and the plinth are cut on the same eight radii.
     // Close the exposed ends of each block over a dark mortar bed.
     const course = (profile, tint) => {
@@ -326,7 +374,8 @@ export function monticelloWells(sites, groundAt, shadows) {
       const pitch = TAU / 8, joint = 0.014;
       for (let i = 0; i < 8; i++) {
         const start = i * pitch + joint / 2;
-        ring(profile, tint, start, pitch - joint, 8);
+        const block = turned(profile, tint, start, pitch - joint, 8);
+        pieces.add(runnerShade(block), x, base, z);
         for (const angle of [start, start + pitch - joint]) {
           pieces.add(end.clone(), x, base, z, angle - Math.PI / 2);
         }
@@ -365,6 +414,7 @@ export function monticelloWells(sites, groundAt, shadows) {
     shadows.patch(x, base, z, 0, [[contour(0.853), 0.91], [contour(0.865), 0.79],
       [contour(0.894), 0.49], [contour(0.96), 0.22], [contour(1.08), 0.08], [contour(1.19), 0]], 0.007);
     shadows.disc(x, soil, z, 0.27, 0.45, 0.73, 18, 0.009);
+    treeGuard(pieces, shadows, x, base, z, ring);
 
     // Stagger low pairs of flowers around an inner ring of taller
     // foliage. Shift the colour groups from tree to tree along the walk.
