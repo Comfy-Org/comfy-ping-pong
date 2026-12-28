@@ -1,6 +1,7 @@
 import { cellar, dentils, panelDoor, rainLeader } from './FreemasonJoinery.js';
 import { PlaneGeometry } from 'three';
-import { FRONTAGE } from '../materials.js';
+import { FRONTAGE, leafTints } from '../materials.js';
+import { STREET } from './Podium.js';
 import { edgeFrame } from './Frontage.js';
 import { brickPanel } from './parts.js';
 import { around, brickBlock, brickFace, face, sash } from './StreetFront.js';
@@ -129,7 +130,7 @@ function gallery(glass, f) {
   band(0, w, eaves - 0.48, eaves, 2.03, lintel);
 }
 
-function porch(mass, f, x, lightDoor = false, doorTone = lightDoor ? precast : lancet) {
+function porch(mass, f, x, { lightDoor = false, doorTone = lightDoor ? precast : lancet, gabled = false }) {
   const { band, panel, rect } = f;
   band(x - 1.78, x + 1.78, 0, 0.16, 1.84, masonry[2]);
   band(x - 1.67, x + 1.67, 0.16, 0.31, 1.61, masonry[0]);
@@ -165,8 +166,53 @@ function porch(mass, f, x, lightDoor = false, doorTone = lightDoor ? precast : l
   band(x - 1.72, x + 1.72, 3.32, 3.415, 1.665, precast);
   band(x - 0.15, x + 0.15, 2.914, 3, 1.05, bronze, 0.75);
   band(x - 0.103, x + 0.103, 2.798, 2.914, 1.004, FRONTAGE.shop, 0.796);
-  mass.loft(rect(x - 1.79, x + 1.79, 1.71, 0), rect(x - 1.23, x + 1.23, 0.16, 0),
+  const rear = gabled ? 1.79 : 1.23;
+  mass.loft(rect(x - 1.79, x + 1.79, 1.71, 0), rect(x - rear, x + rear, 0.16, 0),
     3.42, 3.98, slate, { cap: true, soffit: true });
+  if (gabled) porchTrim(mass, f, x);
+}
+
+// At the bend the metal porch hoods have a standing seam and small
+// triangular cheeks. Close the ends of the fascia over the columns.
+function porchTrim(mass, { rect, band, panel }, x) {
+  for (let i = -3; i <= 3; i++) {
+    const rib = (t, d) => rect(t - 0.019, t + 0.019, d + 0.074, d - 0.028);
+    mass.loft(rib(x + i * 0.47, 1.71), rib(x + i * 0.47, 0.16), 3.42, 3.98,
+      FRONTAGE.windows[1], { cap: true });
+  }
+  band(x - 1.8, x + 1.8, 3.395, 3.457, 1.76, slate, 1.61);
+  band(x - 1.67, x + 1.67, 3.075, 3.131, 1.623, cornice, 1.55);
+  for (const s of [-1, 1]) {
+    const u = x + s * 1.64;
+    const cheek = (d, w) => rect(u - w, u + w, d, 0);
+    mass.loft(cheek(1.62, 0.067), cheek(0.036, 0.067), 3.42, 3.98, lintel, { cap: true });
+    const c = x + s * 1.33;
+    panel(c - 0.089, c + 0.089, 0.67, 2.73, cornice, 1.39);
+    panel(c - 0.067, c + 0.067, 0.71, 2.69, lintel, 1.401);
+    for (const y of [0.575, 2.818]) band(c - 0.17, c + 0.17, y, y + 0.055, 1.421, lintel, 1.072);
+  }
+}
+
+// Narrow boards fill the peak above the attic sash. Run a stepped
+// white rake down to the two boxed cornice returns at the eaves.
+function gableTrim(mass, { band, rect, panel }, x, width, rise) {
+  const half = width / 2;
+  for (let i = 0; i < 7; i++) {
+    const y = 1.94 + i * 0.16, r = half * (1 - y / rise);
+    const course = (a, d) => rect(x - a, x + a, d, 0.022);
+    mass.loft(course(r, 0.091), course(r - 0.15 * half / rise, 0.062),
+      eaves + y, eaves + y + 0.15, precast, { soffit: true });
+  }
+  band(x - 0.83, x + 0.83, eaves + 1.79, eaves + 1.876, 0.178, lintel);
+  for (const s of [-1, 1]) {
+    const t = x + s * half;
+    const lip = a => rect(x + s * a - 0.058, x + s * a + 0.058, 0.47, 0.404);
+    mass.loft(lip(half + 0.12), lip(0), eaves - 0.18, eaves + rise + 0.07, cornice, { cap: true });
+    const u = t - s * 0.16;
+    band(u - 0.49, u + 0.49, eaves - 0.29, eaves - 0.13, 0.49, lintel);
+    band(u - 0.54, u + 0.54, eaves - 0.13, eaves - 0.058, 0.54, precast);
+    panel(x + s * 0.68 - 0.044, x + s * 0.68 + 0.044, eaves + 0.27, eaves + 1.79, lintel, 0.14);
+  }
 }
 
 // The surveyed eave projects over the boulevard walk. Keep the wall,
@@ -177,8 +223,30 @@ export function bendFootprint({ id, ring }) {
   return [...ring.slice(0, 3), end.point(0, -0.87), end.point(end.length, -0.87), ...ring.slice(5)];
 }
 
-// 515 and 525 East Freemason. Both have recessed end galleries, but
-// the smaller house has just one wing and an offset entrance.
+// Separate clipped shrubs under the gables. The first and last
+// crowns stay inside the bed, short of both flights of brick steps.
+export function gableBed(mass, shadows, p, l, r) {
+  const soil = [p(l, 1.54), p(r, 1.54), p(r, 0.39), p(l, 0.39)];
+  mass.block(soil, { top: 0.03, tone: bronze, roof: bronze, edges: false });
+  const n = Math.ceil((r - l) / 0.88);
+  for (let i = 0; i < n; i++) {
+    const u = l + 0.53 + (r - l - 1.06) * i / (n - 1);
+    const v = 0.96 + 0.068 * Math.cos(i * 3);
+    const height = 0.69 + 0.095 * Math.sin(u * 2.31);
+    const ring = scale => Array.from({ length: 8 }, (_, j) => {
+      const a = i * 1.32 + j * Math.PI / 4;
+      return p(u + 0.53 * scale * Math.cos(a), v - 0.49 * scale * Math.sin(a));
+    });
+    mass.loft(ring(0.64), ring(1), 0.03, height * 0.52, leafTints[4]);
+    mass.loft(ring(1), ring(0.79), height * 0.52, height * 0.86, leafTints[2]);
+    mass.loft(ring(0.79), ring(0.42), height * 0.86, height, leafTints[i % 2], { cap: true });
+    const [x, z] = p(u, v);
+    shadows.disc(x, STREET, z, 0.28, 0.51, 0.57, 12, 0.033);
+  }
+}
+
+// Both houses have recessed end galleries. The smaller house has
+// a single wing and an offset entrance.
 export function freemasonBend(mass, bricks, glass, shingles, building) {
   const ring = bendFootprint(building);
   const corner = building.id === 407402217;
@@ -206,12 +274,13 @@ export function freemasonBend(mass, bricks, glass, shingles, building) {
 
   const f = face(mass, ring[front], ring[front + 1]);
   const door = corner ? f.length / 2 : f.length - 2;
-  porch(mass, f, door);
+  porch(mass, f, door, { gabled: true });
   for (const s of [-1, 1]) lights(glass, f, door + s * 0.76, 4.48, 3, 1.47);
   for (const x of corner ? [3.29, f.length - 3.29] : [3.52]) {
     const width = corner ? 6.58 : 7.04;
     pitch(mass, shingles, f, x, width, 8.02, 3.24);
     gable(mass, bricks, glass, f, x, width, 3.24, tone);
+    gableTrim(mass, f, x, width, 3.24);
     for (const t of [-2.06, 0, 2.06]) {
       for (const y of [0.84, 4.13]) lights(glass, f, x + t, y, Math.round(x + t));
     }
@@ -296,7 +365,7 @@ export function museumRow(mass, bricks, glass, shingles, { id, ring }) {
 
   const front = face(mass, ring[entry], ring[entry + 1]);
   const centre = front.length / 2;
-  porch(mass, front, centre, painted, white ? FRONTAGE.paint[3] : undefined);
+  porch(mass, front, centre, { lightDoor: painted, doorTone: white ? FRONTAGE.paint[3] : undefined });
   for (const i of [west, east]) {
     const f = face(mass, ring[i], ring[i + 1]);
     const u = i === west ? 0.24 : f.length - 0.24;

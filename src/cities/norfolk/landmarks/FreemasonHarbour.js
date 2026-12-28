@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { around, balcony, brickBlock, brickFace, face } from './StreetFront.js';
+import { roundel } from './NorthTrim.js';
 
 const { masonry, lintel, cornice, slate, windows, sky, bronze, roofs, awnings } = FRONTAGE;
 const floor = 3.19, first = 3.82, eaves = first + 3 * floor;
@@ -31,6 +32,28 @@ function guardReturns({ band }, x, width, y, d) {
   band(x - width / 2 - 0.09, x + width / 2 + 0.09, y - 0.074, y, d + 0.137, lintel, d + 0.08);
 }
 
+// A single double-hung window fills each face of the projecting bays.
+// The lower light is clear. Only the upper sash carries the small panes.
+function bayLight(glass, side, y, centre, seed) {
+  const { length: w, panel, point, band } = side;
+  const sill = y + 1.24, head = y + 2.96, rail = sill + 0.82;
+  const l = 0.098, r = w - l, n = centre ? 4 : 3;
+  const tint = windows[seed % windows.length];
+  glass.panel(point(l), point(r), sill, rail, tint, 0.061, windows[1]);
+  glass.panel(point(l), point(r), rail, head, tint, 0.045, sky);
+  for (let j = 1; j < n; j++) {
+    const x = l + (r - l) * j / n;
+    panel(x - 0.014, x + 0.014, rail, head, lintel, 0.062);
+  }
+  panel(l, r, rail + 0.43, rail + 0.46, lintel, 0.067);
+  band(l, r, rail - 0.043, rail + 0.032, 0.096, lintel);
+  band(0, w, sill - 0.08, sill, 0.111, lintel);
+  // Stepped stiles and an inset field between successive windows.
+  panel(0.083, w - 0.083, y - 0.035, sill - 0.17, cornice, 0.022);
+  panel(0.125, w - 0.125, y + 0.008, sill - 0.21, lintel, 0.035);
+  for (const x of [0, w - 0.071]) band(x, x + 0.071, y - 0.2, head + 0.03, 0.076, lintel);
+}
+
 // Three storeys of continuous, canted oriels sit on the shop headers.
 // Glaze the angled returns as well as the wide central light.
 function oriel(mass, glass, { point, rect }, x, depth, harbour) {
@@ -53,12 +76,11 @@ function oriel(mass, glass, { point, rect }, x, depth, harbour) {
     const w = side.length;
     for (let k = 0; k < 3; k++) {
       const y = first + k * floor;
-      sash(glass, side, w / 2, w - 0.08, y + 0.88, 1.91, i === 1 ? 2 : 1, i + k);
       if (harbour) {
-        side.band(-0.034, w + 0.034, y + 0.765, y + 0.889, 0.134, lintel);
-        side.band(-0.025, w + 0.025, y - 0.245, y - 0.174, 0.093, cornice);
-        side.panel(0.1, w - 0.1, y + 2.385, y + 2.418, lintel, 0.115);
+        bayLight(glass, side, y, i === 1, i + k);
+        continue;
       }
+      sash(glass, side, w / 2, w - 0.08, y + 0.88, 1.91, i === 1 ? 2 : 1, i + k);
       side.panel(0.1, w - 0.1, y - 0.16, y + 0.77, cornice, 0.028);
       side.panel(0.15, w - 0.15, y - 0.1, y + 0.71, lintel, 0.052);
     }
@@ -92,6 +114,19 @@ function pediment(mass, bricks, glass, f, x, half, harbour) {
   // The white eaves sit directly over the heads of the two bays.
   band(l - 0.12, r + 0.12, eaves - 0.16, eaves + 0.14, 1.32, lintel);
   gable(mass, f, x, half, eaves + 0.38, 2.76, 1.28);
+  if (harbour) {
+    // A rolled white rim stands clear of the clapboards. Stop the
+    // angled blades on the chord inside the ring at each height.
+    const y = eaves + 1.4;
+    roundel(mass, f, x, y, 0.668, 1.383, lintel, 24);
+    roundel(mass, f, x, y, 0.59, 1.397, slate, 24);
+    for (let j = -6; j <= 6; j++) {
+      const h = 0.084 * j, span = Math.sqrt(0.58 ** 2 - (Math.abs(h) + 0.03) ** 2);
+      const cut = d => f.rect(x - span, x + span, d, 1.39);
+      mass.loft(cut(1.449), cut(1.411), y + h - 0.029, y + h + 0.029, roofs[1], { cap: true });
+    }
+    return;
+  }
   // The louvred roundel is cut in horizontal courses like the siding.
   for (let i = -7; i <= 7; i++) {
     const y = eaves + 1.36 + i * 0.08;
@@ -127,6 +162,16 @@ function harbourShop(mass, { band, panel, rect }, x, width, pitch, entry) {
   for (const t of [l, r]) band(t - 0.052, t + 0.052, entry ? 0.05 : 0.31, 3.14, 0.133, lintel);
   if (!entry) {
     band(l - 0.09, r + 0.09, 0.714, 0.793, 0.205, lintel);
+    // Tilt the slats behind the storefront mullions. Alternate open
+    // and shaded lights along the brick street wall.
+    for (let j = 0; j < 3; j++) {
+      const a = l + j * width / 3 + 0.084, b = l + (j + 1) * width / 3 - 0.084;
+      const stop = (Math.round(x / pitch) + j) % 3 ? 9 : 16;
+      for (let i = 0; i < stop; i++) {
+        const y = 2.975 - i * 0.114;
+        panel(a, b, y, y + 0.054, cornice, 0.089, lintel);
+      }
+    }
     for (const u of [x - width / 6, x + width / 6]) {
       band(u - 0.041, u + 0.041, 0.79, 3.14, 0.164, lintel);
     }

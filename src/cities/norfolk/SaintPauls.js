@@ -1,4 +1,5 @@
 import { edgeFrame } from './landmarks/Frontage.js';
+import { gableBed } from './landmarks/FreemasonBend.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { inletPanels } from './props/BoulevardWalk.js';
 import { STREET } from './landmarks/Podium.js';
@@ -899,12 +900,9 @@ function freemasonTurn({ roads, paths, buildings }, brick, grass, walks, asphalt
       p(x + 1.03, 2.86), p(x + 1.03, depth), p(x - 1.03, depth),
       p(x - 1.03, 2.86), p(x - 1.84, 2.1)]);
 
-    // Low continuous planting under the windows stops at the steps.
+    // Keep the Freemason garden beds aligned with the entry paths.
     for (const [l, r] of [[0.25, x - 2], [x + 2, w - 0.25]]) {
-      if (r - l < 1) continue;
-      const bed = d => [p(l + d, 1.54 - d), p(r - d, 1.54 - d), p(r - d, 0.39 + d), p(l + d, 0.39 + d)];
-      mass.loft(bed(0.15), bed(0), 0, 0.41, leafTints[4]);
-      mass.loft(bed(0), bed(0.18), 0.41, 0.72, leafTints[2], { cap: true });
+      if (r - l >= 1.06) gableBed(mass, corners.shadows, p, l, r);
     }
   }
 }
