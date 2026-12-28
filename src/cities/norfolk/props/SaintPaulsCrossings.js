@@ -17,6 +17,7 @@ export const saintPaulsCuts = new Map([
 ]);
 
 const sillFront = -0.208, sillHalf = 1.58;
+const panelJoint = 0.3385, heel = 1.002;
 
 // Two ramps share each of the tight corners flanking the south
 // boulevard crossing. Both run from the kerb towards the shared joint.
@@ -148,6 +149,57 @@ function apronEdging(mass, shadows, { at, half, length, endCut = 0 }, island = f
       const block = d => strip(start + j * pitch, start + (j + 1) * pitch, d);
       mass.loft(block(0.004), block(0.009), 0.003, 0.007, tone, { cap: true });
     }
+  }
+}
+
+// Turn the clay across the middle of the refuge in pairs, with a
+// cut stone on either side lining up with each warning panel. Use
+// the same joints to set out the broom-finished flags on both sides.
+function refugeWalk(mass, shadows, run) {
+  const { at, half, length } = run;
+  const inner = half * 0.75, mid = length / 2;
+  const columns = Math.round(inner * 2 / 0.2);
+  const pitch = inner * 2 / columns;
+  const start = mid - pitch - 0.08, end = mid + pitch + 0.08;
+  const joints = [-inner, -panelJoint, panelJoint, inner];
+  run.refuge = { start, end, heel, joints };
+
+  // The apron frame measures offsets to the left. Wind the four
+  // corners from the left edge to keep the top and shade facing up.
+  const strip = (a, b, right, left) => d => [
+    at(a + d, left - d), at(b - d, left - d),
+    at(b - d, right + d), at(a + d, right + d),
+  ];
+  const bed = strip(start, end, -inner, inner);
+  mass.block(bed(0), { top: 0.003, tone: FRONTAGE.recess, roof: FRONTAGE.roofs[1], edges: false });
+  stoneShade(shadows, bed, 0.042, 0.43);
+  const set = (outline, tone) => mass.loft(outline(0.003), outline(0.008),
+    0.003, 0.007, tone, { cap: true });
+  for (let i = 1; i < joints.length; i++) {
+    set(strip(start, mid - pitch, joints[i - 1], joints[i]), FRONTAGE.precast);
+    set(strip(mid + pitch, end, joints[i - 1], joints[i]), FRONTAGE.precast);
+  }
+  for (let i = 0; i < columns; i++) {
+    const x = i * pitch - inner;
+    for (let row = 0; row < 2; row++) {
+      const t = mid + (row - 1) * pitch;
+      const along = (i + row) % 2;
+      for (let j = 0; j < 2; j++) {
+        const a = t + (along ? 0 : j * pitch / 2);
+        const d = x + (along ? j * pitch / 2 : 0);
+        set(strip(a, a + (along ? pitch : pitch / 2), d, d + (along ? pitch / 2 : pitch)),
+          FRONTAGE.masonry[(i + row * 2 + j) % 3]);
+      }
+    }
+  }
+
+  // The raised kerb casts across the tops of the edge bricks.
+  // Stop the fade at the two flush cheeks beside the plate.
+  for (const side of [-1, 1]) {
+    const edge = side * (half + 0.05);
+    const shade = d => strip(1.23 - d, length - 1.23 + d, edge - d, edge + d)(0);
+    shadows.patch(0, STREET, 0, 0, [[shade(0.012), 0.56], [shade(0.078), 0.24],
+      [shade(0.18), 0]], 0.008);
   }
 }
 
@@ -450,8 +502,8 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
         const bed = d => frame(front + d, back - d, edge - d);
         mass.block(bed(0), { top: 0.003, tone: FRONTAGE.recess, roof: FRONTAGE.recess, edges: false });
         stoneShade(shadows, bed, 0.051, 0.44);
-        const joints = wings ? [-edge, -1.059, -0.3385, 0.3385, 1.059, edge] :
-          [-edge, -0.3385, 0.3385, edge];
+        const joints = wings ? [-edge, -1.059, -panelJoint, panelJoint, 1.059, edge] :
+          [-edge, -panelJoint, panelJoint, edge];
         for (let j = 1; j < joints.length; j++) {
           const left = joints[j - 1], right = joints[j];
           const centre = (left + right) / 2, half = (right - left) / 2;
@@ -469,7 +521,7 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
       }
       header(sillFront, 0.015, FRONTAGE.roofs[2], { wings: true });
       header(0.022, 0.092, FRONTAGE.lintel);
-      header(0.795, 1.002, FRONTAGE.precast, { courses: 3 });
+      header(0.795, heel, FRONTAGE.precast, { courses: 3 });
 
       // A mitred heel turns each cheek into the brick border. Drop the
       // heel towards the walk and keep both pieces flush on shared corners.
@@ -501,7 +553,9 @@ export function saintPaulsCrossings(paths, { walks, bars }, roadway, mass, shado
     // any width from the through-walk. Clip the exposed corners of
     // the two end blocks, keeping them back from the traffic lanes.
     function refuge(a, b) {
-      apronEdging(mass, shadows, apron(a, b), true);
+      const run = apron(a, b);
+      apronEdging(mass, shadows, run, true);
+      refugeWalk(mass, shadows, run);
       const start = a + 0.27, end = b - 0.27;
       const n = Math.round((end - start) / 1.12), step = (end - start) / n;
       for (const s of [-1, 1]) {
