@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Box3, Color, Group, Matrix4, MeshPhongMaterial, PerspectiveCamera, Raycaster, ShaderLib, Vector3 } from 'three';
+import { Box3, BufferGeometry, Color, Group, Matrix4, Mesh, MeshPhongMaterial, PerspectiveCamera, Raycaster, ShaderLib, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
 import { ARCH_ROOM, BUS_TRIM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, backDoorFoot, backDoors, doorFoot, doorHandles, doorLines, doorTop, flapHalf, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, slideTrack, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
 import { TURNING, VehicleFinishes, mats, tyreTurning, vehiclePaint } from '../src/vehicles/Finishes.js';
@@ -1896,9 +1896,10 @@ test('a bus’s roof units are fairings with a grille in the top of each at ever
 // and the sides of a box truck's box, which is left square. The sides of a bus, and of a truck's cab, are bent with the body:
 // the two tests after this one are about the places where two colours were together on those. A van's nose and tail are
 // bent as well, so on a van it is the faces that look up or down: its floor and the belly under it, its cab's deck and
-// the foot of the partition that stands there.)
-test('on a bus, a box truck or a van no two colours share a flat face: there they would flicker', () => {
-  for (const kind of ['bus', 'boxTruck', 'van']) for (const level of [0, 1, 2]) {
+// the foot of the partition that stands there. On the kerb wagon it is what its cabin is made of, between its two ends:
+// the well its seats stand in, whose floor, walls and ledges once all ended in one plane.)
+test('on a bus, a box truck, a van or the kerb wagon no two colours share a flat face: there they would flicker', () => {
+  for (const kind of ['bus', 'boxTruck', 'van', 'curbWagon']) for (const level of [0, 1, 2]) {
     const car = makeCar(0, { kind });
     car.obj.updateMatrixWorld(true);
     const home = car.obj.matrixWorld.clone().invert(), axes = ['x', 'y', 'z'], step = 0.01;
@@ -1922,8 +1923,8 @@ test('on a bus, a box truck or a van no two colours share a flat face: there the
         planes.get(key).push({ tone, p, q, corners: v.map((c) => [c[p], c[q]]) });
       }
     }
-    // (That the search found the vehicle's flat faces at all. A van has fewer than the other two, and from far off 33.)
-    assert.ok(planes.size > (kind === 'van' ? 25 : 100), `${kind}, level ${level}: ${planes.size} planes`);
+    // (That the search found the vehicle's flat faces at all. A van has fewer than the first two, and from far off 33; the kerb wagon 21.)
+    assert.ok(planes.size > ({ van: 25, curbWagon: 15 }[kind] ?? 100), `${kind}, level ${level}: ${planes.size} planes`);
     for (const [key, faces] of planes) {
       if (new Set(faces.map((face) => face.tone)).size < 2) continue;
       // Which face covers the middle of each square centimetre of the plane: no square is under two colours.
@@ -1988,6 +1989,62 @@ test('a box truck’s door glass is over everything drawn under it: the dark of 
       }
       // (From the kerb's side whoever is driving is in the cab's shade, and so not in their own colours; and the seats are close to only.)
       assert.ok(seen.dark > 50 && (level || seen.cloth > 5) && (s > 0 || seen.driver > 3), `level ${level}, side ${s}: ${JSON.stringify(seen)}`);
+    }
+  }
+});
+
+// (The kerb wagon's seats stand in a well as wide as its cabin, which is wider than the space between its rear wheels. Where
+// a wheel's housing is, the well goes round it: its floor is narrower there, its wall starts above the arch's lining, and
+// the back seats sit between the two housings. Before, a wall went through each housing and the wheel in it.)
+test('from outside, nothing of the kerb wagon’s cabin is seen in a rear wheel’s housing: no floor or wall of its well, and no seat', () => {
+  const k = KINDS.curbWagon, [, zr] = axles(k), reach = k.r + ARCH_ROOM;
+  const car = makeCar(0, { kind: 'curbWagon' });
+  car.obj.updateMatrixWorld(true);
+  const ray = new Raycaster();
+  // The well's floor, its walls and its ledges; a seat's cushion, its back and its head rest, close to and from the middle distance.
+  const cabin = ['#424240', '#444648', '#36393a', '#545657', '#505354', '#5d6060', '#494c4d'].map((c) => new Color(c));
+  const cheekTone = new Color('#171818');
+  const same = (hit, want) => {
+    const c = hit.object.geometry.attributes.color, i = hit.face.a;
+    return Boolean(c) && Math.abs(c.getX(i) - want.r) < 1e-3 && Math.abs(c.getY(i) - want.g) < 1e-3 && Math.abs(c.getZ(i) - want.b) < 1e-3;
+  };
+  // (Only what is by a housing is looked through: of the body's meshes, the faces that reach as far along as it and as far out. Close
+  // to, a wheel is a mesh of its own and is left off: nothing of the cabin is behind the tyre either. From the middle distance it is on.)
+  const byHousing = (mesh, s) => {
+    if (!mesh.name) return null;
+    const { position, color } = mesh.geometry.attributes, index = mesh.geometry.index, faces = [];
+    const count = index ? index.count : position.count, at = (i) => (index ? index.getX(i) : i);
+    for (let i = 0; i < count; i += 3) {
+      const zs = [0, 1, 2].map((j) => position.getZ(at(i + j))), out = Math.max(...[0, 1, 2].map((j) => s * position.getX(at(i + j))));
+      if (out > 0.5 && Math.min(...zs) < zr + reach + 0.05 && Math.max(...zs) > zr - reach - 0.05) faces.push(at(i), at(i + 1), at(i + 2));
+    }
+    const part = new BufferGeometry().setAttribute('position', position);
+    if (color) part.setAttribute('color', color);
+    const there = new Mesh(part.setIndex(faces), mesh.material);
+    there.matrixWorld.copy(mesh.matrixWorld);
+    return there;
+  };
+  for (const level of [0, 1]) {
+    const all = drawn(car, level);
+    for (const s of [-1, 1]) {
+      const meshes = all.map((mesh) => byHousing(mesh, s)).filter(Boolean);
+      let cheek = 0;
+      // Looking straight in at the arch, all over it: from the ground to the top of its lining, and as far ahead of the axle and behind it as the lining goes.
+      for (let y = 0.02; y < k.r + reach; y += 0.03) for (let z = zr - reach; z < zr + reach; z += 0.03) {
+        ray.set(new Vector3(s * 3, y, z), new Vector3(-s, 0, 0));
+        // (What faces the other way is not drawn: the cabin's side of a housing is one such.)
+        const [first, next] = ray.intersectObjects(meshes, false).filter((hit) => hit.face.normal.clone().transformDirection(hit.object.matrixWorld).x * s > 0);
+        if (!first) continue;
+        const at = `level ${level}, side ${s}, ${y.toFixed(2)} up and ${z.toFixed(2)} along`;
+        assert.ok(!cabin.some((want) => same(first, want)), `${at}: the cabin, at ${first.point.x.toFixed(3)} across`);
+        if (!same(first, cheekTone)) continue;
+        cheek++;
+        // (Nor is the cabin close under the cheek, facing as it does: the edge of the well's floor is behind it. From 80 m, the
+        // far end of the middle distance, two faces less than 8 mm apart are one depth, and the two would be drawn turn about.)
+        if (next && cabin.some((want) => same(next, want))) assert.ok(next.distance - first.distance > 0.008, `${at}: the cabin is ${((next.distance - first.distance) * 1000).toFixed(1)} mm under the cheek`);
+      }
+      // What is seen there instead, past the tyre: the cheek that closes the housing behind it.
+      assert.ok(cheek > (level ? 40 : 200), `level ${level}, side ${s}: the cheek at ${cheek} places`);
     }
   }
 });
