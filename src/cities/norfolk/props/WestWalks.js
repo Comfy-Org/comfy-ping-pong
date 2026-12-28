@@ -5,6 +5,7 @@ import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
 import { sillStones } from './EastCorners.js';
 import { garageWalk, laneMouths } from './WestLanes.js';
+import { freemasonDrive, mewsBays, parkingCuts } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -97,6 +98,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   run(mews, [[-506.97, 358.92], m[7], [-490.72, 359.82]], [1]);
   // The west gutter doubles as the edge of a parallel parking aisle.
   banks(mass, borders, [[-511.16, 291.36], [-524.3, 265.25]], yarmouth.width, [1], false);
+  const sharedBank = borders.at(-1);
   run(yarmouth, [[-534.51, 244.79], [-538.58, 236.65]], [1]);
 
   // The historic fronts have broad brick walks. Match the mapped
@@ -153,16 +155,6 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   grass.shape([[-487, 332], [-449, 314], [-420, 311], [-420, 352], [-473, 353]]);
   grass.shape([[-470, 365], [-444, 367], [-457, 418], [-484, 416]]);
   grass.shape([[-513, 312], [-543, 328], [-528, 354], [-493, 350]]);
-
-  // Carry the two sidewalk links through the paired parking cuts.
-  // Their central refuge is only one metre wide and stays flush.
-  const parking = paths.get(1215394612).pts;
-  const { point, length } = edgeFrame(parking[1], parking[2]);
-  for (const t of [0, length]) {
-    crossingBed.ribbon([point(t, -1.56), point(t, 1.56)], 6, false);
-    bars.stripes([point(t - 3), point(t + 3)], 2.86, 0.49, 0.58);
-  }
-  clay.ribbon([point(2.98), point(length - 2.98)], 2.86, false);
 
   // Short paths through the front gardens, perpendicular to each
   // door bay. The five portals in the long row share one pitch.
@@ -237,15 +229,13 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   // of Yarmouth and Freemason. The contrasting headers face traffic.
   setts.ribbon([[-412.72, 272.81], ...f.slice(2, 6), [-532.77, 310.73]], freemason.width, false);
   setts.ribbon([[-481.99, 355.51], ...y.slice(5, 11), [-540.24, 233.31]], yarmouth.width, false);
-  // Carry the setts across the flared throat, stopping at the first
-  // projecting bay. Keep the shared aisle beyond it in asphalt.
+  // The cobbles end where Yarmouth turns away from the Mews.
   const mouth = edgeFrame(m[9], m[8]);
-  setts.ribbon([m[9], mouth.point(11.8)], mews.width, false);
   const exit = edgeFrame(y[3], y[2]);
   setts.ribbon([y[4], y[3], exit.point(4.52)], yarmouth.width, false);
   setts.shape([mouth.point(6.85, -3.75), [-485.85, 354.93], y[3]]);
   paving.sill(exit.point(4.52, -3.75), exit.point(4.52, 3.75));
-  paving.sill(mouth.point(11.8, -3.75), mouth.point(11.8, 2.05));
+
   // The recessed door and projecting bay on the far side share
   // a short brick apron, with stone against the foot of the wall.
   const bay = plan.buildings.find(b => b.id === 407402941).ring;
@@ -253,7 +243,10 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   tables.shape([bay[6], [-488.16, 363.1], ...turn.reverse(), [-485.49, 366.02], bay[8], bay[7]]);
   paving.sill(bay[6], bay[7]);
   paving.sill(bay[7], bay[8]);
-  laneMouths({ paving, setts, tables, clay }, { drive: road(400685133), alley, lane, y, m });
+  const surfaces = { paving, setts, tables, clay, crossingBed, bars };
+  mewsBays(surfaces, mouth, mews.width, bay);
+  freemasonDrive(surfaces, mass, road(20587798), paths.get(1215394610).pts);
+  laneMouths(surfaces, { drive: road(400685133), alley, lane, y, m });
   for (const along of [f[4], f[6]]) {
     for (const across of [y[6], y[8]]) paving.corner(f[5], along, across);
   }
@@ -276,6 +269,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   cross(alley.pts[0], alley.pts[1], 7.27, 5.7, 2.3);
 
   garageWalk({ landings, crossingBed, clay, paving }, paths.get(1215394611));
+  parkingCuts(surfaces, paths.get(1215394612).pts, paths.get(1215394594).pts, sharedBank);
   sillStones(mass, paving.plates.slice(framed));
 
   // Granite blocks end independently at each alley and crossing.
