@@ -79,8 +79,11 @@ export function noseOpenings(k, F, hy, parts, level) {
   return plateY;
 }
 
-/** The tail below the lamps: a dark valance low in the bumper with a reflector at each end, and the plate in its pocket. */
-export function tailOpenings(k, B, plateY, parts, level, { pipe = true } = {}) {
+/**
+ * The tail below the lamps: a dark valance low in the bumper with a reflector at each end, and the
+ * plate in its pocket (in the middle, or `plate` out from it: a van's is on one of its doors).
+ */
+export function tailOpenings(k, B, plateY, parts, level, { pipe = true, plate = 0 } = {}) {
   const { trim, fine } = parts;
   const at0 = LAYERS[level];
   const low = k.clr + 0.04, wide = k.W * 0.33;
@@ -94,7 +97,7 @@ export function tailOpenings(k, B, plateY, parts, level, { pipe = true } = {}) {
   }
   // The plate sits in a shallow pocket.
   const w = 0.2, h = 0.105;
-  opening(soften([[-w, plateY + h], [w, plateY + h], [w, plateY - h], [-w, plateY - h]], 0.02), B, -1, parts, level, null, '#1d1f22');
+  opening(soften([[plate - w, plateY + h], [plate + w, plateY + h], [plate + w, plateY - h], [plate - w, plateY - h]], 0.02), B, -1, parts, level, null, '#1d1f22');
   const z = B - at0.housing - 0.007;
-  (level === 2 ? parts.bulk : trim).push(cbox(0.305, 0.152, 0.01, 0, plateY, level ? B - at0.light : z, PLATE));
+  (level === 2 ? parts.bulk : trim).push(cbox(0.305, 0.152, 0.01, plate, plateY, level ? B - at0.light : z, PLATE));
 }
