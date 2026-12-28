@@ -1,10 +1,10 @@
 import * as THREE from 'three';
-import { FRONTAGE as t, transitAluminium } from '../materials.js';
+import { FRONTAGE as t, castStone, transitAluminium } from '../materials.js';
 import { strips } from '../plan.js';
 import { around, face } from './StreetFront.js';
 import { STREET } from './Podium.js';
 import { Parts } from './parts.js';
-import { platformFittings } from './TransitPlatform.js';
+import { platformBase, platformFittings } from './TransitPlatform.js';
 
 export const isTransitCenter = id => id === 624555760 || id === 624555761;
 
@@ -70,40 +70,54 @@ function foldSeams(shell, sheet) {
 
 // One open pavilion at the street. The offset legs spring from a low
 // stone plinth. Transverse ribs follow the two slopes of the folded roof.
-function streetShelter({ axis, mass, shell, block, shadow }) {
+function streetShelter(ctx) {
+  const { axis, mass, shell } = ctx;
   const { point, length, rect, band } = axis;
-  const mid = length / 2, center = -1.7;
+  const mid = length / 2, center = -1.7, half = mid + 1;
   const roof = (s, v) => 3.86 + .055 * Math.abs(s - mid) + .123 * Math.abs(v);
-  skin(shell, 12, 8, (u, v, h) => {
-    const d = 6.5 - v * 13;
-    const end = 1.8 * Math.pow(Math.abs(d) / 6.5, 3);
-    const s = -1 + end + (length + 2 - 2 * end) * u;
+  // The last two panels on each end fold back in plan to the projecting
+  // spine. Cut the ends of the rafters to the same polygon as the eave.
+  const widths = [6.5, 6.5, 6.18, 4.6, .34];
+  const reach = u => {
+    const t = Math.abs(u - .5) * 8, i = Math.min(3, Math.floor(t));
+    return THREE.MathUtils.lerp(widths[i], widths[i + 1], t - i);
+  };
+  const station = u => mid + (2 * u - 1) * half;
+  skin(shell, 16, 8, (u, v, h) => {
+    const s = station(u), d = (1 - 2 * v) * reach(u);
     const [x, z] = point(s, center + d);
-    return [x, roof(s, d) + .23 * h, z];
+    return [x, roof(s, d) + .235 * h, z];
   });
-  const foot = rect(mid - 4.4, mid + 4.4, center + .81, center - .81);
-  block(foot, .56, t.cornice);
-  band(mid - 4.48, mid + 4.48, .56, .64, center + .87, t.lintel, center - .87);
-  shadow(mid, center, 9, 1.68);
+  platformBase(ctx, mid, center, 8.8, 1.62, true);
   for (const side of [-1, 1]) {
-    const leg = mid + side * 3.8;
-    const joint = (s, r) => rect(s - r, s + r, center + .22, center - .22);
-    mass.loft(joint(leg, .33), joint(leg - side * 1.23, .22), .62, 3.88, t.slate);
-    // Taper the spine over the inclined legs.
-    skin(shell, 1, 1, (u, v, h) => {
-      const s = mid + (side === 1 ? u : u - 1) * (mid + .87);
-      const [x, z] = point(s, center + .22 - .44 * v);
-      return [x, roof(s, 0) + .04 - (1 - h) * (.51 - .026 * Math.abs(s - mid)), z];
-    }, 'steel');
+    const leg = mid + side * 3.8, knee = mid + side * half / 4;
+    const joint = (s, r, depth) => rect(s - r, s + r, center + depth, center - depth);
+    mass.loft(joint(leg, .28, .188), joint(knee, .216, .188), .71, 3.64, t.slate);
+    band(leg - .342, leg + .342, .748, .795, center + .242, t.windows[2], center - .242);
+    // The knee widens into the central box girder just below a rafter.
+    mass.loft(joint(knee + side * .27, .213, .158), joint(knee, .69, .158), 3.02, 3.72, t.slate);
+    for (const flange of [false, true]) {
+      skin(shell, 1, 1, (u, v, h) => {
+        const s = mid + (side === 1 ? u : u - 1) * half;
+        const [x, z] = point(s, center + (.5 - v) * (flange ? .49 : .41));
+        const top = roof(s, 0) + .04, base = top - .54 + .019 * Math.abs(s - mid);
+        return [x, flange ? base - .04 + h * .046 : base + h * (top - base), z];
+      }, 'steel');
+    }
+    // White folded fascia and its narrow return below the panel edge.
+    skin(shell, 16, 1, (u, v, h) => {
+      const s = station(u), d = side * (reach(u) - .052) + (.5 - v) * .136;
+      const [x, z] = point(s, center + d);
+      return [x, roof(s, d) - .042 + .29 * h, z];
+    });
   }
-  for (let j = 0; j <= 8; j++) {
-    const s = .94 + (length - 1.88) * j / 8;
+  for (let j = 1; j < 8; j++) {
     for (const side of [-1, 1]) {
       skin(shell, 1, 1, (u, v, h) => {
-        const d = (side === 1 ? 1 - v : -v) * 6.32;
-        const along = s + .18 * (u - .5);
-        const [x, z] = point(along, center + d);
-        return [x, roof(along, d) + .025 - (1 - h) * (.33 - .024 * Math.abs(d)), z];
+        const t = j / 8 + .19 * (u - .5) / (2 * half);
+        const s = station(t), d = (side === 1 ? 1 - v : -v) * (reach(t) - .06);
+        const [x, z] = point(s, center + d);
+        return [x, roof(s, d) + .025 - (1 - h) * (.358 - .018 * Math.abs(d)), z];
       }, 'steel');
     }
   }
@@ -247,6 +261,22 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
     // narrow silver hem over the black gasket at the foot of the panels.
     band(0, length, head, head + .054, .154, t.silver);
     if (n === 1) band(length / 2 - .012, length / 2 + .012, head + .054, ceiling(.5), .094, t.silver);
+    // The silver head trim tracks the soffit over the bowed approach.
+    // Recess a small downlight beneath the lip of each end panel.
+    if (i < 3 || i >= 8) {
+      skin(shell, 2, 1, (u, v, h) => {
+        const [px, pz] = point(u * length, .29 - .24 * v);
+        return [px, ceiling(u) - .084 + .13 * h, pz];
+      });
+      const ringAt = r => Array.from({ length: 12 }, (_, j) => {
+        const a = j * Math.PI / 6;
+        return point(length / 2 + r * Math.cos(a), .302 - r * Math.sin(a));
+      });
+      const y = ceiling(.5);
+      mass.loft(ringAt(.116), ringAt(.146), y - .163, y - .048, t.silver, { cap: true, soffit: true });
+      mass.loft(ringAt(.079), ringAt(.104), y - .183, y - .162, t.slate, { soffit: true });
+      mass.loft(ringAt(.066), ringAt(.066), y - .192, y - .18, t.lintel, { soffit: true });
+    }
     const doors = n > 8 ? [4, n - 6] : i === 5 ? [1] : [];
     for (let j = 0; j < n; j++) {
       const left = j * pitch, right = left + pitch;
@@ -285,7 +315,7 @@ function waitingRoom({ axis, mass, shell, glass, center, height, spans, block, s
 export function transitCenter(mass, { id, ring }, glass, shadows, colliders) {
   const kiosk = id === 624555761;
   const axis = kiosk ? face(mass, ring[1], ring[6]) : face(mass, ring[32], ring[16]);
-  const shell = new Parts(), group = new THREE.Group();
+  const shell = new Parts(), stone = new Parts(), group = new THREE.Group();
   group.name = kiosk ? 'Street shelter' : 'Transit island';
   group.position.y = STREET;
   const [x0, z0] = axis.point(0), [x1, z1] = axis.point(1);
@@ -298,7 +328,7 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders) {
     const [x, z] = axis.point(s, d);
     shadows.pad(x, STREET, z, w, depth, Math.atan2(z0 - z1, x1 - x0), .64, .59);
   };
-  const ctx = { axis, mass, shell, glass, block, shadow, shadows, group, colliders };
+  const ctx = { axis, mass, shell, stone, glass, block, shadow, shadows, group, colliders };
   if (kiosk) streetShelter(ctx);
   else {
     const spans = [-1.9, ...[[3, 29], [5, 27], [7, 25], [10, 23], [12, 21], [14, 19]]
@@ -320,5 +350,6 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders) {
     platformFittings(stationPlan, ring);
   }
   group.add(shell.mesh(transitAluminium(), 'Silver canopy panels'));
+  group.add(stone.mesh(castStone(), 'Transit platform precast bases'));
   return group;
 }
