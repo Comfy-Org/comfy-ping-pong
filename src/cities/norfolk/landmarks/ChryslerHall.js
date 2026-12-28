@@ -252,34 +252,66 @@ function cladding({ panels, cuts, group }) {
   group.add(screens.mesh(hallScreenStone(), 'Upper hall cladding'));
 }
 
-// Full-depth travertine returns around three punched ticket openings.
-// Local +Z faces out to the plaza or Charlotte Street.
-function ticketOffice({ panels, trim, caps }, { doors, frames, light }, x, z, turn, width) {
+// The pool and Charlotte counters have three narrow, individually
+// shelved windows. Measure depth out from the door line on each front.
+function ticketOffice({ panels, trim, cuts }, { doors, frames, light, mullions }, x, z, turn, width) {
   const c = Math.cos(turn), s = Math.sin(turn);
+  const place = (parts, shape, u, y, v) =>
+    parts.add(shape, x + u * c + v * s, FLOOR + y, z - u * s + v * c, turn);
   const box = (parts, u, v, w, depth, y, height) =>
     parts.box(w, height, depth, x + u * c + v * s, FLOOR + y, z - u * s + v * c, turn);
-  const pitch = width * 0.211, slot = 0.68, sill = 0.96, head = 2.91;
-  const depth = 1.84;
+  const pitch = width * 0.237, slot = 0.64, sill = 1.06, head = 2.94;
+  const depth = 1.84, pane = depth - 0.19;
   box(trim, 0, 0.47, width - 0.18, 1, 0, GALLERY - FLOOR);
-  box(panels, 0, depth / 2, width, depth, 0, sill);
-  box(panels, 0, depth / 2, width, depth, head, GALLERY - FLOOR - head);
+
+  // Cut the two long courses from four leaves of the same stone as
+  // the wings. Keep the vertical grain running through each jamb.
+  function stone(u, w, bottom, top, leaf, row) {
+    const slab = new THREE.BoxGeometry(w, top - bottom, depth);
+    if (w === width) {
+      const uv = slab.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 4);
+    }
+    cuts.set(slab, { leaf, row, courses: 1 });
+    place(panels, slab, u, (top + bottom) / 2, depth / 2);
+  }
+  stone(0, width, 0, sill, 0, 0);
+  stone(0, width, head, GALLERY - FLOOR, 0, 2);
   for (const side of [-1, 1]) {
     const wing = width / 2 - pitch - slot / 2;
-    box(panels, side * (width - wing) / 2, depth / 2, wing, depth, sill, head - sill);
-    box(panels, side * pitch / 2, depth / 2, pitch - slot, depth, sill, head - sill);
+    stone(side * (width - wing) / 2, wing, sill, head, side < 0 ? 0 : 6, 1);
+    stone(side * pitch / 2, pitch - slot, sill, head, side < 0 ? 2 : 4, 1);
   }
-  // One continuous counter under the three deep slots. Keep the
-  // dark back wall well behind the glass so the reveals catch light.
-  box(caps, 0, 1.69, pitch * 2 + slot + 0.34, 1.06, sill - 0.105, 0.12);
+
   for (const u of [-pitch, 0, pitch]) {
+    // A folded metal liner shadows the back of the light. Keep the
+    // glass just behind the beads and the lamp recessed in the head.
     box(frames, u, 1.04, slot, 0.15, sill, head - sill);
     for (const side of [-1, 1]) {
-      box(frames, u + side * (slot / 2 - 0.03), 1.37, 0.06, 0.18, sill, head - sill);
+      box(frames, u + side * (slot / 2 - 0.024), 1.38, 0.048, 0.69, sill, head - sill);
+      box(mullions, u + side * (slot / 2 - 0.052), pane + 0.026, 0.016, 0.034, sill, head - sill);
     }
-    box(frames, u, 1.36, slot, 0.16, sill + 0.36, 0.078);
-    doors.add(new THREE.PlaneGeometry(slot - 0.1, head - sill - 0.12),
-      x + u * c + 1.42 * s, FLOOR + (sill + head) / 2, z - u * s + 1.42 * c, turn);
-    box(light, u, 1.59, slot - 0.14, 0.055, head - 0.06, 0.055);
+    place(doors, new THREE.PlaneGeometry(slot - 0.076, head - sill), u, (sill + head) / 2, pane);
+    box(frames, u, pane, slot, 0.21, head - 0.115, 0.115);
+    box(light, u, pane + 0.062, slot - 0.17, 0.062, head - 0.124, 0.01);
+
+    // Separate dark sills with a silver transaction tray tucked
+    // beneath each pane. The outer lip stays inside the old counter.
+    box(trim, u, depth, slot + 0.14, 0.58, sill - 0.102, 0.102);
+    box(frames, u, depth + 0.012, slot + 0.17, 0.598, sill, 0.034);
+    box(mullions, u, depth, 0.438, 0.338, sill + 0.034, 0.012);
+    box(frames, u, depth - 0.016, 0.37, 0.231, sill + 0.046, 0.008);
+    box(frames, u, pane, slot - 0.084, 0.144, sill + 0.125, 0.061);
+
+    // Through-glass speaking port with a spun rim and a slotted face.
+    const y = sill + 0.5;
+    const disc = (batch, radius, v) => place(batch,
+      new THREE.CylinderGeometry(radius, radius, 0.027, 20).rotateX(Math.PI / 2), u, y, pane + v);
+    disc(frames, 0.111, 0.018);
+    disc(mullions, 0.093, 0.044);
+    for (let i = -2; i <= 2; i++) {
+      box(frames, u, pane + 0.06, 0.122 - 0.012 * i * i, 0.008, y + i * 0.023 - 0.006, 0.012);
+    }
   }
 }
 
