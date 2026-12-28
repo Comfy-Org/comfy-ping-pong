@@ -38,26 +38,39 @@ function readOffset(text, cursor) {
 // pairs for the entire path if any coordinate would lose precision.
 function packPath(points) {
   if (!Array.isArray(points) || points.length < 2) return points;
-  let offsets = '';
-  let x = 0, z = 0, last = 0;
-  for (const point of points) {
+  let offsets = '', changes = '', closed = false;
+  let x = 0, z = 0, prevX = 0, prevZ = 0;
+  for (let i = 0; i < points.length; i++) {
+    const point = points[i];
     if (!Array.isArray(point) || point.length !== 2) return points;
     const u = point[0] * 10, v = point[1] * 10;
     const dx = u - x, dz = v - z;
     if (!Number.isSafeInteger(u) || !Number.isSafeInteger(v) ||
         (dx | 0) !== dx || (dz | 0) !== dz ||
         u / 10 !== point[0] || v / 10 !== point[1]) return points;
-    last = offsets.length;
-    offsets += encodeOffset(dx) + encodeOffset(dz);
+    // A closed ring needs only a marker for its repeated first pair.
+    if (i >= 3 && i === points.length - 1 && u === points[0][0] * 10 && v === points[0][1] * 10) {
+      closed = true;
+      break;
+    }
+    const step = encodeOffset(dx) + encodeOffset(dz);
+    offsets += step;
+    // On smooth paths successive steps often differ by just a few units.
+    // Keep the origin and first step literal so packPaths can split starts.
+    if (changes !== null) {
+      const a = dx - prevX, b = dz - prevZ;
+      if (i < 2) changes += step;
+      else if ((a | 0) === a && (b | 0) === b) changes += encodeOffset(a) + encodeOffset(b);
+      else changes = null;
+    }
+    prevX = dx;
+    prevZ = dz;
     x = u;
     z = v;
   }
-  // A closed ring repeats its first pair. '!' is outside both the digit
-  // alphabet and the path separator, and replaces at least two digits.
-  if (points.length >= 4 && x === points[0][0] * 10 && z === points[0][1] * 10) {
-    return offsets.slice(0, last) + '!';
-  }
-  return offsets;
+  // Neither marker occurs in the digit alphabet or the path separator.
+  if (changes !== null && changes.length + 1 < offsets.length) offsets = changes + '~';
+  return closed ? offsets + '!' : offsets;
 }
 
 // Nearby paths often start close together. Store those starts as a
@@ -208,11 +221,17 @@ export function projectPath(points, project) {
   const out = [];
   const cursor = { i: 0 };
   const closed = points.endsWith('!');
-  const end = closed ? points.length - 1 : points.length;
-  let x = 0, z = 0;
+  let end = closed ? points.length - 1 : points.length;
+  const changes = points[end - 1] === '~';
+  if (changes) end--;
+  let x = 0, z = 0, dx = 0, dz = 0;
   while (cursor.i < end) {
-    x += readOffset(points, cursor);
-    z += readOffset(points, cursor);
+    const a = readOffset(points, cursor), b = readOffset(points, cursor);
+    const predict = changes && out.length >= 2;
+    dx = predict ? dx + a : a;
+    dz = predict ? dz + b : b;
+    x += dx;
+    z += dz;
     out.push(project([x / 10, z / 10]));
   }
   // Project a fresh pair, just as for an explicit closing vertex.

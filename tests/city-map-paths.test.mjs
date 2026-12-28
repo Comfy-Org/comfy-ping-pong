@@ -43,6 +43,33 @@ test('closed rings restore a fresh final point in joined paths and holes', () =>
   assert.notEqual(vertices[0], vertices.at(-1));
 });
 
+test('smooth paths reset step changes across split starts, closed rings and holes', () => {
+  const roads = Array.from({ length: 16 }, (_, i) => {
+    const p = Array.from({ length: 8 }, (_, j) => [1000 + i + j * 10, -500 - j * 12 + j * j / 10]);
+    if (i % 2) p.push(p[0]);
+    return { id: i, kind: 'road', p };
+  });
+  const packed = packIds(JSON.stringify({ roads, holes: [roads[1].p] }));
+  assert.equal(typeof packed.roads.starts, 'string');
+  for (const [i, { p }] of featureRows(packed.roads).entries()) {
+    assert.ok(p.endsWith(i % 2 ? '~!' : '~'));
+    assert.deepEqual(projectPath(p, identity), roads[i].p);
+  }
+  const ring = projectPath(packed.holes[0], identity);
+  assert.deepEqual(ring, roads[1].p);
+  assert.notEqual(ring[0], ring.at(-1));
+});
+
+test('ordinary offsets win ties and survive step changes beyond signed 32 bits', () => {
+  const tie = [[0, 0], [10, 0], [20, 0]];
+  const wide = [[0, 0], [200000000, 0], [400000000, 0], [200000000, 0]];
+  for (const p of [tie, wide]) {
+    const packed = pack(JSON.stringify({ p })).p;
+    assert.ok(!packed.endsWith('~'));
+    assert.deepEqual(projectPath(packed, identity), p);
+  }
+});
+
 test('variable-length offsets preserve sign, digit boundaries and full-width sums', () => {
   const p = [[214748364.7, -214748364.8], [429496729.4, -429496729.6], [214748364.6, -214748364.9]];
   const short = [[0, 0], [1.5, -1.6], [3.1, -3.3], [3.1, -3.3]];
