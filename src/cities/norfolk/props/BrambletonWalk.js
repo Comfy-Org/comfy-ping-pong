@@ -14,6 +14,7 @@ import { STREET } from '../landmarks/Podium.js';
 const bayCount = length => Math.round(length / 2.1);
 const BORDER = 1 / 8;
 const fanHalf = 0.68;
+const valveHalf = 0.36;
 const header = (i, n) => i > 0 && i % 4 === 0 && i < n - 1;
 
 // The stone socket and its iron lid must stay concentric. Use whole
@@ -23,7 +24,7 @@ function valveSites({ length, kerbs, half, side }, place) {
   for (let j = 6; j < n - 2; j += 16) {
     const t = (j + 0.5) * pitch;
     if (kerbs.some(([a, b]) => t > a + 2 && t < b - 2)) {
-      place(t, side * (half * (1 - 2 * BORDER) - 0.36), j);
+      place(t, side * (half * (1 - 2 * BORDER) - valveHalf), j);
     }
   }
 }
@@ -184,7 +185,9 @@ export class AvenueSlabs extends Flat {
           if (inlays?.has(i)) {
             this.inlaidPanel(point, start, end, inner, i, at, shadows);
           } else {
-            this.brambletonPanel(point, start, end, inner, i, { valve: valves?.get(i) });
+            this.brambletonPanel(point, start, end, inner, i, {
+              valve: valves?.get(i), curb: kerbs && i < n - 1 && run.side, at, shadows,
+            });
           }
           continue;
         }
@@ -233,19 +236,50 @@ export class AvenueSlabs extends Flat {
     }
   }
 
-  // Two files of nearly square flags between the brick headers. Keep a
-  // full-length flag under each valve so no score runs through its seat.
-  brambletonPanel(point, start, end, inner, index, { valve, divisions = 2 }) {
+  // The curb file starts with a half stone after each fan. Return to
+  // aligned joints at the headers, bends and driveway aprons.
+  brambletonPanel(point, start, end, inner, index, { valve, curb, at, shadows, divisions = 2 }) {
     for (const side of [-1, 1]) {
-      const count = valve && valve[1] * side > 0 ? 1 : divisions;
-      const pitch = (end - start) / count;
-      for (let i = 0; i < count; i++) {
-        const a = start + i * pitch, b = a + pitch;
-        const light = 0.93 + 0.054 * Math.sin(3.7 * index + 1.9 * i + side);
-        this.flag(point, a, b, inner, side, light);
+      const light = i => 0.93 + 0.054 * Math.sin(3.7 * index + 1.9 * i + side);
+      if (valve && valve[1] * side > 0) {
+        const [t, d] = valve;
+        this.flag(point, start, t - valveHalf, inner, side, light(0));
+        this.valvePaving(point, t, d);
+        this.flag(point, t + valveHalf, end, inner, side, light(1));
+        continue;
+      }
+      const stagger = side === curb && index % 4 === 2;
+      const pitch = (end - start) / divisions;
+      let a = start;
+      for (let i = 0; i < divisions + (stagger ? 1 : 0); i++) {
+        const b = Math.min(end, start + (i + (stagger ? 0.5 : 1)) * pitch);
+        this.flag(point, a, b, inner, side, light(i));
+        if (stagger && i && shadows) {
+          const hi = Math.max(0, side * inner), lo = hi - inner;
+          const cut = r => [at(a - r, hi), at(a + r, hi), at(a + r, lo), at(a - r, lo)];
+          shadows.patch(0, STREET, 0, 0, [[cut(0.003), 0.22], [cut(0.033), 0]], 0.001);
+        }
+        a = b;
       }
     }
-    if (valve) this.socket(point, ...valve);
+  }
+
+  // Seat four quadrant stones directly between the cut flags. A short
+  // row of clay soldiers closes the gap to the centre joint on either walk.
+  valvePaving(point, t, d) {
+    this.socket(point, t, d, true);
+    const edge = d - Math.sign(d) * valveHalf;
+    const pitch = 2 * valveHalf / 8;
+    for (let i = 0; i < 8; i++) {
+      const a = t - valveHalf + i * pitch;
+      const brick = (s, light, y) => {
+        const p = (u, v) => point(a + s + u * (pitch - 2 * s),
+          Math.max(0, edge) - s - v * (Math.abs(edge) - 2 * s),
+          (i + 0.08 + 0.84 * u) / 20, (0.16 + 0.68 * v) * BORDER, light, y);
+        return [p(0, 0), p(1, 0), p(1, 1), p(0, 1)];
+      };
+      this.bevel(brick(0, 0.22, -0.005), brick(0.005, 1, 0));
+    }
   }
 
   // Flush herringbone between two files of granite. The paired half
@@ -771,23 +805,25 @@ export class AvenueSlabs extends Flat {
     });
   }
 
-  // Eight wedge-shaped stones turn a round iron seat into a clipped
-  // square. Recess the radial joints and ease both rims below the walk.
-  socket(point, t, offset) {
+  // Keep the diagonal samples at the exact corners of a square seat.
+  // The clipped surrounds on Saint Pauls also split at the diagonals.
+  socket(point, t, offset, square = false) {
+    const sector = square ? 8 : 4;
     const profile = (i, gap, tone) => {
       const angle = i * Math.PI / 16 + gap;
       const x = Math.sin(angle), z = Math.cos(angle);
-      const outer = Math.min(0.31 / Math.max(Math.abs(x), Math.abs(z)), 0.515 / (Math.abs(x) + Math.abs(z)));
+      const axis = Math.max(Math.abs(x), Math.abs(z));
+      const outer = square ? valveHalf / axis : Math.min(0.31 / axis, 0.515 / (Math.abs(x) + Math.abs(z)));
       const vertex = (r, light, y) => point(t + r * x, offset + r * z, 0.5 + r * x, 0.5 + r * z, light, y);
       return [vertex(outer, 0.2, -0.005), vertex(outer - 0.014, tone, 0),
         vertex(0.218, tone, 0), vertex(0.195, 0.19, -0.004)];
     };
     for (let i = 0; i < 32; i++) {
-      const tone = Math.floor(i / 4) % 2 ? 0.78 : 0.64;
-      const a = profile(i, i % 4 === 0 ? 0.016 : 0, tone);
-      const b = profile(i + 1, i % 4 === 3 ? -0.016 : 0, tone);
+      const tone = Math.floor(i / sector) % 2 ? 0.78 : 0.64;
+      const a = profile(i, i % sector === 0 ? 0.016 : 0, tone);
+      const b = profile(i + 1, (i + 1) % sector === 0 ? -0.016 : 0, tone);
       for (let k = 0; k < 3; k++) this.quad(a[k], b[k], b[k + 1], a[k + 1]);
-      if (i % 4 === 3) {
+      if ((i + 1) % sector === 0) {
         const c = profile(i + 1, 0.016, tone);
         this.quad(b[0], c[0], c[3], b[3]);
       }
@@ -1362,8 +1398,8 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
       const [x, z] = at(t, d);
       valves.push([x, z, turn]);
       shadows.disc(x, STREET, z, 0.193, 0.048, 0.61, 32, 0.001);
-      shadows.patch(x, STREET, z, turn, [[sill(0.293, 0.293, 0.094), 0],
-        [sill(0.31, 0.31, 0.105), 0.43], [sill(0.356, 0.356, 0.132), 0]], 0.001);
+      const rim = s => sill(valveHalf + s, valveHalf + s, 0.006 + Math.max(0, s));
+      shadows.patch(x, STREET, z, turn, [[rim(-0.02), 0], [rim(0), 0.36], [rim(0.038), 0]], 0.001);
     });
     for (const [a, b] of kerbs) {
       const n = kerbCount(b - a), step = (b - a) / n;
