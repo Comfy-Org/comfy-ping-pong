@@ -505,10 +505,27 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   sidewalkKerb(bank.map(at => at(0.15)), kerbs, mass, shadows, 0.14, 0.88, inletPanels(bank));
   brick.shape(strip(0.26, 4.56));
   saintPauls.margins.push({ bank, start: 0.28, end: 1.96, bins: [26, 38], racks: [31, 32] });
-  // Complete the short wedge between the two door approaches and
-  // the tree row. Keep the east-west walk through to the ticket lobby.
-  lawn([[143.2, 44.7], [150.18, 55.8], [149.57, 58.32], [143.1, 58.32]]);
-  lawn([[143.04, 65.72], [154.8, 65.72], [157.42, 69.12], [156.55, 70.54], [143, 70.89]]);
+  // Turn the granite around the two narrow lawns east of the ticket
+  // court. Scoop the boulevard side in behind the tree wells and
+  // follow the angled crossing rather than clipping its brick border.
+  function plantedVerge(outline) {
+    lawn(outline);
+    lawnCurb(outline);
+  }
+  plantedVerge([
+    ...bend([143.26, 47.32], [143.26, 44.58], [144.49, 47.24]),
+    ...bend([145.03, 48.48], [145.49, 49.52], [145.48, 51.03]),
+    ...bend([145.48, 51.56], [145.48, 53.49], [147.59, 53.68]),
+    ...bend([148.28, 53.76], [149.57, 53.9], [149.57, 56.16]),
+    ...bend([149.57, 56.54], [149.57, 58.32], [147.79, 58.32]),
+    ...bend([145.04, 58.32], [143.26, 58.32], [143.26, 56.54]),
+  ]);
+  plantedVerge([
+    ...bend([143.26, 67.24], [143.26, 65.72], [144.78, 65.72]),
+    ...bend([152.72, 65.72], [154.14, 65.72], [154.96, 66.95]),
+    ...bend([155.76, 68.18], [157.32, 70.42], [154.74, 70.54]),
+    ...bend([144.84, 70.97], [143.26, 71.04], [143.26, 69.39]),
+  ]);
 
   // Sweep the north service drive into the turning court. The kerbs
   // terminate on either side of the apron and before the boulevard walk.
@@ -701,19 +718,25 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
       };
       landings.push({ at, length, width, files: 3 });
       walks.shape([at(0, width / 2), at(length, width / 2), at(length, -width / 2), at(0, -width / 2)]);
+      // Keep the long verge behind the mapped sidewalk edge. Round
+      // both planting strips back from the flush boarding platform.
       const cap = (z, dir) => [
-        ...bend(edge(z + dir, 4.61), edge(z, 4.61), edge(z, 3.66)),
-        ...bend(edge(z, 3.66), edge(z, 2.71), edge(z + dir, 2.71)).slice(1),
+        ...bend(edge(z + dir * 0.62, 3.89), edge(z, 3.89), edge(z, 3.29)),
+        ...bend(edge(z, 3.29), edge(z, 2.69), edge(z + dir * 0.62, 2.69)).slice(1),
       ];
-      lawn([...bend(edge(77.86, 2.71), edge(76.81, 2.74), edge(76.81, 3.72)),
-        ...bend(edge(76.81, 3.76), edge(76.81, 4.61), edge(77.8, 4.61)),
-        ...cap(bayStart - 0.32, -1)]);
-      lawn([...cap(bayEnd + 0.32, 1).reverse(),
-        edge(98.76, 4.61), ...bend(edge(98.76, 1.87), edge(98.76, 0.88), edge(97.73, 0.88)),
+      plantedVerge([...cap(77.04, 1).reverse(), ...cap(bayStart - 0.32, -1)]);
+      plantedVerge([...cap(bayEnd + 0.32, 1).reverse(),
+        ...bend(edge(97.02, 3.89), edge(98.76, 3.89), edge(98.76, 2.15)),
+        ...bend(edge(98.76, 2.01), edge(98.76, 0.88), edge(97.63, 0.88)),
         ...bend(edge(95.78, 0.88), edge(93.57, 1.42), edge(91.76, 2.21)),
-        ...bend(edge(90.4, 2.71), edge(89.8, 2.71), edge(88.92, 2.71))]);
-      white.ribbon([...bend(edge(77.24, -0.47), edge(78.1, 0.12), edge(79.72, 0.12)),
-        ...bend(edge(88.5, 0.12), edge(90.5, 0.12), edge(92.65, -0.67))], 0.105, false);
+        ...bend(edge(90.4, 2.69), edge(89.8, 2.69), edge(88.92, 2.69))]);
+      // Follow the inside of the bay round its nose, with angled
+      // end strokes stopping just short of the granite gutter.
+      const mark = [edge(78.36, 1.68),
+        ...bend(edge(77.24, 0.79), edge(77.24, 0.12), edge(78.36, 0.12)),
+        ...bend(edge(88.5, 0.12), edge(89.62, 0.12), edge(89.62, 0.79)),
+        edge(88.5, 1.68)];
+      white.ribbon(mark, 0.105, false);
     }
   }
   // Both arcs start on the drive axis with a shared tangent.
