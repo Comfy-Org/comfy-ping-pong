@@ -734,6 +734,7 @@ export function boulevards(plan, plaza) {
     // One continuous ladder over the Boush fork, laid with the hotel kerb.
     if (road.id === 1493522574 || road.id === 1493522576) continue;
     if (road.id >= 1272229008 && road.id <= 1272229011) continue; // four Olney ladders in GranbyStreet
+    if (road.id === 1493526851) continue; // skew Cumberland sills in MarketStreet
     if (road.id === 1140671179) continue; // fitted to the Magazine Lane return in BrambletonStreet
     if (road.id === 1215394591) continue; // fitted to the bank drive on Boush
     if (saintPaulsCuts.has(road.id) || crossesBrambleton(road.id)) continue;

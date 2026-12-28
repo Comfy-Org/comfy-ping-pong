@@ -739,15 +739,65 @@ function cinemaRoof({ mass, glass: panes }, decks, f, top, parapet) {
   for (const x of [-28.32, 14.14]) {
     plantScreen(mass, decks, rect(x, x + 12.4, -6.12, -11.8), parapet, 1.18);
   }
+  // Leave the outer flashing short of the first transverse bay.
   for (const x of [-26.48, 11.46]) {
-    for (let i = 0; i < 4; i++) roofLights(mass, panes, f, top, x, x + 15.02, -15.6 - 9.8 * i, 3.06);
+    for (let i = 0; i < 4; i++) roofLights(mass, panes, f, top, x, x + 14.76, -15.6 - 9.8 * i, 3.06);
   }
+}
+
+// A continuous brick lantern crosses the stepped roofs. The two
+// slopes share a ridge, with banks of glazing set into the metal on
+// the longer face. The short blind ends turn up at the changes of span.
+function concourseLight({ mass, glass }, bricks, decks, f, deck, l, r, centre, span, rise, glazed) {
+  const { point, rect, band } = f;
+  const front = centre + span * 0.4, back = centre - span * 0.6;
+  const sill = deck + 1.38, ridge = sill + rise;
+  const width = r - l;
+  band(l, r, deck, sill, front, masonry[2], back);
+  brickFace(bricks, point(l, front), point(r, front), sill, masonry[0], deck);
+  brickFace(bricks, point(r, back), point(l, back), sill, masonry[0], deck);
+  mass.loft(rect(l, r, front, back), rect(l, r, centre + 0.12, centre - 0.12),
+    sill, ridge, slate, { cap: true });
+
+  const [x, z] = point(l), [u, v] = point(r);
+  const turn = Math.atan2(z - v, u - x);
+  for (const side of [1, -1]) {
+    const foot = side > 0 ? front : back;
+    const head = centre + side * 0.12, run = Math.abs(foot - head);
+    const slope = rise / run;
+    const roof = rect(l, r, Math.max(foot, head), Math.min(foot, head));
+    roofSheets(decks, roof, sill + 0.035, side > 0 ? 0 : 2, 1.65, slope, silver);
+    band(l, r, sill - 0.21, sill + 0.11, foot + 0.22, silver, foot - 0.22);
+
+    // Leave a solid skirt below the glass. The extrusion of the
+    // mullions follows the actual pitch, including the shorter bays.
+    const light = glazed && side < 0;
+    if (light) {
+      const [px, pz] = point((l + r) / 2, foot + run * 0.61);
+      glass.add(new PlaneGeometry(width - 0.36, Math.hypot(run, rise) * 0.7)
+        .rotateX(-Math.atan2(run, rise)), px, sill + rise * 0.61 + 0.094, pz, turn);
+      const rail = foot + run * 0.26;
+      band(l, r, sill + rise * 0.26, sill + rise * 0.26 + 0.18, rail + 0.09, silver, rail - 0.09);
+    }
+    const count = Math.max(2, Math.round(width / (light ? 1.34 : 3.1)));
+    for (let j = 0; j <= count; j++) {
+      const end = !j || j === count;
+      const t = l + 0.13 + (width - 0.26) * j / count;
+      const w = end ? 0.126 : light ? 0.057 : 0.035;
+      const rib = d => rect(t - w, t + w, d + 0.14, d - 0.14);
+      const lift = end ? 0.2 : light ? 0.14 : 0.044;
+      mass.loft(rib(foot), rib(head), sill + lift, ridge + lift, end ? lintel : light ? silver : slate,
+        { cap: true });
+    }
+  }
+  band(l, r, ridge, ridge + 0.26, centre + 0.31, lintel, centre - 0.31);
 }
 
 // Behind the north garage the concourse roof rises in two steps.
 // A transverse run of roof lights continues east from the cinema.
 // The middle bank sits higher and further back than the end bays.
-function concourseRoof({ mass, glass: panes, formwork }, decks, top) {
+function concourseRoof(batch, bricks, decks, top) {
+  const { mass, formwork } = batch;
   const f = face(mass, [0, 372.4], [190, 372.4]);
   const { band, rect } = f;
   const west = 44, east = 126;
@@ -773,20 +823,19 @@ function concourseRoof({ mass, glass: panes, formwork }, decks, top) {
     });
   }
 
-  // Sawtooth sections share a valley. Broad inclined lights face the
-  // deck, with a narrow metal back and raised white expansion joints.
-  for (const [l, r, count, rise, offset] of [
-    [2.1, west - 0.52, 4, 0, 30], [west + 0.54, east - 0.54, 9, centreRise, 34],
-    [east + 0.55, 187.41, 6, eastRise, 31],
+  // The long ridge swells over the two courts. Step down at both
+  // expansion joints and align the short blind bays over the plant.
+  for (const [l, r, rise, offset, spans] of [
+    [-1.1, west + 0.26, 0, 30, [16, 16, 13, 11, 11]],
+    [west + 0.26, east - 0.26, centreRise, 34, [11, 10, 10, 11, 13, 16, 19, 16, 12]],
+    [east - 0.26, 189.6, eastRise, 31, [12, 12, 13, 14, 18, 18, 14]],
   ]) {
-    const deck = top + rise;
+    const deck = top + rise, count = spans.length;
     const pitch = (r - l) / count;
-    band(l, r, deck, deck + 0.72, -offset + 0.4, masonry[2], -offset - 9.1);
-    for (let j = 0; j < count; j++) {
+    for (const [j, span] of spans.entries()) {
       const x = l + pitch * j;
-      const height = j === Math.floor(count / 2) ? 3.54 : 2.96;
-      roofLights(mass, panes, f, deck + 0.7, x + 0.22, x + pitch - 0.22, -offset, height);
-      band(x - 0.07, x + 0.18, deck + 0.69, deck + 1.46, -offset + 0.18, lintel, -offset - 8.49);
+      concourseLight(batch, bricks, decks, f, deck, x, x + pitch, -36.4, span, span * 0.32,
+        span > 10 && j !== 2);
     }
     // Low vents run along the service strip beside the glazing.
     const row = offset - 7.8;
@@ -797,7 +846,7 @@ function concourseRoof({ mass, glass: panes, formwork }, decks, top) {
       mass.loft(rect(x - 1.17, x + 1.17, -z, -z - 2.55),
         rect(x - 0.86, x + 0.86, -z - 0.31, -z - 2.24), deck + 0.36, deck + 0.86, lintel, { cap: true });
     }
-    for (let i = 0; i < count; i += 3) {
+    for (let i = 0; i + 1.28 < count; i += 3) {
       const x = l + pitch * (i + 1.28);
       const z = 7.3 + (i % 2) * 2.1;
       for (const t of [x - 2.29, x + 2.29]) {
@@ -810,14 +859,11 @@ function concourseRoof({ mass, glass: panes, formwork }, decks, top) {
       }
     }
   }
-  // Return the sawtooth glazing towards the south anchor. The wider
-  // first and last bays sit on the same continuous brick upstand.
-  const lights = face(mass, [-8, 501], [-30, 501]);
-  lights.band(0, 18.8, top, top + 1.05, 0.35, masonry[2], -72.4);
-  for (let j = 0; j < 8; j++) {
-    const wide = !j || j === 7;
-    const margin = wide ? 0.28 : 1.62;
-    roofLights(mass, panes, lights, top + 1.05, margin, 18.8 - margin, -9.1 * j, wide ? 4.33 : 3.75);
+  // Continue on the cinema axis to the south anchor. Leave a
+  // valley behind the final gable and stop before the street parapet.
+  const lights = face(mass, [-28, 500], [-28, 428]);
+  for (const [i, span] of [19, 18, 15, 12, 12, 13, 16, 19].entries()) {
+    concourseLight(batch, bricks, decks, lights, top, 9 * i, 9 * (i + 1), 0, span, span * 0.28, i !== 4);
   }
 
   // Stagger pairs of intake housings on the three roof levels.
@@ -825,7 +871,7 @@ function concourseRoof({ mass, glass: panes, formwork }, decks, top) {
   const high = top + centreRise, low = top + eastRise;
   for (const [z, y, sites] of [
     [439, high, [51, 68, 87, 111]], [455, high, [56, 79]],
-    [437, low, [139, 158, 176]], [443, top, [-51, -39, 6, 27]],
+    [437, low, [139, 158, 176]], [443, top, [-52, -44, 6, 27]],
     [472, top, [-49, 9, 27]], [489, top, [-44, 3]],
   ]) {
     const { band, rect } = face(mass, [0, z], [1, z]);
@@ -947,8 +993,8 @@ function plazaArcade({ mass, glass: panes }, bricks, ring, top, shadows) {
     band(c - 0.38, c + 0.38, 11.5, 12.64, 0.13, precast, -0.58);
     band(c - 0.47, c + 0.47, 12.64, 12.82, 0.23, lintel, -0.67);
   }
-  // Carry the reflective slopes of the atrium to the entrance gable.
-  for (let i = 0; i < 4; i++) {
+  // Stop at the solid return of the new south lantern.
+  for (let i = 0; i < 2; i++) {
     roofLights(mass, panes, f, top, mid - 5.24, mid + 5.24, -13.6 - 9.8 * i, 2.82);
   }
 }
@@ -1110,7 +1156,7 @@ export function greenFront(batch, bricks, { ring, top }, decks, shadows) {
     band(0, length, top, top + 0.63, 0, precast, -0.54);
     band(0, length, top + 0.63, top + 0.74, 0.12, lintel, -0.61);
   }
-  concourseRoof(batch, decks, top);
+  concourseRoof(batch, bricks, decks, top);
 }
 
 // Cool glass block, with broad darker bands for the stair landings
