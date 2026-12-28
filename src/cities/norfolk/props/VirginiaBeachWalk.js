@@ -1,4 +1,5 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { salterCorners } from './SalterCorners.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Pair the concrete flags down each long walk. Short returns still use
@@ -128,7 +129,8 @@ export function boulevardRamps({ landings }) {
 
 // The median changes width on either side of Salter. Return the kerbs
 // around its two noses, leaving the pedestrian cut level with the road.
-export function salterWalk(roads, path, { downtown, grass, brick, borders, landings }, mass) {
+export function salterWalk(roads, path, surfaces, mass) {
+  const { downtown, grass, brick, borders, landings } = surfaces;
   const east = roads.get(20599949), chapel = roads.get(47972535);
   const westWalk = path(1303756590);
   flags(downtown, [westWalk[2], [-111, -543.14], [-68, -554.23], [-29, -564.42], [-24.96, -565.49], westWalk[0]]);
@@ -155,16 +157,14 @@ export function salterWalk(roads, path, { downtown, grass, brick, borders, landi
     [-32, -560.18], [-37, -557], [-131, -531.57], [-160, -525.55]]);
   grass.shape([[0, -569.98], [86, -593.46], [96, -594.08],
     [80, -587.63], [7, -567.23]]);
-  const nose = (points, side) => banks(mass, borders, points, 0, [side]);
-  nose([[-25.76, -579.3], [-25.18, -578.68], [-25.46, -575.51], [-26.05, -574.73]], -1);
-  nose([[-8.03, -585.86], [-8.87, -584.45], [-8.31, -580.74], [-7, -579.89]], 1);
-
   // A pair of opposing ramps across the median. Align the warning
   // panels with the crossing direction, including the slight skew.
   const [, a, b] = path(1303756589);
   const { point } = edgeFrame(a, b);
   const plates = [];
-  for (const end of [5.53, 9.78]) {
+  const ends = [5.53, 9.78];
+  salterCorners(surfaces, mass, point, ends);
+  for (const end of ends) {
     const f = edgeFrame(point(7.65), point(end));
     landings.push({ at: f.point, length: f.length, width: 3.2 });
     const [x, z] = f.point(0), [u, v] = f.point(f.length);
