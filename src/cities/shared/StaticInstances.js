@@ -56,11 +56,14 @@ function firstTier(levels, tier) {
 }
 
 function distanceToBox(box, position, y, radius) {
-  const dz = Math.max(box.min.z - position.z, 0, position.z - box.max.z);
-  // The search radius only shrinks, so a lower bound outside it is enough.
-  // Keep the full calculation for tiny gaps whose square could underflow.
+  // The radius only shrinks, so either horizontal gap can rule out
+  // finer tiers. Keep the full calculation for gaps that may underflow.
+  const z = position.z;
+  const dz = Math.max(box.min.z - z, 0, z - box.max.z);
   if (dz > radius && dz >= Number.EPSILON) return dz;
-  const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
+  const x = position.x;
+  const dx = Math.max(box.min.x - x, 0, x - box.max.x);
+  if (dx > radius && dx >= Number.EPSILON) return dx;
   const dy = y === null ? 0 : Math.max(box.min.y - y, 0, y - box.max.y);
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }

@@ -1345,7 +1345,7 @@ test('instance LOD skips identical tiers and keeps hysteresis at the actual geom
     return row.geometry;
   };
   assert.equal(draw(15), source);
-  assert.ok(reads <= 2, 'the first instance already selects the finest distinct geometry');
+  assert.ok(reads <= 1, 'the first instance already selects the finest distinct geometry');
   assert.equal(draw(22), source);
   const far = draw(23);
   assert.notEqual(far, source);
@@ -1437,7 +1437,7 @@ test('instance groups wait for a visible member or shadow caster before measurin
   chunks.update(position, view, sun, { camera: new PerspectiveCamera() });
   assert.equal(posts.count, 1);
   assert.deepEqual([...posts.geometry.index.array], [0, 1, 2, 6, 7, 8]);
-  assert.ok(reads <= 2, 'only the last caster needs a distance check');
+  assert.ok(reads <= 1, 'only the last caster needs a distance check');
 });
 
 test('the last run of a block can still rule out its remaining instances', () => {
@@ -1453,7 +1453,31 @@ test('the last run of a block can still rule out its remaining instances', () =>
   chunks.update({ get x() { reads++; return 0; }, z: 0 }, view);
   assert.equal(posts.count, 9);
   assert.deepEqual([...posts.geometry.index.array], [0, 1, 2, 6, 7, 8]);
-  assert.ok(reads <= 4, 'measure the eight far posts together and the last post directly');
+  assert.ok(reads <= 2, 'measure the eight far posts together and the last post directly');
+});
+
+test('an X gap skips full LOD distances only outside the active radius', t => {
+  const posts = new InstancedMesh(panel(), undefined, 129);
+  const update = staticInstances(posts, {
+    midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3, includeHeight: true,
+  });
+  const sqrt = t.mock.method(Math, 'sqrt');
+  const draw = (x, y = 0) => update(null, null, { x, y, z: 0 });
+  draw(-21);
+  const far = posts.geometry;
+  draw(-18);
+  assert.equal(posts.geometry, far);
+  assert.equal(sqrt.mock.callCount(), 0, 'X excludes both blocks and the final post');
+  draw(-17, -1);
+  assert.equal(posts.geometry, far, 'height still matters when X equals the return radius');
+  draw(-17);
+  const mid = posts.geometry;
+  assert.notEqual(mid, far);
+  assert.ok(sqrt.mock.callCount() > 0, 'the exact return boundary still uses the full distance');
+  draw(-22);
+  assert.equal(posts.geometry, mid);
+  draw(-23);
+  assert.equal(posts.geometry, far);
 });
 
 test('one axis can rule out finer instance tiers beyond the active hysteresis margin', () => {
@@ -1505,7 +1529,7 @@ test('instance runs skip distances outside the next hysteresis boundary without 
   assert.deepEqual([...posts.geometry.index.array], [0, 1, 2, 6, 7, 8]);
   // The first 18 m post narrows the search to 10 m, ruling out its
   // remaining neighbors. The next block can still contain a closer caster.
-  assert.ok(reads <= 8, 'only measure two blocks, one run and its first post');
+  assert.ok(reads <= 4, 'only measure two blocks, one run and its first post');
   chunks.update(position, view, sun, { camera: new PerspectiveCamera() });
   assert.equal(posts.count, 129);
   assert.notEqual(posts.geometry, source); // 8 is still outside the return threshold of 7
