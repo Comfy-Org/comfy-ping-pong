@@ -3088,6 +3088,12 @@ test('sun draws trim the compacted instance tail without a second upload or losi
   camera.position.z = 5;
   camera.updateMatrixWorld();
   const stop = chunks.watch(scene, camera, light.shadow);
+  let count = row.count;
+  const writes = [];
+  Object.defineProperty(row, 'count', {
+    get: () => count,
+    set(value) { count = value; writes.push(value); },
+  });
   function draw(x, expected, total) {
     aimSun(light, x);
     scene.onBeforeRender(null, scene, camera);
@@ -3106,6 +3112,9 @@ test('sun draws trim the compacted instance tail without a second upload or losi
   draw(-6, 1, 3); // first packed slot is source instance 1
   draw(10, 0, 3); // entire batch is camera-only
   draw(20, 4, 4); // the last packed instance casts a shadow off camera
+  draw(0, 3, 3); // both passes use the same three instances
+  draw(0, 3, 3);
+  assert.deepEqual(writes, [3, 1, 3, 0, 3, 4, 3, 4, 3]);
   stop();
 });
 

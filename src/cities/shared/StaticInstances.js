@@ -11,6 +11,12 @@ function sourceIds(count) {
   return count <= 65536 ? new Uint16Array(count) : new Uint32Array(count);
 }
 
+// The camera and shadow passes often draw the entire packed batch.
+// Compare the live count so a temporary trim is still restored.
+function setCount(mesh, count) {
+  if (mesh.count !== count) mesh.count = count;
+}
+
 // XOR with the slot makes zero mean "still in source order". Untouched
 // slots need no initialization, and moves in either direction (including
 // shadow tails) fit in the same number of bits as the source ID.
@@ -157,35 +163,38 @@ export function staticInstances(root, lod, perPass) {
       // count changes between passes, so both use a single buffer upload.
       shadowCapacity = Math.max(shadowCapacity, mesh.count);
       mesh.onBeforeRender = (renderer, scene, camera) => {
-        if (camera && batch.pass?.camera === camera) mesh.count = batch.cameraCount;
+        if (camera && batch.pass?.camera === camera) setCount(mesh, batch.cameraCount);
       };
       mesh.onAfterRender = (renderer, scene, camera) => {
-        if (camera && batch.pass?.camera === camera) mesh.count = batch.totalCount;
+        if (camera && batch.pass?.camera === camera) setCount(mesh, batch.totalCount);
       };
       if (plainShadow) {
         // A shadow-only tail already ends with a caster. Otherwise trim
         // camera-only instances from the end without disturbing their order.
         mesh.onBeforeShadow = (renderer, object, camera, lightCamera) => {
           const pass = batch.pass;
-          if (!pass?.isSunDraw(camera, lightCamera) || batch.totalCount !== batch.cameraCount) return;
+          if (batch.totalCount !== batch.cameraCount || !pass?.isSunDraw(camera, lightCamera)) return;
           const shadow = pass.sun.getFrustum();
+          const current = mesh.count;
           const prepared = preparedView && pass.visibilityRevision === preparedRevision &&
-            mesh.count === batch.totalCount;
+            current === batch.totalCount;
           // The light can move after the scene update. Verify its live planes
           // before using a count saved for this exact packed batch.
           if (prepared && batch.shadowCount !== undefined && pass.matchesSun(shadow)) {
             mesh.count = batch.shadowCount;
             return;
           }
-          mesh.count = shadowPrefix(shadow, mesh.count, batch.slots, boxes, runs);
+          const count = shadowPrefix(shadow, current, batch.slots, boxes, runs);
+          if (count === current) return;
+          mesh.count = count;
           // For short tails, scanning again can cost less than comparing six planes.
           if (prepared && batch.shadowCount === undefined &&
-              batch.totalCount - mesh.count >= RUN && pass.matchesSun?.(shadow)) {
-            batch.shadowCount = mesh.count;
+              batch.totalCount - count >= RUN && pass.matchesSun?.(shadow)) {
+            batch.shadowCount = count;
           }
         };
         mesh.onAfterShadow = (renderer, object, camera, lightCamera) => {
-          if (batch.pass?.isSunDraw(camera, lightCamera)) mesh.count = batch.totalCount;
+          if (mesh.count !== batch.totalCount && batch.pass?.isSunDraw(camera, lightCamera)) mesh.count = batch.totalCount;
         };
       }
     }
@@ -300,7 +309,8 @@ export function staticInstances(root, lod, perPass) {
       }
       batch.cameraCount = count;
       for (let i = 0; i < casters; i++) place(batch, count++, shadowOnly[i]);
-      mesh.count = batch.totalCount = count;
+      batch.totalCount = count;
+      setCount(mesh, count);
       // Three queues and prepares a zero-count batch before skipping the
       // draw. Hide only empty leaves, and restore only ones we hid ourselves.
       if (batch.plainLeaf && !count && mesh.visible) {
