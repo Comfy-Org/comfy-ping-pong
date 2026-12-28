@@ -1,5 +1,5 @@
 import { seeded, clamp, wrap } from './random.js';
-import { wet } from './WalkGraph.js';
+import { wet, FUNNEL } from './WalkGraph.js';
 
 /**
  * The people themselves: who's where, where each is going, and how they keep out of each other's
@@ -13,6 +13,15 @@ import { wet } from './WalkGraph.js';
  * are along the way is a count of metres since they set out (`odo`), so everything ahead of them
  * (the next crossing, the place to wait for it) is a number to compare with that.
  *
+ * WHAT STANDS ON THE PATH (a tree, a post, the end of a wall: WalkGraph.clear) the point goes
+ * round, a step ahead of the person, who comes after it by the short way. Round a corner, or past
+ * the end of a wall, the short way is across the thing itself. So a person minds it for themselves
+ * as well (`_astray`): clear of what stands on the path where they are, and in line for what
+ * stands on it for a few metres ahead, on the stretch they're on and round a bend onto the next
+ * one. Out of line, they step over as they walk, and slow for it, rather than walk on into the end
+ * of the thing and slide along it. It's for walking on: someone stood, or held to a stand by
+ * someone else, or in the last step to where they're stopping, is left where they are.
+ *
  * WHERE THEY GO. Nowhere in particular: at each joining of paths, mostly straight on, sometimes a
  * turn, now and then over a crossing; back the way they came from a dead end.
  *
@@ -21,6 +30,67 @@ import { wet } from './WalkGraph.js';
  * their right slows, and lets them by. Anyone given in `people` (the players) is gone round the same
  * way, with more room, and is never the one to give way. Nobody steps or drifts sideways into
  * someone alongside them.
+ *
+ * SIDE BY SIDE TO WHERE THEIR WAYS PART. Two walking the same way together, the one on the right
+ * about to go off to the left of the other: at the corner each turns into the other, with no room
+ * left to stop in and nobody to see coming, and where one of the ways doubles back each takes the
+ * other for someone coming at them, and both stand till one gives up and goes back. So it's settled
+ * a few metres before, from what each has planned (`_parting`): whoever's in front goes first, and
+ * the other drops in behind them and turns after them. Of two about level, it's the one who turns
+ * the less: whoever doubles back comes round through where the other was walking, and is better
+ * doing it behind them. Two whose ways part without crossing walk on as they were.
+ *
+ * HEAD-ON AT A BEND. Two coming opposite ways along the one way, who meet where it bends, each
+ * cutting the corner. From where either faces, the other is off to one side: someone standing in
+ * the way to go round, or coming across it to wait for, to one of them or to both; and neither,
+ * between two stretches, had a step aside to take. They stood till one gave it up and went back.
+ * So each person's own stretch is kept, and how far to the right of its middle they are on it (`on`,
+ * `lane`), and two who are each on their way onto the other's stretch (`_oncoming`) pass by those,
+ * as they would on the straight: each to their right, and not into each other while there isn't
+ * the room. Short of an easy bend a person looks the way they face, and steps aside across the
+ * stretch they're on, no further than is clear where they come onto the next. At a bend they make
+ * for a little more room than on the straight (`BEND`), where the path has it, and hold out for it
+ * only at a hard corner. Past a square corner, or where three ways meet and one of the two is
+ * leaving by another, it's someone coming across, as it was.
+ *
+ * WHO TO STEP ASIDE FOR. Someone going round a slower walker who met someone coming the other way
+ * was wanted a step to the left by the one and a step to the right by the other: they took
+ * neither, and stood facing whoever was coming till one of them went back. Whoever's coming at
+ * them within a step and a half, and in their way, is who they step aside for (`PRESSING`). And two
+ * stood face to face with all the room there is between them, and not quite enough of it, go by
+ * shoulder first after half a second (`STOOD`), if there's that much. Neither at the end of a path.
+ *
+ * SINGLE FILE. Someone quick going round someone a little slower gains a few centimetres a second
+ * on them: the two are side by side for a quarter of a minute, and on a path with room for two
+ * abreast and no more, that's the path full from side to side. Whoever came the other way was
+ * wanted a step to the right by the one and a step to the left by the other, stopped facing the
+ * two of them, and went on between them shoulder first, 0.4 m from each. So nobody is passed, with
+ * someone coming, where three can't walk abreast. With someone coming the other way within nine
+ * metres (`COMING`, `faced`), whoever's out on the left of someone going their way, or behind them
+ * and about to go round, is back in line behind them (`_fallIn`, `single`) till whoever's coming
+ * has gone by, and goes round them afterwards. It's the one on the left that falls in: the one on
+ * the right is where they should be. Whoever's coming keeps right of the pair as of anyone, and
+ * doesn't go round the far side of someone who's falling in. Once they're by the one in front
+ * it's each to their right, as ever. With room for three nothing is changed, and nor is it at the
+ * end of a path or on a crossing.
+ *
+ * PAST SOMEONE STANDING, WITH SOMEONE COMING. Two who met beside someone stood on the path (a
+ * player, as often as not) each had two people to mind: whoever's standing, to go round, and
+ * whoever's coming, to step aside for. Round the one was a step one way and aside for the other a
+ * step the other way, by turns from one frame to the next as either came a centimetre nearer:
+ * neither step was taken, the two stood facing each other beside whoever it was, and after six
+ * seconds or more of it one of them went back. So whose step it is is settled. Whoever's coming at
+ * a person within a step and a half is who they step aside for, in their way yet or not. Short of
+ * that, someone standing that near in front of them is who they go round, whoever's coming from
+ * further off. With someone coming who'll be at whoever's standing before they're by themselves
+ * (`MEETING`), and room on that side for one and no more, they go round by their own side of the
+ * path if it has the room; and if it hasn't, they wait behind till whoever's coming is through,
+ * as at any gap that takes one at a time. A wait there is a wait (for someone coming at them, or
+ * for someone walking by on the side they mean to step out to): it isn't being stuck, and nobody
+ * gives it up and goes back for it. And nobody steps across into whoever's a step in front of them.
+ * Where there's no way round at all (the room beside whoever's standing a few centimetres short,
+ * and no further over to go), that's being held up, and they go back for it: held and let go by
+ * turns, a frame at a time, counts as held.
  *
  * THE END OF A PATH. To the end of it on their own side, a moment's stand, and back from where
  * they stood. Someone who finds another stood there already stops behind them, stands their own
@@ -32,12 +102,68 @@ import { wet } from './WalkGraph.js';
  *
  * A NARROW PLACE (a tree in the sidewalk, a post, a gap between a wall and a bench) takes one at a
  * time. Whoever's in it comes through; whoever isn't waits at its mouth, to one side, till they're
- * out. Two who meet in the middle of one go by shoulder first if there's that much room, and if
+ * out. With neither in it yet, it's whoever has nowhere short of it to stand aside that comes
+ * through, and whoever has the room that waits (`_prior`); both or neither, the first of the
+ * two by who they are. Two who meet in the middle of one go by shoulder first if there's that much room, and if
  * there isn't, the one who's come less far into it goes back. Nobody walks through anybody. (One
  * exception: someone held up on a roadway doesn't stand there in front of the traffic, or go back
- * into it. They go by shoulder first, however little room there is.) At a kerb, those waiting keep
- * to their own side of the path, side by side and in rows behind, so whoever's coming over has the
- * other side to land on; and nobody sets out for an island in the road that has no room left on it.
+ * into it. They go by shoulder first, however little room there is.)
+ * Too narrow is by the room there is to pass in, which isn't always the width (`_passable`). Each
+ * keeps to their own side: the room is from my side of the path where I am to the far side of it
+ * a step on, where whoever's coming is before they're by. Where what's clear of a path runs at a
+ * slant across it (the walk beside a wall that isn't square to it), that's less than its width,
+ * and a place with passing room across it has none to pass in. Taken for room for two, it was
+ * where someone waiting for whoever was coming stopped, to be squeezed past where they stood.
+ * And two each in a narrow place of their own, with room between the two, haven't met in one:
+ * they walk on to the room, and whoever's out into it first waits there for the other. (Taken
+ * for met in the middle, one of them was sent back.) Nor have two who are level with each
+ * other at the mouth of one, a step into it and a step from out of it, and clear of each other
+ * across the path (`LEVEL`): they're by each other, in the room there is there.
+ * Someone on another path beside this one, 2.5 m to one side or more, is nobody to wait for. But
+ * nobody on a person's own way is that (`_onWay`), or coming round a bend in it, however far
+ * across the path the two of them are: a person's own step over to wait is in that count, and at
+ * the mouth of a narrow place it put whoever was round the corner 2.5 m to one side of them. No
+ * wait then, and no step; and a centimetre back, waiting again, every frame or two.
+ * A wait is given up, for another way, when whoever it's for has stood twelve seconds themselves
+ * and come no nearer (`WAIT`). It isn't given up for people on their way: while someone waited
+ * for is walking (`due`) the count starts again, whether that's one person or a few through one
+ * behind another, short of half a minute of them (`WAIT_LONG`). (One count of twelve for the lot
+ * was up as the last of them came out: whoever had stood for them all turned and left, with the
+ * way clear a step later.)
+ * The slant is counted along one stretch of the way at a time: round a corner the next stretch
+ * lies another way, and its sides aren't to be set against this one's. And it makes a place to
+ * wait before only for someone with somewhere to wait: with no place short of it wide enough to
+ * be passed in, they'd stand in it, in the way of whoever came through. They go on, as on any
+ * path with the room, and by shoulder first if it comes to that.
+ * The place to wait isn't where three ways or more join (`JOINING`), if there's a place short of
+ * that: whoever comes out of the narrow place there may turn any of them, and someone stood at its
+ * mouth, on the right of their own way in, is in the way of whoever turns that way out.
+ * With no place short of that, and the ways meeting between them and the narrow place still,
+ * it's where they are (`mouthShort`): not on through the joining to the last of the room, in the
+ * mouth of the narrow place. That's how it is round a square corner from one, where there's no
+ * seeing who's in it till the point a person follows is round the corner, a step short of it
+ * themselves. There they stand, over to their own side of the stretch they're on, till whoever
+ * came out is clear of where the ways meet too, whichever of them they take (`shortFor`): out
+ * of the narrow place isn't through the joining. (While that one's walking. Stood there, they're
+ * someone standing, as anyone is.) (And short of the joining is on the ground: someone cutting
+ * the corner is past it by how far along their way they've come, and a step short of it where
+ * they stand. `_joinAt`.) Out of the narrow place is on the ground too: the point someone
+ * follows turns the corner a step ahead of them, and by that count they're out of it with a
+ * metre of it still to walk (`leaving`). Waited for till they're out of it where they stand,
+ * while they walk (stood there for the one who waits, they'd each be waiting for the other);
+ * and not stopped in it, or in the mouth of it, for someone coming across the joining, who
+ * may be coming to go in. Nor is out of one narrow place into a pocket, with another to
+ * come through before the ways meet (`_beyond`): let go of there, the one waiting set off for the
+ * nearer narrow place as the other came on into it, and the two met in the middle. Out of the
+ * last of them, with room from there to the joining, they're someone to walk on and pass.
+ * (Over to the right of the stretch round the
+ * corner is along this one. Round a corner to the left it was a walk on through the joining, to
+ * stand in the way straight on: whoever came out turned into them, and the two went by shoulder
+ * first. Round a corner to the right, they stay as they are: over to the right of their own
+ * stretch there is into the mouth of that way.)
+ * At a kerb, those waiting keep to their own side of the path, side by side and in rows behind,
+ * so whoever's coming over has the other side to land on; and nobody sets out for an island in
+ * the road that has no room left on it.
  * Whoever's in front at the kerb goes first: nobody sets out from behind someone stood there who
  * hasn't, and someone who has set out and finds them stopped at the kerb in front waits with them.
  * (The kerb isn't the roadway: nobody goes shoulder first past people who are only waiting to cross.)
@@ -45,13 +171,20 @@ import { wet } from './WalkGraph.js';
  * STUCK. Someone walking and getting nowhere (up against something the path's width didn't allow
  * for) first makes for the middle of the path; then turns back; and if that's no good either,
  * stands a while and tries again. They're never taken away for it: people leave only by going out
- * of range (Pedestrians.js), where nobody sees them go.
+ * of range (Pedestrians.js), where nobody sees them go. It's for what nothing else allows for, and
+ * rare: what the path's width did allow for is gone round (above), and someone who has stopped
+ * where they meant to stop isn't walking. So wherever a person stops there's one place they're
+ * stopping at: stepping aside for somebody, they walk only what's left along the path, and the
+ * step takes them across it. (Walked at the point they follow as well, which beside a gap can't be
+ * where they're stepping to, they'd go at it and step back from it for as long as they stood.)
  *
  * A STAND. Now and then someone steps to the side of the path, turns to it and stands a while
  * looking about, then walks on: where the path is wide enough that two can still pass beside them,
  * and nowhere near a kerb, a corner, a narrow place or anyone else who's standing. How often is the
  * city's to say (`linger`: 1 as it comes, 0 never). When and for how long comes from each person's
  * own number, not from the crowd's run of chances, so who walks where is the same with or without.
+ * The side they stop at is the side of what's clear both where they are and a step on, where the
+ * point they follow is: the one place, so they come to a stop at it and their time there runs.
  *
  * TRAFFIC. Where a lane of traffic runs over the path ahead (a gate: Lanes.js), a person stops at
  * the kerb before it and looks: at every vehicle that could reach any lane of the crossing before
@@ -83,10 +216,19 @@ const PASSING = 0.56;
 const SIDLE = 0.36;
 /** How far ahead someone coming the other way is taken notice of, and a narrow place between is looked for (m). */
 const SEEN = 6.5;
+/**
+ * How far off someone coming the other way is, for whoever's walking beside someone going their
+ * own way to be back in line with them before they're here (m): see "single file", in `_mind`.
+ */
+const COMING = 9;
 /** Nearer than this, two people are brushing: eased apart (m, middle to middle). */
 const CLOSE = 0.5;
 /** A path this wide or more has room to stand aside in while someone comes by (m). */
 const ASIDE = 0.8;
+/** How far apart along a path its width is asked after, looking ahead (m): as it's measured (WalkGraph's stations). */
+const STEP = 0.5;
+/** Nearer than this to where three ways or more meet is no place to stand and wait for someone to come through a narrow place (m). */
+const JOINING = 1.5;
 /** How far apart people stand side by side at a kerb (m, middle to middle). */
 const ABREAST = 0.6;
 /** How much of a queue one person takes up (m). */
@@ -111,6 +253,46 @@ const BACK = 3;
 const LANE = 2.4;
 /** How far ahead the way is kept planned (m). */
 const AHEAD = 40;
+/** How far ahead a person lines themselves up for what stands on the path (m). */
+const LOOK = 3;
+/** Someone coming the other way this near in front, and in the way, is who a person steps aside for first (m). */
+const PRESSING = 1.5;
+/**
+ * Someone coming the other way who'll be where someone's standing in front of me before I'm this
+ * far past them meets me there (m): no nearer me than twice my own way there and this much more.
+ */
+const MEETING = 2.5;
+/** This near behind someone standing I'm as good as beside them: on round, the way I was going (m). */
+const SHORT = 0.3;
+/** How long two stand face to face, neither with room to step further, before they go by shoulder first (s). */
+const STOOD = 0.5;
+/** This little ahead of me, someone coming the other way is level with me: beside me, going by, and not ahead to be met (m). */
+const LEVEL = 0.3;
+/** How long someone stands waiting for somebody who's standing themselves, and coming no nearer, before they give it up and go back (s). */
+const WAIT = 12;
+/** …and how long for people who keep coming, one behind another, before they do (s). */
+const WAIT_LONG = 30;
+/**
+ * How sharp a bend two coming opposite ways still pass at as they would on the straight, each
+ * keeping to their side: one less the cosine of the turn, so 0 is straight on and 1 a square corner.
+ * (Sharper, and they're coming across each other's way: one waits.)
+ */
+const SQUARE = 1.1;
+/**
+ * How much more room across the path two leave each other who pass at a bend in it (m): both cut the
+ * corner, and are that much nearer as they go by than they are across the path. They make for all
+ * of it from half a square corner on (`EASY`), where the path has it to give; and don't walk into
+ * each other for want of it only at a corner sharper than `HARD`, all of it at a square one.
+ */
+const BEND = 0.25;
+const EASY = 0.3;
+const HARD = 0.6;
+/** How far before the place two people's ways part it's settled which of them goes first (m). */
+const PARTING = 4;
+/** How much further in front someone is counted there for each radian less they turn than the other (m). */
+const SHARPER = 0.5;
+/** How much further behind someone keeps who follows a person about to double right back (m). */
+const DOUBLING = 0.8;
 /** A hurry (m/s). */
 const JOG = 2.6;
 
@@ -121,6 +303,9 @@ function roll(a) {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
+
+/** The same stretch of a way, walked the same way? (Steps of two people's plans.) */
+const same = (p, q) => !!p && !!q && p.edge === q.edge && p.dir === q.dir;
 
 const KIND_WEIGHT = { sidewalk: 1, path: 0.8, steps: 0.5, crossing: 0.4 };
 const NONE = [];
@@ -154,8 +339,16 @@ export class Crowd {
     this._w = { lo: 0, hi: 0 };
     this._isle = { lo: 0, hi: 0 };
     this._right = 0;
+    this._across = 0;
+    this._nth = 0;
     this._room = { nose: 0, tail: 0 };
     this._p = { x: 0, z: 0 };
+    // (`_astray`: the stretch it measured across, and what it found clear there.)
+    this._on = null;
+    this._lo = 0;
+    this._hi = 0;
+    this._lead = 0; // (`_parting`: how far ahead along the way the other is)
+    this._berth = 0; // (and how much more than the usual to keep behind them)
     this._frame = 0;
     /** What's happened since it began, for the checks: how often someone gave way, went back, or stood stuck. */
     this.events = { waited: 0, gaveWay: 0, sidled: 0, wentBack: 0, gaveUp: 0, jammed: 0, rested: 0, squeezed: 0, lingered: 0 };
@@ -181,9 +374,24 @@ export class Crowd {
     a.odo = sigma;
     a.plan.length = a.pending.length = 0;
     a.plan.push({ edge, dir, start: 0 });
+    a.from = a.last = a.back = a.on = a.stepOn = null;
+    a.met = a.meet = Infinity; // how far off the nearest of those walking toward them is: last frame's, and this frame's so far
+    a.faced = a.face = Infinity; // and the nearest coming the other way on their own path, walking or stood: likewise
+    a.single = false; // back into line with someone going their way, while whoever's coming goes by
+    a.mouthShort = a.waitShort = false; // waiting for a narrow place short of where ways join before it: found so, and doing so
+    a.shortFor = a.shortJoin = a.mouthJoin = -1; // (for whom, and where it is they join)
+    a.lastAt = 0;
+    a.shortAt = -9; // (as of which frame)
+    a.inLine = Infinity; // (how far ahead of them that someone is)
+    a.stander = -1; // the pace someone standing in front has them down to (-1: nobody has)
+    a.heldAt = -9; // the frame they were last held to a stand by someone, with nothing to wait for
+    a.passer = 0; // someone walking by right beside them: 1 on their right, 2 on their left
+    a.pressed = a.coming = a.lets = a.rounding = false;
+    a.far = sigma;
+    a.lane = 0;
     a.hold = a.crossing = null;
     a.pause = a.blocked = a.squeeze = a.turned = a.jam = 0;
-    a.rest = a.mid = a.sidle = a.turn = a.yielded = a.inTight = a.px = a.pz = a.own = a.right = a.stepTo = a.stand = 0;
+    a.rest = a.mid = a.sidle = a.turn = a.yielded = a.kept = a.inTight = a.px = a.pz = a.own = a.right = a.stepTo = a.stand = 0;
     // Their own run of chances, for when they next stop for a look about and for how long.
     a.dice = a.seed;
     a.inWay = -9;
@@ -191,14 +399,14 @@ export class Crowd {
     a.lingerIn = this.linger > 0 ? (15 + 300 * roll(a)) / this.linger : Infinity;
     a.step = 0;
     a.turnTo = 1;
-    a.queued = a.yielding = a.giveWay = a.tight = a.kerb = a.beside = a.ends = false;
+    a.queued = a.yielding = a.due = a.giveWay = a.tight = a.leaving = a.kerb = a.beside = a.ends = false;
     a.roomRight = a.roomLeft = Infinity;
     a.company = 0;
     a.cared = false;
     a.toEnd = Infinity;
     a.w = edge.half * 2;
     a.scanned = -1;
-    a.pinchAt = a.pinchW = Infinity;
+    a.pinchAt = a.pinchW = a.pinchTo = Infinity;
     a.mouthAt = 0;
     a.patience = 1.5 + r() * 2;
     a.blocker = 0;
@@ -316,6 +524,7 @@ export class Crowd {
     const s = clamp((a.x - edge.ax) * edge.ex + (a.z - edge.az) * edge.ez, 0, edge.len);
     a.plan.length = a.pending.length = 0;
     a.plan.push({ edge, dir: -dir, start: a.odo - (dir > 0 ? edge.len - s : s) });
+    a.from = a.last = a.back = null;
     a.lat = -a.lat; // (their right is the other side of the path now)
     a.hold = a.crossing = null;
     a.waiting = a.queued = a.kerb = false;
@@ -339,6 +548,7 @@ export class Crowd {
     const next = a.plan[1];
     if (next && next.edge === step.edge && a.odo >= next.start - 1e-3) {
       a.plan.shift();
+      a.from = a.last = a.back = null;
       a.lat = -a.lat;
       a.turned = 8; // (and not back to the end again because someone's in the way out)
       a.scanned = -1;
@@ -349,7 +559,9 @@ export class Crowd {
   _carrot(a) {
     const plan = a.plan;
     // (Not round the end of a path: the person goes back from it themselves, `_back`.)
-    while (plan.length > 1 && plan[1].edge !== plan[0].edge && a.odo - plan[0].start > plan[0].edge.len) plan.shift();
+    // (`from`: the stretch it's just left, which the person themselves is on for a step yet.
+    // `last` is the same, and is kept once they're off it: `_step` asks whether they're past its end.)
+    while (plan.length > 1 && plan[1].edge !== plan[0].edge && a.odo - plan[0].start > plan[0].edge.len) a.from = a.last = plan.shift();
     const step = plan[0];
     const e = step.edge;
     const sigma = clamp(a.odo - step.start, 0, e.len);
@@ -563,11 +775,15 @@ export class Crowd {
 
   // ------------------------------------------------------------------ each other
 
-  /** How wide the path is, `odo` metres along the way. (And how far over its right-hand edge is there: this._right.) */
+  /**
+   * How wide the path is, `odo` metres along the way. (And how far over its right-hand edge is
+   * there: this._right. And which stretch of the way that's on: this._nth.)
+   */
   _wide(a, odo) {
     const plan = a.plan;
     let i = 0;
     while (i < plan.length - 1 && odo - plan[i].start > plan[i].edge.len) i++;
+    this._nth = i;
     const { edge, dir, start } = plan[i];
     const sigma = clamp(odo - start, 0, edge.len);
     const w = this.graph.width(edge, dir > 0 ? sigma : edge.len - sigma, this._w);
@@ -576,24 +792,421 @@ export class Crowd {
   }
 
   /**
-   * The next place ahead too narrow for two to pass, looked for once a frame at most: how far off
-   * it begins (`a.pinchAt`, 0 if they're in it; Infinity if there's none in sight), the least
-   * width in it (`a.pinchW`), and how far off the last place before it with room to stand aside
-   * is (`a.mouthAt`; 0 if that's here, or behind them).
+   * The room there for two coming opposite ways to pass in, `odo` metres along the way. No more
+   * than the path is wide there; and no more than there is from my own side of it there to the
+   * other side of it a step on, which is whoever's coming's own side, where they are before
+   * they're by. Where what's clear of a path runs at a slant across it (beside a wall that isn't
+   * square to it), each keeping to their own side comes at the other across the width of it, and
+   * a path with passing room across it has none to pass in.
+   * (Along the one stretch. A step on round a corner is another path, lying another way, and its
+   * sides aren't to be set against this one's: taken so, a corner with room for two was a narrow
+   * place, with someone stood waiting at it in the way of whoever came round.)
+   */
+  _passable(a, odo) {
+    const on = this._wide(a, odo + STEP);
+    const left = this._right - on; // (the other side of it, a step on)
+    const nth = this._nth;
+    const wide = (this._across = this._wide(a, odo));
+    return nth === this._nth ? Math.min(wide, this._right - left) : wide;
+  }
+
+  /** The width of one stretch of a way (`step`, as a person's plan has them), `s` metres along it the way it's walked. */
+  _roomOn(step, s) {
+    const { edge, dir } = step;
+    const sigma = clamp(s, 0, edge.len);
+    const w = this.graph.width(edge, dir > 0 ? sigma : edge.len - sigma, this._w);
+    return w.hi - w.lo;
+  }
+
+  /**
+   * How far over a person would have to step to be clear of what stands on the path where they are
+   * themselves, and in line for what stands on it ahead of them (to their right is positive; 0 if
+   * they are), and which stretch of their way that's across (`this._on`).
+   *
+   * Clear, by what was measured at the stations either side of them (WalkGraph.clear, `edge.free`).
+   * In line, by what's clear at each station for a few metres ahead, on this stretch and round a
+   * bend onto the next, allowed to be as far out of line as there's still path to get over in
+   * (`FUNNEL`, the same slope the point they follow is led round things by). Only what stands on
+   * the path counts: the side of a path with nothing on it is only where the map says the paving
+   * stops, and a corner cut a foot wide of that is nobody's business. Nor does anything they've
+   * passed: once by the end of a wall they can swing as wide as they like.
+   *
+   * Round a bend from the stretch the point they follow is on (`a.from`: the one they've not yet
+   * left), it's that next stretch they line up for first, as it lies ahead of them: which side of
+   * a post at the bend the way goes is the next stretch's to say. In line for that, they're kept
+   * clear of what stands on the stretch they're still on too, so far as it doesn't put them out
+   * again. Round a sharp corner there's no lining up to do till they've turned it.
+   */
+  _astray(a) {
+    const step = a.plan[0];
+    const e = step.edge;
+    const dir = step.dir;
+    this._on = step;
+    // How far along it they are, the way they're going (less than nothing: not on it yet).
+    const s = (a.x - e.ax) * e.ex + (a.z - e.az) * e.ez;
+    const sigma = dir > 0 ? s : e.len - s;
+    if (sigma > e.len + 0.3) return 0;
+    let from = null;
+    let bend = 0;
+    if (sigma < -0.3) {
+      from = a.from;
+      if (!from) return 0;
+      bend = (from.edge.ex * e.ex + from.edge.ez * e.ez) * from.dir * dir;
+      if (bend <= 0.5) return 0;
+    } else a.from = null; // (round the bend themselves now)
+    let next = from ? null : a.plan[1];
+    if (next && (next.edge === e || !next.edge.free)) next = null; // (the end of the path, or nothing on the next stretch)
+    if (!e.free && !next && !(from && from.edge.free)) return 0; // (nothing on any of it: most of a city's paths)
+    this._lo = -Infinity;
+    this._hi = Infinity;
+    if (e.free) this._clearOn(e, dir, sigma, from !== null);
+    // Round a bend onto the next stretch: what's on that, as it lies from here.
+    if (next && e.len - sigma < LOOK) {
+      const e2 = next.edge;
+      const d2 = next.dir;
+      const turn = (e.ex * e2.ex + e.ez * e2.ez) * dir * d2;
+      if (turn > 0.5) {
+        const { free, half } = e2;
+        const n = free.length / 2 - 1;
+        for (let k = d2 > 0 ? 0 : n; k >= 0 && k <= n; k += d2) {
+          const s2 = (e2.len * k) / n;
+          const bx = e2.ax + e2.ex * s2;
+          const bz = e2.az + e2.ez * s2;
+          const d = dir * ((bx - a.x) * e.ex + (bz - a.z) * e.ez);
+          if (d > LOOK) break;
+          if (d <= 0) continue;
+          // (A point of the next stretch so far to its right is this far to the right of this one.)
+          const base = dir * ((bz - e.az) * e.ex - (bx - e.ax) * e.ez);
+          const l = d2 > 0 ? -free[k * 2 + 1] : free[k * 2];
+          const h = d2 > 0 ? -free[k * 2] : free[k * 2 + 1];
+          if (l > 0.05 - half && base + l * turn - FUNNEL * d > this._lo) this._lo = Math.min(base + l * turn - FUNNEL * d, this._hi);
+          if (h < half - 0.05 && base + h * turn + FUNNEL * d < this._hi) this._hi = Math.max(base + h * turn + FUNNEL * d, this._lo);
+        }
+      }
+    }
+    const lo = this._lo;
+    const hi = this._hi;
+    const own = dir * ((a.z - e.az) * e.ex - (a.x - e.ax) * e.ez);
+    if (own > hi + 0.02) return hi - own;
+    if (own < lo - 0.02) return lo - own;
+    if (!from || !from.edge.free) return 0;
+    // In line for the stretch ahead, and still on the one before it: clear of what stands on that.
+    const e0 = from.edge;
+    const d0 = from.dir;
+    const s0 = (a.x - e0.ax) * e0.ex + (a.z - e0.az) * e0.ez;
+    const sigma0 = d0 > 0 ? s0 : e0.len - s0;
+    if (sigma0 < -0.3 || sigma0 > e0.len + 0.3) return 0;
+    this._lo = -Infinity;
+    this._hi = Infinity;
+    this._clearOn(e0, d0, sigma0, false);
+    const own0 = d0 * ((a.z - e0.az) * e0.ex - (a.x - e0.ax) * e0.ez);
+    let over = own0 > this._hi + 0.02 ? this._hi - own0 : own0 < this._lo - 0.02 ? this._lo - own0 : 0;
+    // (A step that far across this one is `bend` of it across the next.)
+    over = over > 0 ? Math.min(over, Math.max(0, (hi - own) / bend)) : Math.max(over, -Math.max(0, (own - lo) / bend));
+    if (over) this._on = from;
+    return over;
+  }
+
+  /**
+   * What stands on one stretch, for someone `sigma` along it the way they're going (`dir`), or
+   * coming up to it (`before`): `this._lo`, `this._hi` are brought in to what's clear of it across
+   * the path where they are, and in line for it ahead of them. (See `_astray`.)
+   */
+  _clearOn(e, dir, sigma, before) {
+    const { free, half } = e;
+    const n = free.length / 2 - 1;
+    const st = e.len / n;
+    // (Stations counted the way they're going: the one behind them and the one in front are both
+    // where they are, the nearer of them first, and it has the last word. What's past those is ahead.)
+    const t = sigma / st;
+    const back = Math.max(0, Math.min(n, Math.floor(t)));
+    const front = Math.min(n, back + 1);
+    const nearer = before || t - back <= 0.5 ? back : front;
+    let lo = this._lo;
+    let hi = this._hi;
+    for (let c = before ? 1 : 0, k = nearer; k <= n; c++) {
+      const d = c < 2 && !before ? 0 : Math.max(0, k - t) * st;
+      if (d > LOOK) break;
+      const i = dir > 0 ? k : n - k;
+      const l = dir > 0 ? -free[i * 2 + 1] : free[i * 2];
+      const h = dir > 0 ? -free[i * 2] : free[i * 2 + 1];
+      if (l > 0.05 - half && l - FUNNEL * d > lo) lo = Math.min(l - FUNNEL * d, hi);
+      if (h < half - 0.05 && h + FUNNEL * d < hi) hi = Math.max(h + FUNNEL * d, lo);
+      k = c === 0 ? back + front - nearer : c === 1 && !before ? front + 1 : k + 1;
+    }
+    this._lo = lo;
+    this._hi = hi;
+  }
+
+  /** Is `odo` metres along `a`'s way, which is on stretch `n` of it, within `JOINING` of where three ways or more meet? */
+  _joining(a, n, odo) {
+    const { edge, dir, start } = a.plan[n];
+    const nodes = this.graph.nodes;
+    const into = odo - start;
+    return (into < JOINING && nodes[dir > 0 ? edge.a : edge.b].edges.length > 2) || (edge.len - into < JOINING && nodes[dir > 0 ? edge.b : edge.a].edges.length > 2);
+  }
+
+  /**
+   * The next place ahead too narrow for two to pass (`_passable`), looked for once a frame at
+   * most: how far off it begins (`a.pinchAt`, 0 if they're in it; Infinity if there's none in
+   * sight) and ends (`a.pinchTo`; Infinity if that's out of sight), the least width in it
+   * (`a.pinchW`), and how far off the last place before it with room to stand aside is
+   * (`a.mouthAt`; 0 if that's here, less if there's none). Too narrow is by the room to pass in; the
+   * least width, and room to stand aside, are by how wide the path is. (`a.mouthShort`: that's here
+   * for being short of where ways join, with no place clear of the joining. `a.lastAt`: the last of
+   * the room, joining or not.)
    */
   _narrows(a) {
     if (a.scanned === this._frame) return;
     a.scanned = this._frame;
-    a.pinchAt = a.pinchW = Infinity;
-    a.mouthAt = 0;
-    for (let d = 0; d <= SEEN + 0.5; d += 0.5) {
-      const wide = this._wide(a, a.here + d);
-      if (wide < PASSING) {
+    a.pinchAt = a.pinchW = a.pinchTo = Infinity;
+    a.mouthAt = -1;
+    a.mouthShort = false;
+    let joined = -1; // (the last place with the room that's where ways join: for want of another)
+    // (The room at each step as `_passable` has it: what's a step on from one is the next.)
+    let wide = this._wide(a, a.here);
+    let right = this._right;
+    let nth = this._nth;
+    for (let d = 0; d <= SEEN + 0.5; d += STEP) {
+      const on = this._wide(a, a.here + d + STEP);
+      const room = nth === this._nth ? Math.min(wide, right - (this._right - on)) : wide;
+      if (room < PASSING) {
         if (a.pinchAt === Infinity) a.pinchAt = d;
         if (wide < a.pinchW) a.pinchW = wide;
-      } else if (a.pinchAt !== Infinity) break;
-      else if (wide >= ASIDE) a.mouthAt = d;
+      } else if (a.pinchAt !== Infinity) {
+        a.pinchTo = d;
+        break;
+      } else if (wide >= ASIDE - 0.01) {
+        if (this._joining(a, nth, a.here + d)) joined = d;
+        else a.mouthAt = d;
+      }
+      // (A hair under counts. Between two stations a width of 0.8 m is read off as 0.799, and
+      // the place to wait was the next one back, a metre short: wherever that happened to be.)
+      // (And not where ways join, if there's a place short of that. Whoever comes out of the
+      // narrow place there may turn any of them, and stood at the mouth of it, on what's the
+      // right of the way in, a person is in the way of whoever turns that way out.)
+      wide = on;
+      right = this._right;
+      nth = this._nth;
     }
+    // No such place left. Short of where the ways meet still, with the narrow place the far side
+    // of it: where I am, then, and no nearer (`mouthShort`). On to the last of the room before
+    // the narrow place would be through the joining to stand in the mouth of it, and over to the
+    // right there is across whichever way joins on that side. (Round a square corner there's no
+    // seeing who's in the narrow place till the point I follow is round it, a step short of the
+    // corner: that's where this is.) Past where they meet already, it's the last of the room,
+    // as it would be anywhere.
+    // (`lastAt`: the last of the room all the same. It's where someone stops who finds another
+    // gone on into a narrow place that goes nowhere: near enough the end of the path to be as far
+    // as they're going themselves, and to stand their own moment there.)
+    a.lastAt = a.mouthAt;
+    if (a.mouthAt < 0 && joined >= 0) {
+      // (Cutting the corner, and past where the ways meet by the count of it, `_joinAt`: short
+      // of the joining only if the narrow place opens onto it, within a step or two. Set
+      // further back there's room between the two to wait in, and from the outside of the
+      // corner it's a walk across the joining into whoever's coming out.)
+      const join = this._joinAt(a);
+      a.mouthShort = join < a.pinchAt && (join > 0 || a.pinchAt - join < 2 * STEP);
+      a.mouthAt = a.mouthShort ? 0 : joined;
+      a.lastAt = joined;
+      a.mouthJoin = this._join;
+    }
+  }
+
+  /**
+   * Of two with a narrow place between them and neither in it yet, whether `a` is the first of
+   * them. Whoever's on the way into it with nowhere short of it to stand aside (`mouthAt`), where
+   * the other has somewhere: it's the one with the room that waits. Both, or neither: by who
+   * they are. (By who they are alone, the one with nowhere was as often the one told to wait.
+   * They stopped as they could, which a step from it was inside it; in it, it was theirs after
+   * all; and the other, a step from their own end of it by then and stopping in their turn, was
+   * in it as well. Met in the middle, and one of them sent back.)
+   */
+  _prior(a, o) {
+    this._narrows(a);
+    this._narrows(o);
+    const mine = a.pinchAt !== Infinity && a.mouthAt < 0;
+    const theirs = o.pinchAt !== Infinity && o.mouthAt < 0;
+    return mine === theirs ? a.id < o.id : mine;
+  }
+
+  /**
+   * Is `o` on `a`'s own way: on the stretch `a` is on, or on one of those ahead of them along it
+   * within sight (`SEEN`)? (With a narrow place between the two of them, that's someone with the
+   * one way through it that `a` has, wherever across the path they are.)
+   */
+  _onWay(a, o) {
+    const { edge } = o.on ?? o.plan[0];
+    if (a.on !== null && a.on.edge === edge) return true;
+    for (const step of a.plan) {
+      if (step.start - a.here > SEEN) break;
+      if (step.edge === edge) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Whether `o` has a narrow place between themselves and `a` still, who is waiting short of where
+   * ways join (`a.shortJoin`) for them: out of one narrow place into a pocket, with another to
+   * come through before the ways meet. By how far along `a`'s way on from the joining they are,
+   * against where the narrow place ahead of `a` begins. (Not: out of the last of them, with
+   * nothing but room from there to the joining. That's someone to walk on and pass, as anyone is.)
+   */
+  _beyond(a, o) {
+    this._narrows(a);
+    if (a.pinchAt === Infinity) return false;
+    const join = this._joinAt(a);
+    if (this._join !== a.shortJoin) return false;
+    const node = this.graph.nodes[this._join];
+    const { edge, dir } = this._joinStep;
+    const on = ((o.x - node.x) * edge.ex + (o.z - node.z) * edge.ez) * dir;
+    return on < SEEN && join + on > a.pinchAt + STEP;
+  }
+
+  /**
+   * How far ahead of `a` themselves (not the point they follow) the next place where three ways or
+   * more meet is, along their way (m), which it is (this._join), and the stretch of their way that
+   * leaves it (this._joinStep). Infinity: none in sight. (Nothing or less: the one they're cutting
+   * the corner at, on the stretch before it still.)
+   */
+  _joinAt(a) {
+    const nodes = this.graph.nodes;
+    // (Cutting a corner, they're as far along their way as the point they follow, less the
+    // straight line to it: past where the ways meet by that count, and on the ground short of
+    // it yet, on the stretch before. Short of it, then, by nothing or less: someone who first
+    // saw who was coming from there was taken to be through the joining, and went to stand in
+    // the mouth of the narrow place, to set off into it as the other came out.)
+    const first = a.plan[0];
+    if (a.on !== null && a.on !== first && a.on === a.back && first.start <= a.here) {
+      const node = first.dir > 0 ? first.edge.a : first.edge.b;
+      if (nodes[node].edges.length > 2) {
+        this._join = node;
+        this._joinStep = first;
+        return first.start - a.here;
+      }
+    }
+    for (const step of a.plan) {
+      const { edge, dir, start } = step;
+      if (start - a.here > SEEN) break;
+      const node = dir > 0 ? edge.a : edge.b;
+      if (start > a.here && nodes[node].edges.length > 2) {
+        this._join = node;
+        this._joinStep = step;
+        return start - a.here;
+      }
+    }
+    this._join = -1;
+    this._joinStep = null;
+    return Infinity;
+  }
+
+  /**
+   * Two walking the same way together whose ways part further on, and cross where they part: the
+   * one on the right is going off to the left of the other. Side by side they'd turn into each
+   * other at the corner, each in the other's way and neither with room to stop. So it's settled
+   * before they get there, from what each has planned: whoever's in front goes first (of two
+   * level, the one with the lower number), and the other drops in behind them.
+   * Whoever turns the less there counts as that much in front (`SHARPER`). Someone doubling back
+   * comes round across where the other was walking: going second they find it empty, and going
+   * first they'd find the other stood in it, and each would be held by the other.
+   * Returns 1 if it's the other who goes first, with how far ahead of `a` they are along the way
+   * in `this._lead` and how much more room than usual to leave them in `this._berth`; -1 if it's
+   * `a`; 0 if there's nothing to settle.
+   */
+  _parting(a, o) {
+    const pa = a.plan;
+    const po = o.plan;
+    // (The stretches of each one's way, counted from the one the point they follow is on: -1 is
+    // the one before, while they're on that still themselves.)
+    let i = a.back ? -1 : 0;
+    let j = o.back ? -1 : 0;
+    const mine = a.back ?? pa[0];
+    const theirs = o.back ?? po[0];
+    // On the same stretch, or one of them a stretch on from the other.
+    let lead = o.far - a.far;
+    let via = mine;
+    let short = mine.edge.len - a.far; // (how far short of the end of `via` I am)
+    if (!same(mine, theirs)) {
+      if (same(pa[i + 1], theirs)) {
+        lead = short + o.far;
+        via = pa[++i];
+        short += via.edge.len;
+      } else if (same(po[j + 1], mine)) {
+        lead = -(theirs.edge.len - o.far + a.far);
+        j++;
+      } else return 0;
+    }
+    if (lead > 1.5 || lead < -1.5) return 0;
+    // On together to where their ways part.
+    let x = pa[i + 1];
+    let y = po[j + 1];
+    while (same(x, y)) {
+      if (short > PARTING + 1.5) return 0;
+      via = x;
+      short += x.edge.len;
+      x = pa[++i + 1];
+      y = po[++j + 1];
+    }
+    if (!x || !y) return 0; // (no telling yet)
+    if (short > PARTING && short - lead > PARTING) return 0; // (some way off still, for both)
+    if (x.edge === via.edge || y.edge === via.edge) return 0; // (one of them is going back from the end of it)
+    // Which side of me they are, as we walk.
+    const e = mine.edge;
+    const across = mine.dir * ((o.z - a.z) * e.ex - (o.x - a.x) * e.ez);
+    if (across > 1.6 || across < -1.6 || (across < 0.12 && across > -0.12)) return 0; // (not beside me: nowhere near, or one behind the other)
+    // And which of us turns the further to the right, from the way we're both going.
+    const dx = via.edge.ex * via.dir;
+    const dz = via.edge.ez * via.dir;
+    const mx = x.edge.ex * x.dir;
+    const mz = x.edge.ez * x.dir;
+    const tx = y.edge.ex * y.dir;
+    const tz = y.edge.ez * y.dir;
+    const my = Math.atan2(mz * dx - mx * dz, mx * dx + mz * dz);
+    const their = Math.atan2(tz * dx - tx * dz, tx * dx + tz * dz);
+    if ((my - their) * across < 0.2 * Math.abs(across)) return 0; // (each to their own side, or as good as the same way)
+    this._lead = lead;
+    // (Where both double back, one of them has to go first all the same. The other keeps further
+    // behind them than behind anyone else, by the more the further round they're coming: out of
+    // the way they come back by.)
+    this._berth = DOUBLING * Math.max(0, -Math.cos(their));
+    const ahead = lead + SHARPER * (Math.abs(my) - Math.abs(their));
+    // (Level is within a hand's breadth, and then it's the lower number. Each of the two works this
+    // out for themselves, a moment apart, so where one has it as level and the other as not they
+    // must both give way for that moment, never neither: whoever's given way the more is then
+    // clearly behind.)
+    return ahead > (o.id < a.id ? -0.15 : 0.05) ? 1 : -1;
+  }
+
+  /**
+   * Is `o` coming the other way along `a`'s own way, the two of them at a bend in it: on the stretch
+   * `a` is on, or on the one `a` goes onto next and on their way onto `a`'s? How sharp the bend, if
+   * so (0 straight on, 1 a square corner), and -1 if not, or if it's sharper than `SQUARE`.
+   * (Both on the one stretch, with the points they follow on it too, there's no bend in it: that's
+   * not asked here.)
+   */
+  _oncoming(a, o) {
+    const mine = a.on;
+    const theirs = o.on;
+    if (!mine || !theirs || o.turned > 0) return -1;
+    if (mine.edge === theirs.edge) {
+      // (One of us with the point they follow round the bend already, and about to turn.)
+      if (mine.dir === theirs.dir || (a.beside && o.beside)) return -1;
+      const sharp = Math.max(this._bent(mine, a.plan[0]), this._bent(theirs, o.plan[0]));
+      return sharp > SQUARE ? -1 : sharp;
+    }
+    const sharp = 1 + (mine.edge.ex * theirs.edge.ex + mine.edge.ez * theirs.edge.ez) * mine.dir * theirs.dir;
+    if (sharp > SQUARE) return -1;
+    // (Each on their way onto the stretch the other's on: where three ways meet, someone turning
+    // onto mine as I leave it by another is coming across my way, not along it, and how far over
+    // each of us is on our own stretch says nothing of where we are to each other.)
+    const next = mine === a.plan[0] ? a.plan[1] : a.plan[0];
+    const after = theirs === o.plan[0] ? o.plan[1] : o.plan[0];
+    return next && after && next.edge === theirs.edge && next.dir !== theirs.dir && after.edge === mine.edge && after.dir !== mine.dir ? sharp : -1;
+  }
+
+  /** How sharp the turn from one step of a way onto another: 0 straight on, 1 square, 2 right back. */
+  _bent(from, to) {
+    return from === to ? 0 : 1 - (from.edge.ex * to.edge.ex + from.edge.ez * to.edge.ez) * from.dir * to.dir;
   }
 
   /** Not into them: no faster than leaves `gap` behind someone `f` ahead who's going `going` the same way. */
@@ -603,6 +1216,20 @@ export class Crowd {
     a.top = v;
     a.blocker = who;
     return true;
+  }
+
+  /**
+   * Into line behind someone `f` ahead and `side` to my right, who's going my way at `going`:
+   * single file, while someone comes by the other way. (Behind the nearest of them, if there's
+   * more than one. The step is theirs, whoever else wanted one: see where `single` is asked.)
+   */
+  _fallIn(a, f, side, going, gap, who) {
+    if (f < a.inLine) {
+      a.inLine = f;
+      a.shift = side || 1e-4; // (right behind them is a place to keep, not no step at all)
+    }
+    a.single = true;
+    this._behind(a, f, going, gap, who);
   }
 
   /**
@@ -625,10 +1252,48 @@ export class Crowd {
         a.pz -= (a.id < o.id ? k : -k) * fx;
       }
     }
+    // Waiting short of where ways join for them to come out of a narrow place the far side of it
+    // (`shortFor`): till they're through the joining too, whichever of the ways they take, it's
+    // theirs still. Out of the narrow place isn't clear of where the ways meet: setting off the
+    // moment they were out, I'd walk into the joining as they turned across it. And it's theirs
+    // whichever way I happen to face meanwhile: stood round a corner from them, a step over to my
+    // own side had me facing along my own way and not at them, walking on, and waiting again a
+    // frame later. (Walking this way, that is. Stood in the narrow place or at the joining, at
+    // the end of a path or a kerb or for anything else, they're someone standing: whoever
+    // that's waited for, it's as anyone standing is, and not here for as long as they stand.
+    // Turned back in the narrow place they're someone going my way. And by me, down the way
+    // I came, they're gone.)
+    // Out of the narrow place they were in and not at the joining yet, it's by what's between
+    // us. Another narrow place (`_beyond`: they're out into a pocket): theirs still, coming on.
+    // I've the right to it by the rule for two who've neither gone in, and they, with someone
+    // stood round a corner to go by and no more, would come on into it as I did. (Unless
+    // they're giving way themselves: then it's mine, and one of us has to move.) Nothing but
+    // room: they're someone to walk on and pass, and standing till they'd come all the way to
+    // where the ways meet is standing for nothing. (Out of it where they stand, that is, and not
+    // by the point they follow having turned the corner a step ahead of them, `leaving`: let go
+    // of then, I set off into the mouth of it with them a metre inside.)
+    if (!person && a.shortFor === o.id && this._frame - a.shortAt <= 1 && a.shortJoin >= 0 && o.speed > 0.2 && !o.waiting && !o.queued) {
+      const node = this.graph.nodes[a.shortJoin];
+      const nx = node.x - o.x;
+      const nz = node.z - o.z;
+      const on = a.on ?? a.plan[0];
+      const by = (dx * on.edge.ex + dz * on.edge.ez) * on.dir < -0.5;
+      const from = nx * nx + nz * nz;
+      const toward = nx * Math.sin(o.heading) + nz * Math.cos(o.heading) > 0;
+      if (!by && (o.tight ? toward : from < JOINING * JOINING || (toward && (o.leaving || (!o.yielding && this._beyond(a, o)))))) {
+        a.top = 0;
+        a.blocker = 1;
+        a.yielding = a.due = true;
+        a.waitShort = true;
+        a.shift = 9;
+        a.shortAt = this._frame;
+        return;
+      }
+    }
     const f = dx * fx + dz * fz;
     if (f < -0.5) return; // behind: theirs to mind
-    const side = -dx * fz + dz * fx; // how far to my right they are
-    const off = Math.abs(side);
+    let side = -dx * fz + dz * fx; // how far to my right they are
+    let off = Math.abs(side);
     // Which way they're going, and how fast. One of the crowd goes the way they face: where
     // they've got to since last frame has their steps aside in it, which aren't the way they're going.
     const ovx = person ? o.vx : Math.sin(o.heading) * o.speed;
@@ -640,19 +1305,41 @@ export class Crowd {
     const gap = person ? 0.85 : 0.68;
     const who = person ? 2 : 1;
     const beside = person ? 0.62 : PASSING - 0.02; // (this far to one side of me, they're not in my way)
+    // Coming the other way along my own way, with a bend in it between us. Which side of me they
+    // are, and whether there's the room to pass, is by how far across the path each of us is
+    // (`lane`): from where I'm facing, someone round a bend is off to one side however they're
+    // walking, and each of us would be waiting for a gap that's there already, or stepping the
+    // same way for one that isn't.
+    const sharp = person ? -1 : this._oncoming(a, o);
+    const bend = sharp >= 0;
+    if (bend) {
+      side = -o.lane - a.lane;
+      off = Math.abs(side);
+    }
     // Alongside me: how far I could step that way and still leave passing room.
-    if (f < 0.5) {
-      const spare = off - (person ? beside : PASSING);
+    // (Or a step in front of me, nearer than that: no nearer them than that by stepping across.)
+    const clear = person ? beside : PASSING;
+    if (f < clear) {
+      const spare = off - (f < 0.5 ? clear : Math.sqrt(clear * clear - f * f));
       if (side > 0) a.roomRight = Math.min(a.roomRight, spare);
       else a.roomLeft = Math.min(a.roomLeft, spare);
+      // (Walking, they'll be by in a moment: `passer`, and which side of me it is.)
+      if (pace > 0.25 && spare < 0.05) a.passer |= side > 0 ? 1 : 2;
     }
 
     // (Someone stood facing me is on their way toward me still: they've only stopped for something.)
     const facing = person ? 1 : fx * Math.sin(o.heading) + fz * Math.cos(o.heading);
     const still = pace <= 0.25;
 
+    // Walking my way beside me, and our ways cross where they part: one of us goes first
+    // (`_parting`). Theirs: in behind them, by how far on along the way they are, wherever they
+    // are across it. (While they're walking: stood, they're someone to go round, like anyone.)
+    // Mine: nothing below has me wait for them, only not walk into them.
+    const first = person || f > 1.6 || f < -1.6 || off > 1.7 ? 0 : this._parting(a, o);
+    if (first > 0 && !still) this._behind(a, this._lead, going, gap + this._berth, who);
+
     // Standing, or going my way: round them on the side there's room, behind them if there's none.
-    if (still ? facing > -0.5 : going > 0.6 * pace) {
+    if (!bend && (still ? facing > -0.5 : going > 0.6 * pace)) {
       // Gone on into a narrow place that goes nowhere, where I'm going too: they'll be back out
       // of it, and it's one at a time. No further than the last of the room before it, then, hard
       // over to my own side. (Which, this near the end of a path, is as far as I'm going: `ENDS`,
@@ -661,7 +1348,7 @@ export class Crowd {
         this._narrows(a);
         if (f > a.pinchAt - 0.3) {
           a.shift = 9;
-          const v = Math.max(0, (Math.min(a.mouthAt, a.pinchAt - 0.6) - 0.25) * 1.5);
+          const v = Math.max(0, (Math.min(a.lastAt, a.pinchAt - 0.6) - 0.25) * 1.5);
           if (v < a.top) {
             a.top = v;
             a.blocker = who;
@@ -669,20 +1356,74 @@ export class Crowd {
           return;
         }
       }
-      if (f > 3.2 || off >= room) return;
+      // Single file. Walking my way, with me out on the left of them or about to go round them,
+      // and someone coming the other way (`faced`): where there isn't the room beside them for
+      // me and for whoever's coming both, they'd find the path full from side to side and come
+      // on between the two of us, shoulder first. Back into line behind them, then, till
+      // they've gone by: nobody's passed with someone coming where three can't walk abreast.
+      // (It's whoever's on the left that falls in. Whoever's on the right is where they should be.)
+      // (Not at the end of a path: those leaving it are given the other side of it as it is.)
+      const file = !still && !a.crossing && !a.ends && !o.ends && a.faced < COMING && f <= 3.2;
+      // (Back in while whoever's coming is still the far side of them. Once they're by them,
+      // they're between the two of us, and across to there is across their way: it's each
+      // to their right from then on, as with anyone.)
+      const yet = a.faced > f + PASSING;
+      if (f > 3.2 || off >= room) {
+        // (Out beside them already.)
+        if (file && yet && side > 0 && off < room + PASSING && (a.on === a.plan[0] ? a.own : a.at) + side - a.left < Math.max(PASSING, beside) + PASSING) this._fallIn(a, f, side, going, gap, who);
+        return;
+      }
       // In a queue for the same crossing: behind them, and no going round.
       const queue = !person && a.kerb && (o.waiting || o.queued) && f > 0.1 && off < beside && facing > 0.5;
       // And the same at the end of a path, behind whoever's stood there (a player too): not in
       // beside them either.
       const ended = a.ends && f > 0.1 && facing > 0.5 && (person ? still && off < BERTH : o.pause > 0 && off < ROOM);
       if (!queue && !ended) {
-        const there = a.at + side; // where they are across the path
-        const right = a.hi - there;
-        const left = there - a.left;
-        const mine = off > 0.12 ? (side > 0 ? -1 : 1) : left > right ? -1 : 1;
-        const way = (mine > 0 ? right : left) >= PASSING ? mine : (mine > 0 ? left : right) >= PASSING ? -mine : 0;
+        // Where they are across the path, from where I am on it myself. (Not from where the point
+        // I follow is, while I'm on the stretch it's on: a step across from me, as it is while I
+        // cross over, it had them the other side of the path and me going round them the other way.)
+        const there = (a.on === a.plan[0] ? a.own : a.at) + side;
+        // The room each side of them: as far as the path is clear a step on, where they are. (And
+        // held to a stand behind them, no further than it's clear where I am: that's where my
+        // step out is taken. Where the edge of what's clear steps in and out, the room beside them
+        // was room I couldn't get to: I'd stand a step short of it for good, held and let go by
+        // turns, and never long enough at a time to give it up.)
+        const next = still && f < PRESSING; // (someone standing that I'm about to stop for)
+        const held = next && a.speed < 0.6 && a.on === a.plan[0];
+        const right = (held ? Math.min(a.hi, a.right) : a.hi) - there;
+        const left = there - (held ? Math.max(a.left, a.right - a.w) : a.left);
+        // The side I'm on of them already; and dead ahead, the side with more room.
+        let mine = off > 0.12 ? (side > 0 ? -1 : 1) : left > right ? -1 : 1;
+        // Standing, with someone coming who'll be there before I'm by (`MEETING`), and room on the
+        // left of them, which is whoever's coming's side of the path, for one of us and no more: by
+        // my own side, then, if there's the room for me there. (Each of two went round by whichever
+        // side they happened to be nearer, which was the same side for both as often as not.)
+        const need = Math.max(PASSING, beside);
+        const meeting = still && !a.crossing && f > SHORT && a.met < 2 * f + MEETING && left < need + PASSING;
+        if (meeting && right >= need) mine = 1;
+        // (Room to go by them in is what I'd keep clear of them going by, `beside`: more than
+        // passing room, for a player. With less than that on a side, it was a side I'd set out
+        // round them by and then be held at, a few centimetres in their way.)
+        const way = (mine > 0 ? right : left) >= need ? mine : (mine > 0 ? left : right) >= need ? -mine : 0;
         const want = side + way * room; // from where I am, to that far clear of them
-        if (way && Math.abs(want) > Math.abs(a.shift)) a.shift = want;
+        // Whose step it is. Not theirs while someone's coming at me a step off (`pressed`): it's
+        // for them I step aside first. Stood this near in front of me, it's theirs before anyone's
+        // who is coming from further off (`rounding`): it's them I'm about to stop for. Of two
+        // such, or of two who aren't, whoever wants the longer step. (By the longer step alone,
+        // someone coming from a few metres off and someone standing took the step turn about.)
+        // And where the only way round is the side whoever's coming needs: behind them, and wait
+        // (`lets`), as at any gap that takes one at a time. No step out into it meanwhile.
+        // (Single file: by the left it wants the room for two there. By the right, from behind
+        // them, it wants room on the left of them for whoever's coming.)
+        // Behind them still, that's no step out to go round them: where I walk meanwhile is for
+        // whoever else is about to say. Out beside them, it's back in behind them.
+        if (file && (way < 0 ? left < need + PASSING : way > 0 && off < beside && left < PASSING)) {
+          if (side >= beside && yet) this._fallIn(a, f, side, going, gap, who);
+        } else if (meeting && way < 0) a.lets = true;
+        else if (way && !a.pressed && !a.single && (next === a.rounding ? Math.abs(want) > Math.abs(a.shift) : next)) {
+          a.shift = want;
+          a.rounding = next;
+        }
       }
       if ((off >= beside && !ended) || f < 0 || (a.squeeze > 0 && !person)) return;
       // (Whoever's in front goes on; of two side by side, one does.)
@@ -690,20 +1431,26 @@ export class Crowd {
       if (this._behind(a, f, going, gap, who)) {
         if (queue) a.queued = true;
         else if (!person && o.stand > 0 && a.top < 0.3) o.inWay = this._frame; // (held up by someone stood at the side: they'll see)
-      }
+        if (still) a.stander = a.top; // (it's someone standing who has me down to this: see `_others`)
+      } else if (still && a.top === 0 && f <= gap) a.stander = 0; // (stopped for them as much as for anyone)
       return;
     }
 
     // Coming across my way: whoever has the other on their right lets them by.
-    if (!still && going >= -0.6 * pace) {
+    if (!bend && !still && going >= -0.6 * pace) {
       if (f > 5 || off > 5) return;
       const mine = Math.max(a.speed, 0.6);
       const closing = going - mine;
       const t = clamp(-(f * closing + side * across) / (closing * closing + across * across), 0, 2.5);
       const nearest = Math.hypot(f + closing * t, side + across * t);
       if (nearest >= 0.7) return; // (by before I'm there, or after)
-      // (Someone on their way over a road is never the one to wait, whichever side they're on.)
-      if (!person && (a.crossing ? !o.crossing || side < 0 : !o.crossing && side < 0)) {
+      // (Someone on their way over a road is never the one to wait, whichever side they're on.
+      // Nor, of two who aren't, someone in a narrow place or on their way out of one, for
+      // someone who's not: stood there for whoever's coming across where it comes out, they're
+      // stood in the way of them if that's where they're going. Each waited for the other, at
+      // the mouth of it, till one went by shoulder first.)
+      const inIt = a.tight || a.leaving;
+      if (first < 0 || (!person && (a.crossing ? !o.crossing || side < 0 : !o.crossing && (inIt !== (o.tight || o.leaving) ? inIt : side < 0)))) {
         // Theirs to wait. (But not into them, if they haven't.)
         if (f > 0 && f < 0.6 && off < beside) this._behind(a, f, going, 0.55, who);
         return;
@@ -714,43 +1461,115 @@ export class Crowd {
       if (v < a.top) {
         a.top = v;
         a.blocker = who;
-        a.yielding = !person;
+        a.yielding = a.due = !person;
       }
       return;
     }
 
-    // Coming the other way.
+    // Coming the other way. (How far off the nearest of them on my own path is, walking or stood
+    // facing me: anyone beside someone going their way wants to know, next frame. See "single file".)
+    if (off < 2.5 && f >= 0 && f < a.face) a.face = f;
     if (f > SEEN) return;
+    // (How far off the nearest of them is: whoever's going round someone standing wants to know, next frame.)
+    if (!person && !still && f >= 0 && f < a.meet) a.meet = f;
     this._narrows(a);
-    if (a.pinchAt > f + 0.3) {
+    // Mine to wait for them to come through a narrow place, with nowhere to do it: no place
+    // short of it wide enough to be passed in (`mouthAt`), and it narrow only by its slant, with
+    // passing room across it. No wait, then. Stood where I am I'd be in it, in the way of
+    // whoever came through, and the two of us would stand till one went back. On, as on any path
+    // with the room: each to their right, and shoulder first if it comes to that.
+    const nowhere = !person && !a.tight && a.mouthAt < 0 && a.pinchW >= PASSING && (o.tight || a.id > o.id);
+    if (a.pinchAt > f + 0.3 || nowhere) {
       // Room for both: each to their right, and not into them while there isn't the room yet.
-      if (off >= room) return;
-      const want = side + (side > 0.3 ? -1 : 1) * room;
-      if (Math.abs(want) > Math.abs(a.shift)) a.shift = want;
-      if (off < beside && f >= 0 && !(a.squeeze > 0 && !person) && this._behind(a, f, 0, gap, who) && !person && o.stand > 0 && a.top < 0.3) o.inWay = this._frame;
+      // (A little more of it at a bend, `BEND`: made for from an easy one on, held out for at a hard one.)
+      const wide = bend ? BEND * clamp(sharp / EASY, 0, 1) : 0;
+      const tight = bend ? BEND * clamp((sharp - HARD) / (1 - HARD), 0, 1) : 0;
+      if (off >= room + wide) return;
+      const want = side + (side > 0.3 ? -1 : 1) * (room + wide);
+      // Right in front of me, it's for them I step aside, whoever else I'd have gone round:
+      // someone a couple of metres on that I was meaning to overtake wants me the other way by as
+      // much, and between the two I'd step nowhere, and neither would they.
+      // (Not at the end of a path, where those leaving are given the other side of it as it is.)
+      // In my way yet or not (`upon`): while it was only for someone in my way, the step was theirs
+      // till I'd taken enough of it to be out of their way, then anyone else's, and theirs again a
+      // centimetre back. Beside someone standing that was a stand for the two of us, for as long
+      // as we cared to keep it up.
+      const upon = !person && !a.ends && !o.ends && f >= 0 && f < PRESSING;
+      const pressing = upon && off < beside + tight; // (and in my way with it: see below)
+      // (Of two who both are, or of two who both aren't, whoever wants the longer step; and nobody
+      // who isn't over someone standing in front of me that I'm about to stop for, `rounding`.)
+      // (No step of mine while I'm falling into line behind someone: that's where I'm going. And
+      // none to my left for someone who is: where they are across the path is where they're
+      // leaving, and going round the far side of it I'd be making for the one they're falling in
+      // behind. To my right is away from the both of them, as it would be from anyone.)
+      const mine = !a.single && !(o.single && want < 0);
+      if (mine && (upon === a.pressed ? Math.abs(want) > Math.abs(a.shift) && (upon || !a.rounding) : upon)) a.shift = want;
+      if (upon) a.pressed = true;
+      if (upon && !still) a.coming = true; // (and walking: if I'm stood behind someone, it's for them I'm waiting)
+      // Stood face to face, the two of us, with all the room there is to be had between us and
+      // not enough of it: by shoulder first, then, if there's that much, and not a stand till one
+      // of us gives it up and goes back. (Both of us, or neither: each sees the other's stood.)
+      if (pressing && off >= SIDLE - 0.05 && f < 1.2 && ((a.sidle > 0 && o.sidle > 0) || ((still || o.sidle > 0) && a.blocked > STOOD && (o.blocked > STOOD - 0.2 || o.sidle > 0)))) {
+        a.sidle = 0.4;
+        a.turnTo = side < 0 ? 1 : -1; // (toward them, as people do)
+        return;
+      }
+      if (off < beside + tight && f >= 0 && !(a.squeeze > 0 && !person) && this._behind(a, f, 0, first < 0 ? 0.55 : gap, who) && !person && o.stand > 0 && a.top < 0.3) o.inWay = this._frame;
       return;
     }
     // A narrow place between us: one at a time. Hard over to my own side, whichever of us it is.
-    if (off >= 2.5) return; // (on some other path beside this one)
+    // (Not for someone on some other path beside this one, 2.5 m to one side or more. Which is
+    // nobody on my own way, `_onWay`, or coming round a bend in it: there's the one narrow place
+    // for the two of us, however far across the path each of us is. And how far across has my
+    // own step over in it. Waiting at the mouth of one for someone round the corner, the step
+    // took me to 2.5 m to one side of them by that count: nobody to wait for, so no wait and no
+    // step, and a centimetre back there they were again. A wait let go of and taken up every
+    // frame or two, and a walk on toward the mouth all the while.)
+    if (off >= 2.5 && (person || !(bend || this._onWay(a, o)))) return;
     a.shift = 9;
-    const theirs = person || o.tight;
+    // (In it: or a step from out of it with the point they follow round the corner already,
+    // `leaving`, for me to wait for if I'm not in it myself. In it myself, that's not someone
+    // met in the middle, for one of us to go back: they're on their way out, and it's mine to
+    // come through as they do, only not into them.)
+    // (While they're walking. Far off, where I wait nearer the corner, I can be what they've
+    // stopped for, a step short of the end of it: and waited for there, they stood for me and I
+    // for them till they gave it up and went back in. Stood, they're someone standing.)
+    const theirs = person || o.tight || (o.leaving && !a.tight && o.speed > 0.2);
     // Mine to come through (I'm in it and they're not; or neither is yet, and I'm the first of us),
     // and theirs to wait. But not into them, if where they've stood is in the way.
-    if (a.tight ? !theirs : !theirs && a.id < o.id) {
+    if (a.tight ? !theirs : !theirs && this._prior(a, o)) {
       if (off < beside - 0.1 && f >= 0) this._behind(a, f, 0, 0.55, who);
       return;
     }
     if (!a.tight) {
       // Theirs to come through: wait before it, as far over as the path goes, where there's room to be passed.
-      const v = Math.max(0, (Math.min(a.mouthAt, a.pinchAt - 0.6) - 0.25) * 1.5);
+      const v = Math.max(0, (a.mouthAt - 0.25) * 1.5);
       if (v < a.top) {
         a.top = v;
         a.blocker = who;
         a.yielding = !person;
       }
+      // (Walking, they're on their way through: `due`, and a wait for them isn't one to give up.
+      // Whether it's for them I've stopped or for someone nearer, it's them I'd stop for next.)
+      if (!person && !still) a.due = true;
+      if (a.mouthShort && !person) {
+        a.waitShort = true; // (and the step over is across the stretch I'm on: see `stepOn`)
+        a.shortFor = o.id;
+        a.shortJoin = a.mouthJoin;
+        a.shortAt = this._frame;
+      }
       return;
     }
     if (a.squeeze > 0 && !person) return;
+    // Each in a narrow place of our own, and room between the two: we've not met in anything yet.
+    // On, to the room: whoever's out into it first waits there for the other to come through.
+    if (!person && f > a.pinchTo + 0.3) return;
+    // Level with me already and clear of me across the path, where I'm a step into it and
+    // they're a step from out of it: we're by each other, in the room there is at the mouth of
+    // it. Nobody's met in anything. (In it by the count, the two of us, for the half metre the
+    // widths are read off at: and the one just in was sent back the way they'd come, by someone
+    // going by beside them.)
+    if (!person && f < LEVEL && off >= beside) return;
     // Met in the middle of it. Shoulder first, if there's that much room…
     if (!person && Math.min(a.pinchW, o.w) >= SIDLE) {
       a.sidle = 0.4;
@@ -770,7 +1589,14 @@ export class Crowd {
     a.blocker = 0;
     a.px = a.pz = 0;
     a.roomRight = a.roomLeft = Infinity;
-    a.queued = a.yielding = a.giveWay = false;
+    a.queued = a.yielding = a.due = a.giveWay = a.pressed = a.coming = a.lets = a.rounding = false;
+    a.stander = -1;
+    a.passer = 0;
+    a.met = a.meet;
+    a.meet = Infinity;
+    a.faced = a.face;
+    a.face = a.inLine = Infinity;
+    a.single = a.waitShort = false;
     if (!look) return a.top; // (far off with nobody within metres of them, `_company`: there's nobody to find)
     const ci = Math.floor(a.x / 3);
     const cj = Math.floor(a.z / 3);
@@ -780,6 +1606,12 @@ export class Crowd {
         if (list) for (const o of list) if (o !== a) this._mind(a, o, false, fx, fz);
       }
     for (const o of this._people) if ((o.x - a.x) ** 2 + (o.z - a.z) ** 2 < 49) this._mind(a, o, true, fx, fz);
+    // Held to a stand by someone standing, with someone coming at me (`coming`), or coming for the
+    // only gap beside them (`lets`), or walking by on the side I mean to step out to (`passer`):
+    // I'm waiting for them, and by I go when they're through. It isn't being stuck, which a person
+    // gives up on after a second or two and goes back from. (Not on a roadway: nobody waits there.)
+    // (And all three are walking: `due`.)
+    if ((a.coming || a.lets || (a.shift > 0 ? a.passer & 1 : a.shift < 0 ? a.passer & 2 : 0)) && a.top === a.stander && !a.crossing) a.yielding = a.due = true;
     return a.top;
   }
 
@@ -907,7 +1739,38 @@ export class Crowd {
     let dx = this._p.x - a.x;
     let dz = this._p.z - a.z;
     let gap = Math.hypot(dx, dz);
-    const here = a.odo - Math.min(gap, LEASH); // how far they've come themselves
+    // How far they've come themselves: short of the point they follow by as far as it's ahead of
+    // them along the path. (Not by how far off it is: stood aside from it they're level with it,
+    // and a narrow place ahead is as near as it is, not a step further for their being at the side.)
+    // That's on a straight run, where along the path is a thing to measure: on the stretch the
+    // point is on, and round the bend onto it (past the end of the stretch before, or a step and a
+    // half along this one, which is past any corner). At a bend it's how far off the point is, as
+    // near as makes no difference, and a sharp one would have them along the next stretch before
+    // they'd come to it.
+    let behind = gap;
+    const { edge: on, dir: way } = a.plan[0];
+    const upTo = (a.x - on.ax) * on.ex + (a.z - on.az) * on.ez;
+    const sofar = way > 0 ? upTo : on.len - upTo;
+    let round = false;
+    if (sofar > -0.3 && sofar < on.len + 0.3) {
+      const last = a.last;
+      round = !last || sofar > 1.5;
+      if (!round) {
+        const s0 = (a.x - last.edge.ax) * last.edge.ex + (a.z - last.edge.az) * last.edge.ez;
+        round = (last.dir > 0 ? s0 - last.edge.len : -s0) >= 0;
+      }
+      if (round) behind = Math.max(0, way * (dx * on.ex + dz * on.ez));
+    }
+    // (And the stretch they're on themselves, for whoever's walking beside them, `_parting`: the
+    // one before, `back`, while the point they follow is round a bend from them or they're only
+    // a step or two on from it; and how far along it they are, `far`.)
+    const back = a.last && sofar < 2 ? a.last : null;
+    a.back = back;
+    if (back) {
+      const s0 = (a.x - back.edge.ax) * back.edge.ex + (a.z - back.edge.az) * back.edge.ez;
+      a.far = back.dir > 0 ? s0 : back.edge.len - s0;
+    } else a.far = sofar;
+    const here = a.odo - Math.min(behind, LEASH);
     a.here = here;
     while (a.pending.length && a.pending[0].end < here && !a.crossing) a.pending.shift(); // (behind them already)
 
@@ -983,10 +1846,27 @@ export class Crowd {
     a.own = dir * ((a.z - edge.az) * edge.ex - (a.x - edge.ax) * edge.ez);
     a.beside = along > -0.3 && along < edge.len + 0.3; // (on this stretch themselves, not round a corner from it)
     a.at = Math.abs(a.own - a.lat) > 0.6 ? a.lat : a.own; // (round a corner from it: no telling)
+    // (Which stretch they're on themselves, and how far to the right of its middle: this one, or
+    // round a corner from the point they follow, the one before. `on`, `lane`. On this one is round
+    // the bend onto it, `round`: coming up to a sharp bend they're level with the next stretch
+    // before they've turned onto it.)
+    const prior = a.back;
+    if (a.beside && round) {
+      a.on = a.plan[0];
+      a.lane = a.own;
+    } else if (prior && a.far > -0.3 && a.far < prior.edge.len + 0.3) {
+      a.on = prior;
+      a.lane = prior.dir * ((a.z - prior.edge.az) * prior.edge.ex - (a.x - prior.edge.ax) * prior.edge.ez);
+    } else a.on = null;
     a.left = a.kerb || a.ends ? Math.max(a.lo, (a.lo + a.hi) / 2) : a.lo;
-    a.w = this._wide(a, here);
+    a.tight = this._passable(a, here) < PASSING; // (by the room to pass in, which a slant leaves less of than the width)
+    a.w = this._across;
     a.right = this._right;
-    a.tight = a.w < PASSING;
+    // (On their way out of a narrow place, round a corner: the point they follow has turned it,
+    // and how far along their way they are goes with the point, on to where there's room. Where
+    // they stand is on the stretch before, a metre short of the end of it, with no room there
+    // yet. `leaving`: not in it by the count, and in it for anyone it matters to. See `_mind`.)
+    a.leaving = !a.tight && prior !== null && !round && a.on === prior && this._roomOn(prior, a.far) < PASSING;
     // (No further over than is nearly clear where they are themselves: the point they follow is
     // out of a gap before they are, and making straight for it would be into the end of a wall.)
     if (a.beside) {
@@ -994,8 +1874,12 @@ export class Crowd {
       a.latMax = Math.min(a.latMax, a.right + 0.15);
     }
     // (Ahead is the way the path goes, where they're on it: someone stepping aside is turned a
-    // little from it, and a little is a long way off at the far end of a gap.)
-    const others = a.beside ? this._others(a, dir * edge.ex, dir * edge.ez, near) : this._others(a, Math.sin(a.heading), Math.cos(a.heading), near);
+    // little from it, and a little is a long way off at the far end of a gap. Still on the stretch
+    // before, `short` of an easy bend, it's the way they face: the next one's way is round the bend
+    // from them. Short of a hard corner it's the next one's all the same: who's on it is who they
+    // meet, and facing the corner they'd take them for someone off to one side.)
+    const short = a.on !== null && a.on !== a.plan[0] && this._bent(a.on, a.plan[0]) < HARD;
+    const others = a.beside && !short ? this._others(a, dir * edge.ex, dir * edge.ez, near) : this._others(a, Math.sin(a.heading), Math.cos(a.heading), near);
     if (others < top) top = others;
     // Met someone where there's no room at all, and it's theirs to come through: back out of it.
     if (a.giveWay && !a.crossing && a.turned <= 0 && a.pause <= 0) {
@@ -1022,7 +1906,10 @@ export class Crowd {
     // (Or, having walked into something, the middle of what's clear: `mid`.)
     // (Or, stopping for a stand, the edge of it.)
     // (Or, stood at the end of a path, where they are, unless someone wants the room.)
-    const goal = a.mid > 0 ? (a.lo + a.hi) / 2 : standing ? a.hi - INSET : a.shift ? a.at + a.shift : a.pause > 0 ? a.lat : a.side;
+    // (The edge of it both where they are and a step on, where the point they follow is: the one
+    // place, so they come to a stop at it.)
+    const aside = (a.beside ? Math.min(a.hi, a.right) : a.hi) - INSET;
+    const goal = a.mid > 0 ? (a.lo + a.hi) / 2 : standing ? aside : a.shift ? a.at + a.shift : a.pause > 0 ? a.lat : a.side;
     let over = clamp(clamp(goal, a.mid > 0 ? a.lo : a.left, a.hi) - a.lat, -SIDESTEP * dt, SIDESTEP * dt);
     // (Not over into whoever's beside them: two drifting together is how shoulders meet.)
     if (a.beside && a.mid <= 0) over = over > 0 ? Math.min(over, Math.max(0, a.own + a.roomRight - a.lat)) : Math.max(over, -Math.max(0, a.lat - a.own + a.roomLeft));
@@ -1030,10 +1917,45 @@ export class Crowd {
     // And where they'd step to if they're stood behind someone: by how wide the path is where
     // they are themselves. (The point they follow is a step on: past whoever it is, or in a gap
     // they're waiting to one side of, where the room is different.)
-    if (a.beside) {
+    if (a.waitShort && !standing && a.on !== null && a.on !== a.plan[0]) {
+      // Waiting short of where ways join for someone to come out of a narrow place the far side
+      // of it, with the point they follow round the corner already: over to their own side of
+      // the stretch they're on, by how wide that is where they are. (Across the next one is
+      // along this one. Round a corner to the left, a step to the right of the next stretch
+      // was a walk on through the joining, to stand in whichever way goes straight on.)
+      // (And not where the way round the corner is to the right: over to the right of this
+      // stretch is then into the mouth of that one, and whoever's coming out of it. As they are.)
+      const e = a.on.edge;
+      const next = a.plan[0];
+      const toRight = (next.edge.ez * e.ex - next.edge.ex * e.ez) * next.dir * a.on.dir > 0.3;
+      const sigma = clamp(a.far, 0, e.len);
+      const w = this.graph.width(e, a.on.dir > 0 ? sigma : e.len - sigma, this._w);
+      const right = a.on.dir > 0 ? -w.lo : w.hi;
+      const least = a.on.dir > 0 ? -w.hi : w.lo;
+      a.stepTo = least <= right && !toRight ? clamp(a.lane + a.shift, least, right) : a.lane;
+      a.stepOn = a.on;
+    } else if (a.beside && !short) {
       const least = a.right - a.w;
-      a.stepTo = standing ? a.right - INSET : clamp(a.shift ? a.own + a.shift : a.lat, a.kerb || a.ends ? Math.max(least, a.right - a.w / 2) : least, a.right);
-    } else a.stepTo = a.at;
+      a.stepTo = standing ? aside : clamp(a.shift ? a.own + a.shift : a.lat, a.kerb || a.ends ? Math.max(least, a.right - a.w / 2) : least, a.right);
+      a.stepOn = null;
+    } else if (a.shift && short && Math.sin(a.heading) * a.on.edge.ex * a.on.dir + Math.cos(a.heading) * a.on.edge.ez * a.on.dir > 0.5) {
+      // Short of an easy bend, with the point they follow round it, it's across the stretch they're
+      // on that they step aside for someone. (Till now there was no step for them to take: two who
+      // met at a bend stood there till one gave up and went back.) By how wide that stretch is
+      // where they are, and no further over than is clear where they'll come onto the next: what
+      // stands at the start of that is in front of them here, and a step behind it is a step into
+      // a corner there's no walking out of.
+      const e = a.on.edge;
+      const sigma = clamp(a.far, 0, e.len);
+      const w = this.graph.width(e, a.on.dir > 0 ? sigma : e.len - sigma, this._w);
+      const right = Math.min(a.on.dir > 0 ? -w.lo : w.hi, a.right);
+      const least = Math.max(a.on.dir > 0 ? -w.hi : w.lo, a.right - a.w);
+      a.stepTo = least <= right ? clamp(a.lane + a.shift, least, right) : a.lane;
+      a.stepOn = a.on;
+    } else {
+      a.stepTo = short ? a.lane : a.at; // (no step)
+      a.stepOn = short ? a.on : null;
+    }
     // Held up by someone, and not in a queue or giving way: after a while, back the way they
     // came. On a roadway there's no standing about, nor going back: through, shoulder first.
     let stood = others < 0.2 && !a.waiting && a.rest <= 0 && !standing;
@@ -1046,12 +1968,25 @@ export class Crowd {
       a.lat = a.own;
     }
     stood = stood && a.pause <= 0;
-    if (stood && !a.queued && !a.yielding) a.blocked += dt;
-    else a.blocked = Math.max(0, a.blocked - dt * 2);
+    // (Let go for a frame and held again the next, at a stand all the while, isn't let go: someone
+    // a centimetre either side of being in the way of whoever's standing in front of them, with
+    // no further over to go, would stand there for good and never be stuck for it.)
+    if (stood && !a.queued && !a.yielding) {
+      a.blocked += dt;
+      a.heldAt = this._frame;
+    } else if (stood || a.speed >= 0.2 || this._frame - a.heldAt > 3) a.blocked = Math.max(0, a.blocked - dt * 2);
+    // A wait is for somebody. Kept standing by someone who's standing themselves, twelve seconds
+    // is long enough (`WAIT`): back, and another way. While anyone it's for is walking (`due`)
+    // the count starts again: they're coming, and so is whoever's behind them. (One count for
+    // the lot was up as the last of a few came through, or as someone who'd stopped a few
+    // seconds for somebody else came on at last: the one waiting turned and left with the way
+    // clear a step later.) Half a minute of people coming, and it's given up all the same
+    // (`WAIT_LONG`).
     if (stood && a.yielding && a.yielded === 0) this.events.waited++;
     a.yielded = stood && a.yielding ? a.yielded + dt : 0;
-    if (a.blocked > (a.crossing ? 0.8 : a.patience) || a.yielded > 12) {
-      a.blocked = a.yielded = 0;
+    a.kept = stood && a.yielding && !a.due ? a.kept + dt : 0;
+    if (a.blocked > (a.crossing ? 0.8 : a.patience) || a.kept > WAIT || a.yielded > WAIT_LONG) {
+      a.blocked = a.yielded = a.kept = 0;
       if (a.crossing && here < a.crossing.kerb + 0.5) {
         // Set out, and still on the kerb behind those stood at it, who haven't: not yet, then.
         // They wait there with them, as anyone does. (It's in the road that nobody stands about.)
@@ -1105,8 +2040,32 @@ export class Crowd {
     // Walking.
     const x0 = a.x;
     const z0 = a.z;
+    const push = Math.hypot(a.px, a.pz);
     let want = top;
-    if (a.odo >= limit - 1e-3) want = Math.min(want, Math.max(0, gap - 0.06) * 2.2); // draw up at it
+    const arriving = a.odo >= limit - 1e-3;
+    if (arriving) {
+      // Draw up at it. (Held up by someone there, it's the step aside for them that takes a person
+      // across the path, below, and to where the path is wide where they are themselves: which,
+      // beside a gap, the point they follow can't be. What's left to walk is along the path. Walked
+      // at the point too, they'd be going at it and stepping back from it for as long as they stood,
+      // and be taken for stuck.)
+      let short = gap;
+      if (a.blocker && a.beside) {
+        const { edge: on, dir: way } = a.plan[0];
+        short = Math.max(0, way * (dx * on.ex + dz * on.ez));
+      }
+      want = Math.min(want, Math.max(0, short - 0.06) * 2.2);
+    }
+    // On the clear part of the path where they are themselves. The point they follow is a step on
+    // and keeps to it; the person comes after by the short way, which round a corner into a
+    // narrower place, or past the end of a wall, is across what the path goes round. So wide of
+    // it, they step over as they come, and slow for it, and don't walk on into the end of the thing.
+    // (Not out of anyone they're in, which comes first. Nor held to a stand by someone, nor in the
+    // last step to where they're stopping: lining up is for walking on. Stood before a gap for
+    // whoever's coming out of it, in line for it is in their way; and at the place they mean to
+    // stand in, they'd be stepped back from it for as long as they meant to stand.)
+    const astray = push > 0 || top < 0.3 || (arriving && gap < 0.5) ? 0 : this._astray(a);
+    if (astray) want = Math.min(want, pace * clamp(1 - Math.abs(astray) / 0.5, 0.35, 1));
     let err = 0;
     if (gap > 0.1) {
       err = wrap(Math.atan2(dx, dz) - a.heading);
@@ -1122,15 +2081,33 @@ export class Crowd {
     // on, their way there is forward and across at once, and standing, there'd be no way at all.
     // (Stopping for a stand is the same step, to the edge of the path.)
     if ((a.blocker || a.stand > 0) && a.speed < 0.6) {
-      const step = a.plan[0];
-      let across = clamp(a.stepTo - (a.beside ? a.own : a.at), -SIDESTEP * dt, SIDESTEP * dt) * (1 - a.speed / 0.6);
+      const step = a.stepOn ?? a.plan[0];
+      let across = clamp(a.stepTo - (a.stepOn ? a.lane : a.beside ? a.own : a.at), -SIDESTEP * dt, SIDESTEP * dt) * (1 - a.speed / 0.6);
       // (Never into whoever's beside them.)
-      if (a.beside) across = across > 0 ? Math.min(across, Math.max(0, a.roomRight)) : Math.max(across, -Math.max(0, a.roomLeft));
+      if (a.beside || a.stepOn) across = across > 0 ? Math.min(across, Math.max(0, a.roomRight)) : Math.max(across, -Math.max(0, a.roomLeft));
+      // (Nor further from the clear part of the path, when they're wide of it as it is.)
+      if (astray * across < 0) across = 0;
       a.x -= step.dir * step.edge.ez * across;
       a.z += step.dir * step.edge.ex * across;
     }
+    if (astray) {
+      // (As they walk, and out of their stride: someone stood where they are is left there, and
+      // nobody goes faster over the ground for it than they walk.)
+      const { edge: on, dir: way } = this._on;
+      const nx = -way * on.ez;
+      const nz = way * on.ex;
+      const fx = a.x - x0;
+      const fz = a.z - z0;
+      const side = fx * nx + fz * nz;
+      const spare = side * side + (pace * dt) ** 2 - fx * fx - fz * fz;
+      const most = Math.min(SIDESTEP * dt, 1.5 * a.speed * dt, spare > 0 ? Math.sqrt(spare) - Math.sign(astray) * side : 0);
+      let across = most > 0 ? clamp(astray, -most, most) : 0;
+      // (Nor into whoever's beside them: people before things.)
+      if (a.beside) across = across > 0 ? Math.min(across, Math.max(0, a.roomRight)) : Math.max(across, -Math.max(0, a.roomLeft));
+      a.x += nx * across;
+      a.z += nz * across;
+    }
     // (And out of anyone they've ended up in, a little at a time.)
-    const push = Math.hypot(a.px, a.pz);
     if (push > 0) {
       const k = Math.min(1, (1.2 * dt) / push);
       a.x += a.px * k;
@@ -1153,7 +2130,10 @@ export class Crowd {
     a.step += (feet - a.step) * Math.min(1, dt * 12);
     if (a.speed > 0.15 && forward < a.speed * dt * 0.3) {
       a.jam += dt;
-      if (a.jam > 1.2 && a.jam - dt <= 1.2) a.mid = 2.5;
+      if (a.jam > 1.2 && a.jam - dt <= 1.2) {
+        a.mid = 2.5;
+        a.stand = 0; // (and no standing about in whatever it is)
+      }
       if (a.jam > 3) {
         a.jam = 0;
         this.events.jammed++;
