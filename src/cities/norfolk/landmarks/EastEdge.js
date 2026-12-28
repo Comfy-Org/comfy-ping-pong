@@ -3,6 +3,7 @@ import { building } from '../plan.js';
 import { apartmentBay, streetFinish, towerPorch, woodBay } from './ChurchStreet.js';
 import { cornerBeds, panelCount, panelJoints, panelWing, towerFrame } from './ChurchPanels.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
+import { courtWindow, monitorLights, workshopHead, workshopWindow } from './EastWorkshop.js';
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
@@ -183,7 +184,9 @@ function shopsAndFlats(shops, { glass, decks }, ring, wood) {
     const { length: w, band } = f;
     if (w < 3.6) return;
     const front = wood ? [5, 6, 8, 10, 11].includes(i) : [3, 13, 18, 27].includes(i);
-    // The last Bute bay turns west past the east-edge boundary.
+    // Keep the western turn of Bute at its existing detail. The long
+    // rear wall and the three Wood returns face the service courts.
+    const court = wood ? [0, 2, 4].includes(i) : i === 21;
     const detail = front && (wood || i !== 27);
     const n = Math.max(1, Math.round(w / 5.9)), pitch = w / n;
     for (let j = 0; j < n; j++) {
@@ -193,9 +196,10 @@ function shopsAndFlats(shops, { glass, decks }, ring, wood) {
         storefront(f, x, pitch - 0.68, j % 2 === 0, frame);
         if (detail) displayBay(shops.mass, f, x, pitch - 0.68, j % 2 === 0, frame, glass);
         band(j * pitch, j * pitch + 0.24, 0, 4.21, 0.19, precast);
-      } else windowBay(f, x, pitch * 0.68, 0.93, 2.21, j, 0, 3);
+      } else if (court) courtWindow(glass, f, x, pitch, j, wood);
+      else windowBay(f, x, pitch * 0.68, 0.93, 2.21, j, 0, 3);
       for (const y of wood ? [4.73, 7.87] : [4.92]) {
-        if (detail) pairedSills(f, x, pitch, y, wood);
+        if (detail || court) pairedSills(f, x, pitch, y, wood);
         for (const s of [-1, 1]) sash(glass, f, x + s * pitch * 0.206, pitch * 0.264, y, y + 1.97, i + j);
       }
     }
@@ -223,7 +227,7 @@ function chapel(shops, { decks, glass }, ring) {
   chapelRoof(mass, decks, face(mass, ring[5], ring[6]));
 }
 
-function works(shops, decks, r) {
+function works(shops, { glass, decks }, r) {
   const ring = [cut(r[9], r[8]), ...r.slice(9), cut(r[24], r[0])];
   shell(shops, decks, ring, 5.42, masonry[3], 1, (f, i) => {
     if (i === ring.length - 1 || f.length < 4) return;
@@ -233,22 +237,18 @@ function works(shops, decks, r) {
       if (i === 16) {
         storefront(f, x, pitch - 0.64, j === 1, slate);
         displayBay(shops.mass, f, x, pitch - 0.64, j === 1, slate);
-      } else if (i === 4 || i === 2) loadingDoor(f, x, pitch * 0.35);
-      else windowBay(f, x, pitch * 0.7, 1.18, 2.62, j, 0, 3);
+        workshopHead(glass, f, x, pitch - 0.64, j === 1);
+      } else if (i === 4 || i === 2) {
+        loadingDoor(f, x, pitch * 0.35);
+        dockFrame(glass, f, x, pitch * 0.35);
+      } else workshopWindow(shops.mass, glass, f, x, pitch, j);
     }
   });
   const end = face(shops.mass, r[9], r[10]);
   const monitor = end.rect(-9.6, 6.9, -4, -21);
   shops.mass.block(monitor, { base: 5.42, top: 8.58, tone: masonry[2] });
   roofSheets(decks, monitor, 8.6, 0);
-  around(shops.mass, monitor, f => {
-    windowBay(f, f.length / 2, f.length - 2, 6.11, 1.54, 0, 0, 8);
-    for (let j = 1; j < 8; j++) {
-      const a = 1 + j * (f.length - 2) / 8;
-      f.band(a - 0.056, a + 0.056, 5.61, 8.22, 0.209, bronze);
-    }
-    f.band(0, f.length, 8.21, 8.69, 0.22, lintel, -0.29);
-  });
+  around(shops.mass, monitor, f => monitorLights(glass, f));
 }
 
 // The two public fronts are already built by bendFront. Finish just
@@ -303,7 +303,7 @@ export function eastEdge(shops, surfaces, b) {
     case 1390753081: woodCourt(shops, surfaces.glass, ring); break;
     case 407247329:
     case 893883330: shopsAndFlats(shops, surfaces, ring, id === 893883330); break;
-    case 407246897: works(shops, surfaces.decks, ring); break;
+    case 407246897: works(shops, surfaces, ring); break;
     case 407247097:
     case 407247163: {
       const row = { id, ring: eastRow(b) }, layout = rowLayout(row);
