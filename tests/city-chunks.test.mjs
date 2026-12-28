@@ -1263,6 +1263,20 @@ test('crossing runs reuse shadow hits and misses by source instance across camer
   }
 });
 
+test('a fixed light can miss a whole crossing run without losing untested or shadow-only casters', () => {
+  const { draw, stop } = watchPostRow([
+    -20, 20, -20, 20, -20, 20, -20, 20, // light at zero falls in the gap
+    -20, 0, 20, 20, 20, 20, 20, 20,
+  ]);
+  draw(0, 0); // the camera hit at zero has not been tested against the light
+  draw(10, 0); // only a shadow caster remains
+  draw(-10, 0);
+  draw(20, 0); // the camera can still see members of the first run
+  draw(20, -20); // moving the light invalidates the cached miss
+  draw(10, -20);
+  stop();
+});
+
 test('moving casters preserve camera order across gaps and a fully visible run', () => {
   const gap = Array.from({ length: 16 }, (_, i) => i % 2 ? 20 : -20);
   const xs = [...gap, ...Array(8).fill(0), ...gap, 1, 0, 20, -20];

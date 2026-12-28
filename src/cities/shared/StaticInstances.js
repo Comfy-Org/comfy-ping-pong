@@ -338,7 +338,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           count += mask;
           continue;
         }
-        const before = count;
+        const before = count, beforeCasters = casters;
         let runDistance = null;
         for (let i = start; i < end; i++) {
           const box = boxes[i];
@@ -404,6 +404,11 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
             shadowOnly[casters++] = i;
           } else if (reusePrefix) count++;
           else place(batch, count++, i);
+        }
+        // Only an empty run proves every member missed the light. Cache
+        // that result with the last member's plane hint for the next run.
+        if (sunMask > 0 && masks && count === before && casters === beforeCasters && bounds) {
+          masks[start / RUN] = -sunHint;
         }
         // Per-pass replay uses the packed IDs instead of camera planes for
         // leaves. Keep the full/empty signs and use positive run slots for
