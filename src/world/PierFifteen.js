@@ -1099,10 +1099,19 @@ function southQuay(batch,ground,wall,m,roads,concrete){
 // Inland end of the Green Street zebra. Keep the surveyed sidewalk
 // jog and fold the granite edge down to the asphalt across the full
 // crossing. The south section meets the Pier 9 curb and drainage pan.
-function inlandLanding(batch,ground,concrete,m){
-  const cut=[-562.52,-559.82], bend=sidewalk[4][0], run=1.78;
+const inlandCut=[-562.52,-559.82];
+const inlandEdge=u=>{
+  const [a,b]=u<sidewalk[4][0]?[sidewalk[3],sidewalk[4]]:[sidewalk[4],sidewalk[5]];
+  return THREE.MathUtils.lerp(a[1],b[1],(u-a[0])/(b[0]-a[0]));
+};
+
+function inlandLanding(batch,ground,wall,concrete,m){
+  const axis=wall(xy(sidewalk[4]),xy([-466,west(-466)+2.15]));
+  const paving=promenadePaving(concrete,axis);
+  paving.walk.color.set('#e9e6de');
+  const cut=inlandCut, bend=sidewalk[4][0], run=1.78;
   const line=(u,a,b)=>a[1]+(b[1]-a[1])*(u-a[0])/(b[0]-a[0]);
-  const edge=u=>u<bend?line(u,sidewalk[3],sidewalk[4]):line(u,sidewalk[4],sidewalk[5]);
+  const edge=inlandEdge;
   const back=u=>u<bend?line(u,sidewalk[2],sidewalk[1]):line(u,sidewalk[1],sidewalk[0]);
   const stations=[sidewalk[3][0],cut[0]-.83,cut[0],bend,cut[1],cut[1]+.83,-466];
   const point=(u,d,h)=>{
@@ -1111,7 +1120,7 @@ function inlandLanding(batch,ground,concrete,m){
   };
   const profile=[[0,.052],[.045,.052],[.21,.052],[.245,.025],[.255,-.067],
     [.31,-.082],[.69,-.076],[.74,-.09]];
-  const finishes=[m.joint,concrete,m.trim,m.reveal,m.joint,concrete,m.joint];
+  const finishes=[m.joint,paving.cap,paving.cap,paving.face,m.joint,concrete,m.joint];
   const section=u=>{
     const rise=u>=cut[0]&&u<=cut[1]?0:1;
     return profile.map(([d,h])=>point(u,d,THREE.MathUtils.lerp(-.09,h,rise)));
@@ -1120,8 +1129,8 @@ function inlandLanding(batch,ground,concrete,m){
     const a=stations[i-1],b=stations[i],left=section(a),right=section(b);
     const landing=u=>point(u,-run,.052);
     const inner=u=>point(u,back(u)-edge(u),.052);
-    ground.quad(concrete,inner(a),inner(b),landing(b),landing(a));
-    ground.quad(concrete,landing(a),landing(b),right[0],left[0]);
+    ground.quad(paving.walk,inner(a),inner(b),landing(b),landing(a));
+    ground.quad(paving.walk,landing(a),landing(b),right[0],left[0]);
     const crossing=a>=cut[0] && b<=cut[1];
     if(crossing){
       // Split the warning strip at the same bend as the graded walk.
@@ -1185,7 +1194,29 @@ function promenadeRoad(fill,m,roads,flare){
       for(const band of bands)pour(...band);
     }
     pour(street,seam,rails);
-    pour(roads,rails,()=>-56);
+  }
+
+  // From the Green Street ramp to Pier 9, the inland carriageway
+  // tapers between the boarding island and the surveyed granite pan.
+  // Match the next two dividers and their 12 m repeat across the seam.
+  const stop=inlandCut[1],end=-466;
+  const pan=u=>inlandEdge(u)+.74;
+  const trafficEdge=u=>-27.8-(u-end)*.0302;
+  const stripe=(k,d)=>u=>THREE.MathUtils.lerp(inlandEdge(u),trafficEdge(u),k/3)+d;
+  const edges=[pan,stripe(1,-.06),stripe(1,.06),stripe(2,-.06),stripe(2,.06),rails];
+  const band=(mat,a,b,f,g)=>fill(mat,[[a,f(a)],[a,g(a)],[b,g(b)],[b,f(b)]],-.09);
+  const limit=()=>-56;
+  band(roads,north,stop,rails,limit);
+  band(roads,stop,end,pan,limit);
+  // Keep vertices paired across dash ends even on unpainted spans.
+  const marks=[stop];
+  for(let u=-555;u+3<end;u+=12)marks.push(u,u+3);
+  marks.push(end);
+  for(let i=1;i<marks.length;i++){
+    for(let j=1;j<edges.length;j++){
+      const paint=i%2===0 && j%2===0;
+      band(paint?m.white:street,marks[i-1],marks[i],edges[j-1],edges[j]);
+    }
   }
 }
 
@@ -1260,7 +1291,7 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   const apronConcrete=concrete.clone();
   apronConcrete.color.set('#b6bcc0');
   fill(apronConcrete,southApron,.055);
-  inlandLanding(batch,ground,wharfConcrete,m);
+  inlandLanding(batch,ground,wall,wharfConcrete,m);
   promenadeRoad(fill,m,roads,flare);
   boardingIsland(batch,ground,wall,concrete,m);
   const grade=(x,z)=>{
@@ -1385,7 +1416,8 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   fill(paving,median,.085);
   for(let i=0;i<median.length;i++){
     const side=wall(xy(median[i]),xy(median[(i+1)%median.length]));
-    side.panel(m.reveal,0,side.length,-.09,.085);
+    side.panel(m.reveal,0,side.length,-.09,.043);
+    side.panel(m.trim,0,side.length,.043,.085);
   }
   const terraceEnds=new Set(bayEndEdge.slice(3)), terraceRails=[];
   const shore=[[join,18.81],...southEdge,...bayEndEdge];

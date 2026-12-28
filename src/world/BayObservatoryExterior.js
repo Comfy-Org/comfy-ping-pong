@@ -127,3 +127,62 @@ function buildRoof(batch,wall,width,solid,fascia) {
   for(let s=14.38;s<17.65;s+=1.06)
     wall.box(zinc,s,s+.028,10.42,12.22,-3.23,-3.18);
 }
+
+// The bay gallery drops from the high glass room to the shed eave.
+// Fit the narrower roof and both terrace setbacks to the aerial and
+// EHDD section C. The framing depths and rake are estimates. The front
+// wall's inward normal runs along the pier, toward the bay.
+export function buildBayTerrace(batch,front,tower,shed,depth,m){
+  const {frame,cap,ceiling,glass,cornerGlass,slab}=m;
+  const near=8.66,far=22.44;
+  const point=(x,d,h)=>front.point(x,h,-d);
+  const box=(mat,x1,x2,d1,d2,lo,hi)=>front.box(mat,x1,x2,lo,hi,-d2,-d1);
+  const height=x=>9.18-1.20*(x-tower)/(shed-tower);
+  const at=(x,d,y)=>point(x,d,height(x)+y);
+  function plane(mat,x1,x2,d1,d2,y){
+    batch.quad(mat,at(x1,d1,y),at(x1,d2,y),at(x2,d2,y),at(x2,d1,y));
+  }
+  function rake(mat,d,lo,hi){
+    batch.quad(mat,at(tower,d,lo),at(shed,d,lo),at(shed,d,hi),at(tower,d,hi));
+  }
+  // Fold the zinc roof over the glass. Close the high end above the
+  // passage and seat the low end on the shed's concrete wall.
+  const lip=.24;
+  plane(cap,tower,shed,near-lip,far+lip,0);
+  plane(ceiling,tower,shed,near-lip,far+lip,-.37);
+  box(frame,tower-.10,tower+.02,near,far,height(tower)-.37,10.16);
+  box(slab,shed-.22,shed+.05,near-lip,far+lip,4.46,height(shed));
+  for(let j=1;j<22;j++){
+    const d=near-lip+(far-near+2*lip)*j/22;
+    plane(slab,tower,shed,d-.018,d+.018,.035);
+    rake(frame,d-.018,0,.035);
+    rake(frame,d+.018,0,.035);
+  }
+  for(const [d,sign,pane] of [[near,-1,glass],[far,1,cornerGlass]]){
+    const edge=d+sign*lip;
+    rake(frame,edge,-.37,0);
+    rake(cap,edge+sign*.018,-.27,-.055);
+    const pitch=(shed-tower)/14;
+    for(let i=0;i<14;i++){
+      const a=tower+i*pitch,b=a+pitch;
+      // The reflection probe makes back faces nearly transparent.
+      const [l,r]=sign<0?[a,b]:[b,a];
+      batch.quad(pane,point(l,d,4.54),point(r,d,4.54),at(r,d,-.37),at(l,d,-.37));
+      box(frame,a-.034,a+.034,d-.064,d+.064,4.46,height(a)-.35);
+      if(i%3===0)box(cap,a-.085,a+.085,d-.10,d+.10,4.46,height(a)-.37);
+    }
+    box(frame,tower,shed,d-.065,d+.065,4.46,4.6);
+    rake(frame,d+sign*.04,-1.09,-1.03);
+    // Exposed slab edge, recessed guard and clear terrace on each side.
+    const rim=sign<0?0:depth,rail=rim-sign*.14;
+    box(cap,tower,shed,rim-.05,rim+.05,4.18,4.55);
+    box(frame,tower,shed,rail-.05,rail+.05,4.46,4.62);
+    box(cap,tower,shed,rail-.035,rail+.035,5.53,5.60);
+    for(let i=0;i<14;i++){
+      const x=tower+i*pitch;
+      box(frame,x,x+.04,rail-.034,rail+.034,4.59,5.54);
+      front.panel(glass,x+.04,x+pitch,4.62,5.53,-rail);
+    }
+  }
+  return [near,far];
+}

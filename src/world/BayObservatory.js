@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { pavilionDepth as depth, pavilionWidth as width, pavilionSite as site, bayDoor, patioDoor, buildSeaglass } from './Seaglass.js';
 import { buildTerraceLamps } from './Pier15Terrace.js';
-import { buildObservatoryExterior } from './BayObservatoryExterior.js';
+import { buildObservatoryExterior, buildBayTerrace } from './BayObservatoryExterior.js';
 import { dockBayCount } from './Pier17WingRoof.js';
 import { buildPier17North, buildPier17BayEnd, pier17EndCorners, wingCap, wingSiding } from './Pier17BayEnd.js';
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
@@ -139,23 +139,20 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
   const floor=(mat,x1,x2,d1,d2,y)=>batch.floor(mat,[[x1,d1],[x2,d1],[x2,d2],[x1,d2]].map(([x,d])=>xy(site(x,d))),y);
   const face=(x,d,endX,endD)=>wall(xy(site(x,d)),xy(site(endX,endD)));
   const front=face(0,0,width,0);
-  // The two glazed stories share an exposed slab. The low glazed connector
-  // beside them has a separate flat terrace roof in EHDD's transverse section.
-  for(const [x1,x2,d1,d2,high,mat] of [[0,width,0,depth,4.46,slab],
-    [width,30.5,0,depth,4.46,slab]]){
-    floor(mat,x1,x2,d1,d2,high);
-  }
-  floor(ceiling,.04,width-.04,.04,depth-.04,9.85);
-  floor(ceiling,.04,width-.04,.04,depth-.04,4.17);
-  const core=face(12,9,18,9);
+  // EHDD sections B and C cut different parts of the same building.
+  // The restaurant extends under the open terraces on both sides of
+  // the narrower upper gallery. Keep its door grid independent.
+  const tower=width/2, shedFace=29.89;
+  floor(finishApron(solid('#dddcd3')),0,shedFace,0,depth,4.46);
+  floor(ceiling,.04,tower-.04,.04,depth-.04,9.85);
+  floor(ceiling,.04,shedFace-.04,.04,depth-.04,4.17);
   buildSeaglass(batch,ground,wall,solid,glass);
-  core.box(slab,2.0,5.9,4.46,8.52,-.15,.15);
-  function glazed(w,upper,bays,door=null,base=.08,panes=glass,upperPanes=null){
+  function glazed(w,upper,bays,door=null,panes=glass){
+    const base=upper?4.46:.08;
     const h=upper?10.17:4.46,pitch=w.length/bays;
     const spans=door?[[0,door[0]],[door[1],w.length]]:[[0,w.length]];
-    const paneTop=upperPanes?4.47:h-.15;
-    for(const [a,b] of spans)w.panel(panes,a,b,base+.03,paneTop,-.05);
-    if(upperPanes)w.panel(upperPanes,0,w.length,4.47,h-.15,-.05);
+    const paneTop=h-.15;
+    for(const [a,b] of spans)w.panel(panes,a,b,upper?base:.11,paneTop,-.05);
     if(door){
       w.panel(panes,...door,2.40,paneTop,-.05);
       w.box(frame,...door,2.34,2.40,-.10,.035);
@@ -168,39 +165,42 @@ export function buildBayObservatory(batch,ground,wall,solid,m,parent){
         w.box(cap,leaf+side*.075-.017,leaf+side*.075+.017,.84,1.53,-.87,-.82);
       }
     }
-    for(const [lo,hi] of [[.08,.18],[3.42,3.48],[4.19,4.48],...(upper?[[4.70,4.76],[7.96,8.02],[8.80,8.85],[9.89,10.18]]:[])]){
-      if(hi<=base)continue;
-      for(const [a,b] of (door && lo<2.4?spans:[[0,w.length]]))w.box(frame,a,b,Math.max(base,lo),hi,-.15,.033);
+    for(const [lo,hi] of (upper?[[4.70,4.76],[7.96,8.02],[8.80,8.85],[9.89,10.18]]:[[.08,.18],[3.42,3.48],[4.19,4.48]])){
+      for(const [a,b] of (door && lo<2.4?spans:[[0,w.length]]))w.box(frame,a,b,lo,hi,-.15,.033);
     }
     for(let i=0;i<=bays;i++){
       const x=i*pitch,lo=door && x>door[0] && x<door[1]?2.40:base;
       w.box(frame,x-.028,x+.028,lo,h-.13,-.10,.035);
       if(i%4===0)w.box(cap,x-.075,x+.075,lo,h-.13,-.37,-.17);
     }
-    if(upper&&!upperPanes)w.panel(cap,0,w.length,8.88,9.87,-.065);
+    if(upper&&panes===glass)w.panel(cap,0,w.length,8.88,9.87,-.065);
   }
-  const cornerGlass=buildObservatoryExterior(batch,face(0,depth,0,0),width,solid);
-  glazed(front,true,16,patioDoor);
-  glazed(face(width,depth,0,depth),true,16,[width-bayDoor[1],width-bayDoor[0]],.08,bayGlass,cornerGlass);
-  glazed(face(width,0,width,depth),true,17,null,4.46);
-  glazed(face(width,0,30.5,0),false,6);
-  glazed(face(30.5,depth,width,depth),false,6);
-  const eastRoom=face(30.5,depth,30.5,0);
+  const cornerGlass=buildObservatoryExterior(batch,face(0,depth,0,0),tower,solid);
+  glazed(front,false,16,patioDoor);
+  glazed(face(width,depth,0,depth),false,16,[width-bayDoor[1],width-bayDoor[0]],bayGlass);
+  glazed(face(width,0,shedFace,0),false,6);
+  glazed(face(shedFace,depth,width,depth),false,6);
+  const eastRoom=face(shedFace,depth,shedFace,0);
   eastRoom.box(slab,0,depth,.07,4.45,-.16,0);
+  glazed(face(0,0,tower,0),true,8);
+  glazed(face(tower,depth,0,depth),true,8,null,cornerGlass);
+  const [near,far]=buildBayTerrace(batch,front,tower,shedFace,depth,{frame,cap,ceiling,glass,cornerGlass,slab});
+  glazed(face(tower,0,tower,near),true,6);
+  glazed(face(tower,far,tower,depth),true,2);
   // Visible structure and furniture give the viewer actual parallax through
   // the near pane and the opposite bay-facing windows.
   for(let x=1.15;x<width;x+=5.15){
     const line=face(x,0,x,depth);
-    line.box(slab,.20,depth-.20,9.62,10.12,-.085,.085);
+    if(x<tower)line.box(slab,.20,depth-.20,9.62,10.12,-.085,.085);
     for(const d of [.75,depth-.75]){
       const [a,b]=xy(site(x,d));
-      const foot=d>20 && x>bayDoor[0] && x<bayDoor[1]?4.46:.09;
-      turned(batch,cap,a,b,[[foot,.11],[9.88,.11]],8);
+      if(d>20 && x>bayDoor[0] && x<bayDoor[1])continue;
+      turned(batch,cap,a,b,[[.09,.11],[x<tower ? 9.88 : 4.32,.11]],8);
     }
-    for(const d of [5,11,18])line.box(warm,d,d+2.4,9.49,9.53,-.09,.09);
+    if(x<tower)for(const d of [5,11,18])line.box(warm,d,d+2.4,9.49,9.53,-.09,.09);
   }
   // Shallow exhibit tables on the upper level as seen through the glass.
-  for(const [x,d] of [[3.6,5.7],[8.8,12.3],[16,4.8],[5.8,19]]){
+  for(const [x,d] of [[3.6,5.7],[8.8,12.3],[16,15.4],[5.8,19]]){
     const w=face(x,d,x+1,d);
     w.box(m.pile,-1.02,1.02,5.41,5.50,-.49,.49);
     for(const u of [-.79,.79])w.box(frame,u-.04,u+.04,4.46,5.41,-.34,.34);
