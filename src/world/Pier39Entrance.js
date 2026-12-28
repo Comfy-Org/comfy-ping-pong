@@ -97,8 +97,12 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
   // A single section through the mapped bend keeps the gutter, curb
   // nose and lane stripe aligned. Depths and paint intervals are estimates.
   const gutter=solid('#847d75'),joint=solid('#605b55');
-  const section=[[-.29,.055],[-.27,.058,finish.cap],[-.026,.058,finish.cap],
-    [.01,.027,finish.cap],[.026,-.056,finish.face],[.062,-.077,joint],[.46,-.085,gutter],[.48,-.083,joint]];
+  // Round the granite nose into the battered face and dish the
+  // concrete pan. Keep the asphalt seam and both walk grades fixed.
+  const section=[[-.29,.055],[-.27,.058,finish.cap],[-.033,.058,finish.cap],
+    [-.008,.048,finish.cap],[.01,.026,finish.face],[.026,-.056,finish.face],
+    [.047,-.074,joint],[.071,-.076,gutter],[.24,-.088,gutter],
+    [.46,-.084,gutter],[.48,-.083,joint]];
   // Keep the existing plaza slab. Continue its curb and lane through the
   // aquarium bend in the same frame, ending at the marina path.
   // Ease the hard kink toward the marina seen from the aquarium deck.
@@ -110,8 +114,8 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
     return [corner[0]+dx*t,corner[1]+dz*t];
   };
   const entry=along(approach.at(-1)),exit=along(streetEdge[0]);
-  const bendPoints=Array.from({length:9},(_,i)=>{
-    const t=i/8;
+  const bendPoints=Array.from({length:17},(_,i)=>{
+    const t=i/16;
     return entry.map((v,k)=>(1-t)**2*v+2*t*(1-t)*corner[k]+t*t*exit[k]);
   });
   const frontage=[...approach,...bendPoints,streetEdge[0]];

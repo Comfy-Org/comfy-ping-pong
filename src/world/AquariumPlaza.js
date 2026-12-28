@@ -8,7 +8,8 @@ import {allowTopiary,buildPier39Entrance,pier39PlazaWalks} from './Pier39Entranc
 import {pierPoint} from './PierOne.js';
 import {offsetPath} from './MissionCrossing.js';
 import {allowFootprint} from './WalkableFootprint.js';
-import {facadeLettering} from './FacadeLettering.js';
+import {GroundSunMask} from './GroundSunMask.js';
+import {promenadePaving} from './PromenadePaving.js';
 import {beam,turned} from './WaterfrontFixtures.js';
 
 const foot=[-1801.19,-249.42],run=Math.hypot(1.17,5.27),s=1.17/run,c=5.27/run;
@@ -154,24 +155,54 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   const gripProfile=Array.from({length:10},(_,i)=>[.023*Math.cos(i*Math.PI/5),.023*Math.sin(i*Math.PI/5)]);
   const cap=(a,b)=>railSweep(batch,oak,[p(...a),p(...b)],capProfile);
   const line=(m,a,b,width)=>beam(batch,m,p(...a),p(...b),width);
-  const paint=(text,x,y,d,width,height,color,serif=false)=>
-    facadeLettering(parent,w,text,x,y,d,width,height,color,serif?'Georgia, serif':'Arial, sans-serif');
+  // Project the concrete balcony onto the apron in the same frame as
+  // the stair. Only the local paving receives this shadow.
+  const posts=[[-12.5,-6.33],[-7.6,-6.4],[12.7,-9.12]];
+  const canvas=document.createElement('canvas');
+  canvas.width=60*24;canvas.height=38*24;
+  const ctx=canvas.getContext('2d');
+  ctx.setTransform(24,0,0,-24,28*24,6*24);
+  ctx.fillStyle='#000';
+  ctx.fillRect(-28,-32,60,38);
+  ctx.fillStyle='#bcbcbc';
+  ctx.beginPath();
+  const shadowEdge=plan.footprint.slice(28,36);
+  for(const [x,d] of [[26.62,-22.43],...shadowEdge,[-23.53,-23]]){
+    ctx.lineTo(x+.62,d+.86);
+  }
+  ctx.closePath();ctx.fill();
+  for(const [x,d] of posts){
+    const contact=ctx.createRadialGradient(x,d,.23,x,d,.89);
+    contact.addColorStop(0,'white');contact.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=contact;ctx.fillRect(x-1,d-1,2,2);
+  }
+  const mask=new GroundSunMask(new THREE.CanvasTexture(canvas),{
+    origin:point([-28,-32]),axisU:[w.tx,w.tz],axisV:[-w.tz,w.tx],size:[60,38],
+    referenceHeight:grade,throwPerMetre:[0,0],shade:[.28,.32,.39],
+  });
+  const court=mask.apply(promenadePaving(concrete,w).walk,[1,0,0]);
+  const sidewalk=promenadePaving(concrete,wall(point(plan.sidewalk[1]),point(plan.sidewalk[2]))).walk;
 
   // Fill the junction between the two branches traced in the previous park pass.
   floor([[29,-46.5],[62,-76.8],[66,-72],[60,-31],[44.65,-20.3],[26.15,-39.9]],grade-.009,lawn);
   floor(plan.play,grade-.005,woodchips);
+  // Follow the recessed service court all the way to the west return.
   const field=[[14.5,-40],[28,-41.4],[45.5,-21.1],[32.2,-9.3],[13,20.9],
-    [-.2,36.6],[-8.3,17.4],[-22.8,2.1],[-16,-15],[-25,-18],[-19,-29]];
-  floor(field,grade-.01,concrete);
+    [-.2,36.6],[-8.3,17.4],[-22.8,2.1],...plan.footprint.slice(35,38).toReversed(),[-25,-18],[-19,-29]];
+  floor(field,grade-.01,court);
   // The return view looks inland across the Embarcadero and Beach Street.
   // Opposite blocks follow mapped outlines. Window spacing and garage decks are estimated.
   batch.floor(roads,[...streetEdge,[-48,134],[21,260],[137,160],[137,-18],[65,-22]].map(point),-.09);
-  batch.floor(concrete,[...offsetPath(plan.sidewalk,3.1),...streetEdge.toReversed()].map(point),grade-.025);
+  batch.floor(sidewalk,[...offsetPath(plan.sidewalk,3.1),...streetEdge.toReversed()].map(point),grade-.025);
   // Close the strip of open water between the two surveyed curb
   // lines. Match Sidney Rudy Park's .055 m pour under the path. The
   // existing walk still ends at the same 1.55 m offset on each side.
-  ground.floor(concrete,[point(streetEdge[0]),...marina.street.slice(-3).reverse().map(pierPoint),
+  ground.floor(sidewalk,[point(streetEdge[0]),...marina.street.slice(-3).reverse().map(pierPoint),
     ...marinaPath.toReversed().map(point)],.055);
+  // Close the exposed end of the granite curb against the park's
+  // seawall. The surveyed edges end almost a metre apart here.
+  const join=wall(point(streetEdge[0]),pierPoint(marina.street.at(-1)));
+  join.box(sidewalk,0,join.length,-.09,.055,0,.12);
   const trackMetal=solid('#6d7373',.36);
   for(const alignment of plan.trackLines){
     batch.strip(plinth,alignment.map(point),2.65,-.078);
@@ -191,7 +222,7 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
       }
     }
   }
-  for(const [index,ring] of approaches.entries())floor(ring,grade+index*.001,concrete);
+  for(const [index,ring] of approaches.entries())floor(ring,grade+index*.001,ring===apron?court:sidewalk);
 
   const stucco=solid('#f1eae9');
   stucco.map=new THREE.TextureLoader().load(new URL('./textures/pier-35-wing-plaster.webp',import.meta.url).href);
@@ -468,42 +499,107 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
     w.box(ceiling,x-.43,x+.43,y-.30,y+.30,-11.82,-11.75);
     for(let k=0;k<5;k++)w.box(trim,x-.35,x+.35,y-.20+k*.092,y-.17+k*.092,-11.74,-11.71);
   }
-  {
-    const a=-10.2,b=-8.5,depth=-11.76;
-    w.box(trim,a,b,balcony,balcony+2.05,depth-.055,depth);
-    w.panel(glass,a+.08,b-.08,balcony+.13,balcony+1.95,depth+.012);
-    w.box(silver,(a+b)/2-.018,(a+b)/2+.018,balcony+.1,balcony+1.98,depth+.014,depth+.035);
-  }
-  const tile=solid('#214865'),darkGlass=solid('#294451',.30);
-  const shade=shadedWall,recess=solid('#868c8a');
-  w.box(shade,-14.25,-6.20,grade,balcony,-12.28,-11.82);
+  // Use wall height (the batch V coordinate) for a soft falloff below
+  // the cantilever. No light or shadow plane across the walk.
+  const underDeck=stucco.clone();
+  const levels=[210,250,255,255,255,255,255,255,238,208,182,158,143,121,98,61];
+  const occlusion=new THREE.DataTexture(Uint8Array.from(levels),1,levels.length,THREE.RedFormat);
+  occlusion.minFilter=occlusion.magFilter=THREE.LinearFilter;
+  occlusion.repeat.set(1,1/(balcony-.49));
+  occlusion.needsUpdate=true;
+  underDeck.aoMap=occlusion;
+  underDeck.color.set('#ccc9cb');
+  underDeck.emissive.set('#28272b');
+  const arcade=underDeck.clone();
+  arcade.color.set('#a6a6ab');
 
-  const returnWall=wall(point([-23.55,-11.64]),point([-14.24,-11.85]));
-  returnWall.panel(recess,0,returnWall.length,grade,balcony);
-  w.box(ceiling,-13.8,-6.3,balcony-.60,balcony-.31,-6.9,-6.68);
-  w.box(tile,-14.1,-6.26,grade,1.71,-11.82,-11.76);
-  for(const x of [-12.70,-8.40]){
-    w.box(trim,x-.51,x+.51,grade,2.24,-11.74,-11.67);
-    w.panel(darkGlass,x-.43,x+.43,.18,2.14,-11.65);
-    w.box(silver,x+.29,x+.32,.91,1.22,-11.64,-11.57);
+  // The stair elevation shows an open arcade under the landing. Set
+  // the lower doors and high windows inside the plaster and tile returns.
+  const darkGlass=solid('#294451',.30);
+  const tile=solid('#ffffff',.38);
+  const sample=document.createElement('canvas');
+  sample.width=sample.height=128;
+  const glaze=sample.getContext('2d');
+  glaze.fillStyle='#70818a';glaze.fillRect(0,0,128,128);
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+    glaze.fillStyle=['#174260','#1a4965','#214d68'][(i+2*j)%3];
+    glaze.fillRect(i*32,j*32,31,31);
   }
-  for(const x of [-12.4,-10.85,-9.25,-7.62]){
-    w.box(trim,x-.38,x+.38,3.73,4.78,-11.80,-11.73);
-    w.panel(glass,x-.33,x+.33,3.80,4.72,-11.72);
+  tile.map=new THREE.CanvasTexture(sample);
+  tile.map.colorSpace=THREE.SRGBColorSpace;
+  tile.map.wrapS=tile.map.wrapT=THREE.RepeatWrapping;
+  tile.map.repeat.setScalar(1/.8);
+  tile.map.anisotropy=4;
+  tile.userData.wallTiling=true;tile.userData.wallBasis=[w.tx,w.tz];
+  const arcadeGlass=glass.clone();
+  arcadeGlass.color.set('#174261');
+  const liftMetal=solid('#818c97',.38);
+  function doors(f,a,b,base,depth,count,lift=false){
+    const top=base+2.24;
+    f.box(trim,a,b,base,top,depth-.08,depth);
+    for(let j=0;j<count;j++){
+      const l=a+j*(b-a)/count,r=l+(b-a)/count;
+      f.panel(lift?liftMetal:arcadeGlass,l+.05,r-.05,base+.12,top-.085,depth+.012);
+      if(!lift){
+        const u=j===1?l+.14:r-.14;
+        f.box(silver,u-.018,u+.018,base+.84,base+1.28,depth+.01,depth+.072);
+      }
+    }
+    f.box(plinth,a,b,base,base+.048,depth,depth+.26);
   }
-  for(let x=-13.96;x<-6.25;x+=.30)w.panel(joint,x,x+.009,.12,1.7,-11.74);
-  graphic(parent,w,new URL('./textures/aquarium-facade-sign.webp',import.meta.url).href,
-    -11.55,-9.5,2.20,3.34,-11.70,true);
+  const lower=wall(point([-14.25,-11.82]),point([-6.20,-11.82]));
+  const returnWall=wall(point([-23.55,-11.64]),point([-14.25,-11.82]));
+  for(const f of [lower,returnWall]){
+    const n=f.length;
+    const block=(a,b,lo,hi,m=arcade)=>f.box(m,a,b,lo,hi,-.34,0);
+    const dado=(a,b)=>{
+      block(a,b,grade,.22,plinth);
+      block(a,b,.22,1.72,tile);
+      block(a,b,1.72,2.305);
+    };
+    const entries=f===lower?[[.62,2.48],[5.18,6.24]]:[[2.35,4.43]];
+    let edge=0;
+    for(const [a,b] of entries){
+      dado(edge,a);
+      doors(f,a,b,grade,-.26,b-a>1.2?2:1);
+      edge=b;
+    }
+    dado(edge,n);
+    block(0,n,2.305,3.49);
+    const lights=f===lower?[[.75,1.84],[2.21,3.30],[3.67,4.76],[5.13,6.22]]:[[1.37,4.38],[4.76,7.77]];
+    edge=0;
+    for(const [a,b] of lights){
+      block(edge,a,3.49,4.63);
+      sash(f,a,b,3.49,4.63,-.29,f===lower?2:5,arcadeGlass,.34);
+      edge=b;
+    }
+    block(edge,n,3.49,4.63);
+    block(0,n,4.63,balcony-.34);
+  }
+  // Drop beams define the two post lines and turn toward the service wing.
+  const cast=ceiling.clone();
+  cast.color.set('#979690');
+  w.box(cast,-14.23,-6.21,4.91,5.31,-6.61,-6.09);
+  for(const x of [-13.98,-12.5,-10.05,-7.6,-6.42])
+    w.box(cast,x-.16,x+.16,4.97,5.32,-11.82,-5.62);
+  for(const [x,d] of posts){
+    const [a,,b]=p(x,grade,d);
+    turned(batch,ceiling,a,b,[[grade,.34],[.24,.34],[.29,.30],[4.70,.30],[4.87,.42],[5.03,.42]],24);
+  }
+  // Close the cheek between the arcade and the forward mural wall.
+  w.box(arcade,-6.42,-6.20,grade,balcony-.34,-11.83,-10.38);
+  w.box(cast,2.08,12.84,4.96,5.31,-9.42,-8.86);
+  w.box(ceiling,2.08,12.55,5.04,balcony-.31,-8.89,-8.79);
   // The blue shed awning runs up to the high wall, with the west end
   // receding around the balcony. Heights and projection are photo estimates.
   const awning=solid('#2868ac'),awningSeat=solid('#67869e'),bracket=solid('#455663');
   const canopySections=[
-    {x:-20.4,d:-16.15,high:8.63},{x:-13.35,d:-11.87,high:9.07},
-    {x:-3.32,d:-11.87,high:9.78},
+    {x:-20.4,d:-16.15,high:9.53},{x:-13.35,d:-11.87,high:9.73},
+    {x:-3.32,d:-11.87,high:10.06},
   ];
   // A single mitred hem follows the turn above the balcony. Two
   // independent rectangular awnings left a visible wedge of sky here.
-  const hem=offsetPath(canopySections.map(({x,d})=>[x,d]),1.85);
+  const hem=offsetPath(canopySections.map(({x,d})=>[x,d]),2.54);
   for(let i=1;i<canopySections.length;i++){
     const a=canopySections[i-1],b=canopySections[i];
     const span=wall(point([a.x,a.d]),point([b.x,b.d]));
@@ -514,14 +610,28 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
     };
     const fold=(mat,y0,y1,out0=false,out1=false)=>batch.quad(mat,
       at(i-1,y0,out0),at(i,y0,out0),at(i,y1,out1),at(i-1,y1,out1));
-    batch.quad(white,span.point(0,balcony,0),span.point(span.length,balcony,0),
+    // Wrap the recessed glazing around the change of plane. Keep
+    // thresholds behind the upper landing and braces above head height.
+    const head=balcony+2.24;
+    const openings=i===1?[[.58,3.92],[4.17,span.length-.46]]:
+      [[.19,1.37],[3.15,4.85,true],[6.20,8.52]];
+    let edge=0;
+    for(const [l,r,lift] of openings){
+      span.box(shadedWall,edge,l,balcony,head,-.39,0);
+      if(i===1)sash(span,l,r,balcony,head,-.35,5,arcadeGlass,.37);
+      else doors(span,l,r,balcony,-.31,r-l<1.3?1:2,lift);
+      edge=r;
+    }
+    span.box(shadedWall,edge,span.length,balcony,head,-.39,0);
+    span.box(cast,0,span.length,head,head+.18,-.39,.03);
+    batch.quad(shadedWall,span.point(0,head+.18,0),span.point(span.length,head+.18,0),
       at(i,-.06),at(i-1,-.06));
     fold(awning,.22,.94,false,true);
-    fold(awning,.94,1.32,true,true);
-    fold(ceiling,1.32,.38,true,false);
+    fold(awning,.94,1.49,true,true);
+    fold(awningSeat,1.49,.38,true,false);
     for(const j of [i-1,i]){
       if(j===0 || j===canopySections.length-1)
-        batch.quad(awning,at(j,.22),at(j,.94,true),at(j,1.32,true),at(j,.38));
+        batch.quad(awning,at(j,.22),at(j,.94,true),at(j,1.49,true),at(j,.38));
     }
     const rear=j=>{
       const {x,d,high}=canopySections[j];
@@ -529,25 +639,23 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
     };
     batch.quad(metal,at(i-1,-.06),at(i,-.06),rear(i),rear(i-1));
     beam(batch,trim,at(i-1,-.06),at(i,-.06),.09);
-    beam(batch,awningSeat,at(i-1,1.32,true),at(i,1.32,true),.045);
-    const bays=Math.ceil(span.length/2.15),left=at(i-1,1.32,true),right=at(i,1.32,true);
+    beam(batch,awningSeat,at(i-1,1.49,true),at(i,1.49,true),.045);
+    const bays=Math.ceil(span.length/2.15),left=at(i-1,1.49,true),right=at(i,1.49,true);
     for(let j=0;j<bays;j++){
       const t=(j+.5)/bays;
       const end=left.map((v,k)=>v+(right[k]-v)*t);
-      beam(batch,bracket,span.point(t*span.length,a.high+(b.high-a.high)*t-1.91,0),end,.056);
+      const u=t*span.length,h=a.high+(b.high-a.high)*t;
+      span.box(bracket,u-.08,u+.08,h-1.62,h-.37,-.02,.09);
+      beam(batch,bracket,span.point(u,h-1.52,.06),end,.085);
+      beam(batch,awningSeat,span.point(u,h-.39,.06),end,.096);
     }
-  }
-  paint('Elevator',-9.35,7.91,-11.70,1.08,.20,'#445661');
-  for(const [x,depth] of [[-12.82,-11.85],[-5.55,-11.85]]){
-    w.box(trim,x-.48,x+.48,balcony,balcony+2.03,depth-.03,depth+.06);
-    w.panel(glass,x-.43,x+.43,balcony+.13,balcony+1.93,depth+.074);
   }
   const mural=new URL('./textures/aquarium-whale-mural.webp',import.meta.url).href;
   const jelly=new URL('./textures/aquarium-jelly-windows.webp',import.meta.url).href;
   graphic(parent,w,mural,-5.40,2.04,2.60,6.63,-8.70);
   // The jelly panels stand in front of the recessed lower wall, leaving
   // the service glazing visible above them under the cantilever.
-  w.box(shade,-6.21,12.5,grade,balcony-.34,-10.53,-10.37);
+  w.box(underDeck,-6.21,12.5,grade,balcony-.34,-10.53,-10.37);
   w.box(trim,2.12,12.53,grade,.18,-10.4,-8.73);
   w.box(trim,2.12,12.53,3.06,3.13,-10.4,-8.72);
   w.box(trim,12.46,12.53,grade,3.08,-10.4,-8.72);
@@ -565,7 +673,8 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
     w.box(trim,2.12,12.54,h,h+.067,-8.77,-8.64);
     w.box(darkGlass,2.16,12.50,h-.011,h,-8.75,-8.68);
   }
-  w.box(ceiling,-14,-6.16,balcony-.32,balcony,-11.82,-5.56);
+  w.box(cast,-14,-6.16,balcony-.43,balcony-.33,-11.82,-5.56);
+  w.box(ceiling,-14,-6.16,balcony-.53,balcony-.005,-5.88,-5.55);
   w.box(trim,-14,-6.16,balcony-.055,balcony+.018,-5.58,-5.51);
 
   function rail(a,b,height=1.04){
@@ -721,9 +830,6 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   }
   for(const {ring,height} of landings)floor(ring,height,tread);
 
-  for(const [x,d] of [[-12.5,-6.33],[-7.6,-6.4],[12.7,-9.12]]){
-    const [a,,b]=p(x,grade,d);turned(batch,ceiling,a,b,[[grade,.22],[balcony-.26,.22]],14);
-  }
   const side=wall(...streetDeck.map(point)),span=side.length;
   const back=-1.52,start=2.6;
   // The concrete edge reads as one deep cantilever from the street.
@@ -733,38 +839,51 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
   side.box(soffit,0,span,balcony-.52,balcony-.49,-.39,-.32);
   const [cx,,cz]=side.point(start,grade,back);
   const corner=wall(point([12.5,-10.37]),[cx,cz]);
-  corner.panel(shade,0,corner.length,grade,balcony-.34);
-  corner.panel(soffit,0,corner.length,balcony-.55,balcony-.34,.01);
-  for(let j=0;j<9;j++)corner.panel(trim,.61,corner.length-.61,.44+.13*j,.53+.13*j,.02);
+  const intake=(a,b,lo,hi)=>corner.box(underDeck,a,b,lo,hi,-.34,0);
+  const l=.52,r=corner.length-.52;
+  intake(0,l,grade,balcony-.34);
+  intake(r,corner.length,grade,balcony-.34);
+  intake(l,r,grade,.42);
+  intake(l,r,1.75,balcony-.34);
+  corner.panel(slot,l,r,.42,1.75,-.28);
+  for(let j=0;j<9;j++){
+    const y=.42+j*1.33/9;
+    batch.quad(blade,corner.point(l,y,-.03),corner.point(r,y,-.03),
+      corner.point(r,y+.125,-.22),corner.point(l,y+.125,-.22));
+  }
+  corner.box(cast,l,r,.34,.42,-.30,.05);
+  corner.box(cast,0,corner.length,4.98,5.31,-.03,.28);
   // Build masonry around the five openings, leaving room for the
   // recessed steel sash. The two upper lights stop short of the return.
-  const face=back+.18;
-  // Use wall height (the batch V coordinate) for a soft falloff below
-  // the cantilever. No light or shadow plane across the walk.
-  const underDeck=stucco.clone();
-  const levels=[210,250,255,255,255,255,255,255,249,229,198,174,162,149,129,86];
-  const occlusion=new THREE.DataTexture(Uint8Array.from(levels),1,levels.length,THREE.RedFormat);
-  occlusion.minFilter=occlusion.magFilter=THREE.LinearFilter;
-  occlusion.repeat.set(1,1/(balcony-.49));
-  occlusion.needsUpdate=true;
-  underDeck.aoMap=occlusion;
+  const face=back+.30;
   const pier=(a,b,lo,hi)=>side.box(underDeck,a,b,lo,hi,back-.08,face);
   const storefront=glass.clone();
-  storefront.color.set('#142f50');
-  storefront.reflectivity=.34;
+  storefront.color.set('#143955');
+  storefront.reflectivity=.42;
   const pitch=(span-start-.80)/3;
   const bay=i=>start+.32+i*pitch;
   pier(start,bay(0),grade,balcony-.49);
-  pier(bay(0),span,grade,.18);
+  const enamel=solid('#2875a9',.43);
+  const doorWidth=.88;
+  const mid=(bay(1)+bay(2)-.49)/2;
+  pier(bay(0),mid-doorWidth,grade,.18);
+  pier(mid+doorWidth,span,grade,.18);
   pier(bay(0),span,2.48,3.66);
   pier(bay(0),span,4.64,balcony-.49);
   for(let i=0;i<3;i++){
     const a=bay(i),b=bay(i+1)-.49,end=i===2?span:bay(i+1);
     pier(b,end,.18,2.48);
-    sash(side,a,b,.18,2.48,back,6,storefront,.24);
+    if(i===1){
+      sash(side,a,mid-doorWidth,.18,2.48,back-.04,2,storefront,.41,enamel);
+      sash(side,mid+doorWidth,b,.18,2.48,back-.04,2,storefront,.41,enamel);
+      doors(side,mid-doorWidth,mid+doorWidth,grade,back+.02,2);
+      side.box(enamel,mid-doorWidth,mid+doorWidth,2.305,2.48,back,face);
+    }else sash(side,a,b,.18,2.48,back-.04,6,storefront,.41,enamel);
+    side.box(cast,a,b,2.43,2.48,back+.09,face+.025);
+    side.box(cast,b-.04,end,4.91,balcony-.47,face,-.33);
     if(i<2){
       pier(b,end,3.66,4.64);
-      sash(side,a,b,3.66,4.64,back,9,storefront,.24);
+      sash(side,a,b,3.66,4.64,back-.04,9,storefront,.41,enamel);
     }else pier(a,end,3.66,4.64);
   }
   side.box(stucco,span-.04,span+.04,grade,balcony-.34,back-.16,.01);
@@ -775,17 +894,17 @@ export function buildAquarium(batch,ground,wall,solid,parent,{roads,concrete}){
     const [x,d]=railLine[i-1],[u,v]=railLine[i];
     rail([x,balcony,d],[u,balcony,v]);
   }
-  function sash(f,a,b,lo,hi,depth,cols,pane=glass,sill=.16){
-    f.box(trim,a,b,lo,hi,depth,depth+.075);
+  function sash(f,a,b,lo,hi,depth,cols,pane=glass,sill=.16,frame=blue){
+    f.box(frame,a,b,lo,hi,depth,depth+.075);
     f.panel(pane,a+.06,b-.06,lo+.06,hi-.06,depth+.081);
     for(let j=1;j<cols;j++){
       const u=a+j*(b-a)/cols;
-      f.box(blue,u-.024,u+.024,lo,hi,depth+.083,depth+.12);
+      f.box(frame,u-.024,u+.024,lo,hi,depth+.083,depth+.145);
     }
     const rows=hi-lo>2.2 ? 3 : 2;
     for(let j=1;j<rows;j++){
       const bar=lo+(hi-lo)*j/rows;
-      f.box(blue,a,b,bar-.027,bar+.027,depth+.083,depth+.12);
+      f.box(frame,a,b,bar-.027,bar+.027,depth+.083,depth+.145);
     }
     f.box(ceiling,a-.04,b+.04,lo-.07,lo,depth,depth+sill);
   }
