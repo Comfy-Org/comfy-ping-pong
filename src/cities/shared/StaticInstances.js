@@ -68,12 +68,13 @@ function distanceToBox(box, position, y, radius) {
 
 // Without a shadow-only tail, packed slots follow source order but may
 // have gaps. Test a run once if at least half its members remain together.
-function shadowPrefix(shadow, count, slots, boxes, runs) {
+function shadowPrefix(shadow, count, batch) {
+  const { slots, boxes, runs } = batch;
   const grouped = runs.length && shadow.intersectsBox === Frustum.prototype.intersectsBox;
   const minimum = RUN / 2;
-  // Neighboring runs and loose tail instances often miss the same light
-  // plane. Reorder tests only within this draw, using the live frustum.
-  let first = Infinity, hint = 0;
+  // Start with the plane that rejected the previous tail. The light and
+  // packed slots can move between draws, so only reuse the test order.
+  let first = Infinity, hint = batch.tailPlane ?? 0;
   while (count) {
     const source = sourceAt(slots, count - 1);
     if (grouped && source < first && count >= minimum) {
@@ -89,6 +90,7 @@ function shadowPrefix(shadow, count, slots, boxes, runs) {
         const miss = rejectingPlane(shadow, runs[run], hint);
         if (miss >= 0) {
           hint = miss;
+          if (count === batch.totalCount) batch.tailPlane = hint;
           count -= minimum;
           // Ordered IDs leave at most head - first earlier members. If
           // the first ID is in its expected slot, none of them are missing.
@@ -101,6 +103,7 @@ function shadowPrefix(shadow, count, slots, boxes, runs) {
     }
     hint = rejectingPlane(shadow, boxes[source], hint);
     if (hint < 0) break;
+    if (count === batch.totalCount) batch.tailPlane = hint;
     count--;
   }
   return count;
@@ -201,7 +204,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
             mesh.count = batch.shadowCount;
             return;
           }
-          const count = shadowPrefix(shadow, current, batch.slots, boxes, runs);
+          const count = shadowPrefix(shadow, current, batch);
           if (count === current) return;
           mesh.count = count;
           // For short tails, scanning again can cost less than comparing six planes.

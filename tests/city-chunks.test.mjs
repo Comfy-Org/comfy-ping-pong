@@ -4222,6 +4222,38 @@ test('shadow trims cross gapped tails with both shifted and original camera pref
   }
 });
 
+test('shadow trims try the previous tail plane first but follow the live light', () => {
+  for (const size of [10, 16]) { // loose instances and a complete trailing run
+    const row = new InstancedMesh(new BoxGeometry(), undefined, size);
+    for (let i = 0; i < size; i++) row.setMatrixAt(i, new Matrix4().makeTranslation(i < 8 ? 0 : 20, 0, 0));
+    const shadow = new Frustum();
+    for (const plane of shadow.planes) plane.setComponents(0, 1, 0, 10);
+    shadow.planes[5].setComponents(-1, 0, 0, 10);
+    const pass = { isSunDraw: () => true, sun: { getFrustum: () => shadow } };
+    staticInstances(row, null, true)(null, shadow, at(0), pass);
+    let checks = 0;
+    for (const plane of shadow.planes) {
+      const distance = plane.distanceToPoint.bind(plane);
+      plane.distanceToPoint = point => { checks++; return distance(point); };
+    }
+    function draw(expected) {
+      checks = 0;
+      row.onBeforeShadow();
+      assert.equal(row.count, expected);
+      row.onAfterShadow();
+      assert.equal(row.count, size);
+      return checks;
+    }
+    const first = draw(8);
+    assert.equal(draw(8), first - 5);
+    shadow.planes[5].constant = 30;
+    draw(size);
+    shadow.planes[3].setComponents(-1, 0, 0, 10);
+    const moved = draw(8);
+    assert.ok(draw(8) < moved, 'the next draw should start with the new rejecting plane');
+  }
+});
+
 test('long instance shadow trims reuse the count until the light moves or the batch repacks', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
