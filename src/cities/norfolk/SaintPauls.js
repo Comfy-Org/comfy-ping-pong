@@ -662,6 +662,18 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   const street = roads.find(r => r.id === 20613338);
   const edges = [], rims = [];
   const bayStart = 81.95, bayEnd = 86.45;
+  // Centre the entire turning head between the two gutters. The
+  // mapped endpoint fixes its nose, leaving room for the crosswalk.
+  const walkSide = 0.04, pickupSide = 2.05, spring = 79.25;
+  const radius = half + (pickupSide + walkSide) / 2;
+  const reach = spring - v, shift = (pickupSide - walkSide) / 2;
+  const nose = (side, lip, angle) => {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const normal = Math.hypot(radius * c, reach * s);
+    const t = spring - reach * c;
+    return [centre(t) + shift + side * s * (radius + lip * reach / normal),
+      t - lip * radius * c / normal];
+  };
   for (const side of [-1, 1]) {
     const edge = (t, out) => [centre(t) + side * (half + out), t];
     // Keep the inner walk straight and ease the opposite gutter
@@ -669,15 +681,11 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     // sides of the Charlotte walk and continue the flare at grade.
     // Allow for both the curb and its brick header beside the
     // through walk. Keep the full mapped lane between the gutters.
-    const out = side < 0 ? 0.04 : 2.05;
-    // Quarter ellipses meet at the drive axis. The bay side is
-    // wider, so its granite and the road share a longer return.
+    const out = side < 0 ? walkSide : pickupSide;
+    // Offset the entire curb along the ellipse normals. Use the same
+    // stations for the gutter, the stone faces and the brick surround.
     const rim = lip => [
-      ...Array.from({ length: 9 }, (_, j) => {
-        const angle = j * Math.PI / 16;
-        return edge(79.25 - (4.73 + lip) * Math.cos(angle),
-          (half + out + lip) * Math.sin(angle) - half);
-      }),
+      ...Array.from({ length: 13 }, (_, j) => nose(side, lip, j * Math.PI / 24)),
       ...(side > 0 ? [edge(bayStart, out + lip), edge(bayEnd, out + lip)] : []),
       ...bend(edge(89.1, out + lip), edge(91.3, out + lip), edge(93.2, out / 2 + lip)),
       ...bend(edge(93.2, out / 2 + lip), edge(95.1, lip), edge(97.3, lip)).slice(1),
@@ -704,8 +712,10 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     ]));
     // Keep a narrow gutter on the asphalt side of the stone.
     kerbs.ribbon(turn, 0.67, false);
-    brick.shape([...rim(0.26), edge(99.5, 1.36), edge(93.2, out / 2 + 1.32),
-      edge(89.1, out + 1.32), edge(79.25, out + 1.32), edge(74.2, 1)]);
+    // A continuous brick header follows the turn back to the
+    // transverse flags. Keep its outside edge off the through walk.
+    const margin = side < 0 ? 0.62 : 1.32;
+    brick.shape([...rim(0.26), ...rim(margin).reverse()]);
     if (side > 0) {
       // Split the verge at the pickup bay. The flags fan out to
       // meet the diagonal path, flush across the full lowered kerb.
@@ -732,8 +742,8 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
         ...bend(edge(90.4, 2.69), edge(89.8, 2.69), edge(88.92, 2.69))]);
       // Follow the inside of the bay round its nose, with angled
       // end strokes stopping just short of the granite gutter.
-      const mark = [edge(78.36, 1.68),
-        ...bend(edge(77.24, 0.79), edge(77.24, 0.12), edge(78.36, 0.12)),
+      const mark = [
+        ...bend(nose(side, -0.48, Math.PI / 3), edge(76.93, 0.12), edge(spring, 0.12)),
         ...bend(edge(88.5, 0.12), edge(89.62, 0.12), edge(89.62, 0.79)),
         edge(88.5, 1.68)];
       white.ribbon(mark, 0.105, false);
@@ -748,6 +758,9 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     sidewalkCurb(mass, stations, 0.3);
     borders.push({ stations, width: 0.3 });
   }
+  // Return a flush gutter across the lowered opening. The raised
+  // stones on both sides finish on the edges of the boarding flags.
+  kerbs.ribbon([lip[cut](0), lip[cut + 1](0)], 0.34, false);
   // Keep the cap of the drive inside the brick margin. Round the
   // opposite corners into the pedestrian link above the waiting bay.
   walks.shape([...bend([142.8, 69.8], [142.8, 71.45], [144.45, 71.45]),

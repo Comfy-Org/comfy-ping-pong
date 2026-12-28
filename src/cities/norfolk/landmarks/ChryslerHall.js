@@ -198,9 +198,9 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advanc
         colors.push(tone, tone, tone);
       }
       slab.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      // Only the upper wings along the two side streets. Keep the
-      // pool elevation and the masonry below the gallery on their old cut.
-      if (base === sill && turn !== -Math.PI / 2) cuts.set(slab, { leaf: i, row: 0, courses: 3 });
+      // Return the same book-matched travertine around the pool
+      // corners. Keep the coarser courses below the balcony.
+      if (base === sill) cuts.set(slab, { leaf: i, row: 0, courses: 3 });
       const v = out - 0.16;
       panels.add(slab, x + u * c + v * s, base + h / 2, z - u * s + v * c, turn);
     }

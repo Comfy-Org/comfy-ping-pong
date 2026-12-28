@@ -25,14 +25,12 @@ function flight(bottom, top, width, { clearance = 0.9, charlotte = false, grand 
   const breaks = end > 14 ? [4, 7] : (garage || end > 6) ? [6] : [];
   // Spread the three shallow runs down Monticello, keeping the full
   // through walk beyond the last riser and the same eleven rises.
-  const tread = grand ? 0.66 : (charlotte || garage) ? 0.34 : breaks.length === 2 ? 0.46 : 0.38;
+  const tread = (charlotte || garage) ? 0.34 : breaks.length === 2 ? 0.46 : 0.38;
   const run = Math.min(tread, end / RISERS);
   const spare = end - RISERS * run;
   // Divide the extra depth between the head and the intermediate terraces.
   // Each terrace ends with one full stone tread before the next drop.
-  // At the grand stair the plaza itself is the upper landing. Reserve
-  // most of the flat paving for the two broad intermediate stages.
-  const head = grand ? spare * 0.14 : breaks.length ? spare * 0.24 : spare;
+  const head = breaks.length ? spare * 0.24 : spare;
   const steps = [], profile = [[0, 0]];
   let t = 0;
   for (let i = 0; i < RISERS; i++) {
