@@ -43,9 +43,13 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
       0.39 + 0.61 * THREE.MathUtils.smoothstep(r - opening, 0.65, 1.54),
       0.5 + 0.5 * THREE.MathUtils.smoothstep(d, 0.02, 0.46),
     ) : 1.06;
-    const wash = opening ? 1 - THREE.MathUtils.smoothstep(d, 1.02, 1.31) : 0;
-    tint.setXYZ(i, light * (1.24 + 0.22 * wash), light * (1.2 + 0.27 * wash),
-      light * (1.16 + 0.33 * wash));
+    // The pale perimeter coat climbs the shoulder. Keep the exposed
+    // edge of the application slightly uneven around the circumference.
+    const a = Math.atan2(position.getX(i), position.getZ(i));
+    const edge = 2.85 + 0.11 * Math.sin(9 * a) + 0.07 * Math.sin(17 * a);
+    const wash = opening ? 1 - THREE.MathUtils.smoothstep(d, edge - 0.42, edge + 0.42) : 0;
+    tint.setXYZ(i, light * (1.19 + 0.28 * wash), light * (1.17 + 0.38 * wash),
+      light * (1.12 + 0.55 * wash));
     if (opening) uv.setY(i, d / distance.at(-1));
     else {
       // Planar mapping keeps the centre of the lid free of pinching.
@@ -65,31 +69,30 @@ export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   // A broad cove, tangent to the shell at its upper end. Match
   // the radial divisions of the channel so the foot sits on its bed.
   const dome = cap(radius, CROWN - rim, rim, VENT, 96, 240, [
-    [radius + 0.72, rim - 0.36], [radius + 0.63, rim - 0.35],
-    [radius + 0.52, rim - 0.315], [radius + 0.37, rim - 0.233],
-    [radius + 0.18, rim - 0.116],
+    [radius + 0.71, rim - 0.28], [radius + 0.54, rim - 0.27],
+    [radius + 0.4, rim - 0.235], [radius + 0.26, rim - 0.167],
+    [radius + 0.13, rim - 0.087],
   ]);
   shell.add(dome.geometry, cx, 0, cz);
 
-  // The hood floats just above the shell on a dark recessed louvre.
-  // Flare the foot into the roof and fold the underside of the hood
-  // out to a thin drip, keeping the reveal low in the skyline.
+  // A shallow lenticular hood follows the crown. Sink the louvres
+  // behind its skirt so only a narrow shadow reads from the plaza.
   const curb = dome.top;
   const collar = (parts, profile) => sweep(parts, profile.map(([r, y]) => [VENT + r, curb + y]), 120);
-  collar(trim, [[0.65, -0.06], [0.43, 0.005], [0.14, 0.065], [0, 0.16], [0, 0.69]]);
-  for (const h of [0.26, 0.42, 0.58]) {
+  collar(trim, [[0.65, -0.06], [0.43, 0.005], [0.14, 0.065], [0, 0.16], [0, 0.49]]);
+  for (const h of [0.23, 0.36]) {
     collar(trim, [[-0.01, h], [0.24, h - 0.08], [0.24, h - 0.045], [-0.01, h + 0.04]]);
   }
   for (let i = 0; i < 40; i++) {
     const a = i * Math.PI / 20;
-    trim.box(0.075, 0.56, 0.28, cx + Math.sin(a) * (VENT + 0.1), curb + 0.09,
+    trim.box(0.075, 0.36, 0.28, cx + Math.sin(a) * (VENT + 0.1), curb + 0.09,
       cz + Math.cos(a) * (VENT + 0.1), a);
   }
-  collar(trim, [[-0.06, 0.62], [0.31, 0.6], [0.76, 0.65], [0.91, 0.685]]);
-  collar(edges, [[0.87, 0.67], [0.96, 0.69], [0.96, 0.735], [0.9, 0.78]]);
-  const lid = cap(VENT, 0.43, curb + 0.93, 0, 10, 120, [
-    [VENT + 0.94, curb + 0.745], [VENT + 0.87, curb + 0.79],
-    [VENT + 0.68, curb + 0.84], [VENT + 0.35, curb + 0.88],
+  collar(trim, [[-0.06, 0.47], [0.32, 0.45], [0.8, 0.35], [1.03, 0.3]]);
+  collar(edges, [[1, 0.29], [1.07, 0.31], [1.07, 0.37], [1.01, 0.4]]);
+  const lid = cap(VENT, 0.42, curb + 0.61, 0, 10, 120, [
+    [VENT + 1.05, curb + 0.38], [VENT + 0.96, curb + 0.43],
+    [VENT + 0.73, curb + 0.48], [VENT + 0.38, curb + 0.547],
   ]);
   shell.add(lid.geometry, cx, 0, cz);
   return { mesh: shell.mesh(domeSkin(), 'Scope shell'), top: lid.top };
