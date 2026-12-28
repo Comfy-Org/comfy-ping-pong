@@ -1475,6 +1475,37 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const endPlaster=pier29.stucco.clone();
   endPlaster.userData.wallBasis=[end29.tx,end29.tz];
   pier29Wing(end29,{...pier29,stucco:endPlaster,streetGlass:pier29Glass(end29,solid,true)},glass,[0,5.40,10.8,17.02,end29.length],{returnWall:true});
+  // The street wing closes the short blind return. Estimate the
+  // stonework from the adjacent corner. The shed dies into this face.
+  const rear=wall(xy(shed29[0]),xy(shed29.at(-1)));
+  const masonry=sharedFinish.stucco.clone();
+  masonry.userData.wallBasis=[rear.tx,rear.tz];
+  const shoulder=rear.length,stop=Math.hypot(...shed29[1].map((v,i)=>v-shed29[0][i]));
+  rear.box(masonry,0,shoulder,.04,11.12,-.46,0);
+  rear.box(pier29.edge,0,shoulder,11.12,11.21,-.63,.18);
+  rear.box(pier29.joint,0,shoulder,11.02,11.12,0,.07);
+  rear.box(pier29.stone,0,stop,.055,1.34,-.04,.09);
+  // A tall blind panel between the corner pier and the change of
+  // wall material. Continue the sill and frieze over the lower roof.
+  rear.box(pier29.shadowStone,.95,stop-.36,1.34,6.48,0,.024);
+  rear.box(masonry,1.04,stop-.45,1.42,6.38,.024,.05);
+  for(const [a,b] of [[-.12,.95],[stop-.36,stop+.06]]){
+    rear.box(pier29.joint,a,b,1.34,8.55,-.04,.034);
+    for(let i=0;i<11;i++){
+      const y=1.34+.655*i;
+      rear.box(pier29.wingBlock,a,b,y+.035,y+.643,.034,.127);
+    }
+  }
+  rear.box(pier29.stone,.95,stop-.36,6.38,6.48,-.04,.12);
+  // Step the projecting courses back into the coping behind the
+  // first ridge. The wall beyond is the plain backing of the shed.
+  for(const [lo,hi,d,mat] of [
+    [8.53,8.71,.12,pier29.stone],[8.71,8.79,.07,pier29.shadowStone],
+    [8.79,8.85,.16,pier29.edge],[8.85,9.44,.08,masonry],
+    [9.44,9.56,.15,pier29.edge],[9.56,9.67,.25,pier29.shadowStone],
+    [9.67,9.94,.35,pier29.stone],[9.94,10.06,.43,pier29.edge],[10.06,10.15,.43,pier29.stone]
+  ])rear.box(mat,-d,stop+.45,lo,hi,-.02,d);
+  rear.box(pier29.edge,stop+.45,shoulder,9.65,9.94,0,.14);
   const metal=solid('#797971'),gasket=solid('#424640');
   metal.emissive.set('#615f50');
   function serviceDoor(station){
@@ -1614,19 +1645,19 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     }
     for(let i=0;i<ring.length;i++){
       // The bulkhead back closes the shared seam with the freight shed.
-      if(isFreight && i===ring.length-1)continue;
+      if(isFreight && (i===0 || i===ring.length-1))continue;
       // The outshore steelwork spans three edges in the roof frame.
       if(isFreight && i>=4 && i<=6)continue;
       // The front and south return are now built around the openings.
-      if(ring===roofPlan && (i===3 || i===4))continue;
+      if(ring===roofPlan && i>=2 && i<=4)continue;
       const w=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
       if(isFreight && i===1){
-        freightReturn(w,shed,yardGlass);
+        freightReturn(w,shed);
       }else if(isFreight && (i===2 || i===3 || i===7)){
         freightWall(batch,w,shed,yardGlass,i===2?'court':i===7?'slip':'return');
       }else{
-        w.box(isFreight?shed.concrete:m.stucco,0,w.length,isFreight ? -.32 : .055,h,-.09,.09);
-        w.box(isFreight?shed.cornice:m.lip,0,w.length,h-.20,h+.08,-.15,.15);
+        w.box(m.stucco,0,w.length,.055,h,-.09,.09);
+        w.box(m.lip,0,w.length,h-.20,h+.08,-.15,.15);
       }
     }
   }
