@@ -97,10 +97,16 @@ export function levelsThrough(geometry, tier) {
   const { names, otherAttrs, prefixes } = entry;
   const count = index ? index.count : p.count;
   const positions = p.array;
-  function samePosition(a, b) {
-    const i = a * 3, j = b * 3;
-    return positions[i] === positions[j] && positions[i + 1] === positions[j + 1] &&
-      positions[i + 2] === positions[j + 2];
+  function sameYZ(i, j) {
+    return positions[i + 1] === positions[j + 1] && positions[i + 2] === positions[j + 2];
+  }
+  // Each corner belongs to two edges. Read X once per corner and only
+  // compare the other components on edges that could have collapsed.
+  function collapsed(i, j, k) {
+    const ax = positions[i], bx = positions[j];
+    if (ax === bx && sameYZ(i, j)) return true;
+    const cx = positions[k];
+    return (bx === cx && sameYZ(j, k)) || (cx === ax && sameYZ(k, i));
   }
   function sameOtherAttributes(a, b) {
     for (let i = 0; i < otherAttrs.length; i++) {
@@ -189,7 +195,7 @@ export function levelsThrough(geometry, tier) {
       const a = source ? source[i] : i;
       const b = source ? source[i + 1] : i + 1;
       const c = source ? source[i + 2] : i + 2;
-      if (samePosition(a, b) || samePosition(b, c) || samePosition(c, a)) {
+      if (collapsed(a * 3, b * 3, c * 3)) {
         indices ??= indexPrefix(i, source);
       } else indices?.push(a, b, c);
     }

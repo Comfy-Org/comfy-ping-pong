@@ -862,6 +862,28 @@ test('instance LOD writes geometry only on a change and restores a replaced tier
   assert.equal(writes, 3);
 });
 
+test('mid-tier LOD checks each corner X once and rejects only exact position matches', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 0, 1, 0, 0, 0, 1,
+    1, 0, 0, 1, 0, 0, 2, 1, 0,
+    2, 1, 0, 1, 0, 0, 1, 0, 0,
+    1, 0, 0, 2, 1, 0, 1, 0, 0,
+  ], 3));
+  const position = source.attributes.position;
+  const reads = new Set();
+  position.array = new Proxy(position.array, {
+    get(array, key) {
+      if (Number(key) % 3 === 0) {
+        assert.ok(!reads.has(key), 'repeated X lookup at offset ' + key);
+        reads.add(key);
+      }
+      return array[key];
+    },
+  });
+  const [, mid] = levelsThrough(source, 1);
+  assert.deepEqual([...mid.index.array], [0, 1, 2]);
+});
+
 test('non-indexed LOD trims collapsed faces and reserves the 16-bit restart index', () => {
   for (const count of [65535, 65538]) {
     const positions = new Float32Array(count * 3);
