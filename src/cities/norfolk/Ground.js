@@ -430,7 +430,7 @@ export class Ground {
     kindredStreet(avenues, kerbs, roadway, mass);
     const west = westWalks(plan, avenues, mass, shrubs, shadows);
     greenCrossing(avenues, west, mass);
-    const edgePlates = northWalks(plan, avenues, mass, west.clay);
+    const edgePlates = northWalks(plan, avenues, mass, west);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
     edgePlates.push(...cornerPlates, ...market.plates, ...transit.plates, ...west.plates);
     edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows, west.clay, crossings.drains));
