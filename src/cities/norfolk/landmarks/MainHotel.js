@@ -1,5 +1,6 @@
 // Main and Atlantic. The hotel, meeting wing and deck share party walls,
 // with the tower wings following Atlantic and Main above the podium.
+import { ballroom, deckStairs, garageId } from './WatersideHall.js';
 import { FRONTAGE } from '../materials.js';
 import { banks, panels } from '../props/WalkRuns.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
@@ -105,11 +106,11 @@ function tower(mass, glass, decks, formwork, { point, rect }, top) {
 // the notch. The exposed frames wrap both slopes and the ridge.
 function roofGallery(mass, glass, { rect }) {
   const plinth = rect(20.9, 32.3, -22, -48);
-  const sill = terrace + 2.8, eave = sill + 2.68;
+  const sill = terrace + 5.58, eave = sill + 2.68;
   volume(mass, plinth, terrace, sill, precast);
   around(mass, plinth, f => {
     const w = f.length;
-    lights(glass, f, 0.32, w - 0.32, terrace + 0.48, sill - 0.46, Math.round(w / 2), bronze);
+    lights(glass, f, 0.32, w - 0.32, terrace + 3.24, sill - 0.46, Math.round(w / 2), bronze);
     f.band(-0.15, w + 0.15, sill - 0.38, sill, 0.24, lintel);
     lights(glass, f, 0, w, sill, eave, Math.round(w / 1.45), slate);
     f.band(-0.24, w + 0.24, eave - 0.14, eave, 0.27, FRONTAGE.silver);
@@ -152,18 +153,18 @@ function arcade(glass, f, entrance = false) {
   }
 }
 
-function podium(mass, glass, decks, ring, wing) {
+function podium(mass, glass, decks, formwork, ring, wing) {
   volume(mass, ring, 0, terrace, precast, decks);
   if (wing) {
     const main = face(mass, ring[5], ring[7]);
-    arcade(glass, main);
-    arcade(glass, face(mass, ring[2], ring[3]));
-    // Set the raised hall back behind the parapet and below the tower.
-    const hall = main.rect(6, 45, -6, -29);
-    volume(mass, hall, terrace, terrace + 3.4, cornice);
-    around(mass, hall, f => lights(glass, f, 0.65, f.length - 0.65, terrace + 0.52, terrace + 3.12,
-      Math.round(f.length / 1.6), slate));
-    volume(mass, main.rect(5.5, 45.5, -5.5, -29.5), terrace + 3.4, terrace + 3.92, lintel, decks);
+    const lane = face(mass, ring[2], ring[3]);
+    for (const f of [main, lane]) {
+      brickFace(formwork, f.point(0), f.point(f.length), terrace, FRONTAGE.exchangeStone, 0, { scale: 2 });
+      arcade(glass, f);
+    }
+    // Turn the entrance arcade around the stepped ends of the wing.
+    for (const i of [1, 4]) arcade(glass, face(mass, ring[i], ring[i + 1]));
+    ballroom(mass, glass, formwork, decks, main, terrace);
   } else {
     arcade(glass, face(mass, ring[5], ring[6]), true);
     arcade(glass, face(mass, ring[6], ring[7]));
@@ -204,11 +205,23 @@ function garage(mass, glass, decks, formwork, { ring, top }) {
     const bays = Math.round(f.length / 8.1);
     for (let j = 0; j <= bays; j++) {
       const x = j * f.length / bays;
-      // Position piers between the two mapped mouths, never across them.
-      const base = f === east && j === 1 ? first : 0;
+      // Leave the three west drives and both east drives open below
+      // the first beam. The stair cores replace the two middle piers.
+      if (f === front && Math.abs(x - f.length / 2) < 9) continue;
+      const base = (f === east && j === 1) || (f === west && j > 1 && j < bays) ? first : 0;
       f.band(Math.max(0, x - 0.37), Math.min(f.length, x + 0.37), base, top + 1.17, 0.17, lintel, -0.88);
       if (j && j < bays) f.band(x - 0.3, x + 0.3, base, top, -3.5, cornice, -4.2);
     }
+  }
+  for (const x of [17, 23.35, 29.25]) {
+    west.band(x - 0.34, x + 0.34, 0.53, first - 0.68, 0.12, lintel, -4.37);
+    west.band(x - 0.34, x + 0.34, 0, 0.53, 0.16, slate, -4.38);
+  }
+  // Continuous recessed lintel and three distinct openings. Carry
+  // the lane separators under the beam to the rear of the reveals.
+  west.band(16.66, west.length, 3.55, first - 0.68, -0.24, slate, -4.41);
+  for (const x of [17, 23.35, 29.25]) {
+    west.band(x - 0.46, x + 0.46, 0, 0.075, -4.38, cornice, -5.94);
   }
   east.band(7.97, 8.96, 0, first, 0.16, lintel, -4.35);
   // The short return is offset from the long street wall at both
@@ -226,38 +239,25 @@ function garage(mass, glass, decks, formwork, { ring, top }) {
   }
   for (const offset of [1, 12.6, 18, 29.6]) {
     for (let x = 8; x <= front.length - 8; x += 2.65) {
-      if (offset === 1 && (x < 18 || x > front.length - 18)) continue;
+      if (offset === 1 && Math.abs(x - front.length / 2) < 12) continue;
       if (offset > 1 && offset < 29 && x > 29 && x < 66) continue;
       const stripe = front.rect(x, x + 0.11, -offset, -offset - 5);
       mass.loft(stripe, stripe, top, top + 0.025, lintel, { cap: true });
     }
   }
-  for (const x of [12, front.length - 12]) {
-    const stair = front.rect(x - 4.5, x + 4.5, 0.64, -7);
-    const entry = front.rect(x - 4.5, x + 4.5, 0, -7);
-    volume(mass, entry, 0, first - 0.68, cornice);
-    lights(glass, face(mass, entry[0], entry[1]), 2, 7, 0.12, first - 0.7, 5, bronze);
-    volume(mass, stair, first - 0.68, top + 3.6, cornice);
-    const wall = face(mass, stair[0], stair[1]);
-    lights(glass, wall, 2, 7, first, top + 2.7, 5, slate);
-    for (let i = 0; i < 4; i++) {
-      const y = first + i * rise;
-      wall.band(1.92, 7.08, y - 0.29, y, 0.14, lintel);
-    }
-    volume(mass, front.rect(x - 4.8, x + 4.8, 1, -7.3), top + 3.6, top + 4.1, lintel, decks);
-  }
+  deckStairs(mass, glass, formwork, front, first, rise, top);
 }
 
 export function mainHotel(mass, b, glass, decks, formwork) {
   const { id, ring, top } = b;
   if (id === 408470347 && ring.length === 11) {
-    podium(mass, glass, decks, ring, false);
+    podium(mass, glass, decks, formwork, ring, false);
     const atlantic = face(mass, ring[6], ring[7]);
     tower(mass, glass, decks, formwork, atlantic, top);
     roofGallery(mass, glass, atlantic);
   } else if (id === 408470348 && ring.length === 13) {
-    podium(mass, glass, decks, ring, true);
-  } else if (id === 407402141 && ring.length === 16) {
+    podium(mass, glass, decks, formwork, ring, true);
+  } else if (id === garageId && ring.length === 16) {
     garage(mass, glass, decks, formwork, b);
   } else return false;
   return true;

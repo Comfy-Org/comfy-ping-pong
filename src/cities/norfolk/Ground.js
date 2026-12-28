@@ -47,6 +47,7 @@ import { epworth, epworthId, epworthWalls } from './landmarks/Epworth.js';
 import { addExchangeBlock } from './landmarks/Exchange.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { watersideDrive } from './WatersideDrive.js';
+import { garageId as watersideDeckId, garageWalls } from './landmarks/WatersideHall.js';
 import { hotelWalk } from './landmarks/MainHotel.js';
 import { financialWalk, libraryRoad, libraryWalk } from './AtlanticStreet.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
@@ -836,7 +837,7 @@ export class Ground {
       const walls = b.id === parishId ? parishFootprint(b.ring) :
         b.id === bankId ? bankFootprint(b.ring) :
         b.id === 407402930 ? hotelFootprint(b.ring) : bendFootprint(b);
-      for (const box of strips(walls)) {
+      for (const box of b.id === watersideDeckId ? garageWalls(walls) : strips(walls)) {
         if (!inSquare(box)) continue;
         if (b.id === MEWS.building && box.maxZ > MEWS.north && box.minZ < MEWS.south) {
           // Clip just the ground-floor opening, including partial strips at both jambs.
