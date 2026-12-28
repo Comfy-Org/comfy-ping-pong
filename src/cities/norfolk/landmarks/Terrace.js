@@ -155,6 +155,38 @@ function hallDrain({ brick, slabs, seams }, shadows) {
 
 const apronRadius = 2.26;
 
+// The circular arena band meets the west facets of the first planter
+// row. Cut both the pale stone and its joints at the same octagon.
+// At each cut keep the outside piece and test the remainder on the
+// next face. A short band segment can only meet one apron.
+export function groveBand(flat, loop, wells) {
+  const well = wells.find(([x, z]) => loop.some(([u, v]) =>
+    Math.abs(u - x) <= apronRadius && Math.abs(v - z) <= apronRadius));
+  if (!well) return flat.shape(loop);
+  const [x, z] = well;
+  const inset = apronRadius * Math.cos(Math.PI / 8);
+  for (const slope of [0, 1, -1]) {
+    const distance = ([u, v]) => x - u + slope * (v - z) - inset * Math.hypot(1, slope);
+    const outside = [], inside = [];
+    let a = loop.at(-1), da = distance(a);
+    for (const b of loop) {
+      const db = distance(b);
+      if ((da > 0) !== (db > 0)) {
+        const t = da / (da - db);
+        const cut = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        outside.push(cut);
+        inside.push(cut);
+      }
+      (db > 0 ? outside : inside).push(b);
+      a = b;
+      da = db;
+    }
+    if (outside.length >= 3) flat.shape(outside);
+    if (inside.length < 3) break;
+    loop = inside;
+  }
+}
+
 // Two sawn stones per face. The eight mitres continue through the
 // clay to the round planter foot. Keep the original octagon footprint.
 export function grovePaving({ brick, slabs, seams }, shadows, x, z) {
@@ -166,6 +198,7 @@ export function grovePaving({ brick, slabs, seams }, shadows, x, z) {
   const outer = ring(apronRadius), inner = ring(2.04);
   brick.shape(outer);
   slabs.shape(outer, [inner]);
+  for (const ring of [inner, outer]) seams.ribbon([...ring, ring[0]], 0.018, false);
   for (let i = 0; i < 8; i++) {
     seams.ribbon([point(i, 1.54), outer[i]], 0.02, false);
     const face = r => point(i + 0.5, r * Math.cos(Math.PI / 8));

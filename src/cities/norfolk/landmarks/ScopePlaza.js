@@ -7,8 +7,9 @@ import { garageVerge } from './ScopeGarage.js';
 import { flagMount, globeStandard } from './PlazaFittings.js';
 import { jetStream, jetSpray } from './PoolJets.js';
 import { treeWell } from './PlazaStone.js';
+import { tuft } from '../props/MonticelloPlanters.js';
 import { Parts } from './parts.js';
-import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, groveAisle, grovePaving, groveCourses, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
+import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, groveAisle, groveBand, grovePaving, groveCourses, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 
@@ -234,12 +235,6 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     // Two stone joints run out between the rows of trees to St Paul's.
     groveAisle(paving, centre, reach + 2.42);
     paving.slabs.ribbon([point(-13, 2.42), [76.35, -78.9]], 0.32, false);
-    for (let i = 0; i < 144; i++) {
-      const strip = (flat, a, b) => flat.shape([point(i, a), point(i + 1, a), point(i + 1, b), point(i, b)]);
-      strip(bands, 1.84, 2.49);
-      strip(paving.slabs, 1.91, 2.42);
-      paving.seams.ribbon([point(i, 1.91), point(i, 2.42)], i % 3 ? 0.023 : 0.048, false);
-    }
   }
   poolTerrace(x, z, w, d, terrace, dark, shadows);
   barrier(x, z, w - 0.3, d - 0.3, 'pool');
@@ -270,12 +265,17 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     // edge of the skirt inside the coping, clear of the cross aisles.
     const seed = px * 1.7 + pz * 0.86;
     tree(px, pz, 0.43 + 0.09 * Math.sin(seed), 2.77 + 0.31 * Math.cos(seed));
-    shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(1.23, 0.47, 1.23), px, 1.06, pz, seed);
+    shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(0.94, 0.47, 0.94), px, 1.06, pz, seed);
     for (let i = 0; i < 9; i++) {
       const a = seed + i * TAU / 9;
       const h = 0.34 + 0.09 * Math.cos(4 * a);
-      const lobe = new THREE.IcosahedronGeometry(1, 1).scale(0.56, h, 0.56);
-      shrubs.add(lobe, px + 1.04 * Math.cos(a), 0.99 + h * 0.31, pz + 1.04 * Math.sin(a), a);
+      const lobe = new THREE.IcosahedronGeometry(1, 1).scale(0.45, h, 0.4);
+      shrubs.add(lobe, px + 0.77 * Math.cos(a), 0.99 + h * 0.31, pz + 0.77 * Math.sin(a), a);
+      // Fold strap leaves into the scallops between crowns. Keep the
+      // outer tips inside the stone rim and vary the bloom by tree.
+      const t = a + Math.PI / 9, size = 0.32 + 0.049 * Math.sin(5 * t);
+      const bloom = i % 3 === 0 ? flagColors[Math.cos(seed) > 0 ? 3 : 4] : null;
+      tuft(terrace.flowers, px + 1.146 * Math.cos(t), 0.835, pz + 1.146 * Math.sin(t), size, t, bloom);
     }
   };
   // Low, stepped planting beds along Charlotte. Gaps line up with the
@@ -326,6 +326,16 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   }
 
   groveCourses(paving, wells);
+  if (arena) {
+    const innerRow = wells.filter(([x, z]) => Math.hypot(x - arena.centre.x, z - arena.centre.z) < arena.reach + 5);
+    for (let i = 0; i < 144; i++) {
+      const strip = (a, b, start, end) => [point(start, a), point(end, a), point(end, b), point(start, b)];
+      bands.shape(strip(1.84, 2.49, i, i + 1));
+      groveBand(paving.slabs, strip(1.91, 2.42, i, i + 1), innerRow);
+      const half = (i % 3 ? 0.023 : 0.048) * 72 / (TAU * (arena.reach + 2.165));
+      groveBand(paving.seams, strip(1.91, 2.42, i - half, i + half), innerRow);
+    }
+  }
 
   // Shade trees stop at the ends of the stepped beds. Leave the
   // view across all three landings open from the Bute crossing.
