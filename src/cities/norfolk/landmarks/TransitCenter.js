@@ -82,8 +82,62 @@ function busPaving(loop, south) {
   return concrete;
 }
 
-export function transitAprons({ brick, walks, grass, trees, white, bars },
+// Connect the divided boulevard to the two crossings at the nose of
+// the bus island. The through walk fans out around the shelter base,
+// with its street edge set back behind the existing tree grates.
+function arrivalCourt({ walks, landings, borders, saintPauls }, bank, paths, edge) {
+  const path = id => paths.find(p => p.id === id).pts;
+  const north = path(1324830711), south = path(1324830712);
+  // The outer gutter follows the turn from the inbound lane. Pass it
+  // to the same curb cutter as the island, going the other way around
+  // the bend so the raised stones sit on the pedestrian side.
+  const lip = [[292.75, 119.12], [290.91, 120.69], [289.14, 124.37],
+    [287.68, 127.62], [287.53, 128.75], [288.18, 133.89], [288.63, 135.1],
+    [290.56, 138.51], [293.17, 142.02], [296.23, 144.82], [300.18, 147.05]];
+  edge(lip);
+  walks.shape([...lip, [298.2, 149.67], [289.31, 147.42], [282.2, 143.02],
+    [279.6, 133.4], [283.1, 124.24], [289.7, 117.93]]);
+  for (const pts of [north, south]) {
+    const [a, b] = pts.slice(-2);
+    const { point, length } = edgeFrame(b, a);
+    // Stop short of the cast warning plates on both ramps.
+    const run = length - 4.35;
+    landings.push({ length: run, width: 3.2, files: 3, at: point });
+  }
+
+  // Pick up the actual trimmed end of the boulevard slabs and finish
+  // flush against the side of the diagonal walk at the south crossing.
+  const [x, z] = path(1324830691)[0];
+  const walk = saintPauls.runs.find(({ at }) => {
+    const [a, b] = at(0, 0);
+    return Math.hypot(x - a, z - b) < .01;
+  });
+  const link = edgeFrame(...path(1324830694));
+  const outer = [walk.at(walk.length, -walk.half), [263.8, 143.05], [266.1, 145.85],
+    [269.7, 147.95], [273.6, 149.3], [280.96, 148.78], link.point(link.length, -1.2)];
+  const inner = [walk.at(walk.length, walk.half), [266.02, 140.65], [269.07, 142.81],
+    [271.87, 144.17], [275.29, 145.05], [280.35, 144.38], link.point(link.length - 4.5, -1.2)];
+  walks.shape([...outer, ...inner.slice().reverse()]);
+  const station = (j, d) => {
+    const [x, z] = outer[j], [u, v] = inner[j];
+    return [x + (u - x) * d, z + (v - z) * d];
+  };
+  // Splay the stone courses toward the wide end of the island. Share
+  // each end cut so there are no open triangles on the two bends.
+  for (let i = 1; i < outer.length; i++) {
+    const length = edgeFrame(station(i - 1, .5), station(i, .5)).length;
+    landings.push({ length, width: 4, files: 3, at(s, d) {
+      const u = .5 + d / 4;
+      const [x, z] = station(i - 1, u), [a, b] = station(i, u);
+      return [x + (a - x) * s / length, z + (b - z) * s / length];
+    } });
+  }
+  borders.push({ stations: bank.slice(6, 18), width: .32 });
+}
+
+export function transitAprons(avenues,
   { buildings, roads, paths }, asphalt, kerbs, mass, shrubs, shadows) {
+  const { brick, walks, grass, trees, white, bars } = avenues;
   const plates = [];
   const { ring } = buildings.find(b => b.id === 624555760);
   const stops = paths.filter(p => p.pts.some(([x, z]) => x > 278 && x < 420 && z > 72 && z < 163));
@@ -141,8 +195,7 @@ export function transitAprons({ brick, walks, grass, trees, white, bars },
     [312, 154], [298, 170]]);
   grass.shape([[274, 151], [279.9, 150.2], [284.8, 150.4], [285.9, 151.5],
     [285.8, 154.6], [293.9, 166.5], [290.2, 169.7], [288.3, 169.3]]);
-  walks.shape([[282, 128], [287.2, 123.2], [289.34, 123.8], [287.5, 128.4],
-    [288.28, 134.1], [292.82, 141.36], [289.4, 145.3], [279.32, 141.4]]);
+  arrivalCourt(avenues, bank, paths, edge);
   walks.shape([[261, 138], [268, 132], [281, 130.8], [287, 134.5], [292.5, 142],
     [285, 148.5], [272, 149.4]]);
   // Continuous concrete on the back of the south platform.
