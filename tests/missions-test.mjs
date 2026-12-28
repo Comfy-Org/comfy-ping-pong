@@ -72,7 +72,9 @@ async function open(query, kind = null) {
   // (For the checks of the list: where it's being read from. What can be read in its window starts at the list's own
   // top, or at the foot of a part's heading that's held there; and the row that's read first is the first with any of
   // it under that. `__readAt` scrolls a row to `over` px above that line, whichever heading is then held; `__head`
-  // says how a heading lies in the window, and whether anything of the list shows through it.)
+  // says how a heading lies in the window. And `__pin` says what's to be seen of the heading that's held: the list is
+  // cut off at its foot (`cut`), heading and all, and its words are written again on the glass over the cut (the
+  // pin), where they were (`same`), with nothing behind them but the glass the whole list is on.)
   await context.addInitScript(() => {
     window.__reads = () => {
       const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect();
@@ -93,6 +95,22 @@ async function open(query, kind = null) {
       // (What of the list lies under it: rows, and the line at the head of the places.)
       const under = [...list.querySelectorAll('.mh-row, .mh-new')].filter((x) => ((b) => b.bottom > r.top + 1 && b.top < r.bottom - 1)(x.getBoundingClientRect())).length;
       return { says: head.firstChild.textContent, count: head.querySelector('span').textContent, at: Math.round(r.top - l.top), h: Math.round(r.height), inside: r.top >= l.top - 0.5 && r.bottom <= l.bottom + 0.5, onScreen: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, wide: Math.round(r.width) === Math.round(l.width), stuck: head.classList.contains('stuck'), bg: s.backgroundColor, colour: s.color, covers: on.every((e) => e === head || head.contains(e)), under };
+    };
+    window.__pin = () => {
+      const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect(), pane = list.parentElement, pin = pane.querySelector('.mh-pin');
+      const clip = getComputedStyle(list).clipPath, cut = clip === 'none' ? 0 : Math.round(parseFloat(clip.replace(/^inset\(/, '')) * 10) / 10;
+      const glass = { pane: getComputedStyle(pane).backgroundColor, list: getComputedStyle(list).backgroundColor };
+      if (!pin || pin.hidden) return { shown: false, pinned: pane.classList.contains('pinned'), cut, glass };
+      const r = pin.getBoundingClientRect(), s = getComputedStyle(pin), held = list.querySelector('.mh-part h3.stuck');
+      const [name, count] = [pin.querySelector('b'), pin.querySelector('span')];
+      // (Where the held heading's own words are, under the cut: its name is its first words, and its count is after them.)
+      const range = document.createRange();
+      if (held) range.selectNodeContents(held.firstChild);
+      const [n, c, hn, hc] = [name.getBoundingClientRect(), count.getBoundingClientRect(), held ? range.getBoundingClientRect() : null, held?.querySelector('span').getBoundingClientRect() ?? null];
+      const on = [0.08, 0.3, 0.5, 0.7, 0.92].map((f) => document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2));
+      return { shown: true, pinned: pane.classList.contains('pinned'), says: name.textContent, count: count.textContent, at: Math.round(r.top - l.top), foot: Math.round((r.bottom - l.top) * 10) / 10, cut, glass,
+        wide: Math.round(r.width) === Math.round(l.width), onScreen: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, bg: s.backgroundColor, image: s.backgroundImage.startsWith('linear-gradient'), colour: s.color,
+        covers: on.every((e) => e === pin || pin.contains(e)), same: !!hn && Math.abs(n.left - hn.left) <= 0.5 && Math.abs(n.top - hn.top) <= 0.5 && Math.abs(c.right - hc.right) <= 0.5 && Math.abs(c.top - hc.top) <= 0.5 };
     };
   });
   const page = await context.newPage();
@@ -936,14 +954,19 @@ if (only.includes('norfolk')) {
           return page.evaluate((put) => {
             const { head, off, of, part, list } = __reads(), kinds = game.missions.engine.tally().kinds;
             const counts = { Missions: kinds.mission, Places: kinds.discovery, 'Easter eggs': kinds.egg };
-            return { put, off, of, part, state: game.missions.state.hud.part, head: __head(head), marked: list.querySelectorAll('.mh-part h3.stuck').length, tally: counts[of]?.join('/') ?? null, across: list.scrollWidth <= list.clientWidth };
+            return { put, off, of, part, state: game.missions.state.hud.part, head: __head(head), pin: __pin(), marked: list.querySelectorAll('.mh-part h3.stuck').length, tally: counts[of]?.join('/') ?? null, across: list.scrollWidth <= list.clientWidth };
           }, put);
         };
-        const good = (c, name) => c.put === -6 && c.off === -6 && c.of === name && c.part === name && c.state === name && !!c.head && c.head.says === name && c.head.count === c.tally && c.head.at === 0 && c.head.wide && c.head.stuck && c.marked === 1 && /^rgb\(/.test(c.head.bg) && c.head.covers && c.head.under >= 1 && c.across;
+        // (The glass is the pane's, and nothing in it has a ground of its own: not the list, and not what's held over it.)
+        const GLASS = 'rgba(10, 12, 18, 0.86)', NONE = 'rgba(0, 0, 0, 0)';
+        const onGlass = (pin) => pin.glass.pane === GLASS && pin.glass.list === NONE && pin.bg === NONE;
+        const good = (c, name) => c.put === -6 && c.off === -6 && c.of === name && c.part === name && c.state === name && !!c.head && c.head.says === name && c.head.stuck && c.head.at === 0 && c.head.under >= 1 && c.marked === 1 && c.across
+          && c.pin.shown && c.pin.pinned && c.pin.says === name && c.pin.count === c.tally && c.pin.at === 0 && c.pin.wide && c.pin.covers && c.pin.same && c.pin.image && c.pin.colour === 'rgba(255, 255, 255, 0.7)' && onGlass(c.pin) && c.pin.foot > 20 && Math.abs(c.pin.cut - c.pin.foot) <= 0.5;
         const missions = await heldOver(0);
         const places = await heldOver(1);
         if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-list-heading.png') });
-        check('[norfolk] part-way down the list, the heading of the part that’s being read is held at the top of the list’s window, over the rows: its name and its count, as wide as the list, with a row under it and nothing of that showing through; among the missions, and among the places', good(missions, 'Missions') && good(places, 'Places'), JSON.stringify({ missions, places }));
+        check('[norfolk] part-way down the list, the heading of the part that’s being read is held at the top of the list’s window, over the rows: its name and its count where they’d be, as wide as the list; among the missions, and among the places', good(missions, 'Missions') && good(places, 'Places'), JSON.stringify({ missions: { ...missions, pin: undefined }, places: { ...places, pin: undefined } }));
+        check('[norfolk] and it’s on the list’s own glass, with no ground of its own to make a band across the list: the glass is what the list is in, the list is cut off at the held heading’s foot with the row that’s under it, and the heading’s words are written over the cut', [missions, places].every((c) => c.pin.shown && onGlass(c.pin) && c.pin.covers && c.pin.same && c.head.under >= 1 && Math.abs(c.pin.cut - c.pin.foot) <= 0.5), JSON.stringify({ missions: missions.pin, places: places.pin }));
         // Where one part ends and the next begins, the next one's heading pushes the held one out: neither is over the other.
         await page.evaluate(() => {
           const list = document.querySelector('.mh-list'), next = list.querySelectorAll('.mh-part')[1];
@@ -953,7 +976,7 @@ if (only.includes('norfolk')) {
         const pushed = await page.evaluate(() => {
           const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect();
           const [a, b] = [...list.querySelectorAll('.mh-part h3')].map((h) => h.getBoundingClientRect());
-          return { first: [Math.round(a.top - l.top), Math.round(a.bottom - l.top)], next: [Math.round(b.top - l.top), Math.round(b.bottom - l.top)], state: game.missions.state.hud.part };
+          return { first: [Math.round(a.top - l.top), Math.round(a.bottom - l.top)], foot: Math.round((a.bottom - l.top) * 10) / 10, next: [Math.round(b.top - l.top), Math.round(b.bottom - l.top)], state: game.missions.state.hud.part, pin: __pin() };
         });
         // At the list's own top: no heading held, and each as it always was.
         await page.evaluate(() => (document.querySelector('.mh-list').scrollTop = 0));
@@ -961,11 +984,12 @@ if (only.includes('norfolk')) {
         const rest = await page.evaluate(() => {
           const list = document.querySelector('.mh-list');
           const heads = [...list.querySelectorAll('.mh-part h3')].map((h) => __head(h));
-          const out = { heads: heads.map((h) => ({ says: h.says, at: h.at, stuck: h.stuck, bg: h.bg, colour: h.colour })), held: __reads().part, state: game.missions.state.hud.part };
+          const out = { heads: heads.map((h) => ({ says: h.says, at: h.at, stuck: h.stuck, bg: h.bg, colour: h.colour, covers: h.covers })), held: __reads().part, state: game.missions.state.hud.part, pin: __pin() };
           game.missions.hud.open(false);
           return { ...out, kept: game.missions.state.hud.left ?? null };
         });
-        check('[norfolk] where one part ends and the next begins, the next one’s heading pushes the held one out of the window, and neither is over the other; and at the list’s own top none is held: each is in its own place, with nothing behind it, as it always was', pushed.first[0] < 0 && pushed.first[1] <= pushed.next[0] && pushed.next[0] > 0 && rest.heads.length === 3 && rest.heads.every((h) => !h.stuck && h.bg === 'rgba(0, 0, 0, 0)' && h.colour === 'rgba(255, 255, 255, 0.7)') && rest.heads[0].at > 20 && rest.held === null && rest.state === null && rest.kept === null, JSON.stringify({ pushed, rest }));
+        check('[norfolk] where one part ends and the next begins, the next one’s heading pushes the held one out of the window, and neither is over the other: the cut and the words over it go up with it; and at the list’s own top none is held, and nothing is cut off: each is in its own place, to be seen there, as it always was', pushed.first[0] < 0 && pushed.first[1] <= pushed.next[0] && pushed.next[0] > 0 && pushed.pin.shown && pushed.pin.same && pushed.foot > 0 && pushed.foot < 20 && Math.abs(pushed.pin.foot - pushed.foot) <= 0.5 && Math.abs(pushed.pin.cut - pushed.foot) <= 0.5
+          && rest.heads.length === 3 && rest.heads.every((h) => !h.stuck && h.bg === 'rgba(0, 0, 0, 0)' && h.colour === 'rgba(255, 255, 255, 0.7)') && rest.heads[0].at > 20 && rest.heads[0].covers && !rest.pin.shown && !rest.pin.pinned && rest.pin.cut === 0 && rest.held === null && rest.state === null && rest.kept === null, JSON.stringify({ pushed, rest }));
       }
     }
 
@@ -2551,7 +2575,7 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
     const reading = () =>
       page.evaluate(() => {
         const { list, id, off, scrolled, part, of, own } = __reads();
-        return { open: !list.hidden, id, off, top: scrolled, marked: list.querySelectorAll('.mh-row.latest').length, part, of, head: __head(own), state: game.missions.state.hud.part };
+        return { open: !list.hidden, id, off, top: scrolled, marked: list.querySelectorAll('.mh-row.latest').length, part, of, head: __head(own), pin: __pin(), state: game.missions.state.hud.part };
       });
     await page.evaluate(() => ((l) => (l.scrollTop = Math.round((l.scrollHeight - l.clientHeight) * 0.6)))(document.querySelector('.mh-list')));
     await sleep(150);
@@ -2570,11 +2594,14 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
     const again = await reading();
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-list-left.png`) });
     // Opened there, a few rows of it show and nothing else: so the heading of the part those rows are in is over them,
-    // in the list's window. Held at the window's top, where its own place is above that, with nothing of a row showing
-    // through it; or still in its own place, where that's in the window.
+    // in the list's window. Held at the window's top, where its own place is above that: on the list's own glass, with
+    // no ground of its own, the list cut off at its foot and its words written over the cut. Or still in its own
+    // place, where that's in the window.
     {
-      const h = again.head;
-      check(`[${tag}] and the heading of the part that row is in is over it in the list’s window, on the screen: its name and its count, held at the window’s top with nothing of a row showing through`, !!h && !!again.of && h.says === again.of && /^\d+\/\d+$/.test(h.count) && h.inside && h.onScreen && h.covers && (h.stuck ? h.at === 0 && h.wide && /^rgb\(/.test(h.bg) && again.part === h.says && again.state === h.says : h.at > 0 && again.part === null), JSON.stringify({ row: again.id, off: again.off, part: again.part, state: again.state, head: h }));
+      const h = again.head, pin = again.pin;
+      const held = () => pin.shown && pin.says === again.of && /^\d+\/\d+$/.test(pin.count) && pin.at === 0 && pin.wide && pin.onScreen && pin.covers && pin.same && pin.bg === 'rgba(0, 0, 0, 0)' && pin.glass.list === 'rgba(0, 0, 0, 0)' && pin.glass.pane === 'rgba(10, 12, 18, 0.86)' && pin.foot > 20 && Math.abs(pin.cut - pin.foot) <= 0.5 && again.part === pin.says && again.state === pin.says;
+      const inPlace = () => !pin.shown && pin.cut === 0 && h.inside && h.onScreen && h.covers && h.at > 0 && again.part === null;
+      check(`[${tag}] and the heading of the part that row is in is over it in the list’s window, on the screen: its name and its count, held at the window’s top on the list’s own glass, with the list cut off at its foot and nothing of a row showing through`, !!h && !!again.of && h.says === again.of && /^\d+\/\d+$/.test(h.count) && (h.stuck ? held() : inPlace()), JSON.stringify({ row: again.id, off: again.off, part: again.part, state: again.state, head: { says: h?.says, count: h?.count, at: h?.at, stuck: h?.stuck }, pin }));
     }
     check(`[${tag}] the list scrolled most of the way down, shut with a tap and opened with another: it’s where it was left, the same row at the same place in it, with nothing marked`, left.open && left.top > 200 && !!left.id && again.open && again.id === left.id && Math.abs(again.off - left.off) <= 1 && again.marked === 0, JSON.stringify({ left, again }));
     // And should that row have left the list by the next tap (what's found can be forgotten, and what the pack gives no

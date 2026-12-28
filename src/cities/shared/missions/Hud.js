@@ -28,10 +28,15 @@ import { Finishes, pace, rerun, taken } from './finish.js';
  * Opened far down like that, the list would show a few rows and nothing to say what they're rows
  * of. So the heading of the part that's being read ("Places 5/24") stays at the top of the list's
  * window while any of that part is in it (missions.css: it's sticky), and the next part's pushes
- * it out. While it's held there rows go under it, and it's marked `stuck` (_stick()), which is
- * what gives it something to hide them with: in its own place it's as it always was. What can be
- * read of the list then starts at that heading's foot (_top()), and that's what "first in view"
- * and "the top of the list's window" mean above.
+ * it out. While it's held there rows go under it, and nothing of them is to show through; but it
+ * isn't given a ground of its own to hide them with, which would be a band of another shade than
+ * the list's glass (the glass is the street behind it, dimmed, and no one colour matches that).
+ * Instead the list's glass is on what the list is in (the pane), the list itself is cut off at
+ * the held heading's foot, heading and all, and the heading is written again on the glass over
+ * that cut (the pin): the same words in the same place, on the same glass as the rest. _stick()
+ * keeps the cut and the pin to where the held heading really is, so the next part's heading
+ * pushes them out with it. What can be read of the list starts at that heading's foot (_top()),
+ * and that's what "first in view" and "the top of the list's window" mean above.
  *
  * On a phone the game's own action pills (ui/TouchControls.js: an "F" for whatever its prompt is
  * offering, this module's own Easter eggs among them) are stacked over the run button, and with the
@@ -209,11 +214,20 @@ export class Hud {
     this.list.hidden = true;
     // (Which part's heading is held at the top of its window changes as it's scrolled.)
     this.list.addEventListener('scroll', () => this._stick(), { passive: true });
+    // What the list is in: its glass, and over the list's top the heading that's held there, written on that glass.
+    // (The words are the heading's own, which is still in the list for whoever's read to: this is only to be seen.)
+    this.pane = el('div', 'mh-pane');
+    this.pane.hidden = true;
+    this.pinBar = el('div', 'mh-pin');
+    this.pinBar.hidden = true;
+    this.pinBar.setAttribute('aria-hidden', 'true');
+    this.pinBar.append((this.pinName = el('b', '')), (this.pinCount = el('span', '')));
+    this.pane.append(this.pinBar, this.list);
     this.list.setAttribute('aria-label', title || 'Finds');
     this.heading = title || 'Finds';
     /** The pack's own last line, for when everything's found (or none). */
     this.last = done || '';
-    corner.append(this.chip, this.track, this.list, this.card);
+    corner.append(this.chip, this.track, this.pane, this.card);
     this.el.appendChild(corner);
     root.appendChild(this.el);
 
@@ -270,6 +284,8 @@ export class Hud {
     if (!this._now && this.queue.length) this._put(this.queue.shift());
     // (The game's pills come and go with where the walker stands: the list that's open and the toast that's up keep clear of them.)
     this._under();
+    // (…and the list may be another height for it, or the window another size: the heading that's held is looked at again.)
+    this._stick();
   }
 
   /**
@@ -567,7 +583,7 @@ export class Hud {
    */
   _under() {
     let most = '', beside = '', lines = '';
-    const toast = this.list.hidden && !!this._now, it = toast ? this.card : this.list;
+    const toast = this.list.hidden && !!this._now, it = toast ? this.card : this.pane;
     if (toast || !this.list.hidden) {
       this._pills = this._pills?.isConnected ? this._pills : document.querySelector('.touch-ui .tc-actions');
       const p = this._pills?.childElementCount ? this._pills.getBoundingClientRect() : null;
@@ -601,8 +617,8 @@ export class Hud {
     this._said = said;
     this._kept = { under: parseFloat(most) || null, beside: parseFloat(beside) || null, lines: Number(lines) || null };
     const say = (el, name, value) => (value ? el.style.setProperty(name, value) : el.style.removeProperty(name));
-    say(this.list, '--mh-under', most);
-    say(this.list, '--mh-beside', toast ? '' : beside);
+    say(this.pane, '--mh-under', most);
+    say(this.pane, '--mh-beside', toast ? '' : beside);
     say(this.card, '--mh-beside', toast ? beside : '');
     say(this.card, '--mh-lines', lines);
     this.card.classList.toggle('brief', !!lines);
@@ -614,6 +630,7 @@ export class Hud {
     // (Where it's left, for when it's opened again: read while it's still there to be read.)
     if (!on) this._left = this._where();
     this.list.hidden = !on;
+    this.pane.hidden = !on;
     // (missions.css: on a phone the open list has the room, and a finished thing's note gives it up.)
     this.el.classList.toggle('listing', on);
     this.chip.setAttribute('aria-expanded', String(on));
@@ -650,16 +667,36 @@ export class Hud {
   }
 
   /**
-   * Marks the heading that's held at the top of the list's window `stuck`: the one whose own place
-   * (the top of its part) is above the window's top, while any of its part is still in it.
+   * The heading that's held at the top of the list's window: the one whose own place (the top of
+   * its part) is above the window's top, while any of its part is still in it. It's marked
+   * `stuck`; the list is cut off at its foot (`--mh-held` on the pane, and the pane `pinned`:
+   * missions.css), and the pin says what it says, with its foot at that same line. The foot is
+   * where the heading really is, which is less far down while the next part's is pushing it out.
+   * Written only when any of it has changed: it's asked every frame the list is open.
    */
   _stick() {
     if (this.list.hidden) return;
     const l = this.list.getBoundingClientRect();
+    let held = null;
     for (const part of this.list.querySelectorAll('.mh-part')) {
-      const r = part.getBoundingClientRect();
-      part.querySelector('h3')?.classList.toggle('stuck', r.top < l.top - 0.5 && r.bottom > l.top);
+      const r = part.getBoundingClientRect(), h = part.querySelector('h3');
+      const stuck = !!h && r.top < l.top - 0.5 && r.bottom > l.top;
+      h?.classList.toggle('stuck', stuck);
+      if (stuck) held = h;
     }
+    const foot = held ? Math.max(0, held.getBoundingClientRect().bottom - l.top) : 0;
+    // (A bar to scroll by that has a width of its own is beside the headings, and so beside the pin.)
+    const bar = this.list.offsetWidth - this.list.clientWidth;
+    const said = held && foot > 0 ? `${held.textContent}|${foot.toFixed(2)}|${bar}` : '';
+    if (said === this._pinned) return;
+    this._pinned = said;
+    this.pane.classList.toggle('pinned', !!said);
+    this.pinBar.hidden = !said;
+    if (!said) return void this.pane.style.removeProperty('--mh-held');
+    this.pinName.textContent = held.firstChild.textContent;
+    this.pinCount.textContent = held.querySelector('span')?.textContent ?? '';
+    this.pane.style.setProperty('--mh-held', `${foot}px`);
+    this.pane.style.setProperty('--mh-bar', `${bar}px`);
   }
 
   /** The top of what can be read in the list's window (`l`: the window): its own top, or the foot of the heading that's held there. */
@@ -846,8 +883,9 @@ export class Hud {
       // view, or null for the top. A row that's left the list since is still what's kept: the list opens by the
       // nearest to it.)
       left: this._left?.id ?? null,
-      // (The part of the open list that's being read, by its heading, while that's held at the top of the list's window.)
-      part: this.list.hidden ? null : (this.list.querySelector('.mh-part h3.stuck')?.firstChild.textContent ?? null),
+      // (The part of the open list that's being read, by its heading, while that's held at the top of the list's
+      // window: what the pin says.)
+      part: this.list.hidden || this.pinBar.hidden ? null : this.pinName.textContent,
       // (The row that's marked in the open list as what a toast last said: an entry's id.)
       latest: this.list.hidden ? null : (this.list.querySelector('.mh-row.latest')?.dataset.id ?? null),
       // (With everything found: what the open list says of it, first of all.)

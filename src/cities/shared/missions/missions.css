@@ -170,9 +170,14 @@ body.touch .missions-hud.listing .mh-track { flex-wrap: nowrap; }
 
 /* ------------------------------------------------------------- the list */
 
-.mh-list { pointer-events: auto; width: 100%; max-height: min(62vh, 440px); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
-  padding: 12px 14px 10px; border-radius: 14px; background: rgba(10, 12, 18, 0.86); -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
+/* The list is in a pane, and the glass is the pane's: the list is cut off at the foot of a heading that's held at its
+   top (further down), and its glass isn't to be cut off with it. The pane is the list's size and has its place in the
+   column: it's what's hidden, what's moved, and what Hud.js measures. The list is what scrolls. */
+.mh-pane { position: relative; pointer-events: auto; width: 100%; overflow: hidden; border-radius: 14px; background: rgba(10, 12, 18, 0.86);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); }
+.mh-pane[hidden] { display: none; }
+.mh-list { width: 100%; max-height: min(62vh, 440px); box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain;
+  padding: 12px 14px 10px; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
 .mh-list[hidden] { display: none; }
 /* On a phone the game's own "drag to look" sits three quarters of the way across and 58% of the way down, held upright
    or on its side, until the first drag (ui/touch.css: .tc-coach.look). That's under the list either way. While it's up
@@ -193,7 +198,7 @@ body.touch:has(.tc-coach.look.done) .mh-list { max-height: min(calc(62vh - var(-
    pill, it says how far to the left the list is to stand instead, to be beside them at its own height. And a toast,
    which can't be made shorter: with the list shut and the pills where the toast's foot would be, it says the same of
    the toast. Each keeps its place in the column, and for the toast this is apart from the slide it comes in by.) */
-body.touch .mh-list, body.touch .mh-toast { translate: calc(-1 * var(--mh-beside, 0px)) 0; }
+body.touch .mh-pane, body.touch .mh-toast { translate: calc(-1 * var(--mh-beside, 0px)) 0; }
 /* (--mh-lines: the hint to drag is under a toast as well, and how far down a toast comes depends on what it says and
    on the mission's line over it. Where its foot would be on the hint, Hud.js says how many lines of what's under its
    name there's room for, and marks the toast `brief`: the rest is an ellipsis, until the first drag, and whole in the
@@ -202,7 +207,7 @@ body.touch .mh-list, body.touch .mh-toast { translate: calc(-1 * var(--mh-beside
 body.touch .mh-toast.brief .mh-note:not([hidden]) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--mh-lines); overflow: hidden; }
 /* …and on a phone the open list is where a find is seen (its row is named and turns gold): a toast under it would be
    on that same hint, or off the bottom of a phone held sideways. It has its turn all the same, and is there if the list is shut. */
-body.touch .mh-list:not([hidden]) ~ .mh-toast { display: none; }
+body.touch .mh-pane:not([hidden]) ~ .mh-toast { display: none; }
 .mh-head { display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
 .mh-key { display: inline-block; min-width: 1.3em; padding: 0 6px; border-radius: 5px; background: #fff; color: #10131a; font: 800 11px/18px system-ui, sans-serif;
   text-align: center; }
@@ -212,18 +217,26 @@ body.touch .mh-key { display: none; }
 /* A part's heading stays at the top of the list's window while any of its part is in it, and the next part's pushes
    it out: the list opens where it was left, which may be far down, and says there what it's a list of ("Places 5/24").
    It lies where it always did, and looks as it did: 12px under what's over it (4 of the part's and 8 of its own), its
-   words at seven tenths, and a line under them as wide as the rows. But it's as wide as the list, for when it's held:
-   then rows go under it, Hud.js marks it `stuck`, and it has the list's own dark behind it, with nothing showing
-   through. (The words and the line are dimmed by their colours and not by the heading's opacity, which would let the
-   rows through as well. And it's held at the list's own top edge, which is the 12px of the list's padding above where
-   a thing is otherwise held: there'd be a strip of rows over it.) What's scrolled to by the keys stops short of it. */
+   words at seven tenths, and a line under them as wide as the rows. (It's held at the list's own top edge, which is the
+   12px of the list's padding above where a thing is otherwise held: there'd be a strip of rows over it.)
+   Rows go under it while it's held, and aren't to show through. It has nothing behind it to hide them with: a ground
+   of one colour would be a band across the list, darker than the glass by day and lighter by night, since the glass
+   is the street behind it, dimmed. So the list is cut off at the held heading's foot instead (Hud.js says where that
+   is: `--mh-held`, on a pane that's `pinned`), which cuts the heading off with the rows; and its words are written
+   again over the cut, on the pane's glass (the pin): the same type in the same place, its foot on the same line, and
+   beside the bar the list is scrolled by, where that has a width (`--mh-bar`). What's scrolled to by the keys stops
+   short of it. */
 .mh-list { scroll-padding-top: 30px; }
+.mh-pane.pinned .mh-list { clip-path: inset(var(--mh-held, 0px) 0 0 0); }
 .mh-part { margin-top: 4px; }
-.mh-part h3 { position: sticky; top: -12px; z-index: 1; display: flex; justify-content: space-between; margin: 0 -14px 6px; padding: 8px 14px 6px;
+.mh-part h3, .mh-pin { display: flex; justify-content: space-between; padding: 8px 14px 6px;
   background: linear-gradient(rgba(255, 255, 255, 0.112), rgba(255, 255, 255, 0.112)) 14px 100% / calc(100% - 28px) 1px no-repeat;
   color: rgba(255, 255, 255, 0.7); font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
-.mh-part h3.stuck { background-color: #181a20; }
-.mh-part h3 span { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
+.mh-part h3 { position: sticky; top: -12px; z-index: 1; margin: 0 -14px 6px; }
+.mh-pin { position: absolute; top: 0; left: 0; right: var(--mh-bar, 0px); z-index: 1; box-sizing: border-box; translate: 0 calc(var(--mh-held, 0px) - 100%); }
+.mh-pin[hidden] { display: none; }
+.mh-pin b { font-weight: inherit; }
+.mh-part h3 span, .mh-pin span { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .mh-row, .mh-new { display: flex; align-items: flex-start; gap: 9px; padding: 4px 0; }
 /* What a toast has just said, in the list that's opened for it: a little lighter than the rest, and nothing moved. */
 .mh-row.latest { background: rgba(255, 255, 255, 0.08); box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.08); border-radius: 3px; }
