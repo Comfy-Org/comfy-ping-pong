@@ -529,7 +529,11 @@ export class Ground {
     flags.name = 'Saint Pauls crossing flags';
     flags.receiveShadow = true;
     fittings.add(flags);
-    this.chunks.addStatic('downtown-sidewalks', fittings, avenueProps);
+    // The first corner's 1,588 triangles fill four ranges, so no box
+    // bridges the crossing. The other fittings keep their instance LOD.
+    this.chunks.addStatic('downtown-sidewalks', fittings, {
+      ...avenueProps, cullRanges: mesh => mesh === flags, rangeSize: 397,
+    });
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
     this._lay(crossingBed, surface.asphalt(), 'Downtown crossing beds', 1, STREET, markings);
     // A single pair of triangles can span a crossing. Trim these small
