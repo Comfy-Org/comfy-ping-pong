@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { castStone, concrete, concreteDeep, coping, travertine, hallScreenStone, granite, bowlLining, landingStone, stairStone } from '../materials.js';
+import { castStone, concrete, concreteDeep, coping, travertine, hallDrape, hallScreenStone, granite, bowlLining, landingStone, stairStone } from '../materials.js';
+import { hallLobbyPlan } from '../interiors/hallLobbyPlan.js';
 import { Parts, roofSheets } from './parts.js';
 import { STREET } from './Podium.js';
 import { stairSlab } from './PlazaSteps.js';
@@ -44,6 +45,34 @@ function chandelier({ frames, light, mullions }, x, z) {
   }
 }
 
+// Behind the two inner doorways the red folds follow the rake of
+// the stair. Cut each curtain to the low, closed portion of its flight
+// so the passage beneath the upper treads stays completely open.
+function stairScreens(group, { flights, floor, rise, run }) {
+  const cloth = new Parts();
+  for (const { foot, solid } of flights) {
+    const span = solid.maxZ - solid.minZ - 0.08;
+    const folds = Math.round(span / 0.23);
+    const sheet = new THREE.PlaneGeometry(1, 1, folds * 6, 1);
+    const { position, uv } = sheet.attributes;
+    const shade = new THREE.BufferAttribute(new Float32Array(position.count * 3), 3);
+    for (let i = 0; i < position.count; i++) {
+      const u = uv.getX(i), z = solid.minZ + 0.04 + u * span;
+      const top = FLOOR + Math.abs(z - foot) * rise / run - 0.418;
+      const wave = 2 * Math.PI * folds * u;
+      const x = solid.minX + 0.09 + 0.043 * Math.cos(wave) + 0.009 * Math.cos(2 * wave);
+      position.setXYZ(i, x, uv.getY(i) ? top : floor + 0.012, z);
+      // Folds facing away from the glass catch less light beneath the stringer.
+      const light = (0.76 - 0.24 * Math.cos(wave)) * (1 - 0.24 * uv.getY(i));
+      shade.setXYZ(i, light, light, light);
+    }
+    sheet.setAttribute('color', shade);
+    sheet.computeVertexNormals();
+    cloth.add(sheet);
+  }
+  group.add(cloth.mesh(hallDrape(), 'Pool entrance stair drapes'));
+}
+
 /** A warm auditorium core, a wraparound gallery and twin flights in
  * the deep west lobby. All dimensions start at the inside of the glass. */
 function foyer(group, facade, shade, x, z, w, d, bay, lights) {
@@ -68,8 +97,8 @@ function foyer(group, facade, shade, x, z, w, d, bay, lights) {
     // The landing joins the stair to the slab behind the curved wall.
     const slope = Math.atan2(rise, run), length = steps * Math.hypot(rise, run);
     const centre = z + dir * (3 + steps * run / 2);
-    for (const t of [2.41, 5.59]) {
-      frames.add(new THREE.BoxGeometry(0.16, 0.45, length).rotateX(-dir * slope),
+    for (const [t, stringer] of [[2.41, facade.mullions], [5.59, frames]]) {
+      stringer.add(new THREE.BoxGeometry(0.16, 0.45, length).rotateX(-dir * slope),
         west + t, (balcony + FLOOR) / 2 - 0.19, centre);
     }
     frames.add(new THREE.BoxGeometry(0.12, 0.13, length).rotateX(-dir * slope),
@@ -336,23 +365,43 @@ function ticketOffice({ panels, trim, cuts }, facade, x, z, turn, width) {
   const depth = 1.84, pane = depth - 0.19;
   box(trim, 0, 0.47, width - 0.18, 1, 0, GALLERY - FLOOR);
 
-  // Cut the two long courses from four leaves of the same stone as
-  // the wings. Keep the vertical grain running through each jamb.
-  function stone(u, w, bottom, top, leaf, row) {
-    const slab = new THREE.BoxGeometry(w, top - bottom, depth);
-    if (w === width) {
-      const uv = slab.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 4);
+  // Four leaves of vein-cut stone turn back at the ends. Cut the
+  // lights out of the middle course, keeping the grain registered
+  // across the mortar beds and the clipped corners of the opening.
+  const edges = [-width / 2, -pitch, 0, pitch, width / 2];
+  const crown = GALLERY - FLOOR;
+  box(trim, 0, depth / 2 - 0.03, width - 0.08, depth - 0.06, 0, 0.168);
+  box(trim, 0, depth / 2 - 0.03, width - 0.08, depth - 0.06, crown - 0.19, 0.19);
+  for (const y of [sill, head]) box(trim, 0, depth / 2, width - 0.05, depth - 0.082, y - 0.024, 0.048);
+  for (let leaf = 0; leaf < 4; leaf++) {
+    const a = edges[leaf], b = edges[leaf + 1];
+    const l = a + (leaf ? slot / 2 : 0), r = b - (leaf < 3 ? slot / 2 : 0);
+    const stone = (left, right, bottom, top, row) => {
+      const slab = new THREE.BoxGeometry(right - left, top - bottom, depth, 1, 1, row === 1 ? 2 : 1);
+      const { position, uv, normal } = slab.attributes;
+      for (let i = 0; i < position.count; i++) {
+        const sign = Math.sign(position.getX(i));
+        const end = sign < 0 ? left : right;
+        // Splay the outermost part of each window reveal towards the
+        // street. The bronze liner stays square behind the stone.
+        const bevel = row === 1 && Math.abs(end) < width / 2 ? 0.056 : 0;
+        const cut = position.getZ(i) > 0 ? sign * bevel : 0;
+        if (position.getZ(i) === 0) position.setZ(i, depth / 2 - 0.115);
+        position.setX(i, position.getX(i) - cut);
+        if (normal.getZ(i) > 0) uv.setX(i, (end - cut - a) / (b - a));
+      }
+      slab.computeVertexNormals();
+      cuts.set(slab, { leaf, row, courses: 1 });
+      place(panels, slab, (left + right) / 2, (top + bottom) / 2, depth / 2);
+    };
+    stone(a + 0.009, b - 0.009, 0.167, sill - 0.009, 0);
+    stone(l, r, sill + 0.009, head - 0.009, 1);
+    stone(a + 0.009, b - 0.009, head + 0.009, crown - 0.183, 2);
+    if (leaf) {
+      for (const [y, h] of [[0.16, sill - 0.16], [head, crown - head - 0.18]]) {
+        box(trim, a, depth - 0.056, 0.035, 0.042, y, h);
+      }
     }
-    cuts.set(slab, { leaf, row, courses: 1 });
-    place(panels, slab, u, (top + bottom) / 2, depth / 2);
-  }
-  stone(0, width, 0, sill, 0, 0);
-  stone(0, width, head, GALLERY - FLOOR, 0, 2);
-  for (const side of [-1, 1]) {
-    const wing = width / 2 - pitch - slot / 2;
-    stone(side * (width - wing) / 2, wing, sill, head, side < 0 ? 0 : 6, 1);
-    stone(side * pitch / 2, pitch - slot, sill, head, side < 0 ? 2 : 4, 1);
   }
 
   for (const u of [-pitch, 0, pitch]) {
@@ -916,6 +965,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   hallRoof(structure, plan, shadows);
   group.add(panels.mesh(travertine(), 'Travertine screens and ticket windows'));
   foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback, bearings.plazaPitch, lights);
+  stairScreens(group, hallLobbyPlan({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 }));
   const colliders = [];
   const returnOffset = 21.7, wallOffset = returnOffset - BENCH_DEPTH / 2;
   for (const side of [-1, 1]) {

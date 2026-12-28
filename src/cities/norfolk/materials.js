@@ -939,6 +939,10 @@ export function bowlLining() {
 }
 /** Anodized champagne trim on Scope's exterior mullions and entrance pulls. */
 export const satinMetal = () => standard({ color: '#ceb993', roughness: 0.36, metalness: 0.24 });
+/** Crimson fabric lit from the foyer side of the pool entrance. */
+export const hallDrape = () => standard({
+  color: '#b91f3d', emissive: '#650919', roughness: 0.96, vertexColors: true, side: THREE.DoubleSide,
+});
 /** The warm light behind the foyer's transoms. */
 export const foyerLight = () => basic({ color: '#ffe8a6' });
 // Four adjacent vein cuts for the tall screens on the street sides
