@@ -58,7 +58,7 @@ export function addMonticello(mass, building, bricks, glass, washed, decks, lime
     case 407402277: courthouse(mass, bricks, glass, building, decks, limestone); break;
     case 6108879:
       if (building.box.minX < 0) station(mass, bricks, building, glass, decks, limestone);
-      else bankWing(mass, bricks, building, glass, decks);
+      else bankWing(mass, bricks, building, glass, decks, limestone);
       break;
     case 408721998: norva(mass, bricks, building, glass, decks); break;
     case 407402655: humanServices(mass, bricks, building, glass, decks); break;
