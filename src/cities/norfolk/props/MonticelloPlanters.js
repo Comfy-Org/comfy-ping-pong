@@ -114,6 +114,61 @@ function coloredGeometry(points, colors) {
   return g;
 }
 
+// Low fans of broad leaves along the stone edging. In the deeper
+// pockets the same leaves climb a spray of flower spikes in pairs.
+function stationFlowers(pieces, x, y, z, seed, bloom) {
+  const points = [], colors = [];
+  const vertex = (p, tint, light) => {
+    points.push(...p);
+    colors.push(tint.r * light, tint.g * light, tint.b * light);
+  };
+  // Fold either side away from the ridge. A shorter fold and a
+  // turned-up lip give the little tubular blooms their cupped ends.
+  const fan = ([u, h, v], angle, length, width, rise, droop, tint) => {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const at = (r, w, dy) => [u + length * r * c - width * w * s, h + dy, v + length * r * s + width * w * c];
+    const root = [u, h, v], mid = at(.59, 0, rise), tip = at(1, 0, rise - droop);
+    for (const side of [-1, 1]) {
+      const edge = at(.58, side, rise - width * .56);
+      vertex(root, tint, .39); vertex(edge, tint, .94); vertex(mid, tint, 1.51);
+      vertex(mid, tint, 1.51); vertex(edge, tint, .94); vertex(tip, tint, 1.24);
+    }
+  };
+  for (let i = 0; i < 11; i++) {
+    const a = seed + i * 2.4;
+    fan([0, 0, 0], a, .125 + .017 * Math.sin(a * 3), .052, .072 + .009 * i, .044, greens[i % greens.length]);
+  }
+  if (bloom) {
+    const petal = new THREE.Color(bloom), gold = new THREE.Color(flagColors[2]);
+    for (let j = 0; j < 5; j++) {
+      const a = seed + j * TAU / 5;
+      const height = .63 + .113 * Math.sin(a * 2) + .035 * Math.cos(seed);
+      const lean = .135 - (height - .51) * .31;
+      const stalk = t => [lean * t * Math.cos(a), height * t, lean * t * Math.sin(a)];
+      for (const [du, dv] of [[.005, 0], [0, .005]]) {
+        const [u, h, v] = stalk(1);
+        vertex([0, 0, 0], greens[4], .44);
+        vertex([u - du, h, v - dv], greens[0], 1);
+        vertex([u + du, h, v + dv], greens[0], 1);
+      }
+      for (let i = 0; i < 4; i++) {
+        for (const side of [0, Math.PI]) {
+          fan(stalk(.19 + i * .133), a + i * Math.PI / 2 + side, .127 - i * .018,
+            .043 - i * .005, .085, .028, greens[(i + j) % greens.length]);
+        }
+      }
+      for (let i = 0; i < 7; i++) {
+        const size = 1 - .1 * i;
+        for (let k = 0; k < 3; k++) {
+          fan(stalk(.7 + .05 * i), a + i + k * TAU / 3, .049 * size, .02 * size,
+            .018, -.016, i === 6 ? gold : petal);
+        }
+      }
+    }
+  }
+  pieces.add(coloredGeometry(points, colors), x, y, z);
+}
+
 // Shallow planting pockets along the station walk. The trees sit off
 // centre, leaving a wider strip for taller foliage on the kerb side.
 export function stationPlanters(sites, groundAt, shadows) {
@@ -161,14 +216,31 @@ export function stationPlanters(sites, groundAt, shadows) {
     }
     pieces.add(coloredGeometry(points, colors), centre, base, z);
 
-    // Dapple the mulch and darken its cut edges beneath the frame.
-    const mulch = tinted(new THREE.PlaneGeometry(2 * span, 2 * run, 10, 28).rotateX(-Math.PI / 2), bark);
+    // Alternate warm and light spikes along the kerb. Leave both
+    // drain grilles exposed and nest the shorter fans between tufts.
+    const pockets = [];
+    for (const side of [-1, 1]) {
+      const bloom = flagColors[3 + (index + (side > 0 ? 1 : 0)) % 2];
+      for (const [u, d, tint] of [[-.157, .53, bloom], [.30, .29], [.295, .756], [-.3, .245], [-.12, .921]]) {
+        const v = side * d;
+        pockets.push([u, v]);
+        stationFlowers(pieces, centre + u + skew * v, base + .003, z + v, id + 7 * u + 11 * v, tint);
+      }
+    }
+
+    // Bake the narrow shadows under the low fans into the mulch
+    // itself so they fade out before reaching the stone and grilles.
+    const mulch = tinted(new THREE.PlaneGeometry(2 * span, 2 * run, 22, 60).rotateX(-Math.PI / 2), bark);
     const { position, color } = mulch.attributes;
     for (let i = 0; i < position.count; i++) {
       const u = position.getX(i), v = position.getZ(i);
       const grain = Math.sin(i * 73 + id);
-      const light = (1.4 + 0.55 * grain) * (0.4 + 0.6 * THREE.MathUtils.smoothstep(
+      let light = (1.4 + 0.55 * grain) * (0.4 + 0.6 * THREE.MathUtils.smoothstep(
         Math.min(span - Math.abs(u), run - Math.abs(v)), 0, 0.13));
+      for (const [a, b] of pockets) {
+        const d2 = (u - a) ** 2 + (v - b) ** 2;
+        light *= .25 + .75 * THREE.MathUtils.smoothstep(d2, .002, .023);
+      }
       position.setXYZ(i, u + skew * v, 0.006 + 0.002 * grain, v);
       color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
     }
