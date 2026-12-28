@@ -3,7 +3,8 @@ import { FRONTAGE } from '../materials.js';
 import { face, brickFace, lights, shopWindows } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
-const { slate, silver, recess, officeGlass, cornice, lintel, roofs } = FRONTAGE;
+const { slate, silver, recess, officeGlass, cornice, lintel, roofs, tires } = FRONTAGE;
+const diffuser = new Color(lintel).multiplyScalar(2.8);
 
 // A single sweep tangent to both street fronts. The mapped points at
 // the corner lie on an 8.56 m radius centred behind the Brambleton wall.
@@ -46,6 +47,31 @@ function concourse({ mass, brick }, run, panes) {
   }
 }
 
+// Both pairs open onto the same level apron. Terminate the jointed
+// paving at a ribbed mat and a bevelled strip below the meeting stiles.
+function doorLanding(mass, { rect, band, panel }, x, w) {
+  const l = x - w, r = x + w;
+  band(l, r, 0.002, 0.014, 1.214, silver, 0.084);
+  band(l + 0.036, r - 0.036, 0.014, 0.018, 1.18, tires, 0.245);
+  for (let i = 0; i < 14; i++) {
+    const d = 0.29 + i * 0.066;
+    band(l + 0.045, r - 0.045, 0.018, 0.022, d, slate, d - 0.029);
+  }
+  mass.loft(rect(l, r, 0.245, 0), rect(l, r, 0.185, 0), 0.014, 0.052, silver, { cap: true });
+  band(l, r, 2.49, 2.62, 0.17, slate, 0.065);
+  for (const side of [-1, 1]) {
+    const a = side < 0 ? l + 0.052 : x + 0.014, b = side < 0 ? x - 0.014 : r - 0.052;
+    const stile = x + side * 0.054, pull = x + side * 0.142;
+    band(a, b, 0.052, 0.26, 0.145, recess, 0.055);
+    panel(a + 0.023, b - 0.023, 0.08, 0.234, silver, 0.156);
+    band(stile - 0.04, stile + 0.04, 0.26, 2.49, 0.158, silver, 0.064);
+    band(a, b, 0.93, 1.03, 0.162, silver, 0.06);
+    band(a, b, 2.402, 2.49, 0.145, silver, 0.064);
+    for (const y of [0.87, 1.43]) band(pull - 0.031, pull + 0.031, y, y + 0.044, 0.242, slate, 0.06);
+    band(pull - 0.022, pull + 0.022, 0.84, 1.502, 0.263, silver, 0.222);
+  }
+}
+
 // A bank of doors deep inside each entrance, sheltered by a thin
 // cantilever. The beam above the recess carries the high window wall.
 function entrance({ mass, brick }, wall, left, right, panes) {
@@ -54,13 +80,21 @@ function entrance({ mass, brick }, wall, left, right, panes) {
   const w = doors.length / 8;
   lights(panes, doors, 0, doors.length, 0.04, 3.49, 8, slate);
   doors.band(0, doors.length, 2.62, 2.78, 0.14, silver);
-  for (let i = 1; i < 8; i++) {
+  for (let i = 0; i < 8; i++) {
     const x = i * w;
-    doors.band(x - 0.05, x + 0.05, 0, 2.62, 0.12, silver);
     if (i === 2 || i === 6) {
-      doors.band(x - w, x + w, 0, 0.21, 0.15, slate);
-      doors.band(x - w, x + w, 0.93, 1.03, 0.18, silver);
+      doorLanding(mass, doors, x, w);
+      continue;
     }
+    if (i) doors.band(x - 0.05, x + 0.05, 0, 2.62, 0.12, silver);
+    if (i === 1 || i === 5) continue;
+    doors.band(x, x + w, 0, 0.24, 0.132, slate);
+    doors.band(x, x + w, 0.24, 0.281, 0.164, silver);
+    doors.band(x + 0.009, x + w - 0.009, 0, 0.014, 1.214, roofs[0], 0.13);
+  }
+  for (const centre of [left + 2 * w, right - 2 * w]) {
+    band(centre - 0.86, centre + 0.86, 3.291, 3.4, 0.74, slate, 0.41);
+    band(centre - 0.793, centre + 0.793, 3.27, 3.291, 0.676, diffuser, 0.474);
   }
   band(left, right, 3.86, 6.18, -0.36, recess, -1.46);
   band(left, right, 3.86, 4.85, 0.18, lintel, -0.36);
@@ -145,7 +179,6 @@ function boarding({ mass, brick }, a, b, panes, decks) {
   const f = face(mass, a, b);
   const { length: w, band, rect, point } = f;
   const pitch = w / 7;
-  const diffuser = new Color(lintel).multiplyScalar(2.8);
   const wall = (l, r, low = 0.28) => {
     band(l, r, low, 4.98, 0.16, lintel);
     brickFace(brick, point(l, 0.16), point(r, 0.16), 4.98, lintel, low, { offset: l, rise: low });
@@ -270,12 +303,29 @@ export function busTerminal(shops, ring, panes, decks) {
   boarding(shops, gate, end, panes, decks);
 
   // One curved marquee wraps both door banks, narrowing at the bow.
-  const hood = d => [q(2.62, -1.53), q(2.62, d + 0.86), q(12, d + 0.86),
-    ...corner(q, p, d), p(13, d + 0.86), p(22.5, d + 0.86), p(22.5, -1.53),
+  const edge = d => [q(2.62, d + 0.86), q(12, d + 0.86), ...corner(q, p, d),
+    p(13, d + 0.86), p(22.5, d + 0.86)];
+  const hood = d => [q(2.62, -1.53), ...edge(d), p(22.5, -1.53),
     p(13, -1.53), ...corner(q, p, -1.53).reverse(), q(12, -1.53)];
   for (const [base, top, depth, tone] of [[3.4, 3.52, 1.38, lintel],
     [3.52, 3.79, 1.43, slate], [3.79, 3.88, 1.47, silver]]) {
     mass.block(hood(depth), { base, top, tone, soffit: true, edges: false });
+  }
+
+  // Fold the edge over the soffit. Straight trays fan into radial ones
+  // around the bow, with a narrow shadow joint over each window bar.
+  const outer = edge(1.38), lip = edge(1.269), lining = edge(1.238);
+  const inner = [q(2.62, -1.25), ...run, p(22.5, -1.25)];
+  mass.block([...outer, ...lip.reverse()], { base: 3.293, top: 3.402, tone: silver, soffit: true, edges: false });
+  for (let i = 1; i < lining.length; i++) {
+    const front = face(mass, lining[i - 1], lining[i]);
+    const back = face(mass, inner[i - 1], inner[i]);
+    const count = Math.ceil(back.length / 1.52);
+    for (let j = 0; j < count; j++) {
+      const ends = f => [f.point(j * f.length / count + 0.012), f.point((j + 1) * f.length / count - 0.012)];
+      mass.block([...ends(front), ...ends(back).reverse()],
+        { base: 3.342, top: 3.4, tone: FRONTAGE.paint[0], soffit: true, edges: false });
+    }
   }
 
   // Break up the flat roof over the service wing. Two louvred
