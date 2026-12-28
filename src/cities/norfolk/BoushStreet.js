@@ -1,4 +1,5 @@
 import { banks, panels } from './props/WalkRuns.js';
+import { charlotteShopCurb } from './landmarks/Charlotte.js';
 import { charlotteDoors } from './landmarks/CharlotteApartments.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -430,10 +431,10 @@ function buteFrontage({ brick, grass, walks, downtown, borders, landings, white 
     const slope = i === shops.length - 1 ? 0 : (v - b) / (u - a);
     return d => [x - slope * d, z + d];
   });
-  sidewalkCurb(mass, stations, 0.29, true, false);
   borders.push({ stations, width: 0.29 });
   kerbs.ribbon(stations.map(at => at(0.14)), 0.68, false);
   const shoulder = stations.filter(at => at(0)[0] >= -260.81).slice(0, -1);
+  charlotteShopCurb(mass, stations, shoulder);
   white.ribbon(shoulder.map(at => at(-0.32)), 0.14, false);
   asphalt.shape([...shops, [-226, 107.25], [-238, 107.16], [-260.8, 101.75],
     [-275.38, 102.15], [-285.96, 103.51], [-294.24, 105.75]]);
