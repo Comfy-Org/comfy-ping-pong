@@ -1,4 +1,4 @@
-import { BoxGeometry, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, PlaneGeometry, Vector2 } from 'three';
+import { BoxGeometry, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, PlaneGeometry, Shape, ShapeGeometry, Vector2 } from 'three';
 import { FRONTAGE, flagColors, parkingConcrete, stationPaving, walkMetal } from '../materials.js';
 import { casting } from '../props/Casting.js';
 import { casting as profile } from './parts.js';
@@ -8,9 +8,40 @@ import { face } from './StreetFront.js';
 
 const { cornice, lintel, patina, precast, recess, roofs, silver, slate } = FRONTAGE;
 
+// A flush field of coloured stone midway up each ramp. Carry the
+// wave motif from the windbreaks through broken courses of tile.
+// Leave the joint bed visible between the triangular cuts.
+function rampInlay(pieces, pitch) {
+  const { studioPaint, lancet, neonHouse, rotundaGreen } = FRONTAGE;
+  const bands = [
+    [lancet, patina, neonHouse], [flagColors[3], studioPaint[4], precast],
+    [lintel, silver, flagColors[2]], [studioPaint[0], neonHouse, lancet],
+    [rotundaGreen, patina, flagColors[0]], [flagColors[2], lintel, flagColors[3]],
+  ];
+  const cols = 9;
+  function point(i, j) {
+    const t = j / bands.length;
+    const wave = Math.sin(t * Math.PI) * Math.sin(0.93 * i + t * 2.5);
+    return new Vector2(2.284 * (i / cols - .5), -.018 - t * (pitch - .036) - .19 * wave);
+  }
+  function tile(a, b, c, tone) {
+    const mid = a.clone().add(b).add(c).multiplyScalar(1 / 3);
+    const cut = new Shape([a, b, c].map(p => p.clone().lerp(mid, .045)));
+    pieces.push([new ShapeGeometry(cut).rotateX(-Math.PI / 2).translate(0, .006, 0), tone]);
+  }
+  bands.forEach((tones, j) => {
+    for (let i = 0; i < cols; i++) {
+      const a = point(i, j), b = point(i + 1, j), c = point(i + 1, j + 1), d = point(i, j + 1);
+      const [p, q, r, s] = (i + j) % 2 ? [a, b, c, d] : [b, c, d, a];
+      tile(p, q, r, tones[(i + j) % 3]);
+      tile(p, r, s, tones[(i + j + 1) % 3]);
+    }
+  });
+}
+
 // A pair of aggregate flags, a border under the columns and two
 // replaceable warning plates. Repeat one casting along the island.
-function boardingPanel(half, pitch, ramp) {
+function boardingPanel(half, pitch, ramp, inlay) {
   const pieces = [], paving = [];
   const strip = (l, r, a, b, y, tone) => {
     const plane = new PlaneGeometry(r - l, b - a).rotateX(-Math.PI / 2);
@@ -51,9 +82,10 @@ function boardingPanel(half, pitch, ramp) {
   ], .023);
   const fixing = new CylinderGeometry(.009, .012, .003, 8, 1);
   strip(-half, half, 0, pitch, 0.002, recess);
+  if (inlay) rampInlay(pieces, pitch);
   for (const sign of [-1, 1]) {
     const course = (u, w, a, b, tone) => strip(sign * u - w / 2, sign * u + w / 2, a, b, 0.006, tone);
-    paver(sign * 0.58, 1.148, 0.005, pitch - 0.005, 0.012, sign > 0 ? .98 : .94);
+    if (!inlay) paver(sign * 0.58, 1.148, 0.005, pitch - 0.005, 0.012, sign > 0 ? .98 : .94);
     for (let i = 0; i < 6; i++) {
       paver(sign * 1.344, 0.358, i * pitch / 6 + 0.004, (i + 1) * pitch / 6 - 0.004,
         0.007, .93, i + (sign > 0 ? 10 : 0));
@@ -157,23 +189,25 @@ export function boardingSurface(at, first, last, run, rise, half, colliders) {
   const counts = [3, 34, 3], pitch = run / counts[0];
   // Keep warning domes, rail nosings and fasteners off the paving
   // atlas. Both batches use the same instance transforms at each joint.
-  const panels = (ramp, count) => {
-    const { stone, edge } = boardingPanel(half, pitch, ramp);
+  const panels = (ramp, count, inlay = false) => {
+    const { stone, edge } = boardingPanel(half, pitch, ramp, inlay);
     const flags = new InstancedMesh(stone, stationPaving(), count);
     const trim = new InstancedMesh(edge, parkingConcrete(), count);
     flags.name = ramp ? 'Monticello ramp paving and stone margins' : 'Monticello boarding flags';
     trim.name = ramp ? 'Monticello ramp nosings' : 'Monticello tactile edges';
+    if (inlay) trim.name = 'Monticello ramp mosaic and nosings';
     flags.receiveShadow = trim.receiveShadow = true;
     const tint = new Color();
     for (let i = 0; i < count; i++) flags.setColorAt(i, tint.setScalar(.97 + .03 * Math.sin(i * 2.4)));
     return [flags, trim];
   };
   const deck = panels(false, counts[1]);
-  const ramps = panels(true, counts[0] + counts[2]);
-  const inset = 0.27;
+  const ramps = panels(true, counts[0] + counts[2] - 2);
+  const inlays = panels(true, 2, true);
+  const inset = 0.27, lights = [];
   const guards = new InstancedMesh(rampGuard(run, inset), walkMetal(), 4);
   const matrix = new Matrix4(), group = new Group();
-  let rampIndex = 0, guardIndex = 0;
+  let rampIndex = 0, inlayIndex = 0, guardIndex = 0;
   counts.forEach((count, i) => {
     const dz = (stops[i + 1] - stops[i]) / count, dy = (heights[i + 1] - heights[i]) / count;
     const shear = (at(0, stops[i + 1])[0] - at(0, stops[i])[0]) / (count * dz);
@@ -186,6 +220,12 @@ export function boardingSurface(at, first, last, run, rise, half, colliders) {
           0, 0, 1, a,
           0, 0, 0, 1);
         guards.setMatrixAt(guardIndex++, matrix);
+        // Stagger the standards at the uphill ends. Stay on the
+        // existing post axes and leave the ramp clear between them.
+        if (side * dy < 0) {
+          const z = dy > 0 ? b - inset : a + inset;
+          lights.push([...at(edge, z), heights[i] + (z - a) * dy / dz]);
+        }
         const lo = a + inset - 0.075, hi = b - inset + 0.075;
         colliders.push({ name: 'railing', minX: at(edge, lo)[0] - 0.086, maxX: at(edge, hi)[0] + 0.086,
           minZ: lo, maxZ: hi });
@@ -197,14 +237,16 @@ export function boardingSurface(at, first, last, run, rise, half, colliders) {
         0, 1, dy / pitch, STREET + heights[i] + j * dy,
         0, 0, dz / pitch, z,
         0, 0, 0, 1);
-      const index = dy ? rampIndex++ : j;
-      for (const mesh of dy ? ramps : deck) mesh.setMatrixAt(index, matrix);
+      const inlay = dy && j === 1;
+      const batch = !dy ? deck : inlay ? inlays : ramps;
+      const index = !dy ? j : inlay ? inlayIndex++ : rampIndex++;
+      for (const mesh of batch) mesh.setMatrixAt(index, matrix);
     }
   });
   guards.name = 'Monticello cross-braced ramp guards';
   guards.castShadow = true;
   guards.receiveShadow = true;
-  return group.add(...deck, ...ramps, guards);
+  return { boarding: group.add(...deck, ...ramps, ...inlays, guards), lights };
 }
 
 // Turn the casing back into the opening. Bake the three courses into
