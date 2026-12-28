@@ -77,7 +77,7 @@ export function allowAlcatrazLanding(extend,colliders){
   block(lantern,lantern,.23,'Landing curb lantern');block(bin,bin,.42,'Landing waste basket');
 }
 
-function courtSunlight(){
+function courtSunlight(wing31){
   const origin=xy([-1410,-62]),size=[100,80],scale=12;
   const canvas=document.createElement('canvas');
   canvas.width=size[0]*scale;canvas.height=size[1]*scale;
@@ -97,6 +97,10 @@ function courtSunlight(){
   // tables. Close the end at the shed and follow the actual plan kink.
   const rear=plan.building.slice(2,5);
   shade([...rear,...rear.slice().reverse().map(([u,v])=>[u,v,11.23])],.057,'rgb(211 211 0)');
+  // Cast the opposite Pier 31 wing across the service court. Include
+  // the return so the shadow follows the parapet around the corner.
+  const south=wing31.slice(0,3);
+  shade([...south,...south.slice().reverse().map(([u,v])=>[u,v,11.17])],.057,'rgb(211 211 0)');
   shade(canopyShadowOutline,0,'rgb(246 246 0)');
   // Expand the wall polygon to the edges of the projecting roof.
   const roof=booth.map(([u,v],i)=>{
@@ -529,12 +533,12 @@ function boardingCourt(ground,wall,solid,mask,court,aggregate){
   }
 }
 
-export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,paint,curb){
+export function buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,paint,curb,wing31){
   const m={white:paint,steel:solid('#69777b'),navy:solid('#304d77'),fabric:solid('#f1eee1'),
     parasol:solid('#43434b'),banner:solid('#708744'),rail:solid('#bec5c8',.48)};
   m.fabric.emissive.set('#c2bfb2');m.fabric.emissiveIntensity=.57;
   m.rail.emissive.set('#676f76');m.rail.emissiveIntensity=.34;
-  const {furniture:sunlight,paving:pavingLight,boarding}=courtSunlight();
+  const {furniture:sunlight,paving:pavingLight,boarding}=courtSunlight(wing31);
   // Street View shows slab joints at the entry. The NPS court photograph
   // shows exposed aggregate at the tables. The picnic court boundary is estimated.
   const northJoint=blend(deck[5],deck[6],.34),southJoint=blend(deck[7],deck[8],.70);

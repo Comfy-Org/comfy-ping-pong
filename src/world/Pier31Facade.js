@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { archedBay } from './PierOne.js';
 import { corniceMoulding, vaultLining } from './PierBulkhead.js';
 import { facadeLettering } from './FacadeLettering.js';
@@ -210,4 +211,103 @@ export function pier31Wing(w,m,glass,stations,doorBay) {
   }
   for(const [lo,hi,d] of [[8.65,8.85,.14],[9.52,9.69,.22],[9.69,10.04,.36],[10.96,11.17,.21]])
     w.box(m.stone,first,last,lo,hi,-.14,d);
+}
+
+// The landing looks directly at the two-bay end of the Pier 31 bulkhead.
+// Port district survey §7 pp. 107–108, August 2024 entrance view and
+// September 2026 street view. Rear spacing and parapet depth estimated.
+// Use a shell here so the lower roof stays inside the three parapets.
+export function landingWing(batch,wall,[a,b,c,d],m,glass){
+  const street=wall(a,d),court=wall(b,a),rear=wall(c,b);
+  const depth=court.length;
+  const plaster=m.stucco.clone();
+  plaster.color.set('#deddd6');
+  plaster.emissive.set('#bcbbb9');
+  plaster.map=plaster.emissiveMap=m.stucco.map.clone();
+  plaster.map.repeat.set(1/10.4,1/5.2);
+  const shade=m.edge.clone();
+  shade.color.set('#898780');
+  const frame=m.frame.clone();
+  frame.color.set('#68655d');
+  const finishes={...m,frame};
+  function elevation(w,piers,door=false){
+    const L=w.length, skin=plaster.clone();
+    skin.userData.wallBasis=[w.tx,w.tz];
+    for(let i=1;i<piers.length;i++){
+      const left=piers[i-1],right=piers[i];
+      const service=door && i===piers.length-1;
+      const single=service || w===court;
+      const a=left+(i===1?.97:.65), b=right-(right===L?.97:.65);
+      w.box(skin,left,right,4.88,6.57,-.47,0);
+      w.box(skin,left,right,8.64,11.06,-.47,0);
+      if(!service)w.box(skin,left,right,.055,.98,-.47,0);
+      for(const upper of [false,true]){
+        const lo=upper?6.57:service?.055:.98, hi=upper?8.64:4.88;
+        const n=(single?1:2)*(upper?2:1);
+        const half=upper?.51:.91;
+        let last=left;
+        for(let j=0;j<n;j++){
+          const x=a+(b-a)*(j+.5)/n, l=x-half, r=x+half;
+          w.box(skin,last,l,lo,hi,-.47,0);
+          dividedSash(w,finishes,glass,l,r,hi,upper,!upper&&service,j);
+          // Recess the wood frames behind the returned stone reveals.
+          for(const u of [l,r-.065])w.box(m.stone,u,u+.065,lo,hi,-.35,-.087);
+          w.box(shade,l,r,hi-.13,hi,-.41,-.08);
+          if(!service||upper)w.box(m.stone,l-.12,r+.12,lo-.13,lo-.045,-.16,.17);
+          last=r;
+        }
+        w.box(skin,last,right,lo,hi,-.47,0);
+      }
+    }
+    for(const x of piers){
+      const a=Math.max(0,x-(x===L?.97:.62)),b=Math.min(L,x+(x===0?.97:.62));
+      w.box(m.edge,a,b,.055,1.04,-.1,.2);
+      for(let j=0;j<12;j++){
+        const y=1.04+j*.635;
+        w.box(m.stone,a,b,y,y+.598,-.04,.15);
+      }
+    }
+    // A deep fascia and stepped shadow courses wrap the corner. The
+    // street and rear runs cover the exposed ends of the short wall.
+    for(const [lo,hi,d,mat] of [[.055,.28,.14,m.edge],[.28,.84,.086,m.stone],
+      [.84,.97,.145,m.edge],[8.64,8.87,.18,m.stone],[9.36,9.54,.15,m.edge],
+      [9.54,9.68,.27,m.stone],[9.68,9.94,.48,m.stone],[9.94,10.06,.53,m.edge],
+      [10.06,10.14,.38,m.stone],[10.96,11.17,.23,m.stone]]){
+      const over=w===court?0:d;
+      const from=w===rear?0:-over, to=w===street?L:L+over;
+      if(w===street && hi<1){
+        // Leave the narrow service threshold free of plinth courses.
+        const mid=(piers.at(-2)+L)/2-.16;
+        w.box(mat,from,mid-.48,lo,hi,-.09,d);
+        w.box(mat,mid+.48,to,lo,hi,-.09,d);
+      }else w.box(mat,from,to,lo,hi,-.09,d);
+    }
+  }
+  elevation(street,[0,11.48,street.length],true);
+  elevation(court,[0,court.length/2,court.length]);
+  elevation(rear,[0,rear.length/2,rear.length]);
+
+  const membrane=m.roof.clone();
+  membrane.map=new THREE.TextureLoader().load(new URL('./textures/pier-17-roof-finish.webp',import.meta.url).href);
+  membrane.map.colorSpace=THREE.SRGBColorSpace;
+  membrane.map.wrapS=membrane.map.wrapT=THREE.RepeatWrapping;
+  membrane.map.repeat.set(.14,.18);
+  membrane.map.rotation=Math.atan2(-street.tz,street.tx);
+  membrane.userData.groundTiling=true;
+  const L=street.length;
+  for(const d of [.42,depth-.42]){
+    const point=(u,z,h)=>street.point(u,h,-z);
+    batch.quad(membrane,point(.42,d,10.21),point(L,d,10.21),
+      point(L,depth/2,10.39),point(.42,depth/2,10.39));
+    const inner=d<depth/2?d+.21:d-.21;
+    batch.quad(m.edge,point(.42,d,10.5),point(L,d,10.5),
+      point(L,inner,10.2),point(.42,inner,10.2));
+  }
+  street.box(m.edge,L-.16,L,10.18,11.1,-depth,-.42);
+  // Low rectangular covers lie below the coping in the overhead view.
+  // Their heights and spacing are estimated from the parapet width.
+  for(const u of [4.1,9.6]){
+    street.box(shade,u-1.83,u+1.83,10.24,10.54,-6.52,-4.76);
+    street.box(m.edge,u-1.9,u+1.9,10.54,10.63,-6.61,-4.67);
+  }
 }

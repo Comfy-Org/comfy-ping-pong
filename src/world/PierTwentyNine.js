@@ -34,7 +34,7 @@ import {allowMarinaPark,buildMarinaPark,marinaParkZone} from './SidneyRudyPark.j
 import {surveyedTracks} from './ChestnutStreetcar.js';
 import {pier31WheelGuards} from './Pier31Entrance.js';
 import {buildPier29Stonework,pier29Glass,pier29Finishes,pier29Facade,pier29Wing} from './Pier29Stonework.js';
-import {buildPier31Pavilion,pier31Finishes,pier31Wing,northPointArchStones,northPointEntrancePier} from './Pier31Facade.js';
+import {buildPier31Pavilion,pier31Finishes,pier31Wing,landingWing,northPointArchStones,northPointEntrancePier} from './Pier31Facade.js';
 import {beam,turned,muniShelter} from './WaterfrontFixtures.js';
 
 const axis=[.98091,.19448];
@@ -969,7 +969,10 @@ function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb
   const landingEnd=landingStart+1;
   const corner=walk.findLastIndex(([u])=>u===south35[0]);
   const entry=walk.findLastIndex(([u])=>u===walk[landingStart][0]);
-  ground.floor(concrete,[...walk.slice(northLip,landingStart+1),...walk.slice(entry,northWall+1)].map(xy),high);
+  const approach=walk.findIndex(([u])=>u===-1297.76);
+  const inside=walk.findLastIndex(([u])=>u===walk[approach][0]);
+  ground.floor(concrete,[...walk.slice(northLip,approach+1),...walk.slice(inside,northWall+1)].map(xy),high);
+  ground.floor(paving.walk,[...walk.slice(approach,landingStart+1),...walk.slice(entry,inside+1)].map(xy),high);
   // Turn the joint square to the Pier 35 wall at its south corner,
   // outside the crossing. Keep the surveyed bend in the sidewalk.
   const a=walk[landingStart],b=walk[landingEnd];
@@ -1258,10 +1261,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // Carry the asphalt shoulder and both slopes of the stripe along
   // the actual curved edge instead of leaving a raised painted ribbon.
   let previous;
-  for(const u of stations){
-    const outer=ordinate(outside,u),inner=ordinate(inside,u);
-    const blend=THREE.MathUtils.smoothstep(inside[0][0]-u,0,4)
-      *THREE.MathUtils.smoothstep(u-inside.at(-1)[0],0,4);
+  function laneRow(u,outer,inner,blend){
     const high=-.077+.012*blend;
     const section=[[outer-.46,-.09],[outer-.13,high+.004,landingRoad],
       [outer,high+.004,m.trim],[outer+.07,high,landingLane],
@@ -1271,7 +1271,24 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       ground.quad(section[j][2],previous[j-1],row[j-1],row[j],previous[j]);
     previous=row;
   }
+  // Grade the straight approach with the same section as the bend.
+  // Share the final row at the spline joint, where both falls level out.
   const palmEnd=first-2, bayJoint=last+1;
+  for(let i=first-2;i<first;i++){
+    const [a,b]=curb[i-1],[x,z]=curb[i];
+    const steps=Math.ceil((a-x)/1.5);
+    for(let j=0;j<steps;j++){
+      const u=THREE.MathUtils.lerp(a,x,j/steps),v=THREE.MathUtils.lerp(b,z,j/steps);
+      const blend=THREE.MathUtils.smoothstep(curb[first-3][0]-u,0,5)
+        *THREE.MathUtils.smoothstep(u-curb[first-1][0],0,6);
+      laneRow(u,v-1.72,v-.38,blend);
+    }
+  }
+  for(const u of stations){
+    const blend=THREE.MathUtils.smoothstep(inside[0][0]-u,0,4)
+      *THREE.MathUtils.smoothstep(u-inside.at(-1)[0],0,4);
+    laneRow(u,ordinate(outside,u),ordinate(inside,u),blend);
+  }
   landingMedian(fill,baySurface.median,ramp,curb[palmEnd][0],curb[last][0],curb[bayJoint][0]);
   // The curb changes direction inside the Bay Street ramp. Clip
   // the approach to the south jamb, including the green lane, gutter
@@ -1375,13 +1392,10 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     if(!landingBend && !besidePier35){
       // At the landing bend the green lane already follows the spline.
       const lane=oppositeArch?street:cycleway;
-      if(alongLanding){
-        // The green treatment marks the entry. Carry dark paving to
-        // the Bay crossing and the concrete pan along the entire block.
-        fill(pavingBand(-1.65,-.417),-.077,i===bayJoint?landingRoad:landingLane);
+      if(i===bayJoint){
+        fill(pavingBand(-1.65,-.417),-.077,landingRoad);
         fill(pavingBand(-.417,-.38),-.077,seal);
-      }
-      else fill(band(oppositeArch?-1.96:-1.72,oppositeArch?-.64:-.16),-.077,lane);
+      }else if(!alongLanding)fill(band(oppositeArch?-1.96:-1.72,oppositeArch?-.64:-.16),-.077,lane);
     }
     if(oppositeArch){
       // Trim the two stripes perpendicular to the Chestnut crossing.
@@ -1425,13 +1439,13 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     }
     if(oppositeArch){
       curbLip(a,b);
-    }else if(alongLanding){
-      // Join the green lane to the curb with a shallow concrete pan.
+    }else if(i===bayJoint){
+      // Join the asphalt lane to the curb with a shallow concrete pan.
       // Match the existing grades at the gutter and lane. The white
       // stripe and asphalt taper sit outside the riding surface.
       course(-2.18,-.09,-1.85,-.073,landingRoad);
       fill(pavingBand(-1.85,-1.72),-.073,m.trim);
-      course(-1.72,-.073,-1.65,-.077,i===bayJoint?landingRoad:landingLane);
+      course(-1.72,-.073,-1.65,-.077,landingRoad);
     }else if(besidePier35){
       // Sweep the granite, gutter, cycle lane and stripe together.
       // The same section at the survey vertex closes the north bend.
@@ -1443,7 +1457,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
         terminalCurb(a,splice);
         terminalCurb(splice,marinaPlan.street[0]);
       }else terminalCurb(a,b);
-    }else if(i<first || i>last){
+    }else if(!alongLanding && !landingBend){
       const f=wall(xy(a),xy(b));
       f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
     }
@@ -1546,7 +1560,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const facade=wall(xy(site(0,0)),xy(site(1,0)));
   const glass=new CurtainWallGlazing([reflectionBox(shed29.map(xy),9.8)],{steelSash:true,waterLevel:-2.2});
   const pier31=pier31Finishes(m,solid);
-  pier31Wing(facade,pier31,glass,[-149.29,-138.32,-133.60],1);
+  const wing31=[site(-149.80,0),site(-149.80,11.28),site(-133.60,11.28),site(-133.60,0)];
+  landingWing(batch,wall,wing31.map(xy),pier31,glass);
   // Three existing Pier 31 bays and eight Pier 29 bays share this run.
   // Keep the truck openings on their surveyed stations. Compress the bay
   // against the arch to the width of the pedestrian bay opposite.
@@ -1655,26 +1670,10 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // Tuck the water beneath the bearing caps at the two quay corners.
   batch.floor(sea,[landing.building[5],[-1406.8,-14.3],[-1330.4,13.1],southEnd,
     [southEnd[0]-88,southEnd[1]+225],[bayEnd[0]-88,bayEnd[1]+225],bayEnd].map(xy),-2.2);
-  buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,m.trim,curb);
+  buildAlcatrazLanding(batch,ground,wall,solid,parent,concrete,m.trim,curb,wing31);
   const b=landing.building;
   const glass33=new CurtainWallGlazing([reflectionBox(shed31.map(xy),9.82)],{steelSash:true});
   buildPier33Bulkhead(batch,wall,solid,parent,b.map(xy),sharedFinish,glass33,frontageWalk);
-  // Turn the two-storey bulkhead around the service court. The August
-  // street view establishes the end bay. Estimate two repeats on the
-  // oblique rear face, with room for the recessed sash ahead of the shell.
-  const rearDepth=11.28;
-  const return31=wall(xy(site(-149.80,rearDepth)),xy(site(-149.80,0)));
-  const rear31=wall(xy(site(-133.60,rearDepth)),xy(site(-149.35,rearDepth)));
-  windowWing(return31,m,glass33,0,return31.length,1);
-  windowWing(rear31,m,glass33,0,rear31.length,2);
-  for(const w of [return31,rear31]){
-    // Close the 45 cm return and lap the projecting cornice at the corner.
-    const end=w===rear31?w.length+.45:w.length;
-    for(const [lo,hi,d] of [[8.86,9.02,.12],[9.62,9.85,.21],[9.86,10.13,.35],[10.99,11.17,.20]])
-      w.box(m.trim,0,w===rear31?end+d:end,lo,hi,-.1,d);
-    w.box(sharedFinish.edge,0,end,.052,.81,-.03,.055);
-    w.box(sharedFinish.stone,0,end,.81,.95,-.03,.10);
-  }
   // Reuse the same concrete and corrugated steel on both sides of
   // the landing. Only Pier 33 tapers inland of the waterfront.
   const shed=shedMaterials(solid);
@@ -1694,6 +1693,11 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // Close the triangular gap between the apron and the fenced court.
   // This is a service surface only, outside the public walk.
   batch.floor(slip.apron,[[-1330.4,13.1],[-1317.7,-19.6],shed31[3]].map(xy),.051);
+  // The rectangular bulkhead and the skewed service yard do not
+  // share an edge. Back the paving up to the foundation and the shed
+  // dogleg, below the walk grade and behind the existing fence.
+  batch.floor(slip.apron,[site(-151,-1),site(-133,-1),shed31[5],
+    shed31[4],shed31[3],[-1317.7,-19.6],[-1330,-34]].map(xy),.046);
   buildPier35(batch,ground,wall,parent,m,glass33,terminalWalk,solid);
   glass33.finish(parent,'Pier 33 and 35 bulkhead glazing');
   const yardGlass=new CurtainWallGlazing([reflectionBox(plazaPlan.terminal.map(xy),12.5)],{steelSash:true});
@@ -1702,6 +1706,16 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   const head=wall(xy(shed29[8]),xy(shed31[0]));
   const link=[shed29[8],shed31[0],site(-103,10.8),site(-16,10.8)].map(xy);
   freightHall(batch,head,link,shed,yardGlass);
+  // Close the triangular roof between the skewed shed, storage hall
+  // and the rear of the pavilion. Fall toward the shed's 8.94 m roof.
+  const roofPoint=([u,v],y)=>{
+    const [x,z]=xy([u,v]);
+    return [x,y,z];
+  };
+  const heel=roofPoint(shed31[5],8.94), apex=roofPoint(shed31[0],8.94);
+  const high=roofPoint(site(-103,10.8),9.82);
+  batch.triangle(slip.roof,heel,apex,high);
+  batch.quad(slip.concrete,heel,high,roofPoint(site(-103,10.8),.05),roofPoint(shed31[5],.05));
 
   // Return along OSM coastline 43008440. Stop at the existing terminal
   // apron, with no new walk polygon or change to the outside boundary.
@@ -1723,8 +1737,8 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // piers, meeting the cruise plaza water sheet exactly at -1240.
   batch.floor(solid('#71929b'),[[-1240,18],shed31[0],shed31[1],
     [-1361.96,279.06],[-1240,279.06]].map(xy),-2.2);
-  const roofPlan=[site(-149.29,10.8),site(-16,10.8),shed29.at(-1),shed29[0],
-    site(38.17,.38),site(-149.29,.38)];
+  const roofPlan=[site(-133.60,10.8),site(-16,10.8),shed29.at(-1),shed29[0],
+    site(38.17,.38),site(-133.60,.38)];
   for(const [ring,h] of [[roofPlan,10.95],[shed29,6.86]]){
     const isFreight=ring===shed29;
     if(isFreight){
