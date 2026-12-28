@@ -1783,7 +1783,7 @@ test('return hysteresis keeps searching past the nominal near boundary for close
   assert.equal(row.geometry, source);
 });
 
-test('a stationary shadow caster keeps its LOD across turns until the camera or light moves', () => {
+test('a stationary shadow caster keeps its LOD across turns and rechecks its range on movement', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), chunks = new CityChunks(scene, []);
   const source = panel(), row = new InstancedMesh(source, undefined, 3);
   row.setMatrixAt(0, new Matrix4().makeTranslation(0, 0, -30));
@@ -1811,7 +1811,7 @@ test('a stationary shadow caster keeps its LOD across turns until the camera or 
   assert.equal(row.geometry, source);
   assert.equal(draw(0.1, 0), 0);
   assert.equal(draw(0.2, 0), 0);
-  assert.ok(draw(0.2, -5) > 0);
+  assert.equal(draw(0.2, -5), 1, 'only the near caster needs a distance check');
   assert.equal(row.geometry, source, 'the outward boundary is inclusive');
   draw(0.2, -5.01);
   assert.notEqual(row.geometry, source);
@@ -1826,6 +1826,59 @@ test('a stationary shadow caster keeps its LOD across turns until the camera or 
   assert.equal(row.count, 1);
   assert.notEqual(row.geometry, source);
   stop();
+});
+
+test('a cached caster skips the mid boundary when near and mid share geometry', () => {
+  const source = new BoxGeometry().toNonIndexed(), row = new InstancedMesh(source, undefined, 2);
+  row.setMatrixAt(0, new Matrix4().makeTranslation(0, 0, -35));
+  row.setMatrixAt(1, new Matrix4().makeTranslation(0, 0, 15));
+  const update = staticInstances(row, { midAt: 10, farAt: 20, hysteresis: 2 }, true);
+  const view = new Frustum(), sun = new Frustum().setFromProjectionMatrix(
+    new Matrix4().makeOrthographic(-2, 2, 2, -2, -16, -14));
+  const pass = { view, sunRevision: 1, visibilityRevision: 0 };
+  const draw = z => {
+    view.setFromProjectionMatrix(new Matrix4().makeOrthographic(-2, 2, 2, -2, 1 - z, 50 - z));
+    pass.positionChangedAt = pass.cameraChangedAt = ++pass.visibilityRevision;
+    let reads = 0;
+    update(view, sun, { x: 0, get z() { reads++; return z; } }, pass);
+    return reads;
+  };
+  draw(0);
+  assert.equal(draw(-7.5), 1);
+  assert.equal(row.geometry, source);
+  draw(-7.51);
+  assert.notEqual(row.geometry, source);
+});
+
+test('a height change can replace the near caster or release the tier', () => {
+  const source = panel(), row = new InstancedMesh(source, undefined, 3);
+  row.setMatrixAt(0, new Matrix4().makeTranslation(0, 0, -35));
+  row.setMatrixAt(1, new Matrix4().makeTranslation(0, 0, 0));
+  row.setMatrixAt(2, new Matrix4().makeTranslation(0, 15, 0));
+  const update = staticInstances(row, {
+    midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3, includeHeight: true,
+  }, true);
+  const view = new Frustum(), sun = new Frustum().setFromProjectionMatrix(
+    new Matrix4().makeOrthographic(-2, 2, 18, -2, -1, 1));
+  const pass = { view, sunRevision: 1, visibilityRevision: 0 };
+  const draw = y => {
+    view.setFromProjectionMatrix(new Matrix4().makeOrthographic(-2, 2, y + 40, y - 40, 1, 50));
+    pass.positionChangedAt = pass.cameraChangedAt = ++pass.visibilityRevision;
+    let reads = 0;
+    update(view, sun, { x: 0, y, get z() { reads++; return 0; } }, pass);
+    return reads;
+  };
+  draw(0);
+  assert.equal(draw(13), 1, 'the first caster reaches the inclusive outward boundary');
+  assert.ok(draw(13.01) > 1, 'search again when the first caster leaves near range');
+  assert.equal(row.geometry, source, 'the second caster still needs near detail');
+  assert.equal(draw(28), 1, 'recheck the replacement caster');
+  draw(28.01);
+  assert.notEqual(row.geometry, source);
+  draw(23.01);
+  assert.notEqual(row.geometry, source);
+  draw(23);
+  assert.equal(row.geometry, source, 'the second caster reaches the return boundary');
 });
 
 test('a fixed camera keeps its LOD until a shadow-only instance needs more detail', () => {
