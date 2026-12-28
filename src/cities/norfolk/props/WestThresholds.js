@@ -1,5 +1,6 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { driveSill } from './EastCorners.js';
+import { banks } from './WalkRuns.js';
 
 // The parking cuts are overpainted with asphalt. Use the late paving
 // layer for the dropped sills so the approach flags stay visible.
@@ -68,9 +69,57 @@ export function freemasonDrive({ paving, crossingBed, setts, tables }, mass, dri
   driveSill({ crossingBed }, mass, start, finish, left, right);
   setts.shape([point(-3.77, -4.11), right, left, point(-3.75, 2.23)]);
   paving.sill(point(-3.75, 2.23), left);
-  paving.gutter({ stations: [d => point(-3.89 - d, -3.82), d => point(-3.75 - d, 2.23)] });
   tables.shape([at(length, -1.2), right, point(3.59, -9), point(7.16, -9), at(length, 1.2)]);
   crossingBed.shape([point(7.26, -1.9), point(7.26, 1.9), point(10.48, 1.9), point(10.48, -1.9)]);
+}
+
+// West of Yarmouth the mapped brick walk passes the workshop on
+// one side and the recessed stoop on the other. Stay on the town side
+// of the service drive where the street leaves the survey.
+export function freemasonFronts(surfaces, street, drive, workshop) {
+  const { mass, borders, paving, clay, grass, gardens } = surfaces;
+  const at = street.point;
+  const lane = edgeFrame(drive.pts[1], drive.pts[2]);
+  const kerb = (t, d = 0) => lane.point(t, -drive.width / 2 - d);
+
+  // Round the rear corner of the driveway apron. The channel turns
+  // with the standing stones, beyond the full width of the crossing.
+  const arc = paving.returnGutter(kerb(2.24, 1.65), kerb(2.24), kerb(3.89));
+  banks(mass, borders, [...arc, kerb(lane.length)], 0, [-1]);
+  paving.gutter({ stations: [d => kerb(3.89, d), d => kerb(lane.length, d)] });
+  const verge = [kerb(3.44, 1.25), kerb(3.44, 5.23), kerb(7.12, 5.23),
+    kerb(7.12, 0.72), kerb(4.12, 0.72)];
+  grass.shape(verge);
+  clay.shape([kerb(1.17, 0.38), ...arc, kerb(lane.length),
+    at(8.84, 13.48), at(9.06, 7.1)], [verge]);
+  paving.sill(verge[1], verge[0]);
+  paving.sill(verge[2], kerb(3.12, 5.23));
+  gardens.bed(kerb(3.98, 1.69), kerb(6.81, 1.69));
+
+  // The paired doors occupy the second of the two shop bays.
+  // Centre their stone landing on the glazing.
+  const wall = edgeFrame(workshop.ring[7], workshop.ring[0]);
+  const door = wall.length * 0.75;
+  clay.shape([wall.point(0), wall.point(wall.length), at(8.7, 7.1), at(19.5, 7.32)]);
+  const entry = edgeFrame(wall.point(door, 0.13), wall.point(door, 4.09));
+  paving.trim.landing({ at: entry.point, length: entry.length, width: 2.68 });
+  gardens.bed(wall.point(0.84, 1.47), wall.point(5.64, 1.47));
+  paving.sill(wall.point(0.33), wall.point(0.33, 2.58));
+  paving.sill(wall.point(0.01, 2.58), wall.point(6.31, 2.58));
+  paving.sill(wall.point(5.99, 2.58), wall.point(5.99));
+
+  // A curbside band of set brick continues to the tree well. Leave
+  // the stoop path open and key the garden edge into its two jambs.
+  clay.shape([at(-1.84, -4.13), at(19.75, -4.04), at(21.05, -6.01),
+    at(20.87, -10.12), at(18.02, -10.91), at(16.52, -9.07), at(-1.49, -9.99)]);
+  const garden = edgeFrame(at(5.07, -9.66), at(16.52, -9.07));
+  const { point, length } = garden;
+  paving.sill(point(0), point(length));
+  paving.sill(at(-1.49, -9.99), at(3.06, -9.74));
+  grass.shape([point(0, 0.32), point(length, 0.32), at(17.66, -11.48),
+    at(16.14, -15.73), at(5.22, -15.14)]);
+  gardens.bed(point(0.49, -1.21), point(6.77, -1.21));
+  gardens.bed(point(7.18, -1.21), point(length - 0.43, -1.21));
 }
 
 // The Mews narrows at each projecting bay. Follow the recessed

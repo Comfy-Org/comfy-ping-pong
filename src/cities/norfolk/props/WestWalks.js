@@ -5,7 +5,7 @@ import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
 import { sillStones } from './EastCorners.js';
 import { freemasonLane, garageWalk, laneMouths, mewsLane } from './WestLanes.js';
-import { freemasonDrive, mewsBays, parkingCuts } from './WestThresholds.js';
+import { freemasonDrive, freemasonFronts, mewsBays, parkingCuts } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
@@ -106,7 +106,14 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const terrace = [[-460.5, 276.74], [-499.5, 295.56]];
   const rowCurbs = run(freemason, terrace);
   run(freemason, [[-452.5, 273.8], f[4], [-460.5, 276.74]], [1]);
-  const driveCurbs = run(freemason, [[-515, 302.77], [-529.4, 309.22]]);
+  // Only the workshop side drops at the drive. Continue the stoop
+  // curb and its channel to the end of the brick apron opposite.
+  const westBlock = edgeFrame(f[6], f[5]);
+  const approach = [[-515, 302.77], [-529.4, 309.22]];
+  const driveCurbs = [
+    ...run(freemason, approach, [-1]),
+    ...run(freemason, [...approach, westBlock.point(-1.84, -0.08)], [1]),
+  ];
   run(freemason, [[-536.4, 312.55], [-548, 318.4]]);
   run(yarmouth, [[-494.8, 417.9], y[2], [-481.41, 365.5]]);
   const bend = [[-482.94, 352.4], y[5], [-491.9, 331.4]];
@@ -275,7 +282,10 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   paving.sill(bay[7], bay[8]);
   const surfaces = { paving, setts, tables, clay, crossingBed, bars };
   mewsBays(surfaces, mouth, mews.width, bay);
-  freemasonDrive(surfaces, mass, road(20587798), paths.get(1215394610).pts);
+  const service = road(20587798);
+  freemasonDrive(surfaces, mass, service, paths.get(1215394610).pts);
+  const workshop = plan.buildings.find(b => b.id === 407401931);
+  freemasonFronts({ ...surfaces, mass, borders, grass, gardens }, westBlock, service, workshop);
   laneMouths(surfaces, { drive: road(400685133), alley, lane, y, m });
   for (const along of [f[4], f[6]]) {
     for (const across of [y[6], y[8]]) paving.corner(f[5], along, across);
