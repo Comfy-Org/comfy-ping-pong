@@ -310,6 +310,13 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           block = blocks[start / BLOCK];
           const blockSlot = runs.length + start / BLOCK;
           blockMask = boundMask(clip, view, block, batchMask, cameraHint, cameraMasks, blockSlot, reuseMasks);
+          // Every member is already in the camera prefix. A moving light
+          // cannot add casters here, so advance past all runs at once.
+          if (blockMask === 0 && reuseLOD) {
+            end = Math.min(start + BLOCK, limit);
+            count += end - start;
+            continue;
+          }
           sunBlockMask = blockMask !== 0
             ? boundMask(clipSun, shadow, block, sunBatchMask, sunHint, masks, blockSlot, reuseSunMasks) : -1;
           if (blockMask < 0) cameraHint = -blockMask;

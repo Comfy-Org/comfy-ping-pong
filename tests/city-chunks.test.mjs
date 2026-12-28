@@ -1290,6 +1290,22 @@ test('moving casters preserve camera order across gaps and a fully visible run',
   stop();
 });
 
+test('a moving light preserves camera order across contained blocks and a short final block', () => {
+  const { draw, stop } = watchPostRow([
+    ...Array(64).fill(-20),
+    ...Array(64).fill(0),
+    ...Array.from({ length: 64 }, (_, i) => i % 2 ? 20 : 0),
+    ...Array(13).fill(0),
+  ]);
+  draw(0, -20);
+  draw(0, 20);
+  draw(0, 40);
+  draw(0, -20);
+  draw(20, 0); // after a cut the previously contained blocks cast shadows
+  draw(20, -20);
+  stop();
+});
+
 test('fixed camera counts carry across clipped runs missed by a moving light', () => {
   const xs = [
     0, -20, 1, -20, -20, 0, -20, -20,
