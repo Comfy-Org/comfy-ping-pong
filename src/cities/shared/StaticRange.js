@@ -256,7 +256,10 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // Three can move the light after the scene update. Only use a saved
     // shadow cut when the live planes still match the union's snapshot.
     const cacheCamera = preparedView && frustum === preparedView;
-    if (cacheCamera && cameraLo !== undefined) return draw(cameraLo, cameraHi);
+    if (cacheCamera && cameraLo !== undefined) {
+      // An empty camera cut starts at the end of the current union.
+      return cameraLo === cameraHi ? draw(hi, hi) : draw(cameraLo, cameraHi);
+    }
     const cacheSun = preparedView && !cacheCamera && watched.visibilityRevision === preparedRevision;
     if (cacheSun && sunLo !== undefined && watched.matchesSun(frustum)) return draw(sunLo, sunHi);
     const first = seek(lo, hi, 1, frustum, null, startHit);
@@ -298,7 +301,11 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // camera-only and union draws even when both frustums stay fixed.
     const revision = pass?.view === view ? (shadow ? pass.visibilityRevision : pass.viewRevision) : undefined;
     if (revision === undefined || view !== preparedView || revision !== preparedRevision || !!shadow !== hadShadow) {
-      cameraLo = sunLo = undefined;
+      // Every union contains the entire camera cut, even when the light
+      // moves either endpoint. Only shadow unions store visibilityRevision.
+      const sameCamera = hadShadow && view === preparedView && preparedRevision >= pass?.cameraChangedAt;
+      if (!sameCamera) cameraLo = undefined;
+      sunLo = undefined;
       lo = seek(0, boxes.length, 1, view, shadow);
       firstInView = watched?.view === view ? cameraHit : undefined;
       hi = lo === boxes.length ? lo : seek(boxes.length - 1, lo, -1, view, shadow) + 1;
