@@ -29,7 +29,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
 
   // Each light spans two real jamb positions. This also closes the
   // oblique returns where the recessed lower ring meets a door bank.
-  function pane(a, left, right, bottom, top, tint, sill = false) {
+  function pane(a, left, right, bottom, top, tint) {
     const [x, , z] = at(a, left, 0);
     const [u, , v] = at(a + arc, right, 0);
     const w = Math.hypot(x - u, z - v);
@@ -43,7 +43,54 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     sheet.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     const mx = (x + u) / 2, mz = (z + v) / 2;
     panes.add(sheet, mx, (top + bottom) / 2, mz, yaw);
-    if (sill) reveals.box(w + 0.02, bottom, 0.31, mx, 0, mz, yaw);
+    return { x: mx, z: mz, w, yaw };
+  }
+
+  // Keep the sill parallel to its own sheet, including the two angled
+  // lights at a vestibule. Local +X points towards the first post.
+  function fixedFrame({ x, z, w, yaw }, primary) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const strip = (parts, u, y, out, width, h, d) =>
+      parts.box(width, h, d, x + c * u + s * out, y, z - s * u + c * out, yaw);
+    const offset = primary ? -0.021 : 0.021;
+    const span = w - 0.138;
+    reveals.box(w + 0.02, sill, 0.31, x, 0, z, yaw);
+    // A recessed shoe, sloped pan and folded drip. Stop the bright
+    // edge at each jamb and leave a pair of weeps below the gasket.
+    strip(fins, offset, 0.022, 0.16, span, 0.053, 0.034);
+    strip(fins, offset, sill - 0.038, 0.092, span, 0.094, 0.204);
+    const pan = new THREE.BoxGeometry(span, 0.028, 0.184).rotateX(0.17);
+    metal.add(pan, x + c * offset + s * 0.104, sill + 0.083, z - s * offset + c * 0.104, yaw);
+    strip(metal, offset, sill + 0.021, 0.196, span, 0.052, 0.024);
+    for (const side of [-1, 1]) {
+      strip(frames, offset + side * (span / 2 - 0.17), sill + 0.038, 0.21, 0.105, 0.018, 0.009);
+    }
+    strip(fins, offset, head - 0.112, 0.039, span, 0.112, 0.138);
+    strip(metal, offset, head - 0.099, 0.111, span, 0.026, 0.027);
+  }
+
+  // The soffit turns on the radial joints, independent of the glass
+  // chord. Taper the timber lining into the shallower door returns.
+  function soffit(a, left, right, j) {
+    const tray = new THREE.BoxGeometry(1, 0.042, 1);
+    const p = tray.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      const first = p.getX(k) > 0;
+      const angle = first ? a + 0.012 / radius : a + arc - 0.012 / radius;
+      const depth = p.getZ(k) > 0 ? 0.123 : (first ? left : right) - 0.094;
+      const [u, , v] = at(angle, depth, 0);
+      p.setXYZ(k, u, head - 0.018 + p.getY(k), v);
+    }
+    tray.computeVertexNormals();
+    canopy.add(tray);
+    // Match the recessed bronze bezels over the doors.
+    if (j === 1 || j === PANES - 2) {
+      const disc = (batch, r, y, h) => batch.add(new THREE.CylinderGeometry(r, r, h, 12),
+        ...at(a + arc / 2, 0.38, head - y));
+      disc(fins, 0.123, 0.048, 0.028);
+      disc(metal, 0.102, 0.065, 0.01);
+      disc(light, 0.077, 0.071, 0.005);
+    }
   }
 
   // The seating bowl flares out over the upper concourse. Keep the
@@ -82,7 +129,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
 
   // A folded bronze fascia wraps the slab from door to door. The dark
   // return beneath it bridges the setback of the lower curtain wall.
-  const head = 3.29;
+  const sill = 0.2, head = 3.29;
   profile(fins, [[1.68, head], [0.07, head], [0.07, head + 0.12],
     [0.21, head + 0.12], [0.21, GALLERY - 0.1], [0.08, GALLERY - 0.1],
     [0.08, GALLERY - 0.048], [0.31, GALLERY + 0.025], [1.68, GALLERY + 0.025]]);
@@ -158,10 +205,21 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
       box(metal, a, nose, head, primary ? 0.11 : 0.065, bladeHead - head, 0.032);
       box(frames, a, 1.18, GALLERY, 0.075, 1.07, 0.075);
       if (!entry) {
-        pane(a, jamb(j), jamb(j + 1), 0.2, head, tint * 0.68, true);
-        const depth = primary ? 0.56 : 0.32;
-        box(fins, a, jamb(j), 0, primary ? 0.16 : 0.078, head, depth);
-        box(metal, a, jamb(j) - depth / 2, 0.04, primary ? 0.116 : 0.064, head - 0.04, 0.046);
+        const startDepth = jamb(j), endDepth = jamb(j + 1);
+        fixedFrame(pane(a, startDepth, endDepth, sill, head, tint * 0.68), primary);
+        soffit(a, startDepth, endDepth, j);
+        const depth = primary ? 0.56 : 0.32, face = startDepth - depth / 2;
+        box(fins, a, startDepth, 0, primary ? 0.16 : 0.078, head, depth);
+        box(metal, a, face, 0.04, primary ? 0.116 : 0.064, head - 0.04, 0.046);
+        // Wrap the foot and head of the post without advancing the
+        // glazing line. Broad posts also anchor the two rails inside.
+        const cover = primary ? 0.19 : 0.107;
+        box(fins, a, face + 0.082, 0.016, cover, 0.286, 0.24);
+        box(metal, a, face + 0.078, 0.302, cover + 0.012, 0.037, 0.27);
+        box(fins, a, face + 0.091, head - 0.16, cover, 0.16, 0.256);
+        if (primary) {
+          for (const y of [0.86, 1.32]) box(metal, a, 0.94, y - 0.019, 0.128, 0.111, 0.218);
+        }
       }
     }
 
