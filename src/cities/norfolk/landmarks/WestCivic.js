@@ -1,3 +1,4 @@
+import { gardenGallery, gardenWalk } from './StudioGarden.js';
 import { topLight } from './Yarmouth.js';
 import { doors } from './NorthTrim.js';
 import { lights } from './StreetFront.js';
@@ -248,7 +249,7 @@ export function studioFrame(mass, glass, f, i) {
   const duke = i === 2, garden = i === 3;
   const a = i === 1 || i === 5 ? w * 0.15 : 0;
   const b = duke || garden ? w : w * 0.85;
-  const l = a + (garden ? 0.32 : 2.6), r = b - (duke ? 0.32 : 2.6);
+  const l = a + (garden ? 0.32 : 2.6), r = b - (duke ? 0.32 : garden ? 1.12 : 2.6);
   const n = Math.round((r - l) / 1.48);
   panel(0, w, 0.36, 7.16, t.slate, 0.03);
   band(a, b, 3.28, 3.89, 0.49, t.lintel);
@@ -269,6 +270,7 @@ export function studioFrame(mass, glass, f, i) {
   band(a, b, 7.21, 7.29, 0.52, t.silver, 0.28);
   band(a, b, 3.21, 3.28, 0.5, t.recess);
   if (duke) gallery(f, r, (r - l) / n);
+  if (garden) gardenGallery(mass, f, r, (r - l) / n);
   for (let j = 1; j < n; j++) {
     const x = l + j * (r - l) / n;
     band(x - 0.034, x + 0.034, 3.89, 6.64, j % 4 ? 0.148 : 0.39, t.slate, 0.051);
@@ -290,8 +292,11 @@ export function studioFrame(mass, glass, f, i) {
   // Low terrace walls stay tight against the Duke frontage. Leave
   // the entrance bay and its neighbouring lights free of planting.
   const pitch = w / Math.round(w / 4.7);
-  const bays = duke ? [[0.4, 3 * pitch], [3 * pitch + 1, 6 * pitch]] : [[2, 12], [16, 29], [31, 41]];
-  studioBeds(mass, f, bays, duke ? 0.87 : 1.68);
+  if (duke) studioBeds(mass, f, [[0.4, 3 * pitch], [3 * pitch + 1, 6 * pitch]], 0.87);
+  else {
+    studioBeds(mass, f, [[2, 12], [16, 24]], 1.68);
+    gardenWalk(mass, f, w - pitch);
+  }
 }
 
 export function studioBeds(mass, f, bays, depth) {

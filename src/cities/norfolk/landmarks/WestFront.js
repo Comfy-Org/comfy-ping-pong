@@ -178,7 +178,8 @@ function studio(mass, glass, f, i, w, front) {
   for (let j = 0; j < n; j++) {
     const x = (j + 0.5) * w / n;
     if (i === 2 && j === 1) continue; // Full brick pier on Duke.
-    studioBay(glass, f, x, w / n, front && j === n - 2, j);
+    const entrance = (front && j === n - 2) || (i === 3 && j === n - 1);
+    studioBay(glass, f, x, w / n, entrance, j);
   }
 }
 
