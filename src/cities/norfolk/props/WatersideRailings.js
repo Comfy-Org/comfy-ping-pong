@@ -8,6 +8,7 @@ import { granbyLampRows } from './LampSites.js';
 
 const BAY = 1.96, FOOT = 0.092, GRIP = 1.035;
 const SHOE_WIDTH = 0.174, SHOE_DEPTH = 0.14, KNEE_X = 0.3;
+const bowedPattern = { feet: [0], infill: bowedInfill };
 const wavePattern = { feet: [0], infill: quayInfill };
 const fanPattern = { feet: [-KNEE_X, KNEE_X], infill: fanInfill };
 
@@ -83,6 +84,32 @@ function scroll(parts, side, { iron, brass, edge }) {
     [boss([[0.022, -0.025], [0.037, -0.021], [0.041, -0.011],
       [0.041, 0.011], [0.037, 0.021], [0.022, 0.025]]), brass],
     [boss([[0, -0.036], [0.023, -0.029], [0.023, 0.029], [0, 0.036]]), edge]);
+  return crest;
+}
+
+function bowedInfill(parts, x, metal, sill, head) {
+  const { iron, edge, brass } = metal;
+  const mid = (head + sill) / 2, rise = (head - sill) / 2;
+  const crest = scroll(parts, x, metal);
+  for (const y of [-1, 1]) {
+    const point = (u, v) => new THREE.Vector3(x * u, mid + y * v, 0);
+    // Spring two short, flared braces from the eye to each rail.
+    // The central opening stays clear on both sides of the casting.
+    const fork = new THREE.CubicBezierCurve3(point(0.037, 0.134),
+      point(0.065, 0.247), point(0.13, 0.304), point(0.295, rise - 0.01));
+    parts.push([new THREE.TubeGeometry(fork, 7, 0.016, 6), edge]);
+    const bow = new THREE.QuadraticBezierCurve3(
+      point(BAY / 2 - 0.022, rise - 0.019), point(0.49, 0.277), point(0.085, 0.102));
+    parts.push([new THREE.TubeGeometry(bow, 6, 0.021, 6), iron]);
+    if (y < 0) continue;
+    // Sweep the upper return from the scroll into the last shoe.
+    // Pin the crown directly below the handrail saddle.
+    const tie = new THREE.QuadraticBezierCurve3(crest, point(0.72, 0.162), bow.getPoint(0.09));
+    const boss = lathe([[0, -0.035], [0.029, -0.029], [0.033, -0.019],
+      [0.033, 0.019], [0.029, 0.029], [0, 0.035]], 8);
+    parts.push([new THREE.TubeGeometry(tie, 7, 0.016, 5), iron],
+      [boss.rotateX(Math.PI / 2).translate(crest.x, crest.y, 0), brass]);
+  }
 }
 
 // A much lighter infill on the river. Two swept bars meet the rolled
@@ -178,7 +205,7 @@ function sillFoot(parts, { iron, edge, brass }, sill, x) {
 function panel(metal, pattern) {
   const { iron, brass, edge } = metal;
   const half = BAY / 2, sill = 0.175, head = 0.881;
-  const mid = (head + sill) / 2, rise = (head - sill) / 2;
+  const mid = (head + sill) / 2;
   const eye = profile => lathe(profile, 20).rotateX(Math.PI / 2).translate(0, mid, 0);
   // The brass crown and iron underside share the two edges of the grip.
   const arc = (first, count) => new THREE.CylinderGeometry(0.038, 0.038, BAY - 0.08, count, 1, true,
@@ -193,13 +220,19 @@ function panel(metal, pattern) {
     [eye([[0.131, 0.028], [0.122, 0.036], [0.103, 0.036], [0.098, 0.026],
       [0.098, -0.026], [0.103, -0.036], [0.122, -0.036], [0.131, -0.028]]), brass],
   ];
-  if (pattern) {
-    for (const x of pattern.feet) sillFoot(parts, metal, sill, x);
-    if (pattern === fanPattern) {
-      const low = mid + 0.14;
-      parts.push([new THREE.BoxGeometry(0.032, head - low, 0.036)
-        .translate(0, (head + low) / 2, 0), iron]);
-    }
+  for (const x of pattern.feet) sillFoot(parts, metal, sill, x);
+  if (pattern === fanPattern) {
+    const low = mid + 0.14;
+    parts.push([new THREE.BoxGeometry(0.032, head - low, 0.036)
+      .translate(0, (head + low) / 2, 0), iron]);
+  } else {
+    // A single turned stem carries the rolled eye down to the shoe.
+    // Stop inside the iron rim, short of the brass lining.
+    parts.push([lathe([[0.022, sill + 0.022], [0.054, sill + 0.029], [0.054, sill + 0.043],
+      [0.027, sill + 0.077], [0.024, mid - 0.184],
+      [0.045, mid - 0.164], [0.045, mid - 0.151], [0.024, mid - 0.139]], 8), iron],
+      [lathe([[0.025, sill + 0.091], [0.035, sill + 0.098],
+        [0.035, sill + 0.117], [0.025, sill + 0.124]], 8), brass]);
   }
   for (const x of [-1, 1]) {
     // Pair the grip supports with the scroll crests below. The
@@ -221,22 +254,7 @@ function panel(metal, pattern) {
       [socket([[0.049, 0.021], [0.049, 0.105]]), iron],
       [socket([[0.049, 0.105], [0.05, 0.12], [0.036, 0.127]]), brass],
     );
-    if (pattern) {
-      pattern.infill(parts, x, metal, sill, head);
-      continue;
-    }
-    scroll(parts, x, metal);
-    for (const y of [-1, 1]) {
-      const point = (u, v) => new THREE.Vector3(x * u, mid + y * v, 0);
-      // Spring two short, flared braces from the eye to each rail.
-      // The central opening stays clear on both sides of the casting.
-      const fork = new THREE.CubicBezierCurve3(point(0.037, 0.134),
-        point(0.065, 0.247), point(0.13, 0.304), point(0.295, rise - 0.01));
-      parts.push([new THREE.TubeGeometry(fork, 7, 0.016, 6), edge]);
-      const bow = new THREE.QuadraticBezierCurve3(
-        point(half - 0.022, rise - 0.019), point(0.49, 0.277), point(0.085, 0.102));
-      parts.push([new THREE.TubeGeometry(bow, 6, 0.021, 6), iron]);
-    }
+    pattern.infill(parts, x, metal, sill, head);
   }
   // Raised lips catch the light on the head and the weathered edge
   // of the sill. Keep the bright strip under the handrail very thin.
@@ -251,7 +269,7 @@ function panel(metal, pattern) {
 
 // The sill sits above the brick. Give it a soft, shallow shadow that
 // narrows into the darker contact patches under the bolted feet.
-function sillShade(shadows, x, z, turn, pitch = BAY) {
+function sillShade(shadows, x, z, turn, pattern, pitch = BAY) {
   const end = pitch / 2 - FOOT * 0.86;
   const contour = w => {
     const neck = 0.47 * w, shoulder = end - 0.21;
@@ -260,6 +278,18 @@ function sillShade(shadows, x, z, turn, pitch = BAY) {
   };
   shadows.patch(x, STREET, z, turn, [[contour(0.032), 0.34], [contour(0.1), 0.18],
     [contour(0.235), 0]], 0.002);
+  // Stamp each contact at the same local offset and stretch as its
+  // casting, including the paired shoes around the quay corners.
+  const scale = pitch / BAY;
+  const plate = pad => {
+    const a = SHOE_WIDTH * scale / 2 + pad, b = SHOE_DEPTH / 2 + pad;
+    return [[-a, -b], [a, -b], [a, b], [-a, b]];
+  };
+  for (const offset of pattern.feet) {
+    const d = offset * scale;
+    shadows.patch(x + d * Math.cos(turn), STREET, z - d * Math.sin(turn), turn,
+      [[plate(0), 0.79], [plate(0.018), 0.41], [plate(0.094), 0]], 0.003);
+  }
 }
 
 // Match the tight contact to the eight flats of the footplate.
@@ -315,18 +345,7 @@ function quayRails(shadows, colliders) {
         const row = fan ? fans : panels;
         const pattern = fan ? fanPattern : wavePattern;
         row.push([cx, cz, turn, pitch / BAY]);
-        sillShade(shadows, cx, cz, turn, pitch);
-        // Match the rectangular footprint after stretching the bay.
-        // Keep the narrow contact distinct from the higher sill's shade.
-        const plate = pad => {
-          const a = SHOE_WIDTH * pitch / (2 * BAY) + pad, b = SHOE_DEPTH / 2 + pad;
-          return [[-a, -b], [a, -b], [a, b], [-a, b]];
-        };
-        for (const offset of pattern.feet) {
-          const [fx, fz] = at((i - 0.5 + offset / BAY) / bays);
-          shadows.patch(fx, STREET, fz, turn, [[plate(0), 0.79],
-            [plate(0.018), 0.41], [plate(0.094), 0]], 0.003);
-        }
+        sillShade(shadows, cx, cz, turn, pattern, pitch);
       }
       // Short boxes around the diagonal returns leave the adjacent
       // paving usable. Subdivide by drift across the dominant axis.
@@ -368,7 +387,7 @@ function granbyRails(shadows, colliders) {
       if (i < bays) {
         const [cx, cz] = at(t + BAY / 2);
         panels.push([cx, cz, turn]);
-        sillShade(shadows, cx, cz, turn);
+        sillShade(shadows, cx, cz, turn, bowedPattern);
       }
     }
     // The verges are nearly north-south. One box covers a whole run,
@@ -400,7 +419,7 @@ export function railingCastings() {
   const iron = lampIron().color, brass = lampBrass().color;
   // Bake a lighter rubbed edge into the same instanced metal batch.
   const metal = { iron, brass, edge: iron.clone().lerp(brass, 0.13) };
-  return { finial: post(metal, true), shaft: post(metal, false), bowed: panel(metal),
+  return { finial: post(metal, true), shaft: post(metal, false), bowed: panel(metal, bowedPattern),
     wave: panel(metal, wavePattern), fan: panel(metal, fanPattern) };
 }
 
