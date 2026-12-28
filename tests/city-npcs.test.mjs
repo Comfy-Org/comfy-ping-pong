@@ -885,6 +885,103 @@ test('out of a narrow place round a corner, the point they follow is out of it b
   assert.equal(runs, 13);
 });
 
+/**
+ * Three sidewalks `width` m wide that meet at a point, as `corner` has them, and the one round the
+ * corner between walls 0.9 m apart from 1 m in to 4 m in: the clear part `over` m to the right of
+ * someone coming through it to the joining, which on a way this wide is well off the middle of it.
+ * Someone comes up to the corner to go in, `lat` to their own right, from `lead` m further off than
+ * 9 m; someone comes the other way from 11 m off, `side` to their own right, to go through it and
+ * leave by the way the first came. The first is the first of the two by who they are: it's the
+ * other who waits, at the far mouth, for someone still round the corner. Returns the nearest the
+ * two came, what happened, how many times the one at the far mouth let go of their wait and took
+ * it up again within a tenth of a second (`relapses`), how far on toward the mouth they came from
+ * where they first waited, while the other was still to come through (`crept`), and whether both
+ * got where they were going. `far`: the two of them far off, as the crowd keeps those nobody is near.
+ */
+function wideCorner({ width, over, side, lat, lead, far = false }) {
+  const graph = new WalkGraph([sidewalk(1, [[0, -30], [0, 0]], { width }), sidewalk(2, [[0, 0], [0, 30]], { width }), sidewalk(3, [[0, 0], [45, 0]], { width })]);
+  const walls = new Obstacles([
+    { minX: 1, maxX: 4, minZ: -over + 0.45, maxZ: 6 }, // (to the right of someone walking -x is -z)
+    { minX: 1, maxX: 4, minZ: -6, maxZ: -over - 0.45 },
+  ]);
+  const crowd = new Crowd({ graph, obstacles: walls, seed: 3, linger: 0, max: 4 });
+  for (const e of graph.edges) if (e) assert.ok(graph.clear(e, walls, 0.28));
+  const ends = (e) => [[e.ax, e.az], [e.ax + e.ex * e.len, e.az + e.ez * e.len]];
+  const edge = (x, z) => graph.edges.find((e) => e && ends(e).some(([px, pz]) => Math.hypot(px, pz) < 0.01) && ends(e).some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.01));
+  const toIt = (e) => (Math.hypot(e.ax, e.az) < 0.01 ? -1 : 1); // (the way along it that ends at the joining)
+  const put = (first, next, back, across) => {
+    const a = crowd.spawn(first, toIt(first) > 0 ? first.len - back : back, toIt(first));
+    a.pref = a.speed = 1.3;
+    a.side = a.lat = across;
+    crowd._carrot(a);
+    a.x = crowd._p.x;
+    a.z = crowd._p.z;
+    a.plan.length = 1;
+    a.pending.length = 0;
+    a.plan.push({ edge: next, dir: -toIt(next), start: first.len });
+    return a;
+  };
+  const going = put(edge(0, -30), edge(45, 0), 9 + lead, lat);
+  const coming = put(edge(45, 0), edge(0, -30), 11, side);
+  let relapses = 0;
+  let crept = 0;
+  let was = false;
+  let letGo = -9; // (the frame they last let go of a wait)
+  let from = null; // (where they first waited)
+  let frame = 0;
+  const nearest = walk(crowd, 30, {
+    walls,
+    tierAt: far ? FAR : null,
+    each: () => {
+      const waits = coming.yielding;
+      if (waits && !was && frame - letGo <= 6) relapses++;
+      if (!waits && was) letGo = frame;
+      if (waits) from ??= coming.x;
+      if (from !== null && going.x < 4.5 && !coming.tight && coming.x > 4) crept = Math.max(crept, from - coming.x);
+      was = waits;
+      frame++;
+    },
+  });
+  return { nearest, events: crowd.events, relapses, crept, through: going.x > 6 && coming.z < -6 };
+}
+
+test('at the mouth of a narrow place, whoever waits for someone still round the corner waits: the step over to their own side is not what lets them off it, a frame at a time', () => {
+  // The one at the far mouth waits, hard over to their own side. And how far to one side of them
+  // the other is, round the corner, is by how far across the path each of them is: their own
+  // step over is in it. (2.5 m to one side was someone on another path beside this one, and
+  // nobody to wait for: the step took them to that, the wait was off, the step with it, a
+  // centimetre back they were waiting again, and so on every frame. Dozens of waits by the
+  // count, coming on toward the mouth all the while. Twice it ended in the mouth of it: brushed
+  // by at 0.46 m by the one coming out, and sent back the way they'd come.)
+  let runs = 0;
+  for (const c of [
+    { width: 4.6, over: 1.5, side: 0.6, lat: 0.9, lead: 2 },
+    { width: 4.6, over: 1.2, side: 1, lat: 0.9, lead: 4 },
+    { width: 4.6, over: 1.2, side: 0.6, lat: 0.9, lead: 6 },
+    { width: 4.6, over: 1.5, side: 0.6, lat: 1.3, lead: 0 },
+    { width: 4.6, over: 0.8, side: 0.6, lat: 1.3, lead: 2 },
+    { width: 3.6, over: 0.8, side: 0.6, lat: 1.3, lead: 0 },
+    { width: 3.6, over: 0.8, side: 0.6, lat: 1.3, lead: 4 },
+    { width: 4.6, over: 1.5, side: 0.6, lat: 0.9, lead: 4 },
+    { width: 4.6, over: 1.5, side: 1, lat: 0.9, lead: 4 },
+    { width: 4.6, over: 1.2, side: 1, lat: 0.9, lead: 0, far: true },
+    { width: 4.6, over: 1.5, side: 1, lat: 0.9, lead: 0, far: true },
+    { width: 3.6, over: 0.8, side: 0.6, lat: 1.3, lead: 0, far: true },
+  ]) {
+    const got = wideCorner(c);
+    const at = `${c.far ? 'far off, ' : ''}${c.width} m wide, the clear part ${c.over} m over, ${c.side} and ${c.lat} across, ${c.lead} m behind`;
+    const ev = got.events;
+    assert.equal(got.relapses, 0, `${at}: let go of the wait and took it up again ${got.relapses} times`);
+    assert.equal(ev.waited, 1, `${at}: one wait, and ${ev.waited} by the count`);
+    assert.ok(got.crept < 0.5, `${at}: came on ${got.crept.toFixed(2)} m while they waited`);
+    assert.ok(got.nearest > 0.55, `${at}: nearest ${got.nearest.toFixed(2)} m`);
+    assert.equal(ev.sidled + ev.wentBack + ev.gaveWay + ev.jammed + ev.squeezed, 0, `${at}: ${JSON.stringify(ev)}`);
+    assert.ok(got.through, `${at}: both through`);
+    runs++;
+  }
+  assert.equal(runs, 12);
+});
+
 test('two whose ways cross: the one with the other on their right lets them by', () => {
   const graph = new WalkGraph([sidewalk(1, [[-40, 0], [0, 0], [40, 0]]), sidewalk(2, [[0, -40], [0, 0], [0, 40]])]);
   const crowd = new Crowd({ graph, seed: 3 });

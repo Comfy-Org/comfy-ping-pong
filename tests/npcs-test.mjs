@@ -654,7 +654,7 @@ if (only.includes('norfolk')) {
         const p = game.explore.lobby.pedestrians;
         const { graph, obstacles } = p;
         const Crowd = p.crowd.constructor;
-        const tally = () => ({ runs: 0, brushed: 0, nearest: Infinity, stood: 0, sidled: 0, wentBack: 0, gaveWay: 0, jammed: 0, late: 0 });
+        const tally = () => ({ runs: 0, brushed: 0, nearest: Infinity, stood: 0, sidled: 0, wentBack: 0, gaveWay: 0, jammed: 0, late: 0, waits: 0, again: 0 });
         const out = { places: 0, near: tally(), far: tally() };
         for (let n = 0; n < graph.nodes.length; n++) {
           const node = graph.nodes[n];
@@ -723,6 +723,11 @@ if (only.includes('norfolk')) {
                     T.gaveWay += crowd.events.gaveWay;
                     T.jammed += crowd.events.jammed;
                     if (!done) T.late++;
+                    // (A wait is counted when it begins. `waits`: the most of them in one meeting,
+                    // and `again`: the meetings with more than four, which is one wait let go of
+                    // and taken up again, over and over.)
+                    T.waits = Math.max(T.waits, crowd.events.waited);
+                    if (crowd.events.waited > 4) T.again++;
                   }
                 }
             }
@@ -744,10 +749,15 @@ if (only.includes('norfolk')) {
       // across the joining (brushed at 0.49 m, or by shoulder first), or the other was let go of
       // into them (face to face, and one went back). And far off, one more by the crossing: level
       // with the one coming out at the far mouth of it, and clear of them, the one who'd waited
-      // there was a step in and sent back. A map with no such place passes.)
-      const short = (T) => T.runs >= 4 && T.brushed === 0 && T.nearest > 0.5 && T.stood === 0 && T.sidled === 0 && T.wentBack === 0 && T.gaveWay === 0 && T.jammed === 0 && T.late === 0;
+      // there was a step in and sent back. And whoever waits, waits: at the far mouth of one of
+      // them, for someone coming up round the corner, the step over to their own side took them
+      // 2.5 m to one side of the other by the count, which was nobody to wait for, and back. A wait
+      // let go of and taken up again every frame or two: in twenty-one of these meetings, five to
+      // thirty-three waits by the count, and a walk on toward the mouth all the while. Four at the
+      // most now, in a meeting where each stops for the other in turn. A map with no such place passes.)
+      const short = (T) => T.runs >= 4 && T.brushed === 0 && T.nearest > 0.5 && T.stood === 0 && T.sidled === 0 && T.wentBack === 0 && T.gaveWay === 0 && T.jammed === 0 && T.late === 0 && T.again === 0;
       check(
-        '[norfolk] where a narrow place opens onto a joining of ways round a corner, whoever comes up to go in waits short of the joining for someone coming out, and whoever is coming out is not stopped in it: nobody is brushed, goes by shoulder first, stands face to face, goes back or is sent back, near or far off',
+        '[norfolk] where a narrow place opens onto a joining of ways round a corner, whoever comes up to go in waits short of the joining for someone coming out, and whoever is coming out is not stopped in it: nobody is brushed, goes by shoulder first, stands face to face, goes back or is sent back, or lets go of a wait and takes it up again over and over, near or far off',
         corner.places === 0 || (short(corner.near) && short(corner.far)),
         JSON.stringify(corner),
       );

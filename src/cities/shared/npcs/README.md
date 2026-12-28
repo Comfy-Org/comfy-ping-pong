@@ -78,6 +78,13 @@ Where there isn't room for two (`Crowd.js`):
   told to wait where there's no room to be passed in, a person a step from it stopped inside it,
   had the right to it after all, and met the other in the middle. Both with somewhere, or neither,
   the one with the lower number goes first, so two never wait for each other.
+  And a wait is a wait, wherever across the path the two of them are. Someone 2.5 m to one side or
+  more is on another path beside this one, and nobody to wait for: but nobody on a person's own
+  way is that, or coming round a bend in it (`_onWay`). How far to one side is by how far across
+  the path each of them is, and the step over to wait is in that count. On a wide walk, at the far
+  mouth of a narrow place, waiting for someone round the corner, the step took a person to 2.5 m:
+  no wait, so no step, and a centimetre back they were waiting again. A wait let go of and taken up
+  every frame or two (dozens by the count), and a slow walk on toward the mouth all the while.
 - **Met in the middle.** With 36 cm of room they turn shoulder first and go by slowly (`turn` on the
   person, which `Figure.js` draws). With less, the one who has come less far into it goes back out
   the way they came, and the other follows them through. A player is never the one to go back.

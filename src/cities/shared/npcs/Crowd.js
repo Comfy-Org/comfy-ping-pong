@@ -119,6 +119,11 @@ import { wet, FUNNEL } from './WalkGraph.js';
  * for met in the middle, one of them was sent back.) Nor have two who are level with each
  * other at the mouth of one, a step into it and a step from out of it, and clear of each other
  * across the path (`LEVEL`): they're by each other, in the room there is there.
+ * Someone on another path beside this one, 2.5 m to one side or more, is nobody to wait for. But
+ * nobody on a person's own way is that (`_onWay`), or coming round a bend in it, however far
+ * across the path the two of them are: a person's own step over to wait is in that count, and at
+ * the mouth of a narrow place it put whoever was round the corner 2.5 m to one side of them. No
+ * wait then, and no step; and a centimetre back, waiting again, every frame or two.
  * The slant is counted along one stretch of the way at a time: round a corner the next stretch
  * lies another way, and its sides aren't to be set against this one's. And it makes a place to
  * wait before only for someone with somewhere to wait: with no place short of it wide enough to
@@ -1016,6 +1021,21 @@ export class Crowd {
   }
 
   /**
+   * Is `o` on `a`'s own way: on the stretch `a` is on, or on one of those ahead of them along it
+   * within sight (`SEEN`)? (With a narrow place between the two of them, that's someone with the
+   * one way through it that `a` has, wherever across the path they are.)
+   */
+  _onWay(a, o) {
+    const { edge } = o.on ?? o.plan[0];
+    if (a.on !== null && a.on.edge === edge) return true;
+    for (const step of a.plan) {
+      if (step.start - a.here > SEEN) break;
+      if (step.edge === edge) return true;
+    }
+    return false;
+  }
+
+  /**
    * Whether `o` has a narrow place between themselves and `a` still, who is waiting short of where
    * ways join (`a.shortJoin`) for them: out of one narrow place into a pocket, with another to
    * come through before the ways meet. By how far along `a`'s way on from the joining they are,
@@ -1488,7 +1508,14 @@ export class Crowd {
       return;
     }
     // A narrow place between us: one at a time. Hard over to my own side, whichever of us it is.
-    if (off >= 2.5) return; // (on some other path beside this one)
+    // (Not for someone on some other path beside this one, 2.5 m to one side or more. Which is
+    // nobody on my own way, `_onWay`, or coming round a bend in it: there's the one narrow place
+    // for the two of us, however far across the path each of us is. And how far across has my
+    // own step over in it. Waiting at the mouth of one for someone round the corner, the step
+    // took me to 2.5 m to one side of them by that count: nobody to wait for, so no wait and no
+    // step, and a centimetre back there they were again. A wait let go of and taken up every
+    // frame or two, and a walk on toward the mouth all the while.)
+    if (off >= 2.5 && (person || !(bend || this._onWay(a, o)))) return;
     a.shift = 9;
     // (In it: or a step from out of it with the point they follow round the corner already,
     // `leaving`, for me to wait for if I'm not in it myself. In it myself, that's not someone
