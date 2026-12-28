@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import plan from './CruisePlazaPlan.json';
 import {pierPoint as xy} from './PierOne.js';
 import {registrationDoor, registrationZone, allowRegistration, buildRegistration} from './CruiseTerminalLobby.js';
-import {allowPassengerWalk,buildPassengerWalk,passengerZone,passengerSlot,pickupAsphalt,
+import {allowPassengerWalk,buildPassengerWalk,passengerZone,passengerSlot,pickupAsphalt,serviceFace,
   westFront,canopyCrest,canopyLift,canopyPanels,pitchedCanopy,canopyGLSL} from './CruisePassengerWalk.js';
 import {allowWaitingCourt,buildWaitingCourt,waitingCourtZone} from './CruiseWaitingCourt.js';
 import {allowParkingWalk,buildParkingWalk,parkingWalkZone} from './CruiseParkingWalk.js';
@@ -450,12 +450,20 @@ function roofEdge(batch,frame,bounds,{metal,dark,trim,membrane,web},west=false){
   const point=(x,z,h)=>frame.point(x,y+rise*(x-a)/(b-a)+h+(west?canopyLift(x,-z):0),z);
   // One section around the exposed perimeter. Stop the inner fold at
   // the light well so neither its coping nor its deck runs through glass.
-  const section=[
+  // The passenger-drive view shows a broad pale face over a dark
+  // undercut. Fold the upper weathering back to the membrane, following
+  // both changes of pitch and mitring into the plaza return.
+  const section=west ? [
+    [0,.17],[-.16,.17,dark],[-.16,.035,metal],[-.10,0,trim],[-.055,0,trim],
+    [-.055,.13,dark],[.045,.13,dark],[.085,.048,metal],[.415,.048,trim],
+    [.435,.13,metal],[.49,.13,dark],[.49,0,metal],[.57,0,trim],
+    [.57,.23,metal],[.24,.26,metal],
+  ] : [
     [0,.17],[-.16,.17,dark],[-.16,0,metal],[-.07,0,trim],[-.07,.145,metal],
     [.40,.145,web],[.40,.205,dark],[.46,.205,dark],[.46,0,metal],
     [.55,0,trim],[.55,.26,metal],[.24,.26,metal],
   ];
-  const spine=9.32;
+  const spine=serviceFace;
   const profiles=section.map(([h,inset])=>{
     const l=a+inset,r=b-inset,f=front-inset,k=back+inset;
     if(west)return [point(spine,k,h),point(l,k,h),point(l,-passengerSlot.end,h),point(l,spring,h),point(l,-.23,h),
@@ -860,7 +868,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const westMaterials={...materials,glass:registrationGlass,blade:solid('#407569'),edge:solid('#a9c5b9')};
   registrationCorner(local,frame,deck,westMaterials,metal,shade);
   buildParkingWalk(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,apronAsphalt,tactile,driveSurface);
-  buildWaitingCourt(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,parent,instanceFixture,banner,deck,tactile);
+  buildWaitingCourt(batch,ground,frame,local,(x,d)=>xy(site(x,d)),solid,parent,instanceFixture,banner,deck,tactile,slabs.map);
   stairFront(local,deck,westMaterials,metal,shade);
   stairLanding(ground,frame,deck,slabs);
   frame.box(concrete,glassLine,15,deck-.14,deck,-.25,0);
@@ -1047,7 +1055,35 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   // in the Public Works view across the pickup drive.
   const web=fasciaWeb(batch,solid);
   const cap={metal,dark,trim:coping,membrane,web};
-  roofEdge(batch,frame,[-1.25,roofStep,-117.8,westFront,11.78,.14],cap,true);
+  // Use the same roll widths on both wings. The west sheet narrows
+  // at the service spine and has a second exposed rim at the light slot.
+  const westDeck=membrane.clone();
+  westDeck.onBeforeCompile=shader=>{
+    shader.uniforms.driveFrame={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
+    shader.vertexShader='uniform vec4 driveFrame; varying vec2 roofUV;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`
+        #include <begin_vertex>
+        vec2 offset=position.xz-driveFrame.xy;
+        roofUV=vec2(dot(offset,driveFrame.zw),dot(offset,vec2(driveFrame.w,-driveFrame.z)));
+      `);
+    shader.fragmentShader='varying vec2 roofUV;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        vec2 p=roofUV;
+        float along=(p.x+.99)/${(hallRight-hallLeft-.52)/12};
+        float aa=max(.001,fwidth(along));
+        float seam=abs(fract(along+.5)-.5);
+        float stripe=(1.-smoothstep(0.,.014+aa,seam))*.014/(aa+.014);
+        vec2 slot=max(vec2(${passengerSlot.outer},${passengerSlot.start}.0)-p,
+                      p-vec2(${passengerSlot.inner},${passengerSlot.end}.0));
+        float lip=min(min(p.x+.99,p.y+1.79),length(max(vec2(0.),slot)));
+        float wall=length(max(vec2(0.),vec2(${serviceFace},${-lightWell.back}.0)-p));
+        float roll=.044*sin(floor(along)*5.1)-.34*stripe;
+        outgoingLight*=(1.+roll*(1.-smoothstep(.17,.58,aa)))
+          *(1.-.42*exp(-2.4*lip))*(1.-.39*exp(-.85*wall));
+        #include <opaque_fragment>
+      `);
+  };
+  roofEdge(batch,frame,[-1.25,roofStep,-117.8,westFront,11.78,.14],{...cap,membrane:westDeck},true);
   roofEdge(batch,frame,[hallLeft,hallRight,-hallBack,hallFront,13.96,.12],{...cap,membrane:hallDeck});
   frame.box(hallSkin,lightWell.left,lowEnd,12.14,12.20,rear,-3.5);
   frame.box(shade,lowEnd,19.10,12.14,linkHead,rear,-3.5);

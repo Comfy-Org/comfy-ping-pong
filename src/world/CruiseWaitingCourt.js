@@ -38,7 +38,7 @@ export function allowWaitingCourt(extend,point,obstacle){
   for(let i=0;i<10;i++)obstacle(-27.53,51.63+i*4.96,.11,'Waiting shelter mast');
 }
 
-export function buildWaitingCourt(batch,ground,frame,local,point,solid,parent,instanceFixture,banner,deck,tactile){
+export function buildWaitingCourt(batch,ground,frame,local,point,solid,parent,instanceFixture,banner,deck,tactile,grain){
   const slab=solid('#adb1ad'),edge=solid('#989c95'),white=solid('#ece9db'),red=solid('#a44e49');
   const steel=solid('#687472'),aluminum=solid('#abb6b3'),top=solid('#a5aaa4'),underside=solid('#545e5d');
   const soil=solid('#6d6150'),lamp=solid('#dee1d6');
@@ -47,10 +47,16 @@ export function buildWaitingCourt(batch,ground,frame,local,point,solid,parent,in
   const ringWorld=ring=>ring.map(([x,d])=>point(x,d));
   const floor=(m,ring,h)=>ground.floor(m,ringWorld(ring),h);
   const member=(m,a,b,width)=>beam(batch,m,frame.point(a[0],a[2],-a[1]),frame.point(b[0],b[2],-b[1]),width);
+  // Continue the aggregate of the opposite curb through both walks.
+  for(const finish of [slab,edge]){
+    finish.map=grain;
+    finish.userData.groundTiling=true;
+  }
   const ramp=curbCut(ground,frame,point,slab,tactile,-13.40,-1,deck);
-  floor(slab,[...upper.slice(0,3),...ramp,...upper.slice(4)],topY);
   floor(slab,lower,lowerY);
-  const shade=solid('#969994'),seam=solid('#8d9694');
+  const shade=solid('#87918e'),seam=solid('#8d9694');
+  shade.map=grain;
+  shade.userData.groundTiling=true;
   for(let d=40.5;d<106.4;d+=2.62)box(seam,-19.40,-15.46,d,d+.014,topY,topY+.004);
   for(let d=49.20;d<98.75;d+=4.96){
     const cast=[[-27.72,d+.03],[-23.30,d+.48],[-23.30,d+5.37],[-27.72,d+4.93]];
@@ -70,30 +76,74 @@ export function buildWaitingCourt(batch,ground,frame,local,point,solid,parent,in
     return [pt(-.09,lip),pt(.084,lip),pt(.12,lip-.025*t),
       pan(.12,.007),pan(.49,.016),pan(.52,.006),pan(.52,0)];
   };
-  const [x,d]=ramp.at(-1),[u,v]=upper[4],length=Math.hypot(u-x,v-d);
-  const nx=(v-d)/length,nd=(x-u)/length;
-  const start=row([x,d],0,0,0);
-  // Each triangular flare rises from the road to the sidewalk.
-  // Close the exposed edge between those levels without covering the ramp.
+  // Ease the two corners of the curb as the apron runs out from
+  // the ramp. Keep both tangency points on the surveyed sidewalk.
+  const [x,d]=ramp.at(-1),[u,v]=upper[4];
+  const radius=.55;
+  const slope=(u-x)/(v-d-radius);
+  const steps=16,path=[[x,d,0,0]];
+  for(let i=1;i<=steps;i++){
+    const station=d+(v-d)*i/steps;
+    const from=station-d,to=v-station;
+    // Integrate the changing slope at each end of the splay.
+    const t=Math.min(1,from/radius,to/radius);
+    const shift=from<radius ? from*t/2 :
+      to<radius ? v-d-radius-to*t/2 : from-radius/2;
+    path.push([x+slope*shift,station,slope*t,Math.min(1,from/radius)]);
+  }
+  floor(slab,[...upper.slice(0,3),...ramp,...path.slice(1).map(([x,d])=>[x,d]),...upper.slice(5)],topY);
+  const pours=16;
+  for(let i=1;i<=pours;i++){
+    const station=v+(upper[5][1]-v)*i/pours;
+    path.push([u,station-.032,0,1],[u,station,0,1]);
+  }
+  // Close the two flare ends without spanning the lowered crossing.
   for(const [a,b] of [[0,1],[3,2]]){
     const [sx,sd]=ramp[a],rd=ramp[b][1];
     const top=frame.point(sx,topY,-sd),low=frame.point(sx,deck+.004,-sd);
     const toe=frame.point(sx,deck+.004,-rd);
     batch.triangle(underside,top,a===0?low:toe,a===0?toe:low);
   }
-  const shoulder=row([x+.15*(u-x),d+.15*(v-d)],nx,nd);
-  const corner=row(upper[4],1,nd/(1+nx));
-  const end=row(upper[5],1,0);
-  for(const [a,b,cap] of [[start,shoulder,red],[shoulder,corner,red],[corner,end,edge]]){
-    [cap,cap,underside,channel,seam,seam].forEach((m,i)=>
-      batch.quad(m,b[i],a[i],a[i+1],b[i+1]));
+  let previous;
+  for(const [i,[x,d,k,t]] of path.entries()){
+    const scale=t/Math.hypot(1,k);
+    const next=row([x,d],scale,-k*scale,t);
+    if(previous){
+      const cap=d<=v ? red : edge;
+      const pan=i>steps && i%2===0 ? underside : channel;
+      [cap,cap,underside,pan,seam,seam].forEach((m,j)=>{
+        const surface=j===2 || j===5 ? batch : ground;
+        surface.quad(m,next[j],previous[j],previous[j+1],next[j+1]);
+      });
+    }
+    previous=next;
   }
   const back=local(...upper[5],...upper[6]);
   back.box(underside,0,back.length,deck-.10,topY-.017,-.10,.10);
   back.box(edge,0,back.length,topY-.017,topY+.008,-.086,.086);
+  // Panel joints stop at the stair openings. Step the retaining face
+  // back from its old footprint under a sloping precast coping.
+  const stone=solid('#bac2bf');
+  stone.map=grain;
+  stone.userData={wallTiling:true,wallBasis:[frame.tz,-frame.tx]};
   for(const [a,b] of [[39,stairs[0]-1.48],[stairs[0]+1.48,stairs[1]-1.48],
     [stairs[1]+1.48,stairs[2]-1.48],[stairs[2]+1.48,106.4]]){
-    box(edge,-22.5,-19.43,a,b,lowerY-.08,topY);
+    box(underside,-22.34,-19.43,a,b,lowerY-.08,topY-.14);
+    const n=Math.ceil((b-a)/2.6);
+    for(let i=0;i<n;i++){
+      const start=a+(b-a)*i/n,stop=a+(b-a)*(i+1)/n;
+      box(stone,-22.45,-22.34,start+.012,stop-.012,lowerY+.078,topY-.18);
+      box(underside,-22.405,-22.34,start,stop,lowerY-.08,lowerY+.078);
+      box(steel,-22.405,-22.34,start,stop,topY-.18,topY-.14);
+      box(edge,-22.50,-19.43,start,stop,topY-.14,topY-.028);
+      batch.quad(slab,frame.point(-22.50,topY-.028,-start),frame.point(-22.16,topY,-start),
+        frame.point(-22.16,topY,-stop),frame.point(-22.50,topY-.028,-stop));
+      box(slab,-22.16,-19.43,start,stop,topY-.028,topY);
+    }
+    for(const d of [a,b]){
+      batch.triangle(edge,frame.point(-22.50,topY-.028,-d),frame.point(-22.16,topY,-d),
+        frame.point(-22.16,topY-.028,-d));
+    }
   }
   // Six treads join the two surveyed paths at each stair. Intermediate
   // landings let the upper and lower sidewalks stay level along their length.
@@ -130,17 +180,72 @@ export function buildWaitingCourt(batch,ground,frame,local,point,solid,parent,in
   turned(batch,aluminum,bx,bz,[[topY,.24],[topY+.08,.31],[topY+.84,.31],[topY+.88,.24],
     [topY+.96,.18],[topY+.99,.35],[topY+1.04,.35],[topY+1.10,.02]],20);
 
-  // The two runs of roof panels straddle the lower path. The masts stand
-  // along the parking edge, with tension rods reaching back over each span.
-  for(let i=0;i<10;i++){
-    const d=49.15+i*4.96,c=d+2.48,roof=lowerY+4.28+(i%3===1?.15:0);
-    box(top,-27.70,-22.94,d+.025,d+4.935,roof,roof+.10);
-    box(underside,-27.7,-22.94,d+.03,d+.105,roof-.095,roof);
-    box(steel,-27.63,-27.43,c-.082,c+.082,lowerY,roof+1.90);
-    box(steel,-27.60,-23.04,c-.073,c+.073,roof-.17,roof);
-    for(const off of [-2.31,2.31]){
-      member(steel,[-27.54,c,roof+1.78],[-27.54,c+off,roof+.12],.048);
-      member(steel,[-27.54,c,roof+1.78],[-23.12,c+off,roof+.12],.042);
+  // Two continuous banks of pale panels in the pickup aerial. The
+  // curb panorama shows a level leading edge between the mast heads.
+  // Estimate the crossfall to a recessed gutter over the lower path.
+  const near=49.15,bay=4.96,far=near+10*bay;
+  const eave=lowerY+4.28;
+  const canopy=(x,d,h)=>frame.point(x,eave+h,-d);
+  const liner=solid('#899697'),reveal=solid('#303c43');
+  liner.emissive.set('#39454e');
+  top.color.set('#cdd8d7');
+  top.map=grain;
+  top.userData.groundTiling=true;
+  const profile=[
+    [-27.70,-.06],[-27.70,.15],[-27.58,.15],[-27.58,.11],
+    [-25.47,-.065],[-25.47,-.17],[-25.17,-.17],[-25.17,-.065],
+    [-23.06,.11],[-23.06,.15],[-22.94,.15],[-22.94,-.06],
+    [-23.10,-.06],[-23.10,-.015],[-25.12,-.19],[-25.12,-.25],
+    [-25.52,-.25],[-25.52,-.19],[-27.54,-.015],[-27.54,-.06]
+  ];
+  const skin=[aluminum,top,steel,top,steel,reveal,steel,top,steel,top,
+    aluminum,steel,reveal,liner,steel,underside,steel,liner,reveal,steel];
+  function section(d){return profile.map(([x,h])=>canopy(x,d,h))}
+  const first=section(near),last=section(far);
+  skin.forEach((mat,i)=>{
+    const j=(i+1)%skin.length;
+    batch.quad(mat,first[i],first[j],last[j],last[i]);
+  });
+  // Close the rake at each end and carry the channels across every
+  // bay. Stay within the original roof width and surveyed mast line.
+  for(const end of [first,last]){
+    for(const [a,b,c,d] of [[0,1,2,3],[0,3,18,19],[18,3,4,17],
+      [4,5,16,17],[5,6,15,16],[6,7,14,15],[7,8,13,14],[8,10,11,13],
+      [8,9,10],[13,11,12]]){
+      if(d===undefined)batch.triangle(aluminum,end[a],end[b],end[c]);
+      else batch.quad(aluminum,end[a],end[b],end[c],end[d]);
+    }
+  }
+  for(let i=0;i<=10;i++){
+    const d=near+i*bay;
+    for(const [x,u] of [[-27.58,-25.47],[-23.06,-25.17]]){
+      member(aluminum,[x,d,eave+.12],[u,d,eave-.055],.055);
+      member(steel,[x,d,eave-.044],[u,d,eave-.218],.069);
+    }
+    if(i===10)break;
+    const c=d+bay/2;
+    box(steel,-27.63,-27.43,c-.082,c+.082,lowerY,eave+2.09);
+    // Taper the cantilever from the mast saddle to the road edge.
+    const web=[[-27.63,-.59],[-25.32,-.44],[-23.02,-.21],[-23.02,.04],
+      [-25.32,-.17],[-27.63,.04]];
+    for(const side of [-1,1]){
+      const q=web.map(([x,h])=>canopy(x,c+side*.055,h));
+      batch.quad(steel,q[0],q[1],q[4],q[5]);
+      batch.quad(steel,q[1],q[2],q[3],q[4]);
+    }
+    for(const j of [0,2]){
+      const [x,h]=web[j],[u,k]=web[5-j];
+      batch.quad(steel,canopy(x,c-.055,h),canopy(x,c+.055,h),
+        canopy(u,c+.055,k),canopy(u,c-.055,k));
+    }
+    for(let j=1;j<=2;j++){
+      const [x,h]=web[j-1],[u,k]=web[j];
+      batch.quad(underside,canopy(x,c-.13,h),canopy(x,c+.13,h),
+        canopy(u,c+.13,k),canopy(u,c-.13,k));
+    }
+    for(const off of [-bay/2,bay/2]){
+      member(steel,[-27.53,c,eave+1.94],[-27.54,c+off,eave+.12],.048);
+      member(steel,[-27.53,c,eave+1.94],[-23.06,c+off,eave+.12],.042);
     }
   }
   const flags=new THREE.InstancedMesh(new THREE.PlaneGeometry(.66,1.98),banner,lights.length);

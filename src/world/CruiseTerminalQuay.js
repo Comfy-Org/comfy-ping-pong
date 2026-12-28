@@ -13,28 +13,65 @@ import {beam} from './WaterfrontFixtures.js';
 const serviceEave=13.10;
 function serviceRoof(frame,box, {panels,membrane,trim,shade,metal,dark}) {
   const left=serviceFace,right=19.1,cap=serviceEave+.35;
+  // The central strip drains to either side of a shallow crown.
+  // Stop the runs at the two open wells in the rectified aerial.
+  const mid=(left+right)/2;
   for(const [a,b] of [[37,40],[54,96],[110,117.8]]){
     box(panels,left,right,a,b,11.89,cap);
-    box(membrane,left,right,a,b,cap,cap+.08);
-    for(const x of [left,right])box(trim,x-.085,x+.085,a,b,cap-.13,cap+.15);
+    const p=(x,d,y)=>frame.point(x,cap+y,-d);
+    for(const x of [left,right]){
+      const edge=x+(mid-x)*.035;
+      frame.batch.quad(membrane,p(x,a,.035),p(mid,a,.08),p(mid,b,.08),p(x,b,.035));
+      frame.batch.quad(shade,p(x,a,0),p(x,b,0),p(x,b,.035),p(x,a,.035));
+      const l=Math.min(x,edge),r=Math.max(x,edge);
+      box(metal,l,r,a,b,cap+.03,cap+.14);
+      box(trim,l-.04,r+.04,a,b,cap+.14,cap+.19);
+    }
     for(const d of [a,b])box(trim,left,right,d-.07,d+.07,cap-.13,cap+.15);
   }
-  // Lower decks carry the equipment. Clear the folded edges of both
-  // adjacent roof sheets without floating the housings above them.
+  // Two raised white housings face across the service deck. Fit their
+  // dark air inlets, splayed shoulders and pitched lids inside each
+  // recess, with the intake banks confined to the larger north court.
   for(const [a,b] of [[40,54],[96,110]]){
-    box(shade,left,right,a,b,11.88,12.43);
+    const floor=12.43;
+    box(shade,left,right,a,b,11.88,floor-.04);
+    box(membrane,left,right,a,b,floor-.04,floor);
     for(const x of [left,right]){
-      box(panels,x-.08,x+.08,a,b,12.4,cap-.2);
+      box(panels,x-.08,x+.08,a,b,floor-.02,cap-.2);
       box(trim,x-.12,x+.12,a,b,cap-.2,cap-.09);
     }
-    const front=a===40?45:105;
-    box(metal,left+.56,right-.56,front,front+4.45,12.43,13.66);
-    box(trim,left+.51,right-.51,front-.06,front+4.51,13.66,13.78);
+    const front=a===40 ? 45 : 105, rear=front+4.45;
+    const profile=[[.86,floor],[.86,12.69],[.49,12.83],[.49,13.44],
+      [.38,13.48],[.38,13.62],[.61,13.76],[right-mid,13.91]];
+    const finishes=[dark,shade,panels,shade,metal,trim,trim];
+    for(const side of [-1,1]){
+      const ring=d=>profile.map(([x,h])=>frame.point(mid+side*(right-mid-x),h,-d));
+      const start=ring(front),end=ring(rear);
+      finishes.forEach((m,i)=>frame.batch.quad(m,start[i],end[i],end[i+1],start[i+1]));
+      for(const [row,d] of [[start,front],[end,rear]]){
+        for(let i=0;i<finishes.length-1;i++)
+          frame.batch.quad(i<2?dark:metal,row[i],row[i+1],frame.point(mid,profile[i+1][1],-d),
+            frame.point(mid,profile[i][1],-d));
+        frame.batch.triangle(metal,row.at(-2),row.at(-1),frame.point(mid,profile.at(-2)[1],-d));
+        const x=mid+side*2.07;
+        box(dark,x-1.74,x+1.74,d-.025,d+.025,12.82,13.45);
+        for(let j=0;j<4;j++){
+          const h=12.89+j*.14;
+          box(shade,x-1.74,x+1.74,d-.064,d+.064,h,h+.055);
+        }
+      }
+    }
     if(a===96){
       for(const x of [10.32,14.6])for(const d of [97.1,100.62]){
-        box(metal,x,x+3.35,d,d+3.11,12.43,13.14);
+        box(dark,x+.19,x+3.16,d+.17,d+2.94,floor,12.69);
+        box(panels,x,x+3.35,d,d+3.11,12.69,13.14);
         box(dark,x+.18,x+3.17,d+.21,d+2.9,13.14,13.20);
-        for(let i=1;i<4;i++)box(trim,x+.18,x+3.17,d+i*.76,d+i*.76+.055,13.20,13.25);
+        for(let i=1;i<8;i++){
+          const station=d+.18+i*.34;
+          frame.batch.quad(metal,frame.point(x+.18,13.2,-station),
+            frame.point(x+3.17,13.2,-station),frame.point(x+3.17,13.32,-station-.21),
+            frame.point(x+.18,13.32,-station-.21));
+        }
       }
     }
   }

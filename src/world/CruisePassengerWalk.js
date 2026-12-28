@@ -421,12 +421,15 @@ export function pickupAsphalt(road,frame){
         float offset=pos.y<40.52 ? (1.-length(bend))*17.30 : -2.15-pos.x;
         // The pickup strip and through lanes have
         // different widths. Centre the tyre bands between actual lines.
-        float dist=offset<3.225 ? abs(offset-1.91) :
-                   offset<8.55 ? abs(offset-5.89) :
-                   abs(offset-10.05);
-        float wheel=(1.-smoothstep(.055,.61,abs(dist-.83)))*(1.-smoothstep(11.,11.55,offset));
-        float run=smoothstep(-19.45,-12.,pos.x)*(1.-smoothstep(108.,119.,pos.y));
-        float gutter=min(offset,13.30-offset);
+        float dist=offset<3.225 ? abs(offset-1.88) :
+                   offset<8.55 ? abs(offset-5.87) :
+                   abs(offset-10.64);
+        float wheel=1.-smoothstep(.055,.58,abs(dist-.83));
+        float run=smoothstep(-19.45,-15.45,pos.x)*(1.-smoothstep(108.,119.,pos.y));
+        // The waiting curb flares at the crossing. Keep the dark
+        // asphalt shoulder against the sloping concrete pan.
+        float span=13.30-2.05*(1.-smoothstep(46.75,50.10,pos.y));
+        float gutter=min(offset,span-offset);
         float margin=(1.-smoothstep(.48,1.18,gutter))*smoothstep(.02,.35,gutter);
         outgoingLight*=1.-run*(.29*margin+.135*wheel*(.39+wear));
         ` : ''}
@@ -1022,7 +1025,9 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     box(tactile,curb+.10,curb+.80,a+.3,b-.3,base,base+.009);
   box(paint,-10.75,-10.645,laneStart,laneEnd,deck+.005,deck+.009);
   for(let d=48;d<110;d+=6.1)box(paint,-5.42,-5.33,d,d+2.1,deck+.005,deck+.009);
-  for(let d=54.1;d<110;d+=6.1)box(paint,-13.75,-13.66,d,d+2.1,deck+.005,deck+.009);
+  // The short markings occupy the middle of the outer lane in the
+  // pickup aerial. Leave space for the paired arrows and crossing.
+  for(let d=60;d<110;d+=6.1)box(paint,-12.86,-12.75,d,d+2.1,deck+.005,deck+.009);
   // Far crossing and taper visible at the canopy break in the aerial.
   // Stop at the asphalt joint. A higher paint box over the gutter
   // left a broken white edge where the pan rose through it.
@@ -1058,15 +1063,16 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   merge.box(paint,0,3.55,deck+.006,deck+.014,-.15,.15);
   frame.batch.triangle(paint,merge.point(3.28,deck+.014,-.68),
     merge.point(3.28,deck+.014,.68),merge.point(merge.length,deck+.014,0));
-  const roadMark=local(0,0,1,0);
-  for(const [word,x,d] of [['ONLY',-12.85,72],['MERGE',-12.85,52.6]]){
-    const label=facadeLettering(parent,roadMark,word,x,deck+.023,-d,1.43,3.54,'#dfdfd9','Arial',{weight:800});
-    label.rotateX(-Math.PI/2);
-  }
-  for(const d of [52.3,94.2])for(const x of [-4.03,-8.31]){
-    const w=local(x,d,x,d+1);
-    w.box(paint,0,1.65,deck+.006,deck+.014,-.116,.116);
-    w.batch.triangle(paint,w.point(1.56,deck+.014,-.42),w.point(1.56,deck+.014,.42),w.point(2.65,deck+.014,0));
+  // Two ranks of long arrows in the pickup panorama and aerial.
+  // Inset the shoulders where the stem meets the swept arrowhead.
+  for(const d of [53.4,92.4])for(const x of [-4.03,-8.02]){
+    const arrow=local(x,d,x,d+1);
+    const p=(s,w)=>arrow.point(s,deck+.012,w);
+    frame.batch.quad(paint,p(0,-.116),p(0,.116),p(2.17,.116),p(2.17,-.116));
+    for(const side of [-1,1]){
+      frame.batch.triangle(paint,p(1.74,.55*side),p(2.17,.116*side),p(3.58,0));
+    }
+    frame.batch.triangle(paint,p(2.17,-.116),p(2.17,.116),p(3.58,0));
   }
   for(let d=start;d<end;d+=1.82)box(joint,curb+.92,pickupEdge(d),d,d+.012,base,base+.004);
   for(let x=curb+2.25;x<wallX;x+=2.25)box(joint,x,x+.012,start,end,base,base+.004);
