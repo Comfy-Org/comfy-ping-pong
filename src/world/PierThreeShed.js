@@ -280,6 +280,51 @@ function plantRoof(batch,wall,m){
   run([-32.74,10.30],[-32.74,3.16],1.06,1.38,floor);
 }
 
+// The white roof falls away from the monitor towards the two slips.
+// Keep the outer parapets and the surveyed skew of the opening fixed.
+// The falls, equipment heights and the low cross-roof are inferred
+// from the drainage breaks and runs in the Esri overhead view.
+function shedDeck(batch,wall,m,northFoot,southFoot,northBend,southBend){
+  const at=([u,v],h)=>{
+    const [x,z]=xy([u,v]);
+    return [x,h,z];
+  };
+  const shoulder=deck+.32;
+  for(const [foot,peak,edge,bend] of [
+    [northFoot,left,north,northBend],
+    [southFoot,right,south,southBend],
+  ]){
+    const toe=[bend[0],foot[1]];
+    batch.quad(m.roof,at(foot,shoulder),at(peak,shoulder),at(edge,deck),at(toe,deck));
+    batch.triangle(m.flashing,at(foot,deck),at(foot,shoulder),at(toe,deck));
+    batch.triangle(m.flashing,at(peak,deck),at(peak,shoulder),at(edge,deck));
+    const curb=wall(xy(foot),xy(peak));
+    curb.box(m.flashing,0,curb.length,deck,shoulder+.09,-.11,.11);
+  }
+  // The central curb and two offset returns bridge the low span between
+  // the pavilion and the shed. Leave the clerestory glazing unobstructed.
+  const w=wall(xy([-102.19,0]),xy([-101.19,0]));
+  const step=(mat,a,b,lo,hi,start,end)=>w.box(mat,a,b,lo,hi,-end,-start);
+  step(m.frame,-3.55,4.04,deck,11.47,12.29,15.69);
+  step(m.flashing,-3.83,4.32,11.47,11.71,12.04,15.94);
+  step(m.skin,-3.65,4.14,11.71,12.29,12.18,15.8);
+  const ridge=at([-104.45,14],12.94);
+  const crest=at([-99.43,14],12.94);
+  const a=at([-106.07,11.95],12.29),b=at([-97.83,11.95],12.29);
+  const c=at([-97.83,16.04],12.29),d=at([-106.07,16.04],12.29);
+  batch.quad(m.cap,a,b,crest,ridge);
+  batch.quad(m.cap,c,d,ridge,crest);
+  batch.triangle(m.zinc,a,d,ridge);
+  batch.triangle(m.zinc,b,c,crest);
+  for(const [x,end] of [[-4.32,20.4],[4.81,19.44]]){
+    step(m.frame,x-.39,x+.39,deck,11.66,12.79,end);
+    step(m.zinc,x-.49,x+.49,11.66,12.06,12.65,end);
+    step(m.flashing,x-.52,x+.52,12.06,12.15,12.62,end);
+  }
+  step(m.zinc,-6.79,-4.77,deck,11.97,19.39,20.39);
+  step(m.zinc,5.26,10.45,deck,11.97,18.44,19.44);
+}
+
 export function buildPierThreeShed(batch,wall,solid,front,materials,parent){
   const m=shedMaterials(solid,front,materials);
   const northBend=[-118.58,28.09],southBend=[-81.64,21.56];
@@ -287,7 +332,8 @@ export function buildPierThreeShed(batch,wall,solid,front,materials,parent){
   const start=[-125.64,10.74],corner=[-73,14.30],end=[-73,9.9];
   // Keep the roof out of the glass, returning around the raised centre.
   const southFoot=[-96.88,21.56],northFoot=[-105.86,21.56];
-  const corners=[start,northJoin,northBend,north,left,northFoot,southFoot,right,south,southBend,southJoin,corner,end];
+  const corners=[start,northJoin,northBend,[northBend[0],northFoot[1]],southBend,southJoin,corner,end];
+  shedDeck(batch,wall,m,northFoot,southFoot,northBend,southBend);
   batch.floor(m.roof,corners.map(xy),deck);
   for(const [a,b,n] of [[left,north,3],[south,right,3],
     [north,northBend,5],[northBend,northJoin,4],[southBend,south,6],[southJoin,southBend,2]]){
@@ -298,24 +344,18 @@ export function buildPierThreeShed(batch,wall,solid,front,materials,parent){
     w.box(m.skin,0,w.length,.05,parapet,-.32,0);
     w.box(m.metal,0,w.length,parapet-.10,parapet+.025,-.38,.02);
   }
-  // The covered lane stays open through the middle, including the sightline
-  // to the surface lot. The gable starts above the existing cross beams.
-  for(const path of [[[-107.11,2.16],[-106.36,12.79],left],[[-97.27,2.16],[-97.54,12.79],right]]){
-    for(let i=1;i<path.length;i++){
-      const w=wall(xy(path[i-1]),xy(path[i]));
-      w.box(m.drive,0,w.length,.05,deck,-.08,0);
-      w.box(m.sash,0,w.length,.06,.52,-.11,.05);
-    }
-  }
   monitor(batch,wall,m,northFoot,southFoot);
   plantRoof(batch,wall,m);
   m.glazing.finish(parent,'Pier 3 transit shed glazing');
   // Two more dark banks sit across the north passage in the overhead
   // view. Use the wing slab elevation here, above the raised crossing.
   for(const [u,v,width,length,cols,rows,y] of [
-    [-117.69,29,3.16,17.3,3,12,deck],[-91.8,36,9.03,10.38,8,7,deck],
+    [-117.69,29,3.16,17.3,3,12,deck+.16],[-91.8,36,9.03,10.38,8,7,deck+.29],
     [-132.4,1.94,6.4,3.84,6,3,11.10],[-132.4,6.32,6.4,3.84,6,3,11.10],
   ]){
+    // Support each panel bank clear of the falling membrane.
+    const rack=wall(xy([u,v]),xy([u+width,v]));
+    rack.box(m.frame,.09,width-.09,y-.32,y+.064,-length+.09,-.09);
     roofField(batch,m,(s,t,h)=>{
       const [x,z]=xy([u+s*width,v+t*length]);
       return [x,y+h,z];

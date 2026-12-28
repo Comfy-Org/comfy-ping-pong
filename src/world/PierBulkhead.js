@@ -207,8 +207,19 @@ function threePavilionRoof(batch,w,m,depth,deck){
   const fall=d=>.18*(depth-d)/(depth-start);
   const peak=at(0,hip,ridge+fall(hip));
   w.box(m.plaster,-12.1,13.1,10.90,deck-.12,-11.8,-depth);
-  w.box(m.roof,-12.1,13.1,deck-.12,deck,-11.8,-depth);
-  w.box(m.trim,-12.1,13.1,deck,deck+.30,-11.8,-11.54);
+  // The rear membrane drains into two valleys behind the shoulders.
+  // Keep their low ends below the cap on the bay side. The shoulders
+  // extend farther back than the centre of the dark roof in plan.
+  const rear=11.8,lip=rear-.26;
+  const drains=[[-12.1,.13],[-8.12,.01],[0,.16],[8.12,.01],[13.1,.13]];
+  for(let i=1;i<drains.length;i++){
+    const [x,y]=drains[i-1],[u,v]=drains[i];
+    const startA=at(x,depth,deck+y+.17),startB=at(u,depth,deck+v+.17);
+    batch.quad(m.roof,startA,startB,at(u,lip,deck+v),at(x,lip,deck+y));
+    batch.quad(m.reveal,at(x,lip,deck+y),at(u,lip,deck+v),at(u,lip,deck-.12),at(x,lip,deck-.12));
+  }
+  w.box(m.stucco,-12.1,13.1,deck-.12,deck+.20,-rear,-lip);
+  w.box(m.trim,-12.1,13.1,deck+.20,deck+.30,-rear-.08,-lip+.04);
   for(const x of [-12.1,13.1]){
     const sign=Math.sign(x),edge=sign*half;
     const a=Math.min(x,x-sign*.38),b=Math.max(x,x-sign*.38);
@@ -222,6 +233,25 @@ function threePavilionRoof(batch,w,m,depth,deck){
     batch.quad(zinc,at(0,start,ridge+fall(start)),peak,toe,at(edge,start,eave+fall(start)));
     batch.quad(zinc,at(edge,start,eave+fall(start)),toe,corner,at(x,start,eave+fall(start)));
     beam(batch,m.iron,peak,toe,.086);
+    // Return the zinc over the rear corners and close its sloped ends.
+    const inner=sign*8.12,outer=x-sign*.38;
+    const hood=(u,t)=>at(u,depth+1.25*t,eave-.34*t);
+    batch.quad(zinc,hood(inner,0),hood(outer,0),hood(outer,1),hood(inner,1));
+    for(const u of [inner,outer]){
+      batch.quad(m.iron,hood(u,0),hood(u,1),at(u,depth+1.25,deck),at(u,depth,deck));
+    }
+    batch.quad(m.iron,hood(inner,1),hood(outer,1),at(outer,depth+1.25,deck),at(inner,depth+1.25,deck));
+    // Each standing seam terminates on the hip shared by both pitches.
+    for(let i=1;i<10;i++){
+      const t=i/10,d=hip+t*(depth-hip);
+      const p=at(t*edge,d,ridge+fall(d)-t*(ridge-eave));
+      beam(batch,m.iron,p,at(t*edge,depth,eave),.034);
+    }
+    for(let i=1;i<7;i++){
+      const d=start+(depth-start)*i/7;
+      const t=Math.max(0,(d-hip)/(depth-hip));
+      beam(batch,m.iron,at(t*edge,d,ridge+fall(d)-t*(ridge-eave)),at(edge,d,eave+fall(d)),.034);
+    }
   }
   beam(batch,m.iron,at(0,start,ridge+fall(start)),peak,.105);
   batch.triangle(zinc,at(-half,depth,eave),peak,at(half,depth,eave));
