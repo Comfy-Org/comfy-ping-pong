@@ -2672,6 +2672,45 @@ test('single-range children cull whole draws without copying geometry or losing 
   assert.equal(source.drawRange.count, Infinity);
 });
 
+test('single-range children reuse watched camera and light checks but follow caster changes', t => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const front = new Mesh(new BoxGeometry()), side = new Mesh(front.geometry);
+  side.position.x = 20;
+  side.castShadow = light.castShadow = true;
+  chunks.addStatic('row', new Group().add(front, side), { cullRanges: true });
+  camera.position.z = 5;
+  camera.updateMatrixWorld();
+  aimSun(light, 20);
+  const stop = chunks.watch(scene, camera, light);
+  const checks = countCameraPlanes(chunks);
+  const sun = t.mock.method(light.shadow.getFrustum().planes[0], 'distanceToPoint');
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  const draw = visible => {
+    scene.onBeforeRender(renderer, scene, camera);
+    assert.equal(side.visible, visible);
+    return [checks(), sun.mock.callCount()];
+  };
+  const first = draw(true);
+  assert.ok(first.every(n => n > 0));
+  assert.deepEqual(draw(true), first);
+  side.castShadow = false;
+  draw(false);
+  renderer.shadowMap.type = VSMShadowMap;
+  draw(true);
+  aimSun(light, 0);
+  draw(false);
+  chunks.update(at(0));
+  assert.equal(side.visible, true);
+  draw(false);
+  renderer.shadowMap.type = PCFSoftShadowMap;
+  camera.position.x = 20;
+  camera.updateMatrixWorld();
+  draw(true);
+  assert.equal(front.visible, false);
+  stop();
+});
+
 test('short child batches leave LOD visibility, custom hooks and culling opt-outs alone', () => {
   const source = new BoxGeometry();
   const detail = new Mesh(source), hooked = new Mesh(source), always = new Mesh(source);

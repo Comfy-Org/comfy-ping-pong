@@ -142,11 +142,26 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     // A flat child can miss the view even when its sphere and siblings
     // intersect. Cull the whole draw without taking a private geometry.
     const bounds = boxes[0];
+    let lastView, viewRevision, lightRevision, inView, inLight;
     return {
       bounds, geometry: source,
       update(view, shadow, pass) {
-        return !view || clipMask(view, bounds, ALL_PLANES, true) >= 0 ||
-          (!!shadow && (!pass?.castersOnly || mesh.castShadow) && shadow.intersectsBox(bounds));
+        if (!view) return true;
+        // A moving light leaves the camera test valid. Manual views and
+        // replacement watchers cannot share either result.
+        const revision = pass?.view === view ? pass.viewRevision : undefined;
+        if (revision === undefined || view !== lastView || revision !== viewRevision) {
+          lastView = revision === undefined ? undefined : view;
+          viewRevision = revision;
+          inView = clipMask(view, bounds, ALL_PLANES, true) >= 0;
+          lightRevision = undefined;
+        }
+        if (inView || !shadow || (pass?.castersOnly && !mesh.castShadow)) return inView;
+        if (lightRevision === undefined || lightRevision !== pass?.visibilityRevision) {
+          inLight = shadow.intersectsBox(bounds);
+          lightRevision = pass?.visibilityRevision;
+        }
+        return inLight;
       },
     };
   }
