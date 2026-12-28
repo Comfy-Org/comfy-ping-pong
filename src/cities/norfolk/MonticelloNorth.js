@@ -1,3 +1,6 @@
+import { IcosahedronGeometry } from 'three';
+import { STREET } from './landmarks/Podium.js';
+import { starkeSteps } from './landmarks/Starke.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
@@ -99,7 +102,20 @@ function hotelDrive(roads, { brick, borders }, kerbs, road, mass, south) {
   }
 }
 
-function starkeApproach(roads, avenues, kerbs, road, mass) {
+// A skew pour between two surveyed edges. Keep the score lines
+// continuous across each apron, including the taper at the door.
+function apron({ walks, landings }, start, end, width, files = 2) {
+  const { length } = edgeFrame(start(0), end(0));
+  const at = (t, d) => {
+    const [x, z] = start(d), [u, v] = end(d);
+    return [x + (u - x) * t / length, z + (v - z) * t / length];
+  };
+  const h = width / 2;
+  walks.shape([start(h), end(h), end(-h), start(-h)]);
+  landings.push({ at, width, length, files });
+}
+
+function starkeApproach({ roads, buildings, paths }, avenues, kerbs, road, mass, shrubs, shadows) {
   const { grass, walks, brick, borders } = avenues;
   const { pts } = roads.find(r => r.id === starkeRoad);
   const z = pts[2][1]; // Starke Street
@@ -127,35 +143,54 @@ function starkeApproach(roads, avenues, kerbs, road, mass) {
     sidewalkCurb(mass, sections, 0.3, start, end);
     borders.push({ stations: sections, width: 0.3 });
   };
-  const radius = 3.32, tangent = 3.75 + radius;
+  // The two mapped ladders each have a node on the road axis.
+  // Paint once between opposing kerbs so the spacing survives it.
+  const across = paths.find(p => p.id === 1304315915);
+  const along = paths.find(p => p.id === 1304315911);
+  const westCut = pts[1][1] + 0.17, eastCut = pts[1][1] - 0.17;
+  const west = d => bank(westCut - d, -1);
+  const east = d => bank(eastCut + d, 1);
+  const north = d => [-115.8 + d, z + 0.06 - 3.75];
+  const south = d => [-115.88 - d, z + 0.06 + 3.75];
+  for (const [path, a, b, trim] of [[across, east, west, 1.2], [along, south, north, 0]]) {
+    const ends = [a(0), b(0)];
+    avenues.bars.stripes(ends, path.width, 0.56, 0.62);
+    for (const [i, sill] of [a, b].entries()) {
+      const { point } = edgeFrame(path.pts[i * 2], ends[i]);
+      apron(avenues, d => point(trim, d), sill, path.width);
+    }
+  }
+  const radius = 4.18, tangent = 3.75 + radius;
   const stretch = (side, a, b, start, end) =>
     edge(run(a, b).map(t => d => bank(t, side, d)), start, end);
-  stretch(-1, -265.7, -247.9);
-  stretch(-1, -243.44, z - tangent, true, false);
+  stretch(-1, -265.7, westCut - 2);
+  stretch(-1, westCut + 2, z - tangent, true, false);
   stretch(-1, z + tangent, -162.7, false, true);
   hotelDrive(roads, avenues, kerbs, road, mass, d => bank(hotelMouth.south, 1, d));
-  stretch(1, hotelMouth.south, -248.62, false);
-  stretch(1, -244.17, -170);
+  stretch(1, hotelMouth.south, eastCut - 2, false);
+  stretch(1, eastCut + 2, -170);
 
   for (const dir of [-1, 1]) {
     // Fillet between the two curb tangents. Blend the normal of
     // the sloping avenue into the straight Starke gutter.
     const t = z + dir * tangent;
+    const lip = x => d => [x, z + 0.06 + dir * (3.75 + d)];
     const [x0] = bank(t, -1);
-    const arc = Array.from({ length: 13 }, (_, j) => {
-      const angle = j * Math.PI / 24;
-      return d => {
-        const [x1, z1] = bank(t, -1, d);
-        return [x0 - radius + (radius + x1 - x0) * Math.cos(angle),
-          z1 + (z + dir * (3.75 + d) - z1) * Math.sin(angle)];
-      };
+    // Use a common control point on the extended avenue gutter
+    // and Starke tangent. The same turn cuts the clay and asphalt.
+    const arc = Array.from({ length: 13 }, (_, j) => d => {
+      const u = j / 12, v = 1 - u;
+      const [x, y] = bank(t, -1, d), [a, b] = lip(x0 - radius)(d);
+      const [p, q] = bank(t - dir, -1, d);
+      const bend = x + (b - y) * (p - x) / (q - y);
+      return [v * v * x + 2 * u * v * bend + u * u * a, v * v * y + (1 - v * v) * b];
     });
     const corner = [x0 + 0.5, z + dir * 3.35];
     kerbs.shape([corner, ...arc.map(at => at(0.39))]);
     road.shape([corner, ...arc.map(at => at(0))]);
-    // Break the stone at the two ends of the north-south ladder.
-    const lip = x => d => [x, z + 0.06 + dir * (3.75 + d)];
-    edge([...arc, lip(-113.83)], false);
+    const stones = [...arc, lip(-113.83)];
+    edge(stones, false);
+    brick.shape([...stones.map(at => at(0.28)), [-114.82, t + dir * 1.24], bank(t + dir * 1.24, -1, 0.28)]);
     // Continue west around the bend, stopping on the near side of
     // the service lane. The north curb carries on past the office.
     const returnEdge = [lip(-117.85), lip(-133.8), d => [-144.42, -213.05 + dir * (3.8 + d)]];
@@ -186,7 +221,31 @@ function starkeApproach(roads, avenues, kerbs, road, mass) {
   brick.shape([[-122, -262.36], [-116.8, -262.18], [-113.6, -218], [-133.8, -218],
     [-145, -216.79], [-154.96, -214.32], [-155.67, -221.3], [-118.6, -224]]);
   brick.shape([[-139.6, -210.13], [-112, -210.7], [-114.09, -199.51], [-139.6, -199.51]]);
-  walks.shape([[-119.95, -246.25], [-116.46, -246.58], [-115.96, -239.61], [-119.55, -239.29]]);
+  // Tie the stair toes to the inside edge of each through walk.
+  const { ring } = buildings.find(b => b.id === 407402655);
+  const front = edgeFrame(ring[2], ring[3]), side = edgeFrame(ring[5], ring[6]);
+  const [, b, c] = paths.find(p => p.id === 1304315910).pts;
+  const walk = edgeFrame(c, b);
+  apron(avenues, d => front.point(front.length / 2 - d),
+    d => walk.point(1.87 - d, -1.2), front.length - 0.7, 4);
+  const cross = edgeFrame([-143.6, -218.91], [-133.8, -220.3]);
+  const toe = side.length / 2 + starkeSteps.offset;
+  apron(avenues, d => side.point(toe - d),
+    d => cross.point(cross.length - 1.54 + d, 1.2), starkeSteps.width);
+
+  // Low planting in the two wall recesses. Stop at the brick cheeks
+  // and before the public walk bends back towards the west corner.
+  for (const [start, end] of [[1.2, side.length / 2 - 3.7], [side.length / 2 + 3.7, side.length - 1.2]]) {
+    grass.shape([side.point(start, -0.22), side.point(end, -0.22),
+      side.point(end, 0.39), side.point(start, 0.39)]);
+    const n = Math.round((end - start) / 0.89);
+    for (let i = 0; i < n; i++) {
+      const [x, z] = side.point(start + (i + 0.5) * (end - start) / n, 0.09);
+      const h = 0.49 + 0.11 * Math.sin(2 * i);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.56, h, 0.39), x, STREET + h * 0.73, z, 0.08);
+      shadows.disc(x, STREET, z, 0.32, 0.46, 0.54);
+    }
+  }
 }
 
 // Widen the last straight of the service lane into a turning court.
@@ -480,10 +539,10 @@ function stationCourt({ buildings, roads, paths }, { walks, grass, brick, downto
   pour(south[1], south[2], 2.08);
 }
 
-export function monticelloNorth(plan, avenues, kerbs, road, mass) {
+export function monticelloNorth(plan, avenues, kerbs, road, mass, shrubs, shadows) {
   const { roads } = plan;
   olneyTriangle(plan, avenues, kerbs, road, mass);
-  starkeApproach(roads, avenues, kerbs, road, mass);
+  starkeApproach(plan, avenues, kerbs, road, mass, shrubs, shadows);
   serviceCourt(roads, avenues, kerbs, road, mass);
   const { grass, walks, yellow, white } = avenues;
   // The island narrows as the lanes merge. Both carriageways terminate
