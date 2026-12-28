@@ -77,18 +77,39 @@ export function arenaRoad({ id, pts }, kerbs, asphalt, mass) {
   // the narrow splitter back into the drive, then flare the other
   // bank into St Paul's before the pedestrian crossing.
   const { point } = edgeFrame(pts.at(-1), pts.at(-2));
-  const nose = Array.from({ length: 13 }, (_, i) => {
+  // The two sides of the splitter and its elliptical end share
+  // one set of sections, from the gutter to the inset concrete.
+  const half = 0.7, axis = 6.125;
+  const end = Array.from({ length: 13 }, (_, i) => {
     const a = i * Math.PI / 12;
-    return point(7.48 - 1.08 * Math.sin(a), 6.125 - 0.7 * Math.cos(a));
+    return d => point(7.8 - (1.18 - d) * Math.sin(a), axis - (half - d) * Math.cos(a));
   });
-  asphalt.shape([point(5.28, 5.25), ...nose, point(5.28, 7.04)]);
-  curb([point(12.9, 5.53), ...nose, point(12.9, 6.64)], kerbs, mass);
-  const turn = Array.from({ length: 11 }, (_, i) => {
-    const a = i * Math.PI / 20;
-    return point(7.65 - 2.12 * Math.sin(a), 12.73 - 2.12 * Math.cos(a));
+  const island = [d => point(12.9, axis - half + d), ...end, d => point(12.9, axis + half - d)];
+  const edge = island.map(p => p(0));
+  asphalt.shape([point(5.28, 5.25), ...edge.slice(1, -1), point(5.28, 7.04)]);
+  kerbs.shape(edge);
+  sidewalkCurb(mass, island, 0.27);
+  // End the raised centre before the through walk. Keep the curved
+  // pour concentric with the kerbstones all the way around the nose.
+  const inset = end.map(p => p(0.27)), innerHalf = half - 0.27;
+  mass.block([...inset, point(12.14, axis + innerHalf), point(12.14, axis - innerHalf)],
+    { top: 0.074, tone: FRONTAGE.cornice, roof: FRONTAGE.precast, edges: false });
+
+  // Carry the pitched gutter around the outside turn. Ease down
+  // to the tactile sill before the crossing on Saint Pauls.
+  const turn = Array.from({ length: 13 }, (_, i) => {
+    const a = i * Math.PI / 24;
+    return d => point(8.21 - (2.68 - d) * Math.sin(a), 13.38 - (2.68 - d) * Math.cos(a));
   });
-  asphalt.shape([point(5.37, 10.42), ...turn]);
-  kerbs.ribbon(turn, 0.68, false);
+  const bank = [d => point(11.25, 10.7 + d), d => point(10.26, 10.7 + d), ...turn];
+  asphalt.shape([point(5.2, 10.18), point(11.25, 10.18), ...bank.map(p => p(0))]);
+  kerbs.ribbon(bank.map(p => p(0)), 0.55, false);
+  sidewalkCurb(mass, bank.slice(1, -6), 0.29);
+  for (let i = 1; i < bank.length; i++) {
+    const a = bank[i - 1], b = bank[i];
+    const strip = d => [a(-d), b(-d), b(0), a(0)];
+    mass.loft(strip(0.35), strip(0.32), 0, 0.018, FRONTAGE.roofs[0], { cap: true });
+  }
 }
 
 // The four-lane portion of Monticello between the arena and Bute
