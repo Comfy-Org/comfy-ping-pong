@@ -1,4 +1,5 @@
 import { roofSheets } from './parts.js';
+import { drumSill, entryPaving, pierLights } from './RotundaBase.js';
 import { STREET } from './Podium.js';
 import { FRONTAGE } from '../materials.js';
 import { brickFace, face } from './StreetFront.js';
@@ -48,7 +49,6 @@ function boulevardEntry(mass, glass, f, doors, depth) {
     const a = x - leaf / 2 + 0.058, b = x + leaf / 2 - 0.058;
     doors.band(a, b, 0.15, 0.32, 0.094, slate);
     doors.panel(a, b, 0.16, 0.28, silver, 0.106);
-    doors.band(x + side * leaf - leaf / 2, x + side * leaf + leaf / 2, 0.13, 0.39, 0.122, tires);
     // Short bent pulls return into the wide meeting stiles.
     const grip = (v, d) => rect(v - 0.018, v + 0.018, d + 0.019, d - 0.019);
     for (const sign of [-1, 1]) {
@@ -58,11 +58,6 @@ function boulevardEntry(mass, glass, f, doors, depth) {
       mass.loft(...ends, y - 0.026, y + 0.026, silver, { cap: true, soffit: true });
     }
     doors.band(u - 0.018, u + 0.018, 1.034, 1.306, 0.249, silver, 0.211);
-  }
-  doors.band(mid - leaf, mid + leaf, 0.13, 0.138, 1.08, slate, 0.31);
-  for (let j = 0; j < 10; j++) {
-    const d = 0.365 + j * 0.074;
-    doors.band(mid - leaf + 0.03, mid + leaf - 0.03, 0.138, 0.143, d, tires, d - 0.034);
   }
 
   // Paired pale beam ends bound the higher ceiling over the centre.
@@ -181,12 +176,11 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   const course = (offset, base, high, tone, roof = tone) =>
     mass.block(circle(offset), { base, top: high, tone, roof, soffit: true, edges: false });
   const shoulder = 8.36, rim = top - 4.04;
-  shadows.disc(x, STREET, z, radius - 0.1, 1.84, 0.68, 64);
+  shadows.disc(x, STREET, z, radius - 0.1, 1.48, 0.48, 64, 0.007);
   // Behind the two deep entrances the drum is cut back to the
   // vestibule. Close the opening overhead beneath the mezzanine.
   course(-2.67, 0, 4.62, recess);
   course(-0.73, 4.62, shoulder, recess);
-  course(0.006, 0, 0.12, recess);
 
   // Curved brick piers return to deeply set flat shopfronts. Continue
   // the running bond around the cylinder instead of restarting each bay.
@@ -216,12 +210,13 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
     const left = street ? 0.18 : 0.51, right = w - left;
     const doors = face(mass, point(left, depth), point(right, depth));
     const head = street ? 4.53 : 2.69;
-    brickFace(bricks, point(left, 0.16), point(left, depth), head, masonry[1], 0.13, {});
-    brickFace(bricks, point(right, depth), point(right, 0.16), head, masonry[1], 0.13, {});
-    band(0, w, 0, 0.13, 0.08, cornice, -2.48);
+    brickFace(bricks, point(left, 0.16), point(left, depth), head, masonry[1], 0, {});
+    brickFace(bricks, point(right, depth), point(right, 0.16), head, masonry[1], 0, {});
+    const distance = Math.sqrt((radius - 0.24) ** 2 - (w / 2) ** 2) + depth;
+    entryPaving(mass, bricks, doors, distance, radius, street);
     for (const [a, b] of [[0, left], [right, w]]) {
-      band(a, b, 0.13, 4.62, 0.16, masonry[2], -2.46);
-      brickFace(bricks, point(a, 0.16), point(b, 0.16), 4.62, masonry[1], 0.13, {});
+      band(a, b, 0, 4.62, 0.16, masonry[2], -2.46);
+      brickFace(bricks, point(a, 0.16), point(b, 0.16), 4.62, masonry[1], 0, {});
     }
     if (street) boulevardEntry(mass, glass, f, doors, depth);
     else {
@@ -236,8 +231,9 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
           vent.rect(0.025, width - 0.025, 0.063, 0.034), y, y + 0.068, masonry[0], { cap: true });
       }
     }
+    for (const side of [-1, 1]) pierLights(mass, chord(i + side, 0.28, -0.06), street);
     const [ax, az] = point(w / 2, 0.24);
-    shadows.pad(ax, STREET, az, w, 0.48, Math.PI / 2 - i * step, 1.76, 0.34);
+    shadows.pad(ax, STREET, az, w, 0.48, Math.PI / 2 - i * step, 1.48, 0.16);
   }
 
   for (let i = 0; i < bays; i++) {
@@ -246,9 +242,8 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
     else if (i % 2 === 0) {
       const f = chord(i, 1.32, -0.48);
       brickWindows(glass, f, i, false);
-      f.band(0, f.length, 0.12, 0.29, 0.36, recess, -0.56);
+      drumSill(bricks, f, i);
       f.band(0, f.length, 4.54, 4.62, 0.41, tires, -0.55);
-      f.band(0, f.length, 0.29, 0.356, 0.39, cornice, -0.19);
       for (const u of [0, f.length]) f.band(u - 0.13, u + 0.13, 0.12, 4.62, 0.34, masonry[2], -0.42);
     }
     brickArc(i - 0.5, i + 0.5, 4.62, 5.16);

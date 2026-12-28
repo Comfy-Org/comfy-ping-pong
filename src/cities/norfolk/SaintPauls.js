@@ -1,4 +1,5 @@
 import { edgeFrame } from './landmarks/Frontage.js';
+import { courtCurb } from './landmarks/RotundaBase.js';
 import { gableBed } from './landmarks/FreemasonBend.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { inletPanels } from './props/BoulevardWalk.js';
@@ -1309,20 +1310,28 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf, corne
     avenues.downtown.push({ at: point, half: 0.84, length: (b - a) * angle * mid,
       turn: -Math.PI / 2 - a * angle, startCut: 0, endCut: 0, promenade: true });
   };
-  arcWalk(-2, 39);
-  arcWalk(45, 84);
-  // The two entrance axes are opposite each other. Fan the court
-  // landing out towards its drop-off, level with the roadway.
-  const apron = (i, depth, width, flare) => {
-    const station = (t, d) => at(i * angle + d / radius)(t);
-    const fan = [station(0, -width / 2), station(0, width / 2),
-      station(depth, width / 2 + flare), station(depth, -width / 2 - flare)];
-    walks.shape(fan);
-    avenues.landings.push({ length: depth, width,
-      at: (t, d) => station(t, -d * (1 + (2 * flare / width) * t / depth)) });
+  arcWalk(-3, 39);
+  arcWalk(45, 87);
+  // Each landing replaces exactly six stations of the circular walk.
+  // Intersect each joint with the inside edge of the boulevard sidewalk
+  // so the outer row meets the straight run without a wedge of brick.
+  const apron = (i, files, reach) => {
+    const width = 6 * angle * radius, length = reach(i * angle) + 0.05;
+    const station = (t, d) => {
+      const a = i * angle - d / radius;
+      return at(a)((reach(a) + 0.05) * t / length - 0.05);
+    };
+    const ends = [-width / 2, 0, width / 2];
+    walks.shape([...ends.map(d => station(0, d)), ...ends.reverse().map(d => station(length, d))]);
+    avenues.landings.push({ length, width, files, at: station });
   };
-  apron(42, 2.44, 5.48, 0.68);
-  apron(90, 1.71, 5.18, 0.34);
+  // One file per glazed bay or door, plus one beyond each jamb.
+  apron(42, 5, () => 1.65);
+  const [ax, az] = walk.pts[3], [bx, bz] = walk.pts[4];
+  const span = Math.hypot(bx - ax, bz - az);
+  const nx = (bz - az) / span, nz = (ax - bx) / span;
+  const setback = (ax - x) * nx + (az - z) * nz - walk.width / 2;
+  apron(90, 6, a => setback / (nx * Math.cos(a) + nz * Math.sin(a)) - radius);
   // Curl the parking shoulder into the walk at a shared radial
   // station. Use the same curve to close the asphalt on the inside.
   const turnIn = [south.at(-1), [350.43, 326.62], [349.74, 325.42],
@@ -1342,12 +1351,8 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf, corne
   asphalt.shape([...bend.map(p => p(1.91)), [310.64, 289.02], [303.48, 293.4],
     [300.59, 297.41], [300.34, 305.41], [302.09, 313.56], [304.28, 319.37],
     ...rim.slice(16, 41).map(p => p(6.44)).reverse()]);
-  for (const [a, b] of [[15, 39], [45, 59]]) {
-    const arc = rim.slice(a, b + 1);
-    kerbs.ribbon(arc.map(p => p(1.79)), 0.54, false);
-    sidewalkCurb(mass, arc.map(p => d => p(1.65 + d)), 0.24);
-    avenues.yellow.ribbon(arc.map(p => p(1.97)), 0.12, false);
-  }
+  kerbs.ribbon(rim.slice(15, 60).map(p => p(1.79)), 0.54, false);
+  courtCurb(mass, rim);
   // Widen the service spur to a squared paved court behind the houses.
   asphalt.shape([[301, 297], [304, 292], [323, 279.4], [326.5, 284.8],
     [324.4, 287], [314, 290], [305, 298]]);
