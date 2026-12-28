@@ -252,13 +252,27 @@ function pavilionWalk({ walks, brick, landings, borders }, kerbs, asphalt, mass)
   brick.shape([[12.2, 137.4], [18.4, 132.4], [66.4, 132.4], [70.8, 128],
     [74.7, 128], [74.7, 160], [70.8, 160], [66.4, 155.6],
     [18.4, 155.6], [12.2, 150.6]]);
-  for (const [x, sign, end] of [[62, 1, 73.27], [20, -1, 12.2]]) {
+  // Turn the public walk along the tower to the pavilion entrance.
+  // The short sill runs into the door recess. Keep both cross joints
+  // flush and let the long apron start at the far edge of the flags.
+  const [ne, se] = building(833942976).ring;
+  brick.shape([[9.8, 124.96], [12.63, 120.94], [16.05, 120.4], [16.05, 123.42],
+    [14.12, 125.35], [14.12, 159.8], [16.05, 163.1], [9.56, 163.1]]);
+  const widthAtDoor = 5.36;
+  const runStart = 123.6, runEnd = 161.72;
+  landings.push({ width: 2.4, length: runEnd - runStart, at: (t, d) => [12.2 + d, runStart + t] });
+  const jamb = z => ne[0] + (se[0] - ne[0]) * (z - ne[1]) / (se[1] - ne[1]);
+  landings.push({ width: widthAtDoor, length: 11 - jamb(144), at(t, d) {
+    const start = jamb(144 - d);
+    return [start + t * (11 - start) / (11 - jamb(144)), 144 - d];
+  } });
+  for (const [x, sign, end] of [[62, 1, 73.27], [20, -1, 13.4]]) {
     const length = Math.abs(end - x);
     const apron = (t, d) => {
       const f = Math.max(0, 1 - (length - t) / 4.2);
       return [end - sign * t, 144 + sign * d * (1 + 0.81 * f * f * (3 - 2 * f))];
     };
-    landings.push({ length, width: 5.36, at: apron });
+    landings.push({ length, width: widthAtDoor, at: apron });
   }
   for (const centre of [30.5, 44.5]) {
     const length = 132.4 - verge(centre) - width;

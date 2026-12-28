@@ -413,6 +413,40 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
   finish(true);
 }
 
+// Along the tower the gap between carriageways is too narrow for
+// twin raised curbs and a grass strip. Fit one crowned concrete island
+// between the mapped lanes, with a half-round end at each crossover.
+function towerIsland(mass, road, start, end, section) {
+  const ends = [start, end].map((x, i) => {
+    const sign = i ? 1 : -1;
+    const [[, a], [, b]] = section(x, 1);
+    const radius = (b - a) / 2;
+    const centre = x - sign * radius;
+    const nose = inset => Array.from({ length: 13 }, (_, j) => {
+      const angle = Math.PI * j / 12;
+      return [centre + sign * (radius - inset) * Math.sin(angle),
+        (a + b) / 2 - sign * (radius - inset) * Math.cos(angle)];
+    });
+    mass.loft(nose(-0.12), nose(0), 0, 0.063, FRONTAGE.cornice);
+    mass.loft(nose(0), nose(0.055), 0.063, 0.117, FRONTAGE.precast, { cap: true });
+    return { centre, radius, z: (a + b) / 2 };
+  });
+  const [l, r] = ends;
+  const length = r.centre - l.centre, count = Math.ceil(length / 2.25);
+  const point = (t, sign, inset) => {
+    const radius = l.radius + (r.radius - l.radius) * t;
+    return [l.centre + length * t, l.z + (r.z - l.z) * t + sign * (radius - inset)];
+  };
+  for (let i = 0; i < count; i++) {
+    const a = i / count, b = (i + 1) / count;
+    const strip = (inset, gap = 0) => [point(a + gap, -1, inset), point(b - gap, -1, inset),
+      point(b - gap, 1, inset), point(a + gap, 1, inset)];
+    mass.loft(strip(-0.12), strip(0), 0, 0.063, FRONTAGE.cornice, { cap: true });
+    mass.loft(strip(0), strip(0.055, 0.008 / length), 0.063, 0.117, FRONTAGE.precast, { cap: true });
+  }
+  road.ribbon([[start, l.z], [end, r.z]], 2.4, false);
+}
+
 export function plazaApproach(avenues, kerbs, road, mass) {
   monticello(avenues, kerbs, road, mass);
   buteLanding(avenues, kerbs, road, mass);
@@ -434,7 +468,9 @@ export function plazaApproach(avenues, kerbs, road, mass) {
     const mid = (a + b) / 2, half = (b - a - 7.5) / 2 * scale;
     return [[x, mid - half], [x, mid + half]];
   };
-  for (const [l, r] of [[-68, -15.6], [-8, 2.25], [9.5, 71], [89.8, 142.8]]) {
+  towerIsland(mass, road, -68, -15.6, section);
+  towerIsland(mass, road, -8, 2.25, section);
+  for (const [l, r] of [[9.5, 71], [89.8, 142.8]]) {
     const banks = medianIsland(l, r, section, avenues.grass, kerbs, mass);
     // The street surface stops at the straight gutter. Carry asphalt
     // into the wedges outside each rounded end. Stop at the tangents
