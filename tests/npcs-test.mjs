@@ -286,6 +286,88 @@ if (only.includes('norfolk')) {
         joins.joins >= 100 && joins.doubling >= 20 && joins.runs >= joins.joins * 2 && joins.stood === 0 && joins.wentBack === 0 && joins.late === 0 && joins.nearest > 0.5,
         JSON.stringify(joins),
       );
+      // Where a path bends. Crowds of their own once more: at every bend in Norfolk's sidewalks, and
+      // every way through a joining of them, that turns between ten degrees and a little past
+      // square, two sent to meet there coming opposite ways along it, each bound for the stretch
+      // the other is on.
+      const bends = await page.evaluate(() => {
+        const p = game.explore.lobby.pedestrians;
+        const { graph, obstacles } = p;
+        const Crowd = p.crowd.constructor;
+        const out = { bends: 0, easy: 0, runs: 0, stood: 0, longest: 0, nearest: Infinity, wentBack: 0, jammed: 0, late: 0 };
+        const plain = (e) => e.kind !== 'crossing' && !e.gates.length && e.half >= 0.85 && e.len >= 4;
+        for (let k = 0; k < graph.nodes.length; k++) {
+          const at = graph.nodes[k];
+          if (!at || at.edges.length < 2) continue;
+          const ways = at.edges.map((e) => ({ e, d: e.a === k ? 1 : -1 })).filter((w) => plain(w.e) && graph.clear(w.e, obstacles, 0.28));
+          for (let i = 0; i < ways.length; i++)
+            for (let j = i + 1; j < ways.length; j++) {
+              const from = ways[i];
+              const to = ways[j];
+              // (Up `from` to where they meet, and on by `to`: how far that turns.)
+              const ux = -from.e.ex * from.d;
+              const uz = -from.e.ez * from.d;
+              const wx = to.e.ex * to.d;
+              const wz = to.e.ez * to.d;
+              const turn = Math.abs(Math.atan2(wz * ux - wx * uz, wx * ux + wz * uz));
+              if (turn < 0.175 || turn > 1.675) continue;
+              out.bends++;
+              if (turn < 1.15) out.easy++;
+              for (const meet of [-1, 0, 1]) {
+                const crowd = new Crowd({ graph, obstacles, seed: 3, linger: 0, max: 4 });
+                const put = (w, onto, back) => {
+                  const e = w.e;
+                  const toward = -w.d;
+                  const b = Math.min(back, e.len - 0.3);
+                  const a = crowd.spawn(e, toward > 0 ? e.len - b : b, toward);
+                  if (!a) return null;
+                  a.pref = a.speed = 1.3;
+                  a.side = a.lat = 0;
+                  crowd._carrot(a);
+                  a.x = crowd._p.x;
+                  a.z = crowd._p.z;
+                  a.plan.length = 1;
+                  a.pending.length = 0;
+                  a.plan.push({ edge: onto.e, dir: onto.d, start: e.len });
+                  return Object.assign(a, { wx: onto.e.ex * onto.d, wz: onto.e.ez * onto.d });
+                };
+                const one = put(from, to, 6 + meet);
+                const other = put(to, from, 6 - meet);
+                if (!one || !other) continue;
+                const away = (a) => (a.x - at.x) * a.wx + (a.z - at.z) * a.wz > 2.5;
+                let run = 0;
+                let longest = 0;
+                let done = false;
+                for (let t = 0; t < 20 * 60 && !done; t++) {
+                  crowd.update(1 / 60, {});
+                  const d = Math.hypot(one.x - other.x, one.z - other.z);
+                  out.nearest = Math.min(out.nearest, d);
+                  run = one.speed < 0.05 && other.speed < 0.05 && d < 1.5 ? run + 1 : 0;
+                  longest = Math.max(longest, run);
+                  done = away(one) && away(other);
+                }
+                out.runs++;
+                if (longest >= 30) out.stood++;
+                out.longest = Math.max(out.longest, longest / 60);
+                out.wentBack += crowd.events.wentBack;
+                out.jammed += crowd.events.jammed;
+                if (!done) out.late++;
+              }
+            }
+        }
+        out.nearest = +out.nearest.toFixed(2);
+        out.longest = +out.longest.toFixed(1);
+        return out;
+      });
+      // (At one corner of them all, a little past square with something standing on one of its two
+      // stretches, one of the pair still goes back: so one is let by, and two more for a map that
+      // changes under this. Of these nine hundred meetings both used to stand in sixty-five, and
+      // someone went back in ninety.)
+      check(
+        '[norfolk] where its sidewalks bend: two sent to meet at each bend coming opposite ways pass each other there, and nobody stands at the corner till they give it up and go back',
+        bends.bends >= 250 && bends.easy >= 120 && bends.runs >= bends.bends * 2.9 && bends.stood <= 3 && bends.wentBack <= 3 && bends.late <= 3 && bends.jammed === 0 && bends.nearest > 0.45,
+        JSON.stringify(bends),
+      );
       // Far off. Another crowd of its own, every one of them kept at the far tier: in threes on
       // sixteen of Norfolk's longer sidewalks, someone quick behind someone slow, and a third
       // coming the other way. Then all of them near at once, as when the player comes up the street.

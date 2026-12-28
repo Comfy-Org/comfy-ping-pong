@@ -508,6 +508,178 @@ test('two side by side whose ways part without crossing walk on as they were: no
     }
 });
 
+/**
+ * Two coming opposite ways who meet at a bend in the path: one up a stretch that runs north to it,
+ * the other down the stretch that leaves it `deg` degrees round to the first one's right (negative:
+ * their left). Left alone they'd meet `meet` metres past the bend, as the first goes. `lats`: how
+ * far to their right of the middle each walks. `width`: of the path. `post`: something a person's
+ * width square standing where the two stretches meet, that far to the right of the second.
+ */
+function bend({ deg, meet = 0, lats = [0, 0], paces = [1.3, 1.3], seconds = 22, width = 2.4, post = null }) {
+  const ax = -Math.sin((deg * Math.PI) / 180);
+  const az = Math.cos((deg * Math.PI) / 180);
+  const graph = new WalkGraph([sidewalk(1, [[0, -45], [0, 0]], { width }), sidewalk(2, [[0, 0], [ax * 45, az * 45]], { width })]);
+  const walls = post === null ? null : new Obstacles([{ minX: -az * post - 0.28, maxX: -az * post + 0.28, minZ: ax * post - 0.28, maxZ: ax * post + 0.28 }]);
+  const crowd = new Crowd({ graph, obstacles: walls, seed: 3, linger: 0, max: 4 });
+  const stub = graph.edges.find((e) => Math.abs(e.ex) < 1e-6);
+  const arm = graph.edges.find((e) => e !== stub);
+  const node = stub.az < -1 ? stub.b : stub.a;
+  const put = (e, lat, back, pace, onto) => {
+    const toward = e.b === node ? 1 : -1;
+    const dir = onto.a === node ? 1 : -1;
+    const a = crowd.spawn(e, toward > 0 ? e.len - back : back, toward);
+    a.pref = a.speed = pace;
+    a.side = a.lat = lat;
+    crowd._carrot(a);
+    a.x = crowd._p.x;
+    a.z = crowd._p.z;
+    a.plan.length = 1;
+    a.pending.length = 0;
+    a.plan.push({ edge: onto, dir, start: e.len }); // (round the bend, and on)
+    return Object.assign(a, { wx: onto.ex * dir, wz: onto.ez * dir });
+  };
+  const up = put(stub, lats[0], 7 + meet, paces[0], arm);
+  const down = put(arm, lats[1], ((7 - meet) * paces[1]) / paces[0], paces[1], stub);
+  const out = { nearest: Infinity, stood: 0, slowest: Infinity, past: Infinity, events: crowd.events, up, down };
+  const away = (a) => a.x * a.wx + a.z * a.wz > 3 && Math.abs(a.x * a.wz - a.z * a.wx) < 1.6;
+  let run = 0;
+  for (let t = 0; t < seconds * 60 && out.past === Infinity; t++) {
+    crowd.update(1 / 60, {});
+    const d = apart(up, down);
+    out.nearest = Math.min(out.nearest, d);
+    run = up.speed < 0.05 && down.speed < 0.05 && d < 1.2 ? run + 1 : 0;
+    out.stood = Math.max(out.stood, run / 60);
+    out.slowest = Math.min(out.slowest, up.speed, down.speed);
+    if (walls) for (const a of [up, down]) assert.equal(walls.blocked(a.x, a.z, 0.2), false, `in the post at ${a.x.toFixed(2)}, ${a.z.toFixed(2)}`);
+    if (away(up) && away(down)) out.past = t / 60;
+  }
+  return out;
+}
+
+const NOTHING = { waited: 0, gaveWay: 0, sidled: 0, wentBack: 0, gaveUp: 0, jammed: 0, rested: 0, squeezed: 0, lingered: 0 };
+
+test('two who meet coming opposite ways at a bend in the path pass as they would on the straight, each on their right: neither stands for the other, and nobody goes back', () => {
+  // (Each cutting the corner, they come at each other from off to one side: which used to be taken
+  // for someone standing in the way, or coming across it, by one or by both, and at an easy bend
+  // both would stand till one gave it up and went back. Round to the right and to the left; a
+  // kink, a bend, and a square corner; meeting short of it, at it and past it.)
+  let runs = 0;
+  for (const deg of [20, -20, 45, -45, 60, -60, 90, -90])
+    for (const meet of [-1, -0.25, 0.5])
+      for (const lats of [[0, 0], [0.45, -0.3]])
+        for (const paces of [[1.3, 1.3], [1.1, 1.5]]) {
+          const out = bend({ deg, meet, lats, paces });
+          const at = `a bend of ${deg}°, meeting ${meet} m past it, ${lats} across, at ${paces} m/s`;
+          assert.ok(out.nearest > 0.52, `${at}: nearest ${out.nearest.toFixed(2)} m`);
+          assert.ok(out.stood < 0.3, `${at}: both stood ${out.stood.toFixed(1)} s`);
+          assert.deepEqual(out.events, NOTHING, `${at}: nobody waits, goes back, or goes by shoulder first`);
+          assert.ok(out.past < 11, `${at}: past each other and on their way after ${out.past.toFixed(1)} s`);
+          runs++;
+        }
+  assert.equal(runs, 96);
+});
+
+test('on a path with only just the room for two, they pass at an easy bend as they would on the straight: there is no more room held out for than the path has', () => {
+  // (A sidewalk 1.2 m wide leaves 0.6 m to stand in across it, and two can be 0.54 m apart. On the
+  // wrong side of it each, too: so both step over short of the bend, across the stretch they're on.)
+  let runs = 0;
+  for (const deg of [20, 45, -45, 60, -60])
+    for (const meet of [-1, -0.25, 0.5])
+      for (const lats of [[0, 0], [-0.3, -0.3], [0.2, 0.2]]) {
+        const out = bend({ deg, meet, lats, width: 1.2 });
+        const at = `a bend of ${deg}° in a narrow path, meeting ${meet} m past it, ${lats} across`;
+        assert.ok(out.nearest > 0.5, `${at}: nearest ${out.nearest.toFixed(2)} m`);
+        assert.ok(out.stood < 0.3, `${at}: both stood ${out.stood.toFixed(1)} s`);
+        assert.deepEqual(out.events, NOTHING, `${at}: nobody waits, goes back, or goes by shoulder first`);
+        assert.ok(out.past < 12, `${at}: past each other and on their way after ${out.past.toFixed(1)} s`);
+        runs++;
+      }
+  assert.equal(runs, 45);
+});
+
+test('with a post standing where the two stretches meet, they still pass at the bend: nobody steps aside to behind it, stands at it, or goes back', () => {
+  let runs = 0;
+  for (const deg of [-45, -30, 15, 30, 45])
+    for (const post of [0.54, 0.7])
+      for (const meet of [-1.5, -0.5])
+        for (const lats of [[0, 0], [0.45, -0.3]]) {
+          const out = bend({ deg, meet, lats, post, seconds: 30 });
+          const at = `a bend of ${deg}°, a post ${post} m to the side at it, meeting ${meet} m past it, ${lats} across`;
+          assert.ok(out.nearest > 0.5, `${at}: nearest ${out.nearest.toFixed(2)} m`);
+          assert.ok(out.stood < 0.5, `${at}: both stood ${out.stood.toFixed(1)} s`);
+          assert.equal(out.events.wentBack + out.events.gaveWay + out.events.jammed + out.events.rested + out.events.squeezed, 0, `${at}: ${JSON.stringify(out.events)}`);
+          assert.ok(out.past < 14, `${at}: past each other and on their way after ${out.past.toFixed(1)} s`);
+          runs++;
+        }
+  assert.equal(runs, 40);
+});
+
+test('at a bend each makes for a little further to their own side than on the straight, and neither is slowed to a stroll to do it', () => {
+  // (Cutting a corner they come nearer than they are across the path: so at one each makes for
+  // that much more of it, where the path has it. Straight on, where one stretch ends and the next
+  // begins is no bend at all, and they pass as anywhere else.)
+  const straight = bend({ deg: 0 });
+  assert.ok(straight.nearest > 0.56 && straight.nearest < 0.8, `straight on: nearest ${straight.nearest.toFixed(2)} m`);
+  assert.deepEqual(straight.events, NOTHING);
+  for (const deg of [45, -45, 90, -90]) {
+    const out = bend({ deg });
+    assert.ok(out.nearest > 0.56, `a bend of ${deg}°: nearest ${out.nearest.toFixed(2)} m`);
+    assert.ok(out.slowest > 0.6, `a bend of ${deg}°: slowest ${out.slowest.toFixed(2)} m/s`);
+  }
+});
+
+/**
+ * Someone quick coming up behind someone slow on a straight path, and going round them, as someone
+ * comes the other way. `pairs`: with someone slow in front of the one coming, too. `lats`: how far
+ * to their own right of the middle the quick one, the slow one and the one coming walk.
+ */
+function overtaking({ lats, gap, far, pairs = false, seconds = 20 }) {
+  const graph = new WalkGraph([sidewalk(1, [[0, 0], [80, 0]])]);
+  const crowd = new Crowd({ graph, seed: 3, linger: 0, max: 6 });
+  const put = (s, dir, lat, pace) => {
+    const a = crowd.spawn(graph.edges[0], s, dir);
+    a.pref = a.speed = pace;
+    a.side = a.lat = lat;
+    crowd._carrot(a);
+    a.x = crowd._p.x;
+    a.z = crowd._p.z;
+    return a;
+  };
+  const quick = put(30, 1, lats[0], 1.5);
+  put(30 + gap, 1, lats[1], 1.05);
+  const coming = put(30 + far, -1, lats[2], 1.3);
+  if (pairs) put(30 + far - gap, -1, lats[1], 1.05);
+  let run = 0;
+  let stood = 0;
+  const nearest = walk(crowd, seconds, {
+    each: () => {
+      run = quick.speed < 0.05 && coming.speed < 0.05 && apart(quick, coming) < 1.2 ? run + 1 : 0;
+      stood = Math.max(stood, run / 60);
+    },
+  });
+  return { nearest, stood, events: crowd.events, quick, coming };
+}
+
+test('someone going round a slower walker who meets someone coming the other way makes room for the one in front of them first: nobody stands till they give it up and go back', () => {
+  // (Going round the one wants them a step to the left, and the one coming, a step to the right
+  // and as far: between the two they'd step nowhere, and stood facing whoever was coming, who had
+  // the edge of the path at their shoulder and nowhere to go either.)
+  let runs = 0;
+  for (const pairs of [false, true])
+    for (const lats of [[-0.5, -0.14, 0.9], [-0.3, -0.14, 0.5], [0.17, 0.55, 0.2], [0, 0.3, 0.5]])
+      for (const gap of [2, 3])
+        for (const far of [10, 14, 18]) {
+          const out = overtaking({ lats, gap, far, pairs });
+          const at = `${pairs ? 'someone slow in front of each' : 'someone slow in front of one'}, ${lats} across, ${gap} m behind them, ${far} m off`;
+          assert.ok(out.nearest > 0.48, `${at}: nearest ${out.nearest.toFixed(2)} m`);
+          assert.ok(out.stood < 0.9, `${at}: stood facing each other ${out.stood.toFixed(1)} s`);
+          assert.equal(out.events.wentBack + out.events.gaveWay + out.events.jammed + out.events.rested + out.events.squeezed, 0, `${at}: ${JSON.stringify(out.events)}`);
+          assert.ok(out.quick.x > out.coming.x + 3, `${at}: past each other: ${out.quick.x.toFixed(1)} and ${out.coming.x.toFixed(1)}`);
+          runs++;
+        }
+  assert.equal(runs, 48);
+});
+
 // ------------------------------------------------------------------ getting nowhere
 
 test('someone who walks into what the path’s width did not allow for goes back, or stands and tries again: they are never taken away', () => {

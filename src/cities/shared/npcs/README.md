@@ -92,6 +92,32 @@ Where there isn't room for two (`Crowd.js`):
   one behind keeps further back than usual (`DOUBLING`), clear of the way the first comes back by.
   It holds while the one in front is walking: stood, they're someone to go round, like anyone. Two
   whose ways part without crossing walk on as they were, and nobody waits.
+- **Head-on at a bend.** Two coming opposite ways along the one way, who meet where it bends. Each
+  cuts the corner, so from where either is facing the other is off to one side: someone standing
+  in the way, to go round, or someone coming across it, to wait for. One of them took the other so,
+  or both did, and neither had a step aside to take between two stretches; they stood till one
+  gave it up and went back. So each person's own stretch is kept, and how far to the right of its
+  middle they are on it (`on` and `lane`: the point they follow is a step ahead, often round the
+  bend already), and two who are each on their way onto the other's stretch pass by those, as on
+  the straight: each to their right, and not into each other while there isn't the room
+  (`_oncoming`). Short of an easy bend (up to about 65°, `HARD`) a person sees others the way they
+  face, and steps aside across the stretch they're on, no further than is clear where they come
+  onto the next: what stands at the start of that is in front of them. At a bend each makes for a
+  quarter of a metre more room than on the straight (`BEND`; all of it from half a square corner
+  on, none straight on), where the path has it to give, and holds out for it only at a hard
+  corner, all of it at a square one. A corner sharper than square (`SQUARE`) is left as it was:
+  someone coming across. So is a joining of three ways where one of the two is leaving by another:
+  how far over each is on their own stretch says nothing there of where they are to each other.
+- **Who to step aside for.** Someone going round a slower walker who meets someone coming the other
+  way is wanted a step to the left by the one and a step to the right by the other, and as far.
+  They took neither, and stood facing whoever was coming, who had the edge of the path at their
+  shoulder; one of them went back in the end. Now whoever is coming at them within a step and a
+  half, and in their way, is who they step aside for first (`PRESSING`), and they drop back in
+  behind the one they were passing. And two stood face to face with all the room there is between
+  them, and not quite enough of it (a centimetre short, with a third person alongside), go by
+  shoulder first after half a second (`STOOD`), if there's that much room, and not a stand till one
+  gives it up. Neither rule is used at the end of a path, where those leaving are given the other
+  side as it is.
 - **At a kerb.** Those waiting keep to their own half of the path, side by side and then in rows, so
   the other half is clear for whoever is coming over. An island in the road holds as many as fit on
   its own half; nobody sets out for one with no room left. Whoever is in front goes first: nobody
