@@ -607,65 +607,43 @@ export function domeSkin() {
   if (!shell) {
     shell = canvasMap(3072, 1024, (g, w, h) => {
       const finish = g.createLinearGradient(0, 0, 0, h);
-      finish.addColorStop(0, '#e0cbbb');
-      finish.addColorStop(0.21, '#dac4b2');
-      finish.addColorStop(0.78, '#d7bfad');
-      finish.addColorStop(1, '#cfb6a3');
+      finish.addColorStop(0, '#e0ccb0');
+      finish.addColorStop(0.27, '#d8bf9c');
+      finish.addColorStop(0.89, '#cfb28e');
+      finish.addColorStop(1, '#dec8aa');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
 
-      // Broad overlapping arcs of coating. A row spans an equal
-      // distance down the spherical slope. Reduce the number of
-      // passes near the vent to keep their physical lengths similar.
-      const courses = (rows, runs, strength) => {
-        const height = h / rows;
-        for (let row = 0; row <= rows; row++) {
-          const v = row / rows;
-          const count = Math.round(runs * Math.sin(0.053 + 0.524 * v));
-          const pitch = w / count;
-          for (let j = -1; j <= count; j++) {
-            // Repeat the two seam neighbours, including their offsets.
-            const phase = (j + count) % count * 13.57 + row * 5.41;
-            const level = Math.sin(phase) * Math.cos(phase * 7.43);
-            const x = (j + 0.5 + 0.34 * Math.sin(row * 4.6)) * pitch;
-            const y = v * h + height * 0.28 * Math.cos(phase);
-            const tint = level > 0 ? '#fff3df' : '#80695b';
+      // Scatter overlapping patches in both directions. Regular rows
+      // read as concentric steps on the long, smooth slope. Broaden
+      // the footprint in UV space as the parallels contract overhead.
+      let seed = 1971;
+      const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
+      const passes = (count, size, strength) => {
+        for (let i = 0; i < count; i++) {
+          const x = random() * w, y = random() * h;
+          const height = size * (0.55 + random());
+          const width = size * (1.1 + random()) / (0.14 + 0.86 * y / h);
+          const tint = random() < 0.5 ? '#fff3df' : '#80695b';
+          g.globalAlpha = strength * (0.4 + 0.6 * random());
+          const patch = u => {
             g.save();
-            g.translate(x, y);
-            g.scale(pitch * (0.83 + 0.21 * Math.sin(phase)), height * 0.82);
-            const coat = g.createRadialGradient(0, 0, 0.52, 0, 0, 1);
+            g.translate(u, y);
+            g.scale(width, height);
+            const coat = g.createRadialGradient(0, 0, 0, 0, 0, 1);
             coat.addColorStop(0, tint);
             coat.addColorStop(1, tint + '00');
-            g.globalAlpha = strength * Math.abs(level);
             g.fillStyle = coat;
             g.fillRect(-1, -1, 2, 2);
             g.restore();
-          }
+          };
+          patch(x);
+          if (x < width) patch(x + w);
+          if (x + width > w) patch(x - w);
         }
       };
-      courses(9, 62, 0.087);
-      courses(36, 136, 0.064);
-
-      // Short, paler overlaps around the crown, feathered across
-      // the fall. Avoid continuous stripes around the whole roof.
-      for (let row = 1; row < 14; row++) {
-        const runs = 9 + row * 2, pitch = w / runs;
-        for (let j = -1; j < runs; j++) {
-          const phase = (j + runs) % runs * 3.76 + row * 5.83;
-          if (Math.sin(phase) < 0.54) continue;
-          const x = (j + 0.46 + 0.37 * Math.cos(row)) * pitch;
-          const y = row * 32 + 16 * Math.sin(phase * 0.72);
-          const depth = 23 + 13 * Math.cos(phase);
-          const pass = g.createLinearGradient(x, y, x, y + depth);
-          pass.addColorStop(0, '#fff3df00');
-          pass.addColorStop(0.16, '#fff3df');
-          pass.addColorStop(0.82, '#fff3df');
-          pass.addColorStop(1, '#fff3df00');
-          g.globalAlpha = 0.26 * (1 - row / 14);
-          g.fillStyle = pass;
-          g.fillRect(x, y, pitch * 0.93, depth);
-        }
-      }
+      passes(460, 42, 0.049);
+      passes(2300, 11, 0.061);
       g.globalAlpha = 1;
       grain(g, w, h, 14);
     });

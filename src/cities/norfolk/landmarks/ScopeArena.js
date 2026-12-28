@@ -118,9 +118,9 @@ export function buildScopeArena(footprint, shadows) {
   const beam = intrados + 4.5;
   const seatR = beam - 0.13;
   const lip = beam + 1.62;
-  // The coating runs over the bearing, stopping just inside the
-  // coping. Reserve the outermost strip for the collector channel.
-  const springR = lip - 1.45;
+  // Spring the coated shell inside the bearing. Leave the outer
+  // shoulder of the ring beam exposed between the roll and the lip.
+  const springR = beam - 1.56;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
@@ -156,7 +156,9 @@ export function buildScopeArena(footprint, shadows) {
     [lip - 0.32, RIM_Y + 0.08], [lip - 0.39, RIM_Y + 0.02],
     [lip - 0.43, RIM_Y - 0.16]]);
   sweep(trim, [[lip - 0.4, RIM_Y - 0.12], [lip - 0.49, RIM_Y - 0.28],
-    [lip - 0.58, RIM_Y - 0.36], [springR + 0.66, RIM_Y - 0.36]], 240);
+    [lip - 0.58, RIM_Y - 0.36], [beam + 0.68, RIM_Y - 0.36]], 240);
+  sweep(edges, [[beam + 0.71, RIM_Y - 0.36], [beam + 0.55, RIM_Y - 0.31],
+    [springR + 0.66, RIM_Y - 0.27]], 240);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);

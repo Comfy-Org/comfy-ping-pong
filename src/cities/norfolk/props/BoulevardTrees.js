@@ -93,17 +93,20 @@ const bedY = 0.013, bayAngle = Math.PI / 4;
 function leafFan(plants, angle, seed) {
   for (let j = -3; j <= 3; j++) {
     const lean = j * 0.42 + 0.12 * Math.sin(seed);
-    const reach = 0.17 + 0.034 * Math.abs(j) + 0.02 * Math.cos(seed + j);
-    const rise = 0.24 - 0.031 * Math.abs(j) + 0.03 * Math.sin(seed + 2 * j);
+    const reach = 0.14 + 0.052 * Math.abs(j) + 0.026 * Math.cos(seed + j);
+    const rise = 0.29 - 0.044 * Math.abs(j) + 0.044 * Math.sin(seed + 2 * j);
     const tint = new THREE.Color(leafTints[(seed + j + 3) % leafTints.length]);
     const blade = new THREE.PlaneGeometry(2, 1, 2, 4);
     const p = blade.attributes.position, colors = [];
     for (let k = 0; k < p.count; k++) {
       const t = p.getY(k) + 0.5, side = p.getX(k);
-      const w = 0.023 * (0.15 + Math.sin(t * Math.PI)) * side;
-      const d = reach * t * t;
+      const w = 0.018 * (0.08 + Math.sin(t * Math.PI)) * side;
+      // Stagger the folds and twist each blade as it falls back
+      // towards the grate. Keep the longest tips inside the rim.
+      const d = reach * t * (0.32 + 0.68 * t);
+      const twist = lean + 0.43 * t * Math.sin(seed + j);
       const h = rise * t * (3.35 - 3 * t) + (side ? 0 : 0.011 * Math.sin(t * Math.PI));
-      p.setXYZ(k, d * Math.sin(lean) + w * Math.cos(lean), h, d * Math.cos(lean) - w * Math.sin(lean));
+      p.setXYZ(k, d * Math.sin(twist) + w * Math.cos(twist), h, d * Math.cos(twist) - w * Math.sin(twist));
       const light = (side ? 1 : 1.42) * (0.23 + 1.08 * Math.sin(2.4 * t));
       colors.push(tint.r * light, tint.g * light, tint.b * light);
     }
@@ -126,28 +129,64 @@ function underplanting() {
   return mergeGeometries(plants.list).scale(1, 1.22, 1).translate(0, bedY, 0);
 }
 
-// The eight principal ribs have a folded ridge. The smaller ribs
-// slope across the slot so one edge picks up the sky.
+// Splay each rib into the two concentric hoops. The bevels drop
+// into the dark slots, leaving a narrow lit face even at a low angle.
 function ribs(parts, inner, outer, count) {
   const pitch = Math.PI * 2 / count;
+  const inset = Math.min(0.018, (outer - inner) * 0.3);
+  const flared = [inner, inner + inset, outer - inset, outer];
+  const straight = [inner, outer];
   for (let i = 0; i < count; i++) {
     const main = i % (count / 8) === 0;
-    const half = pitch * (main ? 0.4 : 0.265);
-    const rib = new THREE.PlaneGeometry(2, 1, main ? 2 : 1).rotateX(-Math.PI / 2).toNonIndexed();
+    // Pairs of slots share a flared divider. Leave the short
+    // crossing slots straight between the two narrow lips.
+    const radii = count > 24 && i % 2 === 0 ? flared : straight;
+    const rib = new THREE.PlaneGeometry(2, 1, 3, radii.length - 1).rotateX(-Math.PI / 2);
     const p = rib.attributes.position;
     for (let j = 0; j < p.count; j++) {
-      const u = p.getX(j), r = p.getZ(j) > 0 ? outer : inner;
-      const y = main ? 0.026 - 0.014 * Math.abs(u) : 0.017 + 0.005 * u;
-      p.setXYZ(j, r * Math.sin(u * half), y, r * Math.cos(u * half));
+      const row = Math.floor(j / 4), u = p.getX(j);
+      const end = radii === flared && (row === 0 || row === 3);
+      const half = end ? 0.48 : main ? 0.39 : 0.25;
+      const edge = Math.abs(u) > 0.5;
+      const angle = Math.sign(u) * pitch * (half - (edge ? 0 : 0.09));
+      const y = edge ? 0.007 : (main ? 0.026 : 0.021) + 0.004 * u;
+      p.setXYZ(j, radii[row] * Math.sin(angle), y, radii[row] * Math.cos(angle));
     }
-    rib.computeVertexNormals();
-    parts.push([rib.rotateY(i * pitch), main ? windows[3] : windows[1]]);
+    const faces = rib.toNonIndexed();
+    faces.computeVertexNormals();
+    parts.push([faces.rotateY(i * pitch), main ? windows[3] : windows[1]]);
+  }
+}
+
+// A pair of curled iron leaves frames an open lozenge. Their toes
+// meet the hoop and the tips join under the brass pin at the top
+// of the arch. Use the short, shallow section on crossing guards.
+function guardLeaves(parts, turn, low) {
+  const foot = low ? 0.069 : 0.292, pin = low ? 0.428 : 0.775;
+  const radius = low ? 0.211 : 0.253;
+  const spread = low ? 0.029 : 0.045;
+  for (const side of [-1, 1]) {
+    const leaf = new THREE.CylinderGeometry(1, 1, 1, 3, 4, true);
+    const p = leaf.attributes.position;
+    for (let j = 0; j < p.count; j++) {
+      const t = p.getY(j) + 0.5;
+      const bow = Math.sin(Math.PI * t);
+      const x = side * spread * (0.12 + bow * (1.18 - 0.65 * t));
+      const width = spread * (0.12 + 0.19 * bow);
+      // Sweep a triangular ridge on the same radius as the hoop.
+      const angle = (x + p.getX(j) * width) / radius;
+      const r = radius + (low ? 0.002 : 0.017) * bow + p.getZ(j) * (low ? 0.005 : 0.009);
+      p.setXYZ(j, r * Math.sin(angle), foot + (pin - foot) * t, r * Math.cos(angle));
+    }
+    const faces = leaf.toNonIndexed();
+    faces.computeVertexNormals();
+    parts.push([faces.rotateY(turn), patina]);
   }
 }
 
 // The outer stone course sits flush against the paving. Stop the
 // raised ironwork at the edge of the trunk collider.
-function treeWell(radius) {
+function treeWell(radius, rim) {
   const brass = lampBrass().color, parts = [];
   const large = radius > 0.6, guarded = radius > 0.34;
   const joints = large ? 16 : 8;
@@ -158,7 +197,6 @@ function treeWell(radius) {
   const profile = (points, tint, sides = 16) => parts.push([
     new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), sides), tint,
   ]);
-  const rim = radius - (large ? 0.15 : guarded ? 0.088 : 0.068);
   parts.push([new THREE.CircleGeometry(radius - 0.005, n).rotateX(-Math.PI / 2).translate(0, 0.007, 0), tires]);
   // Four pale keys line up with the street and the principal ribs.
   // Drop the outer bevel to the paving, leaving the dark bed exposed
@@ -258,17 +296,7 @@ function treeWell(radius) {
         stay.computeVertexNormals();
         parts.push([stay.rotateY(bay), windows[2]]);
       }
-      // A folded leaf grows out of the lower hoop into the open
-      // arch. A raised midrib and angled sides catch the sky.
-      const leaf = new THREE.OctahedronGeometry(1);
-      const pLeaf = leaf.attributes.position;
-      for (let j = 0; j < pLeaf.count; j++) {
-        const h = pLeaf.getY(j);
-        pLeaf.setXYZ(j, pLeaf.getX(j) * 0.046, h > 0 ? 0.68 : h < 0 ? 0.294 : 0.434,
-          0.252 + 0.021 * pLeaf.getZ(j) + h * 0.012);
-      }
-      leaf.computeVertexNormals();
-      parts.push([leaf.rotateY(bay), patina]);
+      guardLeaves(parts, bay, false);
       parts.push([new THREE.OctahedronGeometry(0.031).scale(1, 1.42, 0.6)
         .translate(0, 0.783, 0.279).rotateY(bay), brass]);
       // Seat each cap on the flat of the rail, between the two rolls.
@@ -321,11 +349,8 @@ function treeWell(radius) {
         stay.computeVertexNormals();
         parts.push([stay, patina]);
       }
-      // Echo the taller guards with a folded leaf suspended from
-      // each arch. The lower point stops short of the bark.
       const bay = turn + bayAngle / 2;
-      parts.push([new THREE.OctahedronGeometry(1).scale(0.033, 0.091, 0.009)
-        .translate(0, 0.351, 0.211).rotateY(bay), patina]);
+      guardLeaves(parts, bay, true);
       parts.push([new THREE.OctahedronGeometry(0.018).scale(1, 1.55, 0.5)
         .translate(0, 0.428, 0.211).rotateY(bay), brass]);
     }
@@ -357,6 +382,13 @@ const bedShade = [
   guardShade[0], [contour(0.371, 0), 0.36],
   [contour(0.47, 0.062), 0.45], [contour(0.54, 0.075), 0.24], [contour(0.61, 0.1), 0],
 ];
+
+// The outer edge of the casting throws a tight shadow onto the
+// bevel. Keep the middle open so the slots retain their highlights.
+function rimShade(radius) {
+  return [[-0.016, 0], [0, 0.46], [0.026, 0.16], [0.06, 0]].map(([offset, opacity]) =>
+    [contour(radius + offset, 0), opacity]);
+}
 
 const guardFalloff = [[0.24, 0.31], [0.33, 0.18], [0.47, 0]].map(([r, alpha]) => [
   contour(r, 0).map(([x, z]) => [x, 0.72 * z]), alpha,
@@ -412,15 +444,20 @@ export function boulevardTrees(sites, groundAt, shadows) {
   const batches = new Map(), aprons = [];
   for (const { at: [x, z], boulevard: { turn, radius, apron } } of sites) {
     const y = groundAt(x, z);
-    if (!batches.has(radius)) batches.set(radius, []);
+    if (!batches.has(radius)) {
+      const rim = radius - (radius > 0.6 ? 0.15 : radius > 0.34 ? 0.088 : 0.068);
+      batches.set(radius, { rim, seam: rimShade(rim), matrices: [] });
+    }
+    const { seam, matrices } = batches.get(radius);
     const matrix = new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z);
-    batches.get(radius).push(matrix);
+    matrices.push(matrix);
     if (apron) {
       aprons.push(matrix);
       shadows.patch(x, y, z, turn, apronShade, 0.006);
     }
     // Keep the grate visible through the canopy shadow. A narrow
     // contact line follows the rim and fades onto the paving.
+    shadows.patch(x, y, z, turn, seam, 0.025);
     shadows.disc(x, y, z, radius - 0.014, 0.095, 0.46, 32, apron ? 0.015 : 0.01);
     if (radius > 0.34) {
       if (radius > 0.6) shadows.patch(x, y, z, turn + bayAngle / 2, bedShade, 0.038);
@@ -437,8 +474,8 @@ export function boulevardTrees(sites, groundAt, shadows) {
     mesh.name = 'Saint Pauls tree well borders';
     meshes.push(mesh);
   }
-  for (const [radius, matrices] of batches) {
-    const mesh = new THREE.InstancedMesh(treeWell(radius), walkMetal(), matrices.length);
+  for (const [radius, { rim, matrices }] of batches) {
+    const mesh = new THREE.InstancedMesh(treeWell(radius, rim), walkMetal(), matrices.length);
     matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
     mesh.name = 'Saint Pauls tree wells';
     meshes.push(mesh);

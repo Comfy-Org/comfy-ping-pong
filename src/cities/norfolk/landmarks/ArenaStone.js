@@ -31,15 +31,15 @@ function blade(side, radius, bearing, slope) {
     // Fan a wide face out from the pin. On the reverse, two deep
     // arrises draw together into a narrow keel, leaving a sharp
     // triangular return visible against the glass from the plaza.
-    const back = mix(bearing.depth, 0.79, t) + 0.61 * fold;
+    const back = mix(bearing.depth, 0.79, t) + 0.72 * fold;
     const front = mix(bearing.depth, 0.92, t);
-    const keel = (w - cut) * (1 - 0.91 * fold);
-    const cheek = back * (1 - 0.78 * fold);
-    const inside = front - 0.56 * fold, outside = front - 0.12 * fold;
+    const keel = (w - cut) * (1 - 0.94 * fold);
+    const cheek = back * (1 - 0.86 * fold);
+    const inside = front - 0.43 * fold, outside = front - 0.045 * fold;
     const left = side > 0 ? inside : outside, right = side > 0 ? outside : inside;
     return [point(-keel, -back), point(keel, -back),
       point(w, cut - cheek), point(w, right - cut), point(w - cut, right),
-      point(side * ridge * (w - cut), front + 0.16 * fold), point(cut - w, left),
+      point(side * ridge * (w - cut), front + 0.06 * fold), point(cut - w, left),
       point(-w, left - cut), point(-w, cut - cheek)];
   };
   // Keep the broad outer plane straight up to its bearing. Roll
@@ -102,8 +102,8 @@ function shoe(pin) {
   const along = (i, t) => toe[i].map((v, k) => THREE.MathUtils.lerp(v, neck[i][k], t));
   // The outside toe climbs in one plane. Fold the two shoulders
   // back independently to carry the inside edges of the fork.
-  const knee = mirror([along(0, 0.5), [0.92, 1.32, -2.79],
-    [1.02, 1.54, -2.23], [0.91, 1.68, -1.71], [0.79, 1.78, -1.02],
+  const knee = mirror([along(0, 0.5), [1.02, 1.23, -2.74],
+    [1.12, 1.37, -2.04], [1.04, 1.46, -1.48], [0.84, 1.57, -0.84],
     along(5, 0.45), along(6, 0.45)]);
   const courses = [[level(0, 0.96), 0.21], [level(0.055, 1), 0.43],
     [toe, 0.7], [toe, 1.04], [knee, 1.16], [neck, 0.92]];
@@ -133,7 +133,7 @@ function shoe(pin) {
 export function buttress(radius, seat, soffit, step) {
   // The pin sits above the splayed knee. Offset the upper plate
   // along the joint normal, keeping the toe on its original pad.
-  const heel = [3.02, 1.42, 1.68, 0, -2.11, 0.88, 0.035];
+  const heel = [2.84, 1.28, 1.48, 0, -1.88, 0.76, 0.035];
   const neck = heel.slice();
   const rise = 0.06;
   neck[0] += rise;
@@ -145,7 +145,7 @@ export function buttress(radius, seat, soffit, step) {
   // Share the pin and head dimensions with the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.1, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
-    halfWidth: 1.64, waist: -0.12, step };
+    halfWidth: 1.69, waist: 0.38, step };
   for (const side of [-1, 1]) {
     stone.push(blade(side, radius, bearing, neck[5]));
   }

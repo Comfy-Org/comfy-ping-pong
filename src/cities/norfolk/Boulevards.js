@@ -695,7 +695,6 @@ export function boulevards(plan, plaza) {
     1304456984, 1304456986, 1304456988, 1304456989, 1304456990, // Olney and Whitaker
     392769143, 1304309776, 1304309778, 1312125744, 1492961072, 1492961075, // York and Bute
     392769141, 392769221, 1492978517, 1492978519, 1492978520, // Boush
-    1304315911, 1304315915, // Starke and the entrance at 741 Monticello
     1324744806, 1324744816, // Posey Lane at the court and Bute
     ...granbyCrossings, ...outerCrossings,
   ]);
@@ -717,6 +716,7 @@ export function boulevards(plan, plaza) {
     if (road.id === 408624563 || road.id === 392769160) continue; // continuous ladders at the Tide bend in MonticelloMedian
     if (road.id === 400665838 || road.id === 1324738440) continue; // Bute and grand stair in PlazaApproach
     if (road.id === 392769157) continue; // four continuous crossings at the Baylor corner in BankStreet
+    if (road.id === 1304315911 || road.id === 1304315915) continue; // fitted to the Starke and Monticello gutters
     if (olneyCrossings.has(road.id)) continue; // fitted to the refuge islands in MonticelloNorth
     if (charlotte.has(road.id) || platformCrossings.has(road.id)) continue;
     if (road.id === 408624565 || road.id === 1492977175 || road.id === 1492977177) continue; // Brooke to City Hall in GranbyStreet
@@ -795,10 +795,7 @@ export function boulevards(plan, plaza) {
               // intermediate median refuges in their own paving.
               const edge = start;
               const point = edge ? (t, d) => at(edge + span - t, -d) : at;
-              // At 741 both crossing nodes sit on the centre of the
-              // through walk. Butt the apron against its clay band.
-              const trim = road.id === 1304315915 ? 1.2 : inset;
-              landings.push({ at: (t, d) => point(t + trim, d), length: span - trim,
+              landings.push({ at: (t, d) => point(t + inset, d), length: span - inset,
                 width: road.width, crossing: road.id, granby: granbyCrossings.has(road.id) });
             }
           }
