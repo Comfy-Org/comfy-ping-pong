@@ -1,6 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { circle } from './MemorialDome.js';
-import { bar, doors, roundel } from './NorthTrim.js';
+import { bar, doors, fanlight, roundel } from './NorthTrim.js';
 import { lights } from './StreetFront.js';
 
 // The downtown hotel's entrance photograph shows a bowed dark fascia
@@ -23,22 +23,26 @@ function canopy(mass, { point, band }, x) {
   }
 }
 
-// Concentric stone reveals above the vestibule and both street lights.
-// Each half-round stops at the spring line so the lower glass can reflect.
-function head(mass, f, x, y, r, entrance = false) {
-  const { rect, band } = f;
-  const layers = [[r, 0.267, t.tires], [r - 0.08, 0.279, t.glass]];
-  if (!entrance) layers.push([r + 0.19, 0.221, t.precast], [r + 0.1, 0.253, t.lintel]);
+function archLayers(mass, rect, x, y, layers, back) {
   for (const [radius, depth, tone] of layers) {
     const cut = a => {
       const half = Math.max(0.004, radius * Math.cos(a));
-      return rect(x - half, x + half, depth, 0.031);
+      return rect(x - half, x + half, depth, back);
     };
     for (let j = 0; j < 10; j++) {
       const a = j * Math.PI / 20, b = (j + 1) * Math.PI / 20;
       mass.loft(cut(a), cut(b), y + radius * Math.sin(a), y + radius * Math.sin(b), tone);
     }
   }
+}
+
+// Concentric stone reveals above the vestibule and both street lights.
+// Each half-round stops at the spring line so the lower glass can reflect.
+function head(mass, f, x, y, r, entrance = false) {
+  const { rect, band } = f;
+  const layers = [[r, 0.267, t.tires], [r - 0.08, 0.279, t.glass]];
+  if (!entrance) layers.push([r + 0.19, 0.221, t.precast], [r + 0.1, 0.253, t.lintel]);
+  archLayers(mass, rect, x, y, layers, 0.031);
   // The large opening has a projecting archivolt. Loft only the
   // stone annulus so the inset dark fanlight remains visible.
   if (entrance) {
@@ -131,6 +135,8 @@ function pierFittings(mass, f, pier, side) {
 
 // Centre of the third of the four bays, shared with the walk below.
 export const hotelAxis = width => width * 5 / 8;
+const pierOffset = 6.36;
+const endBay = axis => (axis - pierOffset - 0.59) / 2;
 
 // Keep the entrance on the original apron centreline. Three arched
 // bays fit between the broad piers, with a shorter return at the end.
@@ -143,13 +149,13 @@ export function hotelEntrance(mass, glass, f, top) {
     const y = i * 0.537;
     panel(0, w, y, y + 0.035, t.cornice, 0.044);
   }
-  const end = (x - 6.95) / 2;
+  const end = endBay(x);
   windowPair(glass, f, end, 1);
   lights(glass, f, end - 1.26, end + 1.26, 0.65, 3.37, 3, t.tires, 3);
   band(end - 1.34, end + 1.34, 0.51, 0.658, 0.194, t.precast);
   band(end - 1.26, end + 1.26, 2.61, 2.69, 0.137, t.tires);
   for (const s of [-1, 1]) {
-    const u = x + s * 4.14, pier = x + s * 6.36;
+    const u = x + s * 4.14, pier = x + s * pierOffset;
     windowPair(glass, f, u, 2);
     lights(glass, f, u - 1.16, u + 1.16, 0.61, 2.54, 3, t.tires, 2);
     head(mass, f, u, 2.54, 1.16);
@@ -189,5 +195,66 @@ export function hotelEntrance(mass, glass, f, top) {
     band(end - 0.03, end + 0.03, 7.645, 7.93, 0.469, t.lintel, 0.43);
     roundel(mass, f, d, 7.79, 0.236, 0.476, t.lintel, 12);
     roundel(mass, f, d, 7.79, 0.164, 0.509, t.cornice, 12);
+  }
+}
+
+// Three close pairs above the entrance and one beyond the pier.
+// The buff skin stops at each opening, leaving both sashes in shadow
+// behind the stone sill. Only the top floor breaks into the frieze.
+export function hotelUpper(mass, glass, f, base, top, floors) {
+  const { length: w, band, panel } = f;
+  const axis = hotelAxis(w), pitch = (top - base) / floors;
+  const bays = [endBay(axis), axis - 3.72, axis, axis + 3.72];
+  const buff = t.masonry[3], spring = top - 1.46;
+  // Return the short corner into the side wall, stopping before its
+  // first window. Keep the long wing on its existing survey line.
+  band(0.012, 2.02, base, top, -0.51, buff, -1.49);
+  band(0, 2.03, spring, top + 0.33, -0.33, t.lintel, -1.52);
+  band(-0.04, 2.07, top + 0.33, top + 0.48, -0.45, t.precast, -1.56);
+  band(-0.06, 2.09, top + 0.48, top + 0.56, -0.49, t.slate, -1.58);
+  let start = 0;
+  for (const [j, x] of bays.entries()) {
+    const a = x - 1.06, b = x + 1.06;
+    band(start, a, base, spring, 0.21, buff);
+    band(x - 0.076, x + 0.076, base, spring, 0.184, buff);
+    start = b;
+    let foot = base;
+    for (let i = 0; i < floors; i++) {
+      const y = base + i * pitch, sill = y + 0.67;
+      const head = i === floors - 1 ? spring : y + pitch - 0.96;
+      band(a, b, foot, sill, 0.21, buff);
+      for (const [l, r] of [[a, x - 0.076], [x + 0.076, b]]) {
+        lights(glass, f, l, r, sill, head, 1, t.bronze, i + j);
+        const rail = sill + 0.51 * (head - sill);
+        panel(l, r, rail, rail + 0.061, t.bronze, 0.092);
+        band(l - 0.044, r + 0.044, sill - 0.094, sill, 0.279, t.lintel);
+      }
+      foot = head;
+    }
+    // Shallow rectangular relief and a plain boss between the first
+    // two pairs. Keep the large fascia above the arches blank.
+    const y = base + pitch - 0.14;
+    for (const h of [y - 0.285, y + 0.245]) panel(a, b, h, h + 0.04, t.precast, 0.221);
+    for (const u of [a, b - 0.04]) panel(u, u + 0.04, y - 0.245, y + 0.245, t.precast, 0.221);
+    roundel(mass, f, x, y, 0.229, 0.255, t.precast, 12);
+    roundel(mass, f, x, y, 0.164, 0.296, t.lintel, 12);
+  }
+  band(start, w, base, spring, 0.21, buff);
+  for (const x of [axis - pierOffset, axis + pierOffset]) {
+    band(x - 0.53, x + 0.53, base, spring, 0.55, t.paint[0]);
+    for (const y of [base + 0.27, spring - 0.19]) {
+      band(x - 0.64, x + 0.64, y, y + 0.19, 0.61, t.precast);
+    }
+  }
+  band(0, w, base, base + 0.28, 0.68, t.lintel);
+  band(0, w, top - 2 * pitch, top - 2 * pitch + 0.1, 0.33, t.precast);
+  band(0, w, spring, top + 0.33, 0.24, t.lintel, -0.33);
+  band(0, w, top + 0.33, top + 0.48, 0.49, t.precast, -0.45);
+  band(0, w, top + 0.48, top + 0.56, 0.51, t.slate, -0.49);
+  for (const x of bays) {
+    archLayers(mass, f.rect, x, spring, [
+      [1.19, 0.285, t.precast], [1.06, 0.304, t.bronze], [0.987, 0.319, t.glass],
+    ], 0.22);
+    fanlight(mass, f, x, spring, 1.06, t.bronze, 0.344);
   }
 }

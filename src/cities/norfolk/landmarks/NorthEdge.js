@@ -200,11 +200,11 @@ export function northEdge(mass, bricks, decks, b, glass) {
       step(wall(2).rect(0.7, 21, -19.5, -60), b.top, buff, 8);
       break;
     case 407402202: {
-      // The hotel turns back at the far end. Leave the shallow entrance
-      // projection and the inside corner on the low brick podium.
-      const { point } = wall(3);
-      const tower = [[2, 1], [18.7, 1], [18.7, 9.6], [25.8, 9.6], [25.8, 56.6],
-        [50, 56.6], [50, 76.4], [2, 76.4]].map(([s, d]) => point(s, -d));
+      // Carry the entrance piers up to the parapet. The short front
+      // wing steps back to the original tower line behind the corner.
+      const { point, length: w } = wall(3);
+      const tower = [[0, 0.48], [w, 0.48], [w, 9.6], [25.8, 9.6], [25.8, 56.6],
+        [50, 56.6], [50, 76.4], [2, 76.4], [2, 1], [0, 1]].map(([s, d]) => point(s, -d));
       step(tower, b.top, buff, 6, 6.6);
       hotelRoof(mass, wall(3), b.top);
       around(mass, tower, ({ length, panel }) => {

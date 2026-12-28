@@ -274,7 +274,7 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
   const eastIn = [218.46, 571.59], eastOut = [222.75, 571.36];
   pave([towers[9], westIn]);
   pave([westOut, towers[6], [198.34, 573.5]]);
-  hotelLanding(trim, plan.buildings.find(b => b.id === 407402202).ring, downtown.at(-1));
+  hotelLanding(mass, trim, trees, plan.buildings.find(b => b.id === 407402202), downtown.at(-1));
   pave([[198.34, 573.5], [205, 572.15], [208.9, 572.02]], 1.74);
   pave([[208.9, 572.02], eastIn]);
   pave([eastOut, towers[3], towers[2], [291.16, 576.05]]);

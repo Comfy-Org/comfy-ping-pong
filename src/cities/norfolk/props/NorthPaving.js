@@ -96,7 +96,8 @@ export function visitorLanding(trim, ring, walk) {
 // The flags narrow just past the doors. Fan the landing back from
 // the last wide slab to the two jambs and keep its granite sill
 // parallel to the wall. The through walk keeps its full width.
-export function hotelLanding(trim, ring, walk) {
+export function hotelLanding(mass, trim, trees, hotel, walk) {
+  const { ring, id } = hotel;
   const wall = edgeFrame(ring[3], ring[4]);
   const x = hotelAxis(wall.length), width = 3.78;
   const street = d => walk.at(walk.length - 1.4 + d * 2.8 / width, -walk.half);
@@ -106,4 +107,21 @@ export function hotelLanding(trim, ring, walk) {
     return street(d).map((v, i) => v + (end[i] - v) * t / length);
   };
   trim.landing({ at, width, length, files: 3 });
+
+  // The walk pinches against the flagstaff pier. Put the second
+  // tree in the setback around the corner, clear of the narrow flags.
+  const block = stonework(mass, wall.point);
+  for (const [i, u, d] of [[0, 4.34, 1.35], [1, wall.length + 2.21, -2.1]]) {
+    trees.push({ id: id + i, at: wall.point(u, d), size: 0.36 + i * 0.08, spreading: true, clearance: 2.62 });
+    block(u - 0.81, u + 0.81, d - 0.55, d + 0.55, 0, 0.018, t.precast, 0.014);
+    block(u - 0.69, u + 0.69, d - 0.45, d + 0.45, 0.018, 0.024, t.tires);
+    for (let j = -6; j <= 6; j++) {
+      const v = u + 0.104 * j;
+      for (const side of [-1, 1]) {
+        const cut = Math.abs(j) < 2 ? 0.18 : 0.014;
+        const a = d + side * cut, b = d + side * 0.414;
+        block(v - 0.029, v + 0.029, Math.min(a, b), Math.max(a, b), 0.024, 0.034, t.slate);
+      }
+    }
+  }
 }

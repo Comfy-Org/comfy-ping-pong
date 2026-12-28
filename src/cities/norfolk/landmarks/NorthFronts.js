@@ -3,7 +3,7 @@ import { deckExit, shopReturn, tazewellTrim } from './Tazewell.js';
 import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, hotelPodium, visitorFront } from './CityHallDetails.js';
 import { civicBay, civicEntry, garageBays, hotelTrim } from './CityHallFronts.js';
-import { hotelEntrance } from './CityHallHotel.js';
+import { hotelEntrance, hotelUpper } from './CityHallHotel.js';
 import { doors, fanlight } from './NorthTrim.js';
 import { parishDoor } from './SaintPaulsChurch.js';
 import { bronzeScreen } from './WellsEntrance.js';
@@ -309,7 +309,8 @@ export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors
   spans.forEach((span, i) => {
     if (!span) return;
     const { wall: f } = span;
-    if (base) upper(mass, glass, f, id, base, top, floors);
+    if (base && id === 407402202 && i === 0) hotelUpper(mass, glass, f, base, top, floors);
+    else if (base) upper(mass, glass, f, id, base, top, floors);
     else if (shops) {
       if (id === 408624581 && i === 2) paintedFront(mass, glass, f, top);
       else if (id === 408624582 && i === 3) stoneFront(mass, glass, bricks, f, top);
