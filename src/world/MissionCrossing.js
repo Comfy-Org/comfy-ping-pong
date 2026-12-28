@@ -94,10 +94,14 @@ function pierCurb(ground,mat,[x,z,h],[u,v,k],side,road){
 
 // Between Mission and Howard the cycle track bends away from the
 // promenade. Fill the variable-width gap up to the Mission ramp.
-function pierFrontage(batch,ground,{concrete,walk,white,roads}) {
+function pierFrontage(batch,ground,{concrete,white,roads}) {
   const channel=concrete.clone();
-  channel.color.set('#b4b5b6');
   const approach=BIKEWAY.slice(4);
+  // The cool grey edge band and dark gutter continue through the
+  // change from the plaza paving to the narrower promenade.
+  const curb=concrete.clone();
+  curb.color.set('#d1cfc8');
+  channel.color.set('#96999a');
   const cap=missionLandingY+.004,road=-.071;
   for(let i=1;i<approach.length;i++){
     const [a,az]=approach[i-1], [b,bz]=approach[i];
@@ -110,32 +114,55 @@ function pierFrontage(batch,ground,{concrete,walk,white,roads}) {
       const split=a< -138.5 ? Math.min(b,-138.5) : a;
       const seam=za+(zb-za)*(split-a)/(b-a);
       if(a<split){
-        ground.quad(concrete,[a,missionLandingY,apron(a)],[a,cap,za-.29],
-          [split,cap,seam-.29],[split,missionLandingY,apron(split)]);
+        const gap=za-.29-apron(a);
+        const endGap=seam-.29-apron(split);
+        if(gap<0){
+          // The curb initially overlaps the plaza. Start the infill
+          // at their intersection so the first pour never folds over.
+          const start=a-(split-a)*gap/(endGap-gap);
+          ground.floor(concrete,[[start,apron(start)],[split,seam-.29],[split,apron(split)]],
+            (x,z)=>missionLandingY+(cap-missionLandingY)*(z-apron(x))/endGap);
+        }else{
+          ground.quad(concrete,[a,missionLandingY,apron(a)],[a,cap,za-.29],
+            [split,cap,seam-.29],[split,missionLandingY,apron(split)]);
+        }
       }
       if(split<b){
-        ground.quad(walk,[split,.031,back(split)],[split,cap,seam-.29],
-          [b,cap,zb-.29],[b,.031,back(b)]);
+        const start=split===-138.5 ? [split,missionLandingY,apron(split)] : [split,.025,back(split)];
+        ground.quad(concrete,start,[split,cap,seam-.29],
+          [b,cap,zb-.29],[b,.025,back(b)]);
       }
     }
-    pierCurb(ground,concrete,[a,za,cap],[b,zb,cap],-1,road);
+    pierCurb(ground,curb,[a,za,cap],[b,zb,cap],-1,road+.004);
     ground.quad(channel,[a,road+.004,za],[a,road+.009,za+.22],
       [b,road+.009,zb+.22],[b,road+.004,zb]);
   }
-  // Follow the green surfacing in the SFMTA Howard photograph but
-  // retain both directions of the mapped cycleway. Leave the drainage
-  // strip visible. The opening across Mission keeps its zebra markings.
+  // Follow the green surfacing in the SFMTA Howard view. Pour the
+  // two halves to a low crown, dropping to the drainage pan at the
+  // curb and to the asphalt shoulder on the traffic side. Ease the
+  // crown out at both ends of the run. Crossfall is estimated.
   const track=roads.clone();
   track.color.set('#a3ffcd');
   track.emissive.set('#35614c');
   track.emissiveIntensity=.56;
-  const near=approach.map(([x,z])=>[x,z-1.36]);
-  const far=approach.map(([x,z])=>[x,z+1.42]);
-  for(let i=1;i<approach.length;i++){
-    batch.floor(track,[near[i-1],near[i],far[i],far[i-1]],road+.01);
+  const section=([x,z])=>{
+    const crown=Math.min(1,(x-approach[0][0])/10,(approach.at(-1)[0]-x)/10);
+    const pt=(d,rise)=>[x,road+rise,z+d];
+    // Keep the first half metre low alongside the curb.
+    return [pt(-1.38,.009),pt(-1.36,.010),pt(-1.08,.010),
+      pt(.03,.010+.019*crown),pt(1.42,.010),pt(1.6,0)];
+  };
+  let prev=section(approach[0]);
+  for(const point of approach.slice(1)){
+    const next=section(point);
+    for(const [j,mat] of [channel,track,track,track,roads].entries()){
+      ground.quad(mat,prev[j],next[j],next[j+1],prev[j+1]);
+    }
+    prev=next;
   }
-  batch.strip(white,near,.10,road+.016);
-  batch.strip(white,far,.10,road+.016);
+  for(const offset of [-1.36,1.42]){
+    batch.strip(white,approach.map(([x,z])=>[x,z+offset]),.10,road+.016);
+  }
 }
 
 // Landward edge seen across the tracks from Pier 14. Follow the edge

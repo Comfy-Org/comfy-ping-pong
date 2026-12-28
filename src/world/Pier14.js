@@ -440,6 +440,41 @@ function overlookRim(batch,edges,m){
   batch.floor(m.shadow,[outline[3],...soffit,southShoulder],deckY-.64);
 }
 
+// The entry slab turns out over the water on two sides of the
+// portal. Keep the cap at the surveyed edge and draw the girder
+// back under it. Mitre the two pours around the inside corner.
+function apronGirders(batch,wall,paths,m){
+  const section=[[0,apronY-.003],[0,-.064],[.023,-.102],[.023,-.19],
+    [.12,-.19],[.12,-.26],[.064,-.28],[.064,-.42],[.16,apronY-.48],[.34,apronY-.48]];
+  const finish=[m.cast,m.cast,m.cast,m.base,m.shadow,m.base,m.base,m.base,m.shadow];
+  for(const path of paths){
+    const edges=path.slice(1).map((p,i)=>wall(path[i],p));
+    for(let i=0;i<edges.length;i++){
+      const w=joinedEdge(edges,i);
+      const profile=u=>section.map(([d,h])=>w.point(u,h,d));
+      const bays=Math.ceil(w.length/3.1);
+      for(let j=0;j<bays;j++){
+        const start=j*w.length/bays,end=(j+1)*w.length/bays;
+        const a=profile(start),b=profile(end);
+        for(const [k,mat] of finish.entries())batch.quad(mat,a[k],b[k],b[k+1],a[k+1]);
+        if(j>0){
+          w.panel(m.base,start-.012,start+.012,-.064,apronY-.003,-.002);
+          w.panel(m.base,start-.012,start+.012,-.19,-.102,.021);
+        }
+      }
+      // Close the return at the abutment and the portal pier.
+      for(const u of [0,w.length]){
+        if(u===0?i>0:i<edges.length-1)continue;
+        const p=profile(u);
+        for(let k=0;k<p.length-1;k++){
+          const h=section[k][1],next=section[k+1][1];
+          if(h!==next)batch.quad(finish[k],p[k],p[k+1],w.point(u,next,.34),w.point(u,h,.34));
+        }
+      }
+    }
+  }
+}
+
 function substructure(batch,wall,m){
   // The ferry terminal expansion study describes a 500 ft breakwater
   // with a separate open flushing span at the landward end.
@@ -448,12 +483,14 @@ function substructure(batch,wall,m){
   // From the deck the promenade used to end at a paper-thin edge over
   // open water. Close the exposed face from the Agriculture Building
   // slip to the apron. Estimated cap depth and tidal stain, below grade.
+  const tidal=breakwaterMaterial();
   const slip=[[-185.8,-246.3],...apronEdge.slice(2)];
   for(let i=1;i<slip.length;i++){
     const w=wall(slip[i-1],slip[i]);
-    w.panel(m.wet,0,w.length,-2.6,-1.48);
-    w.panel(m.base,0,w.length,-1.48,-.34);
-    w.box(m.cast,0,w.length,-.34,i===1 ? .034 : .042,0,.28);
+    const top=i===1 ? .034 : .042;
+    w.panel(tidal,0,w.length,-2.55,-.28);
+    w.box(m.base,0,w.length,-.34,-.18,-.006,.28);
+    w.box(m.cast,0,w.length,-.18,top,0,.28);
   }
   // The wider apron sits on a separate pile cap behind the portal.
   const cap=wall(xy(-3.7,-6.6),xy(-3.7,5.19));
@@ -472,7 +509,6 @@ function substructure(batch,wall,m){
   abutment.panel(m.base,0,abutment.length,-2.5,apronY);
   batch.floor(m.shadow,[...deck.slice(0,2),outline[2],xy(gate,0),xy(gate,width(gate)),start],apronY-.48);
   batch.floor(m.shadow,[xy(gate,0),outline[3],southShoulder,xy(gate,width(gate))],apronY-.48);
-  const tidal=breakwaterMaterial();
   for(const side of [0,1]){
     const edge=s=>xy(s,side*width(s));
     const base=wall(edge(first),edge(length));
@@ -506,8 +542,11 @@ function substructure(batch,wall,m){
   for(let i=0;i<5;i++){
     const [x,z]=xy(84+12.5*i,-1.05);
     turned(batch,m.wet,x,z,[[-2.55,.58],[-1.45,.58]],16);
-    turned(batch,m.enamel,x,z,[[-1.45,.58],[4.76,.58],[4.84,.61],
-      [4.91,.61],[4.96,.56],[5.69,.018]],16);
+    // A broad conical cap over a shadowed neck, as in the return
+    // photograph. Keep the peak and diameter within the old envelope.
+    turned(batch,m.enamel,x,z,[[-1.45,.58],[4.78,.58],[4.82,.55]],20);
+    turned(batch,m.base,x,z,[[4.82,.55],[4.87,.55],[4.87,.61]],20);
+    turned(batch,m.enamel,x,z,[[4.87,.61],[4.98,.61],[5.67,.045],[5.69,0]],20);
   }
   const end=wall(xy(length,0),xy(length,width(length)));
   end.box(tidal,.23,end.length-.23,-2.55,-.38,0,.22);
@@ -564,7 +603,7 @@ function guard(batch,w,m,a,b,y,head=false){
   for(let i=0;i<8;i++)batch.quad(m.steel,cap(a,i),cap(b,i),cap(b,i+1),cap(a,i+1));
 }
 
-export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent,shore}) {
+export function buildPier14(batch,ground,wall,{dark,paving,parent,shore}) {
   const finish=(color,metalness=0,roughness=.88)=>
     new THREE.MeshStandardMaterial({color,metalness,roughness,side:THREE.DoubleSide});
   const cast=finish('#c0b9ad');
@@ -579,14 +618,14 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent,shore
   // Skylight on the exposed fascia above the darker tidal panels.
   cast.emissive.set('#585956');
   cast.emissiveMap=grain;
-  m.enamel=finish('#f5f7f8',.06,.48);
+  m.enamel=finish('#d5d9dd',.09,.56);
   // Sky fill wraps around the exposed sides, fading near the tide line.
   m.enamel.onBeforeCompile=shader=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 axis=inverseTransformDirection(normal,viewMatrix);
       float height=(cameraPosition-(vec4(vViewPosition,0.)*viewMatrix).xyz).y;
       float rim=1.-abs(dot(normal,normalize(vViewPosition)));
-      outgoingLight+=vec3(.42,.48,.56)*smoothstep(-1.5,2.5,height)
+      outgoingLight+=vec3(.20,.24,.29)*smoothstep(-1.5,2.5,height)
         *(.50+.40*axis.z+.32*rim*rim);
       #include <opaque_fragment>
     `);
@@ -616,10 +655,7 @@ export function buildPier14(batch,ground,wall,{concrete,dark,paving,parent,shore
 
   // Follow the existing apron edges, with no span across the gateway.
   const north=[deck[1],deck[2],xy(gate,0)], south=[xy(gate,width(gate)),start,deck[0]];
-  for(const path of [north,south])for(let i=1;i<path.length;i++){
-    const edge=wall(path[i-1],path[i]);
-    edge.box(concrete,0,edge.length,apronY-.48,apronY-.003,-.02,.15);
-  }
+  apronGirders(batch,wall,[north,south],m);
   // Inset the anchor plates from the water. Intersect the two
   // offset runs at each bend so a single cap covers both ends.
   function railLine(path){

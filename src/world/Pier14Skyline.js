@@ -408,6 +408,79 @@ export function buildPierSkyline(batch, street, bay, project, solid) {
     }
   }
 
+  // Park Tower, seen against Fremont from the end of Pier 14.
+  // Goettsch Partners' elevations show five three-storey terraces
+  // per stack. Estimate the cuts and fin spacing within the mapped
+  // upper bar. The adjoining 39.6 m podium keeps its own footprint.
+  function parkTower(b){
+    const ring=footprint(b), podium=39.6, pitch=(b.h-podium)/34;
+    const mix=(a,c,t)=>a.map((v,i)=>THREE.MathUtils.lerp(v,c[i],t));
+    // Bilinear coordinates preserve the slight skew of all four walls.
+    const at=(u,v)=>mix(mix(ring[3],ring[2],u),mix(ring[0],ring[1],u),v);
+    const shell=[at(.012,.024),at(.988,.024),at(.988,.976),at(.012,.976)];
+    const edge=solid('#8095a6'), shade=solid('#213348');
+    const wall=(a,c,y,h,recessed,first)=>{
+      const bays=Math.round(span(a,c)/1.55);
+      const head=recessed?h-1.36:h;
+      pane(lift(a,y),lift(c,y),lift(c,head),lift(a,head),recessed?green:blue,bays,3,0,first);
+      // Carry the deep soffit shade down the top of the recessed glass.
+      if(recessed)batch.quad(shade,lift(a,h-1.36),lift(c,h-1.36),lift(c,h),lift(a,h));
+    };
+    skin(shell,shell,0,podium,green,podium/9,1.55);
+    belt(ring,podium-.84,podium,edge);
+    const middle=podium+15*pitch, upper=middle+3*pitch, cap=b.h-pitch;
+    skin(shell,shell,middle,upper,blue,pitch,1.55);
+    // The lower cut faces inland. Its counterpart on the bay side
+    // opens the silhouette along the left edge of the return view.
+    for(const baySide of [false,true]){
+      const corner=(u,v)=>baySide?at(1-u,v):at(u,1-v);
+      const a=corner(.012,.024), c=corner(.30,.024), d=corner(.30,.47), e=corner(.012,.47);
+      const floor=[a,c,d,e];
+      const walls=[e,d,c,corner(.988,.024),corner(.988,.976),corner(.012,.976)];
+      const start=baySide?upper:podium;
+      for(let i=0;i<5;i++){
+        const y=start+3*i*pitch, h=y+3*pitch;
+        for(let j=0;j<walls.length;j++){
+          wall(walls[j],walls[(j+1)%walls.length],y,h,j<2,9+(baySide?18:0)+3*i);
+        }
+        // Open corner between the shadowed underside and a glazed
+        // parapet. The fascia wraps the short return at the same level.
+        batch.floor(shade,floor,h-.72);
+        for(const p of [c,e]){
+          batch.quad(edge,lift(p,h-.72),lift(a,h-.72),lift(a,h),lift(p,h));
+          batch.quad(shade,lift(p,y),lift(a,y),lift(a,y+1.1),lift(p,y+1.1));
+        }
+        // Only the first lower terrace already has a floor on the podium.
+        if(baySide || i>0)batch.floor(edge,floor,y);
+      }
+      // Three-floor fins on the two long elevations die back against
+      // the uninterrupted band between the stacks.
+      for(let i=6;i<18;i++){
+        const u=i/18;
+        const x=corner(u,.024), tip=corner(u,0);
+        for(let j=0;j<5;j++){
+          const y=start+3*j*pitch;
+          const lip=corner(u+.006,0);
+          const lo=y+.12,hi=y+3*pitch-.12;
+          batch.quad(edge,lift(x,lo),lift(tip,lo),lift(tip,hi),lift(x,hi));
+          batch.quad(steel,lift(tip,lo),lift(lip,lo),lift(lip,hi),lift(tip,hi));
+        }
+      }
+    }
+    batch.floor(shade,shell,cap);
+    // The blue glass continues up past the recessed mechanical roof.
+    const well=inset(shell,.95);
+    skin(shell,shell,cap,b.h-.42,green,pitch,1.1);
+    belt(inset(well,.78),cap,b.h-1.3,dark);
+    for(let i=0;i<4;i++){
+      const j=(i+1)%4;
+      const rim=(k,h)=>lift(shell[k],h);
+      batch.quad(edge,rim(i,b.h-.42),rim(j,b.h-.42),rim(j,b.h),rim(i,b.h));
+      batch.quad(edge,rim(i,b.h),rim(j,b.h),lift(well[j],b.h),lift(well[i],b.h));
+      batch.quad(dark,lift(well[i],cap),lift(well[j],cap),lift(well[j],b.h),lift(well[i],b.h));
+    }
+  }
+
   for (const b of street) {
     switch (b.id) {
       case 192026933: {
@@ -482,16 +555,7 @@ export function buildPierSkyline(batch, street, bay, project, solid) {
         break;
       }
       case 288645261: block(b,granite,stone); break;
-      case 693630045: {
-        // The mapped upper bar of Park Tower sits in front of Fremont.
-        // The mechanical band steps back behind the upper glass line.
-        const ring=footprint(b), crown=inset(ring,.87);
-        skin(ring,ring,0,b.h-6,blue,4.4,2);
-        belt(ring,b.h-6,b.h-5.3,dark);
-        skin(crown,crown,b.h-5.3,b.h,green,5,1.1);
-        batch.floor(dark,crown,b.h);
-        break;
-      }
+      case 693630045: parkTower(b); break;
     }
   }
   for (const b of bay) {
