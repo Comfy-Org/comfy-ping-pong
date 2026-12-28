@@ -127,7 +127,16 @@ function shutterFinish(w, metal, left, width, portal) {
       ctx.fillRect(.1,y,run+.04,pitch*.77);
     }
     ctx.restore();
-  }else shade(ctx.createLinearGradient(0,7.41,0,8.37),.55);
+  }else{
+    // The deeper guide channels and folded head shelter the upper
+    // curtain. Keep the wide reflections visible across the tracks.
+    shade(ctx.createLinearGradient(0,5.10,0,7.88),.73);
+    shade(ctx.createLinearGradient(0,1.08,0,.18),.41);
+    for(const sign of [-1,1]){
+      const edge=sign*(half-.16);
+      shade(ctx.createLinearGradient(edge*.64,0,edge,0),.56);
+    }
+  }
   const mat=metal.clone(), map=new CanvasTexture(canvas);
   map.colorSpace=SRGBColorSpace;
   map.wrapS=RepeatWrapping;
@@ -634,6 +643,51 @@ function dentilledCornice(batch,w,m,rake,profile){
   }
 }
 
+// The widened rail opening and the later truck opening lost their
+// rusticated pilasters (Port survey §7, p. 113). Fold the scored wall
+// into the pair of deep square portals. Reveal depths and head profiles
+// are estimated, and all the steel sits behind the public wall line.
+function truckPortal(w,m,a,b){
+  const left=a+.58,right=b-.58,head=8.53,top=7.92;
+  const depth=-1.26;
+  const fold=([y,d],[h,t],mat)=>w.batch.quad(mat,w.point(left,y,d),w.point(right,y,d),
+    w.point(right,h,t),w.point(left,h,t));
+  for(const side of [-1,1]){
+    const edge=side<0 ? left : right;
+    const at=(inset,d,h)=>w.point(edge-side*inset,h,d);
+    const block=(mat,start,end,lo,hi,back,front)=>{
+      const x=edge-side*start,y=edge-side*end;
+      w.box(mat,Math.min(x,y),Math.max(x,y),lo,hi,back,front);
+    };
+    block(m.stucco,-.58,0,.055,head,-1.46,0);
+    // A splayed concrete cheek steps into a second, darker steel
+    // reveal. The foot of each cheek returns to the full pier width.
+    w.batch.quad(m.wingBlock,at(0,0,.055),at(.16,-.29,.055),
+      at(.16,-.29,head),at(0,0,head));
+    block(m.sashReveal,0,.16,.055,head,-1.43,-.29);
+    block(m.shadowStone,.16,.29,.055,top,-1.41,-.80);
+    block(m.frame,.19,.33,.055,top,-1.33,-1.04);
+    block(m.wingBlock,-.58,.11,.055,.87,-.25,.036);
+    block(m.stone,-.58,.11,.87,.97,-.25,.057);
+  }
+  // Continuous sloped soffit above a boxed steel lintel. The paired
+  // openings share the existing frieze and parapet.
+  fold([head,0],[8.24,-.35],m.sashReveal);
+  w.box(m.reveal,left+.16,right-.16,8.23,head,-1.43,-.35);
+  w.box(m.frame,left+.16,right-.16,8.01,8.24,-1.43,-.50);
+  w.box(m.shadowStone,left+.16,right-.16,top,8.01,-1.43,-.47);
+  // Roll the curtain back under the housing and forward onto its
+  // bottom rail. Keep the slat pattern in the wall's metre coordinates.
+  const profile=[[.21,depth+.05],[.42,depth],[7.55,depth],[7.84,depth-.06],[top,depth-.14]];
+  for(let j=1;j<profile.length;j++){
+    const [lo,l]=profile[j-1],[hi,h]=profile[j];
+    w.batch.quad(m.freight,w.point(left+.29,lo,l),w.point(right-.29,lo,l),
+      w.point(right-.29,hi,h),w.point(left+.29,hi,h));
+  }
+  w.box(m.iron,left+.29,right-.29,.055,.21,depth-.08,depth+.06);
+  fold([.055,0],[.055,depth],m.sashReveal);
+}
+
 // Section 7, pp.112–113 of the district nomination describes the two-bay
 // end, hopper transoms, double-hung upper sash and two converted truck bays.
 // Heights and projections estimated from the CAST elevation and December
@@ -706,14 +760,7 @@ export function pier29Wing(w,m,glass,stations,{door,truckBays=[],corner=false,re
     const truck=truckBays.includes(i);
     wall(a,b,8.53,11.12);
     if(truck){
-      wall(a,a+.58,.055,8.53);
-      wall(b-.58,b,.055,8.53);
-      w.panel(m.iron,a+.58,b-.58,.055,8.53,-.45);
-      w.panel(m.freight,a+.68,b-.68,.055,8.37,-.41);
-      for(const x of [a+.58,b-.70])w.box(m.frame,x,x+.12,.055,8.37,-.46,-.21);
-      w.box(m.iron,a+.58,b-.58,.055,.19,-.45,-.31);
-      w.box(m.reveal,a+.58,b-.58,8.37,8.53,-.45,-.08);
-      w.box(m.shadowStone,a+.58,b-.58,8.26,8.37,-.43,-.28);
+      truckPortal(w,m,a,b);
     }else{
       const shop=storefronts?.[i];
       if(shop)shop(a,b,upperSill);

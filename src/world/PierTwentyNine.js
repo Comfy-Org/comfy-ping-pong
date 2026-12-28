@@ -38,6 +38,10 @@ import {beam,turned,muniShelter} from './WaterfrontFixtures.js';
 
 const axis=[.98091,.19448];
 const site=(x,depth)=>[-1179.97+x*axis[0]-depth*axis[1],-15.39+x*axis[1]+depth*axis[0]];
+// The openings and their driveway share the 11-bay survey grid.
+const pitch29=(108.50-12.55)/11;
+const joint29=-108.50+3*pitch29;
+const truckNorth=joint29+3*pitch29,truckSouth=truckNorth+2*pitch29;
 const portals=[{x:0,number:29},{x:-121.05,number:31}];
 // Offset from the arch fitted to the 2012 street photo and September 2026 view.
 const pier31CallBox=[-121.05+15.12,-7.28];
@@ -71,7 +75,8 @@ const platformWalk=[[-1160.3,-15.0],[-1157.2,-30.8],[-1156.9,-33.2],[-1148.1,-31
   [-1148.6,-29.15],[-1154.5,-30.29],[-1157.4,-14.8]];
 // Chestnut Street's turn island and the two legs of the marked crossing.
 // The island outline and pole are estimated against the aerial and street view.
-const westCurb=path.map(([u,v])=>[u,v-40.95]);
+const westOffset=40.95,westWidth=9.18;
+const westCurb=path.map(([u,v])=>[u,v-westOffset]);
 const westWalk=[...westCurb,...westCurb.toReversed().map(([u,v])=>[u,v-3.50])];
 const crossing=[[-1154.34,-30.76],[-1157.02,-31.33],[-1151.45,-58.85],[-1148.64,-58.36]];
 const turnPole=site(-3.38,-33.52);
@@ -777,7 +782,7 @@ function chestnutWest(batch,ground,concrete,ramp,white,street){
   // landing. Use the same flare vertices as the walking surface and
   // flatten the pan with the curb at the pedestrian throat.
   const curb=[westCurb[index-2],westCurb[index-1],at(lip),at(half),at(-half),at(-lip),
-    westCurb[index],westCurb[index+1],westCurb[index+2]];
+    westCurb[index],westCurb[index+1],westCurb[index+2],westCurb[index+3]];
   const section=([u,v])=>{
     const h=grade(...xy([u,v]))-low;
     const point=(d,y)=>{
@@ -791,6 +796,31 @@ function chestnutWest(batch,ground,concrete,ramp,white,street){
     const l=section(curb[i-1]),r=section(curb[i]);
     for(let k=1;k<l.length;k++)
       ground.quad(k<=2?concrete:ramp,l[k-1],r[k-1],r[k],l[k]);
+  }
+  // Carry the inland gutter and the second travel lane past the
+  // widened freight doors. Follow the actual kink in the west curb,
+  // tapering the crossfall back to street grade at either end.
+  const westRun=westCurb.slice(index,index+4);
+  const profile=([u,v],rise)=>{
+    const at=(offset,y)=>{
+      const [x,z]=xy([u,v+offset]);
+      return [x,-.09+(y+.09)*rise,z];
+    };
+    return [at(.53,low),at(2.12,-.074),at(2.43,-.076),at(5.64,-.063),at(westWidth,-.09)];
+  };
+  for(let i=1;i<westRun.length;i++){
+    const a=westRun[i-1],b=westRun[i];
+    const from=profile(a,i===1 ? 0 : 1),to=profile(b,i===westRun.length-1 ? 0 : 1);
+    for(let k=1;k<from.length;k++)
+      ground.quad(street,from[k-1],to[k-1],to[k],from[k]);
+    const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    const stripe=(d,offset)=>{
+      const t=d/length;
+      return from[3].map((x,j)=>x+t*(to[3][j]-x)+(j===1 ? .004 : 0)+
+        offset*(from[3][j]-from[2][j])/3.21);
+    };
+    for(let d=2;d+3<length;d+=9)
+      batch.quad(white,stripe(d,-.07),stripe(d,.07),stripe(d+3,.07),stripe(d+3,-.07));
   }
   // Stop the wearing course at the pan. The walk polygon continues
   // under the sidewalk, but drawing it there buried the flared gutter.
@@ -835,16 +865,23 @@ function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb
   // Notch just the rendered sidewalk. Its outline still governs navigation.
   const walk=sidewalk.slice();
   // Fit one driveway to the two freight bays north of the arch. The
-  // curb cut, 2.1 m apron and 1.2 m flares are estimated from the door
+  // curb cut, 2.1 m apron and flares are estimated from the door
   // positions and aerial. Retain a level walk behind the apron.
   const truck=curb.findIndex(([u])=>u===-1216.55);
   const [start,startZ]=curb[truck],[end,finish]=curb[truck+1];
   const slope=(finish-startZ)/(end-start);
   const at=(u,d=0)=>[u,startZ+slope*(u-start)+d];
-  const south=-1218.1,north=-1234.2,depth=2.1,wing=1.2;
-  const cuts=[at(south+wing),at(south),at(north),at(north-wing)];
+  // Project the north jamb onto the curb. The south flare ends
+  // at the survey bend. Splay the top back out to the full opening.
+  const station=([u,v])=>(u+1179.97)*axis[0]+(v+15.39)*axis[1];
+  const project=(x,d=0)=>start+(x-station(at(start,d)))/(axis[0]+slope*axis[1]);
+  const depth=2.1,wing=1.08;
+  const south=start-wing,north=project(truckNorth+.58);
+  const back=(x,d)=>at(project(x,d),d);
+  const cuts=[curb[truck],at(south),at(north),at(north-wing)];
+  const southBack=at(south,depth),northBack=at(north,depth);
   // Insert at the original index before making the Chestnut notch.
-  walk.splice(truck+1,0,cuts[0],at(south,depth),at(north,depth),cuts[3]);
+  walk.splice(truck+1,0,southBack,northBack,cuts[3]);
   // The street photograph shows a broad dipped apron under the
   // arch, with a level walk behind it. Project the gate centre onto
   // the two curb tangents. Widths and run are photo estimates.
@@ -887,7 +924,20 @@ function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb
   const northWall=walk.findLastIndex(([u])=>u===northEnd[0]);
   const southWall=walk.findLastIndex(([u])=>u===southEnd[0]);
   ground.floor(concrete,[...walk.slice(0,southLip+1),...walk.slice(southWall)].map(xy),high);
-  ground.floor(paving.walk,[...walk.slice(southLip,northLip+1),...walk.slice(northWall,southWall+1)].map(xy),high);
+  // Cast the two truck approaches into the same level surface as the
+  // sidewalk. Split the polygon at the back of the ramps rather than
+  // drawing a second slab over the pedestrian route.
+  const drive=walk.indexOf(southBack);
+  const walkWidth=walk[northWall][1]-finish;
+  const southSill=back(truckSouth,walkWidth),northSill=back(truckNorth,walkWidth);
+  const backBend=walk.findLastIndex(([u])=>u===start);
+  ground.floor(paving.walk,[...walk.slice(southLip,drive+1),southSill,
+    ...walk.slice(backBend,southWall+1)].map(xy),high);
+  ground.floor(paving.walk,[...walk.slice(drive+1,northLip+1),
+    ...walk.slice(northWall,backBend),northSill].map(xy),high);
+  const truckPaving=paving.walk.clone();
+  truckPaving.color.set('#b7b0a5');
+  ground.floor(truckPaving,[southBack,northBack,northSill,southSill].map(xy),high);
   // Split on the two surveyed ends of the Pier 33 block. Turn the slab
   // grid with the long street wall, including the recess at the gate.
   const landingStart=walk.findIndex(([u])=>u===-1357.32);
@@ -902,11 +952,10 @@ function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb
   const joint=a.map((v,i)=>v+t*(b[i]-v));
   ground.floor(landingWalk,[a,joint,walk[corner],walk[entry]].map(xy),high);
   ground.floor(terminalWalk,[joint,...walk.slice(landingEnd,corner+1)].map(xy),high);
-  const throat=-.041;
   const driveway=(x,z)=>{
     const [u,v]=pierCoordinates(x,z);
     const distance=v-at(u)[1],sideRise=Math.max(0,u-south,north-u)/wing;
-    return throat+(high-throat)*THREE.MathUtils.clamp(distance/depth+sideRise,0,1);
+    return low+(high-low)*THREE.MathUtils.clamp(distance/depth+sideRise,0,1);
   };
   for(const ring of [[cuts[0],cuts[1],at(south,depth)],
     [cuts[1],cuts[2],at(north,depth),at(south,depth)],[cuts[2],cuts[3],at(north,depth)]])
@@ -947,10 +996,9 @@ function chestnutRamp(ground, batch, concrete, curbStone, reveal, apron, redCurb
   }
   return (a,b)=>{
     if(a===curb[truck]){
-      lip(a,cuts[0],high,high);
-      lip(cuts[0],cuts[1],high,throat);
-      lip(cuts[1],cuts[2],throat,throat);
-      lip(cuts[2],cuts[3],throat,high);
+      lip(cuts[0],cuts[1],high,low);
+      lip(cuts[1],cuts[2],low,low);
+      lip(cuts[2],cuts[3],low,high);
       lip(cuts[3],b,high,high);
     }else if(b===curb[index]){
       // The street view shows a red curb south of the crossing. Its
@@ -1230,7 +1278,13 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     // the curved station entrance. The spline meets it at first-1.
     const alongLanding=i===last+1 || (i>=first-2 && i<first);
     const road=oppositeArch ? street : (i>=first-2 && i<=last+1) ? landingRoad : roads;
-    fill(band(-48,0),-.09,besidePier35?baySurface.road:road);
+    if(a[0]<=chestnutMouth[0] && a[0]>=-1216.55){
+      // Butt the asphalt against the profiled inland lanes instead of
+      // drawing flat triangles under their tapered ends.
+      const west=3.75-westOffset;
+      fill(band(-48,west),-.09,street);
+      fill(band(west+westWidth,0),-.09,street);
+    }else fill(band(-48,0),-.09,besidePier35?baySurface.road:road);
     if(i<=palmEnd)fill(band(-23,-10.9),-.08,paving);
     // Use the same shallow trough on the straight approach and around
     // the red landing return. Keep its toe inside the curb profile and
@@ -1457,11 +1511,11 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // Three existing Pier 31 bays and eight Pier 29 bays share this run.
   // Keep the truck openings on their surveyed stations. Compress the bay
   // against the arch to the width of the pedestrian bay opposite.
-  const pitch=(108.50-12.55)/11, joint=-108.50+3*pitch;
+  const joint=joint29;
   pier31Wing(facade,pier31,glass,[-108.50,-103.78,-93.06,joint],0);
   const sharedFinish=pier29Finishes(m,solid);
-  const northBays=Array.from({length:6},(_,i)=>joint+pitch*i);
-  const pier29=pier29Facade(facade,sharedFinish,northBays[3],pitch);
+  const northBays=Array.from({length:6},(_,i)=>joint+i*pitch29);
+  const pier29=pier29Facade(facade,sharedFinish,truckNorth,pitch29);
   pier29.streetGlass=pier29Glass(facade,solid);
   const jamb=2*pedestrianDoor-12.55;
   northBays.push((northBays.at(-1)-jamb)/2,-jamb,-12.55);
@@ -1641,7 +1695,40 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       // The lighter roof membrane ends at the joint between bulkheads.
       const front=site(joint,.38),back=site(joint,10.8);
       batch.floor(m.roof,[ring[0],back,front,ring[5]].map(xy),h);
-      batch.floor(pier29.roof,[back,...ring.slice(1,5),front].map(xy),h);
+      // The aerial separates the narrow street wing from the deeper
+      // entry block and the storage hall. Drain the low membrane
+      // toward the hall and turn the flashing up against both walls.
+      const cut=site(-16,.38);
+      batch.floor(pier29.roof,[...ring.slice(1,5),cut].map(xy),h);
+      const flashing=pier29.roof.clone();
+      flashing.color.set('#989893');
+      const felt=pier29.roof.clone();
+      felt.color.set('#d4d2cb');
+      const strip=(d,y)=>[joint,-16].map(s=>{
+        const [x,z]=xy(site(s,d));
+        return [x,y,z];
+      });
+      const sections=[[.38,h],[.75,h,flashing],[8.95,10.77,felt],
+        [10.33,10.85,pier29.roof],[10.63,h,flashing],[10.8,h,flashing]];
+      for(let j=1;j<sections.length;j++){
+        const [a,b]=strip(...sections[j-1]),[c,d]=strip(...sections[j]);
+        if(j===2){
+          // Fit the sheet laps across the narrow north wing, from
+          // the flashing down to the drainage strip.
+          const count=Math.round((-16-joint)/1.47);
+          const mix=(l,r,t)=>l.map((v,i)=>v+(r[i]-v)*t);
+          for(let i=0;i<count;i++){
+            const start=i/count,seam=(i+.978)/count,end=(i+1)/count;
+            const panel=(mat,l,r)=>batch.quad(mat,mix(a,b,l),mix(a,b,r),mix(c,d,r),mix(c,d,l));
+            panel(felt,start,seam);
+            panel(flashing,seam,end);
+          }
+        }else batch.quad(sections[j][2],a,b,d,c);
+        for(const [l,r] of [[a,c],[b,d]]){
+          const up=([x,,z])=>[x,h+.07,z];
+          batch.quad(flashing,l,r,up(r),up(l));
+        }
+      }
     }
     for(let i=0;i<ring.length;i++){
       // The bulkhead back closes the shared seam with the freight shed.
