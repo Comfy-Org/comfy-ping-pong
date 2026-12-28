@@ -398,6 +398,20 @@ export function buildBus(k, level = 0) {
   // Head and tail lamps: round, in pairs at the front and in a column of three at each rear corner.
   const round = (r, depth, xx, yy, zz, color, facing, sides = 16) =>
     tint(new THREE.CylinderGeometry(r, r, depth, sides).rotateX(facing * Math.PI / 2).translate(xx, yy, zz), color);
+  // A round lamp on the tail keeps its shape. The bend draws the body in across by a different amount at each height
+  // (deform), and by 4% more just under the belt than over it. The stop lamp is half above the belt and half below: it was
+  // in two halves, the lower 35 mm nearer the middle of the bus than the upper, and the amber lamp under it leaned. Each of
+  // these lamps is drawn in as a whole, by as much as the body is half way up from its sill to its belt, where its sides are
+  // fullest: so the three in a housing are in one line. (Before the bend each corner is moved across by as much as the bend
+  // is going to move it too far, or not far enough: `bent` is what the bend does to a corner, and to one at that height.)
+  const whole = (lamp) => {
+    const p = lamp.attributes.position, at = new Float32Array(p.count * 6);
+    for (let i = 0; i < p.count; i++) at.set([1, p.getY(i), p.getZ(i), 1, (k.clr + k.belt) / 2, p.getZ(i)], i * 6);
+    const probe = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at, 3)).setAttribute('normal', new THREE.BufferAttribute(new Float32Array(at.length), 3));
+    const bent = deform(probe, k).attributes.position;
+    for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * bent.getX(i * 2 + 1) / bent.getX(i * 2));
+    return lamp;
+  };
   for (const s of [-1, 1]) {
     (far ? bulk : trim).push(block(0.48, far ? 0.67 - ledge : 0.24, 0.04 + nose.panel, s * (W / 2 - 0.34), far ? (0.67 + ledge) / 2 : 0.55, F + 0.015 + nose.panel / 2, '#0f1215'));
     for (const xx of [W / 2 - 0.43, W / 2 - 0.25]) {
@@ -413,10 +427,10 @@ export function buildBus(k, level = 0) {
       const outline = [[a, 0.67], [b, 0.67], [b, 1.33], [g, 1.33], [g, 0.8], [a, 0.8]].map(([xx, yy]) => new THREE.Vector2(s * xx, yy));
       bulk.push(tint(new THREE.ExtrudeGeometry(new THREE.Shape(outline), { depth: deep, bevelEnabled: false, steps: 1 }).translate(0, 0, B + 0.01 - deep), '#101214'));
     } else trim.push(block(0.24, 0.66, 0.03, tx, 1.0, B - 0.005, '#101214'));
-    stops.push(round(0.085, 0.03 + tail.lamp, tx, 1.2, B - 0.02 - tail.lamp / 2, STOP, -1, far ? 6 : 14));
-    fine.push(round(0.05, 0.034, tx, 1.2, B - 0.02, TAIL, -1));
-    (s > 0 ? plus : minus).push(round(0.085, 0.03 + tail.lamp, tx, 1.0, B - 0.02 - tail.lamp / 2, AMBER, -1, far ? 6 : 14));
-    lights.push(round(0.085, 0.03 + tail.lamp, tx, 0.8, B - 0.02 - tail.lamp / 2, REVERSE, -1, far ? 6 : 14));
+    stops.push(whole(round(0.085, 0.03 + tail.lamp, tx, 1.2, B - 0.02 - tail.lamp / 2, STOP, -1, far ? 6 : 14)));
+    fine.push(whole(round(0.05, 0.034, tx, 1.2, B - 0.02, TAIL, -1)));
+    (s > 0 ? plus : minus).push(whole(round(0.085, 0.03 + tail.lamp, tx, 1.0, B - 0.02 - tail.lamp / 2, AMBER, -1, far ? 6 : 14)));
+    lights.push(whole(round(0.085, 0.03 + tail.lamp, tx, 0.8, B - 0.02 - tail.lamp / 2, REVERSE, -1, far ? 6 : 14)));
   }
 
   // The steering axle has single wheels; the driven axle a pair each side.

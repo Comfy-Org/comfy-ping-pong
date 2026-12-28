@@ -2547,6 +2547,48 @@ test('from far off the grille and the lamp housings on a bus’s tail are side b
   assert.ok(round.every((lamp) => count(`${lamp} over housing`) > 200) && count('high stop over paint') > 150 && count('display over paint') > 400, found);
 });
 
+// (A bus's body is bent after it is built: every corner is drawn in across, by an amount that changes with its height, and by
+// 4% more just under the belt than over it. The stop lamp in each housing on the tail is half above the belt and half below:
+// its lower half was 35 mm nearer the middle of the bus than its upper half, and the tail lamp inside it with it. The amber
+// lamp under it leaned, its top 12 mm further in than its foot.)
+test('the round lamps on a bus’s tail keep their shape where the body is bent: each is the round it was made, drawn in across as a whole, and the three in a housing are in one line, at every distance', () => {
+  const k = KINDS.bus, B = -k.L / 2, made = k.W / 2 - 0.19, near = (a, b, by = 1e-4) => Math.abs(a - b) < by;
+  const car = makeCar(0, { kind: 'bus' });
+  car.obj.updateMatrixWorld(true);
+  // Each lamp: its colour, how high its middle is, and how big it is. (The tail lamp is the bright middle of the stop lamp, and is
+  // there only close to.)
+  const lamps = { stop: ['#7c1820', 1.2, 0.085], tail: ['#c9141f', 1.2, 0.05], amber: ['#c77a1c', 1.0, 0.085], reverse: ['#d9dcdc', 0.8, 0.085] };
+  for (const level of [0, 1, 2]) {
+    const all = drawn(car, level).filter((mesh) => mesh.name && mesh.geometry.attributes.color), drawnIn = [];
+    const behind = Object.fromEntries(Object.entries(lamps).map(([name, [hex]]) => [name, all.flatMap((mesh) => tinted(mesh, hex)).filter((p) => p.z < B - 0.001)]));
+    for (const s of [-1, 1]) for (const [name, [, height, r]] of Object.entries(lamps)) {
+      if (name === 'tail' && level > 0) continue;
+      const at = `level ${level}, side ${s}, the ${name} lamp`;
+      // Its corners, behind the tail at its height; and those on its face, which is the furthest back of them. (Its back is
+      // inside the body's end, where the body is not yet drawn in as far.)
+      const corners = behind[name].filter((p) => p.x * s > 0.8 && Math.abs(p.y - height) < 0.1);
+      const back = Math.min(...corners.map((p) => p.z)), face = corners.filter((p) => p.z < back + 1e-5);
+      assert.ok(face.length >= 12, `${at}: ${face.length} corners on its face, of ${corners.length}`);
+      // It is as high as it was made, about the height it was made at,
+      const box = new Box3().setFromPoints(face), middle = box.getCenter(new Vector3()), size = box.getSize(new Vector3());
+      assert.ok(near(middle.y, height) && near(size.y, 2 * r), `${at}: ${size.y.toFixed(4)} high about ${middle.y.toFixed(4)}`);
+      // and its middle is as far in as the whole of it is drawn in: by a twentieth, as the body's end is where its sides
+      // are fullest. (Half way up to the amber lamp's middle the sides are in by 0.4% more, and under the belt by 4%.)
+      const by = middle.x * s / made;
+      assert.ok(near(by, 0.95, 2e-4), `${at}: its middle is ${(middle.x * s).toFixed(4)} out, made ${made.toFixed(4)} out: drawn in to ${by.toFixed(5)} of it`);
+      drawnIn.push(by);
+      // Drawn out again by as much, it is round: every corner of its face is its middle or on its rim.
+      const out = face.map((p) => Math.hypot((p.x - middle.x) / by, p.y - middle.y)), rim = out.filter((far) => far > r / 2);
+      assert.ok(out.every((far) => far < 1e-4 || near(far, r)) && rim.length >= 6, `${at}: its corners are ${[...new Set(out.map((far) => (far * 1000).toFixed(1)))].join(', ')} mm from its middle; its rim is ${r * 1000}`);
+      // And its lower half is its upper half, turned over: no corner is further in than the one above it.
+      const over = face.filter((p) => !face.some((q) => near(q.x, p.x) && near(q.y, 2 * middle.y - p.y)));
+      assert.equal(over.length, 0, `${at}: ${over.length} corners with none under them, the first at ${over[0]?.toArray()}`);
+    }
+    // Every lamp on the tail is drawn in by the same amount: the three in a housing are one above another.
+    assert.ok(drawnIn.length === (level ? 6 : 8) && drawnIn.every((by) => near(by, drawnIn[0])), `level ${level}: drawn in by ${drawnIn.map((by) => by.toFixed(5))}`);
+  }
+});
+
 // (From far off a wheel is a drum with a light disc for its face, and the disc stood 4 mm off the side of the drum. The depth
 // buffer's steps are 8 mm at 80 m, where a vehicle is first drawn that way, 12 mm at 100 m and 48 mm at 200 m: the dark tyre
 // came through the light face in streaks, on every kind.)
