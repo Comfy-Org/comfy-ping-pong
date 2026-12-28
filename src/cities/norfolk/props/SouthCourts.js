@@ -107,6 +107,47 @@ function shopCourt(shop, { mass, brick, grass, borders, landings, shopWalk }, pl
   }
 }
 
+// The two walks in front of the Grace grille run at different angles.
+// Fill only the gaps between them. The last flags flare out to meet
+// the dropped ends of the curb, leaving the full sidewalk continuous.
+function graceDrive(plan, { mass, landings, borders, pave }, grace, bay) {
+  const gate = 5.5 * bay, width = bay - 0.46;
+  const road = plan.roads.find(r => r.id === 20609649);
+  const [end, start] = plan.paths.find(p => p.id === 400665800).pts;
+  const walk = edgeFrame(start, end), street = edgeFrame(road.pts[2], road.pts[3]);
+  const axis = 4.28, half = 2.18 / 2;
+  pave([grace.point(1.6, axis), grace.point(grace.length - 1.1, axis)], 2 * half);
+
+  // Stations measured along the mapped walk and road at the gate axis.
+  const centre = 19.54, opening = 6;
+  const court = depth => d => grace.point(gate - d, depth);
+  const near = d => walk.point(30.14 - d, -1.2);
+  const far = d => walk.point(30.14 - d, 1.2);
+  const kerb = d => street.point(centre - d, -road.width / 2);
+
+  function flags(from, to, flare = 1) {
+    const [x, z] = from(0), [u, v] = to(0), length = Math.hypot(u - x, v - z);
+    landings.push({ length, width, files: 3, at(t, d) {
+      const [a, b] = from(d), [c, e] = to(d * flare);
+      return [a + (c - a) * t / length, b + (e - b) * t / length];
+    } });
+  }
+  flags(court(0.58), court(axis - half));
+  flags(court(axis + half), near);
+  flags(far, kerb, opening / width);
+  banks(mass, borders, [street.point(4.64), street.point(centre - opening / 2)], road.width, [-1]);
+  banks(mass, borders, [street.point(centre + opening / 2), road.pts[3], road.pts[4]], road.width, [-1]);
+
+  // A narrow trench grate runs between the jambs, behind both walks.
+  const l = gate - width / 2, r = gate + width / 2;
+  grace.band(l, r, 0, 0.014, 0.58, t.tires, 0.23);
+  const slots = Math.round(width / 0.108);
+  for (let i = 0; i < slots; i++) {
+    const u = l + (i + 0.5) * width / slots;
+    grace.band(u - 0.023, u + 0.023, 0.014, 0.018, 0.55, t.roofs[1], 0.26);
+  }
+}
+
 // Use the planting and shadow batches already shared by the street.
 // Keep the low beds against walls or in the wide parts of the islands.
 export function southCourts(plan, surfaces) {
@@ -179,10 +220,7 @@ export function southCourts(plan, surfaces) {
   const grace = frame(1367399195, 7), bay = grace.length / 16, door = bay * 8.5;
   brick.shape(grace.rect(0, grace.length, 5.68, 0));
   pave([grace.point(door, 0.1), grace.point(door, 9.05)], 3.16);
-  pave([grace.point(1.6, 4.28), grace.point(grace.length - 1.1, 4.28)], 2.18);
-  // Cut the gate apron to the inside edge of the two-way walk.
-  const gate = 5.5 * bay;
-  pave([grace.point(gate, 0.12), grace.point(gate, 4.28 - 2.18 / 2)], bay - 0.46);
+  graceDrive(plan, surfaces, grace, bay);
   // Keep the two stair pairs and the metal gate clear. The low
   // planting returns against the wall between the projections.
   for (const [a, b] of [[5, 8.8], [19.12, 22.67], [28.41, 32], [45, 53], [65.61, 69]]) {

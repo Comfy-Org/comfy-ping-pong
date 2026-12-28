@@ -103,45 +103,62 @@ export function stairGlass(mass, glass, f, edge, top) {
   }
 }
 
-// Between the two blue frames on Grace, a strip of dark cladding
-// projects over a rolling grille. Recess the gate between the metal
-// guides and keep the full width of the apron level to the sill.
-export function graceStack(mass, glass, f, a, b, levels) {
-  const { point, band, panel } = f;
-  const podium = levels[1], top = levels.at(-1), width = b - a;
-  band(a, b, 0, podium, 0.11, t.tires);
-  band(a, b, 0, 0.09, 0.238, t.slate);
-  for (const u of [a, b - 0.23]) {
-    band(u, u + 0.23, 0, podium, 0.321, t.slate);
-    band(u - 0.018, u + 0.248, 0, 0.67, 0.364, t.precast);
-    band(u + 0.082, u + 0.148, 0.67, podium - 0.34, 0.354, t.silver);
+// Grace Street exterior. The grille sits behind the two guide channels,
+// under a lit soffit. Keep the backing opaque and the sill flush.
+function rollingGrille({ band, panel }, a, b, head) {
+  const l = a + 0.23, r = b - 0.23;
+  band(a, b, 0, head, 0.076, t.tires);
+  for (const u of [a, r]) {
+    band(u, u + 0.23, 0, head, 0.321, t.bronze);
+    band(u, u + 0.23, 0, 0.67, 0.364, t.precast);
+    band(u, u + 0.23, 0.67, 0.72, 0.354, t.lintel);
   }
-  const count = Math.round((width - 0.46) / 0.19);
+  for (const u of [l, r]) {
+    band(u - 0.046, u + 0.046, 0, head, 0.261, t.slate, 0.082);
+    panel(u - 0.022, u + 0.022, 0.04, head, t.silver, 0.268);
+  }
+  const count = Math.round((r - l) / 0.16);
   for (let i = 1; i < count; i++) {
-    const u = a + 0.23 + i * (width - 0.46) / count;
-    panel(u - 0.016, u + 0.016, 0.09, podium - 0.34, t.roofs[1], 0.196);
+    const u = l + i * (r - l) / count;
+    panel(u - 0.012, u + 0.012, 0.09, head, t.roofs[1], 0.196);
   }
   for (let i = 1; i < 16; i++) {
-    const y = 0.09 + (podium - 0.43) * i / 16;
-    panel(a + 0.23, b - 0.23, y, y + 0.021, t.roofs[1], 0.208);
+    const y = 0.09 + (head - 0.09) * i / 16;
+    panel(l, r, y, y + 0.018, t.roofs[1], 0.208);
   }
-  band(a, b, podium - 0.34, podium, 0.96, t.slate);
-  band(a + 0.36, b - 0.36, podium - 0.368, podium - 0.336, 0.71, t.lintel, 0.57);
-  const wall = face(mass, point(a, 0.71), point(b, 0.71));
-  band(a, b, podium, top - 0.26, 0.71, t.roofs[1]);
-  for (const u of [a, b - 0.28]) band(u, u + 0.28, podium - 0.19, top - 0.26, 0.964, t.silver);
-  band(a, b, podium - 0.19, podium, 0.963, t.silver);
-  band(a, b, top - 0.31, top, 0.963, t.silver);
-  for (let i = 1; i < levels.length - 1; i++) {
-    const y = levels[i], head = levels[i + 1] - 0.57;
-    lights(glass, wall, 0.45, width - 0.45, y + 0.34, head, 3, t.slate, i);
-    for (const h of [y + 0.26, y + 0.94, head]) wall.band(0.4, width - 0.4, h, h + 0.072, 0.156, t.slate);
-    for (let j = 0; j <= 3; j++) {
-      const u = 0.45 + (width - 0.9) * j / 3;
-      wall.band(u - 0.031, u + 0.031, y + 0.32, head, 0.131, t.slate);
-    }
-    for (const u of [0.64, width - 0.64]) {
-      wall.band(u - 0.079, u + 0.079, head + 0.14, head + 0.23, 0.094, t.tires);
+  band(l, r, 0, 0.09, 0.226, t.slate, 0.12);
+  band(l, r, 0.09, 0.119, 0.232, t.silver, 0.12);
+  band(l, r, head - 0.15, head, 0.34, t.slate);
+  band(l, r, head - 0.066, head, 0.94, t.tires, 0.4);
+  band(l + 0.22, r - 0.22, head - 0.09, head - 0.066, 0.78, t.lintel, 0.58);
+}
+
+// Two banks of tall glass share a pale projecting pier. Fold the
+// cladding back over the parapet between the blue balcony frames.
+export function graceStack(mass, glass, f, a, b, levels) {
+  const { point, band, panel } = f;
+  const podium = levels[1], top = levels.at(-1), mid = (a + b) / 2;
+  rollingGrille(f, a, b, podium - 0.34);
+  band(a, b, podium - 0.34, podium, 1.04, t.silver);
+  band(a, b, podium, top - 0.26, 0.68, t.roofs[1]);
+  band(a, b, top - 0.31, top + 0.34, 1.04, t.silver, -0.34);
+  band(a, b, top + 0.34, top + 0.41, 1.09, t.slate, -0.39);
+  for (const [l, r] of [[a, a + 0.25], [mid - 0.19, mid + 0.19], [b - 0.25, b]]) {
+    band(l, r, podium, top - 0.31, 1.04, t.silver, 0.66);
+    for (const y of levels.slice(2, -1)) panel(l, r, y, y + 0.027, t.roofs[1], 1.048);
+  }
+  for (const [l, r, side] of [[a + 0.25, mid - 0.19, -1], [mid + 0.19, b - 0.25, 1]]) {
+    const wall = face(mass, point(l, 0.68), point(r, 0.68));
+    const w = wall.length;
+    for (let i = 1; i < levels.length - 1; i++) {
+      const y = levels[i], head = levels[i + 1] - 0.61;
+      lights(glass, wall, 0, w, y + 0.17, head, 2, t.tires, i + side);
+      wall.band(0, w, y + 0.1, y + 0.19, 0.18, t.slate);
+      wall.band(0, w, y + 0.81, y + 0.87, 0.112, t.slate);
+      wall.band(w / 2 - 0.026, w / 2 + 0.026, y + 0.18, head, 0.135, t.slate);
+      wall.panel(0, w, head + 0.12, head + 0.146, t.slate, 0.009);
+      const vent = side < 0 ? 0.16 : w - 0.16;
+      wall.band(vent - 0.066, vent + 0.066, head + 0.19, head + 0.285, 0.082, t.tires);
     }
   }
 }

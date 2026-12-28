@@ -161,7 +161,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   pave([[-488.62, -124.42], [-477.86, -130.37]]);
   pave([[-471.87, -133.65], [-456.74, -141.52]]);
   curb(20609649, [[-514.24, -117.24], [-529.9, -108.99]], 1);
-  curb(20609649, [[-460.2, -145.96], [-473.82, -138.84]], -1);
+  // The near bank at the grille is split around its apron in SouthCourts.
   curb(20609649, [[-497.53, -126.02], [-529.9, -108.99]], -1);
   curb(120335190, [[-546.05, -115.39], ...road(120335190).slice(2, 5)], -1, false);
   drive(120335190, road(120335190).slice(1, 5));
