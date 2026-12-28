@@ -1534,9 +1534,11 @@ function arenaVerge({ walks, landings, downtown }, north, south) {
   // Widen the flush apron where the through walk crosses it, then
   // draw both brick edges back in to meet the foot of the stair.
   const depth = -84.02 - north[0], width = south[1] - north[1];
-  landings.push({ length: depth, width, at: (t, d) => {
-    const flare = Math.sin(Math.PI * t / depth);
-    return [north[0] + t, (north[1] + south[1]) / 2 - d * (1 + 0.16 * flare)];
+  // Lay from the stair outwards so the flush granite sill meets
+  // the channel. The brick headers stay inside the two curb returns.
+  landings.push({ length: depth, width, files: 3, at: (t, d) => {
+    const flare = Math.sin(Math.PI * Math.max(0, depth - t - 1) / (depth - 1));
+    return [-84.02 - t, (north[1] + south[1]) / 2 + d * (1 + 0.16 * flare)];
   } });
   walks.shape([north, [-93.12, north[1]], [-91.92, -86.12], [-89.98, -86.37], [-83.93, -85.2],
     [-84.02, -79.81], [-89.38, -80.27], [-91.97, -80.09], [-93.12, south[1]], south]);
@@ -1600,19 +1602,21 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass, turf) {
   asphalt.shape([...east, ...west.slice().reverse()]);
   // The west edge opens out into Bute. Keep the entire Brambleton
   // crosswalk and the landing of the north stairs flush.
-  // Tangent quarter turns from the long gutter into the two sides
-  // of the stair cut. Keep the full landing open at road level.
-  const cornerReturn = (z, sign) => Array.from({ length: 9 }, (_, i) => {
+  // Form a continuous, flush concrete fan from the stair to the
+  // gutter. Both wings share the actual inside edge of the granite.
+  // Keep the asphalt on the through line, outside the two curves.
+  const cornerReturn = ([x, z], sign) => Array.from({ length: 9 }, (_, i) => {
     const a = Math.PI * i / 16;
-    return [-94.17 - Math.cos(a), z + sign * 1.33 * (1 - Math.sin(a))];
+    return [x + 1 - Math.cos(a), z + sign * 1.33 * (1 - Math.sin(a))];
   });
-  const before = [[-95.18, -90.6], ...cornerReturn(north[1], -1)];
-  const after = [...cornerReturn(south[1], 1).reverse(), [-95.14, -49.93], [-95.14, -20.39], ...east];
+  const left = cornerReturn(north, -1), right = cornerReturn(south, 1).reverse();
+  const before = [[-95.18, -90.6], ...left];
+  const after = [...right, [-95.14, -49.93], [-95.14, -20.39], ...east];
   const rim = [...before, ...after];
-  // Follow the curb splays to both corners of the stair apron.
-  // Extend the asphalt behind the channel to meet the road ribbon.
-  const lip = rim.slice(0, rim.indexOf(east[0]) + 1);
+  const lip = [before[0], left[0], right.at(-1), ...after.slice(right.length, after.indexOf(east[0]) + 1)];
   asphalt.shape([...lip, ...lip.map(([x, z]) => [x - 0.76, z]).reverse()]);
+  avenues.walks.shape([...left, ...right]);
+  kerbs.ribbon([left[0], right.at(-1)], 0.88, false);
   // Follow the same taper along the courthouse. Terminate at the
   // tangent to the Bute return and below the Brambleton crossing.
   const court = [[-112.74, -88.7], [-112.7, -49.93], [-112.69, -20.39],
