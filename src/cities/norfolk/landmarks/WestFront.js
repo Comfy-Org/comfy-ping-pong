@@ -6,7 +6,7 @@ import { parkAwning, shopDoor, shopLight, shopSash } from './FarragutShops.js';
 import { kilnWindow } from './GlassStudio.js';
 import { dukeCourt, dukeReturn, fusionFront, fusionLevels } from './Fusion.js';
 import { belmontDeck } from './BelmontDeck.js';
-import { belmontBay, dukeBay, dukeRoof } from './WestApartments.js';
+import { belmontBay, dukeBay } from './WestApartments.js';
 import { hallPorch, hallWindow, studioBay, studioFrame, studioScreen } from './WestCivic.js';
 import { corniceDrops, mewsBay, rowLight, sillBox, workshopBay, yarmouthWall } from './Yarmouth.js';
 import { historicWindow, houseEntry } from './WestHouses.js';
@@ -111,11 +111,9 @@ function house(mass, glass, f, id, i, h, front) {
 // York has a three-storey podium under cream and tan upper bays.
 // Group the paired windows and dark Juliet rails vertically, including
 // the shorter companion wings across the street.
-function apartments(mass, glass, f, id, h, front, edge) {
+function apartments(mass, glass, f, id, h, front) {
   const { length: w, panel, band } = f;
   const york = id === 408753402, duke = id === 1180514588;
-  const dukeStreet = duke && (edge === 2 || edge === 6);
-  if (dukeStreet) dukeRoof(f, h);
   const belmont = york || id === 407403056 || id === 407401925;
   const levels = id === 1367399195 ? fusionLevels(h) : null;
   const floors = levels ? levels.length - 1 : york ? 7 : duke ? 5 : 4;
@@ -145,8 +143,8 @@ function apartments(mass, glass, f, id, h, front, edge) {
       band(a, a + 0.22, dy, h - 0.19, 0.23, duke ? lintel : cornice);
     }
     const central = j === Math.floor(n / 2);
-    const width = dukeStreet && !central ? 0.848 : Math.min(duke ? 1.37 : 1.97, pitch * 0.62);
-    if (duke) dukeBay(f, a, b, dy, width / 2, central, dukeStreet);
+    const width = Math.min(duke ? 1.37 : 1.97, pitch * 0.62);
+    if (duke) dukeBay(f, a, b, dy, width / 2, central);
     if (belmont) belmontBay(f, a, b, dy, floors, split, tower, rail, doorBay);
     if (york && !doorBay) yorkWindow(f, x, width / 2, dy - 0.55);
     if (doorBay) {
@@ -169,7 +167,7 @@ function apartments(mass, glass, f, id, h, front, edge) {
       }
     }
   }
-  if (!dukeStreet) band(0, w, split * dy - 0.17, split * dy + 0.04, 0.26, lintel);
+  band(0, w, split * dy - 0.17, split * dy + 0.04, 0.26, lintel);
   if (belmont) band(0, w, h - dy - 0.06, h - dy + 0.07, 0.16, precast);
 }
 
@@ -279,7 +277,7 @@ export function westWall(mass, glass, f, id, i, h, front, home) {
   else if (id === 407401693) recreation(mass, glass, f, front, i);
   else if (id === 1180514589) studio(mass, glass, f, i, w, front);
   else if ([408753402, 407403056, 407401925, 1367399195, 1390753088, 1180514588].includes(id)) {
-    apartments(mass, glass, f, id, h, front, i);
+    apartments(mass, glass, f, id, h, front);
   } else workshop(mass, glass, f, h, front, id, i);
 }
 

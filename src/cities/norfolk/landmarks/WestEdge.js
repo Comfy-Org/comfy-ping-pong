@@ -1,4 +1,5 @@
 import { brambletonCourt } from './BrambletonCourt.js';
+import { dukeWing } from './WestApartments.js';
 import { belmont } from './Belmont.js';
 import { fusionCorner } from './Fusion.js';
 import { graceCorner } from './FusionGrace.js';
@@ -163,6 +164,9 @@ export function westEdge(mass, bricks, b, glass, decks) {
         else start = tower.side;
         f = face(mass, start, end);
       }
+      // The white brick wings have their own base, including the
+      // corner where the sidewalk cuts back the first pier.
+      if (id === 1180514588 && (i === 2 || i === 6)) return dukeWing(bricks, glass, f, top);
       // The red brick continues past the porch roof on the entry wall.
       const porch = loop === ring && id === 407401693 && i === entrance;
       brickFace(bricks, start, end, porch ? top : base || top, foot);

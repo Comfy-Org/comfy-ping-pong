@@ -70,6 +70,39 @@ export function southCourts(plan, { mass, shrubs, shadows, pave, brick, grass })
   planter(duke, 0.68, 3.65, 2.26);
   planter(duke, 0.68, 3.65, 5.74);
 
+  // A low flowering bed faces the street. Keep the stepped coping
+  // entirely on the brick apron, clear of the straight entry walk.
+  brick.shape(duke.rect(-1.86, 0, 10.92, 8.6));
+  duke.band(-1.56, 3.72, 0, 0.36, 10.61, t.lintel, 8.91);
+  duke.band(-1.6, 3.76, 0.36, 0.43, 10.65, t.precast, 8.87);
+  duke.band(-1.43, 3.59, 0.43, 0.46, 10.48, t.bronze, 9.04);
+  hedge(duke.point(-0.94, 9.56), duke.point(3.1, 9.56), 0.31, 0.46);
+  for (let i = 0; i < 27; i++) {
+    const u = -1.28 + i * 0.18, d = 10.24 + 0.06 * Math.sin(i * 2);
+    const y = 0.61 + 0.058 * Math.sin(i * 7);
+    const bud = r => duke.rect(u - r, u + r, d + r, d - r);
+    mass.loft(bud(0.074), bud(0.025), 0.46, y, leafTints[i % 3]);
+    mass.loft(bud(0.077), bud(0.046), y, y + 0.098, flagColors[3], { cap: true });
+  }
+
+  // The narrow foundation hedge follows the widening strip between
+  // the white brick and the angled sidewalk. Leave gaps between clipped groups.
+  const wing = frame(1180514588, 6);
+  const a = wing.point(0), b = wing.point(wing.length);
+  const yaw = Math.atan2(a[1] - b[1], b[0] - a[0]);
+  for (const [start, count] of [[5.86, 5], [10.13, 4], [13.56, 2]]) {
+    const l = start - 0.47, r = start + (count - 1) * 0.8 + 0.47;
+    const bed = [wing.point(l, 0.4 + 0.03 * l), wing.point(r, 0.4 + 0.03 * r),
+      wing.point(r, 0.27), wing.point(l, 0.27)];
+    mass.block(bed, { top: 0.035, tone: t.bronze, edges: false });
+    for (let i = 0; i < count; i++) {
+      const u = start + i * 0.8, depth = 0.015 * u + 0.04;
+      const [x, z] = wing.point(u, 0.29 + depth);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.47, 0.31, depth), x, STREET + 0.19, z, yaw);
+      shadows.disc(x, STREET, z, 0.27, 0.48, depth);
+    }
+  }
+
   const grace = frame(1367399195, 7), door = grace.length * 8.5 / 16;
   brick.shape(grace.rect(0, grace.length, 5.68, 0));
   pave([grace.point(door, 0.1), grace.point(door, 9.05)], 3.16);
