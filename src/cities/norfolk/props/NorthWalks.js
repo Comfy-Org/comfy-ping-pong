@@ -1,5 +1,6 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { northCorners, shopWalk } from './NorthCorners.js';
+import { shopApron } from './NorthLandings.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Each service crossing needs its own driveway for the gutter cuts.
@@ -105,8 +106,10 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   curb(west, [[-211.9, 519.87], stop], -1);
   pave([...path(1492978539), [-218, 514.62], [-212, 515.25], [-183, 515.29]]);
   pave([path(408624567).at(-1), [-259.2, 523.67]]);
-  shop([[-259.2, 523.67], [-217.46, 523.79]], 1.82);
-  shop([[-212.62, 523.39], [-183, 523.48]], 1.14);
+  const laneWest = [-217.46, 523.79], laneEast = [-212.62, 523.39];
+  shop([[-259.2, 523.67], laneWest], 1.82);
+  shopApron(landings, mass, laneWest, laneEast);
+  shop([laneEast, [-183, 523.48]], 1.14);
   grass.shape([[-287.8, 526], [-259, 526], [-259, 543], [-287.8, 543]]);
 
   const east = road(20601621), e = east.pts;
@@ -139,7 +142,7 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   brick.shape([[255.11, 509], [276.61, 509], [287, 519.3], [303.34, 518.05],
     [305.67, 549.02], [288.4, 541.3], [257.4, 537]]);
   const spur = path(1216905206);
-  pave([spur[0], spur[1], [272.97, 524.62]]);
+  pave([spur[1], spur[0]]);
   pave(path(1216905203));
   pave(path(1216905204));
 
@@ -195,7 +198,9 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   // Widen the mouths behind the two marked crossings. Keep their
   // bars and warning panels on the original mapped sidewalk axes.
   crossingBed.shape([[143.42, 552.32], [150.91, 548.47], [150.19, 553.28], [146.68, 554.58]]);
-  crossingBed.shape([[257.42, 525.9], [260.13, 529.42], [260.07, 533.99], [252.7, 535.08]]);
+  // Keep the garage cut behind the sill. The previous diagonal
+  // clipped the western end of the warning panel at Cumberland.
+  crossingBed.shape([[257.42, 529.32], [260.13, 529.42], [260.07, 533.99], [252.7, 535.08]]);
   banks(mass, borders, [[257.24, 537.2], [259.27, 536.84], [260.88, 535.54], [261.51, 534.11]], 0, [-1]);
   grass.shape([[42, 592.81], [54.67, 588.63], [125.2, 564.6], [126.11, 568.92],
     [98.16, 578.99], [74.52, 585.92], [58.17, 589.6], [42.6, 595.14]]);
@@ -224,7 +229,6 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   curb(narrow, [[132.38, 572.21], [100.46, 583.03]], 1);
   curb(returnRoad, [[24.42, 611.55], [19.08, 613.74]], 1);
   curb(returnRoad, [[13.66, 615.83], [5.6, 618.72]], 1);
-  pave(path(611704397), 2.2);
   const courtRoad = road(20606622);
   curb(courtRoad, [[141.99, 593.76], [145.9, 604.78]], 1);
   // Trim the diagonal ramp ends at the edges of the carriageways.
@@ -345,5 +349,5 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
     [320, 415], [331, 424], [338, 416], [360, 431], [367, 439], [361, 460],
   ];
   grove.forEach((at, i) => plant(at, i < 9 ? 0.81 : 1.03, i + 17));
-  return northCorners({ path, pave, northCrossings, landings, borders, brick, grass }, mass);
+  return northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed }, mass);
 }
