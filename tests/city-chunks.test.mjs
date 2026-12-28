@@ -1104,7 +1104,23 @@ test('instance groups wait for a visible member or shadow caster before measurin
   chunks.update(position, view, sun, { camera: new PerspectiveCamera() });
   assert.equal(posts.count, 1);
   assert.deepEqual([...posts.geometry.index.array], [0, 1, 2, 6, 7, 8]);
-  assert.ok(reads <= 6, 'measure only the final block, run and caster');
+  assert.ok(reads <= 2, 'only the last caster needs a distance check');
+});
+
+test('the last run of a block can still rule out its remaining instances', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const source = panel(), posts = new InstancedMesh(source, undefined, 65);
+  for (let i = 0; i < posts.count; i++) {
+    const x = i < 56 ? -40 : i < 64 ? 40 : 15;
+    posts.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0));
+  }
+  chunks.addStatic('posts', posts, { instanceLOD: { midAt: 10, farAt: 20 } });
+  const view = new Box3(new Vector3(10, -1, -1), new Vector3(42, 2, 1));
+  let reads = 0;
+  chunks.update({ get x() { reads++; return 0; }, z: 0 }, view);
+  assert.equal(posts.count, 9);
+  assert.deepEqual([...posts.geometry.index.array], [0, 1, 2, 6, 7, 8]);
+  assert.ok(reads <= 4, 'measure the eight far posts together and the last post directly');
 });
 
 test('instance runs skip distances outside the next hysteresis boundary without losing nearer casters', () => {

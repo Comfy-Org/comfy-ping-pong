@@ -230,11 +230,12 @@ export function staticInstances(root, lod, perPass) {
               continue;
             }
           }
-          // A group can cross the frustum even when all its members miss.
-          // Measure each ancestor only when its first member is submitted.
+          // Wait for the first submitted member. A new parent distance
+          // can only save work if another run or instance could reuse it.
           if (level && runDistance === null) {
-            blockDistance ??= distanceToBox(block, position, y);
-            runDistance = blockDistance <= radius ? distanceToBox(bounds, position, y) : blockDistance;
+            blockDistance ??= end === limit || end % BLOCK === 0 ? 0 : distanceToBox(block, position, y);
+            runDistance = i + 1 < end && blockDistance <= radius
+              ? distanceToBox(bounds, position, y) : blockDistance;
           }
           // A nearer instance can narrow the radius partway through a run.
           if (level && runDistance <= radius) {
