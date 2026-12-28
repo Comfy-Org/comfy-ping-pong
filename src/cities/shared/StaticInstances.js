@@ -184,7 +184,7 @@ export function staticInstances(root, lod, perPass) {
       // Start at the coarsest tier and narrow the search as nearer instances qualify.
       let level = position ? batch.coarsest : 0;
       let radius = level && detailRadius(level, batch.level, lod);
-      let blockDistance = 0;
+      let block, blockDistance = 0;
       let count = 0, casters = 0;
       // Keep the camera and light independent. A rejected batch still
       // needs the normal empty-count and visibility update below.
@@ -197,7 +197,7 @@ export function staticInstances(root, lod, perPass) {
       let cameraHint = 0, sunHint = 0;
       for (let start = 0, end; start < limit; start = end) {
         if (blocks.length && start % BLOCK === 0) {
-          const block = blocks[start / BLOCK];
+          block = blocks[start / BLOCK];
           blockMask = groupMask(clip, view, block, batchMask, cameraHint);
           sunBlockMask = blockMask !== 0 ? groupMask(clipSun, shadow, block, sunBatchMask, sunHint) : -1;
           if (blockMask < 0) cameraHint = -blockMask;
@@ -206,7 +206,7 @@ export function staticInstances(root, lod, perPass) {
             end = start + BLOCK;
             continue;
           }
-          if (level) blockDistance = distanceToBox(block, position, y);
+          blockDistance = null;
         }
         end = Math.min(start + RUN, boxes.length);
         const bounds = runs[start / RUN];
@@ -217,10 +217,7 @@ export function staticInstances(root, lod, perPass) {
         if (mask < 0) cameraHint = -mask;
         if (sunMask < 0 && mask !== 0) sunHint = -sunMask;
         if (mask < 0 && sunMask < 0) continue;
-        // Recheck the group's minimum distance against the current radius.
-        // A submitted instance can narrow the search partway through a run.
-        const runDistance = level && bounds && blockDistance <= radius
-          ? distanceToBox(bounds, position, y) : blockDistance;
+        let runDistance = bounds ? null : 0;
         for (let i = start; i < end; i++) {
           const box = boxes[i];
           const hit = mask > 0 ? clip(view, box, mask, true, cameraHint) : mask;
@@ -233,6 +230,13 @@ export function staticInstances(root, lod, perPass) {
               continue;
             }
           }
+          // A group can cross the frustum even when all its members miss.
+          // Measure each ancestor only when its first member is submitted.
+          if (level && runDistance === null) {
+            blockDistance ??= distanceToBox(block, position, y);
+            runDistance = blockDistance <= radius ? distanceToBox(bounds, position, y) : blockDistance;
+          }
+          // A nearer instance can narrow the radius partway through a run.
           if (level && runDistance <= radius) {
             const distance = distanceToBox(box, position, y);
             while (level && distance <= radius) {
