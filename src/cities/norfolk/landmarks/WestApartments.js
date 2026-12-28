@@ -150,12 +150,13 @@ export function belmontBay(f, a, b, dy, floors, split, tower, rail, door) {
   }
 }
 
-export function deckGuard(f, l, r, y) {
-  const { band, panel } = f;
-  // Guard cables stand proud of the shaded garage openings.
-  panel(l, r, y + 2.47, y + 2.75, t.tires, 0.076);
-  for (const z of [1.24, 1.44, 1.64]) panel(l, r, y + z, y + z + 0.033, t.silver, 0.123);
-  for (const a of [l + (r - l) * 0.33, l + (r - l) * 0.67]) {
-    band(a - 0.035, a + 0.035, y + 1, y + 1.7, 0.132, t.slate, 0.073);
+export function deckGuard({ band }, l, r, y) {
+  // Return the cables into the jambs and seat the uprights on the cap.
+  for (const z of [1.24, 1.44, 1.64]) {
+    band(l, r, y + z, y + z + 0.033, 0.076, t.silver, 0.044);
+  }
+  for (const a of [l + 0.047, l + (r - l) / 3, r - (r - l) / 3, r - 0.047]) {
+    band(a - 0.035, a + 0.035, y + 1.05, y + 1.7, 0.108, t.slate, 0.015);
+    band(a - 0.079, a + 0.079, y + 1.055, y + 1.086, 0.144, t.bronze);
   }
 }

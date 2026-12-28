@@ -1,9 +1,65 @@
 import { FRONTAGE as t } from '../materials.js';
 import { doors } from './NorthTrim.js';
-import { lights } from './StreetFront.js';
+import { edgeFrame } from './Frontage.js';
+import { brickFace, lights } from './StreetFront.js';
 import { deckGuard } from './WestApartments.js';
 
-const floors = 4, bays = 5;
+const floors = 4, bays = 5, depth = 2.36, sill = 1.04, head = 2.75;
+const reveal = 0.21;
+
+function openings(w, west) {
+  const pitch = w / bays;
+  return Array.from({ length: bays }, (_, i) => ({
+    l: i * pitch + 0.38, r: (i + 1) * pitch - 0.38,
+    stair: west && i === 1, gate: !west && i === bays - 1,
+  }));
+}
+
+// Cut only the free ends of the deck. Keep the original corners, the
+// glazed stair and both party walls flush with the apartment wings.
+// Stop the brick skin at the openings but keep its courses continuous.
+export function deckOutline(ring, bricks, base, foot) {
+  const outline = [];
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length];
+    outline.push(a);
+    if (i !== 1 && i !== 4) return brickFace(bricks, a, b, base, foot);
+    const { point, length } = edgeFrame(a, b);
+    const brick = (l, r, bottom, top) =>
+      brickFace(bricks, point(l), point(r), top, foot, bottom, { offset: l, rise: bottom });
+    let start = 0;
+    for (const { l, r, stair, gate } of openings(length, i === 4)) {
+      if (stair) continue;
+      outline.push(point(l), point(l, -depth), point(r, -depth), point(r));
+      brick(start, l, 0, base);
+      if (!gate) brick(l, r, 0, sill);
+      brick(l, r, head, base);
+      start = r;
+    }
+    brick(start, length, 0, base);
+  });
+  return outline;
+}
+
+// Recess the shadow plane behind the actual slab edges. The double
+// tees run in from the walk, with a strip light between their stems.
+function deckOpening(f, l, r, y) {
+  const { band, panel } = f;
+  const x = (l + r) / 2, span = r - l;
+  panel(l, r, y + sill, y + head, t.recess, 0.016 - depth, t.tires);
+  band(l, r, y + head - 0.31, y + head, -depth + 0.32, t.slate, -depth);
+  // Turn the shaded pier liners back into the jambs. Their outer
+  // edges stop behind the exposed concrete at the mouth of each bay.
+  for (const u of [l + 0.056, r - 0.056]) {
+    band(u - 0.056, u + 0.056, y + sill, y + head, -reveal, t.recess, -depth);
+  }
+  for (const u of [x - span / 4, x + span / 4]) {
+    band(u - 0.097, u + 0.097, y + head - 0.35, y + head, -0.12, t.roofs[1], -depth);
+  }
+  band(x - 0.78, x + 0.78, y + 2.57, y + head, -1.31, t.slate, -1.49);
+  band(x - 0.71, x + 0.71, y + 2.53, y + 2.58, -1.327, t.lintel, -1.473);
+  deckGuard(f, l, r, y);
+}
 
 // The west opening faces the paved walk between the deck and the hall.
 // Carry the paired entrance lights up the stair bay, with opaque panels
@@ -76,29 +132,35 @@ function driveGate({ band, panel }, l, r) {
 export function belmontDeck(glass, f, top, west) {
   const { length: w, panel, band } = f;
   const pitch = w / bays, dy = top / floors;
-  for (let i = 0; i < bays; i++) {
-    const a = i * pitch, b = a + pitch, l = a + 0.38, r = b - 0.38;
-    if (west && i === 1) {
-      stairBay(glass, f, (a + b) / 2, top, pitch);
+  for (const { l, r, stair, gate } of openings(w, west)) {
+    if (stair) {
+      stairBay(glass, f, (l + r) / 2, top, pitch);
       continue;
     }
+    // Bridge each notch from the head below to the next sill.
+    const spandrel = (bottom, cap) => {
+      band(l, r, bottom, cap, -reveal, t.slate, -depth);
+      band(l, r, bottom, cap, 0, t.precast, -reveal);
+    };
     for (let k = 0; k < floors; k++) {
       const y = k * dy;
       // The shop backs onto the first bays. The aisle reaches the
       // opposite end, next to the short return of the apartment wing.
-      if (!west && i === bays - 1 && k === 0) {
+      if (gate && k === 0) {
+        band(l, r, 0, head, 0, t.slate, -depth);
         driveGate(f, l, r);
         continue;
       }
-      panel(l, r, y + 1.04, y + 2.75, t.recess, 0.07, t.slate);
-      deckGuard(f, l, r, y);
+      spandrel(k ? y - dy + head : 0, y + sill);
+      deckOpening(f, l, r, y);
       band(l - 0.066, r + 0.066, y + 0.93, y + 1.055, 0.193, t.cornice);
-      band(l - 0.12, r + 0.12, y + 2.75, y + 2.94, 0.24, t.precast);
+      band(l - 0.12, r + 0.12, y + head, y + 2.94, 0.24, t.precast);
       if (k >= 2) {
         panel(l + 0.18, r - 0.18, y + 0.14, y + 0.76, t.cornice, 0.047);
         panel(l + 0.28, r - 0.28, y + 0.22, y + 0.69, t.precast, 0.06);
       }
     }
+    spandrel(top - dy + head, top);
   }
   for (let i = 0; i <= bays; i++) {
     const x = i * pitch, a = Math.max(0, x - 0.27), b = Math.min(w, x + 0.27);

@@ -1,6 +1,7 @@
 import { brambletonCourt } from './BrambletonCourt.js';
 import { dukeWing } from './WestApartments.js';
 import { belmont } from './Belmont.js';
+import { deckOutline } from './BelmontDeck.js';
 import { fusionCorner, fusionFront } from './Fusion.js';
 import { fusionEnd } from './FusionDuke.js';
 import { graceCorner } from './FusionGrace.js';
@@ -159,8 +160,10 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const [entrance, height, tone, foot = tone] = finish;
   const top = height ?? b.top;
   const hip = houses.get(id);
-  mass.block(ring, { holes, top, tone, roof: hip ? slate : roofs[1] });
   const base = foot === tone ? 0 : top / Math.max(2, Math.round(top / 3.65));
+  const deck = id === 407401924;
+  const outline = deck ? deckOutline(ring, bricks, base, foot) : ring;
+  mass.block(outline, { holes, top, tone, roof: hip ? slate : roofs[1] });
   const home = Boolean(hip) || b.kind === 'residential';
   const wall = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
   const tower = id === 1180514589 && gardenTower(mass, bricks, glass, wall(3), wall(4), top);
@@ -180,7 +183,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
       if (id === 1180514588 && (i === 2 || i === 6)) return dukeWing(bricks, glass, f, top);
       // The red brick continues past the porch roof on the entry wall.
       const porch = loop === ring && id === 407401693 && i === entrance;
-      brickFace(bricks, start, end, porch ? top : base || top, foot);
+      if (!deck) brickFace(bricks, start, end, porch ? top : base || top, foot);
       if (base && (tone === red || (tone === brick[0] && yarmouthWall(id, i)))) {
         brickFace(bricks, start, end, top, tone, base);
       }
