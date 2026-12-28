@@ -6,7 +6,7 @@ import {buildWestEntrance,buildStairFront} from './Pier39WestEntrance.js';
 import {buildWestGallery} from './Pier39WestGallery.js';
 import {buildPlazaCorner} from './Pier39PlazaCorner.js';
 import plan from './Pier39EntrancePlan.json';
-import {promenadePaving} from './PromenadePaving.js';
+import {frontagePaver,promenadePaving} from './PromenadePaving.js';
 import {offsetPath} from './MissionCrossing.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {StreetReflections} from './StreetReflections.js';
@@ -98,7 +98,7 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
   // nose and lane stripe aligned. Depths and paint intervals are estimates.
   const gutter=solid('#847d75'),joint=solid('#605b55');
   const section=[[-.29,.055],[-.27,.058,finish.cap],[-.026,.058,finish.cap],
-    [.01,.027,finish.cap],[.026,-.056,finish.face],[.062,-.077,joint],[.46,-.085,gutter],[.48,-.097,joint]];
+    [.01,.027,finish.cap],[.026,-.056,finish.face],[.062,-.077,joint],[.46,-.085,gutter],[.48,-.083,joint]];
   // Keep the existing plaza slab. Continue its curb and lane through the
   // aquarium bend in the same frame, ending at the marina path.
   // Ease the hard kink toward the marina seen from the aquarium deck.
@@ -124,23 +124,48 @@ export function buildPier39Entrance(batch,ground,wall,solid,parent,point,roads,s
     const a=courses[i-1],b=courses[i];
     for(let j=1;j<frontage.length;j++)(i<=3?ground:batch).quad(section[i][2],a[j-1],b[j-1],b[j],a[j]);
   }
-  // Use the same bend on both edges of the lane paint. Carry the dash
-  // distance across the short chords instead of restarting at each joint.
-  const lane=offsetPath(frontage,5.9),edges=[5.8425,5.9575].map(d=>offsetPath(frontage,d));
-  let distance=0;
-  for(let i=1;i<lane.length;i++){
-    const [x,z]=lane[i-1],len=Math.hypot(lane[i][0]-x,lane[i][1]-z);
-    const at=(edge,d)=>{
-      const a=edge[i-1],b=edge[i],t=(d-distance)/len;
-      const [u,v]=point([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);
-      return [u,-.077,v];
-    };
-    for(let dash=1+9*Math.floor((distance-1)/9);dash<distance+len;dash+=9){
-      const a=Math.max(distance,dash),b=Math.min(distance+len,dash+3);
-      if(b>a)batch.quad(cream,at(edges[0],a),at(edges[0],b),at(edges[1],b),at(edges[1],a));
-    }
-    distance+=len;
+  // Retain the west plaza markings to the joint with the Aquarium
+  // sidewalk. The next two lanes narrow against the surveyed tracks
+  // at East Park. All widths are estimates from the overhead view.
+  const divider=offsetPath(frontage,5.9);
+  const westLength=Math.hypot(divider[1][0]-divider[0][0],divider[1][1]-divider[0][1]);
+  const westAt=(u,d)=>{
+    const t=u/westLength,[a,b]=offsetPath(frontage,d);
+    const [x,z]=point([a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])]);
+    return [x,-.077,z];
+  };
+  for(let u=1;u<westLength;u+=9){
+    const end=Math.min(westLength,u+3);
+    batch.quad(cream,westAt(u,5.8425),westAt(end,5.8425),westAt(end,5.9575),westAt(u,5.9575));
   }
+  // Station the curve at each tangent and paint break. Interpolate
+  // both the gutter and the outward normal on the original chords
+  // so the asphalt shares the actual edge of the concrete pan.
+  const stations=[0],outer=offsetPath(frontage,1);
+  for(let i=2;i<frontage.length;i++){
+    const [x,d]=divider[i-1],[u,v]=divider[i];
+    stations.push(stations.at(-1)+Math.hypot(u-x,v-d));
+  }
+  const length=stations.at(-1);
+  const profile=u=>{
+    const i=stations.findIndex((v,j)=>j>0 && v>=u);
+    const t=(u-stations[i-1])/(stations[i]-stations[i-1]);
+    const at=(offset,h)=>{
+      const q=frontage[i].map((a,k)=>{
+        const b=frontage[i+1][k];
+        return THREE.MathUtils.lerp(a+(outer[i][k]-a)*offset,b+(outer[i+1][k]-b)*offset,t);
+      });
+      const [x,z]=point(q);
+      return [x,h,z];
+    };
+    const turn=THREE.MathUtils.smoothstep(u,length-22,length);
+    const crest=5.9-2.46*turn,shoulder=9.72-3.83*turn;
+    const rise=.059*THREE.MathUtils.smoothstep(u,0,11)*(1-THREE.MathUtils.smoothstep(u,length-13,length));
+    return [at(.48,-.083),at(.83,-.083+.09*rise),
+      at(crest-.06,-.083+rise),at(crest+.06,-.083+rise),at(shoulder,-.083)];
+  };
+  const paveRoad=frontagePaver(batch,ground,roads,cream,0);
+  paveRoad(new Set([...stations,6,11,length-22,length-13,length-5]),profile,length);
   ground.floor(pave,plaza.map(xy),.077);
   // Meet the back of the existing west curb and lap under the marina
   // decking. This is a visual infill behind the edge of the walk polygon.
