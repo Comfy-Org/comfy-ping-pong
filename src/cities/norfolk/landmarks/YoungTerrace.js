@@ -17,7 +17,10 @@ export const terraceRows = new Set([407247021, 407247034, 407247099, 407247036, 
 export const boulevardRows = new Set([407246908, 407247073, 407247039, 407247014]);
 
 // Four complete rows behind the east bend face the interior courts.
-export const courtRows = new Set([407246942, 407246967, 407247063, 407247124]);
+// The three rows opening onto Lincoln share a low ridge and individual
+// hoods. The fourth, back towards the boulevard, has stacked end porches.
+const lincolnCourts = new Set([407246942, 407246967, 407247063]);
+export const courtRows = new Set([...lincolnCourts, 407247124]);
 
 export { rowDoors };
 
@@ -40,7 +43,7 @@ function courtWall(mass, bricks, f, tone, seed, outline, { avenue, boulevard, te
   const { length: w, point, rect, band, panel } = f;
   const pairs = rowDoors(w, lincoln?.pairs), half = w / pairs.length / 2;
   const depth = 0.42, head = 2.61;
-  if (court) courtTrim(mass, f, pairs);
+  if (court) courtTrim(mass, f, pairs, seed);
   brickFace(bricks, point(0), point(w), eaves, tone, head, { rise: head });
   let start = 0;
   const pier = end => {
@@ -386,8 +389,7 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
   const tone = [masonry[0], brick[2], masonry[0], masonry[2]][id % 4];
   const outline = [];
   const boulevard = boulevardRows.has(id), terrace = avenueRows.includes(id);
-  // Only the two complete courts between Lincoln and the east walk limit.
-  const court = id === 407246967 || id === 407247063;
+  const court = lincolnCourts.has(id);
   const profile = { avenue: stairEnds.length > 0 && !lincoln, boulevard, terrace, lincoln, court };
   const stairs = [];
   for (const [i, f] of sides.entries()) {

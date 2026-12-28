@@ -208,13 +208,32 @@ export function courtEntry(mass, f, x, depth, side, wall = 0) {
   porchHood(mass, f, x);
 }
 
-export function courtTrim(mass, f, pairs) {
+// The porch pad and the two smaller concrete pours stop at the
+// near edge of the 1.35 m court walk. Leave its surface uninterrupted.
+function courtPath(mass, { rect }, door) {
+  const flag = (half, a, b) => {
+    const rim = cut => rect(door - half + cut, door + half - cut, b - cut, a + cut);
+    mass.loft(rim(0.004), rim(0.018), 0, 0.014, t.precast, { cap: true });
+  };
+  flag(1.12, 0, 1.52);
+  flag(0.675, 1.52, 2.72);
+  flag(0.675, 2.72, 4.6 - 0.675);
+}
+
+// Young Terrace in the Aspire neighbourhood photographs (p. 22).
+// Keep the paired covers between the doors and the occasional window
+// unit in one half of the upstairs sash, above the hip of the hood.
+export function courtTrim(mass, f, pairs, seed) {
   const half = f.length / pairs.length / 2;
   rainwater(mass, f, pairs.length);
-  for (const x of pairs) {
+  for (const [j, x] of pairs.entries()) {
+    serviceBox(f, x);
     for (const s of [-1, 1]) {
+      const door = x + s * half * 0.36;
+      courtPath(mass, f, door);
       muntins(f, x + s * half * 0.72, 0.91, 1.91, 1.43);
-      muntins(f, x + s * half * 0.36, 3.96, 1.78, 1.57);
+      muntins(f, door, 3.96, 1.78, 1.57);
+      if ((j * 2 + seed + s) % 3 === 0) windowUnit(mass, f, door + s * 0.445);
     }
   }
 }
@@ -232,6 +251,11 @@ export function courtGable(mass, f, depth, bay) {
     for (const y of [1.14, 4.11]) muntins(f, mid, y, 1.85, 1.21);
     const tip = x + s * (x + 0.38);
     bar(mass, f, tip, 5.82, x, 6.9, 0.074, 0.407, t.cornice);
+    // Box the open eave at the corner. The pale return stops at the
+    // outside of the brickwork, beneath the dark projecting rake.
+    const edge = x + s * (x - 0.02);
+    band(Math.min(tip, edge), Math.max(tip, edge), 5.72, 5.84, 0.365, t.lintel, -0.35);
+    band(tip - 0.065, tip + 0.065, 5.76, 5.94, 0.405, t.bronze, -0.34);
   }
   // Shallow metal service cover with a vertical feed under the rake.
   band(x - 0.034, x + 0.034, 4.31, 6.01, 0.104, t.bronze);

@@ -142,6 +142,16 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   curb(310313898, [[454.1, -269.1], lincoln[2], lincoln[3], [427.45, -413.21]], [1]);
   const [worksAfter] = curb(310313898, [[454.1, -269.1], [437.05, -360.27]], [-1], false);
   const [worksBefore] = curb(310313898, [[435.97, -366.05], lincoln[3], [428.02, -409.74]], [-1]);
+
+  // Take the Young Terrace gable walk across the lawn to Lincoln.
+  // The plain bed meets the slight skew of the sidewalk beyond the sill.
+  const court = plan.buildings.find(b => b.id === 407246942).ring;
+  const gable = edgeFrame(court[3], court[0]), mid = gable.length / 2;
+  const start = gable.point(mid, 2.18 + 0.675);
+  const apron = edgeFrame(start, gable.point(mid, 6.46));
+  avenues.walks.ribbon([start, gable.point(mid, 6.5)], 1.95, false);
+  avenues.landings.push({ at: apron.point, length: apron.length, width: 1.95 });
+
   for (const id of [407247097, 407247163]) {
     const row = eastRow(plan.buildings.find(b => b.id === id));
     const { walls, lincoln: layout, direction, setback } = rowLayout({ id, ring: row });
@@ -418,6 +428,6 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   woodCorners(avenues, mass, shadows, drains, woodWest, woodEast);
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
-  eastPlanting(plan, mass, shrubs, shadows, lobby, portal);
+  eastPlanting(plan, mass, shrubs, shadows, lobby, portal, gable);
   return crossingDetails(avenues, mass, plates);
 }

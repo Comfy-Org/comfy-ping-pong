@@ -5,7 +5,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
 // are to the centre of the bed, measured from the same faces as the walks.
-export function eastPlanting(plan, mass, shrubs, shadows, lobby, portal) {
+export function eastPlanting(plan, mass, shrubs, shadows, lobby, portal, gable) {
   const row = (frame, start, end, offset, edging = true) => {
     const { point } = frame;
     const rim = (l, r, d) => [point(l, offset + d), point(r, offset + d),
@@ -24,6 +24,11 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, portal) {
       shadows.disc(x, STREET, z, 0.35, 0.91, 0.72);
     }
   };
+  // Two low, unedged hedges on the Lincoln lawn, clear of both
+  // the court turns and the full width of the end walk.
+  row(gable, 0.5, gable.length / 2 - 1.55, 4.36, false);
+  row(gable, gable.length / 2 + 1.55, gable.length - 0.5, 4.36, false);
+
   // The postal entrance occupies bays five and six. Leave the brick
   // path in front of the windows open all the way to the two end piers.
   for (const [a, b] of [[3.6, 14.7], [15.3, 27], [42.4, 53.2]]) row(lobby, a, b, 1.21);
