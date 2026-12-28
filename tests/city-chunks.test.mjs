@@ -1251,6 +1251,8 @@ test('instance blocks and runs reuse the fixed frustum when only the camera or l
 test('crossing runs reuse shadow hits and misses by source instance across camera repacks', () => {
   for (const length of [6, 17]) {
     const { draw, stop } = watchPostRow(Array.from({ length }, (_, i) => (i % 3) * 20));
+    assert.ok(draw(10, 10) > 0);
+    assert.equal(draw(0, 10), 0, 'an empty draw still cached the shadow misses');
     assert.ok(draw(0, 20) > 0);
     assert.equal(draw(1, 20), 0);
     assert.ok(draw(40, 20) > 0, 'newly offscreen posts still need a light test');
