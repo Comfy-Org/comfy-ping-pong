@@ -7,6 +7,7 @@ import { sillStones } from './EastCorners.js';
 import { garageWalk, laneMouths } from './WestLanes.js';
 import { freemasonDrive, mewsBays, parkingCuts } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
+import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -74,17 +75,19 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   function run(street, points, sides) {
     const first = borders.length;
     banks(mass, borders, points, street.width, sides);
+    const curbs = borders.slice(first);
     if (street === freemason || street === yarmouth || street === mews) {
-      for (const border of borders.slice(first)) paving.gutter(border);
+      for (const border of curbs) paving.gutter(border);
     }
+    return curbs;
   }
   const yorkEnd = road(20587631);
   run(yorkEnd, [yorkEnd.pts[3], yorkEnd.pts[4]]);
   run(freemason, [[-415, 272.78], f[2], f[3], [-452.5, 273.8]]);
   const terrace = [[-460.5, 276.74], [-499.5, 295.56]];
-  run(freemason, terrace);
+  const rowCurbs = run(freemason, terrace);
   run(freemason, [[-452.5, 273.8], f[4], [-460.5, 276.74]], [1]);
-  run(freemason, [[-515, 302.77], [-529.4, 309.22]]);
+  const driveCurbs = run(freemason, [[-515, 302.77], [-529.4, 309.22]]);
   run(freemason, [[-536.4, 312.55], [-548, 318.4]]);
   run(yarmouth, [[-494.8, 417.9], y[2], [-481.41, 365.5]]);
   const bend = [[-482.94, 352.4], y[5], [-491.9, 331.4]];
@@ -92,14 +95,14 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   banks(mass, borders, bend, yarmouth.width, [1], false);
   paving.gutter(borders.at(-1));
   clay.ribbon(bend, yarmouth.width + 5.46, false);
-  run(yarmouth, [[-495.13, 324.67], [-503.45, 307.14]]);
-  run(yarmouth, [[-511.16, 291.36], [-521.2, 271.41]], [-1]);
-  run(yarmouth, [[-532.6, 248.65], [-539.18, 235.44]], [-1]);
+  const bendCurbs = run(yarmouth, [[-495.13, 324.67], [-503.45, 307.14]]);
+  const [aisleCurb] = run(yarmouth, [[-511.16, 291.36], [-521.2, 271.41]], [-1]);
+  const [courtCurb] = run(yarmouth, [[-532.6, 248.65], [-539.18, 235.44]], [-1]);
   run(mews, [[-506.97, 358.92], m[7], [-490.72, 359.82]], [1]);
   // The west gutter doubles as the edge of a parallel parking aisle.
   banks(mass, borders, [[-511.16, 291.36], [-524.3, 265.25]], yarmouth.width, [1], false);
   const sharedBank = borders.at(-1);
-  run(yarmouth, [[-534.51, 244.79], [-538.58, 236.65]], [1]);
+  const [shopCurb] = run(yarmouth, [[-534.51, 244.79], [-538.58, 236.65]], [1]);
 
   // The historic fronts have broad brick walks. Match the mapped
   // alignment at Duke, but bend with the road outside the row houses.
@@ -232,9 +235,12 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   // The cobbles end where Yarmouth turns away from the Mews.
   const mouth = edgeFrame(m[9], m[8]);
   const exit = edgeFrame(y[3], y[2]);
-  setts.ribbon([y[4], y[3], exit.point(4.52)], yarmouth.width, false);
+  // Close the gap to the first pair of standing stones at the change
+  // to asphalt. A second course spans the ends of both channels.
+  setts.ribbon([y[4], y[3], exit.point(4.8)], yarmouth.width, false);
   setts.shape([mouth.point(6.85, -3.75), [-485.85, 354.93], y[3]]);
-  paving.sill(exit.point(4.52, -3.75), exit.point(4.52, 3.75));
+  paving.sill(exit.point(4.48, -3.75), exit.point(4.48, 3.75));
+  paving.sill(exit.point(4.8, -3.75), exit.point(4.8, 3.75));
 
   // The recessed door and projecting bay on the far side share
   // a short brick apron, with stone against the foot of the wall.
@@ -256,10 +262,18 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     tables.ribbon(across(distance), width, false);
     paving.crossing(point, distance, span, width, sides, setback);
     for (const side of [-1, 1]) bars.ribbon(across(distance + side * (width / 2 - 0.08)), 0.16, false);
+    return { point, distance, width };
   };
-  for (const end of [f[4], f[6], y[6], y[8]]) cross(f[5], end, 6.34, 8.12);
-  cross(y[11], y[10], 6.16, 8.12, 2.12);
-  const framed = paving.plates.length;
+  const arms = [
+    [f[4], rowCurbs.map(c => c.stations.at(-1))], [f[6], driveCurbs.map(c => c.stations[0])],
+    [y[6], bendCurbs.map(c => c.stations.at(-1))], [y[8], [aisleCurb.stations[0], sharedBank.stations[0]]],
+  ];
+  for (const [end, curbs] of arms) {
+    droppedCurbs(surfaces, cross(f[5], end, 6.34, 8.12), curbs);
+  }
+  const atBute = cross(y[11], y[10], 6.16, 8.12, 2.12);
+  droppedCurbs(surfaces, atBute, [courtCurb.stations.at(-1), shopCurb.stations.at(-1)]);
+  buteCorners(surfaces, y, landings);
   // The bend begins within the crossing. Allow for the changing angle
   // so the outer corner of the warning panel stays behind the gutter.
   cross(y[3], y[4], 6.8, 8.12, 2.12, [-1, 1], 0.91);
@@ -270,7 +284,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
 
   garageWalk({ landings, crossingBed, clay, paving }, paths.get(1215394611));
   parkingCuts(surfaces, paths.get(1215394612).pts, paths.get(1215394594).pts, sharedBank);
-  sillStones(mass, paving.plates.slice(framed));
+  sillStones(mass, paving.plates);
 
   // Granite blocks end independently at each alley and crossing.
   const street = road(159589315), b = street.pts, york = road(116528464);
