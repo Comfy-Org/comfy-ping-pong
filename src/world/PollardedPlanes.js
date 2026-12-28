@@ -96,6 +96,37 @@ function shapeCourtTrunk(wood,x,z,tree){
   }
 }
 
+// Follow the hollows of each individual flare. The short surface roots
+// start inside the bole and taper below the soil before the iron ring.
+// Their centre lines also drive the contact mask in CourtTreeWells.
+function courtRoots(tree,stem){
+  const {x,z,foot}=tree;
+  const outline=foot.slice(0,-1); // duplicated UV seam
+  const radii=outline.map(([u,v])=>Math.hypot(u,v));
+  tree.roots=[];
+  for(const [i,r] of radii.entries()){
+    if(r>.27 || r>=radii.at(i-1) || r>radii[(i+1)%radii.length])continue;
+    const angle=Math.atan2(outline[i][1],outline[i][0]);
+    const twist=Math.sin(4*angle+x*.81);
+    const reach=.36+.027*Math.cos(x+7*angle);
+    const size=.86+.16*Math.sin(5*angle+z);
+    const node=(d,t,h,radius)=>[x+d*Math.cos(angle+t),h,z+d*Math.sin(angle+t),radius*size];
+    // Splay into the soil at different lengths. Bury the ends so only
+    // the broad upper ridges emerge, even on the low side of the well.
+    const path=[node(r-.085,0,.19,.06),node(r-.024,.02*twist,.099,.059),
+      node(r+.034,.10*twist,.049,.042),node(reach-.035,.23*twist,.022,.027),
+      node(reach,.26*twist,.009,.013)];
+    const root=stem(path,8,true);
+    const pos=root.attributes.position,normal=root.attributes.normal;
+    const tone=root.userData.tone=new Float32Array(pos.count);
+    for(let j=0;j<pos.count;j++){
+      const lift=THREE.MathUtils.smoothstep(pos.getY(j),.025,.105);
+      tone[j]=.62+.38*lift+.53*Math.max(0,normal.getY(j));
+    }
+    tree.roots.push(path);
+  }
+}
+
 // Shallow, healed cuts below the first fork. Sample the fluted trunk at
 // the attachment so the rolled bark disappears into the wood on all sides.
 // Cut size and placement are estimates, varied independently of street RNG.
@@ -304,6 +335,7 @@ export class PollardedPlanes {
             [...end.toArray(),radius*.42]];
           const trunk=stem(path,36,true);
           shapeCourtTrunk(trunk,x,z,tree);
+          courtRoots(tree,stem);
 
           // In the lawn view several young stems rise from below
           // the pollard head, breaking up the space between the forks.

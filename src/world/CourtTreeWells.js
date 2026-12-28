@@ -11,7 +11,7 @@ export function treeWellCasting(round=false,court=false,segments=96){
   const vertices=[],colors=[];
   const point=(a,r,y)=>[r*Math.cos(a),y,r*Math.sin(a)];
   const square=(a,r,y)=>point(a,r/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))),y);
-  const tint=new THREE.Color();
+  const tint=new THREE.Color(),clay=new THREE.Color();
   const quad=(color,a,b,c,d)=>{
     tint.set(color);
     for(const v of [a,b,c,a,c,d]){
@@ -20,6 +20,33 @@ export function treeWellCasting(round=false,court=false,segments=96){
     }
   };
   const iron='#514f48', edge='#7a776b', recess='#26231e';
+  // The three bridges on each quarter casting interrupt the fine
+  // slots. Seat a small hex head in a dark socket on the outer bar.
+  const bridge=(a,b)=>{
+    const profile=[[a,.015],[a+.009,.019],[(a+b)/2,.019],[b-.009,.019],[b,.015]];
+    for(const t of [a,b])
+      quad(recess,point(t,.435,.005),point(t,.623,.005),point(t,.623,.015),point(t,.435,.015));
+    for(let i=1;i<profile.length;i++){
+      const [t,h]=profile[i-1],[u,k]=profile[i];
+      quad(i===1?edge:i===4?recess:iron,point(t,.435,h),point(u,.435,k),
+        point(u,.623,k),point(t,.623,h));
+      for(const r of [.435,.623])
+        quad(recess,point(t,r,h),point(u,r,k),point(u,r,.01),point(t,r,.01));
+    }
+    const mid=(a+b)/2;
+    const stud=(r,h,j)=>{
+      const angle=mid+j*Math.PI/3;
+      return [.565*Math.cos(mid)+r*Math.cos(angle),h,.565*Math.sin(mid)+r*Math.sin(angle)];
+    };
+    for(let j=0;j<6;j++){
+      for(const [r,h,s,k,color] of [[.021,.0193,.014,.0193,recess],
+        [.014,.0193,.011,.021,edge]]){
+        quad(color,stud(r,h,j),stud(s,k,j),stud(s,k,j+1),stud(r,h,j+1));
+      }
+    }
+    for(const j of [0,3])
+      quad('#89857a',...[j+3,j+2,j+1,j].map(n=>stud(.011,.021,n)));
+  };
   // Work outward from the root flare. Faces are wound upward.
   const quadrant=segments/4,step=Math.PI*2/segments;
   for(let i=0;i<segments;i++){
@@ -32,7 +59,10 @@ export function treeWellCasting(round=false,court=false,segments=96){
       // Break up the smooth bowl under the root flares. Shallow
       // facets catch light before dropping into shadow under the iron.
       const earth=(t,r,h)=>point(t,r,h+.002*Math.sin(17*t+35*r)+.002*Math.cos(9*t-49*r));
-      const soil=(r,h,s,k,color)=>quad(color,earth(a,r,h),earth(b,r,h),earth(b,s,k),earth(a,s,k));
+      const soil=(r,h,s,k,color)=>{
+        const tone=1+.16*Math.sin(19*a+48*r)+.09*Math.cos(43*a-69*r);
+        quad(clay.set(color).multiplyScalar(tone),earth(a,r,h),earth(b,r,h),earth(b,s,k),earth(a,s,k));
+      };
       soil(.15,.006,.292,.007,'#392f23');
       soil(.292,.007,.347,.011,'#594332');
       soil(.347,.011,.38,.009,'#4a3b30');
@@ -49,7 +79,10 @@ export function treeWellCasting(round=false,court=false,segments=96){
       band(iron,.420,.020,.430,.020);
       band(recess,.430,.020,.435,.015);
     }else band(iron,.415,.015,.435,.015);
-    for(const radius of [.435,.529]){
+    const sector=quadrant/3;
+    const tie=court && (i%sector===0 || i%sector===sector-1);
+    if(tie && i%sector===0)bridge(a-step,b);
+    if(!tie)for(const radius of [.435,.529]){
       const left=a+.011,right=b-.011,end=radius+.073;
       if(court){
         // The short radial bars roll into the cast rings. Leave a dark
@@ -169,7 +202,7 @@ function treeShade(trees){
     const value=Math.round(174*(1-THREE.MathUtils.smoothstep(y,1.4,6.2)));
     return 'rgb('+value+','+value+','+value+')';
   };
-  for(const {x,z,branches,foot,trunk} of trees){
+  for(const {x,z,branches,foot,trunk,roots} of trees){
     ctx.save();
     ctx.beginPath();ctx.rect(-2,-6.5,8,8);ctx.clip();
     // Project the same branches as the mesh. Keep the root shadow
@@ -268,6 +301,28 @@ function treeShade(trees){
       ctx.filter='blur('+blur+'px)';
       ctx.strokeStyle='rgba(255,255,255,'+alpha+')';
       ctx.lineJoin='round';ctx.lineWidth=width;ctx.stroke();
+    }
+    // Offset the penumbra away from the light. Fade the contact
+    // stroke down to the diameter of each root where it enters soil.
+    for(const [lift,width,blur,alpha] of [[.54,1.19,1.1,.45],[0,.89,.48,.78]]){
+      ctx.beginPath();
+      for(const path of roots){
+        const edges=[[],[]];
+        for(const [i,[a,y,b,r]] of path.entries()){
+          const prev=path[Math.max(0,i-1)],next=path[Math.min(i+1,path.length-1)];
+          const angle=Math.atan2(next[2]-prev[2],next[0]-prev[0]);
+          const offset=lift*Math.max(0,y-.028);
+          for(const j of [0,1]){
+            const side=(j?1:-1)*width*r;
+            edges[j].push([a-x+offset*sunX-side*Math.sin(angle),b-z+offset*sunZ+side*Math.cos(angle)]);
+          }
+        }
+        ctx.moveTo(...edges[0][0]);
+        for(const pt of [...edges[0],...edges[1].reverse()])ctx.lineTo(...pt);
+        ctx.closePath();
+      }
+      ctx.filter='blur('+blur+'px)';
+      ctx.fillStyle='rgba(255,255,255,'+alpha+')';ctx.fill();
     }
     ctx.restore();ctx.translate(8,0);
   }
