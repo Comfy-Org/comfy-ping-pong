@@ -128,8 +128,8 @@ function deck(mass, glass, bricks, f, top, floors, edge) {
 }
 
 // Segmented round heads use the same wall frame as the straight jambs.
-function arch(mass, f, x, radius, spring, trim, open = false) {
-  for (const [r, d, tone] of [[radius + 0.16, 0.13, trim], [radius, 0.16, open ? recess : windows[0]]]) {
+function arch(mass, f, x, radius, spring, trim) {
+  for (const [r, d, tone] of [[radius + 0.16, 0.13, trim], [radius, 0.16, windows[0]]]) {
     const arc = i => i * Math.PI / 18;
     const section = i => {
       const half = Math.max(0.008, r * Math.cos(arc(i)));
@@ -138,7 +138,7 @@ function arch(mass, f, x, radius, spring, trim, open = false) {
     for (let i = 0; i < 9; i++) mass.loft(section(i), section(i + 1),
       spring + r * Math.sin(arc(i)), spring + r * Math.sin(arc(i + 1)), tone);
   }
-  if (!open) f.panel(x - 0.035, x + 0.035, spring, spring + radius, trim, 0.18);
+  f.panel(x - 0.035, x + 0.035, spring, spring + radius, trim, 0.18);
 }
 
 // The Tazewell elevation has an eleven-bay arcade to the east of
@@ -162,14 +162,10 @@ export function wellsTheatre(mass, bricks, glass, decks, ring) {
   for (let i = 0; i < 3; i++) {
     const x = left + (i + 0.5) * tower / 3;
     shop(glass, f, x, 2.8, true, i);
-    panel(x - 1.3, x + 1.3, 8.09, 10.09, recess, 0.16);
-    arch(mass, f, x, 1.3, 10.09, masonry[1], true);
-    band(x - 1.45, x + 1.45, 7.92, 8.09, 0.25, lintel);
   }
   for (let i = 0; i < 4; i++) {
     const x = left + i * tower / 3;
     band(x - 0.19, x + 0.19, 0, 3.32, 0.32, lintel);
-    band(x - 0.17, x + 0.17, 8.1, top, 0.17, masonry[1]);
   }
   band(left, w, 3.31, 3.83, 2.12, bronze);
   band(left, w, 3.42, 3.73, 2.14, precast, 2.11);

@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { FRONTAGE as t } from '../materials.js';
 import { loggiaLamp, theatreDoors } from './WellsEntrance.js';
 import { brickFace, canopy, face } from './StreetFront.js';
@@ -73,6 +74,90 @@ function bracket(mass, f, x, y, out) {
   f.band(x - 0.137, x + 0.137, y - 0.16, y, out + 0.04, t.lintel);
 }
 
+const balcony = 8.13, setback = 1.35, spring = 10.09, radius = 1.3;
+
+// Cut all three openings from one wall so the running bond continues
+// across the spandrels. Local +X runs from the west jamb towards the shops.
+function loggiaWall(bricks, f, left, top) {
+  const width = f.length - left, pitch = width / 3;
+  const [x, z] = f.point(f.length), [u, v] = f.point(left);
+  const turn = Math.atan2(z - v, u - x);
+  const solid = (shape, depth, tone, centre) => {
+    const wall = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 10 });
+    const { position, uv, normal } = wall.attributes;
+    const tint = new THREE.Color(tone), colors = [];
+    for (let i = 0; i < position.count; i++) {
+      const a = position.getX(i), b = position.getY(i);
+      const side = Math.abs(normal.getZ(i)) < 0.9;
+      let along = a, rise = b;
+      if (centre !== undefined) {
+        // Lay the header course radially, from one spring to the other.
+        along = radius * Math.atan2(Math.max(0, b - spring), a - centre);
+        rise = Math.hypot(a - centre, b - spring) - radius;
+      }
+      if (side) {
+        along = position.getZ(i);
+        rise = Math.abs(normal.getY(i)) > 0.7 ? a : b;
+      }
+      uv.setXY(i, along / 1.76, rise / 0.88);
+      colors.push(tint.r, tint.g, tint.b);
+    }
+    wall.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    wall.translate(0, 0, centre === undefined ? -0.49 : 0.035);
+    bricks.add(wall, x, 0, z, turn);
+  };
+  const profile = new THREE.Shape();
+  profile.moveTo(0, balcony);
+  for (let i = 0; i < 3; i++) {
+    const mid = (i + 0.5) * pitch;
+    profile.lineTo(mid - radius, balcony);
+    profile.absarc(mid, spring, radius, Math.PI, 0, true);
+    profile.lineTo(mid + radius, balcony);
+    const rim = new THREE.Shape();
+    rim.absarc(mid, spring, radius + 0.19, 0, Math.PI, false);
+    rim.absarc(mid, spring, radius - 0.025, Math.PI, 0, true);
+    rim.closePath();
+    solid(rim, 0.11, t.masonry[1], mid);
+  }
+  profile.lineTo(width, balcony);
+  profile.lineTo(width, top);
+  profile.lineTo(0, top);
+  profile.closePath();
+  solid(profile, 0.54, t.brick[0]);
+}
+
+// Recess the paired lights behind the open arcade. The dark transoms
+// and blind lower panels remain visible through the gaps in the guard.
+function loggiaBay(mass, f, x) {
+  const { band, panel } = f;
+  const key = w => f.rect(x - w, x + w, 0.21, 0.04);
+  mass.loft(key(0.098), key(0.158), spring + radius - 0.08, spring + radius + 0.27, t.precast,
+    { cap: true, soffit: true });
+  const back = -setback;
+  band(x - 1.09, x + 1.09, balcony, 10.83, back + 0.08, t.bronze, back);
+  for (const side of [-1, 1]) {
+    const u = x + side * 0.525;
+    panel(u - 0.46, u + 0.46, 8.29, 8.82, t.recess, back + 0.094);
+    for (const [a, b] of [[8.91, 10.17], [10.26, 10.74]]) {
+      panel(u - 0.46, u + 0.46, a, b, t.lancet, back + 0.094, t.windows[3]);
+    }
+    panel(u - 0.02, u + 0.02, 8.91, 10.74, t.bronze, back + 0.11);
+  }
+  band(x - 1.17, x + 1.17, 10.83, 10.96, back + 0.17, t.stone, back);
+
+  // Two rails tie the pickets into the piers on either side of the globe.
+  for (let k = -6; k <= 6; k++) {
+    const a = x + k * 0.2;
+    band(a - 0.025, a + 0.025, 8.24, 8.91, 0.447, t.bronze, 0.397);
+  }
+  for (const y of [8.19, 8.88]) band(x - 1.37, x + 1.37, y, y + 0.075, 0.48, t.bronze, 0.36);
+  for (const side of [-1, 1]) {
+    const a = x + side * 1.33;
+    band(a - 0.047, a + 0.047, balcony, 8.98, 0.48, t.slate, 0.035);
+  }
+  loggiaLamp(mass, f, x);
+}
+
 export function wellsFront(mass, f, left, top) {
   const { length: w, rect, band, panel } = f;
   const pitch = left / 11, tower = (w - left) / 3;
@@ -111,20 +196,21 @@ export function wellsFront(mass, f, left, top) {
 
   const centre = (w + left) / 2;
   // Recessed upper loggia, stone balcony and pierced guard.
-  band(left, w, 7.76, 8.13, 0.55, t.stone);
+  band(left, w, 7.76, 8.02, 0.51, t.stone);
+  band(left - 0.05, w + 0.05, 8.02, balcony, 0.57, t.precast, -setback);
   for (let j = 0; j < 3; j++) {
     const x = left + (j + 0.5) * tower;
     doors(f, x, 0.92, t.bronze);
     theatreDoors(f, x);
-    loggiaLamp(mass, f, x);
-    for (let k = -6; k <= 6; k++) {
-      const a = x + k * 0.2;
-      panel(a - 0.036, a + 0.036, 8.1, 8.81, t.bronze, 0.422);
-    }
-    band(x - 1.36, x + 1.36, 8.77, 8.86, 0.46, t.bronze, 0.36);
+    loggiaBay(mass, f, x);
   }
   for (let j = 0; j <= 3; j++) {
     const x = left + j * tower;
+    band(x - 0.17, x + 0.17, balcony, top, 0.17, t.masonry[1]);
+    band(x - 0.24, x + 0.24, balcony, 8.45, 0.23, t.stone);
+    band(x - 0.27, x + 0.27, 8.45, 8.54, 0.28, t.precast);
+    band(x - 0.38, x + 0.38, spring - 0.18, spring - 0.09, 0.21, t.stone);
+    band(x - 0.46, x + 0.46, spring - 0.09, spring, 0.27, t.precast, -0.5);
     for (const d of [-0.147, 0.147]) bracket(mass, f, x + d, top, 0.92);
   }
   // Hipped tower cap in front of the taller auditorium ridge.
@@ -162,7 +248,15 @@ export function wellsBlock(mass, bricks, decks, ring) {
     roofSheets(decks, outline, height + 0.027, 0);
   };
   block([ring[3], front.point(tower), line(tower), corner], arcade, t.masonry[3]);
-  block([front.point(tower), ring[4], end, line(tower)], top, t.masonry[3]);
+  const base = [front.point(tower), ring[4], end, line(tower)];
+  mass.block(base, { top: balcony, tone: t.masonry[3], edges: false });
+  // Leave solid end returns to close the balcony at both party walls.
+  const upper = [base[0], front.point(tower + 0.32), front.point(tower + 0.32, -setback),
+    front.point(width - 0.32, -setback), front.point(width - 0.32), ...base.slice(1)];
+  mass.block(upper, { base: balcony, top, tone: t.recess, edges: false });
+  roofSheets(decks, base, top + 0.027, 0);
+  loggiaWall(bricks, front, tower, top);
+  brickFace(bricks, line(tower), base[0], top, t.brick[0], arcade, { rise: arcade });
   // Keep the common wall under the higher volume. Only the exposed
   // step receives brickwork above the auditorium roof.
   const split = blend(ring[2], ring[1], cut / (ring[2][0] - ring[1][0]));
@@ -171,7 +265,7 @@ export function wellsBlock(mass, bricks, decks, ring) {
   brickFace(bricks, ring[3], front.point(tower), arcade, t.masonry[3]);
   brickFace(bricks, corner, ring[3], arcade, t.masonry[3]);
   brickFace(bricks, ring[4], end, top, t.masonry[3]);
-  brickFace(bricks, front.point(tower), ring[4], top, t.brick[0]);
+  brickFace(bricks, front.point(tower), ring[4], balcony, t.brick[0]);
 
   // A full-depth brick frame around each inset field. The piers
   // carry through the string course on the tall street elevation.
