@@ -1085,6 +1085,32 @@ function grateRib(side) {
   return faces;
 }
 
+// On the narrow grates the braces rise from the sides of the shoe,
+// meeting the lower hoop midway between staves. Keep the clear space
+// behind each arch open to the trunk.
+function shoeBrace(side) {
+  // Height, radius, sweep from the bolt, half width and ridge depth.
+  const rows = [
+    [0.04, 0.303, 0.052, 0.019, 0.012],
+    [0.067, 0.302, 0.082, 0.022, 0.016],
+    [0.112, 0.289, 0.132, 0.013, 0.012],
+    [0.166, 0.275, 0.196, 0.011, 0.01],
+    [0.194, 0.272, 0.275, 0.014, 0.011],
+    [0.219, 0.27, Math.PI / 8, 0.029, 0.014],
+  ];
+  const brace = new THREE.CylinderGeometry(1, 1, 1, 4, rows.length - 1, true);
+  const p = brace.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const [y, r, sweep, w, d] = rows[Math.round((p.getY(i) + 0.5) * (rows.length - 1))];
+    const angle = side * sweep + p.getX(i) * w / r;
+    const radius = r + p.getZ(i) * d;
+    p.setXYZ(i, radius * Math.sin(angle), y, radius * Math.cos(angle));
+  }
+  const faces = brace.toNonIndexed();
+  faces.computeVertexNormals();
+  return faces;
+}
+
 function guard(radius, upright = true) {
   const parts = [];
   const collar = (profile, color, segments = 16) => {
@@ -1156,8 +1182,13 @@ function guard(radius, upright = true) {
     for (let i = 0; i < 8; i++) fastener((i + 0.5) * Math.PI / 4, 0.318, 0.029);
     return casting(parts);
   }
-  if (compact) spokes(0.3, lip, 24);
-  else {
+  if (compact) {
+    spokes(0.3, lip, 24);
+    const braces = [shoeBrace(-1), shoeBrace(1)];
+    for (let i = 0; i < 8; i++) {
+      for (const brace of braces) parts.push([brace.clone().rotateY(i * Math.PI / 4), windows[2]]);
+    }
+  } else {
     const ribs = [-1, 0, 1].map(grateRib);
     for (let i = 0; i < 8; i++) {
       const angle = i * Math.PI / 4;
@@ -1471,7 +1502,10 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
   // the binding hoop. Feather both edges of the hoop onto the ribs.
   const hoop = [[feet(0.453, 0), 0], [feet(0.482, 0), 0.51],
     [feet(0.518, 0), 0.51], [feet(0.541, 0), 0]];
-  const shortShoe = [[sill(0.029, 0.037, 0.015), 0.59], [sill(0.055, 0.064, 0.026), 0]];
+  // The twin braces start wider than the bolt pad. Let the shade
+  // spread sideways across the two short spokes but stop at the rim.
+  const shortShoe = [[sill(0.031, 0.04, 0.015), 0.64], [sill(0.053, 0.048, 0.021), 0.31],
+    [sill(0.089, 0.06, 0.038), 0]];
   for (const [sites, radius] of [[wells, fullRadius], [narrow, narrowRadius], [flush, flushRadius]]) {
     // Carry the shadow past the end of each bolted toe. The open
     // grilles have just the short reveal around their root ring.

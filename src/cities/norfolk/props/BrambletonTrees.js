@@ -35,6 +35,25 @@ function lowerFans(limb, cluster, shade, shoot) {
     shoot(limb, angle, tip, [1.04, y + 0.37, 1.09 * side]);
     shade(angle, spur[0], spur[2], arm[0], arm[2]);
     shade(angle, bud[0], bud[2], tip[0], tip[2]);
+
+    // Carry a raised bark ridge around the underside of each crotch.
+    // Both ends disappear into the wood rather than ending in a cut.
+    for (const s of [-1, 1]) {
+      limb(5, [[0.04, y - 0.29, 0, 0.018], [0.136, y - 0.05, s * 0.048, 0.027],
+        [0.186, y + 0.08, s * 0.054, 0.024], [0.249, y + 0.2, 0.014 + s * 0.04, 0.018],
+        [0.26, y + 0.31, 0.04, 0.01]], angle);
+    }
+    // Leave the middle fork light. The other two sweep out past
+    // the leaf clusters, one dropping and one turning back up.
+    if (i !== 1) {
+      const bend = [reach + 0.22, y + 0.46, 0.26];
+      const end = [reach + 0.68, y + (i ? 0.58 : 0.21), 0.36];
+      limb(5, [[...arm, 0.017], [...bend, 0.014], [...end, 0.008]], angle);
+      shoot(limb, angle, bend, [reach + 0.54, y + 0.24, 0.05]);
+      shoot(limb, angle, end, [end[0] + 0.37, end[1] + 0.02, 0.49]);
+      shoot(limb, angle, end, [end[0] + 0.14, end[1] - 0.08, 0.68]);
+      shade(angle, bend[0], bend[2], end[0], end[2]);
+    }
   }
 }
 
