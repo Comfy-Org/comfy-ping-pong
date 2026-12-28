@@ -202,7 +202,7 @@ function terrace(mass, f) {
   }
 }
 
-export function assembly(mass, bricks, { ring }, glass, decks) {
+export function assembly(mass, bricks, { ring }, glass, decks, limestone) {
   const south = face(mass, ring[1], ring[2]);
   const west = face(mass, ring[2], ring[3]);
   const split = 28.1, low = 15.48;
@@ -211,7 +211,7 @@ export function assembly(mass, bricks, { ring }, glass, decks) {
   // Keep its party wall square all the way back to the service court.
   const yard = face(mass, ring[6], ring[5]);
   const backJoint = yard.point(ring[6][0] - joint[0]);
-  monticelloWing(mass, bricks, glass, decks, [ring[0], ring[1], joint, backJoint, ...ring.slice(6)]);
+  monticelloWing(mass, bricks, glass, decks, [ring[0], ring[1], joint, backJoint, ...ring.slice(6)], limestone);
 
   // Split at the party wall all the way back to the jog in the yard.
   // Set the backing walls in from both streets, deeper under the arcade.

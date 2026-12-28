@@ -7,7 +7,7 @@ import { stationTrack, stationGutter } from './landmarks/MonticelloTrack.js';
 import { boardingSurface, shelterTrim } from './landmarks/MonticelloStation.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
-import { panels } from './props/WalkRuns.js';
+import { banks, panels } from './props/WalkRuns.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { Massing } from './geometry.js';
 import { FRONTAGE } from './materials.js';
@@ -124,7 +124,7 @@ export const assemblyDrive = 408722016;
 // metres. A full-width ribbon there crosses the north wall of 401.
 // Sweep the single exit between the parking bays and the loading door,
 // with a flush crossing of the station walk.
-export function assemblyCourt({ pts, width }, { brick, walks, stalls }, kerbs, roadway, mass) {
+export function assemblyCourt({ pts, width }, { brick, walks, stalls, downtown, borders }, kerbs, roadway, mass) {
   const half = width / 2;
   const turn = (a, b, c) => Array.from({ length: 10 }, (_, i) => {
     const t = i / 9;
@@ -146,7 +146,11 @@ export function assemblyCourt({ pts, width }, { brick, walks, stalls }, kerbs, r
     const bend = bank.filter(([u]) => u < -95.4);
     sidewalkCurb(mass, bend.map(([u, v]) => d => [u, v + side * d]), 0.3);
   }
-  walks.shape([[-95.16, 198.2], [-93.62, 198.2], [-93.57, 212], [-95.08, 212]]);
+  // Flare the through-walk into both returns of the driveway.
+  walks.shape([[-95.16, 194.28], [-93.62, 194.28], [-93.57, 212], [-95.08, 212],
+    [-95.08, 208.76], [-97.1, 207.32], [-95.09, 206.7], [-95.12, 203.17], [-96.7, 202.31],
+    [-95.15, 201.86]]);
+  panels(downtown, [[-94.39, 194.28], [-94.26, 207.55]], 1.54);
   // Seven short bays between the pedestrian return and the aisle.
   // Stop the raised curb at both ends of the brick apron.
   for (let i = 0; i <= 7; i++) {
@@ -173,10 +177,16 @@ export function assemblyCourt({ pts, width }, { brick, walks, stalls }, kerbs, r
   const exit = turn([-119.87, 224], [-119.87, 229.6], [-127, 229.6]);
   roadway.shape([[-130.61, 223.63], ...inner, [-116.1, 205.23], [-109.63, 205.23],
     ...outer, ...exit, [-130.61, 229.6]]);
-  curb([[-109.63, 209.31], ...outer], kerbs, mass);
-  curb([...exit.slice(3), [-129.6, 229.6]], kerbs, mass);
-  walks.ribbon([[-94.9, 208.03], [-108.61, 208.03], [-108.61, 224.79],
-    [-118.92, 224.79], [-118.92, 232.32], [-138.1, 232.32]], 1.46);
+  // Sweep the granite round both bends, dropping the ends at the
+  // service crossing. Leave the full width of the walk at the doors.
+  for (const edge of [[[-109.63, 209.31], ...outer], [...exit.slice(3), [-129.6, 229.6]]]) {
+    kerbs.ribbon(edge, 0.56, false);
+    banks(mass, borders, edge, 0, [1]);
+  }
+  const courtWalk = [[-95.03, 208.03], [-108.61, 208.03], [-108.61, 224.79],
+    [-118.92, 224.79], [-118.92, 232.32], [-138.1, 232.32]];
+  walks.ribbon(courtWalk, 1.46);
+  panels(downtown, courtWalk, 1.46);
   // Keep the west turn at Freemason clear of both marked crossings.
   const returnEdge = [[-112.34, 270.63], [-98.13, 269.9]];
   kerbs.ribbon(returnEdge, 0.49, false);
@@ -321,9 +331,13 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
         // The bank widens only slightly along the old store. Fit a
         // continuous scored file between the wall and the granite,
         // mitring it onto the mapped Freemason walk at the crossing.
-        stationGutter(run, mass, drains, [215, 237, 257]);
-        sidewalkCurb(mass, run, 0.29);
-        borders.push({ stations: run, width: 0.29 });
+        // Continue the flat throat through the loading bay. Resume
+        // the granite after the far jamb and put the inlet beyond it.
+        const bank = run.filter(p => p(0)[1] >= 215.56);
+        stationGutter(run, mass, drains, [219, 237, 257]);
+        sidewalkCurb(mass, bank, 0.29);
+        borders.push({ stations: bank, width: 0.29 });
+        walks.shape([run[0](0), bank[0](0), bank[0](1.94), run[0](1.94)]);
         const [corner, west] = plan.paths.find(p => p.id === 400685175).pts;
         const turn = [-94, corner[1]];
         panels(downtown, [[-94.26, 207.55], [-94.11, 222], turn, west], 1.54);
