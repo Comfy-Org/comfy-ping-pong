@@ -244,9 +244,16 @@ function pavilionWalk({ walks, brick, landings, borders }, kerbs, asphalt, mass)
   const stations = edge.map(([x, z]) => d => [x, z - 0.15 + d]);
   sidewalkCurb(mass, stations, 0.3, false, false);
   borders.push({ stations, width: 0.3 });
+  // Carry the jointed pan along the pavilion, including the bevel
+  // down to the Bank crossing. Pair the grates under each iron throat.
+  for (let i = 1; i < stations.length; i++) gutter(mass, stations[i - 1], stations[i]);
+  gutter(mass, stations.at(-1), d => [72.37, 120.57 + d]);
   for (const i of [0, 1]) {
-    const [x, z] = stations[i](0), [u, v] = stations[i + 1](0);
-    scupper(mass, [u - 3, v - 3 * (v - z) / (u - x)], [u, v]);
+    const b = stations[i + 1](0);
+    const { length, point } = edgeFrame(stations[i](0), b);
+    const a = point(length - 3);
+    scupper(mass, a, b);
+    inletGrates(mass, face(mass, a, b));
   }
   // Fit two files of flags between the brick course and the lawn.
   // Follow the kerb through the shallow bend into the Bank crossing.

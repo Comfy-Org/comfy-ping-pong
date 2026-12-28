@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FRONTAGE, aluminium, flagCloth } from '../materials.js';
+import { FRONTAGE, aluminium, flagCloth, galleryMetal } from '../materials.js';
 import { Parts } from './parts.js';
 import { STREET } from './Podium.js';
 
@@ -8,11 +8,42 @@ import { STREET } from './Podium.js';
 const WEST = 20, EAST = 62, CENTRE = 144, HALF = 11.6;
 const EAVES = 4.35, RISE = 3.38, PEAK = 6.32, BAY = 7;
 
+// The blue cloth hangs outside the post shoes and the truss ends.
+// Cut the pale binding from the same folds so its edge never floats.
+const TRACK = 0.21, RAIL = EAVES - 0.26, DROP = 1.68, HEM = 0.052;
+function valance(canvas, count, at) {
+  canvas(count, 5, (u, v) => at(u, v, 0), FRONTAGE.officeGlass[1]);
+  canvas(count, 1, (u, v) => at(u, 1, v * HEM), FRONTAGE.lintel);
+}
+
+// A tapered socket bears on a bolted plate. Keep even the exposed
+// corners of the anchors within the square of the existing plinth.
+function post(frame, fittings, x, z, side) {
+  frame.box(0.23, EAVES - 0.17, 0.23, x, 0.17, z);
+  frame.pier(x, z, 0, [[0, 0.42, 0.42], [0.106, 0.42, 0.42], [0.13, 0.39, 0.39]]);
+  fittings.box(0.38, 0.034, 0.38, x, 0.13, z);
+  frame.pier(x, z, 0, [[0.164, 0.286, 0.286], [0.25, 0.26, 0.26], [0.48, 0.26, 0.26]]);
+  fittings.box(0.268, 0.026, 0.268, x, 0.48, z);
+  for (const dir of [-1, 1]) {
+    for (const dz of [-0.16, 0.16]) {
+      frame.add(new THREE.CylinderGeometry(0.025, 0.025, 0.028, 6), x + dir * 0.16, 0.178, z + dz);
+    }
+    for (const y of [0.32, 0.417]) {
+      fittings.add(new THREE.CylinderGeometry(0.023, 0.023, 0.017, 6).rotateX(Math.PI / 2),
+        x, y, z + dir * 0.136);
+    }
+  }
+  // Short outriggers carry the white fly above the valance track.
+  frame.box(0.31, 0.43, 0.31, x, EAVES - 0.52, z);
+  frame.box(0.104, 0.105, 0.82, x, EAVES - 0.165, z + side * 0.5);
+  fittings.box(0.15, 0.14, 0.08, x, EAVES - 0.2, z + side * 0.86);
+}
+
 // The eaves cantilever past the end frames. The two scalloped returns
 // hang above the entrance, keeping the full width of the lawn open.
 function gable(frame, canvas, x, dir) {
   const edge = (t, side) => [x + dir * (3.05 - 1.42 * t),
-    EAVES + (RISE + 0.62) * (1 - t) - 0.19 * Math.sin(Math.PI * t),
+    EAVES + (RISE + 0.62) * (1 - t),
     CENTRE + side * (HALF + 0.92) * t];
   // Projecting triangular end frame, with a ridge beam back to
   // the truss and short outriggers along the slope.
@@ -25,6 +56,7 @@ function gable(frame, canvas, x, dir) {
     frame.add(g, mid.x, mid.y, mid.z);
   };
   for (const side of [-1, 1]) {
+    // Let the cloth sag between supports but meet the straight rake beam.
     canvas(24, 8, (u, v) => {
       const [px, py, pz] = edge(u, side);
       const sag = Math.sin(v * Math.PI) * Math.sin(4 * Math.PI * u) ** 2;
@@ -39,25 +71,29 @@ function gable(frame, canvas, x, dir) {
       return [x + dir * 0.06 * Math.sin(8 * Math.PI * u) * v, y + (header - y) * v,
         CENTRE + side * HALF * u, 0.71 + 0.31 * v];
     });
-    canvas(32, 4, (u, v) => {
+    const inset = HALF + TRACK - opening;
+    frame.box(TRACK, RAIL - header, inset - 0.06, x + dir * (TRACK / 2 + 0.04), header,
+      CENTRE + side * (opening + (inset - 0.06) / 2));
+    valance(canvas, 32, (u, v, hem) => {
       const fold = Math.sin(8 * Math.PI * u);
-      return [x + dir * v * (0.13 + 0.09 * fold), header - 1.26 * v,
-        CENTRE + side * (opening + (HALF - opening) * u), 0.86 + 0.12 * fold + 0.15 * v];
-    }, FRONTAGE.officeGlass[1]);
+      return [x + dir * (TRACK + v * 0.075 * fold), header - (header - EAVES + DROP - HEM) * v - hem,
+        CENTRE + side * (opening + inset * u), 0.86 + 0.12 * fold + 0.15 * v];
+    });
     beam([x, header, CENTRE], [x, header, CENTRE + side * HALF], 0.09);
     beam([x, header, CENTRE + side * opening], [x, EAVES + RISE * (1 - opening / HALF),
       CENTRE + side * opening], 0.074);
     beam(edge(0, side), edge(1, side), 0.106);
-    for (let i = side < 0 ? 0 : 1; i <= 4; i++) {
+    // Let the heavier end outrigger carry the corner above the cloth.
+    for (let i = side < 0 ? 0 : 1; i < 4; i++) {
       const t = i / 4;
       beam([x, EAVES + RISE * (1 - t) - 0.16, CENTRE + side * HALF * t], edge(t, side), 0.072);
     }
-    beam([x, EAVES - 1.25, CENTRE + side * HALF], edge(1, side), 0.086);
+    beam([x, EAVES - 0.19, CENTRE + side * HALF], edge(1, side), 0.086);
   }
 }
 
 export function buildPavilion(shadows) {
-  const frame = new Parts(), membrane = new Parts(), colliders = [];
+  const frame = new Parts(), fittings = new Parts(), membrane = new Parts(), colliders = [];
   const canvas = (cols, rows, at, tone = FRONTAGE.lintel) => {
     const cloth = new THREE.Color(tone);
     const g = new THREE.PlaneGeometry(1, 1, cols, rows);
@@ -116,9 +152,7 @@ export function buildPavilion(shadows) {
         brace.rotateX(side * (slope + (j % 2 ? 1 : -1) * Math.atan(0.48 * 16 / length)));
         frame.add(brace, x, EAVES + RISE * (1 - v) - 0.36, CENTRE + side * HALF * v);
       }
-      frame.box(0.23, EAVES, 0.23, x, 0, z);
-      frame.box(0.42, 0.18, 0.42, x, 0, z);
-      frame.box(0.31, 0.43, 0.31, x, EAVES - 0.52, z);
+      post(frame, fittings, x, z, side);
       shadows.pad(x, STREET, z, 0.42, 0.42, 0, 0.74);
       colliders.push({ minX: x - 0.21, maxX: x + 0.21, minZ: z - 0.21, maxZ: z + 0.21, name: 'pavilion post' });
     }
@@ -134,13 +168,18 @@ export function buildPavilion(shadows) {
       return [WEST - 1.63 + (EAST - WEST + 3.26) * u,
         EAVES - 0.13 * bow - v * (0.53 - 0.24 * bow), z + side * 0.92, 0.8 + 0.25 * v];
     });
-    // Folded fabric headers span the trusses, clear of both paths.
-    canvas(144, 4, (u, v) => {
+    // Each low point meets a post. Return the last fold to the
+    // gable track at both ends, without pulling the other bays off grid.
+    frame.box(EAST - WEST + 2 * TRACK, 0.1, 0.12, (EAST + WEST) / 2, RAIL, z + side * TRACK);
+    valance(canvas, 192, (u, v, hem) => {
+      const x = WEST + (EAST - WEST) * u;
+      const turn = Math.max(0, 1 - (EAST - x) / BAY) - Math.max(0, 1 - (x - WEST) / BAY);
       const bay = Math.sin(u * Math.PI * 6) ** 2;
       const pleat = Math.sin(48 * Math.PI * u);
-      return [WEST + (EAST - WEST) * u, EAVES - v * (1.68 - 0.62 * bay),
-        z + side * v * (0.13 + 0.06 * pleat), 0.67 + 0.26 * v + 0.1 * pleat];
-    }, FRONTAGE.officeGlass[1]);
+      const edge = EAVES - DROP + 0.62 * bay + HEM;
+      return [x + TRACK * turn, RAIL + v * (edge - RAIL) - hem,
+        z + side * (TRACK + 0.06 * v * pleat), 0.67 + 0.26 * v + 0.1 * pleat];
+    });
   }
   gable(frame, canvas, WEST, -1);
   gable(frame, canvas, EAST, 1);
@@ -149,6 +188,7 @@ export function buildPavilion(shadows) {
   for (const x of [WEST, EAST]) shadows.pad(x, STREET, CENTRE, 2.2, HALF * 2, 0, 2.4, 0.18);
   const group = new THREE.Group();
   group.position.y = STREET;
-  group.add(frame.mesh(aluminium(), 'Perry Pavilion trusses'), membrane.mesh(flagCloth(), 'Perry Pavilion canopy'));
+  group.add(frame.mesh(aluminium(), 'Perry Pavilion trusses'),
+    fittings.mesh(galleryMetal(), 'Pavilion post hardware'), membrane.mesh(flagCloth(), 'Perry Pavilion canopy'));
   return { group, colliders };
 }
