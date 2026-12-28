@@ -2,6 +2,7 @@ import { brambletonCourt } from './BrambletonCourt.js';
 import { belmont } from './Belmont.js';
 import { fusionCorner } from './Fusion.js';
 import { graceCorner } from './FusionGrace.js';
+import { olneyCorner } from './OlneyCorner.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
@@ -154,6 +155,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
   const tower = id === 1180514589 && gardenTower(mass, bricks, glass, wall(3), wall(4), top);
   for (const loop of [ring, ...holes]) {
     around(mass, loop, (f, i) => {
+      if (id === 407403206 && [3, 5, 6, 7].includes(i)) return;
       if (id === 407402585 && i >= 7 && i <= 11) return originalStudio(mass, glass, bricks, f, i, top);
       let start = loop[i], end = loop[(i + 1) % loop.length];
       if (tower && (i === 3 || i === 4)) {
@@ -212,7 +214,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
       studioPiers(bricks, wall(2));
       upper(3, 4, 41, 9, 33, 11.8, officeGlass[2]);
       break;
-    case 407403206: upper(7, 3, 18.9, 3, 42.6, 8.9, buff); break;
+    case 407403206: olneyCorner(mass, glass, decks, ring, top); break;
     case 1367399195:
       fusionCorner(mass, wall(5), wall(6), top);
       graceCorner(mass, wall(6), wall(7), top);

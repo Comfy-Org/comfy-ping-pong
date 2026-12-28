@@ -1,7 +1,6 @@
 import { FRONTAGE as t, leafTints } from '../materials.js';
-import { face } from './StreetFront.js';
+import { face, lights } from './StreetFront.js';
 import { doors } from './NorthTrim.js';
-import { lights } from './StreetFront.js';
 
 // The exterior photos show two different corners. At Grace, a blue
 // portal and planting rise beside a glass stair under a thin flying roof.
@@ -101,6 +100,45 @@ export function stairGlass(mass, glass, f, edge, top) {
     doors(front, x, 1.02, t.tires, 2.47);
     band(x - 0.045, x + 0.045, 0.06, 2.48, 0.37, t.slate, 0.22);
     band(l, r, 2.68, 2.79, 1.05, t.silver, 0.21);
+  }
+}
+
+// Between the two blue frames on Grace, a strip of dark cladding
+// projects over an open grille. Keep the screen behind the planting
+// and bring only the upper glazing forward of the brick podium.
+export function graceStack(mass, glass, f, a, b, levels) {
+  const { point, band, panel } = f;
+  const podium = levels[1], top = levels.at(-1), width = b - a;
+  band(a, b, 0, podium, 0.11, t.tires);
+  band(a, b, 0, 0.29, 0.238, t.cornice);
+  for (const u of [a, b - 0.23]) band(u, u + 0.23, 0.27, podium, 0.321, t.slate);
+  const count = Math.round((width - 0.46) / 0.19);
+  for (let i = 1; i < count; i++) {
+    const u = a + 0.23 + i * (width - 0.46) / count;
+    panel(u - 0.023, u + 0.023, 0.29, podium - 0.34, t.roofs[1], 0.196);
+  }
+  for (let i = 1; i < 6; i++) {
+    const y = 0.29 + (podium - 0.63) * i / 6;
+    panel(a + 0.23, b - 0.23, y, y + 0.021, t.slate, 0.208);
+  }
+  band(a, b, podium - 0.34, podium, 0.96, t.slate);
+  band(a + 0.36, b - 0.36, podium - 0.368, podium - 0.336, 0.71, t.lintel, 0.57);
+  const wall = face(mass, point(a, 0.71), point(b, 0.71));
+  band(a, b, podium, top - 0.26, 0.71, t.roofs[1]);
+  for (const u of [a, b - 0.28]) band(u, u + 0.28, podium - 0.19, top - 0.26, 0.964, t.silver);
+  band(a, b, podium - 0.19, podium, 0.963, t.silver);
+  band(a, b, top - 0.31, top, 0.963, t.silver);
+  for (let i = 1; i < levels.length - 1; i++) {
+    const y = levels[i], head = levels[i + 1] - 0.57;
+    lights(glass, wall, 0.45, width - 0.45, y + 0.34, head, 3, t.slate, i);
+    for (const h of [y + 0.26, y + 0.94, head]) wall.band(0.4, width - 0.4, h, h + 0.072, 0.156, t.slate);
+    for (let j = 0; j <= 3; j++) {
+      const u = 0.45 + (width - 0.9) * j / 3;
+      wall.band(u - 0.031, u + 0.031, y + 0.32, head, 0.131, t.slate);
+    }
+    for (const u of [0.64, width - 0.64]) {
+      wall.band(u - 0.079, u + 0.079, head + 0.14, head + 0.23, 0.094, t.tires);
+    }
   }
 }
 

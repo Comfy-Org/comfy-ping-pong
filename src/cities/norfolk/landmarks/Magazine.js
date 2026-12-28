@@ -1,4 +1,5 @@
 import { FRONTAGE } from '../materials.js';
+import { doors } from './NorthTrim.js';
 import { around, brickFace, face, lights, sash } from './StreetFront.js';
 
 const { awnings, exchangeStone, lintel, masonry, officeGlass, paint, precast, recess, roofs, silver, slate } = FRONTAGE;
@@ -74,10 +75,60 @@ function clerestory({ panel }, a, b) {
   }
 }
 
+// West Virginia Beach Boulevard. Three tall glass-block lights flank
+// each side of the buff entrance surround. The finer white mortar grid
+// sits behind the projecting sill and the painted brick reveals.
+function blockLight({ panel, band }, x, width) {
+  const l = x - width / 2, r = x + width / 2;
+  panel(l - 0.052, r + 0.052, 1.05, 3.87, recess, 0.049);
+  const count = Math.round(width / 0.234);
+  for (let i = 0; i < count; i++) {
+    const a = l + i * width / count;
+    panel(a, a + width / count, 1.09, 3.83, officeGlass[i % 2 ? 0 : 3], 0.069, officeGlass[2]);
+    panel(a - 0.009, a + 0.009, 1.09, 3.83, silver, 0.083);
+  }
+  for (let i = 0; i <= 12; i++) {
+    const y = 1.09 + i * 2.74 / 12;
+    panel(l, r, y - 0.009, y + 0.009, silver, 0.087);
+  }
+  for (const u of [l, r]) band(u - 0.037, u + 0.037, 1.05, 3.87, 0.112, lintel);
+  band(l - 0.107, r + 0.107, 0.936, 1.063, 0.183, lintel);
+  band(l - 0.075, r + 0.075, 3.86, 3.967, 0.12, lintel);
+}
+
+// Octagonal dark insets along the line of the projecting transom.
+function octagon(mass, { rect }, x) {
+  for (const [r, depth, colour] of [[0.526, 0.147, slate], [0.451, 0.162, recess]]) {
+    const cut = h => rect(x - h, x + h, depth, 0.064);
+    const k = r * (Math.SQRT2 - 1), y = 3.49;
+    mass.loft(cut(k), cut(r), y - r, y - k, colour, { soffit: true });
+    mass.loft(cut(r), cut(r), y - k, y + k, colour);
+    mass.loft(cut(r), cut(k), y + k, y + r, colour, { cap: true });
+  }
+}
+
+function boulevardWindows(mass, f) {
+  const { length: w, band, panel } = f, mid = w / 2;
+  const pitch = (mid - 5.68) / 3;
+  for (const s of [-1, 1]) {
+    const u = mid + s * 4;
+    octagon(mass, f, u);
+    panel(u - 0.69, u + 0.69, 0, 2.43, slate, 0.08);
+    panel(u - 0.59, u + 0.59, 0, 2.32, paint[5], 0.1);
+    band(u - 0.62, u + 0.62, 0.025, 0.18, 0.124, silver);
+    band(u - 0.74, u + 0.74, 2.43, 2.51, 0.154, precast);
+    const latch = u + s * 0.467;
+    band(latch - 0.046, latch + 0.046, 0.96, 1.14, 0.172, slate);
+    for (let j = 0; j < 3; j++) {
+      blockLight(f, mid + s * (5.34 + (j + 0.5) * pitch), pitch * 0.65);
+    }
+  }
+}
+
 export function renova({ mass, brick }, { ring }, glass) {
   const front = face(mass, ring[2], ring[3]);
   const { point, length: w, band, rect } = front;
-  const x = w / 2, wall = masonry[3];
+  const x = w / 2, wall = masonry[3], surround = masonry[4];
   const outline = [ring[2], point(x - 2.6), point(x - 1.33, -1.61),
     point(x + 1.33, -1.61), point(x + 2.6), ring[3], ring[0], ring[1]];
   mass.block(outline, { top: 5.99, tone: wall, roof: roofs[1], edges: false });
@@ -85,12 +136,28 @@ export function renova({ mass, brick }, { ring }, glass) {
     const l = f.length;
     if (i >= 1 && i <= 3) {
       lights(glass, f, 0, l, i === 2 ? 0.08 : 0.57, 4.16, 2, slate, i);
-      f.panel(0, l, 2.88, 2.99, slate, 0.09);
+      f.band(0, l, 2.83, 2.94, 0.153, slate);
+      f.band(0, l, 4.04, 4.16, 0.135, slate);
+      if (i === 2) {
+        doors(f, l / 2, l / 2 - 0.055, slate, 2.39);
+        f.band(0, l, 0.94, 1.04, 0.146, slate);
+      } else {
+        f.band(0, l, 0.04, 0.58, 0.084, surround);
+        f.band(0, l, 0.55, 0.64, 0.141, slate);
+      }
+      return;
+    }
+    if (i === 0 || i === 4) {
+      // Break the painted brick at the jambs of the recessed entry.
+      const cut = i === 0 ? l - 2.74 : 2.74;
+      brickFace(brick, f.point(0), f.point(cut), 4.51, i === 0 ? paint[0] : surround);
+      brickFace(brick, f.point(cut), f.point(l), 4.51, i === 0 ? surround : paint[0], 0, { offset: cut });
+      brickFace(brick, f.point(0), f.point(l), 5.99, paint[5], 4.51, { rise: 4.51 });
+      f.band(0, l, 0, 0.37, 0.07, precast);
       return;
     }
     brickFace(brick, f.point(0), f.point(l), 5.99, wall);
     f.band(0, l, 0, 0.37, 0.07, precast);
-    if (i < 5) return;
     f.band(0, l, 5.98, 6.26, 0.09, lintel, -0.38);
     const n = i === 6 ? 5 : 8;
     for (let j = 0; j < n; j++) {
@@ -104,15 +171,13 @@ export function renova({ mass, brick }, { ring }, glass) {
     }
   });
   band(x - 2.6, x + 2.6, 4.16, 5.99, 0, wall, -1.63);
-  brickFace(brick, point(x - 2.6), point(x + 2.6), 5.99, wall, 4.16);
+  brickFace(brick, point(x - 2.6), point(x + 2.6), 4.51, surround, 4.16, { rise: 4.16 });
+  brickFace(brick, point(x - 2.6), point(x + 2.6), 5.99, paint[5], 4.51, { rise: 4.51 });
   band(x - 2.89, x + 2.89, 2.92, 3.16, 0.58, lintel, -1.6);
-  band(0, w, 5.99, 6.53, 0.04, wall, -0.45);
+  band(0, w, 5.99, 6.53, 0.04, paint[5], -0.45);
   band(-0.08, w + 0.08, 6.53, 6.71, 0.18, lintel, -0.56);
   for (let j = 0; j < 10; j++) clerestory(front, j * w / 10 + 0.36, (j + 1) * w / 10 - 0.36);
-  for (const u of [x - 4, x + 4]) {
-    front.panel(u - 0.69, u + 0.69, 0, 2.43, slate, 0.08);
-    front.panel(u - 0.59, u + 0.59, 0, 2.32, paint[5], 0.1);
-  }
+  boulevardWindows(mass, front);
   // Long raised daylight monitors set back behind the coping.
   for (const a of [5, w - 9]) {
     band(a, a + 4, 5.99, 6.77, -8, slate, -39);

@@ -1,5 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
-import { colourFrames, stairGlass } from './FusionGrace.js';
+import { colourFrames, graceStack, stairGlass } from './FusionGrace.js';
 import { lights } from './StreetFront.js';
 import { doors, roundel } from './NorthTrim.js';
 
@@ -179,6 +179,10 @@ export function fusionFront(mass, glass, f, edge, top) {
       corner(glass, f, a, b, levels, j, j === n - 2 ? -1 : j === 1 ? 1 : 0);
       continue;
     }
+    if (edge === 7 && j === 5) {
+      graceStack(mass, glass, f, a, b, levels);
+      continue;
+    }
     const entry = edge === 7 && j === n / 2;
     const porch = j % 5 === 2 || j % 5 === 3 || (edge === 6 && j === 5);
     const mural = edge === 5 && j < 13;
@@ -270,7 +274,10 @@ function courtEntry(f, x, l, r) {
   doors(f, x, 0.9, t.bronze, 2.36);
   band(l, r, 2.36, 2.45, 0.156, t.bronze);
   band(l, r, 2.8, 2.91, 0.23, t.bronze);
-  band(l - 0.32, r + 0.32, 2.91, 3.11, 1.75, t.bronze);
+  // The pale concrete brow has a dark reveal under its leading
+  // edge. All of the trim stays above the existing level landing.
+  band(l - 0.32, r + 0.32, 2.91, 3.11, 1.75, t.precast);
+  band(l - 0.34, r + 0.34, 2.859, 2.927, 1.77, t.bronze, 1.656);
   band(l - 0.32, r + 0.32, 3.11, 3.21, 1.79, t.silver);
   band(l - 0.28, r + 0.28, 2.875, 2.91, 1.66, t.stone, 0.24);
   for (const s of [-1, 1]) {
@@ -278,12 +285,30 @@ function courtEntry(f, x, l, r) {
     const leaf = x + s * 0.45, lamp = x + s * 0.83, jamb = x + s * 0.9;
     band(leaf - 0.39, leaf + 0.39, 0.94, 1.016, 0.134, t.bronze);
     band(jamb - 0.04, jamb + 0.04, 2.45, 2.81, 0.147, t.bronze);
+    const a = Math.min(edge, jamb), b = Math.max(edge, jamb);
+    band(a, b, 0.05, 0.32, 0.151, t.bronze);
+    panel(a + 0.083, b - 0.083, 0.11, 0.267, t.recess, 0.164);
+    band(a, b, 0.944, 1.006, 0.14, t.bronze);
+    band(leaf - 0.392, leaf + 0.392, 0.268, 0.352, 0.14, t.bronze);
     band(edge - 0.061, edge + 0.061, 0.05, 2.8, 0.204, t.bronze);
     band(u - 0.14, u + 0.14, 0.02, 2.91, 0.247, t.stone);
     band(u - 0.083, u + 0.083, 1.57, 2.27, 0.312, t.bronze);
     panel(u - 0.059, u + 0.059, 1.65, 2.19, t.shop, 0.323, t.lintel);
     band(u - 0.067, u + 0.067, 2.79, 2.91, 1.72, t.bronze, 0.22);
     band(lamp - 0.12, lamp + 0.12, 2.842, 2.877, 1.19, t.shop, 0.93);
+  }
+}
+
+// The tall dark window banks continue around both returns of the
+// Duke Grace court. Align the metal glazing bars with each pane so
+// the corner posts and the repeated slab edges meet in side views.
+function courtGlass(glass, f, a, b, y, dy, count, seed) {
+  lights(glass, f, a, b, y + 0.21, y + dy - 0.46, count, t.bronze, seed);
+  f.band(a, b, y + 2.49, y + 2.57, 0.141, t.bronze);
+  f.band(a, b, y + dy - 0.46, y + dy - 0.36, 0.154, t.bronze);
+  for (let i = 0; i <= count; i++) {
+    const x = a + (b - a) * i / count;
+    f.band(x - 0.038, x + 0.038, y + 0.21, y + dy - 0.46, 0.126, t.bronze);
   }
 }
 
@@ -307,8 +332,7 @@ export function dukeCourt(glass, f, top) {
     const y = i * dy;
     for (const a of [0, w / 2]) {
       const b = a + w / 2;
-      lights(glass, f, a + 0.12, b - 0.12, y + 0.17, y + dy - 0.46, 3, t.bronze, i);
-      panel(a + 0.12, b - 0.12, y + 2.49, y + 2.57, t.bronze, 0.09);
+      courtGlass(glass, f, a + 0.12, b - 0.12, y, dy, 3, i);
     }
     courtDeck(f, 0, w, y, 0.45, w - 0.45, 6);
   }
@@ -332,8 +356,7 @@ export function dukeReturn(glass, f, edge, top) {
   band(a, b, top + 0.09, top + 0.16, 0.47, t.slate, -0.19);
   for (let j = 0; j < 5; j++) {
     const y = dy * j;
-    lights(glass, f, a, b, y + 0.26, y + dy - 0.46, 4, t.bronze, j);
-    panel(a, b, y + 2.49, y + 2.57, t.bronze, 0.09);
+    courtGlass(glass, f, a, b, y, dy, 4, j);
     if (!left) {
       for (let k = 0; k < bays; k++) {
         const x = l + (k + 0.5) * pitch;
