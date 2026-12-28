@@ -1024,6 +1024,28 @@ function wellBorder() {
   return casting(parts);
 }
 
+// The full-size grille has eight cast panels. A pair of curved ribs
+// opens out from each shoe, with the two bevels sunk into the slot bed.
+// The straight spine carries the guard load out to the binding hoop.
+function grateRib(side) {
+  // Radius, offset from the shoe axis in radians, half width.
+  const rows = [[0.297, 0.06, 0.024], [0.35, 0.116, 0.018],
+    [0.405, 0.145, 0.015], [0.455, 0.215, 0.016], [0.49, 0.325, 0.022]];
+  const rib = new THREE.PlaneGeometry(1, 1, 3, rows.length - 1);
+  const p = rib.attributes.position;
+  for (const [i, [r, offset, half]] of rows.entries()) {
+    const a = side * offset, s = Math.sin(a), c = Math.cos(a);
+    const w = side ? half : 0.028;
+    for (const [j, u] of [-w, 0.006 - w, w - 0.006, w].entries()) {
+      const y = j === 0 || j === 3 ? 0.009 : side ? 0.023 : 0.026;
+      p.setXYZ(i * 4 + j, s * r + c * u, y, c * r - s * u);
+    }
+  }
+  const faces = rib.toNonIndexed();
+  faces.computeVertexNormals();
+  return faces;
+}
+
 function guard(radius, upright = true) {
   const parts = [];
   const collar = (profile, color, segments = 16) => {
@@ -1097,8 +1119,15 @@ function guard(radius, upright = true) {
   }
   if (compact) spokes(0.3, lip, 24);
   else {
-    spokes(0.3, 0.489, 24);
-    ring(0.483, 0.518, 0.027, slate);
+    const ribs = [-1, 0, 1].map(grateRib);
+    for (let i = 0; i < 8; i++) {
+      const angle = i * Math.PI / 4;
+      for (const [j, rib] of ribs.entries()) {
+        parts.push([rib.clone().rotateY(angle), j === 1 ? windows[1] : windows[3]]);
+      }
+      fastener(angle, 0.5, 0.031);
+    }
+    collar([[0.518, 0.009], [0.512, 0.03], [0.488, 0.03], [0.482, 0.009]], slate, facets);
     spokes(0.513, lip, 48);
     ring(rim - 0.034, rim - 0.024, 0.024, windows[1]);
   }
@@ -1399,6 +1428,10 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
   // shadows. The high points reach the rib tops but stay below the bolts.
   const shoe = [[sill(0.041, 0.054, 0.016), 0.58], [sill(0.059, 0.076, 0.024), 0.33],
     [sill(0.086, 0.115, 0.032), 0]];
+  // The wide grille drops back down between the iron shoes and
+  // the binding hoop. Feather both edges of the hoop onto the ribs.
+  const hoop = [[feet(0.453, 0), 0], [feet(0.482, 0), 0.51],
+    [feet(0.518, 0), 0.51], [feet(0.541, 0), 0]];
   const shortShoe = [[sill(0.029, 0.037, 0.015), 0.59], [sill(0.055, 0.064, 0.026), 0]];
   for (const [sites, radius] of [[wells, fullRadius], [narrow, narrowRadius], [flush, flushRadius]]) {
     // Carry the shadow past the end of each bolted toe. The open
@@ -1409,6 +1442,7 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
       : [[feet(0.294, toe), 0.68], [feet(0.317, toe), 0.33], [feet(0.368, toe), 0]];
     for (const [x, z, turn] of sites) {
       if (sites !== flush && Math.abs(x) < 300) flutes.push([x, z, turn]);
+      if (sites === wells) shadows.patch(x, STREET, z, turn, hoop, 0.027);
       if (sites === flush) shadows.patch(x, STREET, z, turn, openReveal, 0.025);
       else {
         const compact = sites === narrow, r = compact ? compactFoot : 0.322;

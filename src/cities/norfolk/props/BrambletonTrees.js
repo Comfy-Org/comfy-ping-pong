@@ -24,7 +24,17 @@ function lowerFans(limb, cluster, shade, shoot) {
     shoot(limb, angle, arm, [reach + 0.34, y + 0.46, 0.04 * side]);
     shoot(limb, angle, spur, [reach - 0.06, y + 0.32, -0.72 * side]);
     shoot(limb, angle, spur, [reach - 0.51, y + 0.37, -0.85 * side]);
+    // A short spur turns back under the fork. Alternate the leaf
+    // fans across the gap without lowering the crown over the walk.
+    const bud = [0.81, y + 0.39, 0.44 * side];
+    const tip = [1.08, y + 0.27, 0.71 * side];
+    limb(5, [[0.26, y + 0.31, 0.04, 0.033], [0.52, y + 0.48, 0.21 * side, 0.023],
+      [...bud, 0.016], [...tip, 0.009]], angle);
+    shoot(limb, angle, bud, [0.62, y + 0.33, 0.76 * side]);
+    shoot(limb, angle, tip, [1.38, y + 0.21, 0.89 * side]);
+    shoot(limb, angle, tip, [1.04, y + 0.37, 1.09 * side]);
     shade(angle, spur[0], spur[2], arm[0], arm[2]);
+    shade(angle, bud[0], bud[2], tip[0], tip[2]);
   }
 }
 
