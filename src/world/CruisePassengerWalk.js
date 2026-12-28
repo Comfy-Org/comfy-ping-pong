@@ -422,7 +422,7 @@ export function pickupAsphalt(road,frame){
 // The aerial shows a broad turn around the garden, tightening on the
 // waiting-court side. Both edges meet the existing sidewalks. Radii and
 // the rise from the garden drive to the crossing are photo estimates.
-function pickupTurn(frame,deck,road,parking,slabs,paint,trim,joint,concrete){
+function pickupTurn(frame,deck,road,parking,slabs,paint,trim,joint){
   const batch=frame.batch, start=-19.45, count=24;
   const low=deck-.15,high=deck+.004;
   const outer=[],inner=[];
@@ -465,7 +465,9 @@ function pickupTurn(frame,deck,road,parking,slabs,paint,trim,joint,concrete){
       const scale=side/Math.hypot(nx,nd);
       const [x,d]=points[i],y=level(i);
       const offset=(r,h)=>at([x+nx*r*scale,d+nd*r*scale],h);
-      // Blend the lower garden curb up to the raised passenger walk.
+      // Ease a broad concrete drainage pan around the outer bend.
+      // Keep the two tangents on the straight sections and the inside
+      // island on its narrow curb. Both end joints are 52 cm wide.
       const lip=side>0 ? walkLevel(i)+.002 : top;
       // Match the width of the square garden curb and gutter at the
       // tangent, then ease the bevel in as the drive rises.
@@ -476,6 +478,12 @@ function pickupTurn(frame,deck,road,parking,slabs,paint,trim,joint,concrete){
         row[1]=offset(.14-.056*t,h);
         row[2]=offset(.14-.02*t,h-.025*t);
         row[3]=offset(.15-.03*t,y+.007);
+      }
+      if(side>0){
+        const flare=.38*Math.sin(2*t)**2;
+        row[4]=offset(.49+flare,y+.016);
+        row[5]=offset(.52+flare,y+.006);
+        row[6]=offset(.52+flare,y);
       }
       if(last){
         if(side>0)connect(last,row);
@@ -526,7 +534,7 @@ function pickupTurn(frame,deck,road,parking,slabs,paint,trim,joint,concrete){
   });
   for(let i=1;i<=count;i++){
     const a=at(outer[i-1],walkLevel(i-1)),b=at(outer[i],walkLevel(i));
-    batch.quad(concrete,rear[i-1],a,b,rear[i]);
+    batch.quad(sidewalk,rear[i-1],a,b,rear[i]);
     if(i%2===0 && i<=16){
       const cut=(p,x)=>[p[0]+frame.tx*x,p[1]+.002,p[2]+frame.tz*x];
       batch.quad(joint,cut(b,-.009),cut(b,.009),cut(rear[i],.009),cut(rear[i],-.009));
@@ -722,7 +730,21 @@ function buildCanopyFrame(roof,roofBox,box,solid,base,canopy,{steel,trim,lining}
   roofBox(trim,-1.17,-1.07,toe,end,canopy-.08,11.81);
 }
 
-export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start,{asphalt,parking,concrete},arcade){
+function arcadeTransition(ground,frame,deck,pavement){
+  // Join the registration arcade to the plaza and the pickup approach.
+  // Ease the exposed 53 mm slab edge at both ends of the long ramp.
+  const lip=(x,d,h)=>frame.point(x,deck+h,-d);
+  const [[x0,d0],[x1,d1]]=apron.slice(1,3);
+  const approach=x=>lip(x,d0+(x-x0)*(d1-d0)/(x1-x0),.05);
+  const foot=lip(-2.15,-1.4,-.008);
+  const corner=lip(-.82,-1.4,.045);
+  ground.quad(pavement,foot,corner,lip(-.82,22,.045),lip(-2.15,22,-.008));
+  ground.quad(pavement,lip(-2.15,22,-.008),lip(-.82,22,.045),
+    approach(-.82),approach(-2.15));
+  ground.quad(pavement,foot,corner,lip(-.82,-2.85,0),lip(-2.15,-2.85,0));
+}
+
+export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,deck,start,{asphalt,parking,pavement},arcade){
   const end=passengerEnd,base=deck+.05,canopy=11.56;
   const steel=solid('#77899e'),soffit=solid('#627489'),joint=solid('#586575'),trim=solid('#b9c2d0');
   soffit.emissive.set('#252e39');
@@ -772,6 +794,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   // registration / pickup joint. Keep the original threshold grades.
   ground.floor(slabs,arcade,deck+.045);
   floor(slabs,apron,base);
+  arcadeTransition(ground,frame,deck,pavement);
   const tactile=warningTile(solid);
   const ramp=curbCut(ground,frame,point,slabs,tactile,curb,1,deck);
   const northRamp=curbCut(ground,frame,point,slabs,tactile,curb,1,deck,...northCrossing);
@@ -786,7 +809,7 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const j=turn.findIndex(([,d])=>d>serviceEnd);
   const [x0,d0]=turn[j-1],[x1,d1]=turn[j];
   const padTurn=turn.toSpliced(j,0,[x0+(x1-x0)*(serviceEnd-d0)/(d1-d0),serviceEnd]);
-  const bendEnd=pickupTurn(frame,deck,asphalt,parking,slabs,paint,trim,joint,concrete);
+  const bendEnd=pickupTurn(frame,deck,asphalt,parking,slabs,paint,trim,joint);
   // Split the drive at the start of the descent. The old level
   // pavement left a vertical face against the sloping service yard.
   const driveEdgeX=d=>-15.45+1.65*(d-152)/7.6;

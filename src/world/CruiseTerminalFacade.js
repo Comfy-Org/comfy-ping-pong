@@ -167,13 +167,18 @@ function shadeCurtainWall(glass,frame){
             // glass height, even where it crosses a transom.
             vec3 litGlass=mix(vec3(.069,.136,.125),vec3(.22,.34,.34),wash);
             faceLight=mix(faceLight,litGlass,.86*sun);
-            float film=mix(.88,.91,lawn)+.05*overhang-.45*endLight;
+            // Retain depth through the shaded curtain wall. The deeper
+            // fins interrupt the view through to the sunlit berth.
+            float web=1.-smoothstep(.01,.14,min(pane,1.-pane));
+            float film=mix(.75,.79,lawn)+.08*overhang-.38*endLight;
+            faceLight*=1.-.19*web*(1.-smoothstep(.10,.52,fwidth(pane)));
+            faceLight*=.80+.20*smoothstep(6.43,7.35,h);
             faceLight*=1.-.54*lawn*(1.-wash)*(1.-sun);
             float header=smoothstep(11.05,13.63,h);
             film=mix(film,.96,header);
             faceLight*=1.-.55*header;
             outgoingLight=mix(outgoingLight,faceLight,plazaFace);
-            frontAlpha=mix(film,.92,wash);
+            frontAlpha=mix(film,.85,wash);
           }
           diffuseColor.a=mix(diffuseColor.a,frontAlpha,plazaFace);
           diffuseColor.a=min(.97,diffuseColor.a*(1.+.26*grazing*grazing));
@@ -525,20 +530,64 @@ function rooflight(batch,frame,plaza,solid,{metal,trim,shade}){
 // SF Public Works' plaza and dusk views show a double door and four
 // narrower leaves with sidelights. The second line of frames, about 3 m
 // behind the outer glass, is scenery. Only registration is enterable.
+// Use the same jambs for the daylight, threshold and return geometry.
+const portal={start:24.03,middle:29.55,end:35.07,head:4.78,transom:3.82};
+
+// Retain the plaza sun mask. The sheltered paving also loses diffuse
+// skylight towards the back of the recess and at the two folded jambs.
+function shelterPaving(pavement,frame){
+  const apply=pavement.onBeforeCompile,key=pavement.customProgramCacheKey();
+  pavement.customProgramCacheKey=()=>key+'/terminal-recess';
+  pavement.onBeforeCompile=(shader,renderer)=>{
+    apply.call(pavement,shader,renderer);
+    shader.uniforms.entryAxis={value:new THREE.Vector4(...frame.origin,frame.tx,frame.tz)};
+    shader.vertexShader='uniform vec4 entryAxis; varying vec2 entryXZ;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>',`#include <begin_vertex>
+        vec2 delta=position.xz-entryAxis.xy;
+        entryXZ=vec2(dot(delta,entryAxis.zw),dot(delta,vec2(entryAxis.w,-entryAxis.z)));`);
+    shader.fragmentShader='varying vec2 entryXZ;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        float x=entryXZ.x, d=entryXZ.y;
+        float side=min(x-19.03,39.1-x);
+        float cover=smoothstep(-.52,.64,side)*smoothstep(${hallFace}-.65,3.42,d);
+        float opening=smoothstep(-.18,.18,min(x-${portal.start},${portal.end}-x));
+        float wallDist=max(0.,3.40-d);
+        float base=exp(-wallDist*4.4)*(1.-opening*.59)*smoothstep(17.6,17.9,x)
+                  *(1.-smoothstep(39.,39.25,x));
+        float fade=1.-smoothstep(3.42,3.55,d);
+        outgoingLight*=mix(vec3(1.),vec3(.42,.52,.64),cover*fade)*(1.-.6*base*fade);
+        #include <opaque_fragment>`);
+  };
+}
+
 function plazaDoors(frame, deck, finishes) {
   const {sidingMetal,shade,dark,metal,doorGlass,clamp,ceiling,seal} = finishes;
   // The pair of openings spans just over half the upper glass in
   // the Port photograph. Deep folded jambs return to the closed leaves.
-  const start=24.03, middle=29.55, end=35.07;
-  const head=4.78, transom=3.82;
+  const {start,middle,end,head,transom}=portal;
   const wall=sidingMetal.clone();
   wall.color.set('#c3cfd7');
+  // Reflected sky is cut off by the recess. Retain the reflected
+  // plaza in the lower panes while letting the inner bank show through.
+  const reflectDoor=doorGlass.onBeforeCompile;
+  doorGlass.customProgramCacheKey=()=>'pier27-entrance-glazing';
+  doorGlass.onBeforeCompile=shader=>{
+    reflectDoor(shader);
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      float hood=smoothstep(2.65,4.50,vRoomWorld.y);
+      float pavement=1.-smoothstep(-.17,.11,eyeRay.y);
+      outgoingLight*=mix(vec3(.72,.92,1.02),vec3(.21,.33,.42),hood);
+      outgoingLight+=vec3(.035,.056,.072)*pavement;
+      diffuseColor.a=mix(.46,.81,hood)+.09*grazing;
+      #include <opaque_fragment>`);
+  };
   const jamb=metal.clone();
-  jamb.emissive.set('#36434d');
+  jamb.color.set('#829397');
+  jamb.emissive.set('#253339');
   // The covered right bank has substantially wider silver rails. Keep
   // the two sidelights beside the left pair open to the inner glazing.
   const steel=metal.clone();
-  steel.color.set('#839195');
+  steel.color.set('#637478');
   steel.emissive.set('#222b32');
   // The gate is well outside the dynamic shadow camera. Shade the siding
   // beneath the projecting hall, retaining the ribbed metal finish.
@@ -552,6 +601,10 @@ function plazaDoors(frame, deck, finishes) {
         float spill=1.-smoothstep(1.6,5.3,apronPoint.y);
         float sun=smoothstep(38.9,39.18,apronPoint.x+.68*(5.82-apronPoint.y));
         vec3 indirect=mix(vec3(.09,.13,.19),vec3(.52,.57,.63),spill);
+        float dist=max(0.,max(${start}-apronPoint.x,apronPoint.x-${end}));
+        float reveal=length(vec2(dist,max(0.,apronPoint.y-${head})));
+        float joint=abs(fract((apronPoint.y-1.33)/.92+.5)-.5);
+        indirect*=(1.-.45*exp(-reveal*3.5))*(1.-.25*exp(-joint*25.));
         outgoingLight*=mix(indirect,vec3(1.23,1.21,1.18),sun)
                       *mix(.66,1.,smoothstep(1.06,1.37,apronPoint.y));
         #include <opaque_fragment>
@@ -572,22 +625,35 @@ function plazaDoors(frame, deck, finishes) {
   for(const x of [19.2,21.6,middle,36.81,38.18])
     frame.panel(shade,x-.016,x+.016,x===middle?head:deck,5.82,-3.355);
   frame.box(metal,38.78,39.02,deck,5.82,-3.63,-3.36);
-  // A dark continuous soffit returns to the glazed transom, behind
-  // the folded silver edge. Nothing projects onto the plaza at grade.
-  frame.box(dark,start-.17,end+.17,head,head+.21,-4.48,-3.26);
-  frame.box(metal,start-.18,end+.18,head+.21,head+.27,-3.81,-3.22);
-
-  // The inner frames and soffit show through the front glazing from the lawn.
-  frame.box(ceiling,start,end,head-.075,head,-7.68,-3.38);
-  frame.box(shade,start,end,deck,deck+.048,-7.68,-3.39);
-  // The mapped paving ends just shy of the wall. Return the sill to
-  // the slab without extending the public floor into the closed bays.
-  frame.box(shade,17.62,39.06,deck-.17,deck-.003,-3.48,-3.28);
-  for(const x of [start,end]){
-    frame.box(dark,x-.085,x+.085,deck,head,-7.68,-3.36);
-    frame.box(shade,x-.11,x+.11,deck,head,-3.48,-3.33);
+  // Fold the head back into the recessed transom. The returns get
+  // narrower towards the inner doors, below a continuous shade pocket.
+  const hood=[[.25,3.39],[.19,3.19],[.06,3.19],[0,3.25],[-.10,4.39]];
+  const faces=[metal,jamb,shade,dark];
+  const at=(x,[h,d])=>frame.point(x,head+h,-d);
+  for(let i=0;i<faces.length;i++){
+    const a=hood[i],b=hood[i+1];
+    frame.batch.quad(faces[i],at(start-.17,a),at(end+.17,a),at(end+.17,b),at(start-.17,b));
   }
-  frame.box(dark,start-.12,end+.12,head-.13,head+.035,-4.30,-3.31);
+  for(const x of [start-.17,end+.17]){
+    for(let i=1;i<hood.length-1;i++)frame.batch.triangle(shade,at(x,hood[0]),at(x,hood[i]),at(x,hood[i+1]));
+  }
+  for(const x of [start,end]){
+    const side=x===start?1:-1;
+    const reveal=[[x-side*.13,3.397],[x-side*.08,3.31],[x+.06*side,3.31],
+      [x+.18*side,4.21],[x+.18*side,4.43]];
+    for(let i=0;i<reveal.length-1;i++){
+      const [a,d]=reveal[i],[b,e]=reveal[i+1];
+      frame.batch.quad([shade,jamb,steel,dark][i],frame.point(a,deck,-d),frame.point(b,deck,-e),
+        frame.point(b,head,-e),frame.point(a,head,-d));
+    }
+  }
+  // Set the threshold inside the old opening. The plaza stops at 3.34 m.
+  frame.box(shade,17.62,39.06,deck-.17,deck-.003,-3.48,-3.28);
+  frame.box(steel,start,end,deck-.02,deck+.012,-4.46,-3.35);
+  frame.box(dark,start,end,deck+.012,deck+.025,-4.34,-3.53);
+  frame.box(ceiling,start,end,head-.075,head,-9.12,-4.39);
+  frame.box(shade,start,end,deck,deck+.048,-9.12,-4.36);
+  for(const x of [start,end])frame.box(dark,x-.085,x+.085,deck,head,-9.12,-4.4);
   // The Public Works plaza photograph shows transmitted light
   // through the inner bank of doors. Recess the backing behind the
   // frames, with a shaded floor and a band of daylight at eye level.
@@ -599,19 +665,21 @@ function plazaDoors(frame, deck, finishes) {
     frame.box(shade,x+.58,x+.66,deck+.64,head-.24,-9.06,-8.97);
     frame.box(dark,x,x+1.26,transom-.11,transom,-9.07,-8.91);
   }
-  frame.box(ceiling,start,end,head-.075,head,-9.12,-7.68);
-  frame.box(shade,start,end,deck,deck+.048,-9.12,-7.68);
-  for(const x of [start,end])frame.box(dark,x-.085,x+.085,deck,head,-9.12,-7.68);
-  frame.box(shade,middle-.12,middle+.12,deck,head,-4.48,-3.48);
-  frame.panel(steel,middle-.098,middle+.098,deck,head,-3.47);
+  frame.box(shade,middle-.12,middle+.12,deck+.012,head,-4.48,-3.48);
+  frame.box(steel,middle-.098,middle+.098,deck+.012,head,-3.48,-3.42);
   for(const [a,b,count,width] of [[start,middle-.12,2,1.29],[middle+.12,end,4,1.23]]){
     const left=(a+b-count*width)/2, right=b-(left-a);
     const wide=count===4,rail=wide ? .12 : .084;
     const finish=wide?jamb:steel;
     frame.panel(doorGlass,a,b,deck+.05,head-.075,-4.4);
-    frame.box(seal,a,b,transom,head-.075,-4.69,-4.63);
+    // Pair the transom divisions with the leaves. Each bank returns
+    // to an inner frame, including the outside edges of the sidelights.
+    frame.box(seal,a,b,head-.17,head-.075,-4.48,-4.32);
+    frame.box(shade,a,b,deck+.04,deck+.12,-4.46,-4.3);
+    for(const x of [a+.06,b-.06])frame.box(steel,x-.06,x+.06,deck,head,-7.35,-7.20);
+    frame.box(shade,a,b,transom,head-.075,-7.35,-7.21);
     frame.box(finish,a,b,transom-.11,transom,-4.47,-4.24);
-    for(const x of [a+.075,b-.075])frame.box(shade,x-.04,x+.04,deck,head,-4.44,-3.39);
+    for(const x of [a+.075,b-.075])frame.box(shade,x-.04,x+.04,deck,head,-4.44,-4.33);
     for(const x of [left,right])frame.box(steel,x-.045,x+.045,deck,head,-4.46,-4.28);
     // Recess the inner bank on the same axes as the outer doors.
     // Its frame shows through the glass at an angle from the garden.
@@ -625,10 +693,10 @@ function plazaDoors(frame, deck, finishes) {
         frame.box(finish,u,u+rail,deck+.25,transom-.23,-4.44,-4.26);
       const pull=i%2===0?x+width-rail-.04:x+rail+.04;
       frame.box(clamp,pull-.022,pull+.022,deck+.73,deck+1.52,-4.42,-4.18);
-      if(i%2===0)frame.box(seal,x-.022,x+.022,transom,head,-4.43,-4.36);
+      if(i>0 && i%2===0)frame.box(steel,x-.04,x+.04,transom,head-.17,-4.43,-4.29);
     }
     for(const y of [deck+.16,transom-.16])
-      frame.box(clamp,a,b,y,y+.09,-7.33,-7.21);
+      frame.box(clamp,a,b,y,y+.09,-7.32,-7.19);
     frame.box(metal,a+.67,b-.67,head-.116,head-.07,-6.13,-5.91);
   }
 }
@@ -710,10 +778,11 @@ function flaxBed(batch,frame,solid,deck){
   }
 }
 
-export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck,instanceFixture,banner,apronAsphalt){
+export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck,instanceFixture,banner,apronAsphalt,pavement){
   const edge=(a,b)=>wall(xy(a),xy(b));
   const local=(x,d,u,v)=>edge(site(x,d),site(u,v));
   const frame=local(0,0,1,0);
+  shelterPaving(pavement,frame);
   const metal=solid('#a6b1b3'),shade=solid('#4b595c'),dark=solid('#262f31'),seal=solid('#202a2a'),clamp=solid('#899694');
   const plaza=new RoomReflectionProbe(new URL('./textures/pier-27-plaza-probe.webp',import.meta.url).href,{
     origin:xy([-1014,73.5]),axis:[1,0],min:[-170,deck,-160],max:[170,50,160],capture:[0,7.1,0],
@@ -751,7 +820,9 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   // nearest drive aisle and its turn follow OSM ways 562991038/562991041.
   const forecourt=[[-1034.69,71.92],[-1120.62,152.23],site(-19.40,117.58),site(-19.40,39),
     site(-2.15,39),site(-2.15,25.82),site(-12,25.82),site(-12,-6.2),[-1037.34,64]];
-  ground.floor(concrete,forecourt.map(xy),deck-.008);
+  // Continue the same paver grid across the triangular gap between
+  // the lawn and garden pours. Keep the underlay below both edges.
+  ground.floor(pavement,forecourt.map(xy),deck-.008);
   // Fine horizontal aluminum ribs shrink to a single brushed surface
   // in the lawn view. A mipmapped tile avoids shimmer and extra fins.
   const ribPixels=new Uint8Array(4*64);
@@ -780,7 +851,7 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   const eaves=buildTerminalQuay(batch,frame,local,solid,{metal,shade,dark,trim,sidingMetal,plaza,concrete,membrane},quayWindows);
   const driveSurface=pickupAsphalt(apronAsphalt,frame);
   const {tactile,slabs,lining}=buildPassengerWalk(ground,frame,local,(x,d)=>xy(site(x,d)),parent,solid,plaza,deck,westDepth,
-    {asphalt:driveSurface,parking:apronAsphalt,concrete},arcade.map(xy));
+    {asphalt:driveSurface,parking:apronAsphalt,pavement},arcade.map(xy));
   const registrationGlass=plaza.apply(new THREE.MeshStandardMaterial({color:'#235754',roughness:.19,
     transparent:true,opacity:.51,side:THREE.DoubleSide,depthWrite:false}),
     {strength:.68,blur:.25,normalWeight:.35,backOpacity:.36});

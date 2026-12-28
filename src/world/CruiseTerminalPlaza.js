@@ -606,5 +606,5 @@ export function buildCruisePlaza(batch,ground,wall,solid,parent,instanceFixture,
   });
   berthDrive(batch,ground,w(plan.apron[1],plan.apron[0]),solid,iron,lowerConcrete,lowerMask,apronAsphalt);
   plazaPlants(batch,solid,parent);
-  buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck,instanceFixture,bannerMaterial,apronAsphalt);
+  buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck,instanceFixture,bannerMaterial,apronAsphalt,pavement);
 }
