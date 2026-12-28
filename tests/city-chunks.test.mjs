@@ -7,6 +7,7 @@ import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32Buff
   LOD, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
   Scene, Uint16BufferAttribute, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
+import { slotArray } from '../src/cities/shared/BufferUpdates.js';
 import { chunkTierMargin, compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
 import { staticInstances } from '../src/cities/shared/StaticInstances.js';
@@ -423,8 +424,16 @@ test('shadow trims read the original prefix before and after the first slot move
   draw(slice(0, 50), [0, 10, 20, 30, 40, 50], 1);
 });
 
-test('wide instance IDs survive camera and shadow swaps without aliasing the first slot', () => {
-  const last = 65536;
+test('CPU slot tables use the smallest width that holds the last source ID', () => {
+  for (const [count, bytes] of [[1, 1], [256, 1], [257, 2], [65536, 2], [65537, 4]]) {
+    const slots = slotArray(count);
+    assert.equal(slots.byteLength, count * bytes);
+    slots[0] = count - 1;
+    assert.equal(slots[0], count - 1);
+  }
+});
+
+for (const last of [255, 256, 65536]) test(`instance ID ${last} survives camera and shadow swaps`, () => {
   const row = new InstancedMesh(new BoxGeometry(), undefined, last + 1);
   row.setMatrixAt(last - 1, new Matrix4().makeTranslation(10, 0, 0));
   row.setMatrixAt(last, new Matrix4().makeTranslation(20, 0, 0));
@@ -2313,8 +2322,7 @@ test('compact batches skip hidden groups and keep visible ranges in order across
   assert.deepEqual(drawn(), Array.from({ length: positions.length / 3 }, (_, i) => i));
 });
 
-test('compact slots distinguish a gap of 65536 ranges from the original draw order', () => {
-  const last = 65536;
+for (const last of [255, 256, 65536]) test(`compact slots distinguish a gap of ${last} ranges from source order`, () => {
   const positions = new Float32Array((last + 1) * 6);
   positions[last * 6] = positions[last * 6 + 3] = 20;
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));

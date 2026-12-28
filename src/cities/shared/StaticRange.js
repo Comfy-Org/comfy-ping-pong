@@ -1,5 +1,5 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Object3D, Vector3 } from 'three';
-import { queueUpload } from './BufferUpdates.js';
+import { queueUpload, slotArray } from './BufferUpdates.js';
 import { ALL_PLANES, clipMask, clipperFor, rejectingPlane, runBounds, transformedBounds } from './RunBounds.js';
 
 // A material batch often contains many consecutive triangles from the same
@@ -422,7 +422,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, st
         const skipped = i - slot;
         if ((offsets?.[slot] ?? 0) !== skipped) {
           if (!offsets) {
-            offsets = boxes.length <= 65536 ? new Uint16Array(boxes.length) : new Uint32Array(boxes.length);
+            offsets = slotArray(boxes.length);
             if (source) runs = new Array(boxes.length);
           }
           offsets[slot] = skipped;

@@ -1,15 +1,11 @@
 import { Box3, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Object3D, Sphere } from 'three';
-import { queueUpload } from './BufferUpdates.js';
+import { queueUpload, slotArray } from './BufferUpdates.js';
 import { detailRadius, levelsThrough } from './DistanceLOD.js';
 import { ALL_PLANES, clipperFor, rejectingPlane, runBounds, transformedBounds } from './RunBounds.js';
 
 const RUN = 8;
 const RUNS_PER_BLOCK = 8;
 const BLOCK = RUN * RUNS_PER_BLOCK;
-
-function sourceIds(count) {
-  return count <= 65536 ? new Uint16Array(count) : new Uint32Array(count);
-}
 
 // The camera and shadow passes often draw the entire packed batch.
 // Compare the live count so a temporary trim is still restored.
@@ -295,7 +291,7 @@ export function staticInstances(root, lod, perPass) {
           if (hit < 0 && batch.pass) {
             // The tail is copied into this batch's slots before the next
             // batch starts. Allocate one scratch list on first use per root.
-            shadowOnly ??= sourceIds(shadowCapacity);
+            shadowOnly ??= slotArray(shadowCapacity);
             shadowOnly[casters++] = i;
           } else place(batch, count++, i);
         }
@@ -340,7 +336,7 @@ function place(batch, slot, source) {
   const { slots, mesh, matrices, colors } = batch;
   if (sourceAt(slots, slot) === source) return;
   // Hidden batches and draws of the original prefix need no slot table.
-  batch.slots ??= sourceIds(batch.boxes.length);
+  batch.slots ??= slotArray(batch.boxes.length);
   batch.slots[slot] = slot ^ source;
   mesh.instanceMatrix.copyAt(slot, matrices, source);
   if (colors) mesh.instanceColor.copyAt(slot, colors, source);
