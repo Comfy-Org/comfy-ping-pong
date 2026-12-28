@@ -5,7 +5,7 @@ import { building } from './plan.js';
 import { Flat } from './geometry.js';
 import { theatrePortal } from './landmarks/NorVa.js';
 import { edgeFrame } from './landmarks/Frontage.js';
-import { greenSill, terraceOpenings } from './landmarks/MacArthur.js';
+import { greenSill, liftGate, terraceOpenings } from './landmarks/MacArthur.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD, RIM, SECTORS } from './props/GreenPaving.js';
 import { FRONTAGE } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
@@ -264,9 +264,19 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   paving.landing(cinema, shadows, { crossCourse: true });
   walks.shape([l, r, backR, backL]);
   gallery([l, backL], [r, backR]);
-  const lift = [[8.23, 339.52], [4.04, 339.52], [-0.18, 334.25], [-0.18, 327.92], [3.73, 325.2], [8.15, 325.2]];
+  // Keep the outer corners on the two gallery tangents and the
+  // inside edge on the lift wall, even where the survey line skews.
+  const { at } = liftGate(building(407402259).ring);
+  const lift = [at(-7.17, 0), [4.04, 339.52], [-0.18, 334.25], [-0.18, 327.92], [3.73, 325.2], at(7.15, 0)];
   walks.ribbon(lift, 0.66, false);
   paving.landing(lift, shadows);
+  const sill = d => [at(2.4, d), at(-2.4, d)];
+  walks.shape([...sill(0), ...sill(-1.69).reverse()]);
+  gallery(sill(0), sill(-1.57));
+  for (const sign of [-1, 1]) {
+    const [x, z] = at(sign * 2.93, -0.47);
+    shadows.pad(x, STREET, z, 0.76, 0.76, 0, 0.56, 0.63);
+  }
   return flags;
 }
 
@@ -655,13 +665,19 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerb
     const t = Math.min(1, Math.max(0, (z - a) / (b - a)));
     return t * t * (3 - 2 * t);
   };
-  const end = 319.56, turn = 317.81;
+  // End both gutters on the actual skew of the arch. The centre
+  // island and its paint use the same transverse section as the piers.
+  const { ring } = building(407402259);
+  const gate = edgeFrame(ring[23], ring[0]);
+  const [axis, end] = gate.point(9.45);
+  const turn = 317.81;
   const sections = [274.96, 283.61, 296, ...Array.from({ length: 15 }, (_, i) => 303 + i),
     ...Array.from({ length: 11 }, (_, i) => turn + i * (end - turn) / 10)];
   const edge = (side, d) => sections.map(z => {
     const lip = side < 0 ? 13.25 - 0.11 * ease(z, 304, 316) - 1.77 * ease(z, turn, end) :
       21.95 + 1.38 * ease(z, 303, 318);
-    return [lip + side * d, z];
+    const x = lip + side * d;
+    return z === end ? gate.point(9.45 + x - axis) : [x, z];
   });
   const drive = d => [...edge(1, d), ...edge(-1, d).reverse()];
   kerbs.shape(drive(0.36));
@@ -670,14 +686,17 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerb
   // island under the arch. Keep both painted lines outside its toe.
   const split = side => sections.slice(1).map(z => {
     const t = ease(z, 306, 318);
-    return [17.6 - 0.22 * t + side * (0.14 + 0.56 * t), z];
+    if (z === end) return gate.point(9.45 + side * 0.7);
+    return [17.6 + (axis - 17.6) * t + side * (0.14 + 0.56 * t), z];
   });
   const divider = side => split(side).filter(([, z]) => z >= 306);
   const right = divider(1), left = divider(-1);
   walks.shape([...right, ...left.slice().reverse()]);
   // Shorten the top of the first stone to ramp the nose up smoothly.
   const lip = (i, inset) => [[left[i][0] + inset, left[i][1]], [right[i][0] - inset, right[i][1]]];
-  const station = z => left.findIndex(p => p[1] === z);
+  // Find the joints on the centreline. At the wall the two curb
+  // ends have different z coordinates because of the skew.
+  const station = z => sections.indexOf(z) - sections.indexOf(306);
   for (const [a, b] of [[308, 312], [312, 314], [314, 316], [316, turn], [turn, end]]) {
     const start = station(a), cap = a === 308 ? station(311) : start, i = station(b);
     const bed = [...lip(start, 0.02), ...lip(i, 0.02).reverse()];
@@ -698,7 +717,13 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders }, kerb
     // out across the end of the walk. Leave the east return open too.
     const line = [...radius, ...run.filter(([, z]) => z >= 296 && z <= (side < 0 ? 316 : 317))];
     courtRim(line, -side, kerbs, mass, borders);
-    white.ribbon(edge(side, -0.36).slice(1), 0.14, false);
+    // Fit flush granite channels inside both curb returns. Stop at
+    // the pedestrian cut and carry the paint on into the tunnel.
+    const gutter = run.filter(([, z]) => z >= 283.61 && z <= (side < 0 ? 316 : 317));
+    terraceChannel(walks, gutter.map(([x, z]) => d => [x + side * d, z]));
+    const stripe = edge(side, -0.48).slice(1);
+    stripe[stripe.length - 1] = gate.point(9.45 + side * 5.58);
+    white.ribbon(stripe, 0.13, false);
     yellow.ribbon(split(side).map(([x, z]) => [x + side * 0.07, z]), 0.13, false);
   }
   white.ribbon([[13.7, 282.95], [17.4, 282.95]], 0.43, false);
