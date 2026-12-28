@@ -699,7 +699,6 @@ export class Ground {
       }
       if (b.id === 407402930) {
         residenceInn(mass, streetBrick, b, eastSurfaces);
-        addFrontage(mass, b, granby, b.ring.length, 14);
       } else if (b.id === 407402658) {
         addFrontage(mass, b, granby, 14);
         greenFront(granby, streetBrick, b, roofDecks, shadows);
