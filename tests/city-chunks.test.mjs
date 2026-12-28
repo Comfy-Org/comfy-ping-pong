@@ -942,6 +942,35 @@ test('large instance batches resolve camera and sun planes once above their bloc
   assert.equal(posts.instanceMatrix.getComponent(0, 12), 0);
 });
 
+test('camera and sun test a final instance or run once and retain it in the batch bounds', () => {
+  const prefix = 512; // Eight full blocks before the partial block.
+  for (const extra of [1, 5]) {
+    const count = prefix + extra;
+    const posts = new InstancedMesh(new BoxGeometry(), undefined, count);
+    for (let i = 0; i < count; i++) posts.setMatrixAt(i, new Matrix4().makeTranslation(i * 2, 0, 0));
+    const update = staticInstances(posts, null, true);
+    const tail = (count - 1) * 2, camera = new PerspectiveCamera();
+    const slice = x => ({
+      tests: [],
+      clipBox(box, mask, leaf) {
+        if (box.min.x === prefix * 2 - 0.5 && box.max.x === tail + 0.5) this.tests.push(leaf);
+        return box.min.x <= x && x <= box.max.x ? mask : -1;
+      },
+    });
+    for (const [front, back] of [[0, tail], [tail, 0]]) {
+      const view = slice(front), sun = slice(back);
+      update(view, sun, at(front), { camera });
+      posts.onBeforeRender(null, null, camera);
+      assert.equal(posts.count, 1);
+      assert.equal(posts.instanceMatrix.getComponent(0, 12), front);
+      posts.onAfterRender(null, null, camera);
+      assert.equal(posts.count, 2);
+      assert.equal(posts.instanceMatrix.getComponent(1, 12), back);
+      assert.deepEqual((front === tail ? view : sun).tests, [extra === 1]);
+    }
+  }
+});
+
 test('moving sun skips resolved instance planes independently of the camera', () => {
   const chunks = new CityChunks(new Group(), []);
   const posts = new InstancedMesh(new BoxGeometry(), undefined, 131);

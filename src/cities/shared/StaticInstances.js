@@ -147,6 +147,11 @@ export function staticInstances(root, lod, perPass) {
     // Only add a batch-level test when enough blocks can share the result.
     const bounds = blocks.length > RUNS_PER_BLOCK ? new Box3() : null;
     if (bounds) for (const block of blocks) bounds.union(block);
+    // Build all enclosing bounds first. A final parent with one child
+    // then adds no information. Both passes inherit its enclosing mask,
+    // and LOD only measures parents with more children left to visit.
+    if (blocks.length && runs.length % RUNS_PER_BLOCK === 1) blocks[blocks.length - 1] = null;
+    if (runs.length && boxes.length % RUN === 1) runs[runs.length - 1] = null;
     // Several meshes can share a source buffer but have different extents.
     const { instanceMatrix: matrices, instanceColor: colors } = mesh;
     mesh.instanceMatrix = matrices.clone().setUsage(DynamicDrawUsage);
