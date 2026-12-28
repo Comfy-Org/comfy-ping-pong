@@ -56,6 +56,7 @@ export class CityChunks {
     this.parent = parent;
     this.chunks = new Map();
     this._instanceScratch = {};
+    this._sunRevision = 0;
     for (const entry of manifest) this._register(entry);
     this._manifestSize = this.chunks.size;
   }
@@ -90,7 +91,8 @@ export class CityChunks {
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
-      cameraPlane: 0, shadowPlane: 0, inRange: undefined, visible: true, shown: proxy });
+      cameraPlane: 0, shadowPlane: 0, sunRevision: undefined, inSun: false,
+      inRange: undefined, visible: true, shown: proxy });
     if (proxy) {
       proxy.userData.cityChunkRole = 'proxy';
       this.parent.add(proxy);
@@ -192,6 +194,7 @@ export class CityChunks {
     const watched = view && pass?.view === view;
     const revision = watched ? pass.visibilityRevision : undefined;
     const cameraRevision = watched ? pass.viewRevision : undefined;
+    const sunRevision = watched ? pass.sunRevision : undefined;
     const reuse = revision !== undefined && view === this._lastView && revision === this._lastRevision;
     for (const c of this.chunks.values()) {
       const sun = c.cameraOnly ? null : shadow;
@@ -227,7 +230,7 @@ export class CityChunks {
       // A newly registered chunk has no previous distance result.
       if (!reuse || inRange !== c.inRange) {
         c.inRange = inRange;
-        c.visible = inRange && (!view || !c.box || intersectsChunk(c, view, sun));
+        c.visible = inRange && (!view || !c.box || intersectsChunk(c, view, sun, sunRevision));
       }
       if (level !== c.level || wasVisible !== c.visible) {
         c.level = level;
@@ -313,15 +316,20 @@ export class CityChunks {
       position.setFromMatrixPosition(camera.matrixWorld);
       const standard = casters?.intersectsBox === Frustum.prototype.intersectsBox;
       const sameCamera = !viewChanged && position.equals(previousPosition);
-      const sameSun = casters ? sameCamera && pass.matchesSun(casters) : previousSun === null;
+      const sameSun = casters ? pass.matchesSun(casters) : previousSun === null;
       if (!sameCamera || !sameSun) {
         pass.visibilityRevision++;
         if (!sameCamera) {
           previousPosition.copy(position);
           pass.cameraChangedAt = pass.visibilityRevision;
         }
-        if (standard) (previousSun ??= new Frustum()).copy(casters);
-        else previousSun = casters ? undefined : null; // untracked or disabled
+        if (!sameSun) {
+          // The stamp belongs to this manager so replacement watchers cannot
+          // inherit a different light's box results. Custom tests stay live.
+          pass.sunRevision = standard ? ++this._sunRevision : undefined;
+          if (standard) (previousSun ??= new Frustum()).copy(casters);
+          else previousSun = casters ? undefined : null; // untracked or disabled
+        }
       }
       this.update(position, view, casters, pass);
     };
@@ -333,17 +341,22 @@ export class CityChunks {
   }
 }
 
-// While walking, a hidden chunk often stays beyond the same edge. Remember
-// only the test order, independently for the camera and the light.
-function intersectsChunk(chunk, view, sun) {
+// A cached light hit admits the chunk from any camera angle. A cached
+// miss still needs a camera test. Only cache boxes actually tested.
+function intersectsChunk(chunk, view, sun, sunRevision) {
+  if (sun && sunRevision !== undefined && chunk.sunRevision === sunRevision) {
+    if (chunk.inSun) return true;
+    sun = null;
+  }
   const cameraMiss = rejectingPlane(view, chunk.box, chunk.cameraPlane);
   if (cameraMiss < 0) return true;
   chunk.cameraPlane = cameraMiss;
   if (!sun) return false;
   const shadowMiss = rejectingPlane(sun, chunk.box, chunk.shadowPlane);
-  if (shadowMiss < 0) return true;
-  chunk.shadowPlane = shadowMiss;
-  return false;
+  if (shadowMiss >= 0) chunk.shadowPlane = shadowMiss;
+  chunk.sunRevision = sunRevision;
+  chunk.inSun = shadowMiss < 0;
+  return chunk.inSun;
 }
 
 // The new tier and range state set the next outward and return boundaries.

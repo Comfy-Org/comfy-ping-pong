@@ -885,6 +885,49 @@ test('watched chunk boxes reuse visible and hidden results while new chunks stil
   stop();
 });
 
+test('camera moves reuse both hits and misses for a fixed chunk shadow frustum', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  for (const x of [20, 40]) {
+    const mesh = new Mesh(new BoxGeometry());
+    mesh.position.x = x;
+    mesh.name = String(x);
+    chunks.addStatic(mesh.name, mesh);
+  }
+  light.castShadow = true;
+  aimSun(light, 20);
+  let checks = 0;
+  for (const plane of light.shadow.getFrustum().planes) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  const draw = (x, expected) => {
+    camera.position.set(x, 0, 5);
+    camera.updateMatrixWorld();
+    checks = 0;
+    scene.onBeforeRender(null, scene, camera);
+    assert.deepEqual(visible(scene), expected);
+    return checks;
+  };
+  let stop = chunks.watch(scene, camera, light);
+  assert.ok(draw(0, ['20']) > 0);
+  assert.equal(draw(1, ['20']), 0);
+  assert.equal(draw(40, ['20', '40']), 0);
+  assert.equal(draw(0, ['20']), 0);
+  light.visible = false;
+  draw(0, []);
+  light.visible = true;
+  aimSun(light, 40);
+  assert.ok(draw(1, ['40']) > 0);
+  aimSun(light, 20);
+  assert.ok(draw(2, ['20']) > 0);
+  stop();
+  aimSun(light, 40);
+  stop = chunks.watch(scene, camera, light);
+  assert.ok(draw(2, ['40']) > 0);
+  stop();
+});
+
 test('each chunk remembers independent camera and light misses without retaining visibility', () => {
   const scene = new Scene(), chunks = new CityChunks(scene, []);
   for (const x of [-10, 10]) {
