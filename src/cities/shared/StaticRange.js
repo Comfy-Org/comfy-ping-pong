@@ -346,6 +346,8 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, st
   geometry.setIndex(packed);
   // Only the final source range can be short, wherever it lands after culling.
   const tail = boxes.length - 1, tailLength = end - (start + tail * step);
+  // A run starting at the final range needs only the leaf test.
+  const groupLimit = groups.length ? tail : 0;
   // Until a range moves, every slot has zero skipped ranges before it.
   // Hidden batches and draws of an unchanged prefix need no tracking.
   let offsets, runs;
@@ -371,7 +373,10 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, st
     let blockMask = batchMask;
     for (let base = 0, stop; base < limit; base = stop) {
       if (batchMask && blocks.length && base % COMPACT_BLOCK === 0) {
-        blockMask = clip(view, blocks[base / COMPACT_BLOCK], batchMask, false, blockHint);
+        // A final block with only one run has the same bounds as that
+        // run. Inherit the batch planes, never the previous block's mask.
+        blockMask = base + COMPACT_RUN < limit
+          ? clip(view, blocks[base / COMPACT_BLOCK], batchMask, false, blockHint) : batchMask;
         if (blockMask < 0) {
           blockHint = -blockMask;
           stop = base + COMPACT_BLOCK;
@@ -380,7 +385,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, st
       }
       // A contained block can go straight to the ordered index copy.
       stop = Math.min(base + (blockMask ? COMPACT_RUN : COMPACT_BLOCK), boxes.length);
-      const mask = blockMask && groups.length
+      const mask = blockMask && base < groupLimit
         ? clip(view, groups[base / COMPACT_RUN], blockMask, false, runHint) : blockMask;
       if (mask < 0) {
         runHint = -mask;

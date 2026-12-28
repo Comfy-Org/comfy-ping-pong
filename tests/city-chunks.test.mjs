@@ -2207,6 +2207,8 @@ test('compact batches accept a whole visible block between a hidden block and a 
   chunks.update(at(64), view);
   assert.ok(tested.some(([lo, hi]) => lo === 64 && hi === 127));
   assert.ok(!tested.some(([lo, hi]) => lo >= 64 && hi <= 127 && hi - lo < 63));
+  assert.equal(tested.filter(([lo, hi]) => lo === 128 && hi === 132).length, 1,
+    'the last block contains just one run');
   const { index, drawRange } = mesh.geometry;
   const drawn = () => [...index.array.slice(0, drawRange.count)];
   assert.deepEqual(drawn(), Array.from({ length: 67 * 3 }, (_, i) => 64 * 3 + i));
@@ -2216,6 +2218,28 @@ test('compact batches accept a whole visible block between a hidden block and a 
   assert.deepEqual(drawn(), Array.from({ length: 5 * 3 }, (_, i) => 128 * 3 + i));
   chunks.update(at(0));
   assert.deepEqual(drawn(), Array.from({ length: 133 * 3 }, (_, i) => i));
+});
+
+test('a lone compact tail range inherits the batch planes after a hidden or contained block', () => {
+  const positions = [];
+  for (let x = 0; x <= 64; x++) positions.push(x, 0, 0, x, 1, 0, x, 0, 1);
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 1 });
+  const view = new Box3(new Vector3(64, -1, -1), new Vector3(65, 2, 2));
+  const tested = [];
+  view.clipBox = (box, mask, leaf) => {
+    if (box.min.x === 64) tested.push([mask, leaf]);
+    return !view.intersectsBox(box) ? -1 : view.containsBox(box) ? 0 : mask;
+  };
+  const { index, drawRange } = mesh.geometry;
+  chunks.update(at(64), view);
+  assert.deepEqual([...index.array.slice(0, drawRange.count)], [192, 193, 194]);
+  view.min.x = 0;
+  view.max.x = 63;
+  chunks.update(at(0), view);
+  assert.equal(drawRange.count, 64 * 3);
+  assert.deepEqual(tested, [[ALL_PLANES, true], [ALL_PLANES, true]]);
 });
 
 test('compact batches skip hidden groups and keep visible ranges in order across a short tail', () => {
