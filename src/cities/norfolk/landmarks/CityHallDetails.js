@@ -31,6 +31,9 @@ export function entranceLights({ band, panel }, x, pitch) {
   band(x - leaf - 0.18, x + leaf + 0.18, 0, 0.036, 0.76, t.precast, 0.53);
 }
 
+// Half the spacing of the posts carrying the two deep canopy ribs.
+const visitorPost = 2.408;
+
 // The visitor centre photographs show an uninterrupted metal roof
 // above a glazed clerestory. The long ridge behind it is a separate
 // volume. Keep the tip and the rear corners inside the survey.
@@ -40,18 +43,57 @@ export function annexRoof(mass, { length, rect, band }, base) {
   mass.loft(rim(0), rim(0.36), base - 0.19, base + 0.13, t.silver, { soffit: true });
   mass.block(rim(0.36), { base: base + 0.13, top: base + 0.24, tone: t.patina, edges: false });
   band(x - 5.59, x + 5.59, base + 0.16, base + 0.214, 3.486, t.silver, 3.42);
+  // Continue each standing seam up the splayed soffit to the green
+  // hem. The side sheets turn through a mitre at the front corners.
+  const fold = (foot, head) => mass.loft(foot, head, base - 0.22, base + 0.13, t.patina);
   for (let j = -12; j <= 12; j++) {
     const u = x + j * 0.422;
     band(u - 0.016, u + 0.016, base - 0.221, base - 0.187, 3.09, t.patina, 0.13);
+    const strip = d => rect(u - 0.016, u + 0.016, d, d - 0.041);
+    fold(strip(3.09), strip(3.472));
+  }
+  for (const sign of [-1, 1]) {
+    const side = (d, w, front, back) => {
+      const u = x + sign * d;
+      return rect(u - w / 2, u + w / 2, front, back);
+    };
+    for (let j = 1; j <= 7; j++) {
+      const v = 3.09 - j * 0.422;
+      mass.block(side(5.145, 0.17, v, v - 0.032), {
+        base: base - 0.22, top: base - 0.187, tone: t.patina, soffit: true, edges: false,
+      });
+      fold(side(5.23, 0.041, v, v - 0.032), side(5.61, 0.041, v, v - 0.032));
+    }
+    fold(side(5.23, 0.045, 3.104, 3.06), side(5.61, 0.045, 3.47, 3.426));
+    mass.block(side(5.608, 0.036, 3.486, -4.58), {
+      base: base + 0.16, top: base + 0.214, tone: t.silver, soffit: true, edges: false,
+    });
   }
   // The two deeper ribs land on the white clerestory posts. Taper
   // their undersides towards the folded lip of the cantilever.
   for (const sign of [-1, 1]) {
-    const u = x + sign * 2.408;
+    const u = x + sign * visitorPost;
     const rib = d => rect(u - 0.082, u + 0.082, d, 0.136);
     mass.loft(rib(0.8), rib(2.974), base - 0.52, base - 0.259, t.paint[0], { soffit: true });
     band(u - 0.119, u + 0.119, base - 0.26, base - 0.185, 2.99, t.silver, 0.121);
     band(u - 0.166, u + 0.166, base - 0.567, base - 0.482, 0.831, t.silver, 0.446);
+  }
+}
+
+// The white portal stands forward of the continuous glass screen.
+// Return the jambs and head to the mullions, leaving a dark reveal
+// around the centre lights and a narrow glazed strip on either side.
+function clerestoryPortal({ band, panel }, x, top) {
+  const span = visitorPost, head = top - 0.5;
+  band(x - span - 0.146, x + span + 0.146, head - 0.32, head, 0.823, t.lintel, 0.122);
+  band(x - span, x + span, head - 0.394, head - 0.32, 0.654, t.slate, 0.084);
+  band(x - span, x + span, 5.19, 5.31, 0.557, t.silver, 0.1);
+  for (const sign of [-1, 1]) {
+    const post = x + sign * span, inner = post - sign * 0.146;
+    band(post - 0.101, post + 0.101, 5.28, head - 0.32, 0.546, t.paint[0], 0.083);
+    band(inner - 0.045, inner + 0.045, 5.31, head - 0.394, 0.49, t.slate, 0.089);
+    const stile = x + sign * 1.605;
+    panel(stile - 0.041, stile + 0.041, 5.31, head - 0.394, t.slate, 0.175);
   }
 }
 
@@ -142,8 +184,9 @@ export function visitorFront(glass, f, front, top) {
     const u = left + (right - left) * j / 8;
     band(u - 0.031, u + 0.031, 5.18, top - 0.19, 0.158, t.silver);
   }
+  clerestoryPortal(f, x, top);
   for (const s of [-1, 1]) {
-    const post = x + s * 2.408, side = x + s * 2.147;
+    const post = x + s * visitorPost, side = x + s * 2.147;
     band(post - 0.108, post + 0.108, 5.18, top - 0.19, 0.751, t.paint[0], 0.534);
     band(post - 0.151, post + 0.151, 5.18, 5.302, 0.801, t.silver, 0.467);
     for (const y of [5.64, top - 0.73]) {
@@ -170,6 +213,13 @@ export function visitorFront(glass, f, front, top) {
   band(x - 1.161, x + 1.161, 2.69, 2.84, 0.212, t.lintel);
   band(x - 1.164, x + 1.164, 3.98, 4.84, 0.212, t.paint[0]);
   band(x - 1.1, x + 1.1, 3.91, 3.98, 0.19, t.silver);
+  // Box out the transom below the portal. The two slim end lights
+  // flank the paired doors without narrowing the level landing.
+  band(x - 1.24, x + 1.24, 3.84, 4.008, 0.296, t.lintel, 0.069);
+  for (const sign of [-1, 1]) {
+    const u = x + sign * 0.827;
+    band(u - 0.026, u + 0.026, 2.84, 3.84, 0.181, t.lintel, 0.071);
+  }
   for (const y of [3.15, 4.22]) band(left, right, y, y + 0.074, 0.142, t.silver);
 }
 
