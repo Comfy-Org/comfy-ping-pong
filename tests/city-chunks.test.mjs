@@ -1160,6 +1160,43 @@ test('camera and sun test a final instance or run once and retain it in the batc
   }
 });
 
+test('camera turns reuse fixed shadow masks for instance blocks and runs', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, 128);
+  posts.castShadow = light.castShadow = true;
+  const xs = Array.from({ length: posts.count }, (_, i) => i >= 64 ? 40 : i < 32 ? 0 : 20);
+  xs.forEach((x, i) => posts.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0)));
+  chunks.addStatic('posts', posts, { cullInstances: 'perPass' });
+  const stop = chunks.watch(scene, camera, light);
+  let checks = 0;
+  for (const plane of light.shadow.getFrustum().planes) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  const positions = () => Array.from({ length: posts.count }, (_, i) => posts.instanceMatrix.getComponent(i, 12));
+  const draw = (x, sunX) => {
+    camera.position.set(x, 0, 5);
+    camera.updateMatrixWorld();
+    aimSun(light, sunX);
+    checks = 0;
+    scene.onBeforeRender(null, scene, camera);
+    const visible = xs.filter(p => Math.abs(p - x) < 2);
+    posts.onBeforeRender(null, scene, camera);
+    assert.deepEqual(positions(), visible);
+    posts.onAfterRender(null, scene, camera);
+    assert.deepEqual(positions(), [...visible, ...xs.filter(p => p === sunX)]);
+    return checks;
+  };
+  assert.ok(draw(0, 20) > 0);
+  assert.equal(draw(1, 20), 0);
+  assert.ok(draw(40, 20) > 0, 'previously camera-contained runs still need a light test');
+  assert.equal(draw(41, 20), 0);
+  assert.ok(draw(41, 0) > 0, 'a moved light must replace both hits and misses');
+  assert.equal(draw(40, 0), 0);
+  stop();
+});
+
 test('moving sun skips resolved instance planes independently of the camera', () => {
   const chunks = new CityChunks(new Group(), []);
   const posts = new InstancedMesh(new BoxGeometry(), undefined, 131);
