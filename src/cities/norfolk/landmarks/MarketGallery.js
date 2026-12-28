@@ -1,6 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
 import { around, face, brickFace, lights } from './StreetFront.js';
 import { tube } from './NauticusSteel.js';
+import { riverSteps } from './MarketRiverSteps.js';
 import { STREET } from './Podium.js';
 
 const terrace = 0.96, deck = 4.94;
@@ -134,15 +135,23 @@ function shades(mass, f, count) {
   }
 }
 
-export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, i) {
+export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, lip, i) {
   const f = face(mass, plan[i], plan[i + 1]);
   const { point, band, length: w } = f;
   const central = i === 13;
-  const opening = central ? 8.8 : i === 10 ? 6.1 : i === 16 ? 4.2 : 0;
-  platform(mass, bricks, f, lower[i], lower[i + 1], opening);
   const [x, z] = point(w / 2);
   shadows.pad(x, STREET, z, w, 0.22, Math.atan2(plan[i][1] - plan[i + 1][1],
     plan[i + 1][0] - plan[i][0]), 1.4, 0.46);
+
+  if (i === 10) {
+    const wall = face(mass, upper[i], upper[i + 1]);
+    riverSteps(mass, bricks, glass, f, lower[i], lower[i + 1], wall, lip[i], lip[i + 1], terrace, deck);
+    const shade = d => f.rect(-d, w / 2 + 6.2 + d, 1.53 + d, -0.24 - d);
+    shadows.patch(0, STREET, 0, 0, [[shade(0), 0.32], [shade(0.82), 0.12], [shade(1.72), 0]]);
+    return;
+  }
+  const opening = central ? 8.8 : i === 16 ? 4.2 : 0;
+  platform(mass, bricks, f, lower[i], lower[i + 1], opening);
 
   // The continuous upper gallery is carried on widely spaced piers.
   // Leave the short cheeks and stair mouths free of intermediate posts.

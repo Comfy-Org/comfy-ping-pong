@@ -149,11 +149,11 @@ export function marketHalls(mass, market, bricks, glass, shadows) {
   slab(mass, upper, 4.93, 9.94, t.masonry[0]);
   slab(mass, plan, 9.94, 10.22, t.roofs[2]);
   for (let i = 0; i < plan.length; i++) {
-    if (i >= 9 && i <= 18) riverGallery(mass, bricks, glass, shadows, plan, lower, upper, i);
+    if (i >= 9 && i <= 18) riverGallery(mass, bricks, glass, shadows, plan, lower, upper, lip, i);
     else if (i === 3 || (i >= 5 && i <= 7)) driveFront(mass, bricks, glass, shadows, plan, lower, upper, i);
     else marketWing(mass, bricks, glass, shadows, plan, lip, i);
   }
-  for (const i of [1, 9, 10, 11, 15, 16, 17, 18]) balcony(mass, plan, lip, i);
+  for (const i of [1, 9, 11, 15, 16, 17, 18]) balcony(mass, plan, lip, i);
   riverTerrace(mass, bricks, shadows, plan, lip);
   hallRoofs(mass, glass, { ring, rect });
   marketBridge(mass, bricks, glass, market);
@@ -207,16 +207,17 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
   // Keep the surveyed through sidewalk as the island. Complete
   // the west turn before its tip, leaving a full lane on its south.
   const intervals = 56;
+  const mouth = -2.5, start = mouth * length / intervals;
   // Ease the carriageway into the straights. Take smaller cuts at
   // the mouths so the gutter and stone joints follow the same arc.
   const bend = i => {
     const u = i * length / intervals;
-    const t = Math.min(1, u / 13.6, (length - u) / 17.2);
+    const t = Math.min(1, (u - start) / (10.7 - start), (length - u) / 17.2);
     return point(u, -3.75 - 10.7 * t * t * (3 - 2 * t));
   };
   const station = i => {
     const [x, z] = bend(i);
-    const [a, b] = bend(Math.max(0, i - 0.05)), [u, v] = bend(Math.min(intervals, i + 0.05));
+    const [a, b] = bend(Math.max(mouth, i - 0.05)), [u, v] = bend(Math.min(intervals, i + 0.05));
     const span = Math.hypot(u - a, v - b);
     return d => [x - d * (v - b) / span, z + d * (u - a) / span];
   };
@@ -225,17 +226,16 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
     for (let i = a; i < b; i += i < 7 || i >= 47 ? 0.5 : 1) line.push(station(i));
     return [...line, station(b)];
   };
-  const stops = run(0, intervals);
+  const stops = run(mouth, intervals);
   // Carry the road edge back to the lowered Granby crossing. The
   // enlarged brick shoulder follows the kerb into the turning lane.
-  const cheek = [[-77.83, 981.23], [-74.56, 980.93], bend(0)];
-  paving.shape([...cheek, bend(4), [-67, 997], [-77.83, 995]]);
-  sidewalkCurb(mass, [...cheek.slice(0, 2).map(([x, z]) => d => [x + .09 * d, z + d]),
-    station(0)], .32, true, false);
-  asphalt.shape([...stops.map(at => at(0)), point(length, -3), point(0, -3)]);
+  const cheek = d => [-77.83 + 0.09 * d, 981.23 + d];
+  paving.shape([cheek(0), ...run(mouth, 4).map(at => at(0)), [-67, 997], [-77.83, 995]]);
+  sidewalkCurb(mass, [cheek, station(mouth)], 0.32, true, false);
+  asphalt.shape([...stops.map(at => at(0)), point(length, -3), point(start, -3)]);
   // Leave flush cuts from both ends of the island to the market.
-  for (const [a, b] of [[0, 7], [9, 40], [42, intervals]]) {
-    sidewalkCurb(mass, run(a, b), 0.32, a !== 0);
+  for (const [a, b] of [[mouth, 7], [9, 40], [42, intervals]]) {
+    sidewalkCurb(mass, run(a, b), 0.32, a !== mouth);
   }
   // The refuge sits at a slight angle to the lane. Follow the two
   // ends of the mapped walk and ease both noses around its end caps.
@@ -292,6 +292,16 @@ export function marketCourt(mass, { plan }, paving, flags, asphalt) {
   // Flare the apron from the double doors to the east walk.
   const eastWall = edgeFrame(plan[8], plan[9]);
   flags.shape([eastWall.point(16), eastWall.point(22.9), [86.06, 1027.91], [84.43, 1017.3]]);
+
+  // Spread the stone landing into a brick carpet edged in flush
+  // flags. Stop at the quay so the through walk stays continuous.
+  const { point: step, length: wing } = edgeFrame(plan[10], plan[11]);
+  const bay = wing / 5;
+  flags.shape([step(bay), step(2 * bay), step(2 * bay + 0.6, 2.4), step(bay - 0.6, 2.4)]);
+  for (const side of [-1, 1]) {
+    const edge = (d, flare) => step(1.5 * bay + side * (bay / 2 + flare), d);
+    flags.ribbon([edge(2.2, 0.44), edge(6.5, 1.6), edge(11.8, 1.6)], 0.38, false);
+  }
 
   // Lay a fan of brick bays between the central stairs and the bend
   // in the river walk. The radial stone courses are flush throughout.
