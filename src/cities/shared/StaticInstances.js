@@ -417,10 +417,12 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           } else if (reusePrefix) count++;
           else place(batch, count++, i);
         }
-        // Only an empty run proves every member missed the light. Cache
-        // that result with the last member's plane hint for the next run.
-        if (sunMask > 0 && masks && count === before && casters === beforeCasters && bounds) {
-          masks[start / RUN] = -sunHint;
+        // Camera hits can bypass light tests. With none, a clipped run
+        // can resolve to all misses (keep the last plane hint) or all
+        // shadow-only hits. Mixed runs still need their individual masks.
+        if (sunMask > 0 && masks && count === before && bounds) {
+          if (casters === beforeCasters) masks[start / RUN] = -sunHint;
+          else if (casters - beforeCasters === end - start) masks[start / RUN] = 0;
         }
         // Per-pass replay uses the packed IDs instead of camera planes for
         // leaves. Keep the full/empty signs and use positive run slots for

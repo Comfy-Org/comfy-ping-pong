@@ -1277,6 +1277,19 @@ test('a fixed light can miss a whole crossing run without losing untested or sha
   stop();
 });
 
+test('a clipped run of shadow-only hits survives camera cuts and follows a moving light', () => {
+  const { draw, light, stop } = watchPostRow([...Array(8).fill(0), 0, 20, 0, 0]);
+  // Every box in the first run straddles the light's left plane. The
+  // second run has a miss initially hidden from light tests by the camera.
+  light.shadow.camera.left = 0;
+  light.shadow.camera.updateProjectionMatrix();
+  draw(20, 0);
+  draw(10, 0);
+  draw(0, 0);
+  draw(10, 20);
+  stop();
+});
+
 test('moving casters preserve camera order across gaps and a fully visible run', () => {
   const gap = Array.from({ length: 16 }, (_, i) => i % 2 ? 20 : -20);
   const xs = [...gap, ...Array(8).fill(0), ...gap, 1, 0, 20, -20];
