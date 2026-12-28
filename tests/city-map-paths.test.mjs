@@ -74,13 +74,15 @@ test('feature ID deltas are opt-in, reset per list and preserve repeated and dec
 });
 
 test('encoded paths share one string without losing feature boundaries', () => {
+  // Both start coordinates already fit in one digit, so splitting them costs more.
   const roads = Array.from({ length: 12 }, (_, i) => ({
-    id: 9000000000 + i, kind: 'residential', p: [[i, -i - 1], [i + 1, 2]],
+    id: 9000000000 + i, kind: 'residential', p: [[i / 10, -(i + 1) / 10], [i + 1, 2]],
   }));
   const source = JSON.stringify({ roads });
   const expected = pack(source).roads;
   const packed = packIds(source).roads;
   const paths = expected.map(row => row.p);
+  assert.equal(packed.starts, undefined);
   assert.equal(packed.paths, paths.join('.'));
   assert.ok(JSON.stringify(packed).length < JSON.stringify({ ...packed, paths }).length);
   assert.deepEqual(featureRows(packed), expected);
@@ -91,6 +93,34 @@ test('encoded paths share one string without losing feature boundaries', () => {
   const fallback = packIds(mixed).roads;
   assert.ok(Array.isArray(fallback.paths));
   assert.deepEqual(featureRows(fallback), pack(mixed).roads);
+});
+
+test('packed starts restore independent paths across lists, signed limits and closed rings', () => {
+  const roads = Array.from({ length: 32 }, (_, i) => {
+    const x = i < 16 ? 214748364.7 : -214748364.8;
+    const start = [x, -1234 + i];
+    return { id: i + 1, kind: 'street', p: [start, [x, 0], [x, 1], start] };
+  });
+  const source = JSON.stringify({ roads, reverse: roads.slice().reverse() });
+  const packed = packIds(source), expected = pack(source);
+  for (const key of ['roads', 'reverse']) {
+    assert.equal(typeof packed[key].starts, 'string');
+    const rows = featureRows(packed[key]);
+    assert.deepEqual(rows, expected[key]);
+    assert.deepEqual(featureRows(packed[key]), rows);
+    assert.deepEqual(projectPath(rows[16].p, identity), roads[key === 'roads' ? 16 : 15].p);
+  }
+});
+
+test('literal paths without a complete encoded start retain the joined column', () => {
+  const roads = Array.from({ length: 32 }, (_, i) => ({
+    id: i, kind: 'street', p: i === 12 ? 'A' : [[1234, 2345], [1235, 2346]],
+  }));
+  const source = JSON.stringify({ roads });
+  const packed = packIds(source).roads;
+  assert.equal(packed.starts, undefined);
+  assert.equal(typeof packed.paths, 'string');
+  assert.deepEqual(featureRows(packed), pack(source).roads);
 });
 
 test('numeric path columns preserve signed ID steps and multi-digit tag references', () => {

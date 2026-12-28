@@ -60,6 +60,31 @@ function packPath(points) {
   return offsets;
 }
 
+// Nearby paths often start close together. Store those starts as a
+// separate delta stream only when it beats the ordinary joined column.
+function packPaths(paths) {
+  // A dot is outside the offset alphabet. Keep raw points and literal
+  // separators in the array form.
+  if (!paths.every(p => typeof p === 'string' && !p.includes('.'))) return { paths };
+  const joined = { paths: paths.join('.') };
+  const tails = [], cursor = { i: 0 };
+  let starts = '', x = 0, z = 0;
+  for (const path of paths) {
+    cursor.i = 0;
+    const u = readOffset(path, cursor), v = readOffset(path, cursor);
+    // Literal strings may not have a complete, canonical coordinate pair.
+    if (path.slice(0, cursor.i) !== encodeOffset(u) + encodeOffset(v)) return joined;
+    // Subtraction and reconstruction both wrap at 32 bits, even when
+    // consecutive starts lie at opposite ends of the signed range.
+    starts += encodeOffset(u - x) + encodeOffset(v - z);
+    tails.push(path.slice(cursor.i));
+    x = u;
+    z = v;
+  }
+  const split = { paths: tails.join('.'), starts };
+  return JSON.stringify(split).length < JSON.stringify(joined).length ? split : joined;
+}
+
 // Split path features into parallel lists so repeated tags (e.g. a street
 // name and lane count) only appear once. Keep nested data such as holes
 // private to its feature, even when two features have identical rings.
@@ -76,10 +101,6 @@ function pathColumns(rows) {
     paths.push(p);
     refs.push(entry);
   }
-  // A dot is outside the offset alphabet. Share one pair of JSON quotes
-  // across the column unless it contains raw points or a literal separator.
-  const canJoin = paths.every(p => typeof p === 'string' && !p.includes('.'));
-
   // Give frequent tags the shortest codes. Only the dictionary moves,
   // keeping every feature in its original position.
   const entries = [...seen.values()];
@@ -89,7 +110,7 @@ function pathColumns(rows) {
   const small = deltas.every(n => (n | 0) === n);
   return {
     deltas: small ? deltas.map(encodeOffset).join('') : deltas,
-    paths: canJoin ? paths.join('.') : paths,
+    ...packPaths(paths),
     tags: entries.map(entry => entry.fields),
     refs: refs.map(entry => entry.code).join(''),
   };
@@ -120,12 +141,18 @@ export function featureRows(rows) {
   if (Array.isArray(rows)) return rows;
   let id = 0;
   if (rows.paths !== undefined) {
-    const { deltas, tags, refs } = rows;
-    const ids = { i: 0 }, links = { i: 0 };
+    const { deltas, tags, refs, starts } = rows;
+    const ids = { i: 0 }, links = { i: 0 }, origin = { i: 0 };
+    let x = 0, z = 0;
     const paths = typeof rows.paths === 'string' ? rows.paths.split('.') : rows.paths;
     return paths.map((p, i) => {
       id += typeof deltas === 'string' ? readOffset(deltas, ids) : deltas[i];
       const ref = typeof refs === 'string' ? readUnsigned(refs, links) : refs[i];
+      if (starts) {
+        x = (x + readOffset(starts, origin)) | 0;
+        z = (z + readOffset(starts, origin)) | 0;
+        p = encodeOffset(x) + encodeOffset(z) + p;
+      }
       return { id, p, ...tags[ref] };
     });
   }
