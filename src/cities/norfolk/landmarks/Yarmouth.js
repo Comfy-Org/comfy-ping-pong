@@ -1,6 +1,6 @@
 import { FRONTAGE as t, leafTints } from '../materials.js';
 import { bar } from './NorthTrim.js';
-import { lights } from './StreetFront.js';
+import { around, brickFace, lights } from './StreetFront.js';
 
 // The brick rows at the Mews and the detached houses around the bend.
 // Only the inner three fronts of the long Yarmouth row have room in
@@ -249,4 +249,58 @@ export function rowDormer(mass, gable, sill, head) {
   band(-0.053, 1.693, head - 0.048, head + 0.029, 0.194, t.precast, 0.09);
   mass.loft(rect(-0.043, 1.683, 0.36, 0.15), rect(-0.043, 1.683, 0.166, -0.018),
     sill + 0.051, sill + 0.187, t.slate, { cap: true });
+}
+
+// Standing seams rise straight from the eaves. Shorten the outer
+// sheets where they meet the diagonal hip, including on the two ends.
+export function terraceHip(mass, lower, dx, dz, eaves, rise) {
+  around(mass, lower, ({ length, rect, band }, i) => {
+    const inset = i % 2 ? dz : dx, run = i % 2 ? dx : dz;
+    const seam = (x, d, w) => rect(x - w, x + w, -d + w * 2, -d - w * 2);
+    const count = Math.round(length / 0.69);
+    for (let k = 1; k < count; k++) {
+      const along = k * length / count;
+      const fraction = Math.min(along / inset, (length - along) / inset, 1);
+      mass.loft(seam(along, 0, 0.016), seam(along, run * fraction, 0.016),
+        eaves + 0.012, eaves + rise * fraction + 0.012, t.windows[2], { cap: true });
+    }
+    mass.loft(seam(0, 0, 0.069), seam(inset, run, 0.069),
+      eaves + 0.024, eaves + rise + 0.024, t.slate, { cap: true });
+    band(0, length, eaves - 0.02, eaves + 0.043, 0.16, t.slate, -0.09);
+  });
+}
+
+// Wrap the exposed brickwork around the shaft, between the broad
+// flashing at the pitch and the two oversailing courses below the pots.
+export function terraceStack(mass, bricks, stack, roof, cap) {
+  around(mass, stack(0.48, 0.32), ({ point, length }) => {
+    brickFace(bricks, point(0), point(length), cap - 0.29, t.masonry[0], roof - 0.43, { rise: roof - 0.43 });
+  });
+  const course = (lip, base, top, tone) => {
+    mass.block(stack(0.48 + lip, 0.32 + lip), { base, top, tone, edges: false, soffit: true });
+  };
+  course(0.057, roof - 0.46, roof + 0.22, t.slate);
+  course(0.075, roof + 0.22, roof + 0.269, t.bronze);
+  course(0.048, cap - 0.32, cap - 0.22, t.masonry[2]);
+  course(0.114, cap - 0.06, cap + 0.024, t.precast);
+}
+
+// Keep the clapboards on a darker backing. Their cut ends disappear
+// under the flashing that climbs from the sill to the dormer eave.
+export function dormerCheeks(mass, { point, rect, band, length }, run, eaves, rise, head) {
+  const foot = eaves + rise * 0.24, depth = (head - foot) * run / rise;
+  const step = (head - foot) / 8;
+  for (const x of [0, length]) {
+    band(x - 0.033, x + 0.033, foot, head, 0.018, t.cornice, -depth);
+    for (let i = 1; i <= 8; i++) {
+      const a = point(x), b = point(x, -depth * i / 8);
+      mass.panel(x ? a : b, x ? b : a, foot + step * (i - 1) + 0.019, foot + step * i, t.lintel, 0.042);
+    }
+    const fold = d => rect(x - 0.087, x + 0.087, 0.115 - d, -0.092 - d);
+    mass.loft(fold(0), fold(depth), foot + 0.064, head + 0.064, t.slate, { cap: true });
+    band(x - 0.094, x + 0.094, foot, head, 0.086, t.lintel, -0.102);
+    band(x - 0.174, x + 0.174, head - 0.083, head, 0.123, t.cornice, -depth);
+  }
+  band(-0.074, length + 0.074, foot - 0.114, foot - 0.061, 0.368, t.windows[2], 0.244);
+  band(length / 2 - 0.078, length / 2 + 0.078, head + 0.723, head + 0.807, 0.159, t.bronze, -run * 0.65);
 }

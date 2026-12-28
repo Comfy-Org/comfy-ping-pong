@@ -8,7 +8,7 @@ import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
-import { rowDormer, yarmouthWall } from './Yarmouth.js';
+import { dormerCheeks, rowDormer, terraceHip, terraceStack, yarmouthWall } from './Yarmouth.js';
 import { gardenTower, originalStudio, studioPiers } from './GlassStudio.js';
 import { hallClerestory, studioCorner } from './WestCivic.js';
 import { westUpper, westWall } from './WestFront.js';
@@ -79,15 +79,17 @@ const dormers = new Map([
   [407403176, [0, 10]], [407402941, [1, 3]], [407401933, [1, 10]],
 ]);
 
-function houseRoof(mass, glass, wall, hip, id, eaves) {
+function houseRoof(mass, bricks, glass, wall, hip, id, eaves) {
   const [i, l, r, front, back, rise] = hip;
   const { rect } = wall(i);
   const w = r - l, d = back - front;
   const dx = w >= d ? d * 0.36 : w * 0.495;
   const dz = w >= d ? d * 0.495 : w * 0.36;
   const lower = rect(l, r, -front, -back);
-  mass.loft(lower, rect(l + dx, r - dx, -front - dz, dz - back),
-    eaves, eaves + rise, slate, { cap: true });
+  const upper = rect(l + dx, r - dx, -front - dz, dz - back);
+  mass.loft(lower, upper, eaves, eaves + rise, slate, { cap: true });
+  const terrace = id === 407403176;
+  if (terrace) terraceHip(mass, lower, dx, dz, eaves, rise);
   const ridge = rect(l + dx - 0.06, r - dx + 0.06, -front - dz + 0.06, dz - back - 0.06);
   mass.block(ridge, { base: eaves + rise - 0.08, top: eaves + rise + 0.09, tone: bronze, edges: false });
 
@@ -97,8 +99,14 @@ function houseRoof(mass, glass, wall, hip, id, eaves) {
     const t = (j + 0.68) / count;
     const x = l + w * (w >= d ? t : 0.44), z = -front - d * (w >= d ? 0.44 : t);
     const cap = eaves + rise + 0.78;
-    mass.block(rect(x - 0.48, x + 0.48, z + 0.32, z - 0.32), { base: eaves, top: cap, tone: brown });
-    mass.block(rect(x - 0.57, x + 0.57, z + 0.41, z - 0.41), {
+    const stack = (w, d) => rect(x - w, x + w, z + d, z - d);
+    mass.block(stack(0.48, 0.32), { base: eaves, top: cap, tone: brown });
+    if (terrace) {
+      // The last stack meets the end hip below the other three.
+      const fraction = Math.min((x - l) / dx, (r - x) / dx, (-front - z) / dz);
+      terraceStack(mass, bricks, stack, eaves + rise * fraction, cap);
+    }
+    mass.block(stack(0.57, 0.41), {
       base: cap - 0.22, top: cap + 0.06, tone: red, roof: slate, edges: false,
     });
     for (const dx of [-0.235, 0.235]) {
@@ -121,6 +129,7 @@ function houseRoof(mass, glass, wall, hip, id, eaves) {
     // Count in from the outer hip on the clipped Yarmouth row.
     const detailed = id === 407401933 ? j >= 4 : yarmouthWall(id, side);
     if (detailed) rowDormer(mass, gable, sill, head);
+    if (terrace) dormerCheeks(mass, gable, run, eaves, rise, head);
     sash(glass, gable, 0.82, 1.22, sill + 0.28, head - 0.15, j);
     gable.band(0.09, 1.55, sill + 0.18, sill + 0.28, 0.148, precast);
     for (const a of [0.115, 1.525]) gable.band(a - 0.06, a + 0.06, sill, head, 0.104, lintel);
@@ -179,7 +188,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
     });
   }
   if (!hip && !holes.length) roofSheets(decks, ring, top + 0.024, entrance);
-  if (hip) houseRoof(mass, glass, wall, hip, id, top);
+  if (hip) houseRoof(mass, bricks, glass, wall, hip, id, top);
 
   // Separate the tall spans from their lower wings without filling
   // courts or extending any ground-floor wall across the walk.
