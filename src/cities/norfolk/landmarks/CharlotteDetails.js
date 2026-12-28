@@ -4,7 +4,7 @@ const { bronze, cornice, lintel, recess, shop, silver, slate, tires, windows } =
 
 // Fold the canopy skin over the edge. The recessed lamps sit in the
 // middle of alternate soffit trays, clear of the longitudinal seams.
-function soffit({ band }, l, r, front, back, y, count) {
+export function soffit({ band }, l, r, front, back, y, count) {
   const pitch = (r - l) / count;
   band(l, r, y - 0.075, y + 0.024, front + 0.035, slate, front - 0.075);
   band(l, r, y - 0.036, y + 0.013, front + 0.054, silver, front + 0.03);
@@ -21,7 +21,7 @@ function soffit({ band }, l, r, front, back, y, count) {
 
 // The centre pair swings separately from the fixed sidelights.
 // Keep the rail, closer and push plates behind the existing pulls.
-function doorPair({ band, panel }, centre, pitch, depth, head, floor) {
+export function doorPair({ band, panel }, centre, pitch, depth, head, floor) {
   // A ribbed mat sits in a thin metal tray within the recess.
   const left = centre - pitch, right = centre + pitch;
   band(left, right, floor, floor + 0.009, depth + 1.16, silver, depth);
