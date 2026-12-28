@@ -70,20 +70,29 @@ function railAxis(f) {
 // Where the plaza brick continues onto a landing, frame the field
 // with limestone margins and a recessed joint against the clay.
 export function tier(f, parts, back, front, level, width, axis) {
-  const inset = 0.42, joint = 0.055;
+  // The south stairs open straight onto the plaza. Leave the upper end
+  // of that frame open so the bond runs right up to the last two courses.
+  const open = f.charlotte;
+  const inset = open ? 2 * PAVER : 0.42, joint = open ? 0.026 : 0.055;
   const outline = d => {
     const l = axis - width / 2 + d, r = axis + width / 2 - d;
-    return [f.at(back + d, l), f.at(back + d, r), f.at(front - d, r), f.at(front - d, l)];
+    const top = open ? back : back + d;
+    return [f.at(top, l), f.at(top, r), f.at(front - d, r), f.at(front - d, l)];
   };
   const field = outline(inset + joint);
   // Use the plaza's world grid across all three aisles. Cut out the
   // centre of the stone frame so there are no coplanar overlays.
   parts.brick.add(new Flat().shape(field).geometry(16 * PAVER), 0, level, 0);
-  parts.trim.add(new Flat().shape(outline(inset), [field]).geometry(), 0, level, 0);
-  stoneLanding(f, parts.flags, back, back + inset, level, width, axis);
+  const rim = outline(inset);
+  // Trace the open joint in one loop. A hole touching the outer edge
+  // would leave a degenerate triangle along the shared paving line.
+  const seal = open ? new Flat().shape([rim[0], field[0], field[3], field[2], field[1], ...rim.slice(1)])
+    : new Flat().shape(rim, [field]);
+  parts.trim.add(seal.geometry(), 0, level, 0);
+  if (!open) stoneLanding(f, parts.flags, back, back + inset, level, width, axis);
   stoneLanding(f, parts.flags, front - inset, front, level, width, axis);
   for (const side of [-1, 1]) {
-    stoneLanding(f, parts.flags, back + inset, front - inset, level, inset, axis + side * (width - inset) / 2);
+    stoneLanding(f, parts.flags, open ? back : back + inset, front - inset, level, inset, axis + side * (width - inset) / 2);
   }
 }
 
@@ -104,7 +113,10 @@ export function entranceStep(f, parts, back, front, end, level, y, rise, onTerra
     const slab = stairSlab(front, end, level, y, rise, width);
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
     if (front <= back) continue;
-    if ((f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
+    // Only the broad central aisle carries clay. Keep the outer flags
+    // whole between the cheeks and the dark stone under each divider.
+    const southAisle = f.charlotte && i === 3 && y === 0;
+    if (southAisle || ((f.corner || (onTerrace && y === 0)) && !granite)) tier(f, parts, back, front, level, width, axis);
     else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
 }
@@ -156,6 +168,7 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
       batch.add(casting([[h + bottom, width, len, 0, 0, slope], [h + top, width, len, 0, 0, slope]], 0.008),
         x, 0, z, f.turn);
     };
+    const n = Math.ceil(len / 1.84);
     if (f.grand) {
       // Set the dark plinth into the steps. Keep the projecting
       // shoulder inside the footprint of the existing divider.
@@ -166,12 +179,23 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
       // Cut the wedges down into the steps to close each sawtooth.
       beam(stone, 0.29, -0.16, 0.16);
       beam(trim, 0.27, 0.16, 0.19);
-      beam(cap, 0.34, 0.19, 0.26);
+      // Centre a capstone under each socket. Close the two half stones
+      // at the break in pitch, leaving the bed visible at the bay joints.
+      const bay = len / n;
+      for (let j = 0; j <= n; j++) {
+        const start = j === 0 ? 0 : (j - 0.5) * bay + 0.006;
+        const end = j === n ? len : (j + 0.5) * bay - 0.006;
+        const station = (start + end) / 2, d = end - start;
+        const [cx, cz] = f.at(a + station, offset);
+        cap.add(casting([
+          [0.19, 0.296, d, 0, 0, slope], [0.207, 0.34, d, 0, 0, slope],
+          [0.246, 0.34, d, 0, 0, slope], [0.26, 0.312, d - 0.014, 0, 0, slope],
+        ], 0.008), cx, y0 + slope * station, cz, f.turn);
+      }
     }
     beam(trim, 0.15, 0.77, 0.94);
     beam(rails, 0.175, 0.94, 1.005);
     beam(rails, 0.163, 0.79, 0.85);
-    const n = Math.ceil(len / 1.84);
     for (let j = i === 1 ? 0 : 1; j <= n; j++) {
       // Set sockets back from the nosing so their whole base bears on stone.
       const station = a + j * len / n;
@@ -314,11 +338,38 @@ function wing(f, side, parts, colliders, shadows, street) {
   });
 }
 
+// Cut the coping into short stones. Only the two end pieces turn
+// down the clipped corners of the ribbed trough. The open joints
+// reveal a continuous dark bed under the bevels.
+function troughCoping({ trim, cap }, x, z, turn, w, head) {
+  trim.add(casting([[0, w - 0.04, 0.86, 0, -0.42], [0.065, w - 0.04, 0.86, 0, -0.42]], 0.3),
+    x, head, z, turn);
+  const count = Math.max(1, Math.round(w / 1.35)), pitch = w / count;
+  for (let j = 0; j < count; j++) {
+    const l = j * pitch - w / 2 + 0.021, r = l + pitch - 0.042;
+    // Match the clipped ends of the casting below the overhang.
+    const a = j === 0 ? 0.21 : 0.008, b = j === count - 1 ? 0.21 : 0.008;
+    const outline = new THREE.Shape();
+    outline.moveTo(l + a, -0.026);
+    outline.lineTo(r - b, -0.026);
+    outline.lineTo(r, -0.026 + b);
+    outline.lineTo(r, 0.866 - b);
+    outline.lineTo(r - b, 0.866);
+    outline.lineTo(l + a, 0.866);
+    outline.lineTo(l, 0.866 - a);
+    outline.lineTo(l, -0.026 + a);
+    const slab = new THREE.ExtrudeGeometry(outline, {
+      depth: 0.062, bevelThickness: 0.014, bevelSize: 0.014, bevelSegments: 1,
+    });
+    cap.add(slab.rotateX(-Math.PI / 2), x, head + 0.014, z, turn);
+  }
+}
+
 // The street side of the Charlotte parapet steps down at each
 // stair. The heels stay on the retaining strip. Only the upper
 // troughs cantilever out over the brick verge, clear of the walk.
 export function charlotteWall(parts, point, first, length, turn, street, shadows) {
-  const { walls, cap, stone, trim, border } = parts;
+  const { walls, stone, trim, border } = parts;
   const count = Math.max(3, Math.round(length / 6.5)), pitch = length / count;
   for (let i = 0; i < count; i++) {
     const t = first + (i + 0.5) * pitch;
@@ -345,18 +396,19 @@ export function charlotteWall(parts, point, first, length, turn, street, shadows
     };
     course(trim, head - 0.14, head - 0.09, w - 0.04, 0.77, 0.38);
     course(stone, head - 0.09, head, w, 0.88, 0.41);
-    course(cap, head, head + 0.09, w, 0.92, 0.42);
+    troughCoping(parts, x, z, turn, w, head);
     course(trim, head + 0.09, head + 0.105, w - 0.32, 0.56, 0.48);
     const n = Math.ceil(w / 0.86), spacing = (w - 0.83) / n;
     for (let k = 0; k < n; k++) {
       const seed = t + 4.2 * k;
-      const [px, pz] = point(t + (k - (n - 1) / 2) * spacing, 0.54);
+      const [px, pz] = point(t + (k - (n - 1) / 2) * spacing, 0.452);
       const h = 0.26 + 0.06 * step + 0.078 * Math.sin(seed);
-      const crown = new THREE.IcosahedronGeometry(1, 1).scale(spacing * 0.8, h, 0.34);
+      const crown = new THREE.IcosahedronGeometry(1, 1).scale(spacing * 0.76, h, 0.276);
       border.add(tinted(crown, leafTints[k % 2 ? 4 : 0]), px, head + 0.14 + h * 0.42, pz, turn);
-      const [sx, sz] = point(t + (k - n / 2) * spacing, 0.71);
-      const spray = new THREE.IcosahedronGeometry(1, 0).scale(0.39, h * 0.82, 0.29);
-      border.add(tinted(spray, leafTints[(i + k) % 3]), sx, head + 0.18, sz, turn);
+      // Keep foliage behind the lip, including at both sloping returns.
+      if (k === 0) continue;
+      const [sx, sz] = point(t + (k - n / 2) * spacing, 0.643);
+      tuft(border, sx, head + 0.102, sz, 0.218 + 0.018 * Math.cos(seed), seed, k % 3 ? null : flagColors[4]);
     }
     shadows.pad(x, street, z, w - 0.22, 0.63, turn, 1.45, 0.47);
   }
