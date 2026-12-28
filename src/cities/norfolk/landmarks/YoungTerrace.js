@@ -1,6 +1,6 @@
 import { PlaneGeometry } from 'three';
 import { FRONTAGE } from '../materials.js';
-import { courtEntry, courtGable, courtTrim, rowDoors } from './LincolnRows.js';
+import { courtEntry, courtGable, courtTrim, lincolnFlight, rowDoors } from './LincolnRows.js';
 import { brickFace, face } from './StreetFront.js';
 import { brickPanel } from './parts.js';
 import { edgeFrame } from './Frontage.js';
@@ -314,6 +314,7 @@ function avenueEnd(mass, bricks, f, tone, dir, outline, lincoln) {
   // Keep the wall rail on the two northern rows parallel to the
   // outer guard. Tie the brackets to every fourth tread.
   if (lincoln) {
+    lincolnFlight(mass, f, at, rise, landing, edge);
     slope(0.136, 0.058, 0.912, 0.081);
     for (let i = 0; i <= 16; i += 4) {
       const u = at(i), y = (i + 1) * rise + 0.912;

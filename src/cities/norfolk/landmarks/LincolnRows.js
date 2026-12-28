@@ -47,6 +47,44 @@ function muntins({ panel, band }, x, y, w, h) {
   for (const u of [x - w / 4, x + w / 4]) panel(u - 0.022, u + 0.022, y, y + h, t.lintel, 0.129);
 }
 
+// Pick up the actual tread stations, including on the shortened Olney
+// row. The outer steel channel sits just beyond the cast tread ends
+// and dies into the fascia of the landing, inside the stair setback.
+export function lincolnFlight(mass, f, at, rise, landing, edge) {
+  const { band, rect } = f;
+  const foot = at(0), toe = at(16), pitch = at(1) - foot;
+  const span = (a, b) => [Math.min(a, b), Math.max(a, b)];
+  const channel = u => rect(...span(u - pitch * 0.16, u + pitch * 0.82), 1.28, 1.216);
+  mass.loft(channel(foot), channel(toe), 0.056, landing - 0.17, t.slate, { cap: true, soffit: true });
+  band(...span(foot - pitch * 0.27, at(1)), 0, 0.075, 1.306, t.tires, 0.046);
+  for (let i = 0; i < 16; i++) {
+    const u = at(i), y = (i + 1) * rise;
+    band(...span(u - 0.028 * Math.sign(pitch), u), y - 0.044, y, 1.264, t.lintel, 0.038);
+  }
+
+  // Tie the pickets together at the foot and turn the lower rail
+  // around the landing. Anchor the post shoes to the treads.
+  bar(mass, f, foot, rise + 0.14, toe, landing + 0.14, 0.046, 1.205, t.slate);
+  band(...span(toe, edge), landing + 0.117, landing + 0.163, 1.205, t.slate, 1.159);
+  band(edge - 0.023, edge + 0.023, landing + 0.117, landing + 0.163, 1.17, t.slate, 0.044);
+  for (const [u, y] of [[foot, rise], [at(8), 9 * rise], [toe, landing], [edge, landing]]) {
+    band(u - 0.044, u + 0.044, y, y + 1.044, 1.224, t.slate, 1.136);
+    band(u - 0.072, u + 0.072, y, y + 0.072, 1.252, t.tires, 1.108);
+    band(u - 0.056, u + 0.056, y + 1.044, y + 1.08, 1.236, t.slate, 1.124);
+  }
+
+  // Keep the full lower walk between the brick cheeks. A recessed
+  // light sits behind the drip edge of the upper slab.
+  const x = (toe + edge) / 2;
+  for (const u of [toe, edge]) {
+    band(u - 0.133, u + 0.133, 0, 0.198, 1.222, t.masonry[2], 1.15);
+    band(u - 0.158, u + 0.158, landing - 0.282, landing - 0.17, 1.237, t.precast);
+  }
+  band(x - 1.076, x + 1.076, landing - 0.096, landing - 0.012, 1.342, t.lintel, 1.265);
+  band(x - 0.203, x + 0.203, landing - 0.219, landing - 0.17, 0.753, t.slate, 0.415);
+  band(x - 0.157, x + 0.157, landing - 0.235, landing - 0.219, 0.705, t.shop, 0.463);
+}
+
 // Trim the stacked entries in the same frame as the cast landing
 // and open steel flight. Leave the lower stair-side wall unglazed.
 function gable(mass, glass, f, direction) {
@@ -62,10 +100,20 @@ function gable(mass, glass, f, direction) {
     const u = x + s * 0.809;
     const arm = d => f.rect(u - 0.034, u + 0.034, d, d - 0.103);
     mass.loft(arm(0.143), arm(1.1), 5.089, 5.44, t.bronze);
+    // Fold the two hip caps up to the flashing below the attic vent.
+    const seam = (r, d) => f.rect(x + s * r - 0.029, x + s * r + 0.029, d + 0.036, d - 0.043);
+    mass.loft(seam(1.11, 1.35), seam(0.28, 0.18), 5.56, 6.078, t.tires, { cap: true });
+    band(u - 0.074, u + 0.074, 5.026, 5.238, 0.109, t.slate, 0.016);
+    const rim = x + s * 1.11;
+    band(rim - 0.03, rim + 0.03, 5.49, 5.564, 1.311, t.precast, 0.048);
   }
+  band(x - 0.34, x + 0.34, 6.052, 6.119, 0.209, t.bronze);
+  band(x - 0.173, x + 0.173, 5.392, 5.43, 0.84, t.slate, 0.56);
+  band(x - 0.134, x + 0.134, 5.381, 5.392, 0.801, t.shop, 0.599);
   band(x - 1.115, x + 1.115, 5.49, 5.564, 1.373, t.precast, 1.311);
   for (const y of [0, 2.94]) {
     leaf(glass, f, x, y, -0.26, direction);
+    band(x - 0.716, x + 0.716, y + 2.371, y + 2.445, 0.072, t.precast, -0.304);
     const lamp = x + direction * 0.63;
     band(lamp - 0.064, lamp + 0.064, y + 1.74, y + 2.13, -0.19, t.bronze, -0.4);
     panel(lamp - 0.046, lamp + 0.046, y + 1.8, y + 2.07, t.shop, -0.179);
