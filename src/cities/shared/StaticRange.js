@@ -315,6 +315,13 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       lastInView = watched?.view === view ? cameraHit : undefined;
       // A single surviving range isn't tested again by the reverse search.
       if (hi === lo + 1) lastInView = firstInView;
+      // If the camera missed both ends, the light admitted them both.
+      // Save the full span for trim(), which still checks the live planes.
+      if (hi > lo + 1 && firstInView === false && lastInView === false && watched.sunRevision !== undefined) {
+        sunLo = lo;
+        sunHi = hi;
+        sunRevision = watched.sunRevision;
+      }
       preparedView = revision === undefined ? undefined : view;
       preparedRevision = revision;
       hadShadow = !!shadow;

@@ -3505,6 +3505,39 @@ test('a watched light includes offscreen casters only while shadows are enabled'
   stop();
 });
 
+test('shadow draws reuse both endpoints admitted only by the light until its planes move', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const positions = [0, 4, 8].flatMap(x => [x, 0, 0, x + 1, 0, 0, x, 1, 0]);
+  const wall = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  wall.castShadow = light.castShadow = true;
+  chunks.addStatic('wall', wall, { cullRanges: true, rangeSize: 1 });
+  const stop = chunks.watch(scene, camera, light);
+  camera.position.set(4, 0, 5);
+  camera.updateMatrixWorld();
+  aimSun(light, 4);
+  scene.onBeforeRender(null, scene, camera);
+  let checks = 0;
+  for (const plane of light.shadow.getFrustum().planes) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  const draw = (start, count) => {
+    checks = 0;
+    wall.onBeforeShadow(null, wall, camera, light.shadow.camera);
+    assert.deepEqual(wall.geometry.drawRange, { start, count });
+    wall.onAfterShadow(null, wall, camera, light.shadow.camera);
+    assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 9 });
+    return checks;
+  };
+  assert.equal(draw(0, 9), 0);
+  aimSun(light, 11); // Moved after the scene prepared the combined window.
+  assert.ok(draw(6, 3) > 0);
+  aimSun(light, 4);
+  assert.equal(draw(0, 9), 0);
+  stop();
+});
+
 test('repeat shadow trims reuse a stable range but follow light changes between draws', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
