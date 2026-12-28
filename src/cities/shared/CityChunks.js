@@ -177,6 +177,7 @@ export class CityChunks {
     installTier(this.parent, c, group, 'full', sizes);
     if (mid) installTier(this.parent, c, mid, 'detail', sizes);
     if (far) installTier(this.parent, c, far, 'detail', sizes);
+    if (c.ranges?.size === 0) c.ranges = null;
     c.result = result;
     // Builders can close over large, temporary geometry batches.
     c.build = c.load = c.request = c.rangeFilter = null;
@@ -213,10 +214,10 @@ export class CityChunks {
           if (anchor) rememberDistance(c, x, z, d, inRange, level);
         }
       }
-      // A light change cannot affect camera-only static ranges. Skip even
-      // their submission when this watcher already prepared the same tier.
+      // A light change cannot affect camera-only chunks without instances,
+      // even when none of their tiers needed a range update.
       // Newly installed chunks and manual updates have no saved revision.
-      if (c.cameraOnly && c.ranges && !c.instances && c.result) {
+      if (c.cameraOnly && !c.instances && c.result) {
         if (cameraRevision !== undefined && view === this._lastView && cameraRevision === c.cameraRevision &&
             level === c.level && inRange === c.inRange) continue;
         c.cameraRevision = cameraRevision;
@@ -389,7 +390,8 @@ function installTier(parent, c, root, role, sizes) {
   // addStatic already measured single batches. For mixed groups,
   // staticInstances just updated this tier's world matrices.
   if (c.ranges && !c.ranges.has(root)) {
-    c.ranges.set(root, installedRanges(root, c.rangeFilter, sizes, c.compact, c.rangePadding, !!c.instances));
+    const update = installedRanges(root, c.rangeFilter, sizes, c.compact, c.rangePadding, !!c.instances);
+    if (update) c.ranges.set(root, update);
   }
 }
 

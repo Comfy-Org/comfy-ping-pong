@@ -1584,6 +1584,46 @@ test('camera-only layers skip the shadow pass, keep order and restore on a camer
   assert.equal(row.count, 2);
 });
 
+test('a short static batch changes visibility only when its chunk does', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const mesh = new Mesh(new BoxGeometry());
+  mesh.castShadow = true;
+  chunks.addStatic('panel', mesh, { cullRanges: true });
+  let shown = mesh.visible;
+  const writes = [];
+  Object.defineProperty(mesh, 'visible', {
+    get: () => shown,
+    set(value) { shown = value; writes.push(value); },
+  });
+  const hit = new Box3(new Vector3(-1, -1, -1), new Vector3(1, 1, 1));
+  const miss = hit.clone().translate(new Vector3(10, 0, 0));
+  chunks.update(at(0), hit);
+  chunks.update(at(0), miss, hit);
+  chunks.update(at(0), miss);
+  chunks.update(at(0), hit);
+  assert.deepEqual(writes, [false, true]);
+});
+
+test('a short far tier leaves the near tier range active on return', async () => {
+  const near = new Mesh(wallRuns()), far = new Mesh(new BoxGeometry());
+  const chunks = new CityChunks(new Group(), [{
+    id: 'row', bounds, farAt: 20, cullRanges: true,
+    load: async () => ({}), build: () => ({ group: near, far }),
+  }]);
+  await chunks.preload();
+  const { ranges } = chunks.chunks.get('row');
+  assert.ok(ranges.has(near) && !ranges.has(far));
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(0), slice(0));
+  assert.equal(near.geometry.drawRange.count, 512 * 3);
+  chunks.update(at(30), slice(0));
+  assert.equal(far.visible, true);
+  chunks.update(at(0), slice(10));
+  assert.equal(far.visible, false);
+  assert.equal(near.visible, true);
+  assert.equal(near.geometry.drawRange.count, 3);
+});
+
 test('static ranges trim only whole triangle runs and include distant shadow casters', () => {
   const parent = new Group(), chunks = new CityChunks(parent, []);
   parent.position.x = 100;

@@ -309,6 +309,8 @@ export function installedRanges(root, select, rangeSize, compact, padding, world
     mesh.geometry = range.geometry;
     batches.push({ mesh, range });
   });
+  // Short roots and fully filtered groups need only chunk visibility.
+  if (!batches.length) return;
   return (view, shadow, pass) => {
     for (const { mesh, range } of batches) {
       const visible = range.update(view, shadow, pass);
