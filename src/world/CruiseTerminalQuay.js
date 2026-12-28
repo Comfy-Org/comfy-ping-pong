@@ -194,6 +194,97 @@ function serviceCourt(box,base,{shade,metal,dark,trim,panels}){
   box(trim,left,right,tip-.18,tip,pad+1.86,pad+1.96);
 }
 
+// The north annex wraps the end of the open service court. Keep the
+// outside stations of OSM 262476981. Estimate the notch from the light
+// roof in the rectified aerial and the two shutters from the ship view.
+function quayAnnex(frame,local,box,base,{metal,trim,shade,dark,membrane,cladding,shutter}){
+  const batch=frame.batch;
+  const west=19.68,leg=22.15,elbow=28.06,east=38.40;
+  const start=184,step=186.94,link=193.05,end=197.06;
+  const outline=[[west,step],[leg,step],[leg,link],[elbow,link],
+    [elbow,start],[east,start],[east,end],[west,end]];
+  const roof=membrane.clone();
+  roof.color.set('#616768');
+  const upper=6.36,head=4.81;
+  const wallFace=cladding.clone();
+  wallFace.color.set('#c9ced1');
+  // Put the door heads under the fixed link. The two clear spans
+  // miss its end posts at 184.24 and 192.95 on the berth elevation.
+  const portals=[[185.15,191.80],[193.49,196.58]];
+  const rail=shutter.clone();
+  rail.color.set('#a2acb1');
+  rail.emissive.set('#283138');
+  function bay(w,a,b){
+    w.box(dark,a,b,base,head,-.85,-.74);
+    // The registered berth slab continues beneath the shutter.
+    for(const x of [a,b]){
+      w.box(shade,x-.05,x+.05,base,head,-.76,-.12);
+      w.box(trim,x-.093,x+.093,base,head,-.16,.06);
+    }
+    for(let i=0;i<10;i++){
+      const y=.12+i*.46;
+      w.box(rail,a+.05,b-.05,y,y+.43,-.74,-.63);
+      w.panel(shade,a+.05,b-.05,y+.43,y+.46,-.69);
+    }
+    w.box(shade,a,b,4.49,head,-.70,.08);
+    w.box(metal,a-.15,b+.15,head,head+.14,-.18,.28);
+  }
+
+  // A graphite roof behind a thin silver coping. Turn the folded
+  // section at every corner, including the two inside corners.
+  const section=[[-.03,6.04],[.12,6.12],[.12,6.30],[.21,6.35],[.21,6.45],
+    [.05,6.45],[.05,6.92],[.14,6.97],[.14,7.09],[-.26,7.05],[-.26,6.35]];
+  const faces=[shade,metal,dark,trim,shade,metal,shade,trim,trim,dark];
+  const corners=outline.map(([x,d],i)=>{
+    const prev=outline.at(i-1),next=outline[(i+1)%outline.length];
+    const nx=Math.sign(next[1]-prev[1]),nd=-Math.sign(next[0]-prev[0]);
+    return section.map(([r,h])=>frame.point(x+nx*r,h,-d-nd*r));
+  });
+  for(let i=0;i<outline.length;i++){
+    const j=(i+1)%outline.length;
+    const w=local(...outline[i],...outline[j]);
+    const pier=(a,b)=>{
+      w.box(shade,a,b,base,.48,-.36,-.055);
+      w.box(wallFace,a,b,.48,head,-.36,0);
+    };
+    const berth=outline[i][0]===east && outline[j][0]===east;
+    let last=0;
+    if(berth){
+      for(const [lo,hi] of portals){
+        pier(last,lo-start);
+        bay(w,lo-start,hi-start);
+        last=hi-start;
+      }
+    }
+    pier(last,w.length);
+    w.box(wallFace,0,w.length,head,upper,-.36,0);
+    // Break the long blank walls into folded panels with a recessed
+    // upper course. Keep the ribbing continuous through the corners.
+    const count=Math.ceil(w.length/4.7);
+    for(let k=0;k<count;k++){
+      const a=k*w.length/count,b=(k+1)*w.length/count;
+      if(!berth){
+        w.box(wallFace,a+.08,b-.08,.51,4.42,0,.10);
+        w.box(shade,a+.08,b-.08,4.42,4.49,0,.105);
+      }
+      w.box(metal,a,a+.075,.48,6.12,-.05,.14);
+    }
+    faces.forEach((mat,k)=>batch.quad(mat,corners[i][k],corners[j][k],
+      corners[j][k+1],corners[i][k+1]));
+  }
+  // Drain each leg toward its centre. The connecting strip shares
+  // the same high edges at the two wall lines, with no roof over
+  // the open pocket facing the service court.
+  for(const [l,r,from] of [[west,leg,step],[leg,elbow,link],[elbow,east,start]]){
+    box(shade,l,r,from,end,upper-.12,upper);
+    const valley=(l+r)/2;
+    const point=(x,d)=>frame.point(x,x===valley?6.49:6.71,-d);
+    for(const x of [l,r]){
+      batch.quad(roof,point(x,from),point(x,end),point(valley,end),point(valley,from));
+    }
+  }
+}
+
 export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows){
   const {metal,shade,dark,trim,sidingMetal,plaza,membrane}=materials;
   const apron=.045, end=132, top=13.96;
@@ -206,12 +297,6 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
   panels.color.set('#cdd2d1');
   panels.emissive.set('#414854');
 
-  function flatRoof(l,r,a,b,y){
-    box(shade,l,r,a,b,y-.22,y);
-    box(membrane,l,r,a,b,y,y+.06);
-    for(const x of [l,r])box(trim,x-.075,x+.075,a,b,y-.09,y+.27);
-    for(const d of [a,b])box(trim,l,r,d-.075,d+.075,y-.09,y+.27);
-  }
   function ribbon(w,sill,head,pitch,pane){
     const n=Math.ceil(w.length/pitch);
     w.panel(pane,0,w.length,sill,head,.012);
@@ -791,58 +876,6 @@ export function buildTerminalQuay(batch,frame,local,solid,materials,quayWindows)
   }
   service.box(courses,0,service.length,bottom,serviceEave,-.58,0);
   serviceCourt(box,apron,{shade,metal,dark,trim,panels});
-  // The two recessed shutters sit under an independent low roof.
-  // Recess and head heights estimated from the dockside view.
-  const rear=local(38.4,197.06,19.68,197.06);
-  box(cladding,19.68,38.4,184,196.32,apron,6.47);
-  rear.box(cladding,0,rear.length,4.93,6.47,-.74,0);
-  rear.box(shade,0,rear.length,6.19,6.34,-.06,.11);
-  const recess=.54,halfDoor=2.125;
-  function rearPier(left,right){
-    rear.box(cladding,left,right,.44,4.93,-.74,0);
-    rear.box(shade,left,right,apron,.44,-.74,-.07);
-  }
-  let previous=0;
-  for(const center of [4,13]){
-    const a=center-halfDoor,b=center+halfDoor;
-    rearPier(previous,a);
-    rear.box(dark,a,b,4.8,4.93,-.74,.08);
-    rear.panel(shutter,a,b,apron,4.8,-recess);
-    rear.box(shade,a,b,4.53,4.80,-recess+.01,.035);
-    rear.box(metal,a,b,apron,.13,-recess,.04);
-    for(let i=1;i<10;i++)rear.panel(shade,a,b,i*.48,i*.48+.036,-recess+.01);
-    for(const u of [a,b])rear.box(metal,u-.065,u+.065,apron,4.93,-recess,.06);
-    previous=b;
-  }
-  rearPier(previous,rear.length);
-  flatRoof(19.68,38.4,184,197.06,6.47);
-  // The auxiliary roof is recessed behind a raised rim in the berth
-  // photo. Fit the two low roof curbs to the pale strip in the aerial.
-  const roofSkin=solid('#bfc6c7');
-  roofSkin.map=membrane.map;
-  roofSkin.userData.groundTiling=true;
-  box(roofSkin,19.76,38.32,184.08,196.98,6.53,6.56);
-  for(const x of [19.68,38.4]){
-    box(shade,x-.09,x+.09,184,197.06,6.56,7.03);
-    box(trim,x-.14,x+.14,183.88,197.18,7.03,7.12);
-    box(shade,x-.04,x+.04,184,197.06,apron,.44);
-    for(let i=0;i<5;i++){
-      const d=184.10+i*3.20;
-      box(metal,x-.08,x+.08,d-.067,d+.067,.44,6.46);
-    }
-  }
-  for(const d of [184,197.06]){
-    box(shade,19.59,38.49,d-.09,d+.09,6.56,7.03);
-    box(trim,19.82,38.26,d-.12,d+.12,7.03,7.12);
-  }
-  for(const x of [24.3,31.4]){
-    box(shade,x,x+2.25,189,191.35,6.56,6.92);
-    box(metal,x-.09,x+2.34,188.91,191.44,6.92,7.02);
-    box(dark,x+.21,x+2.04,189.28,191.06,7.02,7.06);
-  }
-  // Recess the shutter faces in shadow under a continuous head flashing.
-  rear.box(trim,0,rear.length,4.93,5.06,-.03,.28);
-  for(const u of [.11,6.48,10.54,18.61])
-    rear.box(metal,u-.085,u+.085,.44,6.18,0,.092);
+  quayAnnex(frame,local,box,apron,{metal,trim,shade,dark,membrane,cladding,shutter});
   return eaves;
 }

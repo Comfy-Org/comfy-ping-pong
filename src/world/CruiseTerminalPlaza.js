@@ -322,7 +322,12 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
   ground.floor(concrete,[...seam.toReversed(),corner(start,inner),corner(start,0),
     wharf[1],xy([-906.18,21.86]),xy([-908,23.55]),...wharf.slice(2,-1)],grade);
   const yard=sun.apply(pickupAsphalt(asphalt),channel);
-  ground.floor(yard,[wharf[0],corner(end,0),corner(end,inner),...seam,b],grade);
+  // The service slab turns in from the drive below the last span
+  // of the gallery. Stop the asphalt at the concrete throat and
+  // taper both ends back into the flat yard, inside the quay edge.
+  const sill=16.64;
+  const throat=[[end,inner],[end,sill],[309.2,sill],[308,inner]];
+  ground.floor(yard,[wharf[0],corner(end,0),...throat.map(([s,d])=>corner(s,d)),...seam,b],grade);
   // Continue the open structure past both ends of the painted drive.
   // Keep the original bay spacing along the drive so the joints in the
   // fascia still register with the pours and the gallery supports.
@@ -437,13 +442,35 @@ function berthDrive(batch,ground,edge,solid,iron,concrete,channel,asphalt){
         `);
     };
   }
-  // Taper the drive to a single lane through the parked lift frames.
-  // Stations are measured from the south corner of the berth. Keep both
-  // rows of wheels on level shoulders either side of the 4 m clear strip.
+  // Bring the two openings up to the 120 mm thresholds. Keep the
+  // gutter level outside both flares and register each slope with
+  // the same diagonal used for the rendered pavement.
+  const loadingRow=(s,t)=>{
+    const at=(d,h)=>edge.point(s,grade+t*(h-grade),-d);
+    return [at(inner,grade),at(15.44,.065),at(15.81,.12),at(sill,.12)];
+  };
+  let lastRow=loadingRow(309.2,0);
+  for(const [s,t] of [[310.31,1],[316.99,1],[317.62,0],[318.65,1],[321.77,1],[end,0]]){
+    const row=loadingRow(s,t);
+    for(let j=1;j<row.length;j++)
+      ground.quad(j===1?pan:apron,lastRow[j-1],row[j-1],row[j],lastRow[j]);
+    lastRow=row;
+  }
+  ground.floor(apron,[corner(308,inner),corner(309.2,inner),corner(309.2,sill)],grade);
+
   // Keep the crown on axis through the lift frames. Only the end pours
   // should fan out from the two flat end triangles.
-  const stations=[[start,3.52],[start+4,3.52],[229,3.52],[250,2],[307,2],
-    [end-4,3.52-4*1.52/(end-307)],[end,3.52]];
+  // Ease the painted shoulders into the narrow bridge section and
+  // open them back out alongside the two shutters. Keep the flat
+  // wheel tracks on either side of the four-metre through lane.
+  const stations=[[start,3.52],[start+4,3.52]];
+  for(const [a,b,from,to] of [[229,250,3.52,2],[307,end-4,2,3.52]]){
+    for(let i=0;i<=8;i++){
+      const t=i/8;
+      stations.push([a+(b-a)*t,from+(to-from)*t*t*(3-2*t)]);
+    }
+  }
+  stations.push([end,3.52]);
   function section(s,half){
     const point=(d,h=grade)=>edge.point(s,h,-d);
     // Drainage pan along the wharf and a narrow low channel along the

@@ -459,9 +459,12 @@ function roofEdge(batch,frame,bounds,{metal,dark,trim,membrane,web},west=false){
     [.435,.13,metal],[.49,.13,dark],[.49,0,metal],[.57,0,trim],
     [.57,.23,metal],[.24,.26,metal],
   ] : [
-    [0,.17],[-.16,.17,dark],[-.16,0,metal],[-.07,0,trim],[-.07,.145,metal],
-    [.40,.145,web],[.40,.205,dark],[.46,.205,dark],[.46,0,metal],
-    [.55,0,trim],[.55,.26,metal],[.24,.26,metal],
+    // The ship view shows a pale two-stage nose with a recessed
+    // blue-grey web. Return the lower flange under the hall lining.
+    [0,.17],[-.16,.17,dark],[-.16,.045,metal],[-.095,0,trim],[-.045,0,trim],
+    [-.045,.185,dark],[.02,.185,dark],[.06,.105,metal],[.38,.105,web],
+    [.41,.18,metal],[.46,.18,dark],[.46,0,metal],[.55,0,trim],
+    [.55,.26,metal],[.24,.26,metal],
   ];
   const spine=serviceFace;
   const profiles=section.map(([h,inset])=>{
@@ -492,7 +495,22 @@ function roofEdge(batch,frame,bounds,{metal,dark,trim,membrane,web},west=false){
       const face=[point(x0,z0,h),point(x1,z0,h),point(x1,z1,h),point(x0,z1,h)];
       batch.quad(mat,...(h===0?face:face.reverse()));
     }
-    if(!west)return faceStrip(l,r,back+inset,front-inset);
+    if(!west){
+      if(h===0)return faceStrip(l,r,back+inset,front-inset);
+      // The long roof is uninterrupted in the aerial. Estimate a
+      // shallow crown, with narrow drainage runs inside both copings.
+      // Hip both ends back to the existing folded perimeter height.
+      const mid=(l+r)/2,near=front-inset,far=back+inset;
+      const profile=[[l,0],[l+.33,-.035],[l+.64,-.035],[mid,.196],
+        [r-.64,-.035],[r-.33,-.035],[r,0]];
+      const row=(z,t)=>profile.map(([x,lift])=>point(x,z,h+lift*t));
+      let prev=row(near,0);
+      for(const next of [row(near-6,1),row(far+6,1),row(far,0)]){
+        for(let i=1;i<next.length;i++)batch.quad(mat,prev[i-1],prev[i],next[i],next[i-1]);
+        prev=next;
+      }
+      return;
+    }
     const strip=(x0,x1,z0,z1)=>canopyPanels(x0,x1,-z1,-z0,
       (a,b,near,far)=>faceStrip(a,b,-far,-near));
     const {outer,inner,start,end}=passengerSlot;
@@ -932,6 +950,8 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
         float aa=max(.002,fwidth(course));
         float lap=abs(fract(course+.5)-.5);
         float shade=1.-.45*exp(-max(0.,min(rim.x,rim.y))*2.4);
+        float pan=1.-smoothstep(.14,.20+fwidth(rim.x),abs(rim.x-.485));
+        shade*=1.-.29*pan*smoothstep(0.,6.,rim.y);
         float roll=.045*sin(floor(course)*4.7);
         float join=(1.-smoothstep(.0,.012+aa,lap))*.23*.012/(.012+aa);
         outgoingLight*=shade*(1.+(roll-join)*(1.-smoothstep(.15,.65,aa)));
