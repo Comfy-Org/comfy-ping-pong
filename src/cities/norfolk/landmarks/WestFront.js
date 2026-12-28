@@ -207,24 +207,8 @@ function studio(mass, glass, f, i, w, front) {
 
 // The gabled porch fits in the return beside the pedestrian link to York.
 function recreation(mass, glass, f, front, edge) {
-  const { length: w, band, rect, panel } = f;
-  if (front) {
-    const x = w / 2;
-    entry(glass, f, x, 5.6, 3.58, bronze);
-    for (const side of [-1, 1]) {
-      const t = x + side * 3.11;
-      band(t - 0.22, t + 0.22, 0, 3.72, 0.14, stationBrick);
-    }
-    band(x - 3.72, x + 3.72, 3.59, 4.65, 1.13, lintel);
-    const ridge = (a, b, d) => rect(x + a, x + b, d, 0);
-    mass.loft(ridge(-3.72, 3.72, 1.13), ridge(-0.04, 0.04, 1.13), 4.65, 6.86, lintel);
-    for (const s of [-1, 1]) {
-      const strip = t => ridge(t - 0.15, t + 0.15, 1.2);
-      mass.loft(strip(s * 3.8), strip(0), 4.59, 6.97, stationBrick, { cap: true });
-    }
-    hallPorch(mass, f, x);
-    return;
-  }
+  const { length: w, band, panel } = f;
+  if (front) return hallPorch(mass, glass, f);
   const n = Math.max(1, Math.round(w / 6.3)), pitch = w / n;
   for (let j = 0; j < n; j++) {
     const l = j * pitch + 0.52, r = l + pitch - 1.04;

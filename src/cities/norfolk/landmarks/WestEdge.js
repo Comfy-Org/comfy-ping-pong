@@ -163,7 +163,9 @@ export function westEdge(mass, bricks, b, glass, decks) {
         else start = tower.side;
         f = face(mass, start, end);
       }
-      brickFace(bricks, start, end, base || top, foot);
+      // The red brick continues past the porch roof on the entry wall.
+      const porch = loop === ring && id === 407401693 && i === entrance;
+      brickFace(bricks, start, end, porch ? top : base || top, foot);
       if (base && (tone === red || (tone === brick[0] && yarmouthWall(id, i)))) {
         brickFace(bricks, start, end, top, tone, base);
       }

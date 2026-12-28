@@ -96,7 +96,7 @@ export function mansardSeams(mass, { length, rect, band }, base, top) {
 
 // Ochre grilles beside the Juliet rails and narrow shadow lines
 // under the paired lights break up the tall rendered end walls.
-export function endBay({ band, panel }, x, y, side) {
+export function endBay({ band, panel }, x, y, head, side) {
   if (!side) {
     band(x - 0.94, x + 0.94, y + 0.56, y + 0.66, 0.151, t.precast);
     return;
@@ -107,7 +107,7 @@ export function endBay({ band, panel }, x, y, side) {
     const h = y + 0.94 + j * 0.106;
     panel(u - 0.166, u + 0.166, h, h + 0.052, t.masonry[1], 0.071);
   }
-  band(x - 0.98, x + 0.98, y + 2.72, y + 2.82, 0.23, t.precast);
+  band(x - 0.98, x + 0.98, head, head + 0.1, 0.23, t.precast);
 }
 
 // The York walk runs tight to the doors. Hang the deeper canopy from
