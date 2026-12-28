@@ -285,15 +285,30 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       shadows.pad(px, floor, pz, 0.56, 0.74, turn, 1.18);
       shadows.pad(px, floor, pz, 0.58, 0.65, turn, 0.32, 0.66);
       concrete.add(column.clone(), px, 0, pz, turn);
-      // The vertical returns stand proud of the upper fascia only.
-      // Carry the lower course and its reveal straight past the column.
+      // The deep fins end just below the fascia, leaving a dark
+      // underside over the lintel. Return the metal roof edge over
+      // each projecting head and tuck the floodlight shoe behind it.
       const [bx, bz] = at(u, 0.37);
-      concrete.add(casting([
-        [PIER_H + LINTEL + 0.03, 0.62, 0.64, 0, -0.075],
-        [PIER_H + LINTEL + 0.13, 0.68, 0.76, 0, 0],
-        [ROOF, 0.68, 0.76, 0, 0],
-      ], 0.04, [0.35, 0.82, 0.87]), bx, 0, bz, turn);
-      box(trim, u, 0.37, ROOF, 0.73, 0.085, 0.8);
+      const sill = PIER_H + LINTEL;
+      const rib = casting([
+        [sill - 0.056, 0.644, 0.71, 0, -0.026],
+        [sill - 0.032, 0.704, 0.784, 0, -0.012],
+        [sill + 0.024, 0.704, 0.784, 0, -0.012],
+        [sill + 0.042, 0.67, 0.75, 0, -0.018],
+        [ROOF - 0.058, 0.67, 0.75, 0, -0.018],
+        [ROOF - 0.026, 0.65, 0.72, 0, -0.028],
+      ], 0.026, [0.24, 0.43, 0.61, 0.85, 0.8, 0.41]);
+      // Set out the formwork vertically from the centre of the fin.
+      const uv = rib.attributes.uv;
+      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * 2 + 0.5, uv.getY(k));
+      concrete.add(rib, bx, 0, bz, turn);
+      trim.add(casting([
+        [ROOF - 0.026, 0.65, 0.72, 0, -0.028],
+        [ROOF + 0.018, 0.65, 0.72, 0, -0.028],
+        [ROOF + 0.027, 0.73, 0.8, 0, 0],
+        [ROOF + 0.068, 0.73, 0.8, 0, 0],
+        [ROOF + 0.085, 0.696, 0.771, 0, -0.008],
+      ], 0.012), bx, 0, bz, turn);
       flood(u);
     }
 

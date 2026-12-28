@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { castStone, concrete, concreteDeep, coping, travertine, hallDrape, hallScreenStone, granite, bowlLining, landingStone, stairStone } from '../materials.js';
 import { hallLobbyPlan } from '../interiors/hallLobbyPlan.js';
-import { Parts, roofSheets } from './parts.js';
+import { Parts, casting, roofSheets } from './parts.js';
 import { STREET } from './Podium.js';
 import { stairSlab } from './PlazaSteps.js';
 import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
@@ -806,6 +806,69 @@ function northDock(structure, facade, x0, x1, z0, pitch) {
 }
 
 /** A continuous arcade on the mapped rectangle. Its west front faces the pool. */
+// Return the arcade stone down to the clay on the two raised fronts.
+// Keep the upper cut flush with the paving and draw the foot back behind
+// the vein-cut leaves. The coping and facing share the same joints.
+function arcadeEdge({ panels, trim, caps }, x, z, turn, span, bays) {
+  const pitch = span / bays, c = Math.cos(turn), s = Math.sin(turn);
+  trim.box(span, FLOOR - 0.095, 0.041, x + s * 0.019, 0, z + c * 0.019, turn);
+  // Cut all the vertical joints into one piece so the mineral grain
+  // carries through the folds. The dark inner arris sits behind the face.
+  const cuts = [[0, 0.046, 0.58]];
+  for (let i = 0; i < bays; i++) {
+    const a = i * pitch, b = a + pitch;
+    cuts.push([a + 0.021, 0.067, 0.96], [b - 0.021, 0.067, 0.96], [b - 0.008, 0.054, 0.68]);
+    if (i + 1 < bays) cuts.push([b - 0.006, 0.043, 0.32], [b + 0.006, 0.043, 0.32], [b + 0.008, 0.054, 0.68]);
+    const u = (a + b - span) / 2;
+    const w = pitch - 0.014;
+    caps.add(casting([
+      [FLOOR - 0.12, w, 0.072, 0, 0.036],
+      [FLOOR - 0.102, w, 0.095, 0, 0.0475],
+      [FLOOR - 0.014, w, 0.095, 0, 0.0475],
+      [FLOOR, w - 0.018, 0.081, 0, 0.0405],
+    ], 0.005), x + u * c, 0, z - u * s, turn);
+  }
+  const face = new THREE.BoxGeometry(1, FLOOR - 0.31, 1, cuts.length - 1);
+  const p = face.attributes.position, colors = [];
+  for (let i = 0; i < p.count; i++) {
+    const [u, out, tone] = cuts[Math.round((p.getX(i) + 0.5) * (cuts.length - 1))];
+    p.setX(i, u - span / 2);
+    p.setZ(i, p.getZ(i) > 0 ? out : 0);
+    colors.push(tone, tone, tone);
+  }
+  face.computeVertexNormals();
+  face.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  panels.add(face, x, 0.17 + (FLOOR - 0.31) / 2, z, turn);
+}
+
+// The bench returns sit wholly on the existing plinth. Each rail shoe
+// bears on a full stone, including the two shorter end pieces.
+function seatWall({ panels, trim, caps }, x0, z, foot, head) {
+  const width = 1.4 - BENCH_DEPTH;
+  const pitch = (head - foot) / 3;
+  trim.box(3.68, RAIL_SILL - 0.084, width - 0.1, x0 - 1.85, 0, z);
+  for (let i = 0; i <= 3; i++) {
+    const left = i ? foot + (i - 0.5) * pitch : x0 - 3.8;
+    const right = i === 3 ? x0 - 0.095 : foot + (i + 0.5) * pitch;
+    const mid = (left + right) / 2, span = right - left - 0.014;
+    const toe = i === 0 ? 0.1 : 0;
+    const heel = i === 3 ? 0.042 : 0;
+    const length = span - toe + heel;
+    panels.add(casting([
+      [0.098, length - 0.028, width - 0.054, 0, 0],
+      [0.132, length, width, 0, 0],
+      [RAIL_SILL - 0.158, length, width, 0, 0],
+      [RAIL_SILL - 0.134, length - 0.032, width - 0.032, 0, 0],
+    ], 0.016), mid + (toe + heel) / 2, 0, z);
+    caps.add(casting([
+      [RAIL_SILL - 0.12, span, width + 0.074, 0, 0],
+      [RAIL_SILL - 0.094, span, width + 0.15, 0, 0],
+      [RAIL_SILL - 0.016, span, width + 0.15, 0, 0],
+      [RAIL_SILL, span - 0.028, width + 0.118, 0, 0],
+    ], 0.012), mid, 0, z);
+  }
+}
+
 export function buildChryslerHall(footprint, shadows, benches) {
   const xs = footprint.map((p) => p[0]);
   const zs = footprint.map((p) => p[1]);
@@ -878,10 +941,10 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // The closed ends of the plinth sit behind the last two column bays.
   const plinthWidth = inset + 2 * pitch;
   for (const side of [-1, 1]) {
-    const mid = x + side * (w - plinthWidth) / 2;
-    trim.box(plinthWidth, 0.17, 0.14, mid, 0, z1);
-    panels.box(plinthWidth, FLOOR - 0.29, 0.08, mid, 0.17, z1);
-    caps.box(plinthWidth, 0.12, 0.19, mid, FLOOR - 0.12, z1);
+    // Carry the south course across the end of the pool-side coping.
+    const overlap = side < 0 ? 0.095 : 0;
+    const mid = x + side * (w - plinthWidth + overlap) / 2;
+    arcadeEdge(structure, mid, z1, 0, plinthWidth + overlap, 10);
   }
   const groundAt = (px, pz) => {
     if (pz >= z1 && pz <= southSteps[0].end) {
@@ -959,13 +1022,6 @@ export function buildChryslerHall(footprint, shadows, benches) {
     }, projection);
     if (side > 0) ticketOffice(structure, facade, x, pz, turn, pitch);
   }
-  cladding(structure);
-  // The roof screens supply their own sweep coordinates. Add them
-  // after projecting the vertical cuts on the walls below.
-  hallRoof(structure, plan, shadows);
-  group.add(panels.mesh(travertine(), 'Travertine screens and ticket windows'));
-  foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback, bearings.plazaPitch, lights);
-  stairScreens(group, hallLobbyPlan({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 }));
   const colliders = [];
   const returnOffset = 21.7, wallOffset = returnOffset - BENCH_DEPTH / 2;
   for (const side of [-1, 1]) {
@@ -975,11 +1031,19 @@ export function buildChryslerHall(footprint, shadows, benches) {
     // against the steps and the walking limit exactly where they were.
     const wallZ = z + side * wallOffset;
     shadows.pad(x0 - 1.85, 0, wallZ, 3.7, 1.4 - BENCH_DEPTH, 0, 0.56, 0.52);
-    shade.box(3.7, RAIL_SILL - 0.12, 1.4 - BENCH_DEPTH, x0 - 1.85, 0, wallZ);
-    caps.box(3.9, 0.12, 1.55 - BENCH_DEPTH, x0 - 1.85, RAIL_SILL - 0.12, wallZ);
+    const length = d / 2 - 17;
+    arcadeEdge(structure, x0, z + side * (17 + length / 2), -Math.PI / 2, length, 8);
+    seatWall(structure, x0, wallZ, treads[0].edge + 0.26, treads.at(-1).edge);
     benches.push([x0 - 1.9, pz + side * 0.78, side]);
   }
 
+  cladding(structure);
+  // The roof screens supply their own sweep coordinates. Add them
+  // after projecting the vertical cuts on the walls below.
+  hallRoof(structure, plan, shadows);
+  group.add(panels.mesh(travertine(), 'Travertine screens and ticket windows'));
+  foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback, bearings.plazaPitch, lights);
+  stairScreens(group, hallLobbyPlan({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 }));
   group.add(hallRailings(facade, shadows, {
     x0, x1, z0, z1, inset, floor: FLOOR, gallery: GALLERY, rail, span, west: wing,
   }, {
