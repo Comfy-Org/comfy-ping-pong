@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { vehicleShadowTexture } from './VehicleShadow.js';
 import { ARCH_ROOM, BUS_SILVER, KINDS, PAINT, SEQ, VAN_WHITE, WORK_RACK_TOP, axles } from './Kinds.js';
 import { VehicleFinishes, ensureMaterials, finishesFor, mats, tyreTurning, vehiclePaint } from './Finishes.js';
-import { DETAIL, VehicleDetail } from './VehicleLOD.js';
+import { DETAIL, VehicleDetail, standsOff } from './VehicleLOD.js';
 import { OVERSHOOT, rideOf } from './Ride.js';
 import { LIT } from './geometry/Lamps.js';
 import { buildCar } from './geometry/Car.js';
@@ -35,8 +35,9 @@ import { LINING } from './geometry/Arches.js';
  * as it brakes and lean in a bend (Ride.js), close to, where it is seen to.
  *
  * Close to, a car is nine draw calls: contact shadow, body, glass, trim, lamps and four wheels.
- * Further off it is five, and far away two (VehicleLOD.js). Geometry is built once per kind and
- * paint once per colour, so a street of cars shares a handful of buffers.
+ * Further off it is five (a bus seven: its nose display is two of its own there), and far away
+ * two (VehicleLOD.js). Geometry is built once per kind and paint once per colour, so a street of
+ * cars shares a handful of buffers.
  *
  * Nothing on any vehicle is lettered or badged: plates and destination displays are blank.
  *
@@ -188,6 +189,14 @@ export function makeCar(i, opts = {}) {
   mid.lights.name = 'lamps:mid';
   sprung.add(mid.body, mid.glass, mid.trim, mid.lights);
   obj.only(1, mid.body, mid.glass, mid.trim, mid.lights);
+  // And what stands off the body by the distance it is seen from (a bus's nose display): a mesh each, in the trim's
+  // metal or the lamps' light.
+  for (const part of g.mid.standing ?? []) {
+    const mesh = standsOff(part.of === 'lamps' ? new THREE.Mesh(part.geometry, lens) : solid(part.geometry, mats.trim), part);
+    mesh.name = `${part.name}:mid`;
+    sprung.add(mesh);
+    obj.only(1, mesh);
+  }
   // Far away: one mesh in this car's colour.
   const shell = hullFor(curbSedan ? 'curb-sedan' : kind, g.far, color);
   const far = solid(shell.running, opts.parked ? mats.hullParked : mats.hull);

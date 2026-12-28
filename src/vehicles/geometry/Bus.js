@@ -26,10 +26,10 @@ const PROUD = [0.004, 0.02, 0.05], FRAME = [0.012, 0.016, 0.03];
  * And 16 mm is two of that buffer's steps at 75 m, which is still not enough to keep a dark face behind a lit one at
  * every distance. So from the middle distance a surround is a frame round its panel (`holed`): its face is cut away
  * behind the panel, whose sides go through it along the frame's inner edge. What is behind the panel's face then is the
- * paint or the glass, 36 mm back or more (on the nose, where the paint leans back, by NOSE_LIFT's `display`). The nose's
- * surround also stops at the foot of its panel there. Close to it comes down 5 cm further, under the paint, which is 1 to
- * 12 mm over it: from 54 m on that foot came through the paint, a dark band under the display. So the nose's frame is
- * open below, a top and two legs, and each leg has a foot of its own.
+ * paint or the glass, 36 mm back or more (on the nose, where the paint leans back, as far as NOSE_LIFT's `display`
+ * says). The nose's surround also stops at the foot of its panel there. Close to it comes down 5 cm further, under the
+ * paint, which is 1 to 12 mm over it: from 54 m on that foot came through the paint, a dark band under the display. So
+ * the nose's frame is open below, a top and two legs, and each leg has a foot of its own.
  */
 const DISPLAY_LIFT = [0, 0.009, 0];
 /**
@@ -51,15 +51,22 @@ const DISPLAY_LIFT = [0, 0.009, 0];
  * the lit panel's face and 66 mm behind its top, and the legs of the surround run down into the paint, which is 1 mm over
  * their faces at the panel's foot. From the middle distance the paint came through the foot of the panel in places from
  * 70 m and through the feet of the legs from 58 m, and from far off, where there is no surround, through a third of the
- * panel at 200 m. So from the middle distance on the display is this much thicker, outwards, the frame as much as the
- * panel (the panel's face stays 15 mm out past the frame's): the paint is 44 mm behind the foot of the panel and 29 mm
- * behind the feet of the legs, and from far off 51 mm behind the panel, as it is behind the rest of the nose. (Thicker,
- * and not moved: the panel's underside has to reach back to the paint, and the backs stay in it.)
+ * panel at 200 m. So from far off the panel is this much thicker, outwards: the paint is 51 mm behind it, as it is behind
+ * the rest of the nose. (Thicker, and not moved: the panel's underside has to reach back to the paint.)
+ *
+ * From the middle distance the display was 30 mm thicker, frame and panel alike, which is what the far end of that range
+ * needs. But the range begins at 26 m, where a pixel is 22 mm: as a bus came or went past there its display jumped
+ * out or in by more than a pixel, and the shadow under it with it. Now the two are drawn thicker by the distance
+ * (`standsOff` in VehicleLOD.js): by DISPLAY_STEPS of the depth buffer wherever they are, and by the 1.3 mm that the
+ * paint is over the feet of the frame's legs as they are made (DISPLAY_SUNK), the panel as much as the frame. That
+ * is 5 mm at 26 m, a quarter of a pixel, and 40 mm at 80 m, where the display is as it is from far off. Each of the
+ * two is a draw of its own for that.
  */
 const NOSE_LIFT = {
   band: [0, 0, 0.041], panel: [0, 0.002, 0.041], bumper: [0, 0.009, 0.041], lamp: [0, 0.011, 0.081], signal: [0, 0, 0.02], back: [0, 0.008, 0],
-  display: [0, 0.03, 0.037],
+  display: [0, 0, 0.037],
 };
+const DISPLAY_STEPS = 5, DISPLAY_SUNK = 0.0013;
 /**
  * From far off the band is cut back to what is seen of it. Close to it is one length that passes behind the lamp panels, runs
  * down behind the bumper with the panels' feet and on under the turn signals. From far off it is cut round the panels: it
@@ -356,11 +363,17 @@ export function buildBus(k, level = 0) {
   fine.push(block(0.03, 0.9, 0.02, 0, 1.75, F + 0.03, seam)); // the screen is two panes
   // The displays show nothing: no route, no number, no place.
   // (From the middle distance a surround is a frame round its panel, and the nose's stops at its panel's foot: DISPLAY_LIFT.
-  // And from there on the nose's display is thicker, outwards, panel and frame alike, to stand clear of the paint: NOSE_LIFT.)
-  const framed = level === 1, brow = NOSE_LIFT.display[level];
-  if (framed) trim.push(holed(W * 0.82, 0.25, 0.03 + brow, 0, H - 0.295, F - 0.07 + brow / 2, '#0b0b0c', '+z', { x: [-W * 0.38, W * 0.38], y: [H - 0.42, H - 0.22] }));
-  else trim.push(block(W * 0.82, 0.3, 0.03, 0, H - 0.32, F - 0.07, '#0b0b0c'));
-  lights.push(block(W * 0.76, 0.2, 0.02 + brow, 0, H - 0.32, F - 0.05 + brow / 2, '#815429'));
+  // The nose's frame and panel are parts of their own there, which stand off the paint by the distance: NOSE_LIFT. And from
+  // far off the panel is thicker.)
+  const framed = level === 1, brow = NOSE_LIFT.display[level], standing = [];
+  const panel = block(W * 0.76, 0.2, 0.02 + brow, 0, H - 0.32, F - 0.05 + brow / 2, '#815429');
+  if (framed) {
+    const frame = holed(W * 0.82, 0.25, 0.03, 0, H - 0.295, F - 0.07, '#0b0b0c', '+z', { x: [-W * 0.38, W * 0.38], y: [H - 0.42, H - 0.22] });
+    standing.push({ name: 'surround', of: 'trim', parts: [frame], back: F - 0.085, deep: 0.03 }, { name: 'display', of: 'lamps', parts: [panel], back: F - 0.06, deep: 0.02 });
+  } else {
+    trim.push(block(W * 0.82, 0.3, 0.03, 0, H - 0.32, F - 0.07, '#0b0b0c'));
+    lights.push(panel);
+  }
   const lift = DISPLAY_LIFT[level];
   // (From far off the faces on the tail are further out: TAIL_LIFT.)
   const tail = Object.fromEntries(Object.entries(TAIL_LIFT).map(([layer, out]) => [layer, out[level]]));
@@ -493,7 +506,8 @@ export function buildBus(k, level = 0) {
   if (!near) {
     const still = wheelAt.map(([xx, zz, dual]) => wheelFar(k.r, k.tw, 'truck', { dual }).rotateY(xx < 0 ? Math.PI : 0).translate(xx, k.r, zz));
     parts.trim = merge([parts.trim, ...still]);
-    return { ...parts, ...lit };
+    // What stands off by the distance: { name, of, geometry, back, deep, steps, sunk }, `of` the mesh it would else be part of.
+    return { ...parts, ...lit, standing: standing.map(({ parts: own, ...part }) => ({ ...part, geometry: deform(merge(own), k), steps: DISPLAY_STEPS, sunk: DISPLAY_SUNK })) };
   }
   return {
     ...parts,

@@ -16,8 +16,9 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Box3, BufferGeometry, Color, DoubleSide, Group, Matrix4, Mesh, MeshPhongMaterial, PerspectiveCamera, Raycaster, ShaderLib, Vector3 } from 'three';
+import { Box3, BoxGeometry, BufferGeometry, Color, DoubleSide, Group, Matrix4, Mesh, MeshPhongMaterial, Object3D, OrthographicCamera, PerspectiveCamera, Raycaster, ShaderLib, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
+import { depthStep, standsOff } from '../src/vehicles/VehicleLOD.js';
 import { ARCH_ROOM, BUS_TRIM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, backDoorFoot, backDoors, doorFoot, doorHandles, doorLines, doorTop, flapHalf, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, slideTrack, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
 import { TURNING, VehicleFinishes, mats, tyreTurning, vehiclePaint } from '../src/vehicles/Finishes.js';
 import { Traffic } from '../src/vehicles/Traffic.js';
@@ -119,7 +120,8 @@ test('every kind builds at three levels of detail: sound geometry, inside its ow
       counts.push([meshes.length, meshes.reduce((sum, mesh) => sum + triangles(mesh.geometry), 0)]);
     }
     const [near, mid, far] = counts;
-    assert.ok(near[0] >= 8 && mid[0] === 4 && far[0] === 1, `${name}: draws ${counts.map((c) => c[0])}`);
+    // (A bus's nose display is two draws of its own from the middle distance, where it stands off its paint by the distance: standsOff.)
+    assert.ok(near[0] >= 8 && mid[0] === (k.bus ? 6 : 4) && far[0] === 1, `${name}: draws ${counts.map((c) => c[0])}`);
     assert.ok(mid[1] < near[1] * 0.6 && far[1] < mid[1] * 0.6 && far[1] < 2000, `${name}: triangles ${counts.map((c) => c[1])}`);
   }
 });
@@ -2124,20 +2126,20 @@ test('each of a bus’s displays is a lit face standing off its dark surround: t
   const span = (corners, axis) => [Math.min(...corners.map((c) => c[axis])), Math.max(...corners.map((c) => c[axis]))];
   // Each display's lit face: where it is looked at from and which way, how far it goes across and up, the part of the bus it
   // is on, and how far its surround goes past it each way. (The nose and the tail draw in, and a face there is narrower than
-  // it is made: the places stop short of its ends.) `behind` is the least that anything is behind the face from the middle
-  // distance and from far off: the paint of the nose, which leans back, is nearest it at its foot; on the side it is the
-  // glass. `out` is how much further out the surround's face is from the middle distance than close to: the side's is on
-  // the window band's frame, which stands 20 mm further off the glass from there, and the nose's is thicker by as much as
-  // its lit panel is. `narrower` is how far an edge may be from where it is close to: the nose narrows towards its
-  // end, and what stands further out on it is narrower, 6 mm at each side. And `slant` is how much of a panel's own side
-  // is seen from in front, between its face and the frame, at its left and right edges.
+  // it is made: the places stop short of its ends.) `behind` is the least that anything is behind the face at each level
+  // (on the nose, from the middle distance, it goes by the depth of one of the buffer's steps where it is seen from,
+  // `step`): the paint of the nose, which leans back, is nearest it at its foot; on the side it is the glass. `out` is
+  // how much further out the surround's face is from the middle distance than close to: the side's is on the window
+  // band's frame, which stands 20 mm further off the glass from there, and the nose's is thicker by `lift`, which goes by
+  // the distance it is seen from (below). And `slant` is how much of a panel's own side is seen from in front, between
+  // its face and the frame, at its left and right edges.
   const displays = {
     nose: { from: (u, v) => new Vector3(u, v, F + 0.5), to: new Vector3(0, 0, -1), right: new Vector3(1, 0, 0), across: [-k.W * 0.35, k.W * 0.35], up: [k.H - 0.42, k.H - 0.22],
-      by: (corners) => span(corners, 'z')[1] > F - 0.3 && span(corners, 'y')[1] > k.H - 0.6, rim: [0.08, 0.05], behind: [0.04, 0.05], out: [0.03, 0.03], narrower: 0.008, slant: 0.003 },
+      by: (corners) => span(corners, 'z')[1] > F - 0.3 && span(corners, 'y')[1] > k.H - 0.6, rim: [0.08, 0.05], behind: (level, step) => [0.005, 0.0135 + 5 * step, 0.05][level], out: (lift) => [lift - 0.0001, lift + 0.0001], slant: 0.003 },
     side: { from: (u, v) => new Vector3(x + 0.5, v, u), to: new Vector3(-1, 0, 0), right: new Vector3(0, 0, 1), across: [front - 2.5, front - 1.4], up: [head - 0.29, head - 0.11],
-      by: (corners) => span(corners, 'x')[1] > 1 && span(corners, 'y')[1] > head - 0.5 && span(corners, 'z')[1] > front - 2.7 && span(corners, 'z')[0] < front - 1.2, rim: [0.05, 0.04], behind: [0.035, 0.045], out: [0.019, 0.0205], narrower: 0.0003, slant: 0 },
+      by: (corners) => span(corners, 'x')[1] > 1 && span(corners, 'y')[1] > head - 0.5 && span(corners, 'z')[1] > front - 2.7 && span(corners, 'z')[0] < front - 1.2, rim: [0.05, 0.04], behind: (level) => [0.005, 0.035, 0.045][level], out: () => [0.019, 0.0205], slant: 0 },
     rear: { from: (u, v) => new Vector3(u, v, B - 0.5), to: new Vector3(0, 0, 1), right: new Vector3(1, 0, 0), across: [-0.19, 0.19], up: [k.H - 0.49, k.H - 0.31],
-      by: (corners) => span(corners, 'z')[0] < B + 0.3 && span(corners, 'y')[1] > k.H - 0.7, rim: [0.04, 0.04], behind: [0.035, 0.05], out: [0, 0], narrower: 0.0003, slant: 0 },
+      by: (corners) => span(corners, 'z')[0] < B + 0.3 && span(corners, 'y')[1] > k.H - 0.7, rim: [0.04, 0.04], behind: (level) => [0.005, 0.035, 0.05][level], out: () => [0, 0], slant: 0 },
   };
   const parts = [0, 1, 2].map((level) => drawn(car, level).filter((mesh) => mesh.name));
   const first = (near, origin, to, far = 0.8) => {
@@ -2145,17 +2147,32 @@ test('each of a bus’s displays is a lit face standing off its dark surround: t
     ray.far = far;
     return ray.intersectObjects(near, false);
   };
-  for (const level of [0, 1, 2]) {
+  // From the middle distance the nose's frame and its lit panel are parts of their own, drawn thicker by the distance they
+  // are seen from: by five of the depth buffer's steps there, and by the 1.3 mm that the paint is over the feet of the
+  // frame's legs as they are made (standsOff). `drawnFrom(far)` makes them as they are from that far ahead through the
+  // game's camera, as the renderer would, and gives the depth of one step there and how much thicker they are for it.
+  const STEPS = 5, SUNK = 0.0013, game = new PerspectiveCamera(50, 1, 0.05, 450);
+  const standing = parts[1].filter((mesh) => mesh.name === 'surround:mid' || mesh.name === 'display:mid');
+  assert.deepEqual(standing.map((mesh) => mesh.name).sort(), ['display:mid', 'surround:mid']);
+  const drawnFrom = (far) => {
+    game.position.set(0, k.H - 0.32, F + far);
+    game.lookAt(0, k.H - 0.32, F);
+    game.updateMatrixWorld(true);
+    for (const mesh of standing) mesh.onBeforeRender(null, null, game);
+    return { step: depthStep(game, far), lift: SUNK + STEPS * depthStep(game, far + 0.06) };
+  };
+  for (const [level, far] of [[0, 3], [1, 23], [1, 26], [1, 40], [1, 60], [1, 80], [2, 80]]) {
+    const { step } = drawnFrom(far);
     for (const [name, { from, to, across, up, by, behind }] of Object.entries(displays)) {
       const near = parts[level].map((mesh) => facesOf(mesh, by));
       // What is behind a lit face is this far behind it at the least. Close to it is the surround, 7 mm behind, or 15 on the
-      // nose. From the middle distance none of the surround is behind the face: there is the paint, 36 mm behind on the tail
-      // and 44 or more on the nose, or the glass. From far off there is no surround at all: the paint is behind the face,
-      // 50 mm or more, or the glass, 46.
-      const least = [0.005, ...behind][level];
+      // nose. From the middle distance none of the surround is behind the face: there is the paint, 36 mm behind on the tail,
+      // or the glass; on the nose, 14 mm and five of the buffer's steps, wherever it is seen from. From far off
+      // there is no surround at all: the paint is behind the face, 50 mm or more, or the glass, 46.
+      const least = behind(level, step);
       let places = 0;
       for (let u = across[0] + 0.015; u < across[1] - 0.01; u += 0.04) for (let v = up[0] + 0.015; v < up[1] - 0.01; v += 0.03) {
-        const hits = first(near, from(u, v), to), [face, next] = hits, at = `level ${level}, the ${name} display, ${u.toFixed(2)} across and ${v.toFixed(2)} up`;
+        const hits = first(near, from(u, v), to), [face, next] = hits, at = `level ${level} from ${far} m, the ${name} display, ${u.toFixed(2)} across and ${v.toFixed(2)} up`;
         assert.equal(kind(face), 'lit', `${at}: first is ${face?.object.name}`);
         if (level === 0) assert.equal(kind(next), 'surround', `${at}: ${next?.object.name} is behind the face`);
         else assert.ok(hits.every((hit) => kind(hit) !== 'surround'), `${at}: the surround is behind the face`);
@@ -2168,7 +2185,10 @@ test('each of a bus’s displays is a lit face standing off its dark surround: t
   }
   // (A hit on a part's face, and not on one of its sides, which slant where the body draws in.)
   const flat = (hit, to) => Math.abs(hit.face.normal.dot(to)) > 0.995;
-  for (const [name, { from, to, right, across, up, by, rim, out: further, narrower, slant }] of Object.entries(displays)) {
+  // (All that follows is from where the middle distance begins, 26 m, and from where it ends: the nose's from both.)
+  for (const far of [26, 80]) for (const [name, { from, to, right, across, up, by, rim, out, slant }] of Object.entries(displays)) {
+    if (far === 80 && name !== 'nose') continue;
+    const further = out(drawnFrom(far).lift), narrower = 0.0003;
     const [close, mid] = [0, 1].map((level) => parts[level].map((mesh) => facesOf(mesh, by)));
     // From the middle distance the surround is the frame it is close to. Straight at it, all over it and a little way round
     // it: what is seen first is the lit face, the surround or neither, as it is close to; and where it is the surround, that
@@ -2181,8 +2201,8 @@ test('each of a bus’s displays is a lit face standing off its dark surround: t
       // the face's own side, where the frame is closed on the face.)
       const deep = under.find((hit) => kind(hit) === 'surround' && hit.distance - is.distance > 0.002);
       if (kind(is) === 'lit') assert.ok(!deep, `${at}: the surround is behind the face, ${((deep?.distance - is.distance) * 1000).toFixed(2)} mm`);
-      // (A place on the very edge of a face may go either way: then both are to be had within a third of a millimetre, or
-      // within `narrower` across, at both distances.)
+      // (A place on the very edge of a face may go either way: then both are to be had within a third of a millimetre, at both
+      // distances.)
       const round = (near) => [[-narrower, 0], [narrower, 0], [0, -0.0003], [0, 0.0003]].map(([du, dv]) => kind(first(near, from(u + du, v + dv), to)[0]));
       assert.ok(kind(is) === kind(was) || (round(mid).includes(kind(was)) && round(close).includes(kind(is))), `${at}: ${kind(is)} from the middle distance and ${kind(was)} close to`);
       const faces = kind(is) === 'surround' && kind(was) === 'surround' && flat(is, to) && flat(was, to), moved = faces ? was.distance - is.distance : further[0];
@@ -2196,21 +2216,21 @@ test('each of a bus’s displays is a lit face standing off its dark surround: t
     const upward = new Vector3(0, 1, 0), edges = { left: [right, -1, across[0]], right: [right, 1, across[1]], foot: [upward, -1, up[0]], head: [upward, 1, up[1]] };
     if (name === 'nose') delete edges.foot;
     const meets = (origin, way) => { const [hit] = first(mid, origin, way); return { kind: kind(hit), distance: hit?.distance }; };
-    for (const [edge, [way, out, limit]] of Object.entries(edges)) {
+    for (const [edge, [way, outward, limit]] of Object.entries(edges)) {
       const upright = edge === 'left' || edge === 'right', run = upright ? [Math.max(up[0], foot) + 0.012, up[1] - 0.012] : [across[0] + 0.012, across[1] - 0.012];
       const place = (along, off) => (upright ? from(off, along) : from(along, off));
-      const { looks, sides, ends } = lookUnder({ meets, place, to, way, out, limit, run, face: 'lit', ground: 'surround', name: `the ${name} display’s ${edge} edge` });
+      const { looks, sides, ends } = lookUnder({ meets, place, to, way, out: outward, limit, run, face: 'lit', ground: 'surround', name: `from ${far} m, the ${name} display’s ${edge} edge` });
       assert.ok(looks > 1700 && sides > 600 && sides < looks - 600, `the ${name} display’s ${edge} edge: ${sides} of ${looks} looks met the face or its side`);
       // And the surround ends there: it does not go in under the face. Straight at the edge, a tenth of a millimetre at a
       // time from 12 mm inside it: where the face or its side is first, none of the surround is 2 mm behind it.
       // And the frame begins where the face's side goes into it: past the face's edge no more of that side is seen than its
-      // `slant` (the nose narrows towards its end, so the sides of a panel on it lean out as they go back: 3 mm over the
-      // 15 mm from the panel's face to the frame's).
+      // `slant` (the nose narrows towards its end, so the sides of a panel on it lean out as they go back: 3 mm from the
+      // panel's face to the frame's).
       let lit = 0, widest = 0;
       for (const { along, at } of ends) {
         let side = 0;
         for (let off = -0.012; off < 0.0005; off += 0.0001) {
-          const [hit, ...under] = first(mid, place(along, at + out * off), to), deep = under.find((next) => kind(next) === 'surround' && next.distance - hit.distance > 0.002);
+          const [hit, ...under] = first(mid, place(along, at + outward * off), to), deep = under.find((next) => kind(next) === 'surround' && next.distance - hit.distance > 0.002);
           if (kind(hit) !== 'lit') continue;
           assert.ok(!deep, `the ${name} display’s ${edge} edge, ${along.toFixed(3)} along and ${(off * 1000).toFixed(1)} mm out: the surround is ${((deep?.distance - hit.distance) * 1000).toFixed(2)} mm behind the face`);
           lit++;
@@ -2226,53 +2246,66 @@ test('each of a bus’s displays is a lit face standing off its dark surround: t
   // behind its top, and the frame's sides run down into the paint. From the middle distance that is too near, where the
   // depth buffer's steps are up to 8 mm, and from far off it is nearer than one step: the paint came through the foot of
   // the face in places from 70 m, through the feet of the frame's sides from 58 m, and from 200 m through a third of the
-  // face. From the middle distance on the display is thicker, outwards, the frame as much as the face: everywhere on the
-  // face the paint is 40 mm behind it or more, right down to its foot and out to its ends, and 50 mm from far off, as it
-  // is behind the other parts of the nose; and it is 25 mm or more behind the frame. (And no more than they need.)
+  // face. From far off the face is thicker, outwards: the paint is 50 mm behind it or more, right down to its foot and out
+  // to its ends, as it is behind the other parts of the nose. And from the middle distance the frame and the face are
+  // thicker by five of the buffer's steps wherever they are seen from, and by what the paint is over the frame as it is
+  // made: so the paint is five steps behind the frame where the frame goes into it, and never as little as the buffer
+  // mistakes (three and a half steps were seen to be); and 15 mm more than that behind the face. (And no more than they
+  // need: 5 mm thicker where the middle distance begins, a quarter of a pixel there, where it was 30.)
   const { from, to, across, up, by } = displays.nose;
-  const clear = [0, 1, 2].map((level) => {
-    const near = parts[level].map((mesh) => facesOf(mesh, by)), gaps = { lit: [], surround: [] };
+  const views = [[0, 3], [1, 23], [1, 26], [1, 40], [1, 60], [1, 74], [1, 80], [2, 80]];
+  const clear = views.map(([level, far]) => {
+    const { step, lift } = drawnFrom(far);
+    const near = parts[level].map((mesh) => facesOf(mesh, by)), gaps = { level, far, step, lift, lit: [], surround: [] };
     for (let u = -k.W * 0.42; u < k.W * 0.42; u += 0.0113) for (let v = up[0] + 0.0005; v < up[1] + 0.05; v += 0.0037) {
       const hits = first(near, from(u, v), to), [face] = hits, paint = hits.find((hit) => kind(hit) === 'other');
       if ((kind(face) === 'lit' || kind(face) === 'surround') && flat(face, to) && paint) gaps[kind(face)].push(paint.distance - face.distance);
     }
-    return Object.fromEntries(Object.entries(gaps).map(([part, list]) => [part, { places: list.length, least: Math.min(...list), most: Math.max(...list) }]));
+    const sum = (list) => ({ places: list.length, least: Math.min(...list), most: Math.max(...list) });
+    return { ...gaps, lit: sum(gaps.lit), surround: sum(gaps.surround) };
   });
-  const gapsFound = JSON.stringify(clear, (key, value) => (typeof value === 'number' && !Number.isInteger(value) ? Number((value * 1000).toFixed(2)) : value));
-  assert.ok(clear.every(({ lit }) => lit.places > 7000) && clear[0].surround.places > 2000 && clear[1].surround.places > 2000 && clear[2].surround.places === 0, gapsFound);
-  assert.ok(clear[0].lit.least > 0.0135 && clear[0].lit.least < 0.015 && clear[0].surround.least < 0.002, `close to: ${gapsFound}`);
-  assert.ok(clear[1].lit.least > 0.04 && clear[1].lit.least < 0.047 && clear[1].surround.least > 0.025 && clear[1].surround.least < 0.032, `from the middle distance: ${gapsFound}`);
-  assert.ok(clear[2].lit.least > 0.05 && clear[2].lit.least < 0.054, `from far off: ${gapsFound}`);
+  for (const { level, far, step, lift, lit, surround } of clear) {
+    const found = `level ${level} from ${far} m, where a step is ${(step * 1000).toFixed(2)} mm: the paint is ${(lit.least * 1000).toFixed(2)} mm or more behind the face at ${lit.places} places, and ${(surround.least * 1000).toFixed(2)} mm or more behind the frame at ${surround.places}`;
+    assert.ok(lit.places > 7000 && (level === 2 ? surround.places === 0 : surround.places > 2000), found);
+    if (level === 0) assert.ok(lit.least > 0.0135 && lit.least < 0.015 && surround.least < 0.002, found);
+    if (level === 1) assert.ok(Math.abs(lit.least - 0.01393 - lift) < 0.0002 && surround.least > 5 * step && surround.least < 5 * step + 0.0003, found);
+    if (level === 2) assert.ok(lit.least > 0.05 && lit.least < 0.054, found);
+  }
+  const thicker = Object.fromEntries(clear.filter(({ level }) => level === 1).map(({ far, lift }) => [far, lift]));
+  assert.ok(thicker[26] > 0.005 && thicker[26] < 0.0056 && thicker[23] < thicker[26] && thicker[80] > 0.039 && thicker[80] < 0.04, JSON.stringify(thicker));
   // The foot of the nose's display is closed. Looking up under it from in front, at 45°, at places inside it and a
   // millimetre or a few above its foot: the underside of the lit panel is met, all along it; and from the middle distance,
   // under each side of the frame, that side's foot. (Close to, the frame's sides go on down into the paint. And the panel
-  // is thicker towards the front, not moved: its underside has to reach back to the paint.)
-  for (const level of [0, 1, 2]) {
+  // is thicker towards the front, not moved, however far off it is: its underside has to reach back to the paint.)
+  // (A leg's foot is looked for 2 mm behind the leg's face: from 26 m all but 4 mm of it is in the paint, as it is close to.)
+  for (const [level, far] of [[0, 3], [1, 26], [1, 80], [2, 80]]) {
+    const { lift } = drawnFrom(far), legs = level === 1;
     const near = parts[level].map((mesh) => facesOf(mesh, by)), look = new Vector3(0, 1, -1).normalize(), met = { lit: 0, surround: 0 };
     for (let u = -0.99; u < 0.99; u += 0.0097) for (const above of [0.001, 0.002, 0.003, 0.004]) {
-      const part = Math.abs(u) < 0.91 ? 'lit' : Math.abs(u) > 0.932 && level === 1 ? 'surround' : null;
+      const part = Math.abs(u) < 0.91 ? 'lit' : Math.abs(u) > 0.932 && legs ? 'surround' : null;
       if (!part) continue;
-      const [hit] = first(near, new Vector3(u, up[0] + above, F - 0.045).addScaledVector(look, -0.5), look);
-      assert.ok(kind(hit) === part && Math.abs(hit.point.y - up[0]) < 1e-4, `level ${level}, ${u.toFixed(3)} across and ${above * 1000} mm above the foot: ${kind(hit)} is met from below, ${hit?.point.y.toFixed(4)} up`);
+      const [hit] = first(near, new Vector3(u, up[0] + above, part === 'lit' ? F - 0.045 : F - 0.057 + lift - above).addScaledVector(look, -0.5), look);
+      assert.ok(kind(hit) === part && Math.abs(hit.point.y - up[0]) < 1e-4, `level ${level} from ${far} m, ${u.toFixed(3)} across and ${above * 1000} mm above the foot: ${kind(hit)} is met from below, ${hit?.point.y.toFixed(4)} up`);
       met[part]++;
     }
-    assert.ok(met.lit > 700 && met.surround === (level === 1 ? 48 : 0), `level ${level}: ${JSON.stringify(met)}`);
+    assert.ok(met.lit > 700 && met.surround === (legs ? 48 : 0), `level ${level} from ${far} m: ${JSON.stringify(met)}`);
   }
   // And the frame is thicker, not moved: its legs go back into the paint as far up as they do close to. Looking across the
   // nose from beside it, at heights from the foot of the display to half-way up it and from just behind where the frame's
-  // face is close to back to the paint: the leg's outer side is met, at both distances.
-  for (const level of [0, 1]) {
+  // face is close to back to the paint: the leg's outer side is met, close to and from each end of the middle distance.
+  for (const [level, far] of [[0, 3], [1, 26], [1, 80]]) {
+    drawnFrom(far);
     const near = parts[level].map((mesh) => facesOf(mesh, by)), across = new Vector3(-1, 0, 0);
     let met = 0;
     for (let v = up[0] + 0.01; v < up[0] + 0.1; v += 0.01) {
       const [paint] = first(near, new Vector3(1.03, v, F + 0.5), to).filter((hit) => kind(hit) === 'other');
       for (let depth = 0.057; depth < paint.distance - 0.5 - 0.002; depth += 0.002) {
         const [hit] = first(near, new Vector3(1.4, v, F - depth), across);
-        assert.ok(kind(hit) === 'surround' && Math.abs(hit.face.normal.x) > 0.9, `level ${level}, ${v.toFixed(2)} up and ${(depth * 1000).toFixed(0)} mm into the nose: ${kind(hit)} is met from beside the display`);
+        assert.ok(kind(hit) === 'surround' && Math.abs(hit.face.normal.x) > 0.9, `level ${level} from ${far} m, ${v.toFixed(2)} up and ${(depth * 1000).toFixed(0)} mm into the nose: ${kind(hit)} is met from beside the display`);
         met++;
       }
     }
-    assert.ok(met > 40, `level ${level}: ${met} places on the leg’s side`);
+    assert.ok(met > 40, `level ${level} from ${far} m: ${met} places on the leg’s side`);
   }
   // The nose's surround comes down 5 cm past the foot of its face, and close to all of that is under the paint: 12 mm under
   // it at the bottom and 1 mm where the face begins. From the middle distance the surround stops at the foot of the face,
@@ -2289,6 +2322,114 @@ test('each of a bus’s displays is a lit face standing off its dark surround: t
     return { dark, places };
   });
   assert.ok(under[0].places > 400 && under[0].dark === under[0].places && under[1].dark === 0, `under the paint below the nose display: ${JSON.stringify(under)}`);
+});
+
+// (A part that lies close on another has two bad sizes to choose from at a level of detail that is drawn over a range: as
+// it is close to, the two flicker through each other at the far end; thick enough for the far end, it jumps out by all of
+// that where the level changes. A bus's nose display was 30 mm thicker from the middle distance, which begins at 26 m,
+// where a pixel is 22 mm.)
+test('a part that stands off by the distance is thicker by so many of the depth buffer’s steps where it is seen from, and no more: its back stays where it was, whichever way it faces and whatever it is on; and a bus’s nose display is two of them from the middle distance', () => {
+  const game = new PerspectiveCamera(50, 1, 0.05, 450);
+  // A step of the buffer goes by the square of the distance, and by the near plane: 0.8 mm at 26 m from the game's camera,
+  // 7.6 mm at 80 m; half that from a camera whose near plane is twice as far off; and the same everywhere for a camera
+  // without perspective.
+  assert.ok(Math.abs(depthStep(game, 26) - 0.000806) < 2e-6 && Math.abs(depthStep(game, 80) - 0.00763) < 2e-5, `${depthStep(game, 26)}, ${depthStep(game, 80)}`);
+  assert.ok(Math.abs(depthStep(game, 80) / depthStep(game, 40) - 4) < 1e-9);
+  const coarse = new PerspectiveCamera(50, 1, 0.1, 450);
+  assert.ok(Math.abs(depthStep(coarse, 60) / depthStep(game, 60) - 0.4999) < 1e-3);
+  const plan = new OrthographicCamera(-50, 50, 50, -50, 1, 201);
+  assert.ok(depthStep(plan, 10) === depthStep(plan, 150) && Math.abs(depthStep(plan, 10) - 200 / 2 ** 24) < 1e-12);
+
+  // A slab 31 mm deep with its back 1.25 m along each axis in turn, in a group that is moved and turned, and a different
+  // size each way; and then mirrored; and then twice the size across, three times as tall and half as long again. Seen
+  // from 5 m, from each end of the middle distance and from further than any level is drawn: in the group's own space
+  // its back is where it was, its face is further out by five steps and what it was sunk by, or by `most`, in metres of
+  // the world; and it is no other size or anywhere else. Its place in the world is the group's and its own.
+  const STEPS = 5, SUNK = 0.001, MOST = 0.1, back = 1.25, deep = 1 / 32, own = new Box3(), within = new Matrix4(), centre = new Vector3(), eye = new Vector3();
+  let looks = 0;
+  for (const along of ['x', 'y', 'z']) for (const [mirror, size] of [[1, 1], [-1, 1], [-1, 2]]) {
+    const sizes = { x: 0.5, y: 0.25, z: 0.375, [along]: deep }, slab = new BoxGeometry(sizes.x, sizes.y, sizes.z);
+    slab.translate(...['x', 'y', 'z'].map((axis) => (axis === along ? back + deep / 2 : 0.25)));
+    const mesh = standsOff(new Mesh(slab), { back, deep, steps: STEPS, sunk: SUNK, along, most: MOST }), group = new Group();
+    assert.notEqual(mesh.onBeforeRender, Object3D.prototype.onBeforeRender);
+    group.position.set(3, 1, -7);
+    group.rotation.set(0.2, 0.7, -0.1);
+    const scale = { x: mirror * size, y: size * size * 0.75, z: size * 0.75 };
+    group.scale.set(scale.x, scale.y, scale.z);
+    group.add(mesh);
+    group.updateMatrixWorld(true);
+    slab.computeBoundingBox();
+    const made = slab.boundingBox.clone();
+    made.getCenter(centre).applyMatrix4(group.matrixWorld);
+    for (const [far, aside] of [[5, 0], [26, 0], [80, 0], [80, 0.5], [400, 0]]) {
+      // (`aside` turns the camera away from the slab: the buffer goes by how far in front of the camera it is, which is less.)
+      game.position.copy(centre).add(eye.set(0.3, 0.2, 1).normalize().multiplyScalar(far));
+      game.lookAt(centre);
+      game.rotateY(aside);
+      game.updateMatrixWorld(true);
+      const thicker = Math.min(MOST, SUNK + STEPS * depthStep(game, far * Math.cos(aside)));
+      for (let again = 0; again < 2; again++) {
+        mesh.onBeforeRender(null, null, game);
+        own.copy(made).applyMatrix4(mesh.matrix);
+        const at = `along ${along}, mirrored ${mirror}, size ${size}, from ${far} m and ${aside} aside`;
+        for (const axis of ['x', 'y', 'z']) {
+          const face = axis === along ? made.max[axis] + thicker / Math.abs(scale[axis]) : made.max[axis];
+          assert.ok(Math.abs(own.min[axis] - made.min[axis]) < 1e-12 && Math.abs(own.max[axis] - face) < 1e-9, `${at}: ${axis} from ${own.min[axis]} to ${own.max[axis]}, and ${face} was looked for`);
+        }
+        within.multiplyMatrices(group.matrixWorld, mesh.matrix);
+        assert.ok(within.elements.every((value, i) => Math.abs(value - mesh.matrixWorld.elements[i]) < 1e-12), `${at}: its place in the world`);
+        looks++;
+      }
+      if (far === 400) assert.equal(thicker, MOST);
+    }
+    // And through a camera without perspective it is as thick everywhere.
+    plan.position.copy(centre).add(eye.set(0, 100, 0));
+    plan.lookAt(centre);
+    plan.updateMatrixWorld(true);
+    mesh.onBeforeRender(null, null, plan);
+    own.copy(made).applyMatrix4(mesh.matrix);
+    assert.ok(Math.abs(own.max[along] - made.max[along] - (SUNK + STEPS * 200 / 2 ** 24) / Math.abs(scale[along])) < 1e-9, `along ${along}: ${own.max[along] - made.max[along]} thicker in plan`);
+  }
+  assert.equal(looks, 90);
+
+  // A bus's nose display, from the middle distance: its dark surround and its lit panel are such parts, a mesh each, and
+  // nothing else of any vehicle's is. They are drawn at that level and at no other. The surround is in the metal of the
+  // trim and casts a shadow, as the trim does; the panel is in the light of the lamps, whatever they are in, and casts
+  // none. Every bus has them of the same shapes.
+  const standing = (car) => { const found = []; car.obj.traverse((o) => { if (o.isMesh && (o.name === 'surround:mid' || o.name === 'display:mid')) found.push(o); }); return found.sort((a, b) => a.name.localeCompare(b.name)); };
+  const named = (car, name) => { let found; car.obj.traverse((o) => { if (o.name === name) found = o; }); return found; };
+  for (const name of CAR_KINDS) {
+    const car = makeCar(2, { kind: name }), parts = standing(car);
+    assert.equal(parts.length, KINDS[name].bus ? 2 : 0, `${name}: ${parts.map((mesh) => mesh.name)}`);
+    if (!parts.length) continue;
+    const [display, surround] = parts;
+    assert.ok(display.name === 'display:mid' && surround.name === 'surround:mid');
+    for (const mesh of parts) assert.notEqual(mesh.onBeforeRender, Object3D.prototype.onBeforeRender, `${mesh.name}: asks nothing of the renderer`);
+    // (They ride on the body, as the trim they stand on does, and lean and bounce with it.)
+    for (const mesh of parts) assert.ok(mesh.parent === named(car, 'trim:mid').parent, `${mesh.name} is on ${mesh.parent.name || mesh.parent.type}, and the trim on ${named(car, 'trim:mid').parent.type}`);
+    for (const level of [0, 1, 2]) for (const mesh of parts) assert.equal(drawn(car, level).includes(mesh), level === 1, `${mesh.name} at level ${level}`);
+    assert.ok(surround.material === named(car, 'trim:mid').material && surround.castShadow && surround.receiveShadow, 'the surround is in the trim’s metal, and in the sun');
+    assert.ok(display.material === named(car, 'lamps:mid').material && !display.castShadow, 'the panel is in the lamps’ light');
+    const other = standing(makeCar(5, { kind: name }));
+    assert.ok(other[0].geometry === display.geometry && other[1].geometry === surround.geometry, 'two buses share the shapes');
+    // Nothing of the display is left in the trim or the lamps there: no corner in the surround's dark or the panel's light
+    // on the nose over the screen. (Twice over, the one behind would be the one that is not made thicker.)
+    const { L, H } = KINDS[name];
+    for (const [mesh, colour] of [[named(car, 'trim:mid'), '#0b0b0c'], [named(car, 'lamps:mid'), '#815429']]) {
+      const { position, color } = mesh.geometry.attributes, want = new Color(colour);
+      let left = 0;
+      for (let i = 0; i < position.count; i++) {
+        const there = position.getZ(i) > L / 2 - 0.1 && position.getY(i) > H - 0.5 && Math.abs(position.getX(i)) < 1.1;
+        if (there && Math.abs(color.getX(i) - want.r) < 1e-3 && Math.abs(color.getY(i) - want.g) < 1e-3 && Math.abs(color.getZ(i) - want.b) < 1e-3) left++;
+      }
+      assert.equal(left, 0, `${mesh.name}: ${left} corners of the display’s are in it`);
+    }
+    // And they are as they are close to until they are drawn: the panel's face is 20 mm in front of its back, the surround's 30.
+    for (const [mesh, depth] of [[display, 0.02], [surround, 0.03]]) {
+      const box = new Box3().setFromBufferAttribute(mesh.geometry.attributes.position);
+      assert.ok(Math.abs(box.max.z - box.min.z - depth) < 1e-6 && mesh.scale.z === 1 && mesh.position.z === 0, `${mesh.name}: ${box.max.z - box.min.z} deep`);
+    }
+  }
 });
 
 test('a box truck’s door glass is over everything drawn under it: the dark of the cab, the seats, and whoever is driving', () => {
