@@ -3,6 +3,7 @@ import { FRONTAGE } from '../materials.js';
 import { strips } from '../plan.js';
 import { Massing } from '../geometry.js';
 import { around, face } from './StreetFront.js';
+import { bar, fanlight } from './NorthTrim.js';
 
 export const epworthId = 408624618;
 const { stone, cornice, slate, masonry, windows, bronze, lancet, recess, tires, silver, patina } = FRONTAGE;
@@ -109,20 +110,30 @@ function gable(mass, rock, f, x, half, run, eave, rise) {
 // Cut the passage out of each wall. The arch has a real soffit and
 // returns into the shade of the porch, with no steps on the sidewalk.
 function arcade(mass, rock, f, x, half, bottom, spring, r, depth) {
+  const rim = Math.min(0.36, half - r - 0.02);
   for (const side of [-1, 1]) {
     const a = x + side * r, b = x + side * half;
-    f.band(Math.min(a, b), Math.max(a, b), bottom, spring, 0.08, trim, -depth);
+    const left = Math.min(a, b), right = Math.max(a, b);
+    if (bottom === 0) {
+      rock.block(f.rect(left, right, 0.08, -depth), { top: spring, tone: granite, edges: false });
+      for (const y of [0, 0.34, 1.9]) {
+        f.band(left, right, y, y + (y ? 0.13 : 0.34), 0.12, y ? stone : cornice, -depth);
+      }
+    } else f.band(left, right, bottom, spring, 0.08, trim, -depth);
     const centre = a + side * 0.22;
     f.band(centre - 0.24, centre + 0.24, spring - 0.15, spring, 0.2, stone, -depth);
   }
-  archHead(mass, rock, f, x, spring, r, Math.min(0.36, half - r - 0.02), half, -depth);
+  archHead(mass, rock, f, x, spring, r, rim, half, -depth, bottom === 0);
 }
 
-function turret(mass, rock, x, z, r, y, h) {
+function turret(mass, rock, x, z, r, y, h, courses = []) {
   const circle = w => Array.from({ length: 12 }, (_, i) =>
     [x + w * Math.cos(i * Math.PI / 6), z + w * Math.sin(i * Math.PI / 6)]);
   rock.block(circle(r), { base: y, top: h, tone: granite, edges: false });
   for (const t of [y, h - 0.27]) mass.block(circle(r + 0.09), { base: t, top: t + 0.27, tone: stone, edges: false });
+  for (const [base, top] of courses) {
+    mass.block(circle(r + 0.08), { base, top, tone: stone, edges: false });
+  }
   mass.loft(circle(r + 0.08), circle(0.05), h, h + r * 2.62, stone, { cap: true });
 }
 
@@ -148,7 +159,7 @@ export function epworthWalls(ring) {
 // Lay the granite shoulders and sandstone arch around a real opening.
 // Carry the inner curve back to the glazing or through to the open
 // bell chamber. Both materials share the same horizontal cuts.
-function archHead(mass, rock, f, x, spring, radius, rim, half, back) {
+function archHead(mass, rock, f, x, spring, radius, rim, half, back, entrance = false) {
   const outer = radius + rim;
   const section = (sign, a, b, front) => {
     const u = x + sign * a, v = x + sign * b;
@@ -163,9 +174,46 @@ function archHead(mass, rock, f, x, spring, radius, rim, half, back) {
     const wallCut = h => section(sign, span(outer, h), half, 0);
     for (let i = 1; i < cuts.length; i++) {
       const a = cuts[i - 1], b = cuts[i];
-      mass.loft(stoneCut(a), stoneCut(b), spring + a, spring + b, i % 3 ? trim : stone);
+      mass.loft(stoneCut(a), stoneCut(b), spring + a, spring + b, !entrance && i % 3 === 0 ? stone : trim);
       rock.loft(wallCut(a), wallCut(b), spring + a, spring + b, granite);
     }
+  }
+  if (!entrance) return;
+  // The joints radiate from the spring line and turn into the soffit.
+  // Leave a full stone at the crown, between the two central cuts.
+  for (let j = 1; j < 15; j++) {
+    const a = Math.PI * j / 15;
+    const at = r => [x + r * Math.cos(a), spring + r * Math.sin(a)];
+    bar(mass, f, ...at(radius), ...at(outer), 0.018, 0.144, FRONTAGE.roofs[1]);
+    const [u, y] = at(radius - 0.006);
+    f.band(u - 0.01, u + 0.01, y - 0.01, y + 0.01, 0.138, FRONTAGE.roofs[1], back);
+  }
+  const key = half => f.rect(x - half, x + half, 0.185, 0.11);
+  mass.loft(key(radius * 0.1), key(outer * 0.101), spring + radius - 0.016,
+    spring + outer + 0.04, stone, { cap: true, soffit: true });
+}
+
+// Both returns of the tower porch and the smaller entrance up Boush
+// have paired timber leaves. Keep the threshold flat through the turn.
+function entranceDoors(mass, f, x, half, spring) {
+  const { band, panel } = f;
+  round(mass, f, x, spring, half, 0.053, bronze);
+  round(mass, f, x, spring, half - 0.095, 0.069, lancet);
+  fanlight(mass, f, x, spring, half - 0.085, bronze, 0.123);
+  band(x - half, x + half, 0, spring, 0.058, tires);
+  band(x - half, x + half, 0, 0.037, 0.19, cornice);
+  for (const side of [-1, 1]) {
+    const u = x + side * half / 2, edge = x + side * half;
+    const l = u - half / 2, r = u + half / 2;
+    band(l + 0.012, r - 0.012, 0.04, spring - 0.045, 0.078, bronze, 0.05);
+    band(edge - 0.065, edge + 0.065, 0.035, spring, 0.145, stone);
+    for (const [a, b] of [[0.22, 0.81], [0.98, spring - 0.23]]) {
+      band(l + 0.14, r - 0.14, a, b, 0.098, FRONTAGE.hotelGlass[0], 0.075);
+      panel(l + 0.18, r - 0.18, a + 0.04, b - 0.04, tires, 0.105, bronze);
+      panel(l + 0.22, r - 0.22, a + 0.08, b - 0.08, bronze, 0.112, FRONTAGE.hotelGlass[0]);
+    }
+    const pull = x + side * 0.089;
+    band(pull - 0.021, pull + 0.021, 0.91, 1.27, 0.142, FRONTAGE.shop, 0.075);
   }
 }
 
@@ -218,7 +266,21 @@ function westFront(mass, rock, f, centre, top) {
     shaft(mass, f, centre + d, 4.49, 8.22, 0.19);
     if (Math.abs(d) < 2) band(centre + d - 0.14, centre + d + 0.14, 8.22, 9.67, 0.12, trim, -0.23);
   }
-  for (const [y, h, tone] of [[0, 0.56, recess], [0.93, 1.09, stone], [4.21, 4.49, trim], [5.39, sill, stone]]) {
+  // The two low openings sit only below the central pair of sashes.
+  // Break the granite footing at the jambs and splay it back at the sill.
+  for (const [a, b] of [[left, centre - 1.04], [centre - 0.14, centre + 0.14], [centre + 1.04, right]]) {
+    rock.block(rect(a, b, 0.18, -0.04), { top: 0.81, tone: granite, edges: false });
+    rock.loft(rect(a, b, 0.18, -0.04), rect(a, b, 0.1, -0.04), 0.81, 0.93, granite);
+  }
+  for (const side of [-1, 1]) {
+    const u = centre + side * 0.59;
+    panel(u - 0.45, u + 0.45, 0, 0.93, tires, 0.02, recess);
+    for (let j = -2; j <= 2; j++) {
+      const t = u + 0.15 * j;
+      band(t - 0.014, t + 0.014, 0, 0.93, 0.1, bronze, 0.06);
+    }
+  }
+  for (const [y, h, tone] of [[0.93, 1.09, stone], [4.21, 4.49, trim], [5.39, sill, stone]]) {
     band(left, right, y, h, 0.18, tone, -0.52);
   }
   // Blind bull's-eye with a granite centre set behind the stone rim.
@@ -229,11 +291,10 @@ function westFront(mass, rock, f, centre, top) {
   const entry = face(mass, point(right, -0.34), point(length, -0.34));
   const mid = entry.length / 2;
   arcade(mass, rock, entry, mid, mid, 0, 2.24, 1.03, 0.93);
-  entry.panel(mid - 1.08, mid + 1.08, 0, 3.56, bronze, -0.88, tires);
-  entry.band(mid - 0.035, mid + 0.035, 0, 2.43, -0.8, stone, -0.91);
+  entranceDoors(mass, face(mass, entry.point(0, -0.93), entry.point(entry.length, -0.93)), mid, 1.03, 2.24);
   wall(right, length, 3.63, top, -0.34);
   for (const d of [-0.54, 0.54]) light(mass, entry, mid + d, 5.52, 8.36, 0.39, lancet);
-  for (const y of [4.21, 9.42, top - 0.22]) entry.band(0, entry.length, y, y + 0.22, 0.19, trim, -0.43);
+  for (const y of [4.21, 9.42, top - 0.22]) entry.band(0, entry.length - 0.41, y, y + 0.22, 0.19, trim, -0.43);
 }
 
 function tower(mass, rock) {
@@ -248,9 +309,20 @@ function tower(mass, rock) {
     for (const a of [0, w + 1.84]) {
       rock.block(f.rect(a, a + w - 1.84, 0, -0.93), { top: 4.16, tone: granite, edges: false });
     }
-    for (const t of [-0.56, 0.56]) light(mass, f, w + t, 4.91, 5.98, 0.37, windows[0]);
     for (const d of [-opening - 0.22, opening + 0.22]) shaft(mass, f, w + d, 0, 2.43, 0.14);
-    light(mass, f, w, 7.31, 9.09, 0.73, slate);
+    // Two square-headed lights below a single one with a blind arch.
+    for (const [u, sill, head] of [[w - 0.54, 4.81, 6.34], [w + 0.54, 4.81, 6.34], [w, 7.62, 9.14]]) {
+      f.panel(u - 0.46, u + 0.46, sill, head, bronze, 0.033);
+      f.panel(u - 0.37, u + 0.37, sill + 0.07, head - 0.08, slate, 0.05, windows[1]);
+      f.panel(u - 0.027, u + 0.027, sill, head, bronze, 0.062);
+      f.panel(u - 0.4, u + 0.4, head - 0.49, head - 0.43, bronze, 0.066);
+      for (const d of [-0.46, 0.46]) f.band(u + d - 0.08, u + d + 0.08, sill, head, 0.16, stone);
+    }
+    round(mass, f, w, 9.32, 0.72, 0.15, trim);
+    round(rock, f, w, 9.32, 0.48, 0.17, granite);
+    for (const [y, r] of [[4.64, 1.19], [6.34, 1.17], [7.45, 0.68], [9.14, 0.69]]) {
+      f.band(w - r, w + r, y, y + 0.18, 0.21, trim);
+    }
   });
   const courses = [4.13, 6.84, 10.79, 14.66];
   for (const y of courses) tier(w + 0.12, y, y + 0.32, trim);
@@ -350,19 +422,31 @@ export function epworth(mass, { ring, top }) {
     west.point(west.length, -1.4), ...nave.slice(8)], { top, tone: granite, roof: slate });
   const side = face(mass, ring[0], ring[1]);
   const north = face(mass, ring[5], ring[6]), nx = north.length / 2;
+  // Stop the north courses inside the corner pier. The west door
+  // sits back from the survey line and exposes their ends otherwise.
   for (const [f, l, r] of [[south, 0, south.length - 2 * porch.w],
-    [side, 0, side.length], [north, 0, north.length]]) {
+    [side, 0, side.length], [north, 0.72, north.length]]) {
     for (const y of [0.62, 1.09, 4.21, 6.87, 9.86]) {
       f.band(l, r, y, y + (y === 4.21 ? 0.32 : 0.17), 0.065, y === 4.21 ? trim : stone);
     }
-    f.band(l, r, 0, 0.54, 0.12, recess);
+    if (f === south) {
+      rock.block(f.rect(l, r, 0.12, -0.06), { top: 0.62, tone: granite, edges: false });
+    } else f.band(l, r, 0, 0.54, 0.12, recess);
   }
   // The return walls close the shaded passage inside the tower.
   for (const i of [4, 5]) {
     const f = face(mass, nave[i], nave[i + 1]);
-    f.panel(0, f.length, 0, 4.12, tires, 0.04);
-    f.panel(1.55, 4, 0, 2.83, bronze, 0.09);
-    f.band(2.72, 2.81, 0, 2.83, 0.13, stone);
+    const mid = f.length / 2;
+    entranceDoors(mass, f, mid, 1.1, 2.43);
+    for (const side of [-1, 1]) {
+      const u = mid + side * 1.27;
+      shaft(mass, f, u, 0, 2.43, 0.12);
+    }
+    round(mass, f, mid, 2.43, 1.43, 0.028, trim);
+    for (const y of [0.24, 1.9]) {
+      f.band(0, mid - 1.17, y, y + 0.13, 0.09, stone);
+      f.band(mid + 1.17, f.length, y, y + 0.13, 0.09, stone);
+    }
   }
   tower(mass, rock);
   const wx = 13.45, sx = 13.69;
@@ -393,7 +477,8 @@ export function epworth(mass, { ring, top }) {
   for (const f of [hall, vestibule, side]) f.band(0, f.length, top - 0.27, top, 0.28, trim);
   const base = rect(-256.8, 260.9, 2.94, 2.87);
   mass.loft(base, rect(-256.8, 260.9, 0.12, 0.12), top, top + 3.5, tile);
-  turret(mass, rock, -289.06, 234.74, 0.56, 0, top + 1.48);
+  turret(mass, rock, -289.06, 234.74, 0.56, 0, top + 1.48,
+    [[0.27, 0.47], [1.9, 2.03], [4.21, 4.53], [9.42, 9.64]]);
   turret(mass, rock, -260.19, 258.49, 0.82, 0, top + 1.48);
 
   // World-metre UVs keep the granite courses level across the gables,

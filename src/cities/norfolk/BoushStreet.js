@@ -821,7 +821,7 @@ function abbeyFrontage(runs, { brick, walks, grass, kerbs, asphalt, mass }) {
 // The church has two Boush entrances. Continue the school gutter to
 // the corner and ease the carriageway out between the two landings.
 // The curb stones stop on either side of each flush apron.
-function epworthWalk(runs, { brick, walks, downtown, borders }, turf, kerbs, asphalt, mass) {
+function epworthWalk(runs, { brick, walks, downtown, borders, landings }, turf, kerbs, asphalt, mass) {
   const at = z => {
     const lane = runs.find(r => z >= r.start && z < r.end && r.centre(z) > -306);
     const t = Math.max(0, Math.min(1, (z - 238) / 5, (254 - z) / 5));
@@ -839,6 +839,16 @@ function epworthWalk(runs, { brick, walks, downtown, borders }, turf, kerbs, asp
   for (const [a, b] of [[237.72, 254.46], [258.34, 264.85]]) {
     const stations = line(a, b);
     sidewalkCurb(mass, stations, 0.34);
+    // Follow each granite cut with a shallow concrete pan. Keep its
+    // outer edge inside the paint and break it at the two flush sills.
+    for (let i = 1; i < stations.length; i++) {
+      const start = stations[i - 1], end = stations[i];
+      const joint = (p, inset, d) => [p(d)[0], p(d)[1] + inset];
+      const pan = (gap, d) => [joint(start, gap, d), joint(start, gap, 0),
+        joint(end, -gap, 0), joint(end, -gap, d)];
+      mass.loft(pan(0, -0.23), pan(0.009, -0.217), 0, 0.012, FRONTAGE.roofs[1], { cap: true });
+      mass.loft(pan(0.009, -0.17), pan(0.009, -0.035), 0.012, 0.028, FRONTAGE.roofs[3], { cap: true });
+    }
     borders.push({ stations, width: 0.34 });
     const first = at(a + 0.18), last = at(b - 0.18);
     const inner = line(a + 0.76, b - 0.76);
@@ -852,14 +862,24 @@ function epworthWalk(runs, { brick, walks, downtown, borders }, turf, kerbs, asp
   // Carry the corner pavement through the tower to the other opening.
   const { pts, width } = plan.paths.find(p => p.id === 400685158);
   const [[x, z], [u, v]] = pts.slice(1);
-  for (const [axis, span, end] of [[236.32, 2.8, -288.54], [256.4, 3.88, -286.97]]) {
-    const centre = x + (u - x) * (axis - z) / (v - z);
-    const start = at(axis)(0.34)[0];
+  const centre = t => x + (u - x) * (t - z) / (v - z);
+  for (const [axis, span, end] of [[236.32, 2.8, -288.54], [256.4, 3.88, -284.18]]) {
+    const start = at(axis)(0)[0];
     walks.ribbon([[start, axis], [end, axis]], span, false);
-    panels(downtown, [[start, axis], [centre - width / 2, axis]], span);
-    panels(downtown, [[centre + width / 2, axis], [end, axis]], Math.min(span, 2.64));
+    const length = centre(axis) - width / 2 - start;
+    // Cut the outer files to the curb and the inner ones to the
+    // surveyed walk. The last course is the flush lip at the road.
+    landings.push({ width: span, length, files: 3, at: (t, d) => {
+      const walk = centre(axis + d) - width / 2;
+      return [walk + (at(axis + d)(0)[0] - walk) * t / length, axis + d];
+    } });
+    panels(downtown, [[centre(axis) + width / 2, axis], [end, axis]], 2.66);
   }
-  panels(downtown, [[-286.97, 257.72], [-286.97, 263.86]], 2.64);
+  // Meet the cross aisle at the two jambs, without overlapping
+  // the centre flags or carrying an edge course across a doorway.
+  for (const [a, b] of [[253.61, 255.07], [257.73, 263.86]]) {
+    panels(downtown, [[-286.97, a], [-286.97, b]], 2.66);
+  }
 }
 
 // Follow the outside lane through the turn pockets. Interrupt the raised
