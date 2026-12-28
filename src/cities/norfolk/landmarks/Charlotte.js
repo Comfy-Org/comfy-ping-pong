@@ -442,6 +442,30 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
   brick.ribbon([[-235, 111.28], [-179, 111.86]], 3.12, false);
 }
 
+// Carry the panel joints around the two unequal Bank radii. At the
+// crossing the last painted bar nearly meets the west kerb. Pinch the
+// pan down to a narrow lip there, without covering the stripe.
+function crossingGutter(mass, arc, edge, side) {
+  const run = side < 0 ? [d => edge(124.62, d), ...arc] : arc;
+  const pans = run.map(at => {
+    const [x] = at(0), [u, v] = at(-0.465);
+    const limit = side < 0 ? 79.72 : 87.04;
+    const scale = v > 124.62 || side * (u - limit) >= 0 ? 1 : (limit - x) / (u - x);
+    return d => at(d * scale);
+  });
+  if (side < 0) pans.reverse();
+  for (let i = 1; i < pans.length; i++) gutter(mass, pans[i - 1], pans[i]);
+
+  if (side > 0) return;
+  // The brick table across Charlotte meets the pavilion taper.
+  // Keep the full sill flush between those two lowered ends.
+  const [x, z] = arc.at(-1)(0);
+  const sill = Array.from({ length: 5 }, (_, i) => d =>
+    [72.37 + (x - 72.37) * i / 4, 120.57 + (z - 120.57) * i / 4 + d]);
+  flushReturn(mass, sill.map(at => at(0)), sill.map(at => at(0.3)));
+  for (let i = 1; i < sill.length; i++) gutter(mass, sill[i - 1], sill[i]);
+}
+
 // The east end of the terrace looks down Bank between the festival
 // lawn and the arts centre. Curve the gutters into the two corners,
 // leaving the entire crossing flush between the tangents.
@@ -526,6 +550,7 @@ function bankJunction(roads, { brick, walks, grass, crossingBed, bars, landings,
     const chord = (bankEdge(124.32) - bankEdge(121.56)) / 2.76;
     const sill = (bankEdge(124.32) + bankEdge(121.56)) / 2;
     brambleton.plates.push([sill + side * 0.96 * Math.hypot(1, chord), 122.94, Math.atan2(1, -chord)]);
+    crossingGutter(mass, arc, edge, side);
     const lowered = arc.slice(0, side > 0 ? 10 : 8);
     flushReturn(mass, lowered.map(at => at(0)), lowered.map(at => at(0.3)));
     if (side > 0) {

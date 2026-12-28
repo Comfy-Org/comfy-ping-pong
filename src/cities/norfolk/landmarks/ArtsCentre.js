@@ -99,15 +99,38 @@ function gallery(mass, { formwork, glass }, f, openings, depth, returnWidth = 0)
 function attic(mass, decks, ring, top) {
   mass.block(ring, { base: 13.34, top: top - 0.44, tone: slate, roof: roofs[1], edges: false });
   roofSheets(decks, ring, top - 0.427, 0, 0.78);
-  around(mass, ring, ({ band, panel, length }) => {
-    const n = Math.ceil(length / 2.22);
-    band(0, length, top - 0.46, top, 0.028, slate, -0.19);
-    for (let i = 0; i < n; i++) {
-      panel(i * length / n + 0.016, (i + 1) * length / n - 0.016,
-        13.41, top - 0.08, officeGlass[i % 2], 0.089, slate);
+  // Fold the skin around the stair jog and the clipped back wall.
+  // Each run ends on the bisector, even at the two inside corners.
+  const angles = ring.map(([x, z], i) => {
+    const [u, v] = ring[(i + 1) % ring.length];
+    return Math.atan2(v - z, u - x);
+  });
+  const mitres = angles.map((angle, i) => Math.tan((angle - angles.at(i - 1)) / 2));
+  around(mass, ring, ({ point, length }, i) => {
+    const left = mitres[i], right = mitres[(i + 1) % ring.length];
+    const strip = (front, back) => [point(-left * front, front), point(length + right * front, front),
+      point(length + right * back, back), point(-left * back, back)];
+    const course = (base, head, bottom, upper, tone) =>
+      mass.loft(bottom, upper, base, head, tone, { cap: true, soffit: true });
+    // The blue-grey trays turn in at both sides, leaving a dark
+    // vertical fold between faces. Short returns get one whole tray.
+    const count = Math.max(1, Math.round(length / 1.54));
+    const cut = (j, d) => (length + (left + right) * d) * j / count - left * d;
+    const backing = strip(0.037, -0.19);
+    course(top - 0.46, top - 0.19, backing, backing, slate);
+    for (let j = 0; j < count; j++) {
+      const tray = d => [point(cut(j, d) + 0.055, d), point(cut(j + 1, d) - 0.055, d),
+        point(cut(j + 1, 0.022) - 0.012, 0.022), point(cut(j, 0.022) + 0.012, 0.022)];
+      const skin = tray(0.113);
+      course(13.41, top - 0.39, skin, skin, officeGlass[j % 2 ? 0 : 3]);
+      course(top - 0.39, top - 0.33, skin, tray(0.054), slate);
     }
-    band(-0.15, length + 0.15, top - 0.15, top, 0.16, slate, -0.25);
-    band(-0.18, length + 0.18, top, top + 0.066, 0.19, silver, -0.28);
+    // Recess the head under a flared fascia. The silver edge folds
+    // down past the dark soffit and back over the membrane upstand.
+    course(top - 0.24, top - 0.09, strip(0.105, -0.23), strip(0.244, -0.23), FRONTAGE.glass);
+    course(top - 0.09, top + 0.012, strip(0.244, -0.23), strip(0.244, -0.23), slate);
+    course(top - 0.035, top + 0.012, strip(0.272, 0.244), strip(0.272, 0.244), silver);
+    course(top + 0.012, top + 0.066, strip(0.272, -0.28), strip(0.23, -0.26), silver);
   });
 }
 
@@ -204,7 +227,22 @@ export function artsCentre(mass, { ring }, surfaces) {
   const end = north.length;
   screen(glass, north, 0, end, 0.8, 3.33, 11, [2.58]);
   north.band(-1.52, end, 3.33, 3.43, 0.23, slate);
-  gallery(mass, surfaces, north, [[1.89, 6.34], [8.84, end - 2.05]], 1.12, 1.52);
+  const openings = [[1.89, 6.34], [8.84, end - 2.05]];
+  gallery(mass, surfaces, north, openings, 1.12, 1.52);
+  // Cap the projecting gallery in the same courses as the ashlar
+  // below. Stop the sloped stones at the stair's metal return.
+  north.band(-1.52, end, 14.69, 14.77, 1.137, slate, -0.13);
+  let last = -1.52;
+  for (const x of [0, ...openings.flat(), end]) {
+    const n = Math.max(1, Math.round((x - last) / 3.3));
+    const pitch = (x - last) / n;
+    for (let i = 0; i < n; i++) {
+      const a = last + i * pitch + 0.018, b = a + pitch - 0.036;
+      mass.loft(north.rect(a, b, 1.206, -0.12), north.rect(a, b, 1.144, -0.12),
+        14.77, 14.896, lintel, { cap: true, soffit: true });
+    }
+    last = x;
+  }
   // Return the stair glazing around the exposed east corner.
   // Keep the metal shelves above the narrow Charlotte walk.
   // The short jog between the ribbon glazing and the stair is exposed
