@@ -53,8 +53,7 @@ function readIndices(attr) {
   return Array.from({ length: attr.count }, (_, i) => attr.getX(i));
 }
 
-function indexPrefix(count, source, narrow = false) {
-  const indices = narrow ? new Uint16Array(count) : new Array(count);
+function indexPrefix(count, source, indices = new Array(count)) {
   for (let i = 0; i < count; i++) indices[i] = source ? source[i] : i;
   return indices;
 }
@@ -126,7 +125,7 @@ export function levelsThrough(geometry, tier) {
     let result = indices;
     for (let face = 0; face < length; face += 3) {
       const start = Math.max(0, face - faces * 3);
-      for (let j = face; j < face + 3; j++) {
+      for (let j = face, end = Math.min(face + 3, length); j < end; j++) {
         const vertex = indices ? indices[j] : j, offset = vertex * 3;
         const x = positions[offset], y = positions[offset + 1], z = positions[offset + 2];
         let k = face - 1, match = vertex;
@@ -156,19 +155,14 @@ export function levelsThrough(geometry, tier) {
           // one corner at this position, even when its attributes differ.
           if (faces === 1) break;
         }
-        if (match !== vertex) {
-          // Remapping keeps the length fixed, so a narrow tier can write
-          // straight into its final buffer without mutating the prior tier.
-          if (!result) result = indexPrefix(length, null, narrow);
-          else if (result === indices) {
-            // A remap can only pick existing indices. Keep packed 16-bit
-            // data unless Three may need to widen it for primitive restart.
-            if (narrow || (indices instanceof Uint16Array && !indices.includes(65535))) {
-              result = new Uint16Array(indices);
-            } else result = Array.isArray(indices) ? indices.slice() : Array.from(indices);
-          }
-          result[j] = match;
+        if (result === indices) {
+          if (match === vertex) continue;
+          // Only earlier corners need copying. From here on, write each
+          // final index once, leaving the original tier untouched.
+          const use16 = narrow || (indices instanceof Uint16Array && !indices.includes(65535));
+          result = indexPrefix(j, indices, use16 ? new Uint16Array(length) : new Array(length));
         }
+        result[j] = match;
       }
     }
     if (links) spareLinks.set(OffsetArray, links);

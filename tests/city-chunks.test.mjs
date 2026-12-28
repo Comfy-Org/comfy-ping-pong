@@ -932,6 +932,21 @@ test('indexed LOD preserves the source prefix and winding across collapsed faces
   assert.equal(compactLevels(partial, true), null, 'unused buffer capacity is not a second face');
 });
 
+test('indexed LOD preserves unchanged corners between remaps and through the last face', () => {
+  const order = [2, 0, 1, 4, 5, 3, 6, 7, 8, 11, 10, 9];
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+    1, 0, 0, 2, 0, 0, 1, 1, 0,
+    0, 0, 0, 1, 1, 0, 0, 2, 0,
+    3, 0, 0, 4, 0, 0, 3, 1, 0,
+  ], 3)).setIndex(order);
+  const [, mid, far, distant] = compactLevels(source, true);
+  assert.equal(mid, source);
+  assert.deepEqual([...source.index.array], order);
+  assert.deepEqual([...far.index.array], [2, 0, 1, 4, 5, 1, 6, 5, 8, 11, 10, 9]);
+  assert.deepEqual([...distant.index.array], [2, 0, 1, 4, 5, 1, 0, 5, 8, 11, 10, 9]);
+});
+
 test('indexed LOD copies packed corners without narrowing the primitive restart index', () => {
   for (const last of [65534, 65535]) {
     const positions = new Float32Array(65536 * 3);
