@@ -86,9 +86,10 @@ function street(mass, glass, f, id, top, entry, edge) {
 }
 
 // Open spandrels, concrete floor noses and recessed stair glazing.
-// The long deck turns with each chamfer along City Hall Avenue.
-function deck(mass, glass, f, top, floors, stair) {
+// The deck turns from Tazewell into the narrow lane behind the shops.
+function deck(mass, glass, bricks, f, top, floors, edge) {
   const { length: w, panel, band } = f;
+  const stair = edge === 6;
   const count = Math.max(1, Math.round(w / 7.65)), pitch = w / count, dy = top / floors;
   for (let j = 0; j < floors; j++) {
     const y = j * dy;
@@ -101,7 +102,7 @@ function deck(mass, glass, f, top, floors, stair) {
     const x = pitch * i;
     band(Math.max(0, x - 0.28), Math.min(w, x + 0.28), 0, top, 0.31, cornice);
   }
-  garageBays(f, top, floors, count, stair);
+  garageBays(bricks, f, top, floors, count, edge);
   if (stair && w > 6) {
     const right = Math.min(6.1, w - 0.28);
     deckExit(mass, f, right, dy, floors);
@@ -309,7 +310,7 @@ function podium(mass, glass, f, id, i, top) {
 
 // Return the exact intervals so the existing distant windows can
 // continue past either end of the detailed bays.
-export function northFronts(mass, glass, ring, id, top, base = 0, floors = 0) {
+export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors = 0) {
   const spans = ring.map((p, i) => frontage(mass, p, ring[(i + 1) % ring.length]));
   const shops = fronts.get(id);
   spans.forEach((span, i) => {
@@ -325,7 +326,7 @@ export function northFronts(mass, glass, ring, id, top, base = 0, floors = 0) {
         coping(f, top, cornice);
       }
     } else if (id === 408624594) {
-      deck(mass, glass, f, top, 4, i === 6);
+      deck(mass, glass, bricks, f, top, 4, i);
     } else if (id === 407401875) church(mass, glass, f, i);
     else podium(mass, glass, f, id, i, top);
   });

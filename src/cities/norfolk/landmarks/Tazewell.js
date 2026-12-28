@@ -219,7 +219,7 @@ function shopTrim(mass, f, x, half, door, frame, stone) {
 
 // The west deck's stair fronts the narrow pavement. Fit the exit
 // in the glazing, with the canopy cantilevered off the brick jambs.
-export function deckExit(mass, { band, point }, right, dy, floors) {
+export function deckExit(mass, { band, point, rect, panel }, right, dy, floors) {
   const centre = (0.48 + right) / 2;
   const frame = face(mass, point(0, 0.31), point(right, 0.31));
   doors(frame, centre, 1.06, t.bronze);
@@ -230,10 +230,32 @@ export function deckExit(mass, { band, point }, right, dy, floors) {
       band(x - 0.055, x + 0.055, y + (i ? 0.22 : 2.46), y + dy - 0.14, 0.407, t.silver, 0.31);
     }
     band(0.4, right, y + dy - 0.25, y + dy + 0.04, 0.458, t.slate, 0.27);
+    if (i) {
+      band(0.36, right, y + 0.04, y + 0.16, 0.412, t.bronze);
+      band(0.36, right, y + 1.06, y + 1.134, 0.421, t.silver, 0.33);
+    }
+  }
+  // Continue the frame across the sidelights. Keep all the supports
+  // on the stair face, leaving the brick footway open below the hood.
+  for (const x of [0.419, right - 0.045]) {
+    band(x - 0.058, x + 0.058, 0.03, dy * floors, 0.439, t.slate);
   }
   for (const s of [-1, 1]) {
     const u = centre + s * 1.06;
     band(u - 0.07, u + 0.07, 0.04, 2.52, 0.487, t.bronze, 0.313);
+    const end = s < 0 ? 0.48 : right - 0.1;
+    const l = Math.min(u, end), r = Math.max(u, end);
+    band(l, r, 0.28, 0.61, 0.405, t.slate);
+    band(l, r, 0.61, 0.68, 0.458, t.silver);
+    band(l, r, 1.018, 1.096, 0.433, t.silver);
+    band(l, r, 2.418, 2.501, 0.43, t.bronze);
+    const lamp = s < 0 ? 0.23 : right + 0.13;
+    band(lamp - 0.089, lamp + 0.089, 1.52, 2.31, 0.552, t.slate, 0.439);
+    panel(lamp - 0.061, lamp + 0.061, 1.604, 2.228, t.lintel, 0.564, t.shop);
+    const tie = d => rect(u - 0.027, u + 0.027, d, d - 0.061);
+    mass.loft(tie(1.15), tie(0.442), 3.01, dy + 0.1, t.silver);
+    band(u - 0.08, u + 0.08, dy - 0.021, dy + 0.158, 0.494, t.slate, 0.394);
+    band(u - 0.041, u + 0.041, 2.703, 2.76, 1.19, t.bronze, 0.41);
   }
   band(centre - 1.14, centre + 1.14, 2.41, 2.54, 0.481, t.bronze, 0.31);
   band(centre - 1.61, centre + 1.61, 2.76, 2.94, 1.21, t.slate, 0.15);

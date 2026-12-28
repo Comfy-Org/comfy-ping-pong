@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { doors, fanlight } from './NorthTrim.js';
+import { brickFace } from './StreetFront.js';
 
 // The hotel turns back beyond the survey. On the visible street side,
 // group the paired lights behind continuous piers. Keep the cornice
@@ -99,19 +100,53 @@ export function civicEntry(f, x, pitch, top) {
   }
 }
 
-// Cable guards span the dark openings between the concrete piers.
-// Keep the existing stair glazing clear at the end of the first bay.
-export function garageBays(f, top, floors, count, stair) {
+// The open top floor has a low concrete upstand and a steel guard.
+// Align its posts with the piers and carry it around the lane chamfer.
+function roofGuard({ band, length: w }, top, count, last) {
+  band(0, w, top, top + 0.56, 0.083, t.precast, -0.27);
+  band(0, w, top + 0.56, top + 0.63, 0.124, t.cornice, -0.31);
+  // The next face starts with the shared corner post.
+  for (let j = 0; j < count * 3 + (last ? 1 : 0); j++) {
+    const x = j * w / (count * 3), r = j % 3 ? 0.041 : 0.08;
+    band(x - r, x + r, top + 0.63, top + 1.15, r, t.slate, -r);
+  }
+  for (const y of [0.79, 0.95]) band(0, w, top + y, top + y + 0.036, 0.023, t.silver, -0.023);
+  band(0, w, top + 1.11, top + 1.19, 0.066, t.slate, -0.066);
+}
+
+// The brick panels sit behind the pier faces. Recess the dark returns
+// above each sill and hang the light housings under the floor beams.
+function deckOpening(bricks, { band, point, panel }, a, b, y, dy) {
+  const l = a + 0.28, r = b - 0.28, x = (a + b) / 2, head = y + dy - 0.31;
+  brickFace(bricks, point(l, 0.11), point(r, 0.11), y + 0.78, t.masonry[0], y + 0.065);
+  band(l, r, y + 0.72, y + 0.79, 0.158, t.stationBrick);
+  for (const u of [l + 0.09, r - 0.09]) {
+    band(u - 0.09, u + 0.09, y + 0.96, head, 0.163, t.tires);
+    band(u - 0.09, u + 0.09, head - 0.37, head, 0.219, t.slate);
+  }
+  band(l, r, y + 1.61, y + 1.68, 0.195, t.slate, 0.112);
+  band(x - 0.82, x + 0.82, head - 0.197, head, 0.166, t.slate);
+  panel(x - 0.72, x + 0.72, head - 0.152, head - 0.083, t.lintel, 0.178);
+}
+
+// The remaining edges are shared with the adjoining blocks. Keep
+// the exposed bays clear of the stair glazing at the Tazewell corner.
+export function garageBays(bricks, f, top, floors, count, edge) {
   const { length: w, band, panel } = f;
   const pitch = w / count, dy = top / floors;
+  const exposed = edge >= 3 && edge <= 6, stair = edge === 6;
+  if (exposed) roofGuard(f, top, count, stair);
   for (let i = 0; i < count; i++) {
     const a = i * pitch, b = a + pitch;
     if (stair && !i) continue;
     for (let j = 0; j < floors; j++) {
       const y = j * dy;
       panel(a + 0.3, b - 0.3, y + dy - 0.62, y + dy - 0.31, t.tires, 0.072);
-      panel(a + 0.3, b - 0.3, y + 0.07, y + 0.76, t.masonry[2], 0.092, t.masonry[1]);
-      panel(a + 0.46, b - 0.46, y + 0.18, y + 0.65, t.masonry[0], 0.112);
+      if (exposed) deckOpening(bricks, f, a, b, y, dy);
+      else {
+        panel(a + 0.3, b - 0.3, y + 0.07, y + 0.76, t.masonry[2], 0.092, t.masonry[1]);
+        panel(a + 0.46, b - 0.46, y + 0.18, y + 0.65, t.masonry[0], 0.112);
+      }
       for (let k = 1; k < 4; k++) {
         const x = a + k * pitch / 4;
         panel(x - 0.043, x + 0.043, y + 0.91, y + 1.65, t.slate, 0.141);

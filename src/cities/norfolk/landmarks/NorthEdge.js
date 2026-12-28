@@ -16,13 +16,33 @@ const [red, clay, brown, buff, ash] = masonry;
 
 // Mark the open decks in the same coordinate frame as the stair
 // cores. Leave the outer circulation lane and paired aisles open.
-function parkingRows({ band }, top, start, count, depths) {
-  for (const d of depths) {
+function parkingRows(mass, { band, rect }, top, start, count, depths) {
+  for (const [row, d] of depths.entries()) {
     for (let i = 0; i <= count; i++) {
       const x = start + 2.6 * i;
       band(x, x + 0.14, top, top + 0.024, -d, lintel, -d - 4.9);
+      if (i === count) continue;
+      // Wheel stops face the ends of the paired rows, away from the aisles.
+      const z = -d - (row % 2 ? 4.06 : 0.84);
+      const stop = r => rect(x + 0.56, x + 2.18, z + r, z - r);
+      mass.loft(stop(0.117), stop(0.069), top, top + 0.148, precast, { cap: true });
     }
   }
+}
+
+// The stair opens onto the clear strip between the roof guard and
+// the brick core. Keep the doorway beside the central vent.
+function roofExit({ panel, band }, base) {
+  const x = 1.43;
+  panel(x - 0.72, x + 0.72, base, base + 2.21, recess, 0.138);
+  panel(x - 0.59, x + 0.59, base + 0.04, base + 2.11, slate, 0.154, FRONTAGE.paint[2]);
+  panel(x - 0.51, x + 0.51, base + 0.08, base + 0.31, FRONTAGE.silver, 0.17);
+  panel(x - 0.43, x - 0.12, base + 1.12, base + 1.94, bronze, 0.18);
+  panel(x - 0.39, x - 0.16, base + 1.16, base + 1.9, windows[1], 0.194, FRONTAGE.sky);
+  band(x + 0.39, x + 0.44, base + 0.9, base + 1.35, 0.24, FRONTAGE.silver, 0.147);
+  for (const u of [x - 0.68, x + 0.68]) band(u - 0.055, u + 0.055, base, base + 2.21, 0.212, precast);
+  band(x - 0.87, x + 0.87, base + 2.21, base + 2.34, 0.46, lintel);
+  band(x - 0.36, x + 0.36, base + 2.16, base + 2.21, 0.39, FRONTAGE.shop, 0.25);
 }
 
 // Only the complete blocks beyond the last detailed frontages. Wall
@@ -103,7 +123,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
     mass.panel(a, next, 0, 0.58, bronze, 0.056, foot);
     mass.panel(a, next, eaves - 0.44, eaves, cornice, 0.056, lintel);
   });
-  const spans = northFronts(mass, glass, ring, id, eaves);
+  const spans = northFronts(mass, glass, bricks, ring, id, eaves);
   if (id === 408624579) brookeBays(glass, face(mass, ring[3], ring[4]), eaves);
   if (!garage) distantFront(mass, { ring, id, top: eaves }, 0, (i, j) => {
     if (id === 408624579 && i === 3) return true;
@@ -122,20 +142,26 @@ export function northEdge(mass, bricks, decks, b, glass) {
   const step = (outline, top, finish, floors = 0, span) => {
     mass.block(outline, { base: eaves, top, tone: finish, roof: roofs[0] });
     if (floors) {
-      const spans = northFronts(mass, glass, outline, id, top, eaves, floors);
+      const spans = northFronts(mass, glass, bricks, outline, id, top, eaves, floors);
       ribbons(mass, outline, eaves, top, floors, span ?? Infinity, spans);
     } else if (id === 407401875) {
       bellTower(mass, bricks, outline, eaves, top);
     } else {
-      // Screen the raised plant rooms and finish their exposed caps.
-      around(mass, outline, ({ length: w, band, panel }) => {
+      // Brick stair core on the Tazewell deck.
+      around(mass, outline, (f, side) => {
+        const { length: w, band, panel, point } = f;
+        brickFace(bricks, point(0), point(w), top, finish, eaves);
+        band(0, w, eaves, eaves + 0.18, 0.12, slate);
+        if (side === 0) roofExit(f, eaves);
         const n = Math.max(1, Math.round(w / 6));
         for (let i = 0; i < n; i++) {
           const x = (i + 0.5) * w / n;
           panel(x - 1.12, x + 1.12, top - 1.87, top - 0.61, bronze, 0.06);
+          band(x - 1.23, x + 1.23, top - 1.96, top - 1.87, 0.21, precast);
+          for (const u of [x - 1.12, x, x + 1.12]) band(u - 0.041, u + 0.041, top - 1.87, top - 0.61, 0.18, slate);
           for (let k = 0; k < 4; k++) {
             const y = top - 1.74 + k * 0.3;
-            panel(x - 1.12, x + 1.12, y, y + 0.09, cornice, 0.09);
+            band(x - 1.12, x + 1.12, y, y + 0.09, 0.15, cornice);
           }
         }
         band(0, w, top - 0.3, top + 0.12, 0.23, lintel, -0.23);
@@ -154,7 +180,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
   switch (id) {
     case 408624594:
       step(wall(6).rect(4, 12, -4, -21), 16.1, brown);
-      parkingRows(wall(6), eaves, 14, 7, [2, 13.4, 18.5, 30]);
+      parkingRows(mass, wall(6), eaves, 14, 7, [2, 13.4, 18.5, 30]);
       break;
     case 408624581:
       // Keep the upper addition behind the low painted cornice on Tazewell.
