@@ -20,7 +20,7 @@ function flags(runs, points, width = 2.4) {
 // for the two rounded returns, but take the sill from the boulevard
 // banks so it follows the change in bearing at the mouth.
 function driveApron(surfaces, mass, drive, before, after, reverse = false, verge = null) {
-  const { borders, landings, crossingBed, drains, shadows } = surfaces;
+  const { borders, landings, crossingBed } = surfaces;
   const a = before.at(-1)(0), b = after[0](0);
   const sill = edgeFrame(a, b);
   const [bend, end] = reverse ? drive.pts.slice(-3, -1).reverse() : drive.pts.slice(1, 3);
@@ -51,9 +51,76 @@ function driveApron(surfaces, mass, drive, before, after, reverse = false, verge
     banks(mass, borders, arc, 0, [-side]);
   }
 
+  driveGutter(surfaces, mass, before, after);
+}
+
+// The boulevard changes bearing in each cut. Put a paving joint at
+// the intersection of the two curb lines so the lane doesn't clip the toe.
+function apronToe(left, right, centre) {
+  const a = left(0), b = right(0);
+  // Bisect the two curb normals at the shared boulevard node.
+  const [u, v] = left(1), [x, z] = right(1);
+  const nx = u - a[0], nz = v - a[1], mx = x - b[0], mz = z - b[1];
+  const half = (a[0] - centre[0]) * nx + (a[1] - centre[1]) * nz;
+  const scale = half / (1 + nx * mx + nz * mz);
+  const mitre = [centre[0] + scale * (nx + mx), centre[1] + scale * (nz + mz)];
+  const first = edgeFrame(a, mitre), last = edgeFrame(mitre, b);
+  const width = first.length + last.length;
+  const files = Math.round(width / 1.5);
+  const joint = Math.min(files - 1, Math.max(1, Math.round(files * first.length / width))) / files;
+  const point = f => f < joint ? first.point(first.length * f / joint)
+    : last.point(last.length * (f - joint) / (1 - joint));
+  return { width, files, point, mitre };
+}
+
+// The three skew drives turn inside the footway. Join the two existing
+// sidewalk cuts exactly, then turn the curb behind the last row of flags.
+// Use the lane segment beyond the walk, skipping the extra bend at the fork.
+function skewApron(surfaces, mass, drive, before, after, bend = 2) {
+  const { borders, landings, crossingBed } = surfaces;
+  const left = before.at(-1), right = after[0];
+  const { width, files, point, mitre } = apronToe(left, right, drive.pts.at(-1));
+  const depth = 3.64, a = left(depth), b = right(depth);
+  const at = (t, d) => {
+    const f = d / width + 0.5, toe = point(f);
+    return toe.map((v, i) => v + (a[i] + (b[i] - a[i]) * f - v) * (1 - t / depth));
+  };
+  landings.push({ at, length: depth, width, files });
+
+  // Intersect the back edge with each side of the lane. The turn is
+  // longer on the outside of the bend, with a common tangent at the walk.
+  const start = drive.pts.at(-bend), end = drive.pts.at(-bend - 1);
+  const lane = edgeFrame(start, end);
+  const dx = (end[0] - start[0]) / lane.length, dz = (end[1] - start[1]) / lane.length;
+  const across = ([x, z]) => (z - start[1]) * dx - (x - start[0]) * dz;
+  const l = across(a), r = across(b);
+  const turns = [];
+  for (const side of [-1, 1]) {
+    const offset = side * drive.width / 2;
+    const outer = at(0, side * width / 2);
+    const corner = at(0, width * ((offset - l) / (r - l) - 0.5));
+    const run = (corner[0] - start[0]) * dx + (corner[1] - start[1]) * dz;
+    const arc = Array.from({ length: 6 }, (_, i) => {
+      const angle = i * Math.PI / 10;
+      const along = lane.point(run + 1.12 * (1 - Math.cos(angle)), -offset);
+      return along.map((v, k) => v + (outer[k] - corner[k]) * (1 - Math.sin(angle)));
+    });
+    arc.push(lane.point(Math.min(run + 3.4, lane.length), -offset));
+    banks(mass, borders, arc, 0, [-side]);
+    turns.push([...arc.slice(0, -1), lane.point(lane.length, -offset)]);
+  }
+  crossingBed.shape([...turns[0], ...turns[1].reverse()]);
+  driveGutter(surfaces, mass, before, after, mitre);
+}
+
+function driveGutter({ crossingBed, drains, shadows }, mass, before, after, mitre) {
+  const a = before.at(-1)(0), b = after[0](0);
   // Joint the channel to the standing curb on both sides. Seat the
   // grate on the raised approach, clear of the dropped driveway lip.
-  gutterPans(mass, [a, b], 1, 0, []);
+  if (mitre) {
+    gutterPans(mass, [a, mitre], 1, 0, []);
+    gutterPans(mass, [mitre, b], 1, 0, []);
+  } else gutterPans(mass, [a, b], 1, 0, []);
   for (const [start, stop, side] of [[a, before.at(-2)(0), -1], [b, after[1](0), 1]]) {
     const edge = edgeFrame(start, stop);
     const count = Math.round(edge.length / 1.55);
@@ -156,8 +223,10 @@ export function westBoulevard(roads, path, surfaces, mass) {
   // Leave the lip flush wherever the mapped path hugs the gutter.
   const shop = pavedBank(1, 1, 3.3, 1, 25, 1.96, 2.4, false);
   pavedBank(1, 1, 25, 1, 45.74, 1.96, 2.4);
+  const firstWalk = borders.at(-1).stations;
   pavedBank(1, 2, 2.98, 2, 19.37, 1.96, 2.4);
   const eastWalk = borders.at(-1).stations;
+  skewApron(surfaces, mass, roads.get(927060639), firstWalk, eastWalk);
   // The shop has a continuous brick apron. Keep the concrete on
   // either side and the uninterrupted line of stones along the street.
   banks(mass, borders, [edge(3).point(3.43), pts[4], edge(4).point(45)], width, [1]);
@@ -167,11 +236,15 @@ export function westBoulevard(roads, path, surfaces, mass) {
   pavedBank(1, 4, 45, 4, 51.68, 1.3, 1.64, false);
   const westWalk = borders.at(-1).stations;
   pavedBank(1, 5, 4.01, 5, 18.72, 1.96, 2.4);
-  driveApron(surfaces, mass, roads.get(753861668), westWalk, borders.at(-1).stations);
+  const middleWalk = borders.at(-1).stations;
+  driveApron(surfaces, mass, roads.get(753861668), westWalk, middleWalk);
   pavedBank(1, 6, 7.84, 7, 2.1, 2.04, 2.4);
+  skewApron(surfaces, mass, roads.get(649171764), middleWalk, borders.at(-1).stations, 3);
   pavedBank(1, 7, 2.1, 7, 9.6, 2.04, 2.4, false);
   pavedBank(1, 7, 9.6, 7, 17.61, 2.04, 2.4);
+  const lastWalk = borders.at(-1).stations;
   const turn = pavedBank(1, 8, 2.2, 8, 15.96, 2.04, 2.4);
+  skewApron(surfaces, mass, roads.get(649171763), lastWalk, borders.at(-1).stations);
   verge(1, 1, 6.3, 42.9, 3.54, 5.45);
   verge(1, 2, 4.1, 18.12, 3.54, 5.45);
   verge(1, 6, 8.43, 15.34, 3.54, 5.45);
@@ -192,18 +265,9 @@ export function westBoulevard(roads, path, surfaces, mass) {
     [-498.78, -327.59], [-509.7, -323.87]]);
   brick.shape([[-508.03, -305.98], [-497.07, -311.67], [-493.29, -302.45],
     [-499.76, -294.12], [-505.46, -294.56]]);
-  // Short concrete returns on the flanks of the cuts. Lay these
-  // flush, before the asphalt pass trims the actual driveway throat.
-  for (const [i, side, from, to] of [
-    [4, -1, -2.6, 6.7],
-    [2, 1, -5.1, 4.6],
-    [6, 1, -1.74, 9.32], [8, 1, -4.85, 3.69],
-  ]) {
-    const { point, length } = edgeFrame(offset(i, from, side, 3.66), offset(i, from, side, 0.35));
-    const centre = (to - from) / 2;
-    landings.push({ at: (t, d) => point(t, d + side * centre), length, width: to - from,
-      files: i === 4 ? 5 : 2 });
-  }
+  // The opposite lot has a separate flared toe and grass islands.
+  const { point, length } = edgeFrame(offset(4, -2.6, -1, 3.66), offset(4, -2.6, -1, 0.35));
+  landings.push({ at: (t, d) => point(t, d - 4.65), length, width: 9.3, files: 5 });
 }
 
 // Only the boulevard crossings at the west fork, the shop corners
