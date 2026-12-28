@@ -3,6 +3,10 @@ import { STREET } from '../landmarks/Podium.js';
 import { strips } from '../plan.js';
 import { buildBenches, section } from './Bench.js';
 
+// Distances from the cinema end of the straight walk. The inset
+// brick panels share these centres with both rows of seats.
+export const seatOffsets = [10.6, 21.1];
+
 const LENGTH = 2.04, LEG = 0.87, FEET = [-0.21, 0.224];
 
 // Set the seats back from the mapped walk edge, leaving room for knees
@@ -34,7 +38,7 @@ function sites(paths) {
   beside(407973530, 2, 22, 1);
   // Match the two bays between paired lanterns on the mall axis.
   for (const side of [-1, 1]) {
-    for (const distance of [10.6, 21.1]) beside(407973528, 1, distance, side);
+    for (const distance of seatOffsets) beside(407973528, 1, distance, side);
   }
   return out;
 }

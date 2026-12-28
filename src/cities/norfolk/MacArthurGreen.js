@@ -7,6 +7,7 @@ import { theatrePortal } from './landmarks/NorVa.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { greenSill, liftGate, plazaBays, terraceOpenings } from './landmarks/MacArthur.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD, RIM, SECTORS } from './props/GreenPaving.js';
+import { seatOffsets } from './props/GreenBenches.js';
 import { FRONTAGE } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
 
@@ -132,11 +133,14 @@ export function greenPaths(paths, avenues, shadows) {
     // Turn the south spoke gently towards the porch. End each cut
     // stone run at its landing instead of laying a second walk across
     // the doors. Keep a continuous bed under the splayed joints.
+    let seatCentres;
     if (id === 407973528) {
       const [start, bend, door] = approach;
       // Return to the mapped tangent before the paired bench bays.
       const axis = edgeFrame(bend, door);
-      const end = axis.point(6.4);
+      const straight = 6.4;
+      const end = axis.point(straight);
+      seatCentres = seatOffsets.map(offset => axis.length - straight - offset).reverse();
       const sweep = Array.from({ length: 5 }, (_, i) => {
         const t = (i + 1) / 6, u = 1 - t;
         return start.map((v, k) => u * u * v + 2 * t * u * bend[k] + t * t * end[k]);
@@ -169,7 +173,7 @@ export function greenPaths(paths, avenues, shadows) {
     // curves to leave a strip of turf between their stone borders.
     const tight = id === 407973525 ? -1 : id === 407973530 ? 1 : 0;
     const start = paving.flare(approach, CX, CZ, tight, shadows);
-    paving.walk(approach, start, shadows);
+    paving.walk(approach, start, shadows, seatCentres);
   }
   paving.verge(verge, length, 4, 34, t => depth(verge(t, 0)) / scale, shadows, ends);
   // Finish the ring over the overlapping ends of all five flares.
@@ -785,13 +789,20 @@ export const garageLane = 366844086;
 
 function serviceLane({ brick, walks, borders, landings }, kerbs, asphalt, mass) {
   const north = [[227.4, 308.2], [156, 309.59], [122, 310.22]];
-  const turn = Array.from({ length: 13 }, (_, i) => {
-    const a = Math.PI * i / 12;
-    return [114.44 - 2.98 * Math.sin(a), 313.97 - 2.98 * Math.cos(a)];
+  // Flatten the turning head alongside the lift walk. Ease the
+  // taper into both tangencies instead of kinking the gutter at the
+  // two ends of the arc. Positive offsets point away from the road.
+  const head = (a, d = 0) => [114.44 - (4.12 + d) * Math.sin(a), 313.74 - (3.05 + d) * Math.cos(a)];
+  const taper = (a, b) => Array.from({ length: 7 }, (_, i) => {
+    const t = i / 6;
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t * t * (3 - 2 * t)];
   });
+  const turn = Array.from({ length: 17 }, (_, i) => head(Math.PI * i / 16));
   const south = [[122.36, 316.31], [156, 315.97], [224.4, 315.3], [230.13, 315.48],
     [235, 316.89], [241.18, 317.22], [242.9, 317.44], [243.73, 317.72]];
-  const rim = [...north, ...turn, ...south];
+  const lead = taper(north[2], turn[0]);
+  const tail = taper(turn.at(-1), south[0]);
+  const rim = [...north.slice(0, -1), ...lead, ...turn.slice(1, -1), ...tail, ...south.slice(1)];
   brick.shape([[91, 308], [106, 305.6], [229, 301.8], [242, 307],
     [244, 318], [92, 319.5]]);
   courtRim(rim, 1, kerbs, mass, borders);
@@ -807,11 +818,37 @@ function serviceLane({ brick, walks, borders, landings }, kerbs, asphalt, mass) 
   };
   path(north[2], north[0], 2.16, 1.66);
   const apron = path(south[0], south[2], 1.72, -1.43);
-  path([92.31, 315.95], [106.96, 315.95], 2.04);
-  // A flush fan around the turning head narrows between the piers
-  // and the curb, then widens into the path to the tower.
-  walks.shape([[106.96, 314.93], [110.7, 316.74], [114.44, 317.53], apron(0, 0.86),
-    apron(0, -0.86), [114.44, 318.75], [110.12, 318.4], [106.96, 316.97]]);
-  walks.ribbon([[94, 306.4], [102, 310.1], [108, 310.1], [114.4, 309.31], [122, 308.56]], 2.16, false);
-  walks.ribbon([[106.96, 315.95], [110.16, 309.96]], 2.04, false);
+  // Fit the inner and outer edges of the flags to the same arc
+  // as the curb. Narrow the outer edge against the garage piers.
+  const width = 1.72, length = Math.PI * 4.98;
+  const fan = (t, d) => head(t / length * Math.PI, 1.41 - d);
+  landings.push({ at: fan, length, width });
+  const arc = d => turn.map((_, i) => fan(length * i / (turn.length - 1), d));
+  walks.shape([...arc(-width / 2), ...arc(width / 2).reverse()]);
+  for (const [t, line, sign] of [[0, lead.slice().reverse(), -1], [length, tail, 1]]) {
+    const run = line.at(-1)[0] - line[0][0];
+    const at = (u, d) => {
+      const [x, z] = fan(t, sign * d);
+      const f = u / run;
+      const end = sign < 0 ? north[2][1] - 1.66 - d * 2.16 / width : apron(0, d)[1];
+      return [x + u, z + (end - z) * f * f * (3 - 2 * f)];
+    };
+    landings.push({ at, length: run, width });
+    const edge = d => line.map(([x]) => at(x - line[0][0], d));
+    walks.shape([...edge(width / 2), ...edge(-width / 2).reverse()]);
+  }
+  // Cut the two incoming walks to the outer ellipse. A square end
+  // here would leave a wedge of brick across the pedestrian route.
+  const join = (x, z, span) => {
+    const outer = 1.41 + width / 2;
+    const end = d => head(Math.acos((313.74 - z + d) / (3.05 + outer)), outer)[0];
+    const run = end(0) - x;
+    const at = (u, d) => [x + u / run * (end(d) - x), z - d];
+    landings.push({ at, length: run, width: span });
+    const w = span / 2;
+    walks.shape([at(0, w), at(run, w), at(run, 0), at(run, -w), at(0, -w)]);
+  };
+  walks.ribbon([[94, 306.4], [102, 310.1], [103, 310.1]], 2.16, false);
+  join(103, 310.1, 2.16);
+  join(92.31, 315.95, 2.04);
 }
