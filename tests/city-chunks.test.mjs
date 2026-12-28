@@ -575,6 +575,31 @@ test('city uploads reuse one range per attribute without losing pending edits', 
   assert.equal(a.version, 3);
 });
 
+test('the first full city upload consumes pending edits before a smaller update', () => {
+  const index = new Uint16BufferAttribute(new Uint16Array(96), 1);
+  const original = index.onUploadCallback;
+  queueUpload(index, 0, 60);
+  queueUpload(index, 72, 90);
+  const span = index.updateRanges[0];
+  assert.deepEqual(span, { start: 0, count: 90 });
+  // Three calls this after bufferData without first clearing updateRanges.
+  index.onUploadCallback();
+  assert.deepEqual(index.updateRanges, []);
+  assert.equal(index.onUploadCallback, original);
+  queueUpload(index, 12, 15);
+  assert.deepEqual(index.updateRanges, [{ start: 12, count: 3 }]);
+  assert.equal(index.updateRanges[0], span);
+  assert.equal(index.onUploadCallback, original);
+});
+
+test('city uploads leave custom attribute callbacks in charge', () => {
+  const color = new Float32BufferAttribute(new Float32Array(12), 3);
+  const custom = () => {};
+  color.onUpload(custom);
+  queueUpload(color, 1, 2);
+  assert.equal(color.onUploadCallback, custom);
+});
+
 test('instance uploads cover changed slots and preserve pending data across camera cuts', () => {
   const chunks = new CityChunks(new Group(), []);
   const row = new InstancedMesh(new BoxGeometry(), undefined, 5);

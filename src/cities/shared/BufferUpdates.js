@@ -1,3 +1,5 @@
+import { BufferAttribute } from 'three';
+
 // The largest source ID is count - 1. Range offsets and XORs of two
 // IDs fit in the same bit width. CPU tables need no restart value.
 export function slotArray(count) {
@@ -5,9 +7,16 @@ export function slotArray(count) {
   return count <= 65536 ? new Uint16Array(count) : new Uint32Array(count);
 }
 
-// Three clears updateRanges after uploading. Keep one mutable span for
+// Three clears updateRanges after partial uploads. Keep one mutable span for
 // each active buffer without keeping discarded city geometry alive.
 const uploadSpans = new WeakMap();
+
+// The first queued edit may precede GPU allocation. Three uploads the
+// whole array then, but leaves its ranges pending for the next draw.
+function finishFirstUpload() {
+  if (this.updateRanges.length) this.clearUpdateRanges();
+  this.onUpload(BufferAttribute.prototype.onUploadCallback);
+}
 
 // Queue one span of attribute items, with an exclusive end.
 export function queueUpload(attribute, first, end) {
@@ -33,6 +42,9 @@ export function queueComponents(attribute, start, stop) {
     if (ranges.length) attribute.clearUpdateRanges();
     attribute.addUpdateRange(start, stop - start);
     uploadSpans.set(attribute, ranges[0]);
+    if (attribute.onUploadCallback === BufferAttribute.prototype.onUploadCallback) {
+      attribute.onUpload(finishFirstUpload);
+    }
   }
   attribute.needsUpdate = true;
 }
