@@ -140,8 +140,24 @@ export function buttress(radius, seat, soffit, step) {
   return { stone, joints, bearing };
 }
 
-// A complete curved unit with a projecting drip, a battered face and
-// returns into the joint. Bend a straight extrusion around the drum.
+// Cut both ends on radial planes. The coping stones and the deeper
+// precast units below them share the same spring line at each fork.
+function curvedUnit(outline, radius, base, arc, span, gap, steps) {
+  const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
+  const length = arc * span - gap;
+  const g = new THREE.ExtrudeGeometry(face, { depth: length, steps, bevelEnabled: false });
+  const { position, uv } = g.attributes;
+  for (let i = 0; i < position.count; i++) {
+    const r = radius + position.getX(i), y = position.getY(i);
+    const u = position.getZ(i) - length / 2;
+    const a = -u / arc;
+    position.setXYZ(i, r * Math.sin(a), base + y, r * Math.cos(a));
+    uv.setXY(i, u / 4, (y + r - radius) / 8);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 export function rimPanel(radius, lip, soffit, rim, span) {
   const h = rim - soffit;
   // The low seat runs out past the head of the fork. The fascia
@@ -153,28 +169,56 @@ export function rimPanel(radius, lip, soffit, rim, span) {
     [edge - 0.42, 0.58], [edge - 0.26, 0.77], [edge - 0.08, h - 0.18],
     [edge - 0.065, h - 0.105], [edge - 0.33, h - 0.105],
     [edge - 0.82, h - 0.39], [0, 0.67]];
-  const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
-  const length = (lip - 0.3) * span - 0.025;
-  const g = new THREE.ExtrudeGeometry(face, { depth: length, steps: 10, bevelEnabled: false });
-  const { position, uv } = g.attributes;
+  const g = curvedUnit(outline, radius, soffit, lip - 0.3, span, 0.025, 10);
+  const { position, normal } = g.attributes;
   const tone = [];
   for (let i = 0; i < position.count; i++) {
-    const r = radius + position.getX(i), y = position.getY(i);
-    const u = position.getZ(i) - length / 2;
-    const a = -u / (lip - 0.3);
-    position.setXYZ(i, r * Math.sin(a), soffit + y, r * Math.cos(a));
-    // Unroll the underside as well as the sloping face.
-    uv.setXY(i, u / 4, (y + r - radius) / 8);
+    const y = position.getY(i) - soffit;
     // The exposed aggregate on the outer sweep catches warmer light
     // than the board-formed soffit in the shadow of the lip.
     const warmth = THREE.MathUtils.smoothstep(y, 0.21, 0.61);
-    const light = (Math.abs(u) > length / 2 - 0.01 ? 0.89 : 1) *
+    const light = (Math.abs(normal.getX(i)) > 0.99 ? 0.18 : 1) *
       (y < 0.17 ? 0.81 : y <= 0.21 ? 0.28 : 0.91 + 0.36 * y / h);
     tone.push(light * (1 + 0.08 * warmth), light * (1 - 0.08 * warmth), light * (1 - 0.24 * warmth));
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
-  g.computeVertexNormals();
-  return g;
+
+  // Recess the seal just behind the exposed face. Follow the jog at
+  // the drip so the ends of the panels cannot catch daylight through it.
+  const seal = new THREE.LatheGeometry(outline.slice(0, 11).map(([r, y]) =>
+    new THREE.Vector2(radius + r - 0.009, soffit + y + 0.009)), 1, -0.027 / lip, 0.054 / lip);
+  const coping = curvedUnit([[-0.49, -0.09], [-0.16, -0.14], [-0.032, -0.113],
+    [0, -0.076], [0, 0.025], [-0.06, 0.06], [-0.42, 0.04], [-0.49, -0.025]],
+    lip, rim, lip, span / 3, 0.019, 4);
+  return { fascia: g, seal, coping };
+}
+
+// The small floods above the forks point up the shell. Rotate the
+// reflector and cooling fins about the pins, leaving the yoke level.
+export function rimFlood({ trim, shade, edges }, x, y, z, turn) {
+  const at = (u, v) => [x + u * Math.cos(turn) + v * Math.sin(turn), z - u * Math.sin(turn) + v * Math.cos(turn)];
+  const pivot = y + 0.31;
+  trim.box(0.57, 0.05, 0.27, x, y + 0.04, z, turn);
+  for (const side of [-1, 1]) {
+    const [px, pz] = at(side * 0.24, 0);
+    trim.box(0.034, 0.25, 0.088, px, y + 0.09, pz, turn);
+    shade.add(new THREE.CylinderGeometry(0.043, 0.043, 0.094, 8).rotateZ(Math.PI / 2),
+      px, pivot, pz, turn);
+  }
+  const plate = (batch, w, h, d, u, v, t) => {
+    const g = new THREE.BoxGeometry(w, h, d).translate(u, v, t).rotateX(-0.58);
+    batch.add(g, x, pivot, z, turn);
+  };
+  plate(trim, 0.42, 0.095, 0.49, 0, 0, 0);
+  plate(edges, 0.36, 0.014, 0.42, 0, 0.051, 0);
+  for (const side of [-1, 1]) {
+    plate(trim, 0.028, 0.067, 0.49, side * 0.196, 0.08, 0);
+    plate(trim, 0.364, 0.067, 0.03, 0, 0.08, side * 0.23);
+  }
+  for (let i = -2; i <= 2; i++) {
+    if (i) plate(trim, 0.36, 0.042, 0.014, 0, 0.079, i * 0.083);
+    plate(trim, 0.026, 0.054, 0.34, i * 0.066, -0.074, 0);
+  }
 }
 
 // A flush perimeter of sawn stone under each shoe. The shadow caulk

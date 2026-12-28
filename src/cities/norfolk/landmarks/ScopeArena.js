@@ -3,7 +3,7 @@ import { castStone, concreteDeep, granite, coping, galleryShrubs, ribbed, flagCo
 import { strips } from '../plan.js';
 import { tuft } from '../props/MonticelloPlanters.js';
 import { Parts } from './parts.js';
-import { buttress, padStone, rimPanel } from './ArenaStone.js';
+import { buttress, padStone, rimFlood, rimPanel } from './ArenaStone.js';
 import { arenaDome } from './ArenaDome.js';
 import { buildGallery } from './ArenaGallery.js';
 
@@ -141,9 +141,9 @@ export function buildScopeArena(footprint, shadows) {
   // over the sloping fascia and into the continuous recessed gutter.
   sweep(trim, [[R + 0.15, SOFFIT + 0.04], [lip - 1.3, SOFFIT + 0.04],
     [lip - 1.15, SOFFIT + 0.28], [lip - 0.34, RIM_Y - 0.12]]);
-  sweep(edges, [[lip - 0.16, RIM_Y - 0.14], [lip, RIM_Y - 0.1],
-    [lip, RIM_Y + 0.025], [lip - 0.06, RIM_Y + 0.06],
-    [lip - 0.42, RIM_Y + 0.04], [lip - 0.49, RIM_Y - 0.09]]);
+  // A continuous bedding strip shows in the narrow coping joints.
+  sweep(trim, [[lip - 0.45, RIM_Y - 0.105], [lip - 0.022, RIM_Y - 0.092],
+    [lip - 0.022, RIM_Y + 0.01], [lip - 0.45, RIM_Y + 0.01]], 288);
   sweep(trim, [[lip - 0.48, RIM_Y - 0.06], [lip - 0.53, RIM_Y - 0.21],
     [springR + 0.82, RIM_Y - 0.23], [springR + 0.69, RIM_Y - 0.15]]);
   const width = 2 * R * Math.sin(step / 2);
@@ -153,8 +153,7 @@ export function buildScopeArena(footprint, shadows) {
   // Keep the whole bay clear, including the walk along the glass.
   const poolBay = BUTTRESSES / 4;
   const gallery = buildGallery(group, cx, cz, R, SOFFIT, BUTTRESSES, { ...support.bearing, lip }, poolBay);
-  const panel = rimPanel(intrados, lip, SOFFIT, RIM_Y, step / 2);
-  const lamp = new THREE.BoxGeometry(0.39, 0.095, 0.49).rotateX(-0.58);
+  const { fascia, seal, coping: capstone } = rimPanel(intrados, lip, SOFFIT, RIM_Y, step / 2);
   for (let i = 0; i < BUTTRESSES; i++) {
     const a = i * step;
     const radial = Math.PI / 2 - a;
@@ -185,11 +184,12 @@ export function buildScopeArena(footprint, shadows) {
     const [bx, , bz] = around(FOOT_R - 0.95, axis);
     padStone(gallery, bx, bz, turn, shadows);
     for (const side of [-1, 1]) {
-      solid.add(panel.clone(), cx, 0, cz, turn + side * step / 4);
+      const mid = turn + side * step / 4;
+      solid.add(fascia.clone(), cx, 0, cz, mid);
+      trim.add(seal.clone(), cx, 0, cz, mid - step / 4);
+      for (const j of [-1, 0, 1]) edges.add(capstone.clone(), cx, 0, cz, mid + j * step / 6);
     }
-    // One low fitting over each fork on the upturned lip.
-    trim.box(0.095, 0.25, 0.13, ...around(lip - 0.29, axis, RIM_Y), turn);
-    trim.add(lamp.clone(), ...around(lip - 0.2, axis, RIM_Y + 0.3), turn);
+    rimFlood({ trim, shade, edges }, ...around(lip - 0.24, axis, RIM_Y), turn);
     const rx = 1.48 * Math.abs(Math.cos(turn)) + 2.62 * Math.abs(Math.sin(turn));
     const rz = 1.48 * Math.abs(Math.sin(turn)) + 2.62 * Math.abs(Math.cos(turn));
     colliders.push({ minX: bx - rx, maxX: bx + rx, minZ: bz - rz, maxZ: bz + rz, name: 'wall' });
