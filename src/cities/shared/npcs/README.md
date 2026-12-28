@@ -80,6 +80,18 @@ Where there isn't room for two (`Crowd.js`):
   the way they came, and the other follows them through. A player is never the one to go back.
 - **Crossing ways.** Whoever has the other on their right slows and lets them by. Someone on a
   roadway is never the one to wait.
+- **Side by side to where their ways part.** Two walking the same way together, whose ways cross
+  where they part (the one on the right is going off to the left of the other), settle it before
+  they get there. Left to the corner, each turns into the other with no room to stop; and where
+  one of the ways doubles back, each takes the other for someone coming at them, and both stand
+  half a metre apart till one gives up and goes back. So from four metres short of it, by what each
+  has planned, whoever's in front goes first and the other drops in behind and turns after them
+  (`_parting` in `Crowd.js`; of two level, the lower number). Whoever turns the less counts as
+  further in front, by half a metre a radian (`SHARPER`): someone doubling back comes round through
+  where the other was walking, so they go second, and find it empty. Where both double back, the
+  one behind keeps further back than usual (`DOUBLING`), clear of the way the first comes back by.
+  It holds while the one in front is walking: stood, they're someone to go round, like anyone. Two
+  whose ways part without crossing walk on as they were, and nobody waits.
 - **At a kerb.** Those waiting keep to their own half of the path, side by side and then in rows, so
   the other half is clear for whoever is coming over. An island in the road holds as many as fit on
   its own half; nobody sets out for one with no room left. Whoever is in front goes first: nobody

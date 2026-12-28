@@ -209,6 +209,83 @@ if (only.includes('norfolk')) {
         ends.tried >= 6 && ends.stood >= ends.tried * 2 && ends.nearest > 0.4 && ends.brushes <= ends.tried * 5 && ends.inWall === 0 && ends.stillThere === 0,
         JSON.stringify(ends),
       );
+      // Where paths join. Crowds of their own again: at every joining of three or more of Norfolk's
+      // sidewalks that two can come up to side by side, the one on the right sent off by the
+      // leftmost way on and the one on the left by the rightmost, so their ways cross there.
+      const joins = await page.evaluate(() => {
+        const p = game.explore.lobby.pedestrians;
+        const { graph, obstacles } = p;
+        const Crowd = p.crowd.constructor;
+        const out = { joins: 0, runs: 0, stood: 0, longest: 0, nearest: Infinity, wentBack: 0, late: 0, doubling: 0 };
+        const plain = (e) => e.kind !== 'crossing' && !e.gates.length && e.half >= 0.85 && e.len >= 3;
+        for (let k = 0; k < graph.nodes.length; k++) {
+          const at = graph.nodes[k];
+          if (!at || at.edges.length < 3) continue;
+          const ways = at.edges.map((e) => ({ e, d: e.a === k ? 1 : -1 }));
+          for (const stub of ways) {
+            const e = stub.e;
+            const up = -stub.d;
+            if (!plain(e) || !graph.clear(e, obstacles, 0.28)) continue;
+            const ux = e.ex * up;
+            const uz = e.ez * up;
+            // (How far each way on turns from straight on: to the right is more.)
+            const on = ways
+              .filter((w) => w !== stub && plain(w.e))
+              .map((w) => ({ ...w, wx: w.e.ex * w.d, wz: w.e.ez * w.d }))
+              .map((w) => ({ ...w, turn: Math.atan2(w.wz * ux - w.wx * uz, w.wx * ux + w.wz * uz) }))
+              .sort((a, b) => a.turn - b.turn);
+            if (on.length < 2 || on[on.length - 1].turn - on[0].turn < 0.5) continue;
+            out.joins++;
+            if (Math.max(-on[0].turn, on[on.length - 1].turn) > 1.75) out.doubling++;
+            for (const stagger of [0, 0.3, -0.3]) {
+              const crowd = new Crowd({ graph, obstacles, seed: 3, linger: 0, max: 4 });
+              const put = (lat, behind, pace, way) => {
+                const sigma = Math.max(0.05, e.len - Math.min(5, e.len - 0.3) - behind);
+                const a = crowd.spawn(e, up > 0 ? sigma : e.len - sigma, up);
+                if (!a) return null;
+                a.pref = a.speed = pace;
+                a.side = a.lat = lat;
+                crowd._carrot(a);
+                a.x = crowd._p.x;
+                a.z = crowd._p.z;
+                a.plan.length = 1;
+                a.pending.length = 0;
+                a.plan.push({ edge: way.e, dir: way.d, start: e.len });
+                return Object.assign(a, { wx: way.wx, wz: way.wz });
+              };
+              const right = put(0.45, -stagger / 2, 1.31, on[0]);
+              const left = put(-0.3, stagger / 2, 1.34, on[on.length - 1]);
+              // (Where something by the path leaves no room for two side by side, there's nothing to ask.)
+              if (!right || !left || Math.hypot(right.x - left.x, right.z - left.z) < 0.7) continue;
+              const away = (a) => (a.x - at.x) * a.wx + (a.z - at.z) * a.wz > 2.5;
+              let run = 0;
+              let longest = 0;
+              let done = false;
+              for (let t = 0; t < 14 * 60 && !done; t++) {
+                crowd.update(1 / 60, {});
+                const d = Math.hypot(right.x - left.x, right.z - left.z);
+                out.nearest = Math.min(out.nearest, d);
+                run = right.speed < 0.05 && left.speed < 0.05 && d < 1.2 ? run + 1 : 0;
+                longest = Math.max(longest, run);
+                done = away(right) && away(left);
+              }
+              out.runs++;
+              if (longest >= 30) out.stood++;
+              out.longest = Math.max(out.longest, longest / 60);
+              out.wentBack += crowd.events.wentBack;
+              if (!done) out.late++;
+            }
+          }
+        }
+        out.nearest = +out.nearest.toFixed(2);
+        out.longest = +out.longest.toFixed(1);
+        return out;
+      });
+      check(
+        '[norfolk] where its sidewalks join: two sent up to each joining side by side, their ways crossing there, go one after the other, and neither stands at the corner or goes back',
+        joins.joins >= 100 && joins.doubling >= 20 && joins.runs >= joins.joins * 2 && joins.stood === 0 && joins.wentBack === 0 && joins.late === 0 && joins.nearest > 0.5,
+        JSON.stringify(joins),
+      );
       // Far off. Another crowd of its own, every one of them kept at the far tier: in threes on
       // sixteen of Norfolk's longer sidewalks, someone quick behind someone slow, and a third
       // coming the other way. Then all of them near at once, as when the player comes up the street.

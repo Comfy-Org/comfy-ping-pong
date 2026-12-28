@@ -419,6 +419,95 @@ test('two whose ways cross: the one with the other on their right lets them by',
   assert.equal(crowd.events.wentBack + crowd.events.squeezed, 0);
 });
 
+/**
+ * Two up a path side by side to where it forks, six metres short of it: `right` on the right of
+ * the path, `left` nearer its left, each `ahead` or behind the other by so much. `arms` is the way
+ * each goes on from the fork, in degrees from straight on (to the right is more). Returns how near
+ * they came, the longest both stood within a step of each other (s), when both were well on their
+ * own way (s), and how far in front `right` was as the first of them came to the fork (`lead`, m).
+ */
+function fork({ arms, stagger = 0, lats = [0.68, -0.03], paces = [1.31, 1.34], seconds = 24 }) {
+  // (Up the path is +z, and to a person's right there is -x.)
+  const arm = (deg) => [-Math.sin((deg * Math.PI) / 180) * 30, Math.cos((deg * Math.PI) / 180) * 30];
+  const graph = new WalkGraph([sidewalk(1, [[0, -30], [0, 0]]), ...[...new Set(arms)].map((deg, i) => sidewalk(2 + i, [[0, 0], arm(deg)]))]);
+  const crowd = new Crowd({ graph, seed: 3, linger: 0, max: 4 });
+  const stub = graph.edges.find((e) => Math.abs(e.ex) < 1e-6 && Math.min(e.az, e.az + e.ez * e.len) < -29);
+  const up = stub.az < -1 ? 1 : -1;
+  const node = up > 0 ? stub.b : stub.a;
+  const put = (lat, back, pace, deg) => {
+    const [x, z] = arm(deg);
+    const way = graph.nodes[node].edges.filter((e) => e !== stub).map((e) => ({ e, d: e.a === node ? 1 : -1 })).sort((p, q) => (q.e.ex * x + q.e.ez * z) * q.d - (p.e.ex * x + p.e.ez * z) * p.d)[0];
+    const a = crowd.spawn(stub, up > 0 ? stub.len - back : back, up);
+    a.pref = a.speed = pace;
+    a.side = a.lat = lat;
+    crowd._carrot(a);
+    a.x = crowd._p.x;
+    a.z = crowd._p.z;
+    a.plan.push({ edge: way.e, dir: way.d, start: stub.len }); // (the way they mean to go on)
+    return Object.assign(a, { wx: way.e.ex * way.d, wz: way.e.ez * way.d });
+  };
+  const right = put(lats[0], 6 - stagger / 2, paces[0], arms[0]);
+  const left = put(lats[1], 6 + stagger / 2, paces[1], arms[1]);
+  const out = { nearest: Infinity, stood: 0, slowest: Infinity, away: Infinity, lead: null, events: crowd.events, right, left };
+  const away = (a) => a.x * a.wx + a.z * a.wz > 3.5 && Math.abs(a.x * a.wz - a.z * a.wx) < 1.6;
+  let run = 0;
+  for (let t = 0; t < seconds * 60; t++) {
+    crowd.update(1 / 60, {});
+    const d = apart(right, left);
+    out.nearest = Math.min(out.nearest, d);
+    if (out.lead === null && Math.max(right.z, left.z) > -1) out.lead = right.z - left.z;
+    run = right.speed < 0.05 && left.speed < 0.05 && d < 1.2 ? run + 1 : 0;
+    out.stood = Math.max(out.stood, run / 60);
+    if (out.away === Infinity) out.slowest = Math.min(out.slowest, right.speed, left.speed);
+    if (out.away === Infinity && away(right) && away(left)) out.away = t / 60;
+  }
+  return out;
+}
+
+test('two side by side whose ways cross where the path forks: one drops in behind the other before it, and neither stands at the corner', () => {
+  // (A fork whose left arm doubles back, where each used to take the other for someone coming at
+  // them, and both stood till one gave up and went back; both arms doubling back; and a plain T.)
+  for (const [name, arms, least] of [['one arm doubling back', [-137, 90], 0.5], ['the other arm doubling back', [-90, 137], 0.5], ['both doubling back', [-125, 125], 0.5], ['a T', [-90, 90], 0.55]])
+    for (const stagger of [-0.4, -0.15, 0, 0.15, 0.4])
+      for (const lats of [[0.68, -0.03], [0.45, -0.3]])
+        for (const paces of [[1.31, 1.34], [1.25, 1.25]]) {
+          const out = fork({ arms, stagger, lats, paces });
+          const at = `${name}, ${stagger} m ahead, ${lats} across, at ${paces} m/s`;
+          assert.ok(out.nearest > least, `${at}: nearest ${out.nearest.toFixed(2)} m`);
+          assert.ok(out.stood < 0.5, `${at}: both stood ${out.stood.toFixed(1)} s`);
+          assert.deepEqual({ ...out.events, waited: 0 }, { waited: 0, gaveWay: 0, sidled: 0, wentBack: 0, gaveUp: 0, jammed: 0, rested: 0, squeezed: 0, lingered: 0 }, `${at}: nobody goes back, or by shoulder first`);
+          assert.ok(out.away < 12, `${at}: both on their own way after ${out.away.toFixed(1)} s`);
+        }
+});
+
+test('of two whose ways cross there, whoever is in front goes first; of two about level, the one who turns the less, and whoever doubles back comes round behind them', () => {
+  // (A step in front at a T is in front.)
+  for (const [stagger, sign] of [[0.4, 1], [-0.4, -1]]) {
+    const out = fork({ arms: [-90, 90], stagger });
+    assert.ok(out.lead * sign > 0.5, `a T, the one on the ${sign > 0 ? 'right' : 'left'} 0.4 m in front: ${out.lead.toFixed(2)} m in front at the fork`);
+  }
+  // (Doubling back, they'd come round through where the other is walking: so it's the other first.)
+  for (const [name, arms, sign] of [['the one on the right doubling back', [-137, 90], -1], ['the one on the left doubling back', [-90, 137], 1]])
+    for (const stagger of [-0.15, 0, 0.15])
+      for (const paces of [[1.31, 1.34], [1.34, 1.31]]) {
+        const out = fork({ arms, stagger, paces });
+        assert.ok(out.lead * sign > 0.5, `${name}, ${stagger} m ahead, at ${paces} m/s: the other ${(out.lead * sign).toFixed(2)} m in front at the fork`);
+        assert.ok(out.stood < 0.5 && out.events.wentBack === 0 && out.away < 12, `${name}, ${stagger} m ahead: stood ${out.stood.toFixed(1)} s, went back ${out.events.wentBack}, on their way after ${out.away.toFixed(1)} s`);
+      }
+});
+
+test('two side by side whose ways part without crossing walk on as they were: nobody waits for anybody', () => {
+  for (const arms of [[90, -90], [45, -45], [30, -90], [90, 0], [0, -90]])
+    for (const stagger of [-0.4, 0, 0.4]) {
+      const out = fork({ arms, stagger });
+      const at = `arms ${arms}, ${stagger} m ahead`;
+      assert.ok(out.nearest > 0.55, `${at}: nearest ${out.nearest.toFixed(2)} m`);
+      assert.ok(out.slowest > 0.7, `${at}: slowest ${out.slowest.toFixed(2)} m/s`);
+      assert.equal(out.events.waited + out.events.wentBack, 0, at);
+      assert.ok(out.away < 9, `${at}: both on their own way after ${out.away.toFixed(1)} s`);
+    }
+});
+
 // ------------------------------------------------------------------ getting nowhere
 
 test('someone who walks into what the path’s width did not allow for goes back, or stands and tries again: they are never taken away', () => {
