@@ -2238,9 +2238,17 @@ test('compact batches skip hidden groups and keep visible ranges in order across
   chunks.update(at(first * 10), view);
   assert.ok(tests < 131, 'skip whole blocks before testing individual ranges');
   assert.deepEqual(drawn(), [...Array.from({ length: 12 }, (_, i) => first * 6 + i), tail * 6, tail * 6 + 1, tail * 6 + 2]);
+  assert.deepEqual(index.updateRanges, [{ start: 0, count: 15 }]);
+  index.clearUpdateRanges();
   const version = index.version;
   chunks.update(at(first * 10), view);
   assert.equal(index.version, version);
+  assert.deepEqual(index.updateRanges, []);
+  // Keep the first packed slot and move the short tail into the second.
+  view.intersectsBox = box => [first * 10, tail * 10].some(x => box.min.x <= x && box.max.x >= x);
+  chunks.update(at(first * 10), view);
+  assert.deepEqual(drawn(), [...Array.from({ length: 6 }, (_, i) => first * 6 + i), tail * 6, tail * 6 + 1, tail * 6 + 2]);
+  assert.deepEqual(index.updateRanges, [{ start: 6, count: 3 }]);
   chunks.update(at(5), new Box3(new Vector3(4, -1, -1), new Vector3(6, 1, 1)));
   assert.equal(mesh.visible, false); // inside a group but between its members
   chunks.update(at(0));

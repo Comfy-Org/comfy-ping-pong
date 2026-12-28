@@ -344,6 +344,8 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, st
   if (!source) for (let i = 0; i < data.length; i++) data[i] = i;
   const packed = new BufferAttribute(data, 1).setUsage(DynamicDrawUsage);
   geometry.setIndex(packed);
+  // Only the final source range can be short, wherever it lands after culling.
+  const tail = boxes.length - 1, tailLength = end - (start + tail * step);
   // Until a range moves, every slot has zero skipped ranges before it.
   // Hidden batches and draws of an unchanged prefix need no tracking.
   let offsets, runs;
@@ -360,7 +362,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, st
     // A clipped run can end on a different edge than its neighboring
     // blocks. Keep each level's plane hint local to this traversal.
     let blockHint = 0, runHint = 0, rangeHint = 0;
-    let slot = 0, next = start, first = Infinity, last = 0;
+    let slot = 0, next = start, first, last;
     // On large batches, resolve common planes once using the bounds already
     // measured at installation. Small batches start at the block level.
     const batchMask = !view ? 0 : blocks.length > COMPACT_RUNS_PER_BLOCK
@@ -392,7 +394,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, st
             continue;
           }
         }
-        const from = start + i * step, length = Math.min(step, end - from);
+        const length = i === tail ? tailLength : step;
         const skipped = i - slot;
         if ((offsets?.[slot] ?? 0) !== skipped) {
           if (!offsets) {
@@ -400,6 +402,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, st
             if (source) runs = new Array(boxes.length);
           }
           offsets[slot] = skipped;
+          const from = start + i * step;
           if (runs) {
             // Cache a view only on the first bulk copy of this source range.
             runs[i] ??= source.subarray(from, from + length);
@@ -407,14 +410,15 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, st
           } else {
             for (let j = 0; j < length; j++) data[next + j] = from + j;
           }
-          first = Math.min(first, next);
+          // Destination slots increase even when there are source gaps.
+          first ??= next;
           last = next + length;
         }
         slot++;
         next += length;
       }
     }
-    if (first < last) queueUpload(packed, first, last);
+    if (first !== undefined) queueUpload(packed, first, last);
     packedView = revision === undefined ? undefined : view;
     packedRevision = revision;
     packedCount = view ? next - start : count;
