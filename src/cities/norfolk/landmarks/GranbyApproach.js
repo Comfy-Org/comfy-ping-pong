@@ -27,7 +27,7 @@ export function addGranbyApproach(granby, b, glass, decks) {
   if (granbyBrooke(granby, b, glass, decks)) return true;
   if (granbyMain(granby, b, glass, decks)) return true;
   if (b.id === 407402935) {
-    wilsonCorner(granby, b.ring);
+    wilsonCorner(granby, b.ring, glass);
     return true;
   }
   if (b.id === 407402862) {

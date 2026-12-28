@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { edgeFrame } from './landmarks/Frontage.js';
+import { workshopAprons } from './landmarks/GranbyWorkshops.js';
 import { artsAprons } from './landmarks/GranbyArts.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { websterReturn } from './MonticelloMedian.js';
@@ -1790,6 +1791,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
   artsWalks(roads, avenues, kerbs, asphalt, edge, mass);
   artsAprons({ roads, paths, buildings }, avenues, mass);
+  workshopAprons({ roads, paths, buildings }, avenues, mass);
   westOlney(roads.find(r => r.id === 20598812), avenues, kerbs, mass);
   olneyCrossings(paths, roads, avenues);
   const granby = roads.find(r => r.id === 1217201552);

@@ -64,7 +64,7 @@ export function artsAprons({ roads, paths, buildings }, { landings }, mass) {
 
 // Centre the iron access lid on a single flag clear of its
 // brick headers. The raised ribs stay below the sill height.
-function accessLid(mass, point) {
+export function accessLid(mass, point) {
   const circle = r => Array.from({ length: 32 }, (_, j) => {
     const a = j * Math.PI / 16;
     return point(r * Math.cos(a), -r * Math.sin(a));

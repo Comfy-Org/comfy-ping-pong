@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
+import { shopLine, workshopFront } from './GranbyWorkshops.js';
 import { display } from './GranbyRow.js';
 
 const { lintel, cornice, masonry, neonHouse, precast, roofs, slate, tires, recess, windows, sky } = FRONTAGE;
@@ -83,24 +84,13 @@ function roofLight(mass, f, top) {
 }
 
 // The light industrial lots run back to the jogs in the alley wall.
-function workshop({ mass, brick, glass }, ring, top, tone, count, clerestory) {
+function workshop(granby, glass, ring, top, style) {
+  const { mass, brick } = granby;
   const f = face(mass, ring[0], ring[1]);
-  const { length: w, point, band } = f;
-  const shell = [point(0, -0.76), point(w, -0.76), ...ring.slice(2)];
+  const shell = [f.point(0, -1.04), f.point(f.length, -1.04), ...ring.slice(2)];
+  const tone = style === 'showroom' ? masonry[0] : style === 'buff' ? masonry[3] : masonry[4];
   mass.block(shell, { top, tone, roof: roofs[1] });
-  const back = face(mass, shell[0], shell[1]);
-  const span = (w - 0.48) / count;
-  for (let i = 0; i <= count; i++) {
-    const x = 0.24 + span * i;
-    band(x - 0.24, x + 0.24, 0, top, 0, tone, -0.93);
-    if (i === count) break;
-    display(glass, back, x + span / 2, span - 0.44, i === count - 1);
-    if (clerestory) windowBay(f, x + span / 2, span - 0.68, 4.48, 1.46, i, 0, 4);
-  }
-  band(0, w, 3.83, top + 0.32, 0, tone, -0.94);
-  brickFace(brick, ring[0], ring[1], top + 0.32, tone, 3.83);
-  band(0, w, 3.73, 3.95, 0.74, slate, -0.88);
-  band(0, w, top + 0.32, top + 0.49, 0.22, lintel, -0.61);
+  workshopFront(granby, glass, f, top, style);
   around(mass, shell, (side, i) => {
     if (!i) return;
     const { length: len, point, band } = side;
@@ -108,23 +98,22 @@ function workshop({ mass, brick, glass }, ring, top, tone, count, clerestory) {
     band(0, len, top - 0.1, top + 0.08, 0.08, cornice, -0.24);
     if (i === shell.length - 2 && len > 6.7) {
       band(0.61, 3.79, 0, 3.61, 0.08, slate);
-      windowBay(side, len - 2.3, 2.87, 2.29, 1.6, count, 0, 3);
+      windowBay(side, len - 2.3, 2.87, 2.29, 1.6, style === 'showroom' ? 4 : 2, 0, 3);
     }
   });
-  if (clerestory) roofLight(mass, f, top);
+  roofLight(mass, f, top);
 }
 
-export function wilsonCorner(granby, ring) {
+export function wilsonCorner(granby, ring, glass) {
   const [sw, west, jog, turn, step, nw, ne, corner, se] = ring;
   const front = face(granby.mass, corner, se);
-  const shoulder = front.point(0, -1.18);
+  const [, a, b, shoulder] = shopLine(ring);
   grayBuilding(granby, [corner, se, sw, west],
     [shoulder, front.point(front.length - 1.96, -1.18), along(sw, west, 0.108), west]);
-  const a = along(ne, corner, 0.54), b = along(ne, corner, 0.77);
   const mid = along(jog, turn, 0.5);
-  workshop(granby, [ne, a, turn, step, nw], 5.08, masonry[0], 4, false);
-  workshop(granby, [a, b, mid, turn], 6.38, masonry[3], 2, true);
-  workshop(granby, [b, shoulder, west, jog, mid], 6.94, masonry[4], 2, true);
+  workshop(granby, glass, [ne, a, turn, step, nw], 5.08, 'showroom');
+  workshop(granby, glass, [a, b, mid, turn], 6.38, 'buff');
+  workshop(granby, glass, [b, shoulder, west, jog, mid], 6.94, 'brick');
 }
 
 // 813–819. The taller glazed hall stands in front of a deeper, lower
