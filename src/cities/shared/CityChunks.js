@@ -59,7 +59,7 @@ export class CityChunks {
   }
 
   _register({ id, bounds, proxy, load, build, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding = 0, cameraOnly = false,
-    loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, hysteresis = 5, returnHysteresis = 0 }) {
+    loadWithin = Infinity, visibleWithin = Infinity, midAt = Infinity, farAt = Infinity, hysteresis = 5, returnHysteresis = 0 }, measuredBox) {
     const { minX, maxX, minZ, maxZ, minY, maxY } = bounds;
     const height = minY != null || maxY != null;
     if (!id || this.chunks.has(id) || ![minX, maxX, minZ, maxZ].every(Number.isFinite) ||
@@ -79,7 +79,8 @@ export class CityChunks {
         throw new Error(`Invalid instance LOD: ${id}`);
       }
     }
-    const box = height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ));
+    // Static batches already own a world-space box. Only manifest bounds need converting.
+    const box = measuredBox ?? (height && new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ)));
     const tiered = midAt !== Infinity || farAt !== Infinity;
     this.chunks.set(id, { id, bounds, proxy, load, build, box, cameraOnly, loadWithin, visibleWithin, midAt, farAt, hysteresis,
       returnHysteresis, tiered,
@@ -108,9 +109,11 @@ export class CityChunks {
     // Leave callbacks to the normal installation path, including a lone mesh.
     const range = (cullRanges === true || cullRanges === 'compact') && typeof rangeSize !== 'function' &&
       staticRange(group, this.parent.matrixWorld, rangeSize, cullRanges === 'compact', rangePadding);
-    const { min, max } = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld).expandByScalar(rangePadding);
+    const box = range?.bounds ?? new Box3().setFromObject(group).applyMatrix4(this.parent.matrixWorld).expandByScalar(rangePadding);
+    const { min, max } = box;
     const bounds = { minX: min.x, maxX: max.x, minY: min.y, maxY: max.y, minZ: min.z, maxZ: max.z };
-    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding, cameraOnly, build: () => ({ group }) });
+    const chunk = this._register({ id, bounds, cullInstances, instanceLOD, cullRanges, rangeSize, rangePadding, cameraOnly,
+      build: () => ({ group }) }, box);
     if (range) {
       group.geometry = range.geometry;
       chunk.ranges.set(group, range.update);

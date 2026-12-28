@@ -564,6 +564,20 @@ test('empty instance culling preserves hidden siblings, children and custom hook
   assert.deepEqual(row.children.map(m => m.visible), [true, false, true, true, true]);
 });
 
+test('static chunks use their measured world box directly for culling', t => {
+  const parent = new Group();
+  parent.position.x = 20;
+  const chunks = new CityChunks(parent, []);
+  const measure = t.mock.method(Box3.prototype, 'setFromObject');
+  chunks.addStatic('panel', new Mesh(new BoxGeometry(2, 4, 6)), { rangePadding: 1 });
+  const box = measure.mock.calls[0].result;
+  assert.deepEqual(box.min.toArray(), [18, -3, -4]);
+  assert.deepEqual(box.max.toArray(), [22, 3, 4]);
+  let tested;
+  chunks.update(at(20), { intersectsBox(b) { tested = b; return true; } });
+  assert.equal(tested, box);
+});
+
 test('procedural groups keep build order and use world bounds for camera and shadow cuts', async () => {
   const parent = new Group(), fittings = group('fittings');
   parent.position.x = 100;
