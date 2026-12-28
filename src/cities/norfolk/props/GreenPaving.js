@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { Flat } from '../geometry.js';
+import { flowerBed } from './GreenFlowers.js';
 import { STREET } from '../landmarks/Podium.js';
-import { FRONTAGE, GREEN_STONE, flagColors, leafTints } from '../materials.js';
+import { FRONTAGE, GREEN_STONE } from '../materials.js';
 
 export const HALF_FIELD = 1.37, HALF_WALK = 1.54;
 const RING = 6.08;
@@ -140,13 +141,14 @@ export class GreenPaving extends Flat {
 
     // The planting sits in the centre of the mapped loop. Keep a
     // flush stone rim and the full walking width around it.
-    this.flowerCarpet(point);
+    const radius = 2.72;
+    this.flowers = flowerBed(point(0, 0), STREET, radius);
     for (let i = 0; i < 48; i++) {
       const a = i * Math.PI / 24, b = (i + 1) * Math.PI / 24;
       const course = (inner, outer, color, light, bevel) =>
         this.stone([point(inner, a), point(inner, b), point(outer, b), point(outer, a)],
           color, light * (1 + 0.055 * Math.cos(i * 2.4 + inner)), bevel);
-      course(2.72, 2.81, slate, 0.88, 0.014);
+      course(radius, 2.81, slate, 0.88, 0.014);
       course(2.81, 3.11, coping, 1.1);
       // Cross bars span the narrow drain between two continuous
       // metal lips. Cut the slots on the chord of the coping stone
@@ -178,59 +180,6 @@ export class GreenPaving extends Flat {
       // Three pairs per wedge. Subdivide each chord, keeping the
       // band tight to the slate even where the joint turns radially.
       this.basket((t, j) => chord(4.45 + 0.2 * j, t / 3), 3, 1);
-    }
-  }
-
-  // Low, closely spaced annuals in concentric drifts. Draw the
-  // shaded leaf canopy first, then the cupped blooms. All vertices
-  // share the path buffer. Keep the stone surround at walk level.
-  flowerCarpet(point) {
-    const greens = leafTints.map(tint);
-    const [gold, red, cream] = flagColors.slice(2).map(tint);
-    const vertex = (x, z, h, color, light) => {
-      this.at.push(x, h, z);
-      this.tones.push(color[0] * light, color[1] * light, color[2] * light);
-    };
-    let seed = 1971;
-    const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
-    const bloom = [];
-    // Close the soil all the way to the chords of the slate rim.
-    const centre = this.at.length / 3;
-    vertex(...point(0, 0), 0, greens[4], 0.39);
-    for (let i = 0; i < 48; i++) {
-      vertex(...point(2.72, i * Math.PI / 24), 0, greens[4], 0.24);
-      this.indices.push(centre, centre + 1 + (i + 1) % 48, centre + 1 + i);
-    }
-    for (let row = 0; row < 15; row++) {
-      const count = Math.max(1, Math.round(2 * Math.PI * row));
-      for (let i = 0; i < count; i++) {
-        const angle = (i + random() * 0.48) * Math.PI * 2 / count;
-        const [x, z] = point(row * 0.18 + random() * 0.055, angle);
-        const start = this.at.length / 3;
-        const leaf = greens[Math.floor(random() * greens.length)];
-        vertex(x, z, 0.021, leaf, 1.25);
-        for (let k = 0; k < 8; k++) {
-          const a = angle + k * Math.PI / 4;
-          const r = k % 2 ? 0.088 : 0.144;
-          vertex(x + r * Math.cos(a), z + r * Math.sin(a), 0, leaf, k % 2 ? 0.35 : 0.83);
-          this.indices.push(start, start + 1 + (k + 1) % 8, start + 1 + k);
-        }
-        if (row === 14 || row === 9 || random() < 0.13) continue;
-        const color = row >= 12 || row < 3 ? gold : row === 10 ? cream : red;
-        bloom.push([x, z, color, angle]);
-      }
-    }
-    for (const [x, z, color, angle] of bloom) {
-      const start = this.at.length / 3;
-      const radius = 0.074 + random() * 0.038;
-      vertex(x, z, 0.022, gold, 1.32);
-      for (let k = 0; k < 10; k++) {
-        const a = angle + k * Math.PI / 5;
-        const r = k % 2 ? radius * 0.67 : radius;
-        vertex(x + r * Math.cos(a), z + r * Math.sin(a), k % 2 ? 0.025 : 0.036,
-          color, k % 2 ? 0.91 : 1.57 + random() * 0.52);
-        this.indices.push(start, start + 1 + (k + 1) % 10, start + 1 + k);
-      }
     }
   }
 
