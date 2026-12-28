@@ -2,6 +2,7 @@ import { BoxGeometry, CircleGeometry, Color, CylinderGeometry, Group, InstancedM
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FRONTAGE, flagColors, parkingConcrete, stationPaving, walkMetal } from '../materials.js';
 import { casting } from '../props/Casting.js';
+import { rampMarker } from '../props/MonticelloMarker.js';
 import { casting as profile } from './parts.js';
 import { STREET } from './Podium.js';
 import { bar, roundel } from './NorthTrim.js';
@@ -231,7 +232,7 @@ function rampGuard(run, inset, grade, edge) {
     }
   }
   const fence = casting(pieces);
-  const pair = [];
+  const pair = [rampMarker(inset, bay).translate(edge, 0, 0)];
   for (const side of [-1, 1]) {
     pair.push(fence.clone().translate(side * edge, 0, 0));
     const loop = rampGrip(run, inset, grade, side);

@@ -57,9 +57,16 @@ function crossingBed(bed, mass) {
   const line = side => stops.map(z => [edge(side, z) + side * 0.02, z]);
   bed.shape([...line(-1), ...line(1).reverse()]);
 
+  // Match the header courses at both ends of the platform. On the
+  // straight approach start just beyond the paired track drains.
+  brickFrame(mass, edge, 197.84, first - 1.38);
+  brickFrame(mass, edge, 269.45, 276.72);
+}
+
+function brickFrame(mass, edge, near, far) {
   // Follow the taper with two long soldier courses, then fit the
   // headers between them. Keep each brick square to its own run.
-  const near = 269.45, far = 276.72, depth = 0.238;
+  const depth = 0.238;
   const course = (length, at) => {
     const count = Math.round(length / 0.123);
     for (let k = 0; k < count; k++) {
@@ -98,8 +105,10 @@ function stationLandings({ landings, brambleton }) {
     at: (t, d) => [start - 1.43 + d, 263.36 + t] });
   landings.push({ width: 3.14, length, at: (t, d) => [start + (edge(d) - start) * t / length, z + d] });
   brambleton.plates.push([-71.47, z, -Math.PI / 2], [-93.54, z, Math.PI / 2]);
-  // A narrow band of header stones at the foot of the platform
-  // keeps the end joint clear of the first stripe and both grooves.
+  // Face the flush sills out from the two ramp toes. The first
+  // meets the brick frame, the other stops at the first stripe.
+  landings.push({ width: 2 * half, length: 1.38, files: 4,
+    at: (t, d) => at(-d, first - t) });
   landings.push({ width: 2 * half, length: z - 1.55 - last, files: 4,
     at: (t, d) => at(d, last + t) });
 }
@@ -378,6 +387,18 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
     [1585467994, [[128, 263]]],
   ]) {
     const { right } = carriagewayEdges(roads.find(r => r.id === id));
+    // Continue the west walk across the drive opposite the ramp.
+    // Use the same bank samples as the raised runs at either end so
+    // the dropped granite and gutter pick up their exact end cuts.
+    if (id === 794634701) {
+      const a = right.findIndex(p => p(0)[1] >= 200) - 1;
+      const b = right.findIndex(p => p(0)[1] >= 209);
+      const mouth = right.slice(a, b + 1);
+      stationReturn(mass, mouth.map(p => p(0)), mouth.map(p => p(0.23)), -1);
+      const length = 207.55 - 198.2;
+      avenues.landings.push({ length, width: 1.54, files: 1,
+        at: (t, d) => [-94.39 + 0.13 * t / length + d, 198.2 + t] });
+    }
     const cornerStone = id === 794634701 && plazaCorner(right, avenues, kerbs, mass, shrubs, shadows);
     if (id === 1585467994) stationSpaces(right, white);
     for (const [start, end] of runs) {
