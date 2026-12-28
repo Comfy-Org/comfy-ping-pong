@@ -1,4 +1,4 @@
-import { FRONTAGE } from '../materials.js';
+import { FRONTAGE, flagColors } from '../materials.js';
 
 const { bronze, cornice, lintel, recess, shop, silver, slate, tires, windows } = FRONTAGE;
 
@@ -75,14 +75,77 @@ export function arcadeBay(f, a, b, entry) {
   }
 }
 
+// On the Charlotte face a short amber light sits under each fluted
+// bronze spandrel. Keep the reveals behind the stone and carry the
+// two vertical glazing bars through the coloured glass below.
+export function pairedSpandrel({ panel, band }, a, b, transom, sill, head) {
+  panel(a, b, transom, sill, FRONTAGE.theatreBlock, 0.12, flagColors[4]);
+  panel(a, b, transom - 0.045, transom + 0.045, slate, 0.24);
+  panel(a, b, sill, head, tires, 0.17);
+  const step = (head - sill) / 5;
+  for (let i = 0; i < 5; i++) {
+    const y = sill + i * step;
+    panel(a, b, y + 0.027, y + step, bronze, 0.22, FRONTAGE.hotelGlass[0]);
+  }
+  band(a, b, sill - 0.045, sill + 0.024, 0.31, bronze, 0.09);
+  band(a, b, head - 0.045, head + 0.024, 0.32, FRONTAGE.hotelGlass[0], 0.09);
+}
+
+// The folded silver screen sits between the stone returns. Four
+// slots on either side of the centre blade open into a dark reveal.
+// The blade projects over the canopy, clear of the glass behind it.
+export function portalScreen(mass, { length: w, point, band, panel }) {
+  const mid = w / 2, foot = 4.91, base = 6.33, pitch = 1.29;
+  const top = base + 4 * pitch;
+  band(-0.32, w + 0.32, 4.16, 4.84, 3.02, slate, -2.54);
+  band(-0.34, w + 0.34, 4.84, foot, 3.07, silver, -2.54);
+  const tray = (w + 0.64) / 8;
+  for (let i = 0; i < 8; i++) {
+    const t = -0.32 + i * tray;
+    band(t + 0.012, t + tray - 0.012, 4.21, 4.84, 3.046, silver, 3.02);
+  }
+  for (const edge of [-0.345, w + 0.32]) {
+    for (let i = 0; i < 3; i++) {
+      const d = 3.02 - i * 1.06;
+      band(edge, edge + 0.025, 4.21, 4.84, d, silver, d - 1.04);
+    }
+  }
+  band(0.54, w - 0.54, foot, top, -0.57, tires, -1.99);
+  band(0.54, w - 0.54, foot, base, -0.18, FRONTAGE.windows[3], -0.58);
+  for (const [l, r] of [[0.54, mid - 0.16], [mid + 0.16, w - 0.54]]) {
+    for (let i = 0; i < 4; i++) {
+      const y = base + i * pitch;
+      const left = l + 0.31, right = r - 0.31;
+      band(l, r, y + 0.41, y + pitch - 0.035, -0.12, silver, -0.61);
+      for (const a of [l, right]) band(a, a + 0.31, y, y + 0.41, -0.12, silver, -0.61);
+      // The throat is shallow enough to see its dark lining from
+      // the near sidewalk, even looking up at the highest slot.
+      panel(left, right, y + 0.095, y + 0.41, tires, -0.23);
+      band(left, right, y + 0.045, y + 0.11, -0.17, slate, -0.58);
+      band(l, r, y, y + 0.045, -0.07, silver, -0.61);
+    }
+  }
+  band(0.49, w - 0.49, top, top + 0.078, 0, silver, -2.81);
+  band(mid - 0.16, mid + 0.16, foot, top + 0.39, 1.04, slate, -0.64);
+  const step = (top + 0.39 - foot) / 6;
+  for (let i = 0; i < 6; i++) {
+    band(mid - 0.16, mid + 0.16, foot + i * step, foot + (i + 1) * step - 0.035, 1.07, silver, 1.04);
+  }
+  // Paired cylindrical uplights on the canopy deck. Their collars
+  // and bases share the facade mesh, with no lights in the render loop.
+  for (const x of [mid - 2.32, mid + 2.32]) {
+    const ring = r => Array.from({ length: 12 }, (_, i) =>
+      point(x + r * Math.sin(i * Math.PI / 6), 2.24 + r * Math.cos(i * Math.PI / 6)));
+    for (const [lo, hi, r, tone] of [[0, 0.13, 0.42, slate], [0.13, 0.45, 0.33, silver],
+      [0.45, 0.505, 0.36, slate], [0.505, 1.05, 0.33, silver], [1.05, 1.1, 0.35, lintel]]) {
+      mass.block(ring(r), { base: foot + lo, top: foot + hi, tone, edges: false });
+    }
+  }
+}
+
 export function arcadePortal(f, pitch) {
   const w = f.length;
   soffit(f, -0.32, w + 0.32, 3.02, -1.75, 4.16, 9);
-  doorPair(f, w / 2, pitch, -1.81, 2.98, 0.055);
-  for (let j = 0; j <= 6; j++) {
-    const x = 0.53 + j * pitch;
-    f.band(x - 0.023, x + 0.023, 4.16, 4.59, 3.044, slate, 3.01);
-  }
   for (const side of [-1, 1]) {
     const x = w / 2 + side * 0.17;
     for (const y of [0.77, 1.76]) f.band(x - 0.026, x + 0.026, y, y + 0.05, -1.58, silver, -1.81);
