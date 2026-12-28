@@ -12,7 +12,7 @@ const { point, length } = edgeFrame(a, b);
 const ux = (b[0] - a[0]) / length, uz = (b[1] - a[1]) / length;
 const run = 27, fall = 1.38, flare = 1.55, back = -15;
 const left = 2, right = 10.8, mid = (left + right) / 2;
-const joints = [0, left, mid, right, (right + length) / 2, length];
+const joints = [0, left, (left + mid) / 2, mid, (mid + right) / 2, right, (right + length) / 2, length];
 const low = left - flare, high = right + flare;
 // The drive bends north towards the boulevard. Shear the whole ramp,
 // including the feathered shoulders, before meeting the level court.
@@ -55,9 +55,12 @@ class Ramp extends Flat {
       const x = position.getX(i) - a[0], z = position.getZ(i) - a[1];
       const d = x * uz - z * ux, t = x * ux + z * uz;
       const shear = shift * Math.max(0, Math.min(1, d / run));
-      uv.setXY(i, d / 4.5, (t + shear - mid) / (right - left) * 2);
-      const shade = 0.14 + 0.21 * THREE.MathUtils.smoothstep(d, -4, 0)
-        + 0.65 * THREE.MathUtils.smoothstep(d, 0, 4.5);
+      // The transverse pours widen with the ramp. Keep their centre
+      // seam under the paint and their outer joints at the folds.
+      const half = (right - left) / 2 + flare * shear / shift;
+      uv.setXY(i, d / 4.5, (t + shear - mid) / half);
+      const shade = 0.055 + 0.17 * THREE.MathUtils.smoothstep(d, -6, 0)
+        + 0.775 * THREE.MathUtils.smoothstep(d, 0, 4.5);
       const light = this.tints[i] * shade;
       colors.push(light, light, light);
     }
@@ -73,18 +76,31 @@ class Ramp extends Flat {
 export function garageRamp(grove, dock, entryLip, exitLip) {
   const slab = new Ramp(), paint = new Flat();
   const row = (t, d, half) => offset => at(t + offset * half, d);
-  const section = (near, far) => {
+  // Set the width of the gutter in metres. The drainage channel
+  // and edge course stay parallel through the flared approach.
+  const bank = (row, side) => {
+    const [x, z] = row(0), [u, v] = row(side);
+    const half = Math.hypot(u - x, v - z);
+    const offset = d => row(side * d / half);
+    return {
+      edge: [0, 0.18, 0.24, 0.58, 0.64, half].map(d => offset(half - d)),
+      stripe: [offset(0.068), offset(0.162)],
+    };
+  };
+  const section = (near, far, marked = true) => {
     for (const side of [-1, 1]) {
-      for (const [l, r, tint] of [
-        [0, 0.86, 0.43], [0.86, 0.89, 0.24], [0.89, 0.95, 0.74], [0.95, 1, 0.94],
-      ]) {
-        slab.pour([near(l * side), near(r * side), far(r * side), far(l * side)], tint);
+      const a = bank(near, side), b = bank(far, side);
+      for (const [i, tint] of [0.89, 0.18, 0.61, 0.11, 0.225].entries()) {
+        slab.pour([a.edge[i], a.edge[i + 1], b.edge[i + 1], b.edge[i]], tint);
       }
+      // Split the divider at the same crest as the two lane surfaces.
+      // A single ribbon across the fold would bridge the change of grade.
+      if (marked) paint.shape([...a.stripe, ...b.stripe.reverse()]);
     }
   };
   const grade = d => row(mid, d, (right - left) / 2 + flare * Math.max(0, d / run));
   const courses = 6;
-  const depths = [back - 1, back, -4, 0, 1.5, 3, 4.5, run];
+  const depths = [back - 1, back, -6, -3, 0, 1.5, 3, 4.5, run];
   for (const [t, edge] of [[low, left], [high, right]]) {
     // The battered concrete shoulders die out at the crest. Fan the
     // toe, face and coping together so none bridges the lane fold.
@@ -104,7 +120,7 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     slab.pour([at(t, 0), at(edge, 0), at(edge, back), at(t, back)], 0.42);
     slab.pour([at(t, back), at(edge, back), at(edge, back - 1)], 0.17);
   }
-  for (let i = 1; i < depths.length; i++) section(grade(depths[i - 1]), grade(depths[i]));
+  for (let i = 1; i < depths.length; i++) section(grade(depths[i - 1]), grade(depths[i]), depths[i] > 0);
 
   // The lane centre turns into the boulevard drive before the
   // joint with the asphalt. Keep the same tangent across that joint.
@@ -147,10 +163,6 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   }
   slab.pour([...entryLip, ...banks[0].reverse()], 0.83);
   slab.pour([...exitLip, ...banks[1].reverse()], 0.83);
-  for (const offset of [-0.115, 0.115]) {
-    const stripe = [...line, ...neck.slice(1)].map(p => [p.x, p.y + offset]);
-    paint.ribbon([at(mid + offset, 0), ...stripe], 0.094, false);
-  }
   return { slab: slope(slab), paint: slope(paint), gutter };
 }
 
@@ -196,14 +208,17 @@ export function garageWall({ walls, cap, trim, stone }, turn, street) {
   for (let i = 0; i < bays; i++) {
     const [x, z] = garden.point((i + 0.5) * pitch);
     const head = rim(i), w = pitch - 0.056;
-    // The splayed ends expose a granite reveal above the plinth.
-    trim.box(pitch, 0.28, 0.43, x, street, z, turn);
-    trim.box(pitch, head - street - 0.39, 0.35, x, street + 0.27, z, turn);
+    // The face is continuous down to the plinth. Only the head
+    // kicks out to carry the planting, leaving a deep shadow line
+    // and a narrow vertical contraction joint between panels.
+    const [sx, sz] = garden.point((i + 0.5) * pitch, 0.12);
+    trim.box(pitch, head - street - 0.15, 0.58, sx, street, sz, turn);
+    stone.box(w, 0.22, 0.64, sx, street, sz, turn);
     flutedBay(walls, x, z, turn, [
-      [street + 0.28, w - 0.66, 0.24, 0, -0.22],
-      [street + 0.51, w - 0.66, 0.24, 0, -0.22],
-      [head - 0.59, w, 0.72, 0, -0.46],
-      [head - 0.21, w, 0.72, 0, -0.46],
+      [street + 0.22, w, 0.42, 0, -0.28],
+      [head - 0.78, w, 0.42, 0, -0.28],
+      [head - 0.52, w, 0.73, 0, -0.44],
+      [head - 0.21, w, 0.73, 0, -0.44],
     ]);
     flutedBay(walls, x, z, turn, [
       [0.065, w, 0.1, 0, 0.18], [head - 0.14, w, 0.1, 0, 0.18],
@@ -279,8 +294,9 @@ export function garagePlanting(shrubs) {
     }
   };
   for (let i = 0; i < bays; i++) {
-    if (i < 4 || i === 5) continue;
-    trailing(garden, i * pitch + 0.36, (i + 1) * pitch - 0.4, rim(i), 0.95, 1.86);
+    if (i === 2 || i === 5) continue;
+    trailing(garden, i * pitch + 0.25, (i + 1) * pitch - 0.25, rim(i), 0.96,
+      i < 4 ? 1.15 : 2.36);
   }
   const beam = edgeFrame(a, b);
   trailing(beam, 0.25, left - 0.24, 0.99, 0.68, 1.21);
@@ -300,35 +316,36 @@ export function garagePortal({ trim, stone, walls, cap }, turn, street) {
     box(stone, l, r, foot, street + 0.19, 0.08, -0.41);
     box(walls, l, r, street + 0.19, -0.25, 0.03, -0.42);
   }
-  for (const t of [left, mid, right]) {
-    const [x, z] = point(t, -1.05);
-    // Spread the head in both directions above the lane. The
-    // shoes remain behind the plaza edge, under the upper walk.
+  // Keep the full double opening clear. The two battered abutments
+  // carry the transfer beam outboard of the ramp, with the first
+  // centre support one structural bay back in the garage.
+  for (const side of [-1, 1]) {
+    const t = side < 0 ? left : right;
+    const [x, z] = point(t + side * 0.31, -0.79);
     stone.add(casting([
-      [foot, 0.48, 0.86, 0, 0], [foot + 0.35, 0.48, 0.86, 0, 0],
-      [-0.78, 0.39, 0.88, 0, 0], [-0.38, 1.38, 1.84, 0, -0.42],
-      [-0.21, 1.64, 2.05, 0, -0.5],
-    ], 0.085), x, 0, z, turn);
+      [foot, 0.62, 1.46, 0, 0], [foot + 0.36, 0.62, 1.46, 0, 0],
+      [-0.96, 0.52, 1.38, 0, 0], [-0.49, 1.21, 1.86, -side * 0.28, -0.24],
+      [-0.29, 1.21, 1.86, -side * 0.28, -0.24],
+    ], 0.075), x, 0, z, turn);
   }
-  // A continuous recessed beam carries a pair of folded spandrels
-  // over the lanes. Return the shorter end units into the gardens.
-  box(trim, 0, length, -0.24, -0.11, 0.46, -1.68);
-  box(stone, 0, length, -0.11, 0.04, 0.63, -0.21);
-  box(trim, 0, length, 0.04, 0.85, 0.29, -0.16);
+  // A single straight fascia spans the cut. The granite drip sits
+  // under a shallow projecting sill, well above the falling drive.
+  box(trim, 0, length, -0.3, -0.18, 0.69, -1.97);
+  box(stone, 0, length, -0.18, -0.045, 0.87, -0.21);
+  box(trim, 0, length, -0.045, 0.92, 0.59, -0.16);
   for (let i = 1; i < joints.length; i++) {
-    const l = joints[i - 1], r = joints[i], w = r - l - 0.054;
+    const l = joints[i - 1], r = joints[i], w = r - l - 0.035;
     const [x, z] = point((l + r) / 2);
-    const over = l >= left && r <= right ? 1.46 : 0.59;
     flutedBay(walls, x, z, turn, [
-      [0.04, w - 0.38, 0.44, 0, -0.33],
-      [0.49, w, over - 0.11, 0, -(over + 0.11) / 2],
-      [0.8, w, over - 0.11, 0, -(over + 0.11) / 2],
+      [-0.045, w, 0.45, 0, -0.48],
+      [0.065, w, 0.55, 0, -0.53],
+      [0.87, w, 0.55, 0, -0.53],
     ]);
     flutedBay(walls, x, z, turn, [
-      [0.09, w, 0.12, 0, 0.17], [0.85, w, 0.12, 0, 0.17],
+      [0.035, w, 0.12, 0, 0.17], [0.87, w, 0.12, 0, 0.17],
     ]);
-    box(stone, l + 0.02, r - 0.02, 0.8, 0.88, over + 0.02, -0.17);
-    box(cap, l + 0.012, r - 0.012, 0.88, 0.99, over + 0.09, -0.24);
+    box(stone, l + 0.014, r - 0.014, 0.87, 0.93, 0.83, -0.22);
+    box(cap, l + 0.012, r - 0.012, 0.93, 1.04, 0.89, -0.24);
   }
 }
 
@@ -346,18 +363,18 @@ export function garageBays(mass, street) {
   for (const t of [left, right]) {
     band(t - 0.14, t + 0.14, -fall, -fall + 0.19, -0.01, tones.cornice, back);
   }
-  band(mid - 0.29, mid + 0.29, -fall, -fall + 0.18, -0.64, tones.cornice, back + 0.1);
+  band(mid - 0.29, mid + 0.29, -fall, -fall + 0.18, -4.92, tones.recess, back + 0.1);
   const span = (right - left) / 2;
   for (const t of [left, mid, right]) {
-    band(t - 0.1, t + 0.1, ceiling - 0.23, ceiling, -0.44, tones.cornice, back);
+    band(t - 0.1, t + 0.1, ceiling - 0.23, ceiling, -0.44, tones.recess, back);
     if (t < right) {
       const c = t + span / 2;
-      band(c - 0.07, c + 0.07, ceiling - 0.16, ceiling, -0.44, tones.cornice, back);
+      band(c - 0.07, c + 0.07, ceiling - 0.16, ceiling, -0.44, tones.recess, back);
     }
   }
   for (let i = 0; i < 7; i++) {
     const d = -1.27 - i * 2.04;
-    const tone = i < 2 ? tones.cornice : tones.roofs[1];
+    const tone = i < 2 ? tones.roofs[1] : tones.recess;
     band(left - 1.1, right + 1.1, ceiling - 0.21, ceiling, d, tone, d - 0.18);
     if (i % 2 === 0) {
       if (i) {
@@ -369,7 +386,7 @@ export function garageBays(mass, street) {
     }
   }
   for (const t of [mid + 0.54, right - 0.54]) {
-    band(t - 0.03, t + 0.03, ceiling - 0.14, ceiling, 0.32, tones.bronze, 0.26);
+    band(t - 0.03, t + 0.03, ceiling - 0.14, ceiling, 0.86, tones.bronze, 0.8);
   }
-  band(mid + 0.24, right - 0.24, ceiling - 0.28, ceiling - 0.11, 0.43, tones.theatreBlock, 0.21);
+  band(mid + 0.24, right - 0.24, ceiling - 0.28, ceiling - 0.11, 0.94, tones.theatreBlock, 0.72);
 }

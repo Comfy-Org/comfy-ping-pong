@@ -1266,8 +1266,10 @@ export const FRONTAGE = {
   hotelGlass: ['#78584b', '#968273', '#968e86', '#818a8c'],
   // Weathered green metal on the dormers and corner roof at 388 Boush.
   patina: '#48776c',
-  // Pale green painted concrete on the Rotunda columns and slab edges.
+  // Pale green painted concrete and trim.
   rotundaGreen: '#82bcb0',
+  // Cool grey panels behind the Rotunda frame, over the warm cast texture.
+  rotundaPanel: '#96b6e2',
   // Bodywork, tires and windscreens in the lots and on the garage deck.
   paint: ['#e8e3db', '#a2acb4', '#384653', '#9d4840', '#597691', '#d2cebe', '#333a41'],
   tires: '#26282b',

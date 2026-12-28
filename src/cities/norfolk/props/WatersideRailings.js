@@ -7,7 +7,9 @@ import { casting } from './Casting.js';
 import { granbyLampRows } from './LampSites.js';
 
 const BAY = 1.96, FOOT = 0.092, GRIP = 1.035;
-const SHOE_WIDTH = 0.174, SHOE_DEPTH = 0.14;
+const SHOE_WIDTH = 0.174, SHOE_DEPTH = 0.14, KNEE_X = 0.3;
+const wavePattern = { feet: [0], infill: quayInfill };
+const fanPattern = { feet: [-KNEE_X, KNEE_X], infill: fanInfill };
 
 const lathe = (outline, sides = 10) => new THREE.LatheGeometry(
   outline.map(([r, y]) => new THREE.Vector2(r, y)), sides);
@@ -123,21 +125,57 @@ function quayInfill(parts, side, { iron, edge, brass }, sill, head) {
   }
 }
 
-// A short flared shoe under the centre of each river panel. The
-// casting stays narrower than the posts, even on the longest span.
-function sillFoot(parts, { iron, edge, brass }, sill) {
+// Beside the ball posts a shallow fanlight replaces the wave. The
+// radiating bars land on the same sampled arch as the rolled rim.
+// Keep the central eye open and line the two knees up with their feet.
+function fanInfill(parts, side, { iron, edge, brass }, sill, head) {
+  const mid = (head + sill) / 2;
+  const point = (x, y) => new THREE.Vector3(side * x, y, 0);
+  const arch = new THREE.QuadraticBezierCurve3(point(0.72, mid),
+    point(0.72, head - 0.06), point(0, head - 0.06));
+  const knee = new THREE.QuadraticBezierCurve3(point(0.092, mid - 0.104),
+    point(0.142, sill + 0.057), point(KNEE_X, sill + 0.012));
+  parts.push([new THREE.TubeGeometry(arch, 12, 0.022, 6), iron],
+    [new THREE.TubeGeometry(knee, 7, 0.019, 6), iron]);
+  for (const t of [0.25, 0.5, 0.75]) {
+    const end = arch.getPoint(t);
+    const ray = end.clone().sub(point(0, mid));
+    const length = ray.length() - 0.14;
+    const bar = new THREE.BoxGeometry(length, 0.024, 0.029);
+    bar.translate(-length / 2, 0, 0).rotateZ(Math.atan2(ray.y, ray.x)).translate(end.x, end.y, 0);
+    parts.push([bar, edge]);
+  }
+  const arm = BAY / 2 - 0.14;
+  parts.push([new THREE.BoxGeometry(arm, 0.035, 0.042).translate(side * (0.14 + arm / 2), mid, 0), iron]);
+  for (const x of [KNEE_X, 0.44, 0.58, 0.72, 0.84]) {
+    const top = x >= 0.72 ? head : mid;
+    parts.push([new THREE.BoxGeometry(0.026, top - sill, 0.032)
+      .translate(side * x, (top + sill) / 2, 0), edge]);
+  }
+  // Through-bolts at the spring points have a raised head on each face.
+  parts.push([lathe([[0, -0.041], [0.027, -0.035], [0.043, -0.028],
+    [0.043, 0.028], [0.027, 0.035], [0, 0.041]], 8).rotateX(Math.PI / 2)
+    .translate(side * 0.72, mid, 0), brass]);
+}
+
+// The square casting flares out to a bevelled plate. All parts use
+// the panel's local coordinates, including on short corner spans.
+function sillFoot(parts, { iron, edge, brass }, sill, x) {
+  const plate = new THREE.CylinderGeometry(0.84, 1, 0.015, 4, 1, false, Math.PI / 4)
+    .scale(SHOE_WIDTH / Math.SQRT2, 1, SHOE_DEPTH / Math.SQRT2);
   parts.push(
-    [new THREE.BoxGeometry(SHOE_WIDTH, 0.021, SHOE_DEPTH).translate(0, 0.0105, 0), edge],
-    [lathe([[0.068, 0.021], [0.068, 0.038], [0.042, 0.065], [0.042, 0.108],
-      [0.056, 0.136]], 8), iron],
-    [lathe([[0.042, 0.074], [0.047, 0.078], [0.047, 0.093], [0.042, 0.097]], 8), brass],
-    [new THREE.BoxGeometry(0.196, 0.038, 0.124).translate(0, sill - 0.023, 0), iron],
+    [new THREE.BoxGeometry(SHOE_WIDTH, 0.018, SHOE_DEPTH).translate(x, 0.009, 0), edge],
+    [plate.translate(x, 0.0255, 0), iron],
+    [lathe([[0.057, 0.032], [0.057, 0.042], [0.042, 0.065], [0.042, 0.108],
+      [0.056, 0.136]], 8).translate(x, 0, 0), iron],
+    [lathe([[0.042, 0.074], [0.047, 0.078], [0.047, 0.093], [0.042, 0.097]], 8).translate(x, 0, 0), brass],
+    [new THREE.BoxGeometry(0.196, 0.038, 0.124).translate(x, sill - 0.023, 0), iron],
   );
 }
 
 // A hollow iron eye with a rolled brass lining, identical on both faces.
 // The four bows meet the outside of its rim without crossing the opening.
-function panel(metal, quay = false) {
+function panel(metal, pattern) {
   const { iron, brass, edge } = metal;
   const half = BAY / 2, sill = 0.175, head = 0.881;
   const mid = (head + sill) / 2, rise = (head - sill) / 2;
@@ -155,7 +193,14 @@ function panel(metal, quay = false) {
     [eye([[0.131, 0.028], [0.122, 0.036], [0.103, 0.036], [0.098, 0.026],
       [0.098, -0.026], [0.103, -0.036], [0.122, -0.036], [0.131, -0.028]]), brass],
   ];
-  if (quay) sillFoot(parts, metal, sill);
+  if (pattern) {
+    for (const x of pattern.feet) sillFoot(parts, metal, sill, x);
+    if (pattern === fanPattern) {
+      const low = mid + 0.14;
+      parts.push([new THREE.BoxGeometry(0.032, head - low, 0.036)
+        .translate(0, (head + low) / 2, 0), iron]);
+    }
+  }
   for (const x of [-1, 1]) {
     // Pair the grip supports with the scroll crests below. The
     // turned shoulder meets the underside of the round rail.
@@ -176,8 +221,8 @@ function panel(metal, quay = false) {
       [socket([[0.049, 0.021], [0.049, 0.105]]), iron],
       [socket([[0.049, 0.105], [0.05, 0.12], [0.036, 0.127]]), brass],
     );
-    if (quay) {
-      quayInfill(parts, x, metal, sill, head);
+    if (pattern) {
+      pattern.infill(parts, x, metal, sill, head);
       continue;
     }
     scroll(parts, x, metal);
@@ -244,7 +289,7 @@ function quayCorner(i) {
 }
 
 function quayRails(shadows, colliders) {
-  const posts = [], ends = [], panels = [];
+  const posts = [], ends = [], panels = [], fans = [];
   // Distribute complete bays between turns. Heavier finials mark
   // the ends and corners. Divide long runs into groups of about
   // six panels so no short final group crowds the next corner.
@@ -264,7 +309,12 @@ function quayRails(shadows, colliders) {
         footShade(shadows, px, pz, turn, end);
         if (!i) continue;
         const [cx, cz] = at((i - 0.5) / bays);
-        panels.push([cx, cz, turn, pitch / BAY]);
+        // Bookend each group with a fan, including the panels either
+        // side of a shared corner. Never duplicate a short return.
+        const fan = end || finials.has(i - 1);
+        const row = fan ? fans : panels;
+        const pattern = fan ? fanPattern : wavePattern;
+        row.push([cx, cz, turn, pitch / BAY]);
         sillShade(shadows, cx, cz, turn, pitch);
         // Match the rectangular footprint after stretching the bay.
         // Keep the narrow contact distinct from the higher sill's shade.
@@ -272,8 +322,11 @@ function quayRails(shadows, colliders) {
           const a = SHOE_WIDTH * pitch / (2 * BAY) + pad, b = SHOE_DEPTH / 2 + pad;
           return [[-a, -b], [a, -b], [a, b], [-a, b]];
         };
-        shadows.patch(cx, STREET, cz, turn, [[plate(0), 0.79],
-          [plate(0.018), 0.41], [plate(0.094), 0]], 0.003);
+        for (const offset of pattern.feet) {
+          const [fx, fz] = at((i - 0.5 + offset / BAY) / bays);
+          shadows.patch(fx, STREET, fz, turn, [[plate(0), 0.79],
+            [plate(0.018), 0.41], [plate(0.094), 0]], 0.003);
+        }
       }
       // Short boxes around the diagonal returns leave the adjacent
       // paving usable. Subdivide by drift across the dominant axis.
@@ -296,7 +349,7 @@ function quayRails(shadows, colliders) {
   run([62, 63, 64, 65, 66].map(quayCorner));
   run([along(66, 8), quayCorner(67), quayCorner(68), quayCorner(69), quayCorner(70), along(70, 51)]);
   run([along(70, 70), quayCorner(71), quayCorner(72), along(72, 23)]);
-  return { posts, ends, panels };
+  return { posts, ends, panels, fans };
 }
 
 function granbyRails(shadows, colliders) {
@@ -347,20 +400,23 @@ export function railingCastings() {
   const iron = lampIron().color, brass = lampBrass().color;
   // Bake a lighter rubbed edge into the same instanced metal batch.
   const metal = { iron, brass, edge: iron.clone().lerp(brass, 0.13) };
-  return { finial: post(metal, true), shaft: post(metal, false), bowed: panel(metal), wave: panel(metal, true) };
+  return { finial: post(metal, true), shaft: post(metal, false), bowed: panel(metal),
+    wave: panel(metal, wavePattern), fan: panel(metal, fanPattern) };
 }
 
-export function buildWatersideRailings(shadows, section, { finial, shaft, bowed, wave }) {
+export function buildWatersideRailings(shadows, section, { finial, shaft, bowed, wave, fan }) {
   const group = new THREE.Group(), colliders = [];
   group.name = `Waterside railings: ${section}`;
   const granby = section === 'granby';
-  const { posts, ends, panels } = granby ? granbyRails(shadows, colliders) : quayRails(shadows, colliders);
+  const { posts, ends, panels, fans } = granby ? granbyRails(shadows, colliders) : quayRails(shadows, colliders);
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
-  for (const [geometry, points, name] of [
+  const batches = [
     [finial, ends, granby ? 'Waterside railing finials' : 'Marina finials'],
     [shaft, posts, granby ? 'Turned railing posts' : 'Quay stanchions'],
     [granby ? bowed : wave, panels, granby ? 'Bowed braces and round handrails' : 'Waterside wave railings'],
-  ]) {
+  ];
+  if (fans) batches.push([fan, fans, 'Waterside fanlight railings']);
+  for (const [geometry, points, name] of batches) {
     const mesh = new THREE.InstancedMesh(geometry, walkMetal(), points.length);
     mesh.name = name;
     mesh.castShadow = mesh.receiveShadow = true;

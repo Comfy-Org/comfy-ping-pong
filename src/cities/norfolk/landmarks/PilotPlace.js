@@ -5,103 +5,135 @@ import { around, brickFace, face, shopWindows, windowBay, lights } from './Stree
 const { precast, lintel, cornice, slate, silver, recess, windows, officeGlass, roofs } = FRONTAGE;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
-// Coursed limestone wraps the three exposed faces of the old press
-// building. The recessed ribbons stop at a continuous ground-floor belt.
-// The Brambleton portal stands proud of both the wall and the parapet.
+// A continuous limestone base under the recessed upper sash. The
+// parapet steps forward on two full-height jambs around the centre bay.
 const stone = FRONTAGE.paint[0];
 const top = 19.85;
-function stoneWall(bricks, glass, f, groups, front) {
-  const { point, length: w, band, panel } = f;
+export const pressEntry = { cornerCut: 0.028, half: 2.34, depth: 2.51 };
+function stoneWall(mass, limestone, glass, f, groups, front) {
+  const { point, length: w, band, rect } = f;
   const pitch = w / groups.length;
+  const ashlar = (l, r, y, h, depth = 0) => {
+    band(l, r, y, h, depth, stone, -0.58);
+    brickFace(limestone, point(l, depth), point(r, depth), h, stone, y, { scale: 5.5, offset: l, rise: y });
+  };
   for (let j = 0; j < groups.length; j++) {
     const a = pitch * j, b = a + pitch, x = (a + b) / 2;
     const portal = front && j === 2;
-    const out = portal ? 0.38 : 0;
-    const ashlar = (l, r, y, h) => {
-      const depth = y < 5.48 ? 0 : out;
-      band(l, r, y, h, depth, stone, -0.58);
-      brickFace(bricks, point(l, depth), point(r, depth), h, stone, y, { scale: 5.7, offset: l, rise: y });
-    };
-    const n = groups[j], step = Math.min(1.64, (pitch - 1.13) / n);
-    const half = step * 0.409;
+    const n = groups[j], step = Math.min(portal ? 1.61 : 1.86, (pitch - 0.96) / n);
+    const half = step * 0.418;
     if (portal) {
-      for (const l of [a, x + 2.34]) ashlar(l, l + pitch / 2 - 2.34, 0, 5.48);
+      ashlar(a, x - pressEntry.half, 0, 5.48);
+      ashlar(x + pressEntry.half, b, 0, 5.48);
     } else {
       ashlar(a, b, 0, 1.12);
       band(a, b, 0, 0.29, 0.052, cornice);
     }
-    ashlar(a, b, 5.48, 6.68);
-    ashlar(a, b, 17.89, portal ? 21.06 : top);
+    ashlar(a, b, 5.48, 6.38);
+    ashlar(a, b, 17.89, portal ? 20.56 : top, portal ? 0.34 : 0);
+    // Leave the outer piers proud of the recessed spandrels. The
+    // middle three files sit further back between the stone shoulders.
+    const reveal = portal ? -0.14 : 0, pier = portal ? 0.34 : 0;
     let start = a;
     for (let k = 0; k < n; k++) {
       const t = x + (k - (n - 1) / 2) * step;
       const l = t - half, r = t + half;
       if (!portal) ashlar(start, l, 1.12, 5.48);
-      ashlar(start, l, 6.68, 17.89);
+      ashlar(start, l, 6.38, 17.89, k ? reveal : pier);
       start = r;
-      // Recess the glass behind the stone returns. The upper spandrels
-      // sit halfway between the glazing and the fluted piers.
-      for (const y of [1.12, 6.68, 10.66, 14.64]) {
+      for (const y of [1.12, 6.38, 10.36, 14.34]) {
         if (portal && y < 2) continue;
-        const h = y < 2 ? 5.04 : y + 2.88;
-        if (y < 2) ashlar(l, r, h, 5.48);
-        else {
-          const end = y === 14.64 ? 17.89 : y + 3.98;
-          band(l, r, h, end, out - 0.1, precast, -0.56);
-          panel(l + 0.09, r - 0.09, h + 0.08, end - 0.06, stone, out - 0.085);
+        const h = y < 2 ? 5.04 : y + 2.81;
+        const frame = reveal - 0.21;
+        band(l, r, y, h, frame, silver, -0.58);
+        const pane = (low, high) => glass.panel(point(l + 0.055), point(r - 0.055), low, high,
+          FRONTAGE.tires, frame + 0.023, (j + k) % 3 ? FRONTAGE.glass : windows[2]);
+        if (y < 2) {
+          ashlar(l, r, h, 5.48);
+          pane(y + 0.06, 3.44);
+          band(l, r, 3.44, 3.86, -0.16, FRONTAGE.tires, frame);
+          pane(3.86, h - 0.06);
+        } else {
+          pane(y + 0.06, h - 0.06);
+          const end = y === 14.34 ? 17.89 : y + 3.98;
+          band(l, r, h, end, reveal - 0.085, precast, -0.56);
+          if (portal && k === 1) {
+            // Three chevrons cut across the centre panel.
+            for (const side of [-1, 1]) {
+              const rib = u => rect(u - 0.047, u + 0.047, reveal, reveal - 0.09);
+              for (const lift of [0.04, 0.37, 0.7]) {
+                mass.loft(rib(t), rib(t + side * (half - 0.09)), h + lift, h + lift + 0.31, stone, { cap: true });
+              }
+            }
+          } else {
+            for (let m = 1; m <= 5; m++) {
+              const u = l + m * (r - l) / 6;
+              band(u - 0.078, u + 0.078, h, end, reveal - 0.026, stone, reveal - 0.09);
+            }
+          }
         }
-        band(l, r, y, h, out - 0.27, slate, -0.58);
-        glass.panel(point(l + 0.074), point(r - 0.074), y + 0.08, h - 0.08,
-          recess, out - 0.24, (k + j) % 3 ? officeGlass[0] : windows[2]);
-        if (y < 2) panel(l, r, 3.74, 3.87, silver, -0.19);
-        band(l - 0.044, r + 0.044, y - 0.11, y, out + 0.086, cornice, -0.31);
+        band(l, r, y - 0.085, y, reveal + 0.04, cornice, -0.42);
       }
     }
     if (!portal) ashlar(start, b, 1.12, 5.48);
-    ashlar(start, b, 6.68, 17.89);
+    ashlar(start, b, 6.38, 17.89, pier);
     if (portal) {
-      band(a, b, 21.06, 21.21, 0.52, cornice, -0.58);
+      for (const t of [a, b - 0.22]) band(t, t + 0.22, 6.31, 20.56, 0.44, precast, 0.33);
+      band(a, b, 20.56, 20.69, 0.48, cornice, -0.58);
       for (let k = -1; k <= 1; k++) {
-        const t = x + k * 0.32;
-        band(t - 0.12, t + 0.12, 18.14 + Math.abs(k) * 0.36, 20.46, 0.49, lintel, out);
+        const t = x + k * 0.39;
+        band(t - 0.136, t + 0.136, 17.84 + Math.abs(k) * 0.33, 20.84, 0.61, precast, 0.33);
       }
     } else {
-      band(a, b, 6.01, 6.14, 0.14, cornice);
-      band(a, b, 19.18, 19.49, 0.19, lintel, -0.29);
-      band(a, b, 19.49, 19.88, 0.31, cornice, -0.34);
-      band(a, b, 19.88, 20.07, 0.4, slate, -0.47);
+      band(a, b, 6.17, 6.29, 0.14, cornice);
+      for (const [y, depth] of [[19.04, 0.13], [19.38, 0.22], [19.76, 0.32]]) {
+        band(a, b, y, y + 0.08, depth - 0.03, cornice, -0.24);
+        band(a, b, y + 0.08, y + 0.22, depth, stone, -0.32);
+      }
     }
   }
+  // Fluted corner piers rise from the belt up to the cornice.
   for (let j = 0; j <= groups.length; j++) {
-    const t = Math.max(0.38, Math.min(w - 0.38, j * pitch));
+    if (front && (j === 2 || j === 3)) continue;
+    const t = Math.max(0.32, Math.min(w - 0.32, j * pitch));
     for (let k = -2; k <= 2; k++) {
-      const a = t + k * 0.15;
-      band(a - 0.048, a + 0.048, 6.28, 18.88, 0.115, lintel);
+      const a = t + k * 0.13;
+      band(a - 0.048, a + 0.048, 6.29, 19.04, 0.115, stone);
     }
   }
 }
 
 function entrance(mass, glass, f) {
   const { point, band, length } = f, mid = length / 2;
-  const left = mid - 2.34, right = mid + 2.34;
-  const doors = face(mass, point(left, -2.51), point(right, -2.51));
+  const left = mid - pressEntry.half, right = mid + pressEntry.half;
+  const doors = face(mass, point(left, -pressEntry.depth), point(right, -pressEntry.depth));
   for (const a of [left, right - 0.17]) {
     band(a, a + 0.17, 0, 5.48, 0.025, recess, -2.55);
   }
-  for (const [a, b] of [[point(left + 0.17), point(left + 0.17, -2.51)],
-    [point(right - 0.17, -2.51), point(right - 0.17)]]) {
+  for (const [a, b] of [[point(left + 0.17), point(left + 0.17, -pressEntry.depth)],
+    [point(right - 0.17, -pressEntry.depth), point(right - 0.17)]]) {
     const reveal = face(mass, a, b);
     lights(glass, reveal, 0.04, reveal.length - 0.04, 0.13, 4.78, 2, slate);
     reveal.panel(0, reveal.length, 2.84, 3.06, slate, 0.11);
   }
-  lights(glass, doors, 0.16, 4.52, 0.04, 2.84, 4, silver);
-  doors.band(0, 4.68, 2.84, 3.06, 0.18, slate);
-  doors.panel(0.16, 4.52, 3.06, 5.32, FRONTAGE.shop, 0.06, lintel);
-  band(left - 0.74, right + 0.74, 4.89, 5.76, 3.09, stone, -2.56);
-  band(left - 0.8, right + 0.8, 5.76, 5.91, 3.17, slate, -0.58);
-  for (let i = 0; i < 6; i++) {
-    const d = 2.66 - i * 0.88;
-    band(left + 0.29, right - 0.29, 4.84, 4.9, d, lintel, d - 0.15);
+  lights(glass, doors, 0.16, 4.52, 0.04, 2.54, 4, silver);
+  doors.band(0, 4.68, 2.54, 2.86, 0.18, silver);
+  doors.panel(0.16, 4.52, 2.86, 4.82, FRONTAGE.shop, 0.06, lintel);
+  for (const t of [1.25, 2.31, 3.39]) doors.band(t - 0.046, t + 0.046, 0, 2.54, 0.12, silver);
+  // The canopy is a hollow rim around a luminous coffered soffit.
+  // Continue the stone returns into the deep door recess.
+  band(left - 0.74, right + 0.74, 4.72, 5.72, 2.94, stone, 2.69);
+  for (const a of [left - 0.74, right - 0.52]) band(a, a + 1.26, 4.72, 5.72, 2.69, stone, -0.04);
+  for (const a of [left, right - 0.52]) band(a, a + 0.52, 4.72, 5.48, -0.04, stone, -pressEntry.depth);
+  band(left - 0.78, right + 0.78, 5.72, 5.87, 3, slate, -0.58);
+  band(left + 0.52, right - 0.52, 4.83, 5.72, 2.69, FRONTAGE.wainwrightBrick, -2.56);
+  for (let i = 0; i <= 6; i++) {
+    const d = 2.69 - i * 0.86;
+    band(left + 0.52, right - 0.52, 4.72, 4.83, d, precast, d - 0.065);
+  }
+  for (let i = -2; i <= 2; i++) {
+    const t = mid + i * 0.9;
+    band(t - 0.031, t + 0.031, 4.71, 4.83, 2.69, precast, -pressEntry.depth);
   }
 }
 
@@ -141,7 +173,7 @@ function steelBays(glass, f, count, floors, top, broad) {
 }
 
 function pressPlant(mass, bricks, glass, decks, p, front, west) {
-  const blue = officeGlass[1];
+  const blue = FRONTAGE.paint[4];
   // The Voss wall is one long OSM edge. Split it opposite the loading
   // projection and the rear setback so the adjoining roofs meet exactly.
   const shoulder = mix(p[11], p[12], 0.79), east = mix(p[6], p[5], 0.16);
@@ -219,29 +251,30 @@ function pressPlant(mass, bricks, glass, decks, p, front, west) {
   roofRoom(mass, front.rect(23, 34, -107.3, -119), 13.54, 16.85, blue);
 }
 
-export function pilotPlace(mass, bricks, glass, decks, { ring: p }) {
+export function pilotPlace(mass, bricks, limestone, glass, decks, { ring: p }) {
   const west = mix(p[11], p[12], 0.483);
   // Taper the return to leave the full diagonal public walk clear
   // where it turns off Brambleton towards the press entrance.
-  const corner = mix(p[10], p[11], 0.028);
+  const corner = mix(p[10], p[11], pressEntry.cornerCut);
   const office = [corner, p[11], west, p[9]];
   const f = face(mass, corner, p[11]), mid = f.length / 2;
   // Keep the silhouette on the mapped corners. Pull the core back to
   // clear the reveals and cut the threshold right through the plinth.
   const outer = [f.point(0.55, -0.52), f.point(f.length - 0.55, -0.52),
     mix(west, p[9], 0.016), mix(p[9], west, 0.016)];
-  const notch = [f.point(mid - 2.34, -0.52), f.point(mid - 2.34, -2.51),
-    f.point(mid + 2.34, -2.51), f.point(mid + 2.34, -0.52)];
+  const { half, depth } = pressEntry;
+  const notch = [f.point(mid - half, -0.52), f.point(mid - half, -depth),
+    f.point(mid + half, -depth), f.point(mid + half, -0.52)];
   mass.block([outer[0], ...notch, ...outer.slice(1)], { top: 5.48, tone: recess, edges: false });
   mass.block(outer, { base: 5.48, top, tone: stone, roof: roofs[0], edges: false });
-  stoneWall(bricks, glass, f, [3, 3, 3, 3, 3], true);
-  stoneWall(bricks, glass, face(mass, p[11], west), [3, 4, 1], false);
-  stoneWall(bricks, glass, face(mass, p[9], corner), [1, 4, 3], false);
+  stoneWall(mass, limestone, glass, f, [3, 3, 3, 3, 3], true);
+  stoneWall(mass, limestone, glass, face(mass, p[11], west), [3, 4, 1], false);
+  stoneWall(mass, limestone, glass, face(mass, p[9], corner), [1, 4, 3], false);
   entrance(mass, glass, f);
   // Broad setback penthouse and the narrow mast on the centre pier.
   roofSheets(decks, office, 19.88, 0);
-  roofRoom(mass, f.rect(mid - 5.24, mid + 5.24, -5.28, -13.9), 19.85, 23.27, lintel);
-  roofRoom(mass, f.rect(mid + 5.24, mid + 8.68, -7.85, -13.88), 19.85, 22.72, precast);
+  roofRoom(mass, f.rect(mid - 4.9, mid + 4.9, -4.3, -11.8), top, 23.1, stone);
+  roofRoom(mass, f.rect(mid - 4.65, mid + 4.65, -11.8, -16.3), top, 22.35, precast);
   f.band(mid - 0.07, mid + 0.07, 19.85, 29.16, -0.26, silver, -0.4);
   pressPlant(mass, bricks, glass, decks, p, f, west);
 }
