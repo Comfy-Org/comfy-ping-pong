@@ -2,6 +2,8 @@
 // OSM entrance node 4386616844 and way 25478444 locate the doorway and angled café
 // wall. Portal height, canopy projection and door recess are fitted to Bruce Damonte's
 // frontal photograph for EHDD: https://ehdd.com/project/the-exploratorium-at-pier-15/
+import { promenadePaving } from './PromenadePaving.js';
+import { contactPatches } from './CycleGeometry.js';
 import { GroundSunMask } from './GroundSunMask.js';
 import * as THREE from 'three';
 import { pierPoint, pierCoordinates } from './PierOne.js';
@@ -59,31 +61,83 @@ export function allowMuseumEntrance(extend,colliders) {
   }
 }
 
-// Broad discoloration and exposed aggregate break up the concrete at walking distance.
-function plazaPaving(face) {
-  const size=256, canvas=document.createElement('canvas');
-  canvas.width=canvas.height=size;
-  const ctx=canvas.getContext('2d'), pixels=ctx.createImageData(size,size);
-  let seed=315;
-  const random=() => {seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-  const noise=Float32Array.from({length:64},random);
-  const lattice=(x,y)=>noise[(x%8)+8*(y%8)];
-  for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const u=x/32,v=y/32,i=Math.floor(u),j=Math.floor(v);
-    const lerp=THREE.MathUtils.lerp;
-    const mottle=lerp(lerp(lattice(i,j),lattice(i+1,j),u-i),
-      lerp(lattice(i,j+1),lattice(i+1,j+1),u-i),v-j);
-    const seam=(x<1 || y<1)?18:0;
-    const value=180+22*(mottle-.5)+23*(random()-.5)-seam,k=4*(x+size*y);
-    pixels.data.set([value+4,value+2,value-4,255],k);
+// The EHDD entrance views show broad scored pours across the plaza,
+// smaller divisions under the doors and two round lids towards the racks.
+// Keep the walking polygons whole. Cut the visible concrete around each
+// casting so the covers and diagonal band can sit at the same grade.
+function entrancePaving(batch,ground,face,m){
+  const {tx,tz,origin:[x,z]}=face;
+  const [a,b]=opening;
+  const {walk:paving}=promenadePaving(m.shed,face);
+  paving.emissive.set(0);
+  // SurfaceBatch uses (world X, -world Z). Anchor the four-panel repeat
+  // to the left jamb and the outer edge of the diagonal pour.
+  const depth=4.23;
+  function score(map,pitch,run,start){
+    const u=1/(4*pitch),v=1/(4*run);
+    map.matrix.set(tx*u,-tz*u,-(tx*x+tz*z+start)*u,
+      tz*v,tx*v,(tx*z-tz*x+depth)*v,0,0,1);
   }
-  ctx.putImageData(pixels,0,0);
-  const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
-  map.wrapS=map.wrapT=THREE.RepeatWrapping;map.repeat.setScalar(1/2.9);map.anisotropy=8;
-  // Rotate the slab joints into the pier's survey axes on the horizontal ground UVs.
-  map.rotation=Math.atan2(face.tz,face.tx);
-  const mat=new THREE.MeshStandardMaterial({map,roughness:.91,side:THREE.DoubleSide});
-  mat.userData.groundTiling=true;return mat;
+  score(paving.map,2.75,2.82,0);
+  paving.color.set('#f6f6f8');
+  const landing=paving.clone(),aggregate=paving.clone();
+  landing.map=paving.map.clone();
+  score(landing.map,doorWidth,depth/4,firstLeaf);
+  landing.emissive.set('#767572');
+  landing.emissiveMap=landing.map;
+  aggregate.color.set('#b7b8b6');
+  const local=([u,v])=>[u-left,front-v];
+  const point=([u,d])=>face.point(u,sill,d);
+  const pour=(mat,ring)=>batch.floor(mat,ring.map(([u,d])=>pierPoint([left+u,front-d])),sill);
+  const lids=[];
+  const gasket=.873;
+  function lid(u,d,r,n){
+    const ring=radius=>Array.from({length:n},(_,i)=>{
+      const t=i*2*Math.PI/n;
+      return [u+radius*Math.cos(t),d+radius*Math.sin(t)];
+    });
+    let outer=ring(r);
+    lids.push(outer);
+    // Dark bedding joint, pale cast rim and inner gasket. The main
+    // lid takes the embossed bronze insert below.
+    for(const [finish,scale] of [[m.shadow,.966],[m.trim,.907],[m.iron,gasket]]){
+      const inner=ring(r*scale);
+      for(let i=0;i<n;i++){
+        const j=(i+1)%n;
+        batch.quad(finish,point(outer[i]),point(inner[i]),point(inner[j]),point(outer[j]));
+      }
+      outer=inner;
+    }
+    return outer;
+  }
+  function field(outline){
+    const verts=[...outline,...lids.flat()].map(point);
+    const path=ring=>ring.map(([u,d])=>new THREE.Vector2(u,d));
+    for(const [a,b,c] of THREE.ShapeUtils.triangulateShape(path(outline),lids.map(path)))
+      batch.triangle(paving,verts[c],verts[b],verts[a]);
+    lids.length=0;
+  }
+  const center=[12.35,5.9],radius=.93;
+  const disc=lid(...center,radius,48);
+  ground.register(apron.map(pierPoint),sill);
+  const tip=[b,1.24],heel=[7.2,depth];
+  field([...apron.slice(0,4).map(local),[b,0],tip,heel,[0,depth],[0,0],local(apron.at(-1))]);
+  // A narrow isolation joint follows the diagonal to the angled glass.
+  const edge=[b,tip[1]-.024];
+  pour(landing,[[0,0],[b,0],edge,[0,depth-.024]]);
+  // Emit the 24 mm strip directly. The floor simplifier merges points within 40 mm.
+  batch.quad(m.joint,point([0,depth]),point(tip),point(edge),point([0,depth-.024]));
+  pour(aggregate,[[0,depth],tip,heel]);
+  pour(landing,[[a,0],[b,0],local(jamb),local(corner),[a,-recess]]);
+  ground.floor(paving,[apron[2],[-564.21,15.49],[-556.42,front],apron[3]].map(pierPoint),sill);
+  ground.floor(paving,[[-573.45,front],[-572.44,front],[-572.44,46.1],[-573.20,46.1]].map(pierPoint),.053);
+
+  const plaza=[[-593,7],[-566.0,7],[-565.8,15.3],[-575.2,15.3],
+    [-575.2,36.4],[-579.0,45],[-586.0,45],[-593.1,22]];
+  ground.register(plaza.map(pierPoint),sill);
+  for(const u of [-4.125,-6.875])pour(m.reveal,lid(u,5.64,.185,24));
+  field(plaza.map(local));
+  return {paving,landing,aggregate,center,disc,insertRadius:radius*gasket};
 }
 
 // The bronze-door view shows the round opening continuing through
@@ -117,22 +171,7 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
   const face = wall(pierPoint([left,front]),pierPoint([left+width,front]));
   const point = (u,y,d) => face.point(u,y,d);
   const [a,b] = opening;
-  const paving=plazaPaving(face);
-  ground.floor(paving,apron.map(pierPoint),sill);
-  // Support feet over the narrow seams between the apron and wall bases.
-  ground.floor(paving,[apron[2],[-564.21,15.49],[-556.42,front],apron[3]].map(pierPoint),sill);
-  ground.floor(paving,[[-573.45,front],[-572.44,front],[-572.44,46.1],[-573.20,46.1]].map(pierPoint),.053);
-  // Carry the same dressed surface across the plaza, inside the existing wharf edge.
-  ground.floor(paving,[[-593,7],[-566.0,7],[-565.8,15.3],[-575.2,15.3],
-    [-575.2,36.4],[-579.0,45],[-586.0,45],[-593.1,22]].map(pierPoint),sill-.001);
-  // Pale entry pour with a diagonal aggregate band meeting the plaza scoring.
-  const landing=paving.clone(), aggregate=paving.clone();
-  landing.emissive.set('#767572');
-  landing.emissiveMap=paving.map;
-  aggregate.color.set('#b5b7b6');
-  const pour=(finish,verts)=>ground.floor(finish,verts.map(([x,d])=>pierPoint([left+x,front-d])),sill+.003);
-  pour(landing,[[0,0],[b,0],[b,1.24],[0,4.23]]);
-  pour(aggregate,[[0,4.23],[b,1.24],[7.2,4.23]]);
+  const {paving,landing,aggregate,center,disc,insertRadius}=entrancePaving(batch,ground,face,m);
   const [px,pz]=pierPoint([left+width/2,front]);
   const nearby=buildings.filter(b=>!b.part && b.p?.length &&
     b.p.some(p=>{const [x,z]=project(p);return Math.hypot(x-px,z-pz)<320;}));
@@ -362,11 +401,26 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
     die.lineWidth=2;die.strokeStyle='#78684e';die.stroke();
   }
   const coverMap=new THREE.CanvasTexture(coverCanvas);coverMap.colorSpace=THREE.SRGBColorSpace;
-  const cover=new THREE.Mesh(new THREE.CircleGeometry(.93,48),
-    new THREE.MeshStandardMaterial({map:coverMap,roughness:.80,metalness:.12}));
-  cover.rotation.x=-Math.PI/2;cover.position.fromArray(point(12.35,sill+.004,5.9));parent.add(cover);
+  // Fill the gasket with the exact same boundary vertices as the concrete cutout.
+  const cover=new THREE.MeshStandardMaterial({map:coverMap,roughness:.80,metalness:.12});
+  const [cx,,cz]=point(center[0],sill,center[1]),k=.5/insertRadius;
+  cover.userData.groundTiling=true;
+  coverMap.matrixAutoUpdate=false;
+  coverMap.matrix.set(k,0,.5-k*cx,0,k,.5+k*cz,0,0,1);
+  canopyMask.apply(cover,[1,0,0]);
+  batch.floor(cover,disc.map(([u,d])=>pierPoint([left+u,front-d])),sill);
   const seat=wall(pierPoint(seatSite),pierPoint([seatSite[0],seatSite[1]+1]));
-  for(const u of [-1.03,1.03])seat.box(m.shed,u-.17,u+.17,sill,.40,-.27,.27);
+  const patches=new Map();
+  const contact=(w,u,d,rx,rz,alpha,grade=sill)=>{
+    const [x,,z]=w.point(u,0,d);
+    if(!patches.has(grade))patches.set(grade,[]);
+    patches.get(grade).push([x,z,rx,rz,alpha,-Math.atan2(w.tz,w.tx)]);
+  };
+  contact(seat,0,0,1.87,.60,.27);
+  for(const u of [-1.03,1.03]){
+    seat.box(m.shed,u-.17,u+.17,sill,.40,-.27,.27);
+    contact(seat,u,0,.44,.53,.64);
+  }
   for(let i=0;i<6;i++)seat.box(bronze,-1.39,1.39,.40,.47,-.28+i*.096,-.194+i*.096);
   // Galvanized circular bicycle stands sit just off the shaded side of the portal.
   for(const d of rackDepths){
@@ -375,7 +429,20 @@ export function buildMuseumEntrance(batch,ground,wall,parent,m,buildings,project
       const arc=k=>point(-1.28+radius*Math.cos(k*Math.PI/12),.58+radius*Math.sin(k*Math.PI/12),d);
       beam(batch,m.trim,arc(i),arc(i+1),.038);
     }
-    for(const dx of [-.17,.17])face.box(m.trim,-1.30+dx,-1.26+dx,sill,.17,d-.024,d+.024);
+    // Only the first stand is on the apron. The others sit on the Fog Bridge walk.
+    const base=d===rackDepths[0]?sill:.055;
+    contact(face,-1.28,d,.65,.23,.24,base);
+    for(const dx of [-.17,.17]){
+      const x=-1.28+dx;
+      face.box(m.iron,x-.06,x+.06,base,base+.012,d-.058,d+.058);
+      face.box(m.trim,x-.02,x+.02,base+.012,.17,d-.024,d+.024);
+      contact(face,x,d,.15,.13,.70,base);
+    }
+  }
+  for(const [grade,points] of patches){
+    const contacts=contactPatches(points);
+    contacts.position.y=grade;
+    parent.add(contacts);
   }
   return canopyMask;
 }
