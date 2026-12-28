@@ -1,4 +1,4 @@
-import { plan } from './plan.js';
+import { plan, PLAZA } from './plan.js';
 import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -474,41 +474,48 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
   const walk = plan.paths.find(p => p.id === 400696218);
   const frontage = walk.pts.slice(14, 20);
   const curbLine = x => level(north, x) - 3.9;
+  const back = x => level(frontage, x) + walk.width / 2;
   let bank = [[-70, 104.32]];
   function finish(lowerStart) {
     kerbs.ribbon(bank, 0.72, false);
     const stations = bank.map(([x, z]) => d => [x, z + 0.15 - d]);
     sidewalkCurb(mass, stations, 0.3, lowerStart, true);
     avenues.borders.push({ stations, width: 0.3 });
-    avenues.brick.shape([[bank[0][0], 102.2], [bank.at(-1)[0], 102.2], ...bank.slice().reverse()]);
   }
 
-  for (const [index, half] of [[1, 4.5], [3, 5.25]]) {
-    const [axis] = frontage[index];
+  // The mapped walk nodes are off the stair axes. Fan out from
+  // the sill to the full width between the cheeks on the walk side.
+  const half = 5.25, flare = 7.5 + 0.44;
+  for (const index of [25, 24]) {
+    const [axis] = PLAZA.ring[index];
     const lip = x => curbLine(x) - 0.38;
-    // Ease the gutter inward, with zero slope at both ends. The
-    // straight lower course meets the last stones of both returns.
-    const shoulder = sign => Array.from({ length: 7 }, (_, i) => {
-      const t = i / 6, x = axis + sign * (half + 6 * t);
+    const shoulder = sign => Array.from({ length: 9 }, (_, i) => {
+      const t = i / 8, x = axis + sign * (half + 7 * t);
       return [x, lip(x) + 0.38 * t * t * (3 - 2 * t)];
     });
     const west = shoulder(-1).reverse();
-    bank.push(...north.filter(([x]) => x > bank.at(-1)[0] && x < axis - half - 6)
+    bank.push(...north.filter(([x]) => x > bank.at(-1)[0] && x < west[0][0])
       .map(([x]) => [x, curbLine(x)]), ...west);
-    finish(index !== 1);
-    const left = bank.at(-1);
+    finish(index !== 25);
     bank = shoulder(1);
     const gutter = [...west, ...bank];
-    kerbs.ribbon([left, bank[0]], 0.72, false);
+    kerbs.ribbon([west.at(-1), bank[0]], 0.72, false);
+    // Cut asphalt to the eased edge and follow the centreline bends
+    // on its road side. Keep the full-width last course at grade.
+    const lane = [west[0], ...north.filter(([x]) => x > west[0][0] && x < bank.at(-1)[0]), bank.at(-1)];
     road.shape([...gutter.map(([x, z]) => [x, z + 0.15]),
-      [bank.at(-1)[0], curbLine(bank.at(-1)[0]) + 0.4], [west[0][0], curbLine(west[0][0]) + 0.4]]);
-    const back = x => level(frontage, x) + walk.width / 2;
+      ...lane.reverse().map(([x]) => [x, curbLine(x) + 0.4])]);
     const length = lip(axis) + 0.15 - back(axis);
     const at = (t, d) => {
-      const u = t / length, x = axis + d * (1 + 0.18 * (1 - u));
-      return [x, back(x) * (1 - u) + (lip(x) + 0.15) * u];
+      const s = Math.min(1, t / (length - 0.3));
+      const x = axis + d * (1 + (flare / half - 1) * (1 - s));
+      const heel = back(x);
+      return [x, heel + (lip(x) + 0.15 - heel) * t / length];
     };
-    avenues.landings.push({ at, width: 2 * half, length, files: 6 });
+    const fan = length - 0.3;
+    avenues.walks.shape([at(0, -half), at(0, half), at(fan, half),
+      at(length, half), at(length, -half), at(fan, -half)]);
+    avenues.landings.push({ at, width: 2 * half, length, files: 8 });
   }
   bank.push([71, curbLine(71)]);
   finish(true);

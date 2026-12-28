@@ -303,11 +303,10 @@ export function buildPodium(plaza, paths, hall, shadows) {
       if (last > start) parapet(parts, point, start, last - start, turn, STREET);
       continue;
     }
-    parapet(parts, point, first, last - first, turn, STREET);
-    // Follow only the south rim between the three mapped openings.
+    // The south retaining wall incorporates its own parapet and rails.
     if (a === plaza.ring[22] || a === plaza.ring[23] || a === plaza.ring[24]) {
       charlotteWall(parts, point, first, last - first, turn, STREET, shadows);
-    }
+    } else parapet(parts, point, first, last - first, turn, STREET);
   }
   group.add(parts.border.mesh(planterFinish(), 'Charlotte planting borders'),
     parts.flags.mesh(landingStone(), 'Plaza stair terraces'),

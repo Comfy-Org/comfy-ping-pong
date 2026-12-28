@@ -89,7 +89,7 @@ export function tier(f, parts, back, front, level, width, axis) {
 
 // Carry the plaza grid out to the stair. Broad transverse headers
 // mark the changes of grade, with no perimeter frames between aisles.
-function grandLanding(f, parts, back, front, level, width, axis) {
+function clayLanding(f, parts, back, front, level, width, axis) {
   const header = front - 0.29, joint = header - 0.05;
   const heel = back < 0 ? back : back + 0.24;
   const left = axis - width / 2, right = axis + width / 2;
@@ -117,7 +117,7 @@ export function entranceStep(f, parts, back, front, end, level, y, rise, onTerra
     const slab = stairSlab(front, end, level, y, rise, width);
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
     if (front <= back) continue;
-    if (f.grand && !granite) grandLanding(f, parts, back, front, level, width, axis);
+    if ((f.grand || f.charlotte) && !granite) clayLanding(f, parts, back, front, level, width, axis);
     else if ((f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
     else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
@@ -365,51 +365,75 @@ function wing(f, side, parts, colliders, shadows, street) {
   });
 }
 
-// The street side of the Charlotte parapet steps down at each
-// stair. The heels stay on the retaining strip. Only the upper
-// troughs cantilever out over the brick verge, clear of the walk.
+// The south podium is a continuous fluted wall with a recessed foot.
+// The upper trough changes depth in long runs and narrows at the stairs.
+// Local -Z faces the street. Keep the rear face inside the rim strip.
 export function charlotteWall(parts, point, first, length, turn, street, shadows) {
-  const { walls, cap, stone, trim, border } = parts;
-  const count = Math.max(3, Math.round(length / 6.5)), pitch = length / count;
-  for (let i = 0; i < count; i++) {
-    const t = first + (i + 0.5) * pitch;
-    const [x, z] = point(t);
-    const step = Math.min(i, count - 1 - i, 2);
-    const head = -0.32 + step * 0.27, w = pitch - 0.045;
-    // Local -Z faces Charlotte. Deep diagonal cuts at the ends
-    // reveal the recessed piers between adjacent panels.
-    const shell = casting([
-      [street + 0.18, w - 0.38, 0.26, 0, -0.12, 0, 0.08],
-      [street + 0.39, w - 0.38, 0.32, 0, -0.15, 0, 0.08],
-      [head - 0.25, w, 0.81, 0, -0.39, 0, 0.33],
-      [head - 0.14, w, 0.81, 0, -0.39, 0, 0.33],
-    ]);
-    const uv = shell.attributes.uv;
-    const pos = shell.attributes.position;
-    for (let j = 0; j < uv.count; j++) {
-      uv.setXY(j, 0.5 + pos.getX(j) / w, (pos.getY(j) - street) / (head - street));
+  const { walls, stone, cap, trim, rails, border } = parts;
+  const box = (batch, t, w, out, d, bottom, top) => {
+    const [x, z] = point(first + t, out);
+    batch.box(w, top - bottom, d, x, bottom, z, turn);
+  };
+  const mid = length / 2;
+  box(trim, mid, length, 0, 0.42, street, street + 0.19);
+  box(stone, mid, length, 0, 0.46, street + 0.19, street + 0.31);
+  box(trim, mid, length, -0.034, 0.28, street + 0.31, 0.46);
+  box(cap, mid, length, -0.044, 0.38, 0.46, 0.56);
+  for (const y of [0.76, 1]) box(rails, mid, length, -0.08, 0.068, y, y + 0.06);
+
+  // Group the precast panels into two low shoulders, two returns
+  // and a long central bed. Align the uprights with the panel joints.
+  const count = Math.max(9, Math.round(length / 2.65)), pitch = length / count;
+  for (let j = 0; j <= count; j++) {
+    const t = Math.max(0.1, Math.min(length - 0.1, j * pitch));
+    box(trim, t, 0.14, -0.08, 0.14, 0.56, 0.6);
+    box(rails, t, 0.065, -0.08, 0.065, 0.6, 1.05);
+  }
+  const cuts = [0, 2, 4, count - 4, count - 2, count];
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const left = cuts[i], right = cuts[i + 1];
+    const tier = Math.min(i, cuts.length - 2 - i);
+    const rim = -0.14 + tier * 0.275, reach = 0.62 + tier * 0.13;
+    const seat = rim - 0.18;
+    const width = (right - left) * pitch, centre = (left + right) * pitch / 2;
+    for (let j = left; j < right; j++) {
+      const t = (j + 0.5) * pitch;
+      const [x, z] = point(first + t);
+      const w = pitch - 0.025;
+      // Batter the foot, then rake the head out to the underside
+      // of the coping. The vertical flutes continue across the fold.
+      const panel = casting([
+        [street + 0.32, w - 0.11, 0.27, 0, -0.07, 0, 0.04],
+        [street + 0.52, w, 0.33, 0, -0.1, 0, 0.06],
+        [seat - 0.59, w, 0.37, 0, -0.12, 0, 0.06],
+        [seat - 0.18, w, reach - 0.04, 0, -reach / 2, 0, 0.09],
+        [seat, w, reach - 0.04, 0, -reach / 2, 0, 0.09],
+      ]);
+      const { position, uv } = panel.attributes;
+      for (let k = 0; k < uv.count; k++) {
+        uv.setXY(k, position.getX(k) / 4, (position.getY(k) - street) / 2);
+      }
+      walls.add(panel, x, 0, z, turn);
+      box(cap, t, pitch - 0.015, reach - 0.07, 0.19, seat + 0.06, rim);
     }
-    walls.add(shell, x, 0, z, turn);
-    const course = (batch, bottom, top, width, depth, offset) => {
-      batch.add(casting([[bottom, width, depth, 0, -offset],
-        [top, width, depth, 0, -offset]], 0.31), x, 0, z, turn);
-    };
-    course(trim, head - 0.14, head - 0.09, w - 0.04, 0.77, 0.38);
-    course(stone, head - 0.09, head, w, 0.88, 0.41);
-    course(cap, head, head + 0.09, w, 0.92, 0.42);
-    course(trim, head + 0.09, head + 0.105, w - 0.32, 0.56, 0.48);
-    const n = Math.ceil(w / 0.86), spacing = (w - 0.83) / n;
-    for (let k = 0; k < n; k++) {
-      const seed = t + 4.2 * k;
-      const [px, pz] = point(t + (k - (n - 1) / 2) * spacing, 0.54);
-      const h = 0.26 + 0.06 * step + 0.078 * Math.sin(seed);
-      const crown = new THREE.IcosahedronGeometry(1, 1).scale(spacing * 0.8, h, 0.34);
-      border.add(tinted(crown, leafTints[k % 2 ? 4 : 0]), px, head + 0.14 + h * 0.42, pz, turn);
-      const [sx, sz] = point(t + (k - n / 2) * spacing, 0.71);
-      const spray = new THREE.IcosahedronGeometry(1, 0).scale(0.39, h * 0.82, 0.29);
-      border.add(tinted(spray, leafTints[(i + k) % 3]), sx, head + 0.18, sz, turn);
+    // A dark bedding course under the projecting lip and a recessed
+    // soil plane between the two solid end returns.
+    box(trim, centre, width - 0.02, reach / 2, reach - 0.07, seat, seat + 0.06);
+    for (const t of [left * pitch + 0.1, right * pitch - 0.1]) {
+      box(cap, t, 0.18, reach / 2 - 0.02, reach - 0.29, seat + 0.06, rim);
     }
-    shadows.pad(x, street, z, w - 0.22, 0.63, turn, 1.45, 0.47);
+    const bed = new THREE.BoxGeometry(width - 0.38, 0.03, reach - 0.29);
+    const [bx, bz] = point(first + centre, reach / 2 - 0.02);
+    border.add(tinted(bed, FRONTAGE.bronze), bx, rim - 0.075, bz, turn);
+    const plants = (right - left) * 3;
+    for (let j = 0; j < plants; j++) {
+      const u = left * pitch + 0.28 + (width - 0.56) * (j + 0.5) / plants;
+      const [x, z] = point(first + u, reach * 0.48);
+      const h = 0.24 + tier * 0.047 + 0.05 * Math.sin(u * 3.8);
+      const crown = new THREE.IcosahedronGeometry(1, 1).scale(0.47, h, reach * 0.33);
+      border.add(tinted(crown, leafTints[(i + j) % 4]), x, rim + h * 0.33, z, turn);
+    }
+    shadows.pad(bx, street, bz, width, reach, turn, 1.2, 0.48);
   }
 }
 
