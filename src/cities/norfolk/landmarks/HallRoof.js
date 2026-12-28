@@ -281,7 +281,7 @@ export function hallRoof(structure, { x, z, w, d }, shadows) {
   // elevation so the band reads almost level across the pool.
   const joint = x + w * 0.208;
   const width = w * 0.516;
-  const crown = ROOF + 4.08, depth = d * 0.698, rise = 0.92;
+  const crown = ROOF + 3.65, depth = d * 0.642, rise = 0.68;
   const sd = d * 0.49;
   enclosure(structure, decks, shadows, {
     x: joint - width / 2, z, w: width, d: depth, top: crown, bow: 3.96, rise, stageHalf: sd / 2,

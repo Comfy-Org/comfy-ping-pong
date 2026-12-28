@@ -149,18 +149,35 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   const cumberland = road(403879018);
   const bank = edgeFrame(cumberland.pts[4], cumberland.pts[5]);
   const west = t => bank.point(t, -cumberland.width / 2);
-  const street = [...outer, [287, 389.87], west(6), west(bank.length - 2.6)];
+  const path = id => paths.find(p => p.id === id).pts;
+  const [east, centre, westEnd] = path(1493526851);
+  // The walk meets the carriageway on the skew. Ease the gutter
+  // in to the mapped crossing, leaving the warning plate flush.
+  const cut = d => [westEnd[0] + 0.44 * d, westEnd[1] - d];
+  const approach = bend(west(bank.length - 2.6), [278.61, 407.73], cut(2.06));
+  const street = [...outer, [287, 389.87], west(6), ...approach];
   rim(street);
   // Set the grates off the long straight kerbs. These lines are
   // already on the gutter itself so no road half-width is needed.
   const drain = (a, b, side) => eastGutter(avenues, mass, garden.shadows, garden.drains, a, b, side, 0);
   drain(outer[13], outer[14], -1);
-  drain(street.at(-2), street.at(-1), -1);
+  drain(west(6), approach[0], -1);
   // Carry the Cumberland gutter out of the lowered crossing and land
   // on the same offset as the south deck walk. Fill to the centreline.
   const south = edgeFrame([273.27, 429.96], cumberland.pts[7]);
-  const tail = bend(west(bank.length + 4.76), [273.44, 420.55], south.point(0, -cumberland.width / 2));
-  asphalt.shape([...tail, south.point(0), cumberland.pts[6], bank.point(bank.length + 4.76)]);
+  const tail = bend(cut(-2.06), [272.89, 420.68], south.point(0, -cumberland.width / 2));
+  asphalt.shape([...approach, ...tail, south.point(0), cumberland.pts[6], centre, bank.point(bank.length - 2.6)]);
+  // Taper the pale channel into the straight gutter at each end
+  // of the bend. Keep it clear of the lowered crossing.
+  for (const line of [approach, tail]) {
+    const edge = line.map((p, i) => {
+      const [x, z] = line[i - 1] ?? p, [u, v] = line[i + 1] ?? p;
+      const run = Math.hypot(u - x, v - z);
+      const width = 0.31 * Math.min(1, (line === tail ? line.length - 1 - i : i) / 3);
+      return [p[0] + width * (v - z) / run, p[1] - width * (u - x) / run];
+    });
+    walks.shape([...line, ...edge.reverse()]);
+  }
   rim(tail);
   brick.shape([[243.14, 333.15], ...street, ...tail, [260, 428.55],
     [257.9, 404], [251.84, 392.4], [247.32, 375.47], [243.33, 370.61]]);
@@ -176,10 +193,22 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   // Join each sill to the through walk without a raised threshold.
   landings.push({ length: 3.35, width: 6.76, files: 4, at: (t, d) => [259.39 + t, 411.74 - d] });
   landings.push({ length: 0.82, width: 7.32, files: 4, at: (t, d) => [261.92 + t, 425.03 - d] });
-  landings.push({ length: 7.55, width: 7.32, files: 4, at: (t, d) => [261.92 + t, 398.46 - d] });
-  walk(landings, [[267.515, 402.12], [267.515, 410.21]], 3.91);
-  walk(landings, [[271, 398.46], [271, 410.21]], 3.06);
-  walk(landings, [[265.56, 411.74], [275.92, 411.69]], 3.06);
+  landings.push({ length: 10.61, width: 7.32, files: 4, at: (t, d) => [261.92 + t, 398.46 - d] });
+  // From the landing at the doors, fan the flags into the wider
+  // curb cut. A strip of clay separates the paths from the shops.
+  const length = westEnd[0] - 265.56;
+  const apron = (t, d) => {
+    const [x, z] = cut(d * 2.06 / 1.53);
+    const u = t / length;
+    return [265.56 + (x - 265.56) * u, (411.74 - d) * (1 - u) + z * u];
+  };
+  landings.push({ length, width: 3.06, at: apron });
+  const [ax, az] = apron(length, 1.53);
+  const slope = (az - 410.21) / (ax - 265.56);
+  const join = x => 410.21 + slope * (x - 265.56);
+  for (const x of [267.09, 271]) {
+    walk(landings, [[x, 402.12], [x, join(x)]], 3.06, 0, slope);
+  }
 
   // Keep the wide central allée and diagonal paths open. Root the
   // shade trees inside the grass, clear of the forecourt crossings.
@@ -196,10 +225,12 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   // Return the diagonal across the brick terrace, between the
   // corners of the two lawns, to the promenade at Cumberland.
   walk(landings, [[262.53, 367.7], [277.36, 382.63]], 2.12);
-  // A continuous outer promenade between the lawns and carriageway.
+  // Cut the last diagonal course parallel to the landing.
+  const dx = 276.02 - 278.23, dz = join(276.02) - 404.68;
+  const skew = (dx + slope * dz) / (dz - slope * dx);
   walk(landings, [[249.14, 338.1], [261.12, 346.69], [272.16, 355.78],
     [289.26, 372.63], [290.72, 376.2], [289.08, 381.5], [285.49, 388.08],
-    [278.23, 404.68], [276.88, 410.04]], 2.48);
+    [278.23, 404.68], [276.02, join(276.02)]], 2.48, 0, skew);
   const shade = [[256, 353.8], [256, 361.4], [273.32, 368.22], [282.02, 376.82],
     [265.81, 380.41], [268.67, 386.2], [277.78, 394.18], [269.52, 419.08]];
   shade.forEach((at, i) => trees.push({ id: -69110 - i, at, size: 0.86 + 0.08 * (i % 3), clearance: 3.28 }));
@@ -252,8 +283,6 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   const far = [[309.73, 387.17], ...bend([305.42, 384.18], [301.27, 381.29], [298.52, 385.64]),
     [293.8, 393.17], [287.53, 407.73]];
   brick.shape([...far, [285.71, 412.87], [302.04, 421.6], [316.9, 392.08]]);
-  const path = id => paths.find(p => p.id === id).pts;
-  const [east, centre, westEnd] = path(1493526851);
   const through = path(1334321218);
   // Keep the bends on the survey but span the two very close
   // stations at the elbow with one pair of flags.
@@ -274,8 +303,10 @@ export function marketStreet({ roads, paths }, avenues, kerbs, asphalt, mass, ga
   const plates = [east, westEnd].map(end => {
     const { point } = edgeFrame(end, centre);
     const depth = end === east ? 0.34 : 0.57;
-    walks.shape([point(-1.12, -1.56), point(0.48, -1.56),
-      point(0.48, 1.56), point(-1.12, 1.56)]);
+    if (end === east) {
+      walks.shape([point(-1.12, -1.56), point(0.48, -1.56),
+        point(0.48, 1.56), point(-1.12, 1.56)]);
+    }
     return [...point(-depth), Math.atan2(centre[0] - end[0], centre[1] - end[1])];
   });
   lawn([[300.88, 394.81], [307.18, 396.06], [303.75, 401.96], [297.8, 402.41]], mass, borders, garden.turf);

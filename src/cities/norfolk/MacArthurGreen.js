@@ -5,7 +5,7 @@ import { building } from './plan.js';
 import { Flat } from './geometry.js';
 import { theatrePortal } from './landmarks/NorVa.js';
 import { edgeFrame } from './landmarks/Frontage.js';
-import { greenSill, liftGate, terraceOpenings } from './landmarks/MacArthur.js';
+import { greenSill, liftGate, plazaBays, terraceOpenings } from './landmarks/MacArthur.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD, RIM, SECTORS } from './props/GreenPaving.js';
 import { FRONTAGE } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
@@ -353,30 +353,51 @@ function theatreWalk({ brick, walks, downtown, white, borders }, kerbs, roadway,
 function arcadeWalk(avenues, kerbs, roadway, mass) {
   const { brick, walks, downtown, landings, white } = avenues;
   theatreWalk(avenues, kerbs, roadway, mass);
-  const apron = [[-74.34, 428], [-74.23, 433.2], [-74.1, 447.6]];
-  walks.shape([[-74.48, 423.2], ...apron, [-71.91, 446.81], [-72.42, 423.12]]);
-  panels(downtown, [[-73.51, 423.45], [-73.06, 446.66]], 1.66);
-  graniteCurb(apron.slice(0, 2), kerbs, mass);
-
-  const east = [[-74, 457], [-73.59, 505.8], [-73.46, 517.4]];
-  const lip = [[-70.84, 453.2], [-72.55, 454.16], [-73.29, 454.74], [-73.8, 455.6]];
-  brick.shape([...lip, ...east, [-64.44, 517.4], [-64.18, 505.9],
-    [-64.97, 454.54], [-67.17, 454.48], [-67.18, 451.16]]);
-  graniteCurb([...lip, ...east], kerbs, mass);
-  for (const line of [east, apron]) {
-    const offset = width => line.map(([x, z]) => [x - width, z]);
-    roadway.shape([...line, ...offset(1.1).reverse()]);
-    const stripe = offset(0.36);
-    white.ribbon(line === apron ? stripe.slice(0, 2) : stripe, 0.14, false);
+  const apron = [[-74.34, 428], [-74.23, 433.2], [-74.14, 440]];
+  const east = [[-73.59, 505.8], [-73.46, 517.4]];
+  // The gutter flares out around a brick table under the balcony.
+  // Stop both runs before the crossing and carry the paving through
+  // at grade. The road, curb and gutter share the same radial cuts.
+  const straight = ([x, z]) => d => [x + d, z];
+  const bend = (x, z, radius, side) => Array.from({ length: 13 }, (_, i) => d => {
+    const a = i * Math.PI / 24;
+    return [x - (radius - d) * Math.cos(a), z + side * (radius - d) * Math.sin(a)];
+  });
+  const north = bend(-71.84, 444.38, 2.24, 1);
+  const south = bend(-70.84, 456.36, 3.16, -1).reverse();
+  const lip = [...south, ...east.map(straight)];
+  const line = stations => stations.map(at => at(0));
+  // Lower both arcs through the diagonal footway.
+  const forecourt = apron.map(straight);
+  for (const stations of [forecourt, north, lip]) {
+    kerbs.ribbon(line(stations), 0.56, false);
+    avenues.borders.push({ stations, width: 0.28 });
+    terraceChannel(walks, stations);
   }
-  const path = [[-69.61, 456.94], [-68.85, 505.84], [-68.73, 517.4]];
+  sidewalkCurb(mass, forecourt, 0.28, false);
+  sidewalkCurb(mass, lip.slice(3), 0.28);
+  roadway.shape([[-75.48, 428], ...apron, ...line(north), ...line(lip), [-74.56, 517.4]]);
+  for (const run of [apron.slice(0, 2), [south.at(-1)(0), ...east]]) {
+    white.ribbon(run.map(([x, z]) => [x - 0.41, z]), 0.14, false);
+  }
+  walks.shape([[-74.48, 423.2], ...apron, ...line(north), [-72.42, 423.12]]);
+  panels(downtown, [[-73.51, 423.45], [-72.98, 445.85]], 1.66);
+  brick.shape([north.at(-1)(0), ...line(lip),
+    [-64.44, 517.4], [-62.78, 505.9], [-63.54, 454.54], [-64.25, 446.62]]);
+  // Continue the slab walk across the drive on a flush table. Keep
+  // the first shaft on the inside and splay out to the wider walk.
+  const link = [[-72.88, 445.85], [-69.61, 456.94]];
+  walks.ribbon(link, 1.72, false);
+  panels(downtown, link, 1.68);
+  const path = [[-69.61, 456.68], [-68.85, 505.84], [-68.73, 517.4]];
   walks.ribbon(path, 3.86, false);
   panels(downtown, path, 3.82);
-  for (let i = 0; i < 6; i++) {
-    const x = -65.08 + (i + 0.5) * 0.79 / 6, z = 454.61 + (i + 0.5) * 51.3 / 6;
-    const at = (t, d) => [x - 2.64 + t - 0.0154 * d, z + d - 0.0154 * t];
-    walks.shape([at(0, -1.96), at(2.7, -1.96), at(2.7, 1.96), at(0, 1.96)]);
-    landings.push({ at, width: 3.92, length: 2.64 });
+  // Set the approach slabs out from the recessed door centres so the
+  // paving reaches each sill even where the facade skews off the kerb.
+  for (const { at } of plazaBays(building(407402658).ring)) {
+    const length = 3.66;
+    walks.shape([at(0, -1.96), at(length, -1.96), at(length, 1.96), at(0, 1.96)]);
+    landings.push({ at, width: 3.92, length });
   }
   // Leave the mouth opposite the arcade open between the two returns.
   graniteCurb([[-90.68, 427.6], [-90.61, 432.11], [-90.82, 433.35],
