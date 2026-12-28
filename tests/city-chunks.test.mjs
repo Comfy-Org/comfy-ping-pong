@@ -8,7 +8,7 @@ import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32Buff
   Scene, Uint16BufferAttribute, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { chunkTierMargin, compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
-import { ALL_PLANES, clipMask } from '../src/cities/shared/RunBounds.js';
+import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
 import { staticInstances } from '../src/cities/shared/StaticInstances.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
@@ -597,6 +597,24 @@ test('static chunks use their measured world box directly for culling', t => {
   let tested;
   chunks.update(at(20), { intersectsBox(b) { tested = b; return true; } });
   assert.equal(tested, box);
+});
+
+test('run bounds preserve each axis and keep singleton tails independent', () => {
+  const boxes = [
+    new Box3(new Vector3(-7, 2, 1), new Vector3(3, 9, 2)),
+    new Box3(new Vector3(1, -5, 0), new Vector3(8, 3, 4)),
+    new Box3(new Vector3(0, 1, -6), new Vector3(2, 6, 10)),
+    new Box3(),
+    new Box3(new Vector3(20, 30, 40), new Vector3(21, 31, 41)),
+  ];
+  const [full, tail] = runBounds(boxes, 4);
+  assert.deepEqual(full.min.toArray(), [-7, -5, -6]);
+  assert.deepEqual(full.max.toArray(), [8, 9, 10]);
+  assert.deepEqual(tail, boxes[4]);
+  assert.notEqual(tail.min, boxes[4].min);
+  assert.notEqual(tail.max, boxes[4].max);
+  assert.deepEqual(boxes[0].min.toArray(), [-7, 2, 1]);
+  assert.deepEqual(boxes[0].max.toArray(), [3, 9, 2]);
 });
 
 test('static bounds combine the outermost range boxes including partial tails', t => {

@@ -6,9 +6,21 @@ export function runBounds(boxes, size) {
   const runs = [];
   if (boxes.length <= size) return runs;
   for (let start = 0; start < boxes.length; start += size) {
-    const bounds = new Box3(), end = Math.min(start + size, boxes.length);
-    for (let i = start; i < end; i++) bounds.union(boxes[i]);
-    runs.push(bounds);
+    // Seed from the first child and write the parent only once. Keep
+    // its corners independent even when the final run has one child.
+    const first = boxes[start], end = Math.min(start + size, boxes.length);
+    let { x: minX, y: minY, z: minZ } = first.min;
+    let { x: maxX, y: maxY, z: maxZ } = first.max;
+    for (let i = start + 1; i < end; i++) {
+      const { min, max } = boxes[i];
+      minX = Math.min(minX, min.x);
+      minY = Math.min(minY, min.y);
+      minZ = Math.min(minZ, min.z);
+      maxX = Math.max(maxX, max.x);
+      maxY = Math.max(maxY, max.y);
+      maxZ = Math.max(maxZ, max.z);
+    }
+    runs.push(new Box3(new Vector3(minX, minY, minZ), new Vector3(maxX, maxY, maxZ)));
   }
   return runs;
 }
