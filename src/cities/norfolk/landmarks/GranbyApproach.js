@@ -31,7 +31,7 @@ export function addGranbyApproach(granby, b, glass, decks) {
     return true;
   }
   if (b.id === 407402862) {
-    northShowrooms(granby, b.ring);
+    northShowrooms(granby, b.ring, glass, decks);
     return true;
   }
   if (b.id === 407403198) {

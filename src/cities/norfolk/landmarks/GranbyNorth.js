@@ -1,9 +1,10 @@
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, shopWindows, windowBay } from './StreetFront.js';
 import { shopLine, workshopFront } from './GranbyWorkshops.js';
+import { hallFronts } from './GranbyHall.js';
 import { display } from './GranbyRow.js';
 
-const { lintel, cornice, masonry, neonHouse, precast, roofs, slate, tires, recess, windows, sky } = FRONTAGE;
+const { lintel, cornice, masonry, precast, roofs, slate, windows, sky } = FRONTAGE;
 const along = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 
 // Auto Row survey 122-5797. The two mapped outlines north of Wilson
@@ -118,12 +119,12 @@ export function wilsonCorner(granby, ring, glass) {
 
 // 813–819. The taller glazed hall stands in front of a deeper, lower
 // service shed. Follow the splayed north wall towards the alley.
-export function northShowrooms({ mass, brick, formwork }, [sw, nw, ne, se]) {
+export function northShowrooms(granby, [sw, nw, ne, se], glass, decks) {
+  const { mass, brick } = granby;
   const a = along(ne, nw, 0.52), b = along(se, sw, 0.58);
   const hall = [ne, se, b, a], shed = [a, b, sw, nw];
-  const top = 7.35;
+  hallFronts(granby, glass, decks, hall);
   mass.block(shed, { top: 5.16, tone: masonry[2], roof: roofs[0] });
-  mass.block(hall, { top, tone: neonHouse, roof: roofs[2] });
   around(mass, shed, (f, i) => {
     if (i === 0) return;
     const { length: w, band, point } = f;
@@ -135,37 +136,6 @@ export function northShowrooms({ mass, brick, formwork }, [sw, nw, ne, se]) {
       const x = (j + 0.5) * w / count;
       if (i === 2 && j % 2) band(x - 1.81, x + 1.81, 0, 3.76, 0.08, slate);
       else windowBay(f, x, 3.51, 2.54, 1.64, j, 0, 4);
-    }
-  });
-  around(mass, hall, (f, i) => {
-    const { length: w, band, point } = f;
-    brickFace(formwork, point(0), point(w), top, neonHouse, 0, { scale: 0.64 });
-    band(0, w, top - 0.27, top + 0.22, 0.1, lintel, -0.38);
-    band(-0.24, w + 0.24, top + 0.22, top + 0.36, 0.25, precast, -0.48);
-    band(-0.39, w + 0.39, top + 0.36, top + 0.54, 0.4, lintel, -0.54);
-    if (i === 2 || i === 1) return;
-    band(0, w, 3.05, 3.37, 0.045, cornice);
-    const bays = i ? 4 : 7, pitch = (w - 0.86) / bays;
-    for (let j = 0; j < bays; j++) {
-      const x = 0.43 + (j + 0.5) * pitch, r = pitch * 0.39;
-      if (!i && (j === 2 || j === 5)) {
-        shopWindows(f, x, 2.18, true);
-        band(x - 1.39, x + 1.39, 3.84, 4.06, 1.12, slate);
-        continue;
-      }
-      band(x - r, x + r, 0, 1.09, 0.07, cornice);
-      band(x - r, x + r, 1.09, 5.78, 0.08, tires);
-      for (const dir of [-1, 1]) {
-        const t = x + dir * r / 2;
-        for (const [y, head] of [[1.19, 3.26], [3.36, 3.87], [3.97, 5.72]]) {
-          f.panel(t - r / 2 + 0.05, t + r / 2 - 0.05, y, head, recess, 0.115, windows[(i + j) % 3]);
-        }
-        const u = t + dir * 0.08;
-        const stone = d => f.rect(u - d, u + d, 0.11, 0);
-        mass.loft(stone(0.01), stone(0.29), 6.18, 6.49, precast);
-        mass.loft(stone(0.29), stone(0.01), 6.49, 6.8, precast);
-      }
-      for (const y of [1.02, 5.78]) band(x - r - 0.13, x + r + 0.13, y, y + 0.19, 0.23, lintel);
     }
   });
 }
