@@ -435,7 +435,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
     body.push(hood);
   }
 
-  wingMirrors(k, far ? sink() : body, trim, far ? sink() : glass, { plus: far ? sink() : plus, minus: far ? sink() : minus });
+  wingMirrors(k, far ? sink() : body, trim, far ? sink() : glass, { plus: far ? sink() : plus, minus: far ? sink() : minus }, level);
 
   const dark = '#141516', chrome = '#b8bcc0', seam = '#0e0f10';
 

@@ -282,7 +282,7 @@ export function buildBus(k, level = 0) {
   trim.push(block(0.5, 0.26, 0.02, 0, H - 0.4, B - 0.01, '#0b0b0c'));
   lights.push(block(0.42, 0.18, 0.01 + lift, 0, H - 0.4, B - 0.022 - lift / 2, '#815429'));
 
-  wingMirrors(k, far ? sink() : body, trim, far ? sink() : glass, { plus: sink(), minus: sink() });
+  wingMirrors(k, far ? sink() : body, trim, far ? sink() : glass, { plus: sink(), minus: sink() }, level);
   // Break the belt and skirt around the wheel openings and boarding doors.
   for (const s of [-1, 1]) {
     // (They stop at a door's frame, as the band over them does. They ran on five centimetres under its posts, and showed through them.)

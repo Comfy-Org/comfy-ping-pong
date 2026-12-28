@@ -2220,6 +2220,67 @@ test('each of the sensor car’s roof cameras stands off the wall of its rack: a
   }
 });
 
+// (A wing mirror is a lens over a silver backing, set in a dark gasket, and every kind has the same one. From the middle
+// distance the lens was 3 mm off the silver and the silver 1 mm off the gasket, as they are close to: less than the depth
+// buffer can tell apart there, where its steps are up to 8 mm.)
+test('a wing mirror’s lens stands off its silver, and the silver off its gasket, on every kind: from the middle distance by more than the depth buffer’s step', () => {
+  const ray = new Raycaster();
+  const same = (hit, color) => {
+    const c = hit.object.geometry.attributes.color, want = new Color(color), i = hit.face.a;
+    return Boolean(c) && Math.abs(c.getX(i) - want.r) < 1e-3 && Math.abs(c.getY(i) - want.g) < 1e-3 && Math.abs(c.getZ(i) - want.b) < 1e-3;
+  };
+  const silver = '#889aa3', gasket = '#141516';
+  for (const kind of CAR_KINDS) {
+    const car = makeCar(0, { kind });
+    car.obj.updateMatrixWorld(true);
+    for (const level of [0, 1]) {
+      // The lens is this far off the silver at the least, and the silver this far off the gasket. (Close to they are 3 mm
+      // and 1 mm apart, and from the middle distance 12 mm each.)
+      const [lens, backing] = [[0.002, 0.0007], [0.01, 0.01]][level];
+      const all = drawn(car, level).filter((mesh) => mesh.name);
+      for (const s of [-1, 1]) {
+        // A mirror is found by its silver: the corners of it on this side, the middle of them, and the way it looks.
+        const corners = all.filter((mesh) => mesh.geometry.attributes.color).flatMap((mesh) => tinted(mesh, silver).map((p) => p.applyMatrix4(mesh.matrixWorld))).filter((p) => p.x * s > 0);
+        const mirror = `${kind}, level ${level}, side ${s}`;
+        assert.ok(corners.length >= 4, `${mirror}: ${corners.length} corners of silver`);
+        const middle = corners.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(corners.length);
+        let out = null;
+        for (let i = 1; i < corners.length && !out; i++) for (let j = i + 1; j < corners.length && !out; j++) {
+          const across = corners[i].clone().sub(corners[0]).cross(corners[j].clone().sub(corners[0]));
+          if (across.length() > 1e-4) out = across.normalize();
+        }
+        if (out.z > 0) out.negate();
+        assert.ok(out.z < -0.9, `${mirror}: it looks along ${out.toArray().map((v) => v.toFixed(2))}`);
+        const up = new Vector3(0, 1, 0), along = new Vector3().crossVectors(up, out).normalize();
+        const reach = (axis) => Math.max(...corners.map((p) => Math.abs(p.clone().sub(middle).dot(axis))));
+        const wide = reach(along), high = reach(up);
+        // (Only what is by the mirror is looked through.)
+        const near = all.map((mesh) => {
+          const here = middle.clone().applyMatrix4(mesh.matrixWorld.clone().invert());
+          return facesOf(mesh, (points) => points.some((p) => p.distanceTo(here) < 0.4));
+        });
+        // The places are the middle of the face. (Its layers are apart, so by an edge one of them is seen past another's;
+        // and the body's bend makes a slanted face of it, wider from corner to corner than it is across.)
+        let places = 0;
+        for (let a = -wide + 0.035; a < wide - 0.03; a += 0.015) for (let b = -high + 0.02; b < high - 0.015; b += 0.015) {
+          ray.set(middle.clone().addScaledVector(along, a).addScaledVector(up, b).addScaledVector(out, 0.3), out.clone().negate());
+          ray.far = 0.45;
+          const hits = ray.intersectObjects(near, false), i = hits.findIndex((hit) => same(hit, silver)), at = `${mirror}, ${a.toFixed(3)} across and ${b.toFixed(3)} up`;
+          assert.ok(i >= 0, `${at}: no silver`);
+          // The lens is the last thing before the silver, and the gasket the first thing behind it.
+          const [before, behind] = [hits[i - 1], hits[i + 1]];
+          assert.ok(before && before.object.name.split(':')[0] === 'glass', `${at}: ${before?.object.name} is before the silver`);
+          assert.ok(behind && same(behind, gasket), `${at}: ${behind?.object.name} is behind the silver`);
+          assert.ok(hits[i].distance - before.distance > lens, `${at}: the lens is ${((hits[i].distance - before.distance) * 1000).toFixed(2)} mm off the silver`);
+          assert.ok(behind.distance - hits[i].distance > backing, `${at}: the silver is ${((behind.distance - hits[i].distance) * 1000).toFixed(2)} mm off the gasket`);
+          places++;
+        }
+        assert.ok(places > 20, `${mirror}: ${places} places`);
+      }
+    }
+  }
+});
+
 // ------------------------------------------------------------------ whoever is driving
 
 /** The corners of a driven vehicle's figure: what its trim draws that the same trim with nobody in it does not. */

@@ -146,7 +146,7 @@ export function buildBoxTruck(k, level = 0) {
     cab.fine.push(bar(on(xx - 0.34, 0.07, lift + 0.012), on(xx + 0.34, 0.15, lift + 0.012), 0.024, 0.018, dark, out));
     cab.fine.push(bar(on(xx - 0.3, -0.05, lift + 0.01), on(xx + 0.03, 0.11, lift + 0.028), 0.018, 0.012, '#26292b', out));
   }
-  wingMirrors({ ...cabSpec, van: true, bus: false, cowl: 0.2 }, far ? sink() : cab.body, cab.trim, far ? sink() : cab.glass, { plus: sink(), minus: sink() });
+  wingMirrors({ ...cabSpec, van: true, bus: false, cowl: 0.2 }, far ? sink() : cab.body, cab.trim, far ? sink() : cab.glass, { plus: sink(), minus: sink() }, level);
 
   // The cab's face: a dark panel between the lamps, a steel bumper, lamps in pairs.
   (far ? bulk : cab.trim).push(cbox(cw * 0.56, 0.26, 0.03, 0, 1.0, F + 0.012, '#24272a'));
