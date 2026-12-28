@@ -6,7 +6,9 @@ import { apartmentBay, streetFinish, towerPorch, woodBay } from './ChurchStreet.
 import { cornerBeds, panelCount, panelJoints, panelWing, towerFrame } from './ChurchPanels.js';
 import { churchTerrace, towerLanding } from './ChurchTerrace.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
-import { courtWindow, monitorLights, workshopHead, workshopWindow } from './EastWorkshop.js';
+import {
+  courtWindow, monitorLights, workshopEntry, workshopHead, workshopOutlet, workshopWindow,
+} from './EastWorkshop.js';
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
@@ -277,8 +279,14 @@ function works(shops, { glass, decks }, r) {
         displayBay(shops.mass, f, x, pitch - 0.64, j === 1, slate);
         workshopHead(glass, f, x, pitch - 0.64, j === 1);
       } else if (i === 4 || i === 2) {
-        loadingDoor(f, x, pitch * 0.35);
-        dockFrame(glass, f, x, pitch * 0.35);
+        // The two paths in EastWalks end at the final bay of each
+        // run (three quarters and seven eighths of the wall).
+        if (j % 2) workshopOutlet(shops.mass, f, j * pitch);
+        if (j === n - 1) workshopEntry(shops.mass, glass, f, x, pitch * 0.35);
+        else {
+          loadingDoor(f, x, pitch * 0.35);
+          dockFrame(glass, f, x, pitch * 0.35);
+        }
       } else workshopWindow(shops.mass, glass, f, x, pitch, j);
     }
   });
