@@ -118,6 +118,13 @@ function mark(seg, junctions, white, yellow) {
       if (road.id === 1055886016) from = Math.max(from, (225 - edge(0)[0]) / seg.u);
       if (road.id === 1477357010) to = Math.min(to, (250 - edge(0)[0]) / seg.u);
     }
+    // Leave the two Charlotte garage crossings and the tapered
+    // ends of the pavilion gutter clear of shoulder paint.
+    if (road.id === 20613336 && left < 0 && !dash) {
+      if (seg.x < 0) to = Math.min(to, (-14.7 - edge(0)[0]) / seg.u);
+      else if (seg.x < 16) return;
+      else if (seg.x < 70) to = Math.min(to, (65.9 - edge(0)[0]) / seg.u);
+    }
     // Charlotte runs west. End the outer stripe at the two curb
     // tangents of the Hall drive, including the short link between.
     if (road.id === 20613338 && left < 0 && !dash) {

@@ -142,14 +142,6 @@ function serviceCourts({ brick, walks, grass, borders, landings }, kerbs, asphal
       } });
     }
   }
-  // Connect the eastern flare to the pavilion walk. Both ends stay
-  // level where pedestrians cross the drive.
-  const bank = [[12.63, gutter(12.63)], [14.7, 120.69], [16.05, 120.08]];
-  asphalt.shape([[12.63, 119], [16.05, 119], ...bank.slice().reverse()]);
-  kerbs.ribbon(bank, 0.43, false);
-  const stations = bank.map(([x, z]) => d => [x, z + d]);
-  sidewalkCurb(mass, stations, 0.29);
-  borders.push({ stations, width: 0.29 });
   // Continue the stone across the narrow point of the island. The
   // mapped through walk crosses both drives above the flush returns.
   kerbs.ribbon([[-1.04, 120.72], [-1.04, 125]], 0.93, false);
@@ -205,47 +197,46 @@ function serviceCourts({ brick, walks, grass, borders, landings }, kerbs, asphal
     [-186.89, 105.06], [-181.65, 105.28], [-180, 105.39]], kerbs, mass);
 }
 
-// Run the kerb down into a level apron between the two bevels.
-function taper(x, z, sign, run, mass) {
-  const strip = (length, w) => {
-    const end = x + sign * length, l = Math.min(x, end), r = Math.max(x, end);
-    return [[l, z - w], [r, z - w], [r, z + w], [l, z + w]];
-  };
-  mass.loft(strip(run, 0.16), strip(0.06, 0.134), 0, 0.105, cornice, { cap: true });
-}
-
-function pavilionWalk({ walks, brick, landings, borders }, kerbs, asphalt, mass) {
-  // Follow the public walk as it drifts away from the travel lane.
-  // Ease back to the garage crossing and the radius at Bank Street.
-  const edge = [[17.4, 120.08], [41, 120.25], [65.9, 120.46], [68.4, 120.73], [71, 120.73]];
-  kerbs.ribbon(edge, 0.68, false);
-  const stations = edge.map(([x, z]) => d => [x, z - 0.15 + d]);
-  sidewalkCurb(mass, stations, 0.3, false, false);
+// Set the south curb out from the eastbound lane. Ease away from
+// the last garage flare to leave room for a continuous gutter, then
+// run back down to the flush crossing at Bank.
+function pavilionWalk({ walks, brick, landings, borders }, roads, kerbs, asphalt, mass) {
+  const road = roads.find(r => r.id === 20613336);
+  const i = road.pts.findIndex(([x]) => x > 16);
+  const [a, b] = road.pts[i], [c, e] = road.pts[i + 1];
+  const lane = x => b + (e - b) * (x - a) / (c - a) + road.width / 2;
+  const edge = [[12.63, 120.72], [14.7, 120.81], [16.05, 121.03],
+    ...[a, 41, 65.9].map(x => [x, lane(x) + 0.36]),
+    [68.4, 120.86], [71, 120.63], [72.37, 120.54]];
+  const stations = edge.map(([x, z]) => d => [x, z + d]);
+  kerbs.ribbon(edge, 0.6, false);
+  sidewalkCurb(mass, stations, 0.3);
   borders.push({ stations, width: 0.3 });
-  for (const i of [0, 1]) {
-    const [x, z] = stations[i](0), [u, v] = stations[i + 1](0);
-    scupper(mass, [u - 3, v - 3 * (v - z) / (u - x)], [u, v]);
+  for (const j of [4, 5]) {
+    const [x, z] = edge[j];
+    scupper(mass, [x - 3, lane(x - 3) + 0.36], [x, z]);
   }
-  // Fit two files of flags between the brick course and the lawn.
-  // Follow the kerb through the shallow bend into the Bank crossing.
-  const run = [[16.05, 120.08], ...edge];
+  // Narrow the pan at both ends, clear of the shoulder paint.
+  const pan = edge.map(([x, z]) => [x, z - Math.min(0.46, (x - 12.63) * 0.08, (72.37 - x) * 0.1)]);
+  asphalt.shape([[12.63, 119.3], [72.37, 119.3], ...edge.slice().reverse()]);
+  walks.shape([...pan, ...edge.slice(1, -1).reverse()]);
+
+  // Run both files of flags to the back of the granite. Use the
+  // same interpolation for the flared paths into the two open bays.
   const verge = x => {
-    const i = Math.max(1, run.findIndex(([u]) => u >= x));
-    const [a, b] = run[i - 1], [c, e] = run[i];
-    return b + (e - b) * (x - a) / (c - a) + 0.37;
+    const j = edge.findIndex(([u]) => u >= x);
+    const [l, z] = edge[j - 1], [r, v] = edge[j];
+    return z + (v - z) * (x - l) / (r - l) + 0.48;
   };
   const width = 2.58;
   landings.push({ length: 68.4 - 16.05, width, at(t, d) {
     const x = 16.05 + t;
     return [x, verge(x) + width / 2 - d];
   } });
-  taper(17.4, 120.08, -1, 1.35, mass);
-  taper(71, 120.73, 1, 1.37, mass);
-  walks.shape([[68.4, 120.9], [71, 120.9], [72.37, 120.54], [77, 120.54],
-    [76.38, 123.04], [73.18, 124.22], [68.4, 123.68]]);
-  asphalt.shape([[16.05, 119.3], [71, 119.3], ...edge.slice().reverse(), [16.05, 120.08]]);
-  walks.shape([[16.05, 120.25], [41, 120.42], [65.9, 120.63], [68.4, 120.9],
-    [68.4, 122.35], [16.05, 122.12]]);
+  const lip = edge.slice(2, -2);
+  walks.shape([...lip.map(([x, z]) => [x, z + 0.3]),
+    [71, 120.93], [72.37, 120.54], [72.62, 120.54], [72.44, 124.52],
+    ...lip.reverse().map(([x]) => [x, verge(x) + width])]);
   // Brick aprons wrap the gable posts. Each flush path widens
   // at the pavilion and runs back to the public walk, with the
   // stone sill at the sheltered end. Keep the centre aisle open.
@@ -256,8 +247,8 @@ function pavilionWalk({ walks, brick, landings, borders }, kerbs, asphalt, mass)
   // The short sill runs into the door recess. Keep both cross joints
   // flush and let the long apron start at the far edge of the flags.
   const [ne, se] = building(833942976).ring;
-  brick.shape([[9.8, 124.96], [12.63, 120.94], [16.05, 120.4], [16.05, 123.42],
-    [14.12, 125.35], [14.12, 159.8], [16.05, 163.1], [9.56, 163.1]]);
+  brick.shape([[9.8, 124.96], [12.63, 121.02], [14.7, 121.11], [16.05, 121.33],
+    [16.05, verge(16.05) + width], [14.12, 125.35], [14.12, 159.8], [16.05, 163.1], [9.56, 163.1]]);
   const widthAtDoor = 5.36;
   const runStart = 123.6, runEnd = 161.72;
   landings.push({ width: 2.4, length: runEnd - runStart, at: (t, d) => [12.2 + d, runStart + t] });
@@ -440,7 +431,7 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
   brick.ribbon([[65.7, 126], [65.7, 160]], 6.86, false);
   brick.ribbon([[90.15, 125], [89.7, 163.7]], 4.12, false);
   brick.ribbon([[112, 127], [150, 127]], 7.3, false);
-  pavilionWalk(avenues, kerbs, asphalt, mass);
+  pavilionWalk(avenues, roads, kerbs, asphalt, mass);
   // West of Granby the street narrows beside the long triangular green.
   grass.shape([[-243, 98.74], [-178.94, 98.74], [-179.35, 104.92], [-237.6, 104.13], [-243, 102.84]]);
   brick.ribbon([[-240, 98.42], [-179, 98.42]], 1.07, false);
