@@ -9,27 +9,16 @@ import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 // approximate heights of 583 and 400 feet. Bay divisions are estimated from
 // Dead.rabbit's April 2021 street photographs and the 2010 aerial by Craig Howell.
 const towers = [
-  { name: 'Steuart Tower', height: 121.9, floors: 27, longBays: 5, cornerShades: [5, 32, 113] },
-  { name: 'Spear Tower', height: 177.7, floors: 43, longBays: 6 },
+  { name: 'Steuart Tower', height: 121.9, floors: 27, longBays: 5, parapet: 3.85, cornerShades: [5, 32, 113] },
+  { name: 'Spear Tower', height: 177.7, floors: 43, longBays: 6, parapet: 4.4 },
 ];
 const podiumHeight = 25;
 
-function curtainWall(w, materials, bays, floors, base, cap, floorPitch, glazing, shadeBank) {
+function curtainWall(w, materials, bays, floors, base, cap, floorPitch, glazing) {
   const { frame, glass, sash, blinds } = materials;
   const bay = w.length / bays;
-  // The upper curtain wall reads as dark smoked glass behind the concrete
-  // grid from Pier 14. Preserve the lighter glazing at the podium.
-  if (glazing && base >= podiumHeight) {
-    const first = Math.round(base / floorPitch);
-    glazing.addPanel(w, [0, w.length], [base, cap], {
-      columns: [0, bays * 5], rows: [first, first + (cap - base) / floorPitch],
-      shadeBank, filter: [.36, .31, .29],
-    });
-  } else if (glazing) {
-    glazing.addWall(w,bays,base,cap,floorPitch,shadeBank);
-  } else {
-    w.panel(glass, 0, w.length, base, cap, -.34);
-  }
+  if (glazing) glazing.addWall(w,bays,base,cap,floorPitch);
+  else w.panel(glass, 0, w.length, base, cap, -.34);
   // Continuous dark mullions disappear behind the pale floor bands and columns.
   for (let i = 1; i < bays * 5; i++) {
     if (i % 5) w.panel(sash, i * bay / 5 - .03, i * bay / 5 + .03, base, cap, -.30);
@@ -59,23 +48,89 @@ function curtainWall(w, materials, bays, floors, base, cap, floorPitch, glazing,
   w.box(frame, 0, w.length, base + floors * floorPitch, cap, -.36, .12);
 }
 
-function towerExterior(ring, spec, batch, sides, materials, glazing) {
-  const { height, floors, longBays } = spec;
-  const pitch = (height - 2.7 - podiumHeight) / (floors - 6);
-  for (const w of sides(ring)) {
-    const bays = w.length > 39 ? longBays : 4;
-    curtainWall(w, materials, bays, 6, 0, podiumHeight, (podiumHeight - .85) / 6, glazing);
-    // The first bay on Steuart's northwest return has a vertical stack of silver shades.
-    const shadeBank = w.tz > .98 ? spec.cornerShades : undefined;
-    curtainWall(w, materials, bays, floors - 6, podiumHeight, height, pitch, glazing, shadeBank);
+// From the courts, each bank of five lights reads as one opening.
+// The concrete piers run past the thinner floor edges. Return both
+// surfaces to the recessed glass, with a deeper shadow under each slab.
+function towerFrame(w, spec, bays, m, glazing) {
+  const top = spec.height - spec.parapet, rows = spec.floors - 6;
+  const pitch = (top - podiumHeight) / rows, bay = w.length / bays;
+  const shadeBank = w.tz > .98 ? spec.cornerShades : undefined;
+  const glassDepth = -.52;
+  for (let i=0; i<=bays; i++) {
+    const u = i*bay;
+    const left = i===0 ? 0 : u-(i===bays ? .83 : .51);
+    const right = i===bays ? u : u+(i===0 ? .83 : .51);
+    w.box(m.towerStone,left,right,podiumHeight,top,glassDepth-.03,0);
+    if (i===bays) break;
+    const end = (i+1)*bay-(i===bays-1 ? .83 : .51);
+    glazing.addPanel(w,[right,end],[podiumHeight,top],{
+      columns:[i*5,i*5+5], rows:[6,spec.floors], depth:glassDepth,
+      shadeBank, filter:shadeBank ? [.62,.64,.64] : [.58,.60,.67],
+    });
+    for (let j=1; j<5; j++) {
+      const x = right + (end-right)*j/5;
+      w.box(m.sash,x-.034,x+.034,podiumHeight,top,glassDepth-.01,glassDepth+.085);
+    }
+    for (let row=0; row<rows; row++) {
+      const y = podiumHeight+row*pitch;
+      const sill = y + (row===0 ? .88 : .62);
+      w.box(m.towerStone,right,end,y,sill,glassDepth-.02,-.095);
+      if (row) w.panel(m.towerShade,right,end,y-.14,y,glassDepth+.095);
+    }
   }
-  batch.floor(materials.roof, ring, height);
-  // The aerial shows a separate rectangular mechanical enclosure inside each parapet.
-  const cx = ring.reduce((sum, p) => sum + p[0], 0) / ring.length;
-  const cz = ring.reduce((sum, p) => sum + p[1], 0) / ring.length;
-  const core = ring.map(([x, z]) => [cx + (x - cx) * .58, cz + (z - cz) * .50]);
-  for (const w of sides(core)) w.panel(materials.frame, 0, w.length, height, height + 2.2);
-  batch.floor(materials.roof, core, height + 2.2);
+  w.box(m.towerShade,0,w.length,top-.22,top,glassDepth,-.22);
+  w.box(m.towerStone,0,w.length,top,spec.height,glassDepth-.06,0);
+}
+
+// Howell's aerial shows a single high, hollow screen on Steuart and
+// lower banks of plant flanking a long central block on Spear. Fit
+// them to the four surveyed corners, below the original roof limits.
+function towerRoof(batch, sides, faces, spec, m) {
+  const front = faces.findIndex(w=>w.tx<-.98);
+  const [a,b,c,d] = faces.map((_,i)=>faces[(front+i)%4].origin);
+  function point(u,v) {
+    return a.map((x,i)=>THREE.MathUtils.lerp(
+      THREE.MathUtils.lerp(x,b[i],u), THREE.MathUtils.lerp(d[i],c[i],u), v));
+  }
+  const rect = (x,z,r,t)=>[point(x,z),point(r,z),point(r,t),point(x,t)];
+  const deck = spec.height-1.45;
+  const inside = rect(.018,.022,.982,.978);
+  batch.floor(m.roof,inside,deck);
+  const at = ([x,z])=>[x,spec.height,z];
+  for (const [i,w] of sides(inside).entries()) {
+    const j = (i+1)%4;
+    w.panel(m.towerShade,0,w.length,deck,spec.height);
+    batch.quad(m.towerStone,at(faces[(front+i)%4].origin),at(faces[(front+j)%4].origin),
+      at(inside[j]),at(inside[i]));
+  }
+  function housing(ring,top,finish) {
+    for (const w of sides(ring)) {
+      w.panel(finish,0,w.length,deck,top);
+      w.box(m.trim,0,w.length,top-.16,top,-.04,.085);
+    }
+    batch.floor(m.roof,ring,top);
+  }
+  if (spec.name==='Steuart Tower') {
+    housing(rect(.18,.26,.82,.74),spec.height+.25,m.towerShade);
+    for (const w of sides(rect(.19,.27,.81,.73)))
+      w.box(m.towerStone,0,w.length,spec.height+.25,spec.height+2.2,-.25,0);
+    for (const x of [.27,.53]) housing(rect(x,.37,x+.20,.63),spec.height+1.42,m.trim);
+  } else {
+    housing(rect(.20,.33,.81,.65),spec.height+.62,m.towerStone);
+    for (const x of [.12,.36,.60]) housing(rect(x,.69,x+.21,.88),spec.height+.16,m.trim);
+    housing(rect(.08,.13,.35,.29),spec.height+1.2,m.towerShade);
+    housing(rect(.69,.16,.83,.30),spec.height+2.2,m.towerStone);
+  }
+}
+
+function towerExterior(ring, spec, batch, sides, materials, glazing) {
+  const faces = sides(ring);
+  for (const w of faces) {
+    const bays = w.length > 39 ? spec.longBays : 4;
+    curtainWall(w, materials, bays, 6, 0, podiumHeight, (podiumHeight - .85) / 6, glazing);
+    towerFrame(w,spec,bays,materials,glazing);
+  }
+  towerRoof(batch,sides,faces,spec,materials);
 }
 
 // OSM entrance node 6530472567. The aperture, canopy and recess dimensions
@@ -826,6 +881,11 @@ export function buildOneMarketPlaza(parent, buildings, footprint, batch, sides, 
     stone.emissive.set('#353e41');
     stone.emissiveIntensity=.52;
   }
+  materials.towerStone = materials.lowerPier.clone();
+  materials.towerStone.color.set('#edf0ea');
+  materials.towerStone.emissive.set('#aebdca');
+  materials.towerStone.emissiveIntensity=.74;
+  materials.towerShade = solid('#424d54');
   materials.pierStone = materials.lowerPier.clone();
   materials.pierStone.emissive.set('#9daebe');
   materials.shopPane = glass.clone();

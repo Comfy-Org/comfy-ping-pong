@@ -193,6 +193,42 @@ function arcadePaving(batch,curb,brick,concrete,asphalt,white,solid,outerRamp,in
   batch.strip(white,[[-413.5,-78.1],[-414.8,-18.4],[-412.66,-15.6]],.12,roadY+.012);
 }
 
+// The street widens slightly past the courts. Fit both parking
+// shoulders between the pans and the bus lanes. The shallow crown
+// and shoulder widths are estimates. Use the same triangles underfoot.
+function courtRoad(ground,road,start,bend,end,loadingZ){
+  const lane=road.clone();
+  lane.color.set('#b6bec5');
+  const shoulder=road.clone();
+  shoulder.color.set('#939ca2');
+  const seam=road.clone();
+  seam.color.set('#72787b');
+  const stations=[];
+  const section=([x,z],rise)=>{
+    const back=loadingZ(x);
+    stations.push({x,z,back,rise});
+    const at=(v,h)=>[x,roadY+rise*h,v];
+    const edge=(v,dir)=>[at(v,0),at(v+dir*.55,.006),at(v+dir*.61,.011),
+      at(v+dir*2.22,.021),at(v+dir*2.29,.021)];
+    return [...edge(z,1),at((z+back)/2,.045),...edge(back,-1).reverse()];
+  };
+  const transition=(a,b)=>{
+    const t=2.4/Math.abs(b[0]-a[0]);
+    return a.map((v,i)=>v+t*(b[i]-v));
+  };
+  let prev=section(start,0);
+  for(const p of [transition(start,bend),bend,transition(end,bend),end]){
+    const next=section(p,p===end?0:1);
+    for(let i=1;i<next.length;i++){
+      const strip=Math.min(i,next.length-i);
+      const mat=strip===5 ? lane : strip===2 || strip===4 ? seam : shoulder;
+      ground.quad(mat,prev[i-1],prev[i],next[i],next[i-1]);
+    }
+    prev=next;
+  }
+  return stations;
+}
+
 export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,white,shade},westTrack,eastTrack){
   const plaza=plazaStone(concrete);
   promenade(ground,brick,plaza,shade);
@@ -213,9 +249,16 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   // One shared cross-section at each station keeps the battered face,
   // rounded lip and shallow concrete pan connected through the bend.
   // The existing ground triangles still own both grades and ramp ends.
-  const curb=(path,side,flare)=>{
+  const curb=(path,side,flare,stations)=>{
+    if(stations){
+      // Sample the curb and asphalt at the same cuts. Keep the original
+      // tangents wherever the road returns to the level intersections.
+      path=[...path.filter(([x])=>x<stations[0].x),
+        ...stations.map(({x,z,back,rise})=>[x,side<0?z:back,rise]),
+        ...path.filter(([x])=>x>stations.at(-1).x)];
+    }
     let previous;
-    for(const [i,[x,z]] of path.entries()){
+    for(const [i,[x,z,rise=0]] of path.entries()){
       const a=path[Math.max(0,i-1)],b=path[Math.min(path.length-1,i+1)];
       const dx=z===-80?0:b[0]-a[0],dz=x===west || x===east?0:b[1]-a[1];
       const scale=side/Math.hypot(dx,dz);
@@ -226,8 +269,9 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
       const top=roadY+(walkY-roadY)*t;
       const section=[
         at(-.16*t,top+.002),at(.028,top+.006),at(.052,top-.012*t+.003*(1-t)),
-        at(.068,roadY+.014*t+.001*(1-t)),at(.14,roadY+.005),at(.53,roadY+.012),
-        at(.55,roadY),
+        at(.068+.024*rise,roadY+.014*t+.001*(1-t)),
+        at(.14+.06*rise,roadY+.005-.004*rise),at(.53,roadY+.012),
+        at(.55,roadY+.006*rise),
       ];
       if(previous){
         for(let k=1;k<section.length;k++){
@@ -327,7 +371,17 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   // them at street grade and carry the court asphalt up to the tram fork.
   const returnCurb=[[-295.1,-101.55],[-294.42,-100],[-293.2,-98.76],[-291.7,-97.94],[-288.2,-97.8],
     [-235.9,-96.84],[-233.65,-97.08],[-232.2,-97.79],[-231.3,-98.98],[-230.65,-100.24]];
-  ground.floor(road,[...near,[-309.9,-105.6],[-295.1,-105.25],...returnCurb,...far.toReversed()],roadY);
+  // Replace the flat reach opposite the two courts. Cut both ends
+  // square to X on the surveyed curb lines, clear of the flares and
+  // the switch apron. Keep the existing tapers beyond those cuts.
+  const left=far[6],right=near[3];
+  const nearLeft=[left[0],THREE.MathUtils.lerp(near[1][1],near[2][1],
+    (left[0]-near[1][0])/(near[2][0]-near[1][0]))];
+  const farRight=[right[0],loadingZ(right[0])];
+  ground.floor(road,[near[0],near[1],nearLeft,...far.filter(([x])=>x<=left[0]).reverse()],roadY);
+  ground.floor(road,[...near.filter(([x])=>x>=right[0]),[-309.9,-105.6],[-295.1,-105.25],
+    ...returnCurb,...far.filter(([x])=>x>right[0]).reverse(),farRight],roadY);
+  const stations=courtRoad(ground,road,nearLeft,near[2],right,loadingZ);
   // Blend the curb apron into the hotel walk over the last 60 cm.
   // The straight joint stays clear of the ramp at either end.
   const start=[-295.1,-102.24],end=[-230.65,-101.4];
@@ -344,7 +398,7 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
     const shoulder=[(a[0]+b[0])/2,(a[1]+b[1])/2];
     const wing=flare([a,shoulder],side);
     ground.floor(surround,[wing.crest,shoulder,...path.slice(1),...back],walkY);
-    curb([a,shoulder,...path.slice(1)],side,wing.curb);
+    curb([a,shoulder,...path.slice(1)],side,wing.curb,stations);
   }
   // Follow the curb bevel down to the gutter, clear of its top surface.
   const paint=solid('#cbbb72');
