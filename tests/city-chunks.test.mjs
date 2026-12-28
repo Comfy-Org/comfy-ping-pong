@@ -7,7 +7,7 @@ import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32Buff
   LOD, Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
   Scene, Uint16BufferAttribute, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
-import { slotArray } from '../src/cities/shared/BufferUpdates.js';
+import { queueUpload, slotArray } from '../src/cities/shared/BufferUpdates.js';
 import { chunkTierMargin, compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask, runBounds } from '../src/cities/shared/RunBounds.js';
 import { staticInstances } from '../src/cities/shared/StaticInstances.js';
@@ -554,6 +554,25 @@ test('instance culling matches transformed box corners under nested and projecti
     row.getMatrixAt(i, matrix);
     assert.deepEqual(box, row.geometry.boundingBox.clone().applyMatrix4(matrix.premultiply(row.matrixWorld)));
   }
+});
+
+test('city uploads reuse one range per attribute without losing pending edits', () => {
+  const a = new Float32BufferAttribute(new Float32Array(48), 3);
+  const b = a.clone();
+  queueUpload(a, 4, 6);
+  const span = a.updateRanges[0];
+  queueUpload(b, 1, 3);
+  assert.notEqual(b.updateRanges[0], span);
+  a.addUpdateRange(30, 3);
+  queueUpload(a, 2, 5);
+  assert.deepEqual(a.updateRanges, [{ start: 6, count: 27 }]);
+  assert.equal(a.updateRanges[0], span);
+  a.clearUpdateRanges(); // Three consumed the merged span.
+  queueUpload(a, 8, 9);
+  assert.deepEqual(a.updateRanges, [{ start: 24, count: 3 }]);
+  assert.equal(a.updateRanges[0], span);
+  assert.deepEqual(b.updateRanges, [{ start: 3, count: 6 }]);
+  assert.equal(a.version, 3);
 });
 
 test('instance uploads cover changed slots and preserve pending data across camera cuts', () => {
