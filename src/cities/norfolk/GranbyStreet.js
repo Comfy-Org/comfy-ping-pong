@@ -9,6 +9,7 @@ import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
+import { studioEntries, studioRecess } from './landmarks/GranbyStudios.js';
 
 // Align each pair of ramps to its own crossing, including the two
 // offset legs of College Place and the diagonal across Granby.
@@ -512,11 +513,8 @@ function studioWalk({ paths, buildings }, { walks, landings }) {
     const { ring } = buildings.find(b => b.id === id);
     return edgeFrame(ring[i], ring[i + 1]);
   };
-  const { entry, double } = westEntries(front(408624597, 6));
-  for (const [a, b, c, d] of [studioEntry(front(408624598, 3)), entry, double]) {
+  const apron = (walk, [a, b, c, d]) => {
     const outer = edgeFrame(a, d), door = edgeFrame(b, c);
-    const fan = h => [margin(h), h];
-    const walk = edgeFrame(fan(a[1] - 0.65), fan(d[1] + 0.65));
     for (const [from, to] of [[walk, outer], [outer, door]]) {
       const mid = f => f.point(f.length / 2);
       const length = edgeFrame(mid(from), mid(to)).length;
@@ -530,6 +528,25 @@ function studioWalk({ paths, buildings }, { walks, landings }) {
       const half = from.length / 2;
       walks.shape([at(0, -half), at(0, half), at(length, half), at(length, -half)]);
     }
+  };
+
+  const { entry, double } = westEntries(front(408624597, 6));
+  const fan = h => [margin(h), h];
+  for (const cut of [studioEntry(front(408624598, 3)), entry, double]) {
+    apron(edgeFrame(fan(cut[0][1] - 0.65), fan(cut[3][1] + 0.65)), cut);
+  }
+
+  // On the east side the wall and the sidewalk converge. Project each
+  // threshold onto the building side of the walk, clear of the through flags.
+  const { pts: [north, south], width: span } = paths.find(p => p.id === 1272229005);
+  const wall = front(407403019, 1);
+  const path = edgeFrame(south, north);
+  const [dx, dz] = north.map((n, i) => (n - south[i]) / path.length);
+  const station = ([x, z]) => (x - south[0]) * dx + (z - south[1]) * dz;
+  const verge = t => path.point(t, -span / 2);
+  for (const entry of studioEntries) {
+    const cut = studioRecess(wall.point, entry);
+    apron(edgeFrame(verge(station(cut[0]) - 0.28), verge(station(cut[3]) + 0.28)), cut);
   }
 }
 
@@ -778,7 +795,7 @@ function artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass) {
   const { brick, walks, borders, downtown } = avenues;
   const granby = roads.find(r => r.id === 47973198);
   showroomYard(roads, walks, kerbs, asphalt);
-  const starkeEnds = {}, laneEnds = {}, wilsonCorner = [];
+  const starkeEnds = {}, laneEnds = {}, wilsonCorner = [], studioCorners = [];
   const loadingLane = 1490455833;
   const direction = ([x, z], [u, v]) => {
     const length = Math.hypot(u - x, v - z);
@@ -814,6 +831,9 @@ function artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass) {
         });
         layer.shape([at(-0.25, -0.25), ...arc]);
         if (id === wilsonId && dir > 0 && !inset) wilsonCorner.push(...arc.slice(4));
+        if (!inset && ((id === eastWilsonId && dir > 0) || (id === 20612268 && dir < 0))) {
+          studioCorners.push(arc.slice(6));
+        }
       }
       kerbs.ribbon([at(0, radius), at(0, reach)], 0.82, false);
       if (id === 20608291 || id === loadingLane) {
@@ -833,6 +853,16 @@ function artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass) {
       }
     }
   }
+
+  // Carry the east curb right up to both corner returns. The stone
+  // gutter follows the straight tangent and dies out before each ramp.
+  const [wilson, addison] = studioCorners;
+  const rim = [...wilson, ...addison.slice().reverse()];
+  kerbs.ribbon(rim, 0.72, false);
+  banks(mass, borders, rim, 0, [-1]);
+  stoneGutter(walks, [addison.at(-1), wilson.at(-1)], -1);
+  const { pts: [north, south] } = paths.find(p => p.id === 1272229005);
+  brick.shape([south, wilson.at(-1), addison.at(-1), north]);
 
   // The two legs of Wilson are staggered by a storefront. Wrap the
   // paving around the recessed corner at 801 and onto the east walk.
@@ -856,7 +886,7 @@ function artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass) {
   for (const side of [-1, 1]) {
     const runs = side < 0
       ? [[-416, granby.pts[turn + 1][1]], [-323, -297], [-269, -104]]
-      : [[-405, -363], [-345, -309], [-269, laneEnds.north], [laneEnds.south, starkeEnds.north], [starkeEnds.south, -182], [-173, -156], [-145, -141], [-130, -125], [-115, -104]];
+      : [[-345, -309], [-269, laneEnds.north], [laneEnds.south, starkeEnds.north], [starkeEnds.south, -182], [-173, -156], [-145, -141], [-130, -125], [-115, -104]];
     curbRuns(granby, runs, side, (a, b, bank, half, start, end) => {
       const joinStart = a[1] === starkeEnds.south || a[1] === laneEnds.south;
       const joinEnd = b[1] === starkeEnds.north || b[1] === laneEnds.north;
