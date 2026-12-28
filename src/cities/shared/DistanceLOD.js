@@ -128,7 +128,7 @@ export function levelsThrough(geometry, tier) {
     const links = faces > 1 && typeof positions[0] === 'number' ? takeLinks(OffsetArray) : null;
     // Unindexed corners already have their source order. Materialize that
     // order only if a match changes it, then search the remapped corners.
-    let result = indices;
+    let result = indices, originals;
     for (let face = 0; face < length; face += 3) {
       const start = Math.max(0, face - faces * 3);
       for (let j = face, end = Math.min(face + 3, length); j < end; j++) {
@@ -148,9 +148,9 @@ export function levelsThrough(geometry, tier) {
         for (; k >= start; k = links ? links[BUCKETS + (k & (RING - 1))] - 1 : k - 1) {
           if (k >= face) continue;
           const candidate = result ? result[k] : k;
-          // An original reference wins even if its corner was remapped.
-          // Otherwise, repeated references to the current match are proven.
-          if (candidate === vertex || (indices && indices[k] === vertex)) {
+          // Until the first remap the candidate is already the original.
+          // Afterward an original reference still wins over its remap.
+          if (candidate === vertex || (originals && originals[k] === vertex)) {
             match = vertex;
           } else if (candidate !== match) {
             const at = candidate * 3;
@@ -166,6 +166,7 @@ export function levelsThrough(geometry, tier) {
           // Only earlier corners need copying. From here on, write each
           // final index once, leaving the original tier untouched.
           const use16 = narrow || (indices instanceof Uint16Array && !indices.includes(65535));
+          originals = indices;
           result = indexPrefix(j, indices, use16 ? new Uint16Array(length) : new Array(length));
         }
         result[j] = match;

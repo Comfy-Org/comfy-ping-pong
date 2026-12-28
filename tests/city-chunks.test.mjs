@@ -955,6 +955,22 @@ test('indexed LOD preserves the source prefix and winding across collapsed faces
   assert.equal(compactLevels(partial, true), null, 'unused buffer capacity is not a second face');
 });
 
+test('adjacent LOD reads each candidate index once before any remap', () => {
+  const source = panel().setIndex([0, 1, 2, 1, 7, 8]);
+  levelsThrough(source, 1);
+  let reads = 0;
+  source.index.array = new Proxy(source.index.array, {
+    get(array, key) {
+      if (key === '2') reads++;
+      return array[key];
+    },
+  });
+  const [, , far] = levelsThrough(source, 2);
+  assert.equal(far, source); // The UV seam prevents the only possible remap.
+  // Corner 2 is loaded once as a target, then at most once per corner of the next face.
+  assert.ok(reads <= 4);
+});
+
 test('indexed LOD preserves unchanged corners between remaps and through the last face', () => {
   const order = [2, 0, 1, 4, 5, 3, 6, 7, 8, 11, 10, 9];
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
