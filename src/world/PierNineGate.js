@@ -8,6 +8,11 @@ const floor=.054, gate=-4.55;
 const stiles=[-4.52,-2.33,-.97,0,.97,2.33,4.52];
 const rails=[.26,2.46,3.89,5.16];
 const casting={width:.16,halfLength:.37,center:-.20};
+// Four stone lengths stop just short of the wheel guard and rear seal.
+const baseStart=gate+.217,baseEnd=casting.center-casting.halfLength-.012;
+const baseDepth=.078,baseTop=.42;
+const baseProfile=[[floor,.062],[.089,.062],[.101,baseDepth],[.22,baseDepth],
+  [.245,.066],[baseTop-.024,.066],[baseTop,.032]];
 const firstClip=.84,clipPitch=1.18;
 const railHeight=.987,anchorOffset=.335;
 const guideBack=-.486,guideFront=-.083;
@@ -42,6 +47,8 @@ function gateShade(batch,w,r,spring,rise){
       transmission*=1-.6*Math.exp(-jamb*5.5);
       // Tight contact at the iron skirt, softer shade around its flare.
       transmission*=1-.67*Math.exp(-foot*48)-.29*Math.exp(-foot*6);
+      const bed=Math.hypot(Math.max(0,edge-baseDepth,-edge),Math.max(0,baseStart-d,d-baseEnd));
+      transmission*=1-.62*Math.exp(-bed*49)-.26*Math.exp(-bed*8);
       const toe=Math.hypot(edge-.069,along-anchorOffset);
       transmission*=1-.47*Math.exp(-toe*14);
       // Diffuse shade inside the raised shutter, feathered across the apron.
@@ -101,8 +108,8 @@ function gateShade(batch,w,r,spring,rise){
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   shade.forceSinglePass=true;
   batch.surfaceUVs ??= new Map();
-  const uv=[],quad=(a,b,c,d,lo,hi)=>{
-    uv.push(0,lo,0,hi,1,hi,0,lo,1,hi,1,lo);
+  const uv=[],quad=(a,b,c,d,lo,hi,u0=0,u1=1)=>{
+    uv.push(u0,lo,u0,hi,u1,hi,u0,lo,u1,hi,u1,lo);
     batch.quad(shade,a,b,c,d);
   };
   batch.surfaceUVs.set(shade,uv);
@@ -116,6 +123,14 @@ function gateShade(batch,w,r,spring,rise){
       quad(at(x,y,gate),at(a,b,gate),at(a,b,-.009),at(x,y,-.009),v(y),v(b));
     };
     strip(r-.021,floor,r-.021,spring);
+    // Reuse the jamb mask on the projecting base, keeping the shadows
+    // of the post and guard at the same depths as on the plaster.
+    const face=([y,depth],d)=>w.point(side*(r-depth-.002),y+.001,d);
+    for(let i=1;i<baseProfile.length;i++){
+      const a=baseProfile[i-1],b=baseProfile[i];
+      quad(face(a,baseStart),face(b,baseStart),face(b,baseEnd),face(a,baseEnd),
+        v(a[0]),v(b[0]),1-baseStart/gate,1-baseEnd/gate);
+    }
     const angle=Math.PI/24;
     let x=r-.021,y=spring;
     for(let i=1;i<=2;i++){
@@ -125,6 +140,28 @@ function gateShade(batch,w,r,spring,rise){
       x=next;
       y=end;
     }
+  }
+}
+
+// Return the low stone course into the recess. Clipped arrises frame
+// each joint and the top slopes back into the lining below the track.
+function jambBase(batch,w,side,r,stone,bed){
+  const pitch=(baseEnd-baseStart)/4;
+  const at=(d,y,x)=>w.point(side*(r-x),y,d);
+  const back=side*r,front=side*(r-.054);
+  w.box(bed,Math.min(back,front),Math.max(back,front),floor,baseTop-.024,baseStart,baseEnd);
+  for(let i=0;i<4;i++){
+    const a=baseStart+i*pitch+.003,b=a+pitch-.006;
+    const course=(y,x)=>[at(a,y,0),at(a,y,x-.009),at(a+.009,y,x),
+      at(b-.009,y,x),at(b,y,x-.009),at(b,y,0)];
+    let row=course(...baseProfile[0]);
+    for(let k=1;k<baseProfile.length;k++){
+      const next=course(...baseProfile[k]);
+      for(let j=1;j<row.length;j++)batch.quad(stone,row[j-1],row[j],next[j],next[j-1]);
+      row=next;
+    }
+    batch.quad(stone,row[0],row[1],row[4],row[5]);
+    batch.quad(stone,row[1],row[2],row[3],row[4]);
   }
 }
 
@@ -224,9 +261,33 @@ function sidelightRail(batch,w,left,right,steel,iron,edge,slat){
   }
 }
 
+// Press shallow horizontal ribs into the scuff plates. Each rib dies
+// into the flat margin before the flush fixings at either end.
+function scuffPlate(batch,w,a,b,lo,hi,d,iron,edge,slat){
+  const at=(x,y,z)=>w.point(x,y,gate+d+z);
+  w.box(slat,a,b,lo,hi,gate+d-.004,gate+d);
+  const count=Math.round((hi-lo)/.053);
+  for(let i=0;i<count;i++){
+    const y=lo+(i+.5)*(hi-lo)/count;
+    const line=(h,z,inset)=>[at(a+inset,y+h,z),at(b-inset,y+h,z)];
+    const bottom=line(-.011,0,.051),top=line(.011,0,.051);
+    const lip=line(.004,.007,.063),toe=line(-.004,.007,.063);
+    batch.quad(iron,...bottom,toe[1],toe[0]);
+    batch.quad(slat,...toe,lip[1],lip[0]);
+    batch.quad(edge,...lip,top[1],top[0]);
+    for(const j of [0,1])batch.quad(iron,bottom[j],toe[j],lip[j],top[j]);
+  }
+  for(const x of [a+.025,b-.025])for(const y of [lo+.019,hi-.019]){
+    const rim=i=>at(x+.007*Math.cos(i*Math.PI/3),y+.007*Math.sin(i*Math.PI/3),0);
+    const head=at(x,y,.003);
+    for(let i=0;i<6;i++)batch.triangle(edge,rim(i),rim(i+1),head);
+  }
+}
+
 // The fixed sidelights drain over a folded sill between the post shoes.
 // Keep the return under the drip edge open at paired weeps near each end.
 function sillPan(batch,w,a,b,iron,edge,rubber,slat){
+  scuffPlate(batch,w,a+.01,b-.01,.131,.225,.101,iron,edge,slat);
   const section=[[.112,.127],[.124,.127],[dripFront,.103],[dripFront,.092],[.146,.087]];
   const finish=[iron,slat,edge,iron];
   const at=(x,[d,y])=>w.point(x,y,gate+d);
@@ -392,7 +453,8 @@ function swingLeaf(batch,w,side,bar,steel,iron,edge,rubber,slat){
   bar(slat,.018,.893,.098,.11,.115,.14);
   // Recess the brushed kick plate between the rolled upper and lower lips.
   bar(steel,.026,.898,.112,.359,.115,.127);
-  bar(slat,.042,.882,.127,.344,.127,.131);
+  const [a,b]=side<0 ? [-.882,-.042] : [.042,.882];
+  scuffPlate(batch,w,a,b,.127,.344,.131,iron,edge,slat);
   bar(edge,.026,.898,.351,.36,.127,.139);
   bar(edge,.026,.898,.113,.12,.127,.135);
 
@@ -539,6 +601,7 @@ export function buildPierNineGate(batch,w,solid,glass,r,spring,rise){
   const steel=solid('#20272a',.52),iron=solid('#333a3d',.56);
   const edge=solid('#a4afaf',.38),rubber=solid('#171b1e',.86);
   const slat=solid('#596168',.58);
+  const stone=solid('#88857f',.86);
   const shade=barrelShade(w,r,spring,rise);
   for(const mat of [steel,iron,edge,slat]){
     mat.map=shade;
@@ -564,6 +627,7 @@ export function buildPierNineGate(batch,w,solid,glass,r,spring,rise){
     const span=(a,b)=>side===1?[a,b]:[-b,-a];
     const bar=(mat,a,b,y,h,back,front)=>w.box(mat,...span(a,b),y,h,gate+back,gate+front);
     guard(batch,w,side,r,iron,edge,slat);
+    jambBase(batch,w,side,r,stone,steel);
     bar(iron,4.53,r,floor,5.32,0,.17);
     bar(edge,4.52,4.55,.15,5.26,.17,.19);
     // Turn the seal back against the shaded lining at each jamb.
