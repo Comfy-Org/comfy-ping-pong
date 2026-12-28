@@ -69,17 +69,22 @@ async function open(query, kind = null) {
   // (`kind`: one of the layouts the tests name (env.mjs), or a phone of a size of its own: { w, h }; or a window of
   // that size with a mouse and keys and no touch: { w, h, touch: false }.)
   const context = !kind ? await browser.newContext({ viewport: SIZE, deviceScaleFactor: 1 }) : typeof kind === 'string' ? await contextFor(browser, kind) : kind.touch === false ? await browser.newContext({ viewport: { width: kind.w, height: kind.h }, deviceScaleFactor: 2 }) : await browser.newContext({ viewport: { width: kind.w, height: kind.h }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, userAgent: UA });
-  // (For the checks of the list: where it's being read from. What can be read in its window starts at the list's own
-  // top, or at the foot of a part's heading that's held there; and the row that's read first is the first with any of
-  // it under that. `__readAt` scrolls a row to `over` px above that line, whichever heading is then held; `__head`
-  // says how a heading lies in the window. And `__pin` says what's to be seen of the heading that's held: the list is
-  // cut off at its foot (`cut`), heading and all, and its words are written again on the glass over the cut (the
-  // pin), where they were (`same`), with nothing behind them but the glass the whole list is on.)
+  // (For the checks of the list: where it's being read from. A part's heading is held at the top of the list's window
+  // from when the part's own top has gone over it until the next part's has: what can be read starts at the list's own
+  // top, or a heading's height down it while one is held; and the row that's read first is the first with any of it
+  // under that. That's from where things lie, with no word from the page of what it has got round to showing.
+  // `__readAt` scrolls a row to `over` px above that line; `__head` says how a heading lies in its own place. `__pin`
+  // says what the page shows of the heading that's held: the list is cut off a heading's height down (`cut`), and the
+  // heading's words are written on the glass over the cut (the pin), with nothing behind them but the glass the whole
+  // list is on, while the heading itself is unseen in its own place (`own`). And `__seen` is the list's window as it
+  // would be drawn this moment, from the page as it stands: what's cut off, where each heading and the pin are, and how
+  // many px of a row lie where a heading is to be seen (`through`), of a heading in its own place while the pin has
+  // its words (`twice`), and of a heading where the pin is (`over`).)
   await context.addInitScript(() => {
     window.__reads = () => {
       const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect();
-      const head = [...list.querySelectorAll('.mh-part h3')].find((h) => ((r) => r.top <= l.top + 1 && r.bottom > l.top + 1)(h.getBoundingClientRect())) ?? null;
-      const top = head ? head.getBoundingClientRect().bottom : l.top;
+      const head = [...list.querySelectorAll('.mh-part')].filter((p) => p.getBoundingClientRect().top < l.top - 0.5).at(-1)?.querySelector('h3') ?? null;
+      const top = head ? l.top + head.getBoundingClientRect().height : l.top;
       const row = [...list.querySelectorAll('.mh-row')].find((r) => r.getBoundingClientRect().bottom > top + 1) ?? null;
       const of = row?.closest('.mh-part').querySelector('h3') ?? null;
       return { list, l, head, top, row, own: of, id: row?.dataset.id ?? null, off: row ? Math.round(row.getBoundingClientRect().top - top) : null, part: head ? head.firstChild.textContent : null, of: of ? of.firstChild.textContent : null, scrolled: Math.round(list.scrollTop) };
@@ -92,25 +97,38 @@ async function open(query, kind = null) {
       if (!head) return null;
       const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect(), r = head.getBoundingClientRect(), s = getComputedStyle(head);
       const on = [0.08, 0.3, 0.5, 0.7, 0.92].map((f) => document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2));
-      // (What of the list lies under it: rows, and the line at the head of the places.)
-      const under = [...list.querySelectorAll('.mh-row, .mh-new')].filter((x) => ((b) => b.bottom > r.top + 1 && b.top < r.bottom - 1)(x.getBoundingClientRect())).length;
-      return { says: head.firstChild.textContent, count: head.querySelector('span').textContent, at: Math.round(r.top - l.top), h: Math.round(r.height), inside: r.top >= l.top - 0.5 && r.bottom <= l.bottom + 0.5, onScreen: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, wide: Math.round(r.width) === Math.round(l.width), stuck: head.classList.contains('stuck'), bg: s.backgroundColor, colour: s.color, covers: on.every((e) => e === head || head.contains(e)), under };
+      return { says: head.firstChild.textContent, count: head.querySelector('span').textContent, at: Math.round(r.top - l.top), h: Math.round(r.height), inside: r.top >= l.top - 0.5 && r.bottom <= l.bottom + 0.5, onScreen: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, wide: Math.round(r.width) === Math.round(l.width),
+        held: head.classList.contains('held'), seen: s.color !== 'rgba(0, 0, 0, 0)', ruled: s.backgroundImage.startsWith('linear-gradient'), place: s.position, bg: s.backgroundColor, colour: s.color, covers: on.every((e) => e === head || head.contains(e)) };
     };
     window.__pin = () => {
       const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect(), pane = list.parentElement, pin = pane.querySelector('.mh-pin');
       const clip = getComputedStyle(list).clipPath, cut = clip === 'none' ? 0 : Math.round(parseFloat(clip.replace(/^inset\(/, '')) * 10) / 10;
       const glass = { pane: getComputedStyle(pane).backgroundColor, list: getComputedStyle(list).backgroundColor };
-      if (!pin || pin.hidden) return { shown: false, pinned: pane.classList.contains('pinned'), cut, glass };
-      const r = pin.getBoundingClientRect(), s = getComputedStyle(pin), held = list.querySelector('.mh-part h3.stuck');
+      const held = [...list.querySelectorAll('.mh-part h3.held')];
+      if (!pin || pin.hidden) return { shown: false, pinned: pane.classList.contains('pinned'), cut, glass, held: held.length };
+      const r = pin.getBoundingClientRect(), s = getComputedStyle(pin);
       const [name, count] = [pin.querySelector('b'), pin.querySelector('span')];
-      // (Where the held heading's own words are, under the cut: its name is its first words, and its count is after them.)
-      const range = document.createRange();
-      if (held) range.selectNodeContents(held.firstChild);
-      const [n, c, hn, hc] = [name.getBoundingClientRect(), count.getBoundingClientRect(), held ? range.getBoundingClientRect() : null, held?.querySelector('span').getBoundingClientRect() ?? null];
       const on = [0.08, 0.3, 0.5, 0.7, 0.92].map((f) => document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2));
-      return { shown: true, pinned: pane.classList.contains('pinned'), says: name.textContent, count: count.textContent, at: Math.round(r.top - l.top), foot: Math.round((r.bottom - l.top) * 10) / 10, cut, glass,
-        wide: Math.round(r.width) === Math.round(l.width), onScreen: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, bg: s.backgroundColor, image: s.backgroundImage.startsWith('linear-gradient'), colour: s.color,
-        covers: on.every((e) => e === pin || pin.contains(e)), same: !!hn && Math.abs(n.left - hn.left) <= 0.5 && Math.abs(n.top - hn.top) <= 0.5 && Math.abs(c.right - hc.right) <= 0.5 && Math.abs(c.top - hc.top) <= 0.5 };
+      // (What of the list lies where the pin is, cut off: rows, and the line at the head of the places.)
+      const under = [...list.querySelectorAll('.mh-row, .mh-new')].filter((x) => ((b) => b.bottom > r.top + 1 && b.top < r.bottom - 1)(x.getBoundingClientRect())).length;
+      return { shown: true, pinned: pane.classList.contains('pinned'), says: name.textContent, count: count.textContent, at: Math.round(r.top - l.top), foot: Math.round((r.bottom - l.top) * 10) / 10, cut, glass, held: held.length, under,
+        wide: Math.round(r.width) === Math.round(l.width), onScreen: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, bg: s.backgroundColor, image: s.backgroundImage.startsWith('linear-gradient'), colour: s.color, place: s.position, moved: s.translate !== 'none' || s.transform !== 'none',
+        covers: on.every((e) => e === pin || pin.contains(e)), own: held[0] ? ((h) => ({ says: h.says, count: h.count, at: h.at, seen: h.seen, ruled: h.ruled }))(window.__head(held[0])) : null };
+    };
+    window.__seen = () => {
+      const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect(), pin = list.parentElement.querySelector('.mh-pin'), r1 = (v) => Math.round(v * 10) / 10;
+      const clip = getComputedStyle(list).clipPath, cut = clip === 'none' ? 0 : parseFloat(clip.replace(/^inset\(/, ''));
+      // (What shows of a thing in the list: what of it is in the window, under the cut. Top and foot, px down the window.)
+      const span = (e) => ((r) => ((a, b) => (b - a > 0.5 ? [a - l.top, b - l.top] : null))(Math.max(r.top, l.top + cut), Math.min(r.bottom, l.bottom)))(e.getBoundingClientRect());
+      const meet = (p, q) => (p && q ? Math.max(0, Math.min(p[1], q[1]) - Math.max(p[0], q[0])) : 0);
+      const heads = [...list.querySelectorAll('.mh-part h3')].map((h) => ({ says: h.firstChild.textContent, span: span(h), seen: getComputedStyle(h).color !== 'rgba(0, 0, 0, 0)' }));
+      const rows = [...list.querySelectorAll('.mh-row, .mh-new, .mh-more')].map(span).filter(Boolean);
+      const p = pin && !pin.hidden ? ((r) => ({ says: pin.querySelector('b').textContent, at: Math.round(r.top - l.top), foot: r1(r.bottom - l.top), box: [r.top - l.top, r.bottom - l.top] }))(pin.getBoundingClientRect()) : null;
+      const words = [...heads.filter((h) => h.seen && h.span).map((h) => h.span), ...(p ? [p.box] : [])];
+      return { cut: r1(cut), pin: p && { says: p.says, at: p.at, foot: p.foot }, heads: heads.map((h) => ({ ...h, span: h.span && h.span.map(r1) })),
+        through: r1(Math.max(0, ...rows.flatMap((r) => words.map((w) => meet(r, w))))),
+        twice: r1(p ? Math.max(0, ...heads.filter((h) => h.seen && h.span && h.says === p.says).map((h) => h.span[1] - h.span[0])) : 0),
+        over: r1(p ? Math.max(0, ...heads.filter((h) => h.seen).map((h) => meet(h.span, p.box))) : 0) };
     };
   });
   const page = await context.newPage();
@@ -252,6 +270,108 @@ const GOLD = 'rgb(255, 198, 58)';
 const WARM = 'rgb(255, 171, 143)';
 /** How far is said (Hud.js: far), worked out again here. */
 const farAs = (metres) => (metres >= 995 ? `${(metres / 1000).toFixed(1)} km` : `${Math.max(metres < 100 ? 5 : 10, Math.round(metres / (metres < 100 ? 5 : 10)) * (metres < 100 ? 5 : 10))} m`);
+/**
+ * The open list, scrolled while the page's own work is late. A thumb's scroll is drawn many times between two turns of
+ * the page's script (the street is drawn in those), so for a frame, or for many, the list is somewhere the script hasn't
+ * heard of. Here the script's part in the held heading is held back altogether (Hud._stick does nothing), and the list is
+ * moved a few px at a time, with a look at what would be drawn at each (__seen): top of the list into its first part
+ * (`down`) and back (`up`), and from one part into the next (`over`) and back (`back`). Of each: what was showing
+ * before (`start`), the most px of a row where a heading is to be seen, of a heading twice and of a heading where the
+ * pin is that any step had (`worst`), every pin and cut there was (`pins`), every heading that was to be seen in its
+ * own place (`shown`), what was showing at the end with frames gone by and the script still not heard from (`stale`),
+ * and what was once it had its turn (`caught`). The list is left where it was.
+ */
+async function behind(page) {
+  return page.evaluate(async () => {
+    const hud = game.missions.hud, list = document.querySelector('.mh-list');
+    const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const was = list.scrollTop;
+    list.scrollTop = 0;
+    const l = list.getBoundingClientRect(), tops = [...list.querySelectorAll('.mh-part')].map((p) => p.getBoundingClientRect().top - l.top), max = list.scrollHeight - list.clientHeight;
+    // (Short of the edge between two parts by no more than leaves the next part's heading in the window, however short that is.)
+    const short = Math.min(150, l.height - 40);
+    const brief = (v) => ({ pin: v.pin ? v.pin.says : null, cut: v.cut, heads: v.heads.filter((h) => h.span).map((h) => `${h.says}${h.seen ? '' : ' (unseen)'}`) });
+    const sweep = async (from, to) => {
+      [from, to] = [from, to].map((v) => Math.max(0, Math.min(max, v)));
+      list.scrollTop = from;
+      hud._stick();
+      await frame();
+      const start = __seen();
+      hud._stick = () => {};
+      const worst = { through: 0, twice: 0, over: 0 }, pins = new Set(), shown = new Set();
+      const look = () => {
+        const v = __seen();
+        for (const k of Object.keys(worst)) worst[k] = Math.max(worst[k], v[k]);
+        pins.add(v.pin ? `${v.pin.says} ${v.pin.at}–${v.pin.foot}, cut ${v.cut}` : `none, cut ${v.cut}`);
+        for (const h of v.heads) if (h.span && h.seen) shown.add(h.says);
+        return v;
+      };
+      const n = Math.max(1, Math.ceil(Math.abs(to - from) / 6));
+      for (let i = 1; i <= n; i++) {
+        list.scrollTop = from + ((to - from) * i) / n;
+        look();
+      }
+      await frame();
+      const stale = look();
+      delete hud._stick;
+      hud._stick();
+      await frame();
+      return { from: Math.round(from), to: Math.round(to), steps: n, start: brief(start), worst, pins: [...pins], shown: [...shown], stale: brief(stale), caught: brief(__seen()) };
+    };
+    const out = { names: [...list.querySelectorAll('.mh-part h3')].map((h) => h.firstChild.textContent), head: Math.round(list.querySelector('.mh-part h3').getBoundingClientRect().height * 10) / 10 };
+    out.down = await sweep(0, tops[0] + 180);
+    out.up = await sweep(tops[0] + 180, 0);
+    out.over = await sweep(tops[1] - short, tops[1] + 90);
+    out.back = await sweep(tops[1] + 90, tops[1] - short);
+    list.scrollTop = was;
+    hud._stick();
+    await frame();
+    return out;
+  });
+}
+/** What `behind` has to have found: nothing over anything at any step, the pin and the cut never moved, and each part's words to be seen once at most. */
+function clean(b) {
+  const [first, second] = b.names, held = (name) => `${name} 0–${b.head}, cut ${b.head}`;
+  const none = (w) => w.through === 0 && w.twice === 0 && w.over === 0;
+  return (
+    none(b.down.worst) && none(b.up.worst) && none(b.over.worst) && none(b.back.worst)
+    // Down from the top: no pin before, none until the script's turn (and so no cut: the rows go off the top like any list's), and then the first part's.
+    && b.down.start.pin === null && b.down.pins.join() === 'none, cut 0' && b.down.caught.pin === first && b.down.caught.cut === b.head
+    // Back up to the top: the pin stays as it was, and that part's own heading, in view again, is unseen under it; then it's in its own place, and nothing's cut off.
+    && b.up.start.pin === first && b.up.pins.join() === held(first) && !b.up.shown.includes(first) && b.up.stale.heads.includes(`${first} (unseen)`) && b.up.caught.pin === null && b.up.caught.cut === 0 && b.up.caught.heads.includes(first)
+    // Into the next part: its heading is seen in its own place on the way, going under the cut; the pin is the part before's until the script's turn.
+    && b.over.start.pin === first && b.over.pins.join() === held(first) && b.over.shown.join() === second && b.over.stale.pin === first && b.over.caught.pin === second && b.over.caught.cut === b.head
+    // And back: the pin is still that part's, and its own heading, in view again, is unseen; then it's the part before's, and that heading is seen.
+    && b.back.start.pin === second && b.back.pins.join() === held(second) && !b.back.shown.includes(second) && b.back.stale.heads.includes(`${second} (unseen)`) && b.back.caught.pin === first && b.back.caught.heads.includes(second)
+  );
+}
+/**
+ * The held heading's strip of the open list, against the glass with nothing on it: the street put out of sight for a
+ * ground that doesn't move and isn't one colour (bands across, and a slope of colour), and the strip pictured three
+ * times: as it is, with the list and the pin out of sight (the bare glass), and with only the pin's words and rule out
+ * of sight. The last is the bare glass to the pixel (`same`) if the heading has no ground of its own and nothing of a
+ * row shows through; the first isn't (`words`: the two can be told apart). Needs a heading held, with rows under it.
+ */
+async function strip(page) {
+  const at = await page.evaluate(() => {
+    const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect(), pin = __pin();
+    return pin.shown ? { clip: { x: l.left, y: l.top, width: l.width, height: Math.floor(pin.foot) }, under: pin.under } : null;
+  });
+  if (!at) return { held: false };
+  const GROUND = 'canvas { visibility: hidden !important; } html, body { background: repeating-linear-gradient(0deg, rgba(255,255,255,0.95) 0 5px, rgba(0,0,0,0) 5px 31px), linear-gradient(115deg, #ff3b30, #ffd60a 25%, #34c759 50%, #0a84ff 75%, #bf5af2) !important; }';
+  const style = await page.addStyleTag({ content: GROUND });
+  const shot = async (css) => {
+    await style.evaluate((s, css) => (s.textContent = css), `${GROUND} ${css}`);
+    await sleep(150);
+    return page.screenshot({ clip: at.clip });
+  };
+  const asIs = await shot('');
+  const bare = await shot('.mh-list, .mh-pin { visibility: hidden !important; }');
+  const unsaid = await shot('.mh-pin { color: transparent !important; background-image: none !important; }');
+  await style.evaluate((s) => s.remove());
+  await sleep(150);
+  return { held: true, under: at.under, same: unsaid.equals(bare), words: !asIs.equals(bare), bytes: [asIs.length, bare.length, unsaid.length] };
+}
 /**
  * The tracker's line while something found is being gone back to: whose it says it is, the way it
  * shows, the find's gold diamond by the name, no steps and no bar; and where the Engine says that
@@ -954,42 +1074,55 @@ if (only.includes('norfolk')) {
           return page.evaluate((put) => {
             const { head, off, of, part, list } = __reads(), kinds = game.missions.engine.tally().kinds;
             const counts = { Missions: kinds.mission, Places: kinds.discovery, 'Easter eggs': kinds.egg };
-            return { put, off, of, part, state: game.missions.state.hud.part, head: __head(head), pin: __pin(), marked: list.querySelectorAll('.mh-part h3.stuck').length, tally: counts[of]?.join('/') ?? null, across: list.scrollWidth <= list.clientWidth };
+            return { put, off, of, part, state: game.missions.state.hud.part, head: __head(head), pin: __pin(), tally: counts[of]?.join('/') ?? null, across: list.scrollWidth <= list.clientWidth, places: [...list.querySelectorAll('.mh-part h3')].map((h) => getComputedStyle(h).position).join() };
           }, put);
         };
         // (The glass is the pane's, and nothing in it has a ground of its own: not the list, and not what's held over it.)
         const GLASS = 'rgba(10, 12, 18, 0.86)', NONE = 'rgba(0, 0, 0, 0)';
         const onGlass = (pin) => pin.glass.pane === GLASS && pin.glass.list === NONE && pin.bg === NONE;
-        const good = (c, name) => c.put === -6 && c.off === -6 && c.of === name && c.part === name && c.state === name && !!c.head && c.head.says === name && c.head.stuck && c.head.at === 0 && c.head.under >= 1 && c.marked === 1 && c.across
-          && c.pin.shown && c.pin.pinned && c.pin.says === name && c.pin.count === c.tally && c.pin.at === 0 && c.pin.wide && c.pin.covers && c.pin.same && c.pin.image && c.pin.colour === 'rgba(255, 255, 255, 0.7)' && onGlass(c.pin) && c.pin.foot > 20 && Math.abs(c.pin.cut - c.pin.foot) <= 0.5;
+        // (Held: the pin has its words, where it's read from; and its own place, which has gone off the top, has them unseen.)
+        const good = (c, name) => c.put === -6 && c.off === -6 && c.of === name && c.part === name && c.state === name && !!c.head && c.head.says === name && c.head.held && !c.head.seen && !c.head.ruled && c.head.at < 0 && c.across
+          && c.pin.shown && c.pin.pinned && c.pin.held === 1 && c.pin.says === name && c.pin.count === c.tally && c.pin.at === 0 && c.pin.wide && c.pin.covers && c.pin.image && c.pin.colour === 'rgba(255, 255, 255, 0.7)' && onGlass(c.pin) && c.pin.foot > 20 && Math.abs(c.pin.cut - c.pin.foot) <= 0.5 && c.pin.under >= 1;
         const missions = await heldOver(0);
         const places = await heldOver(1);
         if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-list-heading.png') });
-        check('[norfolk] part-way down the list, the heading of the part that’s being read is held at the top of the list’s window, over the rows: its name and its count where they’d be, as wide as the list; among the missions, and among the places', good(missions, 'Missions') && good(places, 'Places'), JSON.stringify({ missions: { ...missions, pin: undefined }, places: { ...places, pin: undefined } }));
-        check('[norfolk] and it’s on the list’s own glass, with no ground of its own to make a band across the list: the glass is what the list is in, the list is cut off at the held heading’s foot with the row that’s under it, and the heading’s words are written over the cut', [missions, places].every((c) => c.pin.shown && onGlass(c.pin) && c.pin.covers && c.pin.same && c.head.under >= 1 && Math.abs(c.pin.cut - c.pin.foot) <= 0.5), JSON.stringify({ missions: missions.pin, places: places.pin }));
-        // Where one part ends and the next begins, the next one's heading pushes the held one out: neither is over the other.
-        await page.evaluate(() => {
-          const list = document.querySelector('.mh-list'), next = list.querySelectorAll('.mh-part')[1];
-          list.scrollTop += next.getBoundingClientRect().top - list.getBoundingClientRect().top - 14;
+        check('[norfolk] part-way down the list, the heading of the part that’s being read is held at the top of the list’s window, over the rows: its name and its count, as wide as the list, and unseen in its own place; among the missions, and among the places', good(missions, 'Missions') && good(places, 'Places'), JSON.stringify({ missions: { ...missions, pin: undefined }, places: { ...places, pin: undefined } }));
+        check('[norfolk] and it’s on the list’s own glass, with no ground of its own to make a band across the list: the glass is what the list is in, the list is cut off at the foot of the heading’s words with the row that’s under them, and the words are written over the cut', [missions, places].every((c) => c.pin.shown && onGlass(c.pin) && c.pin.covers && c.pin.under >= 1 && Math.abs(c.pin.cut - c.pin.foot) <= 0.5), JSON.stringify({ missions: missions.pin, places: places.pin }));
+        // And to the eye: on a ground that isn't one colour, the strip with its words out of sight is the bare glass, to the pixel.
+        const glass = await strip(page);
+        check('[norfolk] pictured on a ground of bands and colours, the held heading’s strip with its words out of sight is the bare glass, pixel for pixel: no ground of its own, and nothing of the row under it', glass.held && glass.under >= 1 && glass.same && glass.words, JSON.stringify(glass));
+        // None of that moves with the list, or is held by the stylesheet: where one part ends and the next begins, the
+        // next one's heading goes under the cut in its own place, like a row, and has the pin when it's all under.
+        const edge = await page.evaluate(async () => {
+          const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect(), next = list.querySelectorAll('.mh-part')[1], h = next.querySelector('h3');
+          const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const base = list.scrollTop + next.getBoundingClientRect().top - l.top, out = [];
+          for (const d of [-40, -14, -2, 2, 30]) {
+            list.scrollTop = base + d;
+            await frame();
+            const pin = __pin(), seen = __seen();
+            out.push({ d, shows: ((x) => (x ? Math.round((x[1] - x[0]) * 10) / 10 : 0))(seen.heads.find((x) => x.says === h.firstChild.textContent && x.seen)?.span), says: pin.says ?? null, state: game.missions.state.hud.part, at: pin.at, foot: pin.foot, cut: pin.cut, moved: pin.moved, through: seen.through, twice: seen.twice, over: seen.over });
+          }
+          return out;
         });
-        await sleep(200);
-        const pushed = await page.evaluate(() => {
-          const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect();
-          const [a, b] = [...list.querySelectorAll('.mh-part h3')].map((h) => h.getBoundingClientRect());
-          return { first: [Math.round(a.top - l.top), Math.round(a.bottom - l.top)], foot: Math.round((a.bottom - l.top) * 10) / 10, next: [Math.round(b.top - l.top), Math.round(b.bottom - l.top)], state: game.missions.state.hud.part, pin: __pin() };
-        });
+        check('[norfolk] where one part ends and the next begins, the next one’s heading goes under the held one’s words like a row, cut off at the same line, and has their place once it’s all under: the words and the cut don’t move, nothing is over anything, and no heading is seen twice',
+          edge.length === 5 && edge.every((e) => e.at === 0 && !e.moved && e.foot === edge[0].foot && Math.abs(e.cut - e.foot) <= 0.5 && e.through === 0 && e.twice === 0 && e.over === 0 && e.says === e.state) && edge.slice(0, 3).every((e) => e.says === 'Missions') && edge.slice(3).every((e) => e.says === 'Places')
+          && Math.abs(edge[0].shows - edge[0].foot) <= 0.5 && Math.abs(edge[1].shows - 14) <= 1.5 && edge[2].shows <= 3.5 && edge[3].shows === 0 && edge[4].shows === 0 && places.places === 'static,static,static', JSON.stringify({ edge, places: places.places }));
+        // The page's own work is late while a thumb scrolls the list, or a wheel does: by a frame, or by many. Held back
+        // altogether, what's drawn of the list is still right at every step of the way: only the pin's words are late.
+        const late = await behind(page);
+        check('[norfolk] scrolled with the page’s own work held back, as it is for a frame or for many while a list is scrolled: no row is where a heading is to be seen, no heading is seen twice or over another, and the pin and the cut never move; all that’s late is whose words the pin has', clean(late), JSON.stringify(late));
         // At the list's own top: no heading held, and each as it always was.
         await page.evaluate(() => (document.querySelector('.mh-list').scrollTop = 0));
         await sleep(200);
         const rest = await page.evaluate(() => {
           const list = document.querySelector('.mh-list');
           const heads = [...list.querySelectorAll('.mh-part h3')].map((h) => __head(h));
-          const out = { heads: heads.map((h) => ({ says: h.says, at: h.at, stuck: h.stuck, bg: h.bg, colour: h.colour, covers: h.covers })), held: __reads().part, state: game.missions.state.hud.part, pin: __pin() };
+          const out = { heads: heads.map((h) => ({ says: h.says, at: h.at, held: h.held, seen: h.seen, ruled: h.ruled, bg: h.bg, colour: h.colour, covers: h.covers })), held: __reads().part, state: game.missions.state.hud.part, pin: __pin() };
           game.missions.hud.open(false);
           return { ...out, kept: game.missions.state.hud.left ?? null };
         });
-        check('[norfolk] where one part ends and the next begins, the next one’s heading pushes the held one out of the window, and neither is over the other: the cut and the words over it go up with it; and at the list’s own top none is held, and nothing is cut off: each is in its own place, to be seen there, as it always was', pushed.first[0] < 0 && pushed.first[1] <= pushed.next[0] && pushed.next[0] > 0 && pushed.pin.shown && pushed.pin.same && pushed.foot > 0 && pushed.foot < 20 && Math.abs(pushed.pin.foot - pushed.foot) <= 0.5 && Math.abs(pushed.pin.cut - pushed.foot) <= 0.5
-          && rest.heads.length === 3 && rest.heads.every((h) => !h.stuck && h.bg === 'rgba(0, 0, 0, 0)' && h.colour === 'rgba(255, 255, 255, 0.7)') && rest.heads[0].at > 20 && rest.heads[0].covers && !rest.pin.shown && !rest.pin.pinned && rest.pin.cut === 0 && rest.held === null && rest.state === null && rest.kept === null, JSON.stringify({ pushed, rest }));
+        check('[norfolk] and at the list’s own top none is held, and nothing is cut off: each is in its own place, to be seen there, as it always was', rest.heads.length === 3 && rest.heads.every((h) => !h.held && h.seen && h.ruled && h.bg === 'rgba(0, 0, 0, 0)' && h.colour === 'rgba(255, 255, 255, 0.7)') && rest.heads[0].at > 20 && rest.heads[0].covers && !rest.pin.shown && !rest.pin.pinned && rest.pin.held === 0 && rest.pin.cut === 0 && rest.held === null && rest.state === null && rest.kept === null, JSON.stringify(rest));
       }
     }
 
@@ -2594,14 +2727,25 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
     const again = await reading();
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-list-left.png`) });
     // Opened there, a few rows of it show and nothing else: so the heading of the part those rows are in is over them,
-    // in the list's window. Held at the window's top, where its own place is above that: on the list's own glass, with
-    // no ground of its own, the list cut off at its foot and its words written over the cut. Or still in its own
-    // place, where that's in the window.
+    // in the list's window. Held at the window's top, where its own place is above that: its words on the list's own
+    // glass, with no ground of their own, the list cut off at their foot, and the heading unseen in its own place. Or
+    // still in its own place, where that's in the window.
     {
       const h = again.head, pin = again.pin;
-      const held = () => pin.shown && pin.says === again.of && /^\d+\/\d+$/.test(pin.count) && pin.at === 0 && pin.wide && pin.onScreen && pin.covers && pin.same && pin.bg === 'rgba(0, 0, 0, 0)' && pin.glass.list === 'rgba(0, 0, 0, 0)' && pin.glass.pane === 'rgba(10, 12, 18, 0.86)' && pin.foot > 20 && Math.abs(pin.cut - pin.foot) <= 0.5 && again.part === pin.says && again.state === pin.says;
-      const inPlace = () => !pin.shown && pin.cut === 0 && h.inside && h.onScreen && h.covers && h.at > 0 && again.part === null;
-      check(`[${tag}] and the heading of the part that row is in is over it in the list’s window, on the screen: its name and its count, held at the window’s top on the list’s own glass, with the list cut off at its foot and nothing of a row showing through`, !!h && !!again.of && h.says === again.of && /^\d+\/\d+$/.test(h.count) && (h.stuck ? held() : inPlace()), JSON.stringify({ row: again.id, off: again.off, part: again.part, state: again.state, head: { says: h?.says, count: h?.count, at: h?.at, stuck: h?.stuck }, pin }));
+      const held = () => pin.shown && pin.held === 1 && pin.says === again.of && /^\d+\/\d+$/.test(pin.count) && pin.at === 0 && pin.wide && pin.onScreen && pin.covers && !pin.moved && pin.bg === 'rgba(0, 0, 0, 0)' && pin.glass.list === 'rgba(0, 0, 0, 0)' && pin.glass.pane === 'rgba(10, 12, 18, 0.86)' && pin.foot > 20 && Math.abs(pin.cut - pin.foot) <= 0.5
+        && h.held && !h.seen && h.at < 0 && again.part === pin.says && again.state === pin.says;
+      const inPlace = () => !pin.shown && pin.held === 0 && pin.cut === 0 && !h.held && h.seen && h.inside && h.onScreen && h.covers && h.at > 0 && again.part === null;
+      check(`[${tag}] and the heading of the part that row is in is over it in the list’s window, on the screen: its name and its count, held at the window’s top on the list’s own glass, with the list cut off at its foot and nothing of a row showing through`, !!h && !!again.of && h.says === again.of && /^\d+\/\d+$/.test(h.count) && h.place === 'static' && (pin.shown ? held() : inPlace()), JSON.stringify({ row: again.id, off: again.off, part: again.part, state: again.state, head: { says: h?.says, count: h?.count, at: h?.at, held: h?.held, seen: h?.seen, place: h?.place }, pin }));
+      // To the eye, where one is held: its strip with the words out of sight is the bare glass, to the pixel. (What's
+      // behind the glass is the street, which isn't one colour: the strip is as light or as dark as the street behind it.)
+      if (pin.shown) {
+        const glass = await strip(page);
+        check(`[${tag}] pictured on a ground of bands and colours, the held heading’s strip with its words out of sight is the bare glass, pixel for pixel: no ground of its own, and nothing of the row under it`, glass.held && glass.same && glass.words, JSON.stringify(glass));
+      }
+      // And under a thumb, which is drawn many times between two turns of the page's own work: with that held back
+      // altogether, what's drawn of the list is still right at every step.
+      const late = await behind(page);
+      check(`[${tag}] scrolled with the page’s own work held back, as it is while a thumb scrolls a list: no row is where a heading is to be seen, no heading is seen twice or over another, and the pin and the cut never move; all that’s late is whose words the pin has`, clean(late), JSON.stringify(late));
     }
     check(`[${tag}] the list scrolled most of the way down, shut with a tap and opened with another: it’s where it was left, the same row at the same place in it, with nothing marked`, left.open && left.top > 200 && !!left.id && again.open && again.id === left.id && Math.abs(again.off - left.off) <= 1 && again.marked === 0, JSON.stringify({ left, again }));
     // And should that row have left the list by the next tap (what's found can be forgotten, and what the pack gives no

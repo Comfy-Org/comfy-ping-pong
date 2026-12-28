@@ -214,26 +214,29 @@ body.touch .mh-pane:not([hidden]) ~ .mh-toast { display: none; }
 body.touch .mh-key { display: none; }
 /* With everything found, the list's first line under its heading: the pack's last word, in the count's gold. */
 .mh-all { margin: 6px 0 0; color: var(--gold); font-size: 12.5px; line-height: 1.35; }
-/* A part's heading stays at the top of the list's window while any of its part is in it, and the next part's pushes
-   it out: the list opens where it was left, which may be far down, and says there what it's a list of ("Places 5/24").
-   It lies where it always did, and looks as it did: 12px under what's over it (4 of the part's and 8 of its own), its
-   words at seven tenths, and a line under them as wide as the rows. (It's held at the list's own top edge, which is the
-   12px of the list's padding above where a thing is otherwise held: there'd be a strip of rows over it.)
-   Rows go under it while it's held, and aren't to show through. It has nothing behind it to hide them with: a ground
+/* The heading of the part that's being read is held at the top of the list's window, from when its own place has gone
+   off the top until the next part's has: the list opens where it was left, which may be far down, and says there what
+   it's a list of ("Places 5/24"). In its own place a heading lies where it always did, and looks as it did: 12px under
+   what's over it (4 of the part's and 8 of its own), its words at seven tenths, and a line under them as wide as the rows.
+   Rows go under the one that's held, and aren't to show through. It has nothing behind it to hide them with: a ground
    of one colour would be a band across the list, darker than the glass by day and lighter by night, since the glass
-   is the street behind it, dimmed. So the list is cut off at the held heading's foot instead (Hud.js says where that
-   is: `--mh-held`, on a pane that's `pinned`), which cuts the heading off with the rows; and its words are written
-   again over the cut, on the pane's glass (the pin): the same type in the same place, its foot on the same line, and
+   is the street behind it, dimmed. So the list is cut off a heading's height down instead (`--mh-held`, on a pane
+   that's `pinned`), and the heading's words are written over the cut, on the pane's glass (the pin): the same type,
    beside the bar the list is scrolled by, where that has a width (`--mh-bar`). What's scrolled to by the keys stops
-   short of it. */
+   short of it.
+   None of it moves with the list, and no heading is held by this sheet (no `sticky`): Hud.js says why. A heading goes
+   under the cut in its own place, like a row; the one whose words the pin has is `held`, and its own words and line
+   are unseen for as long, wherever the list has got to by then. (Unseen, not gone: it's still the part's heading to
+   whatever reads the page aloud, which the pin isn't.) */
 .mh-list { scroll-padding-top: 30px; }
 .mh-pane.pinned .mh-list { clip-path: inset(var(--mh-held, 0px) 0 0 0); }
 .mh-part { margin-top: 4px; }
 .mh-part h3, .mh-pin { display: flex; justify-content: space-between; padding: 8px 14px 6px;
   background: linear-gradient(rgba(255, 255, 255, 0.112), rgba(255, 255, 255, 0.112)) 14px 100% / calc(100% - 28px) 1px no-repeat;
   color: rgba(255, 255, 255, 0.7); font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
-.mh-part h3 { position: sticky; top: -12px; z-index: 1; margin: 0 -14px 6px; }
-.mh-pin { position: absolute; top: 0; left: 0; right: var(--mh-bar, 0px); z-index: 1; box-sizing: border-box; translate: 0 calc(var(--mh-held, 0px) - 100%); }
+.mh-part h3 { margin: 0 -14px 6px; }
+.mh-part h3.held { background-image: none; color: transparent; }
+.mh-pin { position: absolute; top: 0; left: 0; right: var(--mh-bar, 0px); z-index: 1; box-sizing: border-box; }
 .mh-pin[hidden] { display: none; }
 .mh-pin b { font-weight: inherit; }
 .mh-part h3 span, .mh-pin span { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }

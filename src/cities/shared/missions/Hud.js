@@ -26,17 +26,27 @@ import { Finishes, pace, rerun, taken } from './finish.js';
  * the top of the list's window (or as far down it as the other was). None of them left: the top.
  *
  * Opened far down like that, the list would show a few rows and nothing to say what they're rows
- * of. So the heading of the part that's being read ("Places 5/24") stays at the top of the list's
- * window while any of that part is in it (missions.css: it's sticky), and the next part's pushes
- * it out. While it's held there rows go under it, and nothing of them is to show through; but it
- * isn't given a ground of its own to hide them with, which would be a band of another shade than
- * the list's glass (the glass is the street behind it, dimmed, and no one colour matches that).
- * Instead the list's glass is on what the list is in (the pane), the list itself is cut off at
- * the held heading's foot, heading and all, and the heading is written again on the glass over
- * that cut (the pin): the same words in the same place, on the same glass as the rest. _stick()
- * keeps the cut and the pin to where the held heading really is, so the next part's heading
- * pushes them out with it. What can be read of the list starts at that heading's foot (_top()),
- * and that's what "first in view" and "the top of the list's window" mean above.
+ * of. So the heading of the part that's being read ("Places 5/24") is held at the top of the
+ * list's window, from when its own place has gone off the top until the next part's has. Rows go
+ * under it there, and nothing of them is to show through; but it isn't given a ground of its own
+ * to hide them with, which would be a band of another shade than the list's glass (the glass is
+ * the street behind it, dimmed, and no one colour matches that). Instead the list's glass is on
+ * what the list is in (the pane), the list itself is cut off a heading's height down, and the
+ * heading's words are written on the glass over that cut (the pin).
+ *
+ * Nothing of that moves with the list, and that's on purpose. A thumb's scroll is drawn many
+ * times between two turns of this page's own work (the street is drawn in those), so whatever
+ * a script places is late by then: by a frame on a quick phone, by many on a slow one. A heading
+ * that the stylesheet holds (sticky) is where it should be at once, and the cut that this file
+ * makes for it isn't there yet: rows are read through it, and scrolled back it's seen twice. So
+ * the headings aren't held: each stays in its own place in the list and goes under the cut like
+ * a row; the cut and the pin stay where they are; and all that _stick() does is say whose words
+ * the pin has, and that there's a cut at all (none at the list's own top). Late, the pin says
+ * the part before for a frame: nothing is over anything else, and no heading is seen twice,
+ * because the one whose words the pin has is unseen in its own place (`held`) from the same
+ * moment. The next part's heading isn't pushed against: it goes under, and has the pin when
+ * it's all under. What can be read of the list starts at the pin's foot (_top()), and that's
+ * what "first in view" and "the top of the list's window" mean above.
  *
  * On a phone the game's own action pills (ui/TouchControls.js: an "F" for whatever its prompt is
  * offering, this module's own Easter eggs among them) are stacked over the run button, and with the
@@ -667,24 +677,19 @@ export class Hud {
   }
 
   /**
-   * The heading that's held at the top of the list's window: the one whose own place (the top of
-   * its part) is above the window's top, while any of its part is still in it. It's marked
-   * `stuck`; the list is cut off at its foot (`--mh-held` on the pane, and the pane `pinned`:
-   * missions.css), and the pin says what it says, with its foot at that same line. The foot is
-   * where the heading really is, which is less far down while the next part's is pushing it out.
-   * Written only when any of it has changed: it's asked every frame the list is open.
+   * Whose heading is held at the top of the list's window, said to the page: the pin has its
+   * words, the pane is `pinned` and the list is cut off that heading's height down (`--mh-held`:
+   * missions.css), and the heading itself is `held`, unseen in its own place. All at once, so
+   * that no frame has the words twice. None is held at the list's own top: no pin, and no cut.
+   * Nothing here is a place in the list (see the top of this file): the cut and the pin are where
+   * they are for as long as there's a heading held. Written only when any of it has changed: it's
+   * asked every frame the list is open, and whenever the list is scrolled.
    */
   _stick() {
     if (this.list.hidden) return;
-    const l = this.list.getBoundingClientRect();
-    let held = null;
-    for (const part of this.list.querySelectorAll('.mh-part')) {
-      const r = part.getBoundingClientRect(), h = part.querySelector('h3');
-      const stuck = !!h && r.top < l.top - 0.5 && r.bottom > l.top;
-      h?.classList.toggle('stuck', stuck);
-      if (stuck) held = h;
-    }
-    const foot = held ? Math.max(0, held.getBoundingClientRect().bottom - l.top) : 0;
+    const held = this._held(this.list.getBoundingClientRect());
+    for (const h of this.list.querySelectorAll('.mh-part h3')) h.classList.toggle('held', h === held);
+    const foot = held ? held.getBoundingClientRect().height : 0;
     // (A bar to scroll by that has a width of its own is beside the headings, and so beside the pin.)
     const bar = this.list.offsetWidth - this.list.clientWidth;
     const said = held && foot > 0 ? `${held.textContent}|${foot.toFixed(2)}|${bar}` : '';
@@ -699,19 +704,27 @@ export class Hud {
     this.pane.style.setProperty('--mh-bar', `${bar}px`);
   }
 
-  /** The top of what can be read in the list's window (`l`: the window): its own top, or the foot of the heading that's held there. */
-  _top(l) {
-    for (const h of this.list.querySelectorAll('.mh-part h3')) {
-      const r = h.getBoundingClientRect();
-      if (r.top <= l.top + 1 && r.bottom > l.top + 1) return r.bottom;
-    }
-    return l.top;
+  /**
+   * The heading that's held at the top of the list's window (`l`: the window), or null: that of
+   * the last part whose own top is above the window's. From there down its own heading is going
+   * off the top, or has gone; and it's that part's until the next one's top is above the window
+   * too, with all of its heading under where the pin is.
+   */
+  _held(l) {
+    let held = null;
+    for (const part of this.list.querySelectorAll('.mh-part')) if (part.getBoundingClientRect().top < l.top - 0.5) held = part.querySelector('h3') ?? held;
+    return held;
   }
 
-  /** How much of the top of the list's window a row's part heading has while it's held there (px): nothing, where headings aren't held. */
+  /** The top of what can be read in the list's window (`l`: the window): its own top, or the foot of the pin while a heading is held there. */
+  _top(l) {
+    const held = this._held(l);
+    return held ? l.top + held.getBoundingClientRect().height : l.top;
+  }
+
+  /** How much of the top of the list's window a row's part heading has while it's held there (px). */
   _head(row) {
-    const h = row.closest('.mh-part')?.querySelector('h3');
-    return h && getComputedStyle(h).position === 'sticky' ? h.getBoundingClientRect().height : 0;
+    return row.closest('.mh-part')?.querySelector('h3')?.getBoundingClientRect().height ?? 0;
   }
 
   /**
