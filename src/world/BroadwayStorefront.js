@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { addPottedShrubs } from './EntrancePlanters.js';
 import { turned } from './WaterfrontFixtures.js';
 
 // Broadway end of the former Waterfront restaurant. The three bays,
@@ -128,7 +129,8 @@ export function broadwayStorefront(batch,f,solid,glass,{sash,cloth,stone,iron}){
   const plaster=streetPlaster(f,solid);
   const shade=solid('#5b5652'),trim=solid('#d0c7ba'),steel=solid('#24232a',.44);
   const sill=solid('#928b82');
-  f.box(plaster,-15.86,15.86,.05,9.33,-12.5,-1.24);
+  // Stop inside the .84 m return walls, behind both recessed sashes.
+  f.box(plaster,-15.54,15.54,.05,9.33,-12.5,-1.24);
   // Broad rusticated piers. Return the joints into the deep entry,
   // keeping the backing behind the exposed face at every course.
   for(const [l,r] of shafts){
@@ -332,36 +334,120 @@ function endPlaster(south,solid){
 // SF Legacy Business application, terrace and Pier 7 photographs. Use
 // the patio view for the south sill and the bay view for the lower return.
 // Heights and depths are estimated. Keep the existing north window layout.
+// The end glass is set back under a sloping black hood. The high
+// horizontal transom is visible through the frames from the promenade.
 export function broadwayEnds(south,north,solid,pane,{iron,sash,stone}){
   const finish=endPlaster(south,solid);
-  const shadow=solid('#675f58');
+  const shade=solid('#675f58'),base=solid('#a39c8f'),trim=solid('#d2c9ba');
   for(const w of [south,north]){
-    const end=(a,b,lo,hi,d=-.19)=>w.box(finish,a,b,lo,hi,-.48,d);
-    for(const [a,b] of [[0,1.12],[11.88,13]])end(a,b,.05,9.33,0);
+    const end=(a,b,lo,hi,d=-.19)=>w.box(finish,a,b,lo,hi,-.84,d);
+    for(const [a,b] of [[0,1.12],[11.88,13]]){
+      w.box(base,a,b,.05,.41,-.84,0);
+      end(a,b,.41,9.33,0);
+    }
     end(1.12,11.88,8.48,9.33,0);
     function windowBay(a,b,lo,hi,count){
       end(1.12,a,lo,hi);end(b,11.88,lo,hi);
-      w.box(shadow,a,b,lo,hi,-.48,-.451);
-      pane(w,a,b,lo,hi,count,-.44,[.32,.32,.4]);
-      w.box(stone,a-.06,b+.06,lo-.09,lo,-.44,-.08);
-      w.box(iron,a-.17,b+.17,hi,hi+.09,-.43,.35);
-      w.box(sash,a-.17,b+.17,hi-.21,hi+.04,.31,.38);
-      w.box(sash,a,b,hi-.4,hi-.345,-.41,-.3);
+      const rail=hi-.62;
+      for(const x of [a,b-.09])w.box(shade,x,x+.09,lo,hi,-.84,-.18);
+      w.box(shade,a,b,hi-.08,hi,-.84,-.18);
+      w.box(stone,a-.07,b+.07,lo-.12,lo,-.84,-.055);
+      w.box(trim,a-.07,b+.07,lo,lo+.055,-.84,-.034);
+      pane(w,a+.09,b-.09,lo+.055,rail,count,-.72,[.25,.29,.37]);
+      pane(w,a+.09,b-.09,rail,hi-.08,count,-.72,[.18,.19,.23]);
+      w.box(iron,a,b,rail-.05,rail+.05,-.74,-.54);
+      if(lo<1)w.box(sash,a,b,2.5,2.59,-.74,-.54);
+      const profile=[[-.2,hi+.22],[.43,hi-.035],[.43,hi-.19],[-.2,hi-.19]];
+      const row=x=>profile.map(([d,y])=>w.point(x,y,d));
+      const l=row(a-.13),r=row(b+.13);
+      for(let j=1;j<l.length;j++)w.batch.quad(sash,l[j-1],l[j],r[j],r[j-1]);
+      for(const cheek of [l,r])w.batch.quad(sash,...cheek);
     }
     windowBay(3.05,9.95,6.12,8.48,4);
     if(w===south){
       end(1.12,11.88,4.68,6.12);
       windowBay(3.5,9.5,2.68,4.68,3);
       end(1.12,11.88,2.16,2.68);
-      end(1.12,8.93,.05,2.16);
+      end(1.12,8.93,.41,2.16);
+      w.box(base,1.12,8.93,.05,.41,-.84,-.14);
       end(10.84,11.88,.05,2.16);
-      pane(w,8.93,10.84,.055,2.16,2,-.43);
-      w.box(iron,8.8,11,2.12,2.23,-.42,.55);
+      pane(w,8.93,10.84,.055,2.16,2,-.73);
+      w.box(iron,8.8,11,2.12,2.23,-.76,.55);
     }else{
       end(1.12,11.88,4.52,6.12);
       windowBay(3.14,9.86,.52,4.52,4);
-      w.box(sash,3.14,9.86,2.5,2.59,-.42,-.3);
-      end(1.12,11.88,.05,.52);
+      w.box(base,1.12,11.88,.05,.52,-.84,-.14);
     }
   }
+}
+
+// Legacy Business patio and Pier 7 views. The high middle arch frames
+// the end windows. Lower side bows sit behind the glass gate. Estimate
+// the depth and repeats within the existing non-public terrace.
+export function broadwayTerrace(batch,parent,w,solid){
+  const steel=solid('#282a29',.48), sill=solid('#60594d');
+  const screen=solid('#617f87',.24);
+  Object.assign(screen,{transparent:true,opacity:.23,depthWrite:false,forceSinglePass:true});
+  const depth=17.52,width=w.length;
+  const stations=[0,2.9,width-2.9,width];
+  const ribs=[-1.16,-6.04,-10.92,-15.8];
+  for(const d of ribs){
+    for(const s of stations)w.box(steel,s-.047,s+.047,.062,1.89,d-.047,d+.047);
+    for(let i=0;i<3;i++){
+      const x=(stations[i]+stations[i+1])/2,r=x-stations[i];
+      const rise=i===1?3.15:2.38;
+      // A constant thickness curved strip with closed cheeks. Adjacent
+      // spans share a single spring post, including at the end frames.
+      const section=t=>{
+        const c=Math.cos(t),s=Math.sin(t);
+        const at=(offset,z)=>w.point(x+(r+offset)*c,1.89+(rise+offset)*s,d+z);
+        return [at(-.047,-.047),at(.047,-.047),at(.047,.047),at(-.047,.047)];
+      };
+      let prev=section(0);
+      for(let j=1;j<=24;j++){
+        const next=section(Math.PI*j/24);
+        for(let k=0;k<4;k++){
+          const n=(k+1)%4;
+          batch.quad(steel,prev[k],prev[n],next[n],next[k]);
+        }
+        prev=next;
+      }
+    }
+  }
+
+  // The two glazed leaves are wider and higher than the side lights.
+  // The screen turns back along the patio instead of closing the walk.
+  const gate=[0,1.45,2.9,width/2,width-2.9,width-1.45,width];
+  for(let i=1;i<gate.length;i++){
+    const a=gate[i-1],b=gate[i],door=i===3||i===4;
+    const h=door?2.39:1.89;
+    w.panel(screen,a,b,.19,h,-.04);
+    for(const x of [a,b])w.box(steel,x-.031,x+.031,.07,h+.045,-.074,-.006);
+    for(const y of [.16,h])w.box(steel,a,b,y-.039,y+.039,-.075,-.005);
+    if(door)w.box(steel,a,b,1.04,1.085,-.084,.01);
+  }
+  for(const s of [0,width]){
+    const pane=(d,h)=>w.point(s,h,d);
+    const bays=[0,...ribs,-depth];
+    for(let j=1;j<bays.length;j++){
+      const a=bays[j-1],b=bays[j],mid=(a+b)/2;
+      batch.quad(screen,pane(a,.19),pane(b,.19),pane(b,1.89),pane(a,1.89));
+      w.box(steel,s-.025,s+.025,.15,1.9,mid-.025,mid+.025);
+    }
+    w.box(sill,s-.061,s+.061,.065,.19,-depth,0);
+    w.box(steel,s-.038,s+.038,1.85,1.93,-depth,0);
+  }
+
+  // Paired tubs mark the three aisles in the patio photograph.
+  const clay=solid('#b5754d'),earth=solid('#403730'),sites=[];
+  for(const d of [-2.32,-8.1,-13.78]){
+    for(const s of [2.9,width-2.9]){
+      const [x,,z]=w.point(s,0,d);
+      turned(batch,clay,x,z,[[.065,.31],[.16,.32],[.74,.49],[.76,.55],[.88,.55],[.9,.47]],16);
+      turned(batch,earth,x,z,[[.9,.47],[.9,0]],16);
+      turned(batch,sill,x,z,[[.9,.08],[2.04,.046]],8);
+      sites.push([x,1.88,z]);
+    }
+  }
+  addPottedShrubs(parent,sites,{scale:1.12,green:true,name:'Broadway terrace trees'});
 }

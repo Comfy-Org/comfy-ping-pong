@@ -8,7 +8,7 @@ import { pierCoordinates, pierPoint as xy, reflectionBox } from './PierOne.js';
 import { beam, parkBench, turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
-import { broadwayStorefront, broadwayEnds, broadwayRoof, broadwayWindowBacking } from './BroadwayStorefront.js';
+import { broadwayStorefront, broadwayEnds, broadwayTerrace, broadwayRoof, broadwayWindowBacking } from './BroadwayStorefront.js';
 import { arcadePaving, buildBroadwayCorner, pierSevenBank } from './BroadwayCorner.js';
 import { GroundSunMask } from './GroundSunMask.js';
 import { makeCar } from '../vehicles/Cars.js';
@@ -146,9 +146,22 @@ function facade(batch,wall,solid,parent,buildings,project){
   course(stone,9.48,.34,9.91,.55);
   course(recess,9.91,.55,9.98,.55);
   course(stone,9.98,.55,10.09,.64);
-  course(plaster,10.09,.64,10.77,-.13);
-  course(stone,10.77,-.13,10.81,-.17);
-  batch.quad(roof,...corners(10.81,-.17));
+  // A bright pitched cap and a recessed flat roof behind the rim.
+  // Keep the roof plant at its existing bearing elevation.
+  const coping=plaster.clone();
+  coping.color.set('#ded5c4');
+  coping.emissiveIntensity=.4;
+  course(coping,10.09,.64,10.91,-.11);
+  course(stone,10.91,-.11,10.99,-.15);
+  course(coping,10.99,-.15,10.99,-.42);
+  course(recess,10.99,-.42,10.81,-.42);
+  const membrane=roof.clone();
+  membrane.map=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
+  membrane.map.wrapS=membrane.map.wrapT=THREE.RepeatWrapping;
+  membrane.map.colorSpace=THREE.SRGBColorSpace;
+  membrane.map.repeat.setScalar(.12);
+  membrane.userData.groundTiling=true;
+  batch.quad(membrane,...corners(10.81,-.42));
   broadwayRoof(batch,f,iron,roof,sash);
 
   const edge=(x,d)=>{const [u,,v]=f.point(x,0,d);return [u,v];};
@@ -413,21 +426,8 @@ function promenade(batch,ground,wall,solid,parent,concrete,instanceFixture){
   instanceFixture(parent,'Broadway promenade benches',placements,(b,w)=>parkBench(b,w,{iron:metal,slats}));
   const bin=wall(xy([-286.45,12.38]),xy([-285.45,12.38]));
   bin.box(metal,-.37,.37,.06,1.19,-.32,.32);bin.box(edge,-.41,.41,1.16,1.24,-.34,.34);
-  // Repeated arched frames and gate on the outdoor terrace, behind the public seats.
-  const patioRim=wall(xy([-305.5,4.65]),xy([-305.5,14.98]));
-  patioRim.box(metal,0,patioRim.length,.16,.23,-.04,.04);
-  for(let j=0;j<=8;j++)patioRim.box(metal,j*1.24,j*1.24+.038,.16,1.65,-.022,.022);
-  patioRim.box(metal,0,patioRim.length,1.56,1.62,-.04,.04);
-  for(let u=-307;u>=-322;u-=4.8){
-    for(const offset of [0,5.2]){
-      const arch=wall(xy([u,4.75+offset]),xy([u,5.75+offset]));
-      const point=t=>arch.point(2.4+2.4*Math.cos(t),1.58+2.86*Math.sin(t),0);
-      for(let j=0;j<16;j++)beam(batch,metal,point(Math.PI*j/16),point(Math.PI*(j+1)/16),.086);
-      for(const d of [0,4.8])arch.box(metal,d-.04,d+.04,.05,1.6,-.04,.04);
-    }
-  }
-  const car=makeCar(5,{kind:'suv',color:'#383d39',parked:true}).obj,[x,z]=xy([-321.6,-5.98]);
-  car.position.set(x,-.087,z);car.rotation.y=Math.PI/2-heading;parent.add(car);
+  const car=makeCar(5,{kind:'suv',color:'#383d39',parked:true}).obj,[x,z]=xy([-321.6,curb(-321.6)-1.16]);
+  car.position.set(x,-.081,z);car.rotation.y=Math.PI/2-heading-Math.atan(.016);parent.add(car);
 }
 
 // Keep the mapped curb line. Cut the sidewalk itself at the two crossings
@@ -465,16 +465,17 @@ function sidewalk(batch,ground,wall,solid,concrete,frontage){
           return w.point(x,height,sign*THREE.MathUtils.lerp(d,offset,t));
         }
         const fade=Math.min(1,x/taper,(w.length-x)/taper);
-        return w.point(x,d>.11 && d<.59?-.076+(y+.076)*fade:y,sign*d);
+        const u=THREE.MathUtils.lerp(l,r,x/w.length);
+        const [px,pz]=xy([u,grade(u)-sign*d]);
+        return [px,d>.11 && d<.59?-.076+(y+.076)*fade:y,pz];
       };
-      // Pier 7 has a continuous graded channel. Register the same
-      // triangles for the ramped crown, gutter and sloping return.
-      const surface=join?ground:batch;
+      // Use the same triangles for the rendered curb and walking
+      // surface. End each pan exactly on the flare's station line.
       const stations=join?[0,2,w.length-6,w.length-3,w.length]:[0,taper,w.length-taper,w.length];
       for(let i=1;i<stations.length;i++){
         const a=stations[i-1],b=stations[i];
         for(let j=0;j<finishes.length;j++){
-          surface.quad(finishes[j],section(a,j),section(b,j),section(b,j+1),section(a,j+1));
+          ground.quad(finishes[j],section(a,j),section(b,j),section(b,j+1),section(a,j+1));
         }
       }
       for(const x of [0,w.length]){
@@ -1700,6 +1701,27 @@ function crossing(batch,ground,wall,solid,concrete,roads,frontage){
       const [x,depth]=xy([u,v+(z-v)*(u-a)/(b-a)+d]);
       return [x,roadHeight(u),depth];
     };
+    // Shape the parking strip between the concrete gutter and cycle
+    // stripe. Fade the cross slope out at the stop bar and Pier 7.
+    // Preserve the bottom of the channel and the flush lane markings.
+    if(b<=-261){
+      const parking=u=>{
+        const edge=curb(u)-.59;
+        const lane=v+(z-v)*(u-a)/(b-a)+1.035;
+        const lift=.019*Math.min(1,(u-cycle[0][0])/3,(-261-u)/3);
+        return [0,.18,.88,1].map((t,j)=>{
+          const [x,y]=xy([u,THREE.MathUtils.lerp(edge,lane,t)]);
+          return [x,-.09+lift*[0,.32,1,0][j],y];
+        });
+      };
+      let previous=parking(a);
+      for(const u of [cycle[0][0]+3,-264,b].filter(u=>u>a&&u<=b)){
+        const next=parking(u);
+        for(let j=1;j<next.length;j++)
+          ground.quad(asphalt,previous[j-1],next[j-1],next[j],previous[j]);
+        previous=next;
+      }
+    }
     for(const d of [-2.07,-.98,.98])
       batch.quad(stripe,mark(a,d-.055),mark(a,d+.055),mark(b,d+.055),mark(b,d-.055));
     for(let u=b-3.2;u>a;u-=3.2)
@@ -1759,9 +1781,15 @@ export function buildBroadwayWaterfront(batch,ground,wall,solid,parent,concrete,
   crossing(batch,ground,wall,solid,paving,roads,frontage);
   const frontageGrade=westFrontage(batch,ground,wall,solid,parent,paving,roads);
   buildBroadwayCorner(batch,wall,solid,parent,footprint.map(xy),frontageGrade);
-  // The promenade lies beyond the dynamic shadow map. Project just
-  // this building's opaque surfaces onto its original sidewalk mesh.
+  // Stay behind the existing walk notch at the former terrace gate.
+  // The warmer court slab follows the outside edges of the glass.
+  const deck=paving.clone();
+  deck.color.set('#dbb897');
+  ground.floor(deck,rect(-323.64,-306.12,4.76,14.96).map(xy),.065);
+  // The facade and open arches sit beyond the dynamic shadow map.
+  // Project their opaque surfaces onto both the apron and the patio.
   const existing=new Set(batch.parts.keys());
+  broadwayTerrace(batch,parent,wall(xy([-306.12,4.76]),xy([-306.12,14.96])),solid);
   facade(batch,wall,solid,parent,buildings,project);
   const layers=[];
   for(const [mat,vertices] of batch.parts){
@@ -1770,7 +1798,8 @@ export function buildBroadwayWaterfront(batch,ground,wall,solid,parent,concrete,
   const axis=wall(xy([-368,-6]),xy([-367,-6]));
   const sun=GroundSunMask.fromTriangles(layers,{
     origin:axis.origin,axisU:[axis.tx,axis.tz],axisV:[axis.tz,-axis.tx],
-    size:[50,36],throwPerMetre:[-.52,-.18],referenceHeight:.054,shade:[.45,.49,.59]
+    size:[64,36],throwPerMetre:[-.52,-.18],referenceHeight:.054,shade:[.45,.49,.59]
   },16);
   sun.apply(frontage,[1,0,0]);
+  sun.apply(deck,[1,0,0]);
 }
