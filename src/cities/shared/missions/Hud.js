@@ -19,7 +19,10 @@ import { Finishes, pace, rerun, taken } from './finish.js';
  * offering, this module's own Easter eggs among them) are stacked over the run button, and with the
  * phone on its side that's where the open list ends. They aren't ours to move, they come and go
  * with where the walker stands, and there may be several: so while the list is open it's measured
- * against them, and stops above them (_under(), and --mh-under in missions.css).
+ * against them, and stops above them; or, where that would leave too little of a list (a short
+ * screen, or more than one pill), stands beside them at its full height. A toast can't be made
+ * shorter: where the pills would be under it, it stands beside them too, for as long as they're
+ * there (_under(), and --mh-under and --mh-beside in missions.css).
  *
  * It's a layer inside the game's own HUD (ui/HUD.js: `.hud`), so whatever puts that away puts
  * this away with it. And it's never on the stream: Missions.js doesn't make one there, show()
@@ -78,9 +81,10 @@ const NEW = { title: 'Somewhere new', note: 'The way to the nearest place not fo
 
 /** Under this much left on a clock (s), it's shown as running out. */
 const HURRY = 10;
-/** The open list stops this far (px) above the game's action pills on a phone, and is never told to be less than this tall for them: two rows. */
+/** The open list and a toast keep this far (px) from the game's action pills on a phone: above them, or beside them. */
 const CLEAR = 8;
-const LEAST = 72;
+/** The least of a list that's worth stopping above the pills for (px): its heading, and the name of the row under that. With less room than this over them, it stands beside them. */
+const LEAST = 96;
 /** Seconds as a clock has them: 90 is 1:30. (Rounded up: 0:00 is when it's over.) */
 export const time = (seconds) => {
   const s = Math.max(0, Math.ceil(seconds));
@@ -236,7 +240,8 @@ export class Hud {
       } else if (now.left <= -GOING) this._now = null;
     }
     if (!this._now && this.queue.length) this._put(this.queue.shift());
-    if (!this.list.hidden) this._under();
+    // (The game's pills come and go with where the walker stands: the list that's open and the toast that's up keep clear of them.)
+    this._under();
   }
 
   /**
@@ -504,26 +509,50 @@ export class Hud {
   // ------------------------------------------------------------------ the list
 
   /**
-   * How tall the open list may be so as to stop above the game's action pills, where they're under
-   * it: said to missions.css as --mh-under on the list, which takes the least of that and what it
-   * allows anyway. Nothing's said with the list shut, with no pill up, or with the pills somewhere
-   * the list isn't (beside it, or well below it on a phone held upright: the least of the two is
-   * then the list's own). Pills that start no lower than the list does aren't under it, and
-   * there's no stopping above them: the list is left as it is.
+   * The open list, or the toast that's up with the list shut, kept clear of the game's action
+   * pills on a phone, where the pills are where it would be. Said to missions.css as custom
+   * properties, which have no say with nothing set: with the list shut and no toast, with no pill
+   * up, or with the pills well away (as they are on a phone held upright), everything is as it was.
+   *
+   * The list stops above them (--mh-under: how tall it may be, of which missions.css takes the
+   * least of that and what it allows anyway) where that leaves LEAST of a list. Where it doesn't,
+   * on a short screen or under several pills, it stands beside them at the height it had
+   * (--mh-beside: how far to the left). And with no room on the screen for that either, it's the
+   * least of a list, and the pills are over the end of it.
+   *
+   * The toast can't be shorter. Where the pills would be under it, or within CLEAR of its foot, it
+   * stands beside them as the list does (--mh-beside, on the toast), still under the mission's
+   * line; and where there's no room on the screen for that, it's left where it is.
+   *
+   * Each is measured where it is in its column (its offsets: not where it's been moved to, and not
+   * where a toast is on its way in), so that what's said doesn't change what's measured.
    */
   _under() {
-    let most = '';
-    if (!this.list.hidden) {
+    let most = '', beside = '';
+    const toast = this.list.hidden && !!this._now, it = toast ? this.card : this.list;
+    if (toast || !this.list.hidden) {
       this._pills = this._pills?.isConnected ? this._pills : document.querySelector('.touch-ui .tc-actions');
-      if (this._pills?.childElementCount) {
-        const p = this._pills.getBoundingClientRect(), l = this.list.getBoundingClientRect();
-        if (p.height > 0 && p.left < l.right && p.right > l.left && p.top > l.top) most = `${Math.max(LEAST, Math.floor(p.top - CLEAR - l.top))}px`;
+      const p = this._pills?.childElementCount ? this._pills.getBoundingClientRect() : null;
+      const o = p?.height > 0 ? it.offsetParent?.getBoundingClientRect() : null;
+      if (o) {
+        const left = o.left + it.offsetLeft, top = o.top + it.offsetTop, right = left + it.offsetWidth, foot = top + it.offsetHeight;
+        // (The list is as tall as it's let be: the pills are in its way if they're across it and not all above it.
+        // The toast is as tall as it is: they're in its way if they also start above its foot, or close under it.)
+        if (p.left < right && p.right > left && p.bottom > top && (!toast || p.top - CLEAR < foot)) {
+          const room = toast ? 0 : Math.floor(p.top - CLEAR - top), over = Math.ceil(right - (p.left - CLEAR));
+          if (room < LEAST && left - over >= CLEAR) beside = `${over}px`;
+          else if (!toast) most = `${Math.max(LEAST, room)}px`;
+        }
       }
     }
-    if (most === this._most) return;
-    this._most = most;
-    if (most) this.list.style.setProperty('--mh-under', most);
-    else this.list.style.removeProperty('--mh-under');
+    const said = `${toast}|${most}|${beside}`;
+    if (said === this._said) return;
+    this._said = said;
+    this._kept = { under: parseFloat(most) || null, beside: parseFloat(beside) || null };
+    const say = (el, name, value) => (value ? el.style.setProperty(name, value) : el.style.removeProperty(name));
+    say(this.list, '--mh-under', most);
+    say(this.list, '--mh-beside', toast ? '' : beside);
+    say(this.card, '--mh-beside', toast ? beside : '');
   }
 
   open(on) {
@@ -682,8 +711,10 @@ export class Hud {
       toast: this._now && !this._now.going ? { kind: this._now.kind, kicker: this._now.kicker, title: this._now.title, note: this._now.note ?? '', pace: this._now.pace ?? null } : null,
       waiting: this.queue.length,
       open: !this.list.hidden,
-      // (How tall the open list's been told it may be, to stop above the game's action pills on a phone: px, or null.)
-      under: this._most ? parseFloat(this._most) : null,
+      // (What's been said to keep clear of the game's action pills on a phone, in px, or null: how tall the open list
+      // may be to stop above them; and how far left it stands to be beside them, or the toast does with the list shut.)
+      under: this._kept?.under ?? null,
+      beside: this._kept?.beside ?? null,
       // (The row that's marked in the open list as what a toast last said: an entry's id.)
       latest: this.list.hidden ? null : (this.list.querySelector('.mh-row.latest')?.dataset.id ?? null),
       // (With everything found: what the open list says of it, first of all.)

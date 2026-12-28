@@ -37,8 +37,10 @@
 //             the count starts below the map's credit, which is as far across the screen there as the count's corner
 //   short     that phone on its side (844 by 390): the hint to drag and the run button are both close under the
 //             count's corner there: the list stops short of the one while it's up, and of the other after
-//             (each of the three, at the pool's rim with the list open: the game's "F" pill comes up over the run
-//             button, and where that's under the list, the list stops above it)
+//             (each of the three, with the list open at each of the pack's two Easter eggs that offer F: the game's
+//             pill comes up over the run button, and where that's under the list, the list stops above it. Then two
+//             pills at once: the list stops above both, or stands beside them where that's too little of a list; and
+//             a tall toast that the two would be under stands beside them too)
 //   adapter   (against the dev server only) the start on San Francisco's pack, handed to the same code on
 //             San Francisco's own street: the one line its manifest would need, done by hand
 //
@@ -409,6 +411,7 @@ const layout = (page) =>
       hint: box('.tc-coach.look'), hinting: !!hint && !hint.classList.contains('done') && Number(getComputedStyle(hint).opacity) > 0,
       // (The game's action pills, stacked over the run button: an "F" for what its prompt offers, when it offers anything.)
       pills: box('.touch-ui .tc-actions'), offered: [...document.querySelectorAll('.touch-ui .tc-actions > *')].map((e) => e.textContent.trim()),
+      kept: ((h) => ({ under: h.under, beside: h.beside }))(game.missions.state.hud),
       open: game.missions.state.hud.open, line: game.missions.state.hud.track, pace: game.missions.state.hud.pace?.text ?? null, said: game.missions.state.hud.toast?.kicker ?? null,
       rows: list.querySelectorAll('.mh-row').length, more2: list.scrollHeight > list.clientHeight + 1, foot: !!last && last.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 1,
     };
@@ -2233,9 +2236,11 @@ if (only.includes('phone')) {
  * phone (open()), `held` says it in a check's words, and `under` is for a phone so narrow that the map's credit comes
  * as far across as the count's corner: what's under the count has to start below it. `meets` says whether the game's
  * action pill comes up where the open list would be on this phone (it does on its side: the pill's over the run button,
- * in the corner under the count's).
+ * in the corner under the count's). `two` says what the open list does about two pills at once: stops 'above' them,
+ * stands 'beside' them where that would leave too little of a list, or is as it was with them well 'below' it. And
+ * `aside` says whether those two would be under a tall toast on this phone, which then stands beside them too.
  */
-async function thumbs(tag, kind, held, { under = false, meets = false } = {}) {
+async function thumbs(tag, kind, held, { under = false, meets = false, two = 'below', aside = false } = {}) {
   const { context, page, said } = await open('?city=norfolk', kind);
   const got = await start(page, { tap: true });
   check(`[${tag}] you’re let in on Scope Plaza, ${held}`, got);
@@ -2284,34 +2289,83 @@ async function thumbs(tag, kind, held, { under = false, meets = false } = {}) {
     await sleep(150);
     const foot = await boxes();
     check(`[${tag}] a first drag sees the hint off, and the list has its room: taller, still on the screen and clear of the map’s credit and the stick, and short of the run button where that’s under it; its last row can be scrolled to`, gone && !room.hinting && room.open && !!room.list && room.list.h >= short.list.h + 80 && within(room.list, room.view) && clear(room.list, room) && above(room) >= 6 && room.list.y === short.list.y && foot.foot && within(foot.list, foot.view), JSON.stringify({ gone, short: short.list, room: room.list, run: room.run, above: above(room), stick: room.stick, credit: room.credit, foot: foot.foot, beside }));
-    // At the pool's rim the pack's own Easter egg has the game offer F, which on a phone is a pill over the run button
-    // (ui/TouchControls.js). With the list open, and the phone on its side, that's where the list's last rows are. The
-    // pill isn't ours to move: the list stops above it for as long as it's there, and has its room back when it's gone.
+    // Two of the pack's own Easter eggs have the game offer F: one at the pool's rim, one under the pavilion's roof. On
+    // a phone that's a pill over the run button (ui/TouchControls.js). With the list open, and the phone on its side,
+    // that's where the list's last rows are. The pill isn't ours to move: the list stops above it for as long as it's
+    // there, and has its room back when it's gone. At each of the two, which aren't the same width.
     await page.evaluate(() => ((l) => (l.scrollTop = 0))(document.querySelector('.mh-list')));
     const stood = await page.evaluate(() => ((w) => [w.pos.x, w.pos.z])(game.players[game.localSide].walk));
-    const rim = await page.evaluate(() => game.missions.pack.entries.find((e) => e.id === 'wishing-pool').trigger.at);
-    await put(page, rim[0], rim[1], 600);
-    const offered = await page.waitForFunction(() => document.querySelector('.touch-ui .tc-actions')?.childElementCount > 0, null, { timeout: 8000 }).then(() => true, () => false);
+    /** How far above the pills the list stops, where they're under the list at all (and none: nothing to stop above). */
+    const stops = (s) => (!!s.pills && !!s.list && s.pills.x < s.list.x + s.list.w && s.pills.x + s.pills.w > s.list.x ? s.pills.y - (s.list.y + s.list.h) : Infinity);
+    const pillsGone = async () => {
+      await page.waitForFunction(() => !document.querySelector('.touch-ui .tc-actions')?.childElementCount, null, { timeout: 8000 }).catch(() => {});
+      await sleep(400);
+    };
+    for (const [says, where, shot] of [['Make a wish', 'at the pool’s rim', 'list-pill'], ['Take a bow', 'under the pavilion’s roof', 'list-pill-bow']]) {
+      const at = await page.evaluate((says) => game.missions.pack.entries.find((e) => e.trigger?.label === says)?.trigger.at ?? null, says);
+      if (at) await put(page, at[0], at[1], 600);
+      const offered = !!at && (await page.waitForFunction((says) => document.querySelector('.touch-ui .tc-actions')?.textContent.trim() === says, says, { timeout: 8000 }).then(() => true, () => false));
+      await sleep(400);
+      const pilled = await boxes();
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-${shot}.png`) });
+      await put(page, stood[0], stood[1], 600);
+      await pillsGone();
+      const unpilled = await boxes();
+      /** Whether the pill's where the list was before it came up: across it, and not all below it. */
+      const met = !!pilled.pills && !!room.list && !apart(room.list, pilled.pills);
+      check(
+        `[${tag}] the game offers F ${where}, as a pill over the run button; ${meets ? 'that’s where the open list ends on this phone, and the list stops above the pill while it’s there: shorter, still a list, and the pill whole and where the game put it' : 'that’s well below the open list on this phone, which is as it was'}; and the pill gone, the list has its room again`,
+        offered && pilled.offered.join() === says && !!pilled.pills && within(pilled.pills, pilled.view) && pilled.open && !!pilled.list && met === meets && apart(pilled.list, pilled.pills) && stops(pilled) >= 6 && pilled.list.h >= 96 && within(pilled.list, pilled.view) && clear(pilled.list, pilled) && (meets ? pilled.list.h < room.list.h : pilled.list.h === room.list.h) && pilled.list.y === room.list.y && pilled.list.x === room.list.x &&
+          // (Where the game put it: its foot 14px over the run button, its right edge with the button's.)
+          Math.abs(pilled.run.y - (pilled.pills.y + pilled.pills.h) - 14) <= 1 && Math.abs(pilled.pills.x + pilled.pills.w - (pilled.run.x + pilled.run.w)) <= 1 && !unpilled.pills && unpilled.list.h === room.list.h,
+        JSON.stringify({ offered: pilled.offered, pill: pilled.pills, list: pilled.list, was: room.list, met, stops: stops(pilled), run: pilled.run, after: unpilled.list }),
+      );
+    }
+    // More than one pill. A place of the game's own can offer a second key (world/Explore.js: a spot's `alt`, as a
+    // rooftop's fire does in San Francisco), and then there's a pill for each, one over the other. Nothing on Norfolk's
+    // streets does yet, so the walker's list of places is lent one for the look, where the walker stands: it comes
+    // through the game's own prompt and as the game's own pills, as any city's would.
+    await page.evaluate(([x, z]) => game.explore.spots.push({ id: 'test:two', label: 'Sit down', x, z, r: 1.6, alt: { code: 'KeyT', label: 'Look up', act() {} } }), stood);
+    const both = await page.waitForFunction(() => document.querySelector('.touch-ui .tc-actions')?.childElementCount === 2, null, { timeout: 8000 }).then(() => true, () => false);
     await sleep(400);
-    const pilled = await boxes();
-    if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-list-pill.png`) });
-    await put(page, stood[0], stood[1], 600);
-    await page.waitForFunction(() => !document.querySelector('.touch-ui .tc-actions')?.childElementCount, null, { timeout: 8000 }).catch(() => {});
-    await sleep(400);
-    const unpilled = await boxes();
-    /** Whether the pill's where the list was before it came up: across it, and not all below it. */
-    const met = !!pilled.pills && !!room.list && !apart(room.list, pilled.pills);
-    /** How far above the pill the list stops, where the pill's under the list at all (and no pill: nothing to stop above). */
-    const stops = !!pilled.pills && !!pilled.list && pilled.pills.x < pilled.list.x + pilled.list.w && pilled.pills.x + pilled.pills.w > pilled.list.x ? pilled.pills.y - (pilled.list.y + pilled.list.h) : Infinity;
+    const pair = await boxes();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-list-pills.png`) });
     check(
-      `[${tag}] the game offers F at the pool’s rim, as a pill over the run button; ${meets ? 'that’s where the open list ends on this phone, and the list stops above the pill while it’s there: shorter, still a list, and the pill whole and where the game put it' : 'that’s well below the open list on this phone, which is as it was'}; and the pill gone, the list has its room again`,
-      offered && pilled.offered.join() === 'Make a wish' && !!pilled.pills && within(pilled.pills, pilled.view) && pilled.open && !!pilled.list && met === meets && apart(pilled.list, pilled.pills) && stops >= 6 && pilled.list.h >= 72 && within(pilled.list, pilled.view) && clear(pilled.list, pilled) && (meets ? pilled.list.h < room.list.h : pilled.list.h === room.list.h) && pilled.list.y === room.list.y &&
-        // (Where the game put it: its foot 14px over the run button, its right edge with the button's.)
-        Math.abs(pilled.run.y - (pilled.pills.y + pilled.pills.h) - 14) <= 1 && Math.abs(pilled.pills.x + pilled.pills.w - (pilled.run.x + pilled.run.w)) <= 1 && !unpilled.pills && unpilled.list.h === room.list.h,
-      JSON.stringify({ offered: pilled.offered, pill: pilled.pills, list: pilled.list, was: room.list, met, stops, run: pilled.run, after: unpilled.list }),
+      `[${tag}] a place that offers two keys has two pills, one over the other; ${{ above: 'the open list stops above both, and is still a list: its heading and a row at the least', beside: 'there’s too little room over the two of them on this phone for a list worth the name, so it stands beside them instead, as tall as it was', below: 'they’re well below the open list on this phone, which is as it was' }[two]}; and the pills are whole and where the game put them`,
+      both && pair.offered.join() === 'Sit down,Look up' && !!pair.pills && pair.pills.h >= 100 && within(pair.pills, pair.view) && pair.open && !!pair.list && within(pair.list, pair.view) && clear(pair.list, pair) && apart(pair.list, pair.pills) && pair.list.y === room.list.y &&
+        (two === 'above' ? stops(pair) >= 6 && pair.list.h >= 96 && pair.list.h < room.list.h && pair.list.x === room.list.x && pair.kept.under > 0 && pair.kept.beside === null
+        : two === 'beside' ? pair.pills.x - (pair.list.x + pair.list.w) >= 6 && pair.list.h === room.list.h && pair.list.x < room.list.x && pair.kept.beside > 0 && pair.kept.under === null
+        : pair.list.h === room.list.h && pair.list.x === room.list.x && stops(pair) >= 6 && pair.kept.beside === null) &&
+        Math.abs(pair.run.y - (pair.pills.y + pair.pills.h) - 14) <= 1 && Math.abs(pair.pills.x + pair.pills.w - (pair.run.x + pair.run.w)) <= 1,
+      JSON.stringify({ offered: pair.offered, pills: pair.pills, list: pair.list, was: room.list, stops: stops(pair), kept: pair.kept }),
     );
+    // The list shut, a toast has its place under the mission's line: and the tallest the pack has (a place's, with three
+    // lines to say of it) comes further down than a short screen has room for over two pills. It can't be shorter: it
+    // stands beside them, as the list does, for as long as they're there. The two gone, it's back in its place.
     await page.tap('.mh-chip');
     await page.waitForFunction(() => !game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+    await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 30000 }).catch(() => {});
+    const tall = await page.evaluate(() => {
+      const e = game.missions.pack.entries.filter((e) => e.kind === 'discovery').sort((a, b) => b.note.length - a.note.length)[0];
+      game.missions.hud.toast({ kind: e.kind, id: e.id, kicker: 'Discovered', title: e.title, note: e.note });
+      return e.title;
+    });
+    await page.waitForFunction((tall) => game.missions.state.hud.toast?.title === tall && document.querySelector('.mh-toast.show'), tall, { timeout: 6000 }).catch(() => {});
+    await sleep(450);
+    const toasted = await boxes();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-pills-toast.png`) });
+    await page.evaluate(() => ((s) => s.splice(s.findIndex((e) => e.id === 'test:two'), 1))(game.explore.spots));
+    await pillsGone();
+    const untoasted = await boxes();
+    /** Under the mission's line, in the count's column: where a toast is when nothing's in its way. */
+    const inPlace = (s) => !!s.toast && !!s.track && s.toast.y >= s.track.y + s.track.h && s.toast.x + s.toast.w === s.track.x + s.track.w;
+    check(
+      `[${tag}] the list shut, the tallest toast the pack has goes up with those two pills there; ${aside ? 'in its place under the mission’s line its foot would be on them on this phone, so it stands beside them instead: under the line still, whole, on the screen, and clear of the line, the count, the pills and everything else of the game’s' : 'it’s in its place under the mission’s line on this phone, with the pills well below it'}; and the pills gone, the same toast is in its place`,
+      both && !toasted.open && toasted.offered.length === 2 && !!toasted.toast && toasted.toast.h >= 100 && !!toasted.track && within(toasted.toast, toasted.view) && clear(toasted.toast, toasted) && apart(toasted.toast, toasted.pills) && apart(toasted.toast, toasted.track) && apart(toasted.toast, toasted.chip) && toasted.toast.y >= toasted.track.y + toasted.track.h &&
+        (aside ? toasted.pills.x - (toasted.toast.x + toasted.toast.w) >= 6 && toasted.kept.beside > 0 : inPlace(toasted) && toasted.kept.beside === null) &&
+        !untoasted.pills && inPlace(untoasted) && untoasted.kept.beside === null && untoasted.toast.y === toasted.toast.y && untoasted.toast.h === toasted.toast.h && untoasted.toast.w === toasted.toast.w,
+      JSON.stringify({ said: tall, toast: toasted.toast, line: toasted.track, count: toasted.chip, pills: toasted.pills, kept: toasted.kept, after: untoasted.toast }),
+    );
     const back = await freeRace(page);
     check(`[${tag}] the list shut and the race let go, the line is the game’s again`, !back.shown && !back.paced && back.state === null, JSON.stringify(back));
   }
@@ -2319,12 +2373,12 @@ async function thumbs(tag, kind, held, { under = false, meets = false } = {}) {
   await context.close();
 }
 
-if (only.includes('side')) await thumbs('side', 'landscape', 'with the phone on its side', { meets: true });
+if (only.includes('side')) await thumbs('side', 'landscape', 'with the phone on its side', { meets: true, two: 'above' });
 // (An ordinary phone, upright: 390 by 844 is narrower than either way up the tests' own is held.)
 if (only.includes('small')) await thumbs('small', { w: 390, h: 844 }, 'on an ordinary phone held upright', { under: true });
 // (…and on its side: so short that the hint to drag is close under the count, and the run button, in the corner
-// under the count's, close under that.)
-if (only.includes('short')) await thumbs('short', { w: 844, h: 390 }, 'on an ordinary phone held on its side', { meets: true });
+// under the count's, close under that. Two pills there leave no room over them for a list, or for a tall toast.)
+if (only.includes('short')) await thumbs('short', { w: 844, h: 390 }, 'on an ordinary phone held on its side', { meets: true, two: 'beside', aside: true });
 
 await browser.close();
 done();
