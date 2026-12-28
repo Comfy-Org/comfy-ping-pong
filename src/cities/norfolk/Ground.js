@@ -425,7 +425,7 @@ export class Ground {
     this.chunks.addStatic('monticello-platform', platform.paving, {
       ...avenueProps, cullRanges: true, rangeSize: 12,
     });
-    monticelloNorth(plan, avenues, kerbs, roadway, mass);
+    monticelloNorth(plan, avenues, kerbs, roadway, mass, shrubs, shadows);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows, turf);
     const cornerPaving = new Massing();
