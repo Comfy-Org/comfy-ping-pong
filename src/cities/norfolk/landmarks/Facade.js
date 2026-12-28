@@ -38,17 +38,19 @@ export class Facade {
     // into the stone wings. The door pockets stay behind this line.
     const upperBox = (parts, u, y, depth, w, h, d) => box(parts, u, y, projection + depth, w, h, d);
     upperBox(this.bands, 0, gallery - 0.35, -projection / 2, width, 0.36, projection + 0.58);
-    // Three tall lights between each pair of shafts. Set the outer
-    // lights back at the bearing. The smoked band under the roof is
-    // a separate, recessed row behind a folded bronze head.
+    // At the pool the tall upper lights run right up to the soffit.
+    // Only the shallow side galleries have a stepped clerestory.
     const fold = pool ? 0.095 : 0.062;
-    const clerestory = gallery + upper * (pool ? 0.866 : 0.832);
-    const transoms = [gallery + 0.254 * upper, gallery + 0.605 * upper];
-    const levels = [gallery, ...transoms, clerestory, height];
+    const clerestory = pool ? height : gallery + upper * 0.832;
+    const transoms = [gallery + 0.254 * upper, gallery + (pool ? 0.63 : 0.605) * upper];
+    const levels = [gallery, ...transoms, clerestory];
     upperBox(this.frames, 0, gallery, 0, width, 0.12, 0.36);
-    upperBox(this.frames, 0, clerestory - 0.085, -0.14, width, 0.17, 0.52);
-    upperBox(this.bands, 0, clerestory, -0.52, width, height - clerestory, 0.18);
-    upperBox(this.frames, 0, height - 0.22, -0.21, width, 0.22, 0.58);
+    if (!pool) {
+      levels.push(height);
+      upperBox(this.frames, 0, clerestory - 0.085, -0.14, width, 0.17, 0.52);
+      upperBox(this.bands, 0, clerestory, -0.52, width, height - clerestory, 0.18);
+    }
+    upperBox(this.frames, 0, height - 0.22, pool ? -0.08 : -0.21, width, 0.22, 0.58);
     for (let i = 0; i <= bays; i++) {
       const left = -width / 2 + i * bay, mid = left + bay / 2;
       box(this.bands, left, 0, 0.1, 0.18, gallery, 0.42);
@@ -59,10 +61,10 @@ export class Facade {
         const a = projection - (j === 0 ? fold : 0), b = projection - (j === 2 ? fold : 0);
         // Individual panes share the sky gradient across both rails.
         // Keep the dark top strip of the glass map in the recessed row.
-        for (let row = 0; row < 4; row++) {
+        for (let row = 0; row < levels.length - 1; row++) {
           const top = row === 3;
           const low = levels[row], high = levels[row + 1];
-          const rails = row < 2 ? [[high, 0.11, 0.19]] : [];
+          const rails = row < 2 ? [[high, pool ? 0.076 : 0.11, 0.19]] : [];
           const plate = light(u + pane / 2, pane, top ? projection - 0.27 : a,
             top ? projection - 0.27 : b, low, high, rails, this.glass);
           const uv = plate.attributes.uv;
@@ -72,10 +74,10 @@ export class Facade {
             uv.setXY(k, (3 * i + j + uv.getX(k)) / (3 * bays), v);
           }
         }
-        // Continuous fins bridge the recess at the clerestory.
+        // A narrow bronze nose stands proud of the deep glazing pocket.
         if (j) {
           upperBox(this.frames, u, gallery, -0.104, 0.11, upper, 0.64);
-          upperBox(this.frames, u, gallery, 0.218, 0.157, upper, 0.052);
+          upperBox(this.frames, u, gallery, 0.218, pool ? 0.105 : 0.157, upper, 0.052);
         }
       }
       // Doors onto the dress circle sit in the centre light of

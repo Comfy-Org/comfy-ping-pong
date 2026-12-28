@@ -4,19 +4,19 @@ import { casting } from './parts.js';
 // The window heads meet the soffit. The roof edge also sets the deck elevations.
 export const PIER_H = 17;
 // The thin lintel runs behind the projecting upper course.
-const LINTEL = 0.5;
-export const ROOF = PIER_H + LINTEL + 2.07;
+const LINTEL = 0.46;
+export const ROOF = PIER_H + 2.57;
 
 // The two tapers meet a straight-sided bearing through the entire
 // depth of the gallery. Keep the base narrow at the arcade floor.
+const FOOT = [0.72, 0.8, 0.17];
 function shaft(floor, level, gallery, shoulder, head) {
   const rows = [];
   const add = (y, section, tint, reveal = 0) => rows.push({ y, section, tint, reveal });
   // Carry the blade out from a short narrow foot. The bearing is
   // widest at the balcony and tapers continuously above the guard.
-  add(floor, [0.56, 0.74, 0.12], 0.31);
-  const foot = [0.57, 0.77, 0.125];
-  add(floor + 0.18, foot, 0.64);
+  add(floor, FOOT, 0.28, 0.018);
+  add(floor + 0.09, FOOT, 0.52);
   // The flat arris at the balcony runs through the depth of the
   // beam. The pours above it narrow towards a round bearing.
   const sectionAt = (a, b, t) => a.map((v, i) => THREE.MathUtils.lerp(v, b[i], t));
@@ -25,18 +25,19 @@ function shaft(floor, level, gallery, shoulder, head) {
     add(y, section, light * 0.47, 0.012);
     add(y + 0.023, section, light);
   };
-  add(level - 0.55, sectionAt(shoulder, foot, 0.55 / (level - floor - 0.18)), 0.63);
+  add(level - 0.55, sectionAt(shoulder, FOOT, 0.55 / (level - floor - 0.09)), 0.62);
   joint(level, shoulder, 0.51);
-  add(level + 0.25, shoulder, 0.68);
-  const collar = PIER_H - 0.26;
+  add(level + 0.25, shoulder, 0.61);
+  const collar = PIER_H - 0.22;
   for (let i = 0; i < 3; i++) {
     const t = i / 3;
-    joint(gallery + t * (collar - gallery), sectionAt(shoulder, head, t), 0.72 - 0.13 * t);
+    joint(gallery + t * (collar - gallery), sectionAt(shoulder, head, t), 0.75 - 0.12 * t);
   }
   add(collar, head, 0.39);
-  add(collar + 0.06, head, 0.3);
-  add(PIER_H - 0.18, [0.77, 0.77, 0.16], 0.42);
-  add(PIER_H, [0.77, 0.77, 0.16], 0.27);
+  // The round neck ends in a recessed seat below the soffit.
+  add(collar + 0.045, head, 0.33, 0.015);
+  add(collar + 0.058, head, 0.17, 0.068);
+  add(PIER_H, head, 0.16, 0.068);
 
   const sides = 32;
   const g = new THREE.PlaneGeometry(1, 1, sides, rows.length - 1);
@@ -103,7 +104,7 @@ export function pierOffset(i, bays, pitch) {
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }, facade) {
   const level = gallery - 1.26;
-  const shoulder = [1.32, 1.54, 0.34], head = [0.67, 0.67, 0.14];
+  const shoulder = [1.32, 1.48, 0.28], head = [0.83, 0.83, 0.17];
   const column = shaft(floor, level, gallery, shoulder, head);
   const { frames, mullions: aluminium, light } = facade;
   // Turn the bezel back into a recessed reflector under each slab.
@@ -180,35 +181,40 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // Bay-sized soffit panels above a continuous shadow line. Return the
     // precast fascia around each corner over a narrower lower course.
     const half = length / 2;
-    const capLength = bays === 7 ? length + 0.52 : length - 1.24;
+    const capLength = bays === 7 ? length + 0.52 : length - 1.28;
     // Butt each long run against the inner face of the end panel.
     const corner = bays === 7 ? 0.26 : -0.375;
-    box(trim, 0, -0.19, ROOF - 0.18, capLength, 0.18, 0.86);
+    box(frames, 0, -0.19, ROOF - 0.105, capLength, 0.105, 0.9);
     // Return the cap over the back of the parapet, and recess the
     // underside between the lintel and the two rows of soffit slabs.
     box(trim, 0, -0.5, ROOF - 0.37, capLength, 0.23, 0.22);
     // Set the bearing beam behind the projecting fascia. The recess
     // continues around the corner below the projecting vertical fins.
-    box(trim, 0, -0.28, PIER_H + 0.22, length - 0.94, 0.48, 0.37);
-    box(trim, 0, -0.32, PIER_H + 0.68, length - 0.94, ROOF - PIER_H - 0.81, 0.29);
+    box(trim, 0, -0.28, PIER_H + 0.22, length - 0.94, LINTEL, 0.37);
+    box(trim, 0, -0.32, PIER_H + 0.22 + LINTEL, length - 0.94, ROOF - PIER_H - LINTEL - 0.325, 0.29);
     for (let i = 0; i <= bays + 1; i++) {
       const lo = i ? bearing(i - 1) : -half - corner;
       const hi = i > bays ? half + corner : bearing(i);
       const mid = (lo + hi) / 2, width = hi - lo;
       const panel = width - 0.046;
-      // Board-formed precast with a splayed drip edge. The top and
-      // bottom returns leave a continuous dark reveal over the piers.
-      const [px, pz] = at(mid, -0.105);
-      const face = casting([
-        [PIER_H + LINTEL + 0.04, panel - 0.08, 0.47, 0, -0.035],
-        [PIER_H + LINTEL + 0.11, panel, 0.61, 0, 0.035],
-        [ROOF - 0.29, panel, 0.61, 0, 0.035],
-        [ROOF - 0.18, panel, 0.57, 0, 0.015],
-      ], 0.035, [0.24, 0.56, 0.71, 0.43]);
-      // The fascia was formed horizontally, across the grain of the shafts.
-      const uv = face.attributes.uv;
-      for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getY(j) * 3.2, uv.getX(j) / 2);
-      concrete.add(face, px, 0, pz, turn);
+      // The fascia splits at midspan above each continuous lintel.
+      // Keep the shorter corner returns in one piece.
+      const leaves = width > 6 ? 2 : 1;
+      const leaf = width / leaves;
+      for (let j = 0; j < leaves; j++) {
+        const [px, pz] = at(lo + leaf * (j + 0.5), -0.105);
+        const bottom = PIER_H + LINTEL;
+        const face = casting([
+          [bottom + 0.04, leaf - 0.092, 0.45, 0, -0.045],
+          [bottom + 0.15, leaf - 0.028, 0.65, 0, 0.055],
+          [ROOF - 0.19, leaf - 0.028, 0.65, 0, 0.055],
+          [ROOF - 0.105, leaf - 0.042, 0.6, 0, 0.03],
+        ], 0.023, [0.22, 0.59, 0.78, 0.48]);
+        // Horizontal board courses return across the bevelled ends.
+        const uv = face.attributes.uv;
+        for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 3.2, uv.getX(k) / 2 + j * 0.5);
+        concrete.add(face, px, 0, pz, turn);
+      }
       // The lower beam is set back from the fascia. End its
       // returns at the outer and inner faces of the adjoining lintel.
       const endBay = i === 0 || i > bays;
@@ -269,18 +275,27 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     }
     for (let i = 0; i <= bays; i++) {
       const u = bearing(i), [px, pz] = at(u, -line);
-      shadows.pad(px, floor, pz, 0.56, 0.74, turn, 1.18);
-      shadows.pad(px, floor, pz, 0.58, 0.65, turn, 0.32, 0.66);
+      shadows.pad(px, floor, pz, FOOT[0], FOOT[1], turn, 1.18);
+      shadows.pad(px, floor, pz, FOOT[0], FOOT[1], turn, 0.32, 0.66);
       concrete.add(column.clone(), px, 0, pz, turn);
-      // The vertical returns stand proud of the upper fascia only.
-      // Carry the lower course and its reveal straight past the column.
-      const [bx, bz] = at(u, 0.37);
+      // A folded face continues the pier axis up past the parapet.
+      // Its two projecting cheeks frame a recessed central web.
+      const base = PIER_H + LINTEL;
+      const [bx, bz] = at(u, 0.31);
       concrete.add(casting([
-        [PIER_H + LINTEL + 0.03, 0.62, 0.64, 0, -0.075],
-        [PIER_H + LINTEL + 0.13, 0.68, 0.76, 0, 0],
-        [ROOF, 0.68, 0.76, 0, 0],
-      ], 0.04, [0.26, 0.68, 0.74]), bx, 0, bz, turn);
-      box(trim, u, 0.37, ROOF, 0.73, 0.085, 0.8);
+        [base + 0.02, 0.68, 0.49, 0, -0.055],
+        [base + 0.13, 0.78, 0.62, 0, 0],
+        [ROOF + 0.04, 0.78, 0.62, 0, 0],
+      ], 0.05, [0.24, 0.52, 0.64]), bx, 0, bz, turn);
+      for (const side of [-1, 1]) {
+        const [ax, az] = at(u + side * 0.293, 0.64);
+        concrete.add(casting([
+          [base + 0.12, 0.16, 0.1, 0, -0.05],
+          [base + 0.21, 0.18, 0.28, 0, 0],
+          [ROOF + 0.04, 0.18, 0.28, 0, 0],
+        ], 0.024, [0.32, 0.69, 0.8]), ax, 0, az, turn);
+      }
+      box(trim, u, 0.39, ROOF + 0.04, 0.81, 0.045, 0.82);
       // Group the flank floods over the ends of the glazed run
       // and over the stage, leaving the intervening fins bare.
       if (!flank || [1, 6, 8].includes(turn === 0 ? i : bays - i)) flood(u);

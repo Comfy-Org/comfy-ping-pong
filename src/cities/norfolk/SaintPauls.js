@@ -507,8 +507,17 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   // Clear the curved drop-off, with a continuous stone link from
   // the east doors to the broad sidewalk at the Charlotte crossing.
   brick.shape([[125, 91], [153, 91], [153, 102.7], [125, 102.7]]);
-  walks.shape([[125.8, 92.97], [137.1, 92.97], [142.3, 91.3], [142.3, 98.2],
-    [137.1, 96.43], [125.8, 96.43]]);
+  // Carry the south arcade walk to the near edge of the through
+  // flags. Splay the last two courses around the last planting bed.
+  const startX = 126.5, linkLength = 139.6 - startX, linkHalf = 1.73;
+  const pitch = (linkLength - 0.3) / 8;
+  const link = (t, d) => {
+    const f = Math.max(0, Math.min(1, (t / pitch - 6) / 2));
+    return [startX + t, 94.62 - d - f * f * (0.31 + 0.34 * d / linkHalf)];
+  };
+  const joints = [0, 6 * pitch, 7 * pitch, 8 * pitch, linkLength];
+  walks.shape([...joints.map(t => link(t, linkHalf)), ...joints.reverse().map(t => link(t, -linkHalf))]);
+  landings.push({ at: link, length: linkLength, width: 2 * linkHalf });
   // Wrap the waiting island with a bevelled stone curb inside its
   // perimeter. Keep the full width of both connecting paths at grade.
   const island = [...bend([155.9, 77.4], [155.9, 75.3], [158.1, 75.3]),
@@ -738,13 +747,19 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     const out = side < 0 ? walkSide : pickupSide;
     const axis = crossing(edge(101.7, 0)[0]);
     const start = axis - 1.56;
-    // Offset the entire curb along the ellipse normals. Use the same
-    // stations for the gutter, the stone faces and the brick surround.
+    // Ease the full-width bay back to the mapped lane. Offset the
+    // gutter, kerb and brick along the normal of the same S-curve.
+    const taper = (t, lip) => {
+      const z = 89.1 + 8.2 * t;
+      const width = out * (1 - t * t * (3 - 2 * t));
+      const slope = -6 * out * t * (1 - t) / 8.2;
+      const offset = lip / Math.hypot(1, slope);
+      return edge(z - slope * offset, width + offset);
+    };
     const rim = lip => [
       ...Array.from({ length: 13 }, (_, j) => nose(side, lip, j * Math.PI / 24)),
       ...(side > 0 ? [edge(bayStart, out + lip), edge(bayEnd, out + lip)] : []),
-      ...bend(edge(89.1, out + lip), edge(91.3, out + lip), edge(93.2, out / 2 + lip)),
-      ...bend(edge(93.2, out / 2 + lip), edge(95.1, lip), edge(97.3, lip)).slice(1),
+      ...Array.from({ length: 17 }, (_, j) => taper(j / 16, lip)),
       edge(start, lip),
     ];
     const end = side < 0 ? [139.99, 104.58] : [151.7, 104.46];
@@ -776,7 +791,7 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     kerbs.ribbon(turn, 0.67, false);
     // A continuous brick header follows the turn back to the
     // transverse flags. Keep its outside edge off the through walk.
-    const margin = side < 0 ? 0.62 : 1.32;
+    const margin = side < 0 ? 0.62 : 0.64;
     brick.shape([...rim(0.26), ...rim(margin).reverse()]);
     if (side > 0) {
       // Split the verge at the pickup bay. The flags fan out to
@@ -800,8 +815,8 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
       plantedVerge([...cap(bayEnd + 0.32, 1).reverse(),
         ...bend(edge(97.02, 3.89), edge(98.76, 3.89), edge(98.76, 2.15)),
         ...bend(edge(98.76, 2.01), edge(98.76, 0.88), edge(97.63, 0.88)),
-        ...bend(edge(95.78, 0.88), edge(93.57, 1.42), edge(91.76, 2.21)),
-        ...bend(edge(90.4, 2.69), edge(89.8, 2.69), edge(88.92, 2.69))]);
+        ...Array.from({ length: 14 }, (_, j) => taper((13 - j) / 16, margin)),
+        edge(88.92, 2.69)]);
       // Follow the inside of the bay round its nose, with angled
       // end strokes stopping just short of the granite gutter.
       const mark = [
