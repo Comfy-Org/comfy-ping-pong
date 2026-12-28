@@ -64,6 +64,11 @@ export function onHarryBridgesPlaza(x,z) {
 
 export function allowHarryBridgesPlaza(extend,colliders) {
   allowFootprint(island,extend);
+  // The coarse rows leave sawtooth gaps along the sloping platform
+  // edge. Fit a second, finer strip inside the same island and inset.
+  const [a,b]=platformFace;
+  const strip=clip(clip(island,station(a)-3,1),station(b)+5,-1);
+  allowFootprint(clip(strip,-5,-1,across),extend,.35,.18);
   addPlazaBenchCollisions(colliders,benches);
   for(const ring of towers) {
     const [x,z]=center(ring);
@@ -200,7 +205,7 @@ function clip(ring,at,sign,axis=station){
 // The public crossing between the two ramps gets real eased edges.
 // Replace just this rectangle of the surface, with no overlapping base.
 // Keep one continuous support polygon, including the 4 mm joint valleys.
-function crossingStones(batch,mat,ring){
+function crossingStones(batch,mat,ring,mask){
   const pitch=period/32, depth=rowPitch/8, half=24*pitch, reach=4*rowPitch;
   const point=(u,v,h)=>[origin[0]+cs*u-sn*v,h,origin[1]+sn*u+cs*v];
   const throat=clip(clip(ring,-half,1),half,-1);
@@ -212,15 +217,22 @@ function crossingStones(batch,mat,ring){
   }
   for(const side of [-1,1]){
     const walk=clip(clip(ring,side*half,side),side*run,-side);
-    batch.floor(mat,clip(ring,side*run,side),.05);
+    const end=clip(ring,side*run,side);
+    if(side===1){
+      shelterWalk(batch,clip(ring,half,1),mat,mask,half,pitchChange,0);
+      batch.floor(mat,clip(end,-rowPitch-rowOffset,1,across),.05);
+    }else batch.floor(mat,end,.05);
     batch.floor(mat,clip(throat,side*reach-rowOffset,side,across),.05);
     seam([side*run,-rowPitch-rowOffset],[side*run,rowPitch-rowOffset]);
     seam([-half,side*reach-rowOffset],[half,side*reach-rowOffset]);
     for(const sign of [-1,1]){
       const v=sign*rowPitch-rowOffset;
-      batch.floor(mat,clip(walk,v,sign,across),.05);
-      seam([side*half,v],[side*run,v]);
-      seam([side*half,v],[side*half,sign*reach-rowOffset]);
+      const shelter=side===1 && sign===-1;
+      if(!shelter){
+        batch.floor(mat,clip(walk,v,sign,across),.05);
+        seam([side*half,v],[side*run,v]);
+      }
+      seam([side*half,shelter?toe:v],[side*half,sign*reach-rowOffset]);
     }
   }
   const {u,v,seat,segments}=cover;
@@ -314,6 +326,12 @@ function benchWalk(batch,section,mat,mask){
     const [x,z]=island[i],[u,v]=island[i+1];
     return ([a,,b])=>(u-x)*(b-z)-(v-z)*(a-x);
   });
+  paverField(batch,mat,edge,benchStart,end,near,far,outerPitch,benchStart,boundaries);
+}
+
+// Keep the geometry on the same grid as the texture, even where the
+// module changes mid-band. Trim before insetting so cut ends get a bevel.
+function paverField(batch,mat,edge,start,end,near,far,span,offset,boundaries=[]){
   const point=(u,v,y)=>[origin[0]+cs*u-sn*v,y,origin[1]+sn*u+cs*v];
   function face(material,vertices){
     for(const distance of boundaries){
@@ -324,10 +342,12 @@ function benchWalk(batch,section,mat,mask){
     for(let i=2;i<vertices.length;i++)
       batch.triangle(material,vertices[0],vertices[i-1],vertices[i]);
   }
-  const pitch=outerPitch/32,depth=rowPitch/8;
+  const pitch=span/32,depth=rowPitch/8;
   function stone(col,row,width,height){
-    const a=benchStart+col*pitch,b=a+width*pitch;
-    const c=row*depth-rowOffset,d=c+height*depth;
+    const u=offset+col*pitch,v=row*depth-rowOffset;
+    const a=Math.max(start,u),b=Math.min(end,u+width*pitch);
+    const c=Math.max(near,v),d=Math.min(far,v+height*depth);
+    if(b-a<.001 || d-c<.001)return;
     const corners=(s,y)=>[point(a+s,c+s,y),point(a+s,d-s,y),
       point(b-s,d-s,y),point(b-s,c+s,y)];
     const top=corners(.011,.05),joint=corners(0,.046);
@@ -337,13 +357,59 @@ function benchWalk(batch,section,mat,mask){
       face(edge,[joint[i],joint[j],top[j],top[i]]);
     }
   }
-  for(let band=0;band<6;band++)
-    for(let row=-4;row<1;row++)stoneBand(band,row,stone);
+  const first=Math.floor((start-offset)/(span/2));
+  for(let band=first;band*span/2+offset<end;band++)
+    for(let row=Math.floor((near+rowOffset)/rowPitch);row*rowPitch-rowOffset<far;row++)
+      stoneBand(band,row,stone);
   // Close the four millimetre drop where the field meets a flat course.
-  for(const u of [benchStart,end])
+  for(const u of [start,end]){
+    if(u===pitchChange)continue; // Two bevelled fields meet here.
     face(edge,[point(u,near,.05),point(u,far,.05),point(u,far,.046),point(u,near,.046)]);
+  }
   for(const v of [near,far])
-    face(edge,[point(benchStart,v,.05),point(end,v,.05),point(end,v,.046),point(benchStart,v,.046)]);
+    face(edge,[point(start,v,.05),point(end,v,.05),point(end,v,.046),point(start,v,.046)]);
+}
+
+// The passage narrows between the octagon and the platform. End the
+// staggered slabs at a half-stretcher joint beside the platform toe.
+const platformFace=[platforms[0][0],platforms[0][4]];
+const toe=-3*rowPitch-rowOffset-3.5*rowPitch/8;
+function shelterWalk(batch,ring,mat,mask,start,end,section){
+  const span=section ? outerPitch : period;
+  const far=-rowPitch-rowOffset;
+  const edge=mat.clone();
+  edge.color.multiplyScalar(.54);
+  mask.apply(edge,new THREE.Vector3(1,0,0));
+  const bed=clip(clip(ring,toe,1,across),far,-1,across);
+  batch.floor(edge,bed,.046);
+  paverField(batch,mat,edge,start,end,toe,far,span,section*pitchChange-span/4);
+
+  // Leave a single strip for the fitted course. Outside the two ends
+  // the original field continues all the way to the track apron.
+  const apron=clip(ring,toe,-1,across);
+  const [a,b]=platformFace;
+  const side=section ? 1 : -1;
+  batch.floor(mat,clip(apron,station(section ? b : a),side),.05);
+}
+
+// Follow the actual skew of the platform face. Two cut granite blocks
+// per platform bay with an open, shaded joint on the recessed bed.
+function platformToe(batch,mask,m){
+  const [a,b]=platformFace,left=station(a),right=station(b);
+  const width=toe-(across(a)+across(b))/2;
+  const red=new THREE.Vector3(1,0,0);
+  const cap=mask.apply(m.light.clone(),red);
+  cap.color.multiplyScalar(.68);
+  const edge=mask.apply(m.step.clone(),red);
+  const joint=mask.apply(m.joint.clone(),red);
+  const point=([u,t,h])=>{
+    const v=THREE.MathUtils.lerp(across(a),across(b),(u-left)/(right-left));
+    const d=THREE.MathUtils.lerp(v,toe,t/width);
+    return [origin[0]+cs*u-sn*d,.047+h,origin[1]+sn*u+cs*d];
+  };
+  const face=(mat,points)=>batch.quad(mat,...points.map(point));
+  face(joint,[[left,0,0],[left,width,0],[right,width,0],[right,0,0]]);
+  stoneCourse(face,cap,edge,left,right,0,width,2*Math.round((right-left)/1.2),false);
 }
 
 function plazaPavement(batch,ground,solid,mask,benchMask){
@@ -360,8 +426,16 @@ function plazaPavement(batch,ground,solid,mask,benchMask){
     mask.apply(mat,red);
     if(side===0){
       ground.register(ring,.05);
-      crossingStones(batch,mat,ring);
-    }else ground.floor(mat,side===1?clip(ring,benchStart,-1):ring,.05);
+      crossingStones(batch,mat,ring,mask);
+    }else if(side===1){
+      const approach=clip(ring,benchStart,-1);
+      ground.register(approach,.05);
+      const end=pitchChange+1.25*outerPitch;
+      const field=clip(approach,end,-1);
+      batch.floor(mat,clip(approach,end,1),.05);
+      batch.floor(mat,clip(field,-rowPitch-rowOffset,1,across),.05);
+      shelterWalk(batch,field,mat,mask,pitchChange,end,1);
+    }else ground.floor(mat,ring,.05);
   }
 }
 
@@ -492,6 +566,16 @@ function pavingShade(){
     }
     ctx.restore();
   }
+  // A narrow contact line behind the new stone course. Fade it
+  // across the tops, leaving the edge facing the public walk lit.
+  const [a,b]=platformFace;
+  const left=station(a),right=station(b);
+  path([a,b,...[right,left].map(u=>[origin[0]+cs*u-sn*toe,origin[1]+sn*u+cs*toe])]);
+  const fade=ctx.createLinearGradient(0,(17-across(a))*scale,0,(17-toe)*scale);
+  fade.addColorStop(0,'#fa0000');
+  fade.addColorStop(.42,'#600000');
+  fade.addColorStop(1,'#000');
+  ctx.fillStyle=fade;ctx.fill();
   // Keep the toe of the crossing bright. The two upright curb faces
   // cast a narrow contact band on the apron only, fading at the mask ends.
   ctx.save();
@@ -1018,6 +1102,7 @@ export function buildHarryBridgesPlaza(batch,ground,wall,solid,parent,roadEdge) 
   const shade=pavingShade();
   const benchShade=buildPlazaBenches(batch,parent,solid,benches,angle);
   plazaPavement(batch,ground,solid,shade,benchShade);
+  platformToe(batch,shade,m);
   crossingCover(batch,solid,m);
   curbCourses(batch,wall,m);
   const green=new THREE.Vector3(0,1,0);
