@@ -160,11 +160,13 @@ export function postalFront(mass, f, pitch) {
 
 // Sectional doors at both service courts. Narrow vision lights between
 // the rails, side tracks, dock pads, and a folded drip edge at the head.
+const shutterRail = i => 0.17 + i * 0.409;
+
 export function shutter(f, x, half) {
   const { band, panel } = f;
   const w = half - 0.21;
   for (let i = 1; i <= 8; i++) {
-    const y = 0.17 + i * 0.409;
+    const y = shutterRail(i);
     if (y < 2.22 || y > 2.67) panel(x - w, x + w, y, y + 0.028, t.roofs[1], 0.117);
   }
   for (let i = -1; i <= 1; i++) {
@@ -180,8 +182,8 @@ export function shutter(f, x, half) {
   band(x - 0.51, x + 0.51, 3.91, 3.98, 0.49, t.shop, 0.24);
 }
 
-// The postal loading court has four separate vision lights in
-// each door. Seat their gaskets ahead of the sectional joints.
+// The postal and workshop doors each have four separate vision lights.
+// Seat their gaskets ahead of the sectional joints.
 export function dockFrame(glass, f, x, half) {
   const { band, panel } = f;
   const w = half - 0.21, pitch = (w - 0.1) / 2;
@@ -189,12 +191,20 @@ export function dockFrame(glass, f, x, half) {
     const l = x + j * pitch + 0.052, r = l + pitch - 0.104;
     panel(l, r, 2.216, 2.677, t.tires, 0.143);
     glass.panel(f.point(l + 0.048), f.point(r - 0.048), 2.258, 2.635, t.windows[2], 0.156, t.sky);
+    // Pressed panels follow the four lights, inside each shutter rail.
+    for (let i = 0; i < 9; i++) {
+      if (i === 5) continue;
+      const y = shutterRail(i);
+      panel(l, r, y + 0.072, y + 0.34, t.lintel, 0.108, t.roofs[1]);
+      panel(l + 0.035, r - 0.035, y + 0.107, y + 0.305, t.cornice, 0.122, t.silver);
+    }
   }
   for (const s of [-1, 1]) {
     const u = x + s * (half + 0.032);
     band(u - 0.107, u + 0.107, 0.11, 3.97, 0.237, t.roofs[1]);
     band(u - 0.044, u + 0.044, 0.92, 3.95, 0.266, t.silver, 0.21);
     const pad = u - s * 0.142;
+    band(pad - 0.086, pad + 0.086, 0.88, 3.76, 0.324, t.tires, 0.14);
     for (const y of [0.27, 0.49, 0.71]) band(pad - 0.105, pad + 0.105, y, y + 0.113, 0.294, t.tires, 0.221);
     band(u - 0.116, u + 0.116, 3.78, 3.976, 0.48, t.slate, 0.154);
     const lamp = u + s * 0.35;
@@ -202,25 +212,75 @@ export function dockFrame(glass, f, x, half) {
     panel(lamp - 0.068, lamp + 0.068, 2.887, 3.254, t.lintel, 0.193, t.shop);
   }
   band(x - w, x + w, 0.068, 0.176, 0.213, t.tires);
+  band(x - half, x + half, 3.73, 3.89, 0.343, t.tires, 0.12);
   band(x - half - 0.22, x + half + 0.22, 4.067, 4.189, 0.662, t.awnings[2], 0.572);
+}
+
+// Fold the blades out from a dark backing. The centre post and side
+// channels cover their ends both on the roof and in the brick court.
+function intake(mass, { panel, band, rect }, x, y, half) {
+  const l = x - half, r = x + half;
+  panel(l, r, y, y + 1.07, t.recess, 0.056);
+  for (let j = 0; j < 6; j++) {
+    const h = y + 0.04 + j * 0.168;
+    mass.loft(rect(l, r, 0.205, 0.152), rect(l, r, 0.102, 0.049),
+      h, h + 0.104, t.silver, { cap: true, soffit: true });
+  }
+  for (const u of [l, x, r]) band(u - 0.04, u + 0.04, y, y + 1.07, 0.226, t.slate);
+  band(l - 0.11, r + 0.11, y - 0.09, y, 0.269, t.cornice);
+  band(l - 0.11, r + 0.11, y + 1.07, y + 1.17, 0.247, t.lintel);
+}
+
+// A staff entrance faces the apron beside the loading bays. Hang the
+// hood from the wall so that there are no posts or steps on the paving.
+export function serviceCourt(mass, f, entry) {
+  const { band, panel, rect, length: w } = f;
+  if (!entry) {
+    intake(mass, f, w / 2, 4.06, 1.65);
+    return;
+  }
+  const x = w * 0.75;
+  for (const u of [w / 4, x]) intake(mass, f, u, 4.06, 1.4);
+  panel(x - 1.12, x + 1.12, 0.032, 2.62, t.recess, 0.07);
+  for (const s of [-1, 1]) {
+    const leaf = x + s * 0.51, jamb = x + s * 1.08, pull = x + s * 0.128;
+    band(jamb - 0.061, jamb + 0.061, 0.034, 2.62, 0.19, t.silver);
+    panel(leaf - 0.49, leaf + 0.49, 0.068, 2.49, t.slate, 0.104, t.awnings[2]);
+    panel(leaf - 0.446, leaf + 0.446, 0.11, 0.41, t.silver, 0.12);
+    panel(leaf - 0.27, leaf + 0.27, 1.29, 2.18, t.tires, 0.125);
+    panel(leaf - 0.22, leaf + 0.22, 1.34, 2.13, t.windows[2], 0.14, t.sky);
+    band(pull - 0.029, pull + 0.029, 0.93, 1.39, 0.189, t.silver, 0.1);
+    const stay = d => rect(jamb - 0.029, jamb + 0.029, d, d - 0.06);
+    mass.loft(stay(1.16), stay(0.071), 2.97, 3.76, t.slate);
+    band(jamb - 0.08, jamb + 0.08, 3.66, 3.84, 0.106, t.silver);
+  }
+  band(x - 1.14, x + 1.14, 2.51, 2.64, 0.194, t.silver);
+  band(x - 1.44, x + 1.44, 2.81, 2.96, 1.32, t.awnings[2]);
+  band(x - 1.49, x + 1.49, 2.96, 3.04, 1.37, t.lintel);
+  band(x - 0.52, x + 0.52, 2.76, 2.81, 0.79, t.shop, 0.56);
 }
 
 // The clerestory sits behind the street parapet. Shallow folded hoods
 // subdivide the long glazed strips, with intake blades at the short ends.
-export function clerestory({ length: w, band, panel }, end) {
+export function clerestory(mass, f, end) {
+  const { length: w, band, rect } = f;
   if (end) {
-    for (const x of [w * 0.25, w * 0.75]) {
-      panel(x - 2.1, x + 2.1, 6.49, 7.56, t.recess, 0.056);
-      for (let j = 0; j < 6; j++) {
-        const h = 6.53 + j * 0.168;
-        band(x - 2.06, x + 2.06, h, h + 0.071, 0.19, t.silver);
-      }
-    }
+    for (const x of [w * 0.25, w * 0.75]) intake(mass, f, x, 6.49, 2.1);
   } else {
+    const pitch = (w - 2) / 8;
     band(0.7, w - 0.7, 6.44, 6.54, 0.27, t.slate);
     for (let i = 0; i <= 8; i++) {
-      const x = 1 + (w - 2) * i / 8;
+      const x = 1 + pitch * i;
       band(x - 0.08, x + 0.08, 6.5, 7.73, 0.24, t.lintel);
+    }
+    for (let i = 0; i < 8; i++) {
+      const x = 1 + pitch * i;
+      const l = x + 0.07, r = x + pitch - 0.07;
+      mass.loft(rect(l, r, 0.48, 0), rect(l, r, 0.14, 0), 7.56, 7.71, t.silver, { soffit: true });
+      band(l, r, 7.49, 7.56, 0.48, t.slate, 0.41);
+      for (const u of [x + pitch / 3, x + 2 * pitch / 3]) {
+        band(u - 0.034, u + 0.034, 6.54, 7.56, 0.129, t.silver);
+      }
     }
   }
 }
@@ -230,6 +290,7 @@ export function clerestory({ length: w, band, panel }, end) {
 export function postalReturn(mass, { band, rect, length }) {
   band(0, length, 5.73, 5.85, 0.17, t.masonry[1]);
   band(0, length, 5.85, 5.91, 0.24, t.bronze);
+  for (let x = 8; x < length; x += 8) band(x, x + 0.16, 0.38, 5.89, 0.1, t.bronze);
   for (let x = 8; x < length - 1; x += 16) {
     band(x - 0.04, x + 0.2, 0.29, 5.14, 0.244, t.bronze);
     for (const h of [0.45, 2.25, 4.65]) band(x - 0.085, x + 0.245, h, h + 0.083, 0.27, t.roofs[1]);

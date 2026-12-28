@@ -9,7 +9,7 @@ import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
 import { displayFrame } from './MarinerCorner.js';
 import { displayBay, marinerBays, marinerEntry, pairedSills } from './MarinerShops.js';
-import { clerestory, dockFrame, postalFront, postalReturn, shutter } from './PostalHall.js';
+import { clerestory, dockFrame, postalFront, postalReturn, serviceCourt, shutter } from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, face, lights, sash, storefront, windowBay } from './StreetFront.js';
 import { chapelFront, chapelLight, chapelRoof } from './WoodChapel.js';
@@ -77,9 +77,9 @@ function postalHall(shops, { glass, decks }, r) {
         loadingDoor(f, x, 1.88);
         dockFrame(glass, f, x, 1.88);
       }
-    } else if (i === 6) {
+    } else if (i <= 6) {
       postalReturn(shops.mass, f);
-      for (let x = 8; x < w; x += 8) band(x, x + 0.16, 0.38, 5.89, 0.1, bronze);
+      if (i === 0 || i === 3) serviceCourt(shops.mass, f, i === 3);
     }
   });
   const front = face(shops.mass, r[16], r[17]);
@@ -90,7 +90,7 @@ function postalHall(shops, { glass, decks }, r) {
   const court = face(shops.mass, r[18], r[19]);
   for (const x of [14, 45]) airBank(shops.mass, court, x, 17, 6.3, 2);
   around(shops.mass, upper, (f, i) => {
-    clerestory(f, i % 2);
+    clerestory(shops.mass, f, i % 2);
     if (i % 2 === 0) lights(glass, f, 1, f.length - 1, 6.53, 7.56, 24, slate);
     f.band(-0.23, f.length + 0.23, 7.71, 8.02, 0.26, precast, -0.33);
   });
