@@ -846,11 +846,57 @@ if (only.includes('norfolk')) {
         h.open(true);
         const topped = { ...read(), ...where() };
         h.open(false);
-        return { first, shut, second, left, later, topped, kept: game.missions.state.hud.left ?? null };
+        const kept = game.missions.state.hud.left ?? null;
+        // A row can have left the list by the time it's opened again: what's found may be forgotten, and what the pack
+        // gives no hint for then has no name, and isn't listed. The list is left at a row in the middle of it, a little
+        // of that row off the top; then that row, and some of those by it, are taken out of what the list is given.
+        const given = h.rows;
+        const ids = () => [...list.querySelectorAll('.mh-row')].map((r) => r.dataset.id);
+        const away = (gone) => {
+          h.rows = given;
+          h.open(true);
+          const all = ids(), at = Math.floor(all.length / 2);
+          const row = (id) => [...list.querySelectorAll('.mh-row')].find((r) => r.dataset.id === id);
+          list.scrollTop += row(all[at]).getBoundingClientRect().top - list.getBoundingClientRect().top + 6;
+          const was = where();
+          h.open(false);
+          const out = new Set(gone(all, at));
+          h.rows = () => given().filter((r) => !out.has(r.id));
+          const kept = game.missions.state.hud.left ?? null;
+          let threw = null;
+          try {
+            h.open(true);
+          } catch (e) {
+            threw = String(e);
+          }
+          const now = where(), l = list.getBoundingClientRect(), r = now.id ? row(now.id).getBoundingClientRect() : null;
+          const says = { at: all[at], under: all[at + 1], under2: all[at + 2], over: all[at - 1], was, kept, now, whole: !!r && r.top >= l.top - 1 && r.bottom <= l.bottom + 1, rows: ids().length, marked: list.querySelectorAll('.mh-row.latest').length, threw };
+          list.scrollTop = 0;
+          h.open(false);
+          h.rows = given;
+          return says;
+        };
+        const gone = {
+          one: away((all, at) => [all[at]]),
+          under: away((all, at) => [all[at], all[at + 1]]),
+          both: away((all, at) => [all[at], all[at + 1], all[at - 1]]),
+          all: away((all) => all),
+        };
+        return { first, shut, second, left, later, topped, kept, gone, after: game.missions.state.hud.left ?? null };
       });
       check('[norfolk] the list, opened while what a toast last said is fresh, has that row marked and in view: the first of the missions whose turn has come, a little lighter than the rest; shut, nothing is marked; opened again, it still is', fresh.first.id === 'full-circle' && fresh.first.state === 'full-circle' && fresh.first.marked === 1 && fresh.first.inside && fresh.first.lit !== fresh.first.plain && fresh.shut === null && fresh.second.id === 'full-circle', JSON.stringify(fresh));
       check('[norfolk] scrolled halfway down, shut, and opened later: nothing’s marked, and the list is where it was left, the same row at the same place in it', fresh.later.state === null && fresh.later.marked === 0 && fresh.left.top > 100 && !!fresh.left.id && fresh.later.id === fresh.left.id && Math.abs(fresh.later.off - fresh.left.off) <= 1, JSON.stringify({ left: fresh.left, later: { id: fresh.later.id, off: fresh.later.off, top: fresh.later.top, marked: fresh.later.marked } }));
       check('[norfolk] left at its top and shut, it opens from the top, and nothing of where it was is kept', fresh.topped.top === 0 && fresh.topped.marked === 0 && fresh.kept === null, JSON.stringify({ topped: { id: fresh.topped.id, off: fresh.topped.off, top: fresh.topped.top }, kept: fresh.kept }));
+      {
+        const g = fresh.gone;
+        // (Left at a row with 6px of it off the top; what the list opens at instead has none of it off the top.)
+        const leftAt = (c) => !!c.at && c.was.id === c.at && Math.abs(c.was.off + 6) <= 1 && c.kept === c.at && !c.threw;
+        const opensAt = (c, id) => leftAt(c) && !!id && c.now.id === id && Math.abs(c.now.off) <= 1 && c.whole && c.marked === 0;
+        const brief = (c) => ({ at: c.at, was: c.was, now: c.now, whole: c.whole, marked: c.marked, rows: c.rows, threw: c.threw });
+        check('[norfolk] the row the list was left at has gone from it: it opens at the row that was under that one, all of it, at the top of the list’s window, with nothing marked', opensAt(g.one, g.one.under), JSON.stringify({ under: g.one.under, ...brief(g.one) }));
+        check('[norfolk] with that one gone as well, it’s the row that was over it; and with the rows on both sides gone, the next one down', opensAt(g.under, g.under.over) && opensAt(g.both, g.both.under2), JSON.stringify({ over: g.under.over, one: brief(g.under), under2: g.both.under2, both: brief(g.both) }));
+        check('[norfolk] and with no row left at all it’s the list from the top, and nothing goes wrong; the rows back, nothing of all that is kept', leftAt(g.all) && g.all.rows === 0 && g.all.now.id === null && g.all.now.top === 0 && fresh.after === null, JSON.stringify({ ...brief(g.all), after: fresh.after }));
+      }
     }
 
     // The list.
@@ -1746,6 +1792,52 @@ if (only.includes('norfolk')) {
       return rows;
     };
     await put(page, 30, 78, 300);
+    // What's found being forgotten is how a row leaves the list: a place or an Easter egg that the pack gives no hint
+    // for has no name again, and is counted, not listed. So the list is left at such a row (an Easter egg: a place the
+    // walker stands in would be found again on the spot), and that one find is forgotten. The forgetting doesn't lose
+    // the reader's place: opened after, the list is at the row that was under it.
+    const leaving = await page.evaluate(() => {
+      const h = game.missions.hud, list = document.querySelector('.mh-list');
+      const quiet = () => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0;
+      for (let i = 0; i < 12 && !quiet(); i++) h.update(12.5);
+      h.update(12.5);
+      h.open(false);
+      h.open(true);
+      const hintless = new Set(game.missions.pack.entries.filter((e) => e.kind === 'egg' && !e.hint).map((e) => e.id));
+      const rows = [...list.querySelectorAll('.mh-row')], all = rows.map((r) => r.dataset.id);
+      const off = (row) => Math.round(row.getBoundingClientRect().top - list.getBoundingClientRect().top);
+      // (The first of them that the list can be scrolled to the top of its window for, with a row under it.)
+      let at = -1;
+      for (const [i, row] of rows.entries()) {
+        if (!hintless.has(all[i]) || !rows[i + 1]) continue;
+        list.scrollTop += off(row) + 6;
+        if (off(row) === -6) {
+          at = i;
+          break;
+        }
+      }
+      const out = { at, id: all[at] ?? null, under: all[at + 1] ?? null, off: at >= 0 ? off(rows[at]) : null, rows: all.length };
+      h.open(false);
+      return { ...out, kept: game.missions.state.hud.left ?? null };
+    });
+    if (leaving.id) await page.evaluate((id) => game.missions.reset([id]), leaving.id);
+    await sleep(400);
+    const stayed = await page.evaluate(() => {
+      const h = game.missions.hud, list = document.querySelector('.mh-list');
+      const kept = game.missions.state.hud.left ?? null;
+      h.open(true);
+      const l = list.getBoundingClientRect(), rows = [...list.querySelectorAll('.mh-row')];
+      const row = rows.find((r) => r.getBoundingClientRect().bottom > l.top + 1), r = row?.getBoundingClientRect();
+      const out = { kept, id: row?.dataset.id ?? null, off: r ? Math.round(r.top - l.top) : null, whole: !!r && r.top >= l.top - 1 && r.bottom <= l.bottom + 1, says: row?.querySelector('.mh-name').textContent ?? null, listed: rows.map((x) => x.dataset.id), marked: list.querySelectorAll('.mh-row.latest').length, top: Math.round(list.scrollTop), count: document.querySelector('.mh-count').textContent };
+      list.scrollTop = 0;
+      h.open(false);
+      return out;
+    });
+    check(
+      '[norfolk] one Easter egg is forgotten while the list is left at its row, and it has no name again and no row: the place in the list is kept, and it opens at the row that was under it, all of it, at the top of the list’s window',
+      leaving.at >= 0 && leaving.off === -6 && leaving.kept === leaving.id && stayed.kept === leaving.id && !stayed.listed.includes(leaving.id) && stayed.listed.length === leaving.rows - 1 && stayed.id === leaving.under && Math.abs(stayed.off) <= 1 && stayed.whole && stayed.marked === 0 && stayed.top > 100,
+      JSON.stringify({ left: { id: leaving.id, off: leaving.off, under: leaving.under, rows: leaving.rows }, kept: stayed.kept, now: { id: stayed.id, says: stayed.says, off: stayed.off, whole: stayed.whole, top: stayed.top, rows: stayed.listed.length, count: stayed.count } }),
+    );
     await page.evaluate(() => game.missions.reset());
     await sleep(400);
     // Two steps of the way down to the river, which is then the furthest along; and then the dome, the first of the
@@ -2409,6 +2501,39 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
     const again = await reading();
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-list-left.png`) });
     check(`[${tag}] the list scrolled most of the way down, shut with a tap and opened with another: it’s where it was left, the same row at the same place in it, with nothing marked`, left.open && left.top > 200 && !!left.id && again.open && again.id === left.id && Math.abs(again.off - left.off) <= 1 && again.marked === 0, JSON.stringify({ left, again }));
+    // And should that row have left the list by the next tap (what's found can be forgotten, and what the pack gives no
+    // hint for then has no name), it's the row that was under it that the list opens at: all of it, at the top of the few
+    // rows there's room for here. (Or as far down as the other was, where that one had its part's heading over it: the
+    // heading is still over this one.)
+    const order = await page.evaluate(() => [...document.querySelectorAll('.mh-list .mh-row')].map((r) => r.dataset.id));
+    const nextRow = order[order.indexOf(again.id) + 1] ?? null;
+    await page.tap('.mh-chip');
+    await page.waitForFunction(() => !game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+    await page.evaluate((id) => {
+      const h = game.missions.hud;
+      window.__given = h.rows;
+      h.rows = () => window.__given().filter((r) => r.id !== id);
+    }, again.id);
+    await page.tap('.mh-chip');
+    await page.waitForFunction(() => game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+    await sleep(350);
+    const near = await reading();
+    const nearBox = await page.evaluate((id) => {
+      const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect(), rows = [...list.querySelectorAll('.mh-row')];
+      const r = rows.find((x) => x.dataset.id === id)?.getBoundingClientRect();
+      return { listed: rows.map((x) => x.dataset.id), top: r ? Math.round(r.top - l.top) : null, foot: r ? Math.round(l.bottom - r.bottom) : null, list: Math.round(l.height) };
+    }, nextRow);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-list-gone.png`) });
+    // (The rows as they were, and the list open again, as what follows has it.)
+    await page.evaluate(() => {
+      const h = game.missions.hud;
+      h.open(false);
+      h.rows = window.__given;
+      delete window.__given;
+      h.open(true);
+    });
+    await sleep(150);
+    check(`[${tag}] the row it was left at gone from the list by the next tap: it opens at the row that was under it, all of it, at the top of the list’s window or as far down it as the other was, with nothing marked`, !!nextRow && !!again.id && !nearBox.listed.includes(again.id) && near.open && near.id === nextRow && Math.abs(near.off - Math.max(0, again.off)) <= 1 && nearBox.foot >= -1 && near.marked === 0, JSON.stringify({ left: again.id, was: again.off, under: nextRow, near, box: { top: nearBox.top, foot: nearBox.foot, list: nearBox.list } }));
     await page.evaluate(() => ((l) => (l.scrollTop = 0))(document.querySelector('.mh-list')));
     await sleep(150);
     // More than one pill. A place of the game's own can offer a second key (world/Explore.js: a spot's `alt`, as a

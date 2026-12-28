@@ -19,6 +19,12 @@ import { Finishes, pace, rerun, taken } from './finish.js';
  * it show at once on a phone, and a reader's place in it is a long way from its top. Left at its
  * top, or never opened, it's the list from the top. That's for the visit, and isn't kept.
  *
+ * A row can leave the list: what's found may be forgotten, and a place or an Easter egg that the
+ * pack gives no hint for has no name again, and is counted, not listed. If that's the row the
+ * list was left at, it opens at the nearest row that was in the list with it and still is: the
+ * one under it before the one over it, since that one was in view with it. That row is whole at
+ * the top of the list's window (or as far down it as the other was). None of them left: the top.
+ *
  * On a phone the game's own action pills (ui/TouchControls.js: an "F" for whatever its prompt is
  * offering, this module's own Easter eggs among them) are stacked over the run button, and with the
  * phone on its side that's where the open list ends. They aren't ours to move, they come and go
@@ -517,8 +523,8 @@ export class Hud {
   /** What's found was forgotten (Missions.js: reset): nothing's finished after all. */
   forget() {
     if (this.finishes.clear()) this._line();
-    // (…and the list is another list: nobody's place in it is kept.)
-    this._left = null;
+    // (Where the list was left is kept. Most of it is the same list, and if the row it was left at has gone with what
+    // was forgotten, it opens at the nearest that's still there: open().)
   }
 
   // ------------------------------------------------------------------ the list
@@ -617,27 +623,36 @@ export class Hud {
       return;
     }
     // (The row it was left at may have more or less to say by now, or other rows over it may: it's the row that's put
-    // back where it was, not a number of pixels. A row that's no longer in the list: from the top.)
-    const left = !fresh && this._left && [...this.list.querySelectorAll('.mh-row')].find((r) => r.dataset.id === this._left.id);
+    // back where it was, not a number of pixels.)
     this.list.scrollTop = 0;
-    if (left) this.list.scrollTop = left.getBoundingClientRect().top - l.top - this._left.off;
+    if (fresh || !this._left) return;
+    const rows = new Map([...this.list.querySelectorAll('.mh-row')].map((r) => [r.dataset.id, r]));
+    // (A row that's no longer in the list: the nearest that was in it then and is in it now. That one wasn't being
+    // read, so it's all of it that's shown: none of it off the top, as the other may have been.)
+    const id = [this._left.id, ...this._left.by].find((i) => rows.has(i));
+    if (!id) return;
+    const off = id === this._left.id ? this._left.off : Math.max(0, this._left.off);
+    this.list.scrollTop = rows.get(id).getBoundingClientRect().top - l.top - off;
   }
 
   /**
-   * Where the open list is at: the first row with any of it in view, and how far down the list's
-   * window that row's top is (px; less than nought when part of it is off the top). null at the
-   * list's top. Asked of a list that can't be measured (the whole HUD has been put away), it's
-   * where it was last known to be.
+   * Where the open list is at: the first row with any of it in view (`id`), and how far down the
+   * list's window that row's top is (`off`, px; less than nought when part of it is off the top).
+   * And `by`: every other row there is, nearest to that one first, for a time when that one's gone
+   * (open()). Of two as near, the one under it comes first: it was in view with it, and the one
+   * over it wasn't. null at the list's top. Asked of a list that can't be measured (the whole HUD
+   * has been put away), it's where it was last known to be.
    */
   _where() {
     const l = this.list.getBoundingClientRect();
     if (this.list.hidden || !l.height) return this._left ?? null;
     if (this.list.scrollTop < 1) return null;
-    for (const row of this.list.querySelectorAll('.mh-row')) {
-      const r = row.getBoundingClientRect();
-      if (r.bottom > l.top + 1) return { id: row.dataset.id, off: r.top - l.top };
-    }
-    return null;
+    const rows = [...this.list.querySelectorAll('.mh-row')];
+    const at = rows.findIndex((row) => row.getBoundingClientRect().bottom > l.top + 1);
+    if (at < 0) return null;
+    const by = [];
+    for (let d = 1; d < rows.length; d++) for (const i of [at + d, at - d]) if (rows[i]) by.push(rows[i].dataset.id);
+    return { id: rows[at].dataset.id, off: rows[at].getBoundingClientRect().top - l.top, by };
   }
 
   /** Which row is marked in the open list as what was last said (an entry's id, or null): where it lies, with no scrolling under a reader. */
@@ -784,7 +799,8 @@ export class Hud {
       // above the game's hint to drag, until the first drag. null: it says it all.)
       lines: this._kept?.lines ?? null,
       // (Where the list was left when it was last shut, which is where it opens: the id of the row that was first in
-      // view, or null for the top.)
+      // view, or null for the top. A row that's left the list since is still what's kept: the list opens by the
+      // nearest to it.)
       left: this._left?.id ?? null,
       // (The row that's marked in the open list as what a toast last said: an entry's id.)
       latest: this.list.hidden ? null : (this.list.querySelector('.mh-row.latest')?.dataset.id ?? null),
