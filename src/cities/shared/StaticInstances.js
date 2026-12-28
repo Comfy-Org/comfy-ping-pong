@@ -218,7 +218,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
     const y = lod?.includeHeight && Number.isFinite(position?.y) ? position.y : null;
     const clip = clipperFor(view), clipSun = clipperFor(shadow);
     const sunRevision = revision !== undefined && clipSun !== clipMask ? pass.sunRevision : undefined;
-    const fixedSunAndPosition = watched && sunRevision !== undefined && preparedRevision >= pass.positionChangedAt;
+    const samePosition = watched && preparedRevision >= pass.positionChangedAt;
     let shadowOnly;
     for (const batch of batches) {
       const { mesh, colors, boxes, runs, blocks } = batch;
@@ -247,13 +247,24 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       // Only the last instance to narrow the search matters. If it was
       // camera-visible, losing other casters cannot make the tier coarser.
       const reuseLOD = reusePrefix && batch.cameraCount > 0 &&
-        (!batch.shadowSelectedLOD || batch.level === batch.coarsest);
-      // Turning in place cannot remove a caster from an unchanged light.
-      // Start at its tier, but still let newly visible instances demand more detail.
-      let shadowSelectedLOD = fixedSunAndPosition && batch.shadowSelectedLOD && useShadow &&
-        batch.sunRevision === sunRevision && batch.totalCount > 0;
+        (!batch.shadowLODBox || batch.level === batch.coarsest);
+      // An unchanged light still submits the same caster after a turn.
+      // After translation, one box inside the outward near radius proves
+      // the finest tier is still needed. A miss leaves the full search intact.
+      let shadowLODBox = null;
+      if (batch.shadowLODBox && watched && useShadow && sunRevision !== undefined &&
+          batch.sunRevision === sunRevision && batch.totalCount > 0) {
+        if (samePosition) shadowLODBox = batch.shadowLODBox;
+        else if (position && batch.level === 0 && batch.coarsest) {
+          // A shared mid mesh keeps near geometry through the far boundary.
+          let tier = 1;
+          while (levels && tier < levels.length && levels[tier] === levels[0]) tier++;
+          const near = detailRadius(tier, 0, lod);
+          if (distanceToBox(batch.shadowLODBox, position, y, near) <= near) shadowLODBox = batch.shadowLODBox;
+        }
+      }
       let level = position ? batch.coarsest : 0;
-      if (level && (reuseLOD || shadowSelectedLOD)) level = batch.level;
+      if (level && (reuseLOD || shadowLODBox)) level = batch.level;
       let radius;
       let block, blockDistance = 0;
       let count = 0, casters = 0;
@@ -338,7 +349,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           if (level && runDistance <= radius) {
             const distance = distanceToBox(box, position, y, radius);
             while (level && distance <= radius) {
-              shadowSelectedLOD = hit < 0;
+              shadowLODBox = hit < 0 ? box : null;
               level = levels ? firstTier(levels, level - 1) : level - 1;
               radius = level && detailRadius(level, batch.level, lod);
             }
@@ -392,7 +403,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       // A near draw starts outward hysteresis even before compaction.
       // Hidden batches keep nominal thresholds until first submission.
       if (count && (levels || batch.pending)) {
-        batch.shadowSelectedLOD = shadowSelectedLOD;
+        batch.shadowLODBox = shadowLODBox;
         if (batch.level !== level) batch.level = level;
         if (levels && mesh.geometry !== levels[level]) mesh.geometry = levels[level];
       }
