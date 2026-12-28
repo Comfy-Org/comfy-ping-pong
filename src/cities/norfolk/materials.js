@@ -607,18 +607,44 @@ export function domeSkin() {
   if (!shell) {
     shell = canvasMap(3072, 1024, (g, w, h) => {
       const finish = g.createLinearGradient(0, 0, 0, h);
-      finish.addColorStop(0, '#e0ccb0');
-      finish.addColorStop(0.27, '#d8bf9c');
-      finish.addColorStop(0.89, '#cfb28e');
-      finish.addColorStop(1, '#dec8aa');
+      finish.addColorStop(0, '#d9c5ad');
+      finish.addColorStop(0.27, '#d2bda6');
+      finish.addColorStop(0.89, '#c3ac96');
+      finish.addColorStop(1, '#cbb69f');
       g.fillStyle = finish;
       g.fillRect(0, 0, w, h);
 
-      // Scatter overlapping patches in both directions. Regular rows
-      // read as concentric steps on the long, smooth slope. Broaden
-      // the footprint in UV space as the parallels contract overhead.
+      // Lapped runs of foam around the slope. Vary the reach of the
+      // spray and feather its edges. Wrap the last stroke of each run
+      // over the meridian and keep the lid clear at the top of the map.
       let seed = 1971;
       const random = () => (seed = Math.imul(seed, 16807) >>> 0) / 4294967296;
+      for (let y = 0.16 * h; y < h;) {
+        const pitch = 9 + random() * 12;
+        const reach = 1 / (0.1 + 0.9 * (y / h - 0.16) / 0.84);
+        const offset = random() * w;
+        const tone = 0.8 * (random() - 0.5);
+        for (let x = offset; x < offset + w;) {
+          const length = (28 + 78 * random()) * reach;
+          const top = y + 3 * Math.sin(12 * Math.PI * x / w) - 3;
+          const strength = tone + random() - 0.5;
+          const tint = strength > 0 ? '#fff3df' : '#745f56';
+          const lap = g.createLinearGradient(0, top, 0, top + pitch + 6);
+          lap.addColorStop(0, tint + '00');
+          lap.addColorStop(0.22, tint);
+          lap.addColorStop(0.78, tint);
+          lap.addColorStop(1, tint + '00');
+          g.fillStyle = lap;
+          g.globalAlpha = Math.abs(strength) * 0.16;
+          const width = Math.min(length, offset + w - x) + 2;
+          g.fillRect(x % w, top, width, pitch + 6);
+          if (x % w + width > w) g.fillRect(x % w - w, top, width, pitch + 6);
+          x += length;
+        }
+        y += pitch;
+      }
+
+      // Soften the courses with wider patches of uneven coverage.
       const passes = (count, size, strength) => {
         for (let i = 0; i < count; i++) {
           const x = random() * w, y = random() * h;
@@ -642,8 +668,8 @@ export function domeSkin() {
           if (x + width > w) patch(x - w);
         }
       };
-      passes(460, 42, 0.049);
-      passes(2300, 11, 0.061);
+      passes(460, 42, 0.095);
+      passes(2300, 11, 0.088);
       g.globalAlpha = 1;
       grain(g, w, h, 14);
     });

@@ -118,9 +118,6 @@ export function buildScopeArena(footprint, shadows) {
   const beam = intrados + 4.5;
   const seatR = beam - 0.13;
   const lip = beam + 1.62;
-  // Spring the coated shell inside the bearing. Leave the outer
-  // shoulder of the ring beam exposed between the roll and the lip.
-  const springR = beam - 1.56;
   const around = (r, a, y = 0) => [cx + Math.cos(a) * r, y, cz + Math.sin(a) * r];
   const step = Math.PI * 2 / BUTTRESSES;
   const solid = new Parts(), shade = new Parts(), trim = new Parts();
@@ -146,19 +143,9 @@ export function buildScopeArena(footprint, shadows) {
   // The concrete flares out beyond the fork heads. Keep the backing
   // inside the panel profile so it only shows in the radial joints.
   sweep(trim, [[R - 0.06, SOFFIT - 0.15], [R + 0.32, SOFFIT - 0.15], [R + 0.32, SOFFIT]]);
-  // The upturned edge beam and shell form opposite banks of the
-  // collector. Back the panel joints, then turn the coping down
-  // inside the trough. The floor meets the roll under the shell.
+  // Back the panel joints below the collector.
   sweep(trim, [[R + 0.19, SOFFIT], [beam - 0.15, SOFFIT],
     [lip - 0.65, RIM_Y - 0.46]]);
-  sweep(edges, [[lip - 0.16, RIM_Y - 0.14], [lip, RIM_Y - 0.1],
-    [lip, RIM_Y + 0.025], [lip - 0.06, RIM_Y + 0.08],
-    [lip - 0.32, RIM_Y + 0.08], [lip - 0.39, RIM_Y + 0.02],
-    [lip - 0.43, RIM_Y - 0.16]]);
-  sweep(trim, [[lip - 0.4, RIM_Y - 0.12], [lip - 0.49, RIM_Y - 0.28],
-    [lip - 0.58, RIM_Y - 0.36], [beam + 0.68, RIM_Y - 0.36]], 240);
-  sweep(edges, [[beam + 0.71, RIM_Y - 0.36], [beam + 0.55, RIM_Y - 0.31],
-    [springR + 0.66, RIM_Y - 0.27]], 240);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
@@ -208,7 +195,7 @@ export function buildScopeArena(footprint, shadows) {
     colliders.push({ minX: bx - rx, maxX: bx + rx, minZ: bz - rz, maxZ: bz + rz, name: 'wall' });
   }
 
-  const { mesh, top } = arenaDome(cx, cz, springR, RIM_Y, { sweep, trim, edges });
+  const { mesh, top } = arenaDome(cx, cz, lip, RIM_Y, { sweep, trim, edges });
   group.add(beds.mesh(ribbed(), 'Gallery planting walls'), leaves.mesh(galleryShrubs(), 'Gallery gardens'),
     flowers.mesh(planterFinish(), 'Gallery border planting'),
     mesh, edges.mesh(coping(), 'Rim and gallery coping'),
