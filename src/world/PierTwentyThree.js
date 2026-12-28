@@ -3,7 +3,7 @@
 // Elevations and furniture positions are estimates from the street photographs.
 import {warningPanel} from './CurbWarnings.js';
 import * as THREE from 'three';
-import {promenadePaving} from './PromenadePaving.js';
+import {promenadeAsphalt,promenadePaving} from './PromenadePaving.js';
 import {pierPoint as xy, pierCoordinates, reflectionBox} from './PierOne.js';
 import {pier19NorthCorner,freightFrontageShade} from './PierNineteen.js';
 import {quayCurbSection} from './PierSeventeen.js';
@@ -752,6 +752,88 @@ function greenwichRoutePanel(){
   return new THREE.MeshBasicMaterial({map,side:THREE.DoubleSide});
 }
 
+// Greenwich, inland side. Match the Pier 19 section at the splice and
+// taper to the narrower walk at the cruise terminal. Keep the overlap
+// in westSide for movement only. Both ends share a single paving edge.
+function inlandGreenwich(batch,ground,wall,solid,concrete,asphalt,green,paint,street,top){
+  const half=u=>1.90+.04*(u-end)/(join-end);
+  const edge=u=>west(u)+half(u);
+  const station=(u,d,h)=>{
+    const [x,z]=xy([u,edge(u)+d]);
+    return [x,h,z];
+  };
+  const finish=promenadePaving(concrete,wall(xy([end,edge(end)]),xy([join,edge(join)])));
+  const [u0,v0]=crossing.at(-1),[u1,v1]=crossing.at(-2);
+  const center=u0+(u1-u0)*(edge(u0)-v0)/(v1-v0);
+  const a=center-1.48,b=center+1.48,run=1.72,flare=1.04,toe=-.077;
+  const row=(u,rise)=>{
+    const h=y=>THREE.MathUtils.lerp(toe,y,rise);
+    // Maintain the south curb profile and shift the painted edge
+    // to bare asphalt before the Pier 27 joint.
+    const width=THREE.MathUtils.lerp(1.87,2.34,Math.min(1,(join-u)/32));
+    return [station(u,-2*half(u),top),station(u,-run,top),station(u,0,h(top)),
+      station(u,.15,h(top)),station(u,.19,h(.024)),station(u,.20,h(-.060)),
+      station(u,.25,h(-.086)),station(u,.47,toe),station(u,width,toe),
+      station(u,width+.32,street)];
+  };
+  const {walk,cap,face}=finish;
+  const cuts=[[end,1],[end+12,1],[a-flare,1],[a,0],[b,0],[b+flare,1],[join-32,1],[join,1]];
+  for(let i=1;i<cuts.length;i++){
+    const left=row(...cuts[i-1]),right=row(...cuts[i]);
+    const landing=cuts[i-1][1]===0 && cuts[i][1]===0;
+    const cycle=landing || i===1 ? asphalt : green;
+    const skin=landing ? walk : cap;
+    const materials=[walk,walk,skin,skin,landing?walk:face,concrete,concrete,cycle,asphalt];
+    // Put the diagonal of each flare from the ramp back to
+    // the outer curb end. The remainder stays level across the walk.
+    materials.forEach((mat,j)=>{
+      const [lo,hi]=cuts[i-1][1] ? [right,left] : [left,right];
+      ground.quad(mat,lo[j],lo[j+1],hi[j+1],hi[j]);
+    });
+    if(cycle===green){
+      const mark=([x,,z])=>[x,z];
+      batch.strip(paint,[mark(left[8]),mark(right[8])],.095,toe+.005);
+    }
+  }
+  // Fit the final three crossing bars to the level portions of
+  // the travel lane and cycle strip, clear of the sloping joint.
+  for(const d of [.62,1.83,3.36]){
+    const mark=(u,offset)=>station(u,offset,(d<2.34 ? toe : street)+.003);
+    const l=center-1.03,r=center+1.03;
+    batch.quad(paint,mark(l,d),mark(r,d),mark(r,d+.49),mark(l,d+.49));
+  }
+  const pad=[a+.08,b-.08].flatMap((u,i)=>(i?[-.73,-.13]:[-.13,-.73]).map(d=>[u,edge(u)+d]));
+  warningPanel(batch,pad.map(xy),(x,z)=>{
+    const [u,v]=pierCoordinates(x,z);
+    return toe+(top-toe)*(edge(u)-v)/run;
+  });
+  const divider=u=>xy([u,west(u)+7.25]);
+  for(let u=-783;u>=end;u-=12){
+    if(u<b && u+3>a)continue;
+    batch.strip(paint,[divider(u),divider(u+3)],.12,street+.006);
+  }
+
+  // Return the grass bank to the existing hill cut. The heights
+  // sample the terrain just behind v = -43, outside the public walk.
+  const bank=solid('#bfcca8');
+  bank.map=new THREE.TextureLoader().load(new URL('./textures/bocce-lawn.webp',import.meta.url).href);
+  bank.map.colorSpace=THREE.SRGBColorSpace;
+  bank.map.wrapS=bank.map.wrapT=THREE.RepeatWrapping;
+  bank.map.repeat.setScalar(.12);
+  bank.userData.groundTiling=true;
+  const crest=[[end,1.60],[-894,1.15],[-876,1.1],[-870,1.21],[-858,1.87],
+    [-852,1.86],[-846,1.77],[-840,1.62],[-834,1.28],[-828,1.08],[-822,1],[join,1]];
+  const foot=u=>station(u,-2*half(u),top);
+  const ridge=(u,y)=>station(u,-43-edge(u),y);
+  for(let i=1;i<crest.length;i++){
+    const [u,h]=crest[i-1],[v,k]=crest[i];
+    batch.quad(bank,foot(u),foot(v),ridge(v,k),ridge(u,h));
+    batch.quad(face,ridge(u,h-.20),ridge(v,k-.20),ridge(v,k+.07),ridge(u,h+.07));
+  }
+  for(const [u,h] of [crest[0],crest.at(-1)])
+    batch.triangle(face,foot(u),ridge(u,h),ridge(u,street));
+}
+
 export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving,buildings,project) {
   const m={concrete,iron:solid('#566462'),edge:solid('#b7b7ac'),globe:solid('#e2e4d8')};
   const fill=(mat,ring,y)=>ground.floor(mat,ring.map(xy),y);
@@ -832,9 +914,9 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     const across=(a,b)=>xy(a.map((v,i)=>v+(b[i]-v)*t));
     batch.strip(joint,[across(backLeft,backRight),across(north,south)],.024,top+.002);
   }
-  fill(concrete,westSide,top);
   const track=u=>-11.72-(u-join)*.0173;
-  fill(roads,quad(end,join,()=>-43,curb),-.088);
+  const asphalt=promenadeAsphalt(roads).street;
+  fill(asphalt,quad(end,join,u=>west(u)-1.86,curb),street);
   const bed=palmMedianPaving(paving,pier23Palms,{left:end,right:join,near:-24,far:-3});
   fill(bed,quad(end,join,u=>track(u)-7.95,u=>track(u)+4.3),-.080);
   const stripe=(mat,a,b,width,y)=>batch.strip(mat,[xy(a),xy(b)],width,y);
@@ -843,6 +925,7 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
   const green=roads.clone();green.color.set('#97e6c2').multiplyScalar(1.55);
   green.emissive.set('#244538');
   const paint=solid('#e0ddd2');
+  inlandGreenwich(batch,ground,wall,solid,concrete,asphalt,green,paint,street,top);
   const laneLine=u=>[u,curb(u)-1.92];
   const bikeLane=(a,b)=>fill(green,quad(a,b,u=>curb(u)-1.87,u=>curb(u)-.18),-.074);
   for(const [a,b] of cuts.slice(1)){
@@ -963,6 +1046,7 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
       const s=Math.min(j+.49,w.length);
       const [x,,z]=w.point(j,0,0),[u,v]=pierCoordinates(x,z);
       if(i===1 && v>curb(u))continue;
+      if(i===crossing.length-1 && v<west(u)+7)continue;
       if(i===1 && v>track(u)+4.3+.49){
         const mark=(d,side)=>w.point(d,street+.003,side);
         batch.quad(m.edge,mark(j,-1.03),mark(s,-1.03),mark(s,1.03),mark(j,1.03));

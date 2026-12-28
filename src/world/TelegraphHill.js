@@ -3,6 +3,7 @@
 // are estimated from the photographs. The shaft footprint is OSM way 28824850's
 // circular building part (11 m in diameter). The mapped ground elevation is 89 m.
 import * as THREE from 'three';
+import { pierCoordinates, pierPoint } from './PierOne.js';
 import canopy from './TelegraphHillCanopy.json';
 import { turned } from './WaterfrontFixtures.js';
 
@@ -98,6 +99,17 @@ export function buildTelegraphCanopy(parent, project, terrainAt) {
     const summit=Math.max(0,1-Math.hypot(east+1218,north-1238)/110);
     const height = 5.6+radius*(1.47+.44*Math.sin(phase)+1.25*summit);
     tree.position.set(x,terrainAt(east,north)-.45,z);
+    // The aerial samples describe crowns, not trunks. Keep the two
+    // crossed planes behind the inland walk along Pier 23, where the
+    // new Greenwich bank meets the hill at v = -43.
+    const [u,v]=pierCoordinates(x,z);
+    if(u>=-908 && u<=-780 && v>-44 && v< -27){
+      const limit=-34.08-(u+780)*.032-2.2-radius*1.13;
+      if(v>limit){
+        const [tx,tz]=pierPoint([u,limit]);
+        tree.position.set(tx,tree.position.y,tz);
+      }
+    }
     tree.rotation.y = phase;
     tree.scale.set(radius*(2.25+.4*summit),height,radius*(2.19+.4*summit));
     tree.updateMatrix();

@@ -367,8 +367,7 @@ function profiledBayEnd(batch,w,m,section,upstand=0){
   w.box(cast,shoulder,L-shoulder,5.92,eave,-.46,.13);
   w.box(m.cap,shoulder,L-shoulder,5.92,6.14,.13,.24);
   w.box(m.jamb,mid-3,mid+3,5.77,5.92,-.46,.16);
-  if(m.roller)m.roller(w,mid-3,mid+3,.28,5.77,-.42);
-  else w.panel(m.endDoor,mid-3,mid+3,.28,5.77,-.42);
+  w.panel(m.endDoor,mid-3,mid+3,.28,5.77,-.42);
   // Follow each rake with a projecting cap and a recessed shadow below.
   for(const i of [1,3,4,6]){
     const [a,lo]=section[i-1],[b,hi]=section[i];
@@ -1293,6 +1292,86 @@ function linkApron23(batch,wall,shed,m){
   batch.floor(m.paving,[...rear,rim23[0],rim19.at(-1)].map(xy),.05);
 }
 
+// Port survey §7, pp. 119–120. The bay end has six peaked piers
+// and a projecting gabled pavilion below the monitor. Estimate the
+// setbacks from the Coit view, keeping the outermost face on the apron.
+function bayPavilion23(w,m,section){
+  const L=w.length,mid=L/2,shoulder=section[2][0]*L;
+  const cast=wallSurface(w,m.cast,shedFinishMap(10.6,[
+    [0,'#565957'],[.66,'#b9bcb7'],[1.6,'#eeeae1'],[5.32,'#fffdf6'],
+    [5.95,'#8b918f'],[6.29,'#d9d6cd'],[6.52,'#fcfbf3'],[7.4,'#deded5'],
+    [8.25,'#eeeae3'],[9.33,'#c4c5be'],[10.6,'#91928e']],5));
+  const face=wallSurface(w,m.cap,m.concreteMap);
+  const left=mid-3,right=mid+3,head=5.86;
+  const spans=[[0,shoulder,0],[shoulder,L-shoulder,.51],[L-shoulder,L,0]];
+  for(const [a,b,d] of spans){
+    // Break the entire central wall for the door, including the base.
+    const fields=d ? [[a,left],[right,b]] : [[a,b]];
+    for(const [l,r] of fields){
+      w.box(cast,l,r,.05,head,-.46,d);
+      w.box(m.steel,l,r,.05,.42,-.04,d+.07);
+      w.box(face,l,r,.42,.67,-.04,d+.13);
+    }
+    w.box(cast,a,b,head,eave,-.46,d);
+    w.box(m.jamb,a,b,head,6.02,d-.07,d+.08);
+    w.box(face,a,b,6.02,6.29,d-.04,d+.22);
+  }
+  // Return each rake to the membrane. Fold the coping around the
+  // top and project its nose beyond a recessed horizontal shadow.
+  const rake=(i,d,rise)=>{
+    const [a,y]=section[i-1],[b,h]=section[i];
+    const at=(t,height,depth)=>w.point(t*L,height,depth);
+    const fold=(mat,p,q)=>{
+      const edge=(t,z,[dy,offset])=>at(t,z+rise+dy,d+offset);
+      w.batch.quad(mat,edge(a,y,p),edge(b,h,p),edge(b,h,q),edge(a,y,q));
+    };
+    w.batch.quad(cast,at(a,eave,d),at(b,eave,d),at(b,h+rise-.32,d),at(a,y+rise-.32,d));
+    fold(m.jamb,[-.32,0],[-.20,.08]);
+    fold(face,[-.20,.08],[-.14,.24]);
+    fold(m.cap,[-.14,.24],[0,.24]);
+    fold(m.cap,[0,.24],[0,-d-.24]);
+    fold(cast,[0,-d-.24],[-rise,-d-.24]);
+  };
+  rake(1,0,.40);
+  rake(3,.51,.49);
+  rake(4,.51,.49);
+  rake(6,0,.40);
+  // The intermediate piers follow the actual low pitch. The inner
+  // pair closes the step from the lean-to roof to the high gable.
+  for(const sign of [-1,1]){
+    for(const a of [.49,4.74,shoulder]){
+      const x=mid+sign*(mid-a),inner=a===shoulder;
+      const h=inner ? section[2][1]+.49 : eave+(section[1][1]-eave)*a/shoulder+.40;
+      const depth=inner ? .51 : 0;
+      const foot=inner ? .64 : .49;
+      w.box(face,x-foot,x+foot,.05,h+.08,-.38,depth+.28);
+      w.box(cast,x-foot+.13,x+foot-.13,.05,h+.08,depth+.26,depth+.47);
+      w.box(m.cap,x-.19,x+.19,.05,h+.08,depth+.46,depth+.54);
+      w.box(face,x-foot,x+foot,.05,1.01,depth+.27,depth+.55);
+      const peak=w.point(x,h+.52,depth+.13);
+      const rim=[[-foot,-.38],[foot,-.38],[foot,depth+.28],[foot-.13,depth+.28],
+        [foot-.13,depth+.47],[.19,depth+.47],[.19,depth+.54],[-.19,depth+.54],
+        [-.19,depth+.47],[.13-foot,depth+.47],[.13-foot,depth+.28],[-foot,depth+.28]]
+        .map(([u,d])=>w.point(x+u,h+.08,d));
+      rim.forEach((p,j)=>w.batch.triangle(m.cap,p,rim[(j+1)%rim.length],peak));
+    }
+  }
+  // Deep loading throat with a rolled curtain behind the concrete cheeks.
+  w.box(m.jamb,left,right,.05,head,-.54,-.48);
+  w.box(m.steel,left,right,5.47,head,-.47,.64);
+  w.box(m.jamb,left,right,5.38,5.47,-.47,.58);
+  for(const x of [left,right]){
+    w.box(m.steel,x-.13,x+.13,.05,head,-.47,.56);
+    w.box(face,x-.20,x+.20,.05,head,.54,.69);
+  }
+  m.roller(w,left+.12,right-.12,.19,5.38,-.32);
+  w.box(m.beam,left,right,.05,.19,-.47,.54);
+  const toe=(x,d,h)=>w.point(x,h,d);
+  w.batch.quad(m.cap,toe(left,.54,.19),toe(right,.54,.19),toe(right,1.21,.051),toe(left,1.21,.051));
+  for(const x of [left,right])
+    w.batch.triangle(m.beam,toe(x,.54,.19),toe(x,1.21,.051),toe(x,.54,.051));
+}
+
 // The north wall is visible from the café terrace. Section 7 of the Port
 // nomination records four enlarged openings here and three on the south.
 // Their stations and heights are estimated from the café and Coit Tower views.
@@ -1338,11 +1417,7 @@ export function buildPier23Shed(batch,wall,shed,solid,front){
   m.roller=roller23(batch,m.door,m.rollerMap);
   freightWall23(north,m,m.northCast);
   freightWall23(south,m,concrete(south,eave),true);
-  m.endWall=concrete(far,9.9);
-  m.bayEnd=(w,section)=>{
-    w.box(m.steel,0,w.length,.05,.28,-.46,.16);
-    profiledBayEnd(batch,w,m,section,.26);
-  };
+  m.bayEnd=(w,section)=>bayPavilion23(w,m,section);
   // The aerial puts the monitor at about one third of the span.
   // Intersect its north edge with the staggered return so the end
   // wall, rake and corner share a single vertex as the shed widens.
@@ -1386,14 +1461,33 @@ export function buildPier23Shed(batch,wall,shed,solid,front){
   felt.color.set('#bec1bd');
   const joint=m.roof.clone();
   joint.color.set('#a5acae');
+  // The Coit photograph shows transverse fields of replaced felt.
+  // Keep their contrast low on the newer light roof. Phase them from
+  // the bay end so the two low aisles align despite the north dogleg.
+  const courses=['#cecfc9','#e3e2db','#dbd8ce','#d5d6d2'].map(color=>{
+    if(color==='#e3e2db')return m.roof;
+    const mat=m.roof.clone();
+    mat.color.set(color);
+    return mat;
+  });
+  const pattern=[0,3,3,2,1,3,2,2,3,1,1,2,3,0,3,2,2,3,1];
   const sheets=(a,b,c,d,n)=>{
+    const length=Math.hypot(b[0]-a[0],b[2]-a[2]);
     const cuts=[0,.028];
     for(let j=1;j<n;j++)cuts.push(j/n-.003,j/n+.003);
     cuts.push(.972,1);
     for(let j=1;j<cuts.length;j++){
       const u=cuts[j-1],v=cuts[j];
-      batch.quad(j===1||j===cuts.length-1 ? felt : j%2 ? joint : m.roof,
-        mix(a,d,u),mix(b,c,u),mix(b,c,v),mix(a,d,v));
+      const p=mix(a,d,u),q=mix(b,c,u),r=mix(b,c,v),s=mix(a,d,v);
+      if(j%2 || n===4){
+        batch.quad(j===1||j===cuts.length-1 ? felt : j%2 ? joint : m.roof,p,q,r,s);
+        continue;
+      }
+      for(let k=0;k*doorPitch<length;k++){
+        const t=k*doorPitch/length,next=Math.min(1,(k+1)*doorPitch/length);
+        const mat=courses[pattern[k%pattern.length]];
+        batch.quad(mat,mix(q,p,t),mix(q,p,next),mix(r,s,next),mix(r,s,t));
+      }
     }
   };
   m.roofPitch=(i,a,b,c,d)=>{
