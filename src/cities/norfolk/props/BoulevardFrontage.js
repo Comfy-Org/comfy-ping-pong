@@ -1,0 +1,87 @@
+import { IcosahedronGeometry } from 'three';
+import { FRONTAGE } from '../materials.js';
+import { STREET } from '../landmarks/Podium.js';
+import { face } from '../landmarks/StreetFront.js';
+import { edgeFrame } from '../landmarks/Frontage.js';
+import { eastGutter } from './EastCorners.js';
+import { banks } from './WalkRuns.js';
+
+// West Virginia Beach Boulevard. The brick paving follows the splayed
+// entrance all the way to the glass. Two pale joints line up with the
+// outer jambs, leaving the whole width of the narrow sidewalk at grade.
+function shopApron({ ring }, { mass, shrubs, trees, shadows, clay }) {
+  const { point, length, rect, band } = face(mass, ring[2], ring[3]);
+  const x = length / 2;
+  clay.shape([point(-1.78, 1.96), point(-1.78, -1.68), point(length + 3.58, -1.68),
+    point(length + 3.58, 1.96)]);
+  for (const side of [-1, 1]) {
+    const u = x + side * 2.6;
+    band(u - 0.047, u + 0.047, 0, 0.012, 1.91, FRONTAGE.lintel, 0);
+  }
+  band(x - 1.34, x + 1.34, 0, 0.023, -1.39, FRONTAGE.silver, -1.61);
+  band(x - 1.31, x + 1.31, 0, 0.015, -1.28, FRONTAGE.recess, -1.39);
+
+  // The western planting cut is almost bare. The small tree at the
+  // other end sits back in the wider space between the two buildings.
+  const pit = (l, r, front, back) => {
+    const outline = rect(l, r, front, back);
+    mass.block(outline, { top: 0.013, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
+    mass.block(outline, { holes: [rect(l + 0.08, r - 0.08, front - 0.08, back + 0.08).reverse()],
+      base: 0.013, top: 0.032, tone: FRONTAGE.stationBrick, roof: FRONTAGE.masonry[2], edges: false });
+  };
+  pit(4.55, 6.61, 1.92, 1.48);
+  for (let j = 0; j < 4; j++) {
+    const [a, b] = point(5.59 + j * 0.17, 1.7 + 0.051 * Math.sin(j * 2));
+    const h = 0.11 + 0.042 * Math.sin(j * 2);
+    shrubs.add(new IcosahedronGeometry(1, 0).scale(0.17, h, 0.14), a, STREET + h * 0.71, b, j);
+    shadows.disc(a, STREET, b, 0.11, 0.19, 0.62);
+  }
+  pit(length + 0.38, length + 2.48, 0.21, -1.23);
+  const at = point(length + 1.49, -0.52);
+  trees.push({ id: 407402956, at, size: 0.47, clearance: 2.17 });
+}
+
+// The service drive approaches at a skew. Cut the asphalt at the back
+// of the concrete apron and flare the mouth only on the road side of
+// the flags. The existing 2.4 m through walk continues across the cut.
+function lotEntrance(bank, half, drive, { mass, borders, grass, crossingBed }) {
+  const at = (t, d) => bank.point(t, -half - d);
+  // A line of flush concrete pans follows the dropped curb. Taper
+  // the end stones in towards the scored field on the ramp.
+  const toe = [-1.47, -0.36, 0.67, 1.7, 2.73, 3.76, 4.96];
+  const back = [-0.84, -0.23, 0.76, 1.75, 2.74, 3.73, 4.44];
+  for (let i = 1; i < toe.length; i++) {
+    const slab = d => [at(toe[i - 1] + d, 0), at(toe[i] - d, 0),
+      at(back[i] - d, 0.48), at(back[i - 1] + d, 0.48)];
+    mass.loft(slab(0.004), slab(0.013), 0, 0.021, FRONTAGE.cornice, { cap: true });
+  }
+
+  // Round the two long grass islands into the parking aisle. Hold
+  // both returns behind the flags, clear of the pedestrian crossing.
+  const turns = [];
+  for (const sign of [-1, 1]) {
+    const p = (t, d) => at(2.5 + sign * t, d);
+    const rim = [p(2.54, 3.69), p(2.54, 4.35), p(2.63, 4.81),
+      p(2.89, 5.2), p(3.28, 5.46), p(3.74, 5.55), p(29.85, 5.55)];
+    grass.shape([...rim, p(29.85, 3.45), p(2.8, 3.45)]);
+    banks(mass, borders, rim, 0, [sign]);
+    turns.push(rim.slice(0, -1));
+  }
+  // Connect the flared mouth to the skewed drive, following
+  // both quarter circles up to their tangents.
+  const [, b, c] = drive.pts;
+  const axis = edgeFrame(b, c);
+  const edge = side => axis.point(axis.length, side * drive.width / 2);
+  crossingBed.shape([...turns[0], edge(-1), edge(1), ...turns[1].reverse()]);
+}
+
+export function boulevardFrontage(road, drive, shop, context) {
+  const { mass, shadows, drains } = context;
+  const bank = edgeFrame(road.pts[4], road.pts[5]);
+  shopApron(shop, context);
+  lotEntrance(bank, road.width / 2, drive, context);
+  // Keep the inlets off the drive and away from the shop threshold.
+  for (const [start, end, side] of [[5, 39, -1], [15, 39, 1]]) {
+    eastGutter(context, mass, shadows, drains, bank.point(start), bank.point(end), side, road.width);
+  }
+}

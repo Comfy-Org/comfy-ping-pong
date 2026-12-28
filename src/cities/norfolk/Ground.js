@@ -433,7 +433,7 @@ export class Ground {
     const edgePlates = northWalks(plan, avenues, mass, west.clay);
     memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
     edgePlates.push(...cornerPlates, ...market.plates, ...transit.plates, ...west.plates);
-    edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows));
+    edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows, west.clay, crossings.drains));
     edgePlates.push(...eastWalks(plan, avenues, mass, shrubs, shadows, crossings.drains));
     youngWalks(plan, avenues, mass, turf);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows, turf);

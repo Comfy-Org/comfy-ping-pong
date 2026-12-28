@@ -51,7 +51,11 @@ export function westBoulevard(road, path, { downtown, brick, grass, borders, lan
   const shop = pavedBank(1, 1, 3.3, 1, 25, 1.96, 2.4, false);
   pavedBank(1, 1, 25, 1, 45.74, 1.96, 2.4);
   pavedBank(1, 2, 2.98, 2, 19.37, 1.96, 2.4);
-  pavedBank(1, 3, 3.43, 4, 45, 1.3, 1.64);
+  // The shop has a continuous brick apron. Keep the concrete on
+  // either side and the uninterrupted line of stones along the street.
+  banks(mass, borders, [edge(3).point(3.43), pts[4], edge(4).point(45)], width, [1]);
+  flags(downtown, [offset(3, 3.43, 1, 1.3), offset(3, 30.3, 1, 1.3)], 1.64);
+  flags(downtown, [offset(4, 33.2, 1, 1.3), offset(4, 45, 1, 1.3)], 1.64);
   pavedBank(1, 4, 45, 4, 51.68, 1.3, 1.64, false);
   pavedBank(1, 5, 4.01, 5, 18.72, 1.96, 2.4);
   pavedBank(1, 6, 7.84, 7, 2.1, 2.04, 2.4);
@@ -87,7 +91,8 @@ export function westBoulevard(road, path, { downtown, brick, grass, borders, lan
   ]) {
     const { point, length } = edgeFrame(offset(i, from, side, 3.66), offset(i, from, side, 0.35));
     const centre = (to - from) / 2;
-    landings.push({ at: (t, d) => point(t, d + side * centre), length, width: to - from });
+    landings.push({ at: (t, d) => point(t, d + side * centre), length, width: to - from,
+      files: i === 4 ? 5 : 2 });
   }
 }
 

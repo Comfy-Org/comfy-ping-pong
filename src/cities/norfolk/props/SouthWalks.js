@@ -1,6 +1,7 @@
 import { FRONTAGE } from '../materials.js';
 import { boulevardRamps, salterWalk, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
+import { boulevardFrontage } from './BoulevardFrontage.js';
 import { southCourts } from './SouthCourts.js';
 import { sillStones } from './EastCorners.js';
 import { southCorners } from './SouthCorners.js';
@@ -95,7 +96,7 @@ function llewellyn(mass, cross, fork, island, { borders, crossingBed, landings }
   return plates;
 }
 
-export function southWalks(plan, { downtown, borders, landings, trees, walks, brick, grass, crossingBed }, mass, shrubs, shadows) {
+export function southWalks(plan, { downtown, borders, landings, trees, walks, brick, grass, crossingBed }, mass, shrubs, shadows, clay, drains) {
   const roads = new Map(plan.roads.map(r => [r.id, r]));
   const paths = new Map(plan.paths.map(p => [p.id, p.pts]));
   const path = id => paths.get(id);
@@ -120,7 +121,8 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   drive(20607676, west.slice(1, 10));
   drive(20589853, road(20589853).slice(-3));
   drive(753861668, road(753861668).slice(0, 3));
-  drive(649171767, road(649171767).slice(0, 3));
+  boulevardFrontage(roads.get(20607676), roads.get(649171767), plan.buildings.find(b => b.id === 407402956),
+    { mass, shrubs, trees, shadows, borders, clay, grass, crossingBed, drains });
   drive(927060639, road(927060639).slice(-3));
   drive(753861669, road(753861669).slice(-3));
   drive(649171763, road(649171763).slice(-3));
