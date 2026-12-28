@@ -62,6 +62,36 @@ function driveLining({ band }, centre, half, depth, bank) {
   }
 }
 
+// Joint the approach slab on the door axis. Keep the wearing surface
+// below the guide lines and end each run at the recessed drain frame.
+function portalFloor({ band }, l, r, floor, depth) {
+  const centre = (l + r) / 2;
+  const pitch = (depth - 0.8) / 4;
+  for (const [a, b] of [[l, centre], [centre, r]]) {
+    for (let i = 0; i < 4; i++) {
+      const start = 0.55 + i * pitch;
+      band(a + 0.012, b - 0.012, floor, floor + 0.006, -start - 0.012,
+        i % 2 ? roofs[3] : roofs[0], -start - pitch + 0.012);
+    }
+    band(a + 0.012, b - 0.012, floor, floor + 0.006, 0, cornice, -0.212);
+  }
+  // The two end rails pick up the removable castings. A dark break
+  // at each bearing separates adjacent sections across the opening.
+  band(l, r, floor, floor + 0.008, -0.212, tires, -0.55);
+  for (const d of [0.212, 0.514]) band(l, r, floor + 0.008, floor + 0.016, -d, silver, -d - 0.036);
+  const count = Math.round((r - l) / 1.1), span = (r - l) / count;
+  for (let i = 0; i < count; i++) {
+    const x = l + i * span;
+    for (const u of [x + 0.011, x + span - 0.046]) {
+      band(u, u + 0.035, floor + 0.008, floor + 0.016, -0.248, slate, -0.514);
+    }
+    for (let j = 1; j < 10; j++) {
+      const u = x + j * span / 10;
+      band(u - 0.022, u + 0.022, floor + 0.008, floor + 0.016, -0.261, roofs[1], -0.501);
+    }
+  }
+}
+
 // Bank has a narrow stone arch. The wider Freemason pair have a
 // suspended beam. All equipment stays inside the cut in the plinth.
 export function garagePortal(f, centre, half, depth, bank) {
@@ -100,14 +130,7 @@ export function garagePortal(f, centre, half, depth, bank) {
     band(guide - 0.048, guide + 0.048, floor, floor + 0.009, -0.683, lintel, -depth + 0.16);
   }
 
-  // A horizontal drain across the threshold, set behind the brick
-  // walk, then lamps and edge guards receding to the rolling grille.
-  band(l, r, floor, floor + 0.011, -0.25, tires, -0.509);
-  const slots = Math.round((r - l) / 0.104);
-  for (let j = 0; j < slots; j++) {
-    const x = l + (j + 0.5) * (r - l) / slots;
-    band(x - 0.022, x + 0.022, floor + 0.011, floor + 0.016, -0.269, roofs[1], -0.49);
-  }
+  portalFloor(f, l, r, floor, depth);
   for (const d of bank ? [1.52, 4.36, 7.15] : [2.7, 4.61, 6.53]) {
     const h = bank ? 3.51 : 3.95;
     band(centre - 1.24, centre + 1.24, h - 0.081, h, -d + 0.1, recess, -d - 0.1);

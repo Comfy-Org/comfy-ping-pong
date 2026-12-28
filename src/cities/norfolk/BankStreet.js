@@ -199,7 +199,22 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
   for (const [layer, pad] of [[kerbs, 0.32], [asphalt, 0]]) {
     layer.shape([...apron(-1, pad), ...apron(1, pad).reverse()]);
   }
+  // Splay the two files of concrete flags from the portal to the
+  // narrower asphalt drive. Leave the entire painted crossing clear.
+  const nose = walkX - 2.3, gate = gateX - 0.015;
+  const apronPoint = (t, side) => [gate + (nose - gate) * t,
+    gateZ + (walkZ - gateZ) * t + side * (2.35 + (throat - 2.35) * t)];
+  landings.push({ length: nose - gate, width: garage.width,
+    at: (t, d) => apronPoint(t / (nose - gate), -d / throat) });
   for (const side of [-1, 1]) {
+    const curb = (t, d) => {
+      const [x, z] = apronPoint(t, side);
+      return [x, z + side * d];
+    };
+    // End the raised stones in the brick margin. The last course
+    // slopes down before the tactile plates on the through walk.
+    const run = Array.from({ length: 4 }, (_, i) => d => curb(i / 3, d));
+    sidewalkCurb(mass, run, 0.29, false, true);
     const z = garage.pts[0][1] + side * throat;
     const local = (u, v) => street(z + side * v, -half - u);
     turn(local, radius);

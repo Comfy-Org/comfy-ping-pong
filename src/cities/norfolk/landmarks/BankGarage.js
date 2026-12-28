@@ -104,7 +104,7 @@ function bayScreens(mass, { band, rect }, left, right) {
 
 // Split the precast spandrels at their bearings. The framing and
 // lights sit behind the outer guard so the openings keep their depth.
-function deckBay({ band, panel }, left, right, top, rise) {
+function deckBay(mass, { band, rect, panel }, left, right, top, rise) {
   const mid = (left + right) / 2;
   for (let j = 0; j < 4; j++) {
     const y = 3.68 + j * 0.132;
@@ -113,8 +113,19 @@ function deckBay({ band, panel }, left, right, top, rise) {
   for (let k = 0; k <= 7; k++) {
     const y = top - (7 - k) * rise;
     if (k) {
-      for (const x of [left + 0.13, mid, right - 0.13]) {
-        panel(x - 0.018, x + 0.018, y - 0.53, y + 0.63, roofs[1], -0.077);
+      // Two precast panels bear between each pair of piers. Return
+      // the splayed underside into the beam and leave a recessed
+      // bed at each end, including under the top deck coping.
+      for (const a of [left, mid]) {
+        const l = a + 0.033, r = a + mid - left - 0.033;
+        const face = rect(l, r, -0.037, -0.126);
+        mass.loft(rect(l + 0.041, r - 0.041, -0.102, -0.126), face,
+          y - 0.372, y - 0.256, cornice);
+        mass.loft(face, face, y - 0.256, y + 0.582, precast);
+        mass.loft(face, rect(l, r, -0.068, -0.126), y + 0.582, y + 0.63, lintel);
+        band(l, r, y + 0.63, y + 0.713, 0.031, lintel, -0.676);
+        mass.loft(rect(l, r, 0.031, -0.676), rect(l + 0.021, r - 0.021, -0.014, -0.654),
+          y + 0.713, y + 0.759, lintel, { cap: true });
       }
       band(left, right, y - 0.472, y - 0.415, -0.094, roofs[1], -0.155);
       if (k < 7) {
@@ -147,8 +158,7 @@ function bays(mass, f, count, top, rise) {
     const y = top - (7 - k) * rise;
     if (k < 7) band(0, w, y - 0.39, y, -0.28, recess, -4.72);
     band(0, w, y - 0.54, y + 0.63, -0.12, cornice, -0.62);
-    panel(0, w, y - 0.27, y + 0.63, precast, -0.09);
-    band(0, w, y + 0.63, y + 0.75, -0.04, lintel, -0.66);
+    band(0, w, y + 0.63, y + 0.69, -0.065, cornice, -0.62);
     if (k < 7) band(0, w, y + 1.01, y + 1.09, -0.23, silver, -0.31);
   }
   for (let i = 0; i <= count; i++) {
@@ -168,7 +178,7 @@ function bays(mass, f, count, top, rise) {
     }
     if (i < count) {
       const right = Math.min(w - 0.51, (i + 1) * pitch);
-      deckBay(f, x + 0.51, right - 0.51, top, rise);
+      deckBay(mass, f, x + 0.51, right - 0.51, top, rise);
       bayScreens(mass, f, x + 0.51, right - 0.51);
       const mid = (x + right) / 2;
       band(mid - 0.24, mid + 0.24, 0, top - 0.4, -2.56, slate, -3.08);
@@ -236,8 +246,17 @@ function stair(mass, glass, formwork, footprint, top, rise, height) {
         band(0.93, w - 0.93, y, y + 0.062, 0.135, roofs[1], 0.04);
       }
     }
-    band(-0.18, w + 0.18, head - 0.33, head, 0.2, lintel, -0.33);
-    band(-0.42, w + 0.42, head, head + 0.16, 0.45, silver, -0.44);
+    // The square headhouse has a recessed shadow line above the
+    // glass. Turn the flared fascia and folded lip on common mitres.
+    const rim = (out, back) => [point(-out, out), point(w + out, out),
+      point(w + back, back), point(-back, back)];
+    const base = rim(0.19, -0.24), lip = rim(0.45, -0.44);
+    mass.loft(base, base, head - 0.33, head - 0.221, cornice, { cap: true, soffit: true });
+    mass.loft(rim(0.108, -0.24), rim(0.108, -0.24), head - 0.221, head - 0.161, slate);
+    mass.loft(base, rim(0.386, -0.24), head - 0.161, head, lintel, { soffit: true });
+    mass.loft(lip, lip, head, head + 0.111, slate, { soffit: true });
+    mass.loft(rim(0.476, -0.46), rim(0.435, -0.42), head + 0.111, head + 0.167,
+      silver, { cap: true, soffit: true });
   });
   const f = face(mass, footprint[0], footprint[1]);
   f.band(0.42, f.length - 0.42, head, head + 0.95, -0.67, cornice, -3.07);
