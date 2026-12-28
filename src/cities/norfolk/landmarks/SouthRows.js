@@ -34,13 +34,13 @@ export function rowRoof(shingles, ring, top, interval) {
 
 // Each entrance has its own hardware and lower panel. On the courts
 // the two leaves meet below a shared hip. Olney has single doors.
-export function rowEntry(mass, f, x, paired) {
+export function rowEntry(mass, f, x, paired, paint = t.bronze) {
   const { panel, band, rect } = f;
   for (const s of paired ? [-1, 1] : [1]) {
     const u = paired ? x + 0.69 * s : x;
     const y = paired ? 0.2 : 0.32, head = paired ? 2.29 : 2.19;
     panel(u - 0.39, u + 0.39, y, y + 0.67, t.recess, 0.124);
-    panel(u - 0.32, u + 0.32, y + 0.061, y + 0.609, t.bronze, 0.134);
+    panel(u - 0.32, u + 0.32, y + 0.061, y + 0.609, paint, 0.134);
     panel(u - 0.023, u + 0.023, paired ? 1.06 : 1.29, head, t.precast, 0.153);
     panel(u - 0.38, u + 0.38, 1.65, 1.705, t.precast, 0.156);
     const pull = u - s * 0.405;
@@ -48,12 +48,40 @@ export function rowEntry(mass, f, x, paired) {
   }
   for (const s of [-1, 1]) {
     const u = x + s * (paired ? 1.39 : 0.79);
+    if (paired) band(u - 0.08, u + 0.08, 2.13, 2.51, 0.11, t.bronze);
     const brace = d => rect(u - 0.049, u + 0.049, d, d - 0.118);
     mass.loft(brace(0.137), brace(0.98), 2.21, paired ? 2.68 : 2.75, t.bronze);
   }
   const u = paired ? x : x + 0.88;
   band(u - 0.086, u + 0.086, 1.73, 2.03, 0.17, t.slate);
   panel(u - 0.059, u + 0.059, 1.78, 1.98, t.shop, 0.178);
+}
+
+// Overlapping weatherboards follow the surveyed width all the way up
+// the gable. The boxed returns meet the long walls' two fascia bands.
+export function courtGable(mass, f, top) {
+  const { length: w, rect, band } = f;
+  const x = w / 2, eave = -0.1, peak = 1.82;
+  const course = (h, depth) => {
+    const half = x * (peak - h) / (peak - eave);
+    return rect(x - half, x + half, depth, 0.025);
+  };
+  for (let i = 0; i < 9; i++) {
+    const h = i * 0.2;
+    mass.loft(course(h, 0.108), course(h + 0.2, 0.054), top + h, top + h + 0.2,
+      t.precast, { soffit: true });
+  }
+  band(0, w, top - 0.17, top + 0.035, 0.17, t.lintel);
+  for (const side of [-1, 1]) {
+    const rake = u => rect(x + side * u - 0.2, x + side * u + 0.2, 0.26, -0.06);
+    mass.loft(rake(x), rake(0), top + eave, top + peak, t.lintel, { soffit: true, cap: true });
+    const end = x + side * (x - 0.25);
+    band(end - 0.55, end + 0.55, top - 0.28, top - 0.1, 0.32, t.lintel, -0.13);
+    band(end - 0.58, end + 0.58, top - 0.1, top + 0.04, 0.36, t.bronze, -0.15);
+  }
+  attic(f, top + 0.35, 0.18);
+  band(x - 0.7, x + 0.7, top + 0.065, top + 0.155, 0.29, t.lintel);
+  band(x - 0.68, x + 0.68, top + 1.07, top + 1.16, 0.25, t.lintel);
 }
 
 export function courtSash({ panel }, x, y, width, height) {

@@ -4,10 +4,11 @@ import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
 import { canopy, face, lights, sash, windowBay } from './StreetFront.js';
 import { chapelEntry, chapelLight, curvedCourse, display, loadingBay, steelSash, workshopHood } from './SouthShops.js';
-import { attic, courtSash, rainPipe, rowEntry } from './SouthRows.js';
+import { courtGable, courtSash, rainPipe, rowEntry } from './SouthRows.js';
 import { rowDoors } from './YoungTerrace.js';
 
 const { bronze, slate, stone, cornice, lintel, precast, masonry, recess, patina, windows, sky } = FRONTAGE;
+const courtPaint = [slate, patina, bronze, FRONTAGE.stationBrick];
 
 // Some retained OSM outlines extend past the survey circle. Fit the
 // bays between its intersections with each wall, allowing for the trim.
@@ -30,25 +31,34 @@ function span(mass, a, b) {
 
 // Both halves of each pair open onto the same branch off the court
 // walk. The hoods span the landing without columns in the walking line.
-function pair(mass, f, x, seed) {
-  const { panel, band, rect } = f;
-  rowEntry(mass, f, x, true);
+function pair(mass, glass, f, x, seed) {
+  const { panel, band, rect, point } = f;
+  const paint = courtPaint[seed % courtPaint.length];
+  rowEntry(mass, f, x, true, paint);
   band(x - 1.49, x + 1.49, 0, 0.065, 0.44, cornice);
+  band(x - 1.48, x + 1.48, 2.51, 2.66, 0.19, precast);
+  band(x - 0.11, x + 0.11, 0.07, 2.51, 0.12, lintel);
   for (const sign of [-1, 1]) {
     const t = x + sign * 0.69;
-    panel(t - 0.58, t + 0.58, 0.05, 2.55, lintel, 0.065);
-    panel(t - 0.5, t + 0.5, 0.06, 2.46, seed % 3 ? bronze : slate, 0.083);
-    panel(t - 0.38, t + 0.38, 1.06, 2.29, recess, 0.105, windows[1]);
-    panel(t - 0.38, t + 0.38, 1.65, 1.71, bronze, 0.12);
+    panel(t - 0.58, t + 0.58, 0.05, 2.51, lintel, 0.065);
+    panel(t - 0.5, t + 0.5, 0.06, 2.46, paint, 0.083);
+    panel(t - 0.42, t + 0.42, 1.02, 2.33, precast, 0.094);
+    glass.panel(point(t - 0.38), point(t + 0.38), 1.06, 2.29, windows[seed % 3], 0.105, sky);
   }
-  band(x - 1.65, x + 1.65, 2.66, 2.81, 1.13, lintel);
+  band(x - 1.65, x + 1.65, 2.66, 2.77, 1.13, lintel);
+  band(x - 1.69, x + 1.69, 2.77, 2.81, 1.17, slate);
   mass.loft(rect(x - 1.69, x + 1.69, 1.17, 0), rect(x - 0.83, x + 0.83, 0.14, 0),
     2.81, 3.38, slate, { cap: true });
+  // The folded seams run straight down the front slope between the hips.
+  for (const u of [x - 0.62, x, x + 0.62]) {
+    const fold = d => rect(u - 0.017, u + 0.017, d + 0.028, d - 0.012);
+    mass.loft(fold(1.17), fold(0.14), 2.81, 3.38, windows[1]);
+  }
 }
 
 function rowWall(mass, glass, detail, i, top, seed) {
   const { wall: f, start, end, length } = detail;
-  const { length: w, band, panel, rect } = f;
+  const { length: w, band, panel } = f;
   const light = (t, y, width, h) => {
     const x = t - start, half = width / 2;
     if (x < half + 0.15 || x > w - half - 0.15) return;
@@ -69,7 +79,7 @@ function rowWall(mass, glass, detail, i, top, seed) {
     for (const [j, t] of doors.entries()) {
       const x = t - start;
       if (x > 1.7 && x < w - 1.7 && [-1.7, 1.7].every(d => Math.hypot(...f.point(x + d, 1.2)) < 620)) {
-        pair(mass, f, x, seed + j);
+        pair(mass, glass, f, x, seed + j);
       }
       for (const side of [-1, 1]) {
         light(t + side * pitch * 0.32, 0.99, 1.88, 1.63);
@@ -82,13 +92,7 @@ function rowWall(mass, glass, detail, i, top, seed) {
       light(length * u, 1.03, 1.68, 1.56);
       light(length * u, 4.23, 1.68, 1.56);
     }
-    if (start || end < length) return;
-    const x = w / 2;
-    for (const side of [-1, 1]) {
-      const rake = t => rect(x + side * t - 0.16, x + side * t + 0.16, 0.26, -0.06);
-      mass.loft(rake(x), rake(0), top - 0.1, top + 1.82, cornice, { soffit: true, cap: true });
-    }
-    attic(f, top, 0.18);
+    if (!start && end === length) courtGable(mass, f, top);
   }
 }
 
