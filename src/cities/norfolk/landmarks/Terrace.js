@@ -15,7 +15,7 @@ const SLAB = 1.55;
 export const FLAG_COUNT = 16, FLAG_SPACING = 2.65;
 const FLAG_JOINT = 2 * PAVER;
 
-function corners(w, d, cut, inset) {
+export function corners(w, d, cut, inset) {
   const a = w / 2 - inset, b = d / 2 - inset;
   if (!cut) return [[-a, -b], [a, -b], [a, b], [-a, b]];
   const k = cut - inset * (2 - Math.SQRT2);
@@ -528,7 +528,7 @@ function gardenJoints(span, depth, grove, vertical) {
 }
 
 // Only the end stones change length as the profile turns the mitres.
-function gardenCourse(batch, x, z, w, d, cut, profile, [across, along]) {
+export function gardenCourse(batch, x, z, w, d, cut, profile, [across, along], turn = 0) {
   const outline = inset => corners(w, d, cut, inset).flatMap(([u, v], i) => {
     if (i === 0 || i === 4) return [[u, v], ...across.map(t => [i === 0 ? t : -t, v])];
     if (i === 2 || i === 6) return [[u, v], ...along.map(t => [u, i === 2 ? t : -t])];
@@ -558,7 +558,7 @@ function gardenCourse(batch, x, z, w, d, cut, profile, [across, along]) {
   }
   const folded = g.toNonIndexed();
   folded.computeVertexNormals();
-  batch.add(folded, x, 0, z);
+  batch.add(folded, x, 0, z, turn);
 }
 
 export class Terrace {

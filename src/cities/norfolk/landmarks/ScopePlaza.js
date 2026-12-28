@@ -325,7 +325,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     tree(px, pz, size, 4.24);
   }
 
-  northGarden(plaza, paving, green, shrubs, tree, STREET);
+  northGarden(plaza, paving, { terrace, dark, planters, green, shrubs }, tree, STREET);
 
   // Repeat the Monticello globe standards in the two planters framing
   // the approach to Chrysler Hall. Their bases sit inside the seat walls.
