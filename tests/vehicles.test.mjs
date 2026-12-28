@@ -2073,10 +2073,11 @@ test('a bus’s window band stops for its doors: a leaf’s glass is the first t
  * places along the edge (`run`) and at places a quarter of a millimetre apart from 6 mm outside the edge to 6 mm inside it:
  * the ground is seen, then the face or its side, and nothing else. (Straight at it too: what stands in the ground goes a few
  * millimetres into it, and from well to one side that hides a slit along the edge which is seen from in front.) Says how
- * many looks there were and how many of them met the face.
+ * many looks there were, how many of them met the face, and where the edge was at each place along it (`ends`).
  */
 function lookUnder({ meets, place, to, way, out, limit, run, face, ground, name }) {
   let looks = 0, sides = 0;
+  const ends = [];
   for (let i = 0; i < 12; i++) {
     const along = run[0] + (run[1] - run[0]) * i / 11, kind = (off) => meets(place(along, off), to).kind;
     let [inside, outside] = [limit - out * 0.01, limit];
@@ -2086,6 +2087,7 @@ function lookUnder({ meets, place, to, way, out, limit, run, face, ground, name 
       const middle = (inside + outside) / 2;
       if (kind(middle) === face) inside = middle; else outside = middle;
     }
+    ends.push({ along, at: outside });
     // (How far off the ground's face is, just outside the edge.)
     const deep = meets(place(along, outside + out * 0.001), to).distance;
     for (const slope of [0, Math.tan(Math.PI / 6), Math.tan(Math.PI / 3)]) {
@@ -2099,7 +2101,7 @@ function lookUnder({ meets, place, to, way, out, limit, run, face, ground, name 
       }
     }
   }
-  return { looks, sides };
+  return { looks, sides, ends };
 }
 
 // (A bus's side display and its rear one are each a lit panel set into a dark surround. From the middle distance the panel's face
@@ -2123,16 +2125,19 @@ test('each of a bus’s displays is a lit face standing off its dark surround: t
   // Each display's lit face: where it is looked at from and which way, how far it goes across and up, the part of the bus it
   // is on, and how far its surround goes past it each way. (The nose and the tail draw in, and a face there is narrower than
   // it is made: the places stop short of its ends.) `behind` is the least that anything is behind the face from the middle
-  // distance: the paint of the nose, which leans back, is nearest it at its foot; on the side it is the glass. And `out` is
-  // how much further out the surround's face is from there than close to: the side's is on the window band's frame, which
-  // stands 20 mm further off the glass from the middle distance.
+  // distance and from far off: the paint of the nose, which leans back, is nearest it at its foot; on the side it is the
+  // glass. `out` is how much further out the surround's face is from the middle distance than close to: the side's is on
+  // the window band's frame, which stands 20 mm further off the glass from there, and the nose's is thicker by as much as
+  // its lit panel is. `narrower` is how far an edge may be from where it is close to: the nose narrows towards its
+  // end, and what stands further out on it is narrower, 6 mm at each side. And `slant` is how much of a panel's own side
+  // is seen from in front, between its face and the frame, at its left and right edges.
   const displays = {
     nose: { from: (u, v) => new Vector3(u, v, F + 0.5), to: new Vector3(0, 0, -1), right: new Vector3(1, 0, 0), across: [-k.W * 0.35, k.W * 0.35], up: [k.H - 0.42, k.H - 0.22],
-      by: (corners) => span(corners, 'z')[1] > F - 0.3 && span(corners, 'y')[1] > k.H - 0.6, rim: [0.08, 0.05], behind: 0.015, out: [0, 0] },
+      by: (corners) => span(corners, 'z')[1] > F - 0.3 && span(corners, 'y')[1] > k.H - 0.6, rim: [0.08, 0.05], behind: [0.04, 0.05], out: [0.03, 0.03], narrower: 0.008, slant: 0.003 },
     side: { from: (u, v) => new Vector3(x + 0.5, v, u), to: new Vector3(-1, 0, 0), right: new Vector3(0, 0, 1), across: [front - 2.5, front - 1.4], up: [head - 0.29, head - 0.11],
-      by: (corners) => span(corners, 'x')[1] > 1 && span(corners, 'y')[1] > head - 0.5 && span(corners, 'z')[1] > front - 2.7 && span(corners, 'z')[0] < front - 1.2, rim: [0.05, 0.04], behind: 0.035, out: [0.019, 0.0205] },
+      by: (corners) => span(corners, 'x')[1] > 1 && span(corners, 'y')[1] > head - 0.5 && span(corners, 'z')[1] > front - 2.7 && span(corners, 'z')[0] < front - 1.2, rim: [0.05, 0.04], behind: [0.035, 0.045], out: [0.019, 0.0205], narrower: 0.0003, slant: 0 },
     rear: { from: (u, v) => new Vector3(u, v, B - 0.5), to: new Vector3(0, 0, 1), right: new Vector3(1, 0, 0), across: [-0.19, 0.19], up: [k.H - 0.49, k.H - 0.31],
-      by: (corners) => span(corners, 'z')[0] < B + 0.3 && span(corners, 'y')[1] > k.H - 0.7, rim: [0.04, 0.04], behind: 0.035, out: [0, 0] },
+      by: (corners) => span(corners, 'z')[0] < B + 0.3 && span(corners, 'y')[1] > k.H - 0.7, rim: [0.04, 0.04], behind: [0.035, 0.05], out: [0, 0], narrower: 0.0003, slant: 0 },
   };
   const parts = [0, 1, 2].map((level) => drawn(car, level).filter((mesh) => mesh.name));
   const first = (near, origin, to, far = 0.8) => {
@@ -2145,9 +2150,9 @@ test('each of a bus’s displays is a lit face standing off its dark surround: t
       const near = parts[level].map((mesh) => facesOf(mesh, by));
       // What is behind a lit face is this far behind it at the least. Close to it is the surround, 7 mm behind, or 15 on the
       // nose. From the middle distance none of the surround is behind the face: there is the paint, 36 mm behind on the tail
-      // and 15 or more on the nose, or the glass. From far off there is no surround at all: the paint is behind the face, 17 mm
-      // at the nearest, or the glass.
-      const least = [0.005, behind, 0.012][level];
+      // and 44 or more on the nose, or the glass. From far off there is no surround at all: the paint is behind the face,
+      // 50 mm or more, or the glass, 46.
+      const least = [0.005, ...behind][level];
       let places = 0;
       for (let u = across[0] + 0.015; u < across[1] - 0.01; u += 0.04) for (let v = up[0] + 0.015; v < up[1] - 0.01; v += 0.03) {
         const hits = first(near, from(u, v), to), [face, next] = hits, at = `level ${level}, the ${name} display, ${u.toFixed(2)} across and ${v.toFixed(2)} up`;
@@ -2161,7 +2166,9 @@ test('each of a bus’s displays is a lit face standing off its dark surround: t
       assert.ok(places > 40, `level ${level}, the ${name} display: ${places} places`);
     }
   }
-  for (const [name, { from, to, right, across, up, by, rim, out: further }] of Object.entries(displays)) {
+  // (A hit on a part's face, and not on one of its sides, which slant where the body draws in.)
+  const flat = (hit, to) => Math.abs(hit.face.normal.dot(to)) > 0.995;
+  for (const [name, { from, to, right, across, up, by, rim, out: further, narrower, slant }] of Object.entries(displays)) {
     const [close, mid] = [0, 1].map((level) => parts[level].map((mesh) => facesOf(mesh, by)));
     // From the middle distance the surround is the frame it is close to. Straight at it, all over it and a little way round
     // it: what is seen first is the lit face, the surround or neither, as it is close to; and where it is the surround, that
@@ -2170,12 +2177,15 @@ test('each of a bus’s displays is a lit face standing off its dark surround: t
     const seen = { lit: 0, surround: 0, other: 0, nothing: 0 };
     for (let u = across[0] - rim[0] - 0.03; u < across[1] + rim[0] + 0.03; u += 0.0113) for (let v = foot; v < up[1] + rim[1] + 0.03; v += 0.0071) {
       const [was] = first(close, from(u, v), to), [is, ...under] = first(mid, from(u, v), to), at = `the ${name} display, ${u.toFixed(4)} across and ${v.toFixed(4)} up`;
-      // (None of the surround is behind the face, right out to the face's edges.)
-      if (kind(is) === 'lit') assert.ok(under.every((hit) => kind(hit) !== 'surround'), `${at}: the surround is behind the face, ${((under.find((hit) => kind(hit) === 'surround')?.distance - is.distance) * 1000).toFixed(2)} mm`);
-      // (A place on the very edge of a face may go either way: then both are to be had within a third of a millimetre, at both distances.)
-      const round = (near) => [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([du, dv]) => kind(first(near, from(u + du * 0.0003, v + dv * 0.0003), to)[0]));
+      // (None of the surround is behind the face, right out to the face's edges: nothing of it but what is within 2 mm of
+      // the face's own side, where the frame is closed on the face.)
+      const deep = under.find((hit) => kind(hit) === 'surround' && hit.distance - is.distance > 0.002);
+      if (kind(is) === 'lit') assert.ok(!deep, `${at}: the surround is behind the face, ${((deep?.distance - is.distance) * 1000).toFixed(2)} mm`);
+      // (A place on the very edge of a face may go either way: then both are to be had within a third of a millimetre, or
+      // within `narrower` across, at both distances.)
+      const round = (near) => [[-narrower, 0], [narrower, 0], [0, -0.0003], [0, 0.0003]].map(([du, dv]) => kind(first(near, from(u + du, v + dv), to)[0]));
       assert.ok(kind(is) === kind(was) || (round(mid).includes(kind(was)) && round(close).includes(kind(is))), `${at}: ${kind(is)} from the middle distance and ${kind(was)} close to`);
-      const moved = kind(is) === 'surround' && kind(was) === 'surround' ? was.distance - is.distance : further[0];
+      const faces = kind(is) === 'surround' && kind(was) === 'surround' && flat(is, to) && flat(was, to), moved = faces ? was.distance - is.distance : further[0];
       assert.ok(moved > further[0] - 5e-5 && moved < further[1] + 5e-5, `${at}: the surround’s face is ${(moved * 1000).toFixed(3)} mm further out`);
       seen[kind(is)]++;
     }
@@ -2188,14 +2198,85 @@ test('each of a bus’s displays is a lit face standing off its dark surround: t
     const meets = (origin, way) => { const [hit] = first(mid, origin, way); return { kind: kind(hit), distance: hit?.distance }; };
     for (const [edge, [way, out, limit]] of Object.entries(edges)) {
       const upright = edge === 'left' || edge === 'right', run = upright ? [Math.max(up[0], foot) + 0.012, up[1] - 0.012] : [across[0] + 0.012, across[1] - 0.012];
-      const { looks, sides } = lookUnder({ meets, place: (along, off) => (upright ? from(off, along) : from(along, off)), to, way, out, limit, run, face: 'lit', ground: 'surround', name: `the ${name} display’s ${edge} edge` });
+      const place = (along, off) => (upright ? from(off, along) : from(along, off));
+      const { looks, sides, ends } = lookUnder({ meets, place, to, way, out, limit, run, face: 'lit', ground: 'surround', name: `the ${name} display’s ${edge} edge` });
       assert.ok(looks > 1700 && sides > 600 && sides < looks - 600, `the ${name} display’s ${edge} edge: ${sides} of ${looks} looks met the face or its side`);
+      // And the surround ends there: it does not go in under the face. Straight at the edge, a tenth of a millimetre at a
+      // time from 12 mm inside it: where the face or its side is first, none of the surround is 2 mm behind it.
+      // And the frame begins where the face's side goes into it: past the face's edge no more of that side is seen than its
+      // `slant` (the nose narrows towards its end, so the sides of a panel on it lean out as they go back: 3 mm over the
+      // 15 mm from the panel's face to the frame's).
+      let lit = 0, widest = 0;
+      for (const { along, at } of ends) {
+        let side = 0;
+        for (let off = -0.012; off < 0.0005; off += 0.0001) {
+          const [hit, ...under] = first(mid, place(along, at + out * off), to), deep = under.find((next) => kind(next) === 'surround' && next.distance - hit.distance > 0.002);
+          if (kind(hit) !== 'lit') continue;
+          assert.ok(!deep, `the ${name} display’s ${edge} edge, ${along.toFixed(3)} along and ${(off * 1000).toFixed(1)} mm out: the surround is ${((deep?.distance - hit.distance) * 1000).toFixed(2)} mm behind the face`);
+          lit++;
+          if (!flat(hit, to)) side++;
+        }
+        widest = Math.max(widest, side * 0.0001);
+      }
+      assert.ok(lit > 1300, `the ${name} display’s ${edge} edge: ${lit} places on the face`);
+      assert.ok(widest < (upright ? slant : 0) + 0.00035, `the ${name} display’s ${edge} edge: ${(widest * 1000).toFixed(1)} mm of the panel’s side is seen between its face and the frame`);
     }
   }
-  // The nose's surround comes down 5 cm past the foot of its face, and close to all of that is under the paint, which leans
-  // back: 12 mm under it at the bottom and 1 mm where the face begins. From the middle distance the surround stops at the
-  // foot of the face, and there is nothing dark under the paint below it.
+  // The nose's display is on paint that leans back. Close to, the paint is 14 mm behind the foot of the lit face and 66 mm
+  // behind its top, and the frame's sides run down into the paint. From the middle distance that is too near, where the
+  // depth buffer's steps are up to 8 mm, and from far off it is nearer than one step: the paint came through the foot of
+  // the face in places from 70 m, through the feet of the frame's sides from 58 m, and from 200 m through a third of the
+  // face. From the middle distance on the display is thicker, outwards, the frame as much as the face: everywhere on the
+  // face the paint is 40 mm behind it or more, right down to its foot and out to its ends, and 50 mm from far off, as it
+  // is behind the other parts of the nose; and it is 25 mm or more behind the frame. (And no more than they need.)
   const { from, to, across, up, by } = displays.nose;
+  const clear = [0, 1, 2].map((level) => {
+    const near = parts[level].map((mesh) => facesOf(mesh, by)), gaps = { lit: [], surround: [] };
+    for (let u = -k.W * 0.42; u < k.W * 0.42; u += 0.0113) for (let v = up[0] + 0.0005; v < up[1] + 0.05; v += 0.0037) {
+      const hits = first(near, from(u, v), to), [face] = hits, paint = hits.find((hit) => kind(hit) === 'other');
+      if ((kind(face) === 'lit' || kind(face) === 'surround') && flat(face, to) && paint) gaps[kind(face)].push(paint.distance - face.distance);
+    }
+    return Object.fromEntries(Object.entries(gaps).map(([part, list]) => [part, { places: list.length, least: Math.min(...list), most: Math.max(...list) }]));
+  });
+  const gapsFound = JSON.stringify(clear, (key, value) => (typeof value === 'number' && !Number.isInteger(value) ? Number((value * 1000).toFixed(2)) : value));
+  assert.ok(clear.every(({ lit }) => lit.places > 7000) && clear[0].surround.places > 2000 && clear[1].surround.places > 2000 && clear[2].surround.places === 0, gapsFound);
+  assert.ok(clear[0].lit.least > 0.0135 && clear[0].lit.least < 0.015 && clear[0].surround.least < 0.002, `close to: ${gapsFound}`);
+  assert.ok(clear[1].lit.least > 0.04 && clear[1].lit.least < 0.047 && clear[1].surround.least > 0.025 && clear[1].surround.least < 0.032, `from the middle distance: ${gapsFound}`);
+  assert.ok(clear[2].lit.least > 0.05 && clear[2].lit.least < 0.054, `from far off: ${gapsFound}`);
+  // The foot of the nose's display is closed. Looking up under it from in front, at 45°, at places inside it and a
+  // millimetre or a few above its foot: the underside of the lit panel is met, all along it; and from the middle distance,
+  // under each side of the frame, that side's foot. (Close to, the frame's sides go on down into the paint. And the panel
+  // is thicker towards the front, not moved: its underside has to reach back to the paint.)
+  for (const level of [0, 1, 2]) {
+    const near = parts[level].map((mesh) => facesOf(mesh, by)), look = new Vector3(0, 1, -1).normalize(), met = { lit: 0, surround: 0 };
+    for (let u = -0.99; u < 0.99; u += 0.0097) for (const above of [0.001, 0.002, 0.003, 0.004]) {
+      const part = Math.abs(u) < 0.91 ? 'lit' : Math.abs(u) > 0.932 && level === 1 ? 'surround' : null;
+      if (!part) continue;
+      const [hit] = first(near, new Vector3(u, up[0] + above, F - 0.045).addScaledVector(look, -0.5), look);
+      assert.ok(kind(hit) === part && Math.abs(hit.point.y - up[0]) < 1e-4, `level ${level}, ${u.toFixed(3)} across and ${above * 1000} mm above the foot: ${kind(hit)} is met from below, ${hit?.point.y.toFixed(4)} up`);
+      met[part]++;
+    }
+    assert.ok(met.lit > 700 && met.surround === (level === 1 ? 48 : 0), `level ${level}: ${JSON.stringify(met)}`);
+  }
+  // And the frame is thicker, not moved: its legs go back into the paint as far up as they do close to. Looking across the
+  // nose from beside it, at heights from the foot of the display to half-way up it and from just behind where the frame's
+  // face is close to back to the paint: the leg's outer side is met, at both distances.
+  for (const level of [0, 1]) {
+    const near = parts[level].map((mesh) => facesOf(mesh, by)), across = new Vector3(-1, 0, 0);
+    let met = 0;
+    for (let v = up[0] + 0.01; v < up[0] + 0.1; v += 0.01) {
+      const [paint] = first(near, new Vector3(1.03, v, F + 0.5), to).filter((hit) => kind(hit) === 'other');
+      for (let depth = 0.057; depth < paint.distance - 0.5 - 0.002; depth += 0.002) {
+        const [hit] = first(near, new Vector3(1.4, v, F - depth), across);
+        assert.ok(kind(hit) === 'surround' && Math.abs(hit.face.normal.x) > 0.9, `level ${level}, ${v.toFixed(2)} up and ${(depth * 1000).toFixed(0)} mm into the nose: ${kind(hit)} is met from beside the display`);
+        met++;
+      }
+    }
+    assert.ok(met > 40, `level ${level}: ${met} places on the leg’s side`);
+  }
+  // The nose's surround comes down 5 cm past the foot of its face, and close to all of that is under the paint: 12 mm under
+  // it at the bottom and 1 mm where the face begins. From the middle distance the surround stops at the foot of the face,
+  // and there is nothing dark under the paint below it.
   const under = [0, 1].map((level) => {
     const near = parts[level].map((mesh) => facesOf(mesh, by));
     let dark = 0, places = 0;
@@ -2765,7 +2846,7 @@ test('a bus’s rear plate stands on the face of its rear bumper: all of it is s
   }
 });
 
-test('a box with a hole in one face is the plain box but for the hole: its other faces are the box’s, the holed face is in a piece along each side of the hole, and where the hole reaches the face’s edge the box is open along that edge', () => {
+test('a box with a hole in one face is the plain box but for the hole: its other faces are the box’s, the holed face is in a piece along each side of the hole, and where the hole reaches the face’s edge the box is a frame open on that side, with a foot to each leg', () => {
   const faces = (geometry) => {
     const g = geometry.index ? geometry.toNonIndexed() : geometry, at = g.attributes.position, said = g.attributes.normal, out = [];
     for (let i = 0; i < at.count; i += 3) {
@@ -2777,7 +2858,8 @@ test('a box with a hole in one face is the plain box but for the hole: its other
   const area = (list) => list.reduce((sum, face) => sum + face.area, 0);
   const sides = (list) => list.map((face) => `${face.normal.toArray().map(Math.round)} ${face.area.toFixed(7)}`).sort();
   // A display's surround with the hole inside its face, looking each way along the car and across it; one whose hole reaches the
-  // foot of the face; a bumper's; and a lid's and a tray's, looking up and down, the tray's hole reaching one side.
+  // foot of the face; a bumper's; a lid's and a tray's, looking up and down, the tray's hole reaching one side; and a
+  // surround whose hole is given as running on past the foot of the face, which is the one that ends on it.
   const made = [
     ['-z', [0.5, 0.26, 0.02], [0, 2.8, -6.11], { x: [-0.21, 0.21], y: [2.71, 2.89] }, []],
     ['+z', [0.5, 0.26, 0.02], [0, 2.8, 6.11], { y: [2.89, 2.71], x: [0.21, -0.21] }, []],
@@ -2787,10 +2869,13 @@ test('a box with a hole in one face is the plain box but for the hole: its other
     ['-z', [2.33, 0.18, 0.08], [0, 0.42, -6.1], { x: [-0.155, 0.155], y: [0.3425, 0.4975] }, []],
     ['+y', [1.2, 0.05, 2], [0, 3.2, 1], { x: [-0.3, 0.3], z: [0.5, 1.5] }, []],
     ['-y', [1.2, 0.05, 2], [0, 0.3, 1], { x: [-0.3, 0.6], z: [0.5, 1.5] }, ['1,0,0']],
+    ['+z', [2.12, 0.25, 0.03], [0, 2.905, 6.03], { x: [-0.98, 0.98], y: [2.7, 2.98] }, ['0,-1,0']],
   ];
   for (const [face, size, at, hole, open] of made) {
     const name = `a box ${size} at ${at} with a hole in its ${face} face`, way = 'xyz'.indexOf(face[1]), out = face[0] === '-' ? -1 : 1;
-    const [u, v] = [0, 1, 2].filter((other) => other !== way), reach = [hole['xyz'[u]], hole['xyz'[v]]].map((ends) => [Math.min(...ends), Math.max(...ends)]);
+    const [u, v] = [0, 1, 2].filter((other) => other !== way);
+    // (What there is of the hole in the face.)
+    const reach = [u, v].map((axis) => [Math.max(Math.min(...hole['xyz'[axis]]), at[axis] - size[axis] / 2), Math.min(Math.max(...hole['xyz'[axis]]), at[axis] + size[axis] / 2)]);
     const box = faces(holed(...size, ...at, '#17181a', face, hole)), plain = faces(block(...size, ...at, '#17181a')), middle = new Vector3(...at);
     const holedFace = (list) => list.filter((f) => Math.abs(f.normal.getComponent(way) - out) < 1e-6);
     // Every face looks out of the box, and says so.
@@ -2806,10 +2891,34 @@ test('a box with a hole in one face is the plain box but for the hole: its other
     assert.equal(pieces.length, 2 * (4 - open.length), `${name}: ${pieces.length} triangles in the holed face`);
     const corner = (p) => [u, v].every((axis, i) => [at[axis] - size[axis] / 2, at[axis] + size[axis] / 2, ...reach[i]].some((value) => Math.abs(p.getComponent(axis) - value) < 1e-6));
     assert.ok(pieces.every((f) => f.corners.every(corner)), `${name}: a corner part-way along an edge`);
-    // The other faces are the plain box's, but for the side along an edge the hole reaches.
-    const others = (list) => sides(list.filter((f) => Math.abs(f.normal.getComponent(way) - out) > 1e-6));
-    assert.deepEqual(others(box), others(plain).filter((side) => !open.some((normal) => side.startsWith(`${normal} `))), `${name}: its other faces`);
-    assert.equal(others(plain).length - others(box).length, 2 * open.length, `${name}: sides left out`);
+    // The sides that are not along an edge the hole reaches are the plain box's.
+    const lies = (f, normal) => f.normal.toArray().map(Math.round).join() === normal, back = [0, 0, 0].map((zero, axis) => (axis === way ? -out : 0)).join();
+    const others = (list) => sides(list.filter((f) => !lies(f, back) && Math.abs(f.normal.getComponent(way) - out) > 1e-6 && !open.some((normal) => lies(f, normal))));
+    assert.deepEqual(others(box), others(plain), `${name}: its other sides`);
+    // Along an edge the hole reaches, the side is the foot of each leg of the frame, and nothing across the gap between them.
+    for (const normal of open) {
+      const run = normal.split(',').findIndex(Number) === u ? v : u, i = run === u ? 0 : 1, feet = box.filter((f) => lies(f, normal)), whole = area(plain.filter((f) => lies(f, normal)));
+      const left = size[run] - (reach[i][1] - reach[i][0]);
+      assert.ok(feet.length === 4 && Math.abs(area(feet) - whole * left / size[run]) < 1e-6, `${name}: ${feet.length} triangles in the feet, ${area(feet).toFixed(5)} m² of the side’s ${whole.toFixed(5)}`);
+      assert.ok(feet.every((f) => f.corners.every((p) => p.getComponent(run) < reach[i][0] + 1e-6 || p.getComponent(run) > reach[i][1] - 1e-6)), `${name}: a foot across the gap`);
+    }
+    // The back is the plain box's: whole, or in pieces round its middle where a foot's corners are in its edge.
+    const behind = box.filter((f) => lies(f, back)), plainBack = plain.filter((f) => lies(f, back));
+    assert.ok(behind.length === 2 + 4 * open.length && Math.abs(area(behind) - area(plainBack)) < 1e-6 && behind.every((f) => f.corners.every((p) => Math.abs(p.getComponent(way) - (at[way] - out * size[way] / 2)) < 1e-6)),
+      `${name}: ${behind.length} triangles in the back, ${area(behind).toFixed(5)} m² of ${area(plainBack).toFixed(5)}`);
+    // And the box is closed but for the hole: every edge of every face is another face's too, corner for corner (so no corner
+    // lies part-way along an edge), but the edges round the hole. Those run from one of the hole's corners to another: four
+    // of them round a hole inside the face; and where the hole reaches the face's edge, three on the face, one down the
+    // inside of each foot and one across the gap at the back.
+    const key = (p) => p.toArray().map((value) => value.toFixed(6)).join(), edges = new Map();
+    for (const f of box) for (let c = 0; c < 3; c++) {
+      const ends = [f.corners[c], f.corners[(c + 1) % 3]], name = ends.map(key).sort().join(' | ');
+      edges.set(name, { ends, count: (edges.get(name)?.count ?? 0) + 1 });
+    }
+    const free = [...edges.values()].filter(({ count }) => count !== 2);
+    const ofHole = (p) => reach[0].some((value) => Math.abs(p.getComponent(u) - value) < 1e-6) && reach[1].some((value) => Math.abs(p.getComponent(v) - value) < 1e-6);
+    assert.ok(free.every(({ ends, count }) => count === 1 && ends.every(ofHole)), `${name}: an edge that is one face’s alone, away from the hole: ${free.filter(({ ends }) => !ends.every(ofHole)).map(({ ends }) => ends.map(key).join(' to ')).slice(0, 3)}`);
+    assert.equal(free.length, open.length ? 6 : 4, `${name}: edges round the hole`);
     // It is one colour, as a block is.
     const tone = new Color('#17181a'), colour = holed(...size, ...at, '#17181a', face, hole).attributes.color;
     assert.ok(Array.from({ length: colour.count }, (_, i) => i).every((i) => Math.abs(colour.getX(i) - tone.r) < 1e-6 && Math.abs(colour.getY(i) - tone.g) < 1e-6 && Math.abs(colour.getZ(i) - tone.b) < 1e-6), `${name}: its colour`);

@@ -21,14 +21,15 @@ const PROUD = [0.004, 0.02, 0.05], FRAME = [0.012, 0.016, 0.03];
  * The side display and the rear one are each a lit panel set into a dark surround, and close to the panel's
  * face is 7 mm out past the surround's. From the middle distance that is less than the depth buffer can
  * tell apart at the far end of the range, and the two would flicker: there the panel is this much thicker,
- * outwards. (From far off there is no surround. The display on the nose is 15 mm off its own at any distance.)
+ * outwards. (From far off there is no surround. The display on the nose is 15 mm off its own wherever it has one.)
  *
  * And 16 mm is two of that buffer's steps at 75 m, which is still not enough to keep a dark face behind a lit one at
  * every distance. So from the middle distance a surround is a frame round its panel (`holed`): its face is cut away
  * behind the panel, whose sides go through it along the frame's inner edge. What is behind the panel's face then is the
- * paint or the glass, 36 mm back or more; on the nose, where the paint leans back, 14 mm at the panel's foot and 66 at
- * its top. The nose's surround also stops at the foot of its panel there. Close to it comes down 5 cm further, under the
- * paint, which is 1 to 12 mm over it: from 54 m on that foot came through the paint, a dark band under the display.
+ * paint or the glass, 36 mm back or more (on the nose, where the paint leans back, by NOSE_LIFT's `display`). The nose's
+ * surround also stops at the foot of its panel there. Close to it comes down 5 cm further, under the paint, which is 1 to
+ * 12 mm over it: from 54 m on that foot came through the paint, a dark band under the display. So the nose's frame is
+ * open below, a top and two legs, and each leg has a foot of its own.
  */
 const DISPLAY_LIFT = [0, 0.009, 0];
 /**
@@ -45,9 +46,19 @@ const DISPLAY_LIFT = [0, 0.009, 0];
  * behind another but the headlamps (NOSE_FAR). Band, panels and bumper are each as far out past the next as they are close
  * to, and all three 41 mm further out: the band is 50 mm off the paint at its top (the paint leans out as it rises) and more
  * below. The headlamps are 50 mm past the bumper, and the turn signals 54 mm or more off the paint.
+ *
+ * `display` is the one over the screen, which is on paint that leans back: close to, the paint is 14 mm behind the foot of
+ * the lit panel's face and 66 mm behind its top, and the legs of the surround run down into the paint, which is 1 mm over
+ * their faces at the panel's foot. From the middle distance the paint came through the foot of the panel in places from
+ * 70 m and through the feet of the legs from 58 m, and from far off, where there is no surround, through a third of the
+ * panel at 200 m. So from the middle distance on the display is this much thicker, outwards, the frame as much as the
+ * panel (the panel's face stays 15 mm out past the frame's): the paint is 44 mm behind the foot of the panel and 29 mm
+ * behind the feet of the legs, and from far off 51 mm behind the panel, as it is behind the rest of the nose. (Thicker,
+ * and not moved: the panel's underside has to reach back to the paint, and the backs stay in it.)
  */
 const NOSE_LIFT = {
   band: [0, 0, 0.041], panel: [0, 0.002, 0.041], bumper: [0, 0.009, 0.041], lamp: [0, 0.011, 0.081], signal: [0, 0, 0.02], back: [0, 0.008, 0],
+  display: [0, 0.03, 0.037],
 };
 /**
  * From far off the band is cut back to what is seen of it. Close to it is one length that passes behind the lamp panels, runs
@@ -344,11 +355,12 @@ export function buildBus(k, level = 0) {
   }
   fine.push(block(0.03, 0.9, 0.02, 0, 1.75, F + 0.03, seam)); // the screen is two panes
   // The displays show nothing: no route, no number, no place.
-  // (From the middle distance a surround is a frame round its panel, and the nose's stops at its panel's foot: DISPLAY_LIFT.)
-  const framed = level === 1;
-  if (framed) trim.push(holed(W * 0.82, 0.25, 0.03, 0, H - 0.295, F - 0.07, '#0b0b0c', '+z', { x: [-W * 0.38, W * 0.38], y: [H - 0.42, H - 0.22] }));
+  // (From the middle distance a surround is a frame round its panel, and the nose's stops at its panel's foot: DISPLAY_LIFT.
+  // And from there on the nose's display is thicker, outwards, panel and frame alike, to stand clear of the paint: NOSE_LIFT.)
+  const framed = level === 1, brow = NOSE_LIFT.display[level];
+  if (framed) trim.push(holed(W * 0.82, 0.25, 0.03 + brow, 0, H - 0.295, F - 0.07 + brow / 2, '#0b0b0c', '+z', { x: [-W * 0.38, W * 0.38], y: [H - 0.42, H - 0.22] }));
   else trim.push(block(W * 0.82, 0.3, 0.03, 0, H - 0.32, F - 0.07, '#0b0b0c'));
-  lights.push(block(W * 0.76, 0.2, 0.02, 0, H - 0.32, F - 0.05, '#815429'));
+  lights.push(block(W * 0.76, 0.2, 0.02 + brow, 0, H - 0.32, F - 0.05 + brow / 2, '#815429'));
   const lift = DISPLAY_LIFT[level];
   // (From far off the faces on the tail are further out: TAIL_LIFT.)
   const tail = Object.fromEntries(Object.entries(TAIL_LIFT).map(([layer, out]) => [layer, out[level]]));

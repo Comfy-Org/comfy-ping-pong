@@ -158,10 +158,14 @@ export function block(w, h, d, x, y, z, color, rx = 0) {
   return tint(geo, color);
 }
 
-/** Flat faces, each through four [x, y, z] corners: it is seen from the side they run anticlockwise on. */
+/**
+ * Flat faces, each through its [x, y, z] corners in order: four of them, or any number from three up round an outline
+ * that has no hollow in it. A face is seen from the side its corners run anticlockwise on.
+ */
 export function quads(list) {
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(([a, b, c, d]) => [...a, ...b, ...c, ...a, ...c, ...d]), 3));
+  const fan = ([a, ...rest]) => rest.slice(1).flatMap((c, i) => [...a, ...rest[i], ...c]);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(list.flatMap(fan), 3));
   geo.computeVertexNormals();
   return geo;
 }
@@ -175,30 +179,52 @@ export function quads(list) {
  * `face` is the way the holed face looks ('+x', '-x', '+y', '-y', '+z' or '-z'), and `hole` is the hole's reach along
  * each of the other two ways: { x: [from, to], y: [from, to] } in a face that looks along z. The face is made of four pieces, each
  * from two of the box's corners to two of the hole's, so no corner of one lies part-way along another's edge or along
- * an edge of the box. Where the hole reaches an edge of the face there is no piece, and the box has no side along that
- * edge either: that end of it stands in whatever the box is on.
+ * an edge of the box.
+ *
+ * Where the hole reaches an edge of the face there is no piece, and what is left is a frame that is open on that side:
+ * a top and two legs. The box's side along that edge is then the foot of each leg, and no more: the gap between them is
+ * the other part's to close. (The back takes a corner of each foot into its own edge, and is in pieces round its middle.)
  */
 export function holed(w, h, d, x, y, z, color, face, hole) {
   const mid = [x, y, z], half = [w / 2, h / 2, d / 2], along = 'xyz'.indexOf(face[1]), out = face[0] === '-' ? -1 : 1;
   const others = (way) => [0, 1, 2].filter((other) => other !== way);
   const round = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
-  // The box's face at one `end` of a `way`, or a piece of it: four corners, each at a place `at` in the other two ways, anticlockwise from outside.
-  const side = (way, end, at) => {
-    const [a, b] = others(way);
-    at ??= round.map(([p, q]) => [mid[a] + p * half[a], mid[b] + q * half[b]]);
+  // A flat piece of the box at one `end` of a `way`: its corners, each at a place `at` in the other two ways, anticlockwise
+  // from outside. With no places, the box's whole face there; and `within` keeps it to part of the box's reach each way.
+  const side = (way, end, at, within = {}) => {
+    const [a, b] = others(way), reach = (axis) => within[axis] ?? [mid[axis] - half[axis], mid[axis] + half[axis]];
+    at ??= round.map(([p, q]) => [reach(a)[p < 0 ? 0 : 1], reach(b)[q < 0 ? 0 : 1]]);
     const corners = at.map(([p, q]) => { const corner = []; corner[way] = mid[way] + end * half[way]; corner[a] = p; corner[b] = q; return corner; });
     // (Round the face one way when it looks along x or z, and the other when along y; and the other way about at the far end.)
     return (way === 1 ? -end : end) > 0 ? corners : corners.reverse();
   };
   const [u, v] = others(along);
-  const [u0, u1] = [...hole['xyz'[u]]].sort((p, q) => p - q), [v0, v1] = [...hole['xyz'[v]]].sort((p, q) => p - q);
-  const outer = round.map(([p, q]) => [mid[u] + p * half[u], mid[v] + q * half[v]]), inner = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-  // The hole reaches an edge of the face when it leaves nothing between: edge 0 is the face's foot in v, 1 its far end in u, 2 its head and 3 its near end.
-  const open = [v0 - outer[0][1], outer[1][0] - u1, outer[2][1] - v1, u0 - outer[0][0]].map((left) => left < 1e-6);
-  const faces = [];
-  for (let e = 0; e < 4; e++) if (!open[e]) faces.push(side(along, out, [outer[e], outer[(e + 1) % 4], inner[(e + 1) % 4], inner[e]]));
-  faces.push(side(along, -out));
-  for (const [e, way, end] of [[0, v, -1], [1, u, 1], [2, v, 1], [3, u, -1]]) if (!open[e]) faces.push(side(way, end));
+  const outer = round.map(([p, q]) => [mid[u] + p * half[u], mid[v] + q * half[v]]);
+  // The hole's reach each way. It reaches an edge of the face when it leaves nothing between, and then it ends on that
+  // edge: edge 0 is the face's foot in v, 1 its far end in u, 2 its head and 3 its near end.
+  const reach = [u, v].map((axis) => [...hole['xyz'[axis]]].sort((p, q) => p - q));
+  const open = [reach[1][0] - outer[0][1], outer[1][0] - reach[0][1], outer[2][1] - reach[1][1], reach[0][0] - outer[0][0]].map((left) => left < 1e-6);
+  const [u0, u1] = [open[3] ? outer[0][0] : reach[0][0], open[1] ? outer[1][0] : reach[0][1]], [v0, v1] = [open[0] ? outer[0][1] : reach[1][0], open[2] ? outer[2][1] : reach[1][1]];
+  const inner = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
+  // Round the face, an edge at a time: the piece of the face along it and the box's side there; or, where the hole reaches
+  // the edge, a foot from each end of the edge to the hole's corner on it. `rim` is the back's outline, the feet's corners in it.
+  const faces = [], rim = [];
+  for (let e = 0; e < 4; e++) {
+    const [from, to] = [outer[e], outer[(e + 1) % 4]], [way, end] = [[v, -1], [u, 1], [v, 1], [u, -1]][e], i = e % 2;
+    rim.push(from);
+    if (!open[e]) {
+      faces.push(side(along, out, [from, to, inner[(e + 1) % 4], inner[e]]), side(way, end));
+      continue;
+    }
+    for (const [corner, hold] of [[from, inner[e]], [to, inner[(e + 1) % 4]]]) {
+      if (Math.abs(corner[i] - hold[i]) < 1e-6) continue;
+      faces.push(side(way, end, undefined, { [[u, v][i]]: [Math.min(corner[i], hold[i]), Math.max(corner[i], hold[i])] }));
+      rim.push(hold);
+    }
+  }
+  // The back: whole, or in a piece from its middle to each length of its outline.
+  if (rim.length === 4) faces.push(side(along, -out));
+  else rim.forEach((place, n) => faces.push(side(along, -out, [[mid[u], mid[v]], place, rim[(n + 1) % rim.length]])));
   return tint(quads(faces), color);
 }
 
