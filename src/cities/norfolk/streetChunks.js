@@ -122,9 +122,10 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'trees-downtown',
       bounds: WALK,
       ...avenueProps,
-      // One range per Monticello planter. The last has a shorter vine
-      // run, so the final range ends at the mesh's last triangle.
-      cullRanges: true, rangeSize: 19324,
+      // One range per Monticello planter. The station beds have fewer
+      // triangles than the tree wells, whose last vine run is shorter.
+      cullRanges: true,
+      rangeSize: mesh => mesh.name === 'Monticello station planters' ? 6894 : 19324,
       load: () => import('./props/Trees.js'),
       build: ({ buildTrees }) => {
         street.trees = buildTrees(street.treeSites(), street.podium?.groundAt, shadows);
