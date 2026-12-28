@@ -587,8 +587,9 @@ test('instance uploads cover changed slots and preserve pending data across came
   const slice = (x, end = x) => new Box3(new Vector3(x, -1, -1), new Vector3(end + 1, 1, 1));
   const { instanceMatrix, instanceColor } = row;
   const ranges = (start, count) => {
-    assert.deepEqual(instanceMatrix.updateRanges, [{ start: start * 16, count: count * 16 }]);
-    assert.deepEqual(instanceColor.updateRanges, [{ start: start * 3, count: count * 3 }]);
+    // Only translation X and red differ at either end of the pending span.
+    assert.deepEqual(instanceMatrix.updateRanges, [{ start: start * 16 + 12, count: (count - 1) * 16 + 1 }]);
+    assert.deepEqual(instanceColor.updateRanges, [{ start: start * 3, count: (count - 1) * 3 + 1 }]);
   };
   const pass = { camera: new PerspectiveCamera() };
   chunks.update(at(0), slice(0, 10), slice(40), pass);
@@ -604,6 +605,27 @@ test('instance uploads cover changed slots and preserve pending data across came
   ranges(1, 1);
   assert.equal(instanceMatrix.getComponent(1, 12), 0);
   assert.equal(instanceColor.getX(1), 0);
+});
+
+test('instance uploads compare displaced sources and skip identical colours', () => {
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 3);
+  for (let i = 0; i < 3; i++) {
+    row.setMatrixAt(i, new Matrix4().makeScale(i + 1, 1, 1).setPosition(i * 10, 0, 0));
+    row.setColorAt(i, new Color(1, 0, i ? 1 : 0));
+  }
+  const update = staticInstances(row);
+  const draw = x => update(new Box3(new Vector3(x, -1, -1), new Vector3(x, 1, 1)));
+  const { instanceMatrix, instanceColor } = row;
+  draw(10);
+  assert.deepEqual(instanceMatrix.updateRanges, [{ start: 0, count: 13 }]);
+  assert.deepEqual(instanceColor.updateRanges, [{ start: 2, count: 1 }]);
+  instanceColor.clearUpdateRanges();
+  const version = instanceColor.version;
+  draw(20); // Slot zero now holds source 1, whose colour matches source 2.
+  assert.equal(instanceColor.version, version);
+  assert.deepEqual(instanceColor.updateRanges, []);
+  draw(0);
+  assert.deepEqual(instanceColor.updateRanges, [{ start: 2, count: 1 }]);
 });
 
 test('empty instance batches leave the render list and return for either camera or sun', () => {

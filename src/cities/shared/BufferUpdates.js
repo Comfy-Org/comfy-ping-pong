@@ -9,11 +9,14 @@ export function slotArray(count) {
 // each active buffer without keeping discarded city geometry alive.
 const uploadSpans = new WeakMap();
 
-// Queue one span of attribute items, with an exclusive end. Three expects
-// component offsets, and a second camera cut can precede the first upload.
+// Queue one span of attribute items, with an exclusive end.
 export function queueUpload(attribute, first, end) {
-  let start = first * attribute.itemSize;
-  let stop = end * attribute.itemSize;
+  queueComponents(attribute, first * attribute.itemSize, end * attribute.itemSize);
+}
+
+// Three accepts component offsets even within a single matrix. Merge any
+// edits that are still pending when a second camera cut precedes the upload.
+export function queueComponents(attribute, start, stop) {
   const ranges = attribute.updateRanges;
   for (let i = 0; i < ranges.length; i++) {
     const pending = ranges[i];

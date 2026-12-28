@@ -1,5 +1,5 @@
 import { Box3, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Object3D, Sphere } from 'three';
-import { queueUpload, slotArray } from './BufferUpdates.js';
+import { queueComponents, slotArray } from './BufferUpdates.js';
 import { detailRadius, levelsThrough } from './DistanceLOD.js';
 import { ALL_PLANES, clipperFor, rejectingPlane, runBounds, transformedBounds } from './RunBounds.js';
 
@@ -333,8 +333,8 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         if (levels && mesh.geometry !== levels[level]) mesh.geometry = levels[level];
       }
       if (batch.end) {
-        queueUpload(mesh.instanceMatrix, batch.first, batch.end);
-        if (colors) queueUpload(mesh.instanceColor, batch.first, batch.end);
+        uploadMoved(batch, mesh.instanceMatrix, batch.matrices);
+        if (colors) uploadMoved(batch, mesh.instanceColor, colors);
       }
     }
     // A nested update may already have returned a larger list.
@@ -346,13 +346,30 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
 
 function place(batch, slot, source) {
   const { slots, mesh, matrices, colors } = batch;
-  if (sourceAt(slots, slot) === source) return;
+  const previous = sourceAt(slots, slot);
+  if (previous === source) return;
   // Hidden batches and draws of the original prefix need no slot table.
   batch.slots ??= slotArray(batch.boxes.length);
   batch.slots[slot] = slot ^ source;
   mesh.instanceMatrix.copyAt(slot, matrices, source);
   if (colors) mesh.instanceColor.copyAt(slot, colors, source);
   // Camera slots and the shadow-only tail are filled in increasing order.
-  if (!batch.end) batch.first = slot;
+  if (!batch.end) {
+    batch.first = slot;
+    batch.previousFirst = previous;
+  }
   batch.end = slot + 1;
+  batch.previousLast = previous;
+}
+
+// The immutable source still holds the old values of both displaced slots.
+// Trim only those two items, regardless of how many instances moved.
+function uploadMoved(batch, attribute, source) {
+  const { array, itemSize } = attribute;
+  let start = batch.first * itemSize, stop = batch.end * itemSize;
+  const firstEnd = start + itemSize, lastStart = stop - itemSize;
+  let left = batch.previousFirst * itemSize, right = (batch.previousLast + 1) * itemSize;
+  while (start < firstEnd && Object.is(array[start], source.array[left++])) start++;
+  while (stop > lastStart && stop > start && Object.is(array[stop - 1], source.array[--right])) stop--;
+  if (start < stop) queueComponents(attribute, start, stop);
 }
