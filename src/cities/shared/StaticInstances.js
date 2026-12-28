@@ -1,7 +1,7 @@
 import { Box3, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Object3D, Sphere } from 'three';
 import { queueUpload } from './BufferUpdates.js';
 import { detailRadius, levelsThrough } from './DistanceLOD.js';
-import { ALL_PLANES, clipperFor, rejectingPlane, runBounds } from './RunBounds.js';
+import { ALL_PLANES, clipperFor, rejectingPlane, runBounds, transformedBounds } from './RunBounds.js';
 
 const RUN = 8;
 const RUNS_PER_BLOCK = 8;
@@ -26,25 +26,6 @@ function sourceAt(slots, slot) {
 
 function groupMask(clip, view, bounds, parentMask, hint) {
   return parentMask > 0 && bounds ? clip(view, bounds, parentMask, false, hint) : parentMask;
-}
-
-// For affine transforms each input axis contributes independently to the
-// world extrema. Keep Three's XYZ addition order, even for shear or reflection.
-function instanceBounds(box, matrix) {
-  const e = matrix.elements;
-  if (e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1 || box.isEmpty()) {
-    return box.clone().applyMatrix4(matrix);
-  }
-  const { min, max } = box;
-  const bounds = new Box3();
-  for (let i = 0; i < 3; i++) {
-    const x0 = e[i] * min.x, x1 = e[i] * max.x;
-    const y0 = e[i + 4] * min.y, y1 = e[i + 4] * max.y;
-    const z0 = e[i + 8] * min.z, z1 = e[i + 8] * max.z;
-    bounds.min.setComponent(i, Math.min(x0, x1) + Math.min(y0, y1) + Math.min(z0, z1) + e[i + 12]);
-    bounds.max.setComponent(i, Math.max(x0, x1) + Math.max(y0, y1) + Math.max(z0, z1) + e[i + 12]);
-  }
-  return bounds;
 }
 
 // Adjacent tiers can share geometry when compaction finds no more matches.
@@ -140,7 +121,7 @@ export function staticInstances(root, lod, perPass) {
       // The mesh sphere stays local. Only the culling boxes use world space.
       if (buildSphere) mesh.boundingSphere.union(instanceSphere.copy(geometry.boundingSphere).applyMatrix4(transform));
       if (!inWorldSpace) transform.premultiply(mesh.matrixWorld);
-      boxes.push(instanceBounds(geometry.boundingBox, transform));
+      boxes.push(transformedBounds(geometry.boundingBox, transform));
     }
     const runs = runBounds(boxes, RUN);
     const blocks = runBounds(runs, RUNS_PER_BLOCK);

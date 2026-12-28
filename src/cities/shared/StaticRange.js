@@ -1,6 +1,6 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Object3D, Vector3 } from 'three';
 import { queueUpload } from './BufferUpdates.js';
-import { ALL_PLANES, clipMask, clipperFor, rejectingPlane, runBounds } from './RunBounds.js';
+import { ALL_PLANES, clipMask, clipperFor, rejectingPlane, runBounds, transformedBounds } from './RunBounds.js';
 
 // A material batch often contains many consecutive triangles from the same
 // block. Trim only its two ends so even overlapping surfaces stay in order.
@@ -132,7 +132,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     }
     box.min.set(minX, minY, minZ);
     box.max.set(maxX, maxY, maxZ);
-    if (!translationOnly) box.applyMatrix4(world);
+    if (!translationOnly) transformedBounds(box, world, box);
     else if (offset) box.translate(offset);
     if (padding) box.expandByScalar(padding);
     boxes.push(box);

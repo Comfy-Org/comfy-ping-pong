@@ -2571,6 +2571,28 @@ test('world-space range setup skips identity composition and translation probes'
   assert.equal(offset.mock.callCount(), 0);
 });
 
+test('static ranges transform affine bounds directly and keep the projective fallback', t => {
+  const corners = t.mock.method(Box3.prototype, 'applyMatrix4');
+  for (const perspective of [0, 0.025]) {
+    const chunks = new CityChunks(new Group(), []), mesh = new Mesh(wallRuns());
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.makeShear(0.5, -0.2, 0.7, 0.4, -0.1, 0.6)
+      .scale(new Vector3(-2, 3, 1)).setPosition(12, -6, 5);
+    mesh.matrix.elements[3] = perspective;
+    const expected = [0, 10].map(x => new Box3(new Vector3(x, 0, 0), new Vector3(x + 1, 1, 0))
+      .applyMatrix4(mesh.matrix).expandByScalar(0.25));
+    corners.mock.resetCalls();
+    chunks.addStatic('wall', mesh, { cameraOnly: true, cullRanges: 'compact', rangePadding: 0.25 });
+    const boxes = [];
+    chunks.update(at(0), {
+      intersectsBox: () => true,
+      clipBox(box, mask) { boxes.push(box); return mask; },
+    });
+    assert.deepEqual(boxes, expected);
+    assert.equal(corners.mock.callCount(), perspective ? 2 : 0);
+  }
+});
+
 test('range bounds compose parent and mesh translations without dropping small shears', () => {
   for (const shear of [0, 1e-8]) {
     const parent = new Group(), chunks = new CityChunks(parent, []);

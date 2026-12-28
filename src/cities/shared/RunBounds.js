@@ -1,5 +1,25 @@
 import { Box3, Frustum, Vector3 } from 'three';
 
+// For affine transforms each input axis contributes independently to the
+// world extrema. Keep Three's XYZ addition order, even for shear or reflection.
+export function transformedBounds(box, matrix, bounds = new Box3()) {
+  const e = matrix.elements;
+  if (e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1 || box.isEmpty()) {
+    return bounds.copy(box).applyMatrix4(matrix);
+  }
+  // Ranges transform in place. Read both corners before writing any axis.
+  const { x: minX, y: minY, z: minZ } = box.min;
+  const { x: maxX, y: maxY, z: maxZ } = box.max;
+  for (let i = 0; i < 3; i++) {
+    const x0 = e[i] * minX, x1 = e[i] * maxX;
+    const y0 = e[i + 4] * minY, y1 = e[i + 4] * maxY;
+    const z0 = e[i + 8] * minZ, z1 = e[i + 8] * maxZ;
+    bounds.min.setComponent(i, Math.min(x0, x1) + Math.min(y0, y1) + Math.min(z0, z1) + e[i + 12]);
+    bounds.max.setComponent(i, Math.max(x0, x1) + Math.max(y0, y1) + Math.max(z0, z1) + e[i + 12]);
+  }
+  return bounds;
+}
+
 // Nearby objects and faces are often authored together. One conservative
 // box per run lets us reject its members without sorting the source.
 export function runBounds(boxes, size) {
