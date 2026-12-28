@@ -25,6 +25,14 @@ import { Finishes, pace, rerun, taken } from './finish.js';
  * one under it before the one over it, since that one was in view with it. That row is whole at
  * the top of the list's window (or as far down it as the other was). None of them left: the top.
  *
+ * Opened far down like that, the list would show a few rows and nothing to say what they're rows
+ * of. So the heading of the part that's being read ("Places 5/24") stays at the top of the list's
+ * window while any of that part is in it (missions.css: it's sticky), and the next part's pushes
+ * it out. While it's held there rows go under it, and it's marked `stuck` (_stick()), which is
+ * what gives it something to hide them with: in its own place it's as it always was. What can be
+ * read of the list then starts at that heading's foot (_top()), and that's what "first in view"
+ * and "the top of the list's window" mean above.
+ *
  * On a phone the game's own action pills (ui/TouchControls.js: an "F" for whatever its prompt is
  * offering, this module's own Easter eggs among them) are stacked over the run button, and with the
  * phone on its side that's where the open list ends. They aren't ours to move, they come and go
@@ -199,6 +207,8 @@ export class Hud {
     this.list = el('section', 'mh-list');
     this.list.id = 'mh-list';
     this.list.hidden = true;
+    // (Which part's heading is held at the top of its window changes as it's scrolled.)
+    this.list.addEventListener('scroll', () => this._stick(), { passive: true });
     this.list.setAttribute('aria-label', title || 'Finds');
     this.heading = title || 'Finds';
     /** The pack's own last line, for when everything's found (or none). */
@@ -618,26 +628,59 @@ export class Hud {
     const row = this.list.querySelector('.mh-row.latest');
     const l = this.list.getBoundingClientRect();
     if (row) {
-      const r = row.getBoundingClientRect();
-      this.list.scrollTop += r.top - l.top - (l.height - r.height) / 2;
+      // (In the middle of what's left of the window under its part's heading; or, taller than that, from its top.)
+      const r = row.getBoundingClientRect(), head = this._head(row);
+      this.list.scrollTop += r.top - l.top - head - Math.max(0, (l.height - head - r.height) / 2);
+      this._stick();
       return;
     }
     // (The row it was left at may have more or less to say by now, or other rows over it may: it's the row that's put
     // back where it was, not a number of pixels.)
     this.list.scrollTop = 0;
-    if (fresh || !this._left) return;
     const rows = new Map([...this.list.querySelectorAll('.mh-row')].map((r) => [r.dataset.id, r]));
     // (A row that's no longer in the list: the nearest that was in it then and is in it now. That one wasn't being
-    // read, so it's all of it that's shown: none of it off the top, as the other may have been.)
-    const id = [this._left.id, ...this._left.by].find((i) => rows.has(i));
-    if (!id) return;
-    const off = id === this._left.id ? this._left.off : Math.max(0, this._left.off);
-    this.list.scrollTop = rows.get(id).getBoundingClientRect().top - l.top - off;
+    // read, so it's all of it that's shown: none of it off the top or under its part's heading, as the other may have been.)
+    const id = fresh || !this._left ? null : [this._left.id, ...this._left.by].find((i) => rows.has(i));
+    if (id) {
+      const off = id === this._left.id ? this._left.off : Math.max(this._head(rows.get(id)), this._left.off);
+      this.list.scrollTop = rows.get(id).getBoundingClientRect().top - l.top - off;
+    }
+    // (Whose heading is held there is known at once, and not a frame later, when the list hears of the scroll.)
+    this._stick();
   }
 
   /**
-   * Where the open list is at: the first row with any of it in view (`id`), and how far down the
-   * list's window that row's top is (`off`, px; less than nought when part of it is off the top).
+   * Marks the heading that's held at the top of the list's window `stuck`: the one whose own place
+   * (the top of its part) is above the window's top, while any of its part is still in it.
+   */
+  _stick() {
+    if (this.list.hidden) return;
+    const l = this.list.getBoundingClientRect();
+    for (const part of this.list.querySelectorAll('.mh-part')) {
+      const r = part.getBoundingClientRect();
+      part.querySelector('h3')?.classList.toggle('stuck', r.top < l.top - 0.5 && r.bottom > l.top);
+    }
+  }
+
+  /** The top of what can be read in the list's window (`l`: the window): its own top, or the foot of the heading that's held there. */
+  _top(l) {
+    for (const h of this.list.querySelectorAll('.mh-part h3')) {
+      const r = h.getBoundingClientRect();
+      if (r.top <= l.top + 1 && r.bottom > l.top + 1) return r.bottom;
+    }
+    return l.top;
+  }
+
+  /** How much of the top of the list's window a row's part heading has while it's held there (px): nothing, where headings aren't held. */
+  _head(row) {
+    const h = row.closest('.mh-part')?.querySelector('h3');
+    return h && getComputedStyle(h).position === 'sticky' ? h.getBoundingClientRect().height : 0;
+  }
+
+  /**
+   * Where the open list is at: the first row with any of it in view (`id`: under the heading
+   * that's held at the top, if one is), and how far down the list's window that row's top is
+   * (`off`, px, from the window's own top; less than nought when part of it is off the top).
    * And `by`: every other row there is, nearest to that one first, for a time when that one's gone
    * (open()). Of two as near, the one under it comes first: it was in view with it, and the one
    * over it wasn't. null at the list's top. Asked of a list that can't be measured (the whole HUD
@@ -647,8 +690,8 @@ export class Hud {
     const l = this.list.getBoundingClientRect();
     if (this.list.hidden || !l.height) return this._left ?? null;
     if (this.list.scrollTop < 1) return null;
-    const rows = [...this.list.querySelectorAll('.mh-row')];
-    const at = rows.findIndex((row) => row.getBoundingClientRect().bottom > l.top + 1);
+    const rows = [...this.list.querySelectorAll('.mh-row')], top = this._top(l);
+    const at = rows.findIndex((row) => row.getBoundingClientRect().bottom > top + 1);
     if (at < 0) return null;
     const by = [];
     for (let d = 1; d < rows.length; d++) for (const i of [at + d, at - d]) if (rows[i]) by.push(rows[i].dataset.id);
@@ -714,6 +757,7 @@ export class Hud {
       out.push(part);
     }
     this.list.replaceChildren(...out);
+    this._stick();
   }
 
   /**
@@ -802,6 +846,8 @@ export class Hud {
       // view, or null for the top. A row that's left the list since is still what's kept: the list opens by the
       // nearest to it.)
       left: this._left?.id ?? null,
+      // (The part of the open list that's being read, by its heading, while that's held at the top of the list's window.)
+      part: this.list.hidden ? null : (this.list.querySelector('.mh-part h3.stuck')?.firstChild.textContent ?? null),
       // (The row that's marked in the open list as what a toast last said: an entry's id.)
       latest: this.list.hidden ? null : (this.list.querySelector('.mh-row.latest')?.dataset.id ?? null),
       // (With everything found: what the open list says of it, first of all.)

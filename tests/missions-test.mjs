@@ -69,6 +69,32 @@ async function open(query, kind = null) {
   // (`kind`: one of the layouts the tests name (env.mjs), or a phone of a size of its own: { w, h }; or a window of
   // that size with a mouse and keys and no touch: { w, h, touch: false }.)
   const context = !kind ? await browser.newContext({ viewport: SIZE, deviceScaleFactor: 1 }) : typeof kind === 'string' ? await contextFor(browser, kind) : kind.touch === false ? await browser.newContext({ viewport: { width: kind.w, height: kind.h }, deviceScaleFactor: 2 }) : await browser.newContext({ viewport: { width: kind.w, height: kind.h }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, userAgent: UA });
+  // (For the checks of the list: where it's being read from. What can be read in its window starts at the list's own
+  // top, or at the foot of a part's heading that's held there; and the row that's read first is the first with any of
+  // it under that. `__readAt` scrolls a row to `over` px above that line, whichever heading is then held; `__head`
+  // says how a heading lies in the window, and whether anything of the list shows through it.)
+  await context.addInitScript(() => {
+    window.__reads = () => {
+      const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect();
+      const head = [...list.querySelectorAll('.mh-part h3')].find((h) => ((r) => r.top <= l.top + 1 && r.bottom > l.top + 1)(h.getBoundingClientRect())) ?? null;
+      const top = head ? head.getBoundingClientRect().bottom : l.top;
+      const row = [...list.querySelectorAll('.mh-row')].find((r) => r.getBoundingClientRect().bottom > top + 1) ?? null;
+      const of = row?.closest('.mh-part').querySelector('h3') ?? null;
+      return { list, l, head, top, row, own: of, id: row?.dataset.id ?? null, off: row ? Math.round(row.getBoundingClientRect().top - top) : null, part: head ? head.firstChild.textContent : null, of: of ? of.firstChild.textContent : null, scrolled: Math.round(list.scrollTop) };
+    };
+    window.__readAt = (row, over = 0) => {
+      for (let i = 0; i < 3; i++) window.__reads().list.scrollTop += row.getBoundingClientRect().top - window.__reads().top + over;
+      return Math.round(row.getBoundingClientRect().top - window.__reads().top);
+    };
+    window.__head = (head) => {
+      if (!head) return null;
+      const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect(), r = head.getBoundingClientRect(), s = getComputedStyle(head);
+      const on = [0.08, 0.3, 0.5, 0.7, 0.92].map((f) => document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2));
+      // (What of the list lies under it: rows, and the line at the head of the places.)
+      const under = [...list.querySelectorAll('.mh-row, .mh-new')].filter((x) => ((b) => b.bottom > r.top + 1 && b.top < r.bottom - 1)(x.getBoundingClientRect())).length;
+      return { says: head.firstChild.textContent, count: head.querySelector('span').textContent, at: Math.round(r.top - l.top), h: Math.round(r.height), inside: r.top >= l.top - 0.5 && r.bottom <= l.bottom + 0.5, onScreen: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, wide: Math.round(r.width) === Math.round(l.width), stuck: head.classList.contains('stuck'), bg: s.backgroundColor, colour: s.color, covers: on.every((e) => e === head || head.contains(e)), under };
+    };
+  });
   const page = await context.newPage();
   const said = { errors: [], warnings: [], requests: [] };
   page.on('console', (m) => (m.type() === 'error' ? said.errors.push(m.text()) : m.type() === 'warning' && said.warnings.push(m.text())));
@@ -822,7 +848,7 @@ if (only.includes('norfolk')) {
         const h = game.missions.hud, list = document.querySelector('.mh-list');
         const read = () => {
           const row = list.querySelector('.mh-row.latest'), l = list.getBoundingClientRect(), r = row?.getBoundingClientRect();
-          return { id: row?.dataset.id ?? null, state: game.missions.state.hud.latest, marked: list.querySelectorAll('.mh-row.latest').length, inside: !!row && r.top >= l.top && r.bottom <= l.bottom, lit: row ? getComputedStyle(row).backgroundColor : null, plain: getComputedStyle(list.querySelector('.mh-row:not(.latest)')).backgroundColor, top: list.scrollTop };
+          return { id: row?.dataset.id ?? null, state: game.missions.state.hud.latest, marked: list.querySelectorAll('.mh-row.latest').length, inside: !!row && r.top >= __reads().top - 0.5 && r.bottom <= l.bottom, lit: row ? getComputedStyle(row).backgroundColor : null, plain: getComputedStyle(list.querySelector('.mh-row:not(.latest)')).backgroundColor, top: list.scrollTop };
         };
         h.open(true);
         const first = read();
@@ -831,10 +857,7 @@ if (only.includes('norfolk')) {
         h.open(true);
         const second = read();
         // (Where the list is at: the first row with any of it in view, and how far down the list's window that row's top is.)
-        const where = () => {
-          const l = list.getBoundingClientRect(), row = [...list.querySelectorAll('.mh-row')].find((r) => r.getBoundingClientRect().bottom > l.top + 1);
-          return { id: row?.dataset.id ?? null, off: row ? Math.round(row.getBoundingClientRect().top - l.top) : null, top: Math.round(list.scrollTop) };
-        };
+        const where = () => (({ id, off, scrolled, part, of }) => ({ id, off, top: scrolled, part, of }))(__reads());
         list.scrollTop = Math.round((list.scrollHeight - list.clientHeight) / 2);
         const left = where();
         h.open(false);
@@ -857,7 +880,7 @@ if (only.includes('norfolk')) {
           h.open(true);
           const all = ids(), at = Math.floor(all.length / 2);
           const row = (id) => [...list.querySelectorAll('.mh-row')].find((r) => r.dataset.id === id);
-          list.scrollTop += row(all[at]).getBoundingClientRect().top - list.getBoundingClientRect().top + 6;
+          __readAt(row(all[at]), 6);
           const was = where();
           h.open(false);
           const out = new Set(gone(all, at));
@@ -870,7 +893,7 @@ if (only.includes('norfolk')) {
             threw = String(e);
           }
           const now = where(), l = list.getBoundingClientRect(), r = now.id ? row(now.id).getBoundingClientRect() : null;
-          const says = { at: all[at], under: all[at + 1], under2: all[at + 2], over: all[at - 1], was, kept, now, whole: !!r && r.top >= l.top - 1 && r.bottom <= l.bottom + 1, rows: ids().length, marked: list.querySelectorAll('.mh-row.latest').length, threw };
+          const says = { at: all[at], under: all[at + 1], under2: all[at + 2], over: all[at - 1], was, kept, now, whole: !!r && r.top >= __reads().top - 1 && r.bottom <= l.bottom + 1, rows: ids().length, marked: list.querySelectorAll('.mh-row.latest').length, threw };
           list.scrollTop = 0;
           h.open(false);
           h.rows = given;
@@ -889,13 +912,60 @@ if (only.includes('norfolk')) {
       check('[norfolk] left at its top and shut, it opens from the top, and nothing of where it was is kept', fresh.topped.top === 0 && fresh.topped.marked === 0 && fresh.kept === null, JSON.stringify({ topped: { id: fresh.topped.id, off: fresh.topped.off, top: fresh.topped.top }, kept: fresh.kept }));
       {
         const g = fresh.gone;
-        // (Left at a row with 6px of it off the top; what the list opens at instead has none of it off the top.)
+        // (Left at a row with 6px of it off the top of what can be read, under its part's heading; what the list opens
+        // at instead has none of it under there, and that same heading over it.)
         const leftAt = (c) => !!c.at && c.was.id === c.at && Math.abs(c.was.off + 6) <= 1 && c.kept === c.at && !c.threw;
-        const opensAt = (c, id) => leftAt(c) && !!id && c.now.id === id && Math.abs(c.now.off) <= 1 && c.whole && c.marked === 0;
+        const opensAt = (c, id) => leftAt(c) && !!id && c.now.id === id && Math.abs(c.now.off) <= 1 && c.whole && c.marked === 0 && !!c.now.part && c.now.part === c.now.of;
         const brief = (c) => ({ at: c.at, was: c.was, now: c.now, whole: c.whole, marked: c.marked, rows: c.rows, threw: c.threw });
-        check('[norfolk] the row the list was left at has gone from it: it opens at the row that was under that one, all of it, at the top of the list’s window, with nothing marked', opensAt(g.one, g.one.under), JSON.stringify({ under: g.one.under, ...brief(g.one) }));
+        check('[norfolk] the row the list was left at has gone from it: it opens at the row that was under that one, all of it, at the top of the list’s window under its part’s heading, with nothing marked', opensAt(g.one, g.one.under), JSON.stringify({ under: g.one.under, ...brief(g.one) }));
         check('[norfolk] with that one gone as well, it’s the row that was over it; and with the rows on both sides gone, the next one down', opensAt(g.under, g.under.over) && opensAt(g.both, g.both.under2), JSON.stringify({ over: g.under.over, one: brief(g.under), under2: g.both.under2, both: brief(g.both) }));
         check('[norfolk] and with no row left at all it’s the list from the top, and nothing goes wrong; the rows back, nothing of all that is kept', leftAt(g.all) && g.all.rows === 0 && g.all.now.id === null && g.all.now.top === 0 && fresh.after === null, JSON.stringify({ ...brief(g.all), after: fresh.after }));
+      }
+      // Opened far down, the list would show rows and nothing to say what they're rows of. So the heading of the part
+      // that's being read is held at the top of the list's window: its name and its count, as wide as the list, and
+      // nothing of the rows that go under it showing through. At the list's top none is held, and each is as it was.
+      {
+        const heldOver = async (nth) => {
+          const put = await page.evaluate((nth) => {
+            const h = game.missions.hud;
+            h.open(true);
+            const rows = [...document.querySelectorAll('.mh-list .mh-part')][nth].querySelectorAll('.mh-row');
+            return rows.length > 2 ? __readAt(rows[2], 6) : null;
+          }, nth);
+          await sleep(200);
+          return page.evaluate((put) => {
+            const { head, off, of, part, list } = __reads(), kinds = game.missions.engine.tally().kinds;
+            const counts = { Missions: kinds.mission, Places: kinds.discovery, 'Easter eggs': kinds.egg };
+            return { put, off, of, part, state: game.missions.state.hud.part, head: __head(head), marked: list.querySelectorAll('.mh-part h3.stuck').length, tally: counts[of]?.join('/') ?? null, across: list.scrollWidth <= list.clientWidth };
+          }, put);
+        };
+        const good = (c, name) => c.put === -6 && c.off === -6 && c.of === name && c.part === name && c.state === name && !!c.head && c.head.says === name && c.head.count === c.tally && c.head.at === 0 && c.head.wide && c.head.stuck && c.marked === 1 && /^rgb\(/.test(c.head.bg) && c.head.covers && c.head.under >= 1 && c.across;
+        const missions = await heldOver(0);
+        const places = await heldOver(1);
+        if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-list-heading.png') });
+        check('[norfolk] part-way down the list, the heading of the part that’s being read is held at the top of the list’s window, over the rows: its name and its count, as wide as the list, with a row under it and nothing of that showing through; among the missions, and among the places', good(missions, 'Missions') && good(places, 'Places'), JSON.stringify({ missions, places }));
+        // Where one part ends and the next begins, the next one's heading pushes the held one out: neither is over the other.
+        await page.evaluate(() => {
+          const list = document.querySelector('.mh-list'), next = list.querySelectorAll('.mh-part')[1];
+          list.scrollTop += next.getBoundingClientRect().top - list.getBoundingClientRect().top - 14;
+        });
+        await sleep(200);
+        const pushed = await page.evaluate(() => {
+          const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect();
+          const [a, b] = [...list.querySelectorAll('.mh-part h3')].map((h) => h.getBoundingClientRect());
+          return { first: [Math.round(a.top - l.top), Math.round(a.bottom - l.top)], next: [Math.round(b.top - l.top), Math.round(b.bottom - l.top)], state: game.missions.state.hud.part };
+        });
+        // At the list's own top: no heading held, and each as it always was.
+        await page.evaluate(() => (document.querySelector('.mh-list').scrollTop = 0));
+        await sleep(200);
+        const rest = await page.evaluate(() => {
+          const list = document.querySelector('.mh-list');
+          const heads = [...list.querySelectorAll('.mh-part h3')].map((h) => __head(h));
+          const out = { heads: heads.map((h) => ({ says: h.says, at: h.at, stuck: h.stuck, bg: h.bg, colour: h.colour })), held: __reads().part, state: game.missions.state.hud.part };
+          game.missions.hud.open(false);
+          return { ...out, kept: game.missions.state.hud.left ?? null };
+        });
+        check('[norfolk] where one part ends and the next begins, the next one’s heading pushes the held one out of the window, and neither is over the other; and at the list’s own top none is held: each is in its own place, with nothing behind it, as it always was', pushed.first[0] < 0 && pushed.first[1] <= pushed.next[0] && pushed.next[0] > 0 && rest.heads.length === 3 && rest.heads.every((h) => !h.stuck && h.bg === 'rgba(0, 0, 0, 0)' && h.colour === 'rgba(255, 255, 255, 0.7)') && rest.heads[0].at > 20 && rest.held === null && rest.state === null && rest.kept === null, JSON.stringify({ pushed, rest }));
       }
     }
 
@@ -1805,12 +1875,12 @@ if (only.includes('norfolk')) {
       h.open(true);
       const hintless = new Set(game.missions.pack.entries.filter((e) => e.kind === 'egg' && !e.hint).map((e) => e.id));
       const rows = [...list.querySelectorAll('.mh-row')], all = rows.map((r) => r.dataset.id);
-      const off = (row) => Math.round(row.getBoundingClientRect().top - list.getBoundingClientRect().top);
+      const off = (row) => Math.round(row.getBoundingClientRect().top - __reads().top);
       // (The first of them that the list can be scrolled to the top of its window for, with a row under it.)
       let at = -1;
       for (const [i, row] of rows.entries()) {
         if (!hintless.has(all[i]) || !rows[i + 1]) continue;
-        list.scrollTop += off(row) + 6;
+        __readAt(row, 6);
         if (off(row) === -6) {
           at = i;
           break;
@@ -1826,17 +1896,17 @@ if (only.includes('norfolk')) {
       const h = game.missions.hud, list = document.querySelector('.mh-list');
       const kept = game.missions.state.hud.left ?? null;
       h.open(true);
-      const l = list.getBoundingClientRect(), rows = [...list.querySelectorAll('.mh-row')];
-      const row = rows.find((r) => r.getBoundingClientRect().bottom > l.top + 1), r = row?.getBoundingClientRect();
-      const out = { kept, id: row?.dataset.id ?? null, off: r ? Math.round(r.top - l.top) : null, whole: !!r && r.top >= l.top - 1 && r.bottom <= l.bottom + 1, says: row?.querySelector('.mh-name').textContent ?? null, listed: rows.map((x) => x.dataset.id), marked: list.querySelectorAll('.mh-row.latest').length, top: Math.round(list.scrollTop), count: document.querySelector('.mh-count').textContent };
+      const rows = [...list.querySelectorAll('.mh-row')];
+      const { l, top, row, part, of } = __reads(), r = row?.getBoundingClientRect();
+      const out = { kept, part, of, id: row?.dataset.id ?? null, off: r ? Math.round(r.top - top) : null, whole: !!r && r.top >= top - 1 && r.bottom <= l.bottom + 1, says: row?.querySelector('.mh-name').textContent ?? null, listed: rows.map((x) => x.dataset.id), marked: list.querySelectorAll('.mh-row.latest').length, top: Math.round(list.scrollTop), count: document.querySelector('.mh-count').textContent };
       list.scrollTop = 0;
       h.open(false);
       return out;
     });
     check(
       '[norfolk] one Easter egg is forgotten while the list is left at its row, and it has no name again and no row: the place in the list is kept, and it opens at the row that was under it, all of it, at the top of the list’s window',
-      leaving.at >= 0 && leaving.off === -6 && leaving.kept === leaving.id && stayed.kept === leaving.id && !stayed.listed.includes(leaving.id) && stayed.listed.length === leaving.rows - 1 && stayed.id === leaving.under && Math.abs(stayed.off) <= 1 && stayed.whole && stayed.marked === 0 && stayed.top > 100,
-      JSON.stringify({ left: { id: leaving.id, off: leaving.off, under: leaving.under, rows: leaving.rows }, kept: stayed.kept, now: { id: stayed.id, says: stayed.says, off: stayed.off, whole: stayed.whole, top: stayed.top, rows: stayed.listed.length, count: stayed.count } }),
+      leaving.at >= 0 && leaving.off === -6 && leaving.kept === leaving.id && stayed.kept === leaving.id && !stayed.listed.includes(leaving.id) && stayed.listed.length === leaving.rows - 1 && stayed.id === leaving.under && Math.abs(stayed.off) <= 1 && stayed.whole && stayed.marked === 0 && stayed.top > 100 && !!stayed.part && stayed.part === stayed.of,
+      JSON.stringify({ left: { id: leaving.id, off: leaving.off, under: leaving.under, rows: leaving.rows }, kept: stayed.kept, now: { id: stayed.id, says: stayed.says, part: stayed.part, off: stayed.off, whole: stayed.whole, top: stayed.top, rows: stayed.listed.length, count: stayed.count } }),
     );
     await page.evaluate(() => game.missions.reset());
     await sleep(400);
@@ -2480,9 +2550,8 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
     // toast has just said has the list first, for as long as that's fresh: here that's long past, by the game's time.)
     const reading = () =>
       page.evaluate(() => {
-        const list = document.querySelector('.mh-list'), l = list.getBoundingClientRect();
-        const row = [...list.querySelectorAll('.mh-row')].find((r) => r.getBoundingClientRect().bottom > l.top + 1);
-        return { open: !list.hidden, id: row?.dataset.id ?? null, off: row ? Math.round(row.getBoundingClientRect().top - l.top) : null, top: Math.round(list.scrollTop), marked: list.querySelectorAll('.mh-row.latest').length };
+        const { list, id, off, scrolled, part, of, own } = __reads();
+        return { open: !list.hidden, id, off, top: scrolled, marked: list.querySelectorAll('.mh-row.latest').length, part, of, head: __head(own), state: game.missions.state.hud.part };
       });
     await page.evaluate(() => ((l) => (l.scrollTop = Math.round((l.scrollHeight - l.clientHeight) * 0.6)))(document.querySelector('.mh-list')));
     await sleep(150);
@@ -2500,6 +2569,13 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
     await sleep(350);
     const again = await reading();
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-list-left.png`) });
+    // Opened there, a few rows of it show and nothing else: so the heading of the part those rows are in is over them,
+    // in the list's window. Held at the window's top, where its own place is above that, with nothing of a row showing
+    // through it; or still in its own place, where that's in the window.
+    {
+      const h = again.head;
+      check(`[${tag}] and the heading of the part that row is in is over it in the list’s window, on the screen: its name and its count, held at the window’s top with nothing of a row showing through`, !!h && !!again.of && h.says === again.of && /^\d+\/\d+$/.test(h.count) && h.inside && h.onScreen && h.covers && (h.stuck ? h.at === 0 && h.wide && /^rgb\(/.test(h.bg) && again.part === h.says && again.state === h.says : h.at > 0 && again.part === null), JSON.stringify({ row: again.id, off: again.off, part: again.part, state: again.state, head: h }));
+    }
     check(`[${tag}] the list scrolled most of the way down, shut with a tap and opened with another: it’s where it was left, the same row at the same place in it, with nothing marked`, left.open && left.top > 200 && !!left.id && again.open && again.id === left.id && Math.abs(again.off - left.off) <= 1 && again.marked === 0, JSON.stringify({ left, again }));
     // And should that row have left the list by the next tap (what's found can be forgotten, and what the pack gives no
     // hint for then has no name), it's the row that was under it that the list opens at: all of it, at the top of the few

@@ -209,9 +209,20 @@ body.touch .mh-list:not([hidden]) ~ .mh-toast { display: none; }
 body.touch .mh-key { display: none; }
 /* With everything found, the list's first line under its heading: the pack's last word, in the count's gold. */
 .mh-all { margin: 6px 0 0; color: var(--gold); font-size: 12.5px; line-height: 1.35; }
-.mh-part { margin-top: 12px; }
-.mh-part h3 { display: flex; justify-content: space-between; margin: 0 0 6px; padding-bottom: 5px; border-bottom: 1px solid var(--line);
-  font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
+/* A part's heading stays at the top of the list's window while any of its part is in it, and the next part's pushes
+   it out: the list opens where it was left, which may be far down, and says there what it's a list of ("Places 5/24").
+   It lies where it always did, and looks as it did: 12px under what's over it (4 of the part's and 8 of its own), its
+   words at seven tenths, and a line under them as wide as the rows. But it's as wide as the list, for when it's held:
+   then rows go under it, Hud.js marks it `stuck`, and it has the list's own dark behind it, with nothing showing
+   through. (The words and the line are dimmed by their colours and not by the heading's opacity, which would let the
+   rows through as well. And it's held at the list's own top edge, which is the 12px of the list's padding above where
+   a thing is otherwise held: there'd be a strip of rows over it.) What's scrolled to by the keys stops short of it. */
+.mh-list { scroll-padding-top: 30px; }
+.mh-part { margin-top: 4px; }
+.mh-part h3 { position: sticky; top: -12px; z-index: 1; display: flex; justify-content: space-between; margin: 0 -14px 6px; padding: 8px 14px 6px;
+  background: linear-gradient(rgba(255, 255, 255, 0.112), rgba(255, 255, 255, 0.112)) 14px 100% / calc(100% - 28px) 1px no-repeat;
+  color: rgba(255, 255, 255, 0.7); font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.mh-part h3.stuck { background-color: #181a20; }
 .mh-part h3 span { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .mh-row, .mh-new { display: flex; align-items: flex-start; gap: 9px; padding: 4px 0; }
 /* What a toast has just said, in the list that's opened for it: a little lighter than the rest, and nothing moved. */
