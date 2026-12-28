@@ -2336,6 +2336,79 @@ test('on a bus’s nose the headlamps stand off the bumper, the bumper off the l
   }
 });
 
+// (From far off the layers of the nose were as they are close to: the bumper 5 mm out past the lamp panels' feet, the panels
+// 10 mm past the band, the band 10 mm past the paint at its top, the headlamps 10 mm past the bumper. The depth buffer's
+// steps there are 8 mm at 80 m, where a bus is first drawn that way, 12 mm at 100 m and 27 mm at 150 m. From 150 m the band had
+// the lamp panels and the headlamps in it, and the paint came through the band.)
+test('from far off no layer of a bus’s nose passes behind another but the headlamps, which stand 50 mm off the bumper; and the band, the lamp panels, the bumper and the turn signals stand 50 mm or more off the paint', () => {
+  const k = KINDS.bus, F = k.L / 2;
+  const car = makeCar(0, { kind: 'bus' });
+  car.obj.updateMatrixWorld(true);
+  const hulls = drawn(car, 2).filter((mesh) => mesh.name && mesh.geometry.attributes.color);
+  assert.equal(hulls.length, 1, hulls.map((mesh) => mesh.name).join());
+  const [hull] = hulls, colour = hull.geometry.attributes.color;
+  // The layers, from the front one back, and the body under them all. (The paint's corners come first in a far hull.)
+  const layers = { headlamp: '#fffaf0', signal: '#c77a1c', bumper: '#17181a', panel: '#0f1215', band: BUS_TRIM };
+  const names = [...Object.keys(layers), 'paint'], tones = [...Object.values(layers).map((hex) => new Color(hex)), new Color().fromBufferAttribute(colour, 0)];
+  const layerOf = (hit) => tones.findIndex((c) => Math.abs(colour.getX(hit.face.a) - c.r) < 1e-3 && Math.abs(colour.getY(hit.face.a) - c.g) < 1e-3 && Math.abs(colour.getZ(hit.face.a) - c.b) < 1e-3);
+  // A layer's corners where it stands ahead of the nose (its back is inside it, where the body is wider), on one side or both.
+  const corners = (name, side = 0) => tinted(hull, layers[name]).filter((p) => p.z > F && p.y < 0.9 && p.x * side >= 0);
+  const box = (name, side) => new Box3().setFromPoints(corners(name, side));
+  const least = 0.045, most = 0.08;
+  const bumper = box('bumper'), band = box('band');
+  // The band stands on the bumper's top, and is as high above it as it is close to.
+  assert.ok(Math.abs(band.min.y - bumper.max.y) < 1e-4 && Math.abs(band.max.y - 0.78) < 1e-4 && band.max.x - band.min.x > 2, `the band from ${band.min.toArray()} to ${band.max.toArray()}, the bumper’s top at ${bumper.max.y}`);
+  for (const s of [-1, 1]) {
+    // So does a lamp panel, and it is as wide as it is close to.
+    const panel = box('panel', s), lamps = box('headlamp', s), signal = box('signal', s);
+    assert.ok(Math.abs(panel.min.y - bumper.max.y) < 1e-4 && Math.abs(panel.max.y - 0.67) < 1e-4 && panel.max.x - panel.min.x > 0.4, `side ${s}: the panel from ${panel.min.toArray()} to ${panel.max.toArray()}, the bumper’s top at ${bumper.max.y}`);
+    // The faces, from the paint out: band, panel, bumper, headlamps. A signal's is level with the band's, within a centimetre.
+    const faces = [band.max.z, panel.max.z, bumper.max.z, lamps.max.z].map((z) => z - F), proud = signal.max.z - band.max.z;
+    assert.ok(faces.every((z, i) => i === 0 || z > faces[i - 1]) && proud > -1e-6 && proud < 0.01, `side ${s}: ${faces.map((z) => (z * 1000).toFixed(1))} mm out, the signal ${((signal.max.z - F) * 1000).toFixed(1)}`);
+    // (Close to, the headlamps are 50 mm out, and from the middle distance 61.)
+    assert.ok(lamps.max.z - F < 0.14, `side ${s}: the headlamps are ${((lamps.max.z - F) * 1000).toFixed(1)} mm out`);
+    // The band is cut round the panel: below the panel's top it comes up to the panel's inner end and stops, and above it
+    // it runs out to where the signal begins and stops.
+    const out = (p) => p.x * s, low = Math.max(...corners('band', s).filter((p) => p.y < panel.max.y - 1e-3).map(out)), high = Math.max(...corners('band', s).map(out));
+    const gap = Math.min(...corners('panel', s).map(out)) - low, beside = Math.min(...corners('signal', s).map(out)) - high;
+    assert.ok(Math.abs(gap) < 1e-4, `side ${s}: the band stops ${(gap * 1000).toFixed(3)} mm short of the panel’s inner end`);
+    assert.ok(beside > -1e-4 && beside < 0.005, `side ${s}: the signal begins ${(beside * 1000).toFixed(3)} mm past the band’s end`);
+  }
+  // The band is one solid. (In a length above the panels and a length between them, there is a face inside it where the two
+  // meet, level with the panels' tops and across the middle of the nose; and the sun's shadow of that face falls on the band below.)
+  const level = facesOf(hull, (points) => points.every((p) => p.z > F - 0.02 && Math.abs(p.y - 0.67) < 1e-3) && Math.min(...points.map((p) => p.x)) < -0.1 && Math.max(...points.map((p) => p.x)) > 0.1);
+  const within = Array.from(level.geometry.index.array).filter((i) => names[tones.findIndex((c) => Math.abs(colour.getX(i) - c.r) < 1e-3 && Math.abs(colour.getY(i) - c.g) < 1e-3 && Math.abs(colour.getZ(i) - c.b) < 1e-3)] === 'band');
+  assert.equal(within.length, 0, `${within.length / 3} faces inside the band`);
+  // In from ahead, all over the nose below the windscreen. (Only the faces that look ahead: a part's end is drawn in with the
+  // body, and slants through the faces of the others.)
+  const nose = facesOf(hull, (points) => points.every((p) => p.z > F - 0.2));
+  const ray = new Raycaster(), pairs = {};
+  // One on another, these are a layer apart and no more than they need be. (A bumper is a deep thing: the paint is far behind it.)
+  const next = ['band over paint', 'signal over paint', 'panel over paint', 'headlamp over panel', 'headlamp over bumper'];
+  for (let x = -k.W / 2 + 0.006; x < k.W / 2; x += 0.012) for (let y = k.clr + 0.035; y < 0.85; y += 0.01) {
+    ray.set(new Vector3(x, y, F + 0.5), new Vector3(0, 0, -1));
+    ray.far = 0.7;
+    const seen = ray.intersectObject(nose, false).filter((hit) => hit.face.normal.z > 0.9).map((hit) => ({ layer: layerOf(hit), far: hit.distance }));
+    const at = `${x.toFixed(3)} across and ${y.toFixed(3)} up`;
+    for (let i = 0; i + 1 < seen.length; i++) {
+      const [front, behind] = [seen[i], seen[i + 1]];
+      assert.ok(front.layer >= 0 && behind.layer >= 0, `${at}: a colour that is no layer’s`);
+      if (front.layer === behind.layer && behind.far - front.far < 1e-6) continue; // (two faces of a lamp's face, at their shared edge)
+      const pair = `${names[front.layer]} over ${names[behind.layer]}`, apart = behind.far - front.far;
+      assert.ok(behind.layer > front.layer, `${at}: ${pair}`);
+      assert.ok(apart > least, `${at}: the ${names[front.layer]} is ${(apart * 1000).toFixed(2)} mm out past the ${names[behind.layer]}`);
+      if (next.includes(pair)) assert.ok(apart < most, `${at}: the ${names[front.layer]} is ${(apart * 1000).toFixed(2)} mm out past the ${names[behind.layer]}`);
+      pairs[pair] = (pairs[pair] ?? 0) + 1;
+    }
+  }
+  // Each of them was looked at, and they are all there is: under band, panel, bumper and signal there is only the paint, and
+  // under a headlamp its panel or the bumper.
+  const count = (pair) => pairs[pair] ?? 0, found = JSON.stringify(pairs);
+  assert.ok(count('band over paint') > 3000 && count('panel over paint') > 800 && count('bumper over paint') > 800 && count('signal over paint') > 100, found);
+  assert.ok(count('headlamp over panel') > 250 && count('headlamp over bumper') > 10, found);
+  assert.deepEqual(Object.keys(pairs).sort(), ['band over paint', 'bumper over paint', 'headlamp over bumper', 'headlamp over panel', 'panel over paint', 'signal over paint'], found);
+});
+
 // (A bus's rear plate was inside its rear bumper: a slab 12 mm behind the tail, in a bumper whose face is 40 mm behind it. Only
 // the top two centimetres of the plate, which stood above the bumper, could be seen. And from far off the bus had no plate:
 // once it could be seen, it went out as the bus passed 80 m.)

@@ -30,9 +30,28 @@ const DISPLAY_LIFT = [0, 0.009, 0];
  * distance the depth buffer's steps are up to 8 mm: bumper and panel would flicker through each other, and the others
  * have little to spare. There each face is 12 mm out past the one behind it, which is this much further out than it is
  * close to. (The band's face stays where it is, and its back goes `back` deeper into the nose: 12 mm behind the panels'
- * backs and not 4. From far off all of it is as it is close to.)
+ * backs and not 4.)
+ *
+ * From far off the steps are centimetres (8 mm at 80 m, 12 mm at 100 m, 27 mm at 150 m), and the layers were as they are
+ * close to, 5 and 10 mm apart: from 150 m the band had the panels and the headlamps in it, and the paint came through the
+ * band. There a face is 50 mm out past what is behind it, as the glass is off its panels (PROUD), and no layer passes
+ * behind another but the headlamps (NOSE_FAR). Band, panels and bumper are each as far out past the next as they are close
+ * to, and all three 41 mm further out: the band is 50 mm off the paint at its top (the paint leans out as it rises) and more
+ * below. The headlamps are 50 mm past the bumper, and the turn signals 54 mm or more off the paint.
  */
-const NOSE_LIFT = { panel: [0, 0.002, 0], bumper: [0, 0.009, 0], lamp: [0, 0.011, 0], back: [0, 0.008, 0] };
+const NOSE_LIFT = {
+  band: [0, 0, 0.041], panel: [0, 0.002, 0.041], bumper: [0, 0.009, 0.041], lamp: [0, 0.011, 0.081], signal: [0, 0, 0.02], back: [0, 0.008, 0],
+};
+/**
+ * From far off the band is cut back to what is seen of it. Close to it is one length that passes behind the lamp panels, runs
+ * down behind the bumper with the panels' feet and on under the turn signals. From far off it is cut round the panels: it
+ * runs across the nose above them, from one signal to the other (`in` from the body's sides), and comes down between them;
+ * and it and the panels stand on the bumper's top. Nothing of the nose is then close behind another part, from ahead, from
+ * the side or from above: a part 50 mm behind another still comes through it at 150 m, from straight ahead. (It is one
+ * solid, not a box above and a box below: where two meet there is a face inside the band, and the sun's shadow of that
+ * face falls on the band under it.)
+ */
+const NOSE_FAR = { in: 0.16 };
 /**
  * The rear plate stands on the face of the rear bumper: close to and from the middle distance its face is 13.5 mm out
  * past the bumper's. From far off the depth buffer's steps are centimetres (12 mm at 100 m, 48 mm at 200 m), and a light
@@ -333,8 +352,15 @@ export function buildBus(k, level = 0) {
   // its face is a centimetre back from theirs and each end a centimetre in from theirs (two
   // colours in one surface flicker), and its back is inside the nose, behind theirs. (From the
   // middle distance the layers of the nose are further apart: NOSE_LIFT.)
-  const nose = { panel: NOSE_LIFT.panel[level], bumper: NOSE_LIFT.bumper[level], lamp: NOSE_LIFT.lamp[level], back: NOSE_LIFT.back[level] };
-  (far ? bulk : trim).push(block(W - 0.22, 0.32, 0.034 + nose.back, 0, 0.62, F + 0.008 - nose.back / 2, band));
+  const nose = Object.fromEntries(Object.entries(NOSE_LIFT).map(([layer, lift]) => [layer, lift[level]]));
+  // (From far off the band is cut round the panels, and it and they stand on the bumper's top, `ledge`: NOSE_FAR. Its outline
+  // is [x, y], from the top of one panel down between the two and out over the other; `a` is its end and `p` a panel's inner end.)
+  const ledge = k.clr + 0.21;
+  if (far) {
+    const a = W / 2 - NOSE_FAR.in, p = W / 2 - 0.58, deep = 0.034 + nose.band;
+    const outline = [[-a, 0.67], [-p, 0.67], [-p, ledge], [p, ledge], [p, 0.67], [a, 0.67], [a, 0.78], [-a, 0.78]].map(([x, y]) => new THREE.Vector2(x, y));
+    bulk.push(tint(new THREE.ExtrudeGeometry(new THREE.Shape(outline), { depth: deep, bevelEnabled: false, steps: 1 }).translate(0, 0, F + 0.025 + nose.band - deep), band));
+  } else trim.push(block(W - 0.22, 0.32, 0.034 + nose.back, 0, 0.62, F + 0.008 - nose.back / 2, band));
   (far ? bulk : trim).push(block(W * 0.9, 0.18, 0.08 + nose.bumper, 0, k.clr + 0.12, F + nose.bumper / 2, dark));
   (far ? bulk : trim).push(block(W * 0.9, 0.18, 0.08, 0, k.clr + 0.12, B, dark));
   (far ? bulk : trim).push(block(W * 0.8, 0.9, 0.02, 0, 1.25, B - 0.012, '#4a4d51')); // engine grille
@@ -355,12 +381,12 @@ export function buildBus(k, level = 0) {
   const round = (r, depth, xx, yy, zz, color, facing, sides = 16) =>
     tint(new THREE.CylinderGeometry(r, r, depth, sides).rotateX(facing * Math.PI / 2).translate(xx, yy, zz), color);
   for (const s of [-1, 1]) {
-    (far ? bulk : trim).push(block(0.48, 0.24, 0.04 + nose.panel, s * (W / 2 - 0.34), 0.55, F + 0.015 + nose.panel / 2, '#0f1215'));
+    (far ? bulk : trim).push(block(0.48, far ? 0.67 - ledge : 0.24, 0.04 + nose.panel, s * (W / 2 - 0.34), far ? (0.67 + ledge) / 2 : 0.55, F + 0.015 + nose.panel / 2, '#0f1215'));
     for (const xx of [W / 2 - 0.43, W / 2 - 0.25]) {
       fine.push(round(0.082, 0.03, s * xx, 0.55, F + 0.03, '#b9c3c9', 1));
       lights.push(round(0.066, 0.036 + nose.lamp, s * xx, 0.55, F + 0.032 + nose.lamp / 2, '#fffaf0', 1, far ? 6 : 14));
     }
-    (s > 0 ? plus : minus).push(block(0.12, 0.08, 0.04, s * (W / 2 - 0.1), 0.75, F + 0.03, AMBER));
+    (s > 0 ? plus : minus).push(block(0.12, 0.08, 0.04 + nose.signal, s * (W / 2 - 0.1), 0.75, F + 0.03 + nose.signal / 2, AMBER));
     (far ? bulk : trim).push(block(0.24, 0.66, 0.03, s * (W / 2 - 0.19), 1.0, B - 0.005, '#101214'));
     const tx = s * (W / 2 - 0.19);
     stops.push(round(0.085, 0.03, tx, 1.2, B - 0.02, STOP, -1, far ? 6 : 14));
