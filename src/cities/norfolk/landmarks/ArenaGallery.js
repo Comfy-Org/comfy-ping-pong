@@ -120,6 +120,14 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   profile(fins, [[1.04, height - 0.46], [0.34, height - 0.46],
     [-0.21, height - 0.27], [-0.45, height - 0.21],
     [-0.45, height - 0.13], [-0.22, height], [1.04, height]]);
+  // Seat the glass in a recessed channel under the flare. The outer
+  // fold sheds water clear of the blades at the concrete roof edge.
+  profile(fins, [[0.32, height - 0.39], [0.32, height - 0.52],
+    [0.146, height - 0.52], [0.146, height - 0.364]]);
+  profile(metal, [[0.165, height - 0.507], [0.113, height - 0.494],
+    [0.113, height - 0.466], [0.16, height - 0.459]]);
+  profile(frames, [[-0.39, height - 0.237], [-0.474, height - 0.255],
+    [-0.49, height - 0.237], [-0.49, height - 0.183], [-0.442, height - 0.171]]);
   // Keep the high rail in the glazing pocket. The projecting
   // covers of the vertical mullions run unbroken past the joint.
   profile(fins, [[0.43, transom - 0.055], [0.16, transom - 0.055],
@@ -203,6 +211,15 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
       const nose = primary ? -0.21 : -0.09;
       box(fins, a, (nose + 0.4) / 2, head, primary ? 0.14 : 0.09, GALLERY - head, 0.4 - nose);
       box(metal, a, nose, head, primary ? 0.11 : 0.065, bladeHead - head, 0.032);
+      if (primary) {
+        // A tapered shoe spreads each deep mullion into the head beam.
+        fins.pier(x, z, Math.PI / 2 - a, [
+          [height - 0.65, 0.156, 0.42, 0, 0.006],
+          [height - 0.55, 0.198, 0.45, 0, 0.014],
+          [height - 0.205, 0.265, 0.6, 0, 0.068],
+        ]);
+        box(frames, a, -0.235, height - 0.555, 0.194, 0.046, 0.042);
+      }
       box(frames, a, 1.18, GALLERY, 0.075, 1.07, 0.075);
       if (!entry) {
         const startDepth = jamb(j), endDepth = jamb(j + 1);

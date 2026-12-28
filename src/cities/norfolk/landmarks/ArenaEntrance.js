@@ -43,6 +43,7 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   const inset = pool ? 1.34 : 0.34;
   const opening = pool ? span - 2 * 0.88 / radius : span;
   const pitch = opening / pairs;
+  const edge = turn - opening / 2;
   const point = (a, d) => [cx + (radius + d) * Math.sin(a), cz + (radius + d) * Math.cos(a)];
 
   // Bend the slab in plan, closing the ends of the projecting fascia.
@@ -58,12 +59,23 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
     batch.add(g);
   }
 
-  // A single recessed canopy ties the six door chords together.
-  // Return the head through the deep reveal to the inner door line.
+  // Line the canopy in separate timber trays. The joints break over
+  // the jambs and the end trays follow the two angled pool returns.
   sweep(fins, -inset - 0.6, 0.24, 3.19, 0.13);
   sweep(frames, 0.18, 0.26, 3.22, 0.075);
-  sweep(canopy, -inset - 3.94, 0.2, 3.12, 0.08);
-  sweep(light, -0.18, -0.11, 3.095, 0.03);
+  sweep(canopy, -inset - 3.94, -inset - 0.3, 3.12, 0.08);
+  sweep(fins, -inset - 0.31, 0.23, 3.153, 0.049);
+  sweep(frames, 0.169, 0.232, 3.105, 0.093);
+  sweep(metal, 0.222, 0.247, 3.114, 0.027);
+  const tray = (a, width) => sweep(canopy, -inset - 0.3, 0.17, 3.12, 0.04, a, width - 0.022 / radius);
+  for (let i = 0; i < pairs; i++) {
+    const a = edge + (i + 0.5) * pitch;
+    tray(a, pitch);
+    // The light strip sits inside a bronze channel. Leave a dark
+    // separator at each post instead of running through the joints.
+    sweep(fins, -0.217, -0.073, 3.084, 0.044, a, pitch);
+    sweep(light, -0.18, -0.11, 3.079, 0.012, a, pitch - 0.064 / radius);
+  }
   sweep(light, -2.34, -2.1, 3.095, 0.03);
 
   // A pair of compact angled lights on the centre fascia post.
@@ -96,22 +108,56 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
     frames.add(new THREE.CylinderGeometry(0.42, 0.42, 0.045, 14, 1, true), x, y - 0.14, z);
   }
 
-  const edge = turn - opening / 2;
+  const level = pool ? 0.032 : 0.018;
   if (pool) {
     // Fold the end lights into the deeper plaza vestibule. The
     // outer edges meet the adjacent stair windows at the shared post.
     for (const side of [-1, 1]) {
-      const [x, z] = point(turn + side * span / 2, -0.64);
-      const [u, v] = point(turn + side * opening / 2, -inset - 0.3);
+      const outer = turn + side * span / 2, inner = turn + side * opening / 2;
+      const [x, z] = point(outer, -0.64);
+      const [u, v] = point(inner, -inset - 0.3);
+      tray((outer + inner) / 2, (span - opening) / 2);
       const w = Math.hypot(x - u, z - v);
       const yaw = Math.atan2(side * (v - z), side * (x - u));
       const mid = (x + u) / 2, depth = (z + v) / 2;
-      doors.add(new THREE.PlaneGeometry(w, 3.1), mid, 1.57, depth, yaw);
-      fins.box(0.19, 3.19, 0.32, x, 0, z, turn + side * span / 2);
-      for (const y of [0, 2.48]) fins.box(w, 0.14, 0.18, mid, y, depth, yaw);
+      // Fold the head panels and sloped bronze sill around the corner
+      // on the actual glazing chord, back to the first gallery post.
+      const strip = (batch, y, out, h, d) => batch.box(w, h, d,
+        mid + Math.sin(yaw) * out, y, depth + Math.cos(yaw) * out, yaw);
+      doors.add(new THREE.PlaneGeometry(w, 2.28), mid, 1.34, depth, yaw);
+      fins.box(0.19, 3.19, 0.32, x, 0, z, outer);
+      strip(fins, 2.48, 0.031, 0.64, 0.18);
+      strip(bands, 2.643, 0.128, 0.436, 0.05);
+      for (const y of [2.614, 3.074]) strip(metal, y, 0.15, 0.022, 0.044);
+      strip(fins, 0, 0.017, 0.22, 0.23);
+      const sill = new THREE.BoxGeometry(w, 0.032, 0.181).rotateX(0.17);
+      metal.add(sill, mid + Math.sin(yaw) * 0.063, 0.229, depth + Math.cos(yaw) * 0.063, yaw);
+      strip(metal, 0.158, 0.14, 0.049, 0.024);
+
+      // The rectangular trays stop at the door bank. Cut the stone
+      // between the last tray and the splayed sill to the same rays.
+      const corners = [[u, v], [x, z], point(outer, 0), point(inner, 0)];
+      const plan = new THREE.Shape(corners.map(([px, pz]) => new THREE.Vector2(px, -pz)));
+      decks.add(new THREE.ExtrudeGeometry(plan, { depth: level, bevelEnabled: false }).rotateX(-Math.PI / 2));
     }
-    sweep(decks, -inset - 0.28, 0, 0, 0.032, turn, opening);
   }
+  // Bed each threshold on its own radial stone and turn the front
+  // edge down to the apron. Keep the six scraper trays at grade.
+  const lip = pool ? 0 : 0.08;
+  sweep(bands, -inset - 0.28, lip, 0, level - 0.005, turn, opening);
+  for (let i = 0; i < pairs; i++) {
+    sweep(decks, -inset - 0.28, lip, level - 0.006, 0.006,
+      edge + (i + 0.5) * pitch, pitch - 0.021 / radius);
+  }
+  // Ease the exposed edge down to the paving before the side grilles.
+  // Continue the slope past the two mitres at the pool entrance.
+  const toe = pool ? 0.24 : 0.182;
+  const bevel = new THREE.LatheGeometry([
+    new THREE.Vector2(radius + lip - 0.012, level - 0.001),
+    new THREE.Vector2(radius + 0.15, 0.016),
+    new THREE.Vector2(radius + toe, 0.001),
+  ], pairs * 4, turn - span / 2, span);
+  decks.add(bevel, cx, 0, cz);
   // Spread the stone fan to the ends of the adjacent sills.
   // Follow the same radial cuts through each course to the doors.
   const reach = pool ? 8.6 : 5.5;
@@ -125,6 +171,7 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   const stops = [0, 0.63, ...courses, reach];
   const ray = u => stops.map(d => flag(u, d));
   apron.shape([...arc(0), ...ray(1).slice(1, -1), ...arc(reach).reverse(), ...ray(0).slice(1, -1).reverse()]);
+  joints.ribbon(arc(toe + 0.012), 0.018, false);
   if (pool) {
     // Fill the two tapered returns below the angled sidelights. Carry
     // the gallery sill joint to the first radial cut on either side.
@@ -184,7 +231,7 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
     for (const y of [2.614, 3.074]) box(metal, 0, y, -0.086, w - 0.114, 0.022, 0.064);
     box(metal, 0, 0.015, -0.19, w, 0.047, 0.31);
     box(fins, 0, 0.05, -0.257, 0.107, 2.44, 0.15);
-    scraper(parts, at, a, leaf - 0.12, pool ? -0.05 : inset + 0.2, pool ? 0.032 : 0);
+    scraper(parts, at, a, leaf - 0.12, pool ? -0.05 : inset + 0.2, pool ? level : 0);
     if (pool) {
       // One annular downlight per door chord in the deep timber soffit.
       const lamp = at(0, 3.103, 0.59);
