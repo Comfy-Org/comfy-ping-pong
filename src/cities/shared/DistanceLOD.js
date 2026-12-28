@@ -41,8 +41,9 @@ function takeLinks(OffsetArray) {
   return links.fill(0, 0, BUCKETS);
 }
 
-// Tier zero is the source. Each subsequent tier caches its own prefix.
-const prepared = [null, new WeakMap(), new WeakMap(), new WeakMap()];
+// A static source can reach each tier on a different frame. Share its
+// attribute layout across those requests without extending its lifetime.
+const prepared = new WeakMap();
 
 // Read ordinary packed indices in place. Other layouts and custom readers
 // need their decoded values in the same order as the source.
@@ -74,7 +75,8 @@ export function compactLevels(geometry, distant = false) {
 // Keep a stable prefix for each request. Identical entries let the caller
 // skip a boundary without ruling out a change at a still-unbuilt tier.
 export function levelsThrough(geometry, tier) {
-  const cached = prepared[tier].get(geometry);
+  let entry = prepared.get(geometry);
+  const cached = entry?.prefixes[tier];
   if (cached) return cached;
   const { index, attributes, drawRange, morphAttributes } = geometry;
   const p = attributes.position;
@@ -82,13 +84,18 @@ export function levelsThrough(geometry, tier) {
       Object.keys(morphAttributes).length) return null;
   // Each variant shares every attribute. Only the non-position attributes
   // need comparing after two corners have matched on XYZ.
-  const names = Object.keys(attributes);
-  const otherAttrs = tier > 1 ? [] : null;
-  for (const name of names) {
-    const attr = attributes[name];
-    if (attr.isInterleavedBufferAttribute) return null;
-    if (attr !== p) otherAttrs?.push(attr);
+  if (!entry) {
+    const names = Object.keys(attributes);
+    const otherAttrs = [];
+    for (const name of names) {
+      const attr = attributes[name];
+      if (attr.isInterleavedBufferAttribute) return null;
+      if (attr !== p) otherAttrs.push(attr);
+    }
+    entry = { names, otherAttrs, prefixes: new Array(4) };
+    prepared.set(geometry, entry);
   }
+  const { names, otherAttrs, prefixes } = entry;
   const count = index ? index.count : p.count;
   const positions = p.array;
   function samePosition(a, b) {
@@ -180,7 +187,7 @@ export function levelsThrough(geometry, tier) {
     return g;
   }
 
-  let levels = prepared[2].get(geometry) ?? prepared[1].get(geometry), indices;
+  let levels = prefixes[2] ?? prefixes[1], indices;
   if (!levels) {
     // Keep the source untouched. Copy its prefix only on the first removal.
     const source = index && readIndices(index);
@@ -193,7 +200,7 @@ export function levelsThrough(geometry, tier) {
       } else indices?.push(a, b, c);
     }
     levels = [geometry, indices ? variant(indices) : geometry];
-    prepared[1].set(geometry, levels);
+    prefixes[1] = levels;
     // On a camera cut, use the already packed mid tier for a packed source.
     // Keep custom readers' decoded values on the ordinary array path.
     if (source instanceof Uint16Array) indices = levels[1].index.array;
@@ -207,8 +214,10 @@ export function levelsThrough(geometry, tier) {
     if (!indices && previous.index) indices = readIndices(previous.index);
     const next = reuse(indices, levels.length === 2 ? 1 : DISTANT_FACES);
     levels = [...levels, next === indices ? previous : variant(next)];
-    prepared[levels.length - 1].set(geometry, levels);
+    prefixes[levels.length - 1] = levels;
     indices = next;
   }
+  // Once all tiers exist, only their stable lists are needed.
+  if (tier === 3) entry.names = entry.otherAttrs = null;
   return levels;
 }

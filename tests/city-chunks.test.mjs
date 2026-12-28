@@ -7,7 +7,7 @@ import { Box3, BoxGeometry, BufferGeometry, Color, DirectionalLight, Float32Buff
   Matrix4, Mesh, PCFSoftShadowMap, PerspectiveCamera,
   Scene, Uint16BufferAttribute, Vector3, VSMShadowMap } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
-import { compactLevels, levelAt } from '../src/cities/shared/DistanceLOD.js';
+import { compactLevels, levelAt, levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { ALL_PLANES, clipMask } from '../src/cities/shared/RunBounds.js';
 
 const bounds = { minX: -100, maxX: 0, minZ: -1, maxZ: 1 };
@@ -963,6 +963,26 @@ test('building multiple LOD tiers enumerates the source attributes once', () => 
     assert.equal(tier.attributes.position, attrs.position);
     assert.equal(tier.attributes.uv, attrs.uv);
   }
+});
+
+test('staged LOD requests reuse the attribute layout and keep earlier tier lists stable', () => {
+  const source = panel();
+  let scans = 0;
+  source.attributes = new Proxy(source.attributes, {
+    ownKeys(target) { scans++; return Reflect.ownKeys(target); },
+  });
+  const mid = levelsThrough(source, 1);
+  const far = levelsThrough(source, 2);
+  const distant = levelsThrough(source, 3);
+  assert.equal(scans, 1);
+  assert.equal(mid.length, 2);
+  assert.equal(far.length, 3);
+  assert.equal(distant.length, 4);
+  assert.equal(levelsThrough(source, 1), mid);
+  assert.equal(levelsThrough(source, 2), far);
+  assert.equal(distant[1], mid[1]);
+  assert.equal(distant[2], far[2]);
+  assert.deepEqual([...far[2].index.array], [0, 1, 2, 1, 7, 8]); // Keep the UV seam.
 });
 
 test('indexed instance LOD preserves depth and tangent seams when reusing corners', () => {
