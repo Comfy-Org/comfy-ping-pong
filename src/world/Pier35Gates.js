@@ -31,17 +31,35 @@ function doorPull(w,m,x,side,shadeFace){
       w.batch.quad(m.lip,a[i],a[next],b[next],b[i]);
     }
   }
+  // Return the pull plate onto the stile at both ends. The centre of
+  // the face stays flush with the backs of the roses.
+  sill(w,x-.032,x+.032,-.28,[
+    [.843,0,m.iron],[.853,.011,m.trim],[.862,.014,m.lip],
+    [1.208,.014,m.trim],[1.217,.011,m.reveal],[1.227,0],
+  ],m.reveal);
+  shadeFace(x,1.025,-.278,.029,.184,.018,.49);
   // Chamfered mounting roses meet the tube at its full diameter.
   shadeFace(x+side*.023,1.018,-.265,.014,.13,.024,.32);
-  for(const y of [.89,1.18]){
+  function rose(y,lock=false){
     shadeFace(x,y-.005,-.265,.021,.021,.019,.65);
     const rim=(i,r,d)=>w.point(x+r*Math.cos(i*Math.PI/4),y+r*Math.sin(i*Math.PI/4),d);
     for(let i=0;i<8;i++){
       const band=(mat,r,d,t,z)=>w.batch.quad(mat,rim(i,r,d),rim(i+1,r,d),rim(i+1,t,z),rim(i,t,z));
       band(m.iron,.029,-.267,.029,-.261);
       band(m.trim,.029,-.261,.025,-.255);
-      band(m.reveal,.025,-.255,.016,-.255);
+      if(lock){
+        band(m.iron,.025,-.255,.019,-.255);
+        band(m.lip,.019,-.255,.017,-.248);
+        w.batch.triangle(m.trim,w.point(x,y,-.248),rim(i,.017,-.248),rim(i+1,.017,-.248));
+      }else band(m.reveal,.025,-.255,.016,-.255);
     }
+  }
+  rose(.89);
+  rose(1.18);
+  // One inset cylinder per pair, clear of the swept pull.
+  if(side>0){
+    rose(1.035,true);
+    w.panel(m.iron,x-.0025,x+.0025,1.025,1.045,-.247);
   }
 }
 
@@ -160,12 +178,30 @@ function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight)
   for(const station of [outerLeft+setback,outerRight-setback]){
     const [x,,z]=w.point(station,0,-.24);
     turned(w.batch,m.iron,x,z,[
-      [.056,.212],[.088,.212],[.099,.202],[.099,.184],[.139,.175],
+      [.056,.220],[.088,.220],[.099,.214],[.099,.184],[.139,.175],
       [.228,.139],[.293,.116],[.34,.111],[.412,.111],
       [.433,.135],[.449,.145],[.478,.145],[.497,.136],[.519,.091],[.527,0],
     ]);
     turned(w.batch,m.frame,x,z,[[.113,.183],[.132,.183],[.141,.174]]);
     turned(w.batch,m.frame,x,z,[[.393,.112],[.398,.121],[.413,.121],[.419,.116]]);
+    // Eight cast ribs follow the change in taper. Sink their edges
+    // into the body and die the crests into the upper collar.
+    for(let i=0;i<8;i++){
+      const a=i*Math.PI/4,c=Math.cos(a),s=Math.sin(a);
+      const rib=(y,r,h)=>[x+c*r-s*h,y,z+s*r+c*h];
+      const rows=[[.138,.175,.013],[.228,.139,.013],[.293,.116,.011],[.34,.111,.009],[.395,.111,.003]];
+      for(let j=1;j<rows.length;j++){
+        const section=([y,r,rise])=>[rib(y,r-.004,-.016),rib(y,r+rise,0),rib(y,r-.004,.016)];
+        const lo=section(rows[j-1]),hi=section(rows[j]);
+        w.batch.quad(m.frame,lo[0],hi[0],hi[1],lo[1]);
+        w.batch.quad(m.iron,lo[1],hi[1],hi[2],lo[2]);
+      }
+      if(i%2){
+        const u=x+c*.199,v=z+s*.199;
+        turned(w.batch,m.iron,u,v,[[.098,.018],[.103,.018],[.103,.013]],10);
+        turned(w.batch,m.frame,u,v,[[.103,.014],[.119,.014],[.122,.011],[.122,0]],6);
+      }
+    }
     guardShade(station,-.24,setback);
   }
   const pitch=(right-left)/6;
@@ -250,14 +286,11 @@ function passengerDoors(w,m,footShade,guardShade,shadeFace,outerLeft,outerRight)
       w.box(m.iron,x-.058,x+.058,.94,1.052,-.47,-.425);
       w.box(m.lip,x-.042,x+.042,.951,1.041,-.425,-.419);
     }
-    w.box(m.reveal,latch-.032,latch+.032,.85,1.22,-.28,-.267);
-    w.panel(m.lip,latch-.025,latch+.025,.862,1.208,-.266);
     // Short overhead closer and its recessed slide rail behind the glass.
     const end=hinge+(j%2?-.36:.36);
     w.box(m.iron,l,r,2.137,2.18,-.50,-.423);
     w.box(m.reveal,Math.min(hinge,end),Math.max(hinge,end),2.087,2.174,-.56,-.473);
     w.box(m.lip,end-.023,end+.023,2.112,2.164,-.477,-.423);
-    shadeFace(latch,1.025,-.278,.029,.184,.018,.49);
     doorPull(w,m,latch,j%2?1:-1,shadeFace);
   }
 }
@@ -310,10 +343,38 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
     }
     bolt(x,.173,d+.062,.015);
   }
+  // Estimated bottom bolts slide towards the fixed jambs. The two
+  // folded straps stand off the rail so the bar reads in silhouette.
+  function slideBolt(x,side,d){
+    const span=(l,r)=>side>0?[x+l,x+r]:[x-r,x-l];
+    const center=x+side*.322;
+    shadeFace(center,.167,d+.055,.21,.031,.022,.68);
+    w.box(dark,...span(.112,.532),.14,.202,d+.054,d+.069);
+    w.box(steel,...span(.118,.526),.145,.198,d+.069,d+.077);
+    for(const t of [.137,.506])bolt(x+side*t,.172,d+.077,.012);
+    shadeFace(x+side*.298,.16,d+.078,.172,.009,.012,.61);
+    sill(w,...span(.094,.473),d,[
+      [.158,.096,iron],[.158,.112,dark],[.164,.119,steel],
+      [.182,.119,m.lip],[.188,.112,iron],[.188,.096,iron],[.158,.096],
+    ],iron);
+    for(const t of [.191,.365]){
+      shadeFace(x+side*t,.169,d+.078,.027,.026,.014,.65);
+      sill(w,...span(t-.025,t+.025),d,[
+        [.143,.077,iron],[.143,.119,steel],[.154,.134,m.trim],
+        [.189,.134,m.lip],[.2,.119,steel],[.2,.077],
+      ],iron);
+    }
+    // Short bent tab, tucked behind the adjacent lift angle's nose.
+    sill(w,...span(.427,.467),d,[
+      [.16,.116,iron],[.16,.154,dark],[.139,.164,steel],
+      [.143,.178,m.lip],[.185,.167,steel],[.185,.116],
+    ],iron);
+    footShade(center,d+.165,.15,.105,.56);
+  }
   // One continuous rolled section per curtain. Darken the underside of
   // each interlock and the strips shielded by the tracks and headbox.
   const profile=[[0,0,.38],[.16,.016,.93],[.87,.020,1],[1,0,.38]];
-  function curtain(a,b,head,d,count){
+  function curtain(a,b,head,d,count,{left=true,right=true}={}){
     const bottom=.225, pitch=(head-bottom)/count;
     const span=b-a;
     const stations=[a,a+.09,a+.33,a+.26*span,a+.61*span,b-.33,b-.09,b];
@@ -390,7 +451,10 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
       }
       footShade(x,d+.185,.18,.125,.75);
     }
-    for(let i=0;i<=intervals;i++)railSeat(a+.28+i*step,d);
+    // A bolt replaces the end fastener only at a fixed guide.
+    if(left)slideBolt(a,1,d);
+    if(right)slideBolt(b,-1,d);
+    for(let i=left?1:0;i<=(right?intervals-1:intervals);i++)railSeat(a+.28+i*step,d);
   }
   function track(x,d,top){
     w.box(dark,x-.092,x+.092,.058,top,d-.046,d+.043);
@@ -444,7 +508,7 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
   // Limit the falloff to the heel plate and the masonry return.
   function guardShade(x,d,setback){
     const side=x<(south[0]+south[1])/2?-1:1;
-    const rings=[[.20,.86],[.225,.66],[.29,.26],[.44,0]];
+    const rings=[[.20,.94],[.221,.88],[.247,.49],[.313,.19],[.44,0]];
     const vertex=(i,j)=>{
       const [r,alpha]=rings[j],angle=i*Math.PI/16;
       const z=Math.max(-.459,d+r*Math.sin(angle));
@@ -540,8 +604,8 @@ export function buildPier35Gates(portico,wing,parent,m,glass,concrete,solid,half
 
   const d=-2.52,head=4.04;
   w.panel(dark,-5.4,5.4,.055,10.93,d-.04);
-  curtain(-5.16,-.075,head,d,48);
-  curtain(.075,5.16,head,d,48);
+  curtain(-5.16,-.075,head,d,48,{right:false});
+  curtain(.075,5.16,head,d,48,{left:false});
   for(const x of [-5.16,0,5.16])track(x,d,head);
   // Paired channels share a removable center beam. A wider seating plate
   // and a shallow saddle distinguish its foot from the two jamb guides.
