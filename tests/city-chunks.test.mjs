@@ -955,6 +955,26 @@ test('indexed LOD preserves the source prefix and winding across collapsed faces
   assert.equal(compactLevels(partial, true), null, 'unused buffer capacity is not a second face');
 });
 
+test('adjacent LOD skips unused coordinates when corners differ in X or Y', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 2, 1, 0,
+    3, 0, 0, 1, 1, 0, 2, 1, 0,
+  ], 3));
+  levelsThrough(source, 1);
+  const position = source.attributes.position;
+  const reads = new Set();
+  position.array = new Proxy(position.array, {
+    get(array, key) {
+      reads.add(Number(key));
+      return array[key];
+    },
+  });
+  const [, , far] = levelsThrough(source, 2);
+  assert.deepEqual([...far.index.array], [0, 1, 2, 3, 4, 2]);
+  assert.ok(!reads.has(10) && !reads.has(11), 'no X match for corner 3');
+  assert.ok(!reads.has(14), 'no Y match for corner 4');
+});
+
 test('adjacent LOD reads each candidate index once before any remap', () => {
   const source = panel().setIndex([0, 1, 2, 1, 7, 8]);
   levelsThrough(source, 1);

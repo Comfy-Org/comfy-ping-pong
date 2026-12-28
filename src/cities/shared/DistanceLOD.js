@@ -129,13 +129,18 @@ export function levelsThrough(geometry, tier) {
     // Unindexed corners already have their source order. Materialize that
     // order only if a match changes it, then search the remapped corners.
     let result = indices, originals;
-    for (let face = 0; face < length; face += 3) {
+    // Only the lookup table needs the first face. A direct search has
+    // no earlier corners to compare until the second face.
+    for (let face = links ? 0 : 3; face < length; face += 3) {
       const start = Math.max(0, face - faces * 3);
       for (let j = face, end = Math.min(face + 3, length); j < end; j++) {
         const vertex = indices ? indices[j] : j, offset = vertex * 3;
-        const x = positions[offset], y = positions[offset + 1], z = positions[offset + 2];
+        const x = positions[offset];
+        let y, z;
         let k = face - 1, match = vertex;
         if (links) {
+          y = positions[offset + 1];
+          z = positions[offset + 2];
           // Use distinct scales so small offsets and diagonal edges spread
           // across buckets. Exact coordinates and attributes still decide.
           const key = (x * 13007 + y * 7919 + z * 3571) & (BUCKETS - 1);
@@ -154,7 +159,11 @@ export function levelsThrough(geometry, tier) {
             match = vertex;
           } else if (candidate !== match) {
             const at = candidate * 3;
-            if (positions[at] !== x || positions[at + 1] !== y || positions[at + 2] !== z) continue;
+            // The hash already needed all three coordinates. Direct
+            // searches can wait for an X match before reading Y and Z.
+            if (positions[at] !== x) continue;
+            const same = links ? positions[at + 1] === y && positions[at + 2] === z : sameYZ(offset, at);
+            if (!same) continue;
             if (sameOtherAttributes(vertex, candidate)) match = candidate;
           }
           // Collapsed triangles are gone, so the adjacent face has at most
