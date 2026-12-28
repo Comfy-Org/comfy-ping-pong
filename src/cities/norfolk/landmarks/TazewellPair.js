@@ -43,6 +43,11 @@ function canopy(mass, { point, band }, x) {
   mass.block(rim(1.015), { base: 3.97, top: 4.025, tone: t.slate, edges: false });
   for (const u of [x - 0.66, x + 0.66]) {
     band(u - 0.091, u + 0.091, 3.715, 3.74, 1.07, t.lintel, 0.88);
+    // The two stays angle back to separate anchors below the centre sash.
+    const rod = (v, d) => [point(v - 0.017, d), point(v + 0.017, d)];
+    const anchor = x + (u - x) * 1.45;
+    mass.loft(rod(u, 1.33), rod(anchor, 0.102), 4.02, 4.61, t.silver);
+    band(anchor - 0.164, anchor + 0.164, 4.536, 4.645, 0.134, t.stone);
   }
 }
 
@@ -85,6 +90,11 @@ export function paintedFront(mass, glass, f, top) {
       }
       for (const u of [l, x + 0.532]) panel(u, u + 0.508, 1.57, 1.632, t.tires, 0.119);
       band(x - 0.53, x + 0.53, 0.064, 0.167, 0.158, t.tires);
+      band(l, r, 0, 0.064, 0.28, t.precast);
+      panel(x - 0.46, x + 0.46, 0.16, 0.294, t.tires, 0.128);
+      for (const u of [x - 0.426, x + 0.426]) {
+        panel(u - 0.039, u + 0.039, 0.29, 2.13, t.tires, 0.119);
+      }
     }
     arch(mass, glass, f, x, 1.04, 3.17, 0.192);
     for (const u of [l, r]) band(u - 0.055, u + 0.055, j ? 0.67 : 0.05, 3.17, 0.125, t.tires);
@@ -92,6 +102,12 @@ export function paintedFront(mass, glass, f, top) {
     if (j) {
       band(l - 0.11, r + 0.11, 0.554, 0.67, 0.218, t.precast);
       panel(l, r, 1.57, 1.632, t.tires, 0.119);
+      // Low slatted openings between the brick returns below the displays.
+      panel(x - 0.61, x + 0.61, 0.06, 0.55, t.tires, 0.106);
+      for (let i = 0; i < 4; i++) {
+        const y = 0.112 + i * 0.1;
+        panel(x - 0.566, x + 0.566, y, y + 0.039, t.recess, 0.119);
+      }
     } else {
       band(x - 0.57, x + 0.57, 2.13, 2.22, 0.158, t.tires);
       for (const s of [-1, 1]) {
@@ -158,6 +174,19 @@ export function stoneFront(mass, glass, f, top) {
   const entry = w - pitch / 2;
   band(0, entry - 0.94, 0, 0.43, 0.12, t.precast);
   band(entry + 0.94, w, 0, 0.43, 0.12, t.precast);
+  // Projecting brick courses stop at each reveal. Carry the same
+  // joints across the low spandrels beneath the two windows.
+  for (let i = 0; i < 12; i++) {
+    const y = 0.53 + i * 0.26;
+    const strip = (a, b) => band(a, b, y, y + 0.072, 0.076, t.masonry[0]);
+    if (y < 0.92) strip(0, entry - 1.034);
+    else {
+      strip(0, pitch / 2 - 0.81);
+      strip(pitch / 2 + 0.81, pitch * 1.5 - 0.81);
+      strip(pitch * 1.5 + 0.81, entry - 1.034);
+    }
+    strip(entry + 1.034, w);
+  }
   band(0, w, 3.61, 3.78, 0.27, t.precast);
   band(0, w, 3.78, 3.86, 0.34, t.lintel);
   for (let i = 0; i < 3; i++) {
@@ -176,6 +205,12 @@ export function stoneFront(mass, glass, f, top) {
       band(x - 0.495, x - 0.45, 0.89, 1.34, 0.178, t.shop, 0.103);
       band(x - 0.65, x + 0.65, 2.29, 2.38, 0.157, t.bronze);
       band(x - 0.77, x + 0.77, 0.01, 0.061, 0.218, t.cornice);
+      // Suggest the stepped stone approach with flush inset nosings
+      // between the pots, leaving the herringbone walk level.
+      for (let j = 0; j < 3; j++) {
+        const d = 0.212 + j * 0.168, r = 0.736 + j * 0.047;
+        band(x - r, x + r, 0, 0.014, d + 0.159, t.precast, d);
+      }
       band(x - 0.106, x + 0.106, 2.78, 2.98, 0.2, t.bronze);
       f.panel(x - 0.076, x + 0.076, 2.815, 2.945, t.shop, 0.214, t.lintel);
       for (const s of [-1, 1]) {
@@ -186,6 +221,10 @@ export function stoneFront(mass, glass, f, top) {
         for (let j = 1; j < 5; j++) {
           const y = 0.44 + j * 0.526;
           f.panel(u - 0.147, u + 0.147, y, y + 0.018, t.cornice, 0.262);
+        }
+        for (let j = -2; j <= 2; j++) {
+          const flute = u + j * 0.059;
+          band(flute - 0.017, flute + 0.017, 3.083, 3.256, 0.387, t.precast, 0.326);
         }
         pot(mass, f, x + s * 1.24, t.bronze);
       }

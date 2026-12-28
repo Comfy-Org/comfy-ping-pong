@@ -120,7 +120,9 @@ export function northEdge(mass, bricks, decks, b, glass) {
     if (id === 408624582 && i === 3) return brickFace(bricks, a, next, eaves, brown);
     if (masonryWall) brickFace(bricks, a, next, eaves, tone);
     const foot = masonryWall ? stone : brown;
-    mass.panel(a, next, 0, 0.58, bronze, 0.056, foot);
+    // The hotel's rusticated front runs down to a pale stone plinth.
+    if (id === 407402202 && i === 3) mass.panel(a, next, 0, 0.58, precast, 0.056, lintel);
+    else mass.panel(a, next, 0, 0.58, bronze, 0.056, foot);
     mass.panel(a, next, eaves - 0.44, eaves, cornice, 0.056, lintel);
   });
   const spans = northFronts(mass, glass, bricks, ring, id, eaves);

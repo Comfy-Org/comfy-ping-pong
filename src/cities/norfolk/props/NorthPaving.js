@@ -1,3 +1,4 @@
+import { hotelAxis } from '../landmarks/CityHallHotel.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { FRONTAGE as t } from '../materials.js';
 
@@ -57,15 +58,19 @@ export function vergeFlags(trim, walk, bank) {
   }
 }
 
+function walkEdge([x, z], walk, side) {
+  const d = side * walk.half;
+  const [u, v] = walk.at(0, d), [p, q] = walk.at(1, d);
+  return walk.at((x - u) * (p - u) + (z - v) * (q - v), d);
+}
+
 // Project the centre of the Tazewell stair doors to the near edge
 // of the flags. Fit two inset grates in front of the kick plates.
 export function deckLanding(mass, trim, ring, walk) {
   const wall = edgeFrame(ring[6], ring[7]);
   const x = (0.48 + 6.1) / 2; // same pair of jambs as deckExit
   const a = wall.point(x, 0.42);
-  const [u, v] = walk.at(0, walk.half), [p, q] = walk.at(1, walk.half);
-  const along = (a[0] - u) * (p - u) + (a[1] - v) * (q - v);
-  const { point, length } = edgeFrame(a, walk.at(along, walk.half));
+  const { point, length } = edgeFrame(a, walkEdge(a, walk, 1));
   trim.landing({ at: point, length, width: 3.18 });
   const block = stonework(mass, point);
   for (const side of [-1, 1]) {
@@ -77,4 +82,28 @@ export function deckLanding(mass, trim, ring, walk) {
       block(u, u + 0.026, d - 0.452, d + 0.452, 0.016, 0.021, t.windows[1]);
     }
   }
+}
+
+// Carry the visitor centre posts down to the same joints as the
+// paired doors. Stop on the building side of the through walk.
+export function visitorLanding(trim, ring, walk) {
+  const wall = edgeFrame(ring[13], ring[0]);
+  const door = wall.point(wall.length / 2, 0.08);
+  const { point, length } = edgeFrame(walkEdge(door, walk, -1), door);
+  trim.landing({ at: point, length, width: 4.816, files: 4 });
+}
+
+// The flags narrow just past the doors. Fan the landing back from
+// the last wide slab to the two jambs and keep its granite sill
+// parallel to the wall. The through walk keeps its full width.
+export function hotelLanding(trim, ring, walk) {
+  const wall = edgeFrame(ring[3], ring[4]);
+  const x = hotelAxis(wall.length), width = 3.78;
+  const street = d => walk.at(walk.length - 1.4 + d * 2.8 / width, -walk.half);
+  const length = edgeFrame(street(0), wall.point(x, 0.09)).length;
+  const at = (t, d) => {
+    const end = wall.point(x + d, 0.09);
+    return street(d).map((v, i) => v + (end[i] - v) * t / length);
+  };
+  trim.landing({ at, width, length, files: 3 });
 }

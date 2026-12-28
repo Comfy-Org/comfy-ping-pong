@@ -2,38 +2,42 @@ import { FRONTAGE as t } from '../materials.js';
 import { doors, fanlight } from './NorthTrim.js';
 import { brickFace } from './StreetFront.js';
 
-// The hotel turns back beyond the survey. On the visible street side,
-// group the paired lights behind continuous piers. Keep the cornice
-// clear of the fanlights and the drip edge proud of the masonry.
+// Smooth buff bays between broad limestone piers. The uppermost
+// arches interrupt the bottom moulding of the pale parapet.
 export function hotelTrim(mass, f, base, top, floors, n, half) {
   const { length: w, panel, band } = f;
   const dy = (top - base) / floors, pitch = w / n;
+  panel(0, w, top - 1.48, top - 0.46, t.lintel, 0.088);
+  band(0, w, top - 1.57, top - 1.48, 0.114, t.cornice);
   for (let j = 0; j < n; j++) {
-    const x = (j + 0.5) * pitch, a = x - half, b = x + half;
-    for (const s of [-1, 1]) {
-      const d = x + s * (half + 0.106);
-      band(d - 0.074, d + 0.074, base + 0.16, top - 1.27, 0.153, t.precast);
-    }
+    const x = (j + 0.5) * pitch;
     for (let k = 0; k < floors; k++) {
       const y = base + dy * k, last = k === floors - 1;
       const head = y + dy - (last ? 1.48 : 0.98);
-      band(a - 0.2, b + 0.2, y + 0.78, y + 0.906, 0.228, t.lintel);
-      for (let m = 0; m < 5; m++) {
-        const v = y + 0.19 + m * 0.082;
-        panel(a + 0.16, b - 0.16, v, v + 0.037, t.roofs[1], 0.082);
+      for (const side of [-1, 1]) {
+        const u = x + side * (half + 0.052);
+        panel(u - 0.049, u + 0.049, y + 0.9, head, t.precast, 0.082);
       }
+      band(x - half - 0.09, x + half + 0.09, y + 0.8, y + 0.91, 0.155, t.lintel);
       if (last) {
-        fanlight(mass, f, x, head, half, t.precast);
+        fanlight(mass, f, x, head, half, t.bronze);
         band(x - 0.132, x + 0.132, head + half - 0.094, top - 0.21, 0.205, t.lintel);
       } else {
-        band(a - 0.15, b + 0.15, head, head + 0.13, 0.138, t.precast);
+        panel(x - half - 0.07, x + half + 0.07, head, head + 0.089, t.precast, 0.081);
       }
     }
-    if (j) {
-      const d = j * pitch, r = j % 3 === 0 ? 0.35 : 0.224;
-      band(d - r, d + r, top - 1.18, top - 0.42, 0.305, t.lintel);
-      band(d - r, d + r, base - 0.024, base + 0.61, 0.268, t.cornice);
-    }
+  }
+  // Return the end piers on both faces of a corner. Leave the
+  // narrowest clipped bays free of projections beside the sashes.
+  for (let j = 0; j <= n; j++) {
+    if (j && j < n && j % 3) continue;
+    const r = Math.min(0.55, pitch / 2 - half - 0.19);
+    if (r < 0.16) continue;
+    const a = Math.max(0, j * pitch - r), b = Math.min(w, j * pitch + r);
+    band(a, b, base, top - 1.55, 0.211, t.paint[0]);
+    band(a, b, base + 0.12, base + 0.59, 0.268, t.precast);
+    band(a, b, top - 1.83, top - 1.56, 0.295, t.precast);
+    band(a, b, top - 1.56, top - 1.43, 0.368, t.lintel);
   }
   band(0, w, base - 0.09, base + 0.048, 0.41, t.cornice);
 }

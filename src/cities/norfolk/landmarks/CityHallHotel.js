@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
-import { doors, roundel } from './NorthTrim.js';
+import { circle } from './MemorialDome.js';
+import { bar, doors, roundel } from './NorthTrim.js';
 import { lights } from './StreetFront.js';
 
 // The downtown hotel's entrance photograph shows a bowed dark fascia
@@ -47,6 +48,12 @@ function head(mass, f, x, y, r, entrance = false) {
       const u = x + s * half(r, h), v = x + s * Math.max(0.004, half(outer, h));
       return rect(Math.min(u, v), Math.max(u, v), 0.486, 0.03);
     };
+    // Radial joints across the projecting stone, clear of the glass.
+    for (let i = 1; i < 12; i++) {
+      const a = i * Math.PI / 12;
+      bar(mass, f, x + r * Math.cos(a), y + r * Math.sin(a),
+        x + outer * Math.cos(a), y + outer * Math.sin(a), 0.018, 0.493, t.cornice);
+    }
     // Match the inner arc's cuts, then close the crown above it.
     const heights = Array.from({ length: 11 }, (_, i) => r * Math.sin(i * Math.PI / 20));
     const start = Math.asin(r / outer);
@@ -101,11 +108,37 @@ function windowPair(glass, f, x, seed) {
   }
 }
 
+// The lamps stand out from the stone on short upturned brackets.
+// Keep the angled flagstaffs bare, above the walking clearance.
+function pierFittings(mass, f, pier, side) {
+  const { band, point, rect } = f;
+  const lamp = pier - side * 0.535;
+  band(lamp - 0.084, lamp + 0.084, 2.36, 2.72, 0.27, t.slate);
+  const arm = d => rect(lamp - 0.035, lamp + 0.035, d + 0.036, d - 0.036);
+  mass.loft(arm(0.235), arm(0.491), 2.39, 2.502, t.slate);
+  const globe = r => circle(point(lamp, 0.491), r, 10);
+  mass.loft(globe(0.056), globe(0.127), 2.47, 2.553, t.bronze, { cap: true });
+  const profile = [[2.55, 0.109], [2.63, 0.171], [2.74, 0.171], [2.824, 0.105], [2.856, 0.032]];
+  for (let i = 1; i < profile.length; i++) {
+    const [y, r] = profile[i - 1], [top, radius] = profile[i];
+    mass.loft(globe(r), globe(radius), y, top, t.paint[0], { cap: i === profile.length - 1 });
+  }
+  roundel(mass, f, pier, 3.34, 0.183, 0.277, t.slate, 10);
+  const pole = (d, r) => circle(point(pier, d), r, 8);
+  mass.loft(pole(0.26, 0.064), pole(2.42, 0.042), 3.32, 6.49, t.tires);
+  mass.loft(pole(2.42, 0.086), pole(2.46, 0.033), 6.478, 6.614, t.shop, { cap: true, soffit: true });
+}
+
+// Centre of the third of the four bays, shared with the walk below.
+export const hotelAxis = width => width * 5 / 8;
+
 // Keep the entrance on the original apron centreline. Three arched
 // bays fit between the broad piers, with a shorter return at the end.
-export function hotelEntrance(mass, glass, f, x, top) {
+export function hotelEntrance(mass, glass, f, top) {
   const { length: w, band, panel } = f;
+  const x = hotelAxis(w);
   panel(0, w, 0.01, top, t.lintel, 0.038);
+  band(x - 1.91, x + 1.91, 0, 0.07, 0.182, t.slate);
   for (let i = 1; i <= 13; i++) {
     const y = i * 0.537;
     panel(0, w, y, y + 0.035, t.cornice, 0.044);
@@ -133,10 +166,7 @@ export function hotelEntrance(mass, glass, f, x, top) {
     mass.loft(arm(0.847), arm(0.93), 6.58, 7.03, t.slate);
     band(pier - 0.228, pier + 0.228, 6.99, 7.16, 1.15, t.slate, 0.72);
     band(pier - 0.184, pier + 0.184, 6.972, 7, 1.11, t.silver, 0.77);
-    const lamp = x + s * 5.825;
-    band(lamp - 0.084, lamp + 0.084, 2.36, 2.72, 0.335, t.slate);
-    band(lamp - 0.135, lamp + 0.135, 2.478, 2.544, 0.494, t.bronze, 0.29);
-    roundel(mass, f, lamp, 2.684, 0.157, 0.456, t.lintel, 10);
+    pierFittings(mass, f, pier, s);
     const jamb = x + s * 2.063;
     band(jamb - 0.155, jamb + 0.155, 0.03, 5.14, 0.282, t.precast);
     band(jamb - 0.089, jamb + 0.089, 0.19, 5.14, 0.313, t.lintel);
@@ -153,7 +183,10 @@ export function hotelEntrance(mass, glass, f, x, top) {
   for (const y of [7.25, 7.46]) band(0, w, y, y + 0.114, 0.316, t.lintel);
   // Low relief between the piers, with a pair of plain medallions.
   band(x - 5.71, x + 5.71, 7.583, 7.992, 0.436, t.precast, 0.212);
-  for (const d of [x - 2.04, x + 2.04]) {
+  for (const y of [7.59, 7.93]) band(x - 5.41, x + 5.41, y, y + 0.055, 0.469, t.lintel, 0.43);
+  for (const s of [-1, 1]) {
+    const end = x + s * 5.38, d = x + s * 2.04;
+    band(end - 0.03, end + 0.03, 7.645, 7.93, 0.469, t.lintel, 0.43);
     roundel(mass, f, d, 7.79, 0.236, 0.476, t.lintel, 12);
     roundel(mass, f, d, 7.79, 0.164, 0.509, t.cornice, 12);
   }

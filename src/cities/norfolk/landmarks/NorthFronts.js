@@ -234,14 +234,12 @@ function hotelBays(mass, glass, f, base, top, floors) {
     for (let k = 0; k < floors; k++) {
       const y = base + k * dy, last = k === floors - 1;
       const sill = y + 0.91, head = y + dy - (last ? 1.48 : 0.98);
-      lights(glass, f, x - half, x + half, sill, head, 2, bronze, j + k);
-      panel(x - 0.06, x + 0.06, sill, head, bronze, 0.11);
-      panel(x - half, x + half, (sill + head) / 2, (sill + head) / 2 + 0.075, bronze, 0.1);
+      for (const [a, b] of [[x - half, x - 0.061], [x + 0.061, x + half]]) {
+        lights(glass, f, a, b, sill, head, 1, bronze, j + k);
+        panel(a, b, (sill + head) / 2, (sill + head) / 2 + 0.075, bronze, 0.1);
+      }
       if (last) arch(mass, f, x, half, head, precast);
-      panel(x - half, x + half, y + 0.09, y + 0.68, precast, 0.04);
-      panel(x - half + 0.09, x + half - 0.09, y + 0.17, y + 0.6, stone, 0.07);
     }
-    if (j && j % 3 === 0) band(j * pitch - 0.26, j * pitch + 0.26, base, top - 0.86, 0.19, precast);
   }
   hotelTrim(mass, f, base, top, floors, n, half);
   band(0, w, base, base + 0.16, 0.26, lintel);
@@ -276,7 +274,7 @@ function podium(mass, glass, f, id, i, top) {
   const floors = Math.max(1, Math.round((top - 4.3) / 3.35)), dy = (top - 4.3) / floors;
   if (hotel) {
     if (entrance) {
-      hotelEntrance(mass, glass, f, (Math.floor(n / 2) + 0.5) * pitch, top);
+      hotelEntrance(mass, glass, f, top);
       coping(f, top, precast);
       return;
     }

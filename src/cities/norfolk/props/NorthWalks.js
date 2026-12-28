@@ -1,7 +1,7 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { northCorners, shopWalk } from './NorthCorners.js';
 import { shopApron } from './NorthLandings.js';
-import { avenueWell, deckLanding, vergeFlags } from './NorthPaving.js';
+import { avenueWell, deckLanding, hotelLanding, vergeFlags, visitorLanding } from './NorthPaving.js';
 import { arcadeBand, cumberlandBank, cumberlandWell, garageBank, northGutter, towerApron } from './NorthVerges.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -232,6 +232,7 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
   const courtBank = drained(courtSt, [[144.27, 583.93], courtSt.pts[4], [173.24, 572.79]], -1);
   const museum = path(611704393);
   pave([[109.49, 602.09], museum[0]]);
+  visitorLanding(trim, plan.buildings.find(b => b.id === 407402097).ring, downtown.at(-1));
   drive(road(1216908588));
 
   // The grass strip sits between the two carriageways. Stop the
@@ -273,6 +274,7 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
   const eastIn = [218.46, 571.59], eastOut = [222.75, 571.36];
   pave([towers[9], westIn]);
   pave([westOut, towers[6], [198.34, 573.5]]);
+  hotelLanding(trim, plan.buildings.find(b => b.id === 407402202).ring, downtown.at(-1));
   pave([[198.34, 573.5], [205, 572.15], [208.9, 572.02]], 1.74);
   pave([[208.9, 572.02], eastIn]);
   pave([eastOut, towers[3], towers[2], [291.16, 576.05]]);
