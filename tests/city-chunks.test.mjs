@@ -3432,6 +3432,39 @@ test('fixed draw windows reuse range searches until the view or effective shadow
   stop();
 });
 
+test('light moves reuse camera spans that needed no draw-time trim', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const wall = new Mesh(wallRuns());
+  wall.castShadow = light.castShadow = true;
+  chunks.addStatic('wall', wall, { cullRanges: true });
+  const stop = chunks.watch(scene, camera, light);
+  const checks = countCameraPlanes(chunks);
+  const near = 512 * 3;
+  const draw = (x, sunX, start, count, cameraCount) => {
+    camera.position.set(x, 0, 5);
+    camera.updateMatrixWorld();
+    aimSun(light, sunX);
+    const before = checks();
+    scene.onBeforeRender(null, scene, camera);
+    assert.deepEqual(wall.geometry.drawRange, { start, count });
+    assert.equal(wall.visible, count > 0);
+    if (wall.visible) {
+      wall.onBeforeRender(null, scene, camera);
+      assert.equal(wall.geometry.drawRange.count, cameraCount);
+      wall.onAfterRender(null, scene, camera);
+      assert.deepEqual(wall.geometry.drawRange, { start, count });
+    }
+    return checks() - before;
+  };
+  draw(0, 0, 0, near, near);
+  assert.equal(draw(0, 10, 0, near + 3, near), 6, 'only the chunk box needs camera tests');
+  draw(5, -20, near + 3, 0, 0);
+  assert.equal(draw(5, 10, near, 3, 0), 6, 'a hidden batch already proved the camera span empty');
+  draw(10, 0, 0, near + 3, 3);
+  stop();
+});
+
 test('repeat camera draws reuse the interior cut and still restore the live shadow union', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);

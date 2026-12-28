@@ -315,6 +315,12 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
       // Only shadow unions store visibilityRevision.
       const sameCamera = hadShadow && view === preparedView && preparedRevision >= pass?.cameraChangedAt;
       if (!sameCamera) cameraLo = undefined;
+      else if (cameraLo === undefined && (lo === hi || (firstInView && lastInView))) {
+        // No camera trim ran for an empty union or one whose endpoints
+        // both hit the camera. The previous union is the exact camera span.
+        cameraLo = lo;
+        cameraHi = hi;
+      }
       if (sunRevision === undefined || sunRevision !== watched?.sunRevision || view !== preparedView) sunLo = undefined;
       if (sunLo !== undefined) {
         extend(view, sunLo, sunHi);
