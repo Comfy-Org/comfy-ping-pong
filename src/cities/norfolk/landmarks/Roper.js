@@ -1,3 +1,4 @@
+import { campusDisplay, roperDoor } from './College.js';
 import { campusCore, campusFront } from './MonticelloCampus.js';
 import * as THREE from 'three';
 import { roofSheets } from './parts.js';
@@ -121,10 +122,20 @@ function marquee({ mass, lamps }, f, x) {
 
 // The inner door line sits well behind the ticket cases. Splay the
 // returns so the central bay reads as an opening from both approaches.
-function lobby(mass, f, glass, x, pitch) {
+function lobby(granby, f, x, pitch) {
+  const { mass } = granby;
   const { band, panel, point } = f;
-  const doors = face(mass, point(x - 2.31, -1.46), point(x + 2.31, -1.46));
-  lights(glass, doors, 0, doors.length, 0.03, 3.71, 4, lintel);
+  const { half, inset } = roperDoor;
+  const doors = face(mass, point(x - half, -inset), point(x + half, -inset));
+  campusDisplay(granby, doors, 0.03, 3.65, 4, lintel, [2.49]);
+  // Close the splays with glass and carry the canopy soffit back
+  // to the inner transom. Keep the full recess inside the parcel.
+  for (const sign of [-1, 1]) {
+    const side = [point(x + sign * 2.81, -0.64), point(x + sign * half, -inset)];
+    if (sign > 0) side.reverse();
+    campusDisplay(granby, face(mass, ...side), 0.07, 3.65, 1, lintel, [2.49]);
+  }
+  band(x - 2.81, x + 2.81, 3.63, 4.08, -0.15, lintel, -inset - 0.03);
   doors.band(0, doors.length, 2.49, 2.65, 0.13, lintel);
   for (let j = 0; j < 4; j++) {
     const a = j * doors.length / 4;
@@ -139,38 +150,43 @@ function lobby(mass, f, glass, x, pitch) {
     panel(t - 0.29, t + 0.29, 0.71, 2.44, slate, 0.16, FRONTAGE.windows[0]);
     band(t - 0.46, t + 0.46, 2.54, 2.69, 0.19, lintel);
   }
-  band(x - 2.82, x + 2.82, 0, 0.045, 0.05, cornice, -1.47);
+  doors.band(0, doors.length, 0, 0.018, 0.21, cornice, -0.02);
 }
 
 // Two tiers of glazing sit well back from the pale stone piers. The
 // reveals turn all the way to the glass, including under the belt above
 // the canopy. The central opening shares its jambs with the ticket cases.
-function theatreBase(mass, glass, f, l, r, i) {
+function theatreBase(granby, glass, f, l, r, i) {
+  const { mass } = granby;
   const { point, band } = f;
-  const wall = face(mass, point(l, -0.28), point(r, -0.28));
+  const wall = face(mass, point(l, -0.62), point(r, -0.62));
   const span = r - l;
   function lightBank(low, high, count) {
-    lights(glass, wall, 0, span, low, high, count, slate, i);
-    for (let j = 0; j <= count; j++) {
-      const t = l + span * j / count;
-      const edge = !j || j === count;
-      const half = edge ? 0.073 : 0.036;
-      band(t - half, t + half, low, high, edge ? 0.05 : -0.13, edge ? lintel : silver, -0.28);
+    if (low < 4) {
+      campusDisplay(granby, wall, low, high, count, silver, [1.69, 2.89]);
+    } else {
+      lights(glass, wall, 0, span, low, high, count, slate, i);
+      for (let j = 1; j < count; j++) {
+        const t = l + span * j / count;
+        band(t - 0.038, t + 0.038, low, high, -0.47, lintel, -0.62);
+      }
+      for (const part of [1 / 3, 2 / 3]) {
+        const y = low + (high - low) * part;
+        band(l, r, y - 0.035, y + 0.035, -0.46, lintel, -0.62);
+      }
     }
-    for (const part of [1 / 3, 2 / 3]) {
-      const y = low + (high - low) * part;
-      band(l, r, y - 0.035, y + 0.035, -0.115, silver, -0.27);
-    }
-    band(l, r, high - 0.11, high, 0.04, recess, -0.27);
+    // Deep painted returns tie the full window recess to the stone frame.
+    for (const t of [l, r]) band(t - 0.073, t + 0.073, low, high, 0.05, lintel, -0.65);
+    band(l, r, high - 0.11, high, 0.04, recess, -0.65);
   }
   if (i !== 2) {
-    band(l, r, 0, 0.28, 0.09, cornice, -0.33);
-    band(l, r, 0.28, 0.49, 0.18, lintel, -0.33);
+    band(l, r, 0, 0.28, 0.09, cornice, -0.65);
+    band(l, r, 0.28, 0.49, 0.18, lintel, -0.65);
     lightBank(0.49, 4.08, 3);
   }
   lightBank(4.92, 7.28, 3);
   for (const [low, high] of [[4.08, 4.92], [7.28, 8.3]]) {
-    band(l, r, low, high, 0.045, cornice, -0.32);
+    band(l, r, low, high, 0.045, cornice, -0.65);
     for (let j = 0; j < 3; j++) {
       const a = l + span * j / 3, b = l + span * (j + 1) / 3;
       band(a + 0.016, b - 0.016, low + 0.08, high - 0.13, 0.115, lintel, 0.04);
@@ -189,7 +205,7 @@ function granbyFront(granby, glass, f, top) {
   brickFace(bricks, point(0), point(w), top, FRONTAGE.masonry[3], sill);
   for (let i = 0; i <= 5; i++) {
     const t = Math.max(0.53, Math.min(w - 0.53, i * pitch));
-    band(t - 0.51, t + 0.51, 0, sill, 0.09, cornice, -0.39);
+    band(t - 0.51, t + 0.51, 0, sill, 0.09, cornice, -0.66);
     // Stack dressed blocks above the plinth. Keep the outer face on
     // the old building line below the shelf beside the public walk.
     band(t - 0.53, t + 0.53, 0, 0.36, 0.105, precast, -0.31);
@@ -208,7 +224,7 @@ function granbyFront(granby, glass, f, top) {
   for (let i = 0; i < 5; i++) {
     const x = pitch * (i + 0.5);
     const l = Math.max(1.03, i * pitch + 0.51), r = Math.min(w - 1.03, (i + 1) * pitch - 0.51);
-    theatreBase(granby.mass, glass, f, l, r, i);
+    theatreBase(granby, glass, f, l, r, i);
     const left = l + 0.12, right = r - 0.12;
     // A rusticated band spans the recessed buff infill between piers.
     band(left, right, belt - 0.62, belt + 0.54, 0.145, brick[0]);
@@ -260,8 +276,9 @@ export function roper(granby, building, glass, decks) {
   const { point, length: w, rect } = f;
   const x = w / 2;
   const core = campusCore(mass, ring, 3);
-  const ground = [point(0, -0.3), point(x - 2.81, -0.3), point(x - 2.31, -1.46),
-    point(x + 2.31, -1.46), point(x + 2.81, -0.3), point(w, -0.3), ...core.slice(3)];
+  const { half, inset } = roperDoor;
+  const ground = [point(0, -0.64), point(x - 2.81, -0.64), point(x - half, -inset),
+    point(x + half, -inset), point(x + 2.81, -0.64), point(w, -0.64), ...core.slice(3)];
   mass.block(ground, { top: 4.08, tone: recess, edges: false });
   mass.block([ground[0], ...ground.slice(5)], { base: 4.08, top: 8.3, tone: cornice, soffit: true });
   mass.block([core[0], ...core.slice(2)], { base: 8.3, top, tone: brick[1], roof: roofs[1], soffit: true });
@@ -297,7 +314,7 @@ export function roper(granby, building, glass, decks) {
   roofSheets(decks, rect(x, w - 1.1, front, rear), top + 0.05, 1, 0.94, slope);
   f.band(x - 0.21, x + 0.21, top + rise - 0.06, top + rise + 0.17, front, cornice, rear);
   granbyFront(granby, glass, f, crown);
-  lobby(mass, f, glass, x, w / 5);
+  lobby(granby, f, x, w / 5);
   marquee(granby, f, x);
   monticello(granby, building, glass, decks);
 }

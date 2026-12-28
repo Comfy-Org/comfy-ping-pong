@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { walkerDoor, roperDoor } from './landmarks/College.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { websterReturn } from './MonticelloMedian.js';
@@ -1046,10 +1047,17 @@ function loftCourts({ roads, buildings }, { brick, walks, stalls, borders, landi
 // The east gutter eases out along the theatre block and returns to
 // Granby's usual width below the marquee. Fit the widened shoulder
 // inside the line of existing lanterns. Keep the corner landing flush.
-function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass) {
+function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass, buildings, paths) {
   const north = [-164.48, 284], south = [-164.15, 351];
+  // Bring the curb back towards the lane at the marquee. A pair of
+  // tangent curves leaves the lanterns on the brick verge throughout.
+  const bow = (z, sign) => Array.from({ length: 11 }, (_, i) => {
+    const t = z + 0.8 * i;
+    return [-163.85 + (t - 294.4) * 0.0046 - 0.27 * (1 - sign * Math.cos(Math.PI * i / 10)), t];
+  });
   const edge = [north, ...curve([-164.46, 288], [-164.46, 289.5], [-164.17, 291.2]),
     ...curve([-163.96, 292.5], [-163.86, 293.18], [-163.85, 294.4]),
+    ...bow(310, 1), ...bow(334, -1),
     ...curve([-163.63, 342.5], [-163.62, 343.86], [-163.9, 345.7]),
     ...curve([-164.1, 347.1], [-164.16, 348.5], south)];
   brick.shape([[-164.92, 281], [-157, 281], [-157, 352], [-164.63, 352]]);
@@ -1071,6 +1079,21 @@ function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass) 
   kerbs.shape([...line(0), ...line(0.45).reverse()]);
   sidewalkCurb(mass, stations, 0.32);
   borders.push({ stations, width: 0.32 });
+  // Keep a jointed stone channel between the asphalt and curb. The
+  // section narrows at the ends, clear of the painted lane edge.
+  for (let i = 1; i < edge.length; i++) {
+    const [x, z] = edge[i - 1], [u, v] = edge[i];
+    const n = Math.max(1, Math.round((v - z) / 1.47));
+    const at = (t, d) => {
+      const y = z + (v - z) * t;
+      const taper = Math.min(1, (y - 284) / 5, (351 - y) / 6);
+      return [x + (u - x) * t - d * taper, y];
+    };
+    for (let j = 0; j < n; j++) {
+      const a = j / n + 0.012 / (v - z), b = (j + 1) / n - 0.012 / (v - z);
+      walks.shape([at(a, 0), at(b, 0), at(b, 0.28), at(a, 0.28)]);
+    }
+  }
   brick.shape([[-164.47, 351], [-157, 351], [-157, 390], [-164.3, 390]]);
   // Splay the granite from the surveyed east edge of the scored
   // walk to the narrower recessed Granby doors. Leave the clay
@@ -1087,16 +1110,34 @@ function theatreWalk({ brick, walks, borders, landings }, kerbs, asphalt, mass) 
   for (const z of [342.45, 350.44, 358, 379.86]) {
     walks.ribbon([[-157.47, z], [-159.56, z]], 0.34, false);
   }
-  // Turn the stone threshold out from the recessed doors to the
-  // through walk. Keep brick paving around the tree wells.
-  walks.shape([[-157.6, 322.23], [-159.38, 321.75], [-159.97, 322.12],
-    [-159.97, 329.98], [-159.42, 330.45], [-157.4, 329.94]]);
-  walks.shape([[-157.65, 292.81], [-160.55, 292.32], [-160.33, 298.82], [-157.65, 298.38]]);
-  // Granite bands meet the broad window piers on both buildings.
-  for (const [start, pitch] of [[281.2, 5.7], [309.7, 6.54]]) {
-    for (let j = 0; j < 5; j++) {
-      const z = start + j * pitch;
-      walks.ribbon([[-157.45, z], [-160.3, z]], 0.28, false);
+  // Cut the fans from the surveyed walk to the new recessed doors.
+  // The path changes bearing under the marquee. Interpolate the correct
+  // segment at each joint rather than running slabs over the through walk.
+  const { pts, width } = paths.find(p => p.id === 625191260);
+  const margin = z => {
+    const i = z < pts[2][1] ? 3 : 2;
+    const [x, a] = pts[i], [u, b] = pts[i - 1];
+    return x + (u - x) * (z - a) / (b - a) + width / 2;
+  };
+  for (const { id, end, inset, half } of [walkerDoor, roperDoor]) {
+    const { ring } = buildings.find(b => b.id === id);
+    const wall = edgeFrame(ring[0], ring[end]);
+    const mid = wall.length / 2, pitch = wall.length / 5;
+    const [x, z] = wall.point(mid, -inset);
+    const length = x - margin(z);
+    const at = (t, d) => {
+      const p = t / length;
+      const [u, v] = wall.point(mid + d * (1 + p * (2 * half / pitch - 1)), -inset);
+      return [margin(v) * (1 - p) + u * p, v];
+    };
+    // Turn the paving under the angled sidelights as well as the doors.
+    brick.shape([wall.point(mid - pitch / 2), wall.point(mid + pitch / 2),
+      wall.point(mid + pitch / 2, -inset), wall.point(mid - pitch / 2, -inset)]);
+    walks.shape([at(0, -pitch / 2), at(length, -pitch / 2), at(length, pitch / 2), at(0, pitch / 2)]);
+    landings.push({ length, width: pitch, files: 4, at });
+    for (let j = 1; j <= 5; j++) {
+      const [u, v] = wall.point(j * pitch);
+      walks.ribbon([[u, v], [margin(v), v]], 0.28, false);
     }
   }
 }
@@ -1911,7 +1952,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   collegeShops(avenues, kerbs, asphalt, mass);
   schoolWalk({ roads, buildings, paths }, avenues, kerbs, asphalt, mass);
   studentCourt(avenues);
-  theatreWalk(avenues, kerbs, asphalt, mass);
+  theatreWalk(avenues, kerbs, asphalt, mass, buildings, paths);
   loftCourts({ roads, buildings }, avenues, kerbs, asphalt, mass);
   madisonMews(roads.find(r => r.id === madisonId), avenues, kerbs, asphalt, mass);
   collegeLane(roads, avenues, kerbs, asphalt, mass);
