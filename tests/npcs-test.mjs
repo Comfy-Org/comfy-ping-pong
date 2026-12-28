@@ -555,6 +555,95 @@ if (only.includes('norfolk')) {
         few(slant.you, 90, 3) && (slant.you.spots === 0 || (slant.you.runs >= 40 && slant.you.nearYou >= 0.56)),
         JSON.stringify(slant.you),
       );
+      // Single file. Wherever one of Norfolk's sidewalks has room for two abreast and not for
+      // three for 22 m or more (what's clear of it 0.7 to 1.3 m across, as the middle of a
+      // person goes): someone quick out on the left of someone a little slower, or behind them
+      // and about to go round, and a third coming the other way from ten metres off and from
+      // fourteen. Both ways along it; near, and all kept at the far tier. Crowds of their own.
+      const file = await page.evaluate(() => {
+        const p = game.explore.lobby.pedestrians;
+        const { graph, obstacles } = p;
+        const Crowd = p.crowd.constructor;
+        const tally = () => ({ runs: 0, under: 0, nearest: Infinity, stood: 0, back: 0, sidled: 0, jammed: 0, late: 0 });
+        const out = { paths: 0, near: tally(), far: tally() };
+        for (const e of graph.edges) {
+          if (e.kind !== 'sidewalk' || e.gates.length || e.len < 24 || !graph.clear(e, obstacles, 0.28) || !e.free) continue;
+          const n = e.lo.length - 1;
+          const st = e.len / n;
+          // (The longest run of it like that.)
+          let most = 0;
+          let from = 0;
+          let run = 0;
+          for (let i = 0; i <= n; i++) {
+            const w = e.hi[i] - e.lo[i];
+            run = w >= 0.7 && w <= 1.3 ? run + 1 : 0;
+            if (run > most) {
+              most = run;
+              from = i - run + 1;
+            }
+          }
+          if ((most - 1) * st < 22) continue;
+          out.paths++;
+          for (const T of [out.near, out.far])
+            for (const dir of [1, -1])
+              for (const gap of [0.2, 1.2, 2.2])
+                for (const off of [10, 14]) {
+                  const crowd = new Crowd({ graph, obstacles, seed: 3, linger: 0, max: 6 });
+                  const put = (s, d, pace, left) => {
+                    const a = crowd.spawn(e, s, d);
+                    if (!a) return null;
+                    a.pref = a.speed = pace;
+                    // (What's clear there: its right-hand side as they face, and its left.)
+                    const i = Math.round(s / st);
+                    const right = d > 0 ? -e.lo[i] : e.hi[i];
+                    const over = d > 0 ? -e.hi[i] : e.lo[i];
+                    a.side = right - 0.1;
+                    a.lat = left ? Math.max(over + 0.05, right - 0.79) : right - 0.05;
+                    crowd._carrot(a);
+                    a.x = crowd._p.x;
+                    a.z = crowd._p.z;
+                    return a;
+                  };
+                  const base = dir > 0 ? from * st + 3 : (from + most - 1) * st - 3;
+                  const slow = put(base + dir * gap, dir, 1.17, false);
+                  const quick = put(base, dir, 1.27, true);
+                  const coming = put(base + dir * (gap + off), -dir, 1.34, false);
+                  if (!slow || !quick || !coming) continue;
+                  const all = [quick, slow, coming];
+                  const along = (a) => ((a.x - e.ax) * e.ex + (a.z - e.az) * e.ez) * dir;
+                  const frame = T === out.far ? { tierAt: () => 2 } : {};
+                  let nearest = Infinity;
+                  let stand = 0;
+                  let longest = 0;
+                  let done = false;
+                  for (let t = 0; t < 30 * 60 && !done; t++) {
+                    crowd.update(1 / 60, frame);
+                    for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) nearest = Math.min(nearest, Math.hypot(all[i].x - all[j].x, all[i].z - all[j].z));
+                    stand = coming.speed < 0.05 && (quick.speed < 0.05 || slow.speed < 0.05) ? stand + 1 : 0;
+                    longest = Math.max(longest, stand);
+                    done = along(quick) > along(coming) + 3 && along(slow) > along(coming) + 3;
+                  }
+                  T.runs++;
+                  T.nearest = Math.min(T.nearest, nearest);
+                  if (nearest < 0.47) T.under++;
+                  if (longest >= 60) T.stood++;
+                  T.back += crowd.events.wentBack + crowd.events.gaveWay;
+                  T.sidled += crowd.events.sidled;
+                  T.jammed += crowd.events.jammed;
+                  if (!done) T.late++;
+                }
+        }
+        for (const T of [out.near, out.far]) T.nearest = Number.isFinite(T.nearest) ? +T.nearest.toFixed(2) : null;
+        return out;
+      });
+      // (On the six such walks there are: of seventy-two meetings, eight used to go by shoulder
+      // first, whoever was coming between the two of them. A map with no such walk passes.)
+      const inFile = (T) => T.runs >= 12 && T.under === 0 && T.nearest > 0.5 && T.sidled === 0 && T.back === 0 && T.stood === 0 && T.jammed === 0 && T.late === 0;
+      check(
+        '[norfolk] on a sidewalk with room for two abreast and no more, someone going round a slower walker is back in line behind them while a third comes the other way: nobody comes on between the two shoulder first, near or far off',
+        file.paths === 0 || (inFile(file.near) && inFile(file.far)),
+        JSON.stringify(file),
+      );
       // Far off. Another crowd of its own, every one of them kept at the far tier: in threes on
       // sixteen of Norfolk's longer sidewalks, someone quick behind someone slow, and a third
       // coming the other way. Then all of them near at once, as when the player comes up the street.

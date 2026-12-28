@@ -96,10 +96,24 @@ Where there isn't room for two (`Crowd.js`):
   of whoever came through, till one went back: so they don't wait. They go on as on any path with
   the room, and by shoulder first if it comes to that. (A place too narrow across is still waited
   for, wherever that has to be.)
+- **Not where ways join.** The place to wait for a narrow place isn't within a step and a half of
+  where three ways or more meet (`JOINING`), if there's a place with the room short of that.
+  Whoever comes out of the narrow place there may turn any of them, and someone waiting at its
+  mouth, over to their right, stood where one of those turns goes. From nearer than that already,
+  the wait is where it would have been.
 - **A pocket between two narrow places.** Two who are each in a narrow place of their own, with
   room between them, haven't met in the middle of anything. Both walk on to the room, and whoever
   is out into it first waits there for the other. (They were taken for met in the middle, and one
   was sent back.) A pocket a metre long is still a close pass: half a metre, not less.
+- **Single file.** A path with room for two abreast and no more is full from side to side while
+  one person goes round another, and a quick walker gains only centimetres a second on a slow one:
+  that's a quarter of a minute. Someone coming the other way had a step to the right to take for
+  the one and a step to the left for the other, stopped facing both, and went on between them
+  shoulder first at 0.4 m. So with someone coming within 9 m (`COMING`), whoever is out on the left
+  of someone going their way, or behind and about to go round, falls back in line behind them
+  (`single` on the person) till whoever's coming is by, and goes round afterwards. Whoever's coming
+  keeps right of the pair, and never goes round the far side of someone falling in. Where three
+  can walk abreast nobody gives up going round anybody. Not at the end of a path or on a crossing.
 - **Crossing ways.** Whoever has the other on their right slows and lets them by. Someone on a
   roadway is never the one to wait.
 - **Side by side to where their ways part.** Two walking the same way together, whose ways cross

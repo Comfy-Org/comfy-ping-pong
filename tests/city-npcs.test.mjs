@@ -541,6 +541,79 @@ test('a corner onto a path whose clear part lies over to one side is not a narro
   assert.equal(runs, 6);
 });
 
+/**
+ * Three sidewalks that meet at 40 m along the first, one going straight on and two going off to
+ * the sides; the one straight on runs between walls from a step and a half past the joining,
+ * `gap` m apart. `arms`: without the two to the sides, it's one straight path with a narrow place on it.
+ */
+function joining({ gap = 0.9, arms = true } = {}) {
+  const paths = [sidewalk(1, [[0, 0], [40, 0]]), sidewalk(2, [[40, 0], [80, 0]])];
+  if (arms) paths.push(sidewalk(3, [[40, 0], [40, 30]]), sidewalk(4, [[40, 0], [40, -30]]));
+  const graph = new WalkGraph(paths);
+  const walls = new Obstacles([
+    { minX: 41.6, maxX: 46.6, minZ: gap / 2, maxZ: 4 },
+    { minX: 41.6, maxX: 46.6, minZ: -4, maxZ: -gap / 2 },
+  ]);
+  const crowd = new Crowd({ graph, obstacles: walls, seed: 3, linger: 0, max: 4 });
+  const ends = (e) => [[e.ax, e.az], [e.ax + e.ex * e.len, e.az + e.ez * e.len]];
+  const edge = (x, z) => graph.edges.find((e) => e && ends(e).some(([px, pz]) => Math.hypot(px - 40, pz) < 0.01) && ends(e).some(([px, pz]) => Math.hypot(px - x, pz - z) < 0.01));
+  // (Someone `back` metres short of the joining on the way in from `from`, and on by `to`.)
+  const put = (from, to, back, lat, pace = 1.3) => {
+    const first = edge(...from);
+    const dir = Math.hypot(first.ax - 40, first.az) < 0.01 ? -1 : 1;
+    const a = crowd.spawn(first, dir > 0 ? first.len - back : back, dir);
+    a.pref = a.speed = pace;
+    a.side = a.lat = lat;
+    crowd._carrot(a);
+    a.x = crowd._p.x;
+    a.z = crowd._p.z;
+    const next = edge(...to);
+    a.plan.length = 1;
+    a.pending.length = 0;
+    a.plan.push({ edge: next, dir: Math.hypot(next.ax - 40, next.az) < 0.01 ? 1 : -1, start: first.len });
+    return a;
+  };
+  return { graph, walls, crowd, put };
+}
+
+test('nobody waits for a narrow place at the joining of ways it opens onto, with a place to wait short of that: whoever comes out may turn any of them', () => {
+  // The place to wait, from five metres short of the joining: on a straight path it's the last
+  // of the room before the walls, which here is where the ways join. Where they do, it's a step
+  // and a half short of that. And from nearer than that, it's where it would have been.
+  const mouth = (arms, back) => {
+    const { graph, walls, crowd, put } = joining({ arms });
+    for (const e of graph.edges) if (e) assert.ok(graph.clear(e, walls, 0.28));
+    const a = put([0, 0], [80, 0], back, 0);
+    a.here = a.odo;
+    crowd._narrows(a);
+    assert.ok(a.pinchAt < Infinity, 'the walls are a narrow place');
+    return back - a.mouthAt; // (how far short of the joining)
+  };
+  const straight = mouth(false, 5);
+  assert.ok(straight < 0.6, `on one straight path: ${straight.toFixed(2)} m short of where the others would join`);
+  const short = mouth(true, 5);
+  assert.ok(short >= 1.5, `where three ways join: ${short.toFixed(2)} m short of it`);
+  const late = mouth(true, 1.2);
+  assert.ok(late <= 1.2 && late >= -1, `from a step short of it, with no such place left: ${late.toFixed(2)} m short of it`);
+  // And walked: one going in, one coming out and off to either side. Nobody brushes by anybody.
+  let runs = 0;
+  for (const turn of [30, -30])
+    for (let lead = 2; lead <= 14; lead++)
+      for (const lat of [0, 0.5]) {
+        const { crowd, walls, put } = joining();
+        const going = put([0, 0], [80, 0], 12, lat);
+        const coming = put([80, 0], [40, turn], 4 + lead, 0);
+        const nearest = walk(crowd, 40, { walls });
+        const at = `out and off to ${turn > 0 ? 'the right of' : 'the left of'} whoever's going in, ${lead} m into it, ${lat} across`;
+        const ev = crowd.events;
+        assert.ok(nearest > 0.5, `${at}: nearest ${nearest.toFixed(2)} m`);
+        assert.equal(ev.sidled + ev.wentBack + ev.gaveWay + ev.jammed + ev.squeezed, 0, `${at}: ${JSON.stringify(ev)}`);
+        assert.ok(going.x > 50 && Math.abs(coming.z) > 8, `${at}: both through, ${going.x.toFixed(1)} and ${coming.z.toFixed(1)}`);
+        runs++;
+      }
+  assert.equal(runs, 52);
+});
+
 test('two whose ways cross: the one with the other on their right lets them by', () => {
   const graph = new WalkGraph([sidewalk(1, [[-40, 0], [0, 0], [40, 0]]), sidewalk(2, [[0, -40], [0, 0], [0, 40]])]);
   const crowd = new Crowd({ graph, seed: 3 });
@@ -815,6 +888,85 @@ test('someone going round a slower walker who meets someone coming the other way
           runs++;
         }
   assert.equal(runs, 48);
+});
+
+/**
+ * Someone quick beside or behind someone slower on a straight sidewalk `width` m wide, the slower
+ * one keeping right, and a third coming the other way from `far` m off, `across` from the middle.
+ * `gap`: how far behind the slower one the quick one starts (less than nothing: in front), out on
+ * the left of them if that's within a couple of metres. Returns the nearest any two came, the
+ * longest that the one coming stood facing either of the others, what happened, and whether all
+ * three got by.
+ */
+function abreast({ width, paces, gap, far, across = 0, tierAt = null }) {
+  const graph = new WalkGraph([sidewalk(1, [[0, 0], [90, 0]], { width })]);
+  const crowd = new Crowd({ graph, seed: 3, linger: 0, max: 6 });
+  const half = width / 2 - 0.3;
+  const put = (s, dir, lat, side, pace) => {
+    const a = crowd.spawn(graph.edges[0], s, dir);
+    a.pref = a.speed = pace;
+    a.lat = lat;
+    a.side = side;
+    crowd._carrot(a);
+    a.x = crowd._p.x;
+    a.z = crowd._p.z;
+    return a;
+  };
+  const slow = put(30 + Math.max(gap, 0), 1, half - 0.05, half - 0.05, paces[1]);
+  const quick = put(30 + Math.max(-gap, 0), 1, gap < 2.5 ? Math.max(-half, half - 0.79) : half - 0.2, half - 0.2, paces[0]);
+  const coming = put(30 + far, -1, across, half - 0.1, paces[2]);
+  let run = 0;
+  let stood = 0;
+  const nearest = walk(crowd, 40, {
+    tierAt,
+    each: () => {
+      run = coming.speed < 0.15 && (quick.speed < 0.15 || slow.speed < 0.15) && Math.min(Math.abs(quick.x - coming.x), Math.abs(slow.x - coming.x)) < 1.6 ? run + 1 : 0;
+      stood = Math.max(stood, run / 60);
+    },
+  });
+  return { nearest, stood, events: crowd.events, through: quick.x > coming.x + 4 && slow.x > coming.x + 4 };
+}
+
+test('on a path with room for two abreast and no more, someone going round a slower walker gets back in line behind them while someone comes the other way: nobody comes on between the two of them shoulder first, near or far off', () => {
+  // (A quick walker gains a few centimetres a second on a slow one: the two are side by side for
+  // a quarter of a minute, the path full from edge to edge, and whoever met them went between.)
+  let runs = 0;
+  for (const tierAt of [null, FAR])
+    for (const width of [1.5, 1.7])
+      for (const paces of [[1.27, 1.17, 1.34], [1.5, 1.05, 1.3]])
+        for (const gap of [-1.2, -0.6, 0.2, 1.2, 2.2, 3.5])
+          for (const far of [8, 12, 19]) {
+            const out = abreast({ width, paces, gap, far, across: far === 12 ? 0 : width / 2 - 0.4, tierAt });
+            const at = `${tierAt ? 'far off' : 'near'}, a path ${width} m wide, paces ${paces}, ${gap} m behind, someone coming from ${far} m`;
+            assert.ok(out.nearest > 0.5, `${at}: nearest ${out.nearest.toFixed(2)} m`);
+            assert.ok(out.stood < 0.6, `${at}: stood facing each other ${out.stood.toFixed(1)} s`);
+            assert.equal(out.events.sidled + out.events.wentBack + out.events.gaveWay + out.events.jammed + out.events.squeezed, 0, `${at}: ${JSON.stringify(out.events)}`);
+            assert.ok(out.through, `${at}: all past each other`);
+            runs++;
+          }
+  assert.equal(runs, 144);
+  // And with room for three, nobody gives up going round anybody: the quick one is by the slow
+  // one as soon as they would have been with nobody coming.
+  const by = (far) => {
+    const graph = new WalkGraph([sidewalk(1, [[0, 0], [90, 0]], { width: 3.2 })]);
+    const crowd = new Crowd({ graph, seed: 3, linger: 0, max: 6 });
+    const put = (s, dir, lat, pace) => {
+      const a = crowd.spawn(graph.edges[0], s, dir);
+      a.pref = a.speed = pace;
+      a.side = a.lat = lat;
+      return a;
+    };
+    const slow = put(33, 1, 1.2, 1.05);
+    const quick = put(30, 1, 1.1, 1.5);
+    if (far) put(30 + far, -1, 1.2, 1.3);
+    let when = Infinity;
+    const nearest = walk(crowd, 20, { each: (list, t) => { if (quick.x > slow.x + 1 && t < when) when = t; } });
+    return { when, nearest };
+  };
+  const alone = by(0);
+  const met = by(14);
+  assert.ok(met.nearest > 0.56, `nearest ${met.nearest.toFixed(2)} m`);
+  assert.ok(met.when < alone.when + 0.5, `by them in ${met.when.toFixed(1)} s with someone coming, ${alone.when.toFixed(1)} s with nobody`);
 });
 
 // ------------------------------------------------------------------ past someone standing

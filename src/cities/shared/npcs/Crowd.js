@@ -60,6 +60,20 @@ import { wet, FUNNEL } from './WalkGraph.js';
  * stood face to face with all the room there is between them, and not quite enough of it, go by
  * shoulder first after half a second (`STOOD`), if there's that much. Neither at the end of a path.
  *
+ * SINGLE FILE. Someone quick going round someone a little slower gains a few centimetres a second
+ * on them: the two are side by side for a quarter of a minute, and on a path with room for two
+ * abreast and no more, that's the path full from side to side. Whoever came the other way was
+ * wanted a step to the right by the one and a step to the left by the other, stopped facing the
+ * two of them, and went on between them shoulder first, 0.4 m from each. So nobody is passed, with
+ * someone coming, where three can't walk abreast. With someone coming the other way within nine
+ * metres (`COMING`, `faced`), whoever's out on the left of someone going their way, or behind them
+ * and about to go round, is back in line behind them (`_fallIn`, `single`) till whoever's coming
+ * has gone by, and goes round them afterwards. It's the one on the left that falls in: the one on
+ * the right is where they should be. Whoever's coming keeps right of the pair as of anyone, and
+ * doesn't go round the far side of someone who's falling in. Once they're by the one in front
+ * it's each to their right, as ever. With room for three nothing is changed, and nor is it at the
+ * end of a path or on a crossing.
+ *
  * PAST SOMEONE STANDING, WITH SOMEONE COMING. Two who met beside someone stood on the path (a
  * player, as often as not) each had two people to mind: whoever's standing, to go round, and
  * whoever's coming, to step aside for. Round the one was a step one way and aside for the other a
@@ -106,6 +120,9 @@ import { wet, FUNNEL } from './WalkGraph.js';
  * wait before only for someone with somewhere to wait: with no place short of it wide enough to
  * be passed in, they'd stand in it, in the way of whoever came through. They go on, as on any
  * path with the room, and by shoulder first if it comes to that.
+ * The place to wait isn't where three ways or more join (`JOINING`), if there's a place short of
+ * that: whoever comes out of the narrow place there may turn any of them, and someone stood at its
+ * mouth, on the right of their own way in, is in the way of whoever turns that way out.
  * At a kerb, those waiting keep to their own side of the path, side by side and in rows behind,
  * so whoever's coming over has the other side to land on; and nobody sets out for an island in
  * the road that has no room left on it.
@@ -161,12 +178,19 @@ const PASSING = 0.56;
 const SIDLE = 0.36;
 /** How far ahead someone coming the other way is taken notice of, and a narrow place between is looked for (m). */
 const SEEN = 6.5;
+/**
+ * How far off someone coming the other way is, for whoever's walking beside someone going their
+ * own way to be back in line with them before they're here (m): see "single file", in `_mind`.
+ */
+const COMING = 9;
 /** Nearer than this, two people are brushing: eased apart (m, middle to middle). */
 const CLOSE = 0.5;
 /** A path this wide or more has room to stand aside in while someone comes by (m). */
 const ASIDE = 0.8;
 /** How far apart along a path its width is asked after, looking ahead (m): as it's measured (WalkGraph's stations). */
 const STEP = 0.5;
+/** Nearer than this to where three ways or more meet is no place to stand and wait for someone to come through a narrow place (m). */
+const JOINING = 1.5;
 /** How far apart people stand side by side at a kerb (m, middle to middle). */
 const ABREAST = 0.6;
 /** How much of a queue one person takes up (m). */
@@ -308,6 +332,9 @@ export class Crowd {
     a.plan.push({ edge, dir, start: 0 });
     a.from = a.last = a.back = a.on = a.stepOn = null;
     a.met = a.meet = Infinity; // how far off the nearest of those walking toward them is: last frame's, and this frame's so far
+    a.faced = a.face = Infinity; // and the nearest coming the other way on their own path, walking or stood: likewise
+    a.single = false; // back into line with someone going their way, while whoever's coming goes by
+    a.inLine = Infinity; // (how far ahead of them that someone is)
     a.stander = -1; // the pace someone standing in front has them down to (-1: nobody has)
     a.heldAt = -9; // the frame they were last held to a stand by someone, with nothing to wait for
     a.passer = 0; // someone walking by right beside them: 1 on their right, 2 on their left
@@ -855,6 +882,14 @@ export class Crowd {
     this._hi = hi;
   }
 
+  /** Is `odo` metres along `a`'s way, which is on stretch `n` of it, within `JOINING` of where three ways or more meet? */
+  _joining(a, n, odo) {
+    const { edge, dir, start } = a.plan[n];
+    const nodes = this.graph.nodes;
+    const into = odo - start;
+    return (into < JOINING && nodes[dir > 0 ? edge.a : edge.b].edges.length > 2) || (edge.len - into < JOINING && nodes[dir > 0 ? edge.b : edge.a].edges.length > 2);
+  }
+
   /**
    * The next place ahead too narrow for two to pass (`_passable`), looked for once a frame at
    * most: how far off it begins (`a.pinchAt`, 0 if they're in it; Infinity if there's none in
@@ -868,6 +903,7 @@ export class Crowd {
     a.scanned = this._frame;
     a.pinchAt = a.pinchW = a.pinchTo = Infinity;
     a.mouthAt = -1;
+    let joined = -1; // (the last place with the room that's where ways join: for want of another)
     // (The room at each step as `_passable` has it: what's a step on from one is the next.)
     let wide = this._wide(a, a.here);
     let right = this._right;
@@ -881,13 +917,21 @@ export class Crowd {
       } else if (a.pinchAt !== Infinity) {
         a.pinchTo = d;
         break;
-      } else if (wide >= ASIDE - 0.01) a.mouthAt = d;
+      } else if (wide >= ASIDE - 0.01) {
+        if (this._joining(a, nth, a.here + d)) joined = d;
+        else a.mouthAt = d;
+      }
       // (A hair under counts. Between two stations a width of 0.8 m is read off as 0.799, and
       // the place to wait was the next one back, a metre short: wherever that happened to be.)
+      // (And not where ways join, if there's a place short of that. Whoever comes out of the
+      // narrow place there may turn any of them, and stood at the mouth of it, on what's the
+      // right of the way in, a person is in the way of whoever turns that way out.)
       wide = on;
       right = this._right;
       nth = this._nth;
     }
+    // (Past the last such place already: where ways join it is, then, as it would be anywhere.)
+    if (a.mouthAt < 0) a.mouthAt = joined;
   }
 
   /**
@@ -1009,6 +1053,20 @@ export class Crowd {
   }
 
   /**
+   * Into line behind someone `f` ahead and `side` to my right, who's going my way at `going`:
+   * single file, while someone comes by the other way. (Behind the nearest of them, if there's
+   * more than one. The step is theirs, whoever else wanted one: see where `single` is asked.)
+   */
+  _fallIn(a, f, side, going, gap, who) {
+    if (f < a.inLine) {
+      a.inLine = f;
+      a.shift = side || 1e-4; // (right behind them is a place to keep, not no step at all)
+    }
+    a.single = true;
+    this._behind(a, f, going, gap, who);
+  }
+
+  /**
    * One other person, as `a` sees them: which way to step for them (a.shift), how fast it's safe to
    * go (a.top), and whether it's `a` that waits, or goes back.
    */
@@ -1094,7 +1152,23 @@ export class Crowd {
           return;
         }
       }
-      if (f > 3.2 || off >= room) return;
+      // Single file. Walking my way, with me out on the left of them or about to go round them,
+      // and someone coming the other way (`faced`): where there isn't the room beside them for
+      // me and for whoever's coming both, they'd find the path full from side to side and come
+      // on between the two of us, shoulder first. Back into line behind them, then, till
+      // they've gone by: nobody's passed with someone coming where three can't walk abreast.
+      // (It's whoever's on the left that falls in. Whoever's on the right is where they should be.)
+      // (Not at the end of a path: those leaving it are given the other side of it as it is.)
+      const file = !still && !a.crossing && !a.ends && !o.ends && a.faced < COMING && f <= 3.2;
+      // (Back in while whoever's coming is still the far side of them. Once they're by them,
+      // they're between the two of us, and across to there is across their way: it's each
+      // to their right from then on, as with anyone.)
+      const yet = a.faced > f + PASSING;
+      if (f > 3.2 || off >= room) {
+        // (Out beside them already.)
+        if (file && yet && side > 0 && off < room + PASSING && (a.on === a.plan[0] ? a.own : a.at) + side - a.left < Math.max(PASSING, beside) + PASSING) this._fallIn(a, f, side, going, gap, who);
+        return;
+      }
       // In a queue for the same crossing: behind them, and no going round.
       const queue = !person && a.kerb && (o.waiting || o.queued) && f > 0.1 && off < beside && facing > 0.5;
       // And the same at the end of a path, behind whoever's stood there (a player too): not in
@@ -1135,8 +1209,14 @@ export class Crowd {
         // someone coming from a few metres off and someone standing took the step turn about.)
         // And where the only way round is the side whoever's coming needs: behind them, and wait
         // (`lets`), as at any gap that takes one at a time. No step out into it meanwhile.
-        if (meeting && way < 0) a.lets = true;
-        else if (way && !a.pressed && (next === a.rounding ? Math.abs(want) > Math.abs(a.shift) : next)) {
+        // (Single file: by the left it wants the room for two there. By the right, from behind
+        // them, it wants room on the left of them for whoever's coming.)
+        // Behind them still, that's no step out to go round them: where I walk meanwhile is for
+        // whoever else is about to say. Out beside them, it's back in behind them.
+        if (file && (way < 0 ? left < need + PASSING : way > 0 && off < beside && left < PASSING)) {
+          if (side >= beside && yet) this._fallIn(a, f, side, going, gap, who);
+        } else if (meeting && way < 0) a.lets = true;
+        else if (way && !a.pressed && !a.single && (next === a.rounding ? Math.abs(want) > Math.abs(a.shift) : next)) {
           a.shift = want;
           a.rounding = next;
         }
@@ -1177,7 +1257,9 @@ export class Crowd {
       return;
     }
 
-    // Coming the other way.
+    // Coming the other way. (How far off the nearest of them on my own path is, walking or stood
+    // facing me: anyone beside someone going their way wants to know, next frame. See "single file".)
+    if (off < 2.5 && f >= 0 && f < a.face) a.face = f;
     if (f > SEEN) return;
     // (How far off the nearest of them is: whoever's going round someone standing wants to know, next frame.)
     if (!person && !still && f >= 0 && f < a.meet) a.meet = f;
@@ -1207,7 +1289,12 @@ export class Crowd {
       const pressing = upon && off < beside + tight; // (and in my way with it: see below)
       // (Of two who both are, or of two who both aren't, whoever wants the longer step; and nobody
       // who isn't over someone standing in front of me that I'm about to stop for, `rounding`.)
-      if (upon === a.pressed ? Math.abs(want) > Math.abs(a.shift) && (upon || !a.rounding) : upon) a.shift = want;
+      // (No step of mine while I'm falling into line behind someone: that's where I'm going. And
+      // none to my left for someone who is: where they are across the path is where they're
+      // leaving, and going round the far side of it I'd be making for the one they're falling in
+      // behind. To my right is away from the both of them, as it would be from anyone.)
+      const mine = !a.single && !(o.single && want < 0);
+      if (mine && (upon === a.pressed ? Math.abs(want) > Math.abs(a.shift) && (upon || !a.rounding) : upon)) a.shift = want;
       if (upon) a.pressed = true;
       if (upon && !still) a.coming = true; // (and walking: if I'm stood behind someone, it's for them I'm waiting)
       // Stood face to face, the two of us, with all the room there is to be had between us and
@@ -1269,6 +1356,9 @@ export class Crowd {
     a.passer = 0;
     a.met = a.meet;
     a.meet = Infinity;
+    a.faced = a.face;
+    a.face = a.inLine = Infinity;
+    a.single = false;
     if (!look) return a.top; // (far off with nobody within metres of them, `_company`: there's nobody to find)
     const ci = Math.floor(a.x / 3);
     const cj = Math.floor(a.z / 3);
