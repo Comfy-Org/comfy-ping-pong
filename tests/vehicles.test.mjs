@@ -1300,7 +1300,8 @@ test('each door has a pull, ahead of the edge it opens at, and the hollow behind
     // (A bus's and a truck's doors are their models', and the curb wagon has its own levers.)
     assert.equal(pulls === null, Boolean(k.bus || k.box || kind === 'curbWagon'), kind);
     if (!pulls) continue;
-    assert.equal(pulls.at.length, k.doors === 2 || k.van || k.workRack ? 1 : 2, `${kind}: ${pulls.at.length} to a side`);
+    // (One to a door: a van's load door is its second.)
+    assert.equal(pulls.at.length, k.doors === 2 || k.workRack ? 1 : 2, `${kind}: ${pulls.at.length} to a side`);
     assert.ok(pulls.at.every(Number.isFinite), kind);
     assert.equal(pulls.y, k.belt - 0.09);
     assert.deepEqual(pulls.cup, { y: pulls.y - HANDLE_CUP.drop, half: HANDLE_CUP.half, depth: k.autonomous ? HANDLE_CUP.flush : HANDLE_CUP.depth });
@@ -1314,9 +1315,10 @@ test('each door has a pull, ahead of the edge it opens at, and the hollow behind
         const trailing = i ? doors.rear - doors.sweep * smooth(foot, k.belt, y) : doors.pillar, leading = i ? doors.pillar : doors.front;
         assert.ok(z - long > trailing + 0.04 && z + long < leading - 0.04, `${kind}: the hollow at ${z.toFixed(2)} is on a door from ${trailing.toFixed(2)} to ${leading.toFixed(2)} at ${y.toFixed(2)} up`);
         // Nearer the edge the door opens at than the one it hangs by: its trailing edge, or
-        // the leading edge of one that slides back. (A van's is where it was, mid-door.)
-        const opens = i && k.slider ? leading - z : z - trailing;
-        assert.ok(k.van || opens < Math.abs(leading - trailing) / 2, `${kind}: the pull at ${z.toFixed(2)} is ${opens.toFixed(2)} from the edge its door opens at`);
+        // the leading edge of one that slides back, as a van's load door does. (The pull of
+        // a van's cab door is where it was, mid-door.)
+        const opens = i && (k.slider || k.van) ? leading - z : z - trailing;
+        assert.ok((k.van && !i) || opens < Math.abs(leading - trailing) / 2, `${kind}: the pull at ${z.toFixed(2)} is ${opens.toFixed(2)} from the edge its door opens at`);
       }
       // On the flat of the body, where the ends have not begun to round: where the model
       // builds it is where the paint finds it.
@@ -1342,6 +1344,14 @@ test('each door has a pull, ahead of the edge it opens at, and the hollow behind
     const { pillar } = doorLines(KINDS[kind]);
     assert.deepEqual(doorHandles(KINDS[kind]).at, [pillar + 0.22, pillar - 0.22], kind);
   }
+  // A van's load door slides as well, and has a pull of its own as far behind the post; the cab door's is where it was.
+  for (const kind of CAR_KINDS.filter((name) => KINDS[name].van)) {
+    const k = KINDS[kind], { pillar, rear } = doorLines(k), pulls = doorHandles(k);
+    assert.deepEqual(pulls.at, [k.L / 2 - k.cowl - 0.55, pillar - 0.22], kind);
+    // It is on the door, under the track that door slides back along, and level with the cab's.
+    const track = slideTrack(k);
+    assert.ok(pulls.at[1] - pulls.cup.half[0] > rear + 0.5 && pulls.cup.y + pulls.cup.half[1] < track.y - track.half - 0.1 && pulls.at[1] > track.from + 0.5, `${kind}: its load door’s pull is at ${pulls.at[1].toFixed(2)}, ${pulls.y.toFixed(2)}`);
+  }
 });
 
 test('a pull stands off its door where doorHandles has it, and the hollow behind it is on the outside of that door and nowhere else', () => {
@@ -1365,8 +1375,9 @@ test('a pull stands off its door where doorHandles has it, and the hollow behind
         const proud = side * (pull.point.x - door.point.x);
         assert.ok(proud > 0.01 && proud < 0.036, `${kind}: the pull at ${z.toFixed(2)} stands ${proud.toFixed(3)} off its door`);
         // Its ends, 9 cm either way, are the pull's too; a hand's breadth further on there is only the door.
-        for (const dz of [-0.085, 0.085]) assert.notEqual(from(pulls.y, z + dz).intersectObjects(close, false)[0].object, paint, `${kind}: the pull at ${z.toFixed(2)} is 18 cm long`);
-        for (const dz of [-0.105, 0.105]) assert.equal(from(pulls.y, z + dz).intersectObjects(close, false)[0].object, paint, `${kind}: the pull at ${z.toFixed(2)} is no longer than that`);
+        // (Not assert.equal: what it would print of two meshes takes minutes.)
+        for (const dz of [-0.085, 0.085]) assert.ok(from(pulls.y, z + dz).intersectObjects(close, false)[0].object !== paint, `${kind}: the pull at ${z.toFixed(2)} is 18 cm long`);
+        for (const dz of [-0.105, 0.105]) assert.ok(from(pulls.y, z + dz).intersectObjects(close, false)[0].object === paint, `${kind}: the pull at ${z.toFixed(2)} is no longer than that`);
         // The hollow: all of it on the outside of the door, far enough out for the paint to
         // draw it whole. Below its middle that is the flat of the door, which faces out more
         // than any other way even where it swells towards a rear wheel; from there up it may
@@ -1477,10 +1488,9 @@ test('a sliding door’s track is a slot in paint that faces out sideways, behin
       }
       // No rail stands on the body, or shows through it, anywhere between the sliding door's
       // pull and the tail lamp: the paint is all there is to see under the shoulder there.
-      // (A van's load door has no pull, and its track is over its sills: from the corner of
-      // the load back, either side of the track, where its rail used to stand off the side.)
-      const begin = k.van ? doors.pillar - 0.15 : pulls.at[1] - pulls.cup.half[0] - 0.02;
-      for (const z of span(begin, -k.L / 2 + 0.3, 60)) for (const y of k.van ? [track.y - 0.07, track.y + 0.07] : [k.belt - 0.07, k.belt - 0.11]) {
+      // (A van's track is over its sills: there, either side of the track, where its rail
+      // used to stand off the side.)
+      for (const z of span(pulls.at[1] - pulls.cup.half[0] - 0.02, -k.L / 2 + 0.3, 60)) for (const y of k.van ? [track.y - 0.07, track.y + 0.07] : [k.belt - 0.07, k.belt - 0.11]) {
         const [seen] = from(y, z).intersectObjects(close, false);
         assert.ok(seen?.object === paint, `${kind}: ${y.toFixed(2)} up at ${z.toFixed(2)} along there is ${seen?.object.name}`);
       }
