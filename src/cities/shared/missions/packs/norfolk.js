@@ -129,6 +129,8 @@ const SUNWARD = [-3236, 1445];
 export const pack = {
   city: 'norfolk',
   title: 'Downtown finds',
+  // (What's said when the last of them is found, whatever it is: the list's own first line from then on.)
+  done: 'From the dome to the water, and nothing left unturned.',
   /** The city's walk (frame.js: WALK). Every point is inside it. */
   bounds: { minX: -590, maxX: 430, minZ: -430, maxZ: 1100 },
   entries: [

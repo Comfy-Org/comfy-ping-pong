@@ -6,6 +6,8 @@
  *   {
  *     city: 'norfolk',                  the city it's for (cities/index.js: the manifest's id)
  *     title: 'Downtown finds',          what the list of them is headed (optional)
+ *     done: 'one line',                 what's said when every one of them is found (optional): a
+ *                                       toast then, and the list's own first line from then on
  *     bounds: { minX, maxX, minZ, maxZ } the city's walk, if it's to be held to it (optional)
  *     entries: [ … ]
  *   }
@@ -120,6 +122,8 @@ function read(raw) {
   const city = typeof raw.city === 'string' && ID.test(raw.city) ? raw.city : (bad('city', 'the id of the city it is for, as cities/index.js has it'), '?');
   if (own(raw, 'world') && raw.world !== STREET) bad('world', `a pack is for the street ('${STREET}'): nothing is placed indoors, upstairs or on a roof`);
   const title = own(raw, 'title') ? words(raw.title, 'title', LIMITS.title, bad) : '';
+  // (Words like any others: held to the same length as an entry's own last line, and read for the same things.)
+  const done = own(raw, 'done') ? words(raw.done, 'done', LIMITS.done, bad) : '';
   const bounds = own(raw, 'bounds') ? box(raw.bounds, 'bounds', bad) : null;
   if (!Array.isArray(raw.entries) || !raw.entries.length) return { pack: null, problems: [...problems, 'entries: a list of at least one thing to find'] };
   if (raw.entries.length > LIMITS.entries) bad('entries', `no more than ${LIMITS.entries}`);
@@ -140,7 +144,7 @@ function read(raw) {
   }
   for (const id of byId.keys()) if (circles(id, waits)) bad(id, 'waits on itself, by one way or another: it could never be found');
   if (problems.length) return { pack: null, problems };
-  return { pack: deepFreeze({ city, title, world: STREET, bounds, entries }), problems };
+  return { pack: deepFreeze({ city, title, done, world: STREET, bounds, entries }), problems };
 }
 
 function entry(e, where, { ids, bounds, bad }) {

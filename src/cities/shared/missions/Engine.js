@@ -1,7 +1,7 @@
 /**
  * What's been found of a pack, and what's left to find: the part of this that knows nothing of the
  * game. It's told where the walker is (update) and when F is pressed at one of its spots (press);
- * it says what's happened (on: 'found', 'step', 'lapse', 'open', 'clue', 'milestone'), and keeps
+ * it says what's happened (on: 'found', 'step', 'lapse', 'open', 'clue', 'milestone', 'complete'), and keeps
  * what's been found for the next visit (store.js).
  *
  *   const engine = new Engine(definePack(pack), { store: localStore('norfolk') });
@@ -34,6 +34,11 @@
  * happens, after the find: 'milestone', { at: 'half' | 'last', found, total, left } (`left`: the
  * one place still to find, at 'last'). Only places are counted, and only in a pack with
  * MILESTONES_FROM of them or more.
+ *
+ * The last thing in the pack found, whatever kind it is, is the whole of it found: 'complete',
+ * { tally, by } (`by`: the entry that was last), once, as it happens and after everything else
+ * that find has to say. `engine.complete` says whether it is so, at any time: a visit that begins
+ * with everything found is told nothing.
  *
  * An Easter egg with a `clue` gives it when the walker first comes near its place without finding
  * it (CLUE_WITHIN): 'clue', { entry }, once. It's kept, and is what the list says of the egg from
@@ -328,6 +333,13 @@ export class Engine {
       this.rev++;
       this._emit('open', { entries, by: entry });
     }
+    // That was the last of them: everything in the pack is found. Said once, as it happens, after all the rest.
+    if (this.complete) this._emit('complete', { tally: this.tally(), by: entry });
+  }
+
+  /** Is everything in the pack found? */
+  get complete() {
+    return this.items.length > 0 && this.items.every((it) => it.entry.id in this.found);
   }
 
   /**

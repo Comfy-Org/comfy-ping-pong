@@ -1961,6 +1961,136 @@ test('a place found that makes it half of them, or all but one, is a milestone: 
   assert.deepEqual(small(4), ['half 2/4', 'last 3/4 left west']);
 });
 
+test('a pack may have a last line, for when every one of its entries is found: words like any others, and not needed', () => {
+  const one = [find('dome', near(0, 0, 10))];
+  assert.equal(definePack({ city: 'test', entries: one }).done, '');
+  assert.equal(definePack({ city: 'test', done: '  All of it, on foot. ', entries: one }).done, 'All of it, on foot.');
+  // Held to the length of an entry's own last line, and read for the same things.
+  assert.equal(LIMITS.done, 60);
+  assert.equal(checkPack({ city: 'test', done: 'x'.repeat(60), entries: one }).length, 0);
+  const has = (done, re) => {
+    const problems = checkPack({ city: 'test', done, entries: one });
+    assert.ok(problems.some((p) => re.test(p)), `${re}\n  ${problems.join('\n  ')}`);
+  };
+  has('x'.repeat(61), /^done: no more than 60/);
+  has('', /^done: some words/);
+  has(7, /^done: some words/);
+  has('Everything, up to Suite 1800', /^done: .*indoors or upstairs/);
+  has('Everything, up to Suite 1800', /^done: .*a number/);
+  has('All of it, Chrysler Hall and all', /^done: .*a real person/);
+  // It's the pack's, and frozen with the rest of it.
+  const pack = definePack({ city: 'test', done: 'All of it.', entries: one });
+  assert.throws(() => void (pack.done = 'Something else'));
+});
+
+test('the last thing found is everything found: said once, as it happens, after all that find has to say; and never for being so already', () => {
+  const place = (id, x, more = {}) => find(id, near(x, 0, 5), more);
+  const pack = packOf(
+    place('north', 0),
+    place('south', 100),
+    place('east', 200),
+    place('west', 300),
+    { id: 'all-four', kind: 'egg', title: 'All Four', trigger: { type: 'found', kind: 'discovery' } },
+    { id: 'walk', kind: 'mission', title: 'A Walk', after: ['north'], order: 'sequence', within: 60, again: true, steps: [{ title: 'Out', trigger: near(0, 400, 5) }, { title: 'Back', trigger: near(0, 500, 5) }] },
+  );
+  const hear = (engine) => {
+    const said = [];
+    engine.on('found', ({ entry }) => said.push(`found ${entry.id}`));
+    engine.on('again', ({ entry }) => said.push(`again ${entry.id}`));
+    engine.on('open', ({ entries }) => said.push(`open ${entries.map((e) => e.id)}`));
+    engine.on('milestone', (m) => said.push(`${m.at} ${m.found}/${m.total}`));
+    engine.on('complete', ({ tally, by }) => said.push(`complete ${tally.found}/${tally.total} by ${by.id}`));
+    return said;
+  };
+  const store = memoryStore();
+  const engine = new Engine(pack, { store });
+  const said = hear(engine);
+  const go = (x, z, e = engine) => e.update(0.25, at(x, z));
+  assert.equal(engine.complete, false);
+  // Everything but the last place: nothing of the kind is said, however near to all of it.
+  go(0, 0);
+  go(0, 400);
+  go(0, 500);
+  go(100, 0);
+  go(200, 0);
+  assert.deepEqual(said, ['found north', 'open walk', 'found walk', 'found south', 'half 2/4', 'found east', 'last 3/4']);
+  assert.equal(engine.complete, false);
+  // The last place is found, and with it the Easter egg that waits on them all: that's the last thing, and it's said after it. Once.
+  go(300, 0);
+  assert.deepEqual(said.slice(7), ['found west', 'found all-four', 'complete 6/6 by all-four']);
+  assert.equal(engine.complete, true);
+  go(300, 0);
+  go(0, 0);
+  assert.equal(said.length, 10);
+  // A race run again afterwards is a run, and nothing more.
+  go(0, 400);
+  go(0, 500);
+  assert.deepEqual(said.slice(10), ['again walk']);
+  // The next visit begins with everything found, and is told nothing: it's the finding that's said.
+  const next = new Engine(pack, { store });
+  const again = hear(next);
+  assert.equal(next.complete, true);
+  go(300, 0, next);
+  go(0, 0, next);
+  assert.deepEqual(again, []);
+  // Something forgotten, and it isn't so any more; found again, it's said again.
+  next.reset(['south']);
+  assert.equal(next.complete, false);
+  go(100, 0, next);
+  assert.deepEqual(again, ['found south', 'complete 6/6 by south']);
+  // Found by a press, the last is the last all the same.
+  const pressed = new Engine(packOf(place('north', 0), { id: 'wish', kind: 'egg', title: 'A Wish', trigger: press(50, 0, 'Make a wish') }), { store: memoryStore() });
+  const heard = hear(pressed);
+  pressed.update(0.25, at(0, 0));
+  pressed.update(0.25, at(50, 0));
+  pressed.press(pressed.spots()[0].key);
+  assert.deepEqual(heard, ['found north', 'found wish', 'complete 2/2 by wish']);
+  // A pack of one thing: finding it is finding everything.
+  const lone = new Engine(packOf(place('north', 0)), { store: memoryStore() });
+  const only = hear(lone);
+  lone.update(0.25, at(0, 0));
+  assert.deepEqual(only, ['found north', 'complete 1/1 by north']);
+});
+
+test('in the game: everything found is told to the screen after the last find, with the count; the screen has the pack’s last line from the start; and it’s said on the game’s bus', () => {
+  const pack = definePack({ city: 'test', title: 'Test finds', done: 'All of it, on foot.', entries: [find('north', near(0, 0, 5)), find('south', near(100, 0, 5))] });
+  const { game, walk, Hud, env } = world();
+  const seen = [];
+  const heard = [];
+  game.emit = (name, data) => void heard.push([name, data]);
+  let made = null;
+  class Showing extends Hud {
+    constructor(root, opts) {
+      super(root, opts);
+      made = { title: opts.title, done: opts.done };
+    }
+    found(entry) { seen.push(`found ${entry.id}`); }
+    complete(tally) { seen.push(`complete ${tally.found}/${tally.total}`); }
+  }
+  const m = new Missions(game, pack, { Hud: Showing, store: memoryStore(), env, grace: 0 });
+  const go = (x, z) => {
+    Object.assign(walk.pos, { x, z });
+    run(m, 0.2);
+  };
+  go(0, 0);
+  assert.deepEqual([made, m.state.complete, seen], [{ title: 'Test finds', done: 'All of it, on foot.' }, false, ['found north']]);
+  go(100, 0);
+  assert.deepEqual([m.state.complete, seen], [true, ['found north', 'found south', 'complete 2/2']]);
+  // On the bus: after the find's own word, which entry was last, and the count.
+  assert.deepEqual(heard.map(([name, d]) => `${name} ${d.id}`), ['missionFound north', 'missionFound south', 'missionsComplete south']);
+  assert.deepEqual(heard.at(-1)[1], { id: 'south', city: 'test', tally: { found: 2, total: 2, kinds: { discovery: [2, 2] } } });
+  // Forgotten, it isn't so any more.
+  m.reset(['south']);
+  assert.equal(m.state.complete, false);
+  // A screen that knows nothing of it isn't asked; a pack with no last line gives the screen none.
+  const plain = world();
+  const quiet = new Missions(plain.game, packOf(find('north', near(0, 0, 5))), { Hud: plain.Hud, store: memoryStore(), env: plain.env, grace: 0 });
+  Object.assign(plain.walk.pos, { x: 0, z: 0 });
+  assert.doesNotThrow(() => run(quiet, 0.2));
+  assert.equal(quiet.state.complete, true);
+  assert.ok(plain.said.includes('emit missionsComplete north'));
+});
+
 test('in the game: a milestone is told to the screen after the find that made it', () => {
   const pack = packOf(...['north', 'south', 'east', 'west'].map((id, i) => find(id, near(i * 100, 0, 5), { hint: `Somewhere to the ${id}` })));
   const { game, walk, Hud, env } = world();
@@ -2784,6 +2914,7 @@ const PACKS = { norfolk: norfolkPack, sf: sfPack };
 /** Every word a pack shows, with where it is. */
 function* shown(pack) {
   if (pack.title) yield ['title', pack.title];
+  if (pack.done) yield ['done', pack.done];
   for (const e of pack.entries) {
     for (const k of ['title', 'note', 'hint', 'clue', 'done']) if (e[k]) yield [`${e.id}.${k}`, e[k]];
     for (const s of e.steps ?? []) yield [`${e.id}.step`, s.title];
@@ -3385,6 +3516,35 @@ test('Norfolk: every view is held for as it is looked at, and each race as it is
     assert.ok(Math.abs(engine.wait() - mark.dwell / 2) < 1e-9, `${id}: ${engine.wait()}`);
     engine.update(mark.dwell, at(...mark.at));
     assert.deepEqual([engine.current().done, engine.wait()], [1, null], id);
+  }
+});
+
+test('Norfolk: the pack has a last line of its own, said once when the last of its entries is found, whichever that is', () => {
+  const pack = definePack(norfolkPack);
+  assert.equal(pack.done, 'From the dome to the water, and nothing left unturned.');
+  assert.ok(pack.done.length <= LIMITS.done);
+  // It's no entry's own last line, nor its note: it's read after the last find's, and says something else.
+  for (const e of pack.entries) assert.ok(e.done !== pack.done && e.note !== pack.done, e.id);
+  // It names nothing that's hidden: no Easter egg's name, and none of its clue.
+  for (const e of pack.entries.filter((x) => x.kind === 'egg')) assert.ok(!pack.done.toLowerCase().includes(e.title.toLowerCase()), e.id);
+  // Found in the pack's order, or the other way about: said once, at the last, with every one of them counted.
+  for (const order of [(ids) => ids, (ids) => [...ids].reverse()]) {
+    const engine = new Engine(pack, { store: memoryStore() });
+    const said = [];
+    let finds = 0;
+    engine.on('found', () => finds++);
+    engine.on('complete', ({ tally, by }) => said.push([tally.found, tally.total, by.id, finds]));
+    for (const id of order(pack.entries.map((e) => e.id))) {
+      assert.equal(engine.complete, false, id);
+      if (!engine.has(id)) engine._find(engine.byId.get(id));
+      // (What waits on others being found is found by the next asking: the egg for every place, the missions made of places.)
+      engine.update(0.1, at(5000, 5000));
+      if (engine.complete) break;
+    }
+    assert.equal(said.length, 1);
+    assert.deepEqual(said[0].slice(0, 2), [pack.entries.length, pack.entries.length]);
+    assert.equal(said[0][3], pack.entries.length, 'after the last find, and not before');
+    assert.ok(engine.complete);
   }
 });
 

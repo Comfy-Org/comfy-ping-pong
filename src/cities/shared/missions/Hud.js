@@ -47,12 +47,15 @@ import { Finishes, rerun, taken } from './finish.js';
  *                                        what the list says of the one that's left (its hint)
  *   hud.clue(entry)                      an Easter egg that's been come near has given its clue
  *                                        (Engine.js: 'clue'): a toast says it, and not the egg's name
+ *   hud.complete(tally)                  the last thing in the pack has been found (Engine.js:
+ *                                        'complete'): a toast says so, with the pack's own last line
+ *                                        (`done`), which is the list's first line from then on
  */
 
 /** What a toast is headed, for each kind of thing. */
-const SAID = { discovery: 'Discovered', egg: 'Easter egg', mission: 'Mission complete', step: 'Mission', lapse: 'Out of time', better: 'New best', again: 'Run again', open: 'New mission', opens: 'New missions', clue: 'A clue', half: 'Halfway', last: 'One place left' };
+const SAID = { discovery: 'Discovered', egg: 'Easter egg', mission: 'Mission complete', step: 'Mission', lapse: 'Out of time', better: 'New best', again: 'Run again', open: 'New mission', opens: 'New missions', clue: 'A clue', all: 'Everything found', half: 'Halfway', last: 'One place left' };
 /** How long each stays (s), and how long one takes to go (s). */
-const STAYS = { discovery: 4.2, egg: 5, mission: 5.5, step: 2.6, lapse: 2.6, open: 4.2, clue: 4.6, milestone: 4.6 };
+const STAYS = { discovery: 4.2, egg: 5, mission: 5.5, step: 2.6, lapse: 2.6, open: 4.2, clue: 4.6, milestone: 4.6, complete: 6.5 };
 const GOING = 0.4;
 /** How long after a toast goes up the list still opens at what it was about (s, by the game's time). */
 export const RECENT = 12;
@@ -100,7 +103,7 @@ export class Hud {
    * asks to be shown the way to the nearest place that isn't found yet (true), or to stop (false):
    * true if it's being shown (Missions.js: seek).
    */
-  constructor(root, { title = '', rows = () => [], clock = () => null, revisit = () => false, follow = () => false, seek = () => false, env = globalThis, game = null } = {}) {
+  constructor(root, { title = '', done = '', rows = () => [], clock = () => null, revisit = () => false, follow = () => false, seek = () => false, env = globalThis, game = null } = {}) {
     this.env = env;
     this.game = game;
     this.rows = rows;
@@ -157,6 +160,8 @@ export class Hud {
     this.list.hidden = true;
     this.list.setAttribute('aria-label', title || 'Finds');
     this.heading = title || 'Finds';
+    /** The pack's own last line, for when everything's found (or none). */
+    this.last = done || '';
     corner.append(this.chip, this.track, this.list, this.card);
     this.el.appendChild(corner);
     root.appendChild(this.el);
@@ -300,7 +305,8 @@ export class Hud {
       const give = ['step', 'clue', 'open'].map((kind) => this.queue.findIndex((q) => q.kind === kind)).find((i) => i >= 0);
       // (A clue pushes nothing out but a step: it's about where the walker is now, and the list has it.)
       if (t.kind === 'clue' && this.queue[give ?? -1]?.kind !== 'step') return;
-      this.queue.splice(give ?? 0, 1);
+      // (Failing those it's the oldest that goes: but never the one that says everything's found, which is said once.)
+      this.queue.splice(give ?? Math.max(0, this.queue.findIndex((q) => q.kind !== 'complete')), 1);
     }
     this.queue.push(t);
   }
@@ -426,6 +432,15 @@ export class Hud {
   }
 
   /**
+   * The last thing in the pack has been found: a toast says so, in its turn after that find's own
+   * and anything else it had to say. How many, and under that the pack's own last line, if it has
+   * one. It's about no one row: the list, opened then, is at its top, where the same line is.
+   */
+  complete(tally) {
+    this.toast({ kind: 'complete', id: 'all', row: null, kicker: SAID.all, title: `${tally.total} of ${tally.total}`, note: this.last });
+  }
+
+  /**
    * An Easter egg that's been come near, and not found, has given its clue: a toast says it. Not
    * the egg's name, which it hasn't got until it's found; and nothing of where. (In the list its
    * line is there from now on, with the clue for a name.)
@@ -473,6 +488,8 @@ export class Hud {
     const head = el('header', 'mh-head');
     head.append(el('b', '', this.heading), el('span', 'mh-key', 'J'));
     out.push(head);
+    // (With everything found the list says so first, in the pack's own words if it has any: for good, not for a toast's few seconds.)
+    if (this._tally && this._tally.total > 0 && this._tally.found === this._tally.total) out.push(el('p', 'mh-all', this.last || SAID.all));
     for (const [kind, name] of PARTS) {
       const mine = rows.filter((r) => r.kind === kind);
       if (!mine.length) continue;
@@ -594,6 +611,8 @@ export class Hud {
       open: !this.list.hidden,
       // (The row that's marked in the open list as what a toast last said: an entry's id.)
       latest: this.list.hidden ? null : (this.list.querySelector('.mh-row.latest')?.dataset.id ?? null),
+      // (With everything found: what the open list says of it, first of all.)
+      all: this.list.hidden ? null : (this.list.querySelector('.mh-all')?.textContent ?? null),
     };
   }
 

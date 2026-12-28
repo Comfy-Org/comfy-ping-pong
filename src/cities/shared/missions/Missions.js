@@ -44,8 +44,9 @@
  *
  * What's found is also said on the game's own bus, for anything else that cares to listen:
  * game.on('missionFound', ({ id, kind, city, tally }) => …), 'missionStep', 'missionAgain'
- * ({ id, city, took, best, better }) for a race that's run again, and 'missionOpen' ({ id, city,
- * after }) for a mission whose turn has come.
+ * ({ id, city, took, best, better }) for a race that's run again, 'missionOpen' ({ id, city,
+ * after }) for a mission whose turn has come, and 'missionsComplete' ({ id, city, tally }) when
+ * the last thing in the pack is found (`id`: which it was).
  */
 import { Engine } from './Engine.js';
 import { onAir, pictured } from './mode.js';
@@ -123,6 +124,11 @@ export class Missions {
     this.engine.on('open', ({ entries, by }) => {
       this.hud?.opened?.(entries);
       for (const entry of entries) game.emit?.('missionOpen', { id: entry.id, city: pack.city, after: by.id });
+    });
+    // The last thing in the pack, found: said after everything else that find had to say.
+    this.engine.on('complete', ({ tally, by }) => {
+      this.hud?.complete?.(tally);
+      game.emit?.('missionsComplete', { id: by.id, city: pack.city, tally });
     });
     this.engine.on('reset', ({ tally }) => {
       // (Nothing's gone back to that isn't found any more.)
@@ -205,7 +211,7 @@ export class Missions {
 
   _hud() {
     if (this.hud || !this.Hud) return this.hud;
-    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, rows: () => this.engine.journal(), clock: () => this.engine.clock(), revisit: (id) => this.revisit(id), follow: (id) => this.follow(id), seek: (on) => this.seek(on), env: this.env, game: this.game });
+    this.hud = new this.Hud(this.game.hud.el, { title: this.pack.title, done: this.pack.done, rows: () => this.engine.journal(), clock: () => this.engine.clock(), revisit: (id) => this.revisit(id), follow: (id) => this.follow(id), seek: (on) => this.seek(on), env: this.env, game: this.game });
     this.hud.tally(this.engine.tally(), this.engine.current());
     return this.hud;
   }
@@ -370,6 +376,8 @@ export class Missions {
       live: this.live,
       onAir: onAir(this.game, this.env),
       tally: this.engine.tally(),
+      // (Is everything in the pack found?)
+      complete: this.engine.complete,
       current: this.engine.current(),
       following: this.engine.chosen,
       sequel: this.engine.sequel,

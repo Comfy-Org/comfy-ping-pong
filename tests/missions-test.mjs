@@ -21,7 +21,8 @@
 //             kept in the list; the places' milestones (halfway, and one left); the list opening at what was last
 //             said; the mission that follows on, taken up unasked and let go of; a view's moment counted down as it's
 //             held; a visit that begins with the mission the last one left under way (followed, last to get
-//             somewhere, or followed on); a clean console. With --shots each view
+//             somewhere, or followed on); the last find of all, said as everything found, and kept so; a clean
+//             console. With --shots each view
 //             is pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
@@ -1599,6 +1600,76 @@ if (only.includes('norfolk')) {
     const lit2 = back2 ? await lit() : [];
     if (back2) await page.evaluate(() => game.missions.hud.open(false));
     check('[norfolk] and the mission that had followed on is under way on the next visit, unasked: Full Circle, with none of it done, lit in the list; the way down to the river is further along, and waits', followed && leaving2.kept.join() === ',,full-circle' && !!visit2 && visit2.sequel === 'full-circle' && visit2.following === null && visit2.current?.id === 'full-circle' && visit2.current.done === 0 && visit2.track === 'Full Circle 0/4' && !!visit2.way && lit2.join() === 'full-circle' && visit2.kept.join() === ',,full-circle', JSON.stringify({ leaving: leaving2.kept, visit2, lit2 }));
+
+    // Everything found. A visit is begun with all of it found but one place and the Easter egg for finding every place
+    // (kept so, and the page read again in the same breath: nothing of the page that's leaving writes over it). The walk
+    // to that place is then the last find but one; the egg is the last; and after them both it's said that that's all.
+    const LAST = ['colonnade', 'seen-it-all'];
+    await Promise.all([
+      page.waitForNavigation(),
+      page.evaluate((last) => {
+        const when = Math.round(Date.now() / 1000);
+        const found = Object.fromEntries(game.missions.pack.entries.filter((e) => !last.includes(e.id)).map((e) => [e.id, when]));
+        localStorage.setItem('missions:norfolk', JSON.stringify({ v: 1, found, parts: {} }));
+        location.reload();
+      }, LAST),
+    ]);
+    const nearlyAll = (await start(page)) && (await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 30000 }).then(() => true, () => false));
+    await sleep(1500);
+    const chip = () =>
+      page.evaluate(() => {
+        const s = game.missions.state, c = document.querySelector('.mh-chip');
+        return { tally: [s.tally.found, s.tally.total], complete: s.complete, all: c.classList.contains('all'), count: c.querySelector('.mh-count').textContent, colour: getComputedStyle(c.querySelector('.mh-count')).color, toast: s.hud.toast?.kind ?? null, waiting: s.hud.waiting };
+      });
+    const short = nearlyAll ? await chip() : null;
+    if (nearlyAll) {
+      await page.evaluate(() => {
+        window.__all = { events: [], bus: [], toasts: [] };
+        const e = game.missions.engine;
+        e.on('found', ({ entry }) => __all.events.push(`found ${entry.id}`));
+        e.on('milestone', (m) => __all.events.push(`milestone ${m.at}`));
+        e.on('complete', ({ tally, by }) => __all.events.push(`complete ${tally.found}/${tally.total} by ${by.id}`));
+        game.on('missionsComplete', (d) => __all.bus.push({ id: d.id, city: d.city, found: d.tally.found, total: d.tally.total }));
+        setInterval(() => {
+          const kind = game.missions.state.hud.toast?.kind ?? null;
+          if (kind && __all.toasts.at(-1) !== kind) __all.toasts.push(kind);
+        }, 60);
+      });
+      await put(page, 46, 62, 300);
+    }
+    const saidAll = nearlyAll && (await page.waitForFunction(() => game.missions.state.hud.toast?.kind === 'complete', null, { timeout: 40000 }).then(() => true, () => false));
+    await sleep(450);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-complete.png') });
+    const allToast = saidAll
+      ? await page.evaluate(() => {
+          const c = document.querySelector('.mh-toast.show');
+          if (!c) return null;
+          const r = c.getBoundingClientRect(), gem = getComputedStyle(c.querySelector('.mh-gem')), note = c.querySelector('.mh-note');
+          return { kind: c.dataset.kind, kicker: c.querySelector('.mh-kicker').textContent, title: c.querySelector('.mh-title').textContent, note: note.hidden ? '' : note.textContent, fill: gem.backgroundColor, ring: gem.outlineStyle === 'solid' ? gem.outlineColor : null, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, last: game.missions.pack.done, ...window.__all };
+        })
+      : null;
+    const full = saidAll ? await chip() : null;
+    check('[norfolk] with all but one place found, nothing says it’s all found: the count is short, and as it ever was', !!short && short.tally.join('/') === '39/41' && !short.complete && !short.all && short.count === '39/41' && short.colour !== GOLD && !short.toast && short.waiting === 0, JSON.stringify(short));
+    check('[norfolk] the last place found, and the Easter egg that finding every place is, are everything found: said once, after them both, on the game’s bus too', !!allToast && allToast.events.join() === 'found colonnade,found seen-it-all,complete 41/41 by seen-it-all' && allToast.toasts.join() === 'discovery,egg,complete' && JSON.stringify(allToast.bus) === JSON.stringify([{ id: 'seen-it-all', city: 'norfolk', found: 41, total: 41 }]), allToast && JSON.stringify({ events: allToast.events, toasts: allToast.toasts, bus: allToast.bus }));
+    check('[norfolk] the toast says so: “Everything found”, how many, and under it the pack’s own last line; a find’s gold with a ring round it, on the screen; and the count in the corner is gold', !!allToast && allToast.kind === 'complete' && allToast.kicker === 'Everything found' && allToast.title === '41 of 41' && allToast.note === allToast.last && allToast.last === 'From the dome to the water, and nothing left unturned.' && allToast.fill === GOLD && allToast.ring === GOLD && allToast.inside && !!full && full.complete && full.all && full.count === '41/41' && full.colour === GOLD, JSON.stringify({ allToast: allToast && { kind: allToast.kind, kicker: allToast.kicker, title: allToast.title, note: allToast.note, fill: allToast.fill, ring: allToast.ring, inside: allToast.inside }, full }));
+    // The list, opened then, is at its top, where the same line is for good: under the heading, in the count's gold.
+    const atTop = () =>
+      page.evaluate(() => {
+        game.missions.hud.open(true);
+        const list = document.querySelector('.mh-list'), line = list.querySelector('.mh-all'), head = list.querySelector('.mh-head');
+        const l = list.getBoundingClientRect(), r = line?.getBoundingClientRect(), h = head.getBoundingClientRect();
+        return { says: line?.textContent ?? null, state: game.missions.state.hud.all, colour: line ? getComputedStyle(line).color : null, inside: !!line && r.top >= l.top && r.bottom <= l.bottom && r.left >= l.left && r.right <= l.right, under: !!line && r.top >= h.bottom - 0.5, scrolled: list.scrollTop, marked: game.missions.state.hud.latest, lines: document.querySelectorAll('.mh-all').length };
+      });
+    const listAll = saidAll ? await atTop() : null;
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-complete-list.png') });
+    await page.evaluate(() => game.missions.hud.open(false));
+    check('[norfolk] and the list, opened then, is at its top, with the same line first of all under its heading, in gold and inside the list; no row is marked for it', !!listAll && listAll.says === 'From the dome to the water, and nothing left unturned.' && listAll.state === listAll.says && listAll.colour === GOLD && listAll.inside && listAll.under && listAll.scrolled === 0 && listAll.marked === null && listAll.lines === 1, JSON.stringify(listAll));
+    // The next visit: everything's found still, and none of it is said again. The count is gold, and the list has its line.
+    const back3 = saidAll && (await visitAgain());
+    const visit3 = back3 ? await chip() : null;
+    const list3 = back3 ? await atTop() : null;
+    if (back3) await page.evaluate(() => game.missions.hud.open(false));
+    check('[norfolk] the next visit begins with everything found and says none of it again: no toast, the count gold, and the list’s first line there as it was', !!visit3 && visit3.tally.join('/') === '41/41' && visit3.complete && visit3.all && visit3.colour === GOLD && !visit3.toast && visit3.waiting === 0 && !!list3 && list3.says === 'From the dome to the water, and nothing left unturned.' && list3.inside, JSON.stringify({ visit3, list3 }));
   }
   check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | ') || `${said.warnings.length} warnings`);
   await context.close();
@@ -1837,6 +1908,49 @@ if (only.includes('phone')) {
       await page.evaluate(() => game.missions.hud.open(false));
       check('[phone] and the list has it as the egg’s line from then on, whole and inside the list; opened while it’s fresh, the list is at that line, marked', !!listed && listed.inside && listed.latest && listed.whole && listed.kept.includes('overture'), JSON.stringify(listed));
     }
+  }
+  // Everything found, as a phone has it: the toast, with a last line as long as one may be, and then that line at the top
+  // of the list. (The screen's told as the game would tell it, and put back as it was.)
+  {
+    await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 30000 }).catch(() => {});
+    const longest = 'A last line that is every bit as long as a last line may be.';
+    await page.evaluate((line) => {
+      const h = game.missions.hud;
+      window.__was = { last: h.last, tally: h._tally };
+      h.last = line;
+      h.complete({ found: h._tally.total, total: h._tally.total });
+    }, longest);
+    const up = await page.waitForFunction(() => game.missions.state.hud.toast?.kind === 'complete', null, { timeout: 8000 }).then(() => true, () => false);
+    await sleep(450);
+    const view = page.viewportSize();
+    const t = await page.evaluate(() => {
+      const c = document.querySelector('.mh-toast.show');
+      if (!c) return null;
+      const r = c.getBoundingClientRect(), note = c.querySelector('.mh-note'), n = note.getBoundingClientRect();
+      const box = (sel) => ((e) => (e && getComputedStyle(e).display !== 'none' ? e.getBoundingClientRect() : null))(document.querySelector(sel));
+      const clear = (b) => !b || b.width === 0 || r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom;
+      return { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), note: note.textContent, whole: n.bottom <= r.bottom + 0.5 && note.scrollWidth <= note.clientWidth + 1, map: clear(box('.city-hud .so-map')), more: clear(box('.tc-more')) };
+    });
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-complete.png') });
+    const top = await page.evaluate(() => {
+      const h = game.missions.hud;
+      h.tally({ ...h._tally, found: h._tally.total }, null);
+      h.open(true);
+      const list = document.querySelector('.mh-list'), line = list.querySelector('.mh-all');
+      const l = list.getBoundingClientRect(), r = line?.getBoundingClientRect();
+      const out = { says: line?.textContent ?? null, inside: !!line && r.top >= l.top && r.bottom <= l.bottom && r.left >= l.left && r.right <= l.right, onScreen: l.left >= 0 && l.right <= innerWidth && l.bottom <= innerHeight, whole: !!line && line.scrollWidth <= line.clientWidth + 1, count: document.querySelector('.mh-count').textContent };
+      return out;
+    });
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-complete-list.png') });
+    const put2 = await page.evaluate(() => {
+      const h = game.missions.hud;
+      h.open(false);
+      h.last = window.__was.last;
+      h.tally(window.__was.tally, game.missions.engine.current());
+      return { count: document.querySelector('.mh-count').textContent, all: document.querySelector('.mh-chip').classList.contains('all') };
+    });
+    check('[phone] everything found is a toast with all of its words, the longest last line a pack may have: on the screen, and clear of the map and the options button', up && !!t && t.note === longest && t.whole && t.x >= 0 && t.x + t.w <= view.width && t.y >= 0 && t.y + t.h <= view.height && t.map && t.more, JSON.stringify(t));
+    check('[phone] and the list has that line first, whole and inside the list, which is on the screen; put back, the count is as it was', !!top && top.says === longest && top.inside && top.onScreen && top.whole && !put2.all && put2.count !== top.count, JSON.stringify({ top, put2 }));
   }
   check('[phone] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
   await context.close();

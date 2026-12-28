@@ -22,7 +22,7 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `effects.js` | what a find does besides its toast: a sound, confetti, a dance |
 | `finish.js` | what the tracker says when a mission or an Easter egg is finished (or a race is run again), for how long, and whose turn it is |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
-| `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, which step is next, time left; and what's just been finished), the toast (a find, a milestone among the places, a mission whose turn has come, an Easter egg's clue), the list (with its arrows: back to a find, to follow a mission, or to the nearest place not found yet) |
+| `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, which step is next, time left; and what's just been finished), the toast (a find, a milestone among the places, a mission whose turn has come, an Easter egg's clue, everything found), the list (with its arrows: back to a find, to follow a mission, or to the nearest place not found yet) |
 | `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 8 missions (2 of them races, to be run again) |
 | `packs/sf.js` | a start on San Francisco's. Not switched on |
 
@@ -50,6 +50,7 @@ A pack may live in the city's own folder instead (`cities/<id>/missions.js`): no
 export const pack = {
   city: 'norfolk',                     // the manifest's id: attach() refuses another city's pack
   title: 'Downtown finds',             // heads the list (optional)
+  done: 'One line, for when all of it is found.',  // optional: see "Everything found" below
   bounds: { minX, maxX, minZ, maxZ },  // every point must be inside it (optional)
   entries: [
     { id: 'great-dome', kind: 'discovery', title: 'The Great Dome',
@@ -226,13 +227,36 @@ Nothing is written for these in a pack. The places are counted, and two finds am
 
 - **Halfway**: the find that makes it half of the pack's places, or the first to make it more than half (12 of 24, 3 of 5). A toast after the find's own: "Halfway", "12 of 24 places".
 - **One place left**: the find that leaves one. "One place left", "23 of 24 places", and under it the `hint` of the one that's left, which is what the list says of it already. Never its name. "Somewhere new" in the list will show the way to it.
-- The last place of all is no milestone here. If finding everything is worth something, that's an Easter egg for the pack to have (Norfolk's "Seen It All": `{ type: 'found', kind: 'discovery' }`).
+- The last place of all is no milestone here. If finding every place is worth something, that's an Easter egg for the pack to have (Norfolk's "Seen It All": `{ type: 'found', kind: 'discovery' }`). Finding everything of every kind is said by itself: see below.
 - **Only places.** Easter eggs are hidden, and how many are left isn't for a toast to say; missions say their own steps.
 - Every place in the pack counts, whether or not its turn has come (`after`, `chunk`): it's what the list counts.
 - A pack with fewer than 4 places has none (`MILESTONES_FROM` in `Engine.js`): every find would be one.
 - It's the finding that's said, as it happens. Nothing's kept of it, and nothing's said on a later visit for the count being what it is. A place forgotten (`reset`) and found again is a milestone again.
 
 The Engine says `'milestone'` (`{ at: 'half' | 'last', found, total, left }`). Nothing of it goes on the game's bus: the find itself has.
+
+### Everything found: the pack's last line
+
+The last thing in the pack found, whatever kind it is, is the whole of it found, and that's said. A pack may have a line of its own for it: `done`, at the top of the pack beside its `title`.
+
+```js
+export const pack = {
+  city: 'norfolk',
+  title: 'Downtown finds',
+  done: 'From the dome to the water, and nothing left unturned.',
+  entries: [ … ],
+};
+```
+
+- A toast, in its turn after the last find's own and anything else that find had to say: "Everything found", "41 of 41", and under it the pack's line. A find's gold, with a ring round it. It stays a little longer than any other, and is never the one to give way when toasts are waiting.
+- The count in the corner is gold from then on, as it always was.
+- The list has the pack's line first of all, under its heading, for as long as everything's found: a toast is a few seconds, and this is what the walker did. A pack with no `done` has "Everything found" there. Opened while the toast is fresh, the list is at its top, where the line is.
+- Said once, as it happens. A visit that begins with everything found is told nothing: the count is gold and the list has its line, and that's all.
+- Something forgotten (`reset`), and it isn't so any more; found again, it's said again.
+- A race run again afterwards is a run, and nothing more.
+- `done` is words like any others: no longer than an entry's own last line (60), read for the same things (`privacy.js`), and it says nothing of where an Easter egg is. It's read after the last find's own line, so it says something else.
+
+The Engine says `'complete'` (`{ tally, by }`, `by` being the entry that was last), and `engine.complete` says whether it's so. The game's bus says `missionsComplete` (`{ id, city, tally }`, `id` being that last entry's), and `game.missions.state.complete` is there to ask.
 
 ### `clue`: an Easter egg that's been walked past
 
@@ -364,7 +388,7 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - On a phone the open list stops above the game's own "drag to look" hint, and is where a find is seen: no toast is put under it. Both are rules in `missions.css`; the touch UI isn't touched.
 - Evaluated 15 times a second, only on the street, never behind the curtain or during a scripted camera.
 
-`game.missions` from the console: `.state`, `.reset()`, `.reset(['an-id'])`, `.revisit('an-id')`, `.follow('an-id')`, `.seek()`, `.destroy()`, and `.engine.best` for the times. The game's bus says `missionFound`, `missionStep`, `missionAgain` and `missionOpen`.
+`game.missions` from the console: `.state`, `.reset()`, `.reset(['an-id'])`, `.revisit('an-id')`, `.follow('an-id')`, `.seek()`, `.destroy()`, and `.engine.best` for the times. The game's bus says `missionFound`, `missionStep`, `missionAgain`, `missionOpen` and `missionsComplete`.
 
 ## Checking it
 
