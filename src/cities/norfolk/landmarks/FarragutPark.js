@@ -1,4 +1,4 @@
-import { FRONTAGE as t } from '../materials.js';
+import { FRONTAGE as t, flagColors, leafTints } from '../materials.js';
 import { circle } from './MemorialDome.js';
 import { face } from './StreetFront.js';
 
@@ -93,13 +93,67 @@ function fountain(mass, { point, band, rect }, { clay, paving }) {
   }
 }
 
+// Narrow leaves rise in sprays just inside the edging. Vary the lean
+// and height within each clump so the dark mulch shows between them.
+function groundCover(mass, [x, z], seed) {
+  const height = 0.21 + 0.043 * Math.sin(seed * 5);
+  for (let i = 0; i < 6; i++) {
+    const angle = seed + 2.4 * i, u = Math.cos(angle), v = Math.sin(angle);
+    const cut = (r, w) => [-w, w].map(s => [x + u * r - v * s, z + v * r + u * s]);
+    const h = height + 0.037 * Math.sin(i + seed);
+    const fold = cut(0.093, 0.049);
+    mass.loft(cut(0.024, 0.024), fold, 0.024, h, leafTints[4]);
+    const reach = 0.175 + 0.049 * Math.sin(seed + i * 3);
+    mass.loft(fold, cut(reach, 0.003), h, h + 0.048 + 0.042 * (i % 3), leafTints[i % 4]);
+  }
+  if (seed % 3 === 0) return;
+  const tip = height + 0.132;
+  const stem = circle([x, z], 0.012, 3);
+  mass.loft(stem, stem, 0.025, tip, leafTints[1]);
+  const petals = circle([x, z], 0.061, 5);
+  mass.loft(circle([x, z], 0.018, 5), petals, tip, tip + 0.055,
+    seed % 2 ? flagColors[2] : flagColors[4], { cap: true });
+}
+
+// Follow the existing mulch perimeter, including where it meets the
+// brick terrace. Two tapered headers share each straight chord.
+function treeWell(mass, at, seed) {
+  const rim = circle(at, 1.24, 16);
+  mass.block(rim, { top: 0.025, tone: t.bronze, roof: t.bronze, edges: false });
+  rim.forEach((a, i) => {
+    const b = rim[(i + 1) % rim.length];
+    const point = (u, r) => at.map((v, k) => v + r * (a[k] + (b[k] - a[k]) * u - v));
+    for (const j of [0, 1]) {
+      const brick = cut => {
+        const l = j / 2 + cut, r = (j + 1) / 2 - cut;
+        return [point(l, 0.82 + cut), point(l, 1 - cut), point(r, 1 - cut), point(r, 0.82 + cut)];
+      };
+      const tone = (i + seed + j) % 3 ? t.masonry[2] : t.masonry[0];
+      mass.loft(brick(0), brick(0.012), 0.025, 0.068, tone, { cap: true });
+    }
+    if ((i + seed) % 4) {
+      const root = point(0.5 + 0.21 * Math.sin(i * 3 + seed), 0.6 + 0.043 * Math.cos(i * 4));
+      groundCover(mass, root, i + seed);
+    }
+  });
+}
+
 // Two benches share a brick terrace with a clipped hedge between
 // their backs. Stop the stone edging before the adjacent tree wells.
-function terrace({ point }, a, b, { clay, gardens, paving }) {
+function terrace(mass, { point, rect }, a, b, { clay, gardens, paving }) {
   const l = a - 1.89, r = b + 1.89;
   clay.shape([point(l, -0.28), point(r, -0.28), point(r, -2.28),
     point(r - 0.68, -2.96), point(l + 0.68, -2.96), point(l, -2.28)]);
   gardens.bed(point(a + 1.69, -1.06), point(b - 1.69, -1.06));
+  // A bevelled coping course along the lawn face, between the two
+  // clipped corners of the garden bed.
+  const start = a + 2, run = b - 2 - start;
+  const n = Math.round(run / 0.24);
+  for (let i = 0; i < n; i++) {
+    const u = start + run * i / n, v = start + run * (i + 1) / n;
+    mass.loft(rect(u, v, -1.56, -1.726), rect(u + 0.008, v - 0.008, -1.568, -1.718),
+      0.166, 0.213, i % 3 ? t.masonry[0] : t.masonry[2], { cap: true });
+  }
   paving.sill(point(l + 1.35, -2.96), point(r - 1.35, -2.96));
 }
 
@@ -159,14 +213,24 @@ export function farragutPark(plan, mass, trees, surfaces) {
     surfaces.gardens.bed(point(0.24, -0.96), point(end, -0.96));
   }
   fountain(mass, side(7), surfaces);
-  terrace(side(8), 9, 20, surfaces);
-  terrace(side(9), 12, 22, surfaces);
+  terrace(mass, side(8), 9, 20, surfaces);
+  terrace(mass, side(9), 12, 22, surfaces);
 
   // Face the slatted benches into the lawn. Keep the middle free
   // for play and place the trunks clear of the seating aprons.
   for (const [i, d] of [[8, 9], [8, 20], [9, 12], [9, 22]]) {
     const { band, rect } = side(i);
+    // Join the cast frames with a stretcher under the seat. Taper
+    // the two corner brackets into the rail under the front slat.
+    band(d - 0.86, d + 0.86, 0.183, 0.231, -1.36, iron, -1.419);
+    band(d - 0.86, d + 0.86, 0.357, 0.421, -1.341, iron, -1.409);
     for (const x of [d - 0.86, d + 0.86]) {
+      const bracket = run => rect(Math.min(x, x + run), Math.max(x, x + run), -1.361, -1.401);
+      const inward = Math.sign(d - x);
+      mass.loft(bracket(inward * 0.049), bracket(inward * 0.216), 0.228, 0.361, iron);
+      // Both feet bear on one stone sleeper across the herringbone.
+      mass.loft(rect(x - 0.144, x + 0.144, -0.883, -1.577),
+        rect(x - 0.123, x + 0.123, -0.904, -1.556), 0, 0.031, t.cornice, { cap: true });
       // Splayed cast feet, a rounded arm and a raked back upright.
       const strap = z => rect(x - 0.039, x + 0.039, z + 0.035, z - 0.035);
       for (const s of [-1, 1]) {
@@ -195,6 +259,6 @@ export function farragutPark(plan, mass, trees, surfaces) {
   const grove = [[-481.3, 124], [-463, 122.8], [-455.5, 129.7], [-468.4, 142.6], [-475.7, 138.9]];
   grove.forEach((at, i) => {
     trees.push({ at, id: -1055968671 - i, size: 1.04 + (i % 3) * 0.1, spreading: true });
-    mass.block(circle(at, 1.24, 16), { top: 0.025, tone: t.bronze, roof: t.bronze, edges: false });
+    treeWell(mass, at, i);
   });
 }
