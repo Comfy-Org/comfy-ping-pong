@@ -1567,11 +1567,11 @@ function cityHallWalk(paths, avenues, mass, kerbs, asphalt, tower, shadows, stre
   // diagonal approaches to the Plume ladders flush.
   banks(mass, borders, [[-168.75, 734.4], [-168.83, 738.2]], 7.5);
   banks(mass, borders, [[-244, 679.67], [-215.5, 675], [-178.2, 669.14]], 7.5, [-1]);
-  banks(mass, borders, [[-156.8, 667.35], [-153, 667.3], [-108, 660.5], [-89, 657.54]], 10.85, [-1]);
-  banks(mass, borders, [[-82.4, 656.51], [-71.2, 654.8]], 10.85, [-1]);
+  banks(mass, borders, [[-156.8, 667.35], [-153, 667.3], [-108, 660.5], [-88.12, 657.41]], 10.85, [-1]);
+  banks(mass, borders, [[-83.57, 656.69], [-71.2, 654.8]], 10.85, [-1]);
   banks(mass, borders, [[-235.2, 748.69], [-178, 745.17]], 7.5, [1]);
-  banks(mass, borders, [[-160.5, 743.66], [-146.5, 741.6], [-121.9, 739.3], [-84.1, 736.54]], 8.5, [1]);
-  banks(mass, borders, [[-78, 736.06], [-46.5, 733.57]], 8.5, [1]);
+  banks(mass, borders, [[-160.5, 743.66], [-146.5, 741.6], [-121.9, 739.3], [-83.06, 736.46]], 8.5, [1]);
+  banks(mass, borders, [[-78.51, 736.1], [-46.5, 733.57]], 8.5, [1]);
 }
 
 // The two courts open onto the same skew walk but have different

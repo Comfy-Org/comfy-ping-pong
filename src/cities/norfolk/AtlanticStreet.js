@@ -1,3 +1,4 @@
+import { arcadeEnds } from './landmarks/MonticelloArcade.js';
 import { arcadeMouth } from './landmarks/MainArcade.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { plumeAprons, plumeDrives } from './landmarks/MainDecks.js';
@@ -63,25 +64,45 @@ export function libraryRoad(r, kerbs, roadway) {
   return true;
 }
 
+function arcadeFlags(landings, a, b, length, width, files) {
+  landings.push({ width, length, files, at(t, d) {
+    const [x, z] = a(d), [u, v] = b(d);
+    return [x + (u - x) * t / length, z + (v - z) * t / length];
+  } });
+}
+
 // The two streets diverge. Fan the stone from each recessed door
 // to the break in its own gutter, then paint one uninterrupted ladder
 // between kerbs instead of restarting the bars at the road centre.
 function arcadeCrossing({ landings, crossingBed, bars }, door, lip, opposite, walk) {
   const { half, recess } = arcadeMouth;
   const width = 4.4;
-  const span = (a, b, length, size, files) => {
-    landings.push({ width: size, length, files, at(t, d) {
-      const [x, z] = a(d), [u, v] = b(d);
-      return [x + (u - x) * t / length, z + (v - z) * t / length];
-    } });
-  };
   const mouth = d => door.point(door.length / 2 - d);
-  span(d => door.point(door.length / 2 - d, -recess), mouth, recess, half * 2, 6);
+  arcadeFlags(landings, d => door.point(door.length / 2 - d, -recess), mouth, recess, half * 2, 6);
   const kerb = d => lip.point(lip.length / 2 + d);
   const axis = edgeFrame(kerb(0), opposite);
-  span(d => mouth(d * 2 * half / width), kerb, edgeFrame(mouth(0), kerb(0)).length, width, 4);
+  arcadeFlags(landings, d => mouth(d * 2 * half / width), kerb, edgeFrame(mouth(0), kerb(0)).length, width, 4);
   paintLadder(crossingBed, bars, axis.point, 3.6, 0, axis.length);
-  span(d => axis.point(axis.length + walk, -d), d => axis.point(axis.length, -d), walk, width, 3);
+  if (walk) arcadeFlags(landings, d => axis.point(axis.length + walk, -d), d => axis.point(axis.length, -d), walk, width, 3);
+}
+
+// Fan the two Monticello thresholds to the offset ramp openings.
+// Keep each sill parallel to its gutter, including the one opposite
+// Selden Arcade, and the inner flags square to the recessed doors.
+function monticelloWalk({ landings, crossingBed, bars }, ring, plumeLip) {
+  const cityLip = [-85.01, 662.43];
+  const crossing = edgeFrame(cityLip, [-88.25, 642.97]);
+  paintLadder(crossingBed, bars, crossing.point, 3.6, 0, crossing.length);
+  landings.push({ width: 3.9, length: 2.4, at: (t, d) => crossing.point(crossing.length + 2.4 - t, -d) });
+
+  const ends = arcadeEnds(ring);
+  const gutters = [edgeFrame(cityLip, [-91.3, 663.41]), edgeFrame(plumeLip, [-75, 731.56])];
+  for (const [i, { half, mouth, door, recess }] of ends.entries()) {
+    const width = 2 * half, lip = gutters[i];
+    arcadeFlags(landings, door, mouth, recess, width, 4);
+    const length = edgeFrame(mouth(0), lip.point(0)).length;
+    arcadeFlags(landings, mouth, d => lip.point(d * 4.4 / width), length, width, 4);
+  }
 }
 
 export function libraryWalk(plan, avenues, mass, kerbs, asphalt) {
@@ -150,7 +171,9 @@ export function libraryWalk(plan, avenues, mass, kerbs, asphalt) {
   // Close the brick court against the party wall behind the return.
   brick.shape([arcade[1], arcade[2], [-107.42, 846.55], [-107.42, 852.1], [-97, 852.1]]);
   arcadeCrossing(avenues, edgeFrame(arcade[0], arcade[1]), edgeFrame(main[1], main[2]), [-75.07, 866.7], 3.92);
-  arcadeCrossing(avenues, edgeFrame(arcade[10], arcade[11]), edgeFrame(south[3], south[2]), [-81.1, 732.03], 5.22);
+  const plumeLip = [-81.1, 732.03];
+  arcadeCrossing(avenues, edgeFrame(arcade[10], arcade[11]), edgeFrame(south[3], south[2]), plumeLip, 0);
+  monticelloWalk(avenues, plan.buildings.find(b => b.id === 407403026).ring, plumeLip);
 }
 
 // The walk around the tower and the lower Plume Street row.
