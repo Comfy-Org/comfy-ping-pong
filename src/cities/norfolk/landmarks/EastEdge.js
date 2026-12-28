@@ -10,7 +10,9 @@ import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
 import { displayFrame, marinerLight } from './MarinerCorner.js';
 import { displayBay, marinerBays, marinerEntry, pairedSills } from './MarinerShops.js';
-import { clerestory, dockFrame, postalFront, postalReturn, serviceCourt, shutter } from './PostalHall.js';
+import {
+  clerestory, dockFrame, postalBays, postalFront, postalPlinth, postalReturn, serviceCourt, shutter,
+} from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, face, lights, sash, storefront, windowBay } from './StreetFront.js';
 import { chapelFront, chapelLight, chapelRoof } from './WoodChapel.js';
@@ -62,7 +64,7 @@ function postalHall(shops, { glass, decks }, r) {
   shell(shops, decks, ring, 6.28, masonry[2], 6, (f, i) => {
     const { band, length: w } = f;
     if (i === 8) {
-      const pitch = (w - 14) / 8;
+      const { pitch } = postalBays(w);
       for (let j = 0; j < 8; j++) {
         const l = 3 + j * pitch, h = l + pitch;
         const door = j === 4 || j === 5;
@@ -80,6 +82,7 @@ function postalHall(shops, { glass, decks }, r) {
       }
     } else if (i <= 6) {
       postalReturn(shops.mass, f);
+      if (i === 6) postalPlinth(shops.mass, f);
       if (i === 0 || i === 3) serviceCourt(shops.mass, f, i === 3);
     }
   });

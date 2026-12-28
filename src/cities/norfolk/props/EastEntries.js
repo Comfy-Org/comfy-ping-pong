@@ -1,13 +1,24 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { postalBays } from '../landmarks/PostalHall.js';
+import { gutterPans } from './ChurchVerges.js';
+import { eastGutter } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
 
 // Continue the two existing walks across the postal parking aisle.
 // Measure from the lobby wall so both dropped ends face the same
 // opening, clear of the parking stops and the tree island.
-export function postalWalk(mass, avenues, lobby, wall, pave) {
+export function postalWalk(mass, avenues, lobby, wall, pave, shadows, drains) {
   const { bars, borders, crossingBed } = avenues;
   const { point, length } = lobby;
   const aisle = [point(34.82, 12.68), point(34.68, 19.32)];
+  // Turn the two landings across the approach under the hood. Run
+  // from the shared pier out to the jambs so the clearance around
+  // each end stays inside the brick apron, clear of the parking aisle.
+  const { pitch, centre } = postalBays(length);
+  for (const side of [-1, 1]) {
+    const run = edgeFrame(point(centre, 2.59), point(centre + side * pitch, 2.59));
+    avenues.landings.push({ at: run.point, length: run.length, width: 4.52, files: 3 });
+  }
   crossingBed.ribbon(aisle, 2.7, false);
   bars.stripes(aisle, 2.7, 0.54, 0.61);
   const [a, b] = aisle;
@@ -29,7 +40,11 @@ export function postalWalk(mass, avenues, lobby, wall, pave) {
   // A single file of flags behind the service stalls, with both
   // ends open to the existing apron.
   pave([wall.point(0, 1.72), wall.point(wall.length + 2.1, 1.72)], 2.1);
-  banks(mass, borders, [wall.point(0.48, 3.14), wall.point(wall.length - 0.48, 3.14)], 0, [-1]);
+  const bank = [wall.point(0.48, 3.14), wall.point(wall.length - 0.48, 3.14)];
+  banks(mass, borders, bank, 0, [-1]);
+  const first = drains.length;
+  eastGutter(avenues, mass, shadows, drains, bank[0], bank[1], -1, 0);
+  gutterPans(mass, bank, -1, 0, drains.slice(first));
   return [[...point(34.8, 11.78), turn], [...point(34.65, 20.19), turn]];
 }
 
@@ -55,7 +70,7 @@ export function apartmentWalk(mass, { brick, grass, borders }, ring, pave) {
 // A single walk turns the two public faces of the corner building.
 // Both door branches end at the centre of the glazed pair. The longer
 // leg ties into the service court behind the shops, clear of the drive.
-export function marinerWalk(mass, { borders }, ring, pave) {
+export function marinerWalk(mass, { borders, brick }, ring, pave) {
   const front = edgeFrame(ring[0], ring[1]), side = edgeFrame(ring[1], ring[2]);
   const bend = [front.point(front.length, 2.28), side.point(0, 2.28)];
   pave([[432.22, 320.72], [431.26, 330.58], [429.28, 332.42], bend[0],
@@ -65,6 +80,9 @@ export function marinerWalk(mass, { borders }, ring, pave) {
   }
   // Return the curb towards the service lane. Stop before the flush
   // apron on Mariner and leave the southern tip of the loop open.
-  banks(mass, borders, [[409.27, 308.14], [409.05, 315.89],
-    [409.99, 328.61], [411.82, 336.49]], 0, [1]);
+  const bank = [[409.27, 308.14], [409.05, 315.89], [409.99, 328.61], [411.82, 336.49]];
+  banks(mass, borders, bank, 0, [1]);
+  // Carry the brick to the back of the curved curb along the entire
+  // bend, including the wedge where the sidewalk turns away from it.
+  brick.shape([[410, 307], [444, 310], [434, 343], [414, 347], ...bank.slice().reverse()]);
 }

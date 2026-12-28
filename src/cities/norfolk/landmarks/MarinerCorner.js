@@ -50,6 +50,26 @@ function cornerLights(mass, glass, f, x) {
   for (const h of [4.395, 5.277]) band(x - 2.443, x + 2.443, h, h + 0.061, 0.527, t.bronze, 0.399);
 }
 
+// Close the rear edges of the raised corner roof. The stepped coping
+// meets the street cornice at each end, with a low flashing skirt and
+// louvres facing the main roof behind the glazed tower.
+function roofReturn({ length, band, panel }, top) {
+  band(0, length, top + 0.02, top + 0.19, 0.17, t.slate);
+  band(0, length, top + 1.49, top + 1.8, 0.07, t.precast, -0.28);
+  band(-0.12, length + 0.12, top + 1.8, top + 1.91, 0.14, t.slate, -0.36);
+  for (const x of [length * 0.28, length * 0.72]) {
+    panel(x - 0.89, x + 0.89, top + 0.42, top + 1.21, t.recess, 0.025);
+    for (const u of [x - 0.88, x, x + 0.88]) {
+      band(u - 0.038, u + 0.038, top + 0.39, top + 1.24, 0.125, t.bronze);
+    }
+    for (let j = 0; j < 6; j++) {
+      const y = top + 0.46 + j * 0.132;
+      band(x - 0.88, x + 0.88, y, y + 0.062, 0.102, t.slate);
+    }
+    band(x - 0.97, x + 0.97, top + 1.2, top + 1.29, 0.226, t.precast);
+  }
+}
+
 // Both entrances turn around a single tall glazed bay. Make one
 // folded canopy and one coping, with a common point at the mitre.
 export function marinerCorner(mass, glass, ring, top) {
@@ -85,8 +105,15 @@ export function marinerCorner(mass, glass, ring, top) {
   wrap(top + 1.46, top + 1.68, 0.51, -0.33, t.lintel);
   wrap(top + 1.68, top + 1.84, 0.61, -0.35, t.precast);
   wrap(top + 1.84, top + 1.93, 0.66, -0.4, t.slate);
-  mass.block([left.point(l), b, right.point(6.26), left.point(l, -6.26)],
+  const back = left.point(l, -6.26);
+  mass.block([left.point(l), b, right.point(6.26), back],
     { base: top, top: top + 1.55, tone: t.cornice, roof: t.roofs[1], edges: false });
+  roofReturn(face(mass, right.point(6.26), back), top);
+  roofReturn(face(mass, back, left.point(l)), top);
+  for (let i = 1; i < 8; i++) {
+    const u = l + i * 6.26 / 8;
+    left.band(u - 0.018, u + 0.018, top + 1.55, top + 1.592, -0.24, t.slate, -6.08);
+  }
 
   for (const f of [left, right]) {
     const { band, panel } = f, x = f === left ? l + 3.13 : 3.13;
@@ -185,6 +212,13 @@ export function marinerFront(glass, f, x, pitch, top, seed) {
   band(l + 0.11, r - 0.11, 7.18, 7.39, 0.194, t.lintel);
   panel(l + 0.23, r - 0.23, 7.86, top - 1.19, t.masonry[2], 0.082);
   panel(l + 0.37, r - 0.37, 7.99, top - 1.34, t.masonry[0], 0.101);
+  // Echo the fluted relief of the corner in the blind brick panels.
+  // Centre the cast key on the mullion of each pair of upper lights.
+  band(x - 0.151, x + 0.151, 7.23, 7.59, 0.237, t.precast);
+  for (let j = -2; j <= 2; j++) {
+    const u = x + j * 0.23, rise = 0.328 - Math.abs(j) * 0.084;
+    band(u - 0.064, u + 0.064, 8.426 - rise, 8.426 + rise, 0.172, t.masonry[2], 0.092);
+  }
   for (let k = 0; k < 5; k++) {
     const u = l + (k + 0.5) * pitch / 5;
     band(u - 0.11, u + 0.11, top - 0.49, top - 0.23, 0.338, t.precast, 0.24);

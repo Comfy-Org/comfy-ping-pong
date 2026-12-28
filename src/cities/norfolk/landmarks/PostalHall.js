@@ -1,6 +1,13 @@
 import { FRONTAGE as t } from '../materials.js';
 import { doors } from './NorthTrim.js';
 
+// The brick ends of the public elevation occupy the remaining width.
+// Use the same module for the glazing and the two exterior landings.
+export function postalBays(length) {
+  const pitch = (length - 14) / 8;
+  return { pitch, centre: 3 + 5 * pitch };
+}
+
 // Two banks of aluminium doors share the canopy. Match the outer
 // sidelights and the narrower meeting stiles to the four glass panes.
 function postalEntry({ band, panel }, x, pane) {
@@ -298,5 +305,30 @@ export function postalReturn(mass, { band, rect, length }) {
       5.12, 5.46, t.bronze);
     band(x - 0.34, x + 0.5, 5.46, 5.83, 0.41, t.bronze);
     band(x - 0.38, x + 0.54, 5.77, 5.85, 0.44, t.cornice);
+  }
+}
+
+// The long Church return has no openings. Break the brickwork at the
+// movement joints and fit a protective boot below each rainwater head.
+export function postalPlinth(mass, { length, band, rect, panel }) {
+  band(0, length, 0.04, 0.42, 0.119, t.cornice);
+  band(0, length, 0.42, 0.49, 0.147, t.precast);
+  for (let x = 8; x < length - 1; x += 8) {
+    if (x % 16 === 0) {
+      // Two masonry nibs leave the vertical seal visible between them.
+      for (const dx of [-0.12, 0.28]) {
+        const a = x + dx;
+        band(a - 0.128, a + 0.128, 0.49, 5.73, 0.154, t.masonry[2]);
+        band(a - 0.164, a + 0.164, 0.35, 0.59, 0.193, t.precast);
+        band(a - 0.164, a + 0.164, 5.57, 5.76, 0.196, t.masonry[1]);
+      }
+      continue;
+    }
+    const shoe = (w, d) => rect(x + 0.08 - w, x + 0.08 + w, d, 0.07);
+    mass.loft(shoe(0.21, 0.45), shoe(0.148, 0.291), 0.06, 0.32, t.slate, { cap: true });
+    band(x - 0.164, x + 0.324, 0, 0.079, 0.49, t.roofs[1]);
+    band(x - 0.084, x + 0.244, 0.292, 0.39, 0.323, t.bronze);
+    panel(x - 0.174, x + 0.334, 5.55, 5.69, t.recess, 0.418);
+    band(x - 0.266, x + 0.426, 5.49, 5.55, 0.461, t.silver, 0.395);
   }
 }

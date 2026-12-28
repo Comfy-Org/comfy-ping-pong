@@ -246,7 +246,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   pave([[531.4, -180.3], [547.75, -175.45]]);
   pave([[554.1, -173.52], entry], 3.2);
   brick.ribbon([lobby.point(0, 3), lobby.point(lobby.length, 3)], 6, false);
-  const plates = postalWalk(mass, avenues, lobby, edgeFrame(postal[16], postal[17]), pave);
+  const plates = postalWalk(mass, avenues, lobby, edgeFrame(postal[16], postal[17]), pave, shadows, drains);
   apartmentWalk(mass, avenues, plan.buildings.find(b => b.id === 1390753087).ring, pave);
   drive(407555118, road(407555118).slice(0, 4));
   const bank = [[517.22, -231.5], [490.52, -124.25]];
@@ -366,7 +366,6 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   const fen = road(20602390), turn = path(1324831933);
   grass.shape([[465, 189], [487, 185], [475, 305], [457, 303]]);
   grass.shape([[477, 306], [506, 310], [490, 374], [450, 366]]);
-  brick.shape([[410, 307], [444, 310], [434, 343], [414, 347]]);
   pave([[425.58, 310.52], [425.98, 306.1]], 2.75);
   pave([[425.82, 308.52], [431.81, 309.11], [433.25, 310.89], [432.22, 320.72], [442.46, 321.92]], 2.2);
   marinerWalk(mass, avenues, plan.buildings.find(b => b.id === 407401930).ring, pave);
