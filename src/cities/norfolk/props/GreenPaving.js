@@ -599,7 +599,7 @@ export class GreenPaving extends Flat {
   // Splay the side fields with the apron, but hold the middle three
   // rows of granite to the width of the approach. Each row spans from
   // one mitred border to the other, including at the turn into the sill.
-  landing(outline, shadows) {
+  landing(outline, shadows, { crossCourse = false } = {}) {
     const [a, b, c, d, e, f] = this.frame(outline);
     const mix = (p, q, t) => p.map((v, i) => v + (q[i] - v) * t);
     const distance = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
@@ -615,6 +615,9 @@ export class GreenPaving extends Flat {
       const depth = distance(mix(left, right, 0.5), mix(endLeft, endRight, 0.5));
       const rows = Math.round(depth / 0.78);
       for (let j = 1; j <= rows; j++, row++) {
+        // A dark transverse course marks the edge of the cinema bay.
+        // Stop it against the slate borders of the two gallery walks.
+        const finish = crossCourse && left === b && j === 1 ? slate : coping;
         const far = section(mix(left, endLeft, j / rows), mix(right, endRight, j / rows));
         // Stagger the transverse joints in the wings. Interpolate both
         // ends independently so the last wedge lands on the angled edge.
@@ -625,7 +628,7 @@ export class GreenPaving extends Flat {
           for (let k = row % 2 ? -0.5 : 0; k < n; k++) {
             const l = Math.max(0, k / n), r = Math.min(1, (k + 1) / n);
             const stone = [cut(near, l), cut(far, l), cut(far, r), cut(near, r)];
-            this.stone(side > 0 ? stone : stone.reverse(), coping, 0.91 + 0.08 * Math.sin(k * 3 + row * 2));
+            this.stone(side > 0 ? stone : stone.reverse(), finish, 0.91 + 0.08 * Math.sin(k * 3 + row * 2));
           }
           const x = side < 0 ? -rail : HALF_WALK;
           slab(near, far, x, x + 0.21, band, 0.91);
@@ -634,7 +637,7 @@ export class GreenPaving extends Flat {
         }
         for (let i = 0; i < 3; i++) {
           const x = HALF_FIELD * (2 * i / 3 - 1);
-          slab(near, far, x, x + HALF_FIELD * 2 / 3, coping, 1.1 + 0.07 * Math.cos(i * 4 + row));
+          slab(near, far, x, x + HALF_FIELD * 2 / 3, finish, 1.1 + 0.07 * Math.cos(i * 4 + row));
         }
         near = far;
       }

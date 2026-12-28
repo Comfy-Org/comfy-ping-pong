@@ -115,6 +115,9 @@ function mark(seg, junctions, white, yellow) {
     // Charlotte runs west. End the outer stripe at the two curb
     // tangents of the Hall drive, including the short link between.
     if (road.id === 20613338 && left < 0 && !dash) {
+      // Leave the short link from the Hall apron to the brick
+      // crossing clear of an isolated dash beside the curb ramp.
+      if (seg.x > 76.7 && seg.x < 85.14) return;
       const x = edge(0)[0];
       if (x > 151.7) to = Math.min(to, (151.7 - x) / seg.u);
       else from = Math.max(from, (139.99 - x) / seg.u);

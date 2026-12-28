@@ -24,8 +24,14 @@ export function levelAt(distance, previous, lod) {
   return distance > detailRadius(1, previous, lod) ? 1 : 0;
 }
 
-// A shared source may be used by both three-tier and four-tier batches.
-const standard = new WeakMap(), extended = new WeakMap();
+// Tier zero is the source. Each subsequent tier caches its own prefix.
+const prepared = [null, new WeakMap(), new WeakMap(), new WeakMap()];
+
+function sequentialIndices(count) {
+  const indices = new Array(count);
+  for (let i = 0; i < count; i++) indices[i] = i;
+  return indices;
+}
 
 /**
  * Lossless tiers for opaque, static triangle batches with ordinary materials.
@@ -36,8 +42,15 @@ const standard = new WeakMap(), extended = new WeakMap();
  * Do not opt in shaders that displace vertices or depend on gl_VertexID.
  */
 export function compactLevels(geometry, distant = false) {
-  const cache = distant ? extended : standard;
-  if (cache.has(geometry)) return cache.get(geometry);
+  const levels = levelsThrough(geometry, distant ? 3 : 2);
+  return levels && levels.at(-1) !== geometry ? levels : null;
+}
+
+// Keep a stable prefix for each request. Identical entries let the caller
+// skip a boundary without ruling out a change at a still-unbuilt tier.
+export function levelsThrough(geometry, tier) {
+  const cached = prepared[tier].get(geometry);
+  if (cached) return cached;
   const { index, attributes, drawRange, morphAttributes } = geometry;
   const attrs = Object.values(attributes);
   const p = attributes.position;
@@ -113,36 +126,36 @@ export function compactLevels(geometry, distant = false) {
     return g;
   }
 
-  // Share the first three tiers between batches. A later distant request
-  // can search the far index directly, without repeating either earlier pass.
-  let levels = standard.get(geometry), far;
-  if (levels === undefined) {
-    const mid = [];
+  let levels = prepared[2].get(geometry) ?? prepared[1].get(geometry), indices;
+  if (!levels) {
+    // An unindexed mesh needs no mid index until the first collapsed face.
+    if (index) indices = [];
     for (let i = 0; i < count; i += 3) {
       const a = index ? index.getX(i) : i;
       const b = index ? index.getX(i + 1) : i + 1;
       const c = index ? index.getX(i + 2) : i + 2;
-      if (samePosition(a, b) || samePosition(b, c) || samePosition(c, a)) continue;
-      mid.push(a, b, c);
+      if (samePosition(a, b) || samePosition(b, c) || samePosition(c, a)) {
+        indices ??= sequentialIndices(i);
+      } else indices?.push(a, b, c);
     }
-    const middle = mid.length === count ? geometry : variant(mid);
-    far = reuse(mid, 1);
-    levels = [geometry, middle, far === mid ? middle : variant(far)];
-    const result = levels[2] === geometry ? null : levels;
-    standard.set(geometry, result);
-    if (!distant) return result;
+    levels = [geometry, indices && indices.length !== count ? variant(indices) : geometry];
+    prepared[1].set(geometry, levels);
   }
 
-  if (!far) {
-    levels ??= [geometry, geometry, geometry];
-    const attr = levels[2].index;
-    // An unchanged source may have a custom index reader or no index.
-    far = attr && attr.itemSize === 1 && !attr.normalized && attr.getX === BufferAttribute.prototype.getX
-      ? attr.array : Array.from({ length: count }, (_, i) => attr ? attr.getX(i) : i);
+  // Resume from the last prepared index. On a camera cut the intermediate
+  // indices are still local, so each pass can feed the next directly.
+  while (levels.length <= tier) {
+    const previous = levels.at(-1);
+    if (!indices) {
+      const attr = previous.index;
+      if (!attr) indices = sequentialIndices(count);
+      else if (attr.itemSize === 1 && !attr.normalized && attr.getX === BufferAttribute.prototype.getX) indices = attr.array;
+      else indices = Array.from({ length: attr.count }, (_, i) => attr.getX(i));
+    }
+    const next = reuse(indices, levels.length === 2 ? 1 : 16);
+    levels = [...levels, next === indices ? previous : variant(next)];
+    prepared[levels.length - 1].set(geometry, levels);
+    indices = next;
   }
-  const last = reuse(far, 16);
-  const result = last === far && levels[2] === geometry ? null :
-    [...levels, last === far ? levels[2] : variant(last)];
-  extended.set(geometry, result);
-  return result;
+  return levels;
 }

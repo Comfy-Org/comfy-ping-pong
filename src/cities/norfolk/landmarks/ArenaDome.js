@@ -24,26 +24,19 @@ function coating(angle, distance, radius) {
     (0.016 * course + 0.024 * sweep + 0.012 * spray + 0.043 * field * patch);
 }
 
-// Keep the spherical crown and flatten the haunch into the broad
-// skirt seen in the plaza elevation. The correction vanishes at the
-// gutter and lantern, with zero slope at the lantern. Use its radial
-// derivative for the normals so the highlight follows the new profile.
+// Set the sphere out from the crown and the spring of the coating.
+// Continue the same curvature down the shoulder to the short rolled
+// transition into the collector. Both skins use analytic normals.
 function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
   const rho = (radius * radius + rise * rise) / (2 * rise);
   const centre = rim + rise - rho;
   const foot = Math.asin(radius / rho), head = Math.asin(opening / rho);
-  const span = radius - opening;
-  // t²(1−t) peaks at 4/27. Normalize to the estimated drop at
-  // two thirds of the run. The smaller vent lid stays spherical.
-  const drop = opening ? 0.052 * rise * 27 / 4 : 0;
   const slopes = [];
   const profile = skirt.map(([r, y]) => new THREE.Vector2(r, y));
   for (let i = 0; i <= rows; i++) {
     const a = foot + (head - foot) * (i / rows);
-    const r = rho * Math.sin(a), t = (r - opening) / span;
-    const sag = drop * t * t * (1 - t);
-    slopes.push(Math.atan(Math.tan(a) + drop * t * (2 - 3 * t) / span));
-    profile.push(new THREE.Vector2(r, centre + rho * Math.cos(a) - sag));
+    slopes.push(a);
+    profile.push(new THREE.Vector2(rho * Math.sin(a), centre + rho * Math.cos(a)));
   }
   const g = new THREE.LatheGeometry(profile, sides);
   // Measure the curved apron too. Pinning its UVs to the last
@@ -60,14 +53,14 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
     const row = i % profile.length;
     const r = profile[row].x, d = distance[row];
     const light = opening ? Math.min(
-      0.36 + 0.64 * THREE.MathUtils.smoothstep(r - opening, 0.48, 1.94),
-      0.78 + 0.22 * THREE.MathUtils.smoothstep(d, 0, 0.52),
-    ) * coating(uv.getX(i) * Math.PI * 2, d, r) : 1;
+      0.27 + 0.73 * THREE.MathUtils.smoothstep(r - opening, 0.72, 2.36),
+      0.55 + 0.45 * THREE.MathUtils.smoothstep(d, 0.18, 0.93),
+    ) * coating(uv.getX(i) * Math.PI * 2, d, r) : 1.64;
     // The paler perimeter coating follows the roll of the shell.
     // Measure its width along the slope, independent of cap radius.
-    const band = opening ? 1 - THREE.MathUtils.smoothstep(d, 1.23, 1.85) : 0;
-    tint.setXYZ(i, light * (1.27 + 0.21 * band), light * (1.22 + 0.23 * band),
-      light * (1.16 + 0.26 * band));
+    const band = opening ? 1 - THREE.MathUtils.smoothstep(d, 0.57, 0.85) : 0;
+    tint.setXYZ(i, light * (1.1 + 0.19 * band), light * (1.1 + 0.2 * band),
+      light * (1.13 + 0.23 * band));
     if (opening) uv.setY(i, distance[row] / distance.at(-1));
     else {
       // Only a small patch of the coating fits on the raised vent lid.
@@ -89,10 +82,10 @@ function cap(radius, rise, rim, opening, rows, sides, skirt = []) {
 export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   const shell = new Parts();
   // Turn the shell into the gutter on a short concave radius.
-  const dome = cap(radius, CROWN - rim, rim, VENT, 152, 240, [
-    [radius + 0.86, rim - 0.24], [radius + 0.77, rim - 0.17],
-    [radius + 0.42, rim - 0.13], [radius + 0.19, rim - 0.08],
-    [radius + 0.08, rim - 0.038],
+  const dome = cap(radius, CROWN - rim, rim, VENT, 128, 240, [
+    [radius + 0.86, rim - 0.36], [radius + 0.74, rim - 0.32],
+    [radius + 0.46, rim - 0.24], [radius + 0.24, rim - 0.145],
+    [radius + 0.09, rim - 0.058],
   ]);
   shell.add(dome.geometry, cx, 0, cz);
 
@@ -113,7 +106,7 @@ export function arenaDome(cx, cz, radius, rim, { sweep, trim, edges }) {
   }
   collar(trim, [[-0.07, 0.94], [0.6, 0.86], [0.91, 0.95], [0.91, 1.02]]);
   collar(edges, [[0.85, 0.95], [0.98, 0.98], [0.98, 1.04], [0.88, 1.07]]);
-  const lid = cap(VENT, 0.72, curb + 1.17, 0, 12, 96, [
+  const lid = cap(VENT, 0.39, curb + 1.17, 0, 12, 96, [
     [VENT + 0.96, curb + 1.03], [VENT + 0.88, curb + 1.09],
     [VENT + 0.64, curb + 1.12], [VENT + 0.32, curb + 1.14],
   ]);

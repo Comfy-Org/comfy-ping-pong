@@ -222,12 +222,13 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const barrier = (x, z, w, d, name) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, name });
   const terrace = new Terrace();
   const flagsZ = 84.4;
-  const paving = terracePaving(x, z, w, d, flagsZ, shadows);
-  exhibitionApron(paving);
   // Flush sawn stone follows the toes of the arena. Six stones to
   // each bay with a narrow aggregate border outside the last joint.
   const point = arena && ((i, d) => [arena.centre.x + (arena.reach + d) * Math.cos(i * TAU / 144),
     arena.centre.z + (arena.reach + d) * Math.sin(i * TAU / 144)]);
+  const trim = new Parts();
+  const paving = terracePaving(x, z, w, d, flagsZ, shadows, point, trim);
+  exhibitionApron(paving);
   garageVerge(paving, point);
   if (arena) {
     const { centre, reach } = arena;
@@ -247,7 +248,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     const outside = Math.max(Math.abs(px - x) - w / 2, Math.abs(pz - z) - d / 2);
     return outside <= POOL_APRON ? POOL_STEP : 0;
   };
-  const poles = new Parts(), lamps = new Parts(), trim = new Parts();
+  const poles = new Parts(), lamps = new Parts();
   const basin = fountain(group, x, z, w, d, trim);
   const wave = flags(group, { poles, trim, dark }, shadows, barrier, x, flagsZ);
   const update = (time) => {

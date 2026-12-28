@@ -1,9 +1,10 @@
+import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
 
 const { bronze, cornice, hotelGlass, lintel, precast, roofs, sky, slate, windows } = FRONTAGE;
-const buff = FRONTAGE.wainwrightBrick, base = 5.08;
+const buff = FRONTAGE.wainwrightBrick, base = 5.08, reveal = 0.52;
 
 // The former Seaboard headquarters, Virginia DHR 122-0060-0210.
 // Seven limestone openings on Bute turn into five filled arches on
@@ -119,22 +120,43 @@ function stack(bricks, glass, f, x, top, seed) {
   }
 }
 
+// Cut the grouped steel windows out of the plinth. Carry the brick
+// around the reveals, with the sill projecting just past the wall.
+function courtBase(mass, bricks, glass, f, bays, pitch, start) {
+  const { point, band, length } = f;
+  const back = -reveal;
+  const wall = (a, b, y, h) => {
+    band(a, b, y, h, 0, buff, back - 0.04);
+    brickFace(bricks, point(a), point(b), h, buff, y, { offset: a, rise: y });
+  };
+  wall(start, length, 0.48, 1.38);
+  wall(start, length, 3.94, base + 0.26);
+  band(start, length, 0, 0.48, 0.12, precast, back - 0.04);
+  band(start, length, base + 0.26, base + 0.42, 0.24, cornice, back - 0.04);
+  let last = start;
+  for (let j = 0; j < bays; j++) {
+    const x = 0.47 + pitch * (j + 0.5);
+    const l = x - pitch * 0.327, r = x + pitch * 0.327;
+    wall(last, l, 1.38, 3.94);
+    for (const [a, b] of [[point(l), point(l, back)], [point(r, back), point(r)]]) {
+      brickFace(bricks, a, b, 3.94, buff, 1.38, { rise: 1.38 });
+    }
+    const frame = face(mass, point(l, back), point(r, back));
+    lights(glass, frame, 0, r - l, 1.38, 3.94, 4, bronze, j);
+    frame.band(0, r - l, 3.14, 3.23, 0.12, bronze);
+    band(l - 0.1, r + 0.1, 1.25, 1.39, 0.17, cornice, back);
+    last = r;
+  }
+  wall(last, length, 1.38, 3.94);
+}
+
 function wing(mass, bricks, glass, f, side, top) {
-  const { length: w, point, band } = f;
+  const { length: w, band } = f;
   const street = side === 9 || side === 10;
   const bays = side === 10 ? 7 : side === 9 ? 5 : side === 12 ? 3 : 2;
   const pitch = (w - 0.94) / bays;
   if (street) arcade(mass, glass, f, bays, side === 10);
-  else {
-    brickFace(bricks, point(0), point(w), base + 0.42, buff);
-    band(0, w, 0, 0.49, 0.16, cornice);
-    for (let j = 0; j < bays; j++) {
-      const x = 0.47 + pitch * (j + 0.5);
-      lights(glass, f, x - 1.84, x + 1.84, 1.47, 3.92, 3, bronze, j);
-      band(x - 1.94, x + 1.94, 1.31, 1.47, 0.21, precast);
-    }
-    band(0, w, base + 0.23, base + 0.42, 0.29, cornice);
-  }
+  else courtBase(mass, bricks, glass, f, bays, pitch, side === 11 ? 1.16 : 0);
   band(0, w, top, top + 0.57, 0, buff, -0.42);
   band(0, w, top + 0.56, top + 0.72, 0.36, precast, -0.48);
   for (let j = 0; j <= bays; j++) {
@@ -155,30 +177,32 @@ function wing(mass, bricks, glass, f, side, top) {
   }
 }
 
-// The court entrance is off-centre under the tower. A folded metal
-// hood rises behind the stepped fascia, clear of the first row of slots.
+// The glazed entrance turns back beneath a broad, clipped canopy.
+// The higher ribbed hood sits to one side of the tower centreline.
 function courtEntry(mass, glass, f, mid) {
   const { band, rect, point } = f;
-  const doors = face(mass, point(mid - 3.12, 0.29), point(mid + 3.12, 0.29));
-  lights(glass, doors, 0, doors.length, 0.06, 3.18, 6, bronze);
+  const doors = face(mass, point(mid - 4.53, 0.26), point(mid + 4.53, 0.26));
+  lights(glass, doors, 0, doors.length, 0.06, 3.18, 10, bronze);
+  doors.band(0, doors.length, 2.36, 2.49, 0.14, bronze);
   for (const dir of [-1, 1]) {
-    const edge = mid + dir * 3.32;
-    band(edge - 0.21, edge + 0.21, 0, 3.34, 0.68, precast);
+    const edge = mid + dir * 4.68;
+    band(edge - 0.16, edge + 0.16, 0, 3.34, 0.44, precast);
+    const jamb = mid + dir * 1.82;
+    band(jamb - 0.08, jamb + 0.08, 0, 3.16, 0.44, bronze);
   }
-  const cap = (half, depth, y, h, tone) => {
-    const left = mid - half, right = mid + half;
-    band(left, right, y, y + h, depth - 0.77, tone);
-    band(left + 1.1, right - 1.1, y, y + h, depth, tone, depth - 0.78);
-  };
-  cap(5.18, 4.16, 3.13, 0.22, slate);
-  cap(5.12, 4.1, 3.35, 0.63, precast);
-  cap(5.21, 4.19, 3.98, 0.11, cornice);
+  const canopy = d => [[-6.24, 0.2], [-6.24, 3.36], [-4.76, 4.81],
+    [4.76, 4.81], [6.24, 3.36], [6.24, 0.2]].map(([x, z]) => point(mid + x, z + d));
+  mass.block(canopy(0), { base: 3.12, top: 3.37, tone: slate, soffit: true });
+  mass.block(canopy(-0.09), { base: 3.37, top: 4.12, tone: precast });
+  mass.block(canopy(0.03), { base: 4.12, top: 4.24, tone: cornice, roof: roofs[1] });
   const slope = (l, r, offset, tone) => {
-    mass.loft(rect(l, r, 2.34 + offset, 0.21), rect(l, r, 0.64 + offset, 0.21),
-      4.09, 5.41, tone, { cap: true });
+    mass.loft(rect(l, r, 3.08 + offset, 0.21), rect(l, r, 0.74 + offset, 0.21),
+      4.24, 6.51, tone, { cap: true });
   };
-  slope(mid - 3.24, mid + 3.24, 0, hotelGlass[0]);
-  for (let j = -6; j <= 6; j++) slope(mid + j * 0.51, mid + j * 0.51 + 0.05, 0.06, bronze);
+  const left = mid - 1.73;
+  slope(left, left + 6.48, 0, hotelGlass[0]);
+  for (let j = 0; j <= 16; j++) slope(left + j * 0.4, left + j * 0.4 + 0.06, 0.07, bronze);
+  band(left, left + 6.48, 6.51, 6.67, 0.85, cornice);
 }
 
 // Recess the four blind shafts behind the stair tower face. The
@@ -189,15 +213,24 @@ function liftTower(mass, bricks, glass, decks, f, top) {
   const tower = f.rect(l, r, 0.24, -8.46);
   mass.block(tower, { base: top, top: head, tone: buff, roof: roofs[1] });
   roofSheets(decks, tower, head + 0.025, 0);
+  // Staggered overruns behind the parapet, clear of the roof edge.
+  plantScreen(mass, decks, f.rect(l + 1, l + 4.86, -3.84, -7.4), head, 0.96);
+  plantScreen(mass, decks, f.rect(r - 4, r - 1.55, -4.15, -6.82), head, 0.78);
   around(mass, tower, (side, i) => {
     if (i === 0) return;
     const { length: width, band, point } = side;
     brickFace(bricks, point(0), point(width), head, buff, top);
     band(0, width, head - 0.14, head + 0.19, 0.17, lintel, -0.38);
+    band(0, width, top + 0.54, top + 0.81, 0.16, cornice);
     for (const x of [0.64, width - 0.64]) band(x - 0.42, x + 0.42, top, head + 0.48, 0.16, precast, -0.37);
     for (let j = 1; j <= 3; j++) {
       const x = width * j / 4;
-      side.panel(x - 0.63, x + 0.63, top + 1.34, head - 1.08, bronze, 0.06);
+      // Keep the squat vent row at the foot of the crown separate
+      // from the taller openings above it.
+      for (const [y, h] of [[top + 1.16, top + 2.25], [head - 4.15, head - 2.12]]) {
+        side.panel(x - 0.63, x + 0.63, y, h, bronze, 0.06, hotelGlass[0]);
+        band(x - 0.67, x + 0.67, y - 0.14, y, 0.19, precast);
+      }
     }
   });
   brickFace(bricks, point(0), point(w), top, buff);
@@ -228,7 +261,7 @@ function liftTower(mass, bricks, glass, decks, f, top) {
     const mid = x + pitch / 2;
     let sill = base;
     for (let k = 0; k < 10; k++) {
-      const y = k === 9 ? head - 4.15 : base + 0.53 + step * k;
+      const y = k === 9 ? head - 4.15 : k === 8 ? top + 1.16 : base + 0.53 + step * k;
       const h = k === 8 ? 1.04 : 2.03;
       brickwork(bricks, f, mid - 0.68, mid + 0.68, sill, y, 0.47);
       f.panel(mid - 0.68, mid + 0.68, y, y + h, bronze, 0.29, hotelGlass[0]);
@@ -242,6 +275,16 @@ function liftTower(mass, bricks, glass, decks, f, top) {
     band(mid - 0.68, mid + 0.68, sill, head, 0.38, FRONTAGE.stone);
     band(mid - 0.68, mid + 0.68, head - 0.14, head + 0.11, 0.48, lintel, -0.36);
   }
+  // Continue the limestone belt across the full tower face. The
+  // narrower brick ribs above it line up with the four vent shafts.
+  band(l, r, top + 0.54, top + 0.81, 0.71, cornice, 0.23);
+  for (let j = 0; j < 4; j++) {
+    const x = l + 1.9 + (j + 0.5) * pitch;
+    for (const dir of [-1, 1]) {
+      const u = x + dir * 0.36;
+      brickwork(bricks, f, u - 0.24, u + 0.24, head - 2.1, head, 0.56);
+    }
+  }
   for (const [a, b] of [[0, l], [r, w]]) band(a, b, top + 0.56, top + 0.72, 0.35, precast, -0.37);
   courtEntry(mass, glass, f, (l + r) / 2);
 }
@@ -249,14 +292,23 @@ function liftTower(mass, bricks, glass, decks, f, top) {
 export function wainwright(mass, bricks, glass, decks, { ring, top }) {
   // Recess the lobby behind both arcade faces. The arcade piers
   // stay on the original footprint and leave both sidewalks clear.
-  const lobby = ring.slice();
+  const west = face(mass, ring[7], ring[8]);
+  const end = face(mass, ring[11], ring[12]);
+  const court = face(mass, ring[12], ring[13]);
   const bute = face(mass, ring[10], ring[11]);
-  lobby[9] = face(mass, ring[9], ring[8]).point(1.16);
-  lobby[10] = bute.point(0.76, -1.16);
-  lobby[11] = bute.point(bute.length, -1.16);
+  const lobby = [
+    ...ring.slice(0, 8),
+    west.point(0, -reveal), west.point(west.length - reveal, -reveal),
+    face(mass, ring[9], ring[8]).point(1.16, reveal),
+    bute.point(0.76, -1.16), bute.point(bute.length - reveal, -1.16),
+    end.point(end.length - reveal, -reveal), court.point(court.length, -reveal), ring[13],
+  ];
   mass.block(lobby, { top: base, tone: buff });
   mass.block(ring, { base, top, tone: buff, roof: roofs[1], soffit: true });
   roofSheets(decks, ring, top + 0.024, 10);
+  // The two roof service runs follow different wings of the L.
+  plantScreen(mass, decks, west.rect(-1.82, 7.46, -2.36, -6.78), top, 2.24);
+  plantScreen(mass, decks, court.rect(2.27, 12.18, -4.1, -7.42), top, 1.64);
   around(mass, ring, (f, i) => {
     if (i === 6) liftTower(mass, bricks, glass, decks, f, top);
     else if (i >= 7 && i <= 12) wing(mass, bricks, glass, f, i, top);

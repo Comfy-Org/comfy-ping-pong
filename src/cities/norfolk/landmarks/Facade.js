@@ -33,6 +33,7 @@ export class Facade {
       return plate;
     };
     const upper = height - gallery;
+    const pool = turn === -Math.PI / 2;
     // A dark recessed head and continuous sill tie the tall lights
     // into the stone wings. The door pockets stay behind this line.
     const upperBox = (parts, u, y, depth, w, h, d) => box(parts, u, y, projection + depth, w, h, d);
@@ -41,7 +42,15 @@ export class Facade {
     upperBox(this.bands, 0, height - 1.36, -0.29, width, 1.14, 0.26);
     // The outer two lights turn back slightly at each pier. The
     // deep bronze uprights stand proud of the continuous transoms.
-    const fold = 0.038;
+    const fold = pool ? 0.038 : 0;
+    // Deep jambs and narrow outward-facing caps on the long elevations.
+    // Carry the tinted glass past the sill and up under the roof beam.
+    if (!pool) {
+      upperBox(this.frames, 0, gallery, 0.04, width, 0.12, 0.3);
+      for (const side of [-1, 1]) {
+        upperBox(this.frames, side * (width / 2 - 0.078), gallery, -0.11, 0.156, upper, 0.64);
+      }
+    }
     const rails = [0.254, 0.605, 0.875].map(t => [gallery + t * upper, 0.082, 0.16]);
     for (let i = 0; i <= bays; i++) {
       const left = -width / 2 + i * bay, mid = left + bay / 2;
@@ -54,11 +63,14 @@ export class Facade {
           projection - (j === 2 ? fold : 0), gallery, height, rails, this.glass);
         const uv = plate.attributes.uv;
         for (let k = 0; k < uv.count; k++) uv.setX(k, (3 * i + j + uv.getX(k)) / 8);
-        if (j) upperBox(this.frames, u, gallery, 0.055, 0.11, upper, 0.3);
+        if (j) {
+          upperBox(this.frames, u, gallery, 0.055, 0.11, upper, 0.3);
+          if (!pool) upperBox(this.frames, u, gallery, 0.218, 0.154, upper, 0.052);
+        }
       }
       // Doors onto the dress circle sit in the centre light of
       // each end bay on the five-bay elevation facing the pool.
-      if (turn === -Math.PI / 2 && (i === 0 || i === bays - 1)) {
+      if (pool && (i === 0 || i === bays - 1)) {
         const h = 0.254 * upper;
         upperBox(this.bands, mid, gallery + h - 0.08, 0.122, pane, 0.18, 0.27);
         for (const side of [-1, 1]) {

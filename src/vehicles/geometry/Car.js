@@ -5,7 +5,7 @@ import { vehicleShadowGeometry } from '../VehicleShadow.js';
 import { bar, block, cbox, clipZ, densify, extrudeProfile, flip, glassStrip, inset, lerp2, merge, prism, reveal, sidePanel, sink, tint, undertray } from './Parts.js';
 import { archLiners, archLips, sill } from './Arches.js';
 import { deform, passengerBody } from './Shell.js';
-import { AMBER, headTop, headlamps, lampGeometry, tailTop, taillamps } from './Lamps.js';
+import { AMBER, VAN_TAIL, headTop, headlamps, lampGeometry, tailTop, taillamps } from './Lamps.js';
 import { wingMirrors } from './Mirrors.js';
 import { brakeRoom, wheelFar, wheelGeo } from './Wheels.js';
 import { WELL, cabinTones, furnish, helm, seatRise, seatRows } from './Cabin.js';
@@ -611,7 +611,7 @@ export function buildCar(k, curbSedan = false, level = 0) {
   const tail = '#a8101a', tailHi = '#821a25', rev = '#d6d6d6'; // (the two fitted to a photograph keep their own reds)
   const custom = k.lights === 'pillar' || k.pickup;
   const ty = custom ? k.deck - 0.1
-    : k.van ? taillamps(k, B, 1.384, lamps, 'column', level) : taillamps(k, B, tailTop(k), lamps, undefined, level);
+    : k.van ? taillamps(k, B, VAN_TAIL.top, lamps, VAN_TAIL.style, level) : taillamps(k, B, tailTop(k), lamps, undefined, level);
   for (const s of [-1, 1]) {
     if (k.lights==='pillar') {
       // Red lens wraps from the side stamping onto the sloped hatch edge.

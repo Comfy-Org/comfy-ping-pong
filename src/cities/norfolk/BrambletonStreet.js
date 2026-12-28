@@ -133,17 +133,17 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   const stations = [0, 0.25, 0.5, 0.75, ...Array.from({ length: 10 }, (_, i) => i + 1),
     ...Array.from({ length: 13 }, (_, i) => 10 + (nose - 20) * (i + 1) / 14),
     ...Array.from({ length: 9 }, (_, i) => nose - 10 + 1.25 * i), end];
+  // Align the widening of the roadway, the dropped kerb and the
+  // concrete loading strip. Keep the through walk on its survey line.
+  const layBy = t => {
+    const b = Math.max(0, Math.min(1, (Math.min(t, nose - t) - 10) / 6));
+    return b * b * (3 - 2 * b);
+  };
   const offset = (t, side, lip = 0) => {
     const f = Math.min(t / 10, 1);
     const flare = side > 0 ? 1.56 * Math.max(0, 1 - t / start) ** 3 : 0;
     const u = Math.min(1, Math.max(0, 1 - (nose - t) / 10));
     const taper = taperWidth * u * u * (3 - 2 * u);
-    // Widen the lay-by against the podium, holding both tangents
-    // at the crossing and the final approach to the oval apron.
-    // Keep the lane full width alongside the middle of the wall,
-    // with matching reverse curves into and out of the lay-by.
-    const b = Math.max(0, Math.min(1, (Math.min(t, nose - t) - 10) / 6));
-    const bay = b * b * (3 - 2 * b);
     // Meet the diagonal sill at the outside walk. Sweep the gutter
     // along the brick margin until the full kerb fits behind it.
     if (side < 0 && t < 10) {
@@ -153,7 +153,7 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
       return t < start ? -half - lip + (mouth + half) * t / start : outer - lip;
     }
     return shift * f * f * (3 - 2 * f) + side * (half + lip - taper) + flare +
-      (side > 0 ? 0.4 : -0.12) * bay;
+      (side > 0 ? 0.4 : -0.12) * layBy(t);
   };
   const edge = (t, side, lip) => at(t, offset(t, side, lip));
 
@@ -212,8 +212,9 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   } });
   // The concrete channel runs from the sill to the oval landing.
   const gutter = 0.24;
+  const channelWidth = (t, side) => gutter * Math.min(1, t / start) + (side > 0 ? 0.76 * layBy(t) : 0);
   const bank = side => stations.filter(t => t < nose).map(t =>
-    edge(t, side, -gutter * Math.min(1, t / start)));
+    edge(t, side, -channelWidth(t, side)));
   // Join both gutters tangentially. Use the same arc for the lip
   // and the inset apron.
   const channel = Array.from({ length: 17 }, (_, i) => {
@@ -276,22 +277,36 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   // Continue the poured channel across the dropped kerbs. Pinch
   // the blacktop into the flat apron before the first raised stone.
   const drain = side => stations.filter(t => t >= start && t < nose)
-    .map(t => d => edge(t, side, d));
-  const rim = [...drain(-1), ...channel, ...drain(1).reverse()];
+    .map(t => ({ point: d => edge(t, side, d), width: channelWidth(t, side) }));
+  const rim = [...drain(-1), ...channel.map(point => ({ point, width: gutter })), ...drain(1).reverse()];
   for (let i = 1; i < rim.length; i++) {
     const a = rim[i - 1], b = rim[i];
     const section = inset => {
-      const edge = [a(-inset), b(-inset), b(inset - gutter), a(inset - gutter)];
-      return west ? edge : edge.reverse();
+      const ring = [a.point(-inset), b.point(-inset), b.point(inset - b.width), a.point(inset - a.width)];
+      return west ? ring : ring.reverse();
     };
-    mass.loft(section(0), section(0.019), 0, 0.014, FRONTAGE.cornice, { cap: true });
+    // Back the entire taper with concrete, including the bevel.
+    // The constant-width kerb ribbon only covers the narrow ends.
+    const bed = section(0);
+    kerbs.shape(bed);
+    mass.loft(bed, section(0.019), 0, 0.014, FRONTAGE.cornice, { cap: true });
   }
   for (const side of [-1, 1]) {
     const reach = side > 0 ? start : west ? 6 : 7;
-    const line = stations.filter(t => t >= reach).map(t => d => edge(t, side, d));
+    const bankStations = stations.filter(t => t >= reach);
+    const line = bankStations.map(t => d => edge(t, side, d));
     line.push(...shoulder(side).slice(1));
     const turn = side > 0 ? tip.slice(0, 9) : tip.slice(8).reverse();
-    sidewalkCurb(mass, line, 0.32);
+    if (side > 0) {
+      // Drop the podium bank between the two tapers. A flush sill
+      // fills the break without extending a kerb across the opening.
+      const low = bankStations.findIndex(t => layBy(t) === 1);
+      const high = bankStations.findLastIndex(t => layBy(t) === 1);
+      sidewalkCurb(mass, line.slice(0, low + 1), 0.32);
+      sidewalkCurb(mass, line.slice(high), 0.32);
+      const sill = line.slice(low, high + 1);
+      walks.shape([...sill.map(p => p(0)), ...sill.reverse().map(p => p(0.32))]);
+    } else sidewalkCurb(mass, line, 0.32);
     // Only the flush gutter and border turn the corner. Leave the
     // end of the landing open across the full pedestrian desire line.
     line.push(...turn.slice(1));

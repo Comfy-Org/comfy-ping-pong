@@ -121,7 +121,7 @@ function parkingRoof(mass, ring, side, top, rise, city) {
 
   // Lay out the pairs back to back with a drive aisle between rows.
   // Both short ends stay clear of the stairs and the ramp outlets.
-  const rows = city ? [1, 12.5, 17.6, 36.8, 41.9, 53.4] : [1, 20.4];
+  const rows = city ? [1, 12.5, 17.6, 36.8, 41.9, 53.4] : [setback + 0.75, 20.4];
   const spaces = Math.floor((w - 13) / 2.65);
   for (const d of rows) {
     for (let j = 0; j <= spaces; j++) {
@@ -181,10 +181,102 @@ function stairWing(mass, formwork, f, l, r, podium, rise, top) {
   band(l - 0.12, r + 0.12, head - 0.25, head, 0.56, precast, -0.48);
 }
 
+// The smaller deck faces Boush broadside. Pull the open spans back
+// between two brick end bays, including the actual floor and roof edges.
+const setback = 1.35;
+function quaySlabs(ring, { length: w, point }) {
+  const l = w / 6, r = w - l;
+  return [...ring.slice(0, 10), point(l), point(l, -setback),
+    point(r, -setback), point(r), ...ring.slice(10)];
+}
+
+function quayBays(mass, bricks, formwork, f, along, podium, rise, top) {
+  const { length: w, point, band } = f;
+  const spans = along ? 6 : 1, pitch = w / spans;
+  const brick = masonry[0];
+  function skin(batch, l, r, low, high, depth, tone) {
+    brickFace(batch, point(l, depth), point(r, depth), high, tone, low,
+      { rise: low, offset: l, scale: batch === bricks ? 1 : 1.6 });
+  }
+  for (let j = 0; j <= spans; j++) {
+    const x = j * pitch, end = j <= 1 || j >= spans - 1;
+    const half = end ? 0.61 : 0.35;
+    // Carry the long elevation past the return so the two plinths
+    // meet outside the mapped corner. Stop coping inside each pier.
+    const lap = along ? 0.2 : 0;
+    const l = Math.max(-lap, x - half), r = Math.min(w + lap, x + half);
+    const out = end ? 0.15 : -setback + 0.24;
+    const head = top + (end ? 1.66 : 1.13);
+    const back = j === 0 || j === spans ? -0.61 : -1.98;
+    band(l, r, 0, head, out, end ? brick : precast, back);
+    skin(end ? bricks : formwork, l, r, 0.48, head, out, end ? brick : precast);
+    band(l, r, 0, 0.48, out + 0.04, slate, out - 0.18);
+    band(l - 0.06, r + 0.06, head, head + 0.18, out + 0.08, lintel, back - 0.06);
+    if (along && j > 0 && j < spans) {
+      // Beams span from the outside piers back to the inner aisle.
+      band(l, r, 0, top, -6.6, precast, -7.21);
+      for (let k = 0; k <= 3; k++) {
+        const y = podium + k * rise;
+        band(l, r, y - 0.81, y - 0.39, -1.94, cornice, -8.4);
+      }
+    }
+  }
+  for (let j = 0; j < spans; j++) {
+    const end = j === 0 || j === spans - 1;
+    const l = j * pitch + 0.3, r = (j + 1) * pitch - 0.3;
+    const d = end ? 0 : -setback;
+    for (let k = -1; k <= 3; k++) {
+      const y = k < 0 ? 0.075 : podium + k * rise;
+      const low = k < 0 ? y : y - 0.43;
+      const sill = y + (end ? (k === 3 ? 1.42 : 0.77) : 0.43);
+      band(l, r, low, sill, d + 0.04, end ? brick : precast, d - 0.34);
+      skin(end ? bricks : formwork, l, r, low, sill, d + 0.04, end ? brick : precast);
+      band(l, r, sill, sill + 0.13, d + 0.11, lintel, d - 0.4);
+      if (end && k === 3) continue;
+      // Open metal guards sit behind the coping, clear of the masonry.
+      for (const h of end ? [1.13] : [0.83, 1.13]) {
+        band(l, r, y + h, y + h + 0.07, d - 0.12, silver, d - 0.2);
+      }
+      for (let i = 1; i < 4; i++) {
+        const a = l + pitch * i / 4;
+        band(a - 0.04, a + 0.04, sill + 0.13, y + 1.13, d - 0.12, silver, d - 0.2);
+      }
+    }
+  }
+}
+
+// The inset ends face the two paths off the main walk. Carry the
+// stair glazing past the roof slab to a hipped metal lantern.
+function quayStair(mass, bricks, glass, f, podium, rise, top) {
+  const { length: w, point, band, rect } = f;
+  const high = top + 3.48;
+  band(0, w, 0, high, 0, recess, -0.46);
+  for (const l of [0, w - 0.91]) {
+    band(l, l + 0.91, 0, high, 0.18, masonry[0], -0.54);
+    brickFace(bricks, point(l, 0.18), point(l + 0.91, 0.18), high, masonry[0], 0, {});
+  }
+  lights(glass, f, 0.91, w - 0.91, 0.06, podium - 0.44, 4, bronze);
+  band(0.91, w - 0.91, 2.38, 2.5, 0.13, bronze);
+  for (const x of [w / 2 - 0.14, w / 2 + 0.14]) band(x - 0.03, x + 0.03, 0.87, 1.54, 0.16, silver, 0.06);
+  band(0.49, w - 0.49, podium - 0.46, podium - 0.19, 2.12, FRONTAGE.patina);
+  for (let k = 0; k < 4; k++) {
+    const y = podium + k * rise;
+    lights(glass, f, 0.91, w - 0.91, y - 0.18, y + rise - 0.42, 4, bronze, k);
+  }
+  for (let i = 1; i < 4; i++) {
+    const a = 0.91 + (w - 1.82) * i / 4;
+    band(a - 0.055, a + 0.055, podium - 0.19, high, 0.26, bronze);
+  }
+  band(0, w, top + 2.94, high, -0.46, masonry[0], -5.48);
+  band(-0.35, w + 0.35, high, high + 0.25, 0.57, lintel, -5.84);
+  mass.loft(rect(-0.35, w + 0.35, 0.57, -5.84), rect(0.94, w - 0.94, -0.81, -4.46),
+    high + 0.25, high + 1.52, FRONTAGE.patina, { cap: true });
+}
+
 // The two parking buildings share an open section. Span each floor
 // between piers, with a deep setback to the dark core. The larger
 // structure has a stone shop base and a diagonal glazed stair tower.
-export function boushDeck(mass, formwork, glass, decks, { id, ring, top }) {
+export function boushDeck(mass, formwork, glass, decks, { id, ring, top }, bricks) {
   const city = id === 407402959;
   const floors = city ? 6 : 3;
   const podium = city ? 5.86 : 3.54;
@@ -197,22 +289,38 @@ export function boushDeck(mass, formwork, glass, decks, { id, ring, top }) {
   // Dark soffits and a floor just inside the open bays give the
   // leading edges depth even when outside the shadow camera.
   block(mass, ring, 0, 0.075, slate);
-  const slab = y => block(mass, ring, y - 0.39, y, recess);
-  for (let i = 0; i < floors; i++) slab(podium + i * rise);
   const side = city ? face(mass, ring[3], ring[4]) : face(mass, ring[9], ring[10]);
-  parkingRoof(mass, ring, side, top, rise, city);
+  const slabs = city ? ring : quaySlabs(ring, side);
+  for (let i = 0; i < floors; i++) {
+    const y = podium + i * rise;
+    block(mass, slabs, y - 0.39, y, recess);
+  }
+  parkingRoof(mass, slabs, side, top, rise, city);
 
   around(mass, ring, (f, i) => {
+    if (!city && (i === 7 || i === 11)) return quayStair(mass, bricks, glass, f, podium, rise, top);
+    if (!city && i >= 8 && i <= 10) return quayBays(mass, bricks, formwork, f, i === 9, podium, rise, top);
     const { length: w, point, band } = f;
-    const tower = city ? i < 3 || i === 5 || i === 6 : i === 0 || i === 6 || i === 7 || i === 11 || i === 12;
+    const tower = city ? i < 3 || i === 5 || i === 6 : i === 0 || i === 6 || i === 12;
     const stoneBase = city ? stone : cornice;
     const corner = city && i < 3;
     const high = corner ? top + 4.28 : tower ? top + 2.94 : top + 0.92;
     if (tower) {
       // Close the tower faces to the depth of the return walls.
       band(0, w, 0, podium, 0, stoneBase, -0.52);
-      band(0, w, podium, top, 0, wall, -0.52);
-      brickFace(formwork, point(0), point(w), high, corner ? FRONTAGE.exchangeStone : wall, podium);
+      const n = corner ? (i === 1 ? 3 : 2) : Math.max(1, Math.round(w / 4));
+      const cladding = city ? (corner ? FRONTAGE.exchangeStone : wall) : masonry[0];
+      band(0, w, podium, top, 0, city ? wall : cladding, -0.52);
+      brickFace(city ? formwork : bricks, point(0), point(w), high, cladding, podium);
+      if (!city) {
+        band(0, w, podium - 0.32, podium, 0.14, lintel, -0.23);
+        for (let j = 1; j < n; j++) {
+          const x = w * j / n;
+          band(x - 0.26, x + 0.26, podium, high - 0.39, 0.19, masonry[0]);
+          brickFace(bricks, point(x - 0.26, 0.19), point(x + 0.26, 0.19),
+            high - 0.39, masonry[0], podium, { offset: x - 0.26 });
+        }
+      }
       if (corner) {
         band(0, w, podium - 0.51, podium, 0.33, precast, -0.32);
         band(0, w, 3.52, 3.68, 0.16, bronze);
@@ -221,7 +329,6 @@ export function boushDeck(mass, formwork, glass, decks, { id, ring, top }) {
           band(0.46, w - 0.46, 3.52, 3.77, 1.62, FRONTAGE.patina, -0.14);
         }
       }
-      const n = corner ? (i === 1 ? 3 : 2) : Math.max(1, Math.round(w / 4));
       for (let j = 0; j < n; j++) {
         const l = j * w / n, r = (j + 1) * w / n;
         const door = corner && i === 1 && j === 1;
