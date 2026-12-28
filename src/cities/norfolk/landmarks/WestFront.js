@@ -4,7 +4,8 @@ import { yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
 import { llewellynBay } from './BoulevardShops.js';
 import { parkAwning, shopDoor, shopLight, shopSash } from './FarragutShops.js';
 import { dukeCourt, dukeReturn, fusionFront, fusionLevels } from './Fusion.js';
-import { belmontBay, deckGuard, dukeBay, dukeRoof } from './WestApartments.js';
+import { belmontDeck } from './BelmontDeck.js';
+import { belmontBay, dukeBay, dukeRoof } from './WestApartments.js';
 import { hallPorch, hallWindow, studioBay, studioFrame, studioScreen } from './WestCivic.js';
 import { corniceDrops, mewsBay, rowLight, sillBox, workshopBay, yarmouthWall } from './Yarmouth.js';
 import { historicWindow, houseEntry } from './WestHouses.js';
@@ -171,22 +172,6 @@ function apartments(mass, glass, f, id, h, front, edge) {
   if (belmont) band(0, w, h - dy - 0.06, h - dy + 0.07, 0.16, precast);
 }
 
-// Exposed concrete decks between the two brick apartment wings.
-function parking(f, h) {
-  const { length: w, panel, band } = f;
-  const n = Math.round(w / 7.5), pitch = w / n;
-  for (let i = 0; i < n; i++) {
-    const a = i * pitch, b = a + pitch;
-    for (let k = 0; k < 4; k++) {
-      const y = k * h / 4;
-      panel(a + 0.38, b - 0.38, y + (k || i !== 1 ? 1.04 : 0.04), y + 2.75, recess, 0.07, slate);
-      if (k || i !== 1) deckGuard(f, a + 0.38, b - 0.38, y);
-      band(a, b, y + 2.78, y + 3.02, 0.19, cornice);
-    }
-    band(a, a + 0.34, 0, h - 0.21, 0.12, precast);
-  }
-}
-
 // A pale frame wraps the addition, turning the corner above the entry.
 function studio(mass, glass, f, i, w, front) {
   const { panel, band } = f;
@@ -299,7 +284,7 @@ export function westWall(mass, glass, f, id, i, h, front, home) {
     return;
   }
   if (home) house(mass, glass, f, id, i, h, front);
-  else if (id === 407401924) parking(f, h);
+  else if (id === 407401924) belmontDeck(glass, f, h, front);
   else if (id === 407401693) recreation(mass, glass, f, front, i);
   else if (id === 1180514589) studio(mass, glass, f, i, w, front);
   else if ([408753402, 407403056, 407401925, 1367399195, 1390753088, 1180514588].includes(id)) {
