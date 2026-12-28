@@ -1,4 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
+import { circle } from './MemorialDome.js';
 import { face } from './StreetFront.js';
 
 // Keep the fixtures within the square of the existing pier cap.
@@ -26,10 +27,87 @@ function gatePier(mass, { band, rect, panel }, x) {
   pier(1.95, 2, 0.027, t.tires);
 }
 
+// Bow the tops of the two iron returns down towards the lawn.
+// Keep the hinge straps and post caps within the width of the piers.
+function gateReturn(mass, f) {
+  const { band, rect, length } = f;
+  const end = length - 0.06, iron = t.paint[6];
+  const post = r => rect(length - r, length + r, r, -r);
+  band(end, length + 0.06, 0, 1.17, 0.06, iron, -0.06);
+  for (const y of [0.06, 1.11]) band(length - 0.084, length + 0.084, y, y + 0.066, 0.084, t.slate, -0.084);
+  mass.loft(post(0.09), post(0.034), 1.176, 1.252, iron, { cap: true });
+  for (const y of [0.16, 0.94]) {
+    band(0.16, end, y, y + 0.06, 0.036, iron, -0.036);
+    band(0.16, 0.3, y - 0.045, y + 0.105, 0.058, t.bronze, -0.058);
+  }
+  // Cut the same parabola at both edges of the rail so the iron
+  // stays a constant thickness as it levels out at the end post.
+  const run = end - 0.16;
+  const cut = h => end - run * Math.sqrt(Math.max(0, Math.min(1, h / 0.23)));
+  const section = h => rect(cut(h), cut(h - 0.06), 0.027, -0.027);
+  const heights = [0.001, 0.015, 0.03, 0.06, 0.064, 0.075, 0.09, 0.12, 0.16, 0.2, 0.23, 0.26, 0.289];
+  for (let i = 1; i < heights.length; i++) {
+    const a = heights[i - 1], b = heights[i];
+    mass.loft(section(a), section(b), 1.1 + a, 1.1 + b, iron, { soffit: i === 1, cap: i === heights.length - 1 });
+  }
+  for (let i = 1; i < 10; i++) {
+    const x = end - run * i / 10;
+    band(x - 0.021, x + 0.021, 0.12, 1.13 + 0.23 * (i / 10) ** 2, 0.021, iron, -0.021);
+  }
+}
+
+// Roll the metal lip back over a dished lining. Reverse the inner
+// faces so the inside of each basin is visible from the walk.
+function basin(mass, centre, r, y) {
+  const rim = radius => circle(centre, radius, 20);
+  mass.loft(rim(r * 0.59), rim(r), y - 0.129, y, t.patina, { soffit: true });
+  mass.block(rim(r + 0.008), { holes: [rim(r - 0.027).reverse()],
+    base: y, top: y + 0.023, tone: t.silver, roof: t.lintel, edges: false });
+  mass.loft(rim(0.049).reverse(), rim(r - 0.027).reverse(), y - 0.069, y, t.silver);
+  mass.loft(rim(0.049), rim(0.049), y - 0.08, y - 0.069, t.slate, { cap: true });
+}
+
+// Two heights on one post, with the dog's dish facing the lawn.
+// The pad sits in the pocket between the gate return and the fence.
+function fountain(mass, { point, band, rect }, { clay, paving }) {
+  const x = 7.86, d = -1.15;
+  clay.shape(rect(6.02, 9.52, -0.13, -2.96));
+  paving.trim.landing({ at: (t, s) => point(6.24 + t, -1.52 + s), length: 3.12, width: 2.56 });
+  const post = r => circle(point(x, d), r, 16);
+  mass.loft(post(0.258), post(0.258), 0, 0.064, t.slate, { cap: true });
+  mass.loft(post(0.217), post(0.145), 0.064, 0.19, t.patina, { cap: true });
+  mass.loft(post(0.134), post(0.134), 0.19, 0.87, t.patina, { cap: true });
+  for (const y of [0.2, 0.76]) mass.loft(post(0.149), post(0.149), y, y + 0.036, t.slate, { cap: true });
+  band(x - 0.074, x + 0.074, 0.112, 0.188, d - 0.12, t.patina, d - 0.63);
+  basin(mass, point(x, d - 0.56), 0.245, 0.291);
+  basin(mass, point(x, d), 0.269, 0.954);
+  // A short feed over the low bowl, below the two push plates.
+  band(x - 0.036, x + 0.036, 0.37, 0.429, d - 0.12, t.patina, d - 0.414);
+  band(x - 0.026, x + 0.026, 0.335, 0.371, d - 0.35, t.silver, d - 0.401);
+  // Bubbler and shield on the upper lip.
+  band(x - 0.045, x + 0.045, 0.95, 1.047, d + 0.26, t.slate, d + 0.154);
+  band(x - 0.028, x + 0.028, 1.012, 1.039, d + 0.168, t.silver, d + 0.085);
+  for (const y of [0.48, 0.635]) {
+    band(x - 0.064, x + 0.064, y, y + 0.108, d - 0.112, t.slate, d - 0.154);
+    band(x - 0.046, x + 0.046, y + 0.019, y + 0.089, d - 0.154, t.silver, d - 0.168);
+  }
+}
+
+// Two benches share a brick terrace with a clipped hedge between
+// their backs. Stop the stone edging before the adjacent tree wells.
+function terrace({ point }, a, b, { clay, gardens, paving }) {
+  const l = a - 1.89, r = b + 1.89;
+  clay.shape([point(l, -0.28), point(r, -0.28), point(r, -2.28),
+    point(r - 0.68, -2.96), point(l + 0.68, -2.96), point(l, -2.28)]);
+  gardens.bed(point(a + 1.69, -1.06), point(b - 1.69, -1.06));
+  paving.sill(point(l + 1.35, -2.96), point(r - 1.35, -2.96));
+}
+
 // The small lawn and dog run at York and Duke. The park outline and
 // the curved sidewalk are mapped separately. Fit the garden furniture
 // to an inset of the lawn, leaving the entire public walk outside it.
-export function farragutPark(plan, mass, trees, clay) {
+export function farragutPark(plan, mass, trees, surfaces) {
+  const { clay, paving } = surfaces;
   const { ring } = plan.areas.find(a => a.id === 1055968671);
   const inset = ring.map(([x, z]) => [-469 + (x + 469) * 0.92, 132 + (z - 132) * 0.92]);
   const side = i => face(mass, inset[i], inset[(i + 1) % inset.length]);
@@ -58,23 +136,36 @@ export function farragutPark(plan, mass, trees, clay) {
     const f = side(i), w = f.length;
     if (i !== 2 && i !== 7) return fence(f, 0, w);
     const mid = w / 2;
-    clay.ribbon([f.point(mid, 2.25), f.point(mid, -2.7)], 2.35, false);
+    const at = (x, d) => f.point(mid + x, d);
+    clay.shape([at(-1.175, 2.25), at(1.175, 2.25), at(1.175, -1.91), at(1.93, -2.66),
+      at(1.93, -3.28), at(-1.93, -3.28), at(-1.93, -2.66), at(-1.175, -1.91)]);
+    paving.sill(at(-0.84, -0.16), at(0.84, -0.16));
+    paving.sill(at(-1.93, -3.28), at(1.93, -3.28));
     fence(f, 0, mid - 1.05);
     fence(f, mid + 1.05, w);
     for (const s of [-1, 1]) {
       const x = mid + s * 1.05;
       const p = d => f.point(x, d);
-      fence(face(mass, p(0), p(-1.8)), 0, 1.8);
+      gateReturn(mass, face(mass, p(0), p(-1.8)));
       gatePier(mass, f, x);
-      f.band(x - 0.06, x + 0.06, 0, 1.19, -1.74, iron, -1.86);
     }
   });
+
+  // Stay behind the curve of the public sidewalk and outside the
+  // flared brick landing at each entrance.
+  for (const i of [1, 3, 7]) {
+    const { point, length } = side(i);
+    const end = i === 7 ? length / 2 - 1.64 : length - 0.24;
+    surfaces.gardens.bed(point(0.24, -0.96), point(end, -0.96));
+  }
+  fountain(mass, side(7), surfaces);
+  terrace(side(8), 9, 20, surfaces);
+  terrace(side(9), 12, 22, surfaces);
 
   // Face the slatted benches into the lawn. Keep the middle free
   // for play and place the trunks clear of the seating aprons.
   for (const [i, d] of [[8, 9], [8, 20], [9, 12], [9, 22]]) {
-    const { band, point, rect } = side(i);
-    clay.ribbon([point(d - 1.57, -1.33), point(d + 1.57, -1.33)], 1.82, false);
+    const { band, rect } = side(i);
     for (const x of [d - 0.86, d + 0.86]) {
       // Splayed cast feet, a rounded arm and a raked back upright.
       const strap = z => rect(x - 0.039, x + 0.039, z + 0.035, z - 0.035);
@@ -104,10 +195,6 @@ export function farragutPark(plan, mass, trees, clay) {
   const grove = [[-481.3, 124], [-463, 122.8], [-455.5, 129.7], [-468.4, 142.6], [-475.7, 138.9]];
   grove.forEach((at, i) => {
     trees.push({ at, id: -1055968671 - i, size: 1.04 + (i % 3) * 0.1, spreading: true });
-    const bed = Array.from({ length: 16 }, (_, j) => {
-      const a = j * Math.PI / 8;
-      return [at[0] + 1.24 * Math.cos(a), at[1] + 1.24 * Math.sin(a)];
-    });
-    mass.block(bed, { top: 0.025, tone: t.bronze, roof: t.bronze, edges: false });
+    mass.block(circle(at, 1.24, 16), { top: 0.025, tone: t.bronze, roof: t.bronze, edges: false });
   });
 }

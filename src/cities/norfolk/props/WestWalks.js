@@ -360,7 +360,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   }
   crossingBed.ribbon([[-417.8, 166.45], ...b.slice(0, 7), [-562, 237.76]], street.width, false);
   crossingBed.ribbon(york.pts.slice(1), york.width, false);
-  farragutPark(plan, mass, trees, clay);
+  farragutPark(plan, mass, trees, { clay, gardens, paving });
   const { trim, drains, plates } = paving;
   return { clay, setts, tables, trim, drains, plates };
 }
