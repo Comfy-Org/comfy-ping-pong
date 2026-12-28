@@ -7,6 +7,14 @@ const RUN = 8;
 const RUNS_PER_BLOCK = 8;
 const BLOCK = RUN * RUNS_PER_BLOCK;
 
+// A custom view can start a nested update. Only lend an idle list, and
+// grow it on demand when a larger batch first needs shadow-only slots.
+function takeCasters(scratch, capacity) {
+  const list = scratch.casters;
+  scratch.casters = null;
+  return list && list.length >= capacity ? list : slotArray(capacity);
+}
+
 // The camera and shadow passes often draw the entire packed batch.
 // Compare the live count so a temporary trim is still restored.
 function setCount(mesh, count) {
@@ -88,14 +96,15 @@ function shadowPrefix(shadow, count, slots, boxes, runs) {
  * Plain leaf batches are hidden while empty. Keep their visibility,
  * children and render hooks fixed after installation.
  * Instance indices can change, so keep picking and collisions independent.
+ * Pass the same scratch object to share a temporary caster list across roots.
  */
-export function staticInstances(root, lod, perPass) {
+export function staticInstances(root, lod, perPass, scratch = {}) {
   root.updateWorldMatrix(true, true);
   const batches = [];
   const transform = new Matrix4();
   let instanceSphere;
   let preparedView, preparedRevision;
-  let shadowCapacity = 0, shadowOnly;
+  let shadowCapacity = 0;
   root.traverse(mesh => {
     if (!mesh.isInstancedMesh || !mesh.count || mesh.morphTexture) return;
     if (mesh.material.transparent || Array.isArray(mesh.material)) return;
@@ -198,6 +207,7 @@ export function staticInstances(root, lod, perPass) {
     // Ground-only callers can omit Y even when the same manifest serves a flying camera.
     const y = lod?.includeHeight && Number.isFinite(position?.y) ? position.y : null;
     const clip = clipperFor(view), clipSun = clipperFor(shadow);
+    let shadowOnly;
     for (const batch of batches) {
       const { mesh, colors, boxes, runs, blocks } = batch;
       let { levels, pending } = batch;
@@ -290,8 +300,8 @@ export function staticInstances(root, lod, perPass) {
           }
           if (hit < 0 && batch.pass) {
             // The tail is copied into this batch's slots before the next
-            // batch starts. Allocate one scratch list on first use per root.
-            shadowOnly ??= slotArray(shadowCapacity);
+            // batch starts. No other root needs these IDs after this update.
+            shadowOnly ??= takeCasters(scratch, shadowCapacity);
             shadowOnly[casters++] = i;
           } else place(batch, count++, i);
         }
@@ -327,6 +337,8 @@ export function staticInstances(root, lod, perPass) {
         if (colors) queueUpload(mesh.instanceColor, batch.first, batch.end);
       }
     }
+    // A nested update may already have returned a larger list.
+    if (shadowOnly && shadowOnly.length > (scratch.casters?.length ?? 0)) scratch.casters = shadowOnly;
     preparedView = revision === undefined ? undefined : view;
     preparedRevision = revision;
   };

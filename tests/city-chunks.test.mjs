@@ -424,6 +424,36 @@ test('shadow trims read the original prefix before and after the first slot move
   draw(slice(0, 50), [0, 10, 20, 30, 40, 50], 1);
 });
 
+test('shadow lists are shared between roots but stay private during nested updates', () => {
+  const scratch = {}, pass = { camera: new PerspectiveCamera() };
+  const row = count => {
+    const mesh = new InstancedMesh(new BoxGeometry(), undefined, count);
+    for (let i = 0; i < count; i++) mesh.setMatrixAt(i, new Matrix4().makeTranslation(i * 10, 0, 0));
+    return { mesh, update: staticInstances(mesh, null, true, scratch) };
+  };
+  const small = row(3), large = row(257);
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x, 1, 1));
+  small.update(slice(20), null, at(0), pass);
+  assert.equal(scratch.casters, undefined);
+  small.update(slice(0), slice(20), at(0), pass);
+  assert.equal(scratch.casters.length, 3);
+  large.update(slice(0), slice(2560), at(0), pass);
+  const list = scratch.casters;
+  assert.equal(list.length, 257);
+  small.update(slice(20), slice(0), at(0), pass);
+  assert.equal(scratch.casters, list);
+  const view = slice(20);
+  view.clipBox = (box, mask) => {
+    // The first caster is already queued when the second post is tested.
+    if (box.min.x === 9.5) large.update(slice(0), slice(2560), at(0), pass);
+    return view.intersectsBox(box) ? mask : -1;
+  };
+  small.update(view, slice(0), at(0), pass);
+  assert.equal(small.mesh.count, 2);
+  assert.equal(small.mesh.instanceMatrix.getComponent(1, 12), 0);
+  assert.equal(large.mesh.instanceMatrix.getComponent(1, 12), 2560);
+});
+
 test('CPU slot tables use the smallest width that holds the last source ID', () => {
   for (const [count, bytes] of [[1, 1], [256, 1], [257, 2], [65536, 2], [65537, 4]]) {
     const slots = slotArray(count);

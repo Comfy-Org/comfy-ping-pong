@@ -55,6 +55,7 @@ export class CityChunks {
   constructor(parent, manifest) {
     this.parent = parent;
     this.chunks = new Map();
+    this._instanceScratch = {};
     for (const entry of manifest) this._register(entry);
     this._manifestSize = this.chunks.size;
   }
@@ -174,9 +175,9 @@ export class CityChunks {
     // Only a size callback needs all tiers together for validation before attachment.
     const sizes = c.ranges && typeof c.rangeSize === 'function'
       ? batchSizes([group, mid, far], c.rangeFilter, c.rangeSize) : c.rangeSize;
-    installTier(this.parent, c, group, 'full', sizes);
-    if (mid) installTier(this.parent, c, mid, 'detail', sizes);
-    if (far) installTier(this.parent, c, far, 'detail', sizes);
+    installTier(this, c, group, 'full', sizes);
+    if (mid) installTier(this, c, mid, 'detail', sizes);
+    if (far) installTier(this, c, far, 'detail', sizes);
     if (c.ranges?.size === 0) c.ranges = null;
     c.result = result;
     // Builders can close over large, temporary geometry batches.
@@ -382,15 +383,15 @@ function show(c) {
   c.shown = next;
 }
 
-function installTier(parent, c, root, role, sizes) {
+function installTier(manager, c, root, role, sizes) {
   // World stats need the original visibility and instance counts before
   // culling starts. Leaf meshes and empty tier markers have no tree to walk.
   root.userData.cityChunkRole = role;
   if (root.children.length) root.traverse(rememberMesh);
   else rememberMesh(root);
   root.visible = false;
-  parent.add(root);
-  c.instances?.set(root, staticInstances(root, c.instanceLOD, c.perPass));
+  manager.parent.add(root);
+  c.instances?.set(root, staticInstances(root, c.instanceLOD, c.perPass, manager._instanceScratch));
   // addStatic already measured single batches. For mixed groups,
   // staticInstances just updated this tier's world matrices.
   if (c.ranges && !c.ranges.has(root)) {
