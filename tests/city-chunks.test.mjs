@@ -1751,6 +1751,51 @@ test('return hysteresis keeps searching past the nominal near boundary for close
   assert.equal(row.geometry, source);
 });
 
+test('a fixed camera keeps its LOD until a shadow-only instance needs more detail', () => {
+  const source = panel(), row = new InstancedMesh(source, undefined, 3);
+  for (const [i, z] of [-15, 7, 40].entries()) row.setMatrixAt(i, new Matrix4().makeTranslation(0, 0, z));
+  const update = staticInstances(row, { midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3 }, true);
+  const view = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-2, 2, 2, -2, 1, 50));
+  const pass = { view, visibilityRevision: 0, cameraChangedAt: 1 };
+  let reads = 0;
+  const position = { x: 0, get z() { reads++; return 0; } };
+  const draw = z => {
+    const shadow = new Box3(new Vector3(-1, -1, z - 1), new Vector3(2, 2, z + 1));
+    pass.visibilityRevision++;
+    reads = 0;
+    update(view, shadow, position, pass);
+    return reads;
+  };
+  assert.equal(draw(30), 1);
+  const mid = row.geometry;
+  assert.notEqual(mid, source);
+  assert.equal(draw(31), 0, 'no new caster and no repeated camera distances');
+  assert.equal(draw(7), 1, 'only the new caster needs a distance check');
+  assert.equal(row.geometry, source, 'the caster reaches the exact return boundary');
+  draw(30);
+  assert.equal(row.geometry, mid, 'losing the close caster restores the camera tier');
+  assert.equal(draw(40), 1);
+  assert.equal(row.geometry, mid);
+});
+
+test('losing a distant shadow run leaves the coarsest camera tier unchanged', () => {
+  const row = new InstancedMesh(panel(), undefined, 16);
+  for (let i = 0; i < row.count; i++) row.setMatrixAt(i, new Matrix4().makeTranslation(0, 0, i < 8 ? -30 : 40));
+  const update = staticInstances(row, { midAt: 10, farAt: 20, hysteresis: 2 }, true);
+  const view = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-2, 2, 2, -2, 1, 50));
+  const pass = { view, visibilityRevision: 1, cameraChangedAt: 1 };
+  const shadow = new Box3(new Vector3(-1, -1, 39), new Vector3(2, 2, 41));
+  update(view, shadow, at(0), pass);
+  assert.equal(row.count, 16);
+  const far = row.geometry;
+  pass.visibilityRevision++;
+  let reads = 0;
+  update(view, shadow.makeEmpty(), { x: 0, get z() { reads++; return 0; } }, pass);
+  assert.equal(reads, 0);
+  assert.equal(row.geometry, far);
+  assert.equal(row.count, 8);
+});
+
 test('instance LOD reads the far boundary once on first submission and skips hidden batches', () => {
   const row = new InstancedMesh(panel(), undefined, 1);
   let reads = 0;
