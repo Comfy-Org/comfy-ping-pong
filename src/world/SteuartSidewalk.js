@@ -121,21 +121,36 @@ function steuartRoad(batch,ground,solid,curb,asphalt,concrete,walk){
     return [at(-.16,.004),at(-.026,.004),at(0,-.019),at(0,grade+.012),
       at(.33,grade+.004),at(.37,grade+.004),at(.37,grade)];
   }
-  // Keep the asphalt continuous through the parking bays to Howard.
-  // Meet both gutter pans at grade, leaving the loading bulb on a
-  // full road bed up to the first straight section beyond its taper.
-  // SFMTA street view toward Howard. A paler parking strip meets
-  // the dark through lane just beyond the ends of the diagonal stalls.
-  // Cut it along the actual gutter below, including the loading bulb.
+  // SFMTA Steuart two-way plan. The pale parking strip continues
+  // past the hotel. Narrow it from the angled bays to the parallel
+  // loading zone 50 feet north of Howard, within the surveyed curve.
   const parking=overlay.clone();
   parking.color.set('#c5c1ba');
   const pavingEnd=section[1][0],lane=4.08;
-  const laneEdge=u=>point(u,lane);
+  const parallel=L-50*.3048, taperStart=L-82*.3048;
+  const parkingWidth=u=>{
+    const t=THREE.MathUtils.clamp((u-taperStart)/(parallel-taperStart),0,1);
+    return lane-1.62*t*t*(3-2*t);
+  };
+  // Split the former single asphalt polygon at the stall tips. Keep
+  // the expansion joint flush so mesh and ground sample the same plane.
+  function parkingStrip(a,b,left,right){
+    const x=parkingWidth(a),y=parkingWidth(b);
+    ground.floor(parking,[point(a,left),point(b,right),point(b,y-.042),point(a,x-.042)],grade);
+    ground.floor(joints,[point(a,x-.042),point(b,y-.042),point(b,y),point(a,x)],grade);
+  }
+  // Split the straight edge at the exact stall transitions, retaining
+  // the existing stations and width of the curved sidewalk opposite.
+  for(const u of [taperStart,parallel]){
+    const i=section.findIndex(([x])=>x>u);
+    const [a,wa]=section[i-1],[b,wb]=section[i];
+    section.splice(i,0,[u,wa+(wb-wa)*(u-a)/(b-a)]);
+  }
   for(let i=1;i<section.length;i++){
     const [a,wa]=section[i-1],[b,wb]=section[i];
     const start=point(a,wa),end=point(b,wb);
-    const inner=a<pavingEnd ? lane : .38;
-    ground.floor(overlay,[point(a,inner),point(b,inner),point(b,wb-.37),point(a,wa-.37)],grade);
+    if(a>=pavingEnd)parkingStrip(a,b,.38,.38);
+    ground.floor(overlay,[point(a,parkingWidth(a)),point(b,parkingWidth(b)),point(b,wb-.37),point(a,wa-.37)],grade);
     // Use the back of the curb as the edge of the walk, so the flat
     // Annex slab cannot cover the sloping nose. Keep the joint at z=-78.
     const near=farEdge(a,wa),farSide=farEdge(b,wb);
@@ -163,10 +178,7 @@ function steuartRoad(batch,ground,solid,curb,asphalt,concrete,walk){
   const edge=[[0,0],...bulb,[pavingEnd,0],[L,0]];
   for(let i=1;i<edge.length;i++){
     const [a,d]=edge[i-1],[b,e]=edge[i];
-    if(b<=pavingEnd){
-      ground.floor(parking,[point(a,d+.38),point(b,e+.38),point(b,lane-.042),point(a,lane-.042)],grade);
-      ground.floor(joints,[point(a,lane-.042),point(b,lane-.042),laneEdge(b),laneEdge(a)],grade);
-    }
+    if(b<=pavingEnd)parkingStrip(a,b,d+.38,e+.38);
     if(d||e){
       // A broad stone top falls to a rounded lip over a dark riser.
       // Both tapers meet the existing straight curb at the same grade.
@@ -192,11 +204,24 @@ function steuartRoad(batch,ground,solid,curb,asphalt,concrete,walk){
   batch.strip(joints,edge.map(([u,d])=>point(u,d+.39)),.055,grade+.001);
   // The proposal flips the diagonal stalls to face north. Measured in
   // feet from Mission, the 55 ft loading break and hydrant stay unmarked.
-  for(const [start,count] of [[16,6],[143,10],[282,12]]){
+  for(const [start,count] of [[16,6],[143,10],[282,14]]){
     for(let i=0;i<=count;i++){
       const u=(start+12*i)*.3048;
       batch.strip(paint,[point(u,.48),point(u+3.18,3.66)],.093,grade+.008);
     }
+  }
+  // Leave both red zones open. The final pair of angled spaces
+  // ends at the blend into the parallel strip.
+  for(const feet of [82,72,62]){
+    const u=L-feet*.3048;
+    const tip=parkingWidth(u)-.34;
+    batch.strip(paint,[point(u,.48),point(u+tip-.48,parkingWidth(u+tip-.48)-.34)],.09,grade+.008);
+  }
+  // Two parallel stalls inside the 48 ft commercial zone. End the
+  // corner-side marking before the pedestrian landing.
+  for(const feet of [2,26,50]){
+    const u=L-feet*.3048;
+    batch.strip(paint,[point(u,.48),point(u,2.32)],.09,grade+.008);
   }
   const centre=solid('#caa951');
   for(const offset of [-.1,.1]){
@@ -308,17 +333,41 @@ export function buildSteuartSidewalk(batch, ground, wall, solid, concrete, site)
   // even where the paint changes partway across a precast curb block.
   const loading=227*.3048, hydrant=263*.3048, resume=282*.3048;
   const white=solid('#dddcd5'), red=solid('#9a4137');
+  const breaks=[loading,hydrant,resume,shopStart,shopEnd,
+    ...[97,82,62,50,2].map(ft=>curbLine.length-ft*.3048)].sort((a,b)=>a-b);
   for (let i=0; i<count; i++) {
     let start=i*pitch+.009, end=(i+1)*pitch-.009;
     if(start<bulbStart)end=Math.min(end,bulbStart);
     else start=Math.max(start,bulbEnd);
     if(end<=start)continue;
-    curbLine.box(stone,start,end,-.17,-.018,-.22,0);
-    curbLine.box(stone,start,end,-.018,.008,-.22,-.024);
-    const cuts=[start,...[loading,hydrant,resume,shopStart,shopEnd].filter(u=>u>start && u<end).sort((a,b)=>a-b),end];
+    const rounded=start>=resume;
+    if(!rounded){
+      curbLine.box(stone,start,end,-.17,-.018,-.22,0);
+      curbLine.box(stone,start,end,-.018,.008,-.22,-.024);
+    }
+    const cuts=[start,...breaks.filter(u=>u>start && u<end),end];
     for(let k=1;k<cuts.length;k++){
       const a=cuts[k-1],b=cuts[k],u=(a+b)/2;
-      const color=u>=loading && u<resume ? (u<hydrant?white:red) : (u>=shopStart && u<shopEnd?yellow:null);
+      const feetToHoward=(curbLine.length-u)/.3048;
+      const commercial=feetToHoward>=2 && feetToHoward<50;
+      const restricted=(feetToHoward>82 && feetToHoward<97) || (feetToHoward>50 && feetToHoward<62);
+      const color=u>=loading && u<resume ? (u<hydrant?white:red)
+        : restricted ? red : commercial || (u>=shopStart && u<shopEnd) ? yellow : null;
+      if(rounded){
+        // Roll the cap down to the gutter along the hotel and loading
+        // bays. The curb colour follows the stone around the radius.
+        const profile=u=>[[-.22,0],[-.15,.008],[-.031,.008],[-.011,.003],
+          [0,-.012],[0,-.036],[0,-.079],[0,-.17]].map(([d,y])=>curbLine.point(u,y,d));
+        const l=profile(a),r=profile(b);
+        const lip=color||bevel;
+        [stone,lip,lip,lip,color||stone,color===yellow?stone:color||stone,stone].forEach((mat,j)=>
+          batch.quad(mat,l[j],r[j],r[j+1],l[j+1]));
+        for(const edge of [l,r]){
+          if(edge===l ? a!==start : b!==end)continue;
+          for(let j=1;j<edge.length-1;j++)batch.triangle(joint,edge[0],edge[j],edge[j+1]);
+        }
+        continue;
+      }
       batch.quad(color||bevel,curbLine.point(a,-.018,0),curbLine.point(b,-.018,0),
         curbLine.point(b,.008,-.024),curbLine.point(a,.008,-.024));
       if(color){

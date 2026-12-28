@@ -5,6 +5,7 @@ import { beam, turned } from './WaterfrontFixtures.js';
 // sidewalk, with their arcade supports behind the existing walking boundary.
 const arcade = 7.35;
 const terrace = 16.76;
+const officeTerrace = { left:.94, right:1.36, depth:2.62 };
 
 let aggregate;
 function facadeStone(solid) {
@@ -54,7 +55,23 @@ export function rinconPodium(batch, footprint, walls, solid, materials, roof, ot
   const side = faces.findIndex(w => w.tx < -.99 && w.origin[0] > -38 && w.origin[1] < -70);
   const end = side < 0 ? -1 : (side + faces.length - 1) % faces.length;
   if (side >= 0) upperRing[side][1] += 3.2;
-  const upper = walls(batch, upperRing);
+  // Three surveyed spans lead from the Howard corner to the Annex.
+  // Leave the tower bearing on its full plate. Cut the terrace into
+  // the longer office wing only, using one outline for roof and walls.
+  const wing = faces.findIndex(w => w.tx < -.99 && w.origin[1] < -70 && w.length > 24);
+  const roofRing = upperRing.slice();
+  if (wing >= 0) {
+    const w = faces[wing];
+    const plan = (u, d) => {
+      const [x,,z] = w.point(u, 0, d);
+      return [x,z];
+    };
+    const {left, right, depth} = officeTerrace;
+    roofRing.splice(wing+1, 0, plan(left, 0), plan(left, -depth),
+      plan(w.length-right, -depth), plan(w.length-right, 0));
+  }
+  const upper = walls(batch, roofRing);
+  const upperIndex = i => wing >= 0 && i > wing ? i+4 : i;
   const stone = facadeStone(solid);
   // Pale honed panels pick up the sky on the shaded side of Howard.
   stone.emissiveMap=stone.map;
@@ -90,14 +107,24 @@ export function rinconPodium(batch, footprint, walls, solid, materials, roof, ot
   for (const [i, w] of faces.entries()) {
     const [x, z] = w.origin;
     // Include the first return at either end so the setbacks wrap the corners.
-    if (Math.max(x, x + w.tx * w.length) < -42) {
+    if (w.tx < -.99 && z < -70 && x < -42) {
+      steuartFrontage(w, m, i === wing);
+      if (i === wing) {
+        for (let j=0; j<5; j++) {
+          const face = upper[i+j];
+          if (j === 2) steuartBand(face, m, terrace, roof);
+          else coursed(face, m, 0, face.length, terrace, roof, -.52, 0, 6);
+        }
+      } else steuartBand(upper[upperIndex(i)], m, terrace, roof);
+    } else if (Math.max(x, x + w.tx * w.length) < -42) {
       otherFace(w);
     } else if (i === end || i === side) {
       const startsAtCorner = i === side;
+      const glassCorner = startsAtCorner ? 'left' : 'right';
       steuartArcade(base[i], m, startsAtCorner);
-      steuartBand(w, m, arcade, 12.44, startsAtCorner);
-      steuartBand(w, m, 12.44, terrace, startsAtCorner);
-      steuartBand(upper[i], m, terrace, roof, startsAtCorner);
+      steuartBand(w, m, arcade, 12.44, glassCorner);
+      steuartBand(w, m, 12.44, terrace, glassCorner);
+      steuartBand(upper[upperIndex(i)], m, terrace, roof, glassCorner);
     } else if (i === spearEnd || i === corner) {
       const spear = i === spearEnd;
       cornerArcade(base[i], m, spear);
@@ -112,13 +139,13 @@ export function rinconPodium(batch, footprint, walls, solid, materials, roof, ot
       arcadeBays(base[i], m);
       ribbon(w, m, arcade, 12.44);
       ribbon(w, m, 12.44, terrace);
-      ribbon(upper[i], m, terrace, roof);
+      ribbon(upper[upperIndex(i)], m, terrace, roof);
     }
   }
   batch.floor(materials.travertineShade, ring, arcade - .01);
   batch.floor(materials.trim, ring, terrace - .01);
-  if (corner < 0) batch.floor(m.trim, upperRing, roof);
-  else cornerRoof(batch, walls, upper, corner, m, roof);
+  if (corner < 0) batch.floor(m.trim, roofRing, roof);
+  else cornerRoof(batch, walls, upper, upperIndex(corner), m, roof);
 }
 
 // The Spear photograph shows the upper wing set back behind two
@@ -223,17 +250,20 @@ function coursed(w, m, a, b, y0, y1, back, front, rows) {
 // Turn the glazed bands around the Steuart corner. As on the photographed
 // Spear end, a stone insert breaks the shorter run and the glass meets at
 // a narrow metal post. Dimensions on this return are estimates.
-function steuartBand(w, m, bottom, top, startsAtCorner) {
+function steuartBand(w, m, bottom, top, glassCorner = null) {
+  const startsAtCorner = glassCorner === 'left';
   const L = w.length, depth = .26;
-  const a = startsAtCorner ? depth : .78, b = startsAtCorner ? L - .78 : L - depth;
+  // Only the two corner faces meet glass-to-glass. Close both jambs
+  // on the straight spans between the tower and the office wing.
+  const a = startsAtCorner ? depth : .78, b = L - (glassCorner === 'right' ? depth : .78);
   const sill = top - 2.55, head = top - .45;
   coursed(w, m, 0, L, bottom, sill, -.58, 0, 3);
   w.box(m.trim, 0, L, sill, sill+.09, -.58, .06);
   w.box(m.stone, 0, L, head, top, -.58, 0);
   w.box(m.dark, 0, L, head-.08, head, -.45, -.02);
   const lo = sill+.09, hi = head-.08;
-  if (startsAtCorner) w.box(m.stone, b, L, lo, hi, -.42, 0);
-  else w.box(m.stone, 0, a, lo, hi, -.42, 0);
+  if (glassCorner !== 'right') w.box(m.stone, b, L, lo, hi, -.42, 0);
+  if (!startsAtCorner) w.box(m.stone, 0, a, lo, hi, -.42, 0);
   const count = Math.round((b-a)/1.43);
   const row = bottom === arcade ? 2 : bottom === terrace ? 4 : 3;
   const at = j => a + (b-a)*j/count;
@@ -250,6 +280,61 @@ function steuartBand(w, m, bottom, top, startsAtCorner) {
   }
   w.box(m.frame, b-.033, b+.033, lo, hi, -.29, -.17);
   if (bottom === terrace) w.box(m.trim, 0, L, top-.09, top+.05, -.46, .045);
+}
+
+// Steuart view toward Howard (SFMTA two-way study) and the Howard
+// corner photo. Continue the pale stone courses and dark window strips
+// over a two-storey recess. Bay spacing and terrace depth are estimates.
+function steuartFrontage(w, m, office) {
+  const L = w.length, bays = Math.max(1, Math.round(L/5.2));
+  const pier = 1.08, pitch = (L-pier)/bays;
+  for (let i=0; i<=bays; i++) {
+    const u = i*pitch;
+    w.box(m.pierStone, u, u+pier, -.08, arcade, -1.28, 0);
+    w.box(m.travertineShade, u, u+pier, -.08, .46, -1.33, .035);
+    if (i === bays) break;
+    const a = u+pier, b = u+pitch;
+    // The central doors step behind the display glazing. Full-height
+    // stone reveals return to the clerestory on either side.
+    const entrance = office && i === Math.floor(bays/2);
+    const depth = entrance ? -2.72 : -1.78;
+    for (const edge of [a,b]) {
+      const x = edge === a ? a-.16 : b;
+      w.box(m.pierStone, x, x+.16, -.04, arcade, depth-.08, -1.27);
+    }
+    w.box(m.dark, a,b, -.08, entrance ? .045 : .35, depth-.12, depth+.12);
+    w.box(m.dark, a,b, 3.36,3.51, depth-.12, -.67);
+    coursed(w, m, a,b, 3.51,4.74, depth-.12, -.72, 2);
+    w.box(m.frame, a,b, 4.74,4.84, -1.92, -.66);
+    for (const [lo,hi,d,row] of [[entrance ? .045 : .35,3.36,depth,0],[4.84,arcade,-1.78,1]]) {
+      m.glazing.addPanel(w, [a,b], [lo,hi], {
+        depth:d, columns:[4*i,4*i+4], rows:[row,row+1],
+        filter:row ? [.21,.16,.11] : [.32,.245,.145], blindDrop:0,
+        interiorGlow:entrance && !row ? .038 : 0,
+      });
+      for (let j=0; j<=4; j++) {
+        const x = a+(b-a)*j/4;
+        w.box(m.frame, x-.036,x+.036, lo,hi, d-.04,d+.095);
+      }
+    }
+    w.box(m.frame, a,b, 2.65,2.76, depth-.06,depth+.13);
+    if (entrance) {
+      const mid = (a+b)/2;
+      w.box(m.travertineShade, a, b, -.09, .008, depth, 0);
+      w.box(m.frame, a, b, .04, .22, depth, depth+.09);
+      for (const x of [mid-.11, mid+.11])
+        w.box(m.trim, x-.025, x+.025, .83, 1.62, depth, depth+.16);
+    }
+  }
+  steuartBand(w, m, arcade, 12.44);
+  steuartBand(w, m, 12.44, terrace);
+  if (office) {
+    // Cut the roof itself back behind the parapet, with a low stone
+    // wall and folded coping enclosing the exposed terrace slab.
+    const {left, right} = officeTerrace;
+    w.box(m.stone, left, L-right, terrace-.01, terrace+.76, -.34, 0);
+    w.box(m.trim, left-.05, L-right+.05, terrace+.76, terrace+.88, -.4, .06);
+  }
 }
 
 // Set both storefronts behind one full-height stone pier. Keep every
