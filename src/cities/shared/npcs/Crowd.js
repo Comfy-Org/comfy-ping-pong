@@ -116,7 +116,9 @@ import { wet, FUNNEL } from './WalkGraph.js';
  * where someone waiting for whoever was coming stopped, to be squeezed past where they stood.
  * And two each in a narrow place of their own, with room between the two, haven't met in one:
  * they walk on to the room, and whoever's out into it first waits there for the other. (Taken
- * for met in the middle, one of them was sent back.)
+ * for met in the middle, one of them was sent back.) Nor have two who are level with each
+ * other at the mouth of one, a step into it and a step from out of it, and clear of each other
+ * across the path (`LEVEL`): they're by each other, in the room there is there.
  * The slant is counted along one stretch of the way at a time: round a corner the next stretch
  * lies another way, and its sides aren't to be set against this one's. And it makes a place to
  * wait before only for someone with somewhere to wait: with no place short of it wide enough to
@@ -134,7 +136,12 @@ import { wet, FUNNEL } from './WalkGraph.js';
  * of the narrow place isn't through the joining. (While that one's walking. Stood there, they're
  * someone standing, as anyone is.) (And short of the joining is on the ground: someone cutting
  * the corner is past it by how far along their way they've come, and a step short of it where
- * they stand. `_joinAt`.) Nor is out of one narrow place into a pocket, with another to
+ * they stand. `_joinAt`.) Out of the narrow place is on the ground too: the point someone
+ * follows turns the corner a step ahead of them, and by that count they're out of it with a
+ * metre of it still to walk (`leaving`). Waited for till they're out of it where they stand,
+ * while they walk (stood there for the one who waits, they'd each be waiting for the other);
+ * and not stopped in it, or in the mouth of it, for someone coming across the joining, who
+ * may be coming to go in. Nor is out of one narrow place into a pocket, with another to
  * come through before the ways meet (`_beyond`): let go of there, the one waiting set off for the
  * nearer narrow place as the other came on into it, and the two met in the middle. Out of the
  * last of them, with room from there to the joining, they're someone to walk on and pass.
@@ -248,6 +255,8 @@ const MEETING = 2.5;
 const SHORT = 0.3;
 /** How long two stand face to face, neither with room to step further, before they go by shoulder first (s). */
 const STOOD = 0.5;
+/** This little ahead of me, someone coming the other way is level with me: beside me, going by, and not ahead to be met (m). */
+const LEVEL = 0.3;
 /**
  * How sharp a bend two coming opposite ways still pass at as they would on the straight, each
  * keeping to their side: one less the cosine of the turn, so 0 is straight on and 1 a square corner.
@@ -375,7 +384,7 @@ export class Crowd {
     a.lingerIn = this.linger > 0 ? (15 + 300 * roll(a)) / this.linger : Infinity;
     a.step = 0;
     a.turnTo = 1;
-    a.queued = a.yielding = a.giveWay = a.tight = a.kerb = a.beside = a.ends = false;
+    a.queued = a.yielding = a.giveWay = a.tight = a.leaving = a.kerb = a.beside = a.ends = false;
     a.roomRight = a.roomLeft = Infinity;
     a.company = 0;
     a.cared = false;
@@ -784,6 +793,14 @@ export class Crowd {
     const nth = this._nth;
     const wide = (this._across = this._wide(a, odo));
     return nth === this._nth ? Math.min(wide, this._right - left) : wide;
+  }
+
+  /** The width of one stretch of a way (`step`, as a person's plan has them), `s` metres along it the way it's walked. */
+  _roomOn(step, s) {
+    const { edge, dir } = step;
+    const sigma = clamp(s, 0, edge.len);
+    const w = this.graph.width(edge, dir > 0 ? sigma : edge.len - sigma, this._w);
+    return w.hi - w.lo;
   }
 
   /**
@@ -1222,7 +1239,9 @@ export class Crowd {
     // stood round a corner to go by and no more, would come on into it as I did. (Unless
     // they're giving way themselves: then it's mine, and one of us has to move.) Nothing but
     // room: they're someone to walk on and pass, and standing till they'd come all the way to
-    // where the ways meet is standing for nothing.
+    // where the ways meet is standing for nothing. (Out of it where they stand, that is, and not
+    // by the point they follow having turned the corner a step ahead of them, `leaving`: let go
+    // of then, I set off into the mouth of it with them a metre inside.)
     if (!person && a.shortFor === o.id && this._frame - a.shortAt <= 1 && a.shortJoin >= 0 && o.speed > 0.2 && !o.waiting && !o.queued) {
       const node = this.graph.nodes[a.shortJoin];
       const nx = node.x - o.x;
@@ -1231,7 +1250,7 @@ export class Crowd {
       const by = (dx * on.edge.ex + dz * on.edge.ez) * on.dir < -0.5;
       const from = nx * nx + nz * nz;
       const toward = nx * Math.sin(o.heading) + nz * Math.cos(o.heading) > 0;
-      if (!by && (o.tight ? toward : from < JOINING * JOINING || (toward && !o.yielding && this._beyond(a, o)))) {
+      if (!by && (o.tight ? toward : from < JOINING * JOINING || (toward && (o.leaving || (!o.yielding && this._beyond(a, o)))))) {
         a.top = 0;
         a.blocker = 1;
         a.yielding = true;
@@ -1395,8 +1414,13 @@ export class Crowd {
       const t = clamp(-(f * closing + side * across) / (closing * closing + across * across), 0, 2.5);
       const nearest = Math.hypot(f + closing * t, side + across * t);
       if (nearest >= 0.7) return; // (by before I'm there, or after)
-      // (Someone on their way over a road is never the one to wait, whichever side they're on.)
-      if (first < 0 || (!person && (a.crossing ? !o.crossing || side < 0 : !o.crossing && side < 0))) {
+      // (Someone on their way over a road is never the one to wait, whichever side they're on.
+      // Nor, of two who aren't, someone in a narrow place or on their way out of one, for
+      // someone who's not: stood there for whoever's coming across where it comes out, they're
+      // stood in the way of them if that's where they're going. Each waited for the other, at
+      // the mouth of it, till one went by shoulder first.)
+      const inIt = a.tight || a.leaving;
+      if (first < 0 || (!person && (a.crossing ? !o.crossing || side < 0 : !o.crossing && (inIt !== (o.tight || o.leaving) ? inIt : side < 0)))) {
         // Theirs to wait. (But not into them, if they haven't.)
         if (f > 0 && f < 0.6 && off < beside) this._behind(a, f, going, 0.55, who);
         return;
@@ -1466,7 +1490,14 @@ export class Crowd {
     // A narrow place between us: one at a time. Hard over to my own side, whichever of us it is.
     if (off >= 2.5) return; // (on some other path beside this one)
     a.shift = 9;
-    const theirs = person || o.tight;
+    // (In it: or a step from out of it with the point they follow round the corner already,
+    // `leaving`, for me to wait for if I'm not in it myself. In it myself, that's not someone
+    // met in the middle, for one of us to go back: they're on their way out, and it's mine to
+    // come through as they do, only not into them.)
+    // (While they're walking. Far off, where I wait nearer the corner, I can be what they've
+    // stopped for, a step short of the end of it: and waited for there, they stood for me and I
+    // for them till they gave it up and went back in. Stood, they're someone standing.)
+    const theirs = person || o.tight || (o.leaving && !a.tight && o.speed > 0.2);
     // Mine to come through (I'm in it and they're not; or neither is yet, and I'm the first of us),
     // and theirs to wait. But not into them, if where they've stood is in the way.
     if (a.tight ? !theirs : !theirs && this._prior(a, o)) {
@@ -1493,6 +1524,12 @@ export class Crowd {
     // Each in a narrow place of our own, and room between the two: we've not met in anything yet.
     // On, to the room: whoever's out into it first waits there for the other to come through.
     if (!person && f > a.pinchTo + 0.3) return;
+    // Level with me already and clear of me across the path, where I'm a step into it and
+    // they're a step from out of it: we're by each other, in the room there is at the mouth of
+    // it. Nobody's met in anything. (In it by the count, the two of us, for the half metre the
+    // widths are read off at: and the one just in was sent back the way they'd come, by someone
+    // going by beside them.)
+    if (!person && f < LEVEL && off >= beside) return;
     // Met in the middle of it. Shoulder first, if there's that much room…
     if (!person && Math.min(a.pinchW, o.w) >= SIDLE) {
       a.sidle = 0.4;
@@ -1784,6 +1821,11 @@ export class Crowd {
     a.tight = this._passable(a, here) < PASSING; // (by the room to pass in, which a slant leaves less of than the width)
     a.w = this._across;
     a.right = this._right;
+    // (On their way out of a narrow place, round a corner: the point they follow has turned it,
+    // and how far along their way they are goes with the point, on to where there's room. Where
+    // they stand is on the stretch before, a metre short of the end of it, with no room there
+    // yet. `leaving`: not in it by the count, and in it for anyone it matters to. See `_mind`.)
+    a.leaving = !a.tight && prior !== null && !round && a.on === prior && this._roomOn(prior, a.far) < PASSING;
     // (No further over than is nearly clear where they are themselves: the point they follow is
     // out of a gap before they are, and making straight for it would be into the end of a wall.)
     if (a.beside) {

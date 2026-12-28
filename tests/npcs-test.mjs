@@ -645,9 +645,11 @@ if (only.includes('norfolk')) {
         JSON.stringify(file),
       );
       // A narrow place that opens straight onto a joining of ways, and a way up to that joining
-      // round a corner from it. A crowd of its own for each meeting there: someone comes up round
-      // the corner to go in as someone comes out, who leaves by each of the other ways in turn
-      // (the way the first came, too). Near, and with the both of them kept at the far tier.
+      // round a corner from it (a sidewalk, or a crossing with no signal). A crowd of its own for
+      // each meeting there: someone comes up round the corner to go in as someone comes out, who
+      // leaves by each of the other ways in turn (the way the first came, too): the one coming
+      // out the nearer the joining of the two, by up to 2.5 m, or as much as 6 m the further.
+      // Near, and with the both of them kept at the far tier.
       const corner = await page.evaluate(() => {
         const p = game.explore.lobby.pedestrians;
         const { graph, obstacles } = p;
@@ -673,14 +675,14 @@ if (only.includes('norfolk')) {
             if (begins >= 0 && ends < 0) ends = k;
             if (begins < 0 || (ends - begins) * st < 1.5 || wide(0) < 0.56) continue;
             for (const A of node.edges) {
-              if (A === E || A.kind !== 'sidewalk' || A.gates.length || A.len < 2 || !graph.clear(A, obstacles, 0.28)) continue;
+              if (A === E || (A.kind !== 'sidewalk' && A.kind !== 'crossing') || A.gates.length || A.len < 2 || !graph.clear(A, obstacles, 0.28)) continue;
               const turn = (A.a === n ? 1 : -1) * (E.a === n ? 1 : -1) * (A.ex * E.ex + A.ez * E.ez);
               if (Math.abs(turn) > 0.5) continue; // (round a corner from it)
               out.places++;
               for (const T of [out.near, out.far])
                 for (const C of node.edges) {
                   if (C === E) continue;
-                  for (const lead of [0.5, 1.5, 2.5, 3.5, 4, 5, 6]) {
+                  for (const lead of [-2.5, -2, -1, 0, 0.5, 1.5, 2.5, 3.5, 4, 5, 6]) {
                     const crowd = new Crowd({ graph, obstacles, seed: 3, linger: 0, max: 6 });
                     const put = (first, next, back) => {
                       const dir = first.b === n ? 1 : -1; // (toward the joining)
@@ -697,7 +699,7 @@ if (only.includes('norfolk')) {
                     };
                     const back = Math.min(A.len - 0.3, 8);
                     const going = put(A, E, back);
-                    const coming = put(E, C, Math.min(E.len - 0.3, back + begins * st + lead));
+                    const coming = put(E, C, Math.max(0.3, Math.min(E.len - 0.3, back + begins * st + lead)));
                     if (!going || !coming) continue;
                     const frame = T === out.far ? { tierAt: () => 2 } : {};
                     let nearest = Infinity;
@@ -736,10 +738,16 @@ if (only.includes('norfolk')) {
       // go of and met in the middle of that. And one more, with the two arriving together: the
       // one along the narrow walk, with nowhere to stand aside, was told to wait, stopped a step
       // inside the narrow place, and had the right to it after all, by when the other was in it
-      // too. Nobody is sent back at either place now. A map with no such place passes.)
+      // too. Nobody is sent back at either place now. And where the one coming out is the nearer
+      // of the two, three more: the point they follow turned the corner ahead of them, and out of
+      // the narrow place by that count, a metre inside it, they stopped there for the other coming
+      // across the joining (brushed at 0.49 m, or by shoulder first), or the other was let go of
+      // into them (face to face, and one went back). And far off, one more by the crossing: level
+      // with the one coming out at the far mouth of it, and clear of them, the one who'd waited
+      // there was a step in and sent back. A map with no such place passes.)
       const short = (T) => T.runs >= 4 && T.brushed === 0 && T.nearest > 0.5 && T.stood === 0 && T.sidled === 0 && T.wentBack === 0 && T.gaveWay === 0 && T.jammed === 0 && T.late === 0;
       check(
-        '[norfolk] where a narrow place opens onto a joining of ways round a corner, whoever comes up to go in waits short of the joining for someone coming out: nobody is brushed, stands face to face, goes back or is sent back, near or far off',
+        '[norfolk] where a narrow place opens onto a joining of ways round a corner, whoever comes up to go in waits short of the joining for someone coming out, and whoever is coming out is not stopped in it: nobody is brushed, goes by shoulder first, stands face to face, goes back or is sent back, near or far off',
         corner.places === 0 || (short(corner.near) && short(corner.far)),
         JSON.stringify(corner),
       );

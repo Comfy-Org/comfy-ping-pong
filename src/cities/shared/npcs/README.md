@@ -81,6 +81,10 @@ Where there isn't room for two (`Crowd.js`):
 - **Met in the middle.** With 36 cm of room they turn shoulder first and go by slowly (`turn` on the
   person, which `Figure.js` draws). With less, the one who has come less far into it goes back out
   the way they came, and the other follows them through. A player is never the one to go back.
+  Two who are level at the mouth of a narrow place, one a step into it and the other a step from
+  out, and clear of each other across the path, haven't met in it (`LEVEL`): they're going by in
+  the room there is there. (In it by the count, both of them, for the half metre widths are read
+  off at: and the one just in was sent back by someone walking past beside them.)
 - **What counts as room for two.** Not the width alone. Each keeps to their own side, so the room
   two have to pass in is from one's side of the path where they are to the far side of it a step
   on, where the other is before they're by (`_passable`). Where the clear part of a path runs at a
@@ -120,6 +124,14 @@ Where there isn't room for two (`Crowd.js`):
   come: cutting the corner they're past it by that count while a step short of it where they
   stand (`_joinAt`), and went on to stand in the mouth of the narrow place. (Only where the narrow
   place opens onto the joining within a step or two. Set further back, there's room between.)
+  Out of the narrow place is on the ground as well. The point a person follows turns the corner
+  a step ahead of them, and by that count they're out of it with a metre of it still to walk
+  (`leaving` on the person). They're waited for till they're out of it where they stand: let go of
+  sooner, the one waiting set off into its mouth and the two stood face to face there till one
+  went back. Someone in a narrow place themselves doesn't take them for met in the middle, though:
+  they're a step from out, and nobody's sent back for that. And it's while they walk. If it's the
+  one waiting they've stopped for, a step short of the end, they're someone standing: waited for
+  still, each of the two stood for the other till the one coming out went back in.
   Round a corner to the right they don't step over: the right of their own
   stretch there is the mouth of the way the other is coming out of. Past where the ways meet
   already, the wait is at the last of the room, as it was.
@@ -137,7 +149,9 @@ Where there isn't room for two (`Crowd.js`):
   keeps right of the pair, and never goes round the far side of someone falling in. Where three
   can walk abreast nobody gives up going round anybody. Not at the end of a path or on a crossing.
 - **Crossing ways.** Whoever has the other on their right slows and lets them by. Someone on a
-  roadway is never the one to wait.
+  roadway is never the one to wait. Nor, of two who aren't, is someone in a narrow place or on
+  their way out of one (`tight`, `leaving`), for someone who isn't: stopped there for whoever is
+  coming across where it comes out, they're stood in the way of them if that's where they're going.
 - **Side by side to where their ways part.** Two walking the same way together, whose ways cross
   where they part (the one on the right is going off to the left of the other), settle it before
   they get there. Left to the corner, each turns into the other with no room to stop; and where
