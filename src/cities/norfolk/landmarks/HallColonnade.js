@@ -121,19 +121,8 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     new THREE.Vector2(0.084, -0.007), new THREE.Vector2(0.113, -0.029),
   ], 16);
   const lens = new THREE.CircleGeometry(0.084, 16).rotateX(Math.PI / 2).translate(0, -0.007, 0);
-  // Press a rectangular well into the silver face of the rooftop
-  // fittings. The four sloping sides catch light at different angles.
-  const dish = new THREE.PlaneGeometry(1, 1, 3, 3).toNonIndexed();
-  const p = dish.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i), v = p.getY(i);
-    const lip = Math.max(Math.abs(u), Math.abs(v)) > 0.4;
-    p.setXYZ(i, Math.sign(u) * (Math.abs(u) > 0.4 ? 0.253 : 0.159),
-      Math.sign(v) * (Math.abs(v) > 0.4 ? 0.243 : 0.078), lip ? 0.12 : 0.035);
-  }
-  dish.computeVertexNormals();
-  const tilt = 0.65;
-  dish.rotateX(tilt);
+  // The long axis of each shallow flood pitches out over the coping.
+  const tilt = 0.98;
   const railInset = rail - (x - w / 2);
   // The blades stand in front of the balcony edge. Keep their
   // spacing on the door axes, independent of the projecting faces.
@@ -154,27 +143,32 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // The floods sit in short yokes on the projecting roof fins. Tilt
     // the whole head about the two trunnions, leaving the feet level.
     function flood(u) {
-      const pivot = ROOF + 0.59;
+      const pivot = ROOF + 0.465;
       const [px, pz] = at(u, 0.51);
       box(frames, u, 0.46, ROOF + 0.085, 0.67, 0.055, 0.36);
       for (const sign of [-1, 1]) {
-        box(trim, u + sign * 0.311, 0.51, ROOF + 0.14, 0.038, 0.51, 0.105);
-        const [ax, az] = at(u + sign * 0.31, 0.51);
+        box(trim, u + sign * 0.293, 0.51, ROOF + 0.14, 0.038, 0.38, 0.105);
+        const [ax, az] = at(u + sign * 0.29, 0.51);
         aluminium.add(new THREE.CylinderGeometry(0.05, 0.05, 0.1, 8).rotateZ(Math.PI / 2), ax, pivot, az, turn);
       }
       const head = (batch, width, h, depth, offset, dx = 0, dy = 0) => {
         const plate = new THREE.BoxGeometry(width, h, depth).translate(dx, dy, offset).rotateX(tilt);
         batch.add(plate, px, pivot, pz, turn);
       };
-      head(trim, 0.48, 0.44, 0.14, -0.115);
-      head(frames, 0.58, 0.56, 0.108, -0.027);
+      // The silver reflector shows through narrow horizontal slots.
+      // Recess the strips behind the blades so they disappear edge-on.
+      head(trim, 0.41, 0.71, 0.086, -0.083);
+      head(frames, 0.53, 0.96, 0.074, -0.006);
+      head(aluminium, 0.45, 0.88, 0.012, 0.037);
       for (const sign of [-1, 1]) {
-        head(frames, 0.04, 0.56, 0.1, 0.077, sign * 0.27);
-        head(frames, 0.50, 0.04, 0.1, 0.077, 0, sign * 0.26);
+        head(frames, 0.04, 0.96, 0.075, 0.068, sign * 0.245);
+        head(frames, 0.45, 0.04, 0.075, 0.068, 0, sign * 0.46);
       }
-      aluminium.add(dish.clone(), px, pivot, pz, turn);
-      head(trim, 0.28, 0.105, 0.03, 0.047);
-      head(light, 0.22, 0.045, 0.04, 0.078);
+      for (let j = 0; j < 8; j++) {
+        const y = (j - 3.5) * 0.11;
+        head(light, 0.392, 0.027, 0.009, 0.048, 0, y);
+        if (j) head(frames, 0.45, 0.022, 0.059, 0.073, 0, y - 0.055);
+      }
     }
 
     const west = turn === -Math.PI / 2;
@@ -186,47 +180,63 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // Bay-sized soffit panels above a continuous shadow line. Return the
     // precast fascia around each corner over a narrower lower course.
     const half = length / 2;
-    const capLength = bays === 7 ? length + 0.32 : length - 1.2;
-    // Butt each long run against the inner face of the end panel.
-    const corner = bays === 7 ? 0.16 : -0.375;
-    box(trim, 0, -0.19, ROOF - 0.18, capLength, 0.18, 0.82);
-    // Return the cap over the back of the parapet, and recess the
-    // underside between the lintel and the two rows of soffit slabs.
-    box(trim, 0, -0.5, ROOF - 0.37, capLength, 0.23, 0.22);
-    // Set the bearing beam behind the projecting fascia. The recess
-    // continues around the corner below the projecting vertical fins.
-    box(trim, 0, -0.28, PIER_H + 0.22, length, 0.48, 0.37);
-    box(trim, 0, -0.32, PIER_H + 0.68, length, ROOF - PIER_H - 0.81, 0.29);
+    // Fold the metal cap over the top of the concrete. End caps run
+    // full width and the long ones butt against their inside edges.
+    const capLength = bays === 7 ? length + 0.44 : length - 1.2;
+    box(trim, 0, -0.19, ROOF - 0.115, capLength, 0.115, 0.82);
+    box(frames, 0, 0.19, ROOF - 0.133, bays === 7 ? length + 0.46 : length + 0.3, 0.026, 0.08);
+    box(trim, 0, -0.5, ROOF - 0.37, length - 1, 0.255, 0.22);
+    // Keep the backing beams behind BOTH mitred lintels at the corners.
+    box(trim, 0, -0.28, PIER_H + 0.22, length - 0.52, 0.48, 0.37);
+    box(trim, 0, -0.32, PIER_H + 0.68, length - 0.52, ROOF - PIER_H - 0.81, 0.29);
     for (let i = 0; i <= bays + 1; i++) {
-      const lo = i ? bearing(i - 1) : -half - corner;
-      const hi = i > bays ? half + corner : bearing(i);
+      const lo = i ? bearing(i - 1) : -half;
+      const hi = i > bays ? half : bearing(i);
       const mid = (lo + hi) / 2, width = hi - lo;
-      const panel = width - 0.046;
-      // Board-formed precast with a splayed drip edge. The top and
-      // bottom returns leave a continuous dark reveal over the piers.
-      const [px, pz] = at(mid, -0.105);
-      const face = casting([
-        [PIER_H + LINTEL + 0.04, panel - 0.08, 0.43, 0, -0.055],
-        [PIER_H + LINTEL + 0.12, panel, 0.54, 0, 0],
-        [ROOF - 0.25, panel, 0.54, 0, 0],
-        [ROOF - 0.18, panel, 0.51, 0, 0],
-      ], 0.035, [0.38, 0.76, 0.81, 0.62]);
-      // The fascia was formed horizontally, across the grain of the shafts.
-      const uv = face.attributes.uv;
-      for (let j = 0; j < uv.count; j++) uv.setXY(j, uv.getY(j) * 2, uv.getX(j) / 2);
-      concrete.add(face, px, 0, pz, turn);
-      // Recess the narrower lintel under the drip. Only the slot
-      // between it and the projecting upper course reads as granite.
-      const lintel = casting([
-        [PIER_H - 0.065, panel - 0.064, 0.44, 0, 0],
-        [PIER_H + 0.025, panel, 0.51, 0, 0.035],
-        [PIER_H + LINTEL, panel, 0.51, 0, 0.035],
-      ], 0.022, [0.37, 0.75, 0.67]);
-      const [lx, lz] = at(mid, -0.335);
-      concrete.add(lintel, lx, 0, lz, turn);
-      // A recessed line under the cap separates the beam from the
-      // board-formed overhang, all the way around the end bays.
-      box(trim, mid, -0.018, PIER_H + LINTEL, panel, 0.04, 0.12);
+      // Each rib masks a panel joint. A second, finer joint divides
+      // the long panels halfway between the projecting ribs.
+      const corner = i === 0 ? -1 : i > bays ? 1 : 0;
+      const count = !corner && width > 5 ? 2 : 1;
+      const panel = width / count - 0.026;
+      for (let j = 0; j < count; j++) {
+        const centre = lo + (j + 0.5) * width / count;
+        const pour = (shape, offset) => {
+          if (corner) {
+            // At each height the mitre follows the depth of that
+            // course, including its sloping toe and recessed head.
+            const p = shape.attributes.position;
+            for (let k = 0; k < p.count; k++) {
+              if (corner * p.getX(k) > 0) p.setX(k, p.getX(k) + corner * (offset + p.getZ(k)));
+            }
+            shape.computeVertexNormals();
+          }
+          const [px, pz] = at(centre, offset);
+          concrete.add(shape, px, 0, pz, turn);
+        };
+        const face = casting([
+          [PIER_H + LINTEL + 0.04, panel - 0.08, 0.43, 0, -0.055],
+          [PIER_H + LINTEL + 0.12, panel, 0.54, 0, 0],
+          [ROOF - 0.19, panel, 0.54, 0, 0],
+          [ROOF - 0.115, panel, 0.51, 0, 0],
+        ], 0.018, [0.38, 0.76, 0.81, 0.62]);
+        // Horizontal board marks run across the faces of the pours.
+        const uv = face.attributes.uv;
+        for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 2, uv.getX(k) / 2);
+        pour(face, -0.105);
+        pour(casting([
+          [PIER_H - 0.065, panel - 0.064, 0.44, 0, 0],
+          [PIER_H + 0.025, panel, 0.51, 0, 0.035],
+          [PIER_H + LINTEL, panel, 0.51, 0, 0.035],
+        ], 0.015, [0.37, 0.75, 0.67]), -0.335);
+      }
+      // Raised seams return down the lip of the metal cap.
+      const sheets = Math.round(width / 1.12);
+      for (let j = 1; j < sheets; j++) {
+        const t = lo + j * width / sheets;
+        box(trim, t, -0.19, ROOF, 0.032, 0.036, 0.84);
+        box(trim, t, 0.231, ROOF - 0.106, 0.032, 0.14, 0.022);
+      }
+      box(trim, mid, -0.018, PIER_H + LINTEL, width - 0.04, 0.04, 0.12);
       // Carry the short faces through the corners, stopping the long
       // panels where they meet. Dark gaps expose the support above.
       const end = bays === 7 ? 0.46 : 4.96;
