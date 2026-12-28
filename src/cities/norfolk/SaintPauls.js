@@ -183,6 +183,20 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
   };
   landings.push({ at: returnWalk, width: 3.6, length: finish - wing });
 
+  // Carry the stair landing around the last planted corner. Narrow
+  // the flags towards the driveway and leave a brick margin along
+  // the gutter. The first row shares both corners with the return.
+  const fanLength = 9.2;
+  const driveWalk = (t, d) => {
+    const u = t / fanLength, v = d / 3.6 + 0.5;
+    const from = returnWalk(finish - wing, d);
+    const to = [115.63 + 4.42 * v, 6.62 + 0.32 * v];
+    return mix(from, to, u);
+  };
+  landings.push({ at: driveWalk, width: 3.6, length: fanLength, files: 3 });
+  walks.shape([driveWalk(0, -1.8), driveWalk(0, 1.8),
+    driveWalk(fanLength, 1.8), driveWalk(fanLength, -1.8)]);
+
   // Cut a separate pair of flags to each aisle of the corner stair.
   // The far sill follows the skew sidewalk, leaving the signal and
   // first tree in the brick margin on opposite sides of the apron.
@@ -364,7 +378,7 @@ export const hallDrive = 1246283647, garageDrive = 400696229;
 
 // Both edges of the service drive stop before the footways. Keep the
 // Charlotte crossing and the access to the south steps flush as well.
-export function hallApproach(roads, { brick, walks, grass, white, saintPauls, borders, landings }, asphalt, kerbs, mass, shadows) {
+export function hallApproach(roads, { brick, walks, grass, white, saintPauls, borders, landings }, asphalt, kerbs, mass, shadows, turf) {
   // The north walk meets the plinth all the way from the garage
   // to the bend at the boulevard. Keep it continuous across the dock.
   brick.shape([[55, 17], [106, -4], [125, 31], [55, 33]]);
@@ -466,13 +480,16 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     ...bend([165.1, 90.15], [163.8, 91.05], [161.95, 91.05]),
     ...bend([157.95, 91.05], [155.9, 91.05], [155.9, 88.9])];
   lawn(island);
-  const islandRim = island.map(([x, z], i) => {
-    const [a, b] = island[(i + island.length - 1) % island.length];
-    const [c, e] = island[(i + 1) % island.length];
-    const length = Math.hypot(c - a, e - b);
-    return d => [x - (e - b) * d / length, z + (c - a) * d / length];
-  });
-  sidewalkCurb(mass, [...islandRim, islandRim[0]], 0.24, false, false);
+  function lawnCurb(outline) {
+    const n = outline.length;
+    const rim = outline.map(([x, z], i) => {
+      const [a, b] = outline[(i + n - 1) % n], [c, e] = outline[(i + 1) % n];
+      const length = Math.hypot(c - a, e - b);
+      return d => [x - (e - b) * d / length, z + (c - a) * d / length];
+    });
+    sidewalkCurb(mass, [...rim, rim[0]], 0.24, false, false);
+  }
+  lawnCurb(island);
 
   // Follow the curve of St Paul's from the loading entrance to
   // the Charlotte crossing. End the raised lip before either ramp.
@@ -488,10 +505,27 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   sidewalkKerb(bank.map(at => at(0.15)), kerbs, mass, shadows, 0.14, 0.88, inletPanels(bank));
   brick.shape(strip(0.26, 4.56));
   saintPauls.margins.push({ bank, start: 0.28, end: 1.96, bins: [26, 38], racks: [31, 32] });
-  // Complete the short wedge between the two door approaches and
-  // the tree row. Keep the east-west walk through to the ticket lobby.
-  lawn([[143.2, 44.7], [150.18, 55.8], [149.57, 58.32], [143.1, 58.32]]);
-  lawn([[143.04, 65.72], [154.8, 65.72], [157.42, 69.12], [156.55, 70.54], [143, 70.89]]);
+  // Turn the granite around the two narrow lawns east of the ticket
+  // court. Scoop the boulevard side in behind the tree wells and
+  // follow the angled crossing rather than clipping its brick border.
+  function plantedVerge(outline) {
+    lawn(outline);
+    lawnCurb(outline);
+  }
+  plantedVerge([
+    ...bend([143.26, 47.32], [143.26, 44.58], [144.49, 47.24]),
+    ...bend([145.03, 48.48], [145.49, 49.52], [145.48, 51.03]),
+    ...bend([145.48, 51.56], [145.48, 53.49], [147.59, 53.68]),
+    ...bend([148.28, 53.76], [149.57, 53.9], [149.57, 56.16]),
+    ...bend([149.57, 56.54], [149.57, 58.32], [147.79, 58.32]),
+    ...bend([145.04, 58.32], [143.26, 58.32], [143.26, 56.54]),
+  ]);
+  plantedVerge([
+    ...bend([143.26, 67.24], [143.26, 65.72], [144.78, 65.72]),
+    ...bend([152.72, 65.72], [154.14, 65.72], [154.96, 66.95]),
+    ...bend([155.76, 68.18], [157.32, 70.42], [154.74, 70.54]),
+    ...bend([144.84, 70.97], [143.26, 71.04], [143.26, 69.39]),
+  ]);
 
   // Sweep the north service drive into the turning court. The kerbs
   // terminate on either side of the apron and before the boulevard walk.
@@ -549,11 +583,12 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   const shoulder = [
     ...bend(verge(4.56, -0.16), verge(4.56, 2.6), verge(8.6, 2.6)),
     ...bend(verge(13.9, 2.6), verge(16.42, 2.6), verge(16.42, 0.62)),
-    verge(16.42, 0.26),
+    [112.44, 6.34],
   ];
-  grass.shape([[57, 15.56], ...shoulder,
+  turf.shape([[57, 15.56], ...shoulder,
     ...grove.slice().reverse().map(([x, z]) => [x, z - 0.19]), [60.1, 15.31]]);
-  kerbs.ribbon(shoulder, 0.24, false);
+  kerbs.ribbon(shoulder, 0.42, false);
+  sidewalkCurb(mass, terraceCurb(shoulder), 0.3);
   // Fan the dock paving all the way to the curved lane gutter. Use
   // its actual segments so the short west courses and the long east
   // courses meet the same edge. Keep the sill square to the footway.
@@ -582,11 +617,21 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   }
   dockKerb(southLip, -1);
   dockKerb(east, 1);
-  sidewalkKerb(west, kerbs, mass, shadows);
-  // Leave the diagonal boulevard sidewalk clear of the inside verge.
-  lawn([...bend([111.1, 26.95], [109.8, 26.95], [110.55, 25.45]),
-    ...bend([113.6, 19.1], [116.1, 14.6], [120.5, 14.5]),
-    ...bend([123.7, 20.7], [125.6, 24.55], [122.8, 26.06]), [119.2, 26.95]]);
+  // Lower the final stone on both sides of the drive. The shared
+  // crossing plane starts at the same station as the last joint.
+  dockKerb(west, -1);
+  // Turn a continuous granite edge around the opposite lawn, set
+  // inside the grass so the diagonal walk keeps its full width.
+  const vergeEdge = [
+    ...bend([111.1, 26.95], [109.8, 26.95], [110.55, 25.45]),
+    ...bend([113.6, 19.1], [115.95, 14.78], [118.84, 14.71]),
+    ...bend([118.84, 14.71], [120.5, 14.67], [121.31, 16.58]).slice(1),
+    ...bend([123.7, 21.42], [125.6, 24.55], [122.8, 26.06]),
+    [119.2, 26.95],
+  ];
+  turf.shape(vergeEdge);
+  kerbs.ribbon([...vergeEdge, vergeEdge[0]], 0.24, false);
+  lawnCurb(vergeEdge);
   // Splay the flags between the lawn and the diagonal walkway.
   // The joints turn with the bend and stop at the north walk border.
   const throatWalk = (t, d) => {
@@ -673,19 +718,25 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
       };
       landings.push({ at, length, width, files: 3 });
       walks.shape([at(0, width / 2), at(length, width / 2), at(length, -width / 2), at(0, -width / 2)]);
+      // Keep the long verge behind the mapped sidewalk edge. Round
+      // both planting strips back from the flush boarding platform.
       const cap = (z, dir) => [
-        ...bend(edge(z + dir, 4.61), edge(z, 4.61), edge(z, 3.66)),
-        ...bend(edge(z, 3.66), edge(z, 2.71), edge(z + dir, 2.71)).slice(1),
+        ...bend(edge(z + dir * 0.62, 3.89), edge(z, 3.89), edge(z, 3.29)),
+        ...bend(edge(z, 3.29), edge(z, 2.69), edge(z + dir * 0.62, 2.69)).slice(1),
       ];
-      lawn([...bend(edge(77.86, 2.71), edge(76.81, 2.74), edge(76.81, 3.72)),
-        ...bend(edge(76.81, 3.76), edge(76.81, 4.61), edge(77.8, 4.61)),
-        ...cap(bayStart - 0.32, -1)]);
-      lawn([...cap(bayEnd + 0.32, 1).reverse(),
-        edge(98.76, 4.61), ...bend(edge(98.76, 1.87), edge(98.76, 0.88), edge(97.73, 0.88)),
+      plantedVerge([...cap(77.04, 1).reverse(), ...cap(bayStart - 0.32, -1)]);
+      plantedVerge([...cap(bayEnd + 0.32, 1).reverse(),
+        ...bend(edge(97.02, 3.89), edge(98.76, 3.89), edge(98.76, 2.15)),
+        ...bend(edge(98.76, 2.01), edge(98.76, 0.88), edge(97.63, 0.88)),
         ...bend(edge(95.78, 0.88), edge(93.57, 1.42), edge(91.76, 2.21)),
-        ...bend(edge(90.4, 2.71), edge(89.8, 2.71), edge(88.92, 2.71))]);
-      white.ribbon([...bend(edge(77.24, -0.47), edge(78.1, 0.12), edge(79.72, 0.12)),
-        ...bend(edge(88.5, 0.12), edge(90.5, 0.12), edge(92.65, -0.67))], 0.105, false);
+        ...bend(edge(90.4, 2.69), edge(89.8, 2.69), edge(88.92, 2.69))]);
+      // Follow the inside of the bay round its nose, with angled
+      // end strokes stopping just short of the granite gutter.
+      const mark = [edge(78.36, 1.68),
+        ...bend(edge(77.24, 0.79), edge(77.24, 0.12), edge(78.36, 0.12)),
+        ...bend(edge(88.5, 0.12), edge(89.62, 0.12), edge(89.62, 0.79)),
+        edge(88.5, 1.68)];
+      white.ribbon(mark, 0.105, false);
     }
   }
   // Both arcs start on the drive axis with a shared tangent.
@@ -1266,9 +1317,34 @@ export function rotundaApproach(plan, avenues, asphalt, kerbs, mass, turf, corne
     [357.06, 350.15], [351.2, 329.42]];
   turf.shape([...south, [355.62, 329.18], [360.38, 339.4], [364.64, 365.38],
     [361, 371.06], [358.7, 372.41], [347.5, 372.03], [336.61, 369.25], [321.84, 362.93]]);
-  const westLawn = [[298.98, 326.82], [300.87, 328.54], [295.12, 347.13], [292.34, 350.26]];
-  turf.shape([[276.33, 337.88], ...westLawn, [288.24, 346.42]]);
-  curb(westLawn, kerbs, mass);
+
+  // Follow the diagonal rank back out to the avenue. One edge sets
+  // the lawn, the curb and the paving so no bare triangle shows
+  // between the mapped parking polygon and either access lane.
+  const bank = [[279.15, 335.44], [297.9, 326.06], [299.24, 325.73], [300.44, 326.01],
+    [301.3, 326.97], [301.4, 328.15], [295.76, 347.06], [295.18, 348.23], [294.33, 348.89]];
+  turf.shape([...bank, [287.57, 342.05]]);
+  kerbs.ribbon(bank, 0.62, false);
+  banks(mass, avenues.borders, bank, 0, [-1]);
+  const lot = plan.areas.find(a => a.id === 1195338300).ring;
+  // Stop at the surveyed perimeter. Asphalt across the boundary
+  // would suppress the diagonal spaces along both parking ranks.
+  asphalt.shape([bank[0], [279, 332], [303.67, 319.48], lot[1], lot[0], lot.at(-1),
+    [298.56, 357.56], [292.95, 352.64], ...bank.slice(1).reverse()]);
+
+  // A flush concrete apron joins the crossing to the outer row.
+  // Sweep the road up to it and turn the curb down beside the path.
+  const crossing = walk.pts.at(-1);
+  const approach = edgeFrame([313.42, 360.25], crossing);
+  walks.ribbon([approach.point(0), crossing], 2.4, false);
+  avenues.landings.push({ width: 2.4, length: approach.length, at: approach.point });
+  const lip = [approach.point(2.7, 1.2), [316.31, 359.48], [316.73, 358.18],
+    [317.55, 356.78], [318.56, 356.17], south[0]];
+  turf.shape([...lip, [327.34, 359.26], [327.4, 366.3], crossing]);
+  kerbs.ribbon(lip, 0.62, false);
+  banks(mass, avenues.borders, lip, 0, [-1]);
+  asphalt.shape([lot.at(-1), lot.at(-2), approach.point(0, -1.2), crossing,
+    [319.72, 371.53], [310.57, 366.44], [298.56, 357.56]]);
 
   // The masonry drum sits on a concentric concrete walk. The low
   // parking curb stops either side of the west entry and its forecourt.

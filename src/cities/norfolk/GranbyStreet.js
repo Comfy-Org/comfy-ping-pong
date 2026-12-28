@@ -685,13 +685,50 @@ function olneyCrossings(paths, roads, { walks, bars, crossingBed }) {
   crossing(1272229010, granby, 5.5, 7.8);
 }
 
+// Granby turns at the east leg of Wilson. Keep the tree on the wide
+// corner, then ease out to a loading bay in the gap before the doors.
+function autoRow(granby, walk, i, corner, { borders, landings, white }, kerbs, asphalt, mass) {
+  const { point, length } = edgeFrame(granby.pts[i], granby.pts[i + 1]);
+  const half = granby.width / 2;
+  const taper = (t, sign) => Array.from({ length: 9 }, (_, j) => {
+    const u = j / 8;
+    return point(t + sign * 4.2 * u, half + 1.46 * u * u * (3 - 2 * u));
+  });
+  // Mitre the two offsets at Wilson. Run the granite continuously
+  // from the crossing flare, through the bend and along the bay.
+  const approach = edgeFrame(granby.pts[i - 1], granby.pts[i]);
+  const [x, z] = granby.pts[i];
+  const [a, b] = approach.point(approach.length, 1);
+  const [c, e] = point(0, 1);
+  const scale = half / (1 + (a - x) * (c - x) + (b - z) * (e - z));
+  const join = [x + (a + c - 2 * x) * scale, z + (b + e - 2 * z) * scale];
+  const bank = [join, ...taper(1.2, 1), ...taper(21.6, -1).reverse(), point(length, half)];
+  asphalt.shape([point(0, half - 0.6), ...bank, point(length, half - 0.6)]);
+  const lip = [...corner, ...bank];
+  kerbs.ribbon(lip, 0.72, false);
+  banks(mass, borders, lip, 0, [1]);
+  for (const t of [5.4, 11.4, 17.4]) white.ribbon([point(t, 3.84), point(t, 5.02)], 0.1, false);
+
+  // Fit the aprons to the shop wall. The walk converges on the wall
+  // so each file of flags has a slightly different length.
+  const path = edgeFrame(walk[1], walk[2]);
+  for (const [t, width] of [[10.4, 2.86], [17.82, 5.46]]) {
+    landings.push({ width, length: 0.94, files: width > 3 ? 4 : 2, at(s, d) {
+      const [x, z] = path.point(t - 2.69 - d, 1.2);
+      const [u, v] = point(t - d, 9.22);
+      return [x + (u - x) * s / 0.94, z + (v - z) * s / 0.94];
+    } });
+  }
+}
+
 // At the side streets Granby meets each road on a skew. Offset the two
 // actual centre lines to find each corner, then run a tangent arc
 // between the gutters. Keep the entire pedestrian landing at grade.
-function artsWalks(roads, { brick, walks, borders }, kerbs, asphalt, edge, mass) {
+function artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass) {
+  const { brick, walks, borders, downtown } = avenues;
   const granby = roads.find(r => r.id === 47973198);
   showroomYard(roads, walks, kerbs, asphalt);
-  const starkeEnds = {}, laneEnds = {};
+  const starkeEnds = {}, laneEnds = {}, wilsonCorner = [];
   const loadingLane = 1490455833;
   const direction = ([x, z], [u, v]) => {
     const length = Math.hypot(u - x, v - z);
@@ -726,6 +763,7 @@ function artsWalks(roads, { brick, walks, borders }, kerbs, asphalt, edge, mass)
           return at(radius - r * Math.cos(angle), radius - r * Math.sin(angle));
         });
         layer.shape([at(-0.25, -0.25), ...arc]);
+        if (id === wilsonId && dir > 0 && !inset) wilsonCorner.push(...arc.slice(4));
       }
       kerbs.ribbon([at(0, radius), at(0, reach)], 0.82, false);
       if (id === 20608291 || id === loadingLane) {
@@ -749,16 +787,25 @@ function artsWalks(roads, { brick, walks, borders }, kerbs, asphalt, edge, mass)
   // The two legs of Wilson are staggered by a storefront. Wrap the
   // paving around the recessed corner at 801 and onto the east walk.
   const west = roads.find(r => r.id === wilsonId).pts;
+  const fork = roads.find(r => r.id === eastWilsonId).pts[0];
+  const turn = granby.pts.findIndex(([x, z]) => Math.hypot(x - fork[0], z - fork[1]) < 0.1);
+  const walk = paths.find(r => r.id === 1272229002).pts;
+  autoRow(granby, walk, turn, wilsonCorner, avenues, kerbs, asphalt, mass);
   const p = edgeFrame(west[1], west[3]).point;
   brick.shape([p(-3.7, -9.3), p(32, -9.3), p(32, -3.4), p(-3.7, -3.4)]);
-  walks.ribbon([p(3, -5.52), p(31, -5.52)], 2.41, false);
+  const side = [walk[0], p(13, -5.62), p(31, -5.94)];
+  walks.ribbon(side, 2.4, false);
+  panels(downtown, side, 2.4);
+  const lip = [d => p(2.2, -3.75 - d), d => p(30.84, -3.75 - d)];
+  sidewalkCurb(mass, lip, 0.31);
+  borders.push({ stations: lip, width: 0.31 });
 
   // Continue down the shallow bend from the Olney crossing. The
   // uninterrupted arts frontage is on the west. Leave five loading
   // aprons and the Starke crossing open along the east walk.
   for (const side of [-1, 1]) {
     const runs = side < 0
-      ? [[-416, -340], [-323, -297], [-269, -104]]
+      ? [[-416, granby.pts[turn + 1][1]], [-323, -297], [-269, -104]]
       : [[-405, -363], [-345, -309], [-269, laneEnds.north], [laneEnds.south, starkeEnds.north], [starkeEnds.south, -182], [-173, -156], [-145, -141], [-130, -125], [-115, -104]];
     curbRuns(granby, runs, side, (a, b, bank, half, start, end) => {
       const joinStart = a[1] === starkeEnds.south || a[1] === laneEnds.south;
@@ -856,7 +903,7 @@ export function wilsonStreet({ pts }, { brick, white, walks, grass }, kerbs, asp
   kerbs.ribbon(north, 0.64, false);
   kerbs.ribbon(south, 0.64, false);
   // Leave the alley mouths, parking drives and the Olney crossing flush.
-  for (const [a, b] of [[5, 25], [31, 81]]) curb([p(a, -3.75), p(b, -3.75)], kerbs, mass);
+  curb([p(31, -3.75), p(81, -3.75)], kerbs, mass);
   for (const [a, b] of [[6, 41], [53, 58], [67, 96]]) {
     const at = t => p(t, 2.05 - 0.18 * (t - 2) / 94.5);
     curb([at(a), at(b)], kerbs, mass);
@@ -1862,7 +1909,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   }
   eastWilson(roads.find(r => r.id === eastWilsonId), avenues, kerbs, asphalt, mass);
   wilsonStreet(roads.find(r => r.id === wilsonId), avenues, kerbs, asphalt, mass);
-  artsWalks(roads, avenues, kerbs, asphalt, edge, mass);
+  artsWalks(roads, paths, avenues, kerbs, asphalt, edge, mass);
   westOlney(roads.find(r => r.id === 20598812), avenues, kerbs, mass);
   olneyCrossings(paths, roads, avenues);
   const granby = roads.find(r => r.id === 1217201552);

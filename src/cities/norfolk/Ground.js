@@ -425,7 +425,7 @@ export class Ground {
     });
     monticelloNorth(plan, avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
-    const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
+    const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows, turf);
     const cornerPaving = new Massing();
     rotundaApproach(plan, avenues, roadway, kerbs, mass, turf, { paving: cornerPaving, shadows });
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
@@ -832,6 +832,14 @@ export class Ground {
       }
       if (isKindred(b.id)) {
         this.colliders.push(...strips(kindredFootprint(b), { step: 0.75 }));
+        continue;
+      }
+      if (b.id === 407402895) {
+        // The oblique press annex comes right up to the Brambleton
+        // sidewalk. Subdivide only the rows touching its street face.
+        const step = 1.25, seam = Math.floor(b.ring[1][1] / step) * step;
+        this.colliders.push(...strips(b.ring, { step }).filter(box => box.maxZ <= seam),
+          ...strips(b.ring, { step: step / 8 }).filter(box => box.minZ >= seam));
         continue;
       }
       const walls = b.id === parishId ? parishFootprint(b.ring) :
