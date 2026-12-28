@@ -1,6 +1,7 @@
 import { BoxGeometry, CircleGeometry, Color, CylinderGeometry, Group, InstancedMesh, LatheGeometry, Matrix4, PlaneGeometry, Vector2 } from 'three';
-import { FRONTAGE, flagColors, parkingConcrete, walkMetal } from '../materials.js';
+import { FRONTAGE, flagColors, parkingConcrete, stationPaving, walkMetal } from '../materials.js';
 import { casting } from '../props/Casting.js';
+import { casting as profile } from './parts.js';
 import { STREET } from './Podium.js';
 import { bar, roundel } from './NorthTrim.js';
 import { face } from './StreetFront.js';
@@ -10,39 +11,52 @@ const { cornice, lintel, patina, precast, recess, roofs, silver, slate } = FRONT
 // A pair of aggregate flags, a border under the columns and two
 // replaceable warning plates. Repeat one casting along the island.
 function boardingPanel(half, pitch, ramp) {
-  const pieces = [];
+  const pieces = [], paving = [];
   const strip = (l, r, a, b, y, tone) => {
     const plane = new PlaneGeometry(r - l, b - a).rotateX(-Math.PI / 2);
     pieces.push([plane.translate((l + r) / 2, y, (a + b) / 2), tone]);
   };
   // Ease the four edges of each flag down into the joint bed. Keep
   // both the centre field and its soldier course on the ramp shear.
-  const paver = (x, w, a, b, bevel, tone) => {
+  const paver = (x, w, a, b, bevel, light, brick = null) => {
     const slab = new PlaneGeometry(1, 1, 3, 3);
-    const p = slab.attributes.position;
+    const { position: p, uv } = slab.attributes;
     for (let i = 0; i < 16; i++) {
       const col = i % 4, row = Math.floor(i / 4);
       const dx = col === 1 || col === 2 ? bevel : 0;
       const dz = row === 1 || row === 2 ? bevel : 0;
       p.setXYZ(i, x + (col < 2 ? -1 : 1) * (w / 2 - dx), dx && dz ? 0.006 : 0.0025,
         row < 2 ? a + dz : b - dz);
+      // The walk atlas has twenty clay units along each margin and a
+      // single broomed field in the middle. Keep the finish continuous
+      // to the inner edge of the bevel, then turn it down into the cut.
+      const across = (p.getX(i) - x) / w + .5, along = (p.getZ(i) - a) / (b - a);
+      if (brick !== null) uv.setXY(i, (brick + .055 + .89 * along) / 20, (.15 + .7 * across) / 8);
+      else uv.setXY(i, along, .125 + .75 * across);
     }
     const stone = slab.toNonIndexed();
     stone.computeVertexNormals();
-    pieces.push([stone, tone]);
+    paving.push([stone, new Color(light, light, light)]);
   };
   const tactile = flagColors[3], rubber = FRONTAGE.paint[3];
   const boss = new CylinderGeometry(0.016, 0.026, 0.007, 6, 1, true);
   const cap = new CircleGeometry(0.016, 6, Math.PI / 2).rotateX(-Math.PI / 2);
   cap.setIndex([1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 6]);
-  const fixing = cap.clone().scale(0.56, 1, 0.56);
+  // Square-ended plates with clipped corners sit in a continuous
+  // rebate. Leave the black bedding visible between replacements.
+  const plate = profile([
+    [.0024, .366, pitch / 2 - .006, 0, 0],
+    [.004, .366, pitch / 2 - .006, 0, 0],
+    [.006, .354, pitch / 2 - .018, 0, 0],
+  ], .023);
+  const fixing = new CylinderGeometry(.009, .012, .003, 8, 1);
   strip(-half, half, 0, pitch, 0.002, recess);
   for (const sign of [-1, 1]) {
     const course = (u, w, a, b, tone) => strip(sign * u - w / 2, sign * u + w / 2, a, b, 0.006, tone);
-    paver(sign * 0.58, 1.148, 0.005, pitch - 0.005, 0.012, FRONTAGE.paint[5]);
+    paver(sign * 0.58, 1.148, 0.005, pitch - 0.005, 0.012, sign > 0 ? .98 : .94);
     for (let i = 0; i < 6; i++) {
       paver(sign * 1.344, 0.358, i * pitch / 6 + 0.004, (i + 1) * pitch / 6 - 0.004,
-        0.007, FRONTAGE.brick[i % 3]);
+        0.007, .93, i + (sign > 0 ? 10 : 0));
     }
     // The yellow lip and warning tiles stop where the guard takes
     // over. Continue the folded edge in stone down to the street.
@@ -77,12 +91,12 @@ function boardingPanel(half, pitch, ramp) {
       [0.015, -0.077], [0.002, -0.077]], 0.012, precast);
     const center = half - 0.26, edge = sign * center;
     if (ramp) {
-      paver(edge, 0.366, 0.006, pitch - 0.006, 0.009, roofs[3]);
+      paver(edge, 0.366, 0.006, pitch - 0.006, 0.009, .69);
       continue;
     }
     for (let j = 0; j < 2; j++) {
       const a = j * pitch / 2, b = a + pitch / 2;
-      course(center, 0.366, a + 0.004, b - 0.004, tactile);
+      pieces.push([plate.clone().translate(edge, 0, (a + b) / 2), tactile]);
       for (const dx of [-0.157, 0.157]) {
         for (const z of [a + 0.029, b - 0.029]) {
           pieces.push([fixing.clone().translate(edge + dx, 0.008, z), silver]);
@@ -97,7 +111,7 @@ function boardingPanel(half, pitch, ramp) {
       }
     }
   }
-  return casting(pieces);
+  return { stone: casting(paving), edge: casting(pieces) };
 }
 
 // One run of black steel between the track and the ramp. Shear the
@@ -141,8 +155,21 @@ export function boardingSurface(at, first, last, run, rise, half, colliders) {
   const stops = [first, first + run, last - run, last];
   const heights = [0, rise, rise, 0];
   const counts = [3, 34, 3], pitch = run / counts[0];
-  const deck = new InstancedMesh(boardingPanel(half, pitch, false), parkingConcrete(), counts[1]);
-  const ramps = new InstancedMesh(boardingPanel(half, pitch, true), parkingConcrete(), counts[0] + counts[2]);
+  // Keep warning domes, rail nosings and fasteners off the paving
+  // atlas. Both batches use the same instance transforms at each joint.
+  const panels = (ramp, count) => {
+    const { stone, edge } = boardingPanel(half, pitch, ramp);
+    const flags = new InstancedMesh(stone, stationPaving(), count);
+    const trim = new InstancedMesh(edge, parkingConcrete(), count);
+    flags.name = ramp ? 'Monticello ramp paving and stone margins' : 'Monticello boarding flags';
+    trim.name = ramp ? 'Monticello ramp nosings' : 'Monticello tactile edges';
+    flags.receiveShadow = trim.receiveShadow = true;
+    const tint = new Color();
+    for (let i = 0; i < count; i++) flags.setColorAt(i, tint.setScalar(.97 + .03 * Math.sin(i * 2.4)));
+    return [flags, trim];
+  };
+  const deck = panels(false, counts[1]);
+  const ramps = panels(true, counts[0] + counts[2]);
   const inset = 0.27;
   const guards = new InstancedMesh(rampGuard(run, inset), walkMetal(), 4);
   const matrix = new Matrix4(), group = new Group();
@@ -170,16 +197,14 @@ export function boardingSurface(at, first, last, run, rise, half, colliders) {
         0, 1, dy / pitch, STREET + heights[i] + j * dy,
         0, 0, dz / pitch, z,
         0, 0, 0, 1);
-      if (dy) ramps.setMatrixAt(rampIndex++, matrix);
-      else deck.setMatrixAt(j, matrix);
+      const index = dy ? rampIndex++ : j;
+      for (const mesh of dy ? ramps : deck) mesh.setMatrixAt(index, matrix);
     }
   });
-  deck.name = 'Monticello boarding flags and tactile edges';
-  ramps.name = 'Monticello ramp paving and stone margins';
   guards.name = 'Monticello cross-braced ramp guards';
   guards.castShadow = true;
-  deck.receiveShadow = ramps.receiveShadow = guards.receiveShadow = true;
-  return group.add(deck, ramps, guards);
+  guards.receiveShadow = true;
+  return group.add(...deck, ...ramps, guards);
 }
 
 // Turn the casing back into the opening. Bake the three courses into

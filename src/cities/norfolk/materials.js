@@ -167,6 +167,12 @@ export function avenuePaving() {
   return ground('#ffffff', { map: avenueSlab, vertexColors: true });
 }
 
+// Raised light rail platforms share the downtown walk atlas. Their
+// sloping flags use normal depth testing above the street layers.
+export const stationPaving = () => standard({
+  map: avenuePaving().map, vertexColors: true, roughness: 0.93,
+}, 'instanced');
+
 /** Light concrete units at the outside edge of the Brambleton walk. */
 export const avenueKerb = () => standard({ color: '#cfc9bb', roughness: 0.9 }, 'instanced');
 
