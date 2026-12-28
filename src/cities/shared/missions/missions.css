@@ -25,15 +25,22 @@ body.touch .mh-corner { top: clamp(12px, 3.4vmin, 26px); right: calc(clamp(12px,
    narrow and upright this corner is as wide as the gap between them and more: the mission's line would be under the map,
    and a toast or the list over the map's credit, which has to be read. So there the count keeps its place beside the
    options button, clear of the map, and everything under the count starts below the credit (--mh-drop: how far down
-   that puts it, which the list's height takes off too; --mh-least: the least the list may be while the game's hint to
-   drag is up, which is less where the drop has had some of its room). With no map there's nothing to keep clear of,
-   and no drop; a browser that can't ask whether there's a map drops all the same, which is only lower than it need be. */
-body.touch .missions-hud { --mh-drop: 0px; --mh-least: 200px; }
+   that puts it, which the list's height takes off too). With no map there's nothing to keep clear of, and no drop; a
+   browser that can't ask whether there's a map drops all the same, which is only lower than it need be.
+   (--mh-pad: how far in from the screen's corners the game's own buttons are, and this corner with them.) */
+body.touch .missions-hud { --mh-pad: clamp(12px, 3.4vmin, 26px); --mh-drop: 0px; }
 @media (max-width: 520px) and (orientation: portrait) {
-  body.touch .missions-hud { --mh-drop: calc(30.3vw - 24px - clamp(12px, 3.4vmin, 26px)); --mh-least: 150px; }
+  body.touch .missions-hud { --mh-drop: calc(30.3vw - 24px - var(--mh-pad)); }
   body.touch:not(:has(.city-hud:not([hidden]) .so-map)) .missions-hud { --mh-drop: 0px; }
 }
 body.touch .mh-chip { margin-bottom: var(--mh-drop); }
+/* The game's run button has the bottom corner under this one (ui/touch.css: .tc-run, --pad in from the corner and --btn
+   across), and it's a little wider than the options button this is beside: the list's right edge is over its left one.
+   On a tall screen that's a long way down. On a phone held on its side it's close, and on a short one the list would
+   come down onto it. --mh-foot is the most the list may be so as to stop 8px above it, whatever else it's allowed: the
+   screen, less both corners' margins and the button, less what's over the list (the count, a mission's one line, the
+   gaps: 95px, and any drop). */
+body.touch .missions-hud { --mh-foot: calc(100vh - 2 * var(--mh-pad) - clamp(54px, 13vmin, 70px) - 95px - var(--mh-drop)); }
 
 /* A small diamond: gold for something found, hollow for something that isn't. */
 .mh-gem { flex: none; display: block; width: 8px; height: 8px; margin: 0 2px; transform: rotate(45deg); border-radius: 1.5px;
@@ -157,11 +164,16 @@ body.touch .missions-hud.listing .mh-track { flex-wrap: nowrap; }
 .mh-list[hidden] { display: none; }
 /* On a phone the game's own "drag to look" sits three quarters of the way across and 58% of the way down, held upright
    or on its side, until the first drag (ui/touch.css: .tc-coach.look). That's under the list either way. While it's up
-   the list stops short of it, under the count and a mission's line, rather than running across it… */
-body.touch .mh-list { max-height: min(440px, max(var(--mh-least), calc(58vh - 145px - var(--mh-drop)))); }
+   the list stops short of it, under the count and a mission's line, rather than running across it…
+   (--mh-least: the least the list is then. 200px, where there's that much over the hint; on a short screen or under
+   a drop there isn't, and it's what there is: down to 8px above the hint's line, which is 15px tall. A list of a few
+   rows that scrolls, for as long as the hint lasts, and not one with the hint written across a row of it. 72px is two
+   rows, and the least of all.) */
+body.touch .missions-hud { --mh-least: min(200px, max(72px, calc(58vh - 110px - var(--mh-pad) - var(--mh-drop)))); }
+body.touch .mh-list { max-height: min(440px, var(--mh-foot), max(var(--mh-least), calc(58vh - 145px - var(--mh-drop)))); }
 /* …and once it's gone (the first drag marks it done) the list has its room. A browser that can't ask whether it has
    keeps the list short, which is safe; and nothing of the game's own is touched: it's only looked at. */
-body.touch:has(.tc-coach.look.done) .mh-list { max-height: min(calc(62vh - var(--mh-drop)), 440px); }
+body.touch:has(.tc-coach.look.done) .mh-list { max-height: min(calc(62vh - var(--mh-drop)), 440px, var(--mh-foot)); }
 /* …and on a phone the open list is where a find is seen (its row is named and turns gold): a toast under it would be
    on that same hint, or off the bottom of a phone held sideways. It has its turn all the same, and is there if the list is shut. */
 body.touch .mh-list:not([hidden]) ~ .mh-toast { display: none; }

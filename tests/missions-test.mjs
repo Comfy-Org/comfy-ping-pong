@@ -35,6 +35,8 @@
 //             while it's up, and has its room once a first drag has seen it off
 //   small     an ordinary phone, upright (390 by 844: narrower than the tests' own): the same, and everything under
 //             the count starts below the map's credit, which is as far across the screen there as the count's corner
+//   short     that phone on its side (844 by 390): the hint to drag and the run button are both close under the
+//             count's corner there: the list stops short of the one while it's up, and of the other after
 //   adapter   (against the dev server only) the start on San Francisco's pack, handed to the same code on
 //             San Francisco's own street: the one line its manifest would need, done by hand
 //
@@ -43,7 +45,7 @@ import { launch, tally, arg, has, sleep, context as contextFor, URL, OUT, UA } f
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
-const only = arg('only', 'norfolk,stream,sf,phone,side,small,adapter').split(',');
+const only = arg('only', 'norfolk,stream,sf,phone,side,small,short,adapter').split(',');
 const SHOTS = has('shots');
 if (SHOTS) mkdirSync(OUT, { recursive: true });
 const { check, done } = tally();
@@ -2261,7 +2263,11 @@ async function thumbs(tag, kind, held, { under = false } = {}) {
     const short = await boxes();
     if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-list.png`) });
     check(`[${tag}] a tap opens the list under the mission’s line, on the screen and clear of the map and its credit, the options button, the stick and the run button`, short.open && within(short.list, short.view) && clear(short.list, short) && short.rows > 0 && short.list.y >= short.track.y + short.track.h && within(short.track, short.view) && clear(short.track, short) && short.pace === '+59.9 s', JSON.stringify({ list: short.list, track: short.track, rows: short.rows, ...all(short) }));
-    check(`[${tag}] while the game’s hint to drag is up, the list stops short of it rather than running across it; what doesn’t fit is there to scroll to`, short.hinting && !!short.hint && !!short.list && short.list.y + short.list.h <= short.hint.y && short.hint.x < short.list.x + short.list.w && short.hint.x + short.hint.w > short.list.x && short.list.h >= 150 && short.more2, JSON.stringify({ list: short.list, hint: short.hint, hinting: short.hinting, scrolls: short.more2 }));
+    /** How far the list stops above the run button (less than nought: on it), where the button's under the list at all. */
+    const above = (s) => (!!s.list && !!s.run && s.run.x < s.list.x + s.list.w && s.run.x + s.run.w > s.list.x ? s.run.y - (s.list.y + s.list.h) : Infinity);
+    // (How much of a list that is: 200px where there's that much over the hint, and all there is over it where there isn't.)
+    const over = short.hint && short.list ? short.hint.y - short.list.y : 0;
+    check(`[${tag}] while the game’s hint to drag is up, the list stops short of it rather than running across it, with what room there is over it (as much as 200px of it); what doesn’t fit is there to scroll to`, short.hinting && !!short.hint && !!short.list && short.list.y + short.list.h <= short.hint.y && short.hint.x < short.list.x + short.list.w && short.hint.x + short.hint.w > short.list.x && short.list.h >= Math.min(200, over - 10) && short.list.h >= 72 && above(short) >= 6 && short.more2, JSON.stringify({ list: short.list, hint: short.hint, hinting: short.hinting, over, above: above(short), scrolls: short.more2 }));
     // The first drag sees the hint off (ui/TouchControls.js): a finger down on the street, on the side of the screen
     // that looks (beside the list if that's there, and under it if it isn't), and moved.
     const beside = short.list.x - 50 >= short.view.w / 2 ? { x: Math.round(short.list.x - 50), y: Math.round(short.view.h * 0.62) } : { x: Math.round(short.view.w * 0.75), y: Math.round(short.list.y + short.list.h + 110) };
@@ -2271,7 +2277,7 @@ async function thumbs(tag, kind, held, { under = false } = {}) {
     await page.evaluate(() => ((l) => (l.scrollTop = l.scrollHeight))(document.querySelector('.mh-list')));
     await sleep(150);
     const foot = await boxes();
-    check(`[${tag}] a first drag sees the hint off, and the list has its room: taller, still on the screen and clear of the map’s credit, the stick and the run button, and its last row can be scrolled to`, gone && !room.hinting && room.open && !!room.list && room.list.h >= short.list.h + 80 && within(room.list, room.view) && clear(room.list, room) && room.list.y === short.list.y && foot.foot && within(foot.list, foot.view), JSON.stringify({ gone, short: short.list, room: room.list, run: room.run, stick: room.stick, credit: room.credit, foot: foot.foot, beside }));
+    check(`[${tag}] a first drag sees the hint off, and the list has its room: taller, still on the screen and clear of the map’s credit and the stick, and short of the run button where that’s under it; its last row can be scrolled to`, gone && !room.hinting && room.open && !!room.list && room.list.h >= short.list.h + 80 && within(room.list, room.view) && clear(room.list, room) && above(room) >= 6 && room.list.y === short.list.y && foot.foot && within(foot.list, foot.view), JSON.stringify({ gone, short: short.list, room: room.list, run: room.run, above: above(room), stick: room.stick, credit: room.credit, foot: foot.foot, beside }));
     await page.tap('.mh-chip');
     await page.waitForFunction(() => !game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
     const back = await freeRace(page);
@@ -2284,6 +2290,9 @@ async function thumbs(tag, kind, held, { under = false } = {}) {
 if (only.includes('side')) await thumbs('side', 'landscape', 'with the phone on its side');
 // (An ordinary phone, upright: 390 by 844 is narrower than either way up the tests' own is held.)
 if (only.includes('small')) await thumbs('small', { w: 390, h: 844 }, 'on an ordinary phone held upright', { under: true });
+// (…and on its side: so short that the hint to drag is close under the count, and the run button, in the corner
+// under the count's, close under that.)
+if (only.includes('short')) await thumbs('short', { w: 844, h: 390 }, 'on an ordinary phone held on its side');
 
 await browser.close();
 done();
