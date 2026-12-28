@@ -18,7 +18,8 @@
 //             their mark, run, and run again; the way to the nearest place that isn't found yet asked for from
 //             the list, stopped, and walked to; the walk down to the river and then the one along its shore,
 //             which waits for it; each mission's turn said as it comes; an Easter egg's clue, given beside it and
-//             kept in the list; the places' milestones (halfway, and one left); a clean console. With --shots each view
+//             kept in the list; the places' milestones (halfway, and one left); the list opening at what was last
+//             said; a clean console. With --shots each view
 //             is pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
@@ -685,6 +686,32 @@ if (only.includes('norfolk')) {
     // toast, and had no turn before the egg was found. So it was never said, and nothing's kept of it.
     const pool = await page.evaluate(() => ({ given: [...window.__clues], said: window.__toasts.filter((t) => t.kind === 'clue').map((t) => t.title), kept: game.missions.state.clues }));
     check('[norfolk] an Easter egg found before its clue has had a turn never has it said: the pool’s was given at the rim, and dropped when the wish was made', pool.given.join() === 'wishing-pool' && pool.said.length === 0 && pool.kept.length === 0, JSON.stringify(pool));
+    // The list opens at what a toast has just said, while that's fresh: here the two missions whose turn has come, by the
+    // first of them, marked. Opened later (as long again as it's fresh for, by the game's own time) it's the list from the
+    // top, with nothing marked.
+    {
+      const fresh = await page.evaluate(() => {
+        const h = game.missions.hud, list = document.querySelector('.mh-list');
+        const read = () => {
+          const row = list.querySelector('.mh-row.latest'), l = list.getBoundingClientRect(), r = row?.getBoundingClientRect();
+          return { id: row?.dataset.id ?? null, state: game.missions.state.hud.latest, marked: list.querySelectorAll('.mh-row.latest').length, inside: !!row && r.top >= l.top && r.bottom <= l.bottom, lit: row ? getComputedStyle(row).backgroundColor : null, plain: getComputedStyle(list.querySelector('.mh-row:not(.latest)')).backgroundColor, top: list.scrollTop };
+        };
+        h.open(true);
+        const first = read();
+        h.open(false);
+        const shut = game.missions.state.hud.latest;
+        h.open(true);
+        const second = read();
+        h.open(false);
+        h.update(12.5);
+        h.open(true);
+        const later = read();
+        h.open(false);
+        return { first, shut, second, later };
+      });
+      check('[norfolk] the list, opened while what a toast last said is fresh, has that row marked and in view: the first of the missions whose turn has come, a little lighter than the rest; shut, nothing is marked; opened again, it still is', fresh.first.id === 'full-circle' && fresh.first.state === 'full-circle' && fresh.first.marked === 1 && fresh.first.inside && fresh.first.lit !== fresh.first.plain && fresh.shut === null && fresh.second.id === 'full-circle', JSON.stringify(fresh));
+      check('[norfolk] opened later, it’s the list from the top, with nothing marked', fresh.later.id === null && fresh.later.state === null && fresh.later.marked === 0 && fresh.later.top === 0, JSON.stringify(fresh.later));
+    }
 
     // The list.
     await page.keyboard.press('j');
@@ -882,14 +909,14 @@ if (only.includes('norfolk')) {
       const e = game.missions.pack.entries.find((x) => x.id === 'curtain-call');
       const [before, toast] = window.__toasts.slice(-2);
       game.missions.hud.open(true);
+      // (Nothing scrolls it here: the list opens at what the toast has just said.)
       const row = document.querySelector('.mh-row[data-id=curtain-call]');
-      row?.scrollIntoView({ block: 'center' });
       const box = row?.getBoundingClientRect(), list = document.querySelector('.mh-list').getBoundingClientRect(), name = row?.querySelector('.mh-name');
       return {
         words: e.clue, name: e.title, toast, before: before && `${before.kind}:${before.title}`,
         state: game.missions.state.clues, kept: JSON.parse(localStorage.getItem('missions:norfolk')).clues ?? null,
         given: [...window.__clues], said: window.__said.filter((x) => /curtain-call/.test(x)),
-        row: row && { clued: row.classList.contains('clued'), found: row.classList.contains('found'), name: name.textContent, rim: getComputedStyle(row.querySelector('.mh-gem')).borderTopColor, hollow: getComputedStyle(row.querySelector('.mh-gem')).backgroundColor === 'rgba(0, 0, 0, 0)', way: !!row.querySelector('.mh-go, .mh-lead'), inside: box.left >= list.left && box.right <= list.right && box.top >= list.top && box.bottom <= list.bottom, cut: name.scrollWidth > name.clientWidth + 1 },
+        row: row && { clued: row.classList.contains('clued'), found: row.classList.contains('found'), name: name.textContent, rim: getComputedStyle(row.querySelector('.mh-gem')).borderTopColor, hollow: getComputedStyle(row.querySelector('.mh-gem')).backgroundColor === 'rgba(0, 0, 0, 0)', way: !!row.querySelector('.mh-go, .mh-lead'), inside: box.left >= list.left && box.right <= list.right && box.top >= list.top && box.bottom <= list.bottom, latest: row.classList.contains('latest'), scrolled: document.querySelector('.mh-list').scrollTop > 0, cut: name.scrollWidth > name.clientWidth + 1 },
         named: document.querySelector('.mh-list').textContent.includes(e.title),
       };
     });
@@ -898,6 +925,7 @@ if (only.includes('norfolk')) {
     check('[norfolk] under the pavilion roof with nothing done, the Easter egg there gives its clue: a toast after the pavilion’s own, “A clue”, a hollow gold diamond, on the screen; what it says is the clue, and not the egg’s name', hinted && clue.toast?.kind === 'clue' && clue.toast.kicker === 'A clue' && clue.toast.title === clue.words && clue.toast.note === '' && clue.toast.hollow && clue.toast.rim === GOLD && clue.toast.inside && clue.toast.w <= 300 && clue.before === 'discovery:The Open Pavilion' && !clue.words.includes(clue.name), JSON.stringify({ toast: clue.toast, before: clue.before }));
     check('[norfolk] it’s given once and kept by the egg’s id alone; nothing of it goes on the game’s bus', clue.given.filter((id) => id === 'curtain-call').length === 1 && clue.state.includes('curtain-call') && clue.kept?.['curtain-call'] === 1 && Object.values(clue.kept).every((v) => v === 1) && clue.said.length === 0, JSON.stringify({ given: clue.given, kept: clue.kept, said: clue.said }));
     check('[norfolk] and the list has a line for the egg from then on: its clue, whole, with a gold rim to its diamond; still no name, and no way shown to it', !!clue.row && clue.row.clued && !clue.row.found && clue.row.name === clue.words && clue.row.rim === GOLD && clue.row.hollow && !clue.row.way && clue.row.inside && !clue.row.cut && !clue.named, JSON.stringify(clue.row));
+    check('[norfolk] the list, opened while the clue is on the screen, opens at that line, far down it, and has it marked', !!clue.row && clue.row.latest && clue.row.inside && clue.row.scrolled, JSON.stringify(clue.row));
 
     // What a find does besides its toast: the walker's pleased with itself, and then it isn't.
     const pressed = Date.now();
@@ -1312,10 +1340,18 @@ if (only.includes('norfolk')) {
       const told2 = await page.waitForFunction(() => game.missions.state.hud.toast?.kind === 'open' && game.missions.state.hud.toast.title === 'Along the Shore', null, { timeout: 25000 }).then(() => true, () => false);
       await sleep(450);
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-new-mission.png') });
+      const shoreRow = await page.evaluate(() => {
+        const h = game.missions.hud;
+        h.open(true);
+        const out = game.missions.state.hud.latest;
+        h.open(false);
+        return out;
+      });
       const turn2 = await page.evaluate(() => ({ toasts: window.__toasts.map((t) => `${t.kind}:${t.title}`), open: window.__toasts.filter((t) => t.kind === 'open'), bus: [...window.__opened] }));
       const shoreNote = await page.evaluate(() => game.missions.pack.entries.find((e) => e.id === 'along-the-shore').note);
       const said2 = turn2.open.at(-1);
       check('[norfolk] and that its turn has come is said: a toast after the walk’s own, “New mission”, with its name and its note, on the screen; and on the game’s bus', told2 && said2?.kicker === 'New mission' && said2.title === 'Along the Shore' && said2.note === shoreNote && said2.hollow && said2.inside && turn2.toasts.lastIndexOf('mission:Down to the River') >= 0 && turn2.toasts.lastIndexOf('open:Along the Shore') > turn2.toasts.lastIndexOf('mission:Down to the River') && JSON.stringify(turn2.bus.at(-1)) === JSON.stringify({ id: 'along-the-shore', city: 'norfolk', after: 'to-the-river' }), JSON.stringify({ toast: said2, bus: turn2.bus.at(-1) }));
+      check('[norfolk] and the list, opened while that’s said, is at its row', shoreRow === 'along-the-shore', String(shoreRow));
       // Each was said once, as its turn came, and nothing else ever was: the dome's third when its second was done.
       check('[norfolk] every mission that waited has been said once, as its turn came, and nothing that didn’t wait ever was', turn2.bus.map((e) => `${e.id}<${e.after}`).join() === 'full-circle<plaza-rounds,two-lengths<plaza-rounds,victory-lap<full-circle,along-the-shore<to-the-river' && turn2.open.map((t) => `${t.kicker}: ${t.title}`).join() === 'New missions: Full Circle · Two Lengths,New mission: Victory Lap,New mission: Along the Shore', JSON.stringify({ bus: turn2.bus.map((e) => e.id), toasts: turn2.open.map((t) => t.title) }));
       check('[norfolk] down to the river in its three steps, with its own line at the end; and the walk along the shore is then there to follow, with its six steps', down.every(Boolean) && landed && arrived.track === 'Down to the River 3/3' && arrived.note === lines['to-the-river'] && arrived.inside && !!opened && !opened.waits && opened.lead && opened.steps === 6 && opened.n === '0/6', JSON.stringify({ down, line: arrived.done, row: opened }));
@@ -1444,6 +1480,18 @@ if (only.includes('norfolk')) {
         })
       : null;
     check('[norfolk] with nearly place left, the find that made it so is followed by a toast to say it: how many, and under it the hint of the nearly that’s left, never its name; a place’s green with a ring round it, on the screen', !!nearly && JSON.stringify(nearly.said) === JSON.stringify([{ at: 'last', found: nearly.total - 1, total: nearly.total, left: nearly.last }]) && !nearly.eggs && thenKind === 'milestone' && lastOne?.kind === 'milestone' && lastOne.kicker === 'One place left' && lastOne.title === `${nearly.total - 1} of ${nearly.total} places` && nearly.hint.length > 0 && lastOne.note === nearly.hint && !lastOne.note.includes(nearly.name) && lastOne.fill === MINT && lastOne.ring === MINT && lastOne.inside && lastOne.w <= 300 && lastOne.count.join('/') === `${nearly.total - 1}/${nearly.total}`, JSON.stringify({ nearly, then: thenKind, toast: lastOne }));
+    // The list, opened then, is at the one that's left: its hint, as ever, and no name.
+    const leftRow = lastOne
+      ? await page.evaluate(() => {
+          game.missions.hud.open(true);
+          const list = document.querySelector('.mh-list'), row = list.querySelector('.mh-row.latest');
+          const l = list.getBoundingClientRect(), r = row?.getBoundingClientRect();
+          return { id: row?.dataset.id ?? null, says: row?.querySelector('.mh-name').textContent ?? null, inside: !!row && r.top >= l.top && r.bottom <= l.bottom && r.left >= l.left && r.right <= l.right, found: !!row?.classList.contains('found'), scrolled: list.scrollTop > 0 };
+        })
+      : null;
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-list-latest.png') });
+    await page.evaluate(() => game.missions.hud.open(false));
+    check('[norfolk] and the list, opened then, is at the one that’s left: its hint, marked and in view, and still no name', !!leftRow && leftRow.id === nearly.last && leftRow.says === nearly.hint && leftRow.inside && !leftRow.found, JSON.stringify(leftRow));
   }
   check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | ') || `${said.warnings.length} warnings`);
   await context.close();
@@ -1533,11 +1581,28 @@ if (only.includes('phone')) {
       const coach = document.querySelector('.tc-coach.look');
       const c = coach?.getBoundingClientRect();
       const up = !!coach && getComputedStyle(coach).display !== 'none' && !coach.classList.contains('done') && c.width > 0;
-      return { open: !l.hidden, fits: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, rows: l.querySelectorAll('.mh-row').length, scrolls: l.scrollHeight > l.clientHeight, track: game.missions.state.hud.track, bottom: Math.round(r.bottom), coach: up ? Math.round(c.top) : null, toast: game.missions.state.hud.toast?.title ?? null, toastShown: getComputedStyle(document.querySelector('.mh-toast')).display !== 'none' };
+      return { open: !l.hidden, fits: r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, rows: l.querySelectorAll('.mh-row').length, scrolls: l.scrollHeight > l.clientHeight, track: game.missions.state.hud.track, bottom: Math.round(r.bottom), coach: up ? Math.round(c.top) : null, toast: game.missions.state.hud.toast?.title ?? null, toastShown: getComputedStyle(document.querySelector('.mh-toast')).display !== 'none', about: game.missions.hud._now?.id ?? null, latest: game.missions.state.hud.latest, marked: l.querySelectorAll('.mh-row.latest').length };
     });
     check('[phone] a tap on it opens the list, all of it on the screen', open.open && open.fits && open.rows > 0, JSON.stringify(open));
     check('[phone] the list is long enough to scroll, and stops short of the game’s own “drag to look” rather than running under it', open.scrolls && !!open.track && open.coach !== null && open.bottom < open.coach, `list ends at ${open.bottom}, the hint begins at ${open.coach}; ${open.track}`);
     check('[phone] while the list is open it’s the list that shows a find: no toast is pushed down under it', !!open.toast && !open.toastShown, `“${open.toast}” has its turn; shown: ${open.toastShown}`);
+    check('[phone] and the row of what that toast would have said is the one that’s marked', !!open.about && open.latest === open.about && open.marked === 1, JSON.stringify({ about: open.about, latest: open.latest, marked: open.marked }));
+    // A toast that has its turn while the list is open marks its row where it lies: nothing scrolls under a thumb.
+    const turned = await page.evaluate(async () => {
+      const h = game.missions.hud, l = document.querySelector('.mh-list');
+      const was = { about: h._now?.id ?? null, latest: game.missions.state.hud.latest };
+      l.scrollTop = 40;
+      const top = l.scrollTop;
+      // (The next in the queue, or the one that's up over again if nothing's waiting: put up as the screen puts one up.)
+      const next = h.queue[0] ?? { kind: 'discovery', id: 'the-plaza', kicker: 'Discovered', title: 'The Plaza' };
+      h.queue.length = 0;
+      h._now = null;
+      h.toast(next);
+      h.update(0.05);
+      await new Promise((r) => setTimeout(r, 120));
+      return { was, next: next.id, latest: game.missions.state.hud.latest, marked: l.querySelectorAll('.mh-row.latest').length, moved: Math.abs(l.scrollTop - top) > 1, open: !l.hidden };
+    });
+    check('[phone] a toast that has its turn while the list is open marks its own row where it lies, and scrolls nothing', turned.open && turned.latest === turned.next && turned.marked === 1 && !turned.moved, JSON.stringify(turned));
     if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-list.png') });
     await page.tap('.mh-chip');
     await sleep(300);
@@ -1646,14 +1711,14 @@ if (only.includes('phone')) {
       check('[phone] an Easter egg’s clue, the longest of them, is a toast with all of its words, on the screen and clear of the map and the options button', longest === 'overture' && given && !!c.toast?.shown && c.toast.x >= 0 && c.toast.x + c.toast.w <= view.width && c.toast.y >= 0 && c.toast.y + c.toast.h <= view.height && apart(c.toast, c.map) && apart(c.toast, c.more) && card?.kicker === 'A clue' && !!card.whole, JSON.stringify({ longest, toast: c.toast, card }));
       const listed = await page.evaluate(() => {
         game.missions.hud.open(true);
+        // (Nothing scrolls it here: the list opens at what was last said, and on a phone that's the only way it's seen.)
         const row = document.querySelector('.mh-row.clued[data-id=overture]');
-        row?.scrollIntoView({ block: 'center' });
         const l = document.querySelector('.mh-list').getBoundingClientRect(), r = row?.getBoundingClientRect(), name = row?.querySelector('.mh-name');
-        return row ? { inside: r.left >= l.left && r.right <= l.right && r.top >= l.top && r.bottom <= l.bottom, whole: name.scrollWidth <= name.clientWidth + 1, says: name.textContent, kept: game.missions.state.clues } : null;
+        return row ? { inside: r.left >= l.left && r.right <= l.right && r.top >= l.top && r.bottom <= l.bottom, latest: row.classList.contains('latest'), whole: name.scrollWidth <= name.clientWidth + 1, says: name.textContent, kept: game.missions.state.clues } : null;
       });
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-clue-list.png') });
       await page.evaluate(() => game.missions.hud.open(false));
-      check('[phone] and the list has it as the egg’s line from then on, whole and inside the list', !!listed && listed.inside && listed.whole && listed.kept.includes('overture'), JSON.stringify(listed));
+      check('[phone] and the list has it as the egg’s line from then on, whole and inside the list; opened while it’s fresh, the list is at that line, marked', !!listed && listed.inside && listed.latest && listed.whole && listed.kept.includes('overture'), JSON.stringify(listed));
     }
   }
   check('[phone] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));

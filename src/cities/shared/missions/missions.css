@@ -135,6 +135,8 @@ body.touch .mh-key { display: none; }
   font-size: 10.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.7; }
 .mh-part h3 span { font-variant-numeric: tabular-nums; letter-spacing: 0.04em; }
 .mh-row, .mh-new { display: flex; align-items: flex-start; gap: 9px; padding: 4px 0; }
+/* What a toast has just said, in the list that's opened for it: a little lighter than the rest, and nothing moved. */
+.mh-row.latest { background: rgba(255, 255, 255, 0.08); box-shadow: 0 0 0 5px rgba(255, 255, 255, 0.08); border-radius: 3px; }
 .mh-row .mh-gem, .mh-new .mh-gem { margin-top: 5px; background: none; border: 1.5px solid rgba(255, 255, 255, 0.45); }
 /* At the head of the places: the way to the nearest that isn't found yet. It isn't one of them, and is ruled off from them. */
 .mh-new { margin-bottom: 4px; padding-bottom: 7px; border-bottom: 1px dashed var(--line); }

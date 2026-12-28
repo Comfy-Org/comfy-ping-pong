@@ -330,6 +330,9 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - In the list, what's found has an arrow to be shown the way back to it: the tracker's line is then that find's, until the walker's there. (With the mouse held for looking, `Esc` frees it first.)
 - In the list, a mission that isn't done has the same arrow to follow it: the tracker's line is then that mission's from the first, with the way to where it begins.
 - In the list, the places have a line at their head, "Somewhere new", with the same arrow: the tracker's line is then the way to the nearest place that isn't found yet, with its hint and not its name, until it's found.
+- The list is long, and what a toast has just said may be far down it: an Easter egg's clue is at the very end. Opened while a toast is on the screen, or within 12 seconds of one going up (`RECENT` in `Hud.js`, by the game's time), the list opens at the row of what that toast was about, and that row is a little lighter than the rest for as long as the list stays open. A find's own row; a mission's, for a step or a turn that's come (the first of them, if several); the clue's line, for an Easter egg; the hint of the one that's left, for "One place left". Opened at any other time it's the list from the top, with nothing marked.
+- A toast that has its turn while the list is open marks its row where it lies, and scrolls nothing under whoever's reading. On a phone, where no toast is shown over the open list, that's how the list shows a find.
+- Something with no row (an Easter egg that isn't found and has given no clue, "Halfway") marks nothing. Nothing is marked that the list wouldn't have shown anyway.
 - `H` hides the count with the game's other hints.
 - On a phone the open list stops above the game's own "drag to look" hint, and is where a find is seen: no toast is put under it. Both are rules in `missions.css`; the touch UI isn't touched.
 - Evaluated 15 times a second, only on the street, never behind the curtain or during a scripted camera.
@@ -371,6 +374,10 @@ For a `done` line:
 
 1. Say what was done, in a few words, and not the name or the note over again. The unit check holds Norfolk's to that, and to there being one for every mission and Easter egg.
 2. No figures in it, and nothing the map names: the unit check puts every line by this module's rules, the stream's own two, and the names in the city's map data.
+
+For a toast of a new kind (`Hud.js`):
+
+1. Give it the `id` of the entry it's about, so that the list opens at that entry's row. If it's about another entry than the one it's named for, say which with `row`; if it's about none, `row: null` ("Halfway").
 
 For a `clue`:
 

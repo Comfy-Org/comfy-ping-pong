@@ -10,6 +10,11 @@ import { Finishes, rerun, taken } from './finish.js';
  * be gone back to: its row in the list has a control for it, and the line then shows the way.
  * The places have one more, at their head: the way to the nearest of them that isn't found yet.
  *
+ * The list is long, and what a toast has just said may be far down it (an Easter egg's clue is at
+ * the very end). So opened while a toast is on the screen, or within RECENT seconds of one going
+ * up, the list opens at the row of what that toast was about, and that row is marked for as long
+ * as the list stays open. Opened any other time it's the list from the top.
+ *
  * It's a layer inside the game's own HUD (ui/HUD.js: `.hud`), so whatever puts that away puts
  * this away with it. And it's never on the stream: Missions.js doesn't make one there, show()
  * won't show one there, and missions.css hides one there, each without leaning on the others.
@@ -49,6 +54,8 @@ const SAID = { discovery: 'Discovered', egg: 'Easter egg', mission: 'Mission com
 /** How long each stays (s), and how long one takes to go (s). */
 const STAYS = { discovery: 4.2, egg: 5, mission: 5.5, step: 2.6, lapse: 2.6, open: 4.2, clue: 4.6, milestone: 4.6 };
 const GOING = 0.4;
+/** How long after a toast goes up the list still opens at what it was about (s, by the game's time). */
+export const RECENT = 12;
 /** No more than this many wait their turn: a step's toast gives way first, then a clue, then one for a mission whose turn has come (the list has both). */
 const WAITING = 4;
 /** The list's parts, in the order they're shown. */
@@ -113,6 +120,9 @@ export class Hud {
     this.finishes = new Finishes();
     this.queue = [];
     this._now = null;
+    /** What the last toast was about ({ id, age (s) }), and the row that's marked for it while the list is open. */
+    this._last = null;
+    this._marked = null;
     this._fresh = 0;
     this._tally = { found: 0, total: 0, kinds: {} };
 
@@ -190,6 +200,7 @@ export class Hud {
     if (racing && !(racing.id === this.finishes.now.id && racing.left >= racing.within)) this.finishes.hurry();
     if (this.finishes.update(dt)) this._line();
     if (!this.track.hidden) this._tick();
+    if (this._last) this._last.age += dt;
     const now = this._now;
     if (now) {
       now.left -= dt;
@@ -257,6 +268,11 @@ export class Hud {
 
   _put(t) {
     this._now = { ...t, left: STAYS[t.kind] ?? 3, going: false };
+    // What it's about has a row in the list, most often (`row`, when that isn't the toast's own id; null when there's
+    // none). The list opens at it while this is fresh; and a list that's open already has it marked, where it lies.
+    const about = t.row !== undefined ? t.row : t.id;
+    this._last = about ? { id: about, age: 0 } : null;
+    if (!this.list.hidden) this._mark(about ?? null);
     this.card.dataset.kind = t.kind;
     this.kicker.textContent = t.kicker;
     this.title.textContent = t.title;
@@ -399,7 +415,8 @@ export class Hud {
    */
   milestone({ at, found, total, left = null }) {
     const places = PARTS.find(([kind]) => kind === 'discovery')[1].toLowerCase();
-    this.toast({ kind: 'milestone', id: at, kicker: at === 'last' ? SAID.last : SAID.half, title: `${found} of ${total} ${places}`, note: (at === 'last' && left?.hint) || '' });
+    // (The one that's left has a row in the list if it has a hint: that's what this is about.)
+    this.toast({ kind: 'milestone', id: at, row: (at === 'last' && left?.id) || null, kicker: at === 'last' ? SAID.last : SAID.half, title: `${found} of ${total} ${places}`, note: (at === 'last' && left?.hint) || '' });
   }
 
   /**
@@ -426,7 +443,21 @@ export class Hud {
     // (missions.css: on a phone the open list has the room, and a finished thing's note gives it up.)
     this.el.classList.toggle('listing', on);
     this.chip.setAttribute('aria-expanded', String(on));
-    if (on) this._draw();
+    // What a toast has just said is where the list opens, if it has a row for it: otherwise, from the top.
+    this._marked = on && this._last && this._last.age <= RECENT ? this._last.id : null;
+    if (!on) return;
+    this._draw();
+    const row = this.list.querySelector('.mh-row.latest');
+    if (row) {
+      const l = this.list.getBoundingClientRect(), r = row.getBoundingClientRect();
+      this.list.scrollTop += r.top - l.top - (l.height - r.height) / 2;
+    } else this.list.scrollTop = 0;
+  }
+
+  /** Which row is marked in the open list as what was last said (an entry's id, or null): where it lies, with no scrolling under a reader. */
+  _mark(id) {
+    this._marked = id;
+    for (const row of this.list.querySelectorAll('.mh-row')) row.classList.toggle('latest', !!id && row.dataset.id === id);
   }
 
   /** The list: missions with their steps, then places, then eggs. What isn't found yet has no name; the nameless with no hint are counted, not listed. */
@@ -452,7 +483,7 @@ export class Hud {
           continue;
         }
         const waits = r.waits?.length > 0;
-        const row = el('div', `mh-row${r.found ? ' found' : ''}${waits ? ' waits' : ''}${r.clue ? ' clued' : ''}`);
+        const row = el('div', `mh-row${r.found ? ' found' : ''}${waits ? ' waits' : ''}${r.clue ? ' clued' : ''}${r.id === this._marked ? ' latest' : ''}`);
         row.dataset.id = r.id;
         const say = el('div', 'mh-say');
         say.appendChild(el('div', 'mh-name', r.title ?? r.hint));
@@ -555,6 +586,8 @@ export class Hud {
       toast: this._now && !this._now.going ? { kind: this._now.kind, kicker: this._now.kicker, title: this._now.title } : null,
       waiting: this.queue.length,
       open: !this.list.hidden,
+      // (The row that's marked in the open list as what a toast last said: an entry's id.)
+      latest: this.list.hidden ? null : (this.list.querySelector('.mh-row.latest')?.dataset.id ?? null),
     };
   }
 
