@@ -1,4 +1,4 @@
-import { Box3, DynamicDrawUsage, Frustum, Matrix4, Object3D } from 'three';
+import { Box3, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Object3D, Sphere } from 'three';
 import { queueUpload } from './BufferUpdates.js';
 import { detailRadius, levelsThrough } from './DistanceLOD.js';
 import { ALL_PLANES, clipperFor, runBounds } from './RunBounds.js';
@@ -89,6 +89,7 @@ export function staticInstances(root, lod, perPass) {
   root.updateWorldMatrix(true, true);
   const batches = [];
   const transform = new Matrix4();
+  let instanceSphere;
   let preparedView, preparedRevision;
   let shadowCapacity = 0, shadowOnly;
   root.traverse(mesh => {
@@ -99,8 +100,14 @@ export function staticInstances(root, lod, perPass) {
     if (Object.values(geometry.attributes).some(a => a.isInstancedBufferAttribute || a.data?.isInstancedInterleavedBuffer)) return;
     if (mesh.instanceMatrix.meshPerAttribute !== 1 || (mesh.instanceColor && mesh.instanceColor.meshPerAttribute !== 1)) return;
     if (!geometry.boundingBox) geometry.computeBoundingBox();
-    // Keep the original sphere for Three's sorting and per-pass culling.
-    if (!mesh.boundingSphere) mesh.computeBoundingSphere();
+    // Match Three's sphere union in source order without a second matrix
+    // scan. Keep precomputed spheres and custom builders in charge.
+    const buildSphere = !mesh.boundingSphere && mesh.computeBoundingSphere === InstancedMesh.prototype.computeBoundingSphere;
+    if (buildSphere) {
+      mesh.boundingSphere = new Sphere();
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+      instanceSphere ??= new Sphere();
+    } else if (!mesh.boundingSphere) mesh.computeBoundingSphere();
     // Slots hold source IDs in [0, count). The shadow tail can move
     // an earlier source behind a later one, so keep absolute IDs.
     const boxes = [], slots = sourceIds(mesh.count);
@@ -109,6 +116,8 @@ export function staticInstances(root, lod, perPass) {
     const inWorldSpace = mesh.matrixWorld.equals(transform.identity());
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, transform);
+      // The mesh sphere stays local. Only the culling boxes use world space.
+      if (buildSphere) mesh.boundingSphere.union(instanceSphere.copy(geometry.boundingSphere).applyMatrix4(transform));
       if (!inWorldSpace) transform.premultiply(mesh.matrixWorld);
       boxes.push(instanceBounds(geometry.boundingBox, transform));
       slots[i] = i;

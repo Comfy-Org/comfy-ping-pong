@@ -314,6 +314,33 @@ test('wide instance IDs survive camera and shadow swaps without aliasing the fir
   assert.equal(row.instanceMatrix.getComponent(last, 12), 20);
 });
 
+test('instance setup builds the local sphere and world boxes in one matrix scan', t => {
+  const row = new InstancedMesh(new BoxGeometry(2, 3, 4).translate(1, 0, -2), undefined, 3);
+  row.position.set(40, 10, -20);
+  row.scale.set(1, 3, 2);
+  row.setMatrixAt(0, new Matrix4().makeScale(-2, 1, 0.5));
+  row.setMatrixAt(1, new Matrix4().makeTranslation(10, -2, 7));
+  row.setMatrixAt(2, new Matrix4().makeShear(0.1, -0.5, 0.3, 0.4, -0.2, 0.6));
+  const reads = t.mock.method(row, 'getMatrixAt');
+  staticInstances(row);
+  assert.equal(reads.mock.callCount(), row.count);
+  const sphere = row.boundingSphere.clone();
+  row.computeBoundingSphere();
+  assert.deepEqual(sphere, row.boundingSphere);
+});
+
+test('instance setup respects precomputed spheres and custom sphere builders', () => {
+  const geometry = new BoxGeometry();
+  const ready = new InstancedMesh(geometry, undefined, 2);
+  const custom = new InstancedMesh(geometry, undefined, 2);
+  ready.computeBoundingSphere();
+  ready.boundingSphere.radius = 50;
+  custom.computeBoundingSphere = () => { custom.boundingSphere = ready.boundingSphere.clone(); };
+  staticInstances(new Group().add(ready, custom));
+  assert.equal(ready.boundingSphere.radius, 50);
+  assert.equal(custom.boundingSphere.radius, 50);
+});
+
 test('instance setup skips identity world transforms after composing the parent and mesh', t => {
   const root = new Group(), geometry = new BoxGeometry();
   const shifted = new InstancedMesh(geometry, undefined, 2);
