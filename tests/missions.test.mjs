@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { definePack, checkPack, PackError, STREET, LIMITS } from '../src/cities/shared/missions/schema.js';
 import { lint, clean } from '../src/cities/shared/missions/privacy.js';
 import { compile, ARC } from '../src/cities/shared/missions/triggers.js';
-import { Engine, CLUE_WITHIN } from '../src/cities/shared/missions/Engine.js';
+import { Engine, CLUE_WITHIN, MILESTONES_FROM } from '../src/cities/shared/missions/Engine.js';
 import { Finishes, finish, recall, rerun, taken, FINISHED, AGAIN, RERUN, STAYS, BRIEF, WAITING } from '../src/cities/shared/missions/finish.js';
 import { Missions } from '../src/cities/shared/missions/Missions.js';
 import { EFFECTS } from '../src/cities/shared/missions/effects.js';
@@ -1454,6 +1454,95 @@ test('in the game: what is finished is handed to the screen with its line, and w
   assert.doesNotThrow(() => quiet.reset());
 });
 
+test('a place found that makes it half of them, or all but one, is a milestone: said as it happens, after the find and before what it opens; only places count', () => {
+  const place = (id, x, more = {}) => find(id, near(x, 0, 5), { hint: `Somewhere to the ${id}`, ...more });
+  const pack = packOf(
+    place('north', 0),
+    place('south', 100),
+    place('east', 200),
+    place('west', 300),
+    place('middle', 400),
+    { id: 'wish', kind: 'egg', title: 'A Wish', trigger: near(0, 200, 5) },
+    { id: 'walk', kind: 'mission', title: 'A Walk', after: ['east'], order: 'sequence', steps: [{ title: 'Out', trigger: near(0, 400, 5) }, { title: 'Back', trigger: near(0, 500, 5) }] },
+  );
+  const store = memoryStore();
+  const engine = new Engine(pack, { store });
+  const said = [];
+  engine.on('found', ({ entry }) => said.push(`found ${entry.id}`));
+  engine.on('open', ({ entries }) => said.push(`open ${entries.map((e) => e.id)}`));
+  engine.on('milestone', (m) => said.push(`${m.at} ${m.found}/${m.total}${m.left ? ` left ${m.left.id}` : ''}`));
+  const go = (x, z) => engine.update(0.25, at(x, z));
+  // One of five, an Easter egg, two of five: none of them a milestone.
+  go(0, 0);
+  go(0, 200);
+  go(100, 0);
+  assert.deepEqual(said, ['found north', 'found wish', 'found south']);
+  // Three of five is half of them (the first find to make it half or more): said after the find, and before the mission it opens.
+  go(200, 0);
+  assert.deepEqual(said.slice(3), ['found east', 'half 3/5', 'open walk']);
+  // Four of five: one left, and which. Then the last of them, which is nothing more: saying so is for an Easter egg, if the pack has one.
+  go(300, 0);
+  assert.deepEqual(said.slice(6), ['found west', 'last 4/5 left middle']);
+  go(400, 0);
+  assert.deepEqual(said.slice(8), ['found middle']);
+  // A mission done is no milestone, whatever the count.
+  go(0, 400);
+  go(0, 500);
+  assert.deepEqual(said.slice(9), ['found walk']);
+  // The next visit: nothing's said of it for being there, nor for standing where a place was found.
+  const next = new Engine(pack, { store });
+  const again = [];
+  next.on('milestone', (m) => again.push(m.at));
+  next.update(0.25, at(300, 0));
+  assert.deepEqual(again, []);
+  // Forgotten and found again, it's a milestone again: it's the finding that's said.
+  next.reset(['west', 'middle']);
+  next.update(0.25, at(300, 0));
+  assert.deepEqual(again, ['last']);
+  next.update(0.25, at(400, 0));
+  assert.deepEqual(again, ['last']);
+
+  // Too few places for it to be worth saying: every find would be one.
+  const small = (n) => {
+    const e = new Engine(packOf(...['north', 'south', 'east', 'west'].slice(0, n).map((id, i) => place(id, i * 100, i === n - 1 && n > 1 ? { after: ['north'] } : {}))), { store: memoryStore() });
+    const out = [];
+    e.on('milestone', (m) => out.push(`${m.at} ${m.found}/${m.total}${m.left ? ` left ${m.left.id}` : ''}`));
+    for (let i = 0; i < n; i++) e.update(0.25, at(i * 100, 0));
+    return out;
+  };
+  assert.equal(MILESTONES_FROM, 4);
+  assert.deepEqual([small(1), small(2), small(3)], [[], [], []]);
+  // Four is enough: half at two, and one left at three. (The fourth waits on the first, and is counted all the same: the list counts it.)
+  assert.deepEqual(small(4), ['half 2/4', 'last 3/4 left west']);
+});
+
+test('in the game: a milestone is told to the screen after the find that made it', () => {
+  const pack = packOf(...['north', 'south', 'east', 'west'].map((id, i) => find(id, near(i * 100, 0, 5), { hint: `Somewhere to the ${id}` })));
+  const { game, walk, Hud, env } = world();
+  const seen = [];
+  class Showing extends Hud {
+    found(entry) { seen.push(`found ${entry.id}`); }
+    milestone(m) { seen.push(`${m.at} ${m.found}/${m.total}${m.left ? ` left ${m.left.id}: ${m.left.hint}` : ''}`); }
+  }
+  const m = new Missions(game, pack, { Hud: Showing, store: memoryStore(), env, grace: 0 });
+  const go = (x, z) => {
+    Object.assign(walk.pos, { x, z });
+    run(m, 0.2);
+  };
+  go(0, 0);
+  go(100, 0);
+  go(200, 0);
+  assert.deepEqual(seen, ['found north', 'found south', 'half 2/4', 'found east', 'last 3/4 left west: Somewhere to the west']);
+  // A screen that knows nothing of it isn't asked.
+  const plain = world();
+  const quiet = new Missions(plain.game, pack, { Hud: plain.Hud, store: memoryStore(), env: plain.env, grace: 0 });
+  for (const x of [0, 100, 200]) {
+    Object.assign(plain.walk.pos, { x, z: 0 });
+    assert.doesNotThrow(() => run(quiet, 0.2));
+  }
+  assert.equal(quiet.state.tally.found, 3);
+});
+
 test('an Easter egg may have a clue, and nothing else may; it is words like any other, and is kept by its id alone', () => {
   const egg = (more = {}) => ({ id: 'wish', kind: 'egg', title: 'A Wish', trigger: press(20, 0, 'Make a wish'), ...more });
   // Given, it's there; not given, it's nothing.
@@ -2818,6 +2907,29 @@ test('Norfolk: asked for somewhere new over and over, every place is led to, eac
   assert.equal(engine.nearest(here), null);
   assert.deepEqual(engine.journal().filter((r) => r.seek), []);
   assert.ok(pack.entries.some((e) => e.kind === 'egg' && !engine.has(e.id)));
+});
+
+test('Norfolk: the places have their two milestones whichever way round they are found: halfway at the twelfth, and one left at the last but one, which has a hint to be said', () => {
+  const pack = definePack(norfolkPack);
+  const places = pack.entries.filter((e) => e.kind === 'discovery');
+  assert.equal(places.length, 24);
+  for (const order of [places, [...places].reverse()]) {
+    const engine = new Engine(pack, { store: memoryStore() });
+    const said = [];
+    engine.on('milestone', (m) => said.push([m.at, m.found, m.total, m.left?.id ?? null, engine.tally().kinds.discovery[0]]));
+    for (const e of order) engine._find(engine.byId.get(e.id));
+    assert.deepEqual(said, [['half', 12, 24, null, 12], ['last', 23, 24, order.at(-1).id, 23]]);
+  }
+  // Whichever is the one left, there's something to say of it that isn't its name: what the list says already. (But
+  // for where the game begins, which is found by being let in, and is never the one left.)
+  assert.deepEqual(places.filter((e) => !e.hint).map((e) => e.id), ['the-plaza']);
+  for (const e of places) assert.ok(!e.hint || !e.hint.toLowerCase().includes(e.title.toLowerCase()), e.id);
+  // Nothing else in the pack is a milestone: every Easter egg and mission found, and not one said.
+  const engine = new Engine(pack, { store: memoryStore() });
+  let n = 0;
+  engine.on('milestone', () => n++);
+  for (const e of pack.entries.filter((x) => x.kind !== 'discovery')) engine._find(engine.byId.get(e.id));
+  assert.equal(n, 0);
 });
 
 test('Norfolk: every Easter egg with a place has a clue, which gives away neither its name nor where it is; and each is given beside the thing it is about', () => {

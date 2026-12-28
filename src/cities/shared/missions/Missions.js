@@ -36,6 +36,9 @@
  *
  * A mission that was waiting on something has its turn when that's found, and a toast says so.
  *
+ * A place found that makes it half of them, or all but one, has a toast after its own to say so
+ * (Engine.js: 'milestone').
+ *
  * An Easter egg that has a clue gives it when the walker first comes near (Engine.js: 'clue'): a
  * toast and a small sound, and the list has it from then on.
  *
@@ -109,6 +112,8 @@ export class Missions {
       game.emit?.('missionStep', { id: entry.id, city: pack.city, done, total });
     });
     this.engine.on('lapse', ({ entry }) => this.hud?.lapse(entry, this.engine.current()));
+    // Half the places found, or all but one: said after the find that made it so.
+    this.engine.on('milestone', (m) => this.hud?.milestone?.(m));
     // An Easter egg that's been come near, and has a clue to give: once.
     this.engine.on('clue', ({ entry }) => {
       game.sfx?.ready?.();

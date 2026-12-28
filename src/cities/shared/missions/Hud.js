@@ -37,14 +37,17 @@ import { Finishes, rerun, taken } from './finish.js';
  *   hud.lapse(entry, current)            …or running out of time
  *   hud.opened(entries)                  missions whose turn has come, now that what they waited on is
  *                                        found (Engine.js: 'open'): a toast names them
+ *   hud.milestone({ at, found, total, left })  a place found made it half of them ('half'), or all
+ *                                        but one ('last'): a toast says how many, and for the last
+ *                                        what the list says of the one that's left (its hint)
  *   hud.clue(entry)                      an Easter egg that's been come near has given its clue
  *                                        (Engine.js: 'clue'): a toast says it, and not the egg's name
  */
 
 /** What a toast is headed, for each kind of thing. */
-const SAID = { discovery: 'Discovered', egg: 'Easter egg', mission: 'Mission complete', step: 'Mission', lapse: 'Out of time', better: 'New best', again: 'Run again', open: 'New mission', opens: 'New missions', clue: 'A clue' };
+const SAID = { discovery: 'Discovered', egg: 'Easter egg', mission: 'Mission complete', step: 'Mission', lapse: 'Out of time', better: 'New best', again: 'Run again', open: 'New mission', opens: 'New missions', clue: 'A clue', half: 'Halfway', last: 'One place left' };
 /** How long each stays (s), and how long one takes to go (s). */
-const STAYS = { discovery: 4.2, egg: 5, mission: 5.5, step: 2.6, lapse: 2.6, open: 4.2, clue: 4.6 };
+const STAYS = { discovery: 4.2, egg: 5, mission: 5.5, step: 2.6, lapse: 2.6, open: 4.2, clue: 4.6, milestone: 4.6 };
 const GOING = 0.4;
 /** No more than this many wait their turn: a step's toast gives way first, then a clue, then one for a mission whose turn has come (the list has both). */
 const WAITING = 4;
@@ -387,6 +390,16 @@ export class Hud {
     if (!entries?.length) return;
     const one = entries.length === 1 ? entries[0] : null;
     this.toast({ kind: 'open', id: entries[0].id, kicker: one ? SAID.open : SAID.opens, title: entries.map((e) => e.title).join(' · '), note: one ? one.note : '' });
+  }
+
+  /**
+   * A place found was a milestone: half of the places, or all but one. A toast says how many, in
+   * its turn after the find's own. For the last, under it is what the list says of the one that's
+   * left: its hint, if it has one, and never its name.
+   */
+  milestone({ at, found, total, left = null }) {
+    const places = PARTS.find(([kind]) => kind === 'discovery')[1].toLowerCase();
+    this.toast({ kind: 'milestone', id: at, kicker: at === 'last' ? SAID.last : SAID.half, title: `${found} of ${total} ${places}`, note: (at === 'last' && left?.hint) || '' });
   }
 
   /**

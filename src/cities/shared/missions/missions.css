@@ -100,6 +100,8 @@ body.touch .missions-hud.listing .mh-track-done, body.touch .missions-hud.listin
 .mh-toast[data-kind='discovery'] .mh-gem { background: var(--mint); }
 .mh-toast[data-kind='step'] .mh-gem, .mh-toast[data-kind='mission'] .mh-gem { background: var(--sky); }
 .mh-toast[data-kind='lapse'] .mh-gem { background: none; border: 1.5px solid rgba(255, 255, 255, 0.6); }
+/* Half the places found, or all but one: a place's green, with a ring round it. */
+.mh-toast[data-kind='milestone'] .mh-gem { background: var(--mint); outline: 1.5px solid var(--mint); outline-offset: 2px; }
 /* A mission whose turn has come: a mission's blue, and hollow, since none of it is done. */
 .mh-toast[data-kind='open'] .mh-gem { background: none; border: 1.5px solid var(--sky); }
 /* An Easter egg's clue: an egg's gold, and hollow, since it isn't found. What it says is a sentence, not a name. */

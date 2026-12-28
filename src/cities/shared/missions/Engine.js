@@ -1,8 +1,8 @@
 /**
  * What's been found of a pack, and what's left to find: the part of this that knows nothing of the
  * game. It's told where the walker is (update) and when F is pressed at one of its spots (press);
- * it says what's happened (on: 'found', 'step', 'lapse', 'open', 'clue'), and keeps what's been
- * found for the next visit (store.js).
+ * it says what's happened (on: 'found', 'step', 'lapse', 'open', 'clue', 'milestone'), and keeps
+ * what's been found for the next visit (store.js).
  *
  *   const engine = new Engine(definePack(pack), { store: localStore('norfolk') });
  *   engine.on('found', ({ entry, tally }) => …);
@@ -29,6 +29,11 @@
  * found, and that's said, once, there and then: 'open', { entries, by }. Only a mission: a place or
  * an Easter egg that waits is nobody's business until it's found.
  *
+ * A place found may be a milestone: half the pack's places, or all but one. That's said as it
+ * happens, after the find: 'milestone', { at: 'half' | 'last', found, total, left } (`left`: the
+ * one place still to find, at 'last'). Only places are counted, and only in a pack with
+ * MILESTONES_FROM of them or more.
+ *
  * An Easter egg with a `clue` gives it when the walker first comes near its place without finding
  * it (CLUE_WITHIN): 'clue', { entry }, once. It's kept, and is what the list says of the egg from
  * then on. Where the egg is, is still never said.
@@ -50,6 +55,8 @@ import { compile } from './triggers.js';
 import { memoryStore } from './store.js';
 
 const ORIGIN = Object.freeze({ x: 0, z: 0 });
+/** How many places a pack has to have for finding half of them, or all but one, to be worth saying. */
+export const MILESTONES_FROM = 4;
 /** How near an Easter egg's place the walker has to come for its clue (m, to the place's edge): a few strides off, walking past. */
 export const CLUE_WITHIN = 12;
 /** A time, to the tenth of a second it's said to. */
@@ -268,9 +275,27 @@ export class Engine {
     if (this.chosen === entry.id) this.chosen = null;
     this.rev++;
     this._emit('found', { entry, tally: this.tally(), took });
+    // (A place found may be half of them, or all but one.)
+    const milestone = entry.kind === 'discovery' ? this._milestone() : null;
+    if (milestone) this._emit('milestone', milestone);
     // What was waiting on it, and waits on nothing now: the missions whose turn has come, in the pack's order.
     const entries = this.items.filter((o) => o.entry.after.includes(entry.id) && this._open(o)).map((o) => o.entry);
     if (entries.length) this._emit('open', { entries, by: entry });
+  }
+
+  /**
+   * Is the place just found a milestone? Half of the pack's places found ('half': the first find
+   * that makes it half or more), or all but one ('last', with the one that's left). Every place in
+   * the pack counts, whether or not its turn has come: it's what the list counts.
+   */
+  _milestone() {
+    const places = this.items.filter((o) => o.entry.kind === 'discovery');
+    const total = places.length;
+    if (total < MILESTONES_FROM) return null;
+    const left = places.filter((o) => !(o.entry.id in this.found));
+    const found = total - left.length;
+    if (left.length === 1) return { at: 'last', found, total, left: left[0].entry };
+    return found === Math.ceil(total / 2) ? { at: 'half', found, total, left: null } : null;
   }
 
   /** A race that was found already has been run again: its time, and whether that's a better one. */

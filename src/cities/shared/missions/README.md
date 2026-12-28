@@ -22,7 +22,7 @@ It is never on the stream. See [Never on the stream](#never-on-the-stream).
 | `effects.js` | what a find does besides its toast: a sound, confetti, a dance |
 | `finish.js` | what the tracker says when a mission or an Easter egg is finished (or a race is run again), for how long, and whose turn it is |
 | `Missions.js` | the Engine in the game: follows the walker, lends Explore its F spots, drives the HUD |
-| `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, which step is next, time left; and what's just been finished), the toast (a find, a mission whose turn has come, an Easter egg's clue), the list (with its arrows: back to a find, to follow a mission, or to the nearest place not found yet) |
+| `Hud.js`, `missions.css` | the count in the corner, the mission tracker (how far along, which way, which step is next, time left; and what's just been finished), the toast (a find, a milestone among the places, a mission whose turn has come, an Easter egg's clue), the list (with its arrows: back to a find, to follow a mission, or to the nearest place not found yet) |
 | `packs/norfolk.js` | Norfolk's pack: 24 places (4 of them views), 9 Easter eggs, 8 missions (2 of them races, to be run again) |
 | `packs/sf.js` | a start on San Francisco's. Not switched on |
 
@@ -193,6 +193,20 @@ A mission can be taken up from the list before any of it is done. Nothing is wri
 
 From the console it's `game.missions.follow('an-id')`, and `game.missions.follow(null)` to stop. In the Engine it's `engine.follow(id)` and `engine.chosen`, and `Engine.current()` is what answers to it: the tracker, the way and the clock all ask that.
 
+### Milestones: halfway, and one place left
+
+Nothing is written for these in a pack. The places are counted, and two finds among them are said to be what they are:
+
+- **Halfway**: the find that makes it half of the pack's places, or the first to make it more than half (12 of 24, 3 of 5). A toast after the find's own: "Halfway", "12 of 24 places".
+- **One place left**: the find that leaves one. "One place left", "23 of 24 places", and under it the `hint` of the one that's left, which is what the list says of it already. Never its name. "Somewhere new" in the list will show the way to it.
+- The last place of all is no milestone here. If finding everything is worth something, that's an Easter egg for the pack to have (Norfolk's "Seen It All": `{ type: 'found', kind: 'discovery' }`).
+- **Only places.** Easter eggs are hidden, and how many are left isn't for a toast to say; missions say their own steps.
+- Every place in the pack counts, whether or not its turn has come (`after`, `chunk`): it's what the list counts.
+- A pack with fewer than 4 places has none (`MILESTONES_FROM` in `Engine.js`): every find would be one.
+- It's the finding that's said, as it happens. Nothing's kept of it, and nothing's said on a later visit for the count being what it is. A place forgotten (`reset`) and found again is a milestone again.
+
+The Engine says `'milestone'` (`{ at: 'half' | 'last', found, total, left }`). Nothing of it goes on the game's bus: the find itself has.
+
 ### `clue`: an Easter egg that's been walked past
 
 An Easter egg is hidden, and most are walked straight past. One that says `clue: 'a short line'` gives that line to a walker who comes near it without finding it.
@@ -307,6 +321,7 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - Then a small count in the top right corner, under the status line (beside the options button on a phone).
 - A find is a toast under the count, off to the side, for about 4 seconds. Several take turns.
 - A mission under way has one line under the count: its name and how far along; which way its next step is and how far ("20 m", "1.2 km", "here", "look"); and, if it's against the clock, its time left. Under its name is which step that is.
+- A place found that makes it half of them, or all but one, has a second toast to say so: "Halfway", or "One place left" with that place's hint.
 - A mission that was waiting on something has a toast of its own when its turn comes: "New mission", its name and its note.
 - An Easter egg that has a clue gives it when the walker first comes near: a toast, "A clue", and the egg's line in the list from then on.
 - A mission or an Easter egg that's just been finished has that line for a few seconds: a tick by its name, and its `done` note under it. On a phone with the list open, the note gives its line up to the list.
@@ -339,7 +354,7 @@ Norfolk's pack was written in four rounds. The second is the pattern for more pl
 3. If a mission walks between places, say each point once and use it for both the place and the step (`SECOND` and `SHORE` in `packs/norfolk.js`). A walk can be made of places the pack already has: move their triggers into one such table, and nothing about the places changes.
 4. Name a `chunk` only for something built in its own time that the place is about (the avenue's trees).
 5. Run both checks. The browser one is what says a point is on ground that can be walked to, out of doors.
-6. Give a place a `hint` that says roughly where it is and what, without its name. It's what the list has for it until it's found, and what the tracker has under "Somewhere new" when the way to it is shown.
+6. Give a place a `hint` that says roughly where it is and what, without its name. It's what the list has for it until it's found, what the tracker has under "Somewhere new" when the way to it is shown, and what's said of it if it's the one place left.
 
 For a view (`view()` in `packs/norfolk.js`):
 

@@ -18,7 +18,7 @@
 //             their mark, run, and run again; the way to the nearest place that isn't found yet asked for from
 //             the list, stopped, and walked to; the walk down to the river and then the one along its shore,
 //             which waits for it; each mission's turn said as it comes; an Easter egg's clue, given beside it and
-//             kept in the list; a clean console. With --shots each view
+//             kept in the list; the places' milestones (halfway, and one left); a clean console. With --shots each view
 //             is pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
@@ -367,6 +367,9 @@ if (only.includes('norfolk')) {
       // (An Easter egg's clue is said to the screen and to nobody else: this is the Engine's own word for it.)
       window.__clues = [];
       game.missions.engine.on('clue', ({ entry }) => __clues.push(entry.id));
+      // (…and so is a milestone among the places: half of them found, or all but one.)
+      window.__miles = [];
+      game.missions.engine.on('milestone', (m) => __miles.push({ at: m.at, found: m.found, total: m.total, left: m.left?.id ?? null }));
       // Every toast as it's shown, in the order they have their turns: what it's headed, what it says, its diamond, and whether it's on the screen.
       window.__toasts = [];
       setInterval(() => {
@@ -1361,6 +1364,14 @@ if (only.includes('norfolk')) {
       await put(page, 30, 78, 300);
     }
 
+    // The walk has found more than half of the places. The twelfth was halfway, and that was said once: a toast in its
+    // turn, if it had one (the walk here is quicker than toasts are read). One left is said only if the walk got that far.
+    {
+      const miles = await page.evaluate(() => ({ said: [...window.__miles], toasts: window.__toasts.filter((t) => t.kind === 'milestone').map((t) => `${t.kicker}: ${t.title}${t.note ? ` (${t.note})` : ''}`), places: game.missions.state.tally.kinds.discovery }));
+      const halves = miles.said.filter((m) => m.at === 'half');
+      check('[norfolk] the twelfth place found was halfway, said once; one place left is said only once the walk has got that far', miles.places[0] >= 12 && miles.places[1] === 24 && halves.length === 1 && halves[0].found === 12 && halves[0].total === 24 && halves[0].left === null && miles.said.filter((m) => m.at === 'last').length === (miles.places[0] >= 23 ? 1 : 0) && miles.said.length <= 2 && miles.toasts.every((t) => t === 'Halfway: 12 of 24 places' || t.startsWith('One place left: 23 of 24 places')), JSON.stringify(miles));
+    }
+
     // Another visit.
     const leaving = await look(page);
     const total = leaving.state.tally.found;
@@ -1403,6 +1414,36 @@ if (only.includes('norfolk')) {
       : null;
     const same = (a, b) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
     check('[norfolk] and the clues given for Easter eggs still not found are there on the next visit: each its egg’s line in the list, and not given again beside it', !!clues2 && leaving.state.clues.length >= 2 && same(Object.keys(leaving.kept.clues ?? {}), leaving.state.clues) && same(Object.keys(visit.kept.clues ?? {}), leaving.state.clues) && same(visit.state.clues, leaving.state.clues) && same(clues2.rows.map((r) => r[0]), leaving.state.clues) && clues2.words && !!clues2.beside && clues2.given.length === 0 && clues2.toast !== 'clue' && same(clues2.state, leaving.state.clues), JSON.stringify({ left: leaving.state.clues, next: clues2 && { rows: clues2.rows.map((r) => r[0]), beside: clues2.beside, given: clues2.given } }));
+    // One place left. Finding the last but nearly says so: a toast after that find's own, with how many, and under it what
+    // the list says of the nearly that's left. (Two are to be left for it, so that finding nearly leaves one: a place found
+    // already is forgotten, if it comes to that.)
+    const nearly = kept
+      ? await page.evaluate(() => {
+          const m = game.missions, e = m.engine;
+          const places = m.pack.entries.filter((x) => x.kind === 'discovery');
+          const unfound = () => places.filter((x) => !e.has(x.id));
+          if (unfound().length < 2) m.reset([places.findLast((x) => e.has(x.id)).id]);
+          const left = unfound();
+          const said = [];
+          e.on('milestone', (x) => said.push({ at: x.at, found: x.found, total: x.total, left: x.left?.id ?? null }));
+          for (const x of left.slice(0, -1)) e._find(e.byId.get(x.id));
+          const last = left.at(-1);
+          return { said, last: last.id, hint: last.hint, name: last.title, total: places.length, before: left.at(-2).title, eggs: e.has('seen-it-all') };
+        })
+      : null;
+    const lastFind = !!nearly && (await page.waitForFunction((title) => game.missions.state.hud.toast?.kind === 'discovery' && game.missions.state.hud.toast.title === title, nearly.before, { timeout: 30000 }).then(() => true, () => false));
+    const thenKind = lastFind && (await page.waitForFunction(() => game.missions.state.hud.toast?.kind !== 'discovery' && !!game.missions.state.hud.toast, null, { timeout: 12000 }).then(() => page.evaluate(() => game.missions.state.hud.toast?.kind), () => null));
+    await sleep(450);
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-milestone.png') });
+    const lastOne = thenKind
+      ? await page.evaluate(() => {
+          const c = document.querySelector('.mh-toast.show');
+          if (!c) return null;
+          const r = c.getBoundingClientRect(), gem = getComputedStyle(c.querySelector('.mh-gem')), note = c.querySelector('.mh-note');
+          return { kind: c.dataset.kind, kicker: c.querySelector('.mh-kicker').textContent, title: c.querySelector('.mh-title').textContent, note: note.hidden ? '' : note.textContent, fill: gem.backgroundColor, ring: gem.outlineStyle === 'solid' ? gem.outlineColor : null, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight, w: Math.round(r.width), count: game.missions.state.tally.kinds.discovery };
+        })
+      : null;
+    check('[norfolk] with nearly place left, the find that made it so is followed by a toast to say it: how many, and under it the hint of the nearly that’s left, never its name; a place’s green with a ring round it, on the screen', !!nearly && JSON.stringify(nearly.said) === JSON.stringify([{ at: 'last', found: nearly.total - 1, total: nearly.total, left: nearly.last }]) && !nearly.eggs && thenKind === 'milestone' && lastOne?.kind === 'milestone' && lastOne.kicker === 'One place left' && lastOne.title === `${nearly.total - 1} of ${nearly.total} places` && nearly.hint.length > 0 && lastOne.note === nearly.hint && !lastOne.note.includes(nearly.name) && lastOne.fill === MINT && lastOne.ring === MINT && lastOne.inside && lastOne.w <= 300 && lastOne.count.join('/') === `${nearly.total - 1}/${nearly.total}`, JSON.stringify({ nearly, then: thenKind, toast: lastOne }));
   }
   check('[norfolk] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | ') || `${said.warnings.length} warnings`);
   await context.close();
