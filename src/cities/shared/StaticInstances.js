@@ -243,8 +243,13 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       batch.pass = batch.perPass && useShadow ? pass : null;
       batch.shadowCount = undefined;
       batch.end = 0;
-      // Start at the coarsest tier and narrow the search as nearer instances qualify.
+      // The fixed camera alone still selects the previous tier if there
+      // were no extra casters, or even the union chose the coarsest tier.
+      // Otherwise a departing caster may have been the closest instance.
+      const reuseLOD = reusePrefix && batch.cameraCount > 0 &&
+        (batch.cameraCount === batch.totalCount || batch.level === batch.coarsest);
       let level = position ? batch.coarsest : 0;
+      if (level && reuseLOD) level = batch.level;
       let radius;
       let block, blockDistance = 0;
       let count = 0, casters = 0;
@@ -286,9 +291,11 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         }
         end = Math.min(start + RUN, boxes.length);
         const bounds = runs[start / RUN];
-        // Fully visible instances already belong to the camera prefix.
-        // Keep measuring their LOD distance, but skip tests for extra casters.
         const mask = boundMask(clip, view, bounds, blockMask, cameraHint, cameraMasks, start / RUN);
+        if (mask === 0 && reuseLOD) {
+          count += end - start;
+          continue;
+        }
         const sunMask = mask !== 0
           ? boundMask(clipSun, shadow, bounds, sunBlockMask, sunHint, masks, start / RUN) : -1;
         if (mask < 0) cameraHint = -mask;
@@ -312,6 +319,9 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
               sunHint = -caster;
               continue;
             }
+          } else if (reuseLOD) {
+            count++;
+            continue;
           }
           // Wait for the first submitted member. A new parent distance
           // can only save work if another run or instance could reuse it.
