@@ -599,6 +599,28 @@ test('static chunks use their measured world box directly for culling', t => {
   assert.equal(tested, box);
 });
 
+test('static bounds combine the outermost range boxes including partial tails', t => {
+  const union = t.mock.method(Box3.prototype, 'union');
+  for (const [count, regular, compact] of [[5, 5, 5], [17, 2, 3], [257, 2, 5]]) {
+    const positions = [];
+    for (let i = 0; i < count; i++) {
+      const x = i === count - 1 ? 300 : i === 2 ? -50 : 0;
+      positions.push(x, 0, 0, x + 1, 0, 0, x, 1, 0);
+    }
+    for (const cullRanges of [true, 'compact']) {
+      const parent = new Group(), chunks = new CityChunks(parent, []);
+      parent.position.x = 10;
+      const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+      chunks.addStatic('row', mesh, { cameraOnly: true, cullRanges, rangeSize: 1, rangePadding: 2 });
+      const { box } = chunks.chunks.get('row');
+      assert.deepEqual(box.min.toArray(), [-42, -2, -2]);
+      assert.deepEqual(box.max.toArray(), [313, 3, 2]);
+      const merges = union.mock.calls.filter(call => call.this === box).length;
+      assert.equal(merges, cullRanges === 'compact' ? compact : regular);
+    }
+  }
+});
+
 test('procedural groups keep build order and use world bounds for camera and shadow cuts', async () => {
   const parent = new Group(), fittings = group('fittings');
   parent.position.x = 100;

@@ -73,7 +73,6 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     for (let parent = mesh.parent; parent; parent = parent.parent) if (parent.isLOD) return;
   }
 
-  // Accumulate the chunk bounds here to avoid scanning the whole buffer twice.
   if (parentMatrix) mesh.updateWorldMatrix(false, false);
   const world = parentMatrix ? parentMatrix.clone().multiply(mesh.matrixWorld) : mesh.matrixWorld;
   // Test the composed transform once. A translation preserves the two
@@ -88,7 +87,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const packed = position.itemSize === 3 && !position.normalized &&
     position.getX === BufferAttribute.prototype.getX && position.getY === BufferAttribute.prototype.getY &&
     position.getZ === BufferAttribute.prototype.getZ && position.array;
-  const bounds = new Box3(), boxes = [];
+  const boxes = [];
   for (let first = start; first < end; first += step) {
     const box = new Box3(), stop = Math.min(first + step, end);
     // Accumulate local extrema in scalars and write the box once per range.
@@ -133,12 +132,12 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     else if (moved) box.translate(offset);
     if (padding) box.expandByScalar(padding);
     boxes.push(box);
-    bounds.union(box);
   }
 
   if (single) {
     // A flat child can miss the view even when its sphere and siblings
     // intersect. Cull the whole draw without taking a private geometry.
+    const bounds = boxes[0];
     return {
       bounds, geometry: source,
       update(view, shadow, pass) {
@@ -153,14 +152,19 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   geometry.boundingBox = source.boundingBox;
   geometry.boundingSphere = source.boundingSphere;
   setWindow(geometry, start, drawRange.count);
+  // Each level covers every range, including the short final run. Use
+  // the coarsest available boxes to get the same world-space extrema.
+  const groups = runBounds(boxes, compact ? COMPACT_RUN : RANGES_PER_RUN);
+  const blocks = runBounds(groups, compact ? COMPACT_RUNS_PER_BLOCK : RUNS_PER_BLOCK);
+  const bounds = new Box3();
+  for (const box of blocks.length ? blocks : groups.length ? groups : boxes) bounds.union(box);
   if (compact) {
-    return { bounds, geometry, update: compactDraw(geometry, bounds, boxes, start, end, step, indices) };
+    const update = compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, step, indices);
+    return { bounds, geometry, update };
   }
 
   // Narrow the union only during the matching camera or sun draw. Keep
   // the conservative range for other lights, passes and custom hooks.
-  const groups = runBounds(boxes, RANGES_PER_RUN);
-  const blocks = runBounds(groups, RUNS_PER_BLOCK);
   let watched, lo, hi, firstInView, lastInView;
   let preparedView, preparedRevision, hadShadow, cameraLo, cameraHi;
   let sunLo, sunHi;
@@ -331,7 +335,7 @@ const COMPACT_BLOCK = COMPACT_RUN * COMPACT_RUNS_PER_BLOCK;
 
 // Camera-only batches can also skip gaps between visible runs. Keep one
 // private index and reuse its unchanged slots, including after a short draw.
-function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
+function compactDraw(geometry, { bounds, boxes, groups, blocks }, start, end, step, indices) {
   const { index, attributes: { position }, drawRange: { count } } = geometry;
   const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
   // Keep the original indices available for restoring displaced ranges.
@@ -343,8 +347,6 @@ function compactDraw(geometry, bounds, boxes, start, end, step, indices) {
   // Until a range moves, every slot has zero skipped ranges before it.
   // Hidden batches and draws of an unchanged prefix need no tracking.
   let offsets, runs;
-  const groups = runBounds(boxes, COMPACT_RUN);
-  const blocks = runBounds(groups, COMPACT_RUNS_PER_BLOCK);
   // Static camera-only indices depend solely on the watched frustum.
   // A manual update or reset must invalidate the previous packed order.
   let packedView, packedRevision, packedCount;
