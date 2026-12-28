@@ -11,7 +11,7 @@ const { slate, bronze, brick, masonry, lintel, precast, cornice, recess, windows
 
 // Build the two haunches of a shallow segmental arch. Each course
 // narrows the opening up to the crown, leaving a real curved soffit.
-function arch(mass, f, x, half, spring, rise, depth, back = 0, tone = lintel) {
+export function arch(mass, f, x, half, spring, rise, depth, back = 0, tone = lintel) {
   const n = 6;
   for (const side of [-1, 1]) {
     const course = (i) => {
@@ -44,7 +44,7 @@ function glass({ band, panel }, l, r, base, top, columns, rows, depth = 0) {
 }
 
 // Repeated brick pavilions, framed by limestone and a raking cornice.
-function pediment(mass, f, x, w, y, out, back, pitch = 0.19) {
+export function pediment(mass, f, x, w, y, out, back, pitch = 0.19) {
   const { band, rect } = f;
   const h = w * pitch;
   band(x - w, x + w, y - 0.48, y, out + 0.31, cornice, back);
@@ -698,13 +698,15 @@ function concourseRoof({ mass, glass: panes, formwork }, decks, top) {
   const { band, rect } = f;
   const west = 44, east = 126;
   const centreRise = 4.38, eastRise = 1.78;
-  for (const [l, r, rise, setback] of [[west, east, centreRise, 0], [east, 188, eastRise, 4.35]]) {
-    const high = top + rise;
-    const outline = rect(l, r, -setback, -53.8);
+  // Continue the raised decks to the diagonal party wall. The
+  // eastern bank steps down before the low roof over the anchor.
+  const middle = [[west, 372.4], [east, 372.4], [east, 452.68], [118.46, 452.68], [west, 477.3]];
+  const side = [[east, 376.75], [188, 376.75], [188, 452.68], [east, 452.68]];
+  for (const [outline, high] of [[middle, top + centreRise], [side, top + eastRise]]) {
     mass.block(outline, { base: top, top: high, tone: cornice, roof: roofs[2], edges: false });
     roofSheets(decks, outline, high + 0.034, 0, 1.78, 0, masonry[4]);
     around(mass, outline, ({ length, point, band }, i) => {
-      if (i === 2) return;
+      if (outline === side && i === 3) return;
       // Vertical precast panels, broken at the height change.
       const n = Math.ceil(length / 4.8);
       for (let j = 0; j < n; j++) {
@@ -752,6 +754,42 @@ function concourseRoof({ mass, glass: panes, formwork }, decks, top) {
           band(vent - 0.51, vent + 0.51, deck + 2.18, deck + 2.24, -z - 0.76, recess, -z - 2.13);
         }
       }
+    }
+  }
+  // Return the sawtooth glazing towards the south anchor. The wider
+  // first and last bays sit on the same continuous brick upstand.
+  const lights = face(mass, [-8, 501], [-30, 501]);
+  lights.band(0, 18.8, top, top + 1.05, 0.35, masonry[2], -72.4);
+  for (let j = 0; j < 8; j++) {
+    const wide = !j || j === 7;
+    const margin = wide ? 0.28 : 1.62;
+    roofLights(mass, panes, lights, top + 1.05, margin, 18.8 - margin, -9.1 * j, wide ? 4.33 : 3.75);
+  }
+
+  // Stagger pairs of intake housings on the three roof levels.
+  // Their smaller raised vents follow the fall towards the deck.
+  const high = top + centreRise, low = top + eastRise;
+  for (const [z, y, sites] of [
+    [439, high, [51, 68, 87, 111]], [455, high, [56, 79]],
+    [437, low, [139, 158, 176]], [443, top, [-51, -39, 6, 27]],
+    [472, top, [-49, 9, 27]], [489, top, [-44, 3]],
+  ]) {
+    const { band, rect } = face(mass, [0, z], [1, z]);
+    for (const [i, x] of sites.entries()) {
+      const d = (i + 1) % 3 * 1.45;
+      const unit = i % 2 === 0;
+      const depth = unit ? 7.9 : 3.54;
+      band(x - 2.15, x + 2.15, y, y + 0.34, d, slate, d - depth);
+      mass.loft(rect(x - 1.96, x + 1.96, d - 0.18, d - depth + 0.18),
+        rect(x - 1.65, x + 1.65, d - 0.56, d - depth + 0.56), y + 0.34, y + 1.14, precast, { cap: true });
+      if (unit) {
+        band(x - 1.7, x + 1.7, y + 1.14, y + 1.86, d - 0.51, lintel, d - depth + 0.51);
+        for (const t of [d - 1, d - 4.5]) band(x - 1.09, x + 1.09, y + 1.86, y + 1.94, t, recess, t - 2.17);
+      }
+      const l = x + 4.63;
+      band(l, l + 1.92, y, y + 0.38, d + 3, slate, d + 1);
+      mass.loft(rect(l, l + 1.92, d + 3, d + 1), rect(l + 0.35, l + 1.57, d + 2.65, d + 1.35),
+        y + 0.38, y + 0.89, lintel, { cap: true });
     }
   }
 }
@@ -927,27 +965,17 @@ export function greenFront(batch, bricks, { ring, top }, decks, shadows) {
   // The cinema and south wing meet at the transverse expansion joint.
   const south = [[189.86, 426.7], [-67.1, 426.7]];
   const roof = [...ring.slice(23, 26), ...galleryEdge, ...ring.slice(26), ...ring.slice(0, 8), ...south];
-  roofSheets(decks, roof, top + 0.052, 3);
+  roofSheets(decks, roof, top + 0.052, 3, 1.78, 0, masonry[4]);
   const joint = face(mass, ...south);
   joint.band(0, joint.length, top, top + 0.24, 0, cornice, -0.39);
   // Stone coping and a field of seamed roof panels over the south wing.
   // The sheet ends at the inside of the balcony, above the entry recess.
   const wing = [[-64.63, 426.7], south[0], ...ring.slice(8, 18), [-64.63, 446.68]];
-  roofSheets(decks, wing, top + 0.052, 5, 1.19);
+  roofSheets(decks, wing, top + 0.052, 5, 1.78, 0, masonry[4]);
   for (let i = 8; i < 14; i++) {
     const { length, band } = face(mass, ring[i], ring[i + 1]);
     band(0, length, top, top + 0.48, 0.02, precast, -0.55);
     band(0, length, top + 0.48, top + 0.61, 0.11, silver, -0.64);
-  }
-  const service = face(mass, [-60, 427], [188, 427]);
-  for (const [start, end, count, z] of [[9, 68, 6, -59], [83, 132, 4, -13]]) {
-    for (let i = 0; i < count; i++) {
-      const x = start + (end - start) * i / count;
-      service.band(x, x + 4.86, top, top + 0.44, z, slate, z - 8.3);
-      service.band(x + 0.26, x + 4.6, top + 0.44, top + 2, z - 0.26, precast, z - 8.04);
-      service.band(x + 0.16, x + 4.7, top + 2, top + 2.16, z - 0.16, lintel, z - 8.14);
-      for (const d of [1, 4.7]) service.band(x + 1, x + 3.86, top + 2.16, top + 2.24, z - d, recess, z - d - 2.6);
-    }
   }
   cinemaRoof(batch, decks, entry, top, parapet);
   for (const [a, b] of [[0, 2], [5, 7]]) {
