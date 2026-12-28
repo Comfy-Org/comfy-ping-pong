@@ -126,6 +126,33 @@ function bend(t){
 const outer=bend(0),inner=bend(1);
 const roadY=-.081,walkY=.019;
 
+// Sweep the wearing course between the two curb ellipses. The
+// concrete ribbons are part of the road section, with shallow seams
+// on both sides. Ease the crown out before each pedestrian crossing.
+function paveBend(ground,road,concrete){
+  const poured=concrete.clone(),joint=road.clone(),lane=road.clone();
+  poured.color.set('#aaa9a1');
+  joint.color.set('#777877');
+  lane.color.set('#b6bec5');
+  const half=[0,.55,1.56,1.62,2.38,2.44];
+  const offsets=[...half,11.05/2,...half.toReversed().map(d=>11.05-d)];
+  const finishes=[road,lane,joint,poured,joint,lane];
+  const paths=offsets.map(d=>bend(d/11.05));
+  let last;
+  for(let i=0;i<outer.length;i++){
+    const rise=THREE.MathUtils.smoothstep(i,9,14)*(1-THREE.MathUtils.smoothstep(i,19,24));
+    const row=paths.map((path,k)=>{
+      const [x,z]=path[i],d=Math.min(offsets[k],11.05-offsets[k]);
+      return [x,roadY+rise*.045*d/(11.05/2),z];
+    });
+    if(last)for(let k=1;k<row.length;k++){
+      const m=finishes[Math.min(k-1,row.length-1-k)];
+      ground.quad(m,last[k-1],last[k],row[k],row[k-1]);
+    }
+    last=row;
+  }
+}
+
 // Keep the recessed entrances anchored to the brick apron. The two lines
 // are the court-facing edges of the mapped Southern Pacific footprint.
 function arcadeShade(){
@@ -241,6 +268,7 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   aggregate.repeat.setScalar(.19);
   aggregate.anisotropy=8;
   const road=asphalt.clone();
+  road.userData.groundTiling=true;
   road.map=aggregate;
   road.color.set('#c8c6c1');
   const surround=plaza.clone();
@@ -307,7 +335,7 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
   }
   const outside=crossingRamp(outer,-1,5),inside=crossingRamp(inner,1,11);
   arcadePaving(batch,curb,brick,surround,road,white,solid,outside,inside);
-  ground.floor(road,[...outer,...inner.toReversed()],roadY);
+  paveBend(ground,road,concrete);
   // Keep the full width of the marked crossing. Cut triangular wings
   // from the adjacent sidewalks, using the bend's actual edge vertices.
   // The flare widths (about 1.1 m) and the ramp run are estimates.
@@ -327,31 +355,35 @@ export function buildCourtPlaza(batch,ground,wall,solid,brick,{asphalt,concrete,
     [-437.5,-103.9],[-437.5,-84.5],[-427.2,-84.5],[-427.3,-80]],walkY);
   ground.floor(surround,[...inside.edge.slice(0,-2),innerFan.crest,[west,-80]],walkY);
   curb(outside.curb,-1,outerFan.curb);curb(inside.curb,1,innerFan.curb);
-  // Two lighter poured bands follow the wheel paths through the bend.
-  const poured=concrete.clone();
-  poured.color.set('#bab9ad');
-  for(const t of [.18,.82]){
-    const edge=offset=>bend(t+offset/11.05).map(([x,z])=>[x,roadY+.014,z]);
-    const a=edge(-.38),b=edge(.38);
-    for(let i=1;i<a.length;i++)batch.quad(poured,a[i-1],b[i-1],b[i],a[i]);
-  }
   for(let i=0;i<8;i++){
     // The crossing bars stay straight even as both curbs turn away.
     const t=(i+.5)/8;
-    batch.strip(white,[[-422.1+11.05*t,-80.12],[-421.58+11.56*t,-84.7]],.56,roadY+.021);
+    batch.strip(white,[[-422.1+11.05*t,-80.12],[-421.58+11.56*t,-84.7]],.56,roadY+.002);
   }
 
   // Keep paint on the road. The original crossing ran up onto both
   // sidewalks and the nominal walk surface hid the bottom of the ramps.
   const strip=(a,b)=>[[west,a],[east,a],[east,b],[west,b]];
-  ground.floor(road,strip(low,high),roadY);
-  for(const [z,side,back] of [[low,-1,-103.7],[high,1,-80]]){
-    ground.floor(concrete,strip(z,z+side*run),(x,v)=>roadY+(walkY-roadY)*side*(v-z)/run);
-    ground.floor(surround,strip(z+side*run,back),walkY);
+  // Inlay the bars between two narrow asphalt margins. Both ramp
+  // toes meet this plane, including the small skew of the paint.
+  const x0=west+.16,x1=east-.16;
+  ground.floor(road,[[west,low],[x0,low],[x0,high],[west,high]],roadY);
+  ground.floor(road,[[x1,low],[east,low],[east,high],[x1,high]],roadY);
+  let previous=[[x0,low],[x1,low]];
+  function course(mat,z,skew){
+    const next=[[x0,z],[x1,z+skew]];
+    ground.floor(mat,[...previous,next[1],next[0]],roadY);
+    previous=next;
   }
   for(let i=0;i<9;i++){
     const z=low+.61+i*1.23;
-    batch.strip(white,[[west+.16,z],[east-.16,z+.09]],.56,-.06);
+    course(road,z-.28,.09);
+    course(white,z+.28,.09);
+  }
+  course(road,high,0);
+  for(const [z,side,back] of [[low,-1,-103.7],[high,1,-80]]){
+    ground.floor(concrete,strip(z,z+side*run),(x,v)=>roadY+(walkY-roadY)*side*(v-z)/run);
+    ground.floor(surround,strip(z+side*run,back),walkY);
   }
 
   // Match the existing Steuart junction and the opposite loading curb.

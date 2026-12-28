@@ -1,3 +1,4 @@
+import { promenadePaving } from './PromenadePaving.js';
 import { plazaShade, buildCourtPlaza, buildPlayingSurfaces } from './BoccePlaza.js';
 import { buildEmbarcaderoApproach, northRoadJoin, northTrackBed } from './EmbarcaderoApproach.js';
 import { allowBasinPlaza, basinTerrainCut, buildBasinPlaza, inBasinPlaza } from './EmbarcaderoBasin.js';
@@ -308,8 +309,10 @@ function centerApron(batch,concrete,brick,solid,white){
 
 export function buildMarketApproach(batch,ground,wall,solid,{roads:asphalt,concrete,walk,white,paving,parent,baysideGlass}) {
   const roadbed=solid('#8b8982'),rail=solid('#7d7c77',.43),groove=solid('#514f49');
-  const courtWalkway=concrete.clone();
-  courtWalkway.color.set('#d5ccba');
+  // Lay out all approaches and landings from the long court edge
+  // so the scored panels keep their phase across the path junctions.
+  const courtWalkway=promenadePaving(concrete,wall(courtLoop[2],courtLoop[4])).walk;
+  courtWalkway.color.set('#f2ebdc');
   // Tie into the two existing ground meshes at x=-310 and the inland side of the plaza.
   ground.floor(concrete,[[-310,-218.8],[-416.1,-237.4],[-522.6,-255.8],[-540,-258.8],[-540,-100],[-435,-80],[-435,8],[-310,8]],-.18);
   ground.floor(concrete,[[-530,-256],[-695,-282.5],[-701,-230],[-535,-191]],-.17);

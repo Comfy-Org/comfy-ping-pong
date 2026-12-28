@@ -125,7 +125,7 @@ function courtHotel(batch,solid,base,pitch) {
     if(row===0 || row===1){
       // Sliding doors and the three lights in the fixed end windows.
       const curtain=[5,17,3,10,24,7,2,13][col];
-      rect('#90918d',x+1,y+4,curtain,111);
+      rect(['#d6cbbb','#a2a8a5','#bbb4a8'][col%3],x+1,y+4,curtain,111);
       for(let i=2;i<curtain;i+=3)rect('#74797a',x+i,y+4,1,111);
       rect('#1b232d',x,y,3,128);
       for(const u of row===0?[31]:[21,42])rect('#202833',x+u,y,2,128);
@@ -137,12 +137,23 @@ function courtHotel(batch,solid,base,pitch) {
       rect('#cbc7b9',x,y+46,64,3);
       rect('#1b232d',x+30,y+49,3,79);
     }else{
-      // Two tiers of recessed glazing below the concrete transfer beam.
-      rect('#273139',x,y,64,12);
-      rect('#26333c',x,y+70,64,16);
-      rect('#121c22',x,y+112,64,16);
-      for(const u of [0,21,42])rect('#182027',x+u,y,2,128);
-      rect('#667170',x+2,y+68,62,2);
+      // Warm shop interiors behind a cooler reflected street and sky.
+      const shop=ctx.createLinearGradient(0,512-y,0,384-y);
+      shop.addColorStop(0,'#293339');
+      shop.addColorStop(.24,['#7f9196','#647881','#c2ab86','#858d89'][col%4]);
+      shop.addColorStop(.3,'#546874');
+      shop.addColorStop(.68,'#95acb3');
+      shop.addColorStop(1,'#2d3940');
+      rect(shop,x,y,64,128);
+      for(let k=0;k<8;k++){
+        const h=32+((k*13+col*11)%25);
+        rect('rgba(27,43,51,.31)',x+8*k,y+11,8,h);
+        rect('rgba(232,219,185,.21)',x+8*k,y+12,1,h);
+      }
+      for(const u of [0,16,32,48]){
+        rect('#243038',x+u,y,1,128);
+        rect('#acb5b3',x+u+1,y,1,128);
+      }
     }
   }
   const map=new THREE.CanvasTexture(canvas);
@@ -154,9 +165,10 @@ function courtHotel(batch,solid,base,pitch) {
   batch.surfaceUVs.set(mat,uv);
   const between=(a,b,t)=>a.map((x,i)=>THREE.MathUtils.lerp(x,b[i],t));
   const face=(m,a,b,lo,hi)=>batch.quad(m,lift(a,lo),lift(b,lo),lift(b,hi),lift(a,hi));
-  const glass=(a,b,lo,hi,row,count=1,start=0)=>{
+  const glass=(a,b,lo,hi,row,count=1,start=0,bottom=1,top=127)=>{
     face(mat,a,b,lo,hi);
-    const u=start/8,v=u+count/8,s=(row*128+1)/512,t=s+126/512;
+    const u=start/8,v=u+count/8;
+    const s=(row*128+bottom)/512,t=(row*128+top)/512;
     uv.push(u,s,v,s,v,t,u,s,v,t,u,t);
   };
   const slab=(a,b,c,d,y,m=cast)=>batch.quad(m,lift(a,y),lift(b,y),lift(c,y),lift(d,y));
@@ -184,16 +196,78 @@ function courtHotel(batch,solid,base,pitch) {
       face(cast,a,b,head,y+pitch);
     }
   }
+  const metal=solid('#394147'),stone=solid('#aea89b');
   function podium(a,b){
-    const [p,q]=recess(a,b,1.2);
-    const n=Math.max(1,Math.round(span(a,b)/7.8));
-    glass(p,q,-.22,5.8,3,n*2);
-    slab(a,b,q,p,5.8,reveal);
-    face(cast,a,b,5.8,base);
-    for(let i=0;i<=n;i++){
-      const half=.36/span(a,b),u=Math.max(0,i/n-half),v=Math.min(1,i/n+half);
-      box(between(a,b,u),between(a,b,v),between(p,q,v),between(p,q,u),-.22,5.8,reveal);
+    // Place the shopfront behind the colonnade. The transfer beam
+    // steps back above the clerestory, then out to the balcony line.
+    const width=span(a,b),n=Math.max(1,Math.round(width/7.8));
+    const [p,q]=recess(a,b,1.82);
+    const [beamL,beamR]=recess(a,b,.28);
+    face(metal,beamL,beamR,5.84,6.31);
+    slab(beamL,beamR,q,p,5.84,reveal);
+    slab(a,b,beamR,beamL,6.31,reveal);
+    face(cast,a,b,6.31,base);
+    const [frontL,frontR]=recess(a,b,.64);
+    for(let i=0;i<n;i++){
+      const u=i/n,v=(i+1)/n;
+      const l=between(p,q,u),r=between(p,q,v);
+      // Sample both tiers from the same reflected skyline. Set the
+      // pairs of doors behind the display windows at the wider bays.
+      const display=(left,right)=>{
+        const x=between(l,r,left),z=between(l,r,right);
+        face(reveal,x,z,-.22,.36);
+        glass(x,z,.36,3.38,3,right-left,i+left,1,73);
+      };
+      if(n>2 && i%4===2){
+        display(0,.25);display(.75,1);
+        const x=between(l,r,.25),z=between(l,r,.75);
+        const [doorL,doorR]=recess(x,z,.38);
+        face(metal,x,doorL,-.22,3.38);
+        face(metal,doorR,z,-.22,3.38);
+        slab(x,z,doorR,doorL,.02,stone);
+        slab(x,z,doorR,doorL,3.38,reveal);
+        glass(doorL,doorR,.02,2.74,3,.5,i+.25,1,62);
+        face(metal,doorL,doorR,2.74,3.38);
+      }else display(0,1);
+      glass(l,r,3.83,5.84,3,1,i,83,127);
     }
+    slab(frontL,frontR,q,p,3.38,reveal);
+    face(metal,frontL,frontR,3.38,3.83);
+    slab(frontL,frontR,q,p,3.83,stone);
+    for(let i=0;i<=n;i++){
+      const pier=(half,depth)=>{
+        const u=Math.max(0,i/n-half/width),v=Math.min(1,i/n+half/width);
+        const [l,r]=recess(a,b,depth);
+        return [between(l,r,u),between(l,r,v),between(p,q,v),between(p,q,u)];
+      };
+      const foot=pier(.56,0),shaft=pier(.43,.14),head=pier(.85,0);
+      box(...foot,-.22,.52,reveal);
+      box(...shaft,.52,4.84,reveal);
+      for(let k=0;k<4;k++){
+        const next=(k+1)%4;
+        batch.quad(k===0?cast:reveal,lift(shaft[k],4.84),lift(shaft[next],4.84),
+          lift(head[next],5.64),lift(head[k],5.64));
+      }
+      box(...head,5.64,5.84,reveal);
+    }
+  }
+  function wingRoof(roof,h){
+    // Follow the notch beside the blades with a constant-width coping.
+    // Intersect the two inward offsets at each corner.
+    const normal=(a,b)=>[(b[1]-a[1])/span(a,b),(a[0]-b[0])/span(a,b)];
+    const well=roof.map((v,i)=>{
+      const prev=roof[(i+roof.length-1)%roof.length],next=roof[(i+1)%roof.length];
+      const [x,z]=normal(prev,v),[u,w]=normal(v,next);
+      const d=.42/(1+x*u+z*w);
+      return [v[0]+(x+u)*d,v[1]+(z+w)*d];
+    });
+    for(let i=0;i<roof.length;i++){
+      const j=(i+1)%roof.length;
+      face(cast,roof[i],roof[j],h,h+.84);
+      slab(roof[i],roof[j],well[j],well[i],h+.84);
+      face(reveal,well[i],well[j],h+.08,h+.84);
+    }
+    batch.floor(stone,well,h+.08);
   }
   function marketWing(ring,h){
     const [,a,b,c,d,e,f]=ring;
@@ -203,18 +277,24 @@ function courtHotel(batch,solid,base,pitch) {
     const end=between(a,b,.965),n=24;
     // Meet the side of the first blade at the final balcony reveal.
     const back=between(c,d,.48);
-    const [p]=recess(a,end,1.5);
-    const q=between(end,back,1.5/span(end,back));
+    const edge=depth=>[recess(a,end,depth)[0],between(end,back,depth/span(end,back))];
+    const [p,q]=edge(1.84),[u,v]=edge(.32),[rail,corner]=edge(.18);
     for(let j=0;j<Math.round((h-base)/pitch);j++){
       const y=base+j*pitch;
-      glass(p,q,y,y+pitch,0,n,j*5);
-      face(cast,a,end,y,y+.99);
-      slab(a,end,q,p,y+.99);
-      slab(a,end,q,p,y+pitch,reveal);
+      // The continuous pale balcony fascias stand clear of the
+      // vertical partitions. Fold the lower edge back into the shade.
+      glass(p,q,y+.14,y+pitch-.14,0,n,j*5);
+      if(j===0)face(cast,a,end,base,y+.14);
+      else batch.quad(reveal,lift(u,y-.14),lift(v,y-.14),lift(end,y+.14),lift(a,y+.14));
+      face(cast,a,end,y+.14,y+1.06);
+      slab(a,end,corner,rail,y+1.06);
+      face(reveal,rail,corner,y+.14,y+1.06);
+      slab(rail,corner,q,p,y+.14,stone);
+      slab(u,v,q,p,y+pitch-.14,reveal);
     }
     for(let i=0;i<n;i++){
-      const t=i/n,v=t+.34/span(a,end);
-      box(between(a,end,t),between(a,end,v),between(p,q,v),between(p,q,t),base,h,reveal);
+      const t=i/n,s=t+.27/span(a,end);
+      box(between(u,v,t),between(u,v,s),between(p,q,s),between(p,q,t),base,h,reveal);
     }
     const l=between(b,c,.53),r=between(b,c,.65);
     const leftBack=between(end,back,.53),rightBack=between(end,back,.65);
@@ -236,9 +316,8 @@ function courtHotel(batch,solid,base,pitch) {
     face(cast,c,f,3.85,4.4);
     batch.floor(cast,[c,d,e,f],4.4);
     // Cap the wing without running a second fascia through the blades.
-    const roof=[ring[0],a,end,back,d,e,f];
-    for(let i=0;i<roof.length;i++)face(cast,roof[i],roof[(i+1)%roof.length],h,h+.84);
-    batch.floor(cast,roof,h+.84);
+    batch.quad(reveal,lift(u,h-.14),lift(v,h-.14),lift(end,h),lift(a,h));
+    wingRoof([ring[0],a,end,back,d,e,f],h);
   }
   function terrace(a,b,h){
     const edge=between(a,b,.11);
