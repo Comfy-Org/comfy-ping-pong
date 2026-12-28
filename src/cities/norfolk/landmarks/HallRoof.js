@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { FRONTAGE, roofDeck } from '../materials.js';
+import { FRONTAGE, roofDeck, transitAluminium } from '../materials.js';
+import { Parts } from './parts.js';
 import { ROOF } from './HallColonnade.js';
 
 export const STAGE_TOP = 28.65;
@@ -31,7 +32,7 @@ function barrelSection(half, rise) {
 // Scope bows out. Keep the rear straight where the fly tower meets it.
 // Use the same section for the stone courses, roof membrane and coping
 // so their joints stay aligned right round the curved front.
-function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, bow = 0, rise = 0, stageHalf = 0 }) {
+function enclosure({ panels, shade, trim }, decks, metal, shadows, { x, z, w, d, top, bow = 0, rise = 0, stageHalf = 0 }) {
   const a = w / 2, b = d / 2;
   // A circular segment across the clear span. The vertical tangents
   // of the front wall follow their own, much tighter radius in plan.
@@ -62,12 +63,18 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
     batch.add(g, x, 0, z);
   }
 
-  function rim(batch, width, offset, base, head, curved, tint) {
+  const leftJamb = 3.27, rightJamb = 4.58;
+  function rim(batch, width, offset, base, head, curved) {
     const outer = offset + width / 2;
     for (const side of [-1, 1]) {
       const u = side * (a + offset), v = side * (b + offset);
-      piece(batch, u - width / 2, u + width / 2, -b - outer, b + outer, base, head, curved, curved, tint);
-      piece(batch, -a - outer + width, a + outer - width, v - width / 2, v + width / 2, base, head, curved, curved, tint);
+      const along = (from, to) => piece(batch, u - width / 2, u + width / 2, from, to, base, head, curved, curved);
+      // Only the level plinth meets the door. The curved head runs through.
+      if (bow && side < 0 && !curved) {
+        along(-b - outer, leftJamb);
+        along(rightJamb, b + outer);
+      } else along(-b - outer, b + outer);
+      piece(batch, -a - outer + width, a + outer - width, v - width / 2, v + width / 2, base, head, curved, curved);
     }
   }
 
@@ -92,14 +99,62 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
     const y = THREE.MathUtils.lerp(head, TERRACE + 1.44, i / courses);
     section.push([y + 0.04, face, 1], [y, face - 0.022, 0.53], [y - 0.04, face, 0.95]);
   }
+  // The last level bed joint is also the lintel of the roof access.
+  const lintel = section.length - 1;
   section.push([TERRACE + 1.44, face, 1], [TERRACE + 0.74, plinth, 0.93],
     [TERRACE + 0.42, plinth, 0.67], [TERRACE + 0.31, 0.04, 0.42]);
+
+  // Turn the same mitre through the cladding and the folded green
+  // coping. Both surfaces follow the barrel in elevation and in plan.
+  function station(side, end, half, t, out, recess = 0) {
+    const offset = Math.abs(t) === half ? t + Math.sign(t) * out : t;
+    const u = side * (end ? a + out - recess : offset);
+    const v = side * (end ? -offset : b + out - recess);
+    return [span(u, v), v];
+  }
+
+  // Inboard upstand, sloped top, drip fold and undercut. Put each
+  // raised lap halfway between stone joints or directly over one.
+  function flashing(side, end, half, count) {
+    const profile = [
+      [-0.382, -0.284, 0.02, 0.58], [-0.382, -0.041, 0.21, 0.87],
+      [-0.357, -0.018, 0.24, 1.08], [0.249, 0, 0.76, 1],
+      [0.286, -0.028, 0.8, 1.18], [0.286, -0.118, 0.9, 0.86],
+      [0.302, -0.141, 0.93, 1.07], [0.269, -0.146, 0.96, 0.49],
+      [0.228, -0.109, 0.98, 0.44],
+    ];
+    const n = count * 2, pitch = half * 2 / n;
+    const breaks = [[-half, 0]];
+    for (let i = 1; i < n; i++) {
+      const t = i * pitch - half;
+      breaks.push([t - 0.026, 0], [t - 0.012, 0.024], [t + 0.012, 0.024], [t + 0.026, 0]);
+    }
+    breaks.push([half, 0]);
+    const g = new THREE.PlaneGeometry(1, 1, breaks.length - 1, profile.length - 1);
+    const { position, uv } = g.attributes, colors = [];
+    const tint = new THREE.Color(FRONTAGE.patina);
+    for (const [out, y, across, light] of profile) {
+      for (const [t, lap] of breaks) {
+        const [u, v] = station(side, end, half, t, out + (out > 0.26 ? lap : 0));
+        const k = colors.length / 3;
+        position.setXYZ(k, u, top + crownAt(v) + y + (y > -0.05 ? lap : 0), v);
+        uv.setXY(k, (t + half) / pitch, across);
+        const tone = light * (lap ? 0.82 : 1);
+        colors.push(tint.r * tone, tint.g * tone, tint.b * tone);
+      }
+    }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const folded = g.toNonIndexed();
+    folded.computeVertexNormals();
+    metal.add(folded, x, 0, z);
+  }
 
   function screen(side, end) {
     const half = end ? b : a;
     const leaves = bow ? 1 : end ? 3 : 2;
     const panelsPerLeaf = Math.round(2 * half / leaves / 2.4);
     const count = panelsPerLeaf * leaves, pitch = 2 * half / count;
+    flashing(side, end, half, count);
     const stations = [[-half, 0, 1]];
     for (let i = 1; i <= count; i++) {
       // Keep the chord short across the bowed wall, including the last
@@ -116,18 +171,33 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
       }
     }
     stations.push([half, 0, 1]);
-    const g = new THREE.PlaneGeometry(1, 1, stations.length - 1, section.length - 1);
+    const doorway = bow && end && side < 0;
+    if (doorway) {
+      stations.push([leftJamb, 0, 0.84], [rightJamb, 0, 0.84]);
+      stations.sort((l, r) => l[0] - r[0]);
+    }
+    const cols = stations.length - 1;
+    const g = new THREE.PlaneGeometry(1, 1, cols, section.length - 1);
+    if (doorway) {
+      // Cut complete quads down to the foot of the battered plinth.
+      // Keep the course above continuous across the opening.
+      const indices = [];
+      for (let i = 0; i < g.index.count; i += 6) {
+        const col = i / 6 % cols;
+        if (i >= lintel * cols * 6 && stations[col][0] >= leftJamb && stations[col][0] < rightJamb) continue;
+        indices.push(...g.index.array.subarray(i, i + 6));
+      }
+      g.setIndex(indices);
+    }
     const colors = [], { position: p, uv } = g.attributes;
     for (const [row, [level, out, light]] of section.entries()) {
       for (const [t, recess, tone] of stations) {
-        const offset = Math.abs(t) === half ? t + Math.sign(t) * out : t;
-        const u = side * (end ? a + out - recess : offset);
-        const v = side * (end ? -offset : b + out - recess);
+        const [u, v] = station(side, end, half, t, out, recess);
         const y = level + (row < 3 ? crownAt(v) : 0);
         // Bed the long cuts horizontally, measuring along the face
         // even where the reveal normals turn through a right angle.
         const index = colors.length / 3;
-        p.setXYZ(index, span(u, v), y, v);
+        p.setXYZ(index, u, y, v);
         uv.setXY(index, (y + 0.065 * Math.sin(t * 0.36)) / 5.6, (t + side * recess) / 3.9);
         const cut = Math.floor(count * (t / half + 1) / 2);
         const wash = 0.92 + 0.076 * Math.cos(cut * 4.1 + row * 0.64) + 0.026 * Math.sin(t * 1.3);
@@ -147,8 +217,6 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
   }
   rim(trim, 0.41, -0.14, TERRACE, TERRACE + 0.32, false);
   rim(shade, 0.61, -0.055, head, top - 0.074, true);
-  // Fold the green metal flashing back across the stone head.
-  rim(panels, 0.63, -0.045, top - 0.074, top, true, FRONTAGE.patina);
   rim(shade, 0.25, -0.43, top - 0.37, top - 0.12, true);
 
   // Lay the rolls on the curved surface itself. A graduated edge band
@@ -212,11 +280,21 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
   // The access opening faces the lower terrace, just south of the
   // centre line of the bowed end. Its threshold sits on the slab walk.
   if (bow) {
-    const left = 3.27, right = 4.58;
-    piece(trim, -a - 0.19, -a, left, right, TERRACE + 0.06, TERRACE + 2.42, false, false);
-    piece(panels, -a - 0.22, -a - 0.18, left + 0.09, right - 0.09,
-      TERRACE + 0.1, TERRACE + 2.32, false, false, FRONTAGE.stationBrick);
-    piece(shade, -a - 0.21, -a - 0.18, left, right, TERRACE + 2.42, TERRACE + 2.57, false, false);
+    const head = section[lintel][0], sill = TERRACE + 0.112;
+    const jamb = (batch, outer, inner, l, r, low, high, tint) =>
+      piece(batch, -a - outer, -a - inner, l, r, low, high, false, false, tint);
+    // The returns meet the widest projection of the stone. Set the
+    // painted leaf behind the door stop, above a full-depth saddle.
+    jamb(trim, -0.088, -0.14, leftJamb + 0.084, rightJamb - 0.084, sill, head - 0.098);
+    jamb(metal, -0.064, -0.088, leftJamb + 0.101, rightJamb - 0.101,
+      sill + 0.014, head - 0.116, FRONTAGE.stationBrick);
+    for (const l of [leftJamb, rightJamb - 0.084]) {
+      jamb(trim, 0.244, -0.11, l, l + 0.084, sill, head - 0.098);
+      jamb(shade, 0.258, 0.24, l + 0.008, l + 0.076, sill, head - 0.098);
+    }
+    jamb(trim, 0.242, -0.11, leftJamb, rightJamb, head - 0.098, head);
+    jamb(shade, 0.32, -0.11, leftJamb, rightJamb, TERRACE - 0.02, sill);
+    jamb(shade, 0.316, 0.133, leftJamb - 0.074, rightJamb + 0.074, head, head + 0.082);
   }
 
   // Follow the bowed wall with the contact shade on the lower deck.
@@ -234,6 +312,7 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
 
 export function hallRoof(structure, { x, z, w, d }, shadows) {
   const { group, shade, trim, caps, decks } = structure;
+  const metal = new Parts();
   // The pale lower deck falls to collectors behind the outer cornice.
   // Turn the sheet runs across the barrel and follow each pier bay
   // with a shallow drainage valley along the two long edges.
@@ -264,7 +343,7 @@ export function hallRoof(structure, { x, z, w, d }, shadows) {
   const width = w * 0.536;
   const crown = ROOF + 4.31, depth = d * 0.704, rise = 0.48;
   const sd = d * 0.476;
-  enclosure(structure, decks, shadows, {
+  enclosure(structure, decks, metal, shadows, {
     x: joint - width / 2, z, w: width, d: depth, top: crown, bow: 3.14, rise, stageHalf: sd / 2,
   });
 
@@ -274,7 +353,7 @@ export function hallRoof(structure, { x, z, w, d }, shadows) {
   // exposed shoulders either side of the stage.
   const sw = w * 0.222, gap = 1.02;
   const sx = joint + gap + sw / 2, top = STAGE_TOP - 0.09;
-  enclosure(structure, decks, shadows, { x: sx, z, w: sw, d: sd, top });
+  enclosure(structure, decks, metal, shadows, { x: sx, z, w: sw, d: sd, top });
   const crownAt = barrelSection(depth / 2, rise);
   const saddle = new THREE.BoxGeometry(gap + 0.78, 1, sd - 0.64, 1, 1, 36);
   const p = saddle.attributes.position;
@@ -322,5 +401,6 @@ export function hallRoof(structure, { x, z, w, d }, shadows) {
   ventBank(sx, z + sd / 2 + 3.89, 2);
   const offset = depth / 2 - 3.4;
   ventBank(joint - 3.1, z - offset, 1, crown + crownAt(offset) - 0.31);
-  group.add(decks.mesh(roofDeck(), 'Chrysler roof decks'));
+  group.add(decks.mesh(roofDeck(), 'Chrysler roof decks'),
+    metal.mesh(transitAluminium(), 'Hall roof flashing and access panel'));
 }
