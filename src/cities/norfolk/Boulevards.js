@@ -112,6 +112,12 @@ function mark(seg, junctions, white, yellow) {
       ? (hotelMouth.south - edge(0)[1]) / seg.v : atDrive(seg.x) ? 3.8 : 0;
     let to = hotelEdge && road.id === 1215394623
       ? (hotelMouth.north - edge(0)[1]) / seg.v : atDrive(seg.x + length * seg.u) ? length - 3.8 : length;
+    // Break the white shoulder at the fire apron on Saint Pauls.
+    // Both lane widths meet inside the opening, between the returns.
+    if (!dash && left < 0) {
+      if (road.id === 1055886016) from = Math.max(from, (225 - edge(0)[0]) / seg.u);
+      if (road.id === 1477357010) to = Math.min(to, (250 - edge(0)[0]) / seg.u);
+    }
     // Charlotte runs west. End the outer stripe at the two curb
     // tangents of the Hall drive, including the short link between.
     if (road.id === 20613338 && left < 0 && !dash) {
