@@ -1,0 +1,134 @@
+import { FRONTAGE as t } from '../materials.js';
+import { around, brickFace, face, lights } from './StreetFront.js';
+import { tube } from './NauticusSteel.js';
+import { STREET } from './Podium.js';
+
+// The market's side elevations turn from the recessed river terrace
+// to the drive. Measure both floors from the same column grid, including
+// the portions where the terrace cuts away the lower few metres.
+// Exterior references: https://www.buffaloconstruction.com/projects/waterside-district
+function brick(mass, bricks, ring, base, top, tone) {
+  mass.block(ring, { base, top, tone, edges: false, soffit: base > 0 });
+  around(mass, ring, f => brickFace(bricks, f.point(0), f.point(f.length), top, tone, base, { rise: base }));
+}
+
+// A timber lattice hangs from the wall above the doors. Keep the
+// hangers on the masonry at each end and the whole pavement open.
+function trellis(mass, shadows, f, a, b, depth) {
+  const { band, point, rect } = f;
+  const n = Math.ceil((b - a) / .39);
+  for (let i = 0; i < n; i++) {
+    const u = a + (i + .5) * (b - a) / n;
+    band(u - .066, u + .066, 4.19, 4.41, depth - .08, t.masonry[1], -.44);
+  }
+  for (const d of [depth, depth / 2, .1]) {
+    band(a, b, 4.02, 4.24, d, t.bronze, d - .14);
+  }
+  band(a, b, 4.23, 4.5, depth + .035, t.silver, depth - .12);
+  const spans = Math.ceil((b - a) / 7);
+  for (let i = 0; i <= spans; i++) {
+    const u = a + .23 + (b - a - .46) * i / spans;
+    band(u - .09, u + .09, 3.94, 4.19, depth, t.bronze, -.55);
+    const anchor = i > 0 && i < spans ? 5.12 : 7.86;
+    tube(mass, point(u, depth - .08), 4.47, point(u, -.14), anchor, .044, t.slate);
+  }
+  const pad = d => rect(a - d, b + d, depth - .34 + d, -.68 - d);
+  shadows.patch(0, STREET, 0, 0, [[pad(0), .24], [pad(.78), .1], [pad(1.54), 0]]);
+}
+
+// Extend the river balcony around the west hip. Its outer rail
+// returns diagonally to the wall at the first pair of tall doors.
+function westDeck(mass, shadows, f, corner) {
+  const { point, rect, band } = f;
+  const lip = [corner, point(3.1, 3.16), point(14.8, 3.16), point(17.6, 1.46), point(17.6)];
+  mass.block([...lip, point(0)], { base: 4.47, top: 4.94, tone: t.lintel,
+    roof: t.cornice, edges: false, soffit: true });
+  for (let i = 1; i < lip.length; i++) {
+    const rail = face(mass, lip[i - 1], lip[i]), w = rail.length;
+    rail.band(0, w, 5.99, 6.09, 0, t.bronze, -.12);
+    for (const y of [5.17, 5.46, 5.75]) rail.band(0, w, y, y + .04, -.03, t.silver, -.08);
+    const n = Math.ceil(w / 1.52);
+    for (let j = 0; j <= n; j++) {
+      const u = j * w / n;
+      rail.band(u - .04, u + .04, 4.94, 6, 0, t.slate, -.11);
+    }
+  }
+  for (const u of [6, 11.8]) {
+    band(u - .14, u + .14, 4.13, 4.48, 3.04, t.bronze, -.35);
+    tube(mass, point(u, -.08), 2.86, point(u, 2.62), 4.23, .086, t.slate);
+  }
+  const shade = d => rect(2 - d, 16 + d, 2.64 + d, -.36 - d);
+  shadows.patch(0, STREET, 0, 0, [[shade(0), .33], [shade(.8), .16], [shade(1.65), 0]]);
+}
+
+export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
+  const f = face(mass, plan[i], plan[(i + 1) % plan.length]);
+  const { point, band, length: w, rect } = f;
+  const east = i === 8, west = i === 19;
+  const tone = east ? t.masonry[0] : t.masonry[1];
+  if (w < 3.6) {
+    brick(mass, bricks, rect(0, w, 0, -1.16), 0, 10.19, tone);
+    return;
+  }
+  // The deep east roof valley sits between two masonry wings. Expose
+  // the steel and glass across its full height, including the head.
+  const cuts = east ? [0, 6.7, 13.4, 19.4, 25.5, 32, 38.5, 44.8, w]
+    : west ? [0, 6, 11.8, 17.6, 24.4, 31.2, w] : [0, w / 2, w];
+  const [x, z] = point(w / 2);
+  shadows.pad(x, STREET, z, w, .36, Math.atan2(plan[i][1] - z, x - plan[i][0]), 1.42, .5);
+  for (let k = 0; k < cuts.length; k++) {
+    const a = cuts[k], b = cuts[k + 1];
+    const tower = east && k >= 2 && k <= 4;
+    const pier = tower && k === 3 ? .16 : tower ? .81 : .55;
+    const l = Math.max(0, a - pier), r = Math.min(w, a + pier);
+    const terrace = (west && !k) || (east && k === cuts.length - 1);
+    if (tower && k === 3) band(l, r, 0, 11.82, 0, t.slate, -1.21);
+    else {
+      brick(mass, bricks, rect(l, r, 0, -1.23), terrace ? .96 : 0, tower ? 11.84 : 10.2, tone);
+      const y = terrace ? .96 : 0;
+      band(l, r, y, y + .61, .045, t.bronze, -1.24);
+    }
+    if (k === cuts.length - 1) break;
+    const hall = east && (k === 2 || k === 3);
+    const door = hall || (west ? k === 3 : !east && k === 0);
+    const left = a + pier - .04, right = b - (hall && k === 2 ? .12 : .48);
+    // The first/last bay downstairs opens onto the existing terrace.
+    for (const high of [false, true]) {
+      if (!high && ((west && !k) || (east && b === w))) continue;
+      const depth = hall ? .01 : high ? -.68 : -1.13;
+      const wall = face(mass, point(left, depth), point(right, depth));
+      const sill = high ? hall ? 4.97 : 5.39 : door ? .03 : .61;
+      const head = high ? hall ? 11.43 : 8.8 : 4.06;
+      const frame = high ? hall ? t.slate : t.silver : t.bronze;
+      const width = wall.length;
+      const n = hall ? 5 : high ? 3 : 4;
+      lights(glass, wall, 0, width, sill, head, n, frame, k);
+      const rail = high ? hall ? 8.1 : 7.97 : 2.92;
+      wall.band(0, width, rail, rail + .13, .15, frame);
+      if (door && !high) {
+        wall.band(0, width, .02, .23, .15, frame);
+        for (let j = 1; j < n; j++) {
+          const u = width * j / n;
+          wall.band(u - .06, u + .06, .12, 2.92, .18, t.masonry[1]);
+        }
+      } else wall.band(0, width, sill - .19, sill, .19, frame);
+      if (high && !hall) brick(mass, bricks, rect(a, b, -.17, -.75), head, 10.19, tone);
+    }
+    if (hall) {
+      band(a, b, 4.03, 5, .12, t.slate, -.7);
+      band(a, b, 11.42, 11.87, 0, t.slate, -.74);
+    } else {
+      band(a, b, 4.06, 4.46, -.16, t.bronze, -1.19);
+      band(a, b, 4.93, 5.2, -.21, t.cornice, -.71);
+    }
+  }
+  if (west) {
+    westDeck(mass, shadows, f, lip[i]);
+    trellis(mass, shadows, f, 17.77, w - .28, 3.83);
+  } else if (east) {
+    trellis(mass, shadows, f, 13.15, 25.75, 3.1);
+    for (const [a, b] of [[0, 13.4], [25.5, w]]) {
+      band(a, b, 4.46, 4.93, 1.32, t.slate, -.25);
+    }
+  } else if (i === 0) trellis(mass, shadows, f, .19, w - .19, 2.74);
+}
