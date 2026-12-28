@@ -180,6 +180,31 @@ export function shutter(f, x, half) {
   band(x - 0.51, x + 0.51, 3.91, 3.98, 0.49, t.shop, 0.24);
 }
 
+// The postal loading court has four separate vision lights in
+// each door. Seat their gaskets ahead of the sectional joints.
+export function dockFrame(glass, f, x, half) {
+  const { band, panel } = f;
+  const w = half - 0.21, pitch = (w - 0.1) / 2;
+  for (let j = -2; j < 2; j++) {
+    const l = x + j * pitch + 0.052, r = l + pitch - 0.104;
+    panel(l, r, 2.216, 2.677, t.tires, 0.143);
+    glass.panel(f.point(l + 0.048), f.point(r - 0.048), 2.258, 2.635, t.windows[2], 0.156, t.sky);
+  }
+  for (const s of [-1, 1]) {
+    const u = x + s * (half + 0.032);
+    band(u - 0.107, u + 0.107, 0.11, 3.97, 0.237, t.roofs[1]);
+    band(u - 0.044, u + 0.044, 0.92, 3.95, 0.266, t.silver, 0.21);
+    const pad = u - s * 0.142;
+    for (const y of [0.27, 0.49, 0.71]) band(pad - 0.105, pad + 0.105, y, y + 0.113, 0.294, t.tires, 0.221);
+    band(u - 0.116, u + 0.116, 3.78, 3.976, 0.48, t.slate, 0.154);
+    const lamp = u + s * 0.35;
+    band(lamp - 0.106, lamp + 0.106, 2.8, 3.34, 0.179, t.slate);
+    panel(lamp - 0.068, lamp + 0.068, 2.887, 3.254, t.lintel, 0.193, t.shop);
+  }
+  band(x - w, x + w, 0.068, 0.176, 0.213, t.tires);
+  band(x - half - 0.22, x + half + 0.22, 4.067, 4.189, 0.662, t.awnings[2], 0.572);
+}
+
 // The clerestory sits behind the street parapet. Shallow folded hoods
 // subdivide the long glazed strips, with intake blades at the short ends.
 export function clerestory({ length: w, band, panel }, end) {

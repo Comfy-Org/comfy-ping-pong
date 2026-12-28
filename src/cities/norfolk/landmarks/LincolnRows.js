@@ -6,14 +6,20 @@ import { rowDoors } from './YoungTerrace.js';
 // The court photographs show pale aluminium storm doors with two
 // dark screens, a broad waist rail and a short solid kick plate.
 // Mount the frame and latch behind the face of each brick opening.
-function leaf({ band, panel }, x, y, out, side) {
+function leaf(glass, { band, panel, point }, x, y, out, side) {
   const pull = x + side * 0.388;
   panel(x - 0.495, x + 0.495, y + 0.058, y + 2.34, t.paint[0], out + 0.019);
   for (const [bottom, top] of [[0.224, 0.943], [1.074, 2.231]]) {
     panel(x - 0.409, x + 0.409, y + bottom, y + top, t.slate, out + 0.033);
     panel(x - 0.374, x + 0.374, y + bottom + 0.035, y + top - 0.035, t.tires, out + 0.043, t.recess);
   }
+  // The upper storm sash catches the sky. Keep the lower insect
+  // screen dark and the two sliding channels inside the outer frame.
+  glass.panel(point(x - 0.361), point(x + 0.361), y + 1.124, y + 2.18, t.windows[2], out + 0.054, t.sky);
+  panel(x - 0.367, x + 0.367, y + 1.615, y + 1.66, t.paint[0], out + 0.068);
   for (const s of [-1, 1]) {
+    const rail = x + s * 0.408;
+    band(rail - 0.022, rail + 0.022, y + 0.218, y + 2.236, out + 0.079, t.silver, out + 0.019);
     const u = x + s * 0.506;
     panel(u - 0.029, u + 0.029, y + 0.048, y + 2.35, t.lintel, out + 0.077);
   }
@@ -37,7 +43,7 @@ function muntins({ panel, band }, x, y, w, h) {
 
 // Trim the stacked entries in the same frame as the cast landing
 // and open steel flight. Leave the lower stair-side wall unglazed.
-function gable(mass, f, direction) {
+function gable(mass, glass, f, direction) {
   const { length: w, band, panel } = f;
   const x = w / 2;
   // Fold the drip edge down over the bargeboards and return the
@@ -53,7 +59,7 @@ function gable(mass, f, direction) {
   }
   band(x - 1.115, x + 1.115, 5.49, 5.564, 1.373, t.precast, 1.311);
   for (const y of [0, 2.94]) {
-    leaf(f, x, y, -0.26, direction);
+    leaf(glass, f, x, y, -0.26, direction);
     const lamp = x + direction * 0.63;
     band(lamp - 0.064, lamp + 0.064, y + 1.74, y + 2.13, -0.19, t.bronze, -0.4);
     panel(lamp - 0.046, lamp + 0.046, y + 1.8, y + 2.07, t.shop, -0.179);
@@ -146,10 +152,10 @@ function serviceBox({ band, panel }, x) {
 
 // Only the two northern rows added by EastEdge. Their long walls
 // start at nodes 1 and 3, even on the cropped Olney footprint.
-export function lincolnRows(mass, { walls: ring, lincoln, direction }) {
+export function lincolnRows(mass, glass, { walls: ring, lincoln, direction }) {
   ring.forEach((p, i) => {
     const f = face(mass, p, ring[(i + 1) % 4]);
-    if (i % 2 === 0) return gable(mass, f, direction);
+    if (i % 2 === 0) return gable(mass, glass, f, direction);
     const { length: w, band, rect, panel } = f;
     const pairs = rowDoors(w, lincoln.pairs), pitch = w / pairs.length;
     rainwater(mass, f, pairs.length);
@@ -157,7 +163,7 @@ export function lincolnRows(mass, { walls: ring, lincoln, direction }) {
       serviceBox(f, x);
       for (const s of [-1, 1]) {
         const door = x + s * pitch * 0.18;
-        leaf(f, door, 0, -0.306, -s);
+        leaf(glass, f, door, 0, -0.306, -s);
         porchHood(mass, f, door);
         const lamp = door - s * 0.993;
         band(lamp - 0.092, lamp + 0.092, 1.78, 2.14, 0.151, t.bronze);

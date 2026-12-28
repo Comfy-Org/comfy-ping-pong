@@ -1,6 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { balcony, brickFace, lights } from './StreetFront.js';
-import { bar, doors, roundel } from './NorthTrim.js';
+import { doors } from './NorthTrim.js';
 
 // On Church the light siding stops against dark metal reveals. Keep
 // the horizontal laps out of the window openings and behind the trim.
@@ -45,7 +45,15 @@ function towerEntry({ band, panel }, x, w) {
     band(u - 0.025, u + 0.025, 0.07, 2.631, 0.255, t.silver, 0.18);
     const d = x + s * r / 2;
     band(d - r * 0.46, d + r * 0.46, 0.929, 1.004, 0.136, t.silver);
+    // A shallow transom and the two outer glazing stops frame
+    // the entrance separately from the adjacent display lights.
+    band(d - r * 0.46, d + r * 0.46, 2.26, 2.348, 0.151, t.silver);
+    band(d - r * 0.46, d + r * 0.46, 0.31, 0.391, 0.158, t.slate);
+    const stop = x + s * (2 * r - 0.036);
+    band(stop - 0.041, stop + 0.041, 0.39, 3.32, 0.207, t.silver);
     const side = x + s * r * 1.5;
+    band(side - r * 0.442, side + r * 0.442, 0.929, 1.004, 0.137, t.silver);
+    band(side - r * 0.442, side + r * 0.442, 2.26, 2.348, 0.144, t.silver);
     panel(side - r * 0.414, side + r * 0.414, 0.086, 0.44, t.slate, 0.1);
     band(side - r * 0.425, side + r * 0.425, 0.426, 0.48, 0.15, t.silver);
     for (const v of [u, side]) band(v - 0.031, v + 0.031, 2.88, 3.39, 0.136, t.bronze);
@@ -199,34 +207,5 @@ export function woodBay(grade, high, x, pitch, width, entry, corner) {
       high.band(x - pitch / 2, x + pitch / 2, y - 0.13, y + 0.02, 0.21, t.slate);
       for (const u of [x - w, x + w]) high.band(u - 0.044, u + 0.044, sill, y + 2.68, 0.18, t.silver);
     }
-  }
-}
-
-// Wood Street chapel. Keep the opening centred over the mapped walk.
-// The gable vent, narrow leaded lights and projecting rake boards are
-// fitted to the retained roof slope and the existing brick end wall.
-export function chapelFront(mass, f) {
-  const { length: w, band, panel } = f;
-  const x = w / 2;
-  doors(f, x, 1.075, t.bronze, 2.67);
-  band(x - 2.25, x + 2.25, 2.67, 2.78, 0.172, t.bronze);
-  band(x - 2.67, x + 2.67, 3.57, 3.68, 1.62, t.slate);
-  for (const s of [-1, 1]) {
-    const a = x + 2.34 * s, b = x + 4.29 * s;
-    band(a - 0.18, a + 0.18, 0, 3.35, 0.29, t.lintel);
-    band(a - 0.28, a + 0.28, 0, 0.43, 0.34, t.precast);
-    band(a - 0.25, a + 0.25, 3.08, 3.34, 0.39, t.precast);
-    band(b - 0.6, b + 0.6, 1.23, 4.93, 0.12, t.precast);
-    panel(b - 0.49, b + 0.49, 1.37, 4.78, t.lancet, 0.143, t.sky);
-    panel(b - 0.035, b + 0.035, 1.38, 4.8, t.bronze, 0.159);
-    for (let j = 1; j <= 5; j++) panel(b - 0.5, b + 0.5, 1.36 + j * 0.57, 1.42 + j * 0.57, t.bronze, 0.162);
-    bar(mass, f, x, 10.07, x + s * (x + 0.29), 6.24, 0.19, 0.584, t.lintel);
-  }
-  band(-0.21, w + 0.21, 6.14, 6.34, 0.59, t.lintel);
-  roundel(mass, f, x, 7.54, 0.951, 0.531, t.lintel, 24);
-  roundel(mass, f, x, 7.54, 0.812, 0.564, t.recess, 24);
-  for (let j = -4; j <= 4; j++) {
-    const y = 7.54 + j * 0.16, r = Math.sqrt(0.79 ** 2 - (y - 7.54) ** 2);
-    band(x - r, x + r, y - 0.047, y + 0.047, 0.615, t.lintel, 0.534);
   }
 }

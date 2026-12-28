@@ -1,6 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { building } from '../plan.js';
-import { apartmentBay, chapelFront, streetFinish, towerPorch, woodBay } from './ChurchStreet.js';
+import { apartmentBay, streetFinish, towerPorch, woodBay } from './ChurchStreet.js';
 import { cornerBeds, panelCount, panelJoints, panelWing, towerFrame } from './ChurchPanels.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
 import { edgeFrame } from './Frontage.js';
@@ -8,9 +8,10 @@ import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
 import { displayFrame } from './MarinerCorner.js';
 import { displayBay, marinerBays, marinerEntry, pairedSills } from './MarinerShops.js';
-import { clerestory, postalFront, postalReturn, shutter } from './PostalHall.js';
+import { clerestory, dockFrame, postalFront, postalReturn, shutter } from './PostalHall.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, face, lights, sash, storefront, windowBay } from './StreetFront.js';
+import { chapelFront, chapelLight, chapelRoof } from './WoodChapel.js';
 import { eastRow, rowLayout, youngTerrace } from './YoungTerrace.js';
 
 const { masonry, cornice, lintel, roofs, slate, silver, precast, patina, recess, bronze, windows } = FRONTAGE;
@@ -70,7 +71,11 @@ function postalHall(shops, { glass, decks }, r) {
       postalFront(shops.mass, f, pitch);
     } else if (i === 11 || i === 1) {
       const n = Math.round(w / 6.4);
-      for (let j = 0; j < n; j++) loadingDoor(f, (j + 0.5) * w / n, 1.88);
+      for (let j = 0; j < n; j++) {
+        const x = (j + 0.5) * w / n;
+        loadingDoor(f, x, 1.88);
+        dockFrame(glass, f, x, 1.88);
+      }
     } else if (i === 6) {
       postalReturn(shops.mass, f);
       for (let x = 8; x < w; x += 8) band(x, x + 0.16, 0.38, 5.89, 0.1, bronze);
@@ -186,7 +191,7 @@ function shopsAndFlats(shops, { glass, decks }, ring, wood) {
       if (front) {
         const frame = [patina, slate, bronze][j % 3];
         storefront(f, x, pitch - 0.68, j % 2 === 0, frame);
-        if (detail) displayBay(shops.mass, f, x, pitch - 0.68, j % 2 === 0, frame);
+        if (detail) displayBay(shops.mass, f, x, pitch - 0.68, j % 2 === 0, frame, glass);
         band(j * pitch, j * pitch + 0.24, 0, 4.21, 0.19, precast);
       } else windowBay(f, x, pitch * 0.68, 0.93, 2.21, j, 0, 3);
       for (const y of wood ? [4.73, 7.87] : [4.92]) {
@@ -211,16 +216,11 @@ function chapel(shops, { decks, glass }, ring) {
       for (let j = 0; j < n; j++) {
         const x = f.length * (j + 0.5) / n;
         windowBay(f, x, 1.33, 1.27, 3.48, j);
-        f.band(x - 0.78, x + 0.78, 4.76, 4.94, 0.183, precast);
-        for (const y of [1.84, 2.45, 3.05, 4.21]) f.panel(x - 0.65, x + 0.65, y, y + 0.05, bronze, 0.112);
+        chapelLight(f, x, 0.665, 1.27, 4.75);
       }
     }
   });
-  const front = face(mass, ring[5], ring[6]), x = front.length / 2;
-  const gable = (width, d) => front.rect(x - width, x + width, d, -23.4);
-  mass.loft(gable(x + 0.32, 0.43), gable(0.08, 0.43), 6.27, 10.13, slate, { cap: true, soffit: true });
-  mass.loft(front.rect(0, 2 * x, 0.48, -0.1), front.rect(x - 0.08, x + 0.08, 0.48, -0.1),
-    6.27, 9.99, precast);
+  chapelRoof(mass, decks, face(mass, ring[5], ring[6]));
 }
 
 function works(shops, decks, r) {
@@ -308,7 +308,7 @@ export function eastEdge(shops, surfaces, b) {
     case 407247163: {
       const row = { id, ring: eastRow(b) }, layout = rowLayout(row);
       youngTerrace(shops.mass, shops.brick, surfaces.shingles, row, layout);
-      lincolnRows(shops.mass, layout);
+      lincolnRows(shops.mass, surfaces.glass, layout);
       break;
     }
     default: return false;
