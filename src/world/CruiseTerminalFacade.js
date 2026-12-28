@@ -78,7 +78,7 @@ function shadeCurtainWall(glass,frame){
         float d=dot(delta,vec2(terminalAxis.w,-terminalAxis.z));
         float h=vRoomWorld.y;
         bool stair=x<16.;
-        float head=stair ? mix(11.99,11.55,smoothstep(.25,.6,d)) : 13.86;
+        float head=stair ? 11.56+canopyLift(vec2(x,d)) : 13.86;
         float soffit=smoothstep(head-2.85,head-.12,h);
         // The deep arcade shades most of the stair glass even at its
         // outer corner. The higher hall admits a wider wedge of sun.
@@ -122,7 +122,10 @@ function shadeCurtainWall(glass,frame){
             frontAlpha=mix(frontAlpha,.61,light*(1.-door));
             float shelter=shade*(1.-apronView)*smoothstep(2.4,5.2,h);
             outgoingLight*=1.-.48*shelter;
-            frontAlpha=mix(frontAlpha,.89,shelter);
+            // Near-normal views transmit the landing and stair. Keep the
+            // mirrored apron on oblique views and the dark roof at the head.
+            float clearView=(1.-apronView)*(1.-smoothstep(7.,10.8,h));
+            frontAlpha=mix(frontAlpha,.87,shelter)*(1.-.31*clearView);
           }else{
             // The high roof cuts off the reflected sky. Trace to its
             // outer edge so the dark band rises as the viewer steps back.
@@ -212,7 +215,10 @@ function shadeCurtainWall(glass,frame){
             // Keep the lower wall translucent around the open doorway.
             outgoingLight*=mix(vec3(1.),vec3(.44,.69,.61),west);
             outgoingLight+=vec3(.065,.103,.094)*openSky;
+            float lobby=west*(1.-smoothstep(6.8,10.9,h))*(1.-smoothstep(.24,.92,grazing));
             diffuseColor.a=mix(diffuseColor.a,mix(.41,.67,west),cover*.82);
+            diffuseColor.a*=1.-.35*lobby;
+            outgoingLight*=1.-.32*lobby;
             // The short return faces down the drive. It reflects green
             // glass and the bright strip of sky below the canopy, with
             // the gallery and doors still visible through the reflection.
@@ -332,7 +338,6 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
   const {seal,clamp,glass}=materials;
   const corner=canopyCrest;
   const sill=deck+.05,head=11.53,doorTop=sill+(head-sill)/4;
-  const panel=(w,pitch)=>glassWall(w,materials,{sill,head,pitch,rows:8});
   function portal(w,count){
     const L=w.length;
     glassWall(w,materials,{sill:doorTop,head,pitch:L/count+.01,rows:6});
@@ -348,9 +353,33 @@ function registrationCorner(local,frame,deck,materials,metal,shade) {
     }
   }
   const front=(a,b)=>local(glassLine,b,glassLine,a);
-  panel(front(registrationDoor.end,23.65),1.68);
-  portal(front(23.65,27.35),4);
-  panel(front(27.35,corner),1.03);
+  const {start,end:doorEnd}=registrationDoor;
+  // Share the joints with the tapered top row of the curtain wall.
+  function bank(a,b,count,kind){
+    const w=front(a,b);
+    const opening=kind==='open';
+    if(kind==='closed')portal(w,count);
+    else glassWall(w,materials,{sill:opening?3.58:sill,head,bays:count,rows:opening?6:8});
+    for(let i=0;i<=count;i++){
+      if(i===count&&b!==corner)continue;
+      const d=a+(b-a)*i/count;
+      frame.box(seal,3.026,3.146,head,11.32+canopyLift(glassLine,d),-d-.023,-d+.023);
+    }
+    return w;
+  }
+  bank(stairFace,start,2);
+  const lintel=bank(start,doorEnd,2,'open');
+  bank(doorEnd,23.65,11);
+  bank(23.65,27.35,4,'closed');
+  bank(27.35,corner,2);
+  // A deep folded portal continues around the open leaves on the
+  // registration side. Keep the full existing doorway between jambs.
+  lintel.box(shade,-.16,lintel.length+.16,3.46,3.61,-.54,.22);
+  lintel.box(metal,-.18,lintel.length+.18,3.56,3.65,.17,.25);
+  for(const u of [-.16,lintel.length]){
+    lintel.box(shade,u,u+.16,sill,3.46,-.54,.19);
+    lintel.box(metal,u,u+.16,sill,3.52,.18,.24);
+  }
   // The Public Works colonnade view puts the portal slightly to
   // the wall side of the two glass fins. Estimate the widths against
   // the existing return and keep the pitched spandrel above it.
@@ -890,17 +919,8 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   stairFront(local,deck,westMaterials,metal,shade);
   stairLanding(ground,frame,deck,slabs);
   frame.box(concrete,glassLine,15,deck-.14,deck,-.25,0);
-  const {start,end}=registrationDoor;
-  glassWall(local(glassLine,start,glassLine,.25),westMaterials,{sill:deck+.05,head:11.53,pitch:1.78,rows:8});
-  const lintel=local(glassLine,end,glassLine,start);
-  glassWall(lintel,westMaterials,{sill:3.58,head:11.53,pitch:1.78,rows:6});
-  lintel.box(shade,0,lintel.length,3.46,3.58,-.19,.11);
-  buildRegistration(batch,ground,frame,(x,d)=>xy(site(x,d)),solid,deck,sidingMetal,passengerSlot.inner);
-  // Deep steel webs run parallel to the arcade beams above the stair.
-  for(let d=2.1;d<29;d+=4.9){
-    frame.box(shade,3.65,14.97,11.08,11.50,-d-.08,-d+.08);
-    frame.box(metal,3.65,14.97,11.05,11.10,-d-.17,-d+.17);
-  }
+  buildRegistration(batch,ground,frame,(x,d)=>xy(site(x,d)),solid,deck,sidingMetal,passengerSlot.inner,
+    pitchedCanopy(frame),canopyPanels);
   // In the Public Works fence view the lower eave stops just beyond
   // the stair glass. Its short return overlaps the hall in oblique views.
   // Keep the high roof proud of the glass but expose the link in between.
@@ -1172,13 +1192,27 @@ export function buildCruiseTerminal(batch,ground,wall,parent,solid,concrete,deck
   frame.box(dark,-1.07,3.04,12.04,12.52,-.31,-.23);
   // Close the clerestory heads under the pitched overhangs.
   frame.box(shade,3.00,15.09,11.94,12.55,-.42,-.19);
-  // The glass stays level. Fold a spandrel across its head and back
-  // around the deep return to the pickup wall under the crest.
-  const head=(a,b,z,w)=>batch.quad(dark,frame.point(a,11.51,z),frame.point(b,11.51,w),
-    roof.point(b,11.63,w),roof.point(a,11.63,z));
-  head(3.04,3.04,-.23,spring);
-  head(3.04,passengerSlot.outer,spring,spring);
-  head(passengerSlot.outer,passengerSlot.inner,spring,spring);
+  // Continue the upper lights up the rake of the drive canopy. The
+  // panel facing the pickup wall folds down at the end of the crest.
+  // Follow the two roof planes so the reveal stays the same depth.
+  const crown=(a,b,z,w,taper=false)=>{
+    const point=(x,d,h)=>roof.point(x,h,d);
+    const strip=(m,lo,hi)=>batch.quad(m,point(a,z,lo),point(b,w,lo),point(b,w,hi),point(a,z,hi));
+    const left=frame.point(a,11.53,z),right=frame.point(b,11.53,w);
+    batch.triangle(registrationGlass,left,right,point(b,w,11.26));
+    if(!taper)batch.triangle(registrationGlass,left,point(b,w,11.26),point(a,z,11.26));
+    strip(dark,11.26,11.38);
+    strip(metal,11.38,11.42);
+    strip(shade,11.42,11.64);
+  };
+  crown(glassLine,glassLine,spring,-stairFace);
+  crown(passengerSlot.outer,glassLine,spring,spring);
+  // Close the tapered last light where the eave meets the solid wall.
+  const cut=passengerSlot.inner-(passengerSlot.inner-passengerSlot.outer)*.27/canopyLift(passengerSlot.outer,-spring);
+  crown(cut,passengerSlot.outer,spring,spring,true);
+  batch.quad(shade,frame.point(passengerSlot.inner,11.53,spring),frame.point(cut,11.53,spring),
+    roof.point(cut,11.64,spring),roof.point(passengerSlot.inner,11.64,spring));
+  frame.box(seal,3.02,3.09,11.50,11.56,spring,-stairFace);
   frame.box(shade,19.04,39.09,13.84,14.10,-faceD-.13,.07-faceD);
   frame.box(shade,19.04,19.19,13.84,14.10,-3.42,-faceD-.12);
   frame.box(shade,38.93,39.08,13.84,14.10,-70.5,-faceD-.12);

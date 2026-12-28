@@ -222,11 +222,29 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil,
   // The garden drive meets the elliptical turn at right angles to
   // the terminal axis. Use the exact lane width across the seam.
   const [tx,tz]=plan.terminal[1].map((v,i)=>v-plan.terminal[0][i]);
-  shoulders[7]=curb[7].map((v,i)=>v+8.2*[tx,tz][i]/Math.hypot(tx,tz));
+  const tangent=width=>curb[7].map((v,i)=>v+width*[tx,tz][i]/Math.hypot(tx,tz));
+  shoulders[7]=tangent(8.2);
+  inner[7]=tangent(-2.35);
   const drive=pickupAsphalt(asphalt);
-  const gutter=solid('#87919f');
-  const pan=[.15,.49,.52].map(width=>offsetPath(curb,width));
+  const gutter=concrete.clone();
+  gutter.color.set('#9cabb7');
   const roadY=bedBase-.15;
+  // The three lanes meet the pickup bend at d=28.77 and 31.40.
+  // Fall from a shallow crown to the channel. Run the crown out
+  // before the turn to match the first section of its rising deck.
+  const roadSection=[[-.10,.168],[.09,.17],[.14,.145],[.15,.007],[.49,.016],
+    [.52,.006],[.52,0],[2.95,.021],[5.58,.038],[8.2,0]];
+  const profiles=roadSection.map(([width,h],j)=>{
+    const path=offsetPath(curb,width);
+    path[7]=tangent(width);
+    return path.map((pos,k)=>{
+      const [x,z]=xy(pos);
+      const fall=j>=7&&(k===4||k===7)?0:h;
+      const rise=k===7 && (j===1||j===2) ? .162 : fall;
+      return [x,roadY+rise,z];
+    });
+  });
+  const [heel,lip,bevel,foot,valley,seam,shoulder,lane,centre,far]=profiles;
   const approach=[[-1129,-9.6],[-1138.85,16.5],[-1122.55,39.5],...shoulders.slice(4),...curb.toReversed(),[-1110.7,-6.20]];
   batch.floor(asphalt,approach.map(xy),(x,z)=>Math.max(.04,grade(pierCoordinates(x,z))-.16));
   freightCrossingRamp(batch,ground,concrete,edge);
@@ -254,44 +272,78 @@ export function buildArrivalPlaza(batch,ground,wall,solid,parent,{concrete,soil,
   const parkingY=.10; // The parking stalls meet the lower waiting walk.
   const parking=parkingSurface(asphalt,f(plan.terminal[0],plan.terminal[1]));
   batch.floor(parking,[[-1165.05,163.13],[-1141.97,50.37],[-1125.07,35],[-1080.20,82.49],[-1103.78,104.94],[-1125.50,125.56],[-1146.97,145.96]].map(xy),parkingY);
-  const divider=f([-1114.3,34.47],[-1070.91,79.15]);
+  const divider=f([-1114.3,34.47],offsetPath(curb,5.58)[4]);
   for(let x=3.4;x<divider.length-3;x+=6)divider.box(paint,x,x+2.2,roadY+.002,roadY+.009,-.055,.055);
-  const lane=f([-1104.28,41.33],[-1068.99,77.36]);
-  lane.box(paint,0,lane.length,roadY+.004,roadY+.012,-.048,.048);
+  // Carry each marking on the same stations and grades as the asphalt.
+  function stripe(path,a,b,phase=0){
+    const left=path[a],right=path[b],length=Math.hypot(right[0]-left[0],right[2]-left[2]);
+    const pt=(u,v)=>[left[0]+((right[0]-left[0])*u-(right[2]-left[2])*v)/length,
+      THREE.MathUtils.lerp(left[1],right[1],u/length)+.008,
+      left[2]+((right[2]-left[2])*u+(right[0]-left[0])*v)/length];
+    const dash=path===centre;
+    for(let u=-phase;u<length;u+=dash?6:length){
+      const end=dash?Math.min(length,u+2.2):length;
+      const from=Math.max(0,u);
+      if(end>from)batch.quad(paint,pt(from,-.048),pt(from,.048),pt(end,.048),pt(end,-.048));
+    }
+    return (phase+length)%6;
+  }
   const paintAxis=f([-1101.82,44.99],[-1101.1,44.31]);
-  const mph=facadeLettering(parent,paintAxis,'MPH',0,roadY+.016,0,1.72,2.05,'#e5e2d1','Arial',{weight:800});
+  const mph=facadeLettering(parent,paintAxis,'MPH',0,roadY+.031,0,1.72,2.05,'#e5e2d1','Arial',{weight:800});
   mph.rotateX(-Math.PI/2);
-  for(const along of [14,29]){
-    const pt=(a,d)=>divider.point(a,roadY+.018,d);
+  for(const [k,along] of [[4,3],[5,5]]){
+    const w=f(curb[k],curb[k+1]);
+    const pt=(a,d)=>{
+      const y=THREE.MathUtils.lerp(centre[k][1],centre[k+1][1],a/w.length);
+      return w.point(a,y+.009,-5.58+d);
+    };
     batch.quad(paint,pt(along,-.16),pt(along+1.19,-.16),pt(along+1.19,.16),pt(along,.16));
     batch.triangle(paint,pt(along+1.15,-.44),pt(along+2.01,0),pt(along+1.15,.44));
   }
   const end=f([-1118.3,37.1],[-1116.8,35.4]);
   end.box(yellow,0,end.length,roadY+.009,roadY+.013,-.27,.27);
   const redCurb=solid('#955a51');
+  let dashPhase=0;
   for(let i=1;i<curb.length;i++){
     const w=f(curb[i-1],curb[i]),n=Math.ceil(w.length/2.05);
-    w.box(edge,0,w.length,.052,bedBase+.012,-.15,.14);
-    const paintLength=i===4?w.length:Math.min(w.length,1.4);
-    if(i===4 || i===5)w.box(redCurb,0,paintLength,roadY,bedBase+.016,-.16,.055);
-    batch.floor(i>=5?drive:asphalt,[curb[i-1],curb[i],shoulders[i],shoulders[i-1]].map(xy),roadY);
-    // Carry the fall of the concrete channel through the long straight
-    // run. The outer seam stays on the road side of the raised garden.
-    if(i>=5){
-      const section=k=>pan.map((path,j)=>{
-        const [x,z]=xy(path[k]);
-        return [x,roadY+[.007,.016,.006][j],z];
-      });
-      const [a,b,c]=section(i-1),[d,e,g]=section(i);
-      batch.quad(gutter,a,d,e,b);
-      batch.quad(joint,b,e,g,c);
+    if(i<5){
+      w.box(edge,0,w.length,.052,bedBase+.012,-.15,.14);
+      if(i===4)w.box(redCurb,0,w.length,roadY,bedBase+.016,-.16,.055);
+      batch.floor(asphalt,[curb[i-1],curb[i],shoulders[i],shoulders[i-1]].map(xy),roadY);
+      batch.floor(sidewalk,[curb[i-1],curb[i],inner[i],inner[i-1]].map(xy),bedBase+.018);
+      for(let j=0;j<n;j++){
+        const a=w.length*j/n;
+        w.panel(joint,a,a+.014,bedBase-.02,bedBase+.018,.142);
+        batch.quad(joint,w.point(a,bedBase+.019,.14),w.point(a+.014,bedBase+.019,.14),
+          w.point(a+.014,bedBase+.019,2.35),w.point(a,bedBase+.019,2.35));
+      }
+      continue;
     }
-    batch.floor(sidewalk,[curb[i-1],curb[i],inner[i],inner[i-1]].map(xy),bedBase+.018);
+    const pour=(m,a,b)=>batch.quad(m,a[i-1],a[i],b[i],b[i-1]);
+    pour(edge,heel,lip);
+    pour(edge,lip,bevel);
+    pour(edge,bevel,foot);
+    pour(gutter,foot,valley);
+    pour(joint,valley,seam);
+    pour(joint,seam,shoulder);
+    pour(drive,shoulder,lane);
+    pour(drive,lane,centre);
+    pour(drive,centre,far);
+    stripe(lane,i-1,i);
+    dashPhase=stripe(centre,i-1,i,dashPhase);
+    // Register the raised sidewalk and ease its back into the
+    // garden paving. Keep the first crossing and both ramps intact.
+    const slab=(path,k,height)=>{
+      const [x,z]=xy(path[k]);
+      return [x,height,z];
+    };
+    const back=k=>slab(inner,k,bedBase+(k===7?.018:.001));
+    ground.quad(sidewalk,heel[i-1],heel[i],back(i),back(i-1));
+    const cut=(a,b,t)=>a.map((v,k)=>THREE.MathUtils.lerp(v,b[k],t)+(k===1?.0015:0));
     for(let j=0;j<n;j++){
-      const a=w.length*j/n;
-      w.panel(joint,a,a+.014,bedBase-.02,bedBase+.018,.142);
-      batch.quad(joint,w.point(a,bedBase+.019,.14),w.point(a+.014,bedBase+.019,.14),
-        w.point(a+.014,bedBase+.019,2.35),w.point(a,bedBase+.019,2.35));
+      const u=j/n,v=u+.014/w.length;
+      const p=t=>cut(heel[i-1],heel[i],t),q=t=>cut(back(i-1),back(i),t);
+      batch.quad(joint,p(u),p(v),q(v),q(u));
     }
   }
   const section={base:bedBase,soil:rim-.036,top:rim+.012};
