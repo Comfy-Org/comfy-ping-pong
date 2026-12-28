@@ -1,7 +1,13 @@
 import { FRONTAGE as t } from '../materials.js';
 import { face } from './StreetFront.js';
 import { bar } from './NorthTrim.js';
-import { rowDoors } from './YoungTerrace.js';
+
+// Two mirrored doors under separate hoods per pair of flats. Share the
+// spacing with the branches off the court walk, including the short row.
+export function rowDoors(w, pairs = Math.round(w / 13.72)) {
+  const pitch = w / pairs;
+  return Array.from({ length: pairs }, (_, j) => (j + 0.5) * pitch);
+}
 
 // The court photographs show pale aluminium storm doors with two
 // dark screens, a broad waist rail and a short solid kick plate.
@@ -185,4 +191,57 @@ export function lincolnRows(mass, glass, { walls: ring, lincoln, direction }) {
       }
     }
   });
+}
+
+// The Young Terrace frontage in the Aspire study (p. 22) has pale
+// screen doors under individual dark hoods. Keep both the jambs and
+// the kick plate inside the opening, including at the deeper end porch.
+export function courtEntry(mass, f, x, depth, side, wall = 0) {
+  const { band, panel, rect } = f;
+  leaf(mass, f, x, 0, 0.084 - depth, side);
+  const lamp = x + side * 0.98;
+  band(lamp - 0.074, lamp + 0.074, 1.84, 2.14, wall + 0.132, t.bronze, wall);
+  panel(lamp - 0.054, lamp + 0.054, 1.9, 2.09, t.shop, wall + 0.145);
+  band(x - 1.18, x + 1.18, 2.61, 2.77, 1.41, t.bronze);
+  mass.loft(rect(x - 1.18, x + 1.18, 1.41, 0), rect(x - 0.39, x + 0.39, 0.12, 0),
+    2.77, 3.45, t.slate, { cap: true });
+  porchHood(mass, f, x);
+}
+
+export function courtTrim(mass, f, pairs) {
+  const half = f.length / pairs.length / 2;
+  rainwater(mass, f, pairs.length);
+  for (const x of pairs) {
+    for (const s of [-1, 1]) {
+      muntins(f, x + s * half * 0.72, 0.91, 1.91, 1.43);
+      muntins(f, x + s * half * 0.36, 3.96, 1.78, 1.57);
+    }
+  }
+}
+
+// The gable walk is particularly tight on Lincoln. Recess the light
+// and the door in the porch and keep the canopy above the footway.
+export function courtGable(mass, f, depth, bay) {
+  const { length, band, panel } = f;
+  const x = length / 2;
+  courtEntry(mass, f, x, depth, 1, -depth);
+  band(x - 0.61, x + 0.61, 0, 2.43, 0.051 - depth, t.lintel, -depth);
+  band(x - 1.48, x + 1.48, 2.49, 2.61, 0.071, t.cornice, -depth);
+  for (const s of [-1, 1]) {
+    const mid = x + s * (x + bay) / 2;
+    for (const y of [1.14, 4.11]) muntins(f, mid, y, 1.85, 1.21);
+    const tip = x + s * (x + 0.38);
+    bar(mass, f, tip, 5.82, x, 6.9, 0.074, 0.407, t.cornice);
+  }
+  // Shallow metal service cover with a vertical feed under the rake.
+  band(x - 0.034, x + 0.034, 4.31, 6.01, 0.104, t.bronze);
+  band(x - 0.258, x + 0.258, 3.68, 4.39, 0.175, t.roofs[1]);
+  panel(x - 0.228, x + 0.228, 3.71, 4.36, t.silver, 0.183);
+  band(x - 0.28, x + 0.28, 4.39, 4.43, 0.208, t.slate);
+  band(x - 0.48, x + 0.48, 6.01, 6.55, 0.099, t.lintel);
+  panel(x - 0.412, x + 0.412, 6.07, 6.49, t.recess, 0.11);
+  for (let j = 0; j < 4; j++) {
+    const y = 6.08 + j * 0.107;
+    band(x - 0.407, x + 0.407, y, y + 0.052, 0.154, t.precast, 0.103);
+  }
 }
