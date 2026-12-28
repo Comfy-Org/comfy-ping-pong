@@ -4,6 +4,7 @@ import { churchFront, gutterPans, postalVerge, woodCorners } from './ChurchVerge
 import { olneyCorners } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
 import { banks, panels } from './WalkRuns.js';
+import { buteApproaches } from '../landmarks/ButeCourts.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { eastRow, rowDoors, rowLayout } from '../landmarks/YoungTerrace.js';
 
@@ -293,7 +294,9 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains) {
   brick.ribbon(bute, 5.1, false);
   brick.ribbon(wood.slice(-6), 5.4, false);
   pave(bute.slice(0, 11));
-  pave([[430.5, -91], [382.7, -78.3]], 2);
+  const shopWalk = [[430.5, -91], [382.7, -78.3]];
+  buteApproaches(brick, pave, plan.buildings.find(b => b.id === 407247329).ring, shopWalk);
+  pave(shopWalk, 2);
   pave([...path(1324744799).slice().reverse()]);
   pave([[387.3, -5.6], [396.4, -7.25], [406.7, -8.6], [418, -9.45], [428.3, -9.7], [438.15, -9.63], [483.5, -5.79]], 1.98);
   pave([[430, 1.44], [460.8, 4.16], [489.24, 7.09], [492.4, 9.77], [493.8, 12.8]], 2);

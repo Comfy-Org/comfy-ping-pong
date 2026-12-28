@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { building } from '../plan.js';
+import { buteCorner, buteCourt } from './ButeCourts.js';
 import { apartmentBay, streetFinish, towerPorch, woodBay } from './ChurchStreet.js';
 import { cornerBeds, panelCount, panelJoints, panelWing, towerFrame } from './ChurchPanels.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
@@ -178,10 +179,12 @@ function woodCourt(shops, glass, wedge) {
 // street elevation. The deeper Bute shops turn into the service court.
 function shopsAndFlats(shops, { glass, decks }, ring, wood) {
   const top = wood ? 10.87 : 8.14;
+  if (!wood) buteCorner(shops.mass, glass, ring);
   const wall = face(shops.mass, ring[wood ? 10 : 13], ring[wood ? 11 : 14]);
   for (const x of wood ? [6, 28] : [7, 15]) airBank(shops.mass, wall, x, wood ? 4.4 : 8, top + 0.024, wood ? 2 : 1);
   shell(shops, decks, ring, top, wood ? masonry[2] : masonry[0], wood ? 10 : 21, (f, i) => {
     const { length: w, band } = f;
+    if (!wood && i < 13 && i !== 3) return buteCourt(shops.mass, glass, f, i);
     if (w < 3.6) return;
     const front = wood ? [5, 6, 8, 10, 11].includes(i) : [3, 13, 18, 27].includes(i);
     // Keep the western turn of Bute at its existing detail. The long
