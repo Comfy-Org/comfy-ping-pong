@@ -12,17 +12,20 @@ function ribbonPlan(street,level) {
     const [u,,v]=street.point(x,0,-d);
     plan.push([u,v]);
   };
-  const end=40.06-2.44*level, rear=35.93-1.73*level;
+  // The first glass band follows the podium. The deeper intermediate
+  // terraces then pull the crown back from the Howard corner.
+  const end=40.06-[0,1.72,4.32,7.18,9.76][level];
+  const rear=35.93-[0,1.43,3.27,5.15,6.92][level];
   const slope=.38, angle=Math.atan(slope);
-  const r=4.08+.38*level, radius=10.35;
+  const r=4.65+.49*level, radius=11.68;
   const center=rear-slope*end-radius*Math.tan((Math.PI/2-angle)/2);
   point(0,.10);
-  for(let i=0;i<=5;i++){
-    const t=i*Math.PI/10;
+  for(let i=0;i<=7;i++){
+    const t=i*Math.PI/14;
     point(end-r+r*Math.sin(t),.10+r-r*Math.cos(t));
   }
-  for(let i=0;i<=9;i++){
-    const t=i*(Math.PI/2-angle)/9;
+  for(let i=0;i<=12;i++){
+    const t=i*(Math.PI/2-angle)/12;
     point(end-radius+radius*Math.cos(t),center+radius*Math.sin(t));
   }
   point(-.016*rear,rear);
@@ -49,7 +52,7 @@ function granite(solid){
   tile.magFilter=THREE.LinearFilter;tile.anisotropy=4;tile.needsUpdate=true;
   const stone=solid('#d8c5bc',.58);
   stone.map=tile;stone.userData.wallTiling=true;
-  stone.emissive.set('#514747');
+  stone.emissive.set('#635450');
   return stone;
 }
 
@@ -64,9 +67,13 @@ function medallion(w,u,y,r,m){
 }
 
 function podium(w,m,base,bays){
-  const L=w.length,span=L/bays,post=Math.min(.54,span*.18);
+  const L=w.length,span=L/bays,post=Math.min(.49,span*.153);
   const head=base*.575,sill=base*.738,top=base*.904;
   const shadow=m.shadow;
+  // Project the continuous granite spandrel over the recessed storefront.
+  // Keep the back of the display behind the original line of the piers.
+  w.box(m.joint,0,L,head-.12,head,-.84,.034);
+  w.box(m.edge,0,L,head,head+.11,-.01,.075);
   // Deep ground-floor openings, two punched lights above each shop bay.
   // The continuous recessed lining also closes the short corner returns.
   w.box(m.stone,0,L,head,sill,-.69,0);
@@ -81,14 +88,21 @@ function podium(w,m,base,bays){
       for(let k=1;k<5;k++)w.panel(m.seam,u,v,k*head/5,k*head/5+.014,.003);
     }
     w.panel(m.seam,left,left+.015,.26,base,.006);
-    w.box(shadow,a,b,head-.16,head,-.73,-.018);
-    w.box(m.edge,a,b,-.12,.13,-.70,.01);
+    w.box(shadow,a,b,head-.24,head-.12,-1.48,-.018);
+    w.box(m.edge,a,b,-.12,.13,-1.48,.01);
     const panes=Math.max(1,Math.round((b-a)/1.39));
-    const transom=head*.65,doors=w.tx<-.9 && i===1;
-    // A pale inner shade shows through the recessed shopfront, below
-    // the dark transom. Both surfaces reflect the actual street scene.
+    const doors=w.tx<-.9 && i===1;
+    const transom=doors?3.06:head*.65;
+    // Two planes let the shaded backing move behind street reflections.
+    // Return both jambs to it, including on the short corner facets.
+    for(const x of [a,b]){
+      w.batch.quad(m.joint,w.point(x,.13,-.72),w.point(x,.13,-1.48),
+        w.point(x,head-.20,-1.48),w.point(x,head-.20,-.72));
+    }
+    m.glass.addPanel(w,[a,b],[.13,head-.20],{depth:-1.46,columns:[0,panes],
+      rows:[0,2],filter:[.44,.62,.65],blindDrop:.29});
     w.panel(m.shop,a,b,.13,transom,-.65);
-    w.panel(m.fanlight,a,b,transom,head-.15,-.65);
+    w.panel(m.fanlight,a,b,transom,head-.21,-.65);
     for(let j=0;j<=panes;j++){
       const x=a+(b-a)*j/panes;
       const foot=doors && Math.abs(x-(a+b)/2)<1.14 ? 2.76 : .13;
@@ -97,8 +111,14 @@ function podium(w,m,base,bays){
     for(const h of [.13,transom,head-.27])w.box(m.frame,a,b,h,h+.105,-.68,-.54);
     w.box(m.trim,a,b,transom,transom+.035,-.55,-.51);
     if(doors){
-      // Paired closed leaves in the bay-facing elevation.
+      // Recess the closed entrance under a deeper bronze header.
       const mid=(a+b)/2;
+      w.box(m.frame,a,b,2.76,transom,-.69,-.16);
+      w.box(m.trim,a,b,transom-.075,transom,-.17,-.09);
+      for(const side of [-1,1]){
+        const x=mid+side*1.21;
+        w.box(m.joint,x-.07,x+.07,.13,2.76,-.65,-.25);
+      }
       for(const x of [mid-1.14,mid,mid+1.14])w.box(m.frame,x-.05,x+.05,.13,2.76,-.65,-.46);
       w.box(m.frame,mid-1.19,mid+1.19,2.61,2.76,-.65,-.46);
       w.box(m.frame,mid-1.19,mid+1.19,.13,.33,-.65,-.46);
@@ -117,25 +137,82 @@ function podium(w,m,base,bays){
   }
 }
 
-function ribbon(w,m,level,lo,hi,first){
-  const L=w.length,panes=Math.max(1,Math.round(L/1.51));
-  const sill=lo+.13,head=lo+(hi-lo)*(level===4?.46:.535);
-  // Glass meets glass at the turns. Keep the narrow metal joints
-  // on the outside of the panes and recess the head under the stone.
-  m.glass.addPanel(w,[0,L],[sill,head],{columns:[first,first+panes],rows:[level+2,level+3],
-    depth:0,filter:[.68,.93,.88],blindDrop:0});
-  w.box(m.frame,0,L,lo,sill,-.18,.042);
-  w.box(m.shadow,0,L,head-.065,head,-.18,.16);
-  w.box(m.stone,0,L,head,hi,-.21,.018);
-  w.box(m.trim,0,L,hi-.16,hi-.088,-.07,.06);
-  w.panel(m.joint,0,L,hi-.205,hi-.16,.022);
-  for(let i=0;i<panes;i++){
-    const u=i*L/panes;
-    w.panel(m.frame,u,u+.04,sill,head,.012);
-    w.panel(m.seam,u,u+.012,head,hi,.021);
-    if(level===4 && (first+i)%2===0)medallion(w,u+L/panes/2,(head+hi)/2,.51,m);
+// Offset the shared vertices along the corner bisectors. Sweeping one
+// continuous section closes the reveals between the curved glass facets,
+// the eased granite nose and the recessed terrace behind the parapet.
+function ribbon(walls,m,level,lo,hi){
+  const sill=lo+.13,head=lo+(hi-lo)*(level===4?.54:.635);
+  const section=[[lo-.26,-.32],[lo-.26,0],[lo+.095,0],[sill,-.11],[sill,-.19],
+    [head,-.19],[head,-.075],[head-.06,-.075],[head-.06,.035],
+    [head+.045,.035],[head+.13,.012],[hi-.13,.012],[hi-.105,.05],
+    [hi+.055,.05],[hi+.055,-.31],[hi-.27,-.31]];
+  const materials=[m.shadow,m.frame,m.joint,m.frame,null,m.shadow,m.shadow,m.frame,
+    m.joint,m.edge,m.stone,m.joint,m.edge,m.trim,m.joint];
+  const slices=walls.map((w,i)=>{
+    const prev=walls[(i+walls.length-1)%walls.length];
+    const f=1/(1+prev.tx*w.tx+prev.tz*w.tz);
+    return section.map(([y,d])=>[w.origin[0]-d*(prev.tz+w.tz)*f,y,w.origin[1]+d*(prev.tx+w.tx)*f]);
+  });
+  let first=0;
+  for(const [i,w] of walls.entries()){
+    const left=slices[i],right=slices[(i+1)%walls.length];
+    const point=(t,y,d)=>w.point(t*w.length,y,d);
+    const party=w.tz>.99;
+    for(const [k,mat] of materials.entries()){
+      if(mat||party)w.batch.quad(party?m.stone:mat,left[k],right[k],right[k+1],left[k+1]);
+    }
+    if(party)continue;
+    // Horizontal joints continue through the curved faces, above the
+    // ribbon windows and below the round bosses at the crown.
+    w.panel(m.seam,0,w.length,head+.26,head+.28,.015);
+    // The glass uses its own inset edge so adjacent panes touch exactly.
+    const a=left[4],b=right[4];
+    const inset={
+      tx:w.tx,tz:w.tz,
+      point:(t,y)=>[a[0]+(b[0]-a[0])*t,y,a[2]+(b[2]-a[2])*t],
+    };
+    const count=Math.max(1,Math.round(w.length/1.50));
+    m.glass.addPanel(inset,[0,1],[sill,head],{columns:[first,first+count],rows:[level+2,level+3],
+      depth:0,filter:[.76,1.10,1.09],blindDrop:0});
+    for(let n=0;n<count;n++){
+      const t=n/count;
+      const [x,,z]=inset.point(t,sill);
+      const u=(x-w.origin[0])*w.tx+(z-w.origin[1])*w.tz;
+      w.box(m.frame,u-.024,u+.024,sill,head,-.21,-.13);
+      const v=Math.min(.016/w.length,.02);
+      w.batch.quad(m.seam,point(t,head+.13,.017),point(t+v,head+.13,.017),
+        point(t+v,hi-.13,.017),point(t,hi-.13,.017));
+      if(level===4&&(first+n)%2===0)medallion(w,(n+.5)*w.length/count,(head+hi)/2,.51,m);
+    }
+    first+=count;
   }
-  return panes;
+}
+
+// Flat roof behind the curved crown. The aerial gives the equipment
+// footprint. Heights of the louvres and service deck are estimates.
+function serviceRoof(w,h,m){
+  const screen=m.frame,cap=m.edge;
+  w.box(m.joint,3.9,18.4,h-.25,h+.38,-17.7,-5.7);
+  w.box(screen,4.08,18.22,h+.38,h+2.72,-17.52,-5.88);
+  for(const x of [4.06,18.24]){
+    for(let i=0;i<6;i++){
+      const d=-17.52+i*1.94;
+      w.box(m.joint,x-.05,x+.05,h+.38,h+2.72,d+.025,d+1.915);
+    }
+  }
+  for(const d of [-17.56,-5.84]){
+    for(let i=0;i<8;i++){
+      const y=h+.50+i*.275;
+      w.box(m.edge,4.08,18.22,y,y+.075,d-.075,d+.075);
+    }
+    for(let i=0;i<=6;i++){
+      const x=4.08+i*14.14/6;
+      w.box(cap,x-.055,x+.055,h+.38,h+2.72,d-.12,d+.12);
+    }
+  }
+  w.box(cap,3.98,18.32,h+2.72,h+2.86,-17.68,-5.72);
+  w.box(m.joint,5.6,11.8,h-.25,h+1.42,-21.1,-17.5);
+  w.box(cap,5.52,11.88,h+1.42,h+1.54,-21.18,-17.5);
 }
 
 export function buildBaysidePlaza(batch,parent,ring,height,sides,solid,neighbors){
@@ -151,7 +228,11 @@ export function buildBaysidePlaza(batch,parent,ring,height,sides,solid,neighbors
   const probe=new RoomReflectionProbe(new URL('./textures/bayside-plaza.webp',import.meta.url).href,{
     origin:[-57,-113],axis:[1,0],capture:[0,3.65,0],min:[-62,0,-68],max:[58,65,38],
   });
-  const shop=probe.apply(solid('#344346',.24),{strength:.82,normalWeight:.49,blur:.22});
+  const shop=probe.apply(solid('#345056',.24),{strength:.86,normalWeight:.41,blur:.34});
+  shop.transparent=true;
+  shop.opacity=.56;
+  shop.depthWrite=false;
+  shop.forceSinglePass=true;
   const fanlight=probe.apply(solid('#152228',.24),{strength:.55,normalWeight:.42,blur:.32});
   const m={stone,shop,fanlight,glass:new CurtainWallGlazing(neighbors,{waterLevel:-2.2}),
     trim:solid('#d5dadd',.36),frame:solid('#323d43'),joint:solid('#665951'),
@@ -164,21 +245,18 @@ export function buildBaysidePlaza(batch,parent,ring,height,sides,solid,neighbors
     if(w.tz>.99)w.panel(stone,0,w.length,-.14,base);
     else podium(w,m,base,Math.max(1,Math.round(w.length/5.64)));
   }
-  batch.floor(m.edge,footprint,base);
+  const deck=solid('#a7a8a5');
+  deck.map=new THREE.TextureLoader().load(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href);
+  deck.map.colorSpace=THREE.SRGBColorSpace;
+  deck.map.wrapS=deck.map.wrapT=THREE.RepeatWrapping;
+  deck.map.repeat.setScalar(.15);
+  deck.userData.groundTiling=true;
+  batch.floor(deck,footprint,base);
   for(let level=0;level<5;level++){
     const plan=ribbonPlan(street,level),lo=base+level*pitch,hi=lo+pitch;
-    let first=0;
-    for(const w of sides(batch,plan)){
-      if(w.tz>.99)w.panel(stone,0,w.length,lo,hi);
-      else first+=ribbon(w,m,level,lo,hi,first);
-    }
-    batch.floor(m.edge,plan,hi);
+    ribbon(sides(batch,plan),m,level,lo,hi);
+    batch.floor(deck,plan,hi-.25);
   }
-  // Set the service penthouse back from the two curved parapets.
-  // SF Planning 2011.1122E gives an overall height of about 104 ft.
-  const roof=solid('#adafa8'),screen=solid('#888c89');
-  street.box(screen,3.9,18.4,height,height+2.72,-17.7,-5.7);
-  street.box(roof,3.78,18.52,height+2.72,height+2.86,-17.82,-5.58);
-  street.box(screen,5.6,11.8,height,height+1.54,-21.1,-17.7);
+  serviceRoof(street,height,m);
   m.glass.finish(parent,'Bayside Plaza ribbon glazing');
 }

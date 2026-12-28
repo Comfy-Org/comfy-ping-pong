@@ -476,11 +476,11 @@ export class Lobby {
       }
     }
     this._buildings(street, bay);
-    this._street();
+    const howardSurface = this._street();
     const waterfrontPaving = pavingTexture(), waterfrontAsphalt = asphaltTexture();
     waterfrontPaving.repeat.setScalar(1 / 1.5);
     waterfrontAsphalt.repeat.setScalar(1 / 10);
-    this.frontage = new HowardFrontage(this.group, this.reflections, waterfrontPaving, waterfrontAsphalt);
+    this.frontage = new HowardFrontage(this.group, this.reflections, waterfrontPaving, waterfrontAsphalt, howardSurface);
     this.frontage.build(street, bay, toGame);
     this.frontage.addWalkingArea(this.rects, this.camRects, this.colliders, WALK.south);
     addEntrancePlanters(this.group, this.colliders, this.reflections.environment('spear'), mulberry(208));
@@ -2820,7 +2820,10 @@ export class Lobby {
     pavement.name='Spear road and parking strips';
     pavement.receiveShadow=true;
     this.group.add(pavement);
-    road(HOWARD.near - HOWARD.far, Z - HOWARD_JOIN, (HOWARD.near + HOWARD.far) / 2, (Z + HOWARD_JOIN) / 2, ROAD_Y + 0.003);
+    const howardWidth = HOWARD.near - HOWARD.far;
+    const howard = roadMaterial(howardWidth, Z - HOWARD_JOIN);
+    this._flat(howardWidth, Z - HOWARD_JOIN, howard, (HOWARD.near + HOWARD.far) / 2,
+      (Z + HOWARD_JOIN) / 2, ROAD_Y + 0.003);
     this._curbs(Z);
     // Paint: collected as [x, z, w, d] and drawn as one instanced mesh per colour.
     const white = [];
@@ -2887,6 +2890,13 @@ export class Lobby {
     this._barricade((HOWARD.near + -15.4) / 2, WALK.north + 0.6, -15.4 - HOWARD.near);
     this._barricade((HOWARD.farWall + HOWARD.far) / 2, WALK.north + 0.6, HOWARD.far - HOWARD.farWall);
     this._barricade(CORNER_X + 0.3, (BACK_Z + -25.7) / 2, BACK_Z - -25.7, true); // the alley
+
+    // Continue the same lane wear across the Howard join. SurfaceBatch
+    // uses world (x,-z) instead of the foreground plane's unit UVs.
+    const surface = howard.map.clone();
+    surface.repeat.setScalar(1 / howardWidth);
+    surface.offset.set(-HOWARD.far / howardWidth, Z / howardWidth);
+    return surface;
   }
 
   /** A row of sawhorse barricades w long, centred on x/z, across x (or along z). */

@@ -1,5 +1,6 @@
 import { buildBaysidePlaza } from './BaysidePlaza.js';
 import { buildEmbarcaderoRailing } from './EmbarcaderoRailing.js';
+import { promenadePaving } from './PromenadePaving.js';
 import {warningPanel} from './CurbWarnings.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { rinconPodium, rinconTower } from './RinconPodium.js';
@@ -365,7 +366,8 @@ export class HowardFrontage {
     return steuartParcels.has(id) || id === ANNEX_ID || id === EPIC_ID || RINCON_IDS.includes(id) || id === STEUART || id === EMBARCADERO_188 || id === YMCA || id === GRIFFON || id === HARBOR_COURT;
   }
 
-  constructor(parent, reflections, paving, asphalt) {
+  constructor(parent, reflections, paving, asphalt, howardSurface) {
+    this.howardSurface = howardSurface;
     this.baysideGlass = reflections.glass('ferryEast', { color: '#415968', reflectivity: .39, side: THREE.DoubleSide });
     this.paving = paving;
     this.asphalt = asphalt;
@@ -615,10 +617,9 @@ export class HowardFrontage {
 
   // Join the west Howard walk to the skewed end of Steuart. Use the
   // same triangles for feet and concrete all the way around the flare.
-  rinconLanding(batch, paving, curb, roads, section, blend, end) {
+  rinconLanding(batch, paving, curb, roads, section, blend, roadEdge) {
     const {curb: edge, road} = section;
     const left = edge[2][0], lip = edge[2][2], right = -35.2;
-    const roadEdge = z => THREE.MathUtils.lerp(right, -30.3, (z-blend)/(end-blend));
     const roadPoint = z => [roadEdge(z),-.075,z];
     const heel = [edge[0][0],0,HOWARD_JOIN];
     const toe = [right,-.075,blend];
@@ -647,6 +648,69 @@ export class HowardFrontage {
       prev = point;
     }
     this.ground.quad(roads,foot,roadPoint(lip),roadPoint(road[2]),road);
+  }
+
+  // The Bayside Plaza walk fills the wedge between Steuart's last
+  // sidewalk section and the taper of Howard. Use the carriageway edge
+  // for both the gutter and the asphalt, including under the two cuts.
+  baysideWalk(batch,concrete,roadEdge){
+    const back=STEUART_START_X,start=steuartCurbZ(back);
+    const axis=new Wall(batch,[roadEdge(start),start],[roadEdge(-135),-135]);
+    const {walk,cap,face}=promenadePaving(concrete,axis);
+    walk.color.set('#dedcd4');
+    const pan=solid('#928f88');
+    const roadY=-.075,run=1.32;
+    const pad=(a,b)=>{
+      const at=(z,d)=>[roadEdge(z)-d,z];
+      warningPanel(batch,[at(a,.19),at(b,.19),at(b,.79),at(a,.79)],
+        (x,z)=>roadY*(1-(roadEdge(z)-x)/run));
+    };
+    const section=(z,cut,inside)=>{
+      const x=roadEdge(z);
+      const point=(offset,y)=>[x+offset,y,z];
+      return [[inside,0,z],point(-run,0),point(-.18,cut*roadY*(1-.18/run)),
+        point(-.025,cut*roadY*(1-.025/run)),point(0,cut*roadY-.016*(1-cut)),
+        point(0,roadY+.009*(1-cut)),point(.24,roadY)];
+    };
+    // The two dropped lips align with the stripes across Howard.
+    // Spread the south end of the walk toward the diagonal frontage.
+    const sections=[[start,1,back],[-93.65,1,back],[-94.97,0,back],
+      [steuartWallZ(back)-.35,0,back],[-102,0,-38.5],[-116,0,-38.5],
+      [-122,0,-43],[-128.83,0,-50],[-130.15,1,-50],[-133.05,1,-50]];
+    const finishes=[walk,walk,cap,cap,face,pan];
+    let prev;
+    for(const sample of sections){
+      const row=section(...sample);
+      if(prev){
+        for(const [j,mat] of finishes.entries()){
+          if(j===4){
+            if(!sample[1]||prev[j][1]>roadY)batch.quad(mat,prev[j],prev[j+1],row[j+1],row[j]);
+          }else this.ground.quad(mat,prev[j],prev[j+1],row[j+1],row[j]);
+        }
+      }
+      prev=row;
+    }
+    pad(-91.33,-93.43);
+    pad(-130.38,-132.82);
+    // Carry the level strip back into the recessed storefronts, then
+    // fall to the asphalt at the bend. The end lies on the mapped road.
+    const join=steuartWallZ(back)-.35;
+    this.ground.floor(walk,[[back,join],[-38.5,-102],[-43,-102],[-43,join]],0);
+    const endZ=-138.25;
+    const end=[[prev[0][0],-.085,-143.65],[-37.8,-.085,-139.4],
+      [roadEdge(endZ),roadY,endZ]];
+    this.ground.quad(walk,prev[0],prev[1],end[1],end[0]);
+    this.ground.quad(walk,prev[1],prev[4],end[2],end[1]);
+    // Blend into the existing apron along the neighbouring parcel.
+    this.ground.quad(walk,[-43,0,-122],[-50,0,-128.83],[-55,-.17,-133],[-55,-.17,-122]);
+    this.ground.quad(walk,[-50,0,-128.83],prev[0],[-55,-.17,-136],[-55,-.17,-133]);
+    this.ground.quad(walk,prev[0],end[0],[-55,-.17,-146],[-55,-.17,-136]);
+    // Close the pavement beside the corner where the road turns off
+    // Steuart, without carrying the vertical curb through the ramp.
+    const a=section(start,1,back);
+    const toe=z=>[roadEdge(z),roadY,z];
+    this.ground.quad(walk,[back,-.10,-90],toe(-90),a[4],a[1]);
+    this.ground.floor(walk,[[back,-90],[a[1][0],start],[back,start]],(x,z)=>-.10*(z-start)/(-90-start));
   }
 
   // The piece of sidewalk beside the bayward crosswalk is bounded by Steuart
@@ -836,19 +900,19 @@ export class HowardFrontage {
     const end = -172.0;
     const blend = HOWARD_JOIN - 1.25;
     const grade = (x,z) => -.15 + .075 * (HOWARD_JOIN-z) / (HOWARD_JOIN-blend);
-    this.ground.floor(roads, [[-35.2,HOWARD_JOIN],[-17.1,HOWARD_JOIN],[-17.1,blend],[-35.2,blend]], grade);
-    this.ground.floor(
-      roads,
-      [
-        [-35.2, blend],
-        [-17.1, blend],
-        ...landingEdge,
-        [-15.8, end],
-        [-30.3, end],
-      ],
-      -0.075,
-    );
-    this.rinconLanding(batch, concrete, curb, roads, steuartEnd, blend, end);
+    const roadEdge=z=>THREE.MathUtils.lerp(-35.2,-30.3,(z-blend)/(end-blend));
+    const approach=roads.clone();
+    approach.map=this.howardSurface;
+    const stop=-130.15;
+    const [x0,z0]=landingEdge.at(-1);
+    const breakLine=[[THREE.MathUtils.lerp(x0,-15.8,(stop-z0)/(end-z0)),stop],[roadEdge(stop),stop]];
+    // Stop the wheel paths at the last crossing, keeping a common edge
+    // between the tapered roadway and the Embarcadero intersection.
+    this.ground.floor(approach,[[-35.2,HOWARD_JOIN],[-17.1,HOWARD_JOIN],[-17.1,blend],[-35.2,blend]],grade);
+    this.ground.floor(approach,[[-35.2,blend],[-17.1,blend],...landingEdge,...breakLine],-.075);
+    this.ground.floor(roads,[breakLine[1],breakLine[0],[-15.8,end],[-30.3,end]],-.075);
+    this.rinconLanding(batch, concrete, curb, roads, steuartEnd, blend, roadEdge);
+    this.baysideWalk(batch,concrete,roadEdge);
     // Share the paint edges at each grade change. An angled strip
     // with a square end left an asphalt wedge across the cycle track.
     const track = roads.clone();
@@ -890,11 +954,14 @@ export class HowardFrontage {
         batch.floor(yellow,[[x-.055,a],[x+.055,a],[x+.055,b],[x-.055,b]],paintY);
       }
     }
+    // Carry the inland lane divider down to the stop line beside the
+    // narrowing bike buffer. Keep the last dash out of the crossing.
+    for(let z=-97;z>-128;z-=9)batch.strip(white,[[-26.3,z],[-26.3,z-3]],.12,-.069);
     for (const z of [-80.8, -92.2, -131.6, -177.2]) {
       const steuart = z > -100;
       const limit = z === -80.8 ? -17.4 : steuart ? -16.9 : -16;
       for (let x = steuart ? -31.7 : -30; x < limit; x += 1.03)
-        batch.strip(white, [[x,z-1.45],[x,z+1.45]],.45,steuart ? -.069 : -.035);
+        batch.strip(white, [[x,z-1.45],[x,z+1.45]],.45,z===-177.2 ? -.035 : -.069);
     }
     // Cross Howard at the corners or continue bayward across the two intersecting streets.
     for (const [start, end, x, y] of [[-90.7, -82.3, -15.0, -.094], [-176, -133, -14.4, -.029]]) {
