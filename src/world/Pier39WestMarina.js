@@ -26,64 +26,150 @@ export function addWestMarinaObstacles(block){
   }
 }
 
+// G bridges the west walk before stepping back at J Dock. The aerial
+// gives the roof breaks, but heights and service openings are estimates.
+function marinaFrontage(batch,front,point,wall,solid,glass,timber,trim){
+  const shingles=pier39Courses(solid,front,true);
+  const siding=pier39Courses(solid,front,false,true);
+  siding.color.set('#c9ad8b');siding.emissive.set('#96785d');
+  const slate=solid('#435456'),reveal=solid('#403935'),beamWood=solid('#785742');
+  const edge=(a,b)=>wall(point(...a),point(...b));
+  const p=(u,y,d)=>front.point(u,y,d);
+
+  // The two pitches meet on a short ridge where the gallery turns
+  // towards the shore. Carry the hip and the rakes down to the fascia.
+  function roof(a,b,out,back,h,rise,hip=0){
+    const mid=(out+back)/2,top=h+rise;
+    const left=p(a+hip,top,mid),right=p(b,top,mid);
+    for(const d of [out,back]){
+      batch.quad(shingles,p(a,h,d),p(b,h,d),right,left);
+      front.box(trim,a,b,h-.19,h,d-.07,d+.07);
+    }
+    // Close the soffit beneath the straight eave where the wall tapers.
+    front.box(reveal,a,b,h-.185,h-.115,out,back);
+    front.box(slate,a+hip,b,top-.045,top+.045,mid-.11,mid+.11);
+    for(const u of [a,b]){
+      if(hip && u===a){
+        batch.triangle(shingles,p(a,h,out),left,p(a,h,back));
+        front.box(trim,a-.06,a+.06,h-.19,h,out,back);
+      }else{
+        batch.triangle(siding,p(u,h,out),p(u,top,mid),p(u,h,back));
+        front.box(trim,u-.032,u+.032,h-.19,h,out,back);
+        for(const d of [out,back]){
+          const x=u+(u===a?-.035:.035);
+          batch.quad(trim,p(x,h,d),p(x,top,mid),p(x,top-.17,mid),p(x,h-.17,d));
+        }
+      }
+    }
+  }
+  roof(17.43,42.70,-21.16,-13.16,7.08,1.72,3.65);
+  roof(42.70,70.55,-16.16,-5.37,7.08,1.93);
+  roof(74.02,86.17,-15.46,-3.21,6.83,1.93);
+  roof(76.35,86.17,-3.21,-.21,6.83,.68);
+
+  // Leave openings in the lap siding. The glass and paired service
+  // doors sit behind the jambs, even at the narrow end of the walk.
+  // A service run uses W for high windows, D for doors and - for siding.
+  function row(w,count,low,high,sill,head,pattern='W',lights=3){
+    const depth=low>3?0:.055;
+    const span=w.length/count;
+    for(let i=0;i<count;i++){
+      const type=pattern[i%pattern.length],a=i*span,b=a+span;
+      const door=type==='D',pad=door?(span-1.98)/2:span*.095;
+      const l=a+pad,r=b-pad,bottom=door ? .09 : sill,top=door?2.64:head;
+      if(type==='-'){
+        w.panel(siding,a,b,low,high,depth);
+        continue;
+      }
+      w.panel(siding,a,l,low,high,depth);
+      w.panel(siding,r,b,low,high,depth);
+      w.panel(siding,l,r,top,high,depth);
+      if(bottom>low)w.panel(siding,l,r,low,bottom,depth);
+      const frame=low>3?trim:beamWood;
+      const start=low>3 ? -.07 : .006;
+      w.box(frame,l,r,bottom,bottom+.10,start,.21);
+      w.box(frame,l,r,top-.12,top,start,.21);
+      for(const x of [l,r-.095])w.box(frame,x,x+.095,bottom+.10,top-.12,start,.21);
+      const lightBase=door?1.28:bottom+.10;
+      if(door){
+        w.panel(slate,l+.095,r-.095,bottom+.10,top-.12,.21);
+        w.box(beamWood,l+.095,r-.095,1.13,lightBase,.10,.20);
+      }
+      w.panel(glass,l+.095,r-.095,lightBase,top-.12,.18);
+      const panes=door?2:lights;
+      for(let j=1;j<panes;j++){
+        const x=l+(r-l)*j/panes;
+        w.box(frame,x-.034,x+.034,bottom+.10,top-.12,.075,.18);
+      }
+      if(high>6)w.box(frame,l+.095,r-.095,top-.59,top-.52,.06,.16);
+    }
+  }
+  function dining(w,n,h=6.95,sill=4.04){
+    row(w,n,3.53,h,sill,h-.46);
+    w.box(beamWood,0,w.length,3.36,3.67,-.10,.05);
+    w.box(trim,0,w.length,3.67,3.76,-.13,.02);
+    w.box(reveal,0,w.length,h-.30,h-.04,-.14,.05);
+    w.box(trim,0,w.length,h-.11,h+.06,-.24,.12);
+  }
+  function services(w,pattern){
+    row(w,pattern.length,.08,3.53,1.59,2.72,pattern,4);
+    const span=w.length/pattern.length;
+    for(let i=0;i<pattern.length;i++){
+      if(pattern[i]!=='D')w.box(slate,i*span,(i+1)*span,.065,.35,.005,.08);
+      w.box(beamWood,i*span,i*span+.13,.09,3.40,.012,.14);
+    }
+    w.box(beamWood,0,w.length,3.06,3.31,.009,.12);
+  }
+
+  const gallery=edge([17.56,-21.16],[42.66,-20.91]);
+  dining(gallery,8);
+  dining(edge([17.43,-13.18],[17.56,-21.16]),3);
+  dining(edge([42.66,-20.91],[42.70,-16.16]),2);
+  edge([17.43,-13.18],[17.45,-15.78]).panel(siding,0,2.60,.06,3.53);
+  services(edge([17.45,-15.78],[42.70,-15.77]),'W-DWW-DW');
+  front.box(beamWood,42.70,42.83,.06,3.53,-16.16,-15.76);
+  // Soffit follows the angled edge above the existing five posts.
+  batch.floor(reveal,[[17.45,-15.78],[17.56,-21.16],[42.66,-20.91],[42.70,-15.77]]
+    .map(([u,d])=>point(u,d)),3.49);
+  gallery.box(timber,0,gallery.length,3.14,3.38,.06,.46);
+  for(const u of columns){
+    const d=postDepth(u);
+    front.box(timber,u-.14,u+.14,.08,3.37,d-.14,d+.14);
+    front.box(beamWood,u-.13,u+.13,3.01,3.49,d,-15.76);
+    for(const x of [u-1.35,u+1.25])front.box(beamWood,x-.06,x+.06,3.32,3.49,d,-15.76);
+  }
+
+  const north=edge([42.70,-16.16],[70.55,-16.07]);
+  dining(north,9);
+  services(north,'W-DWW-WD-');
+  const end=edge([70.55,-16.07],[70.52,-5.38]);
+  end.panel(siding,0,end.length,.055,6.95);
+  end.box(beamWood,0,end.length,3.36,3.67,-.02,.07);
+  // Screen the service recess between G and I behind the walk line.
+  const recess=edge([70.55,-16.07],[74.02,-15.41]);
+  recess.box(reveal,0,recess.length,.055,3.18,.66,.74);
+  for(const x of [0,recess.length-.14])recess.box(beamWood,x,x+.14,.055,3.12,.02,.70);
+  for(let j=0;j<16;j++)recess.box(slate,.05,recess.length-.05,.17+j*.18,.30+j*.18,.52,.67);
+  recess.box(beamWood,0,recess.length,3.12,3.35,.04,.76);
+  recess.box(slate,0,recess.length,.05,.088,0,.67);
+
+  const west=edge(buildingI[1],buildingI[0]);
+  dining(west,4,6.70,4.21);
+  services(west,'-DWW');
+  for(let i=1;i<buildingI.length;i++){
+    const side=edge(buildingI[i],buildingI[(i+1)%buildingI.length]);
+    side.panel(siding,0,side.length,.055,6.71);
+    side.box(beamWood,0,side.length,3.36,3.67,-.02,.07);
+  }
+}
+
 export function buildWestMarina(batch,parent,front,point,wall,solid,glass,timber,mesh,boards){
-  const board=solid('#93816b'),fascia=solid('#ded5be'),roof=solid('#495557');
+  const board=solid('#93816b'),fascia=solid('#ded5be');
   finishPierTimber(front,board);
   // Subdeck fills the gaps behind the shop shells, below the walkable paving.
   batch.floor(boards,[[15,-15.6],[43,-15.7],[70.5,-16.05],[86.2,-15.43],
     [91.9,-15.63],[91.9,10],[15,10]].map(([u,d])=>point(u,d)),.055);
-  batch.floor(roof,buildingI.map(([u,d])=>point(u,d)),6.70);
-  for(let i=0;i<buildingI.length;i++){
-    const face=wall(point(...buildingI[i]),point(...buildingI[(i+1)%buildingI.length]));
-    face.panel(board,0,face.length,.08,6.71);
-  }
-  // Two offset roof masses are visible above the marina frontage.
-  function roofSpan(u0,u1,d0,d1,eave,rise){
-    const ridge=(d0+d1)/2;
-    for(const edge of [d0,d1]){
-      batch.quad(roof,front.point(u0,eave,edge),front.point(u1,eave,edge),
-        front.point(u1,eave+rise,ridge),front.point(u0,eave+rise,ridge));
-    }
-    for(const u of [u0,u1])batch.triangle(board,front.point(u,eave,d0),front.point(u,eave,d1),front.point(u,eave+rise,ridge));
-  }
-  roofSpan(74.01,86.18,-15.53,-3.13,6.70,1.05);
-  roofSpan(76.34,86.18,-3.24,-.16,6.70,.42);
-  roofSpan(42.72,70.52,-16.12,-5.38,6.95,1.28);
-  roofSpan(17.54,42.67,-20.94,-13.17,6.95,.92);
-  // Marina-facing windows above the covered walk. Spacing and sill heights
-  // are estimated, with the openings inset behind projecting timber frames.
-  for(const [a,b,d] of [[17.60,42.64,-21.06],[42.73,70.53,-16.21]]){
-    const face=wall(point(a,d),point(b,d+.11));
-    const bays=Math.round(face.length/3.2);
-    face.panel(board,0,face.length,3.53,6.96,-.10);
-    if(a>42)face.panel(board,0,face.length,.085,3.53,-.1);
-    face.box(timber,0,face.length,3.46,3.62,-.20,.04);
-    face.box(fascia,0,face.length,6.79,6.97,-.21,.07);
-    for(let i=0;i<bays;i++){
-      const left=i*face.length/bays+.18,right=(i+1)*face.length/bays-.18;
-      face.box(fascia,left,right,4.12,6.26,-.16,-.08);
-      face.panel(glass,left+.11,right-.11,4.24,6.12,-.17);
-      face.box(board,(left+right)/2-.04,(left+right)/2+.04,4.21,6.16,-.19,-.08);
-      if(a>42)face.box(timber,left-.12,left,.10,3.55,-.19,.02);
-    }
-  }
-  const f=wall(point(74.02,-15.41),point(86.13,-15.45));
-  f.box(fascia,0,f.length,6.55,6.73,-.18,.09);
-  for(let i=0;i<4;i++){
-    const a=f.length*i/4+.35,b=f.length*(i+1)/4-.35;
-    f.box(fascia,a,b,4.24,5.77,-.085,.02);
-    f.panel(glass,a+.09,b-.09,4.34,5.67,-.093);
-    f.box(fascia,(a+b)/2-.034,(a+b)/2+.034,4.32,5.70,-.105,.008);
-  }
-  // The covered footway occupies the seaward strip of Building G.
-  front.box(board,17.45,42.76,.055,3.53,-15.78,-15.64);
-  front.box(board,42.70,42.78,.055,3.53,-16.24,-15.64);
-  front.box(timber,17.55,42.72,3.32,3.53,-20.95,-15.66);
-  for(const u of columns){
-    const d=postDepth(u);
-    front.box(timber,u-.14,u+.14,.08,3.37,d-.14,d+.14);
-    front.box(board,u-.10,u+.10,3.16,3.33,d,-15.70);
-  }
+  marinaFrontage(batch,front,point,wall,solid,glass,timber,fascia);
 
   // Concrete floating docks have timber rub rails and joints between sections.
   const deck=solid('#b5b5a6'),rubber=solid('#575d56'),zinc=solid('#a4aaa7');

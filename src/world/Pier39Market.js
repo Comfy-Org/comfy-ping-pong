@@ -291,11 +291,10 @@ export function buildPierMarket(batch,parent,wall,project,solid,glass,decking,gr
       end.panel(clapboard,4.40,end.length,6.48,6.95);
       end.box(timber,0,end.length,3.53,3.78,-.02,.10);
       end.box(timber,0,end.length,.08,.34,-.02,.055);
-    }else if(i>=9 && i<=12){
-      // The west gallery bridges the public footway through the building.
-      side.panel(honey,0,side.length,upperY,6.95);
-      if(i===9)side.panel(honey,0,2.54,.06,upperY);
-    }else side.panel(honey,0,side.length,.06,i===5?upperY:6.95);
+    }else if(i<9){
+      // WestMarina owns the gallery, its returns and the J Dock face.
+      side.panel(honey,0,side.length,.06,i===5?upperY:6.95);
+    }
   }
   const enlightenmentFront=wall(project(local(31.98,6.70)),project(local(38.18,6.715)));
   buildEnlightenment(batch,parent,enlightenmentFront,wall,solid,glass);

@@ -58,6 +58,51 @@ function pierFlag(){
   return canvas;
 }
 
+// Replace the outer strip of the apron with cast panels and a flush
+// curb. Leave the entire dock throat level, including its angled spur.
+function westPromenade(ground,point,paving){
+  const [left,,,right]=marinaGates.J;
+  const start=westFence.findIndex(([u])=>u===17.56);
+  const end=westFence.indexOf(right)+1;
+  const run=[...westFence.slice(start,start+2),left,right,westFence[end]];
+  const inner=run.map(([u,d])=>[u,d+4.06]);
+  const field=[...apron.slice(0,apron.indexOf(run[0])+1),...inner,...apron.slice(apron.indexOf(run.at(-1)))];
+  const floor=(m,ring)=>ground.floor(m,ring.map(([u,d])=>point(u,d)),.088);
+  floor(paving,field);
+  floor(paving,marinaGates.J);
+  function finish(color){
+    const m=paving.clone();
+    m.color.set(color);
+    return m;
+  }
+  const walk=finish('#d7d2c8'),shade=finish('#b3aca1'),joint=finish('#867f76'),curb=finish('#efe9dc');
+  for(let i=1;i<run.length;i++){
+    const [a,d0]=run[i-1],[b,d1]=run[i];
+    const gate=run[i-1]===left;
+    const n=Math.round((b-a)/2.8);
+    const slab=i===1?shade:walk;
+    // Explicit quads retain the 23 mm joints that floor's 40 mm
+    // polygon simplification would drop from the rendered surface.
+    const at=(u,v)=>{
+      const [x,z]=point(u,d0+(d1-d0)*(u-a)/(b-a)+v);
+      return [x,.088,z];
+    };
+    const strip=(m,l,r,x,y)=>ground.quad(m,at(l,x),at(l,y),at(r,y),at(r,x));
+    if(gate){
+      strip(curb,a,b,0,4.06);
+      continue;
+    }
+    for(let j=0;j<n;j++){
+      const l=a+(b-a)*j/n,r=a+(b-a)*(j+1)/n;
+      strip(joint,l,l+.023,0,4.06);
+      strip(curb,l+.023,r,0,.46);
+      strip(joint,l+.023,r,.46,.49);
+      strip(slab,l+.023,r,.49,4.03);
+      strip(joint,l+.023,r,4.03,4.06);
+    }
+  }
+}
+
 export function buildBayView(batch,parent,front,wall,point,ground,boards,solid,glass){
   ground.floor(boards,passage.map(([u,d])=>point(u,d)),.088);
   const paving=solid('#aea79c'),timber=solid('#97734f'),darkWood=solid('#6d5141');
@@ -71,7 +116,7 @@ export function buildBayView(batch,parent,front,wall,point,ground,boards,solid,g
   paving.color.set('#e4dfd4');
   paving.userData.groundTiling=true;
   finishPierTimber(front,timber,darkWood);
-  ground.floor(paving,apron.map(([u,d])=>point(u,d)),.088);
+  westPromenade(ground,point,paving);
   const mesh=viewingRailMesh(front);
   buildCrabHouse(batch,parent,front,point,wall,solid,glass,timber,boards,paving);
   buildWestMarina(batch,parent,front,point,wall,solid,glass,timber,mesh,boards);
