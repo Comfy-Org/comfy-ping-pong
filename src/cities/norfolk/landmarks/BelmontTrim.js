@@ -16,17 +16,52 @@ export function brickHead(mass, { rect, panel, band }, x, head) {
   mass.loft(cut(0.089), cut(0.147), head + 0.032, head + 0.343, t.precast, { cap: true, soffit: true });
 }
 
-// Fluted reveals frame the four-light windows in the rusticated base.
-export function baseWindow({ band, panel }, x, sill, head) {
+function flutedJambs({ band, panel }, x, half, sill, head) {
   for (const s of [-1, 1]) {
-    const a = x + s * 0.908;
+    const a = x + s * (half + 0.083);
     band(a - 0.076, a + 0.076, sill - 0.08, head + 0.083, 0.148, t.lintel);
     panel(a - 0.021, a + 0.021, sill, head, t.cornice, 0.154);
+  }
+}
+
+// Fluted reveals frame the four-light windows in the rusticated base.
+export function baseWindow(f, x, sill, head) {
+  const { band, panel } = f;
+  flutedJambs(f, x, 0.825, sill, head);
+  for (const s of [-1, 1]) {
     const u = x + s * 0.414;
     panel(u - 0.018, u + 0.018, sill + 0.061, head - 0.064, t.lintel, 0.133);
   }
   band(x - 1.025, x + 1.025, head + 0.075, head + 0.202, 0.187, t.lintel);
   band(x - 0.996, x + 0.996, sill - 0.14, sill - 0.077, 0.185, t.cornice);
+}
+
+// Continue the six stone courses around from the ends. The York
+// windows are wider, with their own brick heads and projecting sills.
+export function yorkBase(f, dy, pitch, door) {
+  const { length, panel, band } = f;
+  for (const [l, r] of [[0, door * pitch], [(door + 1) * pitch, length]]) {
+    band(l, r, 0, 0.32, 0.105, t.cornice);
+    band(l, r, 0.32, 0.39, 0.142, t.precast);
+    for (let k = 1; k < 6; k++) {
+      const y = k * dy / 6;
+      panel(l, r, y, y + 0.029, t.cornice, 0.035);
+    }
+    band(l, r, dy - 0.16, dy, 0.1, t.cornice);
+    band(l, r, dy, dy + 0.075, 0.184, t.lintel);
+  }
+}
+
+export function yorkWindow(f, x, half, head) {
+  const { band, panel } = f;
+  flutedJambs(f, x, half, 0.87, head);
+  for (const s of [-1, 1]) {
+    const u = x + s * (half - 0.056);
+    band(u - 0.108, u + 0.108, 0.572, 0.747, 0.157, t.precast);
+    band(u - 0.137, u + 0.137, 0.679, 0.747, 0.182, t.lintel);
+  }
+  panel(x - half + 0.11, x + half - 0.11, 0.567, 0.73, t.stone, 0.051);
+  panel(x - half + 0.18, x + half - 0.18, 0.604, 0.73, t.precast, 0.063);
 }
 
 // The projecting ochre pairs have inset panels between floors and

@@ -1,5 +1,6 @@
 import { FRONTAGE as t, leafTints } from '../materials.js';
 import { bar } from './NorthTrim.js';
+import { lights } from './StreetFront.js';
 
 // The brick rows at the Mews and the detached houses around the bend.
 // Only the inner three fronts of the long Yarmouth row have room in
@@ -8,7 +9,85 @@ const houses = new Set([407403176, 407401937, 407401941, 407403066, 407401918,
   407401913, 407401914, 407401917, 407401919, 407401920, 407401926, 407403087]);
 
 export function yarmouthWall(id, side) {
+  // Only the front and inner returns of the Mews corner are in the survey.
+  if (id === 407402941) return side >= 3 && side <= 6;
   return houses.has(id) || (id === 407401933 && (side <= 6 || side >= 14));
+}
+
+// The projecting two-storey bay turns twice before the narrow return.
+// Wrap the panelled apron around all three faces between the sash heads
+// and upper sills. The corner boards stop under the bracketed eaves.
+export function mewsBay({ length: w, band, panel }, h) {
+  const y = h / 2, count = Math.round(w / 1.4);
+  band(0, w, y - 0.34, y - 0.25, 0.148, t.lintel);
+  band(0, w, y + 0.37, y + 0.48, 0.192, t.precast);
+  panel(0, w, y - 0.25, y + 0.37, t.lintel, 0.056);
+  for (let j = 0; j < count; j++) {
+    const a = 0.16 + j * (w - 0.32) / count, b = a + (w - 0.32) / count;
+    panel(a + 0.05, b - 0.05, y - 0.18, y + 0.3, t.cornice, 0.07);
+    panel(a + 0.109, b - 0.109, y - 0.121, y + 0.241, t.precast, 0.083);
+  }
+  band(0, w, h - 0.345, h - 0.23, 0.172, t.lintel);
+  for (const x of [0.104, w - 0.104]) {
+    band(x - 0.084, x + 0.084, 0.49, h - 0.345, 0.11, t.precast);
+    band(x - 0.106, x + 0.106, h - 0.55, h - 0.345, 0.205, t.lintel);
+  }
+}
+
+// A top-hung sash tips out over the meeting rail on alternate bays.
+function topLight(mass, { band, rect }, x, half, rail, head) {
+  const vent = (a, b, d) => rect(x + a, x + b, d, d - 0.038);
+  mass.loft(vent(-half, half, 0.32), vent(-half, half, 0.113), rail + 0.074, head - 0.05, t.windows[2]);
+  for (const u of [-half, 0, half]) {
+    mass.loft(vent(u - 0.022, u + 0.022, 0.349), vent(u - 0.022, u + 0.022, 0.142),
+      rail + 0.074, head - 0.05, t.slate);
+  }
+  band(x - half, x + half, rail + 0.064, rail + 0.129, 0.35, t.slate, 0.29);
+}
+
+// Steel factory lights on the yard and entrance elevations.
+export function workshopBay(mass, glass, f, x, span, dy, front, door, index) {
+  const { band, panel, rect } = f;
+  const w = span * 0.79, l = x - w / 2, r = x + w / 2;
+  const sill = dy + 0.73, head = dy * 2 - 0.73, rail = sill + (head - sill) * 0.66;
+  lights(glass, f, l, r, sill, head, 3, t.slate, index);
+  for (let j = 0; j <= 3; j++) {
+    const a = l + j * w / 3;
+    band(a - 0.041, a + 0.041, sill, head, 0.129, t.slate);
+    if (j < 3) panel(a + w / 6 - 0.016, a + w / 6 + 0.016, sill, rail, t.slate, 0.103);
+  }
+  panel(l, r, (sill + rail) / 2, (sill + rail) / 2 + 0.038, t.slate, 0.109);
+  band(l, r, rail, rail + 0.072, 0.15, t.slate);
+  if (index % 2) panel(x - 0.021, x + 0.021, rail, head, t.slate, 0.123);
+  else topLight(mass, f, x, w / 6 - 0.048, rail, head);
+  band(l - 0.11, r + 0.11, sill - 0.13, sill, 0.18, t.lintel);
+  band(l - 0.16, r + 0.16, head, head + 0.21, 0.132, t.masonry[2]);
+  for (let j = -8; j <= 8; j++) {
+    const u = x + j * (w + 0.32) / 18;
+    panel(u - 0.01, u + 0.01, head, head + 0.21, t.cornice, 0.141);
+  }
+  band(l - 0.19, r + 0.19, head + 0.21, head + 0.28, 0.195, t.precast);
+
+  if (door) {
+    // Suspend the existing hood from the floor beam, clear of the walk.
+    for (const s of [-1, 1]) {
+      const u = x + s * span * 0.43;
+      const tie = d => rect(u - 0.029, u + 0.029, d, d - 0.062);
+      mass.loft(tie(0.932), tie(0.182), 3.31, dy - 0.06, t.bronze);
+      band(u - 0.085, u + 0.085, dy - 0.15, dy + 0.022, 0.279, t.slate);
+    }
+    return;
+  }
+  const a = x - span / 2, b = x + span / 2, bottom = front ? 0.42 : 0.98;
+  if (!front) {
+    band(a - 0.1, b + 0.1, bottom - 0.126, bottom, 0.168, t.precast);
+    band(a - 0.1, b + 0.1, dy - 0.7, dy - 0.52, 0.14, t.cornice);
+  }
+  for (let j = 0; j < 4; j++) {
+    const u = a + (j + 0.5) * span / 4;
+    panel(u - 0.021, u + 0.021, dy - 1.39, dy - 0.7, t.slate, 0.115);
+  }
+  panel(a, b, bottom + 0.52, bottom + 0.57, t.slate, 0.115);
 }
 
 // Painted boxes hang from the second-storey sills, clear of the
