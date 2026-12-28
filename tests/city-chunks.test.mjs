@@ -3538,6 +3538,44 @@ test('shadow draws reuse both endpoints admitted only by the light until its pla
   stop();
 });
 
+test('camera moves only search outside the saved shadow span when forming the union', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const positions = [0, 10, 20, 30, 40].flatMap(x => [x, 0, 0, x + 1, 0, 0, x, 1, 0]);
+  const wall = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  wall.castShadow = light.castShadow = true;
+  chunks.addStatic('wall', wall, { cullRanges: true, rangeSize: 1 });
+  const stop = chunks.watch(scene, camera, light);
+  aimSun(light, 20);
+  let checks = 0;
+  for (const plane of light.shadow.getFrustum().planes) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
+  const draw = (x, start, count, cameraStart, cameraCount = 3) => {
+    camera.position.set(x, 0, 5);
+    camera.updateMatrixWorld();
+    checks = 0;
+    scene.onBeforeRender(null, scene, camera);
+    const setupChecks = checks;
+    assert.deepEqual(wall.geometry.drawRange, { start, count });
+    wall.onBeforeShadow(null, wall, camera, light.shadow.camera);
+    assert.deepEqual(wall.geometry.drawRange, { start: 6, count: 3 });
+    wall.onAfterShadow(null, wall, camera, light.shadow.camera);
+    wall.onBeforeRender(null, scene, camera);
+    assert.deepEqual(wall.geometry.drawRange, { start: cameraStart, count: cameraCount });
+    wall.onAfterRender(null, scene, camera);
+    assert.deepEqual(wall.geometry.drawRange, { start, count });
+    return setupChecks;
+  };
+  assert.ok(draw(0, 0, 9, 0) > 0);
+  assert.equal(draw(40, 6, 9, 12), 0);
+  assert.equal(draw(20, 6, 3, 6), 0, 'the camera can see the shadow endpoint');
+  assert.equal(draw(15, 6, 3, 9, 0), 0, 'the same endpoint can be shadow-only');
+  assert.equal(draw(10, 3, 6, 3), 0);
+  stop();
+});
+
 test('repeat shadow trims reuse a stable range but follow light changes between draws', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
