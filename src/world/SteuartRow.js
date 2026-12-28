@@ -250,40 +250,58 @@ function bayLoft(w,m,h){
   w.box(m.patina,0,L,top,top+.16,-.36,.22);
 }
 
-// SFMTA Steuart two-way study, view south from Mission. The high
-// ochre wall has closely spaced openings. Its neighbour has punched brick bays.
-function ochreOffice(w,m,H){
-  const L=w.length;
-  w.box(m.brick,0,L,4.5,6.03,-.45,0);
-  w.box(m.sill,.74,L*.63,-.05,.42,-.4,.022);
-  w.box(m.trim,0,L,4.45,4.67,-.41,.13);
-  for(const [a,b] of [[0,.74],[L*.63,L*.69],[L-.74,L]])w.box(m.brick,a,b,-.16,4.5,-.42,0);
-  glazing(w,m,.74,L*.63,.42,3.13,5,-.31,m.metal,0,m.darkGlass);
-  glazing(w,m,.74,L*.63,3.13,4.5,5,-.34,m.metal,0,m.smoke);
-  w.box(m.metal,.74,L*.63,3.08,3.21,-.36,-.14);
-  w.box(m.sandstone,.70,L*.63+.04,.36,.45,-.35,.08);
-  entry(w,m,L*.69,L-.74,4.5,m.metal);
-  // Five rows of recessed windows. In the raking view from
-  // Mission the narrow brick returns hide most of the glass. Widths
-  // and the 44 cm recess are estimates from that photograph.
-  const crown=H-1.25, pitch=(crown-6.03)/5, bay=(L-1.16)/8;
+// Transwestern's Steuart Place photograph includes the ochre neighbour.
+// Both have five upper rows. Keep the brick continuous between openings,
+// turning it into the jambs so the glass disappears at a grazing angle.
+function punchedRows(w,m,brick,bays,base,crown,ochre=false){
+  const pitch=(crown-base)/5,depth=ochre ? .43 : .26;
   for(let i=0;i<5;i++){
-    const lo=6.03+i*pitch,hi=lo+pitch*.61;
-    let edge=0;
-    for(let j=0;j<8;j++){
-      const a=.58+j*bay+.13,b=a+bay-.26;
-      w.box(m.brick,edge,a,lo,hi,-.49,0);
-      const pane=(i+3*j)%7<2 ? m.smoke : m.glass;
-      w.panel(pane,a,b,lo,hi,-.44);
-      for(const u of [a,b-.065])w.box(m.metal,u,u+.065,lo,hi,-.45,-.34);
-      w.box(m.metal,a,b,hi-.12,hi,-.45,-.04);
-      w.panel(m.metal,a,b,lo+.64,lo+.704,-.41);
-      w.box(m.sill,a-.03,b+.03,lo-.095,lo+.018,-.46,.058);
-      edge=b;
+    const lo=base+i*pitch,hi=lo+pitch*(ochre ? .60 : .66);
+    let last=0;
+    for(const [j,[a,b]] of bays.entries()){
+      w.box(brick,last,a,lo,hi,-depth-.06,0);
+      const pane=ochre ? m.glass : i<2 ? m.smoke : m.blue;
+      w.panel(pane,a,b,lo,hi,-depth);
+      for(const x of [a,b-.052])w.box(m.metal,x,x+.052,lo,hi,-depth,-depth+.064);
+      w.box(m.metal,a,b,hi-.12,hi,-depth,-.075);
+      w.box(ochre?m.sill:m.loft,a-.02,b+.02,lo-.075,lo+.025,-depth,.038);
+      if(ochre){
+        w.panel(m.metal,a,b,lo+.59,lo+.647,-depth+.032);
+      }else{
+        // Painted heads and blinds sit behind the outer brick plane.
+        w.panel(brick,a,b,hi-.132,hi-.052,-.07);
+        if((3*i+j)%7===0)w.panel(m.lining,a+.052,b-.052,hi-.65,hi-.12,-depth+.018);
+      }
+      last=b;
     }
-    w.box(m.brick,edge,L,lo,hi,-.49,0);
-    w.box(m.brick,0,L,hi,lo+pitch,-.49,0);
+    w.box(brick,last,w.length,lo,hi,-depth-.06,0);
+    w.box(brick,0,w.length,hi,lo+pitch,-depth-.06,0);
   }
+  return pitch;
+}
+
+function ochreOffice(w,m,H){
+  const L=w.length,mid=L/2,brick=m.brick;
+  // The pale entry sits between two small recessed display windows,
+  // under a deep brick lintel that steps back into the party wall.
+  const a=mid-1.93,b=mid+1.93;
+  entry(w,m,a,b,3.22,m.pale);
+  for(const [left,right] of [[0,a],[b,L]]){
+    const start=left+1.01,end=right-1.01;
+    w.box(brick,left,start,-.15,3.22,-.62,0);
+    w.box(brick,end,right,-.15,3.22,-.62,0);
+    w.box(brick,start,end,-.15,.49,-.61,0);
+    glazing(w,m,start,end,.49,3.22,2,-.46,m.metal,0,m.tint);
+    w.box(m.sill,start,end,.43,.53,-.5,.04);
+  }
+  w.box(brick,0,L,3.22,6.03,-.64,0);
+  w.box(m.loft,.54,L-.54,4.22,4.41,0,.16);
+  w.box(brick,.46,L-.46,4.41,4.92,0,.25);
+  w.box(brick,.36,L-.36,4.92,5.08,0,.34);
+  const bay=(L-1.16)/8;
+  const bays=Array.from({length:8},(_,i)=>[.71+i*bay,.45+(i+1)*bay]);
+  punchedRows(w,m,brick,bays,6.03,H-1.25,true);
+  const crown=H-1.25;
   // Step the stone crown out over the window heads and return it
   // onto the exposed north wall above the lower club roof.
   for(const [mat,y,z,d] of [[m.sandstone,0,.14,.19],[m.sill,.14,.27,.12],
@@ -293,39 +311,82 @@ function ochreOffice(w,m,H){
   }
 }
 
-// Steuart Place, Transwestern street elevation. The green metal heads
-// run between broad brick piers and turn out over the recessed lobby.
-function brickOffice(w,m,H){
-  const L=w.length,pitch=(H-5.1)/6,bay=L/4;
-  for(let i=0;i<4;i++){
-    const a=i*bay,b=a+bay;
-    for(const u of [a,b-.32])w.box(m.red,u,u+.32,-.14,H,-.46,.045);
-    if(i===1)entry(w,m,a+.32,b-.32,4.5,m.green);
-    else{
-      glazing(w,m,a+.32,b-.32,.46,4.5,3,-.27,m.green,3.25,m.darkGlass);
-      w.box(m.sill,a+.32,b-.32,-.16,.46,-.39,.04);
-    }
-    w.box(m.red,a+.32,b-.32,4.5,5.1,-.46,0);
-    for(let row=0;row<6;row++){
-      const y=5.1+pitch*row,head=y+pitch*.69;
-      const glass=(row+i)%4?m.glass:m.sky;
-      glazing(w,m,a+.32,b-.32,y,head,2,-.355,m.green,head-.6,glass);
-      w.box(m.green,a+.32,b-.32,head-.12,head,-.39,-.045);
-      w.box(m.patina,a+.32,b-.32,head-.61,head-.55,-.33,-.185);
-      w.box(m.green,a+.32,b-.32,y,y+.065,-.39,.05);
-      w.box(m.red,a+.32,b-.32,head,y+pitch,-.39,0);
-      w.box(m.green,a+.29,b-.29,y-.09,y,-.29,.106);
+// Street elevation in the same photograph. The narrow centre light
+// lines up with the deep shop entrance, and a single row sits above
+// the high green belt. The bay-side gable rises behind this cornice.
+function brickOffice(w,m,eave){
+  const L=w.length,mid=L/2,brick=m.place;
+  const a=mid-2.08,b=mid+2.08,head=3.82;
+  for(const [left,right] of [[0,1.36],[L-1.36,L]]){
+    w.box(brick,left,right,-.12,head,-.56,0);
+    w.box(m.sill,left,right,-.06,.26,0,.035);
+  }
+  for(const [left,right] of [[1.36,a],[b,L-1.36]]){
+    w.box(m.green,left,right,-.12,.31,-.46,-.065);
+    glazing(w,m,left,right,.31,3.13,3,-.31,m.green,2.48,m.tint);
+    w.box(m.metal,left,right,3.13,head,-.44,-.16);
+    for(let j=0;j<6;j++)w.box(m.green,left,right,3.16+j*.112,3.21+j*.112,-.18,-.064);
+  }
+  // Glazed returns and a pale soffit frame the recessed doors.
+  // Keep the threshold entirely behind the pedestrian boundary.
+  const depth=2.18;
+  w.box(m.paving,a,b,-.11,.012,-depth,.01);
+  w.box(m.plaster,a,b,head-.13,head,-depth,0);
+  w.box(m.green,a,b,head-.18,head-.13,-.37,.035);
+  glazing(w,m,a,b,.012,head-.13,4,-depth,m.green,2.48,m.darkGlass);
+  for(const x of [mid-.18,mid+.18])
+    w.box(m.patina,x-.026,x+.026,.83,1.58,-depth,-depth+.15);
+  for(const x of [a+.11,b-.11]){
+    w.box(m.green,x-.02,x+.02,.012,.33,-depth,-.24);
+    w.box(m.lining,x-.02,x+.02,2.93,head-.13,-depth,-.24);
+    w.batch.quad(m.darkGlass,w.point(x,.33,-depth),w.point(x,.33,-.24),
+      w.point(x,2.93,-.24),w.point(x,2.93,-depth));
+  }
+  for(const x of [a,b]){
+    w.box(m.green,x-.13,x+.13,-.08,head,-.45,.047);
+    w.box(m.patina,x-.20,x+.20,head-.23,head,-.38,.122);
+  }
+  w.box(brick,0,L,head,5.28,-.56,0);
+  const bays=[[.123,.218],[.301,.403],[.468,.532],[.597,.699],[.782,.877]]
+    .map(([x,y])=>[x*L,y*L]);
+  const crown=eave-1.05;
+  const pitch=punchedRows(w,m,brick,bays,5.28,crown);
+  const lower=4.74,upper=5.28+4*pitch-.53;
+  // The three projecting belts shade the brick even when the
+  // street camera is outside the dynamic shadow map.
+  brick.onBeforeCompile=shader=>{
+    shader.uniforms.beltHeights={value:new THREE.Vector3(lower,upper,crown)};
+    shader.vertexShader='varying float brickY;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nbrickY=position.y;');
+    shader.fragmentShader='varying float brickY; uniform vec3 beltHeights;\n'+shader.fragmentShader.replace(
+      '#include <opaque_fragment>',`
+        vec3 gap=beltHeights-brickY;
+        vec3 shade=step(vec3(0.),gap)*exp(-abs(gap)*vec3(5.2,5.2,2.7));
+        outgoingLight*=(1.-dot(shade,vec3(.48,.48,.6)))*(.58+.42*smoothstep(.02,.54,brickY));
+        #include <opaque_fragment>`);
+  };
+  // Form the sloping fascia and underside from one folded section.
+  // The end caps meet the short returns on the exposed south wall.
+  function band(y,scale){
+    const profile=[[0,0],[.12,.13],[.38,.16],[.54,.36],[.62,.36],[.62,0]];
+    const point=(x,[h,d])=>w.point(x,y+h*scale,d*scale);
+    for(let i=1;i<profile.length;i++){
+      const prev=profile[i-1],next=profile[i];
+      w.batch.quad(i===4?m.patina:m.green,point(0,prev),point(L,prev),point(L,next),point(0,next));
+      for(const x of [0,L]){
+        if(i===1)w.batch.triangle(m.green,point(x,prev),point(x,next),point(x,[next[0],0]));
+        else if(i<profile.length-1)w.batch.quad(m.green,point(x,[prev[0],0]),point(x,prev),
+          point(x,next),point(x,[next[0],0]));
+      }
     }
   }
-  for(const y of [4.32,5.1+pitch*4-.41,H-.53]){
-    w.box(m.green,0,L,y,y+.31,-.1,.24);
-    w.box(m.patina,0,L,y+.31,y+.43,-.11,.42);
-  }
-  // Fold the cornice back over the end piers above the lower neighbour.
-  w.box(m.green,0,L,H-.12,H,-.45,.57);
-  w.box(m.green,L-.36,L,H-.52,H-.105,-1.37,.24);
-  w.box(m.green,.32,L-.32,3.5,3.84,-.1,1.24);
-  w.box(m.patina,.31,L-.31,3.82,3.91,-.12,1.31);
+  band(lower,.86);
+  band(upper,.84);
+  w.box(brick,0,L,crown,eave,-.77,0);
+  band(crown,1.68);
+  w.box(m.green,0,L,eave-.02,eave+.09,-.78,.68);
+  w.box(m.patina,0,L,eave+.09,eave+.16,-.78,.73);
+  w.box(m.green,L-.31,L,eave-.62,eave+.09,-1.48,-.78);
 }
 
 // SFMTA Steuart two-way study, middle street view toward Howard. The
@@ -377,9 +438,6 @@ function loftFront(w,m,h){
     w.box(stone,a,b,4.65,4.73,-.59,.08);
     w.box(brick,a,b,7.49,8.17,-.63,0);
     w.box(stone,mid-.145,mid+.145,7.49,7.94,-.12,.082);
-    w.box(brick,a-.48,a,8.17,h,-.44,0);
-    w.box(brick,b,b+.48,8.17,h,-.44,0);
-    glazing(w,m,a,b,8.92,h-.48,3,-.35,metal,0);
   }
   course(3.98,.09,.10,stone);
   course(4.43,.19,.14,stone);
@@ -387,9 +445,15 @@ function loftFront(w,m,h){
   course(7.97,.14,.13,stone);
   course(8.11,.18,.27,metal);
   course(8.29,.095,.43,m.patina);
-  course(8.385,.54,0,brick);
-  course(h-.48,.36,.06,brick);
-  course(h-.12,.12,.21,metal);
+  // The upper strip spans all three brick bays in the Steuart
+  // Place view. Set it back behind the parapet and fold a pale
+  // head over the glass within the existing roof height.
+  course(8.385,.45,0,brick);
+  course(8.835,.085,.044,m.sill);
+  glazing(w,m,.12,L-.12,8.92,h-.24,10,-.35,metal,9.41,m.blue);
+  for(const x of [0,L-.12])w.box(metal,x,x+.12,8.92,h-.24,-.41,0);
+  course(h-.24,.09,.035,m.lining);
+  course(h-.15,.15,.21,m.plaster);
 }
 
 function lowFront(w,m,h){
@@ -534,7 +598,10 @@ export function buildSteuartRow(batch,parent,byId,footprint,sides,wall,solid,mat
   const ochre=brick.clone();
   ochre.color.set('#e2e6c7');
   ochre.emissive.set('#b5b4a8');
-  const street={...m,brick:ochre,tint:pane('#305457',.74,.52),loft:loftBrick,
+  const placeBrick=masonry(solid,['#a65341','#98483c','#944536','#aa5749','#94473b'],'#aa8271',.21,.071);
+  placeBrick.emissiveIntensity=.36;
+  const street={...m,brick:ochre,place:placeBrick,blue:pane('#174492',.42,.65),
+    tint:pane('#305457',.74,.52),loft:loftBrick,
     smoke:pane('#202b30',.55,.42),sandstone:solid('#d8c39f'),glass:pane('#293538',.68,.57),
     darkGlass:pane('#191d20',.53,.46),sky:pane('#36484c',.75,.66)};
   // One glass batch for the four faces opposite the pier. Approximate
@@ -586,11 +653,12 @@ export function buildSteuartRow(batch,parent,byId,footprint,sides,wall,solid,mat
           // Exposed party wall above the loft. Return the upper
           // metal bands to the back of the pitched roof.
           w.panel(mat,0,w.length,-.18,10.8,-.045);
-          w.panel(sideStone,0,w.length,10.8,eave,-.045);
-          const pitch=(eave-4.58)/6;
+          w.panel(sideStone,0,w.length-.8,10.8,eave,-.045);
+          w.panel(placeBrick,w.length-.8,w.length,10.8,eave,-.045);
+          const pitch=(eave-1.05-5.28)/5;
           for(const u of [4.4,10.2,16,21.8,27.6,33.4,39.2])
             w.box(bay.ashlar,w.length-u,w.length-u+.54,10.8,eave,-.08,.06);
-          for(const y of [eave-2*pitch-.31,eave-.32]){
+          for(const y of [5.28+4*pitch-.45,eave-.32]){
             w.box(m.green,0,w.length,y,y+.21,-.12,.13);
             w.box(m.patina,0,w.length,y+.21,y+.29,-.12,.18);
           }
@@ -613,7 +681,7 @@ export function buildSteuartRow(batch,parent,byId,footprint,sides,wall,solid,mat
     }
     if(id===club)clubFront(front,street);
     if(id===offices)ochreOffice(front,street,height);
-    if(id===place)brickOffice(front,street,height);
+    if(id===place)brickOffice(front,street,eave);
     if(id===loft)loftFront(front,street,height);
     if(id===gym)gymFront(front,{...street,granite,recess,door:solid('#804331',.57)});
   }

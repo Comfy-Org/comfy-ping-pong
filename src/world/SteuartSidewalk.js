@@ -124,11 +124,18 @@ function steuartRoad(batch,ground,solid,curb,asphalt,concrete,walk){
   // Keep the asphalt continuous through the parking bays to Howard.
   // Meet both gutter pans at grade, leaving the loading bulb on a
   // full road bed up to the first straight section beyond its taper.
-  const nearEdge=u=>point(u,u>=55 ? .38 : 0);
+  // SFMTA street view toward Howard. A paler parking strip meets
+  // the dark through lane just beyond the ends of the diagonal stalls.
+  // Cut it along the actual gutter below, including the loading bulb.
+  const parking=overlay.clone();
+  parking.color.set('#c5c1ba');
+  const pavingEnd=section[1][0],lane=4.08;
+  const laneEdge=u=>point(u,lane);
   for(let i=1;i<section.length;i++){
     const [a,wa]=section[i-1],[b,wb]=section[i];
     const start=point(a,wa),end=point(b,wb);
-    ground.floor(overlay,[nearEdge(a),nearEdge(b),point(b,wb-.37),point(a,wa-.37)],grade);
+    const inner=a<pavingEnd ? lane : .38;
+    ground.floor(overlay,[point(a,inner),point(b,inner),point(b,wb-.37),point(a,wa-.37)],grade);
     // Use the back of the curb as the edge of the walk, so the flat
     // Annex slab cannot cover the sloping nose. Keep the joint at z=-78.
     const near=farEdge(a,wa),farSide=farEdge(b,wb);
@@ -153,16 +160,23 @@ function steuartRoad(batch,ground,solid,curb,asphalt,concrete,walk){
     bulb.push([(side===1 ? start : end)+side*2.77*t,out*t*t*(3-2*t)]);
   }
   ground.floor(walk,bulb.map(([u,d])=>point(u,d)),0);
-  const edge=[[0,0],...bulb,[L,0]];
+  const edge=[[0,0],...bulb,[pavingEnd,0],[L,0]];
   for(let i=1;i<edge.length;i++){
     const [a,d]=edge[i-1],[b,e]=edge[i];
+    if(b<=pavingEnd){
+      ground.floor(parking,[point(a,d+.38),point(b,e+.38),point(b,lane-.042),point(a,lane-.042)],grade);
+      ground.floor(joints,[point(a,lane-.042),point(b,lane-.042),laneEdge(b),laneEdge(a)],grade);
+    }
     if(d||e){
-      const profile=(u,v)=>[curb.point(u,.008,v-.22),curb.point(u,.008,v-.024),
+      // A broad stone top falls to a rounded lip over a dark riser.
+      // Both tapers meet the existing straight curb at the same grade.
+      const profile=(u,v)=>[curb.point(u,0,v-.34),curb.point(u,.008,v-.22),
+        curb.point(u,.008,v-.024),curb.point(u,0,v-.009),
         curb.point(u,-.018,v),curb.point(u,grade+.004,v)];
       const left=profile(a,d),right=profile(b,e);
-      for(let k=0;k<3;k++){
-        ground.quad(lip,left[k],right[k],right[k+1],left[k+1]);
-      }
+      for(const [k,mat] of [concrete,lip,lip,lip].entries())
+        ground.quad(mat,left[k],right[k],right[k+1],left[k+1]);
+      batch.quad(joints,left[4],right[4],right[5],left[5]);
     }
     // Hold the pan level along the curb and blend its outer
     // edge into the asphalt. Use the same slope for footsteps and mesh.
