@@ -146,7 +146,10 @@ function terraceShades(){
   return map;
 }
 
-export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
+// First east/north vertex of the adjoining OSM block, shared with the skyline.
+export const commonsKey='-469,675.7';
+
+export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt,commons){
   const ring=podium.map(xy);
   const sides=ring.map((p,i)=>wall(p,ring[(i+1)%ring.length]));
   const brick=broadwayBrick(solid,sides[0]);
@@ -569,6 +572,65 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
     }
   }
 
+  // Across the tracks from Pier 7. The aerial shows two long groups
+  // with offset wings on a common podium. Keep the distant courtyard
+  // banks in BroadwaySkyline, but model the exposed face at street scale.
+  // Heights and bay depths are estimates from the Pacific elevation.
+  function commonsFront(w){
+    const L=w.length, deck=4.6, span=(L-6)/8;
+    const sill=deck+6.24;
+    // The podium follows the OSM line. Recess its banks of lights
+    // behind a single masonry head, in shade under the planted deck.
+    w.box(shadow,0,L,-.2,1.48,-.94,0);
+    for(let i=0;i<16;i++){
+      const a=L*i/16,b=L*(i+1)/16;
+      const l=a+.42,r=b-.42;
+      w.box(brick,a,l,1.48,deck,-.94,0);
+      w.box(brick,r,b,1.48,deck,-.94,0);
+      arch(w,l,r,3.69,.46,deck,0,.84);
+      lights(w,l,r,1.48,4.18,-.84,3,[.34,.39,.43],0);
+    }
+    w.box(lintel,0,L,deck-.13,deck,-.26,.18);
+
+    // Pair projecting masonry stacks with recessed balconies. At
+    // the two ends and the centre, pull the rooms back to expose
+    // terraces on both sides of the glazed roof slopes.
+    for(let i=0;i<8;i++){
+      const a=2+i*span+(i>=4?2:0), b=a+span;
+      const face=-[3.7,1.46,2.3,4.25,3.16,1.4,1.88,3.63][i];
+      const eave=deck+[9.36,10.18,9.62,9.08,9.94,9.28,10.42,9.52][i];
+      const left=a+.56,right=b-1.32,mid=left+(right-left)*(i%2 ? .58 : .42);
+      const high=eave+(i%3===0?1.84:1.12);
+      // Solid end walls extend to the court and close every step
+      // between dissimilar eave heights. The slot at centre stays open.
+      w.box(brick,a,left,deck,eave,-19,face);
+      w.box(brick,right,b,deck,eave,-19,face);
+      w.box(brick,right,b,eave,high,face-2.7,face);
+      w.box(blue,right-.03,b+.03,high,high+.21,face-2.74,face+.04);
+      w.box(brick,left,right,deck,eave,-19,-18.7);
+      // Return the roof between the party walls to the foot of
+      // the stack. The low parapet faces the planted courtyard.
+      const cap=face-2.2;
+      w.box(roof,left,right,eave-.22,eave,-18.72,cap);
+      w.box(brick,left,right,eave-.22,eave+.23,-19,-18.72);
+      w.box(brick,right,b,eave,eave+.23,-19,face-2.7);
+      w.box(reveal,left,right,deck,deck+.32,face-1.7,face);
+      lights(w,left,right,deck+.32,deck+2.92,face-1.58,4,[.52,.59,.67],0);
+      for(const x of [left,right-.16])
+        w.box(shadow,x,x+.16,deck+.32,deck+2.92,face-1.63,face);
+      w.box(soffit,left,right,deck+2.92,deck+3.1,face-1.7,face+.29);
+      w.box(brick,left,right,deck+3.1,deck+3.75,face-.52,face+.26);
+      w.box(lintel,left,right,deck+3.75,deck+3.85,face-.52,face+.31);
+      lights(w,left,mid,deck+3.85,sill,face-.46,2,[.84,.95,1.02]);
+      w.box(brick,mid,mid+.42,deck+3.85,sill,face-.56,face);
+      w.box(brick,mid+.42,right,deck+3.66,deck+3.85,face,face+.94);
+      sunroom(w,mid+.42,right,deck+3.85,sill-.62,face,face+.94,.62);
+      w.box(frame,left,right,sill-.06,sill+.08,face-.53,face+.08);
+      const slope=(x,t)=>w.point(x,sill+.08+(eave-sill-.08)*t,face-2.2*t);
+      roofLights(slope,left,right,i%3===0?metal:blue);
+    }
+  }
+
   // Turn the NorthPark arcade around Davis. The pavement rises at
   // mid-block, so the shop heads sit higher under this colonnade.
   // Keep paired segmental openings above the deeper ground floor.
@@ -685,6 +747,7 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   waterfrontReturn(sides[4],terraceStart);
   davisWing(sides[7]);
   pierSevenReturn(sides[8]);
+  if(commons)commonsFront(wall(commons[0],commons[3]));
   frontageTrees(parent,batch,solid,gradeAt);
   glass.finish(parent,'Broadway corner glazing');
 }

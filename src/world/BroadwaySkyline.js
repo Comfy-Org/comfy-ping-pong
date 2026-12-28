@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { broadwayBrick } from './BroadwayCorner.js';
+import { broadwayBrick, commonsKey } from './BroadwayCorner.js';
 
 // The broadcast block across from the piers, seen up Broadway. Retain
 // the bayview footprint including the jog at the north end. Recesses,
@@ -611,7 +611,7 @@ function skylineGlazing(batch,finish) {
 // Match unnamed OSM outlines by their first east/north vertex, independent
 // of array order. Keep the courtyard cuts in the surveyed Front Street ring.
 const parcels = new Map([
-  ['-469,675.7','bayCommons'],
+  [commonsKey,'bayCommons'],
   ['-666.5,936.3','cove'], ['-651,895.5','davis'],
   ['-682.6,822','commons'], ['-618.4,943.5','loft'], ['-604.3,861.2','low'],
 ]);
@@ -1114,7 +1114,7 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     const side=(u,a,b)=>wall(point(u,a),point(u,b));
     const cap=(a,b,l,r,h,mat)=>batch.quad(mat,row.point(a,h,l),row.point(b,h,l),
       row.point(b,h,r),row.point(a,h,r));
-    for (let j=0;j<4;j++) {
+    for (let j=0;j<3;j++) {
       const w=wall(ring[j],ring[(j+1)%4]);
       strip(w,0,w.length,-.2,deck,0,8,193,256);
     }
@@ -1131,40 +1131,8 @@ export function broadwayBlocks(batch, wall, finish, shell, inset) {
     bank(3,14,21,61,deck+6.7);
     bank(length-14,length-3,21,61,deck+6.7);
     for (const start of [18,44]) bank(start,start+20,32,51,deck+9.9);
-
-    const pitch=(length-5)/8;
-    const height=i=>deck+[9.3,10.4,9.1,9.8][i%4];
-    const depth=i=>1+[0,1.1,.55,2.2][i%4];
-    const sill=deck+6.3;
-    for (let i=0;i<8;i++) {
-      const a=2.5+i*pitch, b=a+pitch;
-      const top=height(i);
-      const front=depth(i), fold=front+1.65;
-      strip(row,a,b,deck,sill,front,1,54,188,i);
-      strip(row,a,b,sill,top,front,1,0,54,i,fold);
-      row.panel(brick,a,b,deck,top,20);
-      if (i===0 || i===7) {
-        const end=side(i===0?a:b,front,20);
-        strip(end,0,end.length,deck,sill,0,2,54,188);
-        strip(end,0,end.length,sill,top,0,2,0,54,0,0,1.65);
-      }
-      // A single party wall closes both roofs. Only the cheek beside
-      // the recessed bay and the step above the lower roof are exposed.
-      if (i>0) {
-        const edge=Math.min(front,depth(i-1));
-        const high=Math.max(top,height(i-1));
-        const p=(d,y)=>row.point(a,y,d);
-        batch.quad(brick,p(edge,deck),p(20,deck),p(20,high),p(edge,sill));
-        batch.triangle(brick,p(edge,sill),p(20,high),p(edge+1.65,high));
-      }
-      cap(a,b,fold,20,top,roof);
-      // The projecting party walls turn up into a pair of chimney faces.
-      const high=top+[1.65,.82,2.04,1.15][i%4];
-      row.panel(brick,b-1.46,b-.37,deck,high,front-.36);
-      const cheek=side(b-.37,front-.36,fold+.5);
-      cheek.panel(brick,0,cheek.length,deck,high);
-      cap(b-1.46,b-.37,front-.36,fold+.5,high,roof);
-    }
+    // BroadwayCorner closes the fourth podium face and builds the
+    // staggered front bank with the other street-facing masonry.
   }
 
   // SF Planning 2016-007850ENV, figures 10 and 11. The Broadway

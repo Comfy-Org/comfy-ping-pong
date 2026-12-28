@@ -9,7 +9,7 @@ import { beam, parkBench, turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { broadwayStorefront, broadwayEnds, broadwayTerrace, broadwayRoof, broadwayWindowBacking } from './BroadwayStorefront.js';
-import { arcadePaving, buildBroadwayCorner, pierSevenBank } from './BroadwayCorner.js';
+import { arcadePaving, buildBroadwayCorner, commonsKey, pierSevenBank } from './BroadwayCorner.js';
 import { GroundSunMask } from './GroundSunMask.js';
 import { makeCar } from '../vehicles/Cars.js';
 
@@ -972,9 +972,6 @@ function westFrontage(batch,ground,wall,solid,parent,concrete,roads){
   batch.quad(turf,shoulder,end,at(-67,-170,.58),corner);
   batch.quad(border,shoulder,at(-161,-53,-.14),at(-67,-55,-.14),end);
   fill(concrete,rect(-312,-235,-49,-42.7),.045);
-  const frontage=wall(xy([-312,-42.7]),xy([-235,-42.7]));
-  // The final section rolls down to the Pier 5 profile with the road.
-  frontage.box(border,0,51,-.09,.055,-.09,.09);
   // Match the skew and grade of the Pier 9 sidewalk. A rectangular
   // infill here left a wedge of exposed asphalt along the diagonal.
   const walkEdge=u=>at(u,-42.88-(u+358.73)*.0195-2.15,.051);
@@ -1790,8 +1787,12 @@ function crossing(batch,ground,wall,solid,concrete,roads,frontage){
       return edge(u,THREE.MathUtils.lerp(d,offset,t),height);
     });
   };
-  let left=pan(-261);
-  for(const u of [-249,-245.5,-242,-238.5,-235]){
+  // Follow the same gutter back to the Broadway ramp. The earlier
+  // square kerb left a break in the drainage channel north of Pier 7.
+  const tie=[[-.10,.045],[-.025,.049],[.05,.053],[.086,.029],
+    [.11,-.076],[.15,-.076],[.56,-.064],[.59,-.09]];
+  let left=tie.map(([d,h])=>edge(-312,d,h));
+  for(const u of [-306,-261,-249,-245.5,-242,-238.5,-235]){
     const right=pan(u);
     for(let i=1;i<left.length;i++)
       ground.quad(i===6?concrete:border,left[i-1],right[i-1],right[i],left[i]);
@@ -1898,13 +1899,92 @@ function crossing(batch,ground,wall,solid,concrete,roads,frontage){
   }
 }
 
+// Esri aerial opposite Pier 7. The longer court follows the street,
+// while the six smaller courts turn with the brick podium. Distances
+// to the existing sidewalk and screen heights are estimates. All of
+// these faces sit behind the public walk and are scenery only.
+function pierSevenCourts(batch,wall,solid,concrete,commons){
+  const apron=solid('#74855a'), playing=solid('#465f7a'), edge=solid('#9f9c89');
+  const rail=solid('#354443'), line=solid('#e0dfce');
+  // Keep the stripes and painted fields separate at long viewing distances.
+  for(const [mat,bias] of [[playing,-1],[line,-2]]){
+    mat.polygonOffset=true;
+    mat.polygonOffsetFactor=bias;
+    mat.polygonOffsetUnits=bias;
+  }
+  const screen=rail.clone();
+  screen.transparent=true;
+  screen.opacity=.26;
+  screen.depthWrite=false;
+  // The 50 m terrain grid crests at 2 m near the south fence.
+  // Carry the podium apron over that crest, with a small step up
+  // to the playing surface. The northern court meets the lower bank.
+  const row=wall(commons[3],commons[0]);
+  const project=(s,d)=>{const [x,,z]=row.point(s,0,-d);return [x,z];};
+  // A continuous path between the raised courts and the arcade.
+  const path=wall(project(0,0),project(48.9,0));
+  const shade=solid('#716e63');
+  path.box(concrete,0,path.length,.42,2.04,-5.6,0);
+  path.box(apron,0,path.length,.42,2.08,-9.5,-5.6);
+  path.box(edge,0,path.length,2.08,2.16,-5.92,-5.6);
+  path.box(shade,0,path.length,2.04,2.055,-.69,0);
+  function courts(w,depth,n,m,top){
+    const L=w.length;
+    const pt=(u,d,y)=>w.point(u,y,d);
+    const panel=(mat,l,r,near,far,h)=>batch.quad(mat,pt(l,near,h),pt(r,near,h),pt(r,far,h),pt(l,far,h));
+    w.box(edge,0,L,.44,top-.09,0,depth);
+    w.box(apron,0,L,top-.09,top,0,depth);
+    // The dark windscreen turns around both banks, broken by the
+    // posts at the court divisions. Keep a break onto the access path.
+    function fence(x,d,u,v,bays){
+      const start=pt(x,d,0),end=pt(u,v,0);
+      const run=wall([start[0],start[2]],[end[0],end[2]]);
+      const len=run.length;
+      run.panel(screen,0,len,top,top+2.92);
+      run.box(rail,0,len,top+2.9,top+2.96,-.03,.03);
+      for(let i=0;i<=bays;i++){
+        const p=len*i/bays;
+        run.box(rail,p-.047,p+.047,top,top+3.02,-.047,.047);
+      }
+    }
+    fence(0,0,L,0,9);
+    fence(0,depth,L,depth,9);
+    fence(0,0,0,depth,3*m);
+    fence(L,1.5,L,depth,3*m);
+    for(let i=0;i<n;i++)for(let j=0;j<m;j++){
+      const x=L*(i+.5)/n,d=depth*(j+.5)/m;
+      const half=n===1?11.88:6.7, width=n===1?5.48:3.05;
+      const service=n===1?6.4:2.13;
+      panel(playing,x-half,x+half,d-width,d+width,top+.012);
+      const stripe=(l,r,a,b)=>panel(line,x+l,x+r,d+a,d+b,top+.024);
+      for(const side of [-1,1]){
+        for(const u of [half,service])stripe(side*u-.04,side*u+.04,-width,width);
+        stripe(-half,half,side*width-.04,side*width+.04);
+        if(n===1)stripe(-half,half,side*4.12-.04,side*4.12+.04);
+        w.box(rail,x-.04,x+.04,top,top+1,d+side*(width+.3)-.04,d+side*(width+.3)+.04);
+      }
+      if(n===1)stripe(-service,service,-.04,.04);
+      else for(const l of [-half,service])stripe(l,l+half-service,-.04,.04);
+      const net=(k,h)=>pt(x,d+k*(width+.3),top+h);
+      for(const k of [-1,1]){
+        batch.quad(screen,net(0,.05),net(k,.05),net(k,.99),net(0,.86));
+        batch.quad(line,net(0,.86),net(k,.99),net(k,1.04),net(0,.91));
+      }
+    }
+  }
+  courts(wall(xy([-228,-56.35]),xy([-201,-56.35])),12.2,1,1,1.52);
+  courts(wall(project(16.9,36.5),project(48.9,36.5)),27,2,3,2.18);
+}
+
 export function buildBroadwayWaterfront(batch,ground,wall,solid,parent,concrete,roads,buildings,project,instanceFixture){
   promenade(batch,ground,wall,solid,parent,concrete,instanceFixture);
   const paving=arcadePaving(concrete);
   const frontage=concrete.clone();
   crossing(batch,ground,wall,solid,paving,roads,frontage);
   const frontageGrade=westFrontage(batch,ground,wall,solid,parent,paving,roads);
-  buildBroadwayCorner(batch,wall,solid,parent,footprint.map(xy),frontageGrade);
+  const commons=buildings.find(b=>!b.part && !b.n && b.p[0].join(',')===commonsKey)?.p.slice(0,-1).map(project);
+  buildBroadwayCorner(batch,wall,solid,parent,footprint.map(xy),frontageGrade,commons);
+  if(commons)pierSevenCourts(batch,wall,solid,concrete,commons);
   // Stay behind the existing walk notch at the former terrace gate.
   // The warmer court slab follows the outside edges of the glass.
   const deck=paving.clone();
