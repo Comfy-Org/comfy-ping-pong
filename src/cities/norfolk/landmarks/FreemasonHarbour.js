@@ -34,9 +34,9 @@ function guardReturns({ band }, x, width, y, d) {
 
 // A single double-hung window fills each face of the projecting bays.
 // The lower light is clear. Only the upper sash carries the small panes.
-function bayLight(glass, side, y, centre, seed) {
+function bayLight(glass, side, y, centre, seed, top) {
   const { length: w, panel, point, band } = side;
-  const sill = y + 1.24, head = y + 2.96, rail = sill + 0.82;
+  const sill = y + 1.24, head = y + (top ? 2.71 : 2.96), rail = sill + 0.82;
   const l = 0.098, r = w - l, n = centre ? 4 : 3;
   const tint = windows[seed % windows.length];
   glass.panel(point(l), point(r), sill, rail, tint, 0.061, windows[1]);
@@ -45,7 +45,8 @@ function bayLight(glass, side, y, centre, seed) {
     const x = l + (r - l) * j / n;
     panel(x - 0.014, x + 0.014, rail, head, lintel, 0.062);
   }
-  panel(l, r, rail + 0.43, rail + 0.46, lintel, 0.067);
+  const middle = (rail + head) / 2;
+  panel(l, r, middle - 0.015, middle + 0.015, lintel, 0.067);
   band(l, r, rail - 0.043, rail + 0.032, 0.096, lintel);
   band(0, w, sill - 0.08, sill, 0.111, lintel);
   // Stepped stiles and an inset field between successive windows.
@@ -59,8 +60,18 @@ function bayLight(glass, side, y, centre, seed) {
 function oriel(mass, glass, { point, rect }, x, depth, harbour) {
   const bay = [point(x - 1.24, depth), point(x - 0.67, depth + 0.74),
     point(x + 0.67, depth + 0.74), point(x + 1.24, depth)];
-  mass.block(bay, { base: first - 0.29, top: eaves, tone: lintel, soffit: true, edges: false });
+  const head = harbour ? eaves - 0.4 : eaves;
+  mass.block(bay, { base: first - 0.29, top: head, tone: lintel, soffit: true, edges: false });
   if (harbour) {
+    // Shallow folded copper caps return to the brick below the cornice.
+    // The drip follows all three faces, clear of the top sash.
+    const rim = [point(x - 1.34, depth), point(x - 0.72, depth + 0.84),
+      point(x + 0.72, depth + 0.84), point(x + 1.34, depth)];
+    const fold = [point(x - 0.98, depth), point(x - 0.61, depth + 0.09),
+      point(x + 0.61, depth + 0.09), point(x + 0.98, depth)];
+    mass.block(rim, { base: head, top: head + 0.048, tone: FRONTAGE.awnings[1], soffit: true, edges: false });
+    mass.loft(rim, fold, head + 0.048, eaves - 0.15, FRONTAGE.patina, { cap: true });
+
     // The skirt tapers back to the brick header. Its two knees line
     // up with the arrises where the angled lights meet the centre.
     const foot = [point(x - 1.06, depth), point(x - 0.59, depth + 0.24),
@@ -77,7 +88,7 @@ function oriel(mass, glass, { point, rect }, x, depth, harbour) {
     for (let k = 0; k < 3; k++) {
       const y = first + k * floor;
       if (harbour) {
-        bayLight(glass, side, y, i === 1, i + k);
+        bayLight(glass, side, y, i === 1, i + k, k === 2);
         continue;
       }
       sash(glass, side, w / 2, w - 0.08, y + 0.88, 1.91, i === 1 ? 2 : 1, i + k);
@@ -102,6 +113,44 @@ function gable(mass, { rect, band, panel }, x, half, base, rise, depth) {
   band(x - half - 0.22, x + half + 0.22, base - 0.26, base, depth + 0.25, lintel, -0.64);
 }
 
+// The Harbour pediments have grey lap siding inside deep white rakes.
+// Clip both ends of each board to the pitch, leaving its lower edge
+// proud of the next course. Return the metal flashing into the hip.
+function harbourGable(mass, { rect, band }, x, half) {
+  const base = eaves + 0.38, rise = 2.76, depth = 1.28;
+  const cut = (h, out, back) => {
+    const r = Math.max(0.025, half * (1 - h / rise));
+    return rect(x - r, x + r, out, back);
+  };
+  mass.loft(cut(0, depth, -6.6), cut(rise, depth, -6.6), base, base + rise, slate, { cap: true });
+  const step = rise / 12;
+  for (let i = 0; i < 12; i++) {
+    const a = step * i, b = a + step - 0.012;
+    mass.loft(cut(a, 1.352, 1.274), cut(b, 1.303, 1.274), base + a, base + b,
+      roofs[1], { soffit: true });
+  }
+  // Stop the two strips where their inside edges meet and close
+  // the last triangle once. A square end would stick past the ridge.
+  const radius = half + 0.21, peak = base + rise + 0.13;
+  const slope = (peak - base) / radius;
+  function rake(low, high, out, back, tone) {
+    const w = (high - low) / slope;
+    for (const side of [-1, 1]) {
+      const section = r => rect(x + side * (r + w / 2) - w / 2,
+        x + side * (r + w / 2) + w / 2, out, back);
+      mass.loft(section(radius + low / slope), section(0), base, peak + low, tone, { soffit: true });
+    }
+    mass.loft(rect(x - w, x + w, out, back), rect(x - 0.004, x + 0.004, out, back),
+      peak + low, peak + high, tone, { cap: true });
+  }
+  rake(-0.218, -0.143, 1.402, 1.26, cornice);
+  rake(-0.143, 0, 1.458, 1.23, lintel);
+  rake(0, 0.056, 1.49, -3.2, slate);
+  band(x - half - 0.15, x + half + 0.15, base - 0.26, base - 0.07, 1.44, lintel, -0.64);
+  band(x - half - 0.22, x + half + 0.22, base - 0.07, base, 1.54, cornice, -0.64);
+  band(x - half - 0.18, x + half + 0.18, base, base + 0.048, 1.49, lintel, 1.28);
+}
+
 // The two Boush pavilions step forward of the clapboard gallery.
 // Keep the whole ground floor behind the mapped line of the walk.
 const setback = 1.46;
@@ -113,8 +162,8 @@ function pediment(mass, bricks, glass, f, x, half, harbour) {
   for (const sign of [-1, 1]) oriel(mass, glass, f, x + sign * half / 2, 0.44, harbour);
   // The white eaves sit directly over the heads of the two bays.
   band(l - 0.12, r + 0.12, eaves - 0.16, eaves + 0.14, 1.32, lintel);
-  gable(mass, f, x, half, eaves + 0.38, 2.76, 1.28);
   if (harbour) {
+    harbourGable(mass, f, x, half);
     // A rolled white rim stands clear of the clapboards. Stop the
     // angled blades on the chord inside the ring at each height.
     const y = eaves + 1.4;
@@ -127,12 +176,32 @@ function pediment(mass, bricks, glass, f, x, half, harbour) {
     }
     return;
   }
+  gable(mass, f, x, half, eaves + 0.38, 2.76, 1.28);
   // The louvred roundel is cut in horizontal courses like the siding.
   for (let i = -7; i <= 7; i++) {
     const y = eaves + 1.36 + i * 0.08;
     const radius = Math.sqrt(0.36 - (i * 0.08) ** 2);
     panel(x - radius, x + radius, y, y + 0.08, lintel, 1.33);
     if (radius > 0.33) panel(x - radius + 0.12, x + radius - 0.12, y, y + 0.065, slate, 1.35);
+  }
+}
+
+// The pairs of tall doors have a white casing inside a soldier
+// course. Keep the middle gallery doors on their clapboard backing.
+function balconyDoors(glass, f, x, w, y, seed, masonryWall) {
+  const l = x - w / 2, r = x + w / 2, head = y + 2.43;
+  sash(glass, f, x, w, y, 2.43, 2, seed);
+  for (const u of [l, r]) f.band(u - 0.063, u + 0.063, y, head, 0.139, lintel);
+  f.band(l - 0.063, r + 0.063, head, head + 0.064, 0.148, lintel);
+  f.band(x - 0.044, x + 0.044, y, head, 0.117, lintel);
+  for (const u of [x - 0.117, x + 0.117]) f.panel(u - 0.016, u + 0.016, y + 1.07, y + 1.29, bronze, 0.13);
+  if (masonryWall) {
+    const count = Math.round((w + 0.34) / 0.104), pitch = (w + 0.34) / count;
+    f.band(l - 0.17, r + 0.17, head + 0.064, head + 0.284, 0.059, cornice);
+    for (let i = 0; i < count; i++) {
+      const u = l - 0.17 + i * pitch;
+      f.panel(u + 0.005, u + pitch - 0.005, head + 0.075, head + 0.273, i % 5 ? brick : masonry[1], 0.067);
+    }
   }
 }
 
@@ -148,7 +217,8 @@ function endWall(mass, bricks, glass, f, harbour = false) {
     if (j === 1 || j === 2) continue;
     for (let k = 0; k < 3; k++) {
       const y = first + k * floor;
-      sash(glass, f, x, 1.94, y, 2.41, 2, k + j);
+      if (harbour) balconyDoors(glass, f, x, 1.94, y, k + j, true);
+      else sash(glass, f, x, 1.94, y, 2.41, 2, k + j);
       balcony(f, x, 2.62, y, 0.91);
       if (harbour) guardReturns(f, x, 2.62, y, 0.91);
     }
@@ -250,7 +320,8 @@ function streetFront(mass, bricks, glass, f, inset, harbour = false) {
     if (j === 1 || j === 2 || j === 7 || j === 8) continue;
     for (let k = 0; k < 3; k++) {
       const y = first + k * floor;
-      sash(glass, wall, x, 2.36, y, 2.43, 2, j + k);
+      if (harbour) balconyDoors(glass, wall, x, 2.36, y, j + k, j === 0 || j === 9);
+      else sash(glass, wall, x, 2.36, y, 2.43, 2, j + k);
       balcony(wall, x, 3.13, y, 1.06);
       if (harbour) guardReturns(wall, x, 3.13, y, 1.06);
     }

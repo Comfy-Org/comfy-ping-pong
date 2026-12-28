@@ -114,6 +114,40 @@ function stairIron(mass, f, x) {
   landingRail(mass, f, x);
 }
 
+// Eight cut stones surround a dark, unlettered casting in the
+// brick court. Fit the whole inset between the paired stair walks.
+export function myersCourt(mass, buildings) {
+  const { ring } = buildings.find(b => b.id === 407401982);
+  const { east: f, mid: x } = myersFrame(mass, ring);
+  const point = (i, r) => {
+    const a = (i + 0.5) * Math.PI / 4;
+    return f.point(x + r * Math.cos(a), 3.83 - r * Math.sin(a));
+  };
+  const octagon = r => Array.from({ length: 8 }, (_, i) => point(i, r));
+  mass.block(octagon(1.365), { top: 0.003, tone: recess, roof: recess, edges: false });
+  for (let i = 0; i < 8; i++) {
+    const slab = gap => [point(i + gap, 1.35 - gap), point(i + 1 - gap, 1.35 - gap),
+      point(i + 1 - gap, 1.116 + gap), point(i + gap, 1.116 + gap)];
+    mass.loft(slab(0.004), slab(0.012), 0.003, 0.008, i % 3 ? lintel : FRONTAGE.paint[0], { cap: true });
+  }
+  // Use a low-contrast, unlettered compass rose for the relief.
+  // The light and dark facets meet on each spoke of the casting.
+  const { windows, roofs } = FRONTAGE;
+  for (const [r, h, tone] of [[1.105, 0.005, bronze], [1.075, 0.006, roofs[1]],
+    [1.054, 0.007, slate], [0.982, 0.008, windows[3]]]) {
+    mass.block(octagon(r), { base: 0.003, top: h, tone, roof: tone, edges: false });
+  }
+  const middle = point(0, 0);
+  for (let i = 0; i < 8; i++) {
+    const tip = point(i - 0.5, i % 2 ? 0.69 : 0.85);
+    for (const side of [-1, 1]) {
+      const notch = point(i - 0.5 + side * 0.5, 0.31);
+      const tone = side === 1 ? roofs[0] : windows[0];
+      mass.block([middle, tip, notch], { base: 0.008, top: 0.011, tone, roof: tone, edges: false });
+    }
+  }
+}
+
 function portico(mass, bricks, shingles, f, x, paint) {
   f.band(x - 1.36, x + 1.36, 0, 0.76, 1.31, masonry[2]);
   f.band(x - 1.4, x + 1.4, 0.76, 0.9, 1.35, lintel);
@@ -133,7 +167,19 @@ function portico(mass, bricks, shingles, f, x, paint) {
     const step = t => x + side * (1.34 + t);
     for (let i = 0; i < 4; i++) {
       const a = step(0), b = step(1.12 - 0.28 * i);
-      f.band(Math.min(a, b), Math.max(a, b), i * 0.18, (i + 1) * 0.18, 1.27, cornice);
+      // Each pale tread projects beyond its darker riser. Ease both
+      // exposed edges without widening the flight into the walk.
+      const y = i * 0.18;
+      const tread = (out, d) => {
+        const end = b + side * out;
+        return f.rect(Math.min(a, end), Math.max(a, end), d, 0);
+      };
+      mass.block(tread(-0.041, 1.217), { base: y, top: y + 0.125, tone: cornice, edges: false });
+      mass.block(tread(0, 1.27), { base: y + 0.125, top: y + 0.163, tone: FRONTAGE.precast,
+        edges: false, soffit: true });
+      mass.loft(tread(0, 1.27), tread(-0.016, 1.254), y + 0.163, y + 0.18, lintel, { cap: true });
+      const foot = step(1.05 - i * 0.265);
+      f.band(foot - 0.052, foot + 0.052, y + 0.18, y + 0.226, 1.26, FRONTAGE.tires, 1.16);
     }
   }
 }
@@ -205,11 +251,15 @@ function stack(mass, bricks, north, x, eave, tone) {
 
 // The Myers House faces the old line of Bank Street, gable end first.
 // Separate the dining bay and the lower kitchen from the main ridge.
-export function myersHouse(mass, bricks, glass, shingles, { ring: r }) {
-  const north = face(mass, r[0], r[1]);
-  const run = 20.64;
+function myersFrame(mass, r) {
+  const north = face(mass, r[0], r[1]), run = 20.64;
   const corner = north.point(run), east = face(mass, corner, r[10]);
-  const eave = 9.56, mid = east.length / 2, tone = masonry[0];
+  return { north, run, corner, east, mid: east.length / 2 };
+}
+
+export function myersHouse(mass, bricks, glass, shingles, { ring: r }) {
+  const { north, run, corner, east, mid } = myersFrame(mass, r);
+  const eave = 9.56, tone = masonry[0];
   const hall = [r[0], corner, r[10], r[15], east.point(7.36, -15.8), ...r.slice(21)];
   // Recess the side entrance into the plan, clear of the tight north walk.
   const entry = north.rect(9.35, 14.55, 0, -1.31);

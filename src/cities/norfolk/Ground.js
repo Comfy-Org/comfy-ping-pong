@@ -33,6 +33,7 @@ import { isTransitCenter, transitCenter } from './landmarks/TransitShelters.js';
 import { transitAprons } from './landmarks/TransitCenter.js';
 import { andrews } from './landmarks/Andrews.js';
 import { bendFootprint } from './landmarks/FreemasonBend.js';
+import { myersCourt } from './landmarks/FreemasonCorner.js';
 import { fountainId, fountainPark } from './landmarks/FountainPark.js';
 import { addDowntown } from './landmarks/Downtown.js';
 import { marketDrives, marketStreet } from './MarketStreet.js';
@@ -426,6 +427,7 @@ export class Ground {
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
     const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
     const cornerPaving = new Massing();
+    myersCourt(cornerPaving, plan.buildings);
     rotundaApproach(plan, avenues, roadway, kerbs, mass, turf, { paving: cornerPaving, shadows });
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
     kindredStreet(avenues, kerbs, roadway, mass);
