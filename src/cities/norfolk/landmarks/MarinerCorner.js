@@ -1,11 +1,18 @@
 import { FRONTAGE as t } from '../materials.js';
-import { face, shopWindows, windowBay } from './StreetFront.js';
+import { face, lights } from './StreetFront.js';
+import { marinerSpandrel } from './MarinerShops.js';
 import { bar } from './NorthTrim.js';
 
 // Keep the stepped metalwork continuous across the two entrances.
 // The upper lights repeat the rise and fall of the relief above them.
-function cornerLights(mass, f, x) {
-  const { band, panel } = f;
+function cornerLights(mass, glass, f, x) {
+  const { band, panel, point } = f;
+  // Set the tall glass just ahead of the stone return, behind the
+  // bronze relief. The lower panels occupy the full depth of the sill.
+  const upper = face(mass, point(0, 0.34), point(f.length, 0.34));
+  lights(glass, upper, x - 2.39, x + 2.39, 5.31, 9.64, 4, t.bronze);
+  band(x - 2.5, x + 2.5, 4.26, 4.39, 0.52, t.lintel, 0.33);
+  panel(x - 2.68, x + 2.68, 0.04, 3.14, t.bronze, 0.07);
   for (let j = 0; j < 4; j++) {
     const u = x + (j - 1.5) * 1.195;
     panel(u - 0.545, u + 0.545, 4.408, 5.315, t.slate, 0.431);
@@ -18,12 +25,21 @@ function cornerLights(mass, f, x) {
       band(v - 0.017, v + 0.017, 7.882, 8.976, 0.458, t.bronze, 0.403);
     }
     const d = x + (j - 1.5) * 1.34;
+    const leaf = j === 1 || j === 2;
+    const left = point(d - 0.61), right = point(d + 0.61);
+    glass.panel(left, right, leaf ? 0.498 : 0.622, 2.704, t.windows[2], 0.112, t.sky);
+    glass.panel(left, right, 2.839, 3.14, t.lancet, 0.113, t.sky);
     band(d - 0.029, d + 0.029, 2.827, 3.142, 0.16, t.bronze);
     band(d - 0.633, d + 0.633, 2.704, 2.839, 0.171, t.bronze);
-    if (j === 1 || j === 2) {
+    if (leaf) {
       panel(d - 0.603, d + 0.603, 0.33, 0.498, t.bronze, 0.139);
       band(d - 0.634, d + 0.634, 0.913, 0.998, 0.146, t.bronze);
       band(d - 0.037, d + 0.037, 0.992, 2.711, 0.142, t.bronze);
+      const pull = x + (j === 1 ? -0.18 : 0.18);
+      for (const y of [0.96, 1.51]) {
+        band(pull - 0.055, pull + 0.055, y - 0.047, y + 0.047, 0.202, t.bronze, 0.1);
+      }
+      band(pull - 0.031, pull + 0.031, 0.9, 1.57, 0.237, t.silver, 0.184);
     } else {
       band(d - 0.63, d + 0.63, 0.041, 0.561, 0.169, t.bronze);
       panel(d - 0.54, d + 0.54, 0.119, 0.48, t.patina, 0.182);
@@ -36,7 +52,7 @@ function cornerLights(mass, f, x) {
 
 // Both entrances turn around a single tall glazed bay. Make one
 // folded canopy and one coping, with a common point at the mitre.
-export function marinerCorner(mass, ring, top) {
+export function marinerCorner(mass, glass, ring, top) {
   const [a, b, c] = ring;
   const left = face(mass, a, b), right = face(mass, b, c);
   const l = left.length - 6.26;
@@ -49,9 +65,22 @@ export function marinerCorner(mass, ring, top) {
       right.point(6.26, back), mitre(back), left.point(l, back)];
     mass.block(strip, { base, top: high, tone, soffit: true, edges: false });
   };
+  // Close the small gap between the two lamp piers at the turn.
+  const pier = (gap, depth, base, high, tone) => {
+    const outline = [left.point(left.length - gap, depth), mitre(depth),
+      right.point(gap, depth), right.point(gap), left.point(left.length - gap)];
+    mass.block(outline, { base, top: high, tone, edges: false });
+  };
+  pier(0.02, 0.245, 0, 0.51, t.cornice);
+  pier(0.03, 0.205, 0.51, 3.14, t.precast);
   wrap(3.14, 3.23, 1.68, 0, t.patina);
   wrap(3.23, 3.58, 1.62, 0, t.bronze);
   wrap(3.58, 3.66, 1.69, 0, t.precast);
+  // Turn the narrow drip and raised fascia mouldings around the
+  // same mitre as the hood. Keep the open corner clear of posts.
+  wrap(3.093, 3.14, 1.65, 1.54, t.bronze);
+  wrap(3.264, 3.31, 1.652, 1.605, t.cornice);
+  wrap(3.493, 3.539, 1.652, 1.605, t.cornice);
   wrap(3.66, top + 1.46, 0.33, -0.28, t.cornice);
   wrap(top + 1.46, top + 1.68, 0.51, -0.33, t.lintel);
   wrap(top + 1.68, top + 1.84, 0.61, -0.35, t.precast);
@@ -61,8 +90,7 @@ export function marinerCorner(mass, ring, top) {
 
   for (const f of [left, right]) {
     const { band, panel } = f, x = f === left ? l + 3.13 : 3.13;
-    shopWindows(f, x, 5.36, true);
-    cornerLights(mass, f, x);
+    cornerLights(mass, glass, f, x);
     band(x - 1.34, x + 1.34, 0, 0.078, 0.26, t.precast);
     panel(x - 1.34, x + 1.34, 0.09, 0.31, t.bronze, 0.142);
     for (const u of [x - 1.34, x, x + 1.34]) band(u - 0.052, u + 0.052, 0.07, 2.86, 0.161, t.bronze);
@@ -72,10 +100,15 @@ export function marinerCorner(mass, ring, top) {
       band(u - 0.24, u + 0.24, 0, 0.51, 0.245, t.cornice);
       band(u - 0.102, u + 0.102, 1.6, 2.48, 0.279, t.bronze);
       panel(u - 0.077, u + 0.077, 1.69, 2.39, t.shop, 0.288, t.lintel);
-      band(x + s * 1.31 - 0.15, x + s * 1.31 + 0.15, 3.109, 3.15, 1.22, t.shop, 0.9);
+      const lamp = x + s * 1.31;
+      band(lamp - 0.19, lamp + 0.19, 3.09, 3.14, 1.26, t.bronze, 0.86);
+      band(lamp - 0.15, lamp + 0.15, 3.071, 3.09, 1.22, t.shop, 0.9);
+      band(u - 0.057, u + 0.057, 3.054, 3.14, 1.54, t.bronze, 0.19);
+      const tie = d => f.rect(u - 0.028, u + 0.028, d, d - 0.065);
+      mass.loft(tie(1.508), tie(0.491), 3.655, 4.29, t.bronze);
+      band(u - 0.083, u + 0.083, 4.21, 4.352, 0.562, t.bronze, 0.43);
     }
 
-    windowBay(f, x, 4.78, 4.39, 5.25, 0, 0.34, 4);
     // Bronze divisions and a lower spandrel frame the two tiers of
     // glazing. Fluted piers rise through the recessed head panel.
     for (let i = -2; i <= 2; i++) {
@@ -117,23 +150,38 @@ export function displayFrame({ band, panel }, x, width, panes, sill) {
   band(l, r, 3.319, 3.418, 0.174, t.slate);
 }
 
+// Use the same rail height and inset glazing on all four elevations.
+// Each fixed pane has two narrow transom lights above it.
+export function marinerLight(glass, f, x, width, sill, head, panes, seed) {
+  const a = x - width / 2, b = x + width / 2;
+  const rail = sill + (head - sill) * 0.66;
+  lights(glass, f, a, b, sill, head, panes, t.slate, seed);
+  f.band(a, b, rail, rail + 0.09, 0.128, t.slate);
+  f.band(a - 0.11, b + 0.11, sill - 0.13, sill, 0.18, t.lintel);
+  for (let k = 0; k < panes; k++) {
+    const u = a + (k + 0.5) * width / panes;
+    f.panel(u - 0.022, u + 0.022, rail + 0.09, head, t.slate, 0.124);
+  }
+}
+
 // Carry the same brick relief and divided transoms onto the two
 // front walls. The narrower bays here follow the surviving end piers.
-export function marinerFront(f, x, pitch, top) {
+export function marinerFront(glass, f, x, pitch, top, seed) {
   const { band, panel } = f;
-  displayFrame(f, x, pitch - 0.37, 2, 0.69);
+  const width = pitch - 0.37, a = x - width / 2, b = x + width / 2;
+  displayFrame(f, x, width, 2, 0.69);
+  marinerSpandrel(f, x, pitch);
+  band(a - 0.18, b + 0.18, 4.02, 4.13, 0.807, t.precast);
+  band(a - 0.18, b + 0.18, 3.632, 3.68, 0.794, t.patina, 0.708);
   const l = x - pitch / 2, r = l + pitch;
   for (const u of [l + 0.08, r - 0.08]) {
     band(u - 0.069, u + 0.069, 0.06, top - 0.51, 0.17, t.masonry[2]);
     band(u - 0.082, u + 0.082, 0.02, 0.55, 0.216, t.precast);
     band(u - 0.081, u + 0.081, top - 1.04, top - 0.64, 0.25, t.cornice);
   }
-  for (const y of [2.49, 6.48]) {
-    for (const s of [-1, 1]) {
-      const u = x + s * (pitch - 0.37) / 4;
-      panel(u - 0.024, u + 0.024, y, y + 0.65, t.slate, 0.103);
-    }
-  }
+  marinerLight(glass, f, x, width, 0.69, 3.42, 2, seed);
+  marinerLight(glass, f, x, width, 5.12, 7.18, 2, seed);
+  band(x - 0.055, x + 0.055, 5.12, 7.18, 0.146, t.slate);
   band(l + 0.11, r - 0.11, 7.18, 7.39, 0.194, t.lintel);
   panel(l + 0.23, r - 0.23, 7.86, top - 1.19, t.masonry[2], 0.082);
   panel(l + 0.37, r - 0.37, 7.99, top - 1.34, t.masonry[0], 0.101);

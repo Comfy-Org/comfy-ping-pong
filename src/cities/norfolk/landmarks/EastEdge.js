@@ -7,7 +7,7 @@ import { courtWindow, monitorLights, workshopHead, workshopWindow } from './East
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
-import { displayFrame } from './MarinerCorner.js';
+import { displayFrame, marinerLight } from './MarinerCorner.js';
 import { displayBay, marinerBays, marinerEntry, pairedSills } from './MarinerShops.js';
 import { clerestory, dockFrame, postalFront, postalReturn, serviceCourt, shutter } from './PostalHall.js';
 import { roofSheets } from './parts.js';
@@ -263,19 +263,6 @@ export function marinerReturn(mass, brick, decks, { ring, top }, glass) {
     const pitch = w / 4;
     if (i === 2) airBank(mass, f, w * 0.64, 6.4, top + 0.025, 2);
     marinerBays(f, top, pitch);
-    // Reflect the street in the existing display and sash openings.
-    // Keep the horizontal rails aligned with the front elevation.
-    const bay = (x, sill, head, panes, seed) => {
-      const half = (pitch - 0.59) / 2;
-      const rail = sill + (head - sill) * 0.66;
-      lights(glass, f, x - half, x + half, sill, head, panes, slate, seed);
-      band(x - half, x + half, rail, rail + 0.09, 0.128, slate);
-      band(x - half - 0.11, x + half + 0.11, sill - 0.13, sill, 0.18, lintel);
-      for (let k = 0; k < panes; k++) {
-        const u = x - half + (k + 0.5) * 2 * half / panes;
-        f.panel(u - 0.022, u + 0.022, rail + 0.09, head, slate, 0.124);
-      }
-    };
     for (let j = 0; j < 4; j++) {
       const x = pitch * (j + 0.5);
       if (i === 2 && j === 2) {
@@ -284,9 +271,9 @@ export function marinerReturn(mass, brick, decks, { ring, top }, glass) {
         marinerEntry(glass, f, x, pitch - 0.51);
       } else {
         displayFrame(f, x, pitch - 0.59, 3, 0.74);
-        bay(x, 0.74, 3.3, 3, j);
+        marinerLight(glass, f, x, pitch - 0.59, 0.74, 3.3, 3, j);
       }
-      bay(x, 5.12, 7.18, 2, j);
+      marinerLight(glass, f, x, pitch - 0.59, 5.12, 7.18, 2, j);
     }
     band(0, w, 3.68, 4.02, 0.55, slate);
     band(0, w, top - 0.63, top + 0.12, 0.26, lintel, -0.29);

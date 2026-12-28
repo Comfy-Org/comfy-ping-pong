@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { attic, rainPipe, rowEntry } from './SouthRows.js';
 import { marinerCorner, marinerFront } from './MarinerCorner.js';
 import { edgeFrame } from './Frontage.js';
-import { around, brickBlock, brickFace, face, windowBay } from './StreetFront.js';
+import { around, brickBlock, brickFace, face } from './StreetFront.js';
 
 const { masonry, lintel, cornice, slate, recess, bronze, roofs, sky, patina } = FRONTAGE;
 
@@ -137,8 +137,8 @@ export function terraceLawns(buildings, { grass, walks }) {
 }
 
 // Public faces of the Mariner bend. EastEdge finishes the two returns.
-export function bendFront(mass, bricks, { ring, top }) {
-  marinerCorner(mass, ring, top);
+export function bendFront(mass, bricks, { ring, top }, glass) {
+  marinerCorner(mass, glass, ring, top);
   for (const i of [0, 1]) {
     const f = face(mass, ring[i], ring[i + 1]), { length: w, band } = f;
     brickFace(bricks, ring[i], ring[i + 1], top, masonry[0]);
@@ -146,9 +146,7 @@ export function bendFront(mass, bricks, { ring, top }) {
     const n = Math.round((r - l) / 3.15), dx = (r - l) / n;
     for (let j = 0; j < n; j++) {
       const t = l + dx * (j + 0.5);
-      marinerFront(f, t, dx, top);
-      windowBay(f, t, dx - 0.37, 0.69, 2.73, j, 0, 2);
-      windowBay(f, t, dx - 0.37, 5.12, 2.06, j, 0, 2);
+      marinerFront(glass, f, t, dx, top, j);
     }
     band(l, r, 3.68, 4.02, 0.78, slate);
     band(l, r, top - 0.63, top + 0.12, 0.26, lintel, -0.29);

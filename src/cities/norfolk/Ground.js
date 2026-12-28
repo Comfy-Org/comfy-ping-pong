@@ -683,7 +683,7 @@ export class Ground {
         b.id === 407402930 ? hotelFootprint(b.ring) : b.ring;
       mass.block(outline, { holes: b.holes, base, top: b.top, tone, roof, soffit: b.kind === 'roof' });
       if (b.id === 407401930) {
-        bendFront(mass, streetBrick, b);
+        bendFront(mass, streetBrick, b, towerPanes);
         marinerReturn(mass, streetBrick, roofDecks, b, towerPanes);
       } else if (distant) {
         const covered = fountain ? fountain.covered : olneyFront(mass, streetBrick, b);

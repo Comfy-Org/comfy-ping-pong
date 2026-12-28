@@ -102,6 +102,17 @@ export function marinerEntry(glass, { band, panel, point }, x, width) {
   }
 }
 
+// Paired bronze frames sit between the canopy and the upstairs sill.
+// Follow each wall's own bay spacing around the bend.
+export function marinerSpandrel({ panel }, centre, pitch) {
+  const quarter = (pitch - 0.82) / 4, half = quarter - 0.045;
+  for (const s of [-1, 1]) {
+    const u = centre + s * quarter;
+    panel(u - half, u + half, 4.211, 4.827, t.bronze, 0.132);
+    panel(u - half + 0.079, u + half - 0.079, 4.285, 4.754, t.patina, 0.143);
+  }
+}
+
 // Brick piers and blind panels above the upper lights turn around
 // the two Mariner returns. Keep the original corner tower intact.
 export function marinerBays(f, top, pitch) {
@@ -127,14 +138,7 @@ export function marinerBays(f, top, pitch) {
       band(x - 0.13, x + 0.13, 3.38, 3.7, 0.46, t.slate);
       band(x - 0.08, x + 0.08, 4.13, 4.92, 0.145, t.masonry[2]);
     }
-    // Repeat the corner's recessed green panels under the upper
-    // windows. The stepped brick jambs continue between each pair.
-    for (const s of [-1, 1]) {
-      const u = centre + s * (pitch - 0.82) / 4;
-      const half = (pitch - 0.82) / 4 - 0.045;
-      panel(u - half, u + half, 4.211, 4.827, t.bronze, 0.132);
-      panel(u - half + 0.079, u + half - 0.079, 4.285, 4.754, t.patina, 0.143);
-    }
+    marinerSpandrel(f, centre, pitch);
     band(a + 0.2, b - 0.2, 7.18, 7.4, 0.194, t.lintel);
     panel(a + 0.37, b - 0.37, 7.86, top - 1.19, t.masonry[2], 0.082);
     panel(a + 0.53, b - 0.53, 7.99, top - 1.34, t.masonry[0], 0.101);
