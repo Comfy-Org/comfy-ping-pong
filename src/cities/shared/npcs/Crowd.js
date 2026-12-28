@@ -124,6 +124,12 @@ import { wet, FUNNEL } from './WalkGraph.js';
  * across the path the two of them are: a person's own step over to wait is in that count, and at
  * the mouth of a narrow place it put whoever was round the corner 2.5 m to one side of them. No
  * wait then, and no step; and a centimetre back, waiting again, every frame or two.
+ * A wait is given up, for another way, when whoever it's for has stood twelve seconds themselves
+ * and come no nearer (`WAIT`). It isn't given up for people on their way: while someone waited
+ * for is walking (`due`) the count starts again, whether that's one person or a few through one
+ * behind another, short of half a minute of them (`WAIT_LONG`). (One count of twelve for the lot
+ * was up as the last of them came out: whoever had stood for them all turned and left, with the
+ * way clear a step later.)
  * The slant is counted along one stretch of the way at a time: round a corner the next stretch
  * lies another way, and its sides aren't to be set against this one's. And it makes a place to
  * wait before only for someone with somewhere to wait: with no place short of it wide enough to
@@ -262,6 +268,10 @@ const SHORT = 0.3;
 const STOOD = 0.5;
 /** This little ahead of me, someone coming the other way is level with me: beside me, going by, and not ahead to be met (m). */
 const LEVEL = 0.3;
+/** How long someone stands waiting for somebody who's standing themselves, and coming no nearer, before they give it up and go back (s). */
+const WAIT = 12;
+/** …and how long for people who keep coming, one behind another, before they do (s). */
+const WAIT_LONG = 30;
 /**
  * How sharp a bend two coming opposite ways still pass at as they would on the straight, each
  * keeping to their side: one less the cosine of the turn, so 0 is straight on and 1 a square corner.
@@ -381,7 +391,7 @@ export class Crowd {
     a.lane = 0;
     a.hold = a.crossing = null;
     a.pause = a.blocked = a.squeeze = a.turned = a.jam = 0;
-    a.rest = a.mid = a.sidle = a.turn = a.yielded = a.inTight = a.px = a.pz = a.own = a.right = a.stepTo = a.stand = 0;
+    a.rest = a.mid = a.sidle = a.turn = a.yielded = a.kept = a.inTight = a.px = a.pz = a.own = a.right = a.stepTo = a.stand = 0;
     // Their own run of chances, for when they next stop for a look about and for how long.
     a.dice = a.seed;
     a.inWay = -9;
@@ -389,7 +399,7 @@ export class Crowd {
     a.lingerIn = this.linger > 0 ? (15 + 300 * roll(a)) / this.linger : Infinity;
     a.step = 0;
     a.turnTo = 1;
-    a.queued = a.yielding = a.giveWay = a.tight = a.leaving = a.kerb = a.beside = a.ends = false;
+    a.queued = a.yielding = a.due = a.giveWay = a.tight = a.leaving = a.kerb = a.beside = a.ends = false;
     a.roomRight = a.roomLeft = Infinity;
     a.company = 0;
     a.cared = false;
@@ -1273,7 +1283,7 @@ export class Crowd {
       if (!by && (o.tight ? toward : from < JOINING * JOINING || (toward && (o.leaving || (!o.yielding && this._beyond(a, o)))))) {
         a.top = 0;
         a.blocker = 1;
-        a.yielding = true;
+        a.yielding = a.due = true;
         a.waitShort = true;
         a.shift = 9;
         a.shortAt = this._frame;
@@ -1451,7 +1461,7 @@ export class Crowd {
       if (v < a.top) {
         a.top = v;
         a.blocker = who;
-        a.yielding = !person;
+        a.yielding = a.due = !person;
       }
       return;
     }
@@ -1539,6 +1549,9 @@ export class Crowd {
         a.blocker = who;
         a.yielding = !person;
       }
+      // (Walking, they're on their way through: `due`, and a wait for them isn't one to give up.
+      // Whether it's for them I've stopped or for someone nearer, it's them I'd stop for next.)
+      if (!person && !still) a.due = true;
       if (a.mouthShort && !person) {
         a.waitShort = true; // (and the step over is across the stretch I'm on: see `stepOn`)
         a.shortFor = o.id;
@@ -1576,7 +1589,7 @@ export class Crowd {
     a.blocker = 0;
     a.px = a.pz = 0;
     a.roomRight = a.roomLeft = Infinity;
-    a.queued = a.yielding = a.giveWay = a.pressed = a.coming = a.lets = a.rounding = false;
+    a.queued = a.yielding = a.due = a.giveWay = a.pressed = a.coming = a.lets = a.rounding = false;
     a.stander = -1;
     a.passer = 0;
     a.met = a.meet;
@@ -1597,7 +1610,8 @@ export class Crowd {
     // only gap beside them (`lets`), or walking by on the side I mean to step out to (`passer`):
     // I'm waiting for them, and by I go when they're through. It isn't being stuck, which a person
     // gives up on after a second or two and goes back from. (Not on a roadway: nobody waits there.)
-    if ((a.coming || a.lets || (a.shift > 0 ? a.passer & 1 : a.shift < 0 ? a.passer & 2 : 0)) && a.top === a.stander && !a.crossing) a.yielding = true;
+    // (And all three are walking: `due`.)
+    if ((a.coming || a.lets || (a.shift > 0 ? a.passer & 1 : a.shift < 0 ? a.passer & 2 : 0)) && a.top === a.stander && !a.crossing) a.yielding = a.due = true;
     return a.top;
   }
 
@@ -1961,10 +1975,18 @@ export class Crowd {
       a.blocked += dt;
       a.heldAt = this._frame;
     } else if (stood || a.speed >= 0.2 || this._frame - a.heldAt > 3) a.blocked = Math.max(0, a.blocked - dt * 2);
+    // A wait is for somebody. Kept standing by someone who's standing themselves, twelve seconds
+    // is long enough (`WAIT`): back, and another way. While anyone it's for is walking (`due`)
+    // the count starts again: they're coming, and so is whoever's behind them. (One count for
+    // the lot was up as the last of a few came through, or as someone who'd stopped a few
+    // seconds for somebody else came on at last: the one waiting turned and left with the way
+    // clear a step later.) Half a minute of people coming, and it's given up all the same
+    // (`WAIT_LONG`).
     if (stood && a.yielding && a.yielded === 0) this.events.waited++;
     a.yielded = stood && a.yielding ? a.yielded + dt : 0;
-    if (a.blocked > (a.crossing ? 0.8 : a.patience) || a.yielded > 12) {
-      a.blocked = a.yielded = 0;
+    a.kept = stood && a.yielding && !a.due ? a.kept + dt : 0;
+    if (a.blocked > (a.crossing ? 0.8 : a.patience) || a.kept > WAIT || a.yielded > WAIT_LONG) {
+      a.blocked = a.yielded = a.kept = 0;
       if (a.crossing && here < a.crossing.kerb + 0.5) {
         // Set out, and still on the kerb behind those stood at it, who haven't: not yet, then.
         // They wait there with them, as anyone does. (It's in the road that nobody stands about.)

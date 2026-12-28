@@ -369,6 +369,58 @@ test('a gap one person wide takes one at a time: whoever is not in it waits at i
   assert.ok(where > 0.5 && where < 6, `waited outside it, ${where.toFixed(1)} m short`);
 });
 
+/** A gap one person wide with `n` people coming through it one behind another, each of them first by number, and one more come to it from the other side. */
+function file({ n, spacing = 0, length = 80 }) {
+  const { graph, walls } = alley({ from: 30, to: 34, gap: 0.9, length });
+  // (Nobody stops at the side for a look about: it's the waiting that's looked at.)
+  const crowd = new Crowd({ graph, obstacles: walls, seed: 3, linger: 0 });
+  const coming = Array.from({ length: n }, (_, i) => crowd.spawn(graph.edges[0], 37 + i * spacing, -1));
+  const waiter = crowd.spawn(graph.edges[0], 21, 1);
+  for (const a of [waiter, ...coming]) a.pref = 1.3;
+  return { crowd, walls, coming, waiter };
+}
+
+test('whoever waits at a gap while people come through it one behind another waits them out: a wait is given up for someone who stands and comes no nearer, and not for people on their way', () => {
+  for (const tierAt of [null, FAR]) {
+    const where = tierAt ? 'far off' : 'near';
+    // Four, five and a half metres apart: a quarter of a minute before the last of them is through.
+    let { crowd, walls, coming, waiter } = file({ n: 4, spacing: 5.5 });
+    let stood = 0;
+    const nearest = walk(crowd, 30, { walls, tierAt, each: () => (stood = Math.max(stood, waiter.yielded)) });
+    assert.ok(stood > 12 && stood < 14, `${where}: stood ${stood.toFixed(1)} s`);
+    assert.equal(crowd.events.waited, 1, `${where}: one wait, begun once: ${JSON.stringify(crowd.events)}`);
+    assert.equal(crowd.events.wentBack + crowd.events.gaveWay + crowd.events.sidled + crowd.events.squeezed, 0, `${where}: ${JSON.stringify(crowd.events)}`);
+    assert.ok(waiter.x > 36 && coming.every((a) => a.x < 28), `${where}: all through: ${waiter.x.toFixed(1)}, and ${coming.map((a) => a.x.toFixed(1))}`);
+    assert.ok(nearest > 0.6, `${where}: nearest ${nearest.toFixed(2)} m`);
+
+    // The seconds from the first stand for someone to the first time anyone goes back.
+    const gaveUp = (seconds, stop = false) => {
+      let began = -1;
+      let back = -1;
+      walk(crowd, seconds, {
+        walls,
+        tierAt,
+        each: (list, t) => {
+          if (stop && coming[0].x < 33) coming[0].pref = 0; // (in it, and no further)
+          if (began < 0 && waiter.yielding && waiter.speed < 0.05) began = t;
+          if (back < 0 && crowd.events.wentBack) back = t;
+        },
+      });
+      return back < 0 ? Infinity : back - began;
+    };
+    // One, who stops in it and comes no further: twelve seconds of that, and back for another way.
+    ({ crowd, walls, coming, waiter } = file({ n: 1 }));
+    let after = gaveUp(24, true);
+    assert.ok(after > 11.5 && after < 12.5, `${where}: given up after ${after.toFixed(1)} s`);
+    assert.ok(crowd.events.wentBack === 1 && waiter.x < 28, `${where}: the one waiting, ${waiter.x.toFixed(1)}: ${JSON.stringify(crowd.events)}`);
+    // Nine, seven metres apart, and more of them to come after half a minute: there's an end to it.
+    ({ crowd, walls, coming, waiter } = file({ n: 9, spacing: 7, length: 140 }));
+    after = gaveUp(40);
+    assert.ok(after > 29.5 && after < 30.5, `${where}: given up after ${after.toFixed(1)} s`);
+    assert.ok(coming.some((a) => a.x > 34), `${where}: with some still to come: ${coming.map((a) => a.x.toFixed(0))}`);
+  }
+});
+
 test('where there is room to, two who meet in a narrow place go by shoulder first', () => {
   const graph = new WalkGraph([sidewalk(1, [[0, 0], [80, 0]], { width: 1 })]); // (0.4 m between the two of them at most)
   const crowd = new Crowd({ graph, seed: 3 });

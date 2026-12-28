@@ -78,6 +78,13 @@ Where there isn't room for two (`Crowd.js`):
   told to wait where there's no room to be passed in, a person a step from it stopped inside it,
   had the right to it after all, and met the other in the middle. Both with somewhere, or neither,
   the one with the lower number goes first, so two never wait for each other.
+  A wait is given up, for another way, when whoever it's for has stood twelve seconds themselves
+  and come no nearer (`WAIT`). While anyone it's for is walking, the count starts again (`due` on
+  the person): a few coming through one behind another are waited out, and so is someone who
+  stops a few seconds for somebody else and then comes on. Half a minute of people coming and
+  it's given up all the same (`WAIT_LONG`). (There was one count of twelve seconds for the lot,
+  and it was up as the last of them came out: the one who'd stood for them all turned back with
+  the way clear a step later.)
   And a wait is a wait, wherever across the path the two of them are. Someone 2.5 m to one side or
   more is on another path beside this one, and nobody to wait for: but nobody on a person's own
   way is that, or coming round a bend in it (`_onWay`). How far to one side is by how far across
@@ -266,7 +273,7 @@ back to the other for as long as they stood, with their time there never beginni
 
 Nobody is ever taken away for being stuck. People leave only when their square goes out of range,
 where they can't be seen going. `people.stats.events` counts, since the start: `waited` (for another,
-at a gap or behind someone standing), `sidled`, `gaveWay` (went back out of a gap), `wentBack` (held up too long), `jammed`,
+at a gap or behind someone standing), `sidled`, `gaveWay` (went back out of a gap), `wentBack` (held up too long, or kept waiting by someone who never came), `jammed`,
 `rested`, `squeezed` (shoulder first on a roadway), `gaveUp` (a crossing that never cleared),
 `lingered` (stopped for a stand).
 
