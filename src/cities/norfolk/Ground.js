@@ -425,7 +425,7 @@ export class Ground {
     });
     monticelloNorth(plan, avenues, kerbs, roadway, mass);
     boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
-    const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows);
+    const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows, turf);
     const cornerPaving = new Massing();
     rotundaApproach(plan, avenues, roadway, kerbs, mass, turf, { paving: cornerPaving, shadows });
     brambletonStreet(plan.roads, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, colliders: this.colliders });
