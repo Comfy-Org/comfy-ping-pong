@@ -1,6 +1,8 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { STREET } from '../landmarks/Podium.js';
 import { FRONTAGE } from '../materials.js';
+import { inletSeat } from './SaintPaulsCrossings.js';
+import { curbReturn } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
 
 // The young trees along the flats have much smaller mulch rings than
@@ -93,4 +95,36 @@ export function postalVerge(avenues, mass, shadows, drive) {
   for (const [i, t] of [13, 29, 47].entries()) {
     treeWell(avenues, mass, shadows, drive.id + i, at(t, 1.39 + t * 0.03), 0.83, 0.93);
   }
+}
+
+// The walk steps back at Wood, leaving wide brick cheeks beside the
+// two ramps. The short pans flow to a grate just before each crossing.
+export function woodCorners(avenues, mass, shadows, drains, west, east) {
+  const { brick, borders, crossingBed } = avenues;
+  brick.shape([[483.4, -3.95], [488.21, -9.67], [490.16, -18.3],
+    [493.73, -17.76], [495.82, -2.93]]);
+  brick.shape([[488.3, 5.07], [497.4, 5.84], [499.4, 19.56], [494.09, 20.22]]);
+  brick.shape([[516.78, 6.98], [525.52, 7.74], [525.33, 18.2], [518.22, 18.93]]);
+  const turn = (a, tip, b) => curbReturn(avenues, mass, a, tip, b);
+  const flats = [[497.97, 10.05], [498.65, 14.69]];
+  turn([494.36, -3.004], [495.95, -2.86], west.end);
+  turn(east.end, [516.46, -0.46], [521.15, -0.065]);
+  turn([493.64, 5.46], [497.37, 5.77], flats[0]);
+  turn([517.46, 11.88], [516.73, 6.94], [521.39, 7.34]);
+  banks(mass, borders, flats, 0, [-1]);
+  // Stay at grade on the narrow side where the walk meets the sill.
+  banks(mass, borders, [[524.49, 0.17], [525.46, 0.22]], 0, [1], false);
+  const channel = (a, b, side) => {
+    const { length, point } = edgeFrame(a, b);
+    const turn = Math.atan2(a[1] - b[1], b[0] - a[0]);
+    const drain = [...point(length * 0.59, -side * 0.47), turn];
+    inletSeat(drain, crossingBed, mass, shadows);
+    drains.push(drain);
+    gutterPans(mass, [a, b], side, 0, [drain]);
+    return point;
+  };
+  const corner = channel(west.start, west.end, -1);
+  channel(east.start, east.end, 1);
+  channel(flats[0], flats[1], -1);
+  valveBox(mass, corner, 5.72, -2.16);
 }

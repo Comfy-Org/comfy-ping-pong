@@ -156,15 +156,15 @@ export function eastGutter({ crossingBed }, mass, shadows, drains, a, b, side, w
 // Round the two corners about the same local axis, keeping a straight
 // section between them on the wider Bute island. The whole assembly
 // sits beyond the tactile strip, leaving a clear path across the median.
-function islandEnd({ crossingBed, grass, borders }, mass, shrubs, shadows, start, tip, half) {
+function islandEnd({ crossingBed, grass, borders }, mass, shrubs, shadows, start, tip, half, nose = half) {
   const { point, length } = edgeFrame(start, tip);
-  const r = Math.min(half, 1.92), centre = length - r;
+  const r = Math.min(nose, 1.92), centre = length - r;
   const turn = side => Array.from({ length: 9 }, (_, i) => {
     const a = i * Math.PI / 16;
-    return point(centre + r * Math.sin(a), side * (half - r + r * Math.cos(a)));
+    return point(centre + r * Math.sin(a), side * (nose - r + r * Math.cos(a)));
   });
   const left = turn(1), right = turn(-1).reverse();
-  const rim = [point(0, half), ...left, ...right.slice(half === r ? 1 : 0), point(0, -half)];
+  const rim = [point(0, half), ...left, ...right.slice(nose === r ? 1 : 0), point(0, -half)];
   grass.shape(rim);
   banks(mass, borders, rim, 0, [-1]);
   // Cover the old square corner and the thin strip of flat kerb.
@@ -173,7 +173,7 @@ function islandEnd({ crossingBed, grass, borders }, mass, shrubs, shadows, start
 
   // Low, staggered planting in an oval mulch bed. Keep the brick
   // edging and the last metre before the ramp free of foliage.
-  const mid = length * 0.51, reach = mid - 1.04, across = half - 0.79;
+  const mid = length * 0.51, reach = mid - 1.04, across = (half + nose) / 2 - 0.79;
   const ring = Array.from({ length: 32 }, (_, j) => {
     const a = j * Math.PI / 16;
     return point(mid + reach * Math.cos(a), -across * Math.sin(a));
@@ -198,18 +198,8 @@ export function eastCorners(avenues, mass, shrubs, shadows) {
   islandEnd(avenues, mass, shrubs, shadows, [494.76, -102.41], [496.06, -108.66], 3.97);
   islandEnd(avenues, mass, shrubs, shadows, [504.39, -14.53], [505.98, -2.71], 1.54);
   islandEnd(avenues, mass, shrubs, shadows, [508.05, 12.85], [507.26, 7.06], 1.87);
-  const turn = (a, tip, b) => curbReturn(avenues, mass, a, tip, b);
-  // Church at Wood. Roll each of the four corners back into its own
-  // street. The narrow medians end before the two crossing aprons.
-  turn([494, -3.03], [495.95, -2.86], [495.61, -5.58]);
-  turn([516.13, -3.95], [516.83, -0.55], [519.74, -0.31]);
-  turn([494.72, 5.87], [497.25, 6.06], [497.73, 9.56]);
-  turn([516.98, 10.44], [516.56, 6.97], [520.5, 7.29]);
+  // The far end of the Wood refuge tapers as the two lanes merge.
+  islandEnd(avenues, mass, shrubs, shadows, [508.63, 17.17], [509.53, 24.03], 1.84, 1.21);
   // The skewed Bute approach. Leave the narrow postal drives flush.
-  turn([479.05, -115.54], [484.4, -116.53], [484.96, -118.74]);
-  // Olney. Trim the projecting flat kerb beside the opposite ramp
-  // back to the scored edge, keeping the paired landings flush.
-  turn([416.84, -428.49], [420.94, -428.17], [420.55, -430.19]);
-  avenues.crossingBed.shape([[430.03, -419.33], [431.02, -418.44],
-    [431.73, -413.91], [430.06, -414.33]]);
+  curbReturn(avenues, mass, [479.05, -115.54], [484.4, -116.53], [484.96, -118.74]);
 }
