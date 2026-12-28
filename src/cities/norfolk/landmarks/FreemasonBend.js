@@ -1,5 +1,4 @@
-import { cellar, dentils, panelDoor, rainLeader } from './FreemasonJoinery.js';
-import { PlaneGeometry } from 'three';
+import { cellar, dentils, panelDoor, rainLeader, shingleRoof } from './FreemasonJoinery.js';
 import { FRONTAGE, leafTints } from '../materials.js';
 import { STREET } from './Podium.js';
 import { edgeFrame } from './Frontage.js';
@@ -59,18 +58,9 @@ function pitch(mass, shingles, f, centre, width, run, rise, wallTop = eaves) {
   const base = wallTop - 0.07, high = wallTop + rise + 0.24;
   const section = r => f.rect(centre - r, centre + r, -0.19, rear + 0.67);
   mass.loft(section(half), section(0.03), base - 0.16, high - 0.16, slate, { soffit: true, cap: true });
+  shingleRoof(shingles, f, centre, half, front, rear, base, high);
   for (const side of [-1, 1]) {
-    const roof = new PlaneGeometry();
-    const { position, uv } = roof.attributes;
     const x = centre + side * half;
-    const [a, b] = side > 0 ? [front, rear] : [rear, front];
-    for (const [i, [u, v]] of [f.point(centre, a), f.point(centre, b), f.point(x, a), f.point(x, b)].entries()) {
-      position.setXYZ(i, u, i < 2 ? high : base, v);
-      uv.setXY(i, uv.getX(i) * (front - rear) / 4, uv.getY(i) * Math.hypot(half, high - base) / 2.6);
-    }
-    roof.setIndex([0, 1, 2, 2, 1, 3]);
-    roof.computeVertexNormals();
-    shingles.add(roof);
     // Close the underside of the projecting rake at the street and rear.
     for (const d of [front, rear + 0.63]) {
       const trim = t => f.rect(t - 0.094, t + 0.094, d, d - 0.64);

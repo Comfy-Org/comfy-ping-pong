@@ -1,7 +1,25 @@
+import { PlaneGeometry } from 'three';
 import { brickPanel } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 
 const { lintel, precast, cornice, bronze, recess, slate, tires, shop } = FRONTAGE;
+
+// Match the shingle gauge from the large pediments down to the door hoods.
+export function shingleRoof(shingles, f, centre, half, front, rear, base, high) {
+  for (const side of [-1, 1]) {
+    const roof = new PlaneGeometry();
+    const { position, uv } = roof.attributes;
+    const x = centre + side * half;
+    const [a, b] = side > 0 ? [front, rear] : [rear, front];
+    for (const [i, [u, v]] of [f.point(centre, a), f.point(centre, b), f.point(x, a), f.point(x, b)].entries()) {
+      position.setXYZ(i, u, i < 2 ? high : base, v);
+      uv.setXY(i, uv.getX(i) * (front - rear) / 4, uv.getY(i) * Math.hypot(half, high - base) / 2.6);
+    }
+    roof.setIndex([0, 1, 2, 2, 1, 3]);
+    roof.computeVertexNormals();
+    shingles.add(roof);
+  }
+}
 
 // Clip the two upper corners and their UVs to the ridge so that the
 // brick courses stay horizontal all the way up to the raking cornice.
@@ -52,6 +70,7 @@ export function cellar({ band, panel }, x, half, tone = lintel) {
 // upper edge catches light even under a deep porch.
 export function panelDoor(mass, f, x, half, base, head, depth, tone = bronze) {
   const { band, rect } = f, h = head - base;
+  const painted = tone === lintel;
   band(x - half, x + half, base, head, depth, tone);
   for (const side of [-1, 1]) {
     const mid = x + side * half / 2, r = half * 0.36;
@@ -59,9 +78,10 @@ export function panelDoor(mass, f, x, half, base, head, depth, tone = bronze) {
       const a = base + h * lo, b = base + h * hi;
       const outer = rect(mid - r, mid + r, depth + 0.014, depth);
       const inner = rect(mid - r + 0.036, mid + r - 0.036, depth + 0.044, depth);
-      mass.loft(outer, inner, a, a + 0.035, recess);
+      if (painted) f.panel(mid - r - 0.021, mid + r + 0.021, a - 0.021, b + 0.021, cornice, depth + 0.008);
+      mass.loft(outer, inner, a, a + 0.035, painted ? cornice : recess);
       mass.loft(inner, inner, a + 0.035, b - 0.035, tone);
-      mass.loft(inner, outer, b - 0.035, b, slate);
+      mass.loft(inner, outer, b - 0.035, b, painted ? precast : slate);
     }
   }
   const pull = x + half - 0.095;
