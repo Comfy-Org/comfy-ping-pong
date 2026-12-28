@@ -2847,8 +2847,16 @@ test('sun trims skip hidden runs across gaps but stop at the last packed caster'
   const stop = chunks.watch(scene, camera, light.shadow);
   scene.onBeforeRender(null, scene, camera);
   assert.equal(row.count, 13);
+  let checks = 0;
+  for (const plane of light.shadow.getFrustum().planes) {
+    const distance = plane.distanceToPoint.bind(plane);
+    plane.distanceToPoint = point => { checks++; return distance(point); };
+  }
   row.onBeforeShadow(null, row, camera, light.shadow.camera);
   assert.equal(row.count, 3);
+  // Full tests for the tail, the crossing run and the caster. Two hidden
+  // runs and the last loose miss can all reuse the tail's rejecting plane.
+  assert.ok(checks <= 3 * 6 + 3, 'share the hint between runs and individual instances');
   row.onAfterShadow(null, row, camera, light.shadow.camera);
   assert.equal(row.count, 13);
   stop();
@@ -2889,7 +2897,7 @@ test('long instance shadow trims reuse the count until the light moves or the ba
   // All 17 camera-visible posts now miss only the light's near plane.
   light.shadow.getFrustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-1, 17, 1, -1, 1, 10));
   const misses = draw(0);
-  assert.ok(misses > 0 && misses <= 3 * 6, 'test two hidden runs and the single trailing post');
+  assert.ok(misses > 0 && misses <= 6 + 2, 'both hidden runs try the trailing post’s rejecting plane first');
   aimSun(light, 0);
   assert.equal(draw(6), 0);
   aimSun(light, -10);

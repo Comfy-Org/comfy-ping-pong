@@ -1,7 +1,7 @@
 import { Box3, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Object3D, Sphere } from 'three';
 import { queueUpload } from './BufferUpdates.js';
 import { detailRadius, levelsThrough } from './DistanceLOD.js';
-import { ALL_PLANES, clipperFor, runBounds } from './RunBounds.js';
+import { ALL_PLANES, clipperFor, rejectingPlane, runBounds } from './RunBounds.js';
 
 const RUN = 8;
 const RUNS_PER_BLOCK = 8;
@@ -64,19 +64,26 @@ function distanceToBox(box, position, y, radius) {
 function shadowPrefix(shadow, count, slots, boxes, runs) {
   const grouped = runs.length && shadow.intersectsBox === Frustum.prototype.intersectsBox;
   const minimum = RUN / 2;
-  let first = Infinity;
+  // Neighboring runs and loose tail instances often miss the same light
+  // plane. Reorder tests only within this draw, using the live frustum.
+  let first = Infinity, hint = 0;
   while (count) {
     const source = sourceAt(slots, count - 1);
     if (grouped && source < first && count >= minimum) {
       const run = Math.floor(source / RUN);
       first = run * RUN;
-      if (sourceAt(slots, count - minimum) >= first && !shadow.intersectsBox(runs[run])) {
-        count -= minimum;
-        while (count && sourceAt(slots, count - 1) >= first) count--;
-        continue;
+      if (sourceAt(slots, count - minimum) >= first) {
+        const miss = rejectingPlane(shadow, runs[run], hint);
+        if (miss >= 0) {
+          hint = miss;
+          count -= minimum;
+          while (count && sourceAt(slots, count - 1) >= first) count--;
+          continue;
+        }
       }
     }
-    if (shadow.intersectsBox(boxes[source])) break;
+    hint = rejectingPlane(shadow, boxes[source], hint);
+    if (hint < 0) break;
     count--;
   }
   return count;
