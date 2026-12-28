@@ -3,6 +3,7 @@ import { FRONTAGE, flagColors, planterFinish } from '../materials.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { Parts } from '../landmarks/parts.js';
 import { tinted, tuft } from './MonticelloPlanters.js';
+import { marketGardens } from './MarketGardens.js';
 
 const { bronze, cornice, lintel, precast, slate, silver, stone, tires } = FRONTAGE;
 
@@ -149,6 +150,7 @@ export function marketDetails(mass, shade, shops, garden) {
       }
     }
   }
+  marketGardens(pieces, garden, inset);
   const mesh = pieces.mesh(planterFinish(), 'Market Street inlays and planting');
   mesh.position.y = street;
   return mesh;
