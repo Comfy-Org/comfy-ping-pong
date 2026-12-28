@@ -118,6 +118,52 @@ function foyer(group, facade, shade, x, z, w, d, bay, lights) {
   group.add(wood.mesh(bowlLining(), 'Auditorium lining'));
 }
 
+// The four secondary exits have solid pale leaves, set back in the
+// stone. Keep the whole assembly behind the face of the arcade wall.
+function pairedExit({ frames, mullions, bands, light }, box, place, top) {
+  // A continuous dark rebate behind the leaves. The narrow stop on
+  // each jamb returns across the head, just under the stone lintel.
+  box(frames, 0, -0.81, 2.24, 0.15, FLOOR, top + 0.1);
+  box(frames, 0, -0.654, 2.18, 0.19, top, top + 0.09);
+  box(mullions, 0, -0.555, 2.14, 0.022, top + 0.044, top + 0.068);
+  // A shallow, grooved saddle falls back to the flagstone floor.
+  const saddle = new THREE.BoxGeometry(2.04, 0.022, 0.29);
+  const edge = saddle.attributes.position;
+  for (let i = 0; i < edge.count; i++) {
+    if (edge.getZ(i) > 0 && edge.getY(i) > 0) edge.setZ(i, 0.107);
+  }
+  saddle.computeVertexNormals();
+  place(mullions, saddle, 0, FLOOR + 0.011, -0.61);
+  for (const v of [-0.604, -0.562, -0.52]) {
+    box(bands, 0, v, 2.01, 0.014, FLOOR + 0.022, FLOOR + 0.026);
+  }
+  const grip = new THREE.CatmullRomCurve3([
+    [0, -0.336, 0], [0, -0.336, 0.064], [0, -0.297, 0.104],
+    [0, 0, 0.112], [0, 0.297, 0.104], [0, 0.336, 0.064], [0, 0.336, 0],
+  ].map(p => new THREE.Vector3(...p)));
+  for (const side of [-1, 1]) {
+    const u = side * 0.503;
+    box(frames, side * 1.047, -0.65, 0.066, 0.2, FLOOR, top);
+    box(mullions, side * 1.049, -0.546, 0.026, 0.018, FLOOR, top);
+    box(mullions, u, -0.71, 0.984, 0.09, FLOOR + 0.036, top - 0.016);
+    // Fold the kick plate back under a fine bright edge. Match the
+    // lower rail on the neighbouring glazed entrance.
+    box(bands, u, -0.659, 0.951, 0.018, FLOOR + 0.056, FLOOR + 0.304);
+    box(mullions, u, -0.649, 0.953, 0.018, FLOOR + 0.297, FLOOR + 0.313);
+    const pull = side * 0.144, mid = FLOOR + 1.18;
+    place(frames, new THREE.TubeGeometry(grip, 18, 0.021, 8), pull, mid, -0.659);
+    for (const h of [mid - 0.336, mid + 0.336]) {
+      place(frames, new THREE.CylinderGeometry(0.058, 0.058, 0.018, 16)
+        .rotateX(Math.PI / 2), pull, h, -0.657);
+      place(mullions, new THREE.CylinderGeometry(0.038, 0.044, 0.012, 16)
+        .rotateX(Math.PI / 2), pull, h, -0.643);
+    }
+    // Set one small downlight over each leaf, flush with the soffit.
+    place(frames, new THREE.CylinderGeometry(0.104, 0.098, 0.022, 16), u, top + 0.085, -0.248);
+    place(light, new THREE.CylinderGeometry(0.073, 0.073, 0.008, 16), u, top + 0.072, -0.248);
+  }
+}
+
 // Vein-cut stone turns the corners behind the two outermost piers.
 // Carry the vertical joints straight past the gallery. The back of the
 // recessed panel bed meets the solid return at the edge of the glass.
@@ -133,28 +179,40 @@ function stoneScreen({ panels, trim, cuts }, x, z, turn, width, entrance, advanc
   const head = GALLERY - 1.26;
   box(trim, 0, -0.32, width - 0.04, 0.72, head, GALLERY);
   if (entrance) {
-    // The pair of pale doors at either end of the pool front sits
-    // inside the masonry. Splay both jambs back to the metal frame.
-    const opening = 2.48, leaf = 1.03, top = FLOOR + 2.68;
-    const cheek = (width - opening) / 2;
+    const opening = 2.48, cheek = (width - opening) / 2, top = FLOOR + 2.68;
+    const place = (parts, shape, u, y, v) =>
+      parts.add(shape, x + u * c + v * s, y, z - u * s + v * c, turn);
     for (const sign of [-1, 1]) {
       const u = sign * (width - cheek) / 2;
       box(trim, u, -0.41, cheek - 0.04, 0.88, FLOOR, FLOOR + 0.17);
-      box(panels, u, -0.4, cheek, 1, FLOOR + 0.17, head);
+      // Two full-height stone leaves on each cheek. Fold the arrises
+      // into the joint, keeping one continuous grain across both.
+      const base = FLOOR + 0.17;
+      const joint = [-cheek / 2, -0.03, -0.016, -0.006, 0.006, 0.016, 0.03, cheek / 2];
+      const slab = new THREE.BoxGeometry(cheek, head - base, 1, joint.length - 1);
+      const p = slab.attributes.position, tones = [];
+      for (let i = 0; i < p.count; i++) {
+        const offset = joint[Math.round((p.getX(i) / cheek + 0.5) * (joint.length - 1))];
+        p.setX(i, offset);
+        const groove = p.getZ(i) > 0 && Math.abs(offset) < 0.02;
+        const deep = Math.abs(offset) < 0.01;
+        if (groove) p.setZ(i, deep ? 0.472 : 0.493);
+        const tone = groove ? (deep ? 0.38 : 0.82) : 1;
+        tones.push(tone, tone, tone);
+      }
+      slab.setAttribute('color', new THREE.Float32BufferAttribute(tones, 3));
+      slab.computeVertexNormals();
+      place(panels, slab, u, (head + base) / 2, -0.4);
       const jamb = new THREE.BoxGeometry(0.21, head - FLOOR, 0.92);
       const pos = jamb.attributes.position;
       for (let i = 0; i < pos.count; i++) {
         if (pos.getZ(i) > 0) pos.setX(i, pos.getX(i) + sign * 0.18);
       }
       jamb.computeVertexNormals();
-      const centre = sign * (leaf + 0.105);
-      panels.add(jamb, x + centre * c - 0.38 * s, (head + FLOOR) / 2,
-        z - centre * s - 0.38 * c, turn);
-      box(entrance.mullions, sign * leaf / 2, -0.71, leaf - 0.034, 0.09, FLOOR + 0.04, top);
-      box(entrance.frames, sign * 0.12, -0.63, 0.042, 0.08, FLOOR + 0.84, FLOOR + 1.45);
+      place(panels, jamb, sign * 1.135, (head + FLOOR) / 2, -0.38);
     }
-    box(entrance.frames, 0, -0.81, opening, 0.15, FLOOR, head);
     box(panels, 0, -0.36, opening, 0.84, top + 0.09, head);
+    pairedExit(entrance, box, place, top);
   } else {
     box(trim, 0, -0.22, width - 0.04, 0.48, FLOOR, head);
     box(trim, 0, -0.19, width - 0.04, 0.5, FLOOR, FLOOR + 0.19);
