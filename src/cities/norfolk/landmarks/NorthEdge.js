@@ -3,7 +3,7 @@ import { boushCourt } from './BoushCourt.js';
 import { annexRoof, hotelRoof } from './CityHallDetails.js';
 import { collegeShops } from './CollegeShops.js';
 import { FRONTAGE } from '../materials.js';
-import { bellTower, churchyard } from './SaintPaulsChurch.js';
+import { bellTower, churchRoof, churchyard } from './SaintPaulsChurch.js';
 import { parishHall } from './ParishHall.js';
 import { granbyTazewell } from './GranbyTazewell.js';
 import { northFronts, wellsTheatre } from './NorthFronts.js';
@@ -125,7 +125,7 @@ export function northEdge(mass, bricks, decks, b, glass) {
       const spans = northFronts(mass, glass, outline, id, top, eaves, floors);
       ribbons(mass, outline, eaves, top, floors, span ?? Infinity, spans);
     } else if (id === 407401875) {
-      bellTower(mass, outline, top);
+      bellTower(mass, bricks, outline, eaves, top);
     } else {
       // Screen the raised plant rooms and finish their exposed caps.
       around(mass, outline, ({ length: w, band, panel }) => {
@@ -181,27 +181,8 @@ export function northEdge(mass, bricks, decks, b, glass) {
       break;
     }
     case 407401875: {
-      // Ridge along the nave, with the taller transept set across it.
-      const { rect } = wall(7);
       churchyard(mass, wall(7));
-      const gable = (l, r, near, far, ridge, across = false) => {
-        const x = (l + r) / 2, d = (near + far) / 2;
-        const crest = across ? rect(x - 0.05, x + 0.05, -near, -far) : rect(l, r, -d + 0.05, -d - 0.05);
-        mass.loft(rect(l, r, -near, -far), crest, eaves, ridge, slate, { cap: true });
-        // Thin triangular brick end walls just forward of the slate.
-        for (const sign of [-1, 1]) {
-          const a = sign < 0 ? l : r, b = sign < 0 ? near : far;
-          const end = (u, v) => across
-            ? rect(u, v, -b + 0.06, -b - 0.06) : rect(a - 0.06, a + 0.06, -u, -v);
-          const centre = across ? x : d;
-          mass.loft(across ? end(l, r) : end(near, far), end(centre - 0.04, centre + 0.04),
-            eaves, ridge - 0.18, brown, { cap: true });
-        }
-      };
-      gable(0.14, 4.61, 0.1, 8.77, 10.4);
-      gable(4.55, 16.1, 1.51, 7, 9.8);
-      gable(15.8, 32.1, -1.38, 9.6, 11.2);
-      gable(27.87, 36.77, -5.45, 13.6, 12.6, true);
+      churchRoof(mass, bricks, decks, wall(7), eaves);
       step(wall(7).rect(36.8, 41.7, 8.3, -2.1), 13.2, red);
       break;
     }

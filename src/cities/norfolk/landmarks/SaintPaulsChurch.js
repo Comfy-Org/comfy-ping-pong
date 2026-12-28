@@ -1,12 +1,68 @@
 import { FRONTAGE as t } from '../materials.js';
-import { around } from './StreetFront.js';
+import { around, brickFace, face } from './StreetFront.js';
+import { gableBrick } from './FreemasonJoinery.js';
 import { bar, fanlight, roundel } from './NorthTrim.js';
+import { roofSheets } from './parts.js';
+
+// Fit the raking trim to the actual roof ends. The west wall and
+// transept below are slightly skewed relative to the roof ridge.
+function churchGable(mass, bricks, f, eaves, rise) {
+  const x = f.length / 2, y = eaves + rise * 0.45;
+  gableBrick(bricks, f, x, x, eaves, rise, t.masonry[2], 0.08);
+  for (const s of [-1, 1]) {
+    const edge = u => f.rect(x + s * u - 0.13, x + s * u + 0.13, 0.29, -0.05);
+    mass.loft(edge(x), edge(0), eaves, eaves + rise, t.lintel, { cap: true, soffit: true });
+    bar(mass, f, x + s * x, eaves - 0.12, x, eaves + rise - 0.12, 0.071, 0.23, t.cornice);
+  }
+  f.band(-0.14, f.length + 0.14, eaves - 0.14, eaves + 0.04, 0.39, t.lintel, -0.06);
+  const r = rise * 0.112;
+  roundel(mass, f, x, y, r + 0.11, 0.155, t.lintel, 24);
+  roundel(mass, f, x, y, r, 0.17, t.recess, 24);
+  for (let i = -2; i <= 2; i++) {
+    const h = i * r / 3, half = Math.sqrt(r * r - h * h);
+    f.band(x - half, x + half, y + h - 0.026, y + h + 0.026, 0.209, t.cornice, 0.16);
+  }
+}
+
+// The transept crosses the nave at right angles. Use the same
+// eaves and ridge for the solid, the roof sheets and the end walls.
+export function churchRoof(mass, bricks, decks, { rect }, eaves) {
+  function gable(l, r, near, far, ridge, wing) {
+    const across = wing === 'transept', rise = ridge - eaves;
+    const x = (l + r) / 2, d = (near + far) / 2;
+    const base = rect(l, r, -near, -far);
+    const crest = half => across ? rect(x - half, x + half, -near, -far) : rect(l, r, -d + half, -d - half);
+    const peak = crest(0.05);
+    mass.loft(base, peak, eaves, ridge, t.slate, { cap: true });
+    mass.block(crest(0.16), { base: ridge - 0.094, top: ridge + 0.095, tone: t.slate, edges: false });
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      if (i % 2 === (across ? 1 : 0)) {
+        const run = Math.hypot(peak[i][0] - base[i][0], peak[i][1] - base[i][1]);
+        roofSheets(decks, [base[i], base[j], peak[j], peak[i]], eaves + 0.022,
+          0, 0.93, rise / run, t.windows[1]);
+      } else {
+        const f = face(mass, base[i], base[j]), mid = f.length / 2;
+        const end = w => f.rect(mid - w, mid + w, 0.06, -0.06);
+        mass.loft(end(mid), end(0.04), eaves, ridge - 0.18, t.masonry[2], { cap: true });
+        // Only the west end and the two transept ends face the yard.
+        if (across || (wing === 'west' && i === 3)) churchGable(mass, bricks, f, eaves, rise);
+      }
+    }
+  }
+  gable(0.14, 4.61, 0.1, 8.77, 10.4, 'west');
+  gable(4.55, 16.1, 1.51, 7, 9.8);
+  gable(15.8, 32.1, -1.38, 9.6, 11.2);
+  gable(27.87, 36.77, -5.45, 13.6, 12.6, 'transept');
+}
 
 // St Paul's own churchyard photographs show a traceried wheel on
 // the bell tower and another above the white pedimented west doors.
 function wheel(mass, f, x, y, r) {
   roundel(mass, f, x, y, r + 0.14, 0.176, t.lintel, 24);
   roundel(mass, f, x, y, r, 0.207, t.lancet, 24);
+  roundel(mass, f, x, y, r * 0.62, 0.219, t.precast, 24);
+  roundel(mass, f, x, y, r * 0.57, 0.231, t.lancet, 24);
   for (let i = 0; i < 10; i++) {
     const a = Math.PI * i / 5;
     bar(mass, f, x, y, x + r * Math.cos(a), y + r * Math.sin(a), 0.05, 0.24, t.lintel);
@@ -35,24 +91,30 @@ export function parishDoor(mass, f, west) {
     mass.loft(end(1.3), end(0.012), 3.82, 4.65, t.precast);
     for (const s of [-1, 1]) {
       bar(mass, f, x + s * 1.38, 3.78, x, 4.73, 0.126, 0.38, t.lintel);
-      bar(mass, f, x + s * 4.46, 7.42, x, 10.4, 0.138, 0.191, t.lintel);
     }
     wheel(mass, f, x, 5.99, 1.01);
-    roundel(mass, f, x, 8.77, 0.414, 0.149, t.lintel);
-    roundel(mass, f, x, 8.77, 0.308, 0.166, t.slate);
   } else {
+    roundel(mass, f, x, 3.83, 1.065, 0.105, t.lintel);
     roundel(mass, f, x, 3.83, 0.91, 0.121, t.lancet);
+    band(x - 1.06, x + 1.06, 3.41, 3.56, 0.23, t.lintel);
     fanlight(mass, f, x, 3.83, 0.91, t.lintel);
   }
 }
 
 // The broad sides have paired round-headed vents. Narrow returns
 // carry a single louvre. Recess the coping between raised merlons.
-export function bellTower(mass, outline, top) {
+export function bellTower(mass, bricks, outline, base, top) {
   around(mass, outline, (f, i) => {
     const { length: w, panel, band } = f;
+    brickFace(bricks, outline[i], outline[(i + 1) % outline.length], top, t.masonry[0], base, { rise: base });
     band(0, w, 9.47, 9.71, 0.153, t.masonry[0]);
+    band(0, w, 12.71, 12.82, 0.16, t.masonry[0]);
     band(0, w, 12.82, top, 0.24, t.masonry[2]);
+    const corbels = Math.round(w / 0.38);
+    for (let k = 0; k < corbels; k++) {
+      const u = (k + 0.5) * w / corbels;
+      band(u - 0.1, u + 0.1, 12.56, 12.71, 0.13, t.masonry[2]);
+    }
     band(0, w, top, top + 0.44, 0.13, t.masonry[0], -0.31);
     const n = w > 6 ? 6 : 4;
     for (let j = 0; j <= n; j++) {
@@ -63,11 +125,20 @@ export function bellTower(mass, outline, top) {
     }
     for (const x of w > 6 ? [w / 2 - 1.15, w / 2 + 1.15] : [w / 2]) {
       roundel(mass, f, x, 11.92, 0.687, 0.114, t.masonry[2]);
-      roundel(mass, f, x, 11.92, 0.577, 0.128, t.precast);
+      roundel(mass, f, x, 11.92, 0.577, 0.128, t.recess);
       panel(x - 0.592, x + 0.592, 10.27, 11.92, t.recess, 0.136);
-      for (let k = 0; k < 10; k++) {
-        const y = 10.31 + k * 0.188;
-        band(x - 0.572, x + 0.572, y, y + 0.112, 0.187, t.lintel, 0.118);
+      band(x - 0.73, x + 0.73, 10.14, 10.29, 0.244, t.precast);
+      for (const s of [-1, 1]) {
+        const u = x + s * 0.638;
+        band(u - 0.062, u + 0.062, 10.29, 11.92, 0.154, t.masonry[2]);
+        band(u - 0.11, u + 0.11, 11.82, 11.95, 0.208, t.precast);
+      }
+      // Shorten the slats to follow the inside of the round head.
+      for (let k = 0; k < 12; k++) {
+        const y = 10.31 + k * 0.181;
+        const half = Math.sqrt(0.577 ** 2 - Math.max(0, y + 0.112 - 11.92) ** 2);
+        const slat = d => f.rect(x - half, x + half, d, d - 0.05);
+        mass.loft(slat(0.225), slat(0.154), y, y + 0.112, t.lintel, { cap: true, soffit: true });
       }
     }
     // The rear face meets the transept roof.
