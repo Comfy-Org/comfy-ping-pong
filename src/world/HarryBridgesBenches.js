@@ -65,10 +65,12 @@ function cradle(batch,iron,x,strap=false){
 // passing through the flare. Last coordinate is the relief weight.
 const legSection=[[.59,1],[.88,.85],[1,.59],[1,.39],[1,.22,1],[1,-.22,1],
   [1,-.39],[1,-.59],[.88,-.85],[.59,-1],[-.63,-1],[-1,-.65],[-1,.65],[-.63,1]];
-// Flatten the top of the handhold and roll the edges into a narrower
-// underside. A shoulder below the edge breaks up the reflected light.
-const gripSection=[[0,1.17],[.57,1.08],[.92,.76],[1,.12],[.88,-.34],[.72,-.46],
-  [.56,-.93],[-.56,-.93],[-.72,-.46],[-.88,-.34],[-1,.12],[-.92,.76],[-.57,1.08]];
+// The grip broadens under the palm. Return its lip over a narrow
+// fluted web so the underside catches a second line of reflected light.
+const gripSide=[[.48,1.11],[.81,.90],[.97,.59],[1,.26],[.97,.06],
+  [.83,-.08],[.69,-.12],[.61,-.29],[.60,-.68],[.48,-.92]];
+const gripSection=[[0,1.17],...gripSide,[0,-1],
+  ...gripSide.slice().reverse().map(([u,v])=>[-u,v])];
 function casting(batch,mat,x,path,profile){
   let previous;
   for(const [i,[d,y,a,b,relief=0]] of path.entries()){
@@ -123,7 +125,8 @@ function armrest(batch,mat,stud,x,grips){
     const t=i*Math.PI/16;
     path.push([.118+.104*Math.cos(t),.524+.104*Math.sin(t),.024,.016]);
   }
-  path.push([.041,.634,.029,.016],[-.045,.638,.03,.016],[-.119,.639,.026,.015],
+  path.push([.088,.630,.026,.016],[.041,.634,.031,.017],
+    [-.012,.637,.033,.017],[-.064,.639,.031,.016],[-.119,.639,.026,.015],
     [-.139,.636,.025,.016],[-.153,.629,.024,.016],[-.163,.621,.024,.016],
     ...socket(backMount).reverse());
   const start=batch.parts.get(mat).length/3;
@@ -213,12 +216,14 @@ function footPlate(batch,iron,polished,x,d){
 }
 
 // Estimated tubular tie with collars at the three slat supports.
-function stretcher(batch,iron){
+function stretcher(batch,iron,polished){
   const end=feet[1];
   const profile=[[.036,.035],[.042,.032],[.046,.027],
     [end-.088,.027],[end-.080,.031],[end-.075,.031],[end-.071,.028],
-    [end-.055,.028],[end-.043,.036],[end+.033,.036],
-    [end+.039,.030],[end+.039,.019],[end+.043,.015]];
+    [end-.055,.028],[end-.043,.036],[end+.031,.036],
+    // Turn a raised ring around a recessed seat for the end nut.
+    [end+.035,.039],[end+.041,.039],[end+.044,.035],
+    [end+.044,.027],[end+.039,.024],[end+.039,.012]];
   const sections=[...profile.slice().reverse().map(([x,r])=>[-x,r]),...profile];
   let prev;
   for(const [x,r] of sections){
@@ -233,6 +238,22 @@ function stretcher(batch,iron){
       if(x===profile.at(-1)[0])batch.triangle(iron,[x,.374,-.04],ring[i],ring[j]);
     }
     prev=ring;
+  }
+  // Keep the flats parallel across the aisle. The chamfer and small
+  // central pin pick up the same light as the board fasteners.
+  for(const side of [-1,1]){
+    const hex=(inset,r)=>Array.from({length:6},(_,i)=>{
+      const t=i*Math.PI/3;
+      return [side*(end+inset),.374+r*Math.cos(t),-.04+r*Math.sin(t)];
+    });
+    const base=hex(.038,.018),rim=hex(.047,.018),face=hex(.050,.014),pin=hex(.050,.006);
+    for(let i=0;i<6;i++){
+      const j=(i+1)%6;
+      batch.quad(iron,base[i],base[j],rim[j],rim[i]);
+      batch.quad(polished,rim[i],rim[j],face[j],face[i]);
+      batch.quad(iron,face[i],face[j],pin[j],pin[i]);
+      batch.triangle(polished,pin[i],pin[j],[side*(end+.052),.374,-.04]);
+    }
   }
 }
 
@@ -284,7 +305,7 @@ function bench(batch,wood,iron,polished,grips){
     board(batch,wood,i,d,y,angle,saddle);
     if(!saddle)fixings(batch,iron,polished,d,y,angle,.016,supports);
   }
-  stretcher(batch,iron);
+  stretcher(batch,iron,polished);
   cradle(batch,iron,0,true);
   for(const x of feet){
     for(const d of pads)benchLeg(batch,iron,polished,x,d);
@@ -392,12 +413,16 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
       rail = min(rail,min(railDistance(p,nose,bend),railDistance(p,bend,shoe)));
       float softness = .009+.043*max(0.,.635-seat.y)+min(.04,.5*fwidth(rail));
       float armShade = (1.-smoothstep(.026-softness,.026+softness,rail))*(1.-smoothstep(.47,.58,seat.y));
-      float edge = smoothstep(.930,.94,abs(seat.x));
+      float edge = smoothstep(.934,.94,abs(seat.x));
       // Vary the ring centre from board to board. Fade the grain
       // before it reaches pixel scale along the length of the row.
-      float radius=length(4.*vSection.yx+vec2(.26,.09-.13*vFinish.g));
-      float rings=sin(380.*radius)*(1.-smoothstep(.003,.012,fwidth(radius)));
-      diffuseColor.rgb *= 1.+edge*.22*rings;
+      // Bow the growth rings across the cut face. Vary their pitch
+      // without adding a lengthwise stripe to the top of the slat.
+      vec2 cut=vSection.yx+vec2(.033+.039*vFinish.r,.055-.085*vFinish.g);
+      float radius=length(cut)+.00065*sin(170.*cut.y);
+      float phase=radius*(1420.+310.*vFinish.b);
+      float rings=sin(phase+.48*sin(phase*.41))*(1.-smoothstep(1.,3.,fwidth(phase)));
+      diffuseColor.rgb *= 1.+edge*.24*rings;
       // Recess the rim of each exposed fixing into the timber. Fade
       // subpixel contact rings before they shimmer down the row.
       float head=length(vec2(lateral,vSection.x));
@@ -414,7 +439,12 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
       float tie=(1.-smoothstep(.032,.14,abs(seat.z+.04)))
         *(1.-smoothstep(.75,.84,abs(seat.x)));
       float underside=max(.55*bearing,.41*tie);
-      float shade=mix(max(.67*contact,.37*rim)+.24*arm+.17*bendShade,underside,vRear);
+      // The narrow shadow from the washer falls away from the sun.
+      float studX=abs(seat.x)<.38 ? 0. : sign(seat.x)*${feet[1]};
+      vec2 delta=vec2(seat.x-studX,vSection.x)-.004*benchThrow;
+      float stud=vSection.z*(1.-smoothstep(.006,.015,length(delta)))
+        *(1.-smoothstep(.005,.022,fwidth(head)));
+      float shade=mix(max(.67*contact,.32*rim+.35*stud)+.24*arm+.17*bendShade,underside,vRear);
       diffuseColor.rgb *= vFinish*(1.-shade)*(1.-.55*armShade*(1.-vRear))*(1.-.24*edge)
         *(1.-.39*groove)*(1.+.32*vRear);
     `);
@@ -442,7 +472,9 @@ export function buildPlazaBenches(batch,parent,solid,sites,plazaAngle){
       // Grazing light picks out the cast shoulders and the rolled
       // termination of the two uprights on the track side.
       float upright=smoothstep(.42,.53,y)*(1.-smoothstep(-.26,-.21,position.z));
-      vCastLight=foot*seat*socket*(1.+.42*crown+upright*(.26+.65*ridge));
+      float rim=smoothstep(.54,.61,y)*(1.-smoothstep(.65,.68,y))
+        *smoothstep(-.17,-.11,position.z)*smoothstep(.68,.98,abs(normal.x));
+      vCastLight=foot*seat*socket*(1.+.42*crown+.34*rim+upright*(.26+.65*ridge));
     `);
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <opaque_fragment>',`
       outgoingLight*=vCastLight;
@@ -487,11 +519,11 @@ function benchShade(batch,sites,throwPerMetre){
   const tile=project(layers);
   const ctx=tile.getContext('2d');
   const penumbra=document.createElement('canvas');
-  penumbra.width=tile.width/4;penumbra.height=tile.height/4;
+  penumbra.width=tile.width/3;penumbra.height=tile.height/3;
   const blur=penumbra.getContext('2d');
   blur.imageSmoothingQuality='high';
   blur.drawImage(tile,0,0,penumbra.width,penumbra.height);
-  ctx.globalAlpha=.79;
+  ctx.globalAlpha=.67;
   ctx.drawImage(penumbra,0,0,tile.width,tile.height);
   ctx.globalAlpha=1;
   ctx.globalCompositeOperation='lighten';
@@ -520,8 +552,10 @@ function benchShade(batch,sites,throwPerMetre){
   for(const u of feet)for(const v of pads){
     // The foot blocks ambient light directly underneath. Its leg
     // leaves a tapering penumbra in the direction of the sun projection.
-    pool(u,v,.184,.145,.32);
-    pool(u,v,.111,.093,.54);
+    pool(u,v,.19,.152,.26);
+    pool(u,v,.10,.086,.46);
+    // Distinct lobes where the two anchor ears meet the paving.
+    for(const side of [-1,1])pool(u+side*.046,v,.049,.065,.55);
     // Match the splay at the ankle, tightening the shadow near the
     // floor and softening it as it runs up to the leg socket.
     for(const [inset,h,rx,rz,rib=0] of ankle){
@@ -530,8 +564,8 @@ function benchShade(batch,sites,throwPerMetre){
     }
     // Let the chamfered sole throw a short directional shadow
     // before blending into the softer occlusion around the shoe.
-    for(const [spread,h,alpha] of [[.046,.021,.20],[.030,.017,.31],[.019,.012,.48],
-      [.011,.008,.69],[.005,0,.95]]){
+    for(const [spread,h,alpha] of [[.042,.021,.19],[.026,.017,.35],[.016,.012,.57],
+      [.009,.008,.76],[.004,0,.97]]){
       ctx.fillStyle=`rgba(255,0,0,${alpha})`;
       ctx.beginPath();
       // Keep the dark core tight to the chamfered sole. Use the same
