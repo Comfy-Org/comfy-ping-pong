@@ -2,7 +2,10 @@ import { FRONTAGE } from '../materials.js';
 import { around, balcony, brickFace, face, lights, sash } from './StreetFront.js';
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
-import { baseWindow, brickHead, dormerHead, endBay, endPortal, mansardSeams, towerWindow } from './BelmontTrim.js';
+import {
+  baseWindow, brickHead, crownBrackets, dormerHead, endBay, endPortal, mansardSeams,
+  towerWindow, yarmouthHood, yarmouthReturn,
+} from './BelmontTrim.js';
 import { westWall } from './WestFront.js';
 
 const { masonry, stationBrick, bronze, cornice, slate, recess, roofs, lintel, precast } = FRONTAGE;
@@ -95,6 +98,7 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
     if (w < 3) return;
     const end = i === 5 || i === 7;
     if (end) endPortal(glass, f);
+    if (i === 7) yarmouthHood(mass, f);
     const count = i === 2 ? 24 : 6;
     for (let j = 0; j < count; j++) {
       const centre = (j + 0.5) * w / count;
@@ -185,11 +189,7 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
     f.band(l, r, height + 0.12, height + 1.22, 0.18, buff, -0.68);
     f.band(l, r, height + 0.38, height + 0.53, 0.33, lintel);
     f.band(l - 0.43, r + 0.43, height + 1.22, height + 1.55, 0.68, lintel, -0.8);
-    for (let x = l + 0.5; x < r; x += 1.42) {
-      const corbel = d => f.rect(x - 0.14, x + 0.14, d, 0.16);
-      mass.loft(corbel(0.29), corbel(0.56), height + 0.53, height + 1.08, lintel);
-      f.band(x - 0.18, x + 0.18, height + 1.08, height + 1.22, 0.61, precast, 0.16);
-    }
+    crownBrackets(mass, f, l, r, height);
   }
   // Break the long parapet into paired high caps with a lower link.
   for (const [l, r, depth, rise] of [[0, 8, 0, 0.61], [8, 10, 0.78, 1.59],
@@ -201,5 +201,6 @@ export function belmont(mass, bricks, { ring, top, id }, glass, decks) {
   const east = wall(4);
   mansard(mass, glass, east, east.length - 11.28, east.length - 0.23, height, top);
   mansard(mass, glass, wall(0), 0.23, 11.28, height, top);
+  yarmouthReturn(mass, wall(6), height);
   for (const x of [28, 57, 88]) plantScreen(mass, decks, wall(6).rect(x, x + 7, -9.4, -14.6), height, 1.55);
 }

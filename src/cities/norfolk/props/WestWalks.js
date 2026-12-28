@@ -46,7 +46,11 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   for (const [i, depth] of [[5, 2.76], [7, 5.22]]) {
     const { point, length } = edgeFrame(belmont[i], belmont[(i + 1) % belmont.length]);
     const x = length / 2;
-    panels(downtown, [point(x, 0.18), point(x, depth)], 2.45);
+    const start = point(x, 0.18), end = point(x, depth);
+    if (i === 7) {
+      const entry = edgeFrame(start, end);
+      landings.push({ at: entry.point, length: entry.length, width: 2.45 });
+    } else panels(downtown, [start, end], 2.45);
     for (const s of [-1, 1]) gardens.bed(point(x + s * 1.91, 1.03), point(x + s * 8.52, 1.03));
   }
 
@@ -82,7 +86,18 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     return curbs;
   }
   const yorkEnd = road(20587631);
-  run(yorkEnd, [yorkEnd.pts[3], yorkEnd.pts[4]]);
+  const [belmontCurb] = run(yorkEnd, [yorkEnd.pts[3], yorkEnd.pts[4]]);
+  // Only the Belmont bank lies inside the western limit. Fill the
+  // tapered verge up to the curb, stopping at the two crossing ramps.
+  const [near, far] = belmontCurb.stations;
+  clay.shape([belmont[7], belmont[0], far(0), near(0)]);
+  paving.gutter(belmontCurb);
+  // The mapped walk turns away from the wall towards York. Mitre the
+  // two files of flags around the bend and meet the entry sill flush.
+  const belmontWalk = paths.get(400602404);
+  const first = downtown.length;
+  panels(downtown, belmontWalk.pts.slice(-7), belmontWalk.width);
+  for (const run of downtown.slice(first)) run.promenade = true;
   run(freemason, [[-415, 272.78], f[2], f[3], [-452.5, 273.8]]);
   const terrace = [[-460.5, 276.74], [-499.5, 295.56]];
   const rowCurbs = run(freemason, terrace);

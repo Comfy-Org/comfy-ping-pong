@@ -102,6 +102,56 @@ export function endPortal(glass, f) {
   }
 }
 
+// The Yarmouth doors open onto a deeper apron. Spring the two brackets
+// from the stone jambs so the shelter needs no posts on the approach.
+export function yarmouthHood(mass, { length, band, rect, panel }) {
+  const x = length / 2;
+  for (const s of [-1, 1]) {
+    const a = x + s * 0.91;
+    const knee = (w, d) => rect(a - w, a + w, d, 0.19);
+    band(a - 0.12, a + 0.12, 2.29, 2.41, 0.39, t.precast, 0.18);
+    mass.loft(knee(0.087, 0.32), knee(0.117, 1.17), 2.41, 2.78, t.lintel, { soffit: true });
+    band(a - 0.144, a + 0.144, 2.78, 2.86, 1.32, t.precast, 0.33);
+    const u = x + s * 0.39;
+    panel(u - 0.021, u + 0.021, 2.39, 2.84, t.bronze, 0.128);
+    band(u - 0.15, u + 0.15, 2.814, 2.86, 1.19, t.shop, 0.96);
+  }
+  band(x - 1.21, x + 1.21, 2.85, 2.97, 1.51, t.lintel, 0.63);
+  band(x - 1.31, x + 1.31, 2.97, 3.05, 1.61, t.bronze);
+  // The side hips cut the outer seams short. Keep the flashing below
+  // the second-storey sills and close the underside over the lintel.
+  mass.loft(rect(x - 1.28, x + 1.28, 1.58, 0), rect(x - 0.69, x + 0.69, 0.12, 0),
+    3.05, 3.57, t.slate, { cap: true, soffit: true });
+  for (let i = -3; i <= 3; i++) {
+    const u = x + i * 0.32, rise = Math.min(1, (1.28 - Math.abs(i * 0.32)) / 0.59);
+    const fold = d => rect(u - 0.016, u + 0.016, d + 0.047, d - 0.024);
+    mass.loft(fold(1.58), fold(1.58 - rise * 1.46), 3.05, 3.05 + rise * 0.52, t.bronze);
+  }
+  band(x - 0.73, x + 0.73, 3.54, 3.62, 0.18, t.bronze);
+}
+
+// Turn the high stone crown around the Yarmouth corner to the first
+// York pier. Step down to a low coping above the adjoining pale bays.
+export function yarmouthReturn(mass, f, h) {
+  const { length, band } = f;
+  const pitch = length / Math.round(length / 4.35);
+  const pier = length - 2 * pitch, end = pier - 6 * pitch;
+  band(end, pier, h - 0.16, h + 0.41, 0.13, t.lintel, -0.36);
+  band(end - 0.09, pier, h + 0.41, h + 0.52, 0.22, t.precast, -0.47);
+  band(pier, length - 0.62, h - 0.12, h + 1.22, 0.18, t.masonry[3], -0.68);
+  band(pier - 0.19, length, h + 0.38, h + 0.53, 0.33, t.lintel, -0.06);
+  band(pier - 0.33, length - 0.8, h + 1.22, h + 1.55, 0.68, t.lintel, -0.8);
+  crownBrackets(mass, f, pier, length, h);
+}
+
+export function crownBrackets(mass, { rect, band }, l, r, h) {
+  for (let x = l + 0.5; x < r; x += 1.42) {
+    const corbel = d => rect(x - 0.14, x + 0.14, d, 0.16);
+    mass.loft(corbel(0.29), corbel(0.56), h + 0.53, h + 1.08, t.lintel);
+    band(x - 0.18, x + 0.18, h + 1.08, h + 1.22, 0.61, t.precast, 0.16);
+  }
+}
+
 // Rolled caps over tall paired casements. The arch flattens at the
 // crown and continues back into the pitch to close the dormer cheeks.
 export function dormerHead(mass, glass, f, y) {
