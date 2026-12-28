@@ -1,5 +1,39 @@
 import * as THREE from 'three';
 
+// Two scraper panels per door pair. The pool trays sit on the raised
+// vestibule floor, the side trays fit the existing recesses in the fan.
+function scraper({ facade, fins, metal }, at, angle, half, back, floor) {
+  const rail = (u, d, w, depth) =>
+    metal.box(w, 0.006, depth, ...at(u, floor + 0.006, back + d), angle);
+  facade.frames.box(2 * half, 0.006, 1.24, ...at(0, floor, back + 0.62), angle);
+  const tread = new THREE.PlaneGeometry(2 * half - 0.08, 0.052).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 14; i++) {
+    fins.add(tread.clone(), ...at(0, floor + 0.009, back + 0.087 + i * 0.082), angle);
+  }
+  for (const u of [-half + 0.019, 0, half - 0.019]) rail(u, 0.62, 0.038, 1.16);
+  for (const d of [0.02, 1.22]) rail(0, d, 2 * half, 0.04);
+}
+
+// Flush curved slot in the last course. Each pair of door bays drains
+// to a slotted cover centred on the intervening radial joint.
+function fanDrain(joints, flag, d, length, pairs) {
+  for (let i = 1; i < pairs; i += 2) {
+    const mid = i / pairs;
+    const at = (u, v) => flag(mid + u / length, d + v);
+    const cover = [[-0.29, -0.12], [0.29, -0.12], [0.29, 0.12], [-0.29, 0.12]];
+    joints.ribbon([...cover, cover[0]].map(([u, v]) => at(u, v)), 0.027, false);
+    for (let j = -5; j <= 5; j++) {
+      const u = j * 0.049;
+      joints.ribbon([at(u, -0.081), at(u, 0.081)], 0.026, false);
+    }
+    for (const side of [-1, 1]) {
+      const run = Array.from({ length: 5 }, (_, j) =>
+        at(side * (0.29 + j * (length / pairs - 0.29) / 4), 0));
+      joints.ribbon(run, 0.042, false);
+    }
+  }
+}
+
 // Local +Z faces the plaza. The fascia and apron follow the drum, but
 // each pair of doors is flat and set on its own chord of the circle.
 export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
@@ -46,7 +80,7 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   }
 
   // The lobby floor returns to the inner door line, with darker metal
-  // thresholds. All raised surfaces end inside the mapped drum.
+  // thresholds inside the mapped drum.
   sweep(decks, -4.03 - inset, -0.28 - inset, 0.016, 0.018);
   sweep(frames, -3.91 - inset, -3.38 - inset, 0.034, 0.01);
 
@@ -81,19 +115,37 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   // Spread the stone fan to the ends of the adjacent sills.
   // Follow the same radial cuts through each course to the doors.
   const reach = pool ? 8.6 : 5.5;
-  const flag = (u, d) => {
+  const angleAt = d => {
     const spread = pool ? (span - opening) * Math.min(1, d / 1.65) : 0;
-    return point(turn + (u - 0.5) * (opening + spread + 0.008 * Math.max(0, d - 0.63)), d);
+    return opening + spread + 0.008 * Math.max(0, d - 0.63);
   };
+  const flag = (u, d) => point(turn + (u - 0.5) * angleAt(d), d);
   const arc = d => Array.from({ length: pairs * 4 + 1 }, (_, i) => flag(i / (pairs * 4), d));
   const courses = pool ? [1.65, 3.32, 4.99, 6.66] : [1.65, 3.08, 4.51];
   const stops = [0, 0.63, ...courses, reach];
   const ray = u => stops.map(d => flag(u, d));
   apron.shape([...arc(0), ...ray(1).slice(1, -1), ...arc(reach).reverse(), ...ray(0).slice(1, -1).reverse()]);
-  for (const d of courses) joints.ribbon(arc(d), 0.026);
-  joints.ribbon(arc(reach - 0.26), 0.12);
+  if (pool) {
+    // Fill the two tapered returns below the angled sidelights. Carry
+    // the gallery sill joint to the first radial cut on either side.
+    for (const side of [-1, 1]) {
+      const u = (side + 1) / 2;
+      const sill = d => point(turn + side * span / 2, d);
+      apron.shape([sill(0), sill(0.63), flag(u, courses[0]), flag(u, 0.63), flag(u, 0)]);
+      joints.ribbon([sill(0.57), flag(u, 0.57)], 0.04, false);
+    }
+  }
+  for (const d of courses) joints.ribbon(arc(d), 0.026, false);
+  const drain = reach - 0.26;
+  fanDrain(joints, flag, drain, (radius + drain) * angleAt(drain), pairs);
   for (let i = 0; i <= pairs; i++) {
-    joints.ribbon(ray(i / pairs), 0.034, false);
+    const cut = ray(i / pairs);
+    if (i % 2) {
+      // Stop either side of the grille, leaving its slots open.
+      joints.ribbon([...cut.slice(0, -1), flag(i / pairs, drain - 0.12)], 0.034, false);
+      joints.ribbon([flag(i / pairs, drain + 0.12), cut.at(-1)], 0.034, false);
+    } else joints.ribbon(cut, 0.034, false);
+    if (i < pairs) joints.ribbon(ray((i + 0.5) / pairs).slice(2), 0.016, false);
     const a = edge + i * pitch;
     const [x, z] = point(a, -inset - 0.18);
     // The centre and two end posts carry the gallery grid. The
@@ -132,27 +184,13 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
     for (const y of [2.614, 3.074]) box(metal, 0, y, -0.086, w - 0.114, 0.022, 0.064);
     box(metal, 0, 0.015, -0.19, w, 0.047, 0.31);
     box(fins, 0, 0.05, -0.257, 0.107, 2.44, 0.15);
-    const m = leaf - 0.12;
+    scraper(parts, at, a, leaf - 0.12, pool ? -0.05 : inset + 0.2, pool ? 0.032 : 0);
     if (pool) {
-      // Set the paired scraper grilles into the existing vestibule
-      // mats. Only the top of each tread shows above the bronze tray.
-      box(frames, 0, 0.032, 0.52, 2 * m, 0.006, 1.24);
-      const tread = new THREE.PlaneGeometry(2 * m - 0.08, 0.052).rotateX(-Math.PI / 2);
-      for (let i = 0; i < 14; i++) fins.add(tread.clone(), ...at(0, 0.041, 0.008 + i * 0.082), a);
-      for (const u of [-m + 0.019, 0, m - 0.019]) box(metal, u, 0.038, 0.54, 0.038, 0.006, 1.2);
-      box(metal, 0, 0.038, 1.12, 2 * m, 0.006, 0.04);
-
       // One annular downlight per door chord in the deep timber soffit.
       const lamp = at(0, 3.103, 0.59);
       fins.add(new THREE.CylinderGeometry(0.15, 0.14, 0.04, 16), ...lamp);
       metal.add(new THREE.CylinderGeometry(0.13, 0.12, 0.013, 16), ...at(0, 3.079, 0.59));
       light.add(new THREE.CylinderGeometry(0.099, 0.099, 0.006, 16), ...at(0, 3.071, 0.59));
-    } else {
-      const mat = [[-m, 0.19], [m, 0.19], [m, 1.45], [-m, 1.45]];
-      joints.shape(mat.map(([u, d]) => {
-        const [x, , z] = at(u, 0, d + inset);
-        return [x, z];
-      }));
     }
     for (const side of [-1, 1]) {
       const centre = side * leaf / 2;
