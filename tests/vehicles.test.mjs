@@ -2337,8 +2337,9 @@ test('on a bus’s nose the headlamps stand off the bumper, the bumper off the l
 });
 
 // (A bus's rear plate was inside its rear bumper: a slab 12 mm behind the tail, in a bumper whose face is 40 mm behind it. Only
-// the top two centimetres of the plate, which stood above the bumper, could be seen.)
-test('a bus’s rear plate stands on the face of its rear bumper: all of it is seen from behind, close to and from the middle distance, and the bumper is behind it by more than the depth buffer’s step', () => {
+// the top two centimetres of the plate, which stood above the bumper, could be seen. And from far off the bus had no plate:
+// once it could be seen, it went out as the bus passed 80 m.)
+test('a bus’s rear plate stands on the face of its rear bumper: all of it is seen from behind at every distance, and the bumper is behind it by more than the depth buffer’s step', () => {
   const k = KINDS.bus, B = -k.L / 2;
   const car = makeCar(0, { kind: 'bus' });
   car.obj.updateMatrixWorld(true);
@@ -2348,11 +2349,11 @@ test('a bus’s rear plate stands on the face of its rear bumper: all of it is s
     return Boolean(c) && Math.abs(c.getX(i) - want.r) < 1e-3 && Math.abs(c.getY(i) - want.g) < 1e-3 && Math.abs(c.getZ(i) - want.b) < 1e-3;
   };
   const blank = '#ecebe4', dark = '#17181a';
-  for (const level of [0, 1]) {
+  for (const level of [0, 1, 2]) {
     const all = drawn(car, level).filter((mesh) => mesh.name && mesh.geometry.attributes.color);
-    const trim = all.find((mesh) => mesh.name.split(':')[0] === 'trim');
+    const skin = all.find((mesh) => mesh.name.split(':')[0] === (level === 2 ? 'hull' : 'trim'));
     // The plate and the bumper, by their colours at the foot of the tail.
-    const behind = (color) => new Box3().setFromPoints(tinted(trim, color).filter((p) => p.z < B + 0.1 && p.y < 0.7));
+    const behind = (color) => new Box3().setFromPoints(tinted(skin, color).filter((p) => p.z < B + 0.1 && p.y < 0.7));
     const plate = behind(blank), bumper = behind(dark);
     assert.ok(!plate.isEmpty() && !bumper.isEmpty(), `level ${level}: a plate, ${!plate.isEmpty()}; a bumper, ${!bumper.isEmpty()}`);
     // It is a plate's size, in the middle, and all of it is on the bumper: a centimetre or more inside the bumper's edges.
@@ -2361,7 +2362,9 @@ test('a bus’s rear plate stands on the face of its rear bumper: all of it is s
     assert.ok(plate.min.y > bumper.min.y + 0.01 && plate.max.y < bumper.max.y - 0.01 && plate.min.x > bumper.min.x + 0.01 && plate.max.x < bumper.max.x - 0.01,
       `level ${level}: the plate from ${plate.min.y.toFixed(4)} to ${plate.max.y.toFixed(4)} up, the bumper from ${bumper.min.y.toFixed(4)} to ${bumper.max.y.toFixed(4)}`);
     // From behind the plate is what is seen all over it, and the bumper's face is next: more than 12 mm behind it, where the depth
-    // buffer's steps are up to 8 mm from the middle distance.
+    // buffer's steps are up to 8 mm from the middle distance; and from far off more than 45 mm, where they are 12 mm at 100 m
+    // and 48 mm at 200 m. (And no more than it needs: a plate is a thin thing where it can be seen to be.)
+    const least = [0.012, 0.012, 0.045][level], most = [0.02, 0.02, 0.06][level];
     const tail = all.map((mesh) => facesOf(mesh, (points) => points.every((p) => p.z < B + 0.3 && p.y < 0.8)));
     let places = 0;
     for (let x = plate.min.x + 0.008; x < plate.max.x - 0.005; x += 0.012) for (let y = plate.min.y + 0.008; y < plate.max.y - 0.005; y += 0.01) {
@@ -2370,7 +2373,7 @@ test('a bus’s rear plate stands on the face of its rear bumper: all of it is s
       const [first, next] = ray.intersectObjects(tail, false), at = `level ${level}, ${x.toFixed(3)} across and ${y.toFixed(3)} up`;
       assert.ok(first && same(first, blank), `${at}: first is ${first?.object.name}, ${((first?.point.z - B) * -1000).toFixed(1)} mm behind the tail`);
       assert.ok(next && same(next, dark), `${at}: behind the plate is ${next?.object.name}`);
-      assert.ok(next.distance - first.distance > 0.012, `${at}: the plate is ${((next.distance - first.distance) * 1000).toFixed(2)} mm out past the bumper`);
+      assert.ok(next.distance - first.distance > least && next.distance - first.distance < most, `${at}: the plate is ${((next.distance - first.distance) * 1000).toFixed(2)} mm out past the bumper`);
       places++;
     }
     assert.ok(places > 300, `level ${level}: ${places} places`);

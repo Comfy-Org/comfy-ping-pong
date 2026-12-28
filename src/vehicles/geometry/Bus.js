@@ -33,6 +33,13 @@ const DISPLAY_LIFT = [0, 0.009, 0];
  * backs and not 4. From far off all of it is as it is close to.)
  */
 const NOSE_LIFT = { panel: [0, 0.002, 0], bumper: [0, 0.009, 0], lamp: [0, 0.011, 0], back: [0, 0.008, 0] };
+/**
+ * The rear plate stands on the face of the rear bumper: close to and from the middle distance its face is 13.5 mm out
+ * past the bumper's. From far off the depth buffer's steps are centimetres (12 mm at 100 m, 48 mm at 200 m), and a light
+ * plate that near a dark bumper would flicker into it: there the plate is this much thicker, outwards, so that its face is
+ * 50 mm out, as the glass is off its panels (PROUD).
+ */
+const PLATE_LIFT = [0, 0, 0.0365];
 
 /**
  * A bus's doors, on its kerb side: each from its rear edge to its front, along the bus. A door's frame stands
@@ -333,8 +340,10 @@ export function buildBus(k, level = 0) {
   (far ? bulk : trim).push(block(W * 0.8, 0.9, 0.02, 0, 1.25, B - 0.012, '#4a4d51')); // engine grille
   for (let j = 0; j < 6; j++) fine.push(block(W * 0.78, 0.02, 0.02, 0, 0.88 + j * 0.15, B - 0.025, '#2b2d30'));
   // A blank plate on the face of the rear bumper: in the middle of it, and 13 mm out past it, as a box truck's is on its
-  // front bumper. (Its face was 20 mm inside the bumper, and it stood 3 cm higher: only its top edge showed.)
-  trim.push(block(0.31, 0.155, 0.015, 0, k.clr + 0.12, B - 0.046, '#ecebe4'));
+  // front bumper. (Its face was 20 mm inside the bumper, and it stood 3 cm higher: only its top edge showed.) It is in the
+  // far hull as well, or it would go out as the bus passed 80 m; and it is thicker there (PLATE_LIFT).
+  const thicker = PLATE_LIFT[level];
+  (far ? bulk : trim).push(block(0.31, 0.155, 0.015 + thicker, 0, k.clr + 0.12, B - 0.046 - thicker / 2, '#ecebe4'));
 
   // Folded bike rack on the nose: two trays and the arm.
   const bx = F + 0.16;
