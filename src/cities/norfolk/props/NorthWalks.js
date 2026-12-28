@@ -286,14 +286,13 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   apron(spine, shops, 5.5);
   apron(west, [stop, ...w.slice(4)], 4.5);
   apron(east, [e[0], e[1], row[0]], 4.5);
-  // The opposite curb follows the school loading bays in GranbyStreet.
-  curb(spine, [endShop, startShop], 1);
+  // Both curb lines are fitted to their respective bays in GranbyStreet.
   // Continue the lane pair beyond the core marking pass, ending
   // short of both the College turn and the skew Tazewell crossing.
   for (const side of [-1, 1]) {
     const line = offset => [block.point(5.2, offset * side), block.point(block.length - 3.85, offset * side)];
     yellow.ribbon(line(0.135), 0.115, false);
-    white.ribbon(line(spine.width / 2 - 0.32), 0.14, false);
+    white.ribbon(line(spine.width / 2 - (side < 0 ? 0.55 : 0.32)), 0.14, false);
   }
   // GranbyStreet fits the next run to the two offset Brooke ramps.
   curb(west, [stop, [-178.4, 520]]);
@@ -307,7 +306,7 @@ export function northWalks(plan, { downtown, borders, brick, grass, crossingBed,
   pave([arts[0], [-151.5, 520.62]]);
   shop([[-159.64, 529.68], [-151.5, 530.28]]);
   pave(path(613609610).slice(0, 3));
-  pave([[-173.06, 452], [-172.84, 511.9], path(1492977167).at(-1)]);
+  pave([[-172.9, 496.57], [-172.84, 511.9], path(1492977167).at(-1)]);
   // The west shop walk follows the recessed kerb in civicWalk.
   pave(path(1217203290));
   // Only trim pavement inside the staggered junction. The straight
