@@ -566,7 +566,7 @@ export const pier17MedianPalms=islands.map(d=>xy([-638,outbound(-638)+d]));
 // The inland walk shares its centreline with Pier 19. Carry its
 // stone section into the deeper concrete gutter at Green Street.
 // Only the visible paving changes. The surveyed walk stays in place.
-function inlandApproach(batch,ground,wall,m,concrete,roads,start){
+function inlandApproach(batch,ground,wall,m,concrete,roads,start,paveLanes){
   const axis=wall(xy([start,west(start)]),xy([trackSouth,west(trackSouth)]));
   const paving=promenadePaving(concrete,axis);
   const cycle=roads.clone();
@@ -607,8 +607,21 @@ function inlandApproach(batch,ground,wall,m,concrete,roads,start){
   }
   const stripe=(u,d)=>xy([u,west(u)+d]);
   batch.strip(m.white,[stripe(start,3.81),stripe(paintEnd,3.81)],.095,-.069);
-  for(let u=start+5;u+3<=paintEnd;u+=12)
-    batch.strip(m.white,[stripe(u,7.25),stripe(u+3,7.25)],.12,-.065);
+  // Fit the landward carriageway crown between the cycle strip
+  // and the striped shoulder, flattening into both adjoining streets.
+  const stops=new Set([start,trackNorth,-654,-640,-627,-603,paintEnd,-585]);
+  const lanes=u=>{
+    const gain=THREE.MathUtils.smoothstep(u,trackNorth,-654)*(1-THREE.MathUtils.smoothstep(u,-603,-585));
+    const outer=west(u)+4.12,median=outbound(u)-7.95;
+    const middle=west(u)+7.25;
+    const shoulder=median-THREE.MathUtils.lerp(.46,1.79,THREE.MathUtils.smoothstep(u,-654,-627));
+    const at=(v,y)=>point(u,v,-.09+y);
+    const lift=gain*.061;
+    return [at(outer,0),at(outer+.28,.07*lift),at(middle-.06,lift),
+      at(middle+.06,lift),at(shoulder-.055,.21*lift),at(shoulder+.055,.21*lift),
+      at(median-.17,0),at(median,u===start?0:.008)];
+  };
+  paveLanes(stops,lanes,paintEnd,(u,asphalt)=>[u>-627 ? m.white : asphalt,asphalt,paving.cap]);
 
   // The inland terrain ends at +1 m, leaving the water visible
   // through the open cut. Close just the exposed vertical face and
@@ -657,7 +670,10 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     [-581,outbound(-581)+1.4],[south,outbound(south)+1.4]];
   // Share the Pier 19 boundary exactly, including the lane and pan.
   const a=-668;
-  fill(roads,[[a,-41],[south,-42],...inland.slice().reverse(),[a,outbound(a)-7.95]],-.09);
+  // Cut the graded inland lanes out of the old flat fill. The last
+  // taper opens across the streetcar tracks at Green Street.
+  fill(roads,[[a,-41],[-585,-41],[-585,west(-585)+4.12],[a,west(a)+4.12]],-.09);
+  fill(roads,[[-585,-41],[south,-42],...inland.slice(1).reverse()],-.09);
   // Ease the bike lane around the apron on a longer tangent. Keep
   // the same full-width landing and leave the crossing at Green clear.
   const flare=[];
@@ -685,12 +701,6 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     greenStreetCurb(u)-6.04,blend(u));
   const stations=new Set([a,north,-656,-616,-614,-612,-594,bend,south]);
   for(const [u] of [...flare,...quay])stations.add(u);
-  const marks=[];
-  for(let u=-663;u<south;u+=12){
-    marks.push(u);
-    stations.add(u);
-    stations.add(u+3);
-  }
   // Match the existing straight chords through the tapered track bed
   // and the cycle lane even when a dash ends between curb stations.
   const sample=(points,u)=>{
@@ -735,25 +745,36 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     return [point(outer,lip),point(outer+.38,lip+.07*rise),
       point(divider(u)-.06,rise),point(divider(u)+.06,rise),point(inner,0)];
   };
-  let prior;
-  let stationStart;
-  for(const u of [...stations].sort((x,y)=>x-y)){
-    const next=sectionAt(u);
-    if(prior){
-      const paint=marks.some(start=>u>start && u<=start+3);
-      const bands=[drain,travel,paint ? m.white : travel,travel];
-      const edges=[0,-1,0,0,1];
-      for(let i=0;i<bands.length;i++){
-        ground.quad(bands[i],prior[i],prior[i+1],next[i+1],next[i]);
-        if(bands[i]===travel){
-          const l=edges[i],r=edges[i+1],s=stationStart-a,t=u-a;
-          uv.push(l,s,r,s,r,t,l,s,r,t,l,t);
+  // Split both carriageways at each end of every dash. The first
+  // four strips share wheel-path UVs and the divider is flush with
+  // the lane crests. Any further strips form the track-side buffer.
+  function paveLanes(stops,profile,paintEnd,buffer=()=>[]){
+    const marks=[];
+    for(let u=a+5;u+3<=paintEnd;u+=12){
+      marks.push(u);
+      stops.add(u);
+      stops.add(u+3);
+    }
+    const edges=[0,-1,0,0,1];
+    let prior,stationStart;
+    for(const u of [...stops].sort((x,y)=>x-y)){
+      const next=profile(u);
+      if(prior){
+        const paint=marks.some(start=>u>start && u<=start+3);
+        const bands=[drain,travel,paint ? m.white : travel,travel,...buffer(u,street)];
+        for(let i=0;i<bands.length;i++){
+          ground.quad(bands[i],prior[i],prior[i+1],next[i+1],next[i]);
+          if(bands[i]===travel){
+            const l=edges[i],r=edges[i+1],s=stationStart-a,t=u-a;
+            uv.push(l,s,r,s,r,t,l,s,r,t,l,t);
+          }
         }
       }
+      prior=next;
+      stationStart=u;
     }
-    prior=next;
-    stationStart=u;
   }
+  paveLanes(stations,sectionAt,south);
 
   // The driveway and triangular returns have the same grade for feet and
   // visible paving. Estimated dimensions from the aerial and street views.
@@ -824,7 +845,7 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
     }
     previous=profile;
   }
-  inlandApproach(batch,ground,wall,m,concrete,roads,a);
+  inlandApproach(batch,ground,wall,m,concrete,roads,a,paveLanes);
   // Inset the cycle lane into the asphalt. Pitch the whole strip
   // down from Pier 19's driveway grade to the museum's lower pour.
   // All five bands meet the same offsets at the Green Street seam.
@@ -899,7 +920,7 @@ function frontageRoad(batch,ground,wall,m,concrete,roads){
   }
   // Diagonal painted buffer on the landward side at the island end.
   for(let u=-627;u<-589;u+=5.65){
-    line(m.white,[u,outbound(u)-7.52],[u+1.60,outbound(u+1.60)-9.42],.13,-.063);
+    line(m.white,[u,outbound(u)-7.57],[u+1.60,outbound(u+1.60)-9.64],.13,-.072);
   }
   for(const axis of [inbound,outbound]){
     for(const d of [-.7175,.7175]){

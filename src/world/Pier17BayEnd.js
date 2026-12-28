@@ -141,7 +141,7 @@ function paintedBoards(w,solid,colour,weathered=false) {
 // The Port describes a timber deck with a flush rail spur (section 7,
 // p. 127). The rail seats, framing dimensions and spacing are estimates.
 // Keep the two concrete returns and the surveyed deck height at both ends.
-function northApron(batch,ground,w,m,concrete,width){
+function northApron(batch,ground,w,m,concrete,width,pitch,bays){
   const length=w.length, top=.055;
   const wood=surfaceMap(new URL('./textures/pier-seven-weathered-deck.webp',import.meta.url).href);
   const {tx,tz,origin:[x,z]}=w;
@@ -158,7 +158,12 @@ function northApron(batch,ground,w,m,concrete,width){
       float grey=dot(diffuseColor.rgb,vec3(.27,.62,.11));
       float d=vMapUv.x*7.68;
       float groove=abs(abs(d-3.2775)-.7175);
-      float edge=smoothstep(.08,.95,d)*smoothstep(.12,.48,${width}-d);
+      // Project the loading headers onto the planks. Fade their ends
+      // across the open wall bays and leave the rail grooves continuous.
+      float u=vMapUv.y*4.8;
+      float bay=abs(mod(u,${pitch})-${pitch/2});
+      float hood=(1.-smoothstep(5.15,5.72,bay))*(1.-step(${pitch*bays},u));
+      float edge=smoothstep(.13,1.12+.76*hood,d)*smoothstep(.12,.48,${width}-d);
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(grey),.68)
         *mix(.38,1.,edge)*mix(.48,1.,smoothstep(.06,.31,groove));
     `);
@@ -215,7 +220,9 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
       float u=vMapUv.x*34.2;
       float along=abs(mod(u,${pitch})-${pitch*.5});
       float drip=(1.-smoothstep(5.3,5.8,along))*(1.-step(${pitch*bays},u));
-      float under=smoothstep(4.61,5.12,y)*(1.-smoothstep(5.15,5.62,y));
+      float under=smoothstep(4.12,5.12,y)*(1.-smoothstep(5.34,5.80,y));
+      float post=1.-smoothstep(.12,.42,${pitch*.5}-along);
+      float eave=smoothstep(5.47,6.38,y);
       float course=y/${course};
       float lap=smoothstep(.0,.12,fract(course));
       float relief=1.-smoothstep(.18,.97,fwidth(course));
@@ -223,10 +230,10 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
       diffuseColor.rgb=mix(vec3(.76,.81,.82),diffuseColor.rgb,wash);
       diffuseColor.rgb*=mix(1.,.54+.46*lap,relief)
         *mix(.49,1.,smoothstep(.23,1.08,y)*smoothstep(0.,.9,6.36-y))
-        *(1.-.56*drip*under);
+        *(1.-.68*drip*under)*(1.-.42*post)*(1.-.59*eave);
     `);
   };
-  const panels=paintedBoards(w,solid,'#899faa');
+  const panels=paintedBoards(w,solid,'#748896',true);
   // Use metres from the bay corner for both the vertical boards
   // and their shadows. A rotated texture alone loses the door origin.
   const origin=w.tx*w.origin[0]+w.tz*w.origin[1];
@@ -237,11 +244,16 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
       float y=vMapUv.x/.2;
       float u=-vMapUv.y/.28;
       float board=fract(sin(floor(u*5.6)*29.65)*537.49);
+      float bay=floor(u/${pitch});
+      float stain=fract(sin(bay*31.18)*741.67);
+      // Pale, salt-bleached paint above the sheet metal foot. Filter
+      // the flutes but retain larger differences between the doors.
+      outgoingLight=mix(outgoingLight,vec3(.18,.24,.29),.34+.18*stain);
       float grooves=1.-smoothstep(.0,.075,abs(fract(u*5.6+.5)-.5));
       float fade=1.-smoothstep(.22,.93,fwidth(u*5.6));
-      float rail=min(abs(y-1.52),abs(y-3.29));
+      float rail=min(abs(y-1.49),abs(y-3.29));
       outgoingLight*=mix(.45,1.,smoothstep(.075,.23,rail))*(1.-.47*fade*grooves);
-      float cover=1.-smoothstep(4.32,5.14,y);
+      float cover=1.-smoothstep(3.85,5.09,y);
       outgoingLight*=mix(.43,1.,cover)*(.78+.32*board);
       #include <opaque_fragment>
     `);
@@ -274,7 +286,11 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
   // The parked pairs reveal a second line behind the outer track.
   // Estimate the screen height from the east opening, with a deep
   // shadowed header and timber returns visible through the gap.
-  const screen=solid('#3e4d54'),sill=solid('#707b81');
+  const screen=solid('#384850'),sill=solid('#707b81');
+  const truss=solid('#655749'),iron=solid('#485258');
+  // The open bays expose paired diagonal planks and a deep timber
+  // chord behind the sliding track (Port survey, section 7, p. 127).
+  // Fit the structure to the visible gap above the closed inner screen.
   const freightRecess=(a,b,center)=>{
     const back=-1.15,top=2.55;
     w.panel(recess,a,b,.055,head,-3.4);
@@ -286,12 +302,47 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
       w.box(m.sash,u-.046,u+.046,.065,top,back-.04,back+.022);
     for(const y of [.16,1.13,top])
       w.box(m.sash,a,b,y-.042,y+.042,back-.07,back+.09);
-    w.box(m.door,a,b,head-.36,head-.14,-1.78,-1.49);
-    for(const x of [a+.46,b-.46]){
-      const sign=x<center?1:-1;
-      beam(batch,m.door,w.point(x,top,-1.62),w.point(x+sign*1.98,head-.26,-1.62),.18);
+    for(const depth of [-2.86,-1.62]){
+      w.box(truss,a,b,4.62,4.94,depth-.15,depth+.15);
+      for(const side of [-1,1]){
+        const x=center+side*2.44;
+        w.box(truss,x-.17,x+.17,.06,4.62,depth-.17,depth+.17);
+        for(const z of [depth-.13,depth+.13])
+          beam(batch,truss,w.point(x,2.49,z),w.point(center+side*.44,4.66,z),.19);
+      }
+      for(const u of [center-.79,center+.79])
+        w.box(iron,u-.024,u+.024,top,4.62,depth-.024,depth+.024);
     }
   };
+  // The bay-end photograph shows deep timber rails around vertical
+  // recessed boards. Leave the metal kicking plates down in their
+  // rebates and slope the lower rails away from the panels.
+  function slidingDoor(l,r){
+    w.box(panels,l,r,.09,head-.05,.032,.078);
+    for(const x of [l+.096,l+half/3,r-half/3,r-.096]){
+      const radius=x<l+.2||x>r-.2 ? .096 : .074;
+      w.box(stile,x-radius,x+radius,1.45,head-.05,.078,.206);
+    }
+    for(const y of [.21,1.49,3.29,head-.14]){
+      corniceMoulding(batch,w,[[l,y],[r,y]],
+        [[-.114,.076],[-.114,.19],[-.085,.222],[.063,.222],[.12,.078]],
+        [iron,m.door,stile,m.trim,iron]);
+    }
+    w.panel(kick,l+.12,r-.12,.27,1.39,.104);
+    for(const x of [l,r-.12])w.box(iron,x,x+.12,.27,1.39,.078,.19);
+  }
+  // Pitch the continuous track cover back to the siding. The lower
+  // beam and the sloping cap have distinct end faces at each post.
+  function hood(center,span){
+    const a=center-span,b=center+span;
+    w.box(recess,a,b,head-.07,head+.18,.23,.54);
+    w.box(iron,a,b,head+.07,head+.29,0,.46);
+    corniceMoulding(batch,w,[[a-.06,head],[b+.06,head]],
+      [[.05,.01],[.05,.58],[-.03,.61],[-.03,.77],[.15,.77],[.54,.02]],
+      [recess,iron,iron,stile,m.door,m.shadow]);
+    for(const x of [a+.16,b-.16])
+      beam(batch,iron,w.point(x,head+.15,.60),w.point(x,head+.66,.05),.12);
+  }
   // Continue the four-truss rhythm to the last full bay before
   // the short street roof. The final pair is shown closed.
   let start=0;
@@ -306,8 +357,9 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
     w.box(m.door,a,b,head-.09,head,-1.16,.02);
     w.box(m.shadow,a,b,0,.065,-1.16,.01);
     if(i===15){
-      const curtain=solid('#818d8e',.55);
-      curtain.emissive.set('#363f43');
+      // One steel replacement shutter. Splay the jambs to the
+      // deeper curtain, returning the folds to a raised motor case.
+      const curtain=solid('#919d9f',.55);
       const step=(head-.16)/36;
       for(let j=0;j<36;j++){
         const y=.08+j*step;
@@ -316,31 +368,19 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
         batch.quad(recess,w.point(a,y+step-.016,-.37),w.point(b,y+step-.016,-.37),
           w.point(b,y+step,-.39),w.point(a,y+step,-.39));
       }
-      w.box(m.sash,a,b,.06,.15,-.43,-.27);
-      corniceMoulding(batch,w,[[a-.16,head],[b+.16,head]],
-        [[-.16,-.04],[-.16,.39],[.29,.39],[.43,-.04]],
-        [recess,m.door,stile,m.door]);
+      for(const sign of [-1,1]){
+        const x=center+sign*half;
+        const at=(y,d)=>w.point(x-sign*d,y,.12-2*d);
+        batch.quad(stile,at(.09,0),at(.09,.21),at(head,.21),at(head,0));
+        w.box(iron,x-sign*.22-.074,x-sign*.22+.074,.06,head,-.37,-.17);
+      }
+      w.box(m.sash,a,b,.06,.18,-.43,-.19);
+      hood(center,half+.21);
       continue;
     }
-    for(const l of [a-slide,center+slide]){
-      const r=l+half;
-      w.box(panels,l,r,.09,head-.05,.032,.078);
-      // Heavy framing over a continuous metal lower panel, following
-      // the proportions of the parked leaves in the bay photograph.
-      for(const x of [l+.08,l+half/3,r-half/3,r-.08])
-        w.box(stile,x-.075,x+.075,1.53,head-.05,.078,.20);
-      for(const h of [.18,1.52,3.29,head-.1])
-        w.box(stile,l,r,h-.085,h+.085,.078,.22);
-      w.panel(kick,l,r,.25,1.45,.103);
-      w.box(m.sash,l,r,.25,.33,.078,.134);
-      for(const x of [l,r-.12])w.box(m.door,x,x+.12,.25,1.45,.079,.18);
-    }
-    // Box the running beam back to the wall. Its overhang unifies
-    // both leaves even when they are drawn apart.
-    w.box(recess,center-5.45,center+5.45,head-.12,head+.04,.24,.41);
-    corniceMoulding(batch,w,[[center-5.54,head],[center+5.54,head]],
-      [[0,-.035],[0,.51],[-.06,.51],[-.06,.70],[.13,.70],[.46,.025],[.46,-.035]],
-      [recess,recess,m.door,m.shadow,stile,m.door,m.door]);
+    slidingDoor(a-slide,center-slide);
+    slidingDoor(center+slide,b+slide);
+    hood(center,5.48);
   }
   pier(start,length);
   siding(0,length,head,6.64);
@@ -349,20 +389,34 @@ export function buildPier17North(batch,ground,w,solid,m,concrete,width) {
     w.box(stile,x-.14,x+.14,.25,6.55,-.02,.135);
     w.box(m.door,x-.095,x+.095,.26,6.32,.135,.17);
   }
-  // Deep soffit shadow under the sloping white roof and a folded drip edge.
-  // Return the fascia over a sloped soffit. Close the end of the
-  // eave at each gable, keeping its outside edge over the apron.
-  const eave=[[0,6.32],[.37,6.45],[.37,6.60],[.44,6.60],
-    [.44,6.73],[.39,6.78],[-.18,6.78],[-.18,6.52],[0,6.32]];
-  const finish=[recess,m.door,recess,stile,m.trim,m.trim,stile,stile];
-  for(let i=0;i<finish.length;i++){
-    const at=(s,j)=>w.point(s,eave[j][1],eave[j][0]);
-    batch.quad(finish[i],at(0,i),at(length,i),at(length,i+1),at(0,i+1));
-    for(const s of [0,length])
-      batch.triangle(stile,w.point(s,6.59,.13),at(s,i),at(s,i+1));
+  // Follow the lower roof from the east gable to the first truss.
+  // The eave falls ten centimetres before the short street roof.
+  // Project the sheet at its actual pitch over the paired end beams.
+  const street=length-7.2;
+  const overhang=.78;
+  const slope=(pier17EndRoof.shoulder-pier17EndRoof.eave)/(29.71/2-pier17EndRoof.halfMonitor);
+  const edge=s=>THREE.MathUtils.lerp(pier17EndRoof.eave,6.62,Math.min(s/street,1));
+  const section=[[0,.06],[overhang,.06-slope*overhang],[overhang,-.41],
+    [.65,-.41],[.65,-.34],[.13,-.17],[.13,-.52],[0,-.52],[0,.06]];
+  const materials=[m.trim,stile,iron,iron,recess,iron,recess,m.trim];
+  const lip=(s,i)=>w.point(s,edge(s)+section[i][1],section[i][0]);
+  for(let i=0;i<materials.length;i++){
+    for(const [a,b] of [[0,street],[street,length]])
+      batch.quad(materials[i],lip(a,i),lip(b,i),lip(b,i+1),lip(a,i+1));
   }
-
-  northApron(batch,ground,w,m,concrete,width);
+  for(let i=0;i<=bays;i++){
+    const u=i*pitch;
+    for(const x of [u-.13,u+.13]){
+      if(x<0)continue;
+      beam(batch,iron,w.point(x,edge(u)-.75,.06),w.point(x,edge(u)-.35,.61),.15);
+    }
+  }
+  for(const s of [0,length]){
+    const at=(d,h)=>w.point(s,edge(s)+h,d);
+    batch.quad(stile,lip(s,0),lip(s,1),lip(s,2),at(0,-.41));
+    batch.quad(iron,at(0,-.41),at(.13,-.41),lip(s,6),lip(s,7));
+  }
+  northApron(batch,ground,w,m,concrete,width,pitch,bays);
 }
 
 // The September 2025 NorCal Aerial Vision view shows a pair of dark
