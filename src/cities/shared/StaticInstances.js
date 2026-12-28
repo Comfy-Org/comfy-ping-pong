@@ -30,9 +30,9 @@ function sourceAt(slots, slot) {
   return slots ? (slots[slot] ^ slot) >>> 0 : slot;
 }
 
-function boundMask(clip, view, bounds, parentMask, hint, masks, slot, leaf = false) {
+function boundMask(clip, view, bounds, parentMask, hint, masks, slot, leaf = false, reuse = true) {
   if (parentMask <= 0 || !bounds) return parentMask;
-  if (masks && masks[slot] !== UNTESTED) return masks[slot];
+  if (reuse && masks && masks[slot] !== UNTESTED) return masks[slot];
   const mask = clip(view, bounds, parentMask, leaf, hint);
   if (masks) masks[slot] = mask;
   return mask;
@@ -234,13 +234,15 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       // A camera move with shadows off invalidates the old masks too.
       const batchSlot = runs.length + blocks.length;
       const maskCount = batchSlot + (batch.bounds ? 1 : 0);
-      const reusePrefix = reuseCamera && useShadow && batch.hadShadow && batch.perPass && clip !== clipMask;
+      const reuseMasks = reuseCamera && useShadow && batch.hadShadow && clip !== clipMask;
+      const reusePrefix = reuseMasks && batch.perPass;
       const sameCasters = watched && useShadow && batch.hadShadow && sunRevision !== undefined &&
         batch.sunRevision === sunRevision && batch.totalCount > 0;
       let cameraMasks;
       if (useShadow && runs.length && revision !== undefined && clip !== clipMask) {
+        // A new camera overwrites every reachable mask. Skipped children
+        // inherit a resolved parent until the camera changes again.
         cameraMasks = batch.cameraMasks ??= new Int8Array(maskCount);
-        if (!reuseCamera || !batch.hadShadow) cameraMasks.fill(UNTESTED);
       }
       batch.hadShadow = useShadow;
       batch.pass = batch.perPass && useShadow ? pass : null;
@@ -279,7 +281,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       let count = 0, casters = 0;
       // Keep the camera and light independent. A rejected batch still
       // needs the normal empty-count and visibility update below.
-      const batchMask = view ? boundMask(clip, view, batch.bounds, ALL_PLANES, 0, cameraMasks, batchSlot) : 0;
+      const batchMask = view ? boundMask(clip, view, batch.bounds, ALL_PLANES, 0, cameraMasks, batchSlot, false, reuseMasks) : 0;
       // Keep one byte per source instance after the group masks. Draw slots
       // can move as the camera turns. Camera-visible instances stay untested
       // until they first need a shadow check for this light pose.
@@ -302,7 +304,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         if (blocks.length && start % BLOCK === 0) {
           block = blocks[start / BLOCK];
           const blockSlot = runs.length + start / BLOCK;
-          blockMask = boundMask(clip, view, block, batchMask, cameraHint, cameraMasks, blockSlot);
+          blockMask = boundMask(clip, view, block, batchMask, cameraHint, cameraMasks, blockSlot, false, reuseMasks);
           sunBlockMask = blockMask !== 0
             ? boundMask(clipSun, shadow, block, sunBatchMask, sunHint, masks, blockSlot) : -1;
           if (blockMask < 0) cameraHint = -blockMask;
@@ -315,7 +317,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         }
         end = Math.min(start + RUN, boxes.length);
         const bounds = runs[start / RUN];
-        const mask = boundMask(clip, view, bounds, blockMask, cameraHint, cameraMasks, start / RUN);
+        const mask = boundMask(clip, view, bounds, blockMask, cameraHint, cameraMasks, start / RUN, false, reuseMasks);
         if (mask === 0 && reuseLOD) {
           count += end - start;
           continue;

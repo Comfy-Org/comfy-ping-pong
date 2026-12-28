@@ -1224,13 +1224,16 @@ function watchPostRow(xs) {
   return { draw, light, cameraChecks, stop };
 }
 
-test('instance blocks and runs reuse the fixed frustum when only the camera or light moves', () => {
+test('instance blocks and runs reuse the fixed frustum when only the camera or light moves', t => {
   const xs = Array.from({ length: 128 }, (_, i) => i >= 64 ? 40 : i < 32 ? 0 : 20);
   const { draw, light, cameraChecks, stop } = watchPostRow(xs);
   assert.ok(draw(0, 20) > 0);
+  const clears = t.mock.method(Int8Array.prototype, 'fill');
   assert.equal(draw(1, 20), 0);
   assert.ok(draw(40, 20) > 0, 'previously camera-contained runs still need a light test');
   assert.equal(draw(41, 20), 0);
+  assert.equal(clears.mock.callCount(), 0, 'camera movement overwrites reachable masks without clearing them');
+  clears.mock.restore();
   const before = cameraChecks();
   assert.ok(draw(41, 0) > 0, 'a moved light must replace both hits and misses');
   assert.equal(cameraChecks(), before, 'a light move reuses the camera masks');
