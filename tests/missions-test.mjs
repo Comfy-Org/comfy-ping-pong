@@ -29,6 +29,7 @@
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
 //   phone     a phone held upright: the count is clear of the map and the options button, and a tap opens the list
+//             (a race that's run again keeps how it stands to its best with the list open: beside its clock)
 //   adapter   (against the dev server only) the start on San Francisco's pack, handed to the same code on
 //             San Francisco's own street: the one line its manifest would need, done by hand
 //
@@ -1097,6 +1098,10 @@ if (only.includes('norfolk')) {
       });
       const paceSouth = await paceLine();
       if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-pace.png') });
+      // (With the list open, away from a phone: the step's line isn't given up, and the reading is where it was.)
+      await page.evaluate(() => game.missions.hud.open(true));
+      const paceListed = await paceLine();
+      await page.evaluate(() => game.missions.hud.open(false));
       for (const at of [LAP[3], LAP[0]]) await put(page, ...at, 300);
       const ranSlow = await page.waitForFunction(() => window.__again.length === 1, null, { timeout: 6000 }).then(() => true, () => false);
       const slow = await page.evaluate(() => window.__again[0] ?? null);
@@ -1136,6 +1141,7 @@ if (only.includes('norfolk')) {
       const fastToast = await page.waitForFunction(() => game.missions.state.hud.toast?.kicker === 'New best' && game.missions.state.hud.toast.title === 'Victory Lap', null, { timeout: 12000 }).then(() => true, () => false);
       const steps3 = await lapSteps(8);
       const paceWon = await paceLine();
+      check('[norfolk] with the list open the line is as it was: the next side’s name, and how the lap stands at the end of it', paceListed.shown && paceListed.text === paceSouth.text && paceListed.is === 'behind' && paceListed.colour === WARM && paceListed.row && paceListed.after && paceListed.under && paceListed.inside && paceListed.next === 'West side' && !paceListed.nextCut && !paceListed.titleCut, JSON.stringify(paceListed));
       check('[norfolk] on the faster lap the line says how far ahead, in a find’s green, as of the south side; and nothing once it’s won', !!paceAhead && paceAhead.shown && paceAhead.is === 'ahead' && paceAhead.text === short(steps3[2].gap) && paceAhead.text.startsWith('−') && paceAhead.colour === MINT && paceAhead.label === `${Math.abs(steps3[2].gap).toFixed(1)} s ahead of your best` && paceAhead.row && paceAhead.inside && !paceAhead.titleCut && !paceWon.shown && paceWon.state === null, JSON.stringify({ ahead: paceAhead, won: paceWon.state }));
       const split3 = await page.evaluate(() => ({ now: game.missions.engine.splits['victory-lap'] ?? null, kept: JSON.parse(localStorage.getItem('missions:norfolk')).splits ?? null }));
       check('[norfolk] run again and faster, the south and the west are ahead of the best lap’s time there; and the faster lap’s times are the ones kept, to be gone by from then on', steps3.map((x) => x.done).join() === '1,2,3,4' && steps3[0].gap === null && typeof steps3[1].gap === 'number' && steps3[1].gap <= 0.5 && steps3[2].gap < -1 && steps3[3].gap < -1 && !!split3.now && split3.now.length === 5 && split3.now.at(-1) === fast?.took && split3.now[2] < split1.now[2] && JSON.stringify(split3.kept?.['victory-lap']) === JSON.stringify(split3.now), JSON.stringify({ steps3, was: split1.now, now: split3.now }));
@@ -1973,39 +1979,92 @@ if (only.includes('phone')) {
   }
   // A race that's being run again has one thing more on its line than any other: how it stands to its best, at the end
   // of the line that names the next step. With the longest that can be, on a screen this narrow: the name's whole, and
-  // so is the step's. (The screen's told as the game would tell it, read there and then, and put back as it was.)
+  // so is the step's. And with the list open, where that line is given up to the list and a step's toast isn't shown,
+  // it's beside the clock instead: the one place left that says it. (The lap's a long way round for a thumb: the
+  // screen is told of a race as the game would tell it, and held to that while it's looked at, since the game says
+  // the way and the next step over again each frame.)
   {
     await settled(page, 12000);
-    const line = await page.evaluate(() => {
+    await page.evaluate(() => game.missions.hud.open(false));
+    const hold = (gap, title = 'Victory Lap') =>
+      page.evaluate(([gap, title]) => {
+        const m = game.missions, h = m.hud;
+        window.__held ??= { clock: h.clock, stands: h.stands };
+        for (const said of ['tally', 'next', 'way']) delete h[said];
+        h.clock = () => ({ id: 'victory-lap', left: 77, within: 90, again: true });
+        h.stands = () => (gap === null ? null : { id: 'victory-lap', gap });
+        h.tally(m.engine.tally(), { id: 'victory-lap', title, done: 3, total: 5, again: true });
+        h.next({ id: 'victory-lap', title: 'West side' });
+        h.way({ id: 'victory-lap', metres: 75, here: false, look: false, turn: 0.4 }, null);
+        h.tally = h.next = h.way = () => {};
+        h._tick();
+      }, [gap, title]);
+    const lineAt = () =>
+      page.evaluate(() => {
+        const track = document.querySelector('.mh-track'), q = (c) => track.querySelector(c);
+        const pace = q('.mh-track-pace'), next = q('.mh-track-next'), title = q('.mh-track-title'), clock = q('.mh-track-clock'), far = q('.mh-far'), list = document.querySelector('.mh-list'), toast = document.querySelector('.mh-toast');
+        const shown = (e) => !e.hidden && getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0;
+        const [t, p, n, c, l] = [track, pace, next, clock, list].map((e) => e.getBoundingClientRect());
+        const mid = (r) => (r.top + r.bottom) / 2;
+        const box = (sel) => ((e) => (e && getComputedStyle(e).display !== 'none' ? e.getBoundingClientRect() : null))(document.querySelector(sel));
+        const clear = (b) => !b || b.width === 0 || t.right <= b.left || t.left >= b.right || t.bottom <= b.top || t.top >= b.bottom;
+        return {
+          track: game.missions.state.hud.track, clock: shown(clock) ? clock.textContent : null, way: shown(far) ? far.textContent : null, shown: shown(pace), text: pace.textContent, is: game.missions.state.hud.pace?.is ?? null, colour: getComputedStyle(pace).color, label: pace.getAttribute('aria-label'),
+          next: shown(next) ? next.textContent : null,
+          // (Where it is: at the end of the step's line, under the clock's; or on the clock's own, after the clock.)
+          byStep: shown(next) && Math.abs(mid(p) - mid(n)) <= 2 && p.left >= n.left + 1 && p.top >= c.bottom - 3,
+          byClock: shown(clock) && Math.abs(mid(p) - mid(c)) <= 2 && p.left >= c.right,
+          inside: p.left >= t.left && p.right <= t.right + 0.5 && p.top >= t.top && p.bottom <= t.bottom + 0.5,
+          onScreen: t.left >= 0 && t.right <= innerWidth && t.top >= 0,
+          nextCut: shown(next) && next.scrollWidth > next.clientWidth + 1, titleCut: title.scrollWidth > title.clientWidth + 1, name: Math.round(title.getBoundingClientRect().width), w: Math.round(t.width),
+          map: clear(box('.city-hud .so-map')), more: clear(box('.tc-more')), h: Math.round(t.height),
+          list: shown(list) ? { under: l.top >= t.bottom - 0.5, fits: l.left >= 0 && l.right <= innerWidth && l.bottom <= innerHeight, w: Math.round(l.width) } : null,
+          toasts: getComputedStyle(toast).display !== 'none',
+        };
+      });
+    await hold(59.9);
+    await sleep(250);
+    const line = await lineAt();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-pace-line.png') });
+    check('[phone] a race run again has how it stands at the end of the line that names its next step: the longest it can be, with the name and the step both whole, on the screen and clear of the map and the options button', line.track === 'Victory Lap 3/5' && line.clock === '1:17' && line.way === '75 m' && line.shown && line.text === '+59.9 s' && line.is === 'behind' && line.colour === WARM && line.next === 'West side' && line.byStep && !line.byClock && line.inside && line.onScreen && !line.nextCut && !line.titleCut && line.map && line.more && line.list === null, JSON.stringify(line));
+    // The list's opened as a thumb opens it.
+    await page.tap('.mh-chip');
+    await page.waitForFunction(() => game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+    await sleep(250);
+    const listed = await lineAt();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-pace-list.png') });
+    await hold(-0.8);
+    await sleep(120);
+    const ahead = await lineAt();
+    await hold(null);
+    await sleep(120);
+    const bare = await lineAt();
+    check('[phone] with the list open it isn’t given up with the step’s line: it’s beside the clock, on the one line the mission keeps, whole and in its colour, with the name whole and the way and the clock as they were; and that line is no taller for it', listed.shown && listed.text === '+59.9 s' && listed.is === 'behind' && listed.colour === WARM && listed.label === '59.9 s behind your best' && listed.next === null && listed.byClock && !listed.byStep && listed.inside && listed.onScreen && !listed.titleCut && listed.track === 'Victory Lap 3/5' && listed.clock === '1:17' && listed.way === '75 m' && listed.map && listed.more && !!listed.list && listed.list.under && listed.list.fits && !listed.toasts && listed.h < line.h && !bare.shown && bare.h === listed.h && bare.clock === '1:17', JSON.stringify({ listed, bare: { shown: bare.shown, h: bare.h }, line: { h: line.h } }));
+    check('[phone] …ahead there in a find’s green, as it is on the step’s line', ahead.shown && ahead.text === '−0.8 s' && ahead.is === 'ahead' && ahead.colour === MINT && ahead.label === '0.8 s ahead of your best' && ahead.byClock && ahead.inside && ahead.h === listed.h, JSON.stringify(ahead));
+    // A race with a name as long as a pack may give one (schema.js: forty characters) hasn't room for all of that: the
+    // name gives way, to its dots, and the line is still one line with the clock and the reading whole on it.
+    await hold(59.9, 'The Long Way Round the Whole of the Plaza');
+    await sleep(120);
+    const long = await lineAt();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-pace-list-long.png') });
+    check('[phone] …and a name too long for that line gives way to it, rather than the line taking a second or running wider than the list under it: the way, the clock and the reading are whole, on the screen', long.shown && long.text === '+59.9 s' && long.byClock && long.inside && long.onScreen && long.titleCut && long.name >= 40 && long.clock === '1:17' && long.way === '75 m' && long.h === listed.h && long.map && long.more && !!long.list && long.list.under && long.list.fits && long.w <= long.list.w + 0.5 && long.list.w > 0, JSON.stringify(long));
+    // The list shut, it's back at the end of the step's line; and the race over, it's gone from both.
+    await hold(-0.8);
+    await page.tap('.mh-chip');
+    await page.waitForFunction(() => !game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+    await sleep(120);
+    const shut = await lineAt();
+    const back = await page.evaluate(() => {
       const m = game.missions, h = m.hud;
-      const was = { clock: h.clock, stands: h.stands };
-      h.clock = () => ({ id: 'victory-lap', left: 77, within: 90, again: true });
-      h.stands = () => ({ id: 'victory-lap', gap: 59.9 });
-      h.tally(h._tally, { id: 'victory-lap', title: 'Victory Lap', done: 3, total: 5, again: true });
-      h.next({ id: 'victory-lap', title: 'West side' });
-      h.way({ id: 'victory-lap', metres: 75, here: false, look: false, turn: 0.4 }, null);
+      for (const said of ['tally', 'next', 'way']) delete h[said];
+      Object.assign(h, window.__held);
+      delete window.__held;
+      h.tally(m.engine.tally(), m.engine.current());
       h._tick();
-      const track = document.querySelector('.mh-track'), pace = track.querySelector('.mh-track-pace'), next = track.querySelector('.mh-track-next'), title = track.querySelector('.mh-track-title'), clock = track.querySelector('.mh-track-clock');
-      const [t, p, n, c] = [track, pace, next, clock].map((e) => e.getBoundingClientRect());
-      const box = (sel) => ((e) => (e && getComputedStyle(e).display !== 'none' ? e.getBoundingClientRect() : null))(document.querySelector(sel));
-      const clear = (b) => !b || b.width === 0 || t.right <= b.left || t.left >= b.right || t.bottom <= b.top || t.top >= b.bottom;
-      const out = {
-        track: m.state.hud.track, clock: clock.textContent, text: pace.textContent, colour: getComputedStyle(pace).color, next: next.textContent,
-        row: Math.abs((p.top + p.bottom) / 2 - (n.top + n.bottom) / 2) <= 2, after: p.left >= n.left + 1, under: p.top >= c.bottom - 3, inside: p.left >= t.left && p.right <= t.right + 0.5 && p.bottom <= t.bottom + 0.5,
-        onScreen: t.left >= 0 && t.right <= innerWidth && t.top >= 0, nextCut: next.scrollWidth > next.clientWidth + 1, titleCut: title.scrollWidth > title.clientWidth + 1, map: clear(box('.city-hud .so-map')), more: clear(box('.tc-more')), h: Math.round(t.height),
-      };
-      // (…and with the list open the line is given up to the list, as the step's name is.)
-      h.open(true);
-      out.listing = { pace: getComputedStyle(pace).display, next: getComputedStyle(next).display };
-      h.open(false);
-      Object.assign(h, was);
-      h.tally(h._tally, m.engine.current());
-      h.next(m.engine.next());
-      h._tick();
-      out.back = { shown: !pace.hidden, paced: track.classList.contains('paced') };
-      return out;
+      const track = document.querySelector('.mh-track');
+      return { shown: !track.querySelector('.mh-track-pace').hidden, paced: track.classList.contains('paced'), state: m.state.hud.pace };
     });
-    check('[phone] a race run again has how it stands at the end of the line that names its next step: the longest it can be, with the name and the step both whole, on the screen and clear of the map and the options button; given up to the list when that’s open, and gone when the race is', line.track === 'Victory Lap 3/5' && line.clock === '1:17' && line.text === '+59.9 s' && line.colour === WARM && line.next === 'West side' && line.row && line.after && line.under && line.inside && line.onScreen && !line.nextCut && !line.titleCut && line.map && line.more && line.listing.pace === 'none' && line.listing.next === 'none' && !line.back.shown && !line.back.paced, JSON.stringify(line));
+    check('[phone] the list shut, it’s back at the end of the step’s line; and with no race under way it’s gone', shut.shown && shut.text === '−0.8 s' && shut.byStep && !shut.byClock && shut.next === 'West side' && shut.h === line.h && !back.shown && !back.paced && back.state === null, JSON.stringify({ shut, back }));
   }
   // A step of a race that's being run again, ahead of its best: the toast has its three lines on the screen, and the
   // last of them in a find's green. (The screen's told as the game would tell it: the lap's a long way round for a thumb.)

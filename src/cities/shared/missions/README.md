@@ -150,6 +150,7 @@ A race that's run again is told how it's doing at each step, against its own bes
 - What the clock said at each step of a race's best run is kept with its time (`splits` in what `store.js` keeps: an id and a short list of seconds, from nought to how long it took).
 - Run again, each step's toast has a third line under the step's name: "1.2 s behind your best", "0.8 s ahead of your best", or "Level with your best" (`PACE` in `finish.js`). Ahead is a find's green, and behind is the colour of the clock when it's nearly up.
 - The tracker keeps it, too, in short: "+1.2 s", "−0.8 s" or "level", at the end of the line that names the next step, in the same two colours. It's as of the step last reached and stays until the next one, so it's there to be read whatever became of the toast: a toast waits its turn behind others, and on a quick run may not have one.
+- On a phone with the list open, the line that names the next step is given up to the list, and a toast isn't shown over the list. How the run stands isn't given up with them: it moves up beside the clock, on the one line the mission keeps. That line stays one line and no wider than the list under it: a name too long for it gives way to its dots.
 - The mark says nothing: the clock hasn't started there. The end has its own word already ("A new best…", "Not this time…").
 - A better run's times take the place of the old ones, with its time. A slower run changes nothing.
 - Back on the mark part way round is starting again, and how the run stands starts again with it. Out of time, the same.
