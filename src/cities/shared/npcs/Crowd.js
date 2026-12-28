@@ -130,6 +130,13 @@ import { wet, FUNNEL } from './WalkGraph.js';
  * behind another, short of half a minute of them (`WAIT_LONG`). (One count of twelve for the lot
  * was up as the last of them came out: whoever had stood for them all turned and left, with the
  * way clear a step later.)
+ * And nobody waits for someone who's standing for somebody else. With neither in the narrow place
+ * yet, whoever has stopped at the far mouth of it for people on their way isn't coming through
+ * till they're by: it's the other's to go meanwhile, with them, whichever of the two is the
+ * first by who they are (`held`, in `_mind`; who a wait is for is `dueFor`). Made to wait, they
+ * stood at the near mouth in the way of the people the first was standing for, and gave the wait
+ * up after twelve seconds of the first standing still. (Somebody else: between two alone, the
+ * one who's stopped for the other is waited for as before.)
  * The slant is counted along one stretch of the way at a time: round a corner the next stretch
  * lies another way, and its sides aren't to be set against this one's. And it makes a place to
  * wait before only for someone with somewhere to wait: with no place short of it wide enough to
@@ -400,6 +407,7 @@ export class Crowd {
     a.step = 0;
     a.turnTo = 1;
     a.queued = a.yielding = a.due = a.giveWay = a.tight = a.leaving = a.kerb = a.beside = a.ends = false;
+    a.dueFor = -1;
     a.roomRight = a.roomLeft = Infinity;
     a.company = 0;
     a.cared = false;
@@ -1045,6 +1053,12 @@ export class Crowd {
     return false;
   }
 
+  /** `a` stops for `o`, who's walking: someone on their way (`due`), and who (`dueFor`: -2 for more than one of them). */
+  _due(a, o) {
+    a.due = true;
+    a.dueFor = a.dueFor === -1 || a.dueFor === o.id ? o.id : -2;
+  }
+
   /**
    * Whether `o` has a narrow place between themselves and `a` still, who is waiting short of where
    * ways join (`a.shortJoin`) for them: out of one narrow place into a pocket, with another to
@@ -1283,7 +1297,8 @@ export class Crowd {
       if (!by && (o.tight ? toward : from < JOINING * JOINING || (toward && (o.leaving || (!o.yielding && this._beyond(a, o)))))) {
         a.top = 0;
         a.blocker = 1;
-        a.yielding = a.due = true;
+        a.yielding = true;
+        this._due(a, o);
         a.waitShort = true;
         a.shift = 9;
         a.shortAt = this._frame;
@@ -1461,7 +1476,8 @@ export class Crowd {
       if (v < a.top) {
         a.top = v;
         a.blocker = who;
-        a.yielding = a.due = !person;
+        a.yielding = !person;
+        if (!person) this._due(a, o);
       }
       return;
     }
@@ -1537,7 +1553,18 @@ export class Crowd {
     const theirs = person || o.tight || (o.leaving && !a.tight && o.speed > 0.2);
     // Mine to come through (I'm in it and they're not; or neither is yet, and I'm the first of us),
     // and theirs to wait. But not into them, if where they've stood is in the way.
-    if (a.tight ? !theirs : !theirs && this._prior(a, o)) {
+    // Mine too, with neither of us in it, while they're stood for somebody else who's on their
+    // way (`dueFor`): they aren't coming through till that's done, and it's through this narrow
+    // place and my way that whoever they've stopped for is coming, if it's here they've stopped.
+    // I'm one more to go before them. (Waited for, they kept me at the mouth of it, in the way
+    // of the very people they were standing for: those stood behind me, went by shoulder first,
+    // or turned back. And twelve seconds of them standing still was my wait given up, `WAIT`, a
+    // few seconds before they came through.) In it, I'm theirs to wait for as anyone in it is.
+    // (Somebody else. Stood for me and nobody more, it's theirs still by who we are, and they're
+    // let go of their wait as I stop for them. Going by their stand of a frame ago I'd set off
+    // as they did: out of a pocket between two narrow places, into them in the next.)
+    const held = !person && still && o.yielding && o.due && o.dueFor !== -1 && o.dueFor !== a.id;
+    if (a.tight ? !theirs : !theirs && (this._prior(a, o) || held)) {
       if (off < beside - 0.1 && f >= 0) this._behind(a, f, 0, 0.55, who);
       return;
     }
@@ -1551,7 +1578,7 @@ export class Crowd {
       }
       // (Walking, they're on their way through: `due`, and a wait for them isn't one to give up.
       // Whether it's for them I've stopped or for someone nearer, it's them I'd stop for next.)
-      if (!person && !still) a.due = true;
+      if (!person && !still) this._due(a, o);
       if (a.mouthShort && !person) {
         a.waitShort = true; // (and the step over is across the stretch I'm on: see `stepOn`)
         a.shortFor = o.id;
@@ -1590,7 +1617,7 @@ export class Crowd {
     a.px = a.pz = 0;
     a.roomRight = a.roomLeft = Infinity;
     a.queued = a.yielding = a.due = a.giveWay = a.pressed = a.coming = a.lets = a.rounding = false;
-    a.stander = -1;
+    a.stander = a.dueFor = -1;
     a.passer = 0;
     a.met = a.meet;
     a.meet = Infinity;

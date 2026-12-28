@@ -421,6 +421,51 @@ test('whoever waits at a gap while people come through it one behind another wai
   }
 });
 
+test('nobody waits at a gap for someone who is standing for somebody else: whoever comes up while one is stopped at the far mouth for people on their way goes through with them, and nobody turns back', () => {
+  for (const tierAt of [null, FAR]) {
+    const where = tierAt ? 'far off' : 'near';
+    const { graph, walls } = alley({ from: 70, to: 74, gap: 0.9, length: 150 });
+    const crowd = new Crowd({ graph, obstacles: walls, seed: 3, linger: 0 });
+    // Six coming up to it one behind another, four metres apart, each first by number. Someone
+    // the other way, who stands at the far mouth for them. And one more with the six, two metres
+    // behind the first of them and last by number: it's theirs to wait for whoever is standing
+    // at the far mouth, by that.
+    const six = [0, 1, 2, 3, 4, 5].map((i) => crowd.spawn(graph.edges[0], 62 - i * 4, 1));
+    const other = crowd.spawn(graph.edges[0], 82, -1);
+    const last = crowd.spawn(graph.edges[0], 60, 1);
+    for (const a of [last, other, ...six]) a.pref = 1.3;
+    let stood = 0;
+    let longest = 0;
+    let stand = 0;
+    const nearest = walk(crowd, 34, {
+      walls,
+      tierAt,
+      each: () => {
+        stood = last.yielding && last.speed < 0.05 ? stood + 1 / 60 : 0;
+        longest = Math.max(longest, stood);
+        stand = Math.max(stand, other.yielded);
+      },
+    });
+    assert.ok(longest < 1, `${where}: the last of them stood ${longest.toFixed(1)} s`);
+    assert.ok(stand > 12, `${where}: the one the other way stood for them all, ${stand.toFixed(1)} s`);
+    assert.equal(crowd.events.wentBack + crowd.events.gaveWay + crowd.events.sidled + crowd.events.squeezed, 0, `${where}: ${JSON.stringify(crowd.events)}`);
+    assert.ok(last.x > 76 && six.every((a) => a.x > 76) && other.x < 68, `${where}: all through: ${last.x.toFixed(1)}, ${six.map((a) => a.x.toFixed(1))}, and ${other.x.toFixed(1)}`);
+    assert.ok(nearest > 0.6, `${where}: nearest ${nearest.toFixed(2)} m`);
+  }
+  // Somebody else, that is. Between two alone, the one who has stopped for the other is waited for
+  // as ever: out of a pocket between two narrow places, with each going by the other's stand of a
+  // frame before, both set off at once and met in the next one.
+  for (const [turn, band, from, lead, lat, pocket] of [
+    [-1, -0.5, 1, 11, 0, 3],
+    [1, 0.5, 1.6, 10, 0.5, 2],
+    [-1, -0.5, 1, 10, 0, 2],
+  ]) {
+    const R = corner({ turn, band, from, out: 'back', lead, lat, width: 1.8, pocket });
+    assert.equal(R.events.wentBack + R.events.gaveWay + R.events.sidled, 0, `turn ${turn}, pocket ${pocket} m, lead ${lead}: ${JSON.stringify(R.events)}`);
+    assert.ok(R.through && R.nearest > 0.5, `turn ${turn}, pocket ${pocket} m, lead ${lead}: through ${R.through}, nearest ${R.nearest.toFixed(2)} m`);
+  }
+});
+
 test('where there is room to, two who meet in a narrow place go by shoulder first', () => {
   const graph = new WalkGraph([sidewalk(1, [[0, 0], [80, 0]], { width: 1 })]); // (0.4 m between the two of them at most)
   const crowd = new Crowd({ graph, seed: 3 });
