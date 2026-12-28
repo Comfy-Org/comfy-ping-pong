@@ -140,12 +140,12 @@ export function levelsThrough(geometry, tier) {
     // Only the lookup table needs the first face. A direct search has
     // no earlier corners to compare until the second face.
     for (let face = links ? 0 : 3; face < length; face += 3) {
-      const start = Math.max(0, face - faces * 3);
+      let start = Math.max(0, face - faces * 3), last = face - 1;
       for (let j = face, end = Math.min(face + 3, length); j < end; j++) {
         const vertex = indices ? indices[j] : j, offset = vertex * 3;
         const x = positions[offset];
         let y, z;
-        let k = face - 1, match = vertex;
+        let k = last, match = vertex;
         if (links) {
           y = positions[offset + 1];
           z = positions[offset + 2];
@@ -174,9 +174,13 @@ export function levelsThrough(geometry, tier) {
             if (!same) continue;
             if (sameOtherAttributes(vertex, candidate)) match = candidate;
           }
-          // Collapsed triangles are gone, so the adjacent face has at most
-          // one corner at this position, even when its attributes differ.
-          if (faces === 1) break;
+          // Each surviving triangle has distinct positions. Even a seam
+          // consumes this position, so later corners can skip that endpoint.
+          if (faces === 1) {
+            if (k === last) last--;
+            else if (k === start) start++;
+            break;
+          }
         }
         if (result === indices) {
           if (match === vertex) continue;

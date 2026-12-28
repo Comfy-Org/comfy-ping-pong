@@ -1391,6 +1391,27 @@ test('adjacent LOD skips unused coordinates when corners differ in X or Y', () =
   assert.ok(!reads.has(14), 'no Y match for corner 4');
 });
 
+test('adjacent LOD drops matched endpoints even across a UV seam', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 2, 1, 0,
+    2, 1, 0, 0, 0, 0, 3, 1, 0,
+  ], 3));
+  const uv = new Float32BufferAttribute(new Float32Array(12), 2);
+  uv.setX(3, 1); // Same position as corner 2, different texture coordinate.
+  source.setAttribute('uv', uv);
+  levelsThrough(source, 1);
+  const reads = [0, 0, 0], position = source.attributes.position;
+  position.array = new Proxy(position.array, {
+    get(array, key) {
+      if (key === '0' || key === '3' || key === '6') reads[key / 3]++;
+      return array[key];
+    },
+  });
+  const [, , far] = levelsThrough(source, 2);
+  assert.deepEqual([...far.index.array], [0, 1, 2, 3, 0, 5]);
+  assert.deepEqual(reads, [1, 2, 1]);
+});
+
 test('adjacent LOD reads each candidate index once before any remap', () => {
   const source = panel().setIndex([0, 1, 2, 1, 7, 8]);
   levelsThrough(source, 1);
