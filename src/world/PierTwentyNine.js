@@ -647,6 +647,8 @@ function landingCurbPaint(parent,solid,points,batch,stone,cap){
   const start=points.indexOf(landingCurb[1]),end=points.indexOf(landingCurb.at(-1));
   const length=edges.slice(start,end).reduce((sum,e)=>sum+e.length(),0);
   const positions=[],uv=[];
+  // The red return has a steeper face than the pale apron. Roll the
+  // concrete nose back across the two unpainted spans at the driveway.
   const profile=[[-.070,-.09,0],[-.070,.041,.277],[-.067,.058,.309],
     [-.059,.064,.332],[.31,.064,1],[.31,-.09,1]];
   // August curb view looking into the court. Carry the light concrete
@@ -679,7 +681,11 @@ function landingCurbPaint(parent,solid,points,batch,stone,cap){
     miter.multiplyScalar(1/miter.dot(right));
     const painted=i>start && i<=end;
     if(painted)distance+=edges[i-1].length();
-    const ring=profile.map(([d,y,v])=>({p:[x+miter.x*d,y,z+miter.y*d],uv:[distance/length,v]}));
+    const apron=i===start-1;
+    const ring=profile.map(([d,y,v],j)=>{
+      const offset=apron ? [-.106,-.008,.01,.023,.31,.31][j] : d;
+      return {p:[x+miter.x*offset,y,z+miter.y*offset],uv:[distance/length,v]};
+    });
     if(i===0 || i===points.length-1){
       for(let j=1;j<ring.length-1;j++){
         const face=i===0?[ring[0],ring[j+1],ring[j]]:[ring[0],ring[j],ring[j+1]];
@@ -1087,7 +1093,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   landingLane.map.colorSpace=THREE.SRGBColorSpace;
   landingLane.map.anisotropy=4;
   landingLane.map.repeat.setScalar(.42);
-  landingLane.color.set('#94cba7');
+  landingLane.color.set('#95c3a6');
   const ramp=landingLane.clone();
   ramp.color.set('#dbd6cc');
   const landingAxis=wall(xy(landing.building.at(-1)),xy(landing.building[0]));
@@ -1132,7 +1138,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
   // Blend into the straight traffic stripe at each end. The outer
   // edge takes a wider arc past the entrance than the red curb does.
   // Keep the gutter on its surveyed line. Offsets are photo estimates.
-  const knots=[curb[first-1],[-1337.05,-58.04],[-1342.4,-60.14],[-1349.38,-60.23],curb[last]];
+  const knots=[curb[first-1],[-1337.05,-58.04],[-1342.4,-60.47],[-1349.38,-60.42],curb[last]];
   const slopes=knots.map(([u,v],i)=>{
     const [a,b]=i===0?curb[first-2]:i===knots.length-1?curb[last+1]:knots[i-1];
     if(i===0||i===knots.length-1)return (v-b)/(u-a);
@@ -1162,14 +1168,32 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       *(1-THREE.MathUtils.smoothstep(-u,1346.24,1357.32));
     return [u,v-.38-.49*flare];
   };
-  const inside=curb.slice(first-1,last+1).map((_,i)=>panEdge(first-1+i)).reverse();
-  fill([...outside.map(([u,v])=>[u,v+.07]),...inside],-.077,landingLane);
+  // The two edges have different radii. Split at the union of their
+  // stations so the riding surface and both shoulders share each seam.
+  const inside=curb.slice(first-1,last+1).map((_,i)=>panEdge(first-1+i));
+  const stations=[...new Set([...inside,...outside].map(([u])=>u))].sort((a,b)=>b-a);
+  function ordinate(line,u){
+    const j=line.findIndex(([x])=>x<=u);
+    if(j===0)return line[0][1];
+    const [a,b]=line[j-1],[c,d]=line[j];
+    return THREE.MathUtils.lerp(b,d,(u-a)/(c-a));
+  }
+  // Lift the traffic side through the curve, easing back to the
+  // original grades on both straights. The gutter remains the low edge.
+  const seal=pan.clone();
+  seal.color.set('#817c73');
   // Carry the asphalt shoulder and both slopes of the stripe along
   // the actual curved edge instead of leaving a raised painted ribbon.
-  const section=[[-.46,-.09],[-.13,-.073,landingRoad],[0,-.073,m.trim],[.07,-.077,landingLane]];
   let previous;
-  for(const [u,v] of outside){
-    const row=section.map(([d,h])=>{const [x,z]=xy([u,v+d]);return [x,h,z];});
+  for(const u of stations){
+    const outer=ordinate(outside,u),inner=ordinate(inside,u);
+    const blend=THREE.MathUtils.smoothstep(inside[0][0]-u,0,4)
+      *THREE.MathUtils.smoothstep(u-inside.at(-1)[0],0,4);
+    const high=-.077+.012*blend;
+    const section=[[outer-.46,-.09],[outer-.13,high+.004,landingRoad],
+      [outer,high+.004,m.trim],[outer+.07,high,landingLane],
+      [inner-.037,-.077,landingLane],[inner,-.077,seal]];
+    const row=section.map(([v,h])=>{const [x,z]=xy([u,v]);return [x,h,z];});
     if(previous)for(let j=1;j<row.length;j++)
       ground.quad(section[j][2],previous[j-1],row[j-1],row[j],previous[j]);
     previous=row;
@@ -1235,7 +1259,12 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     if(!landingBend && !besidePier35){
       // At the landing bend the green lane already follows the spline.
       const lane=oppositeArch?street:cycleway;
-      if(alongLanding)fill(pavingBand(-1.65,-.38),-.077,landingLane);
+      if(alongLanding){
+        // The green treatment marks the entry. Carry dark paving to
+        // the Bay crossing and the concrete pan along the entire block.
+        fill(pavingBand(-1.65,-.417),-.077,i===bayJoint?landingRoad:landingLane);
+        fill(pavingBand(-.417,-.38),-.077,seal);
+      }
       else fill(band(oppositeArch?-1.96:-1.72,oppositeArch?-.64:-.16),-.077,lane);
     }
     if(oppositeArch){
@@ -1286,7 +1315,7 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       // stripe and asphalt taper sit outside the riding surface.
       course(-2.18,-.09,-1.85,-.073,landingRoad);
       fill(pavingBand(-1.85,-1.72),-.073,m.trim);
-      course(-1.72,-.073,-1.65,-.077,landingLane);
+      course(-1.72,-.073,-1.65,-.077,i===bayJoint?landingRoad:landingLane);
     }else if(besidePier35){
       // Sweep the granite, gutter, cycle lane and stripe together.
       // The same section at the survey vertex closes the north bend.

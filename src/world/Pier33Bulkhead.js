@@ -382,40 +382,88 @@ function queueReturn(w,m,sill){
     w.panel(m.joint,breaks[i-1],breaks[i],2.63,2.66,i%2 ? .006 : -.101);
 }
 
-// These two lengths face the picnic court. The back is partly hidden
-// in the photographs. Continue the filled masonry bays up to the shed,
-// keeping the entire relief behind the existing foot of the wall.
-function courtElevation(w,m){
+// The bay view only partly exposes the back of the headhouse. Carry
+// the steel sash and filled lower openings around the two surveyed
+// faces. Pairing, recess depths and the closed service bay are estimates.
+function courtElevation(w,m,glass,byShed){
   const finish=m.stucco.clone();
   finish.userData.wallBasis=[w.tx,w.tz];
   const inset=finish.clone();
-  inset.color.set('#c9cbd0');
+  inset.color.set('#c4c3bd');
+  const base=finish.clone();
+  base.color.set('#a69f94');
+  base.emissiveIntensity=.12;
   const end=w.length,mid=end/2;
-  w.box(m.edge,0,end,.055,.26,-.35,.01);
-  w.box(finish,0,end,.26,1.34,-.35,-.035);
-  w.box(m.stone,0,end,1.28,1.36,-.35,.01);
-  w.box(finish,0,end,8.53,11.08,-.35,.01);
+  const wall=(a,b,lo,hi,d=0)=>w.box(finish,a,b,lo,hi,-.55,d);
+  // Put the actual slip in the glass, independent of the street probe.
+  function light(a,b,lo,hi,cols,rows,id){
+    w.panel(m.entryShade,a,b,lo,hi,-.53);
+    for(const x of [a,b-.065])w.box(m.sashReveal,x,x+.065,lo,hi,-.51,-.145);
+    w.box(m.reveal,a,b,hi-.07,hi,-.51,-.10);
+    w.box(m.edge,a,b,lo,lo+.06,-.51,-.075);
+    glass.addPanel(w,[a+.065,b-.065],[lo+.06,hi-.07],{
+      columns:[id,id+cols],rows:[0,rows],depth:-.45,filter:[.63,.62,.58]
+    });
+    for(let j=0;j<=cols;j++){
+      const x=a+.065+(b-a-.13)*j/cols;
+      w.box(m.sash,x-.021,x+.021,lo+.06,hi-.07,-.46,-.39);
+    }
+    for(let row=0;row<=rows;row++){
+      const y=lo+.06+(hi-lo-.13)*row/rows;
+      const t=row===2?.054:.023;
+      w.box(m.sash,a+.04,b-.04,y-t,y+t,-.46,-.37);
+    }
+  }
+  wall(0,end,8.53,11.08);
   for(const [a,b] of [[0,.86],[mid-.52,mid+.52],[end-.86,end]]){
-    w.box(m.joint,a,b,1.36,8.53,-.35,-.085);
+    w.box(base,a,b,.055,.30,-.55,.01);
+    w.box(m.stone,a,b,.30,1.31,-.55,.005);
+    w.box(m.edge,a,b,1.31,1.34,-.55,.01);
+    w.box(m.joint,a,b,1.34,8.53,-.55,-.085);
     for(let j=0;j<11;j++){
       const y=1.34+j*.655;
       w.box(m.stone,a,b,y+.039,Math.min(y+.655,8.53),-.09,.01);
     }
   }
-  for(const [a,b] of [[.86,mid-.52],[mid+.52,end-.86]]){
-    // Splayed sides, a deep lintel shadow and a continuous upper
-    // spandrel break up the former flat two-storey concrete sheet.
-    w.box(finish,a,b,4.87,8.53,-.37,-.124);
-    w.box(m.edge,a,b,6.28,6.38,-.13,-.029);
-    w.box(m.joint,a,b,6.22,6.28,-.13,-.11);
-    w.box(m.stone,a,b,4.82,4.94,-.36,-.057);
-    w.box(m.sashReveal,a,b,4.68,4.82,-.34,-.21);
-    w.box(inset,a+.21,b-.21,1.36,4.68,-.37,-.31);
-    for(const [u,v] of [[a,a+.21],[b,b-.21]]){
-      w.batch.quad(m.edge,w.point(u,1.36,-.065),w.point(v,1.36,-.31),
-        w.point(v,4.82,-.31),w.point(u,4.82,-.065));
+  for(const [i,[a,b]] of [[.86,mid-.52],[mid+.52,end-.86]].entries()){
+    const x=(a+b)/2,id=i*12;
+    wall(a,b,4.84,6.27,-.065);
+    w.box(m.edge,a,b,6.27,6.38,-.55,.01);
+    let edge=a;
+    for(const [j,u] of [x-1.04,x+1.04].entries()){
+      wall(edge,u-.61,6.38,8.53,-.065);
+      light(u-.61,u+.61,6.38,8.53,3,4,id+j*3);
+      edge=u+.61;
     }
-    w.panel(m.joint,a+.21,b-.21,2.63,2.66,-.304);
+    wall(edge,b,6.38,8.53,-.065);
+    const left=x-1.83,right=x+1.83;
+    for(const [l,r] of [[a,left],[right,b]]){
+      w.box(base,l,r,.055,.30,-.55,-.012);
+      wall(l,r,.30,1.31,-.024);
+      w.box(m.edge,l,r,1.31,1.36,-.55,.005);
+      wall(l,r,1.36,4.84,-.045);
+    }
+    w.box(m.stone,left-.12,right+.12,4.78,4.93,-.55,.01);
+    light(left,right,3.4,4.78,6,2,id+6);
+    w.box(m.sashReveal,left,right,3.24,3.4,-.52,-.08);
+    if(byShed && i===1){
+      // Both leaves stop behind the wall line, including their threshold.
+      w.panel(m.entryShade,left,right,.055,3.24,-.52);
+      for(const sign of [-1,1]){
+        const u=x+sign*.905;
+        w.box(m.door,u-.89,u+.89,.08,3.22,-.50,-.394);
+        for(const y of [.29,1.67,2.98])
+          w.box(m.sash,u-.89,u+.89,y,y+.065,-.396,-.34);
+      }
+      w.box(m.edge,left,right,.055,.08,-.53,-.05);
+    }else{
+      w.box(base,left,right,.055,.30,-.54,-.012);
+      w.box(finish,left,right,.30,1.31,-.54,-.024);
+      w.box(m.edge,left,right,1.31,1.36,-.54,.005);
+      w.box(inset,left,right,1.36,3.24,-.54,-.26);
+      w.box(m.reveal,left,right,3.17,3.24,-.26,-.16);
+      w.panel(m.joint,left,right,2.63,2.656,-.25);
+    }
   }
 }
 
@@ -580,6 +628,21 @@ function landingRoof(batch,front,m,outline){
   membrane.userData.groundTiling=true;
   membrane.color.set('#dad4c9');
   batch.floor(membrane,outline,10.71);
+  // The elevated view shows a shallow roof well with two low strips
+  // behind the coping. Keep their ridges below the street parapet.
+  for(const [a,b] of [[front.length-21,front.length-15],[front.length-11,front.length-5]]){
+    front.box(m.iron,a,b,10.71,10.88,-7.62,-5.68);
+    for(const d of [-7.62,-5.68]){
+      const point=(x,t)=>front.point(x,10.88+.31*t,d+(-6.65-d)*t);
+      batch.quad(m.lip,point(a,0),point(b,0),point(b,1),point(a,1));
+      for(let i=0;i<=5;i++){
+        const x=a+(b-a)*i/5;
+        beam(batch,m.edge,point(x,0),point(x,1),.054);
+      }
+    }
+    for(const u of [a,b])batch.triangle(m.edge,front.point(u,10.88,-7.62),
+      front.point(u,10.88,-5.68),front.point(u,11.19,-6.65));
+  }
   // Cap the wall ends behind the stepped crest. The inner sides of the
   // piers are set back from the curved section at the street.
   for(const side of [-1,1]){
@@ -683,7 +746,7 @@ export function buildPier33Bulkhead(batch,wall,solid,parent,b,finish,glass,front
   for(const [i,j] of [[2,3],[3,4],[4,11],[11,12]]){
     const back=wall(b[i],b[j]);
     if(i===2 || i===3){
-      courtElevation(back,landing);
+      courtElevation(back,landing,glass,i===3);
       runs.push({wall:back,end:back.length});
     }else{
       back.box(m.stucco,0,back.length,i===4?8.28:.055,11.08,-.24,.01);

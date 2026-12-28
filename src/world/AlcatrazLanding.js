@@ -93,6 +93,10 @@ function courtSunlight(){
     ctx.closePath();ctx.fill();
   }
   ctx.globalCompositeOperation='lighten';
+  // Project the two angled court walls onto the same receiver as the
+  // tables. Close the end at the shed and follow the actual plan kink.
+  const rear=plan.building.slice(2,5);
+  shade([...rear,...rear.slice().reverse().map(([u,v])=>[u,v,11.23])],.057,'rgb(211 211 0)');
   shade(canopyShadowOutline,0,'rgb(246 246 0)');
   // Expand the wall polygon to the edges of the projecting roof.
   const roof=booth.map(([u,v],i)=>{
