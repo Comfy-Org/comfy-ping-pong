@@ -12,6 +12,7 @@ const stucco = FRONTAGE.paint[0];
 const field = new THREE.Color(stucco).lerp(new THREE.Color(FRONTAGE.silver), 0.52);
 const steps = 7, rise = 0.15, tread = 0.32, floor = steps * rise;
 const deck = 15.75, foot = deck + steps * tread, span = 5.66;
+const wallEnd = 12.3, doorInset = 0.18;
 
 const rect = (x, z, a, b) => [[x - a, z - b], [x + a, z - b], [x + a, z + b], [x - a, z + b]];
 
@@ -41,8 +42,8 @@ function academySash(f, glass, x, sill, head, lower) {
   band(l, r, head - 0.046, head, 0.115, red, 0.064);
 }
 
-function sideWall(f, glass) {
-  const { band, panel, length } = f;
+function sideWall(mass, f, glass) {
+  const { band, panel, length, rect } = f;
   const pier = 0.54, pitch = (length - 2 * pier) / 8;
   for (let i = 0; i <= 8; i++) {
     const p = pier + i * pitch;
@@ -71,44 +72,71 @@ function sideWall(f, glass) {
     // Jointed water table and a narrow drip over the basement.
     band(p + 0.008, p + pitch - 0.008, floor - 0.155, floor, 0.55, stucco, 0.5);
     band(p, p + pitch, floor - 0.19, floor - 0.155, 0.531, cornice, 0.445);
-    // Grilled basement lights set in the exposed strip of plinth.
-    panel(a, b, 0.43, 0.855, recess, 0.478);
+    // Recess the basement lights behind the face of the plinth. The
+    // jambs carry the water table, with a pitched sill below each grille.
+    const left = i === 0 ? 0 : p, right = i === 7 ? length : p + pitch;
+    band(left, a, 0.43, floor - 0.17, 0.46, stucco, 0.3);
+    band(b, right, 0.43, floor - 0.17, 0.46, stucco, 0.3);
+    mass.loft(rect(a, b, 0.49, 0.3), rect(a, b, 0.35, 0.3), 0.43, 0.47, cornice, { cap: true });
+    band(a, b, 0.85, floor - 0.17, 0.46, stucco, 0.3);
+    panel(a, b, 0.47, 0.85, FRONTAGE.tires, 0.31, recess);
     for (let j = 0; j <= 6; j++) {
       const t = a + j * (b - a) / 6;
-      panel(t - 0.021, t + 0.021, 0.43, 0.855, red, 0.488);
+      band(t - 0.018, t + 0.018, 0.47, 0.85, 0.379, red, 0.345);
     }
-    for (const y of [0.445, 0.63, 0.823]) panel(a, b, y, y + 0.031, red, 0.493);
+    for (const y of [0.47, 0.643, 0.819]) band(a, b, y, y + 0.031, 0.39, red, 0.354);
   }
 }
 
 // The deep red opening has two leaves folded against the wall on
 // either side. Recess the panels behind rails and stiles throughout.
-function entrance({ length, band, panel }) {
+function entrance(mass, { length, band, point }) {
   const c = length / 2;
-  band(c - 1.23, c + 1.23, floor, 7.03, 0.048, recess);
+  // The return leaves fold against the stucco. Only the central pair
+  // and the panels above them sit back in the full-height opening.
+  const back = -doorInset;
+  band(0, c - 1.23, floor, 8.36, 0, field, back);
+  band(c + 1.23, length, floor, 8.36, 0, field, back);
+  band(c - 1.23, c + 1.23, 7.03, 8.36, 0, field, back);
+  band(c - 1.23, c + 1.23, floor, 7.03, back + 0.012, bronze, back);
+  band(c - 1.23, c + 1.23, 6.97, 7.03, -0.016, red, back);
+  band(c - 1.23, c + 1.23, 4.18, 4.28, -0.028, red, back);
   const leaf = (x, y, h, depth) => {
     const l = x - 0.573, r = x + 0.573;
-    band(l, r, y, h, depth, red);
+    band(l, r, y, h, depth, red, depth - 0.066);
     for (const a of [l, r - 0.106]) band(a, a + 0.106, y, h, depth + 0.044, red, depth);
     for (const a of [y, (y + h) / 2 - 0.06, h - 0.12]) {
       band(l + 0.106, r - 0.106, a, a + 0.12, depth + 0.043, red, depth);
     }
-    for (const a of [y + 0.14, (y + h) / 2 + 0.08]) {
-      panel(l + 0.13, r - 0.13, a, a + (h - y) / 2 - 0.22, bronze, depth + 0.008, red);
+    // Mitred bevels around each raised field catch the raking light
+    // between the columns. Keep a dark quirk inside the rails.
+    for (const a of [y + 0.12, (y + h) / 2 + 0.06]) {
+      const b = a + (h - y) / 2 - 0.18;
+      band(l + 0.106, r - 0.106, a, b, depth + 0.004, bronze, depth);
+      const ring = (inset, out) => [
+        point(l + 0.122, depth + 0.004), point(l + inset, depth + out),
+        point(r - inset, depth + out), point(r - 0.122, depth + 0.004),
+      ];
+      const rim = ring(0.123, 0.005), raised = ring(0.166, 0.035);
+      mass.loft(rim, raised, a + 0.016, a + 0.06, red);
+      mass.loft(raised, raised, a + 0.06, b - 0.06, red);
+      mass.loft(raised, rim, b - 0.06, b - 0.016, red);
     }
   };
   for (const side of [-1, 1]) {
-    leaf(c + side * 0.59, floor + 0.025, 4.22, 0.082);
-    leaf(c + side * 0.59, 4.24, 6.97, 0.08);
-    leaf(c + side * 1.82, floor + 0.075, 4.22, 0.095);
+    leaf(c + side * 0.59, floor + 0.025, 4.18, back + 0.068);
+    leaf(c + side * 0.59, 4.28, 6.97, back + 0.068);
+    leaf(c + side * 1.82, floor + 0.075, 4.22, 0.065);
+    const hinge = c + side * 1.215;
+    band(hinge - 0.032, hinge + 0.032, floor, 7.03, 0.016, red, back);
     const p = c + side * 0.112;
-    band(p - 0.026, p + 0.026, 1.98, 2.39, 0.192, cornice, 0.12);
+    for (const y of [1.98, 2.34]) band(p - 0.028, p + 0.028, y, y + 0.05, 0.017, bronze, back + 0.08);
+    band(p - 0.022, p + 0.022, 1.98, 2.39, 0.043, cornice, 0.01);
     for (const y of [1.42, 2.62, 3.83]) {
-      const hinge = c + side * 1.215;
-      band(hinge - 0.12, hinge + 0.12, y, y + 0.058, 0.155, bronze, 0.074);
+      band(hinge - 0.055, hinge + 0.055, y, y + 0.058, 0.119, bronze, back + 0.09);
     }
   }
-  band(c - 1.23, c + 1.23, floor, floor + 0.021, 0.226, slate);
+  band(c - 1.23, c + 1.23, floor, floor + 0.021, 0.226, slate, back);
 }
 
 // Deep horizontal cornices and separate sloping rakes cast a shadow
@@ -210,15 +238,19 @@ export function buildAcademy(mass, { box, top }, { stone }, glass, shadows, stre
   const wall = (u, v, a, b) => colliders.push({ name: 'wall', minX: u - a, maxX: u + a, minZ: v - b, maxZ: v + b });
   const slab = (u, v, a, b, base, top, tone) =>
     mass.block(rect(u, v, a, b), { base, top, tone, edges: false });
-  slab(x, z, deck, 7.14, 0, floor - 0.17, stucco);
+  slab(x, z, deck, 7.14, 0, 0.43, stucco);
+  slab(x, z, wallEnd, 6.98, 0.43, floor - 0.17, stucco);
+  for (const s of [-1, 1]) {
+    slab(x + s * (deck + wallEnd) / 2, z, (deck - wallEnd) / 2, 7.14, 0.43, floor - 0.17, stucco);
+  }
   slab(x, z, deck, 7.2, floor - 0.17, floor, lintel);
   shadows.pad(x, street, z, deck * 2, 14.28, 0, 2.3);
-  const core = rect(x, z, 12.3, 6.68);
+  const core = rect(x, z, wallEnd - doorInset, 6.68);
   mass.block(core, { base: floor, top: 8.36, tone: field, edges: false });
   wall(x, z, 12.53, 7.04);
-  around(mass, core, (f, i) => {
-    if (i % 2) entrance(f);
-    else sideWall(f, glass);
+  around(mass, rect(x, z, wallEnd, 6.68), (f, i) => {
+    if (i % 2) entrance(mass, f);
+    else sideWall(mass, f, glass);
   });
   pediments(mass, x, z, top);
   slab(x, z, 16.12, 0.165, top, top + 0.082, slate);
@@ -332,14 +364,34 @@ function gardenBend({ downtown, borders }, edge, kerbs, mass, scupper) {
     return d => [x - (d - 0.15) * scale * Math.sin(angle), z + (d - 0.15) * scale * Math.cos(angle)];
   });
   kerbs.ribbon(edge, 0.68, false);
-  sidewalkCurb(mass, stations, 0.3, false, false);
   borders.push({ stations, width: 0.3 });
-  for (let i = 1; i < stations.length; i++) gutter(mass, stations[i - 1], stations[i]);
-  for (const i of [1, 3, 7]) {
-    const { point, length } = edgeFrame(stations[i](0), stations[i + 1](0));
-    const a = point(length - 2.6), b = point(length - 0.6);
-    scupper(mass, a, b);
-    inletGrates(mass, face(mass, a, b));
+  const run = (a, b) => {
+    sidewalkCurb(mass, [a, b], 0.3, false, false);
+    gutter(mass, a, b);
+  };
+  for (let i = 0; i < stations.length - 1; i++) {
+    const start = stations[i], end = stations[i + 1];
+    if (![1, 3, 7].includes(i)) {
+      run(start, end);
+      continue;
+    }
+    // Break the kerb and pan at the inlet. Square the cuts to the
+    // casting, leaving the original mitres at both ends of the curve.
+    const { point, length } = edgeFrame(start(0), end(0));
+    const cut = length - 2.6;
+    const frame = face(mass, point(cut), point(cut + 2));
+    const { point: at, rect, band } = frame;
+    run(start, d => at(0, -d));
+    run(d => at(1.74, -d), end);
+    band(0, 1.74, 0, 0.012, 0.465, FRONTAGE.roofs[1], -0.3);
+    band(0, 1.74, 0.012, 0.092, -0.04, slate, -0.3);
+    // Concrete cheeks slope down from the granite crown to the iron lip.
+    for (const left of [true, false]) {
+      const cheek = (w, d) => left ? rect(0, w, d, -0.3) : rect(1.74 - w, 1.74, d, -0.3);
+      mass.loft(cheek(0.12, 0.064), cheek(0.065, 0.02), 0.012, 0.108, cornice, { cap: true });
+    }
+    scupper(mass, at(0), at(2));
+    inletGrates(mass, frame);
   }
   // Start at the last joint of the arts centre walk. Bow the flags
   // around the signal base to meet the diagonal path beyond it.
