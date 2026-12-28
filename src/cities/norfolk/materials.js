@@ -891,19 +891,19 @@ function canvasMap(w, h, draw) {
 // The forks are too close to include in it. Intersect the reflected ray
 // with the cone through their end sections and unfold one sector to find
 // the two tapered blades. No additional cameras or per-frame updates.
-function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip, halfWidth, waist, step, lip }) {
+function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, depth, tip, halfWidth, waist, step, lip }) {
   const plate = surface.clone();
   plate.onBeforeCompile = shader => {
     shader.uniforms.drum = { value: new THREE.Vector3(cx, 0, cz) };
     shader.uniforms.cone = { value: new THREE.Vector4(bottom, top, inner, outer) };
-    shader.uniforms.forkWaist = { value: waist };
+    shader.uniforms.forkSection = { value: new THREE.Vector2(waist, depth) };
     shader.uniforms.rimRadius = { value: lip };
     shader.uniforms.fork = { value: new THREE.Vector4(root, tip, halfWidth, step) };
     shader.fragmentShader = `
       uniform vec3 drum;
       uniform vec4 cone;
       uniform vec4 fork;
-      uniform float forkWaist;
+      uniform vec2 forkSection;
       uniform float rimRadius;
     ` + shader.fragmentShader.replace('#include <envmap_fragment>', `
       #include <envmap_fragment>
@@ -921,12 +921,19 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         vec3 hit = origin + ray * t;
         float h = clamp((hit.y - cone.x) / (cone.y - cone.x), 0.0, 1.0);
         float angle = fract(atan(hit.z, hit.x) / fork.w) - 0.5;
-        float offset = abs(angle) * fork.w * length(hit.xz);
-        float width = mix(fork.x, fork.z, h) - forkWaist * h * (1.0 - h);
-        float edge = abs(offset - mix(fork.x, fork.y, h)) - width;
+        float r = length(hit.xz);
+        float offset = abs(angle) * fork.w * r;
+        float width = mix(fork.x, fork.z, h) - forkSection.x * h * (1.0 - h);
+        // Project the thickness of the inclined blade onto the drum.
+        // An oblique ray sees one return beyond the broad back face.
+        float tangent = dot(ray.xz, vec2(-hit.z, hit.x));
+        float across = max(abs(dot(ray.xz, hit.xz) + dy * r), 1.0);
+        float drift = clamp(tangent / across, -1.5, 1.5) * forkSection.y;
+        float axis = offset - mix(fork.x, fork.y, h);
+        float edge = abs(axis) - width - abs(drift);
         // Continue the reflection over the splayed base below the pin.
         float shoe = clamp(1.0 - hit.y / cone.x, 0.0, 1.0);
-        edge -= 0.78 * shoe;
+        edge -= 0.63 * shoe;
         float blur = clamp(fwidth(edge), 0.04, 0.32);
         float mask = 1.0 - smoothstep(-blur, blur, edge);
         mask *= smoothstep(0.0, 0.12, hit.y) * step(hit.y, cone.y) * step(0.0, det);
@@ -940,18 +947,19 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         // ribbon. Retain the warm plaza reflection below the fascia.
         float shade = smoothstep(5.0, cone.y, origin.y);
         float mirror = mix(0.19, 0.32, sky) + 0.19 * grazing + gallery * 0.04;
-        vec3 smoke = mix(vec3(0.94, 0.73, 0.54), vec3(0.76, 0.88, 0.97), sky);
+        vec3 smoke = mix(vec3(0.94, 0.73, 0.54), vec3(0.48, 0.84, 0.96), sky);
         outgoingLight *= smoke * mirror * (1.0 - 0.32 * shade);
         // Cool sky above the warmer reflections from the brick apron.
         // Keep the stair glass below it clear in the shade of the deck.
-        outgoingLight += vec3(0.008, 0.019, 0.032) * sky * gallery;
-        diffuseColor.a = min(0.97, mix(0.77, 0.9, gallery) + 0.15 * grazing + 0.04 * shade);
+        outgoingLight += vec3(0.005, 0.023, 0.032) * sky * gallery;
+        diffuseColor.a = min(0.97, mix(0.79, 0.95, gallery) + 0.15 * grazing + 0.04 * shade);
         // A dark rear plane and a narrow lit return follow the taper
         // of each reflected blade all the way down to the bearing.
-        vec3 underside = vec3(0.022, 0.019, 0.016) * (1.0 - 0.32 * h);
-        float reveal = smoothstep(-min(0.44, width * 0.73), -0.065, edge);
+        vec3 underside = vec3(0.006, 0.011, 0.014) * (1.0 - 0.32 * h);
+        float side = axis * sign(angle * drift);
+        float reveal = smoothstep(width - abs(drift) - blur, width - abs(drift) + blur, side);
         underside += vec3(0.046, 0.038, 0.027) * reveal * (1.0 - h) * (1.0 - 0.64 * shoe);
-        outgoingLight = mix(outgoingLight, underside, (0.66 + 0.24 * grazing) * mask);
+        outgoingLight = mix(outgoingLight, underside, (0.86 + 0.1 * grazing) * mask);
         // The projecting soffit blocks the sky in the heads of the panes.
         float ceiling = (cone.y - origin.y) / max(ray.y, 0.001);
         float eave = length(origin.xz + ray.xz * ceiling);

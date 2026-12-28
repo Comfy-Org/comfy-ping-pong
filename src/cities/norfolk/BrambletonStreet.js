@@ -144,7 +144,7 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   const shift = 1.06, end = length - 8.25, taperWidth = 0.22;
   // Carry the width of the drive up to a pair of radiused corners
   // with a straight sill between them. Keep the apron on its old axis.
-  const run = half - taperWidth, corner = 0.98, nose = end - corner;
+  const run = half - taperWidth, corner = 1.38, turnLength = 1.94, nose = end - turnLength;
   const straight = run - corner;
   asphalt.ribbon(points.slice(0, -1), road.width, false);
   // Ease the loading lane away from the through walk and flare the
@@ -160,7 +160,8 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
     ...Array.from({ length: 9 }, (_, i) => nose - 10 + 1.25 * i), end];
   // Align the widening of the roadway, the dropped kerb and the
   // concrete loading strip. Keep the through walk on its survey line.
-  const widening = 0.4;
+  // Separate the asphalt flare from the flush concrete shelf.
+  const widening = 0.4, bayFlare = 0.22;
   const layBy = t => {
     const b = Math.max(0, Math.min(1, (Math.min(t, nose - t) - 10) / 6));
     return b * b * (3 - 2 * b);
@@ -179,7 +180,7 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
       return t < start ? -half - lip + (mouth + half) * t / start : outer - lip;
     }
     return shift * f * f * (3 - 2 * f) + side * (half + lip - taper) + flare +
-      (side > 0 ? widening : -0.12) * layBy(t);
+      (side > 0 ? widening + bayFlare : -0.3) * layBy(t);
   };
   const edge = (t, side, lip) => at(t, offset(t, side, lip));
 
@@ -243,10 +244,10 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   const channelWidth = (t, side) => gutter * Math.min(1, t / start) + (side > 0 ? widening * layBy(t) : 0);
   const bank = side => stations.filter(t => t < nose).map(t =>
     edge(t, side, -channelWidth(t, side)));
-  // Use concentric quarter circles for both edges of the drain.
+  // Sweep the drain along both elliptical returns into the sill.
   const quadrant = side => Array.from({ length: 9 }, (_, i) => {
     const a = i * Math.PI / 16;
-    return d => at(nose + (corner + d) * Math.sin(a), shift + side * (straight + (corner + d) * Math.cos(a)));
+    return d => at(nose + (turnLength + d) * Math.sin(a), shift + side * (straight + (corner + d) * Math.cos(a)));
   });
   const channel = [...quadrant(-1), ...quadrant(1).reverse()];
   const joint = inset => channel.map(point => point(-inset));
@@ -348,7 +349,7 @@ export function podiumDrive(road, { brick, walks, landings, borders }, kerbs, as
   landings.push({ length: span, width: 2 * (run - gutter), at: (t, d) => {
     const u = t / span;
     const inset = Math.max(0, Math.abs(d) - straight);
-    const cut = corner - Math.sqrt(corner * corner - inset * inset);
+    const cut = turnLength * (1 - Math.sqrt(1 - (inset / corner) ** 2));
     return at(end + t - cut * (1 - u), shift - sign * d * (flare(t) - gutter) / (run - gutter));
   } });
 
