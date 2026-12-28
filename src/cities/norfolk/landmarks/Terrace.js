@@ -13,22 +13,23 @@ const SLAB = 1.55;
 // The poles stand on the centres of the stone panels.
 export const FLAG_COUNT = 16, FLAG_SPACING = 2.65;
 
+function corners(w, d, cut, inset) {
+  const a = w / 2 - inset, b = d / 2 - inset;
+  if (!cut) return [[-a, -b], [a, -b], [a, b], [-a, b]];
+  const k = cut - inset * (2 - Math.SQRT2);
+  return [[k - a, -b], [a - k, -b], [a, k - b], [a, b - k],
+    [a - k, b], [k - a, b], [-a, b - k], [-a, k - b]];
+}
+
 // Fold the section around a rectangle, optionally clipping the corners.
 // The profile is [inset from the outer edge, elevation]. Each run has
 // whole slabs so the joints return cleanly across the mitres.
 function course(batch, x, z, w, d, cut, profile, courses) {
-  const corners = (inset) => {
-    const a = w / 2 - inset, b = d / 2 - inset;
-    if (!cut) return [[-a, -b], [a, -b], [a, b], [-a, b]];
-    const k = cut - inset * (2 - Math.SQRT2);
-    return [[k - a, -b], [a - k, -b], [a, k - b], [a, b - k],
-      [a - k, b], [k - a, b], [-a, b - k], [-a, k - b]];
-  };
-  const outside = corners(0), n = outside.length;
+  const outside = corners(w, d, cut, 0), n = outside.length;
   const g = new THREE.PlaneGeometry(1, 1, n, profile.length - 1);
   const { position, uv } = g.attributes;
   for (const [row, [inset, y]] of profile.entries()) {
-    const pts = corners(inset);
+    const pts = corners(w, d, cut, inset);
     let u = 0;
     for (let i = 0; i <= n; i++) {
       const k = row * (n + 1) + i, j = i % n;
@@ -425,6 +426,47 @@ export function terracePaving(x, z, w, d, flagsZ, shadows) {
   return { brick, slabs, seams };
 }
 
+// The garden walls beside the pool follow the five divisions of each
+// seat bay. Use the same cut positions on both steps and their risers.
+// Only the end stones change length as the profile turns the mitres.
+function gardenCourse(batch, x, z, w, d, cut, profile) {
+  const divisions = 5, count = 3 * divisions;
+  const long = Array.from({ length: count - 1 }, (_, i) => (i + 1 - count / 2) * SEAT_PITCH / divisions);
+  const outline = inset => corners(w, d, cut, inset).flatMap(([u, v], i) => {
+    if (i === 0 || i === 4) return [[u, v], ...long.map(t => [i === 0 ? t : -t, v])];
+    if (i === 2 || i === 6) {
+      const joint = i === 2 ? 0.64 : -0.64;
+      return [[u, v], [u, -joint], [u, joint]];
+    }
+    return [[u, v]];
+  });
+  const g = new THREE.PlaneGeometry(1, 1, 4 * outline(0).length, profile.length - 1);
+  const { position, uv } = g.attributes;
+  let k = 0;
+  for (const [row, [inset, y]] of profile.entries()) {
+    const rim = outline(inset), bed = outline(inset + 0.009);
+    const put = (px, pz, drop, t) => {
+      position.setXYZ(k, px, y - drop, pz);
+      uv.setXY(k++, t, row / (profile.length - 1));
+    };
+    for (let i = 0; i < rim.length; i++) {
+      const [a, b] = rim[i], [u, v] = rim[(i + 1) % rim.length];
+      const length = Math.hypot(u - a, v - b);
+      const dx = (u - a) / length, dz = (v - b) / length;
+      // Keep the mortar stripe between the two bevels, even on the
+      // short stones at the clipped ends of the bed.
+      put(...bed[i], 0.009, i);
+      put(a + dx * 0.012, b + dz * 0.012, 0.008, i + 0.008);
+      put(a + dx * 0.021, b + dz * 0.021, 0, i + 0.023);
+      put(u - dx * 0.009, v - dz * 0.009, 0, i + 0.99);
+    }
+    put(...bed[0], 0.009, rim.length);
+  }
+  const folded = g.toNonIndexed();
+  folded.computeVertexNormals();
+  batch.add(folded, x, 0, z);
+}
+
 export class Terrace {
   stone = new Parts();
   fascia = new Parts();
@@ -436,7 +478,11 @@ export class Terrace {
   bed(x, z, w, d, { dark, green, shrubs, shadows }, benchSides = []) {
     const vertical = d > w, length = Math.max(w, d), depth = Math.min(w, d);
     const at = (u, v) => vertical ? [x + v, z + u] : [x + u, z + v];
-    const wrap = (batch, section) => course(batch, x, z, w, d, 0.87, section);
+    const grove = benchSides.length > 0;
+    const wrap = (batch, section) => {
+      const draw = grove && batch !== dark ? gardenCourse : course;
+      draw(batch, x, z, w, d, 0.87, section);
+    };
     shadows.pad(x, 0, z, w - 0.35, d - 0.35, 0, 1.38, 0.63);
     // Return the pool's exposed aggregate around the seat walls,
     // with shadow gaps under the seat and behind the boards.
@@ -447,13 +493,31 @@ export class Terrace {
     wrap(this.fascia, [[0.71, 0.546], [0.688, 0.56], [0.688, 0.746], [0.71, 0.76]]);
     wrap(this.stone, [[0.74, 0.78], [0.65, 0.8], [0.65, 0.89], [0.67, 0.91],
       [0.95, 0.91], [0.97, 0.89], [0.97, 0.77]]);
-    green.box(w - 1.84, 0.12, d - 1.84, x, 0.72, z);
+    if (grove) {
+      // Clip the soil as well, so it stays behind the mitred cap.
+      const soil = new THREE.Shape(corners(w, d, 0.87, 0.94).map(([u, v]) => new THREE.Vector2(u, -v)));
+      green.add(new THREE.ShapeGeometry(soil).rotateX(-Math.PI / 2), x, 0.78, z);
+    } else green.box(w - 1.84, 0.12, d - 1.84, x, 0.72, z);
 
     // Three bays of timber slats between the stone ends. The low
     // planting follows the seating bays, behind the cap.
     const span = (length - 3.6) / 3;
     for (const side of [-1, 1]) {
-      if (benchSides.includes(side)) continue;
+      if (benchSides.includes(side)) {
+        // Clumps of strap leaves and flowers behind the breaks in the
+        // bench backs. Leave both ends free for the fluted standards.
+        for (let j = -2; j <= 2; j++) {
+          for (let i = -2; i <= 2; i++) {
+            const u = j * SEAT_PITCH / 2 + i * 0.385;
+            const seed = u * 3.6 + z * 2.14 + side;
+            const v = depth / 2 - 1.16 - 0.085 * Math.sin(seed);
+            const size = 0.48 - 0.064 * Math.abs(i) + 0.032 * Math.cos(seed);
+            const colour = Math.abs(i) === 2 ? null : flagColors[j % 2 ? 3 : 4];
+            tuft(this.flowers, x + u, 0.78, z + side * v, size, seed, colour);
+          }
+        }
+        continue;
+      }
       for (const bay of [-1, 0, 1]) {
         const [px, pz] = at(bay * span, side * (depth / 2 - 0.346));
         this.seats.push({ x: px, z: pz, turn: vertical ? Math.PI / 2 : 0, length: span - 0.32 });
@@ -475,11 +539,12 @@ export class Terrace {
     for (let row = 0; row < rows; row++) for (let i = 0; i < n; i++) {
       const k = (1 + Math.sin(17 * i + row * 11 + x)) / 2;
       const u = ((i + 0.5) / n - 0.5) * (length - 2.45);
-      const v = (row - (rows - 1) / 2) * (depth - 3.45) / 2;
+      const v = (row - (rows - 1) / 2) * (depth - (grove ? 3.98 : 3.45)) / 2;
       const [px, pz] = at(u, v);
       const h = 0.31 + k * 0.24 + (rows === 3 && row === 1 ? 0.2 : 0);
-      const half = rows === 1 ? (depth - 2.48) / 2 : 1.02;
-      const crown = new THREE.IcosahedronGeometry(1, 2).scale(1.06, h, half);
+      const half = rows === 1 ? (depth - 2.48) / 2 : grove && row !== 1 ? 0.79 : 1.02;
+      const end = grove && (i === 0 || i === n - 1);
+      const crown = new THREE.IcosahedronGeometry(1, 2).scale(end ? 0.76 : 1.06, h, half);
       shrubs.add(crown, px, 0.86 + h * 0.33, pz, (vertical ? Math.PI / 2 : 0) + k * 0.31);
       // Offset the upper foliage to soften the outline along the seating.
       const side = i % 2 ? 1 : -1;

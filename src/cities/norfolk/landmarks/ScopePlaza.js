@@ -348,7 +348,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   // the approach to Chrysler Hall. Their bases sit inside the seat walls.
   for (const [px, pz, inBed] of [...podiumLights, [22.5, 49, true], [22.5, 84, true]]) {
     shadows.disc(px, 0, pz, 0.44, 1.54, 0.65);
-    globeStandard({ stone, trim, dark, lamps }, px, pz);
+    globeStandard({ stone, trim, dark, lamps }, px, pz, inBed);
     if (!inBed) barrier(px, pz, 0.85, 0.85, 'post');
   }
   group.add(planters.mesh(ribbed(), 'Fluted planters'),

@@ -51,7 +51,7 @@ export function flagMount(poles, trim, dark, x, z) {
 
 // On the west landing the six ribs rise straight from a shallow foot.
 // Each forks into a sloping arm and a short return to the centre light.
-export function globeStandard({ stone, trim, dark, lamps }, x, z) {
+export function globeStandard({ stone, trim, dark, lamps }, x, z, inBed) {
   const socket = (px, pz, base, y, radius) => {
     const neck = y - radius, r = radius * 0.27;
     spun(trim, px, pz, [[r, base - 0.012], [r, base + 0.025],
@@ -62,6 +62,20 @@ export function globeStandard({ stone, trim, dark, lamps }, x, z) {
   };
   // Keep the entire foot within the existing square post clearance.
   spun(dark, x, z, [[0.42, 0], [0.42, 0.045], [0.39, 0.06]], 12);
+  if (inBed) {
+    // The two garden posts pass through both steps of the seat wall.
+    // Close the cut stone around the ribs with a granite sleeve and
+    // a bronze flashing just above the upper coping.
+    spun(dark, x, z, [[0.49, 0.455], [0.49, 0.49], [0.465, 0.516],
+      [0.465, 0.913], [0.444, 0.932], [0.27, 0.932]], 24);
+    spun(trim, x, z, [[0.466, 0.515], [0.475, 0.524], [0.475, 0.544], [0.465, 0.55]], 24);
+    spun(trim, x, z, [[0.456, 0.919], [0.456, 0.953], [0.427, 0.968], [0.28, 0.968]], 24);
+    for (let i = 0; i < 6; i++) {
+      const a = (i + 0.5) * Math.PI / 3;
+      dark.add(new THREE.CylinderGeometry(0.024, 0.026, 0.018, 6),
+        x + 0.37 * Math.sin(a), 0.976, z + 0.37 * Math.cos(a));
+    }
+  }
   spun(stone, x, z, [[0.417, 0.044, 0.55], [0.417, 0.092, 0.83], [0.385, 0.131, 1],
     [0.292, 0.181, 0.49], [0.227, 4.05, 0.46], [0.16, 5.61, 0.63], [0.112, 5.61, 0.87]], 12);
   const rib = casting([
