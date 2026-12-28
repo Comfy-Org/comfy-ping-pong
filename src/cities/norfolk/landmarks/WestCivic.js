@@ -1,3 +1,4 @@
+import { topLight } from './Yarmouth.js';
 import { doors } from './NorthTrim.js';
 import { lights } from './StreetFront.js';
 import { FRONTAGE as t, leafTints } from '../materials.js';
@@ -45,12 +46,23 @@ function hallGable(mass, { band, rect }, x) {
       mass.loft(roof(3.055, d, d - 0.042), roof(0.055, d, d - 0.042), 5.02, 7.12, t.stationBrick);
     }
   }
+  // Fit the recessed vent inside the rake. The horizontal blades
+  // shorten as they approach the ridge of the porch.
+  const vent = w => rect(x - w, x + w, 0.452, 0.421);
+  band(x - 1.31, x + 1.31, 3.57, 4.36, 0.452, t.recess, 0.421);
+  mass.loft(vent(1.31), vent(0.012), 4.36, 5.27, t.recess);
+  for (let j = 0; j < 12; j++) {
+    const y = 3.59 + j * 0.135;
+    const w = Math.min(1.29, (5.27 - y - 0.088) / 0.7);
+    band(x - w, x + w, y, y + 0.088, 0.514, t.cornice, 0.448);
+  }
+  band(x - 1.38, x + 1.38, 3.49, 3.58, 0.594, t.precast, 0.42);
   band(x - 1.5, x + 1.5, 3.24, 3.34, 0.46, t.bronze, 0.19);
   band(x - 0.12, x + 0.12, 7.12, 7.21, 2.35, red);
 }
 
 export function hallPorch(mass, glass, f) {
-  const { band, rect, point, panel, length } = f, x = length / 2;
+  const { band, point, panel, length } = f, x = length / 2;
   hallGable(mass, f, x);
   // Brick returns flank one continuous glazed screen. The sidelights
   // land on glazed tile below the rail, clear of both door leaves.
@@ -67,6 +79,8 @@ export function hallPorch(mass, glass, f) {
     for (const [d, r] of [[1.75, 0.32], [3.96, 0.23]]) {
       const a = x + s * d;
       mass.block(column(a, 0.93, r), { top: 3.22, tone: red, edges: false });
+      mass.loft(column(a, 0.93, r), column(a, 0.93, r + 0.081), 3.03, 3.17, t.stationBrick);
+      band(a - r - 0.09, a + r + 0.09, 3.17, 3.23, 1.35, t.precast, 0.51);
       mass.block(column(a, 0.93, r + 0.024), { top: 0.12, tone: t.stationBrick, edges: false });
     }
     const side = x + s * 1.87;
@@ -90,11 +104,33 @@ export function hallPorch(mass, glass, f) {
     const door = x + s * 0.451;
     band(door - 0.395, door + 0.395, 0.91, 0.983, 0.143, t.bronze);
     band(door - 0.395, door + 0.395, 0.057, 0.246, 0.148, t.silver);
-    // Clipped hedges terminate short of the link between the two halls.
-    const a = x + s * 2.54;
-    band(a - 0.47, a + 0.47, 0, 0.16, 3.13, t.masonry[2], 1.31);
-    mass.loft(rect(a - 0.46, a + 0.46, 3.12, 1.32), rect(a - 0.39, a + 0.39, 3.04, 1.4),
-      0.16, 0.69, leafTints[4], { cap: true });
+  }
+}
+
+// Repeat the four-light rhythm of the high court windows. Carry the
+// piers through the belt course to a folded cap on the roof upstand.
+export function hallClerestory(mass, f, base, top) {
+  const { length, band, panel } = f;
+  const bays = Math.round(length / 5.9), pitch = length / bays;
+  band(0, length, base + 0.02, base + 0.24, 0.17, t.slate);
+  band(0, length, top - 2.87, top - 2.75, 0.19, t.cornice);
+  band(0, length, top + 0.08, top + 0.53, 0.13, t.masonry[2], -0.28);
+  band(-0.09, length + 0.09, top + 0.53, top + 0.62, 0.21, t.slate, -0.37);
+  for (let j = 0; j < bays; j++) {
+    const x = (j + 0.5) * pitch, half = pitch / 2 - 0.63;
+    const rail = top - 1.52, head = top - 0.81;
+    band(x - half - 0.11, x + half + 0.11, head, head + 0.17, 0.218, t.precast);
+    band(x - half, x + half, rail, rail + 0.074, 0.123, t.bronze);
+    for (let k = -2; k <= 2; k++) {
+      const u = x + k * half / 2;
+      band(u - 0.037, u + 0.037, top - 2.61, head, 0.115, t.bronze);
+    }
+    if (j % 2) topLight(mass, f, x, half / 2 - 0.041, rail, head);
+    if (j === 0) continue;
+    const u = j * pitch;
+    band(u - 0.29, u + 0.29, base, top - 0.42, 0.26, t.masonry[2]);
+    panel(u - 0.17, u + 0.17, base + 0.48, top - 0.81, t.stationBrick, 0.268);
+    band(u - 0.36, u + 0.36, top - 0.68, top - 0.43, 0.32, t.precast);
   }
 }
 

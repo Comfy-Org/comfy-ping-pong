@@ -38,6 +38,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   ]) {
     const { pts, width } = paths.get(id);
     panels(downtown, pts, width);
+    if (id === 400602386) downtown.at(-1).promenade = true;
   }
 
   // The two Belmont entries face Duke and the short Yarmouth return.
@@ -53,6 +54,9 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     } else panels(downtown, [start, end], 2.45);
     for (const s of [-1, 1]) gardens.bed(point(x + s * 1.91, 1.03), point(x + s * 8.52, 1.03));
   }
+
+  const hall = plan.buildings.find(b => b.id === 407401693).ring;
+  hallWalk(paths.get(400602386), hall, clay, paving, gardens);
 
   // The last leg on the west bank of Yarmouth shares a parking
   // aisle. Keep that stretch and the three drive crossings flush.
@@ -225,9 +229,11 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     [-446.51, 281.62], [-511.39, 311.89], [-495.53, 343.46], [-473.08, 369.57],
   ];
   pavedSites.forEach(at => gardens.well(at));
+  const linkTree = [-537.93, 215.77];
+  gardens.well(linkTree);
   const sites = [
     ...pavedSites,
-    [-497.42, 218.61], [-464.24, 178.48], [-475.33, 183.96], [-537.93, 215.77],
+    [-497.42, 218.61], [-464.24, 178.48], [-475.33, 183.96], linkTree,
     [-463.05, 101.07], [-474, 106.01], [-483.65, 111.31], [-503.65, 120.75],
     [-513.29, 126.05], [-523.34, 130.54], [-544.37, 140.87], [-554.25, 145.7], [-564.13, 150.53],
   ];
@@ -311,10 +317,21 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     [[-431, 173.12], b[0], [-494.12, 204.15]], [[-502.17, 208.12], [-519.07, 216.5]],
     [[-527.44, 220.64], [-536.5, 225.1]], [[-550.31, 231.99], [-566.7, 240.09]],
   ]);
-  bank(street, -1, [
-    [[-430.53, 172.89], b[0], [-462.46, 188.53]], [[-481.24, 197.81], b[3], b[4], [-543.46, 228.53]],
-    [[-551, 232.14], [-567, 240.24]],
-  ]);
+  run(street, [[-430.53, 172.89], b[0], [-462.46, 188.53]], [-1]);
+  // The last section faces the link. Fit the channel to the actual
+  // mitre and stop at the dropped curb beside the Yarmouth crossing.
+  const [linkBank] = run(street, [[-481.24, 197.81], b[3], b[4], [-543.46, 228.53]], [-1]);
+  const [westBank] = run(street, [[-551, 232.14], [-567, 240.24]], [-1]);
+  const [a, end] = linkBank.stations.slice(-2), start = westBank.stations[0];
+  const ramp = landings.find(l => l.crossing === 1324742539 && l.at(0, 0)[1] < y[11][1]);
+  const left = d => ramp.at(ramp.length - d, -ramp.width / 2);
+  const right = d => ramp.at(ramp.length - d, ramp.width / 2);
+  paving.gutter({ stations: [a, end, right] });
+  paving.gutter({ stations: [left, start] });
+  paving.sill(right(0), end(0));
+  paving.sill(start(0), left(0));
+  clay.shape([a(0), end(0), right(0), right(2.38), a(2.38)]);
+  clay.shape([left(0), start(0), start(2.38), left(2.38)]);
   bank(york, 1, [
     [[-474.5, 100.28], [-495.99, 110.96]], [[-503.39, 114.64], [-528.57, 127.17]],
     [[-536.01, 130.84], york.pts[4], york.pts[5]],
@@ -334,4 +351,29 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   farragutPark(plan, mass, trees, clay);
   const { trim, drains, plates } = paving;
   return { clay, setts, tables, trim, drains, plates };
+}
+
+// The mapped path runs from Bute to York. Measure back from York to
+// pick up the two offset doors, keeping the original walking line and
+// the short branches between the porch columns and stair piers flush.
+function hallWalk({ pts, width }, hall, clay, paving, gardens) {
+  const { point, length } = edgeFrame(pts[1], pts[0]);
+  clay.shape([point(1.12, -4.45), hall[38], hall[39], ...hall.slice(0, 16),
+    point(length, -17.37), point(length, 6.46), point(51.1, 6.46),
+    point(51.1, 4.54), point(1.12, 4.65)]);
+  for (const [t, d, span] of [[31.19, -4.68, 2.74], [39.97, 4.57, 3.48]]) {
+    const approach = edgeFrame(point(t, d), point(t, Math.sign(d) * width / 2));
+    paving.trim.landing({ at: approach.point, length: approach.length, width: span });
+  }
+  // Flank the porch just outside its inner columns. Keep the longer
+  // beds against the window bays, away from the walking line.
+  const porch = edgeFrame(hall[2], hall[3]);
+  for (const side of [-1, 1]) {
+    const x = porch.length / 2 + side * 2.54;
+    gardens.bed(porch.point(x, 1.31), porch.point(x, 3.13));
+  }
+  for (const [start, end, d] of [[5, 12, 3.57], [16, 23, -4.03], [22, 30, 3.46],
+    [38.7, 43.6, -3.88], [45.1, 49.9, 3.49], [48, 56, -9.55], [53, 60, 5.22]]) {
+    gardens.bed(point(start, d), point(end, d));
+  }
 }

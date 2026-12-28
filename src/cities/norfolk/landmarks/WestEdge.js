@@ -9,7 +9,7 @@ import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import { rowDormer, yarmouthWall } from './Yarmouth.js';
 import { gardenTower, originalStudio, studioPiers } from './GlassStudio.js';
-import { studioCorner } from './WestCivic.js';
+import { hallClerestory, studioCorner } from './WestCivic.js';
 import { westUpper, westWall } from './WestFront.js';
 
 const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze, officeGlass } = FRONTAGE;
@@ -183,6 +183,7 @@ export function westEdge(mass, bricks, b, glass, decks) {
     mass.block(outline, { base: top, top: high, tone: colour, roof: roofs[0] });
     roofSheets(decks, outline, high + 0.024, 0);
     westUpper(mass, glass, outline, id, top, high);
+    return outline;
   };
   switch (id) {
     case 407401924: {
@@ -203,10 +204,18 @@ export function westEdge(mass, bricks, b, glass, decks) {
       }
       break;
     }
-    case 407401693: // large court and the narrower west hall
-      upper(15, 1, 47.7, 1, 53.2, 13.4, red);
+    case 407401693: {
+      // Only the face overlooking the pedestrian link and the near
+      // strip of the court roof lie fully inside the west perimeter.
+      const high = 13.4;
+      const court = upper(15, 1, 47.7, 1, 53.2, high, red);
+      const link = face(mass, court[3], court[0]);
+      brickFace(bricks, court[3], court[0], high, red, top);
+      hallClerestory(mass, link, top, high);
+      for (const x of [16, 36]) plantScreen(mass, decks, link.rect(x - 3, x + 3, -3, -6), high, 1.18);
       upper(15, 55.6, 75.1, 0, 45.8, 11.6, clay);
       break;
+    }
     case 407402585:
       // The high screen sits behind the court, clear of the entry lantern.
       upper(9, 17.6, 26.1, 6.8, 21.6, 9.8, bronze);
