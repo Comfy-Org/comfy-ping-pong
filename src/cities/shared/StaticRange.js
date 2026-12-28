@@ -9,6 +9,8 @@ const PRIMITIVES = 512;
 const RANGES_PER_RUN = 16;
 const RUNS_PER_BLOCK = 16;
 const RANGES_PER_BLOCK = RANGES_PER_RUN * RUNS_PER_BLOCK;
+const identity = new Matrix4();
+const translation = new Matrix4();
 
 function nextBoundary(group, size, stop, direction) {
   return direction > 0 ? Math.min(stop, (group + 1) * size) : Math.max(stop, group * size - 1);
@@ -74,12 +76,14 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   }
 
   if (parentMatrix) mesh.updateWorldMatrix(false, false);
-  const world = parentMatrix ? parentMatrix.clone().multiply(mesh.matrixWorld) : mesh.matrixWorld;
-  // Test the composed transform once. A translation preserves the two
-  // extrema, so these ranges can skip transforming all eight corners.
-  const offset = new Vector3().setFromMatrixPosition(world);
-  const translationOnly = world.equals(new Matrix4().makeTranslation(offset));
-  const moved = offset.x !== 0 || offset.y !== 0 || offset.z !== 0;
+  // Batches already in world space need neither composition nor an offset.
+  const world = parentMatrix && !parentMatrix.equals(identity)
+    ? parentMatrix.clone().multiply(mesh.matrixWorld) : mesh.matrixWorld;
+  // Only the comparison matrix is scratch. Keep the offset local across
+  // vertex reads, which may call back into range setup.
+  const moved = !world.equals(identity);
+  const translationOnly = !moved || world.equals(translation.copyPosition(world));
+  const offset = moved && translationOnly ? new Vector3().setFromMatrixPosition(world) : null;
   // Choose the scan outside the vertex loop. Both packed paths read XYZ
   // directly, but only ordinary single-component indices can bypass getX.
   const indices = index && index.itemSize === 1 && !index.normalized &&
@@ -129,7 +133,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     box.min.set(minX, minY, minZ);
     box.max.set(maxX, maxY, maxZ);
     if (!translationOnly) box.applyMatrix4(world);
-    else if (moved) box.translate(offset);
+    else if (offset) box.translate(offset);
     if (padding) box.expandByScalar(padding);
     boxes.push(box);
   }

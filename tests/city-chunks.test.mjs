@@ -2556,6 +2556,21 @@ function wallRuns() {
   return source.setIndex([...Array.from({ length: 512 * 3 }, (_, i) => i % 3), 3, 4, 5]);
 }
 
+test('world-space range setup skips identity composition and translation probes', t => {
+  const parent = new Group(), chunks = new CityChunks(parent, []);
+  const clone = t.mock.method(parent.matrixWorld, 'clone');
+  const offset = t.mock.method(Vector3.prototype, 'setFromMatrixPosition');
+  for (const cullRanges of [true, 'compact']) {
+    const id = String(cullRanges), mesh = new Mesh(wallRuns());
+    chunks.addStatic(id, mesh, { cameraOnly: true, cullRanges, rangePadding: 0.5 });
+    const { box } = chunks.chunks.get(id);
+    assert.deepEqual(box.min.toArray(), [-0.5, -0.5, -0.5]);
+    assert.deepEqual(box.max.toArray(), [11.5, 1.5, 0.5]);
+  }
+  assert.equal(clone.mock.callCount(), 0);
+  assert.equal(offset.mock.callCount(), 0);
+});
+
 test('range bounds compose parent and mesh translations without dropping small shears', () => {
   for (const shear of [0, 1e-8]) {
     const parent = new Group(), chunks = new CityChunks(parent, []);
