@@ -44,17 +44,29 @@ export function doorPair({ band, panel }, centre, pitch, depth, head, floor) {
   }
 }
 
-// Run the bed joints around the full reveal, including the returns
-// seen at walking height. Each light is fixed to a stone pier.
-export function arcadePier({ band, panel }, x, end, lamp) {
+// The bed joints are cut back around both reveals. Carry the same
+// formwork around the corner and flare the last course under the beam.
+export function arcadePier(mass, stone, f, x, end, lamp) {
+  const { band, point, rect } = f;
+  band(x, end, 0.04, 0.46, 0.16, slate, -1.98);
   band(x - 0.018, end + 0.018, 0.46, 0.535, 0.19, cornice, -1.98);
-  for (let i = 1; i < 5; i++) {
-    const y = 0.51 + 4.38 * i / 5;
-    panel(x, end, y, y + 0.021, cornice, 0.149);
-    for (const u of [x, end]) band(u - 0.008, u + 0.008, y, y + 0.021, 0.12, cornice, -1.98);
+  band(x + 0.023, end - 0.023, 0.535, 4.79, 0.095, recess, -1.98);
+  const pitch = (4.79 - 0.535) / 5;
+  for (let i = 0; i < 5; i++) {
+    const lo = 0.535 + i * pitch, hi = lo + pitch - 0.018;
+    band(x, end, lo, hi, 0.12, lintel, -1.98);
+    const skin = (a, b, offset) => brickFace(stone, a, b, hi, FRONTAGE.exchangeStone,
+      lo, { scale: 2.5, rise: i * pitch, offset });
+    // brickFace projects 17 mm from its baseline.
+    skin(point(x, 0.109), point(end, 0.109), 0);
+    skin(point(x + 0.011, -1.85), point(x + 0.011, 0.12), -1.97);
+    skin(point(end - 0.011, 0.12), point(end - 0.011, -1.85), end - x);
   }
-  band(x - 0.065, end + 0.065, 4.79, 4.89, 0.3, cornice, -2.01);
-  if (lamp) pierLight({ band, panel }, (x + end) / 2, 0.12);
+  band(x - 0.045, end + 0.045, 4.79, 4.86, 0.21, cornice, -2.01);
+  mass.loft(rect(x - 0.035, end + 0.035, 0.19, -2),
+    rect(x - 0.12, end + 0.12, 0.48, -2.1), 4.86, 5.11, FRONTAGE.precast);
+  band(x - 0.12, end + 0.12, 5.11, 5.21, 0.48, lintel, -2.1);
+  if (lamp) pierLight(f, (x + end) / 2, 0.12);
 }
 
 export function pierLight({ band, panel }, c, back) {
@@ -64,8 +76,28 @@ export function pierLight({ band, panel }, c, back) {
   for (const y of [2.29, 2.89]) band(c - 0.102, c + 0.102, y, y + 0.05, 0.31, bronze, 0.19);
 }
 
+// Continue the sidewalk joints through the recess. The centre flags
+// meet the mat tray, while the side runs stop at the window plinths.
+function arcadePaving({ band }, a, pitch, count, entry, floor, depth) {
+  const middle = count / 2;
+  for (let i = 0; i < count; i++) {
+    const l = a + i * pitch, r = l + pitch;
+    const door = entry && (i === middle - 1 || i === middle);
+    const field = door ? FRONTAGE.precast : FRONTAGE.roofs[0];
+    band(l + 0.008, r - 0.008, floor, floor + 0.012, 0.072, field, depth + 1.174);
+    if (!door) {
+      band(l + 0.008, r - 0.008, floor, floor + 0.012, depth + 1.158, field, -1.61);
+    }
+  }
+  if (entry) {
+    const mid = a + middle * pitch;
+    band(mid - pitch, mid + pitch, floor, floor + 0.012, depth + 1.16, slate, depth);
+  }
+}
+
 export function arcadeBay(f, a, b, entry) {
   const { band } = f, pitch = (b - a) / 4;
+  arcadePaving(f, a, pitch, 4, entry, 0.043, -1.85);
   for (let i = 0; i < 4; i++) {
     if (entry && (i === 1 || i === 2)) continue;
     const l = a + i * pitch, r = l + pitch;
@@ -74,7 +106,7 @@ export function arcadeBay(f, a, b, entry) {
   }
   if (entry) {
     soffit(f, a, b, 0.65, -1.74, 3.32, 5);
-    doorPair(f, (a + b) / 2, pitch, -1.85, 3.26, 0.043);
+    doorPair(f, (a + b) / 2, pitch, -1.85, 3.26, 0.055);
   }
 }
 
@@ -148,6 +180,8 @@ export function portalScreen(mass, { length: w, point, band, panel }) {
 
 export function arcadePortal(f, pitch) {
   const w = f.length;
+  arcadePaving(f, 0.53, pitch, 6, true, 0.055, -1.81);
+  doorPair(f, w / 2, pitch, -1.81, 2.98, 0.067);
   soffit(f, -0.32, w + 0.32, 3.02, -1.75, 4.16, 9);
   for (const side of [-1, 1]) {
     const x = w / 2 + side * 0.17;

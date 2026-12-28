@@ -111,24 +111,18 @@ function offices(glass, stone, f, base, top, floors, bays, charlotte = false) {
 
 // Recess the shop fronts behind full-height piers. Keep the column
 // toes and the dark floor within the mapped walls at walking height.
-function colonnade(glass, stone, f, bays) {
-  const { length: w, band, point } = f;
-  const pitch = bayPitch(w, bays), pier = pierWidth;
+function colonnade(mass, glass, stone, f, bays, sharesGaragePier = false) {
+  const { length: w, band } = f;
+  // The garage starts with the closing pier of the east arcade. Counting
+  // it twice shortens every opening relative to the Charlotte landings.
+  const pitch = sharesGaragePier ? w / bays : bayPitch(w, bays);
   band(0, w, 0, 0.043, 0.09, slate, -2.14);
   band(-0.2, w + 0.2, arcade - 0.52, arcade, 1.04, lintel, -2.13);
   band(-0.22, w + 0.22, arcade - 0.64, arcade - 0.52, 1.08, slate, -2.1);
-  for (let j = 0; j <= bays; j++) {
+  for (let j = 0; j < bays; j++) {
     const x = j * pitch;
-    band(x, x + pier, 0.04, 0.51, 0.16, slate, -1.98);
-    // Return the stone right to the glass. Stepped capitals carry
-    // the projecting lintel above the full depth of the arcade.
-    band(x, x + pier, 0.51, arcade - 0.64, 0.12, lintel, -1.98);
-    brickFace(stone, point(x, 0.12), point(x + pier, 0.12), 4.89,
-      FRONTAGE.exchangeStone, 0.51, { scale: 2.5 });
-    band(x - 0.12, x + pier + 0.12, 4.89, 5.21, 0.48, precast, -2.1);
-    arcadePier(f, x, x + pier, j % 2 === 1);
-    if (j === bays) break;
-    const a = x + pier, b = x + pitch;
+    arcadePier(mass, stone, f, x, x + pierWidth, j % 2 === 1);
+    const a = x + pierWidth, b = x + pitch;
     const entry = j === 1 || j === bays - 1;
     arcadeBay(f, a, b, entry);
     for (let i = 0; i < 4; i++) {
@@ -149,6 +143,7 @@ function colonnade(glass, stone, f, bays) {
       band(a, b, 3.49, 3.57, 0.71, silver, -1.81);
     }
   }
+  if (!sharesGaragePier) arcadePier(mass, stone, f, w - pierWidth, w, false);
 }
 
 // The avenue entrance sits in the blue slot between the tall stone
@@ -526,9 +521,9 @@ export function plazaTower(mass, glass, { ring, top }, stone, decks) {
   const deep = split + 2 * pitch * (1 - east) / wing.length;
   mass.block([at(0.027, 0.053), at(deep, 0.053), at(deep, 0.41), at(1, 0.41),
     at(1, 1), at(0.027, 1)], { top: arcade, tone: recess, edges: false });
-  colonnade(glass, stone, front(0, west), 4);
+  colonnade(mass, glass, stone, front(0, west), 4);
   lobby(mass, glass, front(west, east));
-  colonnade(glass, stone, front(east, split), 4);
+  colonnade(mass, glass, stone, front(east, split), 4, true);
   garage(mass, serviceFront, pitch);
   avenueArcade(mass, stone, glass, side(1, 0));
   serviceWall(face(mass, ne, at(1, 0.41)));
