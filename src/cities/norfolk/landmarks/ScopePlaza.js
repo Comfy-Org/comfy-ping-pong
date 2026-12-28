@@ -202,7 +202,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   // each bay with a narrow aggregate border outside the last joint.
   const point = arena && ((i, d) => [arena.centre.x + (arena.reach + d) * Math.cos(i * TAU / 144),
     arena.centre.z + (arena.reach + d) * Math.sin(i * TAU / 144)]);
-  garageVerge(paving, point);
+  garageVerge(paving, point, terrace, dark, shadows);
   if (arena) {
     const { centre, reach } = arena;
     // Two stone joints run out between the rows of trees to St Paul's.

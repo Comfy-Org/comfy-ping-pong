@@ -3,12 +3,15 @@ import { Flat } from '../geometry.js';
 import { FRONTAGE as tones } from '../materials.js';
 import { PLAZA } from '../plan.js';
 import { casting } from './parts.js';
+import { gardenCourse, inlet } from './Terrace.js';
+import { tuft } from '../props/MonticelloPlanters.js';
 import { edge, edgeFrame } from './Frontage.js';
 
 // East notch between the hall and arena. Measure across the throat from
 // the arena end of the retaining wall and out towards St Paul's Boulevard.
 const a = PLAZA.ring[17], b = PLAZA.ring[18];
-const { point, length } = edgeFrame(a, b);
+const beam = edgeFrame(a, b);
+const { point, length } = beam;
 const ux = (b[0] - a[0]) / length, uz = (b[1] - a[1]) / length;
 const run = 27, fall = 1.38, flare = 1.55, back = -15;
 const left = 2, right = 10.8, mid = (left + right) / 2;
@@ -160,6 +163,15 @@ const garden = edgeFrame(PLAZA.ring[16], a);
 const bays = 11;
 const pitch = garden.length / bays;
 const rim = i => 0.56 + 0.105 * Math.min(4, i);
+const divisions = span => Math.max(1, Math.round(span / 1.32));
+const endStone = pitch / divisions(pitch);
+const bearing = frame => {
+  const [x, z] = frame.point(0), [u, v] = frame.point(1);
+  return Math.atan2(z - v, u - x);
+};
+// The two faces meet on the bisector of the inside corner. Use
+// the same cut for the coping, wall foot, drain and paving below.
+const mitre = Math.tan((bearing(beam) - bearing(garden)) / 2);
 
 // Each bay hangs from the deck. Keep the back face on the collision
 // strip and cantilever the folded outer face over the grass or drive.
@@ -210,30 +222,101 @@ export function garageWall({ walls, cap, trim, stone }, turn, street) {
     ]);
     const [px, pz] = garden.point((i + 0.5) * pitch, 0.31);
     stone.box(w, 0.09, 1.08, px, head - 0.21, pz, turn);
-    cap.box(w, 0.12, 1.14, px, head - 0.12, pz, turn);
+    if (i === bays - 1) {
+      cover(cap, garden, garden.length - endStone, garden.length, head, 0.88, 0.26, -1);
+    }
+  }
+}
+
+// Solid, bevelled lids over the open lanes and the two ends of
+// the bend. Local +Z faces the plaza, away from the drive.
+function cover(cap, frame, start, end, head, out, back, corner = 0) {
+  const [x, z] = frame.point((start + end) / 2);
+  const section = (y, inset) =>
+    [head + y, end - start - 0.018 - inset * 2, out + back - inset * 2, 0, (back - out) / 2];
+  const lid = casting([section(-0.12, 0.024), section(-0.098, 0),
+    section(-0.019, 0), section(0, 0.019)], 0.014);
+  if (corner) {
+    const p = lid.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      if (p.getX(i) * corner < 0) p.setX(i, p.getX(i) - corner * p.getZ(i) * mitre);
+    }
+    lid.computeVertexNormals();
+  }
+  cap.add(lid, x, 0, z, bearing(frame));
+}
+
+// Wrap the plaza's jointed aggregate around recessed planting beds.
+// Keep the full walking-side lip clear of the evergreen crowns.
+function vergeBeds({ stone, flowers }, dark) {
+  function bed(frame, start, end, head, out, back, count) {
+    const length = end - start, w = length - 0.036, d = out + back;
+    const [x, z] = frame.point((start + end) / 2, (out - back) / 2);
+    const turn = bearing(frame);
+    const across = Array.from({ length: count - 1 }, (_, i) => length * ((i + 1) / count - 0.5));
+    gardenCourse(stone, x, z, w, d, 0.19, [
+      [0.046, head - 0.12], [0, head - 0.097], [0, head - 0.021], [0.021, head],
+      [0.174, head], [0.192, head - 0.018], [0.192, head - 0.12],
+    ], [across, []], turn);
+    dark.add(casting([[head - 0.12, w - 0.35, d - 0.35, 0, 0],
+      [head - 0.076, w - 0.35, d - 0.35, 0, 0]], 0.074), x, 0, z, turn);
+    const n = Math.ceil((length - 0.62) / 0.39);
+    for (let j = 0; j < n; j++) {
+      const t = start + 0.31 + (j + 0.5) * (length - 0.62) / n;
+      const [u, v] = frame.point(t, 0.17 + 0.067 * Math.sin(t * 4));
+      tuft(flowers, u, head - 0.077, v, 0.244 + 0.054 * Math.cos(8 * t), t * 1.7);
+    }
+  }
+  for (let i = 0; i < bays; i++) {
+    const count = divisions(pitch) - (i === bays - 1 ? 1 : 0);
+    bed(garden, i * pitch, i * pitch + count * endStone, rim(i), 0.88, 0.26, count);
+  }
+  bed(beam, left / 2, left, 0.99, 0.68, 0.24, 1);
+  for (let i = 4; i < joints.length; i++) {
+    const l = joints[i - 1], r = joints[i];
+    bed(beam, l, r, 0.99, 0.68, 0.24, divisions(r - l));
   }
 }
 
 // Mitre the upper landing around the re-entrant corner. The long
 // expansion joints fan from the arena ring to the supports below.
-export function garageVerge({ brick, slabs, seams }, arenaPoint) {
-  const corner = d => garden.point(garden.length + d * 0.67, -d);
+export function garageVerge({ brick, slabs, seams }, arenaPoint, terrace, dark, shadows) {
+  vergeBeds(terrace, dark);
+  const corner = d => garden.point(garden.length + d * mitre, -d);
   const start = 0.04; // Keep the first saw cut inside the diagonal return.
   const turn = d => [garden.point(start, -d), corner(d), point(length - 0.13, -d)];
   const outer = 0.48, inner = 1.85;
   brick.shape([...turn(0.22), ...turn(inner + 0.24).reverse()]);
   slabs.shape([...turn(outer), ...turn(inner).reverse()]);
   for (const d of [outer, inner]) seams.ribbon(turn(d), 0.028, false);
-  seams.ribbon([corner(outer), corner(inner)], 0.032, false);
-  const flags = (frame, l, r) => {
-    const count = Math.round((r - l) / 1.32);
-    for (let j = 0; j < count; j++) {
-      const t = l + (r - l) * j / count;
-      seams.ribbon([frame(t, -outer), frame(t, -inner)], j ? 0.015 : 0.033, false);
+  seams.ribbon([corner(0.23), corner(inner)], 0.032, false);
+  // Place the ironwork inside the first flag of each bay, off the
+  // through-joints. Turn the slot on the same bisector as the coping.
+  const channel = 0.68;
+  seams.ribbon(turn(channel + 0.19), 0.019, false);
+  let previous;
+  function grate(frame, t) {
+    const at = u => frame.point(u, -channel);
+    if (previous) {
+      const path = [previous.end];
+      if (frame !== previous.frame) path.push(corner(channel));
+      seams.ribbon([...path, at(t - 0.14)], 0.036, false);
     }
+    inlet(...at(t), bearing(frame), seams, shadows);
+    previous = { frame, end: at(t + 0.14) };
+  }
+  const flags = (frame, l, r) => {
+    const count = divisions(r - l), step = (r - l) / count;
+    for (let j = 0; j < count; j++) {
+      const t = l + step * j;
+      if (t === 0 && frame === garden) continue;
+      seams.ribbon([frame.point(t, j ? -outer : -0.23), frame.point(t, -inner)], j ? 0.015 : 0.033, false);
+    }
+    grate(frame, l + step / 2);
   };
-  for (let i = 0; i < bays; i++) flags(garden.point, i ? i * pitch : start, (i + 1) * pitch);
-  for (let i = 1; i < joints.length; i++) flags(point, joints[i - 1], joints[i]);
+  for (let i = 0; i < bays; i++) flags(garden, i * pitch, (i + 1) * pitch);
+  for (let i = 1; i < joints.length; i++) flags(beam, joints[i - 1], joints[i]);
+  grate(beam, length - 0.48);
   if (!arenaPoint) return;
 
   const ends = [3, 2, 1].map(i => garden.point(garden.length - i * pitch, -inner));
@@ -259,32 +342,41 @@ export function garageVerge({ brick, slabs, seams }, arenaPoint) {
 // Break the planting at the expansion joints and above both lanes.
 export function garagePlanting(shrubs) {
   const trailing = (frame, start, end, head, depth, drop) => {
-    const count = Math.ceil((end - start) / 0.39);
-    for (let i = 0; i < count; i++) {
-      const t = start + (i + 0.5) * (end - start) / count;
-      const [x, z] = frame.point(t, depth - 0.28);
-      const h = 0.27 + 0.075 * Math.sin(3 * t);
-      shrubs.add(new THREE.IcosahedronGeometry(1, 1).rotateY(t).scale(0.44, h, 0.42), x, head + h * 0.43, z);
-      const fall = drop * (0.61 + 0.26 * Math.sin(2.8 * t) + 0.13 * Math.cos(11 * t));
-      const [px, pz] = frame.point(t, depth);
-      const vine = new THREE.IcosahedronGeometry(1, 1).rotateY(5 * t);
+    const turn = bearing(frame);
+    // Bend the shoulders back over the lip and curl the tips towards
+    // the sloping concrete. Offset shorter side shoots along the wall.
+    function strand(t, fall, width, phase) {
+      const [x, z] = frame.point(t, depth + 0.04);
+      const vine = new THREE.IcosahedronGeometry(1, 1).rotateY(phase);
       const pos = vine.attributes.position;
       for (let j = 0; j < pos.count; j++) {
-        const y = pos.getY(j), spread = 0.22 + 0.13 * y;
-        pos.setXYZ(j, pos.getX(j) * spread + 0.06 * Math.sin(y * 5 + t),
-          y * (fall / 2 + 0.14), pos.getZ(j) * spread);
+        const q = (1 - pos.getY(j)) / 2, spread = width * (1.22 - 0.56 * q);
+        pos.setXYZ(j, pos.getX(j) * spread + 0.085 * Math.sin(5 * q + phase),
+          0.17 - q * (fall + 0.17), pos.getZ(j) * spread * 0.78 + 0.22 * Math.exp(-9 * q) + 0.06 * q * q);
       }
       vine.computeVertexNormals();
-      shrubs.add(vine, px, head + 0.11 - fall / 2, pz);
+      shrubs.add(vine, x, head, z, turn);
+    }
+    const count = Math.ceil((end - start) / 0.42);
+    for (let i = 0; i < count; i++) {
+      const t = start + (i + 0.5) * (end - start) / count;
+      const [x, z] = frame.point(t, depth - 0.35 + 0.06 * Math.sin(5 * t));
+      const h = 0.23 + 0.07 * Math.sin(3 * t);
+      shrubs.add(new THREE.IcosahedronGeometry(1, 1).rotateY(t).scale(0.45, h, 0.38), x, head + h * 0.29, z, turn);
+      const fall = drop * (0.58 + 0.25 * Math.sin(2.3 * t) + 0.1 * Math.cos(8 * t));
+      strand(t, fall, 0.34, 5 * t);
+      if (Math.sin(4 * t) > 0) strand(t + 0.16, Math.min(drop, fall + 0.31), 0.145, 3 * t);
     }
   };
   for (let i = 0; i < bays; i++) {
     if (i < 4 || i === 5) continue;
-    trailing(garden, i * pitch + 0.36, (i + 1) * pitch - 0.4, rim(i), 0.95, 1.86);
+    const end = (i + 1) * pitch - (i === bays - 1 ? endStone : 0);
+    trailing(garden, i * pitch + 0.36, end - 0.4, rim(i), 0.88, 1.86);
   }
-  const beam = edgeFrame(a, b);
-  trailing(beam, 0.25, left - 0.24, 0.99, 0.68, 1.21);
-  trailing(beam, right + 0.26, length - 0.34, 0.99, 0.68, 2.1);
+  trailing(beam, left / 2 + 0.25, left - 0.24, 0.99, 0.68, 1.21);
+  for (let i = 4; i < joints.length; i++) {
+    trailing(beam, joints[i - 1] + 0.33, joints[i] - 0.34, 0.99, 0.68, 2.1);
+  }
 }
 
 export function garagePortal({ trim, stone, walls, cap }, turn, street) {
@@ -328,7 +420,13 @@ export function garagePortal({ trim, stone, walls, cap }, turn, street) {
       [0.09, w, 0.12, 0, 0.17], [0.85, w, 0.12, 0, 0.17],
     ]);
     box(stone, l + 0.02, r - 0.02, 0.8, 0.88, over + 0.02, -0.17);
-    box(cap, l + 0.012, r - 0.012, 0.88, 0.99, over + 0.09, -0.24);
+    if (!l) cover(cap, beam, 0, left / 2, 0.99, 0.68, 0.24, 1);
+    if (l >= left && r <= right) {
+      const n = divisions(r - l);
+      for (let j = 0; j < n; j++) {
+        cover(cap, beam, l + j * (r - l) / n, l + (j + 1) * (r - l) / n, 0.99, over + 0.09, 0.24);
+      }
+    }
   }
 }
 

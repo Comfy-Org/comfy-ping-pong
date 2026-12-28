@@ -87,7 +87,7 @@ export function poolTerrace(x, z, w, d, { stone, rim, apron }, dark, shadows) {
 }
 
 // Flush square iron frame with six openings between ribs.
-function inlet(x, z, turn, seams, shadows) {
+export function inlet(x, z, turn, seams, shadows) {
   const c = Math.cos(turn), s = Math.sin(turn);
   const corner = (u, v) => [x + c * u + s * v, z - s * u + c * v];
   const square = r => [corner(-r, -r), corner(r, -r), corner(r, r), corner(-r, r)];
