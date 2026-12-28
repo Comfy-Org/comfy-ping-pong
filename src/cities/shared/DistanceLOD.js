@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Uint16BufferAttribute } from 'three';
+import { BufferAttribute, BufferGeometry } from 'three';
 
 // First sight uses the nominal distance. Apply each boundary independently
 // so a cut can cross several tiers without stepping through them.
@@ -24,13 +24,47 @@ export function levelAt(distance, previous, lod) {
   return distance > detailRadius(1, previous, lod) ? 1 : 0;
 }
 
-// Tier zero is the source. Each subsequent tier caches its own prefix.
-const prepared = [null, new WeakMap(), new WeakMap(), new WeakMap()];
+// After selecting a chunk tier, only its neighboring boundaries can be
+// reached first. A far-only chunk goes straight from level 0 to level 2.
+export function chunkTierMargin(distance, level, lod) {
+  if (level === 0) return detailRadius(lod.midAt === Infinity ? 2 : 1, level, lod) - distance;
+  const inward = distance - detailRadius(level, level, lod);
+  if (level === 3 || (level === 2 && lod.distantAt === undefined)) return inward;
+  return Math.min(inward, detailRadius(level + 1, level, lod) - distance);
+}
 
-function sequentialIndices(count) {
-  const indices = new Array(count);
-  for (let i = 0; i < count; i++) indices[i] = i;
-  return indices;
+// Power-of-two sizes allow masking. Keep the ring large enough for the
+// full lookback window plus the triangle currently being inserted.
+const DISTANT_FACES = 16;
+const BUCKETS = 512;
+const RING = 64;
+
+// Keep one spare per offset width. An attribute getter can start a nested
+// search, so the active table must stay out of the pool until we're done.
+const spareLinks = new Map();
+function takeLinks(OffsetArray) {
+  const links = spareLinks.get(OffsetArray);
+  if (!links) return new OffsetArray(BUCKETS + RING);
+  spareLinks.set(OffsetArray, null);
+  // Clearing the heads makes every old ring entry unreachable.
+  return links.fill(0, 0, BUCKETS);
+}
+
+// A static source can reach each tier on a different frame. Share its
+// attribute layout across those requests without extending its lifetime.
+const prepared = new WeakMap();
+
+// Read ordinary packed indices in place. Other layouts and custom readers
+// need their decoded values in the same order as the source.
+function readIndices(attr) {
+  if (attr.itemSize === 1 && !attr.normalized && attr.getX === BufferAttribute.prototype.getX &&
+      attr.array.length === attr.count) return attr.array;
+  return Array.from({ length: attr.count }, (_, i) => attr.getX(i));
+}
+
+function copyIndices(source, start, end, target, offset) {
+  for (let i = start; i < end; i++) target[offset++] = source ? source[i] : i;
+  return offset;
 }
 
 /**
@@ -49,24 +83,43 @@ export function compactLevels(geometry, distant = false) {
 // Keep a stable prefix for each request. Identical entries let the caller
 // skip a boundary without ruling out a change at a still-unbuilt tier.
 export function levelsThrough(geometry, tier) {
-  const cached = prepared[tier].get(geometry);
+  let entry = prepared.get(geometry);
+  const cached = entry?.prefixes[tier];
   if (cached) return cached;
   const { index, attributes, drawRange, morphAttributes } = geometry;
-  const attrs = Object.values(attributes);
   const p = attributes.position;
   if (!p || p.itemSize !== 3 || drawRange.start || drawRange.count !== Infinity ||
-      Object.keys(morphAttributes).length || attrs.some(a => a.isInterleavedBufferAttribute)) return null;
+      Object.keys(morphAttributes).length) return null;
+  // Each variant shares every attribute. Only the non-position attributes
+  // need comparing after two corners have matched on XYZ.
+  if (!entry) {
+    const names = Object.keys(attributes);
+    const otherAttrs = [];
+    for (const name of names) {
+      const attr = attributes[name];
+      if (attr.isInterleavedBufferAttribute) return null;
+      if (attr !== p) otherAttrs.push(attr);
+    }
+    entry = { names, otherAttrs, prefixes: new Array(4) };
+    prepared.set(geometry, entry);
+  }
+  const { names, otherAttrs, prefixes } = entry;
   const count = index ? index.count : p.count;
   const positions = p.array;
-  function samePosition(a, b) {
-    const i = a * 3, j = b * 3;
-    return positions[i] === positions[j] && positions[i + 1] === positions[j + 1] &&
-      positions[i + 2] === positions[j + 2];
+  function sameYZ(i, j) {
+    return positions[i + 1] === positions[j + 1] && positions[i + 2] === positions[j + 2];
+  }
+  // Each corner belongs to two edges. Read X once per corner and only
+  // compare the other components on edges that could have collapsed.
+  function collapsed(i, j, k) {
+    const ax = positions[i], bx = positions[j];
+    if (ax === bx && sameYZ(i, j)) return true;
+    const cx = positions[k];
+    return (bx === cx && sameYZ(j, k)) || (cx === ax && sameYZ(k, i));
   }
   function sameOtherAttributes(a, b) {
-    for (const attr of attrs) {
-      if (attr === p) continue;
-      const { array, itemSize } = attr;
+    for (let i = 0; i < otherAttrs.length; i++) {
+      const { array, itemSize } = otherAttrs[i];
       for (let j = 0; j < itemSize; j++) {
         if (array[a * itemSize + j] !== array[b * itemSize + j]) return false;
       }
@@ -75,87 +128,139 @@ export function levelsThrough(geometry, tier) {
   }
   // A bounded window keeps setup linear. Reuse only a complete match,
   // including normals, UVs, colours and any custom vertex attributes.
-  function reuse(indices, faces) {
-    // For the distant tier, link corners in the same position bucket.
-    // The ring holds the search window plus the triangle being inserted.
-    const latest = faces > 1 && typeof positions[0] === 'number' ? new Int32Array(128).fill(-1) : null;
-    const previous = latest && new Int32Array((faces + 1) * 3);
-    let result = indices;
-    for (let face = 0; face < indices.length; face += 3) {
-      const start = Math.max(0, face - faces * 3);
-      for (let j = face; j < face + 3; j++) {
-        const vertex = indices[j], offset = vertex * 3;
-        const x = positions[offset], y = positions[offset + 1], z = positions[offset + 2];
-        let k = face - 1, match = vertex;
-        if (latest) {
-          // Mix all axes so flat surfaces spread across buckets. Collisions
-          // only add candidates: exact coordinates and attributes decide.
-          const key = (x * 997 + y * 991 + z * 983) & (latest.length - 1);
-          k = latest[key];
-          previous[j % previous.length] = k;
-          latest[key] = j;
+  function reuse(indices, faces, fromSource) {
+    const length = indices?.length ?? count;
+    // Store one-based corner offsets (zero means empty) in a single table:
+    // bucket heads first, followed by the ring of links to older corners.
+    // The number of corners can exceed the number of distinct vertices.
+    const OffsetArray = length <= 65535 ? Uint16Array : Uint32Array;
+    const links = faces > 1 && typeof positions[0] === 'number' ? takeLinks(OffsetArray) : null;
+    // Unindexed corners already have their source order. Materialize that
+    // order only if a match changes it, then search the remapped corners.
+    let result = indices, originals;
+    // Only the lookup table needs the first face. A direct search has
+    // no earlier corners to compare until the second face.
+    for (let face = links ? 0 : 3; face < length; face += 3) {
+      let start = Math.max(0, face - faces * 3), last = face - 1;
+      for (let j = face, end = Math.min(face + 3, length); j < end; j++) {
+        const vertex = indices ? indices[j] : j, offset = vertex * 3;
+        const x = positions[offset];
+        let y, z;
+        let k = last, match = vertex;
+        if (links) {
+          y = positions[offset + 1];
+          z = positions[offset + 2];
+          // Use distinct scales so small offsets and diagonal edges spread
+          // across buckets. Exact coordinates and attributes still decide.
+          const key = (x * 13007 + y * 7919 + z * 3571) & (BUCKETS - 1);
+          const head = links[key];
+          links[BUCKETS + (j & (RING - 1))] = head;
+          links[key] = j + 1;
+          k = head - 1;
         }
         // Walk newest to oldest, keeping the earliest match as before.
-        for (; k >= start; k = previous ? previous[k % previous.length] : k - 1) {
+        for (; k >= start; k = links ? links[BUCKETS + (k & (RING - 1))] - 1 : k - 1) {
           if (k >= face) continue;
-          const candidate = result[k], at = candidate * 3;
-          if (positions[at] !== x || positions[at + 1] !== y || positions[at + 2] !== z) continue;
-          if (indices[k] === vertex || candidate === vertex) match = vertex;
-          else if (sameOtherAttributes(vertex, candidate)) match = candidate;
-          // Collapsed triangles are gone, so the adjacent face has at most
-          // one corner at this position, even when its attributes differ.
-          if (faces === 1) break;
+          const candidate = result ? result[k] : k;
+          // Until the first remap the candidate is already the original.
+          // Afterward an original reference still wins over its remap.
+          if (candidate === vertex || (originals && originals[k] === vertex)) {
+            match = vertex;
+          } else if (candidate !== match) {
+            const at = candidate * 3;
+            // The hash already needed all three coordinates. Direct
+            // searches can wait for an X match before reading Y and Z.
+            if (positions[at] !== x) continue;
+            const same = links ? positions[at + 1] === y && positions[at + 2] === z : sameYZ(offset, at);
+            if (!same) continue;
+            if (sameOtherAttributes(vertex, candidate)) match = candidate;
+          }
+          // Each surviving triangle has distinct positions. Even a seam
+          // consumes this position, so later corners can skip that endpoint.
+          if (faces === 1) {
+            if (k === last) last--;
+            else if (k === start) start++;
+            break;
+          }
         }
-        if (match !== vertex) {
-          if (result === indices) result = Array.isArray(indices) ? indices.slice() : Array.from(indices);
-          result[j] = match;
+        if (result === indices) {
+          if (match === vertex) continue;
+          // Trimming an unindexed source only removes faces, so its mid
+          // indices cannot repeat. The far tier can introduce repeats.
+          if (index || faces > 1) originals = indices;
+          // Copy just the unchanged prefix before writing the remap.
+          result = indexBuffer(length, indices, fromSource);
+          copyIndices(indices, 0, j, result, 0);
         }
+        result[j] = match;
       }
     }
+    if (links) spareLinks.set(OffsetArray, links);
     return result;
   }
 
-  // Non-indexed triangles can only reference vertices 0 through count - 1.
-  // Reserve 65535 for primitive restart. Skip Three's full index-width scan
-  // for each tier when even the original vertex list fits in 16 bits.
-  const narrow = !index && count <= 65535;
+  // Unindexed tiers only reference 0 through count - 1. Reserve the
+  // all-ones index for WebGL primitive restart at each width.
+  const NarrowArray = index || count > 65535 ? null : count <= 255 ? Uint8Array : Uint16Array;
+  function indexBuffer(length, indices, fromSource) {
+    // Only an original packed buffer needs a restart-index scan.
+    if (NarrowArray) return new NarrowArray(length);
+    if (indices instanceof Uint16Array && (!fromSource || !indices.includes(65535))) return new Uint16Array(length);
+    return new Array(length);
+  }
+
   function variant(indices) {
     const g = new BufferGeometry();
-    for (const [name, attr] of Object.entries(attributes)) g.setAttribute(name, attr);
-    g.setIndex(narrow ? new Uint16BufferAttribute(indices, 1) : indices);
+    for (const name of names) g.setAttribute(name, attributes[name]);
+    g.setIndex(ArrayBuffer.isView(indices) ? new BufferAttribute(indices, 1) : indices);
     return g;
   }
 
-  let levels = prepared[2].get(geometry) ?? prepared[1].get(geometry), indices;
+  let levels = prefixes[2] ?? prefixes[1], indices;
   if (!levels) {
-    // An unindexed mesh needs no mid index until the first collapsed face.
-    if (index) indices = [];
+    // Record the runs between collapsed faces. Once we know the exact
+    // length, narrow indices can go straight into their final buffer.
+    const source = index && readIndices(index);
+    let runs, start = 0, kept = 0;
     for (let i = 0; i < count; i += 3) {
-      const a = index ? index.getX(i) : i;
-      const b = index ? index.getX(i + 1) : i + 1;
-      const c = index ? index.getX(i + 2) : i + 2;
-      if (samePosition(a, b) || samePosition(b, c) || samePosition(c, a)) {
-        indices ??= sequentialIndices(i);
-      } else indices?.push(a, b, c);
+      const a = source ? source[i] : i;
+      const b = source ? source[i + 1] : i + 1;
+      const c = source ? source[i + 2] : i + 2;
+      if (!collapsed(a * 3, b * 3, c * 3)) continue;
+      runs ??= [];
+      if (start < i) {
+        runs.push(start, i);
+        kept += i - start;
+      }
+      start = i + 3;
     }
-    levels = [geometry, indices && indices.length !== count ? variant(indices) : geometry];
-    prepared[1].set(geometry, levels);
+    if (runs) {
+      indices = indexBuffer(kept + Math.max(0, count - start), source, true);
+      let offset = 0;
+      for (let i = 0; i < runs.length; i += 2) {
+        offset = copyIndices(source, runs[i], runs[i + 1], indices, offset);
+      }
+      copyIndices(source, start, count, indices, offset);
+    }
+    levels = [geometry, indices ? variant(indices) : geometry];
+    prefixes[1] = levels;
+    // On a camera cut, use the already packed mid tier for a packed source.
+    // Keep custom readers' decoded values on the ordinary array path.
+    if (source instanceof Uint16Array) indices = levels[1].index.array;
+    else indices ??= source;
   }
 
   // Resume from the last prepared index. On a camera cut the intermediate
   // indices are still local, so each pass can feed the next directly.
   while (levels.length <= tier) {
     const previous = levels.at(-1);
-    if (!indices) {
-      const attr = previous.index;
-      if (!attr) indices = sequentialIndices(count);
-      else if (attr.itemSize === 1 && !attr.normalized && attr.getX === BufferAttribute.prototype.getX) indices = attr.array;
-      else indices = Array.from({ length: attr.count }, (_, i) => attr.getX(i));
-    }
-    const next = reuse(indices, levels.length === 2 ? 1 : 16);
+    if (!indices && previous.index) indices = readIndices(previous.index);
+    const next = reuse(indices, levels.length === 2 ? 1 : DISTANT_FACES, previous === geometry);
     levels = [...levels, next === indices ? previous : variant(next)];
-    prepared[levels.length - 1].set(geometry, levels);
+    prefixes[levels.length - 1] = levels;
     indices = next;
   }
+  // Once all tiers exist, only their stable lists are needed.
+  if (tier === 3) entry.names = entry.otherAttrs = null;
   return levels;
 }

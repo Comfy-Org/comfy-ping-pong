@@ -1,37 +1,41 @@
-import { Box3, DynamicDrawUsage, Frustum, Matrix4, Object3D } from 'three';
-import { queueUpload } from './BufferUpdates.js';
+import { Box3, DynamicDrawUsage, Frustum, InstancedMesh, Matrix4, Object3D, Sphere } from 'three';
+import { queueComponents, slotArray } from './BufferUpdates.js';
 import { detailRadius, levelsThrough } from './DistanceLOD.js';
-import { ALL_PLANES, clipperFor, runBounds } from './RunBounds.js';
+import { ALL_PLANES, clipMask, clipperFor, rejectingPlane, runBounds, transformedBounds } from './RunBounds.js';
 
 const RUN = 8;
 const RUNS_PER_BLOCK = 8;
 const BLOCK = RUN * RUNS_PER_BLOCK;
+// Native masks use six bits, or a negated rejecting bit. Zero means contained.
+const UNTESTED = -128;
 
-function sourceIds(count) {
-  return count <= 65536 ? new Uint16Array(count) : new Uint32Array(count);
+// A custom view can start a nested update. Only lend an idle list, and
+// grow it on demand when a larger batch first needs shadow-only slots.
+function takeCasters(scratch, capacity) {
+  const list = scratch.casters;
+  scratch.casters = null;
+  return list && list.length >= capacity ? list : slotArray(capacity);
 }
 
-function groupMask(clip, view, bounds, parentMask, hint) {
-  return parentMask > 0 && bounds ? clip(view, bounds, parentMask, false, hint) : parentMask;
+// The camera and shadow passes often draw the entire packed batch.
+// Compare the live count so a temporary trim is still restored.
+function setCount(mesh, count) {
+  if (mesh.count !== count) mesh.count = count;
 }
 
-// For affine transforms each input axis contributes independently to the
-// world extrema. Keep Three's XYZ addition order, even for shear or reflection.
-function instanceBounds(box, matrix) {
-  const e = matrix.elements;
-  if (e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1 || box.isEmpty()) {
-    return box.clone().applyMatrix4(matrix);
-  }
-  const { min, max } = box;
-  const bounds = new Box3();
-  for (let i = 0; i < 3; i++) {
-    const x0 = e[i] * min.x, x1 = e[i] * max.x;
-    const y0 = e[i + 4] * min.y, y1 = e[i + 4] * max.y;
-    const z0 = e[i + 8] * min.z, z1 = e[i + 8] * max.z;
-    bounds.min.setComponent(i, Math.min(x0, x1) + Math.min(y0, y1) + Math.min(z0, z1) + e[i + 12]);
-    bounds.max.setComponent(i, Math.max(x0, x1) + Math.max(y0, y1) + Math.max(z0, z1) + e[i + 12]);
-  }
-  return bounds;
+// XOR with the slot makes zero mean "still in source order". Untouched
+// slots need no initialization, and moves in either direction (including
+// shadow tails) fit in the same number of bits as the source ID.
+function sourceAt(slots, slot) {
+  return slots ? (slots[slot] ^ slot) >>> 0 : slot;
+}
+
+function groupMask(clip, view, bounds, parentMask, hint, masks, slot) {
+  if (parentMask <= 0 || !bounds) return parentMask;
+  if (masks && masks[slot] !== UNTESTED) return masks[slot];
+  const mask = clip(view, bounds, parentMask, false, hint);
+  if (masks) masks[slot] = mask;
+  return mask;
 }
 
 // Adjacent tiers can share geometry when compaction finds no more matches.
@@ -42,10 +46,20 @@ function firstTier(levels, tier) {
   return tier;
 }
 
-function distanceToBox(box, position, y) {
-  const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
-  const dy = y === null ? 0 : Math.max(box.min.y - y, 0, y - box.max.y);
-  const dz = Math.max(box.min.z - position.z, 0, position.z - box.max.z);
+function distanceToBox(box, position, y, radius) {
+  // The radius only shrinks, so a gap on any active axis can rule out
+  // finer tiers. Keep the full calculation for gaps that may underflow.
+  const z = position.z;
+  const dz = Math.max(box.min.z - z, 0, z - box.max.z);
+  if (dz > radius && dz >= Number.EPSILON) return dz;
+  const x = position.x;
+  const dx = Math.max(box.min.x - x, 0, x - box.max.x);
+  if (dx > radius && dx >= Number.EPSILON) return dx;
+  let dy = 0;
+  if (y !== null) {
+    dy = Math.max(box.min.y - y, 0, y - box.max.y);
+    if (dy > radius && dy >= Number.EPSILON) return dy;
+  }
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
@@ -54,19 +68,26 @@ function distanceToBox(box, position, y) {
 function shadowPrefix(shadow, count, slots, boxes, runs) {
   const grouped = runs.length && shadow.intersectsBox === Frustum.prototype.intersectsBox;
   const minimum = RUN / 2;
-  let first = Infinity;
+  // Neighboring runs and loose tail instances often miss the same light
+  // plane. Reorder tests only within this draw, using the live frustum.
+  let first = Infinity, hint = 0;
   while (count) {
-    const source = slots[count - 1];
+    const source = sourceAt(slots, count - 1);
     if (grouped && source < first && count >= minimum) {
       const run = Math.floor(source / RUN);
       first = run * RUN;
-      if (slots[count - minimum] >= first && !shadow.intersectsBox(runs[run])) {
-        count -= minimum;
-        while (count && slots[count - 1] >= first) count--;
-        continue;
+      if (sourceAt(slots, count - minimum) >= first) {
+        const miss = rejectingPlane(shadow, runs[run], hint);
+        if (miss >= 0) {
+          hint = miss;
+          count -= minimum;
+          while (count && sourceAt(slots, count - 1) >= first) count--;
+          continue;
+        }
       }
     }
-    if (shadow.intersectsBox(boxes[source])) break;
+    hint = rejectingPlane(shadow, boxes[source], hint);
+    if (hint < 0) break;
     count--;
   }
   return count;
@@ -81,13 +102,15 @@ function shadowPrefix(shadow, count, slots, boxes, runs) {
  * Plain leaf batches are hidden while empty. Keep their visibility,
  * children and render hooks fixed after installation.
  * Instance indices can change, so keep picking and collisions independent.
+ * Pass the same scratch object to share a temporary caster list across roots.
  */
-export function staticInstances(root, lod, perPass) {
+export function staticInstances(root, lod, perPass, scratch = {}) {
   root.updateWorldMatrix(true, true);
   const batches = [];
   const transform = new Matrix4();
+  let instanceSphere;
   let preparedView, preparedRevision;
-  let shadowCapacity = 0, shadowOnly;
+  let shadowCapacity = 0;
   root.traverse(mesh => {
     if (!mesh.isInstancedMesh || !mesh.count || mesh.morphTexture) return;
     if (mesh.material.transparent || Array.isArray(mesh.material)) return;
@@ -96,21 +119,35 @@ export function staticInstances(root, lod, perPass) {
     if (Object.values(geometry.attributes).some(a => a.isInstancedBufferAttribute || a.data?.isInstancedInterleavedBuffer)) return;
     if (mesh.instanceMatrix.meshPerAttribute !== 1 || (mesh.instanceColor && mesh.instanceColor.meshPerAttribute !== 1)) return;
     if (!geometry.boundingBox) geometry.computeBoundingBox();
-    // Keep the original sphere for Three's sorting and per-pass culling.
-    if (!mesh.boundingSphere) mesh.computeBoundingSphere();
-    // Slots hold source IDs in [0, count). The shadow tail can move
-    // an earlier source behind a later one, so keep absolute IDs.
-    const boxes = [], slots = sourceIds(mesh.count);
+    // Match Three's sphere union in source order without a second matrix
+    // scan. Keep precomputed spheres and custom builders in charge.
+    const buildSphere = !mesh.boundingSphere && mesh.computeBoundingSphere === InstancedMesh.prototype.computeBoundingSphere;
+    if (buildSphere) {
+      mesh.boundingSphere = new Sphere();
+      if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+      instanceSphere ??= new Sphere();
+    } else if (!mesh.boundingSphere) mesh.computeBoundingSphere();
+    const boxes = [];
+    // Check the composed transform once. Many batches already place
+    // their instances in world space, even under a nested parent.
+    const inWorldSpace = mesh.matrixWorld.equals(transform.identity());
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, transform);
-      boxes.push(instanceBounds(geometry.boundingBox, transform.premultiply(mesh.matrixWorld)));
-      slots[i] = i;
+      // The mesh sphere stays local. Only the culling boxes use world space.
+      if (buildSphere) mesh.boundingSphere.union(instanceSphere.copy(geometry.boundingSphere).applyMatrix4(transform));
+      if (!inWorldSpace) transform.premultiply(mesh.matrixWorld);
+      boxes.push(transformedBounds(geometry.boundingBox, transform));
     }
     const runs = runBounds(boxes, RUN);
     const blocks = runBounds(runs, RUNS_PER_BLOCK);
     // Only add a batch-level test when enough blocks can share the result.
     const bounds = blocks.length > RUNS_PER_BLOCK ? new Box3() : null;
     if (bounds) for (const block of blocks) bounds.union(block);
+    // Build all enclosing bounds first. A final parent with one child
+    // then adds no information. Both passes inherit its enclosing mask,
+    // and LOD only measures parents with more children left to visit.
+    if (blocks.length && runs.length % RUNS_PER_BLOCK === 1) blocks[blocks.length - 1] = null;
+    if (runs.length && boxes.length % RUN === 1) runs[runs.length - 1] = null;
     // Several meshes can share a source buffer but have different extents.
     const { instanceMatrix: matrices, instanceColor: colors } = mesh;
     mesh.instanceMatrix = matrices.clone().setUsage(DynamicDrawUsage);
@@ -123,42 +160,45 @@ export function staticInstances(root, lod, perPass) {
       mesh.onAfterRender === Object3D.prototype.onAfterRender;
     const plainShadow = mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
       mesh.onAfterShadow === Object3D.prototype.onAfterShadow;
-    const batch = { mesh, matrices, colors, boxes, slots, runs, blocks, bounds, pending, levels: null, coarsest,
+    const batch = { mesh, matrices, colors, boxes, slots: null, runs, blocks, bounds, pending, levels: null, coarsest,
       perPass: perPass && plainRender, plainLeaf: plainRender && plainShadow && !mesh.children.length, hidden: false };
     if (batch.perPass) {
       // Pack camera instances first, then the remaining casters. Only the
       // count changes between passes, so both use a single buffer upload.
       shadowCapacity = Math.max(shadowCapacity, mesh.count);
       mesh.onBeforeRender = (renderer, scene, camera) => {
-        if (camera && batch.pass?.camera === camera) mesh.count = batch.cameraCount;
+        if (camera && batch.pass?.camera === camera) setCount(mesh, batch.cameraCount);
       };
       mesh.onAfterRender = (renderer, scene, camera) => {
-        if (camera && batch.pass?.camera === camera) mesh.count = batch.totalCount;
+        if (camera && batch.pass?.camera === camera) setCount(mesh, batch.totalCount);
       };
       if (plainShadow) {
         // A shadow-only tail already ends with a caster. Otherwise trim
         // camera-only instances from the end without disturbing their order.
         mesh.onBeforeShadow = (renderer, object, camera, lightCamera) => {
           const pass = batch.pass;
-          if (!pass?.isSunDraw(camera, lightCamera) || batch.totalCount !== batch.cameraCount) return;
+          if (batch.totalCount !== batch.cameraCount || !pass?.isSunDraw(camera, lightCamera)) return;
           const shadow = pass.sun.getFrustum();
+          const current = mesh.count;
           const prepared = preparedView && pass.visibilityRevision === preparedRevision &&
-            mesh.count === batch.totalCount;
+            current === batch.totalCount;
           // The light can move after the scene update. Verify its live planes
           // before using a count saved for this exact packed batch.
           if (prepared && batch.shadowCount !== undefined && pass.matchesSun(shadow)) {
             mesh.count = batch.shadowCount;
             return;
           }
-          mesh.count = shadowPrefix(shadow, mesh.count, slots, boxes, runs);
+          const count = shadowPrefix(shadow, current, batch.slots, boxes, runs);
+          if (count === current) return;
+          mesh.count = count;
           // For short tails, scanning again can cost less than comparing six planes.
           if (prepared && batch.shadowCount === undefined &&
-              batch.totalCount - mesh.count >= RUN && pass.matchesSun?.(shadow)) {
-            batch.shadowCount = mesh.count;
+              batch.totalCount - count >= RUN && pass.matchesSun?.(shadow)) {
+            batch.shadowCount = count;
           }
         };
         mesh.onAfterShadow = (renderer, object, camera, lightCamera) => {
-          if (batch.pass?.isSunDraw(camera, lightCamera)) mesh.count = batch.totalCount;
+          if (mesh.count !== batch.totalCount && batch.pass?.isSunDraw(camera, lightCamera)) mesh.count = batch.totalCount;
         };
       }
     }
@@ -169,27 +209,60 @@ export function staticInstances(root, lod, perPass) {
     // Only a watched render tracks all inputs. Manual updates invalidate
     // the packed camera prefix and shadow tail, even for the same camera.
     const revision = view && pass?.view === view ? pass.visibilityRevision : undefined;
-    const reuse = revision !== undefined && preparedView === view && preparedRevision === revision;
+    const watched = revision !== undefined && preparedView === view;
+    const reuse = watched && preparedRevision === revision;
+    // A tier can sit hidden for several frames. Its camera list is still valid
+    // if only the light changed since packing, including for position-based LOD.
+    const reuseCamera = watched && preparedRevision >= pass.cameraChangedAt;
     // Ground-only callers can omit Y even when the same manifest serves a flying camera.
     const y = lod?.includeHeight && Number.isFinite(position?.y) ? position.y : null;
     const clip = clipperFor(view), clipSun = clipperFor(shadow);
+    const sunRevision = revision !== undefined && !shadow?.clipBox ? pass.sunRevision : undefined;
+    let shadowOnly;
     for (const batch of batches) {
       const { mesh, colors, boxes, runs, blocks } = batch;
       let { levels, pending } = batch;
+      // Ordinary WebGL shadows only draw casters. Switching to VSM or
+      // changing castShadow can change the list without moving either view.
+      const useShadow = !!shadow && (!pass?.castersOnly || mesh.castShadow);
       // Custom hooks and parent meshes keep their normal update path.
-      if (reuse && batch.plainLeaf && mesh.count === batch.totalCount && (mesh.count || !mesh.visible)) continue;
-      batch.pass = batch.perPass && shadow ? pass : null;
+      if ((reuse || (!useShadow && reuseCamera)) && batch.hadShadow === useShadow && batch.plainLeaf &&
+          mesh.count === batch.totalCount && (mesh.count || !mesh.visible)) continue;
+      // Camera-only batches already reuse the packed list. For a moving
+      // light, keep the camera's group masks while rebuilding the casters.
+      // A camera move with shadows off invalidates the old masks too.
+      const batchSlot = runs.length + blocks.length;
+      const maskCount = batchSlot + (batch.bounds ? 1 : 0);
+      let cameraMasks;
+      if (useShadow && runs.length && revision !== undefined && clip !== clipMask) {
+        cameraMasks = batch.cameraMasks ??= new Int8Array(maskCount);
+        if (!reuseCamera || !batch.hadShadow) cameraMasks.fill(UNTESTED);
+      }
+      batch.hadShadow = useShadow;
+      batch.pass = batch.perPass && useShadow ? pass : null;
       batch.shadowCount = undefined;
       batch.end = 0;
       // Start at the coarsest tier and narrow the search as nearer instances qualify.
       let level = position ? batch.coarsest : 0;
-      let radius = level && detailRadius(level, batch.level, lod);
-      let blockDistance = 0;
+      let radius;
+      let block, blockDistance = 0;
       let count = 0, casters = 0;
       // Keep the camera and light independent. A rejected batch still
       // needs the normal empty-count and visibility update below.
-      const batchMask = view ? groupMask(clip, view, batch.bounds, ALL_PLANES, 0) : 0;
-      const sunBatchMask = batchMask !== 0 && shadow ? groupMask(clipSun, shadow, batch.bounds, ALL_PLANES, 0) : -1;
+      const batchMask = view ? groupMask(clip, view, batch.bounds, ALL_PLANES, 0, cameraMasks, batchSlot) : 0;
+      // A camera turn changes which groups need the light, not their light
+      // planes. Store one byte per run, block and optional batch box. Groups
+      // wholly inside the camera stay untested until the camera leaves them.
+      let masks;
+      if (batchMask !== 0 && useShadow && runs.length && sunRevision !== undefined) {
+        masks = batch.sunMasks ??= new Int8Array(maskCount);
+        if (!watched || batch.sunRevision !== sunRevision) {
+          masks.fill(UNTESTED);
+          batch.sunRevision = sunRevision;
+        }
+      }
+      const sunBatchMask = batchMask !== 0 && useShadow
+        ? groupMask(clipSun, shadow, batch.bounds, ALL_PLANES, 0, masks, batchSlot) : -1;
       const limit = batchMask < 0 && sunBatchMask < 0 ? 0 : boxes.length;
       let blockMask = batchMask, sunBlockMask = sunBatchMask;
       // Neighboring objects often miss the camera and the light on different
@@ -197,30 +270,30 @@ export function staticInstances(root, lod, perPass) {
       let cameraHint = 0, sunHint = 0;
       for (let start = 0, end; start < limit; start = end) {
         if (blocks.length && start % BLOCK === 0) {
-          const block = blocks[start / BLOCK];
-          blockMask = groupMask(clip, view, block, batchMask, cameraHint);
-          sunBlockMask = blockMask !== 0 ? groupMask(clipSun, shadow, block, sunBatchMask, sunHint) : -1;
+          block = blocks[start / BLOCK];
+          const blockSlot = runs.length + start / BLOCK;
+          blockMask = groupMask(clip, view, block, batchMask, cameraHint, cameraMasks, blockSlot);
+          sunBlockMask = blockMask !== 0
+            ? groupMask(clipSun, shadow, block, sunBatchMask, sunHint, masks, blockSlot) : -1;
           if (blockMask < 0) cameraHint = -blockMask;
           if (sunBlockMask < 0 && blockMask !== 0) sunHint = -sunBlockMask;
           if (blockMask < 0 && sunBlockMask < 0) {
             end = start + BLOCK;
             continue;
           }
-          if (level) blockDistance = distanceToBox(block, position, y);
+          blockDistance = null;
         }
         end = Math.min(start + RUN, boxes.length);
         const bounds = runs[start / RUN];
         // Fully visible instances already belong to the camera prefix.
         // Keep measuring their LOD distance, but skip tests for extra casters.
-        const mask = groupMask(clip, view, bounds, blockMask, cameraHint);
-        const sunMask = mask !== 0 ? groupMask(clipSun, shadow, bounds, sunBlockMask, sunHint) : -1;
+        const mask = groupMask(clip, view, bounds, blockMask, cameraHint, cameraMasks, start / RUN);
+        const sunMask = mask !== 0
+          ? groupMask(clipSun, shadow, bounds, sunBlockMask, sunHint, masks, start / RUN) : -1;
         if (mask < 0) cameraHint = -mask;
         if (sunMask < 0 && mask !== 0) sunHint = -sunMask;
         if (mask < 0 && sunMask < 0) continue;
-        // Recheck the group's minimum distance against the current radius.
-        // A submitted instance can narrow the search partway through a run.
-        const runDistance = level && bounds && blockDistance <= radius
-          ? distanceToBox(bounds, position, y) : blockDistance;
+        let runDistance = null;
         for (let i = start; i < end; i++) {
           const box = boxes[i];
           const hit = mask > 0 ? clip(view, box, mask, true, cameraHint) : mask;
@@ -233,8 +306,17 @@ export function staticInstances(root, lod, perPass) {
               continue;
             }
           }
+          // Wait for the first submitted member. A new parent distance
+          // can only save work if another run or instance could reuse it.
+          if (level && runDistance === null) {
+            radius ??= detailRadius(level, batch.level, lod);
+            blockDistance ??= end === limit || end % BLOCK === 0 ? 0 : distanceToBox(block, position, y, radius);
+            runDistance = bounds && i + 1 < end && blockDistance <= radius
+              ? distanceToBox(bounds, position, y, radius) : blockDistance;
+          }
+          // A nearer instance can narrow the radius partway through a run.
           if (level && runDistance <= radius) {
-            const distance = distanceToBox(box, position, y);
+            const distance = distanceToBox(box, position, y, radius);
             while (level && distance <= radius) {
               level = levels ? firstTier(levels, level - 1) : level - 1;
               radius = level && detailRadius(level, batch.level, lod);
@@ -246,23 +328,24 @@ export function staticInstances(root, lod, perPass) {
             if (level || mesh.geometry !== pending) {
               levels = batch.levels = levelsThrough(pending, 1);
               batch.pending = null;
+              // This prefix can only preserve the current radius or end the search at tier zero.
               if (levels) level = firstTier(levels, level);
               else level = batch.coarsest = 0;
-              radius = level && detailRadius(level, batch.level, lod);
             }
             pending = null; // Later instances can only narrow this frame's search.
           }
           if (hit < 0 && batch.pass) {
             // The tail is copied into this batch's slots before the next
-            // batch starts. Allocate one scratch list on first use per root.
-            shadowOnly ??= sourceIds(shadowCapacity);
+            // batch starts. No other root needs these IDs after this update.
+            shadowOnly ??= takeCasters(scratch, shadowCapacity);
             shadowOnly[casters++] = i;
           } else place(batch, count++, i);
         }
       }
       batch.cameraCount = count;
       for (let i = 0; i < casters; i++) place(batch, count++, shadowOnly[i]);
-      mesh.count = batch.totalCount = count;
+      batch.totalCount = count;
+      setCount(mesh, count);
       // Three queues and prepares a zero-count batch before skipping the
       // draw. Hide only empty leaves, and restore only ones we hid ourselves.
       if (batch.plainLeaf && !count && mesh.visible) {
@@ -286,10 +369,12 @@ export function staticInstances(root, lod, perPass) {
         if (levels && mesh.geometry !== levels[level]) mesh.geometry = levels[level];
       }
       if (batch.end) {
-        queueUpload(mesh.instanceMatrix, batch.first, batch.end);
-        if (colors) queueUpload(mesh.instanceColor, batch.first, batch.end);
+        uploadMoved(batch, mesh.instanceMatrix, batch.matrices);
+        if (colors) uploadMoved(batch, mesh.instanceColor, colors);
       }
     }
+    // A nested update may already have returned a larger list.
+    if (shadowOnly && shadowOnly.length > (scratch.casters?.length ?? 0)) scratch.casters = shadowOnly;
     preparedView = revision === undefined ? undefined : view;
     preparedRevision = revision;
   };
@@ -297,11 +382,30 @@ export function staticInstances(root, lod, perPass) {
 
 function place(batch, slot, source) {
   const { slots, mesh, matrices, colors } = batch;
-  if (slots[slot] === source) return;
-  slots[slot] = source;
+  const previous = sourceAt(slots, slot);
+  if (previous === source) return;
+  // Hidden batches and draws of the original prefix need no slot table.
+  batch.slots ??= slotArray(batch.boxes.length);
+  batch.slots[slot] = slot ^ source;
   mesh.instanceMatrix.copyAt(slot, matrices, source);
   if (colors) mesh.instanceColor.copyAt(slot, colors, source);
   // Camera slots and the shadow-only tail are filled in increasing order.
-  if (!batch.end) batch.first = slot;
+  if (!batch.end) {
+    batch.first = slot;
+    batch.previousFirst = previous;
+  }
   batch.end = slot + 1;
+  batch.previousLast = previous;
+}
+
+// The immutable source still holds the old values of both displaced slots.
+// Trim only those two items, regardless of how many instances moved.
+function uploadMoved(batch, attribute, source) {
+  const { array, itemSize } = attribute;
+  let start = batch.first * itemSize, stop = batch.end * itemSize;
+  const firstEnd = start + itemSize, lastStart = stop - itemSize;
+  let left = batch.previousFirst * itemSize, right = (batch.previousLast + 1) * itemSize;
+  while (start < firstEnd && Object.is(array[start], source.array[left++])) start++;
+  while (stop > lastStart && stop > start && Object.is(array[stop - 1], source.array[--right])) stop--;
+  if (start < stop) queueComponents(attribute, start, stop);
 }
