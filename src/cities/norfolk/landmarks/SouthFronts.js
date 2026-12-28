@@ -3,7 +3,7 @@ import { endGable, factoryLight, shopJoinery, yardBay } from './BoulevardTrim.js
 import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
 import { canopy, face, lights, sash, windowBay } from './StreetFront.js';
-import { chapelEntry, chapelLight, curvedCourse, display, loadingBay, steelSash, workshopHood } from './SouthShops.js';
+import { chapelEntry, chapelLight, curvedCourse, display, loadingBay, steelSash, workshopLayout } from './SouthShops.js';
 import {
   boulevardRows, boulevardSash, courtGable, courtGutter, courtOutlet, courtSash, rainPipe, rowEntry, screenPair,
 } from './SouthRows.js';
@@ -186,16 +186,14 @@ function storefront(mass, glass, f, top, id, main) {
   }
 }
 
-function workshop(mass, glass, f, top, doors, id) {
-  const { length: w, band, panel } = f;
-  const n = Math.max(1, Math.round(w / (doors ? 5.4 : 4.15))), pitch = w / n;
-  for (let j = 0; j < n; j++) {
+function workshop(mass, glass, wall, top, doors, id, f = wall) {
+  const { panel } = f;
+  const { count, pitch, half, head: h } = workshopLayout(wall.length, top, doors);
+  for (let j = 0; j < count; j++) {
     const x = (j + 0.5) * pitch;
     if (doors && pitch > 3.32) {
-      const h = Math.min(top - 0.63, 3.84), half = Math.min(1.96, pitch * 0.42);
       if (southBay(f, x, half + 0.18)) {
-        loadingBay(f, x, half, h);
-        if (id === 407402631) workshopHood(mass, f, x, half, h);
+        loadingBay(f, x, half, h, wall);
         if ([407402631, 407402634, 407403049, 407401767].includes(id)) shutter(f, x, half, h);
       }
       panel(x - half, x + half, 0.03, h, bronze, 0.06);
@@ -205,7 +203,7 @@ function workshop(mass, glass, f, top, doors, id) {
         const c = x + sign * half * 0.43;
         panel(c - half * 0.36, c + half * 0.36, 1.21, 1.57, recess, 0.11, windows[1]);
       }
-      band(x - half - 0.14, x + half + 0.14, h, h + 0.21, 0.2, precast);
+      wall.band(x - half - 0.14, x + half + 0.14, h, h + 0.21, 0.2, precast);
     } else if (glazedWorkshops.has(id)) {
       yardBay(mass, glass, f, x, pitch, top, j);
     } else {
@@ -215,7 +213,7 @@ function workshop(mass, glass, f, top, doors, id) {
       if (southBay(f, x, pitch / 2)) steelSash(f, x, pitch * 0.68, y, height);
       if (top > 7) windowBay(f, x, pitch * 0.68, 4.78, top - 5.76, j + 1, 0, 3);
     }
-    if (j) band(j * pitch - 0.14, j * pitch + 0.14, 0.16, top - 0.35, 0.15, masonry[2]);
+    if (j) wall.band(j * pitch - 0.14, j * pitch + 0.14, 0.16, top - 0.35, 0.15, masonry[2]);
   }
 }
 
@@ -256,7 +254,7 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
     const fronts = shopFronts.get(id);
     if (id === 407246519) chapel(mass, f, i);
     else if (fronts?.includes(i)) storefront(mass, glass, f, top, id, fronts[0] === i);
-    else workshop(mass, glass, f, top, loading.get(id)?.includes(i), id);
+    else workshop(mass, glass, f, top, loading.get(id)?.includes(i), id, entry?.edge === i ? entry.back : undefined);
   });
   // Keep the distant treatment only on the outer portions of cut faces.
   if (runs.some(s => !s || s.start || s.end < s.length)) {

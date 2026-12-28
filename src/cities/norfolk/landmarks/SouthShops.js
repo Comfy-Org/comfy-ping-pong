@@ -166,13 +166,87 @@ export function display(mass, f, id, l, r, high, frame, panes, entry) {
 
 // Folded steel drip edge with short ribs and two stays above each of
 // the stepped workshop's rolling doors. Leave the lamp below the shelf.
-export function workshopHood(mass, f, x, half, h) {
+function workshopHood(mass, f, x, half, h) {
   const y = h + 0.26;
   shade(mass, f, x - half - 0.2, x + half + 0.2, y, 1.17, t.slate);
   for (let j = -4; j <= 4; j++) {
     const u = x + half * j / 4;
     f.band(u - 0.026, u + 0.026, y + 0.19, y + 0.225, 1.18, t.slate, 0.09);
   }
+}
+
+// Use one set of stations for the brick openings and the shutter tracks.
+export function workshopLayout(length, top, doors) {
+  const count = Math.max(1, Math.round(length / (doors ? 5.4 : 4.15)));
+  const pitch = length / count;
+  return { count, pitch, half: Math.min(1.96, pitch * 0.42), head: Math.min(top - 0.63, 3.84) };
+}
+
+function serviceApron(mass, { point, band }, start, end) {
+  // The boulevard's brick border crosses the first bay at a slight angle.
+  // Scribe both concrete pours to that line and leave a joint at each pier.
+  const left = d => Math.max(start, 2.51 + d * 0.021);
+  for (const [near, far] of [[0.62, 3.32], [3.36, 6.06]]) {
+    const slab = [point(left(far), far), point(end, far), point(end, near), point(left(near), near)];
+    mass.block(slab, { top: 0.021, tone: t.slate, roof: t.roofs[2], edges: false });
+  }
+  // Flush iron trench covers along the outer edge of the apron.
+  const l = left(6.29);
+  band(l, end, 0, 0.014, 6.29, t.slate, 6.06);
+  for (let j = 0; j < 3; j++) {
+    const a = l + j * (end - l) / 3, b = a + (end - l) / 3;
+    band(a + 0.025, b - 0.025, 0.014, 0.018, 6.265, t.roofs[1], 6.085);
+    for (const z of [6.115, 6.19]) {
+      band(a + 0.092, b - 0.092, 0.018, 0.021, z + 0.045, t.tires, z);
+    }
+  }
+}
+
+// Five overhead doors face the service lane. Set the tracks behind the
+// brick piers but leave the steel hoods and their stays at the wall line.
+export function workshopYard(mass, bricks, ring, top, tone) {
+  const edge = 11, wall = face(mass, ring[edge], ring[0]);
+  const { length, point, band } = wall;
+  const { count, pitch, half, head } = workshopLayout(length, top, true);
+  const depth = 0.64;
+  const back = face(mass, point(0, -depth), point(length, -depth));
+  const returns = [];
+  // These piers are narrower than the usual brick-face cutoff. Keep
+  // the running bond aligned across the piers and over the lintels.
+  const pier = (l, r) => {
+    brickFace(bricks, point(l), point(r), top, tone, 0, { offset: l });
+    // The boulevard walk grazes the first corner. Stop the projecting
+    // courses short of it, leaving the brick flush with the side wall.
+    const start = Math.max(l, 0.25);
+    band(start, r, 0.38, 0.49, 0.105, t.cornice);
+    band(start, r, head, head + 0.21, 0.107, t.cornice);
+  };
+  let previous = 0;
+  for (let i = 0; i < count; i++) {
+    const x = (i + 0.5) * pitch, l = x - half - 0.12, r = x + half + 0.12;
+    const a = point(l), b = point(l, -depth), c = point(r, -depth), d = point(r);
+    returns.push(a, b, c, d);
+    pier(previous, l);
+    previous = r;
+    mass.block([a, d, c, b], { base: head, top, tone, edges: false, soffit: true });
+    brickFace(bricks, a, d, top, tone, head, { offset: l, rise: head });
+    band(l, r, head - 0.064, head, 0.025, t.slate, -depth);
+    workshopHood(mass, wall, x, half, head);
+    // Wrap the jamb guards into the reveal. Leave the shutter's black
+    // rubber weather strip visible just above the concrete threshold.
+    for (const side of [-1, 1]) {
+      const u = x + side * (half + 0.14);
+      band(u - 0.055, u + 0.055, 0.019, head, 0.055, t.slate, -depth);
+      band(u - 0.095, u + 0.095, 0.018, 0.84, 0.114, t.bronze, -0.36);
+      band(u - 0.11, u + 0.11, 0.84, 0.893, 0.13, t.silver, -0.37);
+    }
+    band(l, r, 0, 0.018, 0.61, t.cornice, -depth);
+    band(l, r, 0.018, 0.021, 0.128, t.slate, 0.055);
+
+    serviceApron(mass, wall, i * pitch, (i + 1) * pitch - 0.034);
+  }
+  pier(previous, length);
+  return { edge, returns, back };
 }
 
 // Industrial sash rows and raised monitor windows. Group the steel
@@ -187,7 +261,7 @@ export function steelSash({ band, panel }, x, w, sill, h) {
   band(a - 0.11, b + 0.11, sill + h, sill + h + 0.136, 0.183, t.precast);
 }
 
-export function loadingBay({ band, panel }, x, half, h) {
+export function loadingBay({ band, panel }, x, half, h, wall) {
   for (const s of [-1, 1]) {
     const u = x + s * (half - 0.045), d = x + s * half * 0.43;
     band(u - 0.067, u + 0.067, 0.07, h, 0.128, t.slate);
@@ -195,7 +269,7 @@ export function loadingBay({ band, panel }, x, half, h) {
     panel(d - 0.068, d + 0.068, 1.2, 1.59, t.silver, 0.126);
     panel(u - 0.081, u + 0.081, h - 0.29, h, t.bronze, 0.142);
   }
-  band(x - half - 0.18, x + half + 0.18, h + 0.17, h + 0.26, 0.411, t.silver);
+  wall.band(x - half - 0.18, x + half + 0.18, h + 0.17, h + 0.26, 0.411, t.silver);
   band(x - 0.37, x + 0.37, h - 0.08, h, 0.31, t.shop, 0.16);
   panel(x - 0.28, x + 0.28, 0.67, 0.73, t.bronze, 0.126);
 }

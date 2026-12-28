@@ -1,6 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
-import { chapelGable, roundedEntry } from './SouthShops.js';
+import { chapelGable, roundedEntry, workshopYard } from './SouthShops.js';
 import { rowRoof } from './SouthRows.js';
 import { interval, shopEntry, southFronts, upperLights } from './SouthFronts.js';
 import { brickFace, face } from './StreetFront.js';
@@ -75,7 +75,9 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const [top, tone] = row ? [6.7, [red, brick[2], red, brown][id % 4]] : spec;
   // Only the street-level shell steps back. The upper lights, roof
   // and continuous crown still follow the original mapped frontage.
-  const entry = id === 407401734 ? roundedEntry(mass, glass, bricks, shopEntry(b), top, tone) : null;
+  let entry;
+  if (id === 407401734) entry = roundedEntry(mass, glass, bricks, shopEntry(b), top, tone);
+  if (id === 407402631) entry = workshopYard(mass, bricks, ring, top, tone);
   const walls = entry ? ring.flatMap((p, i) => i === entry.edge ? [p, ...entry.returns] : [p]) : ring;
   mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
   walls.forEach((a, i) => {
