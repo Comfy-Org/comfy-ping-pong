@@ -10,6 +10,7 @@ import { buildPierPavilion, corniceMoulding, streetLamp } from './PierBulkhead.j
 // © OpenStreetMap contributors: bulkhead 25489470, wharf 281428977, Herb Caen
 // Way 659132373, building passages 1178140754 and 563105549. Heights, fenestration
 // and street furniture estimated from Michael Rivera's street elevation (2012).
+import { promenadeAsphalt, promenadePaving } from './PromenadePaving.js';
 import { palmMedianPaving } from './WaterfrontPalms.js';
 import { makeCar } from '../vehicles/Cars.js';
 import { pierPoint as xy, pierCoordinates } from './PierOne.js';
@@ -524,8 +525,65 @@ function pierThreeRoad(batch,ground,wall,m,concrete,asphalt){
   // Continue underneath the adjoining slabs to seal the two angled joins.
   const north=-161.18,south=-67.89;
   const band=(lo,hi,a,b)=>[[north,lo],[south,a],[south,b],[north,hi]];
-  fill(asphalt,band(-45.1,-22,-48,-22.7),-.075);
-  fill(asphalt,band(-22.1,-5.78,-23.2,-5.9),-.078);
+  // Tie the Pacific curb into the oblique end of MarketApproach's
+  // center apron. Its face lands at v = -46.05 and the walk at +.01.
+  const {street,lane}=promenadeAsphalt(asphalt);
+  const along=(u,a,b)=>a+(b-a)*(u-north)/(south-north);
+  const edge=u=>along(u,-45.1,-46.13);
+  const curbStart=-161;
+  const curbAxis=wall(xy([south,edge(south)]),xy([curbStart,edge(curbStart)]));
+  const pavement=promenadePaving(concrete,curbAxis);
+  pavement.walk.color.set('#e9e6de');
+  const walkGrade=(x,z)=>along(pierCoordinates(x,z)[0],.045,.010);
+  fill(pavement.walk,[[curbStart,edge(curbStart)],[south,edge(south)],
+    [south,-51.17],[curbStart,-53.6]],walkGrade);
+  // Match each end section independently. The granite cap loses its
+  // small upstand at the plaza while the drainage pan stays below it.
+  const lip=[[-.19,.045,.01],[-.17,.051,.01],[.035,.051,.01],[.064,.041,.004],
+    [.078,.017,-.012],[.078,-.059,-.071],[.18,-.069,-.071],[.32,-.069,-.071],[.37,-.075,-.075]];
+  const at=(u,[offset,h,k])=>{
+    const [x,z]=xy([u,edge(u)+offset]);
+    return [x,along(u,h,k),z];
+  };
+  for(let i=1;i<lip.length;i++){
+    const a=lip[i-1],b=lip[i];
+    const mat=i<=2?pavement.cap:i<=5?pavement.face:gutter;
+    const quad=[at(curbStart,a),at(south,a),at(south,b),at(curbStart,b)];
+    if(a[0]===b[0])batch.quad(mat,...quad);
+    else ground.quad(mat,...quad);
+  }
+  // The Pier 5 pan ends just beyond the road joint.
+  fill(street,[[north,edge(north)],[curbStart,edge(curbStart)],
+    [curbStart,edge(curbStart)+.37],[north,edge(north)+.37]],-.075);
+
+  // One height query per carriageway. Split the visible asphalt at
+  // each dash so paint and pavement share a plane, including the taper.
+  function lanes(lo,hi,divider,start,step,y){
+    const ring=(a,b,l,r)=>[[a,l(a)],[b,l(b)],[b,r(b)],[a,r(a)]].map(xy);
+    ground.register(ring(north,south,lo,hi),y);
+    const left=u=>divider(u)-.055,right=u=>divider(u)+.055;
+    let from=north;
+    for(let u=start;u+2.8<south;u+=step){
+      const end=u+2.8;
+      batch.floor(street,ring(from,u,lo,hi),y);
+      batch.floor(street,ring(u,end,lo,left),y);
+      batch.floor(m.trim,ring(u,end,left,right),y);
+      batch.floor(street,ring(u,end,right,hi),y);
+      from=end;
+    }
+    batch.floor(street,ring(from,south,lo,hi),y);
+  }
+  lanes(u=>edge(u)+.37,u=>along(u,-22,-22.7),
+    u=>along(u,-40.3,-41.27),-157.6,8,-.075);
+  // The Pier 5 asphalt continues under the first dash to u = -151.
+  // Start just above it and ease back down toward Washington.
+  const eastGrade=(x,z)=>along(pierCoordinates(x,z)[0],-.073,-.078);
+  lanes(u=>along(u,-22.1,-23.2),()=>-13.55,
+    u=>along(u,-17,-17.8),-157,8.4,eastGrade);
+  fill(lane,band(-13.55,-5.78,-13.55,-5.9),-.078);
+  // Close the taper under the outer edge of the cycle buffer.
+  const seam=wall(xy([north,-13.55]),xy([south,-13.55]));
+  batch.triangle(street,seam.point(0,-.073,0),seam.point(0,-.078,0),seam.point(seam.length,-.078,0));
   const paving=palmMedianPaving(concrete,pierThreePalms,{left:north,right:-67,near:-38,far:-19});
   // The tracks in the Barreira elevation sit in stone setts below
   // the concrete palm islands. Continue the Pier 5 gauge and texture
@@ -570,7 +628,7 @@ function pierThreeRoad(batch,ground,wall,m,concrete,asphalt){
       batch.strip(m.iron,path,.07,-.024);
     }
   }
-  fill(asphalt,[[-70,-6.3],[-39.56,-6.7],[-34.5,-8.85],[-28.83,-8.94],
+  fill(lane,[[-70,-6.3],[-39.56,-6.7],[-34.5,-8.85],[-28.83,-8.94],
     [-28.83,-16.54],[-70,-16.54]],-.073);
   // Low black and amber lane separator in the Hoodline street view.
   // Run it along the traffic side of the buffer, leaving the full
@@ -617,10 +675,6 @@ function pierThreeRoad(batch,ground,wall,m,concrete,asphalt){
     for(let u=a+.65;u<b-1.52;u+=3.85){
       stripe([u,-13.55],[u+1.46,v+(z-v)*(u+1.46-a)/(b-a)-.98]);
     }
-  }
-  for(let u=-157;u < -71;u+=8.4){
-    const v=-17.8-(u+68)*.8/93;
-    stripe([u,v],[u+2.8,v-.025]);
   }
 }
 

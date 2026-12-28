@@ -69,8 +69,8 @@ export function buildPierPavilion(batch,front,parent,m,number){
   // Widen the mouth while keeping the original clear vehicle throat.
   const entryHalf=pierThree?5.76:4.92,spring=pierThree?5.56:5.18,rise=pierThree?5.62:4.82,shoulder=12.4;
   const band=pierThree?1.62:1.45;
-  const shoulderX=pierThree?7.15:7.88, shelf=pierThree?13.46:13.01;
-  const ledge=[[-12.1,shelf],[-shoulderX,shelf],[0,pierThree?16.61:15.81],[shoulderX,shelf],[13.1,shelf]];
+  const shoulderX=pierThree?6.62:7.88, shelf=pierThree?13.24:13.01;
+  const ledge=[[-12.1,shelf],[-shoulderX,shelf],[0,pierThree?16.44:15.81],[shoulderX,shelf],[13.1,shelf]];
   const faceMat=portalPlaster(front,m.stucco,ledge,spring,entryHalf+band,rise+band,pierThree);
   const lining=vaultLining(front,2.1,pierThree
     ? [[0,'#ebe6de'],[.2,'#c5c5bd'],[.63,'#a2a098'],[1,'#747571']]
@@ -133,45 +133,21 @@ export function buildPierPavilion(batch,front,parent,m,number){
       front.box(m.trim,lo,lo+band,y,Math.min(spring,y+pitch-.04),-.04,pierThree ? .10 : .174);
     }
   }
-  // The dark folded roof behind the Pier 3 crest is visible looking
-  // north in the Piers Project photo. Estimate its run from the dark
-  // strip in the aerial. The lower membrane continues to the shed.
+  // The stepped street crest is a parapet, independent of the pitch
+  // behind it. Keep the full return along each outer wall.
   const depth=pierThree?4.45:3.25,backHeight=pierThree?12.84:10.90;
-  if(pierThree){
-    front.box(m.stucco,-12.1,13.1,10.90,12.72,-11.8,-depth);
-    front.box(m.roof,-12.1,13.1,12.72,backHeight,-11.8,-depth);
-    for(const x of [-12.1,13.1]){
-      const inset=x<0?.38:-.38;
-      const a=Math.min(x,x+inset),b=Math.max(x,x+inset);
-      front.box(m.stucco,a,b,backHeight,13.15,-11.8,-depth);
-      front.box(m.iron,a-.07,b+.07,13.15,13.23,-11.86,-depth);
-      front.box(m.reveal,a-.12,b+.12,12.65,12.82,-11.82,-depth);
-      front.box(m.trim,a-.24,b+.24,12.82,13.08,-11.85,-depth);
-      // A solid end wall closes the raised shoulder down to the wing.
-      front.box(m.stucco,a,b,10.90,backHeight,-depth,-.04);
-    }
-    front.box(m.trim,-12.1,13.1,backHeight,13.14,-11.8,-11.54);
-  }
-  const crown=pierThree?[[-12.1,14.42],[-8.12,14.42],[-7.95,14.12],[-7.15,14.12],
-    [-1.54,17.02],[-1.49,17.49],[1.49,17.49],[1.54,17.02],[7.15,14.12],
-    [7.95,14.12],[8.12,14.42],[13.1,14.42]]:[[-12.1,13.92],[-8.03,13.92],[-7.90,13.59],[-1.46,16.03],[-1.42,16.61],
+  const crown=pierThree?[[-12.1,14.62],[-8.12,14.62],[-7.95,14.31],[-6.62,14.31],
+    [-1.54,17.11],[-1.49,17.51],[1.49,17.51],[1.54,17.11],[6.62,14.31],
+    [7.95,14.31],[8.12,14.62],[13.1,14.62]]:[[-12.1,13.92],[-8.03,13.92],[-7.90,13.59],[-1.46,16.03],[-1.42,16.61],
     [1.42,16.61],[1.46,16.03],[7.90,13.59],[8.03,13.92],[13.1,13.92]];
+  if(pierThree)threePavilionRoof(batch,front,m,depth,backHeight);
+  const back=pierThree?-.42:-depth;
   for(let i=1;i<crown.length;i++){
     const [a,h]=crown[i-1],[b,k]=crown[i];
     batch.quad(faceMat,front.point(a,shoulder,0),front.point(b,shoulder,0),front.point(b,k,0),front.point(a,h,0));
-    batch.quad(m.stucco,front.point(a,backHeight,-depth),front.point(b,backHeight,-depth),
-      front.point(b,k,-depth),front.point(a,h,-depth));
-    if(pierThree){
-      const strip=(mat,d0,d1,offset)=>batch.quad(mat,front.point(a,h+offset,d0),front.point(b,k+offset,d0),
-        front.point(b,k+offset,d1),front.point(a,h+offset,d1));
-      strip(m.iron,-depth,-.35,0);
-      strip(m.trim,-.35,0,0);
-      for(let d=-depth;d<-.40;d+=.68){
-        strip(m.metal,d,d+.042,.035);
-        for(const z of [d,d+.042])batch.quad(m.sash,front.point(a,h,z),front.point(b,k,z),
-          front.point(b,k+.035,z),front.point(a,h+.035,z));
-      }
-    }else batch.quad(m.roof,front.point(a,h,-depth),front.point(b,k,-depth),front.point(b,k,0),front.point(a,h,0));
+    batch.quad(m.stucco,front.point(a,backHeight,back),front.point(b,backHeight,back),
+      front.point(b,k,back),front.point(a,h,back));
+    batch.quad(pierThree?m.trim:m.roof,front.point(a,h,back),front.point(b,k,back),front.point(b,k,0),front.point(a,h,0));
   }
   // The projecting entablature has its own continuous rake under the stepped parapet.
   for(let j=1;j<ledge.length;j++){
@@ -199,7 +175,14 @@ export function buildPierPavilion(batch,front,parent,m,number){
     return front.point(x,y,d);
   }};
   const returns=edge=>[[left-depth,edge[0][1]],...edge,[right+depth,edge.at(-1)[1]]];
-  corniceMoulding(batch,rim,returns(ledge),[[-.27,-.015],[-.27,.20],[-.17,.39],[-.12,.65],
+  if(pierThree){
+    // Barreira's elevation shows a deep shadow over the dentils and
+    // a second projecting lip under the tall, plain coping.
+    corniceMoulding(batch,rim,returns(ledge),
+      [[-.29,-.04],[-.29,.25],[-.19,.34],[-.10,.53],[.08,.56],
+        [.13,.72],[.235,.72],[.235,.32],[.42,.11],[.42,-.04]],
+      [m.reveal,m.trim,m.reveal,m.trim,m.reveal,m.trim,m.trim,m.trim,m.stucco,m.stucco]);
+  }else corniceMoulding(batch,rim,returns(ledge),[[-.27,-.015],[-.27,.20],[-.17,.39],[-.12,.65],
     [0,.67],[.09,.52],[.09,.02]],[m.trim,m.reveal,m.reveal,m.trim,m.trim,m.roof,m.stucco]);
   corniceMoulding(batch,rim,returns(crown),[[-.12,-.04],[-.12,.13],[.015,.15],[.055,-.04]],
     [m.reveal,pierThree?m.trim:m.iron,m.roof,m.stucco]);
@@ -210,6 +193,41 @@ export function buildPierPavilion(batch,front,parent,m,number){
   const [fx,,fz]=front.point(0,0,-1.59);
   turned(batch,m.iron,fx,fz,[[16.35,.065],[23.2,.045],[23.28,.075],[23.34,.01]],10);
   if(pierThree)pierThreeFanlight(batch,front,m,throat,spring,rise-.84);
+}
+
+// The dark band above the vault ends well before the shed monitor
+// in the Esri plan. Estimate the hip behind the flagstaff and drain
+// the lower shoulders back to the pale membrane inside the parapet.
+function threePavilionRoof(batch,w,m,depth,deck){
+  const zinc=m.roof.clone();
+  zinc.color.set('#636e75');
+  const at=(x,d,y)=>w.point(x,y,-d);
+  const ridge=17.02,eave=13.68,half=7.12;
+  const start=.42,hip=2.36;
+  const fall=d=>.18*(depth-d)/(depth-start);
+  const peak=at(0,hip,ridge+fall(hip));
+  w.box(m.plaster,-12.1,13.1,10.90,deck-.12,-11.8,-depth);
+  w.box(m.roof,-12.1,13.1,deck-.12,deck,-11.8,-depth);
+  w.box(m.trim,-12.1,13.1,deck,deck+.30,-11.8,-11.54);
+  for(const x of [-12.1,13.1]){
+    const sign=Math.sign(x),edge=sign*half;
+    const a=Math.min(x,x-sign*.38),b=Math.max(x,x-sign*.38);
+    w.box(m.plaster,a,b,10.90,14.62,-depth,-start);
+    w.box(m.stucco,a,b,deck,13.15,-11.8,-depth);
+    w.box(m.iron,a-.07,b+.07,13.15,13.23,-11.86,-depth);
+    w.box(m.reveal,a-.12,b+.12,12.65,12.82,-11.82,-depth);
+    w.box(m.trim,a-.24,b+.24,12.82,13.08,-11.85,-depth);
+    // Keep the hip and its two adjoining planes on shared vertices.
+    const toe=at(edge,depth,eave),corner=at(x,depth,eave);
+    batch.quad(zinc,at(0,start,ridge+fall(start)),peak,toe,at(edge,start,eave+fall(start)));
+    batch.quad(zinc,at(edge,start,eave+fall(start)),toe,corner,at(x,start,eave+fall(start)));
+    beam(batch,m.iron,peak,toe,.086);
+  }
+  beam(batch,m.iron,at(0,start,ridge+fall(start)),peak,.105);
+  batch.triangle(zinc,at(-half,depth,eave),peak,at(half,depth,eave));
+  w.box(m.iron,-11.72,12.72,eave-.13,eave,-depth-.10,-depth);
+  w.box(m.reveal,-11.72,12.72,eave-.23,eave-.13,-depth-.055,-depth);
+  w.panel(m.plaster,-11.72,12.72,deck,eave,-depth);
 }
 
 // The street photograph shows the full corner blocks rising to the flat
@@ -230,7 +248,8 @@ function threeShoulder(w,m,sign,faceMat){
     const y=2.28+i*.46;
     w.panel(m.smoke,axis-.28,axis+.28,y,y+.409,.17);
   }
-  slab(outside,inside,4.18,11.46,.34);
+  // The tall blocks pick up the same mineral finish as the wings.
+  slab(outside,inside,4.18,11.46,.34,m.plaster);
   slab(outside,inside,11.46,11.58,.43,m.reveal);
   slab(outside,inside,11.58,11.76,.50,m.trim);
   slab(outside,inside,11.76,12.97,.24,faceMat);
