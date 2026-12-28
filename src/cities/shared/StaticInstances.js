@@ -11,6 +11,13 @@ function sourceIds(count) {
   return count <= 65536 ? new Uint16Array(count) : new Uint32Array(count);
 }
 
+// XOR with the slot makes zero mean "still in source order". Untouched
+// slots need no initialization, and moves in either direction (including
+// shadow tails) fit in the same number of bits as the source ID.
+function sourceAt(slots, slot) {
+  return slots ? (slots[slot] ^ slot) >>> 0 : slot;
+}
+
 function groupMask(clip, view, bounds, parentMask, hint) {
   return parentMask > 0 && bounds ? clip(view, bounds, parentMask, false, hint) : parentMask;
 }
@@ -59,13 +66,13 @@ function shadowPrefix(shadow, count, slots, boxes, runs) {
   const minimum = RUN / 2;
   let first = Infinity;
   while (count) {
-    const source = slots[count - 1];
+    const source = sourceAt(slots, count - 1);
     if (grouped && source < first && count >= minimum) {
       const run = Math.floor(source / RUN);
       first = run * RUN;
-      if (slots[count - minimum] >= first && !shadow.intersectsBox(runs[run])) {
+      if (sourceAt(slots, count - minimum) >= first && !shadow.intersectsBox(runs[run])) {
         count -= minimum;
-        while (count && slots[count - 1] >= first) count--;
+        while (count && sourceAt(slots, count - 1) >= first) count--;
         continue;
       }
     }
@@ -108,9 +115,7 @@ export function staticInstances(root, lod, perPass) {
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
       instanceSphere ??= new Sphere();
     } else if (!mesh.boundingSphere) mesh.computeBoundingSphere();
-    // Slots hold source IDs in [0, count). The shadow tail can move
-    // an earlier source behind a later one, so keep absolute IDs.
-    const boxes = [], slots = sourceIds(mesh.count);
+    const boxes = [];
     // Check the composed transform once. Many batches already place
     // their instances in world space, even under a nested parent.
     const inWorldSpace = mesh.matrixWorld.equals(transform.identity());
@@ -120,7 +125,6 @@ export function staticInstances(root, lod, perPass) {
       if (buildSphere) mesh.boundingSphere.union(instanceSphere.copy(geometry.boundingSphere).applyMatrix4(transform));
       if (!inWorldSpace) transform.premultiply(mesh.matrixWorld);
       boxes.push(instanceBounds(geometry.boundingBox, transform));
-      slots[i] = i;
     }
     const runs = runBounds(boxes, RUN);
     const blocks = runBounds(runs, RUNS_PER_BLOCK);
@@ -139,7 +143,7 @@ export function staticInstances(root, lod, perPass) {
       mesh.onAfterRender === Object3D.prototype.onAfterRender;
     const plainShadow = mesh.onBeforeShadow === Object3D.prototype.onBeforeShadow &&
       mesh.onAfterShadow === Object3D.prototype.onAfterShadow;
-    const batch = { mesh, matrices, colors, boxes, slots, runs, blocks, bounds, pending, levels: null, coarsest,
+    const batch = { mesh, matrices, colors, boxes, slots: null, runs, blocks, bounds, pending, levels: null, coarsest,
       perPass: perPass && plainRender, plainLeaf: plainRender && plainShadow && !mesh.children.length, hidden: false };
     if (batch.perPass) {
       // Pack camera instances first, then the remaining casters. Only the
@@ -166,7 +170,7 @@ export function staticInstances(root, lod, perPass) {
             mesh.count = batch.shadowCount;
             return;
           }
-          mesh.count = shadowPrefix(shadow, mesh.count, slots, boxes, runs);
+          mesh.count = shadowPrefix(shadow, mesh.count, batch.slots, boxes, runs);
           // For short tails, scanning again can cost less than comparing six planes.
           if (prepared && batch.shadowCount === undefined &&
               batch.totalCount - mesh.count >= RUN && pass.matchesSun?.(shadow)) {
@@ -324,8 +328,10 @@ export function staticInstances(root, lod, perPass) {
 
 function place(batch, slot, source) {
   const { slots, mesh, matrices, colors } = batch;
-  if (slots[slot] === source) return;
-  slots[slot] = source;
+  if (sourceAt(slots, slot) === source) return;
+  // Hidden batches and draws of the original prefix need no slot table.
+  batch.slots ??= sourceIds(batch.boxes.length);
+  batch.slots[slot] = slot ^ source;
   mesh.instanceMatrix.copyAt(slot, matrices, source);
   if (colors) mesh.instanceColor.copyAt(slot, colors, source);
   // Camera slots and the shadow-only tail are filled in increasing order.

@@ -289,6 +289,31 @@ test('sibling batches keep independent shadow tails when the smaller batch packs
   assert.deepEqual(xs(b), [30, 10, 20, 40, 0]);
 });
 
+test('shadow trims read the original prefix before and after the first slot moves', () => {
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 6);
+  for (let i = 0; i < row.count; i++) row.setMatrixAt(i, new Matrix4().makeTranslation(i * 10, 0, 0));
+  const update = staticInstances(row, null, true);
+  const slice = (x, end = x) => new Box3(new Vector3(x, -1, -1), new Vector3(end, 1, 1));
+  let shadow = slice(10);
+  const pass = { isSunDraw: () => true, sun: { getFrustum: () => shadow } };
+  const draw = (view, expected, shadowCount) => {
+    update(view, shadow, at(0), pass);
+    row.onBeforeShadow();
+    assert.equal(row.count, shadowCount);
+    row.onAfterShadow();
+    assert.deepEqual(Array.from({ length: row.count }, (_, i) => row.instanceMatrix.getComponent(i, 12)), expected);
+  };
+  draw(slice(0, 30), [0, 10, 20, 30], 2);
+  assert.equal(row.instanceMatrix.version, 0);
+  shadow = slice(50);
+  draw(slice(0, 30), [0, 10, 20, 30, 50], 5);
+  shadow = slice(10);
+  draw(slice(0, 30), [0, 10, 20, 30], 2);
+  shadow = slice(0);
+  draw(slice(10, 50), [10, 20, 30, 40, 50, 0], 6);
+  draw(slice(0, 50), [0, 10, 20, 30, 40, 50], 1);
+});
+
 test('wide instance IDs survive camera and shadow swaps without aliasing the first slot', () => {
   const last = 65536;
   const row = new InstancedMesh(new BoxGeometry(), undefined, last + 1);
