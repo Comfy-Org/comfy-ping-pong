@@ -7,7 +7,7 @@ import { STREET } from './Podium.js';
 
 // Interpolate the two track axes independently through the flare.
 // A pair of parallel offsets from the island would miss the approach.
-function axis(side, z) {
+export function stationAxis(side, z) {
   const i = tideAlignment.findIndex(p => p[1] >= z);
   const [x, a, d] = tideAlignment[i - 1], [u, b, e] = tideAlignment[i];
   return x + side * d + (u - x + side * (e - d)) * (z - a) / (b - a);
@@ -38,7 +38,7 @@ function suspension(group) {
   ];
   const previous = new Map();
   for (const [z, west, east] of spans) {
-    const saddle = side => new Vector3(axis(side, z), 6.88, z);
+    const saddle = side => new Vector3(stationAxis(side, z), 6.88, z);
     rod(iron, saddle(-1), saddle(1), 0.024);
     for (const side of [-1, 1]) {
       const [wall, y, bearing = z] = side < 0 ? west : east;
@@ -96,11 +96,26 @@ function railPanel(edgeKeys) {
   }
   for (const side of [-1, 1]) {
     const rail = side * 0.72;
-    strip(rail, 0.004, 0.22, 1, tires);
-    strip(rail - side * 0.086, 0.008, 0.029, 0.994, roofs[1]);
-    strip(rail + side * 0.073, 0.008, 0.054, 0.994, bronze);
-    strip(rail, 0.01, 0.078, 1, paint[1]);
-    strip(rail - side * 0.014, 0.012, 0.035, 1, silver);
+    // Sweep the section from the gauge side out. Two rubber
+    // shoulders bed the guard and the crowned running rail. The
+    // trough stays open along the inside of the polished face.
+    const profile = [
+      [-0.11, 0.001, tires], [-0.1, 0.008, roofs[1]], [-0.081, 0.008, recess],
+      [-0.074, 0.002, tires], [-0.038, 0.002, recess], [-0.038, 0.009, paint[1]],
+      [-0.028, 0.013, silver], [0.014, 0.014, paint[1]], [0.032, 0.011, bronze],
+      [0.042, 0.006, tires], [0.056, 0.006, bronze], [0.068, 0.009, roofs[1]],
+      [0.098, 0.009, tires], [0.11, 0.001],
+    ];
+    for (let i = 1; i < profile.length; i++) {
+      const [a, y, tone] = profile[i - 1], [b, h] = profile[i];
+      const g = new PlaneGeometry(1, 1);
+      for (let j = 0; j < 4; j++) {
+        g.attributes.position.setXYZ(j, rail + side * (j < 2 ? a : b), j < 2 ? y : h,
+          side * (j % 2 ? -0.5 : 0.5));
+      }
+      g.computeVertexNormals();
+      pieces.push([g, tone]);
+    }
     // End the brick retaining keys before the first painted stripe.
     if (!edgeKeys) continue;
     const edge = side * (trackBedWidth / 2 - 0.095);
@@ -127,7 +142,7 @@ function channel() {
   return casting(pieces);
 }
 
-export function stationTrack(boarding, crossingEnd) {
+export function stationTrack(boarding, platformEnd, crossingEnd) {
   const group = new Group();
   group.name = 'Monticello rail corridor';
   suspension(group);
@@ -141,8 +156,8 @@ export function stationTrack(boarding, crossingEnd) {
     for (let i = 1; i < stops.length; i++) {
       const a = stops[i - 1], b = stops[i];
       const count = Math.round((b - a) / 1.55);
-      const x = axis(side, a), dz = (b - a) / count, dx = (axis(side, b) - x) / count;
-      const sites = b === crossingEnd ? crossing : rails;
+      const x = stationAxis(side, a), dz = (b - a) / count, dx = (stationAxis(side, b) - x) / count;
+      const sites = a >= platformEnd ? crossing : rails;
       for (let j = 0; j < count; j++) {
         const mid = j + 0.5;
         sites.push(new Matrix4().set(
@@ -153,7 +168,7 @@ export function stationTrack(boarding, crossingEnd) {
       }
     }
     for (const z of [150.2, 171.3, 197.6, 215.2, 233.5, 251.8, 263.1]) {
-      drains.push(new Matrix4().makeTranslation(axis(side, z), 0, z));
+      drains.push(new Matrix4().makeTranslation(stationAxis(side, z), 0, z));
     }
   }
   for (const [geometry, sites, name] of [
@@ -175,7 +190,7 @@ export function stationTrack(boarding, crossingEnd) {
 
 // Shallow gutter stones follow the curb normals, including around the
 // parking tapers. Leave full openings for the shared iron inlet castings.
-export function stationGutter(run, mass, drains, inlets) {
+export function stationGutter(run, mass, drains, inlets = []) {
   // Match the parking taper without covering the white stall ends.
   const width = z => Math.min(0.25, 0.16 + 0.04 * stationBay(z));
   for (let i = 1; i < run.length; i++) {

@@ -4,7 +4,7 @@ import { macArthurSquare, squareRise, squareTracks } from './MacArthurSquare.js'
 import { towerEntries } from './landmarks/PlazaTower.js';
 import { stationEntries } from './landmarks/MonticelloApartments.js';
 import { stationSeats } from './props/MonticelloSeats.js';
-import { stationTrack, stationGutter } from './landmarks/MonticelloTrack.js';
+import { stationAxis, stationTrack, stationGutter } from './landmarks/MonticelloTrack.js';
 import { boardingSurface, shelterTrim, stationRoof } from './landmarks/MonticelloStation.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -24,7 +24,8 @@ const rect = (l, r, a, b) => [at(l, a), at(r, a), at(r, b), at(l, b)];
 
 // Keep the toe of the ramp back from the Freemason crosswalk.
 const first = 202, last = 264.9, run = 4.7, rise = 0.3, half = 2.04;
-const crossingEnd = 269.45;
+// Keep the rail heads continuous through both Freemason ladders.
+const crossingEnd = 281.15;
 
 export function platformRise(x, z) {
   if (z > 640) return squareRise(x, z);
@@ -42,6 +43,43 @@ function boardingIsland(mass) {
     strip(l, l + 0.055, cornice);
     strip(l + 0.055, r - 0.055, FRONTAGE.theatreBlock);
     strip(r - 0.055, r, cornice);
+  }
+}
+
+// The two brick track strips narrow beyond the ramp. Fill between
+// their inside edges through the junction, up to the far walk. Bed
+// the end courses between the two zebras, clear of the embedded rail.
+function crossingBed(bed, mass) {
+  const edge = (side, z) => stationAxis(side, z) - side * trackBedWidth / 2;
+  const stops = [last, ...tideAlignment.map(p => p[1]).filter(z => z > last && z < crossingEnd), crossingEnd];
+  const line = side => stops.map(z => [edge(side, z) + side * 0.02, z]);
+  bed.shape([...line(-1), ...line(1).reverse()]);
+
+  // Follow the taper with two long soldier courses, then fit the
+  // headers between them. Keep each brick square to its own run.
+  const near = 269.45, far = 276.72, depth = 0.238;
+  const course = (length, at) => {
+    const count = Math.round(length / 0.123);
+    for (let k = 0; k < count; k++) {
+      const brick = gap => {
+        const a = (k + gap) / count, b = (k + 1 - gap) / count;
+        return [at(a, 0), at(b, 0), at(b, depth), at(a, depth)];
+      };
+      const tone = FRONTAGE.masonry[k % 5 === 2 || k % 7 === 1 ? 2 : 0];
+      mass.loft(brick(0.014), brick(0.051), 0, 0.009, tone, { cap: true });
+    }
+  };
+  for (const side of [-1, 1]) {
+    course(far - near, (t, d) => {
+      const z = (side > 0 ? near : far) + side * t * (far - near);
+      return [edge(side, z) - side * d, z];
+    });
+    const end = side > 0 ? near : far;
+    course(edge(1, end) - edge(-1, end) - 2 * depth, (t, d) => {
+      const z = end + side * d;
+      const a = edge(-side, z) + side * depth, b = edge(side, z) - side * depth;
+      return [a + (b - a) * t, z];
+    });
   }
 }
 
@@ -301,6 +339,11 @@ function plazaCorner(right, { downtown, brick, grass, borders, landings }, kerbs
 // Mitre each stone between the actual inner and outer chords.
 // A slender reveal stays visible even where the curb is at grade.
 function stationReturn(mass, outer, inner, side) {
+  // Continue the stone gutter around the dropped kerb. Reverse the
+  // shop bank to keep its street face on the same side as the run.
+  const run = outer.map(([x, z], i) => d => [x + (inner[i][0] - x) * d / 0.23,
+    z + (inner[i][1] - z) * d / 0.23]);
+  stationGutter(side > 0 ? run.reverse() : run, mass);
   for (let i = 1; i < outer.length; i++) {
     const section = (gap, bevel) => {
       const point = (t, d) => outer[i - 1].map((v, k) => {
@@ -649,7 +692,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   centre.push([-84.62, 201.98, 2.12]);
   tracks.bed.shape([...centre.map(([x, z, d]) => [x - d, z]),
     ...centre.reverse().map(([x, z, d]) => [x + d, z])]);
-  tracks.bed.shape(rect(-2.12, 2.12, last, crossingEnd));
+  crossingBed(tracks.bed, mass);
   for (const side of [-1, 1]) {
     const track = d => [
       ...tideAlignment.map(([x, z, offset]) => [x + side * offset + d, z]),
@@ -664,7 +707,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   }
   const platform = {
     drains, colliders: [], screens: new Massing(),
-    paving: stationTrack(boardingSurface(at, first, last, run, rise, half), crossingEnd),
+    paving: stationTrack(boardingSurface(at, first, last, run, rise, half), last, crossingEnd),
   };
   const start = 235.4, end = 248.6;
   shelter(mass, shadows, platform, at, start, end, rise, 0.0126);
