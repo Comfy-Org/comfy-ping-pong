@@ -314,6 +314,23 @@ test('wide instance IDs survive camera and shadow swaps without aliasing the fir
   assert.equal(row.instanceMatrix.getComponent(last, 12), 20);
 });
 
+test('instance setup skips identity world transforms after composing the parent and mesh', t => {
+  const root = new Group(), geometry = new BoxGeometry();
+  const shifted = new InstancedMesh(geometry, undefined, 2);
+  const aligned = new InstancedMesh(geometry, undefined, 2);
+  root.position.x = 10;
+  aligned.position.x = -10;
+  root.add(shifted, aligned);
+  for (const mesh of [shifted, aligned]) mesh.setMatrixAt(1, new Matrix4().makeTranslation(4, 0, 0));
+  const multiply = t.mock.method(Matrix4.prototype, 'premultiply');
+  const update = staticInstances(root);
+  assert.equal(multiply.mock.calls.filter(call => call.arguments[0] === aligned.matrixWorld).length, 0);
+  update(new Box3(new Vector3(3, -1, -1), new Vector3(5, 1, 1)));
+  assert.equal(shifted.count, 0);
+  assert.equal(aligned.count, 1);
+  assert.equal(aligned.instanceMatrix.getComponent(0, 12), 4);
+});
+
 test('instance culling matches transformed box corners under nested and projective transforms', () => {
   const parent = new Group(), chunks = new CityChunks(parent, []);
   parent.rotation.set(0.2, -0.6, 0.1);

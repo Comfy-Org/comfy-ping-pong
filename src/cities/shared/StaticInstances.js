@@ -104,9 +104,13 @@ export function staticInstances(root, lod, perPass) {
     // Slots hold source IDs in [0, count). The shadow tail can move
     // an earlier source behind a later one, so keep absolute IDs.
     const boxes = [], slots = sourceIds(mesh.count);
+    // Check the composed transform once. Many batches already place
+    // their instances in world space, even under a nested parent.
+    const inWorldSpace = mesh.matrixWorld.equals(transform.identity());
     for (let i = 0; i < mesh.count; i++) {
       mesh.getMatrixAt(i, transform);
-      boxes.push(instanceBounds(geometry.boundingBox, transform.premultiply(mesh.matrixWorld)));
+      if (!inWorldSpace) transform.premultiply(mesh.matrixWorld);
+      boxes.push(instanceBounds(geometry.boundingBox, transform));
       slots[i] = i;
     }
     const runs = runBounds(boxes, RUN);
