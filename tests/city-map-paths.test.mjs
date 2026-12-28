@@ -166,6 +166,24 @@ test('literal paths without a complete encoded start retain the joined column', 
   assert.deepEqual(featureRows(packed), pack(source).roads);
 });
 
+test('mostly increasing IDs use shorter direct steps without losing signed jumps or wide totals', () => {
+  const steps = [2147483647, 2147483647, 0, -2147483648, -1, ...Array(32).fill(31)];
+  let id = 0;
+  const roads = steps.map(step => {
+    id += step;
+    return { id, kind: 'street', p: [[0, 0], [1, 1]] };
+  });
+  const reverse = roads.map((row, i) => ({ ...row, id: roads.length - i }));
+  const tie = roads.map((row, i) => ({ ...row, id: 16 + i })); // One digit saved pays only for the marker.
+  const source = JSON.stringify({ roads, reverse, tie });
+  const packed = packIds(source), expected = pack(source);
+  assert.ok(packed.roads.deltas.startsWith('+'));
+  assert.ok(!packed.reverse.deltas.startsWith('+'));
+  assert.ok(!packed.tie.deltas.startsWith('+'));
+  assert.deepEqual(featureRows(packed.roads), expected.roads);
+  assert.deepEqual(featureRows(packed.reverse), expected.reverse);
+});
+
 test('numeric path columns preserve signed ID steps and multi-digit tag references', () => {
   const ids = [2147483647, 4294967294, 2147483646, 2147483646, 2147483645];
   const streets = Array.from({ length: 120 }, (_, i) => ({

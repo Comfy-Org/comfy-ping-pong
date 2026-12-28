@@ -103,6 +103,16 @@ function packPaths(paths) {
   return JSON.stringify(split).length < JSON.stringify(joined).length ? split : joined;
 }
 
+// Only the steps must fit in 32 bits. Mostly increasing IDs can use all
+// five bits per digit without zigzag. A '+' outside the alphabet marks
+// that form, with occasional negative steps stored in two's complement.
+function packIdSteps(deltas) {
+  if (!deltas.every(n => (n | 0) === n)) return deltas;
+  const zigzag = deltas.map(encodeOffset).join('');
+  const direct = '+' + deltas.map(n => encodeUnsigned(n >>> 0)).join('');
+  return direct.length < zigzag.length ? direct : zigzag;
+}
+
 // Split path features into parallel lists so repeated tags (e.g. a street
 // name and lane count) only appear once. Keep nested data such as holes
 // private to its feature, even when two features have identical rings.
@@ -124,10 +134,8 @@ function pathColumns(rows) {
   const entries = [...seen.values()];
   if (entries.length > 32) entries.sort((a, b) => b.count - a.count);
   entries.forEach((entry, i) => { entry.code = encodeUnsigned(i); });
-  // IDs can exceed 32 bits. Only their individual steps need to fit.
-  const small = deltas.every(n => (n | 0) === n);
   return {
-    deltas: small ? deltas.map(encodeOffset).join('') : deltas,
+    deltas: packIdSteps(deltas),
     ...packPaths(paths),
     tags: entries.map(entry => entry.fields),
     refs: refs.map(entry => entry.code).join(''),
@@ -160,11 +168,13 @@ export function featureRows(rows) {
   let id = 0;
   if (rows.paths !== undefined) {
     const { deltas, tags, refs, starts, closed } = rows;
-    const ids = { i: 0 }, links = { i: 0 }, origin = { i: 0 };
+    const direct = deltas[0] === '+';
+    const readStep = direct ? readUnsigned : readOffset;
+    const ids = { i: direct ? 1 : 0 }, links = { i: 0 }, origin = { i: 0 };
     let x = 0, z = 0;
     const paths = typeof rows.paths === 'string' ? rows.paths.split('.') : rows.paths;
     return paths.map((p, i) => {
-      id += typeof deltas === 'string' ? readOffset(deltas, ids) : deltas[i];
+      id += typeof deltas === 'string' ? readStep(deltas, ids) | 0 : deltas[i];
       const ref = typeof refs === 'string' ? readUnsigned(refs, links) : refs[i];
       if (starts) {
         x = (x + readOffset(starts, origin)) | 0;
