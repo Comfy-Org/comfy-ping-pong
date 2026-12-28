@@ -368,6 +368,79 @@ if (only.includes('norfolk')) {
         bends.bends >= 250 && bends.easy >= 120 && bends.runs >= bends.bends * 2.9 && bends.stood <= 3 && bends.wentBack <= 3 && bends.late <= 3 && bends.jammed === 0 && bends.nearest > 0.45,
         JSON.stringify(bends),
       );
+      // Past someone standing. Crowds of their own again: on each of Norfolk's long sidewalks that's
+      // clear from side to side about its middle, a player stood there (in the middle of the path,
+      // or a step to one side of it or the other), and two sent to meet beside them coming opposite
+      // ways, a little before them, at them and a little past.
+      const beside = await page.evaluate(() => {
+        const p = game.explore.lobby.pedestrians;
+        const { graph, obstacles } = p;
+        const Crowd = p.crowd.constructor;
+        const out = { paths: 0, runs: 0, stood: 0, longest: 0, nearest: Infinity, nearYou: Infinity, wentBack: 0, jammed: 0, late: 0 };
+        const w = { lo: 0, hi: 0 };
+        for (const e of graph.edges) {
+          if (e.kind === 'crossing' || e.gates.length || e.half < 0.85 || e.len < 18 || !graph.clear(e, obstacles, 0.28)) continue;
+          const mid = e.len / 2;
+          let lo = -Infinity;
+          let hi = Infinity;
+          for (let s = mid - 4; s <= mid + 4.01; s += 0.5) {
+            graph.width(e, s, w);
+            lo = Math.max(lo, w.lo);
+            hi = Math.min(hi, w.hi);
+          }
+          if (hi - lo < 1.75) continue;
+          // (How far to the left of the way the stretch runs, as its width is given.)
+          const lat = (lo + hi) / 2 + [-0.3, 0, 0.3][out.paths++ % 3];
+          const you = { x: e.ax + e.ex * mid + e.ez * lat, z: e.az + e.ez * mid - e.ex * lat };
+          for (const meet of [-1, 0, 1]) {
+            const crowd = new Crowd({ graph, obstacles, seed: 3, linger: 0, max: 4 });
+            const put = (s, dir) => {
+              const a = crowd.spawn(e, s, dir);
+              if (!a) return null;
+              a.pref = a.speed = 1.3;
+              a.side = a.lat = 0;
+              crowd._carrot(a);
+              a.x = crowd._p.x;
+              a.z = crowd._p.z;
+              return a;
+            };
+            const one = put(mid + meet - 7, 1);
+            const other = put(mid + meet + 7, -1);
+            if (!one || !other) continue;
+            const along = (a) => (a.x - e.ax) * e.ex + (a.z - e.az) * e.ez;
+            let run = 0;
+            let longest = 0;
+            let done = false;
+            for (let t = 0; t < 25 * 60 && !done; t++) {
+              crowd.update(1 / 60, { people: [you] });
+              const d = Math.hypot(one.x - other.x, one.z - other.z);
+              out.nearest = Math.min(out.nearest, d);
+              out.nearYou = Math.min(out.nearYou, Math.hypot(one.x - you.x, one.z - you.z), Math.hypot(other.x - you.x, other.z - you.z));
+              run = one.speed < 0.05 && other.speed < 0.05 && d < 1.6 ? run + 1 : 0;
+              longest = Math.max(longest, run);
+              done = along(one) > mid + 3 && along(other) < mid - 3;
+            }
+            out.runs++;
+            if (longest >= 30) out.stood++;
+            out.longest = Math.max(out.longest, longest / 60);
+            out.wentBack += crowd.events.wentBack;
+            out.jammed += crowd.events.jammed;
+            if (!done) out.late++;
+          }
+        }
+        out.nearest = +out.nearest.toFixed(2);
+        out.nearYou = +out.nearYou.toFixed(2);
+        out.longest = +out.longest.toFixed(1);
+        return out;
+      });
+      // (Of a thousand such meetings, the two used to stand facing each other beside whoever it was
+      // in seventy or so, for three seconds and more, and one of them went back in nearly two
+      // hundred. Two of each are let by, for a map that changes under this.)
+      check(
+        '[norfolk] past you standing on its sidewalks: two sent to meet beside you coming opposite ways both get by, without a stand between them, and neither comes up against you or goes back',
+        beside.paths >= 150 && beside.runs >= beside.paths * 2.9 && beside.stood <= 2 && beside.wentBack <= 2 && beside.late <= 2 && beside.jammed === 0 && beside.nearest > 0.5 && beside.nearYou > 0.58,
+        JSON.stringify(beside),
+      );
       // Far off. Another crowd of its own, every one of them kept at the far tier: in threes on
       // sixteen of Norfolk's longer sidewalks, someone quick behind someone slow, and a third
       // coming the other way. Then all of them near at once, as when the player comes up the street.

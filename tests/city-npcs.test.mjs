@@ -680,6 +680,141 @@ test('someone going round a slower walker who meets someone coming the other way
   assert.equal(runs, 48);
 });
 
+// ------------------------------------------------------------------ past someone standing
+
+/**
+ * People coming opposite ways along a straight sidewalk past someone standing on it: a player, `z`
+ * across it, or one of the crowd (`one`: the way they were walking) who has stopped at the side
+ * of it for a look about, as they do. `each` of them each way, `gap` metres apart, the first two
+ * set to meet `meet` metres past whoever's standing (the first one's way). Returns the nearest any
+ * two of the crowd came, and any of them to whoever's standing; the longest that two of those
+ * walking stood within a step of each other, both of them; what happened; and how many are past
+ * and still going the way they set out.
+ */
+function standing({ width = 2.4, z = 0, one = 0, meet = 0, lats = [0, 0], each = 1, gap = 2.6, seconds = 30 }) {
+  const graph = new WalkGraph([sidewalk(1, [[0, 0], [120, 0]], { width })]);
+  const crowd = new Crowd({ graph, seed: 3, linger: 0, max: 2 * each + 3 });
+  let player = { x: 60, z };
+  const put = (s, dir, lat, pace) => {
+    const a = crowd.spawn(graph.edges[0], s, dir);
+    a.pref = a.speed = pace;
+    a.side = a.lat = lat;
+    crowd._carrot(a);
+    a.x = crowd._p.x;
+    a.z = crowd._p.z;
+    return a;
+  };
+  if (one) {
+    player = put(60 - 3 * one, one, 0.3, 1.2);
+    for (let t = 0; t < 600; t++) {
+      crowd.update(1 / 60, {});
+      if (Math.abs(player.x - 60) < 0.05 && !(player.stand > 0)) player.stand = 200; // (as when the moment comes round by itself: `lingerIn`)
+    }
+    assert.ok(player.stand > 0 && player.speed < 0.05 && Math.abs(player.z) > width / 2 - 0.5, `stood at the side: ${player.z.toFixed(2)} across`);
+  }
+  const list = [];
+  for (let i = 0; i < each; i++) {
+    list.push(put(60 + meet - 9 - gap * i, 1, lats[(2 * i) % lats.length], 1.3 - 0.06 * (i % 3)));
+    list.push(put(60 + meet + 9 + gap * i, -1, lats[(2 * i + 1) % lats.length], 1.3 - 0.06 * ((i + 1) % 3)));
+  }
+  let run = 0;
+  let stood = 0;
+  let nearPlayer = Infinity;
+  const nearest = walk(crowd, seconds, {
+    people: one ? null : [player],
+    each: () => {
+      let facing = false;
+      for (let i = 0; i < list.length; i++) {
+        nearPlayer = Math.min(nearPlayer, apart(list[i], player));
+        for (let j = i + 1; j < list.length; j++) if (list[i].speed < 0.15 && list[j].speed < 0.15 && apart(list[i], list[j]) < 1.6) facing = true;
+      }
+      run = facing ? run + 1 : 0;
+      stood = Math.max(stood, run / 60);
+    },
+  });
+  const by = list.filter((a, i) => (i % 2 === 0 ? a.plan[0].dir > 0 && a.x > 63 : a.plan[0].dir < 0 && a.x < 57)).length;
+  return { nearest, nearPlayer, stood, events: crowd.events, by, of: list.length };
+}
+
+const MEETS = [-2, -1, -0.5, 0, 0.5, 1, 2];
+const ACROSS = [[0, 0], [0.45, -0.3], [-0.3, 0.45], [0.5, 0.5]];
+
+test('two who meet where someone is standing in the middle of the path go by one each side of them, each on their own: neither stands for the other, goes back, or comes up against whoever is stood there', () => {
+  // (Each went round by whichever side they happened to be nearer, which was the same side for
+  // both as often as not: one stood beside the player with nowhere to go, and went back.)
+  let runs = 0;
+  for (const z of [-0.2, 0, 0.2])
+    for (const meet of MEETS)
+      for (const lats of ACROSS) {
+        const out = standing({ z, meet, lats });
+        const at = `stood ${z} across, the two meeting ${meet} m past them, ${lats} across`;
+        assert.ok(out.nearest > 0.52, `${at}: nearest ${out.nearest.toFixed(2)} m`);
+        assert.ok(out.nearPlayer > 0.58, `${at}: nearest the one standing ${out.nearPlayer.toFixed(2)} m`);
+        assert.ok(out.stood < 0.5, `${at}: stood facing each other ${out.stood.toFixed(1)} s`);
+        assert.equal(out.events.wentBack + out.events.gaveWay + out.events.jammed + out.events.sidled, 0, `${at}: ${JSON.stringify(out.events)}`);
+        assert.equal(out.by, 2, `${at}: both past`);
+        runs++;
+      }
+  assert.equal(runs, 84);
+});
+
+test('where there is room to pass someone standing on one side of them only, the one whose side of the path it is not waits behind them till the other is through: nobody stands facing anybody till they give it up, and nobody goes back', () => {
+  // (A path with the room for two and no more, and the player off the middle of it. Whoever came
+  // to them second was wanted a step one way to go round the player and a step the other for
+  // whoever was coming, took neither, and stood a centimetre short of passing room, the other a
+  // centimetre short the other side: six seconds of it, or one of them back the way they came.)
+  let runs = 0;
+  let waited = 0;
+  for (const z of [-0.5, -0.3, -0.1, 0.1, 0.3, 0.5])
+    for (const meet of MEETS)
+      for (const lats of ACROSS) {
+        const out = standing({ width: 1.8, z, meet, lats });
+        const at = `stood ${z} across, the two meeting ${meet} m past them, ${lats} across`;
+        assert.ok(out.nearest > 0.52, `${at}: nearest ${out.nearest.toFixed(2)} m`);
+        assert.ok(out.nearPlayer > 0.58, `${at}: nearest the one standing ${out.nearPlayer.toFixed(2)} m`);
+        assert.ok(out.stood < 0.8, `${at}: stood facing each other ${out.stood.toFixed(1)} s`);
+        assert.equal(out.events.wentBack + out.events.gaveWay + out.events.jammed + out.events.sidled, 0, `${at}: ${JSON.stringify(out.events)}`);
+        assert.equal(out.by, 2, `${at}: both past`);
+        waited += out.events.waited;
+        runs++;
+      }
+  assert.equal(runs, 168);
+  assert.ok(waited >= 30, `and it is by waiting that they do it: ${waited} waits`);
+});
+
+test('a few each way past someone standing in the path all get by, a side each or one at a time: none gives it up and goes back, and none comes up against whoever is stood there', () => {
+  let runs = 0;
+  for (const width of [2.4, 3.2])
+    for (const z of [-0.4, -0.2, 0, 0.2, 0.4])
+      for (const gap of [1.6, 2.6, 4]) {
+        const out = standing({ width, z, each: 3, gap, lats: [0.3, -0.2, 0.45, 0, -0.35, 0.2], seconds: 45 });
+        const at = `a path ${width} m wide, stood ${z} across, ${gap} m apart`;
+        assert.ok(out.nearest > 0.45, `${at}: nearest ${out.nearest.toFixed(2)} m`);
+        assert.ok(out.nearPlayer > 0.58, `${at}: nearest the one standing ${out.nearPlayer.toFixed(2)} m`);
+        assert.equal(out.events.wentBack + out.events.gaveWay + out.events.jammed, 0, `${at}: ${JSON.stringify(out.events)}`);
+        assert.equal(out.by, out.of, `${at}: ${out.by} of ${out.of} past`);
+        runs++;
+      }
+  assert.equal(runs, 30);
+});
+
+test('and the same past one of the crowd who has stopped at the side of the path for a look about: those who meet beside them get by without a stand between them, and nobody goes back', () => {
+  let runs = 0;
+  for (const each of [1, 3])
+    for (const one of [1, -1])
+      for (const meet of [-3, ...MEETS, 3])
+        for (const lats of ACROSS) {
+          const out = standing({ width: 1.8, one, meet, lats, each, seconds: 40 });
+          const at = `${each} each way, the first two meeting ${meet} m past them, ${lats} across`;
+          assert.ok(out.stood < 0.8, `${at}: stood facing each other ${out.stood.toFixed(1)} s`);
+          assert.equal(out.events.wentBack + out.events.gaveWay + out.events.jammed + out.events.sidled, 0, `${at}: ${JSON.stringify(out.events)}`);
+          assert.equal(out.by, out.of, `${at}: ${out.by} of ${out.of} past`);
+          assert.ok(out.nearest > 0.52, `${at}: nearest ${out.nearest.toFixed(2)} m`);
+          runs++;
+        }
+  assert.equal(runs, 144);
+});
+
 // ------------------------------------------------------------------ getting nowhere
 
 test('someone who walks into what the path’s width did not allow for goes back, or stands and tries again: they are never taken away', () => {

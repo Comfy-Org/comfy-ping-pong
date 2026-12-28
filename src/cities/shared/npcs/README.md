@@ -118,6 +118,26 @@ Where there isn't room for two (`Crowd.js`):
   shoulder first after half a second (`STOOD`), if there's that much room, and not a stand till one
   gives it up. Neither rule is used at the end of a path, where those leaving are given the other
   side as it is.
+- **Past someone standing, with someone coming.** Two who meet beside someone stood on the path (a
+  player, as often as not) each have two people to mind: one to go round and one to step aside
+  for. Those were a step one way and a step the other, taken by turns from one frame to the next
+  as either came a centimetre nearer, which is no step at all: the two stood facing each other
+  beside whoever it was for six seconds or more, till one went back. Now whose step it is is
+  settled. Whoever is coming at a person within a step and a half is who they step aside for, in
+  their way yet or not. Short of that, someone standing that near in front is who they go round,
+  whoever is coming from further off. With someone coming who will be at whoever's standing before
+  they are by themselves (`MEETING`), and room on that side for one and no more, they go round by
+  their own side of the path if it has the room, so the two go by one each side; and if it
+  hasn't, they wait behind till whoever's coming is through, as at any gap that takes one at a
+  time. A wait there counts as a wait (`waited`), whether for someone coming at them or for
+  someone walking by on the side they mean to step out to: it isn't being held up, and nobody
+  gives it up and goes back for it. It's the same behind one of the crowd stood at the side of a
+  path as behind a player. The room to go round someone in is the room a person keeps from them
+  going by (more for a player than for one of the crowd), and held to a stand behind them it's
+  measured where the person is, which is where their step out is taken. Where that leaves no way
+  round at all, they're held up, and go back as anyone held up does: someone a centimetre either
+  side of being in the way, held and let go a frame at a time, counts as held (they used to stand
+  there for good).
 - **At a kerb.** Those waiting keep to their own half of the path, side by side and then in rows, so
   the other half is clear for whoever is coming over. An island in the road holds as many as fit on
   its own half; nobody sets out for one with no room left. Whoever is in front goes first: nobody
@@ -136,7 +156,8 @@ Where there isn't room for two (`Crowd.js`):
   and the one inside comes out past them. Within three metres of the end that's as far as they go,
   as behind anyone stood at an end; further back, they wait there and go in when it's free.
 - **Beside.** Nobody steps or drifts sideways into someone alongside them: a step aside goes only
-  as far as leaves passing room, and waits for the rest.
+  as far as leaves passing room, and waits for the rest. The same for someone a step in front and
+  nearer than passing room: a step across is never one that brings them nearer than that.
 - **How far along.** Where a person is along their way is measured along the path, not by how far
   off the point they follow is. Someone stood at the side for another is level with that point, not
   a step short of it, so the narrow place ahead of them is as near as it is: they know they're at
@@ -165,8 +186,8 @@ for a stand, the side they stop at is the side of what's clear both where they a
 back to the other for as long as they stood, with their time there never beginning.)
 
 Nobody is ever taken away for being stuck. People leave only when their square goes out of range,
-where they can't be seen going. `people.stats.events` counts, since the start: `waited` (for another
-at a gap), `sidled`, `gaveWay` (went back out of a gap), `wentBack` (held up too long), `jammed`,
+where they can't be seen going. `people.stats.events` counts, since the start: `waited` (for another,
+at a gap or behind someone standing), `sidled`, `gaveWay` (went back out of a gap), `wentBack` (held up too long), `jammed`,
 `rested`, `squeezed` (shoulder first on a roadway), `gaveUp` (a crossing that never cleared),
 `lingered` (stopped for a stand).
 
