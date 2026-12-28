@@ -49,12 +49,21 @@ function screen(glass, f, l, r, base, head, cols, rows, projection = 0.14) {
 
 // Punched groups of three lights. Carry the beds through the solid
 // ends, the intermediate pier and both horizontal reveals.
-function gallery(mass, { formwork, glass }, f, openings, depth) {
+function gallery(mass, { formwork, glass }, f, openings, depth, returnWidth = 0) {
   const clad = (a, b, y, h, rows = 1) =>
     stone(formwork, f, a, b, y, h, depth, Math.max(1, Math.round((b - a) / 3.3)), rows);
+  // On Charlotte the ashlar beds continue from the lower sill through
+  // the middle spandrel and upper head, including the projecting corner.
+  const pier = (l, r) => {
+    if (!returnWidth) return clad(l, r, 3.43, 14.72, 4);
+    clad(l, r, 3.43, 6.03);
+    clad(l, r, 6.03, 11.66, 2);
+    clad(l, r, 11.66, 14.72);
+  };
+  if (returnWidth) pier(-returnWidth, 0);
   let edge = 0;
   for (const [left, right] of openings) {
-    clad(edge, left, 3.43, 14.72, 4);
+    pier(edge, left);
     clad(left, right, 3.43, 6.03);
     clad(left, right, 7.38, 10.31, 2);
     clad(left, right, 11.66, 14.72);
@@ -68,10 +77,21 @@ function gallery(mass, { formwork, glass }, f, openings, depth) {
       f.band(left, right, y - 0.036, y, depth + 0.052, slate, depth - 0.025);
       f.band(left, right, y + 1.25, y + 1.35, depth, bronze, reveal);
       for (const x of [left, right - 0.08]) f.band(x, x + 0.08, y + 0.08, y + 1.25, depth, slate, reveal);
+      if (returnWidth) {
+        // Three folded sill pans, with upturned ends at the jambs.
+        const pitch = (right - left) / 3;
+        for (let i = 0; i < 3; i++) {
+          const a = left + i * pitch;
+          f.band(a + 0.012, a + pitch - 0.012, y + 0.083, y + 0.106, depth + 0.098, silver, reveal + 0.1);
+          f.band(a + 0.012, a + pitch - 0.012, y + 0.029, y + 0.083, depth + 0.098, cornice, depth + 0.06);
+        }
+        for (const x of [left, right - 0.041]) f.band(x, x + 0.041, y + 0.106, y + 0.19, depth + 0.098, silver, depth);
+        f.band(left, right, y + 1.31, y + 1.35, depth + 0.068, silver, depth - 0.02);
+      }
     }
     edge = right;
   }
-  clad(edge, f.length, 3.43, 14.72, 4);
+  pier(edge, f.length);
 }
 
 // Dark folded-metal perimeter above the stone. The two flat roof wells
@@ -184,10 +204,15 @@ export function artsCentre(mass, { ring }, surfaces) {
   const end = north.length;
   screen(glass, north, 0, end, 0.8, 3.33, 11, [2.58]);
   north.band(-1.52, end, 3.33, 3.43, 0.23, slate);
-  gallery(mass, surfaces, north, [[1.89, 6.34], [8.84, end - 2.05]], 1.12);
-  stone(formwork, north, -1.52, 0, 3.43, 14.72, 1.12, 1, 4);
+  gallery(mass, surfaces, north, [[1.89, 6.34], [8.84, end - 2.05]], 1.12, 1.52);
   // Return the stair glazing around the exposed east corner.
   // Keep the metal shelves above the narrow Charlotte walk.
+  // The short jog between the ribbon glazing and the stair is exposed
+  // below the overhang. Fold the sill and bronze head back to the jamb.
+  const jog = face(mass, ring[2], ring[3]);
+  jog.band(0, jog.length, 0.45, 3.43, 0.037, bronze);
+  jog.band(0, jog.length, 0.84, 3.22, 0.058, slate);
+  for (const y of [0.8, 2.56, 3.22]) jog.band(0, jog.length, y, y + 0.04, 0.078, silver);
   const turn = face(mass, ring[4], ring[5]);
   festivalCorner(mass, north, bank, doors, stair, turn, rails);
   screen(glass, stair, 0, stair.length, 0.48, 14.89, 3, 7);

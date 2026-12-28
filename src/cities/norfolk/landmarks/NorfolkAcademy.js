@@ -286,7 +286,7 @@ export function buildAcademy(mass, { box, top }, { stone }, glass, shadows, stre
 
 // Carry the kerb joints into the concrete gutter. Interpolate between
 // the same mitres as sidewalkCurb so the outer lip closes on the bend.
-function gutter(mass, start, end) {
+export function gutter(mass, start, end) {
   const { length } = edgeFrame(start(0), end(0));
   const count = Math.max(1, Math.round(length / 1.55));
   const at = (t, d) => {
@@ -304,18 +304,19 @@ function gutter(mass, start, end) {
 
 // Twin castings line up with the two openings either side of the
 // centre support. Seat them on the existing flared inlet apron.
-function inletGrates(mass, { band, rect }) {
+export function inletGrates(mass, { band, rect }, lip = 0.386) {
   for (const left of [0.205, 0.925]) {
     const right = left + 0.61;
-    mass.block(rect(left, right, 0.386, 0.095), {
+    mass.block(rect(left, right, lip, 0.095), {
       base: 0.018, top: 0.023, tone: FRONTAGE.tires, roof: FRONTAGE.tires, edges: false,
     });
-    for (const d of [0.095, 0.354]) band(left, right, 0.023, 0.036, d + 0.032, slate, d);
+    for (const d of [0.095, lip - 0.032]) band(left, right, 0.023, 0.036, d + 0.032, slate, d);
     for (let i = 0; i <= 8; i++) {
       const x = left + i * 0.072;
-      band(x, x + 0.034, 0.023, 0.035, 0.354, FRONTAGE.roofs[1], 0.127);
+      band(x, x + 0.034, 0.023, 0.035, lip - 0.032, FRONTAGE.roofs[1], 0.127);
     }
-    band(left, right, 0.023, 0.032, 0.251, slate, 0.23);
+    const centre = (0.095 + lip) / 2;
+    band(left, right, 0.023, 0.032, centre + 0.0105, slate, centre - 0.0105);
   }
 }
 

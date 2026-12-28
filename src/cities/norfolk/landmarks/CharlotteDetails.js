@@ -357,12 +357,34 @@ export function festivalCorner(mass, north, bank, doors, stair, turn, rails) {
   // brackets back to the vertical rails below each projecting nose.
   plinthCorner(stair, 0.416);
   stair.band(stair.length, stair.length + 0.169, 0.416, 0.513, 0.169, slate);
+  // Box the exposed corner between the two curtain walls. Carry each
+  // cover strip up to the underside of the next shade, clear of the fins.
+  const step = (14.89 - 0.48) / 7;
+  for (let i = 0; i < 7; i++) {
+    const low = i ? 0.48 + i * step + 0.065 : 0.513;
+    const high = 0.48 + (i + 1) * step - 0.09;
+    stair.band(stair.length, stair.length + 0.14, low, high, 0.14, slate);
+    stair.band(stair.length + 0.036, stair.length + 0.131, low, high, 0.157, silver, 0.133);
+    turn.band(-0.13, -0.03, low, high, 0.155, silver, 0.12);
+  }
   for (const [f, bays] of [[stair, 3], [turn, 4]]) {
     plinth(f, 0, f.length, bays, 0.416);
-    f.band(0, f.length, 2.51, 2.567, 0.189, silver, 0.163);
+    const left = f === stair ? 0 : -0.17;
+    const right = f.length + (f === stair ? 0.17 : 0);
+    f.band(left, right, 2.51, 2.567, 0.189, silver, 0.163);
+    f.band(left, right, 0.513, 0.544, 0.184, silver, 0.11);
     for (let i = 2; i <= 7; i++) {
-      const y = 0.48 + i * (14.89 - 0.48) / 7;
-      f.band(0, f.length + (f === stair ? 0.68 : 0), y - 0.04, y + 0.038, 0.702, silver, 0.67);
+      const y = 0.48 + i * step;
+      // Return the nosing across the projecting corner. Split the
+      // underside trays on the bracket axes, with a small drip at the lip.
+      const a = f === stair ? -0.12 : -0.71;
+      const b = f.length + (f === stair ? 0.71 : 0);
+      f.band(a, b, y - 0.04, y + 0.038, 0.71, silver, 0.67);
+      f.band(a, b, y - 0.117, y - 0.09, 0.65, bronze, 0.61);
+      const pitch = f.length / bays;
+      for (let j = 0; j < bays; j++) {
+        f.band(j * pitch + 0.04, (j + 1) * pitch - 0.04, y - 0.106, y - 0.09, 0.58, FRONTAGE.roofs[1], 0.16);
+      }
       for (let j = 1; j < bays; j++) {
         const x = f.length * j / bays;
         const rib = d => f.rect(x - 0.043, x + 0.043, d, 0.11);

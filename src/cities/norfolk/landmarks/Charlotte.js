@@ -1,6 +1,6 @@
 import { artsCentre } from './ArtsCentre.js';
 import { fireStation, stationGround, stationId } from './FireStation.js';
-import { academyGround } from './NorfolkAcademy.js';
+import { academyGround, gutter, inletGrates } from './NorfolkAcademy.js';
 import { curb, sidewalkCurb } from '../PlazaApproach.js';
 import { edgeFrame } from './Frontage.js';
 import { banks, panels } from '../props/WalkRuns.js';
@@ -71,9 +71,9 @@ function flushReturn(mass, outer, inner) {
 
 // Kerb inlets face the lane. The iron throat and cleanout cover lie
 // on the existing bevel, with a shallow concrete pan below the slot.
-function scupper(mass, a, b) {
+function scupper(mass, a, b, depth = 0.43) {
   const { band, panel, point } = face(mass, a, b);
-  const pan = d => [point(0.16 + d, 0.43 - d), point(1.58 - d, 0.43 - d),
+  const pan = d => [point(0.16 + d, depth - d), point(1.58 - d, depth - d),
     point(1.84 - d, -0.03 + d), point(-0.1 + d, -0.03 + d)];
   mass.loft(pan(0), pan(0.022), 0, 0.018, cornice, { cap: true });
   band(0.12, 1.62, 0.018, 0.021, 0.107, FRONTAGE.roofs[1], 0.028);
@@ -377,7 +377,20 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
   sidewalkCurb(mass, stations, 0.3, false, true);
   avenues.borders.push({ stations, width: 0.3 });
   asphalt.shape([...stations.map(at => at(0)), [139.99, 105.13], [78.15, 105.23]]);
-  for (const i of [4, 6]) scupper(mass, stations[i](0), stations[i - 1](0));
+  // Mirror the jointed gutter across Charlotte. The white shoulder line
+  // runs straighter than the kerb, so narrow the pans towards the drive.
+  const pans = stations.map(at => {
+    const [x, z] = at(0);
+    const width = Math.min(0.465, 104.68 + (x - 83.1) * 0.00172 - z);
+    return d => [x, z - d * width / 0.465];
+  });
+  for (let i = 1; i < pans.length; i++) gutter(mass, pans[i], pans[i - 1]);
+  for (const i of [4, 6]) {
+    const a = stations[i](0), b = stations[i - 1](0);
+    const depth = pans[i](-0.465)[1] - a[1] - 0.035;
+    scupper(mass, a, b, depth);
+    inletGrates(mass, face(mass, a, b), depth - 0.044);
+  }
 
   // Fan out towards the centre of the stair, west of the crossing.
   // Keep the final course square to the paint and the warning plate.
