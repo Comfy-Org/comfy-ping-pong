@@ -1604,6 +1604,37 @@ test('a short static batch changes visibility only when its chunk does', () => {
   assert.deepEqual(writes, [false, true]);
 });
 
+test('static range updates change draw windows without repeating visibility writes', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const root = new Mesh(wallRuns()), child = new Mesh(wallRuns());
+  const group = new Group().add(child);
+  chunks.addStatic('row', root, { cullRanges: true });
+  chunks.addStatic('district', group, { cullRanges: true });
+  const writes = [];
+  for (const object of [root, group, child]) {
+    let shown = object.visible;
+    Object.defineProperty(object, 'visible', {
+      get: () => shown,
+      set(value) { shown = value; writes.push([object.id, value]); },
+    });
+  }
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  chunks.update(at(0), slice(0));
+  chunks.update(at(10), slice(10));
+  for (const mesh of [root, child]) assert.equal(mesh.geometry.drawRange.count, 3);
+  assert.deepEqual(writes, []);
+  // The gap hides both meshes but leaves their chunk boxes in view.
+  chunks.update(at(5), slice(5));
+  chunks.update(at(5), slice(5));
+  chunks.update(at(20), slice(20)); // Only the group still needs hiding.
+  chunks.update(at(5), slice(5), slice(0));
+  chunks.update(at(0));
+  assert.deepEqual(writes, [
+    [root.id, false], [child.id, false], [group.id, false],
+    [root.id, true], [group.id, true], [child.id, true],
+  ]);
+});
+
 test('a short far tier leaves the near tier range active on return', async () => {
   const near = new Mesh(wallRuns()), far = new Mesh(new BoxGeometry());
   const chunks = new CityChunks(new Group(), [{

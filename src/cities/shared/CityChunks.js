@@ -238,7 +238,10 @@ export class CityChunks {
         // Three still issues a draw for a zero-length range. Keep the tier
         // selected so a turn can reveal it again without crossing its bounds.
         const range = c.ranges?.get(shown);
-        if (range) shown.visible = range(view, sun, pass);
+        if (range) {
+          const visible = range(view, sun, pass);
+          if (shown.visible !== visible) shown.visible = visible;
+        }
         c.instances?.get(shown)?.(view, sun, position, pass);
         continue;
       }
@@ -373,7 +376,8 @@ function show(c) {
   const next = !c.visible ? null : !r ? c.proxy :
     (c.level === 2 && r.far) || (c.level >= 1 && r.mid) || r.group;
   if (next === c.shown) return;
-  if (c.shown) c.shown.visible = false;
+  // An empty draw window may already have hidden the outgoing tier.
+  if (c.shown?.visible) c.shown.visible = false;
   if (next) next.visible = true;
   c.shown = next;
 }

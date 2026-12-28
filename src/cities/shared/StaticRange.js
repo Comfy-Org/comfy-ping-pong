@@ -311,11 +311,13 @@ export function installedRanges(root, select, rangeSize, compact, padding, world
   });
   // Short roots and fully filtered groups need only chunk visibility.
   if (!batches.length) return;
+  // Only leaves qualify for ranges. A root batch is always the sole
+  // batch, and the chunk manager applies its visibility directly.
+  if (batches[0].mesh === root) return batches[0].range.update;
   return (view, shadow, pass) => {
     for (const { mesh, range } of batches) {
       const visible = range.update(view, shadow, pass);
-      if (mesh === root) return visible; // a leaf tier has no other batches
-      mesh.visible = visible;
+      if (mesh.visible !== visible) mesh.visible = visible;
     }
     return true;
   };
