@@ -1911,7 +1911,7 @@ test('a bus’s roof units are fairings with a grille in the top of each at ever
 
 // (The faces looked at here are the ones that stay flat when the body is bent: those that look ahead, behind, up or down,
 // and the sides of a box truck's box, which is left square. The sides of a bus, and of a truck's cab, are bent with the body:
-// the three tests after this one are about the places where two colours were together on those. A van's nose and tail are
+// the four tests after this one are about the places where two colours were together on those, or too nearly so. A van's nose and tail are
 // bent as well, so on a van it is the faces that look up or down: its floor and the belly under it, its cab's deck and
 // the foot of the partition that stands there. On the kerb wagon it is what its cabin is made of, between its two ends:
 // the well its seats stand in, whose floor, walls and ledges once all ended in one plane. On the sensor car it is its
@@ -2057,6 +2057,53 @@ test('a bus’s window band stops for its doors: a leaf’s glass is the first t
         }
       }
       assert.ok(places > 120, `level ${level}, side ${s}: ${places} places`);
+    }
+  }
+});
+
+// (A bus's side display and its rear one are each a lit panel set into a dark surround. From the middle distance the panel's face
+// was 7 mm out past the surround's, as it is close to: less than the depth buffer can tell apart at the far end of that range.)
+test('each of a bus’s displays is a lit face standing off its dark surround: the face is what is seen all over it, and the surround is well behind it, at the middle distance by more than the depth buffer’s step', () => {
+  const k = KINDS.bus, F = k.L / 2, B = -F, x = k.W / 2, head = k.H - 0.35, front = F - 0.25;
+  const car = makeCar(0, { kind: 'bus' });
+  car.obj.updateMatrixWorld(true);
+  const ray = new Raycaster();
+  const same = (hit, color) => {
+    const c = hit.object.geometry.attributes.color, want = new Color(color), i = hit.face.a;
+    return Boolean(c) && Math.abs(c.getX(i) - want.r) < 1e-3 && Math.abs(c.getY(i) - want.g) < 1e-3 && Math.abs(c.getZ(i) - want.b) < 1e-3;
+  };
+  const lit = '#815429', surround = '#0b0b0c';
+  const span = (corners, axis) => [Math.min(...corners.map((c) => c[axis])), Math.max(...corners.map((c) => c[axis]))];
+  // Each display's lit face: where it is looked at from and which way, how far it goes across and up, and the part of the bus it
+  // is on. (The nose and the tail draw in, and a face there is narrower than it is made: the places stop short of its ends.)
+  const displays = {
+    nose: { from: (u, v) => new Vector3(u, v, F + 0.5), to: new Vector3(0, 0, -1), across: [-k.W * 0.35, k.W * 0.35], up: [k.H - 0.42, k.H - 0.22],
+      by: (corners) => span(corners, 'z')[1] > F - 0.3 && span(corners, 'y')[1] > k.H - 0.6 },
+    side: { from: (u, v) => new Vector3(x + 0.5, v, u), to: new Vector3(-1, 0, 0), across: [front - 2.5, front - 1.4], up: [head - 0.29, head - 0.11],
+      by: (corners) => span(corners, 'x')[1] > 1 && span(corners, 'y')[1] > head - 0.5 && span(corners, 'z')[1] > front - 2.7 && span(corners, 'z')[0] < front - 1.2 },
+    rear: { from: (u, v) => new Vector3(u, v, B - 0.5), to: new Vector3(0, 0, 1), across: [-0.19, 0.19], up: [k.H - 0.49, k.H - 0.31],
+      by: (corners) => span(corners, 'z')[0] < B + 0.3 && span(corners, 'y')[1] > k.H - 0.7 },
+  };
+  for (const level of [0, 1, 2]) {
+    // What is behind a lit face is this far behind it at the least. Close to the surround is 7 mm behind, or 15 on the nose. From
+    // the middle distance it is 16 and 15, where the depth buffer's steps are up to 8 mm. From far off there is no surround: the
+    // paint is behind the face, 17 mm at the nearest, or the glass.
+    const least = [0.005, 0.012, 0.012][level];
+    const all = drawn(car, level).filter((mesh) => mesh.name);
+    for (const [name, { from, to, across, up, by }] of Object.entries(displays)) {
+      const near = all.map((mesh) => facesOf(mesh, by));
+      let places = 0;
+      for (let u = across[0] + 0.015; u < across[1] - 0.01; u += 0.04) for (let v = up[0] + 0.015; v < up[1] - 0.01; v += 0.03) {
+        ray.set(from(u, v), to);
+        ray.far = 0.8;
+        const [first, next] = ray.intersectObjects(near, false), at = `level ${level}, the ${name} display, ${u.toFixed(2)} across and ${v.toFixed(2)} up`;
+        assert.ok(first && same(first, lit), `${at}: first is ${first?.object.name}`);
+        if (level < 2) assert.ok(next && same(next, surround), `${at}: ${next?.object.name} is behind the face`);
+        const under = next ? next.distance - first.distance : Infinity;
+        assert.ok(under > least, `${at}: ${(under * 1000).toFixed(2)} mm behind the face`);
+        places++;
+      }
+      assert.ok(places > 40, `level ${level}, the ${name} display: ${places} places`);
     }
   }
 });

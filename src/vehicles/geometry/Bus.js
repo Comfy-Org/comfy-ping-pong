@@ -17,6 +17,13 @@ import { hull } from './Hull.js';
  * depth buffer to keep them in order.)
  */
 const PROUD = [0.004, 0.02, 0.05], FRAME = [0.012, 0.016, 0.03];
+/**
+ * The side display and the rear one are each a lit panel set into a dark surround, and close to the panel's
+ * face is 7 mm out past the surround's. From the middle distance that is less than the depth buffer can
+ * tell apart at the far end of the range, and the two would flicker: there the panel is this much thicker,
+ * outwards. (From far off there is no surround. The display on the nose is 15 mm off its own at any distance.)
+ */
+const DISPLAY_LIFT = [0, 0.009, 0];
 
 /**
  * A bus's doors, on its kerb side: each from its rear edge to its front, along the bus. A door's frame stands
@@ -269,10 +276,11 @@ export function buildBus(k, level = 0) {
   // The displays show nothing: no route, no number, no place.
   trim.push(block(W * 0.82, 0.3, 0.03, 0, H - 0.32, F - 0.07, '#0b0b0c'));
   lights.push(block(W * 0.76, 0.2, 0.02, 0, H - 0.32, F - 0.05, '#815429'));
+  const lift = DISPLAY_LIFT[level];
   trim.push(block(0.012, 0.26, 1.2, x + frame + 0.004, y1 - 0.2, front - 1.95, '#0b0b0c'));
-  lights.push(block(0.01, 0.18, 1.1, x + frame + 0.012, y1 - 0.2, front - 1.95, '#815429'));
+  lights.push(block(0.01 + lift, 0.18, 1.1, x + frame + 0.012 + lift / 2, y1 - 0.2, front - 1.95, '#815429'));
   trim.push(block(0.5, 0.26, 0.02, 0, H - 0.4, B - 0.01, '#0b0b0c'));
-  lights.push(block(0.42, 0.18, 0.01, 0, H - 0.4, B - 0.022, '#815429'));
+  lights.push(block(0.42, 0.18, 0.01 + lift, 0, H - 0.4, B - 0.022 - lift / 2, '#815429'));
 
   wingMirrors(k, far ? sink() : body, trim, far ? sink() : glass, { plus: sink(), minus: sink() });
   // Break the belt and skirt around the wheel openings and boarding doors.
