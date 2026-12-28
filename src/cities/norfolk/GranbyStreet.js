@@ -1912,8 +1912,9 @@ function westCharlotte(roads, paths, { brick, downtown, walks, borders }, kerbs,
 
   const loop = paths.find(p => p.id === 400685139);
   const [, bend, west, tip, turn] = loop.pts;
-  panels(downtown, [tip, west, bend, [-177.68, 70.95]], loop.width);
-  panels(downtown, [turn, [-179.05, 96.75]], loop.width);
+  // Follow the return through the Charlotte green as one walk. Both
+  // brick borders then share the mitres at the two short end flags.
+  panels(downtown, [[-177.68, 70.95], bend, west, tip, turn, [-179.05, 96.75]], loop.width);
   panels(downtown, [[-176.73, 97.98], [-177.1, 103.68]], 2.1);
   const lawn = [[-238.88, 94.17], [-216.32, 83.96], [-178.13, 72.75],
     [-178.26, 94.5], [-179.1, 95.24], [-238.65, 95.32]];

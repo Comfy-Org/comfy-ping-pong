@@ -1,5 +1,5 @@
 import { banks, panels } from './props/WalkRuns.js';
-import { charlotteShopCurb } from './landmarks/Charlotte.js';
+import { charlottePoint, charlotteShopCurb } from './landmarks/Charlotte.js';
 import { charlotteDoors } from './landmarks/CharlotteApartments.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -87,7 +87,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   hotelApproach(avenues, kerbs, asphalt, mass, shadows);
   const garageBank = yorkBend(roads, { brick, grass, kerbs, asphalt, mass, borders: avenues.borders });
   garageAprons(avenues, kerbs, asphalt, mass, garageBank);
-  buteFrontage(avenues, kerbs, asphalt, mass);
+  buteFrontage(avenues, kerbs, asphalt, mass, turf);
   exchangeGround(roads, avenues, kerbs, asphalt, mass);
   yorkCourt(roads, avenues, kerbs, asphalt, mass);
   wainwrightCourt(roads, avenues, kerbs, asphalt, mass);
@@ -387,7 +387,7 @@ function mewsApproach(roads, runs, { brick, grass, borders, landings }, kerbs, a
 // The two narrow branches of Bute and Charlotte share a wider throat
 // at Boush. Carry a single gutter past the change of road width, with
 // a rounded return on the green between the branches.
-function buteFrontage({ brick, grass, walks, downtown, borders, landings, white }, kerbs, asphalt, mass) {
+function buteFrontage({ brick, walks, downtown, borders, landings, white }, kerbs, asphalt, mass, turf) {
   const shops = [[-293.4, 109.63], [-289.49, 108.32], [-285.16, 107.38],
     [-280.46, 106.66], [-275.01, 106.08], [-270.49, 105.76],
     ...curve([-265.88, 105.73], [-260.84, 105.68], [-255.34, 106.67]),
@@ -395,9 +395,13 @@ function buteFrontage({ brick, grass, walks, downtown, borders, landings, white 
   const opposite = [[-295.67, 102.11], [-291.58, 100.73], [-286.67, 99.62],
     [-281.48, 98.83], [-275.72, 98.21], [-270.73, 97.88],
     ...curve([-266.23, 97.84], [-262.48, 97.81], [-259.2, 94.43]), [-257.49, 92.7]];
-  const point = [...curve([-253.8, 96.57], [-257.37, 100.12], [-253.39, 100.92]),
+  // Continue the back of the Charlotte island to the tangent of
+  // the adjoining kerb, closing the unpaved wedge at the path.
+  const tip = [...curve([-253.92, 96.45], [-257.37, 100.12], [-253.39, 100.92]),
     [-238.23, 104.45], [-226, 104.51]];
-  for (const rim of [opposite, point]) roundedCurb(rim, kerbs, mass);
+  const point = [[-244.47, 90.33], [-248.15, 92.27], [-251.01, 94.07], [-252.57, 95.2], ...tip];
+  roundedCurb(opposite, kerbs, mass);
+  charlottePoint(mass, point, kerbs, borders);
   // Keep each section square to the gutter. Meet the first stone of
   // the Granby run on the same transverse cut at the service lane.
   const stations = shops.map(([x, z], i) => {
@@ -414,10 +418,14 @@ function buteFrontage({ brick, grass, walks, downtown, borders, landings, white 
     [-275.38, 102.15], [-285.96, 103.51], [-294.24, 105.75]]);
   asphalt.shape([...opposite, [-255.55, 94.59], [-260.81, 101.75],
     [-275.38, 102.15], [-285.96, 103.51], [-294.24, 105.75]]);
-  asphalt.shape([...point, [-226, 107.25], [-238, 107.16], [-260.81, 101.75], [-255.55, 94.59]]);
-  brick.shape([...point, [-226, 90], [-242.6, 92.4], [-250.5, 94]]);
-  grass.shape([...curve([-249.28, 95.34], [-254.81, 99.48], [-250.89, 100.36]),
-    [-238, 103.34], [-226, 103.38], [-226, 86.53], [-242.42, 92.53], [-244.91, 92.53]]);
+  asphalt.shape([...tip, [-226, 107.25], [-238, 107.16], [-260.81, 101.75], [-255.55, 94.59]]);
+  brick.shape([...point, [-226, 86.32], [-242.62, 90.12]]);
+  // Turn a flush brick header around the turf. Meet the grass on
+  // both sides of the path without carrying it over the inner verge.
+  const lawn = [[-244.91, 92.53], ...curve([-249.28, 95.34], [-254.81, 99.48], [-250.89, 100.36]),
+    [-237.6, 103.71], [-226, 103.79]];
+  banks(mass, borders, lawn, 0, [-1], false);
+  turf.shape([...lawn, [-226, 86.53], [-242.42, 92.53]]);
 
   // Flush landings link the inset shop doors to the walk. Wrap the
   // larger corner entrance around the clipped face below the tower.

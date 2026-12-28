@@ -88,6 +88,24 @@ function scupper(mass, a, b, depth = 0.43) {
   }
 }
 
+// The triangular green ends in a tight curve opposite the glazed
+// bay. Share the radial cuts between curb, gutter and brick header.
+// Narrow the gutter to leave the yellow edge line on the asphalt.
+export function charlottePoint(mass, rim, kerbs, borders) {
+  const cuts = [];
+  banks(mass, cuts, rim, 0, [1], false);
+  const { stations } = cuts[0];
+  const width = 0.29;
+  kerbs.ribbon(stations.map(at => at(width / 2)), 0.64, false);
+  sidewalkCurb(mass, stations, width, false, false);
+  borders.push({ stations, width });
+  const pans = stations.map(at => {
+    const span = at(0)[0] < -255 ? 0.34 : 0.19;
+    return d => at(d * span / 0.465);
+  });
+  for (let i = 1; i < pans.length; i++) gutter(mass, pans[i], pans[i - 1]);
+}
+
 // The shop walk rounds the Charlotte fork. Carry the joints into
 // the gutter, tapering the pan clear of the painted shoulder. Seat
 // a double inlet in the flat stretch just before the street widens.
@@ -491,7 +509,7 @@ export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows) {
   brick.ribbon([[112, 127], [150, 127]], 7.3, false);
   pavilionWalk(avenues, kerbs, asphalt, mass);
   // West of Granby the street narrows beside the long triangular green.
-  grass.shape([[-243, 98.74], [-178.94, 98.74], [-179.35, 104.92], [-237.6, 104.13], [-243, 102.84]]);
+  grass.shape([[-226, 98.74], [-178.94, 98.74], [-179.35, 104.92], [-226, 104.13]]);
   brick.ribbon([[-240, 98.42], [-179, 98.42]], 1.07, false);
   brick.ribbon([[-235, 111.28], [-179, 111.86]], 3.12, false);
 }
