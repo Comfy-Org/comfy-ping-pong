@@ -73,6 +73,13 @@ const PLATE_LIFT = [0, 0, 0.0365];
  * lamps at their tops and the display where the tail meets the corner of the roof. And a housing is cut back to what is
  * seen of it, so that it is beside the grille and not behind it: above the grille's foot it begins at the grille's end,
  * and under the foot it runs in as far as it does close to. (It is one solid, as the band on the nose is: NOSE_FAR.)
+ *
+ * From the middle distance every face is where it is close to, and a housing is cut the same way. The grille's face was
+ * 2 mm out past the housings' there too, where the depth buffer's steps are up to 8 mm: from 45 m a housing came through
+ * each end of the grille. Standing the grille further off them did not cure it. It was tried 12, 16 and 20 mm out past them,
+ * with the lamps out past it again, and each time a housing still came through in bands at some distance between 74 and
+ * 80 m, where 20 mm is two and a half of the buffer's steps. With nothing behind the grille but the paint, 45 mm back or
+ * more, there is nothing to come through.
  */
 const TAIL_LIFT = { grille: [0, 0, 0.008], housing: [0, 0, 0.01], lamp: [0, 0, 0.045], high: [0, 0, 0.016], display: [0, 0, 0.024] };
 
@@ -403,13 +410,19 @@ export function buildBus(k, level = 0) {
   // in two halves, the lower 35 mm nearer the middle of the bus than the upper, and the amber lamp under it leaned. Each of
   // these lamps is drawn in as a whole, by as much as the body is half way up from its sill to its belt, where its sides are
   // fullest: so the three in a housing are in one line. (Before the bend each corner is moved across by as much as the bend
-  // is going to move it too far, or not far enough: `bent` is what the bend does to a corner, and to one at that height.)
-  const whole = (lamp) => {
-    const p = lamp.attributes.position, at = new Float32Array(p.count * 6);
-    for (let i = 0; i < p.count; i++) at.set([1, p.getY(i), p.getZ(i), 1, (k.clr + k.belt) / 2, p.getZ(i)], i * 6);
+  // is going to move it too far, or not far enough: `bent` is how far out the bend leaves a corner that is a metre out, at each
+  // [height, place along], and it is asked for each corner and for one at that height.)
+  const bent = (places) => {
+    const at = new Float32Array(places.flatMap(([yy, zz]) => [1, yy, zz]));
     const probe = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(at, 3)).setAttribute('normal', new THREE.BufferAttribute(new Float32Array(at.length), 3));
-    const bent = deform(probe, k).attributes.position;
-    for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * bent.getX(i * 2 + 1) / bent.getX(i * 2));
+    const out = deform(probe, k).attributes.position;
+    return places.map((_, i) => out.getX(i));
+  };
+  const whole = (lamp) => {
+    const p = lamp.attributes.position, places = [];
+    for (let i = 0; i < p.count; i++) places.push([p.getY(i), p.getZ(i)], [(k.clr + k.belt) / 2, p.getZ(i)]);
+    const out = bent(places);
+    for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) * out[i * 2 + 1] / out[i * 2]);
     return lamp;
   };
   for (const s of [-1, 1]) {
@@ -419,13 +432,19 @@ export function buildBus(k, level = 0) {
       lights.push(round(0.066, 0.036 + nose.lamp, s * xx, 0.55, F + 0.032 + nose.lamp / 2, '#fffaf0', 1, far ? 6 : 14));
     }
     (s > 0 ? plus : minus).push(block(0.12, 0.08, 0.04 + nose.signal, s * (W / 2 - 0.1), 0.75, F + 0.03 + nose.signal / 2, AMBER));
-    // The lamp housing at this end of the grille. (From far off it is cut round the grille's corner: TAIL_LIFT. Its outline
-    // is [x, y], out from the middle: `a` is its inner end, `g` the grille's end, 0.8 the grille's foot, and `b` its outer end.)
+    // The lamp housing at this end of the grille. (From the middle distance on it is cut round the grille's corner: TAIL_LIFT.
+    // Its outline is [x, y], out from the middle: `a` is its inner end, `g` the grille's end, 0.8 the grille's foot, and `b` its
+    // outer end. Above the foot its edge lies along the grille's end, which is one straight edge from the grille's foot to its
+    // top, 1.7 up. By there the body leans in further than it does by the housing's top: begun at `g` all the way up, the
+    // housing was up to 2 mm clear of the grille after the bend, and from straight behind the paint showed between them as
+    // a faint line. `beside` is where the housing's top corner is made, for the bend to leave it on the grille's end.)
     const tx = s * (W / 2 - 0.19);
-    if (far) {
+    if (!near) {
       const a = W / 2 - 0.31, g = W * 0.4, b = W / 2 - 0.07, deep = 0.03 + tail.housing;
-      const outline = [[a, 0.67], [b, 0.67], [b, 1.33], [g, 1.33], [g, 0.8], [a, 0.8]].map(([xx, yy]) => new THREE.Vector2(s * xx, yy));
-      bulk.push(tint(new THREE.ExtrudeGeometry(new THREE.Shape(outline), { depth: deep, bevelEnabled: false, steps: 1 }).translate(0, 0, B + 0.01 - deep), '#101214'));
+      const [foot, head, here] = bent([[0.8, B], [1.7, B], [1.33, B]]);
+      const beside = g * (foot + (head - foot) * (1.33 - 0.8) / (1.7 - 0.8)) / here;
+      const outline = [[a, 0.67], [b, 0.67], [b, 1.33], [beside, 1.33], [g, 0.8], [a, 0.8]].map(([xx, yy]) => new THREE.Vector2(s * xx, yy));
+      (far ? bulk : trim).push(tint(new THREE.ExtrudeGeometry(new THREE.Shape(outline), { depth: deep, bevelEnabled: false, steps: 1 }).translate(0, 0, B + 0.01 - deep), '#101214'));
     } else trim.push(block(0.24, 0.66, 0.03, tx, 1.0, B - 0.005, '#101214'));
     stops.push(whole(round(0.085, 0.03 + tail.lamp, tx, 1.2, B - 0.02 - tail.lamp / 2, STOP, -1, far ? 6 : 14)));
     fine.push(whole(round(0.05, 0.034, tx, 1.2, B - 0.02, TAIL, -1)));

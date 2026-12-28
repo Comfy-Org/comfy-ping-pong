@@ -2502,10 +2502,12 @@ test('from far off the grille and the lamp housings on a bus’s tail are side b
     const end = (points, y) => Math.max(...points.filter((p) => Math.abs(p.y - y) < 1e-4).map(out));
     const step = span(housing.filter((p) => Math.abs(p.y - grille.min.y) < 1e-4), out), corner = end(corners('grille', s), grille.min.y);
     assert.ok(Math.abs(step[0] - ends[0][0]) < 1e-3 && Math.abs(step[1] - corner) < 1e-4, `side ${s}: at the grille’s foot the housing has corners ${step} out, and the grille’s end is ${corner}`);
-    // and it is beside the grille all the way up: at its top it is 2 mm clear of the grille's end, which leans in more than its own does.
+    // and its edge lies along the grille's end all the way up. (That end is one straight edge from the grille's foot to its
+    // top, and by there the body leans in further than by the housing's top: begun at the grille's corner and bent with the
+    // body, the housing was 2 mm clear of the grille at its top, and the paint showed between them.)
     const top = Math.min(...housing.filter((p) => Math.abs(p.y - ends[2][1]) < 1e-4).map(out));
     const beside = corner + (end(corners('grille', s), grille.max.y) - corner) * (ends[2][1] - grille.min.y) / (grille.max.y - grille.min.y);
-    assert.ok(top - beside > -1e-6 && top - beside < 0.003, `side ${s}: at its top the housing begins ${((top - beside) * 1000).toFixed(3)} mm past the grille’s end`);
+    assert.ok(Math.abs(top - beside) < 1e-5, `side ${s}: at its top the housing begins ${((top - beside) * 1000).toFixed(3)} mm past the grille’s end`);
     // The housing is one solid: there is no face inside it, where a foot and an upright would meet, or an upright and a
     // length under it. (A face's corners at the housing's back are 2 mm further out than those at its face.)
     const inside = facesOf(hull, (points) => points.every((p) => p.z < B + 0.02 && out(p) > 0) && (
@@ -2545,6 +2547,95 @@ test('from far off the grille and the lamp housings on a bus’s tail are side b
   const count = (pair) => pairs[pair] ?? 0, found = JSON.stringify(pairs);
   assert.ok(count('grille over paint') > 10000 && count('housing over paint') > 1000 && count('bumper over paint') > 1200 && count('plate over bumper') > 250, found);
   assert.ok(round.every((lamp) => count(`${lamp} over housing`) > 200) && count('high stop over paint') > 150 && count('display over paint') > 400, found);
+});
+
+// (Close to, the grille on a bus's tail covers the inner 5 cm of the lamp housing at each end of it, and its face is 2 mm out
+// past the housing's. From the middle distance it was so too, where the depth buffer's steps are up to 8 mm: from 45 m a
+// housing came through each end of the grille. The grille was tried 12, 16 and 20 mm out past the housings, with the lamps
+// out past it again, and each time a housing still came through in bands at some distance between 74 and 80 m.)
+test('from the middle distance a lamp housing on a bus’s tail is cut round the grille’s corner, as it is from far off: none of it is behind the grille, its edge lies along the grille’s end, and every face is where it is close to', () => {
+  const k = KINDS.bus, B = -k.L / 2;
+  const car = makeCar(0, { kind: 'bus' });
+  car.obj.updateMatrixWorld(true);
+  const tones = { stop: '#7c1820', amber: '#c77a1c', reverse: '#d9dcdc', grille: '#4a4d51', housing: '#101214' };
+  const names = Object.keys(tones), round = names.slice(0, 3), wanted = Object.values(tones).map((hex) => new Color(hex));
+  // What is drawn close to and from the middle distance; and a part's corners on one side, at the tail's end between the
+  // bumper and the lamps under the roof. (A housing's back is inside the tail's end. The grille reaches across.)
+  const levels = [0, 1].map((level) => drawn(car, level).filter((mesh) => mesh.name && mesh.geometry.attributes.color));
+  const corners = (level, name, s) => levels[level].flatMap((mesh) => tinted(mesh, tones[name]))
+    .filter((p) => p.z < B + 0.02 && p.y > 0.6 && p.y < 1.8 && p.x * s > (name === 'grille' ? 0 : 0.9));
+  const span = (points, of) => [Math.min(...points.map(of)), Math.max(...points.map(of))], up = (p) => p.y, along = (p) => p.z;
+  for (const s of [-1, 1]) {
+    const at = `side ${s}`, out = (p) => p.x * s, foot = (points) => points.filter((p) => p.y < 0.7);
+    const housing = corners(1, 'housing', s), box = corners(0, 'housing', s), grille = corners(1, 'grille', s);
+    // Every face is where it is close to: the housing's, the grille's and each lamp's, and their backs.
+    for (const name of names) {
+      const [close, here] = [0, 1].map((level) => [...span(corners(level, name, s), along), ...span(corners(level, name, s), up)]);
+      assert.ok(here.every((v, i) => Math.abs(v - close[i]) < 1e-6), `${at}: the ${name} from ${here.slice(0, 2)} along and ${here.slice(2)} up; close to, ${close.slice(0, 2)} and ${close.slice(2)}`);
+    }
+    // The housing is as it is close to at its foot and its outer end: as far in there, as far out. (The body leans in above
+    // the belt: close to, a housing's inner end is nearer the middle at its top than at its foot.)
+    const ends = [span(foot(housing), out)[0], span(housing, out)[1]], were = [span(foot(box), out)[0], span(box, out)[1]];
+    assert.ok(ends.every((x, i) => Math.abs(x - were[i]) < 1e-4), `${at}: the housing from ${ends} out; close to, ${were}`);
+    // But it is cut round the grille's corner. Its foot is as high as the grille's foot, and runs in under it (on its face:
+    // at its back, inside the tail's end, its corners are 2 mm further out);
+    const [low, high] = span(grille, up), [, head] = span(housing, up);
+    const end = (points, y) => Math.max(...points.filter((p) => Math.abs(p.y - y) < 1e-4).map(out));
+    const corner = end(grille, low), step = span(housing.filter((p) => p.z < B && Math.abs(p.y - low) < 1e-4), out);
+    assert.ok(Math.abs(step[0] - ends[0]) < 1e-3 && Math.abs(step[1] - corner) < 1e-4, `${at}: at the grille’s foot the housing has corners ${step} out, and the grille’s end is ${corner}`);
+    // above the foot no corner of it is inside the grille's end, which is one straight edge from the grille's foot to its top
+    // (close to, the housing's corners there are 5 cm inside it);
+    const endAt = (y) => corner + (end(grille, high) - corner) * (y - low) / (high - low);
+    const under = (points) => points.filter((p) => p.y > low + 1e-3 && out(p) < endAt(p.y) - 1e-5);
+    assert.ok(under(housing).length === 0 && under(box).length > 0, `${at}: ${under(housing).length} corners of the housing inside the grille’s end, the first at ${under(housing)[0]?.toArray()}; close to, ${under(box).length}`);
+    // and its edge lies along that end, as far up as its top.
+    const top = Math.min(...housing.filter((p) => Math.abs(p.y - head) < 1e-4).map(out));
+    assert.ok(Math.abs(top - endAt(head)) < 1e-5, `${at}: at its top the housing begins ${((top - endAt(head)) * 1000).toFixed(3)} mm past the grille’s end`);
+    // The housing is one solid: there is no face inside it, where a foot and an upright would meet, or an upright and a
+    // length under it. (A face's corners at the housing's back are 2 mm further out than those at its face.)
+    const trim = levels[1].find((mesh) => mesh.name.split(':')[0] === 'trim'), tone = trim.geometry.attributes.color;
+    const inside = facesOf(trim, (points) => points.every((p) => p.z < B + 0.02 && out(p) > 0) && (
+      (points.every((p) => Math.abs(p.y - low) < 1e-3) && Math.max(...points.map(out)) > corner + 0.01)
+      || (points.every((p) => Math.abs(out(p) - corner) < 0.004 && p.y < low + 1e-3) && Math.min(...points.map(up)) < low - 0.05)));
+    const within = Array.from(inside.geometry.index.array).filter((i) => ['getX', 'getY', 'getZ'].every((get, j) => Math.abs(tone[get](i) - wanted[4].toArray()[j]) < 1e-3));
+    assert.equal(within.length, 0, `${at}: ${within.length / 3} faces inside the housing`);
+  }
+  // In from behind, all over each housing and the grille's end beside it, close to and from the middle distance. (Only the
+  // faces that look back: a part's end is drawn in with the body, and slants. Close to there are slats on the grille and a
+  // tail lamp in the stop lamp, which are not looked for.)
+  const tail = levels.map((meshes) => meshes.map((mesh) => facesOf(mesh, (points) => points.every((p) => p.z < B + 0.3 && p.y > 0.5 && p.y < 1.9))));
+  const layerOf = (hit) => {
+    const c = hit.object.geometry.attributes.color, i = hit.face.a;
+    return names[wanted.findIndex((w) => Math.abs(c.getX(i) - w.r) < 1e-3 && Math.abs(c.getY(i) - w.g) < 1e-3 && Math.abs(c.getZ(i) - w.b) < 1e-3)];
+  };
+  // How far a face is out past the one behind it, at the least: a lamp past its housing and past the grille's end, which it
+  // hangs over; and close to, the grille past the housing.
+  const least = { housing: 0.014, grille: 0.012 }, ray = new Raycaster(), pairs = [{}, {}];
+  for (const s of [-1, 1]) for (let x = 0.9; x < 1.2; x += 0.006) for (let y = 0.655; y < 1.345; y += 0.006) {
+    const first = [];
+    for (const level of [0, 1]) {
+      const at = `level ${level}, ${(s * x).toFixed(3)} across and ${y.toFixed(3)} up`;
+      ray.set(new Vector3(s * x, y, B - 0.5), new Vector3(0, 0, 1));
+      ray.far = 0.7;
+      const seen = ray.intersectObjects(tail[level], false).filter((hit) => hit.face.normal.z < -0.9).map((hit) => ({ layer: layerOf(hit), far: hit.distance })).filter((hit) => hit.layer);
+      first.push(seen[0]?.layer);
+      for (let i = 0; i + 1 < seen.length; i++) {
+        const [front, behind] = [seen[i], seen[i + 1]];
+        if (front.layer === behind.layer && behind.far - front.far < 1e-6) continue; // (two faces of a part's face, at their shared edge)
+        const pair = `${front.layer} over ${behind.layer}`, apart = behind.far - front.far;
+        // From the middle distance nothing is behind the grille here, and close to the housing is, 2 mm back.
+        if (pair === 'grille over housing') assert.ok(level === 0 && apart > 0.0015 && apart < 0.0025, `${at}: the grille is ${(apart * 1000).toFixed(2)} mm out past the housing`);
+        else assert.ok(round.includes(front.layer) && apart > least[behind.layer] && apart < 0.02, `${at}: the ${front.layer} is ${(apart * 1000).toFixed(2)} mm out past the ${behind.layer}`);
+        pairs[level][pair] = (pairs[level][pair] ?? 0) + 1;
+      }
+    }
+    // And what is seen there is what is seen close to.
+    assert.equal(first[1], first[0], `${(s * x).toFixed(3)} across and ${y.toFixed(3)} up: ${first[1]} is seen, and close to ${first[0]}`);
+  }
+  // Each of them was looked at: each lamp over its housing and over the grille's end, and close to the grille over the housings.
+  const count = (level, pair) => pairs[level][pair] ?? 0, found = JSON.stringify(pairs);
+  assert.ok(count(0, 'grille over housing') > 1000 && count(1, 'grille over housing') === 0, found);
+  for (const level of [0, 1]) assert.ok(round.every((lamp) => count(level, `${lamp} over housing`) > 900 && count(level, `${lamp} over grille`) > 15), `level ${level}: ${found}`);
 });
 
 // (A bus's body is bent after it is built: every corner is drawn in across, by an amount that changes with its height, and by
