@@ -963,42 +963,60 @@ function pierNineShoulder(batch,w,wing,m,interval,halfWidth,side,flank,setback){
 function pierNineLanding(w,m,felt,parapetDepth){
   const batch=w.batch;
   const zinc=felt.clone();
-  zinc.color.set('#777b79');
-  // Stations are in the skewed frame of the entrance. The last one
-  // covers the two monitor jambs and its ridge at x = 1.84.
+  zinc.color.set('#848a8b');
+  zinc.roughness=.56;
+  const apron=felt.clone();
+  apron.color.set('#696b68');
+  // Carry the vault into the offset monitor. Take the two outer
+  // pitches down to their own gutters, leaving a raised central spine.
+  // The hip breaks and metal laps behind the crest are estimates.
   const rows=[
-    [-parapetDepth,0,6.65,12.59,11.72,11.72],
-    [-4.67,0,6.65,12.59,11.72,11.72],
-    [-10.55,1.84,5.965,10.66,9.88,8.74]
+    [-parapetDepth,0,6.65,12.59,11.72,11.72,11.72],
+    [-3.50,0,6.65,12.59,11.72,11.72,11.72],
+    [-4.67,0,6.65,12.59,11.72,11.72,11.72],
+    [-6.14,.46,6.48,12.1075,11.26,10.61,10.21],
+    [-9.08,1.38,6.14,11.1425,10.34,9.23,8.86],
+    [-10.55,1.84,5.965,10.66,9.88,8.74,8.74]
   ];
-
   for(const sign of [-1,1]){
-    const stations=rows.map(([d,x,half,ridge,eave,low])=>{
+    const stations=rows.map(([d,x,half,ridge,eave,low,gutter])=>{
       const at=(u,y)=>w.point(u,y,d);
       const edge=x+sign*half;
       return {
         peak:at(x,ridge),lip:at(edge,eave),foot:at(edge,low),
-        outer:at(sign*10.55,low),base:at(sign*10.55,8.46),
+        outer:at(sign*10.55,gutter),base:at(sign*10.55,8.46),
         hem:at(edge+sign*.055,eave-.12),cap:at(x+sign*.16,ridge+.026),
-        drip:at(x+sign*.16,ridge-.16*(ridge-eave)/half),
-        fold:at(x,ridge+.084)
+        drip:at(x+sign*.16,ridge-.16*(ridge-eave)/half),fold:at(x,ridge+.084),
+        pan:at(edge+sign*.18,low-.008),flashing:at(edge+sign*.06,low+Math.min(.18,eave-low)),
+        coping:at(sign*10.55,gutter+.084),inset:at(sign*10.29,gutter+.084)
       };
     });
     for(let i=1;i<stations.length;i++){
       const a=stations[i-1],b=stations[i];
-      batch.quad(zinc,a.peak,a.lip,b.lip,b.peak);
+      // Taper the sheet widths as the centre line shifts. Give each
+      // folded lap a lit and a shaded face along the actual roof pitch.
+      const rib=(row,t,h)=>row.peak.map((v,k)=>v+(row.lip[k]-v)*t+(k===1?h:0));
+      for(let k=0;k<8;k++){
+        const l=k/8,r=(k+1)/8;
+        batch.quad(zinc,rib(a,l,0),rib(a,r,0),rib(b,r,0),rib(b,l,0));
+        if(k)for(const side of [-1,1]){
+          const edge=l+side*.004;
+          batch.quad(m.reveal,rib(a,l,.044),rib(b,l,.044),rib(b,edge,0),rib(a,edge,0));
+        }
+      }
       batch.quad(m.reveal,a.fold,a.cap,b.cap,b.fold);
       batch.quad(m.reveal,a.cap,a.drip,b.drip,b.cap);
-      batch.quad(felt,a.foot,a.outer,b.outer,b.foot);
-      if(i===1){
-        batch.quad(m.cast,w.point(sign*10.55,11.62,-parapetDepth),a.outer,b.outer,w.point(sign*10.55,11.62,-4.67));
+      batch.quad(apron,a.foot,a.outer,b.outer,b.foot);
+      if(i<=2){
+        batch.quad(m.cast,w.point(sign*10.55,10.92,rows[i-1][0]),a.outer,b.outer,w.point(sign*10.55,10.92,rows[i][0]));
         continue;
       }
-      // The lower slopes drop away faster than the raised centre.
-      // Close the triangular cheek and the exposed side of the hip.
-      batch.triangle(m.cast,a.lip,b.lip,b.foot);
+      batch.quad(m.cast,a.lip,b.lip,b.foot,a.foot);
       batch.quad(m.cast,a.base,a.outer,b.outer,b.base);
       batch.quad(m.trim,a.lip,b.lip,b.hem,a.hem);
+      batch.quad(m.reveal,a.pan,b.pan,b.flashing,a.flashing);
+      batch.quad(m.cast,a.outer,b.outer,b.coping,a.coping);
+      batch.quad(m.trim,a.coping,b.coping,b.inset,a.inset);
     }
     const tail=stations.at(-1);
     batch.quad(m.reveal,tail.fold,tail.cap,tail.drip,tail.peak);
@@ -1008,6 +1026,22 @@ function pierNineLanding(w,m,felt,parapetDepth){
     batch.quad(m.cast,jamb,tail.foot,tail.outer,tail.base);
   }
   w.box(m.cast,-10.55,10.55,8.46,9.86,-4.67,-4.59);
+}
+
+// The wing membrane sits below the front and return copings. The
+// outer bays drain back to a recessed longitudinal channel. Stop the
+// taller abutment flashing against the sloping hip at the shed joint.
+function pierNineWing(w,m,felt,halfWidth,setback,sign){
+  const front=-setback-.49,back=-10.48;
+  const slope=[[10.55,8.97],[10.64,8.97],[10.82,8.69],[18.28,8.46],
+    [18.38,8.415],[18.61,8.415],[18.71,8.46],[halfWidth-.72,8.60],[halfWidth-.46,8.82]];
+  const at=([x,y],d)=>w.point(sign*x,y,d);
+  for(let j=1;j<slope.length;j++){
+    const a=slope[j-1],b=slope[j];
+    const sheet=j===3 || j===7;
+    w.batch.quad(sheet?felt:m.reveal,at(a,front),at(b,front),at(b,back),at(a,back));
+    w.batch.quad(m.cast,at(a,back),at(b,back),at([b[0],8.32],back),at([a[0],8.32],back));
+  }
 }
 
 // Piers 9, 19 and 23 have short street parapets. Use a dark
@@ -1028,7 +1062,12 @@ function steppedFreightRoof(w,m,halfWidth,setback,parapetDepth,number){
   w.box(m.stucco,-10.55,10.55,10.95,11.62,-4.65,-.05);
   w.box(m.reveal,-10.54,10.54,9.86,11.57,-4.67,-4.45);
   const landing=10.13;
-  if(number===9)pierNineLanding(w,m,felt,parapetDepth);
+  if(number===9){
+    felt.color.set('#555858');
+    felt.map.rotation=Math.atan2(-w.tz,w.tx);
+    felt.map.repeat.set(.19,.105);
+    pierNineLanding(w,m,felt,parapetDepth);
+  }
   else{
     w.box(felt,-10.55,10.55,11.62,11.72,-4.67,-parapetDepth);
     w.box(m.reveal,-10.55,10.55,8.46,landing-.11,-10.55,-4.59);
@@ -1050,7 +1089,8 @@ function steppedFreightRoof(w,m,halfWidth,setback,parapetDepth,number){
         w.batch.quad(i===3?felt:m.reveal,pt(a,start),pt(b,start),pt(b,end),pt(a,end));
         w.batch.quad(m.granite,pt(a,end),pt(b,end),pt([b[0],8.32],end),pt([a[0],8.32],end));
       }
-    }else w.box(felt,...side,8.32,8.46,-10.54,-.24-setback);
+    }else if(number===9)pierNineWing(w,m,felt,halfWidth,setback,sign);
+    else w.box(felt,...side,8.32,8.46,-10.54,-.24-setback);
     w.box(m.reveal,...side,8.46,8.63,-10.54,-10.32);
     w.box(m.trim,...side,8.63,8.74,-10.56,-10.26);
     if(number!==9)w.box(m.trim,...span(10.34,10.59),landing,landing+.11,-10.4,-4.63);

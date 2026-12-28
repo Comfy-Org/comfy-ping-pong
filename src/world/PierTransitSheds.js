@@ -242,6 +242,12 @@ function pier9CastMap(top){
     ctx.fillStyle='rgba(255,255,255,.43)';
     ctx.fillRect(0,row+1,map.image.width,1);
   }
+  const falloff=ctx.createLinearGradient(0,0,0,map.image.height);
+  falloff.addColorStop(0,'rgba(28,32,41,.65)');
+  falloff.addColorStop(.11,'rgba(28,32,41,.04)');
+  falloff.addColorStop(.81,'rgba(28,32,41,0)');
+  falloff.addColorStop(1,'rgba(28,32,41,.28)');
+  ctx.fillStyle=falloff;ctx.fillRect(0,0,map.image.width,map.image.height);
   return map;
 }
 
@@ -288,7 +294,13 @@ function pier9Elevation(w,m,south){
         const u=left+i*(right-left)/leaves;
         w.box(m.steel,u-.045,u+.045,.28,head,-.26,-.10);
       }
-    }else w.panel(shutter,left,right,.28,head,-.26);
+    }else{
+      w.panel(shutter,left,right,.28,head,-.26);
+      // Carry the head shadow down onto each recessed roller door.
+      w.panel(m.jamb,left,right,head-.24,head-.05,-.245);
+      for(const u of [left,right])w.box(m.steel,u-.064,u+.064,.28,head,-.26,-.055);
+      w.box(m.jamb,left,right,.28,.42,-.26,-.09);
+    }
     const lights=(a,b,n)=>{
       const span=(b-a)/n;
       for(let k=0;k<n;k++){
@@ -345,6 +357,14 @@ function pier9Monitor(w,m,face,lo,hi){
   box(m.fascia,0,w.length,lo+.075,lo+.21,-.16,.35);
   box(m.jamb,0,w.length,hi-.22,hi-.13,-.14,.32);
   box(m.fascia,0,w.length,hi-.13,hi+.075,-.27,.46);
+  // Return the pale hood over the glazing and into the roof. The
+  // inshore end rises with the entrance roof for the first truss bay.
+  const join=doorPitch;
+  const section=[[.46,hi+.04],[.54,hi+.07],[.54,hi+.18],[.40,hi+.23],[-.06,hi+.15]];
+  for(let i=1;i<section.length;i++){
+    const pt=(j,u)=>w.point(u,section[j][1]+.30*(1-u/join),section[j][0]*face);
+    w.batch.quad(m.fascia,pt(i-1,0),pt(i-1,join),pt(i,join),pt(i,0));
+  }
   // A pale folded fascia separates the shaded sash and the solar bank.
   box(m.steel,0,w.length,hi+.075,hi+.105,-.27,.42);
 }
@@ -422,10 +442,11 @@ function pier9Plant(batch,m,a,b,c,d){
       if(height!==null)p[1]=center[1]+height;
       return p;
     });
-    // The base follows the roof pitch, the top is level.
+    // Fold the cowls over a continuous dark intake. Larger housings
+    // have pitched caps. Keep the plinth seated on the sloping sheet.
     let prev=ring(0,null);
-    for(const [mat,inset,height] of [[m.jamb,.08,.13],[m.cap,.14,h-.21],
-      [m.steel,.14,h-.12],[m.cap,.04,h]]){
+    for(const [mat,inset,height] of [[m.jamb,.055,.13],[m.steel,.09,h*.53],
+      [m.jamb,.10,h*.79],[m.cap,.025,h*.82],[m.cap,.065,h*.93]]){
       const next=ring(inset,height);
       for(let i=0;i<4;i++){
         const j=(i+1)%4;
@@ -433,14 +454,32 @@ function pier9Plant(batch,m,a,b,c,d){
       }
       prev=next;
     }
-    batch.quad(m.cap,...prev);
+    const [l,r,s,t]=prev;
+    const crest=(a,b)=>mix(a,b,.5).map((v,i)=>i===1?v+(width>1.6?.19:.07):v);
+    const front=crest(l,r),back=crest(t,s);
+    batch.quad(m.cap,l,front,back,t);
+    batch.quad(m.cap,front,r,s,back);
+    batch.triangle(m.cap,l,r,front);
+    batch.triangle(m.cap,t,back,s);
   }
 }
 
 // Esri imagery shows a straight change of membrane near the outer end.
 // Fit the seams to the taper of each roof plane rather than world axes.
 function pier9Roof(batch,m,solid){
-  const membrane=tile(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href,1,1);
+  // Overlapping rolls run down the pier. Stagger the end laps and
+  // vary the reflectance across the sheet widths, including the pale
+  // repairs at the outer end. The roof UVs below repeat every 8 m.
+  const membrane=shedFinishMap(8,[[0,'#e2e1df'],[3,'#f8f8f6'],[8,'#e2e1df']],8);
+  membrane.repeat.set(1,1);
+  const ctx=membrane.image.getContext('2d');
+  for(let j=0;j<8;j++){
+    const y=16+(j*73)%224;
+    ctx.fillStyle='rgba(28,34,43,.36)';
+    ctx.fillRect(64*j,y,64,1);
+    ctx.fillStyle='rgba(255,255,255,.62)';
+    ctx.fillRect(64*j,y+1,64,1);
+  }
   const finish=color=>{
     const mat=solid(color,.87);
     mat.map=membrane;
@@ -450,6 +489,9 @@ function pier9Roof(batch,m,solid){
   };
   const pale=finish('#c5c9c4'),patch=finish('#f1f0e7'),dark=finish('#404341');
   const bank=finish('#929792');
+  const zinc=finish('#717877');
+  zinc.roughness=.55;
+  const drain=finish('#393e3f');
   const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
   const sheet=(mat,a,b,c,d)=>{
     const width=Math.hypot(a[0]-d[0],a[2]-d[2])/8;
@@ -467,6 +509,34 @@ function pier9Roof(batch,m,solid){
       const t=((X-start[0])*dx+(Z-start[2])*dz)/(dx*dx+dz*dz);
       return [mix(start,end,t),[X,eave,Z]];
     };
+    if(i===3 || i===4){
+      // Match the entrance ridge for the first truss bay, then
+      // return to the normal pitch before the solar arrays.
+      const length=Math.hypot(a[0]-b[0],a[2]-b[2]);
+      const step=doorPitch/length;
+      const pt=(t,u,h=0)=>{
+        const p=mix(mix(a,b,t),mix(d,c,t),u);
+        p[1]+=h+.30*Math.max(0,1-t/step);
+        return p;
+      };
+      // A shallow folded ridge covers both roof sheets. Run separate
+      // flashing down the outer lips so the sky cannot show through
+      // between the raised roof and the continuous monitor glazing.
+      const ridge=i===3?1:0,lip=1-ridge;
+      const stops=[0,step,.824,1];
+      for(let j=1;j<stops.length;j++){
+        const p=stops[j-1],q=stops[j];
+        const mat=j===3?(i===3?patch:pale):j===1?zinc:i===3?bank:dark;
+        sheet(mat,pt(p,0),pt(q,0),pt(q,1),pt(p,1));
+        const side=(material,u,h,v,y)=>batch.quad(material,pt(p,u,h),pt(q,u,h),pt(q,v,y),pt(p,v,y));
+        side(m.fascia,lip,j===1?-.31:-.09,lip,.04);
+        side(m.steel,lip,.04,lip+(ridge-lip)*.054,.014);
+        const edge=ridge+(lip-ridge)*.044;
+        side(m.steel,ridge,.084,edge,.048);
+        side(m.jamb,edge,.048,edge,0);
+      }
+      return;
+    }
     if(i===6){
       // The pale repair only wraps the inner part of the north aisle.
       const x=mix(a,b,.824),y=mix(d,c,.824);
@@ -481,28 +551,25 @@ function pier9Roof(batch,m,solid){
       sheet(dark,l,r,c,y);
     }
     else{
-      const change=i===1 ? .818 : .824;
-      const l=mix(a,b,change),r=mix(d,c,change);
-      if(i===1){
-        // Long strips of lighter felt on the inshore south slope.
-        // Keep the joins parallel to the eaves through the taper.
-        pier9Plant(batch,m,a,b,c,d);
-        const bays=[[d,a],station(2,d,c),station(3,d,c),[r,l]];
-        const strips=[0,.04,.94,.97,1];
-        for(let k=1;k<bays.length;k++){
-          const [p,q]=bays[k-1],[s,t]=bays[k];
-          for(let j=1;j<strips.length;j++){
-            const lo=strips[j-1],hi=strips[j];
-            sheet([bank,pale,bank,dark][j-1],
-              mix(q,p,lo),mix(t,s,lo),mix(t,s,hi),mix(q,p,hi));
-          }
+      const l=mix(a,b,.818),r=mix(d,c,.818);
+      // Keep the shallow drainage channel parallel to the eaves
+      // through both changes of bearing at the south loading wing.
+      pier9Plant(batch,m,a,b,c,d);
+      const bays=[[d,a],station(2,d,c),station(3,d,c),[r,l],[c,b]];
+      const strips=[[0,0],[.032,.08],[.055,0],[.94,0],[.97,0],[1,0]];
+      const roof=(a,b,[u,h])=>{
+        const v=mix(a,b,u);
+        v[1]+=h;
+        return v;
+      };
+      for(let k=1;k<bays.length;k++){
+        const [p,q]=bays[k-1],[s,t]=bays[k];
+        const mats=[drain,bank,k===bays.length-1?patch:pale,bank,dark];
+        for(let j=1;j<strips.length;j++){
+          const lo=strips[j-1],hi=strips[j];
+          sheet(mats[j-1],roof(q,p,lo),roof(t,s,lo),roof(t,s,hi),roof(q,p,hi));
         }
-      }else sheet(i===3?bank:dark,a,l,r,d);
-      sheet(i===4?pale:patch,l,b,c,r);
-    }
-    if(i===3){
-      const cap=(p,offset)=>[p[0]+offset*.16,p[1]+.052,p[2]+offset*.027];
-      batch.quad(m.steel,cap(d,-1),cap(c,-1),cap(c,1),cap(d,1));
+      }
     }
   };
 }
@@ -567,6 +634,7 @@ export function buildPier9Shed(batch,wall,solid){
   m.roof.map=tile(new URL('./textures/pier-19-roof.webp',import.meta.url).href,.095,.042);
   m.roof.userData.groundTiling=true;
   const tar=m.roof.clone();
+  tar.map=tile(new URL('./textures/observatory-roof-membrane.webp',import.meta.url).href,.13,.14);
   tar.color.set('#52565d');
   pier9Roof(batch,m,solid);
   // Project the straight eaves back through the two shoulder vertices.
@@ -584,6 +652,8 @@ export function buildPier9Shed(batch,wall,solid){
   m.ribbonMap=shedFinishMap(pier9Lights.head,[
     [5.10,'#34404a'],[5.24,'#596370'],[5.50,'#393f48'],
     [5.56,'#7c8990'],[5.78,'#485563'],[5.96,'#1d2630']],24,true);
+  // Retain the fine concrete form lines between stronger structural
+  // joints. Keep the reveals and the dark band just below the cap.
   m.lowMap=pier9CastMap(eave);
   m.highMap=pier9CastMap(northTop);
   pier9Elevation(edge(3,4),m,true);
@@ -604,12 +674,18 @@ export function buildPier9Shed(batch,wall,solid){
   const inside=xy(near[1]);
   const step=wall(inside,ring[7]);
   const seam=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
-  const foot=seam(inside,ring[0],.41),tip=seam(ring[7],ring[8],.41);
   const strip=tar.clone();
   strip.color.set('#98968a');
   const deck=northTop-.24;
-  batch.floor(strip,[inside,ring[7],tip,foot],deck);
-  batch.floor(tar,[foot,tip,ring[8],ring[0]],deck);
+  // The short north wing has its own two shallow falls. Continue
+  // the lighter strip in the aerial up to the edge of the valley.
+  const raised=([x,z],h)=>[x,h,z];
+  const folds=[[0,.16],[.08,.11],[.41,0],[.45,0],[.94,.13],[1,.16]];
+  for(let j=1;j<folds.length;j++){
+    const pts=([t,h])=>[raised(seam(inside,ring[0],t),deck+h),raised(seam(ring[7],ring[8],t),deck+h)];
+    const [a,b]=pts(folds[j-1]),[c,d]=pts(folds[j]);
+    batch.quad(j<3?strip:j===3?m.jamb:tar,a,b,d,c);
+  }
   step.box(m.cast,0,step.length,eave,northTop+.12,-.14,.14);
   step.box(m.jamb,0,step.length,northTop+.12,northTop+.17,-.18,.18);
   step.box(m.cap,0,step.length,northTop+.17,northTop+.28,-.22,.22);
@@ -618,7 +694,10 @@ export function buildPier9Shed(batch,wall,solid){
     pier9Shoulder(edge(a,b),m,a>=7?northTop:eave);
   // Close the back of the existing street wings on their own skew.
   const back=wall(xy([-454.34,17.84]),xy([-405.67,16.79]));
-  back.box(m.cast,0,back.length,.04,8.61,-.15,.01);
+  const rear=wallSurface(back,m.cast,m.highMap);
+  back.box(rear,0,back.length,.04,8.34,-.15,.01);
+  back.box(m.jamb,0,back.length,8.34,8.42,-.15,.036);
+  back.box(m.cap,0,back.length,8.42,8.61,-.15,.085);
 
   // Two banks occupy the sunward pitch. Approximate the Port's 6,622
   // square foot solar licence with two 1.56 m rows following the taper.

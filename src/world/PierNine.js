@@ -193,13 +193,19 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
   // The inland sidewalk runs straight to the Broadway crossing. Return
   // the granite nose into a sloped concrete pan, with a dark asphalt seam.
   // Estimated section sits entirely on the road side of the survey line.
-  const curb=[[0,.051],[-.045,.051],[-.21,.051],[-.245,.025],
-    [-.255,-.067],[-.31,-.082],[-.69,-.076],[-.74,-.09]];
-  const curbMats=[joint,inlandPaving.cap,inlandPaving.cap,inlandPaving.face,joint,pan,joint];
+  const curb=[[0,.051],[-.036,.054],[-.19,.054],[-.224,.047],[-.246,.023],
+    [-.26,-.06],[-.30,-.08],[-.42,-.089],[-.72,-.082],[-.765,-.09]];
+  const curbMats=[joint,inlandPaving.cap,inlandPaving.cap,inlandPaving.cap,inlandPaving.face,
+    joint,pan,pan,joint];
+  // Share the ends of the pan and asphalt exactly, including at the
+  // block joins. Distances in the profile are normal to the curb.
+  const inlandAt=(u,[d,y])=>{
+    const [x,z]=xy([u,westAt(u)+2.15-d*Math.hypot(1,.0195)]);
+    return [x,y,z];
+  };
   for(let j=0;j<curbMats.length;j++){
-    const [d,y]=curb[j],[e,h]=curb[j+1];
-    ground.quad(curbMats[j],west.point(0,y,d),west.point(west.length,y,d),
-      west.point(west.length,h,e),west.point(0,h,e));
+    const a=curb[j],b=curb[j+1];
+    ground.quad(curbMats[j],inlandAt(end,a),inlandAt(-371,a),inlandAt(-371,b),inlandAt(end,b));
   }
   ground.floor(concrete,platformLink.map(xy),.122);
   for(let i=1;i<platformLink.length;i++){
@@ -249,29 +255,56 @@ export function buildPierNine(batch,ground,wall,solid,parent,concrete,roads,buil
     return THREE.MathUtils.lerp(sidewalk(u),island,k/3);
   };
   const line=(k,d)=>u=>[u,divider(u,k)+d];
+  // Carry the aggregate in world space while the wheel paths narrow
+  // with the lanes. Fade at the ends where the neighbouring pours take over.
+  const traffic=street.clone(),uv=[];
+  batch.surfaceUVs ??=new Map();
+  batch.surfaceUVs.set(traffic,uv);
+  traffic.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec2 laneUV;\n'+shader.vertexShader.replace(
+      '#include <uv_vertex>',`#include <uv_vertex>
+        laneUV=uv;
+        vMapUv=(mapTransform*vec3(position.x,-position.z,1.)).xy;`);
+    shader.fragmentShader='varying vec2 laneUV;\n'+shader.fragmentShader.replace(
+      '#include <map_fragment>',`#include <map_fragment>
+        float fade=smoothstep(0.,8.,laneUV.y)*(1.-smoothstep(69.,77.,laneUV.y));
+        float wheel=1.-smoothstep(.04,.18,abs(abs(laneUV.x-.5)-.22));
+        diffuseColor.rgb*=1.+fade*(.17*wheel-.16*smoothstep(.36,.50,abs(laneUV.x-.5)));`);
+  };
   const laneStops=[end];
   for(let u=-459;u+3<-389;u+=12)laneStops.push(u,u+3);
   laneStops.push(-389);
   for(let i=1;i<laneStops.length;i++){
     const a=laneStops[i-1],b=laneStops[i];
-    const lay=(mat,lo,hi)=>batch.floor(mat,[lo(a),hi(a),hi(b),lo(b)].map(xy),-.09);
-    if(i%2){
-      lay(street,stripe,railSide);
-      lay(street,railSide,inlandEdge);
-    }else{
-      const near=u=>at(u,-7.39),far=u=>at(u,-7.51);
-      lay(street,stripe,near);
-      lay(paint,near,far);
-      lay(street,far,railSide);
-      let inner=inlandEdge;
-      for(const k of [1,2]){
-        const left=line(k,-.06),right=line(k,.06);
-        lay(street,inner,left);
-        lay(paint,left,right);
-        inner=right;
-      }
-      lay(street,inner,railSide);
+    const lay=(lo,hi,l=0,r=1,left=0,right=0,mat=traffic)=>{
+      const point=(u,edge,h)=>{
+        const [x,z]=xy(edge(u));
+        return [x,-.09+(u===end || u===-389?0:h),z];
+      };
+      ground.quad(mat,point(a,lo,left),point(a,hi,right),point(b,hi,right),point(b,lo,left));
+      if(mat===traffic)uv.push(l,a-end,r,a-end,r,b-end,l,a-end,r,b-end,l,b-end);
+    };
+    const dash=i%2?street:paint;
+    const near=u=>at(u,-7.39),far=u=>at(u,-7.51);
+    // Leave the full cycle strip and track bed flat. Use the mapped
+    // palm island edge as the limit of the second driving lane.
+    const bay=u=>at(u,-10.88);
+    lay(stripe,near);
+    lay(near,far,0,1,0,0,dash);
+    lay(far,bay);
+    lay(bay,railSide,0,1,0,0,street);
+
+    // Split the outside lane at its shallow crown. Run the fall to
+    // the gutter and meet the flat stripes before the first divider.
+    const across=t=>u=>[u,THREE.MathUtils.lerp(inlandEdge(u)[1],divider(u,1)-.06,t)];
+    lay(inlandEdge,across(.48),0,.48,0,.022);
+    lay(across(.48),across(.88),.48,.88,.022,0);
+    lay(across(.88),line(1,-.06),.88,1);
+    for(const k of [1,2]){
+      lay(line(k,-.06),line(k,.06),0,1,0,0,dash);
+      lay(line(k,.06),line(k+1,-.06));
     }
+    lay(line(3,-.06),railSide,0,1,0,0,street);
   }
   batch.floor(roads,roadBand(inlandEdge,roadLimit),-.09);
   // Carry the Green Street alignment to the car's southern limit, then
