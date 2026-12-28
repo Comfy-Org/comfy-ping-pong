@@ -566,15 +566,71 @@ function eastFront(structure, facade, edge, wall, z, depth, bay) {
   }
 }
 
+// The shutter faces out towards the service court (-Z). Fold the
+// individual slats back into the runners, with a dark seal at the sill.
+function dockShutter({ trim }, { frames, mullions }, x, z, width, sill, head) {
+  const half = width / 2;
+  frames.box(width + 0.36, head - sill, 0.18, x, sill, z + 0.15);
+  const rise = (head - sill - 0.22) / 16;
+  for (let i = 0; i < 16; i++) {
+    const y = sill + 0.11 + i * rise;
+    trim.pier(x, z, 0, [
+      [y, width, 0.07, 0, 0.045],
+      [y + 0.023, width, 0.1, 0, 0.03],
+      [y + rise - 0.009, width, 0.078, 0, 0.041],
+    ]);
+  }
+  frames.box(width, 0.05, 0.16, x, sill, z);
+  mullions.box(width, 0.064, 0.12, x, sill + 0.05, z);
+  trim.box(width + 0.34, 0.13, 0.31, x, head - 0.13, z - 0.02);
+  mullions.box(width + 0.34, 0.032, 0.038, x, head - 0.13, z - 0.18);
+  for (const side of [-1, 1]) {
+    const guide = x + side * (half + 0.032);
+    frames.box(0.178, head - sill - 0.13, 0.2, guide, sill, z - 0.047);
+    mullions.box(0.046, head - sill - 0.13, 0.042, guide - side * 0.056, sill, z - 0.15);
+    // Rubber stops sit on a steel plate at the foot of each guide.
+    mullions.box(0.28, 0.84, 0.047, guide, sill + 0.14, z - 0.174);
+    for (let i = 0; i < 4; i++) {
+      frames.box(0.22, 0.18, 0.15, guide, sill + 0.184 + i * 0.193, z - 0.27);
+    }
+  }
+}
+
+// Keep the scored apron and its trench behind the brick edge of the
+// public walk. Line up the cover sections with the three slab joints.
+function dockApron({ shade, trim }, { frames, mullions }, centre, edge, width, depth, sill) {
+  const pitch = width / 4, drain = edge + 0.55;
+  const rows = [[edge, drain - 0.103], [drain + 0.103, edge + depth - 1.7], [edge + depth - 1.68, edge + depth]];
+  trim.box(width, sill - STREET - 0.02, depth, centre, STREET, edge + depth / 2);
+  frames.box(width, 0.011, 0.19, centre, sill - 0.02, drain);
+  for (const d of [-0.093, 0.093]) mullions.box(width, 0.017, 0.018, centre, sill - 0.017, drain + d);
+  for (let i = 0; i < 4; i++) {
+    const x = centre + (i - 1.5) * pitch;
+    for (const [a, b] of rows) {
+      shade.box(pitch - 0.019, 0.024, b - a, x, sill - 0.024, (a + b) / 2);
+    }
+    for (let j = 0; j < 20; j++) {
+      const u = ((j + 0.5) / 20 - 0.5) * pitch;
+      trim.box(0.036, 0.01, 0.168, x + u, sill - 0.01, drain);
+    }
+  }
+}
+
 // Continue the gallery grid down through the retaining wall. The
 // battered supports and the cap stay inside the old face of the dock.
-function northDock({ shade, caps, panels, trim }, frames, x0, x1, z0, pitch) {
+function northDock(structure, facade, x0, x1, z0, pitch) {
+  const { shade, caps, panels, trim } = structure;
+  const { frames, mullions, light } = facade;
   const height = FLOOR - STREET;
   const pier = i => (x0 + x1) / 2 + pierOffset(i, 9, pitch);
   const centre = (pier(5) + pier(6)) / 2;
   const span = x1 - 1 - x0, mid = x0 + span / 2;
   const depth = 4.6;
-  caps.box(span, 0.19, depth, mid, FLOOR - 0.19, z0 + depth / 2);
+  // End the capstones at the arcade paving. Only the supporting slab
+  // continues below it, so the two finishes never share a top face.
+  trim.box(span, 0.07, depth - 0.05, mid, FLOOR - 0.19, z0 + (depth + 0.05) / 2);
+  const cap = (x, width) => caps.box(width - 0.018, 0.19, 2, x, FLOOR - 0.19, z0 + 1);
+  for (const offset of [-1, 0, 1]) cap(centre + offset * pitch / 3, pitch / 3);
   trim.box(span, 0.11, 1.91, mid, FLOOR - 0.3, z0 + 1.045);
   for (const [end, start, sign] of [[x0, 5, -1], [x1 - 1, 6, 1]]) {
     const jamb = pier(start);
@@ -595,24 +651,49 @@ function northDock({ shade, caps, panels, trim }, frames, x0, x1, z0, pitch) {
       // Deep joints at the head and foot expose the granite backing.
       const n = Math.round(width / 2.5), slab = width / n;
       for (let k = 0; k < n; k++) {
-        panels.box(slab - 0.045, height - 0.8, 0.29,
-          x + sign * (k + 0.5) * slab, STREET + 0.31, z0 + 0.74);
+        const axis = x + sign * (k + 0.5) * slab;
+        cap(axis, slab);
+        panels.box(slab - 0.045, height - 0.8, 0.29, axis, STREET + 0.31, z0 + 0.74);
       }
     }
     panels.box(0.66, height - 0.3, 0.94, end - sign * 0.33, STREET, z0 + 0.51);
   }
   // Splay the two reveals back to a shutter in the shadow of the deck.
-  const rear = z0 + depth;
-  frames.box(pitch, height - 0.19, 0.22, centre, STREET, rear - 0.11);
-  trim.box(pitch, 0.12, depth - 0.24, centre, STREET, z0 + depth / 2);
+  const rear = z0 + depth, sill = STREET + 0.12, head = FLOOR - 0.19;
+  const half = pitch / 2 - 0.35;
+  dockShutter(structure, facade, centre, rear - 0.31, pitch - 2.14, sill, head);
+  dockApron(structure, facade, centre, z0 + 0.12, 2 * half - 1.13, depth - 0.36, sill);
   for (const side of [-1, 1]) {
-    shade.pier(centre + side * pitch / 2, z0 + depth / 2, 0, [
-      [STREET, 1.21, depth - 0.55, -side * 0.35],
-      [FLOOR - 0.3, 0.68, depth - 0.55, -side * 0.35],
+    // Carry the batter through the three reveal panels. The recessed
+    // bed shows between the pours and below the narrow metal head.
+    const x = centre + side * half;
+    const run = (depth - 0.55) / 3;
+    trim.pier(x, z0 + depth / 2, 0, [
+      [STREET, 1.15, depth - 0.63], [FLOOR - 0.3, 0.62, depth - 0.63],
     ]);
+    // Follow the splay down to the apron with a flush granite shoe.
+    trim.pier(x, z0 + depth / 2, 0, [
+      [STREET, 1.23, depth - 0.55], [sill + 0.2, 1.16, depth - 0.55],
+    ]);
+    for (let i = 0; i < 3; i++) {
+      shade.pier(x, z0 + depth / 2 + (i - 1) * run, 0, [
+        [sill + 0.2, 1.14, run - 0.026], [FLOOR - 0.3, 0.68, run - 0.026],
+      ]);
+    }
   }
-  for (let i = 0; i < 10; i++) {
-    trim.box(pitch - 2.14, 0.201, 0.12, centre, STREET + 0.12 + 0.22 * i, rear - 0.25);
+  // Fit the two linear fixtures into separate ceiling trays between
+  // the deck edge and the shutter housing.
+  const bay = (pitch - 1.42) / 5;
+  for (let i = -2; i <= 2; i++) {
+    const x = centre + i * bay;
+    for (const [front, back, y] of [[0.12, 2, FLOOR - 0.3], [2.02, depth - 0.48, head]]) {
+      shade.box(bay - 0.022, 0.026, back - front, x, y - 0.024, z0 + (front + back) / 2);
+    }
+    if (Math.abs(i) !== 1) continue;
+    const z = z0 + 1.04;
+    frames.box(0.94, 0.042, 0.19, x, FLOOR - 0.366, z);
+    mullions.box(0.87, 0.014, 0.132, x, FLOOR - 0.38, z);
+    light.box(0.8, 0.009, 0.085, x, FLOOR - 0.389, z);
   }
   return depth;
 }
@@ -635,7 +716,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const panels = new Parts();
   const structure = { group, shade, trim, caps, stone, panels, cuts: new Map(), concrete: new Parts(), decks: new Parts() };
   const pitch = (w - 2 * inset) / 9;
-  const dockDepth = northDock(structure, facade.frames, x0, x1, z0, pitch);
+  const dockDepth = northDock(structure, facade, x0, x1, z0, pitch);
   // Set the flag course into the existing podium. Its top stays
   // exactly level with both flights and the recessed vestibules.
   shade.box(w - 1, FLOOR - STREET - 0.12, d - dockDepth, x - 0.5, STREET, z + dockDepth / 2);
