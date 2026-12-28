@@ -698,7 +698,10 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   // Meet the Charlotte kerb at each end of the opening. Keep the
   // crossing flat and carry the turned granite below it to the road.
   const street = roads.find(r => r.id === 20613338);
-  const edges = [], rims = [];
+  const edges = [], rims = [], shoulders = [];
+  // The through walk crosses the mouth on a skew. Leave room for
+  // its two brick borders and the dropped ends of the granite.
+  const crossing = x => 101.95 - 0.0446 * (x - 140.62);
   const bayStart = 81.95, bayEnd = 86.45;
   // Centre the entire turning head between the two gutters. The
   // mapped endpoint fixes its nose, leaving room for the crosswalk.
@@ -720,6 +723,8 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
     // Allow for both the curb and its brick header beside the
     // through walk. Keep the full mapped lane between the gutters.
     const out = side < 0 ? walkSide : pickupSide;
+    const axis = crossing(edge(101.7, 0)[0]);
+    const start = axis - 1.56;
     // Offset the entire curb along the ellipse normals. Use the same
     // stations for the gutter, the stone faces and the brick surround.
     const rim = lip => [
@@ -727,25 +732,31 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
       ...(side > 0 ? [edge(bayStart, out + lip), edge(bayEnd, out + lip)] : []),
       ...bend(edge(89.1, out + lip), edge(91.3, out + lip), edge(93.2, out / 2 + lip)),
       ...bend(edge(93.2, out / 2 + lip), edge(95.1, lip), edge(97.3, lip)).slice(1),
-      edge(99.5, lip),
+      edge(start, lip),
     ];
     const end = side < 0 ? [139.99, 104.58] : [151.7, 104.46];
-    // Turn the gutter from the drive onto Charlotte with a shared
-    // tangent at both ends. Offset each stone normal to the ellipse.
-    const rx = Math.abs(end[0] - edge(103.22, 0)[0]), rz = end[1] - 103.22;
-    const returns = Array.from({ length: 13 }, (_, j) => {
-      const a = j * Math.PI / 24, c = Math.cos(a), s = Math.sin(a);
+    // Begin the flare at the last full-width stone. Carry the gutter
+    // through the level table, then raise only the street-side arc.
+    // Offset along the normal so the brick edging stays concentric.
+    const rx = Math.abs(end[0] - edge(start, 0)[0]), rz = end[1] - start;
+    const split = Math.asin((axis + 1.76 - start) / rz);
+    const station = angle => {
+      const c = Math.cos(angle), s = Math.sin(angle);
       const k = Math.hypot(rz * c, rx * s);
-      return d => [end[0] - side * c * (rx - d * rz / k), 103.22 + s * (rz - d * rx / k)];
-    });
-    const turn = returns.map(at => at(0));
+      return d => [end[0] - side * c * (rx - d * rz / k), start + s * (rz - d * rx / k)];
+    };
+    const flush = Array.from({ length: 8 }, (_, i) => station(split * i / 8));
+    const returns = Array.from({ length: 9 }, (_, i) => station(split + (Math.PI / 2 - split) * i / 8));
+    const turn = [...flush, ...returns].map(at => at(0));
     sidewalkCurb(mass, returns, 0.3, true, false);
     borders.push({ stations: returns, width: 0.3 });
-    edges.push([...rim(0), ...turn]);
+    const inner = rim(0);
+    edges.push([...inner, ...turn.slice(1)]);
+    shoulders.push([inner.at(-2), ...turn]);
     // Keep the inner and outer arcs concentric. Join the two halves
     // across the head of the bay before lowering the Charlotte ends.
     const outer = rim(0.3);
-    rims.push(rim(0).map(([a, b], i) => d => [
+    rims.push(inner.map(([a, b], i) => d => [
       a + (outer[i][0] - a) * d / 0.3, b + (outer[i][1] - b) * d / 0.3,
     ]));
     // Keep a narrow gutter on the asphalt side of the stone.
@@ -810,11 +821,12 @@ export function hallApproach(roads, { brick, walks, grass, white, saintPauls, bo
   // A continuous concrete table spans the driveway. Cut the clay
   // shoulders around the scored crossing rather than ending the
   // pavement at either edge of the asphalt.
-  walks.shape([[139.6, 100.74], [155, 100.08], [155, 102.54], [139.6, 103.2]]);
-  brick.shape([[137.8, 99.72], [142.96, 99.72], [142.96, 103.16], [140.04, 104.4], [137.8, 104.4]]);
-  brick.shape([[148.12, 99.64], [153, 99.4], [155.5, 90], [164.2, 90.68],
-    [170.2, 87.32], [174.1, 92.04], [171.2, 94.2], [167.6, 97.91], [157.4, 101.61],
-    [151.54, 104.1], [148.12, 103.18]]);
+  const table = (x, side) => [x, crossing(x) + side * 1.23];
+  walks.shape([table(139.6, -1), table(155, -1), table(155, 1), table(139.6, 1)]);
+  const [left, right] = shoulders;
+  brick.shape([[137.8, left[0][1]], ...left, [137.8, left.at(-1)[1]]]);
+  brick.shape([...right, [157.4, 101.61], [167.6, 97.91], [171.2, 94.2], [174.1, 92.04],
+    [170.2, 87.32], [164.2, 90.68], [155.5, 90], [153, 99.4]]);
   // The flight is wider than the crossing and sits to its west.
   // Join the full stone foot course to the through walk, keeping
   // the clay verge and both gutter returns on the road side of it.
