@@ -10,7 +10,7 @@ import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
 import { displayFrame, marinerLight } from './MarinerCorner.js';
-import { displayBay, marinerBays, marinerEntry, pairedSills } from './MarinerShops.js';
+import { displayBay, marinerBays, marinerEntry, pairedSills, returnBands } from './MarinerShops.js';
 import {
   clerestory, dockFrame, postalBays, postalFront, postalPlinth, postalReturn, serviceCourt, shutter,
 } from './PostalHall.js';
@@ -282,29 +282,24 @@ function works(shops, { glass, decks }, r) {
 // the elevations facing the service court and the Mariner approach.
 export function marinerReturn(mass, brick, decks, { ring, top }, glass) {
   roofSheets(decks, ring, top + 0.025, 0);
-  for (const i of [2, 3]) {
-    const next = ring[(i + 1) % 4], f = face(mass, ring[i], next);
-    const { band, length: w } = f;
-    brickFace(brick, ring[i], next, top, masonry[0]);
-    band(0, w, 0, 0.44, 0.1, cornice);
+  const side = face(mass, ring[2], ring[3]), court = face(mass, ring[3], ring[0]);
+  returnBands(mass, side, court, top);
+  for (const f of [side, court]) {
+    const w = f.length;
+    brickFace(brick, f.point(0), f.point(w), top, masonry[0]);
     const pitch = w / 4;
-    if (i === 2) airBank(mass, f, w * 0.64, 6.4, top + 0.025, 2);
-    marinerBays(f, top, pitch);
+    if (f === side) airBank(mass, f, w * 0.64, 6.4, top + 0.025, 2);
+    marinerBays(brick, f, top, pitch);
     for (let j = 0; j < 4; j++) {
       const x = pitch * (j + 0.5);
-      if (i === 2 && j === 2) {
-        storefront(f, x, pitch - 0.51, true, slate);
-        displayBay(mass, f, x, pitch - 0.51, true, slate);
-        marinerEntry(glass, f, x, pitch - 0.51);
+      if (f === side && j === 2) {
+        marinerEntry(mass, glass, f, x, pitch - 0.51);
       } else {
         displayFrame(f, x, pitch - 0.59, 3, 0.74);
         marinerLight(glass, f, x, pitch - 0.59, 0.74, 3.3, 3, j);
       }
       marinerLight(glass, f, x, pitch - 0.59, 5.12, 7.18, 2, j);
     }
-    band(0, w, 3.68, 4.02, 0.55, slate);
-    band(0, w, top - 0.63, top + 0.12, 0.26, lintel, -0.29);
-    band(0, w, top + 0.12, top + 0.29, 0.36, slate, -0.36);
   }
 }
 

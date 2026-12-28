@@ -1,4 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
+import { brickFace } from './StreetFront.js';
 
 // Deep transoms above the existing display glass. Carry the shade
 // on thin steel stays and keep both ends above a walker's head.
@@ -65,28 +66,58 @@ export function pairedSills(f, x, pitch, sill, wood) {
   }
 }
 
-// Pick up the bronze and green panels of the Mariner corner on the
-// smaller Fenchurch entrance. The two centre panes are the door leaves.
-export function marinerEntry(glass, { band, panel, point }, x, width) {
-  const pane = width / 4;
-  band(x - pane, x + pane, 2.34, 2.46, 0.179, t.bronze);
-  band(x - 0.047, x + 0.047, 0.06, 2.35, 0.167, t.bronze);
+// The Fenchurch pair sits within a four-light bronze screen. Use
+// the same divisions for the sidelights and the double transom.
+export function marinerEntry(mass, glass, f, x, width) {
+  const { band, panel, point, rect } = f;
+  const pane = width / 4, l = x - width / 2, r = x + width / 2;
+  panel(l, r, 0.035, 3.69, t.bronze, 0.064);
+  for (let i = 0; i < 4; i++) {
+    const a = l + i * pane, b = a + pane, centre = (a + b) / 2;
+    const leaf = i === 1 || i === 2;
+    const left = point(a + 0.051), right = point(b - 0.051);
+    glass.panel(left, right, leaf ? 0.383 : 0.548, 2.34, t.windows[2], 0.118, t.sky);
+    glass.panel(left, right, 2.431, 3.052, t.lancet, 0.119, t.sky);
+    panel(centre - 0.021, centre + 0.021, 2.426, 3.076, t.bronze, 0.151);
+    if (leaf) {
+      band(a + 0.04, b - 0.04, 0.059, 0.383, 0.153, t.bronze);
+      panel(a + 0.087, b - 0.087, 0.103, 0.314, t.silver, 0.164);
+      band(a, b, 0.91, 0.993, 0.162, t.bronze);
+      const pull = i === 1 ? b - 0.18 : a + 0.18;
+      for (const y of [0.954, 1.51]) {
+        band(pull - 0.052, pull + 0.052, y - 0.044, y + 0.044, 0.211, t.bronze, 0.104);
+      }
+      band(pull - 0.03, pull + 0.03, 0.89, 1.574, 0.244, t.silver, 0.195);
+    } else {
+      band(a, b, 0.04, 0.49, 0.15, t.bronze);
+      panel(a + 0.106, b - 0.106, 0.136, 0.372, t.patina, 0.171);
+      band(a, b, 0.467, 0.548, 0.203, t.precast);
+      panel(a, b, 1.9, 1.961, t.bronze, 0.136);
+    }
+  }
+  for (const u of [x - pane, x, x + pane]) {
+    band(u - 0.045, u + 0.045, 0.048, 3.1, 0.183, t.bronze);
+  }
+  band(l, r, 2.34, 2.431, 0.191, t.bronze);
+  band(l, r, 2.75, 2.815, 0.168, t.bronze);
+  band(x - pane - 0.055, x + pane + 0.055, 0, 0.059, 0.275, t.precast);
+
+  // Fold the hood around the two lamp piers. Keep the ties and
+  // recessed soffit lights between the door swing and the cornice.
+  const half = width / 2 + 0.15;
+  band(x - half, x + half, 3.1, 3.32, 1.62, t.slate);
+  band(x - half, x + half, 3.32, 3.39, 1.64, t.cornice);
+  band(x - half, x + half, 3.095, 3.163, 1.66, t.patina, 1.59);
+  band(x - half, x + half, 3.217, 3.264, 1.643, t.precast, 1.616);
   for (const s of [-1, 1]) {
-    const jamb = x + s * pane, side = x + s * pane * 1.5;
-    // Reflect the same street as the adjacent display panes. Stop
-    // inside the bronze stiles and above the existing kick rails.
-    const leaf = x + s * pane / 2;
-    for (const u of [side, leaf]) {
-      glass.panel(point(u - pane / 2 + 0.061), point(u + pane / 2 - 0.061),
-        0.49, 2.34, t.windows[2], 0.118, t.sky);
-    }
-    panel(leaf - pane / 2, leaf + pane / 2, 0.27, 0.462, t.bronze, 0.149);
-    band(jamb - 0.053, jamb + 0.053, 0.05, 2.76, 0.186, t.bronze);
-    band(side - pane / 2, side + pane / 2, 2.34, 2.408, 0.162, t.bronze);
-    panel(side - pane * 0.39, side + pane * 0.39, 0.137, 0.352, t.patina, 0.171);
-    for (const a of [side, leaf]) {
-      panel(a - 0.024, a + 0.024, 2.4, 2.75, t.bronze, 0.126);
-    }
+    const end = x + s * half, stay = x + s * (width / 2 - 0.18);
+    band(end - 0.023, end + 0.023, 3.095, 3.163, 1.65, t.patina);
+    const tie = d => rect(stay - 0.029, stay + 0.029, d, d - 0.067);
+    mass.loft(tie(1.561), tie(0.508), 3.379, 3.747, t.bronze);
+    band(stay - 0.092, stay + 0.092, 3.028, 3.1, 1.54, t.bronze);
+    const light = x + s * pane;
+    band(light - 0.237, light + 0.237, 3.049, 3.1, 1.24, t.bronze, 0.794);
+    band(light - 0.174, light + 0.174, 3.021, 3.049, 1.182, t.shop, 0.852);
     const pier = x + s * (width / 2 + 0.072);
     band(pier - 0.137, pier + 0.137, 0.11, 3.09, 0.241, t.precast);
     band(pier - 0.164, pier + 0.164, 0.03, 0.5, 0.273, t.cornice);
@@ -94,12 +125,36 @@ export function marinerEntry(glass, { band, panel, point }, x, width) {
     band(pier - 0.091, pier + 0.091, 1.53, 2.39, 0.309, t.bronze, 0.226);
     panel(pier - 0.064, pier + 0.064, 1.62, 2.3, t.shop, 0.321, t.lintel);
   }
-  // Return the folded leading edge down both sides of the hung hood.
-  const half = width / 2 + 0.15;
-  band(x - half, x + half, 3.095, 3.163, 1.66, t.patina, 1.59);
-  for (const u of [x - half, x + half]) {
-    band(u - 0.023, u + 0.023, 3.095, 3.163, 1.65, t.patina);
-  }
+}
+
+// A single mitre joins the two court elevations. Offset both faces
+// by the same perpendicular distance, including behind the parapet.
+export function returnBands(mass, side, court, top) {
+  const w = side.length, end = court.length;
+  const corner = court.point(0), p = side.point(w, 1), q = court.point(0, 1);
+  const dx = p[0] + q[0] - 2 * corner[0], dz = p[1] + q[1] - 2 * corner[1];
+  const scale = 2 / (dx * dx + dz * dz);
+  const joint = d => [corner[0] + dx * scale * d, corner[1] + dz * scale * d];
+  const fold = (base, high, depth, tone, back = 0, reach) => {
+    const l = reach === undefined ? 0 : w - reach, r = reach ?? end;
+    const strip = [side.point(l, depth), joint(depth), court.point(r, depth),
+      court.point(r, back), joint(back), side.point(l, back)];
+    mass.block(strip, { base, top: high, tone, soffit: true, edges: false });
+  };
+  // Close the seam between the two brick skins with a narrow pier.
+  // Its foot stops short of both display sills.
+  fold(0, 0.54, 0.235, t.cornice, 0, 0.21);
+  fold(0.54, top - 1.13, 0.205, t.masonry[2], 0, 0.147);
+  fold(top - 1.13, top - 0.72, 0.268, t.precast, 0, 0.22);
+  fold(0, 0.44, 0.1, t.cornice);
+  fold(3.632, 3.68, 0.581, t.patina, 0.49);
+  fold(3.68, 4.02, 0.55, t.slate);
+  fold(4.02, 4.13, 0.59, t.precast);
+  fold(7.41, 7.53, 0.183, t.cornice);
+  fold(top - 0.88, top - 0.65, 0.24, t.masonry[2]);
+  fold(top - 0.68, top - 0.55, 0.34, t.cornice);
+  fold(top - 0.63, top + 0.12, 0.26, t.lintel, -0.29);
+  fold(top + 0.12, top + 0.29, 0.36, t.slate, -0.36);
 }
 
 // Paired bronze frames sit between the canopy and the upstairs sill.
@@ -115,12 +170,8 @@ export function marinerSpandrel({ panel }, centre, pitch) {
 
 // Brick piers and blind panels above the upper lights turn around
 // the two Mariner returns. Keep the original corner tower intact.
-export function marinerBays(f, top, pitch) {
-  const { length: w, band, panel } = f;
-  band(0, w, 4.01, 4.13, 0.59, t.precast);
-  band(0, w, 7.41, 7.53, 0.183, t.cornice);
-  band(0, w, top - 0.88, top - 0.65, 0.24, t.masonry[2]);
-  band(0, w, top - 0.68, top - 0.55, 0.34, t.cornice);
+export function marinerBays(bricks, f, top, pitch) {
+  const { band, point } = f;
   for (let i = 0; i < 4; i++) {
     const a = i * pitch, b = a + pitch;
     // Recess the paired upper lights behind a deep brick reveal.
@@ -140,10 +191,20 @@ export function marinerBays(f, top, pitch) {
     }
     marinerSpandrel(f, centre, pitch);
     band(a + 0.2, b - 0.2, 7.18, 7.4, 0.194, t.lintel);
-    panel(a + 0.37, b - 0.37, 7.86, top - 1.19, t.masonry[2], 0.082);
-    panel(a + 0.53, b - 0.53, 7.99, top - 1.34, t.masonry[0], 0.101);
+    // Set the brick field behind a raised border. The fluted key
+    // above each mullion repeats the relief on the main corner.
+    const l = a + 0.37, r = b - 0.37, high = top - 1.19, mid = (7.86 + high) / 2;
+    for (const y of [7.86, high - 0.13]) band(l, r, y, y + 0.13, 0.117, t.masonry[2]);
+    for (const u of [l, r - 0.16]) band(u, u + 0.16, 7.99, high - 0.13, 0.117, t.masonry[2]);
+    band(centre - 0.151, centre + 0.151, 7.23, 7.59, 0.237, t.precast);
+    for (let k = -2; k <= 2; k++) {
+      const u = centre + k * 0.23, h = 0.328 - Math.abs(k) * 0.084;
+      band(u - 0.064, u + 0.064, mid - h, mid + h, 0.172, t.masonry[1]);
+    }
     if (i) {
       band(a - 0.147, a + 0.147, 0.14, top - 0.52, 0.205, t.masonry[2]);
+      brickFace(bricks, point(a - 0.147, 0.205), point(a + 0.147, 0.205),
+        top - 1.13, t.masonry[2], 0.54, { rise: 0.54 });
       band(a - 0.21, a + 0.21, 0, 0.54, 0.235, t.cornice);
       band(a - 0.22, a + 0.22, top - 1.13, top - 0.72, 0.268, t.precast);
     }
