@@ -412,6 +412,7 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
   - A toast can't be made shorter. With the list shut, where the pills would be under its foot, it stands beside them the same way, still under the mission's line.
   - With the phone upright the pills are well below all of it, and nothing changes.
 - A city's map is in the other top corner, with its credit under it (`cities/city.css`). On a phone that's narrow and upright (520px across or less) those come as far across the screen as this corner does. The count stays beside the options button, clear of the map; everything under the count (the mission's line, a toast, the list) starts below the map's credit, so the map isn't drawn over the line and the credit can always be read. `--mh-drop` in `missions.css` is how far down that is, worked out from the map's own measures, and the list's height takes it off. A city with no map has no drop.
+- A narrow window with a mouse and keys is the same from 460px across down: the city measures its map by the window, whatever it's held in, and this corner is 16px in from the window's edge and as wide as ever. There too the count keeps the corner and everything under it starts below the credit, by the same `--mh-drop`. Wider than that there's room beside the map and its credit, and nothing is lower than it need be.
 - Evaluated 15 times a second, only on the street, never behind the curtain or during a scripted camera.
 
 `game.missions` from the console: `.state`, `.reset()`, `.reset(['an-id'])`, `.revisit('an-id')`, `.follow('an-id')`, `.seek()`, `.destroy()`, and `.engine.best` for the times. The game's bus says `missionFound`, `missionStep`, `missionAgain`, `missionOpen` and `missionsComplete`.
@@ -420,7 +421,7 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 
 ```sh
 node --test tests/missions.test.mjs            # no browser: the rules, the triggers, the packs
-node tests/missions-test.mjs --url=…           # the real game: Norfolk, the stream, San Francisco, a phone upright and on its side, and a narrower one both ways up
+node tests/missions-test.mjs --url=…           # the real game: Norfolk, the stream, San Francisco, a phone upright and on its side, a narrower one both ways up, and a narrow window with a mouse
 ```
 
 The browser check walks Norfolk's ground out from the start and fails if any point of the pack can't be reached, is where a public interior stands you once you're in, or names a zone or chunk that isn't there. It stands at each view with the camera turned away and then toward it, and holds the Easter egg for looking into the sun to where the scene has its sun. It measures every race on the ground, and runs the lap of the dome against its clock. It turns the camera a quarter at a time and reads the tracker's arrow off the screen, and reads "look" at each view. It finishes an Easter egg, a mission and a race, and reads each one's line off the tracker: its words, its tick, that it's all on the screen (on a phone too), and that a race has the line back from it. It asks the list for the way back to a place and to an Easter egg, reads the line and its arrow, walks there, and reads what's said again; and it holds a race's clock against something being gone back to. Run it after moving anything in the scene that a pack points at.

@@ -1,6 +1,6 @@
 // What there is to find on a city's street (src/cities/shared/missions/), in the real game.
 //
-//   node tests/missions-test.mjs [--url=…] [--only=norfolk,stream,sf,phone,adapter] [--shots]
+//   node tests/missions-test.mjs [--url=…] [--only=norfolk,stream,sf,phone,side,small,short,narrow,adapter] [--shots]
 //
 //   norfolk   ?city=norfolk: nothing until the welcome's had its say, then the count in the corner and the
 //             first find; every point of Norfolk's pack on ground that can be walked to from the plaza, out of
@@ -43,6 +43,10 @@
 //             pill comes up over the run button, and where that's under the list, the list stops above it. Then two
 //             pills at once: the list stops above both, or stands beside them where that's too little of a list; and
 //             a tall toast that the two would be under stands beside them too)
+//   narrow    a narrow window with a mouse and keys and no touch (400 by 720): the city's map and its credit come as
+//             far across it as the count's corner, as on a narrow phone. The count stays in the corner, and the
+//             mission's line, a toast and the open list all start below the map's credit; widened to 480, where
+//             there's room beside the map, they're back under the count
 //   adapter   (against the dev server only) the start on San Francisco's pack, handed to the same code on
 //             San Francisco's own street: the one line its manifest would need, done by hand
 //
@@ -51,7 +55,7 @@ import { launch, tally, arg, has, sleep, context as contextFor, URL, OUT, UA } f
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
-const only = arg('only', 'norfolk,stream,sf,phone,side,small,short,adapter').split(',');
+const only = arg('only', 'norfolk,stream,sf,phone,side,small,short,narrow,adapter').split(',');
 const SHOTS = has('shots');
 if (SHOTS) mkdirSync(OUT, { recursive: true });
 const { check, done } = tally();
@@ -62,8 +66,9 @@ const OURS = /cities\/shared\/missions\/|\/assets\/(?:Hud|Missions|missions|norf
 const browser = await launch();
 
 async function open(query, kind = null) {
-  // (`kind`: one of the layouts the tests name (env.mjs), or a phone of a size of its own: { w, h }.)
-  const context = !kind ? await browser.newContext({ viewport: SIZE, deviceScaleFactor: 1 }) : typeof kind === 'string' ? await contextFor(browser, kind) : await browser.newContext({ viewport: { width: kind.w, height: kind.h }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, userAgent: UA });
+  // (`kind`: one of the layouts the tests name (env.mjs), or a phone of a size of its own: { w, h }; or a window of
+  // that size with a mouse and keys and no touch: { w, h, touch: false }.)
+  const context = !kind ? await browser.newContext({ viewport: SIZE, deviceScaleFactor: 1 }) : typeof kind === 'string' ? await contextFor(browser, kind) : kind.touch === false ? await browser.newContext({ viewport: { width: kind.w, height: kind.h }, deviceScaleFactor: 2 }) : await browser.newContext({ viewport: { width: kind.w, height: kind.h }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, userAgent: UA });
   const page = await context.newPage();
   const said = { errors: [], warnings: [], requests: [] };
   page.on('console', (m) => (m.type() === 'error' ? said.errors.push(m.text()) : m.type() === 'warning' && said.warnings.push(m.text())));
@@ -396,6 +401,22 @@ const freeRace = (page) =>
     const track = document.querySelector('.mh-track');
     return { shown: !track.querySelector('.mh-track-pace').hidden, paced: track.classList.contains('paced'), state: m.state.hud.pace };
   });
+
+/**
+ * The tallest toast the pack has, put up as the game would put it once nothing else is waiting: a place's, with the
+ * most to say under its name. Its title, once it's on the screen.
+ */
+async function tallestToast(page) {
+  await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 30000 }).catch(() => {});
+  const title = await page.evaluate(() => {
+    const e = game.missions.pack.entries.filter((e) => e.kind === 'discovery').sort((a, b) => b.note.length - a.note.length)[0];
+    game.missions.hud.toast({ kind: e.kind, id: e.id, kicker: 'Discovered', title: e.title, note: e.note });
+    return e.title;
+  });
+  await page.waitForFunction((title) => game.missions.state.hud.toast?.title === title && document.querySelector('.mh-toast.show'), title, { timeout: 6000 }).catch(() => {});
+  await sleep(450);
+  return title;
+}
 
 /** Where everything is on a phone: ours, and what's the game's own that a thumb needs (boxes in CSS pixels; null for what isn't showing). */
 const layout = (page) =>
@@ -2255,18 +2276,7 @@ async function thumbs(tag, kind, held, { under = false, meets = false, two = 'be
     await sleep(600);
     const boxes = () => layout(page);
     const all = (s) => ({ map: s.map, credit: s.credit, more: s.more, run: s.run, stick: s.stick });
-    /** The tallest toast the pack has, put up as the game would put it: a place's, with the most to say under its name. Its title, once it's on the screen. */
-    const tallest = async () => {
-      await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 30000 }).catch(() => {});
-      const title = await page.evaluate(() => {
-        const e = game.missions.pack.entries.filter((e) => e.kind === 'discovery').sort((a, b) => b.note.length - a.note.length)[0];
-        game.missions.hud.toast({ kind: e.kind, id: e.id, kicker: 'Discovered', title: e.title, note: e.note });
-        return e.title;
-      });
-      await page.waitForFunction((title) => game.missions.state.hud.toast?.title === title && document.querySelector('.mh-toast.show'), title, { timeout: 6000 }).catch(() => {});
-      await sleep(450);
-      return title;
-    };
+    const tallest = () => tallestToast(page);
     const at = up ? await boxes() : null;
     check(`[${tag}] the count is on the screen, clear of the map and its credit, the options button, the stick and the run button, and big enough for a finger`, !!at && within(at.chip, at.view) && at.chip.h >= 40 && clear(at.chip, at), at && JSON.stringify({ chip: at.chip, ...all(at), view: at.view }));
     // A mission's line with all it can have on it (a race that's run again), and a toast of three lines under that:
@@ -2410,6 +2420,63 @@ if (only.includes('small')) await thumbs('small', { w: 390, h: 844 }, 'on an ord
 // under the count's, close under that. Two pills there leave no room over them for a list, or for a tall toast; and
 // until the first drag, the tallest toast under a mission's line of two rows would have the hint across its foot.)
 if (only.includes('short')) await thumbs('short', { w: 844, h: 390 }, 'on an ordinary phone held on its side', { meets: true, two: 'beside', aside: true, cut: 2 });
+
+// ------------------------------------------------------------------ a narrow window, with a mouse and keys
+
+// The map and its credit are as far across a narrow window as they are across a narrow phone (cities/city.css measures
+// both by the window), and this corner is as wide. Nothing here is under a thumb: the count's corner is the window's.
+if (only.includes('narrow')) {
+  const { context, page, said } = await open('?city=norfolk', { w: 400, h: 720, touch: false });
+  const got = await start(page);
+  check('[narrow] you’re let in on Scope Plaza, in a narrow window with a mouse and keys', got);
+  if (got) {
+    const up = await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 60000 }).then(() => true, () => false);
+    await sleep(600);
+    const boxes = () => layout(page);
+    const off = (b, s) => clear(b, s, ['map', 'credit']);
+    /** How far below the map's credit something starts, where the credit comes as far across as it does. */
+    const below = (b, s) => (!!b && !!s.credit && b.x < s.credit.x + s.credit.w ? b.y - (s.credit.y + s.credit.h) : Infinity);
+    const at = up ? await boxes() : null;
+    const touch = await page.evaluate(() => document.body.classList.contains('touch'));
+    check('[narrow] there’s no touch here, and the map and its credit are on the screen; the count is in the window’s corner, clear of both', !touch && !!at && !!at.map && !!at.credit && within(at.chip, at.view) && off(at.chip, at) && at.view.w - (at.chip.x + at.chip.w) <= 20, at && JSON.stringify({ touch, count: at.chip, map: at.map, credit: at.credit }));
+    // A mission's line with all it can have on it, and the tallest toast under that.
+    await holdRace(page, 59.9);
+    const said2 = await tallestToast(page);
+    const full = await boxes();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-narrow.png') });
+    check(
+      '[narrow] the map’s credit comes as far across this window as the count’s corner does: a mission’s line with everything on it, and the tallest toast under it, start below the credit, whole, on the screen and clear of the map and of the credit’s every letter',
+      full.line === 'Victory Lap 3/5' && !!full.track && !!full.toast && full.toast.h >= 100 && full.track.x < full.credit.x + full.credit.w && within(full.track, full.view) && within(full.toast, full.view) && off(full.track, full) && off(full.toast, full) && below(full.track, full) >= 6 && full.toast.y >= full.track.y + full.track.h && off(full.chip, full),
+      JSON.stringify({ said: said2, line: full.track, toast: full.toast, count: full.chip, map: full.map, credit: full.credit, below: below(full.track, full) }),
+    );
+    // The list, opened with a click: under the line, and the toast under the list, as a window with a mouse has them.
+    await page.click('.mh-chip');
+    await page.waitForFunction(() => game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+    await sleep(350);
+    const listed = await boxes();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-narrow-list.png') });
+    check(
+      '[narrow] a click opens the list under the line: on the screen, clear of the map and its credit, with rows to read and more to scroll to; and the toast under the list is on the screen too',
+      listed.open && !!listed.list && within(listed.list, listed.view) && off(listed.list, listed) && listed.list.y >= listed.track.y + listed.track.h && listed.rows > 0 && listed.list.h >= 200 && listed.more2 && !!listed.toast && within(listed.toast, listed.view) && off(listed.toast, listed) && listed.toast.y >= listed.list.y + listed.list.h,
+      JSON.stringify({ list: listed.list, toast: listed.toast, line: listed.track, credit: listed.credit, rows: listed.rows }),
+    );
+    // Wider, there's room beside the map and its credit: nothing's put lower than it need be.
+    await page.setViewportSize({ width: 480, height: 800 });
+    await sleep(500);
+    const wide = await boxes();
+    check(
+      '[narrow] widened to 480 there’s room beside the map and its credit: the line is right under the count again, and the list under that, all still clear of both',
+      !!wide.track && !!wide.list && wide.track.y - (wide.chip.y + wide.chip.h) <= 10 && wide.track.x >= wide.credit.x + wide.credit.w + 6 && off(wide.chip, wide) && off(wide.track, wide) && off(wide.list, wide) && within(wide.list, wide.view),
+      JSON.stringify({ count: wide.chip, line: wide.track, list: wide.list, map: wide.map, credit: wide.credit }),
+    );
+    await page.click('.mh-chip');
+    await page.waitForFunction(() => !game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+    const back = await freeRace(page);
+    check('[narrow] the list shut and the race let go, the line is the game’s again', !back.shown && !back.paced && back.state === null, JSON.stringify(back));
+  }
+  check('[narrow] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
+  await context.close();
+}
 
 await browser.close();
 done();

@@ -34,6 +34,18 @@ body.touch .missions-hud { --mh-pad: clamp(12px, 3.4vmin, 26px); --mh-drop: 0px;
   body.touch:not(:has(.city-hud:not([hidden]) .so-map)) .missions-hud { --mh-drop: 0px; }
 }
 body.touch .mh-chip { margin-bottom: var(--mh-drop); }
+/* A narrow window with a mouse and keys has the same map and the same credit (the city measures both by the window,
+   not by what it's held in), and this corner is the window's own: 16px in and 280px wide, which is as far across as
+   the credit's last letters from 460px down, and as the map from a little under that. So it's the same there: the count
+   keeps the corner, and what's under it starts below the credit. (The count's foot is 42px down in such a window, and
+   the city's measure is the lesser of 1.5vw and 2.6667vh: the credit's foot is 20.2 of those and 18px down.) The list,
+   which a toast is under with a mouse, is that much less tall, so its foot and the toast's are where they were. */
+@media (max-width: 460px) {
+  body:not(.touch) .missions-hud { --mh-drop: calc(min(30.3vw, 53.867vh) - 24px); }
+  body:not(.touch):not(:has(.city-hud:not([hidden]) .so-map)) .missions-hud { --mh-drop: 0px; }
+  body:not(.touch) .mh-chip { margin-bottom: var(--mh-drop); }
+  body:not(.touch) .mh-list { max-height: min(calc(62vh - var(--mh-drop)), 440px); }
+}
 /* The game's run button has the bottom corner under this one (ui/touch.css: .tc-run, --pad in from the corner and --btn
    across), and it's a little wider than the options button this is beside: the list's right edge is over its left one.
    On a tall screen that's a long way down. On a phone held on its side it's close, and on a short one the list would
