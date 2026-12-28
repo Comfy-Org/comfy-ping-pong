@@ -1,5 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
-import { face } from './StreetFront.js';
+import { brickFace, face } from './StreetFront.js';
 import { bar } from './NorthTrim.js';
 
 // Two mirrored doors under separate hoods per pair of flats. Share the
@@ -167,9 +167,9 @@ function rainwater(mass, { length: w, band, rect }, count) {
 
 // Narrow window units sit on steel angles below the raised sash.
 // The sleeve returns are visible from the paired door approaches.
-function windowUnit(mass, { band, panel, rect }, x) {
-  band(x - 0.36, x + 0.36, 4.07, 4.54, 0.51, t.paint[0]);
-  band(x - 0.409, x + 0.409, 4.54, 4.609, 0.177, t.lintel);
+function windowUnit(mass, { band, panel, rect }, x, back = 0) {
+  band(x - 0.36, x + 0.36, 4.07, 4.54, 0.51, t.paint[0], back);
+  band(x - 0.409, x + 0.409, 4.54, 4.609, 0.177, t.lintel, back);
   panel(x - 0.319, x + 0.319, 4.11, 4.49, t.recess, 0.522);
   for (let k = 0; k < 5; k++) {
     const y = 4.13 + k * 0.074;
@@ -268,22 +268,99 @@ function courtPath(mass, { rect }, door) {
   flag(0.675, 2.72, 4.6 - 0.675);
 }
 
+// In the Lincoln courts the paired six-over-six frames sit back in
+// the brickwork. The bottom sash slides behind the top one. Leave
+// room for the sleeve where a unit occupies the lower opening.
+function courtWindow({ panel, band }, x, sill, w, h, light, unit = 0) {
+  const a = x - w / 2, b = x + w / 2, head = sill + h, mid = sill + h / 2;
+  panel(a, b, sill, head, t.paint[0], -0.154);
+  for (const side of [-1, 1]) {
+    const l = (side < 0 ? a : x) + 0.054, r = (side < 0 ? x : b) - 0.054;
+    const sash = (y, top, out, tint, reflection) => {
+      panel(l, r, y, top, tint, out, reflection);
+      for (const k of [1, 2]) {
+        const u = l + (r - l) * k / 3;
+        panel(u - 0.012, u + 0.012, y, top, t.paint[0], out + 0.012);
+      }
+      const rail = (y + top) / 2;
+      panel(l, r, rail - 0.013, rail + 0.013, t.paint[0], out + 0.014);
+    };
+    if (side === unit) band(l, r, sill, mid - 0.034, -0.096, t.silver, -0.16);
+    else sash(sill + 0.064, mid - 0.034, -0.139, t.recess, t.windows[2]);
+    sash(mid + 0.034, head - 0.064, -0.114, t.windows[2], light);
+  }
+  band(a, b, mid - 0.034, mid + 0.034, -0.084, t.lintel, -0.156);
+  band(x - 0.045, x + 0.045, sill, head, -0.058, t.paint[0], -0.16);
+  band(a - 0.055, b + 0.055, sill - 0.092, sill + 0.012, 0.105, t.cornice, -0.16);
+  band(a, b, head - 0.058, head, -0.048, t.lintel, -0.16);
+  return { l: a, r: b, sill, head };
+}
+
+// Pull the backing wall inside the end returns and lay continuous
+// courses around the actual openings. Use wall coordinates for the
+// bond so the mortar beds line up across the piers and spandrels.
+function courtMasonry({ point, length: w, band }, { bricks, tone, outline, eaves }, lower, upper, depth) {
+  const corner = 0.22;
+  outline.push(point(corner), point(corner, -depth), point(w - corner, -depth), point(w - corner));
+  const lay = (l, r, bottom, top) => {
+    band(Math.max(l, corner), Math.min(r, w - corner), bottom, top, 0, tone, -depth);
+    brickFace(bricks, point(l), point(r), top, tone, bottom, { offset: l, rise: bottom });
+  };
+  const storey = (openings, bottom, top) => {
+    let start = 0, plinth = 0;
+    for (const { l, r, sill, head } of openings.sort((a, b) => a.l - b.l)) {
+      lay(start, l, bottom, top);
+      if (sill > bottom) lay(l, r, bottom, sill);
+      if (head < top) lay(l, r, head, top);
+      if (sill > 0) band(l, r, sill, head, -0.17, t.recess, -depth);
+      else {
+        band(plinth, l, 0, 0.29, 0.1, t.masonry[2]);
+        plinth = r;
+        band(l, r, 0, 0.035, 0, t.cornice, -depth);
+        for (const [a, b] of [[point(l), point(l, -depth)], [point(r, -depth), point(r)]]) {
+          brickFace(bricks, a, b, head, tone, 0, { offset: 0 });
+        }
+      }
+      start = r;
+    }
+    lay(start, w, bottom, top);
+    if (bottom === 0) band(plinth, w, 0, 0.29, 0.1, t.masonry[2]);
+  };
+  storey(lower, 0, 2.61);
+  storey(upper, 2.61, eaves);
+}
+
 // Young Terrace in the Aspire neighbourhood photographs (p. 22).
 // Keep the paired covers between the doors and the occasional window
 // unit in one half of the upstairs sash, above the hip of the hood.
-export function courtTrim(mass, f, pairs, seed) {
+export function courtTrim(mass, f, pairs, seed, wall) {
   const half = f.length / pairs.length / 2;
+  const lower = [], upper = [], depth = 0.42;
   rainwater(mass, f, pairs.length);
   for (const [j, x] of pairs.entries()) {
     serviceBox(f, x);
+    if (wall) f.band(x - 0.055, x + 0.055, 0.29, wall.eaves - 0.21, 0.087, t.masonry[2]);
     for (const s of [-1, 1]) {
       const door = x + s * half * 0.36;
+      const light = x + s * half * 0.72;
+      const unit = (j * 2 + seed + s) % 3 === 0;
       courtPath(mass, f, door);
-      muntins(f, x + s * half * 0.72, 0.91, 1.91, 1.43);
-      muntins(f, door, 3.96, 1.78, 1.57);
-      if ((j * 2 + seed + s) % 3 === 0) windowUnit(mass, f, door + s * 0.445);
+      if (wall) {
+        const tint = (j + seed) % 3 ? t.sky : t.windows[3];
+        lower.push({ l: door - 0.76, r: door + 0.76, sill: 0, head: 2.61 });
+        lower.push(courtWindow(f, light, 0.91, 1.91, 1.43, tint));
+        upper.push(courtWindow(f, door, 3.96, 1.78, 1.57, tint, unit ? s : 0));
+        f.panel(door - 0.76, door + 0.76, 0.035, 2.61, t.recess, 0.02 - depth);
+        f.panel(door - 0.61, door + 0.61, 0.035, 2.43, t.lintel, 0.05 - depth);
+        courtEntry(mass, f, door, depth, -s);
+      } else {
+        muntins(f, light, 0.91, 1.91, 1.43);
+        muntins(f, door, 3.96, 1.78, 1.57);
+      }
+      if (unit) windowUnit(mass, f, door + s * 0.445, wall ? -0.16 : 0);
     }
   }
+  if (wall) courtMasonry(f, wall, lower, upper, depth);
 }
 
 // The gable walk is particularly tight on Lincoln. Recess the light

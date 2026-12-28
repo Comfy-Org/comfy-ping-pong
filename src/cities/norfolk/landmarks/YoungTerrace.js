@@ -403,6 +403,9 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
       const x = f.length / 2;
       outline.push(f.point(x - bay), f.point(x - bay, -inset), f.point(x + bay, -inset), f.point(x + bay));
       endWall(mass, bricks, f, tone, court);
+    } else if (id === 407246967 || id === 407247063) {
+      // Only the two Lincoln courts wholly inside the east perimeter.
+      courtTrim(mass, f, rowDoors(f.length), id + i, { bricks, tone, outline, eaves });
     } else courtWall(mass, bricks, f, tone, id + i, outline, profile);
   }
   mass.block(outline, { top: eaves, tone, edges: false });
