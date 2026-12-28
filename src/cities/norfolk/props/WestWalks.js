@@ -3,6 +3,8 @@ import { Flat } from '../geometry.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
+import { sillStones } from './EastCorners.js';
+import { garageWalk, laneMouths } from './WestLanes.js';
 import { mewsWall } from './MewsWall.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -15,7 +17,7 @@ export const westDrives = new Map([
 ]);
 export const westCrossings = [...westDrives.keys(), 400602387, 400602392, 400602403, 1324742539, 1492961056];
 
-export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, bars, trees }, mass, shrubs, shadows) {
+export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, bars, trees, landings }, mass, shrubs, shadows) {
   const paving = freemasonPaving();
   const gardens = freemasonGardens(mass, shrubs, shadows);
   const clay = new Flat(), setts = new Flat(), tables = new Flat();
@@ -251,24 +253,30 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   tables.shape([bay[6], [-488.16, 363.1], ...turn.reverse(), [-485.49, 366.02], bay[8], bay[7]]);
   paving.sill(bay[6], bay[7]);
   paving.sill(bay[7], bay[8]);
-  setts.ribbon([lane.pts[0], lane.pts[1]], lane.width, false);
+  laneMouths({ paving, setts, tables, clay }, { drive: road(400685133), alley, lane, y, m });
   for (const along of [f[4], f[6]]) {
     for (const across of [y[6], y[8]]) paving.corner(f[5], along, across);
   }
-  const cross = (a, b, distance, span, width = 2.54, sides = [-1, 1]) => {
+  const cross = (a, b, distance, span, width = 2.54, sides = [-1, 1], setback) => {
     const { point } = edgeFrame(a, b);
     const across = t => [point(t, -span / 2), point(t, span / 2)];
     tables.ribbon(across(distance), width, false);
-    paving.crossing(point, distance, span, width, sides);
+    paving.crossing(point, distance, span, width, sides, setback);
     for (const side of [-1, 1]) bars.ribbon(across(distance + side * (width / 2 - 0.08)), 0.16, false);
   };
   for (const end of [f[4], f[6], y[6], y[8]]) cross(f[5], end, 6.34, 8.12);
-  cross(y[3], y[4], 6.8, 8.12, 2.12);
   cross(y[11], y[10], 6.16, 8.12, 2.12);
+  const framed = paving.plates.length;
+  // The bend begins within the crossing. Allow for the changing angle
+  // so the outer corner of the warning panel stays behind the gutter.
+  cross(y[3], y[4], 6.8, 8.12, 2.12, [-1, 1], 0.91);
   // At the Mews the projecting bay leaves only a narrow apron.
   cross(m[9], m[8], 7.94, 8.4, 2.22, [-1]);
   cross(lane.pts[0], lane.pts[2], 5.9, 5.36, 2.12);
   cross(alley.pts[0], alley.pts[1], 7.27, 5.7, 2.3);
+
+  garageWalk({ landings, crossingBed, clay, paving }, paths.get(1215394611));
+  sillStones(mass, paving.plates.slice(framed));
 
   // Granite blocks end independently at each alley and crossing.
   const street = road(159589315), b = street.pts, york = road(116528464);

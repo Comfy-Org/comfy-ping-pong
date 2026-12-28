@@ -1,0 +1,86 @@
+import { edgeFrame } from '../landmarks/Frontage.js';
+
+// The two halves of the garage crossing meet at a shallow angle.
+// The west leg stops at the edge of the road in the retained walk.
+// Extend it to the clipped house corner and pair the two flush sills.
+export function garageWalk({ landings, crossingBed, clay, paving }, { id, pts }) {
+  const [, west, middle, east] = pts;
+  const left = edgeFrame(middle, west), right = edgeFrame(middle, east);
+  const existing = landings.find(r => r.crossing === id);
+  const ramp = (axis, reach, curb, old) => {
+    const at = (t, d) => axis.point(reach - t, -d);
+    const length = reach - curb;
+    if (old) Object.assign(old, { at, length });
+    else landings.push({ at, length, width: 3.2 });
+    const [x, z] = at(0, 0), [u, v] = at(length, 0);
+    paving.plates.push([...at(length - 1.08, 0), Math.atan2(u - x, v - z)]);
+    // Clip the stray concrete on the first stripe to the same edge.
+    crossingBed.shape([axis.point(0, 1.6), at(length, -1.6), at(length, 1.6), axis.point(0, -1.6)]);
+  };
+  ramp(left, 6.13, 3.12);
+  ramp(right, 6.02, 3.14, existing);
+  clay.shape([left.point(3.04, -1.64), left.point(6.23, -1.64), left.point(9.66, -1.13),
+    left.point(11.14, 2.28), left.point(3.04, 1.89)]);
+  clay.shape([right.point(3.06, 1.7), right.point(3.06, -2.6),
+    right.point(8.64, -2.2), right.point(9.34, 1.24)]);
+  // Carry the opposite walk through the kink in the curb line.
+  clay.shape([[-459.13, 280.28], [-455.28, 278.38], [-451.57, 277.43],
+    [-449.41, 277.18], [-451.8, 280.53], [-459.15, 282.16]]);
+}
+
+// Carry the brick returns and the granite channel beyond each table
+// to the first pair of standing curb stones. Keep the cut level.
+function laneEdges({ paving, clay }, { pts, width }, start, end) {
+  const { point } = edgeFrame(pts[0], pts[1]);
+  for (const side of [-1, 1]) {
+    const at = (t, d) => point(t, side * (width / 2 + d));
+    clay.shape([at(start - 2.16, 0), at(end, 0), at(end, 1.32),
+      at(start + 0.5, 2.36), at(start - 2.16, 2.36)]);
+    paving.gutter({ stations: [start, end].map(t => d => at(t, d)) });
+    paving.trim.curbBorder({ width: 0, stations: [start, end].map(t => d => at(t, d)) });
+  }
+}
+
+// At each of the narrow side streets the two existing curb runs end
+// at different distances from the centre line. Sweep the channels
+// into the lane and finish the stone before the first crossing bar.
+export function laneMouths(surfaces, { drive, alley, lane, y, m }) {
+  const { paving, setts, tables, clay } = surfaces;
+  const throat = ({ pts, width }, end, left, right) => {
+    const { point } = edgeFrame(pts[0], pts[1]);
+    const fan = ([start, t], side) => {
+      const d = side * width / 2;
+      return paving.returnGutter(start, point(t, d), point(end, d));
+    };
+    const a = fan(left, -1), b = fan(right, 1);
+    paving.sill(a.at(-1), b.at(-1));
+    setts.shape([point(1.6), ...a, ...b.reverse()]);
+  };
+
+  // West Freemason bends at the entrance. Allow for the skew of
+  // the garage crossing, which is closer on the row house side.
+  throat(drive, 5.56, [[-453.43, 270.17], 3.12], [[-462.13, 273.36], 3.81]);
+
+  // The brick crossing along Yarmouth bridges the rear lane. Carry
+  // the opposite flush gutter past the house without a raised lip.
+  throat(alley, 6.04, [[-488.52, 329.77], 3.68], [[-491.74, 323.06], 3.86]);
+  laneEdges(surfaces, alley, 8.46, 11.21);
+  const back = edgeFrame([-495.28, 333.03], [-498.52, 326.28]);
+  paving.gutter({ stations: [0, back.length].map(t => d => back.point(t, d)) });
+
+  // The Mews and the narrower service lane face each other across
+  // Yarmouth. Wrap the clay walks around the two offset crossings.
+  const upper = edgeFrame(y[3], y[4]);
+  const lower = edgeFrame(y[3], y[2]);
+  const mews = edgeFrame(m[9], m[8]);
+  const near = upper.point(5.68, -3.75), far = lower.point(4.52, 3.75);
+  throat(lane, 4.78, [far, 3.68], [near, 3.14]);
+  laneEdges(surfaces, lane, 7.02, 9.65);
+  const west = paving.returnGutter(mews.point(6.7, -3.75), [-485.62, 356.5], upper.point(5.68, 3.75));
+  setts.shape([...west, y[3]]);
+  tables.shape([...west, [-486.15, 355.76], [-487.52, 355.92]]);
+  clay.shape([[-477.74, 363.16], [-471.48, 363.38], [-471.74, 366.32],
+    [-474.86, 369.09], [-477.47, 368.83]]);
+  clay.shape([[-478.54, 354.1], [-473.44, 354.09], [-470.62, 355.75],
+    [-470.61, 358.71], [-477.54, 358.41]]);
+}

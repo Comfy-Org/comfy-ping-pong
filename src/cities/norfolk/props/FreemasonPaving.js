@@ -71,6 +71,27 @@ export function freemasonPaving() {
     }
   }
 
+  // A swept gutter at a lane mouth. Cut both stone courses on the
+  // same normals, shortening the channel blocks on the inside radius.
+  function returnGutter(a, tip, b) {
+    const chord = edgeFrame(a, b);
+    const side = Math.sign((tip[0] - a[0]) * (b[1] - a[1]) - (tip[1] - a[1]) * (b[0] - a[0]));
+    const count = Math.max(4, Math.round(chord.length / 0.34));
+    const sections = Array.from({ length: count + 1 }, (_, i) => {
+      const t = i / count;
+      const p = a.map((v, k) => v + t * (tip[k] - v));
+      const q = tip.map((v, k) => v + t * (b[k] - v));
+      const tangent = edgeFrame(p, q);
+      return d => tangent.point(t * tangent.length, side * d);
+    });
+    for (let i = 0; i < count; i++) {
+      const l = sections[i], r = sections[i + 1];
+      flag([l(0), r(0), r(0.24), l(0.24)], i % 2 ? 0.66 : 0.72);
+      flag([l(0.24), r(0.24), r(0.42), l(0.42)], i % 2 ? 0.48 : 0.55);
+    }
+    return sections.map(at => at(0));
+  }
+
   // The four arms meet just off square. Use both street axes for
   // the quarter fans, with the outer keys tucked inside the white bars.
   function corner(origin, along, across, run = 5.02, rise = 5.02, radius = 1.27) {
@@ -90,7 +111,7 @@ export function freemasonPaving() {
 
   // Rows of end-on brick behind the painted bars. Set the paired
   // warning panels back from the gutter, beyond the ends of the table.
-  function crossing(point, distance, span, width, sides) {
+  function crossing(point, distance, span, width, sides, setback = 0.52) {
     for (const side of [-1, 1]) {
       const station = distance + side * (width / 2 - 0.16);
       trim.curbBorder({ width: 0, stations: [-1, 1].map(end =>
@@ -98,8 +119,8 @@ export function freemasonPaving() {
     }
     const [x, z] = point(0), [u, v] = point(1);
     for (const side of sides) {
-      plates.push([...point(distance + 0.4, side * (span / 2 + 0.52)), Math.atan2(z - v, u - x)]);
+      plates.push([...point(distance + 0.4, side * (span / 2 + setback)), Math.atan2(z - v, u - x)]);
     }
   }
-  return { trim, drains, plates, gutter, corner, crossing, sill };
+  return { trim, drains, plates, gutter, returnGutter, corner, crossing, sill };
 }
