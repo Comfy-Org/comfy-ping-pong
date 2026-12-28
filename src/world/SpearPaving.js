@@ -13,15 +13,22 @@ function courses(parent, material, field=null) {
     if (field) {
       // The outer walk is lower than the apron. Fade the first and last
       // courses into their beds, meeting the raised header at its lip.
-      const edge=Math.min(z-field.start,field.curb-z);
+      const edge=Math.min(field.header ? z-field.start : Infinity,field.curb-z);
       light*=.78+.22*THREE.MathUtils.smoothstep(edge,0,.09);
-      if (z===field.start) y=-.0005;
+      if (field.header && z===field.start) y=-.0005;
     }
     position.push(x,y,z);
     uv.push(u,v);
     color.push(light,light,light);
   }
   const joint=field ? -.003 : -.0005, face=field ? -.0013 : .003;
+  // Join the last two four-corner rings of an eased paving stone.
+  function stitch(t){
+    for(let i=0;i<4;i++){
+      const a=t-4+i,b=t-4+(i+1)%4;
+      indices.push(a,b,b+4,a,b+4,a+4);
+    }
+  }
   // Wind nested rectangles from the bedding joint to the face. Each
   // loop shares its outer edge with the previous profile segment.
   function slab(x0,x1,z0,z1,u0,u1,v0,v1,profile,cut=null) {
@@ -31,11 +38,7 @@ function courses(parent, material, field=null) {
       const t=position.length/3;
       for(const [x,z] of [[l,near],[l,far],[r,far],[r,near]])
         corner(x,y,z,u0+(x-x0)*du,v0+(z-z0)*dv,k);
-      if(t===first)return;
-      for(let i=0;i<4;i++){
-        const a=t-4+i,b=t-4+(i+1)%4;
-        indices.push(a,b,b+4,a,b+4,a+4);
-      }
+      if(t!==first)stitch(t);
     }
     for(const [d,y,k] of profile)ring(x0+d,x1-d,z0+d,z1-d,y,k);
     if(cut){
@@ -102,6 +105,47 @@ function courses(parent, material, field=null) {
     }
     indices.push(t,t+1,t+2,t,t+2,t+3,t,t+3,t+4);
   }
+  // Cut the running bond back to a rectangle around the tree. Fan
+  // tapered stones from its four sides to the skirt of the iron grate.
+  // The inner edge and the dark bed beneath it tuck under the casting.
+  function surround(x,z,half,back,front,round) {
+    const path=[];
+    const sides=[[-half,back],[-half,front],[half,front],[half,back]];
+    for(let i=0;i<4;i++){
+      const [a,b]=sides[i],[c,d]=sides[(i+1)%4];
+      const count=i%2 ? 14 : 12;
+      for(let j=0;j<count;j++){
+        const u=a+(c-a)*j/count,v=b+(d-b)*j/count-z;
+        const scale=.59/(round ? Math.hypot(u,v) : Math.max(Math.abs(u),Math.abs(v)));
+        path.push([u,v,u*scale,v*scale]);
+      }
+    }
+    const center=position.length/3;
+    corner(x,joint,z,0,0,.12);
+    for(let i=0;i<path.length;i++){
+      const a=path[i],b=path[(i+1)%path.length];
+      const base=position.length/3;
+      const tone=1.06+.12*noise();
+      // Use just the face of one atlas stone per wedge. The darker
+      // shoulder meets the adjacent wedge at the shared mortar bed.
+      const row=i%12,u=(i%6+(row%2)*.5)*.2,v=1.2-row*.1;
+      for(const [inset,h,k] of [[0,joint,.19],[.003,face-.0008,.6],[.006,face,tone]]){
+        const t=position.length/3;
+        for(const [side,inside] of [[0,0],[1,0],[1,1],[0,1]]){
+          const j=inside*2;
+          const along=inset/Math.hypot(b[j]-a[j],b[j+1]-a[j+1]);
+          const s=side ? 1-along : along;
+          const at=n=>a[n]+s*(b[n]-a[n]);
+          const across=inset/Math.hypot(at(2)-at(0),at(3)-at(1));
+          const f=inside ? 1-across : across;
+          corner(x+THREE.MathUtils.lerp(at(0),at(2),f),h,z+THREE.MathUtils.lerp(at(1),at(3),f),
+            u+.01+.18*f,v-.005-.09*s,k);
+        }
+        if(t>base)stitch(t);
+      }
+      indices.push(base+3,base+2,center,base+8,base+9,base+10,base+8,base+10,base+11);
+    }
+  }
   function finish() {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position',new THREE.Float32BufferAttribute(position,3));
@@ -116,7 +160,7 @@ function courses(parent, material, field=null) {
     parent.add(mesh);
     return geometry;
   }
-  return {slab,flag,sett,finish};
+  return {slab,flag,sett,surround,finish};
 }
 
 // Bake contact at the brick returns and the edge of the channel once.
@@ -309,30 +353,47 @@ export function spearPaving(parent, {left,right,front,doors,piers,stone,grate,he
 
 // Match the existing 130 x 100 mm running bond. The estimated 4–7 mm
 // bevels meet at bed level. Faces stay below curb grade.
-export function spearSetts(parent, granite, left, right, start, curb) {
+export function spearSetts(parent, granite, left, right, start, curb, strip=null) {
   const material=granite.clone();
   graniteFinish(material,granite.onBeforeCompile,start-headerDepth);
-  material.name='Spear running bond';
+  material.name=strip ? 'Spear tree bay paving' : 'Spear running bond';
   material.bumpScale=.0018;
   material.color.set('#faf8f5');
   const close=new THREE.Group();
-  const field=courses(close,material,{start,curb});
+  const field=courses(close,material,{start,curb,header:!strip});
   const depth=.10;
+  // One 6.5 m tree interval spans exactly 50 stones. Keep the two
+  // short end cuts out of the staggered joints at the well surrounds.
+  const wells=strip?.wells ?? [];
+  const origin=wells[0] ?? left;
+  const half=7*settWidth, back=start+23*depth;
+  for(const x of wells)field.surround(x,strip.z,half,back,curb,x<=strip.east);
   let seed=212;
   for (let row=0;row*depth<curb-start;row++) {
     const z=start+row*depth, end=Math.min(curb,z+depth);
     const offset=row%2 ? -.5 : 0;
-    for (let col=offset;col*settWidth<right-left;col++) {
-      const x=left+col*settWidth;
-      const x0=Math.max(left,x), x1=Math.min(right,x+settWidth);
+    const first=Math.floor((left-origin)/settWidth-offset)+offset;
+    for (let col=first;origin+col*settWidth<right;col++) {
+      const x=origin+col*settWidth;
+      let x0=Math.max(left,x), x1=Math.min(right,x+settWidth);
+      if(z>=back)for(const cx of wells){
+        if(x0<cx-half-.0001)x1=Math.min(x1,cx-half);
+        else if(x0<cx+half)x0=cx+half;
+      }
+      if(strip){
+        // Absorb a narrow end chip into the adjacent cut stone.
+        if(x0>left && x0-left<.025)x0=left;
+        if(x1<right && right-x1<.025)x1=right;
+        if(x1-x0<.025)continue;
+      }
       // Sample one stone at a time from the six-by-twelve atlas. Leave
       // its painted mortar out of the new recessed joints, even on cuts.
       seed=(Math.imul(1664525,seed)+1013904223)>>>0;
       const tile=Math.floor(seed/4294967296*72);
       const r=Math.floor(tile/6);
       const u=(tile%6+(r%2)*.5)*.2, v=1.2-r*depth;
-      field.sett(x0,x1,z,end,u+.009+.182*(x0-x)/settWidth,
-        u+.009+.182*(x1-x)/settWidth,v-.005,v-.005-.90*(end-z));
+      const sample=t=>u+.009+.182*THREE.MathUtils.clamp((t-x)/settWidth,0,1);
+      field.sett(x0,x1,z,end,sample(x0),sample(x1),v-.005,v-.005-.90*(end-z));
     }
   }
   field.finish();
@@ -342,7 +403,8 @@ export function spearSetts(parent, granite, left, right, start, curb) {
   const flat=new THREE.PlaneGeometry(width,length).rotateX(-Math.PI/2);
   const uv=flat.attributes.uv;
   for (let i=0;i<uv.count;i++) {
-    uv.setXY(i,uv.getX(i)*width*.2/settWidth,(uv.getY(i)-1)*length);
+    const offset=strip ? left-strip.anchor : 0;
+    uv.setXY(i,(uv.getX(i)*width+offset)*.2/settWidth,(uv.getY(i)-1)*length);
   }
   const distant=new THREE.Mesh(flat,granite);
   distant.position.y=-.003;
@@ -351,7 +413,7 @@ export function spearSetts(parent, granite, left, right, start, curb) {
   lod.position.set((left+right)/2,0,(start+curb)/2);
   close.position.copy(lod.position).negate();
   lod.addLevel(close,0);
-  lod.addLevel(distant,25,.12);
+  lod.addLevel(distant,strip ? 14 : 25,.12);
   parent.add(lod);
 }
 

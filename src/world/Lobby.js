@@ -130,6 +130,10 @@ const SPEAR = { near: 15.0, far: 30.0, farWall: 34.5 };
 const curbPostSite = [8.50, SPEAR.near-.36];
 const entranceParking = [5.2, 12.55];
 const outerWells = [-4,15.5], entranceWells = [2.5,7.6], wellZ = SPEAR.near-.9;
+const cornerWell=-10.5, treePitch=6.5;
+const gardenWells=Array.from({length:6},(_,i)=>22+i*treePitch);
+const spearLights=[-7.2,18.8,45], spearMeters=[-7,18,36,48];
+const hydrantSite=[-11.6,SPEAR.near-.45];
 // Howard St runs along z: curb lines, the building line across it, its double yellow.
 const HOWARD = { near: -17.1, far: -35.2, farWall: -40, yellow: -22.8 };
 // You can walk this far each way (the sidewalks are barricaded beyond).
@@ -197,6 +201,7 @@ const frontageCurbs = RAMPS.map(([axis,street,side,start,end]) => {
     : [end + RAMP_FLARE, spear ? WALK.east : WALK.north];
   return { axis,street,side,span };
 });
+const spearFrontage=frontageCurbs.find(c=>c.street===SPEAR.near && c.span[1]===WALK.east).span;
 const SPEAR_ZONE = { id: 'street', name: 'Spear St' };
 // Poles at the ends of the bayward crossings. Signal heads and walk signs
 // share the same phases and materials as the Spear intersection.
@@ -2790,7 +2795,7 @@ export class Lobby {
     const width = Z - HOWARD.near;
     const asphalt = roadMaterial(width,sw,true);
     asphalt.vertexColors = true;
-    const [start] = frontageCurbs.find(c=>c.street===SPEAR.near && c.span[1]===WALK.east).span;
+    const [start] = spearFrontage;
     const stations = [HOWARD.near, start, start+1.2, WALK.east-1.2, WALK.east, Z];
     // Metres in from each curb, height above the road, aggregate tone.
     // The dark saw cut sits just outside the concrete pan.
@@ -2920,10 +2925,22 @@ export class Lobby {
     notches.push([-235,-201,HOWARD_JOIN,SPEAR.near]);
     const concrete = { pos: [], uv: [], mat };
     const granite = { pos: [], uv: [], mat: frontageGranite() };
-    // Replace only the running bond between the straight header and curb.
+    // Keep the original header and the granite in the courtyard.
     const left=SPEAR_PIERS[1], right=SPEAR_PIERS[4], curb=SPEAR.near-CURB_W;
     const fieldStart=FRONT_Z+apronDepth+drainWidth+headerDepth;
-    notches.push([left,right,fieldStart,curb]);
+    // Stop at the Howard ramp flare and the existing east barricade.
+    // Split the garden walk between pairs of trees for independent LODs.
+    const [corner,end]=spearFrontage;
+    notches.push([corner,end,fieldStart,curb]);
+    const treeBay=(a,b,wells)=>spearSetts(this.group,granite.mat,a,b,fieldStart,curb,
+      {wells,z:wellZ,east:EAST_X,anchor:left});
+    treeBay(corner,left,[cornerWell]);
+    let a=right;
+    for(let i=0;i<gardenWells.length;i+=2){
+      const b=i+2<gardenWells.length ? (gardenWells[i+1]+gardenWells[i+2])/2 : end;
+      treeBay(a,b,gardenWells.slice(i,i+2));
+      a=b;
+    }
     spearSetts(this.group,granite.mat,left,right,fieldStart,curb);
     const edging=new THREE.MeshStandardMaterial({
       map:stoneTexture(new URL('./textures/transit-concrete.webp',import.meta.url)),
@@ -3400,7 +3417,7 @@ export class Lobby {
     const g = this.group;
     // Trees, where Street View has them.
     const trees = [];
-    for (const x of [-10.5, outerWells[0], ...entranceWells, outerWells[1], 22, 28.5, 35, 41.5, 48, 54.5]) {
+    for (const x of [cornerWell, outerWells[0], ...entranceWells, outerWells[1], ...gardenWells]) {
       const side = x === entranceWells[0] ? 'left' : x === entranceWells[1] ? 'right' : null;
       trees.push([x, wellZ, side ? 'entrancePlane' : 'plane', side]);
     }
@@ -3452,7 +3469,7 @@ export class Lobby {
       this.colliders.push({ minX: x - 0.14, maxX: x + 0.14, minZ: z - 0.14, maxZ: z + 0.14, name: 'pole' });
       this._perches.push({ pos: new THREE.Vector3(x + dx * 1.6, 8.37, z + dz * 1.6), yaw: Math.atan2(dz, -dx) });
     };
-    for (const x of [-7.2, 18.8, 45]) light(x, SPEAR.near - 0.5, 0, 1);
+    for (const x of spearLights) light(x, SPEAR.near - 0.5, 0, 1);
     for (const x of [-8.5, 19.5, 47]) light(x, SPEAR.far + 0.5, 0, -1);
     for (const z of [-21, -2.6]) light(HOWARD.near + 0.5, z, -1, 0);
     for (const z of [-21, -1.5]) light(HOWARD.far - 0.5, z, 1, 0);
@@ -3468,7 +3485,7 @@ export class Lobby {
     noz.position.y = 0.42;
     hyd.add(body, cap, noz);
     hyd.traverse((o) => (o.castShadow = true));
-    hyd.position.set(-11.6, 0, SPEAR.near - 0.45);
+    hyd.position.set(hydrantSite[0], 0, hydrantSite[1]);
     g.add(hyd);
     this.colliders.push({ minX: -11.8, maxX: -11.4, minZ: SPEAR.near - 0.7, maxZ: SPEAR.near - 0.2, name: 'hydrant' });
     // A red newspaper box on the corner (read the headline).
@@ -3667,7 +3684,7 @@ export class Lobby {
     const meterPost = new THREE.MeshStandardMaterial({ color: '#5d6266', metalness: 0.5, roughness: 0.5 });
     const meterHead = new THREE.MeshStandardMaterial({ color: '#2f3336', metalness: 0.4, roughness: 0.4 });
     const screen = new THREE.MeshBasicMaterial({ color: '#9fd6a0' });
-    for (const [x, z, f] of [...[-7, 18, 36, 48].map((x) => [x, SPEAR.near - 0.35, 1]), ...[-1, 12, 26, 33].map((x) => [x, SPEAR.far + 0.35, -1])]) {
+    for (const [x, z, f] of [...spearMeters.map((x) => [x, SPEAR.near - 0.35, 1]), ...[-1, 12, 26, 33].map((x) => [x, SPEAR.far + 0.35, -1])]) {
       const p = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 1.05, 8), meterPost);
       p.position.set(x, 0.525, z);
       p.castShadow = true;
@@ -5565,6 +5582,7 @@ function frontageGranite(header = false) {
   const granite=new THREE.MeshStandardMaterial({map,bumpMap,bumpScale:.0055,roughness:.89});
   // The open curb in IMG_0212 picks up cool skylight. The canopy still shades
   // the header and the band against the entrance in the reverse sidewalk view.
+  const kiosk=SPEAR_PAY_STATIONS[0];
   granite.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec2 settPosition;\n'+shader.vertexShader.replace(
       '#include <project_vertex>','#include <project_vertex>\nsettPosition=(modelMatrix*vec4(transformed,1.)).xz;');
@@ -5584,6 +5602,25 @@ function frontageGranite(header = false) {
        float dz=settPosition.y-${wellZ};
        float gap=min(length(vec2(min(dx.x,dx.y),dz))-.86,
                      length(vec2(min(outer.x,outer.y),dz))-.68);
+       // Repeat the falloff on the garden side, changing to a square
+       // distance field where the iron castings meet the courtyard.
+       float station=round((settPosition.x-${gardenWells[0]}.0)/${treePitch});
+       float treeX=clamp(station,0.,${gardenWells.length-1}.0)*${treePitch}+${gardenWells[0]}.0;
+       float ax=abs(settPosition.x-treeX);
+       gap=min(gap,treeX<=${EAST_X} ? length(vec2(ax,dz))-.675 : max(ax,abs(dz))-.8);
+       gap=min(gap,length(vec2(settPosition.x-(${cornerWell}),dz))-.675);
+       // Match the contact to the fixture footprints on both sides
+       // of the joint between the last course and the curb cap.
+       if(abs(dz)<1.1){
+         vec3 lamps=abs(settPosition.x-vec3(${spearLights.map(x=>x.toFixed(2)).join(',')}));
+         gap=min(gap,length(vec2(min(lamps.x,min(lamps.y,lamps.z)),settPosition.y-${SPEAR.near-.5}))-.12);
+         vec4 meters=abs(settPosition.x-vec4(${spearMeters.map(x=>x.toFixed(1)).join(',')}));
+         float nearest=min(min(meters.x,meters.y),min(meters.z,meters.w));
+         gap=min(gap,length(vec2(nearest,settPosition.y-${SPEAR.near-.35}))-.04);
+         gap=min(gap,distance(settPosition,vec2(${hydrantSite.join(',')}))-.15);
+         vec2 cabinet=abs(settPosition-vec2(${kiosk.x},${kiosk.z}))-vec2(.14,.15);
+         gap=min(gap,length(max(cabinet,0.))-.015);
+       }
        float contact=mix(.43,1.,smoothstep(-.004,.028,gap))
                     *mix(.65,1.,smoothstep(.0,.16,gap));
        // Continue the shade of the two parked cars across the last course
