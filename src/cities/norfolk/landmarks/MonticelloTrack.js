@@ -88,7 +88,7 @@ function suspension(group) {
 
 // A single repeat of embedded street rail. Leave the dark flangeway
 // on the gauge side. A narrow bright running face catches the light.
-function railPanel() {
+function railPanel(edgeKeys) {
   const pieces = [];
   const { silver, recess, roofs, paint, bronze, tires } = FRONTAGE;
   function strip(x, y, w, d, tone) {
@@ -101,7 +101,8 @@ function railPanel() {
     strip(rail + side * 0.073, 0.008, 0.054, 0.994, bronze);
     strip(rail, 0.01, 0.078, 1, paint[1]);
     strip(rail - side * 0.014, 0.012, 0.035, 1, silver);
-    // Segmented edge keys protect the brick against the asphalt.
+    // End the brick retaining keys before the first painted stripe.
+    if (!edgeKeys) continue;
     const edge = side * (trackBedWidth / 2 - 0.095);
     strip(edge, 0.004, 0.178, 1, recess);
     strip(edge, 0.007, 0.148, 0.987, roofs[3]);
@@ -126,24 +127,25 @@ function channel() {
   return casting(pieces);
 }
 
-export function stationTrack(boarding, platformEnd) {
+export function stationTrack(boarding, crossingEnd) {
   const group = new Group();
   group.name = 'Monticello rail corridor';
   suspension(group);
 
-  // Break the runs at every change in the surveyed alignment. Shear
-  // the repeats like the platform panels and keep the crossings flush.
-  const rails = [], drains = [];
-  const stops = tideAlignment.filter(([, z]) => z >= 143 && z < platformEnd).map(([, z]) => z);
-  stops.push(platformEnd);
+  // Carry the embedded heads past the ramp and across the ladder.
+  // Split on the change of alignment just beyond the platform toe.
+  const rails = [], crossing = [], drains = [];
+  const stops = tideAlignment.filter(([, z]) => z >= 143 && z < crossingEnd).map(([, z]) => z);
+  stops.push(crossingEnd);
   for (const side of [-1, 1]) {
     for (let i = 1; i < stops.length; i++) {
       const a = stops[i - 1], b = stops[i];
       const count = Math.round((b - a) / 1.55);
       const x = axis(side, a), dz = (b - a) / count, dx = (axis(side, b) - x) / count;
+      const sites = b === crossingEnd ? crossing : rails;
       for (let j = 0; j < count; j++) {
         const mid = j + 0.5;
-        rails.push(new Matrix4().set(
+        sites.push(new Matrix4().set(
           1, 0, dx, x + mid * dx,
           0, 1, 0, 0,
           0, 0, dz, a + mid * dz,
@@ -155,7 +157,8 @@ export function stationTrack(boarding, platformEnd) {
     }
   }
   for (const [geometry, sites, name] of [
-    [railPanel(), rails, 'Embedded rail heads and flangeways'],
+    [railPanel(true), rails, 'Embedded rail heads and flangeways'],
+    [railPanel(false), crossing, 'Flush rails across the Freemason walk'],
     [channel(), drains, 'Station track drains'],
   ]) {
     const mesh = new InstancedMesh(geometry, walkMetal(), sites.length);

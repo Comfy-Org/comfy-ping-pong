@@ -3,6 +3,7 @@ import { plan, strips } from './plan.js';
 import { macArthurSquare, squareRise, squareTracks } from './MacArthurSquare.js';
 import { towerEntries } from './landmarks/PlazaTower.js';
 import { stationEntries } from './landmarks/MonticelloApartments.js';
+import { stationSeats } from './props/MonticelloSeats.js';
 import { stationTrack, stationGutter } from './landmarks/MonticelloTrack.js';
 import { boardingSurface, shelterTrim } from './landmarks/MonticelloStation.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -23,6 +24,7 @@ const rect = (l, r, a, b) => [at(l, a), at(r, a), at(r, b), at(l, b)];
 
 // Keep the toe of the ramp back from the Freemason crosswalk.
 const first = 202, last = 264.9, run = 4.7, rise = 0.3, half = 2.04;
+const crossingEnd = 269.45;
 
 export function platformRise(x, z) {
   if (z > 640) return squareRise(x, z);
@@ -293,6 +295,27 @@ function plazaCorner(right, { downtown, brick, grass, borders, landings }, kerbs
   }
 }
 
+// Mitre each stone between the actual inner and outer chords.
+// A slender reveal stays visible even where the curb is at grade.
+function stationReturn(mass, outer, inner, side) {
+  for (let i = 1; i < outer.length; i++) {
+    const section = (gap, bevel) => {
+      const point = (t, d) => outer[i - 1].map((v, k) => {
+        const a = v + (outer[i][k] - v) * t;
+        const b = inner[i - 1][k] + (inner[i][k] - inner[i - 1][k]) * t;
+        return a + (b - a) * d;
+      });
+      const ring = [point(gap, bevel), point(1 - gap, bevel),
+        point(1 - gap, 1 - bevel), point(gap, 1 - bevel)];
+      return side > 0 ? ring.reverse() : ring;
+    };
+    const bed = section(0, 0);
+    mass.loft(bed, bed, 0, 0.008, FRONTAGE.roofs[1], { cap: true });
+    mass.loft(section(0.007, 0), section(0.022, 0.05), 0.008, 0.018,
+      i % 3 ? cornice : FRONTAGE.paint[5], { cap: true });
+  }
+}
+
 // Use the same normals as the asphalt and edge paint. Interrupt the
 // raised granite at the alleys and before the flush crossing landings.
 function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains) {
@@ -322,6 +345,11 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
         // continuous scored file between the wall and the granite,
         // mitring it onto the mapped Freemason walk at the crossing.
         stationGutter(run, mass, drains, [215, 237, 257]);
+        // The west tangent ends short of the turn. Carry its flush
+        // curb along the face of the landing up to the first wedge.
+        const toe = run.at(-1)(0), bend = [-92.76, 267.77];
+        const edge = Array.from({ length: 5 }, (_, i) => toe.map((v, j) => v + (bend[j] - v) * i / 4));
+        stationReturn(mass, edge, edge.map(([x, z]) => [x - 0.23, z]), -1);
         sidewalkCurb(mass, run, 0.29);
         borders.push({ stations: run, width: 0.29 });
         const [corner, west] = plan.paths.find(p => p.id === 400685175).pts;
@@ -356,6 +384,10 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
     });
     kerbs.shape([corner, ...arc(radius - (side === -1 ? 0.32 : 0.45))]);
     roadway.shape([corner, ...arc(radius)]);
+    // Continue the straight curb in flush cut stones through both
+    // ramps. Leave the warning plates on their own bed.
+    const outer = arc(radius), inner = arc(radius - 0.23);
+    stationReturn(mass, outer, inner, side);
     if (side === 1) {
       // Flush fan from the two crossing heads to the lantern entrance.
       walks.shape([...arc(radius - 0.32), [-66.41, 268.74], [-66.41, 265.2],
@@ -610,7 +642,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   centre.push([-84.62, 201.98, 2.12]);
   tracks.bed.shape([...centre.map(([x, z, d]) => [x - d, z]),
     ...centre.reverse().map(([x, z, d]) => [x + d, z])]);
-  tracks.bed.shape(rect(-2.12, 2.12, 264.9, 269.45));
+  tracks.bed.shape(rect(-2.12, 2.12, last, crossingEnd));
   for (const side of [-1, 1]) {
     const track = d => [
       ...tideAlignment.map(([x, z, offset]) => [x + side * offset + d, z]),
@@ -625,11 +657,12 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   }
   const platform = {
     drains, colliders: [], screens: new Massing(),
-    paving: stationTrack(boardingSurface(at, first, last, run, rise, half), last),
+    paving: stationTrack(boardingSurface(at, first, last, run, rise, half), crossingEnd),
   };
   const start = 235.4, end = 248.6;
   shelter(mass, shadows, platform, at, start, end, rise, 0.0126);
   shelterTrim(mass, at, start, end, rise);
+  stationSeats(platform, shadows, at, start, end, rise);
   macArthurSquare(roads, avenues, kerbs, roadway, mass, platform.colliders,
     (...args) => shelter(mass, shadows, platform, ...args));
   return platform;
