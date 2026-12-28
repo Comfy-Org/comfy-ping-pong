@@ -53,6 +53,11 @@ const quay=[[join,curb(join)],[north,curb(north)],[north,16.5],[-565.7,16.5],lef
   [center[0]+archWidth,center[1]+doorDepth-.16],[center[0]+archWidth,frontAt(center[0]+archWidth)],
   rightCorner,[-510.25,18.61],[-502.68,19.40],[join,18.81]];
 const apronEdge=[join,7.30];
+// Centreline of the glass blocks in the Port slip view. Keep the two
+// pours on the same cross section through the angled apron.
+const lightStart=-506.1;
+const lightPoint=(u,d)=>[u,4.83+.65*(u-lightStart)/(join-lightStart)+d];
+const lightEdge=1.75;
 const sidewalk=[[join,west(join)-2.15],[-561.09,-41.31],[-565.3,-41.9],[-565.3,-37.4],[-561.09,-36.9],[join,west(join)+2.15]];
 const cross=[[-562.7,3.8],[-560.40,3.8],[-559.99,-39.45],[-562.32,-39.45]];
 const island=[[-561.82,-22.04],[-556.03,-22.12],[-555.71,-21.49],[-532.82,-21.81],
@@ -68,6 +73,7 @@ const lamps=[[-522.29,islandV(-522.29),7.65,loadingTop],[-511.80,-.73,5.50,.055]
 // loading island. Use the same stations through the S bend.
 const cycleBend=Array.from({length:11},(_,i)=>-536+i*1.13);
 const cycleShift=u=>THREE.MathUtils.smoothstep(u,-536,-524.7);
+const panWidth=u=>.35+.22*cycleShift(u);
 // Low faceted covers on the paved quay, estimated from the Port's two 2024 views.
 const covers=[[-471.8,12.8,1.95],[-478.7,16.4,2.18],[-485.1,11.4,1.15],
   [-492.0,15.4,1.75],[-497.8,12.9,2.03]];
@@ -265,6 +271,16 @@ function windowFinishes(){
         ctx.stroke();
       }
     }
+    // The opaque displays sit behind the middle three rows of sash.
+    // Leave the transom and lower wired glass translucent.
+    for(const y of [0,307]){
+      const pane=ctx.createLinearGradient(0,y,0,y+77);
+      pane.addColorStop(0,'rgba(18,29,34,.40)');
+      pane.addColorStop(1,'rgba(151,167,158,.19)');
+      ctx.fillStyle=pane;ctx.fillRect(0,y,256,77);
+      ctx.fillStyle='rgba(12,25,30,.09)';
+      for(let x=0;x<256;x+=4)ctx.fillRect(x,y,1,77);
+    }
     const shade=ctx.createLinearGradient(0,0,256,0);
     for(const [x,alpha] of [[0,.81],[.11,0],[.89,0],[1,.81]])shade.addColorStop(x,`rgba(6,10,16,${alpha})`);
     ctx.fillStyle=shade;ctx.fillRect(0,0,256,384);
@@ -334,13 +350,19 @@ function wingFinish(plaster){
   canvas.width=640;canvas.height=512;
   const ctx=canvas.getContext('2d');
   const wash=ctx.createLinearGradient(0,0,0,512);
-  for(const [height,tone] of [[8,'#898993'],[7.78,'#b0afb7'],[7.48,'#e9e9ef'],
-    [6.7,'#ffffff'],[5.3,'#f4f4f7'],[5.12,'#c3c3cb'],[4.92,'#eeeef1'],
+  for(const [height,tone] of [[8,'#777781'],[7.78,'#96959f'],[7.36,'#eeeef1'],
+    [6.7,'#ffffff'],[5.22,'#f4f4f7'],[5.04,'#babac1'],[4.80,'#eeeef1'],
     [4.4,'#ffffff'],[1.1,'#eeeeef'],[.78,'#bcbcc0'],[0,'#aaa9a7']])
     wash.addColorStop(1-height/8,tone);
   ctx.fillStyle=wash;ctx.fillRect(0,0,640,512);
+  // Each repeat is one recessed field. Shade the inner arrises and
+  // the deep head below the overhang without darkening the piers.
+  const shade=ctx.createLinearGradient(0,0,640,0);
+  for(const [u,a] of [[0,.33],[.075,.24],[.13,.025],[.23,0],[.81,0],[.91,.08],[1,.28]])
+    shade.addColorStop(u,`rgba(36,37,49,${a})`);
+  ctx.fillStyle=shade;ctx.fillRect(0,0,640,512);
   // Faint form joints in the solid band above the tall windows.
-  for(const y of [4.08,4.89]){
+  for(const y of [4.15,4.91]){
     ctx.fillStyle='rgba(63,65,80,.19)';ctx.fillRect(0,(8-y)*64,640,1.6);
     ctx.fillStyle='rgba(255,255,255,.65)';ctx.fillRect(0,(8-y)*64+1.6,640,1);
   }
@@ -412,61 +434,75 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
   // The district survey gives 25 lights below and nine above. Keep the
   // glass cell boundaries under the steel, including the heavier cross rail.
   // Frame widths, reveal depths and sill profiles are photographic estimates.
-  const lowerRow={lo:1.01,hi:4.05,count:3,bars:5,step:.236,span:.174};
-  const upperRow={lo:5.30,hi:7.30,count:4,bars:3,step:.182,span:.119};
+  // Port slides 17–18. The two floors share a recessed plane behind
+  // the corner piers. The larger lower lights sit deeper in the wall.
+  const field=-.105,back=-.68;
+  const lowerRow={lo:.97,hi:4.12,count:3,bars:5,step:.254,span:.177,depth:.62};
+  const upperRow={lo:5.22,hi:7.38,count:4,bars:3,step:.198,span:.115,depth:.54};
   function windowRow(w,bays,row,lining,skin){
-    const {lo,hi,count,bars,step,span}=row;
+    const {lo,hi,count,bars,step,span,depth}=row;
     const upper=row===upperRow,side=bays===1;
     // The short north return compresses the bays. Limit the width on
     // the longer south face so the plaster jambs keep their full depth.
     const pitch=w.length/bays, module=Math.min(pitch,10.7);
     // The south elevation has a wider bank of industrial sash.
-    const scale=side && pitch>10 ? 1.08 : 1;
+    const scale=side && pitch>10 ? 1.06 : 1;
     const spacing=module*step*scale,width=module*span*scale;
     const finishes=side?['prism','blue','prism']:['clear','blue','prism'];
     // Keep the jambs open for the graded reveal. The continuous
     // courses above and below already close the horizontal faces.
     function infill(a,b){
-      w.panel(skin,a,b,lo,hi);
-      w.panel(m.stucco,a,b,lo,hi,-.45);
+      w.panel(skin,a,b,lo,hi,field);
+      w.panel(m.stucco,a,b,lo,hi,back);
     }
-    for(const x of [0,w.length])
-      batch.quad(m.stucco,w.point(x,lo,0),w.point(x,hi,0),w.point(x,hi,-.45),w.point(x,lo,-.45));
     let last=0;
     for(let i=0;i<bays*count;i++){
       const col=i%count,mid=(Math.floor(i/count)+.5)*pitch;
       const at=mid+(col-(count-1)/2)*spacing;
       const a=at-width/2,b=at+width/2;
       infill(last,a);
-      w.panel(m.sash,a,b,lo,hi,-.455);
-      for(const x of [a,b])
-        batch.quad(lining,w.point(x,lo,0),w.point(x,hi,0),w.point(x,hi,-.45),w.point(x,lo,-.45));
-      batch.quad(m.reveal,w.point(a,hi-.012,0),w.point(b,hi-.012,0),w.point(b,hi-.012,-.45),w.point(a,hi-.012,-.45));
-      const left=a+.062,right=b-.062,base=lo+.07,head=hi-.07;
-      for(const [x0,x1] of [[a,left],[right,b]])w.box(m.sash,x0,x1,lo,hi,-.45,-.335);
-      for(const [y0,y1] of [[lo,base],[head,hi]])w.box(m.sash,left,right,y0,y1,-.45,-.335);
-      const finish=upper?(side?'frost':'clear'):finishes[col];
+      w.panel(m.sash,a,b,lo,hi,back);
+      // Splay the opening slightly before the straight return to the
+      // steel frame. Sweep the head across the same two sections.
+      const throat=.055,lip=field-.095;
+      for(const [x,dx] of [[a,throat],[b,-throat]]){
+        const arris=(u,d)=>[w.point(u,lo,d),w.point(u,hi,d)];
+        const [bottom,top]=arris(x+dx,lip);
+        batch.quad(m.bevel,...arris(x,field),top,bottom);
+        batch.quad(lining,bottom,top,w.point(x+dx,hi,back),w.point(x+dx,lo,back));
+      }
+      const headAt=(x,d)=>w.point(x,hi-.008,d);
+      const l=a+throat,r=b-throat;
+      batch.quad(m.reveal,headAt(a,field),headAt(b,field),headAt(r,lip),headAt(l,lip));
+      batch.quad(m.shadow,headAt(l,lip),headAt(r,lip),headAt(r,back),headAt(l,back));
+      const left=l+.049,right=r-.049,base=lo+.07,head=hi-.07;
+      for(const [x0,x1] of [[l,left],[right,r]])w.box(m.sash,x0,x1,lo,hi,back,-depth+.09);
+      for(const [y0,y1] of [[lo,base],[head,hi]])w.box(m.sash,left,right,y0,y1,back,-depth+.09);
+      const display=!side && i<count ? count-1-col : col;
+      const finish=upper?(side?'frost':'clear'):finishes[display];
       const tile=windowTiles.indexOf(finish);
       const start=i*bars;
       glass.addPanel(w,[left,right],[base,head],{columns:[start,start+bars],rows:[0,bars],
-        depth:-.425,filter:upper && !side?[.39,.44,.49]:[.76,.81,.81],
+        depth:-depth,filter:upper && !side?[.52,.58,.63]:[.84,.90,.92],
         backingRect:[(tile+.01)/4,0,(tile+.99)/4,1]});
       for(let j=1;j<bars;j++){
         const x=left+(right-left)*j/bars,y=base+(head-base)*j/bars;
-        w.box(m.sash,x-.014,x+.014,base,head,-.425,-.382);
+        w.box(m.sash,x-.014,x+.014,base,head,-depth,-depth+.043);
         const rail=j===bars-1;
         const half=rail ? .028 : .015;
-        w.box(m.sash,left,right,y-half,y+half,-.425,rail?-.35:-.374);
+        w.box(m.sash,left,right,y-half,y+half,-depth,-depth+(rail ? .075 : .051));
       }
       // Lower sills project individually. The upper row shares a belt course.
       if(!upper){
-        batch.quad(m.trim,w.point(a,lo,-.36),w.point(b,lo,-.36),w.point(b,lo-.035,.055),w.point(a,lo-.035,.055));
-        w.box(m.bevel,a-.035,b+.035,lo-.10,lo-.035,-.02,.055);
+        batch.quad(m.trim,w.point(a,lo+.01,-depth+.06),w.point(b,lo+.01,-depth+.06),
+          w.point(b,lo-.032,.042),w.point(a,lo-.032,.042));
+        w.box(m.bevel,a-.018,b+.018,lo-.092,lo-.032,field-.01,.042);
       }
       last=b;
     }
     infill(last,w.length);
   }
+  const fields=[];
   const half=8.47,shoulder=10.54,spring=4.03,rise=4.09;
   // The Port street and south apron views show the same heavy shadow
   // band around both corners. Intersect adjacent offset lines at each
@@ -481,45 +517,52 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
       }
       const bays=i===streetIndex?2:1;
       const pitch=w.length/bays,skin=wingSkin(w,pitch);
+      fields.push(skin);
       for(const [lo,hi] of [[.04,lowerRow.lo],[lowerRow.hi,upperRow.lo],[upperRow.hi,7.79]])
-        w.box(skin,0,w.length,lo,hi,-.45,0);
-      w.box(m.stucco,0,w.length,7.79,8.69,-.45,0);
-      const lining=vaultLining(w,.45,[[0,'#d0cfd2'],[.42,'#a4a2a6'],[1,'#43444e']]);
+        w.box(skin,0,w.length,lo,hi,back,field);
+      w.box(m.stucco,0,w.length,7.79,8.52,back,0);
+      const lining=vaultLining(w,-back,[[0,'#dddde0'],[.36,'#b5b4ba'],[.86,'#50515b'],[1,'#272934']]);
       windowRow(w,bays,lowerRow,lining,skin);
       windowRow(w,bays,upperRow,lining,skin);
-      // The second-storey sill stops on either side of the full-height
-      // piers, including at the street corners. Leave the plinth unbroken.
+      // Stop each projecting sill at the inside of its piers. A
+      // narrower return keeps the short plaza wall clear of the sash.
+      const pier=Math.min(.66,.076*pitch);
       for(let j=0;j<bays;j++){
-        const ends=[j*pitch+.72,(j+1)*pitch-.72].map(x=>(y,d)=>w.point(x,y,d));
-        course([[5.12,-.02],[5.12,.16,m.reveal],[5.18,.24,m.bevel],
-          [5.26,.24,m.trim],[5.30,-.02,m.trim]],ends);
+        const ends=[j*pitch+pier,(j+1)*pitch-pier].map(x=>(y,d)=>w.point(x,y,d));
+        course([[5.04,field-.01],[5.04,.045,m.reveal],[5.09,.15,m.bevel],
+          [5.17,.15,m.trim],[upperRow.lo,field-.01,m.trim]],ends);
       }
-      // A full-height cast pier divides the paired banks. The end
-      // piers turn around the corner in the same plane as the base.
+      // Mitred concrete returns around the surveyed corners. The
+      // recessed fields terminate behind the shoulders of these piers.
       for(let j=0;j<=bays;j++){
-        const x=j*w.length/bays;
-        const a=Math.max(-.10,x-.72),b=Math.min(w.length+.10,x+.72);
-        w.box(m.stucco,a,b,.14,7.91,-.015,.115);
-        // Vertical reveals separate the concrete piers from the sash bays.
-        for(const edge of [x-.72,x+.72]){
-          if(edge>0 && edge<w.length)w.panel(joint,edge-.018,edge+.018,.86,7.79,.118);
+        const x=j*pitch,a=Math.max(0,x-pier),b=Math.min(w.length,x+pier);
+        const start=j===0?sections[i]:(y,d)=>w.point(a,y,d);
+        const end=j===bays?sections[i+1]:(y,d)=>w.point(b,y,d);
+        const face=(mat,lo,hi)=>batch.quad(mat,start(lo,.075),end(lo,.075),end(hi,.075),start(hi,.075));
+        for(const edge of [start,end])
+          batch.quad(m.bevel,edge(.14,back),edge(7.91,back),edge(7.91,.075),edge(.14,.075));
+        let low=.14;
+        for(let y=.93;y<7.78;y+=.78){
+          face(m.stucco,low,y);
+          face(joint,y,y+.012);
+          face(m.trim,y+.012,y+.024);
+          low=y+.024;
         }
-        for(let y=.93;y<7.84;y+=.78){
-          w.panel(joint,a,b,y,y+.014,.122);
-          w.panel(m.trim,a,b,y+.014,y+.028,.122);
-        }
+        face(m.stucco,low,7.91);
       }
     }
     // The plinth and belt stop at the last window. Only the upper
     // coping continues over the recessed service elevation.
     const windowRun=sections.slice(0,3);
-    course([[.036,-.03],[.036,.18,m.shadow],[.15,.18,m.reveal],
-      [.19,.15,m.bevel],[.78,.15,m.stucco],[.86,.115,m.trim],[.86,-.02,m.bevel]],windowRun);
-    course([[7.79,-.02],[7.79,.14,m.reveal],[7.87,.14,m.shadow],
-      [7.93,.21,m.bevel],[8.00,.21,m.reveal],[8.05,.30,m.shadow],
-      [8.11,.44,m.reveal],[8.22,.44,m.trim],[8.25,.21,m.bevel],[8.55,.21,m.stucco],
-      [8.60,.25,m.trim],[8.65,.25,m.trim],[8.70,.13,m.bevel],
-      [8.98,.13,m.stucco],[9.02,.17,m.trim],[9.02,-.23,m.trim],[8.51,-.23,m.bevel]]);
+    course([[.036,back],[.036,.18,m.shadow],[.15,.18,m.reveal],
+      [.19,.15,m.bevel],[.78,.15,m.stucco],[.86,.115,m.trim],[.86,field-.01,m.bevel]],windowRun);
+    // A broad soffit below the thin cap folds back into the flat roof.
+    course([[7.79,field],[7.79,.105,m.reveal],[7.87,.105,m.bevel],
+      [7.91,.18,m.trim],[7.99,.18,m.trim],[8.04,.34,m.reveal],
+      [8.12,.34,m.bevel],[8.14,.50,m.shadow],[8.24,.50,m.trim],
+      [8.29,.24,m.bevel],[8.57,.24,m.stucco],[8.62,.29,m.trim],
+      [8.70,.29,m.trim],[8.73,.025,m.bevel],[8.87,.025,m.stucco],
+      [8.92,.075,m.trim],[8.92,-.32,m.trim],[8.51,-.32,m.bevel]]);
   }
   const northJamb=center[0]-half,southJamb=center[0]+half;
   wing([[-565.62,15.47],leftCorner,[northJamb,frontAt(northJamb)]],1);
@@ -631,7 +674,7 @@ function renderBulkhead(batch,wall,parent,m,buildings,project){
   // Include the recessed glass in the apron shadow at the door plane.
   const pane=(x,y)=>front.point(x,y,-doorDepth);
   const inset=[pane(-r,0),pane(r,0),pane(r,spring),pane(-r,0),pane(r,spring),pane(-r,spring)].flat();
-  const casters=[plaster,m.stucco,trim,bevel,m.sash,m.roof].map(mat=>[batch.parts.get(mat),'#fff']);
+  const casters=[plaster,...fields,m.stucco,trim,bevel,m.sash,m.roof].map(mat=>[batch.parts.get(mat),'#fff']);
   return GroundSunMask.fromTriangles([...casters,[inset,'#fff']],{
     origin:xy([-579,-2]),axisU:[front.tx,front.tz],axisV:[front.tz,-front.tx],
     size:[72,23],referenceHeight:.055,throwPerMetre:[-.60,-.44],shade:[.53,.59,.67]
@@ -1010,12 +1053,36 @@ function southQuay(batch,ground,wall,m,roads,concrete){
   ground.floor(walk,[rightCorner,apronEdge,[join,8.03],nose].map(xy),.055);
   ground.floor(cap,[nose,[join,8.03],[join,8.18],seam].map(xy),.055);
   ground.floor(asphalt,[seam,[join,8.18],...quay.slice(-3).reverse()].map(xy),.055);
-  w.box(m.shadow,0,w.length,.055,.067,-.31,.31);
-  for(let i=0;i<w.length;i+=.68){
-    w.box(m.glassPaver,i,Math.min(i+.65,w.length),.067,.076,-.28,.28);
-    if(Math.floor(i/.68)%3===0){
-      for(const d of [-1.68,1.68])w.box(m.iron,i,Math.min(i+.23,w.length),.055,.16,d,d+.15);
-    }
+  // Slide 17 shows a long pale concrete run with flush green lenses.
+  // Cut the whole strip into the walk. Its single registered plane
+  // runs through the glass joints and the two flush bronze margins.
+  const outline=(a,b,d,e)=>[lightPoint(a,d),lightPoint(b,d),lightPoint(b,e),lightPoint(a,e)].map(xy);
+  ground.register(outline(lightStart,join,-lightEdge,lightEdge),.055);
+  // Polygon cleanup removes edges shorter than 4 cm. Emit these
+  // narrow joints directly so they remain solid even at the ends.
+  const pour=(mat,a,b,d,e)=>{
+    const points=outline(a,b,Math.min(d,e),Math.max(d,e));
+    batch.quad(mat,...points.map(([x,z])=>[x,.055,z]));
+  };
+  const band=(mat,d,e)=>pour(mat,lightStart,join,d,e);
+  const pale=walk.clone();
+  pale.color.setRGB(1.22,1.23,1.23);
+  const bronze=m.iron.clone();
+  bronze.color.set('#635c50');
+  for(const side of [-1,1]){
+    band(m.shadow,side*.29,side*.327);
+    band(pale,side*.327,side*1.615);
+    band(bronze,side*1.615,side*1.65);
+    band(cap,side*1.65,side*lightEdge);
+  }
+  const glass=m.glassPaver.clone();
+  glass.roughness=.22;
+  glass.color.set('#a4bcb1');
+  const count=Math.round((join-lightStart)/.68),pitch=(join-lightStart)/count;
+  for(let i=0;i<count;i++){
+    const a=lightStart+i*pitch,b=a+pitch;
+    pour(m.shadow,a,a+.027,-.29,.29);
+    pour(i%3===1?glass:m.glassPaver,a+.027,b,-.29,.29);
   }
   for(const [u,v,r] of covers){
     const [x,z]=xy([u,v]),n=12;
@@ -1104,14 +1171,19 @@ function promenadeRoad(fill,m,roads,flare){
   green.emissive.set('#34664f');
   const sections=[north,flare[1][0],flare[0][0],...cycleBend,-466];
   const edge=d=>u=>curb(u)-1.19-1.67*cycleShift(u)-d;
-  const walk=u=>curb(u)+.08,seam=edge(1.09),rails=u=>curb(u)-17.9;
-  const bands=[[lane,walk,edge(-.84)],[m.white,edge(-.84),edge(-.76)],
+  const gutter=u=>curb(u)-panWidth(u),seam=edge(1.09),rails=u=>curb(u)-17.9;
+  const bands=[[m.white,edge(-.84),edge(-.76)],
     [green,edge(-.76),edge(.76)],[m.white,edge(.76),edge(.84)],[lane,edge(.84),seam]];
   for(let i=1;i<sections.length;i++){
     const a=sections[i-1],b=sections[i];
     const pour=(mat,inner,outer)=>fill(mat,[[a,inner(a)],[a,outer(a)],[b,outer(b)],[b,inner(b)]],-.09);
-    if(a===flare[1][0])pour(lane,walk,seam);
-    else for(const band of bands)pour(...band);
+    if(a===flare[1][0])pour(lane,gutter,seam);
+    else{
+      // The stripe meets the pan north of the bend. Start the
+      // asphalt shoulder as a wedge where the cycle lane turns out.
+      if(cycleShift(b)>0)pour(lane,gutter,edge(-.84));
+      for(const band of bands)pour(...band);
+    }
     pour(street,seam,rails);
     pour(roads,rails,()=>-56);
   }
@@ -1181,7 +1253,9 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
   const apron=promenadePaving(wharfConcrete,wall(xy([north,curb(north)]),xy([-466,curb(-466)])));
   apron.walk.color.set('#efefee');
   bulkheadShade.apply(apron.walk,[1,0,0]);
-  fill(apron.walk,[quay[0],flare[0],...landing,flare[1],...quay.slice(1,-3),apronEdge],.055);
+  fill(apron.walk,[quay[0],flare[0],...landing,flare[1],...quay.slice(1,-3),apronEdge,
+    lightPoint(join,lightEdge),lightPoint(lightStart,lightEdge),
+    lightPoint(lightStart,-lightEdge),lightPoint(join,-lightEdge)],.055);
   // The slip-side apron is a darker concrete pour than the promenade.
   const apronConcrete=concrete.clone();
   apronConcrete.color.set('#b6bcc0');
@@ -1222,9 +1296,9 @@ export function buildPierFifteen(batch,ground,wall,solid,parent,concrete,roads,p
     const section=curbSection.map(([d,h])=>graded(d,h));
     section[0]=graded(0,.055);
     section[section.length-1]=graded(.326+.204*shift,-.086-.001*shift);
-    // The pan ends just inside the lane stripe at .35 m. Slope back
-    // up to the joint before it widens under the loading islands.
-    section.push(graded(.347+.22*shift,-.082));
+    // Meet the edge of the wearing course exactly. Keep the ramp
+    // toe at its surveyed grade and shed the last 5 mm into the lane.
+    section.push(point(panWidth(u),-.09));
     return section;
   };
   const finishes=[...curbSection.map(row=>row[2]),m.joint];
