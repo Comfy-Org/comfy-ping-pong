@@ -46,6 +46,37 @@ export function annexRoof(mass, { length, rect, band }, base) {
   }
 }
 
+// From the forecourt the solid panelled wing is on the viewer's left
+// (the high end of the wall). Keep the pale field free of lettering.
+// Opposite it the tall display cases stand off the recessed plinth.
+function forecourtWings(glass, f, left, right, w, top) {
+  const { band, panel } = f;
+  for (const [a, b] of [[0, left], [right, w]]) {
+    band(a, b, 5.18, top - 0.09, 0.124, t.paint[0]);
+    band(a, b, top - 0.09, top + 0.07, 0.186, t.silver, -0.14);
+    for (let i = 1; i < 4; i++) {
+      const u = a + (b - a) * i / 4;
+      panel(u - 0.014, u + 0.014, 5.18, top - 0.09, t.cornice, 0.136);
+    }
+  }
+  band(right, w, 0.05, 4.89, 0.178, t.paint[0]);
+  band(right, w, 0.04, 0.28, 0.214, t.cornice);
+  for (let i = 1; i < 4; i++) {
+    const u = right + (w - right) * i / 4;
+    panel(u - 0.012, u + 0.012, 0.28, 4.89, t.cornice, 0.19);
+  }
+  band(0, left, 0.04, 0.48, 0.119, t.recess);
+  band(0, left, 0.48, 0.64, 0.277, t.lintel);
+  const pitch = left / 3;
+  for (let i = 0; i < 3; i++) {
+    const l = i * pitch + 0.16, r = (i + 1) * pitch - 0.16;
+    lights(glass, f, l, r, 0.64, 4.43, 1, t.silver, i);
+    for (const u of [l, r]) band(u - 0.044, u + 0.044, 0.64, 4.43, 0.157, t.lintel);
+    band(l - 0.08, r + 0.08, 0.61, 0.78, 0.304, t.paint[0]);
+    band(l - 0.08, r + 0.08, 4.37, 4.58, 0.248, t.paint[0]);
+  }
+}
+
 // Preserve the model's level approach. Pale metal surrounds divide the
 // entrance from the tall display lights, which carry no text or imagery.
 export function visitorFront(glass, f, front, top) {
@@ -54,13 +85,13 @@ export function visitorFront(glass, f, front, top) {
   panel(0, w, 0.04, top, t.paint[0], 0.029);
   band(0, w, 4.89, 5.08, front ? 1.57 : 0.291, t.lintel);
   band(0, w, 5.08, 5.18, front ? 1.61 : 0.322, t.silver);
-  const wing = (a, b) => {
-    const count = Math.max(1, Math.round((b - a) / 2.27)), pitch = (b - a) / count;
-    band(a, b, 0.07, 0.53, 0.159, t.cornice);
-    band(a, b, 5.18, top - 0.09, 0.124, t.precast);
-    band(a, b, top - 0.09, top + 0.07, 0.186, t.silver, -0.14);
+  if (!front) {
+    const count = Math.max(1, Math.round(w / 2.27)), pitch = w / count;
+    band(0, w, 0.07, 0.53, 0.159, t.cornice);
+    band(0, w, 5.18, top - 0.09, 0.124, t.precast);
+    band(0, w, top - 0.09, top + 0.07, 0.186, t.silver, -0.14);
     for (let j = 0; j < count; j++) {
-      const u = a + j * pitch, l = u + 0.215, r = u + pitch - 0.215;
+      const u = j * pitch, l = u + 0.215, r = u + pitch - 0.215;
       lights(glass, f, l, r, 0.64, 4.51, 2, t.silver, j);
       band(l - 0.076, r + 0.076, 0.51, 0.658, 0.29, t.lintel);
       band(l - 0.076, r + 0.076, 4.49, 4.601, 0.252, t.precast);
@@ -71,10 +102,16 @@ export function visitorFront(glass, f, front, top) {
       band(r, r + 0.089, 0.66, 4.53, 0.144, t.lintel);
       for (const d of [u, u + pitch / 2]) panel(d, d + 0.028, 5.19, top - 0.09, t.cornice, 0.136);
     }
-  };
-  if (!front) return wing(0, w);
-  wing(0, left);
-  wing(right, w);
+    return;
+  }
+  forecourtWings(glass, f, left, right, w, top);
+  // Ribbed metal soffit with a folded edge and inset downlights.
+  band(left, right, 4.872, 4.895, 1.48, t.roofs[1], 0.23);
+  for (let i = -16; i <= 16; i++) {
+    const u = x + i * 0.19;
+    band(u - 0.012, u + 0.012, 4.854, 4.876, 1.47, t.silver, 0.235);
+  }
+  band(left, right, 4.823, 4.895, 1.56, t.paint[0], 1.472);
   lights(glass, f, left, right, 5.18, top - 0.18, 8, t.silver, 1);
   for (const y of [5.64, top - 0.73]) band(left, right, y, y + 0.075, 0.15, t.silver);
   for (let j = 0; j <= 8; j++) {
@@ -87,18 +124,24 @@ export function visitorFront(glass, f, front, top) {
     lights(glass, f, side - 1.046, side + 1.046, 0.19, 4.85, 2, t.silver, 2);
     band(side - 1.046, side + 1.046, 0.06, 0.22, 0.176, t.silver);
     band(post - 0.105, post + 0.105, 0.04, 4.92, 0.262, t.lintel);
+    const jamb = x + s * 1.16;
+    band(jamb - 0.079, jamb + 0.079, 0.05, 4.89, 0.219, t.paint[0]);
+    band(post - 0.136, post + 0.136, 0.04, 0.19, 0.294, t.silver);
     const leaf = x + s * 0.55;
     band(leaf - 0.494, leaf + 0.494, 0.962, 1.046, 0.134, t.silver);
     band(leaf - 0.494, leaf + 0.494, 0.263, 0.357, 0.152, t.silver);
     band(side - 1.046, side + 1.046, 2.62, 2.702, 0.158, t.silver);
     for (const d of [0.81, 2.19]) {
       const u = x + s * d;
-      band(u - 0.101, u + 0.101, 4.85, 4.897, 1.14, t.shop, 0.929);
+      band(u - 0.101, u + 0.101, 4.807, 4.879, 1.14, t.slate, 0.929);
+      band(u - 0.077, u + 0.077, 4.798, 4.81, 1.112, t.shop, 0.957);
     }
   }
   lights(glass, f, x - 1.1, x + 1.1, 0.05, 4.85, 2, t.silver);
   doors(f, x, 1.1, t.silver, 2.62);
-  band(x - 1.161, x + 1.161, 2.69, 2.82, 0.187, t.lintel);
+  band(x - 1.161, x + 1.161, 2.69, 2.84, 0.212, t.lintel);
+  band(x - 1.164, x + 1.164, 3.98, 4.84, 0.212, t.paint[0]);
+  band(x - 1.1, x + 1.1, 3.91, 3.98, 0.19, t.silver);
   for (const y of [3.15, 4.22]) band(left, right, y, y + 0.074, 0.142, t.silver);
 }
 

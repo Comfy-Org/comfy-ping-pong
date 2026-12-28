@@ -32,6 +32,27 @@ function marquee(mass, f, centre) {
     }
     mass.loft(tip(0.089), tip(0.026), 3.86, 3.986, t.bronze, { cap: true });
   }
+  // The shallow hanging box is set well behind the curved fringe.
+  // Retain its bronze rails and framed returns with blank opal faces.
+  const l = centre - 3.78, r = centre + 3.78;
+  for (const u of [l + 0.18, centre, r - 0.18]) {
+    f.band(u - 0.046, u + 0.046, 3.08, 3.32, 1.86, t.bronze, 1.76);
+  }
+  f.band(l, r, 2.59, 3.09, 2.042, t.bronze, 1.58);
+  for (const y of [2.54, 3.068]) {
+    f.band(l - 0.08, r + 0.08, y, y + 0.066, 2.095, t.slate, 1.527);
+    f.band(l - 0.04, r + 0.04, y + 0.019, y + 0.042, 2.108, t.shop, 2.091);
+  }
+  for (const u of [l, centre, r]) {
+    f.band(u - 0.054, u + 0.054, 2.6, 3.07, 2.071, t.bronze, 1.558);
+  }
+  for (const [a, b] of [[l, centre], [centre, r]]) {
+    f.panel(a + 0.08, b - 0.08, 2.645, 3.029, t.cornice, 2.055, t.lintel);
+  }
+  for (const u of [l, r]) {
+    f.band(u - 0.071, u + 0.071, 2.645, 3.029, 1.986, t.cornice, 1.636);
+  }
+
   // Two chain stays land on the stone bosses above the bronze screen.
   for (const offset of [-3.18, 3.18]) {
     const x = centre + offset;
