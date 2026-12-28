@@ -290,7 +290,7 @@ export class CityChunks {
     const shadow = light ? light.shadow : source;
     const sun = shadow?.isDirectionalLightShadow ? shadow : null;
     const pass = {
-      camera, view, sun, viewRevision: 0, visibilityRevision: 0, cameraChangedAt: 0,
+      camera, view, sun, viewRevision: 0, visibilityRevision: 0, cameraChangedAt: 0, positionChangedAt: 0,
       isSunDraw(current, lightCamera) {
         return this.sun && current === this.camera && lightCamera === this.sun.camera;
       },
@@ -324,14 +324,16 @@ export class CityChunks {
       // Custom intersection tests can change without exposing their state.
       position.setFromMatrixPosition(camera.matrixWorld);
       const standard = casters?.intersectsBox === Frustum.prototype.intersectsBox;
-      const sameCamera = !viewChanged && position.equals(previousPosition);
+      const samePosition = position.equals(previousPosition);
+      const sameCamera = !viewChanged && samePosition;
       const sameSun = casters ? pass.matchesSun(casters) : previousSun === null;
       if (!sameCamera || !sameSun) {
         pass.visibilityRevision++;
-        if (!sameCamera) {
+        if (!samePosition) {
           previousPosition.copy(position);
-          pass.cameraChangedAt = pass.visibilityRevision;
+          pass.positionChangedAt = pass.visibilityRevision;
         }
+        if (!sameCamera) pass.cameraChangedAt = pass.visibilityRevision;
         if (!sameSun) {
           // The stamp belongs to this manager so replacement watchers cannot
           // inherit a different light's box results. Custom tests stay live.

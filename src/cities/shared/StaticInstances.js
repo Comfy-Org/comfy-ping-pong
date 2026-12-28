@@ -218,6 +218,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
     const y = lod?.includeHeight && Number.isFinite(position?.y) ? position.y : null;
     const clip = clipperFor(view), clipSun = clipperFor(shadow);
     const sunRevision = revision !== undefined && clipSun !== clipMask ? pass.sunRevision : undefined;
+    const fixedSunAndPosition = watched && sunRevision !== undefined && preparedRevision >= pass.positionChangedAt;
     let shadowOnly;
     for (const batch of batches) {
       const { mesh, colors, boxes, runs, blocks } = batch;
@@ -247,9 +248,12 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       // camera-visible, losing other casters cannot make the tier coarser.
       const reuseLOD = reusePrefix && batch.cameraCount > 0 &&
         (!batch.shadowSelectedLOD || batch.level === batch.coarsest);
-      let shadowSelectedLOD = false;
+      // Turning in place cannot remove a caster from an unchanged light.
+      // Start at its tier, but still let newly visible instances demand more detail.
+      let shadowSelectedLOD = fixedSunAndPosition && batch.shadowSelectedLOD && useShadow &&
+        batch.sunRevision === sunRevision && batch.totalCount > 0;
       let level = position ? batch.coarsest : 0;
-      if (level && reuseLOD) level = batch.level;
+      if (level && (reuseLOD || shadowSelectedLOD)) level = batch.level;
       let radius;
       let block, blockDistance = 0;
       let count = 0, casters = 0;

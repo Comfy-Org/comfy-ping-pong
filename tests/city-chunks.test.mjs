@@ -1783,6 +1783,51 @@ test('return hysteresis keeps searching past the nominal near boundary for close
   assert.equal(row.geometry, source);
 });
 
+test('a stationary shadow caster keeps its LOD across turns until the camera or light moves', () => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), chunks = new CityChunks(scene, []);
+  const source = panel(), row = new InstancedMesh(source, undefined, 3);
+  row.setMatrixAt(0, new Matrix4().makeTranslation(0, 0, -30));
+  row.setMatrixAt(1, new Matrix4().makeTranslation(0, 0, 7));
+  row.setMatrixAt(2, new Matrix4().makeTranslation(-6, 0, -5));
+  chunks.addStatic('row', row, {
+    cullInstances: 'perPass', instanceLOD: { midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3 },
+  });
+  const shadow = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-2, 2, 2, -2, -8, -6));
+  const stop = chunks.watch(scene, camera, shadow);
+  const { instances } = chunks.chunks.get('row'), update = instances.get(row);
+  let reads = 0;
+  instances.set(row, (view, sun, pos, pass) => {
+    update(view, sun, { x: pos.x, get z() { reads++; return pos.z; } }, pass);
+  });
+  const draw = (angle, z) => {
+    camera.position.z = z;
+    camera.rotation.y = angle;
+    camera.updateMatrixWorld();
+    reads = 0;
+    scene.onBeforeRender(null, scene, camera);
+    return reads;
+  };
+  assert.ok(draw(0, 0) > 0);
+  assert.equal(row.geometry, source);
+  assert.equal(draw(0.1, 0), 0);
+  assert.equal(draw(0.2, 0), 0);
+  assert.ok(draw(0.2, -5) > 0);
+  assert.equal(row.geometry, source, 'the outward boundary is inclusive');
+  draw(0.2, -5.01);
+  assert.notEqual(row.geometry, source);
+  draw(Math.PI / 2, -5.01);
+  assert.equal(row.geometry, source, 'a newly visible instance can still request finer detail');
+  draw(0.2, -5.01);
+  assert.notEqual(row.geometry, source, 'turning away releases the camera-selected tier');
+  draw(0, 0);
+  assert.equal(row.geometry, source, 'the caster reaches the return boundary');
+  shadow.setFromProjectionMatrix(new Matrix4().makeOrthographic(20, 24, 2, -2, -8, -6));
+  draw(0.1, 0);
+  assert.equal(row.count, 1);
+  assert.notEqual(row.geometry, source);
+  stop();
+});
+
 test('a fixed camera keeps its LOD until a shadow-only instance needs more detail', () => {
   const source = panel(), row = new InstancedMesh(source, undefined, 3);
   for (const [i, z] of [-15, 7, 40].entries()) row.setMatrixAt(i, new Matrix4().makeTranslation(0, 0, z));
