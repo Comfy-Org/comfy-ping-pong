@@ -170,10 +170,13 @@ body.touch .missions-hud.listing .mh-track { flex-wrap: nowrap; }
    rows that scrolls, for as long as the hint lasts, and not one with the hint written across a row of it. 72px is two
    rows, and the least of all.) */
 body.touch .missions-hud { --mh-least: min(200px, max(72px, calc(58vh - 110px - var(--mh-pad) - var(--mh-drop)))); }
-body.touch .mh-list { max-height: min(440px, var(--mh-foot), max(var(--mh-least), calc(58vh - 145px - var(--mh-drop)))); }
+body.touch .mh-list { max-height: min(440px, var(--mh-foot), var(--mh-under, 440px), max(var(--mh-least), calc(58vh - 145px - var(--mh-drop)))); }
 /* …and once it's gone (the first drag marks it done) the list has its room. A browser that can't ask whether it has
    keeps the list short, which is safe; and nothing of the game's own is touched: it's only looked at. */
-body.touch:has(.tc-coach.look.done) .mh-list { max-height: min(calc(62vh - var(--mh-drop)), 440px, var(--mh-foot)); }
+body.touch:has(.tc-coach.look.done) .mh-list { max-height: min(calc(62vh - var(--mh-drop)), 440px, var(--mh-foot), var(--mh-under, 440px)); }
+/* (--mh-under: over that button the game stacks its action pills, an "F" for whatever its prompt is offering, and they
+   come and go with where the walker stands. Hud.js measures them while the list is open and says here how tall the
+   list may be so as to stop above them. With no pill under the list it says nothing, and this is as it was.) */
 /* …and on a phone the open list is where a find is seen (its row is named and turns gold): a toast under it would be
    on that same hint, or off the bottom of a phone held sideways. It has its turn all the same, and is there if the list is shut. */
 body.touch .mh-list:not([hidden]) ~ .mh-toast { display: none; }

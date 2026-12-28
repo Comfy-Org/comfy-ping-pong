@@ -15,6 +15,12 @@ import { Finishes, pace, rerun, taken } from './finish.js';
  * up, the list opens at the row of what that toast was about, and that row is marked for as long
  * as the list stays open. Opened any other time it's the list from the top.
  *
+ * On a phone the game's own action pills (ui/TouchControls.js: an "F" for whatever its prompt is
+ * offering, this module's own Easter eggs among them) are stacked over the run button, and with the
+ * phone on its side that's where the open list ends. They aren't ours to move, they come and go
+ * with where the walker stands, and there may be several: so while the list is open it's measured
+ * against them, and stops above them (_under(), and --mh-under in missions.css).
+ *
  * It's a layer inside the game's own HUD (ui/HUD.js: `.hud`), so whatever puts that away puts
  * this away with it. And it's never on the stream: Missions.js doesn't make one there, show()
  * won't show one there, and missions.css hides one there, each without leaning on the others.
@@ -72,6 +78,9 @@ const NEW = { title: 'Somewhere new', note: 'The way to the nearest place not fo
 
 /** Under this much left on a clock (s), it's shown as running out. */
 const HURRY = 10;
+/** The open list stops this far (px) above the game's action pills on a phone, and is never told to be less than this tall for them: two rows. */
+const CLEAR = 8;
+const LEAST = 72;
 /** Seconds as a clock has them: 90 is 1:30. (Rounded up: 0:00 is when it's over.) */
 export const time = (seconds) => {
   const s = Math.max(0, Math.ceil(seconds));
@@ -227,6 +236,7 @@ export class Hud {
       } else if (now.left <= -GOING) this._now = null;
     }
     if (!this._now && this.queue.length) this._put(this.queue.shift());
+    if (!this.list.hidden) this._under();
   }
 
   /**
@@ -493,6 +503,29 @@ export class Hud {
 
   // ------------------------------------------------------------------ the list
 
+  /**
+   * How tall the open list may be so as to stop above the game's action pills, where they're under
+   * it: said to missions.css as --mh-under on the list, which takes the least of that and what it
+   * allows anyway. Nothing's said with the list shut, with no pill up, or with the pills somewhere
+   * the list isn't (beside it, or well below it on a phone held upright: the least of the two is
+   * then the list's own). Pills that start no lower than the list does aren't under it, and
+   * there's no stopping above them: the list is left as it is.
+   */
+  _under() {
+    let most = '';
+    if (!this.list.hidden) {
+      this._pills = this._pills?.isConnected ? this._pills : document.querySelector('.touch-ui .tc-actions');
+      if (this._pills?.childElementCount) {
+        const p = this._pills.getBoundingClientRect(), l = this.list.getBoundingClientRect();
+        if (p.height > 0 && p.left < l.right && p.right > l.left && p.top > l.top) most = `${Math.max(LEAST, Math.floor(p.top - CLEAR - l.top))}px`;
+      }
+    }
+    if (most === this._most) return;
+    this._most = most;
+    if (most) this.list.style.setProperty('--mh-under', most);
+    else this.list.style.removeProperty('--mh-under');
+  }
+
   open(on) {
     on = !!on && !this.el.hidden;
     if (this.list.hidden === !on) return;
@@ -502,6 +535,8 @@ export class Hud {
     this.chip.setAttribute('aria-expanded', String(on));
     // What a toast has just said is where the list opens, if it has a row for it: otherwise, from the top.
     this._marked = on && this._last && this._last.age <= RECENT ? this._last.id : null;
+    // (How tall it may be, before it's drawn and its place in it is found: not a frame later.)
+    this._under();
     if (!on) return;
     this._draw();
     const row = this.list.querySelector('.mh-row.latest');
@@ -647,6 +682,8 @@ export class Hud {
       toast: this._now && !this._now.going ? { kind: this._now.kind, kicker: this._now.kicker, title: this._now.title, note: this._now.note ?? '', pace: this._now.pace ?? null } : null,
       waiting: this.queue.length,
       open: !this.list.hidden,
+      // (How tall the open list's been told it may be, to stop above the game's action pills on a phone: px, or null.)
+      under: this._most ? parseFloat(this._most) : null,
       // (The row that's marked in the open list as what a toast last said: an entry's id.)
       latest: this.list.hidden ? null : (this.list.querySelector('.mh-row.latest')?.dataset.id ?? null),
       // (With everything found: what the open list says of it, first of all.)

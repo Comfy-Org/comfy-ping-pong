@@ -37,6 +37,8 @@
 //             the count starts below the map's credit, which is as far across the screen there as the count's corner
 //   short     that phone on its side (844 by 390): the hint to drag and the run button are both close under the
 //             count's corner there: the list stops short of the one while it's up, and of the other after
+//             (each of the three, at the pool's rim with the list open: the game's "F" pill comes up over the run
+//             button, and where that's under the list, the list stops above it)
 //   adapter   (against the dev server only) the start on San Francisco's pack, handed to the same code on
 //             San Francisco's own street: the one line its manifest would need, done by hand
 //
@@ -405,6 +407,8 @@ const layout = (page) =>
       view: { x: 0, y: 0, w: innerWidth, h: innerHeight }, chip: box('.mh-chip'), track: box('.mh-track'), toast: box('.mh-toast.show'), list: box('.mh-list'), map: box('.city-hud .so-map'), credit: box('.city-hud .so-credit'), more: box('.tc-more'), run: box('.tc-run'), stick: box('.tc-stick'),
       // (The game's hint to drag: there until the first drag, and in its place, unseen, after it.)
       hint: box('.tc-coach.look'), hinting: !!hint && !hint.classList.contains('done') && Number(getComputedStyle(hint).opacity) > 0,
+      // (The game's action pills, stacked over the run button: an "F" for what its prompt offers, when it offers anything.)
+      pills: box('.touch-ui .tc-actions'), offered: [...document.querySelectorAll('.touch-ui .tc-actions > *')].map((e) => e.textContent.trim()),
       open: game.missions.state.hud.open, line: game.missions.state.hud.track, pace: game.missions.state.hud.pace?.text ?? null, said: game.missions.state.hud.toast?.kicker ?? null,
       rows: list.querySelectorAll('.mh-row').length, more2: list.scrollHeight > list.clientHeight + 1, foot: !!last && last.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 1,
     };
@@ -2227,9 +2231,11 @@ if (only.includes('phone')) {
  * The count, a mission's line with a toast under it, and the list, on a phone of some size held some way: on the screen,
  * and clear of everything of the game's own that's there with them. `tag` names the part and its pictures, `kind` is the
  * phone (open()), `held` says it in a check's words, and `under` is for a phone so narrow that the map's credit comes
- * as far across as the count's corner: what's under the count has to start below it.
+ * as far across as the count's corner: what's under the count has to start below it. `meets` says whether the game's
+ * action pill comes up where the open list would be on this phone (it does on its side: the pill's over the run button,
+ * in the corner under the count's).
  */
-async function thumbs(tag, kind, held, { under = false } = {}) {
+async function thumbs(tag, kind, held, { under = false, meets = false } = {}) {
   const { context, page, said } = await open('?city=norfolk', kind);
   const got = await start(page, { tap: true });
   check(`[${tag}] you’re let in on Scope Plaza, ${held}`, got);
@@ -2278,6 +2284,32 @@ async function thumbs(tag, kind, held, { under = false } = {}) {
     await sleep(150);
     const foot = await boxes();
     check(`[${tag}] a first drag sees the hint off, and the list has its room: taller, still on the screen and clear of the map’s credit and the stick, and short of the run button where that’s under it; its last row can be scrolled to`, gone && !room.hinting && room.open && !!room.list && room.list.h >= short.list.h + 80 && within(room.list, room.view) && clear(room.list, room) && above(room) >= 6 && room.list.y === short.list.y && foot.foot && within(foot.list, foot.view), JSON.stringify({ gone, short: short.list, room: room.list, run: room.run, above: above(room), stick: room.stick, credit: room.credit, foot: foot.foot, beside }));
+    // At the pool's rim the pack's own Easter egg has the game offer F, which on a phone is a pill over the run button
+    // (ui/TouchControls.js). With the list open, and the phone on its side, that's where the list's last rows are. The
+    // pill isn't ours to move: the list stops above it for as long as it's there, and has its room back when it's gone.
+    await page.evaluate(() => ((l) => (l.scrollTop = 0))(document.querySelector('.mh-list')));
+    const stood = await page.evaluate(() => ((w) => [w.pos.x, w.pos.z])(game.players[game.localSide].walk));
+    const rim = await page.evaluate(() => game.missions.pack.entries.find((e) => e.id === 'wishing-pool').trigger.at);
+    await put(page, rim[0], rim[1], 600);
+    const offered = await page.waitForFunction(() => document.querySelector('.touch-ui .tc-actions')?.childElementCount > 0, null, { timeout: 8000 }).then(() => true, () => false);
+    await sleep(400);
+    const pilled = await boxes();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-${tag}-list-pill.png`) });
+    await put(page, stood[0], stood[1], 600);
+    await page.waitForFunction(() => !document.querySelector('.touch-ui .tc-actions')?.childElementCount, null, { timeout: 8000 }).catch(() => {});
+    await sleep(400);
+    const unpilled = await boxes();
+    /** Whether the pill's where the list was before it came up: across it, and not all below it. */
+    const met = !!pilled.pills && !!room.list && !apart(room.list, pilled.pills);
+    /** How far above the pill the list stops, where the pill's under the list at all (and no pill: nothing to stop above). */
+    const stops = !!pilled.pills && !!pilled.list && pilled.pills.x < pilled.list.x + pilled.list.w && pilled.pills.x + pilled.pills.w > pilled.list.x ? pilled.pills.y - (pilled.list.y + pilled.list.h) : Infinity;
+    check(
+      `[${tag}] the game offers F at the pool’s rim, as a pill over the run button; ${meets ? 'that’s where the open list ends on this phone, and the list stops above the pill while it’s there: shorter, still a list, and the pill whole and where the game put it' : 'that’s well below the open list on this phone, which is as it was'}; and the pill gone, the list has its room again`,
+      offered && pilled.offered.join() === 'Make a wish' && !!pilled.pills && within(pilled.pills, pilled.view) && pilled.open && !!pilled.list && met === meets && apart(pilled.list, pilled.pills) && stops >= 6 && pilled.list.h >= 72 && within(pilled.list, pilled.view) && clear(pilled.list, pilled) && (meets ? pilled.list.h < room.list.h : pilled.list.h === room.list.h) && pilled.list.y === room.list.y &&
+        // (Where the game put it: its foot 14px over the run button, its right edge with the button's.)
+        Math.abs(pilled.run.y - (pilled.pills.y + pilled.pills.h) - 14) <= 1 && Math.abs(pilled.pills.x + pilled.pills.w - (pilled.run.x + pilled.run.w)) <= 1 && !unpilled.pills && unpilled.list.h === room.list.h,
+      JSON.stringify({ offered: pilled.offered, pill: pilled.pills, list: pilled.list, was: room.list, met, stops, run: pilled.run, after: unpilled.list }),
+    );
     await page.tap('.mh-chip');
     await page.waitForFunction(() => !game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
     const back = await freeRace(page);
@@ -2287,12 +2319,12 @@ async function thumbs(tag, kind, held, { under = false } = {}) {
   await context.close();
 }
 
-if (only.includes('side')) await thumbs('side', 'landscape', 'with the phone on its side');
+if (only.includes('side')) await thumbs('side', 'landscape', 'with the phone on its side', { meets: true });
 // (An ordinary phone, upright: 390 by 844 is narrower than either way up the tests' own is held.)
 if (only.includes('small')) await thumbs('small', { w: 390, h: 844 }, 'on an ordinary phone held upright', { under: true });
 // (…and on its side: so short that the hint to drag is close under the count, and the run button, in the corner
 // under the count's, close under that.)
-if (only.includes('short')) await thumbs('short', { w: 844, h: 390 }, 'on an ordinary phone held on its side');
+if (only.includes('short')) await thumbs('short', { w: 844, h: 390 }, 'on an ordinary phone held on its side', { meets: true });
 
 await browser.close();
 done();
