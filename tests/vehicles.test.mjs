@@ -16,7 +16,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Box3, BufferGeometry, Color, Group, Matrix4, Mesh, MeshPhongMaterial, PerspectiveCamera, Raycaster, ShaderLib, Vector3 } from 'three';
+import { Box3, BufferGeometry, Color, DoubleSide, Group, Matrix4, Mesh, MeshPhongMaterial, PerspectiveCamera, Raycaster, ShaderLib, Vector3 } from 'three';
 import { CAR_KINDS, VEHICLE_DETAIL, loadCars, makeCar } from '../src/vehicles/Cars.js';
 import { ARCH_ROOM, BUS_TRIM, GREENHOUSE, HANDLE_CUP, KINDS, ROUNDING, SEQ, axles, backDoorFoot, backDoors, doorFoot, doorHandles, doorLines, doorTop, flapHalf, fuelDoor, lampStyle, lidLines, railed, roofLines, seamLines, sideMarkers, slideTrack, tailPlate, tumblehome } from '../src/vehicles/Kinds.js';
 import { TURNING, VehicleFinishes, mats, tyreTurning, vehiclePaint } from '../src/vehicles/Finishes.js';
@@ -2222,62 +2222,238 @@ test('each of the sensor car’s roof cameras stands off the wall of its rack: a
   }
 });
 
-// (A wing mirror is a lens over a silver backing, set in a dark gasket, and every kind has the same one. From the middle
-// distance the lens was 3 mm off the silver and the silver 1 mm off the gasket, as they are close to: less than the depth
-// buffer can tell apart there, where its steps are up to 8 mm.)
-test('a wing mirror’s lens stands off its silver, and the silver off its gasket, on every kind: from the middle distance by more than the depth buffer’s step', () => {
+/**
+ * A wing mirror among `meshes`, found by its silver on side `s`: the silver's corners and their middle, the way it looks, the
+ * ways across and up it, and half its width and height. The body's bend leans a mirror over, so its silver is a slanted
+ * face, wider from corner to corner than it is across. `at(u, v, back)` is a place by the silver's own sides: u and v are
+ * 1 at its edges, and `back` is metres behind it, into the case. `place` is the other way about.
+ */
+function mirrorOn(meshes, s, mirror) {
+  const corners = [];
+  for (const p of meshes.filter((mesh) => mesh.geometry.attributes.color).flatMap((mesh) => tinted(mesh, '#889aa3').map((q) => q.applyMatrix4(mesh.matrixWorld)))) {
+    if (p.x * s > 0 && !corners.some((q) => q.distanceTo(p) < 1e-5)) corners.push(p);
+  }
+  assert.equal(corners.length, 4, `${mirror}: ${corners.length} corners of silver`);
+  const middle = corners.reduce((sum, p) => sum.clone().add(p), new Vector3()).divideScalar(4);
+  // (The body's bend leaves it a hair off flat: the way it looks is taken over every three of its corners.)
+  const out = new Vector3();
+  for (const [i, j, k] of [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]) {
+    const square = corners[j].clone().sub(corners[i]).cross(corners[k].clone().sub(corners[i]));
+    out.addScaledVector(square, square.z > 0 ? -1 : 1);
+  }
+  out.normalize();
+  assert.ok(out.z < -0.9, `${mirror}: it looks along ${out.toArray().map((v) => v.toFixed(2))}`);
+  const warp = Math.max(...corners.map((p) => Math.abs(p.clone().sub(middle).dot(out))));
+  assert.ok(warp < 5e-4, `${mirror}: its silver is ${(warp * 1000).toFixed(2)} mm off flat`);
+  const up = new Vector3(0, 1, 0), along = new Vector3().crossVectors(up, out).normalize();
+  const reach = (axis) => Math.max(...corners.map((p) => Math.abs(p.clone().sub(middle).dot(axis))));
+  // Half of the silver across, along its top and bottom, and half of it up, along its lean.
+  const [a, b, c, d] = [...corners].sort((p, q) => p.y - q.y || 0), low = [a, b].sort((p, q) => p.dot(along) - q.dot(along)), top = [c, d].sort((p, q) => p.dot(along) - q.dot(along));
+  const e1 = top[1].clone().sub(top[0]).add(low[1]).sub(low[0]).multiplyScalar(0.25), e2 = top[0].clone().add(top[1]).sub(low[0]).sub(low[1]).multiplyScalar(0.25);
+  const at = (u, v, back = 0) => middle.clone().addScaledVector(e1, u).addScaledVector(e2, v).addScaledVector(out, -back);
+  const place = (p) => {
+    const from = p.clone().sub(middle), back = -from.dot(out), flat = from.addScaledVector(out, back);
+    const [m11, m12, m22, r1, r2] = [e1.dot(e1), e1.dot(e2), e2.dot(e2), flat.dot(e1), flat.dot(e2)], det = m11 * m22 - m12 * m12;
+    return { u: (r1 * m22 - r2 * m12) / det, v: (r2 * m11 - r1 * m12) / det, back };
+  };
+  return { corners, middle, out, up, along, wide: reach(along), high: reach(up), at, place };
+}
+
+// (A wing mirror is a lens over a silver backing, set in a dark gasket in the back of its case, and every kind has the same
+// one. Close to, the lens is 3 mm off the silver, the silver 1 mm off the gasket's face, and the case's back 12 mm behind
+// that. From the middle distance the depth buffer's steps are up to 9 mm. The three stood 12 mm apart there, and still the
+// gasket showed through the silver at single distances. So from there the silver is let into the gasket's face, the case
+// has no back behind it, and the lens stands 24 mm off it.)
+test('a wing mirror’s lens stands off its silver on every kind: close to, the silver stands off its gasket, and from the middle distance it is let into the gasket’s face with nothing close behind it', () => {
   const ray = new Raycaster();
   const same = (hit, color) => {
     const c = hit.object.geometry.attributes.color, want = new Color(color), i = hit.face.a;
     return Boolean(c) && Math.abs(c.getX(i) - want.r) < 1e-3 && Math.abs(c.getY(i) - want.g) < 1e-3 && Math.abs(c.getZ(i) - want.b) < 1e-3;
   };
-  const silver = '#889aa3', gasket = '#141516';
+  const silver = '#889aa3', gasket = '#141516', mm = (d) => `${(d * 1000).toFixed(2)} mm`;
   for (const kind of CAR_KINDS) {
     const car = makeCar(0, { kind });
     car.obj.updateMatrixWorld(true);
     for (const level of [0, 1]) {
-      // The lens is this far off the silver at the least, and the silver this far off the gasket. (Close to they are 3 mm
-      // and 1 mm apart, and from the middle distance 12 mm each.)
-      const [lens, backing] = [[0.002, 0.0007], [0.01, 0.01]][level];
+      // The lens is this far off the silver at the least. (Close to it is 3 mm off, and from the middle distance 24 mm.)
+      const lens = [0.002, 0.02][level];
       const all = drawn(car, level).filter((mesh) => mesh.name);
       for (const s of [-1, 1]) {
-        // A mirror is found by its silver: the corners of it on this side, the middle of them, and the way it looks.
-        const corners = all.filter((mesh) => mesh.geometry.attributes.color).flatMap((mesh) => tinted(mesh, silver).map((p) => p.applyMatrix4(mesh.matrixWorld))).filter((p) => p.x * s > 0);
+        // A mirror is found by its silver.
         const mirror = `${kind}, level ${level}, side ${s}`;
-        assert.ok(corners.length >= 4, `${mirror}: ${corners.length} corners of silver`);
-        const middle = corners.reduce((sum, p) => sum.add(p), new Vector3()).divideScalar(corners.length);
-        let out = null;
-        for (let i = 1; i < corners.length && !out; i++) for (let j = i + 1; j < corners.length && !out; j++) {
-          const across = corners[i].clone().sub(corners[0]).cross(corners[j].clone().sub(corners[0]));
-          if (across.length() > 1e-4) out = across.normalize();
-        }
-        if (out.z > 0) out.negate();
-        assert.ok(out.z < -0.9, `${mirror}: it looks along ${out.toArray().map((v) => v.toFixed(2))}`);
-        const up = new Vector3(0, 1, 0), along = new Vector3().crossVectors(up, out).normalize();
-        const reach = (axis) => Math.max(...corners.map((p) => Math.abs(p.clone().sub(middle).dot(axis))));
-        const wide = reach(along), high = reach(up);
+        const { corners, middle, out, up, along, wide, high } = mirrorOn(all, s, mirror);
         // (Only what is by the mirror is looked through.)
         const near = all.map((mesh) => {
           const here = middle.clone().applyMatrix4(mesh.matrixWorld.clone().invert());
           return facesOf(mesh, (points) => points.some((p) => p.distanceTo(here) < 0.4));
         });
+        // What is met looking straight at the face from behind the vehicle, nearest first.
+        const look = (from) => {
+          ray.set(from.clone().addScaledVector(out, 0.3), out.clone().negate());
+          ray.far = 0.45;
+          return ray.intersectObjects(near, false);
+        };
+        const across = (a, b) => middle.clone().addScaledVector(along, a).addScaledVector(up, b);
         // The places are the middle of the face. (Its layers are apart, so by an edge one of them is seen past another's;
         // and the body's bend makes a slanted face of it, wider from corner to corner than it is across.)
         let places = 0;
         for (let a = -wide + 0.035; a < wide - 0.03; a += 0.015) for (let b = -high + 0.02; b < high - 0.015; b += 0.015) {
-          ray.set(middle.clone().addScaledVector(along, a).addScaledVector(up, b).addScaledVector(out, 0.3), out.clone().negate());
-          ray.far = 0.45;
-          const hits = ray.intersectObjects(near, false), i = hits.findIndex((hit) => same(hit, silver)), at = `${mirror}, ${a.toFixed(3)} across and ${b.toFixed(3)} up`;
+          const hits = look(across(a, b)), i = hits.findIndex((hit) => same(hit, silver)), at = `${mirror}, ${a.toFixed(3)} across and ${b.toFixed(3)} up`;
           assert.ok(i >= 0, `${at}: no silver`);
-          // The lens is the last thing before the silver, and the gasket the first thing behind it.
+          // The lens is the last thing before the silver.
           const [before, behind] = [hits[i - 1], hits[i + 1]];
           assert.ok(before && before.object.name.split(':')[0] === 'glass', `${at}: ${before?.object.name} is before the silver`);
-          assert.ok(behind && same(behind, gasket), `${at}: ${behind?.object.name} is behind the silver`);
-          assert.ok(hits[i].distance - before.distance > lens, `${at}: the lens is ${((hits[i].distance - before.distance) * 1000).toFixed(2)} mm off the silver`);
-          assert.ok(behind.distance - hits[i].distance > backing, `${at}: the silver is ${((behind.distance - hits[i].distance) * 1000).toFixed(2)} mm off the gasket`);
+          assert.ok(hits[i].distance - before.distance > lens, `${at}: the lens is ${mm(hits[i].distance - before.distance)} off the silver`);
+          if (level) {
+            // From the middle distance the case is open behind it: what is next is inside the case, well back.
+            assert.ok(!behind || behind.distance - hits[i].distance > 0.03, `${at}: ${behind?.object.name} is ${mm(behind?.distance - hits[i].distance)} behind the silver`);
+          } else {
+            // Close to, the gasket is the first thing behind it, and the case's back is behind the gasket.
+            assert.ok(behind && same(behind, gasket), `${at}: ${behind?.object.name} is behind the silver`);
+            assert.ok(behind.distance - hits[i].distance > 0.0007, `${at}: the silver is ${mm(behind.distance - hits[i].distance)} off the gasket`);
+            const back = hits[i + 2]?.distance - hits[i].distance;
+            assert.ok(back > 0.011 && back < 0.03, `${at}: the case’s back is ${mm(back)} behind the silver`);
+          }
           places++;
         }
         assert.ok(places > 20, `${mirror}: ${places} places`);
+        // From the middle distance nothing is close behind the silver out to its edges either. (Behind its corners is the
+        // case's shoulder, 22 mm back.)
+        let edges = 0;
+        if (level) for (let a = -wide + 0.004; a < wide - 0.003; a += 0.008) for (let b = -high + 0.004; b < high - 0.003; b += 0.008) {
+          const hits = look(across(a, b)), i = hits.findIndex((hit) => same(hit, silver));
+          if (i < 0) continue;
+          const behind = hits[i + 1];
+          assert.ok(!behind || behind.distance - hits[i].distance > 0.02, `${mirror}, ${a.toFixed(3)} across and ${b.toFixed(3)} up: ${behind?.object.name} is ${mm(behind?.distance - hits[i].distance)} behind the silver`);
+          edges++;
+        }
+        assert.ok(!level || edges > 4 * places, `${mirror}: ${edges} places out to the edges`);
+        // The gasket is a frame round the silver: just past the middle of each side of it, the gasket's face is the first
+        // thing that is not the lens. Close to that face is 1 mm behind the silver, and from the middle distance level with it.
+        for (const [axis, sign] of [[along, -1], [along, 1], [up, -1], [up, 1]]) {
+          const [p, q] = [...corners].sort((m, n) => sign * (n.clone().sub(middle).dot(axis) - m.clone().sub(middle).dot(axis)));
+          const half = p.clone().add(q).multiplyScalar(0.5), away = new Vector3().crossVectors(out, q.clone().sub(p)).normalize();
+          if (away.dot(half.clone().sub(middle)) < 0) away.negate();
+          const first = look(half.addScaledVector(away, 0.0007)).find((hit) => hit.object.name.split(':')[0] !== 'glass');
+          const at = `${mirror}, past the silver’s side ${sign} ${axis === up ? 'up' : 'across'}`;
+          assert.ok(first && same(first, gasket), `${at}: ${first?.object.name} is seen, and it is not the gasket`);
+          const back = first.distance - 0.3;
+          assert.ok(level ? Math.abs(back) < 1e-4 : back > 0.0007 && back < 0.0013, `${at}: the gasket’s face is ${mm(back)} behind the silver`);
+        }
+      }
+    }
+  }
+});
+
+/** The faces of a mesh from `facesOf` that are joined, corner to corner, to the one a ray met at `hit`: one part of it, as a mesh in the same place. */
+function partAt(hit) {
+  const mesh = hit.object, { position, color } = mesh.geometry.attributes, index = mesh.geometry.index.array;
+  const corner = (i) => `${Math.round(position.getX(i) * 1e6)},${Math.round(position.getY(i) * 1e6)},${Math.round(position.getZ(i) * 1e6)}`;
+  const round = new Map();
+  for (let i = 0; i < index.length; i++) {
+    const key = corner(index[i]);
+    if (!round.has(key)) round.set(key, []);
+    round.get(key).push(Math.floor(i / 3));
+  }
+  const faces = new Set([hit.faceIndex]), todo = [hit.faceIndex];
+  while (todo.length) {
+    const face = todo.pop();
+    for (let j = 0; j < 3; j++) for (const next of round.get(corner(index[face * 3 + j]))) {
+      if (!faces.has(next)) { faces.add(next); todo.push(next); }
+    }
+  }
+  const part = new BufferGeometry().setAttribute('position', position);
+  if (color) part.setAttribute('color', color);
+  const there = new Mesh(part.setIndex([...faces].flatMap((face) => [index[face * 3], index[face * 3 + 1], index[face * 3 + 2]])), mesh.material);
+  there.name = mesh.name;
+  there.matrixWorld.copy(mesh.matrixWorld);
+  there.userData = { of: mesh, faces };
+  return there;
+}
+
+// (From the middle distance a mirror's case has no back behind its silver. What is left of the back is a wall under its
+// rim, which ends inside the gasket: so nothing is seen into the case, and from in front and from its sides it is the
+// case it is close to. Only under the rim, in the slot the gasket overhangs, the wall is not the back it stands for.)
+test('from the middle distance a wing mirror’s case is the case it is close to, from in front and from its sides, and is closed behind', () => {
+  const ray = new Raycaster(), rad = Math.PI / 180, bothSides = new MeshPhongMaterial({ side: DoubleSide });
+  const same = (hit, color) => {
+    const c = hit.object.geometry.attributes.color, want = new Color(color), i = hit.face.a;
+    return Boolean(c) && Math.abs(c.getX(i) - want.r) < 1e-3 && Math.abs(c.getY(i) - want.g) < 1e-3 && Math.abs(c.getZ(i) - want.b) < 1e-3;
+  };
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], car = makeCar(0, { kind });
+    car.obj.updateMatrixWorld(true);
+    for (const s of [-1, 1]) {
+      const [close, mid] = [0, 1].map((level) => {
+        const all = drawn(car, level).filter((mesh) => mesh.name), which = `${kind}, level ${level}, side ${s}`;
+        const mirror = mirrorOn(all, s, which);
+        const near = all.filter((mesh) => ['paint', 'trim'].includes(mesh.name.split(':')[0])).map((mesh) => {
+          const here = mirror.middle.clone().applyMatrix4(mesh.matrixWorld.clone().invert());
+          return facesOf(mesh, (points) => points.every((p) => p.distanceTo(here) < 0.35));
+        });
+        // The mirror's own parts, each found by a look at it: its case from in front, and from behind its silver and, just
+        // past the silver's side, its gasket. (Not its arm, nor the body's panels.) A car's case is in its paint, and a tall
+        // vehicle's is dark trim.
+        const parts = [];
+        for (const [name, from, back, is] of [
+          ['case', mirror.at(0, 0, 0.5), 1, (hit) => (k.bus || k.van || k.box ? same(hit, '#24282b') : hit.object.name.split(':')[0] === 'paint')],
+          ['silver', mirror.at(0, 0, -0.3), -1, (hit) => same(hit, '#889aa3')],
+          ['gasket', mirror.at(1.01, 0, -0.3), -1, (hit) => same(hit, '#141516')],
+        ]) {
+          ray.set(from, mirror.out.clone().multiplyScalar(back));
+          ray.far = 0.6;
+          const first = ray.intersectObjects(near, false)[0];
+          assert.ok(first && is(first), `${which}: looking for its ${name}, ${first?.object.name} is met`);
+          if (!parts.some((part) => part.userData.of === first.object && part.userData.faces.has(first.faceIndex))) parts.push(partAt(first));
+        }
+        return { ...mirror, parts };
+      });
+      const { out, along, at } = mid, rise = new Vector3().crossVectors(out, along), mirror = `${kind}, side ${s}`;
+      // A way to look: `turn` round the mirror's face, and `tilt` from edge on (0) to straight at the face from behind (90) or at the case from in front (-90).
+      const way = (turn, tilt) => along.clone().multiplyScalar(Math.cos(turn * rad)).addScaledVector(rise, Math.sin(turn * rad)).multiplyScalar(Math.cos(tilt * rad)).addScaledVector(out, -Math.sin(tilt * rad)).normalize();
+
+      // The same case. Through places all over it, from in front and from every side, the first thing met is where it is close
+      // to. (A look that goes in under the rim, less than 34 mm ahead of the silver, meets the wall or what it hid: within
+      // 12 mm of what was met there close to.)
+      const ahead = (hit) => mid.place(hit.point).back;
+      let met = 0, under = 0;
+      for (const x of [-0.9, 0, 0.9]) for (const y of [-0.9, 0, 0.9]) for (const z of [-0.9, 0, 0.9]) {
+        const through = at(x / 0.82, y / 0.76, 0.084 + z * 0.085);
+        for (const tilt of [-90, -60, -30, 0]) for (let turn = 0; turn < (tilt === -90 ? 1 : 360); turn += 45) {
+          const d = way(turn, tilt);
+          ray.set(through.clone().addScaledVector(d, -0.4), d);
+          ray.far = 0.8;
+          const [was, is] = [close, mid].map((level) => ray.intersectObjects(level.parts, false)[0]);
+          if (!was && !is) continue;
+          const seen = (hit) => (hit ? `${hit.object.name} at ${(hit.distance * 1000).toFixed(2)} mm, ${(ahead(hit) * 1000).toFixed(1)} mm ahead of the silver` : 'nothing');
+          const look = `${mirror}, looking ${turn} round and ${tilt} tilted through ${[x, y, z]}: ${seen(was)} close to, ${seen(is)} from the middle distance`;
+          assert.ok(was && is, look);
+          if (Math.abs(was.distance - is.distance) < 1e-5) { met++; continue; }
+          assert.ok(ahead(was) < 0.034 && ahead(is) < 0.034 && Math.abs(was.distance - is.distance) < 0.012, look);
+          under++;
+        }
+      }
+      assert.ok(met > 300 && under < 5, `${mirror}: ${met} looks met the same, and ${under} went in under the rim`);
+
+      // Closed. Towards places inside the case, level with the gap between the gasket's back and the case's rim, from behind
+      // and from every side: the first thing met shows its outside. (Its inside would be the case seen into.)
+      const solid = mid.parts.map((part) => {
+        const whole = new Mesh(part.geometry, bothSides);
+        whole.name = part.name;
+        whole.matrixWorld.copy(part.matrixWorld);
+        return whole;
+      });
+      for (const x of [-0.75, 0, 0.75]) for (const y of [-0.6, 0.6]) for (const back of [0.0245, 0.026]) {
+        const within = at(x, y, back);
+        for (let turn = 0; turn < 360; turn += 20) for (const tilt of [-20, -8, -3, 0, 3, 8, 20, 50, 90]) {
+          const d = way(turn, tilt);
+          ray.set(within.clone().addScaledVector(d, -1), d);
+          ray.far = 1.3;
+          const first = ray.intersectObjects(solid, false)[0];
+          const look = `${mirror}, looking ${turn} round and ${tilt} tilted at ${[x, y]}, ${back * 1000} mm into the case`;
+          assert.ok(first, `${look}: nothing is met`);
+          assert.ok(first.face.normal.clone().transformDirection(first.object.matrixWorld).dot(d) < 0, `${look}: the inside of ${first.object.name} is seen, ${(first.distance * 1000).toFixed(1)} mm off`);
+        }
       }
     }
   }
