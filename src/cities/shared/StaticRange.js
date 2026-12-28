@@ -353,9 +353,11 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
         // A single surviving range isn't tested again by the reverse search.
         if (hi === lo + 1) lastInView = firstInView;
       }
-      // If the camera missed both ends, the light admitted them both.
-      // Save the full span for trim(), which still checks the live planes.
-      if (hi > lo + 1 && firstInView === false && lastInView === false && watched.sunRevision !== undefined) {
+      // An empty union also proves the light missed every range. No shadow
+      // draw will run to save that result. Otherwise the light owns the
+      // full span when the camera missed both ends.
+      const shadowEnds = hi > lo + 1 && firstInView === false && lastInView === false;
+      if ((lo === hi || shadowEnds) && watched?.sunRevision !== undefined) {
         sunLo = lo;
         sunHi = hi;
         sunRevision = watched.sunRevision;

@@ -4034,6 +4034,37 @@ test('shadow draws reuse both endpoints admitted only by the light until its pla
   stop();
 });
 
+test('an empty union proves a shadow miss across camera moves until the light changes', t => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const chunks = new CityChunks(scene, []);
+  const wall = new Mesh(wallRuns());
+  wall.castShadow = light.castShadow = true;
+  chunks.addStatic('wall', wall, { cullRanges: true });
+  const stop = chunks.watch(scene, camera, light);
+  aimSun(light, -20);
+  const plane = t.mock.method(light.shadow.getFrustum().planes[0], 'distanceToPoint');
+  const draw = (x, count) => {
+    camera.position.set(x, 0, 5);
+    camera.updateMatrixWorld();
+    const before = plane.mock.callCount();
+    scene.onBeforeRender(null, scene, camera);
+    assert.equal(wall.geometry.drawRange.count, count);
+    assert.equal(wall.visible, count > 0);
+    return plane.mock.callCount() - before;
+  };
+  // The chunk spans this gap, but neither wall is visible.
+  assert.ok(draw(5, 0) > 0);
+  assert.equal(draw(6, 0), 0);
+  assert.equal(draw(10, 3), 0);
+  wall.onBeforeShadow(null, wall, camera, light.shadow.camera);
+  assert.equal(wall.geometry.drawRange.count, 0);
+  wall.onAfterShadow(null, wall, camera, light.shadow.camera);
+  assert.equal(wall.geometry.drawRange.count, 3);
+  aimSun(light, 0);
+  assert.ok(draw(10, 512 * 3 + 3) > 0);
+  stop();
+});
+
 test('camera moves only search outside the saved shadow span when forming the union', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
