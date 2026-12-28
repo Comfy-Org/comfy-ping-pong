@@ -1,0 +1,71 @@
+import { FRONTAGE as t } from '../materials.js';
+import { bar } from './NorthTrim.js';
+
+// Both short ends of the workshop share a shallow pitch. The rake
+// follows the existing ridge and ends behind the projecting coping.
+export function endGable(mass, f, top) {
+  const { length, band, panel } = f, x = length / 2;
+  for (const u of [0, length]) {
+    bar(mass, f, u, top, x, top + 1.21, 0.116, 0.169, t.slate);
+    bar(mass, f, u, top - 0.11, x, top + 1.1, 0.095, 0.128, t.precast);
+  }
+  band(x - 0.691, x + 0.691, top + 0.195, top + 0.775, 0.119, t.precast);
+  panel(x - 0.613, x + 0.613, top + 0.26, top + 0.71, t.recess, 0.125);
+  for (let j = 0; j < 4; j++) {
+    const y = top + 0.285 + j * 0.105;
+    band(x - 0.605, x + 0.605, y, y + 0.046, 0.19, t.bronze, 0.116);
+  }
+  band(x - 0.745, x + 0.745, top + 0.136, top + 0.211, 0.204, t.lintel);
+}
+
+// Stitch the canvas from the wall flashing down to the folded valance.
+// The two stays bear on the jambs above the clear opening.
+function awning(mass, { band, rect }, l, r, high) {
+  const y = high - 0.29;
+  band(l - 0.17, r + 0.17, high + 0.35, high + 0.407, 0.205, t.silver);
+  band(l - 0.16, r + 0.16, y - 0.184, y - 0.147, 1.245, t.lintel, 1.213);
+  for (let j = 1; j < 6; j++) {
+    const u = l - 0.16 + j * (r - l + 0.32) / 6;
+    const fold = d => rect(u - 0.012, u + 0.012, d, d - 0.04);
+    mass.loft(fold(1.251), fold(0.161), y, high + 0.36, t.slate);
+  }
+  for (const u of [l, r]) {
+    const arm = d => rect(u - 0.029, u + 0.029, d, d - 0.067);
+    mass.loft(arm(0.16), arm(1.136), y - 0.264, y - 0.054, t.bronze);
+    band(u - 0.05, u + 0.05, y - 0.071, y, 1.19, t.bronze, 0.082);
+  }
+}
+
+// The smaller shop doors have narrower kick plates and separately
+// glazed sidelights. Fit the rail heights to the low shop as well.
+export function shopJoinery(mass, f, l, r, high, frame, panes, entry) {
+  const { band, panel } = f, x = (l + r) / 2;
+  const rail = high - 0.69;
+  for (let j = 1; j < panes; j++) {
+    const u = l + j * (r - l) / panes;
+    band(u - 0.033, u + 0.033, rail + 0.13, high, 0.143, frame);
+  }
+  if (!entry) {
+    panel(l, r, rail - 0.472, rail - 0.427, frame, 0.116);
+    for (let j = 0; j < panes; j++) {
+      const u = l + (j + 0.5) * (r - l) / panes;
+      panel(u - 0.02, u + 0.02, rail - 0.427, rail, frame, 0.124);
+    }
+    return;
+  }
+  awning(mass, f, l, r, high);
+  for (const s of [-1, 1]) {
+    const leaf = x + s * 0.485, jamb = x + s * 0.97;
+    const a = s < 0 ? l : jamb, b = s < 0 ? jamb : r;
+    band(leaf - 0.433, leaf + 0.433, 0.96, 1.045, 0.138, frame);
+    panel(leaf - 0.419, leaf + 0.419, 0.109, 0.258, t.silver, 0.132);
+    band(a, b, 0.09, 0.48, 0.147, frame);
+    panel(a + 0.093, b - 0.093, 0.163, 0.401, t.recess, 0.16);
+    band(a, b, 0.453, 0.543, 0.194, t.precast);
+    band(a, b, 0.96, 1.045, 0.135, frame);
+    band(jamb - 0.046, jamb + 0.046, high - 0.83, rail, 0.143, frame);
+    const pier = s < 0 ? l - 0.074 : r + 0.074;
+    band(pier - 0.068, pier + 0.068, 1.62, 2.19, 0.239, frame, 0.163);
+    panel(pier - 0.044, pier + 0.044, 1.69, 2.12, t.shop, 0.247, t.lintel);
+  }
+}

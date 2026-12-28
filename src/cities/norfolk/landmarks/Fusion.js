@@ -223,12 +223,23 @@ export function fusionFront(mass, glass, f, edge, top) {
       }
     } else {
       band(l, r, sill - 0.17, sill, 0.21, t.slate);
-      panel(l, r, 2.54, 2.64, t.tires, 0.117);
-      if (edge !== 5) {
+      if (edge === 5) panel(l, r, 2.54, 2.64, t.tires, 0.117);
+      else {
         // A low concrete base and deep charcoal jambs below the frames.
         band(a, b, 0, 0.43, 0.23, t.cornice);
         for (const u of [l, r]) band(u - 0.092, u + 0.092, 0.43, podium - 0.22, 0.208, t.tires);
         for (const u of [l, (l + r) / 2, r]) panel(u - 0.012, u + 0.012, 0, 0.43, t.roofs[1], 0.238);
+        // Recessed spandrel panels below the four shop lights. A
+        // continuous flashing covers the joint with the concrete base.
+        const pane = (r - l) / 4;
+        for (let k = 0; k < 4; k++) {
+          const u = l + k * pane;
+          panel(u + 0.083, u + pane - 0.083, 0.497, sill - 0.212, t.slate, 0.118, t.roofs[1]);
+          if (k) band(u - 0.034, u + 0.034, 0.43, podium - 0.52, 0.139, t.tires);
+        }
+        band(l, r, 0.43, 0.481, 0.243, t.slate);
+        band(l, r, 2.54, 2.64, 0.151, t.tires, 0.109);
+        band(l, r, podium - 0.52, podium - 0.445, 0.189, t.slate);
       }
     }
     if (porch) {

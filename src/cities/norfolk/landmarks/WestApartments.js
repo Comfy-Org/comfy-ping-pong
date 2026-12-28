@@ -12,6 +12,19 @@ export function dukeBay(f, a, b, dy, half, central, street) {
     band(l, r, 0.17, top - 0.11, 0.24, t.lintel);
     const edge = s < 0 ? r : l;
     band(edge - 0.04, edge + 0.04, 0.22, top - 0.18, 0.31, t.precast);
+    // Stop the base short of the outside corner where the walk
+    // meets the wall. The brow lights flank the wider central bay.
+    if (street) {
+      const start = Math.max(l, 0.48);
+      band(start, r, 0.04, 0.347, 0.282, t.stone);
+      band(start, r, 0.347, 0.398, 0.304, t.precast);
+      if (central) {
+        const u = edge + s * 0.36;
+        band(u - 0.086, u + 0.086, 2.45, 2.936, 0.37, t.bronze, 0.22);
+        band(u - 0.112, u + 0.112, 2.877, 2.96, 0.416, t.bronze, 0.232);
+        panel(u - 0.057, u + 0.057, 2.497, 2.831, t.lintel, 0.377, t.shop);
+      }
+    }
     for (let k = 1; k < 5; k++) {
       const y = k * dy;
       panel(l, r, y, y + 0.026, t.cornice, 0.246);

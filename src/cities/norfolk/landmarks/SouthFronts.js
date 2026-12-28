@@ -1,4 +1,5 @@
 import { curvedBands, curvedDisplay, shopHead, shutter } from './BoulevardShops.js';
+import { endGable, shopJoinery } from './BoulevardTrim.js';
 import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
 import { canopy, face, lights, sash, windowBay } from './StreetFront.js';
@@ -132,6 +133,9 @@ function storefront(mass, glass, f, top, id, main) {
     const panes = Math.max(2, Math.round((r - l) / 1.26));
     if (southBay(f, x, pitch / 2)) {
       display(mass, f, id, l, r, high, frame, panes, entry);
+      if ([407403049, 407403058, 407402639, 407401841].includes(id)) {
+        shopJoinery(mass, f, l, r, high, frame, panes, entry);
+      }
       if ([407401734, 407402631, 407402634, 407402789, 407401767, 407402639, 407401841].includes(id)) {
         shopHead(mass, f, x, pitch, top, id, entry);
       }
@@ -176,7 +180,7 @@ function workshop(mass, f, top, doors, id) {
       if (southBay(f, x, half + 0.18)) {
         loadingBay(f, x, half, h);
         if (id === 407402631) workshopHood(mass, f, x, half, h);
-        if (id === 407402631 || id === 407402634) shutter(f, x, half, h);
+        if ([407402631, 407402634, 407403049, 407401767].includes(id)) shutter(f, x, half, h);
       }
       panel(x - half, x + half, 0.03, h, bronze, 0.06);
       panel(x - half + 0.12, x + half - 0.12, 0.06, h - 0.12, cornice, 0.08);
@@ -226,6 +230,7 @@ export function southFronts(mass, glass, ring, id, top, row) {
     if (row) return rowWall(mass, glass, detail, i, top, id + i);
     const f = id === 407401734 ? { ...detail.wall, band: curvedBands(mass, runs, i) } : detail.wall;
     const { length: w, band } = f;
+    if (id === 407403049 && (i === 0 || i === 2)) endGable(mass, f, top);
     if (id === 407401734) {
       curvedCourse(f);
       curvedDisplay(glass, f, i);
