@@ -1263,6 +1263,37 @@ test('crossing runs reuse shadow hits and misses by source instance across camer
   }
 });
 
+test('a fixed camera skips shadow tests for a clipped but fully submitted run after a gap', () => {
+  const row = new InstancedMesh(new BoxGeometry(), undefined, 25);
+  // The first run is offscreen, the second straddles the left plane,
+  // and the third has one caster missing from the camera list.
+  for (let i = 0; i < row.count; i++) {
+    row.setMatrixAt(i, new Matrix4().makeTranslation(i < 8 ? 40 : i === 16 ? 20 : 0, 0, -5));
+  }
+  const update = staticInstances(row, null, true);
+  const view = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(0, 2, 2, -2, 1, 10));
+  const pass = { view, visibilityRevision: 1, cameraChangedAt: 1 };
+  const sun = new Box3(new Vector3(39, -1, -6), new Vector3(41, 1, -4));
+  update(view, sun, at(0), pass);
+  assert.equal(row.count, 24);
+  sun.translate(new Vector3(-20, 0, 0));
+  const tested = [];
+  sun.intersectsBox = box => {
+    tested.push(box.max.x);
+    return Box3.prototype.intersectsBox.call(sun, box);
+  };
+  pass.visibilityRevision++;
+  update(view, sun, at(0), pass);
+  assert.ok(!tested.includes(0.5), 'all eight clipped posts are already in the camera list');
+  assert.equal(row.count, 17);
+  assert.equal(row.instanceMatrix.getComponent(16, 12), 20, 'keep the missing post in the shadow tail');
+  view.setFromProjectionMatrix(new Matrix4().makeOrthographic(39, 41, 2, -2, 1, 10));
+  pass.cameraChangedAt = ++pass.visibilityRevision;
+  update(view, sun, at(40), pass);
+  assert.equal(row.count, 9, 'a camera cut invalidates the full run');
+  assert.equal(row.instanceMatrix.getComponent(8, 12), 20);
+});
+
 test('moving sun skips resolved instance planes independently of the camera', () => {
   const chunks = new CityChunks(new Group(), []);
   const posts = new InstancedMesh(new BoxGeometry(), undefined, 131);

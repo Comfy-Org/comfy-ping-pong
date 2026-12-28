@@ -332,6 +332,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         if (mask < 0) cameraHint = -mask;
         if (sunMask < 0 && mask !== 0) sunHint = -sunMask;
         if (mask < 0 && sunMask < 0) continue;
+        const before = count;
         let runDistance = null;
         for (let i = start; i < end; i++) {
           const box = boxes[i];
@@ -394,6 +395,12 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
             shadowOnly[casters++] = i;
           } else if (reusePrefix) count++;
           else place(batch, count++, i);
+        }
+        // A clipped run can still submit every member. In per-pass mode
+        // count excludes shadow-only slots, so a full run needs no caster
+        // search when only the light moves.
+        if (mask > 0 && batch.pass && cameraMasks && !reuseMasks && count - before === end - start) {
+          cameraMasks[start / RUN] = 0;
         }
       }
       batch.cameraCount = count;
