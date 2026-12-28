@@ -817,6 +817,10 @@ export function boulevards(plan, plaza) {
       tree.clearance = Math.hypot(x + 175, z - 198) < 4 ? 5.75 : 4.35;
     }
   }
+  // Move the well out of the Queen Street stair apron before sizing
+  // the grilles. Keep the tree on the same line behind the through walk.
+  const stairTree = planted.find(({ at: [x, z] }) => x > 216 && x < 226 && z > -179 && z < -173);
+  if (stairTree) stairTree.at = [212.55, -173.89];
   const brambleton = brambletonWalks(avenue, roads, paved, planted);
   for (const tree of planted) {
     // The station walk has rectangular planting beds inset in the brick.

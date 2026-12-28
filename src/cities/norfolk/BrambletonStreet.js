@@ -1103,7 +1103,7 @@ function hotelDrives(roads, { walks, borders, brambleton }, kerbs, asphalt, mass
 // the round road cap where the slab meets the side of the shop.
 export const poseyDrive = 407836635;
 
-export function poseyCourt(roads, { walks, brick, grass }, kerbs, asphalt, mass) {
+export function poseyCourt(roads, { walks, brick, grass, downtown, landings }, kerbs, asphalt, mass) {
   const road = id => roads.find(r => r.id === id);
   const lane = road(20601335);
   const drive = road(poseyDrive);
@@ -1118,8 +1118,17 @@ export function poseyCourt(roads, { walks, brick, grass }, kerbs, asphalt, mass)
   const bank = edgeFrame(lane.pts[9], lane.pts[5]).point;
   const half = lane.width / 2;
   const near = bank(6.4, half), far = bank(6.4, -half);
-  const nose = bank(45.8, -half);
-  curb([far, bank(28.4, -half), nose], kerbs, mass);
+  // The rounded hall squeezes the west footway at the end of the
+  // curve. Ease the gutter out into the lane and back at the doors.
+  // The walk follows the same sections, clear of the mapped corner.
+  const cuts = [[6.4, 0, 4.96], [13, 0, 4.94], [17, 0.08, 4.82], [21, 0.34, 4.56],
+    [23.5, 0.55, 4.28], [25.2, 0.61, 4.22], [27.6, 0.5, 4.34], [31.4, 0.17, 4.67],
+    [34.8, 0, 4.92], [39.5, 0, 5], [42.4, 0, 5.55], [45.8, 0, 6.78]];
+  const gutter = cuts.map(([t, shift]) => d => bank(t, shift - half - d));
+  const edge = gutter.map(at => at(0));
+  asphalt.shape([...edge, ...cuts.slice().reverse().map(([t]) => bank(t, -half - 0.44))]);
+  kerbs.ribbon(edge, 0.54, false);
+  sidewalkCurb(mass, gutter, 0.27);
   let last = [near];
   for (const [id, index, next] of [[poseyDrive, 0, 1], [407836633, -1, -2], [407836634, 0, 1]]) {
     const { pts, width } = road(id);
@@ -1146,14 +1155,20 @@ export function poseyCourt(roads, { walks, brick, grass }, kerbs, asphalt, mass)
   }
   // A continuous inside walk from the crossing to the side doors.
   brick.shape([far, bank(45.9, -half), [279.7, -151.8], [277.5, -180.1], [271, -191]]);
-  walks.ribbon([[277.44, -192.7], [279.77, -184.66], [282.2, -168.21],
-    [283.78, -158.78], [283.15, -152.27]], 1.46, false);
-  walks.ribbon([[281.25, -157.96], [284.17, -158.41]], 3.1, false);
+  const path = [bank(1.73, -5.76), ...cuts.map(([t, , offset]) => bank(t, -offset))];
+  walks.ribbon(path, 1.52, false);
+  panels(downtown, path, 1.52);
+  landings.push({ width: 3.1, length: 1.46, at: (t, d) => bank(38.4 + d, -5.76 - t) });
   walks.ribbon([[289, -195.66], [291.61, -186.24], [298.53, -187.74]], 1.8, false);
   // The splayed forecourt continues right into the shaded vestibule.
-  const front = edgeFrame([246.24, -178.74], [264.59, -183.85]).point;
-  walks.shape([front(9.33, -2.1), front(15.45, -2.1), front(15.45, 0.64),
-    front(15.1, 5.68), front(14.44, 8.4), front(10.32, 8.4), front(9.34, 2.34)]);
+  const { ring } = building(407247331);
+  const front = edgeFrame(ring[4], ring[5]).point;
+  const entry = (t, d) => {
+    const x = 12.38 + d * (0.71 + 0.29 * Math.min(1, t / 6.8));
+    const verge = 7.23 - x * 0.0164;
+    return front(x, verge - t * (verge + 2.02) / 9.05);
+  };
+  landings.push({ width: 6.04, length: 9.05, files: 4, at: entry });
   grass.shape([[292.3, -198.2], [297.32, -199.66], [298.54, -189.18], [293.62, -188.12]]);
 }
 
