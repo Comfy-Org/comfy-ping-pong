@@ -2,6 +2,7 @@ import { PlaneGeometry } from 'three';
 import { STREET } from './Podium.js';
 import { northDeck } from '../props/Parking.js';
 import { brickPanel, casting, roofSheets } from './parts.js';
+import { marketPortal } from './MarketPortal.js';
 import { plantScreen } from './GranbyRow.js';
 import { edgeFrame } from './Frontage.js';
 import { FRONTAGE } from '../materials.js';
@@ -1465,57 +1466,6 @@ export function marketFootprint(ring) {
   return [...ring.slice(0, 11), point(1, -vestibule), point(length - 1, -vestibule), ...ring.slice(11)];
 }
 
-function storeEntry(mass, panes, f, top) {
-  const { band, rect, point, length: w } = f;
-  const x = w / 2, radius = x - 1.54, spring = top - 5.63;
-  const back = -vestibule + 0.04;
-  const doors = face(mass, point(1, back), point(w - 1, back));
-  lights(panes, doors, 0, doors.length, 0.08, 2.61, 6, bronze);
-  lights(panes, doors, 0, doors.length, 2.61, 3.42, 6, bronze, 1);
-  for (let j = 0; j <= 6; j++) {
-    const u = j * doors.length / 6;
-    doors.band(u - 0.048, u + 0.048, 0.06, 3.42, 0.13, bronze);
-  }
-  band(0, w, 0, 0.055, 0, slate, back);
-  band(1, w - 1, 3.42, 3.67, 0.2, bronze, back);
-  // The high half-round light sits a full reveal behind the stone.
-  const inset = -1.12;
-  band(1, w - 1, 3.67, top, inset, recess, back);
-  const window = face(mass, point(0, inset), point(w, inset));
-  lights(panes, window, x - radius, x + radius, 4.59, spring + radius, 7, slate);
-  for (let y = 6.19; y < spring + radius; y += 1.79) window.band(x - radius, x + radius, y, y + 0.11, 0.15, slate);
-  for (const side of [-1, 1]) {
-    const left = side < 0;
-    const l = left ? 0 : w - 1.54, r = l + 1.54;
-    band(l, r, 0, 3.69, 0.12, slate, back);
-    band(l, r, 3.69, spring, 0.34, precast, back);
-    for (let y = 4.8; y < spring; y += 1.73) band(l, r, y, y + 0.045, 0.35, cornice);
-    const u = x + side * (radius + 0.08);
-    band(u - 0.08, u + 0.08, 3.7, spring, 0.41, cornice, inset);
-    // Both profiles follow the same circle so the cast trim meets
-    // the stone opening over the full half-round.
-    const section = (i, trim) => {
-      const inner = x + side * radius * Math.cos(i * Math.PI / 32);
-      const outer = trim ? inner + side * 0.25 : left ? 0 : w;
-      return rect(Math.min(inner, outer), Math.max(inner, outer), trim ? 0.42 : 0.34, trim ? 0.31 : inset);
-    };
-    const y = i => spring + radius * Math.sin(i * Math.PI / 32);
-    for (let j = 0; j < 16; j++) {
-      mass.loft(section(j, false), section(j + 1, false), y(j), y(j + 1), precast);
-      mass.loft(section(j, true), section(j + 1, true), y(j), y(j + 1), cornice);
-    }
-  }
-  band(0, w, spring + radius, top + 1.2, 0.34, precast, inset);
-  band(0, w, top - 0.29, top + 0.24, 0.47, cornice, -0.83);
-  // The curved canopy projects only above the walk.
-  const bow = r => Array.from({ length: 25 }, (_, i) => {
-    const a = Math.PI * i / 24;
-    return point(x - r * Math.cos(a), inset + (r - 0.52) * Math.sin(a));
-  });
-  mass.block(bow(radius + 0.19), { base: 3.65, top: 4.66, tone: lintel, soffit: true });
-  for (const y of [3.61, 4.65]) mass.block(bow(radius + 0.27), { base: y, top: y + 0.11, tone: bronze });
-}
-
 // The pale plinth carries pairs of blind arches and smaller square
 // recesses in the salmon brick. Short returns are solid stone.
 function storeWall(mass, bricks, f, top) {
@@ -1567,7 +1517,7 @@ export function marketFront(mass, bricks, { ring, top }, decks, panes) {
   roofSheets(decks, roof, high + 0.025, 5);
   for (let i = 5; i <= 14; i++) {
     const f = face(mass, ring[i], i === 14 ? edge : ring[i + 1]);
-    if (i === 10) storeEntry(mass, panes, f, high);
+    if (i === 10) marketPortal(mass, panes, f, high, vestibule);
     else storeWall(mass, bricks, f, high);
   }
   const joint = face(mass, edge, west);
