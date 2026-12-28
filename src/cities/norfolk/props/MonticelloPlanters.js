@@ -114,6 +114,87 @@ function coloredGeometry(points, colors) {
   return g;
 }
 
+// Shallow planting pockets along the station walk. The trees sit off
+// centre, leaving a wider strip for taller foliage on the kerb side.
+export function stationPlanters(sites, groundAt, shadows) {
+  const pieces = new Parts();
+  const iron = new THREE.Color(slate), joint = new THREE.Color(bronze).multiplyScalar(0.4);
+  const stone = new THREE.Color(cornice);
+  const bark = new THREE.Color(bronze).lerp(new THREE.Color(FRONTAGE.brick[0]), 0.26);
+  for (const [index, { id, at: [x, z], stationBed }] of sites.entries()) {
+    const { centre, halfWidth: w, halfLength: l, skew } = stationBed;
+    const base = groundAt(x, z), points = [], colors = [];
+    const quad = (a, b, c, d, tone) => {
+      for (const [u, y, v] of [a, b, c, a, c, d]) {
+        points.push(u + skew * v, y, v);
+        colors.push(tone.r, tone.g, tone.b);
+      }
+    };
+    // Close each chamfer down to its bed. The short iron bars share
+    // the stone's top level so there is no projecting lip at the ends.
+    const block = (u, v, width, depth, tone, bevel) => {
+      const loop = (cut, y) => {
+        const a = width / 2 - cut, b = depth / 2 - cut;
+        return [[u - a, y, v - b], [u - a, y, v + b], [u + a, y, v + b], [u + a, y, v - b]];
+      };
+      const foot = loop(0, 0.002), top = loop(bevel, 0.012);
+      quad(...top, tone);
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        quad(foot[i], foot[j], top[j], top[i], tone);
+      }
+    };
+    quad([-w, 0.002, -l], [-w, 0.002, l], [w, 0.002, l], [w, 0.002, -l], joint);
+    const rim = 0.078, span = w - rim, run = l - 0.22;
+    for (const side of [-1, 1]) {
+      const pitch = 2 * l / 6;
+      for (let i = 0; i < 6; i++) {
+        block(side * (w - rim / 2), (i - 2.5) * pitch, rim, pitch - 0.005, stone, 0.007);
+      }
+      // Paired drain grilles terminate each bed between the long kerbs.
+      for (const offset of [0.015, 0.205]) {
+        block(0, side * (l - offset), 2 * span, 0.03, iron, 0.004);
+      }
+      for (let i = -10; i <= 10; i++) {
+        block(i * (span - 0.018) / 10, side * (l - 0.11), i % 5 ? 0.019 : 0.036, 0.16, iron, 0.003);
+      }
+    }
+    pieces.add(coloredGeometry(points, colors), centre, base, z);
+
+    // Dapple the mulch and darken its cut edges beneath the frame.
+    const mulch = tinted(new THREE.PlaneGeometry(2 * span, 2 * run, 10, 28).rotateX(-Math.PI / 2), bark);
+    const { position, color } = mulch.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const u = position.getX(i), v = position.getZ(i);
+      const grain = Math.sin(i * 73 + id);
+      const light = (1.4 + 0.55 * grain) * (0.4 + 0.6 * THREE.MathUtils.smoothstep(
+        Math.min(span - Math.abs(u), run - Math.abs(v)), 0, 0.13));
+      position.setXYZ(i, u + skew * v, 0.006 + 0.002 * grain, v);
+      color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
+    }
+    mulch.computeVertexNormals();
+    pieces.add(mulch, centre, base, z);
+    shadows.disc(x, base, z, 0.21, 0.18, 0.66, 16, 0.01);
+    const plant = (u, v, size, bloom) => {
+      const px = centre + u + skew * v, pz = z + v;
+      const phase = id + 13 * u + 5 * v;
+      const scale = size * (1 + 0.055 * Math.cos(phase));
+      tuft(pieces, px, base + 0.003, pz, scale, phase, bloom);
+      shadows.disc(px, base, pz, scale * 0.29, scale * 0.79, 0.62, 10, 0.01);
+    };
+    plant(-0.214, 0, 0.219);
+    for (const side of [-1, 1]) {
+      const bloom = flagColors[3 + (index + (side > 0 ? 1 : 0)) % 2];
+      plant(-0.17, side * 0.39, 0.26);
+      plant(0.206, side * 0.47, 0.191, bloom);
+      plant(-0.24, side * 0.767, 0.188, bloom);
+      plant(0.052, side * 0.752, 0.25);
+      for (const u of [-0.253, 0, 0.253]) plant(u, side * 1.047, 0.159, u ? null : bloom);
+    }
+  }
+  return pieces.mesh(planterFinish(), 'Monticello station planters');
+}
+
 // Clip a soldier course into the brick verge. The eight groups of
 // tapered pavers follow the cap joints, with narrow stone keys between
 // them. Only the bevel rises above the surrounding walk.

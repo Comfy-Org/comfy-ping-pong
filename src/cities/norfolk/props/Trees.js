@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { monticelloWells } from './MonticelloPlanters.js';
+import { monticelloWells, stationPlanters } from './MonticelloPlanters.js';
 import { bark, leaf } from '../materials.js';
 
 // A forked trunk and an uneven, shaded crown. The instances share both
@@ -90,6 +90,8 @@ export function buildTrees(sites, groundAt, shadows) {
   const meshes = [trunks, crowns, lobes];
   const pots = trees.filter(t => t.planter);
   if (pots.length) group.add(monticelloWells(pots, groundAt, shadows));
+  const beds = trees.filter(t => t.stationBed);
+  if (beds.length) group.add(stationPlanters(beds, groundAt, shadows));
   for (const mesh of meshes) {
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.frustumCulled = false; // (they're scattered across the whole scene: there's no one ball round them all worth testing)
