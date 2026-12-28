@@ -281,7 +281,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       if (level && (reuseLOD || shadowLODBox)) level = batch.level;
       let radius;
       let block, blockDistance = 0;
-      let count = 0, casters = 0;
+      let count = 0, casters = 0, nextCameraId = -1;
       // Keep the camera and light independent. A rejected batch still
       // needs the normal empty-count and visibility update below.
       const batchMask = view ? boundMask(clip, view, batch.bounds, ALL_PLANES, 0, cameraMasks, batchSlot, reuseMasks) : 0;
@@ -338,9 +338,12 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           const box = boxes[i];
           let hit = mask;
           if (mask > 0) {
-            // The camera prefix stays in source order. Only its next slot can match i.
-            if (reusePrefix) hit = count < batch.cameraCount && sourceAt(batch.slots, count) === i ? 0 : -1;
-            else hit = clip(view, box, mask, true, cameraHint);
+            if (reusePrefix) {
+              // Both lists are in source order. Keep the next camera ID
+              // across gaps, and refresh it after passing a whole visible run.
+              if (i > nextCameraId) nextCameraId = count < batch.cameraCount ? sourceAt(batch.slots, count) : limit;
+              hit = i === nextCameraId ? 0 : -1;
+            } else hit = clip(view, box, mask, true, cameraHint);
           }
           if (hit < 0) {
             cameraHint = -hit;

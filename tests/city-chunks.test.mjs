@@ -1263,6 +1263,19 @@ test('crossing runs reuse shadow hits and misses by source instance across camer
   }
 });
 
+test('moving casters preserve camera order across gaps and a fully visible run', () => {
+  const gap = Array.from({ length: 16 }, (_, i) => i % 2 ? 20 : -20);
+  const xs = [...gap, ...Array(8).fill(0), ...gap, 1, 0, 20, -20];
+  const { draw, stop } = watchPostRow(xs);
+  draw(0, 20);
+  draw(0, -20);
+  draw(0, 40);
+  draw(0, 20);
+  draw(20, 40);
+  draw(20, -20);
+  stop();
+});
+
 test('a fixed camera skips shadow tests for a clipped but fully submitted run after a gap', () => {
   const row = new InstancedMesh(new BoxGeometry(), undefined, 25);
   // The first run is offscreen, the second straddles the left plane,
