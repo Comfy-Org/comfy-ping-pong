@@ -243,7 +243,7 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
 // The apartment walk bends around both ends of the block. The
 // northbound gutter follows the tapered lane through to Wood Street.
 // Leave the two diagonal crossings and the clubhouse ramp at grade.
-function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtown }, kerbs, mass, shadows) {
+function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtown, lotSegments }, kerbs, mass, shadows, asphalt) {
   const run = bank.filter(at => {
     const [, z] = at(0.15);
     return z > 20 && z < 59;
@@ -268,22 +268,49 @@ function apartmentWalk(bank, { brick, walks, grass, saintPauls, borders, downtow
     [253.08, 36.13], [258.76, 33.35], [264.8, 31.18]];
   for (const edge of [bute, wood]) {
     const sign = edge === bute ? 1 : -1;
-    if (edge === bute) curb(edge, kerbs, mass);
-    else {
-      // Follow the north gutter towards the Wood crossing. The raised
-      // run ends outside the tactile landing, with a flush turn beyond.
-      const stones = [edge[0]];
-      for (let i = 1; i < edge.length; i++) {
-        const { point, length } = edgeFrame(edge[i - 1], edge[i]);
-        const n = Math.ceil(length / 2.1);
-        for (let j = 1; j <= n; j++) stones.push(point(length * j / n));
-      }
-      sidewalkKerb(stones, kerbs, mass, shadows);
-      banks(mass, borders, edge, 0.32, [1], false);
+    // Cut both gutters into jointed stones. Keep the bevel on the
+    // road side of the paving, including the narrowest bend on Bute.
+    const stones = [edge[0]];
+    for (let i = 1; i < edge.length; i++) {
+      const { point, length } = edgeFrame(edge[i - 1], edge[i]);
+      const n = Math.ceil(length / 2.1);
+      for (let j = 1; j <= n; j++) stones.push(point(length * j / n));
     }
-    walks.shape([...edge.map(([x, z]) => [x, z + sign * 0.16]),
-      ...edge.map(([x, z]) => [x, z + sign * 2.68]).reverse()]);
+    sidewalkKerb(stones, kerbs, mass, shadows);
+    banks(mass, borders, edge, 0.32, [-sign], false);
+    if (edge === wood) {
+      walks.shape([...edge.map(([x, z]) => [x, z - 0.16]),
+        ...edge.map(([x, z]) => [x, z - 2.68]).reverse()]);
+    }
   }
+
+  // The Bute walk peels away from the street at the boulevard.
+  // Follow the mapped turn around the lawn and meet the five porches.
+  const path = id => lotSegments.paths.find(s => s.road.id === id).road;
+  const { pts, width } = path(400696246);
+  panels(downtown, pts.slice(8, 22), width);
+  for (const id of [1324742411, 1324742412, 1324742413, 1324742414, 1324742415]) {
+    const spur = path(id);
+    const { point, length } = edgeFrame(...spur.pts);
+    panels(downtown, [point(width / 2), point(length)], spur.width);
+  }
+  // Fill the outside lane up to the stone channel through the bend.
+  const roadEdge = bute.map(([x, z], i) => {
+    const [a, b] = bute[Math.max(0, i - 1)], [u, v] = bute[Math.min(bute.length - 1, i + 1)];
+    const scale = 0.36 / Math.hypot(u - a, v - b);
+    return [x + (v - b) * scale, z - (u - a) * scale];
+  });
+  const centre = lotSegments.roads.find(s => s.road.id === 20599141).road.pts;
+  asphalt.shape([...roadEdge, ...centre.slice(2, 8).reverse()]);
+  walks.shape([...bute.slice(1), ...pts.slice(6, 15), [189.9, -17.1]]);
+
+  // Keep the direct walk off the crossing as well. Start the scored
+  // flags beyond the tactile landing and run parallel to the gutter.
+  const { point, length } = edgeFrame(bute[0], bute[1]);
+  const shortcut = [point(-6.4, -1.43), point(length + 0.35, -1.43)];
+  walks.ribbon(shortcut, width, false);
+  panels(downtown, shortcut, width);
+  grass.shape([bute[0], bute[1], [189.9, -17.1], pts[14], pts[17], pts[18], [163.1, 0.4]]);
 
   // Brick aprons under the walks, with open lawn strips between the
   // walls and the road. The existing paths cut through to every door.
@@ -349,7 +376,7 @@ export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt, 
       sidewalkKerb(bank.map(at => at(0.15)), kerbs, mass, shadows, 0.15, 0.68, inletPanels(bank));
       avenues.saintPauls.margins.push({ bank, start: 0.30, end: 2.04, bins: [26, 37], racks: [32, 33] });
     }
-    if (road.id === 1062816105) apartmentWalk(right, avenues, kerbs, mass, shadows);
+    if (road.id === 1062816105) apartmentWalk(right, avenues, kerbs, mass, shadows, asphalt);
     if (road.id === 47973225) exhibitionWalk(right, avenues, kerbs, mass, shadows);
     const bank = sign > 0 ? west : east;
     for (const at of left) bank.push(at(0.17));

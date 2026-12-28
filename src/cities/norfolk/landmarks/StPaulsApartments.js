@@ -1,6 +1,6 @@
 import { roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
-import { around, brickFace } from './StreetFront.js';
+import { around, brickFace, face } from './StreetFront.js';
 import { edgeFrame } from './Frontage.js';
 
 const { masonry, lintel, cornice, precast, slate, silver, roofs, windows, sky, recess } = FRONTAGE;
@@ -40,10 +40,66 @@ function opening(glass, { panel, point, band }, x, w, y, h, panes, seed, out = 0
   if (y > 0.15) band(l - 0.09, r + 0.09, y - 0.105, y, out + 0.124, cornice, out);
 }
 
+function guardRail({ band }, x, y) {
+  for (const h of [0.16, 1.05]) band(x - 1.14, x + 1.14, y + h, y + h + 0.07, 0.32, lintel, 0.22);
+  for (let j = -7; j <= 7; j++) {
+    const u = x + j * 0.155;
+    band(u - 0.022, u + 0.022, y + 0.2, y + 1.06, 0.29, lintel, 0.24);
+  }
+  for (const u of [x - 1.1, x + 1.1]) band(u - 0.04, u + 0.04, y + 0.16, y + 1.12, 0.32, lintel);
+}
+
+// The two ends facing the Bute crossing have deep window reveals.
+// Keep the corner piers and the wider sash bay on the surveyed line,
+// cutting the narrower French window stack back into the roof plan.
+function endBay(mass, bricks, glass, a, b, top, { reverse, gold }) {
+  const { point, length: w } = edgeFrame(a, b);
+  const split = w * (reverse ? 0.44 : 0.56);
+  const l = reverse ? 0.53 : split, r = reverse ? split : w - 0.53;
+  const depth = 0.64;
+  const line = [a, point(l), point(l, -depth), point(r, -depth), point(r), b];
+  around(mass, line, (f, i) => {
+    if (i === line.length - 1) return;
+    const { length, band, point } = f;
+    const wide = i === (reverse ? 4 : 0);
+    const raised = wide || i === (reverse ? 3 : 1);
+    const tone = raised && gold ? masonry[3] : masonry[0];
+    const cap = raised ? top + 0.59 : top;
+    band(0, length, top - 0.56, cap - 0.12, 0.008, tone, -0.32);
+    brickFace(bricks, point(0), point(length), cap - 0.12, tone, 0, { scale: 0.98 });
+    band(0, length, 0, 0.49, 0.065, masonry[2]);
+    band(-0.03, length + 0.03, cap - 0.12, cap, 0.13, precast, -0.38);
+    band(0, length, top - 0.79, top - 0.62, 0.093, gold && raised ? masonry[1] : masonry[3]);
+    if (!wide && i !== 2) return;
+
+    const x = length / 2;
+    if (wide) {
+      // A continuous pale spandrel joins the lower two triplets.
+      const half = 1.39;
+      band(x - half, x + half, 2.64, pitch + 0.86, 0.063, precast);
+      for (const t of [-1, 0, 1]) {
+        const u = x + t * 0.92;
+        f.panel(u - 0.4, u + 0.4, 2.92, pitch + 0.67, lintel, 0.075);
+      }
+      for (let k = 0; k < 3; k++) opening(glass, f, x, 2 * half, k * pitch + 0.86, 1.78, 3, i + k);
+      band(0, length, cap - 0.48, cap - 0.28, 0.105, tone);
+      if (gold) crown(mass, f, x, x - 0.26, cap, tone, true, bricks);
+      return;
+    }
+    opening(glass, f, x, 2.12, 0.86, 1.78, 2, i);
+    for (const k of [1, 2]) {
+      const y = k * pitch + 0.16;
+      opening(glass, f, x, 1.92, y, 2.48, 2, i + k);
+      guardRail(f, x, k * pitch);
+    }
+  });
+  return line.slice(0, -1);
+}
+
 // The boulevard row is straight on the map. Pull the red brick back
 // between the two stacked porches and the wider buff centre bays. Keep
 // both entrances on the mapped wall, opposite their short garden paths.
-function boulevardRow(mass, bricks, glass, decks, { ring, top }) {
+function boulevardRow(mass, bricks, glass, { ring, top }) {
   const { point, length } = edgeFrame(ring[19], ring[0]);
   const centre = length / 2;
   const bays = [[0, 1.1], [4.37, 8.49], [centre - 3.92, centre + 3.92],
@@ -54,9 +110,6 @@ function boulevardRow(mass, bricks, glass, decks, { ring, top }) {
     front.push(point(a), point(b));
     if (b < length) front.push(point(b, -0.72));
   }
-  const outline = [...ring.slice(0, 19), ...front.slice(0, -1)];
-  roofSheets(decks, outline, top - 0.46, 19);
-  mass.block(outline, { top: top - 0.51, tone: masonry[2], roof: roofs[1] });
   around(mass, front, (f, i) => {
     if (i === front.length - 1) return;
     const { length: w, point, band } = f;
@@ -90,16 +143,10 @@ function boulevardRow(mass, bricks, glass, decks, { ring, top }) {
         opening(glass, f, u, guard ? 2.03 : 2.57, y + (guard ? 0.2 : 0.83),
           guard ? 2.45 : 1.82, guard ? 2 : 3, i + k);
       }
-      if (guard) {
-        for (const h of [0.16, 1.05]) band(x - 1.14, x + 1.14, y + h, y + h + 0.07, 0.32, lintel, 0.22);
-        for (let j = -7; j <= 7; j++) {
-          const u = x + j * 0.155;
-          band(u - 0.022, u + 0.022, y + 0.2, y + 1.06, 0.29, lintel, 0.24);
-        }
-        for (const u of [x - 1.1, x + 1.1]) band(u - 0.04, u + 0.04, y + 0.16, y + 1.12, 0.32, lintel);
-      }
+      if (guard) guardRail(f, x, y);
     }
   });
+  return front.slice(0, -1);
 }
 
 // Thin suspended metal trays wrap the chamfer. Keep the diagonal
@@ -120,26 +167,37 @@ function awning(mass, { length: w, band, rect }, front) {
 // The chamfer belongs to the low community building. Its two long
 // canopies stop at the taller wings on either side of the glazed entry.
 function clubhouse(mass, bricks, glass, { ring, top }) {
-  mass.block(ring, { top: top - 0.36, tone: masonry[0], roof: roofs[1] });
+  // Cut the vestibule out below the canopy. The clerestory still
+  // spans the entire chamfer above the two buff brick jambs.
+  const entry = edgeFrame(ring[5], ring[6]);
+  const l = entry.length / 2 - 2, r = l + 4;
+  const pocket = [entry.point(l), entry.point(l, -0.76), entry.point(r, -0.76), entry.point(r)];
+  const lower = [...ring.slice(0, 6), ...pocket, ...ring.slice(6)];
+  mass.block(lower, { top: 3.54, tone: masonry[1], edges: false });
+  mass.block(ring, { base: 3.54, top: top - 0.36, tone: masonry[0], roof: roofs[1], soffit: true });
   around(mass, ring, (f, i) => {
     if (i === 3 || i === 7) return;
     const { length: w, band, point } = f;
-    band(0, w, top - 0.46, top - 0.11, 0.018, masonry[0], -0.34);
-    brickFace(bricks, point(0, 0.02), point(w, 0.02), top - 0.11, masonry[0]);
+    const front = i === 5, tone = front ? masonry[3] : masonry[0];
+    band(0, w, top - 0.46, top - 0.11, 0.018, tone, -0.34);
+    brickFace(bricks, point(0, 0.02), point(w, 0.02), top - 0.11, tone, front ? 3.54 : 0);
     band(-0.06, w + 0.06, top - 0.11, top, 0.145, cornice, -0.4);
     if (w < 3) return;
-    const front = i === 5, count = Math.max(1, Math.round(w / 3.82)), dx = w / count;
     if (front) {
-      // A double door set between fixed sidelights and a single transom.
-      const x = w / 2;
-      for (const [u, width] of [[x - 1.48, 0.98], [x, 1.98], [x + 1.48, 0.98]]) {
-        opening(glass, f, u, width, 0.02, 2.64, width > 1 ? 2 : 1, i, 0.04);
+      const inset = face(mass, pocket[1], pocket[2]);
+      for (const [a, b] of [[ring[5], pocket[0]], [pocket[0], pocket[1]], [pocket[2], pocket[3]], [pocket[3], ring[6]]]) {
+        brickFace(bricks, a, b, 3.54, tone, 0, { scale: 1 });
       }
-      opening(glass, f, x, 3.94, 2.66, 0.84, 4, i, 0.04);
-      band(x - 0.99, x + 0.99, 0, 0.18, 0.145, silver);
-      for (const u of [x - 0.96, x, x + 0.96]) band(u - 0.052, u + 0.052, 0, 2.66, 0.15, silver);
+      for (const [u, width] of [[0.52, 0.98], [2, 1.98], [3.48, 0.98]]) {
+        opening(glass, inset, u, width, 0.02, 2.64, width > 1 ? 2 : 1, i);
+      }
+      opening(glass, inset, 2, 3.94, 2.66, 0.84, 4, i);
+      inset.band(1.01, 2.99, 0, 0.18, 0.145, silver);
+      for (const u of [1.04, 2, 2.96]) inset.band(u - 0.052, u + 0.052, 0, 2.66, 0.15, silver);
+      band(l, r, 0, 0.018, 0, cornice, -0.76);
       opening(glass, f, w / 2, 3.88, 5.02, 0.99, 8, i, 0.04);
     } else {
+      const count = Math.max(1, Math.round(w / 3.82)), dx = w / count;
       for (let j = 0; j < count; j++) {
         const u = (j + 0.5) * dx;
         opening(glass, f, u, dx * 0.7, i === 1 ? 0.06 : 0.86, i === 1 ? 3.26 : 2.46, 3, i + j, 0.04);
@@ -149,9 +207,12 @@ function clubhouse(mass, bricks, glass, { ring, top }) {
     if (i < 4) return;
     awning(mass, f, front);
     band(0, w, top - 0.49, top - 0.37, 0.088, masonry[2]);
-    if (!front) band(0, w, 0, 0.57, 0.09, masonry[2]);
+    for (const [a, b] of front ? [[0, l], [r, w]] : [[0, w]]) {
+      band(a, b, 0, 0.68, 0.09, masonry[2]);
+      band(a, b, 0.68, 0.76, 0.115, cornice);
+    }
     for (const side of [0, w - 0.51]) {
-      for (let j = 0; j < 11; j++) band(side, side + 0.51, 0.42 + j * 0.57, 0.67 + j * 0.57, 0.089, masonry[3]);
+      for (let j = 0; j < 10; j++) band(side, side + 0.51, 0.92 + j * 0.57, 1.17 + j * 0.57, 0.089, front ? masonry[1] : masonry[3]);
     }
   });
 }
@@ -204,19 +265,31 @@ const doors = {
 export function stPaulsApartments(mass, bricks, glass, b, decks) {
   const { ring, id, top } = b;
   const axis = id === 893883329 ? 6 : id === 893883328 ? 27 : 19;
-  if (id === 893883327) boulevardRow(mass, bricks, glass, decks, b);
-  else roofSheets(decks, ring, top - (id === 893883329 ? 0.31 : 0.46), axis);
-  if (id === 893883329) return clubhouse(mass, bricks, glass, b);
-  if (id !== 893883327) mass.block(ring, { top: top - 0.51, tone: masonry[2], roof: roofs[1] });
+  if (id === 893883329) {
+    roofSheets(decks, ring, top - 0.31, axis);
+    return clubhouse(mass, bricks, glass, b);
+  }
+  const outline = [];
+  let roofAxis;
   around(mass, ring, (f, i) => {
     const { length: w, band, point } = f;
     const shared = (id === 893883327 && i === 17) || (id === 893883328 && i === 1);
-    const boulevard = id === 893883327 && i === 19;
-    if (i === axis) serviceBank(f, w / 2, top - 0.46);
-    if (boulevard) {
+    if (i === axis) {
+      roofAxis = outline.length;
+      serviceBank(f, w / 2, top - 0.46);
+    }
+    if (id === 893883327 && i === 19) {
       serviceBank(f, 6.43, top - 0.46);
+      outline.push(...boulevardRow(mass, bricks, glass, b));
       return;
     }
+    if ((id === 893883327 && (i === 0 || i === 4)) || (id === 893883326 && i === 4)) {
+      outline.push(...endBay(mass, bricks, glass, ring[i], ring[i + 1], top, {
+        reverse: i === 4, gold: id === 893883327 && i === 4,
+      }));
+      return;
+    }
+    outline.push(ring[i]);
     const entries = doors[id][i] || [];
     const buff = (id === 893883326 && [13, 19, 33].includes(i)) || (id === 893883328 && i === 25);
     const wall = masonry[buff ? 3 : 0];
@@ -242,7 +315,7 @@ export function stPaulsApartments(mass, bricks, glass, b, decks) {
         const tone = i === 17 ? masonry[1] : wall;
         band(x - half, x + half, 0, top - 0.13, depth, tone);
         brickFace(bricks, point(x - half, depth), point(x + half, depth), top - 0.13, tone, 0, { scale: 0.98 });
-        crown(mass, f, x, half, top, tone, !!door && half > 1.36);
+        crown(mass, f, x, half, top, tone, !buff && half > 1.36, bricks);
         band(x - half, x + half, top - 0.73, top - 0.58, depth + 0.061, precast, depth);
       }
       const width = Math.min(door ? 1.74 : 2.62, half * 1.47);
@@ -254,6 +327,8 @@ export function stPaulsApartments(mass, bricks, glass, b, decks) {
       }
     }
   });
+  roofSheets(decks, outline, top - 0.46, roofAxis);
+  mass.block(outline, { top: top - 0.51, tone: masonry[2], roof: roofs[1] });
 }
 
 // The deep Bute wing has stacked porches. Across the lane the two
