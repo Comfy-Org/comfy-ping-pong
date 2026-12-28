@@ -1892,13 +1892,14 @@ test('a bus’s roof units are fairings with a grille in the top of each at ever
 
 // ------------------------------------------------------------------ what would flicker
 
-// (Faces that look ahead, behind, up or down stay flat when the body is bent, and those are the ones looked at here. A side's
-// are bent with the body: the test after this one is about the one place two of those were together.)
-test('on a bus no two colours share a flat face that looks ahead, behind, up or down: there they would flicker', () => {
-  const car = makeCar(0, { kind: 'bus' });
-  car.obj.updateMatrixWorld(true);
-  const home = car.obj.matrixWorld.clone().invert(), axes = ['x', 'y', 'z'], step = 0.01;
-  for (const level of [0, 1, 2]) {
+// (The faces looked at here are the ones that stay flat when the body is bent: those that look ahead, behind, up or down,
+// and the sides of a box truck's box, which is left square. The sides of a bus, and of a truck's cab, are bent with the body:
+// the two tests after this one are about the places where two colours were together on those.)
+test('on a bus or a box truck no two colours share a flat face: there they would flicker', () => {
+  for (const kind of ['bus', 'boxTruck']) for (const level of [0, 1, 2]) {
+    const car = makeCar(0, { kind });
+    car.obj.updateMatrixWorld(true);
+    const home = car.obj.matrixWorld.clone().invert(), axes = ['x', 'y', 'z'], step = 0.01;
     // Every flat face that looks along an axis, by the plane it is in and the way it looks: its colour, and its corners in that plane.
     const planes = new Map();
     for (const mesh of drawn(car, level)) {
@@ -1919,7 +1920,7 @@ test('on a bus no two colours share a flat face that looks ahead, behind, up or 
         planes.get(key).push({ tone, p, q, corners: v.map((c) => [c[p], c[q]]) });
       }
     }
-    assert.ok(planes.size > 100, `level ${level}: ${planes.size} planes`);
+    assert.ok(planes.size > 100, `${kind}, level ${level}: ${planes.size} planes`);
     for (const [key, faces] of planes) {
       if (new Set(faces.map((face) => face.tone)).size < 2) continue;
       // Which face covers the middle of each square centimetre of the plane: no square is under two colours.
@@ -1932,7 +1933,7 @@ test('on a bus no two colours share a flat face that looks ahead, behind, up or 
             const l = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / span, m = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / span;
             if (l < 1e-6 || m < 1e-6 || 1 - l - m < 1e-6) continue;
             const was = squares.get(`${i},${j}`);
-            assert.ok(!was || was === tone, `level ${level}, ${key}: ${was} and ${tone} at ${p} ${x.toFixed(3)}, ${q} ${y.toFixed(3)}`);
+            assert.ok(!was || was === tone, `${kind}, level ${level}, ${key}: ${was} and ${tone} at ${p} ${x.toFixed(3)}, ${q} ${y.toFixed(3)}`);
             squares.set(`${i},${j}`, tone);
           }
         }
@@ -1953,6 +1954,38 @@ test('the band across a bus’s nose passes behind its lamp panels and stops sho
     // Its face is behind theirs, its back behind theirs, and its ends inside theirs: nowhere are the two one surface.
     assert.ok(band.max.z < panels.max.z - 0.008 && band.min.z < panels.min.z - 0.002, `level ${level}: the band from ${band.min.z} to ${band.max.z}, the panels from ${panels.min.z} to ${panels.max.z}`);
     assert.ok(band.max.x < panels.max.x - 0.005 && band.min.x > panels.min.x + 0.005, `level ${level}: the band out to ${band.max.x}, the panels to ${panels.max.x}`);
+  }
+});
+
+test('a box truck’s door glass is over everything drawn under it: the dark of the cab, the seats, and whoever is driving', () => {
+  const k = KINDS.boxTruck, F = k.L / 2, back = F - k.cabL, x = k.cabW / 2, sill = k.belt + 0.02, head = k.cabH - 0.2;
+  const car = makeCar(0, { kind: 'boxTruck' });
+  car.obj.updateMatrixWorld(true);
+  const ray = new Raycaster();
+  const is = (hit, color) => {
+    const c = hit.object.geometry.attributes.color, want = new Color(color), i = hit.face.a;
+    return Boolean(c) && Math.abs(c.getX(i) - want.r) < 1e-3 && Math.abs(c.getY(i) - want.g) < 1e-3 && Math.abs(c.getZ(i) - want.b) < 1e-3;
+  };
+  for (const level of [0, 1]) {
+    const meshes = drawn(car, level), glass = meshes.find((mesh) => mesh.name.split(':')[0] === 'glass');
+    // What is nearest under the glass is this far under it: the layers are 3 mm apart close to, and 5 mm or 7 from the middle distance.
+    const [least, most] = [[0.0025, 0.0065], [0.0045, 0.0125]][level];
+    for (const s of [-1, 1]) {
+      const seen = { dark: 0, cloth: 0, driver: 0 };
+      // Looking in through the pane, all over it from its rear edge to where the mirror stands before it.
+      for (let z = back + 0.34; z < F - 0.55; z += 0.06) for (let y = sill + 0.03; y < head - 0.03; y += 0.06) {
+        ray.set(new Vector3(s * (x + 0.5), y, z), new Vector3(-s, 0, 0));
+        const [first, next] = ray.intersectObjects(meshes, false), at = `level ${level}, side ${s}, ${y.toFixed(2)} up and ${z.toFixed(2)} along`;
+        assert.ok(first && next && first.object === glass, `${at}: first is ${first?.object.name}`);
+        const under = next.distance - first.distance;
+        assert.ok(under > least && under < most, `${at}: ${next.object.name} is ${(under * 1000).toFixed(2)} mm under the glass`);
+        if (is(next, '#131517')) seen.dark++;
+        if (is(next, '#2c2f31')) seen.cloth++;
+        if (is(next, FIGURES[car.driver].top)) seen.driver++;
+      }
+      // (From the kerb's side whoever is driving is in the cab's shade, and so not in their own colours; and the seats are close to only.)
+      assert.ok(seen.dark > 50 && (level || seen.cloth > 5) && (s > 0 || seen.driver > 3), `level ${level}, side ${s}: ${JSON.stringify(seen)}`);
+    }
   }
 });
 
