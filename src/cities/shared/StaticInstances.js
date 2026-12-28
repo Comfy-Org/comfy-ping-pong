@@ -30,10 +30,10 @@ function sourceAt(slots, slot) {
   return slots ? (slots[slot] ^ slot) >>> 0 : slot;
 }
 
-function groupMask(clip, view, bounds, parentMask, hint, masks, slot) {
+function boundMask(clip, view, bounds, parentMask, hint, masks, slot, leaf = false) {
   if (parentMask <= 0 || !bounds) return parentMask;
   if (masks && masks[slot] !== UNTESTED) return masks[slot];
-  const mask = clip(view, bounds, parentMask, false, hint);
+  const mask = clip(view, bounds, parentMask, leaf, hint);
   if (masks) masks[slot] = mask;
   return mask;
 }
@@ -217,7 +217,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
     // Ground-only callers can omit Y even when the same manifest serves a flying camera.
     const y = lod?.includeHeight && Number.isFinite(position?.y) ? position.y : null;
     const clip = clipperFor(view), clipSun = clipperFor(shadow);
-    const sunRevision = revision !== undefined && !shadow?.clipBox ? pass.sunRevision : undefined;
+    const sunRevision = revision !== undefined && clipSun !== clipMask ? pass.sunRevision : undefined;
     let shadowOnly;
     for (const batch of batches) {
       const { mesh, colors, boxes, runs, blocks } = batch;
@@ -250,20 +250,20 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
       let count = 0, casters = 0;
       // Keep the camera and light independent. A rejected batch still
       // needs the normal empty-count and visibility update below.
-      const batchMask = view ? groupMask(clip, view, batch.bounds, ALL_PLANES, 0, cameraMasks, batchSlot) : 0;
-      // A camera turn changes which groups need the light, not their light
-      // planes. Store one byte per run, block and optional batch box. Groups
-      // wholly inside the camera stay untested until the camera leaves them.
+      const batchMask = view ? boundMask(clip, view, batch.bounds, ALL_PLANES, 0, cameraMasks, batchSlot) : 0;
+      // Keep one byte per source instance after the group masks. Draw slots
+      // can move as the camera turns. Camera-visible instances stay untested
+      // until they first need a shadow check for this light pose.
       let masks;
-      if (batchMask !== 0 && useShadow && runs.length && sunRevision !== undefined) {
-        masks = batch.sunMasks ??= new Int8Array(maskCount);
+      if (batchMask !== 0 && useShadow && sunRevision !== undefined) {
+        masks = batch.sunMasks ??= new Int8Array(maskCount + boxes.length);
         if (!watched || batch.sunRevision !== sunRevision) {
           masks.fill(UNTESTED);
           batch.sunRevision = sunRevision;
         }
       }
       const sunBatchMask = batchMask !== 0 && useShadow
-        ? groupMask(clipSun, shadow, batch.bounds, ALL_PLANES, 0, masks, batchSlot) : -1;
+        ? boundMask(clipSun, shadow, batch.bounds, ALL_PLANES, 0, masks, batchSlot) : -1;
       const limit = batchMask < 0 && sunBatchMask < 0 ? 0 : boxes.length;
       let blockMask = batchMask, sunBlockMask = sunBatchMask;
       // Neighboring objects often miss the camera and the light on different
@@ -273,9 +273,9 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         if (blocks.length && start % BLOCK === 0) {
           block = blocks[start / BLOCK];
           const blockSlot = runs.length + start / BLOCK;
-          blockMask = groupMask(clip, view, block, batchMask, cameraHint, cameraMasks, blockSlot);
+          blockMask = boundMask(clip, view, block, batchMask, cameraHint, cameraMasks, blockSlot);
           sunBlockMask = blockMask !== 0
-            ? groupMask(clipSun, shadow, block, sunBatchMask, sunHint, masks, blockSlot) : -1;
+            ? boundMask(clipSun, shadow, block, sunBatchMask, sunHint, masks, blockSlot) : -1;
           if (blockMask < 0) cameraHint = -blockMask;
           if (sunBlockMask < 0 && blockMask !== 0) sunHint = -sunBlockMask;
           if (blockMask < 0 && sunBlockMask < 0) {
@@ -288,9 +288,9 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
         const bounds = runs[start / RUN];
         // Fully visible instances already belong to the camera prefix.
         // Keep measuring their LOD distance, but skip tests for extra casters.
-        const mask = groupMask(clip, view, bounds, blockMask, cameraHint, cameraMasks, start / RUN);
+        const mask = boundMask(clip, view, bounds, blockMask, cameraHint, cameraMasks, start / RUN);
         const sunMask = mask !== 0
-          ? groupMask(clipSun, shadow, bounds, sunBlockMask, sunHint, masks, start / RUN) : -1;
+          ? boundMask(clipSun, shadow, bounds, sunBlockMask, sunHint, masks, start / RUN) : -1;
         if (mask < 0) cameraHint = -mask;
         if (sunMask < 0 && mask !== 0) sunHint = -sunMask;
         if (mask < 0 && sunMask < 0) continue;
@@ -307,7 +307,7 @@ export function staticInstances(root, lod, perPass, scratch = {}) {
           if (hit < 0) {
             cameraHint = -hit;
             if (sunMask < 0) continue;
-            const caster = sunMask && clipSun(shadow, box, sunMask, true, sunHint);
+            const caster = sunMask && boundMask(clipSun, shadow, box, sunMask, sunHint, masks, maskCount + i, true);
             if (caster < 0) {
               sunHint = -caster;
               continue;

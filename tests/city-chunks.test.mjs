@@ -1160,12 +1160,11 @@ test('camera and sun test a final instance or run once and retain it in the batc
   }
 });
 
-test('instance blocks and runs reuse the fixed frustum when only the camera or light moves', () => {
+function watchPostRow(xs) {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
-  const posts = new InstancedMesh(new BoxGeometry(), undefined, 128);
+  const posts = new InstancedMesh(new BoxGeometry(), undefined, xs.length);
   posts.castShadow = light.castShadow = true;
-  const xs = Array.from({ length: posts.count }, (_, i) => i >= 64 ? 40 : i < 32 ? 0 : 20);
   xs.forEach((x, i) => posts.setMatrixAt(i, new Matrix4().makeTranslation(x, 0, 0)));
   chunks.addStatic('posts', posts, { cullInstances: 'perPass' });
   const stop = chunks.watch(scene, camera, light);
@@ -1186,10 +1185,16 @@ test('instance blocks and runs reuse the fixed frustum when only the camera or l
     posts.onBeforeRender(null, scene, camera);
     assert.deepEqual(positions(), visible);
     posts.onAfterRender(null, scene, camera);
-    const casters = light.castShadow ? xs.filter(p => p === sunX) : [];
+    const casters = light.castShadow ? xs.filter(p => p === sunX && Math.abs(p - x) >= 2) : [];
     assert.deepEqual(positions(), [...visible, ...casters]);
     return checks;
   };
+  return { draw, light, cameraChecks, stop };
+}
+
+test('instance blocks and runs reuse the fixed frustum when only the camera or light moves', () => {
+  const xs = Array.from({ length: 128 }, (_, i) => i >= 64 ? 40 : i < 32 ? 0 : 20);
+  const { draw, light, cameraChecks, stop } = watchPostRow(xs);
   assert.ok(draw(0, 20) > 0);
   assert.equal(draw(1, 20), 0);
   assert.ok(draw(40, 20) > 0, 'previously camera-contained runs still need a light test');
@@ -1206,6 +1211,19 @@ test('instance blocks and runs reuse the fixed frustum when only the camera or l
   draw(0, 40);
   assert.equal(cameraChecks(), restored, 'use the camera pose reached while shadows were off');
   stop();
+});
+
+test('crossing runs reuse shadow hits and misses by source instance across camera repacks', () => {
+  for (const length of [6, 17]) {
+    const { draw, stop } = watchPostRow(Array.from({ length }, (_, i) => (i % 3) * 20));
+    assert.ok(draw(0, 20) > 0);
+    assert.equal(draw(1, 20), 0);
+    assert.ok(draw(40, 20) > 0, 'newly offscreen posts still need a light test');
+    assert.equal(draw(0, 20), 0);
+    assert.ok(draw(0, 40) > 0, 'the light moved across the same runs');
+    assert.equal(draw(1, 40), 0);
+    stop();
+  }
 });
 
 test('moving sun skips resolved instance planes independently of the camera', () => {
