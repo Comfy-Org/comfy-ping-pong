@@ -42,6 +42,17 @@ export function towerFrame(f, edge, j, top) {
     band(0, w, top - 0.71, top - 0.66, 1.45, t.tires);
   }
   band(0, w, 3.45, 3.64, 2.367, t.slate, 2.3);
+  // Narrow, frosted wall lights on the corner brick piers.
+  if (j === 0) {
+    const u = edge === 9 ? 0.147 : w - 0.147;
+    band(u - 0.077, u + 0.077, 1.56, 2.38, 0.276, t.slate);
+    f.panel(u - 0.054, u + 0.054, 1.62, 2.32, t.silver, 0.287, t.lintel);
+  }
+  // Pale cast heads occur only on the brick storey below the red
+  // panels. The recessed balcony occupies the second Church bay.
+  if (edge !== 10 || j !== 1) {
+    band(w * 0.26 - 0.124, w * 0.74 + 0.124, 6.32, 6.516, 1.068, t.lintel, 0.89);
+  }
   if (edge !== 9 || j !== 1) {
     for (const u of [0.24, w - 0.24]) band(u - 0.047, u + 0.047, 0.41, 3.33, 0.224, t.lintel);
     for (let k = 1; k <= 2; k++) {
@@ -63,15 +74,31 @@ const groups = {
   10: [...repeat, ...repeat],
 };
 
+// The pale heads project beyond the brick reveals. The narrower
+// public windows have pairs of lights, with four panes at the doors.
 function publicGlass(glass, f, door) {
   const { length: w, panel, band } = f;
-  const l = door ? w / 2 - 1.82 : 0.43, r = w - l;
-  lights(glass, f, l, r, door ? 0.06 : 0.42, 3.22, door ? 4 : 3, t.silver);
-  band(l - 0.11, r + 0.11, 3.21, 3.33, 0.18, t.lintel);
+  const l = door ? 0.24 : 0.43, r = w - l;
+  const panes = door ? 4 : 2;
+  lights(glass, f, l, r, door ? 0.06 : 0.42, 3.22, panes, t.silver);
+  band(l - 0.11, r + 0.11, 3.21, 3.38, 0.233, t.lintel);
+  band(l - 0.07, r + 0.07, 3.16, 3.21, 0.142, t.cornice);
   for (const x of [l, r]) band(x - 0.055, x + 0.055, 0.33, 3.22, 0.143, t.lintel);
-  panel(l, r, 2.46, 2.54, t.lintel, 0.116);
-  if (door) doors(f, w / 2, (r - l) / 4, t.slate, 2.46);
-  else band(l - 0.08, r + 0.08, 0.31, 0.42, 0.17, t.precast);
+  band(l, r, 2.46, 2.54, 0.133, t.silver);
+  for (let i = 1; i < panes; i++) {
+    const u = l + i * (r - l) / panes;
+    band(u - 0.035, u + 0.035, door ? 2.54 : 0.42, 3.18, 0.121, t.silver);
+  }
+  if (door) {
+    doors(f, w / 2, (r - l) / 4, t.slate, 2.46);
+    for (const u of [l, r]) band(u - 0.062, u + 0.062, 0.02, 2.54, 0.176, t.slate);
+    panel(l, r, 0.06, 0.23, t.slate, 0.124);
+    // Paired sconces on the brick piers outside the terrace door.
+    for (const u of [0, w]) {
+      band(u - 0.094, u + 0.094, 1.54, 2.41, 0.188, t.slate);
+      panel(u - 0.061, u + 0.061, 1.61, 2.34, t.silver, 0.201, t.lintel);
+    }
+  } else band(l - 0.08, r + 0.08, 0.31, 0.42, 0.201, t.precast);
 }
 
 export function panelCount(edge) {
@@ -131,10 +158,33 @@ export function panelWing(mass, glass, grade, edge, j) {
   }
 }
 
+// Blue open loops on small concrete feet in the completed building's
+// forecourt. The two are turned differently in the corner photograph.
+// Keep the bases between the hedge and the curved seat, inside the beds.
+function gardenLoop(mass, { rect, band }, x, side) {
+  const centre = 5.18;
+  band(x - 0.36, x + 0.36, 0.01, 0.081, centre + 0.24, t.precast, centre - 0.24);
+  band(x - 0.17, x + 0.17, 0.081, 0.145, centre + 0.114, t.slate, centre - 0.114);
+  const angle = side > 0 ? 1.23 : -0.32;
+  const section = (s, i) => {
+    const r = s * (0.044 + 0.373 * Math.sin(i / 12 * Math.PI * 0.94));
+    const u = x + r * Math.cos(angle), d = centre + r * Math.sin(angle);
+    return rect(u - 0.037, u + 0.037, d + 0.037, d - 0.037);
+  };
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 12; i++) {
+      mass.loft(section(s, i), section(s, i + 1), 0.14 + i * 0.14, 0.28 + i * 0.14,
+        t.studioPaint[0], { cap: i === 11 });
+    }
+  }
+}
+
 // Split the low curved seat wall at the entry walk. The two arcs sit
 // within the existing grass beds, on the street side of the shrubs.
-export function cornerBeds(mass, { length: w, point }) {
+export function cornerBeds(mass, f) {
+  const { length: w, point } = f;
   for (const s of [-1, 1]) {
+    gardenLoop(mass, f, w / 2 + s * 3.88, s);
     const arc = (i, depth) => {
       const a = (i / 8 - 0.5) * 0.91;
       return point(w / 2 + s * 3.88 + (2.64 + depth) * Math.sin(a), 3.61 + (2.64 + depth) * Math.cos(a));

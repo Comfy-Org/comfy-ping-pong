@@ -66,7 +66,6 @@ function postalHall(shops, { glass, decks }, r) {
         lights(glass, f, l, h, door ? 0.07 : 0.69, 4.23, 4, slate, j);
         if (!door) band(l, h, 0.47, 0.69, 0.26, precast);
       }
-      band(2.8, w - 10.7, 4.18, 6.57, 0.91, lintel, -0.4);
       band(3 + pitch * 4, 3 + pitch * 6, 3.38, 3.61, 3.24, silver);
       postalFront(shops.mass, f, pitch);
     } else if (i === 11 || i === 1) {
@@ -254,7 +253,7 @@ function works(shops, decks, r) {
 
 // The two public fronts are already built by bendFront. Finish just
 // the elevations facing the service court and the Mariner approach.
-export function marinerReturn(mass, brick, decks, { ring, top }) {
+export function marinerReturn(mass, brick, decks, { ring, top }, glass) {
   roofSheets(decks, ring, top + 0.025, 0);
   for (const i of [2, 3]) {
     const next = ring[(i + 1) % 4], f = face(mass, ring[i], next);
@@ -264,17 +263,30 @@ export function marinerReturn(mass, brick, decks, { ring, top }) {
     const pitch = w / 4;
     if (i === 2) airBank(mass, f, w * 0.64, 6.4, top + 0.025, 2);
     marinerBays(f, top, pitch);
+    // Reflect the street in the existing display and sash openings.
+    // Keep the horizontal rails aligned with the front elevation.
+    const bay = (x, sill, head, panes, seed) => {
+      const half = (pitch - 0.59) / 2;
+      const rail = sill + (head - sill) * 0.66;
+      lights(glass, f, x - half, x + half, sill, head, panes, slate, seed);
+      band(x - half, x + half, rail, rail + 0.09, 0.128, slate);
+      band(x - half - 0.11, x + half + 0.11, sill - 0.13, sill, 0.18, lintel);
+      for (let k = 0; k < panes; k++) {
+        const u = x - half + (k + 0.5) * 2 * half / panes;
+        f.panel(u - 0.022, u + 0.022, rail + 0.09, head, slate, 0.124);
+      }
+    };
     for (let j = 0; j < 4; j++) {
       const x = pitch * (j + 0.5);
       if (i === 2 && j === 2) {
         storefront(f, x, pitch - 0.51, true, slate);
         displayBay(mass, f, x, pitch - 0.51, true, slate);
-        marinerEntry(f, x, pitch - 0.51);
+        marinerEntry(glass, f, x, pitch - 0.51);
       } else {
         displayFrame(f, x, pitch - 0.59, 3, 0.74);
-        windowBay(f, x, pitch - 0.59, 0.74, 2.56, j, 0, 3);
+        bay(x, 0.74, 3.3, 3, j);
       }
-      windowBay(f, x, pitch - 0.59, 5.12, 2.06, j);
+      bay(x, 5.12, 7.18, 2, j);
     }
     band(0, w, 3.68, 4.02, 0.55, slate);
     band(0, w, top - 0.63, top + 0.12, 0.26, lintel, -0.29);

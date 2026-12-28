@@ -45,14 +45,19 @@ export function pairedSills(f, x, pitch, sill, wood) {
 
 // Pick up the bronze and green panels of the Mariner corner on the
 // smaller Fenchurch entrance. The two centre panes are the door leaves.
-export function marinerEntry({ band, panel }, x, width) {
+export function marinerEntry(glass, { band, panel, point }, x, width) {
   const pane = width / 4;
   band(x - pane, x + pane, 2.34, 2.46, 0.179, t.bronze);
   band(x - 0.047, x + 0.047, 0.06, 2.35, 0.167, t.bronze);
   for (const s of [-1, 1]) {
     const jamb = x + s * pane, side = x + s * pane * 1.5;
-    // Carry the kick rail above the brick base behind the glass.
+    // Reflect the same street as the adjacent display panes. Stop
+    // inside the bronze stiles and above the existing kick rails.
     const leaf = x + s * pane / 2;
+    for (const u of [side, leaf]) {
+      glass.panel(point(u - pane / 2 + 0.061), point(u + pane / 2 - 0.061),
+        0.49, 2.34, t.windows[2], 0.118, t.sky);
+    }
     panel(leaf - pane / 2, leaf + pane / 2, 0.27, 0.462, t.bronze, 0.149);
     band(jamb - 0.053, jamb + 0.053, 0.05, 2.76, 0.186, t.bronze);
     band(side - pane / 2, side + pane / 2, 2.34, 2.408, 0.162, t.bronze);
@@ -89,9 +94,6 @@ export function marinerBays(f, top, pitch) {
     band(a + 0.23, b - 0.23, 4.92, 5.05, 0.23, t.cornice);
     const centre = a + pitch / 2;
     band(centre - 0.055, centre + 0.055, 5.12, 7.18, 0.146, t.slate);
-    for (const u of [a + pitch * 0.25, b - pitch * 0.25]) {
-      panel(u - 0.032, u + 0.032, 6.48, 7.14, t.slate, 0.111);
-    }
     for (const u of [a + 0.26, b - 0.26]) {
       band(u - 0.067, u + 0.067, 5.04, 7.18, 0.184, t.masonry[2]);
     }

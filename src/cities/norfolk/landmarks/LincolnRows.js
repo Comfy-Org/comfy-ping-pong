@@ -3,23 +3,35 @@ import { face } from './StreetFront.js';
 import { bar } from './NorthTrim.js';
 import { rowDoors } from './YoungTerrace.js';
 
-// Fit the storm doors to the back of each recess, clear of the stair landing.
+// The court photographs show pale aluminium storm doors with two
+// dark screens, a broad waist rail and a short solid kick plate.
+// Mount the frame and latch behind the face of each brick opening.
 function leaf({ band, panel }, x, y, out, side) {
-  const pull = x + side * 0.37;
-  for (const s of [-1, 1]) {
-    const a = x + s * 0.46;
-    panel(a - 0.043, a + 0.043, y + 0.09, y + 2.33, t.lintel, out + 0.025);
+  const pull = x + side * 0.388;
+  panel(x - 0.495, x + 0.495, y + 0.058, y + 2.34, t.paint[0], out + 0.019);
+  for (const [bottom, top] of [[0.224, 0.943], [1.074, 2.231]]) {
+    panel(x - 0.409, x + 0.409, y + bottom, y + top, t.slate, out + 0.033);
+    panel(x - 0.374, x + 0.374, y + bottom + 0.035, y + top - 0.035, t.tires, out + 0.043, t.recess);
   }
-  for (const h of [0.09, 0.91, 2.24]) panel(x - 0.47, x + 0.47, y + h, y + h + 0.09, t.lintel, out + 0.028);
-  panel(x - 0.38, x + 0.38, y + 0.17, y + 0.82, t.recess, out);
-  panel(x - 0.31, x + 0.31, y + 0.24, y + 0.76, t.slate, out + 0.017);
-  panel(x - 0.027, x + 0.027, y + 1.03, y + 2.21, t.lintel, out + 0.029);
-  panel(x - 0.43, x + 0.43, y + 1.6, y + 1.66, t.lintel, out + 0.033);
-  band(pull - 0.032, pull + 0.032, y + 0.91, y + 1.15, out + 0.085, t.shop, out - 0.03);
+  for (const s of [-1, 1]) {
+    const u = x + s * 0.506;
+    panel(u - 0.029, u + 0.029, y + 0.048, y + 2.35, t.lintel, out + 0.077);
+  }
+  band(x - 0.54, x + 0.54, y + 2.31, y + 2.368, out + 0.101, t.lintel, out - 0.06);
+  band(x - 0.503, x + 0.503, y + 0.048, y + 0.095, out + 0.106, t.silver, out - 0.04);
+  band(pull - 0.034, pull + 0.034, y + 0.921, y + 1.134, out + 0.074, t.bronze, out);
+  const handle = pull - side * 0.046;
+  band(handle - 0.073, handle + 0.073, y + 1.001, y + 1.047, out + 0.121, t.shop, out + 0.068);
 }
 
-// Divide each sash again inside the existing white meeting rails.
-function muntins({ panel }, x, y, w, h) {
+// The white paired sashes stand back from a soldier course. Carry
+// the split between the two frames down onto the projecting sill.
+function muntins({ panel, band }, x, y, w, h) {
+  for (const u of [x - w / 2, x, x + w / 2]) {
+    panel(u - 0.037, u + 0.037, y, y + h, t.paint[0], 0.144);
+  }
+  band(x - w / 2 - 0.05, x + w / 2 + 0.05, y + h - 0.064, y + h, 0.156, t.lintel, 0.054);
+  panel(x - 0.012, x + 0.012, y - 0.103, y, t.stone, 0.191);
   for (const u of [x - w / 4, x + w / 4]) panel(u - 0.022, u + 0.022, y, y + h, t.lintel, 0.129);
 }
 

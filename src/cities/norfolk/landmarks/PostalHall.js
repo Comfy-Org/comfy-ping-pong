@@ -40,6 +40,20 @@ function colonnade({ band }, left, pitch) {
   }
 }
 
+// Turn the folded fascia into the brick end walls. The dark blue
+// strip continues down each jamb behind a slim white corner post.
+function endReveal({ band }, edge, side, fascia) {
+  const strip = (a, b, y, h, depth, tone) => {
+    const x = edge + side * a, u = edge + side * b;
+    band(Math.min(x, u), Math.max(x, u), y, h, depth, tone);
+  };
+  strip(0.08, 0.32, 0.39, 4.08, 0.16, t.awnings[2]);
+  strip(0.14, 0.21, 0.39, 4.08, 0.312, t.silver);
+  strip(0.2, 0.31, 4.14, 6.51, fascia + 0.053, t.paint[0]);
+  strip(0.04, 0.31, 3.89, 4.08, 1.942, t.lintel);
+  strip(0.05, 0.32, 0.32, 0.48, 0.336, t.precast);
+}
+
 // Church Street photographs in the Virginia Housing Aspire study, p. 22.
 // The narrow white piers run right up to the deep fascia. Its shadow
 // line turns the corner, but the adjacent long brick wall stays solid.
@@ -47,13 +61,19 @@ export function postalFront(mass, f, pitch) {
   const { band, panel, rect } = f;
   const left = 3, right = left + 8 * pitch;
   colonnade(f, left, pitch);
+  // The white fascia bears on the outer colonnade beam. Measure the
+  // seams, coping and hanger plates from that same face.
+  const fascia = 1.92;
+  band(left - 0.2, right + 0.3, 4.14, 6.57, fascia, t.paint[0], -0.4);
+  endReveal(f, left, -1, fascia);
+  endReveal(f, right, 1, fascia);
   // Fold the soffit down over the dark blue transom. Slim white
   // uprights carry the fascia beyond the last pane at either end.
   band(left - 0.24, right + 0.31, 4.06, 4.16, 1.54, t.windows[1], 0.36);
-  band(left - 0.26, right + 0.33, 4.13, 4.26, 1.58, t.lintel, 0.91);
-  band(left - 0.24, right + 0.31, 6.5, 6.62, 1.02, t.lintel, -0.45);
-  band(left - 0.2, right + 0.3, 4.26, 4.341, 0.957, t.roofs[1], 0.89);
-  band(left - 0.2, right + 0.3, 6.383, 6.47, 0.984, t.paint[0], 0.899);
+  band(left - 0.26, right + 0.33, 4.13, 4.26, fascia + 0.061, t.lintel, 0.91);
+  band(left - 0.24, right + 0.31, 6.5, 6.62, fascia + 0.11, t.lintel, -0.45);
+  band(left - 0.2, right + 0.3, 4.26, 4.341, fascia + 0.047, t.roofs[1], fascia - 0.02);
+  band(left - 0.2, right + 0.3, 6.383, 6.47, fascia + 0.074, t.paint[0], fascia - 0.02);
   band(left, right, 3.91, 4.08, 0.36, t.tires);
   for (let j = 0; j <= 8; j++) {
     const x = left + j * pitch;
@@ -69,21 +89,25 @@ export function postalFront(mass, f, pitch) {
       band(x - 0.113, x + 0.113, 0, 0.31, 0.47, t.roofs[1]);
     }
     band(x - 0.097, x + 0.097, 3.94, 4.07, 1.53, t.silver, 0.29);
-    band(x - 0.043, x + 0.043, 4.341, 6.383, 0.982, t.lintel, 0.896);
+    band(x - 0.043, x + 0.043, 4.341, 6.383, fascia + 0.072, t.lintel, fascia - 0.02);
   }
   for (let j = 0; j < 8; j++) {
     const a = left + pitch * j, b = a + pitch;
-    panel(a, a + 0.036, 4.21, 6.49, t.cornice, 0.92);
+    panel(a, a + 0.036, 4.21, 6.49, t.cornice, fascia + 0.01);
     const door = j === 4 || j === 5;
     band(a, b, 2.74, 2.85, door ? 0.143 : 0.29, door ? t.slate : t.silver);
     for (let k = 0; k < 4; k++) {
       const u = a + pitch * k / 4, v = u + pitch / 4;
-      panel(u + 0.045, v - 0.045, 2.86, 3.9, t.awnings[2], 0.103, t.paint[4]);
-      if (!door) panel(u + 0.04, v - 0.04, 0.76, 1.08, t.glass, 0.091);
+      panel(u + 0.045, v - 0.045, 2.86, 3.9, t.studioPaint[0], 0.103, t.awnings[2]);
+      if (!door) {
+        panel(u + 0.04, v - 0.04, 0.76, 1.08, t.glass, 0.091);
+        // White heads meet the solid blue transom below the soffit.
+        panel(u + 0.04, v - 0.04, 2.86, 2.943, t.silver, 0.127);
+      }
     }
     for (let k = 1; k < 5; k++) {
       const u = a + pitch * k / 5;
-      panel(u, u + 0.023, 4.29, 6.47, t.cornice, 0.921);
+      panel(u, u + 0.023, 4.29, 6.47, t.cornice, fascia + 0.011);
     }
     for (let k = 1; k <= 3; k++) {
       const x = a + k * pitch / 4;
@@ -108,15 +132,28 @@ export function postalFront(mass, f, pitch) {
   const l = left + 4 * pitch, r = l + pitch * 2;
   band(l - 0.12, r + 0.12, 3.58, 3.69, 3.32, t.lintel);
   band(l, r, 3.34, 3.44, 3.27, t.slate, 3.04);
+  // A shallow box fascia wraps both ends of the suspended hood.
+  // Keep the centre face unlettered and above the full door opening.
+  band(l - 0.08, r + 0.08, 3.39, 3.593, 3.301, t.paint[0], 3.226);
+  band(l - 0.085, r + 0.085, 3.313, 3.39, 3.314, t.awnings[2], 3.204);
+  for (const edge of [l, r]) {
+    band(edge - 0.081, edge + 0.081, 3.39, 3.59, 3.29, t.paint[0], 0.319);
+    band(edge - 0.086, edge + 0.086, 3.312, 3.39, 3.31, t.awnings[2], 0.316);
+  }
+  for (const i of [0, 1, 2]) {
+    const x = l + i * pitch;
+    band(x - 0.116, x + 0.116, 3.244, 3.37, 3.166, t.silver, 0.231);
+    band(x - 0.146, x + 0.146, 3.203, 3.26, 3.191, t.slate, 0.218);
+  }
   for (let j = 0; j <= 8; j++) {
     const x = l + j * pitch / 4;
     band(x - 0.042, x + 0.042, 3.29, 3.39, 3.16, t.slate, 0.1);
     if (j % 2) band(x - 0.124, x + 0.124, 3.26, 3.31, 2.42, t.lintel, 0.81);
     else {
       const pin = d => rect(x - 0.025, x + 0.025, d, d - 0.07);
-      mass.loft(pin(3.09), pin(0.86), 3.67, 4.38, t.silver);
+      mass.loft(pin(3.09), pin(fascia + 0.067), 3.67, 4.38, t.silver);
       band(x - 0.098, x + 0.098, 3.69, 3.775, 3.124, t.slate, 2.856);
-      band(x - 0.105, x + 0.105, 4.281, 4.459, 1.026, t.silver, 0.88);
+      band(x - 0.105, x + 0.105, 4.281, 4.459, fascia + 0.116, t.silver, fascia - 0.03);
     }
   }
 }
