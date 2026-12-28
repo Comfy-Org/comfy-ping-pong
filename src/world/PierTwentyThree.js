@@ -11,7 +11,7 @@ import {buildPier23Shed,pier23LoadingSpan} from './PierTransitSheds.js';
 import {allowFootprint} from './WalkableFootprint.js';
 import {promenadeLanterns,platformFeet} from './EmbarcaderoLamps.js';
 import {buildFreightBulkhead, streetLamp} from './PierBulkhead.js';
-import {muniShelter,beam, turned, pierGuardrail} from './WaterfrontFixtures.js';
+import {muniShelter,beam,turned} from './WaterfrontFixtures.js';
 import {CurtainWallGlazing} from './CurtainWallGlazing.js';
 import {facadeLettering} from './FacadeLettering.js';
 import {RoomReflectionProbe} from './RoomReflectionProbe.js';
@@ -442,23 +442,168 @@ function counterStool(batch,w,metal,u) {
     at(.087,1.078,.212),at(-.087,1.078,.212));
 }
 
+// Bake the soft strip below each rail into the actual paving. The deck
+// clips it at the waterline and both platform edges clip it at the road.
+// SurfaceBatch supplies world (x,-z) UVs for ground materials.
+function railPaving(concrete,runs){
+  const points=runs.flat(),xs=points.map(p=>p[0]),zs=points.map(p=>p[1]);
+  const left=Math.min(...xs)-.5,near=Math.min(...zs)-.5;
+  const width=Math.max(...xs)-left+.5,height=Math.max(...zs)-near+.5;
+  const tile=document.createElement('canvas');
+  tile.width=Math.ceil(width*64);tile.height=Math.ceil(height*64);
+  const ctx=tile.getContext('2d');
+  ctx.fillStyle='white';ctx.fillRect(0,0,tile.width,tile.height);
+  ctx.scale(tile.width/width,tile.height/height);
+  ctx.translate(-left,-near);
+  for(const run of runs){
+    for(let i=0;i<run.length;i++){
+      const [x,z]=run[i];
+      if(i){
+        const [a,b]=run[i-1];
+        ctx.save();ctx.translate(a,b);ctx.rotate(Math.atan2(z-b,x-a));
+        const strip=ctx.createLinearGradient(0,-.24,0,.24);
+        strip.addColorStop(0,'transparent');strip.addColorStop(.5,'rgba(0,0,0,.28)');
+        strip.addColorStop(1,'transparent');
+        ctx.fillStyle=strip;ctx.fillRect(0,-.24,Math.hypot(x-a,z-b),.48);
+        ctx.restore();
+      }
+      const foot=ctx.createRadialGradient(x,z,.048,x,z,.26);
+      foot.addColorStop(0,'rgba(0,0,0,.84)');foot.addColorStop(.4,'rgba(0,0,0,.40)');
+      foot.addColorStop(1,'transparent');
+      ctx.fillStyle=foot;ctx.fillRect(x-.26,z-.26,.52,.52);
+    }
+  }
+  const paving=concrete.clone(),ao=new THREE.CanvasTexture(tile);
+  ao.repeat.set(1/width,1/height);
+  ao.offset.set(-left/width,1+near/height);
+  ao.anisotropy=4;
+  paving.aoMap=ao;
+  paving.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <aomap_fragment>',
+      '#include <aomap_fragment>\nreflectedLight.directDiffuse *= ambientOcclusion;');
+  };
+  return paving;
+}
+
+// The café photo shows a white cap, clear infill and a continuous low
+// channel. Keep the steel return on the garden boundary. Space pickets
+// within each bay so the last one never lands inside a corner post.
+function gardenRails(wall,solid,m,counter,white,steel){
+  const clear=solid('#9fbdc2',.28);
+  clear.transparent=true;clear.opacity=.17;clear.depthWrite=false;
+  const runs=[];
+  const foot=(w,u,metal,depth)=>{
+    w.box(steel,u-.077,u+.077,.08,.094,depth-.068,depth+.068);
+    w.box(metal,u-.066,u+.066,.094,.116,depth-.058,depth+.058);
+    w.box(metal,u-.046,u+.046,.116,.171,depth-.045,depth+.045);
+    const [x,,z]=w.point(u,0,depth);
+    return [x,z];
+  };
+  const bays=Math.ceil(counter.length/1.4),first=.075,last=counter.length-.075;
+  const pitch=(last-first)/bays;
+  const feet=[];
+  for(let i=0;i<=bays;i++){
+    const u=first+i*pitch;
+    feet.push(foot(counter,u,white,.044));
+    counter.box(white,u-.033,u+.033,.17,1.202,.008,.08);
+    counter.box(white,u-.051,u+.051,1.157,1.195,.002,.086);
+    if(i===bays)break;
+    const a=u+.033,b=u+pitch-.033;
+    counter.panel(clear,a,b,.212,1.185,.045);
+    counter.box(white,a,b,.149,.207,.015,.073);
+    counter.box(m.iron,a,b,.207,.218,.028,.062);
+    counter.box(m.iron,a,b,1.178,1.195,.029,.061);
+  }
+  runs.push(feet);
+  counter.box(white,0,counter.length,1.19,1.237,0,.09);
+  counter.box(white,.003,counter.length-.003,1.237,1.25,.009,.081);
+
+  // Share one corner standard between the two raked runs.
+  const side=wall(xy(garden[0]),xy(garden[1]));
+  const [x,,z]=side.point(side.length-.065,0,-.062);
+  const end=wall(xy(garden[1]),xy(garden[2]));
+  const [u,,v]=end.point(end.length-.085,0,-.062);
+  const corner=[x,z];
+  for(const w of [wall(feet[0],corner),wall(corner,[u,v])]){
+    const n=Math.ceil(w.length/1.62),span=w.length/n;
+    const intervals=Math.round(span/.122);
+    const anchors=[];
+    for(let i=0;i<=n;i++){
+      const a=i*span;
+      if(i===0)anchors.push(w.origin);
+      else{
+        anchors.push(foot(w,a,m.iron,0));
+        w.box(m.iron,a-.034,a+.034,.17,1.079,-.034,.034);
+        w.box(steel,a-.045,a+.045,1.005,1.04,-.039,.039);
+      }
+      if(i===n)break;
+      for(let j=1;j<intervals;j++){
+        const p=a+j*span/intervals;
+        w.box(m.iron,p-.011,p+.011,.212,1.043,-.011,.011);
+      }
+    }
+    runs.push(anchors);
+    w.box(steel,0,w.length,.173,.215,-.025,.025);
+    w.box(steel,0,w.length,1.035,1.055,-.043,.043);
+    w.box(m.iron,0,w.length+.034,1.055,1.098,-.048,.048);
+    w.box(m.iron,0,w.length+.034,1.098,1.108,-.034,.034);
+  }
+  return runs;
+}
+
+// Greenwich station, May 2019. Sweep one tube around both end
+// bends. The lower rails and welded supports stay on the same line as
+// the collision segments, leaving the mouths of the platforms clear.
+function platformRail(w,posts,blue,base){
+  const {batch,length}=w,top=1.18,bend=.16;
+  function tube(path,r){
+    const ring=([x,y,nx,ny])=>Array.from({length:8},(_,i)=>{
+      const angle=i*Math.PI/4,k=r*Math.cos(angle);
+      return w.point(x+nx*k,y+ny*k,r*Math.sin(angle));
+    });
+    let last=ring(path[0]);
+    for(const p of path.slice(1)){
+      const next=ring(p);
+      for(let i=0;i<8;i++){
+        const j=(i+1)%8;
+        batch.quad(blue,last[i],next[i],next[j],last[j]);
+      }
+      last=next;
+    }
+  }
+  const path=[[0,.18,-1,0]];
+  for(const end of [false,true]){
+    for(let i=0;i<=5;i++){
+      const angle=(end ? .5 : 1)*Math.PI-i*Math.PI/10;
+      const x=Math.cos(angle),y=Math.sin(angle);
+      path.push([(end?length-bend:bend)+bend*x,top-bend+bend*y,x,y]);
+    }
+  }
+  path.push([length,.18,1,0]);
+  tube(path,.034);
+  for(const y of [.36,.883])tube([[0,y,0,1],[length,y,0,1]],.018);
+  posts.forEach(([x,z],i)=>{
+    turned(batch,base,x,z,[[.13,.079],[.148,.079],[.158,.061],[.16,.048]],10);
+    turned(batch,blue,x,z,[[.156,.049],[.187,.049],[.2,.034]],10);
+    if(!i||i===posts.length-1)return;
+    turned(batch,blue,x,z,[[.19,.031],[top-.062,.031],[top-.05,.039],[top-.021,.039]],8);
+    const a=i*length/(posts.length-1);
+    w.box(base,a+.022,a+.134,.755,.774,-.011,.011);
+    w.box(base,a+.115,a+.134,.774,.884,-.011,.011);
+  });
+}
+
 function beerGarden(batch,ground,wall,solid,m) {
   const teak=solid('#89694e'),light=solid('#bba082'),chairPaint=solid('#313334',.36),canvas=solid('#354563');
-  const deck=m.concrete.clone();deck.color.set('#a6a7a4');
-  ground.floor(deck,garden.map(xy),.080);
   // The venue photos show an outdoor counter parallel to the bay railing
   // and a strand of bulbs slung from the eave over the northern tables.
   const counter=wall(xy(garden[0]),xy(garden[5]));
   const white=solid('#e7e6de'),steel=solid('#282d30',.36);
   const timber=solid('#986c47'),edge=solid('#815c40'),china=solid('#ece8dc',.30);
-  const clear=solid('#9fbdc2',.28);clear.transparent=true;clear.opacity=.15;clear.depthWrite=false;
-  counter.box(white,0,counter.length,1.19,1.25,-.034,.039);
-  const bays=Math.ceil(counter.length/1.40);
-  for(let i=0;i<=bays;i++){
-    const u=i*counter.length/bays;
-    counter.box(white,u-.025,u+.025,.082,1.20,-.027,.029);
-    if(i<bays)counter.panel(clear,u+.026,(i+1)*counter.length/bays-.026,.14,1.187,.006);
-  }
+  const runs=gardenRails(wall,solid,m,counter,white,steel);
+  const deck=railPaving(m.concrete,runs);
+  deck.color.set('#a6a7a4');
+  ground.floor(deck,garden.map(xy),.080);
   for(const [a,b] of counterRuns){
     for(let slat=0;slat<3;slat++){
       const d=.10+slat*.131;
@@ -492,11 +637,6 @@ function beerGarden(batch,ground,wall,solid,m) {
     beam(batch,cable,[x,h-.043,z],[x,h,z],.012);
   }
   beam(batch,m.iron,span.point(span.length,.08,0),span.point(span.length,3.23,0),.044);
-  for(let i=0;i<garden.length;i++){
-    const a=garden[i],b=garden[(i+1)%garden.length],w=wall(xy(a),xy(b));
-    if(i===2 || i===3 || i===4 || i===5)continue;
-    pierGuardrail(w,m.iron,true);
-  }
   const amber=solid('#d99825'),sunlit=solid('#ebb946'),rib=solid('#63513b');
   for(const [u,v] of seating) {
     const w=wall(xy([u,v]),xy([u+1,v]));
@@ -770,8 +910,12 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
     }
     beam(batch,m.iron,w.point(0,5.78,0),w.point(w.length,5.78,0),.019);
   }
+  const transitBlue=solid('#647f90',.47);
+  const rails=platformRails.map(([a,b])=>railPosts(a,b).map(xy));
+  const platformDeck=railPaving(concrete,rails);
+  for(const posts of rails)platformRail(wall(posts[0],posts.at(-1)),posts,transitBlue,m.iron);
   for(const ring of [platformEast,platformWest]){
-    fill(concrete,ring,.13);
+    fill(platformDeck,ring,.13);
     // Give the raised island an exposed nosing against the recessed rail bed.
     for(let i=0;i<ring.length;i++){
       const f=wall(xy(ring[i]),xy(ring[(i+1)%ring.length]));
@@ -825,24 +969,8 @@ export function buildPier23(batch,ground,wall,solid,parent,concrete,roads,paving
       }else w.box(m.edge,j,s,-.074,-.058,-1.03,1.03);
     }
   }
-  const transitBlue=solid('#657b89',.53),windbreak=new THREE.MeshBasicMaterial({
+  const windbreak=new THREE.MeshBasicMaterial({
     color:'#b2dad9',transparent:true,opacity:.22,side:THREE.DoubleSide,depthWrite:false});
-  for(const [a,b] of platformRails){
-    const w=wall(xy(a),xy(b));
-    // Rolled top rail, thin intermediate rails and exposed anchor shoes.
-    for(const height of [.29,.65,1.10]){
-      const radius=height===1.10 ? .026 : .015;
-      for(let i=0;i<8;i++){
-        const a=i*Math.PI/4,b=(i+1)*Math.PI/4;
-        const at=(x,angle)=>w.point(x,height+radius*Math.sin(angle),radius*Math.cos(angle));
-        batch.quad(transitBlue,at(0,a),at(w.length,a),at(w.length,b),at(0,b));
-      }
-    }
-    for(const site of railPosts(a,b)){
-      const [x,z]=xy(site);
-      turned(batch,transitBlue,x,z,[[.13,.083],[.146,.083],[.15,.031],[1.097,.027]],8);
-    }
-  }
   const platformEnamel=solid('#4c5a60',.59);
   platformFeet(batch,parent,platformLamps.map(xy),platformEnamel);
   for(const [u,v] of platformLamps){
