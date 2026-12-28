@@ -2770,16 +2770,47 @@ export class Lobby {
     const Z = 300;
     // Concrete sidewalks everywhere, the streets laid over them.
     this._sidewalks(Z);
-    const road = (w, d, x, z, y, spear = false) => {
-      const t = asphaltTexture(spear ? 'x' : 'z');
-      t.repeat.set(spear ? w / 10 : 1, spear ? 1 : d / w);
-      const m = this._flat(w, d, new THREE.MeshStandardMaterial({ map: t, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }), x, z, y);
-      return m;
+    const roadMaterial = (w, d, spear = false) => {
+      const map = asphaltTexture(spear ? 'x' : 'z');
+      map.repeat.set(spear ? w / 10 : 1, spear ? 1 : d / w);
+      return new THREE.MeshStandardMaterial({ map, roughness: .95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
     };
+    const road = (w,d,x,z,y,spear) => this._flat(w,d,roadMaterial(w,d,spear),x,z,y);
     const sw = SPEAR.far - SPEAR.near;
     const sz = (SPEAR.near + SPEAR.far) / 2;
     road(HOWARD.far + Z, sw, (HOWARD.far - Z) / 2, sz, ROAD_Y + 0.002, true);
-    road(Z - HOWARD.near, sw, (HOWARD.near + Z) / 2, sz, ROAD_Y + 0.002, true);
+    // Match the two parking strips to the sloping granite gutters.
+    // Keep the stop, ramps, painted lanes and the road beyond the walk
+    // on the original plane. Preserve the asphalt UVs across the joins.
+    const width = Z - HOWARD.near;
+    const asphalt = roadMaterial(width,sw,true);
+    asphalt.vertexColors = true;
+    const [start] = frontageCurbs.find(c=>c.street===SPEAR.near && c.span[1]===WALK.east).span;
+    const stations = [HOWARD.near, start, start+1.2, WALK.east-1.2, WALK.east, Z];
+    // Metres in from each curb, height above the road, aggregate tone.
+    // The dark saw cut sits just outside the concrete pan.
+    const shoulder = [[0,.002,1],[.44,.003,.46],[.465,.008,.61],
+      [.56,.009,.83],[1.65,.005,.94],[2.22,.002,1]];
+    const section = [...shoulder,...shoulder.slice().reverse().map(([d,y,t])=>[sw-d,y,t])];
+    const bed = new THREE.PlaneGeometry(width,sw,stations.length-1,section.length-1);
+    const { position, uv } = bed.attributes;
+    const tones = [];
+    for (const [j,[d,h,tone]] of section.entries()) {
+      for (const [i,x] of stations.entries()) {
+        const k = j*stations.length+i;
+        const full = x>start && x<WALK.east;
+        const shade = full ? tone : 1;
+        position.setXYZ(k,x,ROAD_Y+(full?h:.002),SPEAR.near+d);
+        uv.setXY(k,(x-HOWARD.near)/width,1-d/sw);
+        tones.push(shade,shade,shade);
+      }
+    }
+    bed.setAttribute('color',new THREE.Float32BufferAttribute(tones,3));
+    bed.computeVertexNormals();
+    const pavement = new THREE.Mesh(bed,asphalt);
+    pavement.name='Spear road and parking strips';
+    pavement.receiveShadow=true;
+    this.group.add(pavement);
     road(HOWARD.near - HOWARD.far, Z - HOWARD_JOIN, (HOWARD.near + HOWARD.far) / 2, (Z + HOWARD_JOIN) / 2, ROAD_Y + 0.003);
     this._curbs(Z);
     // Paint: collected as [x, z, w, d] and drawn as one instanced mesh per colour.

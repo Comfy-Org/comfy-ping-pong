@@ -20,6 +20,11 @@ const CAP = 1487162811;
 const CORNICE = 65;
 const FOLSOM_PARTS = [FOLSOM, OFFICE, LANTERN, CAP];
 
+// Strada's elevated garden view shows twelve rows above the three-row
+// garden wing. The survey puts the eastern roof four storeys too low.
+// Estimate the parapet step inside the main tower's height envelope.
+const gardenRoof = height => height - 2.7;
+
 // Replace only complete sets of mapped shells. The surrounding block, including
 // the sawtooth corner and the warehouse, supplies the dark returns in the glass.
 export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap, podium) {
@@ -33,6 +38,8 @@ export function buildSpearSkyline(parent, list, batch, walls, solid, brickMap, p
   ]
     .filter(id => byId.has(id)).map(id => {
       const b = byId.get(id);
+      if (id === SPEAR_LOW && podium && byId.has(SPEAR_HIGH))
+        return reflectionBox(b.ring, gardenRoof(byId.get(SPEAR_HIGH).h));
       return reflectionBox(b.ring, id === OFFICE ? CORNICE : b.h);
     });
   const glass = new CurtainWallGlazing(reflectors);
@@ -114,20 +121,24 @@ function foldedTower(main, wing, { base, brick }, batch, walls, m, court) {
   ];
   // The low wing meets the tower at the first valley. Only build the
   // dividing elevation above its roof, avoiding coincident internal walls.
-  const divider = [a[0], a[2], ...run(a[3],a[20],8,1.32,.34), a[20]];
-  const partyWall = [...run(b[8],b[24],8,1.34,.29), b[24]];
+  const divider = [a[2], ...run(a[3],a[20],8,1.32,.34), a[20]];
+  // The narrow light at the Spear end turns the corner before the
+  // eight deeper folds. Leave the shared face below the terrace solid.
+  const partyWall = [...run(b[8],b[24],8,1.32,.29), b[24]];
+  const gardenFaces = new Set([b[7], ...partyWall.slice(0,-1)]);
+  if (court) glazedLegs.add(b[7]);
   const low = [a[2], ...run(b[2],b[6],2,1.27,.25), b[6],
     ...(court ? [b[7]] : []), ...partyWall, ...run(b[25],b[30],2,1.22,.27), b[30]];
-  const highRing = [...exterior, ...divider];
-  const lowRing = [...low, ...divider.slice(2).reverse()];
+  const highRing = [...exterior, a[0], ...divider];
+  const lowRing = [...low, ...divider.slice(1).reverse()];
   const clay = brick.clone();
   clay.side = m.brick.side;
-  clay.color.set('#efedf4');
+  clay.color.set('#fff2df');
   clay.map = brick.map.clone();
   clay.map.repeat.set(.39,.39);
   clay.userData = { wallTiling: true, wallBasis: [1.36,-.32] };
   clay.emissiveMap = clay.map;
-  clay.emissive.set('#907f7a');
+  clay.emissive.set('#a6917d');
 
   // The court shares the tower's brick courses, but its primary elevation
   // runs down Z. Projecting all the returns on the tower's X basis stretches
@@ -158,35 +169,51 @@ function foldedTower(main, wing, { base, brick }, batch, walls, m, court) {
     return mat;
   };
   const cheek = foldBrick(.84,.54), windowBrick = foldBrick(-.56,.83);
+  // Project brick courses along the two near-perpendicular legs of
+  // the courtyard folds. The short returns pick up less skylight.
+  const jamb = returnBrick.clone(), bay = clay.clone();
+  jamb.userData.wallBasis = [-.84,-.54];
+  bay.userData.wallBasis = [.52,-.85];
+  const bronze = m.sash.clone();
+  bronze.color.set('#453932');
   let column = 0;
-  function elevation(path, startRow, endRow, cap, garden = false) {
-    const pitch = garden ? (cap - gardenWing.parapet - base)/3 : 4.65;
-    const bottom = startRow ? wing.h : base;
+  function elevation(path, cap, garden = false) {
+    const pitch = garden ? (cap - gardenWing.parapet - base)/3 : 4.55;
     for (let i=1; i<path.length; i++) {
       const [w] = walls([path[i-1],path[i]]);
       const L = w.length;
       const alongHoward = howardFaces.has(path[i-1]);
-      const recess = alongHoward ? -.15 : garden ? -.34 : -.24;
+      const courtyard = !garden && gardenFaces.has(path[i-1]);
+      const startRow = courtyard && court ? 3 : 0;
+      const bottom = startRow ? gardenWing.height : base;
+      const recess = alongHoward ? -.15 : garden ? -.34 : courtyard ? -.32 : -.19;
       const face = alongHoward ? (glazedLegs.has(path[i-1]) ? windowBrick : cheek)
+        : courtyard ? (glazedLegs.has(path[i-1]) ? bay : jamb)
         : garden && Math.abs(w.tz) > .7 ? courtBrick : clay;
       // The short wing starts halfway through a tooth, on its glass leg.
       if (!glazedLegs.has(path[i-1]) && path[i] !== b[2]) {
         w.panel(garden && L < 1.65 ? returnBrick : face,0,L,bottom,cap);
         continue;
       }
-      const left = alongHoward ? .16 : .24, right = L-(alongHoward ? .14 : .21);
+      const left = alongHoward ? .16 : courtyard ? .18 : .24;
+      const right = L-(alongHoward ? .14 : courtyard ? .16 : .21);
       w.panel(face,0,left,bottom,cap);
       w.panel(face,right,L,bottom,cap);
       const p = (x,y,d) => w.point(x,y,d);
       let prev = bottom;
-      for (let row=startRow; row<endRow; row++) {
-        const sill = base + row*pitch + (garden ? .8 : 1.14);
+      for (let row=startRow; row<(garden ? 3 : 15); row++) {
+        const sill = base + row*pitch + (garden ? .8 : .89);
         const head = sill + (garden ? 2.69 : 2.97);
         w.panel(face,left,right,prev,sill);
         for (const x of [left,right]) batch.quad(m.reveal,
           p(x,sill,0),p(x,head,0),p(x,head,recess),p(x,sill,recess));
         for (const y of [sill,head]) batch.quad(y===head ? m.reveal : face,
           p(left,y,0),p(right,y,0),p(right,y,recess),p(left,y,recess));
+        if (courtyard) {
+          // The shaded sill and head turn into the inset window plane.
+          w.box(bronze,left,right,sill,sill+.095,recess-.01,-.065);
+          w.panel(bronze,left,right,head-.1,head,recess+.012);
+        }
         // The upper Spear panes clear the street wall opposite in the
         // corner view. Let more of the reflected sky through on that face.
         const sky = (alongHoward || w.tx > .7) ? Math.max(0, Math.min(1, (row-4)/4)) : 0;
@@ -194,6 +221,7 @@ function foldedTower(main, wing, { base, brick }, batch, walls, m, court) {
           depth: recess, columns:[column,column+1], rows:[row,row+1],
           // Bronze garden glass reflects the opposite court in shade.
           filter: alongHoward ? [1.06+.75*sky,.79+.58*sky,.60+.47*sky]
+            : courtyard ? [1.08,.74,.53]
             : garden ? [1.27,.69,.37] : [1.14+.67*sky,.89+.56*sky,.69+.45*sky],
         });
         prev = head;
@@ -202,11 +230,15 @@ function foldedTower(main, wing, { base, brick }, batch, walls, m, court) {
       column++;
     }
   }
-  const highCap = main.h-1.6;
-  elevation([...exterior,a[0],a[2]],0,15,highCap);
-  elevation([...low,a[20]],0,11,wing.h);
-  elevation(divider.slice(1),11,15,highCap);
-  elevation([a[20],a[22]],0,15,highCap);
+  const highCap = main.h-1.6, eastCap = gardenRoof(main.h);
+  elevation([...exterior,a[0],a[2]],highCap);
+  elevation([...low,a[20]],eastCap);
+  elevation([a[20],a[22]],highCap);
+  // Only the short brick step remains exposed between the two roofs.
+  for (let i=1; i<divider.length; i++) {
+    const [w] = walls([divider[i-1],divider[i]]);
+    w.panel(courtBrick,0,w.length,eastCap,highCap);
+  }
   batch.floor(m.reveal,[...exterior,a[0],...low,a[20]],base);
   // Lower the roof planes behind the folded brick parapets. Miter the
   // coping at each valley so the sawtooth stays open against the sky.
@@ -226,7 +258,7 @@ function foldedTower(main, wing, { base, brick }, batch, walls, m, court) {
     }
     batch.floor(m.roof,inside,cap-.69);
   }
-  roof(lowRing,wing.h);
+  roof(lowRing,eastCap);
   roof(highRing,highCap);
   if (court) {
     // Strada courtyard view 0264. Nine glazed folds face the garden,
@@ -235,23 +267,24 @@ function foldedTower(main, wing, { base, brick }, batch, walls, m, court) {
     const outline = court.ring.slice(0,33);
     for (const i of [0,2,6,8,10,12,14,16,18,20,22,26,28,30])
       glazedLegs.add(outline[i]);
-    elevation(outline,0,3,gardenWing.height,true);
+    elevation(outline,gardenWing.height,true);
     const plan = [...outline,...partyWall.slice().reverse()];
     batch.floor(m.reveal,plan,base);
     roof(plan,gardenWing.height);
   }
   // Stepped equipment screen visible from the garden. Keep the highest
   // section at the mapped height, set in from both street elevations.
-  const screen = [[3,-12],[3,-5],[7,-5],[7,-2],[17,-2],[17,-12]];
+  const screen = [[3,-12],[3,-5],[7,-5],[7,-2],[17,-2],[17,-5],
+    [23,-5],[23,-10],[17,-10],[17,-12]];
   for (const w of walls(screen)) {
     w.panel(m.sash,0,w.length,highCap-.69,main.h);
     for (let y=highCap; y<main.h-.1; y+=.32)
       w.panel(m.reveal,0,w.length,y,y+.12,.04);
   }
   batch.floor(m.reveal,screen,main.h);
-  const lower = [[17,-10],[17,-4],[21,-4],[21,-10]];
+  const lower = [[23,-10],[23,-5],[25,-5],[25,-10]];
   for (const w of walls(lower)) {
-    if (w.origin[0] === 17 && w.tx === 0) continue; // shared face
+    if (w.origin[0] === 23 && w.tx === 0) continue; // shared face
     w.panel(m.reveal,0,w.length,highCap-.69,main.h-.88);
   }
   batch.floor(m.sash,lower,main.h-.88);
