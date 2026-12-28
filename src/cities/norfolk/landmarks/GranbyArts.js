@@ -1,7 +1,9 @@
 import { FRONTAGE } from '../materials.js';
-import { brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
+import { brickFace, face, lights, sash, windowBay } from './StreetFront.js';
 import { roofSheets } from './parts.js';
+import { blade, displays, paintedFront } from './GranbyDisplays.js';
 import { display } from './GranbyRow.js';
+import { edgeFrame } from './Frontage.js';
 
 const { masonry, cornice, lintel, slate, recess, bronze, precast, roofs, windows } = FRONTAGE;
 
@@ -15,14 +17,67 @@ const lots = [
   [0.43, 2, 8.3, masonry[2], 3, 0.75],
   [0.575, 4, 16.83, lintel, 5, 0.8],
   // Individual shop houses between the taller studios and Olney.
-  [0.631, 2, 6.96, lintel, 2, 0.49, 'frame'],
-  [0.676, 2, 7.14, slate, 2, 0.39, 'tile'],
+  [0.631, 1, 5.17, lintel, 1, 0.49, 'frame'],
+  [0.676, 2, 7.14, slate, 3, 0.39, 'tile'],
   [0.726, 1, 6.51, masonry[3], 2, 0.56, 'buff'],
-  [0.772, 2, 6.72, masonry[0], 2, 0.43, 'brick'],
-  [0.827, 2, 7.14, precast, 2, 0.51, 'ribbon'],
+  [0.772, 2, 6.72, masonry[0], 3, 0.43, 'brick'],
+  [0.827, 2, 7.14, lintel, 1, 0.51, 'ribbon'],
   [0.89, 1, 5.66, masonry[4], 3, 0.62, 'saw'],
   [1, 2, 9.32, masonry[3], 3, 0.67],
 ];
+
+// The concrete shop aprons stop at the two brick borders of the
+// through walk. Project the mapped bend and the straight curb onto
+// the same frontage stations so the joints line up across both strips.
+export function artsAprons({ roads, paths, buildings }, { landings }, mass) {
+  const { ring } = buildings.find(b => b.id === 407403198);
+  const { length, point } = edgeFrame(ring[2], ring[3]);
+  const walk = paths.find(p => p.id === 400665832);
+  const road = roads.find(r => r.id === 47973198);
+  const [x, z] = point(0), [u, v] = point(1);
+  function station([a, b]) {
+    return [(a - x) * (u - x) + (b - z) * (v - z), (a - x) * (v - z) - (b - z) * (u - x)];
+  }
+  const line = ([l, a], [r, b]) => s => a + (b - a) * (s - l) / (r - l);
+  const [a, bend, b] = walk.pts.slice(2, 5).map(station);
+  const north = line(a, bend), south = line(bend, b);
+  const street = line(station(road.pts[12]), station(road.pts[11]));
+  const inner = s => (s < bend[0] ? north(s) : south(s)) - walk.width / 2;
+  for (const [i, lot] of lots.entries()) {
+    const end = lot[0], style = lot[6];
+    if (!style || style === 'saw') continue;
+    const width = (end - lots[i - 1][0]) * length, centre = (1 - end) * length + width / 2;
+    for (const outer of [false, true]) {
+      const start = s => outer ? inner(s) + walk.width : 0;
+      const finish = s => outer ? street(s) - road.width / 2 - 0.53 : inner(s);
+      const depth = finish(centre) - start(centre);
+      landings.push({ width, length: depth, files: Math.round(width / 1.53), at(t, d) {
+        const s = centre - d;
+        return point(s, start(s) + (finish(s) - start(s)) * t / depth);
+      } });
+      if (outer && style === 'buff') {
+        accessLid(mass, (x, z) => point(centre + x, start(centre) + (depth - 0.3) / 2 + z));
+      }
+    }
+  }
+}
+
+// Centre the iron access lid on a single flag clear of its
+// brick headers. The raised ribs stay below the sill height.
+function accessLid(mass, point) {
+  const circle = r => Array.from({ length: 32 }, (_, j) => {
+    const a = j * Math.PI / 16;
+    return point(r * Math.cos(a), -r * Math.sin(a));
+  });
+  mass.loft(circle(0.403), circle(0.39), 0, 0.005, FRONTAGE.tires, { cap: true });
+  mass.loft(circle(0.363), circle(0.35), 0.005, 0.007, slate, { cap: true });
+  for (let j = -5; j <= 5; j++) {
+    const x = j * 0.055, half = Math.sqrt(0.32 ** 2 - x * x);
+    const rail = r => [point(-half, x + r), point(half, x + r),
+      point(half, x - r), point(-half, x - r)];
+    mass.loft(rail(0.012), rail(0.009), 0.007, 0.009, windows[2], { cap: true });
+  }
+}
 
 // At the toe of each pier the display glass is set back into the lot.
 // Keep the head of the shop at the lot line, closing the soffit above it.
@@ -179,16 +234,10 @@ function upperStudios(mass, decks, f, ring, bays, floors, height, top) {
   });
 }
 
-// The short storefronts north of Starke have independent street roofs
-// over lower workrooms. Keep all six door recesses inside the mapped row.
-function shopHouse({ mass, brick, formwork }, glass, decks, ring, f, style, top, tone, bays) {
-  const { length: w, point, band, rect } = f;
-  const stone = style === 'ribbon' || style === 'frame';
-  const skin = stone ? formwork : brick;
-  const pier = style === 'buff' ? 0.83 : stone ? 0.52 : 0.36;
-  const entry = style === 'buff' ? 1.98 : style === 'ribbon' ? w - 1.92 : w / 2;
-  const depth = style === 'buff' ? 1.68 : 1.24;
-  const head = 3.52;
+// The last workshop retains its splayed glass returns under the monitor.
+function workshop(mass, brick, glass, ring, f, tone, bays, head, pier) {
+  const { length: w, point, band } = f;
+  const entry = w / 2, depth = 1.24;
   const a = entry - 0.98, b = entry + 0.98;
   const l = Math.max(pier, a - 0.46), r = Math.min(w - pier, b + 0.46);
   const recessed = (x, d) => point(x, -d);
@@ -210,16 +259,16 @@ function shopHouse({ mass, brick, formwork }, glass, decks, ring, f, style, top,
     door.band(x - 0.06, x + 0.06, 0.19, 2.47, 0.12, bronze);
   }
   for (const [x, y] of [[0, pier], [w - pier, w]]) {
-    brickFace(skin, point(x), point(y), head, tone, 0, { scale: 0.9 });
+    brickFace(brick, point(x), point(y), head, tone, 0, { scale: 0.9 });
     band(x, y, 0, 0.24, 0.04, slate);
   }
   const shop = (p, q, turn) => {
     const wall = face(mass, p, q), width = wall.length;
     const count = turn ? 1 : Math.ceil(width / 1.65);
-    const sill = style === 'buff' ? 0.76 : 0.42;
+    const sill = 0.42;
     lights(glass, wall, 0, width, sill, 2.82, count, bronze, bays);
     lights(glass, wall, 0, width, 2.82, head, count, slate, 1);
-    wall.band(0, width, 0, sill - 0.07, 0.07, style === 'buff' ? tone : slate);
+    wall.band(0, width, 0, sill - 0.07, 0.07, slate);
     wall.band(0, width, sill - 0.07, sill, 0.12, cornice);
     wall.band(0, width, 2.76, 2.87, 0.13, bronze);
   };
@@ -228,9 +277,27 @@ function shopHouse({ mass, brick, formwork }, glass, decks, ring, f, style, top,
   shop(rightJamb, recessed(r, 0.23), true);
   if (r < w - pier) shop(recessed(r, 0.23), recessed(w - pier, 0.23));
 
+}
+
+// The short storefronts north of Starke have independent street roofs
+// over lower workrooms. Keep all six door recesses inside the mapped row.
+function shopHouse(site, glass, decks, ring, f, style, top, tone, bays) {
+  const { mass, brick, formwork } = site;
+  const { length: w, point, band } = f;
+  const stone = style === 'ribbon' || style === 'frame';
+  const skin = stone ? formwork : brick;
+  const pier = style === 'brick' ? 0.94 : stone ? 0.52 : 0.36;
+  const head = 3.52, recessed = (x, d) => point(x, -d);
+  if (style === 'saw') workshop(mass, brick, glass, ring, f, tone, bays, head, pier);
+  else displays(site, glass, ring, f, style, head, tone);
+
   const crown = top + (style === 'brick' ? 0.84 : 0.37);
   band(0, w, top, crown, 0, tone, -0.33);
-  if (style === 'buff') {
+  if (style === 'frame') {
+    mass.block(ring, { base: head, top, tone, roof: roofs[1], soffit: true, edges: false });
+    brickFace(formwork, point(0), point(w), crown, tone, head);
+    band(0, w, crown - 0.07, crown, 0.09, slate);
+  } else if (style === 'buff') {
     // Blind parapet with a soldier lintel and raised brick end piers.
     mass.block(ring, { base: head, top, tone, roof: roofs[1], soffit: true, edges: false });
     brickFace(brick, point(0), point(w), crown, tone, head, { scale: 0.9 });
@@ -239,25 +306,42 @@ function shopHouse({ mass, brick, formwork }, glass, decks, ring, f, style, top,
       brickFace(brick, point(x, 0.18), point(x + 0.44, 0.18), crown + 0.32, tone, head, { scale: 0.9 });
       band(x - 0.03, x + 0.47, crown + 0.32, crown + 0.42, 0.23, cornice, -0.47);
     }
-    band(0.44, w - 0.44, head, head + 0.28, 0.08, masonry[1]);
-    band(0.44, w - 0.44, crown - 0.41, crown - 0.29, 0.09, tone);
+    // Pick out scattered fired headers on the same courses as the
+    // running bond. Turn the bottom course upright over the displays.
+    for (let row = 5; row < 46; row++) {
+      const y = head + row * 0.066;
+      for (let col = 4; col < 39; col++) {
+        const variation = Math.sin(row * 11.3 + col * 8.7 + row * col * 0.37);
+        if (variation < 0.984) continue;
+        const x = w - (col + (row % 2) / 2) * 0.198;
+        f.panel(x, x + 0.187, y + 0.004, y + 0.063, variation > 0.998 ? masonry[2] : masonry[1], 0.027);
+      }
+    }
+    const step = (w - 0.88) / 79;
+    for (let j = 0; j < 79; j++) {
+      const x = 0.44 + j * step;
+      f.panel(x, x + step - 0.008, head, head + 0.24, j % 5 ? tone : FRONTAGE.stone, 0.038);
+    }
+    blade(mass, f);
   } else {
     // Set the clerestory back behind the parapet. Carry brick or cast
     // panels right around the jambs so the oblique approach has depth.
     const sill = style === 'tile' ? 3.76 : style === 'brick' ? 4.83 : 4.18;
     const lintelY = Math.min(sill + 1.82, top - 0.38);
     const pitch = (w - pier * 2) / bays;
-    const gap = 0.14;
+    const gap = style === 'brick' ? 0.32 : 0.09;
     const upper = [ring[0], ring[1], point(0)];
     for (let j = 0; j < bays; j++) {
       const x = pier + j * pitch, left = x + gap, right = x + pitch - gap;
       upper.push(point(left), recessed(left, 0.29), recessed(right, 0.29), point(right));
       const reveal = face(mass, recessed(left, 0.29), recessed(right, 0.29));
-      lights(glass, reveal, 0, reveal.length, sill, lintelY, 3, bronze, j);
-      if (style === 'brick' || style === 'tile') {
-        reveal.band(0, reveal.length, lintelY - 0.54, lintelY - 0.46, 0.11, bronze);
+      const trim = style === 'tile' ? lintel : bronze;
+      const panes = style === 'ribbon' ? 6 : style === 'saw' ? 3 : 1;
+      lights(glass, reveal, 0, reveal.length, sill, lintelY, panes, trim, j);
+      for (const [a, b] of [[point(left), recessed(left, 0.29)], [recessed(right, 0.29), point(right)]]) {
+        brickFace(skin, a, b, lintelY, tone, sill, { scale: 0.9, rise: sill });
       }
-      band(left - 0.05, right + 0.05, sill - 0.1, sill, 0.11, stone ? slate : precast);
+      band(left - 0.05, right + 0.05, sill - 0.1, sill, 0.11, stone ? slate : precast, -0.29);
       const start = j ? x - gap : 0;
       brickFace(skin, point(start), point(left), lintelY, tone, sill, { scale: 0.9, rise: sill });
     }
@@ -280,22 +364,20 @@ function shopHouse({ mass, brick, formwork }, glass, decks, ring, f, style, top,
   }
   roofSheets(decks, ring, top + 0.022, 2);
   if (style === 'tile') {
-    // A folded, unlettered colour field above the dark shop. Keep
-    // both ends plumb as the diagonal folds turn over the clerestory.
-    const palette = [FRONTAGE.patina, FRONTAGE.studioPaint[0], slate, FRONTAGE.studioPaint[1], windows[2]];
-    const edge = (j, shift) => j === 0 ? 0 : j === 8 ? w : w * (j + shift) / 8;
-    const stripe = (j, shift, out) => rect(edge(j, shift), edge(j + 1, shift), out, 0);
-    const mid = top - 0.91;
-    for (let i = 0; i < 8; i++) {
-      const fold = stripe(i, 0.57, i % 2 ? 0.31 : 0.17);
-      mass.loft(stripe(i, -0.39, 0.11), fold, 5.58, mid, palette[i % 5], { soffit: true });
-      mass.loft(fold, stripe(i, -0.19, 0.12), mid, crown, palette[(i + 3) % 5], { cap: true });
-    }
-  } else if (style === 'ribbon' || style === 'frame') {
-    canopy(mass, f, pier, w - pier, 2.95, 3.61, 1.36, FRONTAGE.awnings[style === 'frame' ? 1 : 2]);
-    band(pier, w - pier, 2.71, 2.77, 1.37, lintel, 1.25);
+    paintedFront(mass, f, 5.58, crown);
   } else if (style === 'brick') {
-    for (const x of [0, w - pier]) band(x, x + pier, head, crown + 0.37, 0.17, tone, -0.38);
+    for (const x of [0, w - 0.45]) {
+      band(x, x + 0.45, 0, crown + 0.21, 0.13, tone, -0.38);
+      brickFace(brick, point(x, 0.13), point(x + 0.45, 0.13), crown + 0.21, tone, 0, { scale: 0.9 });
+    }
+    // Flecks of pale glazed brick in the spandrels above and below the three windows.
+    for (const y of [4.15, 4.55, 6.61, 6.93]) {
+      for (let i = 0; i < 9; i++) {
+        const x = 0.91 + 0.71 * i + 0.18 * Math.sin(i * 7 + y);
+        f.panel(x, x + 0.18, y, y + 0.087, i % 3 ? precast : lintel, 0.039);
+      }
+    }
+    band(0.45, w - 0.45, 7.16, crown, 0.07, lintel);
     band(0, w, 3.53, 3.81, 0.46, precast, -0.12);
   } else if (style === 'saw') {
     monitor(mass, f, w / 2, 2.2, top, 13.2);
