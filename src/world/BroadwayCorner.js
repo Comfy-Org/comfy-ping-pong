@@ -529,6 +529,44 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
     }
   }
 
+  // Looking inland from Pier 7, the brick wing turns along the gap
+  // between the two courts. Fit three stepped groups to the existing
+  // podium, stopping at the back of the projecting waterfront gable.
+  // Depths and pitches estimated from the JLL aerial and street view.
+  function pierSevenReturn(w){
+    const span=(w.length-9.78)/6;
+    for(let i=0;i<6;i++){
+      const a=i*span,b=a+span,mid=(a+b)/2;
+      const inset=i%2 ? 1.18 : 2.04;
+      const eave=[13.98,14.48,14.26][Math.floor(i/2)];
+      const stack=mid+.68;
+      const windows=[[8.78,10.76],[11.64,13.43]];
+      const front=-inset,back=-10.18;
+      // A recessed loggia and a glazed projecting room share each
+      // pitched bay. The masonry party walls close the changes in depth.
+      for(const [l,r] of [[a,mid],[stack,b]]){
+        const d=l===a ? front-.92 : front;
+        piercedWall(w,l,r,7.91,eave,back,d,l+.54,r-.54,windows);
+        lights(w,l+.54,r-.54,11.64,13.43,d-.27,3,[.89,.94,1.03]);
+        if(l===a){
+          lights(w,l+.54,r-.54,8.78,10.76,d-.27,3,[.62,.67,.72]);
+          terrace([[w,l,r]]);
+        }else{
+          w.box(shadow,l+.54,r-.54,8,8.78,d,d+1.03);
+          sunroom(w,l+.54,r-.54,8.78,10.76,d,d+1.03,.76);
+        }
+      }
+      w.box(roof,a,b,7.91,8,front-.98,-.11);
+      pitchedRoof(w,a,b,eave,eave+1.32,front-.92,back);
+      // Close the short return below the rake above the projecting room.
+      w.box(brick,stack,b,eave,eave+.14,front-.93,front);
+      const top=i%2 ? 16.54 : 15.94;
+      w.box(brick,mid,stack,7.91,eave,back,-.54);
+      w.box(brick,mid,stack,eave,top,front-1.1,-.54);
+      w.box(blue,mid-.04,stack+.04,top,top+.43,front-1.14,-.5);
+    }
+  }
+
   batch.floor(roof,ring,7.9);
   batch.floor(lintel,ring,.056);
   // The terrace and shop headers project over the arcade beyond
@@ -550,7 +588,7 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   corner.onBeforeCompile=brick.onBeforeCompile;
   corner.userData.wallBasis=[chamfer.tx-chamfer.tz,chamfer.tz+chamfer.tx];
   for(const [i,w] of sides.entries()){
-    if(i>=7 || w.length<4){
+    if(i===7 || w.length<4){
       w.box(brick,0,w.length,-1,7.91,-.35,0);
       continue;
     }
@@ -562,9 +600,13 @@ export function buildBroadwayCorner(batch,wall,solid,parent,opposite,gradeAt){
   wing(sides[2],4);
   wing(sides[6],12);
   waterfrontReturn(sides[4],terraceStart);
+  pierSevenReturn(sides[8]);
   frontageTrees(parent,batch,solid,gradeAt);
   glass.finish(parent,'Broadway corner glazing');
 }
+
+// Match the top of the graded sidewalk and rise gently towards the arcade.
+export const pierSevenBank=v=>1.22+(-56-v)*.009;
 
 // Follow the grade behind the existing walk. The aerial shows a short
 // break at the corner, then a continuous line beside the Broadway arcade.
@@ -590,6 +632,11 @@ function frontageTrees(parent,batch,solid,gradeAt){
     sites.push([u,-52.6+.54*Math.sin(u),6.8+Math.cos(u)]);
   for(const v of [-80,-87,-94,-101])
     sites.push([-365.7+(v+78)*20/38.8-5,v,7.8+.8*Math.sin(v)]);
+  // Two narrow crowns break the low tree line in the landward Pier 7
+  // photographs. Layer the same foliage at decreasing radii up each
+  // trunk, rooted in the planted bank behind the promenade.
+  const rowCount=sites.length;
+  sites.push([-263.1,-61.3,19.5],[-256.5,-64.7,20.8]);
   const wood=solid('#665747');
   const map=new THREE.TextureLoader().load(new URL('./textures/telegraph-canopy.webp',import.meta.url).href);
   map.colorSpace=THREE.SRGBColorSpace;
@@ -599,26 +646,34 @@ function frontageTrees(parent,batch,solid,gradeAt){
   const geometry=new THREE.PlaneGeometry(1,1);
   const uv=geometry.attributes.uv;
   for(let i=0;i<uv.count;i++)uv.setXY(i,.005+.49*uv.getX(i),.22+.78*uv.getY(i));
-  const mesh=new THREE.InstancedMesh(geometry,material,sites.length*4);
+  const mesh=new THREE.InstancedMesh(geometry,material,4*rowCount+16*(sites.length-rowCount));
+  let instance=0;
   const patches=[];
   sites.forEach(([u,v,h],i)=>{
     const [x,z]=xy([u,v]);
-    const grade=gradeAt(u,v);
-    patches.push([x,z,.69,.69],[x,z,1.85,1.75]);
+    const tall=i>=rowCount;
+    const grade=tall ? pierSevenBank(v) : gradeAt(u,v);
+    if(tall)patches.push([x,z,1.1,1.1,.51],[x,z,3.2,2.47,.44]);
+    else patches.push([x,z,.69,.69],[x,z,1.85,1.75]);
     turned(batch,wood,x,z,[[grade-.15,.22],[grade+2,.14],[grade+3.7,.06]],8);
-    for(let j=0;j<4;j++){
-      const matrix=new THREE.Matrix4().makeRotationY(i*2.4+j*Math.PI/4);
-      const height=h*(.75+.03*Math.sin(i+j));
-      matrix.scale(new THREE.Vector3(h*.88,height,1)).setPosition(x,grade+2+height/2,z);
-      mesh.setMatrixAt(i*4+j,matrix);
-      mesh.setColorAt(i*4+j,new THREE.Color(1.42-.14*j,1.35-.12*j,.51));
+    const layers=tall ? [[.09,.51,.37],[.28,.50,.35],[.49,.43,.29],[.69,.31,.21]] : [[2/h,.75,.88]];
+    for(const [bottom,size,width] of layers){
+      for(let j=0;j<4;j++){
+        const matrix=new THREE.Matrix4().makeRotationY(i*2.4+j*Math.PI/4+(tall ? bottom*5 : 0));
+        const height=h*(size+.03*Math.sin(i+j));
+        matrix.scale(new THREE.Vector3(h*width,height,1)).setPosition(x,grade+h*bottom+height/2,z);
+        mesh.setMatrixAt(instance,matrix);
+        mesh.setColorAt(instance++,tall ? new THREE.Color(.40+bottom*.34,.55+bottom*.36,.37)
+          : new THREE.Color(1.42-.14*j,1.35-.12*j,.51));
+      }
     }
   });
   const shade=contactPatches(patches);
   const pos=shade.geometry.attributes.position;
   for(let i=0;i<pos.count;i++){
     const [u,v]=pierCoordinates(pos.getX(i),pos.getZ(i));
-    pos.setY(i,gradeAt(u,Math.min(v,-49))+.021);
+    const bank=u>=-272 && u<=-239 && v< -56;
+    pos.setY(i,(bank ? pierSevenBank(v) : gradeAt(u,Math.min(v,-49)))+.021);
   }
   parent.add(mesh,shade);
 }

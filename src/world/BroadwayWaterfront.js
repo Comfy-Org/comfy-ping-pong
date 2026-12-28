@@ -9,7 +9,7 @@ import { beam, parkBench, turned } from './WaterfrontFixtures.js';
 import { allowFootprint } from './WalkableFootprint.js';
 import { CurtainWallGlazing } from './CurtainWallGlazing.js';
 import { broadwayStorefront, broadwayEnds, broadwayRoof, broadwayWindowBacking } from './BroadwayStorefront.js';
-import { arcadePaving, buildBroadwayCorner } from './BroadwayCorner.js';
+import { arcadePaving, buildBroadwayCorner, pierSevenBank } from './BroadwayCorner.js';
 import { GroundSunMask } from './GroundSunMask.js';
 import { makeCar } from '../vehicles/Cars.js';
 
@@ -972,7 +972,8 @@ function westFrontage(batch,ground,wall,solid,parent,concrete,roads){
   batch.quad(border,shoulder,at(-161,-53,-.14),at(-67,-55,-.14),end);
   fill(concrete,rect(-312,-235,-49,-42.7),.045);
   const frontage=wall(xy([-312,-42.7]),xy([-235,-42.7]));
-  frontage.box(border,0,frontage.length,-.09,.055,-.09,.09);
+  // The final section rolls down to the Pier 5 profile with the road.
+  frontage.box(border,0,51,-.09,.055,-.09,.09);
   // Match the skew and grade of the Pier 9 sidewalk. A rectangular
   // infill here left a wedge of exposed asphalt along the diagonal.
   const walkEdge=u=>at(u,-42.88-(u+358.73)*.0195-2.15,.051);
@@ -1173,6 +1174,32 @@ function westFrontage(batch,ground,wall,solid,parent,concrete,roads){
   // Lawn and paving follow the diagonal face of the existing complex.
   fill(turf,[[-308,-49],[-295,-49],[-295,-52.7],[-303,-51.8]],(x,z)=>rise(x,z)+.014);
   fill(turf,rect(-293,-267,-55.95,-49.1),(x,z)=>rise(x,z)+.014);
+
+  // Behind Pier 7 the coarse hillside left a flat grey wedge between
+  // the sidewalk and the stepped arcade. Follow the podium setbacks,
+  // with a path between the two lawns. Everything here is off the walk.
+  const lawnPoint=(u,v)=>at(u,v,pierSevenBank(v));
+  for(const [l,r,farL,farR,mat] of [
+    [-272,-249,-63.6,-75.5,turf],[-249,-245,-75.5,-77.5,concrete],[-245,-239.03,-77.5,-79.81,turf]
+  ]){
+    batch.quad(mat,lawnPoint(l,-56),lawnPoint(r,-56),lawnPoint(r,farR),lawnPoint(l,farL));
+  }
+  for(const [u,v] of [[-272,-63.6],[-239.03,-79.81]])
+    batch.quad(border,lawnPoint(u,-56),lawnPoint(u,v),at(u,v,.58),at(u,-56,.58));
+
+  // Return the foot of the arcade along the planted court seen through
+  // the break in the skyline. The paving climbs from the verge to the
+  // podium, then meets the existing hillside at the back of the block.
+  const court=wall(xy([-239.03,-79.81]),xy([-277.93,-155]));
+  const courtPoint=(u,d)=>court.point(u,pierSevenBank(-79.81)+.003*u-.03*d,-d);
+  const bands=[[-2.6,0,concrete],[0,2.5,concrete],[2.5,2.75,border],
+    [2.75,5.5,turf],[5.5,5.75,border],[5.75,10.6,concrete]];
+  for(const [a,b,mat] of bands){
+    const l=courtPoint(0,a),r=courtPoint(0,b);
+    batch.quad(mat,l,r,courtPoint(court.length,b),courtPoint(court.length,a));
+    const start=d=>at(-239.03+d,-56,pierSevenBank(-56));
+    if(a>=0)batch.quad(mat,start(a),start(b),r,l);
+  }
 
   // Ground tree trunks and their contact patches on the two actual
   // triangles of each verge section, including the bend at the corner.
@@ -1623,23 +1650,44 @@ function crossing(batch,ground,wall,solid,concrete,roads,frontage){
   // Carry the inland gutter from the Broadway walk to the start of
   // the Pier 5 curb. Match the graded asphalt along its whole length.
   const edge=(u,d,h)=>{const [x,z]=xy([u,-42.7+d]);return [x,h,z];};
-  const pan=(u,width)=>{
-    const y=grade(...xy([u,-42.7]));
-    return [edge(u,.09,-.034),edge(u,.13,y+.012),edge(u,width-.04,y+.01),edge(u,width,y)];
+  // Interpolate the full curb section, including the top arris and
+  // battered face. The old gutter floated on the square curb box.
+  const start=[[-.09,.055],[.04,.055],[.068,.044],[.09,.019],
+    [.10,-.074],[.15,-.076],[.52,-.067],[.56,-.09]];
+  const end=[[-.19,.051],[.035,.051],[.064,.041],[.078,.017],
+    [.078,-.059],[.18,-.069],[.32,-.069],[.37,-.074]];
+  const pan=u=>{
+    const t=THREE.MathUtils.smoothstep(u,-249,-235);
+    return start.map(([d,y],i)=>{
+      const [offset,h]=end[i];
+      const height=i<4 ? THREE.MathUtils.lerp(y,h,t)
+        : roadHeight(u)+THREE.MathUtils.lerp(y+.09,h+.074,t);
+      return edge(u,THREE.MathUtils.lerp(d,offset,t),height);
+    });
   };
-  const left=pan(-261,.56),right=pan(-235,.37);
-  for(let i=1;i<left.length;i++)
-    batch.quad(i===2?concrete:border,left[i-1],right[i-1],right[i],left[i]);
+  let left=pan(-261);
+  for(const u of [-249,-245.5,-242,-238.5,-235]){
+    const right=pan(u);
+    for(let i=1;i<left.length;i++)
+      ground.quad(i===6?concrete:border,left[i-1],right[i-1],right[i],left[i]);
+    left=right;
+  }
   const rear=wall(xy([-261,-56]),xy([-235,-56]));
   rear.panel(border,0,rear.length,-2.3,approachGrade(-261,-56));
+  // Paint the actual graded surface through the bend. Use a depth
+  // bias for distant views instead of lifting the paint above the road.
+  const stripe=white.clone();
+  stripe.polygonOffset=true;
+  stripe.polygonOffsetFactor=-1;
+  stripe.polygonOffsetUnits=-1;
   for(const v of [-36.6,-33.15,-14.2]){
     const slope=v===-14.2?-.031:.016;
     for(let u=-259;u<-238;u+=8){
       const end=xy([u+2.8,v+slope*(u+263.8)]);
       const lane=wall(xy([u,v+slope*(u+261)]),end);
       const y=grade(...lane.origin),h=grade(...end);
-      batch.quad(white,lane.point(0,y+.012,-.055),lane.point(lane.length,h+.012,-.055),
-        lane.point(lane.length,h+.012,.055),lane.point(0,y+.012,.055));
+      batch.quad(stripe,lane.point(0,y,-.055),lane.point(lane.length,h,-.055),
+        lane.point(lane.length,h,.055),lane.point(0,y,.055));
     }
   }
   // OSM 913953321 follows the bend from the Broadway stop line to
@@ -1650,12 +1698,12 @@ function crossing(batch,ground,wall,solid,concrete,roads,frontage){
     const [a,v]=cycle[i-1],[b,z]=cycle[i];
     const mark=(u,d)=>{
       const [x,depth]=xy([u,v+(z-v)*(u-a)/(b-a)+d]);
-      return [x,roadHeight(u)+.016,depth];
+      return [x,roadHeight(u),depth];
     };
     for(const d of [-2.07,-.98,.98])
-      batch.quad(white,mark(a,d-.055),mark(a,d+.055),mark(b,d+.055),mark(b,d-.055));
+      batch.quad(stripe,mark(a,d-.055),mark(a,d+.055),mark(b,d+.055),mark(b,d-.055));
     for(let u=b-3.2;u>a;u-=3.2)
-      batch.quad(white,mark(u,-2.07),mark(u+.2,-2.07),mark(u+1.58,-.98),mark(u+1.38,-.98));
+      batch.quad(stripe,mark(u,-2.07),mark(u+.2,-2.07),mark(u+1.58,-.98),mark(u+1.38,-.98));
   }
   sidewalk(batch,ground,wall,solid,concrete,frontage);
   // OSM 196831110/122 are ladder crossings. Fit each half separately
