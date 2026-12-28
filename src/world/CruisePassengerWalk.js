@@ -847,7 +847,10 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   const driveEdge=[[-17.3,168.1],[-17.3,167],[-17.3,162.4],[-13.8,159.6],drive[4],drive[5]];
   const fall=(x,z)=>grade((x-frame.origin[0])*frame.tz-(z-frame.origin[1])*frame.tx);
   const paving=ring=>frame.batch.floor(asphalt,ring.map(([x,d])=>point(x,d)),fall);
-  paving([...turn,...driveEdge.slice(1,-1)]);
+  // Cut the channel out of the asphalt on the same transverse
+  // stations as the concrete. Widen the cuts as the drive turns.
+  const panOffset=([x,d],offset)=>[x+offset*(1+.42*(d-156)/11),d];
+  paving([...padTurn.map(q=>panOffset(q,-.55)),...driveEdge.slice(1,-1)]);
   // Keep the last loading door level all the way to its jamb. The
   // truck pad stays high beside the wall, while the outer edge fans
   // down with the turn. Both meet the yard on the same line at 167.
@@ -894,15 +897,19 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
   // the inner slab level at the doors and tie back into the turn.
   // All of this is beyond the last station of the passenger walk.
   const breakX=1.66;
-  const drop=d=>.054*THREE.MathUtils.clamp(Math.min(d-120,156-d)/4,0,1);
+  // Lower the drive lip before the first bay. Ease the valley back
+  // to the grade of the turn, leaving the last door clear as well.
+  const throat=121.5;
+  const drop=d=>.054*THREE.MathUtils.clamp(Math.min((d-120)/(throat-120),(156-d)/4),0,1);
   const pad=(x,d,h=0)=>{
     const lip=THREE.MathUtils.lerp(base,loadingGrade,Math.min(1,(d-end)/(120-end)));
     const slope=Math.max(0,(breakX-x)/(breakX-curb));
     return apronPoint(x,d,lip-slope*drop(d)+h);
   };
   const strips=[curb,breakX,5.48,serviceFace];
-  for(let d=120;d<=156;d+=4){
-    const a=d===120?end:d-4;
+  const pours=[end,120,throat,124,128,132,136,140,144,148,152,156];
+  for(let i=1;i<pours.length;i++){
+    const a=pours[i-1],d=pours[i];
     for(let j=1;j<strips.length;j++){
       const l=strips[j-1],r=strips[j];
       frame.batch.quad(yard,pad(l,a),pad(r,a),pad(r,d),pad(l,d));
@@ -987,14 +994,6 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     [-.118,.103],[-.14,.017],[-.21,.008],[-.49,.010],[-.55,.009],[-.55,.004]];
   const loading=[joint,trim,yellow,yellow,yellow,gutter,gutter,joint,joint];
   previous=[apronPoint(curb+.09,end,deck+.004),previous[0],...previous];
-  // Carry the bevel and drainage pan through the return. Sample the
-  // slope at each offset, then drop the curb flush at the yard mouth.
-  const sweep=(x,d,dx,dd,t)=>{
-    const length=Math.hypot(dx,dd);
-    const next=section.map(([offset,h])=>atGrade(
-      [x+offset*dd/length,d-offset*dx/length],t*(h-.004)));
-    joinCurb(next);
-  };
   // Collapse the three raised faces to a single edge at each end
   // of the flush truck crossing. Keep the joint at the asphalt seam.
   function joinCurb(next,flush=false){
@@ -1009,17 +1008,24 @@ export function buildPassengerWalk(ground,frame,local,point,parent,solid,probe,d
     });
     previous=next;
   }
-  sweep(curb,120,0,1,1);
-  for(const d of [124,152]){
-    const lip=pad(curb,d);
-    const pan=(dx,h)=>atGrade([curb-dx,d],h);
+  joinCurb(section.map(([offset,h])=>atGrade([curb+offset,120],h-.004)));
+  // Match the concrete pour stations on both sides of the channel.
+  // At the bend the channel tapers to zero before the yellow curb
+  // resumes on the descending drive, beyond the fifth door.
+  for(const d of pours.slice(2)){
+    const lip=pad(curb,d),t=drop(d)/.054;
+    const pan=(dx,h)=>atGrade([curb-dx,d],h*t);
     joinCurb([lip,lip,lip,lip,pan(.09,-.062),pan(.14,-.062),
-      pan(.21,-.052),pan(.49,.006),pan(.55,.005),pan(.55,0)],d===152);
+      pan(.21,-.052),pan(.49,.006),pan(.55,.005),pan(.55,0)],d!==throat);
   }
-  sweep(curb,156,0,1,1);
-  for(let i=1;i<turn.length;i++){
-    const [x,d]=turn[i],a=turn[i-1],b=turn[i+1]??turn[i];
-    sweep(x,d,b[0]-a[0],b[1]-a[1],Math.min(1,(167-d)/1.35));
+  for(const q of padTurn.slice(1)){
+    const d=q[1],rise=THREE.MathUtils.clamp(Math.min(d-160,167-d)/1.35,0,1);
+    if(rise>0){
+      joinCurb(section.map(([offset,h])=>atGrade(panOffset(q,offset),rise*(h-.004))));
+    }else{
+      const lip=atGrade(q);
+      joinCurb([lip,lip,lip,lip,...section.slice(4).map(([offset])=>atGrade(panOffset(q,offset)))],d<=160);
+    }
   }
   for(const [a,b] of [[bendEnd,ramp[0][1]],[ramp.at(-1)[1],northRamp[0][1]]])
     box(tactile,curb+.10,curb+.80,a+.3,b-.3,base,base+.009);
