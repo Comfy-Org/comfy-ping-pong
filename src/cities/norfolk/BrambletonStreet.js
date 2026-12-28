@@ -3,7 +3,7 @@ import { FRONTAGE, hedge, planting } from './materials.js';
 import { Flat } from './geometry.js';
 import { building, plan } from './plan.js';
 import { curb, sidewalkCurb, stairLawn } from './PlazaApproach.js';
-import { pressEntry } from './landmarks/PilotPlace.js';
+import { annexEntry, pressEntry } from './landmarks/PilotPlace.js';
 import { hagueId } from './landmarks/HagueCenter.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { banks, panels } from './props/WalkRuns.js';
@@ -1891,9 +1891,17 @@ function pressEntrance(roads, { walks, brick, grass, borders }, kerbs, asphalt, 
 // At the annex the west edge of Magazine Lane reaches the wall.
 // Return the concrete walk over the road bed, narrowing the one-way
 // approach gently and lowering the last curb before the crossing.
-function magazineWalk(roads, { walks, landings, bars, crossingBed }, mass) {
+function magazineWalk(roads, { walks, landings, bars, crossingBed }, kerbs, asphalt, mass) {
   const { pts } = roads.find(r => r.id === 20606803);
   const lane = edgeFrame(pts.at(-2), pts.at(-3)).point;
+  // The westbound gutter used to stop square at the last full slab.
+  // Sweep its outer edge from the avenue into the narrower one-way
+  // lane. Both ends of the crossing stay at the level of the asphalt.
+  const turn = [lane(-2.47, 8.1), lane(-2.23, 5.64),
+    ...bend(lane(-2.11, 4.39), lane(-1.89, 2.06), lane(-.58, 1.82)), lane(1.58, 1.92)];
+  kerbs.ribbon(turn, .46, false);
+  asphalt.shape([...turn, lane(1.58, 0), lane(-4.1, 0), lane(-4.1, 8.1)]);
+  walks.shape([...turn, lane(1.58, 3.63), lane(.2, 4.18), lane(-.32, 8.1)]);
   // The mapped crossing has a node at the lane centre. Paint one
   // continuous run, square to the curb and clear of the two aprons.
   // Square off the round end of the eastern footpath before the paint.
@@ -1911,6 +1919,11 @@ function magazineWalk(roads, { walks, landings, bars, crossingBed }, mass) {
   const profile = [[1.58, 1.92], [8, 1.86], [24, 1.71], [39.88, 1.5],
     [43.12, 1.69], [45.4, 2.28], [48.35, 3.37], [50.72, 3.72]];
   const stations = profile.map(([t, d]) => offset => lane(t, d + offset));
+  // The original road covers most of the tapered channel. Draw its
+  // concrete on the same layer as the walk, below the upright stones.
+  const gutter = stations.slice(0, 6);
+  walks.shape([...gutter.map(at => at(-.34)), ...gutter.map(at => at(.04)).reverse()]);
+  asphalt.shape([...gutter.map(at => at(-.34)), lane(45.4, 0), lane(1.58, 0)]);
   walks.shape([lane(-1.62, 4.12), lane(-1.52, 2.76), lane(-1.42, 2.48), lane(-1.14, 2.18),
     lane(-0.72, 2.04), lane(0.34, 1.96), ...stations.map(p => p(0)),
     lane(50.72, 4.22), lane(43.22, 4.22), lane(1.17, 3.86)]);
@@ -1932,8 +1945,15 @@ function magazineWalk(roads, { walks, landings, bars, crossingBed }, mass) {
   }
   const front = edgeFrame(ring[1], ring[2]).point;
   walks.shape([front(0, -0.07), front(23.15, -0.07), front(24.38, 1.24), front(0.24, 1.64)]);
-  walks.shape([front(11.83, 0.77), front(11.83, -1.61), front(13.43, -1.61), front(13.43, 0.77)]);
-  landings.push({ length: 1.84, width: 1.6, at: (t, d) => front(12.63 - d, 0.26 - t) });
+  // Splay the landing to match the two reveals of the recessed doors.
+  const { left, right, depth, splay } = annexEntry;
+  const width = right - left;
+  walks.shape([front(left, .77), front(left), front(left + splay, -depth),
+    front(right - splay, -depth), front(right), front(right, .77)]);
+  landings.push({ length: depth + .26, width, files: 2, at(t, d) {
+    const inset = Math.max(0, t - .26) * splay / depth;
+    return front((left + right) / 2 - d * (1 - 2 * inset / width), .26 - t);
+  } });
 }
 
 // Round the mouths of Voss, the former press drive, Magazine Lane,
@@ -2356,7 +2376,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
   avenueCorners(roads, kerbs, asphalt);
   pressCourt(roads, avenues, kerbs, asphalt, mass);
   pressEntrance(roads, avenues, kerbs, asphalt, mass);
-  magazineWalk(roads, avenues, mass);
+  magazineWalk(roads, avenues, kerbs, asphalt, mass);
   const runs = [];
   for (const r of roads) {
     if (!r.oneWay || (r.name !== 'East Brambleton Avenue' && r.name !== 'West Brambleton Avenue')) continue;

@@ -1,6 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { roofSheets } from './parts.js';
-import { around, brickFace, face, shopWindows, windowBay, lights } from './StreetFront.js';
+import { around, brickFace, face, shopWindows, lights } from './StreetFront.js';
 
 const { precast, lintel, cornice, slate, silver, recess, windows, officeGlass, roofs } = FRONTAGE;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -288,9 +288,9 @@ function annexWall(mass, bricks, outline, a, b, tone, scale, openings) {
   const head = 3.72;
   let start = 0;
   outline.push(a);
-  for (const [l, r, sill, depth, glaze, lintelHeight = head] of openings) {
+  for (const [l, r, sill, depth, glaze, lintelHeight = head, splay = 0] of openings) {
     skin(start, l, 0, head);
-    const left = point(l, -depth), right = point(r, -depth);
+    const left = point(l + splay, -depth), right = point(r - splay, -depth);
     outline.push(point(l), left, right, point(r));
     if (sill) {
       band(l, r, 0, sill, 0, tone, -depth);
@@ -301,15 +301,97 @@ function annexWall(mass, bricks, outline, a, b, tone, scale, openings) {
       band(l, r, lintelHeight, head, 0, tone, -depth);
       skin(l, r, lintelHeight, head);
     }
+    if (splay) {
+      brickFace(bricks, point(l), left, lintelHeight, cornice, 0, { scale });
+      brickFace(bricks, right, point(r), lintelHeight, cornice, 0, { scale });
+    }
     glaze(face(mass, left, right), sill, lintelHeight);
     start = r;
   }
   skin(start, length, 0, head);
 }
 
+// The return on Magazine Lane is a storey taller than the workshop.
+// Keep the footprint at grade, stepping the upper wall back above
+// the blue roof. Group the steel sash between full-height brick piers.
+function annexReturn(mass, bricks, glass, decks, p, cut) {
+  const lower = [cut, p[3], p[4], p[5], p[0]];
+  const lane = face(mass, p[0], cut);
+  const upper = [lane.point(lane.length - 2.45), mix(p[4], p[5], .12), p[5], p[0]];
+  const ledge = 4.96, roof = 8.38;
+  mass.block(lower, { top: ledge, tone: stone, roof: roofs[1], edges: false });
+  mass.block(upper, { base: ledge, top: roof, tone: stone, roof: roofs[1], edges: false });
+  roofSheets(decks, [cut, p[3], p[4], upper[1], upper[0]], ledge + .03, 0);
+  roofSheets(decks, upper, roof + .03, 0);
+
+  function bays({ point, band, length }, bottom, top, n, door) {
+    const pitch = (length - .88) / n;
+    brickFace(bricks, point(0), point(length), top, stone, bottom, { rise: bottom });
+    for (let j = 0; j < n; j++) {
+      const a = .44 + pitch * j, l = a + .44, r = a + pitch - .44;
+      const sill = j === door ? 0 : bottom + (bottom ? .57 : 1.12);
+      const head = top - (bottom ? .52 : 1.23);
+      // A continuous dark reveal beneath the soldier course holds
+      // the outer casements, with the high transoms on a common line.
+      const bay = face(mass, point(l, .04), point(r, .04));
+      lights(glass, bay, 0, r - l, sill, head, 3, slate, j);
+      band(l, r, head - .67, head - .58, .17, slate);
+      for (const x of [l, r]) band(x - .048, x + .048, sill, head, .195, lintel);
+      if (sill) band(l - .13, r + .13, sill - .14, sill, .23, cornice);
+      else bay.band(0, r - l, 0, .23, .13, silver);
+      band(l - .13, r + .13, head, head + .17, .21, cornice);
+    }
+    for (let k = 0; k <= n; k++) {
+      const t = .44 + k * pitch;
+      band(t - .31, t + .31, bottom, top, .21, stone);
+      brickFace(bricks, point(t - .31, .21), point(t + .31, .21), top, stone, bottom, { rise: bottom });
+    }
+    band(0, length, top - .22, top, .26, lintel, -.25);
+  }
+  // Align the two floors along the lane and lot, leaving the short
+  // shoulders at the step solid. The rear court has a loading entry.
+  for (const [main, end] of [
+    [face(mass, p[0], upper[0]), face(mass, upper[0], cut)],
+    [face(mass, upper[1], p[5]), face(mass, p[4], upper[1])],
+  ]) {
+    bays(main, 0, ledge, 4);
+    bays(main, ledge, roof, 4);
+    brickFace(bricks, end.point(0), end.point(end.length), ledge, stone, 0, { scale: 1 });
+    end.band(0, end.length, ledge - .22, ledge + .11, .26, lintel, -.27);
+  }
+  const back = face(mass, p[5], p[0]);
+  bays(back, 0, ledge, 5, 2);
+  bays(back, ledge, roof, 5);
+  bays(face(mass, upper[0], upper[1]), ledge, roof, 5);
+
+  // Return the high parapet round the two exposed corners. The plant
+  // sits behind a lower bank of louvres, clear of the setback deck.
+  around(mass, upper, ({ length, band }, i) => {
+    const high = i === 0 ? roof + .68 : roof + .32;
+    band(0, length, roof, high, .1, stone, -.32);
+    band(-.07, length + .07, high, high + .14, .19, slate, -.37);
+  });
+  const bank = lane.rect(3.4, 12.8, -3.6, -16.8);
+  mass.block(bank, { base: roof, top: 9.97, tone: slate, roof: roofs[1] });
+  around(mass, bank, ({ length, band }) => {
+    for (let j = 0; j < 6; j++) {
+      const y = roof + .18 + j * .215;
+      band(0, length, y, y + .096, .11, silver);
+    }
+    band(-.11, length + .11, 9.86, 10.03, .17, cornice, -.23);
+  });
+  const hood = lane.rect(4, 10.2, -4.22, -12.86);
+  roofRoom(mass, hood, 9.46, 11.35, silver);
+  roofSheets(decks, hood, 11.38, 0);
+}
+
+// Shared by the limestone jambs and the splayed pavement below.
+export const annexEntry = { left: 11.24, right: 14.02, depth: 1.58, splay: .59 };
+
 // The Brambleton annex has a single display bay at the lane end,
-// a deep square doorway and two high picture windows towards the press.
+// a splayed doorway and two high picture windows towards the press.
 export function pilotAnnex(mass, bricks, limestone, glass, decks, { ring: p }) {
+  const { left, right, depth, splay } = annexEntry;
   const cut = mix(p[1], p[0], 0.6);
   const f = face(mass, p[1], p[2]);
   const { point, band, length: w } = f;
@@ -327,13 +409,16 @@ export function pilotAnnex(mass, bricks, limestone, glass, decks, { ring: p }) {
     lights(glass, bay, 0, bay.length, sill, head, 2, lintel, 1);
     bay.band(0, bay.length, 0, 0.24, 0.08, silver);
     bay.band(0, bay.length, 2.32, 2.41, 0.1, lintel);
+    for (const x of [0, bay.length / 2, bay.length]) {
+      bay.band(x - .042, x + .042, 0, 2.32, .14, silver);
+    }
   };
   const picture = (bay, sill, head) => lights(glass, bay, 0, bay.length, sill, head, 1, recess, 1);
   annexWall(mass, limestone, lower, p[1], p[2], precast, 7, [
-    [1.76, 10.14, 0.44, 0.32, display], [11.83, 13.43, 0, 1.58, door, 2.97],
+    [1.76, 10.14, 0.44, 0.56, display], [left, right, 0, depth, door, 3.32, splay],
     [15.1, 17.82, 1.76, 0.42, picture], [19.47, 21.96, 1.76, 0.42, picture],
   ]);
-  for (const [a, b] of [[0, 11.83], [13.43, w]]) {
+  for (const [a, b] of [[0, left], [right, w]]) {
     band(a, b, 0, 0.23, 0.046, slate);
     band(a, b, 0.23, 0.29, 0.065, FRONTAGE.patina);
   }
@@ -343,41 +428,47 @@ export function pilotAnnex(mass, bricks, limestone, glass, decks, { ring: p }) {
     const side = face(mass, a, b);
     const holes = centres.map(t => [t - 0.56, t + 0.56, 2.05, 0.27, picture]);
     annexWall(mass, bricks, lower, a, b, officeGlass[2], 1, holes);
-    brickFace(bricks, a, b, 4.96, officeGlass[2], 3.72, { rise: 3.72 });
+    // Carry the limestone around the corner into the blue brick.
+    // The workshop lights sit in a lower band below the coping.
+    const start = west ? 1.34 : 0, end = west ? side.length : side.length - 1.34;
+    const [left, right] = west ? [0, start] : [end, side.length];
+    side.band(left, right, .23, 5.93, .073, precast, -.46);
+    brickFace(limestone, side.point(left, .073), side.point(right, .073), 5.93, precast, .23, { scale: 7 });
+    side.band(left, right, 5.93, 6.04, .14, cornice, -.5);
+    brickFace(bricks, side.point(start), side.point(end), 4.96, officeGlass[2], 3.72, { rise: 3.72, offset: start });
+    side.band(start, end, 0, .31, .085, slate);
+    side.band(start, end, 3.72, 3.91, .12, FRONTAGE.paint[4]);
+    for (const t of centres) {
+      const l = t - .86, r = t + .86;
+      side.band(l, r, 1.76, 1.93, .16, cornice);
+      for (const u of [l, r - .23]) {
+        side.band(u, u + .23, 1.93, 3.72, .12, FRONTAGE.paint[4]);
+      }
+    }
     // Stop the metal cap at the inside edge of the stone parapet.
-    const l = west ? 0.42 : 0, r = west ? side.length : side.length - 0.42;
-    side.band(l, r, 4.96, 5.19, 0, officeGlass[2], -0.29);
-    side.band(l, r, 5.19, 5.3, 0.08, slate, -0.31);
-    return side.point(west ? l : r);
+    side.band(start, end, 4.96, 5.19, 0, officeGlass[2], -0.29);
+    side.band(start, end, 5.19, 5.3, 0.08, slate, -0.31);
   }
-  const west = blueWall(p[2], p[3], [5, 10, 15, 20], true);
+  blueWall(p[2], p[3], [5, 10, 15, 20], true);
   lower.push(p[3]);
-  const east = blueWall(cut, p[1], [3, 10, 17], false);
+  blueWall(cut, p[1], [3, 10, 17], false);
   mass.block(lower, { top: 3.72, tone: recess, edges: false });
   mass.block(outline, { base: 3.72, top: 4.96, tone: officeGlass[2], soffit: true, roof: roofs[1] });
   roofSheets(decks, outline, 4.99, 0);
-  mass.block([p[1], p[2], west, east], { base: 4.96, top: 5.93, tone: precast, edges: false });
-  brickFace(limestone, point(0), point(w), 5.93, precast, 3.72, { scale: 7, rise: 3.72 });
-  band(0, w, 5.93, 6.04, 0.09, cornice, -0.44);
+  // A projecting stone head spans the display. Leave a shadow joint
+  // at the transoms and fold the deeper centre bay over the entry.
+  band(0, w, 3.72, 3.87, .075, slate, -.59);
+  const l = left - .45, r = right + .45;
+  for (const [a, b, depth, height] of [[0, l, .2, 5.93], [l, r, .39, 6.27], [r, w, .2, 5.93]]) {
+    band(a, b, 3.87, height, depth, precast, -.45);
+    brickFace(limestone, point(a, depth), point(b, depth), height, precast, 3.87, { scale: 7, offset: a, rise: 3.87 });
+    band(a, b, 3.87, 4.01, depth + .07, cornice);
+    band(a, b, height, height + .11, depth + .06, cornice, -.45);
+  }
+  for (const a of [l, right]) {
+    band(a, a + .45, .29, 3.87, .19, precast);
+    brickFace(limestone, point(a, .19), point(a + .45, .19), 3.87, precast, .29, { scale: 7, offset: a, rise: .29 });
+  }
 
-  // Set the pale two-storey rear wing and louvred plant back from
-  // the blue workshop. Keep the long edge parallel to Magazine Lane.
-  const rear = [cut, p[3], p[4], p[5], p[0]];
-  const top = 8.38;
-  mass.block(rear, { top, tone: stone, roof: roofs[1] });
-  around(mass, rear, (side, i) => {
-    const { length, point, band } = side;
-    const base = i === 0 ? 4.96 : 0;
-    brickFace(bricks, point(0), point(length), top, stone, base, { rise: base });
-    band(0, length, top - 0.22, top + 0.06, 0.12, slate, -0.34);
-    if (i === 0 || length < 5) return;
-    const n = Math.round(length / 4.2);
-    for (let j = 0; j < n; j++) {
-      const t = (j + 0.5) * length / n;
-      for (const y of [1.22, 5.1]) windowBay(side, t, 1.32, y, 2.24, j);
-    }
-  });
-  roofSheets(decks, rear, top + 0.03, 0);
-  const plant = face(mass, p[0], cut);
-  roofRoom(mass, plant.rect(4, 13, -3.2, -15.6), top, 11.35, silver);
+  annexReturn(mass, bricks, glass, decks, p, cut);
 }
