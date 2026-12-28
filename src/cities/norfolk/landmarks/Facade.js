@@ -54,24 +54,40 @@ export class Facade {
     // into the stone wings. The door pockets stay behind this line.
     const upperBox = (parts, u, y, depth, w, h, d) => box(parts, u, y, projection + depth, w, h, d);
     upperBox(this.bands, 0, gallery - 0.35, -projection / 2, width, 0.36, projection + 0.58);
-    upperBox(this.frames, 0, height - 0.22, 0, width, 0.22, 0.52);
-    upperBox(this.bands, 0, height - 1.36, -0.29, width, 1.14, 0.26);
-    // The outer two lights turn back slightly at each pier. The
-    // deep bronze uprights stand proud of the continuous transoms.
-    const fold = 0.038;
-    const rails = [0.254, 0.605, 0.875].map(t => [gallery + t * upper, 0.082, 0.16]);
+    // The dark top eighth of the glass turns back under the roof.
+    // Close the reveal against the soffit and carry the deep transom
+    // through the whole run, including the ends at the stone cheeks.
+    const split = 0.875, spring = gallery + split * upper;
+    const fold = 0.038, headInset = 0.17;
+    upperBox(this.bands, 0, spring, -0.35, width, height - spring, 0.2);
+    upperBox(this.frames, 0, height - 0.21, -0.08, width, 0.21, 0.56);
+    upperBox(this.frames, 0, height - 0.27, 0.16, width, 0.075, 0.12);
+    upperBox(this.frames, 0, spring - 0.055, -0.12, width, 0.11, 0.42);
+    const rails = [0.254, 0.605].map(t => [gallery + t * upper, 0.082, 0.16]);
+    const panes = [[0, split, 0, rails], [split, 1, headInset, []]];
+    // A narrow blade stands out from each wider glazing channel.
+    const upright = (u, depth, w) => {
+      upperBox(this.frames, u, gallery, depth - 0.08, w, upper, 0.38);
+      upperBox(this.frames, u, gallery, depth + 0.168, w * 0.58, upper - 0.21, 0.14);
+    };
     for (let i = 0; i <= bays; i++) {
       const left = -width / 2 + i * bay, mid = left + bay / 2;
       box(this.bands, left, 0, 0.1, 0.18, gallery, 0.42);
-      upperBox(this.frames, left, gallery, -fold, 0.13, upper, 0.31);
+      upright(left, -fold, 0.18);
       if (i === bays) break;
       for (let j = 0; j < 3; j++) {
         const u = left + j * pane;
-        const plate = light(u + pane / 2, pane, projection - (j === 0 ? fold : 0),
-          projection - (j === 2 ? fold : 0), gallery, height, rails, this.glass);
-        const uv = plate.attributes.uv;
-        for (let k = 0; k < uv.count; k++) uv.setX(k, (3 * i + j + uv.getX(k)) / 8);
-        if (j) upperBox(this.frames, u, gallery, 0.055, 0.11, upper, 0.3);
+        const a = projection - (j === 0 ? fold : 0), b = projection - (j === 2 ? fold : 0);
+        // Keep one continuous sky gradient across the two depths.
+        for (const [lo, hi, inset, bars] of panes) {
+          const plate = light(u + pane / 2, pane, a - inset, b - inset,
+            gallery + lo * upper, gallery + hi * upper, bars, this.glass);
+          const uv = plate.attributes.uv;
+          for (let k = 0; k < uv.count; k++) {
+            uv.setXY(k, (3 * i + j + uv.getX(k)) / 8, lo + uv.getY(k) * (hi - lo));
+          }
+        }
+        if (j) upright(u, 0, 0.15);
       }
       // Doors onto the dress circle sit in the centre light of
       // each end bay on the five-bay elevation facing the pool.
@@ -110,19 +126,36 @@ export class Facade {
       const mouth = pane * 0.83, flank = bay / 2 - mouth;
       const head = 2.62, soffit = gallery - 1.3;
       const bars = [[head, 0.088, 0.16], [0, 0.16, 0.16]];
-      box(this.frames, mid, soffit - 0.18, (0.66 - back) / 2, bay, 0.18, back + 0.84);
+      // The lintel spans the fixed sidelights. Behind it the ceiling
+      // follows the splayed glass and rises towards the fanlight.
+      const underside = soffit - 0.18, lift = 0.13;
+      const lining = new THREE.BoxGeometry(2, 0.24, back);
+      const p = lining.attributes.position;
+      for (let k = 0; k < p.count; k++) {
+        const rear = p.getZ(k) < 0;
+        p.setX(k, p.getX(k) * ((rear ? jamb : mouth) + 0.04));
+        if (rear) p.setY(k, p.getY(k) + lift);
+      }
+      lining.computeVertexNormals();
+      this.frames.add(lining, x + mid * c - back / 2 * s, base + underside + 0.12,
+        z - mid * s - back / 2 * c, turn);
+      box(this.frames, mid, underside, 0.1, bay, 0.26, 0.48);
+      box(this.frames, mid, underside + 0.035, 0.36, bay, 0.095, 0.09);
+      box(this.frames, mid, underside + lift - 0.09, -back, jamb * 2, 0.15, 0.19);
       box(this.frames, mid, head, -back, jamb * 2, 0.16, 0.27);
-      box(this.light, mid, soffit - 0.21, -0.48, mouth * 2, 0.045, 0.12);
+      box(this.light, mid, underside - 0.03, 0.09, mouth * 2, 0.045, 0.12);
       for (const side of [-1, 1]) {
         const edge = mid + side * jamb;
         const leaf = mid + side * door / 2;
         const outer = mid + side * mouth;
-        light(outer + side * flank / 2, flank, 0, 0, 0, soffit - 0.18, bars);
-        light((edge + outer) / 2, mouth - jamb, side > 0 ? -back : 0, side > 0 ? 0 : -back,
-          0, soffit - 0.18, bars);
+        light(outer + side * flank / 2, flank, 0, 0, 0, underside, bars);
+        const cheek = light((edge + outer) / 2, mouth - jamb, side > 0 ? -back : 0, side > 0 ? 0 : -back,
+          0, underside, bars);
+        // Raise only the top corner at the jamb, leaving the mouth level.
+        cheek.attributes.position.setY(side > 0 ? 0 : 1, base + underside + lift);
         box(this.frames, outer, 0, 0, 0.125, soffit, 0.22);
-        box(this.mullions, outer, 0, 0.13, 0.086, soffit - 0.18, 0.064);
-        box(this.frames, edge, 0, -back, 0.14, soffit, 0.19);
+        box(this.mullions, outer, 0, 0.13, 0.086, underside, 0.064);
+        box(this.frames, edge, 0, -back, 0.14, soffit + lift, 0.19);
         clear(leaf, -back, door, head);
         box(this.frames, leaf, 0.04, -back, door, 0.22, 0.15);
         const pull = mid + side * 0.139;
@@ -131,7 +164,7 @@ export class Facade {
         box(this.bands, leaf, 0.085, 0.087 - back, door - 0.085, 0.248, 0.03);
         box(this.frames, leaf, 0.333, 0.078 - back, door - 0.06, 0.034, 0.061);
       }
-      clear(mid, -back, jamb * 2, soffit - head - 0.18, head);
+      clear(mid, -back, jamb * 2, underside + lift - head, head);
       box(this.frames, mid, 0, -back, 0.115, head, 0.19);
       box(this.bands, mid, soffit, -0.38, bay, gallery - soffit - 0.35, 0.34);
     }
