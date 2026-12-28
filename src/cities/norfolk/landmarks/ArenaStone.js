@@ -92,27 +92,51 @@ function shoe(pin) {
   const neck = mirror(head).map(([x, v]) => [x, y + slope * v, z + v]);
   const level = (h, scale) => pad.map(([x, v]) => [x * scale, h, (v + 1) * scale - 1]);
   const vertices = [], uv = [], colors = [];
-  function course(lo, hi, low, high) {
-    for (let i = 0; i < lo.length; i++) {
-      const j = (i + 1) % lo.length;
-      const span = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]) / 8;
-      const base = span(lo[i], lo[j]), top = span(hi[i], hi[j]);
-      const rise = Math.hypot(...lo[i].map((v, k) => v - hi[i][k])) / 8;
-      vertices.push(...lo[i], ...hi[i], ...hi[j], ...lo[i], ...hi[j], ...lo[j]);
-      uv.push(-base, 0, -top, rise, top, rise, -base, 0, top, rise, base, 0);
-      for (const t of [low, high, high, low, high, low]) colors.push(t, t, t);
+  // Measure the board grain up each slope, including the reverse
+  // rake at the back. Mirror the folds on opposite wings.
+  function face(a, b, c, d, low, high, flip = false) {
+    const span = (u, v) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]) / 8;
+    const base = span(a, b), top = span(d, c);
+    const points = [a, b, c, d], across = [-base, base, top, -top];
+    const rise = [0, 0, span(b, c), span(a, d)];
+    for (const i of flip ? [0, 3, 1, 1, 3, 2] : [0, 3, 2, 0, 2, 1]) {
+      vertices.push(...points[i]);
+      uv.push(across[i], rise[i]);
+      const t = i < 2 ? low : high;
+      colors.push(t, t, t);
     }
   }
-  // Run the central ramp right down to the toe. Set the shoulders
-  // back from it to cut the two triangular folds into the shoe.
-  const sole = level(0.055, 1), shoulder = level(0.14, 1);
-  const knee = mirror([[0.48, 0.76, -2.97], [0.89, 0.72, -2.45],
-    [0.97, 0.86, -1.68], [0.82, 0.8, -1.29], [0.53, 0.87, -1.05],
-    [0.49, 1.09, -0.41], [0.44, 1.12, 0.28]]);
-  course(level(0, 0.96), sole, 0.21, 0.38);
-  course(sole, shoulder, 0.34, 0.49);
-  course(shoulder, knee, 1.03, 1.13);
-  course(knee, neck, 1.13, 0.92);
+  function course(lo, hi, low, high, openBack = false) {
+    for (let i = 0; i < lo.length; i++) {
+      const j = (i + 1) % lo.length;
+      if (openBack && j === 0) continue;
+      face(lo[i], lo[j], hi[j], hi[i], low, high, i >= foot.length);
+    }
+  }
+
+  // A straight plinth stands proud of a narrow bedding joint. The
+  // small dark recess in the gallery face is cut into the plinth.
+  const base = level(0.038, 0.987), sole = level(0.058, 1);
+  const lip = level(0.292, 1), shoulder = level(0.31, 0.987);
+  course(level(0, 0.987), base, 0.23, 0.36);
+  course(base, sole, 0.54, 0.74);
+  course(sole, lip, 0.76, 0.94, true);
+  course(lip, shoulder, 1, 1.12);
+  const frame = [sole.at(-1), sole[0], lip[0], lip.at(-1)];
+  const opening = (half, bottom, top, inset) => [[-half, bottom], [half, bottom],
+    [half, top], [-half, top]].map(([x, y]) => [x, y, foot[0][1] + inset]);
+  const mouth = opening(0.306, 0.082, 0.265, 0);
+  const back = opening(0.284, 0.098, 0.25, 0.082);
+  for (let i = 0; i < 4; i++) {
+    const j = (i + 1) % 4;
+    face(frame[i], frame[j], mouth[j], mouth[i], 0.84, 0.79);
+    face(mouth[i], mouth[j], back[j], back[i], 0.52, 0.08);
+  }
+  face(...back, 0.045, 0.028);
+
+  // Pull the gallery face back under the pin. Two sharp ridges fan
+  // from the neck to the flanks, framing the long ramp to the toe.
+  course(shoulder, neck, 1.09, 0.94);
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -126,8 +150,18 @@ export function buttress(radius, seat, soffit, step) {
   // along the joint normal, keeping the toe on its original pad.
   const heel = [2.12, 1.02, 1.12, 0, -1.72, 0.64, 0.035];
   const neck = [2.175, 1.02, 1.12, 0, -1.77, 0.64, 0.035];
-  const stone = [shoe(heel)];
-  const joints = [casting([heel, neck], neck[6])];
+  // Ease both arrises into the inclined expansion joint. Only the
+  // recessed centre is dark, leaving a fine line across the two forks.
+  const section = (t, inset) => {
+    const row = heel.map((value, i) => THREE.MathUtils.lerp(value, neck[i], t));
+    row[1] -= 2 * inset;
+    row[2] -= 2 * inset;
+    return row;
+  };
+  const lower = section(0.35, 0.026), upper = section(0.65, 0.026);
+  const stone = [shoe(heel), casting([heel, section(0.15, 0), lower], heel[6], [0.92, 0.96, 0.58]),
+    casting([upper, section(0.85, 0), neck], neck[6], [0.46, 0.68, 0.71])];
+  const joints = [casting([lower, upper], neck[6])];
   // Centre the two seats at the quarter points. Leave
   // visible soffit between the heads over each entrance.
   // Share the pin and head dimensions with the gallery reflections.
