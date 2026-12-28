@@ -257,14 +257,14 @@ function studentFront(mass, bricks, { glass, decks, formwork }, wall, top, tone)
   // service opening and the splayed jambs of the pedestrian entrance.
   for (const [l, r, base, head] of [[0, 1.04, 0, 4.21], [6.94, 10.61, 0, 4.21],
     [16.58, w, 0, 4.21], [0, w, 4.21, 5.13]]) {
-    band(l, r, base, head, 0.24, cornice, studentBacking);
-    if (!base) band(l, r, 0, 0.4, 0.32, precast);
+    band(l, r, base, head, 0.1, cornice, studentBacking);
+    if (!base) band(l, r, 0, 0.4, 0.19, precast);
     const n = Math.ceil((r - l) / 2.15);
     for (let i = 0; i < n; i++) {
       const a = l + i * (r - l) / n + 0.016, b = l + (i + 1) * (r - l) / n - 0.016;
       const low = base || 0.43;
-      band(a, b, low, head - 0.03, 0.29, precast, 0.22);
-      brickFace(formwork, point(a, 0.29), point(b, 0.29), head - 0.03,
+      band(a, b, low, head - 0.03, 0.15, precast, 0.09);
+      brickFace(formwork, point(a, 0.15), point(b, 0.15), head - 0.03,
         FRONTAGE.exchangeStone, low, { offset: a, rise: low, scale: 3 });
     }
   }
@@ -338,24 +338,34 @@ function studentFront(mass, bricks, { glass, decks, formwork }, wall, top, tone)
   band(-0.25, w + 0.25, top - 0.15, top + 0.33, 0.54, precast, studentBacking);
   band(-0.29, w + 0.29, top + 0.33, top + 0.48, 0.61, silver, studentBacking);
 
-  // Step the short screen away from the stair corner. Return the
-  // louvres into the setback without a duplicate wall between screens.
-  const screen = [point(0.74, -1.92), point(split, -1.92), point(split, -4.65),
-    point(w - 0.85, -4.65), point(w - 0.85, -10), point(0.74, -10)];
-  mass.block(screen, { base: top, top: top + 2.72, tone: slate, roof: roofs[1], edges: false });
-  roofSheets(decks, screen, top + 2.76, 0);
-  around(mass, screen, f => {
-    const count = Math.ceil(f.length / 2.4);
-    for (let i = 0; i < count; i++) {
-      const x = i * f.length / count;
-      f.band(x, x + 0.085, top, top + 2.67, 0.14, silver);
-    }
-    for (let i = 0; i < 9; i++) {
-      const y = top + 0.28 + 0.27 * i;
-      f.panel(0, f.length, y, y + 0.2, cornice, 0.04, silver);
-    }
-    f.band(0, f.length, top + 2.67, top + 2.81, 0.16, silver, -0.18);
-  });
+  // A tall silver enclosure spans the four window bays. Its north
+  // cheek rises separately, with a dark break at the change of height.
+  // Keep the louvres back on the return toward the court.
+  const cap = top + 3.64, step = 3.68;
+  const screen = [point(step, -0.32), point(split, -0.32), point(split, -4.65),
+    point(w - 0.85, -4.65), point(w - 0.85, -10), point(step, -10)];
+  const end = rect(0.46, step - 0.34, -0.32, -10);
+  band(step - 0.34, step, top, cap - 0.12, -0.81, recess, -9.94);
+  for (const footprint of [end, screen]) {
+    const h = footprint === end ? cap - 0.36 : cap;
+    mass.block(footprint, { base: top, top: h, tone: slate, roof: roofs[1], edges: false });
+    roofSheets(decks, footprint, h + 0.04, 0);
+    around(mass, footprint, ({ length, band, panel }, side) => {
+      if (footprint === screen && side >= 1 && side <= 3) {
+        for (let i = 0; i < 11; i++) {
+          const y = top + 0.26 + i * 0.29;
+          panel(0, length, y, y + 0.21, cornice, 0.04, silver);
+        }
+      } else {
+        const count = Math.ceil(length / 1.15);
+        for (let i = 0; i < count; i++) {
+          const x = i * length / count;
+          panel(x, x + length / count - 0.025, top + 0.22, h, silver, 0.04, lintel);
+        }
+      }
+      band(0, length, h - 0.14, h, 0.16, silver, -0.18);
+    });
+  }
 }
 
 // The Granby wing has tall steel sash just below the belt course

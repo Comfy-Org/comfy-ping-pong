@@ -1,8 +1,31 @@
 import { IcosahedronGeometry } from 'three';
+import { FRONTAGE, leafTints } from '../materials.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { STREET } from '../landmarks/Podium.js';
 import { banks, panels } from './WalkRuns.js';
 import { shopWalk } from './NorthCorners.js';
+
+// Pockets of red flowers on the avenue side and along the ramp.
+// Sit each cluster on the ellipsoid of an existing shrub, keeping
+// both the foliage and the colour inside its spread.
+function azaleas(mass, x, z, h, seed) {
+  for (let i = 0; i < 7; i++) {
+    const a = seed + i * 2.4, r = 0.16 + 0.037 * i;
+    const u = x + r * Math.cos(a), v = z + r * Math.sin(a);
+    const y = h * (0.64 + Math.sqrt(1 - (r / 0.56) ** 2));
+    const crown = (cx, cz, radius, sides) => Array.from({ length: sides }, (_, k) => {
+      const angle = a + k * 2 * Math.PI / sides;
+      return [cx + radius * Math.cos(angle), cz + radius * Math.sin(angle)];
+    });
+    mass.loft(crown(u, v, 0.144, 4), crown(u, v, 0.057, 4), y - 0.076, y + 0.04, leafTints[i % 3], { cap: true });
+    for (let k = 0; k < 3; k++) {
+      const b = a + k * 2 * Math.PI / 3, dx = Math.cos(b), dz = Math.sin(b);
+      const tone = (i + k) % 3 ? FRONTAGE.paint[3] : FRONTAGE.studioPaint[3];
+      const bud = (spread, size) => crown(u + spread * dx, v + spread * dz, size, 3);
+      mass.loft(bud(0.042, 0.062), bud(0.069, 0.026), y + 0.008, y + 0.089 - k * 0.017, tone, { cap: true });
+    }
+  }
+}
 
 // The two lawns in the register photographs are different shapes.
 // Cut the garden side back for the diagonal walk to the visitor centre.
@@ -18,6 +41,7 @@ function garden({ point, grass, mass, borders, shrubs, trees, shadows }, outline
       const [x, z] = point(a + (c - a) * t, b + (d - b) * t);
       const h = 0.36 + 0.13 * Math.sin(x * 2.7 + z);
       shrubs.add(new IcosahedronGeometry(1, 1).scale(0.59, h, 0.56), x, STREET + h * 0.68, z, z);
+      if ((i + id) % 7 < 3) azaleas(mass, x, z, h, i + a);
       shadows.disc(x, STREET, z, 0.39, 0.9, 0.7);
     }
   }

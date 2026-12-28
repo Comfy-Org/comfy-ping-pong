@@ -4,7 +4,7 @@ import { inletPanels } from './props/BoulevardWalk.js';
 import { STREET } from './landmarks/Podium.js';
 import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js';
 import { cornerStair, garageStair, exhibition } from './landmarks/ExhibitionCanopy.js';
-import { curb, sidewalkCurb } from './PlazaApproach.js';
+import { curb, sidewalkCurb, terraceCurb } from './PlazaApproach.js';
 import { FRONTAGE, leafTints } from './materials.js';
 import { arenaGutter, medianIsland, medianSection, carriagewayEdges } from './Median.js';
 
@@ -122,12 +122,18 @@ function exhibitionWalk(bank, { brick, walks, grass, saintPauls, landings }, ker
     return point(...a.map((v, j) => v * u * u + 2 * b[j] * t * u + c[j] * t * t));
   });
   const lawnStart = cornerStair.t + cornerStair.width / 2 + 0.88;
-  for (const [l, r, a, b] of [[lawnStart, 41.1, 7.66, 5.94], [78.25, 111.1, 5.14, 5.61]]) {
+  // The boulevard bows inwards here. Pull the verge behind the four
+  // tree grates, including the wider stone surrounds by the stairs.
+  for (const [l, r, a, b] of [[lawnStart, 41.1, 5.72, 3.52], [78.25, 111.1, 2.65, 3.84]]) {
     const lawn = [point(l, 0.74), point(r, 0.74),
-      ...curve([r, b - 2.9], [r, b], [r - 3.4, b]),
-      ...curve([l + 3.4, a], [l, a], [l, a - 2.9])];
+      ...curve([r, b - 1.3], [r, b], [r - 2.4, b]),
+      ...curve([l + 2.4, a], [l, a], [l, a - 1.3])];
     grass.shape(lawn);
-    kerbs.ribbon([...lawn, lawn[0]], 0.24, false);
+    // Bend the curb around the lawns below the terrace. The open
+    // ends drop away at the garden walls, short of the stair fans.
+    const edge = lawn.slice(2);
+    kerbs.ribbon([...lawn, lawn[0]], 0.32, false);
+    sidewalkCurb(mass, terraceCurb(edge), 0.3);
   }
   // Project the inner edge of the boulevard walk onto the podium.
   // Splay the courses to follow it, without laying flags over the

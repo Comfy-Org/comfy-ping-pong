@@ -2,7 +2,7 @@ import { curvedBands, curvedDisplay, shopHead, shutter } from './BoulevardShops.
 import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
 import { canopy, face, lights, sash, windowBay } from './StreetFront.js';
-import { chapelEntry, chapelLight, curvedCourse, display, loadingBay, steelSash } from './SouthShops.js';
+import { chapelEntry, chapelLight, curvedCourse, display, loadingBay, steelSash, workshopHood } from './SouthShops.js';
 import { attic, courtSash, rainPipe, rowEntry } from './SouthRows.js';
 import { rowDoors } from './YoungTerrace.js';
 
@@ -166,7 +166,7 @@ function storefront(mass, glass, f, top, id, main) {
   }
 }
 
-function workshop(f, top, doors, id) {
+function workshop(mass, f, top, doors, id) {
   const { length: w, band, panel } = f;
   const n = Math.max(1, Math.round(w / (doors ? 5.4 : 4.15))), pitch = w / n;
   for (let j = 0; j < n; j++) {
@@ -175,6 +175,7 @@ function workshop(f, top, doors, id) {
       const h = Math.min(top - 0.63, 3.84), half = Math.min(1.96, pitch * 0.42);
       if (southBay(f, x, half + 0.18)) {
         loadingBay(f, x, half, h);
+        if (id === 407402631) workshopHood(mass, f, x, half, h);
         if (id === 407402631 || id === 407402634) shutter(f, x, half, h);
       }
       panel(x - half, x + half, 0.03, h, bronze, 0.06);
@@ -238,7 +239,7 @@ export function southFronts(mass, glass, ring, id, top, row) {
     const fronts = shopFronts.get(id);
     if (id === 407246519) chapel(mass, f, i);
     else if (fronts?.includes(i)) storefront(mass, glass, f, top, id, fronts[0] === i);
-    else workshop(f, top, loading.get(id)?.includes(i), id);
+    else workshop(mass, f, top, loading.get(id)?.includes(i), id);
   });
   // Keep the distant treatment only on the outer portions of cut faces.
   if (runs.some(s => !s || s.start || s.end < s.length)) {

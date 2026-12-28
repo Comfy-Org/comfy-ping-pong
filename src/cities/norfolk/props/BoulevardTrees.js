@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FRONTAGE, avenueLeafTips, flagColors, lampBrass, walkMetal } from '../materials.js';
+import { FRONTAGE, avenueLeafTips, flagColors, lampBrass, leafTints, walkMetal } from '../materials.js';
 import { Parts } from '../landmarks/parts.js';
 import { casting } from './Casting.js';
 import { tuft } from './MonticelloPlanters.js';
@@ -88,13 +88,40 @@ const { slate, tires, bronze, windows, cornice, precast, patina } = FRONTAGE;
 // principal ribs. Stagger the leaf fans and put the pale blooms
 // in opposite bays. The outer run of drainage slots stays open.
 const bedY = 0.013, bayAngle = Math.PI / 4;
+// Long folded blades rise behind the low tufts, then arch sideways
+// over the spines. Vary the length and lean across each fan.
+function leafFan(plants, angle, seed) {
+  for (let j = -3; j <= 3; j++) {
+    const lean = j * 0.42 + 0.12 * Math.sin(seed);
+    const reach = 0.17 + 0.034 * Math.abs(j) + 0.02 * Math.cos(seed + j);
+    const rise = 0.24 - 0.031 * Math.abs(j) + 0.03 * Math.sin(seed + 2 * j);
+    const tint = new THREE.Color(leafTints[(seed + j + 3) % leafTints.length]);
+    const blade = new THREE.PlaneGeometry(2, 1, 2, 4);
+    const p = blade.attributes.position, colors = [];
+    for (let k = 0; k < p.count; k++) {
+      const t = p.getY(k) + 0.5, side = p.getX(k);
+      const w = 0.023 * (0.15 + Math.sin(t * Math.PI)) * side;
+      const d = reach * t * t;
+      const h = rise * t * (3.35 - 3 * t) + (side ? 0 : 0.011 * Math.sin(t * Math.PI));
+      p.setXYZ(k, d * Math.sin(lean) + w * Math.cos(lean), h, d * Math.cos(lean) - w * Math.sin(lean));
+      const light = (side ? 1 : 1.42) * (0.23 + 1.08 * Math.sin(2.4 * t));
+      colors.push(tint.r * light, tint.g * light, tint.b * light);
+    }
+    blade.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    blade.computeVertexNormals();
+    plants.add(blade.toNonIndexed().translate(0, 0, 0.405), 0, 0, 0, angle);
+  }
+}
+
 function underplanting() {
   const plants = new Parts();
   for (let i = 0; i < 8; i++) {
     const angle = (i + 0.5) * bayAngle;
     const r = 0.474 + 0.009 * Math.sin(i * 2.4);
     const size = 0.142 + 0.018 * Math.cos(i * 2.21);
-    tuft(plants, r * Math.sin(angle), 0, r * Math.cos(angle), size, i * 2.7, i % 4 === 0 ? flagColors[4] : null);
+    leafFan(plants, angle, i);
+    const bloom = i % 2 ? null : flagColors[i % 4 ? 3 : 4];
+    tuft(plants, r * Math.sin(angle), 0, r * Math.cos(angle), size, i * 2.7, bloom);
   }
   return mergeGeometries(plants.list).scale(1, 1.22, 1).translate(0, bedY, 0);
 }
@@ -189,6 +216,10 @@ function treeWell(radius) {
     profile([[0.327, 0.036], [0.327, 0.052]], brass);
     profile([[0.326, 0.055], [0.299, 0.105], [0.239, 0.105]], windows[1]);
     profile([[0.239, 0.105], [0.239, 0.01]], slate);
+    // A rolled bead follows the slope of the sill under the shoes.
+    profile([[0.298, 0.091], [0.313, 0.1]], slate);
+    profile([[0.313, 0.1], [0.314, 0.107], [0.311, 0.113]], brass);
+    profile([[0.311, 0.113], [0.298, 0.118], [0.292, 0.105]], slate);
     for (let i = 0; i < 8; i++) {
       const a = i * Math.PI / 4;
       // A tapered shoe seats each upright in the sill, with the outer
@@ -271,18 +302,32 @@ function treeWell(radius) {
       [0.39, 0.24, 0.044], [0.44, 0.33, 0.062],
     ];
     for (let i = 0; i < 8; i++) {
+      const turn = i * bayAngle;
+      // Seat the paired stays in flared sockets over the main ribs.
+      // Keep the full profile within the existing lip at crossings.
+      parts.push([new THREE.CylinderGeometry(0.019, 0.032, 0.063, 8)
+        .scale(1, 1, 0.31).translate(0, 0.096, 0.21).rotateY(turn), slate]);
+      parts.push([new THREE.CylinderGeometry(0.023, 0.026, 0.012, 8)
+        .scale(1, 1, 0.38).translate(0, 0.121, 0.21).rotateY(turn), brass]);
       for (const side of [-1, 1]) {
         const stay = new THREE.BoxGeometry(2, 1, 0.012, 1, stations.length - 1, 1);
         const pos = stay.attributes.position;
         for (let j = 0; j < pos.count; j++) {
           const [y, angle, width] = stations[Math.round((pos.getY(j) + 0.5) * (stations.length - 1))];
-          const a = i * bayAngle + side * angle + pos.getX(j) * width;
+          const a = turn + side * angle + pos.getX(j) * width;
           const r = 0.21 + pos.getZ(j);
           pos.setXYZ(j, r * Math.sin(a), y, r * Math.cos(a));
         }
         stay.computeVertexNormals();
         parts.push([stay, patina]);
       }
+      // Echo the taller guards with a folded leaf suspended from
+      // each arch. The lower point stops short of the bark.
+      const bay = turn + bayAngle / 2;
+      parts.push([new THREE.OctahedronGeometry(1).scale(0.033, 0.091, 0.009)
+        .translate(0, 0.351, 0.211).rotateY(bay), patina]);
+      parts.push([new THREE.OctahedronGeometry(0.018).scale(1, 1.55, 0.5)
+        .translate(0, 0.428, 0.211).rotateY(bay), brass]);
     }
     profile([[0.202, 0.432], [0.218, 0.432], [0.219, 0.462], [0.214, 0.474],
       [0.205, 0.474], [0.202, 0.467], [0.202, 0.432]], slate, 32);
@@ -300,7 +345,7 @@ function contour(r, flare) {
   });
 }
 const crossingShade = [
-  [contour(0.205, 0), 0.72], [contour(0.226, 0.015), 0.42], [contour(0.267, 0.017), 0],
+  [contour(0.205, 0), 0.72], [contour(0.226, 0.023), 0.51], [contour(0.267, 0.033), 0],
 ];
 const guardShade = [
   [contour(0.309, 0), 0.69], [contour(0.348, 0.047), 0.32], [contour(0.425, 0.064), 0],
@@ -310,7 +355,7 @@ const guardShade = [
 // half a bay to keep the brass highlights visible along the ribs.
 const bedShade = [
   guardShade[0], [contour(0.371, 0), 0.36],
-  [contour(0.47, 0.062), 0.45], [contour(0.55, 0.115), 0],
+  [contour(0.47, 0.062), 0.45], [contour(0.54, 0.075), 0.24], [contour(0.61, 0.1), 0],
 ];
 
 const guardFalloff = [[0.24, 0.31], [0.33, 0.18], [0.47, 0]].map(([r, alpha]) => [

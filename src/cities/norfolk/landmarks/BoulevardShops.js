@@ -57,7 +57,15 @@ function steppedCrown({ band, panel }, x, top) {
     band(u - 0.12, u + 0.12, 1.38, 2.57, 0.205, t.patina);
     panel(u - 0.081, u + 0.081, 1.52, 2.43, t.lintel, 0.215, t.shop);
   }
+  // Return the green bands into a fluted cast-stone keystone. Stagger
+  // the ends of the flutes to follow the silhouette of the parapet.
   for (const y of [4.39, 4.55]) band(x - 1.78, x + 1.78, y, y + 0.058, 0.134, t.patina);
+  band(x - 0.69, x + 0.69, 4.21, top + 0.15, 0.32, t.precast);
+  panel(x - 0.58, x + 0.58, 4.29, top - 0.06, t.patina, 0.327);
+  for (let j = -3; j <= 3; j++) {
+    const u = x + j * 0.157, rise = Math.abs(j) * 0.092;
+    band(u - 0.052, u + 0.052, 4.21 + rise, top + 0.37 - rise, 0.452, t.lintel, 0.317);
+  }
 }
 
 // Pressed metal shades and offset arms, mounted in the brick above

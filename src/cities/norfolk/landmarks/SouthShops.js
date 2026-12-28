@@ -29,10 +29,36 @@ export function display(mass, f, id, l, r, high, frame, panes, entry) {
     doors(f, x, Math.min(0.97, w / 2), frame, high - 0.91);
     if (rounded) shade(mass, f, l - 0.19, r + 0.19, 2.94, 1.82, t.patina);
   }
+  if (rounded) {
+    // A run of leaded lights under the green belt. Meet at the existing
+    // centre muntin and stop at the frame on both sides of each pane.
+    band(l, r, high - 0.598, high - 0.548, 0.153, t.patina);
+    band(l, r, high - 0.074, high, 0.149, t.patina);
+    if (entry) {
+      band(l - 0.19, r + 0.19, 2.968, 3.012, 1.83, t.shop, 1.815);
+      for (const u of [x - 0.68, x + 0.68]) {
+        band(u - 0.16, u + 0.16, 2.91, 2.94, 1.12, t.shop, 0.85);
+      }
+    }
+  }
+  if (id === 407402631) {
+    // Deep steel transom and a low opening light on each fixed bay.
+    band(l, r, high - 0.72, high - 0.61, 0.181, t.slate);
+    if (!entry) {
+      band(l, r, 1.19, 1.264, 0.137, frame);
+      panel(l, r, 2.33, 2.395, frame, 0.111);
+    }
+  }
   for (let i = 0; i < panes; i++) {
     const a = l + i * w / panes, b = a + w / panes;
     const d = (a + b) / 2;
     panel(d - 0.022, d + 0.022, high - 0.55, high, frame, 0.108);
+    if (rounded) {
+      for (const u of [a + 0.043, b - 0.043]) {
+        bar(mass, f, u, high - 0.08, d, high - 0.53, 0.034, 0.134, t.patina);
+      }
+      panel(d - 0.05, d + 0.05, high - 0.54, high - 0.39, t.shop, 0.14);
+    }
     if (entry) continue;
     panel(a, b, 0.043, 0.37, frame, 0.103);
     panel(a + 0.094, b - 0.094, 0.12, 0.29, t.recess, 0.118);
@@ -47,6 +73,17 @@ export function display(mass, f, id, l, r, high, frame, panes, entry) {
   const shop = [407402634, 407402639, 407401767, 407402789].includes(id);
   if (!entry && shop && [l, r].every(a => Math.hypot(...point(a, 1.09)) < 620)) {
     shade(mass, f, l, r, 2.91, 1.04, id === 407402634 ? t.patina : t.slate);
+  }
+}
+
+// Folded steel drip edge with short ribs and two stays above each of
+// the stepped workshop's rolling doors. Leave the lamp below the shelf.
+export function workshopHood(mass, f, x, half, h) {
+  const y = h + 0.26;
+  shade(mass, f, x - half - 0.2, x + half + 0.2, y, 1.17, t.slate);
+  for (let j = -4; j <= 4; j++) {
+    const u = x + half * j / 4;
+    f.band(u - 0.026, u + 0.026, y + 0.19, y + 0.225, 1.18, t.slate, 0.09);
   }
 }
 

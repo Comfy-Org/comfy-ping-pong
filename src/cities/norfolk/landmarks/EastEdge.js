@@ -1,10 +1,11 @@
 import { FRONTAGE } from '../materials.js';
 import { building } from '../plan.js';
-import { apartmentBay, chapelFront, towerPorch, woodBay } from './ChurchStreet.js';
+import { apartmentBay, chapelFront, streetFinish, towerPorch, woodBay } from './ChurchStreet.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation } from './Kindred.js';
 import { lincolnRows } from './LincolnRows.js';
+import { displayFrame } from './MarinerCorner.js';
 import { displayBay, marinerBays, pairedSills } from './MarinerShops.js';
 import { clerestory, postalFront, postalReturn, shutter } from './PostalHall.js';
 import { roofSheets } from './parts.js';
@@ -132,6 +133,7 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
       for (const y of [3.64, 7.02, 10.4]) {
         lights(glass, wall, pitch * 0.26, pitch * 0.74, y + (porch ? 0.09 : 0.65), y + 2.68, 2, slate, i + j);
         if (porch) balcony(wall, pitch * 0.5, pitch - 0.28, y, 1.07);
+        else if (i === 10 || i === 9 || i === 0) streetFinish(wall, y, clay, corner);
       }
     }
   });
@@ -258,7 +260,10 @@ export function marinerReturn(mass, brick, decks, { ring, top }) {
       if (i === 2 && j === 2) {
         storefront(f, x, pitch - 0.51, true, slate);
         displayBay(mass, f, x, pitch - 0.51, true, slate);
-      } else windowBay(f, x, pitch - 0.59, 0.74, 2.56, j, 0, 3);
+      } else {
+        displayFrame(f, x, pitch - 0.59, 3, 0.74);
+        windowBay(f, x, pitch - 0.59, 0.74, 2.56, j, 0, 3);
+      }
       windowBay(f, x, pitch - 0.59, 5.12, 2.06, j);
     }
     band(0, w, 3.68, 4.02, 0.55, slate);

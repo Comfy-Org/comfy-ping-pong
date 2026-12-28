@@ -1,3 +1,4 @@
+import { visitorCentre, visitorId } from './VisitorCentre.js';
 import { mainGarage, seldenArcade } from './MainArcade.js';
 import { slover } from './Slover.js';
 import { cityHallApproach } from './CityHallApproach.js';
@@ -118,7 +119,8 @@ function freemasonHouses(mass, bricks, { ring, id }, [rear, entrances, depth, to
 export function addDowntown(mass, b, bricks, surfaces) {
   const { glass, decks, shingles, formwork } = surfaces;
   if (cityHallApproach(mass, b, bricks, glass, decks, formwork)) return true;
-  if (b.id === 407402672) slover(mass, b, surfaces);
+  if (b.id === visitorId) visitorCentre(mass, b, surfaces);
+  else if (b.id === 407402672) slover(mass, b, surfaces);
   else if (b.id === 407402910) seldenArcade(mass, b, surfaces);
   else if (b.id === 408470346) mainGarage(mass, b, surfaces);
   else if (b.id === 407403299) addFreemason(mass, bricks, b, shingles);

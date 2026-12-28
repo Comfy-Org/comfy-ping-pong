@@ -1,48 +1,136 @@
 import { FRONTAGE as t } from '../materials.js';
-import { around, brickFace, face, lights, sash, storefront } from './StreetFront.js';
+import { around, brickFace, face, lights, storefront } from './StreetFront.js';
 import { bar, doors } from './NorthTrim.js';
 import { roofSheets } from './parts.js';
 
-// Both ends of the arcade meet the walk at grade. The stepped stone
-// surrounds frame a tall glazed opening above the paired shop doors.
+// Selden Arcade. Cut both vestibules out of the street wall before
+// building the arch. The two streets meet the passage at different skews.
+export const arcadeMouth = { half: 4.2, recess: 3.65 };
+const { half, recess } = arcadeMouth;
+const spring = 7.96, rise = 0.82;
+
 export function seldenArcade(mass, { ring }, { glass, formwork, decks }) {
-  mass.block(ring, { top: 8.86, tone: t.cornice, roof: t.roofs[1], edges: false });
-  roofSheets(decks, ring, 8.88, 0);
-  for (const i of [0, 10]) {
-    const f = face(mass, ring[i], ring[i + 1]);
-    const { length: w, point, band } = f, x = w / 2;
-    brickFace(formwork, point(0), point(w), 8.86, t.lintel, 0, { scale: 2.26 });
-    band(0, w, 8.46, 8.95, 0.37, t.precast, -0.72);
+  const ends = [0, 10].map(i => face(mass, ring[i], ring[i + 1]));
+  const notch = ({ length, point }) => {
+    const l = length / 2 - half, r = l + 2 * half;
+    return [point(l), point(l, -recess), point(r, -recess), point(r)];
+  };
+  const walls = [ring[0], ...notch(ends[0]), ...ring.slice(1, 11), ...notch(ends[1]), ...ring.slice(11)];
+  mass.block(walls, { top: 8.86, tone: t.cornice, roof: t.roofs[1], edges: false });
+  roofSheets(decks, walls, 8.88, 0);
+  ends.forEach((f, i) => {
+    const x = f.length / 2;
+    const portal = face(mass, f.point(x - half), f.point(x + half));
+    arcadeArch(mass, portal, i === 0);
+    const rear = face(mass, portal.point(0, -recess), portal.point(2 * half, -recess));
+    const head = i ? 6.24 : 4.82;
+    lights(glass, rear, 0, 2 * half, 0, head, 8, t.bronze);
+    for (const s of [-1, 1]) doors(rear, half + s * half / 4, half / 4, t.bronze, 2.66);
+    rear.band(0, 2 * half, 2.66, 2.78, 0.16, t.bronze);
+    rear.band(0, 2 * half, head, head + 0.24, 0.18, t.precast);
     for (const side of [-1, 1]) {
-      const width = (x - 4.41) / 3;
-      for (let j = 0; j < 3; j++) {
-        const a = x + side * (4.41 + width * (j + 0.5));
-        storefront(f, a, width - 0.52, j === 1, t.patina);
-        sash(glass, f, a, width - 0.9, 4.92, 7.34, j, 0.03);
-        band(a - 0.5 * width, a + 0.5 * width, 4.26, 4.55, 0.32, t.lintel);
-      }
-      for (let k = 0; k < 3; k++) {
-        const u = x + side * (3.24 + 0.43 * k);
-        band(u - 0.23, u + 0.23, 0, 11.18 - 0.79 * k, 0.29 - 0.062 * k, t.precast, -2.4);
-        band(u - 0.088, u + 0.088, 1.16, 10.68 - 0.79 * k, 0.32 - 0.062 * k, t.lintel);
-      }
+      const u = half + side * half;
+      const jamb = face(mass, portal.point(u, side < 0 ? 0 : -recess), portal.point(u, side < 0 ? -recess : 0));
+      lights(glass, jamb, 0.44, recess - 0.12, 0.38, 3.25, 3, t.bronze, i);
+      jamb.band(0, recess, head, head + 0.24, 0.1, t.precast);
+      const a = side < 0 ? 0 : x + half + 0.92, b = side < 0 ? x - half - 0.92 : f.length;
+      arcadeShops(glass, formwork, face(mass, f.point(a), f.point(b)));
     }
-    band(x - 3.24, x + 3.24, 8.31, 10.8, 0.13, t.precast, -3.1);
-    band(x - 3.24, x + 3.24, 10.8, 11, 0.33, t.lintel, -3.22);
-    lights(glass, f, x - 3, x + 3, 0.08, 8.24, 6, t.bronze);
-    doors(f, x, 1, t.bronze);
-    for (const y of [3.36, 4.44, 7.29]) band(x - 3, x + 3, y, y + 0.13, 0.17, t.bronze);
-    band(x - 3, x + 3, 3.36, 3.53, 1.62, t.patina);
+  });
+  // Only the exposed return meets the small court to the west.
+  // Stop the cornice and the display windows at the party wall.
+  arcadeShops(glass, formwork, face(mass, ring[1], ring[2]), 1);
+
+  // Keep the lantern on the axis of the two doors. The pitched cap
+  // bears on continuous glazed cheeks above the two flat wings.
+  const [main, plume] = ends.map(f => f.point(f.length / 2, -4.4));
+  const spine = face(mass, main, plume), w = spine.length;
+  spine.band(0, w, 8.86, 9.24, 3.56, t.slate, -3.56);
+  spine.band(0, w, 9.24, 10.64, 3.27, t.bronze, -3.27);
+  for (const s of [-1, 1]) {
+    const side = face(mass, spine.point(s > 0 ? 0 : w, s * 3.27), spine.point(s > 0 ? w : 0, s * 3.27));
+    lights(glass, side, 0, w, 9.26, 10.6, 72, t.slate);
   }
-  // Clerestory along the length of the covered street, well below
-  // the two flanking roofs and set in behind the entrance parapets.
-  const f = face(mass, ring[10], ring[11]);
-  const x = f.length / 2;
-  for (let j = 0; j < 7; j++) {
-    const d = -6 - j * 13.82;
-    mass.loft(f.rect(x - 4.1, x + 4.1, d, d - 12.9), f.rect(x - 1.3, x + 1.3, d - 1, d - 11.9),
-      8.89, 10.46, t.windows[3], { cap: true });
-    f.band(x - 1.41, x + 1.41, 10.46, 10.56, d - 0.95, t.silver, d - 11.96);
+  const pitch = (l, r, lift, tone) => mass.loft(spine.rect(l, r, 3.52, -3.52),
+    spine.rect(l, r, 0.18, -0.18), 10.6 + lift, 11.53 + lift, tone, { cap: true, soffit: true });
+  pitch(0, w, 0, t.windows[3]);
+  for (let j = 0; j <= 24; j++) {
+    const a = (w - 0.15) * j / 24;
+    spine.band(a, a + 0.15, 9.23, 10.68, 3.47, t.slate, -3.47);
+    pitch(a, a + 0.15, 0.07, t.silver);
+  }
+}
+
+function arcadeShops(glass, formwork, f, bays = 3) {
+  const { length: w, point, band, panel } = f;
+  brickFace(formwork, point(0), point(w), 8.86, t.paint[0], 0, { scale: 2.26 });
+  band(0, w, 8.36, 9.15, 0.12, t.paint[0], -0.45);
+  band(0, w, 9.15, 9.29, 0.24, t.lintel, -0.52);
+  band(0, w, 4, 4.34, 0.23, t.precast);
+  band(0, w, 0, 0.38, 0.13, t.cornice);
+  // Carry the stone coursing through the heads of the three bays.
+  const pitch = (w - 0.92) / bays;
+  band(0, w, 7.58, 8.36, 0.14, t.paint[0]);
+  panel(0, w, 8.34, 8.36, t.cornice, 0.15);
+  for (let j = 0; j < bays; j++) {
+    const l = 0.46 + j * pitch, r = l + pitch;
+    lights(glass, f, l + 0.12, r - 0.12, 0.36, 4, 3, t.bronze, j);
+    band(l, r, 3.22, 3.31, 0.11, t.bronze);
+    lights(glass, f, l + 0.34, r - 0.34, 5.02, 7.58, 3, t.bronze, j + 1);
+    panel(l + 0.34, r - 0.34, 5.76, 5.84, t.bronze, 0.097);
+    band(l + 0.24, r - 0.24, 4.9, 5.02, 0.25, t.lintel);
+    for (const u of [l, l + pitch / 2]) panel(u, u + 0.018, 7.58, 9.15, t.cornice, 0.15);
+  }
+  for (let j = 0; j <= bays; j++) {
+    const u = 0.46 + j * pitch;
+    band(u - 0.12, u + 0.12, 0.38, 4, 0.17, t.paint[0]);
+    band(u - 0.34, u + 0.34, 4.34, 7.58, 0.14, t.paint[0]);
+    for (let y = 5.02; y < 7.58; y += 0.82) panel(u - 0.34, u + 0.34, y, y + 0.018, t.cornice, 0.15);
+  }
+}
+
+// Horizontal sections of the segmental arch widen towards the crown.
+// The intrados runs all the way back to the recessed glass doors.
+function arcadeArch(mass, f, main) {
+  const { band, rect, point } = f;
+  const w = 2 * half, crown = spring + rise, top = main ? 10.84 : 11.35;
+  const height = x => crown - rise * ((x - half) / half) ** 2;
+  for (const side of [-1, 1]) {
+    const u = half + side * half;
+    const section = x => rect(Math.min(u, x) - (side < 0 ? 0.04 : 0),
+      Math.max(u, x) + (side > 0 ? 0.04 : 0), 0.16, -recess);
+    for (let i = 0; i < 8; i++) {
+      const a = u - side * half * i / 8, b = u - side * half * (i + 1) / 8;
+      mass.loft(section(a), section(b), height(a), height(b), t.paint[0]);
+    }
+    const l = side < 0 ? -0.92 : w;
+    band(l, l + 0.92, 0, top, 0.16, t.paint[0], -recess - 0.45);
+    for (let y = 0.82; y < spring; y += 0.82) f.panel(l, l + 0.92, y, y + 0.018, t.cornice, 0.17);
+  }
+  band(0, w, crown, top, 0.16, t.paint[0], -recess - 0.45);
+  band(-0.92, w + 0.92, top, top + 0.18, 0.27, t.lintel, -recess - 0.55);
+  band(-0.92, w + 0.92, top - 0.88, top - 0.78, 0.22, t.precast);
+  for (let i = 0; i <= 6; i++) {
+    const a = i * w / 6;
+    f.panel(a, a + 0.018, crown + 0.53, top, t.cornice, 0.17);
+  }
+  f.panel(-0.92, w + 0.92, crown + 0.51, crown + 0.53, t.cornice, 0.17);
+  // A folded stone band follows the curve over both openings.
+  for (let j = 0; j < 14; j++) {
+    const x = w * (j + 0.5) / 14;
+    for (const end of [x - w / 28, x + w / 28]) {
+      bar(mass, f, end, height(end) + 0.44, x, height(x) + 0.12, 0.056, 0.21, t.precast);
+    }
+  }
+  if (!main) return;
+  // The bronze screen bows out from the gallery beam on Main.
+  band(0, w, 4.88, 5.14, -0.26, t.bronze, -recess);
+  const bow = j => point(w * j / 12, -1.1 + 0.78 * (1 - ((j - 6) / 6) ** 2));
+  for (let j = 0; j < 12; j++) {
+    const bay = face(mass, bow(j), bow(j + 1));
+    bay.panel(0, bay.length, 5.14, 7.94, t.bronze, 0, t.slate);
+    for (const y of [5.18, 5.52, 6.52, 7.52, 7.86]) bay.panel(0, bay.length, y, y + 0.058, t.roofs[0], 0.038);
+    for (const u of [0, bay.length / 2]) bay.panel(u, u + 0.038, 5.14, 7.94, t.roofs[2], 0.052);
   }
 }
 

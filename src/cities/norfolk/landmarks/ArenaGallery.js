@@ -8,7 +8,10 @@ import { Parts } from './parts.js';
 // The entrance level stays within the mapped drum. Only the
 // canopy lips and the upper frames project above the public walk.
 const GALLERY = 3.96;
-const PANES = 8; // panes between successive forks
+// Six full-height lights between forks, on the pitch of the door pairs.
+// Keep the floor and stair openings on the original, finer subdivision.
+const PANES = 6;
+const DECK_SEGMENTS = 8;
 
 export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolBay) {
   const facade = new Facade();
@@ -22,7 +25,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     parts.box(w, h, d, ...at(angle, depth, y), Math.PI / 2 - angle);
   const course = (parts, depth, y, h, open = false) => {
     const r = radius - depth;
-    const geo = new THREE.CylinderGeometry(r, r, h, bays * PANES, 1, open);
+    const geo = new THREE.CylinderGeometry(r, r, h, bays * DECK_SEGMENTS, 1, open);
     parts.add(geo, cx, y + h / 2, cz);
   };
 
@@ -53,17 +56,17 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   // boards through the curve without restarting the grain at each bend.
   const bowl = [[9.5, spring], [9.34, spring + 0.55], [8.8, spring + 1.1],
     [4.16, height - 1.13], [3.48, height - 0.54], [3.2, height]];
-  const rake = new THREE.LatheGeometry(bowl.map(([d, y]) => new THREE.Vector2(radius - d, y)), bays * PANES);
+  const rake = new THREE.LatheGeometry(bowl.map(([d, y]) => new THREE.Vector2(radius - d, y)), bays * DECK_SEGMENTS);
   const { uv, position } = rake.attributes;
   for (let i = 0; i < uv.count; i++) uv.setY(i, (position.getY(i) - spring) / (height - spring));
   lining.add(rake, cx, 0, cz);
   // An annular edge beam spans the stairwells. The concrete floor
   // returns to the glazing only between the stair flights.
   course(decks, 4.58, GALLERY - 0.52, 0.52);
-  // The drum is glazed in pairs. Return the deep jambs to the
+  // Return the deep jambs of the upper curtain wall to the
   // bearing above, with the metal cover centred over each door post.
   const recess = 0.26;
-  const transom = GALLERY + 0.54 * (height - GALLERY);
+  const transom = GALLERY + 0.59 * (height - GALLERY);
   const profile = (parts, section) => {
     const outline = section.map(([depth, y]) => new THREE.Vector2(radius - depth, y));
     parts.add(new THREE.LatheGeometry(outline, bays * PANES), cx, 0, cz);
@@ -85,7 +88,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   profile(fins, [[1.68, head], [0.07, head], [0.07, head + 0.12],
     [0.21, head + 0.12], [0.21, GALLERY - 0.1], [0.08, GALLERY - 0.1],
     [0.08, GALLERY - 0.048], [0.31, GALLERY + 0.025], [1.68, GALLERY + 0.025]]);
-  profile(metal, [[0.1, head + 0.035], [0.018, head + 0.072], [0.018, head + 0.11],
+  profile(reveals, [[0.1, head + 0.035], [0.018, head + 0.072], [0.018, head + 0.11],
     [0.12, head + 0.14], [0.12, GALLERY - 0.13], [0.04, GALLERY - 0.097],
     [0.04, GALLERY - 0.065], [0.1, GALLERY - 0.051]]);
   // Handrail, floor trim and indirect lighting behind the glazing.
@@ -94,19 +97,14 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   course(light, 1.63, GALLERY - 0.54, 0.075, true);
   course(light, 9.14, spring - 0.1, 0.09, true);
 
-  // The bronze fins stand forward of the fascia. The lighter caps
-  // carry all the way down to the folded drip above the entrances.
+  // The fins project well beyond the panes. A flat bronze nose and
+  // two splayed cheeks run past the transom to the gallery fascia.
   const bladeHead = height - 0.17;
-  function blade(width, reach) {
-    const w = width / 2;
-    const section = [[-w, -0.54], [w, -0.54], [w, reach - 0.12],
-      [w * 0.47, reach], [-w * 0.47, reach], [-w, reach - 0.12]];
-    const outline = new THREE.Shape(section.map(([x, z]) => new THREE.Vector2(x, -z)));
-    return new THREE.ExtrudeGeometry(outline, { depth: bladeHead - GALLERY, bevelEnabled: false })
-      .rotateX(-Math.PI / 2).translate(0, GALLERY, 0);
-  }
-  const major = blade(0.14, 0.21);
-  const minor = blade(0.09, 0.09);
+  const section = [[-0.065, -0.54], [0.065, -0.54], [0.065, 0.14],
+    [0.042, 0.27], [-0.042, 0.27], [-0.065, 0.14]];
+  const outline = new THREE.Shape(section.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const fin = new THREE.ExtrudeGeometry(outline, { depth: bladeHead - head, bevelEnabled: false })
+    .rotateX(-Math.PI / 2).translate(0, head, 0);
 
   // Two low horizontal rails return into the posts behind the lower
   // lights. Break them across the full width of each vestibule.
@@ -143,24 +141,18 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     for (let j = 0; j < PANES; j++) {
       const a = start + j * arc;
       const tint = 0.94 + 0.052 * Math.cos(13 * i + 5 * j);
-      const primary = j % 2 === 0;
-      // Two flat lights meet at a narrow intermediate bar. Use the
-      // same endpoints on either side of the joint around the curve.
-      const left = primary ? recess : recess - 0.018;
-      const right = primary ? recess - 0.018 : recess;
-      pane(a, left, right, GALLERY, transom, tint);
-      pane(a, left, right, transom, height - 0.4, tint);
+      // Each pair of lights shares one flat chord from sill to head.
+      pane(a, recess, recess, GALLERY, transom, tint);
+      pane(a, recess, recess, transom, height - 0.4, tint);
       const [x, , z] = at(a, 0, 0);
-      fins.add((primary ? major : minor).clone(), x, 0, z, Math.PI / 2 - a);
-      const nose = primary ? -0.21 : -0.09;
-      box(fins, a, (nose + 0.4) / 2, head, primary ? 0.14 : 0.09, GALLERY - head, 0.4 - nose);
-      box(metal, a, nose, head, primary ? 0.11 : 0.065, bladeHead - head, 0.032);
+      fins.add(fin.clone(), x, 0, z, Math.PI / 2 - a);
+      box(metal, a, -0.27, head, 0.068, bladeHead - head, 0.032);
       box(frames, a, 1.18, GALLERY, 0.075, 1.07, 0.075);
       if (!entry) {
         pane(a, jamb(j), jamb(j + 1), 0.2, head, tint * 0.68, true);
-        const depth = primary ? 0.56 : 0.32;
-        box(fins, a, jamb(j), 0, primary ? 0.16 : 0.078, head, depth);
-        box(metal, a, jamb(j) - depth / 2, 0.04, primary ? 0.116 : 0.064, head - 0.04, 0.046);
+        const depth = 0.56;
+        box(fins, a, jamb(j), 0, 0.13, head, depth);
+        box(metal, a, jamb(j) - depth / 2, 0.04, 0.068, head - 0.04, 0.046);
       }
     }
 
@@ -215,7 +207,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
         decks.add(new THREE.LatheGeometry(floor, 3, from, step / 2 - gap), cx, 0, cz);
       }
     } else {
-      decks.add(new THREE.LatheGeometry(floor, PANES, turn - step / 2, step), cx, 0, cz);
+      decks.add(new THREE.LatheGeometry(floor, DECK_SEGMENTS, turn - step / 2, step), cx, 0, cz);
     }
 
     if (!entry) continue;

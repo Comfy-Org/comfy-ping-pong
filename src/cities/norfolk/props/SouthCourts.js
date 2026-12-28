@@ -1,8 +1,42 @@
 import { IcosahedronGeometry } from 'three';
-import { FRONTAGE as t } from '../materials.js';
+import { FRONTAGE as t, flagColors, leafTints } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { face } from '../landmarks/StreetFront.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+
+// On the wider side of the Llewellyn median, set low flowering grasses
+// between the hedge and a brick mowing strip. Leave the ends in turf
+// where the crossing and the turn lane pinch the island.
+function medianBed(mass, a, b) {
+  const { point, length, rect } = face(mass, a, b);
+  mass.block(rect(0, length, 0.48, -1.14), { top: 0.034, tone: t.bronze, roof: t.bronze, edges: false });
+  const count = Math.ceil(length / 0.32), pitch = length / count;
+  for (let i = 0; i < count; i++) {
+    const block = rect(i * pitch, (i + 1) * pitch - 0.012, -1.12, -1.27);
+    mass.block(block, { top: 0.063, tone: t.bronze, roof: t.masonry[i % 3], edges: false });
+  }
+  for (let i = 0; i < 30; i++) {
+    const x = length * (i + 0.5) / 30, d = -0.76 + 0.105 * Math.sin(2 * i);
+    const h = 0.32 + 0.085 * Math.cos(i * 1.2);
+    // Two-point sections give each tapered blade a front and a back.
+    for (let j = 0; j < 9; j++) {
+      const angle = i + j * 2.4, u = Math.cos(angle), v = Math.sin(angle);
+      const cut = (r, w) => [-w, w].map(s => point(x + r * u - s * v, d + r * v + s * u));
+      const rise = h * (1 - j * 0.045);
+      mass.loft(cut(0.03, 0.038), cut(0.14, 0.044), 0.03, rise, leafTints[j % 3]);
+      const tip = rise + 0.16 - j * 0.031;
+      if (tip > rise) mass.loft(cut(0.14, 0.044), cut(0.32, 0.002), rise, tip, leafTints[3]);
+      else mass.loft(cut(0.32, 0.002), cut(0.14, 0.044), tip, rise, leafTints[3]);
+    }
+    for (const s of [-1, 1]) {
+      const u = x + s * 0.094, y = h + 0.14 + s * 0.05;
+      const cut = (a, r) => [point(a - r, d + r), point(a + r, d + r), point(a, d - r)];
+      mass.loft(cut(x, 0.012), cut(u, 0.009), 0.033, y, leafTints[0]);
+      const tone = flagColors[i % 5 < 3 ? 2 : 4];
+      mass.loft(cut(u, 0.036), cut(u + 0.043 * s, 0.007), y - 0.01, y + 0.15, tone, { cap: true });
+    }
+  }
+}
 
 // Use the planting and shadow batches already shared by the street.
 // Keep the low beds against walls or in the wide parts of the islands.
@@ -55,7 +89,9 @@ export function southCourts(plan, { mass, shrubs, shadows, pave, brick, grass })
     side.point(2.46, 3.47), side.point(side.length, 3.51), grace.point(1.6, 4.28)], 2.08);
 
   // Plant only the broad ends of the Llewellyn islands.
-  hedge([-543.3, -293.86], [-530.42, -299.84], 0.28);
+  const start = [-543.3, -293.86], end = [-530.42, -299.84];
+  hedge(start, end, 0.28);
+  medianBed(mass, start, end);
   hedge([-521.26, -327.02], [-520.68, -324.66], 0.37);
   hedge([-531.6, -281.24], [-524.27, -284.26], 0.37);
 }

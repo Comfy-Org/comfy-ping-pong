@@ -114,7 +114,7 @@ export function addBoush(mass, b, bricks, { glass, decks, shingles, formwork }) 
     case 613609602: plumeAnnex(mass, bricks, glass, decks, b); break;
     case 407401890: harbourPlace(mass, bricks, glass, decks, b); break;
     case 407401872:
-    case 407402959: boushDeck(mass, formwork, glass, decks, b); break;
+    case 407402959: boushDeck(mass, formwork, glass, decks, b, bricks); break;
     case 408473923: mainTower(mass, formwork, glass, decks, b); break;
     case 408473924: plumeDeck(mass, formwork, glass, decks, b); break;
     case 407401717: tradeCenter(mass, glass, decks, b); break;

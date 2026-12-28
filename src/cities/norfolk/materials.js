@@ -665,27 +665,28 @@ export function domeSkin() {
           g.restore();
         }
       }
-      // The broad, lighter recoated fields near the lantern step down
-      // the pitch in short runs. Stagger their limits and wrap the
-      // last field into the first so there is no straight radial seam.
-      for (let row = 0; row < 13; row++) {
-        const count = 18 + 6 * row, pitch = w / count;
-        const offset = 0.5 + 0.36 * Math.sin(4.6 * row);
-        for (let j = -1; j <= count; j++) {
+      // Near the vent, neighbouring spray passes overlap in broad
+      // pale arcs. Unroll the shell into courses of roughly constant
+      // width in world space. Carry partial arcs across the UV seam.
+      for (let row = 0; row < 16; row++) {
+        const count = 12 + 6 * row, pitch = w / count;
+        const y = row * 60, offset = 0.5 + 0.36 * Math.sin(4.6 * row);
+        for (let j = -3; j < count; j++) {
           const phase = (j + count) % count * 13.57 + row * 5.41;
           const light = Math.sin(phase) * Math.cos(phase * 7.43);
-          if (Math.abs(light) < 0.24) continue;
-          const x = (j + offset) * pitch, y = row * 73 + 18 * Math.cos(phase);
-          const length = 43 + 34 * Math.sin(phase * 0.73);
+          if (Math.abs(light) < 0.37) continue;
+          const x = (j + offset) * pitch;
+          const start = y + 23 * Math.cos(phase);
+          const length = 35 + 19 * Math.sin(phase * 0.73);
           const tint = light > 0 ? '#fff3df' : '#65594f';
-          const pass = g.createLinearGradient(x, y, x, y + length);
+          const pass = g.createLinearGradient(x, start, x, start + length);
           pass.addColorStop(0, tint + '00');
-          pass.addColorStop(0.14, tint);
-          pass.addColorStop(0.84, tint);
+          pass.addColorStop(0.09, tint);
+          pass.addColorStop(0.88, tint);
           pass.addColorStop(1, tint + '00');
           g.fillStyle = pass;
-          g.globalAlpha = (light > 0 ? 0.34 : 0.12) * Math.abs(light) * (1 - row / 16);
-          g.fillRect(x, y, pitch * (0.9 + 0.09 * Math.cos(phase)), length);
+          g.globalAlpha = (light > 0 ? 0.46 : 0.17) * Math.abs(light) * (1 - row / 18);
+          g.fillRect(x, start, pitch * (1.53 + 0.68 * Math.cos(phase)), length);
         }
       }
       // Narrower roller passes run down the pitch between successive
@@ -737,7 +738,7 @@ export function domeSkin() {
       // coating. Close each pass at its starting height across the
       // longitude seam and let it fade into the next one.
       for (let y = 9; y < h; y += 8 + 2 * Math.sin(y)) {
-        const strength = (0.047 + 0.074 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
+        const strength = (0.053 + 0.092 * y / h) * (0.79 + 0.21 * Math.sin(y * 2.3));
         for (const side of [-1, 1]) {
           g.beginPath();
           for (let j = 0; j <= 192; j++) {
@@ -887,6 +888,53 @@ export function bowlLining() {
 export const satinMetal = () => standard({ color: '#ceb993', roughness: 0.36, metalness: 0.24 });
 /** The warm light behind the foyer's transoms. */
 export const foyerLight = () => basic({ color: '#ffe8a6' });
+// Four adjacent vein cuts for the tall screens on the street sides
+// of Chrysler Hall. Each quarter spans three courses from sill to head.
+let upperTravertine;
+export function hallScreenStone() {
+  if (upperTravertine) return upperTravertine;
+  const map = canvasMap(1024, 1024, (g, w, h) => {
+    const pitch = w / 4, rise = h / 3;
+    g.fillStyle = '#f1ede3';
+    g.fillRect(0, 0, w, h);
+    // Broad, slightly wandering mineral beds with narrow splits inside
+    // them. Each leaf can be flipped to book-match its neighbour.
+    for (let i = 0; i < 470; i++) {
+      const x = (i * 173) % w;
+      const broad = i % 7 === 0;
+      const wave = y => x + 3 * Math.sin(y * 0.012 + x * 0.021) + 1.2 * Math.sin(y * 0.037 + x * 0.063);
+      g.strokeStyle = broad ? (i % 3 ? '#99735a1f' : '#ffffff99') : '#8e776422';
+      g.lineWidth = broad ? 9 + i % 19 : 0.7 + i % 3;
+      g.beginPath();
+      for (let y = 0; y <= h; y += 8) g.lineTo(wave(y), y);
+      g.stroke();
+      g.fillStyle = '#795e4a42';
+      for (let j = 0; j < 13; j++) {
+        const y = (i * 127 + j * 193 + i * j) % h;
+        g.fillRect(wave(y) + (j * 3 + i) % 7, y, 0.9 + i % 2, 1 + (i + j) % 7);
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 3; j++) {
+        const x = i * pitch, y = j * rise;
+        g.fillStyle = ['#92735a10', '#ffffff3a', '#7790a00f', '#b79a7d12'][(i + j * 3) % 4];
+        g.fillRect(x, y, pitch, rise);
+        // Narrow dark bed and light arris. Split the joint across both
+        // tiles so it closes at mirrored edges and around each return.
+        g.strokeStyle = '#736657ad';
+        g.lineWidth = 2.6;
+        g.strokeRect(x, y, pitch, rise);
+        g.fillStyle = '#ffffffbf';
+        g.fillRect(x + 2, y + 1.5, pitch - 4, 1.4);
+      }
+    }
+    grain(g, w, h, 18);
+  });
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  upperTravertine = standard({ map, bumpMap: map, bumpScale: 0.022, roughness: 0.76, vertexColors: true });
+  return upperTravertine;
+}
+
 /** Light travertine screens at the ends of Chrysler Hall's glass walls. */
 let hallTravertine;
 export function travertine() {
@@ -977,13 +1025,13 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, tip
         // The deep ring casts a blue-grey shadow across the upper
         // ribbon. Retain the warm plaza reflection below the fascia.
         float shade = smoothstep(5.0, cone.y, origin.y);
-        float mirror = mix(0.24, 0.36, sky) + 0.19 * grazing + gallery * 0.07;
+        float mirror = mix(0.19, 0.32, sky) + 0.19 * grazing + gallery * 0.04;
         vec3 smoke = mix(vec3(0.94, 0.73, 0.54), vec3(0.76, 0.88, 0.97), sky);
         outgoingLight *= smoke * mirror * (1.0 - 0.32 * shade);
         // Cool sky above the warmer reflections from the brick apron.
         // Keep the stair glass below it clear in the shade of the deck.
-        outgoingLight += vec3(0.018, 0.034, 0.052) * sky * gallery;
-        diffuseColor.a = min(0.97, mix(0.73, 0.81, gallery) + 0.15 * grazing + 0.04 * shade);
+        outgoingLight += vec3(0.008, 0.019, 0.032) * sky * gallery;
+        diffuseColor.a = min(0.97, mix(0.77, 0.9, gallery) + 0.15 * grazing + 0.04 * shade);
         // A dark rear plane and a narrow lit return follow the taper
         // of each reflected blade all the way down to the bearing.
         vec3 underside = vec3(0.022, 0.019, 0.016) * (1.0 - 0.32 * h);
@@ -1054,6 +1102,9 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         float grazing = 1.0 - clamp(forward, 0.0, 1.0);
         outgoingLight *= mix(vec3(0.3, 0.37, 0.36), vec3(0.42, 0.63, 0.67), sky);
         outgoingLight += vec3(0.012, 0.032, 0.046) * sky * (1.0 + grazing);
+        // Smoked side lights pick up a warmer cast from the
+        // stone under the shallower eaves along the street.
+        if (!west) outgoingLight *= vec3(1.48, 0.84, 0.9);
         // The gallery shades the foot of every light. Keep the
         // reflected shafts distinct from the darker bronze glazing.
         float sill = smoothstep(hall.z + 0.55, hall.z + 2.7, pane.y);
@@ -1152,7 +1203,7 @@ export const planting = () => standard({ color: '#607747', roughness: 1 });
 export const foam = () => standard({ color: '#d5f6fa', emissive: '#74939b', roughness: 0.24, transparent: true, opacity: 0.57, depthWrite: false });
 /** Windblown drops over the pool. */
 let mist;
-export function spray() {
+export function spray(size = 0.37, opacity = 0.49) {
   mist ??= canvasMap(32, 32, (g) => {
     const fade = g.createRadialGradient(16, 16, 0, 16, 16, 16);
     fade.addColorStop(0, '#ffffff');
@@ -1160,7 +1211,7 @@ export function spray() {
     g.fillStyle = fade;
     g.fillRect(0, 0, 32, 32);
   });
-  return shared(THREE.PointsMaterial, { map: mist, color: '#efffff', size: 0.37, opacity: 0.49, transparent: true, depthWrite: false }, 'points');
+  return shared(THREE.PointsMaterial, { map: mist, color: '#efffff', size, opacity, transparent: true, depthWrite: false }, 'points');
 }
 
 /** Small crossing waves. The UVs of the water plane move over this repeating
@@ -1330,7 +1381,8 @@ export function roofDeck() {
 }
 
 /** A shallow ring of white water spreading from the falling jets. */
-export const ripples = () => basic({ color: '#d5f6fa', transparent: true, opacity: 0.4, depthWrite: false }, 'instanced');
+export const ripples = () => basic({ color: '#d5f6fa', vertexColors: true, blending: THREE.AdditiveBlending,
+  transparent: true, opacity: 0.48, depthWrite: false }, 'instanced');
 /** Small-leaved shrubs above the trimmed hedges. */
 export const hedge = () => standard({ color: '#789351', roughness: 1, flatShading: true });
 
@@ -1354,6 +1406,18 @@ export function aeration() {
     fade.addColorStop(1, '#66959a00');
     g.fillStyle = fade;
     g.fillRect(0, 0, 128, 128);
+    // Broken arcs of bubbles radiate away from the white centre.
+    // Keep the outer margin transparent where neighbouring wakes meet.
+    g.fillStyle = '#e8ffff';
+    for (let i = 0; i < 320; i++) {
+      const a = i * 2.4, t = ((i * 0.371) % 1) ** 1.5;
+      const r = 5 + 51 * t + 3 * Math.sin(6 * a);
+      g.globalAlpha = 0.81 * (1 - t);
+      g.beginPath();
+      g.ellipse(64 + r * Math.cos(a), 64 + r * Math.sin(a), 0.84, 1.21 + 0.74 * Math.cos(i), a, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
     grain(g, 128, 128, 76);
   });
   return basic({ map: froth, depthWrite: false, transparent: true, opacity: 0.82 });

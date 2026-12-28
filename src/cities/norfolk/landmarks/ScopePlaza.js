@@ -1,13 +1,14 @@
 import * as THREE from 'three';
-import { concrete, foam, granite, planting, pool, spray, ripples, galleryShrubs, globe, aluminium, ribbed, flagColors, flagCloth, aeration, bronze, FRONTAGE } from '../materials.js';
+import { concrete, foam, granite, planting, pool, galleryShrubs, globe, aluminium, ribbed, flagColors, flagCloth, aeration, bronze, FRONTAGE } from '../materials.js';
 import { STREET } from './Podium.js';
 import { northGarden } from './NorthPlaza.js';
 import { exhibition } from './ExhibitionCanopy.js';
 import { garageVerge } from './ScopeGarage.js';
 import { flagMount, globeSocket } from './PlazaFittings.js';
+import { jetStream, jetSpray } from './PoolJets.js';
 import { treeWell } from './PlazaStone.js';
 import { Parts } from './parts.js';
-import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, groveAisle, grovePaving, groveCourses, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
+import { Terrace, podiumLights, poolTerrace, seatApron, flagWalk, exhibitionGrove, terracePaving, SEAT_PITCH, POOL_STEP, POOL_APRON, FLAG_COUNT, FLAG_SPACING } from './Terrace.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Flat } from '../geometry.js';
 
@@ -42,7 +43,7 @@ function reflectingPool(w, d, a, b) {
 
 function fountain(group, x, z, w, d, trim) {
   const streams = new Parts(), nozzles = new Parts(), froth = new Parts();
-  const jets = [], splash = [];
+  const jets = [];
   const a = w * 0.32, b = d * 0.295;
   const surface = reflectingPool(w, d, a, b);
   surface.position.set(x, LEVEL, z);
@@ -54,7 +55,8 @@ function fountain(group, x, z, w, d, trim) {
     const rise = 0.18;
     const duration = Math.sqrt(2 * peak / 9.81) + Math.sqrt(2 * (peak + rise) / 9.81);
     const height = 9.81 * duration ** 2 / 8;
-    jets.push({ cx, cz, dx, dz, height, range, rise, duration });
+    const size = 0.45 + 0.06 * peak;
+    jets.push({ cx, cz, dx, dz, height, range, rise, size });
     // Flared feet break the waterline. The two compression rings
     // frame the tapered riser beneath each stream.
     nozzles.add(new THREE.CylinderGeometry(0.102, 0.136, 0.05, 12), cx, LEVEL + 0.018, cz);
@@ -64,21 +66,9 @@ function fountain(group, x, z, w, d, trim) {
     const start = new THREE.Vector3(cx, LEVEL + rise, cz);
     const end = new THREE.Vector3(cx + dx * range, LEVEL, cz + dz * range);
     const control = start.clone().lerp(end, 0.5).setY(LEVEL + rise / 2 + 2 * height);
-    const curve = new THREE.QuadraticBezierCurve3(start, control, end);
-    const tube = new THREE.TubeGeometry(curve, 16, 0.045, 5);
-    const { position, normal } = tube.attributes;
-    const offset = new THREE.Vector3();
-    for (let i = 0; i < position.count; i++) {
-      const h = (position.getY(i) - LEVEL) / height;
-      offset.fromBufferAttribute(normal, i).multiplyScalar(0.065 * h ** 3);
-      position.setXYZ(i, position.getX(i) + offset.x, position.getY(i) + offset.y, position.getZ(i) + offset.z);
-    }
-    streams.add(tube);
-    const size = 0.45 + 0.06 * peak;
-    splash.push([end.x, end.z, size]);
+    jetStream(streams, start, control, end, size, jets.length);
     froth.add(new THREE.PlaneGeometry(size * 3.9, size * 5.1).rotateX(-Math.PI / 2),
       end.x, LEVEL + 0.011, end.z, Math.atan2(dx, dz));
-    streams.add(new THREE.SphereGeometry(size * 0.51, 7, 4).scale(1, 0.41, 1), end.x, LEVEL, end.z);
   }
   // Keep the outer curtain below the gallery transom from the flag
   // walk. A wide, still margin picks up the dome and colonnade.
@@ -104,27 +94,12 @@ function fountain(group, x, z, w, d, trim) {
   water.castShadow = false;
   const churn = froth.mesh(aeration(), 'White water');
   churn.castShadow = false;
-  group.add(churn);
-  const count = 56 * jets.length;
-  const geom = new THREE.BufferGeometry();
-  const pos = new THREE.BufferAttribute(new Float32Array(3 * count), 3).setUsage(THREE.DynamicDrawUsage);
-  geom.setAttribute('position', pos);
-  const drops = new THREE.Points(geom, spray());
-  drops.name = 'Fountain spray';
-  const rings = new THREE.InstancedMesh(new THREE.RingGeometry(0.962, 1, 32).rotateX(-Math.PI / 2), ripples(), 2 * splash.length);
-  rings.name = 'Expanding ripples';
-  rings.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  const m = new THREE.Matrix4();
-  // Transparent layers must keep their order from both sides of the pool.
+  // Keep the two transparent water layers interleaved with the
+  // expanding rings and spray from either side of the pool.
   churn.renderOrder = 1;
-  rings.renderOrder = 2;
   water.renderOrder = 3;
-  drops.renderOrder = 4;
-  group.add(water, drops, rings);
-  // Fixed offsets for each droplet, so a held view can always show the same instant.
-  const seeds = Array.from({ length: count }, (_, i) => ({
-    phase: (i * 0.618034) % 1, dx: Math.sin(i * 27.1), dz: Math.cos(i * 43.7), rise: 0.85 + 0.3 * ((i * 0.371) % 1),
-  }));
+  group.add(churn, water);
+  const updateSpray = jetSpray(group, jets, LEVEL);
   const { uv } = surface.geometry.attributes;
   uv.setUsage(THREE.DynamicDrawUsage);
   const still = uv.array.slice();
@@ -132,21 +107,7 @@ function fountain(group, x, z, w, d, trim) {
     const du = (time * 0.021) % 1, dv = (time * 0.034) % 1;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, still[2 * i] + du, still[2 * i + 1] + dv);
     uv.needsUpdate = true;
-    for (let i = 0; i < count; i++) {
-      const j = jets[i % jets.length], seed = seeds[i];
-      const t = (time / j.duration + seed.phase) % 1;
-      const r = t * j.range;
-      const drift = t * (0.24 + 0.092 * j.height);
-      pos.setXYZ(i, j.cx + j.dx * r + drift * seed.dx, LEVEL + (j.rise + 4 * j.height * seed.rise * t) * (1 - t), j.cz + j.dz * r + drift * seed.dz);
-    }
-    pos.needsUpdate = true;
-    for (let i = 0; i < rings.count; i++) {
-      const [px, pz, size] = splash[Math.floor(i / 2)];
-      const phase = (time * 0.56 + (i % 2) / 2 + Math.floor(i / 2) * 0.29) % 1;
-      const r = size * (0.53 + 1.77 * phase);
-      rings.setMatrixAt(i, m.makeScale(r, 1, r).setPosition(px, LEVEL + 0.016, pz));
-    }
-    rings.instanceMatrix.needsUpdate = true;
+    updateSpray(time);
   }
   return { surface, update };
 }
@@ -261,18 +222,15 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const barrier = (x, z, w, d, name) => colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, name });
   const terrace = new Terrace();
   const flagsZ = 84.4;
-  const paving = terracePaving(x, z, w, d, flagsZ, shadows);
-  exhibitionApron(paving);
   // Flush sawn stone follows the toes of the arena. Six stones to
   // each bay with a narrow aggregate border outside the last joint.
   const point = arena && ((i, d) => [arena.centre.x + (arena.reach + d) * Math.cos(i * TAU / 144),
     arena.centre.z + (arena.reach + d) * Math.sin(i * TAU / 144)]);
+  const trim = new Parts();
+  const paving = terracePaving(x, z, w, d, flagsZ, shadows, point, trim);
+  exhibitionApron(paving);
   garageVerge(paving, point);
   if (arena) {
-    const { centre, reach } = arena;
-    // Two stone joints run out between the rows of trees to St Paul's.
-    groveAisle(paving, centre, reach + 2.42);
-    paving.slabs.ribbon([point(-13, 2.42), [76.35, -78.9]], 0.32, false);
     for (let i = 0; i < 144; i++) {
       const strip = (flat, a, b) => flat.shape([point(i, a), point(i + 1, a), point(i + 1, b), point(i, b)]);
       strip(bands, 1.84, 2.49);
@@ -286,7 +244,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
     const outside = Math.max(Math.abs(px - x) - w / 2, Math.abs(pz - z) - d / 2);
     return outside <= POOL_APRON ? POOL_STEP : 0;
   };
-  const poles = new Parts(), lamps = new Parts(), trim = new Parts();
+  const poles = new Parts(), lamps = new Parts();
   const basin = fountain(group, x, z, w, d, trim);
   const wave = flags(group, { poles, trim, dark }, shadows, barrier, x, flagsZ);
   const update = (time) => {
@@ -299,16 +257,13 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   const tree = (px, pz, size = 1, clearance = 0, grove = false) => {
     trees.push({ id: -1 - trees.length, at: [px, pz], size, clearance, spreading: true, grove });
   };
-  const wells = [];
-  const planter = (px, pz) => {
-    wells.push([px, pz]);
-    grovePaving(paving, shadows, px, pz);
+  const planter = (px, pz, outer) => {
     treeWell({ planters, dark, stone: terrace.stone, green }, px, pz);
     barrier(px, pz, 3.25, 3.25, 'planter');
     // Small crowns above a continuous low skirt of foliage. Keep the
     // edge of the skirt inside the coping, clear of the cross aisles.
     const seed = px * 1.7 + pz * 0.86;
-    tree(px, pz, 0.43 + 0.09 * Math.sin(seed), 2.77 + 0.31 * Math.cos(seed));
+    tree(px, pz, (outer ? 0.72 : 0.53) + 0.085 * Math.sin(seed), 3.25 + 0.25 * Math.cos(seed));
     shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(1.23, 0.47, 1.23), px, 1.06, pz, seed);
     for (let i = 0; i < 9; i++) {
       const a = seed + i * TAU / 9;
@@ -355,16 +310,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   // the pavement and podium together in arenaGardens.
   const lawns = new Flat()
     .shape([[-82, 69], [-68, 66], [-62, 95], [-76, 95]]);
-  // The planters on the St. Paul's side are a grid cut on the diagonal
-  // by the street. Two cross aisles give access to the arena.
-  for (const [px, first, count] of [[56, -98, 9], [64, -89, 8], [72, -71, 7], [80, -53, 5], [88, -35, 3]]) {
-    for (let i = 0; i < count; i++) {
-      const pz = first + i * 9 + (i >= count / 2 ? 9 : 0);
-      planter(px, pz);
-    }
-  }
-
-  groveCourses(paving, wells);
+  exhibitionGrove(paving, shadows, arena, planter);
 
   // Shade trees stop at the ends of the stepped beds. Leave the
   // view across all three landings open from the Bute crossing.

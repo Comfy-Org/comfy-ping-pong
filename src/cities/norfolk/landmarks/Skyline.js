@@ -5,8 +5,8 @@ import { bankGarage } from './BankGarage.js';
 import { plazaTower } from './PlazaTower.js';
 import { rotunda } from './Rotunda.js';
 
-export function addSkyline(mass, b, glass, bricks, shadows, formwork, roofDecks) {
-  if (b.id === 833942976 && b.ring.length === 4) plazaTower(mass, glass, b, formwork, roofDecks);
+export function addSkyline(mass, b, glass, bricks, shadows, formwork, roofDecks, limestone) {
+  if (b.id === 833942976 && b.ring.length === 4) plazaTower(mass, glass, b, limestone, roofDecks);
   else if (b.id === 407401928) mainStreetTower(mass, glass, roofDecks, b);
   else if (b.id === 407401973 || b.id === 833942973 || b.id === 833942974) plumeRow(mass, glass, bricks, roofDecks, b);
   else if (b.id === 407973485) bankGarage(mass, glass, formwork, b);

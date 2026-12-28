@@ -164,7 +164,11 @@ export class CityChunks {
       this.parent.add(object);
       c.instances?.set(object, staticInstances(object, c.instanceLOD, c.perPass));
       // addStatic already measured single batches to derive their chunk bounds.
-      if (c.ranges && !c.ranges.has(object)) c.ranges.set(object, installedRanges(object, c.rangeFilter, sizes, c.compact, c.rangePadding));
+      if (c.ranges && !c.ranges.has(object)) {
+        // staticInstances just updated this tier and all its descendants.
+        const worldReady = !!c.instances;
+        c.ranges.set(object, installedRanges(object, c.rangeFilter, sizes, c.compact, c.rangePadding, worldReady));
+      }
     }
     c.result = result;
     // Builders can close over large, temporary geometry batches.

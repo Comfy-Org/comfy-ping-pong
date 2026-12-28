@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { KINDS, ROUNDING, doorFoot, doorHandles, doorLines, fuelDoor, lidLines, roofLines, seamLines, slideTrack, tumblehome, wagonDoors } from './Kinds.js';
+import { KINDS, ROUNDING, doorFoot, doorHandles, doorLines, flapHalf, fuelDoor, lidLines, roofLines, seamLines, slideTrack, tumblehome, wagonDoors } from './Kinds.js';
 import { lampSpans } from './geometry/Lamps.js';
 
 /** What the vehicles are finished in: the materials every car shares, and a street's own paints and glass. */
@@ -124,11 +124,12 @@ export function finishesFor(reflections) {
 // The bonnet and a saloon's boot lid cross the rounded ends of the body (lidLines, in
 // Kinds.js), so the paint first finds where it was before the ends were rounded, and their
 // edges are straight lines there. So are the seams along a flank (seamLines): each bumper's
-// upper edge, from its wheel opening round the corner to its lamp or to the boot lid, and the
-// top of the sill from one wheel opening to the other; and the joints of the roof with the
-// sides (roofLines), a channel along each edge of it. Behind the pull of each door a hollow is
-// pressed into it for the fingers (doorHandles), and behind a door that slides is the slot its
-// arm runs back along (slideTrack). None of it is a triangle.
+// upper edge, from its wheel opening round the corner to its lamp, to the boot lid, or right
+// across the tail under a van's doors, and the top of the sill from one wheel opening to the
+// other; and the joints of the roof with the sides (roofLines), a channel along each edge of
+// it. Behind the pull of each door a hollow is pressed into it for the fingers (doorHandles),
+// and behind a door that slides is the slot its arm runs back along (slideTrack). None of it
+// is a triangle.
 
 // How a hollow tips what the paint reflects. From `recess`, which is how far in the paint is
 // here (metres, negative inwards), this leaves `tilt`: the slope of it, as it is seen.
@@ -163,7 +164,7 @@ export function vehiclePaint(color, envMap, k) {
     shader.uniforms.cargoTop = { value: k.van ? k.H - 0.20 : k.belt };
     shader.uniforms.doorHeights = { value: new THREE.Vector2(doorFoot(k), k.belt) };
     // The filler flap, on one side: where its middle is, and half its width and height (none: no flap).
-    shader.uniforms.fuelFlap = { value: flap ? new THREE.Vector4(flap[0], flap[1], k.van || k.pickup ? 0.085 : 0.075, k.van || k.pickup ? 0.075 : 0.062) : new THREE.Vector4(0, 0, 0, 0) };
+    shader.uniforms.fuelFlap = { value: flap ? new THREE.Vector4(flap[0], flap[1], ...flapHalf(k)) : new THREE.Vector4(0, 0, 0, 0) };
     // Where the ends of the body begin to round and for how far, and half its width; then by how much.
     shader.uniforms.panelEnds = { value: new THREE.Vector3(k.L / 2 - ROUNDING.reach, ROUNDING.reach, k.W / 2) };
     shader.uniforms.panelRounding = { value: new THREE.Vector2(ROUNDING.tuck, ROUNDING.sweep) };

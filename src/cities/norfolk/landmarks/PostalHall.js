@@ -1,6 +1,29 @@
 import { FRONTAGE as t } from '../materials.js';
 import { doors } from './NorthTrim.js';
 
+// Two banks of aluminium doors share the canopy. Match the outer
+// sidelights and the narrower meeting stiles to the four glass panes.
+function postalEntry({ band, panel }, x, pane) {
+  for (const s of [-1, 1]) {
+    const leaf = x + s * pane / 2, side = x + s * pane * 1.5;
+    const l = leaf - pane / 2 + 0.054, r = leaf + pane / 2 - 0.054;
+    band(l, r, 0.292, 0.367, 0.16, t.silver);
+    band(l, r, 0.974, 1.068, 0.153, t.silver);
+    panel(l, r, 2.42, 2.68, t.windows[0], 0.127, t.lancet);
+    band(l, r, 2.364, 2.433, 0.159, t.silver);
+    const pull = x + s * 0.15;
+    band(pull - 0.054, pull + 0.054, 0.804, 1.602, 0.128, t.slate);
+    const u = side - pane / 2 + 0.063, v = side + pane / 2 - 0.063;
+    band(u, v, 0.057, 0.341, 0.159, t.slate);
+    band(u, v, 0.341, 0.411, 0.183, t.silver);
+    band(u, v, 1.079, 1.139, 0.158, t.silver);
+    // Narrow wall lights on the existing white entrance piers.
+    const pier = x + s * (2 * pane - 0.18);
+    band(pier - 0.072, pier + 0.072, 1.61, 2.37, 0.49, t.slate, 0.44);
+    panel(pier - 0.05, pier + 0.05, 1.702, 2.28, t.shop, 0.501, t.lintel);
+  }
+}
+
 // Church Street photographs in the Virginia Housing Aspire study, p. 22.
 // The narrow white piers run right up to the deep fascia. Its shadow
 // line turns the corner, but the adjacent long brick wall stays solid.
@@ -12,12 +35,15 @@ export function postalFront(mass, f, pitch) {
   band(left - 0.24, right + 0.31, 4.06, 4.16, 1.54, t.windows[1], 0.36);
   band(left - 0.26, right + 0.33, 4.13, 4.26, 1.58, t.lintel, 0.91);
   band(left - 0.24, right + 0.31, 6.5, 6.62, 1.02, t.lintel, -0.45);
+  band(left - 0.2, right + 0.3, 4.26, 4.341, 0.957, t.roofs[1], 0.89);
+  band(left - 0.2, right + 0.3, 6.383, 6.47, 0.984, t.paint[0], 0.899);
   band(left, right, 3.91, 4.08, 0.36, t.tires);
   for (let j = 0; j <= 8; j++) {
     const x = left + j * pitch;
     band(x - 0.079, x + 0.079, 0, 4.08, 0.446, t.paint[0]);
     band(x - 0.113, x + 0.113, 0, 0.31, 0.47, t.roofs[1]);
     band(x - 0.097, x + 0.097, 3.94, 4.07, 1.49, t.silver, 0.29);
+    band(x - 0.043, x + 0.043, 4.341, 6.383, 0.982, t.lintel, 0.896);
   }
   for (let j = 0; j < 8; j++) {
     const a = left + pitch * j, b = a + pitch;
@@ -40,6 +66,7 @@ export function postalFront(mass, f, pitch) {
     if (door) {
       const x = (a + b) / 2;
       doors(f, x, pitch / 4, t.silver, 2.74);
+      postalEntry(f, x, pitch / 4);
       band(a, b, 0, 0.052, 0.38, t.cornice);
       for (const d of [a + 0.18, b - 0.18]) {
         band(d - 0.09, d + 0.09, 0, 3.38, 0.45, t.lintel);
@@ -62,6 +89,8 @@ export function postalFront(mass, f, pitch) {
     else {
       const pin = d => rect(x - 0.025, x + 0.025, d, d - 0.07);
       mass.loft(pin(3.09), pin(0.86), 3.67, 4.38, t.silver);
+      band(x - 0.098, x + 0.098, 3.69, 3.775, 3.124, t.slate, 2.856);
+      band(x - 0.105, x + 0.105, 4.281, 4.459, 1.026, t.silver, 0.88);
     }
   }
 }

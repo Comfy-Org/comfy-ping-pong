@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { face } from './StreetFront.js';
+import { bar } from './NorthTrim.js';
 import { rowDoors } from './YoungTerrace.js';
 
 // Fit the storm doors to the back of each recess, clear of the stair landing.
@@ -24,9 +25,21 @@ function muntins({ panel }, x, y, w, h) {
 
 // Trim the stacked entries in the same frame as the cast landing
 // and open steel flight. Leave the lower stair-side wall unglazed.
-function gable(f, direction) {
+function gable(mass, f, direction) {
   const { length: w, band, panel } = f;
   const x = w / 2;
+  // Fold the drip edge down over the bargeboards and return the
+  // eave trim above the two corner windows.
+  for (const s of [-1, 1]) {
+    const tip = x + s * (x + 0.36);
+    bar(mass, f, tip, 5.824, x, 7.439, 0.076, 0.412, t.cornice);
+    const centre = tip - s * 0.405;
+    band(centre - 0.405, centre + 0.405, 5.722, 5.82, 0.386, t.precast);
+    const u = x + s * 0.809;
+    const arm = d => f.rect(u - 0.034, u + 0.034, d, d - 0.103);
+    mass.loft(arm(0.143), arm(1.1), 5.089, 5.44, t.bronze);
+  }
+  band(x - 1.115, x + 1.115, 5.49, 5.564, 1.373, t.precast, 1.311);
   for (const y of [0, 2.94]) {
     leaf(f, x, y, -0.26, direction);
     const lamp = x + direction * 0.63;
@@ -45,6 +58,23 @@ function gable(f, direction) {
     if (s === direction) muntins(f, d, 1.06, 1.96, 1.25);
     band(d - 1.04, d + 1.04, 5.32, 5.49, 0.16, t.masonry[0]);
   }
+}
+
+// Folded seams follow the hips of the existing metal hoods, above
+// the recessed doors. No post or plinth projects onto the paths.
+function porchHood(mass, { rect, band }, x) {
+  const seam = (u, d) => rect(x + u - 0.022, x + u + 0.022, d + 0.054, d - 0.036);
+  for (const i of [-2, -1, 0, 1, 2]) {
+    const u = i * 0.581;
+    mass.loft(seam(u, 1.41), seam(Math.max(-0.39, Math.min(0.39, u)), 0.12),
+      2.77, 3.458, t.tires, { cap: true });
+  }
+  band(x - 0.44, x + 0.44, 3.43, 3.514, 0.179, t.bronze);
+  for (const s of [-1, 1]) {
+    const u = x + s * 1.177;
+    band(u - 0.027, u + 0.027, 2.68, 2.74, 1.416, t.lintel, 0.045);
+  }
+  band(x - 0.148, x + 0.148, 2.564, 2.614, 0.781, t.shop, 0.519);
 }
 
 // The gutter sits outboard of the fascia. Return each drop under
@@ -68,7 +98,7 @@ function rainwater(mass, { length: w, band, rect }, count) {
 export function lincolnRows(mass, { walls: ring, lincoln, direction }) {
   ring.forEach((p, i) => {
     const f = face(mass, p, ring[(i + 1) % 4]);
-    if (i % 2 === 0) return gable(f, direction);
+    if (i % 2 === 0) return gable(mass, f, direction);
     const { length: w, band, rect, panel } = f;
     const pairs = rowDoors(w, lincoln.pairs), pitch = w / pairs.length;
     rainwater(mass, f, pairs.length);
@@ -81,6 +111,7 @@ export function lincolnRows(mass, { walls: ring, lincoln, direction }) {
       for (const s of [-1, 1]) {
         const door = x + s * pitch * 0.18;
         leaf(f, door, 0, -0.306, -s);
+        porchHood(mass, f, door);
         const lamp = door - s * 0.993;
         band(lamp - 0.092, lamp + 0.092, 1.78, 2.14, 0.151, t.bronze);
         panel(lamp - 0.065, lamp + 0.065, 1.84, 2.09, t.shop, 0.162);

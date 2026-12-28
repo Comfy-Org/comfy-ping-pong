@@ -3,6 +3,7 @@ import { plan, strips } from './plan.js';
 import { macArthurSquare, squareRise, squareTracks } from './MacArthurSquare.js';
 import { towerEntries } from './landmarks/PlazaTower.js';
 import { stationEntries } from './landmarks/MonticelloApartments.js';
+import { stationTrack, stationGutter } from './landmarks/MonticelloTrack.js';
 import { boardingSurface, shelterTrim } from './landmarks/MonticelloStation.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -10,7 +11,7 @@ import { panels } from './props/WalkRuns.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { Massing } from './geometry.js';
 import { FRONTAGE } from './materials.js';
-import { medianIsland, tideAlignment, trackBedWidth, carriagewayEdges } from './Median.js';
+import { medianIsland, tideAlignment, trackBedWidth, carriagewayEdges, stationTree } from './Median.js';
 import { STREET } from './landmarks/Podium.js';
 
 const { lintel, cornice, precast, patina, slate, silver } = FRONTAGE;
@@ -246,8 +247,8 @@ function stationSpaces(bay, white) {
     const j = bay.findIndex(p => p(0)[1] <= z);
     const [x, a] = bay[j - 1](0), [u, b] = bay[j](0);
     const edge = x + (u - x) * (z - a) / (b - a);
-    white.ribbon([[edge - 0.26, z], [edge - 2.13, z]], 0.09, false);
-    white.ribbon([[edge - 2.13, z - (i ? 0.48 : 0)], [edge - 2.13, z + (i < 5 ? 0.48 : 0)]], 0.09, false);
+    white.ribbon([[edge - 0.26, z], [edge - 2.02, z]], 0.09, false);
+    white.ribbon([[edge - 2.02, z - (i ? 0.48 : 0)], [edge - 2.02, z + (i < 5 ? 0.48 : 0)]], 0.09, false);
   }
 }
 
@@ -294,7 +295,7 @@ function plazaCorner(right, { downtown, brick, grass, borders, landings }, kerbs
 
 // Use the same normals as the asphalt and edge paint. Interrupt the
 // raised granite at the alleys and before the flush crossing landings.
-function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows) {
+function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains) {
   const { brick, walks, white, downtown, borders } = avenues;
   for (const [id, runs] of [
     [794634701, [[146, 168], [179, 200], [209, 263]]],
@@ -311,6 +312,7 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows) {
         // raised lip before the two crossings, tapering it to grade.
         // Match the tangent of the Freemason return at the first sill.
         run.unshift(d => [-73.43 + d, 265.37]);
+        stationGutter(run, mass, drains, [156, 181, 209, 223.7, 249.3, 261]);
         sidewalkCurb(mass, run, 0.29);
         borders.push({ stations: run, width: 0.29 });
         continue;
@@ -319,7 +321,9 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows) {
         // The bank widens only slightly along the old store. Fit a
         // continuous scored file between the wall and the granite,
         // mitring it onto the mapped Freemason walk at the crossing.
+        stationGutter(run, mass, drains, [215, 237, 257]);
         sidewalkCurb(mass, run, 0.29);
+        borders.push({ stations: run, width: 0.29 });
         const [corner, west] = plan.paths.find(p => p.id === 400685175).pts;
         const turn = [-94, corner[1]];
         panels(downtown, [[-94.26, 207.55], [-94.11, 222], turn, west], 1.54);
@@ -329,7 +333,9 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows) {
         // The brick walk at 425 runs from the storefront to the gutter.
         // Meet the concrete fans at both drives without a raised lip.
         brick.shape([...run.map(p => p(0.26)), [-97.41, 199.6], [-97.41, 178.6]]);
+        stationGutter(run, mass, drains, [192]);
         sidewalkCurb(mass, run, 0.3);
+        borders.push({ stations: run, width: 0.3 });
         continue;
       }
       walks.ribbon(run.map(p => p(1.07)), 1.34, false);
@@ -372,6 +378,17 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows) {
     const walk = start[0] + (corner[0] - start[0]) * (z - start[1]) / (corner[1] - start[1]);
     panels(downtown, [[walk + 1.2, z], [x, z]], width);
   }
+  // Cut each bed square to the avenue, including the short build-out
+  // at the crossing. The mitred brick headers stay clear of the scored
+  // path and continue around the two ends without a raised edge.
+  for (const { at: [x, z] } of avenues.trees.filter(stationTree)) {
+    const centre = x - 0.19;
+    const stations = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([u, v]) =>
+      d => [centre + (0.53 + d) * u + 0.013 * v * (1.44 + d), z + (1.44 + d) * v]);
+    avenues.grass.shape(stations.slice(0, 4).map(at => at(0)));
+    borders.push({ stations, width: 0 });
+    shadows.pad(centre, STREET, z, 0.99, 2.77, 0.013, 0.26, 0.32);
+  }
   // The station and Bank Street wing share a relation ID.
   const station = plan.buildings.find(b => b.id === 6108879 && b.box.minX < 0);
   for (const { at: [x, z], width, shades } of stationEntries(station.ring)) {
@@ -379,7 +396,12 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows) {
       shadows.pad(u, STREET, v, width, depth, turn, 1.08, 0.29);
     }
     const walk = z < start[1] ? start[0] : start[0] + (bend[0] - start[0]) * (z - start[1]) / (bend[1] - start[1]);
-    panels(downtown, [[walk + 1.2, z], [x, z]], width);
+    // Cut threshold flags across the brick, square to each door.
+    // Fit the far edge to the skew of the walk without covering it.
+    const length = x - walk - 1.2;
+    const slope = z < start[1] ? 0 : (bend[0] - start[0]) / (bend[1] - start[1]);
+    avenues.landings.push({ width, length, files: width > 3 ? 3 : 2,
+      at: (t, d) => [x - length + t - slope * d * (1 - t / length), z - d] });
   }
 }
 
@@ -411,13 +433,53 @@ function cornerPaving(walks) {
   }
 }
 
+// A shallow curb extension at the entrance, then a tangent return
+// along the outside of the brick court. The same edge cuts the road,
+// the gutter and the brick field, all the way to the diagonal ramp.
+function anchorCurb() {
+  const line = [[-73.46, 517.4], [-73.24, 539]];
+  const taper = (x, z, shift) => {
+    for (let i = 1; i <= 5; i++) {
+      const t = i / 5;
+      line.push([x + 0.066 * t + shift * t * t * (3 - 2 * t), z + 6.6 * t]);
+    }
+  };
+  taper(-73.24, 539, -0.64);
+  line.push([-73.69, 558.4]);
+  taper(-73.69, 558.4, 0.64);
+  line.push([-72.56, 613]);
+  const radius = 17.1, sweep = Math.acos(1 - (72.56 - 65.78) / radius);
+  const start = 633.29 - radius * Math.sin(sweep);
+  for (let i = 0; i <= 10; i++) {
+    const a = sweep * i / 10;
+    line.push([-72.56 + radius * (1 - Math.cos(a)), start + radius * Math.sin(a)]);
+  }
+  return line;
+}
+
+// The door sill is slightly skewed to the street. Splay the full
+// landing between it and the curbside border instead of overlapping
+// the long walk with a second set of slabs under the canopy.
+function anchorWalk(downtown, landings) {
+  const z = 551.89, half = 5.36;
+  const start = downtown.length;
+  panels(downtown, [[-68.73, 517.4], [-69.11, z - half]], 3.82);
+  panels(downtown, [[-69.11, z + half], [-68.86, 608.5], [-69.18, 613.92]], 3.82);
+  for (let i = start; i < downtown.length; i++) downtown[i].promenade = true;
+  const length = 5.75;
+  landings.push({ length, width: half * 2, files: 6, at(t, d) {
+    return [-65.27 - t + 0.018 * d * (1 - t / length), z + d];
+  } });
+  // The curb extension stays flush with the broad brick entrance.
+  panels(downtown, [[-69.18, 613.92], [-70.05, 620], [-69.52, 623.46],
+    [-68.27, 626.09], [-64.68, 629.54], [-61.63, 633.83]], 3.45);
+}
+
 // South of the theatre the walk passes the two anchor entrances.
 // Carry the brick apron around the clipped corner and drop the curb
 // before the diagonal crossing. Leave both cross-street ramps open.
-function southWalks({ brick, downtown, white, landings, borders, trees, grass, walks, bars }, kerbs, roadway, mass) {
-  const east = [[-73.46, 517.4], [-72.83, 581], [-72.56, 613], [-72.57, 620],
-    [-72.43, 622.2], [-71.98, 624.37], [-71.28, 626.48], [-70.28, 628.42],
-    [-69.02, 630.25], [-67.5, 631.87], [-65.78, 633.29]];
+function southWalks({ brick, downtown, white, landings, borders, trees, grass, walks, bars }, kerbs, roadway, mass, drains) {
+  const east = anchorCurb();
   const west = [[-89.59, 528.76], [-88.78, 581.2], [-88, 634.2], [-87.66, 637.4]];
   brick.shape([...east, [-62.4, 636.89], [-47, 632], [-17, 623.96], [2, 616.5],
     [-17.32, 608.2], [-34.78, 616.31], [-49.28, 619.66], [-62.91, 609.1], [-64.24, 517.4]]);
@@ -432,6 +494,10 @@ function southWalks({ brick, downtown, white, landings, borders, trees, grass, w
       const length = Math.hypot(c - a, d - b);
       return h => [x + side * h * (d - b) / length, z - side * h * (c - a) / length];
     });
+    if (line === east) {
+      // Use the same winding as the inbound station gutter.
+      stationGutter(stations.slice().reverse(), mass, drains, [528, 568, 617]);
+    }
     sidewalkCurb(mass, stations, 0.31);
     borders.push({ stations, width: 0.31 });
     kerbs.ribbon(line, 0.52, false);
@@ -449,18 +515,13 @@ function southWalks({ brick, downtown, white, landings, borders, trees, grass, w
   }
   panels(downtown, [[-65.04, 634.8], [-61.63, 633.83]], 3.2);
   cornerPaving(walks);
-  panels(downtown, [[-68.73, 517.4], [-69.18, 613.92], [-70.48, 622.48], [-69.35, 625.47],
-    [-64.68, 629.54], [-61.63, 633.83]], 3.45);
+  anchorWalk(downtown, landings);
   panels(downtown, [[-90.52, 528.68], [-91.56, 532.44], [-90.85, 581.2],
     [-90.12, 634.12], [-88.49, 641.39]], 2.8);
   panels(downtown, [[-55.84, 631.11], [-30.91, 623.6], [-8.25, 615.8], [10, 609.43]], 3.08);
-  // Broad stone landings under each curved canopy, aligned with
-  // the different bearings of the two faces of the corner.
-  for (const [x, z, angle, length] of [[-65.27, 551.88, -0.075, 3.65], [-25.65, 613.36, -1.901, 9.9]]) {
-    const u = Math.cos(angle), v = Math.sin(angle);
-    const at = (t, d) => [x - u * t - v * d, z - v * t + u * d];
-    landings.push({ at, width: 7.8, length });
-  }
+  // The second entrance faces the angled walk beyond the bend.
+  const u = Math.cos(-1.901), v = Math.sin(-1.901);
+  landings.push({ width: 7.8, length: 9.9, at: (t, d) => [-25.65 - u * t - v * d, 613.36 - v * t + u * d] });
   // Put the canopy on the verge. Keep the full paved width between
   // the roots and the doors, including the turn into the brick court.
   for (const [x, z, end] of [[-71.98, 521, 539], [-71.72, 565, 605], [-96.17, 537, 581], [-96, 595, 631]]) {
@@ -584,11 +645,12 @@ function civicTurn(roads, { walks, borders, yellow, white }, kerbs, roadway, mas
 
 export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, shadows, shrubs) {
   assemblyCourt(roads.find(r => r.id === assemblyDrive), avenues, kerbs, roadway, mass);
-  shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows);
+  const drains = [];
+  shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains);
   warehouseCourt(roads.find(r => r.id === warehouseDrive), avenues, kerbs, roadway, mass);
   boardingIsland(mass);
   stationLandings(avenues);
-  southWalks(avenues, kerbs, roadway, mass);
+  southWalks(avenues, kerbs, roadway, mass, drains);
   civicCourt(avenues, shrubs, shadows);
   civicTurn(roads, avenues, kerbs, roadway, mass);
   const { bars } = avenues;
@@ -612,8 +674,8 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
 
   }
   const platform = {
-    colliders: [], screens: new Massing(),
-    paving: boardingSurface(at, first, last, run, rise, half),
+    drains, colliders: [], screens: new Massing(),
+    paving: stationTrack(boardingSurface(at, first, last, run, rise, half), last),
   };
   const start = 235.4, end = 248.6;
   shelter(mass, shadows, platform, at, start, end, rise, 0.0126);

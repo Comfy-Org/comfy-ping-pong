@@ -2,6 +2,23 @@ import { FRONTAGE as t } from '../materials.js';
 import { lights } from './StreetFront.js';
 import { doors, roundel } from './NorthTrim.js';
 
+// Open metal guards. Only the posts and rails need solid returns.
+// Align the pickets between posts, even on the shorter court balconies.
+function guard({ band, panel }, l, r, base, top, depth, bays, tone) {
+  const span = (r - l) / bays, n = Math.ceil(span / 0.135);
+  band(l, r, top - 0.068, top, depth + 0.04, tone, depth - 0.04);
+  band(l, r, base + 0.065, base + 0.11, depth + 0.026, tone, depth - 0.026);
+  for (let j = 0; j <= bays; j++) {
+    const u = l + span * j;
+    band(u - 0.028, u + 0.028, base, top - 0.05, depth + 0.031, tone, depth - 0.031);
+    if (j === bays) break;
+    for (let k = 1; k < n; k++) {
+      const x = u + span * k / n;
+      panel(x - 0.014, x + 0.014, base + 0.11, top - 0.068, tone, depth + 0.014);
+    }
+  }
+}
+
 // Virginia Housing annual report, p. 43, and the NEON district's
 // exterior views. Keep the dark podium continuous under the pale
 // balcony frames. No setback or projection at the foot of a door.
@@ -10,19 +27,19 @@ function balconyStack(glass, f, a, b, y, seed) {
   const x = (a + b) / 2, l = a + 0.17, r = b - 0.17;
   panel(a, b, y, y + 3.82, t.precast, 0.054);
   const offset = seed % 2 ? 0.12 : -0.12;
-  lights(glass, f, a + 0.79 + offset, b - 0.79 + offset, y + 0.13, y + 2.98, 3, t.tires, seed);
-  band(a + 0.72 + offset, b - 0.72 + offset, y + 2.94, y + 3.08, 0.166, t.tires);
-  // Pale soffits with a thin dark fascia. Keep the lights under the
-  // slab and the three smoked panels just behind the handrail.
+  const left = a + 0.79 + offset, right = b - 0.79 + offset;
+  lights(glass, f, left, right, y + 0.13, y + 2.98, 3, t.tires, seed);
+  band(left - 0.07, right + 0.07, y + 2.94, y + 3.08, 0.166, t.tires);
+  for (let i = 0; i <= 3; i++) {
+    const u = left + (right - left) * i / 3;
+    panel(u - 0.047, u + 0.047, y + 0.14, y + 2.96, t.tires, 0.095);
+  }
+  panel(left, right, y + 2.36, y + 2.44, t.tires, 0.102);
+  // Pale soffits with a thin dark fascia and a recessed light.
   band(l, r, y - 0.05, y + 0.14, 1.32, t.lintel);
   band(l, r, y - 0.065, y + 0.16, 1.35, t.tires, 1.29);
   band(x - 0.099, x + 0.099, y - 0.084, y - 0.049, 0.78, t.shop, 0.58);
-  band(l, r, y + 1.16, y + 1.23, 1.29, t.tires, 1.21);
-  for (let j = 0; j <= 3; j++) {
-    const u = l + (r - l) * j / 3;
-    band(u - 0.028, u + 0.028, y + 0.14, y + 1.16, 1.28, t.tires, 1.22);
-    if (j) panel(u - (r - l) / 3, u, y + 0.21, y + 1.16, t.recess, 1.241, t.windows[3]);
-  }
+  guard(f, l, r, y + 0.14, y + 1.23, 1.25, 3, t.tires);
 }
 
 // Mitre both canopies around the actual corner. The planes meet
@@ -137,6 +154,13 @@ export function fusionFront(mass, glass, f, edge, top) {
     if (mural) artPanel(mass, f, x, j);
     else if (entry) {
       doors(f, x, (r - l) / 4, t.silver, 2.62);
+      band(l, r, 2.62, 2.71, 0.135, t.silver);
+      for (const s of [-1, 1]) {
+        const u = x + s * (r - l) * 0.375;
+        const half = (r - l) / 8;
+        panel(u - half, u + half, 0.06, 0.32, t.slate, 0.103);
+        band(u - half, u + half, 0.94, 1.01, 0.124, t.silver);
+      }
       band(l - 0.35, r + 0.35, 3.02, 3.27, 2.29, t.tires);
       band(l - 0.37, r + 0.37, 3.27, 3.35, 2.32, t.silver);
       for (const u of [l + 0.18, r - 0.18]) {
@@ -182,28 +206,50 @@ export function fusionFront(mass, glass, f, edge, top) {
   }
 }
 
+// The return rails meet the back rail one handrail depth from the
+// wall. The slab and bronze fascia continue behind the corner posts.
+function courtDeck(f, a, b, y, left, right, bays) {
+  f.band(a, b, y - 0.19, y + 0.17, 0.51, t.stone);
+  f.band(a, b, y - 0.18, y - 0.09, 0.545, t.bronze, 0.49);
+  guard(f, left, right, y + 0.17, y + 1.13, 0.45, bays, t.bronze);
+}
+
 // At Duke Grace, the entrance lies in the right-hand bay of the
 // recessed court. Frame the existing balcony glazing from slab to slab.
-export function dukeCourt(f, top) {
+export function dukeCourt(glass, f, top) {
   const { length: w, band, panel } = f, x = w * 0.75, dy = top / 5;
+  const l = w / 2 + 0.32, r = w - 0.32;
   panel(0, w, 0.05, dy - 0.19, t.stone, 0.029);
-  band(x - 1.99, w, 2.91, 3.11, 1.75, t.bronze);
+  lights(glass, f, 0.42, l - 0.85, 0.44, dy - 0.53, 3, t.bronze);
+  band(0.32, l - 0.75, 0.32, 0.44, 0.21, t.precast);
+  panel(0.42, l - 0.85, 2.49, 2.57, t.bronze, 0.103);
+  // Glaze each sidelight separately so no mullion crosses a door leaf.
+  lights(glass, f, l, x - 0.9, 0.11, 2.84, 1, t.bronze);
+  lights(glass, f, x - 0.9, x + 0.9, 0.07, 2.84, 2, t.bronze);
+  lights(glass, f, x + 0.9, r, 0.11, 2.84, 1, t.bronze);
+  doors(f, x, 0.9, t.bronze, 2.36);
+  band(l, r, 2.36, 2.45, 0.136, t.bronze);
+  band(l, r, 2.8, 2.91, 0.23, t.bronze);
+  band(l - 0.32, w, 2.91, 3.11, 1.75, t.bronze);
+  band(l - 0.32, w, 3.11, 3.21, 1.79, t.silver);
   for (const u of [x - 0.83, x + 0.83]) {
     band(u - 0.11, u + 0.11, 2.87, 2.92, 1.17, t.shop, 0.95);
   }
-  band(x - 2.02, w, 3.11, 3.21, 1.79, t.silver);
-  for (const u of [x - 1.77, w - 0.137]) {
-    band(u - 0.126, u + 0.126, 0.02, 2.91, 0.247, t.stone);
+  for (const u of [l - 0.14, r + 0.14]) {
+    band(u - 0.14, u + 0.14, 0.02, 2.91, 0.247, t.stone);
     band(u - 0.083, u + 0.083, 1.72, 2.18, 0.312, t.bronze);
     panel(u - 0.059, u + 0.059, 1.76, 2.13, t.shop, 0.32);
   }
+  band(0, w, top - 0.09, top + 0.09, 0.43, t.precast, -0.18);
+  band(0, w, top + 0.09, top + 0.16, 0.47, t.slate, -0.19);
   for (let i = 1; i < 5; i++) {
     const y = i * dy;
-    band(0, w, y - 0.18, y - 0.09, 0.583, t.bronze);
-    for (let j = 0; j <= 6; j++) {
-      const a = 0.13 + j * (w - 0.26) / 6;
-      band(a - 0.037, a + 0.037, y + 0.22, y + 1.11, 0.512, t.bronze, 0.44);
+    for (const a of [0, w / 2]) {
+      const b = a + w / 2;
+      lights(glass, f, a + 0.12, b - 0.12, y + 0.17, y + dy - 0.46, 3, t.bronze, i);
+      panel(a + 0.12, b - 0.12, y + 2.49, y + 2.57, t.bronze, 0.09);
     }
+    courtDeck(f, 0, w, y, 0.45, w - 0.45, 6);
   }
 }
 
@@ -233,13 +279,6 @@ export function dukeReturn(glass, f, edge, top) {
     }
     if (!j) continue;
     panel(l, r, y, y + 0.034, t.cornice, 0.222);
-    band(a, b, y - 0.19, y + 0.17, 0.51, t.stone);
-    band(a, b, y - 0.18, y - 0.09, 0.545, t.bronze, 0.49);
-    band(a, b, y + 1.07, y + 1.13, 0.49, t.bronze, 0.41);
-    panel(a, b, y + 0.22, y + 1.08, t.windows[1], 0.46, t.silver);
-    for (let k = 0; k <= 4; k++) {
-      const u = a + (b - a) * k / 4;
-      band(u - 0.027, u + 0.027, y + 0.17, y + 1.1, 0.502, t.bronze, 0.42);
-    }
+    courtDeck(f, a, b, y, left ? a : a + 0.45, left ? b - 0.45 : b, 4);
   }
 }

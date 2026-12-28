@@ -762,6 +762,78 @@ test('instance LOD keeps exact seams and holds both tiers on outward motion', ()
   assert.equal(original.index, null);
 });
 
+test('instance LOD defers the index scan through near draws and the outward margin', t => {
+  const source = panel().setIndex([0, 1, 2, 2, 2, 6, 6, 7, 8]);
+  const reads = t.mock.method(source.index, 'getX');
+  const mesh = new InstancedMesh(source, undefined, 1);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', mesh, {
+    instanceLOD: { midAt: 10, farAt: 20, distantAt: 30, hysteresis: 2, returnHysteresis: 3 },
+  });
+  for (const distance of [0, 10, 12]) chunks.update(at(-distance));
+  assert.equal(reads.mock.callCount(), 0);
+  assert.equal(mesh.geometry, source);
+  chunks.update(at(-13));
+  const mid = mesh.geometry;
+  assert.deepEqual([...mid.index.array], [0, 1, 2, 6, 7, 8]);
+  chunks.update(at(-8));
+  assert.equal(mesh.geometry, mid);
+  chunks.update(at(-7));
+  assert.equal(mesh.geometry, source);
+  chunks.update(at(-40));
+  assert.deepEqual([...mesh.geometry.index.array], [0, 1, 2, 1, 7, 8]);
+  assert.equal(reads.mock.callCount(), source.index.count);
+});
+
+test('a mid-range shadow caster defers adjacent-face reuse through the far hysteresis margin', () => {
+  const source = panel();
+  const uv = source.attributes.uv, values = uv.array;
+  let reads = 0;
+  Object.defineProperty(uv, 'array', { get() { reads++; return values; } });
+  const row = new InstancedMesh(source, undefined, 2);
+  row.setMatrixAt(0, new Matrix4().makeTranslation(100, 0, 0));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('panels', row, {
+    instanceLOD: { midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3 },
+  });
+  const view = new Box3(new Vector3(99, -1, -1), new Vector3(102, 2, 1));
+  const sun = view.clone().translate(new Vector3(-100, 0, 0));
+  chunks.update(at(-15), view, sun);
+  const mid = row.geometry;
+  assert.deepEqual([...mid.index.array], [0, 1, 2, 6, 7, 8]);
+  chunks.update(at(-22), view, sun);
+  assert.equal(row.geometry, mid);
+  assert.equal(reads, 0);
+  chunks.update(at(-23), view, sun);
+  const far = row.geometry, scanned = reads;
+  assert.ok(scanned > 0);
+  assert.deepEqual([...far.index.array], [0, 1, 2, 1, 7, 8]);
+  chunks.update(at(-18), view, sun);
+  assert.equal(row.geometry, far);
+  chunks.update(at(-17), view, sun);
+  assert.equal(row.geometry, mid);
+  chunks.update(at(-17), view);
+  assert.equal(row.geometry, far);
+  assert.equal(reads, scanned);
+});
+
+test('hidden instances defer LOD and use nominal thresholds on their first shadow draw', t => {
+  const source = panel().setIndex([0, 1, 2, 2, 2, 6, 6, 7, 8]);
+  const reads = t.mock.method(source.index, 'getX');
+  const mesh = new InstancedMesh(source, undefined, 1);
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('row', mesh, {
+    cullInstances: 'perPass', instanceLOD: { midAt: 10, farAt: 20, hysteresis: 2 },
+  });
+  const miss = new Box3(new Vector3(5, -1, -1), new Vector3(6, 1, 1));
+  const sun = miss.clone().translate(new Vector3(-5, 0, 0));
+  chunks.update(at(-40), miss);
+  assert.equal(reads.mock.callCount(), 0);
+  chunks.update(at(-11), miss, sun, { camera: new PerspectiveCamera() });
+  assert.deepEqual([...mesh.geometry.index.array], [0, 1, 2, 6, 7, 8]);
+  assert.equal(reads.mock.callCount(), source.index.count);
+});
+
 test('instance LOD writes geometry only on a change and restores a replaced tier', () => {
   const chunks = new CityChunks(new Group(), []);
   const source = panel(), row = new InstancedMesh(source, undefined, 1);
@@ -1782,6 +1854,31 @@ test('nested static ranges cull independently, preserving order, shared buffers 
   assert.deepEqual(right.geometry.drawRange, source.drawRange);
 });
 
+test('mixed chunks measure fixed and instanced siblings with one world matrix update', async t => {
+  const parent = new Group();
+  parent.position.x = 100;
+  const fixed = new Mesh(wallRuns()), seats = new InstancedMesh(new BoxGeometry(), undefined, 2);
+  seats.setMatrixAt(1, new Matrix4().makeTranslation(10, 0, 0));
+  const row = new Group().add(fixed, seats);
+  row.scale.x = 2;
+  const group = new Group().add(row);
+  group.position.x = 5;
+  const updates = t.mock.method(row, 'updateWorldMatrix');
+  const chunks = new CityChunks(parent, [{
+    id: 'mixed', bounds: { ...bounds, minX: 104, maxX: 128 },
+    cullInstances: 'perPass', cullRanges: true,
+    load: async () => ({}), build: () => ({ group }),
+  }]);
+  await chunks.preload();
+  assert.equal(updates.mock.callCount(), 1);
+  chunks.update(at(125), new Box3(new Vector3(124, -1, -1), new Vector3(127, 1, 1)));
+  assert.deepEqual(fixed.geometry.drawRange, { start: 512 * 3, count: 3 });
+  assert.equal(seats.count, 1);
+  const matrix = new Matrix4();
+  seats.getMatrixAt(0, matrix);
+  assert.equal(matrix.elements[12], 10);
+});
+
 test('range filters leave moving siblings alone alongside fixed ranges and instances', () => {
   const chunks = new CityChunks(new Group(), []);
   const source = wallRuns(), fixed = new Mesh(source), moving = new Mesh(source);
@@ -2371,6 +2468,57 @@ test('long instance shadow trims reuse the count until the light moves or the ba
   assert.ok(row.count < 17);
   assert.ok(draw(0) > 0);
   stop();
+});
+
+test('distant search waits for the whole submitted batch to cross its hysteresis boundary', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+    2, 0, 0, 3, 0, 0, 2, 1, 0,
+    0, 0, 0, 1, 0, 0, 0, 1, 0,
+  ], 3));
+  // Only the wider search has matching positions to compare.
+  const uv = new Float32BufferAttribute(new Float32Array(18), 2);
+  const values = uv.array;
+  let reads = 0;
+  Object.defineProperty(uv, 'array', { get() { reads++; return values; } });
+  source.setAttribute('uv', uv);
+  const row = new InstancedMesh(source, undefined, 2);
+  row.setMatrixAt(0, new Matrix4().makeTranslation(100, 0, 0));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('posts', row, {
+    instanceLOD: { midAt: 10, farAt: 20, distantAt: 30, hysteresis: 2, returnHysteresis: 3 },
+  });
+  const view = new Box3(new Vector3(99, -1, -1), new Vector3(104, 2, 1));
+  const sun = view.clone().translate(new Vector3(-100, 0, 0));
+  chunks.update(at(-25), view, sun);
+  chunks.update(at(-32), view, sun);
+  assert.equal(row.geometry, source);
+  assert.equal(reads, 0);
+  chunks.update(at(-33), view, sun);
+  const distant = row.geometry, scanned = reads;
+  assert.ok(scanned > 0);
+  assert.deepEqual([...distant.index.array], [0, 1, 2, 3, 4, 5, 0, 1, 2]);
+  chunks.update(at(-28), view, sun);
+  assert.equal(row.geometry, distant);
+  chunks.update(at(-27), view, sun);
+  assert.equal(row.geometry, source);
+  chunks.update(at(-27), view);
+  assert.equal(row.geometry, distant);
+  assert.equal(reads, scanned);
+});
+
+test('three- and four-tier batches share their compact geometry in either request order', t => {
+  for (const distantFirst of [false, true]) {
+    const source = panel().setIndex([0, 1, 2, 2, 2, 6, 6, 7, 8]);
+    const reads = t.mock.method(source.index, 'getX');
+    const first = compactLevels(source, distantFirst);
+    const second = compactLevels(source, !distantFirst);
+    assert.equal(first.length, distantFirst ? 4 : 3);
+    assert.equal(second.length, distantFirst ? 3 : 4);
+    assert.equal(first[1], second[1]);
+    assert.equal(first[2], second[2]);
+    assert.equal(reads.mock.callCount(), source.index.count);
+  }
 });
 
 test('distant instances reuse non-adjacent corners without crossing seams or changing other batches', () => {
