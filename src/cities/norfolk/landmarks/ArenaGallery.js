@@ -10,7 +10,8 @@ import { Parts } from './parts.js';
 const GALLERY = 3.96;
 // Six full-height lights between forks, on the pitch of the door pairs.
 // Keep the floor and stair openings on the original, finer subdivision.
-const PANES = 6;
+const SETBACKS = [0.61, 0.27, 0.18, 0.15, 0.18, 0.27];
+const PANES = SETBACKS.length;
 const DECK_SEGMENTS = 8;
 
 export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolBay) {
@@ -31,21 +32,26 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
 
   // Each light spans two real jamb positions. This also closes the
   // oblique returns where the recessed lower ring meets a door bank.
-  function pane(a, left, right, bottom, top, tint, sill = false) {
+  function pane(a, left, right, bottom, top, tint, lower = false) {
     const [x, , z] = at(a, left, 0);
     const [u, , v] = at(a + arc, right, 0);
     const w = Math.hypot(x - u, z - v);
     const yaw = Math.atan2(v - z, x - u);
-    const sheet = new THREE.PlaneGeometry(w, top - bottom, 1, 4);
+    const rows = lower ? 4 : 8;
+    const sheet = new THREE.PlaneGeometry(w, top - bottom, 1, rows);
     const colors = [];
-    for (const level of [0.76, 0.94, 1, 0.95, 0.84]) {
-      const value = tint * level;
-      colors.push(value, value, value, value, value, value);
+    // Shade from the collector to the bronze sill without restarting
+    // the gradient at the transom. Warm the lower part facing the brick.
+    for (let row = 0; row <= rows; row++) {
+      const h = 1 - row / rows;
+      const value = tint * (0.69 + 0.4 * Math.sin(Math.PI * h));
+      const rgb = [value * (1.68 - 0.5 * h), value, value * (0.66 + 0.24 * h)];
+      colors.push(...rgb, ...rgb);
     }
     sheet.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     const mx = (x + u) / 2, mz = (z + v) / 2;
     panes.add(sheet, mx, (top + bottom) / 2, mz, yaw);
-    if (sill) reveals.box(w + 0.02, bottom, 0.31, mx, 0, mz, yaw);
+    if (lower) reveals.box(w + 0.02, bottom, 0.31, mx, 0, mz, yaw);
   }
 
   // The seating bowl flares out over the upper concourse. Keep the
@@ -63,34 +69,51 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   // An annular edge beam spans the stairwells. The concrete floor
   // returns to the glazing only between the stair flights.
   course(decks, 4.58, GALLERY - 0.52, 0.52);
-  // Return the deep jambs of the upper curtain wall to the
-  // bearing above, with the metal cover centred over each door post.
-  const recess = 0.26;
-  const transom = GALLERY + 0.59 * (height - GALLERY);
-  const profile = (parts, section) => {
+  // The glass between forks is a broad centre with two cheeks pulled
+  // back under the bearings. Set the sill, transom and head to the same
+  // six chords, including the mitre shared by neighbouring bays.
+  const recess = j => SETBACKS[j % PANES];
+  const head = 3.14, sill = GALLERY - 0.29;
+  const transom = sill + 0.54 * (height - 0.4 - sill);
+  const profile = (parts, section, folded = false) => {
     const outline = section.map(([depth, y]) => new THREE.Vector2(radius - depth, y));
-    parts.add(new THREE.LatheGeometry(outline, bays * PANES), cx, 0, cz);
+    const g = new THREE.LatheGeometry(outline, bays * PANES);
+    if (folded) {
+      // Lathe starts on +Z, halfway between the two pool-side forks.
+      const p = g.attributes.position;
+      for (let j = 0; j <= bays * PANES; j++) {
+        const depth = recess(j + PANES / 2);
+        for (let k = 0; k < section.length; k++) {
+          const i = j * section.length + k;
+          // The inside edge of the sill joins a circular floor.
+          const [inset, , follow = 1] = section[k];
+          const scale = 1 - depth * follow / (radius - inset);
+          p.setXYZ(i, p.getX(i) * scale, p.getY(i), p.getZ(i) * scale);
+        }
+      }
+      g.computeVertexNormals();
+    }
+    parts.add(g, cx, 0, cz);
   };
-  // Flared head beam and shadow gap under the concrete collector.
-  profile(fins, [[1.04, height - 0.46], [0.34, height - 0.46],
-    [-0.21, height - 0.27], [-0.45, height - 0.21],
-    [-0.45, height - 0.13], [-0.22, height], [1.04, height]]);
-  // Keep the high rail in the glazing pocket. The projecting
-  // covers of the vertical mullions run unbroken past the joint.
-  profile(fins, [[0.43, transom - 0.055], [0.16, transom - 0.055],
-    [0.16, transom + 0.055], [0.43, transom + 0.055]]);
-  profile(metal, [[0.17, transom - 0.035], [0.125, transom - 0.026],
-    [0.125, transom + 0.03], [0.17, transom + 0.046]]);
+  // A deep soffit meets the circular concrete collector. The recessed
+  // shadow line below it follows the folds of the glass instead.
+  profile(fins, [[1.12, height - 0.28], [-0.17, height - 0.28],
+    [-0.48, height - 0.15], [-0.48, height], [1.12, height]]);
+  profile(reveals, [[0.32, height - 0.43], [-0.12, height - 0.43],
+    [-0.22, height - 0.28], [0.32, height - 0.28]], true);
+  profile(fins, [[0.19, transom - 0.064], [-0.09, transom - 0.064],
+    [-0.09, transom + 0.064], [0.19, transom + 0.064]], true);
+  profile(metal, [[-0.08, transom - 0.03], [-0.135, transom - 0.022],
+    [-0.135, transom + 0.022], [-0.08, transom + 0.03]], true);
 
-  // A folded bronze fascia wraps the slab from door to door. The dark
-  // return beneath it bridges the setback of the lower curtain wall.
-  const head = 3.29;
-  profile(fins, [[1.68, head], [0.07, head], [0.07, head + 0.12],
-    [0.21, head + 0.12], [0.21, GALLERY - 0.1], [0.08, GALLERY - 0.1],
-    [0.08, GALLERY - 0.048], [0.31, GALLERY + 0.025], [1.68, GALLERY + 0.025]]);
-  profile(reveals, [[0.1, head + 0.035], [0.018, head + 0.072], [0.018, head + 0.11],
-    [0.12, head + 0.14], [0.12, GALLERY - 0.13], [0.04, GALLERY - 0.097],
-    [0.04, GALLERY - 0.065], [0.1, GALLERY - 0.051]]);
+  // Keep the deck at the stair landing height. Outside it, drop the
+  // glass past the slab edge onto the narrow fascia over the doors.
+  profile(fins, [[1.68, head], [-0.12, head], [-0.12, head + 0.08],
+    [0.04, head + 0.14], [0.04, sill - 0.08], [-0.13, sill - 0.04],
+    [-0.13, sill], [1.68, sill], [1.68, GALLERY]]);
+  profile(reveals, [[0.05, head + 0.1], [-0.05, head + 0.13],
+    [-0.05, sill - 0.07], [0.05, sill - 0.05]]);
+  profile(fins, [[0.04, sill], [0.04, GALLERY], [1.68, GALLERY - 0.014, 0]], true);
   // Handrail, floor trim and indirect lighting behind the glazing.
   course(metal, 1.18, GALLERY + 1.07, 0.08, true);
   course(frames, 1.18, GALLERY + 0.18, 0.08, true);
@@ -100,8 +123,8 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   // The fins project well beyond the panes. A flat bronze nose and
   // two splayed cheeks run past the transom to the gallery fascia.
   const bladeHead = height - 0.17;
-  const section = [[-0.065, -0.54], [0.065, -0.54], [0.065, 0.14],
-    [0.042, 0.27], [-0.042, 0.27], [-0.065, 0.14]];
+  const section = [[-0.088, -0.29], [0.088, -0.29], [0.088, 0.31],
+    [0.056, 0.47], [-0.056, 0.47], [-0.088, 0.31]];
   const outline = new THREE.Shape(section.map(([x, z]) => new THREE.Vector2(x, -z)));
   const fin = new THREE.ExtrudeGeometry(outline, { depth: bladeHead - head, bevelEnabled: false })
     .rotateX(-Math.PI / 2).translate(0, head, 0);
@@ -140,13 +163,12 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     };
     for (let j = 0; j < PANES; j++) {
       const a = start + j * arc;
-      const tint = 0.94 + 0.052 * Math.cos(13 * i + 5 * j);
-      // Each pair of lights shares one flat chord from sill to head.
-      pane(a, recess, recess, GALLERY, transom, tint);
-      pane(a, recess, recess, transom, height - 0.4, tint);
-      const [x, , z] = at(a, 0, 0);
+      const left = recess(j), right = recess(j + 1);
+      const tint = 1.12 - 0.32 * (left + right);
+      pane(a, left, right, sill, height - 0.4, tint);
+      const [x, , z] = at(a, left, 0);
       fins.add(fin.clone(), x, 0, z, Math.PI / 2 - a);
-      box(metal, a, -0.27, head, 0.068, bladeHead - head, 0.032);
+      box(metal, a, left - 0.47, head, 0.112, bladeHead - head, 0.032);
       box(frames, a, 1.18, GALLERY, 0.075, 1.07, 0.075);
       if (!entry) {
         pane(a, jamb(j), jamb(j + 1), 0.2, head, tint * 0.68, true);

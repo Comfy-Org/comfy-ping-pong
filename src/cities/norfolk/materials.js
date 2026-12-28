@@ -946,17 +946,17 @@ function forkReflections(surface, { cx, cz, bottom, top, inner, outer, root, dep
         // the centre probe in the shadow beneath the gallery slab.
         float grazing = pow(1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0), 3.0);
         float sky = smoothstep(-0.08, 0.29, ray.y);
-        float gallery = smoothstep(3.4, 4.0, origin.y);
-        // The deep ring casts a blue-grey shadow across the upper
-        // ribbon. Retain the warm plaza reflection below the fascia.
+        float gallery = smoothstep(3.14, 3.67, origin.y);
+        // Keep the warm brick reflection through the bronze plate.
+        // Only the high, oblique reflections pick up the cool sky.
         float shade = smoothstep(5.0, cone.y, origin.y);
         float mirror = mix(0.19, 0.32, sky) + 0.19 * grazing + gallery * 0.04;
-        vec3 smoke = mix(vec3(0.94, 0.73, 0.54), vec3(0.48, 0.84, 0.96), sky);
+        vec3 smoke = mix(vec3(0.94, 0.73, 0.54), vec3(0.74, 0.82, 0.91), sky);
         outgoingLight *= smoke * mirror * (1.0 - 0.32 * shade);
         // Cool sky above the warmer reflections from the brick apron.
         // Keep the stair glass below it clear in the shade of the deck.
-        outgoingLight += vec3(0.005, 0.023, 0.032) * sky * gallery;
-        diffuseColor.a = min(0.97, mix(0.79, 0.95, gallery) + 0.15 * grazing + 0.04 * shade);
+        outgoingLight += vec3(0.011, 0.016, 0.022) * sky * gallery;
+        diffuseColor.a = min(0.97, mix(0.79, 0.90, gallery) + 0.15 * grazing + 0.04 * shade);
         // A dark rear plane and a narrow lit return follow the taper
         // of each reflected blade all the way down to the bearing.
         vec3 underside = vec3(0.006, 0.011, 0.014) * (1.0 - 0.32 * h);
