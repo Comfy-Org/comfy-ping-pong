@@ -18,6 +18,74 @@ import { hull } from './Hull.js';
  */
 const PROUD = [0.004, 0.02, 0.05], FRAME = [0.012, 0.016, 0.03];
 
+/** A flat four-cornered patch that faces the way `out` points: in one colour, or the paint's with none. */
+function patch(corners, out, color) {
+  const [a, b, c, d] = corners.map((p) => new THREE.Vector3(...p));
+  const facing = new THREE.Vector3().crossVectors(b.clone().sub(a), c.clone().sub(a)).dot(new THREE.Vector3(...out)) > 0;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute((facing ? [a, b, c, a, c, d] : [a, c, b, a, d, c]).flatMap((p) => p.toArray()), 3));
+  geo.computeVertexNormals();
+  return color ? tint(geo, color) : geo;
+}
+
+/**
+ * What a bus carries on its roof: the housing of the hybrid's batteries and, ahead of it, the air
+ * conditioning. Each is `w` wide, `h` high and `d` long on the roof about `z`; its sides lean in
+ * by `lean` and its nose and tail are raked by `rake`, so it is a fairing and not a crate. That
+ * much of a unit is there at every distance, for the triangles the crate took. Close to, there
+ * is a grille in its top: from `grille[0]` to `grille[1]` ahead of the rear end of the top, and
+ * `grille[2]` to each side of the middle. The air conditioning's is over two fans (`fans`: how
+ * far each is from the middle, and how big round), and louvres let its air in low on each side;
+ * the batteries are under two covers held down by catches, and the grille their cooling air
+ * leaves by is slatted.
+ */
+export function roofUnits(k) {
+  return {
+    battery: { w: k.W * 0.7, h: 0.32, d: 3.4, z: -1.2, lean: 0.06, rake: [0.3, 0.12], grille: [0.1, 0.6, 0.7] },
+    cooler: { w: k.W * 0.62, h: 0.26, d: 1.8, z: k.L / 2 - 3.0, lean: 0.05, rake: [0.26, 0.1], grille: [0.1, 0.86, 0.66], fans: [0.33, 0.295] },
+  };
+}
+
+/**
+ * What is on the roof units, by colour: the dark of a grille, the fans' metal, a slat, a catch,
+ * and the gap a unit stands over (its covers' joints are as dark). `trunk` is how wide and how
+ * high the cable trunk between the two is.
+ */
+export const ROOF = { grille: '#17181a', fan: '#3a3c3f', slat: '#4a4d51', catch: '#c9ccce', gap: '#0e0f10', trunk: [0.16, 0.05] };
+
+/**
+ * A roof unit, built (`y`: how high the roof is). `faces` are its six, in the paint. (Nothing
+ * sees the one under it, but it is what the unit's shadow is cast by: a shadow is drawn from the
+ * faces that are turned away from the light.) `top`, `side` and `end` lay a patch on one of the
+ * others, `lift` off it. On a side or an end a patch is from `t0` to `t1` of the way up (0 at the
+ * foot, 1 at the head) and no wider than the face is there. `head` is how high the top is,
+ * `span` where the top ends ([rear, front]), `half` half its width and `foot` where the unit
+ * ends on the roof.
+ */
+function roofUnit({ w, h, d, z, lean, rake: [nose, tail] }, y) {
+  const x0 = w / 2, zf = z + d / 2, zr = z - d / 2, y1 = y + h;
+  const half = (t) => x0 - lean * t, front = (t) => zf - nose * t, rear = (t) => zr + tail * t;
+  const corner = (sx, sz, t) => [sx * half(t), y + h * t, sz > 0 ? front(t) : rear(t)];
+  const top = (z0, z1, across, lift, color) => patch([[-across, y1 + lift, z0], [across, y1 + lift, z0], [across, y1 + lift, z1], [-across, y1 + lift, z1]], [0, 1, 0], color);
+  const side = (s, z0, z1, t0, t1, lift, color) => {
+    const slope = Math.hypot(h, lean);
+    const at = (zz, t) => [s * (half(t) + lift * h / slope), y + h * t + lift * lean / slope, Math.min(front(t), Math.max(rear(t), zz))];
+    return patch([at(z0, t0), at(z1, t0), at(z1, t1), at(z0, t1)], [s, 0, 0], color);
+  };
+  const end = (f, across, t0, t1, lift, color) => {
+    const run = f > 0 ? nose : tail, slope = Math.hypot(h, run);
+    const at = (sx, t) => [sx * Math.min(across, half(t)), y + h * t + lift * run / slope, (f > 0 ? front(t) : rear(t)) + f * lift * h / slope];
+    return patch([at(-1, t0), at(1, t0), at(1, t1), at(-1, t1)], [0, 0, f], color);
+  };
+  const faces = [
+    patch([corner(-1, 1, 1), corner(1, 1, 1), corner(1, -1, 1), corner(-1, -1, 1)], [0, 1, 0]),
+    ...[-1, 1].map((s) => patch([corner(s, -1, 0), corner(s, 1, 0), corner(s, 1, 1), corner(s, -1, 1)], [s, 0, 0])),
+    ...[-1, 1].map((f) => patch([corner(-1, f, 0), corner(1, f, 0), corner(1, f, 1), corner(-1, f, 1)], [0, 0, f])),
+    patch([corner(-1, 1, 0), corner(1, 1, 0), corner(1, -1, 0), corner(-1, -1, 0)], [0, -1, 0]),
+  ];
+  return { faces, top, side, end, head: y1, span: [rear(1), front(1)], half: half(1), foot: [zr, zf] };
+}
+
 /** A 40-foot low-floor city bus, at a level of detail (as geometry/Car.js: 0 near, 1 middle, 2 far). */
 export function buildBus(k, level = 0) {
   const { L, W, H } = k;
@@ -41,9 +109,10 @@ export function buildBus(k, level = 0) {
     [B, H - 0.4],
   ];
   const body = [extrudeProfile(densify(lower, far ? 2.5 : 0.4), W, far ? 0 : 0.12)];
-  // Roof pods: the hybrid batteries and the A/C.
-  body.push(new THREE.BoxGeometry(W * 0.7, 0.32, 3.4).translate(0, H + 0.16, -1.2));
-  body.push(new THREE.BoxGeometry(W * 0.62, 0.26, 1.8).translate(0, H + 0.13, F - 3.0));
+  // On the roof: the batteries' housing, and ahead of it the air conditioning. (What is on them
+  // is further down, with the rest of the trim.)
+  const units = roofUnits(k), battery = roofUnit(units.battery, H), cooler = roofUnit(units.cooler, H);
+  body.push(...battery.faces, ...cooler.faces);
 
   const glass = [];
   const bulk = [];
@@ -91,6 +160,49 @@ export function buildBus(k, level = 0) {
       (far ? bulk : trim).push(post(a + 0.04, b - 0.04, bottom, k.clr + 0.45, proud, band));
       fine.push(cbox(0.02, 0.5, 0.03, x + proud + 0.016, 1.25, a === z0 ? b - 0.12 : a + 0.12, '#c9ccce')); // the grab handle inside each leaf
     }
+  }
+  // What is on the roof units, close to. Each has the dark of a grille in its top: over the
+  // condenser's fans at the back of the air conditioning, and where the batteries' cooling air
+  // leaves at the back of theirs.
+  if (near) {
+    const grille = (unit, [from, to]) => [unit.span[0] + from, unit.span[0] + to];
+    const fans = grille(cooler, units.cooler.grille), outlet = grille(battery, units.battery.grille);
+    fine.push(cooler.top(fans[0], fans[1], units.cooler.grille[2], proud, ROOF.grille), battery.top(outlet[0], outlet[1], units.battery.grille[2], proud, ROOF.grille));
+    // Two fans side by side, each in a shroud that stands off the lid under a guard of two bars.
+    const [out, round] = units.cooler.fans, mid = (fans[0] + fans[1]) / 2;
+    for (const s of [-1, 1]) {
+      const over = (geo, up, color = ROOF.fan) => tint(geo.translate(s * out, cooler.head + up, mid), color);
+      fine.push(over(new THREE.CircleGeometry(round - 0.04, 20).rotateX(-Math.PI / 2), 0.01, '#0b0b0c'));
+      fine.push(over(new THREE.CylinderGeometry(round - 0.01, round, 0.03, 20, 1, true), 0.015), over(new THREE.RingGeometry(round - 0.045, round - 0.01, 20).rotateX(-Math.PI / 2), 0.03));
+      fine.push(over(new THREE.CircleGeometry(0.07, 10).rotateX(-Math.PI / 2), 0.036));
+      for (const turn of [Math.PI / 4, -Math.PI / 4]) fine.push(over(new THREE.BoxGeometry(2 * round - 0.05, 0.008, 0.022).rotateY(turn), 0.03));
+    }
+    // Its air comes in through louvres low on each side, and the cover ahead of the fans lifts off.
+    const cover = fans[1] + 0.1;
+    fine.push(cooler.top(cover - 0.007, cover + 0.007, cooler.half, 0.004, ROOF.gap));
+    for (const s of [-1, 1]) {
+      fine.push(cooler.side(s, cover - 0.007, cover + 0.007, 0, 1, 0.004, ROOF.gap));
+      fine.push(cooler.side(s, fans[0] + 0.1, cover + 0.5, 0.26, 0.8, 0.004, ROOF.gap));
+      for (const t of [0.36, 0.5, 0.64]) fine.push(cooler.side(s, fans[0] + 0.12, cover + 0.48, t, t + 0.07, 0.009, ROOF.slat));
+    }
+    // The batteries are under two covers, each held down by a pair of catches a side, and the
+    // grille behind them is slatted.
+    const covers = [outlet[1] + 0.12, (outlet[1] + 0.12 + battery.span[1]) / 2], length = covers[1] - covers[0];
+    for (const zz of covers) {
+      fine.push(battery.top(zz - 0.007, zz + 0.007, battery.half, 0.004, ROOF.gap));
+      for (const s of [-1, 1]) {
+        fine.push(battery.side(s, zz - 0.007, zz + 0.007, 0, 1, 0.004, ROOF.gap));
+        for (const along of [0.2, 0.8]) fine.push(battery.side(s, zz + along * length - 0.035, zz + along * length + 0.035, 0.14, 0.32, 0.006, ROOF.catch));
+      }
+    }
+    for (let zz = outlet[0] + 0.08; zz < outlet[1] - 0.05; zz += 0.115) fine.push(battery.top(zz - 0.02, zz + 0.02, units.battery.grille[2] - 0.04, proud + 0.006, ROOF.slat));
+    // Each stands on the roof over a dark gap, and a trunk in the roof's own paint carries the
+    // cables from one to the other.
+    for (const unit of [battery, cooler]) {
+      for (const s of [-1, 1]) fine.push(unit.side(s, -F, F, 0, 0.1, 0.003, ROOF.gap), unit.end(s, W, 0, 0.1, 0.003, ROOF.gap));
+    }
+    const [wide, high] = ROOF.trunk;
+    body.push(new THREE.BoxGeometry(wide, high, cooler.foot[0] - battery.foot[1] + 0.08).translate(0, H + high / 2, (cooler.foot[0] + battery.foot[1]) / 2));
   }
   // Wipers, windshield and blank destination displays.
   glass.push(crossQuad([F + 0.03, 1.2], [F - 0.02, H - 0.6], W, 0.12, [0.012, 0.03, 0.06][level]));
