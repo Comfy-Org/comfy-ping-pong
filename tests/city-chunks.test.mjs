@@ -991,6 +991,23 @@ test('adjacent LOD reads each candidate index once before any remap', () => {
   assert.ok(reads <= 4);
 });
 
+test('adjacent LOD skips original lookups after trimming an unindexed mesh', () => {
+  const source = panel();
+  const [, mid] = levelsThrough(source, 1);
+  let reads = 0;
+  mid.index.array = new Proxy(mid.index.array, {
+    get(array, key) {
+      if (key === '2') reads++;
+      return array[key];
+    },
+  });
+  const [, , far] = levelsThrough(source, 2);
+  assert.deepEqual([...far.index.array], [0, 1, 2, 1, 7, 8]);
+  // Corner 2 can be checked before the first remap and copied into the
+  // prefix. Later comparisons need only the new buffer.
+  assert.ok(reads <= 2);
+});
+
 test('indexed LOD preserves unchanged corners between remaps and through the last face', () => {
   const order = [2, 0, 1, 4, 5, 3, 6, 7, 8, 11, 10, 9];
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute([
@@ -2828,6 +2845,20 @@ test('distant LOD keeps an existing source index when its earlier corner was rem
   assert.equal(distant.index.getX(12), 0);
   assert.equal(distant.index.getX(51), 6);
   assert.deepEqual([...source.index.array], indices);
+});
+
+test('distant LOD respects repeated far indices even for an unindexed source', () => {
+  const positions = [];
+  for (let i = 0; i < 18; i++) {
+    positions.push(i === 1 ? 1 : 0, 0, 0, i, 1, 0, i, 0, 1);
+  }
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
+  const [, , far, distant] = compactLevels(source, true);
+  // Face 1 breaks the adjacent chain. Faces 2–17 share index 6 in the
+  // far tier, which wins again when face 0 leaves the distant window.
+  assert.equal(far.index.getX(51), 6);
+  assert.equal(distant.index.getX(48), 0);
+  assert.equal(distant.index.getX(51), 6);
 });
 
 test('a nested distant LOD search leaves the outer lookup table intact', () => {

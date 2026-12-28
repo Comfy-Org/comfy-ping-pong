@@ -175,7 +175,9 @@ export function levelsThrough(geometry, tier) {
           // Only earlier corners need copying. From here on, write each
           // final index once, leaving the original tier untouched.
           const use16 = narrow || (indices instanceof Uint16Array && !indices.includes(65535));
-          originals = indices;
+          // Trimming an unindexed source only removes faces, so its mid
+          // indices cannot repeat. The far tier can introduce repeats.
+          if (index || faces > 1) originals = indices;
           result = indexPrefix(j, indices, use16 ? new Uint16Array(length) : new Array(length));
         }
         result[j] = match;
