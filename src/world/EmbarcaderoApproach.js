@@ -23,9 +23,11 @@ const survey=[
 // station for the parking stripes. The ramps retain their straight
 // bearings. Drive the curb mesh, walk heights and apron from one line.
 const cycle=survey.flatMap(([x,z],i)=>{
-  if(![-233.9,-246.3,-293.7,-301.2,-307.1,-320.8,-332.1,-384.7,-398.7,-436.2,-450.3,-502.9].includes(x))return [[x,z]];
+  if(![-233.9,-246.3,-293.7,-301.2,-307.1,-320.8,-332.1,-384.7,-398.7,-436.2,-450.3,-502.9,-515.6,-524.8,-535.9].includes(x))return [[x,z]];
   const [ax,az]=survey[i-1],[bx,bz]=survey[i+1];
-  const span=Math.min(3.8,.4*(ax-x),.4*(x-bx));
+  // Stop the north bends at the ends of the 1.35 m crossing flares.
+  const limit=x===-515.6 ? .75 : x===-524.8 ? 1.55 : 3.8;
+  const span=Math.min(limit,.4*(ax-x),.4*(x-bx));
   const left=span*(az-z)/(ax-x),right=span*(bz-z)/(x-bx);
   return Array.from({length:7},(_,j)=>{
     const t=j/6;
@@ -291,12 +293,12 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     // short overlap south of it is paved by the Mission road strips.
     const byHotel=mid> -384.7 && mid< -235;
     // Continue the wearing course and rolled curb to the Pier 1 crossing.
-    const byNorthWing=mid< -447 && mid>apronStart;
+    const byNorthWing=mid< -447;
     const roadway=marketDistance(mid)<=0 ? crossingSurface : byMarket ? marketRoad :
       byHotel || byNorthWing ? flankRoad : asphalt;
     const crossing=clearance(mid)<=0;
     // The short Mission overlap has a separate raised bike bed.
-    const integrated=mid < -235 && mid>apronStart;
+    const integrated=mid < -235;
     if(integrated && !crossing){
       ground.register(ring(a,b,edge,railEdge),roadY);
       for(const [mat,lo,hi] of laneBands)paint(mat,a,b,fromEdge(lo),fromEdge(hi),roadY);

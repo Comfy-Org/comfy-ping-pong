@@ -325,59 +325,170 @@ function restaurantWindow(batch,w,m,u,r,d) {
   w.box(m.plinth,u-r,u+r,.034,.21,face-.04,face+.12);
 }
 
-// The shallow end gable closes the existing roof over the nave. Local x
-// points towards the street, so positive depth faces the north promenade.
-// Keep the glazing and all door jambs on the original collision plane.
-function northMarketEnd(batch,wall,m) {
+// Gott's north patio view shows a pale projecting nave with a deep
+// fanlight and a single recessed bay returning around the street corner.
+// Estimate the obscured bay wing from the south end and gallery elevation.
+function northMarketEnd(batch,wall,west,solid) {
   const [north,,front,back]=marketBounds;
   const w=wall(point(north,0),point(north,-1));
-  const center=-(front+back)/2,r=(back-front)/2,spring=10.42;
-  const a=-back,b=-front;
-  const base=4.62,sill=6.12,eave=17.45;
-  w.box(m.stone,-32,a,0,eave,-.81,0);
-  w.box(m.stone,b,-19,0,eave,-.81,0);
-  w.box(m.stone,a,b,base,sill,-.38,0);
-  const ridge=w.point(-25.5,19.45,0);
-  batch.triangle(m.stone,w.point(-32,eave,0),w.point(-19,eave,0),ridge);
-  for(const x of [-32,-19]){
-    const edge=w.point(x,eave,0);
-    batch.quad(m.roof,edge,ridge,w.point(-25.5,19.45,-.8),w.point(x,eave,-.8));
-    w.box(m.trim,x-.075,x+.075,eave-.12,eave+.12,-.81,.005);
-  }
-  arch(batch,w,m,center,spring,spring,r,eave,0,true,true);
-  w.panel(m.glass,a,b,sill,spring,-.36);
-  for(const [l,h] of [[sill,sill+.11],[spring-.09,spring+.09]])
-    w.box(m.trim,a,b,l,h,-.35,-.10);
-  for(let i=1;i<8;i++){
-    const x=a+i*r/4, half=i%2 ? .025 : .057;
-    w.box(m.trim,x-half,x+half,sill,spring,-.34,-.21);
-  }
-  for(let j=1;j<4;j++){
-    const y=sill+(spring-sill)*j/4;
-    w.box(m.sash,a,b,y-.024,y+.024,-.34,-.26);
-  }
-  const arc=(t,radius)=>w.point(center+radius*Math.cos(t),spring+radius*Math.sin(t),-.22);
-  for(let j=0;j<24;j++){
-    const t=Math.PI*j/24,k=Math.PI*(j+1)/24;
-    batch.quad(m.trim,arc(t,r*.49),arc(t,r*.53),arc(k,r*.53),arc(k,r*.49));
-    if(j%4===0 && j)batch.quad(m.trim,arc(t-.018,r*.52),arc(t-.01,r),arc(t+.01,r),arc(t+.018,r*.52));
-  }
-  // Plain transom and sidelights flank the existing 2.9 m clear entrance.
-  w.box(m.sash,a,b,3.15,3.29,-.14,.006);
+  const stone=west.stone.clone(),trim=solid('#c9c8bd');
+  stone.emissive.set('#b6c0ca');
+  stone.emissiveIntensity=.61;
+  trim.emissive.set('#b9c1c6');
+  trim.emissiveIntensity=.48;
+  const glass=west.glass.clone();
+  glass.color.set('#486376');
+  glass.emissive.set('#3a4957');
+  glass.reflectivity=.35;
+  const m={...west,stone,trim,glass};
+  marketGables(batch,wall,m,north,west.wingGlass);
+
+  // The raised arch sits over a flush, unlettered transom. Keep both
+  // jambs and the 2.9 m door on the original collision plane.
+  const a=-back,b=-front,center=(a+b)/2;
+  for(const [l,h] of [[-32,a],[b,-19]])w.box(stone,l,h,0,4.62,-.82,0);
+  w.box(trim,a,b,4.62,6.18,0,.18);
   for(const x of [a,a+1.2,center,b-1.2,b]){
-    w.box(m.trim,x-.046,x+.046,x===center?3.29:.05,base,-.10,.012);
+    w.box(m.sash,x-.048,x+.048,x===center ? 3.29 : .05,4.62,-.10,.024);
+    w.box(m.reveal,x-.025,x+.025,4.62,6.18,.17,.19);
   }
-  // Paired arches on the street return sit behind the projecting gable.
+  for(const y of [3.22,4.56])w.box(m.sash,a,b,y-.07,y+.07,-.14,.06);
+  for(const [l,h] of [[a,-26.75],[-23.85,b]]){
+    w.box(m.plinth,l,h,.04,.24,-.08,.02);
+    w.box(m.sash,l,h,1.1,1.18,-.04,.03);
+  }
   const x=-13.84,half=1.84,d=.40;
   for(const [l,h] of [[-19,x-half],[x+half,-9.48]])
-    w.box(m.stone,l,h,0,14.85,-1,-d);
+    w.box(stone,l,h,0,14.85,-1,-d);
   arch(batch,w,m,x,0,2.70,half,5.25,d,false);
-  restaurantWindow(batch,w,m,x,half,d);
-  w.box(m.stone,x-half,x+half,5.25,6.5,-1,-d);
-  arch(batch,w,m,x,10.55,10.55,half,14.85,d,true,true);
-  westWingWindow(batch,w,m,x,half,d,1);
-  w.box(m.trim,-19,-9.48,14.76,14.95,-.97,-d+.04);
-  w.box(m.stone,-19,-9.48,14.67,14.79,-d,-.008);
+  restaurantWindow(batch,w,{...m,shop:glass},x,half,d);
+  w.box(stone,x-half,x+half,5.25,6.19,-1,-d);
+  westWingArch(batch,w,m,x,10.55,half,14.85,d,true);
+  westWingWindow(batch,w,{...m,sash:trim},x,half,d,1);
+  w.box(trim,-19,-9.48,14.76,14.95,-.97,-d+.04);
+  w.box(stone,-19,-9.48,14.67,14.79,-d,-.008);
+
+  // Continue the bay gallery under the lower roof with inset shop
+  // glazing below and a pair of broad recessed lights above.
+  const bays=[-56.2,-49.9,-43.6,-37.8,-32];
+  for(let i=1;i<bays.length;i++){
+    const l=bays[i-1],h=bays[i];
+    const glazing=(base,top,mat)=>{
+      w.panel(mat,l,h,base,top,-.42);
+      for(let j=1;j<4;j++){
+        const u=l+(h-l)*j/4;
+        w.box(m.sash,u-.049,u+.049,base,top,-.43,-.24);
+      }
+      w.box(m.sash,l,h,top-1.28,top-1.15,-.42,-.21);
+    };
+    glazing(.34,4.62,i%2 ? glass : west.glass);
+    w.box(m.plinth,l,h,.02,.34,-.46,0);
+    w.box(stone,l,l+.19,0,4.62,-.52,0);
+    w.box(stone,h-.19,h,0,4.62,-.52,0);
+    if(h>-43.6)continue;
+    glazing(5.08,7.93,west.wingGlass);
+    w.box(stone,l,h,4.62,5.08,-.52,0);
+    w.box(trim,l,h,7.93,8.14,-.52,.08);
+    const mid=(l+h)/2,r=2.6;
+    for(const [a,b] of [[l,mid-r],[mid+r,h]]){
+      w.box(stone,a,b,5.08,7.93,-.52,0);
+      w.box(stone,a,b,8.14,14.8,-.52,0);
+    }
+    arch(batch,w,m,mid,8.14,9.48,r,14.8,0,true,true);
+    w.box(trim,l,h,14.56,14.91,-.53,.14);
+  }
+}
+
+// Both nave roofs meet the last clerestory frame at |u| = 100.
+// Face the wall outwards at either end so the same reveal section and
+// glazing depths apply to both sets of arches.
+function marketGables(batch,wall,m,end,sky) {
+  const [,,a,b]=marketBounds,sign=Math.sign(end);
+  const {stone,trim,sash,reveal,roof}=m;
+  function gable(left,right,eave,peak,depth,center,r,spring,fan) {
+    // Project the nave gable over the shop fascia, clear of the interior
+    // gallery lights and trusses which run right up to the end plane.
+    const face=end+sign*(fan ? .52 : 0);
+    const w=wall(point(face,0),point(face,sign));
+    const p=(x,y,d=0)=>w.point(x,y,d);
+    const mid=(left+right)/2, l=center-r,h=center+r,sill=6.24;
+    const ridge=p(mid,peak);
+    // The street end steps down in front of the long nave. Join its
+    // rake to the existing roof at the last clerestory frame.
+    const rearPeak=fan ? 19.45 : peak,rearEave=fan ? 17.45 : eave;
+    batch.triangle(stone,p(left,eave),p(right,eave),ridge);
+    for(const x of [left,right]){
+      batch.quad(roof,p(x,eave),ridge,p(mid,rearPeak,-depth),p(x,rearEave,-depth));
+      batch.quad(trim,p(x,eave,.15),p(mid,peak,.15),p(mid,peak-.26,.15),p(x,eave-.26,.15));
+      batch.quad(trim,p(x,eave,.15),p(mid,peak,.15),ridge,p(x,eave));
+      batch.quad(reveal,p(x,eave-.26,.15),p(mid,peak-.26,.15),p(mid,peak-.26),p(x,eave-.26));
+      // The lower roof abuts the existing nave wall at the shared valley.
+      if(fan || x===(sign>0 ? right : left))
+        batch.quad(stone,p(x,14.78),p(x,eave),p(x,rearEave,-depth),p(x,14.78,-depth));
+    }
+    if(!fan){
+      w.panel(stone,left,right,14.78,eave,-depth);
+      batch.triangle(stone,p(left,eave,-depth),p(right,eave,-depth),p(mid,peak,-depth));
+    }
+    for(const [from,to] of [[left,l],[h,right]]){
+      w.box(stone,from,to,sill,eave,-.44,0);
+      if(fan && sign>0)w.box(trim,from,to,spring-.13,spring+.08,-.12,.11);
+    }
+    w.box(stone,left,right,4.62,sill,-.64,0);
+    if(fan){
+      for(const x of [left,right]){
+        // Return the exposed jamb to the recessed restaurant wall.
+        const back=sign<0 && x===right ? -.92 : -.52;
+        batch.quad(stone,p(x,sill,-.44),p(x,14.78,-.44),p(x,14.78,back),p(x,sill,back));
+        if(back<-.64)
+          batch.quad(stone,p(x,4.62,-.64),p(x,sill,-.64),p(x,sill,back),p(x,4.62,back));
+      }
+    }
+    // The recessed arched lights have a broad stone lining and a
+    // continuous sill. Close the straight jambs back to the glazing.
+    const pane=fan ? m.glass : sky;
+    const inner=r-.18;
+    for(let i=0;i<archSegments;i++){
+      const a=i*Math.PI/archSegments,b=(i+1)*Math.PI/archSegments;
+      const arc=(t,radius,d)=>p(center+radius*Math.cos(t),spring+radius*Math.sin(t),d);
+      batch.quad(stone,arc(a,r,0),arc(b,r,0),p(center+r*Math.cos(b),eave),p(center+r*Math.cos(a),eave));
+      batch.quad(reveal,arc(a,r,0),arc(b,r,0),arc(b,r,-.09),arc(a,r,-.09));
+      batch.quad(trim,arc(a,r,-.09),arc(b,r,-.09),arc(b,inner,-.09),arc(a,inner,-.09));
+      batch.quad(stone,arc(a,inner,-.09),arc(b,inner,-.09),arc(b,inner,-.36),arc(a,inner,-.36));
+      batch.triangle(pane,p(center,spring,-.36),arc(a,inner,-.36),arc(b,inner,-.36));
+    }
+    w.box(trim,l,l+.18,sill,spring,-.37,-.09);
+    w.box(trim,h-.18,h,sill,spring,-.37,-.09);
+    w.panel(pane,l,h,sill,spring,-.36);
+    w.box(trim,l,h,sill,sill+.15,-.38,.07);
+    w.box(trim,l,h,spring-.13,spring+.13,-.35,-.08);
+    for(let i=1;i<6;i++){
+      const x=l+i*r/3,half=i%2 ? .034 : .11;
+      const top=fan?spring:spring+Math.sqrt(inner*inner-(x-center)**2);
+      w.box(i%2?sash:trim,x-half,x+half,sill+.15,top,-.34,-.16);
+    }
+    for(const y of [sill+1.3,sill+2.6])w.panel(sash,l,h,y-.036,y+.036,-.28);
+    if(!fan){
+      for(const y of [1,2]){
+        const half=Math.sqrt(inner*inner-y*y);
+        w.panel(sash,center-half,center+half,spring+y-.04,spring+y+.04,-.27);
+      }
+    }else{
+      const arc=(t,f)=>p(center+inner*f*Math.cos(t),spring+inner*f*Math.sin(t),-.16);
+      for(let i=0;i<24;i++){
+        const t=i*Math.PI/24,k=(i+1)*Math.PI/24;
+        batch.quad(trim,arc(t,.46),arc(t,.53),arc(k,.53),arc(k,.46));
+        if(i>0 && i%4===0)batch.quad(trim,arc(t-.052,.51),arc(t-.027,1),arc(t+.027,1),arc(t+.052,.51));
+      }
+    }
+  }
+  if(sign>0){
+    gable(19,32,16.22,18.86,1.32,(a+b)/2,(b-a)/2,10.1,true);
+    gable(32,43.6,14.94,17.05,10,37.8,3.04,10,false);
+  }else{
+    gable(-32,-19,16.54,18.92,1.32,-(a+b)/2,(b-a)/2,10.36,true);
+    gable(-43.6,-32,15.02,16.87,10,-37.8,3.04,10,false);
+  }
 }
 
 // South return seen from the WETA walkway in ROMA's terminal photographs.
@@ -439,83 +550,7 @@ function southMarketEnd(batch,wall,west,solid) {
     w.box(trim,x-.086,x+.086,13.51,13.82,.09,.32);
   }
 
-  function gable(left,right,eave,peak,roofEnd,center,r,spring,fan) {
-    // Project the nave gable over the shop fascia, clear of the interior
-    // gallery lights and trusses which run right up to the end plane.
-    const face=south+(fan ? .52 : 0);
-    const depth=face-roofEnd;
-    const w=wall(point(face,0),point(face,1));
-    const p=(x,y,d=0)=>w.point(x,y,d);
-    const mid=(left+right)/2, l=center-r,h=center+r,sill=6.24;
-    const ridge=p(mid,peak);
-    // The street end steps down in front of the long nave. Join its
-    // rake to the existing roof at the last clerestory frame.
-    const rearPeak=fan ? 19.45 : peak,rearEave=fan ? 17.45 : eave;
-    batch.triangle(stone,p(left,eave),p(right,eave),ridge);
-    for(const x of [left,right]){
-      batch.quad(roof,p(x,eave),ridge,p(mid,rearPeak,-depth),p(x,rearEave,-depth));
-      batch.quad(trim,p(x,eave,.15),p(mid,peak,.15),p(mid,peak-.26,.15),p(x,eave-.26,.15));
-      batch.quad(trim,p(x,eave,.15),p(mid,peak,.15),ridge,p(x,eave));
-      batch.quad(reveal,p(x,eave-.26,.15),p(mid,peak-.26,.15),p(mid,peak-.26),p(x,eave-.26));
-      // The lower roof abuts the existing nave wall at the shared valley.
-      if(fan || x===right)
-        batch.quad(stone,p(x,14.78),p(x,eave),p(x,rearEave,-depth),p(x,14.78,-depth));
-    }
-    if(!fan){
-      w.panel(stone,left,right,14.78,eave,-depth);
-      batch.triangle(stone,p(left,eave,-depth),p(right,eave,-depth),p(mid,peak,-depth));
-    }
-    for(const [from,to] of [[left,l],[h,right]]){
-      w.box(stone,from,to,sill,eave,-.44,0);
-      if(fan)w.box(trim,from,to,spring-.13,spring+.08,-.12,.11);
-    }
-    w.box(stone,left,right,4.62,sill,-.64,0);
-    if(fan){
-      for(const x of [left,right])
-        batch.quad(stone,p(x,sill),p(x,14.78),p(x,14.78,-.52),p(x,sill,-.52));
-    }
-    // The recessed arched lights have a broad stone lining and a
-    // continuous sill. Close the straight jambs back to the glazing.
-    const pane=fan ? m.glass : sky;
-    const inner=r-.18;
-    for(let i=0;i<archSegments;i++){
-      const a=i*Math.PI/archSegments,b=(i+1)*Math.PI/archSegments;
-      const arc=(t,radius,d)=>p(center+radius*Math.cos(t),spring+radius*Math.sin(t),d);
-      batch.quad(stone,arc(a,r,0),arc(b,r,0),p(center+r*Math.cos(b),eave),p(center+r*Math.cos(a),eave));
-      batch.quad(reveal,arc(a,r,0),arc(b,r,0),arc(b,r,-.09),arc(a,r,-.09));
-      batch.quad(trim,arc(a,r,-.09),arc(b,r,-.09),arc(b,inner,-.09),arc(a,inner,-.09));
-      batch.quad(stone,arc(a,inner,-.09),arc(b,inner,-.09),arc(b,inner,-.36),arc(a,inner,-.36));
-      batch.triangle(pane,p(center,spring,-.36),arc(a,inner,-.36),arc(b,inner,-.36));
-    }
-    w.box(trim,l,l+.18,sill,spring,-.37,-.09);
-    w.box(trim,h-.18,h,sill,spring,-.37,-.09);
-    w.panel(pane,l,h,sill,spring,-.36);
-    w.box(trim,l,h,sill,sill+.15,-.38,.07);
-    w.box(trim,l,h,spring-.13,spring+.13,-.35,-.08);
-    for(let i=1;i<6;i++){
-      const x=l+i*r/3,half=i%2 ? .034 : .11;
-      const top=fan?spring:spring+Math.sqrt(inner*inner-(x-center)**2);
-      w.box(i%2?sash:trim,x-half,x+half,sill+.15,top,-.34,-.16);
-    }
-    for(const y of [sill+1.3,sill+2.6])w.panel(sash,l,h,y-.036,y+.036,-.28);
-    if(!fan){
-      for(const y of [1,2]){
-        const half=Math.sqrt(inner*inner-y*y);
-        w.panel(sash,center-half,center+half,spring+y-.04,spring+y+.04,-.27);
-      }
-    }else{
-      const arc=(t,f)=>p(center+inner*f*Math.cos(t),spring+inner*f*Math.sin(t),-.16);
-      for(let i=0;i<24;i++){
-        const t=i*Math.PI/24,k=(i+1)*Math.PI/24;
-        batch.quad(trim,arc(t,.46),arc(t,.53),arc(k,.53),arc(k,.46));
-        if(i>0 && i%4===0)batch.quad(trim,arc(t-.052,.51),arc(t-.027,1),arc(t+.027,1),arc(t+.052,.51));
-      }
-    }
-  }
-  // Continue the nave's two roof planes to the south wall. The lower
-  // companion gable sits on the existing flat bayside roof.
-  gable(19,32,16.22,18.86,100,(a+b)/2,(b-a)/2,10.1,true);
-  gable(32,43.6,14.94,17.05,south-10,37.8,3.04,10,false);
+  marketGables(batch,wall,m,south,sky);
 
   // In the terminal photograph a narrow ventilated ridge rises above
   // the taller gable. Its length and pitch are estimates. Seat the
@@ -1436,12 +1471,9 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
   westWing(batch,w,wings,marketBounds[0],bays[0]);
   westWing(batch,w,wings,bays.at(-1),100.8);
   // Rear shell, raised centre roof and the long gabled skylight of the nave.
-  const endStone=west.stone.clone();
-  endStone.emissive.set('#747879');
-  northMarketEnd(batch,wall,{...west,stone:endStone});
+  northMarketEnd(batch,wall,west,solid);
   // Cover the inset return up to the edge of the existing promenade slab.
   slab(paving,marketBounds[0]-.02,marketBounds[0]+.88,9,19,.045);
-  wallAt(marketBounds[0],32,56.2,0,14.85,west.stone);
   southMarketEnd(batch,wall,west,solid);
   for(const u of [marketBounds[0],marketBounds[1]]){
     const glass=u===marketBounds[1]?west.shop:baysideGlass;
