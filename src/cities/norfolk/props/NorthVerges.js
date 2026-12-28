@@ -64,17 +64,15 @@ export function towerApron({ trim, crossingBed, borders, brick }, mass, drive, e
   }
 }
 
-// At the Cumberland fork the two parallel banks give way to narrower
-// lanes. Ease the offsets into each other before the crossing.
-export function cumberlandBank({ borders, crossingBed, drains, bend }, mass, side, start, branch, turn) {
-  // Take the mitres from the two surveyed runs. Build them as one
-  // continuous curb so only the ends at the crossings drop to grade.
-  const offset = (points, width) => {
-    const runs = [];
-    banks(mass, runs, points, width, [side], false);
-    return runs[0].stations;
-  };
-  const head = offset([start, ...bend.pts.slice(7)], bend.width), tail = offset(turn, branch.width);
+function offset(mass, points, width, side) {
+  const runs = [];
+  banks(mass, runs, points, width, [side], false);
+  return runs[0].stations;
+}
+
+// Take both end cuts from the standing banks. The intermediate
+// granite and gutter share the same normals through the reverse bend.
+function transition(mass, crossingBed, head, tail, side) {
   const a = head.at(-1), b = tail[0];
   const from = a(0), to = b(0);
   const handle = edgeFrame(from, to).length / 3;
@@ -86,12 +84,7 @@ export function cumberlandBank({ borders, crossingBed, drains, bend }, mass, sid
       3 * u * t * t * q[k] + t ** 3 * to[k]);
   });
   const curve = [from, ...arc, to];
-  const stations = [a, ...offset(curve, 0).slice(1, -1), b];
-  const run = [...head, ...stations.slice(1, -1), ...tail];
-  sidewalkCurb(mass, run, 0.31);
-  borders.push({ stations: run, width: 0.31 });
-  northGutter(mass, drains, head.slice(-3), side);
-  northGutter(mass, drains, tail, side);
+  const stations = [a, ...offset(mass, curve, 0, side).slice(1, -1), b];
   for (let i = 1; i < stations.length; i++) {
     const start = stations[i - 1], end = stations[i];
     const pan = cut => {
@@ -101,6 +94,37 @@ export function cumberlandBank({ borders, crossingBed, drains, bend }, mass, sid
     mass.loft(pan(0.008), pan(0.016), 0, 0.016, FRONTAGE.roofs[2], { cap: true });
   }
   crossingBed.shape([...curve, b(-1.6), a(-1.6)]);
+  return stations.slice(1, -1);
+}
+
+// The garage bank steps in twice as the carriageway loses lanes.
+// Carry a single curb from the Court ramp to the western driveway,
+// dropping only at its two ends. Leave the median independent.
+export function garageBank({ crossingBed, borders }, mass, drains, runs) {
+  const bank = [];
+  let previous;
+  for (const [road, points] of runs) {
+    const next = offset(mass, points, road.width, -1);
+    if (previous) bank.push(...transition(mass, crossingBed, previous, next, -1));
+    bank.push(...next);
+    northGutter(mass, drains, next, -1);
+    previous = next;
+  }
+  sidewalkCurb(mass, bank, 0.31);
+  borders.push({ stations: bank, width: 0.31 });
+  return bank;
+}
+
+// At the Cumberland fork the two parallel banks give way to narrower
+// lanes. Ease the offsets into each other before the crossing.
+export function cumberlandBank({ borders, crossingBed, drains, bend }, mass, side, start, branch, turn) {
+  const head = offset(mass, [start, ...bend.pts.slice(7)], bend.width, side);
+  const tail = offset(mass, turn, branch.width, side);
+  const run = [...head, ...transition(mass, crossingBed, head, tail, side), ...tail];
+  sidewalkCurb(mass, run, 0.31);
+  borders.push({ stations: run, width: 0.31 });
+  northGutter(mass, drains, head.slice(-3), side);
+  northGutter(mass, drains, tail, side);
 }
 
 // Low segmented collars around the existing trees in the grass strip.
@@ -118,7 +142,7 @@ export function cumberlandWell(mass, [x, z]) {
 
 // The Tazewell arcade leaves a strip of brick between the flags and
 // the curb. Continue each fourth joint across the narrowing strip.
-export function arcadeBand({ clay, borders }, mass, walk, bank) {
+export function arcadeBand(clay, trim, walk, bank) {
   const edge = edgeFrame(bank.stations[1](0), bank.stations[2](0));
   const [a, b] = edge.point(0), [u, v] = edge.point(1);
   const curb = ([x, z]) => edge.point((x - a) * (u - a) + (z - b) * (v - b), 0.53);
@@ -130,7 +154,14 @@ export function arcadeBand({ clay, borders }, mass, walk, bank) {
     clay.shape([first, last, curb(last), curb(first)]);
     for (let i = 4; i < count - 1; i += 4) {
       const p = inner(i);
-      banks(mass, borders, [p, curb(p)], 0, [1], false);
+      const joint = edgeFrame(p, curb(p));
+      // Match the width and the diamond keys on the adjoining flag.
+      // The transverse axis points from the curb back to the walk.
+      const vertex = (t, d, u, v, tone, y) => {
+        const [x, z] = joint.point(joint.length / 2 - d, t);
+        return [x, y, z, u, v, tone];
+      };
+      trim.keyedJoint(vertex, 0, joint.length / 2);
     }
   }
 }

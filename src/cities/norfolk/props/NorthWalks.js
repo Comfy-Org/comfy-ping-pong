@@ -1,7 +1,8 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { northCorners, shopWalk } from './NorthCorners.js';
 import { shopApron } from './NorthLandings.js';
-import { arcadeBand, cumberlandBank, cumberlandWell, northGutter, towerApron } from './NorthVerges.js';
+import { avenueWell, deckLanding, vergeFlags } from './NorthPaving.js';
+import { arcadeBand, cumberlandBank, cumberlandWell, garageBank, northGutter, towerApron } from './NorthVerges.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Each service crossing needs its own driveway for the gutter cuts.
@@ -114,7 +115,8 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
   drained(west, [[-211.9, 519.87], stop], -1);
   const firstFlag = downtown.length;
   pave([...path(1492978539), [-218, 514.62], [-212, 515.25], [-183, 515.29]]);
-  arcadeBand({ clay, borders }, mass, downtown.slice(firstFlag, firstFlag + 2), arcade);
+  arcadeBand(clay, trim, downtown.slice(firstFlag, firstFlag + 2), arcade);
+  deckLanding(mass, trim, plan.buildings.find(b => b.id === 408624594).ring, downtown[firstFlag + 1]);
   pave([path(408624567).at(-1), [-259.2, 523.67]]);
   const laneWest = [-217.46, 523.79], laneEast = [-212.62, 523.39];
   shop([[-259.2, 523.67], laneWest], 1.82);
@@ -167,15 +169,20 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
   const deck = road(1063612562), d = deck.pts;
   const frontage = [[293, 548.25], ...d.slice(1), narrow.pts[1], ...slip.pts, ...wide.pts.slice(1)];
   brick.ribbon(frontage, 28, false);
-  curb(wide, [wide.pts[0], wide.pts[1], wide.pts[2], [35.2, 607.14]], -1);
-  curb(slip, [slip.pts[0], slip.pts[1], [77.22, 590.94]], -1);
+  const garageCurb = garageBank(avenues, mass, drains, [
+    [narrow, [[132.49, 572.18], [100.46, 583.03]]],
+    [slip, [slip.pts[0], slip.pts[1], [77.22, 590.94]]],
+    [wide, [wide.pts[0], wide.pts[1], wide.pts[2], [35.2, 607.14]]],
+  ]);
   curb(narrow, [[148.91, 566.56], [137.53, 570.46]], -1);
-  curb(narrow, [[132.49, 572.18], [100.46, 583.03]], -1);
   curb(deck, [[279.92, 547.46], ...d.slice(1, 11), [156.65, 563.98]], -1);
   pave([...path(1493526845).slice(0, 3), [25.71, 595.94]]);
   const garage = path(392769170);
+  const garageStart = downtown.length;
   pave([[30.06, 594.51], garage[1], [116, 565.57], [131.6, 561.83],
     [139.37, 558.67], path(1216906646)[1]]);
+  const garageWalk = downtown[garageStart + 1];
+  vergeFlags(trim, garageWalk, garageCurb);
   pave([...path(1216906648), path(1216906649)[1], ...path(1216906650).slice(1)]);
   // The roof follows the City Hall diagonal. Continue the same brick
   // bond to the display cases and square off the walk under both lifts.
@@ -251,8 +258,9 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains }) {
   };
   for (const [i, at] of [[43, 614.51], [56, 609.44], [69, 604.42], [82, 599.8],
     [96, 593.67], [110, 587.85], [124, 583.02]].entries()) plant(at, 0.87, i + 2);
-  for (const [i, at] of [[49, 592.38], [62.68, 587.1], [80.5, 582.16], [95, 577.46],
-    [109, 572.57], [121, 568.55], [114, 604.49], [24.65, 620.81]].entries()) plant(at, 0.81, i + 9);
+  const garageTrees = [[49, 592.38], [62.68, 587.1], [80.5, 582.16], [95, 577.46], [109, 572.57], [121, 568.55]];
+  for (const at of garageTrees) avenueWell(mass, at, garageWalk);
+  for (const [i, at] of [...garageTrees, [114, 604.49], [24.65, 620.81]].entries()) plant(at, 0.81, i + 9);
 
   // Upper bank of the divided road, interrupted by the tower drives.
   const towers = path(611925122);
