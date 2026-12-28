@@ -2,7 +2,7 @@ import { IcosahedronGeometry } from 'three';
 import { FRONTAGE } from './materials.js';
 import { courtRim } from './MarketStreet.js';
 import { panels } from './props/WalkRuns.js';
-import { museumFronts } from './landmarks/FreemasonBend.js';
+import { facingFronts, museumFronts } from './landmarks/FreemasonBend.js';
 import { greenShopEntries } from './landmarks/MonticelloApartments.js';
 import { gutter, inletGrates } from './landmarks/NorfolkAcademy.js';
 import { face } from './landmarks/StreetFront.js';
@@ -168,6 +168,7 @@ function garageGutter(mass, stations, south) {
 export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
   const { brick, grass, walks, yellow, white, landings, borders, downtown } = avenues;
   baylorCorner(roads, paths, avenues, kerbs, asphalt, mass);
+  facingWalks(buildings, paths, landings, garden);
   stationAprons(roads, avenues, kerbs, asphalt, mass);
   garageWalks(roads, paths, avenues, buildings.find(b => b.id === 6108879 && b.box.minX < 0));
   const bank = roads.find(r => r.id === 20587031);
@@ -307,6 +308,8 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
   kerbs.ribbon(stations.map(at => at(0.12)), 0.6, false);
   sidewalkCurb(mass, stations, 0.28, false);
   borders.push({ stations, width: 0.28 });
+  // Follow the existing curb joints to the crossing beside the twin gables.
+  gutter(mass, stations[2], stations[1], true);
   for (const d of [-0.13, 0.13]) {
     for (const [a, b] of [[178, 205.5], [228, 265]]) yellow.ribbon([street(a, d), street(b, d)], 0.12, false);
     yellow.ribbon([95, 155.2, 175.04, 226.4].map(x => cross(x, d)), 0.12, false);
@@ -529,6 +532,41 @@ function museumRowWalk(buildings, paths, { brick, landings, borders }, kerbs, as
         const h = 0.41 + 0.09 * Math.cos(x);
         shrubs.add(new IcosahedronGeometry(1, 1).scale(0.62, h, 0.51), x, street + h * 0.51, z, x);
         shadows.disc(x, street, z, 0.38, 0.83, 0.53);
+      }
+    }
+  }
+}
+
+// The two stoops opposite the museum row are skewed to their walks.
+// Keep the flags square at the steps and cut the outer ends against
+// the inner brick course of each existing through walk.
+function facingWalks(buildings, paths, landings, { shrubs, shadows, street }) {
+  for (const [id, [, entry]] of facingFronts) {
+    const { ring } = buildings.find(b => b.id === id);
+    const { length, point } = edgeFrame(ring[entry], ring[entry + 1]);
+    const paired = id === 407402137;
+    const path = paths.find(p => p.id === (paired ? 625191244 : 1477357007));
+    const walk = edgeFrame(...path.pts.slice(-2));
+    const offset = (paired ? 1 : -1) * path.width / 2;
+    const edge = section([walk.point(0, offset), walk.point(walk.length, offset)].sort((a, b) => a[0] - b[0]), 0);
+    const at = (t, d) => point(length / 2 + t, d);
+    const [x, z] = at(0, 1.84), run = edge(x)[1] - z;
+    landings.push({ width: 1.56, length: run, at(t, side) {
+      const [a, b] = at(side, 1.84), start = edge(a)[1];
+      return [a, start + (b - start) * t / run];
+    } });
+
+    // Low clipped planting beneath the sills. Pull the outer bushes
+    // around the bay ends, clear of the gallery and front steps.
+    for (const sign of [-1, 1]) {
+      for (let i = 0; i < 8; i++) {
+        const t = 2.36 + i * 0.81;
+        const d = paired ? 1.31 : i === 0 || i === 7 ? 1.2 : 1.81;
+        const [a, b] = at(sign * t, d + 0.09 * Math.sin(i * 2.51));
+        const h = i === 7 ? 0.82 : 0.36 + 0.09 * Math.cos(t * 3);
+        const crown = new IcosahedronGeometry(1, 1).rotateY(t).scale(0.52, h, 0.45);
+        shrubs.add(crown, a, street + h * 0.57, b);
+        shadows.disc(a, street, b, 0.39, 0.54, 0.62);
       }
     }
   }
