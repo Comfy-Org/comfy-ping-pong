@@ -403,7 +403,7 @@ export class Ground {
     greenPaving(avenues);
     const turf = new Flat(), shrubs = new Parts();
     const market = marketStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET, drains: crossings.drains });
-    this.chunks.addStatic('market-court', market.details, { cullRanges: true, rangeSize: 256 });
+    this.chunks.addStatic('market-court', market.details.mesh, { cullRanges: true, rangeSize: market.details.rangeSizes });
     const paths = greenPaths(plan.paths, avenues, shadows);
     for (const [x, z] of greenLampSites()) paths.lampCollar(x, z, shadows);
     const terrace = greenTerrace(avenues, paths, shadows);

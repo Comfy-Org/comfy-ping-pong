@@ -23,8 +23,14 @@ function setWindow(geometry, start, count) {
   if (range.start !== start || range.count !== count) geometry.setDrawRange(start, count);
 }
 
-export function checkRangeSize(size = PRIMITIVES) {
+function checkCount(size) {
   if (!Number.isSafeInteger(size) || size < 1) throw new RangeError('Invalid city chunk rangeSize');
+}
+
+export function checkRangeSize(size = PRIMITIVES, compact = false) {
+  if (!compact && Array.isArray(size) && size.length) {
+    for (const n of size) checkCount(n);
+  } else checkCount(size);
   return size;
 }
 
@@ -38,11 +44,11 @@ function eligible(mesh) {
 
 // Resolve callbacks before attaching any tier. An invalid size must not
 // leave half a district installed or rewrite a sibling's geometry.
-export function batchSizes(roots, select, size) {
+export function batchSizes(roots, select, size, compact) {
   const sizes = new Map();
   for (const root of roots) root?.traverse(mesh => {
     if ((mesh !== root && !mesh.visible) || !eligible(mesh) || (select && !select(mesh))) return;
-    sizes.set(mesh, checkRangeSize(size(mesh)));
+    sizes.set(mesh, checkRangeSize(size(mesh), compact));
   });
   return sizes;
 }
@@ -56,12 +62,14 @@ export function batchSizes(roots, select, size) {
 export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padding = 0, nested = false) {
   if (!eligible(mesh)) return;
   const source = mesh.geometry;
-  const size = checkRangeSize(rangeSize);
+  const size = checkRangeSize(rangeSize, compact);
   const { index, attributes, drawRange } = source;
   const position = attributes.position;
   const start = drawRange.start;
   const end = Math.min(start + drawRange.count, index ? index.count : position.count);
-  const step = size * (mesh.isLineSegments ? 2 : 3);
+  const stride = mesh.isLineSegments ? 2 : 3;
+  const offsets = Array.isArray(size) ? [start] : null;
+  const step = (offsets ? size[0] : size) * stride;
   // A lone root already has a chunk box. For short children, respect
   // explicit culling opt-outs and leave custom render hooks in control.
   const single = end - start <= step;
@@ -92,8 +100,13 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     position.getX === BufferAttribute.prototype.getX && position.getY === BufferAttribute.prototype.getY &&
     position.getZ === BufferAttribute.prototype.getZ && position.array;
   const boxes = [];
-  for (let first = start; first < end; first += step) {
-    const box = new Box3(), stop = Math.min(first + step, end);
+  for (let first = start, stop; first < end; first = stop) {
+    const box = new Box3();
+    // Record exact draw boundaries only for uneven batches. Include any
+    // unlisted tail so a short list can never drop source primitives.
+    const length = offsets ? (size[boxes.length] ?? Infinity) * stride : step;
+    stop = Math.min(first + length, end);
+    if (offsets) offsets.push(stop);
     // Accumulate local extrema in scalars and write the box once per range.
     let minX = Infinity, minY = Infinity, minZ = Infinity;
     let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
@@ -285,6 +298,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
     else draw(first, last);
   }
   function draw(lo, hi) {
+    if (offsets) return setWindow(geometry, offsets[lo], offsets[hi] - offsets[lo]);
     const first = Math.min(end, start + lo * step);
     setWindow(geometry, first, Math.min(end, start + hi * step) - first);
   }

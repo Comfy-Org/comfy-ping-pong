@@ -2,8 +2,31 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Box3, Group, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
+import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
 import { monticelloWells, stationPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { streetChunks } from '../src/cities/norfolk/streetChunks.js';
+
+test('Market Street keeps the entrance, drains, tree beds and median pockets in separate ranges', () => {
+  const drains = [342.1, 349.3], beds = [[256, 353.8], [256, 361.4]];
+  const { mesh, rangeSizes } = marketDetails({ block() {} }, beds, drains, { street: 0, shadows: { disc() {} } });
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('court', mesh, { cullRanges: true, rangeSize: rangeSizes });
+  const view = (x, z) => new Box3(new Vector3(x - 1, -1, z - 1), new Vector3(x + 1, 2, z + 1));
+  const position = { x: 0, z: 0 };
+  chunks.update(position, view(247, 345.7), view(256, 357.6));
+  assert.equal(mesh.visible, false);
+  const sites = [[262, 398], ...drains.map(z => [247, z]), ...beds, [262, 334], [295, 363], [312, 376]];
+  assert.equal(rangeSizes.length, sites.length);
+  let start = 0;
+  for (const [i, [x, z]] of sites.entries()) {
+    chunks.update(position, view(x, z));
+    assert.equal(mesh.visible, true);
+    const count = rangeSizes[i] * 3;
+    assert.deepEqual(mesh.geometry.drawRange, { start, count });
+    start += count;
+  }
+  assert.equal(start, mesh.geometry.attributes.position.count);
+});
 
 test('Monticello tree wells leave both gaps clear for the camera and sun', () => {
   const sites = [0, 15, 30].map((z, id) => ({ id, at: [0, z], guardRadius: 0.94 }));

@@ -66,8 +66,24 @@ function apronDrain(pieces, z) {
 // noses. Use the same folded leaves as the other downtown beds.
 export function marketDetails(mass, shade, shops, { street, shadows }) {
   const pieces = new Parts();
+  // Parts merges these geometries in order. Keep one camera and shadow
+  // range per site without splitting the material into separate draws.
+  const rangeSizes = [];
+  let next = 0;
+  function finishSite() {
+    let triangles = 0;
+    while (next < pieces.list.length) {
+      const geometry = pieces.list[next++];
+      triangles += (geometry.index?.count ?? geometry.attributes.position.count) / 3;
+    }
+    rangeSizes.push(triangles);
+  }
   shopFan(pieces);
-  for (const z of shops) apronDrain(pieces, z);
+  finishSite();
+  for (const z of shops) {
+    apronDrain(pieces, z);
+    finishSite();
+  }
   const clump = ([x, z], phase, size, bloom) => {
     tuft(pieces, x, 0.024, z, size, phase, bloom);
     shadows.disc(x, street, z, size * 0.74, size * 1.16, 0.48);
@@ -82,6 +98,7 @@ export function marketDetails(mass, shade, shops, { street, shadows }) {
         { top: 0.052, tone: stone, roof: stone, edges: false });
       if (j % 3 === 0) clump(at(0.53, a), i + j, 0.225, j % 6 ? flagColors[4] : null);
     }
+    finishSite();
   }
   for (const [a, b, radius] of [
     [[260.48, 333.21], [263.14, 334.65], 0.57],
@@ -101,8 +118,9 @@ export function marketDetails(mass, shade, shops, { street, shadows }) {
         clump(point(t, s * radius * 0.56), j * 1.8 + s, 0.24, flagColors[j % 3 ? 3 : 4]);
       }
     }
+    finishSite();
   }
   const mesh = pieces.mesh(planterFinish(), 'Market Street inlays and planting');
   mesh.position.y = street;
-  return mesh;
+  return { mesh, rangeSizes };
 }

@@ -3097,12 +3097,41 @@ test('a bad per-mesh size leaves all tiers detached and allows a corrected retry
   assert.deepEqual(parent.children, [near, far, leaf]);
 });
 
+test('uneven line ranges respect indexed slices, unlisted tails and per-pass restores', () => {
+  const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(
+    [0, 10, 20].flatMap(x => [x, 0, 0, x + 1, 0, 0]), 3));
+  source.setIndex([0, 1, 0, 1, 0, 1, 2, 3, 4, 5, 4, 5, 0, 1]);
+  source.setDrawRange(2, 10);
+  const lines = new LineSegments(source), camera = new PerspectiveCamera();
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('lines', lines, { cullRanges: true, rangeSize: () => [2, 1] });
+  const slice = x => new Box3(new Vector3(x, -1, -1), new Vector3(x + 1, 1, 1));
+  const view = slice(10), shadow = slice(20);
+  chunks.update(at(10), view, shadow, { camera, view, sun: { getFrustum: () => shadow }, isSunDraw: () => true });
+  const union = { start: 6, count: 6 };
+  assert.deepEqual(lines.geometry.drawRange, union);
+  lines.onBeforeRender(null, null, camera);
+  assert.deepEqual(lines.geometry.drawRange, { start: 6, count: 2 });
+  lines.onAfterRender(null, null, camera);
+  assert.deepEqual(lines.geometry.drawRange, union);
+  lines.onBeforeShadow();
+  assert.deepEqual(lines.geometry.drawRange, { start: 8, count: 4 });
+  lines.onAfterShadow();
+  assert.deepEqual(lines.geometry.drawRange, union);
+  chunks.update(at(0));
+  assert.deepEqual(lines.geometry.drawRange, source.drawRange);
+});
+
 test('invalid range sizes are rejected before scanning or attaching geometry', () => {
   const parent = new Group(), chunks = new CityChunks(parent, []);
-  for (const rangeSize of [0, -1, 0.5, NaN, Infinity, null, '1']) {
+  for (const rangeSize of [0, -1, 0.5, NaN, Infinity, null, '1', [], [1, 0], [2, 1.5], [2, undefined]]) {
     const options = { cullRanges: true, rangeSize };
     assert.throws(() => chunks.addStatic('bad', new Mesh(new BoxGeometry()), options), /rangeSize/);
     assert.throws(() => new CityChunks(parent, [{ id: 'bad', bounds, ...options }]), /rangeSize/);
+  }
+  for (const rangeSize of [[2, 3], () => [2, 3]]) {
+    const options = { cameraOnly: true, cullRanges: 'compact', rangeSize };
+    assert.throws(() => chunks.addStatic('bad', new Mesh(new BoxGeometry()), options), /rangeSize/);
   }
   assert.equal(parent.children.length, 0);
 });
