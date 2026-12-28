@@ -3,6 +3,7 @@ import { building } from '../plan.js';
 import { buteCorner, buteCourt } from './ButeCourts.js';
 import { apartmentBay, streetFinish, towerPorch, woodBay } from './ChurchStreet.js';
 import { cornerBeds, panelCount, panelJoints, panelWing, towerFrame } from './ChurchPanels.js';
+import { churchTerrace, towerLanding } from './ChurchTerrace.js';
 import { airBank, apartmentCorner } from './EastRoofs.js';
 import { courtWindow, monitorLights, workshopHead, workshopWindow } from './EastWorkshop.js';
 import { edgeFrame } from './Frontage.js';
@@ -107,8 +108,11 @@ function apartments({ mass, brick, formwork }, { glass, decks }, ring) {
   roofSheets(decks, ring, 13.9, 10);
   const street = face(mass, ring[10], ring[0]);
   const towerDepth = 2 * street.length / panelCount(10);
-  cornerBeds(mass, face(mass, ring[9], ring[10]));
-  apartmentCorner(mass, decks, face(mass, ring[9], ring[10]), towerDepth);
+  churchTerrace(mass, face(mass, ring[7], ring[8]));
+  const entry = face(mass, ring[9], ring[10]);
+  towerLanding(mass, entry);
+  cornerBeds(mass, entry);
+  apartmentCorner(mass, decks, entry, towerDepth);
   for (const x of [18, 46, 73, 94]) airBank(mass, street, x, 10, 13.9, 2);
   around(mass, ring, (f, i) => {
     const { length: w, point, band } = f;
