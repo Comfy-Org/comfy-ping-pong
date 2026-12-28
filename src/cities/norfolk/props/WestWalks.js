@@ -4,7 +4,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
 import { sillStones } from './EastCorners.js';
-import { garageWalk, laneMouths } from './WestLanes.js';
+import { garageWalk, laneMouths, mewsLane } from './WestLanes.js';
 import { freemasonDrive, mewsBays, parkingCuts } from './WestThresholds.js';
 import { mewsWall } from './MewsWall.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
@@ -124,7 +124,8 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   brickWalk([[-489, 365.84], [-491.78, 375.6]], 2);
   brickWalk([[-476.1, 364.9], [-476.15, 369.8], [-480.25, 388.56]]);
   brickWalk([south[2], [-412.22, 300.76]], 2);
-  brickWalk([[-411.78, 305.46], [-409.01, 352.94], [-411.8, 353.46], south[5]], 2);
+  const laneWalk = [-411.8, 353.46];
+  brickWalk([[-411.78, 305.46], [-409.01, 352.94], laneWalk, south[5]], 2);
   brickWalk([[-408.95, 353.55], [-410.25, 398], [-412.42, 420.65]], 2.1);
 
   // Follow the curved Mews curb to its first stoop. On the opposite
@@ -138,7 +139,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   clay.shape([[-477.46, 363.08], [-472, 363.37], [-474.95, 367.24], [-477.57, 367.12]]);
   banks(mass, borders, [[-486.14, 364.6], [-489.69, 364.23]], 0, [1], false);
   const alley = road(927005854), lane = road(20597647);
-  run(lane, [[-471.54, 361.08], [-450.01, 361.98]]);
+  mewsLane({ mass, borders, paving, gardens, clay, crossingBed }, lane, south[5], laneWalk);
   run(alley, [[-483.52, 323], ...alley.pts.slice(2, 7), [-417, 303.14]]);
 
   // OSM footways run across the mouths. Restore the asphalt between

@@ -1,4 +1,5 @@
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { banks } from './WalkRuns.js';
 
 // The two halves of the garage crossing meet at a shallow angle.
 // The west leg stops at the edge of the road in the retained walk.
@@ -83,4 +84,49 @@ export function laneMouths(surfaces, { drive, alley, lane, y, m }) {
     [-474.86, 369.09], [-477.47, 368.83]]);
   clay.shape([[-478.54, 354.1], [-473.44, 354.09], [-470.62, 355.75],
     [-470.61, 358.71], [-477.54, 358.41]]);
+}
+
+// The short lane facing the Mews has a round asphalt end. Follow its
+// actual radius with both curb runs and leave a level opening at the tip.
+export function mewsLane({ mass, borders, paving, gardens, clay, crossingBed }, lane, walkStart, walkEnd) {
+  const [, bend, end] = lane.pts;
+  const { point, length } = edgeFrame(bend, end);
+  // Resume at the last flat channel stone beyond the crossing.
+  const half = lane.width / 2, start = 4.38;
+  const arc = (i, d = 0) => {
+    const angle = i * Math.PI / 12;
+    return point(length + (half + d) * Math.sin(angle), (half + d) * Math.cos(angle));
+  };
+  crossingBed.disc(...end, half, 24);
+  for (const side of [-1, 1]) {
+    const curve = Array.from({ length: 5 }, (_, i) => arc(side > 0 ? i : 12 - i));
+    banks(mass, borders, [point(start, side * half), ...curve], 0, [side]);
+    paving.gutter(borders.at(-1));
+  }
+  const stations = [4, 5, 6, 7, 8].map(i => d => arc(i, d));
+  paving.gutter({ stations });
+  paving.trim.curbBorder({ stations, width: 0.32 });
+  for (let i = 4; i < 8; i++) paving.sill(arc(i), arc(i + 1));
+
+  // Fill the taper up to the herringbone walk. On the house side
+  // the brick narrows against the two projecting corners.
+  const walk = edgeFrame(walkStart, walkEnd);
+  const verge = t => walk.point(t, -1);
+  const rim = Array.from({ length: 13 }, (_, i) => d => arc(i, 1.72 + d));
+  rim.push(d => point(17.6, -3.76 - d), d => point(start, -3.76 - d));
+  clay.shape([point(start, half), verge(start - 1.3), verge(length + 1.36),
+    point(length + 2.12, 4.82), ...rim.slice(2).map(at => at(0.22)), point(3.1, -4.36)]);
+  paving.trim.curbBorder({ width: 0, stations: rim });
+
+  // The verge widens away from Yarmouth. Step the beds back and
+  // pair the soldier courses across the gaps between them.
+  const centre = t => point(t, 3.62 + (t - 8.6) * 0.036);
+  for (const [a, b] of [[8.6, 13.3], [16.1, 20.8], [23.6, 28.3]]) {
+    gardens.bed(centre(a), centre(b));
+    for (const t of [a - 0.5, b + 0.5]) {
+      paving.trim.curbBorder({ width: 0, stations: [
+        d => point(t + d, half + 0.53), d => verge(t + d - 0.74),
+      ] });
+    }
+  }
 }
