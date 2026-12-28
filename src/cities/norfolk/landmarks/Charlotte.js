@@ -4,7 +4,7 @@ import { academyGround, gutter, inletGrates } from './NorfolkAcademy.js';
 import { curb, sidewalkCurb } from '../PlazaApproach.js';
 import { edgeFrame } from './Frontage.js';
 import { banks, panels } from '../props/WalkRuns.js';
-import { building } from '../plan.js';
+import { building, plan } from '../plan.js';
 import { charlotteEntries } from './PlazaTower.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, face, storefront, windowBay } from './StreetFront.js';
@@ -150,16 +150,27 @@ function driveSill(mass, gutter, left, right, bays, west, east) {
 
 // Charlotte ends of the two service courts. Keep the entire sidewalk
 // at grade across each apron and raise the kerbs only beyond the walk.
-function serviceCourts({ brick, walks, grass, borders, landings }, kerbs, asphalt, mass) {
-  // Two loading doors and the three-lane garage at 440. Keep the
-  // flares tangent to Charlotte and cut them back at the shared pier.
-  // Match the south carriageway at both crossovers. The granite
-  // follows the road grade into the tangent of each elliptical cut.
-  const gutter = x => 120.59 + (x + 11.89) * (x < -11.89 ? 0.5 / 59.42 : 0.16 / 17.38);
-  for (const x of [-60, -37, -18]) scupper(mass, [x, gutter(x)], [x + 2, gutter(x + 2)]);
+function serviceCourts({ brick, walks, grass, landings }, kerbs, asphalt, mass) {
+  // Follow the carriageway to the loading bays, then turn with the
+  // mapped walk. Keep a full granite course outside the brick header.
+  const bend = [10.1, 122.4];
+  const walk = edgeFrame(bend, plan.paths.find(p => p.id === 407973516).pts[0]);
+  const [tip, walkEdge] = walk.point(walk.length, 1.2);
+  const lane = x => 120.59 + (x + 11.89) * (x < -11.89 ? 0.5 / 59.42 : 0.16 / 17.38);
+  const slope = (walkEdge - 0.32 - lane(bend[0])) / (tip - bend[0]);
+  const curbLine = x => x <= bend[0] ? lane(x) : lane(bend[0]) + (x - bend[0]) * slope;
+  // Continue the pan across the three inlet aprons. Use the same
+  // joint spacing and break points as the raised kerb on this block.
+  const cuts = [-67, -32, -14.7, -1.04, bend[0], 12.63].map(x => d => [x, curbLine(x) + d]);
+  for (let i = 1; i < cuts.length; i++) gutter(mass, cuts[i - 1], cuts[i]);
+  for (const x of [-60, -37, -18]) {
+    const a = [x, curbLine(x)], b = [x + 2, curbLine(x + 2)];
+    scupper(mass, a, b);
+    inletGrates(mass, face(mass, a, b));
+  }
   const drives = [[-11.96, -1.52, 2, 2.74, 0.48], [-0.56, 9.89, 3, 0.48, 2.74]];
   for (const [left, right, bays, west, east] of drives) {
-    driveSill(mass, gutter, left, right, bays, west, east);
+    driveSill(mass, curbLine, left, right, bays, west, east);
     // Turn the flares into the through walk. Carry the
     // narrowed cheeks straight across to the shared centre pier.
     const arc = (x, side, radius) => {
@@ -170,7 +181,7 @@ function serviceCourts({ brick, walks, grass, borders, landings }, kerbs, asphal
         const a = Math.PI * i / 16;
         return d => {
           const u = lip - side * (radius - d) * Math.sin(a);
-          return [u, gutter(u) + reach - (reach - d) * Math.cos(a)];
+          return [u, curbLine(u) + reach - (reach - d) * Math.cos(a)];
         };
       });
       steps.push(d => [x + side * d, 123.52], d => [x + side * d, 125]);
@@ -197,12 +208,24 @@ function serviceCourts({ brick, walks, grass, borders, landings }, kerbs, asphal
   }
   // Connect the eastern flare to the pavilion walk. Both ends stay
   // level where pedestrians cross the drive.
-  const bank = [[12.63, gutter(12.63)], [14.7, 120.69], [16.05, 120.08]];
+  const bank = [[12.63, curbLine(12.63)], [tip, curbLine(tip)], [16.05, 120.08]];
   asphalt.shape([[12.63, 119], [16.05, 119], ...bank.slice().reverse()]);
   kerbs.ribbon(bank, 0.43, false);
   const stations = bank.map(([x, z]) => d => [x, z + d]);
-  sidewalkCurb(mass, stations, 0.29);
-  borders.push({ stations, width: 0.29 });
+  // The walk already carries its own brick course along this return.
+  sidewalkCurb(mass, stations, 0.32);
+  for (let i = 1; i < stations.length; i++) gutter(mass, stations[i - 1], stations[i]);
+  gutter(mass, stations.at(-1), d => [17.4, 119.93 + d]);
+
+  // Splay the last pair of flags from the angled end of the through
+  // walk to the wider pavilion paving. Both cuts stay flush.
+  const length = 16.05 - walk.point(walk.length)[0];
+  landings.push({ length, width: 2.4, at(t, d) {
+    const [x, z] = walk.point(walk.length, d);
+    const end = 120.45 + (1.2 - d) * 2.58 / 2.4;
+    return [x + (16.05 - x) * t / length, z + (end - z) * t / length];
+  } });
+
   // Continue the stone across the narrow point of the island. The
   // mapped through walk crosses both drives above the flush returns.
   kerbs.ribbon([[-1.04, 120.72], [-1.04, 125]], 0.93, false);

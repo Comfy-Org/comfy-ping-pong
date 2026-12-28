@@ -266,10 +266,26 @@ export function garageEntry(mass, f, l, r) {
   }
 }
 
+// Separate the four recessed vents at the stone piers. A sloping
+// blade tucks under the one above it, behind the three frame uprights.
+export function garageVent(mass, { band, rect }, l, r) {
+  band(l, r, 4.49, 4.54, 0.085, silver, -0.27);
+  band(l, r, 5.325, 5.37, 0.06, slate, -0.27);
+  for (const x of [l, (l + r) / 2 - 0.029, r - 0.058]) {
+    band(x, x + 0.058, 4.54, 5.325, 0.055, slate, -0.27);
+  }
+  const blade = d => rect(l + 0.058, r - 0.058, d, d - 0.031);
+  for (let j = 0; j < 5; j++) {
+    const y = 4.558 + j * 0.155;
+    mass.loft(blade(0.03), blade(-0.124), y, y + 0.102, silver, { cap: true, soffit: true });
+    band(l + 0.058, r - 0.058, y - 0.014, y + 0.012, 0.033, FRONTAGE.roofs[1], -0.008);
+  }
+}
+
 // Recess the sectional doors behind folded guides. Divide the vision
 // strip into individual rubber-gasketed lights and fit a bottom seal.
-export function loadingDoor(f, l, r) {
-  const { band, panel } = f;
+export function loadingDoor(mass, f, l, r) {
+  const { band, panel, rect } = f;
   slotDrain(f, l + 0.21, r - 0.21, 0.047);
   // Folded head flashing, rubber jamb seals and short ribbed guards.
   band(l, r, 4.066, 4.21, -0.11, slate, -0.69);
@@ -283,16 +299,36 @@ export function loadingDoor(f, l, r) {
   }
   for (const x of [l, r - 0.11]) band(x, x + 0.11, 0.05, 4.21, -0.45, slate, -0.68);
   band(l, r, 0.048, 0.165, -0.55, tires, -0.68);
-  band(l + 0.11, r - 0.11, 2.47, 2.86, -0.59, tires, -0.68);
-  const dx = (r - l - 0.22) / 5;
-  for (let i = 0; i < 5; i++) {
-    const x = l + 0.11 + i * dx;
-    panel(x + 0.054, x + dx - 0.054, 2.523, 2.807, windows[2], -0.573, silver);
+  // Fold the sheet back into each horizontal joint. The bottom
+  // course sits on the rubber seal and the top runs into the hood.
+  const left = l + 0.11, right = r - 0.11;
+  const fold = d => rect(left, right, d, -0.68);
+  for (let j = 0; j < 10; j++) {
+    if (j === 6) continue; // glazed section
+    const lo = j ? 0.082 + j * 0.4 : 0.165, hi = j === 9 ? 4.066 : 0.458 + j * 0.4;
+    mass.loft(fold(-0.656), fold(-0.597), lo, lo + 0.034, slate);
+    panel(left, right, lo + 0.034, hi - 0.034, FRONTAGE.roofs[1], -0.597, cornice);
+    mass.loft(fold(-0.597), fold(-0.656), hi - 0.034, hi, silver);
+    const mid = (lo + hi) / 2;
+    panel(left, right, mid - 0.008, mid, slate, -0.594);
+    panel(left, right, mid, mid + 0.008, silver, -0.594);
   }
-  for (const x of [l + 0.32, r - 0.32]) {
+
+  // Let the glazing sit behind the rubber lips. The end stiles
+  // carry the hinge straps clear of both outside panes.
+  band(left, right, 2.47, 2.87, -0.655, tires, -0.68);
+  for (const y of [2.47, 2.816]) band(left, right, y, y + 0.054, -0.579, slate, -0.655);
+  const step = (right - left - 0.42) / 5;
+  for (let i = 0; i <= 5; i++) {
+    const x = left + 0.21 + i * step;
+    band(i ? x - 0.038 : left, i < 5 ? x + 0.038 : right, 2.524, 2.816, -0.579, slate, -0.655);
+    if (i < 5) panel(x + 0.052, x + step - 0.052, 2.538, 2.802, windows[2], -0.632, silver);
+  }
+  for (const x of [left + 0.124, right - 0.124]) {
     for (let j = 1; j < 10; j++) {
       const y = 0.07 + j * 0.4;
-      band(x - 0.047, x + 0.047, y - 0.064, y + 0.064, -0.555, cornice, -0.68);
+      band(x - 0.047, x + 0.047, y - 0.064, y + 0.064, -0.562, silver, -0.66);
+      band(x - 0.058, x + 0.058, y - 0.014, y + 0.014, -0.544, slate, -0.562);
     }
   }
 }

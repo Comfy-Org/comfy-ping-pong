@@ -1,4 +1,4 @@
-import { arcadeBay, arcadePier, arcadePortal, garageEntry, loadingDoor, pairedSpandrel, pierLight, portalScreen } from './CharlotteDetails.js';
+import { arcadeBay, arcadePier, arcadePortal, garageEntry, garageVent, loadingDoor, pairedSpandrel, pierLight, portalScreen } from './CharlotteDetails.js';
 import { FRONTAGE } from '../materials.js';
 import { edgeFrame } from './Frontage.js';
 import { roofSheets } from './parts.js';
@@ -291,10 +291,10 @@ function garage(mass, f, pitch) {
   // the transfer beam and the stone head of the vehicle openings.
   band(0, w, 4.21, 4.49, 0.21, lintel, -2.14);
   band(0, w, 4.49, arcade, -0.27, slate, -2.14);
-  for (let y = 4.56; y < 5.36; y += 0.16) band(0, w, y, y + 0.064, 0.045, silver, -0.31);
   for (let j = 0; j <= 4; j++) {
     const x = j * pitch;
-    band(x, x + pier, 4.49, 5.4, 0.11, precast, -0.31);
+    band(x, x + pier, 4.49, 5.37, 0.11, precast, -0.31);
+    if (j < 4) garageVent(mass, f, x + pier, x + pitch);
   }
   band(-0.16, w + 0.16, arcade - 0.48, arcade, 0.72, precast, -2.14);
   band(-0.26, w + 0.26, arcade - 0.19, arcade, 0.84, lintel, -2.14);
@@ -307,13 +307,9 @@ function garage(mass, f, pitch) {
   }
   for (const x of [0, pitch]) {
     const l = x + pier, r = x + pitch;
-    loadingDoor(f, l, r);
+    loadingDoor(mass, f, l, r);
     band(l, r, 0, 0.047, 0, slate, -2.11);
     band(l, r, 0.04, 4.21, -0.68, bronze, -2.1);
-    for (let j = 0; j < 10; j++) {
-      const y = 0.09 + 0.4 * j;
-      panel(l + 0.07, r - 0.07, y, y + 0.36, j === 6 ? windows[2] : roofs[1], -0.64, j === 6 ? sky : cornice);
-    }
   }
   const end = w - pier;
   // The edge beams carry a shaded ceiling above three distinct
