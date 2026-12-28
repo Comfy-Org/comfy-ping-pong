@@ -106,6 +106,17 @@ export function pierOffset(i, bays, pitch) {
   return (i - bays / 2) * pitch + (i === 0 ? CORNER_SET : i === bays ? -CORNER_SET : 0);
 }
 
+// Cut the end of a casting on the corner diagonal at every height.
+// The face of the course can step in and out across that diagonal.
+function mitre(shape, side, offset = 0) {
+  if (!side) return;
+  const p = shape.attributes.position;
+  for (let k = 0; k < p.count; k++) {
+    if (side * p.getX(k) > 0) p.setX(k, p.getX(k) + side * (offset + p.getZ(k)));
+  }
+  shape.computeVertexNormals();
+}
+
 // On each elevation +Z points out of the building. Stop the two rows
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }, facade) {
@@ -201,15 +212,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       for (let j = 0; j < count; j++) {
         const centre = lo + (j + 0.5) * width / count;
         const pour = (shape, offset) => {
-          if (corner) {
-            // At each height the mitre follows the depth of that
-            // course, including its sloping toe and recessed head.
-            const p = shape.attributes.position;
-            for (let k = 0; k < p.count; k++) {
-              if (corner * p.getX(k) > 0) p.setX(k, p.getX(k) + corner * (offset + p.getZ(k)));
-            }
-            shape.computeVertexNormals();
-          }
+          mitre(shape, corner, offset);
           const [px, pz] = at(centre, offset);
           concrete.add(shape, px, 0, pz, turn);
         };
@@ -295,7 +298,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     }
 
     // Keep the outer arris of every shaft visible through the beam.
-    // The ends on the long sides butt into the two short returns.
+    // The long deck slabs butt into the two short returns.
     const front = -inset + 0.31;
     const pool = -railInset + 0.04;
     const face = west ? pool : front;
@@ -311,6 +314,24 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // the east where the masonry sits deeper than the curtain wall.
     const inner = turn === Math.PI / 2 ? -5.92 : -4.96;
     const lip = face - 0.35;
+    // Board ends follow the cross beams. Ease the exposed lower edges
+    // and darken the recesses against the wall and behind the fascia.
+    function soffit(u, v, width, depth) {
+      const slab = casting([
+        [level - 0.024, width - 0.056, depth - 0.048, 0, 0],
+        [level - 0.006, width - 0.024, depth - 0.016, 0, 0],
+        [level + 0.07, width - 0.024, depth - 0.016, 0, 0],
+      ], 0.009, [0.48, 0.3, 0.19]);
+      const { position, uv, color } = slab.attributes;
+      for (let i = 0; i < position.count; i++) {
+        const a = u + position.getX(i), b = v + position.getZ(i);
+        uv.setXY(i, a / 4, b / 8);
+        const t = color.getX(i) * (b < inner + 0.1 ? 0.66 : 1);
+        color.setXYZ(i, t, t, t * 1.06);
+      }
+      const [sx, sz] = at(u, v);
+      concrete.add(slab, sx, 0, sz, turn);
+    }
     for (let i = 0; i <= bays; i++) {
       const u = bearing(i);
       box(stone, u, (lip + inner) / 2, level - 0.15, 0.58, 0.3, lip - inner);
@@ -319,7 +340,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const n = Math.ceil(clear / 2.4), step = clear / n;
       for (let k = 0; k < n; k++) {
         const centre = u + 0.29 + (k + 0.5) * step;
-        box(shade, centre, (lip + inner) / 2, level - 0.018, step - 0.038, 0.11, lip - inner);
+        soffit(centre, (lip + inner) / 2, step, lip - inner);
       }
     }
     // Close the four outside corners beneath the wraparound gallery.
@@ -332,36 +353,63 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         const u = side * (beam + span / 2);
         box(stone, u, back + 0.16, level - 0.15, span, 0.3, 0.32);
         for (const t of [0.25, 0.75]) {
-          box(shade, u, lip - t * (depth - 0.32), level - 0.018,
-            span - 0.038, 0.11, (depth - 0.32) / 2 - 0.038);
+          soffit(u, lip - t * (depth - 0.32), span, (depth - 0.32) / 2);
         }
       }
     }
-    // Return the facing over the ends of the short slabs at the corners.
-    const left = bays === 7 ? start - 0.12 : -half + (turn === 0 ? -pool : -front);
-    const right = bays === 7 ? stop + 0.12 : half - (turn === 0 ? -front : -pool);
-    box(trim, (left + right) / 2, face + 0.054, gallery - 0.085, right - left, 0.087, 0.19);
+    // The gallery turns on the intersection of the two fascia planes.
+    // The plaza side projects farther than the stage side.
+    const left = bays === 7 ? start : -half - (turn === 0 ? pool : front);
+    const right = bays === 7 ? stop : half + (turn === 0 ? front : pool);
+    const centre = (left + right) / 2, run = right - left;
+    const [cx, cz] = at(centre, face);
+    // Fold the outer edge down over a recessed bed. Mitre both ends of
+    // the full-length flashing so the overhang continues around the turn.
+    const wrap = (batch, profile) => {
+      const strip = casting(profile, 0.003);
+      mitre(strip, -1);
+      mitre(strip, 1);
+      batch.add(strip, cx, 0, cz, turn);
+    };
+    wrap(trim, [
+      [gallery - 0.1, run, 0.044, 0, 0.151],
+      [gallery - 0.054, run, 0.048, 0, 0.157],
+      [gallery - 0.038, run, 0.3, 0, 0.031],
+      [gallery + 0.012, run, 0.3, 0, 0.031],
+    ]);
+    wrap(frames, [
+      [gallery - 0.15, run, 0.16, 0, 0.03],
+      [gallery - 0.04, run, 0.16, 0, 0.03],
+    ]);
     for (let j = 0; j <= bays + 1; j++) {
       const lo = j ? bearing(j - 1) : left, hi = j > bays ? right : bearing(j);
-      const width = hi - lo;
-      const [px, pz] = at((lo + hi) / 2, face);
-      const fascia = casting([
-        [level, width - 0.07, 0.36, 0, -0.23],
-        [level + 0.16, width - 0.034, 0.57, 0, -0.16],
-        [gallery - 0.14, width - 0.034, 0.57, 0, -0.16],
-        [gallery - 0.075, width - 0.042, 0.41, 0, -0.11],
-      ], 0.016, [0.36, 0.77, 0.87, 0.46]);
-      // Match the horizontal pours along the roof beam.
-      const uv = fascia.attributes.uv;
-      for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getY(k) * 2, uv.getX(k) / 2);
-      // The continuous balcony reads as pale aggregate between
-      // the warmer piers. Cool the shadow beneath its projecting lip.
-      const tint = fascia.attributes.color;
-      for (let k = 0; k < tint.count; k++) {
-        const t = tint.getX(k);
-        tint.setXYZ(k, t * 0.91, t, t * 1.14);
+      const corner = j === 0 ? -1 : j > bays ? 1 : 0;
+      // A narrow transverse joint divides the long casts. Leave the
+      // shorter returns whole from the last bearing to the corner.
+      const count = !corner && hi - lo > 5 ? 2 : 1;
+      const step = (hi - lo) / count;
+      const width = step - (corner ? 0 : 0.022);
+      for (let i = 0; i < count; i++) {
+        const [px, pz] = at(lo + (i + 0.5) * step, face);
+        const fascia = casting([
+          [level, width, 0.48, 0, -0.19],
+          [level + 0.069, width, 0.57, 0, -0.16],
+          [level + 0.17, width, 0.57, 0, -0.16],
+          [gallery - 0.23, width, 0.57, 0, -0.16],
+          [gallery - 0.145, width, 0.57, 0, -0.16],
+          [gallery - 0.116, width, 0.52, 0, -0.17],
+        ], corner ? 0.004 : 0.012, [0.28, 0.64, 0.76, 0.83, 0.64, 0.34]);
+        mitre(fascia, corner);
+        // Match the roof's horizontal board marks. Cool the concrete
+        // under the projecting edge against the warmer pier faces.
+        const { uv, color } = fascia.attributes;
+        for (let k = 0; k < uv.count; k++) {
+          uv.setXY(k, uv.getY(k) * 2, uv.getX(k) / 2);
+          const t = color.getX(k);
+          color.setXYZ(k, t * 0.91, t, t * 1.14);
+        }
+        concrete.add(fascia, px, 0, pz, turn);
       }
-      concrete.add(fascia, px, 0, pz, turn);
     }
   }
   elevation(0, w, d, 9);
