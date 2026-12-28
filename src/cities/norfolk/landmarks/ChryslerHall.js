@@ -252,9 +252,23 @@ function cladding({ panels, cuts, group }) {
   group.add(screens.mesh(hallScreenStone(), 'Upper hall cladding'));
 }
 
+// A spun rim and a slotted face sit just proud of the ticket glass.
+function speakingPort({ frames, mullions }, x, y, z, turn) {
+  const c = Math.cos(turn), s = Math.sin(turn);
+  const disc = (batch, radius, d) => batch.add(
+    new THREE.CylinderGeometry(radius, radius, 0.027, 20).rotateX(Math.PI / 2),
+    x + d * s, y, z + d * c, turn);
+  disc(frames, 0.111, 0.018);
+  disc(mullions, 0.093, 0.044);
+  for (let i = -2; i <= 2; i++) {
+    frames.box(0.122 - 0.012 * i * i, 0.012, 0.008, x + 0.06 * s, y + i * 0.023 - 0.006, z + 0.06 * c, turn);
+  }
+}
+
 // The pool and Charlotte counters have three narrow, individually
 // shelved windows. Measure depth out from the door line on each front.
-function ticketOffice({ panels, trim, cuts }, { doors, frames, light, mullions }, x, z, turn, width) {
+function ticketOffice({ panels, trim, cuts }, facade, x, z, turn, width) {
+  const { doors, frames, light, mullions } = facade;
   const c = Math.cos(turn), s = Math.sin(turn);
   const place = (parts, shape, u, y, v) =>
     parts.add(shape, x + u * c + v * s, FLOOR + y, z - u * s + v * c, turn);
@@ -303,15 +317,7 @@ function ticketOffice({ panels, trim, cuts }, { doors, frames, light, mullions }
     box(frames, u, depth - 0.016, 0.37, 0.231, sill + 0.046, 0.008);
     box(frames, u, pane, slot - 0.084, 0.144, sill + 0.125, 0.061);
 
-    // Through-glass speaking port with a spun rim and a slotted face.
-    const y = sill + 0.5;
-    const disc = (batch, radius, v) => place(batch,
-      new THREE.CylinderGeometry(radius, radius, 0.027, 20).rotateX(Math.PI / 2), u, y, pane + v);
-    disc(frames, 0.111, 0.018);
-    disc(mullions, 0.093, 0.044);
-    for (let i = -2; i <= 2; i++) {
-      box(frames, u, pane + 0.06, 0.122 - 0.012 * i * i, 0.008, y + i * 0.023 - 0.006, 0.012);
-    }
+    speakingPort(facade, x + u * c + pane * s, FLOOR + sill + 0.5, z - u * s + pane * c, turn);
   }
 }
 
@@ -387,6 +393,44 @@ function stageWall({ panels, trim, cuts }, frames, wall, z, depth, bay) {
   }
 }
 
+// Follow the rising underside of the bow. Each soffit panel spans two
+// chords of the fascia, with the dark backing showing at the joints.
+function eastSoffit({ shade, trim }, { frames, mullions, light }, edge, z, width, stations, back, front) {
+  const pitch = width / stations;
+  const run = u => front(u) - 0.42 - back;
+  const level = t => STREET + 2.7 + 0.22 * t;
+  for (let i = 1; i < stations; i += 2) {
+    const offset = i - stations / 2, mid = offset * pitch;
+    for (let j = 0; j < 3; j++) {
+      const g = new THREE.BoxGeometry(1, 1, 1, 1, 1, 2);
+      const p = g.attributes.position;
+      for (let k = 0; k < p.count; k++) {
+        const u = mid + p.getZ(k) * (2 * pitch - 0.024);
+        const t = (j + 0.5 + p.getX(k) * (1 - 0.072 / run(u))) / 3;
+        p.setXYZ(k, back + t * run(u), level(t) + p.getY(k) * 0.03 - 0.01, u);
+      }
+      g.computeVertexNormals();
+      shade.add(g, edge, 0, z);
+    }
+    // Return the fascia joints to the shadow line above the light strip.
+    if (i > 1) {
+      const u = mid - pitch;
+      trim.box(0.022, 0.34, 0.02, edge + front(u) - 0.053, STREET + 3.05, z + u);
+    }
+    // Set the bezels into alternating panels. The inner row is confined
+    // to the deeper part of the canopy above the paired entrance doors.
+    if (i === 1 || i === stations - 1 || Math.abs(offset) % 4 !== 1) continue;
+    for (const t of Math.abs(mid) < 4 ? [0.5, 5 / 6] : [0.5]) {
+      const x = edge + back + t * run(mid), y = level(t);
+      const disc = (batch, r, h, d) =>
+        batch.add(new THREE.CylinderGeometry(r, r, h, 16), x, y - d, z + mid);
+      disc(frames, 0.164, 0.047, 0.031);
+      disc(mullions, 0.137, 0.013, 0.057);
+      disc(light, 0.105, 0.008, 0.065);
+    }
+  }
+}
+
 // Saint Pauls faces the travertine screen and the lower-level Little
 // Hall entrance. Keep the bronze doors and ticket windows behind the
 // established edge of the podium. Only the overhead hood projects.
@@ -417,7 +461,7 @@ function eastFront(structure, facade, edge, wall, z, depth, bay) {
       }
     }
   }
-  const { frames, doors, light } = facade;
+  const { frames, doors, light, mullions } = facade;
   const band = (parts, u, w, base, h, x, d) => parts.box(d, h, w, edge + x, STREET + base, z + u);
   band(shade, 0, width, 0, 2.7, -0.97, 0.32);
   band(trim, 0, width, 0, 0.08, -0.35, 0.85);
@@ -432,7 +476,13 @@ function eastFront(structure, facade, edge, wall, z, depth, bay) {
     doors.add(new THREE.PlaneGeometry(length, 2.14), edge - 0.31, STREET + 1.36, at, turn);
     frames.box(length, 0.21, 0.13, edge - 0.31, STREET + 0.08, at, turn);
     frames.box(length, 0.27, 0.13, edge - 0.31, STREET + 2.43, at, turn);
+    // Continue the brushed caps around the two folded side lights.
+    for (const y of [0.29, 2.39]) {
+      mullions.box(length, 0.04, 0.041, edge - 0.31 + 0.052 * Math.sin(turn),
+        STREET + y, at + 0.052 * Math.cos(turn), turn);
+    }
     band(frames, dir * inside, 0.12, 0.08, 2.62, -0.04, 0.19);
+    band(frames, dir * 2.76, 0.115, 0.08, 2.62, -0.62, 0.17);
     for (const side of [-1, 1]) {
       band(panels, dir * bay + side * (2.07 + jamb / 2), jamb, 0, 2.7, -0.41, 0.83);
     }
@@ -442,14 +492,33 @@ function eastFront(structure, facade, edge, wall, z, depth, bay) {
       const u = dir * bay + offset;
       band(frames, u, 1.38, 0.97, 1.44, -0.36, 0.1);
       doors.add(new THREE.PlaneGeometry(1.09, 1.31), edge - 0.28, STREET + 1.71, z + u, Math.PI / 2);
+      // Deep bronze liners, a recessed task light and a separate
+      // transaction tray on each third of the continuous stone sill.
+      for (const sign of [-1, 1]) {
+        band(frames, u + sign * 0.566, 0.06, 1.07, 1.34, -0.205, 0.23);
+        band(mullions, u + sign * 0.53, 0.018, 1.07, 1.28, -0.213, 0.14);
+      }
+      band(frames, u, 1.1, 2.33, 0.08, -0.199, 0.236);
+      band(light, u, 0.79, 2.318, 0.012, -0.168, 0.041);
+      band(frames, u, 1.17, 1.07, 0.036, -0.051, 0.478);
+      band(mullions, u, 0.51, 1.106, 0.012, -0.054, 0.384);
+      band(frames, u, 0.45, 1.118, 0.007, -0.061, 0.297);
+      band(frames, u, 1.094, 1.18, 0.053, -0.247, 0.105);
+      speakingPort(facade, edge - 0.28, STREET + 1.61, z + u, Math.PI / 2);
     }
     band(caps, dir * bay, 4.56, 0.93, 0.14, -0.11, 0.6);
+    band(trim, dir * bay, 4.14, 0.045, 0.115, 0.018, 0.034);
+    for (const side of [-1, 1]) band(trim, dir * bay + side * 0.69, 0.018, 0.16, 0.77, 0.008, 0.018);
   }
   for (let j = -2; j < 2; j++) {
-    const u = (j + 0.5) * 1.38;
+    const u = (j + 0.5) * 1.38, side = j % 2 ? -1 : 1;
     band(frames, u, 1.38, 0.08, 2.62, -0.7, 0.12);
     doors.add(new THREE.PlaneGeometry(1.27, 2.14), edge - 0.62, STREET + 1.36, z + u, Math.PI / 2);
-    band(light, u + (j % 2 ? -0.53 : 0.53), 0.036, 0.91, 0.72, -0.54, 0.11);
+    facade.bowedPull(edge - 0.62, STREET + 0.08, z + u + side * (0.69 - 0.139), Math.PI / 2, side);
+    band(trim, u, 1.31, 0.104, 0.186, -0.612, 0.073);
+    for (const y of [0.29, 2.39]) band(mullions, u, 1.32, y, 0.04, -0.593, 0.082);
+    band(frames, u - side * 0.615, 0.052, 0.33, 2.06, -0.598, 0.071);
+    band(frames, u - side * 0.36, 0.45, 2.45, 0.099, -0.57, 0.166);
   }
   // Turn the arch of the high roof into a shallow bow over the lower
   // entrance. The cantilever is deepest on the centre door axis. Its
@@ -483,6 +552,7 @@ function eastFront(structure, facade, edge, wall, z, depth, bay) {
   course(light, 2.907, 2.925, 0.33, 0.082);
   course(panels, 3.05, 3.39, 0.055, 0);
   course(caps, 3.39, 3.48, 0, rim);
+  eastSoffit(structure, facade, edge, z, width, stations, back, projection);
   for (const dir of [-1, 1]) {
     // Mitre the side return to the inner edge of the bowed cap.
     const g = new THREE.BoxGeometry(1, 0.09, rim);

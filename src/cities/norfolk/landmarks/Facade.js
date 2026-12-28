@@ -12,6 +12,23 @@ export class Facade {
   mullions = new Parts();
   light = new Parts();
 
+  // The same bowed tube returns through two round escutcheons on
+  // both levels of the Hall. The local X axis runs along the glass.
+  bowedPull(x, base, z, turn, side) {
+    const handle = (parts, shape, h) =>
+      parts.add(shape, x, base + h, z, turn);
+    const path = new THREE.CatmullRomCurve3([
+      [0, -0.55, 0.046], [0, -0.55, 0.129], [0.1, -0.418, 0.185],
+      [0.176, 0, 0.195], [0.1, 0.418, 0.185], [0, 0.55, 0.129], [0, 0.55, 0.046],
+    ].map(([u, h, d]) => new THREE.Vector3(side * u, h, d)));
+    handle(this.mullions, new THREE.TubeGeometry(path, 18, 0.027, 8), 1.32);
+    for (const h of [0.77, 1.87]) {
+      handle(this.frames, new THREE.CylinderGeometry(0.078, 0.078, 0.084, 12).rotateX(Math.PI / 2), h);
+      handle(this.mullions, new THREE.CylinderGeometry(0.055, 0.055, 0.028, 12)
+        .rotateX(Math.PI / 2).translate(0, 0, 0.048), h);
+    }
+  }
+
   // Chrysler Hall's tall panes start at the gallery beam. The street
   // doors use clear glass and sit behind the fixed side lights.
   run(x, base, z, turn, width, height, bays, gallery, opening, projection = 0) {
@@ -108,21 +125,8 @@ export class Facade {
         box(this.frames, edge, 0, -back, 0.14, soffit, 0.19);
         clear(leaf, -back, door, head);
         box(this.frames, leaf, 0.04, -back, door, 0.22, 0.15);
-        // A pair of bowed pulls on the meeting stiles. Each tube
-        // bends back through two round escutcheons on the glass.
         const pull = mid + side * 0.139;
-        const handle = (parts, shape, h) =>
-          parts.add(shape, x + pull * c - back * s, base + h, z - pull * s - back * c, turn);
-        const path = new THREE.CatmullRomCurve3([
-          [0, -0.55, 0.046], [0, -0.55, 0.129], [0.1, -0.418, 0.185],
-          [0.176, 0, 0.195], [0.1, 0.418, 0.185], [0, 0.55, 0.129], [0, 0.55, 0.046],
-        ].map(([u, h, d]) => new THREE.Vector3(side * u, h, d)));
-        handle(this.mullions, new THREE.TubeGeometry(path, 18, 0.027, 8), 1.32);
-        for (const h of [0.77, 1.87]) {
-          handle(this.frames, new THREE.CylinderGeometry(0.078, 0.078, 0.084, 12).rotateX(Math.PI / 2), h);
-          handle(this.mullions, new THREE.CylinderGeometry(0.055, 0.055, 0.028, 12)
-            .rotateX(Math.PI / 2).translate(0, 0, 0.048), h);
-        }
+        this.bowedPull(x + pull * c - back * s, base, z - pull * s - back * c, turn, side);
         // Fold the lower rail up over the foot of each glass leaf.
         box(this.bands, leaf, 0.085, 0.087 - back, door - 0.085, 0.248, 0.03);
         box(this.frames, leaf, 0.333, 0.078 - back, door - 0.06, 0.034, 0.061);
