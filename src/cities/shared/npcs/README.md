@@ -85,6 +85,16 @@ Where there isn't room for two (`Crowd.js`):
   it's given up all the same (`WAIT_LONG`). (There was one count of twelve seconds for the lot,
   and it was up as the last of them came out: the one who'd stood for them all turned back with
   the way clear a step later.)
+  And nobody waits for someone who is standing for somebody else. With neither in the gap yet,
+  a person who has stopped at its far mouth for people on their way isn't coming through until
+  they're by, so whoever comes up to the near mouth meanwhile goes through with them, first by
+  number or not (`held`, in `_mind`; who a wait is for is `dueFor` on the person). (Made to wait,
+  they stood at the near mouth in the way of the very people the other was standing for, who
+  stopped behind them, went by shoulder first or turned back; and after twelve seconds of the
+  other standing still they gave the wait up, a few seconds before the way cleared.) It's for
+  somebody else that counts: between two alone, the one who has stopped for the other is waited
+  for as before. (Each going by the other's stand of a frame ago, both set off at once, and out
+  of a pocket between two narrow places they met in the next one.)
   And a wait is a wait, wherever across the path the two of them are. Someone 2.5 m to one side or
   more is on another path beside this one, and nobody to wait for: but nobody on a person's own
   way is that, or coming round a bend in it (`_onWay`). How far to one side is by how far across
