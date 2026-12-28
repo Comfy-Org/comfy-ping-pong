@@ -2380,6 +2380,57 @@ test('a bus’s rear plate stands on the face of its rear bumper: all of it is s
   }
 });
 
+// (From far off a wheel is a drum with a light disc for its face, and the disc stood 4 mm off the side of the drum. The depth
+// buffer's steps are 8 mm at 80 m, where a vehicle is first drawn that way, 12 mm at 100 m and 48 mm at 200 m: the dark tyre
+// came through the light face in streaks, on every kind.)
+test('from far off a wheel’s face stands 50 mm off the side of its tyre, on every kind: more than the depth buffer’s step, all over the face', () => {
+  const ray = new Raycaster(), light = '#7d8185', rubber = '#151515';
+  const same = (hit, color) => {
+    const c = hit.object.geometry.attributes.color, want = new Color(color), i = hit.face.a;
+    return Math.abs(c.getX(i) - want.r) < 1e-3 && Math.abs(c.getY(i) - want.g) < 1e-3 && Math.abs(c.getZ(i) - want.b) < 1e-3;
+  };
+  for (const kind of CAR_KINDS) {
+    const k = KINDS[kind], car = makeCar(0, { kind });
+    car.obj.updateMatrixWorld(true);
+    const hull = drawn(car, 2).find((mesh) => mesh.name === 'hull');
+    // The faces, by their colour: one to a wheel, and one to a pair of wheels.
+    const faces = [];
+    for (const p of tinted(hull, light)) {
+      let face = faces.find((f) => Math.sign(f[0].x) === Math.sign(p.x) && Math.abs(f[0].z - p.z) < 0.8);
+      if (!face) faces.push(face = []);
+      face.push(p);
+    }
+    assert.equal(faces.length, 4, kind);
+    const tyres = tinted(hull, rubber);
+    for (const corners of faces) {
+      const side = Math.sign(corners[0].x), box = new Box3().setFromPoints(corners), mid = box.getCenter(new Vector3()), at = `${kind}, the wheel at ${mid.x.toFixed(2)}, ${mid.z.toFixed(2)}`;
+      // The face is the flat disc it was, on the axle and 62% of the tyre's radius, and the tyre is the drum it was: its side is
+      // flat, and its tread is as far out as the middle of its side. (Dished in under the face, the side lets the arch be seen
+      // where it runs through the tyre's rim.)
+      const radius = Math.max(...corners.map((p) => Math.hypot(p.y - mid.y, p.z - mid.z)));
+      assert.ok(box.max.x - box.min.x < 1e-6 && Math.abs(mid.y - k.r) < 1e-4 && Math.abs(radius - k.r * 0.62) < 1e-4, `${at}: a face of radius ${radius.toFixed(4)} at ${mid.y.toFixed(4)} up`);
+      const tread = Math.max(...tyres.filter((p) => p.x * side > 0 && Math.hypot(p.y - mid.y, p.z - mid.z) < k.r + 1e-3).map((p) => p.x * side));
+      assert.ok(Math.abs(mid.x * side - tread - 0.05) < 1e-4, `${at}: the face is ${((mid.x * side - tread) * 1000).toFixed(2)} mm out from the tyre's tread`);
+      // From the side the face is what is seen all over it, from its middle to its rim, and the side of the tyre is next: more
+      // than 45 mm behind, as a far pane of glass is off its panel, and no more than it needs. (The face has ten sides: 7 degrees
+      // on, no place is on a spoke.)
+      let places = 0;
+      for (const out of [0.1, 0.3, 0.5, 0.7, 0.85, 0.93]) for (let turn = 7; turn < 360; turn += 18) {
+        const a = out * radius * Math.cos(turn * Math.PI / 180), b = out * radius * Math.sin(turn * Math.PI / 180);
+        ray.set(new Vector3(side * (k.W / 2 + 1), mid.y + b, mid.z + a), new Vector3(-side, 0, 0));
+        ray.far = 1.6;
+        const [first, next] = ray.intersectObject(hull, false), where = `${at}, ${a.toFixed(3)} along and ${b.toFixed(3)} up`;
+        assert.ok(first && same(first, light), `${where}: the face is not the first thing seen`);
+        assert.ok(next && same(next, rubber), `${where}: the tyre is not what is behind the face`);
+        const gap = next.distance - first.distance;
+        assert.ok(gap > 0.045 && gap < 0.06, `${where}: the tyre is ${(gap * 1000).toFixed(2)} mm behind the face`);
+        places++;
+      }
+      assert.equal(places, 120, at);
+    }
+  }
+});
+
 // ------------------------------------------------------------------ whoever is driving
 
 /** The corners of a driven vehicle's figure: what its trim draws that the same trim with nobody in it does not. */
