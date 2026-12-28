@@ -16,6 +16,7 @@ import { bankStreet } from './BankStreet.js';
 import { collegeLaneId, eastWilsonId, granbyStreet, granbyDrive, hotelLaneId, madisonId, wilsonId } from './GranbyStreet.js';
 import { kindredStreet, poseyLane } from './KindredStreet.js';
 import { poseyCourts } from './PoseyLane.js';
+import { boushGardens } from './props/BoushGardens.js';
 import { boushStreet, harbourDrive, bankLanes, exchangeLanes, greensLanes, mewsLanes, studioApproach, yorkAisle, yorkLoadingLane } from './BoushStreet.js';
 import { GREEN, garageLane, greenCrossing, greenPaths, greenStreets, greenTerrace } from './MacArthurGreen.js';
 import { plazaApproach, plazaFork } from './PlazaApproach.js';
@@ -437,6 +438,7 @@ export class Ground {
     edgePlates.push(...eastWalks(plan, avenues, mass, shrubs, shadows, crossings.drains));
     youngWalks(plan, avenues, mass, turf);
     boushStreet(plan.roads, avenues, kerbs, roadway, mass, shadows, turf);
+    edgePlates.push(...boushGardens(avenues, mass, turf, shrubs, shadows));
     granbyStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
     const granby = granbyWalk(plan.roads, avenues, shadows);
     this.colliders.push(...granby.colliders);

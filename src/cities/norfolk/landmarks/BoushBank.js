@@ -36,6 +36,13 @@ function screen(glass, f, l, r, bottom, head, n, depth, transoms = [], door = fa
     if (leaf) {
       band(x, x + dx, 0, 2.4, depth + 0.16, bronze, depth);
       band(x + 0.04, x + dx - 0.04, 0.04, 0.24, depth + 0.18, FRONTAGE.hotelGlass[1], depth + 0.15);
+      const pull = j === 2 ? x + dx - 0.146 : x + 0.146;
+      band(pull - 0.021, pull + 0.021, 0.81, 1.58, depth + 0.292, FRONTAGE.shop, depth + 0.254);
+      for (const y of [0.86, 1.49]) {
+        band(pull - 0.03, pull + 0.03, y, y + 0.041, depth + 0.261, bronze, depth + 0.156);
+      }
+      band(x + 0.02, x + dx - 0.02, 2.32, 2.39, depth + 0.21, bronze, depth + 0.16);
+      band(x, x + dx, 0, 0.041, depth + 0.28, FRONTAGE.silver, depth);
     }
     if (j) band(x - 0.033, x + 0.033, bottom, head, depth + 0.115, bronze, depth);
     for (let k = 1; k < levels.length; k++) {
@@ -56,10 +63,32 @@ function portico(mass, decks, ring) {
   const { band, rect, length: w } = face(mass, ring[12], ring[0]);
   const front = 1.89, back = -5.04;
   band(0, w, 3.16, 3.33, front, cornice, back);
-  band(0, w, 3.33, 4.34, front, FRONTAGE.hotelGlass[1], back);
+  // Fold the bronze panels over both exposed ends of the canopy.
+  // Keep the narrow shadow joints in line with the soffit trays.
+  band(0, w, 3.33, 4.34, front, bronze, back);
+  const skin = FRONTAGE.hotelGlass[1];
+  const beams = [0.29, 3.4, 6.37, w - 0.29];
+  for (let i = 1; i < beams.length; i++) {
+    const a = beams[i - 1], b = beams[i], mid = (a + b) / 2;
+    const l = i === 1 ? 0 : a, r = i === 3 ? w : b;
+    for (const [u, v] of [[l, mid], [mid, r]]) {
+      band(u + 0.011, v - 0.011, 3.38, 4.3, front + 0.036, skin, front);
+    }
+    for (let j = 0; j < 4; j++) {
+      const d = front - 0.42 - j * 1.62;
+      band(a + 0.11, b - 0.11, 3.111, 3.16, d - 0.012, precast, d - 1.608);
+      if (j % 2) continue;
+      band(mid - 0.48, mid + 0.48, 3.066, 3.111, d - 0.68, bronze, d - 0.94);
+      band(mid - 0.43, mid + 0.43, 3.054, 3.066, d - 0.716, FRONTAGE.lintel, d - 0.904);
+    }
+  }
+  for (let i = 0; i < 4; i++) {
+    const d = back + i * (front - back) / 4;
+    for (const x of [-0.036, w]) band(x, x + 0.036, 3.38, 4.3, d + (front - back) / 4 - 0.011, skin, d + 0.011);
+  }
   band(-0.07, w + 0.07, 4.34, 4.43, front + 0.07, bronze, back - 0.07);
   roofSheets(decks, rect(0, w, front, back), 4.45, 0, 0.92);
-  for (const x of [0.29, 3.4, 6.37, w - 0.29]) {
+  for (const x of beams) {
     band(x - 0.095, x + 0.095, 2.96, 3.16, front - 0.16, bronze, back);
   }
   band(0.13, w - 0.13, 2.92, 3.16, front - 0.22, bronze, front - 0.42);
