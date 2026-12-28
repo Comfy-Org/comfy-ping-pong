@@ -1004,7 +1004,11 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         vec2 hit = vec2(west ? pane.z : pane.x, pane.y) + slope * (eave - row.y);
         float t = clamp((hit.y - hall.z) / (hall.w - hall.z), 0.0, 1.0);
         vec3 size = mix(shoulder, head, t);
-        float radius = 0.5 * (size.x + abs(slope.x) * size.y) - size.z * min(1.0, abs(slope.x));
+        // Match the bevelled lower pours and the round head of the
+        // pier, including its depth in views along the colonnade.
+        float bevel = 0.5 * (size.x + abs(slope.x) * size.y) - size.z * min(1.0, abs(slope.x));
+        float oval = 0.5 * length(vec2(size.x, slope.x * size.y));
+        float radius = mix(bevel, oval, smoothstep(1.0 / 3.0, 1.0, t));
         float offset = (fract(hit.x / row.z) - 0.5) * row.z;
         float edge = abs(offset) - radius;
         float blur = clamp(fwidth(hit.x), 0.045, 0.28);
@@ -1022,8 +1026,8 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         // Broad sky reflections on the upper glass, falling away at
         // the reflected roof edge. The gallery stays visible below.
         float grazing = 1.0 - clamp(forward, 0.0, 1.0);
-        outgoingLight *= mix(vec3(0.3, 0.37, 0.36), vec3(0.42, 0.63, 0.67), sky);
-        outgoingLight += vec3(0.012, 0.032, 0.046) * sky * (1.0 + grazing);
+        outgoingLight *= mix(vec3(0.26, 0.28, 0.32), vec3(0.39, 0.53, 0.72), sky);
+        outgoingLight += vec3(0.014, 0.027, 0.051) * sky * (1.0 + grazing);
         // Smoked side lights pick up a warmer cast from the
         // stone under the shallower eaves along the street.
         if (!west) outgoingLight *= vec3(1.48, 0.84, 0.9);
@@ -1033,8 +1037,8 @@ function pierReflections(surface, { x, z, level, top, shoulder, head, west, side
         outgoingLight *= (1.0 - 0.81 * ceiling) * mix(0.34, 0.82, reveal) * mix(0.58, 1.0, sill);
         // The central panes pick up warm light from the curved wall.
         // The bronze reads almost opaque along the two side walks.
-        diffuseColor.a = mix(0.985, west ? 0.83 : 0.89, reveal * forward * forward);
-        vec3 stone = vec3(0.032, 0.029, 0.026) * (1.0 + 1.4 * smoothstep(-0.26, 0.0, edge));
+        diffuseColor.a = mix(0.985, west ? 0.885 : 0.91, reveal * forward * forward);
+        vec3 stone = vec3(0.014, 0.012, 0.01) * (1.0 + 2.4 * smoothstep(-0.26, 0.0, edge));
         outgoingLight = mix(outgoingLight, stone, mask * 0.8);
       #endif
     `);
