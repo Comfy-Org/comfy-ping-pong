@@ -894,6 +894,7 @@ function inlet() {
 }
 
 const fullRadius = 0.73, narrowRadius = 0.39, flushRadius = 0.48;
+const compactFoot = 0.319;
 const ironRadius = fullRadius - 0.105, openRim = flushRadius - 0.086;
 
 // A radial brick course between the cast stone and the turf on broad
@@ -1048,8 +1049,23 @@ function guard(radius, upright = true) {
       p.setZ(j, p.getZ(j) + [0.279, 0.256, 0.274, 0.294][k]);
     }
     stave.computeVertexNormals();
-    // Only the full grates have room for an external anchor pad.
-    if (!compact) {
+    if (compact) {
+      // A short gusset transfers the load into the wide spoke.
+      // Tuck the octagonal pad and its bolt inside the outer lip.
+      const pad = new THREE.CylinderGeometry(0.042, 0.051, 0.027, 8)
+        .scale(0.81, 1, 1).translate(0, 0.0345, compactFoot);
+      parts.push([pad.rotateY(angle), windows[1]]);
+      const rib = new THREE.CylinderGeometry(0.022, 0.042, 0.116, 4, 1, true)
+        .rotateY(Math.PI / 4);
+      const pos = rib.attributes.position;
+      for (let k = 0; k < pos.count; k++) {
+        const t = pos.getY(k) / 0.116 + 0.5;
+        pos.setZ(k, pos.getZ(k) + 0.297 - 0.03 * t);
+      }
+      rib.computeVertexNormals();
+      parts.push([rib.translate(0, 0.105, 0).rotateY(angle), slate]);
+      fastener(angle, 0.338, 0.049);
+    } else {
       const pad = new THREE.CylinderGeometry(0.058, 0.068, 0.03, 6)
         .scale(0.81, 1, 1.12).translate(0, 0.039, 0.312);
       parts.push([pad.rotateY(angle), windows[2]]);
@@ -1298,27 +1314,31 @@ export function buildSidewalkDetails({ runs, wells, narrow, flush, wellBorders, 
     }
   }
   const rimShade = r => [[feet(r - 0.023, 0), 0], [feet(r, 0), 0.62], [feet(r + 0.053, 0), 0]];
-  const reveal = rimShade(ironRadius), openReveal = rimShade(openRim);
+  const reveal = rimShade(ironRadius), compactReveal = rimShade(narrowRadius), openReveal = rimShade(openRim);
   const flutes = [];
-  // Follow the hexagonal anchor pads with eight short, feathered
+  // Follow the anchor pads with eight short, feathered
   // shadows. The high points reach the rib tops but stay below the bolts.
   const shoe = [[sill(0.041, 0.054, 0.016), 0.58], [sill(0.059, 0.076, 0.024), 0.33],
     [sill(0.086, 0.115, 0.032), 0]];
+  const shortShoe = [[sill(0.029, 0.037, 0.015), 0.59], [sill(0.055, 0.064, 0.026), 0]];
   for (const [sites, radius] of [[wells, fullRadius], [narrow, narrowRadius], [flush, flushRadius]]) {
     // Carry the shadow past the end of each bolted toe. The open
     // grilles have just the short reveal around their root ring.
-    const toe = sites === wells ? 0.084 : 0.018;
+    const toe = sites === wells ? 0.084 : 0.054;
     const shade = sites === flush
       ? [[feet(0.25, 0), 0], [feet(0.264, 0), 0.57], [feet(0.306, 0), 0]]
       : [[feet(0.294, toe), 0.68], [feet(0.317, toe), 0.33], [feet(0.368, toe), 0]];
     for (const [x, z, turn] of sites) {
       if (sites !== flush && Math.abs(x) < 300) flutes.push([x, z, turn]);
       if (sites === flush) shadows.patch(x, STREET, z, turn, openReveal, 0.025);
-      if (sites === wells) {
-        shadows.patch(x, STREET, z, turn, reveal, 0.025);
+      else {
+        const compact = sites === narrow, r = compact ? compactFoot : 0.322;
+        // The compact rim meets the paving directly. The full grate
+        // seats on a raised stone ring, so its crease sits higher.
+        shadows.patch(x, STREET, z, turn, compact ? compactReveal : reveal, compact ? 0.002 : 0.025);
         for (let i = 0; i < 8; i++) {
           const a = turn + i * Math.PI / 4;
-          shadows.patch(x + 0.322 * Math.sin(a), STREET, z + 0.322 * Math.cos(a), a, shoe, 0.028);
+          shadows.patch(x + r * Math.sin(a), STREET, z + r * Math.cos(a), a, compact ? shortShoe : shoe, 0.028);
         }
       }
       shadows.patch(x, STREET, z, turn, shade, 0.03);
