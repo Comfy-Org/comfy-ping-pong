@@ -430,6 +430,31 @@ function gateStud(w,finish,u,y,d,r=.012){
   for(let i=0;i<6;i++)w.batch.triangle(finish,p(i),p(i+1),w.point(u,y,d+.007));
 }
 
+// A draw rod from the bottom meeting corner to the upper hinge carries
+// the free end of each leaf. Work in metres along and across the rod so
+// the open turnbuckle stays the same size on either hand.
+function gateBrace(w,x,side,gap,trim,iron,zinc) {
+  const rise=2.02-.258, run=gap-.15-.08, length=Math.hypot(run,rise);
+  const axis={point:(d,offset,depth)=>w.point(x+side*(.08+(run*d-rise*offset)/length),
+    .258+(rise*d+run*offset)/length,depth-.121)};
+  const hex=(a,b,r,finish)=>{
+    const section=Array.from({length:6},(_,i)=>[r*Math.cos(i*Math.PI/3),r*Math.sin(i*Math.PI/3)]);
+    corniceMoulding(w.batch,axis,[[a,0],[b,0]],section,Array(6).fill(finish));
+  };
+  const mid=.30*length;
+  hex(0,mid-.054,.0065,trim);
+  hex(mid+.054,length,.0065,trim);
+  for(const dir of [-1,1]){
+    const end=mid+dir*.078;
+    hex(end-dir*.012,end+dir*.012,.021,iron);
+    hex(end+dir*.012,end+dir*.032,.012,zinc);
+    beam(w.batch,trim,axis.point(mid-.078,dir*.016,0),axis.point(mid+.078,dir*.016,0),.009);
+  }
+  const u=x+side*.08;
+  w.box(iron,u-.033,u+.033,.233,.283,-.158,-.108);
+  gateStud(w,zinc,u,.258,-.108,.013);
+}
+
 function freightGate(w,solid,x,gap,trim,iron,dark) {
   const zinc=solid('#c7d3da',.48);
   zinc.emissive.set('#424e59');
@@ -493,6 +518,10 @@ function freightGate(w,solid,x,gap,trim,iron,dark) {
     float hinges=min(abs(y-.37),min(abs(y-1.06),abs(y-2.02)));
     float strap=max(hinges-.03,gateHalf-.19-abs(u));
     float latch=max(abs(y-1.064)-.078,abs(u)-.134);
+    float brace=abs(abs(u)-.08-(gateHalf-.23)*(y-.258)/1.762);
+    float rod=1.-smoothstep(.004,.037,brace);
+    float bolt=max(abs(u+.034)-.016,abs(y-.288)-.206);
+    outgoingLight*=mix(.45,1.,smoothstep(0.,.052,bolt))*(1.-.38*rod);
     float clip=abs(mod(y-.258+.1545,.309)-.1545);
     float tie=max(clip-.01,min(abs(abs(u)-.052),abs(abs(u)-gateHalf+.113))-.034);
     outgoingLight*=mix(.34,1.,smoothstep(0.,.032,tie));
@@ -546,6 +575,7 @@ function freightGate(w,solid,x,gap,trim,iron,dark) {
         gateStud(w,iron,center+dir*.017,y,-.147,.006);
       }
     }
+    gateBrace(w,x,side,gap,trim,iron,zinc);
     for(const y of [.37,1.06,2.02]){
       const [u,,v]=w.point(hinge,y,-.102);
       // Separate the fixed ears from the moving strap. The barrel
@@ -591,8 +621,41 @@ function freightGate(w,solid,x,gap,trim,iron,dark) {
     turned(w.batch,zinc,px,pz,[[.084,.013],[.093,.013],[.095,0]],6);
   }
   turned(w.batch,trim,bx,bz,[[.084,.016],[.497,.016],[.497,0]],10);
-  for(const y of [.153,.395])w.box(iron,x-.061,x-.007,y,y+.035,-.142,-.075);
+  // Open sleeves around the cane bolt, with a rolled lip on each end.
+  for(const y of [.153,.395]){
+    w.box(iron,x-.058,x-.010,y,y+.035,-.162,-.118);
+    turned(w.batch,zinc,bx,bz,[[y,.018],[y,.025],[y+.005,.025],[y+.009,.022],
+      [y+.026,.022],[y+.030,.025],[y+.035,.025],[y+.035,.018]],10);
+  }
   tube(x-.125,x-.018,.48,-.10,.015,band);
+}
+
+// Sweep a bent pull through two quarter circles in plan. Both feet
+// fasten to one slat so the curtain can still roll up.
+function shutterPull(w,x,y,trim,metal,dark) {
+  const path=[];
+  for(const side of [-1,1]){
+    const leg=[[.125,-.324,0],[.125,-.28,0]];
+    for(let i=1;i<=4;i++){
+      const a=i*Math.PI/8;
+      leg.push([.095+.03*Math.cos(a),-.28+.03*Math.sin(a),a]);
+    }
+    for(const [u,d,a] of side<0 ? leg : leg.reverse()){
+      path.push(i=>{
+        const t=i*Math.PI/4,r=.014*Math.cos(t);
+        return w.point(x+side*(u+r*Math.cos(a)),y+.014*Math.sin(t),d+r*Math.sin(a));
+      });
+    }
+    const u=x+side*.125;
+    w.box(dark,u-.035,u+.035,y-.046,y+.046,-.348,-.329);
+    w.box(metal,u-.029,u+.029,y-.042,y+.042,-.33,-.319);
+    for(const h of [y-.03,y+.03])gateStud(w,trim,u,h,-.319,.009);
+  }
+  for(let j=1;j<path.length;j++){
+    const a=path[j-1],b=path[j];
+    for(let i=0;i<8;i++)
+      w.batch.quad(i<4 ? trim : metal,a(i),a(i+1),b(i+1),b(i));
+  }
 }
 
 // Return gate on the short wall facing the lower wing. Close the exposed
@@ -606,6 +669,9 @@ function returnShutter(w,solid,l,r,metal,trim,dark) {
   // The olive curtain sits behind the bright siding. Let the head
   // and the return nearest the glass wing shade the slat faces.
   const count=26,pitch=(3.36-.19)/count;
+  const pullHeight=.19+3.5*pitch, pullOffset=(r-l)/4;
+  for(const side of [-1,1])
+    shutterPull(w,(l+r)/2+side*pullOffset,pullHeight,trim,metal,dark);
   gateFinish(curtain,w,(r-l)/2,`
     float light=smoothstep(0.,.62,gateHalf+gatePos.x)*smoothstep(0.,.20,gateHalf-gatePos.x);
     light*=smoothstep(.07,.47,gatePos.y)*(1.-smoothstep(2.75,3.36,gatePos.y));
@@ -616,6 +682,12 @@ function returnShutter(w,solid,l,r,metal,trim,dark) {
     float relief=1.-smoothstep(.08,.55,fwidth(row));
     float sheen=smoothstep(.16,.82,phase)*(1.-smoothstep(.82,.96,phase));
     float tint=fract(sin(floor(row)*13.72)*193.1);
+    // Broad cast beneath the grip, tight contact at the two feet.
+    vec2 p=vec2(abs(abs(gatePos.x)-${pullOffset}),gatePos.y-${pullHeight});
+    float foot=max(abs(p.x-.125)-.033,abs(p.y)-.046);
+    float grip=length(vec2(max(0.,p.x-.12),p.y+.048));
+    float shade=min(smoothstep(0.,.041,foot),smoothstep(0.,.094,grip));
+    outgoingLight*=mix(.33,1.,shade);
     outgoingLight+=vec3(.044,.052,.059)*sheen*relief;
     outgoingLight*=mix(1.,.94+.12*tint,relief)*mix(vec3(.29,.35,.43),vec3(1.12),light);
   `);
@@ -662,6 +734,13 @@ function returnShutter(w,solid,l,r,metal,trim,dark) {
     [[0,-.388],[0,-.316],[.019,-.308],[.043,-.324],[.043,-.30],
       [.065,-.30],[.101,-.319],[.117,-.295],[.142,-.303],[.142,-.395]],
     [dark,dark,dark,dark,metal,metal,trim,trim,metal,metal]);
+  // Through bolts hold the two bottom angles together above the seal.
+  const spacing=(r-l-.32)/10;
+  for(let i=0;i<=10;i++){
+    const u=l+.16+i*spacing;
+    gateStud(w,dark,u,.136,-.307,.017);
+    gateStud(w,trim,u,.136,-.304,.011);
+  }
   corniceMoulding(w.batch,w,[[l-.09,3.54],[r+.09,3.54]],
     [[0,-.045],[0,.21],[.25,.21],[.31,.24],[.39,-.045]],
     [dark,metal,trim,trim,metal]);
@@ -701,10 +780,16 @@ function gateShadows(parent,front,gate,gap,step,radius) {
     grid(axis.length,axis.length,vertex);
   }
   const x=front.length/2,s=step.length/2;
-  strip(gate,x-gap,x+gap,-.17,.86,.071);
+  // Split the shade at the step from the recessed concrete to the
+  // tread plates. The narrow band under each rail fades before the jamb.
+  strip(gate,x-gap,x+gap,-.17,.86,.067);
+  for(const side of [-1,1]){
+    const u=x+side*gap/2;
+    strip(gate,u-gap/2+.06,u+gap/2-.06,-.196,.16,.067,.70);
+  }
   footprint(gate,x,-.215,-.054,.075,.067);
   strip(gate,x-.071,x+.071,-.054,.19,.067,.64);
-  strip(front,x-gap,x+gap,.10,.29,.070,.32);
+  strip(front,x-gap,x+gap,.10,.44,.070,.23);
   for(const side of [-1,1]){
     const center=x+side*(gap+1.5);
     const post=x+side*gap;
@@ -845,8 +930,9 @@ function freightGable(batch,ground,w,gate,solid,parent,gap,endHeight){
   w.box(shadow,a-.02,a+.05,.06,head,-1.22,.02);
   w.box(shadow,b-.05,b+.02,.06,head,-1.22,.02);
   w.box(shadow,a,b,head-.09,head,-1.22,.02);
-  w.box(dark,a,b,-.015,.065,-1.23,-.172);
-  w.box(shadow,a,b,-.015,.065,-.172,.10);
+  // Put the sill joint under the bottom tube and the recessed posts.
+  w.box(dark,a,b,-.015,.065,-1.23,-.32);
+  w.box(shadow,a,b,-.015,.065,-.32,.10);
   // The bay photograph shows the historic leaves drawn apart. A paired
   // metal gate closes the lower part of the dark opening between them.
   freightGate(gate,solid,half,gap,trim,iron,dark);
