@@ -911,7 +911,7 @@ test('watched chunk boxes reuse visible and hidden results while new chunks stil
   assert.equal(added.visible, false);
   assert.equal(draw(), 0);
   aimSun(light, 20);
-  assert.ok(draw() > 0);
+  assert.equal(draw(), 0, 'moving the sun reuses both camera hits and misses');
   assert.equal(wall.visible, true);
   assert.equal(added.visible, false);
   chunks.update(at(0));
@@ -957,10 +957,15 @@ test('camera moves reuse both hits and misses for a fixed chunk shadow frustum',
   assert.ok(draw(1, ['40']) > 0);
   aimSun(light, 20);
   assert.ok(draw(2, ['20']) > 0);
-  stop();
+  // The cached light hit skips the new camera test for 20. Once the sun
+  // moves on, the camera now sees that box and must keep it visible.
+  assert.equal(draw(20, ['20']), 0);
   aimSun(light, 40);
+  assert.ok(draw(20, ['20', '40']) > 0);
+  stop();
+  aimSun(light, 20);
   stop = chunks.watch(scene, camera, light);
-  assert.ok(draw(2, ['40']) > 0);
+  assert.ok(draw(2, ['20']) > 0);
   stop();
 });
 
@@ -3458,9 +3463,9 @@ test('light moves reuse camera spans that needed no draw-time trim', () => {
     return checks() - before;
   };
   draw(0, 0, 0, near, near);
-  assert.equal(draw(0, 10, 0, near + 3, near), 6, 'only the chunk box needs camera tests');
+  assert.equal(draw(0, 10, 0, near + 3, near), 0, 'reuse the chunk box and full camera span');
   draw(5, -20, near + 3, 0, 0);
-  assert.equal(draw(5, 10, near, 3, 0), 6, 'a hidden batch already proved the camera span empty');
+  assert.equal(draw(5, 10, near, 3, 0), 0, 'a hidden batch already proved the camera span empty');
   draw(10, 0, 0, near + 3, 3);
   stop();
 });
@@ -3496,7 +3501,7 @@ test('repeat camera draws reuse the interior cut and still restore the live shad
   assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 12 });
   const before = checks();
   assert.equal(draw(0, 0, 3), 0, 'a shorter shadow union keeps the camera cut');
-  assert.equal(checks() - before, 6, 'only the chunk box needs camera tests when the light moves');
+  assert.equal(checks() - before, 0, 'the chunk box and camera cut both stay valid');
   assert.deepEqual(wall.geometry.drawRange, { start: 0, count: 9 });
   aimSun(light, 30);
   assert.equal(draw(0, 0, 3), 0, 'a longer shadow union keeps the camera cut');
@@ -3511,7 +3516,7 @@ test('repeat camera draws reuse the interior cut and still restore the live shad
   aimSun(light, 0);
   const beforeEmpty = checks();
   assert.equal(draw(15, 3, 0), 0, 'an empty camera cut follows the new end of the union');
-  assert.equal(checks() - beforeEmpty, 6, 'an empty cut also avoids camera searches');
+  assert.equal(checks() - beforeEmpty, 0, 'an empty cut also avoids camera searches');
   stop();
 });
 

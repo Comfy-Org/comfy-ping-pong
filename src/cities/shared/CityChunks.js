@@ -95,7 +95,7 @@ export class CityChunks {
       instanceLOD, perPass: cullInstances === 'perPass', instances: cullInstances || instanceLOD ? new Map() : null,
       ranges: cullRanges ? new Map() : null, rangeSize, rangePadding, compact: cullRanges === 'compact',
       rangeFilter: typeof cullRanges === 'function' ? cullRanges : null,
-      cameraPlane: 0, shadowPlane: 0, sunRevision: undefined, inSun: false,
+      cameraPlane: 0, inCamera: undefined, shadowPlane: 0, sunRevision: undefined, inSun: false,
       inRange: undefined, visible: true, shown: proxy });
     if (proxy) {
       proxy.userData.cityChunkRole = 'proxy';
@@ -202,6 +202,7 @@ export class CityChunks {
     const cameraRevision = watched ? pass.viewRevision : undefined;
     const sunRevision = watched ? pass.sunRevision : undefined;
     const reuse = revision !== undefined && view === this._lastView && revision === this._lastRevision;
+    const sameCamera = watched && view === this._lastView && this._lastRevision >= pass.cameraChangedAt;
     for (const c of this.chunks.values()) {
       const sun = c.cameraOnly ? null : shadow;
       const { anchor, hysteresis: h } = c;
@@ -235,6 +236,8 @@ export class CityChunks {
       const wasVisible = c.visible;
       // A newly registered chunk has no previous distance result.
       if (!reuse || inRange !== c.inRange) {
+        // Invalidate even when distance or a cached light hit skips the box.
+        if (!sameCamera) c.inCamera = undefined;
         c.inRange = inRange;
         c.visible = inRange && (!view || !c.box || intersectsChunk(c, view, sun, sunRevision));
       }
@@ -347,16 +350,20 @@ export class CityChunks {
   }
 }
 
-// A cached light hit admits the chunk from any camera angle. A cached
-// miss still needs a camera test. Only cache boxes actually tested.
+// Either frustum can admit the chunk. A miss still needs the other
+// frustum, and a skipped camera test must stay unknown until needed.
 function intersectsChunk(chunk, view, sun, sunRevision) {
+  if (chunk.inCamera) return true;
   if (sun && sunRevision !== undefined && chunk.sunRevision === sunRevision) {
     if (chunk.inSun) return true;
     sun = null;
   }
-  const cameraMiss = rejectingPlane(view, chunk.box, chunk.cameraPlane);
-  if (cameraMiss < 0) return true;
-  chunk.cameraPlane = cameraMiss;
+  if (chunk.inCamera === undefined) {
+    const cameraMiss = rejectingPlane(view, chunk.box, chunk.cameraPlane);
+    chunk.inCamera = cameraMiss < 0;
+    if (chunk.inCamera) return true;
+    chunk.cameraPlane = cameraMiss;
+  }
   if (!sun) return false;
   const shadowMiss = rejectingPlane(sun, chunk.box, chunk.shadowPlane);
   if (shadowMiss >= 0) chunk.shadowPlane = shadowMiss;
