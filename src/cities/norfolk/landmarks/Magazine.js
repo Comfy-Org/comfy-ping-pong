@@ -1,4 +1,5 @@
 import { FRONTAGE } from '../materials.js';
+import { boulevardBay, boulevardEnd, loggias, parkingEdge } from './MuseumFront.js';
 import { doors } from './NorthTrim.js';
 import { around, brickFace, face, lights, sash } from './StreetFront.js';
 
@@ -6,20 +7,32 @@ const { awnings, exchangeStone, lintel, masonry, officeGlass, paint, precast, re
 
 // Museum Apartments. The long elevations alternate projecting pairs
 // of flats with open loggias, all carried on the red parking piers.
-function apartments(mass, glass, wall) {
+function apartments(mass, glass, wall, reverse) {
   const { length: w, point, band } = wall;
   const bay = w / 9;
   const colours = [awnings[1], awnings[3], officeGlass[0]];
   for (let i = 0; i < 9; i++) {
     const a = i * bay, b = a + bay, x = (a + b) / 2;
+    // Count from the boulevard on both returns, stopping before
+    // the rear half of the building towards the next block.
+    const index = reverse ? 8 - i : i, near = index < 4;
     band(x - 0.29, x + 0.29, 0, 3.12, -0.21, paint[3], -0.88);
+    if (near) parkingEdge(mass, wall, a, b, index === 0);
     if (i % 2 === 0) {
       band(a, b, 3.32, 13.82, 0, exchangeStone, -1.62);
       band(a, b, 13.82, 13.97, 0.08, silver, -1.65);
+      if (near) {
+        boulevardBay(glass, wall, a, b, i);
+        continue;
+      }
       for (let j = 0; j < 3; j++) {
         const y = 4.03 + 3.36 * j;
         for (const u of [x - 1.91, x + 1.91]) sash(glass, wall, u, 1.73, y, y + 1.79, i + j);
       }
+      continue;
+    }
+    if (near) {
+      loggias(mass, glass, wall, a, b, i);
       continue;
     }
     const back = face(mass, point(a, -1.51), point(b, -1.51));
@@ -52,7 +65,8 @@ export function museumApartments({ mass }, { ring }, glass) {
   around(mass, court, ({ band, length }) => band(0, length, 13.48, 13.85, 0.22, silver));
   around(mass, wings, ({ band, length }) => band(0, length, 13.48, 13.87, 0, exchangeStone, -0.29));
   around(mass, rect(0, w, 0, -d), (wall, i) => {
-    if (i % 2 === 0) return apartments(mass, glass, wall);
+    if (i % 2 === 0) return apartments(mass, glass, wall, i === 2);
+    if (i === 3) return boulevardEnd(mass, glass, wall);
     wall.band(3.22, d - 3.22, 0, 3.12, 0, paint[0], -3);
     lights(glass, wall, d / 2 - 2.6, d / 2 + 2.6, 0.09, 2.84, 5, slate);
     for (const x of [5.5, d - 5.5]) {
