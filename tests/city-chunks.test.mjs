@@ -1222,6 +1222,35 @@ test('the last run of a block can still rule out its remaining instances', () =>
   assert.ok(reads <= 4, 'measure the eight far posts together and the last post directly');
 });
 
+test('one axis can rule out finer instance tiers beyond the active hysteresis margin', () => {
+  const posts = new InstancedMesh(panel(), undefined, 129);
+  const update = staticInstances(posts, {
+    midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3, includeHeight: true,
+  }, true);
+  const miss = new Box3(new Vector3(4, -1, -1), new Vector3(5, 2, 1));
+  const sun = miss.clone().translate(new Vector3(-4, 0, 0));
+  let reads = 0;
+  const position = { get x() { reads++; return 0; }, y: 0, z: -21 };
+  update(miss, sun, position, { camera: new PerspectiveCamera() });
+  assert.equal(posts.count, 129);
+  const far = posts.geometry;
+  assert.deepEqual([...far.index.array], [0, 1, 2, 1, 7, 8]);
+  position.z = -18;
+  update(sun, null, position);
+  assert.equal(posts.geometry, far);
+  assert.equal(reads, 0, 'Z alone excludes finer tiers for blocks, runs and the last post');
+  position.z = -17;
+  update(sun, null, position);
+  const mid = posts.geometry;
+  assert.deepEqual([...mid.index.array], [0, 1, 2, 6, 7, 8]);
+  position.z = -22;
+  update(sun, null, position);
+  assert.equal(posts.geometry, mid);
+  position.y = -1; // Z alone ties the outward margin, but the 3D distance exceeds it.
+  update(sun, null, position);
+  assert.equal(posts.geometry, far);
+});
+
 test('instance runs skip distances outside the next hysteresis boundary without losing nearer casters', () => {
   const chunks = new CityChunks(new Group(), []);
   const source = panel(), posts = new InstancedMesh(source, undefined, 129);

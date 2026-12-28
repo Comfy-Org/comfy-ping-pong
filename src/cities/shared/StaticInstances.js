@@ -42,10 +42,13 @@ function firstTier(levels, tier) {
   return tier;
 }
 
-function distanceToBox(box, position, y) {
+function distanceToBox(box, position, y, radius) {
+  const dz = Math.max(box.min.z - position.z, 0, position.z - box.max.z);
+  // The search radius only shrinks, so a lower bound outside it is enough.
+  // Keep the full calculation for tiny gaps whose square could underflow.
+  if (dz > radius && dz >= Number.EPSILON) return dz;
   const dx = Math.max(box.min.x - position.x, 0, position.x - box.max.x);
   const dy = y === null ? 0 : Math.max(box.min.y - y, 0, y - box.max.y);
-  const dz = Math.max(box.min.z - position.z, 0, position.z - box.max.z);
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 }
 
@@ -234,13 +237,13 @@ export function staticInstances(root, lod, perPass) {
           // can only save work if another run or instance could reuse it.
           if (level && runDistance === null) {
             radius ??= detailRadius(level, batch.level, lod);
-            blockDistance ??= end === limit || end % BLOCK === 0 ? 0 : distanceToBox(block, position, y);
+            blockDistance ??= end === limit || end % BLOCK === 0 ? 0 : distanceToBox(block, position, y, radius);
             runDistance = bounds && i + 1 < end && blockDistance <= radius
-              ? distanceToBox(bounds, position, y) : blockDistance;
+              ? distanceToBox(bounds, position, y, radius) : blockDistance;
           }
           // A nearer instance can narrow the radius partway through a run.
           if (level && runDistance <= radius) {
-            const distance = distanceToBox(box, position, y);
+            const distance = distanceToBox(box, position, y, radius);
             while (level && distance <= radius) {
               level = levels ? firstTier(levels, level - 1) : level - 1;
               radius = level && detailRadius(level, batch.level, lod);
