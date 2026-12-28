@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { aluminium, bronze, galleryMetal, foyerLight, entranceGlass, glazing, granite } from '../materials.js';
 import { Parts } from './parts.js';
+import { hallEntrance } from './HallEntrance.js';
 
 /** Shared curtain wall batches. Chrysler Hall uses straight runs facing
  * local +Z. The arena builds the same layers around a circular gallery. */
@@ -129,21 +130,11 @@ export class Facade {
       // The lintel spans the fixed sidelights. Behind it the ceiling
       // follows the splayed glass and rises towards the fanlight.
       const underside = soffit - 0.18, lift = 0.13;
-      const lining = new THREE.BoxGeometry(2, 0.24, back);
-      const p = lining.attributes.position;
-      for (let k = 0; k < p.count; k++) {
-        const rear = p.getZ(k) < 0;
-        p.setX(k, p.getX(k) * ((rear ? jamb : mouth) + 0.04));
-        if (rear) p.setY(k, p.getY(k) + lift);
-      }
-      lining.computeVertexNormals();
-      this.frames.add(lining, x + mid * c - back / 2 * s, base + underside + 0.12,
-        z - mid * s - back / 2 * c, turn);
+      hallEntrance(this, x + mid * c, base, z - mid * s, turn, { jamb, mouth, back, underside, lift });
       box(this.frames, mid, underside, 0.1, bay, 0.26, 0.48);
       box(this.frames, mid, underside + 0.035, 0.36, bay, 0.095, 0.09);
       box(this.frames, mid, underside + lift - 0.09, -back, jamb * 2, 0.15, 0.19);
       box(this.frames, mid, head, -back, jamb * 2, 0.16, 0.27);
-      box(this.light, mid, underside - 0.03, 0.09, mouth * 2, 0.045, 0.12);
       for (const side of [-1, 1]) {
         const edge = mid + side * jamb;
         const leaf = mid + side * door / 2;

@@ -9,7 +9,7 @@ import { gardenRim, gardenSill } from './WestTerrace.js';
 // Fold a single profile over the tread, bevel and recessed riser.
 // At the hall the same section turns around both ends. The width
 // shrinks with depth so the mitres meet even under the overhang.
-export function stairSlab(back, end, level, y, rise, width, returns = false) {
+export function stairSlab(back, end, level, y, rise, width, returns = false, jointPitch = 1.25) {
   const section = [
     [back, level, 0],
     [end - 0.014, level, 0.59], [end, level - 0.014, 0.63],
@@ -25,16 +25,20 @@ export function stairSlab(back, end, level, y, rise, width, returns = false) {
       uv.push(u, 1 - v);
     }
   };
-  const tiles = Math.round(width / 1.25);
+  const tiles = Math.round(width / jointPitch);
   const courses = section.map(([z, h, v]) => {
     const half = width / 2 + (returns ? z - end : 0);
+    // On a returning stair the front is a trapezoid. Measure from
+    // the centreline so the cuts stay square all the way down the
+    // flight, including the narrower back edge of each tread.
+    if (returns) return [[-half, h, z, -half / jointPitch, v], [half, h, z, half / jointPitch, v]];
     return [[-half, h, z, 0, v], [half, h, z, tiles, v]];
   });
   for (let i = 1; i < courses.length; i++) {
     const [a, b] = courses[i - 1], [c, d] = courses[i];
     face(a, b, c, d);
     if (!returns) continue;
-    const side = ([x, h, z, , v]) => [x, h, z, z / 1.25, v];
+    const side = ([x, h, z, , v]) => [x, h, z, Math.sign(x) * z / jointPitch, v];
     const root = ([x, h, , , v]) => [x, h, 0, 0, v];
     const left = side(a), right = side(b);
     face(a[2] ? root(a) : left, left, root(c), side(c));

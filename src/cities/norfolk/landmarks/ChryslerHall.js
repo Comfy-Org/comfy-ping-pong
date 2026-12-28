@@ -890,11 +890,14 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // Set the flag course into the existing podium. Its top stays
   // exactly level with both flights and the recessed vestibules.
   shade.box(w - 1, FLOOR - STREET - 0.12, d - dockDepth, x - 0.5, STREET, z + dockDepth / 2);
+  // Six flags to a Charlotte bay, fourteen from the pool axis to
+  // each return. Each repeat of the landing material contains two.
+  const poolHalf = 17, poolCut = poolHalf / 14, southCut = pitch / 6;
   const paving = new THREE.BoxGeometry(w - 1, 0.12, d - 2);
   const { position, normal, uv } = paving.attributes;
   for (let i = 0; i < position.count; i++) {
-    const across = (position.getX(i) + 0.5) / (pitch / 3);
-    const along = (position.getZ(i) + 1) / (d / 24);
+    const across = (position.getX(i) - 0.5) / (2 * southCut);
+    const along = (position.getZ(i) + 1) / (2 * poolCut);
     uv.setXY(i, normal.getX(i) ? along : across, normal.getY(i) ? along : position.getY(i));
   }
   const arcade = new THREE.Mesh(paving, landingStone());
@@ -911,11 +914,11 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // treads drive the character's foot placement, including at the corners.
   const treads = [], approach = new Parts();
   for (let i = 0; i < STEPS; i++) {
-    const run = (STEPS - i) * TREAD, span = 17 + run;
+    const run = (STEPS - i) * TREAD, span = poolHalf + run;
     shadows.pad(x0 - run, i * RISE, z, 0.04, span * 2, 0, 0.45);
     const top = (i + 1) * RISE;
     const back = i === STEPS - 1 ? 0 : run - TREAD - 0.024;
-    approach.add(stairSlab(back, run, top, top, RISE, 2 * span, true), x0, 0, z, -Math.PI / 2);
+    approach.add(stairSlab(back, run, top, top, RISE, 2 * span, true, poolCut), x0, 0, z, -Math.PI / 2);
     for (const side of [-1, 1]) {
       shadows.pad(x0 - run / 2, i * RISE, z + side * span, run, 0.04, 0, 0.23);
     }
@@ -929,7 +932,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
     const run = (STEPS - i) * 0.33, span = 2.5 * pitch + run;
     const end = z1 + run, top = (i + 1) * RISE;
     const back = i === STEPS - 1 ? 0 : run - 0.33 - 0.024;
-    approach.add(stairSlab(back, run, top, top, RISE, 2 * span, true), x, 0, z1);
+    approach.add(stairSlab(back, run, top, top, RISE, 2 * span, true, southCut), x, 0, z1);
     shadows.pad(x, i * RISE, end, 2 * span, 0.04, 0, 0.22, 0.42);
     for (const side of [-1, 1]) {
       const edge = x + side * span;
@@ -1031,8 +1034,8 @@ export function buildChryslerHall(footprint, shadows, benches) {
     // against the steps and the walking limit exactly where they were.
     const wallZ = z + side * wallOffset;
     shadows.pad(x0 - 1.85, 0, wallZ, 3.7, 1.4 - BENCH_DEPTH, 0, 0.56, 0.52);
-    const length = d / 2 - 17;
-    arcadeEdge(structure, x0, z + side * (17 + length / 2), -Math.PI / 2, length, 8);
+    const length = d / 2 - poolHalf;
+    arcadeEdge(structure, x0, z + side * (poolHalf + length / 2), -Math.PI / 2, length, 8);
     seatWall(structure, x0, wallZ, treads[0].edge + 0.26, treads.at(-1).edge);
     benches.push([x0 - 1.9, pz + side * 0.78, side]);
   }
