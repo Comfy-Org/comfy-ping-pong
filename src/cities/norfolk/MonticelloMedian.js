@@ -381,13 +381,15 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
   // Cut each bed square to the avenue, including the short build-out
   // at the crossing. The mitred brick headers stay clear of the scored
   // path and continue around the two ends without a raised edge.
-  for (const { at: [x, z] } of avenues.trees.filter(stationTree)) {
-    const centre = x - 0.19;
+  for (const tree of avenues.trees.filter(stationTree)) {
+    const [x, z] = tree.at;
+    // The tree batch fits its planting and ironwork to this same opening.
+    const centre = x - 0.19, halfWidth = 0.53, halfLength = 1.44, skew = 0.013;
+    tree.stationBed = { centre, halfWidth, halfLength, skew };
     const stations = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([u, v]) =>
-      d => [centre + (0.53 + d) * u + 0.013 * v * (1.44 + d), z + (1.44 + d) * v]);
+      d => [centre + (halfWidth + d) * u + skew * v * (halfLength + d), z + (halfLength + d) * v]);
     avenues.grass.shape(stations.slice(0, 4).map(at => at(0)));
     borders.push({ stations, width: 0 });
-    shadows.pad(centre, STREET, z, 0.99, 2.77, 0.013, 0.26, 0.32);
   }
   // The station and Bank Street wing share a relation ID.
   const station = plan.buildings.find(b => b.id === 6108879 && b.box.minX < 0);

@@ -3,6 +3,7 @@ import { FRONTAGE, hedge, planting } from './materials.js';
 import { Flat } from './geometry.js';
 import { building, plan } from './plan.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
+import { pressEntry } from './landmarks/PilotPlace.js';
 import { hagueId } from './landmarks/HagueCenter.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { banks, panels } from './props/WalkRuns.js';
@@ -1102,7 +1103,7 @@ function hotelDrives(roads, { walks, borders, brambleton }, kerbs, asphalt, mass
 // the round road cap where the slab meets the side of the shop.
 export const poseyDrive = 407836635;
 
-export function poseyCourt(roads, { walks, brick, grass }, kerbs, asphalt, mass) {
+export function poseyCourt(roads, { walks, brick, grass, downtown, landings }, kerbs, asphalt, mass) {
   const road = id => roads.find(r => r.id === id);
   const lane = road(20601335);
   const drive = road(poseyDrive);
@@ -1117,8 +1118,17 @@ export function poseyCourt(roads, { walks, brick, grass }, kerbs, asphalt, mass)
   const bank = edgeFrame(lane.pts[9], lane.pts[5]).point;
   const half = lane.width / 2;
   const near = bank(6.4, half), far = bank(6.4, -half);
-  const nose = bank(45.8, -half);
-  curb([far, bank(28.4, -half), nose], kerbs, mass);
+  // The rounded hall squeezes the west footway at the end of the
+  // curve. Ease the gutter out into the lane and back at the doors.
+  // The walk follows the same sections, clear of the mapped corner.
+  const cuts = [[6.4, 0, 4.96], [13, 0, 4.94], [17, 0.08, 4.82], [21, 0.34, 4.56],
+    [23.5, 0.55, 4.28], [25.2, 0.61, 4.22], [27.6, 0.5, 4.34], [31.4, 0.17, 4.67],
+    [34.8, 0, 4.92], [39.5, 0, 5], [42.4, 0, 5.55], [45.8, 0, 6.78]];
+  const gutter = cuts.map(([t, shift]) => d => bank(t, shift - half - d));
+  const edge = gutter.map(at => at(0));
+  asphalt.shape([...edge, ...cuts.slice().reverse().map(([t]) => bank(t, -half - 0.44))]);
+  kerbs.ribbon(edge, 0.54, false);
+  sidewalkCurb(mass, gutter, 0.27);
   let last = [near];
   for (const [id, index, next] of [[poseyDrive, 0, 1], [407836633, -1, -2], [407836634, 0, 1]]) {
     const { pts, width } = road(id);
@@ -1145,14 +1155,20 @@ export function poseyCourt(roads, { walks, brick, grass }, kerbs, asphalt, mass)
   }
   // A continuous inside walk from the crossing to the side doors.
   brick.shape([far, bank(45.9, -half), [279.7, -151.8], [277.5, -180.1], [271, -191]]);
-  walks.ribbon([[277.44, -192.7], [279.77, -184.66], [282.2, -168.21],
-    [283.78, -158.78], [283.15, -152.27]], 1.46, false);
-  walks.ribbon([[281.25, -157.96], [284.17, -158.41]], 3.1, false);
+  const path = [bank(1.73, -5.76), ...cuts.map(([t, , offset]) => bank(t, -offset))];
+  walks.ribbon(path, 1.52, false);
+  panels(downtown, path, 1.52);
+  landings.push({ width: 3.1, length: 1.46, at: (t, d) => bank(38.4 + d, -5.76 - t) });
   walks.ribbon([[289, -195.66], [291.61, -186.24], [298.53, -187.74]], 1.8, false);
   // The splayed forecourt continues right into the shaded vestibule.
-  const front = edgeFrame([246.24, -178.74], [264.59, -183.85]).point;
-  walks.shape([front(9.33, -2.1), front(15.45, -2.1), front(15.45, 0.64),
-    front(15.1, 5.68), front(14.44, 8.4), front(10.32, 8.4), front(9.34, 2.34)]);
+  const { ring } = building(407247331);
+  const front = edgeFrame(ring[4], ring[5]).point;
+  const entry = (t, d) => {
+    const x = 12.38 + d * (0.71 + 0.29 * Math.min(1, t / 6.8));
+    const verge = 7.23 - x * 0.0164;
+    return front(x, verge - t * (verge + 2.02) / 9.05);
+  };
+  landings.push({ width: 6.04, length: 9.05, files: 4, at: entry });
   grass.shape([[292.3, -198.2], [297.32, -199.66], [298.54, -189.18], [293.62, -188.12]]);
 }
 
@@ -1727,7 +1743,7 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass, turf) {
 // carriageway around its north corner before going under the canopy.
 // Measure across the Brambleton facade and back towards the press hall.
 export const pressAisle = 400665821;
-function pressCourt(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
+function pressCourt(roads, { brick, grass, walks, landings }, kerbs, asphalt, mass) {
   const { ring } = building(407403104);
   const { point, length } = edgeFrame(ring[10], ring[11]);
   const at = (x, d) => point(x, -d);
@@ -1775,7 +1791,37 @@ function pressCourt(roads, { brick, grass, walks }, kerbs, asphalt, mass) {
   walks.shape([at(length, 0), at(length, -3.52), at(0, -2.79), at(0, 0)]);
   walks.shape([at(0.94, -1.92), at(0.94, 2.88), at(-1.69, 18.28),
     at(-1.54, 22.55), at(-4.45, 22.55), at(-1.71, -1.92)]);
-  walks.ribbon([at(length * 0.514, 2.55), at(length * 0.514, -3.29)], 4.7, false);
+  // Fan the apron between the straight limestone face and the skew
+  // back edge of the surveyed walk. Keep the door sill square to the wall.
+  const { pts: path, width: span } = plan.paths.find(p => p.id === 400665834);
+  const walk = edgeFrame(path[0], path[1]);
+  const [x0, z0] = ring[10];
+  const u = (ring[11][0] - x0) / length, v = (ring[11][1] - z0) / length;
+  const project = ([x, z]) => [(x - x0) * u + (z - z0) * v, (x - x0) * v - (z - z0) * u];
+  const [a, h] = project(walk.point(walk.length, span / 2));
+  const [b, k] = project(walk.point(0, span / 2));
+  const depth = s => h + (k - h) * (s - a) / (b - a);
+  const { cornerCut, half, depth: recess } = pressEntry;
+  const corner = length * cornerCut, mid = (length + corner) / 2;
+  for (const [start, end] of [[corner, mid - half], [mid + half, length]]) {
+    landings.push({ length: end - start, width: 2, files: 1,
+      at: (t, d) => point(start + t, (0.5 + d / 2) * depth(start + t)) });
+  }
+  walks.ribbon([at(mid, recess), at(mid, -3.29)], half * 2, false);
+  const run = depth(mid) + recess;
+  landings.push({ length: run, width: half * 2, files: 3,
+    at: (t, d) => point(mid - d, -recess + t * (depth(mid - d) + recess) / run) });
+
+  // Bring the asphalt up to a continuous concrete gutter beneath the
+  // jointed curb. Sweep into the dropped ends at Voss and the drive.
+  const toe = (t, d) => walk.point(t, -span / 2 - d);
+  const drive = walk.length + 7.6;
+  const edge = [[-1.48, 0], [-0.56, 0.21], [0, 0.38], [0.84, 0.56], [2.3, 0.62],
+    [walk.length - 0.3, 0.62], [walk.length + 2, 0.51], [walk.length + 4, 0.32],
+    [walk.length + 5.5, 0.12], [drive, 0]];
+  const lip = edge.map(([t, d]) => toe(t, d));
+  kerbs.shape(lip);
+  asphalt.shape([...lip, toe(drive, 2.3), toe(-1.48, 2.3)]);
 }
 
 // Between the two stone fronts the parking aisle crosses the public

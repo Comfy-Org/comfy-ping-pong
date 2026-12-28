@@ -13,6 +13,7 @@ import { STREET } from '../landmarks/Podium.js';
 // Side borders occupy the outer eighths of the paving texture.
 const bayCount = length => Math.round(length / 2.1);
 const BORDER = 1 / 8;
+const fanHalf = 0.68;
 const header = (i, n) => i > 0 && i % 4 === 0 && i < n - 1;
 
 // The stone socket and its iron lid must stay concentric. Use whole
@@ -102,11 +103,23 @@ export class AvenueSlabs extends Flat {
         const [x, z] = at(t + offset * cut, offset);
         return [x, y, z, u, v, tone];
       };
+      const valves = kerbs && new Map();
+      if (kerbs) valveSites(run, (t, d, i) => valves.set(i, [t, d]));
+      // Set the two brick fans and the centre diamond from the same
+      // full bay. Keep the ends, driveway cuts and valve seats clear.
+      const inlays = kerbs && new Set();
+      if (kerbs) {
+        for (let i = 1; i < n - 1; i += 4) {
+          if ((driveStart && i === 1) || (driveEnd && i === n - 2) || valves.has(i)) continue;
+          const mid = (i + 0.5) * step;
+          if (kerbs.some(([a, b]) => mid > a + 1.6 && mid < b - 1.6)) inlays.add(i);
+        }
+      }
       // Turn the granite and clay together on the long walks.
       // Short bends and crossing ramps elsewhere keep a plain course.
       for (const side of [-1, 1]) {
         if (keyed) {
-          this.edging(point, inner, half, side, n, step);
+          this.edging(point, inner, half, side, n, step, inlays, shadows);
           continue;
         }
         const a = side > 0 ? half : -inner, b = side > 0 ? inner : -half;
@@ -117,8 +130,6 @@ export class AvenueSlabs extends Flat {
       // Carry the fourth joint across the field between the end stones.
       const band = (a, b) => this.quad(point(a, inner, 0, 0), point(b, inner, 0, BORDER),
         point(b, -inner, 1, BORDER), point(a, -inner, 1, 0));
-      const valves = kerbs && new Map();
-      if (kerbs) valveSites(run, (t, d, i) => valves.set(i, [t, d]));
       let stagger = 0;
       for (let i = 0; i < n; i++) {
         // The inlay occupies the end bay and part of its neighbour.
@@ -153,11 +164,7 @@ export class AvenueSlabs extends Flat {
           continue;
         }
         if (kerbs || driveway) {
-          // A small clay key between successive cross bands. Keep it
-          // on a full pour, away from the curb drops and valve bays.
-          const mid = (start + end) / 2;
-          if (kerbs && i % 4 === 1 && i < n - 1 && !valves.has(i) &&
-              kerbs.some(([a, b]) => mid > a + 1.6 && mid < b - 1.6)) {
+          if (inlays?.has(i)) {
             this.inlaidPanel(point, start, end, inner, i, at, shadows);
           } else {
             this.brambletonPanel(point, start, end, inner, i, { valve: valves?.get(i) });
@@ -573,10 +580,57 @@ export class AvenueSlabs extends Flat {
     }
   }
 
+  // A dark keystone opposite the clay diamond. Fan four full bricks
+  // out to either side and close the splay with two cut granite ends.
+  // Each pair gives the distance along the walk at the inner and outer
+  // edges. Adjoining stones share the same low edge, even on the rake.
+  brickFan(point, mid, inner, half, side, index, shadows) {
+    const span = half - inner;
+    const cuts = [[0.079, 0.126], [0.157, 0.241], [0.235, 0.356],
+      [0.313, 0.471], [0.391, 0.586], [fanHalf, fanHalf]];
+    const key = cuts[0];
+    const tile = (left, right, tone, clay) => {
+      const outline = (s, light, y) => {
+        const corner = ([a, b], sign, outer) => {
+          const v = outer ? 1 - s / span : s / span;
+          const t = a + (b - a) * v + sign * s;
+          const d = side * (inner + span * v);
+          // Sample only the clay face. The bevel provides the mortar.
+          const u = clay ? ((index * 3 + clay) % 20 + (sign > 0 ? 0.09 : 0.91)) / 20 : 0.5 + t * 0.6;
+          const tex = clay ? (outer ? 0.82 : 0.18) * BORDER : 0.36 + v * 0.28;
+          return point(mid + t, d, u, tex, light, y);
+        };
+        return [corner(left, 1, side > 0), corner(right, -1, side > 0),
+          corner(right, -1, side < 0), corner(left, 1, side < 0)];
+      };
+      this.bevel(outline(0, 0.18, -0.006), outline(clay ? 0.005 : 0.009, tone, 0));
+    };
+    tile(key.map(t => -t), key, 0.34);
+    for (let i = 1; i < cuts.length; i++) {
+      const a = cuts[i - 1], b = cuts[i];
+      const clay = i < cuts.length - 1;
+      tile(a, b, clay ? 1 : 0.84, clay && i);
+      tile(b.map(t => -t), a.map(t => -t), clay ? 1 : 0.84, clay && i + 4);
+    }
+    if (!shadows) return;
+    // Follow the two sloping seams of the keystone. Fade out before
+    // the next brick and leave the middle of the stone in full light.
+    const rim = pad => {
+      const edge = (sign, outer) => {
+        const d = outer ? span + pad : -pad;
+        const t = key[0] + (key[1] - key[0]) * d / span + pad;
+        const [x, , z] = point(mid + sign * t, side * (inner + d));
+        return [x, z];
+      };
+      return [edge(-1, side > 0), edge(1, side > 0), edge(1, side < 0), edge(-1, side < 0)];
+    };
+    shadows.patch(0, STREET, 0, 0, [[rim(-0.016), 0], [rim(0), 0.48], [rim(0.037), 0]], 0.001);
+  }
+
   // A narrow granite course between the concrete and the brick. Cut
   // the stone at each slab, then turn it out to the kerb at the headers.
   // The field and the groove share their low edge, six mm below grade.
-  edging(point, inner, half, side, n, step) {
+  edging(point, inner, half, side, n, step, inlays, shadows) {
     const width = 0.074, stoneEdge = inner + width;
     const stone = (a, b, lo, hi, tone) => {
       const centre = (a + b) / 2;
@@ -587,15 +641,7 @@ export class AvenueSlabs extends Flat {
       };
       this.bevel(edge(0, 0.19, -0.006), edge(0.009, tone, 0));
     };
-    for (let i = 0; i < n; i++) {
-      let a = i * step;
-      const b = (i + 1) * step;
-      if (header(i, n)) {
-        stone(a, a + 0.072, inner, half, 0.4);
-        stone(a + 0.072, a + 0.288, inner, half, 0.92);
-        stone(a + 0.288, a + 0.36, inner, half, 0.4);
-        a += 0.36;
-      }
+    const straight = (a, b, i) => {
       stone(a, b, inner, stoneEdge, i % 2 ? 0.59 : 0.52);
       // Keep whole bricks between returns. The texture contains twenty
       // soldiers, each just over a hand wide at the standard bay pitch.
@@ -608,6 +654,22 @@ export class AvenueSlabs extends Flat {
           vertex(b - s, r + s, v + BORDER), vertex(a + s, r + s, v + BORDER)];
       };
       this.bevel(brick(0, 0.46, -0.006), brick(0.008, 1, 0));
+    };
+    for (let i = 0; i < n; i++) {
+      let a = i * step;
+      const b = (i + 1) * step;
+      if (header(i, n)) {
+        stone(a, a + 0.072, inner, half, 0.4);
+        stone(a + 0.072, a + 0.288, inner, half, 0.92);
+        stone(a + 0.288, a + 0.36, inner, half, 0.4);
+        a += 0.36;
+      }
+      if (inlays?.has(i)) {
+        const mid = (a + b) / 2;
+        straight(a, mid - fanHalf, i);
+        this.brickFan(point, mid, inner, half, side, i, shadows);
+        straight(mid + fanHalf, b, i);
+      } else straight(a, b, i);
     }
   }
 
