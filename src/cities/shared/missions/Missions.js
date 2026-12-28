@@ -366,6 +366,7 @@ export class Missions {
       tally: this.engine.tally(),
       current: this.engine.current(),
       following: this.engine.chosen,
+      sequel: this.engine.sequel,
       revisiting: this.revisiting,
       seeking: this.seeking,
       clues: Object.keys(this.engine.clues),

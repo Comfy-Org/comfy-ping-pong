@@ -148,6 +148,7 @@ An entry that says `after: ['another-id']` isn't live until everything it names 
 
 - A mission that waits is in the list from the start, by name, with what it waits for ("After Down to the River") and no steps or arrow. Walking its places meanwhile finds them as places, and does nothing for it.
 - When the last of what it waits on is found, its turn has come, and that's said once, there and then: a toast, "New mission", with its name and its `note`, after the toast of the find that did it. Its row in the list has its steps and its arrow from then on.
+- It follows on: the tracker's line is its own, with none of it done, unless the walker's busy with another (see "Following on", below).
 - Several whose turn comes at once are named together in one toast: "New missions", "Full Circle · Two Lengths".
 - **Only a mission.** A place or an Easter egg that waits on something is nobody's business until it's found: nothing says its turn has come.
 - It isn't said again on a later visit. If toasts are piling up (no more than four wait), a step's gives way first and then this one: the list has it either way.
@@ -192,6 +193,19 @@ A mission can be taken up from the list before any of it is done. Nothing is wri
 - It isn't kept between visits, and like the rest of the HUD it's never on the stream.
 
 From the console it's `game.missions.follow('an-id')`, and `game.missions.follow(null)` to stop. In the Engine it's `engine.follow(id)` and `engine.chosen`, and `Engine.current()` is what answers to it: the tracker, the way and the clock all ask that.
+
+### Following on: a chain that carries on by itself
+
+When finding something gives a mission its turn (`after`), that mission follows on. Nothing is written for it in a pack beyond the `after` that's there already.
+
+- Once the finished one's line has had its few seconds, the tracker's line is the next mission's, unasked: its name, "0/4", the step that's next and the way to it. So Plaza Rounds leads on to Full Circle, Full Circle to Victory Lap (the way is to its mark, and its clock doesn't start until it's left), and Down to the River to Along the Shore.
+- If several have their turn at once, it's the first of them in the pack's order. The others are in the list, and the toast names them all.
+- It gives way to anything the walker is actually doing: a mission that's been chosen (followed from the list) keeps the line, and so does one that has just got somewhere. When that's done, the line is what followed on again, if none of it has been begun.
+- Begun, it's a mission like any other: under way because it got somewhere.
+- In the list its arrow is lit while it has the line this way, and it's let go of like anything followed: a click on the lit arrow, and the line is whatever it would have been without it.
+- It isn't kept between visits: on the next one the line is the mission that's furthest along, as ever.
+
+In the Engine it's `engine.sequel` (an id, or null), and `Engine.current()` answers to it after what's chosen and what last got somewhere, and before the furthest along. `game.missions.state.sequel` says which, and `game.missions.follow(null)` lets go of it.
 
 ### Milestones: halfway, and one place left
 
@@ -322,7 +336,7 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - A find is a toast under the count, off to the side, for about 4 seconds. Several take turns.
 - A mission under way has one line under the count: its name and how far along; which way its next step is and how far ("20 m", "1.2 km", "here", "look"); and, if it's against the clock, its time left. Under its name is which step that is.
 - A place found that makes it half of them, or all but one, has a second toast to say so: "Halfway", or "One place left" with that place's hint.
-- A mission that was waiting on something has a toast of its own when its turn comes: "New mission", its name and its note.
+- A mission that was waiting on something has a toast of its own when its turn comes: "New mission", its name and its note. Then the tracker's line is that mission's, unasked, with the way to where it begins.
 - An Easter egg that has a clue gives it when the walker first comes near: a toast, "A clue", and the egg's line in the list from then on.
 - A mission or an Easter egg that's just been finished has that line for a few seconds: a tick by its name, and its `done` note under it. On a phone with the list open, the note gives its line up to the list.
 - A race that's been run says how long it took, on that line and in the list. One that can be run again says so in the list, with its best time.
@@ -397,7 +411,7 @@ For a race (`lap()` and `lengths` in `packs/norfolk.js`):
 
 For a walk that comes after another ("Along the Shore", after "Down to the River"):
 
-1. Say `after: ['the-first']`. Until that's done its row in the list says "After …" and has no steps or arrow, and nothing of it is done by walking its places: they're found as places, and no more. When the first is done a toast says the second's turn has come.
+1. Say `after: ['the-first']`. Until that's done its row in the list says "After …" and has no steps or arrow, and nothing of it is done by walking its places: they're found as places, and no more. When the first is done a toast says the second's turn has come, and the line is the second's from there.
 2. Begin it near where the first ends, and take it one way: the unit check holds the shore walk to going west and then north, a stroll from each step to the next.
 3. Read what the browser check measures ("along-the-shore: 663 m on foot, 606 m as the crow flies"). It fails a walk whose way on foot is half as far again as the straight line, which is a walk that's led a dance.
 4. Give it a `done` line about the walking of it, as every mission has.

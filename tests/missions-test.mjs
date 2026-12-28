@@ -19,7 +19,7 @@
 //             the list, stopped, and walked to; the walk down to the river and then the one along its shore,
 //             which waits for it; each mission's turn said as it comes; an Easter egg's clue, given beside it and
 //             kept in the list; the places' milestones (halfway, and one left); the list opening at what was last
-//             said; a clean console. With --shots each view
+//             said; the mission that follows on, taken up unasked and let go of; a clean console. With --shots each view
 //             is pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
@@ -671,7 +671,12 @@ if (only.includes('norfolk')) {
     check('[norfolk] a mission that’s finished has it in its turn: its name with a mint tick, every step counted, its bar full, and its own note', still.done?.id === 'wishing-pool' && turn && rounds.done?.kind === 'mission' && rounds.is && rounds.kind === 'mission' && rounds.track === 'Plaza Rounds 3/3' && rounds.count === '3/3' && rounds.note === lines['plaza-rounds'] && rounds.note === 'Dome, pool and colonnade: the plaza, all of it.' && rounds.under && rounds.inside && !rounds.cut && rounds.lines === 1 && rounds.tick === MINT && rounds.bar === 100 && rounds.way === null, JSON.stringify(rounds));
     const gone = await settled(page, 12000);
     const bare = await finished(page);
-    check('[norfolk] and then the line is gone: no mission is under way, and nothing more is said of the one that’s done', gone && bare.done === null && bare.track === null && !bare.is && bare.note === null, JSON.stringify({ done: bare.done, track: bare.track, is: bare.is, note: bare.note }));
+    // (What it opened follows on: the first of the two, unasked. The line is that one's, with none of it done; the way
+    // is drawn at the next asking, a moment on.)
+    await page.waitForFunction(() => !!game.missions.state.hud.way, null, { timeout: 3000 }).catch(() => {});
+    const onward = await page.evaluate(() => ((st) => ({ sequel: st.sequel, following: st.following, current: st.current, next: st.hud.next, way: st.hud.way }))(game.missions.state));
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-follows-on.png') });
+    check('[norfolk] and then nothing more is said of the one that’s done: the line is the next mission’s, which follows on unasked, with none of it done, the step that’s next by name and the way to it', gone && bare.done === null && bare.track === 'Full Circle 0/4' && !bare.is && bare.note === null && onward.sequel === 'full-circle' && onward.following === null && onward.current?.id === 'full-circle' && onward.current.done === 0 && !!onward.next && !!onward.way?.text, JSON.stringify({ done: bare.done, track: bare.track, is: bare.is, note: bare.note, onward }));
 
     // The toasts take turns, and are gone again.
     const quiet = await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0 && !document.querySelector('.mh-toast.show'), null, { timeout: 40000 }).then(() => true, () => false);
@@ -759,7 +764,7 @@ if (only.includes('norfolk')) {
       await page.click('.mh-row[data-id=great-dome] .mh-go');
       await sleep(300);
       const stopped = await going(page);
-      check('[norfolk] in the list its control is lit and says so; a click on it stops, the line is gone, and the list stays open', lit?.on && lit.pressed === 'true' && lit.label === 'Stop showing the way to The Great Dome' && stopped.revisiting === null && stopped.back === null && stopped.track === null && stopped.open && stopped.rows.every((r) => !r.on), JSON.stringify({ lit, revisiting: stopped.revisiting, track: stopped.track, open: stopped.open }));
+      check('[norfolk] in the list its control is lit and says so; a click on it stops, the line is the mission’s again (the one that follows on), and the list stays open', lit?.on && lit.pressed === 'true' && lit.label === 'Stop showing the way to The Great Dome' && stopped.revisiting === null && stopped.back === null && stopped.track === 'Full Circle 0/4' && stopped.open && stopped.rows.every((r) => !r.on), JSON.stringify({ lit, revisiting: stopped.revisiting, track: stopped.track, open: stopped.open }));
       // The Easter egg at the pool's rim, chosen and walked back to: there, it's let go of and said over again as it was.
       await page.click('.mh-row[data-id=wishing-pool] .mh-go');
       await sleep(300);
@@ -793,7 +798,14 @@ if (only.includes('norfolk')) {
       const rows0 = await leads(page);
       const offered = rows0.filter((r) => r.lead);
       const lap0 = rows0.find((r) => r.id === 'victory-lap');
-      check('[norfolk] in the list each mission that isn’t done, and whose turn has come, has a control to follow it, named for it, beside the count of its steps; nothing else has one', offered.map((r) => r.id).join() === 'full-circle,two-lengths,to-the-river,crosstown,postcards' && offered.every((r) => !r.found && !r.waits && !r.on && r.pressed === 'false' && r.within && r.clear && r.w >= 24 && r.h >= 24 && /^0\/\d$/.test(r.n ?? '')) && offered.find((r) => r.id === 'to-the-river')?.label === 'Follow Down to the River' && !!lap0?.waits && !lap0.lead && (await now()).following === null, JSON.stringify(rows0.filter((r) => r.lead || r.id === 'victory-lap')));
+      check('[norfolk] in the list each mission that isn’t done, and whose turn has come, has a control to follow it, named for it, beside the count of its steps; the one that follows on is lit already, unasked; nothing else has one', offered.map((r) => r.id).join() === 'full-circle,two-lengths,to-the-river,crosstown,postcards' && offered.every((r) => !r.found && !r.waits && r.on === (r.id === 'full-circle') && r.pressed === String(r.id === 'full-circle') && r.within && r.clear && r.w >= 24 && r.h >= 24 && /^0\/\d$/.test(r.n ?? '')) && offered.find((r) => r.id === 'full-circle')?.label === 'Stop following Full Circle' && offered.find((r) => r.id === 'to-the-river')?.label === 'Follow Down to the River' && !!lap0?.waits && !lap0.lead && (await now()).following === null, JSON.stringify(rows0.filter((r) => r.lead || r.id === 'victory-lap')));
+      // The one that follows on is let go of like anything followed: a click on its lit control, and the line is nobody's.
+      await page.click('.mh-row[data-id=full-circle] .mh-lead');
+      await sleep(300);
+      const letGoNow = await now();
+      const rowsLetGo = await leads(page);
+      const sequel1 = await page.evaluate(() => game.missions.state.sequel);
+      check('[norfolk] a click on its lit control lets go of it: the line is nobody’s, nothing in the list is lit, and the list stays open to choose another', sequel1 === null && letGoNow.following === null && letGoNow.current === null && letGoNow.track === null && letGoNow.open && rowsLetGo.filter((r) => r.lead).length === 5 && rowsLetGo.every((r) => !r.on), JSON.stringify({ sequel: sequel1, track: letGoNow.track, open: letGoNow.open, lit: rowsLetGo.filter((r) => r.on).map((r) => r.id) }));
       // The real mouse, on the walk to the river: the list shuts, and the line is the walk's, with the way to where it sets out.
       await page.click('.mh-row[data-id=to-the-river] .mh-lead');
       await sleep(500);
@@ -1356,13 +1368,16 @@ if (only.includes('norfolk')) {
       check('[norfolk] every mission that waited has been said once, as its turn came, and nothing that didn’t wait ever was', turn2.bus.map((e) => `${e.id}<${e.after}`).join() === 'full-circle<plaza-rounds,two-lengths<plaza-rounds,victory-lap<full-circle,along-the-shore<to-the-river' && turn2.open.map((t) => `${t.kicker}: ${t.title}`).join() === 'New missions: Full Circle · Two Lengths,New mission: Victory Lap,New mission: Along the Shore', JSON.stringify({ bus: turn2.bus.map((e) => e.id), toasts: turn2.open.map((t) => t.title) }));
       check('[norfolk] down to the river in its three steps, with its own line at the end; and the walk along the shore is then there to follow, with its six steps', down.every(Boolean) && landed && arrived.track === 'Down to the River 3/3' && arrived.note === lines['to-the-river'] && arrived.inside && !!opened && !opened.waits && opened.lead && opened.steps === 6 && opened.n === '0/6', JSON.stringify({ down, line: arrived.done, row: opened }));
       await settled(page, 12000);
-      // Followed from the list where that walk ended: it's pointed back east, at the marina.
+      // Where that walk ended, the one along the shore has followed on, unasked: it's pointed back east, at the marina.
+      // In the list its control is lit, to let go of it by.
+      const led = await pointing(page);
+      const unasked = await page.evaluate(() => ({ sequel: game.missions.state.sequel, following: game.missions.state.following }));
       await page.keyboard.press('j');
       await sleep(250);
-      await page.click('.mh-row[data-id=along-the-shore] .mh-lead');
-      await sleep(500);
-      const led = await pointing(page);
-      check('[norfolk] followed from where that walk ended, its line has the way back east to the marina, where it begins', (await has()).following === 'along-the-shore' && led.track === 'Along the Shore 0/6' && led.to?.x === walk['along-the-shore'][0][0] && led.to.z === walk['along-the-shore'][0][1] && led.next === 'The marina' && led.text === farAs(led.metres) && led.metres > 100 && led.metres < 160, JSON.stringify({ track: led.track, to: led.to, next: led.next, text: led.text }));
+      const shoreLead = (await leads(page)).find((r) => r.id === 'along-the-shore');
+      await page.keyboard.press('j');
+      await sleep(150);
+      check('[norfolk] where that walk ended, the one along the shore follows on unasked: its line has the way back east to the marina, where it begins, and its control in the list is lit', unasked.sequel === 'along-the-shore' && unasked.following === null && shoreLead?.on && shoreLead.label === 'Stop following Along the Shore' && led.track === 'Along the Shore 0/6' && led.to?.x === walk['along-the-shore'][0][0] && led.to.z === walk['along-the-shore'][0][1] && led.next === 'The marina' && led.text === farAs(led.metres) && led.metres > 100 && led.metres < 160, JSON.stringify({ track: led.track, to: led.to, next: led.next, text: led.text }));
       // Along the shore, a step at a time: each said, and the line on to the next.
       const along = [];
       let mid = null;

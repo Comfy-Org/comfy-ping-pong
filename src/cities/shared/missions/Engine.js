@@ -42,6 +42,12 @@
  * (follow) is under way before any of it is done, and stays so while others get further: until
  * it's found, or another is chosen, or none. Only a race with its clock up comes before it.
  *
+ * A mission whose turn comes when something's found follows on from it (`sequel`: the first of
+ * them, if there are several). With none of it done it's the one under way, so that a chain of
+ * missions carries on by itself: but only when nothing's chosen, and nothing else has just got
+ * somewhere. Once any of it is done it's a mission like any other. It's let go of with whatever's
+ * chosen (follow(null)), and isn't kept between visits.
+ *
  * A place that isn't found can be pointed at (nearest, place): a place, and nothing else. An Easter
  * egg is to be looked for, and where one is is never said; a mission is followed.
  *
@@ -90,6 +96,8 @@ export class Engine {
     this._all = { all: true, has: () => false, of: (id) => (id in this.found ? (this.byId.get(id)?.root ?? null) : null) };
     /** The mission that's been asked for by name (its id), or null: follow(). It isn't kept between visits. */
     this.chosen = null;
+    /** The mission that follows on from the last thing found (its id): what that find opened, the first of them. */
+    this.sequel = null;
     this._load();
   }
 
@@ -129,6 +137,8 @@ export class Engine {
     this._going = null;
     // (What was chosen stays chosen if it still can be: it isn't found, and its turn hasn't gone again.)
     if (this.chosen && !this._open(this.byId.get(this.chosen))) this.chosen = null;
+    // (…and so does what followed on from the last thing found.)
+    if (this.sequel && !this._open(this.byId.get(this.sequel))) this.sequel = null;
     this._spots = [];
     this._keys = '';
     this.rev++;
@@ -174,6 +184,11 @@ export class Engine {
     const chosen = it && this._open(it) ? it.entry.id : null;
     if (chosen !== this.chosen) {
       this.chosen = chosen;
+      this.rev++;
+    }
+    // (None is none: what followed on from the last thing found is let go of too.)
+    if (!chosen && this.sequel) {
+      this.sequel = null;
       this.rev++;
     }
     return !!chosen;
@@ -273,6 +288,7 @@ export class Engine {
     for (const n of it.nodes) n.rest();
     if (this._going === entry.id) this._going = null;
     if (this.chosen === entry.id) this.chosen = null;
+    if (this.sequel === entry.id) this.sequel = null;
     this.rev++;
     this._emit('found', { entry, tally: this.tally(), took });
     // (A place found may be half of them, or all but one.)
@@ -280,7 +296,12 @@ export class Engine {
     if (milestone) this._emit('milestone', milestone);
     // What was waiting on it, and waits on nothing now: the missions whose turn has come, in the pack's order.
     const entries = this.items.filter((o) => o.entry.after.includes(entry.id) && this._open(o)).map((o) => o.entry);
-    if (entries.length) this._emit('open', { entries, by: entry });
+    if (entries.length) {
+      // (The first of them follows on: it's under way from here, with none of it done, unless something else is.)
+      this.sequel = entries[0].id;
+      this.rev++;
+      this._emit('open', { entries, by: entry });
+    }
   }
 
   /**
@@ -374,6 +395,8 @@ export class Engine {
    * has that for its hint (`clue`: true).
    */
   journal() {
+    // (The one that follows on, while it has the tracker unasked: it's as good as followed, and is let go of the same way.)
+    const led = this._led();
     return this.items.map(({ entry, root }) => {
       const found = entry.id in this.found;
       const open = found || entry.kind === 'mission';
@@ -400,7 +423,7 @@ export class Engine {
         again: found && entry.again,
         // (A mission that isn't done, and whose turn has come, can be followed. Is it the one that is?)
         follow: this._open({ entry }),
-        followed: entry.id === this.chosen,
+        followed: entry.id === this.chosen || entry.id === led,
         // (A place that isn't found, and can be pointed at: one of those the nearest is chosen from.)
         seek: !found && !!this.place(entry.id),
         count: [done, total],
@@ -411,27 +434,38 @@ export class Engine {
   /**
    * The mission that's under way, for the tracker: { id, title, done, total }, or null. The one
    * that's been chosen (follow), though none of it is done; or else the one that last got
-   * somewhere; failing that, the furthest along. A race that last got somewhere comes before
-   * the one that's chosen while its clock is up: that's not to be lost sight of. A race that's
-   * being run again is under way like any other (`again`: true).
+   * somewhere; failing that, the one that follows on from the last thing found, while none of
+   * it is done (`sequel`); failing that, the furthest along. A race that last got somewhere
+   * comes before the one that's chosen while its clock is up: that's not to be lost sight of. A
+   * race that's being run again is under way like any other (`again`: true).
    */
   current() {
     let best = null;
     let going = null;
     let chosen = null;
-    for (const { entry, root } of this.items) {
+    let next = null;
+    for (const it of this.items) {
+      const { entry, root } = it;
       const again = entry.id in this.found;
       if (!entry.steps || (again && !entry.again)) continue;
       const [done, total] = root.count();
       const mine = entry.id === this.chosen;
-      if (!done && !mine) continue;
+      const follows = !done && entry.id === this.sequel && this._open(it);
+      if (!done && !mine && !follows) continue;
       const now = again ? { id: entry.id, title: entry.title, done, total, again } : { id: entry.id, title: entry.title, done, total };
       if (mine) chosen = now;
+      if (follows) next = now;
       if (entry.id === this._going) going = { now, racing: (root.left?.() ?? null) !== null };
       if (done && (!best || done / total > best.done / best.total)) best = now;
     }
     if (going && (!chosen || going.racing)) return going.now;
-    return chosen ?? best;
+    return chosen ?? next ?? best;
+  }
+
+  /** Is the mission under way the one that follows on, with nobody having chosen it? Its id, or null. */
+  _led() {
+    if (!this.sequel || this.chosen === this.sequel) return null;
+    return this.current()?.id === this.sequel && this.byId.get(this.sequel).root.count()[0] === 0 ? this.sequel : null;
   }
 
   /**
@@ -545,6 +579,7 @@ export class Engine {
     const keep = ids ? new Set(ids) : null;
     for (const it of this.items) if (!keep || keep.has(it.entry.id)) for (const n of it.nodes) n.rest();
     this._going = null;
+    this.sequel = null;
     this._save();
     this._load();
     this._emit('reset', { tally: this.tally() });
