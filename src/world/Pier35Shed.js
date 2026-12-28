@@ -77,7 +77,17 @@ export function buildPier35Shed(batch,wall,parent,solid,near,far) {
         w.panel(doorWhite,left+.035,right-.035,.075,2.13,-.156);
         for(const sign of [-1,1])lightBank(w,mid+sign*.54-.39,mid+sign*.54+.39,.12,2.02,1,-.138);
       }
-      if(original)w.panel(plank,a,b,head+.13,eave,0);
+      // The original inner west wall carries an almost continuous
+      // band of translucent lights above the tall freight openings.
+      if(original){
+        const low=head+.21,high=eave-.26;
+        w.panel(plank,a,b,head+.13,low,0);
+        w.panel(plank,a,b,high,eave,0);
+        w.panel(plank,a,a+.21,low,high,0);
+        w.panel(plank,b-.13,b,low,high,0);
+        lightBank(w,a+.21,b-.13,low,high,9,-.055);
+        w.box(steel,a,b,low-.07,low,-.09,.06);
+      }
       else{
         const low=5.72,high=7.33;
         w.panel(plank,a,b,head+.13,low,0);w.panel(plank,a,b,high,eave,0);

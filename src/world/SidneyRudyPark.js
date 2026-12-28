@@ -177,7 +177,8 @@ export function buildMarinaPark(batch,ground,wall,solid,parent,{roads,concrete,s
   }
   const back=plan.street.map(([u,v])=>[u,v-48]);
   batch.floor(roads,[...plan.street,...back.reverse()].map(xy),-.09);
-  for(let i=1;i<plan.street.length;i++){
+  // Pier 35 carries its profiled curb and cycleway through the bend.
+  for(let i=3;i<plan.street.length;i++){
     const f=wall(xy(plan.street[i-1]),xy(plan.street[i]));f.box(coast,0,f.length,-.09,floor,-.07,.07);
   }
   const pilesSteel=solid('#667075');

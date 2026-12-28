@@ -23,6 +23,7 @@ import landing from './AlcatrazLandingPlan.json';
 import { buildPier33Bulkhead } from './Pier33Bulkhead.js';
 import { buildSlipShed } from './Pier33Shed.js';
 import { buildPier35Gates, passengerDoorSpan } from './Pier35Gates.js';
+import { pier35Office, pier35Wharf } from './Pier35Office.js';
 import { buildPier35Shed } from './Pier35Shed.js';
 import {shedMaterials,freightWall,freightRoof,freightReturn,freightHall,freightEdge,freightQuay,freightDeck} from './PierFreightShed.js';
 import plazaPlan from './CruisePlazaPlan.json';
@@ -508,20 +509,34 @@ function pier35Sash(w,m,left,right,bottom,top,lower){
   w.box(m.lip,a,b,bottom-.079,bottom-.033,-.01,.056);
 }
 
-// Esri aerial, Bay Street. A low longitudinal ridge meets the three
-// much steeper shed roofs behind the parapet. Rise and flashing estimated.
+// The aerial shows a pale ridge seam behind the high street parapet.
+// Keep the shallow falls below its coping, including on the exposed end.
 function terminalRoof35(batch,w,m,half,rear){
+  const map=new THREE.TextureLoader().load(new URL('./textures/pier-17-roof-finish.webp',import.meta.url).href);
+  map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.colorSpace=THREE.SRGBColorSpace;
+  map.rotation=Math.atan2(-w.tz,w.tx);
+  map.repeat.set(.11,.18);
+  map.anisotropy=8;
+  const sheet=m.frame.clone();
+  sheet.map=map;
+  sheet.userData.groundTiling=true;
   const ridge=-(rear+.45)/2;
-  const roof=(x,d,y)=>w.point(x,y,d);
-  for(const end of [-.45,-rear+.15]){
-    const mat=end>ridge ? m.frame : m.iron;
-    batch.quad(mat,roof(-half,end,10.98),roof(half,end,10.98),
-      roof(half,ridge,11.69),roof(-half,ridge,11.69));
+  const front=-.45, back=.15-rear;
+  for(const d of [front,back]){
+    const edge=d===front?d-.21:d+.21;
+    const p=(x,y,z)=>w.point(x,y,z);
+    for(const [mat,y,z,h,t] of [[m.lip,11.11,d,10.86,edge],
+      [sheet,10.86,edge,11.19,ridge]]){
+      batch.quad(mat,p(-half,y,z),p(half,y,z),p(half,h,t),p(-half,h,t));
+    }
   }
+  w.box(m.roof,-half,half,11.17,11.24,ridge-.12,ridge+.12);
   for(const s of [-half,half]){
-    batch.triangle(m.lip,roof(s,-.45,10.98),roof(s,.15-rear,10.98),roof(s,ridge,11.69));
+    const inner=s-Math.sign(s)*.46;
+    w.box(m.lip,Math.min(s,inner),Math.max(s,inner),10.8,11.14,back,front);
+    w.box(m.trim,Math.min(s,inner),Math.max(s,inner),11.14,11.26,back,front);
   }
-  w.box(m.roof,-half,half,11.65,11.75,ridge-.14,ridge+.14);
 }
 
 function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
@@ -604,9 +619,8 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
         if(b===half)face.box(trim,...edge(0,.07),y,y+.663,-.78,.145);
       }
     }
-    // Continue the base and the channelling around the exposed end
-    // of the headhouse. The return is blind, its depth follows the plan.
-    face.box(end,...edge(-.14,0),.055,11.12,-rear,-.45);
+    // The plaster turns only as far as the office on the marina end.
+    face.box(end,...edge(-.14,0),.055,11.12,side<0?-.78:-rear,-.45);
     face.box(trim,...edge(0,.07),.055,1,-rear,.107);
     face.box(m.reveal,...edge(0,.045),1,8.86,-.78,.077);
     const path=[[side*12.55,0],[s,0,0,side,1],[s,0,-rear,side,0]];
@@ -622,7 +636,10 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
   for(const [a,b] of [[-half,-12.55],[12.55,half]]){
     batch.floor(concrete,[at(a,0),at(b,0),at(b,-setback),at(a,-setback)],.055);
   }
-  face.box(m.stucco,-half,half,.055,11.12,-rear,.15-rear);
+  const [west,east]=[9,3].map(i=>relative35(...pier35Ring[i])[0]);
+  face.box(m.stucco,west,half,.05,11.12,-rear,.15-rear);
+  pier35Office(batch,wall,solid,at,half,west,wing);
+  pier35Wharf(batch,arch,half,west,east,wing);
   // The mapped sidewalk stops 12 cm short of the building in pier coordinates.
   // Carry the same concrete to the wall foot, including below the recessed sills.
   const apron=[north35,south35,[south35[0],south35[1]-.12],[north35[0],north35[1]-.12]];
@@ -631,12 +648,20 @@ function buildPier35(batch,ground,wall,parent,m,glass,concrete,solid){
   // corner. Close the triangular seam without changing the walk polygons.
   const [tip,join]=marinaPlan.publicApron;
   batch.floor(concrete,[xy(tip),xy(join),at(-half,-6.84),at(-half,0),xy(apron[3])],.056);
-  for(const s of [-half,half]){
-    face.box(m.reveal,s-.015,s+.015,-2.25,.055,-rear,0);
+  // At the marina the seawall turns away from the office. Leave
+  // the outer part of the return open below its pile-supported deck.
+  face.box(m.reveal,half-.015,half+.015,-2.25,.055,-rear,0);
+  const turn=relative35(...join)[1];
+  face.box(m.reveal,-half-.015,-half+.015,-2.25,.055,turn+setback,0);
+  const edge=[at(-half,turn),...marinaPlan.publicApron.slice(1,5).map(xy)];
+  for(let i=1;i<edge.length;i++){
+    const w=wall(edge[i-1],edge[i]);
+    w.box(m.lip,0,w.length,-.39,.05,-.12,.12);
+    w.box(m.reveal,0,w.length,-2.25,-.39,-.1,.1);
   }
   ground.floor(concrete,portico35.map(xy),.057);
   // Meet the rear wall exactly, retaining the surveyed shed stations.
-  const near=[9,3].map(i=>at(relative35(...pier35Ring[i])[0],-10.05));
+  const near=[west,east].map(s=>at(s,-10.05));
   buildPier35Shed(batch,wall,parent,solid,near,
     [pier35Ring[1],pier35Ring[2]].map(xy));
 }
@@ -1259,6 +1284,43 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
     return [u+t*(x-u),v+offset+t*(z-v)];
   };
   landingDivider(batch,m.trim,curb[palmEnd],outside,rampJamb(0));
+  function terminalCurb(a,b){
+    const from=relative35(...a),to=relative35(...b);
+    const section=(s,offset,y)=>{
+      const t=(s-from[0])/(to[0]-from[0]);
+      const [x,z]=point35(s,THREE.MathUtils.lerp(from[1],to[1],t)+offset);
+      return [x,y,z];
+    };
+    // The shelter photograph shows a short green approach at the
+    // passenger entrance. Its length and the pan width are estimates.
+    const profile=[[-.21,.055],[-.21,.061,curbstone],[-.025,.061,curbstone],
+      [-.006,.052,bayStone],[0,.033,bayStone],[0,-.056,bayStone],
+      [.18,-.085,channel],[.37,-.079,channel],[.43,-.077,channel],
+      [1.65,-.077,baySurface.road],[1.72,-.073,baySurface.road],
+      [1.85,-.073,m.trim],[2.17,-.09,baySurface.road]];
+    const run=(start,end,green)=>{
+      if(start<=end)return;
+      const row=s=>profile.map(([offset,y])=>section(
+        Math.min(s,bayCut[0]-.1467*Math.max(0,offset)),offset,y));
+      const left=row(start),right=row(end);
+      for(let k=1;k<profile.length;k++){
+        const [offset,,material]=profile[k];
+        const mat=green && offset>.43 && offset<=1.72?landingLane:material;
+        ground.quad(mat,left[k-1],right[k-1],right[k],left[k]);
+      }
+      if(start>bayCut[0]){
+        batch.quad(bayStone,left[0],left[2],left[4],left[5]);
+      }
+    };
+    const split=THREE.MathUtils.clamp(29.65,to[0],from[0]);
+    run(from[0],split,true);
+    run(split,to[0],false);
+  }
+  // The first two marina segments continue the same granite face,
+  // drainage pan and cycle stripe. Share the terminal end section
+  // so the return cannot leave an open wedge at the apron boundary.
+  terminalCurb(marinaPlan.street[0],marinaPlan.street[1]);
+  terminalCurb(marinaPlan.street[1],marinaPlan.street[2]);
   for(let i=1;i<curb.length;i++){
     const a=curb[i-1],b=curb[i];
     const band=(lo,hi)=>[[a[0],a[1]+lo],[b[0],b[1]+lo],[b[0],b[1]+hi],[a[0],a[1]+hi]];
@@ -1374,36 +1436,13 @@ export function buildNorthPointFront(batch,ground,wall,solid,parent,{roads,concr
       // Sweep the granite, gutter, cycle lane and stripe together.
       // The same section at the survey vertex closes the north bend.
       // Cut each course on the diagonal of the Bay Street crossing.
-      const from=relative35(...a),to=relative35(...b);
-      const section=(s,offset,y)=>{
-        const t=(s-from[0])/(to[0]-from[0]);
-        const [x,z]=point35(s,THREE.MathUtils.lerp(from[1],to[1],t)+offset);
-        return [x,y,z];
-      };
-      // The shelter photograph shows a short green approach at the
-      // passenger entrance. Its length and the pan width are estimates.
-      const profile=[[-.21,.055],[-.21,.061,curbstone],[-.025,.061,curbstone],
-        [-.006,.052,bayStone],[0,.033,bayStone],[0,-.056,bayStone],
-        [.18,-.085,channel],[.37,-.079,channel],[.43,-.077,channel],
-        [1.65,-.077,baySurface.road],[1.72,-.073,baySurface.road],
-        [1.85,-.073,m.trim],[2.17,-.09,baySurface.road]];
-      const run=(start,end,green)=>{
-        if(start<=end)return;
-        const row=s=>profile.map(([offset,y])=>section(
-          Math.min(s,bayCut[0]-.1467*Math.max(0,offset)),offset,y));
-        const left=row(start),right=row(end);
-        for(let k=1;k<profile.length;k++){
-          const [offset,,material]=profile[k];
-          const mat=green && offset>.43 && offset<=1.72?landingLane:material;
-          ground.quad(mat,left[k-1],right[k-1],right[k],left[k]);
-        }
-        if(start>bayCut[0]){
-          batch.quad(bayStone,left[0],left[2],left[4],left[5]);
-        }
-      };
-      const split=THREE.MathUtils.clamp(29.65,to[0],from[0]);
-      run(from[0],split,true);
-      run(split,to[0],false);
+      if(b===curb.at(-1)){
+        // The sidewalk surveys overlap by half a metre. Ease into
+        // the park vertex before the two pavement edges diverge.
+        const splice=a.map((v,j)=>THREE.MathUtils.lerp(v,b[j],.8));
+        terminalCurb(a,splice);
+        terminalCurb(splice,marinaPlan.street[0]);
+      }else terminalCurb(a,b);
     }else if(i<first || i>last){
       const f=wall(xy(a),xy(b));
       f.box(m.lip,0,f.length,-.09,.056,-.07,.06);
