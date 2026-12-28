@@ -5,7 +5,7 @@ import { building } from './plan.js';
 import { Flat } from './geometry.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { greenSill, terraceOpenings } from './landmarks/MacArthur.js';
-import { GreenPaving, HALF_WALK, HALF_FIELD } from './props/GreenPaving.js';
+import { GreenPaving, HALF_WALK, HALF_FIELD, RIM, SECTORS } from './props/GreenPaving.js';
 import { FRONTAGE } from './materials.js';
 import { STREET } from './landmarks/Podium.js';
 
@@ -23,10 +23,10 @@ const spokes = new Set([407973523, 407973525, 407973528, 407973530, 1055784497])
 // walkers can still cross the circle from any of the five approaches.
 function roundel({ brick, walks }, paving, shadows) {
   const point = (r, a) => [CX + r * Math.cos(a), CZ + r * Math.sin(a)];
-  const ring = r => Array.from({ length: 80 }, (_, i) => point(r, i * Math.PI / 40));
+  const ring = r => Array.from({ length: SECTORS }, (_, i) => point(r, i * 2 * Math.PI / SECTORS));
   brick.shape(ring(3.4));
-  walks.shape(ring(6.25), [ring(2.87).reverse()]);
-  paving.roundel(point);
+  walks.shape(ring(RIM), [ring(2.87).reverse()]);
+  paving.roundel(point, shadows);
   // Keep the flower shade tight to the coping. A second, narrower
   // falloff follows the two lips of the circular drain.
   shadows.patch(0, STREET, 0, 0, [
