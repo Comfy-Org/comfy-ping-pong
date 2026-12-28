@@ -79,7 +79,12 @@ function packPaths(paths) {
   // A dot is outside the offset alphabet. Keep raw points and literal
   // separators in the array form.
   if (!paths.every(p => typeof p === 'string' && !p.includes('.'))) return { paths };
+  // A column of rings can share its closing marker. Each ring saves one
+  // byte, so keep individual markers until they cost more than the flag.
+  const closed = paths.length > ',"closed":1'.length && paths.every(p => p.endsWith('!'));
+  if (closed) paths = paths.map(p => p.slice(0, -1));
   const joined = { paths: paths.join('.') };
+  if (closed) joined.closed = 1;
   const tails = [], cursor = { i: 0 };
   let starts = '', x = 0, z = 0;
   for (const path of paths) {
@@ -94,7 +99,7 @@ function packPaths(paths) {
     x = u;
     z = v;
   }
-  const split = { paths: tails.join('.'), starts };
+  const split = { ...joined, paths: tails.join('.'), starts };
   return JSON.stringify(split).length < JSON.stringify(joined).length ? split : joined;
 }
 
@@ -154,7 +159,7 @@ export function featureRows(rows) {
   if (Array.isArray(rows)) return rows;
   let id = 0;
   if (rows.paths !== undefined) {
-    const { deltas, tags, refs, starts } = rows;
+    const { deltas, tags, refs, starts, closed } = rows;
     const ids = { i: 0 }, links = { i: 0 }, origin = { i: 0 };
     let x = 0, z = 0;
     const paths = typeof rows.paths === 'string' ? rows.paths.split('.') : rows.paths;
@@ -166,6 +171,7 @@ export function featureRows(rows) {
         z = (z + readOffset(starts, origin)) | 0;
         p = encodeOffset(x) + encodeOffset(z) + p;
       }
+      if (closed) p += '!';
       return { id, p, ...tags[ref] };
     });
   }

@@ -43,6 +43,22 @@ test('closed rings restore a fresh final point in joined paths and holes', () =>
   assert.notEqual(vertices[0], vertices.at(-1));
 });
 
+test('closed columns share one marker only when smaller, with or without split starts', () => {
+  for (const origin of [0, 1000]) {
+    const rings = Array.from({ length: 24 }, (_, i) => {
+      const x = origin + (i % 8) / 10;
+      return { id: i, kind: 'park', p: [[x, origin], [1, 2], [4, 5], [x, origin]] };
+    });
+    const source = JSON.stringify({ rings, short: rings.slice(0, 8) });
+    const packed = packIds(source);
+    assert.equal(packed.rings.closed, 1);
+    assert.equal(packed.rings.paths.includes('!'), false);
+    assert.equal(!!packed.rings.starts, origin !== 0);
+    assert.equal(packed.short.closed, undefined);
+    for (const key of ['rings', 'short']) assert.deepEqual(featureRows(packed[key]), pack(source)[key]);
+  }
+});
+
 test('smooth paths reset step changes across split starts, closed rings and holes', () => {
   const roads = Array.from({ length: 16 }, (_, i) => {
     const p = Array.from({ length: 8 }, (_, j) => [1000 + i + j * 10, -500 - j * 12 + j * j / 10]);
