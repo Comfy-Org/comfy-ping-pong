@@ -4,7 +4,9 @@ import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
 import { canopy, face, lights, sash, windowBay } from './StreetFront.js';
 import { chapelEntry, chapelLight, curvedCourse, display, loadingBay, steelSash, workshopHood } from './SouthShops.js';
-import { courtGable, courtSash, rainPipe, rowEntry } from './SouthRows.js';
+import {
+  boulevardRows, boulevardSash, courtGable, courtGutter, courtOutlet, courtSash, rainPipe, rowEntry, screenPair,
+} from './SouthRows.js';
 import { rowDoors } from './YoungTerrace.js';
 
 const { bronze, slate, stone, cornice, lintel, precast, masonry, recess, patina, windows, sky } = FRONTAGE;
@@ -56,7 +58,7 @@ function pair(mass, glass, f, x, seed) {
   }
 }
 
-function rowWall(mass, glass, detail, i, top, seed) {
+function rowWall(mass, glass, detail, i, top, seed, boulevard) {
   const { wall: f, start, end, length } = detail;
   const { length: w, band, panel } = f;
   const light = (t, y, width, h) => {
@@ -64,6 +66,7 @@ function rowWall(mass, glass, detail, i, top, seed) {
     if (x < half + 0.15 || x > w - half - 0.15) return;
     sash(glass, f, x, width, y, y + h, seed + Math.floor(t));
     if (width > 1) courtSash(f, x, y, width, h);
+    if (boulevard) boulevardSash(f, x, y, width, h);
     panel(x - half - 0.1, x + half + 0.1, y + h + 0.07, y + h + 0.24, masonry[2], 0.085);
     band(x - half - 0.12, x + half + 0.12, y - 0.17, y - 0.045, 0.18, cornice);
   };
@@ -72,14 +75,18 @@ function rowWall(mass, glass, detail, i, top, seed) {
     band(0, w, top - 0.28, top - 0.1, 0.24, lintel);
     band(0, w, top - 0.1, top + 0.04, 0.33, bronze, -0.15);
     const doors = rowDoors(length), pitch = length / doors.length;
+    if (boulevard) courtGutter(mass, f, top);
     for (let i = 0; i <= doors.length; i++) {
       const a = 0.23 + i * (length - 0.46) / doors.length - start;
-      if (a > 0.13 && a < w - 0.13) rainPipe(f, a, top);
+      if (a <= 0.13 || a >= w - 0.13) continue;
+      if (boulevard) courtOutlet(mass, f, a, top);
+      else rainPipe(f, a, top);
     }
     for (const [j, t] of doors.entries()) {
       const x = t - start;
       if (x > 1.7 && x < w - 1.7 && [-1.7, 1.7].every(d => Math.hypot(...f.point(x + d, 1.2)) < 620)) {
         pair(mass, glass, f, x, seed + j);
+        if (boulevard) screenPair(mass, f, x);
       }
       for (const side of [-1, 1]) {
         light(t + side * pitch * 0.32, 0.99, 1.88, 1.63);
@@ -233,7 +240,7 @@ export function southFronts(mass, glass, ring, id, top, row) {
   const runs = ring.map((p, i) => span(mass, p, ring[(i + 1) % ring.length]));
   runs.forEach((detail, i) => {
     if (!detail) return;
-    if (row) return rowWall(mass, glass, detail, i, top, id + i);
+    if (row) return rowWall(mass, glass, detail, i, top, id + i, boulevardRows.includes(id));
     const f = id === 407401734 ? { ...detail.wall, band: curvedBands(mass, runs, i) } : detail.wall;
     const { length: w, band } = f;
     if (id === 407403049 && (i === 0 || i === 2)) endGable(mass, f, top);

@@ -8,11 +8,11 @@ import { southCorners } from './SouthCorners.js';
 import { banks, panels } from './WalkRuns.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { rowPlan, southRows } from '../landmarks/SouthEdge.js';
+import { boulevardRows } from '../landmarks/SouthRows.js';
 
 // Keep the courts green up to the brickwork. At the far edge of the
 // extract stop the lawn and the footpath together, inside the map.
 function courts(buildings, grass, walks, downtown) {
-  const boulevardRows = [407246884, 407246864, 407247416, 407246889];
   const ends = new Map();
   for (const b of buildings) {
     if (!southRows.has(b.id)) continue;
