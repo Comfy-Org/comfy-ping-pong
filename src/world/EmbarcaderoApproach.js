@@ -258,7 +258,9 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   const capWidth=.29, flushWidth=.095;
   const marketDistance=x=>Math.abs(x-market[0])-market[1];
   const stoneWidth=x=>flushWidth+(capWidth-flushWidth)*Math.min(1,Math.max(0,marketDistance(x)/1.35));
+  const sideLine=.16;
   const stations=new Set([start,end,-310,...plazaLimits,...medianEnds]);
+  for(const sign of [-1,1])stations.add(market[0]+sign*(market[1]-sideLine));
   for(const line of [cycle,road,...tracks.slice(0,2)]){
     for(const [x] of line)if(x<start && x>end)stations.add(x);
   }
@@ -284,6 +286,29 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     [white,2.9475,3.0525]];
   const fromEdge=d=>x=>edge(x)+d;
 
+  // The Steuart oblique shows narrow white bars framed by two continuous
+  // lines across the pale roadway. Cut them into the wearing course at grade.
+  // Each section follows both the ramp and the diverging track alignment.
+  function marketSection(a,b){
+    const at=t=>x=>edge(x)+.35+t*(railEdge(x)-edge(x)-.55);
+    const band=(mat,lo,hi)=>paint(mat,a,b,at(lo),at(hi),roadY);
+    ground.register(ring(a,b,edge,railEdge),roadY);
+    paint(gutter,a,b,edge,at(0),roadY);
+    paint(crossingSurface,a,b,at(1),railEdge,roadY);
+    if(marketDistance((a+b)/2)>-sideLine){
+      band(white,0,1);
+      return;
+    }
+    let last=0;
+    for(let j=0;j<10;j++){
+      const lo=(j+.38)/10,hi=(j+.62)/10;
+      band(crossingSurface,last,lo);
+      band(white,lo,hi);
+      last=hi;
+    }
+    band(crossingSurface,last,1);
+  }
+
   // The boarding platform sits between the two tracks and the road, so
   // follow the rail alignment rather than broadening a constant road strip.
   for(let i=1;i<stops.length;i++){
@@ -294,12 +319,15 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
     const byHotel=mid> -384.7 && mid< -235;
     // Continue the wearing course and rolled curb to the Pier 1 crossing.
     const byNorthWing=mid< -447;
-    const roadway=marketDistance(mid)<=0 ? crossingSurface : byMarket ? marketRoad :
+    const roadway=byMarket ? marketRoad :
       byHotel || byNorthWing ? flankRoad : asphalt;
     const crossing=clearance(mid)<=0;
     // The short Mission overlap has a separate raised bike bed.
     const integrated=mid < -235;
-    if(integrated && !crossing){
+    const onMarket=marketDistance(mid)<=0;
+    if(onMarket){
+      marketSection(a,b);
+    }else if(integrated && !crossing){
       ground.register(ring(a,b,edge,railEdge),roadY);
       for(const [mat,lo,hi] of laneBands)paint(mat,a,b,fromEdge(lo),fromEdge(hi),roadY);
       paint(roadway,a,b,fromEdge(3.0525),railEdge,roadY);
@@ -334,8 +362,15 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
       return Math.min(walkY,base+(walkY-roadY)*(curb-z)/run);
     };
     const top=x=>edge(x)-run*(walkY-curbHeight(x))/(walkY-roadY);
-    // The flares are triangular. Eliminate the coincident vertex at their tips.
-    if(h0<walkY || h1<walkY){
+    if(onMarket){
+      // Seat the stone threshold in the ramp. One continuous slope supports
+      // the full crossing, including the joints at both changes of finish.
+      const toe=fromEdge(-flushWidth);
+      ground.register(ring(a,b,top,edge),grade);
+      paint(stone,a,b,toe,edge,grade);
+      paint(paving,a,b,top,toe,grade);
+    }else if(h0<walkY || h1<walkY){
+      // The flares are triangular. Eliminate the coincident vertex at their tips.
       const ramp=ring(a,b,top,edge);
       if(h0===walkY)ramp.pop();
       if(h1===walkY)ramp.splice(1,1);
@@ -359,7 +394,7 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
         batch.quad(stone,[a,roadY,edge(a)],[b,roadY,edge(b)],[b,h1,edge(b)],[a,h0,edge(a)]);
       }
     }
-    if(h0>roadY || h1>roadY || marketDistance(mid)<=0){
+    if(h0>roadY || h1>roadY){
       const pan=byMarket ? .32 : .17;
       if(!integrated || crossing)paint(gutter,a,b,edge,fromEdge(pan),roadY+.004);
       // Follow the loading pockets south of Don Chee Way as well.
@@ -466,23 +501,13 @@ export function buildEmbarcaderoApproach(batch,ground,solid,[road,inland],tracks
   for(const [c,w] of crossings){
     const left=c+w,right=c-w;
     paint(white,left+1.1,left+.77,x=>bike(x)+1.61,x=>railEdge(x)-.19,-.054);
-    // The Steuart oblique shows continuous side lines and narrow bars
-    // across Market. The exact widths are estimates from the photograph.
-    const isMarket=c===market[0];
-    const n=isMarket ? 10 : Math.round((railEdge(c)-edge(c)-.4)/1.28);
-    const margin=isMarket ? .35 : .2;
-    const at=t=>x=>edge(x)+margin+t*(railEdge(x)-edge(x)-margin-.2);
-    if(isMarket){
-      for(const x of [left,right+.16])paint(stripe,x,x-.16,at(0),at(1),roadY+.003);
-    }
-    // A wider unpainted concrete pan separates the first bar from
-    // the warning strip. Both endpoints follow the flush ramp.
-    const barStart=isMarket ? .38 : .23, barEnd=isMarket ? .62 : .68;
-    const lo=isMarket ? left-.16 : left, hi=isMarket ? right+.16 : right;
-    const split=[lo,...stops.filter(x=>x<lo && x>hi),hi];
+    if(c===market[0])continue;
+    const n=Math.round((railEdge(c)-edge(c)-.4)/1.28);
+    const at=t=>x=>edge(x)+.2+t*(railEdge(x)-edge(x)-.4);
+    const split=[left,...stops.filter(x=>x<left && x>right),right];
     for(let i=1;i<split.length;i++){
       const a=split[i-1],b=split[i];
-      for(let j=0;j<n;j++)paint(stripe,a,b,at((j+barStart)/n),at((j+barEnd)/n),roadY+.003);
+      for(let j=0;j<n;j++)paint(stripe,a,b,at((j+.23)/n),at((j+.68)/n),roadY+.003);
     }
   }
   // Two through lanes, with a third lane at the main entrance. The solid

@@ -11,7 +11,7 @@ import { northArcadeZone, allowNorthArcade, buildNorthArcade, restaurantBays, ar
   portalHalf, portalHead, isPortalCenter, westOpeningGLSL } from './FerryNorthArcade.js';
 import { sidePassages, allowSidePassages, buildSidePassages, outsideOpenings, passageZone } from './FerrySidePassages.js';
 import { StreetReflections } from './StreetReflections.js';
-import { turned } from './WaterfrontFixtures.js';
+import { beam, turned } from './WaterfrontFixtures.js';
 
 const origin = [-415.1,-229.2];
 const angle = Math.atan2(34.3,198.6);
@@ -794,14 +794,6 @@ function drawClock(batch,face,m) {
   const outerPanes=[m.paneMist,m.paneOlive,m.paneMist,m.paneBlue,m.paneOlive,m.paneMist];
   const ring=(finish,r0,r1,a,b,depth)=>batch.quad(finish,polar(r0,a,depth),
     polar(r0,b,depth),polar(r1,b,depth),polar(r1,a,depth));
-  // Shallow blind panels in the masonry remain visible between the two rings.
-  for(const x of [-2.74,0,2.74]) {
-    for(const [half,top,bottom] of [[1.10,3.43,-3.84],[.82,3.09,-3.66]]){
-      face.panel(m.clockEdge,x-half,x+half,centerY+top-.055,centerY+top,.082);
-      face.panel(m.reveal,x-half,x-half+.042,centerY+bottom,centerY+top,.082);
-      face.panel(m.trim,x+half-.034,x+half,centerY+bottom,centerY+top,.082);
-    }
-  }
   for(let i=0;i<60;i++) {
     const a=i*Math.PI/30,b=(i+1)*Math.PI/30;
     batch.triangle(panes[Math.floor(i/15)],at(0,0,.118),polar(1.14,a,.118),polar(1.14,b,.118));
@@ -868,6 +860,55 @@ function drawClock(batch,face,m) {
   }
 }
 
+// The Hyatt view shows two flanking slots above one low central light.
+// Recess the three blind panels behind the dial. The inner and outer
+// returns share jambs with the shaft, leaving solid stone at the corners.
+function towerFace(batch,w,shaft,inset,m) {
+  const foot=18.8, head=39.68;
+  w.panel(shaft,-5.55,5.55,head,41.55);
+  let start=-5.55;
+  for(const x of [-3,0,3]){
+    const a=x-1.18,b=x+1.18;
+    w.panel(shaft,start,a,foot,head);
+    start=b;
+    // Two successive setbacks. Keep the top of the inner panel
+    // below the crest of the dial, as in the low oblique view.
+    for(const [half,top,d] of [[1.18,head,0],[.91,39.34,-.07]]){
+      for(const sign of [-1,1]){
+        const edge=x+sign*half;
+        batch.quad(m.reveal,w.point(edge,foot,d),w.point(edge,top,d),
+          w.point(edge,top,d-.07),w.point(edge,foot,d-.07));
+        w.panel(shaft,Math.min(edge,edge-sign*.27),Math.max(edge,edge-sign*.27),foot,top,d-.07);
+      }
+      batch.quad(m.reveal,w.point(x-half,top,d),w.point(x+half,top,d),
+        w.point(x+half,top,d-.07),w.point(x-half,top,d-.07));
+      w.panel(shaft,x-half+.27,x+half-.27,top-.34,top,d-.07);
+    }
+    const windows=x===0 ? [19.53,29.36] : [24.48];
+    for(const sign of [-1,1]){
+      const edge=x+sign*.515;
+      w.panel(inset,edge-.125,edge+.125,foot,39,-.14);
+    }
+    let y=foot;
+    for(const sill of windows){
+      const lintel=sill+2.02;
+      w.panel(inset,x-.39,x+.39,y,sill,-.14);
+      w.box(m.reveal,x-.39,x+.39,sill,lintel,-.49,-.43);
+      w.panel(m.clockIron,x-.33,x+.33,sill,lintel,-.42);
+      w.box(m.sash,x-.33,x+.33,sill+.69,sill+.75,-.42,-.36);
+      for(const sign of [-1,1]){
+        const jamb=x+sign*.36;
+        w.box(shaft,jamb-.03,jamb+.03,sill,lintel,-.44,-.14);
+      }
+      w.box(shaft,x-.33,x+.33,lintel-.06,lintel,-.44,-.14);
+      w.box(m.trim,x-.45,x+.45,sill-.11,sill,-.44,.015);
+      y=lintel;
+    }
+    w.panel(inset,x-.39,x+.39,y,39,-.14);
+  }
+  w.panel(shaft,start,5.55,foot,head);
+}
+
 // Proportions estimated from the 2026 Hyatt Regency view, scaling the
 // openings and setbacks against the known 22-foot clock dial.
 function clockTower(batch,wall,m,west) {
@@ -900,29 +941,22 @@ function clockTower(batch,wall,m,west) {
     }
     tier(r,lo,hi,mat);
   };
-  tier(5.55,14.6,41.55,shaft);
+  tier(5.55,14.6,18.45,shaft);
+  batch.floor(shaft,ring(5.55),41.55);
   ledge(5.68,5.55,18.45,18.80,m.trim);
   ledge(5.95,5.55,41.55,41.94,m.trim);
   tier(5.23,41.94,43.43,m.shade);
   ledge(6.02,5.23,43.43,43.79,m.reveal);
   ledge(6.16,6.02,43.79,44.27,m.trim);
   tier(5.62,44.27,45.24,shaft);
+  const inset=shaft.clone();
+  inset.color.multiplyScalar(.84);
   const corners=ring(5.55);
   for(let i=0;i<4;i++) {
     const a=corners[i],b=corners[(i+1)%4], mid=[(a[0]+b[0])/2,(a[1]+b[1])/2];
     const w=wall(mid,b);
+    towerFace(batch,w,shaft,inset,m);
     drawClock(batch,w,m);
-    for(const x of [-2.74,0,2.74]){
-      for(const half of [1.10,.82]){
-        w.panel(m.reveal,x-half,x-half+.042,18.8,32.41,.045);
-        w.panel(m.trim,x+half-.034,x+half,18.8,32.41,.045);
-      }
-      const bottom=x===0 ? 29.36 : 24.63;
-      w.box(m.reveal,x-.37,x+.37,bottom,bottom+2.02,.01,.075);
-      w.panel(m.clockIron,x-.28,x+.28,bottom+.07,bottom+1.94,.081);
-      w.box(m.trim,x-.43,x+.43,bottom-.12,bottom,.01,.19);
-      w.panel(m.sash,x-.28,x+.28,bottom+.66,bottom+.73,.09);
-    }
     for(let j=-4;j<=4;j++) {
       const x=j*1.25,half=Math.abs(j)===4 ? .59 : .19;
       w.box(shaft,x-half,x+half,41.94,43.43,-.38,.04);
@@ -1317,6 +1351,9 @@ function westApron(ground,paving) {
       float foot=length(max(vec2(pier,abs(p.y+.115))-vec2(.77,.885),0.));
       outgoingLight*=mix(vec3(1.),vec3(.16,.19,.225),shade);
       outgoingLight*=1.-.59*exp(-foot*4.);
+      float cheek=length(max(vec2(abs(apron.x-9.5),abs(p.y-6.))-vec2(3.8,2.9),0.));
+      float rear=length(max(vec2(1.12-p.x,8.92-p.y),0.));
+      outgoingLight*=1.-.55*exp(-min(cheek,rear)*3.8)*shade;
       #include <opaque_fragment>`);
   };
   for(const [a,b,finish] of [[-6.7,-4.77,paving],[-4.77,-4.18,border],
@@ -1431,6 +1468,125 @@ function porticoCrown(batch,w,m) {
   course([[16.13,0],[16.2,.115,m.reveal],[16.41,.115,m.trim],[16.42,-.06,m.stone],[16.34,-.06,m.trim]]);
 }
 
+// The Hyatt and Steuart views show a deep, shaded porch with the entry
+// centred under the middle arch. Fit the obscured rear elevation to the
+// pier axes and the stair and lift bays in the Port plan. Depths and
+// divisions below the lintel are estimates. Keep the jambs on the same
+// line as the glazing colliders and the full centre pair open.
+function westEntry(batch,w,west,solid,slab) {
+  const stone=west.stone.clone(), plaster=solid('#ada99c');
+  stone.color.set('#747a7a');
+  stone.emissiveIntensity=.055;
+  plaster.emissive.set('#4b4945');
+  const bronze=solid('#504c42',.49), edge=solid('#928571',.4);
+  const bed=solid('#333739'),base=solid('#5c5f5e');
+  const glass=west.glass.clone();
+  glass.color.set('#10181a');
+  glass.specular.set('#141716');
+  glass.reflectivity=.061;
+  const high=glass.clone();
+  high.color.set('#333633');
+  high.reflectivity=.073;
+  const lamp=solid('#e4ceb1');
+  lamp.emissive.set('#ffdc9b');
+
+  // Span the five bays with pale recessed ceiling fields. Deep beams
+  // run from the street piers to matching stone responds at the doors.
+  slab(plaster,-21.9,21.9,-.06,9.1,4.79);
+  for(const u of bays.slice(1,-1)){
+    w.box(stone,u-.39,u+.39,4.38,4.81,-8.95,-.73);
+    w.box(plaster,u-.44,u+.44,4.29,4.39,-8.95,-.73);
+  }
+  w.box(base,-21.9,21.9,4.34,4.81,-9.16,-8.53);
+  for(let i=1;i<bays.length;i++){
+    const l=bays[i-1],r=bays[i],mid=(l+r)/2;
+    for(const v of [.88,4.65,8.44]){
+      w.box(stone,l+.39,r-.39,4.53,4.80,-v-.14,-v+.14);
+      w.box(plaster,l+.39,r-.39,4.46,4.54,-v-.19,-v+.19);
+    }
+    for(const x of [l+.47,r-.47])w.box(plaster,x-.08,x+.08,4.54,4.8,-8.4,-.78);
+    for(const v of [2.76,6.55]){
+      w.box(bronze,mid-.33,mid+.33,4.59,4.8,-v-.33,-v+.33);
+      w.box(lamp,mid-.27,mid+.27,4.55,4.60,-v-.27,-v+.27);
+    }
+  }
+
+  function pier(a,b){
+    w.box(stone,a,b,.035,4.35,-9.43,-8.92);
+    w.box(base,a,b,.035,.56,-8.93,-8.88);
+    w.box(stone,a-.07,b+.07,3.98,4.16,-8.95,-8.79);
+    w.box(plaster,a-.13,b+.13,4.16,4.34,-8.95,-8.68);
+  }
+  // Separate glazed openings with deep returns. Keep the upper lights
+  // across the doorway continuous and stop all lower framing at the jamb.
+  function screen(a,b,divisions,floor,head,open=false){
+    const pitch=(b-a)/divisions;
+    const bar=(lo,hi)=>w.box(bronze,a,b,lo,hi,-9.22,-8.96);
+    bar(head,head+.16);
+    w.box(edge,a,b,head+.12,head+.17,-8.98,-8.91);
+    for(let j=0;j<divisions;j++){
+      const x=a+j*pitch;
+      w.panel(high,x,x+pitch,head+.16,4.34,-9.16);
+      if(j)w.box(bronze,x-.036,x+.036,head+.16,4.34,-9.18,-9.04);
+    }
+    const leaf=(l,r)=>{
+      w.panel(glass,l,r,floor,head,-9.06);
+      w.box(bronze,l,r,floor,floor+.24,-9.12,-8.98);
+      w.box(bronze,l,r,floor+1.01,floor+1.10,-9.09,-8.98);
+      w.box(edge,l,r,floor+.24,floor+.27,-9.08,-8.97);
+    };
+    const stile=x=>w.box(bronze,x-.052,x+.052,floor,head,-9.18,-8.90);
+    stile(a+.052);stile(b-.052);
+    for(let j=0;j<divisions;j++){
+      const x=a+j*pitch;
+      if(open && j>=2 && j<4)continue;
+      leaf(x,x+pitch);
+      if(j && !(open && j===4))stile(x);
+    }
+    if(open){
+      for(const sign of [-1,1])stile(sign*1.172);
+    }
+  }
+  // Six equal lights across the centre. The two middle ones give
+  // the original 2.24 m clear opening below the bronze transom.
+  screen(-3.36,3.36,6,.035,2.72,true);
+  for(const sign of [-1,1]){
+    const respond=(a,b)=>sign<0?pier(-b,-a):pier(a,b);
+    respond(3.36,5.7);
+    respond(13.3,15.1);
+    respond(20.9,21.9);
+    screen(sign*18-2.9,sign*18+2.9,5,.035,2.78);
+  }
+  screen(-13.3,-5.7,6,.035,2.78);
+  // The stair bay has its own raised entrance and a level landing.
+  // Keep the stair, sloping stone cheeks and rails inside its old bounds.
+  const rise=.15,run=.385,count=13,front=3.1,top=.035+rise*count;
+  const end=front+count*run;
+  screen(5.7,13.3,6,top,4.03);
+  w.box(base,6,13,.035,top,-9.15,-end);
+  for(let i=0;i<count;i++){
+    const v=front+i*run,h=.035+(i+1)*rise;
+    w.box(base,6,13,0,h-.044,-v-run,-v);
+    w.box(stone,6,13,h-.044,h,-v-run,-v+.022);
+  }
+  for(const x of [5.85,13.15]){
+    const low=.36;
+    const at=(dx,v,y)=>w.point(x+dx,y,-v);
+    const endY=low+rise*count;
+    for(const dx of [-.15,.15]){
+      batch.quad(stone,at(dx,front,.035),at(dx,end,.035),at(dx,end,endY),at(dx,front,low));
+    }
+    batch.quad(stone,at(-.15,front,.035),at(.15,front,.035),at(.15,front,low),at(-.15,front,low));
+    batch.quad(plaster,at(-.15,front,low),at(.15,front,low),at(.15,end,endY),at(-.15,end,endY));
+    w.box(stone,x-.15,x+.15,.035,endY,-8.93,-end);
+    for(const t of [.03,.5,.97]){
+      const v=front+t*run*count,y=low+t*count*rise;
+      w.box(bronze,x-.03,x+.03,y-.02,y+.72,-v-.03,-v+.03);
+    }
+    beam(batch,edge,at(0,front,low+.72),at(0,end,endY+.72),.068);
+  }
+}
+
 export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,baysideGlass) {
   const m={stone:solid('#cbc8ba'),trim:solid('#dcd9cc'),reveal:solid('#a5a497'),shade:solid('#555951'),
     glass:solid('#687777',.35),sash:solid('#505952'),iron:solid('#414641'),dial:solid('#f0e6c9'),
@@ -1460,7 +1616,9 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     const side=wall(point(u,a),point(u,b));side.panel(mat,0,side.length,lo,hi);
   };
   westApron(ground,paving);
-  ground.floor(paving,rectangle(-14,14,8.7,58.5),.045);
+  // Terminate the light hall paving behind the recessed screen so it
+  // cannot leave a bright strip below the shaded west doorways.
+  ground.floor(paving,rectangle(-14,14,9.18,58.5),.045);
   const west = westElevationFinishes(solid, m);
   west.shop=west.glass.clone();
   west.shop.color.set('#302927');
@@ -1634,14 +1792,7 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     }
   }
   porticoCrown(batch,w,porticoFinish);
-  // Carry each pier line across the ceiling to the glazed back wall.
-  // The paired returns stay open and the central bay has no ground posts.
-  slab(west.reveal,-21.9,21.9,-.06,9.1,4.79);
-  for(const u of bays.slice(1,-1)){
-    w.box(porticoFinish.stone,u-.39,u+.39,4.38,4.81,-8.95,-.73);
-    w.box(west.trim,u-.44,u+.44,4.29,4.39,-8.95,-.73);
-  }
-  w.box(west.plinth,-21.9,21.9,4.34,4.81,-8.95,-8.53);
+  westEntry(batch,w,west,solid,slab);
 
   for (const sign of [-1,1]) {
     // Run the local axis in the opposite direction on the north side so
@@ -1657,60 +1808,17 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     side.box(west.trim,l,r,.97,1.17,-.74,.14);
     side.box(west.trim,l,r,4.49,4.71,-.74,.135);
   }
-  // Lift and stair bays flank the central opening. Set the outboard doorways
-  // back at the second column line per the Port's existing-conditions plan.
-  const vestibuleShade=solid('#191f24');
-  const innerFrame=solid('#424746');
-  const entryGlass=west.glass.clone();
-  entryGlass.color.set('#11181b');
-  entryGlass.reflectivity=.035;
-  entryGlass.transparent=true;entryGlass.opacity=.78;entryGlass.depthWrite=false;
-  for(const [a,b] of [[-21.9,-1.12],[1.12,21.9]]) {
-    w.panel(entryGlass,a,b,0,4.79,-8.96);
-    // Return the back wall to the edge of the glazing inside the recess.
-    wallAt(a<0?a:b,8.96,14,0,4.78,vestibuleShade);
-    w.panel(vestibuleShade,a<0?a:4.12,a<0?-4:b,0,4.78,-14.0);
-    slab(m.reveal,a,b,8.96,14.0,4.78);
-    slab(m.reveal,a,b,8.96,14.0,.046);
-  }
-  for(const u of [-10.9,-7.7]) {
-    w.box(m.sash,u-1.13,u+1.13,0,2.65,-13.95,-13.87);
-    for(const sign of [-1,1]) {
-      const center=u+sign*.50;
-      w.panel(m.glass,center-.48,center+.48,.04,2.53,-13.83);
-    }
-  }
-  for(const u of [-20,-17,-14.2,-11,-8,-4.6,-1.16,1.16,4.6,8,11,14.2,17,20])
-    w.box(m.sash,u-.046,u+.046,0,4.79,-9.05,-8.90);
-  w.panel(transomGlass,-1.12,1.12,2.72,4.79,-8.96);
-  for(const sign of [-1,1]){
-    // Keep the sidelights against the fixed glazing, clear of the doorway.
-    for(const u of [4.6,14.2]){
-      const x=sign*u;
-      w.box(innerFrame,x-.12,x+.12,.05,4.34,-9.06,-8.88);
-    }
-    const [a,b]=sign<0 ? [-21.8,-1.12] : [1.12,21.8];
-    w.box(vestibuleShade,a,b,.045,.26,-9.02,-8.88);
-  }
-  w.box(innerFrame,-21.8,21.8,2.75,2.91,-9.06,-8.82);
-  w.box(m.sash,-21.9,21.9,2.64,2.75,-9.06,-8.90);
-  // The stairs are entirely under the deep portico. Keep their existing
-  // dimensions and landing edge in the shade of the southern opening.
-  const tread=solid('#424545'),riser=solid('#22272b');
-  for(let j=0;j<13;j++){
-    const front=-3.10-j*.42, top=(j+1)*.15;
-    w.box(riser,5.7,13.3,0,top-.048,front-.42,front);
-    w.box(tread,5.7,13.3,top-.048,top,front-.42,front+.035);
-  }
-
   // Open the central passage onto the marketplace aisle and east vestibule.
   const interior=solid('#d8d1bc'), soffit=solid('#c7c3b5'), floorTrim=solid('#868076');
   for(const [a,b,front,back] of publicAreas.slice(1,-1)) {
     if (front===21.45) continue; // The long marketplace now spans this crossing.
-    slab(soffit,a,b,front,back,4.62);
+    // The walk rectangles overlap at the entrance. Stop the hall lining
+    // behind the stone jambs so it cannot project into the portico.
+    const start=Math.max(front,9.18);
+    slab(soffit,a,b,start,back,4.62);
     for(const u of [a,b]) {
-      wallAt(u,front,back,0,4.62,interior);
-      const lining=wall(point(u,front),point(u,back));
+      wallAt(u,start,back,0,4.62,interior);
+      const lining=wall(point(u,start),point(u,back));
       for(let t=1;t<lining.length-1;t+=3.7) {
         const end=Math.min(t+2.9,lining.length-.35);
         lining.box(m.sash,t,end,.60,3.18,-.04,.04);
@@ -1722,8 +1830,8 @@ export function buildFerryBuilding(batch,ground,wall,solid,paving,parent,bayside
     w.panel(interior,left,innerL,0,4.62,-v);
     w.panel(interior,innerR,right,0,4.62,-v);
   }
-  for(let v=2;v<55;v+=3.65) {
-    slab(m.light,-.45,.45,v,v+.14,v<8.8?4.765:4.60);
+  for(let v=9.3;v<55;v+=3.65) {
+    slab(m.light,-.45,.45,v,v+.14,4.60);
     slab(floorTrim,-2.4,2.4,v,v+.032,.052);
   }
 
