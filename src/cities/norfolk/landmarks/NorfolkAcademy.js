@@ -4,12 +4,14 @@ import { FRONTAGE, planting } from '../materials.js';
 import { panels } from '../props/WalkRuns.js';
 import { edgeFrame } from './Frontage.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
+import { roundel } from './NorthTrim.js';
 import { around, face } from './StreetFront.js';
 
 export const academyId = 407402140;
 const { lintel, cornice, precast, slate, bronze, recess, windows, stationBrick: red } = FRONTAGE;
 const stucco = FRONTAGE.paint[0];
 const field = new THREE.Color(stucco).lerp(new THREE.Color(FRONTAGE.silver), 0.52);
+const shadow = field.clone().lerp(new THREE.Color(FRONTAGE.roofs[3]), 0.62);
 const steps = 7, rise = 0.15, tread = 0.32, floor = steps * rise;
 const deck = 15.75, foot = deck + steps * tread, span = 5.66;
 const wallEnd = 12.3, doorInset = 0.18;
@@ -17,29 +19,36 @@ const wallEnd = 12.3, doorInset = 0.18;
 const rect = (x, z, a, b) => [[x - a, z - b], [x + a, z - b], [x + a, z + b], [x - a, z + b]];
 
 // Virginia DHR, Norfolk Academy, side elevation and portico photographs.
-// The Charlotte elevation shows a shallow blind recess
-// between the two red sashes. The taller bottom light has a fine grid
-// behind its meeting rail. The upper sash is a single light each way.
-function academySash(f, glass, x, sill, head, lower) {
-  const { panel, band, point } = f;
+// The upper sash slides behind the lower one. Keep the fine bronze
+// grid on the tall lights, clear of the overlapping red meeting rails.
+function academySash(mass, { panel, band, point, rect }, glass, x, sill, head, lower) {
   const l = x - 0.65, r = x + 0.65, mid = (sill + head) / 2;
-  panel(l - 0.025, r + 0.025, sill - 0.036, head + 0.024, recess, 0.036);
-  band(l, r, sill, head, 0.064, red);
-  glass.panel(point(l + 0.075), point(r - 0.075), sill + 0.079, head - 0.075,
-    lower ? windows[2] : windows[0], 0.079, FRONTAGE.sky);
-  band(l, r, mid - 0.036, mid + 0.036, 0.131, red, 0.063);
-  if (lower) {
-    for (const s of [-1, 1]) {
-      const u = x + s * 0.191, y = mid + s * (head - sill) / 4;
-      panel(u - 0.017, u + 0.017, sill + 0.075, head - 0.075, bronze, 0.122);
-      panel(l + 0.07, r - 0.07, y - 0.017, y + 0.017, bronze, 0.123);
+  panel(l - 0.025, r + 0.025, sill - 0.036, head + 0.024, recess, 0.012);
+  for (const upper of [false, true]) {
+    const base = upper ? mid : sill, top = upper ? head : mid;
+    const depth = upper ? 0.054 : 0.096;
+    const a = base + (upper ? 0.043 : 0.084), b = top - (upper ? 0.065 : 0.043);
+    glass.panel(point(l + 0.064), point(r - 0.064), a, b,
+      upper ? windows[0] : windows[2], depth, upper ? FRONTAGE.sky : windows[3]);
+    for (const u of [l, r - 0.064]) band(u, u + 0.064, base, top, depth + 0.028, red, 0.015);
+    band(l + 0.064, r - 0.064, base, a, depth + 0.028, red, 0.015);
+    band(l + 0.064, r - 0.064, b, top, depth + 0.028, red, 0.015);
+    if (lower) {
+      const y = (a + b) / 2;
+      for (const u of [x - 0.195, x + 0.195]) {
+        band(u - 0.013, u + 0.013, a, b, depth + 0.021, bronze, depth - 0.004);
+      }
+      band(l + 0.064, r - 0.064, y - 0.014, y + 0.014, depth + 0.025, bronze, depth);
     }
-    band(l - 0.09, r + 0.09, sill - 0.134, sill - 0.036, 0.285, stucco);
-    band(l - 0.075, r + 0.075, sill - 0.157, sill - 0.134, 0.257, cornice);
   }
-  // The painted stops turn into the opening, behind the stucco jambs.
-  for (const a of [l, r - 0.052]) band(a, a + 0.052, sill, head, 0.116, red, 0.064);
-  band(l, r, head - 0.046, head, 0.115, red, 0.064);
+  for (const u of [l - 0.025, r - 0.018]) band(u, u + 0.043, sill, head, 0.151, red, 0.012);
+  band(l, r, mid - 0.039, mid + 0.01, 0.146, red, 0.121);
+  // Pitch the stone out past the stucco, with a drip below the nose.
+  const nose = lower ? 0.288 : 0.213;
+  const cut = d => rect(l - 0.083, r + 0.083, d, 0.01);
+  band(l - 0.056, r + 0.056, sill - 0.136, sill - 0.112, nose - 0.03, cornice);
+  mass.loft(cut(nose), cut(nose), sill - 0.112, sill - 0.049, stucco, { soffit: true });
+  mass.loft(cut(nose), cut(0.14), sill - 0.049, sill, stucco, { cap: true });
 }
 
 function sideWall(mass, f, glass) {
@@ -65,10 +74,18 @@ function sideWall(mass, f, glass) {
       [5.92, upper[0] - 0.036], [upper[1] + 0.024, 8.36]]) {
       band(a, b, lo, hi, 0.19, field);
     }
-    panel(a, b, 4.88, 5.71, field, 0.065);
-    panel(a, b, 5.71, 5.92, field, 0.065, FRONTAGE.roofs[3]);
-    academySash(f, glass, u, ...lower, true);
-    academySash(f, glass, u, ...upper, false);
+    // Splay the sides of the blind panel back to the recessed field.
+    // Its head sits in the shadow of the projecting upper sill.
+    band(a, b, 4.88, 5.92, 0.035, cornice);
+    panel(a, b, 4.88, 5.92, field, 0.039, shadow);
+    for (const side of [-1, 1]) {
+      const edge = side < 0 ? a : b;
+      const jamb = [f.point(edge, 0.19), f.point(edge + side * 0.03, 0.164),
+        f.point(edge + side * 0.03, 0.033), f.point(edge - side * 0.044, 0.033)];
+      mass.block(side < 0 ? jamb.reverse() : jamb, { base: 4.88, top: 5.92, tone: field, edges: false });
+    }
+    academySash(mass, f, glass, u, ...lower, true);
+    academySash(mass, f, glass, u, ...upper, false);
     // Jointed water table and a narrow drip over the basement.
     band(p + 0.008, p + pitch - 0.008, floor - 0.155, floor, 0.55, stucco, 0.5);
     band(p, p + pitch, floor - 0.19, floor - 0.155, 0.531, cornice, 0.445);
@@ -215,18 +232,31 @@ export function academyGarden(shrubs, shadows, street) {
   }
 }
 
-// A shallow coursed wall and separately bedded caps. Set the weeps
-// in the bottom course, just above the grade of the lawn.
+// Stagger the short facing stones beneath the long coping blocks.
+// Keep the face inside the overhang and return the bevel at each joint.
 function gardenWall(mass, x, bed, sign) {
   const p = u => [x - sign * u, bed + sign * 1.32];
-  const { band, panel } = face(mass, p(-foot), p(foot));
-  const pitch = foot / 12;
-  for (let i = 0; i < 24; i++) {
+  const f = face(mass, p(-foot), p(foot));
+  const caps = 24, pitch = f.length / caps, unit = pitch / 3;
+  const tones = [stucco, FRONTAGE.paint[5], field, lintel].map(t => new THREE.Color(stucco).lerp(new THREE.Color(t), 0.52));
+  for (let row = 0; row < 2; row++) {
+    const y = 0.009 + row * 0.14;
+    for (let j = -row; j < caps * 3; j++) {
+      const u = (j + row / 2) * unit;
+      const a = Math.max(0, u), b = Math.min(f.length, u + unit);
+      const depth = 0.024 + 0.008 * Math.cos(j * 3.7 + row);
+      const course = d => f.rect(a + d, b - d, depth - d, -0.004);
+      const front = course(0.004), tone = tones[(j + row * 3) % tones.length];
+      mass.loft(front, front, y, y + 0.119, tone);
+      mass.loft(front, course(0.012), y + 0.119, y + 0.132, tone, { cap: true });
+      if (!row && j % 12 === 3) roundel(mass, f, a + unit / 2, 0.071, 0.038, depth + 0.002, FRONTAGE.tires, 8);
+    }
+  }
+  for (let i = 0; i < caps; i++) {
     const a = pitch * i, b = a + pitch;
-    band(a + 0.006, b - 0.006, 0.012, 0.136, 0.014, stucco);
-    for (const start of [a, a + pitch / 2]) band(start + 0.005, start + pitch / 2 - 0.005, 0.15, 0.279, 0.018, stucco);
-    band(a + 0.006, b - 0.006, 0.29, 0.404, 0.052, lintel, -0.2);
-    if (i % 4 === 1) panel(a + 0.17, a + 0.26, 0.043, 0.094, recess, 0.022);
+    const cap = d => f.rect(a + d, b - d, 0.058 - d, -0.2 + d);
+    mass.loft(cap(0.006), cap(0.006), 0.29, 0.394, lintel, { soffit: true });
+    mass.loft(cap(0.006), cap(0.016), 0.394, 0.404, lintel, { cap: true });
   }
 }
 
@@ -383,13 +413,25 @@ function gardenBend({ downtown, borders }, edge, kerbs, mass, scupper) {
     const { point: at, rect, band } = frame;
     run(start, d => at(0, -d));
     run(d => at(1.74, -d), end);
-    band(0, 1.74, 0, 0.012, 0.465, FRONTAGE.roofs[1], -0.3);
+    band(0, 1.74, 0, 0.005, 0.465, slate, -0.3);
+    // Tie into the gutter bevel at each end and splay the two stones
+    // around the iron frame. A shared centre rib seats both grates.
+    const pan = d => rect(d, 1.74 - d, 0.437 - d, -0.3);
+    mass.loft(pan(0), pan(0.009), 0.005, 0.013, FRONTAGE.roofs[1], { cap: true });
     band(0, 1.74, 0.012, 0.092, -0.04, slate, -0.3);
-    // Concrete cheeks slope down from the granite crown to the iron lip.
     for (const left of [true, false]) {
-      const cheek = (w, d) => left ? rect(0, w, d, -0.3) : rect(1.74 - w, 1.74, d, -0.3);
-      mass.loft(cheek(0.12, 0.064), cheek(0.065, 0.02), 0.012, 0.108, cornice, { cap: true });
+      const part = (a, b, d, back) => left ? rect(a, b, d, back) : rect(1.74 - b, 1.74 - a, d, back);
+      mass.loft(part(0.009, 0.17, 0.428, 0), part(0.017, 0.158, 0.409, 0.014),
+        0.013, 0.027, cornice, { cap: true });
+      const cheek = part(0.006, 0.067, 0.038, -0.3);
+      mass.loft(part(0.006, 0.12, 0.071, -0.3), cheek, 0.019, 0.084, cornice);
+      mass.loft(cheek, part(0.015, 0.066, 0.008, -0.274), 0.084, 0.108, lintel, { cap: true });
     }
+    for (const [l, r] of [[0.17, 0.205], [0.815, 0.925], [1.535, 1.57]]) {
+      mass.loft(rect(l, r, 0.407, 0.066), rect(l + 0.005, r - 0.005, 0.401, 0.071),
+        0.017, 0.034, slate, { cap: true });
+    }
+    band(0.17, 1.57, 0.017, 0.031, 0.407, slate, 0.386);
     scupper(mass, at(0), at(2));
     inletGrates(mass, frame);
   }
