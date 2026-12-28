@@ -1,3 +1,5 @@
+import { IcosahedronGeometry } from 'three';
+import { STREET } from '../landmarks/Podium.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { gutterPans } from './ChurchVerges.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
@@ -17,7 +19,8 @@ function flags(runs, points, width = 2.4) {
 // The driveway turns just inside the gutter. Use the outer segment
 // for the two rounded returns, but take the sill from the boulevard
 // banks so it follows the change in bearing at the mouth.
-function shopDrive({ borders, landings, crossingBed, drains, shadows }, mass, drive, before, after, reverse = false) {
+function driveApron(surfaces, mass, drive, before, after, reverse = false, verge = null) {
+  const { borders, landings, crossingBed, drains, shadows } = surfaces;
   const a = before.at(-1)(0), b = after[0](0);
   const sill = edgeFrame(a, b);
   const [bend, end] = reverse ? drive.pts.slice(-3, -1).reverse() : drive.pts.slice(1, 3);
@@ -43,7 +46,8 @@ function shopDrive({ borders, landings, crossingBed, drains, shadows }, mass, dr
       return rear(side * (half + radius * (1 - Math.sin(angle))), radius * (1 - Math.cos(angle)));
     });
     crossingBed.shape([...arc, rear(side * half, 0)]);
-    arc.push(rear(side * half, 3.4));
+    if (verge) verge(surfaces, rear, side, half, arc);
+    else arc.push(rear(side * half, 3.4));
     banks(mass, borders, arc, 0, [-side]);
   }
 
@@ -63,6 +67,38 @@ function shopDrive({ borders, landings, crossingBed, drains, shadows }, mass, dr
       inlets.push(inlet);
     }
     gutterPans(mass, [start, edge.point(4 * pitch)], side, 0, inlets);
+  }
+}
+
+// At the lot entrance the walk branches towards the crossing behind
+// the boulevard. Carry the brick under the branch, leaving a narrow
+// grass strip between its flags and the curved edge of the drive.
+function lotVerge({ brick, grass, shrubs, shadows }, rear, side, half, arc) {
+  const at = (x, d) => rear(side * (half + x), d);
+  if (side > 0) {
+    brick.shape([at(0, 0), at(5.54, 0), at(5.54, 1.67), at(5.94, 6.73),
+      at(5.94, 10.54), at(1.98, 10.57), at(0, 9.31)]);
+    // Follow the change of bearing just short of the cross aisle.
+    arc.push(at(0, 6.89), at(-0.15, 9.11), at(-0.12, 9.56),
+      at(0.03, 9.97), at(0.34, 10.31), at(0.73, 10.54), at(1.16, 10.66), at(1.9, 10.66));
+    grass.shape([...arc, at(1.9, 6.44), at(1.75, 0.85), at(1.63, 0.46), at(1.35, 0.19)]);
+  } else {
+    // Turn the outer bed away from the walk and follow the long
+    // grass verge back towards the fork.
+    arc.push(at(0, 3.08), at(0.09, 3.55), at(0.35, 3.94), at(0.74, 4.2),
+      at(1.21, 4.29), at(11.64, 4.29), at(12.1, 4.2), at(12.49, 3.94),
+      at(12.75, 3.55), at(12.84, 3.08), at(12.84, 0.32));
+    grass.shape([...arc, at(12.41, -0.15), at(1.47, -0.15)]);
+  }
+
+  // Stagger low shrubs behind the curb, keeping both sight lines open.
+  const count = side > 0 ? 6 : 9;
+  for (let i = 0; i < count; i++) {
+    const offset = 0.12 * Math.sin(2.3 * i);
+    const [x, z] = side > 0 ? at(1.12 + offset, 2.51 + i * 1.18) : at(2.08 + i * 1.24, 1.14 + offset);
+    const h = 0.34 + 0.064 * Math.sin(i * 4.3);
+    shrubs.add(new IcosahedronGeometry(1, 1).scale(0.47, h, 0.43), x, STREET + h * 0.62, z, i);
+    shadows.disc(x, STREET, z, 0.36, 0.71, 0.64);
   }
 }
 
@@ -87,7 +123,21 @@ export function westBoulevard(roads, path, surfaces, mass) {
   brick.ribbon(pts.slice(1, 10), width + 11.4, false);
   const lot = pavedBank(-1, 1, 2.42, 3, 31.45, 2.06, 2.4);
   pavedBank(-1, 4, 4.96, 5, 15.93, 2.06, 2.4);
+  const approach = borders.at(-1).stations, through = downtown.at(-1);
   const fork = pavedBank(-1, 6, 3.19, 8, 14.74, 2.06, 2.4);
+  // The lot is on the opposite bank. Read both runs back towards
+  // the shops so the apron meets the same two lowered curb ends.
+  driveApron(surfaces, mass, roads.get(20589853), [...borders.at(-1).stations].reverse(),
+    [...approach].reverse(), true, lotVerge);
+
+  // Mitre the branch into the back of the paired flags. Its transverse
+  // header follows the through walk instead of crossing the centre score.
+  const start = through.at(through.length - 3.94, -through.half);
+  const first = downtown.length;
+  panels(downtown, [start, ...path(1304306979).slice(1)], 2.4);
+  const branch = downtown[first];
+  branch.startCut = 1 / Math.tan(through.turn - branch.turn);
+
   const verge = (side, i, a, b, near, far) => {
     const at = (t, d) => offset(i, t, side, d);
     grass.shape([at(a, near + 0.5), at(a + 0.5, near), at(b - 0.5, near), at(b, near + 0.5),
@@ -111,13 +161,13 @@ export function westBoulevard(roads, path, surfaces, mass) {
   // The shop has a continuous brick apron. Keep the concrete on
   // either side and the uninterrupted line of stones along the street.
   banks(mass, borders, [edge(3).point(3.43), pts[4], edge(4).point(45)], width, [1]);
-  shopDrive(surfaces, mass, roads.get(753861669), eastWalk, borders.at(-1).stations, true);
+  driveApron(surfaces, mass, roads.get(753861669), eastWalk, borders.at(-1).stations, true);
   flags(downtown, [offset(3, 3.43, 1, 1.3), offset(3, 30.3, 1, 1.3)], 1.64);
   flags(downtown, [offset(4, 33.2, 1, 1.3), offset(4, 45, 1, 1.3)], 1.64);
   pavedBank(1, 4, 45, 4, 51.68, 1.3, 1.64, false);
   const westWalk = borders.at(-1).stations;
   pavedBank(1, 5, 4.01, 5, 18.72, 1.96, 2.4);
-  shopDrive(surfaces, mass, roads.get(753861668), westWalk, borders.at(-1).stations);
+  driveApron(surfaces, mass, roads.get(753861668), westWalk, borders.at(-1).stations);
   pavedBank(1, 6, 7.84, 7, 2.1, 2.04, 2.4);
   pavedBank(1, 7, 2.1, 7, 9.6, 2.04, 2.4, false);
   pavedBank(1, 7, 9.6, 7, 17.61, 2.04, 2.4);
@@ -145,7 +195,7 @@ export function westBoulevard(roads, path, surfaces, mass) {
   // Short concrete returns on the flanks of the cuts. Lay these
   // flush, before the asphalt pass trims the actual driveway throat.
   for (const [i, side, from, to] of [
-    [4, -1, -2.6, 6.7], [6, -1, -4.8, 4.8],
+    [4, -1, -2.6, 6.7],
     [2, 1, -5.1, 4.6],
     [6, 1, -1.74, 9.32], [8, 1, -4.85, 3.69],
   ]) {
