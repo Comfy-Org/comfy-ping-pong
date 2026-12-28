@@ -18,6 +18,7 @@
  *   engine.place(id);      // …and where one such place is, while it's still to find
  *   engine.follow(id);     // keep to this mission from here on (null: to none): `engine.chosen`
  *   engine.pass(seconds);  // time that went by with the walker off the street: a race's clock doesn't stop for it
+ *   engine.wait();         // how long the step that's next has still to be held: seconds, or null
  *   engine.best;           // how long each race took, at its best: { id: seconds }
  *   engine.clues;          // which Easter eggs have given their clue: { id: 1 }
  *
@@ -481,6 +482,22 @@ export class Engine {
     if (!it || it.entry.guide === false) return null;
     const to = it.root.where(at, this._ctx);
     return to ? { id: now.id, x: to.x, z: to.z, r: to.r, facing: to.facing } : null;
+  }
+
+  /**
+   * How long the mission that's under way has still to hold its next step, if that's one that
+   * takes a while (`dwell`) and its clock is running: seconds, or null. With an id, the same of a
+   * place that isn't found (the one being made for). The clock runs only while everything the
+   * step asks is so (in the place, standing still, looking the right way): so a number here says
+   * the walker has it right, and has only to wait. Null for a mission that asks not to be shown
+   * the way, as for anything else that isn't to be pointed at: an Easter egg is never held for.
+   */
+  wait(id = null) {
+    const it = this.byId.get(id ?? this.current()?.id);
+    if (!it) return null;
+    // (A place that isn't found; or the mission under way, unless it asks not to be shown the way.)
+    if (id ? it.entry.kind !== 'discovery' || id in this.found : it.entry.guide === false) return null;
+    return it.root.wait(this._ctx);
   }
 
   /**

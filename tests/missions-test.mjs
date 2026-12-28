@@ -19,7 +19,8 @@
 //             the list, stopped, and walked to; the walk down to the river and then the one along its shore,
 //             which waits for it; each mission's turn said as it comes; an Easter egg's clue, given beside it and
 //             kept in the list; the places' milestones (halfway, and one left); the list opening at what was last
-//             said; the mission that follows on, taken up unasked and let go of; a clean console. With --shots each view
+//             said; the mission that follows on, taken up unasked and let go of; a view's moment counted down as it's
+//             held; a clean console. With --shots each view
 //             is pictured as it's found (missions-view-<id>.png): look at them when what's between has changed
 //   stream    ?city=norfolk&stream=1: none of it. Not on the screen, not in the page, not fetched
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
@@ -942,7 +943,9 @@ if (only.includes('norfolk')) {
     // What a find does besides its toast: the walker's pleased with itself, and then it isn't.
     const pressed = Date.now();
     await page.keyboard.press('f');
-    // (Found while its clue is still on the screen: the clue gives way at once, and doesn't see its time out.)
+    // (Found while its clue is still on the screen: the clue gives way at once, and doesn't see its time out. As soon as
+    // the egg's found, whatever of the clue is still up has no time left; and the egg's own toast is next.)
+    const cut = await page.waitForFunction(() => game.missions.engine.has('curtain-call'), null, { timeout: 3000 }).then(() => page.evaluate(() => ((n) => !n || n.kind !== 'clue' || n.left <= 0)(game.missions.hud._now)), () => false);
     const gave = await page.waitForFunction(() => game.missions.state.hud.toast?.kind === 'egg', null, { timeout: 6000 }).then(() => Date.now() - pressed, () => null);
     await sleep(Math.max(0, 500 - (Date.now() - pressed)));
     const bow = await page.evaluate(() => ({ kept: 'curtain-call' in JSON.parse(localStorage.getItem('missions:norfolk')).found, emoting: !!game.missions.emoting, clip: !!game.players[game.localSide]._emote, paper: game.confetti?.points?.visible ?? game.confetti?.live ?? null }));
@@ -956,7 +959,7 @@ if (only.includes('norfolk')) {
       game.missions.hud.open(false);
       return out;
     });
-    check('[norfolk] found, its clue has done its work: it gave way to the egg’s own toast at once, the row has the egg’s name, and nothing’s kept of the clue', left > 2 && gave !== null && gave < left * 1000 - 1000 && bowed.found && !bowed.clued && bowed.name === 'Curtain Call' && !bowed.state.includes('curtain-call') && !('curtain-call' in bowed.kept), JSON.stringify({ left, gave, bowed }));
+    check('[norfolk] found, its clue has done its work: it gave way to the egg’s own toast at once, the row has the egg’s name, and nothing’s kept of the clue', cut && gave !== null && (left === null || left < 2 || gave < left * 1000 - 1000) && bowed.found && !bowed.clued && bowed.name === 'Curtain Call' && !bowed.state.includes('curtain-call') && !('curtain-call' in bowed.kept), JSON.stringify({ left, cut, gave, bowed }));
 
     // The second mission, now that the first is done: once round the dome, a side at a time.
     await page.evaluate(() => (window.__said.length = 0));
@@ -1205,17 +1208,36 @@ if (only.includes('norfolk')) {
       await face(page, ...v.facing, 1.9);
       await sleep(3200);
       const away = { by: await turned(page, ...v.facing), found: await page.evaluate((id) => window.__said.includes(`found ${id}`), v.id), way: await pointing(page) };
+      // (What the way says from here on, each time it changes: its words, whether it's marked as held, and its colour.)
+      await page.evaluate(() => {
+        window.__held = [];
+        clearInterval(window.__holding);
+        window.__holding = setInterval(() => {
+          const way = document.querySelector('.mh-track-way'), far = way?.querySelector('.mh-far');
+          const text = way && !way.hidden && getComputedStyle(way).display !== 'none' ? far.textContent : null;
+          if (text && window.__held.at(-1)?.text !== text) window.__held.push({ text, holding: way.classList.contains('holding'), colour: getComputedStyle(far).color });
+        }, 25);
+      });
       // Turned toward it: found.
       await face(page, ...v.facing);
+      if (SHOTS && seen.length === 1) {
+        await page.waitForFunction(() => game.missions.state.hud.way?.text?.startsWith('hold'), null, { timeout: 3000 }).catch(() => {});
+        await page.screenshot({ path: path.join(OUT, 'missions-hold.png') });
+      }
       const got = await told(`found ${v.id}`, 10000);
       const by = await turned(page, ...v.facing);
+      const held = await page.evaluate(() => (clearInterval(window.__holding), window.__held));
       if (SHOTS) await page.screenshot({ path: path.join(OUT, `missions-view-${v.id}.png`) });
-      seen.push({ id: v.id, ok: got && !away.found && away.by > v.arc && by < v.arc, say: `${v.id}: nothing ${away.by}° off, ${got ? 'found' : 'NOT FOUND'} ${by}° off`, way: away.way, by: away.by });
+      seen.push({ id: v.id, ok: got && !away.found && away.by > v.arc && by < v.arc, say: `${v.id}: nothing ${away.by}° off, ${got ? 'found' : 'NOT FOUND'} ${by}° off`, way: away.way, by: away.by, held });
     }
     check('[norfolk] a view is nothing with the eye turned away from it, and found with the eye turned toward it: all four', views.length === 4 && seen.every((v) => v.ok), seen.map((v) => v.say).join('; '));
     // (With the first of them found, Postcards is under way: stood in the place of another with the eye turned away, the tracker says to look, and where.)
     const looks = seen.slice(1);
     check('[norfolk] stood in a view’s place with the eye turned away, the tracker says to look, and its arrow is to what’s looked at from there', looks.length === 3 && looks.every((v) => v.way.to?.id === 'postcards' && v.way.text === 'look' && v.way.arrow && Math.abs(offBy(v.way.drawn, 0) - v.by) <= 6), looks.map((v) => `${v.id}: “${v.way.text}”, arrow ${v.way.drawn}° with the camera ${v.by}° off (${v.way.track})`).join('; '));
+    // Turned toward it, the moment it takes is counted down in the way's place: "hold", and the seconds that are left, in
+    // the colour of something done. Nothing of the kind before the eye's on it.
+    const holds = looks.map((v) => ({ id: v.id, said: v.held.map((h) => h.text), held: v.held.filter((h) => h.text.startsWith('hold')), other: v.held.filter((h) => !h.text.startsWith('hold')) }));
+    check('[norfolk] and with the eye turned toward it, the way counts down the moment it has to be held for, in mint: “hold 2 s”, “hold 1 s”, and then it’s found; nothing is marked as held before that or after', holds.length === 3 && holds.every((h) => h.held.map((x) => x.text).join() === 'hold 2 s,hold 1 s' && h.held.every((x) => x.holding && x.colour === MINT) && h.other.every((x) => !x.holding && x.colour !== MINT) && h.said.indexOf('hold 2 s') <= 1), holds.map((h) => `${h.id}: ${h.said.join(' → ')}`).join('; '));
     const cards = await page.evaluate(() => window.__said.filter((w) => w.includes('postcards')));
     check('[norfolk] and the four of them are Postcards, said a view at a time', cards.join() === 'step postcards 1/4,step postcards 2/4,step postcards 3/4,found postcards', cards.join(', '));
 
@@ -1693,6 +1715,16 @@ if (only.includes('phone')) {
     await sleep(300);
     check('[phone] the mission’s line names its next step under its name, all of it on the screen and clear of the map and the options button; with the list open it gives its line up, and the list is where it was', ledBy.next === 'Theatre Row' && !!ledBy.named?.under && ledBy.named.inside && !ledBy.named.cut && apart(line.box, beside4.map) && apart(line.box, beside4.more) && listing.next === 'none' && listing.bottom === open.bottom, JSON.stringify({ named: ledBy.named, box: line.box, listing, was: open.bottom }));
     check('[phone] each mission that isn’t done has a control to follow it, big enough for a finger, inside the list and clear of its count; a tap on one shuts the list, and its line is on the screen with the way, clear of the map and the options button', thumbs.length >= 3 && thumbs.every((r) => r.w >= 40 && r.h >= 40 && r.within && r.clear) && beside4.state.following === 'to-the-river' && !line.open && ledBy.track === 'Down to the River 0/3' && !!ledBy.text && ledBy.arrow && ledBy.inside && !ledBy.cut && apart(line.box, beside4.map) && apart(line.box, beside4.more), JSON.stringify({ thumbs: thumbs.map((r) => [r.id, r.w, r.h, r.within, r.clear]), following: beside4.state.following, track: ledBy.track, text: ledBy.text, inside: ledBy.inside, cut: ledBy.cut, box: line.box }));
+    // What the way says while a step is held is the longest it gets: on the line with the mission's name, all of it on
+    // the screen. (The screen's told as the game tells it, and read before it's told otherwise.)
+    const holdLine = await page.evaluate(() => {
+      const h = game.missions.hud;
+      h.way({ id: game.missions.state.current.id, metres: 0, here: true, look: true, turn: 0.4, wait: 1.4 }, null);
+      const track = document.querySelector('.mh-track'), way = track.querySelector('.mh-track-way'), title = track.querySelector('.mh-track-title');
+      const [t, w, n] = [track, way, title].map((e) => e.getBoundingClientRect());
+      return { track: game.missions.state.hud.track, text: way.querySelector('.mh-far').textContent, holding: way.classList.contains('holding'), inside: t.left >= 0 && t.right <= innerWidth && w.left >= t.left && w.right <= t.right + 0.5, clear: w.left >= n.right - 0.5 || w.top >= n.bottom - 0.5, cut: title.scrollWidth > title.clientWidth + 1, title: Math.round(n.width) };
+    });
+    check('[phone] a step that’s being held says so on the mission’s line: “hold 2 s” beside its name, all of it on the screen and the name still whole', holdLine.text === 'hold 2 s' && holdLine.holding && holdLine.inside && holdLine.clear && !holdLine.cut && holdLine.title > 40, JSON.stringify(holdLine));
     await page.evaluate(() => game.missions.follow(null));
     // A race's line has its time as well, which is one thing more to fit. (The lap's a long way round for a thumb: the
     // screen is told of a run as the game would tell it.)

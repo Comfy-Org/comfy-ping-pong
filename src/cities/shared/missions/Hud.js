@@ -72,6 +72,8 @@ export const time = (seconds) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
+/** How long something has still to be held, as the tracker says it: whole seconds, and never none. */
+export const hold = (seconds) => `hold ${Math.max(1, Math.ceil(seconds - 1e-6))} s`;
 /** How far, as it's said: to the nearest 5 m close by, 10 m further off, and a tenth of a kilometre beyond that. */
 export const far = (metres) => {
   if (metres >= 995) return `${(metres / 1000).toFixed(1)} km`;
@@ -229,17 +231,21 @@ export class Hud {
    * Which way the mission under way goes next, beside its name: an arrow turned from straight
    * ahead (up is the way the eye is turned), and how far. `way`: { metres, turn, here, look }, or
    * null for nothing. In the place it's "here"; in a view's place it's "look", and the arrow is
-   * to what's looked at. Written again only when what it says has changed.
+   * to what's looked at. And while a step that has to be held is being held (`wait`: seconds to
+   * go), it's "hold 2 s", in the colour of something done: the walker has it right, and has only
+   * to wait. Written again only when what it says has changed.
    */
   way(way, back = null) {
     // (Nowhere to go for what's finished: the line is its own just now. Otherwise it's the way of whatever has the line.)
     way = this.finishes.now ? null : this._following === 'pin' ? back : this._following === 'mission' ? way : null;
-    const text = !way ? '' : way.look ? 'look' : way.here ? 'here' : far(way.metres);
+    const holding = !!way && way.wait !== null && way.wait !== undefined;
+    const text = !way ? '' : holding ? hold(way.wait) : way.look ? 'look' : way.here ? 'here' : far(way.metres);
     const turn = way && way.turn !== null && way.turn !== undefined ? (Math.round((way.turn * 180) / Math.PI / TURN) * TURN + 360) % 360 : null;
     if (text === this._far && turn === this._turn) return;
     this._far = text;
     this._turn = turn;
     this.trackWay.hidden = !text;
+    this.trackWay.classList.toggle('holding', holding);
     this.trackFar.textContent = text;
     this.trackArrow.hidden = turn === null;
     if (turn !== null) this.trackArrow.style.setProperty('--turn', `${turn}deg`);

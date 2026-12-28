@@ -183,6 +183,8 @@ export class Missions {
       if (this.seeking) {
         back = this._toward(this.engine.place(this.seeking, at), at);
         if (!back) this.seek(false);
+        // (A view's place is found by standing in it and looking, for a moment: how long that moment has to go.)
+        else if (back.here) back.wait = this.engine.wait(this.seeking);
       }
       hud?.way?.(this._way(at), back);
       // …and which of its steps that is, by name.
@@ -263,9 +265,13 @@ export class Missions {
    * of the place (`metres`), and how far round from where the eye is turned it lies (`turn`:
    * radians, to the right; null if there's no saying). In the place, with the step still to do,
    * it's `here`; and if the place is a view, the way is to what's looked at from it (`look`).
+   * And if the step is one that has to be held, and is being, it's how long that has to go (`wait`: s).
    */
   _way(at) {
-    return this._toward(this.engine.way(at), at);
+    const way = this._toward(this.engine.way(at), at);
+    // (In the place, with the step's clock running: how long it has still to be held.)
+    if (way?.here) way.wait = this.engine.wait();
+    return way;
   }
 
   /** The same of any place (`to`: { id, x, z, r, facing }, or null). `views`: is a view's place somewhere to look from, or only somewhere to be? */

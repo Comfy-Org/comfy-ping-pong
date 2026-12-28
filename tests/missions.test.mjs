@@ -1038,6 +1038,180 @@ test('a mission can be followed before any of it is done: it has the tracker and
   assert.deepEqual([next.chosen, next.current()], [null, ROUNDS1]);
 });
 
+test('a trigger that has to be held says how long it has to go, while its clock is running, and nothing otherwise', () => {
+  const none = () => false;
+  const close = (a, b) => Math.abs(a - b) < 1e-9;
+  // In the place and standing still: the clock runs, and what's left of it is said. Moving, or out of it, it's no wait at all.
+  const still = compile({ type: 'near', at: [0, 0], r: 5, dwell: 2, still: true }, 't');
+  assert.equal(still.wait(), null);
+  assert.equal(still.test(at(0, 0), 0.5, none), false);
+  assert.ok(close(still.wait(), 1.5));
+  still.test(at(0, 0), 0.75, none);
+  assert.ok(close(still.wait(), 0.75));
+  still.test(at(0, 0, { speed: 3 }), 0.1, none);
+  assert.equal(still.wait(), null);
+  still.test(at(0, 0), 0.5, none);
+  still.test(at(9, 0), 0.1, none);
+  assert.equal(still.wait(), null);
+  // Held to the end it's happened, with nothing left; and rested, it's as it began.
+  still.test(at(0, 0), 1, none);
+  assert.equal(still.test(at(0, 0), 1, none), true);
+  assert.equal(still.wait(), 0);
+  still.rest();
+  assert.equal(still.wait(), null);
+  // A view counts only while the eye is turned the right way.
+  const seen = compile({ type: 'near', at: [0, 0], r: 5, facing: [100, 0], arc: 25, dwell: 2, still: true }, 't');
+  seen.test(eyed(0, 0, 100, 0, { off: 90 }), 0.5, none);
+  assert.equal(seen.wait(), null);
+  seen.test(eyed(0, 0, 100, 0), 0.5, none);
+  assert.ok(close(seen.wait(), 1.5));
+  // One that takes no time is never waited for; nor is a spot, a zone, or anything found.
+  for (const spec of [{ type: 'near', at: [0, 0], r: 5 }, { type: 'near', at: [0, 0], r: 5, still: true }, { type: 'interact', at: [0, 0], r: 1.4, label: 'Look' }, { type: 'zone', id: 'here' }, { type: 'found', kind: 'discovery' }]) {
+    const n = compile(spec, 't');
+    n.test(at(0, 0, { zone: 'here' }), 0.5, none);
+    assert.equal(n.wait(), null, spec.type);
+  }
+  // In order, it's the one that's due. In any order, or any one of several, whichever is nearest to done.
+  const held = (x, dwell) => ({ type: 'near', at: [x, 0], r: 5, dwell, still: true });
+  const order = compile({ type: 'sequence', of: [held(0, 1), held(100, 3)] }, 't');
+  order.test(at(100, 0), 0.5, none);
+  assert.equal(order.wait(), null);
+  order.test(at(0, 0), 0.25, none);
+  assert.ok(close(order.wait(), 0.75));
+  order.test(at(0, 0), 1, none);
+  order.test(at(100, 0), 1, none);
+  assert.ok(close(order.wait(), 2));
+  const every = compile({ type: 'all', of: [held(0, 2), { type: 'area', box: [-10, -10, 10, 10], dwell: 5 }] }, 't');
+  every.test(at(0, 0), 0.5, none);
+  assert.ok(close(every.wait(), 1.5));
+  every.test(at(0, 0), 2, none);
+  assert.ok(close(every.wait(), 2.5), 'the one that is done is no longer waited for');
+  const either = compile({ type: 'any', of: [held(0, 4), held(0, 3)] }, 't');
+  either.test(at(0, 0), 1, none);
+  assert.ok(close(either.wait(), 2));
+  // What waits on other entries is held for by them: those it names that aren't found yet, by way of whoever knows them.
+  const waits = compile({ type: 'found', ids: ['one', 'two'] }, 't');
+  const ctx = (found) => ({ has: (id) => found.includes(id), of: (id) => ({ one: still, two: order })[id] ?? null });
+  still.test(at(0, 0), 0.5, none);
+  assert.ok(close(waits.wait(ctx([])), 1.5));
+  assert.ok(close(waits.wait(ctx(['one'])), 2));
+  assert.equal(waits.wait(ctx(['one', 'two'])), null);
+  assert.equal(waits.wait(), null);
+});
+
+test('the mission under way says how long its next step has still to be held: a view looked at, a race stood ready for; and a place being made for says the same', () => {
+  const step = (title, trigger) => ({ title, trigger });
+  const VIEW = near(0, -200, 10, { facing: [300, -200], dwell: 2, still: true });
+  const pack = packOf(
+    find('view', VIEW, { hint: 'Look east from the steps' }),
+    find('dome', near(0, 0, 10)),
+    { id: 'cards', kind: 'mission', title: 'Cards', steps: [step('The view', { type: 'found', ids: ['view'] }), step('The dome', { type: 'found', ids: ['dome'] })] },
+    { id: 'race', kind: 'mission', title: 'The Race', order: 'sequence', within: 30, again: true, steps: [step('Off', near(300, 0, 5, { dwell: 1, still: true })), step('Home', near(350, 0, 5))] },
+    { id: 'blind', kind: 'mission', title: 'Blind', guide: false, steps: [step('Wait', near(0, 300, 5, { dwell: 3, still: true })), step('Go', near(0, 400, 5))] },
+    { id: 'tiles', kind: 'egg', title: 'Tiles', trigger: near(-300, 0, 5, { dwell: 3, still: true }) },
+  );
+  const engine = new Engine(pack, { store: memoryStore() });
+  const close = (a, b) => a !== null && Math.abs(a - b) < 1e-9;
+  const east = (more = {}) => eyed(0, -200, 300, -200, more);
+  engine.update(0.1, at(900, 900));
+  assert.deepEqual([engine.wait(), engine.wait('view')], [null, null]);
+  // The mission whose step is a view, followed. In the view's place, looking the wrong way: nothing to wait for yet.
+  engine.follow('cards');
+  engine.update(0.5, east({ off: 120 }));
+  assert.deepEqual([engine.wait(), engine.way(east()).facing], [null, [300, -200]]);
+  // Looking the right way and standing still: the clock runs, and the mission says how long it has to go. So does the place itself, for whoever's making for it.
+  engine.update(0.5, east());
+  assert.ok(close(engine.wait(), 1.5) && close(engine.wait('view'), 1.5));
+  engine.update(0.75, east());
+  assert.ok(close(engine.wait(), 0.75));
+  // A step aside, and it's to do again.
+  engine.update(0.1, east({ speed: 3 }));
+  assert.deepEqual([engine.wait(), engine.wait('view')], [null, null]);
+  // Held to the end: the place is found, and the step with it. Nothing's held for that's found.
+  engine.update(1, east());
+  engine.update(1, east());
+  assert.ok(engine.has('view'));
+  assert.deepEqual([engine.current(), engine.wait(), engine.wait('view')], [{ id: 'cards', title: 'Cards', done: 1, total: 2 }, null, null]);
+  // An Easter egg is never held for, though its clock is running; nor is anything that isn't a place asked for by name.
+  engine.update(1, at(-300, 0));
+  assert.deepEqual([engine.wait('tiles'), engine.wait('cards'), engine.wait('nothing-of-the-kind'), engine.has('tiles')], [null, null, null, false]);
+  // A race, on its mark: standing ready is held for too. Then it's off, and there's nothing to hold.
+  engine.follow('race');
+  engine.update(0.25, at(300, 0));
+  assert.ok(close(engine.wait(), 0.75));
+  engine.update(1, at(300, 0));
+  assert.deepEqual([engine.current().done, engine.wait()], [1, null]);
+  engine.update(0.5, at(350, 0));
+  assert.ok(engine.has('race'));
+  // (Run again, it isn't under way until it's off its mark, as ever: the line is another's, and there's nothing of its to hold.)
+  engine.update(0.1, at(900, 900));
+  engine.update(0.5, at(300, 0));
+  assert.deepEqual([engine.current()?.id, engine.wait()], ['cards', null]);
+  // A mission that asks not to be shown the way isn't shown this either.
+  engine.update(0.1, at(900, 900));
+  engine.follow('blind');
+  engine.update(1, at(0, 300));
+  assert.deepEqual([engine.current()?.id, engine.wait()], ['blind', null]);
+});
+
+test('in the game: the way is told how long a step has still to be held, in its place and nowhere else; and so is the way to a place being made for', () => {
+  const pack = packOf(
+    find('view', near(0, -200, 10, { facing: [300, -200], dwell: 2, still: true }), { hint: 'Look east from the steps' }),
+    find('dome', near(0, 0, 10)),
+    { id: 'cards', kind: 'mission', title: 'Cards', steps: [{ title: 'The view', trigger: { type: 'found', ids: ['view'] } }, { title: 'The dome', trigger: { type: 'found', ids: ['dome'] } }] },
+  );
+  const camera = (x, z) => ({ matrixWorld: { elements: [1, 0, 0, 0, 0, 1, 0, 0, -x, 0, -z, 0, 0, 0, 0, 1] } });
+  const play = (ask) => {
+    const { game, walk, Hud, env } = world();
+    const ways = [];
+    class Showing extends Hud {
+      way(way, back) { ways.push([way, back]); }
+      next() {}
+      pin() {}
+    }
+    const m = new Missions(game, pack, { Hud: Showing, store: memoryStore(), env, grace: 0 });
+    Object.assign(walk.pos, { x: 0, z: -150 });
+    game.camera = camera(0, -1);
+    run(m, 0.2);
+    ask(m);
+    const go = (x, z, look, seconds) => {
+      Object.assign(walk.pos, { x, z });
+      game.camera = camera(...look);
+      ways.length = 0;
+      run(m, seconds);
+      return ways.at(-1);
+    };
+    return { m, go };
+  };
+  // Following the mission: on the way there's nothing to hold; in the place and looking away, nothing yet.
+  {
+    const { m, go } = play((m) => m.follow('cards'));
+    let [way] = go(0, -170, [1, 0], 0.3);
+    assert.deepEqual([way.here, way.wait], [false, undefined]);
+    [way] = go(0, -200, [-1, 0], 0.5);
+    assert.deepEqual([way.here, way.look, way.wait], [true, true, null]);
+    // Looking east, the clock runs: the way has how long is left, and less as it goes.
+    [way] = go(0, -200, [1, 0], 0.5);
+    assert.ok(way.here && way.look && way.wait > 1.2 && way.wait < 1.8, String(way.wait));
+    const was = way.wait;
+    [way] = go(0, -200, [1, 0], 0.6);
+    assert.ok(way.wait < was - 0.4 && way.wait > 0, String(way.wait));
+    // Held to the end: found, and the way is on to the next step, with nothing to hold.
+    [way] = go(0, -200, [1, 0], 1.5);
+    assert.ok(m.engine.has('view'));
+    assert.deepEqual([way.id, way.here, way.wait], ['cards', false, undefined]);
+  }
+  // Making for the place (somewhere new): the same, on the way that's shown to it.
+  {
+    const { m, go } = play((m) => m.seek());
+    assert.equal(m.state.seeking, 'view');
+    let [, back] = go(0, -200, [-1, 0], 0.5);
+    assert.deepEqual([back.here, back.look, back.wait], [true, true, null]);
+    [, back] = go(0, -200, [1, 0], 0.5);
+    assert.ok(back.wait > 1.2 && back.wait < 1.8, String(back.wait));
+  }
+});
+
 test('a mission whose turn comes follows on from what opened it: it is under way with none of it done, until something else gets somewhere or is chosen, or it is let go of', () => {
   const step = (title, trigger) => ({ title, trigger });
   const pack = packOf(
@@ -3007,6 +3181,40 @@ test('Norfolk: asked for somewhere new over and over, every place is led to, eac
   assert.equal(engine.nearest(here), null);
   assert.deepEqual(engine.journal().filter((r) => r.seek), []);
   assert.ok(pack.entries.some((e) => e.kind === 'egg' && !engine.has(e.id)));
+});
+
+test('Norfolk: every view is held for as it is looked at, and each race as it is stood ready for: the mission under way says how long', () => {
+  const pack = definePack(norfolkPack);
+  const by = Object.fromEntries(pack.entries.map((e) => [e.id, e]));
+  const views = by.postcards.steps.map((_, i) => norfolkPack.entries.find((e) => e.id === 'postcards').steps[i].trigger.ids[0]);
+  assert.equal(views.length, 4);
+  for (const id of views) {
+    const t = by[id].trigger;
+    assert.ok(t.facing && t.dwell >= 1 && t.dwell <= 3 && t.still, id);
+    const engine = new Engine(pack, { store: memoryStore() });
+    engine.follow('postcards');
+    const there = (off = 0) => eyed(t.at[0], t.at[1], t.facing[0], t.facing[1], { off });
+    // Looking away: nothing to wait for. Looking at it: the whole of its moment, less what's gone.
+    engine.update(0.5, there(90));
+    assert.equal(engine.wait(), null, id);
+    engine.update(0.5, there());
+    assert.ok(Math.abs(engine.wait() - (t.dwell - 0.5)) < 1e-9 && Math.abs(engine.wait(id) - (t.dwell - 0.5)) < 1e-9, id);
+    engine.update(t.dwell, there());
+    assert.ok(engine.has(id), id);
+    assert.equal(engine.wait(), null, id);
+  }
+  // The races: each is stood ready for on its mark, and says so once it's the one under way.
+  for (const [id, before] of [['victory-lap', ['plaza-rounds', 'full-circle']], ['two-lengths', ['plaza-rounds']]]) {
+    const engine = new Engine(pack, { store: memoryStore() });
+    for (const b of before) engine._find(engine.byId.get(b));
+    engine.follow(id);
+    const mark = by[id].trigger.of[0];
+    assert.ok(mark.dwell > 0 && mark.still, id);
+    engine.update(mark.dwell / 2, at(...mark.at));
+    assert.ok(Math.abs(engine.wait() - mark.dwell / 2) < 1e-9, `${id}: ${engine.wait()}`);
+    engine.update(mark.dwell, at(...mark.at));
+    assert.deepEqual([engine.current().done, engine.wait()], [1, null], id);
+  }
 });
 
 test('Norfolk: each chain carries on by itself: the dome’s three, and the river’s two, each next one under way with none of it done and the way to where it begins', () => {

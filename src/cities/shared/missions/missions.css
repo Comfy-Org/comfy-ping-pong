@@ -49,6 +49,8 @@ body.hints-off .mh-chip, body.hints-off .mh-track { display: none; }
 /* Which way the mission under way goes next, and how far: an arrow turned from straight ahead (up is the way you're looking), and metres. */
 .mh-track-way { flex: none; display: inline-flex; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; }
 .mh-track-way[hidden], .mh-arrow[hidden] { display: none; }
+/* A step that has to be held, being held: the colour of something done, since there's nothing left to do but wait. */
+.mh-track-way.holding .mh-far { color: var(--mint); }
 .mh-arrow { flex: none; align-self: center; width: 9px; height: 11px; background: var(--sky); clip-path: polygon(50% 0, 100% 100%, 50% 72%, 0 100%); transform: rotate(var(--turn, 0deg)); }
 .mh-far { opacity: 0.85; }
 /* A mission against the clock: its time left, after how far along it is. Under ten seconds it turns warm. */

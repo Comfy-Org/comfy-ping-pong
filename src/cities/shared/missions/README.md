@@ -164,6 +164,7 @@ A mission under way is pointed out: the tracker has an arrow and a distance besi
 - A `near` or `interact` is its point, and the distance is to its edge. An `area` is the nearest point of the box.
 - A step that waits for other entries (`found` with `ids`) is done where they are: the nearest of them not yet found. So a mission made of places follows the places if they move.
 - In the place with something still to do (a `dwell`), it says "here". In a view's place it says "look", and the arrow is to what's looked at (`facing`).
+- While a step that takes a while (`dwell`) is being held, it says so, and for how long yet: "hold 2 s", "hold 1 s", in the green of something done. The step's clock runs only while everything it asks is so (in the place, standing still if it says `still`, the eye on what's looked at if it has `facing`), so "hold" means the walker has it right and has only to wait; a step aside, and it's "here" or "look" again. A view's moment and a race's standing start are both said this way. `node.wait()` in `triggers.js` says how long is left, and `Engine.wait()` asks it of the mission under way.
 - A `zone` has no one place unless it says where in it to make for (`at`, and `r`, 8 m if it isn't given). `found` with a `kind` has none. Nothing is shown for a step with no place.
 - An Easter egg is never pointed at, even as a mission's step. It's to be looked for.
 - `guide: false` on a mission turns it off for that mission: one that's meant to be worked out from its steps' names.
@@ -281,7 +282,7 @@ The third use of the same arrow: at a place nobody's been to yet. Nothing is wri
 - The arrow is lit in the list while the way is being shown. A click on it again stops, and leaves the list open.
 - **Only a place.** An Easter egg is never the one, however near and whether or not it has a hint: where one is, is never said. A mission is followed instead (below). A place whose turn hasn't come (`after`) isn't offered, and neither is one found by `zone` that doesn't say where in the zone to make for (`at`).
 - A place in a piece of the city that isn't built yet (`chunk`) is offered all the same: it's built by the time the walker is near.
-- In a view's place the way is to what's looked at from it ("look"), as for a mission's step: getting there isn't enough to find it.
+- In a view's place the way is to what's looked at from it ("look"), as for a mission's step: getting there isn't enough to find it. Looked at, its moment is counted down the same way ("hold 2 s").
 - It and the way back are one or the other: asking for either lets go of the other. Following a mission lets go of both; asking afterwards is a turn aside, and the mission is still followed.
 - A race keeps the line while it's run. It isn't kept between visits, and it's never on the stream.
 - With every place found the line isn't in the list.
@@ -334,7 +335,7 @@ The fixed views (`body.photo`, Norfolk's timelapse) are covered the same way: no
 - Nothing for the first 6 seconds on the street: the game's welcome has the screen.
 - Then a small count in the top right corner, under the status line (beside the options button on a phone).
 - A find is a toast under the count, off to the side, for about 4 seconds. Several take turns.
-- A mission under way has one line under the count: its name and how far along; which way its next step is and how far ("20 m", "1.2 km", "here", "look"); and, if it's against the clock, its time left. Under its name is which step that is.
+- A mission under way has one line under the count: its name and how far along; which way its next step is and how far ("20 m", "1.2 km", "here", "look", and "hold 2 s" while a step that takes a moment is being held); and, if it's against the clock, its time left. Under its name is which step that is.
 - A place found that makes it half of them, or all but one, has a second toast to say so: "Halfway", or "One place left" with that place's hint.
 - A mission that was waiting on something has a toast of its own when its turn comes: "New mission", its name and its note. Then the tracker's line is that mission's, unasked, with the way to where it begins.
 - An Easter egg that has a clue gives it when the walker first comes near: a toast, "A clue", and the egg's line in the list from then on.
