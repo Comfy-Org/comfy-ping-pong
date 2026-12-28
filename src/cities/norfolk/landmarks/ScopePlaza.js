@@ -186,9 +186,27 @@ function exhibitionApron(paving) {
   const [first, last] = stairs;
   const a = first.t - first.width / 2 - border / 2, b = last.t + last.width / 2 + border / 2;
   paving.brick.shape([edge(a), edge(b), edge(b, back), edge(a, back)]);
-  const frame = [edge(a), edge(a, back), edge(b, back), edge(b)];
+  // Turn the stone band from each stair head into the grove. Pull
+  // both corners in before the first tree wells and close the frame
+  // on the line of the cross aisle between the octagonal aprons.
+  for (const [stair, side] of [[first, -1], [last, 1]]) {
+    const half = stair.width / 2 + border / 2;
+    const at = (u, d) => edge(stair.t + side * u, -d);
+    const path = [at(half, 0), at(half, landing), at(2.22, 4.9), at(2.22, 7.5),
+      at(-2.22, 7.5), at(-2.22, 4.9), at(-half, landing)];
+    paving.brick.shape([...path, at(-half, 0)]);
+    paving.slabs.ribbon(path, border, false);
+    paving.seams.ribbon(path, .026, false);
+    for (const sign of [-1, 1]) {
+      for (const d of [1.17, 2.34, 5.8, 6.65]) {
+        const x = sign * (d < landing ? half : 2.22);
+        paving.seams.ribbon([at(x - border / 2, d), at(x + border / 2, d)], .022, false);
+      }
+    }
+  }
+  const frame = [edge(start - border / 2, back), edge(end + border / 2, back)];
   paving.slabs.ribbon(frame, border, false);
-  paving.seams.ribbon(frame, 0.032, false);
+  paving.seams.ribbon(frame, .032, false);
   for (const t of [start - border / 2, end + border / 2]) {
     paving.slabs.ribbon([edge(t), edge(t, back)], border, false);
   }

@@ -382,22 +382,33 @@ export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt, 
     for (const at of left) bank.push(at(0.17));
   }
   const section = medianSection(west, east);
-  // Close the exposed ground between the two median noses through
-  // Freemason. The raised refuge slabs and crosswalks sit on top.
-  const left = [], right = [];
-  for (let z = 217; z <= 264; z++) {
-    const pair = section(z, 1);
-    if (!pair) continue;
-    left.push([pair[0][0] - 0.5, z]);
-    right.push([pair[1][0] + 0.5, z]);
+  // Carry the asphalt through the gap between the two carriageways
+  // at the terrace drive and Freemason. The Bute crossing has its
+  // own raised refuge. Keep the turning lane flush on either side.
+  for (const [from, to] of [[-19, 14], [217, 264]]) {
+    const left = [], right = [];
+    for (let z = from; z <= to; z++) {
+      const pair = section(z, 1);
+      if (!pair) continue;
+      left.push([pair[0][0] - 0.5, z]);
+      right.push([pair[1][0] + 0.5, z]);
+    }
+    asphalt.shape([...left, ...right.reverse()]);
   }
-  asphalt.shape([...left, ...right.slice().reverse()]);
-
   // Leave the crossings, the garage turn and the mouths of Bute,
   // Charlotte, Freemason and Market flush with the roadway.
   exhibitionMedian(section, turf, avenues.walks, kerbs, mass, asphalt);
   for (const [from, to] of [[-263, -180], [14, 66], [106, 217], [264, 375]]) {
-    medianIsland(from, to, section, grass, kerbs, mass);
+    const [l, r] = medianIsland(from, to, section, grass, kerbs, mass);
+    if (from === 14) {
+      // Curve the two lane edges round the actual coping at the
+      // south end of the turn. Do not paint over the planted nose.
+      for (const [bank, side] of [[l, -1], [r, 1]]) {
+        const arc = bank.slice(0, 7);
+        const [x, z] = arc[0], [u, v] = arc.at(-1);
+        asphalt.shape([...arc, [u + side * 3, v], [x + side * 3.3, z]]);
+      }
+    }
   }
 }
 
