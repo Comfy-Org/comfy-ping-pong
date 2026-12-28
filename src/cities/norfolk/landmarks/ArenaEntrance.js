@@ -32,6 +32,19 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   sweep(light, -0.18, -0.11, 3.095, 0.03);
   sweep(light, -2.34, -2.1, 3.095, 0.03);
 
+  // A pair of compact angled lights on the centre fascia post.
+  const [fx, fz] = point(turn, 0.27);
+  fins.box(0.194, 0.32, 0.16, fx, 3.46, fz, turn);
+  for (const sign of [-1, 1]) {
+    const yaw = turn + sign * 0.56;
+    const mount = (batch, w, h, d, out) => batch.add(
+      new THREE.BoxGeometry(w, h, d).rotateX(0.52),
+      fx + out * Math.sin(yaw), 3.61 - out * 0.57, fz + out * Math.cos(yaw), yaw);
+    mount(frames, 0.162, 0.146, 0.222, 0.177);
+    mount(metal, 0.183, 0.164, 0.045, 0.267);
+    mount(light, 0.135, 0.104, 0.014, 0.29);
+  }
+
   // The lobby floor returns to the inner door line, with darker metal
   // thresholds. All raised surfaces end inside the mapped drum.
   sweep(decks, -4.03 - inset, -0.28 - inset, 0.016, 0.018);
@@ -90,6 +103,13 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
     fins.box(pier ? 0.16 : 0.096, 3.13, depth, x, 0, z, a);
     const [sx, sz] = point(a, depth / 2 - inset - 0.18);
     frames.box(pier ? 0.12 : 0.08, 3.13, 0.05, sx, 0, sz, a);
+    // Folded covers pick out the uprights across the head panels.
+    // Wrap the foot of each post where it meets the stone sill.
+    const cover = pier ? 0.135 : 0.09;
+    const [tx, tz] = point(a, depth / 2 - inset - 0.146);
+    metal.box(cover, 0.22, 0.038, tx, 0.038, tz, a);
+    fins.box(cover + 0.042, 0.42, 0.074, tx, 2.63, tz, a);
+    metal.box(cover, 0.023, 0.084, tx, 2.65, tz, a);
   }
 
   for (let j = 0; j < pairs; j++) {
@@ -105,7 +125,11 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
     doors.add(new THREE.PlaneGeometry(w, 3.1), ...at(0, 1.57, -0.3), a);
     box(fins, 0, 2.48, -0.21, w, 0.12, 0.29);
     box(frames, 0, 2.49, -0.06, w, 0.06, 0.045);
-    box(bands, 0, 3.02, -0.21, w, 0.11, 0.32);
+    // Each door pair has a separate folded panel under the slab.
+    // The dark rebate runs behind both lips and dies into the posts.
+    box(fins, 0, 2.6, -0.203, w, 0.52, 0.175);
+    box(bands, 0, 2.643, -0.115, w - 0.114, 0.436, 0.068);
+    for (const y of [2.614, 3.074]) box(metal, 0, y, -0.086, w - 0.114, 0.022, 0.064);
     box(metal, 0, 0.015, -0.19, w, 0.047, 0.31);
     box(fins, 0, 0.05, -0.257, 0.107, 2.44, 0.15);
     const m = leaf - 0.12;
@@ -150,8 +174,19 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
         box(fins, u, y - 0.059, -0.287, 0.085, 0.118, 0.054);
         box(metal, u, y - 0.021, -0.19, 0.044, 0.042, 0.16);
       }
-      box(metal, side * inner / 4, 1.02, -3.62, inner / 2 - 0.09, 0.09, 0.12);
+      // Return the panic rail to the inner door on two short arms.
+      // The inner lights follow their own chord behind the threshold.
+      const half = inner / 2, mid = side * half / 2;
+      box(fins, mid, 0.044, -3.76, half - 0.1, 0.204, 0.132);
+      box(fins, mid, 2.61, -3.76, half - 0.1, 0.13, 0.132);
+      box(metal, mid, 1.02, -3.62, half - 0.09, 0.09, 0.12);
+      for (const end of [-1, 1]) {
+        box(fins, mid + end * (half / 2 - 0.108), 1, -3.704, 0.081, 0.13, 0.133);
+      }
     }
+    // The outer vestibule glass defines the mapped portal line.
+    // Keep the second row with the recessed lobby glazing.
+    facade.doors.add(new THREE.PlaneGeometry(inner, 2.4), ...at(0, 1.43, -3.76), a);
     if (!j) box(frames, -inner / 2, 0.02, -3.76, 0.14, 2.72, 0.22);
     box(frames, inner / 2, 0.02, -3.76, 0.14, 2.72, 0.22);
     box(frames, 0, 0.02, -3.76, 0.096, 2.72, 0.15);
