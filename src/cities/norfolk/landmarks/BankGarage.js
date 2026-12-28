@@ -88,6 +88,12 @@ function bayScreens(mass, { band, rect }, left, right) {
     band(x - 0.066, x + 0.066, 0.94, 1.18, -0.371, silver, -0.668);
     if (j === 4) break;
     const mid = x + pitch / 2;
+    // Divide the low plinth on the steel frame axes. Keep the
+    // bevel under the sill and behind the pier face.
+    const slab = d => rect(x + d, x + pitch - d, -0.146 - d, -0.24);
+    const base = slab(0.018);
+    mass.loft(base, base, 0.213, 0.738, precast, { soffit: true });
+    mass.loft(base, slab(0.045), 0.738, 0.81, lintel, { cap: true });
     for (let i = 1; i < 6; i++) {
       const u = x + i * pitch / 6;
       band(u - 0.025, u + 0.025, 1.071, 3.56, -0.553, silver, -0.624);
@@ -136,7 +142,18 @@ function deckBay(mass, { band, rect, panel }, left, right, top, rise) {
       }
     }
     if (k === 7) break;
+    // Taper each beam into the pier, leaving the bearing pad
+    // visible from below. The pair sits behind the precast lip.
     const soffit = y + rise - 0.39;
+    for (const side of [-1, 1]) {
+      const bracket = reach => side < 0 ? rect(left, left + reach, -0.27, -1.14)
+        : rect(right - reach, right, -0.27, -1.14);
+      mass.loft(bracket(0.11), bracket(0.54), soffit - 0.56, soffit - 0.17, precast, { soffit: true });
+      const seat = bracket(0.54);
+      mass.loft(seat, seat, soffit - 0.17, soffit - 0.066, precast, { cap: true });
+      const pad = bracket(0.45);
+      mass.loft(pad, pad, soffit - 0.066, soffit, tires);
+    }
     band(left, right, soffit - 0.263, soffit, -1.43, slate, -1.82);
     band(mid - 1.39, mid + 1.39, soffit - 0.345, soffit - 0.263, -1.463, recess, -1.787);
     band(mid - 1.29, mid + 1.29, soffit - 0.378, soffit - 0.345, -1.487, lintel, -1.749);
@@ -213,21 +230,35 @@ function stair(mass, glass, formwork, footprint, top, rise, height) {
   around(mass, footprint, (f, i) => {
     const { length: w, band, point } = f;
     if (i === 0 || i === 1) {
-      brickFace(formwork, point(0), point(w), head, precast, 0, { scale: 0.52 });
       const left = w * 0.18, right = w * 0.82;
+      // Cast the corner piers proud of the glazing. Return each
+      // landing joint into the jamb and stop at the aluminium fin.
+      for (const [l, r] of [[0, left - 0.36], [right + 0.36, w]]) {
+        band(l, r, 0, 0.414, 0.15, cornice);
+        for (let k = 0; k < 8; k++) {
+          const base = k ? top - (7 - k) * rise : 0.414;
+          const high = k === 7 ? head - 0.33 : top - (6 - k) * rise;
+          band(l, r, base, high, 0.064, cornice);
+          band(l, r, base + 0.023, high - 0.023, 0.135, precast, 0.064);
+          brickFace(formwork, point(l, 0.135), point(r, 0.135), high - 0.023,
+            precast, base + 0.023, { scale: 0.52, offset: l, rise: base + 0.023 });
+        }
+      }
       if (i === 0) stairExit(mass, f, left, right);
       for (let k = 0; k < 8; k++) {
         const floor = top - (7 - k) * rise;
         if (k) {
           band(left, right, floor - 0.26, floor + 0.032, 0.116, slate);
           band(left, right, floor - 0.047, floor + 0.046, 0.177, silver);
-          f.panel(left, right, floor + 0.965, floor + 1.016, silver, 0.086);
+          band(left, right, floor + 0.965, floor + 1.016, 0.114, silver, 0.06);
+          band(left, right, floor + 1.016, floor + 1.044, 0.086, slate, 0.06);
         }
         lights(glass, f, left, right, k ? floor : 0.16, k === 7 ? head - 0.49 : floor + rise - 0.24, 4, slate, k);
       }
       for (let j = 0; j <= 4; j++) {
         const x = left + j * (right - left) / 4;
         band(x - 0.064, x + 0.064, 0, head - 0.31, 0.16, silver);
+        f.panel(x - 0.027, x + 0.027, 0.22, head - 0.33, lintel, 0.163);
       }
       // Return the curtain wall into deep jambs. Break the pale
       // stone at the landings, with a shoe at the foot of each fin.
@@ -258,18 +289,51 @@ function stair(mass, glass, formwork, footprint, top, rise, height) {
     mass.loft(rim(0.476, -0.46), rim(0.435, -0.42), head + 0.111, head + 0.167,
       silver, { cap: true, soffit: true });
   });
-  const f = face(mass, footprint[0], footprint[1]);
-  f.band(0.42, f.length - 0.42, head, head + 0.95, -0.67, cornice, -3.07);
-  f.band(0.3, f.length - 0.3, head + 0.95, head + 1.11, -0.55, lintel, -3.19);
-  // Two louvred ventilation bays below the oversailing cap.
-  for (const x of [f.length * 0.3, f.length * 0.7]) {
-    f.band(x - 1.38, x + 1.38, head + 0.17, head + 0.92, -0.627, slate, -0.68);
-    for (let j = 0; j < 4; j++) {
-      const y = head + 0.25 + j * 0.17;
-      const blade = d => f.rect(x - 1.31, x + 1.31, d, d - 0.045);
-      mass.loft(blade(-0.522), blade(-0.612), y, y + 0.084, silver, { cap: true, soffit: true });
+  stairCap(mass, face(mass, footprint[0], footprint[1]), head);
+}
+
+// The vent housing is visible from the parking ramp as well as the
+// street. Wrap the intake banks onto the short ends and fold the
+// standing-seam cover down over the solid rear panels.
+function stairCap(mass, { length: w, rect }, head) {
+  const house = rect(0.42, w - 0.42, -0.67, -3.07);
+  mass.block(house, { base: head, top: head + 0.95, tone: slate, edges: false });
+  around(mass, house, ({ length, band, rect }, i) => {
+    const bays = i % 2 ? 1 : 2;
+    const pitch = length / bays;
+    band(0, length, head, head + 0.15, 0.046, cornice);
+    band(0, length, head + 0.89, head + 0.95, 0.073, silver);
+    if (i === 2) {
+      for (let j = 0; j < 5; j++) {
+        band(j * length / 5 + 0.015, (j + 1) * length / 5 - 0.015,
+          head + 0.164, head + 0.883, 0.038, cornice);
+      }
+      return;
     }
+    for (let j = 0; j < bays; j++) {
+      const l = j * pitch, r = l + pitch;
+      for (const x of [l, r - 0.134]) band(x, x + 0.134, head + 0.15, head + 0.89, 0.104, precast);
+      const blade = d => rect(l + 0.134, r - 0.134, d, d - 0.045);
+      for (let k = 0; k < 4; k++) {
+        const y = head + 0.213 + k * 0.17;
+        mass.loft(blade(0.119), blade(0.048), y, y + 0.094, silver, { cap: true, soffit: true });
+      }
+    }
+  });
+  const lip = rect(0.26, w - 0.26, -0.51, -3.23);
+  mass.loft(lip, lip, head + 0.95, head + 1.046, lintel, { soffit: true });
+  // Both slopes meet at a narrow folded ridge. Terminate the
+  // raised seams at the outside drip edges and under the ridge.
+  const slope = (a, b, depth) => rect(a, b, -1.87 + depth, -1.87 - depth);
+  const cover = (l, r, y, tone) => mass.loft(slope(l, r, 1.38), slope(l, r, 0.055),
+    head + y, head + y + 0.195, tone, { cap: true });
+  cover(0.24, w - 0.24, 1.046, roofs[1]);
+  const n = Math.round((w - 0.52) / 0.69);
+  for (let i = 0; i <= n; i++) {
+    const x = 0.26 + i * (w - 0.52) / n;
+    cover(x - 0.017, x + 0.017, 1.079, silver);
   }
+  mass.block(slope(0.22, w - 0.22, 0.092), { base: head + 1.23, top: head + 1.29, tone: silver, edges: false });
 }
 
 export function bankGarage(mass, glass, formwork, { ring, top }) {
@@ -293,10 +357,13 @@ export function bankGarage(mass, glass, formwork, { ring, top }) {
   // above the Freemason apartments, under a continuous pale coping.
   around(mass, ring, (f, i) => {
     if (i === 5 || i === 7) return;
+    // Stop the roof guard at the back of each projecting stair.
+    // Otherwise its coping runs through the upper landing glass.
+    const start = i === 6 ? 8.1 : i === 8 ? 7.5 : 0;
     const w = f.length;
-    f.band(0, w, top - rise - 0.05, top + 1, 0.01, precast, -0.32);
-    f.band(0, w, top + 1, top + 1.17, 0.12, lintel, -0.4);
-    brickFace(formwork, f.point(0, 0.01), f.point(w, 0.01), top + 1, precast, top - rise, { scale: 0.52 });
+    f.band(start, w, top - rise - 0.05, top + 1, 0.01, precast, -0.32);
+    f.band(start, w, top + 1, top + 1.17, 0.12, lintel, -0.4);
+    brickFace(formwork, f.point(start, 0.01), f.point(w, 0.01), top + 1, precast, top - rise, { scale: 0.52 });
   });
   // Continue the top deck lights over the Bank Street roof terrace.
   // Leave the glazed stair and the lower party wall uninterrupted.
@@ -311,7 +378,7 @@ export function bankGarage(mass, glass, formwork, { ring, top }) {
       wall.band(x - 1.36, x + 1.36, y - 0.12, y, 0.2, lintel);
     }
   }
-  deckLights(south, 0, 14);
+  deckLights(south, 7.5, 12);
   deckLights(court, 8.1, 9);
   const west = face(mass, ring[2], ring[3]);
   west.band(8, 19, top, top + 2.58, -0.37, precast, -5.4);

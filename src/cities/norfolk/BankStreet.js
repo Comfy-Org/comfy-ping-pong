@@ -4,6 +4,8 @@ import { courtRim } from './MarketStreet.js';
 import { panels } from './props/WalkRuns.js';
 import { museumFronts } from './landmarks/FreemasonBend.js';
 import { greenShopEntries } from './landmarks/MonticelloApartments.js';
+import { gutter, inletGrates } from './landmarks/NorfolkAcademy.js';
+import { face } from './landmarks/StreetFront.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 
@@ -99,6 +101,7 @@ function garageCourt(mass, kerbs, { brick, landings, borders }, through) {
   stations.push(d => [72.65, 223.39 + d]);
   kerbs.ribbon(stations.map(at => at(0.16)), 0.68, false);
   sidewalkCurb(mass, stations, 0.32);
+  for (let i = 1; i < stations.length; i++) gutter(mass, stations[i - 1], stations[i]);
   borders.push({ stations, width: 0.32 });
 }
 
@@ -133,6 +136,33 @@ function apronStones(mass, arc, sign) {
     };
     mass.loft(piece(0), piece(0.019), 0, 0.008, i % 3 ? FRONTAGE.precast : FRONTAGE.cornice, { cap: true });
   }
+}
+
+// Follow the curb joints around both garage returns. Pull the
+// last pan in towards the curb before the striped pedestrian route.
+function garageGutter(mass, stations, south) {
+  const arc = stations.slice(1);
+  const last = arc.pop();
+  arc.push(d => last(d * 0.48));
+  if (south) arc.reverse();
+  for (let i = 1; i < arc.length; i++) gutter(mass, arc[i - 1], arc[i]);
+  const [end, corner] = stations;
+  if (!south) {
+    gutter(mass, end, corner);
+    return;
+  }
+
+  // Replace one pan with two cast grates. Use the same stone
+  // pitch as sidewalkCurb so the joints line up across the gutter.
+  const { length, point } = edgeFrame(corner(0), end(0));
+  const pitch = length / Math.round(length / 1.55);
+  const a = 3 * pitch, b = a + pitch;
+  gutter(mass, corner, d => point(a, -d));
+  gutter(mass, d => point(b, -d), end);
+  const mid = (a + b) / 2;
+  const drain = face(mass, point(mid - 0.87), point(mid + 0.87));
+  drain.band(0.87 - pitch / 2, 0.87 + pitch / 2, 0, 0.018, 0.465, FRONTAGE.cornice);
+  inletGrates(mass, drain);
 }
 
 export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
@@ -226,6 +256,7 @@ export function bankStreet({ roads, paths, buildings }, avenues, kerbs, asphalt,
     const stations = [d => street(end, -half - d), ...curve];
     kerbs.shape([...stations.map(at => at(0)), ...stations.map(at => at(0.39)).reverse()]);
     sidewalkCurb(mass, stations, 0.29);
+    garageGutter(mass, stations, side > 0);
     borders.push({ stations, width: 0.29 });
   }
 
