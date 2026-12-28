@@ -7,7 +7,7 @@ import { COPING_DEPTH, poolCoping } from './PlazaStone.js';
 import { Parts } from './parts.js';
 import { seatSlats } from './PlazaFittings.js';
 import { tuft } from '../props/MonticelloPlanters.js';
-import { terraceStone, poolFascia, flagColors, planterFinish } from '../materials.js';
+import { terraceStone, poolFascia, poolRim, poolApron, PAVER, flagColors, planterFinish } from '../materials.js';
 
 const SLAB = 1.55;
 // The poles stand on the centres of the stone panels.
@@ -54,31 +54,33 @@ function course(batch, x, z, w, d, cut, profile, courses) {
   }
   folded.computeVertexNormals();
   batch.add(folded, x, 0, z);
+  return folded;
 }
 
-// A single pale coping over an ochre face, with a shallow foot
-// between the wall and the drain. Both sit inside the old apron.
+// Keep the plaza bond running up to the narrow bedding course. The
+// bevel, clay and inner seal all sit within the walkable apron.
 export const POOL_STEP = 0.035, POOL_APRON = 0.44;
-export function poolTerrace(x, z, w, d, { stone, fascia }, dark, shadows) {
+export function poolTerrace(x, z, w, d, { stone, rim, apron }, dark, shadows) {
   const width = w + 2 * POOL_APRON, depth = d + 2 * POOL_APRON;
-  const courses = poolCoping(stone, x, z, w - 0.3, d - 0.3, SLAB);
+  const courses = poolCoping(rim, x, z, w - 0.3, d - 0.3, SLAB);
   shadows.pad(x, 0, z, width, depth, 0, 0.48);
+  const clay = course(apron, x, z, width, depth, 0, [
+    [0, 0], [0, 0.015], [0.022, POOL_STEP], [POOL_APRON, POOL_STEP],
+  ]);
+  // Parts has already placed the course. Project in the same world
+  // coordinates as the flat clay on the other side of the bevel.
+  const { position, uv } = clay.attributes, tile = PAVER * 16;
+  for (let i = 0; i < position.count; i++) uv.setXY(i, position.getX(i) / tile, position.getZ(i) / tile);
+  course(dark, x, z, width, depth, 0, [[POOL_APRON, POOL_STEP], [POOL_APRON + 0.019, POOL_STEP]]);
   course(stone, x, z, width, depth, 0, [
-    [0, 0], [0, 0.015], [0.022, POOL_STEP], [0.127, POOL_STEP],
-    [0.133, 0.029], [0.148, 0.029], [0.154, POOL_STEP], [POOL_APRON + 0.25, POOL_STEP],
+    [POOL_APRON + 0.019, POOL_STEP], [POOL_APRON + 0.25, POOL_STEP],
   ], courses);
-  course(dark, x, z, width, depth, 0, [[0.131, 0.032], [0.15, 0.032]]);
   shadows.pad(x, POOL_STEP, z, w - 0.46, d - 0.46, 0, 0.45);
-  // Recess the aggregate face under the wide cap. Carry the inner
-  // return down past the water so the rim reads in the reflection.
+  // The recessed bed closes the joints all the way to the water.
   dark.box(w - 0.52, 0.26, d - 0.52, x, POOL_STEP, z);
-  course(fascia, x, z, w - 0.3, d - 0.3, 0, [
-    [0.08, POOL_STEP], [0.027, 0.071], [0.027, 0.11], [0.081, 0.127],
-    [0.081, 0.254], [0.106, 0.265], [0.106, 0.304],
-  ], courses);
-  // A wet return at the waterline, mitred under the pale lip.
   course(dark, x, z, w - 0.3, d - 0.3, 0, [
-    [COPING_DEPTH - 0.003, 0.38], [COPING_DEPTH + 0.009, 0.371], [COPING_DEPTH + 0.009, 0.312],
+    [0.077, POOL_STEP], [0.077, 0.417], [COPING_DEPTH - 0.025, 0.417],
+    [COPING_DEPTH - 0.025, 0.312],
   ]);
 }
 
@@ -573,6 +575,8 @@ function gardenCourse(batch, x, z, w, d, cut, profile, [across, along]) {
 
 export class Terrace {
   stone = new Parts();
+  rim = new Parts();
+  apron = new Parts();
   fascia = new Parts();
   flowers = new Parts();
   seats = [];
@@ -657,7 +661,9 @@ export class Terrace {
 
   build(group) {
     group.add(this.stone.mesh(terraceStone(), 'Terrace coping and treads'),
-      this.fascia.mesh(poolFascia(), 'Pool and seat wall facing'),
+      this.rim.mesh(poolRim(), 'Reflecting pool coping'),
+      this.apron.mesh(poolApron(), 'Pool terrace brickwork'),
+      this.fascia.mesh(poolFascia(), 'Seat wall facing'),
       this.flowers.mesh(planterFinish(), 'Seat wall planting'), seatSlats(this.seats));
   }
 }

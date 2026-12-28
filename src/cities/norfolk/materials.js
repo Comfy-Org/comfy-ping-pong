@@ -485,8 +485,10 @@ function plazaBrick() {
   return paving;
 }
 export const plaza = () => ground('#ffffff', { map: plazaBrick() });
-/** Darker clay framing the pool, aligned with the plaza brick field. */
-export const terraceBrick = () => ground('#d6b9a4', { map: plazaBrick() });
+/** The clay border continues from the flat plaza onto the raised pool apron. */
+const poolClay = '#d6b9a4';
+export const terraceBrick = () => ground(poolClay, { map: plazaBrick() });
+export const poolApron = () => standard({ color: poolClay, map: plazaBrick(), roughness: 1 });
 /** Honed precast sections, with one recessed joint per slab. */
 let precast;
 function precastMap() {
@@ -504,9 +506,39 @@ function precastMap() {
   return precast;
 }
 export const terraceStone = () => standard({ map: precastMap(), roughness: 0.87 });
-/** Warm stone aggregate on the outside face of the reflecting pool. */
+/** Warm aggregate on the plaza seat walls. */
 export function poolFascia() {
   return standard({ color: FRONTAGE.stone, map: precastMap(), roughness: 0.87 });
+}
+/** Exposed chips on the deep pool rim. The geometry carries the warmer
+ * face tint and the damp band on the inside of the basin. */
+let rimAggregate;
+export function poolRim() {
+  if (!rimAggregate) {
+    rimAggregate = canvasMap(512, 512, (g, w, h) => {
+      g.fillStyle = '#e3d3bb';
+      g.fillRect(0, 0, w, h);
+      let seed = 1971;
+      const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+      for (const tone of ['#8a8175', '#b4aa9a', '#f1ede3']) {
+        g.fillStyle = tone;
+        g.beginPath();
+        for (let i = 0; i < 4600; i++) {
+          const x = random() * w, y = random() * h, r = 0.55 + random() * 1.55;
+          g.moveTo(x - r, y);
+          g.lineTo(x, y - r);
+          g.lineTo(x + r, y - 0.4 * r);
+          g.lineTo(x + random() * r, y + r);
+          g.closePath();
+        }
+        g.fill();
+      }
+      grain(g, w, h, 46);
+    });
+    rimAggregate.wrapS = rimAggregate.wrapT = THREE.RepeatWrapping;
+    rimAggregate.anisotropy = 8;
+  }
+  return standard({ map: rimAggregate, bumpMap: rimAggregate, bumpScale: 0.004, roughness: 0.87, vertexColors: true });
 }
 /** Raised stair landings share the plaza brick but take a normal depth test. */
 export const landingBrick = () => standard({ map: plazaBrick(), roughness: 1 });

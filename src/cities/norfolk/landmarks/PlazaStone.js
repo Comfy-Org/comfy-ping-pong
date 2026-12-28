@@ -143,7 +143,7 @@ export function parapet(parts, point, first, length, turn, base, lawn = false) {
 
 // The long sides run through the corners. Stop the two short returns
 // just inside them, leaving the granite bed visible between stones.
-export const COPING_DEPTH = 1.06;
+export const COPING_DEPTH = 0.83;
 export function poolCoping(batch, x, z, w, d, pitch) {
   const depth = COPING_DEPTH, courses = [];
   for (const end of [false, true]) {
@@ -152,29 +152,35 @@ export function poolCoping(batch, x, z, w, d, pitch) {
     const count = Math.round(length / pitch), span = length / count;
     courses.push({ length, span });
 
-    // A small undercut above the fascia and two eased edges round the
-    // sawn top. Confine the aggregate to the middle of the texture since
-    // the gaps between these blocks already form the mortar joints.
+    // The pool reads as a single deep ring on a narrow shadow joint.
+    // Recess the foot below the drip and ease just the two top arrises.
+    // Local +Z always faces the promenade, -Z the water.
     const unit = casting([
-      [0.283, span - 0.034, depth - 0.072, 0, 0],
-      [0.305, span - 0.02, depth - 0.026, 0, 0],
-      [0.315, span - 0.02, depth - 0.026, 0, 0],
-      [0.323, span - 0.016, depth, 0, 0],
-      [0.413, span - 0.016, depth, 0, 0],
-      [0.43, span - 0.028, depth - 0.018, 0, 0],
-      [0.438, span - 0.05, depth - 0.044, 0, 0],
-    ], 0.012);
-    const { position, normal, uv } = unit.attributes;
-    for (let i = 0; i < position.count; i++) {
-      const u = Math.abs(normal.getX(i)) > 0.7 ? position.getZ(i) / depth : position.getX(i) / span;
-      const v = Math.abs(normal.getY(i)) > 0.7 ? position.getZ(i) / depth : (position.getY(i) - 0.36) * 2;
-      uv.setXY(i, 0.5 + 0.92 * u, 0.5 + 0.92 * v);
-    }
+      [0.056, span - 0.036, depth - 0.115, 0, 0],
+      [0.069, span - 0.026, depth - 0.115, 0, 0],
+      [0.078, span - 0.014, depth - 0.018, 0, 0],
+      [0.089, span - 0.012, depth, 0, 0],
+      [0.355, span - 0.012, depth, 0, 0],
+      [0.424, span - 0.012, depth, 0, 0],
+      [0.434, span - 0.02, depth - 0.012, 0, 0],
+      [0.438, span - 0.032, depth - 0.024, 0, 0],
+    ], 0.007, [0.28, 0.39, 0.65, 0.92, 1, 1, 1, 1]);
     for (let i = 0; i < count; i++) {
       const u = (i + 0.5) * span - length / 2;
-      for (const v of [-offset, offset]) {
-        batch.add(unit.clone(), x + (end ? v : u), 0, z + (end ? u : v), end ? Math.PI / 2 : 0);
+      const slab = unit.clone();
+      const { position, normal, uv, color } = slab.attributes;
+      for (let k = 0; k < position.count; k++) {
+        const a = position.getX(k), b = position.getZ(k), h = position.getY(k);
+        const top = normal.getY(k) > 0.7;
+        // Keep the chip size in metres on both cut ends and long faces.
+        uv.setXY(k, u + (Math.abs(normal.getX(k)) > 0.7 ? b : a), top ? b : h);
+        const wet = normal.getZ(k) < -0.7 ? 1 - THREE.MathUtils.smoothstep(h, 0.355, 0.424) : 0;
+        const value = color.getX(k) * (1 - wet * 0.54);
+        color.setXYZ(k, value, value * (top ? 1 : 0.87), value * (top ? 1 : 0.65));
       }
+      const turn = end ? Math.PI / 2 : 0;
+      batch.add(slab.clone(), x + (end ? offset : u), 0, z + (end ? -u : offset), turn);
+      batch.add(slab, x - (end ? offset : u), 0, z - (end ? -u : offset), turn + Math.PI);
     }
   }
   return courses;
