@@ -141,9 +141,13 @@ body.touch .missions-hud.listing .mh-track { flex-wrap: nowrap; }
   padding: 12px 14px 10px; border-radius: 14px; background: rgba(10, 12, 18, 0.86); -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.25) transparent; }
 .mh-list[hidden] { display: none; }
-/* On a phone held upright the game's own "drag to look" sits 58% of the way down until the first drag (ui/touch.css:
-   .tc-coach.look). The list stops short of it, under the count and a mission's line, rather than running underneath. */
-@media (orientation: portrait) { body.touch .mh-list { max-height: min(440px, max(200px, calc(58vh - 145px))); } }
+/* On a phone the game's own "drag to look" sits three quarters of the way across and 58% of the way down, held upright
+   or on its side, until the first drag (ui/touch.css: .tc-coach.look). That's under the list either way. While it's up
+   the list stops short of it, under the count and a mission's line, rather than running across it… */
+body.touch .mh-list { max-height: min(440px, max(200px, calc(58vh - 145px))); }
+/* …and once it's gone (the first drag marks it done) the list has its room. A browser that can't ask whether it has
+   keeps the list short, which is safe; and nothing of the game's own is touched: it's only looked at. */
+body.touch:has(.tc-coach.look.done) .mh-list { max-height: min(62vh, 440px); }
 /* …and on a phone the open list is where a find is seen (its row is named and turns gold): a toast under it would be
    on that same hint, or off the bottom of a phone held sideways. It has its turn all the same, and is there if the list is shut. */
 body.touch .mh-list:not([hidden]) ~ .mh-toast { display: none; }

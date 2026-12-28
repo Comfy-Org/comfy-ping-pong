@@ -30,6 +30,9 @@
 //   sf        San Francisco, which has no pack: none of it either, and nothing of it fetched
 //   phone     a phone held upright: the count is clear of the map and the options button, and a tap opens the list
 //             (a race that's run again keeps how it stands to its best with the list open: beside its clock)
+//   side      the same phone on its side: the count, a mission's line and a toast are clear of the map, the options
+//             button, the stick, the run button and the game's hint to drag; the open list stops short of that hint
+//             while it's up, and has its room once a first drag has seen it off
 //   adapter   (against the dev server only) the start on San Francisco's pack, handed to the same code on
 //             San Francisco's own street: the one line its manifest would need, done by hand
 //
@@ -38,7 +41,7 @@ import { launch, tally, arg, has, sleep, context as contextFor, URL, OUT } from 
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 
-const only = arg('only', 'norfolk,stream,sf,phone,adapter').split(',');
+const only = arg('only', 'norfolk,stream,sf,phone,side,adapter').split(',');
 const SHOTS = has('shots');
 if (SHOTS) mkdirSync(OUT, { recursive: true });
 const { check, done } = tally();
@@ -352,6 +355,77 @@ const seeking = (page) =>
   });
 
 const apart = (a, b) => !a || !b || a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+
+/**
+ * A race that's being run again, on the mission's line: told to the screen as the game would tell it, and held to that
+ * while it's looked at (the game says the way and the next step over again each frame). `gap`: how it stands to its
+ * best, or null for nothing to say. freeRace() gives the line back to the game.
+ */
+const holdRace = (page, gap, title = 'Victory Lap') =>
+  page.evaluate(([gap, title]) => {
+    const m = game.missions, h = m.hud;
+    window.__held ??= { clock: h.clock, stands: h.stands };
+    for (const said of ['tally', 'next', 'way']) delete h[said];
+    h.clock = () => ({ id: 'victory-lap', left: 77, within: 90, again: true });
+    h.stands = () => (gap === null ? null : { id: 'victory-lap', gap });
+    h.tally(m.engine.tally(), { id: 'victory-lap', title, done: 3, total: 5, again: true });
+    h.next({ id: 'victory-lap', title: 'West side' });
+    h.way({ id: 'victory-lap', metres: 75, here: false, look: false, turn: 0.4 }, null);
+    h.tally = h.next = h.way = () => {};
+    h._tick();
+  }, [gap, title]);
+const freeRace = (page) =>
+  page.evaluate(() => {
+    const m = game.missions, h = m.hud;
+    for (const said of ['tally', 'next', 'way']) delete h[said];
+    Object.assign(h, window.__held);
+    delete window.__held;
+    h.tally(m.engine.tally(), m.engine.current());
+    h._tick();
+    const track = document.querySelector('.mh-track');
+    return { shown: !track.querySelector('.mh-track-pace').hidden, paced: track.classList.contains('paced'), state: m.state.hud.pace };
+  });
+
+/** Where everything is on a phone: ours, and what's the game's own that a thumb needs (boxes in CSS pixels; null for what isn't showing). */
+const layout = (page) =>
+  page.evaluate(() => {
+    const box = (sel) => {
+      const e = document.querySelector(sel);
+      if (!e) return null;
+      const r = e.getBoundingClientRect(), c = getComputedStyle(e);
+      return c.display === 'none' || c.visibility === 'hidden' || r.width === 0 ? null : { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) };
+    };
+    const hint = document.querySelector('.tc-coach.look'), list = document.querySelector('.mh-list'), last = [...list.querySelectorAll('.mh-row')].at(-1);
+    return {
+      view: { x: 0, y: 0, w: innerWidth, h: innerHeight }, chip: box('.mh-chip'), track: box('.mh-track'), toast: box('.mh-toast.show'), list: box('.mh-list'), map: box('.city-hud .so-map'), more: box('.tc-more'), run: box('.tc-run'), stick: box('.tc-stick'),
+      // (The game's hint to drag: there until the first drag, and in its place, unseen, after it.)
+      hint: box('.tc-coach.look'), hinting: !!hint && !hint.classList.contains('done') && Number(getComputedStyle(hint).opacity) > 0,
+      open: game.missions.state.hud.open, line: game.missions.state.hud.track, pace: game.missions.state.hud.pace?.text ?? null, said: game.missions.state.hud.toast?.kicker ?? null,
+      rows: list.querySelectorAll('.mh-row').length, more2: list.scrollHeight > list.clientHeight + 1, foot: !!last && last.getBoundingClientRect().bottom <= list.getBoundingClientRect().bottom + 1,
+    };
+  });
+const within = (b, v) => !!b && b.x >= 0 && b.y >= 0 && b.x + b.w <= v.w && b.y + b.h <= v.h;
+/** Clear of everything of the game's own that's on the screen with it (each of which has to be there to be clear of). */
+const clear = (b, s, of = ['map', 'more', 'run', 'stick']) => !!b && of.every((k) => !!s[k] && apart(b, s[k]));
+/**
+ * A first drag to look, as a finger makes it (ui/TouchControls.js): down on the street at x, y (on the looking side of
+ * the screen: its right half, or its top quarter), and moved. True when the game's hint to drag has gone for it.
+ */
+async function firstDrag(context, page, x, y) {
+  const cdp = await context.newCDPSession(page);
+  const finger = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  await finger('touchStart', x, y);
+  for (const d of [6, 14, 24]) {
+    await finger('touchMove', x - d, y + d / 3);
+    await sleep(40);
+  }
+  await finger('touchEnd');
+  const gone = await page.waitForFunction(() => document.querySelector('.tc-coach.look')?.classList.contains('done'), null, { timeout: 4000 }).then(() => true, () => false);
+  await cdp.detach().catch(() => {});
+  // (The hint fades over half a second.)
+  await sleep(900);
+  return gone;
+}
 const found = (s, id) => !!s.kept?.found && id in s.kept.found;
 
 // ------------------------------------------------------------------ Norfolk
@@ -1986,19 +2060,7 @@ if (only.includes('phone')) {
   {
     await settled(page, 12000);
     await page.evaluate(() => game.missions.hud.open(false));
-    const hold = (gap, title = 'Victory Lap') =>
-      page.evaluate(([gap, title]) => {
-        const m = game.missions, h = m.hud;
-        window.__held ??= { clock: h.clock, stands: h.stands };
-        for (const said of ['tally', 'next', 'way']) delete h[said];
-        h.clock = () => ({ id: 'victory-lap', left: 77, within: 90, again: true });
-        h.stands = () => (gap === null ? null : { id: 'victory-lap', gap });
-        h.tally(m.engine.tally(), { id: 'victory-lap', title, done: 3, total: 5, again: true });
-        h.next({ id: 'victory-lap', title: 'West side' });
-        h.way({ id: 'victory-lap', metres: 75, here: false, look: false, turn: 0.4 }, null);
-        h.tally = h.next = h.way = () => {};
-        h._tick();
-      }, [gap, title]);
+    const hold = (gap, title) => holdRace(page, gap, title);
     const lineAt = () =>
       page.evaluate(() => {
         const track = document.querySelector('.mh-track'), q = (c) => track.querySelector(c);
@@ -2054,16 +2116,7 @@ if (only.includes('phone')) {
     await page.waitForFunction(() => !game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
     await sleep(120);
     const shut = await lineAt();
-    const back = await page.evaluate(() => {
-      const m = game.missions, h = m.hud;
-      for (const said of ['tally', 'next', 'way']) delete h[said];
-      Object.assign(h, window.__held);
-      delete window.__held;
-      h.tally(m.engine.tally(), m.engine.current());
-      h._tick();
-      const track = document.querySelector('.mh-track');
-      return { shown: !track.querySelector('.mh-track-pace').hidden, paced: track.classList.contains('paced'), state: m.state.hud.pace };
-    });
+    const back = await freeRace(page);
     check('[phone] the list shut, it’s back at the end of the step’s line; and with no race under way it’s gone', shut.shown && shut.text === '−0.8 s' && shut.byStep && !shut.byClock && shut.next === 'West side' && shut.h === line.h && !back.shown && !back.paced && back.state === null, JSON.stringify({ shut, back }));
   }
   // A step of a race that's being run again, ahead of its best: the toast has its three lines on the screen, and the
@@ -2142,8 +2195,72 @@ if (only.includes('phone')) {
     });
     check('[phone] everything found is a toast with all of its words, the longest last line a pack may have: on the screen, and clear of the map and the options button', up && !!t && t.note === longest && t.whole && t.x >= 0 && t.x + t.w <= view.width && t.y >= 0 && t.y + t.h <= view.height && t.map && t.more, JSON.stringify(t));
     check('[phone] and the list has that line first, whole and inside the list, which is on the screen; put back, the count is as it was', !!top && top.says === longest && top.inside && top.onScreen && top.whole && !put2.all && put2.count !== top.count, JSON.stringify({ top, put2 }));
+    // The game's hint to drag has been up all this while, and the list short of it. A first drag sees it off (a finger
+    // down on the street under the list, and moved), and the list has its room: upright, as on its side.
+    {
+      await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 20000 }).catch(() => {});
+      await page.tap('.mh-chip');
+      await page.waitForFunction(() => game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+      await sleep(350);
+      const short = await layout(page);
+      const under = { x: Math.round(short.view.w * 0.75), y: Math.round(short.list.y + short.list.h + 110) };
+      const gone = await firstDrag(context, page, under.x, under.y);
+      const room = await layout(page);
+      if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-phone-list-room.png') });
+      check('[phone] the list has stopped short of the game’s hint to drag for as long as that’s been up; a first drag sees it off, and the list has its room: taller, on the screen, and clear of the map, the options button, the stick and the run button', short.open && short.hinting && !!short.hint && short.list.y + short.list.h <= short.hint.y && gone && !room.hinting && room.open && room.list.h >= short.list.h + 40 && room.list.y === short.list.y && within(room.list, room.view) && clear(room.list, room), JSON.stringify({ short: short.list, hint: short.hint, hinting: short.hinting, gone, room: room.list, run: room.run, stick: room.stick, under }));
+      await page.tap('.mh-chip');
+      await page.waitForFunction(() => !game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+    }
   }
   check('[phone] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
+  await context.close();
+}
+
+// ------------------------------------------------------------------ a phone on its side
+
+if (only.includes('side')) {
+  const { context, page, said } = await open('?city=norfolk', 'landscape');
+  const got = await start(page, { tap: true });
+  check('[side] you’re let in on Scope Plaza, with the phone on its side', got);
+  if (got) {
+    const up = await page.waitForFunction(() => game.missions?.state.live && game.missions.state.hud?.shown, null, { timeout: 60000 }).then(() => true, () => false);
+    await sleep(600);
+    const boxes = () => layout(page);
+    const at = up ? await boxes() : null;
+    check('[side] the count is on the screen, clear of the map, the options button, the stick and the run button, and big enough for a finger', !!at && within(at.chip, at.view) && at.chip.h >= 40 && clear(at.chip, at), at && JSON.stringify({ chip: at.chip, map: at.map, more: at.more, run: at.run, stick: at.stick, view: at.view }));
+    // A mission's line with all it can have on it (a race that's run again), and a toast of three lines under that:
+    // the most there is in the corner with the list shut.
+    await page.waitForFunction(() => !game.missions.state.hud.toast && game.missions.state.hud.waiting === 0, null, { timeout: 20000 }).catch(() => {});
+    await holdRace(page, 59.9);
+    await page.evaluate(() => game.missions.hud.step(game.missions.engine.byId.get('victory-lap').entry, 3, 5, 'South side', undefined, -12.3));
+    await page.waitForFunction(() => game.missions.state.hud.toast?.kind === 'step' && document.querySelector('.mh-toast.show'), null, { timeout: 6000 }).catch(() => {});
+    await sleep(450);
+    const full = await boxes();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-side.png') });
+    check('[side] a mission’s line with everything on it, and a toast of three lines under it, are on the screen and clear of all of those; and of the game’s hint to drag, which is still up', full.line === 'Victory Lap 3/5' && full.pace === '+59.9 s' && full.said === 'Victory Lap · 3 of 5' && within(full.track, full.view) && within(full.toast, full.view) && clear(full.track, full) && clear(full.toast, full) && full.toast.y >= full.track.y + full.track.h && full.hinting && !!full.hint && apart(full.track, full.hint) && apart(full.toast, full.hint), JSON.stringify({ line: full.line, pace: full.pace, said: full.said, track: full.track, toast: full.toast, hint: full.hint, hinting: full.hinting, map: full.map, more: full.more, run: full.run, stick: full.stick }));
+    // The list, opened as a thumb opens it. The hint to drag is where the list would be: the list stops short of it.
+    await page.tap('.mh-chip');
+    await page.waitForFunction(() => game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+    await sleep(350);
+    const short = await boxes();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-side-list.png') });
+    check('[side] a tap opens the list under the mission’s line, on the screen and clear of the map, the options button, the stick and the run button', short.open && within(short.list, short.view) && clear(short.list, short) && short.rows > 0 && short.list.y >= short.track.y + short.track.h && within(short.track, short.view) && clear(short.track, short) && short.pace === '+59.9 s', JSON.stringify({ list: short.list, track: short.track, rows: short.rows, map: short.map, more: short.more, run: short.run, stick: short.stick }));
+    check('[side] while the game’s hint to drag is up, the list stops short of it rather than running across it; what doesn’t fit is there to scroll to', short.hinting && !!short.hint && !!short.list && short.list.y + short.list.h <= short.hint.y && short.hint.x < short.list.x + short.list.w && short.hint.x + short.hint.w > short.list.x && short.list.h >= 200 && short.more2, JSON.stringify({ list: short.list, hint: short.hint, hinting: short.hinting, scrolls: short.more2 }));
+    // The first drag sees the hint off (ui/TouchControls.js): a finger down on the street beside the list, and moved.
+    const beside = { x: Math.round(short.list.x - 50), y: Math.round(short.view.h * 0.62) };
+    const gone = await firstDrag(context, page, beside.x, beside.y);
+    const room = await boxes();
+    if (SHOTS) await page.screenshot({ path: path.join(OUT, 'missions-side-list-room.png') });
+    await page.evaluate(() => ((l) => (l.scrollTop = l.scrollHeight))(document.querySelector('.mh-list')));
+    await sleep(150);
+    const foot = await boxes();
+    check('[side] a first drag sees the hint off, and the list has its room: taller, still on the screen and clear of the stick and the run button, and its last row can be scrolled to', gone && !room.hinting && room.open && !!room.list && room.list.h >= short.list.h + 80 && within(room.list, room.view) && clear(room.list, room) && room.list.y === short.list.y && foot.foot && within(foot.list, foot.view), JSON.stringify({ gone, short: short.list, room: room.list, run: room.run, stick: room.stick, foot: foot.foot, beside }));
+    await page.tap('.mh-chip');
+    await page.waitForFunction(() => !game.missions.state.hud.open, null, { timeout: 4000 }).catch(() => {});
+    const back = await freeRace(page);
+    check('[side] the list shut and the race let go, the line is the game’s again', !back.shown && !back.paced && back.state === null, JSON.stringify(back));
+  }
+  check('[side] the page had nothing to complain of', said.errors.length === 0, said.errors.slice(0, 4).join(' | '));
   await context.close();
 }
 
