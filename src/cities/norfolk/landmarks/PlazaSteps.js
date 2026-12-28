@@ -88,8 +88,8 @@ export function tier(f, parts, back, front, level, width, axis) {
 }
 
 export function entranceStep(f, parts, back, front, end, level, y, rise, onTerrace) {
-  // At Monticello keep the whole flight in pale stone, with just
-  // two broad granite bands running continuously under the rails.
+  // Keep the pale flights and dark rail beds continuous across the
+  // stair. Return the plaza clay between the beds on the long flats.
   const rail = railAxis(f), bed = f.grand ? 0.31 : f.charlotte ? 0.24 : 0.18;
   // Along Saint Pauls the granite follows the outer cheeks instead of
   // an interior rail. Keep the rest level and carry brick over the head.
@@ -104,7 +104,7 @@ export function entranceStep(f, parts, back, front, end, level, y, rise, onTerra
     const slab = stairSlab(front, end, level, y, rise, width);
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
     if (front <= back) continue;
-    if ((f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
+    if ((f.grand || f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
     else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
 }
@@ -251,6 +251,55 @@ function planting(f, side, offset, a, b, rim, { garden, shrubs }, shadows) {
   }
 }
 
+// A single inclined coping ties the three beds to the street. Keep
+// the outer face in its own strip, clear of the horizontal bed sills.
+// The full-height ribs flare at the head to carry the projecting cap.
+function gardenWall(f, edge, levels, start, last, { trim, walls, stone, cap }, street, shadows) {
+  const [mx, mz] = f.at((start + last) / 2, edge);
+  shadows.pad(mx, street, mz, 0.56, last - start, f.turn, 0.53, 0.5);
+  const slope = levels.at(-1).y / (last - start);
+  const height = t => 0.86 + (t - start) * slope;
+  const section = (batch, a, b, rows) => {
+    const t = (a + b) / 2, [x, z] = f.at(t, edge);
+    const courses = rows.map(([h, width]) => [
+      height(t) + h, width, b - a, 0, 0, slope,
+    ]);
+    batch.add(casting(courses, 0.027), x, 0, z, f.turn);
+  };
+  const span = last - start - 0.34;
+  trim.add(casting([[street, 0.54, span, 0, 0],
+    [height((start + last) / 2) - 0.22, 0.46, span, 0, 0, slope]], 0.027), mx, 0, mz, f.turn);
+  section(stone, start, last, [[-0.26, 0.51], [-0.18, 0.68], [-0.14, 0.68]]);
+  section(trim, start, last, [[-0.14, 0.59], [-0.1, 0.59]]);
+
+  // Set the bay ends directly above the changes of level. The face
+  // tapers away from the footing and stops under a continuous reveal.
+  const joints = [start];
+  for (let i = 0; i < levels.length; i++) {
+    const a = joints.at(-1), b = levels[i + 1]?.start ?? last;
+    const n = Math.round((b - a) / 2.8);
+    for (let j = 1; j <= n; j++) joints.push(a + (b - a) * j / n);
+  }
+  for (let i = 0; i < joints.length; i++) {
+    const a = joints[i], b = joints[i + 1];
+    const t = Math.max(start + 0.23, Math.min(last - 0.23, a));
+    const [x, z] = f.at(t, edge);
+    const end = i === 0 || i === joints.length - 1;
+    stone.add(casting([[street, 0.66, end ? 0.46 : 0.31, 0, 0],
+      [height(t) - 0.57, 0.64, end ? 0.46 : 0.24, 0, 0, slope],
+      [height(t) - 0.18, 0.7, 0.46, 0, 0, slope]], 0.045), x, 0, z, f.turn);
+    if (b === undefined) break;
+    section(cap, a + 0.008, b - 0.008, [[-0.1, 0.66], [-0.075, 0.72], [-0.026, 0.72], [0, 0.67]]);
+    const mid = (a + b) / 2, [px, pz] = f.at(mid, edge);
+    const length = b - a - 0.3;
+    const face = casting([[street + 0.16, 0.57, length, 0, 0],
+      [height(mid) - 0.31, 0.6, length - 0.1, 0, 0, slope]], 0.025);
+    const { uv } = face.attributes;
+    for (let j = 0; j < uv.count; j++) uv.setX(j, 0.5 + uv.getX(j));
+    walls.add(face, px, 0, pz, f.turn);
+  }
+}
+
 // Retain the lawns in three broad courses on either side of the
 // stair. Each return drops at the nose of the next terrace.
 function wing(f, side, parts, colliders, shadows, street) {
@@ -259,37 +308,28 @@ function wing(f, side, parts, colliders, shadows, street) {
   const centre = side * (f.width / 2 + 0.44 + span / 2);
   const offset = centre - side * 0.25;
   const levels = f.steps.filter(s => s.landing);
-  const last = f.end - 0.86;
-  barrier(f, colliders, 'planter', 0.5, last, centre, span / 2);
+  const first = 0.5, last = f.end - 0.86;
+  const wall = 0.72, seat = span - wall;
+  barrier(f, colliders, 'planter', first, last, centre, span / 2);
+  gardenWall(f, centre + side * seat / 2, levels, first, last, parts, street, shadows);
   levels.forEach(({ start, y }, i) => {
-    const a = i ? start : 0.5, b = levels[i + 1]?.start ?? last;
+    const a = i ? start : first, b = levels[i + 1]?.start ?? last;
     const [x, z] = f.at((a + b) / 2, offset);
     const len = b - a, rim = y + 0.54;
     const box = (batch, w, d, bottom, top) => batch.box(w, top - bottom, d, x, bottom, z, f.turn);
     // A broad stepped stone base returns round the street end of
     // each narrower trough. Set the trough back to expose the sill.
-    const [px, pz] = f.at((a + b) / 2, centre);
+    const [px, pz] = f.at((a + b) / 2, centre - side * wall / 2);
     const sill = rim - 0.64;
     const base = (batch, sections) => batch.add(casting(sections, 0.17), px, 0, pz, f.turn);
-    base(trim, [[street, span - 0.27, len - 0.25, 0, 0],
-      [street + 0.11, span - 0.27, len - 0.25, 0, 0]]);
-    base(stone, [[street + 0.11, span - 0.23, len - 0.21, 0, 0],
-      [sill - 0.14, span - 0.11, len - 0.1, 0, 0]]);
-    base(cap, [[sill - 0.14, span - 0.08, len - 0.08, 0, 0],
-      [sill - 0.11, span, len - 0.02, 0, 0],
-      [sill - 0.025, span, len - 0.02, 0, 0],
-      [sill, span - 0.05, len - 0.07, 0, 0]]);
-    // The garden side is one continuous retaining wall. Its sloped
-    // coping descends from the previous terrace to this planter rim.
-    // Carry the web down to the footing inside the existing lawn edge.
-    const rake = ((levels[i - 1]?.y ?? y) - y) / len;
-    const crown = rim + 0.08 + rake * len / 2;
-    const edge = side * (span / 2 - 0.36);
-    const course = (h, w) => [crown + h, w, len, edge, 0, -rake];
-    const wall = (batch, sections) => batch.add(casting(sections, 0.035), px, 0, pz, f.turn);
-    wall(stone, [[street, 0.52, len, edge, 0], course(-0.24, 0.61)]);
-    wall(trim, [course(-0.24, 0.55), course(-0.17, 0.55)]);
-    wall(cap, [course(-0.17, 0.68), course(-0.04, 0.68), course(0, 0.6)]);
+    base(trim, [[street, seat - 0.27, len - 0.25, 0, 0],
+      [street + 0.11, seat - 0.27, len - 0.25, 0, 0]]);
+    base(stone, [[street + 0.11, seat - 0.23, len - 0.21, 0, 0],
+      [sill - 0.14, seat - 0.11, len - 0.1, 0, 0]]);
+    base(cap, [[sill - 0.14, seat - 0.08, len - 0.08, 0, 0],
+      [sill - 0.11, seat, len - 0.02, 0, 0],
+      [sill - 0.025, seat, len - 0.02, 0, 0],
+      [sill, seat - 0.05, len - 0.07, 0, 0]]);
     // Splay each fluted face from a recessed granite foot.
     box(trim, width - 0.49, len - 0.55, sill, sill + 0.065);
     const fascia = casting([
@@ -308,8 +348,8 @@ function wing(f, side, parts, colliders, shadows, street) {
     coping(cap, f, (a + b) / 2, offset, width, len, rim);
     const soil = new THREE.BoxGeometry(width - 0.56, 0.029, len - 0.56);
     garden.add(tinted(soil, FRONTAGE.bronze), x, rim - 0.0765, z, f.turn);
-    shadows.pad(px, street, pz, span - 0.27, len - 0.25, f.turn, 0.16, 0.84);
-    shadows.pad(px, street, pz, span - 0.09, len, f.turn, 0.72, 0.37);
+    shadows.pad(px, street, pz, seat - 0.27, len - 0.25, f.turn, 0.16, 0.84);
+    shadows.pad(x, street, z, seat - 0.09, len, f.turn, 0.72, 0.37);
     planting(f, side, offset, a, b, rim, parts, shadows);
   });
 }

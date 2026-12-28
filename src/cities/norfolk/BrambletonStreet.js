@@ -77,18 +77,39 @@ export function arenaRoad({ id, pts }, kerbs, asphalt, mass) {
   // the narrow splitter back into the drive, then flare the other
   // bank into St Paul's before the pedestrian crossing.
   const { point } = edgeFrame(pts.at(-1), pts.at(-2));
-  const nose = Array.from({ length: 13 }, (_, i) => {
+  // The two sides of the splitter and its elliptical end share
+  // one set of sections, from the gutter to the inset concrete.
+  const half = 0.7, axis = 6.125;
+  const end = Array.from({ length: 13 }, (_, i) => {
     const a = i * Math.PI / 12;
-    return point(7.48 - 1.08 * Math.sin(a), 6.125 - 0.7 * Math.cos(a));
+    return d => point(7.8 - (1.18 - d) * Math.sin(a), axis - (half - d) * Math.cos(a));
   });
-  asphalt.shape([point(5.28, 5.25), ...nose, point(5.28, 7.04)]);
-  curb([point(12.9, 5.53), ...nose, point(12.9, 6.64)], kerbs, mass);
-  const turn = Array.from({ length: 11 }, (_, i) => {
-    const a = i * Math.PI / 20;
-    return point(7.65 - 2.12 * Math.sin(a), 12.73 - 2.12 * Math.cos(a));
+  const island = [d => point(12.9, axis - half + d), ...end, d => point(12.9, axis + half - d)];
+  const edge = island.map(p => p(0));
+  asphalt.shape([point(5.28, 5.25), ...edge.slice(1, -1), point(5.28, 7.04)]);
+  kerbs.shape(edge);
+  sidewalkCurb(mass, island, 0.27);
+  // End the raised centre before the through walk. Keep the curved
+  // pour concentric with the kerbstones all the way around the nose.
+  const inset = end.map(p => p(0.27)), innerHalf = half - 0.27;
+  mass.block([...inset, point(12.14, axis + innerHalf), point(12.14, axis - innerHalf)],
+    { top: 0.074, tone: FRONTAGE.cornice, roof: FRONTAGE.precast, edges: false });
+
+  // Carry the pitched gutter around the outside turn. Ease down
+  // to the tactile sill before the crossing on Saint Pauls.
+  const turn = Array.from({ length: 13 }, (_, i) => {
+    const a = i * Math.PI / 24;
+    return d => point(8.21 - (2.68 - d) * Math.sin(a), 13.38 - (2.68 - d) * Math.cos(a));
   });
-  asphalt.shape([point(5.37, 10.42), ...turn]);
-  kerbs.ribbon(turn, 0.68, false);
+  const bank = [d => point(11.25, 10.7 + d), d => point(10.26, 10.7 + d), ...turn];
+  asphalt.shape([point(5.2, 10.18), point(11.25, 10.18), ...bank.map(p => p(0))]);
+  kerbs.ribbon(bank.map(p => p(0)), 0.55, false);
+  sidewalkCurb(mass, bank.slice(1, -6), 0.29);
+  for (let i = 1; i < bank.length; i++) {
+    const a = bank[i - 1], b = bank[i];
+    const strip = d => [a(-d), b(-d), b(0), a(0)];
+    mass.loft(strip(0.35), strip(0.32), 0, 0.018, FRONTAGE.roofs[0], { cap: true });
+  }
 }
 
 // The four-lane portion of Monticello between the arena and Bute
@@ -1534,9 +1555,11 @@ function arenaVerge({ walks, landings, downtown }, north, south) {
   // Widen the flush apron where the through walk crosses it, then
   // draw both brick edges back in to meet the foot of the stair.
   const depth = -84.02 - north[0], width = south[1] - north[1];
-  landings.push({ length: depth, width, at: (t, d) => {
-    const flare = Math.sin(Math.PI * t / depth);
-    return [north[0] + t, (north[1] + south[1]) / 2 - d * (1 + 0.16 * flare)];
+  // Lay from the stair outwards so the flush granite sill meets
+  // the channel. The brick headers stay inside the two curb returns.
+  landings.push({ length: depth, width, files: 3, at: (t, d) => {
+    const flare = Math.sin(Math.PI * Math.max(0, depth - t - 1) / (depth - 1));
+    return [-84.02 - t, (north[1] + south[1]) / 2 + d * (1 + 0.16 * flare)];
   } });
   walks.shape([north, [-93.12, north[1]], [-91.92, -86.12], [-89.98, -86.37], [-83.93, -85.2],
     [-84.02, -79.81], [-89.38, -80.27], [-91.97, -80.09], [-93.12, south[1]], south]);
@@ -1600,19 +1623,21 @@ function scopeCorner(roads, avenues, kerbs, asphalt, mass, turf) {
   asphalt.shape([...east, ...west.slice().reverse()]);
   // The west edge opens out into Bute. Keep the entire Brambleton
   // crosswalk and the landing of the north stairs flush.
-  // Tangent quarter turns from the long gutter into the two sides
-  // of the stair cut. Keep the full landing open at road level.
-  const cornerReturn = (z, sign) => Array.from({ length: 9 }, (_, i) => {
+  // Form a continuous, flush concrete fan from the stair to the
+  // gutter. Both wings share the actual inside edge of the granite.
+  // Keep the asphalt on the through line, outside the two curves.
+  const cornerReturn = ([x, z], sign) => Array.from({ length: 9 }, (_, i) => {
     const a = Math.PI * i / 16;
-    return [-94.17 - Math.cos(a), z + sign * 1.33 * (1 - Math.sin(a))];
+    return [x + 1 - Math.cos(a), z + sign * 1.33 * (1 - Math.sin(a))];
   });
-  const before = [[-95.18, -90.6], ...cornerReturn(north[1], -1)];
-  const after = [...cornerReturn(south[1], 1).reverse(), [-95.14, -49.93], [-95.14, -20.39], ...east];
+  const left = cornerReturn(north, -1), right = cornerReturn(south, 1).reverse();
+  const before = [[-95.18, -90.6], ...left];
+  const after = [...right, [-95.14, -49.93], [-95.14, -20.39], ...east];
   const rim = [...before, ...after];
-  // Follow the curb splays to both corners of the stair apron.
-  // Extend the asphalt behind the channel to meet the road ribbon.
-  const lip = rim.slice(0, rim.indexOf(east[0]) + 1);
+  const lip = [before[0], left[0], right.at(-1), ...after.slice(right.length, after.indexOf(east[0]) + 1)];
   asphalt.shape([...lip, ...lip.map(([x, z]) => [x - 0.76, z]).reverse()]);
+  avenues.walks.shape([...left, ...right]);
+  kerbs.ribbon([left[0], right.at(-1)], 0.88, false);
   // Follow the same taper along the courthouse. Terminate at the
   // tangent to the Bute return and below the Brambleton crossing.
   const court = [[-112.74, -88.7], [-112.7, -49.93], [-112.69, -20.39],

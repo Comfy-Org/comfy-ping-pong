@@ -47,6 +47,7 @@ import { epworth, epworthId, epworthWalls } from './landmarks/Epworth.js';
 import { addExchangeBlock } from './landmarks/Exchange.js';
 import { addSkyline } from './landmarks/Skyline.js';
 import { watersideDrive } from './WatersideDrive.js';
+import { garageId as watersideDeckId, garageWalls } from './landmarks/WatersideHall.js';
 import { hotelWalk } from './landmarks/MainHotel.js';
 import { financialWalk, libraryRoad, libraryWalk } from './AtlanticStreet.js';
 import { addFrontage, distantFront, facesPlaza, wallTones } from './landmarks/Frontage.js';
@@ -86,6 +87,7 @@ import { buildChryslerBenches } from './props/ChryslerBenches.js';
 import { buildGreenBenches } from './props/GreenBenches.js';
 import { brambletonCrossings } from './props/BrambletonCrossings.js';
 import { inletSeat, saintPaulsCrossings } from './props/SaintPaulsCrossings.js';
+import { boulevardBenches } from './props/BoulevardBenches.js';
 import { boulevardWalk } from './props/BoulevardWalk.js';
 import { granbyWalk } from './props/GranbyWalk.js';
 import { AvenueSlabs, buildSidewalkDetails } from './props/BrambletonWalk.js';
@@ -513,6 +515,9 @@ export class Ground {
     const slabs = new AvenueSlabs([...brambleton.runs, ...brambleton.corners, ...brambleton.aprons,
       ...saintPauls.runs, ...crossings.aprons, ...avenues.downtown], saintPauls.margins, brambleton.plates,
       { corners: brambleton.corners, shadows, boulevard: saintPauls });
+    const boulevardSeats = boulevardBenches(plan.paths, slabs, shadows);
+    this.chunks.addStatic('benches-saint-pauls', boulevardSeats.group, avenueProps);
+    this.colliders.push(...boulevardSeats.colliders);
     for (const border of avenues.borders) slabs.curbBorder(border);
     for (const landing of avenues.landings) slabs.landing(landing);
     for (const plate of granby.plates) slabs.threshold(...plate);
@@ -672,7 +677,7 @@ export class Ground {
         marketFront(mass, streetBrick, b, roofDecks, towerPanes, shadows);
         continue;
       }
-      if (street || brambleton.add(b, granby, streetBrick, towerPanes, roofDecks) || addSkyline(mass, b, towerPanes, streetBrick, shadows, granby.formwork, roofDecks)) continue;
+      if (street || brambleton.add(b, granby, streetBrick, towerPanes, roofDecks) || addSkyline(mass, b, towerPanes, streetBrick, shadows, granby.formwork, roofDecks, limestone)) continue;
       if (westEdge(mass, streetBrick, b, towerPanes, roofDecks)) continue;
       const tones = b.use === 'parking' ? T.parking : ['school', 'university', 'church', 'fire_station'].includes(b.kind) || b.use === 'post_office' ? T.civic : (T[b.kind] ?? T.plain);
       // (A roof with nothing under it, a canopy, is its slab alone.)
@@ -832,7 +837,7 @@ export class Ground {
       const walls = b.id === parishId ? parishFootprint(b.ring) :
         b.id === bankId ? bankFootprint(b.ring) :
         b.id === 407402930 ? hotelFootprint(b.ring) : bendFootprint(b);
-      for (const box of strips(walls)) {
+      for (const box of b.id === watersideDeckId ? garageWalls(walls) : strips(walls)) {
         if (!inSquare(box)) continue;
         if (b.id === MEWS.building && box.maxZ > MEWS.north && box.minZ < MEWS.south) {
           // Clip just the ground-floor opening, including partial strips at both jambs.

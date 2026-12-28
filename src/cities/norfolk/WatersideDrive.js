@@ -1,3 +1,5 @@
+import { plan } from './plan.js';
+import { garageId, stairCentres } from './landmarks/WatersideHall.js';
 import { medianIsland } from './Median.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -88,6 +90,33 @@ export function watersideDrive(avenues, mass, kerbs, asphalt) {
   path([[-174.29, 869.59], [-157.51, 867.51], [-138.26, 867.98], [-97.97, 868.83]], 2.4);
   crossing([-109.22, 945.14], [-87.2, 947.1]);
   crossing([-97.97, 868.83], [-83, 869.6]);
+  // Hotel side of Martins Lane. Carry the walk past all three
+  // garage mouths at grade. Curve the two kerb ends away from it
+  // before the service apron and leave the crossing sills flush.
+  const hotel = [[-79, 866.7], [-84.66, 866.7], [-86.27, 867.05], [-87.53, 867.88]];
+  const upper = [[-88.56, 872.18], [-90.01, 889.8], [-91.51, 907.78],
+    [-91.35, 909.17], [-90.59, 910.34], [-89.18, 911.05], [-88.07, 911.28]];
+  const lower = [[-88.98, 929.34], [-90.28, 929.45], [-91.62, 930.04],
+    [-92.75, 931.28], [-93.3, 932.94], [-94.18, 944.42]];
+  const corner = [[-94.55, 948.47], [-95.14, 956.83]];
+  promenade.shape([...hotel, ...upper, ...lower, ...corner, [-92.17, 959.9],
+    [-75, 958.68], [-73.96, 945.13], [-77.9, 909.88], [-69.97, 909.32],
+    [-70.4, 904.9], [-80.6, 905.7], [-82.84, 880.56], [-79.1, 879.62]]);
+  curb(hotel, -1);
+  for (const edge of [upper, lower, corner]) curb(edge, 1);
+  asphalt.shape([[-97, 907.7], ...upper.slice(2), [-77.65, 911.84], [-76.29, 927.81],
+    ...lower.slice(0, 5), [-99.1, 932.94]]);
+  path([[-78.65, 869.48], [-83, 870.3], [-83.85, 881.69], [-85.52, 908.81],
+    [-86.05, 914.33], [-87.05, 925.24], [-87.44, 928.76], [-86.55, 946.57],
+    [-84.99, 952.42], [-78.9, 953.4]], 2.4);
+  // The stair pair sits opposite the wide public walk. Set each
+  // stone landing square to its door and finish at the brick course.
+  const { ring } = plan.buildings.find(b => b.id === garageId);
+  const deck = edgeFrame(ring[5], ring[7]);
+  for (const x of stairCentres(deck.length)) {
+    avenues.landings.push({ length: 5.34, width: 6.16, files: 5, at: (t, d) => deck.point(x - d, t) });
+  }
+
   // Square off the service aprons. The two through walks continue at
   // grade across the mouths, with curbs only on the uninterrupted runs.
   asphalt.shape([[-169, 947], [-163, 947], [-161.5, 956.52], [-169.6, 957.13]]);

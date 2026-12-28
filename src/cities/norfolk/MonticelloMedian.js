@@ -11,7 +11,7 @@ import { panels } from './props/WalkRuns.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
 import { Massing } from './geometry.js';
 import { FRONTAGE } from './materials.js';
-import { medianIsland, tideAlignment, trackBedWidth, carriagewayEdges } from './Median.js';
+import { medianIsland, tideAlignment, trackBedWidth, carriagewayEdges, stationTree } from './Median.js';
 import { STREET } from './landmarks/Podium.js';
 
 const { lintel, cornice, precast, patina, slate, silver } = FRONTAGE;
@@ -247,8 +247,8 @@ function stationSpaces(bay, white) {
     const j = bay.findIndex(p => p(0)[1] <= z);
     const [x, a] = bay[j - 1](0), [u, b] = bay[j](0);
     const edge = x + (u - x) * (z - a) / (b - a);
-    white.ribbon([[edge - 0.26, z], [edge - 2.13, z]], 0.09, false);
-    white.ribbon([[edge - 2.13, z - (i ? 0.48 : 0)], [edge - 2.13, z + (i < 5 ? 0.48 : 0)]], 0.09, false);
+    white.ribbon([[edge - 0.26, z], [edge - 2.02, z]], 0.09, false);
+    white.ribbon([[edge - 2.02, z - (i ? 0.48 : 0)], [edge - 2.02, z + (i < 5 ? 0.48 : 0)]], 0.09, false);
   }
 }
 
@@ -377,6 +377,17 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
   for (const { at: [x, z], width } of towerEntries(tower.ring)) {
     const walk = start[0] + (corner[0] - start[0]) * (z - start[1]) / (corner[1] - start[1]);
     panels(downtown, [[walk + 1.2, z], [x, z]], width);
+  }
+  // Cut each bed square to the avenue, including the short build-out
+  // at the crossing. The mitred brick headers stay clear of the scored
+  // path and continue around the two ends without a raised edge.
+  for (const { at: [x, z] } of avenues.trees.filter(stationTree)) {
+    const centre = x - 0.19;
+    const stations = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([u, v]) =>
+      d => [centre + (0.53 + d) * u + 0.013 * v * (1.44 + d), z + (1.44 + d) * v]);
+    avenues.grass.shape(stations.slice(0, 4).map(at => at(0)));
+    borders.push({ stations, width: 0 });
+    shadows.pad(centre, STREET, z, 0.99, 2.77, 0.013, 0.26, 0.32);
   }
   // The station and Bank Street wing share a relation ID.
   const station = plan.buildings.find(b => b.id === 6108879 && b.box.minX < 0);
